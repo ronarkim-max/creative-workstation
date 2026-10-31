@@ -1,0 +1,88 @@
+:root {
+  --bg: #121316;
+  --bg-elevated: #1b1d22;
+  --border: #2c2f36;
+  --text: #e6e7ea;
+  --text-muted: #9a9ea8;
+  --mock: #f2b84b;
+
+  color-scheme: dark;
+  /* 한글 글리프가 확실히 있는 폰트를 명시 (Windows / macOS / Linux 순) */
+  font-family: system-ui, 'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR',
+    'NanumGothic', sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--text);
+  background: var(--bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.app-header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-elevated);
+}
+
+.app-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.app-subtitle {
+  color: var(--text-muted);
+}
+
+.mock-badge {
+  margin-left: auto;
+  padding: 2px 8px;
+  border: 1px solid var(--mock);
+  border-radius: 4px;
+  color: var(--mock);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.app-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.stack-check {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.stack-check-note {
+  margin: 0;
+  padding: 6px 16px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.stack-check-canvas {
+  flex: 1;
+  min-height: 0;
+}

@@ -2,7 +2,8 @@
 
 # Claude Code 로컬 개발 작업 안내
 
-- 작업 시작: `docs/working/CURRENT_STATE.md` → `docs/working/TASKS.md` → 필요 부분만 `docs/working/UX_V0_SPEC.md` 읽기.
+- 작업 시작: `docs/working/CURRENT_STATE.md` → `docs/working/ROADMAP_UI.md`(현재 Task) → 필요 부분만 `docs/working/UX_V0_SPEC.md`·`DEV_PROCESS.md` 읽기.
+- 앱은 `app/`. 완료 전 `cd app && npm run check` 및 스크린샷 직접 확인.
 - 프로젝트 의사결정은 `docs/working/DECISIONS_CURRENT.md`; 상세 근거는 `docs/archive/03_의사결정기록_연대기_채택보류폐기.md`.
 - `docs/archive/` 전체를 매 세션 자동 읽지 않는다. 사용자 요구에 관련된 문서만 검색.
 - 현재 목표는 MOCK 기반의 실행 가능한 UI. 한 작업마다 구현→테스트→변경 요약→다음 작업.

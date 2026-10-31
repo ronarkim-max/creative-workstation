@@ -15,6 +15,7 @@
 - **첫 번째 실제 조작 가능한 UI 프로토타입 제작 시작**은 사용자 승인됨. 불필요한 장기 기획 인터뷰를 더 하지 말고 빠르게 실행 가능한 UI를 만들어 피드백 받는다.
 - 실제 고성능 DSP/GPU/Max/TD/Blender 재구현, Laya/RAVE 등의 실제 모델 연결은 지금 단계의 필수 구현이 아니다. Mock 데이터/Mock AI로 사용자 조작 검증을 우선.
 - `docs/working/CURRENT_STATE.md`, `docs/working/UX_V0_SPEC.md`, `docs/working/TASKS.md`를 확인한 뒤 작은 단위로 구현한다.
+- 개발 절차(Research→Compare→Design→Implement→Test→Visual Verify→Review→Integrate), 완료 기준, 결정 권한 구분은 `docs/working/DEV_PROCESS.md`, Task 목록은 `docs/working/ROADMAP_UI.md`. "실행된다"는 완료가 아니다.
 - 이 문서의 원칙과 모순되는 과거 연구/가설을 최신 승인으로 취급하지 않는다. 원본은 `docs/archive`에서 유지한다.
 
 ## 작업 안전과 품질

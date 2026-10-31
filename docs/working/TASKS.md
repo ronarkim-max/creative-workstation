@@ -1,9 +1,12 @@
 # TASKS — Claude Code가 작은 작업으로 진행
 
+> 2026-10-31부터 세부 Task·완료 조건의 정본은 `ROADMAP_UI.md`. 이 파일은 요약 체크리스트.
+> 현재: UI-001-T01·T02 DONE(커밋됨) → 다음 UI-001-T03 (명령 계층 + Undo).
+
 ## 첫 UI Sprint
-- [ ] 개발 도구와 버전 확인. 실제 repo 상태·설치 명령·스크립트 기록.
-- [ ] 기초 UI 앱 생성. 브라우저에서 실행, 테스트/빌드 통과.
-- [ ] 공통 ProjectState/Node/Edge/Selection 모델 구축, 예제 작품 seed.
+- [x] 개발 도구와 버전 확인. 실제 repo 상태·설치 명령·스크립트 기록. (UI-001-T01)
+- [x] 기초 UI 앱 생성. 브라우저에서 실행, 테스트/빌드 통과. (UI-001-T01, `app/`)
+- [x] 공통 ProjectState/Node/Edge/Selection 모델 구축, 예제 작품 seed. (UI-001-T02)
 - [ ] Result View & Structure View 전환/분할, 노드 이동·연결.
 - [ ] Inspector: 선택 값과 직접 조작, 모듈레이션/최종값(예시).
 - [ ] 결과 요소 선택→관련 노드 구조 강조 / Follow·Pinned.

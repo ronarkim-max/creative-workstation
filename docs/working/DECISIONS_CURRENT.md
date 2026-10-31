@@ -7,9 +7,16 @@
 - UI: Result View 기본 ↔ Structure View(Tab/동시 보기/분리), 패널 도킹·Follow/Pinned, 결과 선택→국소 생성 구조, 개별 파라미터 직접/정밀 조작.
 - AI 전역 패널 + 문맥 호출, 기본 UI 스키마 + 새로운 UI 제작, UI 미리보기/원본 보존, 실험 분기/부분 채택.
 - Smart Connection C+D+E, 파라미터 계층형+내부 계산 그래프(C+D), Fast/Slow Path, 공통 시간축·지연 보정, 비용·지연 인식 최적화 **방향 승인**. 구체 엔진 구현은 별도 검증.
-- 포착→원본 생성 구조 추적→자유 해체/재조합. Result View와 Structure View 연동 추출 경계 D안 **사용자 승인**. 복잡한 Inspector를 줄일 '의도 기반 검증형 추출'은 추천 상세안(미승인).
-- Laya 선호(로컬), LLM+특화 AI 적극 활용, 다만 여러 AI가 실질적 이득 없으면 단일/직접 경로 선택. RAVE 등의 생성 악기는 운영 계층과 별도 선택 모듈.
+- 포착→원본 생성 구조 추적→자유 해체/재조합. Result View와 Structure View 연동 추출 경계 D안 **사용자 승인**(근거: 2026-10-31 확정 항목 참조). Extraction Cut Inspector 상세 UI와 '의도 기반 검증형 추출' 세부 설계는 **미확정**.
+- Laya는 **선호하는 로컬 AI 후보**일 뿐 실제 채택·설치는 미승인. LLM+특화 AI 적극 활용, 다만 여러 AI가 실질적 이득 없으면 단일/직접 경로 선택. RAVE 등의 생성 악기는 운영 계층과 별도 선택 모듈.
 - **UI 프로토타입 즉시 착수 승인**, 실제 엔진은 아직 범위 아님.
+
+## 2026-10-31 확정 (CHANGE-20261031-001, USER_APPROVED)
+근거: 2026-10-31 사용자 메시지 — "아래 사항은 이미 사용자와 ChatGPT가 결정한 내용이므로 추가 승인 없이 반영해라." archive 원문은 수정하지 않으며, archive의 보류 기록(UX-BOUNDARY-01 'D안 일시 보류·미승인', DL-073, CREATIVE-01의 '프로토타입 착수 승인으로 해석 금지', 00/02의 '승인 전 코딩 금지')은 **당시의 역사적 상태**이고 이 항목이 갱신한다.
+1. **추출 경계 D안 APPROVED**: Result View↔Structure View 연동, 사용자가 실제 생성 구조와 추출 경계를 직접 조절하는 방향. 단 Extraction Cut Inspector 상세 인터페이스·의도 기반 검증형 추출 세부는 **미확정**. UI-001은 결과 선택→관련 구조 강조까지, 복잡한 추출은 후속 Milestone(UI-002).
+2. **UI 프로토타입 개발 착수 APPROVED** (v0 UI 범위. 실제 DSP/GPU 엔진·AI 모델 연동은 범위 밖).
+3. **Laya**: 선호 로컬 AI 후보. 채택·설치 **미승인**.
+4. **개발 절차 APPROVED**: Research → Compare → Design → Implement → Test → Visual Verify → Review → Integrate, Milestone → Task → 검증 항목 분해. 상세 `DEV_PROCESS.md`, 로드맵 `ROADMAP_UI.md`.
 
 ## 보류/미확정
 - UCR 전체 스레드/프로세스 구조 및 스택과 성능 SLA, 통합 모델별 실제 배치/벤치마크, 실제 원본 Max/TD 프로젝트 호환, 세부 Extraction UX, 고급 이식·융합 UI, 노드/조각의 최종 데이터 형식.

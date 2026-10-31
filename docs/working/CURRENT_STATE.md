@@ -1,16 +1,34 @@
 # CURRENT STATE — 반드시 유지하는 단일 상태 파일
 
-Updated: 2026-10-30 (프로토타입 개발 이전 준비 상태)
+Updated: 2026-10-31 (UI-001-T01·T02 DONE·커밋됨, 다음 T03)
 
 ## 실제 구현 여부
-- 현재 설치·실행 가능한 자체 UI, 음향 엔진, GPU 엔진, 다중 AI 연동: **없음**.
-- 기존 00~28 설계/리서치 Markdown 문서 29개 확인 및 이 인계 패키지에 원본 복사.
-- 사용자 최신 명시적 방향: **이제 더 설계만 하지 말고, 동작하는 UI 프로토타입을 바로 제작하고 사용하면서 발전**.
+- **실행 가능한 UI 앱 기반: 있음** (`app/`, Vite 8 + React 19 + TypeScript 7 strict + @xyflow/react 12). 근거 `docs/research/R-UI001-T01-stack.md`.
+- 화면: 헤더 + 항상 보이는 MOCK 배지 + **임시** React Flow 스택 확인 캔버스(placeholder 노드 2개·엣지 1개, 작품 데이터 아님). 배치는 ASSUMPTION, T03~T05에서 대체.
+- 작품 상태 모델(`app/src/model/`: types, seed, validate): **있음, 화면에는 아직 연결 안 됨**. 화면의 캔버스는 여전히 placeholder.
+- Result View, Inspector, 선택 연동, Mock AI, Undo, 분기, 저장: **없음** (T03 이후).
+- 음향 엔진, GPU 엔진, 실제 AI 모델 연동: **없음** (범위 밖).
+- 00~28 원본 연구 문서 29개는 `docs/archive/`에 그대로 보존.
+
+## 실행·검증 명령 (`app/` 안에서)
+- 설치: `npm install` / 개발 서버: `npm run dev` → http://localhost:5173
+- 전체 검증: `npm run check` (typecheck → lint → unit → build → E2E)
+- 2026-10-31 우회 없이 `npm run check` exit 0: typecheck·oxlint·build 통과, Vitest 18/18(모델 15 + 앱 3), Playwright 1/1. 검사 로직을 임시 무력화하면 해당 음성 테스트가 실패함을 확인(mutation). 스크린샷은 T01에서 확인(T02는 UI 변화 없음).
+- 환경: Chromium용 시스템 라이브러리 설치 완료(libnspr4/libnss3/libasound2t64). 새 WSL 환경에서는 `sudo apt-get install -y libnspr4 libnss3 libasound2t64` 필요.
+
+## Git
+- 브랜치 `main`, 원격 없음(push 안 함). 커밋 2개: ① 원본 문서 보존(tree = tag `original-docs-tree-20261031`과 동일) ② 개발 체계 + T01 + T02. 해시는 `git log --oneline`.
 
 ## 현재 Sprint
-- 동작 가능한 Desktop-first 인터랙티브 UI Mock 프로토타입 v0.
-- 핵심: Result View(default), Structure View(Tab/분할), 노드 이동/연결, Inspector, 패널 도킹/Follow/Pinned 기본, 결과 선택→관련 구조 강조, Mock AI 대화→Mock 구조 변경, Undo/실험 분기 미리보기.
-- 기술 프레임워크는 추천 가설에 불과: React + TypeScript + Vite + @xyflow/react + 필요시 Three.js. 첫 작업에서 가장 짧은 경로로 검증하여 선택.
+- Milestone UI-001 (세부: `ROADMAP_UI.md`). 절차: `DEV_PROCESS.md`.
+- 다음 단일 작업: **UI-001-T03 명령(Command) 계층 + Undo/Redo** (등급 A: 명령/Undo는 중요 아키텍처 → 시작 전 짧은 선례 조사 후 설계 검토).
+
+## 알려진 문제·한계
+- React Flow 대규모 그래프 성능 미측정(현재 영향 없음).
+- 임시 화면 배치는 사용자 승인된 레이아웃이 아님.
+
+## 사용자 확인 대기
+- MODEL-20261031-001: 모델 의미(노드 position의 위치, 순환 허용). ASSUMPTION으로 진행 중이며 T03 전에 답이 있으면 좋음.
 
 ## 후순위 (삭제 아님)
 - 실제 Max/TD/Blender형 생성 시스템 재구현, DSP/GPU/센서 장치, Laya·RAVE 전문 AI 도입, 실측 지연·동기화, 고급 알고리즘 이식 UX, 완전한 스킬/권한/버전 및 실시간 코드 교체.

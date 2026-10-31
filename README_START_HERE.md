@@ -2,6 +2,8 @@
 
 **2026-10-30 / 현재 실제 코드 없음 / UI 프로토타입 개발은 사용자 승인됨.**
 
+> 2026-10-31 갱신: `app/`에 최소 실행 앱(UI-001-T01) 생성됨. 현재 상태는 `docs/working/CURRENT_STATE.md`, 절차는 `docs/working/DEV_PROCESS.md`.
+
 ## 가장 먼저 할 일
 
 1. 이 폴더 전체를 Windows/WSL2의 단일 Git 저장소 폴더로 복사한다.
