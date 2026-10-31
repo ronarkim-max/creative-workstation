@@ -1,0 +1,10 @@
+@AGENTS.md
+
+# Claude Code 로컬 개발 작업 안내
+
+- 작업 시작: `docs/working/CURRENT_STATE.md` → `docs/working/TASKS.md` → 필요 부분만 `docs/working/UX_V0_SPEC.md` 읽기.
+- 프로젝트 의사결정은 `docs/working/DECISIONS_CURRENT.md`; 상세 근거는 `docs/archive/03_의사결정기록_연대기_채택보류폐기.md`.
+- `docs/archive/` 전체를 매 세션 자동 읽지 않는다. 사용자 요구에 관련된 문서만 검색.
+- 현재 목표는 MOCK 기반의 실행 가능한 UI. 한 작업마다 구현→테스트→변경 요약→다음 작업.
+- 사용자와 GPT의 설계 결정은 자동 전파된다고 가정하지 않는다. 새로 전달된 결정은 승인 여부 확인 후 `DECISION_REQUESTS.md`와 정본 문서에 반영.
+- Codex/Orchestrator는 중요 설계·위험한 리팩터링·장애 분석에서만 선택적으로 호출한다.
