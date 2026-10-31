@@ -46,10 +46,20 @@ UI-002 이후는 UI-001 사용자 피드백 후 재정렬한다. 순서 자체�
   - [x] Mock 노드는 모델 수준에서 `mock: true`로 표시
   - [x] 모델 의미 정의 중 사용자 승인 필요 항목을 DECISION_REQUESTS에 PROPOSED로 기록
 
-### UI-001-T03 명령(Command) 계층 + Undo/Redo 기반 — TODO
-- 모든 작품 변경(노드 이동, 연결, 파라미터 변경, AI 변경)을 순수 명령으로 표현, 히스토리 스택.
-- 연구: 재사용 — archive 05 §8(Houdini Takes, VS Code Review/Revert), Blender `bpy.ops` undo. 신규: 연속 조작(드래그·슬라이더) 병합 단위의 선례(Blender/Ableton)만.
-- 완료 조건: [ ] 각 명령 적용→Undo→원상태 동일(속성 기반 테스트) [ ] 드래그 1회 = Undo 1단계 [ ] Undo 후 새 명령 시 Redo 폐기 규칙 테스트 [ ] 실패 명령은 상태를 바꾸지 않음
+### UI-001-T03 모델 분리 + 실행 분석 + Command/Undo — 설계 완료(PROPOSED), 구현 TODO
+- 등급 A. 설계: `ARCH_T03_MODEL_COMMAND.md`, 근거: `docs/research/R-UI001-T03-command-undo.md`.
+- 시작 전 확인: DECISION_REQUESTS `MODEL-20261031-001`의 승인 필요 항목 (1)~(5). 미승인 상태에서 진행하면 해당 부분은 ASSUMPTION 표시.
+
+| Sub | 내용 | 등급 | 완료 조건 |
+|---|---|---|---|
+| T03-1 | 모델 재구성: Composition/Layout 분리, `Record` 정규화(+순서 배열), `value→base`, 포트 `domain`·`accepts`, `delay` 노드 kind, Selection→Workspace 타입 이동, seed·검사·테스트 이전 | S(설계 확정 후) | 기존 15개 모델 테스트의 의미를 모두 새 구조로 이전해 통과 / 모든 노드에 layout 좌표 존재 / Composition에 좌표 없음(타입 수준) / single 포트 다중 연결이 구조 오류 / `src/model` React·DOM import 0 |
+| T03-2 | `analyzeExecution`: SCC 기반 0-지연 순환, domain 불일치, delay 단위 불일치, Result 미도달 | A-소 | delay 없는 2·3노드 순환과 자기 루프 = blocked / delay 포함 순환 = executable / domain 불일치 = blocked(자동 변환 없음) / seed = 전부 executable / 구조 오류와 분리된 결과 타입 |
+| T03-3 | Command 코어 + 트랜잭션: Immer 패치, 명령 7종, 구조 검사 후 커밋, CommandError 코드, revision 증가 | A | 명령별 성공·실패 테스트 / 실패 시 문서·revision·히스토리 deep equal 불변 / node.remove가 연결 엣지를 ops에 포함 / 다중 op 트랜잭션 = entry 1개 |
+| T03-4 | History: undo/redo, redo 폐기, 라벨, 한도, 선택 복원 meta | A | fast-check 무작위 명령열(≥1,000회): undo 전체 = 초기, redo 전체 = 최종, 매 단계 구조 검사 통과 / 새 커밋 시 redo 폐기 / undo 후 revision 증가 |
+| T03-5 | 제스처·병합: begin/update/commit/cancel, coalesceKey 시간창 | A | 업데이트 100회 = entry 1 / cancel = base deep equal·entry 0 / 다른 대상·다른 명령은 병합 안 됨 / 제스처 중 미리보기 snapshot 발행 |
+| T03-6 | Store 구독 + React 바인딩(`useSyncExternalStore`), Workspace store 분리 | S | 두 구독자가 dispatch 후 같은 revision·같은 파생 값 / Workspace 변경은 Document revision 불변 / 화면 변화 없음(연결은 T04) |
+| T03-7 | AI Proposal 기반: `dryRun`, baseRevision·writeKeys 충돌 검사 | A | dryRun은 상태·히스토리 불변 / 무관한 키 = 적용, 겹치는 키 = 거부+충돌 목록 / AI 적용 = Undo 1단계·origin 'ai' / 열린 제스처와 겹치면 보류 |
+| T03-8 | 독립 검증: Codex 리뷰(`prompts/CODEX_INDEPENDENT_REVIEW.md`) + 지적 사항 처리 | — | 근거 있는 지적만 수정·재테스트, 기각 사유 기록 |
 
 ### UI-001-T04 Structure View: 모델 렌더 + 노드 이동·연결 — TODO
 - React Flow는 뷰일 뿐, 진실 원천은 ProjectState. 이동/연결은 T03 명령으로.

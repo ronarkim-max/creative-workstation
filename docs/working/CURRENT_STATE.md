@@ -1,6 +1,6 @@
 # CURRENT STATE — 반드시 유지하는 단일 상태 파일
 
-Updated: 2026-10-31 (UI-001-T01·T02 DONE·커밋됨, 다음 T03)
+Updated: 2026-10-31 (T01·T02 DONE / T03 설계 완료(PROPOSED), 구현 전)
 
 ## 실제 구현 여부
 - **실행 가능한 UI 앱 기반: 있음** (`app/`, Vite 8 + React 19 + TypeScript 7 strict + @xyflow/react 12). 근거 `docs/research/R-UI001-T01-stack.md`.
@@ -21,14 +21,15 @@ Updated: 2026-10-31 (UI-001-T01·T02 DONE·커밋됨, 다음 T03)
 
 ## 현재 Sprint
 - Milestone UI-001 (세부: `ROADMAP_UI.md`). 절차: `DEV_PROCESS.md`.
-- 다음 단일 작업: **UI-001-T03 명령(Command) 계층 + Undo/Redo** (등급 A: 명령/Undo는 중요 아키텍처 → 시작 전 짧은 선례 조사 후 설계 검토).
+- T03 설계: `ARCH_T03_MODEL_COMMAND.md` (PROPOSED). Sub-task T03-1~8은 ROADMAP.
+- 다음 단일 작업: **UI-001-T03-1 모델 재구성** — MODEL-20261031-001 승인 항목 (1)(4) 답변 후 시작 권장.
 
 ## 알려진 문제·한계
 - React Flow 대규모 그래프 성능 미측정(현재 영향 없음).
 - 임시 화면 배치는 사용자 승인된 레이아웃이 아님.
 
 ## 사용자 확인 대기
-- MODEL-20261031-001: 모델 의미(노드 position의 위치, 순환 허용). ASSUMPTION으로 진행 중이며 T03 전에 답이 있으면 좋음.
+- MODEL-20261031-001: 권고안 5개 항목 결정 대기(DECISION_REQUESTS).
 
 ## 후순위 (삭제 아님)
 - 실제 Max/TD/Blender형 생성 시스템 재구현, DSP/GPU/센서 장치, Laya·RAVE 전문 AI 도입, 실측 지연·동기화, 고급 알고리즘 이식 UX, 완전한 스킬/권한/버전 및 실시간 코드 교체.
