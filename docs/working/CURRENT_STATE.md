@@ -21,7 +21,7 @@ Updated: 2026-10-31 (T01·T02 DONE / T03 설계 완료(PROPOSED), 구현 전)
 
 ## 현재 Sprint
 - Milestone UI-001 (세부: `ROADMAP_UI.md`). 절차: `DEV_PROCESS.md`.
-- T03 설계: `ARCH_T03_MODEL_COMMAND.md` (PROPOSED). Sub-task T03-1~8은 ROADMAP.
+- T03 설계: `ARCH_T03_MODEL_COMMAND.md` rev 2 (PROPOSED, GitHub Issue #1 기술 지적 반영). Sub-task T03-1~8은 ROADMAP.
 - 다음 단일 작업: **UI-001-T03-1 모델 재구성** — MODEL-20261031-001 승인 항목 (1)(4) 답변 후 시작 권장.
 
 ## 알려진 문제·한계

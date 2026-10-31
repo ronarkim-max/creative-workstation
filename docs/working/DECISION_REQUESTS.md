@@ -30,7 +30,7 @@
 
 ### MODEL-20261031-001 (UI-001-T02 모델 의미)
 - 작성자: Claude
-- 현 상태: PROPOSED — 2026-10-31 사용자 검토 방향(승인 아님)을 반영해 Claude 권고안 작성: `ARCH_T03_MODEL_COMMAND.md` §2·§3·§6
+- 현 상태: PROPOSED — Claude 권고안 rev 2(`ARCH_T03_MODEL_COMMAND.md` §6), GitHub Issue #1(사용자·ChatGPT 기술 검토, 승인 아님)의 제안을 항목별로 비교함
 - 제안: 작품 = 노드(kind/mock/ports/params) + 방향 있는 포트 간 엣지. 파라미터는 base 값+범위/단위만 저장, 모듈레이션/최종값은 별도 계산(T07). 순환 연결과 한 입력 포트의 다중 엣지는 허용. 선택은 노드 ID 집합으로 시작. 노드 `position`을 모델에 저장.
 - 확인이 필요한 이유: 노드 좌표를 작품 데이터로 볼지 UI 레이아웃 상태로 볼지가 Undo·저장·분기·Result/Structure 분할에 영향. 순환 허용은 창작 자유 보호 의도.
 - 바뀌면 안 되는 제약: Result/Structure가 같은 상태를 보고, Mock은 모델 수준에서 표시.
@@ -39,8 +39,8 @@
 - 사용자 결정이 필요한 항목(권고안):
   1. 3계층: Composition Graph / Editor Layout / Workspace State. 노드 이동은 Undo 대상이지만 분기 비교·부분 채택에서는 기본 제외.
   2. 0-지연 순환은 그릴 수 있되 "실행 불가"로 표시(자동 수정·자동 삭제 없음).
-  3. 피드백은 명시적 Delay(상태) 노드로만 실행 가능(숨은 엣지 속성 아님).
+  3. 피드백 경계: (a) 명시적 Delay 노드로만 [rev 1] / (b) 명시적·검증 가능한 시간/상태 경계 일반, v0는 Delay부터 [Issue #1, Claude 검토상 더 정확한 일반화].
   4. single 입력 포트에 두 번째 연결 = 실패, 명시적 "교체"만 허용.
-  5. multi 입력 포트의 합성 규칙 기본값(DL-067은 "사용자 선택"만 승인, 기본값 미정).
+  5. multi 입력 포트: 명시 결합 정책(mixer/reducer/merge/collection) 없으면 실행 불가·설정 필요 [Issue #1] — 남은 질문: 엣지 1개면 정책 불필요인지, v0 정책 종류 범위.
 
 앞으로 ChatGPT에서 확정하는 변경은 이 형식으로 Claude Code에 전달한다.

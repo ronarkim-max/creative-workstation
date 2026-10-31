@@ -27,13 +27,19 @@
 | [Immer Patches](https://immerjs.github.io/immer/patches) | `produceWithPatches` → `[nextState, patches, inversePatches]`, `applyPatches`, `enablePatches()` 필요, JSON Patch 유사(경로는 배열), "does not guarantee the generated set of patches will be optimal" | 역연산을 손으로 쓰지 않고 **자동 생성**. 패치는 같은 base에서만 정확 → 선형 undo에는 적합, 부분 채택·rebase에는 의미 단위 연산을 따로 보관해야 함 |
 | [React Flow NodeChange](https://reactflow.dev/api-reference/types/node-change) | `NodePositionChange { id, position, positionAbsolute, dragging }`, `select`, `dimensions { resizing }`, `add`, `remove`, `replace` | `dragging` 플래그로 제스처 시작/종료 판별 가능. `select`·`dimensions`는 작품 변경이 아님 → Workspace로 보내야 함 |
 
+### 2.1 추가 확인 (2026-10-31, Issue #1 검토)
+| 출처 | `[FACT]` | 의미 `[INFERENCE]` |
+|---|---|---|
+| [Simulink Algebraic Loops](https://www.mathworks.com/help/simulink/ug/algebraic-loops.html) | "An algebraic loop occurs when a signal loop in a model contains only blocks that have direct feedthrough." Direct feedthrough = 현재 time step의 입력을 사용해 같은 step 출력을 계산. 상태를 가진 블록(Integrator, Unit Delay)은 direct feedthrough 없음. Simulink는 반복 solver로 풀거나 진단을 error로 설정해 중단 가능 | 판정 단위는 SCC가 아니라 **포트 간 즉시 의존 루프**. Delay가 SCC 안에 있다는 사실만으로는 부족 |
+| [React useSyncExternalStore](https://react.dev/reference/react/useSyncExternalStore) | `getSnapshot`은 store가 변하지 않으면 같은 값을 반환, `Object.is`로 다르면 리렌더, 매번 새 객체면 무한 루프; snapshot은 불변이어야 함 | 미리보기 update마다 새 불변 snapshot, 그 외에는 캐시. revision 숫자 기반 캐시는 미리보기를 멈추게 함 |
+
 ## 3. 대안 비교 (Undo 저장 방식)
 
 | 후보 | 장점 | 결정적 약점 | 판정 |
 |---|---|---|---|
 | A. 전체 스냅샷 스택 | 구현 단순, 복원 확실 | 무엇이 바뀌었는지 의미 정보 없음 → AI 변경 검토·부분 채택(DL-056/063)·충돌 검사 불가 | 기각 |
 | B. 손으로 쓴 do/undo 명령(GoF) | 의미 정보 풍부 | 명령마다 역연산을 직접 작성 → 누락·불일치 버그가 구조적으로 발생, 중간 실패 시 부분 적용 | 기각 |
-| **C. 의미 명령 + 자동 역패치(Immer) + 트랜잭션** | 역연산이 구성상 정확, 트랜잭션 원자성(draft 폐기), 의미 연산 로그를 함께 저장해 AI 검토·부분 채택에 사용 | 패치는 비최적·같은 base 전제 → 선택적(비선형) undo는 별도 설계 필요 | **채택** |
+| **C. 의미 명령 + 자동 역패치(Immer) + 트랜잭션** | 역연산을 손으로 쓰지 않음(정확성은 같은 base 전제이며 테스트로 검증 — rev 2 정정), 트랜잭션 원자성(draft 폐기), 의미 연산 로그를 함께 저장해 AI 검토·부분 채택에 사용 | 패치는 비최적·같은 base 전제 → 선택적(비선형) undo는 별도 설계 필요 | **채택** |
 | D. 이벤트 소싱(연산 로그 재생) | 감사·재현 | 재생 비용, 결국 스냅샷 필요, v0 과잉 | 기각(C의 로그가 필요 부분을 대체) |
 | E. CRDT(Yjs) | 다중 사용자, 출처별 undo | 같은 키 충돌을 자동 병합 → ARCHIVE 18의 "겹침 시 사용자 선택" 원칙과 충돌(조용한 덮어쓰기) | 기각(실제 다중 사용자 단계에서 재검토) |
 
