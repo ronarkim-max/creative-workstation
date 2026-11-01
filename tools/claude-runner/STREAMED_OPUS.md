@@ -17,3 +17,6 @@
 Issue22의 참고 context는 전체설계+기존구현48646bytes에서 필요한 타입/API/seed6260bytes로 줄였다. 명령수용조건과시험기준은 그대로. 첫 event345ms/첫 사고신호1537ms 관찰. 최종실행시간은 Issue22 최신 기록을 확인한다.
 
 이 adapter도 Claude CLI 전체를 OS격리하지는 않는다. 구독토큰은 기존CLI만 사용하고 복사하지 않지만 전체Claude egress격리 해결을 의미하지 않는다. 생성코드실행은 기존 credential-free/network-off check 안에서만 수행한다.
+
+## 固定 설계 구현의 현재 설정
+Opus는 유지하고 effort를 low로 조정했다(모델 선택/비용/권한 확대 아님). 동일 수용 조건과 Work 독립 검증 유지. Issue25 실제 호출263505ms, 첫text173839ms, 기존시험+fast-check1000회+독립400회Undo/Redo 통과. Issue22 medium505483ms와는 다른 작업이므로 통제된 성능 비교나 보장이 아니다. 현재의 명시적 Work driver는 이 설정과 같은 로컬 adapter를 사용한다. 실패 후 자동 재시도 금지는 그대로다.

@@ -16,7 +16,7 @@ export function reserve(state,{resumeIssue22=false}={}) {
  for(let index=1;index<=3;index++){
   const p=join(state,`call-${index}.json`);let fd;
   try{fd=openSync(p,constants.O_CREAT|constants.O_EXCL|constants.O_WRONLY,0o600);}catch(e){if(e.code==='EEXIST')continue;throw e;}
-  const item={index,reservedMs:Math.min(600000,900000-spent),model:'opus',effort:'medium',started:new Date().toISOString(),stream:true};
+  const item={index,reservedMs:Math.min(600000,900000-spent),model:'opus',effort:'low',started:new Date().toISOString(),stream:true};
   try{writeFileSync(fd,JSON.stringify(item));}finally{closeSync(fd);}return item;
  }throw Error('CALL_BUDGET_EXHAUSTED');
 }
@@ -53,7 +53,7 @@ export async function callPro({prompt,state,signal,pauseFile,resumeIssue22=false
  if(stopped(signal,pauseFile))throw Error('CANCELLED');
  const auth=verifyPro(),reservation=reserve(state,{resumeIssue22});
  try{
-  const {result:e,metrics}=await collect(join(homedir(),'.local/bin/claude'),['-p','--model','opus','--effort','medium','--safe-mode','--tools','','--strict-mcp-config','--no-session-persistence','--max-turns','1','--output-format','stream-json','--verbose','--include-partial-messages','--permission-mode','dontAsk','--settings','{"autoContinueAtUsageLimit":false}'],{input:prompt,env:providerEnvironment(),signal,pauseFile,timeoutMs:reservation.reservedMs,state,index:reservation.index});
+  const {result:e,metrics}=await collect(join(homedir(),'.local/bin/claude'),['-p','--model','opus','--effort','low','--safe-mode','--tools','','--strict-mcp-config','--no-session-persistence','--max-turns','1','--output-format','stream-json','--verbose','--include-partial-messages','--permission-mode','dontAsk','--settings','{"autoContinueAtUsageLimit":false}'],{input:prompt,env:providerEnvironment(),signal,pauseFile,timeoutMs:reservation.reservedMs,state,index:reservation.index});
   const models=Object.keys(e.modelUsage??{});
   if(e.is_error!==false||e.subtype!=='success'||e.num_turns!==1||typeof e.result!=='string'||!e.result.trim()||e.permission_denials?.length)throw Error('PROVIDER_FAILED');
   if(models.length!==1||!/^claude-opus-[a-z0-9.-]+$/.test(models[0]))throw Error('MODEL_MISMATCH');
