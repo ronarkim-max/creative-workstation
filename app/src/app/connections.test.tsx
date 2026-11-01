@@ -1,3 +1,4 @@
+vi.mock('./result-stage.tsx', () => ({ ResultStage: () => <div>Clean result</div> }))
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App.tsx'
@@ -14,7 +15,7 @@ function installAI() {
 afterEach(() => { delete window.creativeConnections })
 describe('real AI proposal boundary', () => {
   it('previews without mutation then applies through document Undo', async () => {
-    const complete = installAI(); render(<App />)
+    const complete = installAI(); render(<App />); fireEvent.click(screen.getByRole('button', { name: '구조' }))
     fireEvent.click(screen.getByRole('button', { name: 'Mapper' }))
     fireEvent.click(screen.getByRole('button', { name: '로컬 AI에게 제안 받기' }))
     await complete()
@@ -24,7 +25,7 @@ describe('real AI proposal boundary', () => {
     fireEvent.click(screen.getByRole('button', { name: '실행 취소' })); expect(value).toHaveValue(0.6)
   })
   it('detects edits while waiting instead of rebasing AI silently', async () => {
-    const complete = installAI(); render(<App />)
+    const complete = installAI(); render(<App />); fireEvent.click(screen.getByRole('button', { name: '구조' }))
     fireEvent.click(screen.getByRole('button', { name: 'Mapper' }))
     fireEvent.click(screen.getByRole('button', { name: '로컬 AI에게 제안 받기' }))
     const value = screen.getByRole('spinbutton', { name: 'Amount 값' })
@@ -34,7 +35,7 @@ describe('real AI proposal boundary', () => {
     expect(screen.getByRole('button', { name: '현재 변경을 확인하고 적용' })).toBeInTheDocument()
   })
   it('discards a response after switching to another document', async () => {
-    const complete = installAI(); render(<App />)
+    const complete = installAI(); render(<App />); fireEvent.click(screen.getByRole('button', { name: '구조' }))
     fireEvent.click(screen.getByRole('button', { name: '로컬 AI에게 제안 받기' }))
     fireEvent.click(screen.getByRole('button', { name: '원본 보호 실험 만들기' }))
     await complete()

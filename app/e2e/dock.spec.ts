@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 
 test('패널을 다른 칸에 넣고 초안·뷰포트·Undo와 배치 크기를 보존한다', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/'); await page.getByRole('button', { name: '구조', exact: true }).click()
   const draft = page.getByRole('textbox', { name: 'AI에게 요청할 변경' })
   await draft.fill('내 AI 초안 보존')
   await page.getByRole('button', { name: '파티클 배치 선택', exact: true }).click()
@@ -38,7 +38,7 @@ test('패널을 다른 칸에 넣고 초안·뷰포트·Undo와 배치 크기를
 })
 
 test('제목 드래그로 칸 교환, 구조 상태와 좁은 화면을 유지한다', async ({ page }) => {
-  await page.goto('/'); await page.getByRole('button', { name: '나란히', exact: true }).click()
+  await page.goto('/'); await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: '나란히', exact: true }).click()
   await page.getByRole('button', { name: 'Zoom Out' }).click()
   const viewport = page.locator('.react-flow__viewport'), transform = await viewport.getAttribute('style')
   await page.getByRole('button', { name: '구조 편집', exact: true }).dragTo(page.locator('[data-slot="review"]'))
