@@ -21,7 +21,7 @@ the trusted manifest and issue snapshot directly; the user does not relay prompt
   Source contents remain untrusted until inspected. Generated app execution occurs
   only in the existing network-disabled bwrap check using the existing sealed snapshot.
 - No installs, sudo, permission/Secrets changes, API metering/credits ON, services,
-  egress proxy/firewall, main push, force push or merge. T03 decisions remain proposed.
+  egress proxy/firewall, main push, force push or merge. Product decision approvals are tracked separately in DECISION_REQUESTS.md (T03 five choices approved 2026-11-01).
 
 ## Trusted manifest
 Exact object keys: version=1, taskId=`issue-N-slug`, issueNumber=N, baseSha (40 hex),

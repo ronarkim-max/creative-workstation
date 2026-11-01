@@ -8,15 +8,16 @@
 - [x] Issue #10 제한형 문서1줄 실제E2E: 시험 #11 → 기존 Pro1회 → 격리check exit0 → Draft PR #12 → Work 실제diff검토. 전체130개 사전시험.
 - [x] 일반 개발 Task용 manifest bridge/운영 전환(Issue #13 승인, Sonnet 기본). Draft PR #15, 회귀181/181. #14 실제 소스2개 E2E → Draft PR #16 → Work GitHub 독립검토 통과. 활성 Work 조율형 연결 완료, 상시 수신/서비스 제외.
 - [ ] 전체 Claude/Issue 파이프라인의 자격증명·egress 통합(별도 결정), GitHub 라벨 취소, 폴링/서비스(별도 승인).
-- 상세: `tools/claude-runner/CHECK_STAGE.md`. T03 5개 결정은 PROPOSED 유지.
+- 상세: `tools/claude-runner/CHECK_STAGE.md`. T03 5개 결정은 2026-11-01 사용자 승인.
 
 > 2026-10-31부터 세부 Task·완료 조건의 정본은 `ROADMAP_UI.md`. 이 파일은 요약 체크리스트.
-> 현재: UI-001-T01·T02 DONE → T03 설계 완료(PROPOSED) → 다음 T03-1 (모델 재구성, 승인 항목 확인 후).
+> 현재: UI-001-T01·T02 DONE → T03 5개 선택 승인 → T03-1 구현/검증(Draft PR #18, 미병합) → 다음 권고 T03-2 실행 분석.
 
 ## 첫 UI Sprint
 - [x] 개발 도구와 버전 확인. 실제 repo 상태·설치 명령·스크립트 기록. (UI-001-T01)
 - [x] 기초 UI 앱 생성. 브라우저에서 실행, 테스트/빌드 통과. (UI-001-T01, `app/`)
 - [x] 공통 ProjectState/Node/Edge/Selection 모델 구축, 예제 작품 seed. (UI-001-T02)
+- [x] 작품/배치/작업공간 분리·schema2·구조검증/시험 이전. (T03-1, Issue #17 / Draft PR #18 미병합)
 - [ ] Result View & Structure View 전환/분할, 노드 이동·연결.
 - [ ] Inspector: 선택 값과 직접 조작, 모듈레이션/최종값(예시).
 - [ ] 결과 요소 선택→관련 노드 구조 강조 / Follow·Pinned.

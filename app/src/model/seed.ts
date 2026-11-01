@@ -1,114 +1,121 @@
-import type { Project } from './types.ts'
+import type {
+  Edge,
+  GraphNode,
+  InputPort,
+  OutputPort,
+  Param,
+  PortDomain,
+  Project,
+} from './types.ts'
+
+const input = (id: string, label: string, domain: PortDomain): InputPort => ({
+  id,
+  label,
+  direction: 'in',
+  domain,
+  accepts: 'single',
+})
+
+const output = (id: string, label: string, domain: PortDomain): OutputPort => ({
+  id,
+  label,
+  direction: 'out',
+  domain,
+})
+
+const param = (id: string, label: string, base: number, min: number, max: number, unit?: string): Param =>
+  unit === undefined ? { id, label, base, min, max } : { id, label, base, min, max, unit }
+
+const edge = (id: string, nodeId: string, portId: string, toNode: string, toPort: string): Edge => ({
+  id,
+  source: { nodeId, portId },
+  target: { nodeId: toNode, portId: toPort },
+})
 
 /**
  * 예제 작품: Sensor/Noise → Mapper → (Audio FM, Particle Motion) → Result.
  * 제어값 하나(Mapper.amount)가 두 매체를 바꾸는 구조. 모든 노드는 Mock(실제 센서·DSP 없음).
- * ID는 고정 리터럴이다(생성할 때마다 동일 → 안정 ID, UX_V0_SPEC "안정 ID 매핑").
+ * ID는 고정 리터럴이다(생성할 때마다 동일 → 안정 ID). 좌표는 composition이 아닌 layout에 있다.
  * 호출할 때마다 새 객체를 반환해 호출자 간 변경이 공유되지 않는다.
  */
 export function createSeedProject(): Project {
+  const nodeList: GraphNode[] = [
+    {
+      id: 'node-sensor-noise',
+      kind: 'source',
+      label: 'Sensor/Noise',
+      mock: true,
+      ports: [output('out', 'Signal', 'control')],
+      params: [param('rate', 'Rate', 0.5, 0, 1), param('seed', 'Seed', 7, 0, 999)],
+      feedthrough: [],
+    },
+    {
+      id: 'node-mapper',
+      kind: 'mapper',
+      label: 'Mapper',
+      mock: true,
+      ports: [input('in', 'Signal', 'control'), output('out', 'Control', 'control')],
+      params: [
+        param('amount', 'Amount', 0.6, 0, 1),
+        param('offset', 'Offset', 0, -1, 1),
+        param('smoothing', 'Smoothing', 0.2, 0, 1),
+      ],
+      feedthrough: [['in', 'out']],
+    },
+    {
+      id: 'node-audio-fm',
+      kind: 'audio',
+      label: 'Audio FM (Mock)',
+      mock: true,
+      ports: [input('mod', 'Mod', 'control'), output('out', 'Audio', 'audio')],
+      params: [param('carrier', 'Carrier', 220, 20, 2000, 'Hz'), param('index', 'FM Index', 2.5, 0, 10)],
+      feedthrough: [['mod', 'out']],
+    },
+    {
+      id: 'node-particle-motion',
+      kind: 'visual',
+      label: 'Particle Motion (Mock)',
+      mock: true,
+      ports: [input('force', 'Force', 'control'), output('out', 'Image', 'image')],
+      params: [param('count', 'Count', 400, 10, 2000), param('speed', 'Speed', 1, 0, 5)],
+      feedthrough: [['force', 'out']],
+    },
+    {
+      id: 'node-result',
+      kind: 'output',
+      label: 'Result',
+      mock: true,
+      ports: [input('audio', 'Audio', 'audio'), input('image', 'Image', 'image')],
+      params: [],
+      feedthrough: [],
+    },
+  ]
+  const edgeList: Edge[] = [
+    edge('edge-sensor-mapper', 'node-sensor-noise', 'out', 'node-mapper', 'in'),
+    edge('edge-mapper-audio', 'node-mapper', 'out', 'node-audio-fm', 'mod'),
+    edge('edge-mapper-particle', 'node-mapper', 'out', 'node-particle-motion', 'force'),
+    edge('edge-audio-result', 'node-audio-fm', 'out', 'node-result', 'audio'),
+    edge('edge-particle-result', 'node-particle-motion', 'out', 'node-result', 'image'),
+  ]
+
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     id: 'seed-sensor-mapper-two-media',
     name: 'Seed: Sensor → Mapper → Audio + Particles (MOCK)',
-    nodes: [
-      {
-        id: 'node-sensor-noise',
-        kind: 'source',
-        label: 'Sensor/Noise',
-        mock: true,
-        position: { x: 0, y: 120 },
-        ports: [{ id: 'out', label: 'Signal', direction: 'out' }],
-        params: [
-          { id: 'rate', label: 'Rate', value: 0.5, min: 0, max: 1 },
-          { id: 'seed', label: 'Seed', value: 7, min: 0, max: 999 },
-        ],
+    composition: {
+      nodes: Object.fromEntries(nodeList.map((n) => [n.id, n])),
+      nodeOrder: nodeList.map((n) => n.id),
+      edges: Object.fromEntries(edgeList.map((e) => [e.id, e])),
+      edgeOrder: edgeList.map((e) => e.id),
+    },
+    layout: {
+      nodes: {
+        'node-sensor-noise': { x: 0, y: 120 },
+        'node-mapper': { x: 260, y: 120 },
+        'node-audio-fm': { x: 540, y: 20 },
+        'node-particle-motion': { x: 540, y: 220 },
+        'node-result': { x: 820, y: 120 },
       },
-      {
-        id: 'node-mapper',
-        kind: 'mapper',
-        label: 'Mapper',
-        mock: true,
-        position: { x: 260, y: 120 },
-        ports: [
-          { id: 'in', label: 'Signal', direction: 'in' },
-          { id: 'out', label: 'Control', direction: 'out' },
-        ],
-        params: [
-          { id: 'amount', label: 'Amount', value: 0.6, min: 0, max: 1 },
-          { id: 'offset', label: 'Offset', value: 0, min: -1, max: 1 },
-          { id: 'smoothing', label: 'Smoothing', value: 0.2, min: 0, max: 1 },
-        ],
-      },
-      {
-        id: 'node-audio-fm',
-        kind: 'audio',
-        label: 'Audio FM (Mock)',
-        mock: true,
-        position: { x: 540, y: 20 },
-        ports: [
-          { id: 'mod', label: 'Mod', direction: 'in' },
-          { id: 'out', label: 'Audio', direction: 'out' },
-        ],
-        params: [
-          { id: 'carrier', label: 'Carrier', value: 220, min: 20, max: 2000, unit: 'Hz' },
-          { id: 'index', label: 'FM Index', value: 2.5, min: 0, max: 10 },
-        ],
-      },
-      {
-        id: 'node-particle-motion',
-        kind: 'visual',
-        label: 'Particle Motion (Mock)',
-        mock: true,
-        position: { x: 540, y: 220 },
-        ports: [
-          { id: 'force', label: 'Force', direction: 'in' },
-          { id: 'out', label: 'Image', direction: 'out' },
-        ],
-        params: [
-          { id: 'count', label: 'Count', value: 400, min: 10, max: 2000 },
-          { id: 'speed', label: 'Speed', value: 1, min: 0, max: 5 },
-        ],
-      },
-      {
-        id: 'node-result',
-        kind: 'output',
-        label: 'Result',
-        mock: true,
-        position: { x: 820, y: 120 },
-        ports: [
-          { id: 'audio', label: 'Audio', direction: 'in' },
-          { id: 'image', label: 'Image', direction: 'in' },
-        ],
-        params: [],
-      },
-    ],
-    edges: [
-      {
-        id: 'edge-sensor-mapper',
-        source: { nodeId: 'node-sensor-noise', portId: 'out' },
-        target: { nodeId: 'node-mapper', portId: 'in' },
-      },
-      {
-        id: 'edge-mapper-audio',
-        source: { nodeId: 'node-mapper', portId: 'out' },
-        target: { nodeId: 'node-audio-fm', portId: 'mod' },
-      },
-      {
-        id: 'edge-mapper-particle',
-        source: { nodeId: 'node-mapper', portId: 'out' },
-        target: { nodeId: 'node-particle-motion', portId: 'force' },
-      },
-      {
-        id: 'edge-audio-result',
-        source: { nodeId: 'node-audio-fm', portId: 'out' },
-        target: { nodeId: 'node-result', portId: 'audio' },
-      },
-      {
-        id: 'edge-particle-result',
-        source: { nodeId: 'node-particle-motion', portId: 'out' },
-        target: { nodeId: 'node-result', portId: 'image' },
-      },
-    ],
+    },
   }
 }
