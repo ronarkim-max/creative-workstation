@@ -6,7 +6,7 @@
 - [x] Draft PR #8 제출, Claude 정적 검토 및 Work 재현·독립 시험. 확인된 5개 경우 수정, 81/81 통과. 상세 PR8_REVIEW_FOLLOWUP.md.
 - [x] Issue #9 준비 단계 취소/deadline 승인 패키지: Claude 코드/시험 작성, Work 독립 보완/검증. 112/112 및 실제 앱 check 통과, 기존 seal 호환. 상세 INFRA_PREP_001.md.
 - [x] Issue #10 제한형 문서1줄 실제E2E: 시험 #11 → 기존 Pro1회 → 격리check exit0 → Draft PR #12 → Work 실제diff검토. 전체130개 사전시험.
-- [ ] 일반 개발 Task용 manifest bridge/운영 전환(Issue #13 사용자 승인, Sonnet 기본). 구현/음성시험 완료, 시험 #14 실제 코드 E2E 검증 중. 상시 수신/서비스는 별도.
+- [x] 일반 개발 Task용 manifest bridge/운영 전환(Issue #13 승인, Sonnet 기본). Draft PR #15, 회귀181/181. #14 실제 소스2개 E2E → Draft PR #16 → Work GitHub 독립검토 통과. 활성 Work 조율형 연결 완료, 상시 수신/서비스 제외.
 - [ ] 전체 Claude/Issue 파이프라인의 자격증명·egress 통합(별도 결정), GitHub 라벨 취소, 폴링/서비스(별도 승인).
 - 상세: `tools/claude-runner/CHECK_STAGE.md`. T03 5개 결정은 PROPOSED 유지.
 
