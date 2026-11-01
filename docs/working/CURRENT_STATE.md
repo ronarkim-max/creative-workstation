@@ -1,6 +1,6 @@
 # CURRENT STATE — 반드시 유지하는 단일 상태 파일
 
-Updated: 2026-10-31 (T01·T02 DONE / T03 설계 완료(PROPOSED), 구현 전)
+Updated: 2026-11-01 (T01·T02 DONE / T03 PROPOSED 유지 / PR #8 검토 후속)
 
 ## 실제 구현 여부
 - **실행 가능한 UI 앱 기반: 있음** (`app/`, Vite 8 + React 19 + TypeScript 7 strict + @xyflow/react 12). 근거 `docs/research/R-UI001-T01-stack.md`.
@@ -17,7 +17,18 @@ Updated: 2026-10-31 (T01·T02 DONE / T03 설계 완료(PROPOSED), 구현 전)
 - 환경: Chromium용 시스템 라이브러리 설치 완료(libnspr4/libnss3/libasound2t64). 새 WSL 환경에서는 `sudo apt-get install -y libnspr4 libnss3 libasound2t64` 필요.
 
 ## Git
-- 브랜치 `main`, 원격 없음(push 안 함). 커밋 2개: ① 원본 문서 보존(tree = tag `original-docs-tree-20261031`과 동일) ② 개발 체계 + T01 + T02. 해시는 `git log --oneline`.
+- 2026-11-01 정정: 기존 "원격 없음 / 커밋 2개"는 과거 상태다. GitHub private 저장소 `ronarkim-max/creative-workstation`와 Draft PR #6이 존재한다. 인계 기준 main은 `55ab8156`, 러너 PR head는 `199befd`.
+- 이번 작업은 `199befd`에서 분리한 `codex/runner-check-isolation` 브랜치. origin은 기존 로컬 저장소이며, 별도 명시한 GitHub URL로 승인된 PR #8 브랜치를 push했다. PR #8은 infra/claude-runner를 base로 하는 Draft이며 병합하지 않았다.
+
+## 러너 보안 작업 — 2026-11-01
+- 사용자 승인: 실제 토큰 없이 검증 단계 격리·스냅샷·취소·출력 보호·모의시험.
+- IMPLEMENTED: `--check-only`, 실제 bwrap 격리, 스냅샷 무결성, 로컬 PAUSE/SIGINT/SIGTERM/타임아웃, 출력 원문 폐기. 미보호 `--once` 및 기존 `--dry-run`은 비활성화.
+- TESTED: 새 실제 bwrap 시험과 기존 50개 역사적 회귀시험은 구분한다. 앱 격리 check 통과(Vitest 18/18, Playwright 1/1). 상세 `tools/claude-runner/CHECK_STAGE.md`.
+- PARTIAL: 전체 자동 러너. Claude 토큰·egress·GitHub 라벨 중단·자동 게시·폴링은 미구현. 설치/sudo/상시 서비스/병합 없음. T03 승인 상태는 변경 없음.
+- 독립 정적 검토: 기존 Pro Claude Code가 5660a19를 1회 검토. 후속: Work 재현 5건 → Claude 최소 코드 수정안 → Work 독립 검토·시험. 실제 격리 31 + 역사적 50 = 81/81 통과, 기존 앱 격리 check 통과. 상세 PR8_REVIEW_FOLLOWUP.md.
+- 운영 기본 방식: OPERATING_HANDOFF.md. Work는 조율·검토, Claude는 주 구현·테스트 파트너. 현재 도구 없는 코드 작성 경로에서는 실제 시험을 Work가 수행하며 역할을 구분해 기록.
+- Issue #9 승인 패키지 구현·검증: 준비 hash/copy가 async/64KiB chunk로 전환되고 준비+실행 단일 deadline 적용. 전체 112/112 및 기존 snapshot 기반 앱 check 통과. 세부 INFRA_PREP_001.md. OS syscall/cleanup의 절대 시간 보장은 아님.
+- Issue #10/#11 제한된 실제 연결 시험 성공: Pro1회/1턴 → 고정 문서1줄 → 실제 격리check exit0 → Draft PR #12 → Work GitHub 독립검토. 사전130/130 시험. 일반 개발/상시 무인 연결의 전체 완료는 아님. CONNECTION_STATUS.md 및 Issue #13의 미승인 운영 전환 범위 참조.
 
 ## 현재 Sprint
 - Milestone UI-001 (세부: `ROADMAP_UI.md`). 절차: `DEV_PROCESS.md`.

@@ -1,5 +1,13 @@
 # UI ROADMAP — Milestone → Task → 검증 항목
 
+## 인프라 선행 Task INFRA-CHECK-001 (2026-11-01)
+- 등급 A, 승인 범위: 무자격증명 check 단계 격리 및 모의시험. 기존 격리 연구/검토 재사용.
+- IMPLEMENTED + 로컬 TESTED: bwrap check-only, 승인 스냅샷 검증, 로컬 PAUSE/취소/타임아웃, 출력 비게시.
+- 앱 check 통과. PR #8 제출·Claude 정적 검토·Work 재현·수정안 검증 완료(81/81). 전체 자동 러너는 PARTIAL; 실제 Claude 격리·egress·GitHub 라벨 중단은 남음.
+- 범위/증거/한계: `tools/claude-runner/CHECK_STAGE.md`. UI 설계·T03 미승인 결정은 변경하지 않음.
+- INFRA-PREP-001 / Issue #9: 준비 단계 async/checkpoint/전체 deadline 구현·시험 완료. 전체 112/112·앱 check 통과. syscall/cleanup 및 실제 Claude 인증/egress 경계는 별도.
+- Issue #10/#11 제한형 실제E2E는 PR #12로 성공(문서1줄·Pro1회·격리check·Work검토). 일반 개발 연결/상시 운영은 완료 아님; Issue #13 운영 권한/manifest 전환은 PROPOSED.
+
 Updated: 2026-10-31. 상태: `TODO` / `IN_PROGRESS` / `PARTIAL` / `DONE`(DEV_PROCESS §2 충족) / `BLOCKED`.
 절차는 `DEV_PROCESS.md`. 범위 근거는 `UX_V0_SPEC.md`, `DECISIONS_CURRENT.md`.
 
