@@ -27,6 +27,7 @@ Updated: 2026-11-01 (T01·T02 DONE / T03 PROPOSED 유지 / PR #8 검토 후속)
 - PARTIAL: 전체 자동 러너. Claude 토큰·egress·GitHub 라벨 중단·자동 게시·폴링은 미구현. 설치/sudo/상시 서비스/병합 없음. T03 승인 상태는 변경 없음.
 - 독립 정적 검토: 기존 Pro Claude Code가 5660a19를 1회 검토. 후속: Work 재현 5건 → Claude 최소 코드 수정안 → Work 독립 검토·시험. 실제 격리 31 + 역사적 50 = 81/81 통과, 기존 앱 격리 check 통과. 상세 PR8_REVIEW_FOLLOWUP.md.
 - 운영 기본 방식: OPERATING_HANDOFF.md. Work는 조율·검토, Claude는 주 구현·테스트 파트너. 현재 도구 없는 코드 작성 경로에서는 실제 시험을 Work가 수행하며 역할을 구분해 기록.
+- Issue #9 승인 패키지 구현·검증: 준비 hash/copy가 async/64KiB chunk로 전환되고 준비+실행 단일 deadline 적용. 전체 112/112 및 기존 snapshot 기반 앱 check 통과. 세부 INFRA_PREP_001.md. OS syscall/cleanup의 절대 시간 보장은 아님.
 
 ## 현재 Sprint
 - Milestone UI-001 (세부: `ROADMAP_UI.md`). 절차: `DEV_PROCESS.md`.

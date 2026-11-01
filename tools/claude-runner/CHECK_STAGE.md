@@ -14,8 +14,11 @@ locking. Direct `node runner.mjs` is intended for tests; use the wrapper operati
 Default pause file: `~/.claude-runner/PAUSE`; explicit fourth argument overrides it.
 Ctrl-C/SIGTERM, PAUSE sampled every 100 ms, 20-minute timeout and an 8 MiB output limit
 terminate the bwrap process group. PID namespace teardown also kills detached descendants.
-The returned result is emitted only after child pipes close. File preparation/hash work is
-synchronous: cancellation is checked before preparation and again before launching bwrap.
+The returned result is emitted only after child pipes close. One monotonic deadline covers
+preparation and execution. Preparation uses async filesystem steps and <=64 KiB content chunks,
+checking abort/PAUSE/deadline across directories/files/chunks and immediately before spawn.
+Execution receives only the remaining timeout. Operator sealing and post-stop cleanup remain
+synchronous; individual OS operations/cleanup are not a hard wall-clock cancellation guarantee.
 
 The old `--once` and `--dry-run` entry points are disabled, not silently redirected.
 No production code imports `test/legacy-runner.fixture.mjs`. That guarded fixture preserves
@@ -67,10 +70,11 @@ missing bwrap/nonzero startup, output flood, PAUSE/abort/timeout and detached de
 The fake agent is a local script, not Claude or any model. The PoC wrapper now invokes these
 same production-path tests instead of keeping a weaker duplicate sandbox configuration.
 
-Latest local result after confirmed review fixes: 81/81 passed = 31 production-boundary tests + 50 historical policy
+Latest local result after Issue #9: 112/112 passed = 31 preparation + 31 production-boundary tests + 50 historical policy
 regressions. These counts are intentionally separated; the 50 are not new-runner E2E coverage.
 Earlier checkpoints were 71/71 and then 73/73 after manifest validation fixes. See
-`docs/working/PR8_REVIEW_FOLLOWUP.md` for reproduction and authorship.
+`docs/working/PR8_REVIEW_FOLLOWUP.md` for the 81/81 checkpoint and
+`docs/working/INFRA_PREP_001.md` for preparation cancellation evidence/authorship.
 
 Existing app: isolated `npm run check` passed: TypeScript, oxlint, Vitest 18/18, build,
 Playwright 1/1. Existing dependencies and browser caches were copied locally; no install or
