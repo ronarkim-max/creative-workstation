@@ -3,8 +3,12 @@ $ErrorActionPreference='Stop'
 if((Get-FileHash -LiteralPath $RuntimeZip -Algorithm SHA256).Hash -ne $ExpectedSha256){throw 'Electron runtime hash mismatch'}
 if(Test-Path -LiteralPath $OutputDirectory){throw 'Output must be a new directory; existing files will not be overwritten'}
 if(!(Test-Path -LiteralPath (Join-Path $UiDist 'index.html'))){throw 'Verified UI build missing'}
+$archive=[IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $RuntimeZip).Path)
+try { $required=($archive.Entries | Measure-Object -Property Length -Sum).Sum + 20MB } finally { $archive.Dispose() }
+$drive=[IO.DriveInfo]::new([IO.Path]::GetPathRoot([IO.Path]::GetFullPath($OutputDirectory)))
+if($drive.AvailableFreeSpace -lt $required){throw 'Insufficient disk space for runtime extraction; output was not created'}
 New-Item -ItemType Directory -Path $OutputDirectory | Out-Null
-Expand-Archive -LiteralPath $RuntimeZip -DestinationPath $OutputDirectory
+[IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path -LiteralPath $RuntimeZip).Path,[IO.Path]::GetFullPath($OutputDirectory))
 $appDir=Join-Path $OutputDirectory 'resources/app'
 New-Item -ItemType Directory -Path $appDir | Out-Null
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'desktop/main.cjs'),(Join-Path $PSScriptRoot 'desktop/package.json'),(Join-Path $PSScriptRoot 'desktop/preload.cjs'),(Join-Path $PSScriptRoot 'desktop/connections.cjs') -Destination $appDir

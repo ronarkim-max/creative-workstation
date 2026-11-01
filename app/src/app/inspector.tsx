@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { GraphNode, Param, Project } from '../model/types.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { transaction } from './editing.ts'
+import { stepParameterDraft } from './parameter-step.ts'
 interface ParamProps { node: GraphNode; param: Param; store: DocumentStore; onError: (message: string) => void }
 function Parameter({ node, param, store, onError }: ParamProps) {
   const [draft, setDraft] = useState(String(param.base))
@@ -14,12 +15,29 @@ function Parameter({ node, param, store, onError }: ParamProps) {
   }
   const finish = () => { if (store.getSnapshot().gesture?.key === `param-${node.id}-${param.id}`) store.commitGesture() }
   return <div className="parameter"><label htmlFor={`number-${node.id}-${param.id}`}>{param.label}<span>{param.unit ?? '기본값'}</span></label>
-    <div className="param-controls"><input aria-label={`${param.label} 슬라이더`} type="range" min={param.min} max={param.max} step={(param.max - param.min) / 200} value={param.base}
+    <div className="param-controls"><input aria-label={`${param.label} 슬라이더`} type="range" min={param.min} max={param.max} step="any" value={param.base}
+      onKeyDown={e => {
+        if (e.nativeEvent.isComposing || e.altKey || e.ctrlKey || e.metaKey || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return
+        e.preventDefault()
+        const next = stepParameterDraft(String(param.base), param.base, param.min, param.max, e.key === 'ArrowUp' || e.key === 'ArrowRight' ? 1 : -1, e.shiftKey)
+        if (next === null || Number(next) === param.base) return
+        const r = store.dispatch(tx(Number(next)), { coalesceKey: `${node.id}/${param.id}` })
+        if (!r.ok) onError(r.error.message)
+      }}
       onPointerDown={() => { const r = store.beginGesture(`param-${node.id}-${param.id}`, `${param.label} 변경`); if (!r.ok) onError(r.error.message) }}
       onChange={e => { const r = store.getSnapshot().gesture ? store.updateGesture(tx(Number(e.target.value))) : store.dispatch(tx(Number(e.target.value)), { coalesceKey: `${node.id}/${param.id}` }); if (!r.ok) onError(r.error.message) }}
       onPointerUp={finish} onBlur={finish} onPointerCancel={() => { if (store.getSnapshot().gesture) store.cancelGesture() }} />
-      <input id={`number-${node.id}-${param.id}`} aria-label={`${param.label} 값`} type="number" step="any" min={param.min} max={param.max} value={draft} onChange={e => setDraft(e.target.value)} onBlur={numeric} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setDraft(String(param.base)); e.stopPropagation() } }} /></div>
-    <small>{param.min} — {param.max} · 모듈레이션/자동화 미연결</small></div>
+      <input id={`number-${node.id}-${param.id}`} aria-label={`${param.label} 값`} aria-describedby={`hint-${node.id}-${param.id}`} type="number" step="any" min={param.min} max={param.max} value={draft} onChange={e => setDraft(e.target.value)} onBlur={numeric} onKeyDown={e => {
+        if (e.nativeEvent.isComposing || e.altKey || e.ctrlKey || e.metaKey) return
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          e.preventDefault()
+          const next = stepParameterDraft(draft, param.base, param.min, param.max, e.key === 'ArrowUp' ? 1 : -1, e.shiftKey)
+          if (next !== null) setDraft(next)
+        }
+        if (e.key === 'Enter') e.currentTarget.blur()
+        if (e.key === 'Escape') { e.preventDefault(); setDraft(String(param.base)); e.stopPropagation() }
+      }} /></div>
+    <small id={`hint-${node.id}-${param.id}`}>{param.min} — {param.max} · ↑↓ 조절 / Shift 미세 · Enter 확정 / Esc 취소<br />모듈레이션/자동화 미연결</small></div>
 }
 interface Props { project: Project; store: DocumentStore; selectedId: string | null; onError: (message: string) => void }
 export function Inspector({ project, store, selectedId, onError }: Props) {
