@@ -19,6 +19,7 @@
 4. **개발 절차 APPROVED**: Research → Compare → Design → Implement → Test → Visual Verify → Review → Integrate, Milestone → Task → 검증 항목 분해. 상세 `DEV_PROCESS.md`, 로드맵 `ROADMAP_UI.md`.
 
 ## 보류/미확정
+- MODEL-20261031-001의 기존 5개는 2026-11-01 USER_APPROVED로 전환했다. 작품/배치/작업공간 분리, 편집 가능한 v0 미지원 순환, 검증 가능한 상태/시간 경계(v0 Delay), single 입력 명시 교체, multi 입력 명시 결합 정책. 단일 호환 입력 pass-through 및 v0 control 합/event 시간순 merge의 Mock 범위 포함. 승인 원문과 상세는 DECISION_REQUESTS 및 Issue #1 댓글6554921115. T03-1 착수 승인, T03 전체 구현 완료나 새 설치/병합 승인은 아님.
 - UCR 전체 스레드/프로세스 구조 및 스택과 성능 SLA, 통합 모델별 실제 배치/벤치마크, 실제 원본 Max/TD 프로젝트 호환, 세부 Extraction UX, 고급 이식·융합 UI, 노드/조각의 최종 데이터 형식.
 - 일부 '다음에 D안 확정할까?' 질문에 사용자가 응답하지 않은 것은 **승인한 것으로 간주하지 않는다**.
 - 사용자 직접 철학과 최근 UX 정정이 옛 가설/제안보다 우선한다.

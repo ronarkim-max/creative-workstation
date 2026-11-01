@@ -6,7 +6,7 @@
 - 앱 check 통과. PR #8 제출·Claude 정적 검토·Work 재현·수정안 검증 완료(81/81). 전체 자동 러너는 PARTIAL; 실제 Claude 격리·egress·GitHub 라벨 중단은 남음.
 - 범위/증거/한계: `tools/claude-runner/CHECK_STAGE.md`. UI 설계·T03 미승인 결정은 변경하지 않음.
 - INFRA-PREP-001 / Issue #9: 준비 단계 async/checkpoint/전체 deadline 구현·시험 완료. 전체 112/112·앱 check 통과. syscall/cleanup 및 실제 Claude 인증/egress 경계는 별도.
-- Issue #10/#11 제한형 실제E2E는 PR #12로 성공(문서1줄·Pro1회·격리check·Work검토). 일반 개발 연결/상시 운영은 완료 아님; Issue #13 운영 권한/manifest 전환은 PROPOSED.
+- Issue #13 승인 후 활성 Work 일반 개발 연결 완료: PR #15, 181/181. #14의 실제 Sonnet source/test2개→격리check→Draft PR #16→Work검토 PASS. 상시 무인 운영 제외. CONNECTION_STATUS.md 참조.
 
 Updated: 2026-10-31. 상태: `TODO` / `IN_PROGRESS` / `PARTIAL` / `DONE`(DEV_PROCESS §2 충족) / `BLOCKED`.
 절차는 `DEV_PROCESS.md`. 범위 근거는 `UX_V0_SPEC.md`, `DECISIONS_CURRENT.md`.
@@ -54,9 +54,9 @@ UI-002 이후는 UI-001 사용자 피드백 후 재정렬한다. 순서 자체�
   - [x] Mock 노드는 모델 수준에서 `mock: true`로 표시
   - [x] 모델 의미 정의 중 사용자 승인 필요 항목을 DECISION_REQUESTS에 PROPOSED로 기록
 
-### UI-001-T03 모델 분리 + 실행 분석 + Command/Undo — 설계 rev 2(PROPOSED, Issue #1 반영), 구현 TODO
+### UI-001-T03 모델 분리 + 실행 분석 + Command/Undo — 5개 선택 승인, T03-1 IN_PROGRESS
 - 등급 A. 설계: `ARCH_T03_MODEL_COMMAND.md`, 근거: `docs/research/R-UI001-T03-command-undo.md`.
-- 시작 전 확인: DECISION_REQUESTS `MODEL-20261031-001`의 승인 필요 항목 (1)~(5). 미승인 상태에서 진행하면 해당 부분은 ASSUMPTION 표시.
+- DECISION_REQUESTS `MODEL-20261031-001` (1)~(5)는 2026-11-01 승인. T03-1 착수, 후속 단계는 아래 순서로 조율. 설치/병합은 별도 승인.
 
 | Sub | 내용 | 등급 | 완료 조건 |
 |---|---|---|---|
