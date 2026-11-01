@@ -180,3 +180,80 @@ test('정밀 숫자 조절은 확정 전 문서를 보존하고 취소·Undo가 
   await amount.fill('1'); await amount.press('ArrowUp'); await expect(amount).toHaveValue('1')
   await amount.press('Escape'); await amount.press('Tab'); await expect(slider).toHaveValue('0.6')
 })
+
+test('기능 묶음 AI는 해당 값만 함께 제안하고 그 자리에서 검토·적용한다', async ({ page }) => {
+  await page.addInitScript(() => {
+    (globalThis as any).creativeConnections = { askLocalAI: async ({ parameters }: any) => {
+      if (parameters.length !== 2 || parameters.some((p: any) => p.nodeId !== 'node-audio-fm')) throw Error('scope leaked')
+      return { model: 'test', summary: '음색 제안', changes: [{ nodeId:'node-audio-fm',paramId:'carrier',value:330 },{ nodeId:'node-audio-fm',paramId:'index',value:3 }] }
+    } }
+  })
+  await page.goto('/'); const trigger=page.getByRole('button',{name:'FM 음색 AI 조정'})
+  await trigger.click(); const dialog=page.getByRole('dialog',{name:'문맥 AI 제안'})
+  await expect(dialog).toBeVisible(); await expect(dialog).toContainText('오디오 · FM 음색')
+  await expect(dialog.getByLabel('AI에게 요청할 변경')).toHaveValue('')
+  await dialog.getByLabel('AI에게 요청할 변경').fill('조금 더 밝은 음색')
+  await dialog.getByRole('button',{name:'로컬 AI에게 제안 받기'}).click()
+  await expect(dialog.getByRole('button',{name:'적용',exact:true})).toBeVisible()
+  await dialog.getByRole('button',{name:'적용',exact:true}).click(); await dialog.getByRole('button',{name:'닫기',exact:true}).click()
+  await expect(trigger).toBeFocused()
+  await page.getByRole('button',{name:'Audio FM (Mock)',exact:true}).click()
+  await expect(page.getByRole('spinbutton',{name:'Carrier 값'})).toHaveValue('330')
+  await page.getByLabel('Inspector').getByText('상세 매개변수',{exact:true}).click()
+  await expect(page.getByRole('spinbutton',{name:'FM Index 값'})).toHaveValue('3')
+  await page.getByRole('button',{name:'실행 취소',exact:true}).click()
+  await expect(page.getByRole('spinbutton',{name:'Carrier 값'})).toHaveValue('220')
+  await expect(page.getByRole('spinbutton',{name:'FM Index 값'})).toHaveValue('2.5')
+})
+
+test('기능 묶음 밖 AI 변경 거부와 좁은 화면 대화상자', async ({ page }) => {
+  await page.addInitScript(() => { (globalThis as any).creativeConnections = { askLocalAI: async () => ({model:'test', summary:'잘못된 범위', changes:[{nodeId:'node-mapper',paramId:'amount',value:0.9}]}) } })
+  await page.setViewportSize({width:390,height:844}); await page.goto('/')
+  await page.getByRole('button',{name:'생성과 움직임 AI 조정'}).click()
+  const dialog=page.getByRole('dialog',{name:'문맥 AI 제안'})
+  await dialog.getByLabel('AI에게 요청할 변경').fill('움직임 변경')
+  await dialog.getByRole('button',{name:'로컬 AI에게 제안 받기'}).click()
+  await expect(dialog).toContainText('로컬 AI:')
+  await expect(dialog.getByRole('button',{name:'적용',exact:true})).toHaveCount(0)
+  const box=(await dialog.boundingBox())!; expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(390)
+  await page.screenshot({path:'test-results/context-ai-mobile.png'})
+  await page.keyboard.press('Escape'); await expect(dialog).not.toBeVisible()
+  await expect(page.getByRole('button',{name:'실행 취소',exact:true})).toBeDisabled()
+})
+
+test('패널 자유 이동·크기·취소·복원은 작품과 Undo를 바꾸지 않는다', async ({ page }) => {
+  await page.setViewportSize({width:1440,height:900}); await page.goto('/')
+  await page.getByRole('button',{name:'Mapper',exact:true}).click()
+  await page.getByRole('button',{name:'속성 패널 분리'}).click()
+  const panel=page.getByRole('region',{name:'속성',exact:true}), move=panel.getByRole('button',{name:'속성',exact:true})
+  const before=(await panel.boundingBox())!, handle=(await move.boundingBox())!
+  await page.mouse.move(handle.x+50,handle.y+12);await page.mouse.down();await page.mouse.move(handle.x-70,handle.y+42,{steps:8});await page.mouse.up()
+  expect((await panel.boundingBox())!.x).toBeLessThan(before.x)
+  const moved=(await panel.boundingBox())!
+  const resize=panel.getByRole('button',{name:'속성 크기 조절'});await resize.focus();await resize.press('ArrowRight')
+  expect((await panel.boundingBox())!.width).toBe(moved.width+10)
+  const saved=(await panel.boundingBox())!
+  await move.focus();await move.press('Shift+ArrowLeft');expect((await panel.boundingBox())!.x).toBe(saved.x-1)
+  const start=(await panel.boundingBox())!, m=(await move.boundingBox())!
+  await page.mouse.move(m.x+40,m.y+10);await page.mouse.down();await page.mouse.move(m.x-20,m.y+30,{steps:5});await page.keyboard.press('Escape');await page.mouse.up()
+  expect((await panel.boundingBox())!.x).toBe(start.x)
+  await expect(page.getByRole('spinbutton',{name:'Amount 값'})).toHaveValue('0.6')
+  await expect(page.getByRole('button',{name:'실행 취소',exact:true})).toBeDisabled()
+  await page.reload();await expect(page.getByRole('button',{name:'속성 패널 복귀'})).toBeVisible()
+  expect((await panel.boundingBox())!.x).toBe(Math.round(start.x))
+  await page.setViewportSize({width:390,height:844})
+  await expect.poll(async()=>{const b=(await panel.boundingBox())!;return b.x+b.width}).toBeLessThanOrEqual(390)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await page.screenshot({path:'test-results/free-panel-mobile.png'})
+  await page.getByRole('button',{name:'속성 패널 복귀'}).click();await expect(page.getByRole('button',{name:'속성 패널 분리'})).toBeVisible()
+  await page.getByRole('button',{name:'속성 패널 분리'}).click();await page.getByRole('button',{name:'패널 배치 초기화'}).click();await expect(page.getByRole('button',{name:'속성 패널 분리'})).toBeVisible()
+})
+
+test('분할과 패널 복원 후 미리보기 높이가 유지된다', async ({ page }) => {
+  await page.setViewportSize({width:1440,height:900});await page.goto('/')
+  await page.getByRole('button',{name:'나란히',exact:true}).click()
+  await page.getByRole('button',{name:'속성 패널 분리'}).click();await page.reload()
+  await expect.poll(async()=> (await page.getByTestId('result-canvas').boundingBox())?.height ?? 0).toBeGreaterThan(30)
+  await page.getByRole('button',{name:'패널 배치 초기화'}).click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})

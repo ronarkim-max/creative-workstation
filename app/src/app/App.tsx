@@ -5,10 +5,12 @@ import { ResultView } from './result.tsx'
 import { StructureView } from './structure.tsx'
 import { Inspector } from './inspector.tsx'
 import { transaction } from './editing.ts'
-import { WorkPanels } from './panels.tsx'
+import { WorkPanels, type AIContextRequest } from './panels.tsx'
+import type { AIGroupId } from './ai-groups.ts'
 import { ExternalPanel } from './external-panel.tsx'
 import { readViewPreferences, writeViewPreferences, shortcutView, type View } from './view-preferences.ts'
 import { parseProject, serializeProject, type Experiment } from '../model/session.ts'
+import { FreePanel } from './free-panel.tsx'
 import './workspace.css'
 export function App() {
   const [initialView] = useState(() => {
@@ -21,6 +23,9 @@ export function App() {
   const store = mode === 'b' && experiment ? experiment.store : original
   const loadRequest = useRef(0), activeStore = useRef(store)
   activeStore.current = store
+  const [aiRequest, setAIRequest] = useState<(AIContextRequest & { documentKey: string }) | null>(null)
+  const aiSequence = useRef(0)
+  const requestAI = (groupId: AIGroupId) => setAIRequest({ id: ++aiSequence.current, groupId, documentKey: `${mode}/${generation}` })
   const [workspace] = useState(() => createWorkspaceStore())
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const ws = useSyncExternalStore(workspace.subscribe, workspace.getSnapshot)
@@ -73,15 +78,15 @@ export function App() {
   }, [store, workspace, selected, view])
   return <main className="workstation"><header className="workspace-toolbar"><div><h1>Creative Workstation</h1><span className="muted">다매체 창작 · 첫 작업 공간</span></div>
     <span role="status" className="mock-badge">MOCK 미리보기 · {window.creativeConnections ? '로컬 AI·외부 연결 사용 가능' : '브라우저 조작 시험'}</span><div className="toolbar-actions"><button disabled={!snapshot.canUndo || !!snapshot.gesture} onClick={undo} title={snapshot.undoLabels[0]}>실행 취소</button><button disabled={!snapshot.canRedo || !!snapshot.gesture} onClick={redo}>다시 실행</button><button onClick={() => setPaused(!paused)}>{paused ? '미리보기 재생' : '미리보기 정지'}</button><button onClick={save} disabled={!!snapshot.gesture}>저장</button><label className="file-control">열기<input type="file" accept=".json,application/json" aria-label="작품 파일 열기" onChange={e => { void load(e.target.files?.[0]); e.target.value = '' }} /></label></div></header>
-    <div className="workspace-viewbar"><nav aria-label="보기 방식">{([['result', '결과'], ['structure', '구조'], ['split', '나란히']] as const).map(([value, label]) => <button key={value} aria-pressed={view === value} onClick={() => setView(value)}>{label}</button>)}</nav><span className="muted">Alt+1/2/3 보기 · 보기 영역에서 Tab 전환 · Undo는 작품만 복원</span></div>
+    <div className="workspace-viewbar"><nav aria-label="보기 방식">{([['result', '결과'], ['structure', '구조'], ['split', '나란히']] as const).map(([value, label]) => <button key={value} aria-pressed={view === value} onClick={() => setView(value)}>{label}</button>)}</nav><button onClick={() => window.dispatchEvent(new Event('cw-reset-panels'))}>패널 배치 초기화</button><span className="muted">Alt+1/2/3 보기 · 보기 영역에서 Tab 전환 · Undo는 작품만 복원</span></div>
     {error && <div role="alert" className="workspace-error">{error}<button aria-label="오류 닫기" onClick={() => setError('')}>닫기</button></div>}
     <div className="branch-tabs" aria-label="원본과 실험"><button disabled={!!snapshot.gesture} aria-pressed={mode === 'a'} onClick={() => setMode('a')}>A 원본</button><button disabled={!experiment || !!snapshot.gesture} aria-pressed={mode === 'b'} onClick={() => setMode('b')}>B 실험</button><span className="muted">파일을 열면 해당 문서의 Undo가 초기화됩니다.</span></div>
-    <div className="workspace-body"><aside className="node-outline" aria-label="작품 구성"><h2>작품 구성</h2>{snapshot.document.composition.nodeOrder.map(id => <button key={id} aria-pressed={id === selected} onClick={() => select(id)}>{snapshot.document.composition.nodes[id]?.label}</button>)}</aside>
-      <div className={`workspace-canvas ${view}`} tabIndex={0} role="region" aria-label="작품 보기 영역" data-view-canvas="true" style={view === 'split' ? { gridTemplateColumns: `minmax(0,${splitRatio}fr) minmax(0,${100 - splitRatio}fr)` } : undefined}><div hidden={view === 'structure'} className="result-container"><ResultView project={snapshot.document} selectedId={selected} onSelect={select} paused={paused} /></div><div hidden={view === 'result'} className="structure-container"><StructureView project={snapshot.document} store={store} selectedId={selected} onSelect={select} onError={setError} /></div></div>
-      <Inspector project={snapshot.document} store={store} selectedId={selected} onError={setError} /></div>
+    <div className="workspace-body"><FreePanel id="outline" title="작품 목록"><aside className="node-outline" aria-label="작품 구성"><h2>작품 구성</h2>{snapshot.document.composition.nodeOrder.map(id => <button key={id} aria-pressed={id === selected} onClick={() => select(id)}>{snapshot.document.composition.nodes[id]?.label}</button>)}</aside></FreePanel>
+      <div className={`workspace-canvas ${view}`} tabIndex={0} role="region" aria-label="작품 보기 영역" data-view-canvas="true" style={view === 'split' ? { gridTemplateColumns: `minmax(0,${splitRatio}fr) minmax(0,${100 - splitRatio}fr)` } : undefined}><div hidden={view === 'structure'} className="result-container"><ResultView project={snapshot.document} selectedId={selected} onSelect={select} onAI={requestAI} paused={paused} /></div><div hidden={view === 'result'} className="structure-container"><FreePanel id="structure" title="구조 편집"><StructureView project={snapshot.document} store={store} selectedId={selected} onSelect={select} onError={setError} /></FreePanel></div></div>
+      <FreePanel id="inspector" title="속성"><Inspector project={snapshot.document} store={store} selectedId={selected} onError={setError} /></FreePanel></div>
     {view === 'split' && <label className="split-control">결과 화면 비율 <input aria-label="결과 화면 비율" type="range" min={25} max={75} step={1} value={splitRatio} onChange={e => setSplitRatio(Number(e.target.value))} /><output>{splitRatio}%</output></label>}
-    <WorkPanels key={`${mode}/${generation}`} store={store} original={original} experiment={experiment} selectedId={selected} onExperiment={value => { setExperiment(value); setMode('b') }} onError={setError} />
-    <ExternalPanel key={`external/${mode}/${generation}`} store={store} />
+    <WorkPanels key={`${mode}/${generation}`} aiRequest={aiRequest?.documentKey === `${mode}/${generation}` ? aiRequest : null} onCloseAI={() => setAIRequest(null)} store={store} original={original} experiment={experiment} selectedId={selected} onExperiment={value => { setExperiment(value); setMode('b') }} onError={setError} />
+    <FreePanel id="external" title="외부 연결"><ExternalPanel key={`external/${mode}/${generation}`} store={store} /></FreePanel>
     <footer className="workspace-footer"><span>{snapshot.document.name}</span><span>수정 {snapshot.committedRevision} · {snapshot.gesture ? '조절 중 · Esc 취소' : '직접 편집 가능'}</span></footer>
   </main>
 }

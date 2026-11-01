@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
+import { FreePanel } from './free-panel.tsx'
+import type { AIGroupId } from './ai-groups.ts'
 import type { Project } from '../model/types.ts'
 import { deriveMock, resultProducer, upstream, type MockResult } from './view.ts'
 
@@ -6,6 +8,7 @@ interface Props {
   project: Project
   selectedId: string | null
   onSelect: (id: string) => void
+  onAI?: (id: AIGroupId) => void
   paused: boolean
 }
 
@@ -35,7 +38,7 @@ const btn: React.CSSProperties = {
   padding: '2px 8px', font: 'inherit', fontSize: 12, cursor: 'pointer', alignSelf: 'flex-start',
 }
 
-export function ResultView({ project, selectedId, onSelect, paused }: Props) {
+export function ResultView({ project, selectedId, onSelect, onAI, paused }: Props) {
   const mock = useMemo(() => deriveMock(project), [project])
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const mockRef = useRef<MockResult>(mock)
@@ -126,7 +129,7 @@ export function ResultView({ project, selectedId, onSelect, paused }: Props) {
 
   return (
     <section className="result-root" aria-label="결과" style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', minHeight: 320, color: '#ddd', fontSize: 12 }}>
-      <div className="result-particles" style={panel(related.particles)}>
+      <FreePanel id="particles" title="파티클"><div className="result-particles" style={panel(related.particles)}>
         <div className="result-head" style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
           <span>파티클 (MOCK)</span>
           <span>{mock.count}개 · 속도 {mock.speed.toFixed(2)}{paused ? ' · 일시정지' : ''}</span>
@@ -145,8 +148,9 @@ export function ResultView({ project, selectedId, onSelect, paused }: Props) {
         <button type="button" className="result-select" style={btn} aria-pressed={pSel} onClick={() => onSelect(PARTICLES)}>
           Particle Motion 노드 선택
         </button>
+        {onAI && <div className="ai-function-group"><strong>생성과 움직임</strong><span>입자 수 · 속도</span><button type="button" onClick={() => onAI('particle-behavior')}>생성과 움직임 AI 조정</button></div>}
       </div>
-      <div className="result-audio" style={panel(related.audio)}>
+      </FreePanel><FreePanel id="audio" title="오디오"><div className="result-audio" style={panel(related.audio)}>
         <div className="result-head" style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
           <span>오디오 (MOCK · 소리 없음)</span>
           <span>{Math.round(mock.carrier)} Hz · 레벨 {Math.round(level * 100)}%</span>
@@ -171,7 +175,8 @@ export function ResultView({ project, selectedId, onSelect, paused }: Props) {
         <button type="button" className="result-select" style={btn} aria-pressed={aSel} onClick={() => onSelect(AUDIO)}>
           Audio FM 노드 선택
         </button>
+        {onAI && <div className="ai-function-group"><strong>FM 음색</strong><span>반송파 주파수 · 변조 깊이</span><button type="button" onClick={() => onAI('audio-timbre')}>FM 음색 AI 조정</button></div>}
       </div>
-    </section>
+    </FreePanel></section>
   )
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ReactFlow, Handle, Position, Controls, type Node, type NodeProps, type Connection } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import type { GraphNode, Project } from '../model/types.ts'
@@ -15,6 +15,13 @@ function Module({ data, selected }: NodeProps<ModuleNode>) {
 const nodeTypes = { module: Module }
 interface Props { project: Project; store: DocumentStore; selectedId: string | null; onSelect: (id: string) => void; onError: (message: string) => void }
 export function StructureView({ project, store, selectedId, onSelect, onError }: Props) {
+  const container = useRef<HTMLDivElement>(null), [ready, setReady] = useState(false)
+  useEffect(() => {
+    const el = container.current; if (!el) return
+    const measure = () => { if (el.clientWidth > 0 && el.clientHeight > 0) setReady(true) }
+    measure(); const observer = new ResizeObserver(measure); observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
   const [replace, setReplace] = useState(false), [from, setFrom] = useState(''), [to, setTo] = useState('')
   const related = useMemo(() => upstream(project, selectedId ?? ''), [project, selectedId])
   const report = useMemo(() => analyzeExecution(project.composition), [project])
@@ -32,12 +39,17 @@ export function StructureView({ project, store, selectedId, onSelect, onError }:
     dispatch([{ type: 'edge.connect', args: { edge: { id: `edge-${crypto.randomUUID()}`, source: { nodeId: c.source, portId: c.sourceHandle }, target: { nodeId: c.target, portId: c.targetHandle } }, replace } }], '연결 변경')
   }
   const endpoints = (direction: 'in' | 'out') => project.composition.nodeOrder.flatMap(id => project.composition.nodes[id]?.ports.filter(p => p.direction === direction).map(p => <option key={`${id}/${p.id}`} value={`${id}/${p.id}`}>{project.composition.nodes[id]?.label} · {p.label}</option>) ?? [])
-  return <section className="structure-view" aria-label="작품 구조"><div className="structure-canvas" data-testid="structure-canvas" onPointerCancel={() => { if (store.getSnapshot().gesture) store.cancelGesture() }}>
-    <ReactFlow<ModuleNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.2} maxZoom={2.5} colorMode="dark" deleteKeyCode={null} onConnect={connect} onNodeClick={(_, n) => onSelect(n.id)}
+  return <section className="structure-view" aria-label="작품 구조"><div ref={container} className="structure-canvas" data-testid="structure-canvas" onPointerCancel={() => { if (store.getSnapshot().gesture) store.cancelGesture() }}>
+    {ready && <ReactFlow<ModuleNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.2} maxZoom={2.5} colorMode="dark" deleteKeyCode={null} onConnect={connect} onNodeClick={(_, n) => onSelect(n.id)}
       onNodeDragStart={(_, n) => { onSelect(n.id); const r = store.beginGesture(`move-${n.id}`, '노드 이동'); if (!r.ok) onError(r.error.message) }}
       onNodeDrag={(_, n) => { const r = store.updateGesture(transaction([{ type: 'node.move', args: { nodeId: n.id, ...n.position } }], '노드 이동')); if (!r.ok) onError(r.error.message) }}
       onNodeDragStop={(_, n) => { const r = store.updateGesture(transaction([{ type: 'node.move', args: { nodeId: n.id, ...n.position } }], '노드 이동')); if (r.ok) store.commitGesture(); else onError(r.error.message) }}
-      onError={(_, message) => onError(message)}><Controls showInteractive={false} /></ReactFlow>
+      onError={(code, message) => {
+        // Hidden views can briefly measure zero during responsive layout. They stay mounted
+        // to preserve the viewport; report sizing errors only for a visible structure panel.
+        if (code === '004' && container.current?.closest('[hidden]') && !container.current.closest('.floating')) return
+        onError(message)
+      }}><Controls showInteractive={false} /></ReactFlow>}
     </div><details className="connection-editor"><summary>연결 편집 · 키보드 대안</summary><div className="control-row">
       <label>출력<select aria-label="출력 포트" value={from} onChange={e => setFrom(e.target.value)}><option value="">선택</option>{endpoints('out')}</select></label>
       <label>입력<select aria-label="입력 포트" value={to} onChange={e => setTo(e.target.value)}><option value="">선택</option>{endpoints('in')}</select></label>
