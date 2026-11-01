@@ -2,9 +2,9 @@ import { createContext, useContext, useEffect, useRef, useState, type CSSPropert
 import { EDGES, resizePair, type Edge } from './resize-math.ts'
 import { PanelIcon } from './panel-icon.tsx'
 import { readViewPreferences } from './view-preferences.ts'
-type Groups = { root: number[]; result: number[]; bottom: number[]; center: number[]; rows: number[] }
+type Groups = { root: number[]; result: number[]; bottom: number[]; center: number[]; rows: number[]; detail: number[]; graph: number[] }
 type Group = keyof Groups
-const defaults = (): Groups => ({ root: [16, 64, 20], result: [50, 50], bottom: [28, 24, 24, 24], center: [50, 50], rows: [66, 34] })
+const defaults = (): Groups => ({ root: [16, 64, 20], result: [50, 50], bottom: [28, 24, 24, 24], center: [50, 50], rows: [66, 34], detail:[40,60], graph:[60,40] })
 const KEY = 'cw.fit.v1'
 function read(): Groups {
   try { const raw = localStorage.getItem(KEY); if (!raw || raw.length > 2048) { const value = defaults(), ratio = readViewPreferences(localStorage).splitRatio; value.center = [ratio, 100-ratio]; return value } const data = JSON.parse(raw) as Groups
@@ -21,7 +21,7 @@ export function FitWorkspace({ children }: { children: ReactNode }) {
   useEffect(() => { const reset = () => { setPreview(null); setSaved(defaults()) }; window.addEventListener('cw-reset-panels', reset); return () => window.removeEventListener('cw-reset-panels', reset) }, [])
   const style: CSSProperties = { display: 'contents' }
   const vars = style as Record<string, string | number>
-  for (const group of ['root', 'result', 'bottom', 'center'] as const) vars[`--fit-${group}`] = value[group].map(n => `minmax(0,${n}fr)`).join(' ')
+  for (const group of ['root', 'result', 'bottom', 'center', 'detail', 'graph'] as const) vars[`--fit-${group}`] = value[group].map(n => `minmax(0,${n}fr)`).join(' ')
   vars['--fit-top'] = value.rows[0]!; vars['--fit-bottom-height'] = value.rows[1]!
   vars['--fit-bottom-outer'] = `minmax(0,${value.bottom.slice(0,3).reduce((a,b) => a+b,0)}fr) minmax(0,${value.bottom[3]}fr)`
   vars['--fit-bottom-inner'] = value.bottom.slice(0,3).map(n => `minmax(0,${n}fr)`).join(' ')
@@ -37,7 +37,11 @@ function planFor(slot: HTMLElement, edge: Edge): Plan[] {
     if (sizes.some(n => n <= 0)) return false
     plans.push({ group, boundary, sizes, axis, min: Math.min(axis === 'x' ? 110 : 90, sizes.reduce((a,b) => a+b,0) / sizes.length / 2) }); return true
   }
-  const app = slot.closest('.workstation')!
+  const app = slot.closest<HTMLElement>('.workstation')!
+  if (app.dataset.view === 'split' && slot.closest('.workspace-body')) {
+    if(edge.includes('s') || edge.includes('n')) measure('rows',[app.querySelector('.workspace-body')!,app.querySelector('.workspace-bottom')!],0,'y',edge.includes('s'))
+    return plans
+  }
   const result = slot.closest('.result-root'), split = !!slot.closest('.workspace-canvas.split')
   const bottom = !!slot.closest('.workspace-bottom')
   if (edge.includes('e') || edge.includes('w')) {

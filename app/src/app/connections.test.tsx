@@ -3,7 +3,6 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App.tsx'
 import { validateAIAnswer, type AIAnswer } from './connections.ts'
-vi.mock('./result.tsx', () => ({ ResultView: () => <div>Preview</div> }))
 vi.mock('./structure.tsx', () => ({ StructureView: () => <div>Structure</div> }))
 const answer: AIAnswer = { model: 'qwen3:4b-instruct', summary: 'Amount를 0.8로 제안', changes: [{ nodeId: 'node-mapper', paramId: 'amount', value: 0.8 }] }
 function installAI() {

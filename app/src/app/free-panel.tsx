@@ -206,7 +206,7 @@ export function FreePanel({ id, title, children }: { id: PanelId; title: string;
   });
 
   return (
-    <DockPlacement id={id}>
+    <DockPlacement id={id} floating={floating}>
     <section
       ref={wrapperRef}
       aria-label={title}

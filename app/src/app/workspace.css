@@ -183,3 +183,61 @@ html,body,#root { height:100%; overflow:hidden; }
 
 @media(max-width:800px) { .mode-content.mode-split { grid-template-columns:minmax(0,1fr)!important; } }
 .editor-workspace .workspace-canvas.split .result-root { height:100%!important; min-height:0!important; }
+/* Issue 38: output runs continuously; structure has no media preview panels. */
+.mode-content.mode-split { grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important; grid-template-rows:minmax(0,1fr); }
+.result-stage-container { display:flex; overflow:hidden; }
+.result-stage { flex:1; }
+.workspace-canvas.structure-only { display:block; }
+.context-ai-actions { display:flex; gap:5px; padding:3px 8px; flex-shrink:0; }
+.context-ai-actions button { font-size:11px; padding:3px 7px; }
+.editor-tool-tabs { display:flex; gap:3px; padding:2px 6px; flex-shrink:0; }
+.editor-tool-tabs button { flex:1; min-width:0; font-size:11px; padding:3px; }
+.mode-split .workspace-body { display:grid; grid-template-columns:var(--fit-detail); grid-template-rows:var(--fit-graph); }
+.mode-split .workspace-body > .workspace-canvas { grid-area:1 / 1 / 2 / 3; }
+.mode-split .workspace-body > [data-slot=outline] { grid-area:2 / 1; }
+.mode-split .workspace-body > [data-slot=inspector] { grid-area:2 / 2; }
+.mode-split .workspace-bottom { display:block; }
+.mode-split .workspace-bottom .work-panels { display:contents; }
+.mode-split .workspace-bottom .dock-slot { display:none; }
+.mode-split .workspace-bottom[data-edit-tab=ai] [data-slot=ai],.mode-split .workspace-bottom[data-edit-tab=experiment] [data-slot=experiment],.mode-split .workspace-bottom[data-edit-tab=review] [data-slot=review],.mode-split .workspace-bottom[data-edit-tab=external] [data-slot=external] { display:block; }
+.mode-split .node-tools { flex-wrap:wrap; gap:3px; }
+.mode-split .node-tools small,.mode-split .branch-tabs > .muted { display:none; }
+.mode-split .node-tools button,.mode-split .branch-tabs button { padding:3px 6px; font-size:11px; min-height:26px; }
+.mode-split .structure-report { font-size:10px; margin:3px; }
+.mode-split .structure-view,.mode-split .structure-container .free-panel.docked .structure-view { min-height:0; }
+.mode-split .structure-canvas,.mode-split .structure-container .free-panel.docked .structure-canvas { min-height:70px; }
+.mode-split .inspector { padding:6px; }
+.mode-split .node-outline h2 { display:none; }
+.mode-split .node-outline button { font-size:11px; padding:4px; }
+.result-tools { display:flex; min-height:0; max-width:55%; flex-shrink:0; }
+.result-tool-rail { width:36px; display:flex; flex-direction:column; align-items:center; gap:5px; padding:6px 2px; background:#181c23; border-left:1px solid #343d49; overflow:auto; flex-shrink:0; }
+.result-tool-rail button { width:30px; min-height:30px; padding:4px; display:grid; place-items:center; }
+.result-tool-drawer { width:310px; min-width:0; display:flex; flex-direction:column; border-left:1px solid #45505f; background:#171b22; }
+.result-tool-drawer > header { display:flex; justify-content:space-between; align-items:center; padding:4px 8px; font-size:12px; }
+.result-tool-drawer > header button { min-height:24px; padding:2px 7px; }
+.result-tool-mount { flex:1; min-height:0; padding:3px; }
+.result-tool-mount .free-panel.docked { height:100%; }
+.floating-tools-layer { display:contents; }
+@media(max-width:800px) {
+ .mode-content.mode-split { grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important; grid-template-rows:minmax(0,1fr); }
+ .editor-workspace .workspace-canvas.structure-only { min-height:0; }
+ .context-ai-actions { flex-wrap:wrap; }
+ .context-ai-actions button,.editor-tool-tabs button { min-height:24px; }
+ .mode-split .editor-tool-tabs { flex-wrap:wrap; }
+ .result-tool-drawer { width:190px; }
+}
+.floating-tools-layer { position:fixed; inset:0; display:block; pointer-events:none; z-index:1000; }.floating-tools-layer .panel-mount { height:0; }.floating-tools-layer .free-panel { pointer-events:auto; }
+/* Compact split: prioritize the graph, show one full-width editing tool at a time. */
+.mode-split .workspace-body { display:block; }
+.mode-split .workspace-body > .dock-slot { display:none; }
+.mode-split .workspace-body > .workspace-canvas { height:100%; }
+.mode-split .workspace-bottom > .work-panels,.mode-split .workspace-bottom > .dock-slot { display:none!important; }
+.mode-split .workspace-bottom .compact-tool-target { height:100%; min-height:0; }
+.compact-tool-target > .result-tool-mount { height:100%; padding:0; }
+.mode-split .structure-view > details { margin-top:2px; }
+.mode-split .structure-view summary { padding:3px 0; }
+.mode-split .editor-tool-tabs button { font-size:10px; }
+.mode-split .compact-tool-target .inspector { padding:5px 8px; }
+.mode-split .compact-tool-target .inspector > h3 { margin:4px 0; font-size:13px; }
+.mode-split .compact-tool-target .inspector > .muted { display:none; }
+.mode-split .compact-tool-target .inspector .parameter { margin:6px 0; }

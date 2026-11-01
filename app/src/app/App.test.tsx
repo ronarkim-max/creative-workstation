@@ -1,7 +1,6 @@
 vi.mock('./result-stage.tsx', () => ({ ResultStage: () => <div>Clean result</div> }))
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-vi.mock('./result.tsx', () => ({ ResultView: () => <div>Result mock renderer</div> }))
 vi.mock('./structure.tsx', () => ({ StructureView: () => <div>Structure renderer</div> }))
 import { App } from './App.tsx'
 import { createSeedProject } from '../model/seed.ts'
