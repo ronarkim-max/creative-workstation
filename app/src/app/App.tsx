@@ -5,10 +5,15 @@ import { ResultView } from './result.tsx'
 import { StructureView } from './structure.tsx'
 import { Inspector } from './inspector.tsx'
 import { transaction } from './editing.ts'
+import { WorkPanels } from './panels.tsx'
+import { parseProject, serializeProject, type Experiment } from '../model/session.ts'
 import './workspace.css'
 type View = 'result' | 'structure' | 'split'
 export function App() {
-  const [store] = useState(() => createDocumentStore(createSeedProject()))
+  const [original, setOriginal] = useState(() => createDocumentStore(createSeedProject()))
+  const [experiment, setExperiment] = useState<Experiment | null>(null)
+  const [mode, setMode] = useState<'a' | 'b'>('a'), [generation, setGeneration] = useState(0)
+  const store = mode === 'b' && experiment ? experiment.store : original
   const [workspace] = useState(() => createWorkspaceStore())
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const ws = useSyncExternalStore(workspace.subscribe, workspace.getSnapshot)
@@ -17,6 +22,24 @@ export function App() {
   const select = (id: string) => workspace.setSelection([id])
   const undo = () => { const r = store.undo(); if (!r.ok) setError(r.error.message) }
   const redo = () => { const r = store.redo(); if (!r.ok) setError(r.error.message) }
+  const save = () => {
+    try {
+      const data = serializeProject(store.getCommittedState().document), url = URL.createObjectURL(new Blob([data], { type: 'application/json' }))
+      const link = document.createElement('a'); link.href = url; link.download = `creative-workstation-${mode}.json`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (e) { setError(e instanceof Error ? e.message : '저장할 수 없습니다.') }
+  }
+  const load = async (file: File | undefined) => {
+    if (!file) return
+    if (store.getSnapshot().gesture) { setError('조절을 끝내거나 취소한 뒤 파일을 여세요.'); return }
+    try {
+      if (file.size > 2 * 1024 * 1024) { setError('파일은 2MB 이하여야 합니다.'); return }
+      const result = parseProject(await file.text()); if (!result.ok) { setError(result.error.message); return }
+      const replacement = createDocumentStore(result.document)
+      if (mode === 'b' && experiment) setExperiment({ ...experiment, store: replacement })
+      else { setOriginal(replacement); setExperiment(null); setMode('a') }
+      workspace.setSelection([]); setGeneration(g => g + 1); setError('')
+    } catch (e) { setError(e instanceof Error ? e.message : '파일을 열 수 없습니다.') }
+  }
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && store.getSnapshot().gesture) { store.cancelGesture(); return }
@@ -27,12 +50,14 @@ export function App() {
     window.addEventListener('keydown', handler); return () => window.removeEventListener('keydown', handler)
   }, [store, workspace, selected])
   return <main className="workstation"><header className="workspace-toolbar"><div><h1>Creative Workstation</h1><span className="muted">다매체 창작 · 첫 작업 공간</span></div>
-    <span role="status" className="mock-badge">MOCK · 엔진·AI 미연결</span><div className="toolbar-actions"><button disabled={!snapshot.canUndo || !!snapshot.gesture} onClick={undo} title={snapshot.undoLabels[0]}>실행 취소</button><button disabled={!snapshot.canRedo || !!snapshot.gesture} onClick={redo}>다시 실행</button><button onClick={() => setPaused(!paused)}>{paused ? '미리보기 재생' : '미리보기 정지'}</button></div></header>
+    <span role="status" className="mock-badge">MOCK · 엔진·AI 미연결</span><div className="toolbar-actions"><button disabled={!snapshot.canUndo || !!snapshot.gesture} onClick={undo} title={snapshot.undoLabels[0]}>실행 취소</button><button disabled={!snapshot.canRedo || !!snapshot.gesture} onClick={redo}>다시 실행</button><button onClick={() => setPaused(!paused)}>{paused ? '미리보기 재생' : '미리보기 정지'}</button><button onClick={save} disabled={!!snapshot.gesture}>저장</button><label className="file-control">열기<input type="file" accept=".json,application/json" aria-label="작품 파일 열기" onChange={e => { void load(e.target.files?.[0]); e.target.value = '' }} /></label></div></header>
     <div className="workspace-viewbar"><nav aria-label="보기 방식">{([['result', '결과'], ['structure', '구조'], ['split', '나란히']] as const).map(([value, label]) => <button key={value} aria-pressed={view === value} onClick={() => setView(value)}>{label}</button>)}</nav><span className="muted">Undo는 작품 문서만 복원합니다.</span></div>
     {error && <div role="alert" className="workspace-error">{error}<button aria-label="오류 닫기" onClick={() => setError('')}>닫기</button></div>}
+    <div className="branch-tabs" aria-label="원본과 실험"><button disabled={!!snapshot.gesture} aria-pressed={mode === 'a'} onClick={() => setMode('a')}>A 원본</button><button disabled={!experiment || !!snapshot.gesture} aria-pressed={mode === 'b'} onClick={() => setMode('b')}>B 실험</button><span className="muted">파일을 열면 해당 문서의 Undo가 초기화됩니다.</span></div>
     <div className="workspace-body"><aside className="node-outline" aria-label="작품 구성"><h2>작품 구성</h2>{snapshot.document.composition.nodeOrder.map(id => <button key={id} aria-pressed={id === selected} onClick={() => select(id)}>{snapshot.document.composition.nodes[id]?.label}</button>)}</aside>
       <div className={`workspace-canvas ${view}`}><div hidden={view === 'structure'} className="result-container"><ResultView project={snapshot.document} selectedId={selected} onSelect={select} paused={paused} /></div><div hidden={view === 'result'} className="structure-container"><StructureView project={snapshot.document} store={store} selectedId={selected} onSelect={select} onError={setError} /></div></div>
       <Inspector project={snapshot.document} store={store} selectedId={selected} onError={setError} /></div>
+    <WorkPanels key={`${mode}/${generation}`} store={store} original={original} experiment={experiment} selectedId={selected} onExperiment={value => { setExperiment(value); setMode('b') }} onError={setError} />
     <footer className="workspace-footer"><span>{snapshot.document.name}</span><span>수정 {snapshot.committedRevision} · {snapshot.gesture ? '조절 중 · Esc 취소' : '직접 편집 가능'}</span></footer>
   </main>
 }
