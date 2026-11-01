@@ -20,6 +20,7 @@ export function App() {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const ws = useSyncExternalStore(workspace.subscribe, workspace.getSnapshot)
   const [view, setView] = useState<View>('result'), [paused, setPaused] = useState(false), [error, setError] = useState('')
+  const [splitRatio, setSplitRatio] = useState(50)
   const selected = ws.selection.nodeIds[0] ?? null
   const select = (id: string) => workspace.setSelection([id])
   const undo = () => { const r = store.undo(); if (!r.ok) setError(r.error.message) }
@@ -64,8 +65,9 @@ export function App() {
     {error && <div role="alert" className="workspace-error">{error}<button aria-label="오류 닫기" onClick={() => setError('')}>닫기</button></div>}
     <div className="branch-tabs" aria-label="원본과 실험"><button disabled={!!snapshot.gesture} aria-pressed={mode === 'a'} onClick={() => setMode('a')}>A 원본</button><button disabled={!experiment || !!snapshot.gesture} aria-pressed={mode === 'b'} onClick={() => setMode('b')}>B 실험</button><span className="muted">파일을 열면 해당 문서의 Undo가 초기화됩니다.</span></div>
     <div className="workspace-body"><aside className="node-outline" aria-label="작품 구성"><h2>작품 구성</h2>{snapshot.document.composition.nodeOrder.map(id => <button key={id} aria-pressed={id === selected} onClick={() => select(id)}>{snapshot.document.composition.nodes[id]?.label}</button>)}</aside>
-      <div className={`workspace-canvas ${view}`}><div hidden={view === 'structure'} className="result-container"><ResultView project={snapshot.document} selectedId={selected} onSelect={select} paused={paused} /></div><div hidden={view === 'result'} className="structure-container"><StructureView project={snapshot.document} store={store} selectedId={selected} onSelect={select} onError={setError} /></div></div>
+      <div className={`workspace-canvas ${view}`} style={view === 'split' ? { gridTemplateColumns: `minmax(0,${splitRatio}fr) minmax(0,${100 - splitRatio}fr)` } : undefined}><div hidden={view === 'structure'} className="result-container"><ResultView project={snapshot.document} selectedId={selected} onSelect={select} paused={paused} /></div><div hidden={view === 'result'} className="structure-container"><StructureView project={snapshot.document} store={store} selectedId={selected} onSelect={select} onError={setError} /></div></div>
       <Inspector project={snapshot.document} store={store} selectedId={selected} onError={setError} /></div>
+    {view === 'split' && <label className="split-control">결과 화면 비율 <input aria-label="결과 화면 비율" type="range" min={25} max={75} step={1} value={splitRatio} onChange={e => setSplitRatio(Number(e.target.value))} /><output>{splitRatio}%</output></label>}
     <WorkPanels key={`${mode}/${generation}`} store={store} original={original} experiment={experiment} selectedId={selected} onExperiment={value => { setExperiment(value); setMode('b') }} onError={setError} />
     <footer className="workspace-footer"><span>{snapshot.document.name}</span><span>수정 {snapshot.committedRevision} · {snapshot.gesture ? '조절 중 · Esc 취소' : '직접 편집 가능'}</span></footer>
   </main>

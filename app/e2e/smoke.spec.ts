@@ -115,3 +115,20 @@ test('구조 선택은 실제 의존 경로에 해당하는 결과만 강조한�
   await page.getByRole('button', { name: '결과', exact: true }).click()
   await expect(page.getByRole('button', { name: '실행 취소', exact: true })).toBeDisabled()
 })
+
+test('분할 비율은 키보드로 조절되고 작품 Undo를 변경하지 않는다', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/'); await page.getByRole('button', { name: '나란히', exact: true }).click()
+  const result = page.locator('.result-container'), ratio = page.getByRole('slider', { name: '결과 화면 비율' })
+  const before = (await result.boundingBox())!.width
+  await ratio.focus(); await ratio.press('End')
+  await expect(ratio).toHaveValue('75')
+  expect((await result.boundingBox())!.width).toBeGreaterThan(before)
+  await expect(page.getByRole('button', { name: '실행 취소', exact: true })).toBeDisabled()
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await page.getByRole('button', { name: '나란히', exact: true }).click()
+  await expect(ratio).toHaveValue('75')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(ratio).not.toBeVisible()
+  expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true)
+})
