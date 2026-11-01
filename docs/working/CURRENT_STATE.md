@@ -1,5 +1,12 @@
 # CURRENT STATE — 반드시 유지하는 단일 상태 파일
 
+## 최신 — Issue #34 구조 만들기 (2026-11-01)
+- 5종 기존 Mock 노드 추가, 선택 노드 독립 복제(연결 제외), 삭제를 기존 transaction/Undo/JSON 저장 경로에 연결. 임의 새 노드 실행 엔진은 미구현이며 UI에 명시.
+- Work 직접 구현·검증. Claude Opus Medium 기존 Pro 1회는 도구 호출 모양의 텍스트를 출력한 후 600029ms 시간 초과; 코드 산출물 없음. tools 비활성, 실제 도구 실행/자동 재시도 없음. issue-34-node-tools/STOP 유지. Claude 구현으로 기록하지 않음.
+- 타입/린트/234 unit/build/16 Playwright PASS. 실제 Windows EXE 추가/복제/삭제/Undo PASS. 좁은 창 구조 캔버스 빈 화면을 스크린샷으로 재현하고 명시 높이로 수정, 회귀 시험 통과. Windows 한글·데스크톱 및 390px 화면 확인.
+- 실행본 outputs/Creative-Workstation-Connect-006/시제품 실행.lnk. 증거 outputs/nodes34-verification, work/ui28-artifacts/test-results/node-tools-mobile.png.
+- 다음: 실제 매체 연결 확장과 남은 T07/추출 설계 구분. 전체 프로젝트 완료 아님. 별도 신규 설치/과금/병합/권한 확대 없음. Claude 실패 재호출은 승인 없이 하지 않는다.
+
 ## 최신 — Issue #33 기능 묶음 AI / 자유 패널 (2026-11-01)
 - 사용자 정정: 큰 영역과 최소 노드/파라미터 사이의 의미 있는 기능 묶음에 AI. 파티클 생성/움직임 및 오디오 FM 음색을 초기 구현; 전체/개별값 버튼 도배 대신 묶음 범위 검토·적용·Undo.
 - 9개 패널 분리/자유 이동/크기 조절/취소/복귀/배치 초기화/재시작 복원 구현. 작품 Undo와 분리. OS 다중창/임의 도킹 고도화는 미구현.

@@ -10,6 +10,7 @@ import type { AIGroupId } from './ai-groups.ts'
 import { ExternalPanel } from './external-panel.tsx'
 import { readViewPreferences, writeViewPreferences, shortcutView, type View } from './view-preferences.ts'
 import { parseProject, serializeProject, type Experiment } from '../model/session.ts'
+import { NodeTools } from './node-tools.tsx'
 import { FreePanel } from './free-panel.tsx'
 import './workspace.css'
 export function App() {
@@ -81,6 +82,7 @@ export function App() {
     <div className="workspace-viewbar"><nav aria-label="보기 방식">{([['result', '결과'], ['structure', '구조'], ['split', '나란히']] as const).map(([value, label]) => <button key={value} aria-pressed={view === value} onClick={() => setView(value)}>{label}</button>)}</nav><button onClick={() => window.dispatchEvent(new Event('cw-reset-panels'))}>패널 배치 초기화</button><span className="muted">Alt+1/2/3 보기 · 보기 영역에서 Tab 전환 · Undo는 작품만 복원</span></div>
     {error && <div role="alert" className="workspace-error">{error}<button aria-label="오류 닫기" onClick={() => setError('')}>닫기</button></div>}
     <div className="branch-tabs" aria-label="원본과 실험"><button disabled={!!snapshot.gesture} aria-pressed={mode === 'a'} onClick={() => setMode('a')}>A 원본</button><button disabled={!experiment || !!snapshot.gesture} aria-pressed={mode === 'b'} onClick={() => setMode('b')}>B 실험</button><span className="muted">파일을 열면 해당 문서의 Undo가 초기화됩니다.</span></div>
+    <NodeTools store={store} selectedId={selected} onSelect={id => { workspace.setSelection(id ? [id] : []); if (id) setView('structure') }} onError={setError} />
     <div className="workspace-body"><FreePanel id="outline" title="작품 목록"><aside className="node-outline" aria-label="작품 구성"><h2>작품 구성</h2>{snapshot.document.composition.nodeOrder.map(id => <button key={id} aria-pressed={id === selected} onClick={() => select(id)}>{snapshot.document.composition.nodes[id]?.label}</button>)}</aside></FreePanel>
       <div className={`workspace-canvas ${view}`} tabIndex={0} role="region" aria-label="작품 보기 영역" data-view-canvas="true" style={view === 'split' ? { gridTemplateColumns: `minmax(0,${splitRatio}fr) minmax(0,${100 - splitRatio}fr)` } : undefined}><div hidden={view === 'structure'} className="result-container"><ResultView project={snapshot.document} selectedId={selected} onSelect={select} onAI={requestAI} paused={paused} /></div><div hidden={view === 'result'} className="structure-container"><FreePanel id="structure" title="구조 편집"><StructureView project={snapshot.document} store={store} selectedId={selected} onSelect={select} onError={setError} /></FreePanel></div></div>
       <FreePanel id="inspector" title="속성"><Inspector project={snapshot.document} store={store} selectedId={selected} onError={setError} /></FreePanel></div>

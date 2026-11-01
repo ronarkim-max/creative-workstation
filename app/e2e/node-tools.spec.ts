@@ -1,0 +1,41 @@
+import { expect, test } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
+
+test('노드 생성·독립 복제·삭제를 Undo와 파일 왕복으로 보존한다', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.goto('/')
+  await page.getByLabel('추가할 노드 종류').selectOption('mapper')
+  await page.getByRole('button', { name: '노드 추가', exact: true }).click()
+  await expect(page.locator('.react-flow__node')).toHaveCount(6)
+  await expect(page.locator('.react-flow__edge')).toHaveCount(5)
+  const amount = page.getByRole('spinbutton', { name: 'Amount 값' })
+  await amount.fill('0.8'); await amount.press('Enter')
+  await page.getByRole('button', { name: '선택 노드 복제', exact: true }).click()
+  await expect(page.locator('.react-flow__node')).toHaveCount(7)
+  await expect(amount).toHaveValue('0.8')
+  await amount.fill('0.3'); await amount.press('Enter')
+  const [download] = await Promise.all([
+    page.waitForEvent('download'), page.getByRole('button', { name: '저장', exact: true }).click(),
+  ])
+  const path = await download.path(); if (!path) throw Error('Missing saved project')
+  const bytes = await readFile(path)
+  await page.getByRole('button', { name: '선택 노드 삭제', exact: true }).click()
+  await expect(page.locator('.react-flow__node')).toHaveCount(6)
+  await page.getByRole('button', { name: '실행 취소', exact: true }).click()
+  await expect(page.locator('.react-flow__node')).toHaveCount(7)
+  await page.getByRole('button', { name: '다시 실행', exact: true }).click()
+  await expect(page.locator('.react-flow__node')).toHaveCount(6)
+  await page.getByLabel('작품 파일 열기').setInputFiles({ name: 'nodes.json', mimeType: 'application/json', buffer: bytes })
+  await expect(page.locator('.react-flow__node')).toHaveCount(7)
+  await expect(page.locator('.react-flow__edge')).toHaveCount(5)
+  await expect(page.getByRole('button', { name: '실행 취소', exact: true })).toBeDisabled()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true)
+  await expect(page.getByRole('button', { name: '노드 추가', exact: true })).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(page.locator('.react-flow__node')).toHaveCount(7)
+  await page.screenshot({ path: 'test-results/node-tools-mobile.png', fullPage: true })
+  expect(errors).toEqual([])
+})

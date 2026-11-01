@@ -52,3 +52,12 @@
 @media(max-width:800px) { .workspace-body { min-height:0; } .structure-container .free-panel { min-height:400px; } }
 .work-panels { flex-shrink:0; min-height:190px; }
 @media(max-width:800px) { .work-panels { min-height:0; } }
+.node-tools { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:6px 16px; border-bottom:1px solid var(--border); flex-shrink:0; font-size:12px; }
+.node-tools p,.node-tools small { margin:0; }
+.node-tools select { max-width:240px; }
+.structure-canvas { position:relative; }
+.structure-canvas > .react-flow { position:absolute; inset:0; }
+@media(max-width:800px) {
+  .structure-container .free-panel.docked .structure-view { height:auto; }
+  .structure-container .free-panel.docked .structure-canvas { height:400px; flex:none; }
+}
