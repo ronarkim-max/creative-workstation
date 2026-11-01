@@ -29,6 +29,8 @@
 
 ## 현재 수행 작업
 
+- 2026-11-01 최신 사용자 지시로 실제 AI 및 Max/TouchDesigner/Blender 연결 개발을 계속한다(Issue #30). 아래 mock-only 설명은 초기 UI 단계의 범위다. 이번 연동은 전용 시험 파일/기존 설치를 사용하며 새 비용·설치·권한·병합 승인은 확대하지 않는다. 초기 localhost 어댑터는 임시 구현 선택이며 전체 엔진/원본 프로젝트 호환의 최종 아키텍처 확정이 아니다.
+
 - **첫 번째 실제 조작 가능한 UI 프로토타입 제작 시작**은 사용자 승인됨. 불필요한 장기 기획 인터뷰를 더 하지 말고 빠르게 실행 가능한 UI를 만들어 피드백 받는다.
 - 실제 고성능 DSP/GPU/Max/TD/Blender 재구현, Laya/RAVE 등의 실제 모델 연결은 지금 단계의 필수 구현이 아니다. Mock 데이터/Mock AI로 사용자 조작 검증을 우선.
 - `docs/working/CURRENT_STATE.md`, `docs/working/UX_V0_SPEC.md`, `docs/working/TASKS.md`를 확인한 뒤 작은 단위로 구현한다.

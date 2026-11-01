@@ -6,6 +6,7 @@ import { StructureView } from './structure.tsx'
 import { Inspector } from './inspector.tsx'
 import { transaction } from './editing.ts'
 import { WorkPanels } from './panels.tsx'
+import { ExternalPanel } from './external-panel.tsx'
 import { parseProject, serializeProject, type Experiment } from '../model/session.ts'
 import './workspace.css'
 type View = 'result' | 'structure' | 'split'
@@ -60,7 +61,7 @@ export function App() {
     window.addEventListener('keydown', handler); return () => window.removeEventListener('keydown', handler)
   }, [store, workspace, selected])
   return <main className="workstation"><header className="workspace-toolbar"><div><h1>Creative Workstation</h1><span className="muted">다매체 창작 · 첫 작업 공간</span></div>
-    <span role="status" className="mock-badge">MOCK · 엔진·AI 미연결</span><div className="toolbar-actions"><button disabled={!snapshot.canUndo || !!snapshot.gesture} onClick={undo} title={snapshot.undoLabels[0]}>실행 취소</button><button disabled={!snapshot.canRedo || !!snapshot.gesture} onClick={redo}>다시 실행</button><button onClick={() => setPaused(!paused)}>{paused ? '미리보기 재생' : '미리보기 정지'}</button><button onClick={save} disabled={!!snapshot.gesture}>저장</button><label className="file-control">열기<input type="file" accept=".json,application/json" aria-label="작품 파일 열기" onChange={e => { void load(e.target.files?.[0]); e.target.value = '' }} /></label></div></header>
+    <span role="status" className="mock-badge">MOCK 미리보기 · {window.creativeConnections ? '로컬 AI·외부 연결 사용 가능' : '브라우저 조작 시험'}</span><div className="toolbar-actions"><button disabled={!snapshot.canUndo || !!snapshot.gesture} onClick={undo} title={snapshot.undoLabels[0]}>실행 취소</button><button disabled={!snapshot.canRedo || !!snapshot.gesture} onClick={redo}>다시 실행</button><button onClick={() => setPaused(!paused)}>{paused ? '미리보기 재생' : '미리보기 정지'}</button><button onClick={save} disabled={!!snapshot.gesture}>저장</button><label className="file-control">열기<input type="file" accept=".json,application/json" aria-label="작품 파일 열기" onChange={e => { void load(e.target.files?.[0]); e.target.value = '' }} /></label></div></header>
     <div className="workspace-viewbar"><nav aria-label="보기 방식">{([['result', '결과'], ['structure', '구조'], ['split', '나란히']] as const).map(([value, label]) => <button key={value} aria-pressed={view === value} onClick={() => setView(value)}>{label}</button>)}</nav><span className="muted">Undo는 작품 문서만 복원합니다.</span></div>
     {error && <div role="alert" className="workspace-error">{error}<button aria-label="오류 닫기" onClick={() => setError('')}>닫기</button></div>}
     <div className="branch-tabs" aria-label="원본과 실험"><button disabled={!!snapshot.gesture} aria-pressed={mode === 'a'} onClick={() => setMode('a')}>A 원본</button><button disabled={!experiment || !!snapshot.gesture} aria-pressed={mode === 'b'} onClick={() => setMode('b')}>B 실험</button><span className="muted">파일을 열면 해당 문서의 Undo가 초기화됩니다.</span></div>
@@ -69,6 +70,7 @@ export function App() {
       <Inspector project={snapshot.document} store={store} selectedId={selected} onError={setError} /></div>
     {view === 'split' && <label className="split-control">결과 화면 비율 <input aria-label="결과 화면 비율" type="range" min={25} max={75} step={1} value={splitRatio} onChange={e => setSplitRatio(Number(e.target.value))} /><output>{splitRatio}%</output></label>}
     <WorkPanels key={`${mode}/${generation}`} store={store} original={original} experiment={experiment} selectedId={selected} onExperiment={value => { setExperiment(value); setMode('b') }} onError={setError} />
+    <ExternalPanel key={`external/${mode}/${generation}`} store={store} />
     <footer className="workspace-footer"><span>{snapshot.document.name}</span><span>수정 {snapshot.committedRevision} · {snapshot.gesture ? '조절 중 · Esc 취소' : '직접 편집 가능'}</span></footer>
   </main>
 }

@@ -52,7 +52,7 @@ export interface ProposalPreview {
 
 /**
  * Immutable, detached description of a model-suggested change. Proposals are produced by the
- * internal mock only; they are checked again against the live store before every application.
+ * validated proposal adapter; they are checked against the live store before every application.
  */
 export interface Proposal {
   readonly id: string

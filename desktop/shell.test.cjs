@@ -1,0 +1,28 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const {pathToFileURL}=require('node:url');
+function shell(){
+ const handlers={},ipc={},calls=[];
+ const app={on:(name,fn)=>handlers[name]=fn,requestSingleInstanceLock:()=>true,whenReady:()=>({then:()=>{}})};
+ const connections={askLocalAI:x=>calls.push(x),sendOsc:x=>calls.push(x),blenderRequest:x=>calls.push(x)};
+ const electron={app,ipcMain:{handle:(name,fn)=>ipc[name]=fn}};
+ const context=vm.createContext({require:n=>n==='electron'?electron:n==='./connections.cjs'?connections:require(n),__dirname,URL,process:{platform:'win32'}});
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'main.cjs'),'utf8'),context);
+ const frame={url:pathToFileURL(path.join(__dirname,'ui/index.html')).href};const sender={mainFrame:frame};
+ context.testWindow={webContents:sender};vm.runInContext('mainWindow=testWindow',context);
+ return {ipc,frame,sender,calls,context};
+}
+test('IPC rejects other windows, subframes, navigated frames and null frames',()=>{
+ const {ipc,frame,sender,calls}=shell();
+ for(const handle of Object.values(ipc)){
+  for(const event of [{sender:{},senderFrame:frame},{sender,senderFrame:{...frame}},{sender,senderFrame:null}])assert.throws(()=>handle(event,{}));
+  frame.url='file:///outside.html';assert.throws(()=>handle({sender,senderFrame:frame},{}));
+  frame.url=pathToFileURL(path.join(__dirname,'ui/index.html')).href;
+  handle({sender,senderFrame:frame},{test:true});
+ }
+ assert.equal(calls.length,3);
+});
+test('renderer cannot fetch external, localhost or outside UI files',()=>{
+ const {context}=shell();
+ for(const url of ['http://127.0.0.1:11434','https://example.com','file:///private.txt']){context.url=url;assert.equal(vm.runInContext('isAllowedUrl(url)',context),false);}
+});

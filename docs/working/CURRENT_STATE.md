@@ -1,5 +1,12 @@
 # CURRENT STATE — 반드시 유지하는 단일 상태 파일
 
+## 최신 체크포인트 — CONNECT-001 (2026-11-01, Issue #30 진행)
+- 아래 UI28/초기 mock-only 기록은 이력이다. 독립 Electron45.2.1 포터블 EXE 구현·검증 완료(8a2470a). 최신 사용자는 실제 AI/Max/TouchDesigner/Blender 연결을 계속 구현하도록 명시했다.
+- 실제 기존 로컬 qwen3:4b-instruct → 제한된 파라미터 제안 → 검토/적용/Undo를 새 EXE에서 실행 검증. 호출 전 문서 revision 고정, 기다리는 중 편집은 충돌 검토, 문서 전환 시 오래된 응답 폐기. 최종 모델 채택 아님.
+- Max9 loopback 전용 Node for Max 수신 패치: 실제 표시값0.73 수신 확인. Blender5.2.2 새 factory 장면: set/inspect0.73 왕복, 잘못된 요청4개 거부·기존값보존 확인. TouchDesigner 전용 .toe: 실제0.73 수신/영상 값 반영, 배포본 재실행 후0.42 수신 확인. 세 수신기는127.0.0.1만 바인딩.
+- Claude Opus5.5 Medium이 connections.cjs/Blender bridge 생성(기존Pro, 도구 없음, 220.6초). Work가 UI/IPC/Max/TD 통합과 독립 시험. 166unit+8Playwright, adapter5+IPC2 통과. 실제 Electron AI 제안/apply/Undo/Node비노출/OSC전송 E2E 통과.
+- 임의 외부 작품 구조 편집/파일호환/외부Undo, 실제 DSP/GPU 엔진, 최종 디자인은 아직 미완료. 작은 체크포인트를 전체 완료로 보고하지 않는다. 승인 대기 없음; 현재 안전 범위 후속 계속.
+
 Updated: 2026-11-01 (UI-001 조작 시제품 로컬 구현/검증, 사용자 시연 대기; 최종 디자인 아님)
 
 ## 최신 체크포인트 — UI28 프로토타입

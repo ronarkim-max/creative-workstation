@@ -1,5 +1,11 @@
 # TASKS — Claude Code가 작은 작업으로 진행
 
+## CONNECT-001 (Issue #30)
+- [x] 독립 EXE, 실제 로컬 AI 제안/preview/apply/Undo, 범위 검증/오래된 응답 보호.
+- [x] Max 전용 패치 실제 수신, Blender 전용 장면 실제 값 왕복과 실패 보존.
+- [x] TouchDesigner 실제 수신/저장/재실행 시험, 사용자 시연용 연결 묶음. 상세 CONNECT001.md.
+- [ ] 임의 프로젝트 연동, AI 구조/코드 제안 확대, 실제 매체 엔진은 별도 후속 구현. 최종 핵심 설계 미확정 항목은 제안과 승인을 분리.
+
 ## 2026-11-01 최신 UI28 체크포인트
 - [x] P1 모의 결과·파생값, P2 실제 구조/Inspector/Undo, P3 모의 제안/실험/JSON 화면 연결.
 - [x] P4 Work 독립 시험: 162unit+6E2E 및 실제 Windows Chrome 1440/768/390. 단위별 근거와 미구현은 PROTOTYPE.md 및 CURRENT_STATE.md.

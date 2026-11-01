@@ -1,0 +1,20 @@
+export interface AIParameter { nodeId: string; paramId: string; label: string; base: number; min: number; max: number }
+export interface AIAnswer { model: string; summary: string; changes: { nodeId: string; paramId: string; value: number }[] }
+export interface CreativeConnections {
+  askLocalAI(input: { instruction: string; parameters: AIParameter[] }): Promise<AIAnswer>
+  sendOsc(input: { target: 'max' | 'touchdesigner'; value: number }): Promise<{ status: 'sent-unconfirmed'; target: string; value: number }>
+  blenderRequest(input: { action: 'inspect' | 'set'; value?: number }): Promise<{ status: 'confirmed'; object: string; value: number }>
+}
+declare global { interface Window { creativeConnections?: CreativeConnections } }
+
+// Validate again at the document boundary; preload/main output is still external data.
+export function validateAIAnswer(answer: AIAnswer, parameters: AIParameter[]): void {
+  if (!answer || typeof answer.summary !== 'string' || answer.summary.length > 1000 || !Array.isArray(answer.changes) || answer.changes.length < 1 || answer.changes.length > 8) throw new Error('AI 응답 형식이 올바르지 않습니다.')
+  const seen = new Set<string>()
+  for (const change of answer.changes) {
+    const param = parameters.find(p => p.nodeId === change?.nodeId && p.paramId === change?.paramId)
+    const key = JSON.stringify([change?.nodeId, change?.paramId])
+    if (!param || seen.has(key) || !Number.isFinite(change.value) || change.value < param.min || change.value > param.max) throw new Error('AI가 허용 범위 밖의 변경을 제안했습니다. 적용하지 않았습니다.')
+    seen.add(key)
+  }
+}

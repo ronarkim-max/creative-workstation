@@ -1,9 +1,11 @@
 'use strict';
 // Creative Workstation desktop prototype shell. Loads the prebuilt Vite UI (built with base './')
-// from resources/app/ui via file:, with no local HTTP server, no Node access and no network.
-const { app, BrowserWindow, dialog, session } = require('electron');
+// from resources/app/ui via file:, with no UI server or renderer Node/network access.
+// Validated IPC delegates only fixed localhost connections to the main process.
+const { app, BrowserWindow, dialog, session, ipcMain } = require('electron');
+const connections = require('./connections.cjs');
 const path = require('node:path');
-const { fileURLToPath } = require('node:url');
+const { fileURLToPath, pathToFileURL } = require('node:url');
 
 const UI_DIR = path.join(__dirname, 'ui');
 const INDEX = path.join(UI_DIR, 'index.html');
@@ -11,12 +13,8 @@ const INDEX = path.join(UI_DIR, 'index.html');
 // CSP assumption: Chromium file: responses carry no HTTP headers, and Electron's
 // webRequest.onHeadersReceived is not reliably invoked for file:, so a header-based CSP
 // is not set here. Network is instead restricted below by onBeforeRequest (file: inside
-// ui/, blob:, data: only), which also blocks remote scripts. A defense-in-depth meta CSP
-// can be added to the UI's index.html in a later approved change:
-//   default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';
-//   img-src 'self' blob: data:; media-src 'self' blob: data:; connect-src 'self' blob: data:;
-//   object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'
-// Note: 'self' matching for file: origins is Chromium-specific and must be verified.
+// ui/, blob:, data: only), which also blocks remote scripts. desktop-package.ps1
+// injects a meta CSP (including connect-src 'none') into the bundled entry page.
 
 function isInsideUi(fileUrl) {
   try {
@@ -68,6 +66,17 @@ app.on('web-contents-created', (_event, contents) => {
 
 let mainWindow = null;
 
+// file: origins are opaque, so require this exact window, its top frame, and entry file.
+for (const [channel, method] of [['cw:local-ai', 'askLocalAI'], ['cw:osc', 'sendOsc'], ['cw:blender', 'blenderRequest']]) {
+  ipcMain.handle(channel, (event, payload) => {
+    if (!mainWindow || event.sender !== mainWindow.webContents || !event.senderFrame ||
+        event.senderFrame !== event.sender.mainFrame || event.senderFrame.url !== pathToFileURL(INDEX).href) {
+      throw new Error('허용되지 않은 연결 요청입니다.');
+    }
+    return connections[method](payload);
+  });
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -75,6 +84,7 @@ function createWindow() {
     title: 'Creative Workstation prototype',
     show: false,
     webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
       sandbox: true,
       nodeIntegration: false,
       contextIsolation: true,

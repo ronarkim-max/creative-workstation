@@ -64,6 +64,7 @@ test('선택 연동과 Inspector 고정 및 좁은 화면', async ({ page }) => 
 })
 test('모의 제안은 미리보기·거부·충돌 확인·Undo를 거친다', async ({ page }) => {
   await page.goto('/'); await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+    await page.getByText('모의 제안 시험', { exact: true }).click()
   const amount = page.getByRole('spinbutton', { name: 'Amount 값' })
   await page.getByRole('button', { name: '선택 대상에 제안 만들기' }).click(); await expect(amount).toHaveValue('0.6')
   await page.getByRole('button', { name: '거부', exact: true }).click(); await expect(amount).toHaveValue('0.6')

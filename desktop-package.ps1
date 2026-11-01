@@ -7,7 +7,8 @@ New-Item -ItemType Directory -Path $OutputDirectory | Out-Null
 Expand-Archive -LiteralPath $RuntimeZip -DestinationPath $OutputDirectory
 $appDir=Join-Path $OutputDirectory 'resources/app'
 New-Item -ItemType Directory -Path $appDir | Out-Null
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'desktop/main.cjs'),(Join-Path $PSScriptRoot 'desktop/package.json') -Destination $appDir
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'desktop/main.cjs'),(Join-Path $PSScriptRoot 'desktop/package.json'),(Join-Path $PSScriptRoot 'desktop/preload.cjs'),(Join-Path $PSScriptRoot 'desktop/connections.cjs') -Destination $appDir
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'integrations') -Destination (Join-Path $OutputDirectory 'integrations') -Recurse
 Copy-Item -LiteralPath $UiDist -Destination (Join-Path $appDir 'ui') -Recurse
 $indexPath=Join-Path $appDir 'ui/index.html'
 $html=[IO.File]::ReadAllText($indexPath)
