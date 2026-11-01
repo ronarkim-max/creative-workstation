@@ -19,7 +19,11 @@ tools/claude-runner/run.sh --once      # 후보 1개 처리 (실제 claude 실�
 - `git commit/push`, `gh`는 claude에게 허용하지 않음. push는 `claude/issue-N-*` 명시 refspec만(main 불가).
 - 금지 경로 변경(`docs/archive/`, `.github/`, `tools/claude-runner/`, 설계 결정 문서, `.env*`) 시 PR 없이 실패.
 
+## 검증 이전 신뢰 경계 (Issue #5, 테스트로 검증)
+Claude 실행 직후, `npm ci`/`npm run check` **이전**에 `git status -z`로 변경을 검사한다: 금지 경로(삭제·이름 변경 원본·대소문자/`./`/`..` 우회 포함), symlink, 경로 탈출, `.gitignore` 대상 숨은 파일, 그리고 **고위험 변경**(모든 `package.json`·lockfile·`.npmrc`·`*.config.{js,ts}`·`tsconfig*`·린트 설정·`.husky`·`.gitmodules`/`.gitattributes`)은 검증을 실행하지 않고 `claude-failed`+사유 코멘트(PR·push 없음, 재시도 없음). 설치는 `npm ci --ignore-scripts`. 검증 후에도 같은 게이트 재검사. 격리 설계(PROPOSED): `ISOLATION.md`.
+
 ## 한계 (정직하게)
+- **`npm run check`는 에이전트가 쓴 테스트/소스 코드를 실행한다.** 경로 게이트로 막을 수 없는 잔여 위험이며 OS 격리 전에는 무인 운영 금지(`ISOLATION.md`).
 - `--allowedTools`는 Claude Code 권한 규칙이며 OS 샌드박스가 아니다. Bash 허용 목록은 좁혔지만 완전한 격리를 주장하지 않는다.
 - 구독 한도 도달·로그인 만료 시 실패한다. 약관 본문은 확인하지 않았다(Issue #2).
 - `npm run check`가 없는 변경(예: app/ 밖)도 app 검사를 통과해야 PR이 생긴다.

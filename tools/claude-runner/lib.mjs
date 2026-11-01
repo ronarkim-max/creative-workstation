@@ -1,3 +1,5 @@
+import { posix } from 'node:path';
+
 // 순수 함수 모음 — 부작용 없음(테스트 대상). 설계: README.md, GitHub Issue #2.
 
 export const CONFIG = {
@@ -80,9 +82,71 @@ export function isSafeBranch(name) {
   return /^claude\/issue-\d+-[0-9-]+$/.test(name) && name !== 'main';
 }
 
-/** 변경 파일 중 금지 경로 목록. */
+/** 경로 정규화: "./", 중복 슬래시, "a/../b" 제거. 탈출/절대경로는 pathProblems가 따로 잡는다. */
+export function normalizePath(p) {
+  return posix.normalize(String(p).replace(/\\/g, '/')).replace(/^\.\//, '');
+}
+
+/** 변경 파일 중 금지 경로 목록. 정규화 + 대소문자 무시(대소문자 비구분 FS 우회 방지). */
 export function forbiddenChanges(paths) {
-  return paths.filter((p) => CONFIG.forbiddenPathPatterns.some((re) => re.test(p)));
+  return paths.filter((p) => {
+    const n = normalizePath(p);
+    return CONFIG.forbiddenPathPatterns.some((re) => new RegExp(re.source, 'i').test(n));
+  });
+}
+
+/** `git status --porcelain=v1 -z` 출력 파싱. 이름 변경/복사는 새 경로와 원본 경로를 모두 돌려준다. */
+export function parseStatusZ(out) {
+  const tok = out.split('\0');
+  const entries = [];
+  for (let i = 0; i < tok.length; i++) {
+    const t = tok[i];
+    if (!t) continue;
+    const xy = t.slice(0, 2);
+    const e = { xy, path: t.slice(3), orig: null };
+    if (/[RC]/.test(xy)) e.orig = tok[++i] ?? null;
+    entries.push(e);
+  }
+  return entries;
+}
+
+/** 엔트리에서 검사 대상 경로(새 경로 + 이름 변경 원본)를 모두 추출. */
+export function entryPaths(entries) {
+  return entries.flatMap((e) => (e.orig ? [e.path, e.orig] : [e.path]));
+}
+
+/** 경로 탈출·절대 경로·비정상 문자. */
+export function pathProblems(p) {
+  const s = String(p);
+  if (s.includes('\0')) return 'NUL 문자';
+  if (s.startsWith('/') || /^[A-Za-z]:[\\/]/.test(s)) return '절대 경로';
+  if (normalizePath(s).split('/').includes('..') || normalizePath(s).startsWith('../')) return '작업 트리 밖으로 경로 탈출';
+  return null;
+}
+
+// 검증 단계(npm ci / npm run check)가 임의 코드를 실행하거나 검증 자체를 약화할 수 있는 파일.
+// 일반 UI/TS 소스(app/src/**)는 의도적으로 포함하지 않는다(과도한 차단 최소화).
+export const RISKY_PATTERNS = [
+  [/(^|\/)package\.json$/, 'npm 매니페스트(scripts/의존성) 변경'],
+  [/(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?)$/, 'lockfile 변경'],
+  [/(^|\/)\.(npmrc|yarnrc(\.yml)?|pnpmfile\.cjs)$/, 'npm/yarn/pnpm 설정 변경'],
+  [/(^|\/)\.yarn\//, 'yarn 설정/플러그인 변경'],
+  [/(^|\/)[^/]*\.config\.(c|m)?[jt]s$/, '빌드/테스트/린트 설정(JS/TS, 실행 코드) 변경'],
+  [/(^|\/)\.oxlintrc(\.json)?$/, '린트 설정 변경'],
+  [/(^|\/)tsconfig[^/]*\.json$/, 'TypeScript 설정 변경(검증 약화 가능)'],
+  [/(^|\/)(\.husky|\.githooks)\//, 'git hook 변경'],
+  [/(^|\/)\.(gitmodules|gitattributes)$/, 'git 설정(서브모듈/필터) 변경'],
+];
+
+/** 고위험 변경 목록: [{path, reason}] */
+export function riskyChanges(paths) {
+  const out = [];
+  for (const p of paths) {
+    const n = normalizePath(p);
+    const hit = RISKY_PATTERNS.find(([re]) => re.test(n.toLowerCase()) || re.test(n));
+    if (hit) out.push({ path: p, reason: hit[1] });
+  }
+  return out;
 }
 
 export function buildPrompt(issue) {

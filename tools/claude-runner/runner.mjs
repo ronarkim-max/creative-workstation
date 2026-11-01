@@ -3,12 +3,12 @@
 // 사용: node runner.mjs --dry-run | --once        (상시 서비스 아님, 수동 기동·종료)
 // 단일 인스턴스는 run.sh(flock)가 보장한다. 설계·한계: README.md
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import {
   ALLOWED_TOOLS, CONFIG, branchName, buildPrompt, childEnv, forbiddenChanges,
-  forbiddenEnvPresent, ineligibleReason, isSafeBranch, prBody,
+  forbiddenEnvPresent, ineligibleReason, isSafeBranch, parseStatusZ, pathProblems, entryPaths, prBody, riskyChanges,
 } from './lib.mjs';
 
 const GH = process.env.RUNNER_GH_BIN ?? 'gh';
@@ -16,6 +16,7 @@ const CLAUDE = process.env.RUNNER_CLAUDE_BIN ?? 'claude';
 const HOME_DIR = process.env.RUNNER_HOME ?? join(homedir(), '.claude-runner');
 const REPO_ROOT = process.env.RUNNER_REPO_ROOT ?? execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
 const TIMEOUT_MS = Number(process.env.RUNNER_TIMEOUT_MS ?? 20 * 60 * 1000);
+const NPM = process.env.RUNNER_NPM_BIN ?? 'npm';
 const MAX_TURNS = process.env.RUNNER_MAX_TURNS ?? '25';
 const CHECK_CMD = (process.env.RUNNER_CHECK_CMD ?? 'npm run check').split(' ');
 const args = new Set(process.argv.slice(2));
@@ -62,6 +63,32 @@ function run(cmd, cmdArgs, opts) {
   return spawnSync(cmd, cmdArgs, { encoding: 'utf8', maxBuffer: 50e6, ...opts });
 }
 
+/**
+ * 검증(npm ci / npm run check) 실행 **전/후** 공통 게이트. 거부 사유(문자열) 또는 null.
+ * - NUL 구분(-z)으로 공백/개행/비ASCII 경로를 안전하게 파싱, 이름 변경은 원본 경로도 검사
+ * - .gitignore 대상 파일(!!)은 새 worktree에서 존재할 수 없으므로 pre 단계에서 숨은 파일로 간주해 거부
+ * - symlink·경로 탈출·금지 경로(삭제/이름 변경 포함)·고위험(매니페스트/lockfile/.npmrc/설정) 변경 거부
+ */
+function gateWorktree(work, { allowIgnored = false } = {}) {
+  const raw = git(work, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignored=matching']);
+  let entries = parseStatusZ(raw);
+  const ignored = entries.filter((e) => e.xy === '!!');
+  entries = entries.filter((e) => e.xy !== '!!');
+  if (ignored.length && !allowIgnored) return { reason: `git이 무시하는 숨은 파일 생성 감지: ${ignored.map((e) => e.path).slice(0, 5).join(', ')}` };
+  const paths = entryPaths(entries);
+  if (!paths.length) return { reason: '변경 사항 없음(요청 모호/거부 가능)', paths, entries };
+  for (const p of paths) {
+    const prob = pathProblems(p);
+    if (prob) return { reason: `비정상 경로(${prob}): ${JSON.stringify(p)}`, paths, entries };
+    try { if (lstatSync(join(work, p)).isSymbolicLink()) return { reason: `symlink 변경 거부: ${p}`, paths, entries }; } catch { /* 삭제된 경로 */ }
+  }
+  const bad = forbiddenChanges(paths);
+  if (bad.length) return { reason: `금지 경로 변경 감지: ${bad.join(', ')}`, paths, entries };
+  const risky = riskyChanges(paths);
+  if (risky.length) return { reason: `고위험 변경 보류(사람 검토 필요, 검증 미실행): ${risky.map((r) => `${r.path} [${r.reason}]`).join('; ')}`, paths, entries };
+  return { reason: null, paths, entries };
+}
+
 function processIssue(issue) {
   const n = issue.number;
   const branch = branchName(n);
@@ -94,16 +121,15 @@ function processIssue(issue) {
     if (r.status !== 0) return fail(`claude 종료 코드 ${r.status}`, r.stderr || r.stdout);
     const claudeSummary = r.stdout.trim();
 
-    const changed = git(work, ['status', '--porcelain', '--untracked-files=all']).split('\n').filter(Boolean).map((l) => l.slice(3));
-    if (!changed.length) return fail('변경 사항 없음(요청 모호/거부 가능)', claudeSummary);
-    const bad = forbiddenChanges(changed);
-    if (bad.length) return fail(`금지 경로 변경 감지: ${bad.join(', ')}`);
+    // 검증(= 에이전트가 쓴 코드를 실행) 이전에 변경 종류를 먼저 검사한다.
+    const pre = gateWorktree(work);
+    if (pre.reason) return fail(pre.reason, pre.reason.startsWith('변경 사항 없음') ? claudeSummary : '');
 
     // 테스트는 러너가 직접 실행(에이전트의 자기 보고를 믿지 않음)
     const app = join(work, 'app');
     let checkSummary;
     if (existsSync(join(app, 'package.json'))) {
-      const inst = run('npm', ['ci'], { cwd: app, env: childEnv(process.env), timeout: TIMEOUT_MS });
+      const inst = run(NPM, ['ci', '--ignore-scripts'], { cwd: app, env: childEnv(process.env), timeout: TIMEOUT_MS });
       if (inst.status !== 0) return fail('npm ci 실패', inst.stderr || inst.stdout);
       const chk = run(CHECK_CMD[0], CHECK_CMD.slice(1), { cwd: app, env: childEnv(process.env), timeout: TIMEOUT_MS });
       const tail = ((chk.stdout ?? '') + (chk.stderr ?? '')).trim().split('\n').slice(-15).join('\n');
@@ -113,10 +139,10 @@ function processIssue(issue) {
       return fail('app/package.json 없음 — 검증 불가');
     }
 
-    // 변경 파일 재확인 후 커밋(npm ci 산출물 제외를 위해 변경 목록 파일만 add)
-    const after = git(work, ['status', '--porcelain', '--untracked-files=all']).split('\n').filter(Boolean).map((l) => l.slice(3)).filter((p) => !p.startsWith('app/node_modules'));
-    const bad2 = forbiddenChanges(after);
-    if (bad2.length) return fail(`검증 후 금지 경로 변경 감지: ${bad2.join(', ')}`);
+    // 검증 중 파일이 바뀌었는지 재검사(검증 산출물인 무시 파일은 허용, 그 외 동일 게이트)
+    const post = gateWorktree(work, { allowIgnored: true });
+    if (post.reason) return fail(`검증 후 ${post.reason}`);
+    const after = post.paths;
     git(work, ['add', '--', ...after]);
     const msg = `chore: 이슈 #${n} 자동 작업 (claude-runner)\n\nRefs #${n}\n\nCo-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`;
     git(work, ['commit', '-m', msg]);

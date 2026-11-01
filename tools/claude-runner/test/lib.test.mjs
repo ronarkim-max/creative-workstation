@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { branchName, childEnv, forbiddenChanges, forbiddenEnvPresent, ineligibleReason, isSafeBranch } from '../lib.mjs';
+import { entryPaths, normalizePath, parseStatusZ, pathProblems, riskyChanges, branchName, childEnv, forbiddenChanges, forbiddenEnvPresent, ineligibleReason, isSafeBranch } from '../lib.mjs';
 
 const ev = (actor = 'ronarkim-max') => [{ event: 'labeled', label: { name: 'ready-for-claude' }, actor: { login: actor } }];
 const issue = (o = {}) => ({ number: 5, state: 'open', user: { login: 'ronarkim-max' }, labels: [{ name: 'ready-for-claude' }], ...o });
@@ -34,4 +34,22 @@ test('브랜치명 안전성', () => {
   assert.equal(b, 'claude/issue-7-20261031-010203');
   assert.ok(isSafeBranch(b));
   for (const bad of ['main', 'claude/issue-7', 'refs/heads/main', 'claude/issue-7-x;rm']) assert.ok(!isSafeBranch(bad), bad);
+});
+
+test('status -z 파싱: 공백·개행 경로, 이름 변경 원본 포함', () => {
+  const e = parseStatusZ('R  new name.md\0old\nname.md\0?? a b.md\0 D gone.md\0');
+  assert.deepEqual(entryPaths(e), ['new name.md', 'old\nname.md', 'a b.md', 'gone.md']);
+});
+test('경로 정규화·탈출 탐지', () => {
+  assert.equal(normalizePath('./a//b/../c'), 'a/c');
+  for (const p of ['../x', 'a/../../x', '/etc/passwd']) assert.ok(pathProblems(p), p);
+  assert.equal(pathProblems('app/src/a.ts'), null);
+});
+test('금지 경로: 대소문자·./·.. 우회 차단', () => {
+  assert.deepEqual(forbiddenChanges(['Docs/Archive/x', './docs/archive/y', 'docs/a/../archive/z', 'app/src/ok.ts']), ['Docs/Archive/x', './docs/archive/y', 'docs/a/../archive/z']);
+});
+test('고위험 변경 탐지와 일반 소스 비차단', () => {
+  const risky = riskyChanges(['app/package.json', 'x/package-lock.json', 'app/.npmrc', 'app/vitest.config.ts', 'app/tsconfig.app.json', 'app/.oxlintrc.json', '.husky/pre-commit']).map((r) => r.path);
+  assert.equal(risky.length, 7);
+  assert.deepEqual(riskyChanges(['app/src/App.tsx', 'app/src/model/a.test.ts', 'app/e2e/smoke.spec.ts', 'docs/x.md', 'app/public/a.svg']), []);
 });
