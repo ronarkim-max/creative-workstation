@@ -8,6 +8,11 @@ import { setImmediate as yieldToSignals } from 'node:timers/promises';
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const deny = (code) => { throw new Error(code); };
 const inside = (root, path) => path === root || path.startsWith(root + sep);
+function manifestBytes(root, name) {
+  const path = join(root, name), st = lstatSync(path);
+  if (!st.isFile() || st.isSymbolicLink() || st.nlink > 1 || st.size > 16 * 1024 * 1024) deny('INVALID_MANIFEST_FILE');
+  return readFileSync(path);
+}
 function directory(path) {
   const p = resolve(path);
   if (realpathSync(p) !== p || !lstatSync(p).isDirectory()) deny('INVALID_DIRECTORY');
@@ -43,8 +48,8 @@ export function sealSnapshot(snapshot) {
     directory(cache);
   }
   const seal = { version: 1,
-    package: digest(readFileSync(join(snapshot, 'package.json'))),
-    lock: digest(readFileSync(join(snapshot, 'package-lock.json'))),
+    package: digest(manifestBytes(snapshot, 'package.json')),
+    lock: digest(manifestBytes(snapshot, 'package-lock.json')),
     modules: treeHash(join(snapshot, 'node_modules')),
     browsers: existsSync(join(snapshot, 'browsers')) ? treeHash(join(snapshot, 'browsers')) : null,
   };
@@ -53,9 +58,9 @@ export function sealSnapshot(snapshot) {
 }
 
 function verifySnapshot(source, snapshot) {
-  const seal = JSON.parse(readFileSync(join(snapshot, 'seal.json'), 'utf8'));
-  if (seal.version !== 1 || seal.package !== digest(readFileSync(join(source, 'package.json'))) ||
-      seal.lock !== digest(readFileSync(join(source, 'package-lock.json')))) deny('SNAPSHOT_MANIFEST_MISMATCH');
+  const seal = JSON.parse(manifestBytes(snapshot, 'seal.json').toString('utf8'));
+  if (seal.version !== 1 || seal.package !== digest(manifestBytes(source, 'package.json')) ||
+      seal.lock !== digest(manifestBytes(source, 'package-lock.json'))) deny('SNAPSHOT_MANIFEST_MISMATCH');
   if (seal.modules !== treeHash(join(snapshot, 'node_modules')) ||
       (seal.browsers !== null && seal.browsers !== treeHash(join(snapshot, 'browsers')))) deny('SNAPSHOT_INTEGRITY');
   return seal;
@@ -135,7 +140,7 @@ export async function runCheck({ source, snapshot, pauseFile, timeoutMs = 120000
       });
     });
   } catch (e) {
-    const known = new Set(['LINUX_REQUIRED', 'INVALID_TIMEOUT', 'INVALID_DIRECTORY', 'SNAPSHOT_LINK_ESCAPE', 'SPECIAL_FILE',
+    const known = new Set(['INVALID_MANIFEST_FILE', 'LINUX_REQUIRED', 'INVALID_TIMEOUT', 'INVALID_DIRECTORY', 'SNAPSHOT_LINK_ESCAPE', 'SPECIAL_FILE',
       'SNAPSHOT_MANIFEST_MISMATCH', 'SNAPSHOT_INTEGRITY', 'SOURCE_LINK_OR_SPECIAL_FILE', 'SOURCE_SECRET_FILE', 'SOURCE_HARDLINK', 'SNAPSHOT_MUST_BE_SEPARATE']);
     return { ok: false, reason: known.has(e.message) ? e.message : 'PREPARATION_FAILED' };
   } finally {

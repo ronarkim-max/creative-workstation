@@ -94,6 +94,15 @@ test('missing snapshot fails without install', async t => {
   const f=fixture(t); rmSync(join(f.snapshot,'seal.json'));
   assert.equal((await invoke(f)).reason,'PREPARATION_FAILED');
 });
+test('manifest symlink rejected before host file read', async t => {
+  const f=fixture(t); rmSync(join(f.source,'package.json')); symlinkSync('/etc/passwd',join(f.source,'package.json'));
+  assert.equal((await invoke(f)).reason,'INVALID_MANIFEST_FILE');
+});
+test('manifest FIFO rejected without blocking preparation', async t => {
+  const f=fixture(t); rmSync(join(f.source,'package-lock.json'));
+  assert.equal(spawnSync('/usr/bin/mkfifo',[join(f.source,'package-lock.json')]).status,0);
+  assert.equal((await invoke(f)).reason,'INVALID_MANIFEST_FILE');
+});
 test('source symlink to host rejected', async t => {
   const f=fixture(t); symlinkSync('/etc/passwd',join(f.source,'escape'));
   assert.equal((await invoke(f)).reason,'SOURCE_LINK_OR_SPECIAL_FILE');
