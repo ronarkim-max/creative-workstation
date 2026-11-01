@@ -1,3 +1,17 @@
+# 2026-11-01 implementation update (supersedes historical status below)
+
+Credential-free `--check-only` is now implemented and locally tested. Full agent/Issue
+pipeline integration is still NOT IMPLEMENTED. Old `--once` is disabled on this branch.
+See [CHECK_STAGE.md](CHECK_STAGE.md) for evidence, exact boundaries and residual risks.
+Original/copy credential mounts remain unimplemented; interactive workflow is temporary.
+Single-file bind does not guarantee credential refresh: read-only writes and atomic file
+replacement require version-specific testing. Neither original nor copy prevents token reads.
+The historical PoC results below remain evidence of the earlier state, not current coverage.
+
+---
+
+## Historical reference (superseded where noted above)
+
 # claude-runner 격리 설계 (Issue #5) — 상태: PROPOSED (설계만, 아무것도 설치·적용하지 않음)
 
 ## 코드/문서 상태 구분

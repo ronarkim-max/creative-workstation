@@ -17,7 +17,14 @@ Updated: 2026-10-31 (T01·T02 DONE / T03 설계 완료(PROPOSED), 구현 전)
 - 환경: Chromium용 시스템 라이브러리 설치 완료(libnspr4/libnss3/libasound2t64). 새 WSL 환경에서는 `sudo apt-get install -y libnspr4 libnss3 libasound2t64` 필요.
 
 ## Git
-- 브랜치 `main`, 원격 없음(push 안 함). 커밋 2개: ① 원본 문서 보존(tree = tag `original-docs-tree-20261031`과 동일) ② 개발 체계 + T01 + T02. 해시는 `git log --oneline`.
+- 2026-11-01 정정: 기존 "원격 없음 / 커밋 2개"는 과거 상태다. GitHub private 저장소 `ronarkim-max/creative-workstation`와 Draft PR #6이 존재한다. 인계 기준 main은 `55ab8156`, 러너 PR head는 `199befd`.
+- 이번 작업은 `199befd`에서 분리한 로컬 `codex/runner-check-isolation` 브랜치. 기존 WSL 작업 트리와 main은 변경하지 않는다. 이 복사본의 origin은 기존 로컬 저장소이며 원격 push/병합은 수행하지 않았다.
+
+## 러너 보안 작업 — 2026-11-01
+- 사용자 승인: 실제 토큰 없이 검증 단계 격리·스냅샷·취소·출력 보호·모의시험.
+- IMPLEMENTED: `--check-only`, 실제 bwrap 격리, 스냅샷 무결성, 로컬 PAUSE/SIGINT/SIGTERM/타임아웃, 출력 원문 폐기. 미보호 `--once` 및 기존 `--dry-run`은 비활성화.
+- TESTED: 새 실제 bwrap 시험과 기존 50개 역사적 회귀시험은 구분한다. 앱 격리 check 통과(Vitest 18/18, Playwright 1/1). 상세 `tools/claude-runner/CHECK_STAGE.md`.
+- PARTIAL: 전체 자동 러너. Claude 토큰·egress·GitHub 라벨 중단·자동 게시·폴링은 미구현. 설치/sudo/모델 호출/상시 서비스/병합 없음. T03 승인 상태는 변경 없음.
 
 ## 현재 Sprint
 - Milestone UI-001 (세부: `ROADMAP_UI.md`). 절차: `DEV_PROCESS.md`.

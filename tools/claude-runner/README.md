@@ -1,3 +1,14 @@
+# 2026-11-01 update — check-only stage
+
+Current entry point: `run.sh --check-only APP_DIR SNAPSHOT_DIR [PAUSE_FILE]`.
+`--once` and `--dry-run` below describe the historical runner and are now disabled.
+See [CHECK_STAGE.md](CHECK_STAGE.md) for the tested boundary and remaining limitations.
+No real Claude, credentials, installation, push or PR occurs in this stage.
+
+---
+
+## Historical reference (superseded where noted above)
+
 # claude-runner — GitHub Issue → Claude 자동 실행 → 검사 → PR (로컬 WSL2, 수동 기동)
 
 설계 근거·승인 조건: GitHub Issue #2. **상시 서비스가 아니다**(사람이 켜고 끈다).

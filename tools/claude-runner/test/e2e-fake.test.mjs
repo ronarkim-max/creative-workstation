@@ -8,7 +8,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const runner = join(here, '..', 'runner.mjs');
+// Historical 199befd coverage; production isolation is tested separately.
+const runner = join(here, 'legacy-runner.fixture.mjs');
 const sh = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8' }).trim();
 
 function setup({ mode = 'ok', labeler = 'ronarkim-max', author = 'ronarkim-max', number = 5, credits = true, extraEnv = {}, check = 'true' } = {}) {
