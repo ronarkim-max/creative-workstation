@@ -75,7 +75,7 @@ UI-002 이후는 UI-001 사용자 피드백 후 재정렬한다. 순서 자체�
 
 ### UI-001-T05 작업 공간 레이아웃: Result/Structure Tab 전환 + 분할 — 구현·시험 (Issue #31)
 - 연구: 재사용 — archive 05 §1(Blender Area/Editor 전환, TD Pane), 02의 View 설계. 신규: 분할 비율·전환 단축키 선례만.
-- 완료 조건: [x] Result 기본 표시 [x] Tab 키/버튼 전환 [x] 좌우 분할 및 비율 조절 [ ] 전환·분할 후 선택·뷰포트 유지의 전체 회귀 검증 [x] 보기/분할 비율 local 저장(ASSUMPTION). 재시작 후 zoom/pan 복원은 포함하지 않는다. Issue #31: 198 unit/10 E2E, 실제 EXE 재시작 검증.
+- 완료 조건: [x] Result 기본 표시 [x] Tab 키/버튼 전환 [x] 좌우 분할 및 비율 조절 [x] 전환·분할 후 선택·뷰포트 유지(실제 EXE에서 zoom/pan 조작 후 세 보기 전환, Undo 불변) [x] 보기/분할 비율 local 저장(ASSUMPTION). 재시작 후 zoom/pan 복원은 포함하지 않는다. Issue #31: 198 unit/10 E2E, 실제 EXE 재시작 검증.
 
 ### UI-001-T06 Result View Mock 렌더러 — TODO
 - 2D Canvas 파티클 + 오디오 Mock 시각화(소리 없음 표기). ProjectState 파라미터로 구동. 결과 요소 → 생성 노드 ID 안정 매핑.

@@ -5,6 +5,7 @@
 - Alt+1/2/3, 캔버스 자체에 포커스가 있을 때만 Tab 전환. 입력 중/IME/일반 Tab 이동 보호. 손상되거나 사용할 수 없는 저장소는 기본값으로 복구한다.
 - Claude Opus Medium: 순수 설정/단축키 모듈과 32개 시험 작성(도구 없는 기존 Pro 호출 약72초). Work: 앱 통합, 독립 검토/전체 검사/EXE 재시작 시험.
 - 타입/린트/198 단위/10 Playwright/build 통과. Windows 독립 EXE 종료·재실행 후 split75 복원, 입력 보호, Undo 불변 확인. 호스트 증거 outputs/layout31-verification/.
+- 추가 독립 EXE 시험: 확대 후 빈 공간 드래그로 이동하고 결과→나란히→구조 전환, 선택/transform 정확히 보존·Undo 불변 PASS. 증거 outputs/layout31-verification/viewport-result.json. 첫 제한 실행의 프로세스 기동 실패는 승인된 외부 실행 경로로 해결했으며 기능 실패가 아니었다.
 - 최신 실행본: outputs/Creative-Workstation-Connect-002/시제품 실행.lnk. #30 실제 연결 포함. 전체 개발 완료 아님; UI 디자인은 임시. push/merge/추가 설치 없음.
 
 ## 최신 체크포인트 — CONNECT-001 (2026-11-01, Issue #30 진행)
