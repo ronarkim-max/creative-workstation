@@ -1,0 +1,43 @@
+import { useEffect, useState } from 'react'
+import type { GraphNode, Param, Project } from '../model/types.ts'
+import type { DocumentStore } from '../model/history.ts'
+import { transaction } from './editing.ts'
+interface ParamProps { node: GraphNode; param: Param; store: DocumentStore; onError: (message: string) => void }
+function Parameter({ node, param, store, onError }: ParamProps) {
+  const [draft, setDraft] = useState(String(param.base))
+  useEffect(() => setDraft(String(param.base)), [param.base])
+  const tx = (base: number) => transaction([{ type: 'param.set', args: { nodeId: node.id, paramId: param.id, base } }], `${param.label} 변경`)
+  const numeric = () => {
+    if (!draft.trim() || !Number.isFinite(Number(draft))) { onError('유효한 숫자를 입력해 주세요.'); setDraft(String(param.base)); return }
+    if (Number(draft) === param.base) return
+    const r = store.dispatch(tx(Number(draft))); if (!r.ok) { onError(r.error.message); setDraft(String(param.base)) }
+  }
+  const finish = () => { if (store.getSnapshot().gesture?.key === `param-${node.id}-${param.id}`) store.commitGesture() }
+  return <div className="parameter"><label htmlFor={`number-${node.id}-${param.id}`}>{param.label}<span>{param.unit ?? '기본값'}</span></label>
+    <div className="param-controls"><input aria-label={`${param.label} 슬라이더`} type="range" min={param.min} max={param.max} step={(param.max - param.min) / 200} value={param.base}
+      onPointerDown={() => { const r = store.beginGesture(`param-${node.id}-${param.id}`, `${param.label} 변경`); if (!r.ok) onError(r.error.message) }}
+      onChange={e => { const r = store.getSnapshot().gesture ? store.updateGesture(tx(Number(e.target.value))) : store.dispatch(tx(Number(e.target.value)), { coalesceKey: `${node.id}/${param.id}` }); if (!r.ok) onError(r.error.message) }}
+      onPointerUp={finish} onBlur={finish} onPointerCancel={() => { if (store.getSnapshot().gesture) store.cancelGesture() }} />
+      <input id={`number-${node.id}-${param.id}`} aria-label={`${param.label} 값`} type="number" step="any" min={param.min} max={param.max} value={draft} onChange={e => setDraft(e.target.value)} onBlur={numeric} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setDraft(String(param.base)); e.stopPropagation() } }} /></div>
+    <small>{param.min} — {param.max} · 모듈레이션/자동화 미연결</small></div>
+}
+interface Props { project: Project; store: DocumentStore; selectedId: string | null; onError: (message: string) => void }
+export function Inspector({ project, store, selectedId, onError }: Props) {
+  const [pinned, setPinned] = useState<string | null>(null)
+  const id = pinned ?? selectedId, node = id ? project.composition.nodes[id] : undefined
+  const move = (axis: 'x' | 'y', value: string) => {
+    if (!node) return
+    const position = project.layout.nodes[node.id]
+    if (!position || !Number.isFinite(Number(value)) || !value.trim()) { onError('유효한 좌표를 입력해 주세요.'); return }
+    const r = store.dispatch(transaction([{ type: 'node.move', args: { nodeId: node.id, ...position, [axis]: Number(value) } }], '노드 좌표 변경')); if (!r.ok) onError(r.error.message)
+  }
+  return <aside className="inspector" aria-label="Inspector"><div className="panel-heading"><h2>Inspector</h2><button aria-pressed={pinned !== null} disabled={!id} onClick={() => setPinned(pinned ? null : selectedId)}>{pinned ? 'Pinned · 해제' : 'Follow · 고정'}</button></div>
+    {!node ? <p>{pinned ? '고정한 노드가 삭제됐습니다. 고정을 해제하세요.' : '결과 또는 구조에서 대상을 선택하세요.'}</p> : <><h3>{node.label}</h3><p className="muted">{node.kind} · Mock</p>
+      <label>이름<input key={`${node.id}/${node.label}`} aria-label="노드 이름" defaultValue={node.label} onBlur={e => { if (e.target.value === node.label) return; const r = store.dispatch(transaction([{ type: 'node.rename', args: { nodeId: node.id, label: e.target.value } }], '노드 이름 변경')); if (!r.ok) onError(r.error.message) }} /></label>
+      {node.params.slice(0, 1).map(param => <Parameter key={`${node.id}/${param.id}`} node={node} param={param} store={store} onError={onError} />)}
+      <details><summary>상세 매개변수</summary>{node.params.slice(1).map(param => <Parameter key={`${node.id}/${param.id}`} node={node} param={param} store={store} onError={onError} />)}
+        {node.kind === 'mapper' && <p>Curve: 선형 · 모의 고정값<br /><small>곡선 편집은 아직 미구현입니다.</small></p>}
+        <div className="control-row">{(['x', 'y'] as const).map(axis => <label key={axis}>{axis.toUpperCase()} 좌표<input aria-label={`${axis.toUpperCase()} 좌표`} type="number" key={`${node.id}/${axis}/${project.layout.nodes[node.id]?.[axis]}`} defaultValue={project.layout.nodes[node.id]?.[axis]} onBlur={e => { if (Number(e.target.value) !== project.layout.nodes[node.id]?.[axis]) move(axis, e.target.value) }} /></label>)}</div></details>
+      {!node.params.length && <p>이 노드는 조절할 기본값이 없습니다.</p>}</>}
+  </aside>
+}

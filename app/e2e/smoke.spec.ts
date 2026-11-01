@@ -1,40 +1,60 @@
 import { expect, test } from '@playwright/test'
-
-test('앱이 브라우저에서 오류 없이 열리고 React Flow 캔버스가 렌더된다', async ({ page }) => {
-  const consoleErrors: string[] = []
-  page.on('console', (message) => {
-    if (message.type() === 'error') consoleErrors.push(message.text())
-  })
-  page.on('pageerror', (error) => consoleErrors.push(error.message))
-
+test('결과 편집과 Undo/Redo가 같은 문서를 반영한다', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
   await page.goto('/')
-
-  await expect(page.getByRole('heading', { level: 1, name: 'Creative Workstation' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Creative Workstation' })).toBeVisible()
   await expect(page.getByRole('status')).toContainText('MOCK')
-
-  // React Flow 노드 2개와 엣지 1개가 실제 DOM에 렌더되는지 확인
-  await expect(page.locator('.react-flow__node')).toHaveCount(2)
-  await expect(page.locator('.react-flow__edge')).toHaveCount(1)
-
-  // 캔버스가 실제 크기를 가지는지 (부모 높이 0으로 인한 빈 화면 방지)
-  const box = await page.locator('.react-flow').boundingBox()
-  expect(box?.height ?? 0).toBeGreaterThan(300)
-  expect(box?.width ?? 0).toBeGreaterThan(600)
-
-  // 사용자가 처음 보는 초기 화면을 시각 검증용으로 남긴다
-  await page.screenshot({ path: 'test-results/ui-001-t01-initial.png' })
-
-  // fitView가 최대 배율로 확대되지 않아 zoom in/out 모두 가능한 상태여야 한다
-  await expect(page.getByRole('button', { name: 'Zoom In' })).toBeEnabled()
-  await expect(page.getByRole('button', { name: 'Zoom Out' })).toBeEnabled()
-
-  // zoom 컨트롤이 실제로 viewport transform을 바꾸는지 확인
-  const viewport = page.locator('.react-flow__viewport')
-  const before = await viewport.getAttribute('style')
-  await page.getByRole('button', { name: 'Zoom Out' }).click()
-  await expect.poll(async () => viewport.getAttribute('style')).not.toBe(before)
-
-  await page.screenshot({ path: 'test-results/ui-001-t01-after-zoom-out.png' })
-
-  expect(consoleErrors).toEqual([])
+  const canvas = page.getByTestId('result-canvas'), audio = page.getByTestId('audio-mock')
+  await expect(canvas).toBeVisible()
+  const oldSpeed = await canvas.getAttribute('data-speed'), oldLevel = await audio.getAttribute('data-level')
+  await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+  const amount = page.getByRole('spinbutton', { name: 'Amount 값' })
+  await amount.fill('0.8'); await amount.press('Enter')
+  await expect(canvas).not.toHaveAttribute('data-speed', oldSpeed!)
+  await expect(audio).not.toHaveAttribute('data-level', oldLevel!)
+  await page.getByRole('button', { name: '실행 취소', exact: true }).click()
+  await expect(amount).toHaveValue('0.6'); await expect(canvas).toHaveAttribute('data-speed', oldSpeed!)
+  await page.getByRole('button', { name: '다시 실행', exact: true }).click(); await expect(amount).toHaveValue('0.8')
+  await amount.fill('2'); await amount.press('Enter'); await expect(page.getByRole('alert')).toBeVisible(); await expect(amount).toHaveValue('0.8')
+  await page.getByRole('button', { name: '오류 닫기' }).click()
+  await page.screenshot({ path: 'test-results/p2-result.png' })
+  expect(errors).toEqual([])
+})
+test('구조·드래그·연결 교체는 Undo로 복구된다', async ({ page }) => {
+  await page.goto('/'); await page.getByRole('button', { name: '구조', exact: true }).click()
+  await expect(page.locator('.react-flow__node')).toHaveCount(5); await expect(page.locator('.react-flow__edge')).toHaveCount(5)
+  const viewport = page.locator('.react-flow__viewport'), beforeZoom = await viewport.getAttribute('style')
+  await page.getByRole('button', { name: 'Zoom Out' }).click(); await expect.poll(() => viewport.getAttribute('style')).not.toBe(beforeZoom)
+  await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+  await page.getByLabel('Inspector').getByText('상세 매개변수', { exact: true }).click()
+  const x = page.getByRole('spinbutton', { name: 'X 좌표' }), beforeX = await x.inputValue()
+  const node = page.locator('.react-flow__node[data-id="node-mapper"]'), box = await node.boundingBox()
+  if (!box) throw Error('Mapper not rendered')
+  await page.mouse.move(box.x + 80, box.y + 25); await page.mouse.down(); await page.mouse.move(box.x + 130, box.y + 55, { steps: 8 }); await page.mouse.up()
+  await expect(x).not.toHaveValue(beforeX)
+  await page.getByRole('button', { name: '실행 취소', exact: true }).click(); await expect(x).toHaveValue(beforeX)
+  await page.getByText('연결 편집 · 키보드 대안', { exact: true }).click()
+  await page.getByRole('combobox', { name: '출력 포트', exact: true }).selectOption('node-sensor-noise/out')
+  await page.getByRole('combobox', { name: '입력 포트', exact: true }).selectOption('node-audio-fm/mod')
+  await page.getByRole('button', { name: '연결', exact: true }).click(); await expect(page.getByRole('alert')).toBeVisible()
+  await expect(page.locator('.react-flow__edge')).toHaveCount(5)
+  await page.getByLabel('기존 연결 교체').check(); await page.getByRole('button', { name: '연결', exact: true }).click()
+  await expect(page.locator('.react-flow__edge[data-id="edge-mapper-audio"]')).toHaveCount(0)
+  await page.getByRole('button', { name: '실행 취소', exact: true }).click()
+  await expect(page.locator('.react-flow__edge[data-id="edge-mapper-audio"]')).toHaveCount(1)
+  await page.screenshot({ path: 'test-results/p2-structure.png' })
+})
+test('선택 연동과 Inspector 고정 및 좁은 화면', async ({ page }) => {
+  await page.goto('/'); await page.getByRole('button', { name: '나란히', exact: true }).click()
+  await page.getByRole('button', { name: 'Particle Motion 노드 선택', exact: true }).click()
+  await expect(page.getByLabel('Inspector').getByRole('heading', { name: 'Particle Motion (Mock)', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Follow · 고정' }).click()
+  await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+  await expect(page.getByLabel('Inspector').getByRole('heading', { name: 'Particle Motion (Mock)', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Pinned · 해제' }).click()
+  await expect(page.getByRole('spinbutton', { name: 'Amount 값' })).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true)
+  await page.screenshot({ path: 'test-results/p2-mobile.png', fullPage: true })
 })

@@ -1,20 +1,25 @@
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+vi.mock('./result.tsx', () => ({ ResultView: () => <div>Result mock renderer</div> }))
+vi.mock('./structure.tsx', () => ({ StructureView: () => <div>Structure renderer</div> }))
 import { App } from './App.tsx'
-
-describe('App shell (UI-001-T01)', () => {
-  it('앱 제목을 렌더한다', () => {
+describe('integrated editing shell', () => {
+  it('labels the mock boundary and starts in Result view', () => {
     render(<App />)
-    expect(screen.getByRole('heading', { level: 1, name: 'Creative Workstation' })).toBeInTheDocument()
-  })
-
-  it('엔진/AI가 Mock임을 항상 표시한다', () => {
-    render(<App />)
+    expect(screen.getByRole('heading', { name: 'Creative Workstation' })).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('MOCK')
+    expect(screen.getByRole('button', { name: '결과' })).toHaveAttribute('aria-pressed', 'true')
   })
-
-  it('임시 스택 확인 캔버스가 작품 데이터가 아님을 표시한다', () => {
-    render(<App />)
-    expect(screen.getByLabelText('기술 스택 확인 캔버스')).toHaveTextContent('작품 데이터가 아닙니다')
+  it('edits one actual parameter and restores it with undo and redo', () => {
+    render(<App />); fireEvent.click(screen.getByRole('button', { name: 'Mapper' }))
+    const input = screen.getByRole('spinbutton', { name: 'Amount 값' })
+    fireEvent.change(input, { target: { value: '0.8' } }); fireEvent.blur(input); expect(input).toHaveValue(0.8)
+    fireEvent.click(screen.getByRole('button', { name: '실행 취소' })); expect(input).toHaveValue(0.6)
+    fireEvent.click(screen.getByRole('button', { name: '다시 실행' })); expect(input).toHaveValue(0.8)
+  })
+  it('rejects an out-of-range edit and keeps the current value', () => {
+    render(<App />); fireEvent.click(screen.getByRole('button', { name: 'Mapper' }))
+    const input = screen.getByRole('spinbutton', { name: 'Amount 값' }); fireEvent.change(input, { target: { value: '2' } }); fireEvent.blur(input)
+    expect(screen.getByRole('alert')).toBeInTheDocument(); expect(input).toHaveValue(0.6)
   })
 })
