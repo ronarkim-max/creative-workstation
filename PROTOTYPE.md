@@ -2,11 +2,11 @@
 
 ## 최신: 독립 프로그램 + 실제 연결 (CONNECT-001)
 
-호스트 `outputs/Creative-Workstation-Connect-001/시제품 실행.lnk`로 실행한다. 아래 웹/mock-only 설명은 이전 UI 단계 이력이다. 현재 데스크톱은 실제 로컬 AI의 제한된 수치 제안→검토→적용→Undo, Max/TouchDesigner OSC 전송, Blender 전용 장면 값 설정/조회가 된다. 로컬 AI 서버는 기존 Ollama/qwen3:4b-instruct를 사용한다. `integrations/README.md`에 전용 외부 예제 실행법, `docs/working/CONNECT001.md`에 검증/한계가 있다. 전체 폴더를 보존한다. 임의 외부 작품 편집·전체 엔진·최종 디자인은 아직 아니다.
+호스트 `outputs/Creative-Workstation-Connect-002/시제품 실행.lnk`로 실행한다. 아래 웹/mock-only 설명은 이전 UI 단계 이력이다. 현재 데스크톱은 실제 로컬 AI의 제한된 수치 제안→검토→적용→Undo, Max/TouchDesigner OSC 전송, Blender 전용 장면 값 설정/조회가 된다. 로컬 AI 서버는 기존 Ollama/qwen3:4b-instruct를 사용한다. `integrations/README.md`에 전용 외부 예제 실행법, `docs/working/CONNECT001.md`에 검증/한계가 있다. 전체 폴더를 보존한다. 임의 외부 작품 편집·전체 엔진·최종 디자인은 아직 아니다.
 
 오늘 시연 주소: http://127.0.0.1:5188 (현재 PC의 임시 로컬 서버. 상시 서비스 아님)
 
-## 3분 시연
+## 이전 UI 단계의 3분 시연 (아래 Mock 설명은 이전 단계 이력)
 
 1. 왼쪽 Mapper를 선택하고 오른쪽 Amount를 0.6에서 0.8로 변경한다. 파티클 속도와 모의 오디오 레벨이 함께 바뀐다. 실행 취소/다시 실행을 눌러 복구한다.
 2. 구조 또는 나란히를 선택한다. 노드를 끌어 이동하고 실행 취소한다. 전체가 보이지 않으면 그래프 왼쪽 아래 Fit View를 누른다. 확대/축소도 가능하다.

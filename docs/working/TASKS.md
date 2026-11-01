@@ -1,5 +1,12 @@
 # TASKS — Claude Code가 작은 작업으로 진행
 
+## 최신 체크포인트 — UI-001-T05 / Issue #31 (2026-11-01)
+- 보기(결과/구조/나란히)와 분할 비율을 로컬에 기억하고 독립 EXE 완전 종료 후 복원한다. 작품·AI 입력·Undo는 저장하지 않는다.
+- Alt+1/2/3, 캔버스 자체에 포커스가 있을 때만 Tab 전환. 입력 중/IME/일반 Tab 이동 보호. 손상되거나 사용할 수 없는 저장소는 기본값으로 복구한다.
+- Claude Opus Medium: 순수 설정/단축키 모듈과 32개 시험 작성(도구 없는 기존 Pro 호출 약72초). Work: 앱 통합, 독립 검토/전체 검사/EXE 재시작 시험.
+- 타입/린트/198 단위/10 Playwright/build 통과. Windows 독립 EXE 종료·재실행 후 split75 복원, 입력 보호, Undo 불변 확인. 호스트 증거 outputs/layout31-verification/.
+- 최신 실행본: outputs/Creative-Workstation-Connect-002/시제품 실행.lnk. #30 실제 연결 포함. 전체 개발 완료 아님; UI 디자인은 임시. push/merge/추가 설치 없음.
+
 ## CONNECT-001 (Issue #30)
 - [x] 독립 EXE, 실제 로컬 AI 제안/preview/apply/Undo, 범위 검증/오래된 응답 보호.
 - [x] Max 전용 패치 실제 수신, Blender 전용 장면 실제 값 왕복과 실패 보존.

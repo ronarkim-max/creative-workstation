@@ -1,5 +1,12 @@
 # CURRENT STATE — 반드시 유지하는 단일 상태 파일
 
+## 최신 체크포인트 — UI-001-T05 / Issue #31 (2026-11-01)
+- 보기(결과/구조/나란히)와 분할 비율을 로컬에 기억하고 독립 EXE 완전 종료 후 복원한다. 작품·AI 입력·Undo는 저장하지 않는다.
+- Alt+1/2/3, 캔버스 자체에 포커스가 있을 때만 Tab 전환. 입력 중/IME/일반 Tab 이동 보호. 손상되거나 사용할 수 없는 저장소는 기본값으로 복구한다.
+- Claude Opus Medium: 순수 설정/단축키 모듈과 32개 시험 작성(도구 없는 기존 Pro 호출 약72초). Work: 앱 통합, 독립 검토/전체 검사/EXE 재시작 시험.
+- 타입/린트/198 단위/10 Playwright/build 통과. Windows 독립 EXE 종료·재실행 후 split75 복원, 입력 보호, Undo 불변 확인. 호스트 증거 outputs/layout31-verification/.
+- 최신 실행본: outputs/Creative-Workstation-Connect-002/시제품 실행.lnk. #30 실제 연결 포함. 전체 개발 완료 아님; UI 디자인은 임시. push/merge/추가 설치 없음.
+
 ## 최신 체크포인트 — CONNECT-001 (2026-11-01, Issue #30 진행)
 - 아래 UI28/초기 mock-only 기록은 이력이다. 독립 Electron45.2.1 포터블 EXE 구현·검증 완료(8a2470a). 최신 사용자는 실제 AI/Max/TouchDesigner/Blender 연결을 계속 구현하도록 명시했다.
 - 실제 기존 로컬 qwen3:4b-instruct → 제한된 파라미터 제안 → 검토/적용/Undo를 새 EXE에서 실행 검증. 호출 전 문서 revision 고정, 기다리는 중 편집은 충돌 검토, 문서 전환 시 오래된 응답 폐기. 최종 모델 채택 아님.

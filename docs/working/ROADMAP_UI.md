@@ -73,9 +73,9 @@ UI-002 이후는 UI-001 사용자 피드백 후 재정렬한다. 순서 자체�
 - React Flow는 뷰일 뿐, 진실 원천은 ProjectState. 이동/연결은 T03 명령으로.
 - 완료 조건: [ ] seed 그래프 렌더 [ ] 드래그 이동이 모델에 반영되고 Undo 가능(E2E) [ ] 포트 간 연결 생성·삭제, 잘못된 연결 거부 [ ] zoom/pan, fit [ ] 키보드로 노드 선택·삭제
 
-### UI-001-T05 작업 공간 레이아웃: Result/Structure Tab 전환 + 분할 — TODO
+### UI-001-T05 작업 공간 레이아웃: Result/Structure Tab 전환 + 분할 — 구현·시험 (Issue #31)
 - 연구: 재사용 — archive 05 §1(Blender Area/Editor 전환, TD Pane), 02의 View 설계. 신규: 분할 비율·전환 단축키 선례만.
-- 완료 조건: [ ] Result 기본 표시 [ ] Tab 키/버튼 전환 [ ] 좌우 분할 및 비율 조절 [ ] 전환·분할 후 선택·뷰포트 유지 [ ] 레이아웃 상태 local 저장(ASSUMPTION)
+- 완료 조건: [x] Result 기본 표시 [x] Tab 키/버튼 전환 [x] 좌우 분할 및 비율 조절 [ ] 전환·분할 후 선택·뷰포트 유지의 전체 회귀 검증 [x] 보기/분할 비율 local 저장(ASSUMPTION). 재시작 후 zoom/pan 복원은 포함하지 않는다. Issue #31: 198 unit/10 E2E, 실제 EXE 재시작 검증.
 
 ### UI-001-T06 Result View Mock 렌더러 — TODO
 - 2D Canvas 파티클 + 오디오 Mock 시각화(소리 없음 표기). ProjectState 파라미터로 구동. 결과 요소 → 생성 노드 ID 안정 매핑.
