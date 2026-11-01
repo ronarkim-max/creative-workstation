@@ -28,9 +28,14 @@ Updated: 2026-11-01 (T01·T02 DONE / T03 PROPOSED 유지 / PR #8 검토 후속)
 - 독립 정적 검토: 기존 Pro Claude Code가 5660a19를 1회 검토. 후속: Work 재현 5건 → Claude 최소 코드 수정안 → Work 독립 검토·시험. 실제 격리 31 + 역사적 50 = 81/81 통과, 기존 앱 격리 check 통과. 상세 PR8_REVIEW_FOLLOWUP.md.
 - 운영 기본 방식: OPERATING_HANDOFF.md. Work는 조율·검토, Claude는 주 구현·테스트 파트너. 현재 도구 없는 코드 작성 경로에서는 실제 시험을 Work가 수행하며 역할을 구분해 기록.
 - Issue #9 승인 패키지 구현·검증: 준비 hash/copy가 async/64KiB chunk로 전환되고 준비+실행 단일 deadline 적용. 전체 112/112 및 기존 snapshot 기반 앱 check 통과. 세부 INFRA_PREP_001.md. OS syscall/cleanup의 절대 시간 보장은 아님.
-- Issue #10/#11 제한된 실제 연결 시험 성공: Pro1회/1턴 → 고정 문서1줄 → 실제 격리check exit0 → Draft PR #12 → Work GitHub 독립검토. 사전130/130 시험. 일반 개발/상시 무인 연결의 전체 완료는 아님. CONNECTION_STATUS.md 및 Issue #13의 미승인 운영 전환 범위 참조.
+- Issue #10/#11 이전 문서1줄 시험: Draft PR #12, 사전130/130. 이후 승인된 Issue #13 일반 코드 연결 결과는 아래 및 CONNECTION_STATUS.md 참조.
 
 ## 현재 Sprint
+- 인프라 Issue #13 APPROVED: Sonnet 기본·활성 Work 대화에서 제한적 일반 개발 연결.
+  Work가 task manifest/검증/호출 예산/검토 후 게시 구현 및 음성시험. Sonnet의 구현 요청은
+  5분 제한으로 중단되어 재호출하지 않았고 해당 작업 STOP 보존. 별도 시험 #14에서
+  실제 소스2개 생성→격리검사→Draft PR #16→GitHub 독립검토 완료. 연결 구현 Draft PR #15,
+  회귀181/181, main 불변·미병합. 활성 Work 조율형 일반 개발 연결 완료(상시 서비스 제외).
 - Milestone UI-001 (세부: `ROADMAP_UI.md`). 절차: `DEV_PROCESS.md`.
 - T03 설계: `ARCH_T03_MODEL_COMMAND.md` rev 2 (PROPOSED, GitHub Issue #1 기술 지적 반영). Sub-task T03-1~8은 ROADMAP.
 - 다음 단일 작업: **UI-001-T03-1 모델 재구성** — MODEL-20261031-001 승인 항목 (1)(4) 답변 후 시작 권장.

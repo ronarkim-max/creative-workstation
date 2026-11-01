@@ -21,3 +21,10 @@ Claude에게 호스트 명령 실행을 허용하거나 전체 무인 러너가 
 
 보고: Implemented by, Reviewed by, Verified with(mock/local/live), Remaining risks,
 Approval pending, 사용자 다음 행동. 원문 전체 자동 동기화나 타 채팅 자동 제어를 보장하지 않는다.
+
+## Issue #13 제한적 운영 승인 (2026-11-01)
+사용자 원문: “Sonnet 기본으로 Issue #13 제한적 운영 승인”. 이후 같은 승인 목표의
+정상 작업은 재승인 없이 Work가 이어간다. Sonnet5.5 기본, 기존 Pro 도구 없는 생성
+Task당 최대3회/각5분/합계15분. 오류 시 자동 재시도 없음. 승인 목표의 codex/* 브랜치
+push·Draft PR 생성/갱신 허용, main/force push/병합은 불허. 정확한 권한은 Issue #13.
+운영 구현은 tools/claude-runner/TASK_BRIDGE.md. 다른 안전 경로/서비스가 자동 승인된 것은 아님.
