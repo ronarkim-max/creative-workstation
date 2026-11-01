@@ -31,6 +31,10 @@ Updated: 2026-11-01 (T01·T02 DONE / T03 PROPOSED 유지 / PR #8 검토 후속)
 - Issue #10/#11 제한된 실제 연결 시험 성공: Pro1회/1턴 → 고정 문서1줄 → 실제 격리check exit0 → Draft PR #12 → Work GitHub 독립검토. 사전130/130 시험. 일반 개발/상시 무인 연결의 전체 완료는 아님. CONNECTION_STATUS.md 및 Issue #13의 미승인 운영 전환 범위 참조.
 
 ## 현재 Sprint
+- 인프라 Issue #13 APPROVED: Sonnet 기본·활성 Work 대화에서 제한적 일반 개발 연결.
+  Work가 task manifest/검증/호출 예산/검토 후 게시 구현 및 음성시험. Sonnet의 구현 요청은
+  5분 제한으로 중단되어 재호출하지 않았고 해당 작업 STOP 보존. 별도 시험 #14에서
+  실제 소스2개 생성→격리검사→DraftPR→독립검토를 진행 중. 완료 판정 전.
 - Milestone UI-001 (세부: `ROADMAP_UI.md`). 절차: `DEV_PROCESS.md`.
 - T03 설계: `ARCH_T03_MODEL_COMMAND.md` rev 2 (PROPOSED, GitHub Issue #1 기술 지적 반영). Sub-task T03-1~8은 ROADMAP.
 - 다음 단일 작업: **UI-001-T03-1 모델 재구성** — MODEL-20261031-001 승인 항목 (1)(4) 답변 후 시작 권장.
