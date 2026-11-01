@@ -5,6 +5,8 @@
 - [x] 원본 앱 격리 check 통과(18 단위 테스트 + 1 E2E). 기존 환경/캐시 재사용, 설치 없음.
 - [x] Draft PR #8 제출, Claude 정적 검토 및 Work 재현·독립 시험. 확인된 5개 경우 수정, 81/81 통과. 상세 PR8_REVIEW_FOLLOWUP.md.
 - [x] Issue #9 준비 단계 취소/deadline 승인 패키지: Claude 코드/시험 작성, Work 독립 보완/검증. 112/112 및 실제 앱 check 통과, 기존 seal 호환. 상세 INFRA_PREP_001.md.
+- [x] Issue #10 제한형 문서1줄 실제E2E: 시험 #11 → 기존 Pro1회 → 격리check exit0 → Draft PR #12 → Work 실제diff검토. 전체130개 사전시험.
+- [ ] 일반 개발 Task용 manifest bridge/운영 전환(권한 패키지 Issue #13 PROPOSED). 상시 수신/서비스는 별도.
 - [ ] 전체 Claude/Issue 파이프라인의 자격증명·egress 통합(별도 결정), GitHub 라벨 취소, 폴링/서비스(별도 승인).
 - 상세: `tools/claude-runner/CHECK_STAGE.md`. T03 5개 결정은 PROPOSED 유지.
 
