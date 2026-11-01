@@ -2,6 +2,10 @@
 
 Updated: 2026-11-01 (T03 5개 선택 APPROVED / T03-1 IMPLEMENTED+TESTED, Draft PR #18 미병합)
 
+## 2026-11-01 최신 운영 변경
+- Opus로 구현하며 승인 명세 검증 후 후속 Task를 자율 진행. 사용자 시연이 상위 목표. 상세 OPUS_DEMO_HANDOFF.md 및 Issue #19.
+- 사용자 승인으로 Immer11.2.9/fast-check4.10.2/pure-rand8.4.2 추가, 기존 패키지 불변. 격리 전체 check 통과29+E2E1. T03-2 첫 호출 timeout, 승인된 추가1회 진행; 제품 구현 완료 아님.
+
 ## 실제 구현 여부
 - **실행 가능한 UI 앱 기반: 있음** (`app/`, Vite 8 + React 19 + TypeScript 7 strict + @xyflow/react 12). 근거 `docs/research/R-UI001-T01-stack.md`.
 - 화면: 헤더 + 항상 보이는 MOCK 배지 + **임시** React Flow 스택 확인 캔버스(placeholder 노드 2개·엣지 1개, 작품 데이터 아님). 배치는 ASSUMPTION, T03~T05에서 대체.
