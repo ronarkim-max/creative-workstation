@@ -54,13 +54,13 @@ UI-002 이후는 UI-001 사용자 피드백 후 재정렬한다. 순서 자체�
   - [x] Mock 노드는 모델 수준에서 `mock: true`로 표시
   - [x] 모델 의미 정의 중 사용자 승인 필요 항목을 DECISION_REQUESTS에 PROPOSED로 기록
 
-### UI-001-T03 모델 분리 + 실행 분석 + Command/Undo — 5개 선택 승인, T03-1 IN_PROGRESS
+### UI-001-T03 모델 분리 + 실행 분석 + Command/Undo — 5개 선택 승인, T03-1 구현/검증 완료(Draft PR #18)
 - 등급 A. 설계: `ARCH_T03_MODEL_COMMAND.md`, 근거: `docs/research/R-UI001-T03-command-undo.md`.
-- DECISION_REQUESTS `MODEL-20261031-001` (1)~(5)는 2026-11-01 승인. T03-1 착수, 후속 단계는 아래 순서로 조율. 설치/병합은 별도 승인.
+- DECISION_REQUESTS `MODEL-20261031-001` (1)~(5)는 2026-11-01 승인. T03-1은 구현/검증(미병합), 후속 단계는 아래 순서로 조율. 설치/병합은 별도 승인.
 
 | Sub | 내용 | 등급 | 완료 조건 |
 |---|---|---|---|
-| T03-1 | 모델 재구성: Composition/Layout 분리, `Record` 정규화(+순서 배열), `value→base`, 포트 `domain`·`accepts`, `delay` 노드 kind, Selection→Workspace 타입 이동, seed·검사·테스트 이전 | S(설계 확정 후) | 기존 15개 모델 테스트의 의미를 모두 새 구조로 이전해 통과 / 모든 노드에 layout 좌표 존재 / Composition에 좌표 없음(타입 수준) / single 포트 다중 연결이 구조 오류 / `src/model` React·DOM import 0 |
+| T03-1 (IMPLEMENTED/TESTED, Draft #18) | 모델 재구성: Composition/Layout 분리, `Record` 정규화(+순서 배열), `value→base`, 포트 `domain`·`accepts`, `delay` 노드 kind, Selection→Workspace 타입 이동, seed·검사·테스트 이전 | S(설계 확정 후) | 기존 15개 모델 테스트의 의미를 모두 새 구조로 이전해 통과 / 모든 노드에 layout 좌표 존재 / Composition에 좌표 없음(타입 수준) / single 포트 다중 연결이 구조 오류 / `src/model` React·DOM import 0 |
 | T03-2 | `analyzeExecution`: 포트 단위 feedthrough 즉시 의존 그래프 G0 + SCC, domain 불일치, delay 단위 불일치, 결합 정책 필요, Result 미도달 | A-소 | `A→B→A + A→Delay→A`에서 A↔B blocked·Delay 경로 executable / 자기 루프·3노드 순환 blocked / delay만 거친 순환 executable / feedthrough 미선언 모듈 보수적 처리 / Delay 지연량 0 거부 / domain 불일치 blocked(자동 변환 없음) / seed 전부 executable / 결과에 "구조 판정(Mock)" 표시 |
 | T03-3 | Command 코어 + 트랜잭션: Immer 패치, 명령 7종, 구조 검사 후 커밋, CommandError 코드, revision 증가 | A | 명령별 성공·실패 테스트 / 실패 시 문서·revision·히스토리 deep equal 불변 / node.remove가 연결 엣지를 ops에 포함 / 다중 op 트랜잭션 = entry 1개 |
 | T03-4 | History: undo/redo, redo 폐기, 라벨, 한도, 선택 복원 meta | A | fast-check 무작위 명령열(≥1,000회): undo 전체 = 초기, redo 전체 = 최종, 매 단계 구조 검사 통과 / 새 커밋 시 redo 폐기 / undo 후 revision 증가 |

@@ -1,6 +1,6 @@
 # CURRENT STATE — 반드시 유지하는 단일 상태 파일
 
-Updated: 2026-11-01 (T01·T02 DONE / T03 PROPOSED 유지 / PR #8 검토 후속)
+Updated: 2026-11-01 (T03 5개 선택 APPROVED / T03-1 IMPLEMENTED+TESTED, Draft PR #18 미병합)
 
 ## 실제 구현 여부
 - **실행 가능한 UI 앱 기반: 있음** (`app/`, Vite 8 + React 19 + TypeScript 7 strict + @xyflow/react 12). 근거 `docs/research/R-UI001-T01-stack.md`.
@@ -37,15 +37,16 @@ Updated: 2026-11-01 (T01·T02 DONE / T03 PROPOSED 유지 / PR #8 검토 후속)
   실제 소스2개 생성→격리검사→Draft PR #16→GitHub 독립검토 완료. 연결 구현 Draft PR #15,
   회귀181/181, main 불변·미병합. 활성 Work 조율형 일반 개발 연결 완료(상시 서비스 제외).
 - Milestone UI-001 (세부: `ROADMAP_UI.md`). 절차: `DEV_PROCESS.md`.
-- T03 설계: `ARCH_T03_MODEL_COMMAND.md` rev 2 (PROPOSED, GitHub Issue #1 기술 지적 반영). Sub-task T03-1~8은 ROADMAP.
-- 다음 단일 작업: **UI-001-T03-1 모델 재구성** — MODEL-20261031-001 승인 항목 (1)(4) 답변 후 시작 권장.
+- T03의 5개 선택은 Issue #1 댓글6554921115에서 사용자 승인. T03-1은 Draft PR #18에 구현/검증, 미병합. schema2 composition/layout/workspace 분리, Record+순서, base/domain/accepts/feedthrough. 기존 seed의 ID·값·좌표 보존.
+- 기존15개 모델시험 의미를 유지한 모델시험26개와 전체 격리 check 통과. Work의 별도 bwrap 원본 대조/음성검증 PASS. 코드/시험 작성 Claude Sonnet, 실제 실행·독립검토 Work. 상세 T03_1_IMPLEMENTATION.md.
+- 다음 작업 권고: **UI-001-T03-2 포트 단위 실행 분석**. 순환 저장은 유지하면서 실행 불가 경로/도메인/결합정책을 Mock 판정. 아직 구현 아님.
 
 ## 알려진 문제·한계
 - React Flow 대규모 그래프 성능 미측정(현재 영향 없음).
 - 임시 화면 배치는 사용자 승인된 레이아웃이 아님.
 
 ## 사용자 확인 대기
-- MODEL-20261031-001: 권고안 5개 항목 결정 대기(DECISION_REQUESTS).
+- MODEL-20261031-001의 5개는 승인 완료. 새 설치(Immer/fast-check 등), 병합, 실제 엔진은 별도. 후속 작업 우선순위는 Work가 GitHub를 확인해 사용자에게 제안한다.
 
 ## 후순위 (삭제 아님)
 - 실제 Max/TD/Blender형 생성 시스템 재구현, DSP/GPU/센서 장치, Laya·RAVE 전문 AI 도입, 실측 지연·동기화, 고급 알고리즘 이식 UX, 완전한 스킬/권한/버전 및 실시간 코드 교체.
