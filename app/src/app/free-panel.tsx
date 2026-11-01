@@ -3,6 +3,7 @@ import { clampRect, DEFAULT_RECT, readPanelPreference, type Rect } from './panel
 import { DockPlacement, PANEL_TITLES, useDock } from './dock-workspace.tsx';
 import { IDS, type PanelId } from './dock-model.ts';
 import { PanelIcon } from './panel-icon.tsx';
+import { EDGES, resizeRect, type Edge } from './resize-math.ts';
 
 const KEY = 'cw.panel.v1.';
 const DIRS: Record<string, readonly [number, number]> = {
@@ -14,7 +15,7 @@ const DIRS: Record<string, readonly [number, number]> = {
 let topZ = 1000; // shared across panels so the last-touched floating panel is on top
 
 type Layout = { floating: boolean; rect: Rect };
-type Kind = 'move' | 'resize';
+type Kind = 'move' | Edge;
 type Gesture = { kind: Kind; pointerId: number; x: number; y: number; start: Rect; el: HTMLElement };
 
 const fit = (r: Rect) => clampRect(r, window.innerWidth, window.innerHeight);
@@ -48,8 +49,9 @@ export function FreePanel({ id, title, children }: { id: PanelId; title: string;
   const layoutRef = useRef(layout);
   const [z, setZ] = useState(() => ++topZ);
   const [active, setActive] = useState(false);
+  const [dragVisual, setDragVisual] = useState<Rect | null>(null);
   const gesture = useRef<Gesture | null>(null);
-  const dockDrag = useRef<{ pointerId: number; x: number; y: number; target: PanelId | null; el: HTMLElement } | null>(null);
+  const dockDrag = useRef<{ pointerId: number; x: number; y: number; target: PanelId | null; el: HTMLElement; rect: Rect } | null>(null);
   const wrapperRef = useRef<HTMLElement>(null);
 
   const setLayout = (next: Layout) => {
@@ -64,7 +66,7 @@ export function FreePanel({ id, title, children }: { id: PanelId; title: string;
   const end = (cancel: boolean) => {
     const drag = dockDrag.current;
     if (drag) {
-      dockDrag.current = null; setActive(false);
+      dockDrag.current = null; setActive(false); setDragVisual(null);
       document.querySelectorAll('.dock-target').forEach(el => el.classList.remove('dock-target'));
       if (drag.el.hasPointerCapture(drag.pointerId)) drag.el.releasePointerCapture(drag.pointerId);
       if (!cancel && drag.target) dock.move(id, drag.target);
@@ -118,7 +120,8 @@ export function FreePanel({ id, title, children }: { id: PanelId; title: string;
     if (!layoutRef.current.floating) {
       if (kind !== 'move') return;
       e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId);
-      dockDrag.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, target: null, el: e.currentTarget }; setActive(true); return;
+      const box = wrapperRef.current!.getBoundingClientRect();
+      dockDrag.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, target: null, el: e.currentTarget, rect: { x: box.x, y: box.y, width: box.width, height: box.height } }; setActive(true); return;
     }
     e.preventDefault();
     const el = e.currentTarget;
@@ -135,6 +138,7 @@ export function FreePanel({ id, title, children }: { id: PanelId; title: string;
     const drag = dockDrag.current;
     if (drag && drag.pointerId === e.pointerId) {
       if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
+      setDragVisual({ ...drag.rect, x: drag.rect.x + e.clientX - drag.x, y: drag.rect.y + e.clientY - drag.y });
       document.querySelectorAll('.dock-target').forEach(el => el.classList.remove('dock-target'));
       const slot = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-slot]');
       const target = slot?.dataset.slot;
@@ -149,7 +153,7 @@ export function FreePanel({ id, title, children }: { id: PanelId; title: string;
     const s = g.start;
     const next = g.kind === 'move'
       ? { ...s, x: s.x + dx, y: s.y + dy }
-      : { ...s, width: s.width + dx, height: s.height + dy };
+      : resizeRect(s, g.kind, dx, dy, window.innerWidth, window.innerHeight);
     setLayout({ ...layoutRef.current, rect: fit(next) });
   };
   const onUp = (e: PointerEvent<HTMLButtonElement>) => {
@@ -168,7 +172,7 @@ export function FreePanel({ id, title, children }: { id: PanelId; title: string;
     const r = layoutRef.current.rect;
     const next = kind === 'move'
       ? { ...r, x: r.x + d[0] * n, y: r.y + d[1] * n }
-      : { ...r, width: r.width + d[0] * n, height: r.height + d[1] * n };
+      : resizeRect(r, kind, d[0] * n, d[1] * n, window.innerWidth, window.innerHeight);
     commit({ floating: true, rect: fit(next) });
   };
 
@@ -206,9 +210,9 @@ export function FreePanel({ id, title, children }: { id: PanelId; title: string;
     <section
       ref={wrapperRef}
       aria-label={title}
-      className={`free-panel ${floating ? 'floating' : 'docked'}${collapsed ? ' collapsed' : ''}`}
+      className={`free-panel ${floating ? 'floating' : 'docked'}${collapsed ? ' collapsed' : ''}${dragVisual ? ' dragging' : ''}`}
       data-panel-id={id}
-      style={floating ? { position: 'fixed', left: rect.x, top: rect.y, width: rect.width, height: rect.height, zIndex: z } : undefined}
+      style={dragVisual ? { position: 'fixed', left: dragVisual.x, top: dragVisual.y, width: dragVisual.width, height: dragVisual.height, zIndex: 100000, pointerEvents: 'none' } : floating ? { position: 'fixed', left: rect.x, top: rect.y, width: rect.width, height: rect.height, zIndex: z } : undefined}
       onPointerDownCapture={() => {
         if (layoutRef.current.floating && z !== topZ) setZ(++topZ);
       }}
@@ -231,16 +235,7 @@ export function FreePanel({ id, title, children }: { id: PanelId; title: string;
       </div>
       {menu && <div className="dock-menu"><label>넣을 위치 <select aria-label={`${title} 넣을 위치`} value={IDS[dock.layout.order.indexOf(id)]} onChange={event => { dock.move(id, event.target.value as PanelId); commit({ ...layoutRef.current, floating: false }); setMenu(false); }}>{IDS.map(slot => <option key={slot} value={slot}>{PANEL_TITLES[slot]} 자리</option>)}</select></label><small>선택한 자리의 패널과 위치를 바꿉니다.</small></div>}
       <div className="free-panel-content" hidden={collapsed}>{children}</div>
-      <button
-        type="button"
-        className="free-panel-resize"
-        hidden={!floating}
-        aria-label={`${title} 크기 조절`}
-        title="크기 조절: 드래그 또는 방향키 (Shift: 1px), Esc: 취소"
-        {...handlers('resize')}
-      >
-        <PanelIcon kind="resize" />
-      </button>
+      {floating && EDGES.map(edge => <button key={edge} type="button" className={`resize-edge edge-${edge}`} data-edge={edge} aria-label={edge === 'se' ? `${title} 크기 조절` : `${title} ${edge} 크기 조절`} title="경계 조절 · 방향키 · Esc 취소" {...handlers(edge)}>{edge === 'se' && <PanelIcon kind="resize" />}</button>)}
     </section>
     </DockPlacement>
   );

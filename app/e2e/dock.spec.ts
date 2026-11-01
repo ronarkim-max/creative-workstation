@@ -19,7 +19,7 @@ test('패널을 다른 칸에 넣고 초안·뷰포트·Undo와 배치 크기를
   await expect(page.locator('[data-slot="experiment"] [data-panel-id="particles"]')).toBeVisible()
   const slot = page.locator('[data-slot="experiment"]'), before = await slot.boundingBox()
   const handle = page.getByRole('button', { name: '실험 비교 칸 크기 조절', exact: true })
-  await handle.press('ArrowDown'); await handle.press('ArrowRight')
+  await page.getByRole('button', { name: '실험 비교 칸 위 크기 조절', exact: true }).press('ArrowUp'); await handle.press('ArrowRight')
   const after = await slot.boundingBox()
   expect(after!.height).toBeGreaterThan(before!.height)
   expect(after!.width).toBeGreaterThan(before!.width)

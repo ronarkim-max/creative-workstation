@@ -142,7 +142,7 @@ test('보기와 분할 비율은 재실행 시 복원되고 손상 설정은 기
   await expect(page.getByRole('button', { name: '나란히', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('slider', { name: '결과 화면 비율' })).toHaveValue('75')
   await expect(page.getByRole('button', { name: '실행 취소', exact: true })).toBeDisabled()
-  await page.evaluate(() => localStorage.setItem('cw.view-preferences.v1', '{broken'))
+  await page.evaluate(() => { localStorage.setItem('cw.view-preferences.v1', '{broken'); localStorage.setItem('cw.fit.v1', '{broken') })
   await page.reload()
   await expect(page.getByRole('button', { name: '결과', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: '나란히', exact: true }).click()
