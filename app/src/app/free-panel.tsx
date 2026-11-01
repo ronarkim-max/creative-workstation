@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { clampRect, DEFAULT_RECT, readPanelPreference, type Rect } from './panel-rect.ts';
+import { DockPlacement, PANEL_TITLES, useDock } from './dock-workspace.tsx';
+import { IDS, type PanelId } from './dock-model.ts';
+import { PanelIcon } from './panel-icon.tsx';
 
 const KEY = 'cw.panel.v1.';
 const DIRS: Record<string, readonly [number, number]> = {
@@ -37,12 +40,16 @@ function load(id: string): Layout {
 }
 
 /** Workspace-only layout; never touches the document or Undo history. */
-export function FreePanel({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+export function FreePanel({ id, title, children }: { id: PanelId; title: string; children: ReactNode }) {
+  const dock = useDock();
+  const [menu, setMenu] = useState(false), [collapsed, setCollapsed] = useState(false);
+  const [expandedFrom, setExpandedFrom] = useState<Layout | null>(null);
   const [layout, setLayoutState] = useState(() => load(id));
   const layoutRef = useRef(layout);
   const [z, setZ] = useState(() => ++topZ);
   const [active, setActive] = useState(false);
   const gesture = useRef<Gesture | null>(null);
+  const dockDrag = useRef<{ pointerId: number; x: number; y: number; target: PanelId | null; el: HTMLElement } | null>(null);
   const wrapperRef = useRef<HTMLElement>(null);
 
   const setLayout = (next: Layout) => {
@@ -55,6 +62,14 @@ export function FreePanel({ id, title, children }: { id: string; title: string; 
   };
 
   const end = (cancel: boolean) => {
+    const drag = dockDrag.current;
+    if (drag) {
+      dockDrag.current = null; setActive(false);
+      document.querySelectorAll('.dock-target').forEach(el => el.classList.remove('dock-target'));
+      if (drag.el.hasPointerCapture(drag.pointerId)) drag.el.releasePointerCapture(drag.pointerId);
+      if (!cancel && drag.target) dock.move(id, drag.target);
+      return;
+    }
     const g = gesture.current;
     if (!g) return;
     gesture.current = null;
@@ -77,16 +92,19 @@ export function FreePanel({ id, title, children }: { id: string; title: string; 
     window.addEventListener('resize', onResize);
     const reset = () => {
       end(true);
+      setCollapsed(false); setMenu(false); setExpandedFrom(null);
       commit({ floating: false, rect: fit(DEFAULT_RECT) });
     };
+    const dockPanel = (event: Event) => { if ((event as CustomEvent).detail === id) { end(true); commit({ ...layoutRef.current, floating: false }); } };
+    window.addEventListener('cw-dock-panel', dockPanel);
     window.addEventListener('cw-reset-panels', reset);
-    return () => { window.removeEventListener('resize', onResize); window.removeEventListener('cw-reset-panels', reset); };
+    return () => { window.removeEventListener('resize', onResize); window.removeEventListener('cw-reset-panels', reset); window.removeEventListener('cw-dock-panel', dockPanel); };
   }, []);
 
   useEffect(() => {
     if (!active) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== 'Escape' || !gesture.current) return;
+      if (e.key !== 'Escape' || (!gesture.current && !dockDrag.current)) return;
       e.preventDefault();
       e.stopPropagation(); // capture phase: don't also close an enclosing dialog
       end(true);
@@ -96,7 +114,12 @@ export function FreePanel({ id, title, children }: { id: string; title: string; 
   }, [active]);
 
   const begin = (kind: Kind) => (e: PointerEvent<HTMLButtonElement>) => {
-    if (!layoutRef.current.floating || e.button !== 0 || e.isPrimary === false || gesture.current) return;
+    if (e.button !== 0 || e.isPrimary === false || gesture.current || dockDrag.current) return;
+    if (!layoutRef.current.floating) {
+      if (kind !== 'move') return;
+      e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId);
+      dockDrag.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, target: null, el: e.currentTarget }; setActive(true); return;
+    }
     e.preventDefault();
     const el = e.currentTarget;
     try {
@@ -109,6 +132,16 @@ export function FreePanel({ id, title, children }: { id: string; title: string; 
   };
 
   const onMove = (e: PointerEvent<HTMLButtonElement>) => {
+    const drag = dockDrag.current;
+    if (drag && drag.pointerId === e.pointerId) {
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
+      document.querySelectorAll('.dock-target').forEach(el => el.classList.remove('dock-target'));
+      const slot = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-slot]');
+      const target = slot?.dataset.slot;
+      drag.target = IDS.includes(target as PanelId) ? target as PanelId : null;
+      if (drag.target) slot?.classList.add('dock-target');
+      return;
+    }
     const g = gesture.current;
     if (!g || g.pointerId !== e.pointerId) return;
     const dx = e.clientX - g.x;
@@ -120,10 +153,10 @@ export function FreePanel({ id, title, children }: { id: string; title: string; 
     setLayout({ ...layoutRef.current, rect: fit(next) });
   };
   const onUp = (e: PointerEvent<HTMLButtonElement>) => {
-    if (gesture.current?.pointerId === e.pointerId) end(false);
+    if (gesture.current?.pointerId === e.pointerId || dockDrag.current?.pointerId === e.pointerId) end(false);
   };
   const onCancel = (e: PointerEvent<HTMLButtonElement>) => {
-    if (gesture.current?.pointerId === e.pointerId) end(true);
+    if (gesture.current?.pointerId === e.pointerId || dockDrag.current?.pointerId === e.pointerId) end(true);
   };
 
   const onKey = (kind: Kind) => (e: KeyboardEvent<HTMLButtonElement>) => {
@@ -141,6 +174,7 @@ export function FreePanel({ id, title, children }: { id: string; title: string; 
 
   const toggle = () => {
     end(true);
+    setExpandedFrom(null);
     if (layoutRef.current.floating) {
       commit({ ...layoutRef.current, floating: false });
       return;
@@ -152,6 +186,12 @@ export function FreePanel({ id, title, children }: { id: string; title: string; 
   };
 
   const { floating, rect } = layout;
+  const maximize = () => {
+    end(true); setCollapsed(false);
+    if (expandedFrom) { commit(expandedFrom); setExpandedFrom(null); return; }
+    setExpandedFrom(layoutRef.current); setZ(++topZ);
+    commit({ floating: true, rect: fit({ x: 8, y: 8, width: window.innerWidth - 16, height: window.innerHeight - 16 }) });
+  };
   const handlers = (kind: Kind) => ({
     onPointerDown: begin(kind),
     onPointerMove: onMove,
@@ -162,10 +202,12 @@ export function FreePanel({ id, title, children }: { id: string; title: string; 
   });
 
   return (
+    <DockPlacement id={id}>
     <section
       ref={wrapperRef}
       aria-label={title}
-      className={`free-panel ${floating ? 'floating' : 'docked'}`}
+      className={`free-panel ${floating ? 'floating' : 'docked'}${collapsed ? ' collapsed' : ''}`}
+      data-panel-id={id}
       style={floating ? { position: 'fixed', left: rect.x, top: rect.y, width: rect.width, height: rect.height, zIndex: z } : undefined}
       onPointerDownCapture={() => {
         if (layoutRef.current.floating && z !== topZ) setZ(++topZ);
@@ -175,17 +217,20 @@ export function FreePanel({ id, title, children }: { id: string; title: string; 
         <button
           type="button"
           className="free-panel-move"
-          disabled={!floating}
-          title="이동: 드래그 또는 방향키 (Shift: 1px), Esc: 취소"
+          title={floating ? '이동: 드래그 또는 방향키 (Shift: 1px), Esc: 취소' : '다른 칸으로 드래그 · 배치 아이콘으로 위치 선택'}
           {...handlers('move')}
         >
           {title}
         </button>
-        <button type="button" aria-label={`${title} 패널 ${floating ? '복귀' : '분리'}`} onClick={toggle}>
-          {floating ? '복귀' : '분리'}
+        <button type="button" aria-label={`${title} 배치 선택`} title="넣을 위치 선택" aria-expanded={menu} onClick={() => setMenu(!menu)}><PanelIcon kind="layout" /></button>
+        <button type="button" aria-label={`${title} ${collapsed ? '펼치기' : '접기'}`} title={collapsed ? '패널 펼치기' : '패널 접기'} onClick={() => setCollapsed(!collapsed)}><PanelIcon kind={collapsed ? 'restore' : 'minimize'} /></button>
+        <button type="button" aria-label={`${title} ${expandedFrom ? '크기 복원' : '최대화'}`} title={expandedFrom ? '이전 크기와 위치로 복원' : '앱 창 안에서 최대화'} onClick={maximize}><PanelIcon kind={expandedFrom ? 'dock' : 'restore'} /></button>
+        <button type="button" aria-label={`${title} 패널 ${floating ? '복귀' : '분리'}`} title={floating ? '선택한 칸으로 복귀' : '별도 패널로 분리'} onClick={toggle}>
+          <PanelIcon kind={floating ? 'dock' : 'detach'} />
         </button>
       </div>
-      <div className="free-panel-content">{children}</div>
+      {menu && <div className="dock-menu"><label>넣을 위치 <select aria-label={`${title} 넣을 위치`} value={IDS[dock.layout.order.indexOf(id)]} onChange={event => { dock.move(id, event.target.value as PanelId); commit({ ...layoutRef.current, floating: false }); setMenu(false); }}>{IDS.map(slot => <option key={slot} value={slot}>{PANEL_TITLES[slot]} 자리</option>)}</select></label><small>선택한 자리의 패널과 위치를 바꿉니다.</small></div>}
+      <div className="free-panel-content" hidden={collapsed}>{children}</div>
       <button
         type="button"
         className="free-panel-resize"
@@ -194,8 +239,9 @@ export function FreePanel({ id, title, children }: { id: string; title: string; 
         title="크기 조절: 드래그 또는 방향키 (Shift: 1px), Esc: 취소"
         {...handlers('resize')}
       >
-        ◢
+        <PanelIcon kind="resize" />
       </button>
     </section>
+    </DockPlacement>
   );
 }

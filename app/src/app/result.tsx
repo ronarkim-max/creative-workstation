@@ -67,10 +67,14 @@ export function ResultView({ project, selectedId, onSelect, onAI, paused }: Prop
     const resize = () => {
       const dpr = window.devicePixelRatio || 1
       const r = canvas.getBoundingClientRect()
+      const previousWidth = w, previousHeight = h
       w = Math.max(1, r.width); h = Math.max(1, r.height)
       canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr)
       c.setTransform(dpr, 0, 0, dpr, 0, 0)
-      for (const d of dots) { d.x = Math.min(d.x, w); d.y = Math.min(d.y, h) }
+      for (const d of dots) {
+        d.x = previousWidth <= 1 ? Math.random() * w : Math.min(w, d.x * w / previousWidth)
+        d.y = previousHeight <= 1 ? Math.random() * h : Math.min(h, d.y * h / previousHeight)
+      }
       draw()
     }
     const draw = () => {
