@@ -44,3 +44,4 @@
 
 - [x] 사용자 승인 의존성(Immer/fast-check) 준비 및 캐시 경로 회귀 검증. OPUS_DEMO_HANDOFF.md.
 - [x] T05 분할 비율 조절 및 키보드/문서 Undo 분리 시험. 영속 저장·전환 단축키는 남음.
+- [x] DESKTOP001 Windows 포터블 프로그램 패키징과 실제 실행/편집/Undo/파일 왕복/종료 검증. DESKTOP001.md.
