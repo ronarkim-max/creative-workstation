@@ -14,6 +14,7 @@ import {
 import type { NodeId, Project, Selection, WorkspaceState } from './types.ts'
 
 export const DEFAULT_HISTORY_LIMIT = 200
+export const DEFAULT_CHANGE_LOG_LIMIT = 2000
 export const COALESCE_WINDOW_MS = 500
 
 // ------------------------------------------------------------------ public types
@@ -92,6 +93,8 @@ export interface DocumentSnapshot {
 
 export interface DocumentStoreOptions {
   limit?: number
+  /** Number of committed revisions whose write keys remain queryable via getChangesSince. */
+  changeLogLimit?: number
   now?: () => number
   onRestoreSelection?: (ids: readonly NodeId[]) => void
 }
@@ -106,6 +109,12 @@ export interface DocumentStore {
   getSnapshot(): DocumentSnapshot
   getCommittedState(): CommandState
   getHistory(): HistoryView
+  /**
+   * Sorted union of write keys committed after `baseRevision` by dispatch, coalesced dispatch,
+   * gesture commit, undo and redo. Previews and cancelled gestures never appear.
+   * Returns `null` for invalid or future revisions and for revisions older than the retained log.
+   */
+  getChangesSince(baseRevision: number): readonly string[] | null
   subscribe(listener: () => void): () => void
   dispatch(tx: Transaction, options?: DispatchOptions): DispatchResult
   undo(): StoreResult<{ entry: HistoryEntry }>
@@ -131,6 +140,12 @@ interface GestureState {
   preview: CommandSuccess | null
 }
 
+/** Write keys of the single committed step that produced `revision`. */
+interface ChangeRecord {
+  readonly revision: number
+  readonly keys: readonly string[]
+}
+
 type EntryMeta = Pick<
   HistoryEntry,
   'label' | 'selectionBefore' | 'selectionAfter' | 'coalesceKey' | 'coalesceSignature' | 'timestamp' | 'mergedCount'
@@ -143,6 +158,12 @@ const GESTURE_ACTIVE = (): StoreFailure =>
 const NO_GESTURE = (): StoreFailure => fail('no-gesture', 'No gesture is in progress.')
 const UNCLONEABLE = (): StoreFailure =>
   fail('invalid-transaction', 'Transaction must be plain cloneable data.')
+
+const NO_CHANGES: readonly string[] = freeze([])
+
+const assertPositiveInteger = (value: number, what: string): void => {
+  if (!Number.isInteger(value) || value < 1) throw new RangeError(`${what} must be a positive integer.`)
+}
 
 /** Detaches caller-owned input so later caller mutation cannot corrupt stored history. */
 function detach(tx: Transaction): Transaction | undefined {
@@ -202,7 +223,9 @@ function makeEntry(
 
 export function createDocumentStore(initial: Project, config: DocumentStoreOptions = {}): DocumentStore {
   const limit = config.limit ?? DEFAULT_HISTORY_LIMIT
-  if (!Number.isInteger(limit) || limit < 1) throw new RangeError('History limit must be a positive integer.')
+  assertPositiveInteger(limit, 'History limit')
+  const changeLogLimit = config.changeLogLimit ?? DEFAULT_CHANGE_LOG_LIMIT
+  assertPositiveInteger(changeLogLimit, 'Change log limit')
   const now = config.now ?? Date.now
 
   let committed: CommandState = freeze({ document: freeze(structuredClone(initial), true), revision: 0 })
@@ -211,6 +234,8 @@ export function createDocumentStore(initial: Project, config: DocumentStoreOptio
   let gesture: GestureState | null = null
   let previewSeq = 0
   let coalesceOpen = false
+  // Independent of undo history: trimming or travelling history never erases what changed.
+  const changeLog: ChangeRecord[] = []
   const listeners = new Set<() => void>()
 
   const build = (): DocumentSnapshot =>
@@ -238,10 +263,16 @@ export function createDocumentStore(initial: Project, config: DocumentStoreOptio
     for (const listener of [...listeners]) listener()
   }
 
+  function logChange(revision: number, keys: readonly string[]): void {
+    changeLog.push(freeze({ revision, keys: freeze([...keys]) }))
+    if (changeLog.length > changeLogLimit) changeLog.splice(0, changeLog.length - changeLogLimit)
+  }
+
   function record(entry: HistoryEntry, replaceLast: boolean): void {
     past = [...(replaceLast ? past.slice(0, -1) : past), entry].slice(-limit)
     future = []
     committed = freeze({ document: entry.afterDocument, revision: entry.revisionAfter })
+    logChange(entry.revisionAfter, entry.writeKeys)
     coalesceOpen = true
     publish()
   }
@@ -275,6 +306,8 @@ export function createDocumentStore(initial: Project, config: DocumentStoreOptio
     }
     // Canonicalize to the cached reference so the next step's identity invariant holds.
     committed = freeze({ document: to, revision: committed.revision + 1 })
+    // Undo/redo touch the same keys as the entry; logging them keeps A->B->A visible.
+    logChange(committed.revision, entry.writeKeys)
     coalesceOpen = false
     publish()
     const ids = undoing ? entry.selectionBefore : entry.selectionAfter
@@ -286,6 +319,19 @@ export function createDocumentStore(initial: Project, config: DocumentStoreOptio
     getSnapshot: () => snapshot,
     getCommittedState: () => committed,
     getHistory: () => history,
+
+    getChangesSince(baseRevision) {
+      const current = committed.revision
+      if (!Number.isInteger(baseRevision) || baseRevision < 0 || baseRevision > current) return null
+      if (baseRevision === current) return NO_CHANGES
+      const oldest = changeLog[0]
+      if (!oldest || oldest.revision > baseRevision + 1) return null
+      const keys = new Set<string>()
+      for (const change of changeLog) {
+        if (change.revision > baseRevision) for (const key of change.keys) keys.add(key)
+      }
+      return freeze([...keys].sort())
+    },
 
     subscribe(listener) {
       listeners.add(listener)
