@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
 import { setImmediate as yieldToSignals } from 'node:timers/promises';
@@ -67,17 +67,40 @@ function verifySnapshot(source, snapshot) {
 }
 
 function copySource(source, destination) {
-  const excluded = new Set(['node_modules', '.git', 'dist', 'test-results', 'playwright-report']);
+  // Generated output is excluded only at the repository top level; nested directories
+  // with these names may be legitimate source. VCS/dependency trees are excluded at any depth.
+  const topLevelExcluded = new Set(['dist', 'test-results', 'playwright-report']);
+  const anyDepthExcluded = new Set(['node_modules', '.git']);
   const filter = (p) => {
     const rel = relative(source, p);
-    if (rel.split(sep).some((part) => excluded.has(part))) return false;
-    if (rel.split(sep).some((part) => /^\.env/i.test(part))) deny('SOURCE_SECRET_FILE');
+    const parts = rel.split(sep);
+    if (parts.some((part) => anyDepthExcluded.has(part)) || topLevelExcluded.has(parts[0])) return false;
+    if (parts.some((part) => /^\.env/i.test(part))) deny('SOURCE_SECRET_FILE');
     const st = lstatSync(p);
     if (!st.isDirectory() && !st.isFile()) deny('SOURCE_LINK_OR_SPECIAL_FILE');
     if (st.isFile() && st.nlink > 1) deny('SOURCE_HARDLINK');
     return true;
   };
   cpSync(source, destination, { recursive: true, filter, preserveTimestamps: false });
+}
+
+// Restore owner access on real directories we own inside our private temp tree so rmSync can
+// traverse them. Uses lstat: symlinks are never followed and non-directories (files, hardlinks)
+// are never chmodded, so no external target can be altered.
+function unlockTree(dir, uid) {
+  const st = lstatSync(dir);
+  if (st.isSymbolicLink() || !st.isDirectory()) return;
+  if (uid !== undefined && st.uid !== uid) return;
+  if ((st.mode & 0o700) !== 0o700) chmodSync(dir, 0o700);
+  for (const name of readdirSync(dir)) unlockTree(join(dir, name), uid);
+}
+
+function cleanupTemp(temp) {
+  const uid = typeof process.getuid === 'function' ? process.getuid() : undefined;
+  try { unlockTree(temp, uid); } catch { /* rmSync below decides success */ }
+  rmSync(temp, { recursive: true, force: true });
+  try { lstatSync(temp); } catch (e) { if (e?.code === 'ENOENT') return; throw e; }
+  throw new Error('CLEANUP_FAILED');
 }
 
 export function sandboxArgs({ app, snapshot, hosts, browsers }) {
@@ -103,7 +126,18 @@ export async function runCheck({ source, snapshot, pauseFile, timeoutMs = 120000
   try {
     if (process.platform !== 'linux') deny('LINUX_REQUIRED');
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 1200000) deny('INVALID_TIMEOUT');
-    if (signal?.aborted || (pauseFile && existsSync(pauseFile))) return { ok: false, reason: 'CANCELLED' };
+    // undefined means no pause file; any other explicit value must be a usable path.
+    let paused = () => false;
+    if (pauseFile !== undefined) {
+      if (typeof pauseFile !== 'string' || pauseFile === '' || pauseFile.includes('\0')) deny('INVALID_PAUSE_PATH');
+      const pausePath = resolve(pauseFile);
+      // Only ENOENT means absent. Dangling symlinks lstat fine (present); every other error stops.
+      paused = () => {
+        try { lstatSync(pausePath); return true; }
+        catch (e) { return e?.code !== 'ENOENT'; }
+      };
+    }
+    if (signal?.aborted || paused()) return { ok: false, reason: 'CANCELLED' };
     source = directory(source); snapshot = directory(snapshot);
     if (inside(source, snapshot) || inside(snapshot, source)) deny('SNAPSHOT_MUST_BE_SEPARATE');
     const seal = verifySnapshot(source, snapshot);
@@ -114,7 +148,7 @@ export async function runCheck({ source, snapshot, pauseFile, timeoutMs = 120000
     mkdirSync(join(app, 'node_modules'), { recursive: true });
     writeFileSync(hosts, '127.0.0.1 localhost\n::1 localhost\n');
     await yieldToSignals();
-    if (signal?.aborted || (pauseFile && existsSync(pauseFile))) return { ok: false, reason: 'CANCELLED' };
+    if (signal?.aborted || paused()) return { ok: false, reason: 'CANCELLED' };
     return await new Promise((done) => {
       const child = spawn(bwrap, sandboxArgs({ app, snapshot, hosts, browsers: seal.browsers !== null }), {
         cwd: temp, detached: true, env: { PATH: '/usr/bin:/bin' }, stdio: ['ignore', 'pipe', 'pipe'],
@@ -126,7 +160,7 @@ export async function runCheck({ source, snapshot, pauseFile, timeoutMs = 120000
       };
       const cancel = () => stop('CANCELLED');
       const timer = setTimeout(() => stop('TIMEOUT'), timeoutMs);
-      const poll = setInterval(() => { if (pauseFile && existsSync(pauseFile)) cancel(); }, 100);
+      const poll = setInterval(() => { if (paused()) cancel(); }, 100);
       signal?.addEventListener('abort', cancel, { once: true });
       if (signal?.aborted) cancel();
       for (const pipe of [child.stdout, child.stderr]) pipe.on('data', (chunk) => {
@@ -140,12 +174,12 @@ export async function runCheck({ source, snapshot, pauseFile, timeoutMs = 120000
       });
     });
   } catch (e) {
-    const known = new Set(['INVALID_MANIFEST_FILE', 'LINUX_REQUIRED', 'INVALID_TIMEOUT', 'INVALID_DIRECTORY', 'SNAPSHOT_LINK_ESCAPE', 'SPECIAL_FILE',
+    const known = new Set(['INVALID_MANIFEST_FILE', 'LINUX_REQUIRED', 'INVALID_TIMEOUT', 'INVALID_PAUSE_PATH', 'INVALID_DIRECTORY', 'SNAPSHOT_LINK_ESCAPE', 'SPECIAL_FILE',
       'SNAPSHOT_MANIFEST_MISMATCH', 'SNAPSHOT_INTEGRITY', 'SOURCE_LINK_OR_SPECIAL_FILE', 'SOURCE_SECRET_FILE', 'SOURCE_HARDLINK', 'SNAPSHOT_MUST_BE_SEPARATE']);
     return { ok: false, reason: known.has(e.message) ? e.message : 'PREPARATION_FAILED' };
   } finally {
     if (temp) {
-      try { rmSync(temp, { recursive: true, force: true }); }
+      try { cleanupTemp(temp); }
       catch { return { ok: false, reason: 'CLEANUP_FAILED' }; }
     }
   }

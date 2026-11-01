@@ -3,7 +3,7 @@
 ## 인프라 선행 작업 (2026-11-01)
 - [x] 무자격증명 check-only bwrap 실행, 의존성 스냅샷 검증, 로컬 중단·출력 보호 구현 및 로컬 시험.
 - [x] 원본 앱 격리 check 통과(18 단위 테스트 + 1 E2E). 기존 환경/캐시 재사용, 설치 없음.
-- [ ] 코드 원격 제출·독립 검토. 현재는 별도 로컬 브랜치 커밋이며 기존 PR #6/main 미변경.
+- [x] Draft PR #8 제출, Claude 정적 검토 및 Work 재현·독립 시험. 확인된 5개 경우 수정, 81/81 통과. 상세 PR8_REVIEW_FOLLOWUP.md.
 - [ ] 전체 Claude/Issue 파이프라인의 자격증명·egress 통합(별도 결정), GitHub 라벨 취소, 폴링/서비스(별도 승인).
 - 상세: `tools/claude-runner/CHECK_STAGE.md`. T03 5개 결정은 PROPOSED 유지.
 

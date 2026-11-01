@@ -3,7 +3,7 @@
 ## 인프라 선행 Task INFRA-CHECK-001 (2026-11-01)
 - 등급 A, 승인 범위: 무자격증명 check 단계 격리 및 모의시험. 기존 격리 연구/검토 재사용.
 - IMPLEMENTED + 로컬 TESTED: bwrap check-only, 승인 스냅샷 검증, 로컬 PAUSE/취소/타임아웃, 출력 비게시.
-- 앱 check 통과. 전체 자동 러너는 PARTIAL; 실제 Claude·egress·GitHub 라벨 중단·원격 제출/독립 검토는 남음.
+- 앱 check 통과. PR #8 제출·Claude 정적 검토·Work 재현·수정안 검증 완료(81/81). 전체 자동 러너는 PARTIAL; 실제 Claude 격리·egress·GitHub 라벨 중단은 남음.
 - 범위/증거/한계: `tools/claude-runner/CHECK_STAGE.md`. UI 설계·T03 미승인 결정은 변경하지 않음.
 
 Updated: 2026-10-31. 상태: `TODO` / `IN_PROGRESS` / `PARTIAL` / `DONE`(DEV_PROCESS §2 충족) / `BLOCKED`.

@@ -167,3 +167,65 @@ test('fake agent process -> prepared source -> real check, no external publishin
   const r=await invoke(f); assert.equal(r.ok,true); assert.ok(!JSON.stringify(r).includes('FAKE_AGENT_SECRET'));
   assert.equal(existsSync(join(f.source,'.git')),false);
 });
+test('review regression: chmod inside check does not leak private tree', async t => {
+  const before=new Set(readdirSync(tmpdir()).filter(n=>n.startsWith('cw-check-')));
+  const newTrees=()=>readdirSync(tmpdir()).filter(n=>n.startsWith('cw-check-')&&!before.has(n));
+  t.after(()=>{
+    for(const n of newTrees()){
+      const p=join(tmpdir(),n);
+      spawnSync('/usr/bin/chmod',['-R','u+rwX','--',p]);
+      rmSync(p,{recursive:true,force:true});
+    }
+  });
+  const f=fixture(t,"import{mkdirSync,writeFileSync,chmodSync}from'node:fs';mkdirSync('locked');writeFileSync('locked/file','x');chmodSync('locked',0);");
+  const r=await invoke(f);
+  assert.equal(r.reason,'PASSED',JSON.stringify(r));
+  assert.deepEqual(newTrees(),[]);
+});
+test('review regression: dangling PAUSE link stops execution',async t=>{
+  const f=fixture(t),pauseFile=join(f.root,'PAUSE');
+  symlinkSync(join(f.root,'absent'),pauseFile);
+  assert.equal((await invoke(f,{pauseFile})).reason,'CANCELLED');
+});
+test('review regression: inaccessible PAUSE location stops execution',async t=>{
+  const f=fixture(t),p=join(f.root,'locked-pause');mkdirSync(p);
+  const {chmodSync}=await import('node:fs');
+  chmodSync(p,0);
+  try { assert.equal((await invoke(f,{pauseFile:join(p,'PAUSE')})).reason,'CANCELLED'); }
+  finally { chmodSync(p,0o700); }
+});
+test('review regression: empty explicit PAUSE path rejected',async t=>{
+  const f=fixture(t);
+  assert.equal((await invoke(f,{pauseFile:''})).reason,'INVALID_PAUSE_PATH');
+});
+test('review regression: nested dist source remains in checked app',async t=>{
+  const f=fixture(t,"import assert from'node:assert/strict';import{readFileSync}from'node:fs';assert.equal(readFileSync('src/dist/source.txt','utf8'),'real source');");
+  mkdirSync(join(f.source,'src/dist'),{recursive:true});writeFileSync(join(f.source,'src/dist/source.txt'),'real source');
+  assert.equal((await invoke(f)).reason,'PASSED');
+});
+
+test('review cleanup never chmods symlink target outside private tree',async t=>{
+  const {chmodSync,statSync}=await import('node:fs');
+  const f=fixture(t);
+  const outside=join(f.root,'outside');mkdirSync(outside);writeFileSync(join(outside,'keep'),'untouched');
+  chmodSync(outside,0o500);
+  writeFileSync(join(f.source,'probe.mjs'),"import{symlinkSync,mkdirSync,chmodSync}from'node:fs';symlinkSync("+JSON.stringify(outside)+",'outside-link');mkdirSync('locked');chmodSync('locked',0);");
+  try {
+    assert.equal((await invoke(f)).reason,'PASSED');
+    assert.equal(statSync(outside).mode&0o777,0o500);
+    assert.equal(readFileSync(join(outside,'keep'),'utf8'),'untouched');
+  } finally { chmodSync(outside,0o700); }
+});
+test('review PAUSE invalid explicit values and non-directory parent fail closed',async t=>{
+  const f=fixture(t);
+  for(const pauseFile of [null,12,'bad\0path'])assert.equal((await invoke(f,{pauseFile})).reason,'INVALID_PAUSE_PATH');
+  const file=join(f.root,'regular');writeFileSync(file,'x');
+  assert.equal((await invoke(f,{pauseFile:join(file,'PAUSE')})).reason,'CANCELLED');
+});
+test('review exclude generated root paths but preserve nested test-results',async t=>{
+  const f=fixture(t,"import assert from'node:assert/strict';import{existsSync}from'node:fs';assert.ok(existsSync('src/test-results/real.txt'));for(const p of ['dist','test-results','playwright-report','src/node_modules','src/.git'])assert.equal(existsSync(p),false);");
+  for(const rel of ['dist','test-results','playwright-report','src/test-results','src/node_modules','src/.git']){
+    mkdirSync(join(f.source,rel),{recursive:true});writeFileSync(join(f.source,rel,'real.txt'),'x');
+  }
+  assert.equal((await invoke(f)).reason,'PASSED');
+});

@@ -67,8 +67,10 @@ missing bwrap/nonzero startup, output flood, PAUSE/abort/timeout and detached de
 The fake agent is a local script, not Claude or any model. The PoC wrapper now invokes these
 same production-path tests instead of keeping a weaker duplicate sandbox configuration.
 
-Final local result: 71/71 passed = 21 new production-boundary tests + 50 historical policy
+Latest local result after confirmed review fixes: 81/81 passed = 31 production-boundary tests + 50 historical policy
 regressions. These counts are intentionally separated; the 50 are not new-runner E2E coverage.
+Earlier checkpoints were 71/71 and then 73/73 after manifest validation fixes. See
+`docs/working/PR8_REVIEW_FOLLOWUP.md` for reproduction and authorship.
 
 Existing app: isolated `npm run check` passed: TypeScript, oxlint, Vitest 18/18, build,
 Playwright 1/1. Existing dependencies and browser caches were copied locally; no install or
