@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import type { Project } from '../model/types.ts'
-import { deriveMock, resultProducer, type MockResult } from './view.ts'
+import { deriveMock, resultProducer, upstream, type MockResult } from './view.ts'
 
 interface Props {
   project: Project
@@ -119,10 +119,14 @@ export function ResultView({ project, selectedId, onSelect, paused }: Props) {
   }).join(' ')
   const pSel = selectedId === PARTICLES
   const aSel = selectedId === AUDIO
+  const related = useMemo(() => ({
+    particles: selectedId !== null && upstream(project, PARTICLES).nodeIds.includes(selectedId),
+    audio: selectedId !== null && upstream(project, AUDIO).nodeIds.includes(selectedId),
+  }), [project, selectedId])
 
   return (
     <section className="result-root" aria-label="결과" style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', minHeight: 320, color: '#ddd', fontSize: 12 }}>
-      <div className="result-particles" style={panel(pSel)}>
+      <div className="result-particles" style={panel(related.particles)}>
         <div className="result-head" style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
           <span>파티클 (MOCK)</span>
           <span>{mock.count}개 · 속도 {mock.speed.toFixed(2)}{paused ? ' · 일시정지' : ''}</span>
@@ -142,7 +146,7 @@ export function ResultView({ project, selectedId, onSelect, paused }: Props) {
           Particle Motion 노드 선택
         </button>
       </div>
-      <div className="result-audio" style={panel(aSel)}>
+      <div className="result-audio" style={panel(related.audio)}>
         <div className="result-head" style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
           <span>오디오 (MOCK · 소리 없음)</span>
           <span>{Math.round(mock.carrier)} Hz · 레벨 {Math.round(level * 100)}%</span>

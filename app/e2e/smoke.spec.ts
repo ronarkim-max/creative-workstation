@@ -102,3 +102,16 @@ test('실제 JSON 저장·열기 왕복과 손상 파일 거부', async ({ page 
   await expect(page.getByRole('alert')).toBeVisible(); await expect(amount).toHaveValue('0.8')
   await page.screenshot({ path: 'test-results/p3-integrated.png' })
 })
+
+test('구조 선택은 실제 의존 경로에 해당하는 결과만 강조한다', async ({ page }) => {
+  await page.goto('/'); await page.getByRole('button', { name: '나란히', exact: true }).click()
+  const particles = page.locator('.result-particles'), audio = page.locator('.result-audio')
+  await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+  await expect(particles).toHaveCSS('border-top-color', 'rgb(108, 182, 255)')
+  await expect(audio).toHaveCSS('border-top-color', 'rgb(108, 182, 255)')
+  await page.getByRole('button', { name: 'Particle Motion (Mock)', exact: true }).click()
+  await expect(particles).toHaveCSS('border-top-color', 'rgb(108, 182, 255)')
+  await expect(audio).toHaveCSS('border-top-color', 'rgb(51, 51, 51)')
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await expect(page.getByRole('button', { name: '실행 취소', exact: true })).toBeDisabled()
+})
