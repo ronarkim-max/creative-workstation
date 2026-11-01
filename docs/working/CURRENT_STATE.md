@@ -4,7 +4,7 @@ Updated: 2026-11-01 (T03 5개 선택 APPROVED / T03-1 IMPLEMENTED+TESTED, Draft 
 
 ## 2026-11-01 최신 운영 변경
 - Opus로 구현하며 승인 명세 검증 후 후속 Task를 자율 진행. 사용자 시연이 상위 목표. 상세 OPUS_DEMO_HANDOFF.md 및 Issue #19.
-- 사용자 승인으로 Immer11.2.9/fast-check4.10.2/pure-rand8.4.2 추가, 기존 패키지 불변. 격리 전체 check 통과29+E2E1. T03-2 첫 호출 timeout, 승인된 추가1회 진행; 제품 구현 완료 아님.
+- 사용자 승인으로 Immer11.2.9/fast-check4.10.2/pure-rand8.4.2 추가, 기존 패키지 불변. 격리 전체 check 통과29+E2E1. T03-2 첫 호출 timeout 후 승인된 추가1회 성공. Draft PR #21 구현/검증 완료, UI 시연은 아직 아님.
 
 ## 실제 구현 여부
 - **실행 가능한 UI 앱 기반: 있음** (`app/`, Vite 8 + React 19 + TypeScript 7 strict + @xyflow/react 12). 근거 `docs/research/R-UI001-T01-stack.md`.
@@ -43,7 +43,7 @@ Updated: 2026-11-01 (T03 5개 선택 APPROVED / T03-1 IMPLEMENTED+TESTED, Draft 
 - Milestone UI-001 (세부: `ROADMAP_UI.md`). 절차: `DEV_PROCESS.md`.
 - T03의 5개 선택은 Issue #1 댓글6554921115에서 사용자 승인. T03-1은 Draft PR #18에 구현/검증, 미병합. schema2 composition/layout/workspace 분리, Record+순서, base/domain/accepts/feedthrough. 기존 seed의 ID·값·좌표 보존.
 - 기존15개 모델시험 의미를 유지한 모델시험26개와 전체 격리 check 통과. Work의 별도 bwrap 원본 대조/음성검증 PASS. 코드/시험 작성 Claude Sonnet, 실제 실행·독립검토 Work. 상세 T03_1_IMPLEMENTATION.md.
-- 다음 작업 권고: **UI-001-T03-2 포트 단위 실행 분석**. 순환 저장은 유지하면서 실행 불가 경로/도메인/결합정책을 Mock 판정. 아직 구현 아님.
+- T03-2 구현/검증: Draft PR #21, Opus5.5. 포트 SCC·Delay 검증·domain/multi 정책·unreachable·Mock 합/안정merge. 전체 check69+E2E1, Work 별도 oracle160 PASS. 다음 T03-3 Command core 자동 진행.
 
 ## 알려진 문제·한계
 - React Flow 대규모 그래프 성능 미측정(현재 영향 없음).

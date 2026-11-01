@@ -26,3 +26,5 @@ Issue #19. 첫 Opus 호출은 300초 timeout, 코드 반환/반영0. STOP 및 ca
 후속 순서: T03-2 실행 분석 → T03-3~8 명령/Undo/제스처/구독/AI계획/독립검증 → T04~13 UI 및 시연. 각 Task의 완료 조건을 충족해야 다음으로 진행한다. 실제 DSP/AI 연결을 Mock 시연과 혼동하지 않는다.
 
 참고: [Vitest 캐시 경로 공식 문서](https://github.com/vitest-dev/vitest/blob/v5.0.3/docs/config/fsmodulecachepath.md), [Immer patches](https://github.com/immerjs/immer/blob/main/website/docs/patches.mdx), [fast-check](https://github.com/dubzzz/fast-check).
+
+T03-2 최종: call2 실제 claude-opus-5-5 / Pro / 1턴 확인. Draft #21 head5d619b10d5e67be386f7e8d193089293e54f0637, 전체69+E2E1·Work oracle160 통과. 다음 Task는 기본300초와 medium effort로 작게 분해한다. 600초 예외는 재사용하지 않는다.
