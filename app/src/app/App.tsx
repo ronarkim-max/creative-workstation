@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createSeedProject } from '../model/seed.ts'
 import { createDocumentStore, createWorkspaceStore } from '../model/history.ts'
 import { ResultView } from './result.tsx'
@@ -14,6 +14,8 @@ export function App() {
   const [experiment, setExperiment] = useState<Experiment | null>(null)
   const [mode, setMode] = useState<'a' | 'b'>('a'), [generation, setGeneration] = useState(0)
   const store = mode === 'b' && experiment ? experiment.store : original
+  const loadRequest = useRef(0), activeStore = useRef(store)
+  activeStore.current = store
   const [workspace] = useState(() => createWorkspaceStore())
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const ws = useSyncExternalStore(workspace.subscribe, workspace.getSnapshot)
@@ -30,15 +32,22 @@ export function App() {
   }
   const load = async (file: File | undefined) => {
     if (!file) return
+    const request = ++loadRequest.current, revision = store.getCommittedState().revision
+    const isCurrent = () => request === loadRequest.current && activeStore.current === store
     if (store.getSnapshot().gesture) { setError('조절을 끝내거나 취소한 뒤 파일을 여세요.'); return }
     try {
       if (file.size > 2 * 1024 * 1024) { setError('파일은 2MB 이하여야 합니다.'); return }
-      const result = parseProject(await file.text()); if (!result.ok) { setError(result.error.message); return }
+      const text = await file.text()
+      if (!isCurrent()) return
+      if (store.getSnapshot().gesture || store.getCommittedState().revision !== revision) {
+        setError('파일을 읽는 동안 작품이 변경됐습니다. 변경을 보존했습니다. 필요하면 파일을 다시 여세요.'); return
+      }
+      const result = parseProject(text); if (!result.ok) { setError(result.error.message); return }
       const replacement = createDocumentStore(result.document)
       if (mode === 'b' && experiment) setExperiment({ ...experiment, store: replacement })
       else { setOriginal(replacement); setExperiment(null); setMode('a') }
       workspace.setSelection([]); setGeneration(g => g + 1); setError('')
-    } catch (e) { setError(e instanceof Error ? e.message : '파일을 열 수 없습니다.') }
+    } catch (e) { if (isCurrent()) setError(e instanceof Error ? e.message : '파일을 열 수 없습니다.') }
   }
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
