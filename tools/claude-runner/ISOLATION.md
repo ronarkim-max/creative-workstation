@@ -34,3 +34,35 @@
 ## 승인 필요 목록 (아직 아무것도 승인되지 않음)
 - 새 앱 설치(docker/podman 등), 전용 OS 계정 생성(sudo), 네트워크 규칙 변경
 - 상시 폴링/서비스 등록 (간격 ≥60초, 단일 인스턴스, stop switch 유지, 1회 시도·재시도 없음, 로그인 만료/한도 시 정지 전제)
+
+---
+# bwrap PoC 결과 (2026-11-01, 승인됨: 설치·sudo·계정 변경 없음, Claude API 호출 없음)
+재현: `tools/claude-runner/poc/bwrap-poc.sh` (14개 무해 검사, 하나라도 실패하면 비0 종료 = fail-closed). 환경: WSL2, bubblewrap 0.11.1, 일반 사용자 권한, **unprivileged user namespace 동작 확인됨**.
+
+## 검증(check) 단계 — 실제 시험 결과
+| 항목 | 결과 |
+|---|---|
+| 홈 디렉터리·홈 내 파일·`~/.config/gh`·`~/.claude` 비가시 | **통과** (프로브 파일 읽기 실패) |
+| `/usr` 읽기 전용, 작업 디렉터리만 쓰기 | **통과** |
+| 외부 네트워크·DNS 차단 (`--unshare-all`), loopback만 유지 | **통과** |
+| 환경변수 비상속 (`--clearenv`) | **통과** — `--clearenv` 없이는 `GH_TOKEN` 등이 그대로 보인다(실측). 필수 |
+| 호스트 프로세스 비가시 (PID ns) | **통과** |
+| 실제 앱 `npm run check` (typecheck·lint·vitest·build·Playwright/chromium) 샌드박스 내부 실행 | **종료 코드 0, e2e 1/1** (읽기 전용 `ms-playwright` 캐시 바인드, 최소 `/etc/hosts`, 사전 설치된 `node_modules`) |
+첫 시도는 `localhost` 해석 실패(`/etc/hosts` 없음)로 실패 → 최소 hosts 파일 바인드로 해결. 격리를 풀지 않았다.
+
+## Claude 실행 단계 — 신뢰 경계 검토
+- 샌드박스 안에서 `claude --version` 실행 가능(API 호출 없음). 홈을 숨기면 `claude auth status`는 `loggedIn:false` — 즉 **경계가 실제로 작동하며, 로그인하려면 자격증명을 의도적으로 노출해야 한다.**
+- **구조적 제약(과장 금지)**: Claude는 Anthropic 엔드포인트와 통신해야 하므로 네트워크를 끌 수 없고, 구독 OAuth 자격증명(`~/.claude/.credentials.json`)을 읽을 수 있어야 한다. 따라서 Claude 단계의 bwrap은 **파일시스템 경계만** 제공한다: `gh`/SSH 키/다른 저장소/홈 전체/ 호스트 프로세스로부터 격리. **자격증명 자체의 유출과 네트워크를 통한 외부 전송은 막지 못한다**(도메인 단위 egress 제어에는 프록시/방화벽이 필요 — 미설치, 미승인).
+- 자격증명 전달 방식과 각 한계 (**미결정, 사용자 승인 필요**):
+  1. 해당 파일 1개만 샌드박스에 바인드 — 토큰 갱신이 반영되지만 프롬프트 인젝션 시 토큰이 노출될 수 있음.
+  2. 사본을 전달 — 원본은 보호되나 refresh token 회전 시 원본이 무효화될 수 있음(미검증).
+  3. 인터랙티브 세션이 직접 작업 수행(현재 사용 방식, 격리 없음).
+- 러너는 이미 `gh` 토큰과 `git push`를 Claude에게 주지 않고 환경을 최소화한다. 샌드박스는 여기에 "작업 트리 밖 파일 읽기/쓰기"를 OS 수준으로 차단하는 층을 더한다.
+- **통합 상태**: PoC 스크립트만 추가됨. **러너 본체에는 아직 bwrap이 통합되지 않았다**(NOT IMPLEMENTED). 통합 시 원칙: bwrap 실행 실패 → 작업 실패 처리, **비격리 fallback 금지**.
+
+## 미해결 위험 (명시)
+1. 러너 미통합: 현재 `--once`는 여전히 격리 없이 check/Claude 실행. 무인 운영 금지 유지.
+2. Claude 단계의 자격증명 노출 + 네트워크 유출 가능성(위 참조).
+3. **실행 중 중단 제어 없음**: `spawnSync`로 대기하므로 실행 중 `claude-paused` 라벨/PAUSE 파일은 즉시 중단하지 못한다(시작 전 차단만). 폴링 단계 전에 비동기 실행 + 라벨/PAUSE 주기 점검 + 프로세스 그룹 종료 + 안전한 상태 전이를 설계·시험해야 한다.
+4. Playwright chromium은 샌드박스 중첩 환경에서 동작했으나 다른 머신/WSL 커널에서 보장되지 않음. `ms-playwright` 캐시는 신뢰 가능한 읽기 전용 입력으로 가정.
+5. 사전 설치 `node_modules` 스냅샷 생성(`npm ci --ignore-scripts`)은 아직 비격리·네트워크 사용 단계 — 승인된 lockfile일 때만 사람이 수행.
