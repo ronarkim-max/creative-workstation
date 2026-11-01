@@ -1,0 +1,558 @@
+import { enablePatches, freeze, produceWithPatches, type Patch } from 'immer'
+import { analyzeExecution } from './execution.ts'
+import type { Edge, EdgeId, Endpoint, GraphNode, NodeId, ParamId, Port, PortId, Project } from './types.ts'
+import { validateProject } from './validate.ts'
+
+enablePatches()
+
+// ------------------------------------------------------------------ public types
+
+export interface Point {
+  x: number
+  y: number
+}
+
+/** Semantic edit ops. IDs are caller-supplied, stable and stored verbatim (never rewritten). */
+export type Op =
+  | { type: 'node.add'; args: { node: GraphNode; position: Point } }
+  | { type: 'node.remove'; args: { nodeId: NodeId } }
+  | { type: 'node.move'; args: { nodeId: NodeId; x: number; y: number } }
+  | { type: 'node.rename'; args: { nodeId: NodeId; label: string } }
+  | { type: 'edge.connect'; args: { edge: Edge; replace?: boolean } }
+  | { type: 'edge.disconnect'; args: { edgeId: EdgeId } }
+  | { type: 'param.set'; args: { nodeId: NodeId; paramId: ParamId; base: number } }
+
+export type OpType = Op['type']
+type OpOf<T extends OpType> = Extract<Op, { type: T }>
+
+export type TransactionOrigin = 'user' | 'ai' | 'system'
+const ORIGINS: readonly string[] = ['user', 'ai', 'system']
+
+export interface Transaction {
+  id: string
+  label: string
+  origin: TransactionOrigin
+  ops: Op[]
+}
+
+export interface CommandState {
+  document: Project
+  revision: number
+}
+
+export const COMMAND_ERROR_CODES = [
+  'invalid-state',
+  'invalid-transaction',
+  'empty-transaction',
+  'invalid-json',
+  'invalid-op',
+  'invalid-id',
+  'duplicate-id',
+  'not-found',
+  'unknown-port',
+  'port-direction',
+  'input-occupied',
+  'out-of-range',
+  'invalid-document',
+] as const
+export type CommandErrorCode = (typeof COMMAND_ERROR_CODES)[number]
+
+export interface CommandIssue {
+  code: string
+  message: string
+}
+
+export interface CommandError {
+  code: CommandErrorCode
+  message: string
+  issues?: readonly CommandIssue[]
+}
+
+export type ExecutionAnalysis = ReturnType<typeof analyzeExecution>
+
+/**
+ * Conflict-tracking resource keys. Encoded as JSON tuples so IDs containing
+ * separators can never collide. Later layers (e.g. AI proposals) must use resourceKey().
+ */
+export type ResourceKey =
+  | readonly ['node', NodeId]
+  | readonly ['node.label', NodeId]
+  | readonly ['layout', NodeId]
+  | readonly ['incidence', NodeId]
+  | readonly ['port', NodeId, PortId]
+  | readonly ['occupancy', NodeId, PortId]
+  | readonly ['edge', EdgeId]
+  | readonly ['param.def', NodeId, ParamId]
+  | readonly ['param.value', NodeId, ParamId]
+
+export const resourceKey = (key: ResourceKey): string => JSON.stringify(key)
+
+/**
+ * One committed transaction. Patches are real Immer patches:
+ * applyPatches(beforeDocument, patches) deep-equals afterDocument and
+ * applyPatches(afterDocument, inversePatches) deep-equals beforeDocument.
+ */
+export interface CommandEntry {
+  transactionId: string
+  label: string
+  origin: TransactionOrigin
+  /** Expanded ops: implicit disconnects (node removal, replace) appear explicitly, in execution order. */
+  ops: readonly Op[]
+  patches: Patch[]
+  inversePatches: Patch[]
+  revisionBefore: number
+  revisionAfter: number
+  beforeDocument: Project
+  afterDocument: Project
+  readKeys: readonly string[]
+  writeKeys: readonly string[]
+}
+
+export interface CommandSuccess {
+  ok: true
+  state: CommandState
+  entry: CommandEntry
+  execution: ExecutionAnalysis
+}
+
+export interface CommandFailure {
+  ok: false
+  error: CommandError
+}
+
+export type CommandResult = CommandSuccess | CommandFailure
+
+// ------------------------------------------------------------------ entry point
+
+/**
+ * Applies every op of `tx` atomically inside a single produceWithPatches draft.
+ * Any failure discards the whole draft: the input state, document and revision are untouched.
+ * User-invalid input is reported as { ok: false }, never thrown.
+ * Execution-level findings (domain mismatch, zero-delay cycles) do not block a commit.
+ */
+export function executeTransaction(state: CommandState, tx: Transaction): CommandResult {
+  try {
+    return commit(state, tx)
+  } catch (error) {
+    if (error instanceof Abort) return { ok: false, error: error.error }
+    throw error
+  }
+}
+
+function commit(state: CommandState, tx: Transaction): CommandSuccess {
+  checkState(state)
+  const ops = parseTransaction(tx)
+  const expanded: Op[] = []
+  const reads = new Set<string>()
+  const writes = new Set<string>()
+  const before = state.document
+
+  const [after, patches, inversePatches] = produceWithPatches(before, (draft: Project) => {
+    const ctx: Ctx = { draft, expanded, reads, writes }
+    for (const op of ops) applyOp(ctx, op)
+  })
+
+  const issues = validateProject(after)
+  if (issues.length > 0) fail('invalid-document', 'transaction would produce an invalid project', issues)
+  const execution = analyzeExecution(after.composition)
+  if (!execution.ok) {
+    fail('invalid-document', 'transaction would produce an invalid graph structure', execution.structureIssues)
+  }
+
+  const revisionAfter = state.revision + 1
+  const entry: CommandEntry = Object.freeze({
+    transactionId: tx.id,
+    label: tx.label,
+    origin: tx.origin,
+    ops: freeze(expanded, true),
+    patches,
+    inversePatches,
+    revisionBefore: state.revision,
+    revisionAfter,
+    beforeDocument: before,
+    afterDocument: after,
+    readKeys: [...reads],
+    writeKeys: [...writes],
+  })
+  return { ok: true, state: { document: after, revision: revisionAfter }, entry, execution }
+}
+
+// ------------------------------------------------------------------ op application
+
+interface Ctx {
+  draft: Project
+  expanded: Op[]
+  reads: Set<string>
+  writes: Set<string>
+}
+
+const read = (ctx: Ctx, ...keys: ResourceKey[]): void => keys.forEach((key) => ctx.reads.add(resourceKey(key)))
+const write = (ctx: Ctx, ...keys: ResourceKey[]): void => keys.forEach((key) => ctx.writes.add(resourceKey(key)))
+
+function applyOp(ctx: Ctx, op: Op): void {
+  switch (op.type) {
+    case 'node.add':
+      return addNode(ctx, op)
+    case 'node.remove':
+      return removeNode(ctx, op)
+    case 'node.move':
+      return moveNode(ctx, op)
+    case 'node.rename':
+      return renameNode(ctx, op)
+    case 'edge.connect':
+      return connect(ctx, op)
+    case 'edge.disconnect':
+      return disconnect(ctx, op)
+    case 'param.set':
+      return setParam(ctx, op)
+  }
+}
+
+function addNode(ctx: Ctx, op: OpOf<'node.add'>): void {
+  const { node, position } = op.args
+  const { composition, layout } = ctx.draft
+  read(ctx, ['node', node.id])
+  if (hasOwn(composition.nodes, node.id) || hasOwn(layout.nodes, node.id)) {
+    fail('duplicate-id', `node ${show(node.id)} already exists`)
+  }
+  composition.nodes[node.id] = cloneJson(node)
+  composition.nodeOrder.push(node.id)
+  layout.nodes[node.id] = cloneJson(position)
+  write(ctx, ...nodeFootprint(node))
+  ctx.expanded.push(op)
+}
+
+function removeNode(ctx: Ctx, op: OpOf<'node.remove'>): void {
+  const { nodeId } = op.args
+  const node = requireNode(ctx, nodeId)
+  read(ctx, ['incidence', nodeId])
+  const incident = edgesWhere(ctx, (e) => e.source.nodeId === nodeId || e.target.nodeId === nodeId)
+  for (const edgeId of incident) disconnect(ctx, { type: 'edge.disconnect', args: { edgeId } })
+  write(ctx, ...nodeFootprint(node))
+  const { composition, layout } = ctx.draft
+  delete composition.nodes[nodeId]
+  removeItem(composition.nodeOrder, nodeId)
+  delete layout.nodes[nodeId]
+  ctx.expanded.push(op)
+}
+
+function moveNode(ctx: Ctx, op: OpOf<'node.move'>): void {
+  const { nodeId, x, y } = op.args
+  requireNode(ctx, nodeId)
+  ctx.draft.layout.nodes[nodeId] = { x, y }
+  write(ctx, ['layout', nodeId])
+  ctx.expanded.push(op)
+}
+
+function renameNode(ctx: Ctx, op: OpOf<'node.rename'>): void {
+  const { nodeId, label } = op.args
+  requireNode(ctx, nodeId).label = label
+  write(ctx, ['node.label', nodeId])
+  ctx.expanded.push(op)
+}
+
+function connect(ctx: Ctx, op: OpOf<'edge.connect'>): void {
+  const { edge, replace } = op.args
+  const { composition } = ctx.draft
+  read(ctx, ['edge', edge.id])
+  if (hasOwn(composition.edges, edge.id)) fail('duplicate-id', `edge ${show(edge.id)} already exists`)
+  requirePort(ctx, edge.source, 'out')
+  const input = requirePort(ctx, edge.target, 'in')
+  const { nodeId, portId } = edge.target
+  read(ctx, ['occupancy', nodeId, portId])
+  if (input.accepts === 'single') {
+    const occupants = edgesWhere(ctx, (e) => e.target.nodeId === nodeId && e.target.portId === portId)
+    if (occupants.length > 0 && replace !== true) {
+      fail('input-occupied', `input ${show(nodeId)}/${show(portId)} is occupied by ${occupants.map(show).join(', ')}`)
+    }
+    for (const edgeId of occupants) disconnect(ctx, { type: 'edge.disconnect', args: { edgeId } })
+  }
+  composition.edges[edge.id] = cloneJson(edge)
+  composition.edgeOrder.push(edge.id)
+  write(ctx, ['edge', edge.id], ['occupancy', nodeId, portId], ['incidence', edge.source.nodeId], ['incidence', nodeId])
+  ctx.expanded.push({ type: 'edge.connect', args: { edge } })
+}
+
+function disconnect(ctx: Ctx, op: OpOf<'edge.disconnect'>): void {
+  const { edgeId } = op.args
+  const { composition } = ctx.draft
+  read(ctx, ['edge', edgeId])
+  const edge = own(composition.edges, edgeId)
+  if (!edge) fail('not-found', `edge ${show(edgeId)} does not exist`)
+  write(
+    ctx,
+    ['edge', edgeId],
+    ['occupancy', edge.target.nodeId, edge.target.portId],
+    ['incidence', edge.source.nodeId],
+    ['incidence', edge.target.nodeId],
+  )
+  delete composition.edges[edgeId]
+  removeItem(composition.edgeOrder, edgeId)
+  ctx.expanded.push(op)
+}
+
+function setParam(ctx: Ctx, op: OpOf<'param.set'>): void {
+  const { nodeId, paramId, base } = op.args
+  const node = requireNode(ctx, nodeId)
+  read(ctx, ['param.def', nodeId, paramId])
+  const param = node.params.find((p) => p.id === paramId)
+  if (!param) fail('not-found', `node ${show(nodeId)} has no param ${show(paramId)}`)
+  if (base < param.min || base > param.max) {
+    fail('out-of-range', `param ${show(paramId)} base ${base} is outside [${param.min}, ${param.max}]`)
+  }
+  param.base = base
+  write(ctx, ['param.value', nodeId, paramId])
+  ctx.expanded.push(op)
+}
+
+function requireNode(ctx: Ctx, nodeId: NodeId): GraphNode {
+  read(ctx, ['node', nodeId])
+  const node = own(ctx.draft.composition.nodes, nodeId)
+  if (!node) fail('not-found', `node ${show(nodeId)} does not exist`)
+  return node
+}
+
+function requirePort(ctx: Ctx, end: Endpoint, direction: Port['direction']): Port {
+  const node = requireNode(ctx, end.nodeId)
+  read(ctx, ['port', end.nodeId, end.portId])
+  const port = node.ports.find((p) => p.id === end.portId)
+  if (!port) fail('unknown-port', `node ${show(end.nodeId)} has no port ${show(end.portId)}`)
+  if (port.direction !== direction) {
+    fail('port-direction', `port ${show(end.nodeId)}/${show(end.portId)} has direction ${show(port.direction)}, expected ${show(direction)}`)
+  }
+  return port
+}
+
+/** Edge IDs (in edgeOrder) matching a predicate. */
+function edgesWhere(ctx: Ctx, match: (edge: Edge) => boolean): EdgeId[] {
+  const { edges, edgeOrder } = ctx.draft.composition
+  return edgeOrder.filter((id) => {
+    const edge = own(edges, id)
+    return edge !== undefined && match(edge)
+  })
+}
+
+/** Every resource a node owns: written when the node is added or removed. */
+function nodeFootprint(node: GraphNode): ResourceKey[] {
+  const id = node.id
+  return [
+    ['node', id],
+    ['node.label', id],
+    ['layout', id],
+    ['incidence', id],
+    ...node.ports.flatMap((port): ResourceKey[] =>
+      port.direction === 'in' ? [['port', id, port.id], ['occupancy', id, port.id]] : [['port', id, port.id]],
+    ),
+    ...node.params.flatMap((param): ResourceKey[] => [
+      ['param.def', id, param.id],
+      ['param.value', id, param.id],
+    ]),
+  ]
+}
+
+// ------------------------------------------------------------------ input validation
+
+function checkState(state: CommandState): void {
+  if (!isRecord(state)) fail('invalid-state', 'state must be an object')
+  const { revision, document } = state
+  if (!Number.isSafeInteger(revision) || revision < 0 || revision >= Number.MAX_SAFE_INTEGER) {
+    fail('invalid-state', `revision must be a non-negative safe integer, got ${show(revision)}`)
+  }
+  if (!isRecord(document)) fail('invalid-state', 'document must be an object')
+  const issue = jsonIssue(document, 'document')
+  if (issue) fail('invalid-state', issue)
+  const issues = validateProject(document)
+  if (issues.length > 0) fail('invalid-state', 'document fails project validation', issues)
+}
+
+/** Validates the header and returns owned, structurally checked clones of the ops. */
+function parseTransaction(tx: Transaction): Op[] {
+  if (!isRecord(tx)) fail('invalid-transaction', 'transaction must be an object')
+  if (!isId(tx.id)) fail('invalid-transaction', `transaction id must be a non-empty, non-reserved string, got ${show(tx.id)}`)
+  if (typeof tx.label !== 'string') fail('invalid-transaction', 'transaction label must be a string')
+  if (!ORIGINS.includes(tx.origin)) fail('invalid-transaction', `unknown origin ${show(tx.origin)}`)
+  if (!Array.isArray(tx.ops)) fail('invalid-transaction', 'transaction ops must be an array')
+  if (tx.ops.length === 0) fail('empty-transaction', 'transaction has no ops')
+  const issue = jsonIssue(tx.ops, 'ops')
+  if (issue) fail('invalid-json', issue)
+  return cloneJson(tx.ops).map((op, i) => parseOp(op, `ops[${i}]`))
+}
+
+function parseOp(raw: unknown, at: string): Op {
+  if (!isRecord(raw)) fail('invalid-op', `${at} must be an object`)
+  const args = get(raw, 'args')
+  if (!isRecord(args)) fail('invalid-op', `${at}.args must be an object`)
+  const arg = (key: string): unknown => get(args, key)
+  const id = (key: string): string => requireId(arg(key), `${at}.args.${key}`)
+  const num = (key: string): number => requireNumber(arg(key), `${at}.args.${key}`)
+  const type = get(raw, 'type')
+  switch (type) {
+    case 'node.add':
+      return {
+        type: 'node.add',
+        args: { node: parseNode(arg('node'), `${at}.args.node`), position: parsePoint(arg('position'), `${at}.args.position`) },
+      }
+    case 'node.remove':
+      return { type: 'node.remove', args: { nodeId: id('nodeId') } }
+    case 'node.move':
+      return { type: 'node.move', args: { nodeId: id('nodeId'), x: num('x'), y: num('y') } }
+    case 'node.rename': {
+      const label = arg('label')
+      if (typeof label !== 'string') fail('invalid-op', `${at}.args.label must be a string`)
+      return { type: 'node.rename', args: { nodeId: id('nodeId'), label } }
+    }
+    case 'edge.connect': {
+      const edge = parseEdge(arg('edge'), `${at}.args.edge`)
+      const replace = arg('replace')
+      if (replace === undefined) return { type: 'edge.connect', args: { edge } }
+      if (typeof replace !== 'boolean') fail('invalid-op', `${at}.args.replace must be a boolean`)
+      return { type: 'edge.connect', args: { edge, replace } }
+    }
+    case 'edge.disconnect':
+      return { type: 'edge.disconnect', args: { edgeId: id('edgeId') } }
+    case 'param.set':
+      return { type: 'param.set', args: { nodeId: id('nodeId'), paramId: id('paramId'), base: num('base') } }
+    default:
+      return fail('invalid-op', `${at}.type ${show(type)} is not a known op`)
+  }
+}
+
+function parseNode(value: unknown, at: string): GraphNode {
+  if (!isRecord(value)) fail('invalid-op', `${at} must be an object`)
+  requireId(get(value, 'id'), `${at}.id`)
+  const ports = get(value, 'ports')
+  if (!Array.isArray(ports) || !ports.every((p: unknown) => isRecord(p) && isId(get(p, 'id')))) {
+    fail('invalid-op', `${at}.ports must be an array of ports with ids`)
+  }
+  const params = get(value, 'params')
+  if (!Array.isArray(params)) fail('invalid-op', `${at}.params must be an array`)
+  params.forEach((param: unknown, i) => {
+    const where = `${at}.params[${i}]`
+    if (!isRecord(param) || !isId(get(param, 'id'))) fail('invalid-op', `${where} must be a param with an id`)
+    const base = requireNumber(get(param, 'base'), `${where}.base`)
+    const min = requireNumber(get(param, 'min'), `${where}.min`)
+    const max = requireNumber(get(param, 'max'), `${where}.max`)
+    if (base < min || base > max) fail('out-of-range', `${where}.base ${base} is outside [${min}, ${max}]`)
+  })
+  return value as unknown as GraphNode
+}
+
+function parseEdge(value: unknown, at: string): Edge {
+  if (!isRecord(value)) fail('invalid-op', `${at} must be an object`)
+  requireId(get(value, 'id'), `${at}.id`)
+  for (const end of ['source', 'target']) {
+    const endpoint = get(value, end)
+    if (!isRecord(endpoint)) fail('invalid-op', `${at}.${end} must be an endpoint`)
+    requireId(get(endpoint, 'nodeId'), `${at}.${end}.nodeId`)
+    requireId(get(endpoint, 'portId'), `${at}.${end}.portId`)
+  }
+  return value as unknown as Edge
+}
+
+function parsePoint(value: unknown, at: string): Point {
+  if (!isRecord(value)) fail('invalid-op', `${at} must be an object`)
+  requireNumber(get(value, 'x'), `${at}.x`)
+  requireNumber(get(value, 'y'), `${at}.y`)
+  return value as unknown as Point
+}
+
+function requireId(value: unknown, at: string): string {
+  if (!isId(value)) fail('invalid-id', `${at} must be a non-empty, non-reserved string, got ${show(value)}`)
+  return value
+}
+
+function requireNumber(value: unknown, at: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) fail('invalid-op', `${at} must be a finite number, got ${show(value)}`)
+  return value
+}
+
+/** Keys that would hit prototype machinery (and that Immer refuses to patch). */
+const RESERVED_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype'])
+
+const isId = (value: unknown): value is string =>
+  typeof value === 'string' && value.length > 0 && !RESERVED_KEYS.has(value)
+
+/**
+ * Returns a description of the first value that would not survive a JSON round trip
+ * unchanged (functions, class instances, Map/Set/Date, cycles, undefined, NaN/Infinity, -0,
+ * holes, accessors, symbol or reserved keys), or undefined if `value` is plain JSON.
+ */
+function jsonIssue(value: unknown, path: string, ancestors: Set<object> = new Set()): string | undefined {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return undefined
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return `${path} is a non-finite number`
+    return Object.is(value, -0) ? `${path} is -0, which JSON cannot preserve` : undefined
+  }
+  if (typeof value !== 'object') return `${path} is a ${typeof value}, which is not JSON`
+  if (ancestors.has(value)) return `${path} is part of a cycle`
+  const isArray = Array.isArray(value)
+  const proto: unknown = Object.getPrototypeOf(value)
+  if (isArray ? proto !== Array.prototype : proto !== Object.prototype && proto !== null) {
+    return `${path} is not a plain object or array`
+  }
+  if (Object.getOwnPropertySymbols(value).length > 0) return `${path} has symbol keys`
+  const names = Object.getOwnPropertyNames(value).filter((name) => !(isArray && name === 'length'))
+  if (isArray && (names.length !== (value as unknown[]).length || names.some((name, i) => name !== String(i)))) {
+    return `${path} is a sparse array or has extra properties`
+  }
+  ancestors.add(value)
+  try {
+    for (const name of names) {
+      const at = isArray ? `${path}[${name}]` : `${path}.${name}`
+      if (RESERVED_KEYS.has(name)) return `${at} uses a reserved key`
+      const descriptor = Object.getOwnPropertyDescriptor(value, name)
+      if (!descriptor || !descriptor.enumerable || !('value' in descriptor)) return `${at} is not a plain data property`
+      const issue = jsonIssue(descriptor.value, at, ancestors)
+      if (issue) return issue
+    }
+    return undefined
+  } finally {
+    ancestors.delete(value)
+  }
+}
+
+// ------------------------------------------------------------------ helpers
+
+class Abort {
+  readonly error: CommandError
+  constructor(error: CommandError) {
+    this.error = error
+  }
+}
+
+function fail(code: CommandErrorCode, message: string, issues?: readonly CommandIssue[]): never {
+  throw new Abort(issues && issues.length > 0 ? { code, message, issues: [...issues] } : { code, message })
+}
+
+const hasOwn = (obj: object, key: string): boolean => Object.prototype.hasOwnProperty.call(obj, key)
+
+const own = <T>(record: Record<string, T>, key: string): T | undefined => (hasOwn(record, key) ? record[key] : undefined)
+
+const get = (obj: Record<string, unknown>, key: string): unknown => (hasOwn(obj, key) ? obj[key] : undefined)
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+function removeItem(list: string[], item: string): void {
+  const index = list.indexOf(item)
+  if (index >= 0) list.splice(index, 1)
+}
+
+/** Deep copy of an already JSON-validated value. */
+function cloneJson<T>(value: T): T {
+  return copyJson(value) as T
+}
+
+function copyJson(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map((item: unknown) => copyJson(item))
+  if (!isRecord(value)) return value
+  const copy: Record<string, unknown> = {}
+  for (const key of Object.keys(value)) copy[key] = copyJson(value[key])
+  return copy
+}
+
+function show(value: unknown): string {
+  if (typeof value === 'string') return JSON.stringify(value)
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+  return value === null ? 'null' : typeof value
+}
