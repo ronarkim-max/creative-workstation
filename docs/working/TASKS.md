@@ -34,3 +34,5 @@
 - [ ] 거대한 자동 다중 AI 워크플로 및 예술성 평가기
 
 매 작업 완료 시 `CURRENT_STATE.md`에 실제 동작 여부, 버그, 다음 작업, Git commit 기록.
+
+- [x] 사용자 승인 의존성(Immer/fast-check) 준비 및 캐시 경로 회귀 검증. OPUS_DEMO_HANDOFF.md.
