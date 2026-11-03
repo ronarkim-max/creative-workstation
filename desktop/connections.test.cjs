@@ -257,3 +257,13 @@ test('TD quality command: only low/mid/high, framed like view',async()=>{
   const b=Buffer.concat(got);assert.deepEqual(JSON.parse(b.toString('utf8',8,8+b.readUInt32BE(4))),{v:1,quality:'low'});
   const closed=new Promise(r=>s.on('close',r));adapters.stopTdPicture();await closed;
 });
+test('TD value edit: shape checked on our side (path, name, number/boolean only), framed to TD',async()=>{
+  const net=require('node:net');
+  for(const bad of [{path:'x',par:'a',value:1},{path:'/a',par:'a b',value:1},{path:'/a',par:'a',value:'1'},{path:'/a',par:'a',value:NaN},{path:'/a',par:'a'},{path:'/a',par:'a',value:1,z:1}])assert.throws(()=>adapters.tdSet(bad));
+  await adapters.startTdPicture(()=>{});
+  const s=await new Promise(ok=>{const c=net.connect(7421,'127.0.0.1',()=>ok(c));});await new Promise(r=>setTimeout(r,50));
+  const got=[];s.on('data',d=>got.push(d));
+  assert.equal(adapters.tdSet({path:'/cw_probe/look',par:'period',value:1.5}).status,'sent');await new Promise(r=>setTimeout(r,60));
+  const b=Buffer.concat(got);assert.deepEqual(JSON.parse(b.toString('utf8',8,8+b.readUInt32BE(4))),{v:1,set:{path:'/cw_probe/look',par:'period',value:1.5}});
+  const closed=new Promise(r=>s.on('close',r));adapters.stopTdPicture();await closed;
+});

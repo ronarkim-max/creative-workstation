@@ -36,6 +36,8 @@ export interface CreativeConnections {
   onTdStructure?(callback: (structure: import('../loop/td-structure.ts').TdStructure) => void): () => void
   /** 결과 화면에 TD 체인의 한 단계를 보이기(null = 원래 out_picture). 우리 /cw_probe 안의 view_src만 바뀐다. */
   tdView?(input: { path: string | null }): Promise<{ status: 'sent' | 'not-connected'; path: string | null }>
+  /** TD 값 하나 바꾸기(TD-WRITE): 스냅숏에 있는 OP의 일반 값만, 숫자·켜기/끄기만. 식은 TD가 거절. */
+  tdSet?(input: { path: string; par: string; value: number | boolean }): Promise<{ status: 'sent' | 'not-connected' }>
   /** TD 화면 품질: low 320×180·15장, mid 640×360·30장, high 1280×720·30장(우리 송신기와 out_small만). */
   tdQuality?(input: { level: 'low' | 'mid' | 'high' }): Promise<{ status: 'sent' | 'not-connected'; level: string }>
   /** 그 구조 속 TOP 하나의 작은 그림(경로 + JPEG). */

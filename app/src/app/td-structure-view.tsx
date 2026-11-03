@@ -1,11 +1,36 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { ReactFlow, Handle, Position, Controls, type Node, type NodeProps, type Edge } from '@xyflow/react'
 import { tearExternal, type ExternalItem } from '../loop/external-fragment.ts'
+import { editTdValue } from './external-edits.ts'
+import type { TdPar } from '../loop/td-structure.ts'
 import { structureStores, structureTabRequest, tdGraph, tdThumbStore, tdUpstream, tdViewStore, type StructureSource, type TdOp } from '../loop/td-structure.ts'
 
 const SOURCE_TEXT: Record<StructureSource, { name: string; unit: string; refs: string; empty: string }> = {
   td: { name: 'TouchDesigner', unit: 'OP', refs: '식 안의 op() 참조', empty: 'TD에서 설치 스크립트를 실행하면 결과 화면 그림을 만드는 실제 구조가 여기 보여요.' },
   blender: { name: 'Blender', unit: '물체·모디파이어', refs: '드라이버가 읽는 물체', empty: 'Blender에서 blender_bridge.py를 실행하면 장면의 실제 구조(물체·부모·모디파이어 순서·드라이버)가 여기 보여요.' },
+}
+
+/** TD 값 한 줄: 일반 숫자·켜기/끄기는 바로 바꾸기(TD-WRITE, 바꾸기 전 값 기록 → 실행 취소), 식은 잠금, 글은 읽기만. */
+function ParRow({ path, p, editable, onNote }: { path: string; p: TdPar; editable: boolean; onNote: (m: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const commit = async (after: number | boolean) => {
+    if (after === p.value) return
+    const r = await editTdValue({ path, par: p.name, label: p.label, before: p.value as number | boolean, after })
+    onNote(r === 'sent' ? `${p.label} → ${String(after)} 보냄 · TD가 바꾸면 곧 여기에 보여요 · 실행 취소로 되돌리기` : 'TouchDesigner가 연결돼 있지 않아요')
+  }
+  const lockedExpr = p.mode === 'expression'
+  const canEdit = editable && p.mode === 'constant' && (typeof p.value === 'number' || typeof p.value === 'boolean')
+  return <tr data-mode={p.mode}>
+    <th scope="row" title={p.name}>{p.label}</th>
+    <td>{canEdit && typeof p.value === 'boolean'
+      ? <input type="checkbox" aria-label={`${p.label} 값`} checked={p.value} onChange={(e) => { void commit(e.target.checked) }} />
+      : canEdit && typeof p.value === 'number'
+        ? <input type="number" step="any" aria-label={`${p.label} 값`} value={draft ?? String(p.value)} onChange={(e) => setDraft(e.target.value)}
+            onBlur={() => { if (draft !== null) { const v = Number(draft); setDraft(null); if (draft.trim() !== '' && Number.isFinite(v)) void commit(v) } }}
+            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setDraft(null) }} />
+        : String(p.value)}</td>
+    <td>{lockedExpr ? <span title="식은 덮어쓰지 않아요(원래 의도를 지키려고). 식 편집은 따로."><code>{p.expr}</code> 🔒</span> : p.mode === 'constant' ? '' : p.mode}</td>
+  </tr>
 }
 
 type TdNode = Node<{ op: TdOp; isRoot: boolean; source: StructureSource }, 'tdop'>
@@ -35,7 +60,8 @@ export function TdStructureView({ source = 'td', onTear }: { source?: StructureS
   const [selected, setSelected] = useState<string | null>(null)
   const [include, setInclude] = useState<string[]>([])
   const [tearNote, setTearNote] = useState('')
-  const pick = (id: string | null) => { setSelected(id); setInclude([]); setTearNote('') }
+  const [editNote, setEditNote] = useState('')
+  const pick = (id: string | null) => { setSelected(id); setInclude([]); setTearNote(''); setEditNote('') }
   useEffect(() => {
     const el = container.current; if (!el) return
     const measure = () => { if (el.clientWidth > 0 && el.clientHeight > 0) setReady(true) }
@@ -58,8 +84,9 @@ export function TdStructureView({ source = 'td', onTear }: { source?: StructureS
         onNodeClick={(_, n) => pick(n.id)} onPaneClick={() => pick(null)}><Controls showInteractive={false} /></ReactFlow>}
     </div>
     {op ? <div className="td-params" aria-label={`${op.name} 매개변수`}>
-      <strong>{op.path}</strong> <small>{op.family} · {op.type}{source === 'td' ? ' · 기본값에서 바뀐 것만' : ''}</small>
-      <table><tbody>{op.pars.map((p) => <tr key={p.name}><th scope="row" title={p.name}>{p.label}</th><td>{String(p.value)}</td><td>{p.mode === 'expression' ? <code>{p.expr}</code> : p.mode === 'constant' ? '' : p.mode}</td></tr>)}</tbody></table>
+      <strong>{op.path}</strong> <small>{op.family} · {op.type}{source === 'td' ? ' · 기본값에서 바뀐 것만 · 숫자·켜기/끄기는 바로 바꿀 수 있어요' : ''}</small>
+      <table><tbody>{op.pars.map((p) => <ParRow key={`${op.path}/${p.name}/${String(p.value)}`} path={op.path} p={p} editable={source === 'td' && !!window.creativeConnections?.tdSet} onNote={setEditNote} />)}</tbody></table>
+      {editNote && <p aria-live="polite" className="muted">{editNote}</p>}
       {!op.pars.length && <p className="muted">{source === 'td' ? '기본값에서 바뀐 매개변수가 없어요.' : '보여 줄 값이 없어요.'}</p>}
       {op.family === 'TOP' && canView && (viewing === op.path || (op.path === snap.structure.root && !viewing)
         ? <p className="muted">{op.path === snap.structure.root ? '지금 결과 화면에 보이는 원래 결과예요.' : '지금 결과 화면에 이 단계가 보여요.'}</p>

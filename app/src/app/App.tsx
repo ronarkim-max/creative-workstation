@@ -11,6 +11,7 @@ import { ExternalPictureLayer } from './external-picture.tsx'
 import { PICTURE_NAMES, type PictureKey } from './picture-names.ts'
 import { StructureArea } from './td-structure-view.tsx'
 import { TdFilmstrip } from './td-filmstrip.tsx'
+import { externalHistory, makeUnifiedUndo } from './external-edits.ts'
 import { structureStores, structureTabRequest } from '../loop/td-structure.ts'
 import { readViewPreferences, writeViewPreferences, shortcutView, type View } from './view-preferences.ts'
 import { parseProject, serializeProject, type Experiment } from '../model/session.ts'
@@ -140,8 +141,13 @@ function WorkspaceApp() {
   }, [view, splitRatio])
   const selected = ws.selection.nodeIds[0] ?? null
   const select = (id: string) => workspace.setSelection([id])
-  const undo = () => { const r = store.undo(); if (!r.ok) setError(r.error.message) }
-  const redo = () => { const r = store.redo(); if (!r.ok) setError(r.error.message) }
+  // 실행 취소/다시 실행: 작품 기록과 외부 프로그램 값 바꾸기(TD-WRITE)를 시간 순서로 함께
+  const [unified] = useState(() => makeUnifiedUndo((m) => setError(m)))
+  useSyncExternalStore(externalHistory.subscribe, externalHistory.getVersion)
+  const canUndoAny = snapshot.canUndo || externalHistory.lastPastAt() !== undefined
+  const canRedoAny = snapshot.canRedo || externalHistory.lastUndoneAt() !== undefined
+  const undo = () => unified.undo(store)
+  const redo = () => unified.redo(store)
   const save = () => {
     try {
       const data = serializeProject(store.getCommittedState().document), url = URL.createObjectURL(new Blob([data], { type: 'application/json' }))
@@ -231,14 +237,14 @@ function WorkspaceApp() {
         if (e.key === 'c' || e.key === 'C') { e.preventDefault(); if (started) captureRef.current(); return }
         if (e.key === 'l' || e.key === 'L') { e.preventDefault(); setLibraryOpen(o => !o); return }
       }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); const r = e.shiftKey ? store.redo() : store.undo(); if (!r.ok) setError(r.error.message) }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) unified.redo(store); else unified.undo(store) }
       if (e.key === 'Delete' && selected) { const r = store.dispatch(transaction([{ type: 'node.remove', args: { nodeId: selected } }], '노드 삭제')); if (!r.ok) setError(r.error.message); else workspace.setSelection([]) }
     }
     window.addEventListener('keydown', handler); return () => window.removeEventListener('keydown', handler)
-  }, [store, workspace, selected, view, started])
+  }, [store, workspace, selected, view, started, unified])
   const shownView: View = started ? view : 'result'
   return <main className="workstation" data-view={shownView} data-started={started ? 'true' : 'false'}><header className="workspace-toolbar"><div><h1>Creative Workstation</h1><span className="muted">다매체 창작 · 첫 작업 공간</span></div>
-    <span role="status" className="mock-badge" data-external={tdShowing ? 'true' : undefined}>{frontPicture ? `${PICTURE_NAMES[frontPicture]} 실제 화면` : 'MOCK 미리보기'} · {window.creativeConnections ? '로컬 AI·외부 연결 사용 가능' : '브라우저 조작 시험'}</span><div className="toolbar-actions">{started && <><button disabled={!snapshot.canUndo || !!snapshot.gesture} onClick={undo} title={snapshot.undoLabels[0]}>실행 취소</button><button disabled={!snapshot.canRedo || !!snapshot.gesture} onClick={redo}>다시 실행</button><button onClick={save} disabled={!!snapshot.gesture}>저장</button></>}<label className="file-control">열기<input type="file" accept=".json,application/json" aria-label="작품 파일 열기" onChange={e => { void load(e.target.files?.[0]); e.target.value = '' }} /></label></div></header>
+    <span role="status" className="mock-badge" data-external={tdShowing ? 'true' : undefined}>{frontPicture ? `${PICTURE_NAMES[frontPicture]} 실제 화면` : 'MOCK 미리보기'} · {window.creativeConnections ? '로컬 AI·외부 연결 사용 가능' : '브라우저 조작 시험'}</span><div className="toolbar-actions">{started && <><button disabled={!canUndoAny || !!snapshot.gesture} onClick={undo} title={unified.undoLabel(store)}>실행 취소</button><button disabled={!canRedoAny || !!snapshot.gesture} onClick={redo}>다시 실행</button><button onClick={save} disabled={!!snapshot.gesture}>저장</button></>}<label className="file-control">열기<input type="file" accept=".json,application/json" aria-label="작품 파일 열기" onChange={e => { void load(e.target.files?.[0]); e.target.value = '' }} /></label></div></header>
     {started && <div className="workspace-viewbar"><nav aria-label="보기 방식">{([['result', '결과'], ['structure', '구조'], ['split', '나란히']] as const).map(([value, label]) => <button key={value} aria-pressed={view === value} onClick={() => setView(value)}>{label}</button>)}</nav><button aria-label="패널 배치 초기화" title="패널 배치 초기화" onClick={() => window.dispatchEvent(new Event('cw-reset-panels'))}><PanelIcon kind="reset" /></button><span className="muted">Alt+1/2/3 보기 · 보기 영역에서 Tab 전환 · Undo는 작품만 복원</span></div>}
     {error && <div role="alert" className="workspace-error">{error}<button aria-label="오류 닫기" onClick={() => setError('')}>닫기</button></div>}
     <div className={`mode-content mode-${shownView}`} ><div className="result-stage-container" hidden={shownView === 'structure'}><ResultStage key={sideBySide && activeVersion ? `a-${activeVersion.id}` : mode === 'b' && activeVersion ? `b-${activeVersion.id}` : 'live'} startTime={(sideBySide || mode === 'b') && activeVersion ? activeVersion.startT : 0} label={sideBySide ? '원래 작품' : '결과 전용 화면'} project={sideBySide ? original.getSnapshot().document : snapshot.document} active={shownView !== 'structure'} blank={!started} external={tdShowing && !sideBySide} selection={sideBySide ? undefined : objSel} onPick={sideBySide || tdShowing ? undefined : pick} revision={snapshot.committedRevision} recorder={recorder} onShapeFactor={sideBySide ? undefined : offerFactor} onContextMenu={e => { e.preventDefault(); if (started) setStageMenu({ x: e.clientX, y: e.clientY }) }}

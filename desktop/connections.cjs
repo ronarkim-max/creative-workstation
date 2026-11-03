@@ -580,6 +580,19 @@ function tdView(input) {
   if (path !== null && (typeof path !== 'string' || path.length > STRUCTURE_LIMITS.path || !TD_PATH.test(path))) throw new TypeError('path must be a TD path or null');
   return { status: tdPicture.command({ v: 1, view: path }) ? 'sent' : 'not-connected', path };
 }
+/**
+ * Change one plain value of an operator in TD (TD-WRITE, approved 2026-11-04). We only check the shape here;
+ * TD itself accepts it only for an operator from its latest snapshot, an existing constant-mode parameter and a
+ * matching type (expressions are never overwritten). The renderer keeps the previous value for undo.
+ */
+function tdSet(input) {
+  exactKeys(input, ['path', 'par', 'value'], 'TD value edit');
+  const { path, par, value } = input;
+  if (typeof path !== 'string' || path.length > STRUCTURE_LIMITS.path || !TD_PATH.test(path)) throw new TypeError('path must be a TD path');
+  if (typeof par !== 'string' || !/^\w{1,64}$/.test(par)) throw new TypeError('par must be a parameter name');
+  if (!(typeof value === 'boolean' || isFiniteNumber(value))) throw new TypeError('value must be a finite number or true/false');
+  return { status: tdPicture.command({ v: 1, set: { path, par, value } }) ? 'sent' : 'not-connected', path, par, value };
+}
 /** TD picture quality (our sender + our out_small only): low 320x180@15, mid 640x360@30, high 1280x720@30. */
 const TD_QUALITY = new Set(['low', 'mid', 'high']);
 function tdQuality(input) {
@@ -604,7 +617,7 @@ const stopBlenderPicture = () => blenderPicture.stop();
 module.exports = {
   askLocalAI, sendOsc, streamMotion, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
-  startTdPicture, stopTdPicture, tdView, tdQuality, startBlenderPicture, stopBlenderPicture, FrameParser, PICTURE, validateTdStructure,
+  startTdPicture, stopTdPicture, tdView, tdQuality, tdSet, startBlenderPicture, stopBlenderPicture, FrameParser, PICTURE, validateTdStructure,
 };
 
 if (require.main === module) {

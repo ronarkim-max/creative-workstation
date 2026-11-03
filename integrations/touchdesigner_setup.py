@@ -36,6 +36,8 @@ Shows TouchDesigner's REAL picture inside the app (VISUAL-01, 2026-11-04):
   our own 'thumb_src' Select TOP + 'thumb'), so each real step can be seen in the app.
   The app may ask (same connection, 'CWC1' + JSON {"v":1,"view": path or null}) to show one TOP of that chain
   in its result screen: only our own 'view_src' Select TOP changes, and only to a path from the latest snapshot.
+  It may change a plain (constant) value of an operator from that snapshot ({"v":1,"set":{"path","par","value"}},
+  number or on/off only; expressions are never overwritten; the app keeps the old value for undo).
   It may also choose the picture quality ({"v":1,"quality":"low"|"mid"|"high"} = 320x180@15 / 640x360@30 /
   1280x720@30): only our sender and our 'out_small' change.
 """
@@ -179,6 +181,7 @@ _next_structure = 0.0
 # Small picture of each TOP in that chain (read-only): our own Select TOP 'thumb_src' points at one
 # TOP at a time and our 'thumb' (160x90) is read one frame later. Nothing outside /cw_probe changes.
 _thumb_paths = []
+_snapshot_paths = set()  # every operator of the latest snapshot: the only ones the app may edit
 _thumb_index = 0
 _thumb_waiting = None
 _next_thumb = 0.0
@@ -228,7 +231,29 @@ def _read_commands():
             _optional("stage view", _apply_view, command["view"])
         if isinstance(command, dict) and command.get("v") == 1 and command.get("quality") in _QUALITY:
             _optional("quality", _apply_quality, command["quality"])
+        if isinstance(command, dict) and command.get("v") == 1 and isinstance(command.get("set"), dict):
+            _optional("value edit", _apply_set, command["set"])
     return True
+
+def _apply_set(change):
+    """App -> TD value edit (TD-WRITE, approved 2026-11-04). Only an operator from the latest snapshot, only an
+    existing parameter in plain-value (constant) mode, only a matching value type. Expressions are never
+    overwritten. The app keeps the previous value and undoes by sending it back."""
+    global _next_structure
+    path, name, value = change.get("path"), change.get("par"), change.get("value")
+    if path not in _snapshot_paths or not isinstance(name, str) or not re.fullmatch(r"\\w{1,64}", name):
+        return
+    target = op(path)
+    par = getattr(target.par, name, None) if target is not None else None
+    if par is None or "constant" not in str(getattr(par, "mode", "")).lower():
+        return
+    if isinstance(value, bool):
+        par.val = value
+    elif isinstance(value, (int, float)) and math.isfinite(value) and not isinstance(par.eval(), str):
+        par.val = value
+    else:
+        return
+    _next_structure = 0.0  # show the new value in the app right away
 
 # Picture quality chosen in the app: only our sender and our out_small change.
 _QUALITY = {"low": (320, 180, 15, 0.6), "mid": (640, 360, 30, 0.75), "high": (1280, 720, 30, 0.85)}
@@ -362,6 +387,8 @@ def onFrameEnd(frame=None):
             snapshot = _optional("structure", _snapshot, op("out_picture"))
             if snapshot is not None:
                 _thumb_paths[:] = [o["path"] for o in snapshot["ops"] if o["family"] == "TOP"]
+                _snapshot_paths.clear()
+                _snapshot_paths.update(o["path"] for o in snapshot["ops"])
             body = json.dumps(snapshot, separators=(",", ":")).encode("utf-8") if snapshot is not None else _last_structure
             if body != _last_structure and len(body) <= 2 * 1024 * 1024:
                 _last_structure = body

@@ -874,3 +874,63 @@ test('A2 뜯기: TD 구조에서 단계를 골라 위쪽 단계를 함께 넣어
   await page.getByRole('button', { name: '되돌리기' }).click()
   await expect(drawer.getByRole('button', { name: /turn \(transformTOP\)/ })).toBeVisible()
 })
+
+test('A3 TD 값 바꾸기: 고정 값만 바꿀 수 있고(식은 잠김), 바꾸기 전 값이 기록돼 앱 실행 취소·다시 실행으로 TD에 되돌려 보낸다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __s?: (s: unknown) => void; __sets: unknown[]; creativeConnections: unknown }
+    w.__sets = []
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startTdPicture: () => Promise.resolve({ status: 'listening', port: 7421 }), stopTdPicture: () => Promise.resolve({ status: 'stopped' }),
+      onTdFrame: () => () => undefined,
+      onTdStructure: (cb: (s: unknown) => void) => { w.__s = cb; return () => undefined },
+      onTdThumb: () => () => undefined,
+      tdView: () => Promise.resolve({ status: 'sent' }),
+      tdSet: (x: unknown) => { w.__sets.push(x); return Promise.resolve({ status: 'sent' }) },
+    })
+  })
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  const P = (n: string) => `/cw_probe/${n}`
+  const snap = (value0: number, on: boolean) => ({ v: 1, root: P('look'), ops: [
+    { path: P('look'), name: 'look', type: 'noiseTOP', family: 'TOP', x: 0, y: 0, inputs: [], refs: [P('amount')], pars: [{ name: 'period', label: 'Period', value: 2.04, mode: 'expression', expr: "0.6 + 2.4 * op('amount')[0]" }, { name: 'mono', label: 'Monochrome', value: on, mode: 'constant' }] },
+    { path: P('amount'), name: 'amount', type: 'constantCHOP', family: 'CHOP', x: 0, y: 200, inputs: [], refs: [], pars: [{ name: 'value0', label: 'Value 0', value: value0, mode: 'constant' }, { name: 'name0', label: 'Name 0', value: 'chan1', mode: 'constant' }] },
+  ] })
+  const send = (s: unknown) => page.evaluate((x) => (globalThis as unknown as { __s: (s: unknown) => void }).__s(x), s)
+  await send(snap(0.6, false))
+  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: /TouchDesigner 구조/ }).click()
+  const canvas = page.getByTestId('td-structure-canvas')
+  const sets = () => page.evaluate(() => (globalThis as unknown as { __sets: unknown[] }).__sets)
+  // 식은 잠겨 있고 입력칸이 없다
+  await canvas.locator('.react-flow__node', { hasText: 'look' }).click()
+  const look = page.getByLabel('look 매개변수')
+  await expect(look.getByLabel('Period 값')).toHaveCount(0)
+  await expect(look).toContainText('🔒')
+  // 켜고 끄는 값
+  await look.getByLabel('Monochrome 값').click() // 체크 표시는 TD가 실제로 바꿔 돌려줄 때 바뀐다(진짜 값만 보여 줌)
+  await expect.poll(sets).toEqual([{ path: P('look'), par: 'mono', value: true }])
+  // 숫자 값 + 글자 값은 읽기 전용
+  await canvas.locator('.react-flow__node', { hasText: 'amount' }).click()
+  const amount = page.getByLabel('amount 매개변수')
+  await expect(amount.getByLabel('Name 0 값')).toHaveCount(0)
+  await amount.getByLabel('Value 0 값').fill('0.25')
+  await amount.getByLabel('Value 0 값').press('Enter')
+  await expect.poll(sets).toHaveLength(2)
+  expect((await sets())[1]).toEqual({ path: P('amount'), par: 'value0', value: 0.25 })
+  await send(snap(0.25, true)) // TD가 바꾼 뒤 새 구조
+  await expect(amount.getByLabel('Value 0 값')).toHaveValue('0.25')
+  // 앱 실행 취소: 나중 것(Value 0)부터 바꾸기 전 값으로
+  const undoBtn = page.getByRole('button', { name: '실행 취소' })
+  await expect(undoBtn).toHaveAttribute('title', 'TouchDesigner Value 0')
+  await undoBtn.click()
+  await expect.poll(sets).toHaveLength(3)
+  expect((await sets())[2]).toEqual({ path: P('amount'), par: 'value0', value: 0.6 })
+  await undoBtn.click()
+  await expect.poll(sets).toHaveLength(4)
+  expect((await sets())[3]).toEqual({ path: P('look'), par: 'mono', value: false })
+  // 다시 실행: 가장 최근에 되돌린 것부터
+  await page.getByRole('button', { name: '다시 실행' }).click()
+  await expect.poll(sets).toHaveLength(5)
+  expect((await sets())[4]).toEqual({ path: P('look'), par: 'mono', value: true })
+})

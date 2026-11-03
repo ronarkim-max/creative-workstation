@@ -103,3 +103,5 @@ body, .workstation { background: var(--bg); color: var(--text); }
 .td-tear { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
 .td-tear summary { cursor: pointer; color: var(--text); }
 .td-tear label.check { display: flex; gap: 6px; align-items: center; font-size: 11px; }
+.td-params input[type="number"] { width: 90px; padding: 1px 4px; font-size: 11px; min-height: 0; }
+.td-params tr[data-mode="expression"] td:first-of-type { color: var(--muted); }

@@ -1,0 +1,71 @@
+/**
+ * 외부 프로그램에 한 값 바꾸기의 기록 (TD-WRITE, 2026-11-04 사용자 승인: "바꾸기 전 값 기록 → 앱 실행 취소로 되돌림").
+ *
+ * 앱의 작품 Undo와 같은 실행 취소/다시 실행에서 시간 순서대로 섞여 되돌려지도록 각 기록에 시각을 둔다:
+ * 실행 취소는 (작품 기록 맨 위, 외부 기록 맨 위) 중 더 나중 것을, 다시 실행은 더 먼저 것을 고른다.
+ */
+export interface ExternalChange {
+  source: 'td'
+  path: string
+  par: string
+  label: string
+  before: number | boolean
+  after: number | boolean
+  at: number
+}
+
+export class ExternalHistory {
+  private past: ExternalChange[] = []
+  /** 되돌린 것 + 되돌린 시각(다시 실행 순서용). 다시 하면 원래 시각(at) 그대로 past로 돌아간다. */
+  private future: { change: ExternalChange; undoneAt: number }[] = []
+  private listeners = new Set<() => void>()
+  private version = 0
+  private readonly limit: number
+
+  constructor(limit = 200) { this.limit = limit }
+
+  /** 새로 바꿨을 때. 다시 실행 목록은 비운다(작품 Undo와 같은 규칙). */
+  record(change: ExternalChange): void {
+    this.past.push(change)
+    if (this.past.length > this.limit) this.past.shift()
+    this.future = []
+    this.changed()
+  }
+  /** 되돌릴 기록을 꺼내 돌려준다(보낼 값 = before). */
+  undo(undoneAt: number): ExternalChange | undefined {
+    const c = this.past.pop(); if (!c) return undefined
+    this.future.push({ change: c, undoneAt }); this.changed(); return c
+  }
+  /** 다시 할 기록을 꺼내 돌려준다(보낼 값 = after). */
+  redo(): ExternalChange | undefined {
+    const f = this.future.pop(); if (!f) return undefined
+    this.past.push(f.change); this.changed(); return f.change
+  }
+  /** 실행 취소 순서: 원래 바꾼 시각 */
+  lastPastAt(): number | undefined { return this.past.at(-1)?.at }
+  /** 다시 실행 순서: 되돌린 시각 */
+  lastUndoneAt(): number | undefined { return this.future.at(-1)?.undoneAt }
+  peekUndo(): ExternalChange | undefined { return this.past.at(-1) }
+  peekRedo(): ExternalChange | undefined { return this.future.at(-1)?.change }
+
+  subscribe = (f: () => void) => { this.listeners.add(f); return () => { this.listeners.delete(f) } }
+  getVersion = () => this.version
+  private changed() { this.version++; this.listeners.forEach((f) => f()) }
+}
+
+/**
+ * 실행 취소/다시 실행이 무엇을 되돌릴지: 작품(doc)과 외부(ext) 중 시각으로 고른다.
+ * undo = 더 나중에 일어난 것, redo = 더 최근에 되돌린 것(되돌린 시각이 더 나중인 것).
+ */
+export function pickUndo(docAt: number | undefined, extAt: number | undefined): 'doc' | 'ext' | null {
+  if (docAt === undefined && extAt === undefined) return null
+  if (extAt === undefined) return 'doc'
+  if (docAt === undefined) return 'ext'
+  return extAt > docAt ? 'ext' : 'doc'
+}
+export function pickRedo(docUndoneAt: number | undefined, extUndoneAt: number | undefined): 'doc' | 'ext' | null {
+  if (docUndoneAt === undefined && extUndoneAt === undefined) return null
+  if (extUndoneAt === undefined) return 'doc'
+  if (docUndoneAt === undefined) return 'ext'
+  return extUndoneAt > docUndoneAt ? 'ext' : 'doc'
+}
