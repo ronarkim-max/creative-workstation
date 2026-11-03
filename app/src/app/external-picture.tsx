@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { PictureMonitor } from '../loop/picture-monitor.ts'
-import { tdStructureStore, tdThumbStore } from '../loop/td-structure.ts'
+import { tdStructureStore, tdThumbStore, tdViewStore } from '../loop/td-structure.ts'
 import { PICTURE_NAMES, type PictureKey } from './picture-names.ts'
 import './connections.ts'
 
@@ -26,9 +26,17 @@ function sourceFor(key: PictureKey): Source {
       createImageBitmap(new Blob([new Uint8Array(jpeg)], { type: 'image/jpeg' })).then(decoded, failed)
     }) : undefined,
     extra: () => {
-      const offStructure = b?.onTdStructure?.((structure) => tdStructureStore.set(structure))
+      const offStructure = b?.onTdStructure?.((structure) => {
+        tdStructureStore.set(structure)
+        const viewing = tdViewStore.get() // 보던 단계가 구조에서 사라졌으면 원래 결과로
+        if (viewing && !structure.ops.some((o) => o.path === viewing && o.family === 'TOP')) tdViewStore.set(null)
+      })
       const offThumb = b?.onTdThumb?.((t) => tdThumbStore.set(t.path, t.jpeg))
-      return () => { offStructure?.(); offThumb?.() }
+      const send = () => { void b?.tdView?.({ path: tdViewStore.get() }).catch(() => undefined) }
+      const offView = tdViewStore.subscribe(send)
+      // TD가 (다시) 연결되면 앱이 원하는 단계를 다시 알려 준다(TD는 마지막 값을 들고 있을 수 있음).
+      const offState = b?.onTdPictureState?.((state) => { if (state === 'connected') send() })
+      return () => { offStructure?.(); offThumb?.(); offView(); offState?.() }
     },
   }
   return {
@@ -99,13 +107,15 @@ export function ExternalPictureLayer({ which, front, onShowing }: { which: Pictu
     }
   }, [source, which])
 
+  const viewing = useSyncExternalStore(tdViewStore.subscribe, tdViewStore.get)
+  const stage = which === 'td' && viewing ? ` · ${viewing.split('/').pop()} 단계 보는 중` : ''
   const showing = status === 'showing'
   // Blender는 기다리는 중·없음일 때 조용히(TD 상태 한 줄만 보이도록), 보이거나 실패할 때만 알린다.
   const quiet = which === 'blender' && (status === 'unavailable' || status === 'waiting' || status === 'starting')
   return <>
     <canvas ref={canvas} className="td-picture" hidden={!(showing && front)} data-testid={`${which}-picture`} data-fps={fps} role="img" aria-label={`${name} 실제 화면`} />
     {!quiet && <small className={`td-picture-status ext-${which}`} role="status" aria-label={`${name} 화면 상태`} data-status={status}>
-      {status === 'showing' && `${name} 실제 화면 · 초당 ${fps}장${front ? '' : ' · 뒤에 있음'}`}
+      {status === 'showing' && `${name} 실제 화면${stage} · 초당 ${fps}장${front ? '' : ' · 뒤에 있음'}`}
       {status === 'waiting' && `${name} 화면 기다리는 중(127.0.0.1:${source.port}) · 지금 보이는 건 임시 MOCK`}
       {status === 'starting' && `${name} 화면 받기 준비 중…`}
       {status === 'failed' && `${name} 화면을 받을 수 없어요 · ${error}`}

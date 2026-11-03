@@ -34,6 +34,8 @@ Shows TouchDesigner's REAL picture inside the app (VISUAL-01, 2026-11-04):
   second when it changed, so the app can show TD's real generating structure. Nothing is ever written to TD
   outside /cw_probe. It also sends a 160x90 picture of each TOP in that chain ('CWT1', up to 8 per second, via
   our own 'thumb_src' Select TOP + 'thumb'), so each real step can be seen in the app.
+  The app may ask (same connection, 'CWC1' + JSON {"v":1,"view": path or null}) to show one TOP of that chain
+  in its result screen: only our own 'view_src' Select TOP changes, and only to a path from the latest snapshot.
 """
 if op('/cw_probe') is not None:
     raise RuntimeError('Existing /cw_probe protected; open a new project for this example.')
@@ -146,8 +148,12 @@ setp(turn, 'rotate', expr="op('spin')[0] * 36")
 setp(turn, 'extend', 'mirror')
 out_picture = base.create(nullTOP, 'out_picture')
 out_picture.inputConnectors[0].connect(turn)
+# What the app shows: normally out_picture; the app may ask to look at one earlier stage of the chain
+# (only this Select TOP inside /cw_probe changes, never the user's network).
+view_src = base.create(selectTOP, 'view_src')
+setp(view_src, 'top', out_picture.path)
 out_small = base.create(resolutionTOP, 'out_small')
-out_small.inputConnectors[0].connect(out_picture)
+out_small.inputConnectors[0].connect(view_src)
 setp(out_small, 'outputresolution', 'custom')
 setp(out_small, 'resolutionw', 640)
 setp(out_small, 'resolutionh', 360)
@@ -180,6 +186,39 @@ _thumb_paths = []
 _thumb_index = 0
 _thumb_waiting = None
 _next_thumb = 0.0
+# Commands from the app ('CWC1' + length + JSON). Only {"v":1,"view": path-or-null} exists: show one TOP of
+# the latest snapshot in the app (via our own view_src), or null for out_picture again. Anything else is ignored.
+_inbuf = b""
+
+def _read_commands():
+    global _inbuf
+    readable, _, _ = select.select([_s], [], [], 0)
+    if not readable:
+        return True
+    chunk = _s.recv(65536)
+    if not chunk:
+        return False  # the app closed the connection
+    _inbuf += chunk
+    while len(_inbuf) >= 8:
+        if _inbuf[:4] != b"CWC1":
+            return False
+        size = struct.unpack(">I", _inbuf[4:8])[0]
+        if size > 4096:
+            return False
+        if len(_inbuf) < 8 + size:
+            break
+        body, _inbuf = _inbuf[8:8 + size], _inbuf[8 + size:]
+        try:
+            command = json.loads(body.decode("utf-8"))
+        except ValueError:
+            continue
+        if isinstance(command, dict) and command.get("v") == 1 and "view" in command:
+            path = command["view"]
+            if path is None:
+                op("view_src").par.top = op("out_picture").path
+            elif isinstance(path, str) and path in _thumb_paths:
+                op("view_src").par.top = path
+    return True
 
 def _par_mode(par):
     mode = str(getattr(par, "mode", "")).lower()
@@ -247,7 +286,7 @@ def _thumb_step(now):
     return message
 
 def _drop():
-    global _s, _connected, _pending, _last_structure, _thumb_waiting
+    global _s, _connected, _pending, _last_structure, _thumb_waiting, _inbuf
     try:
         _s.close()
     except Exception:
@@ -255,6 +294,7 @@ def _drop():
     _s, _connected, _pending = None, False, b""
     _last_structure = None  # a new connection gets the structure again
     _thumb_waiting = None
+    _inbuf = b""
 
 def _connect():
     global _s, _next_try
@@ -282,6 +322,9 @@ def onFrameEnd(frame=None):
             return
         _connected = True
     try:
+        if not _read_commands():
+            _drop()
+            return
         if _pending:
             sent = _s.send(_pending)
             _pending = _pending[sent:]
@@ -354,7 +397,7 @@ setp(speaker, 'active', False)  # starts silent on purpose; turn Active on to he
 for index, child in enumerate([receiver, callbacks, value, motion, speed, color, from_td, sender, send_callbacks]):
     child.nodeX = index * 220
     child.nodeY = 0
-for index, child in enumerate([look, turn, out_picture, out_small, thumb_src, thumb, picture, picture_callbacks, tone, speaker]):
+for index, child in enumerate([look, turn, out_picture, view_src, out_small, thumb_src, thumb, picture, picture_callbacks, tone, speaker]):
     child.nodeX = index * 220
     child.nodeY = -260
 if skipped:

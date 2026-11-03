@@ -232,3 +232,18 @@ test('Blender picture server: real TCP on 7422, independent of the TD picture se
   assert.equal(adapters.stopBlenderPicture().status,'stopped');await closed;
   assert.equal(adapters.stopTdPicture().status,'stopped');
 });
+test('TD view command: validated on our side, framed to the connected TD only, "not-connected" otherwise',async()=>{
+  const net=require('node:net');
+  assert.throws(()=>adapters.tdView({path:'relative'}));assert.throws(()=>adapters.tdView({path:'/a',x:1}));assert.throws(()=>adapters.tdView({}));
+  await adapters.startTdPicture(()=>{});
+  assert.equal(adapters.tdView({path:'/cw_probe/look'}).status,'not-connected');
+  const s=await new Promise(ok=>{const c=net.connect(7421,'127.0.0.1',()=>ok(c));});await new Promise(r=>setTimeout(r,50));
+  const got=[];s.on('data',d=>got.push(d));
+  assert.equal(adapters.tdView({path:'/cw_probe/look'}).status,'sent');
+  assert.equal(adapters.tdView({path:null}).status,'sent');
+  await new Promise(r=>setTimeout(r,80));
+  const all=Buffer.concat(got),msgs=[];let o=0;
+  while(o<all.length){assert.equal(all.toString('ascii',o,o+4),'CWC1');const n=all.readUInt32BE(o+4);msgs.push(JSON.parse(all.toString('utf8',o+8,o+8+n)));o+=8+n;}
+  assert.deepEqual(msgs,[{v:1,view:'/cw_probe/look'},{v:1,view:null}]);
+  const closed=new Promise(r=>s.on('close',r));adapters.stopTdPicture();await closed;
+});

@@ -1,5 +1,9 @@
 # CURRENT STATE — 반드시 유지하는 단일 상태 파일
 
+## 최신 — 2026-11-04 TD 체인의 한 단계를 결과 화면에서 크게 보기 (Claude, `claude/loop-b`, 자율 진행)
+- "결과 → 실제 생성 단계"를 실제 엔진에서: TD 구조에서 TOP을 골라 "결과 화면에서 이 단계 보기"/"원래 결과로". 앱→TD 명령 `CWC1`을 같은 연결로 보내고, TD는 자기 스냅숏에 있는 경로일 때만 우리 `/cw_probe/view_src`를 바꾼다(사용자 네트워크 불변 → TD-WRITE 승인 대상 아님으로 판단). 상태 줄에 "○○ 단계 보는 중", 카드의 "앱 화면" 표시가 옮겨 감, TD 재연결 시 다시 보냄, 사라진 단계면 원래 결과로.
+- 검증: e2e(보기·CHOP엔 단추 없음·돌아가기) · 데스크톱 20(+1: 우리 쪽 검증, 연결된 TD에만 전송) · 실제 Node ↔ 가짜 TD 왕복(스냅숏 밖 경로 무시). 단위 389. 실제 TD 미확인.
+
 ## 최신 — 2026-11-04 VISUAL-01: Blender의 실제 화면도 결과 화면에 (Claude, `claude/loop-b`, 자율 진행)
 - 사용자 목표 "TD·Blender 같은 외부 프로그램을 결합해 만든 최종 결과물을 화면에". TD에 이어 Blender 3D 뷰의 실제 그림을 TCP 7422로(압축 없는 RGBA, 초당 ≤15, 파일 안 씀). 앱은 TD·Blender 중 오는 것을 MOCK 대신 보여 주고, 둘 다 오면 앞에 둘 화면을 고른다.
 - 코드: `desktop/connections.cjs`(그림 서버 공통 `makePictureServer`, `CWR1`), `main.cjs`(공통 `latestOnly` 전달기), `preload.cjs`, `app/src/app/external-picture.tsx`(TD·Blender 공통 층, 옛 `td-picture.tsx` 대체), `picture-names.ts`, `App.tsx`, `integrations/blender_bridge.py`(`PictureSender`).

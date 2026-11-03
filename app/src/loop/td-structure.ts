@@ -62,3 +62,12 @@ export const tdThumbStore = {
   clear() { for (const url of thumbs.values()) URL.revokeObjectURL(url); thumbs.clear(); thumbVersion++; thumbListeners.forEach((f) => f()) },
   subscribe(f: () => void) { thumbListeners.add(f); return () => { thumbListeners.delete(f) } },
 }
+
+/** 결과 화면에 보이는 TD 단계(null = out_picture). 앱이 원하는 값이며, TD가 다시 연결되면 다시 보낸다. */
+let viewPath: string | null = null
+const viewListeners = new Set<() => void>()
+export const tdViewStore = {
+  get: () => viewPath,
+  set(path: string | null) { if (path === viewPath) return; viewPath = path; viewListeners.forEach((f) => f()) },
+  subscribe(f: () => void) { viewListeners.add(f); return () => { viewListeners.delete(f) } },
+}

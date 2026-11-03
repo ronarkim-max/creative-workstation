@@ -425,6 +425,8 @@ const PICTURE = Object.freeze({
   // Fourth type (Blender, 2026-11-04): an uncompressed frame, uint16 BE width + uint16 BE height + RGBA rows
   // bottom-up (GPU order). Blender's Python has no JPEG encoder and we never write temp files per frame.
   rawMagic: Buffer.from('CWR1', 'ascii'), rawMin: 16, rawMax: 1280,
+  // Our side -> the program (same connection): a small JSON command. Only 'view' exists so far.
+  commandMagic: Buffer.from('CWC1', 'ascii'),
 });
 const isJpeg = (b) => b.length >= 5 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff && b[b.length - 2] === 0xff && b[b.length - 1] === 0xd9;
 const TD_PATH = /^\/[\w./-]*$/;
@@ -519,6 +521,14 @@ class FrameParser {
  */
 function makePictureServer(port, label) {
   let server = null, client = null;
+  /** Send one command to the connected program ('CWC1' + uint32 length + JSON). Returns false when nobody is connected. */
+  const command = (obj) => {
+    if (!client || client.destroyed) return false;
+    const body = Buffer.from(JSON.stringify(obj), 'utf8');
+    const head = Buffer.alloc(8); PICTURE.commandMagic.copy(head, 0); head.writeUInt32BE(body.length, 4);
+    client.write(Buffer.concat([head, body]));
+    return true;
+  };
   const start = ({ onFrame = () => {}, onState = () => {}, onStructure = () => {}, onThumb = () => {}, onRaw = null } = {}) => {
     if (server) return Promise.resolve({ status: 'already-listening', port });
     const srv = net.createServer((socket) => {
@@ -545,10 +555,21 @@ function makePictureServer(port, label) {
     server = null;
     return { status: 'stopped' };
   };
-  return { start, stop };
+  return { start, stop, command };
 }
 
 const tdPicture = makePictureServer(PICTURE.port, 'TouchDesigner');
+/**
+ * Ask TD to show one stage of its chain in the result screen (VISUAL-01, 2026-11-04). Only changes our own
+ * /cw_probe/view_src Select TOP; TD itself accepts only a TOP path from its own latest snapshot. null = back
+ * to out_picture.
+ */
+function tdView(input) {
+  exactKeys(input, ['path'], 'TD view request');
+  const { path } = input;
+  if (path !== null && (typeof path !== 'string' || path.length > STRUCTURE_LIMITS.path || !TD_PATH.test(path))) throw new TypeError('path must be a TD path or null');
+  return { status: tdPicture.command({ v: 1, view: path }) ? 'sent' : 'not-connected', path };
+}
 /** Listen on 127.0.0.1:7421 for TD. onFrame(Buffer jpeg), onState('connected'|'waiting'), onStructure(snapshot), onThumb({path,jpeg}). */
 function startTdPicture(onFrame, onState = () => {}, onStructure = () => {}, onThumb = () => {}) {
   return tdPicture.start({ onFrame, onState, onStructure, onThumb });
@@ -566,7 +587,7 @@ const stopBlenderPicture = () => blenderPicture.stop();
 module.exports = {
   askLocalAI, sendOsc, streamMotion, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
-  startTdPicture, stopTdPicture, startBlenderPicture, stopBlenderPicture, FrameParser, PICTURE, validateTdStructure,
+  startTdPicture, stopTdPicture, tdView, startBlenderPicture, stopBlenderPicture, FrameParser, PICTURE, validateTdStructure,
 };
 
 if (require.main === module) {

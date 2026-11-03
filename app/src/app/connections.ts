@@ -32,6 +32,8 @@ export interface CreativeConnections {
   onBlenderFrame?(callback: (frame: { width: number; height: number; rgba: Uint8Array }) => void): () => void
   /** TD의 실제 생성 구조 스냅숏(읽기 전용, 바뀔 때만). 데스크톱이 모양을 검증해서 넘긴다. */
   onTdStructure?(callback: (structure: import('../loop/td-structure.ts').TdStructure) => void): () => void
+  /** 결과 화면에 TD 체인의 한 단계를 보이기(null = 원래 out_picture). 우리 /cw_probe 안의 view_src만 바뀐다. */
+  tdView?(input: { path: string | null }): Promise<{ status: 'sent' | 'not-connected'; path: string | null }>
   /** 그 구조 속 TOP 하나의 작은 그림(경로 + JPEG). */
   onTdThumb?(callback: (thumb: { path: string; jpeg: Uint8Array }) => void): () => void
 }

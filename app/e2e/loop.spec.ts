@@ -580,6 +580,7 @@ test('TouchDesigner 실제 구조: 받으면 구조 자리에 "TouchDesigner 구
       onTdFrame: () => () => undefined,
       onTdStructure: (cb: (s: unknown) => void) => { w.__structure = cb; return () => { w.__structure = undefined } },
       onTdThumb: (cb: (t: unknown) => void) => { (w as unknown as { __thumb: (t: unknown) => void }).__thumb = cb; return () => undefined },
+      tdView: (x: { path: string | null }) => { ((w as unknown as { __views: unknown[] }).__views ??= []).push(x.path); return Promise.resolve({ status: 'sent', path: x.path }) },
     })
   })
   await page.goto('/?start=example')
@@ -620,6 +621,17 @@ test('TouchDesigner 실제 구조: 받으면 구조 자리에 "TouchDesigner 구
   await expect(params).toContainText('승인 대기')
   await expect(canvas.locator('.react-flow__node.dependency-node')).toHaveCount(5) // turn을 만드는 것: turn·look·amount·spin·motion (out_picture는 아님)
   await page.screenshot({ path: 'test-results/td-structure.png' })
+  // 이 단계를 결과 화면에서 보기 → TD에 그 경로만 요청, 카드 표시가 옮겨 감, 원래 결과로 돌아가기
+  const views = () => page.evaluate(() => (globalThis as unknown as { __views?: unknown[] }).__views ?? [])
+  await params.getByRole('button', { name: '결과 화면에서 이 단계 보기' }).click()
+  await expect.poll(views).toEqual(['/cw_probe/turn'])
+  await expect(canvas.locator('.react-flow__node', { hasText: 'turn' }).locator('.td-root')).toHaveCount(1)
+  await expect(canvas.locator('.react-flow__node', { hasText: 'out_picture' }).locator('.td-root')).toHaveCount(0)
+  await expect(params).toContainText('지금 결과 화면에 이 단계가 보여요')
+  await canvas.locator('.react-flow__node', { hasText: 'amount' }).click() // CHOP: 화면에 보일 수 없으니 보기 단추 없음
+  await expect(page.getByLabel('amount 매개변수').getByRole('button', { name: '결과 화면에서 이 단계 보기' })).toHaveCount(0)
+  await page.getByLabel('amount 매개변수').getByRole('button', { name: '원래 결과로 돌아가기' }).click()
+  await expect.poll(views).toEqual(['/cw_probe/turn', null])
   // 우리 구조로 돌아가면 우리 그래프가 그대로 있다
   await tabs.getByRole('button', { name: '우리 구조' }).click()
   await expect(page.getByTestId('structure-canvas').locator('.react-flow__node')).toHaveCount(5)
