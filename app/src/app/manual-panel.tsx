@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
 import { MANUAL, lookupManual } from './manual-data.ts'
 
+const MANUAL_OPEN_KEY = 'cw.manualOpen.v1'
 export function ManualPanel() {
   const [entry, setEntry] = useState(() => lookupManual(''))
-  const [open, setOpen] = useState(true), [all, setAll] = useState(false)
+  // E4-LAYOUT-Q 2안: 처음엔 접힌 상태(구조·결과에 자리를 줌), 열고 닫은 것은 이 컴퓨터에서 기억
+  const [open, setOpenState] = useState(() => { try { return localStorage.getItem(MANUAL_OPEN_KEY) === '1' } catch { return false } }), [all, setAll] = useState(false)
+  const setOpen = (v: boolean) => { setOpenState(v); try { localStorage.setItem(MANUAL_OPEN_KEY, v ? '1' : '0') } catch { /* 저장 못 해도 동작 */ } }
   useEffect(() => {
     const select = (event: Event) => {
       const target = event.target

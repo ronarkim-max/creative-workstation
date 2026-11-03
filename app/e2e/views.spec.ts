@@ -32,6 +32,11 @@ test('하단 매뉴얼은 클릭·키보드 선택 설명과 실제 목차를 �
   await page.goto('/?start=example')
   const manual=page.getByLabel('매뉴얼',{exact:true})
   await expect(manual).toBeVisible()
+  // 처음엔 접혀 있고(구조 넓게 2안), 열면 다시 켜도 열린 채
+  await expect(manual.getByRole('button',{name:'ⓘ 매뉴얼'})).toHaveAttribute('aria-expanded','false')
+  await manual.getByRole('button',{name:'ⓘ 매뉴얼'}).click()
+  await page.reload()
+  await expect(manual.getByRole('button',{name:'ⓘ 매뉴얼'})).toHaveAttribute('aria-expanded','true')
   await page.getByRole('button',{name:'구조',exact:true}).click()
   await expect(manual.locator('article')).toHaveAttribute('data-manual-id','structure')
   await page.getByRole('button',{name:'노드 추가',exact:true}).focus()
