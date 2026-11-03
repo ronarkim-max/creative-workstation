@@ -768,6 +768,7 @@ test('결과 화면 → 실제 구조: TD 그림이 보일 때 "이 화면을 �
       startTdPicture: () => Promise.resolve({ status: 'listening', port: 7421 }), stopTdPicture: () => Promise.resolve({ status: 'stopped' }),
       onTdFrame: (cb: (b: Uint8Array) => void) => { w.__td = cb; return () => undefined },
       onTdStructure: (cb: (s: unknown) => void) => { w.__s = cb; return () => undefined },
+      tdView: (x: { path: string | null }) => { ((w as unknown as { __views: unknown[] }).__views ??= []).push(x.path); return Promise.resolve({ status: 'sent', path: x.path }) },
     })
   })
   await page.goto('/?start=example'); await page.waitForTimeout(500)
@@ -786,6 +787,17 @@ test('결과 화면 → 실제 구조: TD 그림이 보일 때 "이 화면을 �
     while (performance.now() < end) { (globalThis as unknown as { __td?: (b: Uint8Array) => void }).__td?.(bytes); await new Promise((r) => setTimeout(r, 33)) }
   })
   await expect(button).toBeVisible()
+  // 단계 띠: 왼쪽→오른쪽(look → out_picture), 누르면 그 단계를 크게, 원래 결과를 누르면 돌아감
+  const strip = page.getByRole('navigation', { name: 'TouchDesigner 단계 띠' })
+  await expect(strip.getByRole('button')).toHaveCount(2)
+  await expect(strip.getByRole('button').first()).toContainText('look')
+  await expect(strip.getByRole('button', { name: /out_picture/ })).toHaveAttribute('aria-pressed', 'true')
+  await strip.getByRole('button', { name: /look/ }).click()
+  await expect(strip.getByRole('button', { name: /look/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('status', { name: 'TouchDesigner 화면 상태' })).toContainText('look 단계 보는 중')
+  await page.screenshot({ path: 'test-results/td-filmstrip.png' })
+  await strip.getByRole('button', { name: /out_picture/ }).click()
+  await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __views?: unknown[] }).__views)).toEqual(['/cw_probe/look', null])
   await button.click()
   await expect(page.getByRole('button', { name: '구조', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('button', { name: 'TouchDesigner 구조 · 읽기 전용' })).toHaveAttribute('aria-pressed', 'true')
