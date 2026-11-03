@@ -267,3 +267,26 @@ test('TD value edit: shape checked on our side (path, name, number/boolean only)
   const b=Buffer.concat(got);assert.deepEqual(JSON.parse(b.toString('utf8',8,8+b.readUInt32BE(4))),{v:1,set:{path:'/cw_probe/look',par:'period',value:1.5}});
   const closed=new Promise(r=>s.on('close',r));adapters.stopTdPicture();await closed;
 });
+test('TD plug: only TOP/CHOP/SOP fragments with a TOP result and unique names, framed to TD; unplug by id',async()=>{
+  const net=require('node:net');
+  const op=(name,type,family,inputs=[],pars=[])=>({path:`/cw_probe/${name}`,name,type,family,x:0,y:0,inputs,refs:[],pars});
+  const good={id:'ext-1',root:'/cw_probe/turn',ops:[op('turn','transformTOP','TOP',['/cw_probe/look'],[{name:'rotate',label:'Rotate',value:12,mode:'expression',expr:"op('spin')[0]"}]),op('look','noiseTOP','TOP')]};
+  for(const bad of [
+    {...good,id:'a b'},{...good,ops:[]},{...good,extra:1},
+    {...good,ops:[op('t','textDAT','DAT')],root:'/cw_probe/t'},
+    {...good,ops:[op('n','noiseTOP','CHOP')],root:'/cw_probe/n'},
+    {...good,ops:[op('c','constantCHOP','CHOP')],root:'/cw_probe/c'},
+    {...good,ops:[op('a','noiseTOP','TOP'),{...op('a','noiseTOP','TOP'),path:'/other/a'}],root:'/cw_probe/a'},
+    {...good,root:'/cw_probe/missing'},
+  ])assert.throws(()=>adapters.tdPlug(bad));
+  for(const bad of [{},{id:'../x'},{id:'a',x:1}])assert.throws(()=>adapters.tdUnplug(bad));
+  assert.equal(adapters.tdPlug(good).status,'not-connected');
+  await adapters.startTdPicture(()=>{});
+  const s=await new Promise(ok=>{const c=net.connect(7421,'127.0.0.1',()=>ok(c));});await new Promise(r=>setTimeout(r,50));
+  const got=[];s.on('data',d=>got.push(d));
+  assert.equal(adapters.tdPlug(good).status,'sent');assert.equal(adapters.tdUnplug({id:'ext-1'}).status,'sent');await new Promise(r=>setTimeout(r,60));
+  const b=Buffer.concat(got);const n=b.readUInt32BE(4);
+  assert.deepEqual(JSON.parse(b.toString('utf8',8,8+n)),{v:1,plug:good});
+  assert.deepEqual(JSON.parse(b.toString('utf8',16+n)),{v:1,unplug:'ext-1'});
+  const closed=new Promise(r=>s.on('close',r));adapters.stopTdPicture();await closed;
+});

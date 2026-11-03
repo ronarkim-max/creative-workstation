@@ -4,15 +4,13 @@
  * 앱의 작품 Undo와 같은 실행 취소/다시 실행에서 시간 순서대로 섞여 되돌려지도록 각 기록에 시각을 둔다:
  * 실행 취소는 (작품 기록 맨 위, 외부 기록 맨 위) 중 더 나중 것을, 다시 실행은 더 먼저 것을 고른다.
  */
-export interface ExternalChange {
-  source: 'td'
-  path: string
-  par: string
-  label: string
-  before: number | boolean
-  after: number | boolean
-  at: number
-}
+import type { TdOp } from './td-structure.ts'
+
+/** 되돌릴 수 있는 외부 쓰기: 값 하나 바꾸기(A3) 또는 조각 꽂기(A4, 되돌리기 = 빼기). */
+export type ExternalAction =
+  | { kind: 'set'; path: string; par: string; before: number | boolean; after: number | boolean }
+  | { kind: 'plug'; id: string; root: string; ops: TdOp[] }
+export type ExternalChange = ExternalAction & { source: 'td'; label: string; at: number }
 
 export class ExternalHistory {
   private past: ExternalChange[] = []

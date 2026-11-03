@@ -38,6 +38,10 @@ export interface CreativeConnections {
   tdView?(input: { path: string | null }): Promise<{ status: 'sent' | 'not-connected'; path: string | null }>
   /** TD 값 하나 바꾸기(TD-WRITE): 스냅숏에 있는 OP의 일반 값만, 숫자·켜기/끄기만. 식은 TD가 거절. */
   tdSet?(input: { path: string; par: string; value: number | boolean }): Promise<{ status: 'sent' | 'not-connected' }>
+  /** 외부 조각 꽂기(A4): TD가 우리 /cw_plugged 안에만 다시 만들고 우리 out_picture만 그쪽으로. */
+  tdPlug?(input: { id: string; root: string; ops: import('../loop/td-structure.ts').TdOp[] }): Promise<{ status: 'sent' | 'not-connected' }>
+  /** 꽂은 것 빼기: out_picture 원래 입력으로, 우리 COMP만 지움(가장 나중 것만). */
+  tdUnplug?(input: { id: string }): Promise<{ status: 'sent' | 'not-connected' }>
   /** TD 화면 품질: low 320×180·15장, mid 640×360·30장, high 1280×720·30장(우리 송신기와 out_small만). */
   tdQuality?(input: { level: 'low' | 'mid' | 'high' }): Promise<{ status: 'sent' | 'not-connected'; level: string }>
   /** 그 구조 속 TOP 하나의 작은 그림(경로 + JPEG). */

@@ -934,3 +934,55 @@ test('A3 TD 값 바꾸기: 고정 값만 바꿀 수 있고(식은 잠김), 바�
   await expect.poll(sets).toHaveLength(5)
   expect((await sets())[4]).toEqual({ path: P('look'), par: 'mono', value: true })
 })
+
+test('A4 꽂기: 라이브러리의 TD 조각을 꽂으면 그 실제 구조를 TD로 보내고, 앱 실행 취소로 빼고 다시 실행으로 다시 꽂는다', async ({ page }) => {
+  const P = (n: string) => `/cw_probe/${n}`
+  const ops = [
+    { path: P('turn'), name: 'turn', type: 'transformTOP', family: 'TOP', x: 220, y: 0, inputs: [P('look')], refs: [P('spin')], pars: [{ name: 'rotate', label: 'Rotate', value: 12, mode: 'expression', expr: "op('spin')[0] * 36" }] },
+    { path: P('look'), name: 'look', type: 'noiseTOP', family: 'TOP', x: 0, y: 0, inputs: [], refs: [], pars: [{ name: 'mono', label: 'Monochrome', value: true, mode: 'constant' }] },
+  ]
+  const item = { id: 'ext-test-1', kind: 'external', source: 'td', name: 'turn (transformTOP)', nameEdited: false, folder: '', tags: ['TouchDesigner'], createdAt: 1, rootPath: P('turn'), ops, sockets: [{ kind: 'ref', from: P('spin'), to: P('turn') }] }
+  const chop = { ...item, id: 'ext-test-2', name: 'amount (constantCHOP)', rootPath: P('amount'), ops: [{ path: P('amount'), name: 'amount', type: 'constantCHOP', family: 'CHOP', x: 0, y: 0, inputs: [], refs: [], pars: [] }], sockets: [] }
+  await page.addInitScript(([lib]) => {
+    const w = globalThis as unknown as { __calls: unknown[]; creativeConnections: unknown; localStorage: Storage }
+    w.__calls = []
+    if (!w.localStorage.getItem('cw.library.v1')) w.localStorage.setItem('cw.library.v1', lib)
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startTdPicture: () => Promise.resolve({ status: 'listening', port: 7421 }), stopTdPicture: () => Promise.resolve({ status: 'stopped' }),
+      onTdFrame: () => () => undefined, onTdStructure: () => () => undefined, onTdThumb: () => () => undefined,
+      tdPlug: (x: unknown) => { w.__calls.push(['plug', x]); return Promise.resolve({ status: 'sent' }) },
+      tdUnplug: (x: unknown) => { w.__calls.push(['unplug', x]); return Promise.resolve({ status: 'sent' }) },
+    })
+  }, [JSON.stringify({ version: 1, items: [], externals: [item, chop] })])
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '라이브러리', exact: true }).click()
+  const drawer = page.getByRole('complementary', { name: '라이브러리' })
+  const calls = () => page.evaluate(() => (globalThis as unknown as { __calls: [string, { id: string; root?: string; ops?: unknown[] }][] }).__calls)
+  // CHOP으로 끝나는 조각은 결과 화면에 끼울 수 없다고 정직하게
+  await drawer.getByRole('button', { name: 'amount (constantCHOP) TouchDesigner에 꽂기' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '그림(TOP)으로 끝나는 조각만' })).toBeVisible()
+  expect(await calls()).toEqual([])
+  // 그림 조각 꽂기: 실제 구조(식 포함)를 그대로 보낸다
+  await drawer.getByRole('button', { name: 'turn (transformTOP) TouchDesigner에 꽂기' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '끼웠어요' })).toBeVisible()
+  await expect.poll(calls).toHaveLength(1)
+  const [kind, sent] = (await calls())[0]
+  expect(kind).toBe('plug')
+  expect(sent.root).toBe(P('turn'))
+  expect(sent.ops).toEqual(ops)
+  expect(sent.id).toMatch(/^ext-test-1-[\w]+$/)
+  // 앱 실행 취소 = 빼기, 다시 실행 = 같은 것 다시 꽂기 (결과 화면엔 도구가 숨어 있으니 구조 화면에서)
+  await page.screenshot({ path: 'test-results/a4-plug.png' })
+  await drawer.getByRole('button', { name: '라이브러리 닫기' }).click()
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  const undoBtn = page.getByRole('button', { name: '실행 취소' })
+  await expect(undoBtn).toHaveAttribute('title', 'TouchDesigner turn (transformTOP) 꽂기')
+  await undoBtn.click()
+  await expect.poll(calls).toHaveLength(2)
+  expect((await calls())[1]).toEqual(['unplug', { id: sent.id }])
+  await page.getByRole('button', { name: '다시 실행' }).click()
+  await expect.poll(calls).toHaveLength(3)
+  expect((await calls())[2]).toEqual(['plug', sent])
+})

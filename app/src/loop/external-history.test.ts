@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ExternalHistory, pickRedo, pickUndo, type ExternalChange } from './external-history.ts'
 
-const ch = (after: number, at: number): ExternalChange => ({ source: 'td', path: '/p/look', par: 'harmon', label: 'Harmonics', before: after - 1, after, at })
+const ch = (after: number, at: number): ExternalChange => ({ kind: 'set', source: 'td', path: '/p/look', par: 'harmon', label: 'Harmonics', before: after - 1, after, at })
 
 /** 작품 기록을 흉내: 실제 문서 기록처럼 다시 해도 원래 바꾼 시각을 그대로 둔다. App이 하는 것과 같은 규칙. */
 function mixed() {
@@ -43,13 +43,13 @@ describe('외부 값 바꾸기 기록 + 작품 Undo와 시간 순서로 섞기',
   it('새로 바꾸면 외부 다시 실행 목록은 비워진다', () => {
     const h = new ExternalHistory()
     h.record(ch(1, 1)); h.undo(2)
-    expect(h.peekRedo()?.after).toBe(1)
+    expect(h.peekRedo()).toMatchObject({ after: 1 })
     h.record(ch(5, 3))
     expect(h.peekRedo()).toBeUndefined()
   })
   it('기록 한도를 넘으면 가장 오래된 것부터 버린다', () => {
     const h = new ExternalHistory(2)
     h.record(ch(1, 1)); h.record(ch(2, 2)); h.record(ch(3, 3))
-    expect([h.undo(4)?.after, h.undo(5)?.after, h.undo(6)]).toEqual([3, 2, undefined])
+    expect([h.undo(4), h.undo(5), h.undo(6)]).toMatchObject([{ after: 3 }, { after: 2 }, undefined])
   })
 })

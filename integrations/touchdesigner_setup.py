@@ -165,7 +165,7 @@ setp(thumb, 'resolutionh', 90)
 
 picture = base.create(executeDAT, 'send_picture')
 # An Execute DAT also keeps its Python in its own text (no 'callbacks' parameter; Execute DAT docs).
-picture.text = '''import socket, struct, time, select, json, math, re
+picture.text = '''import socket, struct, time, select, json, math, re, posixpath
 
 HOST, PORT, MAX_FPS, QUALITY = "127.0.0.1", 7421, 30, 0.75
 _s = None
@@ -218,7 +218,7 @@ def _read_commands():
         if _inbuf[:4] != b"CWC1":
             return False
         size = struct.unpack(">I", _inbuf[4:8])[0]
-        if size > 4096:
+        if size > 262144:  # a plugged fragment can carry up to 120 steps
             return False
         if len(_inbuf) < 8 + size:
             break
@@ -233,6 +233,10 @@ def _read_commands():
             _optional("quality", _apply_quality, command["quality"])
         if isinstance(command, dict) and command.get("v") == 1 and isinstance(command.get("set"), dict):
             _optional("value edit", _apply_set, command["set"])
+        if isinstance(command, dict) and command.get("v") == 1 and isinstance(command.get("plug"), dict):
+            _optional("plug", _apply_plug, command["plug"])
+        if isinstance(command, dict) and command.get("v") == 1 and "unplug" in command:
+            _optional("plug", _apply_unplug, command["unplug"])
     return True
 
 def _apply_set(change):
@@ -254,6 +258,126 @@ def _apply_set(change):
     else:
         return
     _next_structure = 0.0  # show the new value in the app right away
+
+# Plug (VISUAL-01-Q A4, TD-WRITE approved 2026-11-04): rebuild a fragment from the app library ONLY inside our own
+# /cw_plugged/p_<id>. Outside inputs come in through our own Select OPs (original operators are only read), and
+# only our out_picture is switched to the fragment; its previous input is stored for unplug (app undo).
+_SELECT = {"TOP": ("selectTOP", "top"), "CHOP": ("selectCHOP", "chop"), "SOP": ("selectSOP", "sop")}
+
+def _plug_name(pid):
+    return "p_" + re.sub(r"\\W", "_", pid)
+
+def _rebase_expr(expr, op_path, made):
+    """op('name') was relative to the step's original parent: inside the fragment keep the local name,
+    outside point at the original operator by its absolute path (read only)."""
+    folder = op_path.rsplit("/", 1)[0] or "/"
+    def swap(match):
+        name = match.group(1)
+        target = posixpath.normpath(name if name.startswith("/") else folder + "/" + name)
+        new = made[target].name if target in made else target
+        return "op(" + json.dumps(new) + ")"
+    return _REF.sub(swap, expr)
+
+def _apply_plug(item):
+    global _next_structure
+    pid, root_path, ops = item.get("id"), item.get("root"), item.get("ops")
+    if not isinstance(pid, str) or not re.fullmatch(r"[\\w-]{1,64}", pid) or not isinstance(ops, list) or not 1 <= len(ops) <= 120:
+        return
+    out = op("/cw_probe/out_picture")
+    host = op("/cw_plugged") or op("/").create(baseCOMP, "cw_plugged")
+    name = _plug_name(pid)
+    if out is None or host.op(name) is not None or op("/cw_probe/plug_" + name) is not None:
+        return
+    if not all(isinstance(o, dict) and isinstance(o.get("path"), str) for o in ops):
+        return
+    if not any(o["path"] == root_path and o.get("family") == "TOP" for o in ops):
+        return
+    comp, plug, skipped = host.create(baseCOMP, name), None, 0
+    try:
+        made = {}
+        for o in ops:
+            family, kind, step = o.get("family"), o.get("type"), o.get("name")
+            if family not in _SELECT or not isinstance(kind, str) or not kind.endswith(family) or not re.fullmatch(r"[A-Za-z]\\w{0,63}", kind):
+                raise ValueError("step type not allowed: " + repr(kind))
+            if not isinstance(step, str) or not re.fullmatch(r"\\w{1,64}", step):
+                raise ValueError("step name not allowed: " + repr(step))
+            n = comp.create(kind, step)
+            if n.name != step:
+                raise ValueError("step name repeats: " + step)
+            n.nodeX, n.nodeY = float(o.get("x", 0)), float(o.get("y", 0))
+            made[o["path"]] = n
+        prev = out.inputs[0] if out.inputs else None
+        main_used, k = False, 0
+        for o in ops:
+            n = made[o["path"]]
+            for i, src in enumerate((o.get("inputs") or [])[:len(n.inputConnectors)]):
+                if src in made:
+                    n.inputConnectors[i].connect(made[src])
+                    continue
+                # outside the fragment: the first picture input takes the current result, the rest read their original source
+                if not main_used and n.family == "TOP" and prev is not None:
+                    source, main_used = prev.path, True
+                else:
+                    source = str(src)
+                found = op(source)
+                family = found.family if found is not None and found.family in _SELECT else n.family
+                select_type, select_par = _SELECT[family]
+                reader = comp.create(select_type, "in_" + str(k))
+                k += 1
+                reader.nodeX, reader.nodeY = n.nodeX - 200, n.nodeY - 120 * i
+                setattr(reader.par, select_par, source)
+                n.inputConnectors[i].connect(reader)
+            for p in o.get("pars") or []:
+                par = getattr(n.par, str(p.get("name")), None) if isinstance(p, dict) else None
+                try:
+                    if par is None:
+                        skipped += 1
+                    elif p.get("mode") == "expression" and isinstance(p.get("expr"), str):
+                        par.expr = _rebase_expr(p["expr"], o["path"], made)
+                    elif p.get("mode") == "constant":
+                        par.val = p.get("value")
+                    else:
+                        skipped += 1  # export / bind: tied to something outside, not rebuilt
+                except Exception:
+                    skipped += 1
+        comp.store("prev", prev.path if prev is not None else "")
+        plug = op("/cw_probe").create(selectTOP, "plug_" + name)
+        plug.par.top = made[root_path].path
+        plug.nodeX, plug.nodeY = out.nodeX - 160, out.nodeY - 160
+        out.inputConnectors[0].connect(plug)
+    except Exception:
+        if plug is not None:
+            plug.destroy()
+        comp.destroy()
+        raise
+    if skipped:
+        print("Creative Workstation: plugged " + name + ", " + str(skipped) + " value(s) could not be rebuilt")
+    _next_structure = 0.0
+
+def _apply_unplug(pid):
+    """Undo a plug: out_picture gets its previous input back, then only our select and our COMP are deleted.
+    Only the newest plug can go (later plugs read through it)."""
+    global _next_structure
+    if not isinstance(pid, str) or not re.fullmatch(r"[\\w-]{1,64}", pid):
+        return
+    name = _plug_name(pid)
+    comp, plug, out = op("/cw_plugged/" + name), op("/cw_probe/plug_" + name), op("/cw_probe/out_picture")
+    if comp is None or out is None:
+        return
+    current = out.inputs[0] if out.inputs else None
+    if plug is not None and current is not None and current.path != plug.path:
+        print("Creative Workstation: " + name + " is not the newest plug; remove the newer one first")
+        return
+    prev_path = comp.fetch("prev", "", search=False)
+    prev = op(prev_path) if prev_path else None
+    if prev is not None:
+        out.inputConnectors[0].connect(prev)
+    else:
+        out.inputConnectors[0].disconnect()
+    if plug is not None:
+        plug.destroy()
+    comp.destroy()
+    _next_structure = 0.0
 
 # Picture quality chosen in the app: only our sender and our out_small change.
 _QUALITY = {"low": (320, 180, 15, 0.6), "mid": (640, 360, 30, 0.75), "high": (1280, 720, 30, 0.85)}
@@ -312,6 +436,13 @@ def _snapshot(root):
             pars.append(entry)
             if len(pars) >= 80:
                 break
+        # a Select OP reads another operator by path: follow it like an op() reference (plugged fragments, A4)
+        reads = _SELECT.get(o.family)
+        if reads and o.OPType == reads[0]:
+            source = getattr(o.par, reads[1], None)
+            target = o.parent().op(str(_par_value(source))) if source is not None else None
+            if target is not None and target not in refs and len(refs) < 32:
+                refs.append(target)
         ops.append({"path": o.path, "name": o.name[:128], "type": o.OPType, "family": o.family,
                     "x": float(o.nodeX), "y": float(o.nodeY),
                     "inputs": [i.path for i in inputs], "refs": [r.path for r in refs], "pars": pars})

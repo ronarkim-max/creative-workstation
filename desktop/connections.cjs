@@ -593,6 +593,34 @@ function tdSet(input) {
   if (!(typeof value === 'boolean' || isFiniteNumber(value))) throw new TypeError('value must be a finite number or true/false');
   return { status: tdPicture.command({ v: 1, set: { path, par, value } }) ? 'sent' : 'not-connected', path, par, value };
 }
+/**
+ * Plug a torn-out fragment back into TD (VISUAL-01-Q A4, TD-WRITE approved 2026-11-04 with safeguards). TD rebuilds
+ * the fragment only inside its own /cw_plugged/p_<id> COMP, reaches outside inputs through Select OPs (original
+ * operators are never touched) and switches only our /cw_probe/out_picture to it, keeping the previous input for
+ * undo. Here: same strict shape as a structure snapshot, plus plug rules (TOP/CHOP/SOP only, TOP result, unique
+ * names, at most 120 steps).
+ */
+const PLUG_ID = /^[\w-]{1,64}$/;
+const PLUG_FAMILIES = new Set(['TOP', 'CHOP', 'SOP']);
+function tdPlug(input) {
+  exactKeys(input, ['id', 'root', 'ops'], 'TD plug');
+  if (typeof input.id !== 'string' || !PLUG_ID.test(input.id)) throw new TypeError('id must be a short id');
+  if (!Array.isArray(input.ops) || input.ops.length < 1 || input.ops.length > 120) throw new RangeError('a fragment has 1 to 120 steps');
+  const s = validateTdStructure({ v: 1, root: input.root, ops: input.ops });
+  for (const o of s.ops) {
+    if (!PLUG_FAMILIES.has(o.family) || !o.type.endsWith(o.family)) throw new TypeError(`${o.name}: only TOP, CHOP and SOP steps can be plugged`);
+  }
+  if (new Set(s.ops.map((o) => o.name)).size !== s.ops.length) throw new TypeError('step names must be unique in a fragment');
+  const root = s.ops.find((o) => o.path === s.root);
+  if (!root || root.family !== 'TOP') throw new TypeError('the fragment result must be a TOP (a picture)');
+  return { status: tdPicture.command({ v: 1, plug: { id: input.id, root: s.root, ops: s.ops } }) ? 'sent' : 'not-connected', id: input.id };
+}
+/** Remove a plugged fragment: TD restores out_picture's previous input and deletes only our COMP (if it is the newest plug). */
+function tdUnplug(input) {
+  exactKeys(input, ['id'], 'TD unplug');
+  if (typeof input.id !== 'string' || !PLUG_ID.test(input.id)) throw new TypeError('id must be a short id');
+  return { status: tdPicture.command({ v: 1, unplug: input.id }) ? 'sent' : 'not-connected', id: input.id };
+}
 /** TD picture quality (our sender + our out_small only): low 320x180@15, mid 640x360@30, high 1280x720@30. */
 const TD_QUALITY = new Set(['low', 'mid', 'high']);
 function tdQuality(input) {
@@ -617,7 +645,7 @@ const stopBlenderPicture = () => blenderPicture.stop();
 module.exports = {
   askLocalAI, sendOsc, streamMotion, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
-  startTdPicture, stopTdPicture, tdView, tdQuality, tdSet, startBlenderPicture, stopBlenderPicture, FrameParser, PICTURE, validateTdStructure,
+  startTdPicture, stopTdPicture, tdView, tdQuality, tdSet, tdPlug, tdUnplug, startBlenderPicture, stopBlenderPicture, FrameParser, PICTURE, validateTdStructure,
 };
 
 if (require.main === module) {

@@ -59,7 +59,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
     { id: 'delete', label: '지우기', hint: 'Del', danger: true, onSelect: () => remove(item) },
   ]
   const extMenuEntries = (item: ExternalItem): MenuEntry[] => [
-    { id: 'plug-ext', label: item.source === 'td' ? 'TouchDesigner에 꽂기' : 'Blender에 꽂기', disabled: !onPlugExternal, hint: onPlugExternal ? undefined : '다음 단계', onSelect: () => onPlugExternal?.(item) },
+    { id: 'plug-ext', label: item.source === 'td' ? 'TouchDesigner에 꽂기' : 'Blender에 꽂기', disabled: !onPlugExternal || item.source !== 'td', hint: !onPlugExternal ? 'TD 연결 필요' : item.source !== 'td' ? '다음 단계' : undefined, onSelect: () => onPlugExternal?.(item) },
     { separator: true, id: 'e0' },
     { id: 'rename', label: '이름 바꾸기', hint: 'F2', onSelect: () => startEdit(item, 'name') },
     { id: 'tags', label: '태그 붙이기', onSelect: () => startEdit(item, 'tags') },
@@ -113,6 +113,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
                 : <span className="library-meta muted">단계 {item.ops.length}개 · 바깥 연결 {item.sockets.length}곳 {[item.folder && `📁 ${item.folder}`, ...item.tags.map((t) => `#${t}`)].filter(Boolean).join(' ')}</span>}
             </div>
           </div>
+          {onPlugExternal && item.source === 'td' && <button className="library-ext-plug" title="TouchDesigner 결과 앞에 끼우기(우리 /cw_plugged 안에만 만들어요, 실행 취소로 빼기)" aria-label={`${item.name} TouchDesigner에 꽂기`} onClick={() => onPlugExternal(item)}>꽂기</button>}
         </li>
       })}</ul>
     </section>}

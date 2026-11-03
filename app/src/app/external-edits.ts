@@ -1,19 +1,50 @@
 import { ExternalHistory, pickRedo, pickUndo, type ExternalChange } from '../loop/external-history.ts'
 import type { DocumentStore } from '../model/history.ts'
 import './connections.ts'
+import type { ExternalItem } from '../loop/external-fragment.ts'
 
 /** 이 실행 동안의 외부 값 바꾸기 기록(TD-WRITE). 앱의 실행 취소/다시 실행과 시간 순서로 섞인다. */
 export const externalHistory = new ExternalHistory()
 
-const send = (c: ExternalChange, value: number | boolean) =>
-  window.creativeConnections?.tdSet?.({ path: c.path, par: c.par, value }) ?? Promise.resolve({ status: 'not-connected' as const })
+const notConnected = Promise.resolve({ status: 'not-connected' as const })
+/** forward = 하기/다시 하기, 아니면 되돌리기 */
+function send(c: ExternalChange, forward: boolean): Promise<{ status: 'sent' | 'not-connected' }> {
+  const x = window.creativeConnections
+  if (c.kind === 'set') return x?.tdSet?.({ path: c.path, par: c.par, value: forward ? c.after : c.before }) ?? notConnected
+  return (forward ? x?.tdPlug?.({ id: c.id, root: c.root, ops: c.ops }) : x?.tdUnplug?.({ id: c.id })) ?? notConnected
+}
 
+type SetChange = Extract<ExternalChange, { kind: 'set' }>
 /** TD 값 하나를 바꾸고(바꾸기 전 값을 기록) 결과를 돌려준다. */
-export async function editTdValue(change: Omit<ExternalChange, 'at' | 'source'>): Promise<'sent' | 'not-connected'> {
-  const c: ExternalChange = { ...change, source: 'td', at: Date.now() }
-  const r = await send(c, c.after)
+export async function editTdValue(change: Omit<SetChange, 'at' | 'source' | 'kind'>): Promise<'sent' | 'not-connected'> {
+  const c: ExternalChange = { ...change, kind: 'set', source: 'td', at: Date.now() }
+  const r = await send(c, true)
   if (r.status === 'sent') externalHistory.record(c)
   return r.status
+}
+
+const PLUG_FAMILIES = new Set(['TOP', 'CHOP', 'SOP'])
+let plugCount = 0
+/**
+ * 라이브러리의 외부 조각을 TD에 꽂는다(A4, TD-WRITE 승인 안전장치): TD가 우리 /cw_plugged 안에만 다시 만들고
+ * 바깥 입력은 Select로 읽으며(원래 OP 불변) 우리 out_picture만 그쪽으로 바꾼다. 앱 실행 취소 = 빼기.
+ * 돌려주는 것: 사람에게 보일 한 줄.
+ */
+export async function plugExternal(item: ExternalItem): Promise<string> {
+  if (item.source !== 'td') return 'Blender에 꽂기는 아직 없어요. 지금은 TouchDesigner 조각만 꽂을 수 있어요.'
+  const root = item.ops.find((o) => o.path === item.rootPath)
+  if (!root || root.family !== 'TOP') return '지금은 그림(TOP)으로 끝나는 조각만 결과 화면에 꽂을 수 있어요.'
+  const bad = item.ops.find((o) => !PLUG_FAMILIES.has(o.family))
+  if (bad) return `${bad.name}(${bad.family})는 아직 꽂을 수 없어요. TOP·CHOP·SOP 단계만 다시 만들어요.`
+  if (new Set(item.ops.map((o) => o.name)).size !== item.ops.length) return '조각 안에 이름이 같은 단계가 있어 꽂을 수 없어요.'
+  const id = `${item.id.replace(/[^\w-]/g, '_').slice(0, 48)}-${(++plugCount).toString(36)}${Date.now().toString(36).slice(-4)}`
+  const c: ExternalChange = { kind: 'plug', id, root: item.rootPath, ops: item.ops, source: 'td', label: `${item.name} 꽂기`, at: Date.now() }
+  try {
+    const r = await send(c, true)
+    if (r.status !== 'sent') return 'TouchDesigner가 연결돼 있지 않아요'
+  } catch (e) { return `꽂지 못했어요: ${e instanceof Error ? e.message : String(e)}` }
+  externalHistory.record(c)
+  return `${item.name}을(를) TouchDesigner 결과 앞에 끼웠어요(우리 /cw_plugged 안에만) · 실행 취소로 빼기`
 }
 
 /**
@@ -28,13 +59,13 @@ export function makeUnifiedUndo(onError: (m: string) => void) {
       sync(store)
       const which = pickUndo(store.getHistory().past.at(-1)?.timestamp, externalHistory.lastPastAt())
       if (which === 'doc') { const r = store.undo(); if (!r.ok) onError(r.error.message); else docUndone.push(Date.now()) }
-      if (which === 'ext') { const c = externalHistory.undo(Date.now())!; void send(c, c.before) }
+      if (which === 'ext') { const c = externalHistory.undo(Date.now())!; void send(c, false).catch((e: unknown) => onError(String(e))) }
     },
     redo(store: DocumentStore) {
       sync(store)
       const which = pickRedo(store.getSnapshot().canRedo ? docUndone.at(-1) ?? 0 : undefined, externalHistory.lastUndoneAt())
       if (which === 'doc') { const r = store.redo(); if (!r.ok) onError(r.error.message); else docUndone.pop() }
-      if (which === 'ext') { const c = externalHistory.redo()!; void send(c, c.after) }
+      if (which === 'ext') { const c = externalHistory.redo()!; void send(c, true).catch((e: unknown) => onError(String(e))) }
     },
     /** 다음 실행 취소가 무엇인지(단추 설명용) */
     undoLabel(store: DocumentStore): string | undefined {
