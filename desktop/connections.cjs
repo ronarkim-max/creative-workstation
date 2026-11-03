@@ -422,6 +422,9 @@ const PICTURE = Object.freeze({
   // Third type: a small JPEG of one TOP in that structure (uint16 BE path length + path + JPEG), so each
   // step of the real chain can be seen. Read-only like the rest.
   thumbMagic: Buffer.from('CWT1', 'ascii'), maxThumbBytes: 512 * 1024,
+  // Fourth type (Blender, 2026-11-04): an uncompressed frame, uint16 BE width + uint16 BE height + RGBA rows
+  // bottom-up (GPU order). Blender's Python has no JPEG encoder and we never write temp files per frame.
+  rawMagic: Buffer.from('CWR1', 'ascii'), rawMin: 16, rawMax: 1280,
 });
 const isJpeg = (b) => b.length >= 5 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff && b[b.length - 2] === 0xff && b[b.length - 1] === 0xd9;
 const TD_PATH = /^\/[\w./-]*$/;
@@ -466,7 +469,8 @@ function validateTdStructure(input) {
 }
 
 class FrameParser {
-  constructor(onFrame, onStructure = () => {}, onThumb = () => {}) { this.onFrame = onFrame; this.onStructure = onStructure; this.onThumb = onThumb; this.buf = Buffer.alloc(0); }
+  /** onRaw is only set for a source that may send raw frames (Blender); otherwise CWR1 is malformed. */
+  constructor(onFrame, onStructure = () => {}, onThumb = () => {}, onRaw = null) { this.onFrame = onFrame; this.onStructure = onStructure; this.onThumb = onThumb; this.onRaw = onRaw; this.buf = Buffer.alloc(0); }
   /** Feed bytes; returns false when the stream is malformed (caller must drop the connection). */
   push(chunk) {
     this.buf = this.buf.length ? Buffer.concat([this.buf, chunk]) : chunk;
@@ -474,12 +478,21 @@ class FrameParser {
       if (this.buf.length < 8) return true;
       const magic = this.buf.subarray(0, 4);
       const isFrame = magic.equals(PICTURE.magic), isStructure = magic.equals(PICTURE.structureMagic), isThumb = magic.equals(PICTURE.thumbMagic);
-      if (!isFrame && !isStructure && !isThumb) return false;
+      const isRaw = this.onRaw !== null && magic.equals(PICTURE.rawMagic);
+      if (!isFrame && !isStructure && !isThumb && !isRaw) return false;
       const len = this.buf.readUInt32BE(4);
-      if (len < 4 || len > (isFrame ? PICTURE.maxFrameBytes : isThumb ? PICTURE.maxThumbBytes : PICTURE.maxStructureBytes)) return false;
+      const max = isFrame ? PICTURE.maxFrameBytes : isThumb ? PICTURE.maxThumbBytes : isRaw ? 4 + PICTURE.rawMax * PICTURE.rawMax * 4 : PICTURE.maxStructureBytes;
+      if (len < 4 || len > max) return false;
+      if (isRaw) {
+        // Check the declared size as soon as the header is in, before buffering megabytes.
+        const w = this.buf.length >= 12 ? this.buf.readUInt16BE(8) : null, h = this.buf.length >= 12 ? this.buf.readUInt16BE(10) : null;
+        if (w !== null && (w < PICTURE.rawMin || h < PICTURE.rawMin || w > PICTURE.rawMax || h > PICTURE.rawMax || len !== 4 + w * h * 4)) return false;
+      }
       if (this.buf.length < 8 + len) return true;
       const body = this.buf.subarray(8, 8 + len);
-      if (isFrame) {
+      if (isRaw) {
+        this.onRaw({ width: body.readUInt16BE(0), height: body.readUInt16BE(2), rgba: Buffer.from(body.subarray(4)) });
+      } else if (isFrame) {
         // JPEG start (FF D8 FF) and end (FF D9) markers: cheap sanity check, the renderer does the real decode.
         if (!isJpeg(body)) return false;
         this.onFrame(Buffer.from(body)); // copy: the backing buffer is reused below
@@ -499,42 +512,61 @@ class FrameParser {
   }
 }
 
-let pictureServer = null;
-let pictureClient = null;
+/**
+ * One "external program picture" server: listens on a loopback port for one connection at a time (the newest
+ * wins, e.g. the program restarted). handlers: onFrame(jpeg), onState('connected'|'waiting'), onStructure,
+ * onThumb, onRaw ({width,height,rgba}) — onRaw only for sources allowed to send raw frames.
+ */
+function makePictureServer(port, label) {
+  let server = null, client = null;
+  const start = ({ onFrame = () => {}, onState = () => {}, onStructure = () => {}, onThumb = () => {}, onRaw = null } = {}) => {
+    if (server) return Promise.resolve({ status: 'already-listening', port });
+    const srv = net.createServer((socket) => {
+      if (socket.remoteAddress !== LOOPBACK && socket.remoteAddress !== `::ffff:${LOOPBACK}`) { socket.destroy(); return; }
+      if (client) client.destroy();
+      client = socket;
+      onState('connected');
+      const parser = new FrameParser(onFrame, onStructure, onThumb, onRaw);
+      socket.on('data', (chunk) => { if (!parser.push(chunk)) socket.destroy(); });
+      socket.on('error', () => socket.destroy());
+      socket.on('close', () => { if (client === socket) { client = null; onState('waiting'); } });
+      socket.setNoDelay(true);
+    });
+    srv.maxConnections = 2; // the active one plus a reconnecting program
+    return new Promise((resolve, reject) => {
+      srv.once('error', (err) => reject(new Error(`${label} 화면 받기(포트 ${port})를 열 수 없습니다: ${err.message}`)));
+      srv.listen(port, LOOPBACK, () => { server = srv; resolve({ status: 'listening', port }); });
+    });
+  };
+  const stop = () => {
+    if (!server) return { status: 'not-listening' };
+    if (client) { client.destroy(); client = null; }
+    server.close();
+    server = null;
+    return { status: 'stopped' };
+  };
+  return { start, stop };
+}
 
-/** Listen on 127.0.0.1:7421 for one TD connection at a time. onFrame(Buffer jpeg), onState('connected'|'waiting'), onStructure(snapshot). */
+const tdPicture = makePictureServer(PICTURE.port, 'TouchDesigner');
+/** Listen on 127.0.0.1:7421 for TD. onFrame(Buffer jpeg), onState('connected'|'waiting'), onStructure(snapshot), onThumb({path,jpeg}). */
 function startTdPicture(onFrame, onState = () => {}, onStructure = () => {}, onThumb = () => {}) {
-  if (pictureServer) return Promise.resolve({ status: 'already-listening', port: PICTURE.port });
-  const server = net.createServer((socket) => {
-    if (socket.remoteAddress !== LOOPBACK && socket.remoteAddress !== `::ffff:${LOOPBACK}`) { socket.destroy(); return; }
-    if (pictureClient) pictureClient.destroy(); // newest TD wins (e.g. TD restarted)
-    pictureClient = socket;
-    onState('connected');
-    const parser = new FrameParser(onFrame, onStructure, onThumb);
-    socket.on('data', (chunk) => { if (!parser.push(chunk)) socket.destroy(); });
-    socket.on('error', () => socket.destroy());
-    socket.on('close', () => { if (pictureClient === socket) { pictureClient = null; onState('waiting'); } });
-    socket.setNoDelay(true);
-  });
-  server.maxConnections = 2; // the active one plus a reconnecting TD
-  return new Promise((resolve, reject) => {
-    server.once('error', (err) => reject(new Error(`TouchDesigner 화면 받기(포트 ${PICTURE.port})를 열 수 없습니다: ${err.message}`)));
-    server.listen(PICTURE.port, LOOPBACK, () => { pictureServer = server; resolve({ status: 'listening', port: PICTURE.port }); });
-  });
+  return tdPicture.start({ onFrame, onState, onStructure, onThumb });
 }
+const stopTdPicture = () => tdPicture.stop();
 
-function stopTdPicture() {
-  if (!pictureServer) return { status: 'not-listening' };
-  if (pictureClient) { pictureClient.destroy(); pictureClient = null; }
-  pictureServer.close();
-  pictureServer = null;
-  return { status: 'stopped' };
+// Blender's real viewport picture (VISUAL-01, 2026-11-04): its own port, raw RGBA frames allowed.
+const BLENDER_PICTURE_PORT = 7422;
+const blenderPicture = makePictureServer(BLENDER_PICTURE_PORT, 'Blender');
+function startBlenderPicture(onRaw, onState = () => {}) {
+  return blenderPicture.start({ onRaw, onState, onFrame: () => {} });
 }
+const stopBlenderPicture = () => blenderPicture.stop();
 
 module.exports = {
   askLocalAI, sendOsc, streamMotion, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
-  startTdPicture, stopTdPicture, FrameParser, PICTURE, validateTdStructure,
+  startTdPicture, stopTdPicture, startBlenderPicture, stopBlenderPicture, FrameParser, PICTURE, validateTdStructure,
 };
 
 if (require.main === module) {

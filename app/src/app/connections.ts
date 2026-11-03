@@ -26,6 +26,10 @@ export interface CreativeConnections {
   /** JPEG 한 장(가장 최근 것만)이 올 때마다 부른다. */
   onTdFrame?(callback: (jpeg: Uint8Array) => void): () => void
   onTdPictureState?(callback: (state: 'connected' | 'waiting') => void): () => void
+  /** Blender 3D 뷰가 실제로 그린 화면(압축 없는 RGBA, 아래 줄부터, 가장 최근 것만). */
+  startBlenderPicture?(): Promise<{ status: 'listening' | 'already-listening'; port: number }>
+  stopBlenderPicture?(): Promise<{ status: 'stopped' | 'not-listening' }>
+  onBlenderFrame?(callback: (frame: { width: number; height: number; rgba: Uint8Array }) => void): () => void
   /** TD의 실제 생성 구조 스냅숏(읽기 전용, 바뀔 때만). 데스크톱이 모양을 검증해서 넘긴다. */
   onTdStructure?(callback: (structure: import('../loop/td-structure.ts').TdStructure) => void): () => void
   /** 그 구조 속 TOP 하나의 작은 그림(경로 + JPEG). */

@@ -26,7 +26,7 @@ const ENTRIES: Readonly<Record<ManualId, Readonly<ManualEntry>>> = Object.freeze
   overview: Object.freeze({
     id: 'overview',
     title: '개요',
-    body: '이 편집기는 노드 구조, 매개변수, AI 제안, 실험, 레이아웃을 한 화면에서 다루는 문서 편집 도구입니다. 결과 화면은 TouchDesigner가 실제로 그린 화면이 들어오면 그것을 보여 주고, 아직 없을 때만 임시 Mock 미리보기를 보여 줍니다(자체 오디오·엔진은 아직 없음). 조정할 매개변수는 사람이 먼저 고르고, AI 제안은 검토한 뒤에만 문서에 적용됩니다.',
+    body: '이 편집기는 노드 구조, 매개변수, AI 제안, 실험, 레이아웃을 한 화면에서 다루는 문서 편집 도구입니다. 결과 화면은 TouchDesigner·Blender가 실제로 그린 화면이 들어오면 그것을 보여 주고(둘 다 오면 앞에 둘 것을 고름), 아직 없을 때만 임시 Mock 미리보기를 보여 줍니다(자체 오디오·엔진은 아직 없음). 조정할 매개변수는 사람이 먼저 고르고, AI 제안은 검토한 뒤에만 문서에 적용됩니다.',
   }),
   result: Object.freeze({
     id: 'result',

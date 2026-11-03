@@ -508,7 +508,7 @@ test('Blender와 실시간으로 잇기: 우리 값은 set으로 보내 확인�
 test('TouchDesigner 실제 화면: 프레임이 오는 동안 MOCK을 덮고, MOCK 위 고르기를 막고, 끊기면 다시 기다린다 (VISUAL-01)', async ({ page }) => {
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' })
-  const status = stage.getByRole('status', { name: '외부 화면 상태' })
+  const status = stage.getByRole('status', { name: 'TouchDesigner 화면 상태' })
   // 연결 다리가 없는 브라우저: 임시 MOCK이라고 정직하게 말한다
   await expect(status).toHaveAttribute('data-status', 'unavailable')
 
@@ -654,4 +654,60 @@ test('Max와 실시간으로 잇기: TD·Blender와 따로 켜지고, 우리 값
   await page.waitForTimeout(300)
   expect(await osc()).toHaveLength(before)
   expect((await osc()).every((m) => m.target === 'max')).toBe(true) // TD로는 아무것도 안 나감
+})
+
+test('Blender 실제 화면: 압축 없는 RGBA를 바로 세워 보여 주고, TD와 둘 다 오면 앞에 둘 화면을 고른다 (VISUAL-01)', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __td?: (b: Uint8Array) => void; __bl?: (f: unknown) => void; creativeConnections: unknown }
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startTdPicture: () => Promise.resolve({ status: 'listening', port: 7421 }), stopTdPicture: () => Promise.resolve({ status: 'stopped' }),
+      onTdFrame: (cb: (b: Uint8Array) => void) => { w.__td = cb; return () => { w.__td = undefined } },
+      startBlenderPicture: () => Promise.resolve({ status: 'listening', port: 7422 }), stopBlenderPicture: () => Promise.resolve({ status: 'stopped' }),
+      onBlenderFrame: (cb: (f: unknown) => void) => { w.__bl = cb; return () => { w.__bl = undefined } },
+    })
+  })
+  await page.goto('/?start=example'); await page.waitForTimeout(600)
+  const stage = page.getByRole('region', { name: '결과 전용 화면' }), blender = page.getByTestId('blender-picture'), td = page.getByTestId('td-picture')
+  // Blender: 아래 절반 파랑·위 절반 빨강을 GPU 순서(아래 줄부터)로 보낸다 → 화면에서는 위가 빨강이어야 한다
+  const pumpBlender = (ms: number) => page.evaluate(async (ms) => {
+    const W = 64, H = 36, rgba = new Uint8Array(W * H * 4)
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4, top = y >= H / 2; rgba[i] = top ? 255 : 0; rgba[i + 2] = top ? 0 : 255; rgba[i + 3] = 255 }
+    const end = performance.now() + ms
+    while (performance.now() < end) { (globalThis as unknown as { __bl?: (f: unknown) => void }).__bl?.({ width: W, height: H, rgba }); await new Promise((r) => setTimeout(r, 66)) }
+  }, ms)
+  const p1 = pumpBlender(2500)
+  await expect(stage.getByRole('status', { name: 'Blender 화면 상태' })).toHaveAttribute('data-status', 'showing')
+  await expect(blender).toBeVisible()
+  await expect(blender).toHaveAttribute('data-frame-size', '64x36')
+  await expect(page.locator('.mock-badge')).toContainText('Blender 실제 화면')
+  const colorAt = (fy: number) => blender.evaluate((node, fy) => {
+    const el = node as unknown as { width: number; height: number; getContext(k: '2d'): { getImageData(x: number, y: number, w: number, h: number): { data: Uint8ClampedArray } } }
+    const d = el.getContext('2d').getImageData(el.width >> 1, Math.round(el.height * fy), 1, 1).data; return [d[0]!, d[2]!]
+  }, fy)
+  const top = await colorAt(0.4), bottom = await colorAt(0.6)
+  expect(top[0]).toBeGreaterThan(200); expect(top[1]).toBeLessThan(60)       // 위 = 빨강
+  expect(bottom[0]).toBeLessThan(60); expect(bottom[1]).toBeGreaterThan(200) // 아래 = 파랑
+  // 크기가 맞지 않는 프레임은 그리지 않는다
+  await page.evaluate(() => (globalThis as unknown as { __bl: (f: unknown) => void }).__bl({ width: 64, height: 36, rgba: new Uint8Array(10) }))
+  // TD도 오면: 고르는 단추가 생기고 기본은 TD가 앞
+  const pumpTd = page.evaluate(async () => {
+    type Canvas = { width: number; height: number; getContext(k: '2d'): { fillStyle: string; fillRect(x: number, y: number, w: number, h: number): void }; toBlob(cb: (b: Blob | null) => void, type: string, q: number): void }
+    const c = (globalThis as unknown as { document: { createElement(t: 'canvas'): Canvas } }).document.createElement('canvas'); c.width = 64; c.height = 36
+    const g = c.getContext('2d'); g.fillStyle = '#00ff00'; g.fillRect(0, 0, 64, 36)
+    const bytes = new Uint8Array(await (await new Promise<Blob>((ok) => c.toBlob((b: Blob | null) => ok(b!), 'image/jpeg', 0.8))).arrayBuffer())
+    const end = performance.now() + 2000
+    while (performance.now() < end) { (globalThis as unknown as { __td?: (b: Uint8Array) => void }).__td?.(bytes); await new Promise((r) => setTimeout(r, 33)) }
+  })
+  const sw = page.getByRole('navigation', { name: '앞에 보일 외부 화면' })
+  await expect(sw).toBeVisible()
+  await expect(td).toBeVisible(); await expect(blender).toBeHidden()
+  await sw.getByRole('button', { name: 'Blender' }).click()
+  await expect(blender).toBeVisible(); await expect(td).toBeHidden()
+  await expect(page.locator('.mock-badge')).toContainText('Blender 실제 화면')
+  await page.screenshot({ path: 'test-results/blender-picture.png' })
+  await Promise.all([p1, pumpTd])
+  await expect(stage.getByRole('status', { name: 'TouchDesigner 화면 상태' })).toHaveAttribute('data-status', 'waiting', { timeout: 4000 })
+  await expect(sw).toHaveCount(0)
 })

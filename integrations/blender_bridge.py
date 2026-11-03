@@ -17,13 +17,24 @@ so scale 0.5..2.5) or the 'cw_amount' custom property -- and not by a 'set' the
 bridge itself just applied, it pushes {"value": v} to 127.0.0.1:7412, where the
 app listens while "Blender 잇기 시작" is on. Values the app sent are never echoed
 back. A scale outside 0.5..2.5 is ignored (never clamped) and left as you set it.
+
+Real picture (VISUAL-01, 2026-11-04, interactive Blender only): while the app is running, the bridge
+draws the first 3D viewport into an offscreen buffer (about 480 px wide, viewport aspect, color
+managed) up to 15 times a second and sends it uncompressed over TCP to 127.0.0.1:7422
+('CWR1' + length + uint16 width + uint16 height + RGBA rows, bottom-up). No files are written. If the
+app is not running it retries once a second; if the app is slow, frames are skipped, never queued.
+ASSUMPTION (no Blender in the cloud sandbox): gpu.types.Buffer exposes the buffer protocol
+(memoryview); otherwise a slow fallback converts it. draw_view3d follows Blender's own gpu example.
 '''
 import argparse
 import atexit
 import json
+import select
 import socket
+import struct
 import sys
 import time
+from array import array
 
 import bpy
 
@@ -119,6 +130,131 @@ def handle_packet(data, applied=None):
         return {'requestId': request_id, 'ok': False, 'error': 'internal bridge error'}
 
 
+PICTURE_PORT = 7422
+PICTURE_WIDTH = 480
+PICTURE_FPS = 15
+
+
+def rgba_bytes(buf, pixels):
+    '''GPU buffer -> RGBA8 bytes. Fast path: buffer protocol; fallback: element list (slow but correct).'''
+    try:
+        raw = bytes(memoryview(buf).cast('B'))
+    except TypeError:
+        raw = None
+    if raw is not None and len(raw) == pixels * 4:
+        return raw  # already 8-bit
+    values = array('f', raw) if raw is not None and len(raw) == pixels * 16 else array('f', (float(v) for v in buf.to_list()))
+    if len(values) != pixels * 4:
+        raise BridgeError('unexpected viewport buffer size')
+    return bytes(min(255, max(0, int(v * 255.0 + 0.5))) for v in values)
+
+
+class PictureSender:
+    '''Sends the first 3D viewport to the app. Lives inside a draw handler; never blocks Blender.'''
+
+    def __init__(self):
+        self.sock = None
+        self.connected = False
+        self.pending = b''
+        self.next_try = 0.0
+        self.last = 0.0
+        self.offscreen = None
+        self.size = (0, 0)
+        self.handle = None
+
+    def install(self):
+        self.handle = bpy.types.SpaceView3D.draw_handler_add(self.draw, (), 'WINDOW', 'POST_PIXEL')
+
+    def drop(self):
+        try:
+            if self.sock is not None:
+                self.sock.close()
+        except OSError:
+            pass
+        self.sock, self.connected, self.pending = None, False, b''
+
+    def close(self):
+        self.drop()
+        if self.handle is not None:
+            bpy.types.SpaceView3D.draw_handler_remove(self.handle, 'WINDOW')
+            self.handle = None
+        if self.offscreen is not None:
+            self.offscreen.free()
+            self.offscreen = None
+
+    def ready(self, now):
+        '''True when connected and nothing is still waiting to go out.'''
+        if self.sock is None:
+            if now < self.next_try:
+                return False
+            self.next_try = now + 1.0
+            self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            self.sock.setblocking(False)
+            self.sock.connect_ex((HOST, PICTURE_PORT))
+            return False
+        if not self.connected:
+            _, writable, _ = select.select([], [self.sock], [], 0)
+            if not writable:
+                return False
+            if self.sock.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR) != 0:
+                self.drop()
+                return False
+            self.connected = True
+        try:
+            if self.pending:
+                sent = self.sock.send(self.pending)
+                self.pending = self.pending[sent:]
+        except (BlockingIOError, InterruptedError):
+            return False
+        except OSError:
+            self.drop()
+            return False
+        return not self.pending
+
+    def send_frame(self, width, height, rgba):
+        body = struct.pack('>HH', width, height) + rgba
+        message = b'CWR1' + struct.pack('>I', len(body)) + body
+        try:
+            sent = self.sock.send(message)
+            self.pending = message[sent:]
+        except (BlockingIOError, InterruptedError):
+            self.pending = message
+        except OSError:
+            self.drop()
+
+    def draw(self):
+        now = time.monotonic()
+        if now - self.last < 1.0 / PICTURE_FPS:
+            return  # also keeps only the first 3D view per frame
+        if not self.ready(now):
+            return
+        context = bpy.context
+        region, view = context.region, context.region_data
+        if region is None or view is None or region.width < 16 or region.height < 16:
+            return
+        import gpu
+        width = PICTURE_WIDTH
+        height = max(16, min(1280, round(width * region.height / region.width)))
+        if self.size != (width, height):
+            if self.offscreen is not None:
+                self.offscreen.free()
+            self.offscreen = gpu.types.GPUOffScreen(width, height)
+            self.size = (width, height)
+        self.last = now
+        self.offscreen.draw_view3d(context.scene, context.view_layer, context.space_data, region,
+                                   view.view_matrix, view.window_matrix, do_color_management=True)
+        self.send_frame(width, height, rgba_bytes(self.offscreen.texture_color.read(), width * height))
+
+    def keep_drawing(self):
+        '''Blender redraws only on change; while the app is connected, ask the 3D views to redraw.'''
+        if not self.connected:
+            return
+        screen = getattr(bpy.context, 'screen', None)
+        for area in (screen.areas if screen is not None else []):
+            if area.type == 'VIEW_3D':
+                area.tag_redraw()
+
+
 class Bridge:
     def __init__(self):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -130,6 +266,7 @@ class Bridge:
             self.sock.close()
             raise
         self.last_known = 0.0  # create_probe applies 0.0
+        self.picture = None  # PictureSender, interactive Blender only
 
     def push_if_changed(self):
         '''Send cw_amount to the app if it changed inside Blender (not by our own set).
@@ -176,9 +313,14 @@ class Bridge:
             except OSError:
                 pass  # requester gone; UDP is best-effort
         self.push_if_changed()
+        if self.picture is not None:
+            self.picture.keep_drawing()
         return TICK_SECONDS
 
     def close(self):
+        if self.picture is not None:
+            self.picture.close()
+            self.picture = None
         if self.sock is not None:
             self.sock.close()
             self.sock = None
@@ -216,6 +358,8 @@ def main():
         finally:
             bridge.close()
     else:
+        bridge.picture = PictureSender()
+        bridge.picture.install()
         atexit.register(bridge.close)
         bpy.app.timers.register(bridge.tick, first_interval=TICK_SECONDS)
 

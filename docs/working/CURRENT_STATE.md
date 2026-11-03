@@ -1,5 +1,11 @@
 # CURRENT STATE — 반드시 유지하는 단일 상태 파일
 
+## 최신 — 2026-11-04 VISUAL-01: Blender의 실제 화면도 결과 화면에 (Claude, `claude/loop-b`, 자율 진행)
+- 사용자 목표 "TD·Blender 같은 외부 프로그램을 결합해 만든 최종 결과물을 화면에". TD에 이어 Blender 3D 뷰의 실제 그림을 TCP 7422로(압축 없는 RGBA, 초당 ≤15, 파일 안 씀). 앱은 TD·Blender 중 오는 것을 MOCK 대신 보여 주고, 둘 다 오면 앞에 둘 화면을 고른다.
+- 코드: `desktop/connections.cjs`(그림 서버 공통 `makePictureServer`, `CWR1`), `main.cjs`(공통 `latestOnly` 전달기), `preload.cjs`, `app/src/app/external-picture.tsx`(TD·Blender 공통 층, 옛 `td-picture.tsx` 대체), `picture-names.ts`, `App.tsx`, `integrations/blender_bridge.py`(`PictureSender`).
+- 검증: 단위 389 · e2e 35(+1) · 데스크톱 19(+2) · 가짜 bpy/gpu ↔ 실제 Node 서버 · 린트 새 경고 0 · 스크린샷(위아래 바로 섬, 두 상태 줄, 고르기 단추).
+- 안 된 것: 실제 Blender 미확인(버퍼 변환·draw_view3d ASSUMPTION). "결합"은 지금 앞에 둘 것 고르기까지 — 실제 합성(겹치기·섞기)은 아직.
+
 ## 최신 — 2026-11-04 외부 연결 4단계: Max와 양방향 + 잇기 공통 로직 결함 3개 수정 (Claude, `claude/loop-b`, 자율 진행)
 - Max: 패치에 `from_max` 숫자 상자 추가, `max_receiver.js`가 그 값을 `127.0.0.1:7413`으로 전송, 앱 "Max 잇기 시작/멈추기". 데스크톱은 TD·Max 수신을 공통 `makeOscLink`로 정리. 실제 Max 미확인(가짜 `max-api`로 실제 스크립트 ↔ 실제 수신기 왕복 확인).
 - **발견·수정한 결함(TD·Blender·Max 잇기 모두 해당)**: (1) 상관없는 다시 그리기(노드 클릭 등)마다 같은 값을 다시 보냄 → 받은 값을 상대에게 되돌려 보내는 메아리 발생, (2) 빠르게 끌 때 마지막 값이 초당 제한에 걸려 버려짐 → 상대가 옛 값에 머묾, (3) 지금 값과 같은 값을 받으면 "한 번 건너뛰기"가 남아 다음 진짜 변경을 삼킴. "실제로 바뀐 값만 보내기 + 받은 값은 이미 맞춰진 값으로 기억 + 제한에 걸리면 잠시 뒤 최신 값 전송"으로 수정. 시험 4개(`use-external-link.test.tsx`)가 옛 코드에서 3개 실패·새 코드에서 모두 통과함을 확인.

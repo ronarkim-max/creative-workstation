@@ -210,3 +210,25 @@ test('Max link: same rules as TD on its own port 7413, independent of the TD lin
   assert.equal(adapters.stopMaxLink().status,'stopped');assert.equal(adapters.stopMaxLink().status,'not-listening');
   adapters.stopTdLink();
 });
+const rawFrame=(w,h,fill=9)=>{const b=Buffer.alloc(4+w*h*4,fill);b.writeUInt16BE(w,0);b.writeUInt16BE(h,2);return framedAs('CWR1',b);};
+test('Blender raw frames: only on a raw-allowed source, exact size checked from the header, never on the TD source',()=>{
+  const got=[];const p=new adapters.FrameParser(()=>{},()=>{},()=>{},f=>got.push([f.width,f.height,f.rgba.length]));
+  const a=rawFrame(32,18);
+  for(let i=0;i<a.length;i+=1000)assert.equal(p.push(a.subarray(i,i+1000)),true);
+  assert.deepEqual(got,[[32,18,32*18*4]]);
+  assert.equal(new adapters.FrameParser(()=>{},()=>{},()=>{}).push(rawFrame(32,18)),false); // TD source: not allowed
+  const lie=rawFrame(32,18);lie.writeUInt32BE(4+32*18*4+4,4);                               // length disagrees with w*h*4
+  assert.equal(new adapters.FrameParser(()=>{},()=>{},()=>{},()=>{}).push(lie.subarray(0,20)),false); // refused from the header alone
+  assert.equal(new adapters.FrameParser(()=>{},()=>{},()=>{},()=>{}).push(rawFrame(8,8)),false);    // too small
+});
+test('Blender picture server: real TCP on 7422, independent of the TD picture server',async()=>{
+  const net=require('node:net');const raws=[],tds=[];
+  assert.equal((await adapters.startBlenderPicture(f=>raws.push(f.width+'x'+f.height))).status,'listening');
+  assert.equal((await adapters.startTdPicture(f=>tds.push(f.length))).status,'listening');
+  const s=await new Promise(ok=>{const c=net.connect(7422,'127.0.0.1',()=>ok(c));});
+  s.write(rawFrame(480,270));await new Promise(r=>setTimeout(r,150));
+  assert.deepEqual(raws,['480x270']);assert.deepEqual(tds,[]);
+  const closed=new Promise(r=>s.on('close',r));
+  assert.equal(adapters.stopBlenderPicture().status,'stopped');await closed;
+  assert.equal(adapters.stopTdPicture().status,'stopped');
+});

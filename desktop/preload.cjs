@@ -46,6 +46,14 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
     ipcRenderer.on('cw:td-thumb', handler);
     return () => ipcRenderer.removeListener('cw:td-thumb', handler);
   },
+  // Blender's real viewport picture: raw RGBA frames {width, height, rgba}, newest only.
+  startBlenderPicture: () => ipcRenderer.invoke('cw:blender-picture-start'),
+  stopBlenderPicture: () => ipcRenderer.invoke('cw:blender-picture-stop'),
+  onBlenderFrame: callback => {
+    const handler = (_event, frame) => callback(frame);
+    ipcRenderer.on('cw:blender-frame', handler);
+    return () => ipcRenderer.removeListener('cw:blender-frame', handler);
+  },
   onTdPictureState: callback => {
     const handler = (_event, state) => callback(state);
     ipcRenderer.on('cw:td-picture-state', handler);

@@ -115,26 +115,34 @@ ipcMain.handle('cw:blender-link-stop', (event) => {
   return connections.stopBlenderLink();
 });
 
-// TD picture (VISUAL-01): forward only the newest frame, at most ~30 per second, so a fast TD can never
-// flood the renderer; older undelivered frames are simply replaced.
-const PICTURE_MIN_INTERVAL_MS = 1000 / 30;
-let pictureTimer = null;
-function stopPictureForwarding() { if (pictureTimer) { clearTimeout(pictureTimer); pictureTimer = null; } }
+// External pictures (VISUAL-01): forward only the newest frame, at most `perSecond`, so a fast program can
+// never flood the renderer; older undelivered frames are simply replaced.
+function latestOnly(sender, channel, perSecond) {
+  const minGap = 1000 / perSecond;
+  let latest = null, lastSent = 0, timer = null;
+  const flush = () => {
+    timer = null;
+    if (latest === null || sender.isDestroyed()) return;
+    sender.send(channel, latest);
+    latest = null; lastSent = Date.now();
+  };
+  return {
+    offer(payload) { latest = payload; if (!timer) timer = setTimeout(flush, Math.max(0, minGap - (Date.now() - lastSent))); },
+    stop() { if (timer) { clearTimeout(timer); timer = null; } latest = null; },
+  };
+}
+const forwarders = new Map(); // channel -> latestOnly
+function stopPictureForwarding(channel) {
+  for (const [key, f] of forwarders) if (!channel || key === channel) { f.stop(); forwarders.delete(key); }
+}
 ipcMain.handle('cw:td-picture-start', (event) => {
   assertTrustedFrame(event);
   const sender = event.sender;
-  let latest = null, lastSent = 0;
-  const flush = () => {
-    pictureTimer = null;
-    if (!latest || sender.isDestroyed()) return;
-    sender.send('cw:td-frame', latest);
-    latest = null; lastSent = Date.now();
-  };
+  stopPictureForwarding('cw:td-frame');
+  const frames = latestOnly(sender, 'cw:td-frame', 30);
+  forwarders.set('cw:td-frame', frames);
   return connections.startTdPicture(
-    (jpeg) => {
-      latest = new Uint8Array(jpeg.buffer, jpeg.byteOffset, jpeg.byteLength);
-      if (!pictureTimer) pictureTimer = setTimeout(flush, Math.max(0, PICTURE_MIN_INTERVAL_MS - (Date.now() - lastSent)));
-    },
+    (jpeg) => frames.offer(new Uint8Array(jpeg.buffer, jpeg.byteOffset, jpeg.byteLength)),
     (state) => { if (!sender.isDestroyed()) sender.send('cw:td-picture-state', state); },
     (structure) => { if (!sender.isDestroyed()) sender.send('cw:td-structure', structure); }, // already validated; TD sends only on change
     (thumb) => { if (!sender.isDestroyed()) sender.send('cw:td-thumb', { path: thumb.path, jpeg: new Uint8Array(thumb.jpeg.buffer, thumb.jpeg.byteOffset, thumb.jpeg.byteLength) }); }, // TD caps these at 8/s
@@ -142,8 +150,24 @@ ipcMain.handle('cw:td-picture-start', (event) => {
 });
 ipcMain.handle('cw:td-picture-stop', (event) => {
   assertTrustedFrame(event);
-  stopPictureForwarding();
+  stopPictureForwarding('cw:td-frame');
   return connections.stopTdPicture();
+});
+ipcMain.handle('cw:blender-picture-start', (event) => {
+  assertTrustedFrame(event);
+  const sender = event.sender;
+  stopPictureForwarding('cw:blender-frame');
+  const frames = latestOnly(sender, 'cw:blender-frame', 15); // raw RGBA is heavier than JPEG
+  forwarders.set('cw:blender-frame', frames);
+  return connections.startBlenderPicture(
+    (raw) => frames.offer({ width: raw.width, height: raw.height, rgba: new Uint8Array(raw.rgba.buffer, raw.rgba.byteOffset, raw.rgba.byteLength) }),
+    (state) => { if (!sender.isDestroyed()) sender.send('cw:blender-picture-state', state); },
+  );
+});
+ipcMain.handle('cw:blender-picture-stop', (event) => {
+  assertTrustedFrame(event);
+  stopPictureForwarding('cw:blender-frame');
+  return connections.stopBlenderPicture();
 });
 
 function createWindow() {
@@ -189,7 +213,7 @@ if (!app.requestSingleInstanceLock()) {
     mainWindow.focus();
   });
 
-  app.on('will-quit', () => { connections.closeMotionStream(); connections.stopTdLink(); connections.stopMaxLink(); connections.stopBlenderLink(); stopPictureForwarding(); connections.stopTdPicture(); });
+  app.on('will-quit', () => { connections.closeMotionStream(); connections.stopTdLink(); connections.stopMaxLink(); connections.stopBlenderLink(); stopPictureForwarding(); connections.stopTdPicture(); connections.stopBlenderPicture(); });
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();

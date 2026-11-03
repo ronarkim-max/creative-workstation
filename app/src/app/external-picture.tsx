@@ -1,0 +1,115 @@
+import { useEffect, useRef, useState } from 'react'
+import { PictureMonitor } from '../loop/picture-monitor.ts'
+import { tdStructureStore, tdThumbStore } from '../loop/td-structure.ts'
+import { PICTURE_NAMES, type PictureKey } from './picture-names.ts'
+import './connections.ts'
+
+type Status = 'unavailable' | 'starting' | 'waiting' | 'showing' | 'failed'
+
+interface Source {
+  key: PictureKey
+  port: number
+  start?: () => Promise<unknown>
+  stop?: () => Promise<unknown>
+  /** 프레임마다 decoded(그림)을, 풀 수 없으면 failed()를 부른다. 구독 해제 함수를 돌려준다. */
+  listen?: (decoded: (bmp: ImageBitmap) => void, failed: () => void, busy: () => boolean) => () => void
+  /** 그림 말고 같이 받는 것(TD 구조·단계별 그림). */
+  extra?: () => () => void
+}
+
+function sourceFor(key: PictureKey): Source {
+  const b = window.creativeConnections
+  if (key === 'td') return {
+    key, port: 7421, start: b?.startTdPicture, stop: b?.stopTdPicture,
+    listen: b?.onTdFrame ? (decoded, failed, busy) => b.onTdFrame!((jpeg) => {
+      if (busy()) return
+      createImageBitmap(new Blob([new Uint8Array(jpeg)], { type: 'image/jpeg' })).then(decoded, failed)
+    }) : undefined,
+    extra: () => {
+      const offStructure = b?.onTdStructure?.((structure) => tdStructureStore.set(structure))
+      const offThumb = b?.onTdThumb?.((t) => tdThumbStore.set(t.path, t.jpeg))
+      return () => { offStructure?.(); offThumb?.() }
+    },
+  }
+  return {
+    key, port: 7422, start: b?.startBlenderPicture, stop: b?.stopBlenderPicture,
+    listen: b?.onBlenderFrame ? (decoded, failed, busy) => b.onBlenderFrame!((frame) => {
+      if (busy()) return
+      const { width, height, rgba } = frame
+      if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || rgba.byteLength !== width * height * 4) { failed(); return }
+      // Blender(GPU)는 아래 줄부터 보내므로 뒤집어서 바로 세운다.
+      createImageBitmap(new ImageData(new Uint8ClampedArray(rgba), width, height), { imageOrientation: 'flipY' }).then(decoded, failed)
+    }) : undefined,
+  }
+}
+
+/**
+ * 외부 프로그램이 실제로 그린 화면을 결과 화면에 띄운다 (VISUAL-01, 2026-11-04). TouchDesigner(JPEG, 7421)와
+ * Blender(압축 없는 RGBA, 7422)가 같은 모양을 쓴다.
+ *
+ * 독립 실행 프로그램이면 켜질 때 바로 기다린다(ASSUMPTION AUTO-PIC: 따로 켜는 단계 없음, 루프백만).
+ * 프레임이 오는 동안 이 그림이 MOCK을 덮고(front일 때), 끊기면(1.5초) 다시 기다린다. 그림 풀기가 앞 장보다
+ * 늦으면 새 장은 버린다(쌓지 않음).
+ */
+export function ExternalPictureLayer({ which, front, onShowing }: { which: PictureKey; front: boolean; onShowing?: (key: PictureKey, showing: boolean) => void }) {
+  const [source] = useState(() => sourceFor(which))
+  const name = PICTURE_NAMES[which]
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const [status, setStatus] = useState<Status>(source.start && source.listen ? 'starting' : 'unavailable')
+  const [fps, setFps] = useState(0)
+  const [error, setError] = useState('')
+  const report = useRef(onShowing)
+  useEffect(() => { report.current = onShowing }, [onShowing])
+
+  useEffect(() => {
+    if (!source.start || !source.listen || !source.stop) return
+    let alive = true, decoding = false
+    const monitor = new PictureMonitor()
+    const draw = (bmp: ImageBitmap) => {
+      const el = canvas.current; if (!el) return
+      const r = el.getBoundingClientRect(), dpr = window.devicePixelRatio || 1
+      const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr))
+      if (el.width !== w || el.height !== h) { el.width = w; el.height = h }
+      const ctx = el.getContext('2d'); if (!ctx) return
+      ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h)
+      const s = Math.min(w / bmp.width, h / bmp.height), dw = bmp.width * s, dh = bmp.height * s // 비율 유지, 잘라내지 않음
+      ctx.drawImage(bmp, (w - dw) / 2, (h - dh) / 2, dw, dh)
+      el.dataset.frameSize = `${bmp.width}x${bmp.height}`
+    }
+    const off = source.listen(
+      (bmp) => { decoding = false; if (alive) { draw(bmp); monitor.frame() } bmp.close() },
+      () => { decoding = false; monitor.failed() },
+      () => { if (decoding) return true; decoding = true; return false },
+    )
+    const offExtra = source.extra?.()
+    source.start()
+      .then(() => { if (alive) setStatus('waiting') })
+      .catch((e: unknown) => { if (alive) { setStatus('failed'); setError(e instanceof Error ? e.message : '알 수 없는 오류') } })
+    let wasShowing = false
+    const timer = window.setInterval(() => {
+      const showing = monitor.showing()
+      setFps(monitor.fps())
+      setStatus((s) => (s === 'failed' || s === 'starting' ? s : showing ? 'showing' : 'waiting'))
+      if (showing !== wasShowing) { wasShowing = showing; report.current?.(which, showing) }
+    }, 250)
+    return () => {
+      alive = false; off(); offExtra?.(); window.clearInterval(timer)
+      if (wasShowing) report.current?.(which, false)
+      void source.stop?.()
+    }
+  }, [source, which])
+
+  const showing = status === 'showing'
+  // Blender는 기다리는 중·없음일 때 조용히(TD 상태 한 줄만 보이도록), 보이거나 실패할 때만 알린다.
+  const quiet = which === 'blender' && (status === 'unavailable' || status === 'waiting' || status === 'starting')
+  return <>
+    <canvas ref={canvas} className="td-picture" hidden={!(showing && front)} data-testid={`${which}-picture`} data-fps={fps} role="img" aria-label={`${name} 실제 화면`} />
+    {!quiet && <small className={`td-picture-status ext-${which}`} role="status" aria-label={`${name} 화면 상태`} data-status={status}>
+      {status === 'showing' && `${name} 실제 화면 · 초당 ${fps}장${front ? '' : ' · 뒤에 있음'}`}
+      {status === 'waiting' && `${name} 화면 기다리는 중(127.0.0.1:${source.port}) · 지금 보이는 건 임시 MOCK`}
+      {status === 'starting' && `${name} 화면 받기 준비 중…`}
+      {status === 'failed' && `${name} 화면을 받을 수 없어요 · ${error}`}
+      {status === 'unavailable' && `임시 MOCK 화면 · ${name} 실제 화면은 독립 실행 프로그램에서 보여요`}
+    </small>}
+  </>
+}
