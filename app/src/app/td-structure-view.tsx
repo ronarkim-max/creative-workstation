@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { ReactFlow, Handle, Position, Controls, type Node, type NodeProps, type Edge } from '@xyflow/react'
+import { ReactFlow, Handle, Position, Controls, type Node, type NodeProps, type Edge, type ReactFlowInstance } from '@xyflow/react'
 import { tearExternal, type ExternalItem } from '../loop/external-fragment.ts'
 import { branchFrom, editExternalValue, externalHistory } from './external-edits.ts'
 import type { TdPar } from '../loop/td-structure.ts'
@@ -127,6 +127,7 @@ export function TdStructureView({ source = 'td', onTear }: { source?: StructureS
   const store = structureStores[source], text = SOURCE_TEXT[source]
   const snap = useSyncExternalStore(store.subscribe, store.get)
   const container = useRef<HTMLDivElement>(null), [ready, setReady] = useState(false)
+  const flow = useRef<ReactFlowInstance<TdNode> | null>(null), userMoved = useRef(false)
   const [selected, setSelected] = useState<string | null>(null)
   const [include, setInclude] = useState<string[]>([])
   const [tearNote, setTearNote] = useState('')
@@ -134,7 +135,8 @@ export function TdStructureView({ source = 'td', onTear }: { source?: StructureS
   const pick = (id: string | null) => { setSelected(id); setInclude([]); setTearNote(''); setEditNote('') }
   useEffect(() => {
     const el = container.current; if (!el) return
-    const measure = () => { if (el.clientWidth > 0 && el.clientHeight > 0) setReady(true) }
+    // 패널 크기가 바뀌면(사람이 칸을 넓히거나 보기를 바꾸면) 구조를 다시 화면에 맞춘다. 직접 확대/이동한 뒤에는 그대로 둔다.
+    const measure = () => { if (el.clientWidth > 0 && el.clientHeight > 0) { setReady(true); if (!userMoved.current) flow.current?.fitView({ padding: 0.08 }) } }
     measure(); const observer = new ResizeObserver(measure); observer.observe(el)
     return () => observer.disconnect()
   }, [])
@@ -151,7 +153,7 @@ export function TdStructureView({ source = 'td', onTear }: { source?: StructureS
     <div className="td-structure-row">
     <div ref={container} className="structure-canvas" data-testid={`${source}-structure-canvas`} data-op-count={nodes.length}>
       {ready && <ReactFlow<TdNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.1} maxZoom={2.5} colorMode="dark" nodesDraggable={false} nodesConnectable={false} deleteKeyCode={null}
-        onNodeClick={(_, n) => pick(n.id)} onPaneClick={() => pick(null)}><Controls showInteractive={false} /></ReactFlow>}
+        onNodeClick={(_, n) => pick(n.id)} onPaneClick={() => pick(null)} onInit={(i) => { flow.current = i }} onMoveStart={(e) => { if (e) userMoved.current = true }}><Controls showInteractive={false} /></ReactFlow>}
     </div>
     {op ? <div className="td-params" aria-label={`${op.name} 매개변수`}>
       <strong>{op.path}</strong> <small>{op.family} · {op.type}{source === 'td' ? ' · 기본값에서 바뀐 것만 · 숫자·켜기/끄기는 바로 바꿀 수 있어요' : ' · 사용자 속성·모디파이어의 숫자·켜기/끄기는 바로 바꿀 수 있어요'}</small>
