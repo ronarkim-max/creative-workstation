@@ -127,3 +127,32 @@ export function PlugPanel({ store, onError }: { store: DocumentStore; onError: (
     })}
   </aside>
 }
+
+/** 처음 켜면 보이는 시작 카드: 구조부터 랜덤 생성 / 추천(규칙 기반, 실제 AI 아님) / 다시 굴리기 / 일부만 다시. */
+export function StartCard({ candidate, parts, onRandom, onRecommend, onReroll, onExample, onClose }: {
+  candidate: { title: string; why: string } | null
+  parts: readonly { id: string; label: string }[]
+  onRandom: () => void
+  onRecommend: () => void
+  onReroll: (parts: string[]) => void
+  onExample: () => void
+  onClose: () => void
+}) {
+  const [picked, setPicked] = useState<string[]>([])
+  return <section className="start-card" aria-label="시작" onContextMenu={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}>
+    <header><strong>무엇으로 시작할까요?</strong><button aria-label="시작 카드 닫기" title="닫기 (Esc)" onClick={onClose}>×</button></header>
+    {candidate ? <p className="start-why"><b>{candidate.title}</b><br /><span className="muted">{candidate.why}</span></p> : <p className="muted">지금 결과는 예제 작품이에요.</p>}
+    <div className="start-actions">
+      <button onClick={onRandom}>구조부터 랜덤 생성</button>
+      <button onClick={onRecommend} title="규칙 기반 추천 · 실제 AI 아님">추천 받기</button>
+    </div>
+    {candidate && <>
+      <div className="start-actions"><button onClick={() => onReroll(parts.map((p) => p.id))}>다시 굴리기</button></div>
+      <fieldset className="start-parts"><legend>일부만 다시</legend>
+        {parts.map((p) => <label key={p.id}><input type="checkbox" checked={picked.includes(p.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, p.id] : picked.filter((x) => x !== p.id))} />{p.label}</label>)}
+        <button disabled={!picked.length} onClick={() => onReroll(picked)}>고른 것만 다시</button>
+      </fieldset>
+    </>}
+    <div className="start-actions end"><button onClick={onExample}>예제로</button><button className="primary" onClick={onClose}>이걸로 시작</button></div>
+  </section>
+}

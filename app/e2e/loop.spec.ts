@@ -174,3 +174,31 @@ test('잡은 순간에서 "여기서부터 다시"를 하면 새 버전이 그 �
   await expect(page.getByRole('menuitemradio', { name: /다시:/ })).toBeVisible()
   await expect(page.getByRole('menuitemradio', { name: '원래 작품' })).toHaveAttribute('aria-checked', 'true')
 })
+
+test('처음 켜면 시작 카드: 구조부터 랜덤 생성·다시 굴리기·일부만 다시·추천(규칙 기반)·이걸로 시작', async ({ page }) => {
+  await page.goto('/')
+  const card = page.getByRole('region', { name: '시작' })
+  await expect(card).toBeVisible()
+  await card.getByRole('button', { name: '구조부터 랜덤 생성' }).click()
+  await expect(card).toContainText('취향으로 거르지 않아요')
+  const speed1 = await page.getByTestId('clean-result-canvas').getAttribute('data-speed')
+  let changed = false
+  for (let i = 0; i < 5 && !changed; i++) {
+    await card.getByRole('button', { name: '다시 굴리기' }).click()
+    changed = (await page.getByTestId('clean-result-canvas').getAttribute('data-speed')) !== speed1
+  }
+  expect(changed).toBe(true)
+  // 일부만 다시: 소리만 → 입자 속도는 그대로
+  const before = await page.getByTestId('clean-result-canvas').getAttribute('data-speed')
+  await card.getByRole('checkbox', { name: '소리' }).check()
+  await card.getByRole('button', { name: '고른 것만 다시' }).click()
+  await expect(page.getByTestId('clean-result-canvas')).toHaveAttribute('data-speed', before ?? '')
+  await card.getByRole('button', { name: '추천 받기' }).click()
+  await expect(card).toContainText('실제 AI 아님')
+  await page.screenshot({ path: 'test-results/loop-start.png' })
+  await card.getByRole('button', { name: '이걸로 시작' }).click()
+  await expect(card).toBeHidden()
+  // 랜덤으로 만든 구조도 구조 화면에서 그대로 편집할 수 있다
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await expect(page.locator('.react-flow__node').first()).toBeVisible()
+})

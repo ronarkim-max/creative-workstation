@@ -21,7 +21,9 @@ import type { PanelId } from './dock-model.ts'
 import { TraceRecorder } from '../loop/trace.ts'
 import { CAPTURE_LENGTHS, autoName, downsample, measureTraits, recordFrames, recordFromWindow, type CaptureLength } from '../loop/capture.ts'
 import type { LibraryItem } from '../loop/library.ts'
-import { LIBRARY_DRAG_TYPE, LibraryDrawer, PlugPanel, Toast } from './loop-ui.tsx'
+import { LIBRARY_DRAG_TYPE, LibraryDrawer, PlugPanel, StartCard, Toast } from './loop-ui.tsx'
+import { PARTS, randomProject, recommend, type Part } from '../loop/start.ts'
+import { createSeedProject as exampleProject } from '../model/seed.ts'
 import { buildMotionPlug } from '../loop/fragment.ts'
 import { versionFromCapture, type Version } from '../loop/branch.ts'
 import { readCaptureLength, useLibrary, writeCaptureLength } from './library-hooks.ts'
@@ -105,6 +107,25 @@ function WorkspaceApp() {
     } catch (e) { if (isCurrent()) setError(e instanceof Error ? e.message : '파일을 열 수 없습니다.') }
   }
   const [dropping, setDropping] = useState(false)
+  const [startOpen, setStartOpen] = useState(true)
+  const [candidate, setCandidate] = useState<{ title: string; why: string } | null>(null)
+  const newSeed = () => Math.floor(Math.random() * 1e9)
+  /** 시작 카드에서 만든 작품으로 바꾼다. 결과는 바로 새 구조로 흐른다. */
+  const replaceWork = (project: Parameters<typeof createDocumentStore>[0]) => {
+    if (store.getSnapshot().gesture) { setError('조절을 끝낸 뒤 바꿔 주세요.'); return null }
+    const next = createDocumentStore(project)
+    setOriginal(next); setExperiment(null); setVersions([]); setVersionId(null); setSideBySide(false); setMode('a'); workspace.setSelection([]); setGeneration(g => g + 1)
+    return next
+  }
+  const startRandom = () => { if (replaceWork(randomProject(newSeed()))) setCandidate({ title: '구조부터 랜덤 생성', why: '변환 단계·지연·쓰는 매체까지 무작위로 바꿨어요. 취향으로 거르지 않아요.' }) }
+  const startRecommend = () => {
+    const rec = recommend(newSeed(), undefined, library.state.items.map(i => i.id))
+    const next = replaceWork(rec.project); if (!next) return
+    const item = rec.plugItemId ? library.state.items.find(i => i.id === rec.plugItemId) : undefined
+    if (item) { const plan = buildMotionPlug(next.getSnapshot().document, item, { fragment: `frag-${crypto.randomUUID()}`, shape: `shape-${crypto.randomUUID()}`, edge: `edge-${crypto.randomUUID()}` }); next.dispatch(transaction(plan.ops, '추천: 움직임 꽂기')) }
+    setCandidate({ title: rec.title, why: rec.why })
+  }
+  const reroll = (parts: string[]) => { if (replaceWork(randomProject(newSeed(), original.getSnapshot().document, new Set(parts as Part[])))) setCandidate(c => c ?? { title: '다시 굴림', why: '' }) }
   const [versions, setVersions] = useState<Version[]>([])
   const [versionId, setVersionId] = useState<string | null>(null)
   const [sideBySide, setSideBySide] = useState(false)
@@ -159,6 +180,7 @@ function WorkspaceApp() {
         onDrop={e => { const id = e.dataTransfer.getData(LIBRARY_DRAG_TYPE); setDropping(false); if (!id) return; e.preventDefault(); const item = library.state.items.find(i => i.id === id); if (item) plug(item) }}>
         {dropping && <div className="drop-zone" aria-hidden="true"><strong>여기에 놓으면 3D 물체에 꽂혀요</strong><span>움직이는 방식이 옮겨갑니다 · 물체가 없으면 새로 만들어요</span></div>}
         <PlugPanel store={store} onError={setError} />
+        {startOpen && view === 'result' && !libraryOpen && <StartCard candidate={candidate} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={() => { if (replaceWork(exampleProject())) setCandidate(null) }} onClose={() => setStartOpen(false)} />}
         {experiment && <nav className="version-bar" aria-label="버전 비교"><button aria-pressed={mode === 'a' && !sideBySide} onClick={() => chooseVersion(null)}>원래</button><button aria-pressed={mode === 'b' && !sideBySide} onClick={() => { setSideBySide(false); chooseVersion(activeVersion ?? versions[versions.length - 1] ?? null) }} disabled={!versions.length}>다시</button><button aria-pressed={sideBySide} onClick={() => { if (!activeVersion && versions.length) chooseVersion(versions[versions.length - 1]!); setSideBySide(s => !s) }} disabled={!versions.length}>나란히</button>{activeVersion && <span className="muted" title={activeVersion.name}>{activeVersion.name}</span>}</nav>}
         <div className="stage-actions"><button className="capture-button" onClick={capture} title={`방금 ${captureLength}초 잡기 (C) · 우클릭으로 길이 바꾸기`}>잡기 <small>{captureLength}초</small></button><button aria-pressed={libraryOpen} onClick={() => setLibraryOpen(o => !o)} title="라이브러리 (L)">라이브러리</button></div>
         {libraryOpen && <LibraryDrawer library={library} onClose={() => setLibraryOpen(false)} onNotice={notify} onPlug={plug} onRestart={restartFrom} />}
