@@ -1,0 +1,135 @@
+{
+  "date": "2026-11-03",
+  "source_conversation_id": "6ae7c4ac-fc14-83ee-8e55-fab7be9e82ec",
+  "reported_count_approx": 21,
+  "placeholder_counts": [
+    16,
+    6
+  ],
+  "verified_saved_count": 10,
+  "total_bytes": 2659314,
+  "unique_sha256_count": 10,
+  "missing_reason": "read_thread exposed only these 10 attachments, including on repeated retrieval. Other filenames and bytes unavailable. /mnt/data absent on this Windows host.",
+  "images": [
+    {
+      "filename": "스크린샷 2026-11-03 174313.png",
+      "path": "originals/스크린샷 2026-11-03 174313.png",
+      "bytes": 170923,
+      "width": 484,
+      "height": 286,
+      "sha256": "15b3215e4ffa98428dba83e34172e16bd946f7d59e090d651053bd7e5d5adfb6",
+      "git_blob_sha": "bfd916e1fd40e236df24cafb6f80eed837c7334e",
+      "status": "USER-SUPPLIED REFERENCES",
+      "visual_inspection": "viewed individually",
+      "modified": false
+    },
+    {
+      "filename": "스크린샷 2026-11-03 174322.png",
+      "path": "originals/스크린샷 2026-11-03 174322.png",
+      "bytes": 269668,
+      "width": 496,
+      "height": 310,
+      "sha256": "97b1d05734708f50f2e1718bde7912d2c58465d013841791f2228a223b80230e",
+      "git_blob_sha": "8baf8e445252282ad56f36c0d4545414d73ffdc0",
+      "status": "USER-SUPPLIED REFERENCES",
+      "visual_inspection": "viewed individually",
+      "modified": false
+    },
+    {
+      "filename": "스크린샷 2026-11-03 174418.png",
+      "path": "originals/스크린샷 2026-11-03 174418.png",
+      "bytes": 250690,
+      "width": 486,
+      "height": 436,
+      "sha256": "bdba06a2ae0db2edb641fca2516d3a7bfb7be1464a0a2a2cdc02dc9eb42bbc0d",
+      "git_blob_sha": "d2ec0f1e38a5da2452fc85395a07ee7b469682ef",
+      "status": "USER-SUPPLIED REFERENCES",
+      "visual_inspection": "viewed individually",
+      "modified": false
+    },
+    {
+      "filename": "스크린샷 2026-11-03 174423.png",
+      "path": "originals/스크린샷 2026-11-03 174423.png",
+      "bytes": 251140,
+      "width": 416,
+      "height": 456,
+      "sha256": "1e9be20b3c66bc46f273431aec37cb7ffebc9a8d8f19d5cd6dd5237023b33104",
+      "git_blob_sha": "7d4584f00099d1a9a58b29c27692751cfb26c79b",
+      "status": "USER-SUPPLIED REFERENCES",
+      "visual_inspection": "viewed individually",
+      "modified": false
+    },
+    {
+      "filename": "스크린샷 2026-11-03 174510.png",
+      "path": "originals/스크린샷 2026-11-03 174510.png",
+      "bytes": 362497,
+      "width": 476,
+      "height": 498,
+      "sha256": "e6242cbb80155516c58e6f4d3f0c1cc508c8f5277eeaaf7bca89d16b99300568",
+      "git_blob_sha": "bad9a5f1b52a3643b7e866459c57a29841dbd466",
+      "status": "USER-SUPPLIED REFERENCES",
+      "visual_inspection": "viewed individually",
+      "modified": false
+    },
+    {
+      "filename": "스크린샷 2026-11-03 174516.png",
+      "path": "originals/스크린샷 2026-11-03 174516.png",
+      "bytes": 419816,
+      "width": 476,
+      "height": 512,
+      "sha256": "35130a5f989fee0fff983cbfbe31f9dc76dedf86ed1602fa511990ffb95e0d18",
+      "git_blob_sha": "4c6bf1836170b14b38233517e74be102bed70a20",
+      "status": "USER-SUPPLIED REFERENCES",
+      "visual_inspection": "viewed individually",
+      "modified": false
+    },
+    {
+      "filename": "스크린샷 2026-11-03 174522.png",
+      "path": "originals/스크린샷 2026-11-03 174522.png",
+      "bytes": 66451,
+      "width": 312,
+      "height": 192,
+      "sha256": "d2e79fbbc7e10d5ae2c4321a80f72a221d2adda78af6c63916b72af60b6bd47f",
+      "git_blob_sha": "7d57d43ed9f8c677061884ccf1cd181721760d79",
+      "status": "USER-SUPPLIED REFERENCES",
+      "visual_inspection": "viewed individually",
+      "modified": false
+    },
+    {
+      "filename": "스크린샷 2026-11-03 174526.png",
+      "path": "originals/스크린샷 2026-11-03 174526.png",
+      "bytes": 241632,
+      "width": 432,
+      "height": 338,
+      "sha256": "5ff0460e24ba2d0651bfdd00bce912360c0b210d4af7529ed611ed8ce08b8b38",
+      "git_blob_sha": "8957b0ecc94b7cdd9a3fb51e9faab5cf67924a51",
+      "status": "USER-SUPPLIED REFERENCES",
+      "visual_inspection": "viewed individually",
+      "modified": false
+    },
+    {
+      "filename": "스크린샷 2026-11-03 175310.png",
+      "path": "originals/스크린샷 2026-11-03 175310.png",
+      "bytes": 206575,
+      "width": 748,
+      "height": 516,
+      "sha256": "315d35e0c7593dd071cb0663318bbbc7060036e3f13a351d6491cbbcd28d00c4",
+      "git_blob_sha": "14991cd55e4f4d4591d3bdfec1f68d972e19b43d",
+      "status": "USER-SUPPLIED REFERENCES",
+      "visual_inspection": "viewed individually",
+      "modified": false
+    },
+    {
+      "filename": "스크린샷 2026-11-03 175316.png",
+      "path": "originals/스크린샷 2026-11-03 175316.png",
+      "bytes": 419922,
+      "width": 1078,
+      "height": 466,
+      "sha256": "d93d2a3eaed10862906c947983f47899aeacf923fd0016809a5616a6925d2755",
+      "git_blob_sha": "fe55c0dc726f5c36a910149d8aeba83c3edc28e2",
+      "status": "USER-SUPPLIED REFERENCES",
+      "visual_inspection": "viewed individually",
+      "modified": false
+    }
+  ]
+}
