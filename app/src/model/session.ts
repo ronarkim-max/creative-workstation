@@ -625,7 +625,18 @@ function checkPort(value: unknown, path: string): void {
 }
 
 function checkNode(value: unknown, path: string): void {
-  const node = fields(value, path, ['id', 'kind', 'label', 'mock', 'ports', 'params'], ['feedthrough', 'delay'])
+  const node = fields(value, path, ['id', 'kind', 'label', 'mock', 'ports', 'params'], ['feedthrough', 'delay', 'material'])
+  if (node.material !== undefined) {
+    const at = `${path}.material`
+    const m = fields(node.material, at, ['kind', 'samples', 'rate', 'sourceId', 'sourceName'])
+    oneOf(m.kind, `${at}.kind`, ['motion'])
+    const samples = list(m.samples, `${at}.samples`)
+    if (samples.length < 2 || samples.length > 4000) shapeError(`${at}.samples`, 'expected 2..4000 samples')
+    samples.forEach((v, i) => { if (finite(v, `${at}.samples[${i}]`) < 0) shapeError(`${at}.samples[${i}]`, 'expected a non-negative number') })
+    if (!(finite(m.rate, `${at}.rate`) > 0)) shapeError(`${at}.rate`, 'expected a positive number')
+    text(m.sourceId, `${at}.sourceId`)
+    text(m.sourceName, `${at}.sourceName`)
+  }
   text(node.id, `${path}.id`)
   oneOf(node.kind, `${path}.kind`, NODE_KINDS)
   text(node.label, `${path}.label`)

@@ -277,3 +277,15 @@ html,body,#root { height:100%; overflow:hidden; }
 .context-menu hr { border:0; border-top:1px solid #2a313d; margin:4px 0; }
 .loop-toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#141922; color:#e8ecf3; border:1px solid #3a4352; border-radius:8px; padding:8px 14px; font-size:13px; z-index:70; display:flex; gap:10px; align-items:center; }
 .loop-toast button { background:#24406a; color:#e8ecf3; border:0; border-radius:5px; padding:3px 8px; }
+.drop-zone { position:absolute; inset:28px 340px 48px 10px; border:2px dashed #ffc478; border-radius:10px; background:rgba(255,196,120,.06); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; color:#ffdcae; z-index:2; pointer-events:none; font-size:13px; }
+.plug-panel { position:absolute; left:10px; top:28px; width:min(280px, 45%); display:flex; flex-direction:column; gap:6px; z-index:3; color:#e8ecf3; font-size:12px; }
+.plug-panel header { display:flex; gap:8px; align-items:baseline; background:rgba(14,17,23,.9); padding:6px 8px; border-radius:6px; }
+.plug { background:rgba(14,17,23,.92); border:1px solid #6b5536; border-radius:8px; padding:8px; display:flex; flex-direction:column; gap:4px; }
+.plug.off { opacity:.55; }
+.plug-title { display:flex; justify-content:space-between; gap:6px; color:#ffdcae; }
+.plug-title span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.plug-title span:last-child { white-space:nowrap; flex-shrink:0; }
+.plug label { display:grid; grid-template-columns:90px 1fr 34px; align-items:center; gap:6px; }
+.plug output { text-align:right; opacity:.75; }
+.plug-actions { display:flex; gap:6px; justify-content:flex-end; }
+.plug-actions button { background:#1f2633; color:inherit; border:1px solid #3a4352; border-radius:5px; padding:3px 8px; }

@@ -84,3 +84,61 @@ test('구조 화면이나 입력 중에는 C가 잡기로 동작하지 않는다
   await expect(search).toHaveValue('c')
   await expect(page.getByRole('status').filter({ hasText: '잡았어요' })).toHaveCount(0)
 })
+
+test('잡은 것의 움직이는 방식을 끌어다 놓으면 3D 물체가 그렇게 움직이고, 세기·새롭게·끄기·빼기·Undo가 된다', async ({ page }) => {
+  await page.goto('/')
+  const stage = page.getByRole('region', { name: '결과 전용 화면' }), canvas = page.getByTestId('clean-result-canvas')
+  await page.waitForTimeout(3000)
+  await stage.focus(); await page.keyboard.press('c')
+  await page.keyboard.press('l')
+  const drawer = page.getByRole('complementary', { name: '라이브러리' })
+  const item = drawer.locator('.library-item').first()
+  await expect(canvas).toHaveAttribute('data-shape-count', '0')
+
+  // 끌어다 놓기 → 3D 물체가 생기고 꽂힘(한 번 = Undo 1단계)
+  await item.dragTo(stage, { targetPosition: { x: 300, y: 300 } })
+  await expect(page.getByRole('status').filter({ hasText: '꽂았어요' })).toBeVisible()
+  const plugs = page.getByRole('complementary', { name: '꽂힌 것' })
+  await expect(plugs.locator('section')).toHaveCount(1)
+  await expect(canvas).toHaveAttribute('data-shape-count', '1')
+  const factors = new Set<string>()
+  for (let i = 0; i < 12; i++) { factors.add(await canvas.getAttribute('data-shape-factor') ?? ''); await page.waitForTimeout(150) }
+  expect(factors.size).toBeGreaterThan(1) // 잡은 움직임을 따라 회전 속도가 변한다
+  await page.screenshot({ path: 'test-results/loop-plug.png' })
+
+  // 세기 0 → 움직임 영향 없음
+  await plugs.getByRole('slider', { name: '세기' }).fill('0')
+  await expect(plugs.locator('output').first()).toHaveText('0.00')
+  await page.waitForTimeout(300)
+  await expect(canvas).toHaveAttribute('data-shape-factor', '1.000')
+  await plugs.getByRole('slider', { name: '세기' }).fill('1')
+
+  // 잠깐 끄기 / 다시 켜기
+  await plugs.getByRole('button', { name: '잠깐 끄기' }).click()
+  await expect(plugs.locator('section.off')).toHaveCount(1)
+  await page.waitForTimeout(300)
+  await expect(canvas).toHaveAttribute('data-shape-factor', '1.000')
+  await plugs.getByRole('button', { name: '다시 켜기' }).click()
+
+  // 똑같이 ↔ 새롭게
+  await plugs.getByRole('slider', { name: '똑같이 ↔ 새롭게' }).fill('0.7')
+  await expect(plugs.locator('output').nth(1)).toHaveText('0.70')
+
+  // 우클릭으로 하나 더 꽂기 → 같은 물체에 독립 복사본
+  await item.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: /3D 물체에 꽂기/ }).click()
+  await expect(plugs.locator('section')).toHaveCount(2)
+  await expect(canvas).toHaveAttribute('data-shape-count', '1')
+  await expect(page.getByRole('menuitem', { name: '장면 그대로 붙이기' })).toHaveCount(0)
+
+  // 빼기 → Ctrl+Z로 되돌리기
+  await plugs.getByRole('button', { name: '빼기' }).last().click()
+  await expect(plugs.locator('section')).toHaveCount(1)
+  await stage.focus(); await page.keyboard.press('Control+z')
+  await expect(plugs.locator('section')).toHaveCount(2)
+
+  // 구조 화면에도 같은 구조가 보인다(결과와 구조는 같은 작품)
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await expect(page.locator('.react-flow__node')).toHaveCount(8)
+  await expect(page.getByRole('button', { name: '3D Shape (Mock)', exact: true })).toBeVisible()
+})

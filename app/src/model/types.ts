@@ -72,6 +72,21 @@ export interface Param {
   unit?: string
 }
 
+/**
+ * 라이브러리에서 뜯어 온 재료(FRAG-01). 지금은 "움직이는 방식"(속도 곡선)만 있다.
+ * 잡은 결과를 관찰해 얻은 것이므로 근거 등급은 '관찰 기반'이다(원본 구조의 직접 추출 아님).
+ */
+export interface MotionMaterial {
+  kind: 'motion'
+  /** 평균 1로 정규화된 속도 곡선 */
+  samples: number[]
+  /** 초당 샘플 수 */
+  rate: number
+  /** 출처: 라이브러리 항목 ID와 그때 이름 (Lineage) */
+  sourceId: string
+  sourceName: string
+}
+
 export interface GraphNode {
   /** 프로젝트 전체에서 유일하고 안정적인 ID (렌더 순서·인덱스에 의존하지 않음) */
   id: NodeId
@@ -85,6 +100,8 @@ export interface GraphNode {
   feedthrough?: [PortId, PortId][]
   /** 선택: 명시적 지연. kind 'delay'에서만 시간 경계로 쓰이며 다른 종류에서는 무시된다(보수적). */
   delay?: DelaySpec
+  /** 선택: 뜯어 온 재료. kind 'source' 조각 노드에서만 쓰인다. */
+  material?: MotionMaterial
 }
 
 export interface Endpoint {

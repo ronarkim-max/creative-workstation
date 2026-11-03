@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import type { DocumentStore } from '../model/history.ts'
+import { listPlugs } from '../loop/fragment.ts'
+import { transaction } from './editing.ts'
 import { folders, removeItem, renameItem, searchItems, setFolder, setTags, type LibraryItem } from '../loop/library.ts'
 import type { useLibrary } from './library-hooks.ts'
 import { ContextMenu, type MenuEntry } from './context-menu.tsx'
@@ -19,7 +22,9 @@ export function Toast({ text, action, onAction, onDone }: { text: string; action
 
 interface Editing { id: string; field: 'name' | 'tags' | 'folder'; value: string }
 
-export function LibraryDrawer({ library, onClose, onNotice }: { library: ReturnType<typeof useLibrary>; onClose: () => void; onNotice: (text: string, undo?: () => void) => void }) {
+export const LIBRARY_DRAG_TYPE = 'application/x-cw-library-item'
+
+export function LibraryDrawer({ library, onClose, onNotice, onPlug }: { library: ReturnType<typeof useLibrary>; onClose: () => void; onNotice: (text: string, undo?: () => void) => void; onPlug: (item: LibraryItem) => void }) {
   const { state, commit, warning } = library
   const [query, setQuery] = useState(''), [folder, setFolderFilter] = useState<string | null>(null)
   const [hover, setHover] = useState<{ item: LibraryItem; x: number; y: number } | null>(null)
@@ -39,6 +44,11 @@ export function LibraryDrawer({ library, onClose, onNotice }: { library: ReturnT
     onNotice(`지웠어요: ${item.name}`, () => commit(before))
   }
   const menuEntries = (item: LibraryItem): MenuEntry[] => [
+    { id: 'plug', label: '3D 물체에 꽂기 · 움직이는 방식', onSelect: () => onPlug(item) },
+    { heading: '다른 방식 (다음 단계)', id: 'later' },
+    { id: 'scene', label: '장면 그대로 붙이기', disabled: true, onSelect: () => undefined },
+    { id: 'many', label: '여러 방식 미리 보고 고르기', disabled: true, onSelect: () => undefined },
+    { separator: true, id: 's0' },
     { id: 'rename', label: '이름 바꾸기', hint: 'F2', onSelect: () => startEdit(item, 'name') },
     { id: 'tags', label: '태그 붙이기', onSelect: () => startEdit(item, 'tags') },
     { id: 'folder', label: '폴더 정하기', onSelect: () => startEdit(item, 'folder') },
@@ -59,7 +69,7 @@ export function LibraryDrawer({ library, onClose, onNotice }: { library: ReturnT
       <ul className="library-list">{list.map((item) => {
         const isEditing = editing?.id === item.id
         return <li key={item.id}>
-          <div className="library-item" tabIndex={0} role="button" aria-label={`${item.name} · ${item.traits.hesitations > 0 ? `멈칫 ${item.traits.hesitations}회` : '흐름'}`}
+          <div className="library-item" tabIndex={0} role="button" draggable onDragStart={(e) => { setHover(null); e.dataTransfer.setData(LIBRARY_DRAG_TYPE, item.id); e.dataTransfer.effectAllowed = 'copy' }} aria-label={`${item.name} · ${item.traits.hesitations > 0 ? `멈칫 ${item.traits.hesitations}회` : '흐름'}`}
             onMouseEnter={(e) => { const r = e.currentTarget.getBoundingClientRect(); setHover({ item, x: r.left, y: r.top }) }} onMouseLeave={() => setHover(null)}
             onDoubleClick={() => startEdit(item, 'name')}
             onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setHover(null); setMenu({ item, x: e.clientX, y: e.clientY }) }}
@@ -81,5 +91,38 @@ export function LibraryDrawer({ library, onClose, onNotice }: { library: ReturnT
       <small className="muted">그때 구조 포함 · MOCK 기록</small>
     </div>}
     {menu && <ContextMenu x={menu.x} y={menu.y} label={`${menu.item.name} 메뉴`} entries={menuEntries(menu.item)} onClose={() => setMenu(null)} />}
+  </aside>
+}
+
+/** 꽂힌 움직임들(연결 위의 Mapping). 세기·똑같이↔새롭게·끄기·빼기. 모든 변경은 작품 Undo 대상. */
+export function PlugPanel({ store, onError }: { store: DocumentStore; onError: (message: string) => void }) {
+  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot)
+  const plugs = listPlugs(snapshot.document)
+  if (plugs.length === 0) return null
+  const set = (nodeId: string, paramId: string, label: string) => ({
+    begin: () => { const r = store.beginGesture(`plug-${nodeId}-${paramId}`, label); if (!r.ok) onError(r.error.message) },
+    change: (v: number) => {
+      const tx = transaction([{ type: 'param.set', args: { nodeId, paramId, base: v } }], label)
+      const r = store.getSnapshot().gesture ? store.updateGesture(tx) : store.dispatch(tx, { coalesceKey: `${nodeId}/${paramId}` })
+      if (!r.ok) onError(r.error.message)
+    },
+    end: () => { if (store.getSnapshot().gesture?.key === `plug-${nodeId}-${paramId}`) store.commitGesture() },
+  })
+  const remove = (fragmentId: string) => { const r = store.dispatch(transaction([{ type: 'node.remove', args: { nodeId: fragmentId } }], '꽂은 움직임 빼기')); if (!r.ok) onError(r.error.message) }
+  return <aside className="plug-panel" aria-label="꽂힌 것" onContextMenu={(e) => e.stopPropagation()}>
+    <header><strong>꽂힌 것</strong><span className="muted">{plugs.length}개 · Ctrl+Z로 되돌리기</span></header>
+    {plugs.map((p) => {
+      const strength = set(p.fragmentId, 'strength', '세기 변경'), novelty = set(p.fragmentId, 'novelty', '똑같이↔새롭게 변경')
+      return <section key={p.fragmentId} className={p.on ? 'plug' : 'plug off'} aria-label={`움직임: ${p.name} → 3D 물체`}
+        onWheel={(e) => { const v = Math.min(2, Math.max(0, Math.round((p.strength - Math.sign(e.deltaY) * 0.05) * 100) / 100)); strength.change(v) }}>
+        <div className="plug-title"><span title="관찰 기반 · 잡은 결과에서 뜯은 움직임">움직임: {p.name}</span><span aria-hidden="true">→ 3D 물체</span></div>
+        <label>세기 <input type="range" min={0} max={2} step={0.01} value={p.strength} aria-label="세기" onPointerDown={strength.begin} onPointerUp={strength.end} onKeyUp={strength.end} onChange={(e) => strength.change(Number(e.target.value))} /><output>{p.strength.toFixed(2)}</output></label>
+        <label>똑같이 ↔ 새롭게 <input type="range" min={0} max={1} step={0.01} value={p.novelty} aria-label="똑같이 ↔ 새롭게" onPointerDown={novelty.begin} onPointerUp={novelty.end} onKeyUp={novelty.end} onChange={(e) => novelty.change(Number(e.target.value))} /><output>{p.novelty.toFixed(2)}</output></label>
+        <div className="plug-actions">
+          <button aria-pressed={!p.on} onClick={() => set(p.fragmentId, 'on', p.on ? '잠깐 끄기' : '다시 켜기').change(p.on ? 0 : 1)}>{p.on ? '잠깐 끄기' : '다시 켜기'}</button>
+          <button onClick={() => remove(p.fragmentId)}>빼기</button>
+        </div>
+      </section>
+    })}
   </aside>
 }

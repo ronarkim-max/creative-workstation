@@ -21,7 +21,8 @@ import type { PanelId } from './dock-model.ts'
 import { TraceRecorder } from '../loop/trace.ts'
 import { CAPTURE_LENGTHS, autoName, downsample, measureTraits, recordFrames, recordFromWindow, type CaptureLength } from '../loop/capture.ts'
 import type { LibraryItem } from '../loop/library.ts'
-import { LibraryDrawer, Toast } from './loop-ui.tsx'
+import { LIBRARY_DRAG_TYPE, LibraryDrawer, PlugPanel, Toast } from './loop-ui.tsx'
+import { buildMotionPlug } from '../loop/fragment.ts'
 import { readCaptureLength, useLibrary, writeCaptureLength } from './library-hooks.ts'
 import { ContextMenu } from './context-menu.tsx'
 export function App() { return <DockWorkspace><WorkspaceApp /></DockWorkspace> }
@@ -102,6 +103,17 @@ function WorkspaceApp() {
       workspace.setSelection([]); setGeneration(g => g + 1); setError('')
     } catch (e) { if (isCurrent()) setError(e instanceof Error ? e.message : '파일을 열 수 없습니다.') }
   }
+  const [dropping, setDropping] = useState(false)
+  /** 라이브러리 항목의 움직이는 방식을 3D 물체에 꽂는다 (없으면 만든다). 한 번 = Undo 1단계. */
+  const plug = (item: LibraryItem) => {
+    try {
+      if (store.getSnapshot().gesture) throw Error('조절을 끝낸 뒤 꽂아 주세요.')
+      const plan = buildMotionPlug(store.getSnapshot().document, item, { fragment: `frag-${crypto.randomUUID()}`, shape: `shape-${crypto.randomUUID()}`, edge: `edge-${crypto.randomUUID()}` })
+      const r = store.dispatch(transaction(plan.ops, '움직임 꽂기'))
+      if (!r.ok) throw Error(r.error.message)
+      notify(`꽂았어요 · 3D 물체가 "${item.name}"처럼 움직여요 (Ctrl+Z로 되돌리기)`)
+    } catch (e) { setError(e instanceof Error ? e.message : '꽂을 수 없습니다.') }
+  }
   const captureRef = useRef(capture)
   useEffect(() => { captureRef.current = capture })
   useEffect(() => {
@@ -124,9 +136,14 @@ function WorkspaceApp() {
     <span role="status" className="mock-badge">MOCK 미리보기 · {window.creativeConnections ? '로컬 AI·외부 연결 사용 가능' : '브라우저 조작 시험'}</span><div className="toolbar-actions"><button disabled={!snapshot.canUndo || !!snapshot.gesture} onClick={undo} title={snapshot.undoLabels[0]}>실행 취소</button><button disabled={!snapshot.canRedo || !!snapshot.gesture} onClick={redo}>다시 실행</button><button onClick={save} disabled={!!snapshot.gesture}>저장</button><label className="file-control">열기<input type="file" accept=".json,application/json" aria-label="작품 파일 열기" onChange={e => { void load(e.target.files?.[0]); e.target.value = '' }} /></label></div></header>
     <div className="workspace-viewbar"><nav aria-label="보기 방식">{([['result', '결과'], ['structure', '구조'], ['split', '나란히']] as const).map(([value, label]) => <button key={value} aria-pressed={view === value} onClick={() => setView(value)}>{label}</button>)}</nav><button aria-label="패널 배치 초기화" title="패널 배치 초기화" onClick={() => window.dispatchEvent(new Event('cw-reset-panels'))}><PanelIcon kind="reset" /></button><span className="muted">Alt+1/2/3 보기 · 보기 영역에서 Tab 전환 · Undo는 작품만 복원</span></div>
     {error && <div role="alert" className="workspace-error">{error}<button aria-label="오류 닫기" onClick={() => setError('')}>닫기</button></div>}
-    <div className={`mode-content mode-${view}`} ><div className="result-stage-container" hidden={view === 'structure'}><ResultStage project={snapshot.document} active={view !== 'structure'} revision={snapshot.committedRevision} recorder={recorder} onContextMenu={e => { e.preventDefault(); setStageMenu({ x: e.clientX, y: e.clientY }) }}>
+    <div className={`mode-content mode-${view}`} ><div className="result-stage-container" hidden={view === 'structure'}><ResultStage project={snapshot.document} active={view !== 'structure'} revision={snapshot.committedRevision} recorder={recorder} onContextMenu={e => { e.preventDefault(); setStageMenu({ x: e.clientX, y: e.clientY }) }}
+        onDragOver={e => { if (e.dataTransfer.types.includes(LIBRARY_DRAG_TYPE)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropping(true) } }}
+        onDragLeave={e => { if (e.currentTarget === e.target) setDropping(false) }}
+        onDrop={e => { const id = e.dataTransfer.getData(LIBRARY_DRAG_TYPE); setDropping(false); if (!id) return; e.preventDefault(); const item = library.state.items.find(i => i.id === id); if (item) plug(item) }}>
+        {dropping && <div className="drop-zone" aria-hidden="true"><strong>여기에 놓으면 3D 물체에 꽂혀요</strong><span>움직이는 방식이 옮겨갑니다 · 물체가 없으면 새로 만들어요</span></div>}
+        <PlugPanel store={store} onError={setError} />
         <div className="stage-actions"><button className="capture-button" onClick={capture} title={`방금 ${captureLength}초 잡기 (C) · 우클릭으로 길이 바꾸기`}>잡기 <small>{captureLength}초</small></button><button aria-pressed={libraryOpen} onClick={() => setLibraryOpen(o => !o)} title="라이브러리 (L)">라이브러리</button></div>
-        {libraryOpen && <LibraryDrawer library={library} onClose={() => setLibraryOpen(false)} onNotice={notify} />}
+        {libraryOpen && <LibraryDrawer library={library} onClose={() => setLibraryOpen(false)} onNotice={notify} onPlug={plug} />}
       </ResultStage>{view === 'result' && <ResultTools />}</div><div className="editor-workspace" hidden={view === 'result'}><div className="branch-tabs" aria-label="원본과 실험"><button disabled={!!snapshot.gesture} aria-pressed={mode === 'a'} onClick={() => setMode('a')}>A 원본</button><button disabled={!experiment || !!snapshot.gesture} aria-pressed={mode === 'b'} onClick={() => setMode('b')}>B 실험</button><span className="muted">파일을 열면 해당 문서의 Undo가 초기화됩니다.</span></div>
     <NodeTools store={store} selectedId={selected} onSelect={id => { workspace.setSelection(id ? [id] : []); if (id && view === 'result') setView('structure') }} onError={setError} />
     <div className="workspace-body"><FreePanel id="outline" title="작품 목록"><aside className="node-outline" aria-label="작품 구성"><h2>작품 구성</h2>{snapshot.document.composition.nodeOrder.map(id => <button key={id} aria-pressed={id === selected} onClick={() => select(id)}>{snapshot.document.composition.nodes[id]?.label}</button>)}</aside></FreePanel>
