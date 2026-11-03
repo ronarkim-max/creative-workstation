@@ -399,9 +399,70 @@ function stopBlenderLink() {
   return { status: 'stopped' };
 }
 
+// ---- TD -> us: the real picture TouchDesigner renders (VISUAL-01, 2026-11-04) ----
+// TD connects as a TCP client to our loopback server and sends frames: 'CWF1' + uint32 BE length + JPEG.
+// TCP (not UDP) because a JPEG frame can exceed one datagram and a half frame is useless.
+// Only the newest complete frame matters: the caller is handed every valid frame, and decides how often
+// to forward (main.cjs keeps only the latest). Anything malformed closes that connection.
+const net = require('node:net');
+const PICTURE = Object.freeze({ port: 7421, magic: Buffer.from('CWF1', 'ascii'), maxFrameBytes: 4 * 1024 * 1024 });
+
+class FrameParser {
+  constructor(onFrame) { this.onFrame = onFrame; this.buf = Buffer.alloc(0); }
+  /** Feed bytes; returns false when the stream is malformed (caller must drop the connection). */
+  push(chunk) {
+    this.buf = this.buf.length ? Buffer.concat([this.buf, chunk]) : chunk;
+    for (;;) {
+      if (this.buf.length < 8) return true;
+      if (!this.buf.subarray(0, 4).equals(PICTURE.magic)) return false;
+      const len = this.buf.readUInt32BE(4);
+      if (len < 4 || len > PICTURE.maxFrameBytes) return false;
+      if (this.buf.length < 8 + len) return true;
+      const jpeg = this.buf.subarray(8, 8 + len);
+      // JPEG start (FF D8 FF) and end (FF D9) markers: cheap sanity check, the renderer does the real decode.
+      if (jpeg[0] !== 0xff || jpeg[1] !== 0xd8 || jpeg[2] !== 0xff || jpeg[len - 2] !== 0xff || jpeg[len - 1] !== 0xd9) return false;
+      this.onFrame(Buffer.from(jpeg)); // copy: the backing buffer is reused below
+      this.buf = this.buf.subarray(8 + len);
+    }
+  }
+}
+
+let pictureServer = null;
+let pictureClient = null;
+
+/** Listen on 127.0.0.1:7421 for one TD connection at a time. onFrame(Buffer jpeg), onState('connected'|'waiting'). */
+function startTdPicture(onFrame, onState = () => {}) {
+  if (pictureServer) return Promise.resolve({ status: 'already-listening', port: PICTURE.port });
+  const server = net.createServer((socket) => {
+    if (socket.remoteAddress !== LOOPBACK && socket.remoteAddress !== `::ffff:${LOOPBACK}`) { socket.destroy(); return; }
+    if (pictureClient) pictureClient.destroy(); // newest TD wins (e.g. TD restarted)
+    pictureClient = socket;
+    onState('connected');
+    const parser = new FrameParser(onFrame);
+    socket.on('data', (chunk) => { if (!parser.push(chunk)) socket.destroy(); });
+    socket.on('error', () => socket.destroy());
+    socket.on('close', () => { if (pictureClient === socket) { pictureClient = null; onState('waiting'); } });
+    socket.setNoDelay(true);
+  });
+  server.maxConnections = 2; // the active one plus a reconnecting TD
+  return new Promise((resolve, reject) => {
+    server.once('error', (err) => reject(new Error(`TouchDesigner 화면 받기(포트 ${PICTURE.port})를 열 수 없습니다: ${err.message}`)));
+    server.listen(PICTURE.port, LOOPBACK, () => { pictureServer = server; resolve({ status: 'listening', port: PICTURE.port }); });
+  });
+}
+
+function stopTdPicture() {
+  if (!pictureServer) return { status: 'not-listening' };
+  if (pictureClient) { pictureClient.destroy(); pictureClient = null; }
+  pictureServer.close();
+  pictureServer = null;
+  return { status: 'stopped' };
+}
+
 module.exports = {
   askLocalAI, sendOsc, streamMotion, closeMotionStream, startTdLink, stopTdLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
+  startTdPicture, stopTdPicture, FrameParser, PICTURE,
 };
 
 if (require.main === module) {

@@ -104,6 +104,35 @@ ipcMain.handle('cw:blender-link-stop', (event) => {
   return connections.stopBlenderLink();
 });
 
+// TD picture (VISUAL-01): forward only the newest frame, at most ~30 per second, so a fast TD can never
+// flood the renderer; older undelivered frames are simply replaced.
+const PICTURE_MIN_INTERVAL_MS = 1000 / 30;
+let pictureTimer = null;
+function stopPictureForwarding() { if (pictureTimer) { clearTimeout(pictureTimer); pictureTimer = null; } }
+ipcMain.handle('cw:td-picture-start', (event) => {
+  assertTrustedFrame(event);
+  const sender = event.sender;
+  let latest = null, lastSent = 0;
+  const flush = () => {
+    pictureTimer = null;
+    if (!latest || sender.isDestroyed()) return;
+    sender.send('cw:td-frame', latest);
+    latest = null; lastSent = Date.now();
+  };
+  return connections.startTdPicture(
+    (jpeg) => {
+      latest = new Uint8Array(jpeg.buffer, jpeg.byteOffset, jpeg.byteLength);
+      if (!pictureTimer) pictureTimer = setTimeout(flush, Math.max(0, PICTURE_MIN_INTERVAL_MS - (Date.now() - lastSent)));
+    },
+    (state) => { if (!sender.isDestroyed()) sender.send('cw:td-picture-state', state); },
+  );
+});
+ipcMain.handle('cw:td-picture-stop', (event) => {
+  assertTrustedFrame(event);
+  stopPictureForwarding();
+  return connections.stopTdPicture();
+});
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -147,7 +176,7 @@ if (!app.requestSingleInstanceLock()) {
     mainWindow.focus();
   });
 
-  app.on('will-quit', () => { connections.closeMotionStream(); connections.stopTdLink(); connections.stopBlenderLink(); });
+  app.on('will-quit', () => { connections.closeMotionStream(); connections.stopTdLink(); connections.stopBlenderLink(); stopPictureForwarding(); connections.stopTdPicture(); });
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();

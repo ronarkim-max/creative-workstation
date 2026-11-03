@@ -32,6 +32,15 @@
 - **고리 방지**: TD에서 받은 값을 적용하는 바로 다음 한 번은 다시 내보내지 않는다. 또한 TD 쪽 받는 자리(`amount`)와 보내는 자리(`from_td`)가 서로 다른 CHOP이라, 설계상 받은 값을 그대로 다시 쏘지 않으므로 둘 다 켜 놓아도 끝없이 되지 않는다.
 - **검증 범위**: 고리 방지·초당 제한 로직은 순수 단위 시험(`app/src/loop/td-link.test.ts`)으로, UDP 7411 수신·주소·바이트 검증은 데스크톱 단위 시험(`desktop/connections.test.cjs`)으로, 전체 흐름(끄면 못 켬·켜면 보냄·받으면 적용하고 안 돌려보냄·끄면 멈춤)은 가짜 연결 다리로 Playwright e2e 시험(`app/e2e/loop.spec.ts`)으로 확인했다. **ASSUMPTION — 아직 확인 못함**: `send_from_td`(Chop Execute DAT)의 "Value Change" 콜백이 실제 TouchDesigner에서 `from_td.value0`를 드래그했을 때 정말로 `onValueChange`를 부르는지는 이 샌드박스에서 TD 자체를 못 띄워서 확인할 수 없다. 사용자가 실제 TD에서 `from_td`의 값을 바꿔보고, `op('/cw_probe/send_from_td')`를 열어 "Value Change"가 켜져 있는지, 값이 바뀔 때 앱의 "외부 연결" 패널 메시지가 "TouchDesigner에서 받음 · …"로 바뀌는지 확인해야 한다.
 
+### TouchDesigner의 실제 화면을 앱 결과 화면에 띄우기 (VISUAL-01, 2026-11-04)
+
+목표: 결과 화면 = 외부 프로그램이 실제로 만든 결과(MOCK 아님). 순서는 "통로 먼저 → MOCK 교체"(사용자 선택).
+
+- **TD 쪽**: `touchdesigner_setup.py`가 `/cw_probe` 안에 실제 TD 그림을 만든다 — `look`(Noise TOP, 속도가 우리 `amount`를 따름) → `turn`(Transform TOP, `spin`으로 회전) → **`out_picture`(Null TOP)**. `out_picture`에 들어가는 것이 앱 결과 화면에 그대로 나온다. 내 작업을 보려면 `out_picture`의 입력을 내 네트워크로 바꾸면 된다. `out_small`이 640×360으로 줄이고, `send_picture`(Execute DAT, 매 프레임 끝)가 JPEG로 바꿔 TCP `127.0.0.1:7421`로 보낸다(`CWF1` + 4바이트 길이 + JPEG). 앱이 없으면 1초마다 다시 시도, 앱이 느리면 프레임을 건너뛴다(쌓지 않음), 초당 최대 30장.
+- **소리**: `tone`(Audio Oscillator, 높이가 `amount`를 따름) → `speaker`(Audio Device Out, **처음엔 꺼짐** — Active를 켜면 TD가 실제로 소리를 낸다).
+- **앱 쪽**: 독립 실행 프로그램은 켜질 때 바로 `127.0.0.1:7421`에서 기다린다(루프백만, 종료 시 닫음). 그림이 오는 동안 결과 화면은 TD 그림이 MOCK을 덮고(비율 유지), 위 상태 표시가 "TouchDesigner 실제 화면 · 초당 N장", 머리 표시도 "TouchDesigner 실제 화면"으로 바뀐다. 1.5초 동안 안 오면 다시 기다리는 상태(임시 MOCK)로 돌아간다. TD 그림 위에서 고르기·뜯기는 아직 없다(결정 대기, `DECISION_REQUESTS.md` VISUAL-01-Q).
+- **검증 범위**: 데스크톱 단위(쪼개져 오거나 붙어 오는 프레임, 잘못된 머리·크기·JPEG 표시 거부, 실제 루프백 TCP, 새 TD가 이전 연결 대체, 멈추면 닫힘) · 브라우저 e2e(가짜 연결 다리로 실제 JPEG 30장/초 → 그림 표시·화소 확인·MOCK 숨김·고르기 막힘·끊기면 복귀, 깨진 JPEG는 표시 안 함) · **설치 스크립트에서 꺼낸 `send_picture` 코드를 실제 Python으로 돌려 실제 Node 서버와 TCP 왕복**(앱보다 먼저 켜져도 재시도 후 연결, 60fps TD에서 초당 약 30장, 앱 종료·재시작 후 재연결, 145장 모두 온전). **실제 TouchDesigner 안에서는 아직 실행 안 해 봄** — TOP/CHOP 매개변수 이름(없으면 건너뛰고 Textport에 목록 출력), `saveByteArray`의 매 프레임 비용, Execute DAT 콜백 인자는 ASSUMPTION.
+
 ## Blender 5.2
 
 전용 새 장면에서 `blender_bridge.py`를 실행한다. 별도 실행 예:

@@ -1,5 +1,13 @@
 # CURRENT STATE — 반드시 유지하는 단일 상태 파일
 
+## 최신 — 2026-11-04 VISUAL-01 1단계: TouchDesigner 실제 화면 → 앱 결과 화면 (Claude, `claude/loop-b`, 사용자 취침 중 자율 진행)
+- 사용자 결정(2026-11-03 23:47): MOCK 비주얼은 원래 목표가 아님 → 외부 프로그램이 실제로 만든 결과를 띄운다. 순서는 "TD 영상 통로 먼저 → 그걸로 MOCK 교체". `DECISIONS_CURRENT.md` VISUAL-01.
+- 구현(IMPLEMENTED/TESTED, 클라우드): TD `out_picture`(Null TOP)에 들어간 그림을 640×360 JPEG로 매 프레임(≤30장/초) TCP 127.0.0.1:7421 → 데스크톱이 검증·최신 장만 전달 → 결과 화면이 MOCK 대신 TD 그림을 보여 줌(머리 표시·상태 표시 변경, MOCK 위 고르기 막고 이유 표시, 끊기면 1.5초 뒤 임시 MOCK으로 복귀). 설치 스크립트가 실제 TD 그림(`look`→`turn`→`out_picture`, 우리 amount/spin을 따름)과 실제 TD 소리(`tone`→`speaker`, 처음엔 꺼짐)를 만든다.
+- 코드: `desktop/connections.cjs`(`FrameParser`, `startTdPicture`/`stopTdPicture`), `main.cjs`(최신 장만 ≤30/초 전달, `cw:td-picture-*`, `cw:td-frame`), `preload.cjs`, `app/src/loop/picture-monitor.ts`(+시험 4), `app/src/app/td-picture.tsx`, `result-stage.tsx`(`external`), `App.tsx`, `integrations/touchdesigner_setup.py`.
+- 검증: 타입·린트·단위 381(+4)·build·e2e 32(+1) · 데스크톱 14(+2) · 설치 스크립트의 송신 코드를 실제 Python으로 돌려 실제 Node 서버와 TCP 왕복(재시도·초당 30장·앱 재시작 재연결·145장 온전). 스크린샷 확인(빨간 시험 프레임이 비율 유지로 MOCK을 덮음).
+- ASSUMPTION: 독립 실행 프로그램은 켜질 때 TD 화면 받기를 자동 시작(루프백만). TD 매개변수 이름·`saveByteArray` 비용은 실제 TD 미확인.
+- **안 된 것**: 실제 TouchDesigner에서 실행 안 해 봄. MOCK 코드 자체 삭제는 아직(VISUAL-01-Q 답 필요: MOCK 장면 위에서 되는 고르기·뜯기·꽂기·여기서부터 다시를 외부 결과 위에서 어떻게 할지). Windows 재패키징 안 함.
+
 ## 최신 — 2026-11-03 외부 연결 3단계: Blender와 양방향으로 잇기 (Claude, `claude/loop-b`)
 - TD 다음 순서(Issue #40 기록: TD → Blender → Max). 사용자 "가장 좋은 방법으로" 위임 범위.
 - 구현(IMPLEMENTED/TESTED, 클라우드): "외부 연결" 패널 **Blender 잇기 시작/멈추기**. 우리 → Blender는 기존 `set` 요청(응답으로 수신 확인), Blender → 우리는 브리지가 매 틱 `CW_Probe`의 크기·`cw_amount` 직접 편집을 감지해 `127.0.0.1:7412`로 `{"value"}` 전송. 앱이 보낸 값은 브리지가 기억해 되돌려 보내지 않음. 앱 쪽은 TD와 공통 훅 `use-external-link.ts`로 정리(고리 방지·초당 20회·토글 생애주기 한 곳). 버튼 이름에 대상 이름을 붙여 두 토글을 구분.

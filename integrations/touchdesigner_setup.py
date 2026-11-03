@@ -16,6 +16,19 @@ Sends to 127.0.0.1:7411 whenever you change 'from_td' (CHOP 'from_td', value0, 0
   ASSUMPTION: the 'send_from_td' CHOP Execute DAT's value-change callback option/signature could not be
   run inside this sandbox — if it does not fire when you drag from_td's value0 in TouchDesigner's own
   Parameters pane, open send_from_td, check its "Value Change" toggle is on, and tell Claude what you see.
+
+Shows TouchDesigner's REAL picture inside the app (VISUAL-01, 2026-11-04):
+  Whatever is wired into the Null TOP 'out_picture' is what the app's result screen shows. This script
+  wires a small TD-made visual into it ('look': Noise TOP whose speed follows 'amount', rotated by 'spin');
+  rewire 'out_picture' to your own network to see your own work in the app. 'out_small' scales it to
+  640x360, and the Execute DAT 'send_picture' sends it every frame (at most 30 per second) as JPEG over
+  TCP to 127.0.0.1:7421 ('CWF1' + 4-byte length + JPEG). If the app is not running it retries once a
+  second; if the app is slow it skips frames instead of piling them up.
+  'tone' + 'speaker' make a real TD sound whose pitch follows 'amount'. 'speaker' starts OFF; turn its
+  Active on to hear it.
+  ASSUMPTION (not runnable in the cloud sandbox): exact parameter names of the Noise/Transform/Resolution
+  TOPs and Audio CHOPs; any that do not exist are skipped and listed in the Textport instead of stopping
+  the script. saveByteArray stalls TD briefly each frame (GPU download + JPEG encode); measured cost unknown.
 """
 if op('/cw_probe') is not None:
     raise RuntimeError('Existing /cw_probe protected; open a new project for this example.')
@@ -102,7 +115,143 @@ def valueStartNegative(channel, sampleIndex, val):
 '''
 sender.par.callbacks = send_callbacks
 
+# ---- TD's real picture -> the app's result screen (VISUAL-01) ----
+skipped = []
+def setp(node, name, value=None, expr=None):
+    """Set one parameter; a name this TD build does not have is skipped and reported, never fatal."""
+    par = getattr(node.par, name, None)
+    if par is None:
+        skipped.append(node.name + '.' + name)
+        return
+    if expr is not None:
+        par.expr = expr
+    else:
+        par.val = value
+
+look = base.create(noiseTOP, 'look')
+setp(look, 'outputresolution', 'custom')
+setp(look, 'resolutionw', 1280)
+setp(look, 'resolutionh', 720)
+setp(look, 'mono', False)
+setp(look, 'period', expr="0.6 + 2.4 * op('amount')[0]")
+setp(look, 'tz', expr="absTime.seconds * (0.15 + op('amount')[0])")
+turn = base.create(transformTOP, 'turn')
+turn.inputConnectors[0].connect(look)
+setp(turn, 'rotate', expr="op('spin')[0] * 36")
+setp(turn, 'extend', 'mirror')
+out_picture = base.create(nullTOP, 'out_picture')
+out_picture.inputConnectors[0].connect(turn)
+out_small = base.create(resolutionTOP, 'out_small')
+out_small.inputConnectors[0].connect(out_picture)
+setp(out_small, 'outputresolution', 'custom')
+setp(out_small, 'resolutionw', 640)
+setp(out_small, 'resolutionh', 360)
+
+picture = base.create(executeDAT, 'send_picture')
+picture_callbacks = base.create(textDAT, 'picture_callbacks')
+picture_callbacks.text = '''import socket, struct, time, select
+
+HOST, PORT, MAX_FPS, QUALITY = "127.0.0.1", 7421, 30, 0.75
+_s = None
+_connected = False
+_pending = b""
+_next_try = 0.0
+_last = 0.0
+
+def _drop():
+    global _s, _connected, _pending
+    try:
+        _s.close()
+    except Exception:
+        pass
+    _s, _connected, _pending = None, False, b""
+
+def _connect():
+    global _s, _next_try
+    now = time.monotonic()
+    if now < _next_try:
+        return
+    _next_try = now + 1.0
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.setblocking(False)
+    s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    s.connect_ex((HOST, PORT))  # finishes in the background; checked with select below
+    _s = s
+
+def onFrameEnd(frame=None):
+    global _connected, _pending, _last
+    if _s is None:
+        _connect()
+        return
+    if not _connected:
+        _, writable, _ = select.select([], [_s], [], 0)
+        if not writable:
+            return
+        if _s.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR) != 0:
+            _drop()  # app not listening yet: try again in a second
+            return
+        _connected = True
+    try:
+        if _pending:
+            sent = _s.send(_pending)
+            _pending = _pending[sent:]
+            if _pending:
+                return  # app is slow: skip this frame rather than pile up
+        now = time.monotonic()
+        if now - _last < 1.0 / MAX_FPS:
+            return
+        data = bytes(op("out_small").saveByteArray(".jpg", QUALITY))
+        message = b"CWF1" + struct.pack(">I", len(data)) + data
+        _last = now
+        sent = _s.send(message)
+        _pending = message[sent:]
+    except (BlockingIOError, InterruptedError):
+        return
+    except OSError:
+        _drop()
+
+def onStart():
+    return
+
+def create():
+    return
+
+def onExit():
+    _drop()
+
+def onFrameStart(frame=None):
+    return
+
+def onPlayStateChange(state=None):
+    return
+
+def onDeviceChange():
+    return
+
+def onProjectPreSave():
+    return
+
+def onProjectPostSave():
+    return
+'''
+picture.par.callbacks = picture_callbacks
+setp(picture, 'frameend', True)
+setp(picture, 'active', True)
+
+tone = base.create(audiooscillatorCHOP, 'tone')
+setp(tone, 'frequency', expr="110 + 330 * op('amount')[0]")
+setp(tone, 'amp', 0.15)
+speaker = base.create(audiodeviceoutCHOP, 'speaker')
+speaker.inputConnectors[0].connect(tone)
+setp(speaker, 'active', False)  # starts silent on purpose; turn Active on to hear TD's real sound
+
 for index, child in enumerate([receiver, callbacks, value, motion, speed, color, from_td, sender, send_callbacks]):
     child.nodeX = index * 220
     child.nodeY = 0
-ui.status = 'Creative Workstation: localhost OSC 7401 ready in /cw_probe (/cw/amount, /cw/motion); from_td sends to 7411'
+for index, child in enumerate([look, turn, out_picture, out_small, picture, picture_callbacks, tone, speaker]):
+    child.nodeX = index * 220
+    child.nodeY = -260
+if skipped:
+    print('Creative Workstation: these parameters do not exist in this TouchDesigner and were skipped: ' + ', '.join(skipped))
+ui.status = 'Creative Workstation: /cw_probe ready · OSC in 7401 · from_td -> 7411 · out_picture -> app 7421'
+

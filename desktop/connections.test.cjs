@@ -129,3 +129,40 @@ test('decodeJsonUnitValue rejects everything but exactly {value: 0..1}',()=>{
   assert.equal(d('{"value":0.25}'),0.25);
   for(const bad of ['[]','null','{"value":-0.1}','{"value":true}','{}','{"value":0.1,"x":1}','\u0000'])assert.equal(d(bad),null);
 });
+const jpegOf=n=>Buffer.concat([Buffer.from([0xff,0xd8,0xff,0xe0]),Buffer.alloc(n,7),Buffer.from([0xff,0xd9])]);
+const framed=j=>{const h=Buffer.alloc(8);h.write('CWF1',0,'ascii');h.writeUInt32BE(j.length,4);return Buffer.concat([h,j]);};
+test('TD picture FrameParser: frames split across chunks or packed together all arrive whole; malformed streams are refused',()=>{
+  const got=[];const p=new adapters.FrameParser(f=>got.push(f.length));
+  const a=framed(jpegOf(10)),b=framed(jpegOf(3000)),c=framed(jpegOf(1));
+  const all=Buffer.concat([a,b,c]);
+  for(let i=0;i<all.length;i+=7)assert.equal(p.push(all.subarray(i,i+7)),true); // byte-dribbled
+  assert.deepEqual(got,[16,3006,7]);
+  const q=new adapters.FrameParser(()=>{});
+  assert.equal(q.push(Buffer.concat([a,b])),true);
+  for(const bad of [Buffer.from('XXXX\0\0\0\x10'), (()=>{const h=Buffer.alloc(8);h.write('CWF1');h.writeUInt32BE(adapters.PICTURE.maxFrameBytes+1,4);return h;})(),
+    framed(Buffer.from([0,1,2,3,4,5])), framed(Buffer.concat([Buffer.from([0xff,0xd8,0xff]),Buffer.alloc(5)]))])
+    assert.equal(new adapters.FrameParser(()=>{}).push(bad),false);
+});
+test('TD picture server: real loopback TCP, whole frames delivered, a bad stream drops only that connection, newest TD wins, stop closes',async()=>{
+  const net=require('node:net');const frames=[],states=[];
+  assert.equal((await adapters.startTdPicture(f=>frames.push(f.length),s=>states.push(s))).status,'listening');
+  assert.equal((await adapters.startTdPicture(()=>{})).status,'already-listening');
+  const connect=()=>new Promise(ok=>{const s=net.connect(7421,'127.0.0.1',()=>ok(s));});
+  const wait=ms=>new Promise(r=>setTimeout(r,ms));
+  const td=await connect();
+  td.write(framed(jpegOf(50000)).subarray(0,30000));await wait(30);td.write(framed(jpegOf(50000)).subarray(30000));
+  td.write(framed(jpegOf(20)));await wait(100);
+  assert.deepEqual(frames,[50006,26]);
+  const closed=new Promise(r=>td.on('close',r));
+  const bad=await connect();await closed;          // newest wins: first TD is dropped
+  const badClosed=new Promise(r=>bad.on('close',r));
+  bad.write(Buffer.from('garbage!garbage!'));await badClosed; // malformed: dropped, nothing delivered
+  assert.deepEqual(frames,[50006,26]);
+  const again=await connect();again.write(framed(jpegOf(5)));await wait(80);
+  assert.deepEqual(frames,[50006,26,11]);
+  assert.ok(states.includes('connected')&&states.includes('waiting'));
+  const againClosed=new Promise(r=>again.on('close',r));
+  assert.equal(adapters.stopTdPicture().status,'stopped');
+  await againClosed;
+  assert.equal(adapters.stopTdPicture().status,'not-listening');
+});

@@ -504,3 +504,68 @@ test('Blender와 실시간으로 잇기: 우리 값은 set으로 보내 확인�
   await expect(page.getByRole('button', { name: 'Blender 잇기 시작' })).toHaveAttribute('aria-pressed', 'false')
   await page.screenshot({ path: 'test-results/blender-link.png' })
 })
+
+test('TouchDesigner 실제 화면: 프레임이 오는 동안 MOCK을 덮고, MOCK 위 고르기를 막고, 끊기면 다시 기다린다 (VISUAL-01)', async ({ page }) => {
+  await page.goto('/?start=example')
+  const stage = page.getByRole('region', { name: '결과 전용 화면' })
+  const status = stage.getByRole('status', { name: '외부 화면 상태' })
+  // 연결 다리가 없는 브라우저: 임시 MOCK이라고 정직하게 말한다
+  await expect(status).toHaveAttribute('data-status', 'unavailable')
+
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __frame?: (b: Uint8Array) => void; __pictureStops: number; creativeConnections: unknown }
+    w.__pictureStops = 0
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startTdPicture: () => Promise.resolve({ status: 'listening', port: 7421 }),
+      stopTdPicture: () => { w.__pictureStops++; return Promise.resolve({ status: 'stopped' }) },
+      onTdFrame: (cb: (b: Uint8Array) => void) => { w.__frame = cb; return () => { w.__frame = undefined } },
+    })
+  })
+  await page.reload(); await page.waitForTimeout(800)
+  const mock = page.getByTestId('clean-result-canvas'), picture = page.getByTestId('td-picture')
+  await expect(status).toHaveAttribute('data-status', 'waiting')
+  await expect(status).toContainText('지금 보이는 건 임시 MOCK')
+  await expect(picture).toBeHidden()
+
+  // TD처럼 빨간 640x360 JPEG를 초당 30장 보낸다 (실제 JPEG 인코딩)
+  const pump = (ms: number, broken = false) => page.evaluate(async ({ ms, broken }) => {
+    type Canvas = { width: number; height: number; getContext(k: '2d'): { fillStyle: string; fillRect(x: number, y: number, w: number, h: number): void }; toBlob(cb: (b: Blob | null) => void, type: string, q: number): void }
+    const c = (globalThis as unknown as { document: { createElement(t: 'canvas'): Canvas } }).document.createElement('canvas'); c.width = 640; c.height = 360
+    const g = c.getContext('2d'); g.fillStyle = '#ff0000'; g.fillRect(0, 0, 640, 360)
+    const blob = await new Promise<Blob>((ok) => c.toBlob((b: Blob | null) => ok(b!), 'image/jpeg', 0.8))
+    const bytes = broken ? new Uint8Array([0xff, 0xd8, 0xff, 1, 2, 3, 0xff, 0xd9]) : new Uint8Array(await blob.arrayBuffer())
+    const end = performance.now() + ms
+    while (performance.now() < end) { (globalThis as unknown as { __frame?: (b: Uint8Array) => void }).__frame?.(bytes); await new Promise((r) => setTimeout(r, 33)) }
+  }, { ms, broken })
+
+  await pump(400, true) // 깨진 그림은 보여 주는 중으로 치지 않는다
+  await expect(status).toHaveAttribute('data-status', 'waiting')
+
+  const pumping = pump(2500)
+  await expect(status).toHaveAttribute('data-status', 'showing')
+  await expect(picture).toBeVisible()
+  await expect(picture).toHaveAttribute('data-frame-size', '640x360')
+  await expect(mock).toHaveAttribute('data-external', 'true')
+  await expect(stage.getByText('MOCK 시각 미리보기')).toHaveCount(0)
+  await expect(page.getByText('TouchDesigner 화면 위에서 고르기·뜯기는 아직 없어요')).toBeVisible()
+  const red = await picture.evaluate((node) => {
+    const el = node as unknown as { width: number; height: number; getContext(k: '2d'): { getImageData(x: number, y: number, w: number, h: number): { data: Uint8ClampedArray } } }
+    const d = el.getContext('2d').getImageData(el.width >> 1, el.height >> 1, 1, 1).data; return [d[0]!, d[1]!, d[2]!]
+  })
+  expect(red[0]).toBeGreaterThan(200); expect(red[1]).toBeLessThan(60); expect(red[2]).toBeLessThan(60)
+  await page.waitForTimeout(1200)
+  expect(Number(await picture.getAttribute('data-fps'))).toBeGreaterThan(15)
+  await page.screenshot({ path: 'test-results/td-picture.png' })
+  // MOCK 위에서 고르기 시도: 아무것도 골라지지 않는다
+  const box = (await stage.boundingBox())!
+  await page.mouse.move(box.x + 60, box.y + 60); await page.mouse.down(); await page.mouse.move(box.x + 300, box.y + 250, { steps: 5 }); await page.mouse.up()
+  await expect(page.getByRole('complementary', { name: '고른 물체' })).toHaveCount(0)
+  await pumping
+
+  // 끊기면 1.5초 뒤 다시 기다리는 상태, MOCK이 다시 보인다
+  await expect(status).toHaveAttribute('data-status', 'waiting', { timeout: 4000 })
+  await expect(picture).toBeHidden()
+  await expect(mock).not.toHaveAttribute('data-external', 'true')
+})

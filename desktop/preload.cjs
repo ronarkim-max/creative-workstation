@@ -21,4 +21,17 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
     ipcRenderer.on('cw:blender-value', handler);
     return () => ipcRenderer.removeListener('cw:blender-value', handler);
   },
+  // TD's real picture (VISUAL-01): JPEG bytes pushed by main, newest only.
+  startTdPicture: () => ipcRenderer.invoke('cw:td-picture-start'),
+  stopTdPicture: () => ipcRenderer.invoke('cw:td-picture-stop'),
+  onTdFrame: callback => {
+    const handler = (_event, jpeg) => callback(jpeg);
+    ipcRenderer.on('cw:td-frame', handler);
+    return () => ipcRenderer.removeListener('cw:td-frame', handler);
+  },
+  onTdPictureState: callback => {
+    const handler = (_event, state) => callback(state);
+    ipcRenderer.on('cw:td-picture-state', handler);
+    return () => ipcRenderer.removeListener('cw:td-picture-state', handler);
+  },
 }));

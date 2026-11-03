@@ -16,6 +16,12 @@ export interface CreativeConnections {
   stopBlenderLink?(): Promise<{ status: 'stopped' | 'not-listening' }>
   /** Blender가 보낸 값(0..1)이 올 때마다 부른다. 구독 해제 함수를 돌려준다. */
   onBlenderValue?(callback: (value: number) => void): () => void
+  /** TouchDesigner가 실제로 그린 화면 받기(VISUAL-01, 2026-11-04). 옛 실행본에는 없을 수 있다. */
+  startTdPicture?(): Promise<{ status: 'listening' | 'already-listening'; port: number }>
+  stopTdPicture?(): Promise<{ status: 'stopped' | 'not-listening' }>
+  /** JPEG 한 장(가장 최근 것만)이 올 때마다 부른다. */
+  onTdFrame?(callback: (jpeg: Uint8Array) => void): () => void
+  onTdPictureState?(callback: (state: 'connected' | 'waiting') => void): () => void
 }
 declare global { interface Window { creativeConnections?: CreativeConnections } }
 

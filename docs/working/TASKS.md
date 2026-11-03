@@ -1,5 +1,11 @@
 # TASKS — Claude Code가 작은 작업으로 진행
 
+## 최신 — 2026-11-04 VISUAL-01 결과 화면 = 외부 프로그램의 실제 결과
+- [x] 1단계: TouchDesigner 실제 화면 → 앱 결과 화면(TCP 7421, JPEG, MOCK 덮기·복귀)
+- [ ] 실제 TouchDesigner에서 확인(사용자, Windows 재패키징)
+- [ ] VISUAL-01-Q 답 받기 → MOCK 의존 기능을 외부 결과 위로 옮기는 설계 → MOCK 코드 삭제
+- [ ] Blender 실제 화면도 같은 통로로(뷰포트/렌더 결과) · 여러 외부 화면 합성
+
 ## 최신 — 2026-11-03 외부 연결 앞당김 (내보내기 먼저 → 양방향)
 - [x] 1단계: 꽂은 움직임 → TouchDesigner 실시간 (OSC /cw/motion, 켜기/끄기)
 - [x] 1단계 실제 TouchDesigner에서 받는지 확인 — 2026-11-03 23:02 KST 사용자 직접 확인 완료

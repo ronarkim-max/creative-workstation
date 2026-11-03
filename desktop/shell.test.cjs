@@ -4,9 +4,9 @@ const {pathToFileURL}=require('node:url');
 function shell(){
  const handlers={},ipc={},calls=[];
  const app={on:(name,fn)=>handlers[name]=fn,requestSingleInstanceLock:()=>true,whenReady:()=>({then:()=>{}})};
- const connections={askLocalAI:x=>calls.push(x),sendOsc:x=>calls.push(x),streamMotion:x=>calls.push(x),closeMotionStream:()=>{},startTdLink:x=>calls.push(x),stopTdLink:()=>calls.push('stop'),startBlenderLink:x=>calls.push(x),stopBlenderLink:()=>calls.push('stop'),blenderRequest:x=>calls.push(x)};
+ const connections={askLocalAI:x=>calls.push(x),sendOsc:x=>calls.push(x),streamMotion:x=>calls.push(x),closeMotionStream:()=>{},startTdLink:x=>calls.push(x),stopTdLink:()=>calls.push('stop'),startBlenderLink:x=>calls.push(x),stopBlenderLink:()=>calls.push('stop'),startTdPicture:x=>calls.push(x),stopTdPicture:()=>calls.push('stop'),blenderRequest:x=>calls.push(x)};
  const electron={app,ipcMain:{handle:(name,fn)=>ipc[name]=fn}};
- const context=vm.createContext({require:n=>n==='electron'?electron:n==='./connections.cjs'?connections:require(n),__dirname,URL,process:{platform:'win32'}});
+ const context=vm.createContext({setTimeout,clearTimeout,Date,require:n=>n==='electron'?electron:n==='./connections.cjs'?connections:require(n),__dirname,URL,process:{platform:'win32'}});
  vm.runInContext(fs.readFileSync(path.join(__dirname,'main.cjs'),'utf8'),context);
  const frame={url:pathToFileURL(path.join(__dirname,'ui/index.html')).href};const sender={mainFrame:frame};
  context.testWindow={webContents:sender};vm.runInContext('mainWindow=testWindow',context);
@@ -20,7 +20,7 @@ test('IPC rejects other windows, subframes, navigated frames and null frames',()
   frame.url=pathToFileURL(path.join(__dirname,'ui/index.html')).href;
   handle({sender,senderFrame:frame},{test:true});
  }
- assert.equal(calls.length,8);
+ assert.equal(calls.length,10);
 });
 test('renderer cannot fetch external, localhost or outside UI files',()=>{
  const {context}=shell();

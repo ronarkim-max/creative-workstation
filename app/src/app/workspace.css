@@ -358,3 +358,9 @@ html,body,#root { height:100%; overflow:hidden; }
 
 /* TouchDesigner와 실시간으로 잇기 */
 .td-link button[aria-pressed="true"] { border-color:#ffc478; color:#ffdcae; }
+
+/* VISUAL-01: TouchDesigner 실제 화면이 MOCK을 덮는다 */
+.stage-picture > canvas[data-external="true"] { visibility:hidden; }
+.stage-picture > canvas.td-picture { background:#000; } /* DOM 순서로 MOCK 위, 다른 패널 아래 */
+.stage-picture > .td-picture-status { top:8px; right:10px; left:auto; max-width:60%; text-align:right; opacity:.8; }
+.stage-picture > .td-picture-status[data-status="showing"] { color:#9fe6b4; }
