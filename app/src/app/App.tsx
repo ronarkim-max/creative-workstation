@@ -10,6 +10,7 @@ import { ExternalPanel } from './external-panel.tsx'
 import { ExternalPictureLayer } from './external-picture.tsx'
 import { PICTURE_NAMES, type PictureKey } from './picture-names.ts'
 import { StructureArea } from './td-structure-view.tsx'
+import { structureStores, structureTabRequest } from '../loop/td-structure.ts'
 import { readViewPreferences, writeViewPreferences, shortcutView, type View } from './view-preferences.ts'
 import { parseProject, serializeProject, type Experiment } from '../model/session.ts'
 import { NodeTools } from './node-tools.tsx'
@@ -86,6 +87,8 @@ function WorkspaceApp() {
   const [livePictures, setLivePictures] = useState<Record<PictureKey, boolean>>({ td: false, blender: false })
   const [preferPicture, setPreferPicture] = useState<PictureKey>('td')
   const [onPictureShowing] = useState(() => (key: PictureKey, showing: boolean) => { setLivePictures(l => ({ ...l, [key]: showing })); if (showing) setObjSel(emptySelection()) })
+  const tdStructure = useSyncExternalStore(structureStores.td.subscribe, structureStores.td.get)
+  const blenderStructure = useSyncExternalStore(structureStores.blender.subscribe, structureStores.blender.get)
   const frontPicture: PictureKey | null = livePictures[preferPicture] ? preferPicture : livePictures.td ? 'td' : livePictures.blender ? 'blender' : null
   const tdShowing = frontPicture !== null
   const speak = (text: string) => {
@@ -249,7 +252,7 @@ function WorkspaceApp() {
         {started && selectionSize(objSel) > 0 && !sideBySide && !libraryOpen && <ObjectPanel key={`${mode}/${generation}`} project={snapshot.document} selection={objSel} recorder={recorder} onTear={tear} onClear={() => setObjSel(emptySelection())} onShowNode={id => { workspace.setSelection([id]); setView('split') }} />}
         {started && startOpen && view === 'result' && !libraryOpen && !selectionSize(objSel) && <StartCard candidate={candidate} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={() => { if (replaceWork(exampleProject())) setCandidate(null) }} onClose={() => setStartOpen(false)} />}
         {started && experiment && <nav className="version-bar" aria-label="버전 비교"><button aria-pressed={mode === 'a' && !sideBySide} onClick={() => chooseVersion(null)}>원래</button><button aria-pressed={mode === 'b' && !sideBySide} onClick={() => { setSideBySide(false); chooseVersion(activeVersion ?? versions[versions.length - 1] ?? null) }} disabled={!versions.length}>다시</button><button aria-pressed={sideBySide} onClick={() => { if (!activeVersion && versions.length) chooseVersion(versions[versions.length - 1]!); setSideBySide(s => !s) }} disabled={!versions.length}>나란히</button>{activeVersion && <span className="muted" title={activeVersion.name}>{activeVersion.name}</span>}</nav>}
-        {started && <div className="stage-actions"><SpeakPick onSpeak={speak} /><button aria-pressed={libraryOpen} onClick={() => setLibraryOpen(o => !o)} title="라이브러리 (L)">라이브러리</button>{!selectionSize(objSel) && !sideBySide && <span className="pick-hint">{frontPicture ? `${PICTURE_NAMES[frontPicture]} 화면 위에서 고르기·뜯기는 아직 없어요(설계 결정 대기)` : '마음에 드는 물체를 클릭하거나 끌어서 고르기 · Shift로 더하기'}</span>}</div>}
+        {started && <div className="stage-actions"><SpeakPick onSpeak={speak} /><button aria-pressed={libraryOpen} onClick={() => setLibraryOpen(o => !o)} title="라이브러리 (L)">라이브러리</button>{!selectionSize(objSel) && !sideBySide && <span className="pick-hint">{frontPicture ? `${PICTURE_NAMES[frontPicture]} 화면 위에서 고르기·뜯기는 아직 없어요(설계 결정 대기)` : '마음에 드는 물체를 클릭하거나 끌어서 고르기 · Shift로 더하기'}</span>}{frontPicture && !sideBySide && (frontPicture === 'td' ? tdStructure : blenderStructure) && <button onClick={() => { structureTabRequest.open(frontPicture); setView('structure') }}>이 화면을 만드는 실제 구조 보기</button>}</div>}
         {libraryOpen && <LibraryDrawer library={library} onClose={() => setLibraryOpen(false)} onNotice={notify} onPlug={(item) => plug(item)} onPreview={(item) => { setPreviewItem(item); setLibraryOpen(false) }} onRestart={restartFrom} />}
         {previewItem && !sideBySide && <PreviewPicker key={previewItem.id} item={previewItem} onPick={(v) => plugVariant(previewItem, v)} onClose={() => setPreviewItem(null)} />}
       </ResultStage>{sideBySide && activeVersion && <ResultStage key={`b-${activeVersion.id}`} label="다시 돌린 버전" project={activeVersion.experiment.store.getSnapshot().document} active={view !== 'structure'} startTime={activeVersion.startT}><span className="side-label">다시 · 잡은 순간부터</span></ResultStage>}{started && view === 'result' && <ResultTools />}</div><div className="editor-workspace" hidden={shownView === 'result'}><div className="branch-tabs" aria-label="원본과 실험"><button disabled={!!snapshot.gesture} aria-pressed={mode === 'a'} onClick={() => setMode('a')}>A 원본</button><button disabled={!experiment || !!snapshot.gesture} aria-pressed={mode === 'b'} onClick={() => setMode('b')}>B 실험</button><span className="muted">파일을 열면 해당 문서의 Undo가 초기화됩니다.</span></div>

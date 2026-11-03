@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { ReactFlow, Handle, Position, Controls, type Node, type NodeProps, type Edge } from '@xyflow/react'
-import { structureStores, tdGraph, tdThumbStore, tdUpstream, tdViewStore, type StructureSource, type TdOp } from '../loop/td-structure.ts'
+import { structureStores, structureTabRequest, tdGraph, tdThumbStore, tdUpstream, tdViewStore, type StructureSource, type TdOp } from '../loop/td-structure.ts'
 
 const SOURCE_TEXT: Record<StructureSource, { name: string; unit: string; refs: string; empty: string }> = {
   td: { name: 'TouchDesigner', unit: 'OP', refs: '식 안의 op() 참조', empty: 'TD에서 설치 스크립트를 실행하면 결과 화면 그림을 만드는 실제 구조가 여기 보여요.' },
@@ -73,6 +73,10 @@ export function StructureArea({ ours }: { ours: ReactNode }) {
   const td = useSyncExternalStore(structureStores.td.subscribe, structureStores.td.get)
   const blender = useSyncExternalStore(structureStores.blender.subscribe, structureStores.blender.get)
   const [tab, setTab] = useState<'ours' | StructureSource>('ours')
+  // 결과 화면의 "이 화면을 만드는 실제 구조 보기" 요청이 오면 그 탭으로
+  const request = useSyncExternalStore(structureTabRequest.subscribe, structureTabRequest.get)
+  const [seen, setSeen] = useState(0)
+  if (request && request.n !== seen) { setSeen(request.n); setTab(request.source) }
   if (!td && !blender) return <>{ours}</>
   return <div className="structure-area">
     <nav className="structure-tabs" aria-label="구조 고르기">

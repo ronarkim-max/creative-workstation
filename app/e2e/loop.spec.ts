@@ -758,3 +758,37 @@ test('Blender 실제 구조: 물체·부모·모디파이어 순서·드라이�
   await expect(params.getByRole('button', { name: /결과 화면/ })).toHaveCount(0) // 단계 보기는 TD만
   await page.screenshot({ path: 'test-results/blender-structure.png' })
 })
+
+test('결과 화면 → 실제 구조: TD 그림이 보일 때 "이 화면을 만드는 실제 구조 보기"로 TD 구조 탭이 바로 열린다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __td?: (b: Uint8Array) => void; __s?: (s: unknown) => void; creativeConnections: unknown }
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startTdPicture: () => Promise.resolve({ status: 'listening', port: 7421 }), stopTdPicture: () => Promise.resolve({ status: 'stopped' }),
+      onTdFrame: (cb: (b: Uint8Array) => void) => { w.__td = cb; return () => undefined },
+      onTdStructure: (cb: (s: unknown) => void) => { w.__s = cb; return () => undefined },
+    })
+  })
+  await page.goto('/?start=example'); await page.waitForTimeout(500)
+  await page.evaluate(() => (globalThis as unknown as { __s: (s: unknown) => void }).__s({ v: 1, root: '/cw_probe/out_picture', ops: [
+    { path: '/cw_probe/out_picture', name: 'out_picture', type: 'nullTOP', family: 'TOP', x: 220, y: 0, inputs: ['/cw_probe/look'], refs: [], pars: [] },
+    { path: '/cw_probe/look', name: 'look', type: 'noiseTOP', family: 'TOP', x: 0, y: 0, inputs: [], refs: [], pars: [] },
+  ] }))
+  const button = page.getByRole('button', { name: '이 화면을 만드는 실제 구조 보기' })
+  await expect(button).toHaveCount(0) // TD 그림이 아직 안 보임
+  const pump = page.evaluate(async () => {
+    type Canvas = { width: number; height: number; getContext(k: '2d'): { fillStyle: string; fillRect(x: number, y: number, w: number, h: number): void }; toBlob(cb: (b: Blob | null) => void, type: string, q: number): void }
+    const c = (globalThis as unknown as { document: { createElement(t: 'canvas'): Canvas } }).document.createElement('canvas'); c.width = 64; c.height = 36
+    c.getContext('2d').fillStyle = '#ff00ff'; c.getContext('2d').fillRect(0, 0, 64, 36)
+    const bytes = new Uint8Array(await (await new Promise<Blob>((ok) => c.toBlob((b: Blob | null) => ok(b!), 'image/jpeg', 0.8))).arrayBuffer())
+    const end = performance.now() + 2000
+    while (performance.now() < end) { (globalThis as unknown as { __td?: (b: Uint8Array) => void }).__td?.(bytes); await new Promise((r) => setTimeout(r, 33)) }
+  })
+  await expect(button).toBeVisible()
+  await button.click()
+  await expect(page.getByRole('button', { name: '구조', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'TouchDesigner 구조 · 읽기 전용' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('td-structure-canvas').locator('.react-flow__node')).toHaveCount(2)
+  await pump
+})

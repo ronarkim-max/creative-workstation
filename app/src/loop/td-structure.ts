@@ -78,3 +78,12 @@ export const tdViewStore = {
   set(path: string | null) { if (path === viewPath) return; viewPath = path; viewListeners.forEach((f) => f()) },
   subscribe(f: () => void) { viewListeners.add(f); return () => { viewListeners.delete(f) } },
 }
+
+/** "이 화면을 만드는 실제 구조 보기": 구조 자리에 어느 출처의 탭을 열지 요청한다(요청마다 번호가 바뀐다). */
+let tabRequest: { source: StructureSource; n: number } | null = null
+const tabListeners = new Set<() => void>()
+export const structureTabRequest = {
+  get: () => tabRequest,
+  open(source: StructureSource) { tabRequest = { source, n: (tabRequest?.n ?? 0) + 1 }; tabListeners.forEach((f) => f()) },
+  subscribe(f: () => void) { tabListeners.add(f); return () => { tabListeners.delete(f) } },
+}
