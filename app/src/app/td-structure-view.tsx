@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { ReactFlow, Handle, Position, Controls, type Node, type NodeProps, type Edge } from '@xyflow/react'
 import { tearExternal, type ExternalItem } from '../loop/external-fragment.ts'
-import { branchFrom, editExternalValue } from './external-edits.ts'
+import { branchFrom, editExternalValue, externalHistory } from './external-edits.ts'
 import type { TdPar } from '../loop/td-structure.ts'
 import { MAX_MOMENTS, structureStores, structureTabRequest, tdGraph, tdThumbStore, tdUpstream, tdVersionsStore, tdViewStore, type StructureSource, type TdOp } from '../loop/td-structure.ts'
 
@@ -34,24 +34,62 @@ function ParRow({ source, path, p, editable, onNote }: { source: StructureSource
   </tr>
 }
 
-/** 여기서부터 다시(A5): 받은 구조의 시간 기록에서 한 순간을 골라 TD 복사본으로, 복사본을 결과 화면에서 번갈아 비교. */
+/** 사건 타임라인의 표시: 외부 기록 종류 → 이름과 매체 색(디자인 시스템 v1: 색은 의미만). */
+const EVENT_KIND = { set: { name: '값 바꿈', color: 'var(--m-control)' }, plug: { name: '꽂기', color: 'var(--m-image)' }, branch: { name: '복사본', color: 'var(--m-event)' } } as const
+
+/**
+ * 여기서부터 다시(A5) + 사건 타임라인(레퍼런스 174418·174423): 받은 구조의 순간(옅은 눈금), 앱에서 한 외부 쓰기(매체 색 점),
+ * 고른 순간(흰 점)을 같은 시간 축에. 고른 순간의 값으로 TD 복사본을 만들고, 복사본을 결과 화면에서 번갈아 비교한다.
+ */
 function TdTimeBar() {
   const snap = useSyncExternalStore(structureStores.td.subscribe, structureStores.td.get)
   const moments = structureStores.td.moments()
   const versions = useSyncExternalStore(tdVersionsStore.subscribe, tdVersionsStore.get)
   const viewing = useSyncExternalStore(tdViewStore.subscribe, tdViewStore.get)
+  useSyncExternalStore(externalHistory.subscribe, externalHistory.getVersion)
+  const events = externalHistory.entries().filter((e) => e.source === 'td')
   const [index, setIndex] = useState<number | null>(null)
   const [note, setNote] = useState('')
   if (!snap || !moments.length) return null
-  const i = index === null ? moments.length - 1 : Math.min(index, moments.length - 1)
+  const last = moments.length - 1
+  const i = index === null ? last : Math.min(index, last)
   const m = moments[i]!
+  const t0 = moments[0]!.at, t1 = Math.max(snap.at, ...events.map((e) => e.at), t0 + 1)
+  const x = (t: number) => `${(Math.min(1, Math.max(0, (t - t0) / (t1 - t0))) * 100).toFixed(3)}%`
   const ago = Math.max(0, Math.round((snap.at - m.at) / 1000))
   const canView = !!window.creativeConnections?.tdView
+  const pickAt = (clientX: number, el: HTMLElement) => {
+    const r = el.getBoundingClientRect(), t = t0 + ((clientX - r.left) / Math.max(1, r.width)) * (t1 - t0)
+    let best = 0
+    for (let k = 1; k < moments.length; k++) if (Math.abs(moments[k]!.at - t) < Math.abs(moments[best]!.at - t)) best = k
+    setIndex(best === last ? null : best)
+  }
+  const step = (to: number) => { const k = Math.max(0, Math.min(last, to)); setIndex(k === last ? null : k) }
   return <div className="td-time" aria-label="TouchDesigner 시간 기록">
-    <span className="td-time-label">시간 · 여기서부터 다시</span>
-    <input type="range" min={0} max={moments.length - 1} value={i} aria-label="기록된 순간" aria-valuetext={`${new Date(m.at).toLocaleTimeString()} · ${ago}초 전`} onChange={(e) => setIndex(Number(e.target.value))} disabled={moments.length < 2} />
-    <span className="td-time-value">{new Date(m.at).toLocaleTimeString()} <small>{i === moments.length - 1 ? '지금' : `${ago}초 전`} · 기록 {moments.length}개(바뀔 때만, 최근 {MAX_MOMENTS}개)</small></span>
-    <button onClick={() => { void branchFrom(m).then(setNote) }}>이 순간부터 다시 · 복사본으로</button>
+    <div className="td-time-head">
+      <span className="td-time-label">여기서부터 다시</span>
+      <span className="td-time-value">{new Date(m.at).toLocaleTimeString()} <small>{i === last ? '지금' : `${ago}초 전`} · 기록 {moments.length}개(바뀔 때만, 최근 {MAX_MOMENTS}개)</small></span>
+      <button onClick={() => { void branchFrom(m).then(setNote) }}>이 순간부터 다시 · 복사본으로</button>
+    </div>
+    <div className="td-track" role="slider" tabIndex={0} aria-label="기록된 순간" aria-valuemin={0} aria-valuemax={last} aria-valuenow={i}
+      aria-valuetext={`${new Date(m.at).toLocaleTimeString()} · ${i === last ? '지금' : `${ago}초 전`}`}
+      onPointerDown={(e) => { e.currentTarget.setPointerCapture?.(e.pointerId); pickAt(e.clientX, e.currentTarget) }}
+      onPointerMove={(e) => { if (e.buttons & 1) pickAt(e.clientX, e.currentTarget) }}
+      onKeyDown={(e) => {
+        const map: Record<string, number> = { ArrowLeft: i - 1, ArrowDown: i - 1, ArrowRight: i + 1, ArrowUp: i + 1, Home: 0, End: last, PageDown: i - 10, PageUp: i + 10 }
+        if (e.key in map) { e.preventDefault(); step(map[e.key]!) }
+      }}>
+      <span className="td-track-line" />
+      {moments.map((mo) => <span key={mo.at} className="td-tick" style={{ left: x(mo.at) }} />)}
+      {versions.map((v) => <span key={`v-${v.id}`} className="td-mark td-mark-version" title={`${new Date(v.momentAt).toLocaleTimeString()} 복사본`} style={{ left: x(v.momentAt), borderColor: EVENT_KIND.branch.color }} />)}
+      {events.map((e, k) => <span key={`e-${k}-${e.at}`} className="td-mark" title={`${new Date(e.at).toLocaleTimeString()} ${EVENT_KIND[e.kind].name} · ${e.label}`} style={{ left: x(e.at), background: EVENT_KIND[e.kind].color }} />)}
+      <span className="td-now" style={{ left: x(m.at) }} />
+    </div>
+    <div className="td-time-legend" aria-hidden="true">
+      <span>{new Date(t0).toLocaleTimeString()}</span>
+      {(['set', 'plug', 'branch'] as const).map((k) => <span key={k}><i style={{ background: EVENT_KIND[k].color }} />{EVENT_KIND[k].name}</span>)}
+      <span>{new Date(t1).toLocaleTimeString()}</span>
+    </div>
     {versions.length > 0 && <ul className="td-versions" aria-label="TD 복사본">
       {versions.map((v) => <li key={v.id}>
         <span>{new Date(v.momentAt).toLocaleTimeString()} 복사본</span>
@@ -72,9 +110,9 @@ function TdOpNode({ data, selected }: NodeProps<TdNode>) {
   const tdViewing = useSyncExternalStore(tdViewStore.subscribe, tdViewStore.get)
   const viewing = td ? tdViewing : null
   return <div className={`module-node td-op family-${data.op.family} ${selected ? 'selected' : ''} ${(viewing ? viewing === data.op.path : data.isRoot) ? 'td-root' : ''}`}>
-    <Handle type="target" position={Position.Left} /><small>{data.op.family} · {data.op.type}{(viewing ? viewing === data.op.path : data.isRoot) ? ' · 앱 화면' : ''}</small><strong>{data.op.name}</strong>
+    <Handle type="target" position={Position.Left} /><small className="td-op-kind">{data.op.family} · {data.op.type}{(viewing ? viewing === data.op.path : data.isRoot) ? ' · 앱 화면' : ''}</small><strong>{data.op.name}</strong>
     {thumb && <img className="td-thumb" src={thumb} alt={`${data.op.name}가 지금 그리는 그림`} />}
-    <small>{data.op.pars.filter((p) => p.mode === 'expression').length ? `식 ${data.op.pars.filter((p) => p.mode === 'expression').length}개 · ` : ''}바뀐 값 {data.op.pars.length}개</small>
+    <small className="td-op-count">{data.op.pars.filter((p) => p.mode === 'expression').length ? `식 ${data.op.pars.filter((p) => p.mode === 'expression').length}개 · ` : ''}바뀐 값 {data.op.pars.length}개</small>
     <Handle type="source" position={Position.Right} />
   </div>
 }

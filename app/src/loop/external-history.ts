@@ -44,6 +44,9 @@ export class ExternalHistory {
   lastPastAt(): number | undefined { return this.past.at(-1)?.at }
   /** 다시 실행 순서: 되돌린 시각 */
   lastUndoneAt(): number | undefined { return this.future.at(-1)?.undoneAt }
+  /** 지금 되돌릴 수 있는 기록들(오래된 것부터) — 사건 타임라인 표시용, 바뀔 때만 새 배열. */
+  entries(): readonly ExternalChange[] { if (this.cache?.v !== this.version) this.cache = { v: this.version, list: [...this.past] }; return this.cache.list }
+  private cache: { v: number; list: readonly ExternalChange[] } | undefined
   peekUndo(): ExternalChange | undefined { return this.past.at(-1) }
   peekRedo(): ExternalChange | undefined { return this.future.at(-1)?.change }
 

@@ -69,7 +69,13 @@ body, .workstation { background: var(--bg); color: var(--text); }
 .td-op.family-SOP, .td-op.family-OBJ, .td-op.family-MOD { border-left: 3px solid var(--m-3d); }
 .td-op.family-DAT { border-left: 3px solid var(--m-event); }
 .td-op.td-root { box-shadow: 0 0 0 1px var(--focus), 0 0 12px rgba(242,245,250,.18); }
-.td-params { font-family: var(--mono); background: var(--surface); border-color: var(--line); }
+.td-params { background: var(--surface); border-color: var(--line); font-size: 12px; line-height: 1.45; }
+.td-params > strong, .td-params th, .td-params td, .td-params code, .td-params input { font-family: var(--mono); }
+.td-params > strong { font-size: 12px; overflow-wrap: anywhere; }
+/* 외부 구조 카드: 실제 종류 이름은 대소문자 그대로(noiseTOP), 한글 개수 줄은 UI 글꼴 */
+.td-op small.td-op-kind { text-transform: none; letter-spacing: 0; font-size: 10.5px; }
+.td-op small.td-op-count { font-family: Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif; text-transform: none; letter-spacing: 0; font-size: 11px; }
+.td-op strong { font-family: var(--mono); font-size: 14px; }
 .td-params th { color: var(--muted); font-weight: 500; }
 .td-params code { color: #e9d9a6; }
 .td-ref-edge path { stroke: #8fa3c2 !important; stroke-opacity: .8; }
@@ -110,12 +116,23 @@ body, .workstation { background: var(--bg); color: var(--text); }
 .td-params input[type="number"] { width: 90px; padding: 1px 4px; font-size: 11px; min-height: 0; }
 .td-params tr[data-mode="expression"] td:first-of-type { color: var(--muted); }
 
-/* TD 시간 기록 · 여기서부터 다시(A5): 아래쪽 사건 타임라인(레퍼런스 174418·174423) — 사건 색 */
-.td-time { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px; margin-top: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
-.td-time-label { font-family: var(--mono); font-size: 10px; letter-spacing: .08em; color: var(--muted); }
-.td-time input[type="range"] { flex: 1 1 200px; min-width: 140px; accent-color: var(--m-event); }
-.td-time-value { font-family: var(--mono); font-size: 12px; color: var(--text); }
-.td-time-value small { color: var(--muted); font-family: inherit; margin-left: 4px; }
-.td-versions { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+/* TD 시간 기록 · 여기서부터 다시(A5): 아래쪽 사건 타임라인(레퍼런스 174418·174423). 눈금 = 받은 순간, 색 점 = 앱에서 한 외부 쓰기(매체 색), 흰 점 = 고른 순간 */
+.td-time { display: flex; flex-direction: column; gap: 4px; padding: 6px 10px 6px; margin-top: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.td-time-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.td-time-label { font-size: 12px; color: var(--muted); }
+.td-time-value { font-family: var(--mono); font-size: 12px; color: var(--text); margin-right: auto; }
+.td-time-value small { color: var(--muted); font-family: Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif; margin-left: 6px; }
+.td-track { position: relative; height: 22px; cursor: pointer; touch-action: none; border-radius: 4px; outline: none; }
+.td-track:focus-visible { box-shadow: 0 0 0 1px var(--focus); }
+.td-track-line { position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--line-strong); }
+.td-tick { position: absolute; top: 7px; width: 1px; height: 8px; background: var(--faint); }
+.td-mark { position: absolute; top: 50%; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; }
+.td-mark-version { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border: 1.5px solid; background: transparent; }
+.td-now { position: absolute; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: var(--focus); box-shadow: 0 0 0 3px rgba(242,245,250,.14); pointer-events: none; }
+.td-time-legend { display: flex; gap: 12px; font-size: 10.5px; color: var(--muted); }
+.td-time-legend span:first-child { font-family: var(--mono); margin-right: auto; }
+.td-time-legend span:last-child { font-family: var(--mono); margin-left: auto; }
+.td-time-legend i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+.td-versions { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .td-versions li { display: flex; align-items: center; gap: 6px; padding: 2px 4px 2px 8px; border-left: 2px solid var(--m-event); font-size: 12px; }
-.td-time > p { width: 100%; margin: 0; font-size: 11px; }
+.td-time > p { margin: 0; font-size: 11px; }

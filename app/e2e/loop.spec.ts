@@ -1029,7 +1029,7 @@ test('A5 여기서부터 다시: TD 구조의 시간 기록에서 지난 순간�
   await expect(bar).toContainText('지금 · 기록 3개')
   const calls = () => page.evaluate(() => (globalThis as unknown as { __calls: [string, { id?: string; ops?: { pars: { value: unknown }[] }[]; path?: string | null }][] }).__calls.filter((c) => c[0] !== 'view' || c[1].path !== null))
   // 가장 처음 순간(rotate 3)을 골라 복사본
-  await bar.getByRole('slider', { name: '기록된 순간' }).fill('0')
+  await bar.getByRole('slider', { name: '기록된 순간' }).focus(); await page.keyboard.press('Home')
   await expect(bar).toContainText('초 전 · 기록 3개')
   await bar.getByRole('button', { name: '이 순간부터 다시 · 복사본으로' }).click()
   await expect(bar).toContainText('복사본을 만들었어요')
