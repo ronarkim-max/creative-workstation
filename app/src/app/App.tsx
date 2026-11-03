@@ -17,6 +17,7 @@ import { parseProject, serializeProject, type Experiment } from '../model/sessio
 import { NodeTools } from './node-tools.tsx'
 import { FreePanel } from './free-panel.tsx'
 import './workspace.css'
+import './design.css'
 import { DockWorkspace } from './dock-workspace.tsx'
 import { PanelIcon } from './panel-icon.tsx'
 import { ResultStage } from './result-stage.tsx'

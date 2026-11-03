@@ -6,10 +6,13 @@ import type { DocumentStore } from '../model/history.ts'
 import { analyzeExecution } from '../model/execution.ts'
 import { upstream } from './view.ts'
 import { transaction } from './editing.ts'
+import { isShape } from '../loop/fragment.ts'
 type ModuleNode = Node<{ module: GraphNode }, 'module'>
+/** 디자인 시스템의 매체 색: 노드 종류 → 매체. */
+const mediumOf = (m: GraphNode): string => m.kind === 'audio' ? 'audio' : m.kind === 'visual' ? (isShape(m) ? '3d' : 'image') : m.kind === 'delay' ? 'event' : m.kind === 'output' ? 'out' : 'control'
 function Module({ data, selected }: NodeProps<ModuleNode>) {
-  return <div className={`module-node ${selected ? 'selected' : ''}`}><small>{data.module.kind} · Mock</small><strong>{data.module.label}</strong>
-    {data.module.ports.map((p, i) => <div key={p.id} className="port-row"><Handle id={p.id} type={p.direction === 'in' ? 'target' : 'source'} position={p.direction === 'in' ? Position.Left : Position.Right} style={{ top: 74 + i * 25 }} /><span>{p.label}</span><small>{p.domain}</small></div>)}
+  return <div className={`module-node ${selected ? 'selected' : ''}`} data-medium={mediumOf(data.module)}><small>{data.module.kind} · Mock</small><strong>{data.module.label}</strong>
+    {data.module.ports.map((p, i) => <div key={p.id} className="port-row" data-domain={p.domain}><Handle id={p.id} type={p.direction === 'in' ? 'target' : 'source'} position={p.direction === 'in' ? Position.Left : Position.Right} style={{ top: 74 + i * 25 }} /><span>{p.label}</span><small>{p.domain}</small></div>)}
   </div>
 }
 const nodeTypes = { module: Module }

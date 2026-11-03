@@ -1,0 +1,96 @@
+/* ==== 디자인 시스템 v1 적용 (docs/working/DESIGN_SYSTEM_V1.md) — workspace.css 위에 덮어씀 ==== */
+
+/* 바탕·면·글자 */
+body, .workstation { background: var(--bg); color: var(--text); }
+.workspace-toolbar { background: var(--bg); border-bottom: 1px solid var(--line); }
+.workspace-toolbar h1 { font-size: 13px; font-weight: 600; letter-spacing: .02em; }
+.workspace-toolbar .muted, .muted { color: var(--muted); }
+.workspace-viewbar { background: var(--bg); border-bottom: 1px solid var(--line); }
+
+/* 머리 상태 표시: 매체 색 없는 조용한 알약, 외부 실제 화면이면 초록 */
+.mock-badge { border: 1px solid var(--line-strong); color: var(--muted); background: transparent; font-size: 11px; font-weight: 500; }
+.mock-badge[data-external="true"] { border-color: var(--ok); color: var(--ok); }
+
+/* 버튼·입력: 얇은 테두리, 눌림은 흰 테두리(색은 매체에만) */
+.workstation button { background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); border-radius: 4px; }
+.workstation button:hover:not(:disabled) { border-color: #3a4556; background: var(--raised); }
+.workstation button[aria-pressed="true"] { border-color: var(--focus); color: var(--focus); background: var(--raised); }
+.workstation button:disabled { color: var(--faint); border-color: var(--line); }
+.workstation input, .workstation select, .workstation textarea { background: var(--bg); color: var(--text); border: 1px solid var(--line-strong); border-radius: 4px; }
+.workstation input[type="number"], .workstation output { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.workstation :focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
+
+/* 패널: 머리카락 테두리, 제목은 작은 대문자 고정폭 이름표 */
+.free-panel { background: var(--surface); border-color: var(--line); }
+.free-panel .panel-title, .free-panel > header, .panel-heading h2 { font-family: var(--mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+
+/* ---- 결과 화면: 어두운 스튜디오 + 미니멀. 그림이 주인공, 도구는 조용히 ---- */
+.result-stage { background: #000; }
+/* 결과만: MOCK 표시는 오른쪽 위 상태 한 줄로 합치고(그 줄이 이미 '임시 MOCK'이라고 말함), 평소엔 흐리게 */
+.stage-picture > small:not(.td-picture-status) { display: none; }
+.stage-picture > .td-picture-status { font-size: 11px; color: var(--muted); opacity: .45; transition: opacity .15s; }
+.stage-picture > .td-picture-status[data-status="showing"] { color: var(--ok); }
+.result-stage:hover .td-picture-status, .result-stage:focus-within .td-picture-status { opacity: 1; }
+.stage-actions { opacity: .35; transition: opacity .15s; }
+.result-stage:hover .stage-actions, .stage-actions:focus-within { opacity: 1; }
+.pick-hint { font-size: 11px; color: var(--muted); background: transparent !important; border: 0 !important; }
+.td-filmstrip { background: rgba(7,9,13,.72) !important; border: 1px solid var(--line); }
+.td-filmstrip button[aria-pressed="true"] { border-color: var(--m-image) !important; }
+.td-filmstrip small { color: var(--muted); }
+
+/* ---- 구조·편집: 실험실/해커 — 고정폭, 밀도, 전부 펼침 ---- */
+.structure-canvas { background: var(--bg); border-color: var(--line); background-image: radial-gradient(circle, #151a23 1px, transparent 1px); background-size: 22px 22px; }
+.module-node { background: var(--surface); border: 1px solid var(--line-strong); border-radius: 4px; font-family: var(--mono); }
+.module-node small { font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.module-node strong { font-family: Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif; font-size: 13px; }
+.module-node[data-medium] { border-left-width: 3px; }
+.module-node[data-medium="audio"] { border-left-color: var(--m-audio); }
+.module-node[data-medium="image"] { border-left-color: var(--m-image); }
+.module-node[data-medium="3d"] { border-left-color: var(--m-3d); }
+.module-node[data-medium="control"] { border-left-color: var(--m-control); }
+.module-node[data-medium="event"] { border-left-color: var(--m-event); }
+.module-node[data-medium="out"] { border-left-color: var(--focus); }
+.module-node.selected { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+.port-row small { font-family: var(--mono); font-size: 9.5px; }
+.port-row[data-domain="audio"] small { color: var(--m-audio); }
+.port-row[data-domain="image"] small { color: var(--m-image); }
+.port-row[data-domain="control"] small { color: var(--m-control); }
+.port-row[data-domain="event"] small { color: var(--m-event); }
+.dependency-node .module-node { border-top-color: #9aa6b8; border-right-color: #9aa6b8; border-bottom-color: #9aa6b8; }
+.dependency-edge path { stroke: #c9d2e0 !important; }
+/* 슬라이더 등 기본 강조: 매체 색이 아닌 흰색 계열(색은 매체에만) */
+.workstation { accent-color: #c9d2e0; }
+.structure-report { font-size: 11px; color: var(--muted); }
+.structure-tabs button { font-size: 11px; }
+
+/* 외부 프로그램 구조 카드: 출처의 매체 색 */
+.td-op.family-TOP { border-left: 3px solid var(--m-image); }
+.td-op.family-CHOP { border-left: 3px solid var(--m-control); }
+.td-op.family-SOP, .td-op.family-OBJ, .td-op.family-MOD { border-left: 3px solid var(--m-3d); }
+.td-op.family-DAT { border-left: 3px solid var(--m-event); }
+.td-op.td-root { box-shadow: 0 0 0 1px var(--focus), 0 0 12px rgba(242,245,250,.18); }
+.td-params { font-family: var(--mono); background: var(--surface); border-color: var(--line); }
+.td-params th { color: var(--muted); font-weight: 500; }
+.td-params code { color: #e9d9a6; }
+.td-ref-edge path { stroke: #8fa3c2 !important; stroke-opacity: .8; }
+
+/* Inspector: 값은 고정폭 */
+.inspector { font-size: 12px; }
+.inspector h2, .inspector h3 { font-family: var(--mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+
+/* 외부 연결 패널 */
+.external-panel summary { font-size: 12px; color: var(--muted); }
+.td-link button[aria-pressed="true"] { border-color: var(--ok); color: var(--ok); }
+
+/* 매뉴얼 */
+.manual-panel { background: var(--bg); border-top: 1px solid var(--line); }
+
+/* 옛 'MOCK 호박색'을 일반 강조로 쓰던 곳 → 흰색 계열(호박색은 '빛' 매체 색) */
+.workstation input[type=range] { accent-color: #c9d2e0; }
+.workstation :focus-visible { outline: 1px solid var(--focus); outline-offset: 2px; }
+.dock-slot.drop-over, .dock-slot.dock-target { outline: 1px solid var(--focus); background: var(--raised); }
+.start-card button.primary { background: var(--raised); border-color: var(--focus); color: var(--focus); }
+/* 그래프 확대·축소 단추: 어두운 단추 위 밝은 아이콘 */
+.workstation .react-flow__controls button { background: var(--surface); border: 1px solid var(--line-strong); color: var(--text) !important; }
+.workstation .react-flow__controls button svg { fill: var(--text); }
+.react-flow__attribution { background: transparent !important; opacity: .35; }

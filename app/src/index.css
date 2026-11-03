@@ -1,14 +1,33 @@
 :root {
-  --bg: #121316;
-  --bg-elevated: #1b1d22;
-  --border: #2c2f36;
-  --text: #e6e7ea;
-  --text-muted: #9a9ea8;
+  /* 디자인 시스템 v1 (docs/working/DESIGN_SYSTEM_V1.md). 어두운 스튜디오 + 미니멀, 편집은 실험실/해커. */
+  --bg: #07090d;
+  --surface: #0d1016;
+  --raised: #121620;
+  --line: #1c222d;
+  --line-strong: #2a3240;
+  --text: #dde3ec;
+  --muted: #7f8a9b;
+  --faint: #4b5463;
+  --focus: #f2f5fa;
+  --danger: #ff6b6b;
+  --ok: #7ee2a8;
+  /* 매체 색: 색은 매체만 뜻한다 */
+  --m-audio: #3ee0c0;
+  --m-image: #a78bfa;
+  --m-3d: #5aa9ff;
+  --m-light: #ffc24b;
+  --m-control: #ff7aa8;
+  --m-event: #c6f36b;
+  --mono: 'JetBrains Mono', D2Coding, Consolas, ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  /* 옛 이름은 새 값으로(기존 CSS가 그대로 따라오게) */
+  --bg-elevated: var(--surface);
+  --border: var(--line);
+  --text-muted: var(--muted);
   --mock: #f2b84b;
 
   color-scheme: dark;
-  /* 한글 글리프가 확실히 있는 폰트를 명시 (Windows / macOS / Linux 순) */
-  font-family: system-ui, 'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR',
+  /* 한글 글리프가 확실히 있는 폰트를 명시 (설치하지 않음: 있으면 씀) */
+  font-family: Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, 'Segoe UI', 'Noto Sans KR',
     'NanumGothic', sans-serif;
   font-size: 14px;
   line-height: 1.4;
