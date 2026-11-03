@@ -171,10 +171,12 @@ def _par_value(v):
     return str(getattr(v, 'name', v))[:256]
 
 
-def blender_snapshot(scene):
+def blender_snapshot(scene, index=None):
     '''Read-only snapshot of the scene's real generating structure (VISUAL-01-Q prep): objects, parents,
     modifier stacks in order (their editable RNA properties) and driver expressions with the objects they
-    read. Same JSON shape as the TD snapshot so the app shows both the same way. Nothing is written.'''
+    read. Same JSON shape as the TD snapshot so the app shows both the same way. Nothing is written.
+    index (optional dict) receives path -> ('obj', object name) / ('mod', object name, modifier name), so an
+    edit from the app can find the real thing again. A property driven by a driver is shown as an expression.'''
     used, ops = set(), []
 
     def path_for(*names):
@@ -193,13 +195,20 @@ def blender_snapshot(scene):
     finals = []
     for row, obj in enumerate(objects):
         path = obj_paths[obj.name]
-        pars = [{'name': n, 'label': n.replace('_', ' ').capitalize(), 'value': _par_value(getattr(obj, n)), 'mode': 'constant'}
-                for n in ('location', 'rotation_euler', 'scale')]
+        if index is not None:
+            index[path] = ('obj', obj.name)
+        animation = getattr(obj, 'animation_data', None)
+        driven = {fc.data_path: fc.driver.expression[:512] for fc in (list(animation.drivers)[:64] if animation is not None else [])}
+
+        def entry(name, label, value, data_path):
+            if data_path in driven:
+                return {'name': name, 'label': label, 'value': _par_value(value), 'mode': 'expression', 'expr': driven[data_path]}
+            return {'name': name, 'label': label, 'value': _par_value(value), 'mode': 'constant'}
+        pars = [entry(n, n.replace('_', ' ').capitalize(), getattr(obj, n), n) for n in ('location', 'rotation_euler', 'scale')]
         for key in list(obj.keys())[:16]:
             if not key.startswith('_') and re.fullmatch(r'\w{1,64}', key) and isinstance(obj[key], (int, float, str, bool)):
-                pars.append({'name': key, 'label': key, 'value': _par_value(obj[key]), 'mode': 'constant'})
+                pars.append(entry(key, key, obj[key], '["%s"]' % key))
         refs = []
-        animation = getattr(obj, 'animation_data', None)
         for fcurve in (list(animation.drivers)[:16] if animation is not None else []):
             name = SAFE_SEGMENT.sub('_', fcurve.data_path)[:60] or 'driver'
             pars.append({'name': re.sub(r'\W', '_', name)[:64] or 'driver', 'label': ('driver ' + fcurve.data_path)[:128],
@@ -215,11 +224,14 @@ def blender_snapshot(scene):
         previous = path
         for col, mod in enumerate(list(obj.modifiers)[:16]):
             mpath = path_for(obj.name, mod.name)
+            if index is not None:
+                index[mpath] = ('mod', obj.name, mod.name)
             mpars = []
             for prop in mod.bl_rna.properties:
                 if prop.identifier in ('rna_type', 'name', 'type') or prop.type not in RNA_SIMPLE or getattr(prop, 'is_readonly', False):
                     continue
-                mpars.append({'name': prop.identifier[:64], 'label': (prop.name or prop.identifier)[:128], 'value': _par_value(getattr(mod, prop.identifier)), 'mode': 'constant'})
+                mpars.append(entry(prop.identifier[:64], (prop.name or prop.identifier)[:128], getattr(mod, prop.identifier),
+                                   'modifiers["%s"].%s' % (mod.name, prop.identifier)))
                 if len(mpars) >= 40:
                     break
             ops.append({'path': mpath, 'name': mod.name[:128], 'type': re.sub(r'\W', '_', mod.type) or 'MODIFIER', 'family': 'MOD',
@@ -232,6 +244,50 @@ def blender_snapshot(scene):
                 'x': 220.0 * (longest + 1), 'y': -130.0 * max(0, len(objects) - 1),  # just right of the longest stack, centred
                 'inputs': finals[:32], 'refs': [], 'pars': []})
     return {'v': 1, 'root': root, 'ops': ops}
+
+
+def apply_blender_set(change, index):
+    """App -> Blender value edit (TD-WRITE approval applied to Blender, 2026-11-04): only a path from the latest
+    snapshot, only an object's own number/true-false custom property or a modifier's number/true-false property,
+    never one driven by a driver, never out of the property's hard range (no silent clamping). The app keeps the
+    previous value and undoes by sending it back. Returns True when something changed."""
+    path, name, value = change.get('path'), change.get('par'), change.get('value')
+    if path not in index or not isinstance(name, str) or not re.fullmatch(r'\w{1,64}', name):
+        return False
+    if not (isinstance(value, bool) or (isinstance(value, (int, float)) and math.isfinite(value))):
+        return False
+    where = index[path]
+    obj = bpy.data.objects.get(where[1])
+    if obj is None:
+        return False
+    animation = getattr(obj, 'animation_data', None)
+    driven = {fc.data_path for fc in (animation.drivers if animation is not None else [])}
+    if where[0] == 'obj':
+        if name.startswith('_') or name not in obj.keys() or '["%s"]' % name in driven:
+            return False
+        current = obj[name]
+        if isinstance(current, bool) != isinstance(value, bool) or not isinstance(current, (int, float, bool)):
+            return False
+        if isinstance(current, int) and not isinstance(current, bool):
+            if float(value) != int(value):
+                return False
+            value = int(value)
+        obj[name] = value
+        return True
+    mod = obj.modifiers.get(where[2])
+    prop = mod.bl_rna.properties.get(name) if mod is not None else None
+    if prop is None or prop.type not in ('INT', 'FLOAT', 'BOOLEAN') or getattr(prop, 'is_readonly', False) or getattr(prop, 'is_array', False):
+        return False
+    if 'modifiers["%s"].%s' % (mod.name, name) in driven or (prop.type == 'BOOLEAN') != isinstance(value, bool):
+        return False
+    if prop.type == 'INT':
+        if float(value) != int(value):
+            return False
+        value = int(value)
+    if prop.type != 'BOOLEAN' and not (getattr(prop, 'hard_min', -math.inf) <= value <= getattr(prop, 'hard_max', math.inf)):
+        return False
+    setattr(mod, name, value)
+    return True
 
 
 class PictureSender:
@@ -250,6 +306,8 @@ class PictureSender:
         self.failed_structure = False
         self.next_structure = 0.0
         self.last_structure = None
+        self.index = {}  # latest snapshot: path -> what it is (for edits from the app)
+        self.inbuf = b''
 
     def install(self):
         self.handle = bpy.types.SpaceView3D.draw_handler_add(self.draw, (), 'WINDOW', 'POST_PIXEL')
@@ -260,7 +318,7 @@ class PictureSender:
                 self.sock.close()
         except OSError:
             pass
-        self.sock, self.connected, self.pending = None, False, b''
+        self.sock, self.connected, self.pending, self.inbuf = None, False, b'', b''
         self.last_structure = None  # a new connection gets the structure again
 
     def close(self):
@@ -354,7 +412,9 @@ class PictureSender:
         self.next_structure = now + 1.0
         try:
             scene = getattr(bpy.context, 'scene', None) or bpy.data.scenes[0]
-            body = json.dumps(blender_snapshot(scene), separators=(',', ':')).encode('utf-8')
+            index = {}
+            body = json.dumps(blender_snapshot(scene, index), separators=(',', ':')).encode('utf-8')
+            self.index = index
         except Exception as error:  # noqa: BLE001 - optional feature: switch off once, keep the picture
             self.failed_structure = True
             print('CW bridge: structure switched off in this Blender: ' + repr(error)[:300], flush=True)
@@ -370,6 +430,43 @@ class PictureSender:
             self.pending = message
         except OSError:
             self.drop()
+
+    def read_commands(self):
+        '''App -> Blender on the same connection ('CWC1' + uint32 length + JSON). Only {"v":1,"set":{...}} for now.'''
+        if not self.connected or self.sock is None:
+            return
+        try:
+            readable, _, _ = select.select([self.sock], [], [], 0)
+            if not readable:
+                return
+            chunk = self.sock.recv(65536)
+        except (BlockingIOError, InterruptedError):
+            return
+        except OSError:
+            self.drop()
+            return
+        if not chunk:
+            self.drop()  # the app closed the connection
+            return
+        self.inbuf += chunk
+        while len(self.inbuf) >= 8:
+            if self.inbuf[:4] != b'CWC1' or struct.unpack('>I', self.inbuf[4:8])[0] > 262144:
+                self.drop()
+                return
+            size = struct.unpack('>I', self.inbuf[4:8])[0]
+            if len(self.inbuf) < 8 + size:
+                break
+            body, self.inbuf = self.inbuf[8:8 + size], self.inbuf[8 + size:]
+            try:
+                command = json.loads(body.decode('utf-8'))
+            except ValueError:
+                continue
+            if isinstance(command, dict) and command.get('v') == 1 and isinstance(command.get('set'), dict):
+                try:
+                    if apply_blender_set(command['set'], self.index):
+                        self.next_structure = 0.0  # show the new value in the app right away
+                except Exception as error:  # noqa: BLE001 - an odd property must not stop the bridge
+                    print('CW bridge: value edit refused: ' + repr(error)[:300], flush=True)
 
     def keep_drawing(self):
         '''Blender redraws only on change; while the app is connected, ask the 3D views to redraw.'''
@@ -442,6 +539,7 @@ class Bridge:
                 pass  # requester gone; UDP is best-effort
         self.push_if_changed()
         if self.picture is not None:
+            self.picture.read_commands()
             self.picture.send_structure(time.monotonic())
             self.picture.keep_drawing()
         return TICK_SECONDS

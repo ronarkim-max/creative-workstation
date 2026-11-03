@@ -11,7 +11,10 @@ const notConnected = Promise.resolve({ status: 'not-connected' as const })
 /** forward = 하기/다시 하기, 아니면 되돌리기 */
 function sendRaw(c: ExternalChange, forward: boolean): Promise<{ status: 'sent' | 'not-connected' }> {
   const x = window.creativeConnections
-  if (c.kind === 'set') return x?.tdSet?.({ path: c.path, par: c.par, value: forward ? c.after : c.before }) ?? notConnected
+  if (c.kind === 'set') {
+    const edit = { path: c.path, par: c.par, value: forward ? c.after : c.before }
+    return (c.source === 'blender' ? x?.blenderSet?.(edit) : x?.tdSet?.(edit)) ?? notConnected
+  }
   if (c.kind === 'plug') return (forward ? x?.tdPlug?.({ id: c.id, root: c.root, ops: c.ops }) : x?.tdUnplug?.({ id: c.id })) ?? notConnected
   return (forward ? x?.tdBranch?.({ id: c.id, root: c.root, ops: c.ops }) : x?.tdUnbranch?.({ id: c.id })) ?? notConnected
 }
@@ -26,9 +29,9 @@ async function send(c: ExternalChange, forward: boolean): Promise<{ status: 'sen
 }
 
 type SetChange = Extract<ExternalChange, { kind: 'set' }>
-/** TD 값 하나를 바꾸고(바꾸기 전 값을 기록) 결과를 돌려준다. */
-export async function editTdValue(change: Omit<SetChange, 'at' | 'source' | 'kind'>): Promise<'sent' | 'not-connected'> {
-  const c: ExternalChange = { ...change, kind: 'set', source: 'td', at: Date.now() }
+/** 외부 프로그램(TD·Blender) 값 하나를 바꾸고(바꾸기 전 값을 기록) 결과를 돌려준다. */
+export async function editExternalValue(source: 'td' | 'blender', change: Omit<SetChange, 'at' | 'source' | 'kind'>): Promise<'sent' | 'not-connected'> {
+  const c: ExternalChange = { ...change, kind: 'set', source, at: Date.now() }
   const r = await send(c, true)
   if (r.status === 'sent') externalHistory.record(c)
   return r.status
@@ -81,7 +84,7 @@ export function makeUnifiedUndo(onError: (m: string) => void) {
     /** 다음 실행 취소가 무엇인지(단추 설명용) */
     undoLabel(store: DocumentStore): string | undefined {
       const which = pickUndo(store.getHistory().past.at(-1)?.timestamp, externalHistory.lastPastAt())
-      return which === 'ext' ? `TouchDesigner ${externalHistory.peekUndo()!.label}` : which === 'doc' ? store.getSnapshot().undoLabels[0] : undefined
+      return which === 'ext' ? `${externalHistory.peekUndo()!.source === 'blender' ? 'Blender' : 'TouchDesigner'} ${externalHistory.peekUndo()!.label}` : which === 'doc' ? store.getSnapshot().undoLabels[0] : undefined
     },
   }
 }

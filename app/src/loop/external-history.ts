@@ -11,7 +11,7 @@ export type ExternalAction =
   | { kind: 'set'; path: string; par: string; before: number | boolean; after: number | boolean }
   | { kind: 'plug'; id: string; root: string; ops: TdOp[] }
   | { kind: 'branch'; id: string; root: string; ops: TdOp[]; momentAt: number }
-export type ExternalChange = ExternalAction & { source: 'td'; label: string; at: number }
+export type ExternalChange = ExternalAction & { source: 'td' | 'blender'; label: string; at: number }
 
 export class ExternalHistory {
   private past: ExternalChange[] = []

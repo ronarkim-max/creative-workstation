@@ -308,3 +308,15 @@ test('TD branch: a recorded moment (strict structure shape) framed to TD; unbran
   assert.deepEqual(JSON.parse(b.toString('utf8',16+n)),{v:1,unbranch:'v-1'});
   const closed=new Promise(r=>s.on('close',r));adapters.stopTdPicture();await closed;
 });
+test('Blender value edit: same shape rules as TD, framed on the Blender picture connection (7422)',async()=>{
+  const net=require('node:net');
+  for(const bad of [{path:'x',par:'a',value:1},{path:'/a',par:'a-b',value:1},{path:'/a',par:'a',value:'1'},{path:'/a',par:'a',value:Infinity},{path:'/a',par:'a',value:1,z:1}])assert.throws(()=>adapters.blenderSet(bad));
+  assert.equal(adapters.blenderSet({path:'/Cube',par:'cw_amount',value:0.5}).status,'not-connected');
+  await adapters.startBlenderPicture(()=>{});
+  const s=await new Promise(ok=>{const c=net.connect(7422,'127.0.0.1',()=>ok(c));});await new Promise(r=>setTimeout(r,50));
+  const got=[];s.on('data',d=>got.push(d));
+  assert.equal(adapters.blenderSet({path:'/Cube.001/Subdivision',par:'levels',value:3}).status,'sent');await new Promise(r=>setTimeout(r,60));
+  const b=Buffer.concat(got);assert.equal(b.toString('ascii',0,4),'CWC1');
+  assert.deepEqual(JSON.parse(b.toString('utf8',8,8+b.readUInt32BE(4))),{v:1,set:{path:'/Cube.001/Subdivision',par:'levels',value:3}});
+  const closed=new Promise(r=>s.on('close',r));adapters.stopBlenderPicture();await closed;
+});

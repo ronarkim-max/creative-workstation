@@ -570,7 +570,7 @@ test('TouchDesigner 실제 화면: 프레임이 오는 동안 MOCK을 덮고, MO
   await expect(mock).not.toHaveAttribute('data-external', 'true')
 })
 
-test('TouchDesigner 실제 구조: 받으면 구조 자리에 "TouchDesigner 구조" 탭이 생기고, OP를 고르면 매개변수·식과 그것을 만드는 구조가 보인다(읽기 전용)', async ({ page }) => {
+test('TouchDesigner 실제 구조: 받으면 구조 자리에 "TouchDesigner 구조" 탭이 생기고, OP를 고르면 매개변수·식과 그것을 만드는 구조가 보인다', async ({ page }) => {
   await page.addInitScript(() => {
     const w = globalThis as unknown as { __structure?: (s: unknown) => void; creativeConnections: unknown }
     const no = () => Promise.reject(new Error('not in this test'))
@@ -598,7 +598,7 @@ test('TouchDesigner 실제 구조: 받으면 구조 자리에 "TouchDesigner 구
   ] })
   const tabs = page.getByRole('navigation', { name: '구조 고르기' })
   await expect(tabs).toBeVisible()
-  await tabs.getByRole('button', { name: /TouchDesigner 구조/ }).click()
+  await tabs.getByRole('button', { name: /TouchDesigner 실제 구조/ }).click()
   const canvas = page.getByTestId('td-structure-canvas')
   await expect(canvas).toHaveAttribute('data-op-count', '6')
   await expect(canvas.locator('.react-flow__node')).toHaveCount(6)
@@ -724,15 +724,17 @@ test('Blender 실제 화면: 압축 없는 RGBA를 바로 세워 보여 주고, 
   await expect(sw).toHaveCount(0)
 })
 
-test('Blender 실제 구조: 물체·부모·모디파이어 순서·드라이버 참조를 TD 구조와 따로 읽기 전용 탭으로 본다', async ({ page }) => {
+test('Blender 실제 구조: 물체·부모·모디파이어 순서·드라이버 참조를 TD 구조와 따로 보고, 모디파이어 숫자는 바꾸고 실행 취소한다(벡터는 읽기만)', async ({ page }) => {
   await page.addInitScript(() => {
-    const w = globalThis as unknown as { __bs?: (s: unknown) => void; creativeConnections: unknown }
+    const w = globalThis as unknown as { __bs?: (s: unknown) => void; __sets: unknown[]; creativeConnections: unknown }
+    w.__sets = []
     const no = () => Promise.reject(new Error('not in this test'))
     w.creativeConnections = Object.freeze({
       askLocalAI: no, sendOsc: no, blenderRequest: no,
       startBlenderPicture: () => Promise.resolve({ status: 'listening', port: 7422 }), stopBlenderPicture: () => Promise.resolve({ status: 'stopped' }),
       onBlenderFrame: () => () => undefined,
       onBlenderStructure: (cb: (s: unknown) => void) => { w.__bs = cb; return () => { w.__bs = undefined } },
+      blenderSet: (x: unknown) => { w.__sets.push(x); return Promise.resolve({ status: 'sent' }) },
     })
   })
   await page.goto('/?start=example')
@@ -746,8 +748,8 @@ test('Blender 실제 구조: 물체·부모·모디파이어 순서·드라이�
     o('/Scene', 'Scene', 'SCENE', 'COMP', 660, -130, ['/Control_Empty', '/Cube.001/Wave_1'], [], []),
   ] })
   const tabs = page.getByRole('navigation', { name: '구조 고르기' })
-  await expect(tabs.getByRole('button', { name: /TouchDesigner 구조/ })).toHaveCount(0) // TD 구조는 아직 안 왔다
-  await tabs.getByRole('button', { name: 'Blender 구조 · 읽기 전용' }).click()
+  await expect(tabs.getByRole('button', { name: /TouchDesigner 실제 구조/ })).toHaveCount(0) // TD 구조는 아직 안 왔다
+  await tabs.getByRole('button', { name: 'Blender 실제 구조' }).click()
   const canvas = page.getByTestId('blender-structure-canvas')
   await expect(canvas.locator('.react-flow__node')).toHaveCount(5)
   await expect(canvas.locator('.react-flow__edge')).toHaveCount(6) // 부모 1 + 드라이버 참조 1(같은 쌍이어도 종류가 달라 따로) + 모디파이어 2 + 장면 2
@@ -757,6 +759,17 @@ test('Blender 실제 구조: 물체·부모·모디파이어 순서·드라이�
   await expect(params.getByRole('button', { name: '라이브러리로 뜯기' })).toBeVisible()
   await expect(params.getByRole('button', { name: /결과 화면/ })).toHaveCount(0) // 단계 보기는 TD만
   await page.screenshot({ path: 'test-results/blender-structure.png' })
+  await expect(params.getByLabel('Location 값')).toHaveCount(0) // 벡터는 읽기만
+  await canvas.locator('.react-flow__node', { hasText: 'Subdivision' }).click()
+  const sub = page.getByLabel('Subdivision 매개변수')
+  await sub.getByLabel('Levels 값').fill('3'); await sub.getByLabel('Levels 값').press('Enter')
+  const sets = () => page.evaluate(() => (globalThis as unknown as { __sets: unknown[] }).__sets)
+  await expect.poll(sets).toEqual([{ path: '/Cube.001/Subdivision', par: 'levels', value: 3 }])
+  await expect(sub).toContainText('Blender가 받아들이면')
+  const undoBtn = page.getByRole('button', { name: '실행 취소' })
+  await expect(undoBtn).toHaveAttribute('title', 'Blender Levels')
+  await undoBtn.click()
+  await expect.poll(sets).toEqual([{ path: '/Cube.001/Subdivision', par: 'levels', value: 3 }, { path: '/Cube.001/Subdivision', par: 'levels', value: 2 }])
 })
 
 test('결과 화면 → 실제 구조: TD 그림이 보일 때 "이 화면을 만드는 실제 구조 보기"로 TD 구조 탭이 바로 열린다', async ({ page }) => {
@@ -800,7 +813,7 @@ test('결과 화면 → 실제 구조: TD 그림이 보일 때 "이 화면을 �
   await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __views?: unknown[] }).__views)).toEqual(['/cw_probe/look', null])
   await button.click()
   await expect(page.getByRole('button', { name: '구조', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByRole('button', { name: 'TouchDesigner 구조 · 읽기 전용' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'TouchDesigner 실제 구조' })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByTestId('td-structure-canvas').locator('.react-flow__node')).toHaveCount(2)
   await pump
 })
@@ -850,7 +863,7 @@ test('A2 뜯기: TD 구조에서 단계를 골라 위쪽 단계를 함께 넣어
     const jpeg = new Uint8Array(await (await new Promise<Blob>((ok) => c.toBlob((b) => ok(b!), 'image/jpeg', 0.8))).arrayBuffer())
     w.__t({ path: '/cw_probe/turn', jpeg })
   }, { v: 1, root: P('out'), ops: [op('out', 'nullTOP', 'TOP', 440, ['turn'], []), op('turn', 'transformTOP', 'TOP', 220, ['look'], ['spin']), op('look', 'noiseTOP', 'TOP', 0, [], []), op('spin', 'speedCHOP', 'CHOP', 0, [], [])] })
-  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: /TouchDesigner 구조/ }).click()
+  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: /TouchDesigner 실제 구조/ }).click()
   await page.getByTestId('td-structure-canvas').locator('.react-flow__node', { hasText: 'turn' }).click()
   const params = page.getByLabel('turn 매개변수')
   await params.getByRole('checkbox', { name: /look/ }).check()
@@ -899,7 +912,7 @@ test('A3 TD 값 바꾸기: 고정 값만 바꿀 수 있고(식은 잠김), 바�
   ] })
   const send = (s: unknown) => page.evaluate((x) => (globalThis as unknown as { __s: (s: unknown) => void }).__s(x), s)
   await send(snap(0.6, false))
-  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: /TouchDesigner 구조/ }).click()
+  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: /TouchDesigner 실제 구조/ }).click()
   const canvas = page.getByTestId('td-structure-canvas')
   const sets = () => page.evaluate(() => (globalThis as unknown as { __sets: unknown[] }).__sets)
   // 식은 잠겨 있고 입력칸이 없다
@@ -1011,7 +1024,7 @@ test('A5 여기서부터 다시: TD 구조의 시간 기록에서 지난 순간�
   ] })
   const send = (s: unknown) => page.evaluate((x) => (globalThis as unknown as { __s: (s: unknown) => void }).__s(x), s)
   await send(snap(3)); await send(snap(7)); await send(snap(10))
-  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: /TouchDesigner 구조/ }).click()
+  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: /TouchDesigner 실제 구조/ }).click()
   const bar = page.getByLabel('TouchDesigner 시간 기록')
   await expect(bar).toContainText('지금 · 기록 3개')
   const calls = () => page.evaluate(() => (globalThis as unknown as { __calls: [string, { id?: string; ops?: { pars: { value: unknown }[] }[]; path?: string | null }][] }).__calls.filter((c) => c[0] !== 'view' || c[1].path !== null))

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { ReactFlow, Handle, Position, Controls, type Node, type NodeProps, type Edge } from '@xyflow/react'
 import { tearExternal, type ExternalItem } from '../loop/external-fragment.ts'
-import { branchFrom, editTdValue } from './external-edits.ts'
+import { branchFrom, editExternalValue } from './external-edits.ts'
 import type { TdPar } from '../loop/td-structure.ts'
 import { MAX_MOMENTS, structureStores, structureTabRequest, tdGraph, tdThumbStore, tdUpstream, tdVersionsStore, tdViewStore, type StructureSource, type TdOp } from '../loop/td-structure.ts'
 
@@ -11,12 +11,13 @@ const SOURCE_TEXT: Record<StructureSource, { name: string; unit: string; refs: s
 }
 
 /** TD 값 한 줄: 일반 숫자·켜기/끄기는 바로 바꾸기(TD-WRITE, 바꾸기 전 값 기록 → 실행 취소), 식은 잠금, 글은 읽기만. */
-function ParRow({ path, p, editable, onNote }: { path: string; p: TdPar; editable: boolean; onNote: (m: string) => void }) {
+function ParRow({ source, path, p, editable, onNote }: { source: StructureSource; path: string; p: TdPar; editable: boolean; onNote: (m: string) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
   const commit = async (after: number | boolean) => {
     if (after === p.value) return
-    const r = await editTdValue({ path, par: p.name, label: p.label, before: p.value as number | boolean, after })
-    onNote(r === 'sent' ? `${p.label} → ${String(after)} 보냄 · TD가 바꾸면 곧 여기에 보여요 · 실행 취소로 되돌리기` : 'TouchDesigner가 연결돼 있지 않아요')
+    const r = await editExternalValue(source, { path, par: p.name, label: p.label, before: p.value as number | boolean, after })
+    const name = SOURCE_TEXT[source].name
+    onNote(r === 'sent' ? `${p.label} → ${String(after)} 보냄 · ${name}가 받아들이면 곧 여기에 보여요(범위 밖·드라이버 값은 거절) · 실행 취소로 되돌리기` : `${name}가 연결돼 있지 않아요`)
   }
   const lockedExpr = p.mode === 'expression'
   const canEdit = editable && p.mode === 'constant' && (typeof p.value === 'number' || typeof p.value === 'boolean')
@@ -29,7 +30,7 @@ function ParRow({ path, p, editable, onNote }: { path: string; p: TdPar; editabl
             onBlur={() => { if (draft !== null) { const v = Number(draft); setDraft(null); if (draft.trim() !== '' && Number.isFinite(v)) void commit(v) } }}
             onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setDraft(null) }} />
         : String(p.value)}</td>
-    <td>{lockedExpr ? <span title="식은 덮어쓰지 않아요(원래 의도를 지키려고). 식 편집은 따로."><code>{p.expr}</code> 🔒</span> : p.mode === 'constant' ? '' : p.mode}</td>
+    <td>{lockedExpr ? <span title={source === 'blender' ? '드라이버가 정하는 값은 덮어쓰지 않아요(원래 의도를 지키려고).' : '식은 덮어쓰지 않아요(원래 의도를 지키려고). 식 편집은 따로.'}><code>{p.expr}</code> 🔒</span> : p.mode === 'constant' ? '' : p.mode}</td>
   </tr>
 }
 
@@ -80,7 +81,8 @@ function TdOpNode({ data, selected }: NodeProps<TdNode>) {
 const nodeTypes = { tdop: TdOpNode }
 
 /**
- * 결과 화면에 보이는 그림을 실제로 만드는 외부 프로그램의 구조(읽기 전용). 우리 구조와 따로, 같은 자리에서 본다.
+ * 결과 화면에 보이는 그림을 실제로 만드는 외부 프로그램의 구조. 값은 바꿀 수 있고(바꾸기 전 값 기록 → 실행 취소),
+ * 새로 만드는 것은 우리 COMP 안에만. 우리 구조와 따로, 같은 자리에서 본다.
  * TD: OP·연결·op() 참조, 단계별 그림·단계 보기. Blender: 물체·부모·모디파이어 순서·드라이버 참조.
  */
 export function TdStructureView({ source = 'td', onTear }: { source?: StructureSource; onTear?: (item: ExternalItem) => string | null }) {
@@ -114,8 +116,8 @@ export function TdStructureView({ source = 'td', onTear }: { source?: StructureS
         onNodeClick={(_, n) => pick(n.id)} onPaneClick={() => pick(null)}><Controls showInteractive={false} /></ReactFlow>}
     </div>
     {op ? <div className="td-params" aria-label={`${op.name} 매개변수`}>
-      <strong>{op.path}</strong> <small>{op.family} · {op.type}{source === 'td' ? ' · 기본값에서 바뀐 것만 · 숫자·켜기/끄기는 바로 바꿀 수 있어요' : ''}</small>
-      <table><tbody>{op.pars.map((p) => <ParRow key={`${op.path}/${p.name}/${String(p.value)}`} path={op.path} p={p} editable={source === 'td' && !!window.creativeConnections?.tdSet} onNote={setEditNote} />)}</tbody></table>
+      <strong>{op.path}</strong> <small>{op.family} · {op.type}{source === 'td' ? ' · 기본값에서 바뀐 것만 · 숫자·켜기/끄기는 바로 바꿀 수 있어요' : ' · 사용자 속성·모디파이어의 숫자·켜기/끄기는 바로 바꿀 수 있어요'}</small>
+      <table><tbody>{op.pars.map((p) => <ParRow key={`${op.path}/${p.name}/${String(p.value)}`} source={source} path={op.path} p={p} editable={source === 'td' ? !!window.creativeConnections?.tdSet : !!window.creativeConnections?.blenderSet} onNote={setEditNote} />)}</tbody></table>
       {editNote && <p aria-live="polite" className="muted">{editNote}</p>}
       {!op.pars.length && <p className="muted">{source === 'td' ? '기본값에서 바뀐 매개변수가 없어요.' : '보여 줄 값이 없어요.'}</p>}
       {op.family === 'TOP' && canView && (viewing === op.path || (op.path === snap.structure.root && !viewing)
@@ -141,7 +143,7 @@ export function TdStructureView({ source = 'td', onTear }: { source?: StructureS
     </div> : <div className="td-params muted">{text.unit}를 고르면 값과 식, 그것을 만드는 구조가 보여요.</div>}
     </div>
     {source === 'td' && window.creativeConnections?.tdBranch && <TdTimeBar />}
-    <p className="structure-report">{text.name} 실제 구조 · 읽기 전용 · {text.unit} {nodes.length}개 · 실선=연결, 움직이는 점선={text.refs} · 받은 시각 {new Date(snap.at).toLocaleTimeString()}</p>
+    <p className="structure-report">{text.name} 실제 구조 · 값만 바꿈(식·드라이버는 잠금, 새로 만드는 건 우리 것 안에만) · {text.unit} {nodes.length}개 · 실선=연결, 움직이는 점선={text.refs} · 받은 시각 {new Date(snap.at).toLocaleTimeString()}</p>
   </section>
 }
 
@@ -158,8 +160,8 @@ export function StructureArea({ ours, onTear }: { ours: ReactNode; onTear?: (ite
   return <div className="structure-area">
     <nav className="structure-tabs" aria-label="구조 고르기">
       <button aria-pressed={tab === 'ours'} onClick={() => setTab('ours')}>우리 구조</button>
-      {td && <button aria-pressed={tab === 'td'} onClick={() => setTab('td')}>TouchDesigner 구조 · 읽기 전용</button>}
-      {blender && <button aria-pressed={tab === 'blender'} onClick={() => setTab('blender')}>Blender 구조 · 읽기 전용</button>}
+      {td && <button aria-pressed={tab === 'td'} onClick={() => setTab('td')}>TouchDesigner 실제 구조</button>}
+      {blender && <button aria-pressed={tab === 'blender'} onClick={() => setTab('blender')}>Blender 실제 구조</button>}
     </nav>
     <div className="structure-area-body" hidden={tab !== 'ours'}>{ours}</div>
     {tab !== 'ours' && <div className="structure-area-body"><TdStructureView key={tab} source={tab} onTear={onTear} /></div>}
