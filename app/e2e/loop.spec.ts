@@ -142,3 +142,35 @@ test('잡은 것의 움직이는 방식을 끌어다 놓으면 3D 물체가 그�
   await expect(page.locator('.react-flow__node')).toHaveCount(8)
   await expect(page.getByRole('button', { name: '3D Shape (Mock)', exact: true })).toBeVisible()
 })
+
+test('잡은 순간에서 "여기서부터 다시"를 하면 새 버전이 그 순간부터 돌고 원래 작품과 나란히 비교된다', async ({ page }) => {
+  await page.goto('/')
+  const stage = page.getByRole('region', { name: '결과 전용 화면' })
+  await page.waitForTimeout(2500)
+  await stage.focus(); await page.keyboard.press('c'); await page.keyboard.press('l')
+  const item = page.getByRole('complementary', { name: '라이브러리' }).locator('.library-item').first()
+  await item.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '여기서부터 다시 (새 버전)' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '새 버전' })).toBeVisible()
+  const left = page.getByRole('region', { name: '원래 작품' }), right = page.getByRole('region', { name: '다시 돌린 버전' })
+  await expect(left).toBeVisible(); await expect(right).toBeVisible()
+  const bar = page.getByRole('navigation', { name: '버전 비교' })
+  await expect(bar.getByRole('button', { name: '나란히' })).toHaveAttribute('aria-pressed', 'true')
+  await page.screenshot({ path: 'test-results/loop-side.png' })
+
+  // 새 버전에서 값을 바꿔도 원래 작품은 그대로
+  await bar.getByRole('button', { name: '다시', exact: true }).click()
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'B 실험' })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+  const amount = page.getByRole('spinbutton', { name: 'Amount 값' })
+  await amount.fill('0.15'); await amount.press('Enter')
+  await page.getByRole('button', { name: 'A 원본' }).click()
+  await expect(amount).toHaveValue('0.6')
+
+  // 원래로 돌아가도 버전은 지워지지 않고 우클릭 메뉴에 남는다
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await page.getByRole('region', { name: '결과 전용 화면' }).click({ button: 'right', position: { x: 200, y: 200 } })
+  await expect(page.getByRole('menuitemradio', { name: /다시:/ })).toBeVisible()
+  await expect(page.getByRole('menuitemradio', { name: '원래 작품' })).toHaveAttribute('aria-checked', 'true')
+})

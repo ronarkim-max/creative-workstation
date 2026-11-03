@@ -23,6 +23,7 @@ import { CAPTURE_LENGTHS, autoName, downsample, measureTraits, recordFrames, rec
 import type { LibraryItem } from '../loop/library.ts'
 import { LIBRARY_DRAG_TYPE, LibraryDrawer, PlugPanel, Toast } from './loop-ui.tsx'
 import { buildMotionPlug } from '../loop/fragment.ts'
+import { versionFromCapture, type Version } from '../loop/branch.ts'
 import { readCaptureLength, useLibrary, writeCaptureLength } from './library-hooks.ts'
 import { ContextMenu } from './context-menu.tsx'
 export function App() { return <DockWorkspace><WorkspaceApp /></DockWorkspace> }
@@ -104,6 +105,22 @@ function WorkspaceApp() {
     } catch (e) { if (isCurrent()) setError(e instanceof Error ? e.message : '파일을 열 수 없습니다.') }
   }
   const [dropping, setDropping] = useState(false)
+  const [versions, setVersions] = useState<Version[]>([])
+  const [versionId, setVersionId] = useState<string | null>(null)
+  const [sideBySide, setSideBySide] = useState(false)
+  const activeVersion = versions.find(v => v.id === versionId) ?? null
+  const chooseVersion = (v: Version | null) => {
+    if (store.getSnapshot().gesture) { setError('조절을 끝낸 뒤 버전을 바꿔 주세요.'); return }
+    if (!v) { setMode('a'); setSideBySide(false); return }
+    setVersionId(v.id); setExperiment(v.experiment); setMode('b')
+  }
+  /** 잡은 순간의 구조에서 새 버전을 시작한다. 이전 버전은 지우지 않고 목록에 남긴다(BRANCH-01). */
+  const restartFrom = (item: LibraryItem) => {
+    const v = versionFromCapture(item, `ver-${crypto.randomUUID()}`)
+    if ('error' in v) { setError(v.error); return }
+    setVersions(list => [...list, v]); setVersionId(v.id); setExperiment(v.experiment); setMode('b'); setSideBySide(true)
+    notify(`새 버전을 잡은 순간부터 돌려요 · 원래 작품은 그대로예요`)
+  }
   /** 라이브러리 항목의 움직이는 방식을 3D 물체에 꽂는다 (없으면 만든다). 한 번 = Undo 1단계. */
   const plug = (item: LibraryItem) => {
     try {
@@ -136,22 +153,23 @@ function WorkspaceApp() {
     <span role="status" className="mock-badge">MOCK 미리보기 · {window.creativeConnections ? '로컬 AI·외부 연결 사용 가능' : '브라우저 조작 시험'}</span><div className="toolbar-actions"><button disabled={!snapshot.canUndo || !!snapshot.gesture} onClick={undo} title={snapshot.undoLabels[0]}>실행 취소</button><button disabled={!snapshot.canRedo || !!snapshot.gesture} onClick={redo}>다시 실행</button><button onClick={save} disabled={!!snapshot.gesture}>저장</button><label className="file-control">열기<input type="file" accept=".json,application/json" aria-label="작품 파일 열기" onChange={e => { void load(e.target.files?.[0]); e.target.value = '' }} /></label></div></header>
     <div className="workspace-viewbar"><nav aria-label="보기 방식">{([['result', '결과'], ['structure', '구조'], ['split', '나란히']] as const).map(([value, label]) => <button key={value} aria-pressed={view === value} onClick={() => setView(value)}>{label}</button>)}</nav><button aria-label="패널 배치 초기화" title="패널 배치 초기화" onClick={() => window.dispatchEvent(new Event('cw-reset-panels'))}><PanelIcon kind="reset" /></button><span className="muted">Alt+1/2/3 보기 · 보기 영역에서 Tab 전환 · Undo는 작품만 복원</span></div>
     {error && <div role="alert" className="workspace-error">{error}<button aria-label="오류 닫기" onClick={() => setError('')}>닫기</button></div>}
-    <div className={`mode-content mode-${view}`} ><div className="result-stage-container" hidden={view === 'structure'}><ResultStage project={snapshot.document} active={view !== 'structure'} revision={snapshot.committedRevision} recorder={recorder} onContextMenu={e => { e.preventDefault(); setStageMenu({ x: e.clientX, y: e.clientY }) }}
+    <div className={`mode-content mode-${view}`} ><div className="result-stage-container" hidden={view === 'structure'}><ResultStage key={sideBySide && activeVersion ? `a-${activeVersion.id}` : mode === 'b' && activeVersion ? `b-${activeVersion.id}` : 'live'} startTime={(sideBySide || mode === 'b') && activeVersion ? activeVersion.startT : 0} label={sideBySide ? '원래 작품' : '결과 전용 화면'} project={sideBySide ? original.getSnapshot().document : snapshot.document} active={view !== 'structure'} revision={snapshot.committedRevision} recorder={recorder} onContextMenu={e => { e.preventDefault(); setStageMenu({ x: e.clientX, y: e.clientY }) }}
         onDragOver={e => { if (e.dataTransfer.types.includes(LIBRARY_DRAG_TYPE)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropping(true) } }}
         onDragLeave={e => { if (e.currentTarget === e.target) setDropping(false) }}
         onDrop={e => { const id = e.dataTransfer.getData(LIBRARY_DRAG_TYPE); setDropping(false); if (!id) return; e.preventDefault(); const item = library.state.items.find(i => i.id === id); if (item) plug(item) }}>
         {dropping && <div className="drop-zone" aria-hidden="true"><strong>여기에 놓으면 3D 물체에 꽂혀요</strong><span>움직이는 방식이 옮겨갑니다 · 물체가 없으면 새로 만들어요</span></div>}
         <PlugPanel store={store} onError={setError} />
+        {experiment && <nav className="version-bar" aria-label="버전 비교"><button aria-pressed={mode === 'a' && !sideBySide} onClick={() => chooseVersion(null)}>원래</button><button aria-pressed={mode === 'b' && !sideBySide} onClick={() => { setSideBySide(false); chooseVersion(activeVersion ?? versions[versions.length - 1] ?? null) }} disabled={!versions.length}>다시</button><button aria-pressed={sideBySide} onClick={() => { if (!activeVersion && versions.length) chooseVersion(versions[versions.length - 1]!); setSideBySide(s => !s) }} disabled={!versions.length}>나란히</button>{activeVersion && <span className="muted" title={activeVersion.name}>{activeVersion.name}</span>}</nav>}
         <div className="stage-actions"><button className="capture-button" onClick={capture} title={`방금 ${captureLength}초 잡기 (C) · 우클릭으로 길이 바꾸기`}>잡기 <small>{captureLength}초</small></button><button aria-pressed={libraryOpen} onClick={() => setLibraryOpen(o => !o)} title="라이브러리 (L)">라이브러리</button></div>
-        {libraryOpen && <LibraryDrawer library={library} onClose={() => setLibraryOpen(false)} onNotice={notify} onPlug={plug} />}
-      </ResultStage>{view === 'result' && <ResultTools />}</div><div className="editor-workspace" hidden={view === 'result'}><div className="branch-tabs" aria-label="원본과 실험"><button disabled={!!snapshot.gesture} aria-pressed={mode === 'a'} onClick={() => setMode('a')}>A 원본</button><button disabled={!experiment || !!snapshot.gesture} aria-pressed={mode === 'b'} onClick={() => setMode('b')}>B 실험</button><span className="muted">파일을 열면 해당 문서의 Undo가 초기화됩니다.</span></div>
+        {libraryOpen && <LibraryDrawer library={library} onClose={() => setLibraryOpen(false)} onNotice={notify} onPlug={plug} onRestart={restartFrom} />}
+      </ResultStage>{sideBySide && activeVersion && <ResultStage key={`b-${activeVersion.id}`} label="다시 돌린 버전" project={activeVersion.experiment.store.getSnapshot().document} active={view !== 'structure'} startTime={activeVersion.startT}><span className="side-label">다시 · 잡은 순간부터</span></ResultStage>}{view === 'result' && <ResultTools />}</div><div className="editor-workspace" hidden={view === 'result'}><div className="branch-tabs" aria-label="원본과 실험"><button disabled={!!snapshot.gesture} aria-pressed={mode === 'a'} onClick={() => setMode('a')}>A 원본</button><button disabled={!experiment || !!snapshot.gesture} aria-pressed={mode === 'b'} onClick={() => setMode('b')}>B 실험</button><span className="muted">파일을 열면 해당 문서의 Undo가 초기화됩니다.</span></div>
     <NodeTools store={store} selectedId={selected} onSelect={id => { workspace.setSelection(id ? [id] : []); if (id && view === 'result') setView('structure') }} onError={setError} />
     <div className="workspace-body"><FreePanel id="outline" title="작품 목록"><aside className="node-outline" aria-label="작품 구성"><h2>작품 구성</h2>{snapshot.document.composition.nodeOrder.map(id => <button key={id} aria-pressed={id === selected} onClick={() => select(id)}>{snapshot.document.composition.nodes[id]?.label}</button>)}</aside></FreePanel>
       <div className="workspace-canvas structure-only" tabIndex={0} role="region" aria-label="작품 보기 영역" data-view-canvas="true"><div className="structure-container"><FreePanel id="structure" title="구조 편집"><StructureView project={snapshot.document} store={store} selectedId={selected} onSelect={select} onError={setError} /></FreePanel></div></div>
       <FreePanel id="inspector" title="속성"><Inspector project={snapshot.document} store={store} selectedId={selected} onError={setError} /></FreePanel></div>
     <div className="context-ai-actions"><button onClick={() => requestAI('particle-behavior')}>생성과 움직임 AI 조정</button><button onClick={() => requestAI('audio-timbre')}>FM 음색 AI 조정</button></div>
     {view === 'split' && <nav className="editor-tool-tabs" aria-label="편집 도구 선택">{[['outline','작품 목록'],['inspector','속성'],['ai','AI 요청'],['experiment','실험 비교'],['review','변경 검토'],['external','외부 연결']].map(([id,label]) => <button key={id} aria-pressed={editTab===id} onClick={()=>setEditTab(id as PanelId)}>{label}</button>)}</nav>}
-    <div className="workspace-bottom" data-edit-tab={editTab}>{view === 'split' && <div className="compact-tool-target"><ToolTarget key={editTab} id={editTab}/></div>}<WorkPanels key={`${mode}/${generation}`} aiRequest={aiRequest?.documentKey === `${mode}/${generation}` ? aiRequest : null} onCloseAI={() => setAIRequest(null)} store={store} original={original} experiment={experiment} selectedId={selected} onExperiment={value => { setExperiment(value); setMode('b') }} onError={setError} />
+    <div className="workspace-bottom" data-edit-tab={editTab}>{view === 'split' && <div className="compact-tool-target"><ToolTarget key={editTab} id={editTab}/></div>}<WorkPanels key={`${mode}/${generation}`} aiRequest={aiRequest?.documentKey === `${mode}/${generation}` ? aiRequest : null} onCloseAI={() => setAIRequest(null)} store={store} original={original} experiment={experiment} selectedId={selected} onExperiment={value => { const v: Version = { id: `ver-${crypto.randomUUID()}`, name: '실험', experiment: value, startT: 0, sourceId: null }; setVersions(list => [...list, v]); setVersionId(v.id); setExperiment(value); setMode('b') }} onError={setError} />
     <FreePanel id="external" title="외부 연결"><ExternalPanel key={`external/${mode}/${generation}`} store={store} /></FreePanel>
     </div></div></div><FloatingTools /><ManualPanel />
     {stageMenu && <ContextMenu x={stageMenu.x} y={stageMenu.y} label="결과 화면 메뉴" onClose={() => setStageMenu(null)} entries={[
@@ -160,6 +178,9 @@ function WorkspaceApp() {
       ...CAPTURE_LENGTHS.map(v => ({ id: `len-${v}`, label: `${v}초`, checked: v === captureLength, onSelect: () => chooseLength(v) })),
       { separator: true, id: 's' },
       { id: 'library', label: libraryOpen ? '라이브러리 닫기' : '라이브러리 열기', hint: 'L', onSelect: () => setLibraryOpen(o => !o) },
+      ...(versions.length ? [{ separator: true as const, id: 's2' }, { heading: '버전', id: 'hv' }, { id: 'v-orig', label: '원래 작품', checked: mode === 'a', onSelect: () => chooseVersion(null) },
+        ...versions.map(v => ({ id: v.id, label: v.name, checked: mode === 'b' && v.id === versionId, onSelect: () => chooseVersion(v) })),
+        { id: 'side', label: sideBySide ? '나란히 비교 끄기' : '나란히 비교', onSelect: () => setSideBySide(s => !s) }] : []),
     ]} />}
     {toast && <Toast key={toast.id} text={toast.text} action={toast.undo ? '되돌리기' : undefined} onAction={toast.undo} onDone={() => setToast(null)} />}
   </main>

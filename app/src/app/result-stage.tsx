@@ -18,10 +18,13 @@ function sensorParams(project: Project): { seed: number; rate: number } {
  * 보이는 동안 최근 기록을 recorder에 남겨, 이미 지나간 순간도 잡을 수 있게 한다.
  * 실제 소스 미디어 재생이나 최종 실행 엔진이 아니다.
  */
-export function ResultStage({ project, active, revision = 0, recorder, onContextMenu, onDragOver, onDrop, onDragLeave, children }: {
+export function ResultStage({ project, active, revision = 0, startTime = 0, label = '결과 전용 화면', recorder, onContextMenu, onDragOver, onDrop, onDragLeave, children }: {
   project: Project
   active: boolean
   revision?: number
+  /** 결과 시계 시작값(초). "여기서부터 다시"에서 잡은 순간부터 돌릴 때 쓴다. */
+  startTime?: number
+  label?: string
   recorder?: TraceRecorder
   onContextMenu?: (e: ReactMouseEvent) => void
   onDragOver?: (e: DragEvent) => void
@@ -29,7 +32,7 @@ export function ResultStage({ project, active, revision = 0, recorder, onContext
   onDragLeave?: (e: DragEvent) => void
   children?: ReactNode
 }) {
-  const canvas = useRef<HTMLCanvasElement>(null), clock = useRef(0), phase = useRef(0), spins = useRef(new Map<string, number>())
+  const canvas = useRef<HTMLCanvasElement>(null), clock = useRef(startTime), phase = useRef(0), spins = useRef(new Map<string, number>())
   const mock = useMemo(() => deriveMock(project), [project])
   const sensor = useMemo(() => sensorParams(project), [project])
   const live = useRef({ mock, sensor, shape: windShape(sensor.seed), revision, recorder, project })
@@ -77,7 +80,7 @@ export function ResultStage({ project, active, revision = 0, recorder, onContext
     if (active) raf=requestAnimationFrame(step)
     return () => { cancelAnimationFrame(raf); observer.disconnect() }
   }, [active])
-  return <section className="result-stage" aria-label="결과 전용 화면" tabIndex={0} data-view-canvas="true" data-manual-topic="결과" onContextMenu={onContextMenu} onDragOver={onDragOver} onDrop={onDrop} onDragLeave={onDragLeave}>
+  return <section className="result-stage" aria-label={label} tabIndex={0} data-view-canvas="true" data-manual-topic="결과" onContextMenu={onContextMenu} onDragOver={onDragOver} onDrop={onDrop} onDragLeave={onDragLeave}>
     <div className="stage-picture"><canvas ref={canvas} data-testid="clean-result-canvas" data-speed={mock.speed.toFixed(3)} data-count={mock.count} aria-label="시각 결과 미리보기" role="img" /><small>MOCK 시각 미리보기 · 바람 신호 MOCK · 실제 오디오 출력 미연결</small>{children}</div>
   </section>
 }

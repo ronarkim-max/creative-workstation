@@ -289,3 +289,10 @@ html,body,#root { height:100%; overflow:hidden; }
 .plug output { text-align:right; opacity:.75; }
 .plug-actions { display:flex; gap:6px; justify-content:flex-end; }
 .plug-actions button { background:#1f2633; color:inherit; border:1px solid #3a4352; border-radius:5px; padding:3px 8px; }
+.version-bar { position:absolute; bottom:10px; left:50%; transform:translateX(-50%); display:flex; gap:4px; align-items:center; background:rgba(14,17,23,.9); border:1px solid #2f3846; border-radius:8px; padding:4px; z-index:3; font-size:12px; white-space:nowrap; }
+.version-bar button { white-space:nowrap; }
+.version-bar button { background:none; color:#e8ecf3; border:0; border-radius:5px; padding:4px 10px; }
+.version-bar button[aria-pressed="true"] { background:#24406a; }
+.version-bar .muted { padding:0 6px; max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.result-stage-container > .result-stage + .result-stage { border-left:1px solid #2f3846; }
+.side-label { position:absolute; top:8px; right:10px; font-size:11px; color:#ffdcae; z-index:2; }

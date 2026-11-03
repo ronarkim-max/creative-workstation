@@ -92,3 +92,21 @@ describe('plugging motion into a 3D shape', () => {
     expect(parseProject(JSON.stringify(bad)).ok).toBe(false)
   })
 })
+
+describe('여기서부터 다시', () => {
+  it('starts a version from the captured structure and time, independent of the original', async () => {
+    const { versionFromCapture } = await import('./branch.ts')
+    const original = createDocumentStore(createSeedProject())
+    const it0 = item()
+    const captured = { ...it0, record: { ...it0.record, projectJson: serializeProject(original.getSnapshot().document), revision: 0, t: [12.5, 12.6] , wind: [1, 1], speed: [1, 1] } }
+    original.dispatch({ id: 'later', label: '나중 변경', origin: 'user', ops: [{ type: 'param.set', args: { nodeId: 'node-mapper', paramId: 'amount', base: 0.9 } }] })
+    const v = versionFromCapture(captured, 'v1')
+    if ('error' in v) throw new Error(v.error)
+    expect(v.startT).toBe(12.5)
+    const amount = (s: typeof original) => s.getSnapshot().document.composition.nodes['node-mapper']!.params.find((p) => p.id === 'amount')!.base
+    expect(amount(v.experiment.store)).toBe(0.6) // 그 순간의 구조
+    v.experiment.store.dispatch({ id: 'e', label: '다시 편집', origin: 'user', ops: [{ type: 'param.set', args: { nodeId: 'node-mapper', paramId: 'amount', base: 0.2 } }] })
+    expect(amount(original)).toBe(0.9) // 원래 작품은 그대로
+    expect(versionFromCapture({ ...captured, record: { ...captured.record, projectJson: '{bad' } }, 'v2')).toHaveProperty('error')
+  })
+})
