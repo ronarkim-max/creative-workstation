@@ -1,5 +1,11 @@
 # CURRENT STATE — 반드시 유지하는 단일 상태 파일
 
+## 최신 — 2026-11-04 아침: TD 설치 스크립트 결함 수정(실제 TD에서 중간에 멈췄을 것) (Claude, `claude/loop-b`)
+- **발견**: Execute DAT·CHOP Execute DAT에는 `callbacks` 매개변수가 없다(코드는 DAT 자신의 글, Derivative 문서 확인). 2026-11-03 밤 양방향 잇기부터 넣은 `sender.par.callbacks = …`/`picture.par.callbacks = …`는 실제 TD에서 AttributeError로 **설치 스크립트를 그 줄에서 멈추게 했을 것**(그 뒤 TD→앱 잇기·실제 화면·구조가 전부 안 만들어짐). 가짜 TD가 아무 매개변수 이름이나 받아 줘서 놓쳤다.
+- **수정**: 코드를 각 DAT의 `text`로 직접 넣고 별도 text DAT 2개 제거. CHOP Execute 콜백 이름도 TD 템플릿대로(`whileOn`/`whileOff`).
+- **재발 방지**: 문서로 확인한 매개변수 이름만 있는 **엄격한 가짜 TD**로 설치 스크립트 전체 실행 — 옛 스크립트는 정확히 그 줄에서 실패, 새 스크립트는 건너뛴 것 없이 끝까지 실행. 스크립트가 쓰는 모든 매개변수 이름(Select `top`, Noise `period/mono/tz`, Transform `rotate/extend`, 공통 `outputresolution/resolutionw/h`, Audio Oscillator `frequency/amp`, Audio Device Out `active`, CHOP Execute `chop/valuechange`, Execute `frameend/active`)을 문서와 대조.
+- 실제 TD에서는 여전히 미확인.
+
 ## 최신 — 2026-11-04 TD 체인의 한 단계를 결과 화면에서 크게 보기 (Claude, `claude/loop-b`, 자율 진행)
 - "결과 → 실제 생성 단계"를 실제 엔진에서: TD 구조에서 TOP을 골라 "결과 화면에서 이 단계 보기"/"원래 결과로". 앱→TD 명령 `CWC1`을 같은 연결로 보내고, TD는 자기 스냅숏에 있는 경로일 때만 우리 `/cw_probe/view_src`를 바꾼다(사용자 네트워크 불변 → TD-WRITE 승인 대상 아님으로 판단). 상태 줄에 "○○ 단계 보는 중", 카드의 "앱 화면" 표시가 옮겨 감, TD 재연결 시 다시 보냄, 사라진 단계면 원래 결과로.
 - 검증: e2e(보기·CHOP엔 단추 없음·돌아가기) · 데스크톱 20(+1: 우리 쪽 검증, 연결된 TD에만 전송) · 실제 Node ↔ 가짜 TD 왕복(스냅숏 밖 경로 무시). 단위 389. 실제 TD 미확인.

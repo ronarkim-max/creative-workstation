@@ -13,8 +13,8 @@ Sends to 127.0.0.1:7411 whenever you change 'from_td' (CHOP 'from_td', value0, 0
   the app's Mapper Amount follows it live (if "TouchDesigner와 실시간으로 잇기" is on in the app),
   which changes the particle speed on screen. This is a SEPARATE control from 'amount' above:
   changing 'amount' (received from the app) never sends anything back, so turning both on cannot loop.
-  ASSUMPTION: the 'send_from_td' CHOP Execute DAT's value-change callback option/signature could not be
-  run inside this sandbox — if it does not fire when you drag from_td's value0 in TouchDesigner's own
+  ASSUMPTION: the 'send_from_td' CHOP Execute DAT's onValueChange(channel, sampleIndex, val, prev) signature
+  (TD's standard template; its code is the DAT's own text) could not be run inside this sandbox — if it does not fire when you drag from_td's value0 in TouchDesigner's own
   Parameters pane, open send_from_td, check its "Value Change" toggle is on, and tell Claude what you see.
 
 Shows TouchDesigner's REAL picture inside the app (VISUAL-01, 2026-11-04):
@@ -79,10 +79,9 @@ from_td = base.create(constantCHOP, 'from_td')
 from_td.par.name0 = 'amount'
 from_td.par.value0 = 0.5
 sender = base.create(chopexecDAT, 'send_from_td')
-sender.par.chop = from_td
-sender.par.valuechange = True
-send_callbacks = base.create(textDAT, 'send_callbacks')
-send_callbacks.text = '''import socket, struct, math
+# A CHOP Execute DAT keeps its Python in its OWN text (it has no 'callbacks' parameter; checked in
+# Derivative's CHOP Execute DAT docs 2026-11-04).
+sender.text = '''import socket, struct, math
 
 _sock = None
 
@@ -105,22 +104,17 @@ def onValueChange(channel, sampleIndex, val, prev):
 def onOffToOn(channel, sampleIndex, val, prev):
     return
 
-def onWhileOn(channel, sampleIndex, val, prev):
+def whileOn(channel, sampleIndex, val, prev):
     return
 
 def onOnToOff(channel, sampleIndex, val, prev):
     return
 
-def onValueStart(channel, sampleIndex, val):
-    return
-
-def whileValueBelowZero(channel, sampleIndex, val, prev):
-    return
-
-def valueStartNegative(channel, sampleIndex, val):
+def whileOff(channel, sampleIndex, val, prev):
     return
 '''
-sender.par.callbacks = send_callbacks
+sender.par.chop = from_td
+sender.par.valuechange = True
 
 # ---- TD's real picture -> the app's result screen (VISUAL-01) ----
 skipped = []
@@ -166,8 +160,8 @@ setp(thumb, 'resolutionw', 160)
 setp(thumb, 'resolutionh', 90)
 
 picture = base.create(executeDAT, 'send_picture')
-picture_callbacks = base.create(textDAT, 'picture_callbacks')
-picture_callbacks.text = '''import socket, struct, time, select, json, math, re
+# An Execute DAT also keeps its Python in its own text (no 'callbacks' parameter; Execute DAT docs).
+picture.text = '''import socket, struct, time, select, json, math, re
 
 HOST, PORT, MAX_FPS, QUALITY = "127.0.0.1", 7421, 30, 0.75
 _s = None
@@ -402,7 +396,6 @@ def onProjectPreSave():
 def onProjectPostSave():
     return
 '''
-picture.par.callbacks = picture_callbacks
 setp(picture, 'frameend', True)
 setp(picture, 'active', True)
 
@@ -413,10 +406,10 @@ speaker = base.create(audiodeviceoutCHOP, 'speaker')
 speaker.inputConnectors[0].connect(tone)
 setp(speaker, 'active', False)  # starts silent on purpose; turn Active on to hear TD's real sound
 
-for index, child in enumerate([receiver, callbacks, value, motion, speed, color, from_td, sender, send_callbacks]):
+for index, child in enumerate([receiver, callbacks, value, motion, speed, color, from_td, sender]):
     child.nodeX = index * 220
     child.nodeY = 0
-for index, child in enumerate([look, turn, out_picture, view_src, out_small, thumb_src, thumb, picture, picture_callbacks, tone, speaker]):
+for index, child in enumerate([look, turn, out_picture, view_src, out_small, thumb_src, thumb, picture, tone, speaker]):
     child.nodeX = index * 220
     child.nodeY = -260
 if skipped:
