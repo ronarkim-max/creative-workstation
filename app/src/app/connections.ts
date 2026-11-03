@@ -11,6 +11,11 @@ export interface CreativeConnections {
   /** TD가 보낸 값(0..1)이 올 때마다 부른다. 구독 해제 함수를 돌려준다. */
   onTdValue?(callback: (value: number) => void): () => void
   blenderRequest(input: { action: 'inspect' | 'set'; value?: number }): Promise<{ status: 'confirmed'; object: string; value: number }>
+  /** Blender와 실시간으로 잇기(2026-11-03). 옛 실행본에는 없을 수 있다. */
+  startBlenderLink?(): Promise<{ status: 'listening' | 'already-listening'; port: number }>
+  stopBlenderLink?(): Promise<{ status: 'stopped' | 'not-listening' }>
+  /** Blender가 보낸 값(0..1)이 올 때마다 부른다. 구독 해제 함수를 돌려준다. */
+  onBlenderValue?(callback: (value: number) => void): () => void
 }
 declare global { interface Window { creativeConnections?: CreativeConnections } }
 

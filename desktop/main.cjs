@@ -93,6 +93,17 @@ ipcMain.handle('cw:td-link-stop', (event) => {
   return connections.stopTdLink();
 });
 
+// Blender -> us live link: same shape as the TD link above (cw:blender-value push channel).
+ipcMain.handle('cw:blender-link-start', (event) => {
+  assertTrustedFrame(event);
+  const sender = event.sender;
+  return connections.startBlenderLink((value) => { if (!sender.isDestroyed()) sender.send('cw:blender-value', value); });
+});
+ipcMain.handle('cw:blender-link-stop', (event) => {
+  assertTrustedFrame(event);
+  return connections.stopBlenderLink();
+});
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -136,7 +147,7 @@ if (!app.requestSingleInstanceLock()) {
     mainWindow.focus();
   });
 
-  app.on('will-quit', () => { connections.closeMotionStream(); connections.stopTdLink(); });
+  app.on('will-quit', () => { connections.closeMotionStream(); connections.stopTdLink(); connections.stopBlenderLink(); });
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();

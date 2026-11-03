@@ -24,6 +24,12 @@ const TD_LINK_ADDRESS = '/cw/amount';
 const TD_LINK_MAX_BYTES = 256;
 const OSC_TIMEOUT_MS = 2000;
 const BLENDER = Object.freeze({ port: 7402, timeoutMs: 1500, maxBytes: 8192, object: 'CW_Probe' });
+// Live two-way link with Blender (2026-11-03): same idea as the TD link above, but the wire format is
+// the bridge's own JSON (not OSC) since Blender already speaks JSON for cw:blender. The bridge pushes
+// {value} here whenever CW_Probe's amount changes for any reason it did not itself just apply (a manual
+// edit in Blender's own UI), so it never echoes back a value we just sent it.
+const BLENDER_LINK_PORT = 7412;
+const BLENDER_LINK_MAX_BYTES = 256;
 
 const PROPOSAL_SCHEMA = {
   type: 'object',
@@ -358,7 +364,45 @@ function stopTdLink() {
   return { status: 'stopped' };
 }
 
-module.exports = { askLocalAI, sendOsc, streamMotion, closeMotionStream, startTdLink, stopTdLink, blenderRequest, encodeOsc, decodeOscFloat };
+// ---- Blender -> us: same long-lived-socket shape as the TD link, JSON instead of OSC ----
+let blenderLinkSocket = null;
+
+function decodeJsonUnitValue(buf) {
+  // Minimal, shape-pinned JSON decode: exactly one field, "value", a finite number in [0, 1].
+  let msg;
+  try { msg = JSON.parse(buf.toString('utf8')); } catch { return null; }
+  if (!isPlainObject(msg) || Object.keys(msg).length !== 1 || !Object.hasOwn(msg, 'value')) return null;
+  const { value } = msg;
+  return isFiniteNumber(value) && value >= 0 && value <= 1 ? value : null;
+}
+
+/** Same contract as startTdLink, for the Blender bridge's own push port. */
+function startBlenderLink(onValue) {
+  if (blenderLinkSocket) return Promise.resolve({ status: 'already-listening', port: BLENDER_LINK_PORT });
+  const socket = dgram.createSocket('udp4');
+  socket.on('message', (buf, from) => {
+    if (from.address !== LOOPBACK || buf.length > BLENDER_LINK_MAX_BYTES) return;
+    const value = decodeJsonUnitValue(buf);
+    if (value !== null) onValue(value);
+  });
+  socket.on('error', () => { try { socket.close(); } catch { /* already closed */ } if (blenderLinkSocket === socket) blenderLinkSocket = null; });
+  return new Promise((resolve, reject) => {
+    socket.once('error', (err) => reject(new Error(`Blender 받기(포트 ${BLENDER_LINK_PORT})를 열 수 없습니다: ${err.message}`)));
+    socket.bind(BLENDER_LINK_PORT, LOOPBACK, () => { blenderLinkSocket = socket; resolve({ status: 'listening', port: BLENDER_LINK_PORT }); });
+  });
+}
+
+function stopBlenderLink() {
+  if (!blenderLinkSocket) return { status: 'not-listening' };
+  try { blenderLinkSocket.close(); } catch { /* already closed */ }
+  blenderLinkSocket = null;
+  return { status: 'stopped' };
+}
+
+module.exports = {
+  askLocalAI, sendOsc, streamMotion, closeMotionStream, startTdLink, stopTdLink, blenderRequest,
+  startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
+};
 
 if (require.main === module) {
   // Self-check: node desktop/connections.cjs

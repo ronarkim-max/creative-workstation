@@ -86,7 +86,7 @@ const ENTRIES: Readonly<Record<ManualId, Readonly<ManualEntry>>> = Object.freeze
   external: Object.freeze({
     id: 'external',
     title: '외부 연동',
-    body: 'Max와 TouchDesigner로는 OSC 메시지를 보내지만 수신 여부는 확인하지 않습니다. Blender 연동은 요청을 보내고 응답으로 처리 결과를 확인합니다. 외부 프로그램의 프로젝트를 일반적으로 편집하는 기능은 아닙니다.',
+    body: 'Max와 TouchDesigner로는 OSC 메시지를 보내지만 수신 여부는 확인하지 않습니다. Blender 연동은 요청을 보내고 응답으로 처리 결과를 확인합니다. 외부 프로그램의 프로젝트를 일반적으로 편집하는 기능은 아닙니다. "실시간으로 잇기"를 켜면 Mapper Amount가 TouchDesigner(받기 7411)·Blender(받기 7412)와 서로 따라가며, 상대에서 받은 값은 되돌려 보내지 않고 실행 취소 목록에 따로 남습니다.',
   }),
 });
 

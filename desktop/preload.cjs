@@ -14,4 +14,11 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
     return () => ipcRenderer.removeListener('cw:td-value', handler);
   },
   blenderRequest: payload => ipcRenderer.invoke('cw:blender', payload),
+  startBlenderLink: () => ipcRenderer.invoke('cw:blender-link-start'),
+  stopBlenderLink: () => ipcRenderer.invoke('cw:blender-link-stop'),
+  onBlenderValue: callback => {
+    const handler = (_event, value) => callback(value);
+    ipcRenderer.on('cw:blender-value', handler);
+    return () => ipcRenderer.removeListener('cw:blender-value', handler);
+  },
 }));

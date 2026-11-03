@@ -10,6 +10,13 @@ Headless:   blender --background --factory-startup --python-exit-code 1 --python
             serves for up to 120 s, then exits.
 Limitations: one bridge per Blender session (port 7402 is exclusive); loading
 another .blend stops the timer, so restart Blender to serve again.
+
+Live two-way link (2026-11-03): every tick the bridge also checks CW_Probe.
+If you changed it inside Blender -- scale X (S key / N panel; value = (scale-0.5)/2,
+so scale 0.5..2.5) or the 'cw_amount' custom property -- and not by a 'set' the
+bridge itself just applied, it pushes {"value": v} to 127.0.0.1:7412, where the
+app listens while "Blender 잇기 시작" is on. Values the app sent are never echoed
+back. A scale outside 0.5..2.5 is ignored (never clamped) and left as you set it.
 '''
 import argparse
 import atexit
@@ -30,6 +37,7 @@ PROBE_NAME = 'CW_Probe'
 MARKER_KEY, MARKER_VALUE = 'cw_bridge', 'CONNECT-001'
 VALUE_KEY = 'cw_amount'
 ACTIONS = {'inspect': {'requestId', 'action'}, 'set': {'requestId', 'action', 'value'}}
+APP_LINK_PORT = 7412  # app listens here for values changed inside Blender
 
 
 class BridgeError(Exception):
@@ -71,8 +79,10 @@ def get_probe():
     return obj
 
 
-def handle_packet(data):
-    '''Validate one request against the whitelist and return the reply dict.'''
+def handle_packet(data, applied=None):
+    '''Validate one request against the whitelist and return the reply dict.
+    If a 'set' is applied, its value is stored in applied['value'] (so the
+    bridge knows the change came from the app and does not push it back).'''
     request_id = None
     try:
         if len(data) > MAX_PACKET:
@@ -97,6 +107,8 @@ def handle_packet(data):
             if not is_unit(msg['value']):
                 raise BridgeError('value must be a finite number in [0, 1]')
             apply_value(obj, msg['value'])
+            if applied is not None:
+                applied['value'] = float(obj[VALUE_KEY])
         actual = obj.get(VALUE_KEY)
         if not is_unit(actual):
             raise BridgeError('stored cw_amount is invalid')
@@ -117,6 +129,30 @@ class Bridge:
         except BaseException:
             self.sock.close()
             raise
+        self.last_known = 0.0  # create_probe applies 0.0
+
+    def push_if_changed(self):
+        '''Send cw_amount to the app if it changed inside Blender (not by our own set).
+        Also keeps the cube scale in step when cw_amount was edited by hand.'''
+        try:
+            obj = get_probe()
+        except BridgeError:
+            return
+        actual = obj.get(VALUE_KEY)
+        if is_unit(actual) and float(actual) != self.last_known:
+            value = float(actual)  # custom property edited directly
+        else:
+            from_scale = (obj.scale[0] - 0.5) / 2.0
+            if abs(obj.scale[0] - (0.5 + 2.0 * self.last_known)) < 1e-6 or not is_unit(from_scale):
+                return  # unchanged, or out of range: never clamp
+            value = float(from_scale)  # scale dragged in the viewport
+        self.last_known = value
+        apply_value(obj, value)
+        payload = json.dumps({'value': value}).encode('utf-8')
+        try:
+            self.sock.sendto(payload, (HOST, APP_LINK_PORT))
+        except OSError:
+            pass  # app not listening; UDP is best-effort
 
     def tick(self):
         '''Serve up to 16 queued packets on the main thread; None stops the timer.'''
@@ -131,11 +167,15 @@ class Bridge:
                 continue  # e.g. Windows ICMP reset or oversize datagram: drop it
             if addr[0] != HOST:
                 continue
-            reply = json.dumps(handle_packet(data)).encode('utf-8')
+            applied = {}
+            reply = json.dumps(handle_packet(data, applied)).encode('utf-8')
+            if 'value' in applied:
+                self.last_known = applied['value']
             try:
                 self.sock.sendto(reply, addr)
             except OSError:
                 pass  # requester gone; UDP is best-effort
+        self.push_if_changed()
         return TICK_SECONDS
 
     def close(self):

@@ -104,3 +104,28 @@ test('decodeOscFloat rejects malformed packets instead of throwing',()=>{
   assert.equal(adapters.decodeOscFloat(adapters.encodeOsc('/cw/amount',0.3).subarray(0,10),'/cw/amount'),null);
   assert.equal(adapters.decodeOscFloat(adapters.encodeOsc('/cw/amount',0.3),'/cw/other'),null);
 });
+test('Blender link: only exact {value} JSON in 0..1 from loopback reaches us, stop closes the port',async()=>{
+  const got=[];
+  assert.equal((await adapters.startBlenderLink(v=>got.push(v))).status,'listening');
+  assert.equal((await adapters.startBlenderLink(()=>{})).status,'already-listening');
+  const dgram=require('node:dgram'),tx=dgram.createSocket('udp4');
+  const send=x=>new Promise((ok,no)=>tx.send(Buffer.from(typeof x==='string'?x:JSON.stringify(x)),7412,'127.0.0.1',e=>e?no(e):ok()));
+  await send({value:0.5});
+  await send({value:1});
+  await send({value:1.5});            // out of range
+  await send({value:'0.3'});          // not a number
+  await send({value:0.2,extra:true}); // extra field
+  await send({amount:0.2});           // wrong field
+  await send('not json');
+  await send('{"value":NaN}');
+  await new Promise(r=>setTimeout(r,150));
+  assert.deepEqual(got,[0.5,1]);
+  tx.close();
+  assert.equal(adapters.stopBlenderLink().status,'stopped');
+  assert.equal(adapters.stopBlenderLink().status,'not-listening');
+});
+test('decodeJsonUnitValue rejects everything but exactly {value: 0..1}',()=>{
+  const d=s=>adapters.decodeJsonUnitValue(Buffer.from(s));
+  assert.equal(d('{"value":0.25}'),0.25);
+  for(const bad of ['[]','null','{"value":-0.1}','{"value":true}','{}','{"value":0.1,"x":1}','\u0000'])assert.equal(d(bad),null);
+});
