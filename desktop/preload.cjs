@@ -13,6 +13,13 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
     ipcRenderer.on('cw:td-value', handler);
     return () => ipcRenderer.removeListener('cw:td-value', handler);
   },
+  startMaxLink: () => ipcRenderer.invoke('cw:max-link-start'),
+  stopMaxLink: () => ipcRenderer.invoke('cw:max-link-stop'),
+  onMaxValue: callback => {
+    const handler = (_event, value) => callback(value);
+    ipcRenderer.on('cw:max-value', handler);
+    return () => ipcRenderer.removeListener('cw:max-value', handler);
+  },
   blenderRequest: payload => ipcRenderer.invoke('cw:blender', payload),
   startBlenderLink: () => ipcRenderer.invoke('cw:blender-link-start'),
   stopBlenderLink: () => ipcRenderer.invoke('cw:blender-link-stop'),

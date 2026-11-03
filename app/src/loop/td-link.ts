@@ -16,7 +16,8 @@ export class TdLinkState {
     this.now = now
   }
 
-  /** TD에서 받은 값을 적용하기 직전에 부른다. */
+  /** 받은 값을 적용하기 직전에 부르는 한 번 건너뛰기. 2026-11-04부터 화면(`use-external-link.ts`)은 "마지막으로 맞춰진 값" 비교로
+   *  메아리를 막으므로 이것을 쓰지 않는다(같은 값을 받으면 건너뛰기가 남는 문제). 초당 제한(`shouldSendOut`)은 그대로 쓴다. */
   received(): void { this.skip = true }
 
   /** 내 쪽 값이 바뀌었을 때 불러서 지금 내보내야 하는지 묻는다. */

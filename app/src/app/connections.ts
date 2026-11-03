@@ -10,6 +10,10 @@ export interface CreativeConnections {
   stopTdLink?(): Promise<{ status: 'stopped' | 'not-listening' }>
   /** TD가 보낸 값(0..1)이 올 때마다 부른다. 구독 해제 함수를 돌려준다. */
   onTdValue?(callback: (value: number) => void): () => void
+  /** Max와 실시간으로 잇기(2026-11-04). 옛 실행본에는 없을 수 있다. */
+  startMaxLink?(): Promise<{ status: 'listening' | 'already-listening'; port: number }>
+  stopMaxLink?(): Promise<{ status: 'stopped' | 'not-listening' }>
+  onMaxValue?(callback: (value: number) => void): () => void
   blenderRequest(input: { action: 'inspect' | 'set'; value?: number }): Promise<{ status: 'confirmed'; object: string; value: number }>
   /** Blender와 실시간으로 잇기(2026-11-03). 옛 실행본에는 없을 수 있다. */
   startBlenderLink?(): Promise<{ status: 'listening' | 'already-listening'; port: number }>

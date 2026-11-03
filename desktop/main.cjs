@@ -93,6 +93,17 @@ ipcMain.handle('cw:td-link-stop', (event) => {
   return connections.stopTdLink();
 });
 
+// Max -> us live link: same shape (cw:max-value push channel).
+ipcMain.handle('cw:max-link-start', (event) => {
+  assertTrustedFrame(event);
+  const sender = event.sender;
+  return connections.startMaxLink((value) => { if (!sender.isDestroyed()) sender.send('cw:max-value', value); });
+});
+ipcMain.handle('cw:max-link-stop', (event) => {
+  assertTrustedFrame(event);
+  return connections.stopMaxLink();
+});
+
 // Blender -> us live link: same shape as the TD link above (cw:blender-value push channel).
 ipcMain.handle('cw:blender-link-start', (event) => {
   assertTrustedFrame(event);
@@ -178,7 +189,7 @@ if (!app.requestSingleInstanceLock()) {
     mainWindow.focus();
   });
 
-  app.on('will-quit', () => { connections.closeMotionStream(); connections.stopTdLink(); connections.stopBlenderLink(); stopPictureForwarding(); connections.stopTdPicture(); });
+  app.on('will-quit', () => { connections.closeMotionStream(); connections.stopTdLink(); connections.stopMaxLink(); connections.stopBlenderLink(); stopPictureForwarding(); connections.stopTdPicture(); });
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();

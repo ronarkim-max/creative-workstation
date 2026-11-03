@@ -6,10 +6,10 @@ import './connections.ts'
 const TD_PARAM = { nodeId: 'node-mapper', paramId: 'amount' } as const
 
 /**
- * 외부 프로그램과 실시간으로 잇기 (2026-11-03, 인터뷰 결과를 받은 외부 연결 2·3단계: TouchDesigner → Blender).
+ * 외부 프로그램과 실시간으로 잇기 (2026-11-03~04, 외부 연결 2~4단계: TouchDesigner → Blender → Max).
  *
  * 우리 쪽 Mapper Amount가 바뀌면 상대 쪽으로 계속 보내고, 상대 쪽 값이 바뀌면(TD는 `from_td`,
- * Blender는 CW_Probe를 직접 조작) 받아서 Mapper Amount에 적용한다(결과 화면의 입자 속도가 바로
+ * Blender는 CW_Probe를 직접 조작, Max는 `from_max` 숫자) 받아서 Mapper Amount에 적용한다(결과 화면의 입자 속도가 바로
  * 바뀐다). 받은 값을 적용할 때는 되돌려 보내지 않아서(한 틱만 건너뜀) 끝없이 도는 고리가 생기지
  * 않는다. 공통 로직은 `useExternalLink`에 모아 두 대상이 같은 모양을 쓴다.
  */
@@ -39,6 +39,11 @@ export function ExternalPanel({ store }: { store: DocumentStore }) {
     start: bridge?.startTdLink, stop: bridge?.stopTdLink, subscribe: bridge?.onTdValue,
     sendOut: bridge?.sendOsc ? (value) => bridge.sendOsc({ target: 'touchdesigner', value }).then(() => ({ confirmed: false })) : undefined,
   })
+  const max = useExternalLink({
+    store, param: TD_PARAM, value: amount, name: 'Max',
+    start: bridge?.startMaxLink, stop: bridge?.stopMaxLink, subscribe: bridge?.onMaxValue,
+    sendOut: bridge?.sendOsc ? (value) => bridge.sendOsc({ target: 'max', value }).then(() => ({ confirmed: false })) : undefined,
+  })
   const blender = useExternalLink({
     store, param: TD_PARAM, value: amount, name: 'Blender',
     start: bridge?.startBlenderLink, stop: bridge?.stopBlenderLink, subscribe: bridge?.onBlenderValue,
@@ -62,6 +67,14 @@ export function ExternalPanel({ store }: { store: DocumentStore }) {
     </div>
     {!td.linkable && bridge && <p className="muted">이 실행본에는 TouchDesigner와 실시간으로 잇는 기능이 없어요. 새로 패키징하면 생겨요.</p>}
     {td.linked && <p aria-live="polite" className="muted">{td.message || '아직 값이 오가지 않았어요'}</p>}
+
+    <div className="control-row td-link">
+      <span>Max와 실시간으로 잇기</span>
+      <button aria-pressed={max.linked} disabled={!max.linkable} title="Mapper Amount ↔ Max의 from_max 숫자를 계속 맞춘다 · OSC /cw/amount · 보내기 127.0.0.1:7400 · 받기 127.0.0.1:7413"
+        onClick={() => { void max.toggle() }}>{max.linked ? 'Max 잇기 멈추기' : 'Max 잇기 시작'}</button>
+    </div>
+    {!max.linkable && bridge && <p className="muted">이 실행본에는 Max와 실시간으로 잇는 기능이 없어요. 새로 패키징하면 생겨요.</p>}
+    {max.linked && <p aria-live="polite" className="muted">{max.message || '아직 값이 오가지 않았어요'}</p>}
 
     <div className="control-row td-link">
       <span>Blender와 실시간으로 잇기</span>

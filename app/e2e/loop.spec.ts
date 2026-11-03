@@ -624,3 +624,34 @@ test('TouchDesigner 실제 구조: 받으면 구조 자리에 "TouchDesigner 구
   await tabs.getByRole('button', { name: '우리 구조' }).click()
   await expect(page.getByTestId('structure-canvas').locator('.react-flow__node')).toHaveCount(5)
 })
+
+test('Max와 실시간으로 잇기: TD·Blender와 따로 켜지고, 우리 값은 Max로, Max의 from_max 값은 적용만 한다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __osc: { target: string; value: number }[]; __max?: (v: number) => void; creativeConnections: unknown }
+    w.__osc = []
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, blenderRequest: no,
+      sendOsc: (x: { target: string; value: number }) => { w.__osc.push(x); return Promise.resolve({ status: 'sent-unconfirmed', ...x }) },
+      startMaxLink: () => Promise.resolve({ status: 'listening', port: 7413 }), stopMaxLink: () => Promise.resolve({ status: 'stopped' }),
+      onMaxValue: (cb: (v: number) => void) => { w.__max = cb; return () => { w.__max = undefined } },
+    })
+  })
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByText('외부 프로그램 연결 · Max / TouchDesigner / Blender').click()
+  await expect(page.getByRole('button', { name: /^TouchDesigner 잇기/ })).toBeDisabled()
+  await expect(page.getByRole('button', { name: /^Blender 잇기/ })).toBeDisabled()
+  await page.getByRole('button', { name: 'Max 잇기 시작' }).click()
+  await expect(page.getByRole('button', { name: 'Max 잇기 멈추기' })).toHaveAttribute('aria-pressed', 'true')
+  const osc = () => page.evaluate(() => (globalThis as unknown as { __osc: { target: string; value: number }[] }).__osc)
+  await expect.poll(osc).toContainEqual({ target: 'max', value: 0.6 })
+  const before = (await osc()).length
+  await page.evaluate(() => (globalThis as unknown as { __max: (v: number) => void }).__max(0.1))
+  await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+  await expect(page.getByRole('spinbutton', { name: 'Amount 값' })).toHaveValue('0.1')
+  await expect(page.getByText(/Max에서 받음 · 0\.10/)).toBeVisible()
+  await page.waitForTimeout(300)
+  expect(await osc()).toHaveLength(before)
+  expect((await osc()).every((m) => m.target === 'max')).toBe(true) // TD로는 아무것도 안 나감
+})

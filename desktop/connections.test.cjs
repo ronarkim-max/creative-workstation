@@ -194,3 +194,19 @@ test('TD step thumbnails: path + JPEG pass; bad path, bad JPEG or missing body d
   for(const bad of [thumb('relative',jpegOf(2)),thumb('/a b',jpegOf(2)),thumb('/ok',Buffer.from('notjpeg')),(()=>{const h=Buffer.alloc(2);h.writeUInt16BE(300);return framedAs('CWT1',Buffer.concat([h,Buffer.alloc(10)]));})()])
     assert.equal(new adapters.FrameParser(()=>{},()=>{},()=>{}).push(bad),false);
 });
+test('Max link: same rules as TD on its own port 7413, independent of the TD link',async()=>{
+  const got=[],td=[];
+  assert.equal((await adapters.startMaxLink(v=>got.push(v))).status,'listening');
+  assert.equal((await adapters.startTdLink(v=>td.push(v))).status,'listening');
+  const dgram=require('node:dgram'),tx=dgram.createSocket('udp4');
+  const send=(buf,port)=>new Promise((ok,no)=>tx.send(buf,port,'127.0.0.1',e=>e?no(e):ok()));
+  await send(adapters.encodeOsc('/cw/amount',0.25),7413);
+  await send(adapters.encodeOsc('/cw/motion',2),7413);
+  await send(Buffer.from('x'),7413);
+  await send(adapters.encodeOsc('/cw/amount',0.75),7411);
+  await new Promise(r=>setTimeout(r,150));
+  assert.deepEqual(got,[0.25]);assert.deepEqual(td,[0.75]);
+  tx.close();
+  assert.equal(adapters.stopMaxLink().status,'stopped');assert.equal(adapters.stopMaxLink().status,'not-listening');
+  adapters.stopTdLink();
+});

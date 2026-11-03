@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { DocumentStore } from '../model/history.ts'
 import { systemTransaction } from './editing.ts'
-import { TdLinkState } from '../loop/td-link.ts'
+import { TD_LINK_HZ, TdLinkState } from '../loop/td-link.ts'
 
 export interface ExternalLinkParam { nodeId: string; paramId: string }
 
@@ -27,12 +27,18 @@ export function useExternalLink(opts: {
   const [message, setMessage] = useState('')
   const [linkState] = useState(() => new TdLinkState())
   const linkable = !!(start && stop && subscribe && sendOut)
+  const out = useRef({ sendOut, name })
+  useEffect(() => { out.current = { sendOut, name } })
+  /** 상대와 마지막으로 맞춰진 값(우리가 보냈거나 상대에게서 받은 값). */
+  const lastValue = useRef<number | undefined>(undefined)
 
   // 들어오는 값: 켜져 있는 동안만 구독, 끄거나 언마운트되면 반드시 끊는다.
   useEffect(() => {
     if (!linked || !subscribe) return
     const unsubscribe = subscribe((incoming) => {
-      linkState.received() // 이번에 적용하는 값은 다시 내보내지 않는다(고리 방지).
+      // 받은 값은 "이미 상대와 맞춰진 값"으로 기억한다 → 아래 나가는 쪽이 같은 값을 다시 보내지 않는다(고리 방지).
+      // (예전의 "한 번 건너뛰기"는 지금 값과 같은 값을 받으면 건너뛰기가 남아 다음 진짜 변경을 삼켰다.)
+      lastValue.current = incoming
       const r = store.dispatch(systemTransaction([{ type: 'param.set', args: { ...param, base: incoming } }], `${name}에서 받음`), { coalesceKey: `ext-link-in-${name}` })
       if (!r.ok) setMessage(`받은 값을 적용하지 못했어요 · ${r.error.message}`)
       else setMessage(`${name}에서 받음 · ${incoming.toFixed(2)}`)
@@ -40,13 +46,27 @@ export function useExternalLink(opts: {
     return unsubscribe
   }, [linked, subscribe, store, param, name, linkState])
 
-  // 나가는 값: 값이 바뀔 때마다, 방금 받은 메아리는 건너뛰고 초당 제한을 지켜서 보낸다.
+  // 나가는 값: 값이 "실제로 바뀌었을 때만" 보낸다. 초당 제한에 걸리면 버리지 않고 잠시 뒤 그때의 최신 값을
+  // 보낸다(마지막 값이 사라져 상대가 옛 값에 머무는 일 방지). sendOut·name은 렌더마다 새로 만들어지므로 ref로
+  // 읽는다 — 의존성에 넣으면 상관없는 다시 그리기(예: 노드 클릭)마다 같은 값을 또 보내고, 받은 값을 되돌려
+  // 보내는 고리가 생긴다(2026-11-04 발견·수정).
   useEffect(() => {
-    if (!linked || !sendOut || value === undefined || !linkState.shouldSendOut()) return
-    sendOut(Math.min(1, Math.max(0, value)))
-      .then(({ confirmed }) => setMessage(`${name}로 보냄 · ${value.toFixed(2)} · ${confirmed ? '받은 걸 확인했어요' : '받았는지는 확인 못 해요'}`))
-      .catch((error: unknown) => setMessage(`보내지 못했어요 · ${error instanceof Error ? error.message : '알 수 없는 오류'}`))
-  }, [linked, sendOut, value, name, linkState])
+    if (!linked) { lastValue.current = undefined; return }
+    if (value === undefined || value === lastValue.current) return
+    lastValue.current = value
+    let timer: number | undefined
+    const attempt = () => {
+      timer = undefined
+      const { sendOut: send, name: who } = out.current
+      if (!send) return
+      if (!linkState.shouldSendOut()) { timer = window.setTimeout(attempt, 1000 / TD_LINK_HZ); return }
+      send(Math.min(1, Math.max(0, value)))
+        .then(({ confirmed }) => setMessage(`${who}로 보냄 · ${value.toFixed(2)} · ${confirmed ? '받은 걸 확인했어요' : '받았는지는 확인 못 해요'}`))
+        .catch((error: unknown) => setMessage(`보내지 못했어요 · ${error instanceof Error ? error.message : '알 수 없는 오류'}`))
+    }
+    attempt()
+    return () => { if (timer !== undefined) window.clearTimeout(timer) } // 더 새 값이 오면 옛 값 재시도는 취소
+  }, [linked, value, linkState])
 
   const toggle = async () => {
     if (!start || !stop) return

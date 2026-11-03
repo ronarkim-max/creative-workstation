@@ -10,6 +10,10 @@
 
 `creative_workstation.maxpat`를 Max에서 열고 **script start**를 누른다. 내장 Node for Max로 `127.0.0.1:7400`에서 `/cw/amount` OSC float를 받는다. 숫자 표시가 실제 Max 수신값이다. npm 설치는 필요 없다. **script stop** 또는 패치 종료로 수신을 중단한다. 현재 사용자 작품이나 오디오 장치로 연결하지 않는다.
 
+### 양방향으로 잇기: Max (2026-11-04)
+
+앱 "외부 연결"의 **Max 잇기 시작**: 우리 Mapper Amount가 바뀔 때마다 `/cw/amount`를 `127.0.0.1:7400`으로 보내고(위 숫자 상자에 표시), 패치 아래쪽 **`from_max` 숫자 상자**(0…1)를 Max에서 바꾸면 `max_receiver.js`가 `/cw/amount`를 `127.0.0.1:7413`으로 보내 앱 Mapper Amount가 따라간다. 받는 상자와 보내는 상자가 달라 고리가 생기지 않는다. 0…1 밖이면 Max 창에 알리고 보내지 않는다. 검증: 가짜 `max-api`로 실제 `max_receiver.js`를 돌려 실제 데스크톱 수신기와 왕복(앱→Max 표시, 표시 상자 메아리는 앱으로 안 감, `from_max` 0.25·1 도착, 2·NaN 거부) · 데스크톱 단위(7413, TD 7411과 독립) · 브라우저 e2e. 패치 파일은 기존 확인된 상자 형식 그대로 3개만 추가. **실제 Max에서는 아직 열어 보지 않았다.**
+
 ## TouchDesigner
 
 새 전용 프로젝트에서 `touchdesigner_setup.py`를 Python Textport로 실행한다. `/cw_probe`만 새로 만들며 같은 이름이 있으면 거부한다. OSC In DAT는 `127.0.0.1:7401`에 바인딩하며 amount CHOP 값과 preview TOP의 빨간색 성분을 바꾼다. `creative_workstation.toe`에 수신 예제를 저장했다. 앱의 전송 완료 표시는 상대 수신 확인이 아니다.

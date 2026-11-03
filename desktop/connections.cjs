@@ -312,9 +312,7 @@ async function blenderRequest(input) {
   });
 }
 
-// ---- TD -> us: a long-lived listening socket, opened/closed by explicit start/stop (never implicit) ----
-let tdLinkSocket = null;
-
+// ---- TD / Max -> us: long-lived listening sockets, opened/closed by explicit start/stop (never implicit) ----
 function decodeOscFloat(buf, expectedAddress) {
   // Minimal, address-pinned OSC decode: exactly one float arg at the expected address, nothing else accepted.
   const readPadded = (offset) => {
@@ -334,35 +332,46 @@ function decodeOscFloat(buf, expectedAddress) {
 }
 
 /**
- * Starts listening on our own loopback port for values TD sends us. onValue(number) fires for every
- * valid, in-range packet; anything else (wrong address/port/sender/size/NaN/out-of-range) is silently
+ * One OSC "value comes back to us" listener on our own loopback port. onValue(number) fires for every
+ * valid, in-range packet; anything else (wrong address/sender/size/NaN/out-of-range) is silently
  * dropped, matching the Blender/Max adapters' "ignore anything not exactly ours" rule.
  */
-function startTdLink(onValue) {
-  if (tdLinkSocket) return Promise.resolve({ status: 'already-listening', port: TD_LINK_PORT });
-  const socket = dgram.createSocket('udp4');
-  socket.on('message', (buf, from) => {
-    if (from.address !== LOOPBACK || buf.length > TD_LINK_MAX_BYTES) return;
-    const value = decodeOscFloat(buf, TD_LINK_ADDRESS);
-    if (value !== null) onValue(value);
-  });
-  // A runtime error after a successful bind (rare) just ends the stream quietly; the renderer finds out
-  // the next time it tries to use the link, same passive handling as the outgoing motion socket.
-  socket.on('error', () => { try { socket.close(); } catch { /* already closed */ } if (tdLinkSocket === socket) tdLinkSocket = null; });
-  // Wait for the actual OS-level bind before reporting 'listening': a packet sent before bind completes
-  // is silently lost (nothing is listening on the port yet), not queued.
-  return new Promise((resolve, reject) => {
-    socket.once('error', (err) => reject(new Error(`TouchDesigner 받기(포트 ${TD_LINK_PORT})를 열 수 없습니다: ${err.message}`)));
-    socket.bind(TD_LINK_PORT, LOOPBACK, () => { tdLinkSocket = socket; resolve({ status: 'listening', port: TD_LINK_PORT }); });
-  });
+function makeOscLink(port, label) {
+  let socket = null;
+  const start = (onValue) => {
+    if (socket) return Promise.resolve({ status: 'already-listening', port });
+    const s = dgram.createSocket('udp4');
+    s.on('message', (buf, from) => {
+      if (from.address !== LOOPBACK || buf.length > TD_LINK_MAX_BYTES) return;
+      const value = decodeOscFloat(buf, TD_LINK_ADDRESS);
+      if (value !== null) onValue(value);
+    });
+    // A runtime error after a successful bind (rare) just ends the stream quietly; the renderer finds out
+    // the next time it tries to use the link, same passive handling as the outgoing motion socket.
+    s.on('error', () => { try { s.close(); } catch { /* already closed */ } if (socket === s) socket = null; });
+    // Wait for the actual OS-level bind before reporting 'listening': a packet sent before bind completes
+    // is silently lost (nothing is listening on the port yet), not queued.
+    return new Promise((resolve, reject) => {
+      s.once('error', (err) => reject(new Error(`${label} 받기(포트 ${port})를 열 수 없습니다: ${err.message}`)));
+      s.bind(port, LOOPBACK, () => { socket = s; resolve({ status: 'listening', port }); });
+    });
+  };
+  const stop = () => {
+    if (!socket) return { status: 'not-listening' };
+    try { socket.close(); } catch { /* already closed */ }
+    socket = null;
+    return { status: 'stopped' };
+  };
+  return { start, stop };
 }
 
-function stopTdLink() {
-  if (!tdLinkSocket) return { status: 'not-listening' };
-  try { tdLinkSocket.close(); } catch { /* already closed */ }
-  tdLinkSocket = null;
-  return { status: 'stopped' };
-}
+const tdLink = makeOscLink(TD_LINK_PORT, 'TouchDesigner');
+// Max -> us (2026-11-04): same shape; Max sends from a separate 'from_max' number box so what we send
+// it (shown in its receive box) is never sent back.
+const MAX_LINK_PORT = 7413;
+const maxLink = makeOscLink(MAX_LINK_PORT, 'Max');
+const startTdLink = tdLink.start, stopTdLink = tdLink.stop;
+const startMaxLink = maxLink.start, stopMaxLink = maxLink.stop;
 
 // ---- Blender -> us: same long-lived-socket shape as the TD link, JSON instead of OSC ----
 let blenderLinkSocket = null;
@@ -523,7 +532,7 @@ function stopTdPicture() {
 }
 
 module.exports = {
-  askLocalAI, sendOsc, streamMotion, closeMotionStream, startTdLink, stopTdLink, blenderRequest,
+  askLocalAI, sendOsc, streamMotion, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
   startTdPicture, stopTdPicture, FrameParser, PICTURE, validateTdStructure,
 };
