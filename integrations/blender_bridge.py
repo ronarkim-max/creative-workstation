@@ -161,6 +161,7 @@ class PictureSender:
         self.offscreen = None
         self.size = (0, 0)
         self.handle = None
+        self.failed = False
 
     def install(self):
         self.handle = bpy.types.SpaceView3D.draw_handler_add(self.draw, (), 'WINDOW', 'POST_PIXEL')
@@ -223,6 +224,17 @@ class PictureSender:
             self.drop()
 
     def draw(self):
+        '''Draw handler: a failure switches the picture off and is reported once (never every redraw).'''
+        if self.failed:
+            return
+        try:
+            self.capture()
+        except Exception as error:  # noqa: BLE001 - must never break Blender's own drawing
+            self.failed = True
+            self.drop()
+            print('CW bridge: picture switched off in this Blender: ' + repr(error)[:300], flush=True)
+
+    def capture(self):
         now = time.monotonic()
         if now - self.last < 1.0 / PICTURE_FPS:
             return  # also keeps only the first 3D view per frame

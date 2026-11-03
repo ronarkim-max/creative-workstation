@@ -186,6 +186,22 @@ _thumb_paths = []
 _thumb_index = 0
 _thumb_waiting = None
 _next_thumb = 0.0
+# Optional features (structure, step pictures, stage view) rely on TD names that could not be checked in the
+# cloud. If one fails in this TD, it is switched off and reported ONCE; the main picture keeps going.
+_off = set()
+
+def _optional(feature, fn, *args):
+    if feature in _off:
+        return None
+    try:
+        return fn(*args)
+    except (BlockingIOError, InterruptedError, ConnectionError):
+        raise  # network conditions are handled by onFrameEnd, not a broken feature
+    except Exception as error:
+        _off.add(feature)
+        print("Creative Workstation: '" + feature + "' switched off in this TouchDesigner: " + repr(error)[:300])
+        return None
+
 # Commands from the app ('CWC1' + length + JSON). Only {"v":1,"view": path-or-null} exists: show one TOP of
 # the latest snapshot in the app (via our own view_src), or null for out_picture again. Anything else is ignored.
 _inbuf = b""
@@ -213,12 +229,14 @@ def _read_commands():
         except ValueError:
             continue
         if isinstance(command, dict) and command.get("v") == 1 and "view" in command:
-            path = command["view"]
-            if path is None:
-                op("view_src").par.top = op("out_picture").path
-            elif isinstance(path, str) and path in _thumb_paths:
-                op("view_src").par.top = path
+            _optional("stage view", _apply_view, command["view"])
     return True
+
+def _apply_view(path):
+    if path is None:
+        op("view_src").par.top = op("out_picture").path
+    elif isinstance(path, str) and path in _thumb_paths:
+        op("view_src").par.top = path
 
 def _par_mode(par):
     mode = str(getattr(par, "mode", "")).lower()
@@ -333,16 +351,17 @@ def onFrameEnd(frame=None):
         now = time.monotonic()
         if now >= _next_structure:
             _next_structure = now + 1.0
-            snapshot = _snapshot(op("out_picture"))
-            _thumb_paths[:] = [o["path"] for o in snapshot["ops"] if o["family"] == "TOP"]
-            body = json.dumps(snapshot, separators=(",", ":")).encode("utf-8")
+            snapshot = _optional("structure", _snapshot, op("out_picture"))
+            if snapshot is not None:
+                _thumb_paths[:] = [o["path"] for o in snapshot["ops"] if o["family"] == "TOP"]
+            body = json.dumps(snapshot, separators=(",", ":")).encode("utf-8") if snapshot is not None else _last_structure
             if body != _last_structure and len(body) <= 2 * 1024 * 1024:
                 _last_structure = body
                 message = b"CWS1" + struct.pack(">I", len(body)) + body
                 sent = _s.send(message)
                 _pending = message[sent:]
                 return  # the picture goes out next frame
-        thumb = _thumb_step(now)
+        thumb = _optional("step pictures", _thumb_step, now)
         if thumb is not None:
             sent = _s.send(thumb)
             _pending = thumb[sent:]

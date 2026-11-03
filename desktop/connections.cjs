@@ -472,10 +472,19 @@ function validateTdStructure(input) {
 
 class FrameParser {
   /** onRaw is only set for a source that may send raw frames (Blender); otherwise CWR1 is malformed. */
-  constructor(onFrame, onStructure = () => {}, onThumb = () => {}, onRaw = null) { this.onFrame = onFrame; this.onStructure = onStructure; this.onThumb = onThumb; this.onRaw = onRaw; this.buf = Buffer.alloc(0); }
+  constructor(onFrame, onStructure = () => {}, onThumb = () => {}, onRaw = null) {
+    this.onFrame = onFrame; this.onStructure = onStructure; this.onThumb = onThumb; this.onRaw = onRaw;
+    this.buf = Buffer.alloc(0);
+    this.waiting = []; this.waitingBytes = 0; this.need = 0; // chunks held until a whole message is in
+  }
   /** Feed bytes; returns false when the stream is malformed (caller must drop the connection). */
   push(chunk) {
-    this.buf = this.buf.length ? Buffer.concat([this.buf, chunk]) : chunk;
+    // Large messages arrive in many TCP chunks: hold them and join once (not on every chunk, which is quadratic).
+    if (this.need && this.buf.length + this.waitingBytes + chunk.length < this.need) {
+      this.waiting.push(chunk); this.waitingBytes += chunk.length; return true;
+    }
+    this.buf = Buffer.concat([this.buf, ...this.waiting, chunk]);
+    this.waiting = []; this.waitingBytes = 0; this.need = 0;
     for (;;) {
       if (this.buf.length < 8) return true;
       const magic = this.buf.subarray(0, 4);
@@ -490,7 +499,7 @@ class FrameParser {
         const w = this.buf.length >= 12 ? this.buf.readUInt16BE(8) : null, h = this.buf.length >= 12 ? this.buf.readUInt16BE(10) : null;
         if (w !== null && (w < PICTURE.rawMin || h < PICTURE.rawMin || w > PICTURE.rawMax || h > PICTURE.rawMax || len !== 4 + w * h * 4)) return false;
       }
-      if (this.buf.length < 8 + len) return true;
+      if (this.buf.length < 8 + len) { this.need = 8 + len; return true; }
       const body = this.buf.subarray(8, 8 + len);
       if (isRaw) {
         this.onRaw({ width: body.readUInt16BE(0), height: body.readUInt16BE(2), rgba: Buffer.from(body.subarray(4)) });
