@@ -1,5 +1,9 @@
 # UI ROADMAP — Milestone → Task → 검증 항목
 
+## 2026-11-03 재정렬 — 계획 v2 (Issue #40)
+- 이후 순서의 정본은 `PLAN_20261103.md`: A 진실 맞추기 → B 첫 한 바퀴(Mock) → C 구상 아키텍처 실제 구현(C1~C9) → D 추가 구상(D1 세부 결정 / D2 새 구상) → E 구체 시각 디자인. 아래 UI-001 Task 기록은 이력으로 유지한다.
+
+
 ## 인프라 선행 Task INFRA-CHECK-001 (2026-11-01)
 - 등급 A, 승인 범위: 무자격증명 check 단계 격리 및 모의시험. 기존 격리 연구/검토 재사용.
 - IMPLEMENTED + 로컬 TESTED: bwrap check-only, 승인 스냅샷 검증, 로컬 PAUSE/취소/타임아웃, 출력 비게시.
