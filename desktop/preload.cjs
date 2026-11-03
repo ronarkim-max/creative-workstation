@@ -55,6 +55,11 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
     ipcRenderer.on('cw:blender-frame', handler);
     return () => ipcRenderer.removeListener('cw:blender-frame', handler);
   },
+  onBlenderStructure: callback => {
+    const handler = (_event, structure) => callback(structure);
+    ipcRenderer.on('cw:blender-structure', handler);
+    return () => ipcRenderer.removeListener('cw:blender-structure', handler);
+  },
   onTdPictureState: callback => {
     const handler = (_event, state) => callback(state);
     ipcRenderer.on('cw:td-picture-state', handler);

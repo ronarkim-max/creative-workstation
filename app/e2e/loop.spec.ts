@@ -723,3 +723,38 @@ test('Blender 실제 화면: 압축 없는 RGBA를 바로 세워 보여 주고, 
   await expect(stage.getByRole('status', { name: 'TouchDesigner 화면 상태' })).toHaveAttribute('data-status', 'waiting', { timeout: 4000 })
   await expect(sw).toHaveCount(0)
 })
+
+test('Blender 실제 구조: 물체·부모·모디파이어 순서·드라이버 참조를 TD 구조와 따로 읽기 전용 탭으로 본다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __bs?: (s: unknown) => void; creativeConnections: unknown }
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startBlenderPicture: () => Promise.resolve({ status: 'listening', port: 7422 }), stopBlenderPicture: () => Promise.resolve({ status: 'stopped' }),
+      onBlenderFrame: () => () => undefined,
+      onBlenderStructure: (cb: (s: unknown) => void) => { w.__bs = cb; return () => { w.__bs = undefined } },
+    })
+  })
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  const o = (path: string, name: string, type: string, family: string, x: number, y: number, inputs: string[], refs: string[], pars: unknown[]) => ({ path, name, type, family, x, y, inputs, refs, pars })
+  await page.evaluate((s) => (globalThis as unknown as { __bs: (s: unknown) => void }).__bs(s), { v: 1, root: '/Scene', ops: [
+    o('/Control_Empty', 'Control Empty', 'EMPTY', 'OBJ', 0, 0, [], [], []),
+    o('/Cube.001', 'Cube.001', 'MESH', 'OBJ', 0, -260, ['/Control_Empty'], ['/Control_Empty'], [{ name: 'location', label: 'Location', value: '1, 2, 3', mode: 'constant' }, { name: 'modifiers__Wave_1___height', label: 'driver modifiers["Wave 1"].height', value: '', mode: 'expression', expr: 'var * 0.5' }]),
+    o('/Cube.001/Subdivision', 'Subdivision', 'SUBSURF', 'MOD', 220, -260, ['/Cube.001'], [], [{ name: 'levels', label: 'Levels', value: 2, mode: 'constant' }]),
+    o('/Cube.001/Wave_1', 'Wave 1', 'WAVE', 'MOD', 440, -260, ['/Cube.001/Subdivision'], [], []),
+    o('/Scene', 'Scene', 'SCENE', 'COMP', 660, -130, ['/Control_Empty', '/Cube.001/Wave_1'], [], []),
+  ] })
+  const tabs = page.getByRole('navigation', { name: '구조 고르기' })
+  await expect(tabs.getByRole('button', { name: /TouchDesigner 구조/ })).toHaveCount(0) // TD 구조는 아직 안 왔다
+  await tabs.getByRole('button', { name: 'Blender 구조 · 읽기 전용' }).click()
+  const canvas = page.getByTestId('blender-structure-canvas')
+  await expect(canvas.locator('.react-flow__node')).toHaveCount(5)
+  await expect(canvas.locator('.react-flow__edge')).toHaveCount(6) // 부모 1 + 드라이버 참조 1(같은 쌍이어도 종류가 달라 따로) + 모디파이어 2 + 장면 2
+  await canvas.locator('.react-flow__node', { hasText: 'Cube.001' }).first().click()
+  const params = page.getByLabel('Cube.001 매개변수')
+  await expect(params).toContainText('var * 0.5')
+  await expect(params).toContainText('Blender 값을 바꾸는 기능은 아직 꺼져 있어요')
+  await expect(params.getByRole('button', { name: /결과 화면/ })).toHaveCount(0) // 단계 보기는 TD만
+  await page.screenshot({ path: 'test-results/blender-structure.png' })
+})

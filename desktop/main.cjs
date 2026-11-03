@@ -162,6 +162,7 @@ ipcMain.handle('cw:blender-picture-start', (event) => {
   return connections.startBlenderPicture(
     (raw) => frames.offer({ width: raw.width, height: raw.height, rgba: new Uint8Array(raw.rgba.buffer, raw.rgba.byteOffset, raw.rgba.byteLength) }),
     (state) => { if (!sender.isDestroyed()) sender.send('cw:blender-picture-state', state); },
+    (structure) => { if (!sender.isDestroyed()) sender.send('cw:blender-structure', structure); }, // validated, sent only on change
   );
 });
 ipcMain.handle('cw:blender-picture-stop', (event) => {

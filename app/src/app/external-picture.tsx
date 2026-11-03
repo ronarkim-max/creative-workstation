@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { PictureMonitor } from '../loop/picture-monitor.ts'
-import { tdStructureStore, tdThumbStore, tdViewStore } from '../loop/td-structure.ts'
+import { structureStores, tdStructureStore, tdThumbStore, tdViewStore } from '../loop/td-structure.ts'
 import { PICTURE_NAMES, type PictureKey } from './picture-names.ts'
 import './connections.ts'
 
@@ -48,6 +48,10 @@ function sourceFor(key: PictureKey): Source {
       // Blender(GPU)는 아래 줄부터 보내므로 뒤집어서 바로 세운다.
       createImageBitmap(new ImageData(new Uint8ClampedArray(rgba), width, height), { imageOrientation: 'flipY' }).then(decoded, failed)
     }) : undefined,
+    extra: () => {
+      const off = b?.onBlenderStructure?.((structure) => structureStores.blender.set(structure))
+      return () => { off?.() }
+    },
   }
 }
 

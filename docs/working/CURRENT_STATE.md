@@ -1,5 +1,10 @@
 # CURRENT STATE — 반드시 유지하는 단일 상태 파일
 
+## 최신 — 2026-11-04 Blender 실제 생성 구조(읽기 전용) (Claude, `claude/loop-b`, 자율 진행)
+- TD와 같은 모양으로 Blender 장면 구조(물체·부모·모디파이어 순서·드라이버 식/참조)를 7422 연결로 받아 "Blender 구조 · 읽기 전용" 탭에 표시. 구조 보관소를 출처별(`structureStores.td/blender`)로 나눔, 구조 보기 화면도 출처별. 단계 그림·단계 보기는 TD만.
+- 검증: 단위 389 · e2e 36(+1) · 데스크톱 20 · 가짜 bpy ↔ 실제 Node 서버(검증 통과) · 스크린샷(장면 노드를 가장 긴 모디파이어 줄 바로 오른쪽에 둬 읽을 수 있게 고침).
+- 실제 Blender 미확인.
+
 ## 최신 — 2026-11-04 아침: TD 설치 스크립트 결함 수정(실제 TD에서 중간에 멈췄을 것) (Claude, `claude/loop-b`)
 - **발견**: Execute DAT·CHOP Execute DAT에는 `callbacks` 매개변수가 없다(코드는 DAT 자신의 글, Derivative 문서 확인). 2026-11-03 밤 양방향 잇기부터 넣은 `sender.par.callbacks = …`/`picture.par.callbacks = …`는 실제 TD에서 AttributeError로 **설치 스크립트를 그 줄에서 멈추게 했을 것**(그 뒤 TD→앱 잇기·실제 화면·구조가 전부 안 만들어짐). 가짜 TD가 아무 매개변수 이름이나 받아 줘서 놓쳤다.
 - **수정**: 코드를 각 DAT의 `text`로 직접 넣고 별도 text DAT 2개 제거. CHOP Execute 콜백 이름도 TD 템플릿대로(`whileOn`/`whileOff`).

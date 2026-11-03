@@ -23,12 +23,17 @@ draws the first 3D viewport into an offscreen buffer (about 480 px wide, viewpor
 managed) up to 15 times a second and sends it uncompressed over TCP to 127.0.0.1:7422
 ('CWR1' + length + uint16 width + uint16 height + RGBA rows, bottom-up). No files are written. If the
 app is not running it retries once a second; if the app is slow, frames are skipped, never queued.
+The same connection also carries a read-only scene snapshot ('CWS1' + length + JSON, once a second when
+changed): objects, parents, modifier stacks in order with their editable properties, and driver
+expressions with the objects they read. Nothing in the scene is written.
 ASSUMPTION (no Blender in the cloud sandbox): gpu.types.Buffer exposes the buffer protocol
 (memoryview); otherwise a slow fallback converts it. draw_view3d follows Blender's own gpu example.
 '''
 import argparse
 import atexit
 import json
+import math
+import re
 import select
 import socket
 import struct
@@ -149,6 +154,86 @@ def rgba_bytes(buf, pixels):
     return bytes(min(255, max(0, int(v * 255.0 + 0.5))) for v in values)
 
 
+SAFE_SEGMENT = re.compile(r'[^\w.-]')
+RNA_SIMPLE = {'INT', 'FLOAT', 'BOOLEAN', 'ENUM', 'STRING'}
+
+
+def _par_value(v):
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)):
+        return v if math.isfinite(v) else str(v)
+    if hasattr(v, '__len__') and not isinstance(v, str) and len(v) <= 4:
+        try:
+            return ', '.join('%.3g' % float(x) for x in v)[:256]
+        except (TypeError, ValueError):
+            pass
+    return str(getattr(v, 'name', v))[:256]
+
+
+def blender_snapshot(scene):
+    '''Read-only snapshot of the scene's real generating structure (VISUAL-01-Q prep): objects, parents,
+    modifier stacks in order (their editable RNA properties) and driver expressions with the objects they
+    read. Same JSON shape as the TD snapshot so the app shows both the same way. Nothing is written.'''
+    used, ops = set(), []
+
+    def path_for(*names):
+        base = '/' + '/'.join(SAFE_SEGMENT.sub('_', n)[:60] or '_' for n in names)
+        path, i = base, 1
+        while path in used:
+            i += 1
+            path = '%s_%d' % (base, i)
+        used.add(path)
+        return path
+
+    obj_paths = {}
+    objects = list(scene.objects)[:150]
+    for obj in objects:
+        obj_paths[obj.name] = path_for(obj.name)
+    finals = []
+    for row, obj in enumerate(objects):
+        path = obj_paths[obj.name]
+        pars = [{'name': n, 'label': n.replace('_', ' ').capitalize(), 'value': _par_value(getattr(obj, n)), 'mode': 'constant'}
+                for n in ('location', 'rotation_euler', 'scale')]
+        for key in list(obj.keys())[:16]:
+            if not key.startswith('_') and re.fullmatch(r'\w{1,64}', key) and isinstance(obj[key], (int, float, str, bool)):
+                pars.append({'name': key, 'label': key, 'value': _par_value(obj[key]), 'mode': 'constant'})
+        refs = []
+        animation = getattr(obj, 'animation_data', None)
+        for fcurve in (list(animation.drivers)[:16] if animation is not None else []):
+            name = SAFE_SEGMENT.sub('_', fcurve.data_path)[:60] or 'driver'
+            pars.append({'name': re.sub(r'\W', '_', name)[:64] or 'driver', 'label': ('driver ' + fcurve.data_path)[:128],
+                         'value': '', 'mode': 'expression', 'expr': fcurve.driver.expression[:512]})
+            for var in fcurve.driver.variables:
+                for target in var.targets:
+                    ref = obj_paths.get(getattr(target.id, 'name', None)) if target.id is not None else None
+                    if ref and ref not in refs and ref != path and len(refs) < 32:
+                        refs.append(ref)
+        inputs = [obj_paths[obj.parent.name]] if obj.parent is not None and obj.parent.name in obj_paths else []
+        ops.append({'path': path, 'name': obj.name[:128], 'type': re.sub(r'\W', '_', obj.type) or 'OBJECT', 'family': 'OBJ',
+                    'x': 0.0, 'y': -260.0 * row, 'inputs': inputs, 'refs': refs, 'pars': pars[:80]})
+        previous = path
+        for col, mod in enumerate(list(obj.modifiers)[:16]):
+            mpath = path_for(obj.name, mod.name)
+            mpars = []
+            for prop in mod.bl_rna.properties:
+                if prop.identifier in ('rna_type', 'name', 'type') or prop.type not in RNA_SIMPLE or getattr(prop, 'is_readonly', False):
+                    continue
+                mpars.append({'name': prop.identifier[:64], 'label': (prop.name or prop.identifier)[:128], 'value': _par_value(getattr(mod, prop.identifier)), 'mode': 'constant'})
+                if len(mpars) >= 40:
+                    break
+            ops.append({'path': mpath, 'name': mod.name[:128], 'type': re.sub(r'\W', '_', mod.type) or 'MODIFIER', 'family': 'MOD',
+                        'x': 220.0 * (col + 1), 'y': -260.0 * row, 'inputs': [previous], 'refs': [], 'pars': mpars})
+            previous = mpath
+        finals.append(previous)
+    root = path_for(scene.name)
+    longest = max((min(len(o.modifiers), 16) for o in objects), default=0)
+    ops.append({'path': root, 'name': scene.name[:128], 'type': 'SCENE', 'family': 'COMP',
+                'x': 220.0 * (longest + 1), 'y': -130.0 * max(0, len(objects) - 1),  # just right of the longest stack, centred
+                'inputs': finals[:32], 'refs': [], 'pars': []})
+    return {'v': 1, 'root': root, 'ops': ops}
+
+
 class PictureSender:
     '''Sends the first 3D viewport to the app. Lives inside a draw handler; never blocks Blender.'''
 
@@ -162,6 +247,9 @@ class PictureSender:
         self.size = (0, 0)
         self.handle = None
         self.failed = False
+        self.failed_structure = False
+        self.next_structure = 0.0
+        self.last_structure = None
 
     def install(self):
         self.handle = bpy.types.SpaceView3D.draw_handler_add(self.draw, (), 'WINDOW', 'POST_PIXEL')
@@ -173,6 +261,7 @@ class PictureSender:
         except OSError:
             pass
         self.sock, self.connected, self.pending = None, False, b''
+        self.last_structure = None  # a new connection gets the structure again
 
     def close(self):
         self.drop()
@@ -258,6 +347,30 @@ class PictureSender:
                                    view.view_matrix, view.window_matrix, True)
         self.send_frame(width, height, rgba_bytes(self.offscreen.texture_color.read(), width * height))
 
+    def send_structure(self, now):
+        '''Once a second, when changed: the scene snapshot on the same connection ('CWS1' + length + JSON).'''
+        if self.failed_structure or now < self.next_structure or not self.ready(now):
+            return
+        self.next_structure = now + 1.0
+        try:
+            scene = getattr(bpy.context, 'scene', None) or bpy.data.scenes[0]
+            body = json.dumps(blender_snapshot(scene), separators=(',', ':')).encode('utf-8')
+        except Exception as error:  # noqa: BLE001 - optional feature: switch off once, keep the picture
+            self.failed_structure = True
+            print('CW bridge: structure switched off in this Blender: ' + repr(error)[:300], flush=True)
+            return
+        if body == self.last_structure or len(body) > 2 * 1024 * 1024:
+            return
+        self.last_structure = body
+        message = b'CWS1' + struct.pack('>I', len(body)) + body
+        try:
+            sent = self.sock.send(message)
+            self.pending = message[sent:]
+        except (BlockingIOError, InterruptedError):
+            self.pending = message
+        except OSError:
+            self.drop()
+
     def keep_drawing(self):
         '''Blender redraws only on change; while the app is connected, ask the 3D views to redraw.'''
         if not self.connected:
@@ -329,6 +442,7 @@ class Bridge:
                 pass  # requester gone; UDP is best-effort
         self.push_if_changed()
         if self.picture is not None:
+            self.picture.send_structure(time.monotonic())
             self.picture.keep_drawing()
         return TICK_SECONDS
 

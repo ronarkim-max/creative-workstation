@@ -431,7 +431,8 @@ const PICTURE = Object.freeze({
 const isJpeg = (b) => b.length >= 5 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff && b[b.length - 2] === 0xff && b[b.length - 1] === 0xd9;
 const TD_PATH = /^\/[\w./-]*$/;
 const STRUCTURE_LIMITS = Object.freeze({ ops: 400, inputs: 32, refs: 32, pars: 80, path: 256, name: 128, type: 64, parName: 64, label: 128, value: 256, expr: 512 });
-const TD_FAMILIES = new Set(['TOP', 'CHOP', 'SOP', 'DAT', 'COMP', 'MAT', 'POP', 'OBJ']);
+// TD families, plus 'MOD' for Blender modifiers (the Blender snapshot uses OBJ / MOD / COMP for the scene).
+const TD_FAMILIES = new Set(['TOP', 'CHOP', 'SOP', 'DAT', 'COMP', 'MAT', 'POP', 'OBJ', 'MOD']);
 const PAR_MODES = new Set(['constant', 'expression', 'export', 'bind']);
 
 /** Strict check of a TD structure snapshot: exact keys, bounded strings/arrays, finite numbers. Throws on anything else. */
@@ -588,8 +589,8 @@ const stopTdPicture = () => tdPicture.stop();
 // Blender's real viewport picture (VISUAL-01, 2026-11-04): its own port, raw RGBA frames allowed.
 const BLENDER_PICTURE_PORT = 7422;
 const blenderPicture = makePictureServer(BLENDER_PICTURE_PORT, 'Blender');
-function startBlenderPicture(onRaw, onState = () => {}) {
-  return blenderPicture.start({ onRaw, onState, onFrame: () => {} });
+function startBlenderPicture(onRaw, onState = () => {}, onStructure = () => {}) {
+  return blenderPicture.start({ onRaw, onState, onStructure, onFrame: () => {} });
 }
 const stopBlenderPicture = () => blenderPicture.stop();
 

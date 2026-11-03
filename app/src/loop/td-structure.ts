@@ -7,6 +7,7 @@
  */
 export interface TdPar { name: string; label: string; value: string | number | boolean; mode: 'constant' | 'expression' | 'export' | 'bind'; expr?: string }
 export interface TdOp { path: string; name: string; type: string; family: string; x: number; y: number; inputs: string[]; refs: string[]; pars: TdPar[] }
+/** TD 스냅숏과 Blender 스냅숏이 같은 모양(Blender: family OBJ·MOD·COMP). */
 export interface TdStructure { v: 1; root: string; ops: TdOp[] }
 
 export interface TdGraphNode { id: string; op: TdOp; x: number; y: number; isRoot: boolean }
@@ -38,13 +39,19 @@ export function tdUpstream(s: TdStructure, path: string): Set<string> {
   return out
 }
 
-let current: { structure: TdStructure; at: number } | null = null
-const listeners = new Set<() => void>()
-export const tdStructureStore = {
-  get: () => current,
-  set(structure: TdStructure | null) { current = structure ? { structure, at: Date.now() } : null; listeners.forEach((f) => f()) },
-  subscribe(f: () => void) { listeners.add(f); return () => { listeners.delete(f) } },
+/** 외부 프로그램 하나의 가장 최근 구조 스냅숏 보관소. TD와 Blender가 같은 모양을 쓴다. */
+function makeStructureStore() {
+  let current: { structure: TdStructure; at: number } | null = null
+  const listeners = new Set<() => void>()
+  return {
+    get: () => current,
+    set(structure: TdStructure | null) { current = structure ? { structure, at: Date.now() } : null; listeners.forEach((f) => f()) },
+    subscribe(f: () => void) { listeners.add(f); return () => { listeners.delete(f) } },
+  }
 }
+export type StructureSource = 'td' | 'blender'
+export const structureStores: Record<StructureSource, ReturnType<typeof makeStructureStore>> = { td: makeStructureStore(), blender: makeStructureStore() }
+export const tdStructureStore = structureStores.td
 
 /** 체인의 각 TOP이 지금 실제로 그리는 작은 그림(경로 → blob URL). 새 그림이 오면 옛 URL은 바로 풀어 준다. */
 const thumbs = new Map<string, string>()

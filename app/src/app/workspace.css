@@ -387,3 +387,4 @@ html,body,#root { height:100%; overflow:hidden; }
 .stage-picture > .td-picture-status.ext-blender { top:26px; }
 .stage-picture > .picture-switch { position:absolute; top:46px; right:10px; display:flex; gap:4px; z-index:1; }
 .stage-picture > .picture-switch button { font-size:11px; min-height:24px; padding:2px 8px; }
+.td-op.family-OBJ { border-color:#b07a6a; } .td-op.family-MOD { border-color:#8a6ab0; }
