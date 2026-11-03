@@ -87,3 +87,21 @@ export const structureTabRequest = {
   open(source: StructureSource) { tabRequest = { source, n: (tabRequest?.n ?? 0) + 1 }; tabListeners.forEach((f) => f()) },
   subscribe(f: () => void) { tabListeners.add(f); return () => { tabListeners.delete(f) } },
 }
+
+/** TD 화면 품질(우리 송신기와 우리 out_small만 바뀜). 이 컴퓨터에서 기억하고, TD가 다시 연결되면 다시 보낸다. */
+export type TdQuality = 'low' | 'mid' | 'high'
+const QUALITY_KEY = 'cw.tdQuality.v1'
+let quality: TdQuality = (() => {
+  try { const v = globalThis.localStorage?.getItem(QUALITY_KEY); return v === 'low' || v === 'high' ? v : 'mid' } catch { return 'mid' }
+})()
+const qualityListeners = new Set<() => void>()
+export const tdQualityStore = {
+  get: () => quality,
+  set(level: TdQuality) {
+    if (level === quality) return
+    quality = level
+    try { globalThis.localStorage?.setItem(QUALITY_KEY, level) } catch { /* 기억 못 해도 이번 실행은 동작 */ }
+    qualityListeners.forEach((f) => f())
+  },
+  subscribe(f: () => void) { qualityListeners.add(f); return () => { qualityListeners.delete(f) } },
+}

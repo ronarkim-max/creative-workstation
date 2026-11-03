@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
     return () => ipcRenderer.removeListener('cw:td-frame', handler);
   },
   tdView: payload => ipcRenderer.invoke('cw:td-view', payload),
+  tdQuality: payload => ipcRenderer.invoke('cw:td-quality', payload),
   onTdStructure: callback => {
     const handler = (_event, structure) => callback(structure);
     ipcRenderer.on('cw:td-structure', handler);

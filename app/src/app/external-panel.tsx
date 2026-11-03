@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore } from 'react'
+import { tdQualityStore, type TdQuality } from '../loop/td-structure.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { useExternalLink } from './use-external-link.ts'
 import './connections.ts'
@@ -34,6 +35,7 @@ export function ExternalPanel({ store }: { store: DocumentStore }) {
     finally { setBusy(false) }
   }
 
+  const quality = useSyncExternalStore(tdQualityStore.subscribe, tdQualityStore.get)
   const td = useExternalLink({
     store, param: TD_PARAM, value: amount, name: 'TouchDesigner',
     start: bridge?.startTdLink, stop: bridge?.stopTdLink, subscribe: bridge?.onTdValue,
@@ -66,6 +68,11 @@ export function ExternalPanel({ store }: { store: DocumentStore }) {
         onClick={() => { void td.toggle() }}>{td.linked ? 'TouchDesigner 잇기 멈추기' : 'TouchDesigner 잇기 시작'}</button>
     </div>
     {!td.linkable && bridge && <p className="muted">이 실행본에는 TouchDesigner와 실시간으로 잇는 기능이 없어요. 새로 패키징하면 생겨요.</p>}
+    {bridge?.tdQuality && <div className="control-row"><label>TouchDesigner 화면 품질 <select aria-label="TouchDesigner 화면 품질" value={quality} onChange={(e) => tdQualityStore.set(e.target.value as TdQuality)}>
+      <option value="low">낮음 · 320×180 · 초당 15장 (TD가 느려질 때)</option>
+      <option value="mid">보통 · 640×360 · 초당 30장</option>
+      <option value="high">높음 · 1280×720 · 초당 30장</option>
+    </select></label></div>}
     {td.linked && <p aria-live="polite" className="muted">{td.message || '아직 값이 오가지 않았어요'}</p>}
 
     <div className="control-row td-link">

@@ -36,6 +36,8 @@ Shows TouchDesigner's REAL picture inside the app (VISUAL-01, 2026-11-04):
   our own 'thumb_src' Select TOP + 'thumb'), so each real step can be seen in the app.
   The app may ask (same connection, 'CWC1' + JSON {"v":1,"view": path or null}) to show one TOP of that chain
   in its result screen: only our own 'view_src' Select TOP changes, and only to a path from the latest snapshot.
+  It may also choose the picture quality ({"v":1,"quality":"low"|"mid"|"high"} = 320x180@15 / 640x360@30 /
+  1280x720@30): only our sender and our 'out_small' change.
 """
 if op('/cw_probe') is not None:
     raise RuntimeError('Existing /cw_probe protected; open a new project for this example.')
@@ -224,7 +226,19 @@ def _read_commands():
             continue
         if isinstance(command, dict) and command.get("v") == 1 and "view" in command:
             _optional("stage view", _apply_view, command["view"])
+        if isinstance(command, dict) and command.get("v") == 1 and command.get("quality") in _QUALITY:
+            _optional("quality", _apply_quality, command["quality"])
     return True
+
+# Picture quality chosen in the app: only our sender and our out_small change.
+_QUALITY = {"low": (320, 180, 15, 0.6), "mid": (640, 360, 30, 0.75), "high": (1280, 720, 30, 0.85)}
+
+def _apply_quality(level):
+    global MAX_FPS, QUALITY
+    width, height, MAX_FPS, QUALITY = _QUALITY[level]
+    small = op("out_small")
+    small.par.resolutionw = width
+    small.par.resolutionh = height
 
 def _apply_view(path):
     if path is None:

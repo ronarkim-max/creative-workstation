@@ -580,6 +580,13 @@ function tdView(input) {
   if (path !== null && (typeof path !== 'string' || path.length > STRUCTURE_LIMITS.path || !TD_PATH.test(path))) throw new TypeError('path must be a TD path or null');
   return { status: tdPicture.command({ v: 1, view: path }) ? 'sent' : 'not-connected', path };
 }
+/** TD picture quality (our sender + our out_small only): low 320x180@15, mid 640x360@30, high 1280x720@30. */
+const TD_QUALITY = new Set(['low', 'mid', 'high']);
+function tdQuality(input) {
+  exactKeys(input, ['level'], 'TD quality request');
+  if (!TD_QUALITY.has(input.level)) throw new TypeError('level must be low, mid or high');
+  return { status: tdPicture.command({ v: 1, quality: input.level }) ? 'sent' : 'not-connected', level: input.level };
+}
 /** Listen on 127.0.0.1:7421 for TD. onFrame(Buffer jpeg), onState('connected'|'waiting'), onStructure(snapshot), onThumb({path,jpeg}). */
 function startTdPicture(onFrame, onState = () => {}, onStructure = () => {}, onThumb = () => {}) {
   return tdPicture.start({ onFrame, onState, onStructure, onThumb });
@@ -597,7 +604,7 @@ const stopBlenderPicture = () => blenderPicture.stop();
 module.exports = {
   askLocalAI, sendOsc, streamMotion, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
-  startTdPicture, stopTdPicture, tdView, startBlenderPicture, stopBlenderPicture, FrameParser, PICTURE, validateTdStructure,
+  startTdPicture, stopTdPicture, tdView, tdQuality, startBlenderPicture, stopBlenderPicture, FrameParser, PICTURE, validateTdStructure,
 };
 
 if (require.main === module) {

@@ -804,3 +804,25 @@ test('결과 화면 → 실제 구조: TD 그림이 보일 때 "이 화면을 �
   await expect(page.getByTestId('td-structure-canvas').locator('.react-flow__node')).toHaveCount(2)
   await pump
 })
+
+test('TD 화면 품질: 외부 연결에서 고르면 TD로 보내고, 다시 켜도 기억한다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __q: string[]; creativeConnections: unknown }
+    w.__q = []
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({ askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startTdPicture: () => Promise.resolve({ status: 'listening', port: 7421 }), stopTdPicture: () => Promise.resolve({ status: 'stopped' }), onTdFrame: () => () => undefined,
+      tdQuality: (x: { level: string }) => { w.__q.push(x.level); return Promise.resolve({ status: 'sent', level: x.level }) } })
+  })
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByText('외부 프로그램 연결 · Max / TouchDesigner / Blender').click()
+  const select = page.getByRole('combobox', { name: 'TouchDesigner 화면 품질' })
+  await expect(select).toHaveValue('mid')
+  await select.selectOption('low')
+  await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __q: string[] }).__q)).toEqual(['low'])
+  await page.reload()
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByText('외부 프로그램 연결 · Max / TouchDesigner / Blender').click()
+  await expect(page.getByRole('combobox', { name: 'TouchDesigner 화면 품질' })).toHaveValue('low')
+})

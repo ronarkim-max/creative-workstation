@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { PictureMonitor } from '../loop/picture-monitor.ts'
-import { structureStores, tdStructureStore, tdThumbStore, tdViewStore } from '../loop/td-structure.ts'
+import { structureStores, tdQualityStore, tdStructureStore, tdThumbStore, tdViewStore } from '../loop/td-structure.ts'
 import { PICTURE_NAMES, type PictureKey } from './picture-names.ts'
 import './connections.ts'
 
@@ -33,10 +33,12 @@ function sourceFor(key: PictureKey): Source {
       })
       const offThumb = b?.onTdThumb?.((t) => tdThumbStore.set(t.path, t.jpeg))
       const send = () => { void b?.tdView?.({ path: tdViewStore.get() }).catch(() => undefined) }
+      const sendQuality = () => { void b?.tdQuality?.({ level: tdQualityStore.get() }).catch(() => undefined) }
       const offView = tdViewStore.subscribe(send)
-      // TD가 (다시) 연결되면 앱이 원하는 단계를 다시 알려 준다(TD는 마지막 값을 들고 있을 수 있음).
-      const offState = b?.onTdPictureState?.((state) => { if (state === 'connected') send() })
-      return () => { offStructure?.(); offThumb?.(); offView(); offState?.() }
+      const offQuality = tdQualityStore.subscribe(sendQuality)
+      // TD가 (다시) 연결되면 앱이 원하는 단계·품질을 다시 알려 준다(TD는 마지막 값을 들고 있을 수 있음).
+      const offState = b?.onTdPictureState?.((state) => { if (state === 'connected') { send(); sendQuality() } })
+      return () => { offStructure?.(); offThumb?.(); offView(); offQuality(); offState?.() }
     },
   }
   return {

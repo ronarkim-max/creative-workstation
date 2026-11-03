@@ -247,3 +247,13 @@ test('TD view command: validated on our side, framed to the connected TD only, "
   assert.deepEqual(msgs,[{v:1,view:'/cw_probe/look'},{v:1,view:null}]);
   const closed=new Promise(r=>s.on('close',r));adapters.stopTdPicture();await closed;
 });
+test('TD quality command: only low/mid/high, framed like view',async()=>{
+  const net=require('node:net');
+  for(const bad of [{},{level:'ultra'},{level:'low',x:1}])assert.throws(()=>adapters.tdQuality(bad));
+  await adapters.startTdPicture(()=>{});
+  const s=await new Promise(ok=>{const c=net.connect(7421,'127.0.0.1',()=>ok(c));});await new Promise(r=>setTimeout(r,50));
+  const got=[];s.on('data',d=>got.push(d));
+  assert.equal(adapters.tdQuality({level:'low'}).status,'sent');await new Promise(r=>setTimeout(r,60));
+  const b=Buffer.concat(got);assert.deepEqual(JSON.parse(b.toString('utf8',8,8+b.readUInt32BE(4))),{v:1,quality:'low'});
+  const closed=new Promise(r=>s.on('close',r));adapters.stopTdPicture();await closed;
+});
