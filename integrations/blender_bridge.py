@@ -253,18 +253,21 @@ class PictureSender:
             self.offscreen = gpu.types.GPUOffScreen(width, height)
             self.size = (width, height)
         self.last = now
+        # Positional like Blender's own gpu example (7th argument = do_color_management).
         self.offscreen.draw_view3d(context.scene, context.view_layer, context.space_data, region,
-                                   view.view_matrix, view.window_matrix, do_color_management=True)
+                                   view.view_matrix, view.window_matrix, True)
         self.send_frame(width, height, rgba_bytes(self.offscreen.texture_color.read(), width * height))
 
     def keep_drawing(self):
         '''Blender redraws only on change; while the app is connected, ask the 3D views to redraw.'''
         if not self.connected:
             return
-        screen = getattr(bpy.context, 'screen', None)
-        for area in (screen.areas if screen is not None else []):
-            if area.type == 'VIEW_3D':
-                area.tag_redraw()
+        # Timers have no window context (bpy.context.screen can be None), so walk every window's screen.
+        manager = getattr(bpy.context, 'window_manager', None)
+        for window in (manager.windows if manager is not None else []):
+            for area in window.screen.areas:
+                if area.type == 'VIEW_3D':
+                    area.tag_redraw()
 
 
 class Bridge:
