@@ -40,12 +40,21 @@ export function tdUpstream(s: TdStructure, path: string): Set<string> {
 }
 
 /** 외부 프로그램 하나의 가장 최근 구조 스냅숏 보관소. TD와 Blender가 같은 모양을 쓴다. */
+export const MAX_MOMENTS = 300
+export interface StructureMoment { structure: TdStructure; at: number }
 function makeStructureStore() {
-  let current: { structure: TdStructure; at: number } | null = null
+  let current: StructureMoment | null = null
+  /** 받은 구조의 시간 기록(A5 여기서부터 다시): TD는 바뀔 때만, 최대 1초에 한 번 보낸다. 최근 MAX_MOMENTS개. */
+  let moments: readonly StructureMoment[] = []
   const listeners = new Set<() => void>()
   return {
     get: () => current,
-    set(structure: TdStructure | null) { current = structure ? { structure, at: Date.now() } : null; listeners.forEach((f) => f()) },
+    moments: () => moments,
+    set(structure: TdStructure | null, at = Date.now()) {
+      current = structure ? { structure, at } : null
+      if (current) moments = [...moments, current].slice(-MAX_MOMENTS)
+      listeners.forEach((f) => f())
+    },
     subscribe(f: () => void) { listeners.add(f); return () => { listeners.delete(f) } },
   }
 }
@@ -114,3 +123,15 @@ export const tdQualityStore = {
   },
   subscribe(f: () => void) { qualityListeners.add(f); return () => { qualityListeners.delete(f) } },
 }
+
+/** 여기서부터 다시(A5)로 만든 TD 복사본들. TD는 /cw_versions/v_<id> 안에 원래 결과 단계와 같은 이름으로 만든다. */
+export interface TdVersion { id: string; momentAt: number; root: string }
+let versions: readonly TdVersion[] = []
+const versionListeners = new Set<() => void>()
+export const tdVersionsStore = {
+  get: () => versions,
+  add(v: TdVersion) { versions = [...versions.filter((x) => x.id !== v.id), v]; versionListeners.forEach((f) => f()) },
+  remove(id: string) { versions = versions.filter((x) => x.id !== id); versionListeners.forEach((f) => f()) },
+  subscribe(f: () => void) { versionListeners.add(f); return () => { versionListeners.delete(f) } },
+}
+export const versionRoot = (id: string, rootPath: string) => `/cw_versions/v_${id.replace(/\W/g, '_')}/${rootPath.split('/').at(-1)}`

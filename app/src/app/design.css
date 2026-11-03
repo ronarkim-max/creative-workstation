@@ -109,3 +109,13 @@ body, .workstation { background: var(--bg); color: var(--text); }
 .td-tear label.check { display: flex; gap: 6px; align-items: center; font-size: 11px; }
 .td-params input[type="number"] { width: 90px; padding: 1px 4px; font-size: 11px; min-height: 0; }
 .td-params tr[data-mode="expression"] td:first-of-type { color: var(--muted); }
+
+/* TD 시간 기록 · 여기서부터 다시(A5): 아래쪽 사건 타임라인(레퍼런스 174418·174423) — 사건 색 */
+.td-time { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px; margin-top: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.td-time-label { font-family: var(--mono); font-size: 10px; letter-spacing: .08em; color: var(--muted); }
+.td-time input[type="range"] { flex: 1 1 200px; min-width: 140px; accent-color: var(--m-event); }
+.td-time-value { font-family: var(--mono); font-size: 12px; color: var(--text); }
+.td-time-value small { color: var(--muted); font-family: inherit; margin-left: 4px; }
+.td-versions { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+.td-versions li { display: flex; align-items: center; gap: 6px; padding: 2px 4px 2px 8px; border-left: 2px solid var(--m-event); font-size: 12px; }
+.td-time > p { width: 100%; margin: 0; font-size: 11px; }

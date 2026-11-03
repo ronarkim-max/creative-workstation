@@ -2,16 +2,27 @@ import { ExternalHistory, pickRedo, pickUndo, type ExternalChange } from '../loo
 import type { DocumentStore } from '../model/history.ts'
 import './connections.ts'
 import type { ExternalItem } from '../loop/external-fragment.ts'
+import { tdVersionsStore, tdViewStore, versionRoot, type StructureMoment } from '../loop/td-structure.ts'
 
 /** 이 실행 동안의 외부 값 바꾸기 기록(TD-WRITE). 앱의 실행 취소/다시 실행과 시간 순서로 섞인다. */
 export const externalHistory = new ExternalHistory()
 
 const notConnected = Promise.resolve({ status: 'not-connected' as const })
 /** forward = 하기/다시 하기, 아니면 되돌리기 */
-function send(c: ExternalChange, forward: boolean): Promise<{ status: 'sent' | 'not-connected' }> {
+function sendRaw(c: ExternalChange, forward: boolean): Promise<{ status: 'sent' | 'not-connected' }> {
   const x = window.creativeConnections
   if (c.kind === 'set') return x?.tdSet?.({ path: c.path, par: c.par, value: forward ? c.after : c.before }) ?? notConnected
-  return (forward ? x?.tdPlug?.({ id: c.id, root: c.root, ops: c.ops }) : x?.tdUnplug?.({ id: c.id })) ?? notConnected
+  if (c.kind === 'plug') return (forward ? x?.tdPlug?.({ id: c.id, root: c.root, ops: c.ops }) : x?.tdUnplug?.({ id: c.id })) ?? notConnected
+  return (forward ? x?.tdBranch?.({ id: c.id, root: c.root, ops: c.ops }) : x?.tdUnbranch?.({ id: c.id })) ?? notConnected
+}
+async function send(c: ExternalChange, forward: boolean): Promise<{ status: 'sent' | 'not-connected' }> {
+  const r = await sendRaw(c, forward)
+  if (r.status === 'sent' && c.kind === 'branch') {
+    const root = versionRoot(c.id, c.root)
+    if (forward) tdVersionsStore.add({ id: c.id, momentAt: c.momentAt, root })
+    else { tdVersionsStore.remove(c.id); if (tdViewStore.get() === root) tdViewStore.set(null) }
+  }
+  return r
 }
 
 type SetChange = Extract<ExternalChange, { kind: 'set' }>
@@ -73,4 +84,20 @@ export function makeUnifiedUndo(onError: (m: string) => void) {
       return which === 'ext' ? `TouchDesigner ${externalHistory.peekUndo()!.label}` : which === 'doc' ? store.getSnapshot().undoLabels[0] : undefined
     },
   }
+}
+
+let branchCount = 0
+/**
+ * 여기서부터 다시(A5, TD-WRITE 승인 안전장치): 기록된 한 순간의 값을 TD 복사본(/cw_versions/v_<id>)에만 넣는다.
+ * 원래 작품은 그대로, 장치·네트워크 OP는 복사하지 않고 읽기만. 앱 실행 취소 = 복사본 지우기.
+ */
+export async function branchFrom(moment: StructureMoment): Promise<string> {
+  const id = `v${(++branchCount).toString(36)}${Date.now().toString(36)}`
+  const c: ExternalChange = { kind: 'branch', id, root: moment.structure.root, ops: moment.structure.ops, momentAt: moment.at, source: 'td', label: `${new Date(moment.at).toLocaleTimeString()}부터 다시`, at: Date.now() }
+  try {
+    const r = await send(c, true)
+    if (r.status !== 'sent') return 'TouchDesigner가 연결돼 있지 않아요'
+  } catch (e) { return `만들지 못했어요: ${e instanceof Error ? e.message : String(e)}` }
+  externalHistory.record(c)
+  return `${new Date(moment.at).toLocaleTimeString()}의 값으로 복사본을 만들었어요(우리 /cw_versions 안에만, 원래 작품은 그대로) · 실행 취소로 지우기`
 }

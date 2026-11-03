@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { PictureMonitor } from '../loop/picture-monitor.ts'
-import { structureStores, tdQualityStore, tdStructureStore, tdThumbStore, tdViewStore } from '../loop/td-structure.ts'
+import { structureStores, tdQualityStore, tdStructureStore, tdThumbStore, tdVersionsStore, tdViewStore } from '../loop/td-structure.ts'
 import { PICTURE_NAMES, type PictureKey } from './picture-names.ts'
 import './connections.ts'
 
@@ -29,7 +29,7 @@ function sourceFor(key: PictureKey): Source {
       const offStructure = b?.onTdStructure?.((structure) => {
         tdStructureStore.set(structure)
         const viewing = tdViewStore.get() // 보던 단계가 구조에서 사라졌으면 원래 결과로
-        if (viewing && !structure.ops.some((o) => o.path === viewing && o.family === 'TOP')) tdViewStore.set(null)
+        if (viewing && !structure.ops.some((o) => o.path === viewing && o.family === 'TOP') && !tdVersionsStore.get().some((v) => v.root === viewing)) tdViewStore.set(null)
       })
       const offThumb = b?.onTdThumb?.((t) => tdThumbStore.set(t.path, t.jpeg))
       const send = () => { void b?.tdView?.({ path: tdViewStore.get() }).catch(() => undefined) }
@@ -114,7 +114,8 @@ export function ExternalPictureLayer({ which, front, onShowing }: { which: Pictu
   }, [source, which])
 
   const viewing = useSyncExternalStore(tdViewStore.subscribe, tdViewStore.get)
-  const stage = which === 'td' && viewing ? ` · ${viewing.split('/').pop()} 단계 보는 중` : ''
+  const version = useSyncExternalStore(tdVersionsStore.subscribe, tdVersionsStore.get).find((v) => v.root === viewing)
+  const stage = which === 'td' && viewing ? (version ? ` · ${new Date(version.momentAt).toLocaleTimeString()} 복사본 보는 중` : ` · ${viewing.split('/').pop()} 단계 보는 중`) : ''
   const showing = status === 'showing'
   // Blender는 기다리는 중·없음일 때 조용히(TD 상태 한 줄만 보이도록), 보이거나 실패할 때만 알린다.
   const quiet = which === 'blender' && (status === 'unavailable' || status === 'waiting' || status === 'starting')

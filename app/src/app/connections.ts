@@ -42,6 +42,10 @@ export interface CreativeConnections {
   tdPlug?(input: { id: string; root: string; ops: import('../loop/td-structure.ts').TdOp[] }): Promise<{ status: 'sent' | 'not-connected' }>
   /** 꽂은 것 빼기: out_picture 원래 입력으로, 우리 COMP만 지움(가장 나중 것만). */
   tdUnplug?(input: { id: string }): Promise<{ status: 'sent' | 'not-connected' }>
+  /** 여기서부터 다시(A5): 최신 구조를 우리 /cw_versions/v_<id>에 복사하고 그 순간의 값을 복사본에만. */
+  tdBranch?(input: { id: string; root: string; ops: import('../loop/td-structure.ts').TdOp[] }): Promise<{ status: 'sent' | 'not-connected' }>
+  /** 그 복사본 지우기 */
+  tdUnbranch?(input: { id: string }): Promise<{ status: 'sent' | 'not-connected' }>
   /** TD 화면 품질: low 320×180·15장, mid 640×360·30장, high 1280×720·30장(우리 송신기와 out_small만). */
   tdQuality?(input: { level: 'low' | 'mid' | 'high' }): Promise<{ status: 'sent' | 'not-connected'; level: string }>
   /** 그 구조 속 TOP 하나의 작은 그림(경로 + JPEG). */

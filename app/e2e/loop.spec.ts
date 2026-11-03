@@ -986,3 +986,57 @@ test('A4 꽂기: 라이브러리의 TD 조각을 꽂으면 그 실제 구조를 
   await expect.poll(calls).toHaveLength(3)
   expect((await calls())[2]).toEqual(['plug', sent])
 })
+
+test('A5 여기서부터 다시: TD 구조의 시간 기록에서 지난 순간을 골라 그 값으로 복사본을 만들고, 결과 화면에서 번갈아 보며, 실행 취소로 지운다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __s?: (s: unknown) => void; __calls: unknown[]; creativeConnections: unknown }
+    w.__calls = []
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startTdPicture: () => Promise.resolve({ status: 'listening', port: 7421 }), stopTdPicture: () => Promise.resolve({ status: 'stopped' }),
+      onTdFrame: () => () => undefined, onTdThumb: () => () => undefined,
+      onTdStructure: (cb: (s: unknown) => void) => { w.__s = cb; return () => undefined },
+      tdView: (x: unknown) => { w.__calls.push(['view', x]); return Promise.resolve({ status: 'sent' }) },
+      tdBranch: (x: unknown) => { w.__calls.push(['branch', x]); return Promise.resolve({ status: 'sent' }) },
+      tdUnbranch: (x: unknown) => { w.__calls.push(['unbranch', x]); return Promise.resolve({ status: 'sent' }) },
+    })
+  })
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  const P = (n: string) => `/cw_probe/${n}`
+  const snap = (rotate: number) => ({ v: 1, root: P('out_picture'), ops: [
+    { path: P('out_picture'), name: 'out_picture', type: 'nullTOP', family: 'TOP', x: 200, y: 0, inputs: [P('turn')], refs: [], pars: [] },
+    { path: P('turn'), name: 'turn', type: 'transformTOP', family: 'TOP', x: 0, y: 0, inputs: [], refs: [], pars: [{ name: 'rotate', label: 'Rotate', value: rotate, mode: 'constant' }] },
+  ] })
+  const send = (s: unknown) => page.evaluate((x) => (globalThis as unknown as { __s: (s: unknown) => void }).__s(x), s)
+  await send(snap(3)); await send(snap(7)); await send(snap(10))
+  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: /TouchDesigner 구조/ }).click()
+  const bar = page.getByLabel('TouchDesigner 시간 기록')
+  await expect(bar).toContainText('지금 · 기록 3개')
+  const calls = () => page.evaluate(() => (globalThis as unknown as { __calls: [string, { id?: string; ops?: { pars: { value: unknown }[] }[]; path?: string | null }][] }).__calls.filter((c) => c[0] !== 'view' || c[1].path !== null))
+  // 가장 처음 순간(rotate 3)을 골라 복사본
+  await bar.getByRole('slider', { name: '기록된 순간' }).fill('0')
+  await expect(bar).toContainText('초 전 · 기록 3개')
+  await bar.getByRole('button', { name: '이 순간부터 다시 · 복사본으로' }).click()
+  await expect(bar).toContainText('복사본을 만들었어요')
+  await expect.poll(calls).toHaveLength(1)
+  const [kind, sent] = (await calls())[0]
+  expect(kind).toBe('branch')
+  expect(sent.ops![1]!.pars[0]!.value).toBe(3) // 그 순간의 값
+  // 결과 화면에서 복사본 ↔ 원래 번갈아 보기
+  await bar.getByRole('button', { name: '결과 화면에서 이 복사본 보기' }).click()
+  const root = `/cw_versions/v_${sent.id}/out_picture`
+  await expect.poll(calls).toContainEqual(['view', { path: root }])
+  await send(snap(11)) // 새 구조가 와도 복사본 보기는 유지
+  await expect(bar.getByRole('button', { name: '원래 결과 보기' })).toBeVisible()
+  await page.screenshot({ path: 'test-results/a5-branch.png' })
+  // 실행 취소 = 복사본 지우기(보던 중이면 원래 결과로)
+  const undoBtn = page.getByRole('button', { name: '실행 취소' })
+  await expect(undoBtn).toHaveAttribute('title', /부터 다시$/)
+  await undoBtn.click()
+  await expect.poll(calls).toContainEqual(['unbranch', { id: sent.id }])
+  await expect(bar.getByRole('list', { name: 'TD 복사본' })).toHaveCount(0)
+  const all = await page.evaluate(() => (globalThis as unknown as { __calls: [string, { path?: string | null }][] }).__calls)
+  expect(all.slice(-2)).toEqual([['unbranch', { id: sent.id }], ['view', { path: null }]])
+})

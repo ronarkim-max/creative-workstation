@@ -74,7 +74,7 @@ function assertTrustedFrame(event) {
   }
 }
 
-for (const [channel, method] of [['cw:local-ai', 'askLocalAI'], ['cw:osc', 'sendOsc'], ['cw:motion', 'streamMotion'], ['cw:blender', 'blenderRequest'], ['cw:td-view', 'tdView'], ['cw:td-quality', 'tdQuality'], ['cw:td-set', 'tdSet'], ['cw:td-plug', 'tdPlug'], ['cw:td-unplug', 'tdUnplug']]) {
+for (const [channel, method] of [['cw:local-ai', 'askLocalAI'], ['cw:osc', 'sendOsc'], ['cw:motion', 'streamMotion'], ['cw:blender', 'blenderRequest'], ['cw:td-view', 'tdView'], ['cw:td-quality', 'tdQuality'], ['cw:td-set', 'tdSet'], ['cw:td-plug', 'tdPlug'], ['cw:td-unplug', 'tdUnplug'], ['cw:td-branch', 'tdBranch'], ['cw:td-unbranch', 'tdUnbranch']]) {
   ipcMain.handle(channel, (event, payload) => {
     assertTrustedFrame(event);
     return connections[method](payload);

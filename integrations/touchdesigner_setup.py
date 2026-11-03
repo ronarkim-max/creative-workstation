@@ -237,6 +237,10 @@ def _read_commands():
             _optional("plug", _apply_plug, command["plug"])
         if isinstance(command, dict) and command.get("v") == 1 and "unplug" in command:
             _optional("plug", _apply_unplug, command["unplug"])
+        if isinstance(command, dict) and command.get("v") == 1 and isinstance(command.get("branch"), dict):
+            _optional("versions", _apply_branch, command["branch"])
+        if isinstance(command, dict) and command.get("v") == 1 and "unbranch" in command:
+            _optional("versions", _apply_unbranch, command["unbranch"])
     return True
 
 def _apply_set(change):
@@ -379,6 +383,114 @@ def _apply_unplug(pid):
     comp.destroy()
     _next_structure = 0.0
 
+# "Start again from here" (VISUAL-01-Q A5, TD-WRITE approved 2026-11-04): TD has no going back in time, so the app
+# keeps the values over time and sends one moment. We COPY the operators of the latest snapshot into our own
+# /cw_versions/v_<id> (copyOPs keeps their wiring), apply that moment's values to the copies only, and the app can
+# show the copy's result. The originals are only read. Device / network operators are never copied (a copy could
+# take the same port or play twice): the copies read the original through our own Select OPs instead.
+_LIVE = re.compile(r"^(oscin|oscout|udpin|udpout|tcpip|websocket|serial|midiin|midiout|audiodevicein|audiodeviceout|audiostream|videodevicein|videodeviceout|videostream|ndiin|ndiout|dmxin|dmxout|artnet|sacn|keyboardin|mousein|joystick|webserver|webclient|mqtt|timecode|syphonspout|leapmotion|kinect)", re.I)
+_READER = {"TOP": ("selectTOP", "top"), "CHOP": ("selectCHOP", "chop"), "SOP": ("selectSOP", "sop"), "DAT": ("selectDAT", "dat")}
+
+def _version_roots():
+    host = op("/cw_versions")
+    roots = set()
+    for comp in (host.children if host is not None else []):
+        root = comp.fetch("root", "", search=False) if hasattr(comp, "fetch") else ""
+        if root:
+            roots.add(root)
+    return roots
+
+def _rebase_ref(text, original_folder, made):
+    target = posixpath.normpath(text if text.startswith("/") else original_folder + "/" + text)
+    return made[target].name if target in made else target
+
+def _apply_branch(item):
+    global _next_structure
+    vid, moment = item.get("id"), item.get("ops")
+    if not isinstance(vid, str) or not re.fullmatch(r"[\\w-]{1,64}", vid) or not isinstance(moment, list) or not 1 <= len(moment) <= 400:
+        return
+    host = op("/cw_versions") or op("/").create(baseCOMP, "cw_versions")
+    name = "v_" + re.sub(r"\\W", "_", vid)
+    root = op("out_picture")
+    if host.op(name) is not None or root is None or root.path not in _snapshot_paths:
+        return
+    originals = [o for o in (op(p) for p in sorted(_snapshot_paths)) if o is not None]
+    copyable = [o for o in originals if o.family != "COMP" and not _LIVE.match(o.OPType)]
+    if root not in copyable:
+        return
+    comp = host.create(baseCOMP, name)
+    try:
+        copies = comp.copyOPs(copyable)
+        made = {}
+        for original, copy in zip(copyable, copies):
+            made[original.path] = copy
+        # inputs from operators we did not copy: read the original through our own Select
+        k = 0
+        for original in copyable:
+            copy = made[original.path]
+            for i, src in enumerate(getattr(original, "inputs", None) or []):
+                if src is None or src.path in made or i >= len(copy.inputConnectors) or src.family not in _READER:
+                    continue
+                kind, par = _READER[src.family]
+                reader = comp.create(kind, "read_" + str(k))
+                k += 1
+                setattr(reader.par, par, src.path)
+                copy.inputConnectors[i].connect(reader)
+        # that moment's values, only on the copies
+        missing, skipped, recorded = 0, 0, {}
+        for o in moment:
+            copy = made.get(o.get("path")) if isinstance(o, dict) else None
+            if copy is None:
+                if not any(x.path == o.get("path") for x in originals):
+                    missing += 1  # (device / COMP operators are read, not copied: not missing)
+                continue
+            folder = o["path"].rsplit("/", 1)[0] or "/"
+            named = {p.get("name"): p for p in (o.get("pars") or []) if isinstance(p, dict)}
+            recorded[o["path"]] = named
+            for par in copy.pars():
+                p = named.get(par.name)
+                try:
+                    if p is None:
+                        if _par_mode(par) == "constant" and not getattr(par, "isDefault", True):
+                            par.reset()  # was default at that moment
+                    elif p.get("mode") == "expression" and isinstance(p.get("expr"), str):
+                        par.expr = _rebase_expr(p["expr"], o["path"], made)
+                    elif p.get("mode") == "constant":
+                        value = p.get("value")
+                        if getattr(par, "isOP", False) and isinstance(value, str) and value:
+                            value = _rebase_ref(value, folder, made)
+                        par.val = value
+                except Exception:
+                    skipped += 1
+        # expressions that were not in the moment record still point at the right operators
+        for original in copyable:
+            copy = made[original.path]
+            folder = original.path.rsplit("/", 1)[0] or "/"
+            for par in copy.pars():
+                try:
+                    if _par_mode(par) == "expression" and par.expr and par.name not in recorded.get(original.path, {}):
+                        par.expr = _rebase_expr(par.expr, original.path, made)
+                except Exception:
+                    skipped += 1
+        comp.store("root", made[root.path].path)
+    except Exception:
+        comp.destroy()
+        raise
+    if missing or skipped:
+        print("Creative Workstation: version " + name + ": " + str(missing) + " step(s) no longer exist, " + str(skipped) + " value(s) not applied")
+    _next_structure = 0.0
+
+def _apply_unbranch(vid):
+    if not isinstance(vid, str) or not re.fullmatch(r"[\\w-]{1,64}", vid):
+        return
+    comp = op("/cw_versions/v_" + re.sub(r"\\W", "_", vid))
+    if comp is None:
+        return
+    view = op("view_src")
+    if view is not None and str(_par_value(view.par.top)).startswith(comp.path + "/"):
+        view.par.top = op("out_picture").path
+    comp.destroy()
+
 # Picture quality chosen in the app: only our sender and our out_small change.
 _QUALITY = {"low": (320, 180, 15, 0.6), "mid": (640, 360, 30, 0.75), "high": (1280, 720, 30, 0.85)}
 
@@ -392,7 +504,7 @@ def _apply_quality(level):
 def _apply_view(path):
     if path is None:
         op("view_src").par.top = op("out_picture").path
-    elif isinstance(path, str) and path in _thumb_paths:
+    elif isinstance(path, str) and (path in _thumb_paths or path in _version_roots()):
         op("view_src").par.top = path
 
 def _par_mode(par):

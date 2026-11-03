@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { ReactFlow, Handle, Position, Controls, type Node, type NodeProps, type Edge } from '@xyflow/react'
 import { tearExternal, type ExternalItem } from '../loop/external-fragment.ts'
-import { editTdValue } from './external-edits.ts'
+import { branchFrom, editTdValue } from './external-edits.ts'
 import type { TdPar } from '../loop/td-structure.ts'
-import { structureStores, structureTabRequest, tdGraph, tdThumbStore, tdUpstream, tdViewStore, type StructureSource, type TdOp } from '../loop/td-structure.ts'
+import { MAX_MOMENTS, structureStores, structureTabRequest, tdGraph, tdThumbStore, tdUpstream, tdVersionsStore, tdViewStore, type StructureSource, type TdOp } from '../loop/td-structure.ts'
 
 const SOURCE_TEXT: Record<StructureSource, { name: string; unit: string; refs: string; empty: string }> = {
   td: { name: 'TouchDesigner', unit: 'OP', refs: '식 안의 op() 참조', empty: 'TD에서 설치 스크립트를 실행하면 결과 화면 그림을 만드는 실제 구조가 여기 보여요.' },
@@ -31,6 +31,36 @@ function ParRow({ path, p, editable, onNote }: { path: string; p: TdPar; editabl
         : String(p.value)}</td>
     <td>{lockedExpr ? <span title="식은 덮어쓰지 않아요(원래 의도를 지키려고). 식 편집은 따로."><code>{p.expr}</code> 🔒</span> : p.mode === 'constant' ? '' : p.mode}</td>
   </tr>
+}
+
+/** 여기서부터 다시(A5): 받은 구조의 시간 기록에서 한 순간을 골라 TD 복사본으로, 복사본을 결과 화면에서 번갈아 비교. */
+function TdTimeBar() {
+  const snap = useSyncExternalStore(structureStores.td.subscribe, structureStores.td.get)
+  const moments = structureStores.td.moments()
+  const versions = useSyncExternalStore(tdVersionsStore.subscribe, tdVersionsStore.get)
+  const viewing = useSyncExternalStore(tdViewStore.subscribe, tdViewStore.get)
+  const [index, setIndex] = useState<number | null>(null)
+  const [note, setNote] = useState('')
+  if (!snap || !moments.length) return null
+  const i = index === null ? moments.length - 1 : Math.min(index, moments.length - 1)
+  const m = moments[i]!
+  const ago = Math.max(0, Math.round((snap.at - m.at) / 1000))
+  const canView = !!window.creativeConnections?.tdView
+  return <div className="td-time" aria-label="TouchDesigner 시간 기록">
+    <span className="td-time-label">시간 · 여기서부터 다시</span>
+    <input type="range" min={0} max={moments.length - 1} value={i} aria-label="기록된 순간" aria-valuetext={`${new Date(m.at).toLocaleTimeString()} · ${ago}초 전`} onChange={(e) => setIndex(Number(e.target.value))} disabled={moments.length < 2} />
+    <span className="td-time-value">{new Date(m.at).toLocaleTimeString()} <small>{i === moments.length - 1 ? '지금' : `${ago}초 전`} · 기록 {moments.length}개(바뀔 때만, 최근 {MAX_MOMENTS}개)</small></span>
+    <button onClick={() => { void branchFrom(m).then(setNote) }}>이 순간부터 다시 · 복사본으로</button>
+    {versions.length > 0 && <ul className="td-versions" aria-label="TD 복사본">
+      {versions.map((v) => <li key={v.id}>
+        <span>{new Date(v.momentAt).toLocaleTimeString()} 복사본</span>
+        {canView && (viewing === v.root
+          ? <button aria-pressed="true" onClick={() => tdViewStore.set(null)}>원래 결과 보기</button>
+          : <button onClick={() => tdViewStore.set(v.root)}>결과 화면에서 이 복사본 보기</button>)}
+      </li>)}
+    </ul>}
+    {note && <p className="muted" aria-live="polite">{note}</p>}
+  </div>
 }
 
 type TdNode = Node<{ op: TdOp; isRoot: boolean; source: StructureSource }, 'tdop'>
@@ -110,6 +140,7 @@ export function TdStructureView({ source = 'td', onTear }: { source?: StructureS
       </details>}
     </div> : <div className="td-params muted">{text.unit}를 고르면 값과 식, 그것을 만드는 구조가 보여요.</div>}
     </div>
+    {source === 'td' && window.creativeConnections?.tdBranch && <TdTimeBar />}
     <p className="structure-report">{text.name} 실제 구조 · 읽기 전용 · {text.unit} {nodes.length}개 · 실선=연결, 움직이는 점선={text.refs} · 받은 시각 {new Date(snap.at).toLocaleTimeString()}</p>
   </section>
 }

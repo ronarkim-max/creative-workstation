@@ -426,7 +426,7 @@ const PICTURE = Object.freeze({
   // bottom-up (GPU order). Blender's Python has no JPEG encoder and we never write temp files per frame.
   rawMagic: Buffer.from('CWR1', 'ascii'), rawMin: 16, rawMax: 1280,
   // Our side -> the program (same connection): a small JSON command. Only 'view' exists so far.
-  commandMagic: Buffer.from('CWC1', 'ascii'),
+  commandMagic: Buffer.from('CWC1', 'ascii'), commandMax: 262144, // the program refuses bigger ones too
 });
 const isJpeg = (b) => b.length >= 5 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff && b[b.length - 2] === 0xff && b[b.length - 1] === 0xd9;
 const TD_PATH = /^\/[\w./-]*$/;
@@ -535,6 +535,7 @@ function makePictureServer(port, label) {
   const command = (obj) => {
     if (!client || client.destroyed) return false;
     const body = Buffer.from(JSON.stringify(obj), 'utf8');
+    if (body.length > PICTURE.commandMax) throw new RangeError('command is too large');
     const head = Buffer.alloc(8); PICTURE.commandMagic.copy(head, 0); head.writeUInt32BE(body.length, 4);
     client.write(Buffer.concat([head, body]));
     return true;
@@ -621,6 +622,24 @@ function tdUnplug(input) {
   if (typeof input.id !== 'string' || !PLUG_ID.test(input.id)) throw new TypeError('id must be a short id');
   return { status: tdPicture.command({ v: 1, unplug: input.id }) ? 'sent' : 'not-connected', id: input.id };
 }
+/**
+ * Start again from a recorded moment (VISUAL-01-Q A5, TD-WRITE approved 2026-11-04). TD copies the operators of
+ * its latest snapshot into our own /cw_versions/v_<id> (device/network operators are read through Select instead
+ * of copied), applies this moment's values to the copies only and lets the app view the copy. Originals untouched.
+ */
+function tdBranch(input) {
+  exactKeys(input, ['id', 'root', 'ops'], 'TD branch');
+  if (typeof input.id !== 'string' || !PLUG_ID.test(input.id)) throw new TypeError('id must be a short id');
+  const s = validateTdStructure({ v: 1, root: input.root, ops: input.ops });
+  if (s.ops.length < 1) throw new RangeError('a moment needs at least one step');
+  return { status: tdPicture.command({ v: 1, branch: { id: input.id, root: s.root, ops: s.ops } }) ? 'sent' : 'not-connected', id: input.id };
+}
+/** Delete one of our version copies (app undo of a branch). */
+function tdUnbranch(input) {
+  exactKeys(input, ['id'], 'TD unbranch');
+  if (typeof input.id !== 'string' || !PLUG_ID.test(input.id)) throw new TypeError('id must be a short id');
+  return { status: tdPicture.command({ v: 1, unbranch: input.id }) ? 'sent' : 'not-connected', id: input.id };
+}
 /** TD picture quality (our sender + our out_small only): low 320x180@15, mid 640x360@30, high 1280x720@30. */
 const TD_QUALITY = new Set(['low', 'mid', 'high']);
 function tdQuality(input) {
@@ -645,7 +664,7 @@ const stopBlenderPicture = () => blenderPicture.stop();
 module.exports = {
   askLocalAI, sendOsc, streamMotion, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
-  startTdPicture, stopTdPicture, tdView, tdQuality, tdSet, tdPlug, tdUnplug, startBlenderPicture, stopBlenderPicture, FrameParser, PICTURE, validateTdStructure,
+  startTdPicture, stopTdPicture, tdView, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, FrameParser, PICTURE, validateTdStructure,
 };
 
 if (require.main === module) {

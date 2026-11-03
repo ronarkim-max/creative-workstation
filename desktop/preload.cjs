@@ -41,6 +41,8 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   tdSet: payload => ipcRenderer.invoke('cw:td-set', payload),
   tdPlug: payload => ipcRenderer.invoke('cw:td-plug', payload),
   tdUnplug: payload => ipcRenderer.invoke('cw:td-unplug', payload),
+  tdBranch: payload => ipcRenderer.invoke('cw:td-branch', payload),
+  tdUnbranch: payload => ipcRenderer.invoke('cw:td-unbranch', payload),
   onTdStructure: callback => {
     const handler = (_event, structure) => callback(structure);
     ipcRenderer.on('cw:td-structure', handler);

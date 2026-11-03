@@ -290,3 +290,21 @@ test('TD plug: only TOP/CHOP/SOP fragments with a TOP result and unique names, f
   assert.deepEqual(JSON.parse(b.toString('utf8',16+n)),{v:1,unplug:'ext-1'});
   const closed=new Promise(r=>s.on('close',r));adapters.stopTdPicture();await closed;
 });
+test('TD branch: a recorded moment (strict structure shape) framed to TD; unbranch by id; oversized commands refused',async()=>{
+  const net=require('node:net');
+  const op=(name,pars=[])=>({path:`/cw_probe/${name}`,name,type:'noiseTOP',family:'TOP',x:0,y:0,inputs:[],refs:[],pars});
+  const good={id:'v-1',root:'/cw_probe/out_picture',ops:[op('out_picture'),op('look',[{name:'period',label:'Period',value:1.5,mode:'constant'}])]};
+  for(const bad of [{...good,id:'a/b'},{...good,ops:[]},{...good,x:1},{...good,ops:[{...op('a'),pars:[{name:'p',label:'P',value:{},mode:'constant'}]}]}])assert.throws(()=>adapters.tdBranch(bad));
+  for(const bad of [{},{id:'..'},{id:'a',b:1}])assert.throws(()=>adapters.tdUnbranch(bad));
+  await adapters.startTdPicture(()=>{});
+  const s=await new Promise(ok=>{const c=net.connect(7421,'127.0.0.1',()=>ok(c));});await new Promise(r=>setTimeout(r,50));
+  const got=[];s.on('data',d=>got.push(d));
+  assert.equal(adapters.tdBranch(good).status,'sent');assert.equal(adapters.tdUnbranch({id:'v-1'}).status,'sent');
+  const huge={...good,ops:Array.from({length:400},(_,i)=>({...op('n'+i),pars:Array.from({length:4},(_,j)=>({name:'p'+j,label:'x'.repeat(128),value:'y'.repeat(256),mode:'constant'}))}))};
+  assert.throws(()=>adapters.tdBranch(huge),/too large/);
+  await new Promise(r=>setTimeout(r,60));
+  const b=Buffer.concat(got);const n=b.readUInt32BE(4);
+  assert.deepEqual(JSON.parse(b.toString('utf8',8,8+n)),{v:1,branch:good});
+  assert.deepEqual(JSON.parse(b.toString('utf8',16+n)),{v:1,unbranch:'v-1'});
+  const closed=new Promise(r=>s.on('close',r));adapters.stopTdPicture();await closed;
+});
