@@ -28,6 +28,31 @@ export interface LibraryItem {
   /** 미리보기 곡선(속도, 0~1 정규화 전 값) */
   preview: number[]
   record: CaptureRecord
+  /** 화면에서 고른 물체를 뜯은 경우(사용자 정정 2026-11-03). 없으면 시간 구간으로 잡은 것. */
+  object?: ObjectPart
+}
+
+/** 물체 뜯기: 무엇을 골랐는지 + 만드는 규칙(실제 그래프 부분) + 사람이 함께 넣기로 고른 연결된 것. */
+export interface ObjectPart {
+  particles: number[]
+  shapes: string[]
+  /** 고른 물체의 실제 궤적(첫 물체, x,y 번갈아, 0~1) */
+  path: number[]
+  /** 움직임을 만드는 규칙 노드 ID(직접 추적) */
+  ruleNodeIds: string[]
+  /** 사람이 함께 넣기로 고른 연결된 출력 노드 ID */
+  includedIds: string[]
+  /** 규칙 + 함께 넣은 것만 담은 그래프 부분({nodes, edges} JSON) */
+  ruleJson: string
+}
+
+const isStrArr = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string')
+function cleanObject(v: unknown): ObjectPart | undefined {
+  if (typeof v !== 'object' || v === null) return undefined
+  const o = v as Record<string, unknown>
+  const ints = (a: unknown) => Array.isArray(a) && a.every((x) => Number.isInteger(x) && (x as number) >= 0)
+  if (!ints(o.particles) || !isStrArr(o.shapes) || !isNumArr(o.path) || !isStrArr(o.ruleNodeIds) || !isStrArr(o.includedIds) || typeof o.ruleJson !== 'string') return undefined
+  return { particles: o.particles as number[], shapes: o.shapes, path: o.path, ruleNodeIds: o.ruleNodeIds, includedIds: o.includedIds, ruleJson: o.ruleJson }
 }
 
 export interface LibraryState {
@@ -65,6 +90,7 @@ function cleanItem(v: unknown): LibraryItem | null {
     traits: measureTraits(recordFrames(record)),
     preview: isNumArr(o.preview) ? o.preview : [],
     record,
+    ...(o.object !== undefined && cleanObject(o.object) ? { object: cleanObject(o.object) } : {}),
   }
 }
 

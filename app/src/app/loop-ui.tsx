@@ -65,7 +65,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onRestart }:
       {allFolders.length > 0 && <select aria-label="폴더" value={folder ?? ''} onChange={(e) => setFolderFilter(e.target.value || null)}><option value="">모든 폴더</option>{allFolders.map((f) => <option key={f} value={f}>{f}</option>)}</select>}
     </div>
     {warning && <p className="library-warning" role="alert">{warning}</p>}
-    {state.items.length === 0 ? <p className="library-empty">아직 잡은 게 없어요. 결과를 보다가 <kbd>C</kbd>를 누르거나 결과 화면을 우클릭해서 잡아 보세요.</p> :
+    {state.items.length === 0 ? <p className="library-empty">아직 뜯은 게 없어요. 결과에서 마음에 드는 물체를 클릭하거나 끌어서 고른 뒤 <kbd>C</kbd> 또는 “뜯기”를 눌러 보세요.</p> :
       list.length === 0 ? <p className="library-empty">검색에 맞는 항목이 없어요.</p> :
       <ul className="library-list">{list.map((item) => {
         const isEditing = editing?.id === item.id
@@ -129,7 +129,9 @@ export function PlugPanel({ store, onError }: { store: DocumentStore; onError: (
 }
 
 /** 처음 켜면 보이는 시작 카드: 구조부터 랜덤 생성 / 추천(규칙 기반, 실제 AI 아님) / 다시 굴리기 / 일부만 다시. */
-export function StartCard({ candidate, parts, onRandom, onRecommend, onReroll, onExample, onClose }: {
+export function StartCard({ blank = false, candidate, parts, onRandom, onRecommend, onReroll, onExample, onClose }: {
+  /** 아직 아무것도 시작하지 않음: 가운데에 요청만 띄우고 닫을 수 없다. */
+  blank?: boolean
   candidate: { title: string; why: string } | null
   parts: readonly { id: string; label: string }[]
   onRandom: () => void
@@ -139,6 +141,15 @@ export function StartCard({ candidate, parts, onRandom, onRecommend, onReroll, o
   onClose: () => void
 }) {
   const [picked, setPicked] = useState<string[]>([])
+  if (blank) return <section className="start-card blank" aria-label="시작" onContextMenu={(e) => e.stopPropagation()}>
+    <header><strong>무엇으로 시작할까요?</strong></header>
+    <div className="start-actions">
+      <button className="primary" onClick={onRandom}>구조부터 랜덤 생성</button>
+      <button onClick={onRecommend} title="규칙 기반 추천 · 실제 AI 아님">추천 받기</button>
+      <button onClick={onExample}>예제로</button>
+    </div>
+    <p className="muted">추천은 규칙 기반이에요 (실제 AI 아님).</p>
+  </section>
   return <section className="start-card" aria-label="시작" onContextMenu={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}>
     <header><strong>무엇으로 시작할까요?</strong><button aria-label="시작 카드 닫기" title="닫기 (Esc)" onClick={onClose}>×</button></header>
     {candidate ? <p className="start-why"><b>{candidate.title}</b><br /><span className="muted">{candidate.why}</span></p> : <p className="muted">지금 결과는 예제 작품이에요.</p>}

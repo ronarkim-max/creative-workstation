@@ -1,6 +1,6 @@
 vi.mock('./result-stage.tsx', () => ({ ResultStage: () => <div>Clean result</div> }))
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App.tsx'
 import { validateAIAnswer, type AIAnswer } from './connections.ts'
 vi.mock('./structure.tsx', () => ({ StructureView: () => <div>Structure</div> }))
@@ -12,6 +12,8 @@ function installAI() {
   return async (value = answer) => { await act(async () => { resolve(value); await result }) }
 }
 afterEach(() => { delete window.creativeConnections })
+// 처음 켜면 빈 시작 화면이다. 이 시험들은 예제로 바로 시작한 상태를 다룬다.
+beforeEach(() => { window.history.replaceState(null, '', '/?start=example') })
 describe('real AI proposal boundary', () => {
   it('previews without mutation then applies through document Undo', async () => {
     const complete = installAI(); render(<App />); fireEvent.click(screen.getByRole('button', { name: '구조' }))

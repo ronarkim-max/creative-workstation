@@ -1,11 +1,13 @@
 vi.mock('./result-stage.tsx', () => ({ ResultStage: () => <div>Clean result</div> }))
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('./structure.tsx', () => ({ StructureView: () => <div>Structure renderer</div> }))
 import { App } from './App.tsx'
 import { createSeedProject } from '../model/seed.ts'
 import { serializeProject } from '../model/session.ts'
 import { act } from '@testing-library/react'
+// 처음 켜면 빈 시작 화면이다. 이 시험들은 예제로 바로 시작한 상태를 다룬다.
+beforeEach(() => { window.history.replaceState(null, '', '/?start=example') })
 describe('integrated editing shell', () => {
   it('labels the mock boundary and starts in Result view', () => {
     render(<App />)
@@ -64,5 +66,15 @@ describe('integrated editing shell', () => {
     await act(async () => { fail(new Error('stale file failed')); await reading.catch(() => {}) })
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Mapper' })).toBeInTheDocument()
+  })
+})
+
+describe('blank launch (사용자 요청 2026-11-03)', () => {
+  it('shows nothing to edit until something is chosen', () => {
+    window.history.replaceState(null, '', '/')
+    render(<App />)
+    expect(screen.queryByRole('navigation', { name: '보기 방식' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '실행 취소' })).toBeNull()
+    expect(screen.getByText('열기')).toBeTruthy()
   })
 })

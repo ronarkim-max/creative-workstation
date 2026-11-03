@@ -1,27 +1,42 @@
 import { test, expect } from '@playwright/test'
 
-test('결과를 보다가 잡으면 라이브러리에 쌓이고 이름·지우기·되돌리기가 되며 다시 켜도 남는다', async ({ page }) => {
-  await page.goto('/')
+/** 결과 화면에서 넓게 끌어 입자 여러 개를 고른다(시간이 흘러도 영역 안에는 늘 입자가 있다). */
+async function dragPick(page: import('@playwright/test').Page, shift = false, from = [40, 40], to = [260, 220]) {
+  const box = (await page.getByTestId('clean-result-canvas').boundingBox())!
+  if (shift) await page.keyboard.down('Shift')
+  await page.mouse.move(box.x + from[0]!, box.y + from[1]!); await page.mouse.down()
+  await page.mouse.move(box.x + (from[0]! + to[0]!) / 2, box.y + (from[1]! + to[1]!) / 2, { steps: 4 })
+  await page.mouse.move(box.x + to[0]!, box.y + to[1]!, { steps: 4 }); await page.mouse.up()
+  if (shift) await page.keyboard.up('Shift')
+}
+/** 물체를 골라 뜯는다(라이브러리에 하나 생긴다). */
+async function tearSomething(page: import('@playwright/test').Page) {
+  await dragPick(page)
+  await expect(page.getByRole('complementary', { name: '고른 물체' })).toBeVisible()
+  await page.getByRole('complementary', { name: '고른 물체' }).getByRole('button', { name: /^뜯기/ }).click()
+  await expect(page.getByRole('status').filter({ hasText: '뜯었어요' })).toBeVisible()
+}
+
+test('보조: 우클릭 메뉴로 시간 통째로 잡기 → 라이브러리 이름·태그·지우기·되돌리기, 다시 켜도 남는다', async ({ page }) => {
+  await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' })
   await expect(stage).toBeVisible()
   await expect(page.getByTestId('clean-result-canvas')).toHaveAttribute('data-wind', /\d/)
   await page.waitForTimeout(1500)
+  // 시간 잡기 버튼은 화면에 없다(보조 기능은 우클릭에만)
+  await expect(page.getByRole('button', { name: /잡기/ })).toHaveCount(0)
 
-  // 우클릭 메뉴로 잡는 길이를 바꾼다 (버튼보다 우클릭+단축키 원칙)
   await stage.click({ button: 'right', position: { x: 300, y: 200 } })
   const menu = page.getByRole('menu', { name: '결과 화면 메뉴' })
   await expect(menu).toBeVisible()
   await expect(menu.getByRole('menuitemradio', { name: '10초' })).toHaveAttribute('aria-checked', 'true')
   await menu.getByRole('menuitemradio', { name: '5초' }).click()
   await expect(menu).toBeHidden()
-  await expect(page.getByRole('button', { name: /잡기 5초/ })).toBeVisible()
-
-  // 단축키 C로 잡기 → 알림
-  await stage.focus()
-  await page.keyboard.press('c')
+  await stage.click({ button: 'right', position: { x: 300, y: 200 } })
+  await menu.getByRole('menuitem', { name: '방금 5초 통째로 잡기' }).click()
   await expect(page.getByRole('status').filter({ hasText: '잡았어요' })).toBeVisible()
 
-  // L로 라이브러리 → 자동 이름 항목 1개, 마우스 올리면 미리보기
+  await stage.focus()
   await page.keyboard.press('l')
   const drawer = page.getByRole('complementary', { name: '라이브러리' })
   await expect(drawer).toBeVisible()
@@ -32,7 +47,6 @@ test('결과를 보다가 잡으면 라이브러리에 쌓이고 이름·지우�
   await expect(page.getByRole('tooltip')).toContainText('멈칫')
   await page.screenshot({ path: 'test-results/loop-library.png' })
 
-  // 더블클릭으로 이름 바꾸기
   await items.first().dblclick()
   const nameInput = drawer.getByRole('textbox', { name: '이름' })
   await nameInput.fill('바람 멈칫 첫 번째')
@@ -40,7 +54,6 @@ test('결과를 보다가 잡으면 라이브러리에 쌓이고 이름·지우�
   await expect(items.first()).toContainText('바람 멈칫 첫 번째')
   await expect(items.first()).not.toContainText('자동 이름')
 
-  // 우클릭 → 태그
   await items.first().click({ button: 'right' })
   await page.getByRole('menuitem', { name: '태그 붙이기' }).click()
   const tags = drawer.getByRole('textbox', { name: '태그 (쉼표로 구분)' })
@@ -52,45 +65,97 @@ test('결과를 보다가 잡으면 라이브러리에 쌓이고 이름·지우�
   await expect(items).toHaveCount(0)
   await drawer.getByRole('searchbox', { name: '라이브러리 검색' }).fill('')
 
-  // 지우기 → 되돌리기
   await items.first().click({ button: 'right' })
   await page.getByRole('menuitem', { name: '지우기' }).click()
   await expect(items).toHaveCount(0)
   await page.getByRole('button', { name: '되돌리기' }).click()
   await expect(items).toHaveCount(1)
 
-  // 작품 Undo와 별개: 잡기는 작품을 바꾸지 않는다
   await page.getByRole('button', { name: '구조', exact: true }).click()
   await expect(page.getByRole('button', { name: '실행 취소', exact: true })).toBeDisabled()
   await page.getByRole('button', { name: '결과', exact: true }).click()
 
-  // 다시 켜도 라이브러리와 잡는 길이가 남는다
   await page.reload()
-  await expect(page.getByRole('button', { name: /잡기 5초/ })).toBeVisible()
+  await page.getByRole('region', { name: '결과 전용 화면' }).click({ button: 'right', position: { x: 300, y: 200 } })
+  await expect(page.getByRole('menuitemradio', { name: '5초' })).toHaveAttribute('aria-checked', 'true')
+  await page.keyboard.press('Escape')
   await page.getByRole('button', { name: '라이브러리', exact: true }).click()
   await expect(page.getByRole('complementary', { name: '라이브러리' }).locator('.library-item')).toContainText('바람 멈칫 첫 번째')
 })
 
-test('구조 화면이나 입력 중에는 C가 잡기로 동작하지 않는다', async ({ page }) => {
-  await page.goto('/')
+test('물체 고르기: 끌어서 영역·Shift 더하기·말로·Esc, 만드는 규칙과 같이 움직이는 소리를 보여 주고 내가 고른 것만 같이 뜯는다', async ({ page }) => {
+  await page.goto('/?start=example')
+  const canvas = page.getByTestId('clean-result-canvas')
+  await expect(page.getByText('마음에 드는 물체를 클릭하거나 끌어서 고르기')).toBeVisible()
+  await page.waitForTimeout(1500)
+  await dragPick(page)
+  const panel = page.getByRole('complementary', { name: '고른 물체' })
+  await expect(panel).toBeVisible()
+  await expect(panel).toContainText(/고른 것 · 입자 \d+개/)
+  const first = Number((await canvas.getAttribute('data-selected'))!.split('/')[0])
+  expect(first).toBeGreaterThan(0)
+  // 만드는 규칙: 실제 구조에서 거슬러 찾은 노드
+  await expect(panel.getByRole('button', { name: 'Mapper', exact: true })).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Sensor/Noise', exact: true })).toBeVisible()
+  // 같이 움직이는 소리: 보여 주되 자동으로 넣지 않는다
+  const sound = panel.getByRole('checkbox', { name: 'Audio FM (Mock)' })
+  await expect(sound).not.toBeChecked()
+  await page.screenshot({ path: 'test-results/loop-object.png' })
+
+  // Shift로 다른 영역 더하기
+  await dragPick(page, true, [400, 40], [620, 220])
+  const more = Number((await canvas.getAttribute('data-selected'))!.split('/')[0])
+  expect(more).toBeGreaterThan(first)
+
+  // 소리도 같이 넣기로 고르고 뜯기
+  await sound.check()
+  await panel.getByRole('button', { name: '뜯기 · 1개 같이' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '뜯었어요' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Audio FM' })).toBeVisible()
+
+  // Esc로 고르기 지우기
+  await page.keyboard.press('Escape')
+  await expect(panel).toBeHidden()
+
+  // 말로 고르기(규칙 기반)
+  const speak = page.getByRole('textbox', { name: '말로 고르기' })
+  await speak.fill('느린 입자'); await speak.press('Enter')
+  await expect(panel).toContainText('입자 40개')
+  await speak.fill('아무거나 멋진 거'); await speak.press('Enter')
+  await expect(page.getByText('못 알아들었어요')).toBeVisible()
+  await expect(panel).toContainText('입자 40개') // 못 알아들으면 바꾸지 않는다
+
+  // 라이브러리에 뜯은 것이 있고 규칙이 같이 저장됐다
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('cw.library.v1') ?? '{}'))
+  expect(stored.items[0].object.ruleNodeIds).toContain('node-mapper')
+  expect(stored.items[0].object.includedIds).toEqual(['node-audio-fm'])
+})
+
+test('구조 화면이나 입력 중에는 C가 뜯기로 동작하지 않고, 고른 게 없으면 알려 준다', async ({ page }) => {
+  await page.goto('/?start=example')
   await page.waitForTimeout(800)
+  await page.getByRole('region', { name: '결과 전용 화면' }).focus()
+  await page.keyboard.press('c')
+  await expect(page.getByRole('status').filter({ hasText: '먼저 결과에서' })).toBeVisible()
+  await dragPick(page)
   await page.getByRole('button', { name: '구조', exact: true }).click()
   await page.keyboard.press('c')
-  await expect(page.getByRole('status').filter({ hasText: '잡았어요' })).toHaveCount(0)
+  await expect(page.getByRole('status').filter({ hasText: '뜯었어요' })).toHaveCount(0)
   await page.getByRole('button', { name: '결과', exact: true }).click()
   await page.getByRole('button', { name: '라이브러리', exact: true }).click()
   const search = page.getByRole('searchbox', { name: '라이브러리 검색' })
   await search.fill('c')
   await expect(search).toHaveValue('c')
-  await expect(page.getByRole('status').filter({ hasText: '잡았어요' })).toHaveCount(0)
+  await expect(page.getByRole('status').filter({ hasText: '뜯었어요' })).toHaveCount(0)
 })
 
 test('잡은 것의 움직이는 방식을 끌어다 놓으면 3D 물체가 그렇게 움직이고, 세기·새롭게·끄기·빼기·Undo가 된다', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' }), canvas = page.getByTestId('clean-result-canvas')
   await page.waitForTimeout(3000)
-  await stage.focus(); await page.keyboard.press('c')
-  await page.keyboard.press('l')
+  await tearSomething(page)
+  await page.keyboard.press('Escape')
+  await stage.focus(); await page.keyboard.press('l')
   const drawer = page.getByRole('complementary', { name: '라이브러리' })
   const item = drawer.locator('.library-item').first()
   await expect(canvas).toHaveAttribute('data-shape-count', '0')
@@ -144,10 +209,12 @@ test('잡은 것의 움직이는 방식을 끌어다 놓으면 3D 물체가 그�
 })
 
 test('잡은 순간에서 "여기서부터 다시"를 하면 새 버전이 그 순간부터 돌고 원래 작품과 나란히 비교된다', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' })
   await page.waitForTimeout(2500)
-  await stage.focus(); await page.keyboard.press('c'); await page.keyboard.press('l')
+  await tearSomething(page)
+  await page.keyboard.press('Escape')
+  await stage.focus(); await page.keyboard.press('l')
   const item = page.getByRole('complementary', { name: '라이브러리' }).locator('.library-item').first()
   await item.click({ button: 'right' })
   await page.getByRole('menuitem', { name: '여기서부터 다시 (새 버전)' }).click()
@@ -175,11 +242,23 @@ test('잡은 순간에서 "여기서부터 다시"를 하면 새 버전이 그 �
   await expect(page.getByRole('menuitemradio', { name: '원래 작품' })).toHaveAttribute('aria-checked', 'true')
 })
 
-test('처음 켜면 시작 카드: 구조부터 랜덤 생성·다시 굴리기·일부만 다시·추천(규칙 기반)·이걸로 시작', async ({ page }) => {
+test('처음 켜면 아무것도 돌지 않고 "무엇으로 시작할까요?"만 뜬다 → 랜덤·다시 굴리기·일부만 다시·추천·이걸로 시작', async ({ page }) => {
   await page.goto('/')
   const card = page.getByRole('region', { name: '시작' })
   await expect(card).toBeVisible()
+  await expect(card).toContainText('무엇으로 시작할까요?')
+  const canvas = page.getByTestId('clean-result-canvas')
+  await expect(canvas).toHaveAttribute('data-blank', 'true')
+  await expect(canvas).not.toHaveAttribute('data-wind', /./)
+  await expect(page.getByRole('navigation', { name: '보기 방식' })).toBeHidden()
+  await expect(page.getByRole('button', { name: '라이브러리', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '시작 카드 닫기' })).toHaveCount(0)
+  await page.getByRole('region', { name: '결과 전용 화면' }).click({ button: 'right', position: { x: 30, y: 30 } })
+  await expect(page.getByRole('menu', { name: '결과 화면 메뉴' })).toHaveCount(0)
+  await page.screenshot({ path: 'test-results/loop-blank.png' })
   await card.getByRole('button', { name: '구조부터 랜덤 생성' }).click()
+  await expect(canvas).not.toHaveAttribute('data-blank', 'true')
+  await expect(canvas).toHaveAttribute('data-wind', /\d/)
   await expect(card).toContainText('취향으로 거르지 않아요')
   const speed1 = await page.getByTestId('clean-result-canvas').getAttribute('data-speed')
   let changed = false

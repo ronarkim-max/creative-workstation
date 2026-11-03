@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 
 test('결과는 연속 출력, 구조와 나란히는 편집 상태를 보존한다', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?start=example')
   const stage=page.getByRole('region',{name:'결과 전용 화면'}), editor=page.locator('.editor-workspace')
   await expect(stage).toBeVisible(); await expect(editor).not.toBeVisible()
   await expect(page.getByLabel('작품 구성',{exact:true})).not.toBeVisible()
@@ -29,7 +29,7 @@ test('결과는 연속 출력, 구조와 나란히는 편집 상태를 보존한
 })
 
 test('하단 매뉴얼은 클릭·키보드 선택 설명과 실제 목차를 제공한다', async ({page})=>{
-  await page.goto('/')
+  await page.goto('/?start=example')
   const manual=page.getByLabel('매뉴얼',{exact:true})
   await expect(manual).toBeVisible()
   await page.getByRole('button',{name:'구조',exact:true}).click()
@@ -52,7 +52,7 @@ test('하단 매뉴얼은 클릭·키보드 선택 설명과 실제 목차를 �
 })
 
 test('결과 도구는 켜고 끌 수 있고 같은 초안·속성·Undo를 유지한다', async ({page})=>{
- await page.goto('/')
+ await page.goto('/?start=example')
  const canvas=page.getByTestId('clean-result-canvas')
  const initial=await canvas.evaluate((el:{toDataURL:()=>string})=>el.toDataURL())
  await expect.poll(()=>canvas.evaluate((el:{toDataURL:()=>string})=>el.toDataURL())).not.toBe(initial)

@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
+import React, { useEffect, useMemo, useRef, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import type { Project } from '../model/types.ts'
 import { deriveMock } from './view.ts'
 import { windAt, windShape } from '../loop/signal.ts'
 import type { TraceRecorder } from '../loop/trace.ts'
 import { isShape, plugFactor } from '../loop/fragment.ts'
+import { emptySelection, particlePos, particlesInRect, pickParticle, pickShape, shapeLayout, type ObjectSelection } from '../loop/object.ts'
 
 /** Sensor/Noise 노드의 seed·rate (없으면 기본값). MOCK 바람 신호의 입력이다. */
 function sensorParams(project: Project): { seed: number; rate: number } {
@@ -18,8 +19,14 @@ function sensorParams(project: Project): { seed: number; rate: number } {
  * 보이는 동안 최근 기록을 recorder에 남겨, 이미 지나간 순간도 잡을 수 있게 한다.
  * 실제 소스 미디어 재생이나 최종 실행 엔진이 아니다.
  */
-export function ResultStage({ project, active, revision = 0, startTime = 0, label = '결과 전용 화면', recorder, onContextMenu, onDragOver, onDrop, onDragLeave, children }: {
+export function ResultStage({ project, active, revision = 0, startTime = 0, label = '결과 전용 화면', recorder, blank = false, selection, onPick, onContextMenu, onDragOver, onDrop, onDragLeave, children }: {
   project: Project
+  /** 아직 아무것도 시작하지 않음: 아무것도 그리거나 기록하지 않는다. */
+  blank?: boolean
+  /** 고른 물체(강조 표시) */
+  selection?: ObjectSelection
+  /** 클릭·끌어서 영역으로 물체를 고를 때. additive = Shift(더하기/빼기) */
+  onPick?: (sel: ObjectSelection, additive: boolean) => void
   active: boolean
   revision?: number
   /** 결과 시계 시작값(초). "여기서부터 다시"에서 잡은 순간부터 돌릴 때 쓴다. */
@@ -35,8 +42,41 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
   const canvas = useRef<HTMLCanvasElement>(null), clock = useRef(startTime), phase = useRef(0), spins = useRef(new Map<string, number>())
   const mock = useMemo(() => deriveMock(project), [project])
   const sensor = useMemo(() => sensorParams(project), [project])
-  const live = useRef({ mock, sensor, shape: windShape(sensor.seed), revision, recorder, project })
-  useEffect(() => { live.current = { mock, sensor, shape: windShape(sensor.seed), revision, recorder, project } }, [mock, sensor, revision, recorder, project])
+  const sel = selection ?? emptySelection()
+  const live = useRef({ mock, sensor, shape: windShape(sensor.seed), revision, recorder, project, blank, sel })
+  useEffect(() => { live.current = { mock, sensor, shape: windShape(sensor.seed), revision, recorder, project, blank, sel } }, [mock, sensor, revision, recorder, project, blank, sel])
+  const drag = useRef<{ x0: number; y0: number; x1: number; y1: number; moved: boolean } | null>(null)
+  const size = useRef({ width: 1, height: 1 })
+  const redraw = useRef<() => void>(() => undefined)
+  const local = (e: { clientX: number; clientY: number }) => { const r = canvas.current!.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] as const }
+  const pointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!onPick || blank || e.button !== 0) return
+    const [x, y] = local(e); drag.current = { x0: x, y0: y, x1: x, y1: y, moved: false }
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+  }
+  const pointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const d = drag.current; if (!d) return
+    const [x, y] = local(e); d.x1 = x; d.y1 = y
+    if (Math.hypot(x - d.x0, y - d.y0) > 5) d.moved = true
+    redraw.current()
+  }
+  const pointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const d = drag.current; drag.current = null
+    if (!d || !onPick) return
+    const { width, height } = size.current, m = live.current.mock, p = phase.current, proj = live.current.project
+    const hasParticles = !!proj.composition.nodes['node-particle-motion']
+    let next: ObjectSelection
+    if (d.moved) {
+      const lx = Math.min(d.x0, d.x1), hx = Math.max(d.x0, d.x1), ly = Math.min(d.y0, d.y1), hy = Math.max(d.y0, d.y1)
+      next = { particles: hasParticles ? particlesInRect(m.count, p, d.x0, d.y0, d.x1, d.y1, width, height) : [], shapes: shapeLayout(proj, width, height).filter((s) => s.cx >= lx && s.cx <= hx && s.cy >= ly && s.cy <= hy).map((s) => s.id) }
+    } else {
+      const shape = pickShape(proj, d.x0, d.y0, width, height)
+      const particle = shape ? null : hasParticles ? pickParticle(m.count, p, d.x0, d.y0, width, height, 10) : null
+      next = { particles: particle === null ? [] : [particle], shapes: shape ? [shape] : [] }
+    }
+    onPick(next, e.shiftKey)
+    redraw.current()
+  }
   useEffect(() => {
     const el = canvas.current; if (!el) return
     const ctx = el.getContext('2d'); if (!ctx) return
@@ -44,18 +84,23 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
     const render = () => {
       const m = live.current.mock, p = phase.current
       ctx.fillStyle = '#08090c'; ctx.fillRect(0, 0, width, height)
+      if (live.current.blank) return
+      const hasParticles = !!live.current.project.composition.nodes['node-particle-motion']
       ctx.fillStyle = `rgba(108,182,255,${.4 + m.amount * .55})`
-      for (let i = 0; i < m.count; i++) {
-        const x = ((i * .61803398875 + p * .012 * Math.sin(i * 1.7)) % 1 + 1) % 1
-        const y = ((i * .41421356237 + p * .012 * Math.cos(i * 2.3)) % 1 + 1) % 1
+      if (hasParticles) for (let i = 0; i < m.count; i++) {
+        const [x, y] = particlePos(i, p)
         ctx.fillRect(x * width, y * height, 1.5 + m.amount, 1.5 + m.amount)
       }
       drawShapes(ctx, live.current.project, spins.current, width, height)
+      drawSelection(ctx, live.current.project, live.current.sel, p, width, height)
+      const d = drag.current
+      if (d?.moved) { ctx.setLineDash([4, 3]); ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1; ctx.strokeRect(Math.min(d.x0, d.x1), Math.min(d.y0, d.y1), Math.abs(d.x1 - d.x0), Math.abs(d.y1 - d.y0)); ctx.setLineDash([]) }
     }
-    const resize = () => { const r = el.getBoundingClientRect(), dpr = window.devicePixelRatio || 1; width = Math.max(1,r.width); height = Math.max(1,r.height); el.width = Math.round(width*dpr); el.height = Math.round(height*dpr); ctx.setTransform(dpr,0,0,dpr,0,0); render() }
+    redraw.current = render
+    const resize = () => { const r = el.getBoundingClientRect(), dpr = window.devicePixelRatio || 1; width = Math.max(1,r.width); height = Math.max(1,r.height); size.current = { width, height }; el.width = Math.round(width*dpr); el.height = Math.round(height*dpr); ctx.setTransform(dpr,0,0,dpr,0,0); render() }
     const observer = new ResizeObserver(resize); observer.observe(el); resize()
     const step = (now: number) => {
-      if (last) {
+      if (last && !live.current.blank) {
         const dt = Math.min(.1, (now - last) / 1000), { mock: m, sensor: s, shape, revision: rev, recorder: rec } = live.current
         clock.current += dt
         const wind = windAt(clock.current, s.seed, s.rate, shape), speed = m.speed * wind
@@ -81,8 +126,32 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
     return () => { cancelAnimationFrame(raf); observer.disconnect() }
   }, [active])
   return <section className="result-stage" aria-label={label} tabIndex={0} data-view-canvas="true" data-manual-topic="결과" onContextMenu={onContextMenu} onDragOver={onDragOver} onDrop={onDrop} onDragLeave={onDragLeave}>
-    <div className="stage-picture"><canvas ref={canvas} data-testid="clean-result-canvas" data-speed={mock.speed.toFixed(3)} data-count={mock.count} aria-label="시각 결과 미리보기" role="img" /><small>MOCK 시각 미리보기 · 바람 신호 MOCK · 실제 오디오 출력 미연결</small>{children}</div>
+    <div className="stage-picture"><canvas ref={canvas} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { drag.current = null }} data-blank={blank ? 'true' : undefined} data-selected={selection ? `${sel.particles.length}/${sel.shapes.length}` : undefined} className={onPick && !blank ? 'pickable' : undefined} data-testid="clean-result-canvas" data-speed={mock.speed.toFixed(3)} data-count={mock.count} aria-label="시각 결과 미리보기" role="img" />{!blank && <small>MOCK 시각 미리보기 · 바람 신호 MOCK · 실제 오디오 출력 미연결</small>}{children}</div>
   </section>
+}
+
+/** 고른 물체 강조: 입자는 고리 + 첫 입자의 지나온 길, 3D 물체는 점선 원. */
+function drawSelection(ctx: CanvasRenderingContext2D, project: Project, sel: ObjectSelection, phase: number, width: number, height: number) {
+  if (!sel.particles.length && !sel.shapes.length) return
+  ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 1.5
+  for (const i of sel.particles.slice(0, 400)) {
+    const [x, y] = particlePos(i, phase)
+    ctx.beginPath(); ctx.arc(x * width + 1, y * height + 1, 5, 0, Math.PI * 2); ctx.stroke()
+  }
+  const first = sel.particles[0]
+  if (first !== undefined) {
+    ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.beginPath()
+    let prev: [number, number] | null = null
+    for (let k = 0; k <= 30; k++) {
+      const [x, y] = particlePos(first, phase - k * 0.4)
+      if (prev && Math.hypot(prev[0] - x, prev[1] - y) < 0.2) ctx.lineTo(x * width + 1, y * height + 1); else ctx.moveTo(x * width + 1, y * height + 1)
+      prev = [x, y]
+    }
+    ctx.stroke()
+  }
+  ctx.setLineDash([5, 4]); ctx.strokeStyle = 'rgba(255,255,255,.85)'
+  for (const s of shapeLayout(project, width, height)) if (sel.shapes.includes(s.id)) { ctx.beginPath(); ctx.arc(s.cx, s.cy, s.r, 0, Math.PI * 2); ctx.stroke() }
+  ctx.setLineDash([])
 }
 
 const CUBE: [number, number, number][] = [[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]]
