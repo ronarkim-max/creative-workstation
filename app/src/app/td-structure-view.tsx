@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { ReactFlow, Handle, Position, Controls, type Node, type NodeProps, type Edge } from '@xyflow/react'
-import { tdGraph, tdStructureStore, tdUpstream, type TdOp } from '../loop/td-structure.ts'
+import { tdGraph, tdStructureStore, tdThumbStore, tdUpstream, type TdOp } from '../loop/td-structure.ts'
 
 type TdNode = Node<{ op: TdOp; isRoot: boolean }, 'tdop'>
 function TdOpNode({ data, selected }: NodeProps<TdNode>) {
+  useSyncExternalStore(tdThumbStore.subscribe, tdThumbStore.version)
+  const thumb = data.op.family === 'TOP' ? tdThumbStore.get(data.op.path) : undefined
   return <div className={`module-node td-op family-${data.op.family} ${selected ? 'selected' : ''} ${data.isRoot ? 'td-root' : ''}`}>
     <Handle type="target" position={Position.Left} /><small>{data.op.family} · {data.op.type}{data.isRoot ? ' · 앱 화면' : ''}</small><strong>{data.op.name}</strong>
+    {thumb && <img className="td-thumb" src={thumb} alt={`${data.op.name}가 지금 그리는 그림`} />}
     <small>{data.op.pars.filter((p) => p.mode === 'expression').length ? `식 ${data.op.pars.filter((p) => p.mode === 'expression').length}개 · ` : ''}바뀐 값 {data.op.pars.length}개</small>
     <Handle type="source" position={Position.Right} />
   </div>

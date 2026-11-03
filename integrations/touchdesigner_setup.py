@@ -31,7 +31,9 @@ Shows TouchDesigner's REAL picture inside the app (VISUAL-01, 2026-11-04):
   the script. saveByteArray stalls TD briefly each frame (GPU download + JPEG encode); measured cost unknown.
   The same connection also carries a READ-ONLY snapshot ('CWS1' + length + JSON) of the operators upstream of
   out_picture -- wires and op('...') references inside expressions, with their non-default parameters -- once a
-  second when it changed, so the app can show TD's real generating structure. Nothing is ever written to TD.
+  second when it changed, so the app can show TD's real generating structure. Nothing is ever written to TD
+  outside /cw_probe. It also sends a 160x90 picture of each TOP in that chain ('CWT1', up to 8 per second, via
+  our own 'thumb_src' Select TOP + 'thumb'), so each real step can be seen in the app.
 """
 if op('/cw_probe') is not None:
     raise RuntimeError('Existing /cw_probe protected; open a new project for this example.')
@@ -150,6 +152,13 @@ setp(out_small, 'outputresolution', 'custom')
 setp(out_small, 'resolutionw', 640)
 setp(out_small, 'resolutionh', 360)
 
+thumb_src = base.create(selectTOP, 'thumb_src')  # points at one TOP of the chain at a time (set by send_picture)
+thumb = base.create(resolutionTOP, 'thumb')
+thumb.inputConnectors[0].connect(thumb_src)
+setp(thumb, 'outputresolution', 'custom')
+setp(thumb, 'resolutionw', 160)
+setp(thumb, 'resolutionh', 90)
+
 picture = base.create(executeDAT, 'send_picture')
 picture_callbacks = base.create(textDAT, 'picture_callbacks')
 picture_callbacks.text = '''import socket, struct, time, select, json, math, re
@@ -165,6 +174,12 @@ _REF = re.compile(r"op\\(\\s*[\\x27\\x22]([^\\x27\\x22]+)[\\x27\\x22]\\s*\\)")
 _FAMILIES = ("TOP", "CHOP", "SOP", "DAT", "COMP", "MAT", "POP", "OBJ")
 _last_structure = None
 _next_structure = 0.0
+# Small picture of each TOP in that chain (read-only): our own Select TOP 'thumb_src' points at one
+# TOP at a time and our 'thumb' (160x90) is read one frame later. Nothing outside /cw_probe changes.
+_thumb_paths = []
+_thumb_index = 0
+_thumb_waiting = None
+_next_thumb = 0.0
 
 def _par_mode(par):
     mode = str(getattr(par, "mode", "")).lower()
@@ -214,14 +229,32 @@ def _snapshot(root):
         queue.extend(refs)
     return {"v": 1, "root": root.path, "ops": ops}
 
+def _thumb_step(now):
+    """Returns a CWT1 message for the TOP chosen last time (if any), then points thumb_src at the next one."""
+    global _thumb_index, _thumb_waiting, _next_thumb
+    if now < _next_thumb or not _thumb_paths:
+        return None
+    _next_thumb = now + 1.0 / 8
+    message = None
+    if _thumb_waiting is not None:
+        data = bytes(op("thumb").saveByteArray(".jpg", 0.6))
+        path = _thumb_waiting.encode("utf-8")
+        body = struct.pack(">H", len(path)) + path + data
+        message = b"CWT1" + struct.pack(">I", len(body)) + body
+    _thumb_index = (_thumb_index + 1) % len(_thumb_paths)
+    _thumb_waiting = _thumb_paths[_thumb_index]
+    op("thumb_src").par.top = _thumb_waiting
+    return message
+
 def _drop():
-    global _s, _connected, _pending, _last_structure
+    global _s, _connected, _pending, _last_structure, _thumb_waiting
     try:
         _s.close()
     except Exception:
         pass
     _s, _connected, _pending = None, False, b""
     _last_structure = None  # a new connection gets the structure again
+    _thumb_waiting = None
 
 def _connect():
     global _s, _next_try
@@ -257,13 +290,20 @@ def onFrameEnd(frame=None):
         now = time.monotonic()
         if now >= _next_structure:
             _next_structure = now + 1.0
-            body = json.dumps(_snapshot(op("out_picture")), separators=(",", ":")).encode("utf-8")
+            snapshot = _snapshot(op("out_picture"))
+            _thumb_paths[:] = [o["path"] for o in snapshot["ops"] if o["family"] == "TOP"]
+            body = json.dumps(snapshot, separators=(",", ":")).encode("utf-8")
             if body != _last_structure and len(body) <= 2 * 1024 * 1024:
                 _last_structure = body
                 message = b"CWS1" + struct.pack(">I", len(body)) + body
                 sent = _s.send(message)
                 _pending = message[sent:]
                 return  # the picture goes out next frame
+        thumb = _thumb_step(now)
+        if thumb is not None:
+            sent = _s.send(thumb)
+            _pending = thumb[sent:]
+            return  # one message per frame; the picture goes out next frame
         if now - _last < 1.0 / MAX_FPS:
             return
         data = bytes(op("out_small").saveByteArray(".jpg", QUALITY))
@@ -314,7 +354,7 @@ setp(speaker, 'active', False)  # starts silent on purpose; turn Active on to he
 for index, child in enumerate([receiver, callbacks, value, motion, speed, color, from_td, sender, send_callbacks]):
     child.nodeX = index * 220
     child.nodeY = 0
-for index, child in enumerate([look, turn, out_picture, out_small, picture, picture_callbacks, tone, speaker]):
+for index, child in enumerate([look, turn, out_picture, out_small, thumb_src, thumb, picture, picture_callbacks, tone, speaker]):
     child.nodeX = index * 220
     child.nodeY = -260
 if skipped:

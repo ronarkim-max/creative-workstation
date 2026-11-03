@@ -410,7 +410,12 @@ const PICTURE = Object.freeze({
   // Same connection, second message type: a JSON snapshot of TD's real generating structure
   // (the operators upstream of out_picture), sent only when it changes. Read-only on our side.
   structureMagic: Buffer.from('CWS1', 'ascii'), maxStructureBytes: 2 * 1024 * 1024,
+  // Third type: a small JPEG of one TOP in that structure (uint16 BE path length + path + JPEG), so each
+  // step of the real chain can be seen. Read-only like the rest.
+  thumbMagic: Buffer.from('CWT1', 'ascii'), maxThumbBytes: 512 * 1024,
 });
+const isJpeg = (b) => b.length >= 5 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff && b[b.length - 2] === 0xff && b[b.length - 1] === 0xd9;
+const TD_PATH = /^\/[\w./-]*$/;
 const STRUCTURE_LIMITS = Object.freeze({ ops: 400, inputs: 32, refs: 32, pars: 80, path: 256, name: 128, type: 64, parName: 64, label: 128, value: 256, expr: 512 });
 const TD_FAMILIES = new Set(['TOP', 'CHOP', 'SOP', 'DAT', 'COMP', 'MAT', 'POP', 'OBJ']);
 const PAR_MODES = new Set(['constant', 'expression', 'export', 'bind']);
@@ -422,7 +427,7 @@ function validateTdStructure(input) {
     return v;
   };
   const list = (v, max, name) => { if (!Array.isArray(v) || v.length > max) throw new RangeError(`${name} must be an array of at most ${max}`); return v; };
-  const path = (v, name) => str(v, STRUCTURE_LIMITS.path, name, /^\/[\w./-]*$/);
+  const path = (v, name) => str(v, STRUCTURE_LIMITS.path, name, TD_PATH);
   exactKeys(input, ['v', 'root', 'ops'], 'TD structure');
   if (input.v !== 1) throw new TypeError('TD structure version must be 1');
   const root = path(input.root, 'root');
@@ -452,23 +457,29 @@ function validateTdStructure(input) {
 }
 
 class FrameParser {
-  constructor(onFrame, onStructure = () => {}) { this.onFrame = onFrame; this.onStructure = onStructure; this.buf = Buffer.alloc(0); }
+  constructor(onFrame, onStructure = () => {}, onThumb = () => {}) { this.onFrame = onFrame; this.onStructure = onStructure; this.onThumb = onThumb; this.buf = Buffer.alloc(0); }
   /** Feed bytes; returns false when the stream is malformed (caller must drop the connection). */
   push(chunk) {
     this.buf = this.buf.length ? Buffer.concat([this.buf, chunk]) : chunk;
     for (;;) {
       if (this.buf.length < 8) return true;
       const magic = this.buf.subarray(0, 4);
-      const isFrame = magic.equals(PICTURE.magic), isStructure = magic.equals(PICTURE.structureMagic);
-      if (!isFrame && !isStructure) return false;
+      const isFrame = magic.equals(PICTURE.magic), isStructure = magic.equals(PICTURE.structureMagic), isThumb = magic.equals(PICTURE.thumbMagic);
+      if (!isFrame && !isStructure && !isThumb) return false;
       const len = this.buf.readUInt32BE(4);
-      if (len < 4 || len > (isFrame ? PICTURE.maxFrameBytes : PICTURE.maxStructureBytes)) return false;
+      if (len < 4 || len > (isFrame ? PICTURE.maxFrameBytes : isThumb ? PICTURE.maxThumbBytes : PICTURE.maxStructureBytes)) return false;
       if (this.buf.length < 8 + len) return true;
       const body = this.buf.subarray(8, 8 + len);
       if (isFrame) {
         // JPEG start (FF D8 FF) and end (FF D9) markers: cheap sanity check, the renderer does the real decode.
-        if (body[0] !== 0xff || body[1] !== 0xd8 || body[2] !== 0xff || body[len - 2] !== 0xff || body[len - 1] !== 0xd9) return false;
+        if (!isJpeg(body)) return false;
         this.onFrame(Buffer.from(body)); // copy: the backing buffer is reused below
+      } else if (isThumb) {
+        const pathLen = body.readUInt16BE(0);
+        if (pathLen < 1 || pathLen > 256 || 2 + pathLen >= len) return false;
+        const path = body.toString('utf8', 2, 2 + pathLen), jpeg = body.subarray(2 + pathLen);
+        if (!TD_PATH.test(path) || !isJpeg(jpeg)) return false;
+        this.onThumb({ path, jpeg: Buffer.from(jpeg) });
       } else {
         let structure;
         try { structure = validateTdStructure(JSON.parse(body.toString('utf8'))); } catch { return false; }
@@ -483,14 +494,14 @@ let pictureServer = null;
 let pictureClient = null;
 
 /** Listen on 127.0.0.1:7421 for one TD connection at a time. onFrame(Buffer jpeg), onState('connected'|'waiting'), onStructure(snapshot). */
-function startTdPicture(onFrame, onState = () => {}, onStructure = () => {}) {
+function startTdPicture(onFrame, onState = () => {}, onStructure = () => {}, onThumb = () => {}) {
   if (pictureServer) return Promise.resolve({ status: 'already-listening', port: PICTURE.port });
   const server = net.createServer((socket) => {
     if (socket.remoteAddress !== LOOPBACK && socket.remoteAddress !== `::ffff:${LOOPBACK}`) { socket.destroy(); return; }
     if (pictureClient) pictureClient.destroy(); // newest TD wins (e.g. TD restarted)
     pictureClient = socket;
     onState('connected');
-    const parser = new FrameParser(onFrame, onStructure);
+    const parser = new FrameParser(onFrame, onStructure, onThumb);
     socket.on('data', (chunk) => { if (!parser.push(chunk)) socket.destroy(); });
     socket.on('error', () => socket.destroy());
     socket.on('close', () => { if (pictureClient === socket) { pictureClient = null; onState('waiting'); } });

@@ -5,6 +5,7 @@
 - 구현(IMPLEMENTED/TESTED, 클라우드): TD `send_picture`가 1초마다(바뀌었을 때만) `out_picture` 위쪽 구조(연결 + 식 안 `op()` 참조 + 바뀐 매개변수) 스냅숏을 같은 TCP 연결로 전송 → 데스크톱 엄격 검증 → 구조 자리 "TouchDesigner 구조 · 읽기 전용" 탭(React Flow, 앱 화면 OP 초록 표시, 참조는 움직이는 점선, OP 고르면 매개변수·식 + 그 OP를 만드는 구조 강조).
 - 코드: `desktop/connections.cjs`(`validateTdStructure`, `FrameParser` CWS1), `main.cjs`/`preload.cjs`(`cw:td-structure`), `app/src/loop/td-structure.ts`(+시험 4), `app/src/app/td-structure-view.tsx`, `td-picture.tsx`, `App.tsx`, `integrations/touchdesigner_setup.py`(`_snapshot`).
 - 검증: 단위 385(+4) · e2e 33(+1) · 데스크톱 15(+1, 11가지 어긋난 모양 거부) · 가짜 TD 객체 모델 ↔ 실제 Node 서버 TCP 왕복. 스크린샷 확인.
+- 추가(A1): 체인의 각 TOP이 지금 그리는 160×90 그림을 OP 카드에 표시(우리 `/cw_probe` 안 Select TOP으로만 읽음, 초당 최대 8장). 가짜 TD ↔ 실제 Node 서버로 경로-그림 짝 확인. 데스크톱 16(+1).
 - 안 된 것: 실제 TD 미확인(객체 API 이름). 앱→TD 쓰기 없음(승인 대기).
 
 ## 최신 — 2026-11-04 VISUAL-01 1단계: TouchDesigner 실제 화면 → 앱 결과 화면 (Claude, `claude/loop-b`, 사용자 취침 중 자율 진행)

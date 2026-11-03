@@ -186,3 +186,11 @@ test('TD structure snapshot: valid one passes through the same stream as frames;
     assert.equal(new adapters.FrameParser(()=>{},()=>{}).push(framedAs('CWS1',Buffer.from(JSON.stringify(s)))),false);}
   assert.equal(new adapters.FrameParser(()=>{},()=>{}).push(framedAs('CWS1',Buffer.from('{not json'))),false);
 });
+test('TD step thumbnails: path + JPEG pass; bad path, bad JPEG or missing body drop the connection',()=>{
+  const thumb=(path,jpeg)=>{const p=Buffer.from(path);const h=Buffer.alloc(2);h.writeUInt16BE(p.length);return framedAs('CWT1',Buffer.concat([h,p,jpeg]));};
+  const got=[];const parser=new adapters.FrameParser(()=>{},()=>{},t=>got.push([t.path,t.jpeg.length]));
+  assert.equal(parser.push(Buffer.concat([thumb('/cw_probe/look',jpegOf(10)),framed(jpegOf(1)),thumb('/project1/noise1',jpegOf(3))])),true);
+  assert.deepEqual(got,[['/cw_probe/look',16],['/project1/noise1',9]]);
+  for(const bad of [thumb('relative',jpegOf(2)),thumb('/a b',jpegOf(2)),thumb('/ok',Buffer.from('notjpeg')),(()=>{const h=Buffer.alloc(2);h.writeUInt16BE(300);return framedAs('CWT1',Buffer.concat([h,Buffer.alloc(10)]));})()])
+    assert.equal(new adapters.FrameParser(()=>{},()=>{},()=>{}).push(bad),false);
+});

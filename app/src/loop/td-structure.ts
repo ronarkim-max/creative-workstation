@@ -45,3 +45,20 @@ export const tdStructureStore = {
   set(structure: TdStructure | null) { current = structure ? { structure, at: Date.now() } : null; listeners.forEach((f) => f()) },
   subscribe(f: () => void) { listeners.add(f); return () => { listeners.delete(f) } },
 }
+
+/** 체인의 각 TOP이 지금 실제로 그리는 작은 그림(경로 → blob URL). 새 그림이 오면 옛 URL은 바로 풀어 준다. */
+const thumbs = new Map<string, string>()
+let thumbVersion = 0
+const thumbListeners = new Set<() => void>()
+export const tdThumbStore = {
+  version: () => thumbVersion,
+  get: (path: string) => thumbs.get(path),
+  set(path: string, jpeg: Uint8Array) {
+    const old = thumbs.get(path)
+    thumbs.set(path, URL.createObjectURL(new Blob([new Uint8Array(jpeg)], { type: 'image/jpeg' })))
+    if (old) URL.revokeObjectURL(old)
+    thumbVersion++; thumbListeners.forEach((f) => f())
+  },
+  clear() { for (const url of thumbs.values()) URL.revokeObjectURL(url); thumbs.clear(); thumbVersion++; thumbListeners.forEach((f) => f()) },
+  subscribe(f: () => void) { thumbListeners.add(f); return () => { thumbListeners.delete(f) } },
+}

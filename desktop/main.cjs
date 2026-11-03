@@ -126,6 +126,7 @@ ipcMain.handle('cw:td-picture-start', (event) => {
     },
     (state) => { if (!sender.isDestroyed()) sender.send('cw:td-picture-state', state); },
     (structure) => { if (!sender.isDestroyed()) sender.send('cw:td-structure', structure); }, // already validated; TD sends only on change
+    (thumb) => { if (!sender.isDestroyed()) sender.send('cw:td-thumb', { path: thumb.path, jpeg: new Uint8Array(thumb.jpeg.buffer, thumb.jpeg.byteOffset, thumb.jpeg.byteLength) }); }, // TD caps these at 8/s
   );
 });
 ipcMain.handle('cw:td-picture-stop', (event) => {

@@ -579,6 +579,7 @@ test('TouchDesigner 실제 구조: 받으면 구조 자리에 "TouchDesigner 구
       startTdPicture: () => Promise.resolve({ status: 'listening', port: 7421 }), stopTdPicture: () => Promise.resolve({ status: 'stopped' }),
       onTdFrame: () => () => undefined,
       onTdStructure: (cb: (s: unknown) => void) => { w.__structure = cb; return () => { w.__structure = undefined } },
+      onTdThumb: (cb: (t: unknown) => void) => { (w as unknown as { __thumb: (t: unknown) => void }).__thumb = cb; return () => undefined },
     })
   })
   await page.goto('/?start=example')
@@ -601,6 +602,17 @@ test('TouchDesigner 실제 구조: 받으면 구조 자리에 "TouchDesigner 구
   await expect(canvas).toHaveAttribute('data-op-count', '6')
   await expect(canvas.locator('.react-flow__node')).toHaveCount(6)
   await expect(canvas.locator('.react-flow__edge')).toHaveCount(5) // 연결 3 + 식 참조 2
+  // 각 TOP이 지금 실제로 그리는 그림(작은 그림)이 OP 카드에 보인다
+  await page.evaluate(async () => {
+    type Canvas = { width: number; height: number; getContext(k: '2d'): { fillStyle: string; fillRect(x: number, y: number, w: number, h: number): void }; toBlob(cb: (b: Blob | null) => void, type: string, q: number): void }
+    const c = (globalThis as unknown as { document: { createElement(t: 'canvas'): Canvas } }).document.createElement('canvas'); c.width = 160; c.height = 90
+    const g = c.getContext('2d'); g.fillStyle = '#00ff00'; g.fillRect(0, 0, 160, 90)
+    const blob = await new Promise<Blob>((ok) => c.toBlob((b: Blob | null) => ok(b!), 'image/jpeg', 0.8))
+    ;(globalThis as unknown as { __thumb: (t: unknown) => void }).__thumb({ path: '/cw_probe/look', jpeg: new Uint8Array(await blob.arrayBuffer()) })
+  })
+  const thumb = canvas.locator('.react-flow__node', { hasText: 'look' }).getByRole('img', { name: 'look가 지금 그리는 그림' })
+  await expect(thumb).toBeVisible()
+  await expect.poll(() => thumb.evaluate((el) => (el as unknown as { naturalWidth: number }).naturalWidth)).toBe(160)
   await canvas.locator('.react-flow__node', { hasText: 'turn' }).click()
   const params = page.getByLabel('turn 매개변수')
   await expect(params).toContainText("op('spin')[0] * 36")
