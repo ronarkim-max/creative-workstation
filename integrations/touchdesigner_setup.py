@@ -29,6 +29,9 @@ Shows TouchDesigner's REAL picture inside the app (VISUAL-01, 2026-11-04):
   ASSUMPTION (not runnable in the cloud sandbox): exact parameter names of the Noise/Transform/Resolution
   TOPs and Audio CHOPs; any that do not exist are skipped and listed in the Textport instead of stopping
   the script. saveByteArray stalls TD briefly each frame (GPU download + JPEG encode); measured cost unknown.
+  The same connection also carries a READ-ONLY snapshot ('CWS1' + length + JSON) of the operators upstream of
+  out_picture -- wires and op('...') references inside expressions, with their non-default parameters -- once a
+  second when it changed, so the app can show TD's real generating structure. Nothing is ever written to TD.
 """
 if op('/cw_probe') is not None:
     raise RuntimeError('Existing /cw_probe protected; open a new project for this example.')
@@ -149,7 +152,7 @@ setp(out_small, 'resolutionh', 360)
 
 picture = base.create(executeDAT, 'send_picture')
 picture_callbacks = base.create(textDAT, 'picture_callbacks')
-picture_callbacks.text = '''import socket, struct, time, select
+picture_callbacks.text = '''import socket, struct, time, select, json, math, re
 
 HOST, PORT, MAX_FPS, QUALITY = "127.0.0.1", 7421, 30, 0.75
 _s = None
@@ -157,14 +160,68 @@ _connected = False
 _pending = b""
 _next_try = 0.0
 _last = 0.0
+# Read-only snapshot of the real generating structure upstream of out_picture (VISUAL-01-Q prep).
+_REF = re.compile(r"op\\(\\s*[\\x27\\x22]([^\\x27\\x22]+)[\\x27\\x22]\\s*\\)")
+_FAMILIES = ("TOP", "CHOP", "SOP", "DAT", "COMP", "MAT", "POP", "OBJ")
+_last_structure = None
+_next_structure = 0.0
+
+def _par_mode(par):
+    mode = str(getattr(par, "mode", "")).lower()
+    for name in ("expression", "export", "bind"):
+        if name in mode:
+            return name
+    return "constant"
+
+def _par_value(par):
+    try:
+        v = par.eval()
+    except Exception:
+        v = getattr(par, "val", "")
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)):
+        return v if math.isfinite(v) else str(v)
+    return str(getattr(v, "path", v))[:256]
+
+def _snapshot(root):
+    seen, ops, queue = set(), [], [root]
+    while queue and len(ops) < 400:
+        o = queue.pop(0)
+        if o is None or o.path in seen or o.family not in _FAMILIES:
+            continue
+        seen.add(o.path)
+        inputs = [i for i in (getattr(o, "inputs", None) or []) if i is not None][:32]
+        refs, pars = [], []
+        for par in o.pars():
+            mode = _par_mode(par)
+            if mode == "constant" and getattr(par, "isDefault", False):
+                continue
+            entry = {"name": par.name, "label": (par.label or par.name)[:128], "value": _par_value(par), "mode": mode}
+            if mode == "expression":
+                entry["expr"] = (par.expr or "")[:512]
+                for name in _REF.findall(entry["expr"]):
+                    ref = o.parent().op(name)
+                    if ref is not None and ref not in refs and len(refs) < 32:
+                        refs.append(ref)
+            pars.append(entry)
+            if len(pars) >= 80:
+                break
+        ops.append({"path": o.path, "name": o.name[:128], "type": o.OPType, "family": o.family,
+                    "x": float(o.nodeX), "y": float(o.nodeY),
+                    "inputs": [i.path for i in inputs], "refs": [r.path for r in refs], "pars": pars})
+        queue.extend(inputs)
+        queue.extend(refs)
+    return {"v": 1, "root": root.path, "ops": ops}
 
 def _drop():
-    global _s, _connected, _pending
+    global _s, _connected, _pending, _last_structure
     try:
         _s.close()
     except Exception:
         pass
     _s, _connected, _pending = None, False, b""
+    _last_structure = None  # a new connection gets the structure again
 
 def _connect():
     global _s, _next_try
@@ -179,7 +236,7 @@ def _connect():
     _s = s
 
 def onFrameEnd(frame=None):
-    global _connected, _pending, _last
+    global _connected, _pending, _last, _last_structure, _next_structure
     if _s is None:
         _connect()
         return
@@ -198,6 +255,15 @@ def onFrameEnd(frame=None):
             if _pending:
                 return  # app is slow: skip this frame rather than pile up
         now = time.monotonic()
+        if now >= _next_structure:
+            _next_structure = now + 1.0
+            body = json.dumps(_snapshot(op("out_picture")), separators=(",", ":")).encode("utf-8")
+            if body != _last_structure and len(body) <= 2 * 1024 * 1024:
+                _last_structure = body
+                message = b"CWS1" + struct.pack(">I", len(body)) + body
+                sent = _s.send(message)
+                _pending = message[sent:]
+                return  # the picture goes out next frame
         if now - _last < 1.0 / MAX_FPS:
             return
         data = bytes(op("out_small").saveByteArray(".jpg", QUALITY))

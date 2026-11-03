@@ -8,6 +8,7 @@ import { WorkPanels, type AIContextRequest } from './panels.tsx'
 import type { AIGroupId } from './ai-groups.ts'
 import { ExternalPanel } from './external-panel.tsx'
 import { TdPictureLayer } from './td-picture.tsx'
+import { StructureArea } from './td-structure-view.tsx'
 import { readViewPreferences, writeViewPreferences, shortcutView, type View } from './view-preferences.ts'
 import { parseProject, serializeProject, type Experiment } from '../model/session.ts'
 import { NodeTools } from './node-tools.tsx'
@@ -247,7 +248,7 @@ function WorkspaceApp() {
       </ResultStage>{sideBySide && activeVersion && <ResultStage key={`b-${activeVersion.id}`} label="다시 돌린 버전" project={activeVersion.experiment.store.getSnapshot().document} active={view !== 'structure'} startTime={activeVersion.startT}><span className="side-label">다시 · 잡은 순간부터</span></ResultStage>}{started && view === 'result' && <ResultTools />}</div><div className="editor-workspace" hidden={shownView === 'result'}><div className="branch-tabs" aria-label="원본과 실험"><button disabled={!!snapshot.gesture} aria-pressed={mode === 'a'} onClick={() => setMode('a')}>A 원본</button><button disabled={!experiment || !!snapshot.gesture} aria-pressed={mode === 'b'} onClick={() => setMode('b')}>B 실험</button><span className="muted">파일을 열면 해당 문서의 Undo가 초기화됩니다.</span></div>
     <NodeTools store={store} selectedId={selected} onSelect={id => { workspace.setSelection(id ? [id] : []); if (id && view === 'result') setView('structure') }} onError={setError} />
     <div className="workspace-body"><FreePanel id="outline" title="작품 목록"><aside className="node-outline" aria-label="작품 구성"><h2>작품 구성</h2>{snapshot.document.composition.nodeOrder.map(id => <button key={id} aria-pressed={id === selected} onClick={() => select(id)}>{snapshot.document.composition.nodes[id]?.label}</button>)}</aside></FreePanel>
-      <div className="workspace-canvas structure-only" tabIndex={0} role="region" aria-label="작품 보기 영역" data-view-canvas="true"><div className="structure-container"><FreePanel id="structure" title="구조 편집"><StructureView project={snapshot.document} store={store} selectedId={selected} onSelect={select} onError={setError} /></FreePanel></div></div>
+      <div className="workspace-canvas structure-only" tabIndex={0} role="region" aria-label="작품 보기 영역" data-view-canvas="true"><div className="structure-container"><FreePanel id="structure" title="구조 편집"><StructureArea ours={<StructureView project={snapshot.document} store={store} selectedId={selected} onSelect={select} onError={setError} />} /></FreePanel></div></div>
       <FreePanel id="inspector" title="속성"><Inspector project={snapshot.document} store={store} selectedId={selected} onError={setError} /></FreePanel></div>
     <div className="context-ai-actions"><button onClick={() => requestAI('particle-behavior')}>생성과 움직임 AI 조정</button><button onClick={() => requestAI('audio-timbre')}>FM 음색 AI 조정</button></div>
     {view === 'split' && <nav className="editor-tool-tabs" aria-label="편집 도구 선택">{[['outline','작품 목록'],['inspector','속성'],['ai','AI 요청'],['experiment','실험 비교'],['review','변경 검토'],['external','외부 연결']].map(([id,label]) => <button key={id} aria-pressed={editTab===id} onClick={()=>setEditTab(id as PanelId)}>{label}</button>)}</nav>}

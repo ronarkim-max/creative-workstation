@@ -29,6 +29,11 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
     ipcRenderer.on('cw:td-frame', handler);
     return () => ipcRenderer.removeListener('cw:td-frame', handler);
   },
+  onTdStructure: callback => {
+    const handler = (_event, structure) => callback(structure);
+    ipcRenderer.on('cw:td-structure', handler);
+    return () => ipcRenderer.removeListener('cw:td-structure', handler);
+  },
   onTdPictureState: callback => {
     const handler = (_event, state) => callback(state);
     ipcRenderer.on('cw:td-picture-state', handler);

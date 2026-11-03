@@ -405,23 +405,75 @@ function stopBlenderLink() {
 // Only the newest complete frame matters: the caller is handed every valid frame, and decides how often
 // to forward (main.cjs keeps only the latest). Anything malformed closes that connection.
 const net = require('node:net');
-const PICTURE = Object.freeze({ port: 7421, magic: Buffer.from('CWF1', 'ascii'), maxFrameBytes: 4 * 1024 * 1024 });
+const PICTURE = Object.freeze({
+  port: 7421, magic: Buffer.from('CWF1', 'ascii'), maxFrameBytes: 4 * 1024 * 1024,
+  // Same connection, second message type: a JSON snapshot of TD's real generating structure
+  // (the operators upstream of out_picture), sent only when it changes. Read-only on our side.
+  structureMagic: Buffer.from('CWS1', 'ascii'), maxStructureBytes: 2 * 1024 * 1024,
+});
+const STRUCTURE_LIMITS = Object.freeze({ ops: 400, inputs: 32, refs: 32, pars: 80, path: 256, name: 128, type: 64, parName: 64, label: 128, value: 256, expr: 512 });
+const TD_FAMILIES = new Set(['TOP', 'CHOP', 'SOP', 'DAT', 'COMP', 'MAT', 'POP', 'OBJ']);
+const PAR_MODES = new Set(['constant', 'expression', 'export', 'bind']);
+
+/** Strict check of a TD structure snapshot: exact keys, bounded strings/arrays, finite numbers. Throws on anything else. */
+function validateTdStructure(input) {
+  const str = (v, max, name, pattern) => {
+    if (typeof v !== 'string' || v.length < 1 || v.length > max || (pattern && !pattern.test(v))) throw new TypeError(`${name} is not a valid string`);
+    return v;
+  };
+  const list = (v, max, name) => { if (!Array.isArray(v) || v.length > max) throw new RangeError(`${name} must be an array of at most ${max}`); return v; };
+  const path = (v, name) => str(v, STRUCTURE_LIMITS.path, name, /^\/[\w./-]*$/);
+  exactKeys(input, ['v', 'root', 'ops'], 'TD structure');
+  if (input.v !== 1) throw new TypeError('TD structure version must be 1');
+  const root = path(input.root, 'root');
+  const ops = list(input.ops, STRUCTURE_LIMITS.ops, 'ops').map((o, i) => {
+    exactKeys(o, ['path', 'name', 'type', 'family', 'x', 'y', 'inputs', 'refs', 'pars'], `op ${i}`);
+    if (!TD_FAMILIES.has(o.family)) throw new TypeError(`op ${i} has an unknown family`);
+    if (!isFiniteNumber(o.x) || !isFiniteNumber(o.y)) throw new TypeError(`op ${i} position must be finite`);
+    return {
+      path: path(o.path, `op ${i} path`), name: str(o.name, STRUCTURE_LIMITS.name, `op ${i} name`),
+      type: str(o.type, STRUCTURE_LIMITS.type, `op ${i} type`, /^\w+$/), family: o.family, x: o.x, y: o.y,
+      inputs: list(o.inputs, STRUCTURE_LIMITS.inputs, `op ${i} inputs`).map((p) => path(p, `op ${i} input`)),
+      refs: list(o.refs, STRUCTURE_LIMITS.refs, `op ${i} refs`).map((p) => path(p, `op ${i} ref`)),
+      pars: list(o.pars, STRUCTURE_LIMITS.pars, `op ${i} pars`).map((p, j) => {
+        const keys = Object.hasOwn(p ?? {}, 'expr') ? ['name', 'label', 'value', 'mode', 'expr'] : ['name', 'label', 'value', 'mode'];
+        exactKeys(p, keys, `op ${i} par ${j}`);
+        const v = p.value;
+        if (!(typeof v === 'boolean' || isFiniteNumber(v) || (typeof v === 'string' && v.length <= STRUCTURE_LIMITS.value))) throw new TypeError(`op ${i} par ${j} value is not allowed`);
+        if (!PAR_MODES.has(p.mode)) throw new TypeError(`op ${i} par ${j} mode is unknown`);
+        const out = { name: str(p.name, STRUCTURE_LIMITS.parName, `op ${i} par ${j} name`, /^\w+$/), label: str(p.label, STRUCTURE_LIMITS.label, `op ${i} par ${j} label`), value: v, mode: p.mode };
+        if (keys.length === 5) out.expr = typeof p.expr === 'string' && p.expr.length <= STRUCTURE_LIMITS.expr ? p.expr : (() => { throw new TypeError(`op ${i} par ${j} expr is not allowed`); })();
+        return out;
+      }),
+    };
+  });
+  if (new Set(ops.map((o) => o.path)).size !== ops.length) throw new TypeError('TD structure repeats an op path');
+  return { v: 1, root, ops };
+}
 
 class FrameParser {
-  constructor(onFrame) { this.onFrame = onFrame; this.buf = Buffer.alloc(0); }
+  constructor(onFrame, onStructure = () => {}) { this.onFrame = onFrame; this.onStructure = onStructure; this.buf = Buffer.alloc(0); }
   /** Feed bytes; returns false when the stream is malformed (caller must drop the connection). */
   push(chunk) {
     this.buf = this.buf.length ? Buffer.concat([this.buf, chunk]) : chunk;
     for (;;) {
       if (this.buf.length < 8) return true;
-      if (!this.buf.subarray(0, 4).equals(PICTURE.magic)) return false;
+      const magic = this.buf.subarray(0, 4);
+      const isFrame = magic.equals(PICTURE.magic), isStructure = magic.equals(PICTURE.structureMagic);
+      if (!isFrame && !isStructure) return false;
       const len = this.buf.readUInt32BE(4);
-      if (len < 4 || len > PICTURE.maxFrameBytes) return false;
+      if (len < 4 || len > (isFrame ? PICTURE.maxFrameBytes : PICTURE.maxStructureBytes)) return false;
       if (this.buf.length < 8 + len) return true;
-      const jpeg = this.buf.subarray(8, 8 + len);
-      // JPEG start (FF D8 FF) and end (FF D9) markers: cheap sanity check, the renderer does the real decode.
-      if (jpeg[0] !== 0xff || jpeg[1] !== 0xd8 || jpeg[2] !== 0xff || jpeg[len - 2] !== 0xff || jpeg[len - 1] !== 0xd9) return false;
-      this.onFrame(Buffer.from(jpeg)); // copy: the backing buffer is reused below
+      const body = this.buf.subarray(8, 8 + len);
+      if (isFrame) {
+        // JPEG start (FF D8 FF) and end (FF D9) markers: cheap sanity check, the renderer does the real decode.
+        if (body[0] !== 0xff || body[1] !== 0xd8 || body[2] !== 0xff || body[len - 2] !== 0xff || body[len - 1] !== 0xd9) return false;
+        this.onFrame(Buffer.from(body)); // copy: the backing buffer is reused below
+      } else {
+        let structure;
+        try { structure = validateTdStructure(JSON.parse(body.toString('utf8'))); } catch { return false; }
+        this.onStructure(structure);
+      }
       this.buf = this.buf.subarray(8 + len);
     }
   }
@@ -430,15 +482,15 @@ class FrameParser {
 let pictureServer = null;
 let pictureClient = null;
 
-/** Listen on 127.0.0.1:7421 for one TD connection at a time. onFrame(Buffer jpeg), onState('connected'|'waiting'). */
-function startTdPicture(onFrame, onState = () => {}) {
+/** Listen on 127.0.0.1:7421 for one TD connection at a time. onFrame(Buffer jpeg), onState('connected'|'waiting'), onStructure(snapshot). */
+function startTdPicture(onFrame, onState = () => {}, onStructure = () => {}) {
   if (pictureServer) return Promise.resolve({ status: 'already-listening', port: PICTURE.port });
   const server = net.createServer((socket) => {
     if (socket.remoteAddress !== LOOPBACK && socket.remoteAddress !== `::ffff:${LOOPBACK}`) { socket.destroy(); return; }
     if (pictureClient) pictureClient.destroy(); // newest TD wins (e.g. TD restarted)
     pictureClient = socket;
     onState('connected');
-    const parser = new FrameParser(onFrame);
+    const parser = new FrameParser(onFrame, onStructure);
     socket.on('data', (chunk) => { if (!parser.push(chunk)) socket.destroy(); });
     socket.on('error', () => socket.destroy());
     socket.on('close', () => { if (pictureClient === socket) { pictureClient = null; onState('waiting'); } });
@@ -462,7 +514,7 @@ function stopTdPicture() {
 module.exports = {
   askLocalAI, sendOsc, streamMotion, closeMotionStream, startTdLink, stopTdLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
-  startTdPicture, stopTdPicture, FrameParser, PICTURE,
+  startTdPicture, stopTdPicture, FrameParser, PICTURE, validateTdStructure,
 };
 
 if (require.main === module) {

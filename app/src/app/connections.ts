@@ -22,6 +22,8 @@ export interface CreativeConnections {
   /** JPEG 한 장(가장 최근 것만)이 올 때마다 부른다. */
   onTdFrame?(callback: (jpeg: Uint8Array) => void): () => void
   onTdPictureState?(callback: (state: 'connected' | 'waiting') => void): () => void
+  /** TD의 실제 생성 구조 스냅숏(읽기 전용, 바뀔 때만). 데스크톱이 모양을 검증해서 넘긴다. */
+  onTdStructure?(callback: (structure: import('../loop/td-structure.ts').TdStructure) => void): () => void
 }
 declare global { interface Window { creativeConnections?: CreativeConnections } }
 

@@ -569,3 +569,46 @@ test('TouchDesigner 실제 화면: 프레임이 오는 동안 MOCK을 덮고, MO
   await expect(picture).toBeHidden()
   await expect(mock).not.toHaveAttribute('data-external', 'true')
 })
+
+test('TouchDesigner 실제 구조: 받으면 구조 자리에 "TouchDesigner 구조" 탭이 생기고, OP를 고르면 매개변수·식과 그것을 만드는 구조가 보인다(읽기 전용)', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __structure?: (s: unknown) => void; creativeConnections: unknown }
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startTdPicture: () => Promise.resolve({ status: 'listening', port: 7421 }), stopTdPicture: () => Promise.resolve({ status: 'stopped' }),
+      onTdFrame: () => () => undefined,
+      onTdStructure: (cb: (s: unknown) => void) => { w.__structure = cb; return () => { w.__structure = undefined } },
+    })
+  })
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await expect(page.getByRole('navigation', { name: '구조 고르기' })).toHaveCount(0) // 아직 TD 구조 없음: 탭도 없음
+  const P = (n: string) => `/cw_probe/${n}`
+  const op = (name: string, type: string, family: string, x: number, y: number, inputs: string[], refs: string[], pars: unknown[]) => ({ path: P(name), name, type, family, x, y, inputs: inputs.map(P), refs: refs.map(P), pars })
+  await page.evaluate((s) => (globalThis as unknown as { __structure: (s: unknown) => void }).__structure(s), { v: 1, root: P('out_picture'), ops: [
+    op('out_picture', 'nullTOP', 'TOP', 440, -260, ['turn'], [], []),
+    op('turn', 'transformTOP', 'TOP', 220, -260, ['look'], ['spin'], [{ name: 'rotate', label: 'Rotate', value: 12.5, mode: 'expression', expr: "op('spin')[0] * 36" }, { name: 'extend', label: 'Extend', value: 'mirror', mode: 'constant' }]),
+    op('look', 'noiseTOP', 'TOP', 0, -260, [], ['amount'], [{ name: 'period', label: 'Period', value: 2.04, mode: 'expression', expr: "0.6 + 2.4 * op('amount')[0]" }]),
+    op('spin', 'speedCHOP', 'CHOP', 440, 0, ['motion'], [], []),
+    op('amount', 'constantCHOP', 'CHOP', 0, 0, [], [], [{ name: 'value0', label: 'Value 0', value: 0.6, mode: 'constant' }]),
+    op('motion', 'constantCHOP', 'CHOP', 220, 0, [], [], []),
+  ] })
+  const tabs = page.getByRole('navigation', { name: '구조 고르기' })
+  await expect(tabs).toBeVisible()
+  await tabs.getByRole('button', { name: /TouchDesigner 구조/ }).click()
+  const canvas = page.getByTestId('td-structure-canvas')
+  await expect(canvas).toHaveAttribute('data-op-count', '6')
+  await expect(canvas.locator('.react-flow__node')).toHaveCount(6)
+  await expect(canvas.locator('.react-flow__edge')).toHaveCount(5) // 연결 3 + 식 참조 2
+  await canvas.locator('.react-flow__node', { hasText: 'turn' }).click()
+  const params = page.getByLabel('turn 매개변수')
+  await expect(params).toContainText("op('spin')[0] * 36")
+  await expect(params).toContainText('mirror')
+  await expect(params).toContainText('승인 대기')
+  await expect(canvas.locator('.react-flow__node.dependency-node')).toHaveCount(5) // turn을 만드는 것: turn·look·amount·spin·motion (out_picture는 아님)
+  await page.screenshot({ path: 'test-results/td-structure.png' })
+  // 우리 구조로 돌아가면 우리 그래프가 그대로 있다
+  await tabs.getByRole('button', { name: '우리 구조' }).click()
+  await expect(page.getByTestId('structure-canvas').locator('.react-flow__node')).toHaveCount(5)
+})

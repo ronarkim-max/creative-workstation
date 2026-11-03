@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { PictureMonitor } from '../loop/picture-monitor.ts'
+import { tdStructureStore } from '../loop/td-structure.ts'
 import './connections.ts'
 
 type Status = 'unavailable' | 'starting' | 'waiting' | 'showing' | 'failed'
@@ -45,6 +46,7 @@ export function TdPictureLayer({ onShowing }: { onShowing?: (showing: boolean) =
         .finally(() => { decoding = false })
     })
     const offState = bridge.onTdPictureState?.(() => undefined)
+    const offStructure = bridge.onTdStructure?.((structure) => tdStructureStore.set(structure))
     bridge.startTdPicture()
       .then(() => { if (alive) setStatus('waiting') })
       .catch((e: unknown) => { if (alive) { setStatus('failed'); setError(e instanceof Error ? e.message : '알 수 없는 오류') } })
@@ -56,7 +58,7 @@ export function TdPictureLayer({ onShowing }: { onShowing?: (showing: boolean) =
       if (showing !== wasShowing) { wasShowing = showing; report.current?.(showing) }
     }, 250)
     return () => {
-      alive = false; off(); offState?.(); window.clearInterval(timer)
+      alive = false; off(); offState?.(); offStructure?.(); window.clearInterval(timer)
       if (wasShowing) report.current?.(false)
       void bridge.stopTdPicture?.()
     }

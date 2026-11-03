@@ -1,5 +1,12 @@
 # CURRENT STATE — 반드시 유지하는 단일 상태 파일
 
+## 최신 — 2026-11-04 VISUAL-01-Q 준비: TouchDesigner 실제 생성 구조 읽기(읽기 전용) (Claude, `claude/loop-b`, 자율 진행)
+- 왜: MOCK을 지우려면 지금 MOCK 장면 위에서 되는 고르기·뜯기·꽂기를 외부 결과 위로 옮겨야 하고, 권고안 A는 "외부 프로그램의 실제 구조를 대상으로". 그 첫 조각으로, 되돌리기 쉬운 **읽기만** 먼저 구현(쓰기는 승인 대기).
+- 구현(IMPLEMENTED/TESTED, 클라우드): TD `send_picture`가 1초마다(바뀌었을 때만) `out_picture` 위쪽 구조(연결 + 식 안 `op()` 참조 + 바뀐 매개변수) 스냅숏을 같은 TCP 연결로 전송 → 데스크톱 엄격 검증 → 구조 자리 "TouchDesigner 구조 · 읽기 전용" 탭(React Flow, 앱 화면 OP 초록 표시, 참조는 움직이는 점선, OP 고르면 매개변수·식 + 그 OP를 만드는 구조 강조).
+- 코드: `desktop/connections.cjs`(`validateTdStructure`, `FrameParser` CWS1), `main.cjs`/`preload.cjs`(`cw:td-structure`), `app/src/loop/td-structure.ts`(+시험 4), `app/src/app/td-structure-view.tsx`, `td-picture.tsx`, `App.tsx`, `integrations/touchdesigner_setup.py`(`_snapshot`).
+- 검증: 단위 385(+4) · e2e 33(+1) · 데스크톱 15(+1, 11가지 어긋난 모양 거부) · 가짜 TD 객체 모델 ↔ 실제 Node 서버 TCP 왕복. 스크린샷 확인.
+- 안 된 것: 실제 TD 미확인(객체 API 이름). 앱→TD 쓰기 없음(승인 대기).
+
 ## 최신 — 2026-11-04 VISUAL-01 1단계: TouchDesigner 실제 화면 → 앱 결과 화면 (Claude, `claude/loop-b`, 사용자 취침 중 자율 진행)
 - 사용자 결정(2026-11-03 23:47): MOCK 비주얼은 원래 목표가 아님 → 외부 프로그램이 실제로 만든 결과를 띄운다. 순서는 "TD 영상 통로 먼저 → 그걸로 MOCK 교체". `DECISIONS_CURRENT.md` VISUAL-01.
 - 구현(IMPLEMENTED/TESTED, 클라우드): TD `out_picture`(Null TOP)에 들어간 그림을 640×360 JPEG로 매 프레임(≤30장/초) TCP 127.0.0.1:7421 → 데스크톱이 검증·최신 장만 전달 → 결과 화면이 MOCK 대신 TD 그림을 보여 줌(머리 표시·상태 표시 변경, MOCK 위 고르기 막고 이유 표시, 끊기면 1.5초 뒤 임시 MOCK으로 복귀). 설치 스크립트가 실제 TD 그림(`look`→`turn`→`out_picture`, 우리 amount/spin을 따름)과 실제 TD 소리(`tone`→`speaker`, 처음엔 꺼짐)를 만든다.

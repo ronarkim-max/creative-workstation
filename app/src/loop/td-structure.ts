@@ -1,0 +1,47 @@
+/**
+ * TouchDesigner의 실제 생성 구조(읽기 전용, VISUAL-01-Q 준비, 2026-11-04).
+ *
+ * TD 설치 스크립트의 `send_picture`가 `out_picture`에서 거슬러 올라가며 만든 스냅숏을 데스크톱이
+ * 검증해 넘겨 준다. 여기서는 그것을 보관하고(가장 최근 하나), 화면에 그릴 노드·연결로 바꾼다.
+ * 우리 쪽에서 TD에 무엇도 쓰지 않는다.
+ */
+export interface TdPar { name: string; label: string; value: string | number | boolean; mode: 'constant' | 'expression' | 'export' | 'bind'; expr?: string }
+export interface TdOp { path: string; name: string; type: string; family: string; x: number; y: number; inputs: string[]; refs: string[]; pars: TdPar[] }
+export interface TdStructure { v: 1; root: string; ops: TdOp[] }
+
+export interface TdGraphNode { id: string; op: TdOp; x: number; y: number; isRoot: boolean }
+export interface TdGraphEdge { id: string; source: string; target: string; kind: 'wire' | 'ref' }
+
+/** TD 좌표(y 위로 증가)를 화면 좌표로. 데이터는 왼쪽→오른쪽(입력→출력)으로 흐른다. */
+export function tdGraph(s: TdStructure): { nodes: TdGraphNode[]; edges: TdGraphEdge[] } {
+  const known = new Set(s.ops.map((o) => o.path))
+  const nodes = s.ops.map((op) => ({ id: op.path, op, x: op.x * 1.1, y: -op.y * 1.1, isRoot: op.path === s.root }))
+  const edges: TdGraphEdge[] = []
+  for (const op of s.ops) {
+    op.inputs.forEach((src, i) => { if (known.has(src)) edges.push({ id: `w:${src}>${op.path}:${i}`, source: src, target: op.path, kind: 'wire' }) })
+    for (const src of op.refs) if (known.has(src)) edges.push({ id: `r:${src}>${op.path}`, source: src, target: op.path, kind: 'ref' })
+  }
+  return { nodes, edges }
+}
+
+/** 고른 OP를 만드는 데 쓰인 모든 OP(자기 포함): 결과 → 실제 생성 구조 강조용. */
+export function tdUpstream(s: TdStructure, path: string): Set<string> {
+  const byPath = new Map(s.ops.map((o) => [o.path, o]))
+  const out = new Set<string>(), queue = [path]
+  while (queue.length) {
+    const p = queue.pop()!
+    if (out.has(p) || !byPath.has(p)) continue
+    out.add(p)
+    const o = byPath.get(p)!
+    queue.push(...o.inputs, ...o.refs)
+  }
+  return out
+}
+
+let current: { structure: TdStructure; at: number } | null = null
+const listeners = new Set<() => void>()
+export const tdStructureStore = {
+  get: () => current,
+  set(structure: TdStructure | null) { current = structure ? { structure, at: Date.now() } : null; listeners.forEach((f) => f()) },
+  subscribe(f: () => void) { listeners.add(f); return () => { listeners.delete(f) } },
+}

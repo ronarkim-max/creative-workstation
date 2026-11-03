@@ -166,3 +166,23 @@ test('TD picture server: real loopback TCP, whole frames delivered, a bad stream
   await againClosed;
   assert.equal(adapters.stopTdPicture().status,'not-listening');
 });
+const structure=()=>({v:1,root:'/cw_probe/out_picture',ops:[
+  {path:'/cw_probe/out_picture',name:'out_picture',type:'nullTOP',family:'TOP',x:440,y:-260,inputs:['/cw_probe/turn'],refs:[],pars:[]},
+  {path:'/cw_probe/turn',name:'turn',type:'transformTOP',family:'TOP',x:220,y:-260,inputs:['/cw_probe/look'],refs:['/cw_probe/spin'],
+   pars:[{name:'rotate',label:'Rotate',value:12.5,mode:'expression',expr:"op('spin')[0] * 36"},{name:'extend',label:'Extend',value:'mirror',mode:'constant'}]},
+]});
+const framedAs=(magic,body)=>{const h=Buffer.alloc(8);h.write(magic,0,'ascii');h.writeUInt32BE(body.length,4);return Buffer.concat([h,body]);};
+test('TD structure snapshot: valid one passes through the same stream as frames; anything off-shape drops the connection',()=>{
+  const got=[],frames=[];const p=new adapters.FrameParser(f=>frames.push(f.length),s=>got.push(s));
+  assert.equal(p.push(Buffer.concat([framed(jpegOf(4)),framedAs('CWS1',Buffer.from(JSON.stringify(structure()))),framed(jpegOf(4))])),true);
+  assert.equal(frames.length,2);assert.equal(got.length,1);
+  assert.deepEqual(got[0],structure());
+  const bad=[
+    s=>{s.v=2},s=>{s.extra=1},s=>{s.ops[0].family='XYZ'},s=>{s.ops[0].x=NaN},s=>{s.ops[0].path='relative'},
+    s=>{s.ops[1].pars[0].value={}},s=>{s.ops[1].pars[0].mode='python'},s=>{s.ops[1].pars[1].secret=1},
+    s=>{s.ops[1].path=s.ops[0].path},s=>{s.ops[0].type='bad type'},s=>{s.ops=Array.from({length:401},(_,i)=>({...s.ops[0],path:'/x'+i}))},
+  ];
+  for(const mutate of bad){const s=structure();mutate(s);assert.throws(()=>adapters.validateTdStructure(s));
+    assert.equal(new adapters.FrameParser(()=>{},()=>{}).push(framedAs('CWS1',Buffer.from(JSON.stringify(s)))),false);}
+  assert.equal(new adapters.FrameParser(()=>{},()=>{}).push(framedAs('CWS1',Buffer.from('{not json'))),false);
+});

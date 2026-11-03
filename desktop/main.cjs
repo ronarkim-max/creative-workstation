@@ -125,6 +125,7 @@ ipcMain.handle('cw:td-picture-start', (event) => {
       if (!pictureTimer) pictureTimer = setTimeout(flush, Math.max(0, PICTURE_MIN_INTERVAL_MS - (Date.now() - lastSent)));
     },
     (state) => { if (!sender.isDestroyed()) sender.send('cw:td-picture-state', state); },
+    (structure) => { if (!sender.isDestroyed()) sender.send('cw:td-structure', structure); }, // already validated; TD sends only on change
   );
 });
 ipcMain.handle('cw:td-picture-stop', (event) => {
