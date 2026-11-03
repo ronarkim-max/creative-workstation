@@ -1,4 +1,4 @@
-import type { Endpoint, GraphNode, Project } from './types.ts'
+import type { Composition, EditorLayout, Endpoint, GraphNode, GraphNode as Node, Project } from './types.ts'
 
 export type IssueCode =
   | 'duplicate-node-id'
@@ -11,11 +11,30 @@ export type IssueCode =
   | 'wrong-direction'
   | 'invalid-param-range'
   | 'param-out-of-range'
+  | 'single-input-occupied'
+  | 'invalid-schema-version'
+  | 'record-key-mismatch'
+  | 'order-missing'
+  | 'order-duplicate'
+  | 'order-unknown'
+  | 'layout-missing-node'
+  | 'layout-extra-node'
+  | 'non-finite-number'
+  | 'invalid-feedthrough'
 
 export interface ValidationIssue {
   code: IssueCode
   message: string
 }
+
+const hasOwn = (obj: object, key: string): boolean => Object.prototype.hasOwnProperty.call(obj, key)
+
+/** 상속 속성(toString, constructor 등)을 실제 항목으로 취급하지 않는 조회 */
+function own<T>(rec: Readonly<Record<string, T>>, key: string): T | undefined {
+  return hasOwn(rec, key) ? rec[key] : undefined
+}
+
+const fin = (n: number): boolean => Number.isFinite(n)
 
 function findDuplicates(ids: readonly string[]): string[] {
   const seen = new Set<string>()
@@ -27,14 +46,54 @@ function findDuplicates(ids: readonly string[]): string[] {
   return [...dup]
 }
 
+function checkRecord(
+  label: string,
+  dupCode: IssueCode,
+  record: Readonly<Record<string, { id: string } | undefined>>,
+  issues: ValidationIssue[],
+): void {
+  const ids: string[] = []
+  for (const key of Object.keys(record)) {
+    const entity = record[key]
+    if (!entity) continue
+    if (entity.id !== key) {
+      issues.push({ code: 'record-key-mismatch', message: `${label} 레코드 키 ${key} != id ${entity.id}` })
+    }
+    ids.push(entity.id)
+  }
+  for (const id of findDuplicates(ids)) {
+    issues.push({ code: dupCode, message: `중복 ${label} ID: ${id}` })
+  }
+}
+
+function checkOrder(
+  label: string,
+  record: Readonly<Record<string, unknown>>,
+  order: readonly string[],
+  issues: ValidationIssue[],
+): void {
+  const seen = new Set<string>()
+  for (const id of order) {
+    if (!hasOwn(record, id)) {
+      issues.push({ code: 'order-unknown', message: `${label} 순서에 알 수 없는 ID: ${id}` })
+    } else if (seen.has(id)) {
+      issues.push({ code: 'order-duplicate', message: `${label} 순서에 반복된 ID: ${id}` })
+    }
+    seen.add(id)
+  }
+  for (const key of Object.keys(record)) {
+    if (!seen.has(key)) issues.push({ code: 'order-missing', message: `${label} 순서에 누락된 ID: ${key}` })
+  }
+}
+
 function checkEndpoint(
-  nodes: ReadonlyMap<string, GraphNode>,
+  nodes: Readonly<Record<string, GraphNode>>,
   endpoint: Endpoint,
   expected: 'in' | 'out',
   edgeId: string,
   issues: ValidationIssue[],
 ): void {
-  const node = nodes.get(endpoint.nodeId)
+  const node = own(nodes, endpoint.nodeId)
   if (!node) {
     issues.push({ code: 'unknown-node', message: `엣지 ${edgeId}: 존재하지 않는 노드 ${endpoint.nodeId}` })
     return
@@ -55,56 +114,115 @@ function checkEndpoint(
   }
 }
 
+function checkNode(node: Node, issues: ValidationIssue[]): void {
+  for (const id of findDuplicates(node.ports.map((p) => p.id))) {
+    issues.push({ code: 'duplicate-port-id', message: `노드 ${node.id}의 중복 포트 ID: ${id}` })
+  }
+  for (const id of findDuplicates(node.params.map((p) => p.id))) {
+    issues.push({ code: 'duplicate-param-id', message: `노드 ${node.id}의 중복 파라미터 ID: ${id}` })
+  }
+  for (const param of node.params) {
+    if (![param.base, param.min, param.max].every(fin)) {
+      issues.push({ code: 'non-finite-number', message: `${node.id}.${param.id}: base/min/max는 유한한 수여야 함` })
+    } else if (param.min > param.max) {
+      issues.push({
+        code: 'invalid-param-range',
+        message: `${node.id}.${param.id}: min(${param.min}) > max(${param.max})`,
+      })
+    } else if (param.base < param.min || param.base > param.max) {
+      issues.push({
+        code: 'param-out-of-range',
+        message: `${node.id}.${param.id}: 값 ${param.base}가 범위 [${param.min}, ${param.max}] 밖`,
+      })
+    }
+  }
+  for (const [from, to] of node.feedthrough ?? []) {
+    const a = node.ports.find((p) => p.id === from)
+    const b = node.ports.find((p) => p.id === to)
+    if (a?.direction !== 'in' || b?.direction !== 'out') {
+      issues.push({
+        code: 'invalid-feedthrough',
+        message: `노드 ${node.id}: feedthrough [${from}, ${to}]는 존재하는 [입력, 출력] 포트 쌍이어야 함`,
+      })
+    }
+  }
+}
+
 /**
- * 작품 무결성 검사. 문제 목록을 반환하며, 빈 배열이면 유효하다.
+ * 그래프 구조만 검사한다(레이아웃·버전 제외). 빈 배열이면 유효하다.
  *
- * ASSUMPTION(T02): 순환(피드백) 연결은 창작 기법으로 쓰일 수 있으므로 거부하지 않는다.
- * 한 입력 포트에 여러 엣지도 허용한다(다중 모듈레이션 합성 방향, DL-067).
+ * ASSUMPTION: 순환(피드백)은 창작 기법이므로 구조 단계에서 거부하지 않는다.
+ * 포트 도메인 불일치도 여기서 거부·변환하지 않는다(실행 분석기에서 다룸).
+ * single 입력은 엣지 1개만, multi 입력은 구조상 여러 개 허용(합성 의미는 T03-2).
  */
-export function validateProject(project: Project): ValidationIssue[] {
+export function validateStructure(composition: Composition): ValidationIssue[] {
   const issues: ValidationIssue[] = []
+  const { nodes, edges } = composition
 
-  for (const id of findDuplicates(project.nodes.map((n) => n.id))) {
-    issues.push({ code: 'duplicate-node-id', message: `중복 노드 ID: ${id}` })
-  }
-  for (const node of project.nodes) {
-    for (const id of findDuplicates(node.ports.map((p) => p.id))) {
-      issues.push({ code: 'duplicate-port-id', message: `노드 ${node.id}의 중복 포트 ID: ${id}` })
-    }
-    for (const id of findDuplicates(node.params.map((p) => p.id))) {
-      issues.push({ code: 'duplicate-param-id', message: `노드 ${node.id}의 중복 파라미터 ID: ${id}` })
-    }
-    for (const param of node.params) {
-      if (!(param.min <= param.max)) {
-        issues.push({
-          code: 'invalid-param-range',
-          message: `${node.id}.${param.id}: min(${param.min}) > max(${param.max})`,
-        })
-      } else if (!(param.value >= param.min && param.value <= param.max)) {
-        issues.push({
-          code: 'param-out-of-range',
-          message: `${node.id}.${param.id}: 값 ${param.value}가 범위 [${param.min}, ${param.max}] 밖`,
-        })
-      }
-    }
+  checkRecord('노드', 'duplicate-node-id', nodes, issues)
+  checkRecord('엣지', 'duplicate-edge-id', edges, issues)
+  checkOrder('노드', nodes, composition.nodeOrder, issues)
+  checkOrder('엣지', edges, composition.edgeOrder, issues)
+
+  for (const key of Object.keys(nodes)) {
+    const node = nodes[key]
+    if (node) checkNode(node, issues)
   }
 
-  for (const id of findDuplicates(project.edges.map((e) => e.id))) {
-    issues.push({ code: 'duplicate-edge-id', message: `중복 엣지 ID: ${id}` })
-  }
-
-  const nodeMap = new Map(project.nodes.map((n) => [n.id, n]))
   const seenPairs = new Set<string>()
-  for (const edge of project.edges) {
-    checkEndpoint(nodeMap, edge.source, 'out', edge.id, issues)
-    checkEndpoint(nodeMap, edge.target, 'in', edge.id, issues)
-    const key = JSON.stringify([edge.source.nodeId, edge.source.portId, edge.target.nodeId, edge.target.portId])
-    if (seenPairs.has(key)) {
+  const inputCount = new Map<string, number>()
+  for (const key of Object.keys(edges)) {
+    const edge = edges[key]
+    if (!edge) continue
+    checkEndpoint(nodes, edge.source, 'out', edge.id, issues)
+    checkEndpoint(nodes, edge.target, 'in', edge.id, issues)
+    const pair = JSON.stringify([edge.source.nodeId, edge.source.portId, edge.target.nodeId, edge.target.portId])
+    if (seenPairs.has(pair)) {
       issues.push({ code: 'duplicate-edge', message: `엣지 ${edge.id}: 같은 포트 쌍의 중복 연결` })
     }
-    seenPairs.add(key)
+    seenPairs.add(pair)
+
+    const targetPort = own(nodes, edge.target.nodeId)?.ports.find((p) => p.id === edge.target.portId)
+    if (targetPort?.direction === 'in' && targetPort.accepts === 'single') {
+      const slot = JSON.stringify([edge.target.nodeId, edge.target.portId])
+      inputCount.set(slot, (inputCount.get(slot) ?? 0) + 1)
+    }
+  }
+  for (const [slot, count] of inputCount) {
+    if (count > 1) {
+      issues.push({ code: 'single-input-occupied', message: `single 입력 ${slot}에 엣지 ${count}개 연결됨` })
+    }
   }
 
+  return issues
+}
+
+function validateLayout(composition: Composition, layout: EditorLayout, issues: ValidationIssue[]): void {
+  for (const key of Object.keys(composition.nodes)) {
+    if (!hasOwn(layout.nodes, key)) {
+      issues.push({ code: 'layout-missing-node', message: `레이아웃에 노드 ${key} 좌표가 없음` })
+    }
+  }
+  for (const key of Object.keys(layout.nodes)) {
+    if (!hasOwn(composition.nodes, key)) {
+      issues.push({ code: 'layout-extra-node', message: `레이아웃에 알 수 없는 노드 ${key}` })
+    }
+    const pos = layout.nodes[key]
+    if (!pos || !fin(pos.x) || !fin(pos.y)) {
+      issues.push({ code: 'non-finite-number', message: `레이아웃 ${key}: 좌표는 유한한 수여야 함` })
+    }
+  }
+}
+
+/** 작품 전체 무결성 검사: 버전 + 그래프 구조 + 레이아웃. 빈 배열이면 유효하다. */
+export function validateProject(project: Project): ValidationIssue[] {
+  const issues: ValidationIssue[] = []
+  const version: number = project.schemaVersion
+  if (version !== 2) {
+    issues.push({ code: 'invalid-schema-version', message: `지원하지 않는 schemaVersion: ${version}` })
+  }
+  issues.push(...validateStructure(project.composition))
+  validateLayout(project.composition, project.layout, issues)
   return issues
 }
 

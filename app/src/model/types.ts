@@ -1,9 +1,9 @@
 /**
- * 작품 상태 모델 (UI-001-T02). React·DOM에 의존하지 않는 순수 TypeScript.
- * Result/Structure View, Inspector, Mock AI, Undo는 모두 이 모델을 단일 진실 원천으로 본다.
+ * 작품 상태 모델 (UI-001-T03-1, T03-2). React·DOM에 의존하지 않는 순수 TypeScript.
+ * 작품 데이터(Composition) / 배치(EditorLayout) / 작업공간(WorkspaceState)을 분리한다.
+ * 선택(Selection)은 작품(Project)에 저장되지 않는다.
  *
- * ASSUMPTION(T02): 아래 필드 구성은 v0 구현용 임시 표현이다. 노드/파라미터/선택의
- * 의미 정의는 DECISION_REQUESTS.md의 PROPOSED 항목(사용자 확인 대기)을 따른다.
+ * 도메인 불일치·0-지연 순환·결합 정책·지연 경계의 실행 의미 분석은 execution.ts(T03-2)가 담당한다.
  */
 
 export type NodeId = string
@@ -11,21 +11,62 @@ export type PortId = string
 export type EdgeId = string
 export type ParamId = string
 
-export type NodeKind = 'source' | 'mapper' | 'audio' | 'visual' | 'output'
+export type NodeKind = 'source' | 'mapper' | 'audio' | 'visual' | 'output' | 'delay'
 
-export interface Port {
+export type PortDomain = 'control' | 'audio' | 'image' | 'event'
+
+/** 입력 포트 정책: single은 엣지 1개만, multi는 구조상 여러 개 허용(엣지 2개 이상의 실행에는 결합 정책 필요, T03-2). */
+export type InputPolicy = 'single' | 'multi'
+
+/**
+ * multi 입력의 명시적 결합 정책(T03-2). 암묵적 기본값(sum, last-wins)은 없다.
+ * - 'control-sum': control 값을 입력 엣지 순서대로 더한다.
+ * - 'event-merge': event를 timestamp 기준 안정 정렬로 병합한다(같은 시각은 입력 엣지 순서 유지).
+ * audio(mixer)·image 합성 의미는 아직 정의하지 않았으므로 해당 정책이 없다.
+ */
+export type CombinePolicy = 'control-sum' | 'event-merge'
+
+/**
+ * 지연 단위.
+ * ASSUMPTION(v0): 도메인별 단위 대응은 audio=samples, image=frames, control=control-ticks,
+ * event=event-ticks이다. 단위 간 숨은 변환은 하지 않는다.
+ */
+export type DelayUnit = 'samples' | 'frames' | 'control-ticks' | 'event-ticks'
+
+/** 명시적 지연 메타데이터. amount는 유한 정수 ≥ 1이고 unit이 포트 도메인 단위와 같아야 시간 경계로 인정된다. */
+export interface DelaySpec {
+  amount: number
+  unit: DelayUnit
+}
+
+interface PortBase {
   /** 노드 내부에서 유일한 ID */
   id: PortId
   label: string
-  direction: 'in' | 'out'
+  domain: PortDomain
 }
+
+export interface InputPort extends PortBase {
+  direction: 'in'
+  accepts: InputPolicy
+  /** 선택: 결합 정책. 없으면 multi 입력에 엣지가 2개 이상일 때 실행 불가(combine-policy-required)로 판정된다. */
+  combine?: CombinePolicy
+}
+
+export interface OutputPort extends PortBase {
+  direction: 'out'
+  accepts?: never
+  combine?: never
+}
+
+export type Port = InputPort | OutputPort
 
 export interface Param {
   /** 노드 내부에서 유일한 ID */
   id: ParamId
   label: string
-  /** 기본(base) 값. 모듈레이션/최종값 계산은 T07 이후에 추가한다. */
-  value: number
+  /** 기본(base) 값. 모듈레이션/최종값 계산은 이후 Task에서 추가한다. */
+  base: number
   min: number
   max: number
   unit?: string
@@ -38,9 +79,12 @@ export interface GraphNode {
   label: string
   /** true면 실제 엔진/장치가 아니라 시뮬레이션. UI는 반드시 Mock으로 표시해야 한다. */
   mock: boolean
-  position: { x: number; y: number }
   ports: Port[]
   params: Param[]
+  /** 선택: [입력 포트, 출력 포트] 즉시 통과 후보 쌍. 없으면 의미를 가정하지 않는다. */
+  feedthrough?: [PortId, PortId][]
+  /** 선택: 명시적 지연. kind 'delay'에서만 시간 경계로 쓰이며 다른 종류에서는 무시된다(보수적). */
+  delay?: DelaySpec
 }
 
 export interface Endpoint {
@@ -56,15 +100,31 @@ export interface Edge {
   target: Endpoint
 }
 
+export interface Composition {
+  nodes: Record<NodeId, GraphNode>
+  nodeOrder: NodeId[]
+  edges: Record<EdgeId, Edge>
+  edgeOrder: EdgeId[]
+}
+
+export interface EditorLayout {
+  nodes: Record<NodeId, { x: number; y: number }>
+}
+
 export interface Project {
-  schemaVersion: 1
+  schemaVersion: 2
   id: string
   name: string
-  nodes: GraphNode[]
-  edges: Edge[]
+  composition: Composition
+  layout: EditorLayout
 }
 
 /** ASSUMPTION: v0 선택은 노드 ID 집합. 결과 요소 선택은 T06/T08에서 확장한다. */
 export interface Selection {
   nodeIds: readonly NodeId[]
+}
+
+/** 작업공간 상태: 작품과 별개로 보관한다. */
+export interface WorkspaceState {
+  selection: Selection
 }

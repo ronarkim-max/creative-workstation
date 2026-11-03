@@ -1,0 +1,26 @@
+param([Parameter(Mandatory=$true)][string]$RuntimeZip,[Parameter(Mandatory=$true)][string]$ExpectedSha256,[Parameter(Mandatory=$true)][string]$UiDist,[Parameter(Mandatory=$true)][string]$OutputDirectory)
+$ErrorActionPreference='Stop'
+if((Get-FileHash -LiteralPath $RuntimeZip -Algorithm SHA256).Hash -ne $ExpectedSha256){throw 'Electron runtime hash mismatch'}
+if(Test-Path -LiteralPath $OutputDirectory){throw 'Output must be a new directory; existing files will not be overwritten'}
+if(!(Test-Path -LiteralPath (Join-Path $UiDist 'index.html'))){throw 'Verified UI build missing'}
+$archive=[IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $RuntimeZip).Path)
+try { $required=($archive.Entries | Measure-Object -Property Length -Sum).Sum + 20MB } finally { $archive.Dispose() }
+$drive=[IO.DriveInfo]::new([IO.Path]::GetPathRoot([IO.Path]::GetFullPath($OutputDirectory)))
+if($drive.AvailableFreeSpace -lt $required){throw 'Insufficient disk space for runtime extraction; output was not created'}
+New-Item -ItemType Directory -Path $OutputDirectory | Out-Null
+[IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path -LiteralPath $RuntimeZip).Path,[IO.Path]::GetFullPath($OutputDirectory))
+$appDir=Join-Path $OutputDirectory 'resources/app'
+New-Item -ItemType Directory -Path $appDir | Out-Null
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'desktop/main.cjs'),(Join-Path $PSScriptRoot 'desktop/package.json'),(Join-Path $PSScriptRoot 'desktop/preload.cjs'),(Join-Path $PSScriptRoot 'desktop/connections.cjs') -Destination $appDir
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'integrations') -Destination (Join-Path $OutputDirectory 'integrations') -Recurse
+Copy-Item -LiteralPath $UiDist -Destination (Join-Path $appDir 'ui') -Recurse
+$indexPath=Join-Path $appDir 'ui/index.html'
+$html=[IO.File]::ReadAllText($indexPath)
+# The current verified Vite bundle has only these root-relative static references.
+# Fail on any other root URL rather than shipping an untested local-file path.
+$html=$html.Replace('"/assets/','"./assets/').Replace('"/favicon.svg"','"./favicon.svg"')
+if($html -match '(src|href)="/'){throw 'Unexpected absolute resource URL in bundled UI'}
+$html=$html.Replace('<head>','<head><meta http-equiv="Content-Security-Policy" content="default-src ''self''; script-src ''self''; style-src ''self'' ''unsafe-inline''; img-src ''self'' data: blob:; font-src ''self''; connect-src ''none''; object-src ''none''; base-uri ''none''; form-action ''none''">')
+[IO.File]::WriteAllText($indexPath,$html)
+Rename-Item -LiteralPath (Join-Path $OutputDirectory 'electron.exe') -NewName 'Creative Workstation.exe'
+Write-Output (Join-Path $OutputDirectory 'Creative Workstation.exe')

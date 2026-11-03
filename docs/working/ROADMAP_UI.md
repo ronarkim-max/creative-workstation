@@ -1,5 +1,17 @@
 # UI ROADMAP — Milestone → Task → 검증 항목
 
+## 2026-11-03 재정렬 — 계획 v2 (Issue #40)
+- 이후 순서의 정본은 `PLAN_20261103.md`: A 진실 맞추기 → B 첫 한 바퀴(Mock) → C 구상 아키텍처 실제 구현(C1~C9) → D 추가 구상(D1 세부 결정 / D2 새 구상) → E 구체 시각 디자인. 아래 UI-001 Task 기록은 이력으로 유지한다.
+
+
+## 인프라 선행 Task INFRA-CHECK-001 (2026-11-01)
+- 등급 A, 승인 범위: 무자격증명 check 단계 격리 및 모의시험. 기존 격리 연구/검토 재사용.
+- IMPLEMENTED + 로컬 TESTED: bwrap check-only, 승인 스냅샷 검증, 로컬 PAUSE/취소/타임아웃, 출력 비게시.
+- 앱 check 통과. PR #8 제출·Claude 정적 검토·Work 재현·수정안 검증 완료(81/81). 전체 자동 러너는 PARTIAL; 실제 Claude 격리·egress·GitHub 라벨 중단은 남음.
+- 범위/증거/한계: `tools/claude-runner/CHECK_STAGE.md`. UI 설계·T03 미승인 결정은 변경하지 않음.
+- INFRA-PREP-001 / Issue #9: 준비 단계 async/checkpoint/전체 deadline 구현·시험 완료. 전체 112/112·앱 check 통과. syscall/cleanup 및 실제 Claude 인증/egress 경계는 별도.
+- Issue #13 승인 후 활성 Work 일반 개발 연결 완료: PR #15, 181/181. #14의 실제 Sonnet source/test2개→격리check→Draft PR #16→Work검토 PASS. 상시 무인 운영 제외. CONNECTION_STATUS.md 참조.
+
 Updated: 2026-10-31. 상태: `TODO` / `IN_PROGRESS` / `PARTIAL` / `DONE`(DEV_PROCESS §2 충족) / `BLOCKED`.
 절차는 `DEV_PROCESS.md`. 범위 근거는 `UX_V0_SPEC.md`, `DECISIONS_CURRENT.md`.
 
@@ -9,7 +21,7 @@ Updated: 2026-10-31. 상태: `TODO` / `IN_PROGRESS` / `PARTIAL` / `DONE`(DEV_PRO
 |---|---|---|---|
 | **UI-001** | v0 핵심 조작 루프: 공통 작품 상태 + Structure/Result View + Inspector + 선택 연동 + Mock AI + Undo/분기 + 저장 | IN_PROGRESS | 착수 승인 (2026-10-30/31) |
 | UI-002 | 포착·추출 경계 1차: 관찰 선택 ↔ 의존성 컷 분리, Extraction Cut Inspector 시안 | TODO | D 방향 승인 / 상세 UX 미확정 → 착수 전 연구·사용자 확인 |
-| UI-003 | 패널 레이아웃 고도화: 도킹·분리·레이아웃 기억, 듀얼 모니터 | TODO | 방향 승인 / 상세 미정 |
+| UI-003 | 패널 자유 크기·위치 조정, 도킹·분리·레이아웃 기억, 듀얼 모니터 | 부분 구현·검증 (#33, UI003_CONTEXT_AI.md) | 자유 크기·위치 및 여러 작업 위치 AI 진입점 요구 재확인(2026-11-01), 구체 배치/OS창 상세 미정 |
 | UI-004 | 파라미터 정밀 조작·모듈레이션 표시(C+D), Smart Connection 단위/시간 변환 UI | TODO | 방향 승인(DL-066/067) / 상세 미정 |
 | UI-005 | 실험 분기 고도화: 다중 비교·부분 채택·의존성 충돌 처리(DL-056/062/063) | TODO | 방향 승인 |
 
@@ -46,14 +58,14 @@ UI-002 이후는 UI-001 사용자 피드백 후 재정렬한다. 순서 자체�
   - [x] Mock 노드는 모델 수준에서 `mock: true`로 표시
   - [x] 모델 의미 정의 중 사용자 승인 필요 항목을 DECISION_REQUESTS에 PROPOSED로 기록
 
-### UI-001-T03 모델 분리 + 실행 분석 + Command/Undo — 설계 rev 2(PROPOSED, Issue #1 반영), 구현 TODO
+### UI-001-T03 모델 분리 + 실행 분석 + Command/Undo — 5개 선택 승인, T03-1 구현/검증 완료(Draft PR #18)
 - 등급 A. 설계: `ARCH_T03_MODEL_COMMAND.md`, 근거: `docs/research/R-UI001-T03-command-undo.md`.
-- 시작 전 확인: DECISION_REQUESTS `MODEL-20261031-001`의 승인 필요 항목 (1)~(5). 미승인 상태에서 진행하면 해당 부분은 ASSUMPTION 표시.
+- DECISION_REQUESTS `MODEL-20261031-001` (1)~(5)는 2026-11-01 승인. T03-1은 구현/검증(미병합), 후속 단계는 아래 순서로 조율. 설치/병합은 별도 승인.
 
 | Sub | 내용 | 등급 | 완료 조건 |
 |---|---|---|---|
-| T03-1 | 모델 재구성: Composition/Layout 분리, `Record` 정규화(+순서 배열), `value→base`, 포트 `domain`·`accepts`, `delay` 노드 kind, Selection→Workspace 타입 이동, seed·검사·테스트 이전 | S(설계 확정 후) | 기존 15개 모델 테스트의 의미를 모두 새 구조로 이전해 통과 / 모든 노드에 layout 좌표 존재 / Composition에 좌표 없음(타입 수준) / single 포트 다중 연결이 구조 오류 / `src/model` React·DOM import 0 |
-| T03-2 | `analyzeExecution`: 포트 단위 feedthrough 즉시 의존 그래프 G0 + SCC, domain 불일치, delay 단위 불일치, 결합 정책 필요, Result 미도달 | A-소 | `A→B→A + A→Delay→A`에서 A↔B blocked·Delay 경로 executable / 자기 루프·3노드 순환 blocked / delay만 거친 순환 executable / feedthrough 미선언 모듈 보수적 처리 / Delay 지연량 0 거부 / domain 불일치 blocked(자동 변환 없음) / seed 전부 executable / 결과에 "구조 판정(Mock)" 표시 |
+| T03-1 (IMPLEMENTED/TESTED, Draft #18) | 모델 재구성: Composition/Layout 분리, `Record` 정규화(+순서 배열), `value→base`, 포트 `domain`·`accepts`, `delay` 노드 kind, Selection→Workspace 타입 이동, seed·검사·테스트 이전 | S(설계 확정 후) | 기존 15개 모델 테스트의 의미를 모두 새 구조로 이전해 통과 / 모든 노드에 layout 좌표 존재 / Composition에 좌표 없음(타입 수준) / single 포트 다중 연결이 구조 오류 / `src/model` React·DOM import 0 |
+| T03-2 (IMPLEMENTED/TESTED, Draft #21) | `analyzeExecution`: 포트 단위 feedthrough 즉시 의존 그래프 G0 + SCC, domain 불일치, delay 단위 불일치, 결합 정책 필요, Result 미도달 | A-소 | `A→B→A + A→Delay→A`에서 A↔B blocked·Delay 경로 executable / 자기 루프·3노드 순환 blocked / delay만 거친 순환 executable / feedthrough 미선언 모듈 보수적 처리 / Delay 지연량 0 거부 / domain 불일치 blocked(자동 변환 없음) / seed 전부 executable / 결과에 "구조 판정(Mock)" 표시 |
 | T03-3 | Command 코어 + 트랜잭션: Immer 패치, 명령 7종, 구조 검사 후 커밋, CommandError 코드, revision 증가 | A | 명령별 성공·실패 테스트 / 실패 시 문서·revision·히스토리 deep equal 불변 / node.remove가 연결 엣지를 ops에 포함 / 다중 op 트랜잭션 = entry 1개 |
 | T03-4 | History: undo/redo, redo 폐기, 라벨, 한도, 선택 복원 meta | A | fast-check 무작위 명령열(≥1,000회): undo 전체 = 초기, redo 전체 = 최종, 매 단계 구조 검사 통과 / 새 커밋 시 redo 폐기 / undo 후 revision 증가 |
 | T03-5 | 제스처·병합: begin/update/commit/cancel, coalesceKey 시간창(병합 시 패치 재계산) | A | 업데이트 100회 = entry 1 / cancel = base deep equal·entry 0 / 다른 대상·다른 명령 병합 안 됨 / 병합 entry undo 1회 = 첫 entry 이전 문서 / update마다 새 snapshot·committedRevision 불변 |
@@ -65,9 +77,9 @@ UI-002 이후는 UI-001 사용자 피드백 후 재정렬한다. 순서 자체�
 - React Flow는 뷰일 뿐, 진실 원천은 ProjectState. 이동/연결은 T03 명령으로.
 - 완료 조건: [ ] seed 그래프 렌더 [ ] 드래그 이동이 모델에 반영되고 Undo 가능(E2E) [ ] 포트 간 연결 생성·삭제, 잘못된 연결 거부 [ ] zoom/pan, fit [ ] 키보드로 노드 선택·삭제
 
-### UI-001-T05 작업 공간 레이아웃: Result/Structure Tab 전환 + 분할 — TODO
+### UI-001-T05 작업 공간 레이아웃: Result/Structure Tab 전환 + 분할 — 구현·시험 (Issue #31)
 - 연구: 재사용 — archive 05 §1(Blender Area/Editor 전환, TD Pane), 02의 View 설계. 신규: 분할 비율·전환 단축키 선례만.
-- 완료 조건: [ ] Result 기본 표시 [ ] Tab 키/버튼 전환 [ ] 좌우 분할 및 비율 조절 [ ] 전환·분할 후 선택·뷰포트 유지 [ ] 레이아웃 상태 local 저장(ASSUMPTION)
+- 완료 조건: [x] Result 기본 표시 [x] Tab 키/버튼 전환 [x] 좌우 분할 및 비율 조절 [x] 전환·분할 후 선택·뷰포트 유지(실제 EXE에서 zoom/pan 조작 후 세 보기 전환, Undo 불변) [x] 보기/분할 비율 local 저장(ASSUMPTION). 재시작 후 zoom/pan 복원은 포함하지 않는다. Issue #31: 198 unit/10 E2E, 실제 EXE 재시작 검증.
 
 ### UI-001-T06 Result View Mock 렌더러 — TODO
 - 2D Canvas 파티클 + 오디오 Mock 시각화(소리 없음 표기). ProjectState 파라미터로 구동. 결과 요소 → 생성 노드 ID 안정 매핑.

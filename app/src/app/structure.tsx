@@ -1,0 +1,61 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ReactFlow, Handle, Position, Controls, type Node, type NodeProps, type Connection } from '@xyflow/react'
+import '@xyflow/react/dist/style.css'
+import type { GraphNode, Project } from '../model/types.ts'
+import type { DocumentStore } from '../model/history.ts'
+import { analyzeExecution } from '../model/execution.ts'
+import { upstream } from './view.ts'
+import { transaction } from './editing.ts'
+type ModuleNode = Node<{ module: GraphNode }, 'module'>
+function Module({ data, selected }: NodeProps<ModuleNode>) {
+  return <div className={`module-node ${selected ? 'selected' : ''}`}><small>{data.module.kind} · Mock</small><strong>{data.module.label}</strong>
+    {data.module.ports.map((p, i) => <div key={p.id} className="port-row"><Handle id={p.id} type={p.direction === 'in' ? 'target' : 'source'} position={p.direction === 'in' ? Position.Left : Position.Right} style={{ top: 74 + i * 25 }} /><span>{p.label}</span><small>{p.domain}</small></div>)}
+  </div>
+}
+const nodeTypes = { module: Module }
+interface Props { project: Project; store: DocumentStore; selectedId: string | null; onSelect: (id: string) => void; onError: (message: string) => void }
+export function StructureView({ project, store, selectedId, onSelect, onError }: Props) {
+  const container = useRef<HTMLDivElement>(null), [ready, setReady] = useState(false)
+  useEffect(() => {
+    const el = container.current; if (!el) return
+    const measure = () => { if (el.clientWidth > 0 && el.clientHeight > 0) setReady(true) }
+    measure(); const observer = new ResizeObserver(measure); observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  const [replace, setReplace] = useState(false), [from, setFrom] = useState(''), [to, setTo] = useState('')
+  const related = useMemo(() => upstream(project, selectedId ?? ''), [project, selectedId])
+  const report = useMemo(() => analyzeExecution(project.composition), [project])
+  const nodes: ModuleNode[] = project.composition.nodeOrder.flatMap(id => {
+    const module = project.composition.nodes[id], position = project.layout.nodes[id]
+    return module && position ? [{ id, type: 'module' as const, position, data: { module }, selected: id === selectedId, className: related.nodeIds.includes(id) ? 'dependency-node' : '', width: 210 }] : []
+  })
+  const edges = project.composition.edgeOrder.flatMap(id => {
+    const e = project.composition.edges[id]
+    return e ? [{ id, source: e.source.nodeId, target: e.target.nodeId, sourceHandle: e.source.portId, targetHandle: e.target.portId, className: related.edgeIds.includes(id) ? 'dependency-edge' : '' }] : []
+  })
+  const dispatch = (ops: Parameters<typeof transaction>[0], label: string) => { const r = store.dispatch(transaction(ops, label)); if (!r.ok) onError(r.error.message) }
+  const connect = (c: Connection) => {
+    if (!c.sourceHandle || !c.targetHandle) return
+    dispatch([{ type: 'edge.connect', args: { edge: { id: `edge-${crypto.randomUUID()}`, source: { nodeId: c.source, portId: c.sourceHandle }, target: { nodeId: c.target, portId: c.targetHandle } }, replace } }], '연결 변경')
+  }
+  const endpoints = (direction: 'in' | 'out') => project.composition.nodeOrder.flatMap(id => project.composition.nodes[id]?.ports.filter(p => p.direction === direction).map(p => <option key={`${id}/${p.id}`} value={`${id}/${p.id}`}>{project.composition.nodes[id]?.label} · {p.label}</option>) ?? [])
+  return <section className="structure-view" aria-label="작품 구조"><div ref={container} className="structure-canvas" data-testid="structure-canvas" onPointerCancel={() => { if (store.getSnapshot().gesture) store.cancelGesture() }}>
+    {ready && <ReactFlow<ModuleNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.2} maxZoom={2.5} colorMode="dark" deleteKeyCode={null} onConnect={connect} onNodeClick={(_, n) => onSelect(n.id)}
+      onNodeDragStart={(_, n) => { onSelect(n.id); const r = store.beginGesture(`move-${n.id}`, '노드 이동'); if (!r.ok) onError(r.error.message) }}
+      onNodeDrag={(_, n) => { const r = store.updateGesture(transaction([{ type: 'node.move', args: { nodeId: n.id, ...n.position } }], '노드 이동')); if (!r.ok) onError(r.error.message) }}
+      onNodeDragStop={(_, n) => { const r = store.updateGesture(transaction([{ type: 'node.move', args: { nodeId: n.id, ...n.position } }], '노드 이동')); if (r.ok) store.commitGesture(); else onError(r.error.message) }}
+      onError={(code, message) => {
+        // Hidden views can briefly measure zero during responsive layout. They stay mounted
+        // to preserve the viewport; report sizing errors only for a visible structure panel.
+        if (code === '004' && container.current?.closest('[hidden]') && !container.current.closest('.floating')) return
+        onError(message)
+      }}><Controls showInteractive={false} /></ReactFlow>}
+    </div><details className="connection-editor"><summary>연결 편집 · 키보드 대안</summary><div className="control-row">
+      <label>출력<select aria-label="출력 포트" value={from} onChange={e => setFrom(e.target.value)}><option value="">선택</option>{endpoints('out')}</select></label>
+      <label>입력<select aria-label="입력 포트" value={to} onChange={e => setTo(e.target.value)}><option value="">선택</option>{endpoints('in')}</select></label>
+      <label className="check"><input type="checkbox" checked={replace} onChange={e => setReplace(e.target.checked)} />기존 연결 교체</label>
+      <button disabled={!from || !to} onClick={() => { const [source, sourceHandle] = from.split('/'), [target, targetHandle] = to.split('/'); if (source && sourceHandle && target && targetHandle) connect({ source, sourceHandle, target, targetHandle }) }}>연결</button>
+    </div><ul className="edge-list">{project.composition.edgeOrder.map(id => <li key={id}><span>{id}</span><button aria-label={`${id} 연결 해제`} onClick={() => dispatch([{ type: 'edge.disconnect', args: { edgeId: id } }], '연결 해제')}>해제</button></li>)}</ul></details>
+    <p className="structure-report">구조 판정(Mock): {report.ok ? report.executable ? '실행 가능한 구조' : '실행 차단 있음' : '문서 구조 오류'}{report.ok && report.edges.filter(e => e.status === 'blocked').map(e => <span key={e.edgeId}> · {e.edgeId}: {e.reasons.join(', ')}</span>)}</p>
+  </section>
+}

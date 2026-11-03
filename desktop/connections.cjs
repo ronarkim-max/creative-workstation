@@ -1,0 +1,273 @@
+'use strict';
+// CONNECT-001 provisional thin adapters (not the settled core engine). Node builtins only.
+// Nothing here mutates the document: the AI only proposes typed changes, and the
+// renderer's existing explicit-apply / Undo model stays in control.
+// Limitation: OSC is fire-and-forget UDP, so 'sent-unconfirmed' never means a receiver got it.
+const http = require('node:http');
+const dgram = require('node:dgram');
+const crypto = require('node:crypto');
+
+const LOOPBACK = '127.0.0.1';
+const AI = Object.freeze({ port: 11434, path: '/api/chat', model: 'qwen3:4b-instruct', timeoutMs: 90000, maxBytes: 256 * 1024 });
+const OSC_ADDRESS = '/cw/amount';
+const OSC_PORTS = Object.freeze({ max: 7400, touchdesigner: 7401 });
+const OSC_TIMEOUT_MS = 2000;
+const BLENDER = Object.freeze({ port: 7402, timeoutMs: 1500, maxBytes: 8192, object: 'CW_Probe' });
+
+const PROPOSAL_SCHEMA = {
+  type: 'object',
+  properties: {
+    summary: { type: 'string', maxLength: 1000 },
+    changes: {
+      type: 'array', minItems: 1, maxItems: 8,
+      items: {
+        type: 'object',
+        properties: { nodeId: { type: 'string' }, paramId: { type: 'string' }, value: { type: 'number' } },
+        required: ['nodeId', 'paramId', 'value'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['summary', 'changes'],
+  additionalProperties: false,
+};
+
+const SYSTEM_PROMPT = [
+  'You suggest numeric parameter values for a creative workstation document.',
+  'You may only change the parameters listed in the user message, identified by nodeId and paramId, and every value must stay within its min..max range.',
+  'You cannot run code, create or delete nodes, or change anything else; a human reviews your proposal and decides whether to apply it.',
+  'Propose 1 to 8 changes that best express the instruction, each parameter at most once.',
+  'Reply only with JSON matching the schema; summary is one short plain sentence describing the intent.',
+].join(' ');
+
+let aiBusy = false;
+
+// ---- validation helpers: reject bad input/output, never clamp ----
+const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isFiniteNumber = (v) => typeof v === 'number' && Number.isFinite(v);
+const targetKey = (nodeId, paramId) => JSON.stringify([nodeId, paramId]);
+
+function exactKeys(obj, keys, name) {
+  if (!isPlainObject(obj)) throw new TypeError(`${name} must be an object`);
+  for (const k of Object.keys(obj)) {
+    if (!keys.includes(k)) throw new TypeError(`${name} has unexpected field "${k.slice(0, 64)}"`);
+  }
+  for (const k of keys) if (!Object.hasOwn(obj, k)) throw new TypeError(`${name} is missing "${k}"`);
+}
+
+function boundedString(v, max, name) {
+  if (typeof v !== 'string' || v.trim() === '' || v.length > max) {
+    throw new TypeError(`${name} must be a non-empty string of at most ${max} characters`);
+  }
+  return v;
+}
+
+function unitValue(v, name) {
+  if (!isFiniteNumber(v) || v < 0 || v > 1) throw new RangeError(`${name} must be a finite number in [0, 1]`);
+  return v;
+}
+
+function validateAIRequest(input) {
+  exactKeys(input, ['instruction', 'parameters'], 'AI request');
+  const instruction = boundedString(input.instruction, 2000, 'instruction');
+  const list = input.parameters;
+  if (!Array.isArray(list) || list.length < 1 || list.length > 32) {
+    throw new RangeError('parameters must be an array of 1 to 32 entries');
+  }
+  const allowed = new Map();
+  const parameters = list.map((p, i) => {
+    const name = `parameters[${i}]`;
+    exactKeys(p, ['nodeId', 'paramId', 'label', 'base', 'min', 'max'], name);
+    const clean = {
+      nodeId: boundedString(p.nodeId, 128, `${name}.nodeId`),
+      paramId: boundedString(p.paramId, 128, `${name}.paramId`),
+      label: boundedString(p.label, 128, `${name}.label`),
+      base: p.base, min: p.min, max: p.max,
+    };
+    if (![p.base, p.min, p.max].every(isFiniteNumber) || !(p.min <= p.base && p.base <= p.max)) {
+      throw new RangeError(`${name} needs finite numbers with min <= base <= max`);
+    }
+    const key = targetKey(clean.nodeId, clean.paramId);
+    if (allowed.has(key)) throw new TypeError(`${name} duplicates another nodeId/paramId`);
+    allowed.set(key, clean);
+    return clean;
+  });
+  return { instruction, parameters, allowed };
+}
+
+function validateProposal(content, allowed) {
+  let out;
+  try { out = JSON.parse(content); } catch { throw new Error('Local AI proposal is not valid JSON'); }
+  exactKeys(out, ['summary', 'changes'], 'AI proposal');
+  if (typeof out.summary !== 'string' || out.summary.length > 1000) {
+    throw new TypeError('AI summary must be a string of at most 1000 characters');
+  }
+  if (!Array.isArray(out.changes) || out.changes.length < 1 || out.changes.length > 8) {
+    throw new RangeError('AI must propose 1 to 8 changes');
+  }
+  const seen = new Set();
+  const changes = out.changes.map((c, i) => {
+    exactKeys(c, ['nodeId', 'paramId', 'value'], `AI change ${i}`);
+    const key = typeof c.nodeId === 'string' && typeof c.paramId === 'string' ? targetKey(c.nodeId, c.paramId) : null;
+    const p = key && allowed.get(key);
+    if (!p) throw new Error(`AI change ${i} targets a parameter that was not offered`);
+    if (seen.has(key)) throw new Error(`AI change ${i} repeats a target`);
+    seen.add(key);
+    if (!isFiniteNumber(c.value) || c.value < p.min || c.value > p.max) {
+      throw new RangeError(`AI change ${i} value is outside ${p.min}..${p.max}`);
+    }
+    return { nodeId: p.nodeId, paramId: p.paramId, value: c.value };
+  });
+  return { summary: out.summary, changes };
+}
+
+// ---- local AI (Ollama on loopback, fixed model) ----
+function postLocalAI(body) {
+  const payload = Buffer.from(JSON.stringify(body), 'utf8');
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let timer;
+    let req;
+    const finish = (err, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (req) req.destroy();
+      if (err) reject(err); else resolve(value);
+    };
+    req = http.request({
+      host: LOOPBACK, port: AI.port, path: AI.path, method: 'POST',
+      agent: new http.Agent({ keepAlive: false }), // private agent: never an env-configured proxy
+      headers: { 'Content-Type': 'application/json', 'Content-Length': payload.length },
+    }, (res) => {
+      // Any non-200, including 3xx, is an error: redirects are never followed.
+      if (res.statusCode !== 200) return finish(new Error(`Local AI responded with HTTP ${res.statusCode}`));
+      const chunks = [];
+      let size = 0;
+      res.on('data', (chunk) => {
+        size += chunk.length;
+        if (size > AI.maxBytes) finish(new Error('Local AI response exceeded 256 KiB'));
+        else chunks.push(chunk);
+      });
+      res.on('end', () => {
+        let parsed;
+        try { parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return finish(new Error('Local AI response is not valid JSON')); }
+        finish(null, parsed);
+      });
+      res.on('error', finish);
+    });
+    timer = setTimeout(() => finish(new Error('Local AI timed out after 90 s')), AI.timeoutMs);
+    req.on('error', (err) => finish(new Error(`Local AI unavailable: ${err.message}`)));
+    req.end(payload);
+  });
+}
+
+async function askLocalAI(input) {
+  if (aiBusy) throw new Error('A local AI request is already running');
+  aiBusy = true;
+  try {
+    const { instruction, parameters, allowed } = validateAIRequest(input);
+    const reply = await postLocalAI({
+      model: AI.model, stream: false, format: PROPOSAL_SCHEMA, keep_alive: '2m',
+      options: { temperature: 0, num_predict: 1024 },
+      messages: [
+        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'user', content: JSON.stringify({ instruction, parameters }) },
+      ],
+    });
+    const content = isPlainObject(reply) && isPlainObject(reply.message) ? reply.message.content : undefined;
+    if (typeof content !== 'string') throw new Error('Local AI reply has no message content');
+    return { model: AI.model, ...validateProposal(content, allowed) };
+  } finally {
+    aiBusy = false;
+  }
+}
+
+// ---- UDP: one short-lived socket per call, closed on every path ----
+function udpExchange(timeoutMs, timeoutMessage, run) {
+  return new Promise((resolve, reject) => {
+    const socket = dgram.createSocket('udp4');
+    let settled = false;
+    const finish = (err, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { socket.close(); } catch { /* already closed */ }
+      if (err) reject(err); else resolve(value);
+    };
+    const timer = setTimeout(() => finish(new Error(timeoutMessage)), timeoutMs);
+    socket.on('error', finish);
+    try { run(socket, finish); } catch (err) { finish(err); }
+  });
+}
+
+function oscString(text) {
+  const bytes = Buffer.from(`${text}\0`, 'ascii');
+  return Buffer.concat([bytes, Buffer.alloc((4 - (bytes.length % 4)) % 4)]);
+}
+
+function encodeOsc(address, value) {
+  if (address !== OSC_ADDRESS) throw new TypeError(`Only the OSC address ${OSC_ADDRESS} is allowed`);
+  unitValue(value, 'OSC value');
+  const arg = Buffer.alloc(4);
+  arg.writeFloatBE(value, 0);
+  return Buffer.concat([oscString(address), oscString(',f'), arg]);
+}
+
+async function sendOsc(input) {
+  exactKeys(input, ['target', 'value'], 'OSC request');
+  const { target, value } = input;
+  if (typeof target !== 'string' || !Object.hasOwn(OSC_PORTS, target)) {
+    throw new TypeError('target must be "max" or "touchdesigner"');
+  }
+  const packet = encodeOsc(OSC_ADDRESS, value);
+  return udpExchange(OSC_TIMEOUT_MS, `OSC send to ${target} timed out`, (socket, finish) => {
+    // The callback only means the OS accepted the datagram, not that anyone is listening.
+    socket.send(packet, OSC_PORTS[target], LOOPBACK, (err) => finish(err, { status: 'sent-unconfirmed', target, value }));
+  });
+}
+
+async function blenderRequest(input) {
+  const action = isPlainObject(input) ? input.action : undefined;
+  if (action !== 'inspect' && action !== 'set') throw new TypeError('action must be "inspect" or "set"');
+  exactKeys(input, action === 'set' ? ['action', 'value'] : ['action'], 'Blender request');
+  const requestId = crypto.randomUUID();
+  const message = action === 'set' ? { requestId, action, value: unitValue(input.value, 'value') } : { requestId, action };
+  const packet = Buffer.from(JSON.stringify(message), 'utf8');
+  return udpExchange(BLENDER.timeoutMs, 'Blender bridge did not reply within 1500 ms', (socket, finish) => {
+    socket.on('message', (buf, from) => {
+      // Ignore anything that is not our bridge answering this exact request.
+      if (from.address !== LOOPBACK || from.port !== BLENDER.port || buf.length > BLENDER.maxBytes) return;
+      let reply;
+      try { reply = JSON.parse(buf.toString('utf8')); } catch { return; }
+      if (!isPlainObject(reply) || reply.requestId !== requestId) return;
+      try {
+        if (reply.ok !== true) {
+          const reason = typeof reply.error === 'string' ? reply.error.slice(0, 200) : 'unknown error';
+          throw new Error(`Blender bridge refused: ${reason}`);
+        }
+        exactKeys(reply, ['requestId', 'ok', 'object', 'value'], 'Blender reply');
+        if (reply.object !== BLENDER.object) throw new Error('Blender reply names an unexpected object');
+        unitValue(reply.value, 'Blender reply value');
+        if (action === 'set' && reply.value !== message.value) throw new Error('Blender reported a different value than requested');
+        finish(null, { status: 'confirmed', object: reply.object, value: reply.value });
+      } catch (err) {
+        finish(err);
+      }
+    });
+    socket.bind(0, LOOPBACK, () => {
+      try { socket.send(packet, BLENDER.port, LOOPBACK, (err) => { if (err) finish(err); }); } catch (err) { finish(err); }
+    });
+  });
+}
+
+module.exports = { askLocalAI, sendOsc, blenderRequest, encodeOsc };
+
+if (require.main === module) {
+  // Self-check: node desktop/connections.cjs
+  const assert = require('node:assert');
+  assert.strictEqual(encodeOsc('/cw/amount', 0.5).toString('hex'), '2f63772f616d6f756e7400002c6600003f000000');
+  assert.throws(() => encodeOsc('/cw/other', 0.5));
+  assert.throws(() => encodeOsc('/cw/amount', 1.5));
+  console.log('connections.cjs self-check ok');
+}
