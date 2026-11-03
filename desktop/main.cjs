@@ -67,15 +67,31 @@ app.on('web-contents-created', (_event, contents) => {
 let mainWindow = null;
 
 // file: origins are opaque, so require this exact window, its top frame, and entry file.
+function assertTrustedFrame(event) {
+  if (!mainWindow || event.sender !== mainWindow.webContents || !event.senderFrame ||
+      event.senderFrame !== event.sender.mainFrame || event.senderFrame.url !== pathToFileURL(INDEX).href) {
+    throw new Error('허용되지 않은 연결 요청입니다.');
+  }
+}
+
 for (const [channel, method] of [['cw:local-ai', 'askLocalAI'], ['cw:osc', 'sendOsc'], ['cw:motion', 'streamMotion'], ['cw:blender', 'blenderRequest']]) {
   ipcMain.handle(channel, (event, payload) => {
-    if (!mainWindow || event.sender !== mainWindow.webContents || !event.senderFrame ||
-        event.senderFrame !== event.sender.mainFrame || event.senderFrame.url !== pathToFileURL(INDEX).href) {
-      throw new Error('허용되지 않은 연결 요청입니다.');
-    }
+    assertTrustedFrame(event);
     return connections[method](payload);
   });
 }
+
+// TD -> us live link: start/stop are request/response IPC; each value then arrives as a push
+// (cw:td-value) rather than a reply, since values keep coming after start() has already resolved.
+ipcMain.handle('cw:td-link-start', (event) => {
+  assertTrustedFrame(event);
+  const sender = event.sender;
+  return connections.startTdLink((value) => { if (!sender.isDestroyed()) sender.send('cw:td-value', value); });
+});
+ipcMain.handle('cw:td-link-stop', (event) => {
+  assertTrustedFrame(event);
+  return connections.stopTdLink();
+});
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -120,7 +136,7 @@ if (!app.requestSingleInstanceLock()) {
     mainWindow.focus();
   });
 
-  app.on('will-quit', () => connections.closeMotionStream());
+  app.on('will-quit', () => { connections.closeMotionStream(); connections.stopTdLink(); });
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();

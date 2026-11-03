@@ -21,7 +21,16 @@
 `touchdesigner_setup.py`를 새 전용 프로젝트에서 실행하면 `/cw_probe/motion` CHOP에 값이 들어오고, `/cw_probe/spin`(Speed CHOP)이 그 값을 시간에 따라 더해 회전량처럼 쓸 수 있다. 내 네트워크 어디서든 `op('/cw_probe/motion')['motion']`로 가져다 쓰면 된다.
 
 - **주의**: 저장소의 `creative_workstation.toe`는 예전(`/cw/amount`만) 예제다. 움직임 받기는 스크립트로 새로 만든 프로젝트에서 쓴다.
-- **검증 범위**: 앱→데스크톱 연결 다리→UDP 127.0.0.1:7401까지 실제 바이트 수신을 자동 시험으로 확인했고, TD 콜백의 값 걸러내기 로직은 가짜 TD로 확인했다. **실제 TouchDesigner 안에서 이 스크립트를 실행해 본 적은 아직 없다**(Speed CHOP 연결 포함).
+- **검증 범위**: 앱→데스크톱 연결 다리→UDP 127.0.0.1:7401까지 실제 바이트 수신을 자동 시험으로 확인했고, TD 콜백의 값 걸러내기 로직은 가짜 TD로 확인했다. **사용자가 실제 Windows TouchDesigner에서 직접 확인함**(2026-11-03): 앱에서 세기를 조절하면 `/cw_probe/motion`의 값이 실시간으로 바뀌는 것을 눈으로 확인했다.
+
+### 양방향으로 잇기: 우리 쪽 ↔ TouchDesigner 쪽이 서로 따라가기 (2026-11-03)
+
+앱의 "외부 연결" 패널에서 **잇기 시작**을 누르면, 두 방향이 동시에 돈다.
+
+- **우리 → TD**: Mapper의 Amount 값이 바뀔 때마다 `/cw/amount` float가 초당 최대 20번으로 눌러서 `127.0.0.1:7401`로 간다(값 0..1).
+- **TD → 우리**: `/cw_probe`의 `from_td` CHOP(`value0`, 0..1)을 TouchDesigner 안에서 직접 바꾸면, `send_from_td`(Chop Execute DAT)가 `/cw/amount`를 `127.0.0.1:7411`로 보내고, 앱이 그 값을 받아 Mapper Amount에 바로 적용한다(결과 화면의 입자 속도가 바뀐다).
+- **고리 방지**: TD에서 받은 값을 적용하는 바로 다음 한 번은 다시 내보내지 않는다. 또한 TD 쪽 받는 자리(`amount`)와 보내는 자리(`from_td`)가 서로 다른 CHOP이라, 설계상 받은 값을 그대로 다시 쏘지 않으므로 둘 다 켜 놓아도 끝없이 되지 않는다.
+- **검증 범위**: 고리 방지·초당 제한 로직은 순수 단위 시험(`app/src/loop/td-link.test.ts`)으로, UDP 7411 수신·주소·바이트 검증은 데스크톱 단위 시험(`desktop/connections.test.cjs`)으로, 전체 흐름(끄면 못 켬·켜면 보냄·받으면 적용하고 안 돌려보냄·끄면 멈춤)은 가짜 연결 다리로 Playwright e2e 시험(`app/e2e/loop.spec.ts`)으로 확인했다. **ASSUMPTION — 아직 확인 못함**: `send_from_td`(Chop Execute DAT)의 "Value Change" 콜백이 실제 TouchDesigner에서 `from_td.value0`를 드래그했을 때 정말로 `onValueChange`를 부르는지는 이 샌드박스에서 TD 자체를 못 띄워서 확인할 수 없다. 사용자가 실제 TD에서 `from_td`의 값을 바꿔보고, `op('/cw_probe/send_from_td')`를 열어 "Value Change"가 켜져 있는지, 값이 바뀔 때 앱의 "외부 연결" 패널 메시지가 "TouchDesigner에서 받음 · …"로 바뀌는지 확인해야 한다.
 
 ## Blender 5.2
 

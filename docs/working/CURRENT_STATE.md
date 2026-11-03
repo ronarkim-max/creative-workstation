@@ -1,5 +1,14 @@
 # CURRENT STATE — 반드시 유지하는 단일 상태 파일
 
+## 최신 — 2026-11-03 외부 연결 앞당김 2단계: TouchDesigner와 양방향으로 잇기 (Claude, `claude/loop-b`)
+- 사용자 지시: "터디를 좀더 제대로 연결해가지고 우리 프로그램에서 터디를 조작할 수 있게. 우리가 프로그램에서 조작을 하면은 터디 안에 있는 값이 바뀌고 터디 안에 있는 값이 바뀌면은 우리 프로그램 안에 있는 저 비주얼이 변하게." 1단계(우리→TD 모션 내보내기, 위 항목)에 이어 **양방향**으로 확장.
+- 구현(IMPLEMENTED/TESTED, 클라우드): "외부 연결" 패널의 **잇기 시작/잇기 멈추기**. 켜면 Mapper Amount가 바뀔 때마다 `/cw/amount` float를 초당 최대 20번으로 눌러서 `127.0.0.1:7401`로 보내고, 동시에 `127.0.0.1:7411`에서 받는 `/cw/amount` float를 Mapper Amount에 바로 적용(결과 화면 입자 속도 반영, Undo 목록엔 '시스템' 변경으로 구분 기록). 받은 값을 적용한 바로 다음 한 번은 다시 내보내지 않아 고리를 막는다(TD 쪽도 받는 자리 `amount`와 보내는 자리 `from_td`를 분리해 둬 이중으로 방지).
+- 코드: `app/src/loop/td-link.ts`(순수 고리 방지+초당 제한 클래스 `TdLinkState`, 단위시험 4개), `app/src/app/external-panel.tsx`(잇기 토글·양방향 UI), `app/src/app/editing.ts`(`systemTransaction` — 외부 기원 변경을 'system'으로 구분), `desktop/connections.cjs`(`startTdLink`/`stopTdLink`: 포트 7411 UDP 수신, OSC 디코드·주소·발신지·범위 검증, 실제 바인드 완료까지 기다리는 Promise), `main.cjs`/`preload.cjs`(IPC `cw:td-link-start/stop`, 값 수신 시 `cw:td-value` 푸시, 기존 창·프레임 검사 그대로, 종료 시 자동 닫음), `integrations/touchdesigner_setup.py`(`from_td` CHOP + `send_from_td`(Chop Execute DAT)로 `/cw/amount`를 7411로 전송).
+- 검증: 타입 · 린트(새 경고 0) · 단위 377(+4, `td-link.test.ts`: 고리 방지 1회만 건너뜀·초당 20회 제한·여러 번 받아도 1회만 건너뜀·reset) · build · 브라우저 e2e 30(+1, 가짜 연결 다리로 "연결 다리 없으면 비활성 → 켜면 바로 한 번 나감 → 우리 값 바뀌면 나감 → 받으면 적용되지만 안 돌려보냄 → 끄면 안 나가고 안 받음" 전체 확인) · 데스크톱 10(+2, **실제 UDP 127.0.0.1:7411에서 바이트 수신, 잘못된 주소/발신지/범위 거부, 멈추면 실제 포트 닫힘 확인**) · TD 쪽 OSC 인코더·값 걸러내기 로직은 독립 Python AST 검증으로 Node.js 구현과 바이트 단위 일치 확인.
+- 고친 결함: `startTdLink`가 OS 바인드 완료 전에 "듣는 중"이라고 응답해, 켜자마자 온 값이 조용히 버려지던 경쟁 상태(단위 시험이 발견) → 실제 바인드 콜백 안에서만 응답하도록 수정(기존 `blenderRequest`와 같은 패턴).
+- **안 된 것(정직)**: `send_from_td`(Chop Execute DAT)의 "Value Change" 콜백이 실제 TouchDesigner에서 `from_td.value0`를 드래그했을 때 정말 `onValueChange`를 부르는지는 **확인 못 함**(ASSUMPTION — 이 작업 공간에 TD가 없어 TD 고유 API까지는 검증 불가). Windows 실행본 재패키징 안 함.
+- 사용자 다음 행동: Windows에서 `claude/loop-b` 재패키징 → TD 새 프로젝트에서 `touchdesigner_setup.py` 실행 → 앱 "외부 연결" 패널에서 "잇기 시작" → Mapper Amount를 바꿔 TD의 `amount` CHOP이 따라가는지, TD에서 `from_td`의 `value0`를 바꿔 앱의 "외부 연결" 메시지와 결과 화면이 따라가는지 확인.
+
 ## 최신 — 2026-11-03 외부 연결 앞당김 1단계: 꽂은 움직임 → TouchDesigner 실시간 (Claude, `claude/loop-b`)
 - 사용자 판단: "내 프로그램은 다른 프로그램에 연결해야 뭔가 만들 수 있다 → 연결부터." Claude 권고(사용자 수용 "가장 좋은 방법으로"): 연결을 앞당기되 이번엔 **우리 → 외부로 내보내기**만. 외부 작품 구조 불러오기는 별도 구상(D2) 후. 순서 TouchDesigner → Blender → Max. 근거: TD가 연속 값 받기에 가장 맞고 받는 쪽이 이미 있음.
 - 구현(IMPLEMENTED/TESTED, 클라우드): "꽂힌 것" 패널의 **TouchDesigner로 계속 보내기** 켜기/끄기. 첫 3D 물체의 속도 배율(꽂은 움직임 합, 1=원래 속도·0=멈춤, 결과 화면과 같은 값)을 OSC `/cw/motion` float로 127.0.0.1:7401에 초당 약 30번. 앞 전송이 안 끝났으면 그 프레임은 건너뜀(쌓지 않음), 실패하면 자동 재시도 없이 멈추고 이유 표시, 상한 16(자르면 표시), 꽂은 것을 다 빼면 저절로 멈춤, 결과 화면이 보일 때만 보냄. 브라우저(연결 다리 없음)에서는 비활성 + 이유 표시.

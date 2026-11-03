@@ -5,6 +5,11 @@ export interface CreativeConnections {
   sendOsc(input: { target: 'max' | 'touchdesigner'; value: number }): Promise<{ status: 'sent-unconfirmed'; target: string; value: number }>
   /** 움직임 실시간 내보내기(OSC /cw/motion). 옛 실행본에는 없을 수 있다. */
   streamMotion?(input: { target: 'touchdesigner'; value: number }): Promise<{ status: 'streamed-unconfirmed'; target: string; value: number }>
+  /** TouchDesigner와 실시간으로 잇기(2026-11-03). 옛 실행본에는 없을 수 있다. */
+  startTdLink?(): Promise<{ status: 'listening' | 'already-listening'; port: number }>
+  stopTdLink?(): Promise<{ status: 'stopped' | 'not-listening' }>
+  /** TD가 보낸 값(0..1)이 올 때마다 부른다. 구독 해제 함수를 돌려준다. */
+  onTdValue?(callback: (value: number) => void): () => void
   blenderRequest(input: { action: 'inspect' | 'set'; value?: number }): Promise<{ status: 'confirmed'; object: string; value: number }>
 }
 declare global { interface Window { creativeConnections?: CreativeConnections } }

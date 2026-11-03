@@ -15,6 +15,13 @@ const OSC_ADDRESS = '/cw/amount';
 const OSC_MOTION_ADDRESS = '/cw/motion';
 const MOTION_MAX = 16;
 const OSC_PORTS = Object.freeze({ max: 7400, touchdesigner: 7401 });
+// Live two-way link with TouchDesigner (2026-11-03): a value the user turns in our app (node-mapper
+// Amount) streams out to TD's 'amount' display; a value the user turns in TD (a separate 'from_td'
+// control, not an echo of what we sent) streams back in and drives our own Mapper Amount / MOCK visual.
+// We listen on our OWN port so this never collides with the outgoing port TD listens on (7401).
+const TD_LINK_PORT = 7411;
+const TD_LINK_ADDRESS = '/cw/amount';
+const TD_LINK_MAX_BYTES = 256;
 const OSC_TIMEOUT_MS = 2000;
 const BLENDER = Object.freeze({ port: 7402, timeoutMs: 1500, maxBytes: 8192, object: 'CW_Probe' });
 
@@ -299,7 +306,59 @@ async function blenderRequest(input) {
   });
 }
 
-module.exports = { askLocalAI, sendOsc, streamMotion, closeMotionStream, blenderRequest, encodeOsc };
+// ---- TD -> us: a long-lived listening socket, opened/closed by explicit start/stop (never implicit) ----
+let tdLinkSocket = null;
+
+function decodeOscFloat(buf, expectedAddress) {
+  // Minimal, address-pinned OSC decode: exactly one float arg at the expected address, nothing else accepted.
+  const readPadded = (offset) => {
+    let end = buf.indexOf(0, offset);
+    if (end < 0) return null;
+    const str = buf.toString('ascii', offset, end);
+    const next = offset + Math.ceil((end - offset + 1) / 4) * 4;
+    return next <= buf.length ? { str, next } : null;
+  };
+  const a = readPadded(0);
+  if (!a || a.str !== expectedAddress) return null;
+  const t = readPadded(a.next);
+  if (!t || t.str !== ',f') return null;
+  if (t.next + 4 !== buf.length) return null;
+  const value = buf.readFloatBE(t.next);
+  return isFiniteNumber(value) && value >= 0 && value <= 1 ? value : null;
+}
+
+/**
+ * Starts listening on our own loopback port for values TD sends us. onValue(number) fires for every
+ * valid, in-range packet; anything else (wrong address/port/sender/size/NaN/out-of-range) is silently
+ * dropped, matching the Blender/Max adapters' "ignore anything not exactly ours" rule.
+ */
+function startTdLink(onValue) {
+  if (tdLinkSocket) return Promise.resolve({ status: 'already-listening', port: TD_LINK_PORT });
+  const socket = dgram.createSocket('udp4');
+  socket.on('message', (buf, from) => {
+    if (from.address !== LOOPBACK || buf.length > TD_LINK_MAX_BYTES) return;
+    const value = decodeOscFloat(buf, TD_LINK_ADDRESS);
+    if (value !== null) onValue(value);
+  });
+  // A runtime error after a successful bind (rare) just ends the stream quietly; the renderer finds out
+  // the next time it tries to use the link, same passive handling as the outgoing motion socket.
+  socket.on('error', () => { try { socket.close(); } catch { /* already closed */ } if (tdLinkSocket === socket) tdLinkSocket = null; });
+  // Wait for the actual OS-level bind before reporting 'listening': a packet sent before bind completes
+  // is silently lost (nothing is listening on the port yet), not queued.
+  return new Promise((resolve, reject) => {
+    socket.once('error', (err) => reject(new Error(`TouchDesigner 받기(포트 ${TD_LINK_PORT})를 열 수 없습니다: ${err.message}`)));
+    socket.bind(TD_LINK_PORT, LOOPBACK, () => { tdLinkSocket = socket; resolve({ status: 'listening', port: TD_LINK_PORT }); });
+  });
+}
+
+function stopTdLink() {
+  if (!tdLinkSocket) return { status: 'not-listening' };
+  try { tdLinkSocket.close(); } catch { /* already closed */ }
+  tdLinkSocket = null;
+  return { status: 'stopped' };
+}
+
+module.exports = { askLocalAI, sendOsc, streamMotion, closeMotionStream, startTdLink, stopTdLink, blenderRequest, encodeOsc, decodeOscFloat };
 
 if (require.main === module) {
   // Self-check: node desktop/connections.cjs

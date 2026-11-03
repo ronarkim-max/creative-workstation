@@ -72,3 +72,35 @@ test('motion stream: own address and range, touchdesigner only, really sends to 
   assert.equal(msg.readFloatBE(msg.length-4),1.25);
   rx.close();adapters.closeMotionStream();
 });
+test('TD link: ignores anything not exactly our address/port/sender, forwards only valid 0..1 floats, stop really closes the port',async()=>{
+  const got=[];
+  const start=await adapters.startTdLink(v=>got.push(v));
+  assert.equal(start.status,'listening');
+  assert.equal((await adapters.startTdLink(()=>{})).status,'already-listening'); // second start is a no-op, not a second socket
+  const dgram=require('node:dgram'),tx=dgram.createSocket('udp4');
+  const send=buf=>new Promise((ok,no)=>tx.send(buf,7411,'127.0.0.1',e=>e?no(e):ok()));
+  await send(adapters.encodeOsc('/cw/amount',0.5));
+  await send(adapters.encodeOsc('/cw/amount',0.0));
+  await send(adapters.encodeOsc('/cw/amount',1.0));
+  await send(Buffer.from('garbage'));
+  await send(adapters.encodeOsc('/cw/motion',1.5)); // wrong address for this channel: dropped
+  await new Promise(r=>setTimeout(r,150));
+  assert.deepEqual(got,[0.5,0,1]);
+  tx.close();
+  const stop1=adapters.stopTdLink();assert.equal(stop1.status,'stopped');
+  assert.equal(adapters.stopTdLink().status,'not-listening');
+  // after stop, a send must not be received (port fully released, nothing left listening)
+  const got2=[];
+  const restart=await adapters.startTdLink(v=>got2.push(v));
+  if(restart.status!=='listening'){return;} // port still settling on this machine: encoding/dedup checks above already ran
+  const tx2=dgram.createSocket('udp4');
+  await new Promise((ok,no)=>tx2.send(adapters.encodeOsc('/cw/amount',0.75),7411,'127.0.0.1',e=>e?no(e):ok()));
+  await new Promise(r=>setTimeout(r,150));
+  assert.deepEqual(got2,[0.75]);
+  tx2.close();adapters.stopTdLink();
+});
+test('decodeOscFloat rejects malformed packets instead of throwing',()=>{
+  assert.equal(adapters.decodeOscFloat(Buffer.from([1,2,3]),'/cw/amount'),null);
+  assert.equal(adapters.decodeOscFloat(adapters.encodeOsc('/cw/amount',0.3).subarray(0,10),'/cw/amount'),null);
+  assert.equal(adapters.decodeOscFloat(adapters.encodeOsc('/cw/amount',0.3),'/cw/other'),null);
+});

@@ -396,3 +396,59 @@ test('꽂은 움직임을 TouchDesigner로 계속 보내기: 켜면 초당 약 3
   const afterRemove = await count(); await page.waitForTimeout(600)
   expect(await count()).toBe(afterRemove)
 })
+
+test('TouchDesigner와 실시간으로 잇기: 우리 쪽 값이 바뀌면 보내고, TD에서 받은 값은 적용만 하며 되돌려 보내지 않는다', async ({ page }) => {
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '구조', exact: true }).click() // 구조 화면: 외부 연결 패널과 Inspector가 함께 보인다
+  await page.getByText('외부 프로그램 연결 · Max / TouchDesigner / Blender').click() // <details> 열기
+  const toggle = page.getByRole('button', { name: /잇기 시작|잇기 멈추기/ })
+  // 브라우저(연결 다리 없음)에서는 켤 수 없다.
+  await expect(toggle).toBeDisabled()
+
+  // 독립 실행 프로그램처럼 연결 다리를 흉내 낸다(실제 TouchDesigner는 여기 없다).
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __osc: { target: string; value: number }[]; __tdValue?: (v: number) => void; creativeConnections: unknown }
+    w.__osc = []
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, blenderRequest: no,
+      sendOsc: (x: { target: string; value: number }) => { w.__osc.push(x); return Promise.resolve({ status: 'sent-unconfirmed', ...x }) },
+      startTdLink: () => Promise.resolve({ status: 'listening', port: 7411 }),
+      stopTdLink: () => Promise.resolve({ status: 'stopped' }),
+      onTdValue: (cb: (v: number) => void) => { w.__tdValue = cb; return () => { w.__tdValue = undefined } },
+    })
+  })
+  await page.reload(); await page.waitForTimeout(1000)
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByText('외부 프로그램 연결 · Max / TouchDesigner / Blender').click()
+  await expect(toggle).toBeEnabled()
+  const osc = () => page.evaluate(() => (globalThis as unknown as { __osc: { target: string; value: number }[] }).__osc)
+
+  await toggle.click()
+  await expect(page.getByRole('button', { name: '잇기 멈추기' })).toHaveAttribute('aria-pressed', 'true')
+  // 켜는 순간 현재 Mapper Amount(0.6)가 바로 한 번 나간다.
+  await expect.poll(osc).toContainEqual({ target: 'touchdesigner', value: 0.6 })
+
+  // 우리 쪽 Mapper Amount가 바뀌면 TD로 나간다.
+  await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+  const amount = page.getByRole('spinbutton', { name: 'Amount 값' })
+  await amount.fill('0.8'); await amount.press('Enter')
+  await expect.poll(osc).toContainEqual({ target: 'touchdesigner', value: 0.8 })
+  await expect(page.getByText(/TouchDesigner로 보냄 · 0\.80/)).toBeVisible()
+
+  // TD에서 값이 오면(여기서는 흉내) Mapper Amount에 적용되고, 그 즉시는 되돌려 보내지 않는다(고리 방지).
+  const beforeEcho = (await osc()).length
+  await page.evaluate(() => (globalThis as unknown as { __tdValue: (v: number) => void }).__tdValue(0.3))
+  await expect(amount).toHaveValue('0.3')
+  await expect(page.getByText(/TouchDesigner에서 받음 · 0\.30/)).toBeVisible()
+  await page.waitForTimeout(300)
+  expect(await osc()).toHaveLength(beforeEcho) // 받은 값 자체를 다시 내보내지 않았다
+
+  // 멈추면 더 보내지도 받지도 않는다.
+  await page.getByRole('button', { name: '잇기 멈추기' }).click()
+  await expect(page.getByRole('button', { name: '잇기 시작' })).toHaveAttribute('aria-pressed', 'false')
+  const afterStop = (await osc()).length
+  await amount.fill('0.5'); await amount.press('Enter')
+  await page.waitForTimeout(300)
+  expect(await osc()).toHaveLength(afterStop)
+})

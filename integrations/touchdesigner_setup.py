@@ -8,6 +8,14 @@ Receives on 127.0.0.1:7401 (OSC):
               anywhere in your network. 'spin' (Speed CHOP) adds it up over time: +1 per second at the
               shape's own speed. Multiply by 288 for degrees if you want the Mock cube's 0.8 rev/s.
 Anything else is ignored.
+
+Sends to 127.0.0.1:7411 whenever you change 'from_td' (CHOP 'from_td', value0, 0..1):   [2026-11-03]
+  the app's Mapper Amount follows it live (if "TouchDesigner와 실시간으로 잇기" is on in the app),
+  which changes the particle speed on screen. This is a SEPARATE control from 'amount' above:
+  changing 'amount' (received from the app) never sends anything back, so turning both on cannot loop.
+  ASSUMPTION: the 'send_from_td' CHOP Execute DAT's value-change callback option/signature could not be
+  run inside this sandbox — if it does not fire when you drag from_td's value0 in TouchDesigner's own
+  Parameters pane, open send_from_td, check its "Value Change" toggle is on, and tell Claude what you see.
 """
 if op('/cw_probe') is not None:
     raise RuntimeError('Existing /cw_probe protected; open a new project for this example.')
@@ -45,7 +53,56 @@ def onReceiveOSC(dat, rowIndex, message, byteData, timeStamp, address, args, pee
 '''
 receiver.par.callbacks = callbacks
 receiver.par.active = True
-for index, child in enumerate([receiver, callbacks, value, motion, speed, color]):
+
+# 우리 → TD는 위에서 끝. 아래는 TD → 우리: from_td를 직접 바꾸면 127.0.0.1:7411로 /cw/amount가 간다.
+from_td = base.create(constantCHOP, 'from_td')
+from_td.par.name0 = 'amount'
+from_td.par.value0 = 0.5
+sender = base.create(chopexecDAT, 'send_from_td')
+sender.par.chop = from_td
+sender.par.valuechange = True
+send_callbacks = base.create(textDAT, 'send_callbacks')
+send_callbacks.text = '''import socket, struct, math
+
+_sock = None
+
+def _osc_string(s):
+    b = s.encode("ascii") + b"\\0"
+    pad = (4 - len(b) % 4) % 4
+    return b + b"\\0" * pad
+
+def _osc_float(address, value):
+    return _osc_string(address) + _osc_string(",f") + struct.pack(">f", value)
+
+def onValueChange(channel, sampleIndex, val, prev):
+    global _sock
+    if not math.isfinite(val) or not 0 <= val <= 1:
+        return
+    if _sock is None:
+        _sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    _sock.sendto(_osc_float("/cw/amount", float(val)), ("127.0.0.1", 7411))
+
+def onOffToOn(channel, sampleIndex, val, prev):
+    return
+
+def onWhileOn(channel, sampleIndex, val, prev):
+    return
+
+def onOnToOff(channel, sampleIndex, val, prev):
+    return
+
+def onValueStart(channel, sampleIndex, val):
+    return
+
+def whileValueBelowZero(channel, sampleIndex, val, prev):
+    return
+
+def valueStartNegative(channel, sampleIndex, val):
+    return
+'''
+sender.par.callbacks = send_callbacks
+
+for index, child in enumerate([receiver, callbacks, value, motion, speed, color, from_td, sender, send_callbacks]):
     child.nodeX = index * 220
     child.nodeY = 0
-ui.status = 'Creative Workstation: localhost OSC 7401 ready in /cw_probe (/cw/amount, /cw/motion)'
+ui.status = 'Creative Workstation: localhost OSC 7401 ready in /cw_probe (/cw/amount, /cw/motion); from_td sends to 7411'

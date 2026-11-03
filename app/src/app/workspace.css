@@ -355,3 +355,6 @@ html,body,#root { height:100%; overflow:hidden; }
 .stream-control { display:flex; flex-direction:column; gap:4px; background:rgba(14,17,23,.9); padding:6px 8px; border-radius:6px; }
 .stream-control button[aria-pressed="true"] { border-color:#ffc478; color:#ffdcae; }
 .stream-control.failed small { color:#ff9b8f; }
+
+/* TouchDesigner와 실시간으로 잇기 */
+.td-link button[aria-pressed="true"] { border-color:#ffc478; color:#ffdcae; }
