@@ -6,10 +6,10 @@
     16,
     6
   ],
-  "verified_saved_count": 10,
-  "total_bytes": 2659314,
-  "unique_sha256_count": 10,
-  "missing_reason": "read_thread exposed only these 10 attachments, including on repeated retrieval. Other filenames and bytes unavailable. /mnt/data absent on this Windows host.",
+  "verified_saved_count": 22,
+  "total_bytes": 6723346,
+  "unique_sha256_count": 22,
+  "missing_reason": null,
   "images": [
     {
       "filename": "스크린샷 2026-11-03 174313.png",
@@ -57,6 +57,18 @@
       "git_blob_sha": "7d4584f00099d1a9a58b29c27692751cfb26c79b",
       "status": "USER-SUPPLIED REFERENCES",
       "visual_inspection": "viewed individually",
+      "modified": false
+    },
+    {
+      "filename": "스크린샷 2026-11-03 174435.png",
+      "path": "originals/스크린샷 2026-11-03 174435.png",
+      "bytes": 278586,
+      "width": 480,
+      "height": 462,
+      "sha256": "c3198fc1bb234454f956f6540f12d064497e027605cc61b52616a07c6652e3e2",
+      "git_blob_sha": "9a37fcbbf8884bc534fff39aa2d15b4852503ea4",
+      "status": "USER-SUPPLIED REFERENCES",
+      "visual_inspection": "Prior observations in RECOVERY_12.md; this recovery verifies bytes, not design.",
       "modified": false
     },
     {
@@ -108,6 +120,138 @@
       "modified": false
     },
     {
+      "filename": "스크린샷 2026-11-03 174547.png",
+      "path": "originals/스크린샷 2026-11-03 174547.png",
+      "bytes": 327447,
+      "width": 482,
+      "height": 556,
+      "sha256": "e5d4168dda0660f28caf65f1d6e50f84e430ecf256e91698ed44b9cabd116799",
+      "git_blob_sha": "9da8a1f303e65692b3ace5f41de9f2e624099f14",
+      "status": "USER-SUPPLIED REFERENCES",
+      "visual_inspection": "Prior observations in RECOVERY_12.md; this recovery verifies bytes, not design.",
+      "modified": false
+    },
+    {
+      "filename": "스크린샷 2026-11-03 174559.png",
+      "path": "originals/스크린샷 2026-11-03 174559.png",
+      "bytes": 360694,
+      "width": 474,
+      "height": 548,
+      "sha256": "6a6b39991cb11875dcd012cb192e9c3cd0f5831737be23c9212e96226f734373",
+      "git_blob_sha": "489dfa660ec94642846fc29e7b216b5b023a70a7",
+      "status": "USER-SUPPLIED REFERENCES",
+      "visual_inspection": "Prior observations in RECOVERY_12.md; this recovery verifies bytes, not design.",
+      "modified": false
+    },
+    {
+      "filename": "스크린샷 2026-11-03 174614.png",
+      "path": "originals/스크린샷 2026-11-03 174614.png",
+      "bytes": 423703,
+      "width": 478,
+      "height": 772,
+      "sha256": "42a98ac9d02042e89ebf493d6fbc8b4b39c011a9cf65f1036b9af74d6ca1ad2e",
+      "git_blob_sha": "16ba4fef0b2174ec0795ce5b192453ba189cf296",
+      "status": "USER-SUPPLIED REFERENCES",
+      "visual_inspection": "Prior observations in RECOVERY_12.md; this recovery verifies bytes, not design.",
+      "modified": false
+    },
+    {
+      "filename": "스크린샷 2026-11-03 174627.png",
+      "path": "originals/스크린샷 2026-11-03 174627.png",
+      "bytes": 376801,
+      "width": 476,
+      "height": 704,
+      "sha256": "bb0bdbc826d198fc8ee3d17c5512baef6560ce86c123da7e8fb7de388f6afce6",
+      "git_blob_sha": "23bd40e5c2dc5a297e6ceadc0005a98d2339ad20",
+      "status": "USER-SUPPLIED REFERENCES",
+      "visual_inspection": "Prior observations in RECOVERY_12.md; this recovery verifies bytes, not design.",
+      "modified": false
+    },
+    {
+      "filename": "스크린샷 2026-11-03 174648.png",
+      "path": "originals/스크린샷 2026-11-03 174648.png",
+      "bytes": 147927,
+      "width": 458,
+      "height": 288,
+      "sha256": "33f23f0a45b5139424e436c43b083065c97f7c511bdd2f89b8d81fc4842e7363",
+      "git_blob_sha": "c24ce73144db12d7eb550031b5c4c415e2b712aa",
+      "status": "USER-SUPPLIED REFERENCES",
+      "visual_inspection": "Prior observations in RECOVERY_12.md; this recovery verifies bytes, not design.",
+      "modified": false
+    },
+    {
+      "filename": "스크린샷 2026-11-03 174659.png",
+      "path": "originals/스크린샷 2026-11-03 174659.png",
+      "bytes": 189204,
+      "width": 480,
+      "height": 290,
+      "sha256": "6aa2ddaf4affc80067600bbfec465e62163f825b0584a899f16d70d96d3f6e58",
+      "git_blob_sha": "43174ea71f64fdedbd8321a74c50facfe648a2dd",
+      "status": "USER-SUPPLIED REFERENCES",
+      "visual_inspection": "Prior observations in RECOVERY_12.md; this recovery verifies bytes, not design.",
+      "modified": false
+    },
+    {
+      "filename": "스크린샷 2026-11-03 174714.png",
+      "path": "originals/스크린샷 2026-11-03 174714.png",
+      "bytes": 215955,
+      "width": 484,
+      "height": 234,
+      "sha256": "7cbad4b0f5a13a03468952eeb4a494da194d8a6a574f3c9292cfb4984ebe0672",
+      "git_blob_sha": "e4779cf5b5de867b4e3e87cdb657309f60761298",
+      "status": "USER-SUPPLIED REFERENCES",
+      "visual_inspection": "Prior observations in RECOVERY_12.md; this recovery verifies bytes, not design.",
+      "modified": false
+    },
+    {
+      "filename": "스크린샷 2026-11-03 174723.png",
+      "path": "originals/스크린샷 2026-11-03 174723.png",
+      "bytes": 499347,
+      "width": 470,
+      "height": 806,
+      "sha256": "277422c9f35ae494b2880049c8277448a15c45371517477d29cc9f79719bdc1a",
+      "git_blob_sha": "fd147774711552a762923b6ef762a3cefde5d8c4",
+      "status": "USER-SUPPLIED REFERENCES",
+      "visual_inspection": "Prior observations in RECOVERY_12.md; this recovery verifies bytes, not design.",
+      "modified": false
+    },
+    {
+      "filename": "스크린샷 2026-11-03 175223.png",
+      "path": "originals/스크린샷 2026-11-03 175223.png",
+      "bytes": 596702,
+      "width": 1104,
+      "height": 592,
+      "sha256": "f33f341f3ee8d51e523a10bb9c5f0268996eb8ad04ad0984389ea051d5a1de8b",
+      "git_blob_sha": "559daef0005acee1355f6f101b7a48ad217d9cf3",
+      "status": "USER-SUPPLIED REFERENCES",
+      "visual_inspection": "Prior observations in RECOVERY_12.md; this recovery verifies bytes, not design.",
+      "modified": false
+    },
+    {
+      "filename": "스크린샷 2026-11-03 175243.png",
+      "path": "originals/스크린샷 2026-11-03 175243.png",
+      "bytes": 273639,
+      "width": 1004,
+      "height": 600,
+      "sha256": "a5734e20cd582ccb2a5344317d1a01da5a4affcd7660a274f2b7ba469a7a2749",
+      "git_blob_sha": "e12ac986e3127bf17740aada235243490432c547",
+      "status": "USER-SUPPLIED REFERENCES",
+      "visual_inspection": "Prior observations in RECOVERY_12.md; this recovery verifies bytes, not design.",
+      "modified": false
+    },
+    {
+      "filename": "스크린샷 2026-11-03 175304.png",
+      "path": "originals/스크린샷 2026-11-03 175304.png",
+      "bytes": 374027,
+      "width": 1160,
+      "height": 690,
+      "sha256": "2983ceb47fce812839ac65e139de20074f580cf19d2752b80fea20c29be17448",
+      "git_blob_sha": "b1645e94b4a2f1bf20fe011d51c607e7a968f891",
+      "status": "USER-SUPPLIED REFERENCES",
+      "visual_inspection": "Prior observations in RECOVERY_12.md; this recovery verifies bytes, not design.",
+      "modified": false
+    },
+    {
       "filename": "스크린샷 2026-11-03 175310.png",
       "path": "originals/스크린샷 2026-11-03 175310.png",
       "bytes": 206575,
@@ -131,5 +275,9 @@
       "visual_inspection": "viewed individually",
       "modified": false
     }
-  ]
+  ],
+  "missing_count": 0,
+  "recovery_source": "ChatGPT Library creative_workstation_ui_refs_missing12.zip",
+  "recovery_zip_sha256": "4b3799056f33592f37dd161db247dc9854b4b130ccea6b7987bc62742f9865c3",
+  "recovery_validation": "12 filenames, dimensions, bytes and SHA-256 match RECOVERY_12.md; existing 10 preserved byte-for-byte"
 }
