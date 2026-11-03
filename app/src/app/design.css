@@ -94,3 +94,12 @@ body, .workstation { background: var(--bg); color: var(--text); }
 .workstation .react-flow__controls button { background: var(--surface); border: 1px solid var(--line-strong); color: var(--text) !important; }
 .workstation .react-flow__controls button svg { fill: var(--text); }
 .react-flow__attribution { background: transparent !important; opacity: .35; }
+
+/* 라이브러리: 외부 조각(실제 구조) */
+.library-externals h3 { font-size: 11px; color: var(--muted); font-weight: 500; margin: 10px 10px 4px; }
+.library-external { border-left: 3px solid var(--m-image); }
+.library-external[data-source="blender"] { border-left-color: var(--m-3d); }
+.library-ext-thumb { display: block; width: 64px; height: 36px; object-fit: cover; background: #000; border-radius: 3px; flex-shrink: 0; }
+.td-tear { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
+.td-tear summary { cursor: pointer; color: var(--text); }
+.td-tear label.check { display: flex; gap: 6px; align-items: center; font-size: 11px; }

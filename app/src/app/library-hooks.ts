@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { CAPTURE_LENGTHS, DEFAULT_CAPTURE_LENGTH, type CaptureLength } from '../loop/capture.ts'
-import { addItem, readLibrary, writeLibrary, type LibraryItem, type LibraryState } from '../loop/library.ts'
+import { addExternal, addItem, readLibrary, writeLibrary, type LibraryItem, type LibraryState } from '../loop/library.ts'
+import type { ExternalItem } from '../loop/external-fragment.ts'
 
 const LENGTH_KEY = 'cw.capture-length.v1'
 const store = (): Storage | null => { try { return window.localStorage } catch { return null } }
@@ -27,6 +28,11 @@ export function useLibrary() {
     if ('error' in next) return next.error
     commit(next); return null
   }, [state, commit])
-  return { state, warning, commit, add }
+  const addExt = useCallback((item: ExternalItem): string | null => {
+    const next = addExternal(state, item)
+    if ('error' in next) return next.error
+    commit(next); return null
+  }, [state, commit])
+  return { state, warning, commit, add, addExternal: addExt }
 }
 

@@ -55,18 +55,27 @@ export const tdStructureStore = structureStores.td
 
 /** 체인의 각 TOP이 지금 실제로 그리는 작은 그림(경로 → blob URL). 새 그림이 오면 옛 URL은 바로 풀어 준다. */
 const thumbs = new Map<string, string>()
+/** 같은 그림의 원본 바이트: 뜯을 때 data URL로 저장하는 데 쓴다(실행본은 blob 주소를 다시 읽을 수 없음, connect-src 'none'). */
+const thumbBytes = new Map<string, Uint8Array>()
 let thumbVersion = 0
 const thumbListeners = new Set<() => void>()
 export const tdThumbStore = {
   version: () => thumbVersion,
   get: (path: string) => thumbs.get(path),
+  /** 이 단계의 마지막 그림을 data:image/jpeg URL로(없으면 undefined). */
+  dataUrl(path: string): string | undefined {
+    const b = thumbBytes.get(path); if (!b) return undefined
+    let bin = ''; for (let i = 0; i < b.length; i++) bin += String.fromCharCode(b[i]!)
+    return `data:image/jpeg;base64,${btoa(bin)}`
+  },
   set(path: string, jpeg: Uint8Array) {
+    thumbBytes.set(path, new Uint8Array(jpeg))
     const old = thumbs.get(path)
     thumbs.set(path, URL.createObjectURL(new Blob([new Uint8Array(jpeg)], { type: 'image/jpeg' })))
     if (old) URL.revokeObjectURL(old)
     thumbVersion++; thumbListeners.forEach((f) => f())
   },
-  clear() { for (const url of thumbs.values()) URL.revokeObjectURL(url); thumbs.clear(); thumbVersion++; thumbListeners.forEach((f) => f()) },
+  clear() { for (const url of thumbs.values()) URL.revokeObjectURL(url); thumbs.clear(); thumbBytes.clear(); thumbVersion++; thumbListeners.forEach((f) => f()) },
   subscribe(f: () => void) { thumbListeners.add(f); return () => { thumbListeners.delete(f) } },
 }
 

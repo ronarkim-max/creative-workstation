@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactN
 import type { DocumentStore } from '../model/history.ts'
 import { listPlugs } from '../loop/fragment.ts'
 import { transaction } from './editing.ts'
-import { folders, removeItem, renameItem, searchItems, setFolder, setTags, type LibraryItem } from '../loop/library.ts'
+import { folders, removeItem, renameItem, searchExternals, searchItems, setFolder, setTags, type LibraryItem } from '../loop/library.ts'
+import type { ExternalItem } from '../loop/external-fragment.ts'
 import type { useLibrary } from './library-hooks.ts'
 import { ContextMenu, type MenuEntry } from './context-menu.tsx'
 
@@ -24,21 +25,22 @@ interface Editing { id: string; field: 'name' | 'tags' | 'folder'; value: string
 
 export const LIBRARY_DRAG_TYPE = 'application/x-cw-library-item'
 
-export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, onRestart }: { library: ReturnType<typeof useLibrary>; onClose: () => void; onNotice: (text: string, undo?: () => void) => void; onPlug: (item: LibraryItem) => void; onPreview: (item: LibraryItem) => void; onRestart: (item: LibraryItem) => void }) {
+export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, onRestart, onPlugExternal }: { library: ReturnType<typeof useLibrary>; onClose: () => void; onNotice: (text: string, undo?: () => void) => void; onPlug: (item: LibraryItem) => void; onPreview: (item: LibraryItem) => void; onRestart: (item: LibraryItem) => void; onPlugExternal?: (item: ExternalItem) => void }) {
   const { state, commit, warning } = library
   const [query, setQuery] = useState(''), [folder, setFolderFilter] = useState<string | null>(null)
   const [hover, setHover] = useState<{ item: LibraryItem; x: number; y: number } | null>(null)
   const [menu, setMenu] = useState<{ item: LibraryItem; x: number; y: number } | null>(null)
   const [editing, setEditing] = useState<Editing | null>(null)
-  const list = searchItems(state, query, folder), allFolders = folders(state)
-  const startEdit = (item: LibraryItem, field: Editing['field']) => setEditing({ id: item.id, field, value: field === 'name' ? item.name : field === 'tags' ? item.tags.join(', ') : item.folder })
+  const list = searchItems(state, query, folder), externals = searchExternals(state, query, folder), allFolders = folders(state)
+  const [extMenu, setExtMenu] = useState<{ item: ExternalItem; x: number; y: number } | null>(null)
+  const startEdit = (item: LibraryItem | ExternalItem, field: Editing['field']) => setEditing({ id: item.id, field, value: field === 'name' ? item.name : field === 'tags' ? item.tags.join(', ') : item.folder })
   const finishEdit = () => {
     if (!editing) return
     const { id, field, value } = editing
     commit(field === 'name' ? renameItem(state, id, value) : field === 'tags' ? setTags(state, id, value.split(',')) : setFolder(state, id, value))
     setEditing(null)
   }
-  const remove = (item: LibraryItem) => {
+  const remove = (item: LibraryItem | ExternalItem) => {
     const before = state
     commit(removeItem(state, item.id))
     onNotice(`지웠어요: ${item.name}`, () => commit(before))
@@ -56,16 +58,25 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
     { separator: true, id: 's' },
     { id: 'delete', label: '지우기', hint: 'Del', danger: true, onSelect: () => remove(item) },
   ]
+  const extMenuEntries = (item: ExternalItem): MenuEntry[] => [
+    { id: 'plug-ext', label: item.source === 'td' ? 'TouchDesigner에 꽂기' : 'Blender에 꽂기', disabled: !onPlugExternal, hint: onPlugExternal ? undefined : '다음 단계', onSelect: () => onPlugExternal?.(item) },
+    { separator: true, id: 'e0' },
+    { id: 'rename', label: '이름 바꾸기', hint: 'F2', onSelect: () => startEdit(item, 'name') },
+    { id: 'tags', label: '태그 붙이기', onSelect: () => startEdit(item, 'tags') },
+    { id: 'folder', label: '폴더 정하기', onSelect: () => startEdit(item, 'folder') },
+    { separator: true, id: 'e1' },
+    { id: 'delete', label: '지우기', hint: 'Del', danger: true, onSelect: () => remove(item) },
+  ]
   const editor = useRef<HTMLInputElement>(null)
   useEffect(() => { editor.current?.focus(); editor.current?.select() }, [editing?.id, editing?.field])
   return <aside className="library-drawer" aria-label="라이브러리" onContextMenu={(e) => { e.preventDefault(); e.stopPropagation() }}>
-    <header><strong>라이브러리</strong><span className="muted">{state.items.length}개</span><button aria-label="라이브러리 닫기" title="닫기 (L)" onClick={onClose}>×</button></header>
+    <header><strong>라이브러리</strong><span className="muted">{state.items.length + state.externals.length}개</span><button aria-label="라이브러리 닫기" title="닫기 (L)" onClick={onClose}>×</button></header>
     <div className="library-filters">
       <input type="search" placeholder="이름·태그 검색" aria-label="라이브러리 검색" value={query} onChange={(e) => setQuery(e.target.value)} />
       {allFolders.length > 0 && <select aria-label="폴더" value={folder ?? ''} onChange={(e) => setFolderFilter(e.target.value || null)}><option value="">모든 폴더</option>{allFolders.map((f) => <option key={f} value={f}>{f}</option>)}</select>}
     </div>
     {warning && <p className="library-warning" role="alert">{warning}</p>}
-    {state.items.length === 0 ? <p className="library-empty">아직 뜯은 게 없어요. 결과에서 마음에 드는 물체를 클릭하거나 끌어서 고른 뒤 <kbd>C</kbd> 또는 “뜯기”를 눌러 보세요.</p> :
+    {state.items.length === 0 && state.externals.length > 0 ? null : state.items.length === 0 ? <p className="library-empty">아직 뜯은 게 없어요. 결과에서 마음에 드는 물체를 클릭하거나 끌어서 고른 뒤 <kbd>C</kbd> 또는 “뜯기”를 눌러 보세요.</p> :
       list.length === 0 ? <p className="library-empty">검색에 맞는 항목이 없어요.</p> :
       <ul className="library-list">{list.map((item) => {
         const isEditing = editing?.id === item.id
@@ -85,6 +96,27 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
           </div>
         </li>
       })}</ul>}
+    {externals.length > 0 && <section className="library-externals" aria-label="외부 조각">
+      <h3>외부 조각 · 실제 구조</h3>
+      <ul className="library-list">{externals.map((item) => {
+        const isEditing = editing?.id === item.id
+        return <li key={item.id}>
+          <div className="library-item library-external" data-source={item.source} tabIndex={0} role="button" aria-label={`${item.name} · ${item.source === 'td' ? 'TouchDesigner' : 'Blender'} 조각 · 단계 ${item.ops.length}개`}
+            onDoubleClick={() => startEdit(item, 'name')}
+            onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setExtMenu({ item, x: e.clientX, y: e.clientY }) }}
+            onKeyDown={(e) => { if (e.key === 'F2') { e.preventDefault(); startEdit(item, 'name') } else if (e.key === 'Delete') { e.preventDefault(); remove(item) } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); setExtMenu({ item, x: r.left + 20, y: r.bottom }) } }}>
+            {item.thumb ? <img className="library-ext-thumb" src={item.thumb} alt="" /> : <span className="library-ext-thumb" />}
+            <div className="library-item-text">
+              {isEditing && editing.field === 'name' ? <input ref={editor} aria-label="이름" value={editing.value} onChange={(e) => setEditing({ ...editing, value: e.target.value })} onBlur={finishEdit} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') finishEdit(); if (e.key === 'Escape') setEditing(null) }} />
+                : <span className="library-name">{item.name}</span>}
+              {isEditing && editing.field !== 'name' ? <input ref={editor} aria-label={editing.field === 'tags' ? '태그 (쉼표로 구분)' : '폴더'} value={editing.value} onChange={(e) => setEditing({ ...editing, value: e.target.value })} onBlur={finishEdit} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') finishEdit(); if (e.key === 'Escape') setEditing(null) }} />
+                : <span className="library-meta muted">단계 {item.ops.length}개 · 바깥 연결 {item.sockets.length}곳 {[item.folder && `📁 ${item.folder}`, ...item.tags.map((t) => `#${t}`)].filter(Boolean).join(' ')}</span>}
+            </div>
+          </div>
+        </li>
+      })}</ul>
+    </section>}
+    {extMenu && <ContextMenu x={extMenu.x} y={extMenu.y} label={`${extMenu.item.name} 메뉴`} entries={extMenuEntries(extMenu.item)} onClose={() => setExtMenu(null)} />}
     {hover && !menu && <div className="library-hover" role="tooltip" style={{ left: Math.max(8, hover.x - 268), top: Math.max(8, Math.min(hover.y, window.innerHeight - 170)) }}>
       <strong>{hover.item.name}</strong>
       <Sparkline values={hover.item.preview} width={240} height={64} label="잡은 구간의 움직임 속도" />

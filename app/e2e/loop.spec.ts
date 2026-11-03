@@ -618,7 +618,7 @@ test('TouchDesigner 실제 구조: 받으면 구조 자리에 "TouchDesigner 구
   const params = page.getByLabel('turn 매개변수')
   await expect(params).toContainText("op('spin')[0] * 36")
   await expect(params).toContainText('mirror')
-  await expect(params).toContainText('승인 대기')
+  await expect(params.getByRole('button', { name: '라이브러리로 뜯기' })).toBeVisible()
   await expect(canvas.locator('.react-flow__node.dependency-node')).toHaveCount(5) // turn을 만드는 것: turn·look·amount·spin·motion (out_picture는 아님)
   await page.screenshot({ path: 'test-results/td-structure.png' })
   // 이 단계를 결과 화면에서 보기 → TD에 그 경로만 요청, 카드 표시가 옮겨 감, 원래 결과로 돌아가기
@@ -754,7 +754,7 @@ test('Blender 실제 구조: 물체·부모·모디파이어 순서·드라이�
   await canvas.locator('.react-flow__node', { hasText: 'Cube.001' }).first().click()
   const params = page.getByLabel('Cube.001 매개변수')
   await expect(params).toContainText('var * 0.5')
-  await expect(params).toContainText('Blender 값을 바꾸는 기능은 아직 꺼져 있어요')
+  await expect(params.getByRole('button', { name: '라이브러리로 뜯기' })).toBeVisible()
   await expect(params.getByRole('button', { name: /결과 화면/ })).toHaveCount(0) // 단계 보기는 TD만
   await page.screenshot({ path: 'test-results/blender-structure.png' })
 })
@@ -825,4 +825,52 @@ test('TD 화면 품질: 외부 연결에서 고르면 TD로 보내고, 다시 �
   await page.getByRole('button', { name: '구조', exact: true }).click()
   await page.getByText('외부 프로그램 연결 · Max / TouchDesigner / Blender').click()
   await expect(page.getByRole('combobox', { name: 'TouchDesigner 화면 품질' })).toHaveValue('low')
+})
+
+test('A2 뜯기: TD 구조에서 단계를 골라 위쪽 단계를 함께 넣어 라이브러리 "외부 조각"으로, 그림·바깥 연결을 기억하고 다시 켜도 남는다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __s?: (s: unknown) => void; __t?: (t: unknown) => void; creativeConnections: unknown }
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startTdPicture: () => Promise.resolve({ status: 'listening', port: 7421 }), stopTdPicture: () => Promise.resolve({ status: 'stopped' }),
+      onTdFrame: () => () => undefined,
+      onTdStructure: (cb: (s: unknown) => void) => { w.__s = cb; return () => undefined },
+      onTdThumb: (cb: (t: unknown) => void) => { w.__t = cb; return () => undefined },
+    })
+  })
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  const P = (n: string) => `/cw_probe/${n}`
+  const op = (name: string, type: string, family: string, x: number, inputs: string[], refs: string[]) => ({ path: P(name), name, type, family, x, y: 0, inputs: inputs.map(P), refs: refs.map(P), pars: [{ name: 'k', label: 'K', value: 1, mode: 'constant' }] })
+  await page.evaluate(async (s) => {
+    const w = globalThis as unknown as { __s: (s: unknown) => void; __t: (t: unknown) => void; document: { createElement(t: 'canvas'): { width: number; height: number; getContext(k: '2d'): { fillStyle: string; fillRect(a: number, b: number, c: number, d: number): void }; toBlob(cb: (b: Blob | null) => void, t: string, q: number): void } } }
+    w.__s(s)
+    const c = w.document.createElement('canvas'); c.width = 160; c.height = 90; const g = c.getContext('2d'); g.fillStyle = '#ffaa00'; g.fillRect(0, 0, 160, 90)
+    const jpeg = new Uint8Array(await (await new Promise<Blob>((ok) => c.toBlob((b) => ok(b!), 'image/jpeg', 0.8))).arrayBuffer())
+    w.__t({ path: '/cw_probe/turn', jpeg })
+  }, { v: 1, root: P('out'), ops: [op('out', 'nullTOP', 'TOP', 440, ['turn'], []), op('turn', 'transformTOP', 'TOP', 220, ['look'], ['spin']), op('look', 'noiseTOP', 'TOP', 0, [], []), op('spin', 'speedCHOP', 'CHOP', 0, [], [])] })
+  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: /TouchDesigner 구조/ }).click()
+  await page.getByTestId('td-structure-canvas').locator('.react-flow__node', { hasText: 'turn' }).click()
+  const params = page.getByLabel('turn 매개변수')
+  await params.getByRole('checkbox', { name: /look/ }).check()
+  await params.getByRole('button', { name: '라이브러리로 뜯기' }).click()
+  await expect(params).toContainText('뜯었어요 · turn (transformTOP) · 단계 2개 · 바깥 연결 1곳') // spin 참조만 바깥
+  // 라이브러리에 외부 조각으로
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await page.getByRole('button', { name: '라이브러리', exact: true }).click()
+  const drawer = page.getByRole('complementary', { name: '라이브러리' })
+  const ext = drawer.getByRole('region', { name: '외부 조각' }).getByRole('button', { name: /turn \(transformTOP\) · TouchDesigner 조각 · 단계 2개/ })
+  await expect(ext).toBeVisible()
+  await expect(ext.locator('img.library-ext-thumb')).toHaveAttribute('src', /^data:image\/jpeg;base64,/)
+  await page.screenshot({ path: 'test-results/a2-library.png' })
+  // 다시 켜도 남는다
+  await page.reload()
+  await page.getByRole('button', { name: '라이브러리', exact: true }).click()
+  await expect(drawer.getByRole('button', { name: /turn \(transformTOP\) · TouchDesigner 조각/ })).toBeVisible()
+  // 지우기 → 되돌리기
+  await drawer.getByRole('button', { name: /turn \(transformTOP\)/ }).focus(); await page.keyboard.press('Delete')
+  await expect(drawer.getByRole('region', { name: '외부 조각' })).toHaveCount(0)
+  await page.getByRole('button', { name: '되돌리기' }).click()
+  await expect(drawer.getByRole('button', { name: /turn \(transformTOP\)/ })).toBeVisible()
 })

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { ReactFlow, Handle, Position, Controls, type Node, type NodeProps, type Edge } from '@xyflow/react'
+import { tearExternal, type ExternalItem } from '../loop/external-fragment.ts'
 import { structureStores, structureTabRequest, tdGraph, tdThumbStore, tdUpstream, tdViewStore, type StructureSource, type TdOp } from '../loop/td-structure.ts'
 
 const SOURCE_TEXT: Record<StructureSource, { name: string; unit: string; refs: string; empty: string }> = {
@@ -27,11 +28,14 @@ const nodeTypes = { tdop: TdOpNode }
  * 결과 화면에 보이는 그림을 실제로 만드는 외부 프로그램의 구조(읽기 전용). 우리 구조와 따로, 같은 자리에서 본다.
  * TD: OP·연결·op() 참조, 단계별 그림·단계 보기. Blender: 물체·부모·모디파이어 순서·드라이버 참조.
  */
-export function TdStructureView({ source = 'td' }: { source?: StructureSource }) {
+export function TdStructureView({ source = 'td', onTear }: { source?: StructureSource; onTear?: (item: ExternalItem) => string | null }) {
   const store = structureStores[source], text = SOURCE_TEXT[source]
   const snap = useSyncExternalStore(store.subscribe, store.get)
   const container = useRef<HTMLDivElement>(null), [ready, setReady] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
+  const [include, setInclude] = useState<string[]>([])
+  const [tearNote, setTearNote] = useState('')
+  const pick = (id: string | null) => { setSelected(id); setInclude([]); setTearNote('') }
   useEffect(() => {
     const el = container.current; if (!el) return
     const measure = () => { if (el.clientWidth > 0 && el.clientHeight > 0) setReady(true) }
@@ -51,7 +55,7 @@ export function TdStructureView({ source = 'td' }: { source?: StructureSource })
     <div className="td-structure-row">
     <div ref={container} className="structure-canvas" data-testid={`${source}-structure-canvas`} data-op-count={nodes.length}>
       {ready && <ReactFlow<TdNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.1} maxZoom={2.5} colorMode="dark" nodesDraggable={false} nodesConnectable={false} deleteKeyCode={null}
-        onNodeClick={(_, n) => setSelected(n.id)} onPaneClick={() => setSelected(null)}><Controls showInteractive={false} /></ReactFlow>}
+        onNodeClick={(_, n) => pick(n.id)} onPaneClick={() => pick(null)}><Controls showInteractive={false} /></ReactFlow>}
     </div>
     {op ? <div className="td-params" aria-label={`${op.name} 매개변수`}>
       <strong>{op.path}</strong> <small>{op.family} · {op.type}{source === 'td' ? ' · 기본값에서 바뀐 것만' : ''}</small>
@@ -61,7 +65,22 @@ export function TdStructureView({ source = 'td' }: { source?: StructureSource })
         ? <p className="muted">{op.path === snap.structure.root ? '지금 결과 화면에 보이는 원래 결과예요.' : '지금 결과 화면에 이 단계가 보여요.'}</p>
         : <button onClick={() => tdViewStore.set(op.path === snap.structure.root ? null : op.path)}>{op.path === snap.structure.root ? '결과 화면을 원래 결과로' : '결과 화면에서 이 단계 보기'}</button>)}
       {viewing && viewing !== op.path && canView && <button onClick={() => tdViewStore.set(null)}>원래 결과로 돌아가기</button>}
-      <p className="muted">여기서 {text.name} 값을 바꾸는 기능은 아직 꺼져 있어요(사용자 승인 대기).</p>
+      {onTear && <details className="td-tear" open>
+        <summary>뜯기 · 이 단계를 라이브러리로</summary>
+        {[...related].filter((p) => p !== op.path).length > 0 && <p className="muted">함께 넣을 위쪽 단계(고르지 않으면 이 단계만, 바깥과 이어지던 자리는 기억해요):</p>}
+        {[...related].filter((p) => p !== op.path).map((p) => {
+          const o = snap.structure.ops.find((x) => x.path === p)
+          return <label key={p} className="check"><input type="checkbox" checked={include.includes(p)} onChange={(e) => setInclude((list) => e.target.checked ? [...list, p] : list.filter((x) => x !== p))} />{o?.name ?? p} <small>{o?.type}</small></label>
+        })}
+        <button onClick={() => {
+          try {
+            const item = tearExternal(snap.structure, source, op.path, include, { id: `ext-${crypto.randomUUID()}`, now: Date.now(), thumb: source === 'td' ? tdThumbStore.dataUrl(op.path) : undefined })
+            const error = onTear(item)
+            setTearNote(error ?? `뜯었어요 · ${item.name} · 단계 ${item.ops.length}개 · 바깥 연결 ${item.sockets.length}곳`)
+          } catch (e) { setTearNote(e instanceof Error ? e.message : '뜯지 못했어요') }
+        }}>라이브러리로 뜯기</button>
+        {tearNote && <p aria-live="polite" className="muted">{tearNote}</p>}
+      </details>}
     </div> : <div className="td-params muted">{text.unit}를 고르면 값과 식, 그것을 만드는 구조가 보여요.</div>}
     </div>
     <p className="structure-report">{text.name} 실제 구조 · 읽기 전용 · {text.unit} {nodes.length}개 · 실선=연결, 움직이는 점선={text.refs} · 받은 시각 {new Date(snap.at).toLocaleTimeString()}</p>
@@ -69,7 +88,7 @@ export function TdStructureView({ source = 'td' }: { source?: StructureSource })
 }
 
 /** 구조 자리: 우리 구조와 외부 프로그램의 실제 구조를 같은 자리에서 바꿔 본다. 받은 구조가 없으면 탭도 없다. */
-export function StructureArea({ ours }: { ours: ReactNode }) {
+export function StructureArea({ ours, onTear }: { ours: ReactNode; onTear?: (item: ExternalItem) => string | null }) {
   const td = useSyncExternalStore(structureStores.td.subscribe, structureStores.td.get)
   const blender = useSyncExternalStore(structureStores.blender.subscribe, structureStores.blender.get)
   const [tab, setTab] = useState<'ours' | StructureSource>('ours')
@@ -85,6 +104,6 @@ export function StructureArea({ ours }: { ours: ReactNode }) {
       {blender && <button aria-pressed={tab === 'blender'} onClick={() => setTab('blender')}>Blender 구조 · 읽기 전용</button>}
     </nav>
     <div className="structure-area-body" hidden={tab !== 'ours'}>{ours}</div>
-    {tab !== 'ours' && <div className="structure-area-body"><TdStructureView key={tab} source={tab} /></div>}
+    {tab !== 'ours' && <div className="structure-area-body"><TdStructureView key={tab} source={tab} onTear={onTear} /></div>}
   </div>
 }

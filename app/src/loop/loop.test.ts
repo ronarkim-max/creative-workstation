@@ -118,7 +118,7 @@ describe('library', () => {
     expect(removeItem(s, 'b').items.map((i) => i.id)).toEqual(['c', 'a'])
   })
   it('refuses to grow past the limit instead of silently dropping', () => {
-    const s: LibraryState = { version: 1, items: Array.from({ length: MAX_ITEMS }, (_, i) => item(String(i))) }
+    const s: LibraryState = { version: 1, items: Array.from({ length: MAX_ITEMS }, (_, i) => item(String(i))), externals: [] }
     expect(addItem(s, item('x'))).toHaveProperty('error')
   })
   it('persists, survives corrupt storage, and keeps only valid items', () => {

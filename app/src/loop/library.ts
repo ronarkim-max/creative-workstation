@@ -5,6 +5,7 @@
  * 저장은 실패할 수 있다(용량 초과, 저장 차단). 실패를 숨기지 않고 결과로 돌려준다.
  */
 import { measureTraits, recordFrames, type CaptureRecord, type MotionTraits } from './capture.ts'
+import { cleanExternal, type ExternalItem } from './external-fragment.ts'
 
 export const LIBRARY_KEY = 'cw.library.v1'
 export const MAX_ITEMS = 200
@@ -58,11 +59,13 @@ function cleanObject(v: unknown): ObjectPart | undefined {
 export interface LibraryState {
   version: 1
   items: LibraryItem[]
+  /** 외부 프로그램 조각(LIB-EXT, 2026-11-04). 옛 저장본에는 없다 → 빈 목록. 같은 서랍에 함께 보인다. */
+  externals: ExternalItem[]
 }
 
 export type LibraryResult = { ok: true; state: LibraryState } | { ok: false; message: string; state: LibraryState }
 
-export const emptyLibrary = (): LibraryState => ({ version: 1, items: [] })
+export const emptyLibrary = (): LibraryState => ({ version: 1, items: [], externals: [] })
 
 const isStr = (v: unknown): v is string => typeof v === 'string'
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
@@ -102,7 +105,12 @@ export function readLibrary(storage: Pick<Storage, 'getItem'> | null): LibrarySt
     const parsed = JSON.parse(raw) as unknown
     if (typeof parsed !== 'object' || parsed === null || (parsed as { version?: unknown }).version !== 1) return emptyLibrary()
     const items = (parsed as { items?: unknown }).items
-    return { version: 1, items: Array.isArray(items) ? items.map(cleanItem).filter((x): x is LibraryItem => x !== null).slice(0, MAX_ITEMS) : [] }
+    const externals = (parsed as { externals?: unknown }).externals
+    return {
+      version: 1,
+      items: Array.isArray(items) ? items.map(cleanItem).filter((x): x is LibraryItem => x !== null).slice(0, MAX_ITEMS) : [],
+      externals: Array.isArray(externals) ? externals.map(cleanExternal).filter((x): x is ExternalItem => x !== null).slice(0, MAX_ITEMS) : [],
+    }
   } catch {
     return emptyLibrary()
   }
@@ -120,26 +128,26 @@ export function writeLibrary(storage: Pick<Storage, 'setItem'> | null, state: Li
 
 export function addItem(state: LibraryState, item: LibraryItem): LibraryState | { error: string } {
   if (state.items.length >= MAX_ITEMS) return { error: `라이브러리는 최대 ${MAX_ITEMS}개까지 보관합니다. 지우고 다시 잡아 주세요.` }
-  return { version: 1, items: [item, ...state.items] }
+  return { ...state, items: [item, ...state.items] }
 }
 
 export function renameItem(state: LibraryState, id: string, name: string): LibraryState {
   const clean = name.trim().slice(0, MAX_NAME)
   if (!clean) return state
-  return { version: 1, items: state.items.map((i) => (i.id === id ? { ...i, name: clean, nameEdited: true } : i)) }
+  return { ...state, items: state.items.map((i) => (i.id === id ? { ...i, name: clean, nameEdited: true } : i)), externals: state.externals.map((i) => (i.id === id ? { ...i, name: clean, nameEdited: true } : i)) }
 }
 
 export function setTags(state: LibraryState, id: string, tags: readonly string[]): LibraryState {
   const clean = [...new Set(tags.map((t) => t.trim().slice(0, MAX_TAG)).filter(Boolean))].slice(0, MAX_TAGS)
-  return { version: 1, items: state.items.map((i) => (i.id === id ? { ...i, tags: clean } : i)) }
+  return { ...state, items: state.items.map((i) => (i.id === id ? { ...i, tags: clean } : i)), externals: state.externals.map((i) => (i.id === id ? { ...i, tags: clean } : i)) }
 }
 
 export function setFolder(state: LibraryState, id: string, folder: string): LibraryState {
-  return { version: 1, items: state.items.map((i) => (i.id === id ? { ...i, folder: folder.trim().slice(0, MAX_TAG) } : i)) }
+  return { ...state, items: state.items.map((i) => (i.id === id ? { ...i, folder: folder.trim().slice(0, MAX_TAG) } : i)), externals: state.externals.map((i) => (i.id === id ? { ...i, folder: folder.trim().slice(0, MAX_TAG) } : i)) }
 }
 
 export function removeItem(state: LibraryState, id: string): LibraryState {
-  return { version: 1, items: state.items.filter((i) => i.id !== id) }
+  return { ...state, items: state.items.filter((i) => i.id !== id), externals: state.externals.filter((i) => i.id !== id) }
 }
 
 /** 이름·태그·폴더 검색(대소문자 무시), 최근 순. */
@@ -152,5 +160,19 @@ export function searchItems(state: LibraryState, query: string, folder: string |
 }
 
 export function folders(state: LibraryState): string[] {
-  return [...new Set(state.items.map((i) => i.folder).filter(Boolean))].sort()
+  return [...new Set([...state.items, ...state.externals].map((i) => i.folder).filter(Boolean))].sort()
+}
+
+export function addExternal(state: LibraryState, item: ExternalItem): LibraryState | { error: string } {
+  if (state.externals.length >= MAX_ITEMS) return { error: `외부 조각은 최대 ${MAX_ITEMS}개까지 보관합니다. 지우고 다시 뜯어 주세요.` }
+  return { ...state, externals: [item, ...state.externals] }
+}
+
+/** 외부 조각 검색(이름·태그·폴더), 최근 순. */
+export function searchExternals(state: LibraryState, query: string, folder: string | null = null): ExternalItem[] {
+  const q = query.trim().toLowerCase()
+  return state.externals
+    .filter((i) => folder === null || i.folder === folder)
+    .filter((i) => !q || i.name.toLowerCase().includes(q) || i.tags.some((t) => t.toLowerCase().includes(q)) || i.folder.toLowerCase().includes(q))
+    .sort((a, b) => b.createdAt - a.createdAt)
 }
