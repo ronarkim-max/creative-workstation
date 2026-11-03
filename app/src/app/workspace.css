@@ -164,7 +164,7 @@ html,body,#root { height:100%; overflow:hidden; }
 .result-stage { display:flex; flex-direction:column; background:#08090c; }
 .stage-picture { flex:1; position:relative; min-height:0; }
 .stage-picture canvas { position:absolute; inset:0; width:100%; height:100%; }
-.stage-picture small { position:absolute; top:8px; left:10px; font-size:11px; opacity:.6; pointer-events:none; }
+.stage-picture > small { position:absolute; top:8px; left:10px; font-size:11px; opacity:.6; pointer-events:none; }
 .stage-transport { display:flex; align-items:center; gap:8px; padding:6px 10px; flex-shrink:0; background:#171b21; }
 .stage-transport label { display:flex; align-items:center; gap:8px; flex:1; font-size:11px; }
 .stage-transport input { flex:1; width:100%; min-width:30px; }
@@ -241,3 +241,39 @@ html,body,#root { height:100%; overflow:hidden; }
 .mode-split .compact-tool-target .inspector > h3 { margin:4px 0; font-size:13px; }
 .mode-split .compact-tool-target .inspector > .muted { display:none; }
 .mode-split .compact-tool-target .inspector .parameter { margin:6px 0; }
+
+/* ---- 한 바퀴 B1: 잡기 · 라이브러리 · 우클릭 메뉴 (임시 외관, 디자인 트랙 E에서 다듬음) ---- */
+.stage-actions { position:absolute; left:10px; bottom:10px; display:flex; gap:6px; z-index:3; }
+.stage-actions button { background:rgba(20,24,32,.82); color:#e8ecf3; border:1px solid #3a4352; border-radius:6px; padding:5px 10px; font-size:12px; }
+.stage-actions button[aria-pressed="true"] { border-color:#6cb6ff; }
+.capture-button small { opacity:.7; margin-left:3px; }
+.library-drawer { position:absolute; top:28px; right:10px; bottom:48px; width:min(320px, 70%); display:flex; flex-direction:column; background:rgba(14,17,23,.96); color:#e8ecf3; border:1px solid #2f3846; border-radius:8px; z-index:4; overflow:hidden; }
+.library-drawer header { display:flex; align-items:center; gap:8px; padding:8px 10px; border-bottom:1px solid #2a313d; }
+.library-drawer header button { margin-left:auto; background:none; border:0; color:inherit; font-size:16px; }
+.library-filters { display:flex; gap:6px; padding:8px 10px; }
+.library-filters input, .library-filters select { flex:1; min-width:0; background:#0b0e13; color:inherit; border:1px solid #333c4a; border-radius:5px; padding:4px 6px; font-size:12px; }
+.library-list { list-style:none; margin:0; padding:0 6px 8px; overflow:auto; flex:1; }
+.library-item { display:flex; gap:8px; align-items:center; padding:6px; border-radius:6px; color:#9fcbff; cursor:default; }
+.library-item:hover, .library-item:focus-visible { background:#1b2230; outline:none; }
+.library-item-text { display:flex; flex-direction:column; min-width:0; color:#e8ecf3; font-size:12px; }
+.library-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.library-meta { font-size:11px; }
+.library-item-text input { background:#0b0e13; color:inherit; border:1px solid #6cb6ff; border-radius:4px; font-size:12px; padding:2px 4px; }
+.library-empty, .library-warning { padding:10px 12px; font-size:12px; line-height:1.5; }
+.library-warning { color:#ffb86b; }
+.library-hover { position:fixed; width:260px; padding:10px; background:#0f131a; color:#e8ecf3; border:1px solid #3a4352; border-radius:8px; z-index:50; font-size:12px; pointer-events:none; }
+.library-hover .sparkline { color:#9fcbff; display:block; margin:6px 0; }
+.library-hover dl { display:grid; grid-template-columns:auto 1fr; gap:2px 8px; margin:0 0 4px; }
+.library-hover dt { opacity:.6; }
+.library-hover dd { margin:0; }
+.context-menu { position:fixed; min-width:200px; padding:4px; background:#141922; color:#e8ecf3; border:1px solid #3a4352; border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.45); z-index:60; font-size:13px; }
+.context-menu button { display:flex; align-items:center; gap:6px; width:100%; padding:6px 8px; background:none; border:0; border-radius:5px; color:inherit; text-align:left; }
+.context-menu button:hover, .context-menu button:focus-visible { background:#24406a; outline:none; }
+.context-menu button.danger { color:#ff8e8e; }
+.context-menu button:disabled { opacity:.45; }
+.context-menu kbd { margin-left:auto; opacity:.6; font-size:11px; }
+.context-menu-check { width:12px; font-size:9px; }
+.context-menu-heading { padding:6px 8px 2px; font-size:11px; opacity:.6; }
+.context-menu hr { border:0; border-top:1px solid #2a313d; margin:4px 0; }
+.loop-toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#141922; color:#e8ecf3; border:1px solid #3a4352; border-radius:8px; padding:8px 14px; font-size:13px; z-index:70; display:flex; gap:10px; align-items:center; }
+.loop-toast button { background:#24406a; color:#e8ecf3; border:0; border-radius:5px; padding:3px 8px; }
