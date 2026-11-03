@@ -281,3 +281,53 @@ test('처음 켜면 아무것도 돌지 않고 "무엇으로 시작할까요?"�
   await page.getByRole('button', { name: '구조', exact: true }).click()
   await expect(page.locator('.react-flow__node').first()).toBeVisible()
 })
+
+test('여러 방식 미리 보고 고르기: 보기만 할 땐 작품이 안 바뀌고, 고른 설정으로 꽂히며, Undo 1단계다', async ({ page }) => {
+  await page.goto('/?start=example')
+  const stage = page.getByRole('region', { name: '결과 전용 화면' }), canvas = page.getByTestId('clean-result-canvas')
+  await page.waitForTimeout(3000)
+  await tearSomething(page)
+  await page.keyboard.press('Escape')
+  await stage.focus(); await page.keyboard.press('l')
+  const drawer = page.getByRole('complementary', { name: '라이브러리' })
+  await drawer.locator('.library-item').first().click({ button: 'right' })
+  await expect(page.getByRole('menuitem', { name: '여러 방식 미리 보고 고르기' })).toBeEnabled()
+  await page.getByRole('menuitem', { name: '여러 방식 미리 보고 고르기' }).click()
+
+  // 네 가지 방식이 나란히 실제로 돈다. 아직 작품에는 아무것도 꽂히지 않았다.
+  const picker = page.getByRole('dialog', { name: '여러 방식 미리보기' })
+  await expect(picker).toBeVisible()
+  await expect(picker.locator('.preview-tile')).toHaveCount(4)
+  await expect(canvas).toHaveAttribute('data-shape-count', '0')
+  await expect(page.getByRole('complementary', { name: '꽂힌 것' })).toHaveCount(0)
+  const seen: Record<string, Set<string>> = {}
+  for (let i = 0; i < 12; i++) {
+    for (const id of ['same', 'near', 'far', 'big']) (seen[id] ??= new Set()).add(await page.getByTestId(`preview-canvas-${id}`).getAttribute('data-factor') ?? '')
+    await page.waitForTimeout(150)
+  }
+  expect(seen['same']!.size).toBeGreaterThan(1) // 잡은 움직임을 따라 속도가 변한다
+  await page.screenshot({ path: 'test-results/loop-preview.png' })
+
+  // Esc로 닫으면 아무 일도 없다
+  await page.keyboard.press('Escape')
+  await expect(picker).toHaveCount(0)
+  await expect(canvas).toHaveAttribute('data-shape-count', '0')
+
+  // 다시 열어서 3번(많이 새롭게)을 고르면 그 설정으로 꽂힌다
+  await stage.focus(); await page.keyboard.press('l')
+  await drawer.locator('.library-item').first().click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '여러 방식 미리 보고 고르기' }).click()
+  await picker.getByRole('button', { name: '꽂기: 많이 새롭게' }).click()
+  await expect(picker).toHaveCount(0)
+  await expect(page.getByRole('status').filter({ hasText: '꽂았어요 (많이 새롭게)' })).toBeVisible()
+  const plugs = page.getByRole('complementary', { name: '꽂힌 것' })
+  await expect(plugs.locator('section')).toHaveCount(1)
+  await expect(plugs.locator('output').nth(0)).toHaveText('1.00')
+  await expect(plugs.locator('output').nth(1)).toHaveText('0.90')
+  await expect(canvas).toHaveAttribute('data-shape-count', '1')
+
+  // Undo 1단계로 원래대로
+  await stage.focus(); await page.keyboard.press('Control+z')
+  await expect(page.getByRole('complementary', { name: '꽂힌 것' })).toHaveCount(0)
+  await expect(canvas).toHaveAttribute('data-shape-count', '0')
+})

@@ -4,6 +4,7 @@ import { deriveMock } from './view.ts'
 import { windAt, windShape } from '../loop/signal.ts'
 import type { TraceRecorder } from '../loop/trace.ts'
 import { isShape, plugFactor } from '../loop/fragment.ts'
+import { drawCube } from './cube.ts'
 import { emptySelection, particlePos, particlesInRect, pickParticle, pickShape, shapeLayout, type ObjectSelection } from '../loop/object.ts'
 
 /** Sensor/Noise 노드의 seed·rate (없으면 기본값). MOCK 바람 신호의 입력이다. */
@@ -154,9 +155,6 @@ function drawSelection(ctx: CanvasRenderingContext2D, project: Project, sel: Obj
   ctx.setLineDash([])
 }
 
-const CUBE: [number, number, number][] = [[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]]
-const CUBE_EDGES: [number, number][] = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]]
-
 /** 3D 물체(MOCK): 회전하는 와이어 정육면체. 꽂힌 움직임에 따라 회전 속도가 변한다. */
 function drawShapes(ctx: CanvasRenderingContext2D, project: Project, spins: Map<string, number>, width: number, height: number) {
   const ids = project.composition.nodeOrder.filter((id) => isShape(project.composition.nodes[id]))
@@ -164,14 +162,6 @@ function drawShapes(ctx: CanvasRenderingContext2D, project: Project, spins: Map<
     const node = project.composition.nodes[id]!, a = spins.get(id) ?? 0
     const size = (node.params.find((x) => x.id === 'size')?.base ?? 0.22) * Math.min(width, height) * 0.55
     const cx = width * (0.55 - i * 0.16), cy = height * 0.5
-    const pts = CUBE.map(([x, y, z]) => {
-      const x1 = x * Math.cos(a) - z * Math.sin(a), z1 = x * Math.sin(a) + z * Math.cos(a)
-      const y1 = y * Math.cos(a * 0.6) - z1 * Math.sin(a * 0.6), z2 = y * Math.sin(a * 0.6) + z1 * Math.cos(a * 0.6)
-      const k = 3 / (4 + z2)
-      return [cx + x1 * size * k, cy + y1 * size * k] as const
-    })
-    ctx.strokeStyle = 'rgba(255,196,120,.9)'; ctx.lineWidth = 1.5; ctx.beginPath()
-    for (const [p, q] of CUBE_EDGES) { ctx.moveTo(pts[p]![0], pts[p]![1]); ctx.lineTo(pts[q]![0], pts[q]![1]) }
-    ctx.stroke()
+    drawCube(ctx, cx, cy, size, a)
   })
 }

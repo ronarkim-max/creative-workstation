@@ -24,7 +24,9 @@ import type { LibraryItem } from '../loop/library.ts'
 import { LIBRARY_DRAG_TYPE, LibraryDrawer, PlugPanel, StartCard, Toast } from './loop-ui.tsx'
 import { PARTS, randomProject, recommend, type Part } from '../loop/start.ts'
 import { createSeedProject as exampleProject } from '../model/seed.ts'
-import { buildMotionPlug } from '../loop/fragment.ts'
+import { buildMotionPlug, type PlugSettings } from '../loop/fragment.ts'
+import type { PreviewVariant } from '../loop/preview.ts'
+import { PreviewPicker } from './preview-ui.tsx'
 import { versionFromCapture, type Version } from '../loop/branch.ts'
 import { readCaptureLength, useLibrary, writeCaptureLength } from './library-hooks.ts'
 import { ContextMenu } from './context-menu.tsx'
@@ -179,15 +181,18 @@ function WorkspaceApp() {
     notify(`새 버전을 잡은 순간부터 돌려요 · 원래 작품은 그대로예요`)
   }
   /** 라이브러리 항목의 움직이는 방식을 3D 물체에 꽂는다 (없으면 만든다). 한 번 = Undo 1단계. */
-  const plug = (item: LibraryItem) => {
+  const plug = (item: LibraryItem, settings?: Partial<PlugSettings>, how = '') => {
     try {
       if (store.getSnapshot().gesture) throw Error('조절을 끝낸 뒤 꽂아 주세요.')
-      const plan = buildMotionPlug(store.getSnapshot().document, item, { fragment: `frag-${crypto.randomUUID()}`, shape: `shape-${crypto.randomUUID()}`, edge: `edge-${crypto.randomUUID()}` })
+      const plan = buildMotionPlug(store.getSnapshot().document, item, { fragment: `frag-${crypto.randomUUID()}`, shape: `shape-${crypto.randomUUID()}`, edge: `edge-${crypto.randomUUID()}` }, undefined, settings)
       const r = store.dispatch(transaction(plan.ops, '움직임 꽂기'))
       if (!r.ok) throw Error(r.error.message)
-      notify(`꽂았어요 · 3D 물체가 "${item.name}"처럼 움직여요 (Ctrl+Z로 되돌리기)`)
+      notify(`꽂았어요${how} · 3D 물체가 "${item.name}"처럼 움직여요 (Ctrl+Z로 되돌리기)`)
     } catch (e) { setError(e instanceof Error ? e.message : '꽂을 수 없습니다.') }
   }
+  /** 여러 방식 미리보기: 고르기 전에는 작품을 바꾸지 않는다. */
+  const [previewItem, setPreviewItem] = useState<LibraryItem | null>(null)
+  const plugVariant = (item: LibraryItem, v: PreviewVariant) => { setPreviewItem(null); plug(item, v, ` (${v.label})`) }
   const captureRef = useRef(tear)
   useEffect(() => { captureRef.current = tear })
   useEffect(() => {
@@ -223,7 +228,8 @@ function WorkspaceApp() {
         {started && startOpen && view === 'result' && !libraryOpen && !selectionSize(objSel) && <StartCard candidate={candidate} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={() => { if (replaceWork(exampleProject())) setCandidate(null) }} onClose={() => setStartOpen(false)} />}
         {started && experiment && <nav className="version-bar" aria-label="버전 비교"><button aria-pressed={mode === 'a' && !sideBySide} onClick={() => chooseVersion(null)}>원래</button><button aria-pressed={mode === 'b' && !sideBySide} onClick={() => { setSideBySide(false); chooseVersion(activeVersion ?? versions[versions.length - 1] ?? null) }} disabled={!versions.length}>다시</button><button aria-pressed={sideBySide} onClick={() => { if (!activeVersion && versions.length) chooseVersion(versions[versions.length - 1]!); setSideBySide(s => !s) }} disabled={!versions.length}>나란히</button>{activeVersion && <span className="muted" title={activeVersion.name}>{activeVersion.name}</span>}</nav>}
         {started && <div className="stage-actions"><SpeakPick onSpeak={speak} /><button aria-pressed={libraryOpen} onClick={() => setLibraryOpen(o => !o)} title="라이브러리 (L)">라이브러리</button>{!selectionSize(objSel) && !sideBySide && <span className="pick-hint">마음에 드는 물체를 클릭하거나 끌어서 고르기 · Shift로 더하기</span>}</div>}
-        {libraryOpen && <LibraryDrawer library={library} onClose={() => setLibraryOpen(false)} onNotice={notify} onPlug={plug} onRestart={restartFrom} />}
+        {libraryOpen && <LibraryDrawer library={library} onClose={() => setLibraryOpen(false)} onNotice={notify} onPlug={(item) => plug(item)} onPreview={(item) => { setPreviewItem(item); setLibraryOpen(false) }} onRestart={restartFrom} />}
+        {previewItem && !sideBySide && <PreviewPicker key={previewItem.id} item={previewItem} onPick={(v) => plugVariant(previewItem, v)} onClose={() => setPreviewItem(null)} />}
       </ResultStage>{sideBySide && activeVersion && <ResultStage key={`b-${activeVersion.id}`} label="다시 돌린 버전" project={activeVersion.experiment.store.getSnapshot().document} active={view !== 'structure'} startTime={activeVersion.startT}><span className="side-label">다시 · 잡은 순간부터</span></ResultStage>}{started && view === 'result' && <ResultTools />}</div><div className="editor-workspace" hidden={shownView === 'result'}><div className="branch-tabs" aria-label="원본과 실험"><button disabled={!!snapshot.gesture} aria-pressed={mode === 'a'} onClick={() => setMode('a')}>A 원본</button><button disabled={!experiment || !!snapshot.gesture} aria-pressed={mode === 'b'} onClick={() => setMode('b')}>B 실험</button><span className="muted">파일을 열면 해당 문서의 Undo가 초기화됩니다.</span></div>
     <NodeTools store={store} selectedId={selected} onSelect={id => { workspace.setSelection(id ? [id] : []); if (id && view === 'result') setView('structure') }} onError={setError} />
     <div className="workspace-body"><FreePanel id="outline" title="작품 목록"><aside className="node-outline" aria-label="작품 구성"><h2>작품 구성</h2>{snapshot.document.composition.nodeOrder.map(id => <button key={id} aria-pressed={id === selected} onClick={() => select(id)}>{snapshot.document.composition.nodes[id]?.label}</button>)}</aside></FreePanel>

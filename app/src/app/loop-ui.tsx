@@ -24,7 +24,7 @@ interface Editing { id: string; field: 'name' | 'tags' | 'folder'; value: string
 
 export const LIBRARY_DRAG_TYPE = 'application/x-cw-library-item'
 
-export function LibraryDrawer({ library, onClose, onNotice, onPlug, onRestart }: { library: ReturnType<typeof useLibrary>; onClose: () => void; onNotice: (text: string, undo?: () => void) => void; onPlug: (item: LibraryItem) => void; onRestart: (item: LibraryItem) => void }) {
+export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, onRestart }: { library: ReturnType<typeof useLibrary>; onClose: () => void; onNotice: (text: string, undo?: () => void) => void; onPlug: (item: LibraryItem) => void; onPreview: (item: LibraryItem) => void; onRestart: (item: LibraryItem) => void }) {
   const { state, commit, warning } = library
   const [query, setQuery] = useState(''), [folder, setFolderFilter] = useState<string | null>(null)
   const [hover, setHover] = useState<{ item: LibraryItem; x: number; y: number } | null>(null)
@@ -45,10 +45,10 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onRestart }:
   }
   const menuEntries = (item: LibraryItem): MenuEntry[] => [
     { id: 'plug', label: '3D 물체에 꽂기 · 움직이는 방식', onSelect: () => onPlug(item) },
+    { id: 'many', label: '여러 방식 미리 보고 고르기', onSelect: () => onPreview(item) },
     { id: 'restart', label: '여기서부터 다시 (새 버전)', onSelect: () => onRestart(item) },
     { heading: '다른 방식 (다음 단계)', id: 'later' },
     { id: 'scene', label: '장면 그대로 붙이기', disabled: true, onSelect: () => undefined },
-    { id: 'many', label: '여러 방식 미리 보고 고르기', disabled: true, onSelect: () => undefined },
     { separator: true, id: 's0' },
     { id: 'rename', label: '이름 바꾸기', hint: 'F2', onSelect: () => startEdit(item, 'name') },
     { id: 'tags', label: '태그 붙이기', onSelect: () => startEdit(item, 'tags') },

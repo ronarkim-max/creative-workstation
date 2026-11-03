@@ -163,7 +163,7 @@ html,body,#root { height:100%; overflow:hidden; }
 .result-stage-container,.result-stage { min-height:0; min-width:0; height:100%; }
 .result-stage { display:flex; flex-direction:column; background:#08090c; }
 .stage-picture { flex:1; position:relative; min-height:0; }
-.stage-picture canvas { position:absolute; inset:0; width:100%; height:100%; }
+.stage-picture > canvas { position:absolute; inset:0; width:100%; height:100%; }
 .stage-picture > small { position:absolute; top:8px; left:10px; font-size:11px; opacity:.6; pointer-events:none; }
 .stage-transport { display:flex; align-items:center; gap:8px; padding:6px 10px; flex-shrink:0; background:#171b21; }
 .stage-transport label { display:flex; align-items:center; gap:8px; flex:1; font-size:11px; }
@@ -336,3 +336,17 @@ html,body,#root { height:100%; overflow:hidden; }
 .object-panel footer { display:flex; justify-content:flex-end; }
 .object-panel footer button { background:#24406a; color:inherit; border:1px solid #6cb6ff; border-radius:6px; padding:6px 14px; font-size:13px; }
 .object-panel .sparkline { color:#ffffff; }
+
+/* 여러 방식 미리 보고 고르기 */
+.preview-picker { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:min(760px, calc(100% - 24px)); max-height:calc(100% - 40px); overflow:auto; background:rgba(14,17,23,.97); color:#e8ecf3; border:1px solid #ffc478; border-radius:10px; z-index:6; padding:10px 12px; font-size:12px; outline:none; box-shadow:0 8px 40px rgba(0,0,0,.55); }
+.preview-picker header { display:flex; align-items:center; gap:10px; padding-bottom:8px; }
+.preview-picker header span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; min-width:0; }
+.preview-picker header button { background:none; border:0; color:inherit; font-size:16px; margin-left:auto; }
+.preview-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:10px; }
+.preview-tile { display:flex; flex-direction:column; gap:6px; background:#10141b; border:1px solid #2a313d; border-radius:8px; padding:8px; }
+.preview-tile canvas { width:100%; height:auto; aspect-ratio:160/104; border-radius:4px; background:#08090c; }
+.preview-curve { width:100%; height:auto; color:#ffc478; }
+.preview-text { display:flex; flex-direction:column; gap:2px; }
+.preview-tile button { margin-top:auto; }
+.preview-tile kbd { margin-left:6px; }
+.preview-note { margin:8px 0 0; }

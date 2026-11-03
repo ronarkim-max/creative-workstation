@@ -41,13 +41,17 @@ export function shapeNode(id: string): GraphNode {
   }
 }
 
-export function fragmentNode(id: string, material: MotionMaterial): GraphNode {
+/** 꽂을 때의 처음 설정. 기본은 세기 1·똑같이(0). 값은 범위 안으로 맞춘다. */
+export interface PlugSettings { strength: number; novelty: number }
+const clampTo = (v: number, lo: number, hi: number, fallback: number) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback
+
+export function fragmentNode(id: string, material: MotionMaterial, settings?: Partial<PlugSettings>): GraphNode {
   return {
     id, kind: 'source', label: `움직임: ${material.sourceName}`.slice(0, 120), mock: true,
     ports: [{ id: 'motion', label: 'Motion', direction: 'out', domain: 'control' }],
     params: [
-      { id: FRAGMENT_PARAMS.strength, label: '세기', base: 1, min: 0, max: 2 },
-      { id: FRAGMENT_PARAMS.novelty, label: '똑같이 ↔ 새롭게', base: 0, min: 0, max: 1 },
+      { id: FRAGMENT_PARAMS.strength, label: '세기', base: clampTo(settings?.strength ?? 1, 0, 2, 1), min: 0, max: 2 },
+      { id: FRAGMENT_PARAMS.novelty, label: '똑같이 ↔ 새롭게', base: clampTo(settings?.novelty ?? 0, 0, 1, 0), min: 0, max: 1 },
       { id: FRAGMENT_PARAMS.on, label: '켜짐', base: 1, min: 0, max: 1 },
     ],
     feedthrough: [],
@@ -59,7 +63,7 @@ export function fragmentNode(id: string, material: MotionMaterial): GraphNode {
  * 라이브러리 항목의 움직임을 3D 물체에 꽂는 연산들. 3D 물체가 없으면 함께 만든다.
  * targetId가 주어지면 그 물체에 꽂는다.
  */
-export function buildMotionPlug(project: Project, item: LibraryItem, ids: { fragment: string; shape: string; edge: string }, targetId?: string): { ops: Op[]; shapeId: string } {
+export function buildMotionPlug(project: Project, item: LibraryItem, ids: { fragment: string; shape: string; edge: string }, targetId?: string, settings?: Partial<PlugSettings>): { ops: Op[]; shapeId: string } {
   const nodes = project.composition.nodes
   const existing = targetId ?? project.composition.nodeOrder.find((id) => isShape(nodes[id]))
   if (existing && !isShape(nodes[existing])) throw new Error('이 대상에는 움직임을 꽂을 수 없어요.')
@@ -67,7 +71,7 @@ export function buildMotionPlug(project: Project, item: LibraryItem, ids: { frag
   const shapeId = existing ?? ids.shape
   const count = project.composition.nodeOrder.length
   if (!existing) ops.push({ type: 'node.add', args: { node: shapeNode(shapeId), position: { x: 820, y: 320 + (count % 4) * 30 } } })
-  ops.push({ type: 'node.add', args: { node: fragmentNode(ids.fragment, motionFromItem(item)), position: { x: 540, y: 400 + (count % 6) * 50 } } })
+  ops.push({ type: 'node.add', args: { node: fragmentNode(ids.fragment, motionFromItem(item), settings), position: { x: 540, y: 400 + (count % 6) * 50 } } })
   ops.push({ type: 'edge.connect', args: { edge: { id: ids.edge, source: { nodeId: ids.fragment, portId: 'motion' }, target: { nodeId: shapeId, portId: 'motion' } } } })
   return { ops, shapeId }
 }
