@@ -350,3 +350,8 @@ html,body,#root { height:100%; overflow:hidden; }
 .preview-tile button { margin-top:auto; }
 .preview-tile kbd { margin-left:6px; }
 .preview-note { margin:8px 0 0; }
+
+/* 꽂은 움직임 → TouchDesigner 실시간 내보내기 */
+.stream-control { display:flex; flex-direction:column; gap:4px; background:rgba(14,17,23,.9); padding:6px 8px; border-radius:6px; }
+.stream-control button[aria-pressed="true"] { border-color:#ffc478; color:#ffdcae; }
+.stream-control.failed small { color:#ff9b8f; }

@@ -331,3 +331,68 @@ test('여러 방식 미리 보고 고르기: 보기만 할 땐 작품이 안 바
   await expect(page.getByRole('complementary', { name: '꽂힌 것' })).toHaveCount(0)
   await expect(canvas).toHaveAttribute('data-shape-count', '0')
 })
+
+test('꽂은 움직임을 TouchDesigner로 계속 보내기: 켜면 초당 약 30번 실제 값이 나가고, 끄거나 다 빼면 멈춘다', async ({ page }) => {
+  await page.goto('/?start=example')
+  const stage = page.getByRole('region', { name: '결과 전용 화면' }), canvas = page.getByTestId('clean-result-canvas')
+  await page.waitForTimeout(3000)
+  await tearSomething(page)
+  await page.keyboard.press('Escape')
+  await stage.focus(); await page.keyboard.press('l')
+  const drawer = page.getByRole('complementary', { name: '라이브러리' })
+  await drawer.locator('.library-item').first().dragTo(stage, { targetPosition: { x: 300, y: 300 } })
+  const plugs = page.getByRole('complementary', { name: '꽂힌 것' })
+  // 브라우저(연결 다리 없음)에서는 켤 수 없고 이유를 말한다.
+  await expect(plugs.getByRole('button', { name: 'TouchDesigner로 계속 보내기' })).toBeDisabled()
+  await expect(plugs.getByRole('status', { name: '내보내기 상태' })).toContainText('독립 실행 프로그램에서만')
+
+  // 독립 실행 프로그램처럼 연결 다리를 흉내 낸다(실제 TouchDesigner는 여기 없다). 라이브러리는 다시 켜도 남는다.
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __motion: { t: number; value: number; target: string }[]; creativeConnections: unknown }
+    w.__motion = []
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({ askLocalAI: no, sendOsc: no, blenderRequest: no,
+      streamMotion: (x: { target: string; value: number }) => { w.__motion.push({ t: performance.now(), ...x }); return Promise.resolve({ status: 'streamed-unconfirmed', ...x }) } })
+  })
+  await page.reload(); await page.waitForTimeout(1500)
+  await stage.focus(); await page.keyboard.press('l')
+  await drawer.locator('.library-item').first().dragTo(stage, { targetPosition: { x: 300, y: 300 } })
+  await expect(canvas).toHaveAttribute('data-shape-count', '1')
+  const toggle = plugs.getByRole('button', { name: 'TouchDesigner로 계속 보내기' })
+  await expect(toggle).toBeEnabled()
+  const count = () => page.evaluate(() => (globalThis as unknown as { __motion: unknown[] }).__motion.length)
+  await page.waitForTimeout(500)
+  expect(await count()).toBe(0) // 켜기 전에는 하나도 안 보낸다
+
+  await toggle.click()
+  await expect(plugs.getByRole('button', { name: 'TouchDesigner로 보내기 멈추기' })).toHaveAttribute('aria-pressed', 'true')
+  await page.waitForTimeout(2000)
+  const sent = await page.evaluate(() => (globalThis as unknown as { __motion: { t: number; value: number; target: string }[] }).__motion)
+  const span = (sent[sent.length - 1]!.t - sent[0]!.t) / 1000, rate = (sent.length - 1) / span
+  expect(rate).toBeGreaterThan(15) // 헤드리스 화면 갱신이 느릴 수 있어 아래쪽은 넉넉히
+  expect(rate).toBeLessThan(36)
+  expect(sent.every((m) => m.target === 'touchdesigner' && Number.isFinite(m.value) && m.value >= 0 && m.value <= 16)).toBe(true)
+  expect(new Set(sent.map((m) => m.value)).size).toBeGreaterThan(1) // 잡은 움직임을 따라 값이 변한다
+  await expect(plugs.getByRole('status', { name: '내보내기 상태' })).toContainText('받았는지는 확인 못 해요')
+  await page.screenshot({ path: 'test-results/loop-stream.png' })
+
+  // 세기 0이면 물체 원래 속도(1)만 나간다 — 화면과 같은 값
+  await plugs.getByRole('slider', { name: '세기' }).fill('0')
+  await page.waitForTimeout(400)
+  const lastValues = await page.evaluate(() => (globalThis as unknown as { __motion: { value: number }[] }).__motion.slice(-5).map((m) => m.value))
+  expect(lastValues).toEqual([1, 1, 1, 1, 1])
+  await expect(canvas).toHaveAttribute('data-shape-factor', '1.000')
+
+  // 멈추기 → 더 안 나간다
+  await plugs.getByRole('button', { name: 'TouchDesigner로 보내기 멈추기' }).click()
+  const stopped = await count(); await page.waitForTimeout(600)
+  expect(await count()).toBe(stopped)
+
+  // 다시 켠 뒤 꽂은 것을 다 빼면 저절로 멈춘다(보이지 않는 채로 계속 보내지 않음)
+  await plugs.getByRole('button', { name: 'TouchDesigner로 계속 보내기' }).click()
+  await page.waitForTimeout(300)
+  await plugs.getByRole('button', { name: '빼기' }).click()
+  await expect(page.getByRole('complementary', { name: '꽂힌 것' })).toHaveCount(0)
+  const afterRemove = await count(); await page.waitForTimeout(600)
+  expect(await count()).toBe(afterRemove)
+})

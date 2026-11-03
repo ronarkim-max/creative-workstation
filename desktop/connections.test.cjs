@@ -54,3 +54,21 @@ test('AI rejects redirects, oversized body and concurrent calls; releases lock a
   await assert.rejects(f.api.askLocalAI({...input,parameters:[]}));
   assert.equal((await f.api.askLocalAI(input)).changes[0].value,.8);
 });
+test('motion stream: own address and range, touchdesigner only, really sends to loopback 7401',async()=>{
+  assert.deepEqual(adapters.encodeOsc('/cw/motion',1.5),Buffer.from([47,99,119,47,109,111,116,105,111,110,0,0,44,102,0,0,63,192,0,0]));
+  for(const v of [NaN,Infinity,-0.1,16.5,'1',null])assert.throws(()=>adapters.encodeOsc('/cw/motion',v));
+  await assert.rejects(adapters.streamMotion({target:'max',value:1}));
+  await assert.rejects(adapters.streamMotion({target:'touchdesigner',value:1,host:'example.com'}));
+  await assert.rejects(adapters.streamMotion({target:'touchdesigner',value:99}));
+  const dgram=require('node:dgram'),rx=dgram.createSocket('udp4');
+  let bound=true;
+  await new Promise((ok,fail)=>{rx.once('error',fail);rx.bind(7401,'127.0.0.1',ok);}).catch(()=>{bound=false;});
+  if(!bound){rx.close();return;} // port busy on this machine: encoding checks above still ran
+  const got=new Promise(ok=>rx.once('message',ok));
+  const r=await adapters.streamMotion({target:'touchdesigner',value:1.25});
+  assert.equal(r.status,'streamed-unconfirmed');
+  const msg=await got;
+  assert.deepEqual(msg,adapters.encodeOsc('/cw/motion',1.25));
+  assert.equal(msg.readFloatBE(msg.length-4),1.25);
+  rx.close();adapters.closeMotionStream();
+});

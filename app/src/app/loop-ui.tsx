@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { DocumentStore } from '../model/history.ts'
 import { listPlugs } from '../loop/fragment.ts'
 import { transaction } from './editing.ts'
@@ -96,7 +96,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
 }
 
 /** 꽂힌 움직임들(연결 위의 Mapping). 세기·똑같이↔새롭게·끄기·빼기. 모든 변경은 작품 Undo 대상. */
-export function PlugPanel({ store, onError }: { store: DocumentStore; onError: (message: string) => void }) {
+export function PlugPanel({ store, onError, children }: { store: DocumentStore; onError: (message: string) => void; children?: ReactNode }) {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const plugs = listPlugs(snapshot.document)
   if (plugs.length === 0) return null
@@ -112,6 +112,7 @@ export function PlugPanel({ store, onError }: { store: DocumentStore; onError: (
   const remove = (fragmentId: string) => { const r = store.dispatch(transaction([{ type: 'node.remove', args: { nodeId: fragmentId } }], '꽂은 움직임 빼기')); if (!r.ok) onError(r.error.message) }
   return <aside className="plug-panel" aria-label="꽂힌 것" onContextMenu={(e) => e.stopPropagation()}>
     <header><strong>꽂힌 것</strong><span className="muted">{plugs.length}개 · Ctrl+Z로 되돌리기</span></header>
+    {children}
     {plugs.map((p) => {
       const strength = set(p.fragmentId, 'strength', '세기 변경'), novelty = set(p.fragmentId, 'novelty', '똑같이↔새롭게 변경')
       return <section key={p.fragmentId} className={p.on ? 'plug' : 'plug off'} aria-label={`움직임: ${p.name} → 3D 물체`}

@@ -1,0 +1,102 @@
+/**
+ * 움직임 실시간 내보내기 (2026-11-03, 외부 프로그램 연결을 앞당긴 첫 단계).
+ *
+ * 3D 물체에 꽂은 움직임이 만드는 "속도 배율"(1 = 물체 원래 속도, 0 = 멈춤)을
+ * TouchDesigner로 초당 약 30번 보낸다. 보내는 길은 같은 PC 안(127.0.0.1)의 OSC `/cw/motion` 하나뿐이다.
+ *
+ * 정직성: UDP는 보내고 끝이라 "보냄"은 TouchDesigner가 받았다는 뜻이 아니다(화면에도 그렇게 쓴다).
+ * 실패하면 조용히 계속 다시 보내지 않고 멈춘 뒤 이유를 보여 준다. 앞 전송이 끝나지 않았으면 그 순간 값은
+ * 쌓아 두지 않고 건너뛴다(늦은 값이 뒤늦게 몰려가지 않게).
+ */
+
+export const MOTION_STREAM_HZ = 30
+/** 받는 쪽을 보호하는 상한. 데스크톱 쪽 검사(desktop/connections.cjs MOTION_MAX)와 같은 값이다. */
+export const MOTION_MAX = 16
+const STATUS_INTERVAL_MS = 250
+
+export interface MotionSink {
+  streamMotion(input: { target: 'touchdesigner'; value: number }): Promise<unknown>
+}
+
+export type StreamStatus =
+  | { state: 'off'; sent: number }
+  | { state: 'unavailable'; sent: number }
+  | { state: 'sending'; sent: number; last: number | null; capped: boolean }
+  | { state: 'failed'; sent: number; error: string }
+
+export class MotionStreamer {
+  private status: StreamStatus
+  private listeners = new Set<() => void>()
+  private lastSentAt = -Infinity
+  private lastNotify = -Infinity
+  private inflight = false
+  private generation = 0
+
+  private readonly sink: MotionSink | undefined
+  private readonly now: () => number
+
+  constructor(sink: MotionSink | undefined, now: () => number = () => performance.now()) {
+    this.sink = sink
+    this.now = now
+    this.status = sink ? { state: 'off', sent: 0 } : { state: 'unavailable', sent: 0 }
+  }
+
+  subscribe = (fn: () => void): (() => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn) } }
+  getStatus = (): StreamStatus => this.status
+
+  get available(): boolean { return !!this.sink }
+  get on(): boolean { return this.status.state === 'sending' }
+
+  start(): void {
+    if (!this.sink) return
+    this.generation++
+    this.inflight = false
+    this.lastSentAt = -Infinity
+    this.set({ state: 'sending', sent: 0, last: null, capped: false }, true)
+  }
+
+  stop(): void {
+    if (!this.sink) return
+    this.generation++
+    this.inflight = false
+    this.set({ state: 'off', sent: this.status.sent }, true)
+  }
+
+  /**
+   * 결과 화면이 매 프레임 부른다. factor가 null이면(3D 물체 없음) 보내지 않는다.
+   * 보낸 경우 true(시험·확인용).
+   */
+  offer(factor: number | null): boolean {
+    const s = this.status
+    if (s.state !== 'sending' || !this.sink || factor === null || !Number.isFinite(factor)) return false
+    const t = this.now()
+    // 화면 프레임 간격에 맞물려 반올림 오차로 한 프레임씩 밀리면 60fps에서 초당 20번으로 떨어지므로 10% 여유를 둔다.
+    if (this.inflight || t - this.lastSentAt < 900 / MOTION_STREAM_HZ) return false
+    const value = Math.round(Math.min(MOTION_MAX, Math.max(0, factor)) * 10000) / 10000
+    const capped = factor > MOTION_MAX
+    this.lastSentAt = t
+    this.inflight = true
+    const gen = this.generation
+    this.sink.streamMotion({ target: 'touchdesigner', value }).then(() => {
+      if (gen !== this.generation) return
+      this.inflight = false
+      const cur = this.status
+      if (cur.state !== 'sending') return
+      this.set({ state: 'sending', sent: cur.sent + 1, last: value, capped: cur.capped || capped })
+    }, (error: unknown) => {
+      if (gen !== this.generation) return
+      this.inflight = false
+      this.generation++
+      this.set({ state: 'failed', sent: this.status.sent, error: error instanceof Error ? error.message : '보내지 못했어요.' }, true)
+    })
+    return true
+  }
+
+  private set(next: StreamStatus, force = false): void {
+    this.status = next
+    const t = this.now()
+    if (!force && t - this.lastNotify < STATUS_INTERVAL_MS) return
+    this.lastNotify = t
+    for (const fn of this.listeners) fn()
+  }
+}

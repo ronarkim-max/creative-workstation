@@ -14,6 +14,15 @@
 
 새 전용 프로젝트에서 `touchdesigner_setup.py`를 Python Textport로 실행한다. `/cw_probe`만 새로 만들며 같은 이름이 있으면 거부한다. OSC In DAT는 `127.0.0.1:7401`에 바인딩하며 amount CHOP 값과 preview TOP의 빨간색 성분을 바꾼다. `creative_workstation.toe`에 수신 예제를 저장했다. 앱의 전송 완료 표시는 상대 수신 확인이 아니다.
 
+### 꽂은 움직임 실시간 받기 (2026-11-03)
+
+앱에서 라이브러리 움직임을 3D 물체에 꽂은 뒤 "꽂힌 것" 패널의 **TouchDesigner로 계속 보내기**를 켜면, 첫 3D 물체의 속도 배율(1 = 원래 속도, 0 = 멈춤, 상한 16)이 `/cw/motion` float로 초당 약 30번 `127.0.0.1:7401`에 간다. 결과 화면이 보일 때만 보내고, 꽂은 것을 다 빼면 저절로 멈춘다.
+
+`touchdesigner_setup.py`를 새 전용 프로젝트에서 실행하면 `/cw_probe/motion` CHOP에 값이 들어오고, `/cw_probe/spin`(Speed CHOP)이 그 값을 시간에 따라 더해 회전량처럼 쓸 수 있다. 내 네트워크 어디서든 `op('/cw_probe/motion')['motion']`로 가져다 쓰면 된다.
+
+- **주의**: 저장소의 `creative_workstation.toe`는 예전(`/cw/amount`만) 예제다. 움직임 받기는 스크립트로 새로 만든 프로젝트에서 쓴다.
+- **검증 범위**: 앱→데스크톱 연결 다리→UDP 127.0.0.1:7401까지 실제 바이트 수신을 자동 시험으로 확인했고, TD 콜백의 값 걸러내기 로직은 가짜 TD로 확인했다. **실제 TouchDesigner 안에서 이 스크립트를 실행해 본 적은 아직 없다**(Speed CHOP 연결 포함).
+
 ## Blender 5.2
 
 전용 새 장면에서 `blender_bridge.py`를 실행한다. 별도 실행 예:

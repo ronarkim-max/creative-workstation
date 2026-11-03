@@ -67,7 +67,7 @@ app.on('web-contents-created', (_event, contents) => {
 let mainWindow = null;
 
 // file: origins are opaque, so require this exact window, its top frame, and entry file.
-for (const [channel, method] of [['cw:local-ai', 'askLocalAI'], ['cw:osc', 'sendOsc'], ['cw:blender', 'blenderRequest']]) {
+for (const [channel, method] of [['cw:local-ai', 'askLocalAI'], ['cw:osc', 'sendOsc'], ['cw:motion', 'streamMotion'], ['cw:blender', 'blenderRequest']]) {
   ipcMain.handle(channel, (event, payload) => {
     if (!mainWindow || event.sender !== mainWindow.webContents || !event.senderFrame ||
         event.senderFrame !== event.sender.mainFrame || event.senderFrame.url !== pathToFileURL(INDEX).href) {
@@ -119,6 +119,8 @@ if (!app.requestSingleInstanceLock()) {
     mainWindow.show();
     mainWindow.focus();
   });
+
+  app.on('will-quit', () => connections.closeMotionStream());
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();

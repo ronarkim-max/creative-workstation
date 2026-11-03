@@ -20,7 +20,7 @@ function sensorParams(project: Project): { seed: number; rate: number } {
  * 보이는 동안 최근 기록을 recorder에 남겨, 이미 지나간 순간도 잡을 수 있게 한다.
  * 실제 소스 미디어 재생이나 최종 실행 엔진이 아니다.
  */
-export function ResultStage({ project, active, revision = 0, startTime = 0, label = '결과 전용 화면', recorder, blank = false, selection, onPick, onContextMenu, onDragOver, onDrop, onDragLeave, children }: {
+export function ResultStage({ project, active, revision = 0, startTime = 0, label = '결과 전용 화면', recorder, blank = false, selection, onPick, onShapeFactor, onContextMenu, onDragOver, onDrop, onDragLeave, children }: {
   project: Project
   /** 아직 아무것도 시작하지 않음: 아무것도 그리거나 기록하지 않는다. */
   blank?: boolean
@@ -34,6 +34,8 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
   startTime?: number
   label?: string
   recorder?: TraceRecorder
+  /** 매 프레임 첫 3D 물체의 속도 배율(없으면 null). 외부 프로그램으로 내보낼 때 쓴다. */
+  onShapeFactor?: (factor: number | null) => void
   onContextMenu?: (e: ReactMouseEvent) => void
   onDragOver?: (e: DragEvent) => void
   onDrop?: (e: DragEvent) => void
@@ -44,8 +46,8 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
   const mock = useMemo(() => deriveMock(project), [project])
   const sensor = useMemo(() => sensorParams(project), [project])
   const sel = selection ?? emptySelection()
-  const live = useRef({ mock, sensor, shape: windShape(sensor.seed), revision, recorder, project, blank, sel })
-  useEffect(() => { live.current = { mock, sensor, shape: windShape(sensor.seed), revision, recorder, project, blank, sel } }, [mock, sensor, revision, recorder, project, blank, sel])
+  const live = useRef({ mock, sensor, shape: windShape(sensor.seed), revision, recorder, project, blank, sel, onShapeFactor })
+  useEffect(() => { live.current = { mock, sensor, shape: windShape(sensor.seed), revision, recorder, project, blank, sel, onShapeFactor } }, [mock, sensor, revision, recorder, project, blank, sel, onShapeFactor])
   const drag = useRef<{ x0: number; y0: number; x1: number; y1: number; moved: boolean } | null>(null)
   const size = useRef({ width: 1, height: 1 })
   const redraw = useRef<() => void>(() => undefined)
@@ -119,6 +121,7 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
         }
         el.dataset.shapeCount = String(count)
         el.dataset.shapeFactor = first === null ? '' : first.toFixed(3)
+        live.current.onShapeFactor?.(first)
         rec?.push({ t: clock.current, wind, speed, phase: phase.current, amount: m.amount, revision: rev })
       }
       last = now; render(); raf = requestAnimationFrame(step)

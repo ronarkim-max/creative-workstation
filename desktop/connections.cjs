@@ -10,6 +10,10 @@ const crypto = require('node:crypto');
 const LOOPBACK = '127.0.0.1';
 const AI = Object.freeze({ port: 11434, path: '/api/chat', model: 'qwen3:4b-instruct', timeoutMs: 90000, maxBytes: 256 * 1024 });
 const OSC_ADDRESS = '/cw/amount';
+// Live motion stream (2026-11-03): the speed factor of the 3D shape that a captured motion is plugged into.
+// 1 = the shape's own speed, 0 = stopped; bounded so a broken value can never flood a receiver.
+const OSC_MOTION_ADDRESS = '/cw/motion';
+const MOTION_MAX = 16;
 const OSC_PORTS = Object.freeze({ max: 7400, touchdesigner: 7401 });
 const OSC_TIMEOUT_MS = 2000;
 const BLENDER = Object.freeze({ port: 7402, timeoutMs: 1500, maxBytes: 8192, object: 'CW_Probe' });
@@ -207,8 +211,13 @@ function oscString(text) {
 }
 
 function encodeOsc(address, value) {
-  if (address !== OSC_ADDRESS) throw new TypeError(`Only the OSC address ${OSC_ADDRESS} is allowed`);
-  unitValue(value, 'OSC value');
+  if (address === OSC_MOTION_ADDRESS) {
+    if (!isFiniteNumber(value) || value < 0 || value > MOTION_MAX) throw new RangeError(`OSC motion value must be a finite number in [0, ${MOTION_MAX}]`);
+  } else if (address === OSC_ADDRESS) {
+    unitValue(value, 'OSC value');
+  } else {
+    throw new TypeError(`Only the OSC addresses ${OSC_ADDRESS} and ${OSC_MOTION_ADDRESS} are allowed`);
+  }
   const arg = Buffer.alloc(4);
   arg.writeFloatBE(value, 0);
   return Buffer.concat([oscString(address), oscString(',f'), arg]);
@@ -225,6 +234,35 @@ async function sendOsc(input) {
     // The callback only means the OS accepted the datagram, not that anyone is listening.
     socket.send(packet, OSC_PORTS[target], LOOPBACK, (err) => finish(err, { status: 'sent-unconfirmed', target, value }));
   });
+}
+
+// Live motion stream: called many times per second, so one reusable loopback socket instead of one per call.
+// Still fire-and-forget UDP: 'streamed-unconfirmed' never means TouchDesigner received it.
+let motionSocket = null;
+function getMotionSocket() {
+  if (motionSocket) return motionSocket;
+  const socket = dgram.createSocket('udp4');
+  socket.on('error', () => { try { socket.close(); } catch { /* already closed */ } if (motionSocket === socket) motionSocket = null; });
+  socket.unref();
+  motionSocket = socket;
+  return socket;
+}
+
+async function streamMotion(input) {
+  exactKeys(input, ['target', 'value'], 'Motion stream request');
+  const { target, value } = input;
+  if (target !== 'touchdesigner') throw new TypeError('motion stream target must be "touchdesigner"');
+  const packet = encodeOsc(OSC_MOTION_ADDRESS, value);
+  const socket = getMotionSocket();
+  return new Promise((resolve, reject) => {
+    socket.send(packet, OSC_PORTS[target], LOOPBACK, (err) => (err ? reject(err) : resolve({ status: 'streamed-unconfirmed', target, value })));
+  });
+}
+
+function closeMotionStream() {
+  if (!motionSocket) return;
+  try { motionSocket.close(); } catch { /* already closed */ }
+  motionSocket = null;
 }
 
 async function blenderRequest(input) {
@@ -261,7 +299,7 @@ async function blenderRequest(input) {
   });
 }
 
-module.exports = { askLocalAI, sendOsc, blenderRequest, encodeOsc };
+module.exports = { askLocalAI, sendOsc, streamMotion, closeMotionStream, blenderRequest, encodeOsc };
 
 if (require.main === module) {
   // Self-check: node desktop/connections.cjs
@@ -269,5 +307,7 @@ if (require.main === module) {
   assert.strictEqual(encodeOsc('/cw/amount', 0.5).toString('hex'), '2f63772f616d6f756e7400002c6600003f000000');
   assert.throws(() => encodeOsc('/cw/other', 0.5));
   assert.throws(() => encodeOsc('/cw/amount', 1.5));
+  assert.strictEqual(encodeOsc('/cw/motion', 1.5).toString('hex'), '2f63772f6d6f74696f6e00002c6600003fc00000');
+  assert.throws(() => encodeOsc('/cw/motion', 17));
   console.log('connections.cjs self-check ok');
 }
