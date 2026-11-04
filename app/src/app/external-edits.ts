@@ -17,13 +17,14 @@ function sendRaw(c: ExternalChange, forward: boolean): Promise<{ status: 'sent' 
   }
   if (c.kind === 'plug' && c.source === 'blender') return (forward ? x?.blenderPlug?.({ id: c.id, target: c.target ?? '', root: c.root, ops: c.ops }) : x?.blenderUnplug?.({ id: c.id })) ?? notConnected
   if (c.kind === 'plug') return (forward ? x?.tdPlug?.({ id: c.id, root: c.root, ops: c.ops }) : x?.tdUnplug?.({ id: c.id })) ?? notConnected
+  if (c.source === 'blender') return (forward ? x?.blenderBranch?.({ id: c.id, root: c.root, ops: c.ops }) : x?.blenderUnbranch?.({ id: c.id })) ?? notConnected
   return (forward ? x?.tdBranch?.({ id: c.id, root: c.root, ops: c.ops }) : x?.tdUnbranch?.({ id: c.id })) ?? notConnected
 }
 async function send(c: ExternalChange, forward: boolean): Promise<{ status: 'sent' | 'not-connected' }> {
   const r = await sendRaw(c, forward)
   if (r.status === 'sent' && c.kind === 'branch') {
     const root = versionRoot(c.id, c.root)
-    if (forward) tdVersionsStore.add({ id: c.id, momentAt: c.momentAt, root })
+    if (forward) tdVersionsStore.add({ id: c.id, momentAt: c.momentAt, root, source: c.source })
     else { tdVersionsStore.remove(c.id); if (tdViewStore.get() === root) tdViewStore.set(null) }
   }
   return r
@@ -95,15 +96,17 @@ let branchCount = 0
  * 여기서부터 다시(A5, TD-WRITE 승인 안전장치): 기록된 한 순간의 값을 TD 복사본(/cw_versions/v_<id>)에만 넣는다.
  * 원래 작품은 그대로, 장치·네트워크 OP는 복사하지 않고 읽기만. 앱 실행 취소 = 복사본 지우기.
  */
-export async function branchFrom(moment: StructureMoment): Promise<string> {
+export async function branchFrom(moment: StructureMoment, source: 'td' | 'blender' = 'td'): Promise<string> {
   const id = `v${(++branchCount).toString(36)}${Date.now().toString(36)}`
-  const c: ExternalChange = { kind: 'branch', id, root: moment.structure.root, ops: moment.structure.ops, momentAt: moment.at, source: 'td', label: `${new Date(moment.at).toLocaleTimeString()}부터 다시`, at: Date.now() }
+  const c: ExternalChange = { kind: 'branch', id, root: moment.structure.root, ops: moment.structure.ops, momentAt: moment.at, source, label: `${new Date(moment.at).toLocaleTimeString()}부터 다시`, at: Date.now() }
   try {
     const r = await send(c, true)
-    if (r.status !== 'sent') return 'TouchDesigner가 연결돼 있지 않아요'
+    if (r.status !== 'sent') return `${source === 'blender' ? 'Blender' : 'TouchDesigner'}가 연결돼 있지 않아요`
   } catch (e) { return `만들지 못했어요: ${e instanceof Error ? e.message : String(e)}` }
   externalHistory.record(c)
-  return `${new Date(moment.at).toLocaleTimeString()}의 값으로 복사본을 만들었어요(우리 /cw_versions 안에만, 원래 작품은 그대로) · 실행 취소로 지우기`
+  return source === 'blender'
+    ? `${new Date(moment.at).toLocaleTimeString()}의 값으로 물체 복사본을 원래 옆에 만들었어요(Blender CW_Versions 컬렉션에만, 원래 물체는 그대로) · 실행 취소로 지우기`
+    : `${new Date(moment.at).toLocaleTimeString()}의 값으로 복사본을 만들었어요(우리 /cw_versions 안에만, 원래 작품은 그대로) · 실행 취소로 지우기`
 }
 
 /**

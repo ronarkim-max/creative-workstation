@@ -38,16 +38,17 @@ function ParRow({ source, path, p, editable, onNote }: { source: StructureSource
 const EVENT_KIND = { set: { name: '값 바꿈', color: 'var(--m-control)' }, plug: { name: '꽂기', color: 'var(--m-image)' }, branch: { name: '복사본', color: 'var(--m-event)' } } as const
 
 /**
- * 여기서부터 다시(A5) + 사건 타임라인(레퍼런스 174418·174423): 받은 구조의 순간(옅은 눈금), 앱에서 한 외부 쓰기(매체 색 점),
+ * 여기서부터 다시(A5, TD·Blender) + 사건 타임라인(레퍼런스 174418·174423): 받은 구조의 순간(옅은 눈금), 앱에서 한 외부 쓰기(매체 색 점),
  * 고른 순간(흰 점)을 같은 시간 축에. 고른 순간의 값으로 TD 복사본을 만들고, 복사본을 결과 화면에서 번갈아 비교한다.
  */
-function TdTimeBar() {
-  const snap = useSyncExternalStore(structureStores.td.subscribe, structureStores.td.get)
-  const moments = structureStores.td.moments()
-  const versions = useSyncExternalStore(tdVersionsStore.subscribe, tdVersionsStore.get)
+function TimeBar({ source }: { source: StructureSource }) {
+  const snap = useSyncExternalStore(structureStores[source].subscribe, structureStores[source].get)
+  const moments = structureStores[source].moments()
+  const allVersions = useSyncExternalStore(tdVersionsStore.subscribe, tdVersionsStore.get)
+  const versions = allVersions.filter((v) => v.source === source)
   const viewing = useSyncExternalStore(tdViewStore.subscribe, tdViewStore.get)
   useSyncExternalStore(externalHistory.subscribe, externalHistory.getVersion)
-  const events = externalHistory.entries().filter((e) => e.source === 'td')
+  const events = externalHistory.entries().filter((e) => e.source === source)
   const [index, setIndex] = useState<number | null>(null)
   const [note, setNote] = useState('')
   if (!snap || !moments.length) return null
@@ -57,7 +58,7 @@ function TdTimeBar() {
   const t0 = moments[0]!.at, t1 = Math.max(snap.at, ...events.map((e) => e.at), t0 + 1)
   const x = (t: number) => `${(Math.min(1, Math.max(0, (t - t0) / (t1 - t0))) * 100).toFixed(3)}%`
   const ago = Math.max(0, Math.round((snap.at - m.at) / 1000))
-  const canView = !!window.creativeConnections?.tdView
+  const canView = source === 'td' && !!window.creativeConnections?.tdView
   const pickAt = (clientX: number, el: HTMLElement) => {
     const r = el.getBoundingClientRect(), t = t0 + ((clientX - r.left) / Math.max(1, r.width)) * (t1 - t0)
     let best = 0
@@ -65,11 +66,11 @@ function TdTimeBar() {
     setIndex(best === last ? null : best)
   }
   const step = (to: number) => { const k = Math.max(0, Math.min(last, to)); setIndex(k === last ? null : k) }
-  return <div className="td-time" aria-label="TouchDesigner 시간 기록">
+  return <div className="td-time" aria-label={`${SOURCE_TEXT[source].name} 시간 기록`}>
     <div className="td-time-head">
       <span className="td-time-label">여기서부터 다시</span>
       <span className="td-time-value">{new Date(m.at).toLocaleTimeString()} <small>{i === last ? '지금' : `${ago}초 전`} · 기록 {moments.length}개(바뀔 때만, 최근 {MAX_MOMENTS}개)</small></span>
-      <button onClick={() => { void branchFrom(m).then(setNote) }}>이 순간부터 다시 · 복사본으로</button>
+      <button onClick={() => { void branchFrom(m, source).then(setNote) }}>이 순간부터 다시 · 복사본으로</button>
     </div>
     <div className="td-track" role="slider" tabIndex={0} aria-label="기록된 순간" aria-valuemin={0} aria-valuemax={last} aria-valuenow={i}
       aria-valuetext={`${new Date(m.at).toLocaleTimeString()} · ${i === last ? '지금' : `${ago}초 전`}`}
@@ -90,9 +91,9 @@ function TdTimeBar() {
       {(['set', 'plug', 'branch'] as const).map((k) => <span key={k}><i style={{ background: EVENT_KIND[k].color }} />{EVENT_KIND[k].name}</span>)}
       <span>{new Date(t1).toLocaleTimeString()}</span>
     </div>
-    {versions.length > 0 && <ul className="td-versions" aria-label="TD 복사본">
+    {versions.length > 0 && <ul className="td-versions" aria-label={source === 'td' ? 'TD 복사본' : 'Blender 복사본'}>
       {versions.map((v) => <li key={v.id}>
-        <span>{new Date(v.momentAt).toLocaleTimeString()} 복사본</span>
+        <span>{new Date(v.momentAt).toLocaleTimeString()} 복사본{source === 'blender' ? ' · Blender 화면에서 원래 오른쪽에 나란히' : ''}</span>
         {canView && (viewing === v.root
           ? <button aria-pressed="true" onClick={() => tdViewStore.set(null)}>원래 결과 보기</button>
           : <button onClick={() => tdViewStore.set(v.root)}>결과 화면에서 이 복사본 보기</button>)}
@@ -182,7 +183,7 @@ export function TdStructureView({ source = 'td', onTear }: { source?: StructureS
       </details>}
     </div> : <div className="td-params muted">{text.unit}를 고르면 값과 식, 그것을 만드는 구조가 보여요.</div>}
     </div>
-    {source === 'td' && window.creativeConnections?.tdBranch && <TdTimeBar />}
+    {(source === 'td' ? window.creativeConnections?.tdBranch : window.creativeConnections?.blenderBranch) && <TimeBar source={source} />}
     <p className="structure-report">{text.name} 실제 구조 · 값만 바꿈(식·드라이버는 잠금, 새로 만드는 건 우리 것 안에만) · {text.unit} {nodes.length}개 · 실선=연결, 움직이는 점선={text.refs} · 받은 시각 {new Date(snap.at).toLocaleTimeString()}</p>
   </section>
 }

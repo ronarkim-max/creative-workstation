@@ -51,6 +51,9 @@ export interface CreativeConnections {
   /** Blender 꽂기: 우리 CW_Plugged 컬렉션에 target의 모양을 같이 쓰는 새 물체 + 조각의 모디파이어 줄(원래 물체 불변). */
   blenderPlug?(input: { id: string; target: string; root: string; ops: import('../loop/td-structure.ts').TdOp[] }): Promise<{ status: 'sent' | 'not-connected' }>
   blenderUnplug?(input: { id: string }): Promise<{ status: 'sent' | 'not-connected' }>
+  /** Blender 여기서부터 다시: 그 순간의 물체 복사본을 우리 CW_Versions에 원래 옆으로(원래 불변). */
+  blenderBranch?(input: { id: string; root: string; ops: import('../loop/td-structure.ts').TdOp[] }): Promise<{ status: 'sent' | 'not-connected' }>
+  blenderUnbranch?(input: { id: string }): Promise<{ status: 'sent' | 'not-connected' }>
   /** TD 화면 품질: low 320×180·15장, mid 640×360·30장, high 1280×720·30장(우리 송신기와 out_small만). */
   tdQuality?(input: { level: 'low' | 'mid' | 'high' }): Promise<{ status: 'sent' | 'not-connected'; level: string }>
   /** 그 구조 속 TOP 하나의 작은 그림(경로 + JPEG). */

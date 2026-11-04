@@ -125,7 +125,7 @@ export const tdQualityStore = {
 }
 
 /** 여기서부터 다시(A5)로 만든 TD 복사본들. TD는 /cw_versions/v_<id> 안에 원래 결과 단계와 같은 이름으로 만든다. */
-export interface TdVersion { id: string; momentAt: number; root: string }
+export interface TdVersion { id: string; momentAt: number; root: string; source: StructureSource }
 let versions: readonly TdVersion[] = []
 const versionListeners = new Set<() => void>()
 export const tdVersionsStore = {

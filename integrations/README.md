@@ -86,3 +86,5 @@ blender --factory-startup --python integrations/blender_bridge.py
 **값 바꾸기(2026-11-04)**: 앱 Blender 구조 화면에서 물체의 사용자 속성(숫자·참거짓)과 모디파이어의 숫자·켜기/끄기 속성을 바꾸면 그림 연결(7422)로 `CWC1 {"v":1,"set":{path,par,value}}`. 브리지는 최신 스냅숏 경로만, 드라이버가 정하는 값·벡터·글자·범위 밖·타입 다름은 거절(조용히 맞추지 않음). 바꾸기 전 값은 앱이 기록해 앱 실행 취소로 되돌린다.
 
 **Blender 꽂기(A4)**: 라이브러리 Blender 조각의 "꽂기"에서 장면 물체를 고르면 그림 연결(7422)로 `CWC1 {"v":1,"plug":{id,target,root,ops}}`. 브리지는 `CW_Plugged` 컬렉션에 target과 모양 데이터를 같이 쓰는 새 물체를 만들고(`cw_plug_id` 표시) 조각의 모디파이어를 순서대로 다시 만든다. 원래 물체는 바꾸지 않는다. `{"v":1,"unplug":id}`는 그 새 물체만 지운다.
+
+**Blender 여기서부터 다시(A5)**: `CWC1 {"v":1,"branch":{id,root,ops}}`(앱이 기록한 한 순간) → 그 순간의 물체를 `CW_Versions/v_<id>`에 복사해 그 순간 값만 넣고 원래 오른쪽에 나란히 둔다(`cw_version_id` 표시). `{"v":1,"unbranch":id}`는 그 복사본과 컬렉션만 지운다. 스냅숏 벡터 값은 유효숫자 6자리.

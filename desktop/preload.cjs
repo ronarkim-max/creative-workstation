@@ -46,6 +46,8 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   blenderSet: payload => ipcRenderer.invoke('cw:blender-set', payload),
   blenderPlug: payload => ipcRenderer.invoke('cw:blender-plug', payload),
   blenderUnplug: payload => ipcRenderer.invoke('cw:blender-unplug', payload),
+  blenderBranch: payload => ipcRenderer.invoke('cw:blender-branch', payload),
+  blenderUnbranch: payload => ipcRenderer.invoke('cw:blender-unbranch', payload),
   onTdStructure: callback => {
     const handler = (_event, structure) => callback(structure);
     ipcRenderer.on('cw:td-structure', handler);

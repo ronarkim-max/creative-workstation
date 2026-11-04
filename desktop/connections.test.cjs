@@ -336,3 +336,18 @@ test('Blender plug: objects/modifiers only, at least one modifier, a target name
   assert.deepEqual(JSON.parse(b.toString('utf8',16+n)),{v:1,unplug:'b-1'});
   const closed=new Promise(r=>s.on('close',r));adapters.stopBlenderPicture();await closed;
 });
+test('Blender branch: a recorded moment with objects, framed on 7422; unbranch by id',async()=>{
+  const net=require('node:net');
+  const o=(path,name,family,type)=>({path,name,type,family,x:0,y:0,inputs:[],refs:[],pars:[]});
+  const good={id:'bv-1',root:'/Scene',ops:[o('/Cube','Cube','OBJ','MESH'),o('/Scene','Scene','COMP','SCENE')]};
+  for(const bad of [{...good,ops:[o('/Scene','Scene','COMP','SCENE')]},{...good,id:'x/y'},{...good,q:1}])assert.throws(()=>adapters.blenderBranch(bad));
+  assert.throws(()=>adapters.blenderUnbranch({id:''}));
+  await adapters.startBlenderPicture(()=>{});
+  const s=await new Promise(ok=>{const c=net.connect(7422,'127.0.0.1',()=>ok(c));});await new Promise(r=>setTimeout(r,50));
+  const got=[];s.on('data',d=>got.push(d));
+  assert.equal(adapters.blenderBranch(good).status,'sent');assert.equal(adapters.blenderUnbranch({id:'bv-1'}).status,'sent');await new Promise(r=>setTimeout(r,60));
+  const b=Buffer.concat(got);const n=b.readUInt32BE(4);
+  assert.deepEqual(JSON.parse(b.toString('utf8',8,8+n)),{v:1,branch:good});
+  assert.deepEqual(JSON.parse(b.toString('utf8',16+n)),{v:1,unbranch:'bv-1'});
+  const closed=new Promise(r=>s.on('close',r));adapters.stopBlenderPicture();await closed;
+});

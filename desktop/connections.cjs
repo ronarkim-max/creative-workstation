@@ -680,6 +680,19 @@ function blenderUnplug(input) {
   if (typeof input.id !== 'string' || !PLUG_ID.test(input.id)) throw new TypeError('id must be a short id');
   return { status: blenderPicture.command({ v: 1, unplug: input.id }) ? 'sent' : 'not-connected', id: input.id };
 }
+/** Start again from a recorded Blender moment (A5 for Blender): copies beside the originals in our CW_Versions. */
+function blenderBranch(input) {
+  exactKeys(input, ['id', 'root', 'ops'], 'Blender branch');
+  if (typeof input.id !== 'string' || !PLUG_ID.test(input.id)) throw new TypeError('id must be a short id');
+  const s = validateTdStructure({ v: 1, root: input.root, ops: input.ops });
+  if (!s.ops.some((o) => o.family === 'OBJ')) throw new TypeError('a Blender moment needs objects');
+  return { status: blenderPicture.command({ v: 1, branch: { id: input.id, root: s.root, ops: s.ops } }) ? 'sent' : 'not-connected', id: input.id };
+}
+function blenderUnbranch(input) {
+  exactKeys(input, ['id'], 'Blender unbranch');
+  if (typeof input.id !== 'string' || !PLUG_ID.test(input.id)) throw new TypeError('id must be a short id');
+  return { status: blenderPicture.command({ v: 1, unbranch: input.id }) ? 'sent' : 'not-connected', id: input.id };
+}
 /**
  * Change one plain value in Blender (TD-WRITE approval applied to Blender, 2026-11-04): same shape as tdSet.
  * Blender itself accepts only a path from its latest snapshot, an object's own number/true-false custom property
@@ -697,7 +710,7 @@ function blenderSet(input) {
 module.exports = {
   askLocalAI, sendOsc, streamMotion, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
-  startTdPicture, stopTdPicture, tdView, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, blenderSet, blenderPlug, blenderUnplug, FrameParser, PICTURE, validateTdStructure,
+  startTdPicture, stopTdPicture, tdView, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, FrameParser, PICTURE, validateTdStructure,
 };
 
 if (require.main === module) {

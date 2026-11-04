@@ -1097,3 +1097,41 @@ test('A4 Blender 꽂기: 모디파이어 조각을 장면의 다른 물체에 �
   await undoBtn.click()
   await expect.poll(calls).toContainEqual(['unplug', { id: sent.id }])
 })
+
+test('A5 Blender 여기서부터 다시: 지난 순간의 값으로 물체 복사본을 원래 옆에 만들고, 실행 취소로 지운다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __bs?: (s: unknown) => void; __calls: unknown[]; creativeConnections: unknown }
+    w.__calls = []
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startBlenderPicture: () => Promise.resolve({ status: 'listening', port: 7422 }), stopBlenderPicture: () => Promise.resolve({ status: 'stopped' }),
+      onBlenderFrame: () => () => undefined,
+      onBlenderStructure: (cb: (s: unknown) => void) => { w.__bs = cb; return () => undefined },
+      blenderBranch: (x: unknown) => { w.__calls.push(['branch', x]); return Promise.resolve({ status: 'sent' }) },
+      blenderUnbranch: (x: unknown) => { w.__calls.push(['unbranch', x]); return Promise.resolve({ status: 'sent' }) },
+    })
+  })
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  const scene = (loc: string) => ({ v: 1, root: '/Scene', ops: [
+    { path: '/Cube', name: 'Cube', type: 'MESH', family: 'OBJ', x: 0, y: 0, inputs: [], refs: [], pars: [{ name: 'location', label: 'Location', value: loc, mode: 'constant' }] },
+    { path: '/Scene', name: 'Scene', type: 'SCENE', family: 'COMP', x: 220, y: 0, inputs: ['/Cube'], refs: [], pars: [] },
+  ] })
+  const send = (s: unknown) => page.evaluate((x) => (globalThis as unknown as { __bs: (s: unknown) => void }).__bs(x), s)
+  await send(scene('1, 2, 3')); await send(scene('9, 9, 9'))
+  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: 'Blender 실제 구조' }).click()
+  const bar = page.getByLabel('Blender 시간 기록')
+  await bar.getByRole('slider', { name: '기록된 순간' }).focus(); await page.keyboard.press('Home')
+  await bar.getByRole('button', { name: '이 순간부터 다시 · 복사본으로' }).click()
+  await expect(bar).toContainText('물체 복사본을 원래 옆에 만들었어요')
+  const calls = () => page.evaluate(() => (globalThis as unknown as { __calls: [string, { id: string; ops?: { pars: { value: unknown }[] }[] }][] }).__calls)
+  await expect.poll(calls).toHaveLength(1)
+  const [kind, sent] = (await calls())[0]!
+  expect(kind).toBe('branch'); expect(sent.ops![0]!.pars[0]!.value).toBe('1, 2, 3')
+  await expect(bar.getByRole('list', { name: 'Blender 복사본' })).toContainText('원래 오른쪽에 나란히')
+  await expect(bar.getByRole('button', { name: /결과 화면에서/ })).toHaveCount(0) // Blender는 한 화면에 나란히라 전환 없음
+  await page.getByRole('button', { name: '실행 취소' }).click()
+  await expect.poll(calls).toContainEqual(['unbranch', { id: sent.id }])
+  await expect(bar.getByRole('list', { name: 'Blender 복사본' })).toHaveCount(0)
+})

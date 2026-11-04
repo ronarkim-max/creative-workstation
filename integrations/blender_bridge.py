@@ -42,6 +42,7 @@ import time
 from array import array
 
 import bpy
+from mathutils import Vector
 
 HOST, PORT = '127.0.0.1', 7402
 MAX_PACKET = 8192
@@ -165,7 +166,7 @@ def _par_value(v):
         return v if math.isfinite(v) else str(v)
     if hasattr(v, '__len__') and not isinstance(v, str) and len(v) <= 4:
         try:
-            return ', '.join('%.3g' % float(x) for x in v)[:256]
+            return ', '.join('%.6g' % float(x) for x in v)[:256]  # 6 significant digits: enough to start again from a moment
         except (TypeError, ValueError):
             pass
     return str(getattr(v, 'name', v))[:256]
@@ -373,6 +374,138 @@ def apply_blender_unplug(pid):
     return False
 
 
+VERSION_COLLECTION = 'CW_Versions'
+VERSION_KEY = 'cw_version_id'
+
+
+def _vector(text):
+    try:
+        parts = [float(x) for x in str(text).split(',')]
+    except ValueError:
+        return None
+    return parts if len(parts) == 3 and all(math.isfinite(x) for x in parts) else None
+
+
+def _set_constant(owner, prop, value):
+    """Set one recorded constant value on a copy, only when the type matches; returns False when skipped."""
+    if prop is None or getattr(prop, 'is_readonly', False) or getattr(prop, 'is_array', False):
+        return False
+    if prop.type == 'BOOLEAN' and isinstance(value, bool):
+        setattr(owner, prop.identifier, value)
+    elif prop.type in ('INT', 'FLOAT') and isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) \
+            and getattr(prop, 'hard_min', -math.inf) <= value <= getattr(prop, 'hard_max', math.inf) and (prop.type == 'FLOAT' or float(value) == int(value)):
+        setattr(owner, prop.identifier, int(value) if prop.type == 'INT' else float(value))
+    elif prop.type == 'ENUM' and isinstance(value, str) and value in {e.identifier for e in prop.enum_items}:
+        setattr(owner, prop.identifier, value)
+    else:
+        return False
+    return True
+
+
+def apply_blender_branch(item):
+    """Start again from a recorded moment (A5 for Blender): COPY the objects of that moment (object.copy(): same
+    shape data, its own modifiers) into our own CW_Versions/v_<id> collection, apply that moment's values to the
+    copies only, and move the copies beside the originals so both show side by side in the same view. The
+    originals are never changed. Returns a short report."""
+    vid, ops = item.get('id'), item.get('ops')
+    if not isinstance(vid, str) or not re.fullmatch(r'[\w-]{1,64}', vid) or not isinstance(ops, list):
+        raise ValueError('bad branch')
+    if any(o.get(VERSION_KEY) == vid for o in bpy.data.objects):
+        return 'already made'
+    objects = {o['path']: o for o in ops if isinstance(o, dict) and o.get('family') == 'OBJ' and isinstance(o.get('path'), str)}
+    originals = {path: bpy.data.objects.get(o.get('name')) for path, o in objects.items()}
+    originals = {path: obj for path, obj in originals.items() if obj is not None and obj.get(VERSION_KEY) is None and obj.get(PLUG_KEY) is None}
+    if not originals:
+        raise ValueError('none of that moment\'s objects exist now')
+    host = bpy.data.collections.get(VERSION_COLLECTION)
+    if host is None:
+        host = bpy.data.collections.new(VERSION_COLLECTION)
+        bpy.context.scene.collection.children.link(host)
+    collection = bpy.data.collections.new('v_' + re.sub(r'\W', '_', vid))
+    host.children.link(collection)
+    copies, skipped = {}, 0
+    try:
+        for path, original in originals.items():
+            copy = original.copy()
+            copy[VERSION_KEY] = vid
+            collection.objects.link(copy)
+            copies[original.name] = copy
+        for original in originals.values():
+            if original.parent is not None and original.parent.name in copies:
+                copies[original.name].parent = copies[original.parent.name]
+        for path, o in objects.items():
+            original = originals.get(path)
+            if original is None:
+                continue
+            copy = copies[original.name]
+            for p in o.get('pars') or []:
+                if not isinstance(p, dict) or p.get('mode') != 'constant':
+                    continue  # driven values stay driven (the copy keeps its drivers)
+                name, value = p.get('name'), p.get('value')
+                try:
+                    if name in ('location', 'rotation_euler', 'scale'):
+                        vector = _vector(value)
+                        if vector is None:
+                            skipped += 1
+                        else:
+                            setattr(copy, name, vector)
+                    elif isinstance(name, str) and name in copy.keys() and not name.startswith('_'):
+                        current = copy[name]
+                        if isinstance(current, bool) == isinstance(value, bool) and isinstance(value, (int, float, bool)):
+                            copy[name] = value
+                        else:
+                            skipped += 1
+                except (TypeError, ValueError, AttributeError):
+                    skipped += 1
+        for o in ops:
+            if not isinstance(o, dict) or o.get('family') != 'MOD':
+                continue
+            owner_path = o.get('path', '').rsplit('/', 1)[0]
+            original = originals.get(owner_path)
+            mod = copies[original.name].modifiers.get(o.get('name')) if original is not None else None
+            if mod is None:
+                continue
+            for p in o.get('pars') or []:
+                if isinstance(p, dict) and p.get('mode') == 'constant':
+                    try:
+                        if not _set_constant(mod, mod.bl_rna.properties.get(str(p.get('name'))), p.get('value')):
+                            skipped += 1
+                    except (TypeError, ValueError, AttributeError):
+                        skipped += 1
+        # side by side: move the top copies right by the originals' width (+25%)
+        xs = []
+        for original in originals.values():
+            for corner in original.bound_box:
+                xs.append((original.matrix_world @ Vector(corner)).x)
+        shift = (max(xs) - min(xs)) * 1.25 if xs else 2.0
+        # (location, not matrix_world: the world matrix is only refreshed later, so it would undo the moment's location)
+        for original in originals.values():
+            if original.parent is None or original.parent.name not in copies:
+                copy = copies[original.name]
+                copy.location = (copy.location[0] + max(shift, 1.0), copy.location[1], copy.location[2])
+    except Exception:
+        for copy in copies.values():
+            bpy.data.objects.remove(copy, do_unlink=True)
+        bpy.data.collections.remove(collection)
+        raise
+    return 'version %s: %d object(s) beside the originals (%d value(s) not applied)' % (collection.name, len(copies), skipped)
+
+
+def apply_blender_unbranch(vid):
+    if not isinstance(vid, str) or not re.fullmatch(r'[\w-]{1,64}', vid):
+        return False
+    removed = False
+    for obj in list(bpy.data.objects):
+        if obj.get(VERSION_KEY) == vid:
+            bpy.data.objects.remove(obj, do_unlink=True)
+            removed = True
+    collection = bpy.data.collections.get('v_' + re.sub(r'\W', '_', vid))
+    if collection is not None:
+        bpy.data.collections.remove(collection)
+        removed = True
+    return removed
+
+
 class PictureSender:
     '''Sends the first 3D viewport to the app. Lives inside a draw handler; never blocks Blender.'''
 
@@ -556,6 +689,18 @@ class PictureSender:
                         self.next_structure = 0.0
                 except Exception as error:  # noqa: BLE001
                     print('CW bridge: unplug refused: ' + repr(error)[:300], flush=True)
+            if isinstance(command, dict) and command.get('v') == 1 and isinstance(command.get('branch'), dict):
+                try:
+                    print('CW bridge: ' + apply_blender_branch(command['branch']), flush=True)
+                    self.next_structure = 0.0
+                except Exception as error:  # noqa: BLE001
+                    print('CW bridge: start-again refused: ' + repr(error)[:300], flush=True)
+            if isinstance(command, dict) and command.get('v') == 1 and 'unbranch' in command:
+                try:
+                    if apply_blender_unbranch(command['unbranch']):
+                        self.next_structure = 0.0
+                except Exception as error:  # noqa: BLE001
+                    print('CW bridge: start-again removal refused: ' + repr(error)[:300], flush=True)
             if isinstance(command, dict) and command.get('v') == 1 and isinstance(command.get('set'), dict):
                 try:
                     if apply_blender_set(command['set'], self.index):
