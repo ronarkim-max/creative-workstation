@@ -40,7 +40,8 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
   onShapeFactor?: (factor: number | null) => void
   onContextMenu?: (e: ReactMouseEvent) => void
   onDragOver?: (e: DragEvent) => void
-  onDrop?: (e: DragEvent) => void
+  /** 놓은 자리의 3D 물체 ID, 없으면 null(기본 대상). */
+  onDrop?: (e: DragEvent, target: string | null) => void
   onDragLeave?: (e: DragEvent) => void
   children?: ReactNode
 }) {
@@ -54,6 +55,14 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
   const size = useRef({ width: 1, height: 1 })
   const redraw = useRef<() => void>(() => undefined)
   const audioMeter = useRef<HTMLElement>(null)
+  /** 끌어 놓은 자리의 3D 물체(없으면 null = 기본 대상). 그림 위 좌표로. */
+  const dropTarget = (e: DragEvent): string | null => {
+    const el = canvas.current; if (!el) return null
+    const r = el.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, proj = live.current.project
+    if (x < 0 || y < 0 || x > r.width || y > r.height) return null
+    // 입자는 그림 전체에 빽빽해 "입자 위에 놓기"가 거의 모든 놓기를 가로채므로, 놓기는 3D 물체만 가린다(입자·소리는 우클릭 메뉴).
+    return pickShape(proj, x, y, r.width, r.height)
+  }
   const local = (e: { clientX: number; clientY: number }) => { const r = canvas.current!.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] as const }
   const pointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!onPick || blank || external || e.button !== 0) return
@@ -147,7 +156,7 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
     if (active) raf=requestAnimationFrame(step)
     return () => { cancelAnimationFrame(raf); observer.disconnect() }
   }, [active])
-  return <section className="result-stage" aria-label={label} tabIndex={0} data-view-canvas="true" data-manual-topic="결과" onContextMenu={onContextMenu} onDragOver={onDragOver} onDrop={onDrop} onDragLeave={onDragLeave}>
+  return <section className="result-stage" aria-label={label} tabIndex={0} data-view-canvas="true" data-manual-topic="결과" onContextMenu={onContextMenu} onDragOver={onDragOver} onDrop={onDrop ? (e) => onDrop(e, dropTarget(e)) : undefined} onDragLeave={onDragLeave}>
     <div className="stage-picture"><canvas ref={canvas} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { drag.current = null }} data-blank={blank ? 'true' : undefined} data-selected={selection ? `${sel.particles.length}/${sel.shapes.length}` : undefined} className={onPick && !blank && !external ? 'pickable' : undefined} data-external={external ? 'true' : undefined} data-testid="clean-result-canvas" data-speed={mock.speed.toFixed(3)} data-count={mock.count} aria-label="시각 결과 미리보기" role="img" /><div ref={audioMeter as React.RefObject<HTMLDivElement>} className="audio-plug-meter" data-testid="audio-plug-meter" role="status" hidden />{!blank && !external && <small>MOCK 시각 미리보기 · 바람 신호 MOCK · 실제 오디오 출력 미연결</small>}{children}</div>
   </section>
 }

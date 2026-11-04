@@ -1724,3 +1724,62 @@ test('입자·소리에 꽂기: 라이브러리 우클릭으로 입자 빠르기
   await page.keyboard.press('Control+z')
   await expect(canvas).toHaveAttribute('data-particle-factor', '1.000')
 })
+
+test('꽂을 3D 물체 고르기: 3D 물체가 둘이면 놓은 자리의 물체에 꽂히고, 우클릭 "2번째 3D 물체에 꽂기"로도 고른다', async ({ page }) => {
+  await page.goto('/?start=example')
+  const stage = page.getByRole('region', { name: '결과 전용 화면' }), canvas = page.getByTestId('clean-result-canvas')
+  await page.waitForTimeout(2500)
+  await tearSomething(page)
+  await page.keyboard.press('Escape')
+  await stage.focus(); await page.keyboard.press('l')
+  const drawer = page.getByRole('complementary', { name: '라이브러리' })
+  const item = drawer.locator('.library-item').first()
+  await item.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: /3D 물체에 꽂기 · 움직이는 방식/ }).click() // 첫 3D 물체가 생김
+  await expect(canvas).toHaveAttribute('data-shape-count', '1')
+  // 구조에서 3D 물체를 복제해 둘로
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByRole('button', { name: '3D Shape (Mock)', exact: true }).click()
+  await page.getByRole('button', { name: '선택 노드 복제' }).click()
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await expect(canvas).toHaveAttribute('data-shape-count', '2')
+  const plugs = page.getByRole('complementary', { name: '꽂힌 것' })
+  const first = await plugs.locator('section').first().getAttribute('data-target')
+  // 2번째 물체(그림에서 왼쪽, 가로 39%·세로 50%) 위에 놓기
+  if (!(await drawer.isVisible())) { await stage.focus(); await page.keyboard.press('l') }
+  const box = (await canvas.boundingBox())!
+  await drawer.locator('.library-item').first().dragTo(canvas, { targetPosition: { x: box.width * 0.39, y: box.height * 0.5 } })
+  await expect(plugs.locator('section')).toHaveCount(2)
+  const second = await plugs.locator('section').nth(1).getAttribute('data-target')
+  expect(second).not.toBe(first)
+  // 우클릭 "2번째 3D 물체에 꽂기"도 같은 물체로
+  await drawer.locator('.library-item').first().click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '2번째 3D 물체에 꽂기' }).click()
+  await expect(plugs.locator('section')).toHaveCount(3)
+  expect(await plugs.locator('section').nth(2).getAttribute('data-target')).toBe(second)
+  // 빈 곳에 놓으면 기본(첫 물체)
+  await drawer.locator('.library-item').first().dragTo(canvas, { targetPosition: { x: box.width * 0.3, y: box.height * 0.85 } })
+  await expect(plugs.locator('section')).toHaveCount(4)
+  expect(await plugs.locator('section').nth(3).getAttribute('data-target')).toBe(first)
+})
+
+test('뜯은 규칙 붙이기: 물체를 뜯을 때 담은 만드는 규칙을 라이브러리 우클릭으로 지금 작품 구조에 새 노드로 붙이고(원래 노드 그대로), 실행 취소로 뺀다', async ({ page }) => {
+  await page.goto('/?start=example')
+  const stage = page.getByRole('region', { name: '결과 전용 화면' })
+  await page.waitForTimeout(2500)
+  await tearSomething(page)
+  await page.keyboard.press('Escape')
+  await stage.focus(); await page.keyboard.press('l')
+  const drawer = page.getByRole('complementary', { name: '라이브러리' })
+  await drawer.locator('.library-item').first().click({ button: 'right' })
+  await page.getByRole('menuitem', { name: /만드는 규칙 붙이기/ }).click()
+  await expect(page.getByRole('status').filter({ hasText: '규칙을 붙였어요' })).toBeVisible()
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await expect(page.locator('.react-flow__node')).toHaveCount(5 + 3)
+  await expect(page.getByRole('button', { name: 'Mapper · 붙임', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Mapper', exact: true })).toBeVisible() // 원래 그대로
+  await page.screenshot({ path: 'test-results/paste-rule.png' })
+  await expect(page.getByRole('button', { name: '실행 취소' })).toHaveAttribute('title', /규칙 붙이기/)
+  await page.getByRole('button', { name: '실행 취소' }).click()
+  await expect(page.locator('.react-flow__node')).toHaveCount(5)
+})

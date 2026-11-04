@@ -26,7 +26,7 @@ interface Editing { id: string; field: 'name' | 'tags' | 'folder'; value: string
 
 export const LIBRARY_DRAG_TYPE = 'application/x-cw-library-item'
 
-export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, onRestart, onPlugExternal, targets = [] }: { library: ReturnType<typeof useLibrary>; onClose: () => void; onNotice: (text: string, undo?: () => void) => void; onPlug: (item: LibraryItem, targetId?: string) => void; targets?: readonly PlugTarget[]; onPreview: (item: LibraryItem) => void; onRestart: (item: LibraryItem) => void; onPlugExternal?: (item: ExternalItem, target?: string) => void }) {
+export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, onRestart, onPlugExternal, onPasteRule, targets = [] }: { library: ReturnType<typeof useLibrary>; onClose: () => void; onNotice: (text: string, undo?: () => void) => void; onPlug: (item: LibraryItem, targetId?: string) => void; onPasteRule?: (item: LibraryItem) => void; targets?: readonly PlugTarget[]; onPreview: (item: LibraryItem) => void; onRestart: (item: LibraryItem) => void; onPlugExternal?: (item: ExternalItem, target?: string) => void }) {
   const { state, commit, warning } = library
   const [query, setQuery] = useState(''), [folder, setFolderFilter] = useState<string | null>(null)
   const [hover, setHover] = useState<{ item: LibraryItem; x: number; y: number } | null>(null)
@@ -58,9 +58,11 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
   }
   const menuEntries = (item: LibraryItem): MenuEntry[] => [
     { id: 'plug', label: '3D 물체에 꽂기 · 움직이는 방식', onSelect: () => onPlug(item) },
+    ...targets.filter((t) => t.kind === 'shape').slice(1).map((t, i): MenuEntry => ({ id: `plug-${t.id}`, label: `${i + 2}번째 3D 물체에 꽂기`, onSelect: () => onPlug(item, t.id) })),
     ...targets.filter((t) => t.kind !== 'shape').map((t): MenuEntry => ({ id: `plug-${t.id}`, label: t.kind === 'particles' ? `입자에 꽂기 · ${t.label}의 빠르기` : `소리에 꽂기 · ${t.label}의 FM 세기`, onSelect: () => onPlug(item, t.id) })),
     { id: 'many', label: '여러 방식 미리 보고 고르기', onSelect: () => onPreview(item) },
     { id: 'restart', label: '여기서부터 다시 (새 버전)', onSelect: () => onRestart(item) },
+    ...(item.object && onPasteRule ? [{ id: 'paste-rule', label: '만드는 규칙 붙이기 · 지금 작품 구조에 새 노드로', onSelect: () => onPasteRule(item) } as MenuEntry] : []),
     { heading: '다른 방식 (다음 단계)', id: 'later' },
     { id: 'scene', label: '장면 그대로 붙이기', disabled: true, onSelect: () => undefined },
     { separator: true, id: 's0' },
@@ -149,7 +151,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
 /** 꽂힌 움직임들(연결 위의 Mapping). 세기·똑같이↔새롭게·끄기·빼기. 모든 변경은 작품 Undo 대상. */
 export function PlugPanel({ store, onError, children }: { store: DocumentStore; onError: (message: string) => void; children?: ReactNode }) {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot)
-  const doc = snapshot.document, plugs = listPlugs(doc)
+  const doc = snapshot.document, plugs = listPlugs(doc), shapes = doc.composition.nodeOrder.filter((id) => isShape(doc.composition.nodes[id]))
   if (plugs.length === 0) return null
   const set = (nodeId: string, paramId: string, label: string) => ({
     begin: () => { const r = store.beginGesture(`plug-${nodeId}-${paramId}`, label); if (!r.ok) onError(r.error.message) },
@@ -166,8 +168,9 @@ export function PlugPanel({ store, onError, children }: { store: DocumentStore; 
     {children}
     {plugs.map((p) => {
       const strength = set(p.fragmentId, 'strength', '세기 변경'), novelty = set(p.fragmentId, 'novelty', '똑같이↔새롭게 변경')
-      const tn = doc.composition.nodes[p.targetId], to = !tn ? '?' : isShape(tn) ? '3D 물체' : tn.kind === 'audio' ? '소리 FM 세기' : '입자 빠르기'
-      return <section key={p.fragmentId} className={p.on ? 'plug' : 'plug off'} aria-label={`움직임: ${p.name} → ${to}`}
+      const tn = doc.composition.nodes[p.targetId], shapeNo = shapes.indexOf(p.targetId)
+      const to = !tn ? '?' : isShape(tn) ? `3D 물체${shapes.length > 1 ? ` ${shapeNo + 1}` : ''}` : tn.kind === 'audio' ? '소리 FM 세기' : '입자 빠르기'
+      return <section key={p.fragmentId} className={p.on ? 'plug' : 'plug off'} aria-label={`움직임: ${p.name} → ${to}`} data-target={p.targetId}
         onWheel={(e) => { const v = Math.min(2, Math.max(0, Math.round((p.strength - Math.sign(e.deltaY) * 0.05) * 100) / 100)); strength.change(v) }}>
         <div className="plug-title"><span title="관찰 기반 · 잡은 결과에서 뜯은 움직임">움직임: {p.name}</span><span aria-hidden="true">→ {to}</span></div>
         <label>세기 <input type="range" min={0} max={2} step={0.01} value={p.strength} aria-label="세기" onPointerDown={strength.begin} onPointerUp={strength.end} onKeyUp={strength.end} onChange={(e) => strength.change(Number(e.target.value))} /><output>{p.strength.toFixed(2)}</output></label>
