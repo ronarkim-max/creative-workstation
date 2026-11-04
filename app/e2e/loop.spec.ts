@@ -1689,3 +1689,38 @@ test('버전 나무에 TD 복사본: 우리 버전이 없어도 나무가 열리
   await td.getByRole('button', { name: /TouchDesigner 원래 작품/ }).click()
   await expect.poll(async () => (await views()).at(-1)).toBe(null)
 })
+
+test('입자·소리에 꽂기: 라이브러리 우클릭으로 입자 빠르기·소리 FM 세기에 움직임을 꽂으면 그 움직임을 따르고(소리는 실제 출력이 없어 숫자로), 실행 취소로 뺀다', async ({ page }) => {
+  await page.goto('/?start=example')
+  const stage = page.getByRole('region', { name: '결과 전용 화면' })
+  await page.waitForTimeout(2500)
+  await tearSomething(page)
+  await page.keyboard.press('Escape')
+  await stage.focus(); await page.keyboard.press('l')
+  const library = page.getByRole('complementary', { name: '라이브러리' })
+  const item = library.locator('.library-item').first()
+  const canvas = page.getByTestId('clean-result-canvas')
+  await expect(canvas).toHaveAttribute('data-particle-factor', '1.000') // 꽂기 전
+  await item.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: /입자에 꽂기 · Particle Motion/ }).click()
+  await expect(page.getByRole('status').filter({ hasText: '입자 빠르기가' })).toBeVisible()
+  await expect(canvas).toHaveAttribute('data-shape-count', '0') // 3D 물체를 새로 만들지 않음
+  const seen = new Set<string>()
+  for (let i = 0; i < 20 && seen.size < 3; i++) { seen.add((await canvas.getAttribute('data-particle-factor')) ?? ''); await page.waitForTimeout(100) }
+  expect(seen.size).toBeGreaterThan(1) // 잡은 움직임을 따라 배율이 바뀜
+  // 소리
+  const meter = page.getByTestId('audio-plug-meter')
+  await expect(meter).toBeHidden()
+  await item.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: /소리에 꽂기 · Audio FM/ }).click()
+  await expect(meter).toBeVisible()
+  await expect(meter).toContainText('실제 소리 출력 미연결')
+  await expect(meter).toContainText('소리 FM 세기')
+  await page.screenshot({ path: 'test-results/plug-sound-particles.png' })
+  // 실행 취소 1번 = 소리 꽂기만 빠짐, 2번 = 입자도
+  await page.keyboard.press('Escape')
+  await stage.focus(); await page.keyboard.press('Control+z')
+  await expect(meter).toBeHidden()
+  await page.keyboard.press('Control+z')
+  await expect(canvas).toHaveAttribute('data-particle-factor', '1.000')
+})

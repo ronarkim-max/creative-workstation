@@ -6,7 +6,7 @@ import { validateProject } from '../model/validate.ts'
 import { parseProject, serializeProject } from '../model/session.ts'
 import { measureTraits, recordFrames } from './capture.ts'
 import type { LibraryItem } from './library.ts'
-import { buildMotionPlug, isShape, listPlugs, motionFromItem, motionValue, plugFactor } from './fragment.ts'
+import { buildMotionPlug, isShape, listPlugs, motionFromItem, motionValue, plugFactor, plugTargets } from './fragment.ts'
 
 const item = (varied = false): LibraryItem => {
   const t = Array.from({ length: 90 }, (_, i) => i / 30)
@@ -108,5 +108,34 @@ describe('여기서부터 다시', () => {
     v.experiment.store.dispatch({ id: 'e', label: '다시 편집', origin: 'user', ops: [{ type: 'param.set', args: { nodeId: 'node-mapper', paramId: 'amount', base: 0.2 } }] })
     expect(amount(original)).toBe(0.9) // 원래 작품은 그대로
     expect(versionFromCapture({ ...captured, record: { ...captured.record, projectJson: '{bad' } }, 'v2')).toHaveProperty('error')
+  })
+})
+
+describe('입자·소리에 꽂기', () => {
+  it('꽂을 곳은 3D 물체·입자·소리, 입자는 3D 물체가 아니다', () => {
+    const p = createSeedProject()
+    expect(plugTargets(p).map((t) => [t.id, t.kind])).toEqual([['node-audio-fm', 'sound'], ['node-particle-motion', 'particles']])
+    expect(isShape(p.composition.nodes['node-particle-motion'])).toBe(false)
+  })
+  it('입자·소리에 꽂으면 새 3D 물체 없이 그 노드의 motion으로 이어지고, 작품 검사·실행 분석을 통과하며, 배율이 움직임을 따른다', () => {
+    for (const target of ['node-particle-motion', 'node-audio-fm']) {
+      const store = createDocumentStore(createSeedProject())
+      const plan = buildMotionPlug(store.getSnapshot().document, item(true), { fragment: 'f1', shape: 's1', edge: 'e1' }, target)
+      expect(plan.ops.map((o) => o.type)).toEqual(['node.add', 'edge.connect'])
+      expect(store.dispatch({ id: 't', label: 'x', origin: 'user', ops: plan.ops }).ok).toBe(true)
+      const doc = store.getSnapshot().document
+      expect(validateProject(doc)).toEqual([])
+      expect(analyzeExecution(doc.composition)).toMatchObject({ ok: true, executable: true })
+      expect(listPlugs(doc).map((x) => x.targetId)).toEqual([target])
+      const fs = Array.from({ length: 60 }, (_, i) => plugFactor(doc, target, i / 20))
+      expect(Math.max(...fs) - Math.min(...fs)).toBeGreaterThan(0.05)
+      const back = parseProject(serializeProject(doc))
+      expect(back.ok).toBe(true)
+    }
+  })
+  it('꽂는 자리가 없는 노드(옛 파일의 입자처럼)에는 거절', () => {
+    const p = createSeedProject()
+    p.composition.nodes['node-particle-motion']!.ports = p.composition.nodes['node-particle-motion']!.ports.filter((x) => x.id !== 'motion')
+    expect(() => buildMotionPlug(p, item(), { fragment: 'f', shape: 's', edge: 'e' }, 'node-particle-motion')).toThrow('꽂는 자리가 없는')
   })
 })

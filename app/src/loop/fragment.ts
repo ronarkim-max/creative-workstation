@@ -14,7 +14,21 @@ export const SHAPE_KIND_LABEL = '3D Shape (Mock)'
 export const FRAGMENT_PARAMS = { strength: 'strength', novelty: 'novelty', on: 'on' } as const
 
 export const isFragment = (n: GraphNode | undefined): n is GraphNode & { material: MotionMaterial } => !!n && n.kind === 'source' && n.material?.kind === 'motion'
-export const isShape = (n: GraphNode | undefined): boolean => !!n && n.kind === 'visual' && n.ports.some((p) => p.id === 'motion' && p.direction === 'in')
+/** 움직임을 꽂을 수 있는 노드: 'motion' 입력(여러 개)이 있는 것. 3D 물체·입자·소리. */
+export const takesMotion = (n: GraphNode | undefined): boolean => !!n && n.ports.some((p) => p.id === 'motion' && p.direction === 'in' && p.accepts === 'multi')
+/** 3D 물체(MOCK 정육면체): 꽂는 자리 + 돌기(spin). 입자도 꽂는 자리가 있지만 3D 물체가 아니다. */
+export const isShape = (n: GraphNode | undefined): boolean => !!n && n.kind === 'visual' && takesMotion(n) && n.params.some((p) => p.id === 'spin')
+
+export type PlugTargetKind = 'shape' | 'particles' | 'sound'
+export interface PlugTarget { id: string; label: string; kind: PlugTargetKind }
+/** 작품 안에서 움직임을 꽂을 수 있는 곳(구조 순서). 옛 파일의 입자·소리처럼 꽂는 자리가 없으면 빠진다. */
+export function plugTargets(project: Project): PlugTarget[] {
+  return project.composition.nodeOrder.flatMap((id) => {
+    const n = project.composition.nodes[id]
+    if (!n || !takesMotion(n)) return []
+    return [{ id, label: n.label, kind: isShape(n) ? 'shape' : n.kind === 'audio' ? 'sound' : 'particles' } as PlugTarget]
+  })
+}
 
 /** 잡은 기록에서 움직이는 방식을 뜯는다: 속도 곡선을 평균 1로 정규화(관찰 범위 기반, MAP-02). */
 export function motionFromItem(item: LibraryItem): MotionMaterial {
@@ -66,7 +80,7 @@ export function fragmentNode(id: string, material: MotionMaterial, settings?: Pa
 export function buildMotionPlug(project: Project, item: LibraryItem, ids: { fragment: string; shape: string; edge: string }, targetId?: string, settings?: Partial<PlugSettings>): { ops: Op[]; shapeId: string } {
   const nodes = project.composition.nodes
   const existing = targetId ?? project.composition.nodeOrder.find((id) => isShape(nodes[id]))
-  if (existing && !isShape(nodes[existing])) throw new Error('이 대상에는 움직임을 꽂을 수 없어요.')
+  if (existing && !takesMotion(nodes[existing])) throw new Error('이 대상에는 움직임을 꽂을 수 없어요(꽂는 자리가 없는 노드예요).')
   const ops: Op[] = []
   const shapeId = existing ?? ids.shape
   const count = project.composition.nodeOrder.length

@@ -3,7 +3,7 @@ import type { Project } from '../model/types.ts'
 import { deriveMock } from './view.ts'
 import { windAt, windShape } from '../loop/signal.ts'
 import type { TraceRecorder } from '../loop/trace.ts'
-import { isShape, plugFactor } from '../loop/fragment.ts'
+import { isShape, listPlugs, plugFactor } from '../loop/fragment.ts'
 import { drawCube } from './cube.ts'
 import { emptySelection, particlePos, particlesInRect, pickParticle, pickShape, shapeLayout, type ObjectSelection } from '../loop/object.ts'
 
@@ -53,6 +53,7 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
   const drag = useRef<{ x0: number; y0: number; x1: number; y1: number; moved: boolean } | null>(null)
   const size = useRef({ width: 1, height: 1 })
   const redraw = useRef<() => void>(() => undefined)
+  const audioMeter = useRef<HTMLElement>(null)
   const local = (e: { clientX: number; clientY: number }) => { const r = canvas.current!.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] as const }
   const pointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!onPick || blank || external || e.button !== 0) return
@@ -108,10 +109,25 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
       if (last && !live.current.blank) {
         const dt = Math.min(.1, (now - last) / 1000), { mock: m, sensor: s, shape, revision: rev, recorder: rec } = live.current
         clock.current += dt
-        const wind = windAt(clock.current, s.seed, s.rate, shape), speed = m.speed * wind
+        const proj = live.current.project
+        // 입자에 꽂은 움직임: 입자 속도 배율(꽂은 것이 없으면 1)
+        const particleFactor = proj.composition.nodes['node-particle-motion'] ? plugFactor(proj, 'node-particle-motion', clock.current) : 1
+        const wind = windAt(clock.current, s.seed, s.rate, shape), speed = m.speed * wind * particleFactor
         phase.current += speed * dt
         el.dataset.wind = wind.toFixed(3)
-        const proj = live.current.project
+        el.dataset.particleFactor = particleFactor.toFixed(3)
+        // 소리에 꽂은 움직임: FM 세기 배율(실제 소리 출력은 아직 없음 → 숫자로 보여 줌)
+        const meter = audioMeter.current
+        if (meter) {
+          const audio = proj.composition.nodes['node-audio-fm'], plugged = !!audio && listPlugs(proj).some((x) => x.targetId === 'node-audio-fm')
+          meter.hidden = !plugged
+          if (plugged) {
+            const f = plugFactor(proj, 'node-audio-fm', clock.current), index = audio!.params.find((x) => x.id === 'index')?.base ?? 0
+            meter.dataset.factor = f.toFixed(3)
+            meter.textContent = `소리 FM 세기 ${(index * f).toFixed(2)} (기본 ${index.toFixed(2)} × 꽂은 움직임 ${f.toFixed(2)}) · 실제 소리 출력 미연결`
+            meter.style.setProperty('--level', String(Math.min(1, (index * f) / 10)))
+          }
+        }
         let first: number | null = null, count = 0
         for (const id of proj.composition.nodeOrder) {
           const node = proj.composition.nodes[id]
@@ -132,7 +148,7 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
     return () => { cancelAnimationFrame(raf); observer.disconnect() }
   }, [active])
   return <section className="result-stage" aria-label={label} tabIndex={0} data-view-canvas="true" data-manual-topic="결과" onContextMenu={onContextMenu} onDragOver={onDragOver} onDrop={onDrop} onDragLeave={onDragLeave}>
-    <div className="stage-picture"><canvas ref={canvas} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { drag.current = null }} data-blank={blank ? 'true' : undefined} data-selected={selection ? `${sel.particles.length}/${sel.shapes.length}` : undefined} className={onPick && !blank && !external ? 'pickable' : undefined} data-external={external ? 'true' : undefined} data-testid="clean-result-canvas" data-speed={mock.speed.toFixed(3)} data-count={mock.count} aria-label="시각 결과 미리보기" role="img" />{!blank && !external && <small>MOCK 시각 미리보기 · 바람 신호 MOCK · 실제 오디오 출력 미연결</small>}{children}</div>
+    <div className="stage-picture"><canvas ref={canvas} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { drag.current = null }} data-blank={blank ? 'true' : undefined} data-selected={selection ? `${sel.particles.length}/${sel.shapes.length}` : undefined} className={onPick && !blank && !external ? 'pickable' : undefined} data-external={external ? 'true' : undefined} data-testid="clean-result-canvas" data-speed={mock.speed.toFixed(3)} data-count={mock.count} aria-label="시각 결과 미리보기" role="img" /><div ref={audioMeter as React.RefObject<HTMLDivElement>} className="audio-plug-meter" data-testid="audio-plug-meter" role="status" hidden />{!blank && !external && <small>MOCK 시각 미리보기 · 바람 신호 MOCK · 실제 오디오 출력 미연결</small>}{children}</div>
   </section>
 }
 

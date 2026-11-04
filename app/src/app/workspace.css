@@ -430,3 +430,8 @@ html,body,#root { height:100%; overflow:hidden; }
 /* 나란히 보기: 왼쪽 결과 칸이 좁아 아래 도구(말로 고르기·라이브러리)와 버전 막대가 겹치지 않게 한 줄 위로 */
 .version-bar[data-side]{bottom:56px}
 .version-tree[data-side]{bottom:98px}
+/* 소리에 꽂은 움직임: 실제 소리 출력이 없어 지금 FM 세기를 숫자·막대로 */
+.audio-plug-meter{position:absolute;left:50%;transform:translateX(-50%);top:10px;z-index:2;font-size:11px;color:#c9cdd6;background:rgba(14,17,23,.85);border:1px solid #2f3846;border-radius:6px;padding:4px 8px;max-width:calc(100% - 20px);background-image:linear-gradient(90deg,rgba(224,160,80,.35) calc(var(--level,0)*100%),transparent 0)}
+/* 결과(몰입) 보기: 위쪽 도구 막대가 그림 위에 겹쳐 있어 그 아래로 */
+.workstation[data-view=result] .plug-panel{top:100px}
+.workstation[data-view=result] .audio-plug-meter{top:100px}

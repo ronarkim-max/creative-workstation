@@ -16,6 +16,9 @@ const input = (id: string, label: string, domain: PortDomain): InputPort => ({
   accepts: 'single',
 })
 
+/** 뜯은 움직임을 꽂는 자리(여러 개, 합). 3D 물체와 같은 모양(FRAG-01 꽂기 대상 확장: 입자·소리). */
+const motionIn = (): InputPort => ({ id: 'motion', label: 'Motion', direction: 'in', domain: 'control', accepts: 'multi', combine: 'control-sum' })
+
 const output = (id: string, label: string, domain: PortDomain): OutputPort => ({
   id,
   label,
@@ -67,18 +70,18 @@ export function createSeedProject(): Project {
       kind: 'audio',
       label: 'Audio FM (Mock)',
       mock: true,
-      ports: [input('mod', 'Mod', 'control'), output('out', 'Audio', 'audio')],
+      ports: [input('mod', 'Mod', 'control'), motionIn(), output('out', 'Audio', 'audio')],
       params: [param('carrier', 'Carrier', 220, 20, 2000, 'Hz'), param('index', 'FM Index', 2.5, 0, 10)],
-      feedthrough: [['mod', 'out']],
+      feedthrough: [['mod', 'out'], ['motion', 'out']],
     },
     {
       id: 'node-particle-motion',
       kind: 'visual',
       label: 'Particle Motion (Mock)',
       mock: true,
-      ports: [input('force', 'Force', 'control'), output('out', 'Image', 'image')],
+      ports: [input('force', 'Force', 'control'), motionIn(), output('out', 'Image', 'image')],
       params: [param('count', 'Count', 400, 10, 2000), param('speed', 'Speed', 1, 0, 5)],
-      feedthrough: [['force', 'out']],
+      feedthrough: [['force', 'out'], ['motion', 'out']],
     },
     {
       id: 'node-result',

@@ -108,9 +108,12 @@ describe('seed 작품 (UI-001-T02, T03-1)', () => {
       'node-result': { x: 820, y: 120 },
     })
     const inputs = Object.values(p.composition.nodes).flatMap((n) => n.ports.filter((pt) => pt.direction === 'in'))
-    expect(inputs.every((pt) => pt.accepts === 'single')).toBe(true)
+    // 꽂는 자리(motion)만 여러 개 + 명시 결합(control 합, MODEL-20261031-001 승인: multi 입력 명시 결합 정책). 나머지는 single.
+    expect(inputs.filter((pt) => pt.id !== 'motion').every((pt) => pt.accepts === 'single')).toBe(true)
+    expect(inputs.filter((pt) => pt.id === 'motion').map((pt) => [pt.accepts, pt.combine, pt.domain])).toEqual([['multi', 'control-sum', 'control'], ['multi', 'control-sum', 'control']])
     expect(node(p, 'node-result').ports.map((pt) => pt.domain)).toEqual(['audio', 'image'])
     expect(node(p, 'node-mapper').feedthrough).toEqual([['in', 'out']])
+    expect(node(p, 'node-particle-motion').feedthrough).toEqual([['force', 'out'], ['motion', 'out']])
     expect(node(p, 'node-sensor-noise').feedthrough).toEqual([])
     expect(node(p, 'node-result').feedthrough).toEqual([])
     expect(node(p, 'node-mapper').params[0]).not.toHaveProperty('value')
