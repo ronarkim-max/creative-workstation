@@ -427,3 +427,6 @@ html,body,#root { height:100%; overflow:hidden; }
 .version-node small{color:#aab2bf}
 .version-node[aria-current="true"]{border-color:#5b8fd6;background:#1d2c44}
 .version-node.root strong{font-size:13px}
+/* 나란히 보기: 왼쪽 결과 칸이 좁아 아래 도구(말로 고르기·라이브러리)와 버전 막대가 겹치지 않게 한 줄 위로 */
+.version-bar[data-side]{bottom:56px}
+.version-tree[data-side]{bottom:98px}

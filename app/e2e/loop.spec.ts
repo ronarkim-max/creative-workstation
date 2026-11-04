@@ -224,6 +224,9 @@ test('잡은 순간에서 "여기서부터 다시"를 하면 새 버전이 그 �
   const bar = page.getByRole('navigation', { name: '버전 비교' })
   await expect(bar.getByRole('button', { name: '나란히' })).toHaveAttribute('aria-pressed', 'true')
   await page.screenshot({ path: 'test-results/loop-side.png' })
+  // 나란히 보기에서 버전 막대와 아래 도구가 겹치지 않는다
+  const boxA = (await bar.boundingBox())!, boxB = (await page.getByRole('button', { name: '라이브러리', exact: true }).boundingBox())!
+  expect(boxA.y + boxA.height <= boxB.y || boxB.y + boxB.height <= boxA.y || boxA.x + boxA.width <= boxB.x || boxB.x + boxB.width <= boxA.x).toBe(true)
 
   // 새 버전에서 값을 바꿔도 원래 작품은 그대로
   await bar.getByRole('button', { name: '다시', exact: true }).click()

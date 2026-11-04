@@ -7,7 +7,7 @@ import { structureStores, structureValueDiff, tdVersionsStore, tdViewStore, type
  * 각 가지에 어디서 갈라졌는지(잡은 순간 시각)와 갈라진 뒤 바뀐 것(값·노드)을 보이고, 누르면 그 버전으로 간다.
  * 버전은 지금 실행 동안만 있다(작품 파일에 저장되지 않음 — 기존 그대로).
  */
-export function VersionTree({ versions, currentId, onChoose, onClose }: { versions: readonly Version[]; currentId: string | null; onChoose: (v: Version | null) => void; onClose: () => void }) {
+export function VersionTree({ versions, currentId, onChoose, onClose, side = false }: { versions: readonly Version[]; currentId: string | null; onChoose: (v: Version | null) => void; onClose: () => void; side?: boolean }) {
   // 버전 안의 작품이 바뀌면 바뀐 수를 다시 센다
   useSyncExternalStore((f) => { const offs = versions.map((v) => v.experiment.store.subscribe(f)); return () => offs.forEach((o) => o()) }, () => versions.map((v) => v.experiment.store.getCommittedState().revision).join(','))
   const { roots, unknown } = versionTree(versions)
@@ -22,7 +22,7 @@ export function VersionTree({ versions, currentId, onChoose, onClose }: { versio
       {n.children.length > 0 && <ul>{n.children.map((k) => row(k, depth + 1))}</ul>}
     </li>
   }
-  return <section className="version-tree" aria-label="버전 나무">
+  return <section className="version-tree" aria-label="버전 나무" data-side={side || undefined}>
     <header><strong>버전 나무</strong><small className="muted">누르면 그 버전으로 · 원래 작품은 그대로</small><button onClick={onClose} aria-label="버전 나무 닫기">닫기</button></header>
     <ul className="version-tree-root">
       <li><button className="version-node root" aria-current={currentId === null || undefined} onClick={() => onChoose(null)}><strong>원래 작품 · 우리 구조</strong><small>뿌리</small></button>
