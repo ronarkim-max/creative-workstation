@@ -54,6 +54,8 @@ export interface CreativeConnections {
   /** Blender 여기서부터 다시: 그 순간의 물체 복사본을 우리 CW_Versions에 원래 옆으로(원래 불변). */
   blenderBranch?(input: { id: string; root: string; ops: import('../loop/td-structure.ts').TdOp[] }): Promise<{ status: 'sent' | 'not-connected' }>
   blenderUnbranch?(input: { id: string }): Promise<{ status: 'sent' | 'not-connected' }>
+  /** COMBINE-01: Blender 화면을 TD 안 우리 from_blender 단계로 보낼지. 돌려주는 값: 지금 상태와 보낸/버린 장 수. */
+  blenderToTd?(input: { on: boolean }): Promise<{ on: boolean; sent: number; dropped: number }>
   /** TD 화면 품질: low 320×180·15장, mid 640×360·30장, high 1280×720·30장(우리 송신기와 out_small만). */
   tdQuality?(input: { level: 'low' | 'mid' | 'high' }): Promise<{ status: 'sent' | 'not-connected'; level: string }>
   /** 그 구조 속 TOP 하나의 작은 그림(경로 + JPEG). */

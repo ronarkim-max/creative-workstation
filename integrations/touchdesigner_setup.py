@@ -144,8 +144,43 @@ turn = base.create(transformTOP, 'turn')
 turn.inputConnectors[0].connect(look)
 setp(turn, 'rotate', expr="op('spin')[0] * 36")
 setp(turn, 'extend', 'mirror')
+# COMBINE-01 (2026-11-04): Blender's live picture comes in through the app into our own Script TOP, and our
+# Composite TOP joins it with the TD picture, so out_picture is ONE combined work made by both programs. With no
+# Blender picture the Script TOP is black and 'screen' leaves the TD picture as it is.
+from_blender_cb = base.create(textDAT, 'from_blender_callbacks')
+from_blender_cb.text = """import numpy
+
+# ASSUMPTION (not checked in a real TD): TD textures start at the bottom row, like Blender's GPU read-back, so rows
+# are copied as they come. If the Blender picture shows upside down in TD, set this to True.
+FLIP_ROWS = False
+
+def onSetupParameters(scriptOp):
+    return
+
+def onPulse(par):
+    return
+
+def onCook(scriptOp):
+    frame = scriptOp.fetch('cw_frame', None, search=False)
+    if frame is None:
+        return
+    width, height, rgba = frame
+    pixels = numpy.frombuffer(rgba, dtype=numpy.uint8).reshape(height, width, 4)
+    if FLIP_ROWS:
+        pixels = pixels[::-1]
+    scriptOp.copyNumpyArray(numpy.ascontiguousarray(pixels))
+"""
+from_blender = base.create(scriptTOP, 'from_blender')
+setp(from_blender, 'callbacks', from_blender_cb)
+combine = base.create(compositeTOP, 'combine')
+combine.inputConnectors[0].connect(turn)
+try:
+    combine.inputConnectors[1].connect(from_blender)  # multi-input TOPs show the next free input once one is wired
+except IndexError:
+    from_blender.outputConnectors[0].connect(combine)  # an output connector adds a new input on the target
+setp(combine, 'operand', 'screen')
 out_picture = base.create(nullTOP, 'out_picture')
-out_picture.inputConnectors[0].connect(turn)
+out_picture.inputConnectors[0].connect(combine)
 # What the app shows: normally out_picture; the app may ask to look at one earlier stage of the chain
 # (only this Select TOP inside /cw_probe changes, never the user's network).
 view_src = base.create(selectTOP, 'view_src')
@@ -203,26 +238,42 @@ def _optional(feature, fn, *args):
 
 # Commands from the app ('CWC1' + length + JSON). Only {"v":1,"view": path-or-null} exists: show one TOP of
 # the latest snapshot in the app (via our own view_src), or null for out_picture again. Anything else is ignored.
-_inbuf = b""
+_inbuf = bytearray()
+_BLENDER_MAX = 4 + 1280 * 1280 * 4
 
 def _read_commands():
+    """Reads everything waiting (up to 16 MB per frame: a Blender picture is ~0.5 MB). Commands are applied in
+    order; of several Blender pictures only the newest is used (no backlog)."""
     global _inbuf
-    readable, _, _ = select.select([_s], [], [], 0)
-    if not readable:
-        return True
-    chunk = _s.recv(65536)
-    if not chunk:
-        return False  # the app closed the connection
-    _inbuf += chunk
+    budget = 16 * 1024 * 1024
+    while budget > 0:
+        readable, _, _ = select.select([_s], [], [], 0)
+        if not readable:
+            break
+        chunk = _s.recv(1048576)
+        if not chunk:
+            return False  # the app closed the connection
+        _inbuf += chunk
+        budget -= len(chunk)
+    newest_picture = None
     while len(_inbuf) >= 8:
-        if _inbuf[:4] != b"CWC1":
+        magic = bytes(_inbuf[:4])
+        size = struct.unpack(">I", bytes(_inbuf[4:8]))[0]
+        if magic == b"CWB1":
+            limit = _BLENDER_MAX
+        elif magic == b"CWC1":
+            limit = 262144  # a plugged fragment can carry up to 120 steps
+        else:
             return False
-        size = struct.unpack(">I", _inbuf[4:8])[0]
-        if size > 262144:  # a plugged fragment can carry up to 120 steps
+        if size > limit:
             return False
         if len(_inbuf) < 8 + size:
             break
-        body, _inbuf = _inbuf[8:8 + size], _inbuf[8 + size:]
+        body = bytes(_inbuf[8:8 + size])
+        del _inbuf[:8 + size]
+        if magic == b"CWB1":
+            newest_picture = body
+            continue
         try:
             command = json.loads(body.decode("utf-8"))
         except ValueError:
@@ -241,7 +292,19 @@ def _read_commands():
             _optional("versions", _apply_branch, command["branch"])
         if isinstance(command, dict) and command.get("v") == 1 and "unbranch" in command:
             _optional("versions", _apply_unbranch, command["unbranch"])
+    if newest_picture is not None:
+        _optional("blender picture", _apply_blender_picture, newest_picture)
     return True
+
+def _apply_blender_picture(body):
+    """COMBINE-01: hand the newest Blender picture (uint16 width, height + RGBA rows bottom-up) to our own
+    from_blender Script TOP, which copies it into its texture when it cooks."""
+    width, height = struct.unpack(">HH", body[:4])
+    if not (16 <= width <= 1280 and 16 <= height <= 1280) or len(body) != 4 + width * height * 4:
+        return
+    target = op("from_blender")
+    target.store("cw_frame", (width, height, body[4:]))
+    target.cook(force=True)
 
 def _apply_set(change):
     """App -> TD value edit (TD-WRITE, approved 2026-11-04). Only an operator from the latest snapshot, only an
@@ -588,7 +651,7 @@ def _drop():
     _s, _connected, _pending = None, False, b""
     _last_structure = None  # a new connection gets the structure again
     _thumb_waiting = None
-    _inbuf = b""
+    _inbuf = bytearray()
 
 def _connect():
     global _s, _next_try

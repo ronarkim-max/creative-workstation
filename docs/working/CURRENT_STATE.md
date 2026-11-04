@@ -1,5 +1,12 @@
 # CURRENT STATE — 반드시 유지하는 단일 상태 파일
 
+## 최신 — 2026-11-04 오후: COMBINE-01 첫 단계 — Blender 화면을 TD 안으로, TD 결과 = 둘이 이어진 하나의 작업물 (Claude, `claude/loop-b`)
+- 사용자 정정(14:03): 원한 것은 겹쳐 띄우기가 아니라 실제로 이어진 결합 작업물. → 앱이 중계자: Blender 실제 화면(7422) → 데스크톱 → 같은 TD 연결 `CWB1` → TD 우리 `/cw_probe/from_blender`(Script TOP) → `combine`(Composite TOP, screen, 입력 turn + from_blender) → `out_picture`. 사용자는 TD에서 from_blender에 어떤 효과든 걸 수 있고, 결합 구조 전체가 TD 구조 화면·A안 대상.
+- 밀림 방지: 데스크톱은 TD 소켓에 보낼 게 남아 있으면 그 장을 버림(지연 누적 없음, 보낸/버린 수 집계). TD는 한 프레임에 쌓인 걸 다 읽고(최대 16MB, 옛 64KB 제한 해제) Blender 장은 가장 새 것만 적용.
+- 앱: 외부 연결 패널 "Blender 화면을 TD 안으로 보내기 · 결합"(기본 켜짐, 기억, 보낸/버린 장 수 표시). 앱을 켤 때 패널이 닫혀 있어도 설정을 데스크톱에 알림.
+- 검증: 데스크톱 28(+1: CWB1 내용·크기·끄면 안 감) · e2e 46(+1) · 단위 404 · **엄격한 가짜 TD로 설치 스크립트 전체(새 scriptTOP `callbacks`·compositeTOP `operand`는 문서 확인)** · 가짜 Blender(480×270, 15장/초) → 실제 Node → 가짜 TD 왕복: 39/39장 적용·버림 0·TD 본 화면 계속(85장/3.5초)·copyNumpyArray 모양 (270,480,4) uint8. 실제 TD/Blender 미확인. ASSUMPTION: TD 텍스처 행 순서(뒤집히면 FLIP_ROWS).
+- 다음: TD 값 → Blender(반대 방향), 결합 구조의 Blender 쪽을 TD 구조 화면에서 함께 보이기.
+
 ## 최신 — 2026-11-04 오후: 우리 화면에서 TD·Blender 그림 겹쳐 보이기 (※ 사용자 목표 COMBINE-01 '실제로 이어진 결합 작업물'과 다름 — 정정 14:03) (Claude, `claude/loop-b`)
 - 목표(VISUAL-01): "TD·Blender 같은 외부 프로그램을 결합해 만든 최종 결과물". 둘 다 오면 "TouchDesigner / Blender / 겹치기". 겹치기: 위·아래 바꾸기, 섞는 방식(보통·더하기·스크린·곱하기·차이), 위 투명도 0~100%. 아래는 보통·불투명, 위 층의 비율 차이로 생기는 빈 테두리는 투명(곱하기에서 까맣게 되지 않게). 상태 표시 "아래 + 위 겹친 실제 화면". 몰입 모드에서 다른 도구와 함께 숨음.
 - 브라우저 합성(mix-blend-mode)으로 추가 복사·처리 없음. 결과 위 고르기·단계 띠·"실제 구조 보기"는 위 층 기준.

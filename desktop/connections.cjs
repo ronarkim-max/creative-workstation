@@ -426,7 +426,9 @@ const PICTURE = Object.freeze({
   // bottom-up (GPU order). Blender's Python has no JPEG encoder and we never write temp files per frame.
   rawMagic: Buffer.from('CWR1', 'ascii'), rawMin: 16, rawMax: 1280,
   // Our side -> the program (same connection): a small JSON command. Only 'view' exists so far.
-  commandMagic: Buffer.from('CWC1', 'ascii'), commandMax: 262144, // the program refuses bigger ones too
+  commandMagic: Buffer.from('CWC1', 'ascii'), commandMax: 262144,
+  // COMBINE-01: our side -> TD, Blender's picture for TD's own from_blender Script TOP (same layout as CWR1).
+  blenderToTdMagic: Buffer.from('CWB1', 'ascii'), // the program refuses bigger ones too
 });
 const isJpeg = (b) => b.length >= 5 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff && b[b.length - 2] === 0xff && b[b.length - 1] === 0xd9;
 const TD_PATH = /^\/[\w./-]*$/;
@@ -540,6 +542,17 @@ function makePictureServer(port, label) {
     client.write(Buffer.concat([head, body]));
     return true;
   };
+  /**
+   * Send one large binary message (magic + uint32 length + body) only when the program keeps up: if earlier data
+   * is still waiting in the socket, this one is dropped (latest-only, no growing delay). Returns sent/busy/not-connected.
+   */
+  const sendLatest = (magic, body) => {
+    if (!client || client.destroyed) return 'not-connected';
+    if (client.writableLength > 0) return 'busy';
+    const head = Buffer.alloc(8); magic.copy(head, 0); head.writeUInt32BE(body.length, 4);
+    client.write(Buffer.concat([head, body]));
+    return 'sent';
+  };
   const start = ({ onFrame = () => {}, onState = () => {}, onStructure = () => {}, onThumb = () => {}, onRaw = null } = {}) => {
     if (server) return Promise.resolve({ status: 'already-listening', port });
     const srv = net.createServer((socket) => {
@@ -566,7 +579,7 @@ function makePictureServer(port, label) {
     server = null;
     return { status: 'stopped' };
   };
-  return { start, stop, command };
+  return { start, stop, command, sendLatest };
 }
 
 const tdPicture = makePictureServer(PICTURE.port, 'TouchDesigner');
@@ -656,8 +669,28 @@ const stopTdPicture = () => tdPicture.stop();
 // Blender's real viewport picture (VISUAL-01, 2026-11-04): its own port, raw RGBA frames allowed.
 const BLENDER_PICTURE_PORT = 7422;
 const blenderPicture = makePictureServer(BLENDER_PICTURE_PORT, 'Blender');
+/**
+ * COMBINE-01 (2026-11-04, user: "TD·Blender가 실제로 이어진 하나의 결합 작업물"): while on, every Blender picture
+ * that arrives is also handed to TD, where our own from_blender Script TOP shows it inside TD's network. Only
+ * when TD keeps up (latest only). Counts are kept for the app's status line.
+ */
+const blenderToTdState = { on: true, sent: 0, dropped: 0 };
+function blenderToTd(input) {
+  exactKeys(input, ['on'], 'Blender to TD');
+  if (typeof input.on !== 'boolean') throw new TypeError('on must be true or false');
+  blenderToTdState.on = input.on;
+  return { on: blenderToTdState.on, sent: blenderToTdState.sent, dropped: blenderToTdState.dropped };
+}
+function forwardBlenderToTd(raw) {
+  if (!blenderToTdState.on) return 'off';
+  const body = Buffer.alloc(4 + raw.rgba.length);
+  body.writeUInt16BE(raw.width, 0); body.writeUInt16BE(raw.height, 2); raw.rgba.copy ? raw.rgba.copy(body, 4) : body.set(raw.rgba, 4);
+  const r = tdPicture.sendLatest(PICTURE.blenderToTdMagic, body);
+  if (r === 'sent') blenderToTdState.sent++; else if (r === 'busy') blenderToTdState.dropped++;
+  return r;
+}
 function startBlenderPicture(onRaw, onState = () => {}, onStructure = () => {}) {
-  return blenderPicture.start({ onRaw, onState, onStructure, onFrame: () => {} });
+  return blenderPicture.start({ onRaw: (raw) => { forwardBlenderToTd(raw); onRaw(raw); }, onState, onStructure, onFrame: () => {} });
 }
 const stopBlenderPicture = () => blenderPicture.stop();
 /**
@@ -710,7 +743,7 @@ function blenderSet(input) {
 module.exports = {
   askLocalAI, sendOsc, streamMotion, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
-  startTdPicture, stopTdPicture, tdView, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, FrameParser, PICTURE, validateTdStructure,
+  startTdPicture, stopTdPicture, tdView, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd, FrameParser, PICTURE, validateTdStructure,
 };
 
 if (require.main === module) {

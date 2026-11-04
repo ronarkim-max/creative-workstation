@@ -1151,3 +1151,28 @@ test('A5 Blender 여기서부터 다시: 지난 순간의 값으로 물체 복�
   await expect.poll(calls).toContainEqual(['unbranch', { id: sent.id }])
   await expect(bar.getByRole('list', { name: 'Blender 복사본' })).toHaveCount(0)
 })
+
+test('COMBINE-01: "Blender 화면을 TD 안으로 보내기"는 기본 켜짐으로 데스크톱에 알리고, 끄면 끄고, 다시 켜도 기억하며, 보낸 장 수를 보여 준다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __b: boolean[]; creativeConnections: unknown }
+    w.__b = []
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({ askLocalAI: no, sendOsc: no, blenderRequest: no,
+      blenderToTd: (x: { on: boolean }) => { w.__b.push(x.on); return Promise.resolve({ on: x.on, sent: 42, dropped: 3 }) } })
+  })
+  const calls = () => page.evaluate(() => (globalThis as unknown as { __b: boolean[] }).__b)
+  await page.goto('/?start=example')
+  await expect.poll(calls).toContainEqual(true) // 켤 때 기억한 값(기본 켜짐)을 알림
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByText('외부 프로그램 연결 · Max / TouchDesigner / Blender').click()
+  const box = page.getByRole('checkbox', { name: /Blender 화면을 TD 안으로 보내기/ })
+  await expect(box).toBeChecked()
+  await expect(page.getByText('TD로 보낸 장 42 · 밀려서 버린 장 3')).toBeVisible()
+  await box.uncheck()
+  await expect.poll(async () => (await calls()).at(-1)).toBe(false)
+  await page.reload()
+  await expect.poll(async () => (await calls()).at(-1)).toBe(false) // 다시 켜도 꺼진 채로 알림
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByText('외부 프로그램 연결 · Max / TouchDesigner / Blender').click()
+  await expect(page.getByRole('checkbox', { name: /Blender 화면을 TD 안으로 보내기/ })).not.toBeChecked()
+})

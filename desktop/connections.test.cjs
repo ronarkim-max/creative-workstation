@@ -351,3 +351,23 @@ test('Blender branch: a recorded moment with objects, framed on 7422; unbranch b
   assert.deepEqual(JSON.parse(b.toString('utf8',16+n)),{v:1,unbranch:'bv-1'});
   const closed=new Promise(r=>s.on('close',r));adapters.stopBlenderPicture();await closed;
 });
+test('COMBINE-01: a Blender picture is also handed to TD (CWB1, same width/height/RGBA) while on; off stops it',async()=>{
+  const net=require('node:net');
+  assert.throws(()=>adapters.blenderToTd({on:'yes'}));assert.throws(()=>adapters.blenderToTd({}));
+  const got=[];
+  await adapters.startTdPicture(()=>{});await adapters.startBlenderPicture(()=>{});
+  const td=await new Promise(ok=>{const c=net.connect(7421,'127.0.0.1',()=>ok(c));});td.on('data',d=>got.push(d));
+  const bl=await new Promise(ok=>{const c=net.connect(7422,'127.0.0.1',()=>ok(c));});
+  await new Promise(r=>setTimeout(r,60));
+  const frame=(w,h,fill)=>{const body=Buffer.alloc(4+w*h*4,fill);body.writeUInt16BE(w,0);body.writeUInt16BE(h,2);const head=Buffer.alloc(8);Buffer.from('CWR1').copy(head);head.writeUInt32BE(body.length,4);return Buffer.concat([head,body]);};
+  assert.equal(adapters.blenderToTd({on:true}).on,true);
+  bl.write(frame(32,18,7));await new Promise(r=>setTimeout(r,120));
+  let b=Buffer.concat(got);
+  assert.equal(b.toString('ascii',0,4),'CWB1');assert.equal(b.readUInt32BE(4),4+32*18*4);
+  assert.equal(b.readUInt16BE(8),32);assert.equal(b.readUInt16BE(10),18);assert.equal(b[12],7);assert.equal(b[b.length-1],7);
+  adapters.blenderToTd({on:false});got.length=0;
+  bl.write(frame(32,18,9));await new Promise(r=>setTimeout(r,120));
+  assert.equal(Buffer.concat(got).length,0);
+  adapters.blenderToTd({on:true});
+  const c1=new Promise(r=>td.on('close',r)),c2=new Promise(r=>bl.on('close',r));adapters.stopTdPicture();adapters.stopBlenderPicture();await Promise.all([c1,c2]);
+});
