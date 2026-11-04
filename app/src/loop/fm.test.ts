@@ -29,3 +29,24 @@ describe('실제 소리: FM 설정(Chowning 1973)', () => {
     expect(fmSettings(p, 0.5, 1, 1)).toMatchObject({ active: false, reason: expect.stringContaining('없어요') })
   })
 })
+
+describe('결과에 이어진 소리 노드마다 목소리(붙이거나 복제한 것도)', () => {
+  it('결과의 소리 입력에 이어진 FM 노드만, 조절은 그 노드의 mod 입력에 이어진 Mapper에서', async () => {
+    const { controlFor, fmVoices } = await import('./fm.ts')
+    const p = createSeedProject()
+    const one = fmVoices(p, 1, () => 1)
+    expect([...one.voices.keys()]).toEqual([FM_NODE])
+    expect(controlFor(p, FM_NODE)).toBeCloseTo(0.6 * 0.9) // amount 0.6 + offset 0, smoothing 0.2
+    // 복제한 FM(Carrier 440)을 결과에 이으면(원래 연결 대체) 그 목소리
+    const copy = { ...structuredClone(p.composition.nodes[FM_NODE]!), id: 'fm-2', label: 'FM 2' }
+    copy.params.find((x) => x.id === 'carrier')!.base = 440
+    p.composition.nodes['fm-2'] = copy; p.composition.nodeOrder.push('fm-2')
+    delete p.composition.edges['edge-audio-result']
+    p.composition.edges['e2'] = { id: 'e2', source: { nodeId: 'fm-2', portId: 'out' }, target: { nodeId: 'node-result', portId: 'audio' } }
+    const two = fmVoices(p, 1, () => 1)
+    expect([...two.voices.keys()]).toEqual(['fm-2'])
+    expect(two.voices.get('fm-2')!.carrier).toBe(440)
+    expect(controlFor(p, 'fm-2')).toBe(0) // 조절 입력이 비어 있으면 순수한 반송파
+    expect(two.voices.get('fm-2')!.index).toBe(0)
+  })
+})

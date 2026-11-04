@@ -1,5 +1,11 @@
 # CURRENT STATE — 반드시 유지하는 단일 상태 파일
 
+## 최신 — 2026-11-04 밤: 실제 소리 재조합 — 결과에 이어진 소리 노드가 무엇이든 소리 (Claude, `claude/loop-c`)
+- 소리 엔진이 소리 노드마다 목소리를 만듦(최대 8, 1/√n 섞기). 결과(Result) 소리 입력에 바로 이어진 FM 노드(종류 audio + Carrier·FM Index 값)가 소리를 냄 — 붙인 장면·복제한 소리 노드를 결과에 이으면(원래 연결 교체) 그 노드의 Carrier·FM Index·자기 mod 입력 Mapper 값으로 실제 소리. 조절 입력이 비어 있으면 순수한 반송파.
+- 결과 소리 입력은 지금 하나만 받음 → 섞기는 **AUDIO-MIX-Q**로 사용자 확인 대기. 실제 소리 출력 자체도 **REAL-AUDIO-01**로 확인 대기(Claude 판단으로 먼저 구현, 되돌리기 쉬움).
+- 화면: 소리 값 표시에 어느 노드가 소리 내는지 이름.
+- 검증: 단위 442(+1: 이어진 노드만·노드별 Mapper·조절 없으면 0) · e2e 63(+1: 장면 붙이기 → 붙인 FM Carrier 440 → 결과에 교체 연결 → 그 노드 소리(분석기 세기 > 0) → 실행 취소 → 원래 소리).
+
 ## 최신 — 2026-11-04 밤: 실제 소리 첫 조각 — Web Audio FM (C7) (Claude, 새 브랜치 `claude/loop-c`)
 - 브랜치: `claude/loop-b`(ec2e46d)는 Codex 수정용으로 그대로 두고(사용자 20:39 "수정은 Codex 사용량 돌아오면, 지금은 개발 계속"), 같은 커밋에서 `claude/loop-c`를 갈라 개발. Codex가 고치던 파일(병합·가져오기·붙이기·streamSignals)은 건드리지 않음.
 - 새 원칙(PR #49, CREATIVE_TECHNOLOGY_RESEARCH_PHILOSOPHY · OPEN_CREATIVE_SIMPLE_INTERACTION_PRINCIPLE) 반영 결정 기록:

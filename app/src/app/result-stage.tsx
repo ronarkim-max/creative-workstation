@@ -4,7 +4,7 @@ import { deriveMock } from './view.ts'
 import { windAt, windShape } from '../loop/signal.ts'
 import type { TraceRecorder } from '../loop/trace.ts'
 import { isShape, listPlugs, plugFactor } from '../loop/fragment.ts'
-import { fmSettings } from '../loop/fm.ts'
+import { fmVoices } from '../loop/fm.ts'
 import type { FmVoice } from './audio-engine.ts'
 import { drawCube } from './cube.ts'
 import { emptySelection, particlePos, particlesInRect, pickParticle, pickShape, shapeLayout, type ObjectSelection } from '../loop/object.ts'
@@ -132,23 +132,27 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
         el.dataset.wind = wind.toFixed(3)
         el.dataset.particleFactor = particleFactor.toFixed(3)
         // 소리에 꽂은 움직임: FM 세기 배율(실제 소리 출력은 아직 없음 → 숫자로 보여 줌)
-        // 소리: 꽂은 움직임 배율 + 실제 소리(켜져 있을 때). 실제로 나가는 세기는 소리 엔진의 분석기로 잰다.
+        // 소리: 꽂은 움직임 배율 + 실제 소리(켜져 있을 때). 결과의 소리 입력에 이어진 FM 노드마다 한 목소리(붙이거나 복제한 것도).
+        // 실제로 나가는 세기는 소리 엔진의 분석기로 잰다.
         const meter = audioMeter.current, v = live.current.voice
-        const audio = proj.composition.nodes['node-audio-fm'], plugged = !!audio && listPlugs(proj).some((x) => x.targetId === 'node-audio-fm')
-        const fmPlug = plugged ? plugFactor(proj, 'node-audio-fm', clock.current) : 1
-        const fm = fmSettings(proj, m.amount, wind, fmPlug)
-        v?.update(fm)
+        const { voices, over } = fmVoices(proj, wind, (id) => plugFactor(proj, id, clock.current))
+        v?.update(voices)
         const sounding = v?.state === 'on'
+        const pluggedIds = new Set(listPlugs(proj).map((x) => x.targetId)), pluggedFm = [...voices.keys()].find((id) => pluggedIds.has(id)) ?? (pluggedIds.has('node-audio-fm') ? 'node-audio-fm' : undefined)
         if (meter) {
-          meter.hidden = !plugged && !sounding
-          if (plugged || sounding) {
-            const index = audio?.params.find((x) => x.id === 'index')?.base ?? 0, rms = v ? v.level() : 0
+          meter.hidden = !pluggedFm && !sounding
+          if (pluggedFm || sounding) {
+            const head = [...voices.entries()][0], node = head ? proj.composition.nodes[head[0]] : undefined, rms = v ? v.level() : 0
+            const fmPlug = pluggedFm ? plugFactor(proj, pluggedFm, clock.current) : 1
+            const index = proj.composition.nodes[pluggedFm ?? 'node-audio-fm']?.params.find((x) => x.id === 'index')?.base ?? 0
             meter.dataset.factor = fmPlug.toFixed(3)
-            meter.dataset.audioState = sounding ? (fm.active ? 'sounding' : 'silent') : 'off'
-            meter.dataset.audioIndex = fm.index.toFixed(3)
+            meter.dataset.audioState = sounding ? (voices.size ? 'sounding' : 'silent') : 'off'
+            meter.dataset.audioVoices = String(voices.size)
+            meter.dataset.audioVoice = head?.[0] ?? ''
+            meter.dataset.audioIndex = head ? head[1].index.toFixed(3) : ''
             meter.dataset.audioLevel = rms.toFixed(4)
             meter.textContent = sounding
-              ? (fm.active ? `실제 소리 · Carrier ${fm.carrier.toFixed(0)}Hz · 변조 지수 ${fm.index.toFixed(2)}${plugged ? ` (꽂은 움직임 ×${fmPlug.toFixed(2)})` : ''} · 세기 ${(rms * 100).toFixed(1)}` : `소리 켜짐 · 조용함: ${fm.reason}`)
+              ? (head ? `실제 소리 · ${node?.label ?? head[0]} · Carrier ${head[1].carrier.toFixed(0)}Hz · 변조 지수 ${head[1].index.toFixed(2)}${voices.size > 1 ? ` 외 ${voices.size - 1}개` : ''}${over ? ` (${over}개는 목소리 상한 넘어 안 냄)` : ''} · 세기 ${(rms * 100).toFixed(1)}` : '소리 켜짐 · 조용함: 결과(Result)의 소리 입력에 이어진 FM 소리 노드가 없어요')
               : `소리 FM 세기 ${(index * fmPlug).toFixed(2)} (기본 ${index.toFixed(2)} × 꽂은 움직임 ${fmPlug.toFixed(2)}) · 소리 켜기로 들어 보기`
             meter.style.setProperty('--level', String(sounding ? Math.min(1, rms * 4) : Math.min(1, (index * fmPlug) / 10)))
           }

@@ -1,7 +1,8 @@
 /**
- * 실제 소리 출력(Web Audio): 반송파 Oscillator의 frequency를 변조파 Oscillator × 깊이(Gain)로 흔드는 고전 FM 한 목소리.
- * 출력 앞에 리미터(DynamicsCompressor)와 사람이 정하는 음량(최대 0.5)을 둔다. 처음에는 꺼져 있고 사람이 켤 때만 소리가 난다
- * (브라우저 자동 재생 규칙상으로도 사람의 조작 뒤에만 시작된다).
+ * 실제 소리 출력(Web Audio): 소리 노드마다 고전 FM 한 목소리(반송파 Oscillator의 frequency를 변조파 × 깊이로 흔듦).
+ * 목소리들은 한 섞기(mix) → 사람이 정하는 음량(최대 0.5) → 리미터(DynamicsCompressor) → 분석기 → 스피커.
+ * 처음에는 꺼져 있고 사람이 켤 때만 소리가 난다(브라우저 자동 재생 규칙상으로도 사람의 조작 뒤에만 시작된다).
+ * 작품에서 소리 노드가 사라지거나 결과에서 끊기면 그 목소리는 부드럽게 닫고 지운다.
  */
 import type { FmSettings } from '../loop/fm.ts'
 
@@ -9,42 +10,38 @@ export const MAX_VOLUME = 0.5
 const GLIDE = 0.03 // 값이 바뀔 때 따라가는 시간(초) — 딸깍 소리 방지
 
 export type AudioState = 'off' | 'on' | 'unavailable' | 'failed'
+interface Chain { carrier: OscillatorNode; modulator: OscillatorNode; depth: GainNode; gate: GainNode }
 
 export class FmVoice {
   private ctx: AudioContext | null = null
-  private carrier: OscillatorNode | null = null
-  private modulator: OscillatorNode | null = null
-  private depth: GainNode | null = null
-  private gate: GainNode | null = null
+  private mix: GainNode | null = null
   private volumeNode: GainNode | null = null
   private analyser: AnalyserNode | null = null
   private buf: Float32Array<ArrayBuffer> | null = null
+  private chains = new Map<string, Chain>()
   private listeners = new Set<() => void>()
   state: AudioState = typeof AudioContext === 'undefined' ? 'unavailable' : 'off'
   error = ''
   volume = 0.2
-  /** 마지막으로 넣은 설정(화면 표시용) */
-  last: FmSettings | null = null
 
   subscribe = (f: () => void) => { this.listeners.add(f); return () => { this.listeners.delete(f) } }
   getState = () => this.state
   private emit() { this.listeners.forEach((f) => f()) }
+  /** 지금 소리를 내는 목소리 수 */
+  get voices(): number { return this.chains.size }
 
   async start(): Promise<void> {
     if (this.state === 'unavailable' || this.state === 'on') return
     try {
       const ctx = this.ctx ?? new AudioContext()
       this.ctx = ctx
-      if (!this.carrier) {
-        const carrier = ctx.createOscillator(), modulator = ctx.createOscillator(), depth = ctx.createGain(), gate = ctx.createGain()
-        const volumeNode = ctx.createGain(), limiter = ctx.createDynamicsCompressor(), analyser = ctx.createAnalyser()
-        depth.gain.value = 0; gate.gain.value = 0; volumeNode.gain.value = this.volume
+      if (!this.mix) {
+        const mix = ctx.createGain(), volumeNode = ctx.createGain(), limiter = ctx.createDynamicsCompressor(), analyser = ctx.createAnalyser()
+        volumeNode.gain.value = this.volume
         limiter.threshold.value = -12; limiter.ratio.value = 12
         analyser.fftSize = 1024
-        modulator.connect(depth).connect(carrier.frequency)
-        carrier.connect(gate).connect(volumeNode).connect(limiter).connect(analyser).connect(ctx.destination)
-        carrier.start(); modulator.start()
-        Object.assign(this, { carrier, modulator, depth, gate, volumeNode, analyser, buf: new Float32Array(analyser.fftSize) })
+        mix.connect(volumeNode).connect(limiter).connect(analyser).connect(ctx.destination)
+        Object.assign(this, { mix, volumeNode, analyser, buf: new Float32Array(analyser.fftSize) })
       }
       await ctx.resume()
       this.state = 'on'; this.error = ''
@@ -57,7 +54,7 @@ export class FmVoice {
   async stop(): Promise<void> {
     if (this.state !== 'on' || !this.ctx) return
     const t = this.ctx.currentTime
-    this.gate?.gain.setTargetAtTime(0, t, GLIDE)
+    for (const c of this.chains.values()) c.gate.gain.setTargetAtTime(0, t, GLIDE)
     this.state = 'off'
     this.emit()
     await new Promise((r) => setTimeout(r, 150))
@@ -70,15 +67,39 @@ export class FmVoice {
     this.emit()
   }
 
-  /** 결과 화면이 매 프레임 부른다. 켜져 있을 때만 소리 설정을 바꾼다. active가 아니면 조용히(문은 닫음). */
-  update(s: FmSettings) {
-    this.last = s
-    if (this.state !== 'on' || !this.ctx || !this.carrier || !this.modulator || !this.depth || !this.gate) return
-    const t = this.ctx.currentTime
-    this.carrier.frequency.setTargetAtTime(s.carrier, t, GLIDE)
-    this.modulator.frequency.setTargetAtTime(s.modFreq, t, GLIDE)
-    this.depth.gain.setTargetAtTime(s.active ? s.depth : 0, t, GLIDE)
-    this.gate.gain.setTargetAtTime(s.active ? 1 : 0, t, GLIDE)
+  private chain(id: string): Chain {
+    const have = this.chains.get(id)
+    if (have) return have
+    const ctx = this.ctx!, carrier = ctx.createOscillator(), modulator = ctx.createOscillator(), depth = ctx.createGain(), gate = ctx.createGain()
+    depth.gain.value = 0; gate.gain.value = 0
+    modulator.connect(depth).connect(carrier.frequency)
+    carrier.connect(gate).connect(this.mix!)
+    carrier.start(); modulator.start()
+    const c = { carrier, modulator, depth, gate }
+    this.chains.set(id, c)
+    return c
+  }
+
+  /**
+   * 결과 화면이 매 프레임 부른다. 켜져 있을 때만 바꾼다. voices = 소리 노드 ID → 설정.
+   * 없어진 목소리는 문을 닫고 잠시 뒤 지운다. 여러 목소리는 1/√n로 줄여 섞는다(합쳐도 갑자기 커지지 않게).
+   */
+  update(voices: ReadonlyMap<string, FmSettings>) {
+    if (this.state !== 'on' || !this.ctx || !this.mix) return
+    const t = this.ctx.currentTime, share = voices.size ? 1 / Math.sqrt(voices.size) : 1
+    for (const [id, s] of voices) {
+      const c = this.chain(id)
+      c.carrier.frequency.setTargetAtTime(s.carrier, t, GLIDE)
+      c.modulator.frequency.setTargetAtTime(s.modFreq, t, GLIDE)
+      c.depth.gain.setTargetAtTime(s.active ? s.depth : 0, t, GLIDE)
+      c.gate.gain.setTargetAtTime(s.active ? share : 0, t, GLIDE)
+    }
+    for (const [id, c] of this.chains) {
+      if (voices.has(id)) continue
+      this.chains.delete(id)
+      c.gate.gain.setTargetAtTime(0, t, GLIDE)
+      setTimeout(() => { try { c.carrier.stop(); c.modulator.stop(); c.gate.disconnect() } catch { /* 이미 멈춤 */ } }, 200)
+    }
   }
 
   /** 지금 실제로 나가는 소리의 세기(RMS, 0..1). 꺼져 있으면 0. */
