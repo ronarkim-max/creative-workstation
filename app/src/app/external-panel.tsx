@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { tdQualityStore, type TdQuality } from '../loop/td-structure.ts'
-import { blenderToTdStore } from '../loop/combine.ts'
+import { editLinks, useLinks } from './links-doc.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { useExternalLink } from './use-external-link.ts'
 import './connections.ts'
@@ -97,18 +97,18 @@ export function ExternalPanel({ store }: { store: DocumentStore }) {
 
 /** COMBINE-01: Blender 화면을 TD 안으로(TD 우리 from_blender 단계 → combine으로 TD 그림과 하나로). 보낸/버린 장 수를 보여 준다. */
 function BlenderToTdRow() {
-  const on = useSyncExternalStore(blenderToTdStore.subscribe, blenderToTdStore.get)
+  const on = useLinks().blenderToTd
   const [counts, setCounts] = useState<{ sent: number; dropped: number } | null>(null)
   useEffect(() => {
     const bridge = window.creativeConnections
     if (!bridge?.blenderToTd) return
     let alive = true
-    const poll = () => { void bridge.blenderToTd!({ on: blenderToTdStore.get() }).then((r) => { if (alive) setCounts({ sent: r.sent, dropped: r.dropped }) }).catch(() => undefined) }
+    const poll = () => { void bridge.blenderToTd!({ on }).then((r) => { if (alive) setCounts({ sent: r.sent, dropped: r.dropped }) }).catch(() => undefined) }
     poll(); const timer = window.setInterval(poll, 2000)
     return () => { alive = false; window.clearInterval(timer) }
   }, [on])
   return <div className="control-row combine-row">
-    <label><input type="checkbox" checked={on} onChange={(e) => blenderToTdStore.set(e.target.checked)} /> Blender 화면을 TD 안으로 보내기 · 결합</label>
+    <label><input type="checkbox" checked={on} onChange={(e) => { editLinks([{ type: 'link.blenderToTd.set', args: { on: e.target.checked } }], e.target.checked ? 'Blender 화면을 TD로 보내기 켬' : 'Blender 화면을 TD로 보내기 끔') }} /> Blender 화면을 TD 안으로 보내기 · 결합</label>
     <small className="muted">TD의 우리 from_blender 단계에 실시간으로 들어가 TD 그림과 combine에서 하나로 섞여요(원래 OP는 그대로). {counts ? `TD로 보낸 장 ${counts.sent} · 밀려서 버린 장 ${counts.dropped}` : ''}</small>
   </div>
 }

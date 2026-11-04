@@ -726,9 +726,16 @@ test('Blender 실제 화면: 압축 없는 RGBA를 바로 세워 보여 주고, 
   await expect(page.locator('.mock-badge')).toContainText('TouchDesigner + Blender 겹친 실제 화면')
   const mixBox = page.getByRole('group', { name: '겹치기 설정' })
   await mixBox.getByLabel('섞는 방식').selectOption('multiply')
+  await mixBox.getByLabel('위 화면 투명도').fill('30')
   await mixBox.getByLabel('위 화면 투명도').fill('40')
   await expect(blender).toHaveCSS('mix-blend-mode', 'multiply'); await expect(blender).toHaveCSS('opacity', '0.4')
   await expect(mixBox).toContainText('40%')
+  // 합성은 작품 안: 투명도 끌기(30→40)는 실행 취소 한 번에 되돌아가고, 섞는 방식은 그대로(따로 기록)
+  await page.evaluate(() => (globalThis as unknown as { document: { activeElement: { blur(): void } | null } }).document.activeElement?.blur())
+  await page.keyboard.press('Control+z')
+  await expect(blender).toHaveCSS('opacity', '1'); await expect(blender).toHaveCSS('mix-blend-mode', 'multiply')
+  await page.keyboard.press('Control+Shift+z')
+  await expect(blender).toHaveCSS('opacity', '0.4')
   await mixBox.getByRole('button', { name: '위·아래 바꾸기' }).click()
   await expect(td).toHaveCSS('mix-blend-mode', 'multiply'); await expect(blender).toHaveCSS('mix-blend-mode', 'normal'); await expect(blender).toHaveCSS('opacity', '1')
   await expect(mixBox).toContainText('위 TouchDesigner · 아래 Blender')
@@ -1152,7 +1159,7 @@ test('A5 Blender 여기서부터 다시: 지난 순간의 값으로 물체 복�
   await expect(bar.getByRole('list', { name: 'Blender 복사본' })).toHaveCount(0)
 })
 
-test('COMBINE-01: "Blender 화면을 TD 안으로 보내기"는 기본 켜짐으로 데스크톱에 알리고, 끄면 끄고, 다시 켜도 기억하며, 보낸 장 수를 보여 준다', async ({ page }) => {
+test('COMBINE-01: "Blender 화면을 TD 안으로 보내기"는 작품 안 설정(기본 켜짐)으로 데스크톱에 알리고, 끄면 끄고, 실행 취소로 되돌리며, 보낸 장 수를 보여 준다', async ({ page }) => {
   await page.addInitScript(() => {
     const w = globalThis as unknown as { __b: boolean[]; creativeConnections: unknown }
     w.__b = []
@@ -1170,14 +1177,16 @@ test('COMBINE-01: "Blender 화면을 TD 안으로 보내기"는 기본 켜짐으
   await expect(page.getByText('TD로 보낸 장 42 · 밀려서 버린 장 3')).toBeVisible()
   await box.uncheck()
   await expect.poll(async () => (await calls()).at(-1)).toBe(false)
-  await page.reload()
-  await expect.poll(async () => (await calls()).at(-1)).toBe(false) // 다시 켜도 꺼진 채로 알림
-  await page.getByRole('button', { name: '구조', exact: true }).click()
-  await page.getByText('외부 프로그램 연결 · Max / TouchDesigner / Blender').click()
-  await expect(page.getByRole('checkbox', { name: /Blender 화면을 TD 안으로 보내기/ })).not.toBeChecked()
+  await expect(box).not.toBeChecked()
+  // 작품 안 설정: 실행 취소 대상(저장·열기로 함께 옮겨짐은 모델 시험)
+  const undoBtn = page.getByRole('button', { name: '실행 취소' })
+  await expect(undoBtn).toHaveAttribute('title', 'Blender 화면을 TD로 보내기 끔')
+  await undoBtn.click()
+  await expect(box).toBeChecked()
+  await expect.poll(async () => (await calls()).at(-1)).toBe(true)
 })
 
-test('COMBINE-01 ② TD 값 → Blender: CHOP 채널을 Blender 값에 이으면 범위를 바꿔 실시간으로 보내고(같은 값은 다시 안 보냄), 끄면 멈추며, 다시 켜도 기억한다', async ({ page }) => {
+test('COMBINE-01 ② TD 값 → Blender: CHOP 채널을 Blender 값에 이으면 범위를 바꿔 실시간으로 보내고(같은 값은 다시 안 보냄), 끄면 멈추며, 잇기는 작품 안이라 실행 취소된다', async ({ page }) => {
   await page.addInitScript(() => {
     const w = globalThis as unknown as { __s?: (s: unknown) => void; __bs?: (s: unknown) => void; __v?: (v: unknown) => void; __watch: unknown[]; __sets: unknown[]; creativeConnections: unknown }
     w.__watch = []; w.__sets = []
@@ -1236,7 +1245,10 @@ test('COMBINE-01 ② TD 값 → Blender: CHOP 채널을 Blender 값에 이으면
   await expect.poll(async () => (await g()).__watch.at(-1)).toEqual({ channels: [{ path: '/p/level', chan: 'chan1' }] }) // 두 번째 잇기가 같은 채널을 아직 씀
   await list.getByRole('button', { name: '끄기' }).click()
   await expect.poll(async () => (await g()).__watch.at(-1)).toEqual({ channels: [] })
-  // 다시 켜도 잇기 목록은 남아 있고(꺼진 채), 지켜보기 요청은 빈 목록
-  await page.reload()
-  await expect.poll(async () => (await g()).__watch.at(-1)).toEqual({ channels: [] })
+  // 작품 안 잇기: 실행 취소로 마지막 끄기가 되돌아가 다시 지켜본다
+  const undoBtn = page.getByRole('button', { name: '실행 취소' })
+  await expect(undoBtn).toHaveAttribute('title', '잇기 끄기: Sub · Levels')
+  await undoBtn.click()
+  await expect.poll(async () => (await g()).__watch.at(-1)).toEqual({ channels: [{ path: '/p/level', chan: 'chan1' }] })
+  await expect(list.getByRole('button', { name: '끄기' })).toHaveCount(1)
 })

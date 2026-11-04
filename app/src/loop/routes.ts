@@ -1,17 +1,10 @@
 /**
  * COMBINE-01 ② TD 값 → Blender(앱이 중계): TD CHOP 채널 하나의 실시간 값을 범위를 바꿔 Blender 값 하나에 계속 넣는다.
  * 계속 흐르는 값이라 실행 취소 기록에 쌓지 않고, 잇기 자체를 켜고·끄고·지운다.
- * ASSUMPTION: 잇기 목록은 이 컴퓨터에 기억(작품 안 Mapping 객체로 옮기는 것은 트랙 C4 MAP-01/02).
+ * 잇기 목록은 작품 안(Project.links.routes, 저장·실행 취소 대상). 여기는 순수 규칙(범위 바꾸기·지켜볼 채널).
  */
-export interface Route {
-  id: string
-  from: { path: string; chan: string }
-  to: { path: string; par: string; label: string }
-  inMin: number; inMax: number; outMin: number; outMax: number
-  /** 받는 쪽이 정수 값(예: 단계 수)이면 반올림해서 보낸다(Blender는 정수 속성에 소수를 거절). */
-  round: boolean
-  on: boolean
-}
+import type { LinkRoute } from '../model/types.ts'
+export type Route = LinkRoute
 export const MAX_ROUTES = 8
 export const newRouteId = () => `route-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
@@ -48,20 +41,4 @@ export function cleanRoutes(v: unknown): Route[] {
     out.push({ id: o.id, from: { path: f.path, chan: f.chan }, to: { path: t.path, par: t.par, label: t.label }, inMin: o.inMin as number, inMax: o.inMax as number, outMin: o.outMin as number, outMax: o.outMax as number, round: o.round === true, on: o.on !== false })
   }
   return out
-}
-
-const KEY = 'cw.routes.v1'
-let routes: readonly Route[] = (() => { try { return cleanRoutes(JSON.parse(globalThis.localStorage?.getItem(KEY) ?? '[]')) } catch { return [] } })()
-const listeners = new Set<() => void>()
-const save = (next: readonly Route[]) => {
-  routes = next
-  try { globalThis.localStorage?.setItem(KEY, JSON.stringify(next)) } catch { /* 이번 실행 동안만 */ }
-  listeners.forEach((f) => f())
-}
-export const routeStore = {
-  get: () => routes,
-  add(r: Route): string | null { if (routes.length >= MAX_ROUTES) return `잇기는 ${MAX_ROUTES}개까지예요.`; save([...routes, r]); return null },
-  toggle(id: string) { save(routes.map((r) => (r.id === id ? { ...r, on: !r.on } : r))) },
-  remove(id: string) { save(routes.filter((r) => r.id !== id)) },
-  subscribe(f: () => void) { listeners.add(f); return () => { listeners.delete(f) } },
 }

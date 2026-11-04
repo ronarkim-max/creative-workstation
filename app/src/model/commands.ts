@@ -1,6 +1,7 @@
 import { enablePatches, freeze, produceWithPatches, type Patch } from 'immer'
 import { analyzeExecution } from './execution.ts'
-import type { Edge, EdgeId, Endpoint, GraphNode, NodeId, ParamId, Port, PortId, Project } from './types.ts'
+import type { Edge, EdgeId, Endpoint, GraphNode, LinkRoute, NodeId, ParamId, PictureMixSpec, Port, PortId, Project } from './types.ts'
+import { MAX_LINK_ROUTES, defaultLinks, mixProblem, routeProblem } from './links.ts'
 import { validateProject } from './validate.ts'
 
 enablePatches()
@@ -21,7 +22,15 @@ export type Op =
   | { type: 'edge.connect'; args: { edge: Edge; replace?: boolean } }
   | { type: 'edge.disconnect'; args: { edgeId: EdgeId } }
   | { type: 'param.set'; args: { nodeId: NodeId; paramId: ParamId; base: number } }
+  // COMBINE-01: 외부 프로그램 사이 잇기·합성(작품 안)
+  | { type: 'link.route.add'; args: { route: LinkRoute } }
+  | { type: 'link.route.remove'; args: { routeId: string } }
+  | { type: 'link.route.update'; args: { routeId: string; changes: RouteChanges } }
+  | { type: 'link.mix.set'; args: { mix: PictureMixSpec } }
+  | { type: 'link.blenderToTd.set'; args: { on: boolean } }
 
+/** 잇기에서 바꿀 수 있는 것(경로·대상은 바꾸지 않음: 다른 잇기가 된다 — 지우고 새로). */
+export type RouteChanges = Partial<Pick<LinkRoute, 'on' | 'round' | 'inMin' | 'inMax' | 'outMin' | 'outMax'>>
 export type OpType = Op['type']
 type OpOf<T extends OpType> = Extract<Op, { type: T }>
 
@@ -84,6 +93,9 @@ export type ResourceKey =
   | readonly ['edge', EdgeId]
   | readonly ['param.def', NodeId, ParamId]
   | readonly ['param.value', NodeId, ParamId]
+  | readonly ['link.route', string]
+  | readonly ['link.mix', 'mix']
+  | readonly ['link.blenderToTd', 'on']
 
 export const resourceKey = (key: ResourceKey): string => JSON.stringify(key)
 
@@ -205,7 +217,57 @@ function applyOp(ctx: Ctx, op: Op): void {
       return disconnect(ctx, op)
     case 'param.set':
       return setParam(ctx, op)
+    case 'link.route.add':
+    case 'link.route.remove':
+    case 'link.route.update':
+    case 'link.mix.set':
+    case 'link.blenderToTd.set':
+      return applyLink(ctx, op)
   }
+}
+
+function applyLink(ctx: Ctx, op: Extract<Op, { type: `link.${string}` }>): void {
+  const links = (ctx.draft.links ??= defaultLinks())
+  switch (op.type) {
+    case 'link.route.add': {
+      const { route } = op.args
+      read(ctx, ['link.route', route.id])
+      if (links.routes.some((r) => r.id === route.id)) fail('duplicate-id', `route ${show(route.id)} already exists`)
+      if (links.routes.length >= MAX_LINK_ROUTES) fail('out-of-range', `at most ${MAX_LINK_ROUTES} routes`)
+      links.routes.push(route)
+      write(ctx, ['link.route', route.id])
+      break
+    }
+    case 'link.route.remove': {
+      read(ctx, ['link.route', op.args.routeId])
+      const i = links.routes.findIndex((r) => r.id === op.args.routeId)
+      if (i < 0) fail('not-found', `route ${show(op.args.routeId)} does not exist`)
+      links.routes.splice(i, 1)
+      write(ctx, ['link.route', op.args.routeId])
+      break
+    }
+    case 'link.route.update': {
+      read(ctx, ['link.route', op.args.routeId])
+      const route = links.routes.find((r) => r.id === op.args.routeId)
+      if (!route) fail('not-found', `route ${show(op.args.routeId)} does not exist`)
+      Object.assign(route, op.args.changes)
+      const problem = routeProblem(route)
+      if (problem) fail('out-of-range', `route ${show(op.args.routeId)}: ${problem}`)
+      write(ctx, ['link.route', op.args.routeId])
+      break
+    }
+    case 'link.mix.set':
+      read(ctx, ['link.mix', 'mix'])
+      links.mix = op.args.mix
+      write(ctx, ['link.mix', 'mix'])
+      break
+    case 'link.blenderToTd.set':
+      read(ctx, ['link.blenderToTd', 'on'])
+      links.blenderToTd = op.args.on
+      write(ctx, ['link.blenderToTd', 'on'])
+      break
+  }
+  ctx.expanded.push(op)
 }
 
 function addNode(ctx: Ctx, op: OpOf<'node.add'>): void {
@@ -412,6 +474,41 @@ function parseOp(raw: unknown, at: string): Op {
       return { type: 'edge.disconnect', args: { edgeId: id('edgeId') } }
     case 'param.set':
       return { type: 'param.set', args: { nodeId: id('nodeId'), paramId: id('paramId'), base: num('base') } }
+    case 'link.route.add': {
+      const route = arg('route') as LinkRoute
+      if (!isRecord(route)) fail('invalid-op', `${at}.args.route must be an object`)
+      const keys = ['id', 'from', 'to', 'inMin', 'inMax', 'outMin', 'outMax', 'round', 'on']
+      if (Object.keys(route).some((k) => !keys.includes(k)) || keys.some((k) => !Object.hasOwn(route, k))) fail('invalid-op', `${at}.args.route has missing or unknown fields`)
+      if (!isRecord(route.from) || Object.keys(route.from).sort().join() !== 'chan,path' || !isRecord(route.to) || Object.keys(route.to).sort().join() !== 'label,par,path') fail('invalid-op', `${at}.args.route from/to have missing or unknown fields`)
+      const problem = routeProblem(route)
+      if (problem) fail('invalid-op', `${at}.args.route: ${problem}`)
+      return { type: 'link.route.add', args: { route } }
+    }
+    case 'link.route.remove':
+      return { type: 'link.route.remove', args: { routeId: id('routeId') } }
+    case 'link.route.update': {
+      const changes = arg('changes')
+      if (!isRecord(changes) || Object.keys(changes).length === 0) fail('invalid-op', `${at}.args.changes must be a non-empty object`)
+      const out: RouteChanges = {}
+      for (const [k, v] of Object.entries(changes)) {
+        if (k === 'on' || k === 'round') { if (typeof v !== 'boolean') fail('invalid-op', `${at}.args.changes.${k} must be true or false`); out[k] = v }
+        else if (k === 'inMin' || k === 'inMax' || k === 'outMin' || k === 'outMax') out[k] = requireNumber(v, `${at}.args.changes.${k}`)
+        else fail('invalid-op', `${at}.args.changes.${k} cannot be changed`)
+      }
+      return { type: 'link.route.update', args: { routeId: id('routeId'), changes: out } }
+    }
+    case 'link.mix.set': {
+      const mix = arg('mix') as PictureMixSpec
+      if (!isRecord(mix) || Object.keys(mix).sort().join() !== 'blend,front,mode,opacity,top') fail('invalid-op', `${at}.args.mix has missing or unknown fields`)
+      const problem = mixProblem(mix)
+      if (problem) fail('invalid-op', `${at}.args.mix: ${problem}`)
+      return { type: 'link.mix.set', args: { mix } }
+    }
+    case 'link.blenderToTd.set': {
+      const on = arg('on')
+      if (typeof on !== 'boolean') fail('invalid-op', `${at}.args.on must be true or false`)
+      return { type: 'link.blenderToTd.set', args: { on } }
+    }
     default:
       return fail('invalid-op', `${at}.type ${show(type)} is not a known op`)
   }

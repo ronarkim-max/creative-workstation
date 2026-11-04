@@ -1,4 +1,5 @@
 import type { Composition, EditorLayout, Endpoint, GraphNode, GraphNode as Node, Project } from './types.ts'
+import { linksProblems } from './links.ts'
 
 export type IssueCode =
   | 'duplicate-node-id'
@@ -21,6 +22,7 @@ export type IssueCode =
   | 'layout-extra-node'
   | 'non-finite-number'
   | 'invalid-feedthrough'
+  | 'invalid-links'
 
 export interface ValidationIssue {
   code: IssueCode
@@ -223,6 +225,9 @@ export function validateProject(project: Project): ValidationIssue[] {
   }
   issues.push(...validateStructure(project.composition))
   validateLayout(project.composition, project.layout, issues)
+  if (project.links !== undefined) {
+    for (const message of linksProblems(project.links)) issues.push({ code: 'invalid-links', message: `외부 잇기·합성: ${message}` })
+  }
   return issues
 }
 

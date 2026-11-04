@@ -188,6 +188,9 @@ const KEY_ARITY: Readonly<Record<ResourceKey[0], number>> = {
   edge: 1,
   'param.def': 2,
   'param.value': 2,
+  'link.route': 1,
+  'link.mix': 1,
+  'link.blenderToTd': 1,
 }
 
 /** True for an exact, canonical resource key string. Wildcards and partial keys are rejected. */
@@ -677,7 +680,7 @@ function checkShape(data: unknown): Project {
   if (data.schemaVersion !== 2) {
     throw formatError('unsupported-schema', `Unsupported schemaVersion ${String(JSON.stringify(data.schemaVersion))}; expected 2.`)
   }
-  const root = fields(data, '$', ['schemaVersion', 'id', 'name', 'composition', 'layout'])
+  const root = fields(data, '$', ['schemaVersion', 'id', 'name', 'composition', 'layout'], ['links'])
   text(root.id, '$.id')
   text(root.name, '$.name')
   const comp = fields(root.composition, '$.composition', ['nodes', 'nodeOrder', 'edges', 'edgeOrder'])
@@ -699,6 +702,26 @@ function checkShape(data: unknown): Project {
     const pos = fields(item, at, ['x', 'y'])
     finite(pos.x, `${at}.x`)
     finite(pos.y, `${at}.y`)
+  }
+  if (root.links !== undefined) {
+    // COMBINE-01: exact shape here, rules (counts, ranges, names) in validateProject
+    const links = fields(root.links, '$.links', ['routes', 'mix', 'blenderToTd'])
+    list(links.routes, '$.links.routes').forEach((item, i) => {
+      const at = `$.links.routes[${i}]`
+      const r = fields(item, at, ['id', 'from', 'to', 'inMin', 'inMax', 'outMin', 'outMax', 'round', 'on'])
+      text(r.id, `${at}.id`)
+      const from = fields(r.from, `${at}.from`, ['path', 'chan']); text(from.path, `${at}.from.path`); text(from.chan, `${at}.from.chan`)
+      const to = fields(r.to, `${at}.to`, ['path', 'par', 'label']); text(to.path, `${at}.to.path`); text(to.par, `${at}.to.par`); text(to.label, `${at}.to.label`)
+      for (const k of ['inMin', 'inMax', 'outMin', 'outMax']) finite(r[k], `${at}.${k}`)
+      if (typeof r.round !== 'boolean' || typeof r.on !== 'boolean') shapeError(at, 'round and on must be true or false')
+    })
+    const mix = fields(links.mix, '$.links.mix', ['mode', 'front', 'top', 'blend', 'opacity'])
+    oneOf(mix.mode, '$.links.mix.mode', ['front', 'layer'])
+    oneOf(mix.front, '$.links.mix.front', ['td', 'blender'])
+    oneOf(mix.top, '$.links.mix.top', ['td', 'blender'])
+    text(mix.blend, '$.links.mix.blend')
+    finite(mix.opacity, '$.links.mix.opacity')
+    if (typeof links.blenderToTd !== 'boolean') shapeError('$.links.blenderToTd', 'expected true or false')
   }
   return data as unknown as Project
 }

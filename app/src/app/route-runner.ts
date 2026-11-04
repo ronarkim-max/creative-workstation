@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
-import { mapValue, routeStore, watchList, type Route } from '../loop/routes.ts'
+import { mapValue, watchList } from '../loop/routes.ts'
+import { currentLinks, subscribeLinks } from './links-doc.ts'
 import './connections.ts'
 
 /** 잇기마다 지금 값(화면 표시용): TD에서 온 값, Blender로 보낸 값, 상태. */
@@ -24,19 +25,24 @@ export function useRouteRunner() {
     if (!b?.tdWatch || !b.onTdValues || !b.blenderSet) return
     let watched: { path: string; chan: string }[] = []
     const lastSent = new Map<string, number>()
-    const sendWatch = () => {
-      watched = watchList(routeStore.get())
+    let lastKey = ''
+    const sendWatch = (force = false) => {
+      const routes = currentLinks().routes
+      const key = JSON.stringify(routes)
+      if (!force && key === lastKey) return // 다른 작품 변경에는 다시 보내지 않음
+      lastKey = key
+      watched = watchList(routes)
       void b.tdWatch!({ channels: watched }).catch(() => undefined)
       const next = new Map<string, RouteLive>()
-      for (const r of routeStore.get()) next.set(r.id, { input: null, output: null, status: 'waiting' })
+      for (const r of routes) next.set(r.id, { input: null, output: null, status: 'waiting' })
       lastSent.clear(); publish(next)
     }
-    sendWatch()
-    const offRoutes = routeStore.subscribe(sendWatch)
-    const offState = b.onTdPictureState?.((state) => { if (state === 'connected') sendWatch() })
+    sendWatch(true)
+    const offRoutes = subscribeLinks(() => sendWatch())
+    const offState = b.onTdPictureState?.((state) => { if (state === 'connected') sendWatch(true) })
     const offValues = b.onTdValues((values) => {
       const next = new Map(live)
-      for (const r of routeStore.get() as Route[]) {
+      for (const r of currentLinks().routes) {
         if (!r.on) continue
         const i = watched.findIndex((c) => c.path === r.from.path && c.chan === r.from.chan)
         const input = i >= 0 ? values[i] ?? null : null

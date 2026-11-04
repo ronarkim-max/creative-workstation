@@ -1,5 +1,12 @@
 # CURRENT STATE — 반드시 유지하는 단일 상태 파일
 
+## 최신 — 2026-11-04 오후: 잇기·합성·Blender → TD를 작품 안으로 (트랙 C4 첫 단계) (Claude, `claude/loop-b`)
+- 작품 모델 `Project.links?`(선택, 옛 파일 그대로 읽힘): `routes`(TD → Blender 잇기, 최대 8), `mix`(화면 합성), `blenderToTd`. 계속 흐르는 값은 넣지 않고 "무엇을 어떻게 이었나"만.
+- 새 작업 단위(Op) 5개: `link.route.add/remove/update`(대상·출처는 못 바꿈, 켜기·정수·범위만), `link.mix.set`, `link.blenderToTd.set`. 충돌 검사 키 `link.route`·`link.mix`·`link.blenderToTd`. 검증(`validateProject` invalid-links)·파일 읽기 모양 검사(모르는 칸 거절) 추가.
+- 효과: 저장·열기로 함께 옮겨짐, 실행 취소/다시 실행(투명도 끌기는 한 기록으로 합침), AI 제안·충돌 검사 대상이 될 바탕.
+- 앱: 지금 열린 작품(A/B)을 `activeDocument`로 알리고, 잇기 칸·결과 화면 합성·외부 연결 패널·중계기가 작품에서 읽고 명령으로 바꿈. 오늘 만든 "이 컴퓨터 기억" 저장소 제거(`combine.ts`, 합성 readMix/writeMix). 이전 실행의 기억값(localStorage `cw.routes.v1`·`cw.pictureMix.v1`·`cw.blenderToTd.v1`)은 지우지 않고 더 쓰지 않음.
+- 검증: 단위 410(모델 +4: 기본값·하나씩 실행 취소·규칙 위반 거절 10가지·저장/열기 왕복과 모양 어긋남 거절) · e2e 47(실행 취소로 되돌리기 확인으로 바꿈: Blender → TD 끄기, 잇기 끄기, 투명도 30→40 한 번에) · 데스크톱 29 · 린트 새 경고 0.
+
 ## 최신 — 2026-11-04 오후: COMBINE-01 ② TD 값 → Blender (앱이 중계) — 양방향 결합 완성 (Claude, `claude/loop-b`)
 - TD 구조 화면에서 CHOP을 고르면 "Blender로 잇기": TD 채널 → Blender 값(물체·모디파이어의 constant 숫자만, 드라이버·벡터 제외), 범위 바꾸기(TD a~b → Blender c~d, 자르지 않음), 정수 대상이면 반올림. 잇기 목록에 실시간 값(TD → Blender)·상태·켜기/끄기·지우기. 최대 8개.
 - 흐름: 앱 `tdWatch` → TD `CWC1 {"watch":[{path,chan}]}`(최신 스냅숏 경로만, 최대 8) → TD가 매 프레임 `CWV1 {"v":1,"values":[…]}`(없는 채널 null) → 데스크톱 엄격 검증·초당 30 최신만 → 앱이 범위 바꿔 바뀐 값만 `blenderSet`(Blender 기존 안전 규칙 그대로). TD 재연결 때 지켜보기 다시 요청. 구조 스냅숏에 CHOP 채널 이름(`chans`, 선택, 최대 32) 추가.

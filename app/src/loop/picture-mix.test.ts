@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanMix, defaultMix, layerStyles, mainPicture, readMix } from './picture-mix.ts'
+import { defaultMix, layerStyles, mainPicture } from './picture-mix.ts'
 
 const both = { td: true, blender: true }
 describe('여러 외부 화면 합성', () => {
@@ -19,11 +19,5 @@ describe('여러 외부 화면 합성', () => {
     expect(s.blender).toMatchObject({ visible: true, z: 1, blend: 'normal', opacity: 1 })
     expect(s.td).toMatchObject({ visible: true, z: 2, blend: 'difference', opacity: 0.4, clearEdges: true })
     expect(mainPicture(mix, both)).toBe('td')
-  })
-  it('저장본이 손상·조작돼도 기본값으로(투명도는 0~1로)', () => {
-    expect(cleanMix({ mode: 'x', blend: 'evil', opacity: 7, top: 'max' })).toEqual({ ...defaultMix(), opacity: 1 })
-    expect(cleanMix({ mode: 'layer', opacity: -2 }).opacity).toBe(0)
-    expect(readMix({ getItem: () => '{broken' })).toEqual(defaultMix())
-    expect(readMix({ getItem: () => { throw new Error('blocked') } })).toEqual(defaultMix())
   })
 })

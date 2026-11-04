@@ -13,9 +13,10 @@ import { StructureArea } from './td-structure-view.tsx'
 import { TdFilmstrip } from './td-filmstrip.tsx'
 import { useAutoHide, useKeepChrome } from './auto-hide.ts'
 import { PictureMixControl } from './picture-mix-ui.tsx'
-import { blenderToTdStore } from '../loop/combine.ts'
+import { activeDocument, editLinks } from './links-doc.ts'
+import { linksOf } from '../model/links.ts'
 import { useRouteRunner } from './route-runner.ts'
-import { layerStyles, mainPicture, readMix, writeMix, type PictureMix } from '../loop/picture-mix.ts'
+import { layerStyles, mainPicture, type PictureMix } from '../loop/picture-mix.ts'
 import { externalHistory, makeUnifiedUndo, plugExternal } from './external-edits.ts'
 import { structureStores, structureTabRequest } from '../loop/td-structure.ts'
 import { readViewPreferences, writeViewPreferences, shortcutView, type View } from './view-preferences.ts'
@@ -94,8 +95,9 @@ function WorkspaceApp() {
   // 외부 프로그램(TD·Blender)의 실제 화면이 오는지, 둘 다 오면 어느 것을 앞에 둘지.
   const [livePictures, setLivePictures] = useState<Record<PictureKey, boolean>>({ td: false, blender: false })
   // 둘 다 오면: 하나만 앞에 또는 겹치기(섞는 방식·투명도) — 이 컴퓨터에 기억(ASSUMPTION, 작품 안 합성 노드는 트랙 C)
-  const [mix, setMixState] = useState(() => readMix(globalThis.localStorage ?? null))
-  const setMix = (m: PictureMix) => { setMixState(m); writeMix(globalThis.localStorage ?? null, m) }
+  const links = linksOf(snapshot.document) // COMBINE-01: 합성·잇기·Blender → TD는 작품 안(저장·실행 취소)
+  const mix: PictureMix = links.mix
+  const setMix = (m: PictureMix) => { editLinks([{ type: 'link.mix.set', args: { mix: m } }], '화면 합성 바꾸기', m.opacity !== mix.opacity && m.mode === mix.mode && m.blend === mix.blend && m.top === mix.top ? 'mix-opacity' : undefined) }
   const [onPictureShowing] = useState(() => (key: PictureKey, showing: boolean) => { setLivePictures(l => ({ ...l, [key]: showing })); if (showing) setObjSel(emptySelection()) })
   const tdStructure = useSyncExternalStore(structureStores.td.subscribe, structureStores.td.get)
   const blenderStructure = useSyncExternalStore(structureStores.blender.subscribe, structureStores.blender.get)
@@ -255,7 +257,8 @@ function WorkspaceApp() {
   const [keepChrome, setKeepChrome] = useKeepChrome()
   useRouteRunner() // COMBINE-01 ②: TD 값 → Blender 중계
   // COMBINE-01: 기억한 'Blender 화면을 TD 안으로' 설정을 데스크톱에 알림(패널이 닫혀 있어도, 앱을 켤 때·바꿀 때마다)
-  useEffect(() => { const push = () => { void window.creativeConnections?.blenderToTd?.({ on: blenderToTdStore.get() }).catch(() => undefined) }; push(); return blenderToTdStore.subscribe(push) }, [])
+  useEffect(() => { activeDocument.set(store) }, [store])
+  useEffect(() => { void window.creativeConnections?.blenderToTd?.({ on: links.blenderToTd }).catch(() => undefined) }, [links.blenderToTd])
   const chromeShown = useAutoHide(shownView === 'result' && !keepChrome, libraryOpen || !!stageMenu || selectionSize(objSel) > 0 || !!previewItem || startOpen || !started || sideBySide || !!error)
   return <main className="workstation" data-view={shownView} data-started={started ? 'true' : 'false'} data-chrome={chromeShown ? 'on' : 'off'}><header className="workspace-toolbar"><div><h1>Creative Workstation</h1><span className="muted">다매체 창작 · 첫 작업 공간</span></div>{shownView === 'result' && started && <button className="keep-tools" aria-pressed={keepChrome} onClick={() => setKeepChrome(!keepChrome)} title="결과 화면에서 가만히 있으면 도구가 사라져요. 켜면 계속 보여요.">도구 계속 보이기</button>}
     <span role="status" className="mock-badge" data-external={tdShowing ? 'true' : undefined}>{mixing ? `${PICTURE_NAMES[mix.top === 'td' ? 'blender' : 'td']} + ${PICTURE_NAMES[mix.top]} 겹친 실제 화면` : frontPicture ? `${PICTURE_NAMES[frontPicture]} 실제 화면` : 'MOCK 미리보기'} · {window.creativeConnections ? '로컬 AI·외부 연결 사용 가능' : '브라우저 조작 시험'}</span><div className="toolbar-actions">{started && <><button disabled={!canUndoAny || !!snapshot.gesture} onClick={undo} title={unified.undoLabel(store)}>실행 취소</button><button disabled={!canRedoAny || !!snapshot.gesture} onClick={redo}>다시 실행</button><button onClick={save} disabled={!!snapshot.gesture}>저장</button></>}<label className="file-control">열기<input type="file" accept=".json,application/json" aria-label="작품 파일 열기" onChange={e => { void load(e.target.files?.[0]); e.target.value = '' }} /></label></div></header>

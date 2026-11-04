@@ -1,5 +1,7 @@
 import { useState, useSyncExternalStore } from 'react'
-import { newRouteId, routeStore, type Route } from '../loop/routes.ts'
+import { newRouteId, type Route } from '../loop/routes.ts'
+import { editLinks, useLinks } from './links-doc.ts'
+import { MAX_LINK_ROUTES } from '../model/links.ts'
 import { structureStores, type TdOp } from '../loop/td-structure.ts'
 import { routeLiveStore } from './route-runner.ts'
 
@@ -19,7 +21,8 @@ function blenderTargets() {
  */
 export function RoutePanel({ op }: { op: TdOp }) {
   useSyncExternalStore(structureStores.blender.subscribe, structureStores.blender.get)
-  const routes = useSyncExternalStore(routeStore.subscribe, routeStore.get).filter((r) => r.from.path === op.path)
+  const allRoutes = useLinks().routes
+  const routes = allRoutes.filter((r) => r.from.path === op.path)
   useSyncExternalStore(routeLiveStore.subscribe, routeLiveStore.version)
   const targets = blenderTargets()
   const [chan, setChan] = useState(op.chans?.[0] ?? '')
@@ -34,8 +37,9 @@ export function RoutePanel({ op }: { op: TdOp }) {
     if (!nums.every(Number.isFinite) || nums[0] === nums[1]) { setNote('범위를 숫자로, TD 쪽 두 값은 서로 다르게 적어 주세요.'); return }
     const route: Route = { id: newRouteId(), from: { path: op.path, chan }, to: { path: t.path, par: t.par, label: t.label },
       inMin: nums[0]!, inMax: nums[1]!, outMin: nums[2]!, outMax: nums[3]!, round: Number.isInteger(t.value) && Number.isInteger(nums[2]) && Number.isInteger(nums[3]), on: true }
-    const err = routeStore.add(route)
-    setNote(err ?? `잇기 시작: TD ${op.name}.${chan} → Blender ${t.label}`)
+    if (allRoutes.length >= MAX_LINK_ROUTES) { setNote(`잇기는 ${MAX_LINK_ROUTES}개까지예요.`); return }
+    const err = editLinks([{ type: 'link.route.add', args: { route } }], `잇기: TD ${op.name}.${chan} → Blender ${t.label}`)
+    setNote(err ?? `잇기 시작: TD ${op.name}.${chan} → Blender ${t.label} · 실행 취소로 되돌리기`)
   }
   return <details className="td-route" open>
     <summary>Blender로 잇기 · TD 값이 Blender를 움직임</summary>
@@ -55,8 +59,8 @@ export function RoutePanel({ op }: { op: TdOp }) {
       {routes.map((x) => { const l = routeLiveStore.get(x.id); return <li key={x.id} data-on={x.on}>
         <span className="td-route-flow">{op.name}.{x.from.chan} <b>{fmt(l?.input)}</b> → {x.to.label} <b>{fmt(l?.output)}</b></span>
         <small className="muted">{x.on ? STATUS[l?.status ?? 'waiting'] : '꺼짐'} · {x.inMin}~{x.inMax} → {x.outMin}~{x.outMax}{x.round ? ' · 정수' : ''}</small>
-        <button aria-pressed={x.on} onClick={() => routeStore.toggle(x.id)}>{x.on ? '끄기' : '켜기'}</button>
-        <button onClick={() => routeStore.remove(x.id)}>지우기</button>
+        <button aria-pressed={x.on} onClick={() => { const e = editLinks([{ type: 'link.route.update', args: { routeId: x.id, changes: { on: !x.on } } }], `잇기 ${x.on ? '끄기' : '켜기'}: ${x.to.label}`); if (e) setNote(e) }}>{x.on ? '끄기' : '켜기'}</button>
+        <button onClick={() => { const e = editLinks([{ type: 'link.route.remove', args: { routeId: x.id } }], `잇기 지우기: ${x.to.label}`); if (e) setNote(e) }}>지우기</button>
       </li> })}
     </ul>}
   </details>

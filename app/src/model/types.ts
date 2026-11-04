@@ -128,12 +128,45 @@ export interface EditorLayout {
   nodes: Record<NodeId, { x: number; y: number }>
 }
 
+/**
+ * 외부 프로그램 사이 잇기·합성 설정(COMBINE-01, 2026-11-04 작품 안으로). 계속 흐르는 값은 들어가지 않고
+ * "무엇을 어떻게 이었나"만: 저장·열기·실행 취소·AI 제안의 대상. 없으면 기본(잇기 없음, 하나만 앞에, Blender → TD 켜짐).
+ */
+export interface LinkRoute {
+  id: string
+  /** TD CHOP 채널 */
+  from: { path: string; chan: string }
+  /** Blender 물체·모디파이어 값 */
+  to: { path: string; par: string; label: string }
+  inMin: number
+  inMax: number
+  outMin: number
+  outMax: number
+  round: boolean
+  on: boolean
+}
+export type PictureBlend = 'normal' | 'plus-lighter' | 'screen' | 'multiply' | 'difference'
+export interface PictureMixSpec {
+  mode: 'front' | 'layer'
+  front: 'td' | 'blender'
+  top: 'td' | 'blender'
+  blend: PictureBlend
+  opacity: number
+}
+export interface ExternalLinks {
+  routes: LinkRoute[]
+  mix: PictureMixSpec
+  blenderToTd: boolean
+}
+
 export interface Project {
   schemaVersion: 2
   id: string
   name: string
   composition: Composition
   layout: EditorLayout
+  /** 선택(COMBINE-01): 외부 프로그램 사이 잇기·합성. 옛 파일에는 없다. */
+  links?: ExternalLinks
 }
 
 /** ASSUMPTION: v0 선택은 노드 ID 집합. 결과 요소 선택은 T06/T08에서 확장한다. */
