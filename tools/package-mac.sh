@@ -52,7 +52,29 @@ if 'CWSourceCommit' not in d: sys.exit('기준 Info.plist에 CWSourceCommit이 �
 d['CWSourceCommit'] = commit
 with open(p, 'wb') as f: plistlib.dump(d, f)
 PY
-sed -i "s/^Source: claude\/loop-b, .*/Source: claude\/loop-b, $COMMIT/" "$ROOT/READ-ME-FIRST.txt"
+# 안내문은 매번 새로 쓴다(옛 검증 결과가 남지 않게). 검증 숫자는 CW_CHECKS 환경 변수로 넘긴다(없으면 "기록 없음").
+cat > "$ROOT/READ-ME-FIRST.txt" <<TXT
+Creative Workstation — macOS preview ($ARCH)
+Source: claude/loop-b, $COMMIT
+Runtime: Electron 45.2.1 (기준 패키지와 같은 런타임 파일); macOS 13 or newer.
+
+한국어 실행 안내
+1. Apple M 시리즈는 arm64, Intel Mac은 x64 ZIP을 받으세요.
+2. Mac에서 ZIP 전체를 압축 해제하세요.
+3. Creative Workstation.app을 실행하세요. 설치 프로그램은 아닙니다.
+4. 시작 화면에서 '예제로'를 고른 뒤 '이걸로 시작'을 누르면 현재 개발 상태를 둘러볼 수 있습니다.
+
+이 앱 패키지는 개발 미리보기이며 Apple Developer ID 서명·공증을 하지 않았습니다.
+macOS가 실행을 차단할 수 있습니다. 운영체제의 보안 보호를 자동으로 변경하지 않습니다.
+Apple 안내: https://support.apple.com/en-us/102445
+실제 Mac에서 실행 검증하지 않았습니다.
+
+패키징 검사(tools/package-mac.sh): 기준 ZIP SHA-256, 런타임 파일 크기·CRC·권한 기준과 일치,
+심볼릭 링크 수, 실행 권한, 앱 코드 = 저장소, UI 경로·CSP.
+소스 검사: ${CW_CHECKS:-기록 없음}
+외부 TouchDesigner/Blender/Max 실앱 왕복은 이 패키징에서 검증하지 않았습니다.
+Electron packaging reference: https://www.electronjs.org/docs/latest/tutorial/application-distribution
+TXT
 
 # 묶기: 심볼릭 링크는 링크로(-y), 실행 권한 유지, 시각 고정(재현 가능)
 find "$ROOT" -exec touch -h -d '1980-01-01 00:00:00' {} +
