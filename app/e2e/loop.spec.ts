@@ -1639,3 +1639,50 @@ test('이것만 가져오기(결과에서): 버전에서 물체를 고르면 그
   await page.getByRole('button', { name: '실행 취소' }).click()
   await expect(amount).toHaveValue('0.3')
 })
+
+test('버전 나무에 TD 복사본: 우리 버전이 없어도 나무가 열리고, TD 원래 → 복사본 가지에 지금과 다른 값 수가 보이며, 눌러서 결과 화면을 복사본 ↔ 원래로 바꾼다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __s?: (s: unknown) => void; __calls: unknown[]; creativeConnections: unknown }
+    w.__calls = []
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startTdPicture: () => Promise.resolve({ status: 'listening', port: 7421 }), stopTdPicture: () => Promise.resolve({ status: 'stopped' }),
+      onTdFrame: () => () => undefined, onTdThumb: () => () => undefined,
+      onTdStructure: (cb: (s: unknown) => void) => { w.__s = cb; return () => undefined },
+      tdView: (x: unknown) => { w.__calls.push(['view', x]); return Promise.resolve({ status: 'sent' }) },
+      tdBranch: (x: unknown) => { w.__calls.push(['branch', x]); return Promise.resolve({ status: 'sent' }) },
+      tdUnbranch: (x: unknown) => { w.__calls.push(['unbranch', x]); return Promise.resolve({ status: 'sent' }) },
+    })
+  })
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  const P = (n: string) => `/cw_probe/${n}`
+  const snap = (rotate: number, scale: number) => ({ v: 1, root: P('out_picture'), ops: [
+    { path: P('out_picture'), name: 'out_picture', type: 'nullTOP', family: 'TOP', x: 200, y: 0, inputs: [P('turn')], refs: [], pars: [] },
+    { path: P('turn'), name: 'turn', type: 'transformTOP', family: 'TOP', x: 0, y: 0, inputs: [], refs: [], pars: [{ name: 'rotate', label: 'Rotate', value: rotate, mode: 'constant' }, { name: 'sx', label: 'Scale X', value: scale, mode: 'constant' }] },
+  ] })
+  const send = (s: unknown) => page.evaluate((x) => (globalThis as unknown as { __s: (s: unknown) => void }).__s(x), s)
+  await send(snap(3, 1)); await send(snap(10, 2))
+  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: /TouchDesigner 실제 구조/ }).click()
+  const time = page.getByLabel('TouchDesigner 시간 기록')
+  await time.getByRole('slider', { name: '기록된 순간' }).focus(); await page.keyboard.press('Home')
+  await time.getByRole('button', { name: '이 순간부터 다시 · 복사본으로' }).click()
+  await expect(time).toContainText('복사본을 만들었어요')
+  const sentId = await page.evaluate(() => ((globalThis as unknown as { __calls: [string, { id: string }][] }).__calls.find((c) => c[0] === 'branch')![1].id))
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  const bar = page.getByRole('navigation', { name: '버전 비교' })
+  await expect(bar.getByRole('button', { name: '다시', exact: true })).toBeDisabled() // 우리 버전은 없음
+  await bar.getByRole('button', { name: '나무' }).click()
+  const td = page.getByRole('region', { name: '버전 나무' }).getByRole('list', { name: 'TouchDesigner 버전' })
+  const copy = td.getByRole('button', { name: /부터 다시 · 복사본/ })
+  await expect(copy).toContainText('지금 원래와 다른 값 2개') // rotate 3→10, Scale X 1→2
+  await expect(td.getByRole('button', { name: /TouchDesigner 원래 작품/ })).toHaveAttribute('aria-current', 'true')
+  await page.screenshot({ path: 'test-results/version-tree-td.png' })
+  const views = () => page.evaluate(() => (globalThis as unknown as { __calls: [string, { path?: string | null }][] }).__calls.filter((c) => c[0] === 'view').map((c) => c[1].path))
+  await copy.click()
+  await expect.poll(async () => (await views()).at(-1)).toBe(`/cw_versions/v_${sentId}/out_picture`)
+  await expect(copy).toHaveAttribute('aria-current', 'true')
+  await td.getByRole('button', { name: /TouchDesigner 원래 작품/ }).click()
+  await expect.poll(async () => (await views()).at(-1)).toBe(null)
+})

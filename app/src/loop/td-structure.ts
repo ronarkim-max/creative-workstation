@@ -135,3 +135,15 @@ export const tdVersionsStore = {
   subscribe(f: () => void) { versionListeners.add(f); return () => { versionListeners.delete(f) } },
 }
 export const versionRoot = (id: string, rootPath: string) => `/cw_versions/v_${id.replace(/\W/g, '_')}/${rootPath.split('/').at(-1)}`
+
+/** 두 순간의 실제 구조에서 값이 다른 매개변수 수(같은 경로·이름끼리, 한쪽에만 있는 것도 셈). 버전 나무의 "지금과 다른 값" 표시용. */
+export function structureValueDiff(a: TdStructure, b: TdStructure): number {
+  const key = (path: string, name: string) => `${path}\u0000${name}`
+  const va = new Map<string, unknown>(), vb = new Map<string, unknown>()
+  for (const o of a.ops) for (const p of o.pars) va.set(key(o.path, p.name), p.value)
+  for (const o of b.ops) for (const p of o.pars) vb.set(key(o.path, p.name), p.value)
+  let n = 0
+  for (const [k, v] of va) if (!vb.has(k) || !Object.is(vb.get(k), v)) n++
+  for (const k of vb.keys()) if (!va.has(k)) n++
+  return n
+}

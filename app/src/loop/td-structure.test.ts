@@ -51,3 +51,14 @@ describe('A5 시간 기록 · 복사본 경로', () => {
     expect(versionRoot('v1-ab', '/cw_probe/out_picture')).toBe('/cw_versions/v_v1_ab/out_picture')
   })
 })
+
+describe('버전 나무: 복사본 순간과 지금의 값 차이', () => {
+  it('같은 경로·이름끼리 다른 값, 한쪽에만 있는 값을 센다', async () => {
+    const { structureValueDiff } = await import('./td-structure.ts')
+    const op = (path: string, pars: { name: string; value: number | string | boolean }[]) => ({ path, name: path, type: 't', family: 'TOP', x: 0, y: 0, inputs: [], refs: [], pars: pars.map((p) => ({ ...p, label: p.name, mode: 'constant' as const })) })
+    const a = { v: 1 as const, root: '/a', ops: [op('/a', [{ name: 'r', value: 3 }, { name: 's', value: 1 }, { name: 'only', value: true }])] }
+    const b = { v: 1 as const, root: '/a', ops: [op('/a', [{ name: 'r', value: 10 }, { name: 's', value: 1 }]), op('/b', [{ name: 'x', value: 'k' }])] }
+    expect(structureValueDiff(a, b)).toBe(3)
+    expect(structureValueDiff(a, a)).toBe(0)
+  })
+})
