@@ -43,6 +43,7 @@ import { PreviewPicker } from './preview-ui.tsx'
 import { MotionStreamer } from '../loop/stream.ts'
 import { MotionStreamControl } from './stream-ui.tsx'
 import { versionFromCapture, type Version } from '../loop/branch.ts'
+import { VersionTree } from './version-tree.tsx'
 import { readCaptureLength, useLibrary, writeCaptureLength } from './library-hooks.ts'
 import { ContextMenu } from './context-menu.tsx'
 import { describeSelection, emptySelection, extractRule, mergeSelection, objectMotion, parseSpokenSelection, rulesFor, selectionSize, type ObjectSelection } from '../loop/object.ts'
@@ -59,6 +60,8 @@ function WorkspaceApp() {
   const [experiment, setExperiment] = useState<Experiment | null>(null)
   const [mode, setMode] = useState<'a' | 'b'>('a'), [generation, setGeneration] = useState(0)
   const store = mode === 'b' && experiment ? experiment.store : original
+  // 잡은 것이 이번 실행에서 어느 버전에서 잡혔는지(버전 나무의 부모). 이전 실행에서 잡은 것은 모름.
+  const captureOrigin = useRef(new Map<string, string | null>())
   const loadRequest = useRef(0), activeStore = useRef(store)
   activeStore.current = store
   const [aiRequest, setAIRequest] = useState<(AIContextRequest & { documentKey: string }) | null>(null)
@@ -192,7 +195,7 @@ function WorkspaceApp() {
   const replaceWork = (project: Parameters<typeof createDocumentStore>[0]) => {
     if (store.getSnapshot().gesture) { setError('조절을 끝낸 뒤 바꿔 주세요.'); return null }
     const next = createDocumentStore(project)
-    setOriginal(next); setExperiment(null); setVersions([]); setVersionId(null); setSideBySide(false); setMode('a'); workspace.setSelection([]); setGeneration(g => g + 1)
+    setOriginal(next); setExperiment(null); setVersions([]); captureOrigin.current.clear(); setVersionId(null); setSideBySide(false); setMode('a'); workspace.setSelection([]); setGeneration(g => g + 1)
     setObjSel(emptySelection()); setStarted(true)
     return next
   }
@@ -207,8 +210,15 @@ function WorkspaceApp() {
   const reroll = (parts: string[]) => { if (replaceWork(randomProject(newSeed(), original.getSnapshot().document, new Set(parts as Part[])))) setCandidate(c => c ?? { title: '다시 굴림', why: '' }) }
   const [versions, setVersions] = useState<Version[]>([])
   const [versionId, setVersionId] = useState<string | null>(null)
+  const [treeOpen, setTreeOpen] = useState(false)
   const [sideBySide, setSideBySide] = useState(false)
   const activeVersion = versions.find(v => v.id === versionId) ?? null
+  // 새로 라이브러리에 들어온 잡은 것은 지금 보던 버전에서 잡힌 것(처음 열 때 이미 있던 것은 모름)
+  const [seenItems] = useState(() => new Set(library.state.items.map(i => i.id)))
+  const originNow = mode === 'b' && activeVersion ? activeVersion.id : null
+  useEffect(() => {
+    for (const i of library.state.items) if (!seenItems.has(i.id)) { seenItems.add(i.id); captureOrigin.current.set(i.id, originNow) }
+  }, [library.state.items, seenItems, originNow])
   const chooseVersion = (v: Version | null) => {
     if (store.getSnapshot().gesture) { setError('조절을 끝낸 뒤 버전을 바꿔 주세요.'); return }
     if (!v) { setMode('a'); setSideBySide(false); return }
@@ -216,8 +226,10 @@ function WorkspaceApp() {
   }
   /** 잡은 순간의 구조에서 새 버전을 시작한다. 이전 버전은 지우지 않고 목록에 남긴다(BRANCH-01). */
   const restartFrom = (item: LibraryItem) => {
-    const v = versionFromCapture(item, `ver-${crypto.randomUUID()}`)
-    if ('error' in v) { setError(v.error); return }
+    const made = versionFromCapture(item, `ver-${crypto.randomUUID()}`)
+    if ('error' in made) { setError(made.error); return }
+    const origin = captureOrigin.current.get(item.id)
+    const v: Version = { ...made, parentId: origin === undefined ? 'unknown' : versions.some(x => x.id === origin) || origin === null ? origin : 'unknown' }
     setVersions(list => [...list, v]); setVersionId(v.id); setExperiment(v.experiment); setMode('b'); setSideBySide(true)
     notify(`새 버전을 잡은 순간부터 돌려요 · 원래 작품은 그대로예요`)
   }
@@ -277,7 +289,8 @@ function WorkspaceApp() {
         {started && <PlugPanel store={store} onError={setError}><MotionStreamControl streamer={streamer} /></PlugPanel>}
         {started && selectionSize(objSel) > 0 && !sideBySide && !libraryOpen && <ObjectPanel key={`${mode}/${generation}`} project={snapshot.document} selection={objSel} recorder={recorder} onTear={tear} onClear={() => setObjSel(emptySelection())} onShowNode={id => { workspace.setSelection([id]); setView('split') }} />}
         {started && startOpen && view === 'result' && !libraryOpen && !selectionSize(objSel) && <StartCard candidate={candidate} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={() => { if (replaceWork(exampleProject())) setCandidate(null) }} onClose={() => setStartOpen(false)} />}
-        {started && experiment && <nav className="version-bar" aria-label="버전 비교"><button aria-pressed={mode === 'a' && !sideBySide} onClick={() => chooseVersion(null)}>원래</button><button aria-pressed={mode === 'b' && !sideBySide} onClick={() => { setSideBySide(false); chooseVersion(activeVersion ?? versions[versions.length - 1] ?? null) }} disabled={!versions.length}>다시</button><button aria-pressed={sideBySide} onClick={() => { if (!activeVersion && versions.length) chooseVersion(versions[versions.length - 1]!); setSideBySide(s => !s) }} disabled={!versions.length}>나란히</button>{activeVersion && <span className="muted" title={activeVersion.name}>{activeVersion.name}</span>}</nav>}
+        {started && experiment && <nav className="version-bar" aria-label="버전 비교"><button aria-pressed={mode === 'a' && !sideBySide} onClick={() => chooseVersion(null)}>원래</button><button aria-pressed={mode === 'b' && !sideBySide} onClick={() => { setSideBySide(false); chooseVersion(activeVersion ?? versions[versions.length - 1] ?? null) }} disabled={!versions.length}>다시</button><button aria-pressed={sideBySide} onClick={() => { if (!activeVersion && versions.length) chooseVersion(versions[versions.length - 1]!); setSideBySide(s => !s) }} disabled={!versions.length}>나란히</button><button aria-pressed={treeOpen} aria-expanded={treeOpen} onClick={() => { setTreeOpen(o => !o); setLibraryOpen(false) }} disabled={!versions.length}>나무</button>{activeVersion && <span className="muted" title={activeVersion.name}>{activeVersion.name}</span>}</nav>}
+        {started && treeOpen && versions.length > 0 && <VersionTree versions={versions} currentId={mode === 'b' ? versionId : null} onChoose={v => { setSideBySide(false); chooseVersion(v) }} onClose={() => setTreeOpen(false)} />}
         {started && <div className="stage-actions"><SpeakPick onSpeak={speak} /><button aria-pressed={libraryOpen} onClick={() => setLibraryOpen(o => !o)} title="라이브러리 (L)">라이브러리</button>{!selectionSize(objSel) && !sideBySide && <span className="pick-hint">{frontPicture ? (frontPicture === 'td' && tdStructure ? '오른쪽 아래 단계 띠에서 단계를 골라 크게 보기 · 뜯기·값 바꾸기·여기서부터 다시는 실제 구조에서' : `${PICTURE_NAMES[frontPicture]} 화면은 그림 위를 눌러 고를 수 없어요(어느 물체인지 정확히 알 수 없어서) · 고르기·뜯기·바꾸기는 실제 구조에서`) : '마음에 드는 물체를 클릭하거나 끌어서 고르기 · Shift로 더하기'}</span>}{frontPicture && !sideBySide && (frontPicture === 'td' ? tdStructure : blenderStructure) && <button onClick={() => { structureTabRequest.open(frontPicture); setView('structure') }}>이 화면을 만드는 실제 구조 보기</button>}</div>}
         {libraryOpen && <LibraryDrawer library={library} onClose={() => setLibraryOpen(false)} onNotice={notify} onPlug={(item) => plug(item)} onPreview={(item) => { setPreviewItem(item); setLibraryOpen(false) }} onRestart={restartFrom} onPlugExternal={window.creativeConnections?.tdPlug || window.creativeConnections?.blenderPlug ? (item, target) => { void plugExternal(item, target).then((m) => notify(m)) } : undefined} />}
         {previewItem && !sideBySide && <PreviewPicker key={previewItem.id} item={previewItem} onPick={(v) => plugVariant(previewItem, v)} onClose={() => setPreviewItem(null)} />}
@@ -288,7 +301,7 @@ function WorkspaceApp() {
       <FreePanel id="inspector" title="속성"><Inspector project={snapshot.document} store={store} selectedId={selected} onError={setError} /></FreePanel></div>
     <div className="context-ai-actions"><button onClick={() => requestAI('particle-behavior')}>생성과 움직임 AI 조정</button><button onClick={() => requestAI('audio-timbre')}>FM 음색 AI 조정</button></div>
     {view === 'split' && <nav className="editor-tool-tabs" aria-label="편집 도구 선택">{[['outline','작품 목록'],['inspector','속성'],['ai','AI 요청'],['experiment','실험 비교'],['review','변경 검토'],['external','외부 연결']].map(([id,label]) => <button key={id} aria-pressed={editTab===id} onClick={()=>setEditTab(id as PanelId)}>{label}</button>)}</nav>}
-    <div className="workspace-bottom" data-edit-tab={editTab}>{view === 'split' && <div className="compact-tool-target"><ToolTarget key={editTab} id={editTab}/></div>}<WorkPanels key={`${mode}/${generation}`} aiRequest={aiRequest?.documentKey === `${mode}/${generation}` ? aiRequest : null} onCloseAI={() => setAIRequest(null)} store={store} original={original} experiment={experiment} selectedId={selected} onExperiment={value => { const v: Version = { id: `ver-${crypto.randomUUID()}`, name: '실험', experiment: value, startT: 0, sourceId: null }; setVersions(list => [...list, v]); setVersionId(v.id); setExperiment(value); setMode('b') }} onError={setError} />
+    <div className="workspace-bottom" data-edit-tab={editTab}>{view === 'split' && <div className="compact-tool-target"><ToolTarget key={editTab} id={editTab}/></div>}<WorkPanels key={`${mode}/${generation}`} aiRequest={aiRequest?.documentKey === `${mode}/${generation}` ? aiRequest : null} onCloseAI={() => setAIRequest(null)} store={store} original={original} experiment={experiment} selectedId={selected} onExperiment={value => { const v: Version = { id: `ver-${crypto.randomUUID()}`, name: '실험', experiment: value, startT: 0, sourceId: null, parentId: null, createdAt: Date.now() }; setVersions(list => [...list, v]); setVersionId(v.id); setExperiment(value); setMode('b') }} onError={setError} />
     <FreePanel id="external" title="외부 연결"><ExternalPanel key={`external/${mode}/${generation}`} store={store} /></FreePanel>
     </div></div></div>{started && <><FloatingTools /><ManualPanel /></>}
     {stageMenu && <ContextMenu x={stageMenu.x} y={stageMenu.y} label="결과 화면 메뉴" onClose={() => setStageMenu(null)} entries={[

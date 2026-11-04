@@ -1487,3 +1487,109 @@ test('MAP 결합 보기: TD와 Blender 구조를 한 화면에, 잇기는 두 �
   await page.getByRole('button', { name: '실행 취소' }).click()
   await expect(side.getByRole('slider', { name: /점/ })).toHaveCount(2)
 })
+
+test('똑같이 ↔ 새롭게: 0이면 TD 값 그대로, 올리면 이 잇기가 최근 낸 값들을 새 순서로 다시 엮어 보내고(범위 안), 작품에 기록되며 실행 취소된다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __s?: (s: unknown) => void; __bs?: (s: unknown) => void; __v?: (v: unknown) => void; __sets: { value: number }[]; creativeConnections: unknown }
+    w.__sets = []
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startTdPicture: () => Promise.resolve({ status: 'listening', port: 7421 }), stopTdPicture: () => Promise.resolve({ status: 'stopped' }),
+      onTdFrame: () => () => undefined, onTdThumb: () => () => undefined,
+      onTdStructure: (cb: (s: unknown) => void) => { w.__s = cb; return () => undefined },
+      startBlenderPicture: () => Promise.resolve({ status: 'listening', port: 7422 }), stopBlenderPicture: () => Promise.resolve({ status: 'stopped' }),
+      onBlenderFrame: () => () => undefined,
+      onBlenderStructure: (cb: (s: unknown) => void) => { w.__bs = cb; return () => undefined },
+      tdWatch: () => Promise.resolve({ status: 'sent', count: 0 }),
+      onTdValues: (cb: (v: unknown) => void) => { w.__v = cb; return () => undefined },
+      blenderSet: (x: { value: number }) => { w.__sets.push(x); return Promise.resolve({ status: 'sent' }) },
+    })
+  })
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.evaluate(() => {
+    const w = globalThis as unknown as { __s: (s: unknown) => void; __bs: (s: unknown) => void }
+    w.__s({ v: 1, root: '/p/out', ops: [{ path: '/p/out', name: 'out', type: 'nullTOP', family: 'TOP', x: 200, y: 0, inputs: [], refs: ['/p/level'], pars: [] }, { path: '/p/level', name: 'level', type: 'analyzeCHOP', family: 'CHOP', x: 0, y: 0, inputs: [], refs: [], pars: [], chans: ['chan1'] }] })
+    w.__bs({ v: 1, root: '/Scene', ops: [{ path: '/Cube/Wave', name: 'Wave', type: 'WAVE', family: 'MOD', x: 0, y: 0, inputs: [], refs: [], pars: [{ name: 'height', label: 'Height', value: 0.5, mode: 'constant' }] }, { path: '/Scene', name: 'Scene', type: 'SCENE', family: 'COMP', x: 0, y: 0, inputs: ['/Cube/Wave'], refs: [], pars: [] }] })
+  })
+  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: 'TouchDesigner 실제 구조' }).click()
+  await page.getByTestId('td-structure-canvas').locator('.react-flow__node', { hasText: 'level' }).click()
+  const panel = page.getByLabel('level 매개변수')
+  await panel.getByLabel('Blender 범위 시작').fill('0'); await panel.getByLabel('Blender 범위 끝').fill('2')
+  await panel.getByRole('button', { name: '잇기', exact: true }).click()
+  await panel.getByRole('button', { name: '펼치기' }).click()
+  // TD 값이 1.5초 동안 0 → 1로 오르내림(이 잇기가 낸 값 0~2를 기억)
+  await page.evaluate(async () => {
+    const w = globalThis as unknown as { __v: (v: unknown) => void }
+    for (let i = 0; i < 90; i++) { w.__v([Math.abs(Math.sin(i / 9))]); await new Promise((r) => setTimeout(r, 16)) }
+  })
+  const sets = () => page.evaluate(() => (globalThis as unknown as { __sets: { value: number }[] }).__sets.map((x) => x.value))
+  // 0(똑같이): 0.5 → 정확히 1
+  await page.evaluate(() => (globalThis as unknown as { __v: (v: unknown) => void }).__v([0.5]))
+  await expect.poll(async () => (await sets()).at(-1)).toBe(1)
+  const knob = panel.getByLabel('Mapping Wave · Height 똑같이 ↔ 새롭게')
+  await knob.fill('1')
+  await expect(panel.getByText('100%')).toBeVisible()
+  // 새롭게 100%: TD가 계속 0.5(→1)를 보내도 Blender로는 기억의 새 배열이 감 — 범위 0~2 안, 1이 아닌 값이 나옴
+  const before = (await sets()).length
+  await page.evaluate(async () => {
+    const w = globalThis as unknown as { __v: (v: unknown) => void }
+    for (let i = 0; i < 70; i++) { w.__v([0.5 + (i % 2) * 1e-9]); await new Promise((r) => setTimeout(r, 16)) }
+  })
+  const after = (await sets()).slice(before)
+  expect(after.length).toBeGreaterThan(5)
+  for (const v of after) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(2) }
+  expect(after.some((v) => Math.abs(v - 1) > 0.2)).toBe(true)
+  const undoBtn = page.getByRole('button', { name: '실행 취소' })
+  await expect(undoBtn).toHaveAttribute('title', '똑같이 ↔ 새롭게: Wave · Height')
+  await undoBtn.click()
+  await expect(knob).toHaveValue('0')
+})
+
+test('버전 나무: 원래 작품에서 갈라진 버전, 그 버전에서 다시 갈라진 버전이 가지로 보이고, 바뀐 값 수가 보이며, 누르면 그 버전으로 간다', async ({ page }) => {
+  await page.goto('/?start=example')
+  const stage = page.getByRole('region', { name: '결과 전용 화면' })
+  await page.waitForTimeout(2500)
+  const library = page.getByRole('complementary', { name: '라이브러리' })
+  const restartFirst = async () => {
+    await page.keyboard.press('Escape')
+    await stage.focus(); await page.keyboard.press('l')
+    await library.locator('.library-item').first().click({ button: 'right' })
+    await page.getByRole('menuitem', { name: '여기서부터 다시 (새 버전)' }).click()
+    await expect(page.getByRole('status').filter({ hasText: '새 버전' }).last()).toBeVisible()
+  }
+  // 1) 원래 작품에서 뜯고 → 다시(버전 1)
+  await tearSomething(page); await restartFirst()
+  const bar = page.getByRole('navigation', { name: '버전 비교' })
+  // 버전 1에서 값 하나 바꾸기
+  await bar.getByRole('button', { name: '다시', exact: true }).click()
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+  const amount = page.getByRole('spinbutton', { name: 'Amount 값' })
+  await amount.fill('0.15'); await amount.press('Enter')
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  // 2) 버전 1을 보면서 뜯고 → 다시(버전 2, 버전 1의 가지)
+  if (await library.isVisible()) await library.getByRole('button', { name: '라이브러리 닫기' }).click()
+  await page.waitForTimeout(1500)
+  await tearSomething(page); await restartFirst()
+  await bar.getByRole('button', { name: '나무' }).click()
+  const tree = page.getByRole('region', { name: '버전 나무' })
+  await expect(tree).toBeVisible()
+  const root = tree.locator('.version-tree-root > li')
+  await expect(root.locator('> ul > li')).toHaveCount(1) // 원래 작품 아래 가지 1개(버전 1)
+  const v1 = root.locator('> ul > li').first()
+  await expect(v1.locator('> .version-node')).toContainText('값 1개')
+  await expect(v1.locator('> ul > li')).toHaveCount(1) // 버전 1 아래 가지 1개(버전 2)
+  await expect(v1.locator('> ul > li > .version-node')).toHaveAttribute('aria-current', 'true') // 지금 보는 것
+  await page.screenshot({ path: 'test-results/version-tree.png' })
+  // 누르면 그 버전으로: 원래 작품
+  await tree.getByRole('button', { name: /원래 작품/ }).click()
+  await expect(bar.getByRole('button', { name: '원래' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(tree.getByRole('button', { name: /원래 작품/ })).toHaveAttribute('aria-current', 'true')
+  // 버전 1로
+  await v1.locator('> .version-node').click()
+  await expect(v1.locator('> .version-node')).toHaveAttribute('aria-current', 'true')
+  await tree.getByRole('button', { name: '버전 나무 닫기' }).click()
+  await expect(tree).toHaveCount(0)
+})

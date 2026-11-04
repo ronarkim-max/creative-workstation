@@ -416,3 +416,14 @@ html,body,#root { height:100%; overflow:hidden; }
 .mini-curve-frame{fill:none;stroke:#3a3e47}
 .mini-curve-line{fill:none;stroke:var(--m-control,#7fb2ff);stroke-width:1.6}
 .combined-side-note{display:block;margin:2px 0 6px}
+/* 버전 나무(BRANCH-01, 평소 숨김): 버전 막대 위에 뜨는 판 */
+.version-tree{position:absolute;right:10px;bottom:52px;z-index:4;width:min(360px,calc(100% - 20px));max-height:min(60%,420px);overflow:auto;background:rgba(14,17,23,.96);border:1px solid #2f3846;border-radius:8px;padding:10px;font-size:12px;color:#e8ecf3}
+.version-tree header{display:flex;align-items:baseline;gap:8px;margin-bottom:8px}.version-tree header small{flex:1}
+.version-tree ul{list-style:none;margin:0;padding:0}
+.version-tree ul ul{margin-left:10px;padding-left:12px;border-left:1px solid #3a4352}
+.version-tree li{position:relative;margin:4px 0}
+.version-tree ul ul>li::before{content:"";position:absolute;left:-12px;top:16px;width:10px;border-top:1px solid #3a4352}
+.version-node{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;text-align:left;background:#1b2029;border:1px solid #2f3846;border-radius:6px;padding:6px 8px;color:inherit}
+.version-node small{color:#aab2bf}
+.version-node[aria-current="true"]{border-color:#5b8fd6;background:#1d2c44}
+.version-node.root strong{font-size:13px}
