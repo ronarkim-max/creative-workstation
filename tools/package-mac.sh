@@ -58,6 +58,19 @@ sed -i "s/^Source: claude\/loop-b, .*/Source: claude\/loop-b, $COMMIT/" "$ROOT/R
 find "$ROOT" -exec touch -h -d '1980-01-01 00:00:00' {} +
 (cd "$OUT" && zip -q -r -y -X "$NAME-preview.zip" "$NAME")
 ZIP="$OUT/$NAME-preview.zip"
+# Linux에서 묶으면 심볼릭 링크 권한이 항상 777로 기록된다 → 기준 패키지의 링크 권한(755)으로 맞춘다(내용·순서는 그대로)
+python3 - "$BASE_ZIP" "$OLD" "$ZIP" "$NAME" <<'PY'
+import os, shutil, stat, sys, zipfile
+base, old, new, name = sys.argv[1:]
+want = {i.filename[len(old) + 1:]: i.external_attr for i in zipfile.ZipFile(base).infolist() if stat.S_ISLNK(i.external_attr >> 16)}
+tmp = new + '.tmp'
+with zipfile.ZipFile(new) as src, zipfile.ZipFile(tmp, 'w') as dst:
+    for i in src.infolist():
+        rel = i.filename[len(name) + 1:]
+        if stat.S_ISLNK(i.external_attr >> 16) and rel in want: i.external_attr = want[rel]
+        dst.writestr(i, src.read(i.filename), compress_type=i.compress_type)
+os.replace(tmp, new)
+PY
 
 # 스스로 검사
 unzip -tq "$ZIP" >/dev/null
