@@ -14,7 +14,7 @@
 - [x] VISUAL-01-Q 답(A안) → 외부 결과 위로 옮기기(A2~A5) · [ ] MOCK 코드 삭제(A6, Windows 실제 TD 확인 후)
 - [x] 앱에서 TD 매개변수 직접 바꾸기(TD-WRITE 승인 2026-11-04, A3)
 - [x] Blender 실제 화면(3D 뷰) → 결과 화면, TD와 앞 화면 고르기
-- [x] 우리 화면에서 두 그림 겹쳐 보이기(보기 설정, **COMBINE-01의 목표 아님**) · COMBINE-01 TD·Blender가 실제로 이어진 하나의 결합 작업물 — [x] ① Blender 화면 → TD from_blender → combine (사용자 승인 14:05) · [x] ② TD 값 → Blender(앱 중계, 잇기 최대 8) · [x] 잇기·합성·Blender → TD를 작품 안으로(Project.links, Op 5개, 실행 취소·저장) · [x] 로컬 AI 잇기 제안(번호로만 답, 검토 후 적용) · [x] Mapping 펼침 첫 단계(곡선·부드럽게·관찰 범위, MAP-01/02) · [ ] 연결 위 Mapping 그림·대상 여러 개 묶기·똑같이↔새롭게 · [ ] 실제 Blender 확인(사용자)
+- [x] 우리 화면에서 두 그림 겹쳐 보이기(보기 설정, **COMBINE-01의 목표 아님**) · COMBINE-01 TD·Blender가 실제로 이어진 하나의 결합 작업물 — [x] ① Blender 화면 → TD from_blender → combine (사용자 승인 14:05) · [x] ② TD 값 → Blender(앱 중계, 잇기 최대 8) · [x] 잇기·합성·Blender → TD를 작품 안으로(Project.links, Op 5개, 실행 취소·저장) · [x] 로컬 AI 잇기 제안(번호로만 답, 검토 후 적용) · [x] Mapping 펼침 첫 단계(곡선·부드럽게·관찰 범위, MAP-01/02) · [x] 대상 여러 개 묶기 · [ ] 연결 위 Mapping 그림 · [ ] 똑같이↔새롭게 · [ ] 실제 Blender 확인(사용자)
 
 ## 최신 — 2026-11-03 외부 연결 앞당김 (내보내기 먼저 → 양방향)
 - [x] 1단계: 꽂은 움직임 → TouchDesigner 실시간 (OSC /cw/motion, 켜기/끄기)

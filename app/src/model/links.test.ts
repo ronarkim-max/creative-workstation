@@ -82,3 +82,17 @@ describe('MAP-01/02 작품 안 곡선·부드럽게', () => {
     store.undo(); expect(doc().curve).toBeUndefined()
   })
 })
+
+describe('MAP 묶기', () => {
+  it('같은 TD 채널의 잇기 여러 개를 한 묶음으로 한 번에 만들고 실행 취소하며, 다른 채널을 같은 묶음에 넣으면 거절', () => {
+    const store = createDocumentStore(createSeedProject())
+    const g = (id: string, par: string) => route({ id, group: 'g1', to: { path: '/Cube/Wave', par, label: par } })
+    expect(store.dispatch(tx([{ type: 'link.route.add', args: { route: g('a', 'height') } }, { type: 'link.route.add', args: { route: g('b', 'speed') } }])).ok).toBe(true)
+    expect(linksOf(store.getSnapshot().document).routes.map((r) => r.group)).toEqual(['g1', 'g1'])
+    expect(store.dispatch(tx([{ type: 'link.route.add', args: { route: { ...g('c', 'x'), from: { path: '/p/other', chan: 'c' } } } }])).ok).toBe(false)
+    expect(store.dispatch(tx([{ type: 'link.route.add', args: { route: { ...g('d', 'y'), group: '' } } }])).ok).toBe(false)
+    store.undo(); expect(linksOf(store.getSnapshot().document).routes).toEqual([])
+    const back = (() => { store.redo(); return parseProject(serializeProject(store.getSnapshot().document)) })()
+    expect(back.ok && linksOf(back.document).routes[1]!.group).toBe('g1')
+  })
+})

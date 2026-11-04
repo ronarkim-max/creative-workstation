@@ -148,6 +148,8 @@ export interface LinkRoute {
   curve?: [number, number][]
   /** 선택(MAP-02 부드러운 보간): 따라가는 시간(초, 0~5). 없거나 0이면 바로. */
   smooth?: number
+  /** 선택(MAP 묶기): 같은 값이면 한 TD 채널로 함께 움직이는 묶음(입력 범위·곡선·부드럽게를 함께 고침). */
+  group?: string
 }
 export type PictureBlend = 'normal' | 'plus-lighter' | 'screen' | 'multiply' | 'difference'
 export interface PictureMixSpec {

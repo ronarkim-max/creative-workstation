@@ -186,3 +186,11 @@ body, .workstation { background: var(--bg); color: var(--text); }
 .mapping-range input { width: 52px; font-family: var(--mono); font-size: 11px; padding: 1px 4px; min-height: 0; }
 .mapping-smooth { display: flex; gap: 6px; align-items: center; }
 .mapping-smooth output { font-family: var(--mono); min-width: 4em; }
+.td-route-multi { border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; display: flex; flex-direction: column; gap: 3px; }
+.td-route-multi legend { font-size: 11px; color: var(--muted); }
+.td-route-pick { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 11px; }
+.td-routes li[data-group] { border-left-width: 3px; }
+.mapping-members { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 11px; }
+.mapping-members input { width: 52px; font-family: var(--mono); font-size: 11px; padding: 1px 4px; min-height: 0; }
+.td-routes .mapping-members li { border: 0; border-image: none; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.mapping-smooth { white-space: nowrap; }

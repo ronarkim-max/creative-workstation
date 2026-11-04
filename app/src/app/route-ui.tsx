@@ -17,8 +17,22 @@ function blenderTargets() {
     .map((p) => ({ key: `${o.path}\u0000${p.name}`, path: o.path, par: p.name, label: `${o.name} · ${p.label}`, value: p.value as number })))
 }
 
+type Target = ReturnType<typeof blenderTargets>[number]
+const defaultOut = (t: Target) => ({ outMin: String(t.value), outMax: String(t.value + (Math.abs(t.value) || 1)) })
+/** 잇기 목록을 묶음 단위로: 묶음 표시가 같은 것은 한 덩어리, 아니면 하나씩. */
+function bundles(routes: readonly Route[]): Route[][] {
+  const out: Route[][] = [], byGroup = new Map<string, Route[]>()
+  for (const r of routes) {
+    if (r.group === undefined) { out.push([r]); continue }
+    const g = byGroup.get(r.group)
+    if (g) g.push(r); else { const list = [r]; byGroup.set(r.group, list); out.push(list) }
+  }
+  return out
+}
+
 /**
- * COMBINE-01 ② TD CHOP → Blender 값(앱이 중계). 이 CHOP에서 새 잇기를 만들고, 이 CHOP에서 나가는 잇기를 실시간 값과 함께 보여 준다.
+ * COMBINE-01 ② TD CHOP → Blender 값(앱이 중계). 이 CHOP에서 새 잇기(하나 또는 여러 값을 묶어서)를 만들고,
+ * 이 CHOP에서 나가는 잇기를 묶음 단위로 실시간 값과 함께 보여 준다(MAP 묶기: 한 채널이 여러 값을 함께 움직임).
  */
 export function RoutePanel({ op }: { op: TdOp }) {
   useSyncExternalStore(structureStores.blender.subscribe, structureStores.blender.get)
@@ -28,20 +42,34 @@ export function RoutePanel({ op }: { op: TdOp }) {
   const targets = blenderTargets()
   const [chan, setChan] = useState(op.chans?.[0] ?? '')
   const [target, setTarget] = useState('')
+  const [multi, setMulti] = useState(false)
+  const [chosen, setChosen] = useState<Record<string, { outMin: string; outMax: string }>>({})
   const [range, setRange] = useState<{ inMin: string; inMax: string; outMin: string; outMax: string } | null>(null)
   const [note, setNote] = useState('')
   const [open, setOpen] = useState<string | null>(null)
   const t = targets.find((x) => x.key === target) ?? targets[0]
-  const r = range ?? { inMin: '0', inMax: '1', outMin: String(t?.value ?? 0), outMax: String((t?.value ?? 0) + (Math.abs(t?.value ?? 0) || 1)) }
+  const r = range ?? { inMin: '0', inMax: '1', ...(t ? defaultOut(t) : { outMin: '0', outMax: '1' }) }
   const add = () => {
-    if (!t) return
-    const nums = [r.inMin, r.inMax, r.outMin, r.outMax].map(Number)
-    if (!nums.every(Number.isFinite) || nums[0] === nums[1]) { setNote('범위를 숫자로, TD 쪽 두 값은 서로 다르게 적어 주세요.'); return }
-    const route: Route = { id: newRouteId(), from: { path: op.path, chan }, to: { path: t.path, par: t.par, label: t.label },
-      inMin: nums[0]!, inMax: nums[1]!, outMin: nums[2]!, outMax: nums[3]!, round: Number.isInteger(t.value) && Number.isInteger(nums[2]) && Number.isInteger(nums[3]), on: true }
-    if (allRoutes.length >= MAX_LINK_ROUTES) { setNote(`잇기는 ${MAX_LINK_ROUTES}개까지예요.`); return }
-    const err = editLinks([{ type: 'link.route.add', args: { route } }], `잇기: TD ${op.name}.${chan} → Blender ${t.label}`)
-    setNote(err ?? `잇기 시작: TD ${op.name}.${chan} → Blender ${t.label} · 실행 취소로 되돌리기`)
+    const picks = multi ? targets.filter((x) => chosen[x.key]).map((x) => ({ t: x, out: chosen[x.key]! })) : t ? [{ t, out: { outMin: r.outMin, outMax: r.outMax } }] : []
+    if (!picks.length) { setNote('이어 줄 Blender 값을 골라 주세요.'); return }
+    const inMin = Number(r.inMin), inMax = Number(r.inMax)
+    if (!Number.isFinite(inMin) || !Number.isFinite(inMax) || inMin === inMax) { setNote('TD 범위를 숫자로, 두 값은 서로 다르게 적어 주세요.'); return }
+    if (picks.some((p) => !Number.isFinite(Number(p.out.outMin)) || !Number.isFinite(Number(p.out.outMax)))) { setNote('Blender 범위를 숫자로 적어 주세요.'); return }
+    if (allRoutes.length + picks.length > MAX_LINK_ROUTES) { setNote(`잇기는 ${MAX_LINK_ROUTES}개까지예요(지금 ${allRoutes.length}개).`); return }
+    const group = picks.length > 1 ? newRouteId().replace('route-', 'group-') : undefined
+    const made: Route[] = picks.map(({ t: x, out }) => {
+      const outMin = Number(out.outMin), outMax = Number(out.outMax)
+      return { id: newRouteId(), from: { path: op.path, chan }, to: { path: x.path, par: x.par, label: x.label }, inMin, inMax, outMin, outMax,
+        round: Number.isInteger(x.value) && Number.isInteger(outMin) && Number.isInteger(outMax), on: true, ...(group ? { group } : {}) }
+    })
+    const what = made.length > 1 ? `묶음 잇기: TD ${op.name}.${chan} → Blender ${made.length}개` : `잇기: TD ${op.name}.${chan} → Blender ${made[0]!.to.label}`
+    const err = editLinks(made.map((route) => ({ type: 'link.route.add', args: { route } })), what)
+    setNote(err ?? `${what} · 실행 취소로 되돌리기`)
+    if (!err) setChosen({})
+  }
+  const forAll = (list: Route[], changes: { on: boolean } | null, label: string) => {
+    const e = editLinks(list.map((x) => (changes ? { type: 'link.route.update', args: { routeId: x.id, changes } } : { type: 'link.route.remove', args: { routeId: x.id } })), label)
+    if (e) setNote(e)
   }
   return <details className="td-route" open>
     <summary>Blender로 잇기 · TD 값이 Blender를 움직임</summary>
@@ -49,23 +77,35 @@ export function RoutePanel({ op }: { op: TdOp }) {
       : !targets.length ? <p className="muted">Blender 장면 구조를 받으면 이어 줄 값을 고를 수 있어요(Blender 브리지를 켜 주세요).</p>
       : <div className="td-route-form">
         <label>TD 채널 <select aria-label="TD 채널" value={chan} onChange={(e) => setChan(e.target.value)}>{op.chans.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
-        <label>Blender 값 <select aria-label="Blender 값" value={t?.key ?? ''} onChange={(e) => { setTarget(e.target.value); setRange(null) }}>{targets.map((x) => <option key={x.key} value={x.key}>{x.label} ({fmt(x.value)})</option>)}</select></label>
+        <label className="check"><input type="checkbox" checked={multi} onChange={(e) => setMulti(e.target.checked)} /> 여러 개 묶기 · 한 채널로 여러 값을 함께</label>
+        {!multi ? <label>Blender 값 <select aria-label="Blender 값" value={t?.key ?? ''} onChange={(e) => { setTarget(e.target.value); setRange(null) }}>{targets.map((x) => <option key={x.key} value={x.key}>{x.label} ({fmt(x.value)})</option>)}</select></label>
+          : <fieldset className="td-route-multi" aria-label="묶을 Blender 값"><legend>묶을 Blender 값 · 받는 범위는 값마다</legend>{targets.map((x) => {
+            const c = chosen[x.key]
+            return <div key={x.key} className="td-route-pick">
+              <label className="check"><input type="checkbox" checked={!!c} onChange={(e) => setChosen((m) => { const n = { ...m }; if (e.target.checked) n[x.key] = defaultOut(x); else delete n[x.key]; return n })} />{x.label} <small>({fmt(x.value)})</small></label>
+              {c && <span className="td-route-range">→ <input aria-label={`${x.label} 범위 시작`} value={c.outMin} onChange={(e) => setChosen((m) => ({ ...m, [x.key]: { ...c, outMin: e.target.value } }))} />~<input aria-label={`${x.label} 범위 끝`} value={c.outMax} onChange={(e) => setChosen((m) => ({ ...m, [x.key]: { ...c, outMax: e.target.value } }))} /></span>}
+            </div>
+          })}</fieldset>}
         <span className="td-route-range">
           <label>TD <input aria-label="TD 범위 시작" value={r.inMin} onChange={(e) => setRange({ ...r, inMin: e.target.value })} /></label>~<input aria-label="TD 범위 끝" value={r.inMax} onChange={(e) => setRange({ ...r, inMax: e.target.value })} />
-          <label>→ Blender <input aria-label="Blender 범위 시작" value={r.outMin} onChange={(e) => setRange({ ...r, outMin: e.target.value })} /></label>~<input aria-label="Blender 범위 끝" value={r.outMax} onChange={(e) => setRange({ ...r, outMax: e.target.value })} />
+          {!multi && <><label>→ Blender <input aria-label="Blender 범위 시작" value={r.outMin} onChange={(e) => setRange({ ...r, outMin: e.target.value })} /></label>~<input aria-label="Blender 범위 끝" value={r.outMax} onChange={(e) => setRange({ ...r, outMax: e.target.value })} /></>}
         </span>
-        <button onClick={add}>잇기</button>
+        <button onClick={add}>{multi ? `묶어서 잇기 (${Object.keys(chosen).length}개)` : '잇기'}</button>
       </div>}
     {note && <p className="muted" aria-live="polite">{note}</p>}
     {routes.length > 0 && <ul className="td-routes" aria-label={`${op.name}에서 나가는 잇기`}>
-      {routes.map((x) => { const l = routeLiveStore.get(x.id); return <li key={x.id} data-on={x.on}>
-        <span className="td-route-flow">{op.name}.{x.from.chan} <b>{fmt(l?.input)}</b> → {x.to.label} <b>{fmt(l?.output)}</b></span>
-        <small className="muted">{x.on ? STATUS[l?.status ?? 'waiting'] : '꺼짐'} · {x.inMin}~{x.inMax} → {x.outMin}~{x.outMax}{x.round ? ' · 정수' : ''}</small>
-        <button aria-pressed={x.on} onClick={() => { const e = editLinks([{ type: 'link.route.update', args: { routeId: x.id, changes: { on: !x.on } } }], `잇기 ${x.on ? '끄기' : '켜기'}: ${x.to.label}`); if (e) setNote(e) }}>{x.on ? '끄기' : '켜기'}</button>
-        <button onClick={() => { const e = editLinks([{ type: 'link.route.remove', args: { routeId: x.id } }], `잇기 지우기: ${x.to.label}`); if (e) setNote(e) }}>지우기</button>
-        <button aria-expanded={open === x.id} onClick={() => setOpen(open === x.id ? null : x.id)}>{open === x.id ? '접기' : '펼치기'}</button>
-        {open === x.id && <MappingEditor route={x} onNote={setNote} />}
-      </li> })}
+      {bundles(routes).map((list) => {
+        const head = list[0]!, key = head.group ?? head.id, on = list.some((x) => x.on), isGroup = list.length > 1 || head.group !== undefined
+        const title = isGroup ? `묶음 ${list.length}개` : head.to.label
+        return <li key={key} data-on={on} data-group={isGroup || undefined} aria-label={isGroup ? `${op.name}.${head.from.chan} 묶음` : undefined}>
+          {list.map((x) => { const l = routeLiveStore.get(x.id); return <span key={x.id} className="td-route-flow">{op.name}.{x.from.chan} <b>{fmt(l?.input)}</b> → {x.to.label} <b>{fmt(l?.output)}</b></span> })}
+          <small className="muted">{on ? STATUS[routeLiveStore.get(head.id)?.status ?? 'waiting'] : '꺼짐'} · {head.inMin}~{head.inMax}{isGroup ? ` → ${list.length}개 값` : ` → ${head.outMin}~${head.outMax}`}{!isGroup && head.round ? ' · 정수' : ''}</small>
+          <button aria-pressed={on} onClick={() => forAll(list, { on: !on }, `잇기 ${on ? '끄기' : '켜기'}: ${title}`)}>{on ? '끄기' : '켜기'}</button>
+          <button onClick={() => forAll(list, null, `잇기 지우기: ${title}`)}>지우기</button>
+          <button aria-expanded={open === key} onClick={() => setOpen(open === key ? null : key)}>{open === key ? '접기' : '펼치기'}</button>
+          {open === key && <MappingEditor routes={list} onNote={setNote} />}
+        </li>
+      })}
     </ul>}
   </details>
 }
@@ -79,16 +119,19 @@ const LINEAR: [number, number][] = [[0, 0], [1, 1]]
  * MAP-01 펼친 Mapping: 곡선(점 끌기·더블클릭으로 더하기/빼기·키보드), 빠른 모양, 범위 숫자, 부드럽게, 관찰한 범위로 맞추기.
  * 끌기 중에는 그림만 바뀌고 놓을 때 한 번 작품에 기록(실행 취소 1번).
  */
-function MappingEditor({ route, onNote }: { route: Route; onNote: (m: string) => void }) {
+function MappingEditor({ routes, onNote }: { routes: Route[]; onNote: (m: string) => void }) {
   useSyncExternalStore(routeLiveStore.subscribe, routeLiveStore.version)
+  const route = routes[0]!, many = routes.length > 1
   const live = routeLiveStore.get(route.id)
   const saved = route.curve ?? LINEAR
   const [draft, setDraft] = useState<[number, number][] | null>(null)
   const [drag, setDrag] = useState<number | null>(null)
   const pts = draft ?? saved
-  const label = `Mapping ${route.to.label}`
-  const save = (changes: Parameters<typeof updateRoute>[1], what: string, coalesce?: string) => { const e = updateRoute(route, changes, what, coalesce); if (e) onNote(e) }
-  const commitCurve = (next: [number, number][], what: string) => { setDraft(null); save({ curve: next }, `곡선 ${what}: ${route.to.label}`) }
+  const label = many ? `Mapping 묶음 ${routes.length}개` : `Mapping ${route.to.label}`
+  const name = many ? `묶음 ${routes.length}개` : route.to.label
+  // 곡선·입력 범위·부드럽게는 묶음 전체에 한 번에(실행 취소 1번), 받는 범위는 값마다
+  const save = (changes: Parameters<typeof updateRoutes>[1], what: string, coalesce?: string) => { const e = updateRoutes(routes, changes, what, coalesce); if (e) onNote(e) }
+  const commitCurve = (next: [number, number][], what: string) => { setDraft(null); save({ curve: next }, `곡선 ${what}: ${name}`) }
   const pointFromEvent = (e: { clientX: number; clientY: number; currentTarget: Element }) => {
     const svg = (e.currentTarget as Element).closest('svg')!, r = svg.getBoundingClientRect()
     return [clamp01(((e.clientX - r.left) / r.width * W - PAD) / (W - 2 * PAD)), clamp01((H - PAD - (e.clientY - r.top) / r.height * H) / (H - 2 * PAD))] as [number, number]
@@ -101,9 +144,13 @@ function MappingEditor({ route, onNote }: { route: Route; onNote: (m: string) =>
   const t = live?.input === null || live?.input === undefined ? null : (live.input - route.inMin) / (route.inMax - route.inMin)
   const path = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${toX(x).toFixed(1)},${toY(y).toFixed(1)}`).join(' ')
   const [nums, setNums] = useState<Record<string, string>>({})
-  const num = (k: 'inMin' | 'inMax' | 'outMin' | 'outMax') => <input aria-label={`${label} ${k}`} value={nums[k] ?? String(route[k])} onChange={(e) => setNums({ ...nums, [k]: e.target.value })}
-    onBlur={() => { const v = Number(nums[k]); setNums({}); if (nums[k] !== undefined && Number.isFinite(v) && v !== route[k]) save({ [k]: v }, `범위 바꾸기: ${route.to.label}`) }}
-    onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setNums({}) }} />
+  const num = (k: 'inMin' | 'inMax' | 'outMin' | 'outMax', who: Route = route) => {
+    const id = `${who.id}/${k}`, shared = k === 'inMin' || k === 'inMax'
+    return <input aria-label={`${shared ? label : `Mapping ${who.to.label}`} ${k}`} value={nums[id] ?? String(who[k])} onChange={(e) => setNums({ ...nums, [id]: e.target.value })}
+      onBlur={() => { const v = Number(nums[id]); setNums({}); if (nums[id] === undefined || !Number.isFinite(v) || v === who[k]) return
+        const e = shared ? updateRoutes(routes, { [k]: v }, `범위 바꾸기: ${name}`) : updateRoutes([who], { [k]: v }, `범위 바꾸기: ${who.to.label}`); if (e) onNote(e) }}
+      onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setNums({}) }} />
+  }
   return <div className="mapping-editor" role="group" aria-label={label}>
     <svg viewBox={`0 0 ${W} ${H}`} className="mapping-curve" aria-label={`${label} 곡선`}
       onPointerMove={(e) => { if (drag !== null) setDraft(moved(pts, drag, pointFromEvent(e))) }}
@@ -124,18 +171,19 @@ function MappingEditor({ route, onNote }: { route: Route; onNote: (m: string) =>
           const step = e.shiftKey ? 0.1 : 0.01, d: Record<string, [number, number]> = { ArrowUp: [0, step], ArrowDown: [0, -step], ArrowRight: [step, 0], ArrowLeft: [-step, 0] }
           if (!(e.key in d)) return
           e.preventDefault(); const [dx, dy] = d[e.key]!
-          const next = moved(pts, i, [x + dx, y + dy]); save({ curve: next }, `곡선 고치기: ${route.to.label}`, `curve-key-${route.id}-${i}`)
+          const next = moved(pts, i, [x + dx, y + dy]); save({ curve: next }, `곡선 고치기: ${name}`, `curve-key-${route.id}-${i}`)
         }} />)}
     </svg>
     <div className="mapping-presets">{Object.entries(CURVE_PRESETS).map(([k, v]) => <button key={k} onClick={() => commitCurve(v.points, v.name)}>{v.name}</button>)}</div>
-    <div className="mapping-range">TD {num('inMin')}~{num('inMax')} → Blender {num('outMin')}~{num('outMax')}</div>
+    <div className="mapping-range">TD {num('inMin')}~{num('inMax')}{!many && <> → Blender {num('outMin')}~{num('outMax')}</>}</div>
+    {many && <ul className="mapping-members" aria-label="묶음 값마다 받는 범위">{routes.map((x) => <li key={x.id}>{x.to.label} {num('outMin', x)}~{num('outMax', x)}{x.round ? ' · 정수' : ''}</li>)}</ul>}
     <label className="mapping-smooth">부드럽게 <input type="range" aria-label={`${label} 부드럽게`} min={0} max={MAX_SMOOTH} step={0.05} value={route.smooth ?? 0}
-      onChange={(e) => save({ smooth: Number(e.target.value) }, `부드럽게: ${route.to.label}`, `smooth-${route.id}`)} /><output>{(route.smooth ?? 0).toFixed(2)}초</output></label>
-    {live?.observed ? <button onClick={() => save({ inMin: live.observed!.min, inMax: live.observed!.max }, `관찰한 범위로: ${route.to.label}`)}>관찰한 범위로 맞추기 ({fmt(live.observed.min)}~{fmt(live.observed.max)})</button>
+      onChange={(e) => save({ smooth: Number(e.target.value) }, `부드럽게: ${name}`, `smooth-${route.id}`)} /><output>{(route.smooth ?? 0).toFixed(2)}초</output></label>
+    {live?.observed ? <button onClick={() => save({ inMin: live.observed!.min, inMax: live.observed!.max }, `관찰한 범위로: ${name}`)}>관찰한 범위로 맞추기 ({fmt(live.observed.min)}~{fmt(live.observed.max)})</button>
       : <small className="muted">TD 값이 들어오면 실제 범위로 맞출 수 있어요.</small>}
   </div>
 }
 
-function updateRoute(route: Route, changes: Partial<Pick<Route, 'inMin' | 'inMax' | 'outMin' | 'outMax' | 'curve' | 'smooth'>>, label: string, coalesce?: string): string | null {
-  return editLinks([{ type: 'link.route.update', args: { routeId: route.id, changes } }], label, coalesce)
+function updateRoutes(routes: readonly Route[], changes: Partial<Pick<Route, 'inMin' | 'inMax' | 'outMin' | 'outMax' | 'curve' | 'smooth'>>, label: string, coalesce?: string): string | null {
+  return editLinks(routes.map((route) => ({ type: 'link.route.update', args: { routeId: route.id, changes } })), label, coalesce)
 }

@@ -24,6 +24,7 @@ export function routeProblem(r: LinkRoute): string | null {
   if (typeof r.round !== 'boolean' || typeof r.on !== 'boolean') return 'flags'
   if (r.curve !== undefined && curveProblem(r.curve)) return `curve-${curveProblem(r.curve)}`
   if (r.smooth !== undefined && (!fin(r.smooth) || r.smooth < 0 || r.smooth > MAX_SMOOTH)) return 'smooth'
+  if (r.group !== undefined && (!text(r.group, 64) || hasControl(r.group))) return 'group'
   return null
 }
 export const MAX_CURVE_POINTS = 8
@@ -63,6 +64,13 @@ export function linksProblems(l: ExternalLinks): string[] {
     if (p) out.push(`route ${String(r?.id)}: ${p}`)
     if (ids.has(r?.id)) out.push(`route ${String(r?.id)}: duplicate id`)
     ids.add(r?.id)
+  }
+  const groups = new Map<string, string>()
+  for (const r of l.routes) {
+    if (r?.group === undefined) continue
+    const src = `${r.from?.path}\u0000${r.from?.chan}`
+    if (groups.has(r.group) && groups.get(r.group) !== src) out.push(`group ${r.group}: members must share one TD channel`)
+    groups.set(r.group, src)
   }
   const m = mixProblem(l.mix)
   if (m) out.push(`mix: ${m}`)
