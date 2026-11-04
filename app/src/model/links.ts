@@ -22,7 +22,28 @@ export function routeProblem(r: LinkRoute): string | null {
   if (![r.inMin, r.inMax, r.outMin, r.outMax].every(fin)) return 'range-not-finite'
   if (r.inMin === r.inMax) return 'range-empty'
   if (typeof r.round !== 'boolean' || typeof r.on !== 'boolean') return 'flags'
+  if (r.curve !== undefined && curveProblem(r.curve)) return `curve-${curveProblem(r.curve)}`
+  if (r.smooth !== undefined && (!fin(r.smooth) || r.smooth < 0 || r.smooth > MAX_SMOOTH)) return 'smooth'
   return null
+}
+export const MAX_CURVE_POINTS = 8
+export const MAX_SMOOTH = 5
+/** 곡선 점: 2~8개, 0~1 안, x는 처음 0·끝 1, 엄격히 증가. */
+export function curveProblem(c: unknown): string | null {
+  if (!Array.isArray(c) || c.length < 2 || c.length > MAX_CURVE_POINTS) return 'count'
+  for (const p of c) if (!Array.isArray(p) || p.length !== 2 || !p.every((v) => fin(v) && v >= 0 && v <= 1)) return 'point'
+  const pts = c as [number, number][]
+  if (pts[0]![0] !== 0 || pts[pts.length - 1]![0] !== 1) return 'ends'
+  for (let i = 1; i < pts.length; i++) if (!(pts[i]![0] > pts[i - 1]![0])) return 'order'
+  return null
+}
+/** 곡선 따라 0~1 → 0~1. 범위 밖은 양 끝 구간의 기울기로 늘린다(자르지 않음). 곡선이 없으면 그대로. */
+export function applyCurve(curve: readonly (readonly [number, number])[] | undefined, t: number): number {
+  if (!curve || curve.length < 2) return t
+  let i = 1
+  while (i < curve.length - 1 && t > curve[i]![0]) i++
+  const [x0, y0] = curve[i - 1]!, [x1, y1] = curve[i]!
+  return y0 + ((t - x0) / (x1 - x0)) * (y1 - y0)
 }
 export function mixProblem(m: PictureMixSpec): string | null {
   if (m.mode !== 'front' && m.mode !== 'layer') return 'mode'

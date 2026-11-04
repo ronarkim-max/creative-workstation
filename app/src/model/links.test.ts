@@ -65,3 +65,20 @@ describe('COMBINE-01 작품 안 잇기·합성', () => {
     expect(parseProject(serializeProject(createSeedProject())).ok).toBe(true) // 옛 모양(links 없음)
   })
 })
+
+describe('MAP-01/02 작품 안 곡선·부드럽게', () => {
+  it('곡선·부드럽게를 바꾸고 실행 취소하며, 규칙에 어긋나면 거절하고, 저장·열기로 옮겨진다', () => {
+    const store = createDocumentStore(createSeedProject())
+    store.dispatch(tx([{ type: 'link.route.add', args: { route: route() } }]))
+    const doc = () => linksOf(store.getSnapshot().document).routes[0]!
+    expect(store.dispatch(tx([{ type: 'link.route.update', args: { routeId: 'r1', changes: { curve: [[0, 0], [0.5, 0.2], [1, 1]], smooth: 0.5 } } }])).ok).toBe(true)
+    expect(doc()).toMatchObject({ curve: [[0, 0], [0.5, 0.2], [1, 1]], smooth: 0.5 })
+    for (const bad of [[[0, 0]], [[0.1, 0], [1, 1]], [[0, 0], [0.5, 2], [1, 1]], [[0, 0], [0.6, 0], [0.5, 0], [1, 1]], Array.from({ length: 9 }, (_, i) => [i / 8, 0])]) {
+      expect(store.dispatch(tx([{ type: 'link.route.update', args: { routeId: 'r1', changes: { curve: bad as [number, number][] } } }])).ok).toBe(false)
+    }
+    expect(store.dispatch(tx([{ type: 'link.route.update', args: { routeId: 'r1', changes: { smooth: 9 } } }])).ok).toBe(false)
+    const back = parseProject(serializeProject(store.getSnapshot().document))
+    expect(back.ok && linksOf(back.document).routes[0]).toMatchObject({ curve: [[0, 0], [0.5, 0.2], [1, 1]], smooth: 0.5 })
+    store.undo(); expect(doc().curve).toBeUndefined()
+  })
+})

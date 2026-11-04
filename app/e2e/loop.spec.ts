@@ -1297,3 +1297,71 @@ test('COMBINE-01 AI 잇기 제안: 실제 TD 채널·Blender 값 목록으로 �
   await undoBtn.click()
   await expect.poll(watch).toEqual({ channels: [] })
 })
+
+test('MAP-01/02 Mapping 펼치기: 곡선 모양·점 끌기·키보드·관찰한 범위로 맞추기·부드럽게가 작품에 기록되고 보내는 값에 바로 반영되며 실행 취소된다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __s?: (s: unknown) => void; __bs?: (s: unknown) => void; __v?: (v: unknown) => void; __sets: { value: number }[]; creativeConnections: unknown }
+    w.__sets = []
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startTdPicture: () => Promise.resolve({ status: 'listening', port: 7421 }), stopTdPicture: () => Promise.resolve({ status: 'stopped' }),
+      onTdFrame: () => () => undefined, onTdThumb: () => () => undefined,
+      onTdStructure: (cb: (s: unknown) => void) => { w.__s = cb; return () => undefined },
+      startBlenderPicture: () => Promise.resolve({ status: 'listening', port: 7422 }), stopBlenderPicture: () => Promise.resolve({ status: 'stopped' }),
+      onBlenderFrame: () => () => undefined,
+      onBlenderStructure: (cb: (s: unknown) => void) => { w.__bs = cb; return () => undefined },
+      tdWatch: () => Promise.resolve({ status: 'sent', count: 0 }),
+      onTdValues: (cb: (v: unknown) => void) => { w.__v = cb; return () => undefined },
+      blenderSet: (x: { value: number }) => { w.__sets.push(x); return Promise.resolve({ status: 'sent' }) },
+    })
+  })
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.evaluate(() => {
+    const w = globalThis as unknown as { __s: (s: unknown) => void; __bs: (s: unknown) => void }
+    w.__s({ v: 1, root: '/p/out', ops: [{ path: '/p/out', name: 'out', type: 'nullTOP', family: 'TOP', x: 200, y: 0, inputs: [], refs: ['/p/level'], pars: [] }, { path: '/p/level', name: 'level', type: 'analyzeCHOP', family: 'CHOP', x: 0, y: 0, inputs: [], refs: [], pars: [], chans: ['chan1'] }] })
+    w.__bs({ v: 1, root: '/Scene', ops: [{ path: '/Cube/Wave', name: 'Wave', type: 'WAVE', family: 'MOD', x: 0, y: 0, inputs: [], refs: [], pars: [{ name: 'height', label: 'Height', value: 0.5, mode: 'constant' }] }, { path: '/Scene', name: 'Scene', type: 'SCENE', family: 'COMP', x: 0, y: 0, inputs: ['/Cube/Wave'], refs: [], pars: [] }] })
+  })
+  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: 'TouchDesigner 실제 구조' }).click()
+  await page.getByTestId('td-structure-canvas').locator('.react-flow__node', { hasText: 'level' }).click()
+  const panel = page.getByLabel('level 매개변수')
+  await panel.getByLabel('Blender 범위 시작').fill('0'); await panel.getByLabel('Blender 범위 끝').fill('2')
+  await panel.getByRole('button', { name: '잇기', exact: true }).click()
+  const send = (v: number) => page.evaluate((v) => (globalThis as unknown as { __v: (v: unknown) => void }).__v([v]), v)
+  const last = () => page.evaluate(() => (globalThis as unknown as { __sets: { value: number }[] }).__sets.at(-1)?.value)
+  await send(0.2); await send(0.8); await expect.poll(last).toBeCloseTo(1.6)
+  await panel.getByRole('button', { name: '펼치기' }).click()
+  const ed = panel.getByRole('group', { name: 'Mapping Wave · Height' })
+  await expect(ed.getByRole('slider', { name: /점/ })).toHaveCount(2) // 기본 직선
+  // 빠른 모양: 천천히 시작 → 0.5에서 0.15 * 2 = 0.3
+  await ed.getByRole('button', { name: '천천히 시작' }).click()
+  await send(0.5); await expect.poll(last).toBeCloseTo(0.3)
+  await expect(ed.getByRole('slider', { name: /점/ })).toHaveCount(4)
+  // 관찰한 범위(0.2~0.8)로 맞추기 → 0.5는 가운데(t=0.5) → 0.3 그대로, 0.8은 끝 → 2
+  await ed.getByRole('button', { name: /관찰한 범위로 맞추기 \(0\.200~0\.800\)/ }).click()
+  await expect(ed.getByLabel('Mapping Wave · Height inMin')).toHaveValue('0.2')
+  await send(0.8); await expect.poll(last).toBeCloseTo(2)
+  // 키보드로 두 번째 점을 Shift+↑(+0.1) → 0.5(t) 위치 출력이 올라감
+  await ed.getByRole('slider', { name: 'Mapping Wave · Height 점 2' }).focus(); await page.keyboard.press('Shift+ArrowUp')
+  await expect(ed.getByRole('slider', { name: 'Mapping Wave · Height 점 2' })).toHaveAttribute('aria-valuenow', '0.25')
+  // 마우스로 세 번째 점을 위로 끌기(놓을 때 한 번 기록)
+  const p3 = ed.getByRole('slider', { name: 'Mapping Wave · Height 점 3' })
+  const b = (await p3.boundingBox())!
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down()
+  await page.mouse.move(b.x + b.width / 2, b.y - 20, { steps: 4 }); await page.mouse.up()
+  const v3 = Number(await p3.getAttribute('aria-valuenow'))
+  expect(v3).toBeGreaterThan(0.6)
+  await page.screenshot({ path: 'test-results/mapping-editor.png' })
+  // 실행 취소: 끌기 1번 → 원래 0.5로
+  const undoBtn = page.getByRole('button', { name: '실행 취소' })
+  await expect(undoBtn).toHaveAttribute('title', '곡선 고치기: Wave · Height')
+  await undoBtn.click()
+  await expect(ed.getByRole('slider', { name: 'Mapping Wave · Height 점 3' })).toHaveAttribute('aria-valuenow', '0.5')
+  // 부드럽게 1초: 같은 목표로 가도 한 번에 가지 않고 다가감
+  await ed.getByLabel('Mapping Wave · Height 부드럽게').fill('1')
+  await expect(ed).toContainText('1.00초')
+  await send(0.2); await page.waitForTimeout(50); await send(0.2)
+  const sm = await last()
+  expect(sm!).toBeGreaterThan(0.05); expect(sm!).toBeLessThan(2) // 0.2(관찰 최소, 출력 0)로 바로 떨어지지 않음
+})

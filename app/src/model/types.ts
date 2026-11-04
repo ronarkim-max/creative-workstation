@@ -144,6 +144,10 @@ export interface LinkRoute {
   outMax: number
   round: boolean
   on: boolean
+  /** 선택(MAP-01 펼침): 0~1 → 0~1 곡선 점(x 증가, 2~8개). 없으면 직선. */
+  curve?: [number, number][]
+  /** 선택(MAP-02 부드러운 보간): 따라가는 시간(초, 0~5). 없거나 0이면 바로. */
+  smooth?: number
 }
 export type PictureBlend = 'normal' | 'plus-lighter' | 'screen' | 'multiply' | 'difference'
 export interface PictureMixSpec {

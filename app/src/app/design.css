@@ -172,3 +172,17 @@ body, .workstation { background: var(--bg); color: var(--text); }
 .td-route-flow { font-family: var(--mono); width: 100%; }
 .td-route-flow b { color: var(--text); font-weight: 600; }
 .td-routes button { font-size: 11px; padding: 1px 6px; min-height: 0; }
+
+/* MAP-01 펼친 Mapping 편집기 */
+.mapping-editor { width: 100%; display: flex; flex-direction: column; gap: 6px; padding: 6px 0 2px; }
+.mapping-curve { width: 100%; max-width: 260px; height: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; touch-action: none; }
+.mapping-frame { fill: none; stroke: var(--line); }
+.mapping-line { fill: none; stroke: var(--m-3d); stroke-width: 2; cursor: copy; }
+.mapping-point { fill: var(--surface); stroke: var(--m-control); stroke-width: 2; cursor: grab; outline: none; }
+.mapping-point:focus-visible { stroke: var(--focus); stroke-width: 3; }
+.mapping-now { fill: var(--focus); pointer-events: none; }
+.mapping-presets { display: flex; flex-wrap: wrap; gap: 4px; }
+.mapping-range { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.mapping-range input { width: 52px; font-family: var(--mono); font-size: 11px; padding: 1px 4px; min-height: 0; }
+.mapping-smooth { display: flex; gap: 6px; align-items: center; }
+.mapping-smooth output { font-family: var(--mono); min-width: 4em; }

@@ -24,3 +24,26 @@ describe('TD 값 → Blender 잇기', () => {
     expect(cleanRoutes('x')).toEqual([])
   })
 })
+
+describe('MAP-01/02 곡선·부드럽게·관찰 범위', () => {
+  it('곡선을 따라가고(범위 밖은 끝 구간 기울기로 늘림), 계단도 된다', async () => {
+    const { CURVE_PRESETS } = await import('./routes.ts')
+    const ease = r({ curve: CURVE_PRESETS.easeIn!.points })
+    expect(mapValue(ease, 0.5)).toBeCloseTo(0.3) // 0.15 * 2
+    expect(mapValue(ease, 1)).toBe(2)
+    expect(mapValue(ease, 1.2)).toBeCloseTo(2 + 0.2 / 0.2 * 0.5 * 2) // 마지막 구간 기울기 2.5
+    expect(mapValue(r({ curve: CURVE_PRESETS.steps!.points }), 0.5)).toBe(1)
+    expect(mapValue(r({ curve: CURVE_PRESETS.steps!.points }), 0.2)).toBe(0)
+  })
+  it('부드럽게: 따라가는 시간만큼 다가가고 0이면 바로', async () => {
+    const { smoothStep } = await import('./routes.ts')
+    expect(smoothStep(0, 1, 0.5, 0)).toBe(1)
+    expect(smoothStep(0, 1, 1, 1)).toBeCloseTo(1 - Math.exp(-1))
+    expect(smoothStep(null, 1, 1, 1)).toBe(1)
+  })
+  it('관찰 범위: 최소~최대, 하나뿐이면 없음', async () => {
+    const { ObservedRange } = await import('./routes.ts')
+    const o = new ObservedRange(); o.add(0.4); expect(o.get()).toBeNull()
+    o.add(0.1); o.add(null); o.add(0.9); expect(o.get()).toEqual({ min: 0.1, max: 0.9 })
+  })
+})
