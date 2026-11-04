@@ -140,10 +140,14 @@ body, .workstation { background: var(--bg); color: var(--text); }
 .td-versions li { display: flex; align-items: center; gap: 6px; padding: 2px 4px 2px 8px; border-left: 2px solid var(--m-event); font-size: 12px; }
 .td-time > p { margin: 0; font-size: 11px; }
 
-/* E4-RESULT-Q 2안 "몰입"(사용자 선택): 결과 화면은 그림이 창 전체, 도구는 그림 위에 겹쳐 있다가 가만히 있으면 사라짐 */
-.workstation[data-view=result] { position: relative; }
-.workstation[data-view=result] .workspace-toolbar { position: absolute; top: 0; left: 0; right: 44px; z-index: 30; border-bottom: 0; background: linear-gradient(rgba(7,9,13,.92), rgba(7,9,13,0)); }
-.workstation[data-view=result] .workspace-viewbar { position: absolute; top: 48px; left: 0; z-index: 30; border: 0; background: transparent; }
+/* E4-RESULT-Q 2안 "몰입"(사용자 선택): 결과 화면은 그림이 창 전체, 도구는 그림 위에 겹쳐 있다가 가만히 있으면 사라짐.
+   위 띠·보기 탭은 그림과 같은 칸에 차례로 쌓는다(고정 높이로 맞추면 Windows 글꼴·배율에서 띠가 두 줄이 될 때 탭과 겹침). */
+.workstation[data-view=result] { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.workstation[data-view=result] > .workspace-toolbar { grid-row: 1; grid-column: 1; z-index: 30; border-bottom: 0; background: linear-gradient(rgba(7,9,13,.92), rgba(7,9,13,.55)); }
+.workstation[data-view=result] > .workspace-viewbar { grid-row: 2; grid-column: 1; z-index: 30; border: 0; background: linear-gradient(rgba(7,9,13,.55), rgba(7,9,13,0)); }
+.workstation[data-view=result] > .mode-content { grid-row: 1 / 4; grid-column: 1; }
+.workstation[data-view=result] > .workspace-error { grid-row: 3; grid-column: 1; align-self: start; z-index: 31; }
+.workstation[data-view=result] > .manual-panel { grid-row: 4; grid-column: 1; }
 .workstation[data-view=result] :is(.workspace-toolbar, .workspace-viewbar) { pointer-events: none; }
 .workstation[data-view=result] :is(.workspace-toolbar, .workspace-viewbar) :is(button, a, input, label, select, nav, [role=status]) { pointer-events: auto; }
 .workstation[data-view=result][data-chrome=on] .stage-actions { opacity: 1; }

@@ -111,6 +111,11 @@ test('결과 화면 몰입(E4-RESULT-Q 2안): 가만히 있으면 도구가 사�
   await page.waitForTimeout(2600)
   await expect(main).toHaveAttribute('data-chrome', 'on')
   await expect(page.getByRole('button', { name: '도구 계속 보이기' })).toHaveAttribute('aria-pressed', 'true')
+  // 위 띠가 두 줄로 넘어가도(Windows 글꼴·배율) 보기 탭과 겹치지 않고, 그림은 맨 위부터 (Codex Windows 확인 관찰 2026-11-04)
+  await page.addStyleTag({ content: '.workspace-toolbar *{font-size:22px!important}' })
+  const box = await page.evaluate(() => { const q = (s: string) => (globalThis as unknown as { document: { querySelector(s: string): { getBoundingClientRect(): { top: number; bottom: number } } } }).document.querySelector(s).getBoundingClientRect(); return { header: q('.workspace-toolbar').bottom, tabs: q('.workspace-viewbar').top, stage: q('.result-stage').top } })
+  expect(box.tabs).toBeGreaterThanOrEqual(box.header - 0.5)
+  expect(box.stage).toBe(0)
   // 구조 화면에서는 숨기지 않는다
   await page.getByRole('button', { name: '도구 계속 보이기' }).click()
   await page.getByRole('button', { name: '구조', exact: true }).click()
