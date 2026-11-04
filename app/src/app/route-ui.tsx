@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from 'react'
-import { CURVE_PRESETS, newRouteId, type Route } from '../loop/routes.ts'
+import { CURVE_PRESETS, bundles, newRouteId, type Route } from '../loop/routes.ts'
 import { MAX_CURVE_POINTS, MAX_SMOOTH, applyCurve } from '../model/links.ts'
 import { editLinks, useLinks } from './links-doc.ts'
 import { MAX_LINK_ROUTES } from '../model/links.ts'
@@ -19,16 +19,6 @@ function blenderTargets() {
 
 type Target = ReturnType<typeof blenderTargets>[number]
 const defaultOut = (t: Target) => ({ outMin: String(t.value), outMax: String(t.value + (Math.abs(t.value) || 1)) })
-/** 잇기 목록을 묶음 단위로: 묶음 표시가 같은 것은 한 덩어리, 아니면 하나씩. */
-function bundles(routes: readonly Route[]): Route[][] {
-  const out: Route[][] = [], byGroup = new Map<string, Route[]>()
-  for (const r of routes) {
-    if (r.group === undefined) { out.push([r]); continue }
-    const g = byGroup.get(r.group)
-    if (g) g.push(r); else { const list = [r]; byGroup.set(r.group, list); out.push(list) }
-  }
-  return out
-}
 
 /**
  * COMBINE-01 ② TD CHOP → Blender 값(앱이 중계). 이 CHOP에서 새 잇기(하나 또는 여러 값을 묶어서)를 만들고,
@@ -119,7 +109,7 @@ const LINEAR: [number, number][] = [[0, 0], [1, 1]]
  * MAP-01 펼친 Mapping: 곡선(점 끌기·더블클릭으로 더하기/빼기·키보드), 빠른 모양, 범위 숫자, 부드럽게, 관찰한 범위로 맞추기.
  * 끌기 중에는 그림만 바뀌고 놓을 때 한 번 작품에 기록(실행 취소 1번).
  */
-function MappingEditor({ routes, onNote }: { routes: Route[]; onNote: (m: string) => void }) {
+export function MappingEditor({ routes, onNote }: { routes: Route[]; onNote: (m: string) => void }) {
   useSyncExternalStore(routeLiveStore.subscribe, routeLiveStore.version)
   const route = routes[0]!, many = routes.length > 1
   const live = routeLiveStore.get(route.id)

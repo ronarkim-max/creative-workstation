@@ -70,3 +70,14 @@ export class ObservedRange {
   add(v: number | null) { if (v !== null && Number.isFinite(v)) { if (v < this.lo) this.lo = v; if (v > this.hi) this.hi = v } }
   get(): { min: number; max: number } | null { return this.hi > this.lo ? { min: this.lo, max: this.hi } : null }
 }
+
+/** 잇기 목록을 묶음 단위로: 묶음 표시가 같은 것은 한 덩어리, 아니면 하나씩. */
+export function bundles(routes: readonly Route[]): Route[][] {
+  const out: Route[][] = [], byGroup = new Map<string, Route[]>()
+  for (const r of routes) {
+    if (r.group === undefined) { out.push([r]); continue }
+    const g = byGroup.get(r.group)
+    if (g) g.push(r); else { const list = [r]; byGroup.set(r.group, list); out.push(list) }
+  }
+  return out
+}

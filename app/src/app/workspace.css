@@ -405,3 +405,14 @@ html,body,#root { height:100%; overflow:hidden; }
 .editor-toolbar { display:flex; align-items:center; flex-wrap:wrap; border-bottom:1px solid var(--border); flex-shrink:0; }
 .editor-toolbar > .node-tools { order:0; flex:1 1 auto; border-bottom:0; }
 .editor-toolbar > .branch-tabs { order:1; margin-left:auto; }
+/* COMBINE-01 결합 보기: 잇기 선과 그 위의 작은 곡선 그림 */
+.combined-route-edge path,.react-flow__edge.combined-route-edge path{stroke:var(--m-control,#7fb2ff)!important;stroke-width:2.5}
+.react-flow__edge.combined-route-edge.off path,.combined-route-edge.off{opacity:.35}
+.react-flow__edge.combined-back-edge path{stroke:var(--m-image,#e0a050)!important;stroke-width:2;stroke-dasharray:6 5}
+.combined-route-label{position:absolute;pointer-events:all;display:flex;align-items:center;gap:2px;padding:2px 4px;background:#1b1d22;border:1px solid var(--m-control,#7fb2ff);border-radius:6px;color:var(--text);cursor:pointer;min-height:0!important}
+.combined-route-label.off{opacity:.45}
+.combined-route-label[aria-pressed="true"]{outline:2px solid var(--mock);}
+.combined-route-label small{font-size:10px}
+.mini-curve-frame{fill:none;stroke:#3a3e47}
+.mini-curve-line{fill:none;stroke:var(--m-control,#7fb2ff);stroke-width:1.6}
+.combined-side-note{display:block;margin:2px 0 6px}

@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { ReactFlow, Handle, Position, Controls, type Node, type NodeProps, type Edge, type ReactFlowInstance } from '@xyflow/react'
+import { ReactFlow, Handle, Position, Controls, BaseEdge, EdgeLabelRenderer, getBezierPath, type Node, type NodeProps, type Edge, type EdgeProps, type ReactFlowInstance } from '@xyflow/react'
 import { tearExternal, type ExternalItem } from '../loop/external-fragment.ts'
 import { branchFrom, editExternalValue, externalHistory } from './external-edits.ts'
-import { RoutePanel } from './route-ui.tsx'
+import { MappingEditor, RoutePanel } from './route-ui.tsx'
+import { useLinks } from './links-doc.ts'
+import { applyCurve } from '../model/links.ts'
+import { bundles, type Route } from '../loop/routes.ts'
 import type { TdPar } from '../loop/td-structure.ts'
 import { MAX_MOMENTS, structureStores, structureTabRequest, tdGraph, tdThumbStore, tdUpstream, tdVersionsStore, tdViewStore, type StructureSource, type TdOp } from '../loop/td-structure.ts'
 
@@ -194,7 +197,7 @@ export function TdStructureView({ source = 'td', onTear }: { source?: StructureS
 export function StructureArea({ ours, onTear }: { ours: ReactNode; onTear?: (item: ExternalItem) => string | null }) {
   const td = useSyncExternalStore(structureStores.td.subscribe, structureStores.td.get)
   const blender = useSyncExternalStore(structureStores.blender.subscribe, structureStores.blender.get)
-  const [tab, setTab] = useState<'ours' | StructureSource>('ours')
+  const [tab, setTab] = useState<'ours' | 'combined' | StructureSource>('ours')
   // 결과 화면의 "이 화면을 만드는 실제 구조 보기" 요청이 오면 그 탭으로
   const request = useSyncExternalStore(structureTabRequest.subscribe, structureTabRequest.get)
   const [seen, setSeen] = useState(0)
@@ -205,8 +208,105 @@ export function StructureArea({ ours, onTear }: { ours: ReactNode; onTear?: (ite
       <button aria-pressed={tab === 'ours'} onClick={() => setTab('ours')}>우리 구조</button>
       {td && <button aria-pressed={tab === 'td'} onClick={() => setTab('td')}>TouchDesigner 실제 구조</button>}
       {blender && <button aria-pressed={tab === 'blender'} onClick={() => setTab('blender')}>Blender 실제 구조</button>}
+      {td && blender && <button aria-pressed={tab === 'combined'} onClick={() => setTab('combined')}>결합 · TD ⇄ Blender</button>}
     </nav>
     <div className="structure-area-body" hidden={tab !== 'ours'}>{ours}</div>
-    {tab !== 'ours' && <div className="structure-area-body"><TdStructureView key={tab} source={tab} onTear={onTear} /></div>}
+    {tab === 'combined' && td && blender && <div className="structure-area-body"><CombinedView /></div>}
+    {(tab === 'td' || tab === 'blender') && <div className="structure-area-body"><TdStructureView key={tab} source={tab} onTear={onTear} /></div>}
   </div>
+}
+
+/** 잇기 선 위의 작은 곡선 그림(누르면 Mapping 편집기가 옆에 펼쳐짐). */
+function MiniCurve({ route }: { route: Route }) {
+  const pts = route.curve ?? [[0, 0], [1, 1]]
+  const d = Array.from({ length: 17 }, (_, i) => { const x = i / 16; return `${i ? 'L' : 'M'}${(2 + x * 32).toFixed(1)},${(22 - applyCurve(pts, x) * 20).toFixed(1)}` }).join(' ')
+  return <svg viewBox="0 0 36 24" width={36} height={24} aria-hidden="true"><rect x={2} y={2} width={32} height={20} className="mini-curve-frame" /><path d={d} className="mini-curve-line" /></svg>
+}
+
+type RouteEdgeData = { key: string; routes: Route[]; on: boolean; label: string; open: boolean; onOpen: (key: string) => void }
+type RouteEdgeT = Edge<RouteEdgeData, 'route'>
+function RouteEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data }: EdgeProps<RouteEdgeT>) {
+  const [path, lx, ly] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition })
+  return <>
+    <BaseEdge id={id} path={path} className={`combined-route-edge ${data?.on ? '' : 'off'}`} />
+    {data && <EdgeLabelRenderer>
+      <button className={`combined-route-label nodrag nopan ${data.on ? '' : 'off'}`} style={{ transform: `translate(-50%, -50%) translate(${lx}px, ${ly}px)` }}
+        aria-pressed={data.open} aria-label={`잇기 Mapping 펼치기: ${data.label}`} title={data.label} onClick={() => data.onOpen(data.key)}>
+        <MiniCurve route={data.routes[0]!} />{data.routes.length > 1 && <small>×{data.routes.length}</small>}
+      </button>
+    </EdgeLabelRenderer>}
+  </>
+}
+const combinedEdgeTypes = { route: RouteEdge }
+
+/**
+ * COMBINE-01 결합 보기: TD 실제 구조(왼쪽)와 Blender 실제 구조(오른쪽)를 한 화면에 놓고, 두 프로그램을 잇는 것을 선으로 그린다.
+ * TD CHOP → Blender 값(잇기, 묶음은 하나의 곡선 그림) · Blender 화면 → TD from_blender(켜져 있을 때 점선).
+ * 곡선 그림을 누르면 옆에 Mapping 편집기. 구조 자체(값·꽂기·복사본)는 각 실제 구조 탭에서.
+ */
+export function CombinedView() {
+  const td = useSyncExternalStore(structureStores.td.subscribe, structureStores.td.get)
+  const blender = useSyncExternalStore(structureStores.blender.subscribe, structureStores.blender.get)
+  const links = useLinks()
+  const container = useRef<HTMLDivElement>(null), [ready, setReady] = useState(false)
+  const flow = useRef<ReactFlowInstance<TdNode, Edge> | null>(null), userMoved = useRef(false)
+  const [open, setOpen] = useState<string | null>(null)
+  const [note, setNote] = useState('')
+  useEffect(() => {
+    const el = container.current; if (!el) return
+    const measure = () => { if (el.clientWidth > 0 && el.clientHeight > 0) { setReady(true); if (!userMoved.current) flow.current?.fitView({ padding: 0.08 }) } }
+    measure(); const observer = new ResizeObserver(measure); observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  const layout = useMemo(() => {
+    if (!td || !blender) return null
+    const a = tdGraph(td.structure), b = tdGraph(blender.structure)
+    const span = (ns: { x: number; y: number }[]) => ({ minX: Math.min(...ns.map((n) => n.x)), maxX: Math.max(...ns.map((n) => n.x)), midY: (Math.min(...ns.map((n) => n.y)) + Math.max(...ns.map((n) => n.y))) / 2 })
+    const sa = span(a.nodes), sb = span(b.nodes)
+    const dx = sa.maxX + 210 + 420 - sb.minX, dy = sa.midY - sb.midY
+    const nodes: TdNode[] = [
+      ...a.nodes.map((n) => ({ id: `td:${n.id}`, type: 'tdop' as const, position: { x: n.x, y: n.y }, data: { op: n.op, isRoot: n.isRoot, source: 'td' as const }, draggable: false, width: 210 })),
+      ...b.nodes.map((n) => ({ id: `bl:${n.id}`, type: 'tdop' as const, position: { x: n.x + dx, y: n.y + dy }, data: { op: n.op, isRoot: n.isRoot, source: 'blender' as const }, draggable: false, width: 210 })),
+    ]
+    const inner: Edge[] = [
+      ...a.edges.map((e) => ({ id: `td:${e.id}`, source: `td:${e.source}`, target: `td:${e.target}`, className: e.kind === 'ref' ? 'td-ref-edge' : '', animated: e.kind === 'ref' })),
+      ...b.edges.map((e) => ({ id: `bl:${e.id}`, source: `bl:${e.source}`, target: `bl:${e.target}`, className: e.kind === 'ref' ? 'td-ref-edge' : '', animated: e.kind === 'ref' })),
+    ]
+    const fromBlender = td.structure.ops.find((o) => o.name === 'from_blender')?.path
+    return { nodes, inner, tdPaths: new Set(a.nodes.map((n) => n.id)), blPaths: new Set(b.nodes.map((n) => n.id)), fromBlender, blRoot: blender.structure.root }
+  }, [td, blender])
+  if (!layout) return <section className="structure-view combined-view" aria-label="TD ⇄ Blender 결합"><p className="muted">TD와 Blender 구조를 둘 다 받으면 결합이 한 화면에 보여요.</p></section>
+  const groups = bundles(links.routes)
+  const keyOf = (list: Route[]) => list[0]!.group ?? list[0]!.id
+  const shown = groups.filter((list) => list.some((r) => layout.tdPaths.has(r.from.path) && layout.blPaths.has(r.to.path)))
+  const hidden = links.routes.filter((r) => !(layout.tdPaths.has(r.from.path) && layout.blPaths.has(r.to.path))).length
+  const routeEdges: Edge[] = shown.flatMap((list) => {
+    const key = keyOf(list), on = list.some((r) => r.on), head = list[0]!
+    const label = list.length > 1 ? `${head.from.chan} 묶음 ${list.length}개` : `${head.from.chan} → ${head.to.label}`
+    // 묶음은 선마다 그리되, 곡선 그림은 첫 선에만(같은 곡선을 공유)
+    return list.filter((r) => layout.tdPaths.has(r.from.path) && layout.blPaths.has(r.to.path)).map((r, i): Edge => ({
+      id: `route:${r.id}`, source: `td:${r.from.path}`, target: `bl:${r.to.path}`, type: i === 0 ? 'route' : undefined,
+      className: `combined-route-edge ${on ? '' : 'off'}`, data: i === 0 ? { key, routes: list, on, label, open: open === key, onOpen: (k: string) => setOpen(open === k ? null : k) } : undefined,
+    }))
+  })
+  const back: Edge[] = links.blenderToTd && layout.fromBlender && layout.blPaths.has(layout.blRoot)
+    ? [{ id: 'blender-to-td', source: `bl:${layout.blRoot}`, target: `td:${layout.fromBlender}`, className: 'combined-back-edge', animated: true, label: 'Blender 화면 → TD', labelBgStyle: { fill: '#151619' }, labelStyle: { fill: '#c9cdd6', fontSize: 11 } }]
+    : []
+  const openList = shown.find((list) => keyOf(list) === open) ?? groups.find((list) => keyOf(list) === open)
+  return <section className="structure-view combined-view" aria-label="TD ⇄ Blender 결합">
+    <div className="td-structure-row">
+      <div ref={container} className="structure-canvas" data-testid="combined-structure-canvas" data-route-edges={routeEdges.length} data-back-edge={back.length}>
+        {ready && <ReactFlow<TdNode, Edge> nodes={layout.nodes} edges={[...layout.inner, ...routeEdges, ...back]} nodeTypes={nodeTypes} edgeTypes={combinedEdgeTypes} fitView minZoom={0.05} maxZoom={2.5} colorMode="dark"
+          nodesDraggable={false} nodesConnectable={false} deleteKeyCode={null} onInit={(i) => { flow.current = i }} onMoveStart={(e) => { if (e) userMoved.current = true }}><Controls showInteractive={false} /></ReactFlow>}
+      </div>
+      {openList ? <div className="td-params" aria-label="잇기 Mapping">
+        <strong>{openList.length > 1 ? `${openList[0]!.from.chan} 묶음 ${openList.length}개` : `${openList[0]!.from.chan} → ${openList[0]!.to.label}`}</strong>
+        <small className="muted combined-side-note">{openList.some((r) => r.on) ? '켜짐' : '꺼짐'} · 켜기/끄기·지우기는 TD 구조 탭의 CHOP에서</small>
+        <MappingEditor key={keyOf(openList)} routes={openList} onNote={setNote} />
+        {note && <p aria-live="polite" className="muted">{note}</p>}
+        <button onClick={() => setOpen(null)}>닫기</button>
+      </div> : <div className="td-params muted">선 위의 곡선 그림을 누르면 그 잇기의 Mapping이 여기 펼쳐져요. TD CHOP에서 새 잇기를 만들려면 TD 구조 탭에서 CHOP을 고르세요.</div>}
+    </div>
+    <p className="structure-report">결합 · 왼쪽 TD, 오른쪽 Blender · 굵은 선=TD 값 → Blender 값(잇기 {links.routes.length}개{hidden ? `, 지금 구조에 없는 ${hidden}개는 안 그림` : ''}) · {links.blenderToTd ? (layout.fromBlender ? '점선=Blender 화면 → TD from_blender' : 'Blender 화면 → TD 켜짐이지만 TD 구조에 from_blender가 없어요') : 'Blender 화면 → TD 꺼짐'}</p>
+  </section>
 }

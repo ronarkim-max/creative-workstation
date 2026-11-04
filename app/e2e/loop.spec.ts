@@ -1429,3 +1429,61 @@ test('MAP 묶기: 한 TD 채널로 여러 Blender 값을 묶어 잇고(값마다
   await undoBtn.click()
   await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __watch: { channels: unknown[] }[] }).__watch.at(-1))).toEqual({ channels: [{ path: '/p/level', chan: 'chan1' }] })
 })
+
+test('MAP 결합 보기: TD와 Blender 구조를 한 화면에, 잇기는 두 프로그램 사이 선과 곡선 그림으로, Blender 화면 → TD는 점선으로 보이고, 곡선 그림을 누르면 Mapping이 펼쳐진다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __s?: (s: unknown) => void; __bs?: (s: unknown) => void; __v?: (v: unknown) => void; __sets: { value: number }[]; creativeConnections: unknown }
+    w.__sets = []
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startTdPicture: () => Promise.resolve({ status: 'listening', port: 7421 }), stopTdPicture: () => Promise.resolve({ status: 'stopped' }),
+      onTdFrame: () => () => undefined, onTdThumb: () => () => undefined,
+      onTdStructure: (cb: (s: unknown) => void) => { w.__s = cb; return () => undefined },
+      startBlenderPicture: () => Promise.resolve({ status: 'listening', port: 7422 }), stopBlenderPicture: () => Promise.resolve({ status: 'stopped' }),
+      onBlenderFrame: () => () => undefined,
+      onBlenderStructure: (cb: (s: unknown) => void) => { w.__bs = cb; return () => undefined },
+      tdWatch: () => Promise.resolve({ status: 'sent', count: 0 }),
+      onTdValues: (cb: (v: unknown) => void) => { w.__v = cb; return () => undefined },
+      blenderSet: (x: { value: number }) => { w.__sets.push(x); return Promise.resolve({ status: 'sent' }) },
+      blenderToTd: (x: { on: boolean }) => Promise.resolve({ on: x.on, sent: 0, dropped: 0 }),
+    })
+  })
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.evaluate(() => {
+    const w = globalThis as unknown as { __s: (s: unknown) => void; __bs: (s: unknown) => void }
+    w.__s({ v: 1, root: '/p/out', ops: [
+      { path: '/p/level', name: 'level', type: 'analyzeCHOP', family: 'CHOP', x: 0, y: 200, inputs: [], refs: [], pars: [], chans: ['chan1'] },
+      { path: '/p/look', name: 'look', type: 'noiseTOP', family: 'TOP', x: 0, y: 0, inputs: [], refs: ['/p/level'], pars: [] },
+      { path: '/p/cw/from_blender', name: 'from_blender', type: 'scriptTOP', family: 'TOP', x: 0, y: -200, inputs: [], refs: [], pars: [] },
+      { path: '/p/cw/combine', name: 'combine', type: 'compositeTOP', family: 'TOP', x: 220, y: 0, inputs: ['/p/look', '/p/cw/from_blender'], refs: [], pars: [] },
+      { path: '/p/out', name: 'out', type: 'nullTOP', family: 'TOP', x: 440, y: 0, inputs: ['/p/cw/combine'], refs: [], pars: [] }] })
+    w.__bs({ v: 1, root: '/Scene', ops: [{ path: '/Cube/Wave', name: 'Wave', type: 'WAVE', family: 'MOD', x: 0, y: 0, inputs: [], refs: [], pars: [{ name: 'height', label: 'Height', value: 0.5, mode: 'constant' }] }, { path: '/Scene', name: 'Scene', type: 'SCENE', family: 'COMP', x: 220, y: 0, inputs: ['/Cube/Wave'], refs: [], pars: [] }] })
+  })
+  const tabs = page.getByRole('navigation', { name: '구조 고르기' })
+  // 잇기 하나 만들기(TD 구조 탭의 CHOP에서)
+  await tabs.getByRole('button', { name: 'TouchDesigner 실제 구조' }).click()
+  await page.getByTestId('td-structure-canvas').locator('.react-flow__node', { hasText: 'level' }).click()
+  const panel = page.getByLabel('level 매개변수')
+  await panel.getByLabel('Blender 범위 시작').fill('0'); await panel.getByLabel('Blender 범위 끝').fill('2')
+  await panel.getByRole('button', { name: '잇기', exact: true }).click()
+  // 결합 탭: 두 구조가 한 화면에, 잇기 선 1개 + Blender → TD 점선 1개
+  await tabs.getByRole('button', { name: '결합 · TD ⇄ Blender' }).click()
+  const canvas = page.getByTestId('combined-structure-canvas')
+  await expect(canvas.locator('.react-flow__node')).toHaveCount(7)
+  await expect(canvas).toHaveAttribute('data-route-edges', '1')
+  await expect(canvas).toHaveAttribute('data-back-edge', '1')
+  await expect(canvas.locator('.react-flow__edge.combined-back-edge')).toHaveCount(1)
+  // 곡선 그림 누르기 → 옆에 Mapping, 모양 바꾸면 보내는 값에 반영, 실행 취소 1번
+  const label = canvas.getByRole('button', { name: /잇기 Mapping 펼치기: chan1 → Wave/ })
+  await label.click()
+  const side = page.getByLabel('잇기 Mapping')
+  await side.getByRole('button', { name: '천천히 시작' }).click()
+  await page.evaluate(() => (globalThis as unknown as { __v: (v: unknown) => void }).__v([0.5]))
+  await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __sets: { value: number }[] }).__sets.at(-1)?.value)).toBeCloseTo(0.3, 5)
+  await page.screenshot({ path: 'test-results/combined-view.png' })
+  await expect(page.getByRole('button', { name: '실행 취소' })).toHaveAttribute('title', /곡선 천천히 시작/)
+  await page.getByRole('button', { name: '실행 취소' }).click()
+  await expect(side.getByRole('slider', { name: /점/ })).toHaveCount(2)
+})
