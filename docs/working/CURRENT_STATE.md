@@ -1,5 +1,18 @@
 # CURRENT STATE — 반드시 유지하는 단일 상태 파일
 
+## 최신 — 2026-11-04 밤: 실제 소리 첫 조각 — Web Audio FM (C7) (Claude, 새 브랜치 `claude/loop-c`)
+- 브랜치: `claude/loop-b`(ec2e46d)는 Codex 수정용으로 그대로 두고(사용자 20:39 "수정은 Codex 사용량 돌아오면, 지금은 개발 계속"), 같은 커밋에서 `claude/loop-c`를 갈라 개발. Codex가 고치던 파일(병합·가져오기·붙이기·streamSignals)은 건드리지 않음.
+- 새 원칙(PR #49, CREATIVE_TECHNOLOGY_RESEARCH_PHILOSOPHY · OPEN_CREATIVE_SIMPLE_INTERACTION_PRINCIPLE) 반영 결정 기록:
+  1. 창작 행위: 소리 매체가 숫자로만 있던 것 → 실제로 들으며 구조·꽂은 움직임과 함께 바꾸기(매체 동등성).
+  2. 차용: FM 합성(J. Chowning, JAES 1973: fc, fm = fc × 비율, 깊이 = I × fm), 브라우저 표준 Web Audio API(Oscillator·Gain·DynamicsCompressor·Analyser). 설치·비용 없음.
+  3. 대안: 외부 DSP(Faust·Max) 연결은 지금 단계엔 과함 → 표준 API로 독립 구현.
+  4. 차용 그대로: FM 수식. 바꾼 것/ASSUMPTION: 변조파 비율은 노드에 'ratio'가 없으면 1, 실시간 변조 지수 = FM Index × (Mapper 조절 × 바람) × 꽂은 움직임.
+  5. 직접 편집: Carrier·FM Index 값, 연결, 꽂은 움직임이 그대로 소리를 바꿈. 소리 노드가 결과(Result) 소리 입력에 이어져 있을 때만 소리(구조에 없는 소리를 지어내지 않음) — 끊으면 조용해지고 이유 표시.
+  6. 안전: 처음엔 꺼짐(사람이 켤 때만), 음량 최대 0.5, 리미터, 값 바뀔 때 30ms 따라가기(딸깍 방지), 깊이 상한 8000Hz.
+- 화면: 결과 아래 "소리 켜기/끄기" + 음량. 켜면 위쪽에 실제 값(Carrier·변조 지수·분석기로 잰 실제 세기).
+- 한계: 목소리 하나(소리 노드 `node-audio-fm` 하나만), 노드 이름은 아직 "Audio FM (Mock)", 고른 것의 소리만 듣기는 아직. 실제 스피커로 사람이 듣는 확인은 사용자 몫(클라우드 시험은 분석기 세기로만 확인).
+- 검증: 단위 441(+3: 수식·안전 상한·결과 연결 없으면 조용+이유) · e2e 62(+1: 처음 꺼짐 → 켜기 → 분석기 세기 > 0 → 연결 끊기 → 조용·이유 → 실행 취소 → 다시 소리 → 끄기) · 화면 확인(`app/test-results/sound-on.png`).
+
 ## 최신 — 2026-11-04 저녁: TD로 보낼 것 고르기 + 여러 신호 (외부 연결 3단계) (Claude, `claude/loop-b`)
 - "꽂힌 것" 칸의 TD 내보내기에 "보낼 것" 고르기: 3D 물체 움직임 `/cw/motion`(기본, 예전 그대로) · 바람 `/cw/wind`(0~2, 1 = 보통) · 입자 빠르기 `/cw/particles`(0~16) · 소리 FM 세기 `/cw/fm`(0~16, 꽂았을 때만) · 멈칫 `/cw/hesitate`(0/1, 잡기의 멈칫 규칙과 같음: 바람 0.35 아래 0.15초 넘게). 고른 것만 초당 약 30번 한 번에(채널마다 한 통).
 - 데스크톱 `streamSignals`(새 IPC `cw:signals`): 채널마다 주소·범위 고정, 모르는 채널·범위 밖·빈 요청 거절, 127.0.0.1:7401만. TD 설치 스크립트: `/cw_probe` 안에 wind·particles·fm·hesitate Constant CHOP + 수신 콜백이 범위 안 값만 넣음.

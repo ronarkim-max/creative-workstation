@@ -4,6 +4,8 @@ import { deriveMock } from './view.ts'
 import { windAt, windShape } from '../loop/signal.ts'
 import type { TraceRecorder } from '../loop/trace.ts'
 import { isShape, listPlugs, plugFactor } from '../loop/fragment.ts'
+import { fmSettings } from '../loop/fm.ts'
+import type { FmVoice } from './audio-engine.ts'
 import { drawCube } from './cube.ts'
 import { emptySelection, particlePos, particlesInRect, pickParticle, pickShape, shapeLayout, type ObjectSelection } from '../loop/object.ts'
 
@@ -20,7 +22,7 @@ function sensorParams(project: Project): { seed: number; rate: number } {
  * 보이는 동안 최근 기록을 recorder에 남겨, 이미 지나간 순간도 잡을 수 있게 한다.
  * 실제 소스 미디어 재생이나 최종 실행 엔진이 아니다.
  */
-export function ResultStage({ project, active, revision = 0, startTime = 0, label = '결과 전용 화면', recorder, blank = false, external = false, selection, onPick, onShapeFactor, onSignals, onContextMenu, onDragOver, onDrop, onDragLeave, children }: {
+export function ResultStage({ project, active, revision = 0, startTime = 0, label = '결과 전용 화면', recorder, blank = false, external = false, selection, onPick, onShapeFactor, onSignals, voice, onContextMenu, onDragOver, onDrop, onDragLeave, children }: {
   project: Project
   /** 아직 아무것도 시작하지 않음: 아무것도 그리거나 기록하지 않는다. */
   blank?: boolean
@@ -38,6 +40,8 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
   recorder?: TraceRecorder
   /** 매 프레임 첫 3D 물체의 속도 배율(없으면 null). 외부 프로그램으로 내보낼 때 쓴다. */
   onShapeFactor?: (factor: number | null) => void
+  /** 실제 소리(C7): 켜져 있으면 매 프레임 FM 설정을 넣는다. */
+  voice?: FmVoice
   /** 3단계 내보내기: 매 프레임 결과 시계와 신호들(없는 것은 null). */
   onSignals?: (t: number, signals: { motion: number | null; wind: number; particles: number | null; fm: number | null }) => void
   onContextMenu?: (e: ReactMouseEvent) => void
@@ -51,8 +55,8 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
   const mock = useMemo(() => deriveMock(project), [project])
   const sensor = useMemo(() => sensorParams(project), [project])
   const sel = selection ?? emptySelection()
-  const live = useRef({ mock, sensor, shape: windShape(sensor.seed), revision, recorder, project, blank, sel, onShapeFactor, onSignals })
-  useEffect(() => { live.current = { mock, sensor, shape: windShape(sensor.seed), revision, recorder, project, blank, sel, onShapeFactor, onSignals } }, [mock, sensor, revision, recorder, project, blank, sel, onShapeFactor, onSignals])
+  const live = useRef({ mock, sensor, shape: windShape(sensor.seed), revision, recorder, project, blank, sel, onShapeFactor, onSignals, voice })
+  useEffect(() => { live.current = { mock, sensor, shape: windShape(sensor.seed), revision, recorder, project, blank, sel, onShapeFactor, onSignals, voice } }, [mock, sensor, revision, recorder, project, blank, sel, onShapeFactor, onSignals, voice])
   const drag = useRef<{ x0: number; y0: number; x1: number; y1: number; moved: boolean } | null>(null)
   const size = useRef({ width: 1, height: 1 })
   const redraw = useRef<() => void>(() => undefined)
@@ -128,15 +132,25 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
         el.dataset.wind = wind.toFixed(3)
         el.dataset.particleFactor = particleFactor.toFixed(3)
         // 소리에 꽂은 움직임: FM 세기 배율(실제 소리 출력은 아직 없음 → 숫자로 보여 줌)
-        const meter = audioMeter.current
+        // 소리: 꽂은 움직임 배율 + 실제 소리(켜져 있을 때). 실제로 나가는 세기는 소리 엔진의 분석기로 잰다.
+        const meter = audioMeter.current, v = live.current.voice
+        const audio = proj.composition.nodes['node-audio-fm'], plugged = !!audio && listPlugs(proj).some((x) => x.targetId === 'node-audio-fm')
+        const fmPlug = plugged ? plugFactor(proj, 'node-audio-fm', clock.current) : 1
+        const fm = fmSettings(proj, m.amount, wind, fmPlug)
+        v?.update(fm)
+        const sounding = v?.state === 'on'
         if (meter) {
-          const audio = proj.composition.nodes['node-audio-fm'], plugged = !!audio && listPlugs(proj).some((x) => x.targetId === 'node-audio-fm')
-          meter.hidden = !plugged
-          if (plugged) {
-            const f = plugFactor(proj, 'node-audio-fm', clock.current), index = audio!.params.find((x) => x.id === 'index')?.base ?? 0
-            meter.dataset.factor = f.toFixed(3)
-            meter.textContent = `소리 FM 세기 ${(index * f).toFixed(2)} (기본 ${index.toFixed(2)} × 꽂은 움직임 ${f.toFixed(2)}) · 실제 소리 출력 미연결`
-            meter.style.setProperty('--level', String(Math.min(1, (index * f) / 10)))
+          meter.hidden = !plugged && !sounding
+          if (plugged || sounding) {
+            const index = audio?.params.find((x) => x.id === 'index')?.base ?? 0, rms = v ? v.level() : 0
+            meter.dataset.factor = fmPlug.toFixed(3)
+            meter.dataset.audioState = sounding ? (fm.active ? 'sounding' : 'silent') : 'off'
+            meter.dataset.audioIndex = fm.index.toFixed(3)
+            meter.dataset.audioLevel = rms.toFixed(4)
+            meter.textContent = sounding
+              ? (fm.active ? `실제 소리 · Carrier ${fm.carrier.toFixed(0)}Hz · 변조 지수 ${fm.index.toFixed(2)}${plugged ? ` (꽂은 움직임 ×${fmPlug.toFixed(2)})` : ''} · 세기 ${(rms * 100).toFixed(1)}` : `소리 켜짐 · 조용함: ${fm.reason}`)
+              : `소리 FM 세기 ${(index * fmPlug).toFixed(2)} (기본 ${index.toFixed(2)} × 꽂은 움직임 ${fmPlug.toFixed(2)}) · 소리 켜기로 들어 보기`
+            meter.style.setProperty('--level', String(sounding ? Math.min(1, rms * 4) : Math.min(1, (index * fmPlug) / 10)))
           }
         }
         let first: number | null = null, count = 0
@@ -163,7 +177,7 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
     return () => { cancelAnimationFrame(raf); observer.disconnect() }
   }, [active])
   return <section className="result-stage" aria-label={label} tabIndex={0} data-view-canvas="true" data-manual-topic="결과" onContextMenu={onContextMenu} onDragOver={onDragOver} onDrop={onDrop ? (e) => onDrop(e, dropTarget(e)) : undefined} onDragLeave={onDragLeave}>
-    <div className="stage-picture"><canvas ref={canvas} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { drag.current = null }} data-blank={blank ? 'true' : undefined} data-selected={selection ? `${sel.particles.length}/${sel.shapes.length}` : undefined} className={onPick && !blank && !external ? 'pickable' : undefined} data-external={external ? 'true' : undefined} data-testid="clean-result-canvas" data-speed={mock.speed.toFixed(3)} data-count={mock.count} aria-label="시각 결과 미리보기" role="img" /><div ref={audioMeter as React.RefObject<HTMLDivElement>} className="audio-plug-meter" data-testid="audio-plug-meter" role="status" hidden />{!blank && !external && <small>MOCK 시각 미리보기 · 바람 신호 MOCK · 실제 오디오 출력 미연결</small>}{children}</div>
+    <div className="stage-picture"><canvas ref={canvas} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { drag.current = null }} data-blank={blank ? 'true' : undefined} data-selected={selection ? `${sel.particles.length}/${sel.shapes.length}` : undefined} className={onPick && !blank && !external ? 'pickable' : undefined} data-external={external ? 'true' : undefined} data-testid="clean-result-canvas" data-speed={mock.speed.toFixed(3)} data-count={mock.count} aria-label="시각 결과 미리보기" role="img" /><div ref={audioMeter as React.RefObject<HTMLDivElement>} className="audio-plug-meter" data-testid="audio-plug-meter" role="status" hidden />{!blank && !external && <small>MOCK 시각 미리보기 · 바람 신호 MOCK · 소리는 "소리 켜기"로 실제 출력(Web Audio FM)</small>}{children}</div>
   </section>
 }
 

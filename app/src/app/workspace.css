@@ -452,3 +452,4 @@ html,body,#root { height:100%; overflow:hidden; }
 .stream-channels legend{font-size:11px;color:#aab2bf;margin-bottom:2px}
 .stream-channels label{display:flex;align-items:center;gap:4px}
 .stream-channels code{font-size:10px;color:#8b94a3}
+.sound-toggle{display:inline-flex;align-items:center;gap:4px}.sound-toggle input[type=range]{width:80px}.sound-toggle small{color:#f0a0a0;font-size:11px}

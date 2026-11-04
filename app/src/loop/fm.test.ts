@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest'
+import { createSeedProject } from '../model/seed.ts'
+import { FM_NODE, MAX_DEPTH_HZ, fmReachesResult, fmSettings } from './fm.ts'
+
+describe('실제 소리: FM 설정(Chowning 1973)', () => {
+  it('변조 깊이 = 지수 × 변조파 주파수, 지수 = FM Index × 조절(Mapper × 바람) × 꽂은 움직임', () => {
+    const p = createSeedProject()
+    const s = fmSettings(p, 0.5, 1, 1)
+    expect(s.active).toBe(true)
+    expect(s.carrier).toBe(220); expect(s.ratio).toBe(1); expect(s.modFreq).toBe(220)
+    expect(s.index).toBeCloseTo(2.5 * 0.5)
+    expect(s.depth).toBeCloseTo(2.5 * 0.5 * 220)
+    expect(fmSettings(p, 0.5, 1, 2).index).toBeCloseTo(2.5)
+    expect(fmSettings(p, 0, 1, 1).index).toBe(0) // 조절이 없으면 순수한 반송파(사인)
+  })
+  it('깊이는 안전 상한, 이상한 입력은 0으로', () => {
+    const p = createSeedProject()
+    p.composition.nodes[FM_NODE]!.params.find((x) => x.id === 'carrier')!.base = 2000
+    p.composition.nodes[FM_NODE]!.params.find((x) => x.id === 'index')!.base = 10
+    expect(fmSettings(p, 1, 2, 16).depth).toBe(MAX_DEPTH_HZ)
+    expect(fmSettings(p, 1, Number.NaN, 1).index).toBe(0)
+  })
+  it('결과에 이어져 있지 않거나 소리 노드가 없으면 소리를 내지 않고 이유를 준다', () => {
+    const p = createSeedProject()
+    expect(fmReachesResult(p)).toBe(true)
+    delete p.composition.edges['edge-audio-result']
+    expect(fmSettings(p, 0.5, 1, 1)).toMatchObject({ active: false, reason: expect.stringContaining('이어져 있지 않아요') })
+    delete p.composition.nodes[FM_NODE]
+    expect(fmSettings(p, 0.5, 1, 1)).toMatchObject({ active: false, reason: expect.stringContaining('없어요') })
+  })
+})

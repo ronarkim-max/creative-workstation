@@ -1714,7 +1714,7 @@ test('입자·소리에 꽂기: 라이브러리 우클릭으로 입자 빠르기
   await item.click({ button: 'right' })
   await page.getByRole('menuitem', { name: /소리에 꽂기 · Audio FM/ }).click()
   await expect(meter).toBeVisible()
-  await expect(meter).toContainText('실제 소리 출력 미연결')
+  await expect(meter).toContainText('소리 켜기로 들어 보기')
   await expect(meter).toContainText('소리 FM 세기')
   await page.screenshot({ path: 'test-results/plug-sound-particles.png' })
   // 실행 취소 1번 = 소리 꽂기만 빠짐, 2번 = 입자도
@@ -1873,4 +1873,31 @@ test('3단계 여러 신호 보내기: 보낼 것을 고르면(바람·입자·�
   expect(new Set(sig.map((v) => v.wind)).size).toBeGreaterThan(1) // 바람이 실제로 변함
   expect(await page.evaluate(() => (globalThis as unknown as { __motion: number[] }).__motion.length)).toBe(0) // 움직임 채널은 안 고름
   await page.screenshot({ path: 'test-results/stream-channels.png' })
+})
+
+test('실제 소리(C7): 처음엔 꺼져 있고, "소리 켜기"를 누르면 Web Audio FM으로 실제 소리가 나며(분석기로 잰 세기 > 0), 소리 노드를 결과에서 끊으면 조용해지고 이유를 보이며, 끄면 멈춘다', async ({ page }) => {
+  await page.goto('/?start=example')
+  const stage = page.getByRole('region', { name: '결과 전용 화면' }), meter = page.getByTestId('audio-plug-meter')
+  await expect(meter).toBeHidden() // 처음엔 꺼짐
+  await stage.hover()
+  await page.getByRole('button', { name: '소리 켜기' }).click()
+  await expect(page.getByRole('button', { name: '소리 끄기' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(meter).toHaveAttribute('data-audio-state', 'sounding')
+  await expect(meter).toContainText('실제 소리 · Carrier 220Hz')
+  await expect.poll(async () => Number(await meter.getAttribute('data-audio-level')), { timeout: 5000 }).toBeGreaterThan(0.001)
+  await page.screenshot({ path: 'test-results/sound-on.png' })
+  // 구조에서 소리 → 결과 연결을 끊으면 조용해짐(구조에 없는 소리를 지어내지 않음)
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByText('연결 편집 · 키보드 대안').click()
+  await page.getByRole('button', { name: 'edge-audio-result 연결 해제' }).click()
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await expect(meter).toHaveAttribute('data-audio-state', 'silent')
+  await expect(meter).toContainText('결과(Result)의 소리 입력에 이어져 있지 않아요')
+  await expect.poll(async () => Number(await meter.getAttribute('data-audio-level')), { timeout: 5000 }).toBeLessThan(0.001)
+  // 실행 취소 → 다시 소리
+  await page.keyboard.press('Control+z')
+  await expect(meter).toHaveAttribute('data-audio-state', 'sounding')
+  await stage.hover()
+  await page.getByRole('button', { name: '소리 끄기' }).click()
+  await expect(meter).toBeHidden()
 })
