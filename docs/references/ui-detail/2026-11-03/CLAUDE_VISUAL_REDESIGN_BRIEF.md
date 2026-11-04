@@ -1,5 +1,7 @@
 # Claude Code 인계 — Creative Workstation 전면 시각 리디자인
 
+> **필독 — 2026-11-04 완전 인계 정본:** [VISUAL_REDESIGN_MASTER_RECORD_20261104.md](./VISUAL_REDESIGN_MASTER_RECORD_20261104.md) · [USER 이미지 22장 개별 해석 지도](./REFERENCE_ATLAS_22_20261104.md). **이 실행 브리프만 읽고 바로 디자인하지 말 것**. 사용자 승인/미승인/불채택 이력·모든 컴포넌트·출처·현 코드 미비점·검증 기준은 마스터에 상세 기록했다.
+
 > 상태: **USER REQUEST / EXECUTION BRIEF**. 사용자는 이미지 생성 AI가 만든 유사한 정적 대시보드 시안들을 불채택했고, **레퍼런스와 가이드를 Claude에게 맡겨 실제 앱 디자인을 진행**하길 요청했다. 특정 시각 스타일은 아직 확정하지 않았다.
 >
 > **핵심:** 현재 Result/Structure/Inspector의 배치·기능 시스템은 유지하되 **프로그램의 시각 디자인 전체를 처음부터 다시 설계**한다. 기능에 관한 최신 승인 내용을 임의 변경하지 않는다. "기존 디자인 개선"이 아니라 "기존 시스템 위의 전면 Visual Redesign"이다.
