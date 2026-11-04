@@ -157,3 +157,18 @@ body, .workstation { background: var(--bg); color: var(--text); }
 @media (prefers-reduced-motion: reduce) { .workstation[data-view=result] :is(.workspace-toolbar, .workspace-viewbar, .manual-panel, .stage-actions, .td-filmstrip, .td-picture-status, .picture-switch) { transition: none; } }
 .workspace-toolbar .keep-tools { order: 1; font-size: 11px; padding: 2px 8px; min-height: 0; height: 24px; color: var(--muted); }
 .workspace-toolbar .keep-tools[aria-pressed="true"] { color: var(--text); border-color: var(--focus); }
+
+/* COMBINE-01 ② TD → Blender 잇기: 제어 색(CHOP) → 3D 색(Blender) */
+.td-route { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
+.td-route summary { cursor: pointer; color: var(--text); }
+.td-route-form { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.td-route-form label { display: flex; gap: 6px; align-items: center; font-size: 11px; }
+.td-route-form select { max-width: 100%; font-size: 11px; }
+.td-route-range { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 11px; }
+.td-route-range input { width: 52px; font-family: var(--mono); font-size: 11px; padding: 1px 4px; min-height: 0; }
+.td-routes { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.td-routes li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 3px 6px; border-left: 2px solid var(--m-control); border-image: linear-gradient(var(--m-control), var(--m-3d)) 1; font-size: 11px; }
+.td-routes li[data-on="false"] { opacity: .55; }
+.td-route-flow { font-family: var(--mono); width: 100%; }
+.td-route-flow b { color: var(--text); font-weight: 600; }
+.td-routes button { font-size: 11px; padding: 1px 6px; min-height: 0; }

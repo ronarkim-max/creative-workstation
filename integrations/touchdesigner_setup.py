@@ -284,6 +284,8 @@ def _read_commands():
             _optional("quality", _apply_quality, command["quality"])
         if isinstance(command, dict) and command.get("v") == 1 and isinstance(command.get("set"), dict):
             _optional("value edit", _apply_set, command["set"])
+        if isinstance(command, dict) and command.get("v") == 1 and isinstance(command.get("watch"), list):
+            _optional("watch", _apply_watch, command["watch"])
         if isinstance(command, dict) and command.get("v") == 1 and isinstance(command.get("plug"), dict):
             _optional("plug", _apply_plug, command["plug"])
         if isinstance(command, dict) and command.get("v") == 1 and "unplug" in command:
@@ -554,6 +556,32 @@ def _apply_unbranch(vid):
         view.par.top = op("out_picture").path
     comp.destroy()
 
+# COMBINE-01 (TD values -> Blender, through the app): the app asks to watch up to 8 CHOP channels from the latest
+# snapshot; their current values go out every frame ('CWV1' + length + {"v":1,"values":[...]}), null when missing.
+# Read only: nothing in TD changes.
+_watch = []
+
+def _apply_watch(items):
+    global _watch
+    chosen = []
+    for item in items[:8]:
+        if not isinstance(item, dict):
+            continue
+        path, name = item.get("path"), item.get("chan")
+        if path in _snapshot_paths and isinstance(name, str) and 1 <= len(name) <= 64:
+            chosen.append((path, name))
+    _watch = chosen
+
+def _watch_message():
+    values = []
+    for path, name in _watch:
+        source = op(path)
+        channel = source.chan(name) if source is not None and getattr(source, "family", "") == "CHOP" else None
+        value = float(channel.eval()) if channel is not None else None
+        values.append(value if value is None or math.isfinite(value) else None)
+    body = json.dumps({"v": 1, "values": values}, separators=(",", ":")).encode("utf-8")
+    return b"CWV1" + struct.pack(">I", len(body)) + body
+
 # Picture quality chosen in the app: only our sender and our out_small change.
 _QUALITY = {"low": (320, 180, 15, 0.6), "mid": (640, 360, 30, 0.75), "high": (1280, 720, 30, 0.85)}
 
@@ -618,9 +646,14 @@ def _snapshot(root):
             target = o.parent().op(str(_par_value(source))) if source is not None else None
             if target is not None and target not in refs and len(refs) < 32:
                 refs.append(target)
-        ops.append({"path": o.path, "name": o.name[:128], "type": o.OPType, "family": o.family,
-                    "x": float(o.nodeX), "y": float(o.nodeY),
-                    "inputs": [i.path for i in inputs], "refs": [r.path for r in refs], "pars": pars})
+        entry = {"path": o.path, "name": o.name[:128], "type": o.OPType, "family": o.family,
+                 "x": float(o.nodeX), "y": float(o.nodeY),
+                 "inputs": [i.path for i in inputs], "refs": [r.path for r in refs], "pars": pars}
+        if o.family == "CHOP":
+            names = _optional("channel names", lambda: [c.name[:64] for c in o.chans()[:32]])
+            if names is not None:
+                entry["chans"] = names  # COMBINE-01: which values the app can route to Blender
+        ops.append(entry)
         queue.extend(inputs)
         queue.extend(refs)
     return {"v": 1, "root": root.path, "ops": ops}
@@ -652,6 +685,7 @@ def _drop():
     _last_structure = None  # a new connection gets the structure again
     _thumb_waiting = None
     _inbuf = bytearray()
+    _watch.clear()  # a new connection asks again
 
 def _connect():
     global _s, _next_try
@@ -687,6 +721,13 @@ def onFrameEnd(frame=None):
             _pending = _pending[sent:]
             if _pending:
                 return  # app is slow: skip this frame rather than pile up
+        if _watch:
+            message = _optional("watch", _watch_message)
+            if message is not None:
+                sent = _s.send(message)
+                _pending = message[sent:]
+                if _pending:
+                    return
         now = time.monotonic()
         if now >= _next_structure:
             _next_structure = now + 1.0

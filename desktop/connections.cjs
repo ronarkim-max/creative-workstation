@@ -428,7 +428,9 @@ const PICTURE = Object.freeze({
   // Our side -> the program (same connection): a small JSON command. Only 'view' exists so far.
   commandMagic: Buffer.from('CWC1', 'ascii'), commandMax: 262144,
   // COMBINE-01: our side -> TD, Blender's picture for TD's own from_blender Script TOP (same layout as CWR1).
-  blenderToTdMagic: Buffer.from('CWB1', 'ascii'), // the program refuses bigger ones too
+  blenderToTdMagic: Buffer.from('CWB1', 'ascii'),
+  // COMBINE-01: TD -> our side, current values of the CHOP channels the app asked to watch.
+  valuesMagic: Buffer.from('CWV1', 'ascii'), // the program refuses bigger ones too
 });
 const isJpeg = (b) => b.length >= 5 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff && b[b.length - 2] === 0xff && b[b.length - 1] === 0xd9;
 const TD_PATH = /^\/[\w./-]*$/;
@@ -449,7 +451,8 @@ function validateTdStructure(input) {
   if (input.v !== 1) throw new TypeError('TD structure version must be 1');
   const root = path(input.root, 'root');
   const ops = list(input.ops, STRUCTURE_LIMITS.ops, 'ops').map((o, i) => {
-    exactKeys(o, ['path', 'name', 'type', 'family', 'x', 'y', 'inputs', 'refs', 'pars'], `op ${i}`);
+    const opKeys = ['path', 'name', 'type', 'family', 'x', 'y', 'inputs', 'refs', 'pars'];
+    exactKeys(o, Object.hasOwn(o ?? {}, 'chans') ? [...opKeys, 'chans'] : opKeys, `op ${i}`);
     if (!TD_FAMILIES.has(o.family)) throw new TypeError(`op ${i} has an unknown family`);
     if (!isFiniteNumber(o.x) || !isFiniteNumber(o.y)) throw new TypeError(`op ${i} position must be finite`);
     return {
@@ -469,14 +472,20 @@ function validateTdStructure(input) {
       }),
     };
   });
+  // COMBINE-01: CHOP channel names (optional, CHOP only, at most 32 names of 1-64 printable characters)
+  input.ops.forEach((o, i) => {
+    if (!Object.hasOwn(o, 'chans')) return;
+    if (o.family !== 'CHOP') throw new TypeError(`op ${i} has channels but is not a CHOP`);
+    ops[i].chans = list(o.chans, 32, `op ${i} chans`).map((c) => str(c, 64, `op ${i} channel`, /^[^\u0000-\u001f]+$/));
+  });
   if (new Set(ops.map((o) => o.path)).size !== ops.length) throw new TypeError('TD structure repeats an op path');
   return { v: 1, root, ops };
 }
 
 class FrameParser {
   /** onRaw is only set for a source that may send raw frames (Blender); otherwise CWR1 is malformed. */
-  constructor(onFrame, onStructure = () => {}, onThumb = () => {}, onRaw = null) {
-    this.onFrame = onFrame; this.onStructure = onStructure; this.onThumb = onThumb; this.onRaw = onRaw;
+  constructor(onFrame, onStructure = () => {}, onThumb = () => {}, onRaw = null, onValues = null) {
+    this.onFrame = onFrame; this.onStructure = onStructure; this.onThumb = onThumb; this.onRaw = onRaw; this.onValues = onValues;
     this.buf = Buffer.alloc(0);
     this.waiting = []; this.waitingBytes = 0; this.need = 0; // chunks held until a whole message is in
   }
@@ -493,9 +502,10 @@ class FrameParser {
       const magic = this.buf.subarray(0, 4);
       const isFrame = magic.equals(PICTURE.magic), isStructure = magic.equals(PICTURE.structureMagic), isThumb = magic.equals(PICTURE.thumbMagic);
       const isRaw = this.onRaw !== null && magic.equals(PICTURE.rawMagic);
-      if (!isFrame && !isStructure && !isThumb && !isRaw) return false;
+      const isValues = this.onValues !== null && magic.equals(PICTURE.valuesMagic);
+      if (!isFrame && !isStructure && !isThumb && !isRaw && !isValues) return false;
       const len = this.buf.readUInt32BE(4);
-      const max = isFrame ? PICTURE.maxFrameBytes : isThumb ? PICTURE.maxThumbBytes : isRaw ? 4 + PICTURE.rawMax * PICTURE.rawMax * 4 : PICTURE.maxStructureBytes;
+      const max = isFrame ? PICTURE.maxFrameBytes : isThumb ? PICTURE.maxThumbBytes : isRaw ? 4 + PICTURE.rawMax * PICTURE.rawMax * 4 : isValues ? 4096 : PICTURE.maxStructureBytes;
       if (len < 4 || len > max) return false;
       if (isRaw) {
         // Check the declared size as soon as the header is in, before buffering megabytes.
@@ -504,7 +514,13 @@ class FrameParser {
       }
       if (this.buf.length < 8 + len) { this.need = 8 + len; return true; }
       const body = this.buf.subarray(8, 8 + len);
-      if (isRaw) {
+      if (isValues) {
+        let v;
+        try { v = JSON.parse(body.toString('utf8')); } catch { return false; }
+        if (!v || typeof v !== 'object' || v.v !== 1 || Object.keys(v).length !== 2 || !Array.isArray(v.values) || v.values.length > 8
+          || !v.values.every((x) => x === null || isFiniteNumber(x))) return false;
+        this.onValues(v.values);
+      } else if (isRaw) {
         this.onRaw({ width: body.readUInt16BE(0), height: body.readUInt16BE(2), rgba: Buffer.from(body.subarray(4)) });
       } else if (isFrame) {
         // JPEG start (FF D8 FF) and end (FF D9) markers: cheap sanity check, the renderer does the real decode.
@@ -553,14 +569,14 @@ function makePictureServer(port, label) {
     client.write(Buffer.concat([head, body]));
     return 'sent';
   };
-  const start = ({ onFrame = () => {}, onState = () => {}, onStructure = () => {}, onThumb = () => {}, onRaw = null } = {}) => {
+  const start = ({ onFrame = () => {}, onState = () => {}, onStructure = () => {}, onThumb = () => {}, onRaw = null, onValues = null } = {}) => {
     if (server) return Promise.resolve({ status: 'already-listening', port });
     const srv = net.createServer((socket) => {
       if (socket.remoteAddress !== LOOPBACK && socket.remoteAddress !== `::ffff:${LOOPBACK}`) { socket.destroy(); return; }
       if (client) client.destroy();
       client = socket;
       onState('connected');
-      const parser = new FrameParser(onFrame, onStructure, onThumb, onRaw);
+      const parser = new FrameParser(onFrame, onStructure, onThumb, onRaw, onValues);
       socket.on('data', (chunk) => { if (!parser.push(chunk)) socket.destroy(); });
       socket.on('error', () => socket.destroy());
       socket.on('close', () => { if (client === socket) { client = null; onState('waiting'); } });
@@ -661,8 +677,20 @@ function tdQuality(input) {
   return { status: tdPicture.command({ v: 1, quality: input.level }) ? 'sent' : 'not-connected', level: input.level };
 }
 /** Listen on 127.0.0.1:7421 for TD. onFrame(Buffer jpeg), onState('connected'|'waiting'), onStructure(snapshot), onThumb({path,jpeg}). */
-function startTdPicture(onFrame, onState = () => {}, onStructure = () => {}, onThumb = () => {}) {
-  return tdPicture.start({ onFrame, onState, onStructure, onThumb });
+function startTdPicture(onFrame, onState = () => {}, onStructure = () => {}, onThumb = () => {}, onValues = () => {}) {
+  return tdPicture.start({ onFrame, onState, onStructure, onThumb, onValues });
+}
+/** COMBINE-01: ask TD to send the current values of up to 8 CHOP channels (paths from its latest snapshot) every frame. */
+function tdWatch(input) {
+  exactKeys(input, ['channels'], 'TD watch');
+  if (!Array.isArray(input.channels) || input.channels.length > 8) throw new RangeError('at most 8 channels');
+  const channels = input.channels.map((c, i) => {
+    exactKeys(c, ['path', 'chan'], `channel ${i}`);
+    if (typeof c.path !== 'string' || c.path.length > STRUCTURE_LIMITS.path || !TD_PATH.test(c.path)) throw new TypeError('path must be a TD path');
+    if (typeof c.chan !== 'string' || c.chan.length < 1 || c.chan.length > 64 || /[\u0000-\u001f]/.test(c.chan)) throw new TypeError('chan must be a channel name');
+    return { path: c.path, chan: c.chan };
+  });
+  return { status: tdPicture.command({ v: 1, watch: channels }) ? 'sent' : 'not-connected', count: channels.length };
 }
 const stopTdPicture = () => tdPicture.stop();
 
@@ -743,7 +771,7 @@ function blenderSet(input) {
 module.exports = {
   askLocalAI, sendOsc, streamMotion, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
-  startTdPicture, stopTdPicture, tdView, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd, FrameParser, PICTURE, validateTdStructure,
+  startTdPicture, stopTdPicture, tdWatch, tdView, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd, FrameParser, PICTURE, validateTdStructure,
 };
 
 if (require.main === module) {

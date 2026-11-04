@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest'
+import { cleanRoutes, mapValue, watchList, type Route } from './routes.ts'
+
+const r = (over: Partial<Route> = {}): Route => ({ id: 'r1', from: { path: '/p/level', chan: 'chan1' }, to: { path: '/Cube/Wave', par: 'height', label: 'Height' }, inMin: 0, inMax: 1, outMin: 0, outMax: 2, round: false, on: true, ...over })
+describe('TD 값 → Blender 잇기', () => {
+  it('범위를 바꾸고(밖도 자르지 않음), 정수 대상은 반올림', () => {
+    expect(mapValue(r(), 0.25)).toBe(0.5)
+    expect(mapValue(r(), 1.5)).toBe(3)
+    expect(mapValue(r({ outMin: 1, outMax: 4, round: true }), 0.5)).toBe(3) // 2.5 → 3
+    expect(mapValue(r({ inMin: 1, inMax: 0 }), 0.25)).toBe(1.5) // 거꾸로 범위
+    expect(mapValue(r(), Number.NaN)).toBeNull()
+    expect(mapValue(r({ inMax: 0 }), 0.5)).toBeNull()
+  })
+  it('지켜볼 채널: 켜진 것만, 같은 채널 한 번, 최대 8', () => {
+    const list = [r(), r({ id: 'r2', to: { path: '/Cube', par: 'cw_amount', label: 'cw' } }), r({ id: 'r3', on: false, from: { path: '/p/x', chan: 'tx' } }), ...Array.from({ length: 10 }, (_, i) => r({ id: `k${i}`, from: { path: `/p/n${i}`, chan: 'c' } }))]
+    const w = watchList(list)
+    expect(w[0]).toEqual({ path: '/p/level', chan: 'chan1' })
+    expect(w.some((c) => c.path === '/p/x')).toBe(false)
+    expect(w).toHaveLength(8)
+  })
+  it('저장본이 손상·조작되면 그 항목만 버린다', () => {
+    const ok = r()
+    expect(cleanRoutes([ok, { ...ok, id: 'x', to: { ...ok.to, par: 'a b' } }, { ...ok, id: 'y', inMax: 0 }, { ...ok, id: 'z', from: { path: 'nope', chan: 'c' } }, 7, null])).toEqual([ok])
+    expect(cleanRoutes('x')).toEqual([])
+  })
+})

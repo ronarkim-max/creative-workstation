@@ -14,6 +14,7 @@ import { TdFilmstrip } from './td-filmstrip.tsx'
 import { useAutoHide, useKeepChrome } from './auto-hide.ts'
 import { PictureMixControl } from './picture-mix-ui.tsx'
 import { blenderToTdStore } from '../loop/combine.ts'
+import { useRouteRunner } from './route-runner.ts'
 import { layerStyles, mainPicture, readMix, writeMix, type PictureMix } from '../loop/picture-mix.ts'
 import { externalHistory, makeUnifiedUndo, plugExternal } from './external-edits.ts'
 import { structureStores, structureTabRequest } from '../loop/td-structure.ts'
@@ -252,6 +253,7 @@ function WorkspaceApp() {
   }, [store, workspace, selected, view, started, unified])
   const shownView: View = started ? view : 'result'
   const [keepChrome, setKeepChrome] = useKeepChrome()
+  useRouteRunner() // COMBINE-01 ②: TD 값 → Blender 중계
   // COMBINE-01: 기억한 'Blender 화면을 TD 안으로' 설정을 데스크톱에 알림(패널이 닫혀 있어도, 앱을 켤 때·바꿀 때마다)
   useEffect(() => { const push = () => { void window.creativeConnections?.blenderToTd?.({ on: blenderToTdStore.get() }).catch(() => undefined) }; push(); return blenderToTdStore.subscribe(push) }, [])
   const chromeShown = useAutoHide(shownView === 'result' && !keepChrome, libraryOpen || !!stageMenu || selectionSize(objSel) > 0 || !!previewItem || startOpen || !started || sideBySide || !!error)

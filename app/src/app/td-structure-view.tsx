@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactN
 import { ReactFlow, Handle, Position, Controls, type Node, type NodeProps, type Edge, type ReactFlowInstance } from '@xyflow/react'
 import { tearExternal, type ExternalItem } from '../loop/external-fragment.ts'
 import { branchFrom, editExternalValue, externalHistory } from './external-edits.ts'
+import { RoutePanel } from './route-ui.tsx'
 import type { TdPar } from '../loop/td-structure.ts'
 import { MAX_MOMENTS, structureStores, structureTabRequest, tdGraph, tdThumbStore, tdUpstream, tdVersionsStore, tdViewStore, type StructureSource, type TdOp } from '../loop/td-structure.ts'
 
@@ -165,6 +166,7 @@ export function TdStructureView({ source = 'td', onTear }: { source?: StructureS
         ? <p className="muted">{op.path === snap.structure.root ? '지금 결과 화면에 보이는 원래 결과예요.' : '지금 결과 화면에 이 단계가 보여요.'}</p>
         : <button onClick={() => tdViewStore.set(op.path === snap.structure.root ? null : op.path)}>{op.path === snap.structure.root ? '결과 화면을 원래 결과로' : '결과 화면에서 이 단계 보기'}</button>)}
       {viewing && viewing !== op.path && canView && <button onClick={() => tdViewStore.set(null)}>원래 결과로 돌아가기</button>}
+      {source === 'td' && op.family === 'CHOP' && window.creativeConnections?.tdWatch && window.creativeConnections?.blenderSet && <RoutePanel key={op.path} op={op} />}
       {onTear && <details className="td-tear" open>
         <summary>뜯기 · 이 단계를 라이브러리로</summary>
         {[...related].filter((p) => p !== op.path).length > 0 && <p className="muted">함께 넣을 위쪽 단계(고르지 않으면 이 단계만, 바깥과 이어지던 자리는 기억해요):</p>}

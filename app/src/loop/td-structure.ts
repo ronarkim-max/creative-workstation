@@ -6,7 +6,7 @@
  * 우리 쪽에서 TD에 무엇도 쓰지 않는다.
  */
 export interface TdPar { name: string; label: string; value: string | number | boolean; mode: 'constant' | 'expression' | 'export' | 'bind'; expr?: string }
-export interface TdOp { path: string; name: string; type: string; family: string; x: number; y: number; inputs: string[]; refs: string[]; pars: TdPar[] }
+export interface TdOp { path: string; name: string; type: string; family: string; x: number; y: number; inputs: string[]; refs: string[]; pars: TdPar[]; /** CHOP 채널 이름(COMBINE-01, 있을 때만) */ chans?: string[] }
 /** TD 스냅숏과 Blender 스냅숏이 같은 모양(Blender: family OBJ·MOD·COMP). */
 export interface TdStructure { v: 1; root: string; ops: TdOp[] }
 

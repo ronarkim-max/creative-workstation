@@ -88,3 +88,5 @@ blender --factory-startup --python integrations/blender_bridge.py
 **Blender 꽂기(A4)**: 라이브러리 Blender 조각의 "꽂기"에서 장면 물체를 고르면 그림 연결(7422)로 `CWC1 {"v":1,"plug":{id,target,root,ops}}`. 브리지는 `CW_Plugged` 컬렉션에 target과 모양 데이터를 같이 쓰는 새 물체를 만들고(`cw_plug_id` 표시) 조각의 모디파이어를 순서대로 다시 만든다. 원래 물체는 바꾸지 않는다. `{"v":1,"unplug":id}`는 그 새 물체만 지운다.
 
 **Blender 여기서부터 다시(A5)**: `CWC1 {"v":1,"branch":{id,root,ops}}`(앱이 기록한 한 순간) → 그 순간의 물체를 `CW_Versions/v_<id>`에 복사해 그 순간 값만 넣고 원래 오른쪽에 나란히 둔다(`cw_version_id` 표시). `{"v":1,"unbranch":id}`는 그 복사본과 컬렉션만 지운다. 스냅숏 벡터 값은 유효숫자 6자리.
+
+**TD 값 → Blender(COMBINE-01 ②)**: 앱 TD 구조 화면에서 CHOP의 "Blender로 잇기"로 채널과 Blender 값을 고르면, 앱이 TD에 `CWC1 {"v":1,"watch":[{path,chan}]}`(최신 스냅숏의 CHOP만, 최대 8)를 보내고 TD `send_picture`가 매 프레임 `CWV1 {"v":1,"values":[…]}`로 지금 값(없으면 null)을 보낸다. 앱이 범위를 바꿔 바뀐 값만 Blender `set`으로 보낸다(Blender의 기존 거절 규칙 그대로). TD 쪽은 읽기만 한다. 구조 스냅숏의 CHOP에는 채널 이름 `chans`(최대 32)가 들어간다.

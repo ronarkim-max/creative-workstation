@@ -1,5 +1,12 @@
 # CURRENT STATE — 반드시 유지하는 단일 상태 파일
 
+## 최신 — 2026-11-04 오후: COMBINE-01 ② TD 값 → Blender (앱이 중계) — 양방향 결합 완성 (Claude, `claude/loop-b`)
+- TD 구조 화면에서 CHOP을 고르면 "Blender로 잇기": TD 채널 → Blender 값(물체·모디파이어의 constant 숫자만, 드라이버·벡터 제외), 범위 바꾸기(TD a~b → Blender c~d, 자르지 않음), 정수 대상이면 반올림. 잇기 목록에 실시간 값(TD → Blender)·상태·켜기/끄기·지우기. 최대 8개.
+- 흐름: 앱 `tdWatch` → TD `CWC1 {"watch":[{path,chan}]}`(최신 스냅숏 경로만, 최대 8) → TD가 매 프레임 `CWV1 {"v":1,"values":[…]}`(없는 채널 null) → 데스크톱 엄격 검증·초당 30 최신만 → 앱이 범위 바꿔 바뀐 값만 `blenderSet`(Blender 기존 안전 규칙 그대로). TD 재연결 때 지켜보기 다시 요청. 구조 스냅숏에 CHOP 채널 이름(`chans`, 선택, 최대 32) 추가.
+- 계속 흐르는 값이라 실행 취소 기록에 쌓지 않음(잇기 켜기/끄기·지우기로). ASSUMPTION: 잇기 목록은 이 컴퓨터에 기억 — 작품 안 Mapping(MAP-01/02, 트랙 C4)으로 옮길 것.
+- 결과: ① Blender 화면 → TD from_blender → combine 과 합쳐 **TD가 Blender를 움직이고 그 Blender 화면이 다시 TD 결과에 섞이는 하나의 결합 작업물**.
+- 검증: 단위 407(+3) · e2e 47(+1: 대상 목록 제외 규칙·0.25→0.5·같은 값 안 보냄·0.75→1.5·정수 반올림 1~4→3·끄기 → 지켜보기 갱신/빈 목록·재시작 기억) · 데스크톱 29(+1: chans 검증·CWV1 검증·Blender 출처는 값 메시지 금지·tdWatch 검증) · 가짜 TD ↔ 실제 Node: chans 기록, 1초 59개 값, 없는 채널 null, 스냅숏 밖 경로 거절, 그만 → 멈춤. 실제 TD/Blender 미확인.
+
 ## 최신 — 2026-11-04 오후: COMBINE-01 첫 단계 — Blender 화면을 TD 안으로, TD 결과 = 둘이 이어진 하나의 작업물 (Claude, `claude/loop-b`)
 - 사용자 정정(14:03): 원한 것은 겹쳐 띄우기가 아니라 실제로 이어진 결합 작업물. → 앱이 중계자: Blender 실제 화면(7422) → 데스크톱 → 같은 TD 연결 `CWB1` → TD 우리 `/cw_probe/from_blender`(Script TOP) → `combine`(Composite TOP, screen, 입력 turn + from_blender) → `out_picture`. 사용자는 TD에서 from_blender에 어떤 효과든 걸 수 있고, 결합 구조 전체가 TD 구조 화면·A안 대상.
 - 밀림 방지: 데스크톱은 TD 소켓에 보낼 게 남아 있으면 그 장을 버림(지연 누적 없음, 보낸/버린 수 집계). TD는 한 프레임에 쌓인 걸 다 읽고(최대 16MB, 옛 64KB 제한 해제) Blender 장은 가장 새 것만 적용.

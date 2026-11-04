@@ -371,3 +371,23 @@ test('COMBINE-01: a Blender picture is also handed to TD (CWB1, same width/heigh
   adapters.blenderToTd({on:true});
   const c1=new Promise(r=>td.on('close',r)),c2=new Promise(r=>bl.on('close',r));adapters.stopTdPicture();adapters.stopBlenderPicture();await Promise.all([c1,c2]);
 });
+test('COMBINE-01 TD values: CHOP channel names in the structure (CHOP only), CWV1 values (<=8 numbers or null), watch request',async()=>{
+  const net=require('node:net');
+  const op=(name,family,extra={})=>({path:`/p/${name}`,name,type:'x'+family,family,x:0,y:0,inputs:[],refs:[],pars:[],...extra});
+  const ok=adapters.validateTdStructure({v:1,root:'/p/a',ops:[op('a','CHOP',{chans:['chan1','tx']}),op('b','TOP')]});
+  assert.deepEqual(ok.ops[0].chans,['chan1','tx']);assert.equal('chans' in ok.ops[1],false);
+  for(const bad of [{chans:['x']},{chans:'x'}])assert.throws(()=>adapters.validateTdStructure({v:1,root:'/p/a',ops:[op('a',bad.chans==='x'?'CHOP':'TOP',bad)]}));
+  assert.throws(()=>adapters.validateTdStructure({v:1,root:'/p/a',ops:[op('a','CHOP',{chans:Array(33).fill('c')})]}));
+  const vals=[];const msg=(o)=>{const b=Buffer.from(JSON.stringify(o));const h=Buffer.alloc(8);Buffer.from('CWV1').copy(h);h.writeUInt32BE(b.length,4);return Buffer.concat([h,b]);};
+  const p=new adapters.FrameParser(()=>{},()=>{},()=>{},null,(v)=>vals.push(v));
+  assert.equal(p.push(msg({v:1,values:[0.5,null,-2]})),true);assert.deepEqual(vals,[[0.5,null,-2]]);
+  for(const bad of [{v:1,values:['1']},{v:1,values:Array(9).fill(0)},{v:2,values:[]},{v:1,values:[1],x:1}])assert.equal(new adapters.FrameParser(()=>{},()=>{},()=>{},null,()=>{}).push(msg(bad)),false);
+  assert.equal(new adapters.FrameParser(()=>{}).push(msg({v:1,values:[1]})),false); // a source without values (Blender) must not send them
+  for(const bad of [{},{channels:[{path:'x',chan:'a'}]},{channels:[{path:'/a',chan:''}]},{channels:Array(9).fill({path:'/a',chan:'c'})},{channels:[{path:'/a',chan:'c',z:1}]}])assert.throws(()=>adapters.tdWatch(bad));
+  await adapters.startTdPicture(()=>{});
+  const s=await new Promise(r=>{const c=net.connect(7421,'127.0.0.1',()=>r(c));});await new Promise(r=>setTimeout(r,50));
+  const got=[];s.on('data',d=>got.push(d));
+  assert.equal(adapters.tdWatch({channels:[{path:'/cw_probe/amount',chan:'chan1'}]}).status,'sent');await new Promise(r=>setTimeout(r,60));
+  const b=Buffer.concat(got);assert.deepEqual(JSON.parse(b.toString('utf8',8,8+b.readUInt32BE(4))),{v:1,watch:[{path:'/cw_probe/amount',chan:'chan1'}]});
+  const closed=new Promise(r=>s.on('close',r));adapters.stopTdPicture();await closed;
+});

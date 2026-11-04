@@ -74,7 +74,7 @@ function assertTrustedFrame(event) {
   }
 }
 
-for (const [channel, method] of [['cw:local-ai', 'askLocalAI'], ['cw:osc', 'sendOsc'], ['cw:motion', 'streamMotion'], ['cw:blender', 'blenderRequest'], ['cw:td-view', 'tdView'], ['cw:td-quality', 'tdQuality'], ['cw:td-set', 'tdSet'], ['cw:td-plug', 'tdPlug'], ['cw:td-unplug', 'tdUnplug'], ['cw:td-branch', 'tdBranch'], ['cw:td-unbranch', 'tdUnbranch'], ['cw:blender-set', 'blenderSet'], ['cw:blender-plug', 'blenderPlug'], ['cw:blender-unplug', 'blenderUnplug'], ['cw:blender-branch', 'blenderBranch'], ['cw:blender-unbranch', 'blenderUnbranch'], ['cw:blender-to-td', 'blenderToTd']]) {
+for (const [channel, method] of [['cw:local-ai', 'askLocalAI'], ['cw:osc', 'sendOsc'], ['cw:motion', 'streamMotion'], ['cw:blender', 'blenderRequest'], ['cw:td-view', 'tdView'], ['cw:td-watch', 'tdWatch'], ['cw:td-quality', 'tdQuality'], ['cw:td-set', 'tdSet'], ['cw:td-plug', 'tdPlug'], ['cw:td-unplug', 'tdUnplug'], ['cw:td-branch', 'tdBranch'], ['cw:td-unbranch', 'tdUnbranch'], ['cw:blender-set', 'blenderSet'], ['cw:blender-plug', 'blenderPlug'], ['cw:blender-unplug', 'blenderUnplug'], ['cw:blender-branch', 'blenderBranch'], ['cw:blender-unbranch', 'blenderUnbranch'], ['cw:blender-to-td', 'blenderToTd']]) {
   ipcMain.handle(channel, (event, payload) => {
     assertTrustedFrame(event);
     return connections[method](payload);
@@ -138,19 +138,22 @@ function stopPictureForwarding(channel) {
 ipcMain.handle('cw:td-picture-start', (event) => {
   assertTrustedFrame(event);
   const sender = event.sender;
-  stopPictureForwarding('cw:td-frame');
+  stopPictureForwarding('cw:td-frame'); stopPictureForwarding('cw:td-values');
   const frames = latestOnly(sender, 'cw:td-frame', 30);
   forwarders.set('cw:td-frame', frames);
+  const values = latestOnly(sender, 'cw:td-values', 30); // COMBINE-01: watched CHOP values, newest only
+  forwarders.set('cw:td-values', values);
   return connections.startTdPicture(
     (jpeg) => frames.offer(new Uint8Array(jpeg.buffer, jpeg.byteOffset, jpeg.byteLength)),
     (state) => { if (!sender.isDestroyed()) sender.send('cw:td-picture-state', state); },
     (structure) => { if (!sender.isDestroyed()) sender.send('cw:td-structure', structure); }, // already validated; TD sends only on change
     (thumb) => { if (!sender.isDestroyed()) sender.send('cw:td-thumb', { path: thumb.path, jpeg: new Uint8Array(thumb.jpeg.buffer, thumb.jpeg.byteOffset, thumb.jpeg.byteLength) }); }, // TD caps these at 8/s
+    (list) => values.offer(list),
   );
 });
 ipcMain.handle('cw:td-picture-stop', (event) => {
   assertTrustedFrame(event);
-  stopPictureForwarding('cw:td-frame');
+  stopPictureForwarding('cw:td-frame'); stopPictureForwarding('cw:td-values');
   return connections.stopTdPicture();
 });
 ipcMain.handle('cw:blender-picture-start', (event) => {

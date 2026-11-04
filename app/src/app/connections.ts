@@ -36,6 +36,10 @@ export interface CreativeConnections {
   onTdStructure?(callback: (structure: import('../loop/td-structure.ts').TdStructure) => void): () => void
   /** 결과 화면에 TD 체인의 한 단계를 보이기(null = 원래 out_picture). 우리 /cw_probe 안의 view_src만 바뀐다. */
   tdView?(input: { path: string | null }): Promise<{ status: 'sent' | 'not-connected'; path: string | null }>
+  /** COMBINE-01: TD에 CHOP 채널(최대 8개)의 지금 값을 매 프레임 보내 달라고 함(빈 목록 = 그만). */
+  tdWatch?(input: { channels: { path: string; chan: string }[] }): Promise<{ status: 'sent' | 'not-connected'; count: number }>
+  /** 지켜보는 채널 값(요청 순서, 없으면 null), 초당 최대 30번 */
+  onTdValues?(callback: (values: (number | null)[]) => void): () => void
   /** TD 값 하나 바꾸기(TD-WRITE): 스냅숏에 있는 OP의 일반 값만, 숫자·켜기/끄기만. 식은 TD가 거절. */
   tdSet?(input: { path: string; par: string; value: number | boolean }): Promise<{ status: 'sent' | 'not-connected' }>
   /** 외부 조각 꽂기(A4): TD가 우리 /cw_plugged 안에만 다시 만들고 우리 out_picture만 그쪽으로. */

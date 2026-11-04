@@ -1176,3 +1176,67 @@ test('COMBINE-01: "Blender 화면을 TD 안으로 보내기"는 기본 켜짐으
   await page.getByText('외부 프로그램 연결 · Max / TouchDesigner / Blender').click()
   await expect(page.getByRole('checkbox', { name: /Blender 화면을 TD 안으로 보내기/ })).not.toBeChecked()
 })
+
+test('COMBINE-01 ② TD 값 → Blender: CHOP 채널을 Blender 값에 이으면 범위를 바꿔 실시간으로 보내고(같은 값은 다시 안 보냄), 끄면 멈추며, 다시 켜도 기억한다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __s?: (s: unknown) => void; __bs?: (s: unknown) => void; __v?: (v: unknown) => void; __watch: unknown[]; __sets: unknown[]; creativeConnections: unknown }
+    w.__watch = []; w.__sets = []
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startTdPicture: () => Promise.resolve({ status: 'listening', port: 7421 }), stopTdPicture: () => Promise.resolve({ status: 'stopped' }),
+      onTdFrame: () => () => undefined, onTdThumb: () => () => undefined,
+      onTdStructure: (cb: (s: unknown) => void) => { w.__s = cb; return () => undefined },
+      startBlenderPicture: () => Promise.resolve({ status: 'listening', port: 7422 }), stopBlenderPicture: () => Promise.resolve({ status: 'stopped' }),
+      onBlenderFrame: () => () => undefined,
+      onBlenderStructure: (cb: (s: unknown) => void) => { w.__bs = cb; return () => undefined },
+      tdWatch: (x: unknown) => { w.__watch.push(x); return Promise.resolve({ status: 'sent', count: 0 }) },
+      onTdValues: (cb: (v: unknown) => void) => { w.__v = cb; return () => undefined },
+      blenderSet: (x: unknown) => { w.__sets.push(x); return Promise.resolve({ status: 'sent' }) },
+    })
+  })
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  const g = () => page.evaluate(() => { const w = globalThis as unknown as { __watch: { channels: unknown[] }[]; __sets: unknown[] }; return { __watch: w.__watch, __sets: w.__sets } })
+  await page.evaluate(() => {
+    const w = globalThis as unknown as { __s: (s: unknown) => void; __bs: (s: unknown) => void }
+    w.__s({ v: 1, root: '/p/out', ops: [
+      { path: '/p/out', name: 'out', type: 'nullTOP', family: 'TOP', x: 200, y: 0, inputs: [], refs: ['/p/level'], pars: [] },
+      { path: '/p/level', name: 'level', type: 'analyzeCHOP', family: 'CHOP', x: 0, y: 0, inputs: [], refs: [], pars: [], chans: ['chan1', 'peak'] },
+    ] })
+    w.__bs({ v: 1, root: '/Scene', ops: [
+      { path: '/Cube', name: 'Cube', type: 'MESH', family: 'OBJ', x: 0, y: 0, inputs: [], refs: [], pars: [{ name: 'location', label: 'Location', value: '0, 0, 0', mode: 'constant' }] },
+      { path: '/Cube/Wave', name: 'Wave', type: 'WAVE', family: 'MOD', x: 220, y: 0, inputs: ['/Cube'], refs: [], pars: [{ name: 'height', label: 'Height', value: 0.5, mode: 'constant' }, { name: 'speed', label: 'Speed', value: 0.25, mode: 'expression', expr: 'var' }] },
+      { path: '/Cube/Sub', name: 'Sub', type: 'SUBSURF', family: 'MOD', x: 440, y: 0, inputs: ['/Cube/Wave'], refs: [], pars: [{ name: 'levels', label: 'Levels', value: 2, mode: 'constant' }] },
+      { path: '/Scene', name: 'Scene', type: 'SCENE', family: 'COMP', x: 660, y: 0, inputs: ['/Cube/Sub'], refs: [], pars: [] },
+    ] })
+  })
+  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: 'TouchDesigner 실제 구조' }).click()
+  await page.getByTestId('td-structure-canvas').locator('.react-flow__node', { hasText: 'level' }).click()
+  const panel = page.getByLabel('level 매개변수')
+  const target = panel.getByLabel('Blender 값')
+  await expect(target.locator('option')).toHaveText(['Wave · Height (0.500)', 'Sub · Levels (2.000)']) // 드라이버 값·벡터는 고를 수 없음
+  await panel.getByLabel('Blender 범위 시작').fill('0'); await panel.getByLabel('Blender 범위 끝').fill('2')
+  await panel.getByRole('button', { name: '잇기', exact: true }).click()
+  await expect.poll(async () => (await g()).__watch.at(-1)).toEqual({ channels: [{ path: '/p/level', chan: 'chan1' }] })
+  const send = (v: (number | null)[]) => page.evaluate((v) => (globalThis as unknown as { __v: (v: unknown) => void }).__v(v), v)
+  await send([0.25]); await send([0.25]); await send([0.75])
+  await expect.poll(async () => (await g()).__sets).toEqual([{ path: '/Cube/Wave', par: 'height', value: 0.5 }, { path: '/Cube/Wave', par: 'height', value: 1.5 }])
+  const list = panel.getByRole('list', { name: 'level에서 나가는 잇기' })
+  await expect(list).toContainText('level.chan1 0.750 → Wave · Height 1.500')
+  await page.screenshot({ path: 'test-results/combine-route.png' })
+  // 정수 값(단계 수)은 반올림
+  await target.selectOption({ label: 'Sub · Levels (2.000)' })
+  await panel.getByLabel('Blender 범위 시작').fill('1'); await panel.getByLabel('Blender 범위 끝').fill('4')
+  await panel.getByRole('button', { name: '잇기', exact: true }).click()
+  await send([0.5])
+  await expect.poll(async () => (await g()).__sets).toContainEqual({ path: '/Cube/Sub', par: 'levels', value: 3 })
+  // 끄면 지켜보기에서 빠지고 보내지 않는다
+  await list.getByRole('button', { name: '끄기' }).first().click()
+  await expect.poll(async () => (await g()).__watch.at(-1)).toEqual({ channels: [{ path: '/p/level', chan: 'chan1' }] }) // 두 번째 잇기가 같은 채널을 아직 씀
+  await list.getByRole('button', { name: '끄기' }).click()
+  await expect.poll(async () => (await g()).__watch.at(-1)).toEqual({ channels: [] })
+  // 다시 켜도 잇기 목록은 남아 있고(꺼진 채), 지켜보기 요청은 빈 목록
+  await page.reload()
+  await expect.poll(async () => (await g()).__watch.at(-1)).toEqual({ channels: [] })
+})

@@ -37,6 +37,12 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
     return () => ipcRenderer.removeListener('cw:td-frame', handler);
   },
   tdView: payload => ipcRenderer.invoke('cw:td-view', payload),
+  tdWatch: payload => ipcRenderer.invoke('cw:td-watch', payload),
+  onTdValues: callback => {
+    const handler = (_event, values) => callback(values);
+    ipcRenderer.on('cw:td-values', handler);
+    return () => ipcRenderer.removeListener('cw:td-values', handler);
+  },
   tdQuality: payload => ipcRenderer.invoke('cw:td-quality', payload),
   tdSet: payload => ipcRenderer.invoke('cw:td-set', payload),
   tdPlug: payload => ipcRenderer.invoke('cw:td-plug', payload),
