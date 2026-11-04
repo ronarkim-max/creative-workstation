@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { MotionStreamer, StreamStatus } from '../loop/stream.ts'
+import { SIGNAL_CHANNELS, SIGNAL_ORDER, type MotionStreamer, type StreamStatus } from '../loop/stream.ts'
 
 function describe(s: StreamStatus): string {
   switch (s.state) {
@@ -21,5 +21,19 @@ export function MotionStreamControl({ streamer }: { streamer: MotionStreamer }) 
     <button aria-pressed={on} disabled={!streamer.available} title="꽂은 움직임(첫 3D 물체의 속도 배율)을 같은 PC의 TouchDesigner로 계속 보내요 · OSC /cw/motion · 127.0.0.1:7401"
       onClick={() => (on ? streamer.stop() : streamer.start())}>{on ? 'TouchDesigner로 보내기 멈추기' : 'TouchDesigner로 계속 보내기'}</button>
     <small role="status" aria-label="내보내기 상태">{describe(status)}</small>
+    {streamer.multi && <ChannelPicker streamer={streamer} />}
   </div>
+}
+
+/** 3단계: 무엇을 보낼지 고르기. 채널마다 TD /cw_probe 안의 같은 이름 CHOP으로 들어간다(설치 스크립트가 만듦). */
+function ChannelPicker({ streamer }: { streamer: MotionStreamer }) {
+  const channels = useSyncExternalStore(streamer.subscribe, streamer.getChannels)
+  return <fieldset className="stream-channels" aria-label="TouchDesigner로 보낼 것">
+    <legend>보낼 것 · OSC 주소</legend>
+    {SIGNAL_ORDER.map((c) => <label key={c} title={SIGNAL_CHANNELS[c].address}>
+      <input type="checkbox" checked={channels.includes(c)} disabled={channels.length === 1 && channels[0] === c}
+        onChange={(e) => streamer.setChannels(e.target.checked ? [...channels, c] : channels.filter((x) => x !== c))} />
+      {SIGNAL_CHANNELS[c].label} <code>{SIGNAL_CHANNELS[c].address}</code>
+    </label>)}
+  </fieldset>
 }

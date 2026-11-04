@@ -1833,3 +1833,44 @@ test('pull 병합: 버전 나무에서 "원래로 합치기" → 버전에서만
   await page.getByRole('button', { name: '실행 취소', exact: true }).click()
   await expect(amount).toHaveValue('0.6')
 })
+
+test('3단계 여러 신호 보내기: 보낼 것을 고르면(바람·입자·멈칫 등) 고른 채널만 한 번에 나가고, 값은 화면과 같으며 범위 안이다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __sig: Record<string, number>[]; __motion: number[]; creativeConnections: unknown }
+    w.__sig = []; w.__motion = []
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({ askLocalAI: no, sendOsc: no, blenderRequest: no,
+      streamMotion: (x: { value: number }) => { w.__motion.push(x.value); return Promise.resolve({ status: 'streamed-unconfirmed' }) },
+      streamSignals: (x: { target: string; values: Record<string, number> }) => { if (x.target === 'touchdesigner') w.__sig.push(x.values); return Promise.resolve({ status: 'streamed-unconfirmed', count: 1 }) } })
+  })
+  await page.goto('/?start=example')
+  const stage = page.getByRole('region', { name: '결과 전용 화면' }), canvas = page.getByTestId('clean-result-canvas')
+  await page.waitForTimeout(2500)
+  await tearSomething(page)
+  await page.keyboard.press('Escape')
+  await stage.focus(); await page.keyboard.press('l')
+  const drawer = page.getByRole('complementary', { name: '라이브러리' })
+  await drawer.locator('.library-item').first().dragTo(stage, { targetPosition: { x: 300, y: 300 } })
+  await expect(canvas).toHaveAttribute('data-shape-count', '1')
+  const plugs = page.getByRole('complementary', { name: '꽂힌 것' })
+  const pick = plugs.getByRole('group', { name: 'TouchDesigner로 보낼 것' })
+  await expect(pick.getByRole('checkbox', { name: /3D 물체 움직임/ })).toBeChecked()
+  await expect(pick.getByRole('checkbox', { name: /3D 물체 움직임/ })).toBeDisabled() // 하나는 남아야 함
+  await pick.getByRole('checkbox', { name: /바람/ }).check()
+  await pick.getByRole('checkbox', { name: /입자 빠르기/ }).check()
+  await pick.getByRole('checkbox', { name: /멈칫/ }).check()
+  await pick.getByRole('checkbox', { name: /3D 물체 움직임/ }).uncheck()
+  await plugs.getByRole('button', { name: 'TouchDesigner로 계속 보내기' }).click()
+  await page.waitForTimeout(1500)
+  const sig = await page.evaluate(() => (globalThis as unknown as { __sig: Record<string, number>[] }).__sig)
+  expect(sig.length).toBeGreaterThan(10)
+  for (const v of sig) {
+    expect(Object.keys(v).sort()).toEqual(['hesitate', 'particles', 'wind'])
+    expect(v.wind).toBeGreaterThanOrEqual(0); expect(v.wind).toBeLessThanOrEqual(2)
+    expect([0, 1]).toContain(v.hesitate)
+    expect(v.particles).toBe(1) // 입자에는 꽂은 것이 없으니 배율 1
+  }
+  expect(new Set(sig.map((v) => v.wind)).size).toBeGreaterThan(1) // 바람이 실제로 변함
+  expect(await page.evaluate(() => (globalThis as unknown as { __motion: number[] }).__motion.length)).toBe(0) // 움직임 채널은 안 고름
+  await page.screenshot({ path: 'test-results/stream-channels.png' })
+})

@@ -14,6 +14,14 @@ const OSC_ADDRESS = '/cw/amount';
 // 1 = the shape's own speed, 0 = stopped; bounded so a broken value can never flood a receiver.
 const OSC_MOTION_ADDRESS = '/cw/motion';
 const MOTION_MAX = 16;
+// 3단계(2026-11-04): 우리 결과의 여러 신호를 TD로. 채널마다 주소·범위가 정해져 있고 그 밖은 거절한다.
+const SIGNAL_CHANNELS = Object.freeze({
+  motion: ['/cw/motion', MOTION_MAX],   // 3D 물체에 꽂은 움직임의 속도 배율
+  wind: ['/cw/wind', 2],                // 바람 신호(MOCK 센서) 0..2, 1 = 보통 바람
+  particles: ['/cw/particles', MOTION_MAX], // 입자에 꽂은 움직임의 빠르기 배율
+  fm: ['/cw/fm', MOTION_MAX],           // 소리 FM 세기에 꽂은 움직임의 배율
+  hesitate: ['/cw/hesitate', 1],        // 멈칫(바람이 잠깐 거의 멈춘 동안 1, 아니면 0)
+});
 const OSC_PORTS = Object.freeze({ max: 7400, touchdesigner: 7401 });
 // Live two-way link with TouchDesigner (2026-11-03): a value the user turns in our app (node-mapper
 // Amount) streams out to TD's 'amount' display; a value the user turns in TD (a separate 'from_td'
@@ -319,8 +327,9 @@ function oscString(text) {
 }
 
 function encodeOsc(address, value) {
-  if (address === OSC_MOTION_ADDRESS) {
-    if (!isFiniteNumber(value) || value < 0 || value > MOTION_MAX) throw new RangeError(`OSC motion value must be a finite number in [0, ${MOTION_MAX}]`);
+  const signal = Object.values(SIGNAL_CHANNELS).find(([a]) => a === address);
+  if (signal) {
+    if (!isFiniteNumber(value) || value < 0 || value > signal[1]) throw new RangeError(`OSC ${address} value must be a finite number in [0, ${signal[1]}]`);
   } else if (address === OSC_ADDRESS) {
     unitValue(value, 'OSC value');
   } else {
@@ -365,6 +374,25 @@ async function streamMotion(input) {
   return new Promise((resolve, reject) => {
     socket.send(packet, OSC_PORTS[target], LOOPBACK, (err) => (err ? reject(err) : resolve({ status: 'streamed-unconfirmed', target, value })));
   });
+}
+
+/** 여러 신호를 한 번에: {target:'touchdesigner', values:{채널: 값}} — 채널마다 자기 주소로 한 통씩(보내고 끝, 받았는지는 모름). */
+async function streamSignals(input) {
+  exactKeys(input, ['target', 'values'], 'Signal stream request');
+  const { target, values } = input;
+  if (target !== 'touchdesigner') throw new TypeError('signal stream target must be "touchdesigner"');
+  if (!isPlainObject(values)) throw new TypeError('values must be an object');
+  const names = Object.keys(values);
+  if (names.length === 0 || names.length > Object.keys(SIGNAL_CHANNELS).length) throw new RangeError('values must name 1..5 channels');
+  const packets = names.map((name) => {
+    if (!Object.hasOwn(SIGNAL_CHANNELS, name)) throw new TypeError(`unknown signal channel "${String(name).slice(0, 32)}"`);
+    return encodeOsc(SIGNAL_CHANNELS[name][0], values[name]);
+  });
+  const socket = getMotionSocket();
+  await Promise.all(packets.map((packet) => new Promise((resolve, reject) => {
+    socket.send(packet, OSC_PORTS[target], LOOPBACK, (err) => (err ? reject(err) : resolve()));
+  })));
+  return { status: 'streamed-unconfirmed', target, count: packets.length };
 }
 
 function closeMotionStream() {
@@ -864,7 +892,7 @@ function blenderSet(input) {
 }
 
 module.exports = {
-  askLocalAI, askLocalAIRoutes, sendOsc, streamMotion, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
+  askLocalAI, askLocalAIRoutes, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
   startTdPicture, stopTdPicture, tdWatch, tdView, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd, FrameParser, PICTURE, validateTdStructure,
 };

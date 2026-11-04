@@ -72,6 +72,20 @@ test('motion stream: own address and range, touchdesigner only, really sends to 
   assert.equal(msg.readFloatBE(msg.length-4),1.25);
   rx.close();adapters.closeMotionStream();
 });
+test('signal stream (3단계): 채널마다 자기 주소·범위, 모르는 채널·범위 밖·빈 요청 거절, loopback 7401로 한 통씩',async()=>{
+  for(const bad of [{target:'max',values:{wind:0.5}},{target:'touchdesigner',values:{}},{target:'touchdesigner',values:{nope:1}},{target:'touchdesigner',values:{wind:2.5}},{target:'touchdesigner',values:{hesitate:-1}},{target:'touchdesigner',values:{motion:17}},{target:'touchdesigner',values:{wind:0.5},host:'x'},{target:'touchdesigner',values:[0.5]}])await assert.rejects(adapters.streamSignals(bad));
+  const dgram=require('node:dgram'),rx=dgram.createSocket('udp4');
+  let bound=true;
+  await new Promise((ok,fail)=>{rx.once('error',fail);rx.bind(7401,'127.0.0.1',ok);}).catch(()=>{bound=false;});
+  if(!bound){rx.close();return;}
+  const got=[];const all=new Promise(ok=>rx.on('message',m=>{got.push(m);if(got.length===3)ok();}));
+  const r=await adapters.streamSignals({target:'touchdesigner',values:{wind:0.25,particles:2,hesitate:1}});
+  assert.deepEqual(r,{status:'streamed-unconfirmed',target:'touchdesigner',count:3});
+  await all;
+  const byAddr=Object.fromEntries(got.map(m=>[m.subarray(0,m.indexOf(0)).toString(),m.readFloatBE(m.length-4)]));
+  assert.deepEqual(byAddr,{'/cw/wind':0.25,'/cw/particles':2,'/cw/hesitate':1});
+  rx.close();adapters.closeMotionStream();
+});
 test('TD link: ignores anything not exactly our address/port/sender, forwards only valid 0..1 floats, stop really closes the port',async()=>{
   const got=[];
   const start=await adapters.startTdLink(v=>got.push(v));

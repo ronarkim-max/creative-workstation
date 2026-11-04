@@ -14,8 +14,38 @@ export const MOTION_STREAM_HZ = 30
 export const MOTION_MAX = 16
 const STATUS_INTERVAL_MS = 250
 
+import { HESITATION_MIN_SECONDS, HESITATION_WIND } from './capture.ts'
+
+/** 3단계: 보낼 수 있는 신호(채널). 주소·범위는 데스크톱(desktop/connections.cjs SIGNAL_CHANNELS)과 같다. */
+export type SignalChannel = 'motion' | 'wind' | 'particles' | 'fm' | 'hesitate'
+export const SIGNAL_CHANNELS: Record<SignalChannel, { address: string; max: number; label: string }> = {
+  motion: { address: '/cw/motion', max: 16, label: '3D 물체 움직임(속도 배율)' },
+  wind: { address: '/cw/wind', max: 2, label: '바람(MOCK 센서, 1 = 보통)' },
+  particles: { address: '/cw/particles', max: 16, label: '입자 빠르기(꽂은 움직임 배율)' },
+  fm: { address: '/cw/fm', max: 16, label: '소리 FM 세기(꽂은 움직임 배율)' },
+  hesitate: { address: '/cw/hesitate', max: 1, label: '멈칫(그동안 1)' },
+}
+export const SIGNAL_ORDER: readonly SignalChannel[] = ['motion', 'wind', 'particles', 'fm', 'hesitate']
+/** 결과 화면이 매 프레임 주는 신호. 없는 것(예: 3D 물체가 없음)은 null → 보내지 않는다. */
+export type Signals = Record<SignalChannel, number | null>
+
+/**
+ * 멈칫 사건(실시간): 잡기에서 멈칫을 세는 규칙과 같다 — 바람이 HESITATION_WIND 아래로 HESITATION_MIN_SECONDS 넘게 머문 동안 1.
+ * 결과 시계(초) 기준.
+ */
+export class HesitationDetector {
+  private runStart: number | null = null
+  push(t: number, wind: number): 0 | 1 {
+    if (!(wind < HESITATION_WIND)) { this.runStart = null; return 0 }
+    if (this.runStart === null || t < this.runStart) this.runStart = t
+    return t - this.runStart >= HESITATION_MIN_SECONDS ? 1 : 0
+  }
+}
+
 export interface MotionSink {
   streamMotion(input: { target: 'touchdesigner'; value: number }): Promise<unknown>
+  /** 여러 채널을 한 번에(데스크톱 streamSignals). 없으면 3D 물체 움직임 하나만 보낼 수 있다. */
+  streamSignals?(input: { target: 'touchdesigner'; values: Partial<Record<SignalChannel, number>> }): Promise<unknown>
 }
 
 export type StreamStatus =
@@ -45,6 +75,54 @@ export class MotionStreamer {
   getStatus = (): StreamStatus => this.status
 
   get available(): boolean { return !!this.sink }
+  /** 여러 채널을 보낼 수 있는지(데스크톱이 streamSignals를 줄 때). */
+  get multi(): boolean { return !!this.sink?.streamSignals }
+  private channelList: SignalChannel[] = ['motion']
+  getChannels = (): readonly SignalChannel[] => this.channelList
+  /** 보낼 채널 고르기(하나 이상). 보내는 중이면 다음 틱부터. */
+  setChannels(list: readonly SignalChannel[]): void {
+    const next = SIGNAL_ORDER.filter((c) => list.includes(c) && (c === 'motion' || this.multi))
+    if (!next.length) return
+    this.channelList = next
+    for (const fn of this.listeners) fn()
+  }
+  /**
+   * 여러 신호 중 고른 채널만 보낸다. 고른 것이 3D 물체 움직임 하나면 예전 길(streamMotion) 그대로.
+   * 고른 채널 값이 모두 없으면 보내지 않는다.
+   */
+  offerSignals(sig: Signals): boolean {
+    if (this.channelList.length === 1 && this.channelList[0] === 'motion') return this.offer(sig.motion)
+    const s = this.status
+    if (s.state !== 'sending' || !this.sink?.streamSignals) return false
+    const t = this.now()
+    if (this.inflight || t - this.lastSentAt < 900 / MOTION_STREAM_HZ) return false
+    const values: Partial<Record<SignalChannel, number>> = {}
+    let capped = false
+    for (const c of this.channelList) {
+      const v = sig[c]
+      if (v === null || !Number.isFinite(v)) continue
+      const max = SIGNAL_CHANNELS[c].max
+      if (v > max) capped = true
+      values[c] = Math.round(Math.min(max, Math.max(0, v)) * 10000) / 10000
+    }
+    if (!Object.keys(values).length) return false
+    this.lastSentAt = t
+    this.inflight = true
+    const gen = this.generation, shown = values.motion ?? Object.values(values)[0]!
+    this.sink.streamSignals({ target: 'touchdesigner', values }).then(() => {
+      if (gen !== this.generation) return
+      this.inflight = false
+      const cur = this.status
+      if (cur.state !== 'sending') return
+      this.set({ state: 'sending', sent: cur.sent + 1, last: shown, capped: cur.capped || capped })
+    }, (error: unknown) => {
+      if (gen !== this.generation) return
+      this.inflight = false
+      this.generation++
+      this.set({ state: 'failed', sent: this.status.sent, error: error instanceof Error ? error.message : '보내지 못했어요.' }, true)
+    })
+    return true
+  }
   get on(): boolean { return this.status.state === 'sending' }
 
   start(): void {

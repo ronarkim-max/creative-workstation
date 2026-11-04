@@ -7,6 +7,10 @@ Receives on 127.0.0.1:7401 (OSC):
               motion: 1 = the shape's own speed, 0 = stopped). Use op('/cw_probe/motion')['motion']
               anywhere in your network. 'spin' (Speed CHOP) adds it up over time: +1 per second at the
               shape's own speed. Multiply by 288 for degrees if you want the Mock cube's 0.8 rev/s.
+  /cw/wind /cw/particles /cw/fm /cw/hesitate                                    [2026-11-04, 3단계]
+              -> CHOPs 'wind' (0..2, MOCK wind sensor, 1 = normal wind), 'particles' (0..16, particle speed factor of a
+              plugged motion), 'fm' (0..16, sound FM factor of a plugged motion), 'hesitate' (0 or 1: 1
+              while the app's wind stays under 0.35 for more than 0.15 s). Sent only when chosen in the app.
 Anything else is ignored.
 
 Sends to 127.0.0.1:7411 whenever you change 'from_td' (CHOP 'from_td', value0, 0..1):   [2026-11-03]
@@ -54,6 +58,13 @@ value.par.value0 = 0.0
 motion = base.create(constantCHOP, 'motion')
 motion.par.name0 = 'motion'
 motion.par.value0 = 1.0
+# 3단계: the app's other signals, one Constant CHOP each (channel name = op name), read with op('/cw_probe/wind')['wind'] etc.
+signal_ops = []
+for _name, _start in (('wind', 1.0), ('particles', 1.0), ('fm', 1.0), ('hesitate', 0.0)):
+    _op = base.create(constantCHOP, _name)
+    _op.par.name0 = _name
+    _op.par.value0 = _start
+    signal_ops.append(_op)
 # 'spin' adds the speed factor up over time (a running rotation amount, unbounded).
 speed = base.create(speedCHOP, 'spin')
 speed.inputConnectors[0].connect(motion)
@@ -63,7 +74,7 @@ color.par.colorg.expr = "min(1, op('motion')[0].eval() / 2)"
 color.par.colorb = 0.5
 callbacks = base.create(textDAT, 'receive_callbacks')
 callbacks.text = '''import math
-LIMITS = {'/cw/amount': ('amount', 1.0), '/cw/motion': ('motion', 16.0)}
+LIMITS = {'/cw/amount': ('amount', 1.0), '/cw/motion': ('motion', 16.0), '/cw/wind': ('wind', 2.0), '/cw/particles': ('particles', 16.0), '/cw/fm': ('fm', 16.0), '/cw/hesitate': ('hesitate', 1.0)}
 def onReceiveOSC(dat, rowIndex, message, byteData, timeStamp, address, args, peer):
     target = LIMITS.get(address)
     if target is None or len(args) != 1:
@@ -797,6 +808,9 @@ setp(speaker, 'active', False)  # starts silent on purpose; turn Active on to he
 for index, child in enumerate([receiver, callbacks, value, motion, speed, color, from_td, sender]):
     child.nodeX = index * 220
     child.nodeY = 0
+for index, child in enumerate(signal_ops):
+    child.nodeX = (index + 1) * 220
+    child.nodeY = 260
 for index, child in enumerate([look, turn, out_picture, view_src, out_small, thumb_src, thumb, picture, tone, speaker]):
     child.nodeX = index * 220
     child.nodeY = -260

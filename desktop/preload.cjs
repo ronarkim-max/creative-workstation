@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   askLocalAIRoutes: payload => ipcRenderer.invoke('cw:local-ai-routes', payload),
   sendOsc: payload => ipcRenderer.invoke('cw:osc', payload),
   streamMotion: payload => ipcRenderer.invoke('cw:motion', payload),
+  streamSignals: payload => ipcRenderer.invoke('cw:signals', payload),
   startTdLink: () => ipcRenderer.invoke('cw:td-link-start'),
   stopTdLink: () => ipcRenderer.invoke('cw:td-link-stop'),
   // Push channel: TD keeps sending after start() already resolved, so values arrive as events, not replies.
