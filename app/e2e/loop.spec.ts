@@ -194,7 +194,7 @@ test('잡은 것의 움직이는 방식을 끌어다 놓으면 3D 물체가 그�
   await page.getByRole('menuitem', { name: /3D 물체에 꽂기/ }).click()
   await expect(plugs.locator('section')).toHaveCount(2)
   await expect(canvas).toHaveAttribute('data-shape-count', '1')
-  await expect(page.getByRole('menuitem', { name: '장면 그대로 붙이기' })).toHaveCount(0)
+  await expect(page.getByRole('menu')).toHaveCount(0) // 고르면 메뉴는 닫힌다
 
   // 빼기 → Ctrl+Z로 되돌리기
   await plugs.getByRole('button', { name: '빼기' }).last().click()
@@ -1780,6 +1780,26 @@ test('뜯은 규칙 붙이기: 물체를 뜯을 때 담은 만드는 규칙을 �
   await expect(page.getByRole('button', { name: 'Mapper', exact: true })).toBeVisible() // 원래 그대로
   await page.screenshot({ path: 'test-results/paste-rule.png' })
   await expect(page.getByRole('button', { name: '실행 취소' })).toHaveAttribute('title', /규칙 붙이기/)
+  await page.getByRole('button', { name: '실행 취소' }).click()
+  await expect(page.locator('.react-flow__node')).toHaveCount(5)
+})
+
+test('장면 그대로 붙이기: 시간 통째로 잡은 것도 우클릭으로 잡은 순간 작품 전체(결과 출력 빼고)를 새 노드로 붙이고, 실행 취소로 뺀다', async ({ page }) => {
+  await page.goto('/?start=example')
+  const stage = page.getByRole('region', { name: '결과 전용 화면' })
+  await page.waitForTimeout(2000)
+  await stage.click({ button: 'right', position: { x: 300, y: 300 } })
+  await page.getByRole('menuitem', { name: /잡기/ }).first().click()
+  await expect(page.getByRole('status').filter({ hasText: '잡았어요' })).toBeVisible()
+  await stage.focus(); await page.keyboard.press('l')
+  const drawer = page.getByRole('complementary', { name: '라이브러리' })
+  await drawer.locator('.library-item').first().click({ button: 'right' })
+  await expect(page.getByRole('menuitem', { name: /만드는 규칙 붙이기/ })).toHaveCount(0) // 시간으로 잡은 것에는 뜯은 규칙이 없음
+  await page.getByRole('menuitem', { name: /장면 그대로 붙이기/ }).click()
+  await expect(page.getByRole('status').filter({ hasText: '장면을 붙였어요 · 노드 4개' })).toBeVisible()
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await expect(page.locator('.react-flow__node')).toHaveCount(5 + 4)
+  await expect(page.getByRole('button', { name: 'Result · 붙임', exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: '실행 취소' }).click()
   await expect(page.locator('.react-flow__node')).toHaveCount(5)
 })

@@ -6,9 +6,10 @@
  */
 import { executeTransaction, type Op } from '../model/commands.ts'
 import { parseProject, serializeProject } from '../model/session.ts'
+import { extractRule } from './object.ts'
 import type { Edge, GraphNode, Project } from '../model/types.ts'
 
-export function buildRulePaste(project: Project, ruleJson: string, suffix: string): { ops: Op[]; ids: string[] } {
+export function buildRulePaste(project: Project, ruleJson: string, suffix: string, from?: Record<string, { x: number; y: number }>): { ops: Op[]; ids: string[] } {
   let rule: { nodes?: unknown; edges?: unknown }
   try { rule = JSON.parse(ruleJson) as typeof rule } catch { throw new Error('규칙을 읽을 수 없어요(저장된 내용이 깨졌어요).') }
   if (!Array.isArray(rule.nodes) || !Array.isArray(rule.edges) || rule.nodes.length === 0) throw new Error('붙일 규칙 노드가 없어요.')
@@ -23,9 +24,13 @@ export function buildRulePaste(project: Project, ruleJson: string, suffix: strin
   }
   const xs = Object.values(project.layout.nodes).map((p) => p.x), ys = Object.values(project.layout.nodes).map((p) => p.y)
   const x0 = (xs.length ? Math.min(...xs) : 0), y0 = (ys.length ? Math.max(...ys) : 0) + 180
-  const ops: Op[] = (rule.nodes as GraphNode[]).map((n, i) => ({
-    type: 'node.add', args: { node: { ...structuredClone(n), id: map.get(n.id)!, label: `${n.label} · 붙임`.slice(0, 128) }, position: { x: x0 + i * 240, y: y0 } },
-  }))
+  // 원래 자리(from)가 있으면 서로의 위치를 그대로 두고 통째로 아래로 옮긴다(장면 그대로). 없으면 한 줄로.
+  const src = (rule.nodes as GraphNode[]).map((n) => from?.[n.id]).filter((q): q is { x: number; y: number } => !!q && Number.isFinite(q.x) && Number.isFinite(q.y))
+  const sx = src.length ? Math.min(...src.map((q) => q.x)) : 0, sy = src.length ? Math.min(...src.map((q) => q.y)) : 0
+  const ops: Op[] = (rule.nodes as GraphNode[]).map((n, i) => {
+    const q = from?.[n.id], position = q && src.length === (rule.nodes as GraphNode[]).length ? { x: x0 + q.x - sx, y: y0 + q.y - sy } : { x: x0 + i * 240, y: y0 }
+    return { type: 'node.add', args: { node: { ...structuredClone(n), id: map.get(n.id)!, label: `${n.label} · 붙임`.slice(0, 128) }, position } }
+  })
   for (const e of rule.edges as Edge[]) {
     const s = map.get(e?.source?.nodeId), t = map.get(e?.target?.nodeId)
     if (!s || !t || typeof e.id !== 'string') continue // 규칙 밖으로 나가는 연결은 담지 않았다
@@ -37,4 +42,16 @@ export function buildRulePaste(project: Project, ruleJson: string, suffix: strin
   try { const strict = parseProject(serializeProject(dry.state.document)); problem = strict.ok ? null : strict.error.message } catch (e) { problem = e instanceof Error ? e.message : String(e) }
   if (problem) throw new Error(`규칙 모양이 작품 규칙과 맞지 않아요: ${problem}`)
   return { ops, ids: [...map.values()] }
+}
+
+/**
+ * 장면 그대로 붙이기: 잡은 순간의 작품 전체(결과 출력 노드는 빼고 — 지금 작품의 결과가 하나여야 하므로)를 서로의 자리·연결 그대로
+ * 지금 작품에 새 노드로. 잡은 순간 작품은 엄격 검사로 다시 읽는다.
+ */
+export function buildScenePaste(project: Project, projectJson: string, suffix: string): { ops: Op[]; ids: string[] } {
+  const parsed = parseProject(projectJson)
+  if (!parsed.ok) throw new Error(`잡은 순간의 작품을 열 수 없어요: ${parsed.error.message}`)
+  const doc = parsed.document
+  const ids = doc.composition.nodeOrder.filter((id) => doc.composition.nodes[id]?.kind !== 'output')
+  return buildRulePaste(project, extractRule(doc, ids), suffix, doc.layout.nodes)
 }

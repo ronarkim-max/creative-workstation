@@ -38,7 +38,7 @@ import { LIBRARY_DRAG_TYPE, LibraryDrawer, PlugPanel, StartCard, Toast } from '.
 import { PARTS, randomProject, recommend, type Part } from '../loop/start.ts'
 import { createSeedProject as exampleProject } from '../model/seed.ts'
 import { buildMotionPlug, listPlugs, plugTargets, type PlugSettings } from '../loop/fragment.ts'
-import { buildRulePaste } from '../loop/paste.ts'
+import { buildRulePaste, buildScenePaste } from '../loop/paste.ts'
 import type { PreviewVariant } from '../loop/preview.ts'
 import { PreviewPicker } from './preview-ui.tsx'
 import { MotionStreamer } from '../loop/stream.ts'
@@ -273,6 +273,17 @@ function WorkspaceApp() {
       notify(`규칙을 붙였어요 · 노드 ${plan.ids.length}개 · 결과에 이으려면 구조에서 연결하세요 (Ctrl+Z로 되돌리기)`)
     } catch (e) { setError(e instanceof Error ? e.message : '붙일 수 없어요.') }
   }
+  /** 장면 그대로 붙이기: 잡은 순간 작품 전체(결과 출력 노드 빼고)를 자리·연결 그대로 새 노드로(실행 취소 1번). 결과에 잇는 건 사람이. */
+  const pasteScene = (item: LibraryItem) => {
+    try {
+      if (store.getSnapshot().gesture) throw Error('조절을 끝낸 뒤 붙여 주세요.')
+      const plan = buildScenePaste(store.getSnapshot().document, item.record.projectJson, crypto.randomUUID().slice(0, 8))
+      const r = store.dispatch(transaction(plan.ops, `장면 붙이기: ${item.name}`.slice(0, 120)))
+      if (!r.ok) throw Error(`붙일 수 없어요: ${r.error.message}`)
+      workspace.setSelection(plan.ids.slice(0, 1))
+      notify(`잡은 순간의 장면을 붙였어요 · 노드 ${plan.ids.length}개(결과 출력은 지금 작품 것 하나) · 결과에 이으려면 구조에서 연결하세요 (Ctrl+Z로 되돌리기)`)
+    } catch (e) { setError(e instanceof Error ? e.message : '붙일 수 없어요.') }
+  }
   /** 여러 방식 미리보기: 고르기 전에는 작품을 바꾸지 않는다. */
   const [previewItem, setPreviewItem] = useState<LibraryItem | null>(null)
   const plugVariant = (item: LibraryItem, v: PreviewVariant) => { setPreviewItem(null); plug(item, v, ` (${v.label})`) }
@@ -322,7 +333,7 @@ function WorkspaceApp() {
         {started && (experiment || extCopies.length > 0) && <nav className="version-bar" aria-label="버전 비교" data-side={sideBySide || undefined}><button aria-pressed={mode === 'a' && !sideBySide} onClick={() => chooseVersion(null)}>원래</button><button aria-pressed={mode === 'b' && !sideBySide} onClick={() => { setSideBySide(false); chooseVersion(activeVersion ?? versions[versions.length - 1] ?? null) }} disabled={!versions.length}>다시</button><button aria-pressed={sideBySide} onClick={() => { if (!activeVersion && versions.length) chooseVersion(versions[versions.length - 1]!); setSideBySide(s => !s) }} disabled={!versions.length}>나란히</button><button aria-pressed={treeOpen} aria-expanded={treeOpen} onClick={() => { setTreeOpen(o => !o); setLibraryOpen(false) }} disabled={!versions.length && !extCopies.length}>나무</button>{activeVersion && <span className="muted" title={activeVersion.name}>{activeVersion.name}</span>}</nav>}
         {started && treeOpen && (versions.length > 0 || extCopies.length > 0) && <VersionTree side={sideBySide} versions={versions} currentId={mode === 'b' ? versionId : null} onChoose={v => { setSideBySide(false); chooseVersion(v) }} onClose={() => setTreeOpen(false)} />}
         {started && <div className="stage-actions"><SpeakPick onSpeak={speak} /><button aria-pressed={libraryOpen} onClick={() => setLibraryOpen(o => !o)} title="라이브러리 (L)">라이브러리</button>{!selectionSize(objSel) && !sideBySide && <span className="pick-hint">{frontPicture ? (frontPicture === 'td' && tdStructure ? '오른쪽 아래 단계 띠에서 단계를 골라 크게 보기 · 뜯기·값 바꾸기·여기서부터 다시는 실제 구조에서' : `${PICTURE_NAMES[frontPicture]} 화면은 그림 위를 눌러 고를 수 없어요(어느 물체인지 정확히 알 수 없어서) · 고르기·뜯기·바꾸기는 실제 구조에서`) : '마음에 드는 물체를 클릭하거나 끌어서 고르기 · Shift로 더하기'}</span>}{frontPicture && !sideBySide && (frontPicture === 'td' ? tdStructure : blenderStructure) && <button onClick={() => { structureTabRequest.open(frontPicture); setView('structure') }}>이 화면을 만드는 실제 구조 보기</button>}</div>}
-        {libraryOpen && <LibraryDrawer library={library} onClose={() => setLibraryOpen(false)} onNotice={notify} onPlug={(item, targetId) => plug(item, undefined, '', targetId)} onPasteRule={pasteRule} targets={plugTargets(snapshot.document)} onPreview={(item) => { setPreviewItem(item); setLibraryOpen(false) }} onRestart={restartFrom} onPlugExternal={window.creativeConnections?.tdPlug || window.creativeConnections?.blenderPlug ? (item, target) => { void plugExternal(item, target).then((m) => notify(m)) } : undefined} />}
+        {libraryOpen && <LibraryDrawer library={library} onClose={() => setLibraryOpen(false)} onNotice={notify} onPlug={(item, targetId) => plug(item, undefined, '', targetId)} onPasteRule={pasteRule} onPasteScene={pasteScene} targets={plugTargets(snapshot.document)} onPreview={(item) => { setPreviewItem(item); setLibraryOpen(false) }} onRestart={restartFrom} onPlugExternal={window.creativeConnections?.tdPlug || window.creativeConnections?.blenderPlug ? (item, target) => { void plugExternal(item, target).then((m) => notify(m)) } : undefined} />}
         {previewItem && !sideBySide && <PreviewPicker key={previewItem.id} item={previewItem} onPick={(v) => plugVariant(previewItem, v)} onClose={() => setPreviewItem(null)} />}
       </ResultStage>{sideBySide && activeVersion && <ResultStage key={`b-${activeVersion.id}`} label="다시 돌린 버전" project={activeVersion.experiment.store.getSnapshot().document} active={view !== 'structure'} startTime={activeVersion.startT}><span className="side-label">다시 · 잡은 순간부터</span></ResultStage>}{started && view === 'result' && <ResultTools />}</div><div className="editor-workspace" hidden={shownView === 'result'}><div className="editor-toolbar"><div className="branch-tabs" aria-label="원본과 실험"><button disabled={!!snapshot.gesture} aria-pressed={mode === 'a'} onClick={() => setMode('a')}>A 원본</button><button disabled={!experiment || !!snapshot.gesture} aria-pressed={mode === 'b'} onClick={() => setMode('b')}>B 실험</button><span className="muted">파일을 열면 해당 문서의 Undo가 초기화됩니다.</span></div>
     <NodeTools store={store} selectedId={selected} onSelect={id => { workspace.setSelection(id ? [id] : []); if (id && view === 'result') setView('structure') }} onError={setError} /></div>
