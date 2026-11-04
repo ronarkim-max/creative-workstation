@@ -549,7 +549,7 @@ test('TouchDesigner 실제 화면: 프레임이 오는 동안 MOCK을 덮고, MO
   await expect(picture).toHaveAttribute('data-frame-size', '640x360')
   await expect(mock).toHaveAttribute('data-external', 'true')
   await expect(stage.getByText('MOCK 시각 미리보기')).toHaveCount(0)
-  await expect(page.getByText('TouchDesigner 화면 위에서 고르기·뜯기는 아직 없어요')).toBeVisible()
+  await expect(page.getByText('TouchDesigner 화면은 그림 위를 눌러 고를 수 없어요')).toBeVisible()
   const red = await picture.evaluate((node) => {
     const el = node as unknown as { width: number; height: number; getContext(k: '2d'): { getImageData(x: number, y: number, w: number, h: number): { data: Uint8ClampedArray } } }
     const d = el.getContext('2d').getImageData(el.width >> 1, el.height >> 1, 1, 1).data; return [d[0]!, d[1]!, d[2]!]
