@@ -200,6 +200,101 @@ async function askLocalAI(input) {
   }
 }
 
+// ---- COMBINE-01: local AI proposes TD -> Blender routes (a human reviews and applies) ----
+// The model sees numbered lists of real TD channels and real Blender values and answers with numbers only, so it
+// can never invent a path or name. Every answer is checked here; nothing is clamped.
+const ROUTE_SCHEMA = {
+  type: 'object',
+  properties: {
+    summary: { type: 'string', maxLength: 1000 },
+    routes: {
+      type: 'array', minItems: 1, maxItems: 4,
+      items: {
+        type: 'object',
+        properties: {
+          channel: { type: 'integer' }, target: { type: 'integer' },
+          inMin: { type: 'number' }, inMax: { type: 'number' }, outMin: { type: 'number' }, outMax: { type: 'number' },
+        },
+        required: ['channel', 'target', 'inMin', 'inMax', 'outMin', 'outMax'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['summary', 'routes'],
+  additionalProperties: false,
+};
+const ROUTE_SYSTEM_PROMPT = [
+  'You connect live values between two creative programs: a TouchDesigner channel (a number that changes over time) drives a Blender value.',
+  'You may only use the numbered channels and numbered targets in the user message; refer to them by their number.',
+  'For each connection give inMin..inMax (the channel range that matters) and outMin..outMax (what the Blender value should become at those ends); a reversed range is allowed, inMin must differ from inMax.',
+  'Each target has its current value as a hint for a sensible output range. You cannot run code or change anything else; a human reviews your proposal.',
+  'Propose 1 to 4 connections that best express the instruction, each channel/target pair at most once.',
+  'Reply only with JSON matching the schema; summary is one short plain sentence describing the intent.',
+].join(' ');
+const ROUTE_PATH = /^\/[\w./-]*$/;
+
+function validateRouteRequest(input) {
+  exactKeys(input, ['instruction', 'channels', 'targets'], 'AI route request');
+  const instruction = boundedString(input.instruction, 2000, 'instruction');
+  if (!Array.isArray(input.channels) || input.channels.length < 1 || input.channels.length > 32) throw new RangeError('channels must be 1 to 32 entries');
+  if (!Array.isArray(input.targets) || input.targets.length < 1 || input.targets.length > 64) throw new RangeError('targets must be 1 to 64 entries');
+  const channels = input.channels.map((c, i) => {
+    exactKeys(c, ['path', 'chan', 'label'], `channels[${i}]`);
+    if (typeof c.path !== 'string' || !ROUTE_PATH.test(c.path) || c.path.length > 256) throw new TypeError(`channels[${i}].path must be a TD path`);
+    return { path: c.path, chan: boundedString(c.chan, 64, `channels[${i}].chan`), label: boundedString(c.label, 128, `channels[${i}].label`) };
+  });
+  const targets = input.targets.map((t, i) => {
+    exactKeys(t, ['path', 'par', 'label', 'value'], `targets[${i}]`);
+    if (typeof t.path !== 'string' || !ROUTE_PATH.test(t.path) || t.path.length > 256) throw new TypeError(`targets[${i}].path must be a structure path`);
+    if (typeof t.par !== 'string' || !/^\w{1,64}$/.test(t.par)) throw new TypeError(`targets[${i}].par must be a property name`);
+    if (!isFiniteNumber(t.value)) throw new TypeError(`targets[${i}].value must be a finite number`);
+    return { path: t.path, par: t.par, label: boundedString(t.label, 128, `targets[${i}].label`), value: t.value };
+  });
+  return { instruction, channels, targets };
+}
+
+function validateRouteProposal(content, channels, targets) {
+  let out;
+  try { out = JSON.parse(content); } catch { throw new Error('Local AI proposal is not valid JSON'); }
+  exactKeys(out, ['summary', 'routes'], 'AI route proposal');
+  if (typeof out.summary !== 'string' || out.summary.length > 1000) throw new TypeError('AI summary must be a string of at most 1000 characters');
+  if (!Array.isArray(out.routes) || out.routes.length < 1 || out.routes.length > 4) throw new RangeError('AI must propose 1 to 4 connections');
+  const seen = new Set();
+  const routes = out.routes.map((r, i) => {
+    exactKeys(r, ['channel', 'target', 'inMin', 'inMax', 'outMin', 'outMax'], `AI connection ${i}`);
+    const c = Number.isInteger(r.channel) ? channels[r.channel] : undefined, t = Number.isInteger(r.target) ? targets[r.target] : undefined;
+    if (!c || !t) throw new Error(`AI connection ${i} uses a channel or target that was not offered`);
+    const key = `${r.channel}/${r.target}`;
+    if (seen.has(key)) throw new Error(`AI connection ${i} repeats a channel/target pair`);
+    seen.add(key);
+    if (![r.inMin, r.inMax, r.outMin, r.outMax].every(isFiniteNumber)) throw new TypeError(`AI connection ${i} ranges must be finite numbers`);
+    if (r.inMin === r.inMax) throw new RangeError(`AI connection ${i} channel range is empty`);
+    return { from: { path: c.path, chan: c.chan, label: c.label }, to: { path: t.path, par: t.par, label: t.label, value: t.value }, inMin: r.inMin, inMax: r.inMax, outMin: r.outMin, outMax: r.outMax };
+  });
+  return { summary: out.summary, routes };
+}
+
+async function askLocalAIRoutes(input) {
+  if (aiBusy) throw new Error('A local AI request is already running');
+  aiBusy = true;
+  try {
+    const { instruction, channels, targets } = validateRouteRequest(input);
+    const reply = await postLocalAI({
+      model: AI.model, stream: false, format: ROUTE_SCHEMA, keep_alive: '2m',
+      options: { temperature: 0, num_predict: 1024 },
+      messages: [
+        { role: 'system', content: ROUTE_SYSTEM_PROMPT },
+        { role: 'user', content: JSON.stringify({ instruction, channels: channels.map((c, i) => ({ number: i, td: `${c.label}.${c.chan}` })), targets: targets.map((t, i) => ({ number: i, blender: t.label, current: t.value })) }) },
+      ],
+    });
+    const content = isPlainObject(reply) && isPlainObject(reply.message) ? reply.message.content : undefined;
+    if (typeof content !== 'string') throw new Error('Local AI reply has no message content');
+    return { model: AI.model, ...validateRouteProposal(content, channels, targets) };
+  } finally {
+    aiBusy = false;
+  }
+}
+
 // ---- UDP: one short-lived socket per call, closed on every path ----
 function udpExchange(timeoutMs, timeoutMessage, run) {
   return new Promise((resolve, reject) => {
@@ -769,7 +864,7 @@ function blenderSet(input) {
 }
 
 module.exports = {
-  askLocalAI, sendOsc, streamMotion, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
+  askLocalAI, askLocalAIRoutes, sendOsc, streamMotion, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
   startTdPicture, stopTdPicture, tdWatch, tdView, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd, FrameParser, PICTURE, validateTdStructure,
 };

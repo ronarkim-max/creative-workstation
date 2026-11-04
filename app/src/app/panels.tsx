@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { structureStores } from '../loop/td-structure.ts'
 import { FreePanel } from './free-panel.tsx'
 import { validateAIAnswer } from './connections.ts'
 import type { DocumentStore } from '../model/history.ts'
@@ -6,6 +7,7 @@ import { resourceKey } from '../model/commands.ts'
 import { createProposal, dryRun, applyProposal, forkExperiment, proposalFromExperiment, type Experiment, type Proposal } from '../model/session.ts'
 import { transaction } from './editing.ts'
 import { resolveAIGroup, type AIGroupId } from './ai-groups.ts'
+import { routeContext, routeProposal } from './ai-routes.ts'
 export interface AIContextRequest { id: number; groupId: AIGroupId }
 interface Props {
   store: DocumentStore; original: DocumentStore; experiment: Experiment | null; selectedId: string | null
@@ -75,6 +77,25 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     } catch (error) { if (mounted.current) { const message = `로컬 AI: ${error instanceof Error ? error.message : '응답 실패'}`; setNotice(message); onError(message) } }
     finally { busyRef.current = false; if (mounted.current) setAiBusy(false) }
   }
+  // COMBINE-01: 로컬 AI가 TD 채널 → Blender 값 잇기를 제안(번호로만 답함, 검토 후 적용·실행 취소)
+  useSyncExternalStore(structureStores.td.subscribe, structureStores.td.get)
+  useSyncExternalStore(structureStores.blender.subscribe, structureStores.blender.get)
+  const routeCtx = routeContext()
+  const canRoute = !!window.creativeConnections?.askLocalAIRoutes && routeCtx.channels.length > 0 && routeCtx.targets.length > 0
+  const proposeRoutes = async () => {
+    const bridge = window.creativeConnections, text = context ? contextInstruction : instruction
+    if (!bridge?.askLocalAIRoutes || aiBusy || busyRef.current || pending || !text.trim()) return
+    busyRef.current = true
+    setAiBusy(true); setNotice('로컬 AI가 잇기 제안을 만들고 있습니다. 작품은 아직 바뀌지 않습니다.')
+    try {
+      const answer = await bridge.askLocalAIRoutes({ instruction: text, ...routeContext() })
+      if (!mounted.current) return
+      const r = routeProposal(store, answer)
+      if ('error' in r) { setNotice(r.error); onError(r.error); return }
+      setPending({ proposal: r.proposal, target: store, description: r.description }); setNotice('')
+    } catch (error) { if (mounted.current) { const message = `로컬 AI: ${error instanceof Error ? error.message : '응답 실패'}`; setNotice(message); onError(message) } }
+    finally { busyRef.current = false; if (mounted.current) setAiBusy(false) }
+  }
   const review = pending ? dryRun(pending.target, pending.proposal) : null
   const propose = () => {
     const base = store.getCommittedState(), id = selectedId ?? 'node-mapper', node = base.document.composition.nodes[id], param = node?.params[0]
@@ -110,6 +131,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     {context && <p className="context-target">대상: {context.label}</p>}
     <label className="ai-instruction">원하는 변경<input aria-label="AI에게 요청할 변경" maxLength={2000} value={currentInstruction} onChange={e => context ? setContextInstruction(e.target.value) : setInstruction(e.target.value)} /></label>
     <button disabled={!window.creativeConnections || aiBusy || !currentInstruction.trim() || !!pending} onClick={() => { void proposeReal() }}>{aiBusy ? '로컬 AI 응답 중…' : '로컬 AI에게 제안 받기'}</button>
+    {canRoute && !context && <button disabled={aiBusy || !currentInstruction.trim() || !!pending} onClick={() => { void proposeRoutes() }} title="TD의 움직이는 값으로 Blender를 움직이는 잇기를 제안받아요(적용 전 검토)">로컬 AI에게 잇기 제안 받기 · TD → Blender</button>}
     {!window.creativeConnections && <p className="muted">실제 AI 연결은 독립 실행 프로그램에서 사용합니다.</p>}
   </>
   const reviewBody = !pending ? <p>{notice || '제안을 만들면 변경 내용을 여기서 검토할 수 있습니다.'}</p> : <>

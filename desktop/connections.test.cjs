@@ -391,3 +391,23 @@ test('COMBINE-01 TD values: CHOP channel names in the structure (CHOP only), CWV
   const b=Buffer.concat(got);assert.deepEqual(JSON.parse(b.toString('utf8',8,8+b.readUInt32BE(4))),{v:1,watch:[{path:'/cw_probe/amount',chan:'chan1'}]});
   const closed=new Promise(r=>s.on('close',r));adapters.stopTdPicture();await closed;
 });
+test('COMBINE-01 AI routes: numbered lists only, real paths come from our lists, invented/duplicate/empty ranges rejected',async()=>{
+  const req={instruction:'louder makes higher waves',channels:[{path:'/p/level',chan:'chan1',label:'level'}],targets:[{path:'/Cube/Wave',par:'height',label:'Wave · Height',value:.5},{path:'/Cube/Sub',par:'levels',label:'Sub · Levels',value:2}]};
+  const good={summary:'Louder sound raises the wave',routes:[{channel:0,target:0,inMin:0,inMax:1,outMin:0,outMax:2}]};
+  const f=fakeAI(good),r=await f.api.askLocalAIRoutes(req);
+  assert.deepEqual(JSON.parse(JSON.stringify(r.routes[0].to)),{path:'/Cube/Wave',par:'height',label:'Wave · Height',value:.5});assert.equal(r.routes[0].from.path,'/p/level');
+  const {sent}=f.observed();
+  assert.equal(sent.format.properties.routes.items.additionalProperties,false);
+  const user=JSON.parse(sent.messages[1].content);assert.deepEqual(user.targets[1],{number:1,blender:'Sub · Levels',current:2}); // paths are never shown to the model
+  assert.equal(JSON.stringify(user).includes('/Cube'),false);
+  for(const bad of [
+    {...good,routes:[{...good.routes[0],target:5}]},
+    {...good,routes:[{...good.routes[0],channel:-1}]},
+    {...good,routes:[{...good.routes[0],target:0.5}]},
+    {...good,routes:[good.routes[0],good.routes[0]]},
+    {...good,routes:[{...good.routes[0],inMax:0}]},
+    {...good,routes:[{...good.routes[0],path:'/x'}]},
+    {...good,routes:[]},
+  ])await assert.rejects(fakeAI(bad).api.askLocalAIRoutes(req));
+  for(const badReq of [{...req,channels:[]},{...req,targets:[{...req.targets[0],par:'a b'}]},{...req,channels:[{...req.channels[0],path:'x'}]},{...req,extra:1}])await assert.rejects(fakeAI(good).api.askLocalAIRoutes(badReq));
+});

@@ -1252,3 +1252,48 @@ test('COMBINE-01 ② TD 값 → Blender: CHOP 채널을 Blender 값에 이으면
   await expect.poll(async () => (await g()).__watch.at(-1)).toEqual({ channels: [{ path: '/p/level', chan: 'chan1' }] })
   await expect(list.getByRole('button', { name: '끄기' })).toHaveCount(1)
 })
+
+test('COMBINE-01 AI 잇기 제안: 실제 TD 채널·Blender 값 목록으로 로컬 AI가 제안하고, 검토 후 적용하면 잇기가 생기며 실행 취소된다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __s?: (s: unknown) => void; __bs?: (s: unknown) => void; __asked: unknown[]; __watch: unknown[]; creativeConnections: unknown }
+    w.__asked = []; w.__watch = []
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startTdPicture: () => Promise.resolve({ status: 'listening', port: 7421 }), stopTdPicture: () => Promise.resolve({ status: 'stopped' }),
+      onTdFrame: () => () => undefined, onTdThumb: () => () => undefined,
+      onTdStructure: (cb: (s: unknown) => void) => { w.__s = cb; return () => undefined },
+      startBlenderPicture: () => Promise.resolve({ status: 'listening', port: 7422 }), stopBlenderPicture: () => Promise.resolve({ status: 'stopped' }),
+      onBlenderFrame: () => () => undefined,
+      onBlenderStructure: (cb: (s: unknown) => void) => { w.__bs = cb; return () => undefined },
+      tdWatch: (x: unknown) => { w.__watch.push(x); return Promise.resolve({ status: 'sent', count: 0 }) },
+      onTdValues: () => () => undefined,
+      blenderSet: () => Promise.resolve({ status: 'sent' }),
+      askLocalAIRoutes: (x: { channels: { path: string; chan: string; label: string }[]; targets: { path: string; par: string; label: string; value: number }[] }) => {
+        w.__asked.push(x)
+        return Promise.resolve({ model: 'test', summary: '소리가 클수록 물결이 높아져요', routes: [{ from: x.channels[0], to: x.targets[0], inMin: 0, inMax: 1, outMin: 0.2, outMax: 3 }] })
+      },
+    })
+  })
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await expect(page.getByRole('button', { name: /로컬 AI에게 잇기 제안 받기/ })).toHaveCount(0) // 구조를 받기 전엔 없음
+  await page.evaluate(() => {
+    const w = globalThis as unknown as { __s: (s: unknown) => void; __bs: (s: unknown) => void }
+    w.__s({ v: 1, root: '/p/out', ops: [{ path: '/p/out', name: 'out', type: 'nullTOP', family: 'TOP', x: 0, y: 0, inputs: [], refs: ['/p/level'], pars: [] }, { path: '/p/level', name: 'level', type: 'analyzeCHOP', family: 'CHOP', x: 0, y: 0, inputs: [], refs: [], pars: [], chans: ['chan1'] }] })
+    w.__bs({ v: 1, root: '/Scene', ops: [{ path: '/Cube/Wave', name: 'Wave', type: 'WAVE', family: 'MOD', x: 0, y: 0, inputs: [], refs: [], pars: [{ name: 'height', label: 'Height', value: 0.5, mode: 'constant' }] }, { path: '/Scene', name: 'Scene', type: 'SCENE', family: 'COMP', x: 0, y: 0, inputs: ['/Cube/Wave'], refs: [], pars: [] }] })
+  })
+  await page.getByLabel('AI에게 요청할 변경').fill('소리가 클수록 물결이 높아지게')
+  await page.getByRole('button', { name: /로컬 AI에게 잇기 제안 받기/ }).click()
+  const asked = await page.evaluate(() => (globalThis as unknown as { __asked: unknown[] }).__asked)
+  expect(asked).toEqual([{ instruction: '소리가 클수록 물결이 높아지게', channels: [{ path: '/p/level', chan: 'chan1', label: 'level' }], targets: [{ path: '/Cube/Wave', par: 'height', label: 'Wave · Height', value: 0.5 }] }])
+  await expect(page.getByText('TD level.chan1 0~1 → Blender Wave · Height 0.2~3')).toBeVisible()
+  const watch = () => page.evaluate(() => (globalThis as unknown as { __watch: { channels: unknown[] }[] }).__watch.at(-1))
+  await expect.poll(watch).toEqual({ channels: [] }) // 아직 적용 전: 작품은 그대로
+  await page.getByRole('button', { name: '적용', exact: true }).click()
+  await expect.poll(watch).toEqual({ channels: [{ path: '/p/level', chan: 'chan1' }] })
+  const undoBtn = page.getByRole('button', { name: '실행 취소' })
+  await expect(undoBtn).toHaveAttribute('title', '로컬 AI 잇기 제안')
+  await undoBtn.click()
+  await expect.poll(watch).toEqual({ channels: [] })
+})

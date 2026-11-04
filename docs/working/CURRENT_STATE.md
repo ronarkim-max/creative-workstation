@@ -1,5 +1,10 @@
 # CURRENT STATE — 반드시 유지하는 단일 상태 파일
 
+## 최신 — 2026-11-04 오후: 로컬 AI가 TD → Blender 잇기를 제안 (C4 + AI-MOD 연결) (Claude, `claude/loop-b`)
+- AI 요청 칸에 "로컬 AI에게 잇기 제안 받기 · TD → Blender"(TD CHOP 채널과 Blender 숫자 값이 둘 다 있을 때만). 앱이 실제 구조에서 목록을 만들어 보내고(채널 ≤32, 값 ≤64), 데스크톱 `askLocalAIRoutes`가 **번호 목록만** 모델에 보여 줌(경로는 모델에 안 보임 → 지어낼 수 없음), 답은 번호·범위로만(1~4개) 엄격 검사(없는 번호·같은 짝 반복·빈 범위·모르는 칸 거절, 자르지 않음).
+- 앱이 답을 `link.route.add` 제안(origin ai)으로 만들어 기존 "변경 검토"에 보임 → 적용하면 잇기 생김·TD 지켜보기 시작, 실행 취소로 되돌림. 작품 규칙(최대 8개, 이름·범위)으로 한 번 더 확인. 정수 대상은 자동 반올림.
+- 검증: 데스크톱 30(+1: 고정 루프백·스키마·모델에 경로 안 보임·잘못된 답 7가지·잘못된 요청 4가지 거절) · e2e 48(+1: 구조 받기 전 단추 없음·보낸 목록·제안 문구·적용 전 작품 그대로·적용 → 지켜보기·실행 취소) · 단위 410. 실제 로컬 AI(qwen3:4b)로는 미확인 — 작은 모델이 범위를 얼마나 잘 고르는지는 실제로 봐야 함.
+
 ## 최신 — 2026-11-04 오후: 잇기·합성·Blender → TD를 작품 안으로 (트랙 C4 첫 단계) (Claude, `claude/loop-b`)
 - 작품 모델 `Project.links?`(선택, 옛 파일 그대로 읽힘): `routes`(TD → Blender 잇기, 최대 8), `mix`(화면 합성), `blenderToTd`. 계속 흐르는 값은 넣지 않고 "무엇을 어떻게 이었나"만.
 - 새 작업 단위(Op) 5개: `link.route.add/remove/update`(대상·출처는 못 바꿈, 켜기·정수·범위만), `link.mix.set`, `link.blenderToTd.set`. 충돌 검사 키 `link.route`·`link.mix`·`link.blenderToTd`. 검증(`validateProject` invalid-links)·파일 읽기 모양 검사(모르는 칸 거절) 추가.

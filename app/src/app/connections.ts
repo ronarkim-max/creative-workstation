@@ -1,7 +1,12 @@
 export interface AIParameter { nodeId: string; paramId: string; label: string; base: number; min: number; max: number }
+export interface AIRouteChannel { path: string; chan: string; label: string }
+export interface AIRouteTarget { path: string; par: string; label: string; value: number }
+export interface AIRouteAnswer { model: string; summary: string; routes: { from: AIRouteChannel; to: AIRouteTarget; inMin: number; inMax: number; outMin: number; outMax: number }[] }
 export interface AIAnswer { model: string; summary: string; changes: { nodeId: string; paramId: string; value: number }[] }
 export interface CreativeConnections {
   askLocalAI(input: { instruction: string; parameters: AIParameter[] }): Promise<AIAnswer>
+  /** COMBINE-01: 로컬 AI가 TD 채널 → Blender 값 잇기를 번호로만 제안(사람이 검토 후 적용). */
+  askLocalAIRoutes?(input: { instruction: string; channels: AIRouteChannel[]; targets: AIRouteTarget[] }): Promise<AIRouteAnswer>
   sendOsc(input: { target: 'max' | 'touchdesigner'; value: number }): Promise<{ status: 'sent-unconfirmed'; target: string; value: number }>
   /** 움직임 실시간 내보내기(OSC /cw/motion). 옛 실행본에는 없을 수 있다. */
   streamMotion?(input: { target: 'touchdesigner'; value: number }): Promise<{ status: 'streamed-unconfirmed'; target: string; value: number }>
