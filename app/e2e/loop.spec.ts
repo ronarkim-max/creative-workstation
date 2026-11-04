@@ -1053,3 +1053,47 @@ test('A5 여기서부터 다시: TD 구조의 시간 기록에서 지난 순간�
   const all = await page.evaluate(() => (globalThis as unknown as { __calls: [string, { path?: string | null }][] }).__calls)
   expect(all.slice(-2)).toEqual([['unbranch', { id: sent.id }], ['view', { path: null }]])
 })
+
+test('A4 Blender 꽂기: 모디파이어 조각을 장면의 다른 물체에 새 물체로 꽂고(원래 물체 그대로), 실행 취소로 뺀다', async ({ page }) => {
+  const mod = (path: string, name: string, type: string, x: number, inputs: string[], pars: unknown[] = []) => ({ path, name, type, family: 'MOD', x, y: 0, inputs, refs: [], pars })
+  const ops = [mod('/Cube.001/Wave_1', 'Wave 1', 'WAVE', 440, ['/Cube.001/Subdivision'], [{ name: 'height', label: 'Height', value: 0.8, mode: 'constant' }]), mod('/Cube.001/Subdivision', 'Subdivision', 'SUBSURF', 220, ['/Cube.001'], [{ name: 'levels', label: 'Levels', value: 3, mode: 'constant' }])]
+  const item = { id: 'ext-bl-1', kind: 'external', source: 'blender', name: 'Wave 1 (WAVE)', nameEdited: false, folder: '', tags: ['Blender'], createdAt: 1, rootPath: '/Cube.001/Wave_1', ops, sockets: [{ kind: 'input', from: '/Cube.001', to: '/Cube.001/Subdivision' }] }
+  await page.addInitScript(([lib]) => {
+    const w = globalThis as unknown as { __bs?: (s: unknown) => void; __calls: unknown[]; creativeConnections: unknown; localStorage: Storage }
+    w.__calls = []
+    if (!w.localStorage.getItem('cw.library.v1')) w.localStorage.setItem('cw.library.v1', lib)
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startBlenderPicture: () => Promise.resolve({ status: 'listening', port: 7422 }), stopBlenderPicture: () => Promise.resolve({ status: 'stopped' }),
+      onBlenderFrame: () => () => undefined,
+      onBlenderStructure: (cb: (s: unknown) => void) => { w.__bs = cb; return () => undefined },
+      blenderPlug: (x: unknown) => { w.__calls.push(['plug', x]); return Promise.resolve({ status: 'sent' }) },
+      blenderUnplug: (x: unknown) => { w.__calls.push(['unplug', x]); return Promise.resolve({ status: 'sent' }) },
+    })
+  }, [JSON.stringify({ version: 1, items: [], externals: [item] })])
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '라이브러리', exact: true }).click()
+  const drawer = page.getByRole('complementary', { name: '라이브러리' })
+  // 장면을 받기 전에는 꽂을 물체를 고를 수 없으니 단추가 없다
+  await expect(drawer.getByRole('button', { name: 'Wave 1 (WAVE) Blender에 꽂기' })).toHaveCount(0)
+  const o = (path: string, name: string) => ({ path, name, type: 'MESH', family: 'OBJ', x: 0, y: 0, inputs: [], refs: [], pars: [] })
+  await page.evaluate((s) => (globalThis as unknown as { __bs: (s: unknown) => void }).__bs(s), { v: 1, root: '/Scene', ops: [o('/Cube.001', 'Cube.001'), o('/Sphere', 'Sphere'), { path: '/Scene', name: 'Scene', type: 'SCENE', family: 'COMP', x: 0, y: 0, inputs: [], refs: [], pars: [] }] })
+  await drawer.getByRole('button', { name: 'Wave 1 (WAVE) Blender에 꽂기' }).click()
+  const pick = drawer.getByRole('group', { name: 'Wave 1 (WAVE) 꽂을 물체' })
+  await expect(pick.getByLabel('꽂을 물체')).toHaveValue('Cube.001') // 기본 = 원래 붙어 있던 물체
+  await pick.getByLabel('꽂을 물체').selectOption('Sphere')
+  await page.screenshot({ path: 'test-results/a4-blender-plug.png' })
+  await pick.getByRole('button', { name: '이 물체에 꽂기' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Sphere의 모양에 새 물체로 꽂았어요' })).toBeVisible()
+  const calls = () => page.evaluate(() => (globalThis as unknown as { __calls: [string, { id: string; target?: string; ops?: unknown[] }][] }).__calls)
+  await expect.poll(calls).toHaveLength(1)
+  const [kind, sent] = (await calls())[0]!
+  expect(kind).toBe('plug'); expect(sent.target).toBe('Sphere'); expect(sent.ops).toEqual(ops)
+  await drawer.getByRole('button', { name: '라이브러리 닫기' }).click()
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  const undoBtn = page.getByRole('button', { name: '실행 취소' })
+  await expect(undoBtn).toHaveAttribute('title', 'Blender Wave 1 (WAVE) → Sphere 꽂기')
+  await undoBtn.click()
+  await expect.poll(calls).toContainEqual(['unplug', { id: sent.id }])
+})

@@ -48,6 +48,9 @@ export interface CreativeConnections {
   tdUnbranch?(input: { id: string }): Promise<{ status: 'sent' | 'not-connected' }>
   /** Blender 값 하나 바꾸기: 물체의 사용자 속성·모디파이어의 숫자/켜기·끄기만, 드라이버가 정하는 값·범위 밖은 Blender가 거절. */
   blenderSet?(input: { path: string; par: string; value: number | boolean }): Promise<{ status: 'sent' | 'not-connected' }>
+  /** Blender 꽂기: 우리 CW_Plugged 컬렉션에 target의 모양을 같이 쓰는 새 물체 + 조각의 모디파이어 줄(원래 물체 불변). */
+  blenderPlug?(input: { id: string; target: string; root: string; ops: import('../loop/td-structure.ts').TdOp[] }): Promise<{ status: 'sent' | 'not-connected' }>
+  blenderUnplug?(input: { id: string }): Promise<{ status: 'sent' | 'not-connected' }>
   /** TD 화면 품질: low 320×180·15장, mid 640×360·30장, high 1280×720·30장(우리 송신기와 out_small만). */
   tdQuality?(input: { level: 'low' | 'mid' | 'high' }): Promise<{ status: 'sent' | 'not-connected'; level: string }>
   /** 그 구조 속 TOP 하나의 작은 그림(경로 + JPEG). */

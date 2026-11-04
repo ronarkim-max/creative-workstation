@@ -15,6 +15,7 @@ function sendRaw(c: ExternalChange, forward: boolean): Promise<{ status: 'sent' 
     const edit = { path: c.path, par: c.par, value: forward ? c.after : c.before }
     return (c.source === 'blender' ? x?.blenderSet?.(edit) : x?.tdSet?.(edit)) ?? notConnected
   }
+  if (c.kind === 'plug' && c.source === 'blender') return (forward ? x?.blenderPlug?.({ id: c.id, target: c.target ?? '', root: c.root, ops: c.ops }) : x?.blenderUnplug?.({ id: c.id })) ?? notConnected
   if (c.kind === 'plug') return (forward ? x?.tdPlug?.({ id: c.id, root: c.root, ops: c.ops }) : x?.tdUnplug?.({ id: c.id })) ?? notConnected
   return (forward ? x?.tdBranch?.({ id: c.id, root: c.root, ops: c.ops }) : x?.tdUnbranch?.({ id: c.id })) ?? notConnected
 }
@@ -44,8 +45,8 @@ let plugCount = 0
  * 바깥 입력은 Select로 읽으며(원래 OP 불변) 우리 out_picture만 그쪽으로 바꾼다. 앱 실행 취소 = 빼기.
  * 돌려주는 것: 사람에게 보일 한 줄.
  */
-export async function plugExternal(item: ExternalItem): Promise<string> {
-  if (item.source !== 'td') return 'Blender에 꽂기는 아직 없어요. 지금은 TouchDesigner 조각만 꽂을 수 있어요.'
+export async function plugExternal(item: ExternalItem, target?: string): Promise<string> {
+  if (item.source === 'blender') return plugBlender(item, target)
   const root = item.ops.find((o) => o.path === item.rootPath)
   if (!root || root.family !== 'TOP') return '지금은 그림(TOP)으로 끝나는 조각만 결과 화면에 꽂을 수 있어요.'
   const bad = item.ops.find((o) => !PLUG_FAMILIES.has(o.family))
@@ -103,4 +104,22 @@ export async function branchFrom(moment: StructureMoment): Promise<string> {
   } catch (e) { return `만들지 못했어요: ${e instanceof Error ? e.message : String(e)}` }
   externalHistory.record(c)
   return `${new Date(moment.at).toLocaleTimeString()}의 값으로 복사본을 만들었어요(우리 /cw_versions 안에만, 원래 작품은 그대로) · 실행 취소로 지우기`
+}
+
+/**
+ * Blender 꽂기(A4 Blender, TD-WRITE 승인 안전장치): 우리 CW_Plugged 컬렉션에 target과 모양(데이터)을 같이 쓰는 새 물체를
+ * 만들고 조각의 모디파이어 줄을 순서대로 그 새 물체에만 다시 만든다. 원래 물체·모양은 그대로. 앱 실행 취소 = 새 물체 지우기.
+ */
+async function plugBlender(item: ExternalItem, target?: string): Promise<string> {
+  if (!target) return '꽂을 물체를 골라 주세요.'
+  if (!item.ops.some((o) => o.family === 'MOD')) return '모디파이어가 있는 Blender 조각만 꽂을 수 있어요(물체만 뜯은 조각은 모양 데이터가 없어요).'
+  if (item.ops.some((o) => o.family !== 'OBJ' && o.family !== 'MOD')) return '이 조각에는 물체·모디파이어가 아닌 단계가 있어 꽂을 수 없어요.'
+  const id = `${item.id.replace(/[^\w-]/g, '_').slice(0, 48)}-${(++plugCount).toString(36)}${Date.now().toString(36).slice(-4)}`
+  const c: ExternalChange = { kind: 'plug', id, root: item.rootPath, ops: item.ops, target, source: 'blender', label: `${item.name} → ${target} 꽂기`, at: Date.now() }
+  try {
+    const r = await send(c, true)
+    if (r.status !== 'sent') return 'Blender가 연결돼 있지 않아요'
+  } catch (e) { return `꽂지 못했어요: ${e instanceof Error ? e.message : String(e)}` }
+  externalHistory.record(c)
+  return `${item.name}을(를) ${target}의 모양에 새 물체로 꽂았어요(Blender CW_Plugged 컬렉션에만, 원래 물체는 그대로) · 실행 취소로 빼기`
 }

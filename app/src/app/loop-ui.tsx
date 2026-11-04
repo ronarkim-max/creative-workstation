@@ -4,6 +4,7 @@ import { listPlugs } from '../loop/fragment.ts'
 import { transaction } from './editing.ts'
 import { folders, removeItem, renameItem, searchExternals, searchItems, setFolder, setTags, type LibraryItem } from '../loop/library.ts'
 import type { ExternalItem } from '../loop/external-fragment.ts'
+import { structureStores } from '../loop/td-structure.ts'
 import type { useLibrary } from './library-hooks.ts'
 import { ContextMenu, type MenuEntry } from './context-menu.tsx'
 
@@ -25,7 +26,7 @@ interface Editing { id: string; field: 'name' | 'tags' | 'folder'; value: string
 
 export const LIBRARY_DRAG_TYPE = 'application/x-cw-library-item'
 
-export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, onRestart, onPlugExternal }: { library: ReturnType<typeof useLibrary>; onClose: () => void; onNotice: (text: string, undo?: () => void) => void; onPlug: (item: LibraryItem) => void; onPreview: (item: LibraryItem) => void; onRestart: (item: LibraryItem) => void; onPlugExternal?: (item: ExternalItem) => void }) {
+export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, onRestart, onPlugExternal }: { library: ReturnType<typeof useLibrary>; onClose: () => void; onNotice: (text: string, undo?: () => void) => void; onPlug: (item: LibraryItem) => void; onPreview: (item: LibraryItem) => void; onRestart: (item: LibraryItem) => void; onPlugExternal?: (item: ExternalItem, target?: string) => void }) {
   const { state, commit, warning } = library
   const [query, setQuery] = useState(''), [folder, setFolderFilter] = useState<string | null>(null)
   const [hover, setHover] = useState<{ item: LibraryItem; x: number; y: number } | null>(null)
@@ -33,6 +34,16 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
   const [editing, setEditing] = useState<Editing | null>(null)
   const list = searchItems(state, query, folder), externals = searchExternals(state, query, folder), allFolders = folders(state)
   const [extMenu, setExtMenu] = useState<{ item: ExternalItem; x: number; y: number } | null>(null)
+  // Blender 꽂기: 어느 물체에 꽂을지(지금 장면의 물체에서 고름). 고르기 전 기본 = 조각이 원래 붙어 있던 물체.
+  const blenderScene = useSyncExternalStore(structureStores.blender.subscribe, structureStores.blender.get)
+  const sceneObjects = blenderScene ? blenderScene.structure.ops.filter((o) => o.family === 'OBJ').map((o) => ({ path: o.path, name: o.name })) : []
+  const [plugFor, setPlugFor] = useState<{ id: string; target: string } | null>(null)
+  const canPlug = (item: ExternalItem) => !!onPlugExternal && (item.source === 'td' ? !!window.creativeConnections?.tdPlug : !!window.creativeConnections?.blenderPlug && sceneObjects.length > 0)
+  const startPlug = (item: ExternalItem) => {
+    if (item.source === 'td') { onPlugExternal?.(item); return }
+    const own = item.ops.find((o) => o.family === 'OBJ')?.name ?? sceneObjects.find((o) => item.sockets.some((k) => k.from === o.path))?.name
+    setPlugFor({ id: item.id, target: own && sceneObjects.some((o) => o.name === own) ? own : sceneObjects[0]?.name ?? '' })
+  }
   const startEdit = (item: LibraryItem | ExternalItem, field: Editing['field']) => setEditing({ id: item.id, field, value: field === 'name' ? item.name : field === 'tags' ? item.tags.join(', ') : item.folder })
   const finishEdit = () => {
     if (!editing) return
@@ -59,7 +70,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
     { id: 'delete', label: '지우기', hint: 'Del', danger: true, onSelect: () => remove(item) },
   ]
   const extMenuEntries = (item: ExternalItem): MenuEntry[] => [
-    { id: 'plug-ext', label: item.source === 'td' ? 'TouchDesigner에 꽂기' : 'Blender에 꽂기', disabled: !onPlugExternal || item.source !== 'td', hint: !onPlugExternal ? 'TD 연결 필요' : item.source !== 'td' ? '다음 단계' : undefined, onSelect: () => onPlugExternal?.(item) },
+    { id: 'plug-ext', label: item.source === 'td' ? 'TouchDesigner에 꽂기' : 'Blender에 꽂기', disabled: !canPlug(item), hint: canPlug(item) ? undefined : item.source === 'td' ? 'TD 연결 필요' : 'Blender 장면을 받으면', onSelect: () => startPlug(item) },
     { separator: true, id: 'e0' },
     { id: 'rename', label: '이름 바꾸기', hint: 'F2', onSelect: () => startEdit(item, 'name') },
     { id: 'tags', label: '태그 붙이기', onSelect: () => startEdit(item, 'tags') },
@@ -113,7 +124,13 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
                 : <span className="library-meta muted">단계 {item.ops.length}개 · 바깥 연결 {item.sockets.length}곳 {[item.folder && `📁 ${item.folder}`, ...item.tags.map((t) => `#${t}`)].filter(Boolean).join(' ')}</span>}
             </div>
           </div>
-          {onPlugExternal && item.source === 'td' && <button className="library-ext-plug" title="TouchDesigner 결과 앞에 끼우기(우리 /cw_plugged 안에만 만들어요, 실행 취소로 빼기)" aria-label={`${item.name} TouchDesigner에 꽂기`} onClick={() => onPlugExternal(item)}>꽂기</button>}
+          {canPlug(item) && plugFor?.id !== item.id && <button className="library-ext-plug" title={item.source === 'td' ? 'TouchDesigner 결과 앞에 끼우기(우리 /cw_plugged 안에만 만들어요, 실행 취소로 빼기)' : 'Blender 물체를 골라 그 모양에 이 모디파이어 줄을 새 물체로 꽂기(우리 CW_Plugged 컬렉션에만, 원래 물체는 그대로, 실행 취소로 빼기)'} aria-label={`${item.name} ${item.source === 'td' ? 'TouchDesigner' : 'Blender'}에 꽂기`} onClick={() => startPlug(item)}>꽂기</button>}
+          {plugFor?.id === item.id && <div className="library-plug-target" role="group" aria-label={`${item.name} 꽂을 물체`}>
+            <select aria-label="꽂을 물체" value={plugFor.target} onChange={(e) => setPlugFor({ id: item.id, target: e.target.value })}>{sceneObjects.map((o) => <option key={o.path} value={o.name}>{o.name}</option>)}</select>
+            <button onClick={() => { onPlugExternal?.(item, plugFor.target); setPlugFor(null) }}>이 물체에 꽂기</button>
+            <button onClick={() => setPlugFor(null)}>취소</button>
+            <small className="muted">새 물체로 만들어요 · 원래 물체는 그대로</small>
+          </div>}
         </li>
       })}</ul>
     </section>}

@@ -290,6 +290,89 @@ def apply_blender_set(change, index):
     return True
 
 
+PLUG_COLLECTION = 'CW_Plugged'
+PLUG_KEY = 'cw_plug_id'
+
+
+def _modifier_types():
+    try:
+        return {item.identifier for item in bpy.types.Modifier.bl_rna.properties['type'].enum_items}
+    except Exception:  # noqa: BLE001 - unknown build: allow none rather than guess
+        return set()
+
+
+def apply_blender_plug(item):
+    """Plug a torn-out fragment into Blender (VISUAL-01-Q A4 for Blender, TD-WRITE approval applied with the same
+    safeguards): a NEW object in our own collection 'CW_Plugged' that shares the target object's data (the mesh is
+    not changed), with the fragment's modifier stack rebuilt in order on that new object only. The original objects
+    are never changed. Returns a short report string, or raises ValueError with the reason."""
+    pid, target_name, ops = item.get('id'), item.get('target'), item.get('ops')
+    if not isinstance(pid, str) or not re.fullmatch(r'[\w-]{1,64}', pid) or not isinstance(ops, list):
+        raise ValueError('bad plug')
+    target = bpy.data.objects.get(target_name) if isinstance(target_name, str) else None
+    if target is None:
+        raise ValueError('target object is not in this file: %r' % target_name)
+    if getattr(target, 'data', None) is None:
+        raise ValueError('target object has no shape data to carry modifiers (e.g. an Empty): %r' % target.name)
+    if any(o.get(PLUG_KEY) == pid for o in bpy.data.objects):
+        return 'already plugged'
+    mods = sorted((o for o in ops if isinstance(o, dict) and o.get('family') == 'MOD'), key=lambda o: o.get('x', 0))
+    if not mods:
+        raise ValueError('a Blender fragment needs at least one modifier step')
+    known = _modifier_types()
+    for o in mods:
+        if o.get('type') not in known:
+            raise ValueError('unknown modifier type: %r' % o.get('type'))
+    collection = bpy.data.collections.get(PLUG_COLLECTION)
+    if collection is None:
+        collection = bpy.data.collections.new(PLUG_COLLECTION)
+        bpy.context.scene.collection.children.link(collection)
+    obj = bpy.data.objects.new((target.name + ' + ' + mods[-1].get('name', 'plug'))[:60], target.data)
+    collection.objects.link(obj)
+    obj.matrix_world = target.matrix_world.copy()
+    obj[PLUG_KEY] = pid
+    skipped = 0
+    try:
+        for o in mods:
+            mod = obj.modifiers.new(str(o.get('name') or o['type'])[:60], o['type'])
+            for p in o.get('pars') or []:
+                if not isinstance(p, dict) or p.get('mode') != 'constant':
+                    skipped += 1  # driver values are not rebuilt (they read other objects)
+                    continue
+                prop = mod.bl_rna.properties.get(str(p.get('name')))
+                value = p.get('value')
+                try:
+                    if prop is None or getattr(prop, 'is_readonly', False) or getattr(prop, 'is_array', False):
+                        skipped += 1
+                    elif prop.type == 'BOOLEAN' and isinstance(value, bool):
+                        setattr(mod, prop.identifier, value)
+                    elif prop.type in ('INT', 'FLOAT') and isinstance(value, (int, float)) and not isinstance(value, bool) \
+                            and math.isfinite(value) and getattr(prop, 'hard_min', -math.inf) <= value <= getattr(prop, 'hard_max', math.inf) \
+                            and (prop.type == 'FLOAT' or float(value) == int(value)):
+                        setattr(mod, prop.identifier, int(value) if prop.type == 'INT' else float(value))
+                    elif prop.type == 'ENUM' and isinstance(value, str) and value in {e.identifier for e in prop.enum_items}:
+                        setattr(mod, prop.identifier, value)
+                    else:
+                        skipped += 1
+                except (TypeError, ValueError, AttributeError):
+                    skipped += 1
+    except Exception:
+        bpy.data.objects.remove(obj, do_unlink=True)
+        raise
+    return 'plugged %s on a new object in %s (%d value(s) not rebuilt)' % (obj.name, PLUG_COLLECTION, skipped)
+
+
+def apply_blender_unplug(pid):
+    """Undo a plug: remove only our new object (the shared mesh and the target stay)."""
+    if not isinstance(pid, str) or not re.fullmatch(r'[\w-]{1,64}', pid):
+        return False
+    for obj in list(bpy.data.objects):
+        if obj.get(PLUG_KEY) == pid:
+            bpy.data.objects.remove(obj, do_unlink=True)
+            return True
+    return False
+
+
 class PictureSender:
     '''Sends the first 3D viewport to the app. Lives inside a draw handler; never blocks Blender.'''
 
@@ -461,6 +544,18 @@ class PictureSender:
                 command = json.loads(body.decode('utf-8'))
             except ValueError:
                 continue
+            if isinstance(command, dict) and command.get('v') == 1 and isinstance(command.get('plug'), dict):
+                try:
+                    print('CW bridge: ' + apply_blender_plug(command['plug']), flush=True)
+                    self.next_structure = 0.0
+                except Exception as error:  # noqa: BLE001
+                    print('CW bridge: plug refused: ' + repr(error)[:300], flush=True)
+            if isinstance(command, dict) and command.get('v') == 1 and 'unplug' in command:
+                try:
+                    if apply_blender_unplug(command['unplug']):
+                        self.next_structure = 0.0
+                except Exception as error:  # noqa: BLE001
+                    print('CW bridge: unplug refused: ' + repr(error)[:300], flush=True)
             if isinstance(command, dict) and command.get('v') == 1 and isinstance(command.get('set'), dict):
                 try:
                     if apply_blender_set(command['set'], self.index):

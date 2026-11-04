@@ -661,6 +661,26 @@ function startBlenderPicture(onRaw, onState = () => {}, onStructure = () => {}) 
 }
 const stopBlenderPicture = () => blenderPicture.stop();
 /**
+ * Plug a Blender fragment (A4 for Blender): Blender makes a NEW object in our own 'CW_Plugged' collection that
+ * shares the target object's data, and rebuilds the fragment's modifier stack only on it. Originals untouched.
+ */
+function blenderPlug(input) {
+  exactKeys(input, ['id', 'target', 'root', 'ops'], 'Blender plug');
+  if (typeof input.id !== 'string' || !PLUG_ID.test(input.id)) throw new TypeError('id must be a short id');
+  if (typeof input.target !== 'string' || input.target.length < 1 || input.target.length > 128) throw new TypeError('target must be an object name');
+  if (!Array.isArray(input.ops) || input.ops.length < 1 || input.ops.length > 120) throw new RangeError('a fragment has 1 to 120 steps');
+  const s = validateTdStructure({ v: 1, root: input.root, ops: input.ops });
+  if (s.ops.some((o) => o.family !== 'OBJ' && o.family !== 'MOD')) throw new TypeError('a Blender fragment has only objects and modifiers');
+  if (!s.ops.some((o) => o.family === 'MOD')) throw new TypeError('a Blender fragment needs at least one modifier');
+  return { status: blenderPicture.command({ v: 1, plug: { id: input.id, target: input.target, root: s.root, ops: s.ops } }) ? 'sent' : 'not-connected', id: input.id };
+}
+/** Remove our plugged object again (app undo). */
+function blenderUnplug(input) {
+  exactKeys(input, ['id'], 'Blender unplug');
+  if (typeof input.id !== 'string' || !PLUG_ID.test(input.id)) throw new TypeError('id must be a short id');
+  return { status: blenderPicture.command({ v: 1, unplug: input.id }) ? 'sent' : 'not-connected', id: input.id };
+}
+/**
  * Change one plain value in Blender (TD-WRITE approval applied to Blender, 2026-11-04): same shape as tdSet.
  * Blender itself accepts only a path from its latest snapshot, an object's own number/true-false custom property
  * or a modifier's number/true-false property, never one driven by a driver and never outside its hard range.
@@ -677,7 +697,7 @@ function blenderSet(input) {
 module.exports = {
   askLocalAI, sendOsc, streamMotion, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
-  startTdPicture, stopTdPicture, tdView, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, blenderSet, FrameParser, PICTURE, validateTdStructure,
+  startTdPicture, stopTdPicture, tdView, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, blenderSet, blenderPlug, blenderUnplug, FrameParser, PICTURE, validateTdStructure,
 };
 
 if (require.main === module) {

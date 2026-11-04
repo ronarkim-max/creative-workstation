@@ -109,6 +109,9 @@ body, .workstation { background: var(--bg); color: var(--text); }
 .library-externals li:has(.library-ext-plug) .library-external { padding-right: 58px; }
 .library-ext-plug { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); font-size: 11px; padding: 2px 8px; opacity: .55; }
 .library-externals li:hover .library-ext-plug, .library-ext-plug:focus-visible { opacity: 1; border-color: var(--m-image); }
+.library-plug-target { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 8px 8px 12px; }
+.library-plug-target select { max-width: 160px; }
+.library-plug-target small { width: 100%; }
 .library-ext-thumb { display: block; width: 64px; height: 36px; object-fit: cover; background: #000; border-radius: 3px; flex-shrink: 0; }
 .td-tear { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
 .td-tear summary { cursor: pointer; color: var(--text); }

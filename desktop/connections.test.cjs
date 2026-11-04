@@ -320,3 +320,19 @@ test('Blender value edit: same shape rules as TD, framed on the Blender picture 
   assert.deepEqual(JSON.parse(b.toString('utf8',8,8+b.readUInt32BE(4))),{v:1,set:{path:'/Cube.001/Subdivision',par:'levels',value:3}});
   const closed=new Promise(r=>s.on('close',r));adapters.stopBlenderPicture();await closed;
 });
+test('Blender plug: objects/modifiers only, at least one modifier, a target name; framed on 7422; unplug by id',async()=>{
+  const net=require('node:net');
+  const op=(path,name,type,family,x=0)=>({path,name,type,family,x,y:0,inputs:[],refs:[],pars:[]});
+  const ops=[op('/Cube.001/Subdivision','Subdivision','SUBSURF','MOD',220),op('/Cube.001/Wave_1','Wave 1','WAVE','MOD',440)];
+  const good={id:'b-1',target:'Cube.001',root:'/Cube.001/Wave_1',ops};
+  for(const bad of [{...good,target:''},{...good,id:'x y'},{...good,ops:[op('/Cube','Cube','MESH','OBJ')],root:'/Cube'},{...good,ops:[...ops,op('/n','n','noiseTOP','TOP')]},{...good,z:1}])assert.throws(()=>adapters.blenderPlug(bad));
+  assert.throws(()=>adapters.blenderUnplug({id:'a b'}));
+  await adapters.startBlenderPicture(()=>{});
+  const s=await new Promise(ok=>{const c=net.connect(7422,'127.0.0.1',()=>ok(c));});await new Promise(r=>setTimeout(r,50));
+  const got=[];s.on('data',d=>got.push(d));
+  assert.equal(adapters.blenderPlug(good).status,'sent');assert.equal(adapters.blenderUnplug({id:'b-1'}).status,'sent');await new Promise(r=>setTimeout(r,60));
+  const b=Buffer.concat(got);const n=b.readUInt32BE(4);
+  assert.deepEqual(JSON.parse(b.toString('utf8',8,8+n)),{v:1,plug:good});
+  assert.deepEqual(JSON.parse(b.toString('utf8',16+n)),{v:1,unplug:'b-1'});
+  const closed=new Promise(r=>s.on('close',r));adapters.stopBlenderPicture();await closed;
+});
