@@ -20,7 +20,7 @@ import { layerStyles, mainPicture, type PictureMix } from '../loop/picture-mix.t
 import { externalHistory, makeUnifiedUndo, plugExternal } from './external-edits.ts'
 import { structureStores, structureTabRequest } from '../loop/td-structure.ts'
 import { readViewPreferences, writeViewPreferences, shortcutView, type View } from './view-preferences.ts'
-import { applyProposal, parseProject, proposalFromExperiment, serializeProject, type Experiment } from '../model/session.ts'
+import { applyProposal, parseProject, serializeProject, type Experiment } from '../model/session.ts'
 import { NodeTools } from './node-tools.tsx'
 import { FreePanel } from './free-panel.tsx'
 import './workspace.css'
@@ -42,7 +42,7 @@ import type { PreviewVariant } from '../loop/preview.ts'
 import { PreviewPicker } from './preview-ui.tsx'
 import { MotionStreamer } from '../loop/stream.ts'
 import { MotionStreamControl } from './stream-ui.tsx'
-import { versionFromCapture, type PickedChange, type Version } from '../loop/branch.ts'
+import { proposalFromPicks, versionFromCapture, type PickedItem, type Version } from '../loop/branch.ts'
 import type { BringResult } from './object-ui.tsx'
 import { VersionTree } from './version-tree.tsx'
 import { readCaptureLength, useLibrary, writeCaptureLength } from './library-hooks.ts'
@@ -235,16 +235,16 @@ function WorkspaceApp() {
     notify(`새 버전을 잡은 순간부터 돌려요 · 원래 작품은 그대로예요`)
   }
   /** 결과에서 고른 물체만: 지금 버전에서 바꾼 그 물체의 값만 원래 작품으로(원래 작품 실행 취소 1번). 원래에서도 그새 바뀐 값이면 확인. */
-  const bring = (changes: PickedChange[], confirm: boolean): BringResult => {
+  const bring = (picks: PickedItem[], confirm: boolean): BringResult => {
     if (!activeVersion) return { status: 'error', message: '버전을 보고 있을 때만 가져올 수 있어요.' }
     if (original.getSnapshot().gesture) return { status: 'error', message: '원래 작품에서 조절을 끝낸 뒤 가져와 주세요.' }
-    const names = changes.map(c => c.label.split(' · ').at(-1)).join(', ')
-    const made = proposalFromExperiment(activeVersion.experiment, changes.map(c => ({ nodeId: c.nodeId, paramId: c.paramId })), `이것만 가져오기: ${names}`)
+    const names = picks.map(c => c.kind === 'param' ? c.label.split(' · ').at(-1) : c.label).join(', ')
+    const made = proposalFromPicks(activeVersion, picks, `이것만 가져오기: ${names.length > 80 ? `${names.slice(0, 80)}…` : names}`)
     if (!made.ok) return { status: 'error', message: made.error.message }
     const nowNodes = original.getCommittedState().document.composition.nodes
-    const moved = changes.filter(c => { const p = nowNodes[c.nodeId]?.params.find(x => x.id === c.paramId); return p && !Object.is(p.base, c.before) })
+    const moved = picks.flatMap(c => { if (c.kind !== 'param') return []; const p = nowNodes[c.change.nodeId]?.params.find(x => x.id === c.change.paramId); return p && !Object.is(p.base, c.change.before) ? [c] : [] })
     const r = applyProposal(original, made.proposal, confirm ? { confirmRevision: original.getCommittedState().revision } : {})
-    if (r.status === 'applied') return { status: 'applied', message: `원래 작품으로 가져왔어요 · 값 ${changes.length}개 · "원래"로 가서 실행 취소하면 되돌려요` }
+    if (r.status === 'applied') return { status: 'applied', message: `원래 작품으로 가져왔어요 · ${picks.length}개 · "원래"로 가서 실행 취소하면 되돌려요` }
     if (r.status === 'needs-confirmation') return { status: 'confirm', message: moved.length ? `원래 작품에서도 그새 바뀐 값이 있어요: ${moved.map(c => c.label).join(', ')}. 덮어쓸까요?` : '원래 작품이 그새 바뀌었어요. 그래도 가져올까요?' }
     return { status: 'error', message: r.status === 'failed' ? r.error.message : r.message }
   }

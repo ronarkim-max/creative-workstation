@@ -4,7 +4,7 @@ import type { TraceRecorder } from '../loop/trace.ts'
 import { describeSelection, objectMotion, rulesFor, type ObjectSelection } from '../loop/object.ts'
 import { downsample } from '../loop/capture.ts'
 import { Sparkline } from './loop-ui.tsx'
-import { objectChanges, type PickedChange, type Version } from '../loop/branch.ts'
+import { objectDiff, type PickedItem, type Version } from '../loop/branch.ts'
 
 /** 버전에서 고른 것만 원래 작품으로(값만). 원래 작품에서도 그새 바뀐 값이면 확인을 한 번 더 받는다. */
 export type BringResult = { status: 'applied'; message: string } | { status: 'confirm'; message: string } | { status: 'error'; message: string }
@@ -27,7 +27,7 @@ export function ObjectPanel({ project, selection, recorder, onTear, onClear, onS
   onShowNode: (id: string) => void
   /** 지금 버전을 보고 있으면: 그 버전과 "원래 작품으로 이것만 가져오기" */
   version?: Version
-  onBring?: (changes: PickedChange[], confirm: boolean) => BringResult
+  onBring?: (picks: PickedItem[], confirm: boolean) => BringResult
 }) {
   const rules = useMemo(() => rulesFor(project, selection), [project, selection])
   const [included, setIncluded] = useState<string[]>([])
@@ -51,7 +51,7 @@ export function ObjectPanel({ project, selection, recorder, onTear, onClear, onS
       {rules.connected.length === 0 ? <p className="muted">같은 신호로 움직이는 다른 것이 없어요.</p> :
         <ul className="object-connected">{rules.connected.map((c) => <li key={c.nodeId}><label><input type="checkbox" checked={live.includes(c.nodeId)} onChange={() => toggle(c.nodeId)} />{c.label}</label><span className="muted">{c.via}에서 같이 받음</span></li>)}</ul>}
     </section>
-    {version && onBring && <BringSection version={version} nodeIds={[...rules.ruleNodes, ...live]} project={project} onBring={onBring} />}
+    {version && onBring && <BringSection version={version} producers={rules.producers} included={live} project={project} onBring={onBring} />}
     <footer><button className="primary" onClick={() => onTear(live)} title="뜯어서 라이브러리에 넣기 (C)">뜯기{live.length ? ` · ${live.length}개 같이` : ''}</button></footer>
   </aside>
 }
@@ -67,23 +67,24 @@ export function SpeakPick({ onSpeak }: { onSpeak: (text: string) => boolean }) {
 }
 
 const num = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(1) : v.toFixed(3))
-function BringSection({ version, nodeIds, project, onBring }: { version: Version; nodeIds: string[]; project: Project; onBring: (changes: PickedChange[], confirm: boolean) => BringResult }) {
-  // project가 바뀔 때(이 버전에서 값을 바꿀 때) 다시 센다
-  const ids = nodeIds.join('\u0000')
-  const changes = useMemo(() => objectChanges(version, ids.split('\u0000')), [version, ids, project]) // eslint-disable-line react-hooks/exhaustive-deps
+const KIND = { param: '값', 'node-add': '노드 더함', 'node-remove': '노드 뺌', 'edge-add': '연결 더함', 'edge-remove': '연결 뺌' } as const
+function BringSection({ version, producers, included, project, onBring }: { version: Version; producers: string[]; included: string[]; project: Project; onBring: (picks: PickedItem[], confirm: boolean) => BringResult }) {
+  // project가 바뀔 때(이 버전에서 고칠 때) 다시 센다
+  const scope = [...producers, '|', ...included].join('\u0000')
+  const items = useMemo(() => { const [p, i] = scope.split('\u0000|\u0000'); return objectDiff(version, p ? p.split('\u0000').filter(Boolean) : [], i ? i.split('\u0000').filter(Boolean) : []) }, [version, scope, project]) // eslint-disable-line react-hooks/exhaustive-deps
   const [off, setOff] = useState<string[]>([])
   const [result, setResult] = useState<BringResult | null>(null)
-  const key = (c: PickedChange) => `${c.nodeId}/${c.paramId}`
-  const picked = changes.filter((c) => !off.includes(key(c)))
+  const picked = items.filter((c) => !off.includes(c.key))
   const bring = (confirm: boolean) => setResult(onBring(picked, confirm))
   return <section className="object-bring" aria-label="원래 작품으로 이것만 가져오기">
-    <h3>원래 작품으로 이것만 가져오기 <span className="muted">이 버전에서 바꾼 값 중 이 물체를 만드는 것만</span></h3>
-    {changes.length === 0 ? <p className="muted">이 물체를 만드는 규칙에서는 이 버전이 바꾼 값이 없어요.</p> : <>
-      <ul className="object-connected">{changes.map((c) => <li key={key(c)}><label><input type="checkbox" checked={!off.includes(key(c))} onChange={(e) => { setResult(null); setOff((l) => e.target.checked ? l.filter((x) => x !== key(c)) : [...l, key(c)]) }} />{c.label}</label><span className="muted">{num(c.before)} → {num(c.after)}</span></li>)}</ul>
+    <h3>원래 작품으로 이것만 가져오기 <span className="muted">이 버전에서 바꾼 것 중 이 물체를 만드는 것만</span></h3>
+    {items.length === 0 ? <p className="muted">이 물체를 만드는 규칙에서는 이 버전이 바꾼 것이 없어요.</p> : <>
+      <ul className="object-connected">{items.map((c) => <li key={c.key} data-kind={c.kind}><label><input type="checkbox" checked={!off.includes(c.key)} onChange={(e) => { setResult(null); setOff((l) => e.target.checked ? l.filter((x) => x !== c.key) : [...l, c.key]) }} />{c.label}</label>
+        <span className="muted">{c.kind === 'param' ? `${num(c.change.before)} → ${num(c.change.after)}` : KIND[c.kind]}</span></li>)}</ul>
       <button disabled={!picked.length} onClick={() => bring(false)}>원래 작품으로 가져오기 ({picked.length}개)</button>
       {result?.status === 'confirm' && <button onClick={() => bring(true)}>그래도 가져오기</button>}
       {result && <p className="muted" role="status">{result.message}</p>}
-      <small className="muted">값만 가져와요(노드 더함·연결 바꿈은 아직). 원래 작품에서 실행 취소 1번으로 되돌려요.</small>
+      <small className="muted">값·노드·연결을 고른 것만 한 번에. 원래 작품에서 실행 취소 1번으로 되돌려요.</small>
     </>}
   </section>
 }

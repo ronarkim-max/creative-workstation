@@ -1628,7 +1628,7 @@ test('이것만 가져오기(결과에서): 버전에서 물체를 고르면 그
   await bringBox.getByRole('button', { name: /원래 작품으로 가져오기 \(1개\)/ }).click()
   await expect(bringBox.getByRole('status')).toContainText('원래 작품에서도 그새 바뀐 값이 있어요: Mapper · Amount')
   await bringBox.getByRole('button', { name: '그래도 가져오기' }).click()
-  await expect(bringBox.getByRole('status')).toContainText('원래 작품으로 가져왔어요 · 값 1개')
+  await expect(bringBox.getByRole('status')).toContainText('원래 작품으로 가져왔어요 · 1개')
   // 원래 작품에 0.15, 실행 취소 → 0.3
   await panel.getByRole('button', { name: '고르기 지우기' }).click()
   await bar.getByRole('button', { name: '원래' }).click()
