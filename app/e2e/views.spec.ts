@@ -83,3 +83,37 @@ test('결과 도구는 켜고 끌 수 있고 같은 초안·속성·Undo를 유�
  await page.getByRole('button',{name:'구조',exact:true}).click();await page.getByRole('button',{name:'속성 패널 복귀'}).click();await expect(amount).toBeVisible()
  await expect(page.getByRole('alert')).toHaveCount(0)
 })
+
+test('결과 화면 몰입(E4-RESULT-Q 2안): 가만히 있으면 도구가 사라지고, 움직이거나 키를 누르면 나타나며, 열린 창·입력 중엔 계속, "도구 계속 보이기"로 끌 수 있다', async ({ page }) => {
+  await page.addInitScript(() => { try { if (!globalThis.sessionStorage.getItem('t')) { globalThis.sessionStorage.setItem('t', '1'); globalThis.localStorage.setItem('cw.keepTools.v1', '0') } } catch { /* */ } })
+  await page.goto('/?start=example')
+  const main = page.locator('main.workstation')
+  await expect(main).toHaveAttribute('data-chrome', 'on')
+  await expect(main).toHaveAttribute('data-chrome', 'off', { timeout: 4000 }) // 2초 가만히
+  await expect(page.locator('.workspace-viewbar')).toHaveCSS('opacity', '0')
+  await page.screenshot({ path: 'test-results/result-immersive-idle.png' })
+  await page.mouse.move(700, 400); await page.mouse.move(720, 410)
+  await expect(main).toHaveAttribute('data-chrome', 'on')
+  await expect(page.locator('.workspace-viewbar')).toHaveCSS('opacity', '1')
+  await page.screenshot({ path: 'test-results/result-immersive-active.png' })
+  // 글자 입력 중엔 숨지 않는다
+  await page.getByPlaceholder(/말로 고르기/).focus()
+  await page.waitForTimeout(2600)
+  await expect(main).toHaveAttribute('data-chrome', 'on')
+  await page.getByPlaceholder(/말로 고르기/).blur()
+  // 키보드만으로도 나타난다
+  await expect(main).toHaveAttribute('data-chrome', 'off', { timeout: 4000 })
+  await page.keyboard.press('Shift')
+  await expect(main).toHaveAttribute('data-chrome', 'on')
+  // 도구 계속 보이기 → 다시 켜도 계속
+  await page.getByRole('button', { name: '도구 계속 보이기' }).click()
+  await page.reload()
+  await page.waitForTimeout(2600)
+  await expect(main).toHaveAttribute('data-chrome', 'on')
+  await expect(page.getByRole('button', { name: '도구 계속 보이기' })).toHaveAttribute('aria-pressed', 'true')
+  // 구조 화면에서는 숨기지 않는다
+  await page.getByRole('button', { name: '도구 계속 보이기' }).click()
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.waitForTimeout(2600)
+  await expect(main).toHaveAttribute('data-chrome', 'on')
+})

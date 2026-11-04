@@ -139,3 +139,17 @@ body, .workstation { background: var(--bg); color: var(--text); }
 .td-versions { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .td-versions li { display: flex; align-items: center; gap: 6px; padding: 2px 4px 2px 8px; border-left: 2px solid var(--m-event); font-size: 12px; }
 .td-time > p { margin: 0; font-size: 11px; }
+
+/* E4-RESULT-Q 2안 "몰입"(사용자 선택): 결과 화면은 그림이 창 전체, 도구는 그림 위에 겹쳐 있다가 가만히 있으면 사라짐 */
+.workstation[data-view=result] { position: relative; }
+.workstation[data-view=result] .workspace-toolbar { position: absolute; top: 0; left: 0; right: 44px; z-index: 30; border-bottom: 0; background: linear-gradient(rgba(7,9,13,.92), rgba(7,9,13,0)); }
+.workstation[data-view=result] .workspace-viewbar { position: absolute; top: 48px; left: 0; z-index: 30; border: 0; background: transparent; }
+.workstation[data-view=result] :is(.workspace-toolbar, .workspace-viewbar) { pointer-events: none; }
+.workstation[data-view=result] :is(.workspace-toolbar, .workspace-viewbar) :is(button, a, input, label, select, nav, [role=status]) { pointer-events: auto; }
+.workstation[data-view=result][data-chrome=on] .stage-actions { opacity: 1; }
+.workstation[data-view=result] :is(.workspace-toolbar, .workspace-viewbar, .manual-panel, .stage-actions, .td-filmstrip, .td-picture-status) { transition: opacity .25s ease; }
+.workstation[data-view=result][data-chrome=off] :is(.workspace-toolbar, .workspace-viewbar, .manual-panel, .stage-actions, .td-filmstrip, .td-picture-status) { opacity: 0; pointer-events: none; }
+.workstation[data-view=result][data-chrome=off] .result-stage { cursor: none; }
+@media (prefers-reduced-motion: reduce) { .workstation[data-view=result] :is(.workspace-toolbar, .workspace-viewbar, .manual-panel, .stage-actions, .td-filmstrip, .td-picture-status) { transition: none; } }
+.workspace-toolbar .keep-tools { order: 1; font-size: 11px; padding: 2px 8px; min-height: 0; height: 24px; color: var(--muted); }
+.workspace-toolbar .keep-tools[aria-pressed="true"] { color: var(--text); border-color: var(--focus); }
