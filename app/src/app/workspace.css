@@ -385,8 +385,14 @@ html,body,#root { height:100%; overflow:hidden; }
 .td-thumb { display:block; width:100%; aspect-ratio:16/9; object-fit:cover; margin:4px 0; border-radius:3px; background:#000; }
 .td-structure .react-flow__edge path { stroke:#7c8594; stroke-width:1.5; }
 .stage-picture > .td-picture-status.ext-blender { top:26px; }
-.stage-picture > .picture-switch { position:absolute; top:46px; right:10px; display:flex; gap:4px; z-index:1; }
-.stage-picture > .picture-switch button { font-size:11px; min-height:24px; padding:2px 8px; }
+.stage-picture > .picture-switch { position:absolute; top:46px; right:10px; display:flex; flex-direction:column; align-items:flex-end; gap:4px; z-index:3; }
+.picture-switch nav { display:flex; gap:4px; }
+.picture-switch button { font-size:11px; min-height:24px; padding:2px 8px; }
+.picture-mix { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:6px 10px; max-width:420px; padding:6px 8px; background:rgba(7,9,13,.78); border:1px solid var(--line); border-radius:6px; font-size:11px; }
+.picture-mix label { display:flex; align-items:center; gap:4px; }
+.picture-mix select { font-size:11px; min-height:24px; }
+.picture-mix input[type=range] { width:110px; }
+.picture-mix output { font-family:var(--mono); min-width:3.5em; text-align:right; }
 .td-op.family-OBJ { border-color:#b07a6a; } .td-op.family-MOD { border-color:#8a6ab0; }
 /* 결과 화면 단계 띠(TD) */
 .stage-picture > .td-filmstrip { position:absolute; right:10px; bottom:52px; display:flex; gap:4px; z-index:1; max-width:calc(100% - 20px); overflow-x:auto; padding:3px; background:rgba(8,9,12,.6); border-radius:6px; }

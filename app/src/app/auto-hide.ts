@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 /** 사람이 도구를 쓰는 중이라고 볼 곳: 이 위에 마우스가 있거나 글자를 입력 중이면 숨기지 않는다. */
-const BUSY = '.workspace-toolbar:hover, .workspace-viewbar:hover, .stage-actions:hover, .td-filmstrip:hover, .manual-panel:hover, .floating-tools-layer :hover'
+const BUSY = '.workspace-toolbar:hover, .workspace-viewbar:hover, .stage-actions:hover, .td-filmstrip:hover, .manual-panel:hover, .picture-switch:hover, .floating-tools-layer :hover'
 const typing = () => {
   const el = document.activeElement
   return !!el && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || (el as HTMLElement).isContentEditable)

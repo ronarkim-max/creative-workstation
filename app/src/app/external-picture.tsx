@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import type { LayerStyle } from '../loop/picture-mix.ts'
 import { PictureMonitor } from '../loop/picture-monitor.ts'
 import { structureStores, tdQualityStore, tdStructureStore, tdThumbStore, tdVersionsStore, tdViewStore } from '../loop/td-structure.ts'
 import { PICTURE_NAMES, type PictureKey } from './picture-names.ts'
@@ -65,7 +66,10 @@ function sourceFor(key: PictureKey): Source {
  * 프레임이 오는 동안 이 그림이 MOCK을 덮고(front일 때), 끊기면(1.5초) 다시 기다린다. 그림 풀기가 앞 장보다
  * 늦으면 새 장은 버린다(쌓지 않음).
  */
-export function ExternalPictureLayer({ which, front, onShowing }: { which: PictureKey; front: boolean; onShowing?: (key: PictureKey, showing: boolean) => void }) {
+export function ExternalPictureLayer({ which, layer, onShowing }: { which: PictureKey; layer: LayerStyle; onShowing?: (key: PictureKey, showing: boolean) => void }) {
+  const front = layer.visible
+  const clearEdges = useRef(layer.clearEdges)
+  useEffect(() => { clearEdges.current = layer.clearEdges }, [layer.clearEdges])
   const [source] = useState(() => sourceFor(which))
   const name = PICTURE_NAMES[which]
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -85,7 +89,8 @@ export function ExternalPictureLayer({ which, front, onShowing }: { which: Pictu
       const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr))
       if (el.width !== w || el.height !== h) { el.width = w; el.height = h }
       const ctx = el.getContext('2d'); if (!ctx) return
-      ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h)
+      // 겹치기의 위 층이면 비율이 달라 생기는 빈 테두리를 투명하게(곱하기 등에서 아래 화면이 까맣게 되지 않게)
+      if (clearEdges.current) ctx.clearRect(0, 0, w, h); else { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h) }
       const s = Math.min(w / bmp.width, h / bmp.height), dw = bmp.width * s, dh = bmp.height * s // 비율 유지, 잘라내지 않음
       ctx.drawImage(bmp, (w - dw) / 2, (h - dh) / 2, dw, dh)
       el.dataset.frameSize = `${bmp.width}x${bmp.height}`
@@ -120,7 +125,8 @@ export function ExternalPictureLayer({ which, front, onShowing }: { which: Pictu
   // Blender는 기다리는 중·없음일 때 조용히(TD 상태 한 줄만 보이도록), 보이거나 실패할 때만 알린다.
   const quiet = which === 'blender' && (status === 'unavailable' || status === 'waiting' || status === 'starting')
   return <>
-    <canvas ref={canvas} className="td-picture" hidden={!(showing && front)} data-testid={`${which}-picture`} data-fps={fps} role="img" aria-label={`${name} 실제 화면`} />
+    <canvas ref={canvas} className="td-picture" hidden={!(showing && front)} data-testid={`${which}-picture`} data-fps={fps} data-blend={layer.blend} role="img" aria-label={`${name} 실제 화면`}
+      style={{ zIndex: layer.z, mixBlendMode: layer.blend as CSSProperties['mixBlendMode'], opacity: layer.opacity, background: layer.clearEdges ? 'transparent' : undefined }} />
     {!quiet && <small className={`td-picture-status ext-${which}`} role="status" aria-label={`${name} 화면 상태`} data-status={status}>
       {status === 'showing' && `${name} 실제 화면${stage} · 초당 ${fps}장${front ? '' : ' · 뒤에 있음'}`}
       {status === 'waiting' && `${name} 화면 기다리는 중(127.0.0.1:${source.port}) · 지금 보이는 건 임시 MOCK`}

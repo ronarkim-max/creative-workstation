@@ -12,6 +12,8 @@ import { PICTURE_NAMES, type PictureKey } from './picture-names.ts'
 import { StructureArea } from './td-structure-view.tsx'
 import { TdFilmstrip } from './td-filmstrip.tsx'
 import { useAutoHide, useKeepChrome } from './auto-hide.ts'
+import { PictureMixControl } from './picture-mix-ui.tsx'
+import { layerStyles, mainPicture, readMix, writeMix, type PictureMix } from '../loop/picture-mix.ts'
 import { externalHistory, makeUnifiedUndo, plugExternal } from './external-edits.ts'
 import { structureStores, structureTabRequest } from '../loop/td-structure.ts'
 import { readViewPreferences, writeViewPreferences, shortcutView, type View } from './view-preferences.ts'
@@ -89,11 +91,15 @@ function WorkspaceApp() {
   // VISUAL-01: TouchDesigner 실제 화면이 보이는 동안은 MOCK 위에서 고른 것이 의미가 없으므로 비운다.
   // 외부 프로그램(TD·Blender)의 실제 화면이 오는지, 둘 다 오면 어느 것을 앞에 둘지.
   const [livePictures, setLivePictures] = useState<Record<PictureKey, boolean>>({ td: false, blender: false })
-  const [preferPicture, setPreferPicture] = useState<PictureKey>('td')
+  // 둘 다 오면: 하나만 앞에 또는 겹치기(섞는 방식·투명도) — 이 컴퓨터에 기억(ASSUMPTION, 작품 안 합성 노드는 트랙 C)
+  const [mix, setMixState] = useState(() => readMix(globalThis.localStorage ?? null))
+  const setMix = (m: PictureMix) => { setMixState(m); writeMix(globalThis.localStorage ?? null, m) }
   const [onPictureShowing] = useState(() => (key: PictureKey, showing: boolean) => { setLivePictures(l => ({ ...l, [key]: showing })); if (showing) setObjSel(emptySelection()) })
   const tdStructure = useSyncExternalStore(structureStores.td.subscribe, structureStores.td.get)
   const blenderStructure = useSyncExternalStore(structureStores.blender.subscribe, structureStores.blender.get)
-  const frontPicture: PictureKey | null = livePictures[preferPicture] ? preferPicture : livePictures.td ? 'td' : livePictures.blender ? 'blender' : null
+  const pictureLayers = layerStyles(mix, livePictures)
+  const mixing = pictureLayers.td.visible && pictureLayers.blender.visible
+  const frontPicture: PictureKey | null = mainPicture(mix, livePictures)
   const tdShowing = frontPicture !== null
   const speak = (text: string) => {
     const doc = store.getSnapshot().document, sel = parseSpokenSelection(text, deriveMock(doc).count, doc)
@@ -247,17 +253,17 @@ function WorkspaceApp() {
   const [keepChrome, setKeepChrome] = useKeepChrome()
   const chromeShown = useAutoHide(shownView === 'result' && !keepChrome, libraryOpen || !!stageMenu || selectionSize(objSel) > 0 || !!previewItem || startOpen || !started || sideBySide || !!error)
   return <main className="workstation" data-view={shownView} data-started={started ? 'true' : 'false'} data-chrome={chromeShown ? 'on' : 'off'}><header className="workspace-toolbar"><div><h1>Creative Workstation</h1><span className="muted">다매체 창작 · 첫 작업 공간</span></div>{shownView === 'result' && started && <button className="keep-tools" aria-pressed={keepChrome} onClick={() => setKeepChrome(!keepChrome)} title="결과 화면에서 가만히 있으면 도구가 사라져요. 켜면 계속 보여요.">도구 계속 보이기</button>}
-    <span role="status" className="mock-badge" data-external={tdShowing ? 'true' : undefined}>{frontPicture ? `${PICTURE_NAMES[frontPicture]} 실제 화면` : 'MOCK 미리보기'} · {window.creativeConnections ? '로컬 AI·외부 연결 사용 가능' : '브라우저 조작 시험'}</span><div className="toolbar-actions">{started && <><button disabled={!canUndoAny || !!snapshot.gesture} onClick={undo} title={unified.undoLabel(store)}>실행 취소</button><button disabled={!canRedoAny || !!snapshot.gesture} onClick={redo}>다시 실행</button><button onClick={save} disabled={!!snapshot.gesture}>저장</button></>}<label className="file-control">열기<input type="file" accept=".json,application/json" aria-label="작품 파일 열기" onChange={e => { void load(e.target.files?.[0]); e.target.value = '' }} /></label></div></header>
+    <span role="status" className="mock-badge" data-external={tdShowing ? 'true' : undefined}>{mixing ? `${PICTURE_NAMES[mix.top === 'td' ? 'blender' : 'td']} + ${PICTURE_NAMES[mix.top]} 겹친 실제 화면` : frontPicture ? `${PICTURE_NAMES[frontPicture]} 실제 화면` : 'MOCK 미리보기'} · {window.creativeConnections ? '로컬 AI·외부 연결 사용 가능' : '브라우저 조작 시험'}</span><div className="toolbar-actions">{started && <><button disabled={!canUndoAny || !!snapshot.gesture} onClick={undo} title={unified.undoLabel(store)}>실행 취소</button><button disabled={!canRedoAny || !!snapshot.gesture} onClick={redo}>다시 실행</button><button onClick={save} disabled={!!snapshot.gesture}>저장</button></>}<label className="file-control">열기<input type="file" accept=".json,application/json" aria-label="작품 파일 열기" onChange={e => { void load(e.target.files?.[0]); e.target.value = '' }} /></label></div></header>
     {started && <div className="workspace-viewbar"><nav aria-label="보기 방식">{([['result', '결과'], ['structure', '구조'], ['split', '나란히']] as const).map(([value, label]) => <button key={value} aria-pressed={view === value} onClick={() => setView(value)}>{label}</button>)}</nav><button aria-label="패널 배치 초기화" title="패널 배치 초기화" onClick={() => window.dispatchEvent(new Event('cw-reset-panels'))}><PanelIcon kind="reset" /></button><span className="muted">Alt+1/2/3 보기 · 보기 영역에서 Tab 전환 · Undo는 작품만 복원</span></div>}
     {error && <div role="alert" className="workspace-error">{error}<button aria-label="오류 닫기" onClick={() => setError('')}>닫기</button></div>}
     <div className={`mode-content mode-${shownView}`} ><div className="result-stage-container" hidden={shownView === 'structure'}><ResultStage key={sideBySide && activeVersion ? `a-${activeVersion.id}` : mode === 'b' && activeVersion ? `b-${activeVersion.id}` : 'live'} startTime={(sideBySide || mode === 'b') && activeVersion ? activeVersion.startT : 0} label={sideBySide ? '원래 작품' : '결과 전용 화면'} project={sideBySide ? original.getSnapshot().document : snapshot.document} active={shownView !== 'structure'} blank={!started} external={tdShowing && !sideBySide} selection={sideBySide ? undefined : objSel} onPick={sideBySide || tdShowing ? undefined : pick} revision={snapshot.committedRevision} recorder={recorder} onShapeFactor={sideBySide ? undefined : offerFactor} onContextMenu={e => { e.preventDefault(); if (started) setStageMenu({ x: e.clientX, y: e.clientY }) }}
         onDragOver={e => { if (e.dataTransfer.types.includes(LIBRARY_DRAG_TYPE)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropping(true) } }}
         onDragLeave={e => { if (e.currentTarget === e.target) setDropping(false) }}
         onDrop={e => { const id = e.dataTransfer.getData(LIBRARY_DRAG_TYPE); setDropping(false); if (!id) return; e.preventDefault(); const item = library.state.items.find(i => i.id === id); if (item) plug(item) }}>
-        {!sideBySide && <ExternalPictureLayer which="td" front={frontPicture === 'td'} onShowing={onPictureShowing} />}
-        {!sideBySide && <ExternalPictureLayer which="blender" front={frontPicture === 'blender'} onShowing={onPictureShowing} />}
+        {!sideBySide && <ExternalPictureLayer which="td" layer={pictureLayers.td} onShowing={onPictureShowing} />}
+        {!sideBySide && <ExternalPictureLayer which="blender" layer={pictureLayers.blender} onShowing={onPictureShowing} />}
         {!sideBySide && frontPicture === 'td' && <TdFilmstrip />}
-        {!sideBySide && livePictures.td && livePictures.blender && <nav className="picture-switch" aria-label="앞에 보일 외부 화면">{(['td', 'blender'] as const).map(k => <button key={k} aria-pressed={frontPicture === k} onClick={() => setPreferPicture(k)}>{PICTURE_NAMES[k]}</button>)}</nav>}
+        {!sideBySide && livePictures.td && livePictures.blender && <PictureMixControl mix={mix} onChange={setMix} />}
         {dropping && <div className="drop-zone" aria-hidden="true"><strong>여기에 놓으면 3D 물체에 꽂혀요</strong><span>움직이는 방식이 옮겨갑니다 · 물체가 없으면 새로 만들어요</span></div>}
         {!started && <StartCard blank candidate={null} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={() => { if (replaceWork(exampleProject())) setCandidate(null) }} onClose={() => undefined} />}
         {started && <PlugPanel store={store} onError={setError}><MotionStreamControl streamer={streamer} /></PlugPanel>}

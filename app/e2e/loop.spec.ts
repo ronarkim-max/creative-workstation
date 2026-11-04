@@ -668,7 +668,7 @@ test('Max와 실시간으로 잇기: TD·Blender와 따로 켜지고, 우리 값
   expect((await osc()).every((m) => m.target === 'max')).toBe(true) // TD로는 아무것도 안 나감
 })
 
-test('Blender 실제 화면: 압축 없는 RGBA를 바로 세워 보여 주고, TD와 둘 다 오면 앞에 둘 화면을 고른다 (VISUAL-01)', async ({ page }) => {
+test('Blender 실제 화면: 압축 없는 RGBA를 바로 세워 보여 주고, TD와 둘 다 오면 앞에 둘 화면을 고르거나 겹쳐 섞는다 (VISUAL-01)', async ({ page }) => {
   await page.addInitScript(() => {
     const w = globalThis as unknown as { __td?: (b: Uint8Array) => void; __bl?: (f: unknown) => void; creativeConnections: unknown }
     const no = () => Promise.reject(new Error('not in this test'))
@@ -689,7 +689,7 @@ test('Blender 실제 화면: 압축 없는 RGBA를 바로 세워 보여 주고, 
     const end = performance.now() + ms
     while (performance.now() < end) { (globalThis as unknown as { __bl?: (f: unknown) => void }).__bl?.({ width: W, height: H, rgba }); await new Promise((r) => setTimeout(r, 66)) }
   }, ms)
-  const p1 = pumpBlender(2500)
+  const p1 = pumpBlender(6000)
   await expect(stage.getByRole('status', { name: 'Blender 화면 상태' })).toHaveAttribute('data-status', 'showing')
   await expect(blender).toBeVisible()
   await expect(blender).toHaveAttribute('data-frame-size', '64x36')
@@ -709,7 +709,7 @@ test('Blender 실제 화면: 압축 없는 RGBA를 바로 세워 보여 주고, 
     const c = (globalThis as unknown as { document: { createElement(t: 'canvas'): Canvas } }).document.createElement('canvas'); c.width = 64; c.height = 36
     const g = c.getContext('2d'); g.fillStyle = '#00ff00'; g.fillRect(0, 0, 64, 36)
     const bytes = new Uint8Array(await (await new Promise<Blob>((ok) => c.toBlob((b: Blob | null) => ok(b!), 'image/jpeg', 0.8))).arrayBuffer())
-    const end = performance.now() + 2000
+    const end = performance.now() + 5000
     while (performance.now() < end) { (globalThis as unknown as { __td?: (b: Uint8Array) => void }).__td?.(bytes); await new Promise((r) => setTimeout(r, 33)) }
   })
   const sw = page.getByRole('navigation', { name: '앞에 보일 외부 화면' })
@@ -719,6 +719,22 @@ test('Blender 실제 화면: 압축 없는 RGBA를 바로 세워 보여 주고, 
   await expect(blender).toBeVisible(); await expect(td).toBeHidden()
   await expect(page.locator('.mock-badge')).toContainText('Blender 실제 화면')
   await page.screenshot({ path: 'test-results/blender-picture.png' })
+  // 겹치기: 둘 다 보이고 위(기본 Blender)는 스크린으로 섞임 → 섞는 방식·투명도·위아래 바꾸기
+  await sw.getByRole('button', { name: '겹치기' }).click()
+  await expect(td).toBeVisible(); await expect(blender).toBeVisible()
+  await expect(blender).toHaveCSS('mix-blend-mode', 'screen'); await expect(td).toHaveCSS('mix-blend-mode', 'normal')
+  await expect(page.locator('.mock-badge')).toContainText('TouchDesigner + Blender 겹친 실제 화면')
+  const mixBox = page.getByRole('group', { name: '겹치기 설정' })
+  await mixBox.getByLabel('섞는 방식').selectOption('multiply')
+  await mixBox.getByLabel('위 화면 투명도').fill('40')
+  await expect(blender).toHaveCSS('mix-blend-mode', 'multiply'); await expect(blender).toHaveCSS('opacity', '0.4')
+  await expect(mixBox).toContainText('40%')
+  await mixBox.getByRole('button', { name: '위·아래 바꾸기' }).click()
+  await expect(td).toHaveCSS('mix-blend-mode', 'multiply'); await expect(blender).toHaveCSS('mix-blend-mode', 'normal'); await expect(blender).toHaveCSS('opacity', '1')
+  await expect(mixBox).toContainText('위 TouchDesigner · 아래 Blender')
+  await page.screenshot({ path: 'test-results/picture-mix.png' })
+  await sw.getByRole('button', { name: 'Blender' }).click()
+  await expect(td).toBeHidden()
   await Promise.all([p1, pumpTd])
   await expect(stage.getByRole('status', { name: 'TouchDesigner 화면 상태' })).toHaveAttribute('data-status', 'waiting', { timeout: 4000 })
   await expect(sw).toHaveCount(0)
