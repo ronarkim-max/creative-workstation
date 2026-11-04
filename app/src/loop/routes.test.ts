@@ -47,3 +47,32 @@ describe('MAP-01/02 곡선·부드럽게·관찰 범위', () => {
     o.add(0.1); o.add(null); o.add(0.9); expect(o.get()).toEqual({ min: 0.1, max: 0.9 })
   })
 })
+
+describe('똑같이 ↔ 새롭게 NoveltyEcho', () => {
+  const fill = (e: InstanceType<typeof import('./routes.ts').NoveltyEcho>, from: number, to: number) => { for (let t = from; t <= to; t += 16) e.push(Math.sin(t / 300), t) }
+  it('0이면 지금 값 그대로, 기억이 짧으면 그대로', async () => {
+    const { NoveltyEcho } = await import('./routes.ts')
+    const e = new NoveltyEcho(); fill(e, 0, 100)
+    expect(e.value(0.7, 1, 120, 's')).toBe(0.7) // 조각(0.5초)보다 짧은 기억
+    fill(e, 116, 3000)
+    expect(e.value(0.7, 0, 3010, 's')).toBe(0.7)
+  })
+  it('1이면 기억 안의 값만(어휘 유지), 사이 값은 섞임, 결정적이고 씨앗마다 다른 배열', async () => {
+    const { NoveltyEcho } = await import('./routes.ts')
+    const a = new NoveltyEcho(), b = new NoveltyEcho(); fill(a, 0, 3000); fill(b, 0, 3000)
+    const outs = Array.from({ length: 40 }, (_, i) => a.value(5, 1, 3000 + i * 25, 'x'))
+    for (const v of outs) { expect(v).toBeGreaterThanOrEqual(-1); expect(v).toBeLessThanOrEqual(1) } // 지금 값 5는 안 섞임
+    expect(outs).toEqual(Array.from({ length: 40 }, (_, i) => b.value(5, 1, 3000 + i * 25, 'x'))) // 같은 입력 → 같은 결과
+    const other = Array.from({ length: 40 }, (_, i) => a.value(5, 1, 3000 + i * 25, 'y'))
+    expect(other).not.toEqual(outs)
+    const half = a.value(5, 0.5, 3100, 'x'), full = a.value(5, 1, 3100, 'x')
+    expect(half).toBeCloseTo(5 + 0.5 * (full - 5))
+  })
+  it('오래된 값은 잊는다(최근 4초만)', async () => {
+    const { NoveltyEcho, ECHO_WINDOW_MS } = await import('./routes.ts')
+    const e = new NoveltyEcho()
+    for (let t = 0; t <= 3000; t += 16) e.push(100, t)
+    for (let t = 3016; t <= 3016 + ECHO_WINDOW_MS + 100; t += 16) e.push(0, t)
+    expect(e.value(0, 1, 8000, 'x')).toBe(0)
+  })
+})

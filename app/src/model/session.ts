@@ -708,7 +708,7 @@ function checkShape(data: unknown): Project {
     const links = fields(root.links, '$.links', ['routes', 'mix', 'blenderToTd'])
     list(links.routes, '$.links.routes').forEach((item, i) => {
       const at = `$.links.routes[${i}]`
-      const r = fields(item, at, ['id', 'from', 'to', 'inMin', 'inMax', 'outMin', 'outMax', 'round', 'on'], ['curve', 'smooth', 'group'])
+      const r = fields(item, at, ['id', 'from', 'to', 'inMin', 'inMax', 'outMin', 'outMax', 'round', 'on'], ['curve', 'smooth', 'novelty', 'group'])
       text(r.id, `${at}.id`)
       const from = fields(r.from, `${at}.from`, ['path', 'chan']); text(from.path, `${at}.from.path`); text(from.chan, `${at}.from.chan`)
       const to = fields(r.to, `${at}.to`, ['path', 'par', 'label']); text(to.path, `${at}.to.path`); text(to.par, `${at}.to.par`); text(to.label, `${at}.to.label`)
@@ -716,6 +716,7 @@ function checkShape(data: unknown): Project {
       if (typeof r.round !== 'boolean' || typeof r.on !== 'boolean') shapeError(at, 'round and on must be true or false')
       if (r.curve !== undefined) list(r.curve, `${at}.curve`).forEach((pt, j) => list(pt, `${at}.curve[${j}]`).forEach((v, k) => finite(v, `${at}.curve[${j}][${k}]`)))
       if (r.smooth !== undefined) finite(r.smooth, `${at}.smooth`)
+      if (r.novelty !== undefined) finite(r.novelty, `${at}.novelty`)
       if (r.group !== undefined) text(r.group, `${at}.group`)
     })
     const mix = fields(links.mix, '$.links.mix', ['mode', 'front', 'top', 'blend', 'opacity'])

@@ -232,7 +232,7 @@ function RouteEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, tar
     {data && <EdgeLabelRenderer>
       <button className={`combined-route-label nodrag nopan ${data.on ? '' : 'off'}`} style={{ transform: `translate(-50%, -50%) translate(${lx}px, ${ly}px)` }}
         aria-pressed={data.open} aria-label={`잇기 Mapping 펼치기: ${data.label}`} title={data.label} onClick={() => data.onOpen(data.key)}>
-        <MiniCurve route={data.routes[0]!} />{data.routes.length > 1 && <small>×{data.routes.length}</small>}
+        <MiniCurve route={data.routes[0]!} />{data.routes.length > 1 && <small>×{data.routes.length}</small>}{(data.routes[0]!.novelty ?? 0) > 0 && <small title="똑같이 ↔ 새롭게">새 {Math.round(data.routes[0]!.novelty! * 100)}%</small>}
       </button>
     </EdgeLabelRenderer>}
   </>

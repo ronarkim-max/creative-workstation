@@ -83,6 +83,20 @@ describe('MAP-01/02 작품 안 곡선·부드럽게', () => {
   })
 })
 
+describe('똑같이 ↔ 새롭게(잇기)', () => {
+  it('0~1만 받고, 실행 취소되며, 저장·열기로 옮겨진다', () => {
+    const store = createDocumentStore(createSeedProject())
+    store.dispatch(tx([{ type: 'link.route.add', args: { route: route() } }]))
+    const doc = () => linksOf(store.getSnapshot().document).routes[0]!
+    expect(store.dispatch(tx([{ type: 'link.route.update', args: { routeId: 'r1', changes: { novelty: 0.4 } } }])).ok).toBe(true)
+    expect(doc().novelty).toBe(0.4)
+    for (const bad of [-0.1, 1.5, Number.NaN]) expect(store.dispatch(tx([{ type: 'link.route.update', args: { routeId: 'r1', changes: { novelty: bad } } }])).ok).toBe(false)
+    const back = parseProject(serializeProject(store.getSnapshot().document))
+    expect(back.ok && linksOf(back.document).routes[0]!.novelty).toBe(0.4)
+    store.undo(); expect(doc().novelty).toBeUndefined()
+  })
+})
+
 describe('MAP 묶기', () => {
   it('같은 TD 채널의 잇기 여러 개를 한 묶음으로 한 번에 만들고 실행 취소하며, 다른 채널을 같은 묶음에 넣으면 거절', () => {
     const store = createDocumentStore(createSeedProject())

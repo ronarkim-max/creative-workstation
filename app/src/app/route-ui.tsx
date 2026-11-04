@@ -169,11 +169,13 @@ export function MappingEditor({ routes, onNote }: { routes: Route[]; onNote: (m:
     {many && <ul className="mapping-members" aria-label="묶음 값마다 받는 범위">{routes.map((x) => <li key={x.id}>{x.to.label} {num('outMin', x)}~{num('outMax', x)}{x.round ? ' · 정수' : ''}</li>)}</ul>}
     <label className="mapping-smooth">부드럽게 <input type="range" aria-label={`${label} 부드럽게`} min={0} max={MAX_SMOOTH} step={0.05} value={route.smooth ?? 0}
       onChange={(e) => save({ smooth: Number(e.target.value) }, `부드럽게: ${name}`, `smooth-${route.id}`)} /><output>{(route.smooth ?? 0).toFixed(2)}초</output></label>
+    <label className="mapping-smooth" title="0이면 TD 값을 그대로 따라가요. 올릴수록 이 잇기가 최근 몇 초 동안 실제로 낸 값들을 새 순서로 다시 엮어 섞어요(같은 성격, 새 움직임).">똑같이 <input type="range" aria-label={`${label} 똑같이 ↔ 새롭게`} min={0} max={1} step={0.05} value={route.novelty ?? 0}
+      onChange={(e) => save({ novelty: Number(e.target.value) }, `똑같이 ↔ 새롭게: ${name}`, `novelty-${route.id}`)} /> 새롭게<output>{Math.round((route.novelty ?? 0) * 100)}%</output></label>
     {live?.observed ? <button onClick={() => save({ inMin: live.observed!.min, inMax: live.observed!.max }, `관찰한 범위로: ${name}`)}>관찰한 범위로 맞추기 ({fmt(live.observed.min)}~{fmt(live.observed.max)})</button>
       : <small className="muted">TD 값이 들어오면 실제 범위로 맞출 수 있어요.</small>}
   </div>
 }
 
-function updateRoutes(routes: readonly Route[], changes: Partial<Pick<Route, 'inMin' | 'inMax' | 'outMin' | 'outMax' | 'curve' | 'smooth'>>, label: string, coalesce?: string): string | null {
+function updateRoutes(routes: readonly Route[], changes: Partial<Pick<Route, 'inMin' | 'inMax' | 'outMin' | 'outMax' | 'curve' | 'smooth' | 'novelty'>>, label: string, coalesce?: string): string | null {
   return editLinks(routes.map((route) => ({ type: 'link.route.update', args: { routeId: route.id, changes } })), label, coalesce)
 }

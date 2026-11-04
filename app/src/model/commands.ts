@@ -30,7 +30,7 @@ export type Op =
   | { type: 'link.blenderToTd.set'; args: { on: boolean } }
 
 /** 잇기에서 바꿀 수 있는 것(경로·대상은 바꾸지 않음: 다른 잇기가 된다 — 지우고 새로). */
-export type RouteChanges = Partial<Pick<LinkRoute, 'on' | 'round' | 'inMin' | 'inMax' | 'outMin' | 'outMax' | 'curve' | 'smooth'>>
+export type RouteChanges = Partial<Pick<LinkRoute, 'on' | 'round' | 'inMin' | 'inMax' | 'outMin' | 'outMax' | 'curve' | 'smooth' | 'novelty'>>
 export type OpType = Op['type']
 type OpOf<T extends OpType> = Extract<Op, { type: T }>
 
@@ -478,7 +478,7 @@ function parseOp(raw: unknown, at: string): Op {
       const route = arg('route') as LinkRoute
       if (!isRecord(route)) fail('invalid-op', `${at}.args.route must be an object`)
       const keys = ['id', 'from', 'to', 'inMin', 'inMax', 'outMin', 'outMax', 'round', 'on']
-      if (Object.keys(route).some((k) => !keys.includes(k) && k !== 'curve' && k !== 'smooth' && k !== 'group') || keys.some((k) => !Object.hasOwn(route, k))) fail('invalid-op', `${at}.args.route has missing or unknown fields`)
+      if (Object.keys(route).some((k) => !keys.includes(k) && k !== 'curve' && k !== 'smooth' && k !== 'novelty' && k !== 'group') || keys.some((k) => !Object.hasOwn(route, k))) fail('invalid-op', `${at}.args.route has missing or unknown fields`)
       if (!isRecord(route.from) || Object.keys(route.from).sort().join() !== 'chan,path' || !isRecord(route.to) || Object.keys(route.to).sort().join() !== 'label,par,path') fail('invalid-op', `${at}.args.route from/to have missing or unknown fields`)
       const problem = routeProblem(route)
       if (problem) fail('invalid-op', `${at}.args.route: ${problem}`)
@@ -494,6 +494,7 @@ function parseOp(raw: unknown, at: string): Op {
         if (k === 'on' || k === 'round') { if (typeof v !== 'boolean') fail('invalid-op', `${at}.args.changes.${k} must be true or false`); out[k] = v }
         else if (k === 'inMin' || k === 'inMax' || k === 'outMin' || k === 'outMax') out[k] = requireNumber(v, `${at}.args.changes.${k}`)
         else if (k === 'smooth') out.smooth = requireNumber(v, `${at}.args.changes.smooth`)
+        else if (k === 'novelty') out.novelty = requireNumber(v, `${at}.args.changes.novelty`)
         else if (k === 'curve') { const p = curveProblem(v); if (p) fail('invalid-op', `${at}.args.changes.curve: ${p}`); out.curve = (v as [number, number][]).map(([x, y]) => [x, y] as [number, number]) }
         else fail('invalid-op', `${at}.args.changes.${k} cannot be changed`)
       }

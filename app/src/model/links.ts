@@ -24,6 +24,7 @@ export function routeProblem(r: LinkRoute): string | null {
   if (typeof r.round !== 'boolean' || typeof r.on !== 'boolean') return 'flags'
   if (r.curve !== undefined && curveProblem(r.curve)) return `curve-${curveProblem(r.curve)}`
   if (r.smooth !== undefined && (!fin(r.smooth) || r.smooth < 0 || r.smooth > MAX_SMOOTH)) return 'smooth'
+  if (r.novelty !== undefined && (!fin(r.novelty) || r.novelty < 0 || r.novelty > 1)) return 'novelty'
   if (r.group !== undefined && (!text(r.group, 64) || hasControl(r.group))) return 'group'
   return null
 }

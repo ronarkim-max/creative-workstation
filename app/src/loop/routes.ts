@@ -81,3 +81,39 @@ export function bundles(routes: readonly Route[]): Route[][] {
   }
   return out
 }
+
+/**
+ * "똑같이 ↔ 새롭게"(잇기, ASSUMPTION — 꽂은 움직임의 같은 노브와 같은 뜻으로 맞춤):
+ * 이 잇기가 최근(ECHO_WINDOW_MS) 실제로 낸 값들을 기억해 두고, 짧은 조각(ECHO_SEGMENT_MS)마다 그 기억 안의
+ * 다른 자리를 골라 다시 재생한다(새 순서). 노브 n만큼 TD 지금 값과 섞는다 — 0이면 TD 그대로, 1이면 기억의 새 배열만.
+ * 값의 어휘(범위·모양)는 이 잇기가 실제로 낸 것 안에 머문다. 같은 입력·같은 시각·같은 씨앗이면 같은 결과(결정적).
+ */
+export const ECHO_WINDOW_MS = 4000
+export const ECHO_SEGMENT_MS = 500
+const ECHO_MAX = 512
+function hash01(text: string): number {
+  let h = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0 }
+  return h / 0x100000000
+}
+export class NoveltyEcho {
+  private samples: { at: number; v: number }[] = []
+  push(v: number, at: number) {
+    if (!Number.isFinite(v)) return
+    this.samples.push({ at, v })
+    while (this.samples.length > ECHO_MAX || (this.samples.length && at - this.samples[0]!.at > ECHO_WINDOW_MS)) this.samples.shift()
+  }
+  /** 지금 값 live에 노브 n(0~1)만큼 기억의 새 배열을 섞은 값. 기억이 조각 하나보다 짧으면 live 그대로. */
+  value(live: number, n: number, at: number, seed: string): number {
+    const k = Math.min(1, Math.max(0, n))
+    if (k <= 0 || this.samples.length < 8) return live
+    const first = this.samples[0]!.at, last = this.samples.at(-1)!.at, room = last - first - ECHO_SEGMENT_MS
+    if (room <= 0) return live
+    const cycle = Math.floor(at / ECHO_SEGMENT_MS), phase = at - cycle * ECHO_SEGMENT_MS
+    const want = first + hash01(`${seed}:${cycle}`) * room + phase
+    let lo = 0, hi = this.samples.length - 1
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (this.samples[mid]!.at < want) lo = mid + 1; else hi = mid }
+    const echo = this.samples[lo]!.v
+    return live + k * (echo - live)
+  }
+}
