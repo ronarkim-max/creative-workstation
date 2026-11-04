@@ -46,6 +46,7 @@ import { MotionStreamControl } from './stream-ui.tsx'
 import { proposalFromPicks, versionFromCapture, type PickedItem, type Version } from '../loop/branch.ts'
 import type { BringResult } from './object-ui.tsx'
 import { VersionTree } from './version-tree.tsx'
+import { MergePanel } from './merge-ui.tsx'
 import { readCaptureLength, useLibrary, writeCaptureLength } from './library-hooks.ts'
 import { ContextMenu } from './context-menu.tsx'
 import { describeSelection, emptySelection, extractRule, mergeSelection, objectMotion, parseSpokenSelection, rulesFor, selectionSize, type ObjectSelection } from '../loop/object.ts'
@@ -197,7 +198,7 @@ function WorkspaceApp() {
   const replaceWork = (project: Parameters<typeof createDocumentStore>[0]) => {
     if (store.getSnapshot().gesture) { setError('조절을 끝낸 뒤 바꿔 주세요.'); return null }
     const next = createDocumentStore(project)
-    setOriginal(next); setExperiment(null); setVersions([]); captureOrigin.current.clear(); setVersionId(null); setSideBySide(false); setMode('a'); workspace.setSelection([]); setGeneration(g => g + 1)
+    setOriginal(next); setExperiment(null); setVersions([]); setMerging(null); captureOrigin.current.clear(); setVersionId(null); setSideBySide(false); setMode('a'); workspace.setSelection([]); setGeneration(g => g + 1)
     setObjSel(emptySelection()); setStarted(true)
     return next
   }
@@ -213,6 +214,7 @@ function WorkspaceApp() {
   const [versions, setVersions] = useState<Version[]>([])
   const [versionId, setVersionId] = useState<string | null>(null)
   const [treeOpen, setTreeOpen] = useState(false)
+  const [merging, setMerging] = useState<Version | null>(null)
   const extCopies = useSyncExternalStore(tdVersionsStore.subscribe, tdVersionsStore.get)
   const [sideBySide, setSideBySide] = useState(false)
   const activeVersion = versions.find(v => v.id === versionId) ?? null
@@ -331,7 +333,8 @@ function WorkspaceApp() {
         {started && selectionSize(objSel) > 0 && !sideBySide && !libraryOpen && <ObjectPanel key={`${mode}/${generation}`} project={snapshot.document} selection={objSel} recorder={recorder} onTear={tear} onClear={() => setObjSel(emptySelection())} onShowNode={id => { workspace.setSelection([id]); setView('split') }} version={mode === 'b' && activeVersion ? activeVersion : undefined} onBring={bring} />}
         {started && startOpen && view === 'result' && !libraryOpen && !selectionSize(objSel) && <StartCard candidate={candidate} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={() => { if (replaceWork(exampleProject())) setCandidate(null) }} onClose={() => setStartOpen(false)} />}
         {started && (experiment || extCopies.length > 0) && <nav className="version-bar" aria-label="버전 비교" data-side={sideBySide || undefined}><button aria-pressed={mode === 'a' && !sideBySide} onClick={() => chooseVersion(null)}>원래</button><button aria-pressed={mode === 'b' && !sideBySide} onClick={() => { setSideBySide(false); chooseVersion(activeVersion ?? versions[versions.length - 1] ?? null) }} disabled={!versions.length}>다시</button><button aria-pressed={sideBySide} onClick={() => { if (!activeVersion && versions.length) chooseVersion(versions[versions.length - 1]!); setSideBySide(s => !s) }} disabled={!versions.length}>나란히</button><button aria-pressed={treeOpen} aria-expanded={treeOpen} onClick={() => { setTreeOpen(o => !o); setLibraryOpen(false) }} disabled={!versions.length && !extCopies.length}>나무</button>{activeVersion && <span className="muted" title={activeVersion.name}>{activeVersion.name}</span>}</nav>}
-        {started && treeOpen && (versions.length > 0 || extCopies.length > 0) && <VersionTree side={sideBySide} versions={versions} currentId={mode === 'b' ? versionId : null} onChoose={v => { setSideBySide(false); chooseVersion(v) }} onClose={() => setTreeOpen(false)} />}
+        {started && treeOpen && (versions.length > 0 || extCopies.length > 0) && <VersionTree side={sideBySide} versions={versions} currentId={mode === 'b' ? versionId : null} onChoose={v => { setSideBySide(false); chooseVersion(v) }} onClose={() => setTreeOpen(false)} onMerge={v => { setMerging(v); setTreeOpen(false) }} />}
+        {started && merging && versions.includes(merging) && <MergePanel key={merging.id} version={merging} original={original} onClose={() => setMerging(null)} onDone={m => { setMerging(null); notify(m) }} />}
         {started && <div className="stage-actions"><SpeakPick onSpeak={speak} /><button aria-pressed={libraryOpen} onClick={() => setLibraryOpen(o => !o)} title="라이브러리 (L)">라이브러리</button>{!selectionSize(objSel) && !sideBySide && <span className="pick-hint">{frontPicture ? (frontPicture === 'td' && tdStructure ? '오른쪽 아래 단계 띠에서 단계를 골라 크게 보기 · 뜯기·값 바꾸기·여기서부터 다시는 실제 구조에서' : `${PICTURE_NAMES[frontPicture]} 화면은 그림 위를 눌러 고를 수 없어요(어느 물체인지 정확히 알 수 없어서) · 고르기·뜯기·바꾸기는 실제 구조에서`) : '마음에 드는 물체를 클릭하거나 끌어서 고르기 · Shift로 더하기'}</span>}{frontPicture && !sideBySide && (frontPicture === 'td' ? tdStructure : blenderStructure) && <button onClick={() => { structureTabRequest.open(frontPicture); setView('structure') }}>이 화면을 만드는 실제 구조 보기</button>}</div>}
         {libraryOpen && <LibraryDrawer library={library} onClose={() => setLibraryOpen(false)} onNotice={notify} onPlug={(item, targetId) => plug(item, undefined, '', targetId)} onPasteRule={pasteRule} onPasteScene={pasteScene} targets={plugTargets(snapshot.document)} onPreview={(item) => { setPreviewItem(item); setLibraryOpen(false) }} onRestart={restartFrom} onPlugExternal={window.creativeConnections?.tdPlug || window.creativeConnections?.blenderPlug ? (item, target) => { void plugExternal(item, target).then((m) => notify(m)) } : undefined} />}
         {previewItem && !sideBySide && <PreviewPicker key={previewItem.id} item={previewItem} onPick={(v) => plugVariant(previewItem, v)} onClose={() => setPreviewItem(null)} />}

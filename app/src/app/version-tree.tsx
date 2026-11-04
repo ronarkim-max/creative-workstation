@@ -7,7 +7,7 @@ import { structureStores, structureValueDiff, tdVersionsStore, tdViewStore, type
  * 각 가지에 어디서 갈라졌는지(잡은 순간 시각)와 갈라진 뒤 바뀐 것(값·노드)을 보이고, 누르면 그 버전으로 간다.
  * 버전은 지금 실행 동안만 있다(작품 파일에 저장되지 않음 — 기존 그대로).
  */
-export function VersionTree({ versions, currentId, onChoose, onClose, side = false }: { versions: readonly Version[]; currentId: string | null; onChoose: (v: Version | null) => void; onClose: () => void; side?: boolean }) {
+export function VersionTree({ versions, currentId, onChoose, onClose, onMerge, side = false }: { versions: readonly Version[]; currentId: string | null; onChoose: (v: Version | null) => void; onClose: () => void; onMerge?: (v: Version) => void; side?: boolean }) {
   // 버전 안의 작품이 바뀌면 바뀐 수를 다시 센다
   useSyncExternalStore((f) => { const offs = versions.map((v) => v.experiment.store.subscribe(f)); return () => offs.forEach((o) => o()) }, () => versions.map((v) => v.experiment.store.getCommittedState().revision).join(','))
   const { roots, unknown } = versionTree(versions)
@@ -19,6 +19,7 @@ export function VersionTree({ versions, currentId, onChoose, onClose, side = fal
         <strong>{v.name}</strong>
         <small>{v.sourceId ? `잡은 순간 ${v.startT.toFixed(1)}초부터` : '실험'} · {what}</small>
       </button>
+      {onMerge && <button className="version-merge" onClick={() => onMerge(v)} aria-label={`원래 작품으로 합치기: ${v.name}`}>원래로 합치기</button>}
       {n.children.length > 0 && <ul>{n.children.map((k) => row(k, depth + 1))}</ul>}
     </li>
   }

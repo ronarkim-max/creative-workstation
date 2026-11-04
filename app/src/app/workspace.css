@@ -435,3 +435,16 @@ html,body,#root { height:100%; overflow:hidden; }
 /* 결과(몰입) 보기: 위쪽 도구 막대가 그림 위에 겹쳐 있어 그 아래로 */
 .workstation[data-view=result] .plug-panel{top:100px}
 .workstation[data-view=result] .audio-plug-meter{top:100px}
+/* pull 병합 화면 */
+.merge-panel{position:absolute;right:10px;bottom:52px;z-index:5;width:min(440px,calc(100% - 20px));max-height:min(75%,560px);overflow:auto;background:rgba(14,17,23,.97);border:1px solid #2f3846;border-radius:8px;padding:12px;font-size:12px;color:#e8ecf3;display:flex;flex-direction:column;gap:8px}
+.merge-panel header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.merge-items{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.merge-items li{background:#1b2029;border:1px solid #2f3846;border-radius:6px;padding:6px 8px}
+.merge-items li > label{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.merge-items li[data-conflict]{border-color:#c98a3a}
+.merge-items li[data-guarded]{opacity:.55}
+.merge-items fieldset{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 12px}
+.merge-items legend{font-weight:600;color:#f0c27a;margin-bottom:2px}
+.merge-protect label{display:flex;gap:6px;margin:2px 0}
+.version-merge{margin:2px 0 0 0;font-size:11px;background:none;border:1px solid #3a4352;color:#c9d2e0;border-radius:5px;padding:2px 8px}
+.merge-items fieldset label{display:inline-flex;align-items:center;gap:4px}.merge-items fieldset small{flex-basis:100%}
