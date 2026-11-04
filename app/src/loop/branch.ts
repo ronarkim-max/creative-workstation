@@ -65,3 +65,22 @@ export function versionTree(versions: readonly Version[]): { roots: VersionTreeN
   for (const n of byId.values()) if (!reach.has(n.version.id)) { unknown.push(n); walk(n) }
   return { roots, unknown }
 }
+
+export interface PickedChange { nodeId: string; paramId: string; label: string; before: number; after: number }
+/**
+ * 결과에서 고른 것만 가져오기: 고른 물체를 만드는 규칙 노드(와 함께 넣은 것) 안에서 이 버전이 갈라진 뒤 바꾼 값.
+ * 노드 더함·뺌·연결 바꿈은 아직 가져오지 않는다(값만).
+ */
+export function objectChanges(v: Version, nodeIds: readonly string[]): PickedChange[] {
+  const a = v.experiment.base.document.composition.nodes, b = v.experiment.store.getCommittedState().document.composition.nodes
+  const out: PickedChange[] = []
+  for (const id of new Set(nodeIds)) {
+    const now = b[id], was = a[id]
+    if (!now || !was) continue
+    for (const p of now.params) {
+      const q = was.params.find((x) => x.id === p.id)
+      if (q && !Object.is(q.base, p.base)) out.push({ nodeId: id, paramId: p.id, label: `${now.label} · ${p.label}`, before: q.base, after: p.base })
+    }
+  }
+  return out
+}

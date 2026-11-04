@@ -20,7 +20,7 @@ import { layerStyles, mainPicture, type PictureMix } from '../loop/picture-mix.t
 import { externalHistory, makeUnifiedUndo, plugExternal } from './external-edits.ts'
 import { structureStores, structureTabRequest } from '../loop/td-structure.ts'
 import { readViewPreferences, writeViewPreferences, shortcutView, type View } from './view-preferences.ts'
-import { parseProject, serializeProject, type Experiment } from '../model/session.ts'
+import { applyProposal, parseProject, proposalFromExperiment, serializeProject, type Experiment } from '../model/session.ts'
 import { NodeTools } from './node-tools.tsx'
 import { FreePanel } from './free-panel.tsx'
 import './workspace.css'
@@ -42,7 +42,8 @@ import type { PreviewVariant } from '../loop/preview.ts'
 import { PreviewPicker } from './preview-ui.tsx'
 import { MotionStreamer } from '../loop/stream.ts'
 import { MotionStreamControl } from './stream-ui.tsx'
-import { versionFromCapture, type Version } from '../loop/branch.ts'
+import { versionFromCapture, type PickedChange, type Version } from '../loop/branch.ts'
+import type { BringResult } from './object-ui.tsx'
 import { VersionTree } from './version-tree.tsx'
 import { readCaptureLength, useLibrary, writeCaptureLength } from './library-hooks.ts'
 import { ContextMenu } from './context-menu.tsx'
@@ -233,6 +234,20 @@ function WorkspaceApp() {
     setVersions(list => [...list, v]); setVersionId(v.id); setExperiment(v.experiment); setMode('b'); setSideBySide(true)
     notify(`새 버전을 잡은 순간부터 돌려요 · 원래 작품은 그대로예요`)
   }
+  /** 결과에서 고른 물체만: 지금 버전에서 바꾼 그 물체의 값만 원래 작품으로(원래 작품 실행 취소 1번). 원래에서도 그새 바뀐 값이면 확인. */
+  const bring = (changes: PickedChange[], confirm: boolean): BringResult => {
+    if (!activeVersion) return { status: 'error', message: '버전을 보고 있을 때만 가져올 수 있어요.' }
+    if (original.getSnapshot().gesture) return { status: 'error', message: '원래 작품에서 조절을 끝낸 뒤 가져와 주세요.' }
+    const names = changes.map(c => c.label.split(' · ').at(-1)).join(', ')
+    const made = proposalFromExperiment(activeVersion.experiment, changes.map(c => ({ nodeId: c.nodeId, paramId: c.paramId })), `이것만 가져오기: ${names}`)
+    if (!made.ok) return { status: 'error', message: made.error.message }
+    const nowNodes = original.getCommittedState().document.composition.nodes
+    const moved = changes.filter(c => { const p = nowNodes[c.nodeId]?.params.find(x => x.id === c.paramId); return p && !Object.is(p.base, c.before) })
+    const r = applyProposal(original, made.proposal, confirm ? { confirmRevision: original.getCommittedState().revision } : {})
+    if (r.status === 'applied') return { status: 'applied', message: `원래 작품으로 가져왔어요 · 값 ${changes.length}개 · "원래"로 가서 실행 취소하면 되돌려요` }
+    if (r.status === 'needs-confirmation') return { status: 'confirm', message: moved.length ? `원래 작품에서도 그새 바뀐 값이 있어요: ${moved.map(c => c.label).join(', ')}. 덮어쓸까요?` : '원래 작품이 그새 바뀌었어요. 그래도 가져올까요?' }
+    return { status: 'error', message: r.status === 'failed' ? r.error.message : r.message }
+  }
   /** 라이브러리 항목의 움직이는 방식을 3D 물체에 꽂는다 (없으면 만든다). 한 번 = Undo 1단계. */
   const plug = (item: LibraryItem, settings?: Partial<PlugSettings>, how = '') => {
     try {
@@ -287,7 +302,7 @@ function WorkspaceApp() {
         {dropping && <div className="drop-zone" aria-hidden="true"><strong>여기에 놓으면 3D 물체에 꽂혀요</strong><span>움직이는 방식이 옮겨갑니다 · 물체가 없으면 새로 만들어요</span></div>}
         {!started && <StartCard blank candidate={null} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={() => { if (replaceWork(exampleProject())) setCandidate(null) }} onClose={() => undefined} />}
         {started && <PlugPanel store={store} onError={setError}><MotionStreamControl streamer={streamer} /></PlugPanel>}
-        {started && selectionSize(objSel) > 0 && !sideBySide && !libraryOpen && <ObjectPanel key={`${mode}/${generation}`} project={snapshot.document} selection={objSel} recorder={recorder} onTear={tear} onClear={() => setObjSel(emptySelection())} onShowNode={id => { workspace.setSelection([id]); setView('split') }} />}
+        {started && selectionSize(objSel) > 0 && !sideBySide && !libraryOpen && <ObjectPanel key={`${mode}/${generation}`} project={snapshot.document} selection={objSel} recorder={recorder} onTear={tear} onClear={() => setObjSel(emptySelection())} onShowNode={id => { workspace.setSelection([id]); setView('split') }} version={mode === 'b' && activeVersion ? activeVersion : undefined} onBring={bring} />}
         {started && startOpen && view === 'result' && !libraryOpen && !selectionSize(objSel) && <StartCard candidate={candidate} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={() => { if (replaceWork(exampleProject())) setCandidate(null) }} onClose={() => setStartOpen(false)} />}
         {started && experiment && <nav className="version-bar" aria-label="버전 비교"><button aria-pressed={mode === 'a' && !sideBySide} onClick={() => chooseVersion(null)}>원래</button><button aria-pressed={mode === 'b' && !sideBySide} onClick={() => { setSideBySide(false); chooseVersion(activeVersion ?? versions[versions.length - 1] ?? null) }} disabled={!versions.length}>다시</button><button aria-pressed={sideBySide} onClick={() => { if (!activeVersion && versions.length) chooseVersion(versions[versions.length - 1]!); setSideBySide(s => !s) }} disabled={!versions.length}>나란히</button><button aria-pressed={treeOpen} aria-expanded={treeOpen} onClick={() => { setTreeOpen(o => !o); setLibraryOpen(false) }} disabled={!versions.length}>나무</button>{activeVersion && <span className="muted" title={activeVersion.name}>{activeVersion.name}</span>}</nav>}
         {started && treeOpen && versions.length > 0 && <VersionTree versions={versions} currentId={mode === 'b' ? versionId : null} onChoose={v => { setSideBySide(false); chooseVersion(v) }} onClose={() => setTreeOpen(false)} />}

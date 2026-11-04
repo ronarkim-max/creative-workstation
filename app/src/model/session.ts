@@ -506,7 +506,7 @@ const paramIn = (nodes: Record<NodeId, GraphNode>, target: ParamTarget) =>
   own(nodes, target.nodeId)?.params.find((p) => p.id === target.paramId)
 
 /** Proposes adopting only the selected parameter values from the experiment's committed document. */
-export function proposalFromExperiment(experiment: Experiment, selection: readonly ParamTarget[]): ProposalResult {
+export function proposalFromExperiment(experiment: Experiment, selection: readonly ParamTarget[], label?: string): ProposalResult {
   if (!Array.isArray(selection) || selection.length === 0) {
     return rejected('empty-selection', 'Select at least one parameter to adopt.')
   }
@@ -536,7 +536,7 @@ export function proposalFromExperiment(experiment: Experiment, selection: readon
   if (ops.length === 0) return rejected('no-changes', 'The selected parameters are unchanged in the experiment.')
   const tx: Transaction = {
     id: `adopt-experiment-${++adoptionSeq}`,
-    label: `Adopt ${ops.length} parameter${ops.length === 1 ? '' : 's'} from experiment`,
+    label: label ?? `Adopt ${ops.length} parameter${ops.length === 1 ? '' : 's'} from experiment`,
     origin: 'ai',
     ops,
   }
