@@ -13,12 +13,13 @@
 사용자: "앞으로 모든 개발 작업에서 내 개발 철학을 기본 판단 기준으로 적용해. 단순히 읽는 데서 끝내지 말고 설계·구현·검증 단계마다 철학과의 정합성을 평가해."
 
 **1. 작업 시작 때 확인할 것** — 새 세션(요약으로 이어받은 경우 포함)에서는 아래를 **요약이 아닌 전문으로 한 번** 읽는다(사용자 2026-11-06: "요약한거는 내 의도가 전달이 안될 가능성이 있잖아"). AI가 쓴 요약·인계(CURRENT_STATE·등록부·이 규칙의 표 포함)는 원문을 대신하지 않는다.
-- 철학 전문 — 아직 main에 병합 안 된 Draft PR에 있는 것도 포함(병합 전까지 `git fetch origin pull/<번호>/head` 후 `git show FETCH_HEAD:<경로>`):
-  - `docs/working/PROJECT_VISION.md` — **PR #49 판**(2026-11-04 승인 두 절 포함, 브랜치 `docs/technique-foundry-philosophy-20261104`)
-  - PR #49: `docs/working/CREATIVE_TECHNOLOGY_RESEARCH_PHILOSOPHY.md`(조사·차용·변형·재발명) · `docs/working/OPEN_CREATIVE_SIMPLE_INTERACTION_PRINCIPLE.md`(열린 창작·단순한 조작)
-  - PR #51: `docs/working/CONTINUOUS_CREATIVE_DESIGN_CHARTER_20261105.md`(도미노식 연속 창작 기획 — 사용자 원문 포함)
+- 철학 전문(2026-11-06 PR #49·#51을 main에 병합 — 사용자 승인):
+  - `docs/working/PROJECT_VISION.md`(2026-11-04 승인 두 절 포함)
+  - `docs/working/CREATIVE_TECHNOLOGY_RESEARCH_PHILOSOPHY.md`(조사·차용·변형·재발명) · `docs/working/OPEN_CREATIVE_SIMPLE_INTERACTION_PRINCIPLE.md`(열린 창작·단순한 조작)
+  - `docs/working/CONTINUOUS_CREATIVE_DESIGN_CHARTER_20261105.md`(도미노식 연속 창작 기획 — 사용자 원문 포함)
+  - 아직 main에 없는 철학·결정 문서가 Draft PR에 생기면 그것도 읽는다(`git fetch origin pull/<번호>/head` 후 `git show FETCH_HEAD:<경로>`).
   - Issue #40 본문 전체(1절 개발 철학 기준선 + 결정별 "사용자 원문" 표)와 그 댓글의 사용자 요구 인터뷰 원문 · Issue #7 본문 1절 · Issue #49·#51 본문
-  - 감사 기준: PR #50 `COMPREHENSIVE_QUALITY_AND_PHILOSOPHY_AUDIT_20261105.md`의 철학 적합성 F-01~F-16
+  - 감사 기준: PR #50(Draft, main 미병합) `docs/working/COMPREHENSIVE_QUALITY_AND_PHILOSOPHY_AUDIT_20261105.md`의 철학 적합성 F-01~F-16
   - 2026-11-02 사용자 철학 문서 자체의 전문은 저장소에 없다(위 Issue #40 1절은 그 요지). 판단이 갈리면 요지로 확정하지 말고 사용자에게 묻는다.
 - 최신 확정 결정 전문: `docs/working/DECISIONS_CURRENT.md` · `DECISION_REQUESTS.md`(질문·답 원문) · `USER_REQUIREMENTS_INTERVIEW.md` · Issue #7 최신 인계. 상태 색인은 `STATUS_REGISTRY.md`, 문서 역할은 `docs/working/README.md`.
 - **같은 세션**에서는 이미 읽은 원문을 다시 읽지 않고, 그 뒤 바뀐 것만 본다(`node app/tools/since.ts <읽은 커밋|날짜>` — 커밋·바뀐 정본·결정 줄·코드 영역, 이슈 `updated_at`·새 댓글) + 이번 작업에 닿는 부분만. since가 철학·결정 문서 변경을 알리면 그 부분 원문을 다시 읽는다.
