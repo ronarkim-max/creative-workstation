@@ -36,6 +36,7 @@
 | UCR-FORMAT-Q (저장 형식 v3, 외부 잇기를 그래프로) | APPROVED 11-05: 진행 | 구현 5dc693b | — | `loop-c` | 11-05 |
 | LICENSE-BLENDER-Q (bpy 스크립트 라이선스) | APPROVED 11-05: 스크립트만 GPL | SPDX 표시(배포 때 전문 동봉) | — | `loop-c` | 11-05 |
 | EXT-ADOPT-Q (복사본 값 → 원래 OP) | APPROVED 11-05: 값만 | 구현 4eda39f | — | `loop-c` | 11-05 |
+| PHILOSOPHY-OPS-01 (철학을 모든 작업의 판단 기준으로, 모든 에이전트) | USER_STATED 11-05 | 운영 규칙 반영(`AGENTS.md`) | — | `loop-c` · `where.ts PHILOSOPHY-OPS-01` | 11-05 |
 | WIN-BUILD-Q (Windows 묶기·켜 보기 작업) | **대기**(권장: 손으로 시작하는 작업만) | NOT STARTED — 검토만 `DEV_CHECKS.md` §8 | — | — | 11-05 |
 | Laya 채택·설치 | **미승인**(후보일 뿐) | NOT STARTED | — | — | 11-05 |
 

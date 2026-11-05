@@ -8,7 +8,7 @@
 ## 1. 정보 종류별 정본 (여기만 고친다)
 | 정보 | 정본 | 다른 문서에서는 |
 |---|---|---|
-| 일하는 규칙·철학·금지 | `AGENTS.md`(루트) · `PROJECT_VISION.md` | 인용만 |
+| 일하는 규칙·철학·금지 | `AGENTS.md`(루트, 철학 정합성 운영 규칙 PHILOSOPHY-OPS-01 포함) · `PROJECT_VISION.md` · 사용자 철학 원문 요지 = Issue #40 1절(사본 `DESIGN_CLAUDE_20261103.md` 1절) | 인용만 |
 | 사용자 결정의 **내용** | `DECISIONS_CURRENT.md` | ID로 가리킴 |
 | 결정 질문의 **원문**(무엇을 묻고 무엇을 답했나) | `DECISION_REQUESTS.md` | ID로 가리킴 |
 | 항목별 **상태**(승인·구현·시험 등급) | `STATUS_REGISTRY.md` | 상태를 다시 적지 않음 |
@@ -52,7 +52,7 @@
 | `../archive/` | 연구·옛 의사결정 원문(매 세션 읽지 않음, `../ARCHIVE_INDEX.md`) |
 
 ## 3. 일할 때 읽는 순서
-1. `CURRENT_STATE.md` 맨 위 "지금" (짧음) → 2. `STATUS_REGISTRY.md`(무엇이 승인·구현됐나) → 3. `TASKS.md`(남은 일) → 4. 필요할 때만 참고 문서·기록.
+0. 철학·최신 결정(`AGENTS.md` PHILOSOPHY-OPS-01 — 같은 세션이면 바뀐 것만) → 1. `CURRENT_STATE.md` 맨 위 "지금" (짧음) → 2. `STATUS_REGISTRY.md`(무엇이 승인·구현됐나) → 3. `TASKS.md`(남은 일) → 4. 필요할 때만 참고 문서·기록.
 
 ## 4. 고칠 때 규칙
 - 상태가 바뀌면 `STATUS_REGISTRY.md` 한 줄만 고친다. `CURRENT_STATE.md`에는 묶음마다 짧은 이야기 한 번(숫자·상태를 되풀이하지 않고 정본을 가리킴).

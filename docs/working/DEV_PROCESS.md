@@ -30,7 +30,7 @@ Task 시작 시 등급을 정하고 ROADMAP에 적는다. **확정된 설계는 
 | 4 Implement | 최소 변경. 작품 모델(React 비의존)과 UI 상태 분리 | 코드 | 불가 |
 | 5 Test | 단위(Vitest) + 상호작용(Testing Library) + 브라우저 E2E(Playwright). 음성 테스트(실패해야 하는 경우)도 포함 | 테스트 코드, 실행 로그 | 불가 |
 | 6 Visual Verify | Playwright 스크린샷을 **직접 열어서** 확인(깨진 글자, 겹침, 빈 화면, 잘림, Mock 표시) | `app/test-results/*.png` (커밋 안 함), 확인 결과를 CURRENT_STATE에 기록 | UI 변화가 없는 Task |
-| 7 Review | 체크리스트 자가 리뷰. 고위험 변경만 Codex 독립 리뷰(§5) | 리뷰 결과 요약 | 저위험 Task는 자가 리뷰만 |
+| 7 Review | 체크리스트 자가 리뷰 + 철학 정합성 표(`AGENTS.md` PHILOSOPHY-OPS-01). 고위험 변경만 Codex 독립 리뷰(§5) | 리뷰 결과 요약 | 저위험 Task는 자가 리뷰만 |
 | 8 Integrate | `npm run check` 통과, `STATUS_REGISTRY.md`(상태)·`TASKS.md`(남은 일)·`CURRENT_STATE.md`(짧은 이야기) 갱신 — `README.md` 문서 지도, 작은 커밋 | Git 커밋 | 불가 |
 
 ## 2. Task 완료 기준 (Definition of Done)
