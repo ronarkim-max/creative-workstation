@@ -2202,3 +2202,26 @@ test('Q-05/Q-29 라이브러리 파일로 내보내기 → 지운 뒤 가져오�
   await expect(page.getByRole('status').filter({ hasText: '이미 있는 것 1개 건너뜀' })).toBeVisible()
   await expect(items).toHaveCount(1)
 })
+
+test('결과 계산 중 오류가 나도 멈추지 않는다: 한 바퀴를 건너뛰고 이유를 보이며 그림·바람은 계속', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { creativeConnections: unknown }
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({ askLocalAI: no, sendOsc: no, blenderRequest: no,
+      streamMotion: () => Promise.resolve({ status: 'streamed-unconfirmed' }),
+      streamSignals: () => { throw new Error('일부러 낸 오류') } }) // 보내는 쪽이 바로 예외
+  })
+  await page.goto('/?start=example')
+  const stage = page.getByRole('region', { name: '결과 전용 화면' }), canvas = page.getByTestId('clean-result-canvas')
+  await page.waitForTimeout(1500)
+  await tearSomething(page)
+  await page.keyboard.press('Escape')
+  await stage.focus(); await page.keyboard.press('l')
+  await page.getByRole('complementary', { name: '라이브러리' }).locator('.library-item').first().dragTo(stage, { targetPosition: { x: 300, y: 300 } })
+  const plugs = page.getByRole('complementary', { name: '꽂힌 것' })
+  await plugs.getByRole('group', { name: 'TouchDesigner로 보낼 것' }).getByRole('checkbox', { name: /바람/ }).check()
+  await plugs.getByRole('button', { name: 'TouchDesigner로 계속 보내기' }).click()
+  await expect(page.getByTestId('stage-error')).toContainText('결과 계산 중 오류가 나서 이 바퀴는 건너뛰었어요: 일부러 낸 오류')
+  const w1 = await canvas.getAttribute('data-wind'); await page.waitForTimeout(600)
+  expect(await canvas.getAttribute('data-wind')).not.toBe(w1) // 고리는 계속 돈다
+})

@@ -100,7 +100,7 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
     redraw.current()
   }
   const outputs = !!onSignals || !!voice
-  const frames = useRef(new FrameTimes()), frameTick = useRef(0), perfNote = useRef<HTMLDivElement>(null)
+  const frames = useRef(new FrameTimes()), frameTick = useRef(0), perfNote = useRef<HTMLDivElement>(null), errorNote = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = canvas.current; if (!el) return
     const ctx = el.getContext('2d'); if (!ctx) return
@@ -123,7 +123,7 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
     redraw.current = render
     const resize = () => { const r = el.getBoundingClientRect(), dpr = window.devicePixelRatio || 1; width = Math.max(1,r.width); height = Math.max(1,r.height); size.current = { width, height }; el.width = Math.round(width*dpr); el.height = Math.round(height*dpr); ctx.setTransform(dpr,0,0,dpr,0,0); render() }
     const observer = new ResizeObserver(resize); observer.observe(el); resize()
-    const step = (now: number) => {
+    const tick = (now: number) => {
       if (last && !live.current.blank) {
         const dt = Math.min(.1, (now - last) / 1000), { mock: m, sensor: s, shape, revision: rev, recorder: rec } = live.current
         clock.current += dt
@@ -196,14 +196,25 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
           }
         }
       }
-      last = now; if (live.current.active) render(); raf = requestAnimationFrame(step)
+      last = now; if (live.current.active) render()
+    }
+    // 한 바퀴에서 예외가 나도 다음 바퀴는 돈다(전에는 rAF 고리가 말없이 끊겨 그림·소리 조절·TD 신호가 모두 멈췄음). 오류는 숨기지 않고 보인다.
+    let lastError = ''
+    const step = (now: number) => {
+      try { tick(now); if (lastError && errorNote.current) { errorNote.current.hidden = true; lastError = '' } }
+      catch (e) {
+        last = now
+        const msg = e instanceof Error ? e.message : String(e)
+        if (msg !== lastError) { lastError = msg; console.error('결과 계산 오류', e); const n = errorNote.current; if (n) { n.hidden = false; n.textContent = `결과 계산 중 오류가 나서 이 바퀴는 건너뛰었어요: ${msg.slice(0, 160)}` } }
+      }
+      raf = requestAnimationFrame(step)
     }
     // 실제 출력(소리·TD로 보내기)이 이어지는 결과 화면은 구조 화면을 보는 동안에도 계속 돈다 — 구조를 고치면 듣는 소리와 TD 값이 바로 바뀌게(Q-06·UCR-SLICE-01). 그림은 보일 때만 그린다.
     if (active || outputs) raf=requestAnimationFrame(step)
     return () => { cancelAnimationFrame(raf); observer.disconnect() }
   }, [active, outputs])
   return <section className="result-stage" aria-label={label} tabIndex={0} data-view-canvas="true" data-manual-topic="결과" onContextMenu={onContextMenu} onDragOver={onDragOver} onDrop={onDrop ? (e) => onDrop(e, dropTarget(e)) : undefined} onDragLeave={onDragLeave}>
-    <div className="stage-picture"><canvas ref={canvas} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { drag.current = null }} data-blank={blank ? 'true' : undefined} data-selected={selection ? `${sel.particles.length}/${sel.shapes.length}` : undefined} className={onPick && !blank && !external ? 'pickable' : undefined} data-external={external ? 'true' : undefined} data-testid="clean-result-canvas" data-speed={mock.speed.toFixed(3)} data-count={mock.count} aria-label="시각 결과 미리보기" role="img" /><div ref={audioMeter as React.RefObject<HTMLDivElement>} className="audio-plug-meter" data-testid="audio-plug-meter" role="status" aria-live="off" hidden /><div ref={perfNote} className="stage-perf" data-testid="stage-perf" role="status" hidden />{!blank && !external && <small>MOCK 시각 미리보기 · 바람 신호 MOCK · 소리는 "소리 켜기"로 실제 출력(Web Audio FM)</small>}{children}</div>
+    <div className="stage-picture"><canvas ref={canvas} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { drag.current = null }} data-blank={blank ? 'true' : undefined} data-selected={selection ? `${sel.particles.length}/${sel.shapes.length}` : undefined} className={onPick && !blank && !external ? 'pickable' : undefined} data-external={external ? 'true' : undefined} data-testid="clean-result-canvas" data-speed={mock.speed.toFixed(3)} data-count={mock.count} aria-label="시각 결과 미리보기" role="img" /><div ref={audioMeter as React.RefObject<HTMLDivElement>} className="audio-plug-meter" data-testid="audio-plug-meter" role="status" aria-live="off" hidden /><div ref={perfNote} className="stage-perf" data-testid="stage-perf" role="status" hidden /><div ref={errorNote} className="stage-perf stage-error" data-testid="stage-error" role="alert" hidden />{!blank && !external && <small>MOCK 시각 미리보기 · 바람 신호 MOCK · 소리는 "소리 켜기"로 실제 출력(Web Audio FM)</small>}{children}</div>
   </section>
 }
 
