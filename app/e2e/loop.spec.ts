@@ -1902,7 +1902,7 @@ test('실제 소리(C7): 처음엔 꺼져 있고, "소리 켜기"를 누르면 W
   await expect(meter).toBeHidden()
 })
 
-test('실제 소리 재조합: 붙인 장면의 소리 노드를 결과에 이으면(원래 연결 교체) 그 소리 노드가 실제로 소리를 내고(Carrier 바꾼 값 그대로), 실행 취소로 원래 소리로', async ({ page }) => {
+test('실제 소리 재조합: 붙인 장면의 소리 노드를 결과에 더 이으면 원래 소리와 함께 섞여 실제로 나고(목소리 2, 결과 소리 입력은 "섞기"), 실행 취소로 원래 소리만', async ({ page }) => {
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' }), meter = page.getByTestId('audio-plug-meter')
   await page.waitForTimeout(1500)
@@ -1924,12 +1924,14 @@ test('실제 소리 재조합: 붙인 장면의 소리 노드를 결과에 이�
   const out = page.getByLabel('출력 포트')
   await out.selectOption({ label: 'Audio FM (Mock) · 붙임 · Audio' })
   await page.getByLabel('입력 포트').selectOption({ label: 'Result · Audio' })
-  await page.getByLabel('기존 연결 교체').check()
   await page.getByRole('button', { name: '연결', exact: true }).click()
+  await expect(page.locator('.react-flow__node', { hasText: 'Result' }).first()).toContainText('audio · 섞기')
+  await page.screenshot({ path: 'test-results/sound-mix-structure.png' })
   await page.getByRole('button', { name: '결과', exact: true }).click()
-  await expect(meter).toHaveAttribute('data-audio-voice', /^node-audio-fm-/)
-  await expect(meter).toContainText('Audio FM (Mock) · 붙임 · Carrier 440Hz')
+  await expect(meter).toHaveAttribute('data-audio-voices', '2')
+  await expect(meter).toContainText('외 1개')
   await expect.poll(async () => Number(await meter.getAttribute('data-audio-level')), { timeout: 5000 }).toBeGreaterThan(0.001)
   await page.keyboard.press('Control+z')
+  await expect(meter).toHaveAttribute('data-audio-voices', '1')
   await expect(meter).toHaveAttribute('data-audio-voice', 'node-audio-fm')
 })

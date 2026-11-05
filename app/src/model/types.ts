@@ -22,9 +22,10 @@ export type InputPolicy = 'single' | 'multi'
  * multi 입력의 명시적 결합 정책(T03-2). 암묵적 기본값(sum, last-wins)은 없다.
  * - 'control-sum': control 값을 입력 엣지 순서대로 더한다.
  * - 'event-merge': event를 timestamp 기준 안정 정렬로 병합한다(같은 시각은 입력 엣지 순서 유지).
- * audio(mixer)·image 합성 의미는 아직 정의하지 않았으므로 해당 정책이 없다.
+ * - 'audio-sum': 소리를 같은 세기 합으로 섞는다(목소리 n개를 각각 1/√n로 줄여 더함 — 합쳐도 갑자기 커지지 않게).
+ *   사용자 승인 AUDIO-MIX-Q(2026-11-05). image 합성 의미는 아직 정의하지 않았으므로 해당 정책이 없다.
  */
-export type CombinePolicy = 'control-sum' | 'event-merge'
+export type CombinePolicy = 'control-sum' | 'event-merge' | 'audio-sum'
 
 /**
  * 지연 단위.

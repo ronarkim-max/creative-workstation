@@ -93,6 +93,7 @@ export const DELAY_UNIT_BY_DOMAIN: Readonly<Record<PortDomain, DelayUnit>> = {
 export const COMBINE_POLICY_DOMAIN: Readonly<Record<CombinePolicy, PortDomain>> = {
   'control-sum': 'control',
   'event-merge': 'event',
+  'audio-sum': 'audio',
 }
 
 export function isCombinePolicyCompatible(policy: CombinePolicy, domain: PortDomain): boolean {

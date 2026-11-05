@@ -88,7 +88,8 @@ export function createSeedProject(): Project {
       kind: 'output',
       label: 'Result',
       mock: true,
-      ports: [input('audio', 'Audio', 'audio'), input('image', 'Image', 'image')],
+      // 소리는 여러 개를 섞어 받는다(AUDIO-MIX-Q 승인 2026-11-05, audio-sum). 그림은 아직 하나만.
+      ports: [{ ...input('audio', 'Audio', 'audio'), accepts: 'multi', combine: 'audio-sum' }, input('image', 'Image', 'image')],
       params: [],
       feedthrough: [],
     },
