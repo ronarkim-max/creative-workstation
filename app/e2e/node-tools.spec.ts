@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures.ts'
 import { readFile } from 'node:fs/promises'
 
-test('노드 생성·독립 복제·삭제를 Undo와 파일 왕복으로 보존한다', async ({ page }) => {
+test('노드 생성·독립 복제·삭제를 Undo와 파일 왕복으로 보존한다', { tag: '@core' }, async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()

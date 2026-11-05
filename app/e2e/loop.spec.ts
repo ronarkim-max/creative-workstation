@@ -91,7 +91,7 @@ test('보조: 우클릭 메뉴로 시간 통째로 잡기 → 라이브러리 �
   await expect(page.getByRole('complementary', { name: '라이브러리' }).locator('.library-item')).toContainText('바람 멈칫 첫 번째')
 })
 
-test('물체 고르기: 끌어서 영역·Shift 더하기·말로·Esc, 만드는 규칙과 같이 움직이는 소리를 보여 주고 내가 고른 것만 같이 뜯는다', async ({ page }) => {
+test('물체 고르기: 끌어서 영역·Shift 더하기·말로·Esc, 만드는 규칙과 같이 움직이는 소리를 보여 주고 내가 고른 것만 같이 뜯는다', { tag: '@core' }, async ({ page }) => {
   await page.goto('/?start=example')
   const canvas = page.getByTestId('clean-result-canvas')
   await expect(page.getByText('마음에 드는 물체를 클릭하거나 끌어서 고르기')).toBeVisible()
@@ -157,7 +157,7 @@ test('구조 화면이나 입력 중에는 C가 뜯기로 동작하지 않고, �
   await expect(page.getByRole('status').filter({ hasText: '뜯었어요' })).toHaveCount(0)
 })
 
-test('잡은 것의 움직이는 방식을 끌어다 놓으면 3D 물체가 그렇게 움직이고, 세기·새롭게·끄기·빼기·Undo가 된다', async ({ page }) => {
+test('잡은 것의 움직이는 방식을 끌어다 놓으면 3D 물체가 그렇게 움직이고, 세기·새롭게·끄기·빼기·Undo가 된다', { tag: '@core' }, async ({ page }) => {
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' }), canvas = page.getByTestId('clean-result-canvas')
   await recordedAtLeast(page, 3)
@@ -214,7 +214,7 @@ test('잡은 것의 움직이는 방식을 끌어다 놓으면 3D 물체가 그�
   await expect(page.getByRole('button', { name: '3D Shape (Mock)', exact: true })).toBeVisible()
 })
 
-test('잡은 순간에서 "여기서부터 다시"를 하면 새 버전이 그 순간부터 돌고 원래 작품과 나란히 비교된다', async ({ page }) => {
+test('잡은 순간에서 "여기서부터 다시"를 하면 새 버전이 그 순간부터 돌고 원래 작품과 나란히 비교된다', { tag: '@core' }, async ({ page }) => {
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' })
   await recordedAtLeast(page, 2.5)
@@ -413,7 +413,7 @@ test('꽂은 움직임을 TouchDesigner로 계속 보내기: 켜면 초당 약 3
   expect(await count()).toBe(afterRemove)
 })
 
-test('TouchDesigner와 실시간으로 잇기: 우리 쪽 값이 바뀌면 보내고, TD에서 받은 값은 적용만 하며 되돌려 보내지 않는다', async ({ page }) => {
+test('TouchDesigner와 실시간으로 잇기: 우리 쪽 값이 바뀌면 보내고, TD에서 받은 값은 적용만 하며 되돌려 보내지 않는다', { tag: '@core' }, async ({ page }) => {
   await page.goto('/?start=example')
   await page.getByRole('button', { name: '구조', exact: true }).click() // 구조 화면: 외부 연결 패널과 Inspector가 함께 보인다
   await page.getByText('외부 프로그램 연결 · Max / TouchDesigner / Blender').click() // <details> 열기

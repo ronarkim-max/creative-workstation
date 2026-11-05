@@ -7,9 +7,13 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { test as base, expect } from '@playwright/test'
 
 const on = !!process.env.CW_COVERAGE
+export const virtualClock = !process.env.CW_REAL_TIME
 
 export const test = base.extend<{ coverage: void }>({
   coverage: [async ({ page }, use, info) => {
+    // VCLOCK-01(DEV_CHECKS §10): 시험마다 제어 가능한 시계를 깐다 — 시간은 평소처럼 흐르고, "앱 시간 N초 쌓기"만 빨리 감는다(e2e/wait.ts).
+    // CW_REAL_TIME=1이면 깔지 않는다(전부 현실 시간 — 비교·의심될 때).
+    if (virtualClock) await page.clock.install()
     if (!on) { await use(); return }
     await page.coverage.startJSCoverage({ resetOnNavigation: false })
     const started = Date.now()

@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures.ts'
 import { readFile } from 'node:fs/promises'
-test('결과 편집과 Undo/Redo가 같은 문서를 반영한다', async ({ page }) => {
+test('결과 편집과 Undo/Redo가 같은 문서를 반영한다', { tag: '@core' }, async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
   await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
@@ -22,7 +22,7 @@ test('결과 편집과 Undo/Redo가 같은 문서를 반영한다', async ({ pag
   await page.screenshot({ path: 'test-results/p2-result.png' })
   expect(errors).toEqual([])
 })
-test('구조·드래그·연결 교체는 Undo로 복구된다', async ({ page }) => {
+test('구조·드래그·연결 교체는 Undo로 복구된다', { tag: '@core' }, async ({ page }) => {
   await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: '구조', exact: true }).click()
   await expect(page.locator('.react-flow__node')).toHaveCount(5); await expect(page.locator('.react-flow__edge')).toHaveCount(5)
   const viewport = page.locator('.react-flow__viewport'), beforeZoom = await viewport.getAttribute('style')
@@ -46,7 +46,7 @@ test('구조·드래그·연결 교체는 Undo로 복구된다', async ({ page }
   await expect(page.locator('.react-flow__edge[data-id="edge-mapper-audio"]')).toHaveCount(1)
   await page.screenshot({ path: 'test-results/p2-structure.png' })
 })
-test('선택 연동과 Inspector 고정 및 좁은 화면', async ({ page }) => {
+test('선택 연동과 Inspector 고정 및 좁은 화면', { tag: '@core' }, async ({ page }) => {
   await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: '구조', exact: true }).click()
   await page.getByRole('button', { name: 'Particle Motion (Mock)', exact: true }).click()
   await expect(page.getByLabel('Inspector').getByRole('heading', { name: 'Particle Motion (Mock)', exact: true })).toBeVisible()
@@ -71,7 +71,7 @@ test('모의 제안은 미리보기·거부·충돌 확인·Undo를 거친다', 
   await page.getByRole('button', { name: '현재 변경을 확인하고 적용' }).click(); await expect(amount).toHaveValue('0.7')
   await page.getByRole('button', { name: '실행 취소', exact: true }).click(); await expect(amount).toHaveValue('0.8')
 })
-test('실험은 원본을 보존하고 선택한 값만 채택한다', async ({ page }) => {
+test('실험은 원본을 보존하고 선택한 값만 채택한다', { tag: '@core' }, async ({ page }) => {
   await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: 'Mapper', exact: true }).click()
   await page.getByRole('button', { name: '원본 보호 실험 만들기' }).click()
   const amount = page.getByRole('spinbutton', { name: 'Amount 값' })
@@ -86,7 +86,7 @@ test('실험은 원본을 보존하고 선택한 값만 채택한다', async ({ 
   await page.getByRole('button', { name: '실행 취소', exact: true }).click(); await expect(amount).toHaveValue('0.6')
   await page.getByRole('button', { name: 'B 실험', exact: true }).click(); await expect(amount).toHaveValue('0.9')
 })
-test('실제 JSON 저장·열기 왕복과 손상 파일 거부', async ({ page }) => {
+test('실제 JSON 저장·열기 왕복과 손상 파일 거부', { tag: '@core' }, async ({ page }) => {
   await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: 'Mapper', exact: true }).click()
   const amount = page.getByRole('spinbutton', { name: 'Amount 값' }); await amount.fill('0.8'); await amount.press('Enter')
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '저장 •' }).click()])
@@ -224,7 +224,7 @@ test('분할과 패널 복원 후 미리보기 높이가 유지된다', async ({
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
-test('PROJECT-RECOVERY-01: 저장 안 한 변경은 자동 저장돼 다시 켜면 이어서 할 수 있고, 다른 작품으로 바꾸기 전에 묻고(취소·저장하지 않고 계속), 바꾼 뒤에도 직전 작업으로 되찾는다', async ({ page }) => {
+test('PROJECT-RECOVERY-01: 저장 안 한 변경은 자동 저장돼 다시 켜면 이어서 할 수 있고, 다른 작품으로 바꾸기 전에 묻고(취소·저장하지 않고 계속), 바꾼 뒤에도 직전 작업으로 되찾는다', { tag: '@core' }, async ({ page }) => {
   page.on('dialog', (d) => { void d.accept() }) // 브라우저 닫기 확인(beforeunload)은 받아들임
   await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: 'Mapper', exact: true }).click()
   const amount = page.getByRole('spinbutton', { name: 'Amount 값' })
@@ -284,7 +284,7 @@ test('Q-03 확장: 버전(실험 갈래)도 자동 저장돼 다시 켜고 "이�
   await expect(amount).toHaveValue('0.9')
 })
 
-test('UCR-FORMAT-Q: 옛 v2 파일(잇기가 links 칸)을 열면 잇기가 구조 화면의 노드(TD 채널 → 잇기 → Blender 값)로 보이고, 저장하면 v3', async ({ page }) => {
+test('UCR-FORMAT-Q: 옛 v2 파일(잇기가 links 칸)을 열면 잇기가 구조 화면의 노드(TD 채널 → 잇기 → Blender 값)로 보이고, 저장하면 v3', { tag: '@core' }, async ({ page }) => {
   page.on('dialog', (d) => { void d.accept() })
   await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
   const [first] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '저장', exact: true }).click()])

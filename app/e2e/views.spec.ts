@@ -1,9 +1,10 @@
 import { test, expect } from './fixtures.ts'
+import { timersPass } from './wait.ts'
 
 /** 결과 화면 도구가 입력 없이 숨는 시간(app/src/app/auto-hide.ts useAutoHide 기본값). */
 const HIDE_DELAY_MS = 2000
 
-test('결과는 연속 출력, 구조와 나란히는 편집 상태를 보존한다', async ({ page }) => {
+test('결과는 연속 출력, 구조와 나란히는 편집 상태를 보존한다', { tag: '@core' }, async ({ page }) => {
   await page.goto('/?start=example')
   const stage=page.getByRole('region',{name:'결과 전용 화면'}), editor=page.locator('.editor-workspace')
   await expect(stage).toBeVisible(); await expect(editor).not.toBeVisible()
@@ -101,7 +102,7 @@ test('결과 화면 몰입(E4-RESULT-Q 2안): 가만히 있으면 도구가 사�
   await page.screenshot({ path: 'test-results/result-immersive-active.png' })
   // 글자 입력 중엔 숨지 않는다
   await page.getByPlaceholder(/말로 고르기/).focus()
-  await page.waitForTimeout(HIDE_DELAY_MS + 600) // "숨지 않음" 확인 — 없음을 보려면 앱의 숨기기 시간(2초)을 넘겨 기다려야 함(조건 기다림 불가)
+  await timersPass(page, HIDE_DELAY_MS + 600) // "숨지 않음" 확인 — 없음을 보려면 앱의 숨기기 시간(2초)을 넘겨 기다려야 함(조건 기다림 불가)
   await expect(main).toHaveAttribute('data-chrome', 'on')
   await page.getByPlaceholder(/말로 고르기/).blur()
   // 키보드만으로도 나타난다
@@ -111,7 +112,7 @@ test('결과 화면 몰입(E4-RESULT-Q 2안): 가만히 있으면 도구가 사�
   // 도구 계속 보이기 → 다시 켜도 계속
   await page.getByRole('button', { name: '도구 계속 보이기' }).click()
   await page.reload()
-  await page.waitForTimeout(HIDE_DELAY_MS + 600) // "숨지 않음" 확인 — 없음을 보려면 앱의 숨기기 시간(2초)을 넘겨 기다려야 함(조건 기다림 불가)
+  await timersPass(page, HIDE_DELAY_MS + 600) // "숨지 않음" 확인 — 없음을 보려면 앱의 숨기기 시간(2초)을 넘겨 기다려야 함(조건 기다림 불가)
   await expect(main).toHaveAttribute('data-chrome', 'on')
   await expect(page.getByRole('button', { name: '도구 계속 보이기' })).toHaveAttribute('aria-pressed', 'true')
   // 위 띠가 두 줄로 넘어가도(Windows 글꼴·배율) 보기 탭과 겹치지 않고, 그림은 맨 위부터 (Codex Windows 확인 관찰 2026-11-04)
@@ -122,6 +123,6 @@ test('결과 화면 몰입(E4-RESULT-Q 2안): 가만히 있으면 도구가 사�
   // 구조 화면에서는 숨기지 않는다
   await page.getByRole('button', { name: '도구 계속 보이기' }).click()
   await page.getByRole('button', { name: '구조', exact: true }).click()
-  await page.waitForTimeout(HIDE_DELAY_MS + 600) // "숨지 않음" 확인 — 없음을 보려면 앱의 숨기기 시간(2초)을 넘겨 기다려야 함(조건 기다림 불가)
+  await timersPass(page, HIDE_DELAY_MS + 600) // "숨지 않음" 확인 — 없음을 보려면 앱의 숨기기 시간(2초)을 넘겨 기다려야 함(조건 기다림 불가)
   await expect(main).toHaveAttribute('data-chrome', 'on')
 })
