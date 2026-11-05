@@ -16,7 +16,7 @@ test('노드 생성·독립 복제·삭제를 Undo와 파일 왕복으로 보존
   await expect(amount).toHaveValue('0.8')
   await amount.fill('0.3'); await amount.press('Enter')
   const [download] = await Promise.all([
-    page.waitForEvent('download'), page.getByRole('button', { name: '저장', exact: true }).click(),
+    page.waitForEvent('download'), page.getByRole('button', { name: /^저장( •)?$/ }).click(),
   ])
   const path = await download.path(); if (!path) throw Error('Missing saved project')
   const bytes = await readFile(path)
@@ -27,6 +27,7 @@ test('노드 생성·독립 복제·삭제를 Undo와 파일 왕복으로 보존
   await page.getByRole('button', { name: '다시 실행', exact: true }).click()
   await expect(page.locator('.react-flow__node')).toHaveCount(6)
   await page.getByLabel('작품 파일 열기').setInputFiles({ name: 'nodes.json', mimeType: 'application/json', buffer: bytes })
+  await page.getByRole('alertdialog', { name: '저장하지 않은 변경' }).getByRole('button', { name: '저장하지 않고 계속' }).click() // 저장 뒤 지웠으니 묻는다(PROJECT-RECOVERY-01)
   await expect(page.locator('.react-flow__node')).toHaveCount(7)
   await expect(page.locator('.react-flow__edge')).toHaveCount(5)
   await expect(page.getByRole('button', { name: '실행 취소', exact: true })).toBeDisabled()

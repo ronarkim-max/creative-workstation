@@ -89,11 +89,12 @@ test('실험은 원본을 보존하고 선택한 값만 채택한다', async ({ 
 test('실제 JSON 저장·열기 왕복과 손상 파일 거부', async ({ page }) => {
   await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: 'Mapper', exact: true }).click()
   const amount = page.getByRole('spinbutton', { name: 'Amount 값' }); await amount.fill('0.8'); await amount.press('Enter')
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '저장', exact: true }).click()])
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '저장 •' }).click()])
   const path = await download.path(); if (!path) throw Error('No downloaded project')
   const content = await readFile(path)
   await amount.fill('0.3'); await amount.press('Enter')
   await page.getByLabel('작품 파일 열기').setInputFiles({ name: 'roundtrip.json', mimeType: 'application/json', buffer: content })
+  await page.getByRole('alertdialog', { name: '저장하지 않은 변경' }).getByRole('button', { name: '저장하지 않고 계속' }).click() // 0.3은 저장 안 함(PROJECT-RECOVERY-01)
   await page.getByRole('button', { name: 'Mapper', exact: true }).click(); await expect(amount).toHaveValue('0.8')
   await expect(page.getByRole('button', { name: '실행 취소', exact: true })).toBeDisabled()
   await page.getByLabel('작품 파일 열기').setInputFiles({ name: 'damaged.json', mimeType: 'application/json', buffer: Buffer.from('{"schemaVersion":999}') })
@@ -221,4 +222,46 @@ test('분할과 패널 복원 후 미리보기 높이가 유지된다', async ({
   await expect.poll(async()=> (await page.getByTestId('clean-result-canvas').boundingBox())?.height ?? 0).toBeGreaterThan(30)
   await page.getByRole('button',{name:'패널 배치 초기화'}).click()
   await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('PROJECT-RECOVERY-01: 저장 안 한 변경은 자동 저장돼 다시 켜면 이어서 할 수 있고, 다른 작품으로 바꾸기 전에 묻고(취소·저장하지 않고 계속), 바꾼 뒤에도 직전 작업으로 되찾는다', async ({ page }) => {
+  page.on('dialog', (d) => { void d.accept() }) // 브라우저 닫기 확인(beforeunload)은 받아들임
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+  const amount = page.getByRole('spinbutton', { name: 'Amount 값' })
+  // 바꾸기 전 작품을 파일로(나중에 "다른 파일 열기"에 씀)
+  const [first] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '저장', exact: true }).click()])
+  const file = { name: 'other.json', mimeType: 'application/json', buffer: await readFile((await first.path())!) }
+  await amount.fill('0.15'); await amount.press('Enter')
+  await expect(page.getByRole('button', { name: '저장 •' })).toBeVisible() // 저장 안 된 변경 표시
+  await page.waitForTimeout(1200) // 자동 저장
+  // 1) 갑자기 다시 켬 → 복구
+  await page.reload()
+  const prompt = page.getByRole('alertdialog', { name: '저장하지 않은 작업 복구' })
+  await expect(prompt).toContainText('지난번에 저장하지 않은 작업이 남아 있어요')
+  await prompt.getByRole('button', { name: '이어서 하기' }).click()
+  await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+  await expect(amount).toHaveValue('0.15')
+  await expect(page.getByRole('button', { name: '저장 •' })).toBeVisible() // 복구한 작업은 아직 파일이 아님
+  // 2) 파일 열기 전에 묻기 → 취소하면 그대로
+  await page.getByLabel('작품 파일 열기').setInputFiles(file)
+  const ask = page.getByRole('alertdialog', { name: '저장하지 않은 변경' })
+  await expect(ask).toContainText('파일 열기 전에')
+  await ask.getByRole('button', { name: '취소' }).click()
+  await expect(amount).toHaveValue('0.15')
+  // 3) 저장하지 않고 계속 → 열림, 지금 작업은 직전 작업으로 남음
+  await page.getByLabel('작품 파일 열기').setInputFiles(file)
+  await ask.getByRole('button', { name: '저장하지 않고 계속' }).click()
+  await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+  await expect(amount).toHaveValue('0.6')
+  await expect(page.getByRole('button', { name: '저장', exact: true })).toBeVisible() // 연 파일은 깨끗함
+  await page.getByRole('button', { name: '직전 작업' }).click()
+  await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+  await expect(amount).toHaveValue('0.15')
+  // 4) 파일로 저장하면 깨끗해지고, 다시 켜도 복구를 묻지 않음
+  await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '저장 •' }).click()])
+  await expect(page.getByRole('button', { name: '저장', exact: true })).toBeVisible()
+  await page.waitForTimeout(300)
+  await page.reload()
+  await page.waitForTimeout(500)
+  await expect(page.getByRole('alertdialog', { name: '저장하지 않은 작업 복구' })).toHaveCount(0)
 })

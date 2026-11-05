@@ -48,6 +48,7 @@ import { MotionStreamControl } from './stream-ui.tsx'
 import { proposalFromPicks, versionFromCapture, type PickedItem, type Version } from '../loop/branch.ts'
 import type { BringResult } from './object-ui.tsx'
 import { VersionTree } from './version-tree.tsx'
+import { useProjectSafety } from './recovery-ui.tsx'
 import { MergePanel } from './merge-ui.tsx'
 import { readCaptureLength, useLibrary, writeCaptureLength } from './library-hooks.ts'
 import { ContextMenu } from './context-menu.tsx'
@@ -191,14 +192,19 @@ function WorkspaceApp() {
   const canRedoAny = !undoBusy && (snapshot.canRedo || externalHistory.lastUndoneAt() !== undefined)
   const undo = () => unified.undo(store)
   const redo = () => unified.redo(store)
-  const save = () => {
+  const save = (): boolean => {
     try {
       const data = serializeProject(store.getCommittedState().document), url = URL.createObjectURL(new Blob([data], { type: 'application/json' }))
       const link = document.createElement('a'); link.href = url; link.download = `creative-workstation-${mode}.json`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000)
-    } catch (e) { setError(e instanceof Error ? e.message : '저장할 수 없습니다.') }
+      return true
+    } catch (e) { setError(e instanceof Error ? e.message : '저장할 수 없습니다.'); return false }
   }
-  const load = async (file: File | undefined) => {
+  const load = (file: File | undefined) => {
     if (!file) return
+    if (mode === 'b' && experiment) { void loadNow(file); return } // 실험 쪽 열기는 원래 작품을 바꾸지 않음
+    safety.guard('파일 열기', () => { void loadNow(file) })
+  }
+  const loadNow = async (file: File) => {
     const request = ++loadRequest.current, revision = store.getCommittedState().revision
     const isCurrent = () => request === loadRequest.current && activeStore.current === store
     if (store.getSnapshot().gesture) { setError('조절을 끝내거나 취소한 뒤 파일을 여세요.'); return }
@@ -228,15 +234,16 @@ function WorkspaceApp() {
     setObjSel(emptySelection()); setStarted(true)
     return next
   }
-  const startRandom = () => { if (replaceWork(randomProject(newSeed()))) setCandidate({ title: '구조부터 랜덤 생성', why: '변환 단계·지연·쓰는 매체까지 무작위로 바꿨어요. 취향으로 거르지 않아요.' }) }
-  const startRecommend = () => {
+  const startRandom = () => safety.guard('랜덤으로 새로 시작', () => { if (replaceWork(randomProject(newSeed()))) setCandidate({ title: '구조부터 랜덤 생성', why: '변환 단계·지연·쓰는 매체까지 무작위로 바꿨어요. 취향으로 거르지 않아요.' }) })
+  const startRecommend = () => safety.guard('추천으로 새로 시작', () => {
     const rec = recommend(newSeed(), undefined, library.state.items.map(i => i.id))
     const next = replaceWork(rec.project); if (!next) return
     const item = rec.plugItemId ? library.state.items.find(i => i.id === rec.plugItemId) : undefined
     if (item) { const plan = buildMotionPlug(next.getSnapshot().document, item, { fragment: `frag-${crypto.randomUUID()}`, shape: `shape-${crypto.randomUUID()}`, edge: `edge-${crypto.randomUUID()}` }); next.dispatch(transaction(plan.ops, '추천: 움직임 꽂기')) }
     setCandidate({ title: rec.title, why: rec.why })
-  }
-  const reroll = (parts: string[]) => { if (replaceWork(randomProject(newSeed(), original.getSnapshot().document, new Set(parts as Part[])))) setCandidate(c => c ?? { title: '다시 굴림', why: '' }) }
+  })
+  const reroll = (parts: string[]) => safety.guard('다시 굴리기', () => { if (replaceWork(randomProject(newSeed(), original.getSnapshot().document, new Set(parts as Part[])))) setCandidate(c => c ?? { title: '다시 굴림', why: '' }) })
+  const beginExample = () => safety.guard('예제로 시작', () => { if (replaceWork(exampleProject())) setCandidate(null) })
   const [versions, setVersions] = useState<Version[]>([])
   const [versionId, setVersionId] = useState<string | null>(null)
   const [treeOpen, setTreeOpen] = useState(false)
@@ -244,6 +251,10 @@ function WorkspaceApp() {
   const extCopies = useSyncExternalStore(tdVersionsStore.subscribe, tdVersionsStore.get)
   const [sideBySide, setSideBySide] = useState(false)
   const activeVersion = versions.find(v => v.id === versionId) ?? null
+  // PROJECT-RECOVERY-01: 원래 작품 보호(자동 저장·바꾸기 전 확인·복구)
+  const safety = useProjectSafety(original, (p) => { replaceWork(p) }, save)
+  // ASSUMPTION: 브라우저 내려받기는 실제로 디스크에 썼는지 알려 주지 않는다 → 내려받기를 시작하면 "저장함"으로 본다(원래 작품일 때만)
+  const saveFile = () => { if (save() && store === original) safety.markSaved() }
   // 새로 라이브러리에 들어온 잡은 것은 지금 보던 버전에서 잡힌 것(처음 열 때 이미 있던 것은 모름)
   const [seenItems] = useState(() => new Set(library.state.items.map(i => i.id)))
   const originNow = mode === 'b' && activeVersion ? activeVersion.id : null
@@ -342,8 +353,10 @@ function WorkspaceApp() {
   useEffect(() => { void window.creativeConnections?.blenderToTd?.({ on: links.blenderToTd }).catch(() => undefined) }, [links.blenderToTd])
   const chromeShown = useAutoHide(shownView === 'result' && !keepChrome, libraryOpen || !!stageMenu || selectionSize(objSel) > 0 || !!previewItem || startOpen || !started || sideBySide || !!error)
   return <main className="workstation" data-view={shownView} data-started={started ? 'true' : 'false'} data-chrome={chromeShown ? 'on' : 'off'}><header className="workspace-toolbar"><div><h1>Creative Workstation</h1><span className="muted">다매체 창작 · 첫 작업 공간</span></div>{shownView === 'result' && started && <button className="keep-tools" aria-pressed={keepChrome} onClick={() => setKeepChrome(!keepChrome)} title="결과 화면에서 가만히 있으면 도구가 사라져요. 켜면 계속 보여요.">도구 계속 보이기</button>}
-    <span role="status" className="mock-badge" data-external={tdShowing ? 'true' : undefined}>{mixing ? `${PICTURE_NAMES[mix.top === 'td' ? 'blender' : 'td']} + ${PICTURE_NAMES[mix.top]} 겹친 실제 화면` : frontPicture ? `${PICTURE_NAMES[frontPicture]} 실제 화면` : 'MOCK 미리보기'} · {window.creativeConnections ? '로컬 AI·외부 연결 사용 가능' : '브라우저 조작 시험'}</span><div className="toolbar-actions">{started && <><button disabled={!canUndoAny || !!snapshot.gesture} onClick={undo} title={undoBusy ? '외부 프로그램의 답을 기다리는 중' : unified.undoLabel(store)} aria-busy={undoBusy || undefined}>{undoBusy ? '확인 중…' : '실행 취소'}</button><button disabled={!canRedoAny || !!snapshot.gesture} onClick={redo}>다시 실행</button><button onClick={save} disabled={!!snapshot.gesture}>저장</button></>}<label className="file-control">열기<input type="file" accept=".json,application/json" aria-label="작품 파일 열기" onChange={e => { void load(e.target.files?.[0]); e.target.value = '' }} /></label></div></header>
+    <span role="status" className="mock-badge" data-external={tdShowing ? 'true' : undefined}>{mixing ? `${PICTURE_NAMES[mix.top === 'td' ? 'blender' : 'td']} + ${PICTURE_NAMES[mix.top]} 겹친 실제 화면` : frontPicture ? `${PICTURE_NAMES[frontPicture]} 실제 화면` : 'MOCK 미리보기'} · {window.creativeConnections ? '로컬 AI·외부 연결 사용 가능' : '브라우저 조작 시험'}</span><div className="toolbar-actions">{started && <><button disabled={!canUndoAny || !!snapshot.gesture} onClick={undo} title={undoBusy ? '외부 프로그램의 답을 기다리는 중' : unified.undoLabel(store)} aria-busy={undoBusy || undefined}>{undoBusy ? '확인 중…' : '실행 취소'}</button><button disabled={!canRedoAny || !!snapshot.gesture} onClick={redo}>다시 실행</button><button onClick={saveFile} disabled={!!snapshot.gesture} title={safety.dirty ? '저장하지 않은 변경이 있어요' : undefined}>{safety.dirty ? '저장 •' : '저장'}</button></>}{safety.hasPrevious && <button onClick={safety.restorePrevious} title="다른 작품으로 바꾸기 직전의 작업(이 컴퓨터에 남겨 둔 것)을 다시 열어요">직전 작업</button>}<label className="file-control">열기<input type="file" accept=".json,application/json" aria-label="작품 파일 열기" onChange={e => { void load(e.target.files?.[0]); e.target.value = '' }} /></label></div></header>
     {started && <div className="workspace-viewbar"><nav aria-label="보기 방식">{([['result', '결과'], ['structure', '구조'], ['split', '나란히']] as const).map(([value, label]) => <button key={value} aria-pressed={view === value} onClick={() => setView(value)}>{label}</button>)}</nav><button aria-label="패널 배치 초기화" title="패널 배치 초기화" onClick={() => window.dispatchEvent(new Event('cw-reset-panels'))}><PanelIcon kind="reset" /></button><span className="muted">Alt+1/2/3 보기 · 보기 영역에서 Tab 전환 · Undo는 작품만 복원</span></div>}
+    {safety.dialog}{safety.prompt}
+    {safety.warning && <div role="status" className="workspace-error safety-warning">{safety.warning}</div>}
     {error && <div role="alert" className="workspace-error">{error}<button aria-label="오류 닫기" onClick={() => setError('')}>닫기</button></div>}
     <div className={`mode-content mode-${shownView}`} ><div className="result-stage-container" hidden={shownView === 'structure'}><ResultStage key={sideBySide && activeVersion ? `a-${activeVersion.id}` : mode === 'b' && activeVersion ? `b-${activeVersion.id}` : 'live'} startTime={(sideBySide || mode === 'b') && activeVersion ? activeVersion.startT : 0} label={sideBySide ? '원래 작품' : '결과 전용 화면'} project={sideBySide ? original.getSnapshot().document : snapshot.document} active={shownView !== 'structure'} blank={!started} external={tdShowing && !sideBySide} selection={sideBySide ? undefined : objSel} onPick={sideBySide || tdShowing ? undefined : pick} revision={snapshot.committedRevision} recorder={recorder} onSignals={sideBySide ? undefined : offerSignals} voice={sideBySide ? undefined : voice} onContextMenu={e => { e.preventDefault(); if (started) setStageMenu({ x: e.clientX, y: e.clientY }) }}
         onDragOver={e => { if (e.dataTransfer.types.includes(LIBRARY_DRAG_TYPE)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropping(true) } }}
@@ -354,10 +367,10 @@ function WorkspaceApp() {
         {!sideBySide && frontPicture === 'td' && <TdFilmstrip />}
         {!sideBySide && livePictures.td && livePictures.blender && <PictureMixControl mix={mix} onChange={setMix} />}
         {dropping && <div className="drop-zone" aria-hidden="true"><strong>여기에 놓으면 3D 물체에 꽂혀요</strong><span>움직이는 방식이 옮겨갑니다 · 물체가 없으면 새로 만들어요</span></div>}
-        {!started && <StartCard blank candidate={null} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={() => { if (replaceWork(exampleProject())) setCandidate(null) }} onClose={() => undefined} />}
+        {!started && <StartCard blank candidate={null} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={beginExample} onClose={() => undefined} />}
         {started && <PlugPanel store={store} onError={setError}><MotionStreamControl streamer={streamer} /></PlugPanel>}
         {started && selectionSize(objSel) > 0 && !sideBySide && !libraryOpen && <ObjectPanel key={`${mode}/${generation}`} project={snapshot.document} selection={objSel} recorder={recorder} onTear={tear} onClear={() => setObjSel(emptySelection())} onShowNode={id => { workspace.setSelection([id]); setView('split') }} version={mode === 'b' && activeVersion ? activeVersion : undefined} onBring={bring} />}
-        {started && startOpen && view === 'result' && !libraryOpen && !selectionSize(objSel) && <StartCard candidate={candidate} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={() => { if (replaceWork(exampleProject())) setCandidate(null) }} onClose={() => setStartOpen(false)} />}
+        {started && startOpen && view === 'result' && !libraryOpen && !selectionSize(objSel) && <StartCard candidate={candidate} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={beginExample} onClose={() => setStartOpen(false)} />}
         {started && (experiment || extCopies.length > 0) && <nav className="version-bar" aria-label="버전 비교" data-side={sideBySide || undefined}><button aria-pressed={mode === 'a' && !sideBySide} onClick={() => chooseVersion(null)}>원래</button><button aria-pressed={mode === 'b' && !sideBySide} onClick={() => { setSideBySide(false); chooseVersion(activeVersion ?? versions[versions.length - 1] ?? null) }} disabled={!versions.length}>다시</button><button aria-pressed={sideBySide} onClick={() => { if (!activeVersion && versions.length) chooseVersion(versions[versions.length - 1]!); setSideBySide(s => !s) }} disabled={!versions.length}>나란히</button><button aria-pressed={treeOpen} aria-expanded={treeOpen} onClick={() => { setTreeOpen(o => !o); setLibraryOpen(false) }} disabled={!versions.length && !extCopies.length}>나무</button>{activeVersion && <span className="muted" title={activeVersion.name}>{activeVersion.name}</span>}</nav>}
         {started && treeOpen && (versions.length > 0 || extCopies.length > 0) && <VersionTree side={sideBySide} versions={versions} currentId={mode === 'b' ? versionId : null} onChoose={v => { setSideBySide(false); chooseVersion(v) }} onClose={() => setTreeOpen(false)} onMerge={v => { setMerging(v); setTreeOpen(false) }} />}
         {started && merging && versions.includes(merging) && <MergePanel key={merging.id} version={merging} original={original} onClose={() => setMerging(null)} onDone={m => { setMerging(null); notify(m) }} />}
