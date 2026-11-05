@@ -23,7 +23,7 @@
 | Issue #40 확정 결정 묶음 (CUT-01·CAP-01·BRANCH-01·MAP-01/02·pull 병합 등) | APPROVED 11-03 | 일부 구현(아래 행) · 나머지 NOT STARTED | — | — | 11-05 |
 | VISUAL-01 (결과 = 외부 프로그램 실제 결과) | APPROVED 11-03 | 진행 중 — TD·Blender 화면 받기 구현, MOCK 제거(A6) 대기 | real-app(TD 움직임 받기만, 11-03 사용자 확인) · 나머지 loopback | `claude/loop-b` a051e9a·28335da | 11-05 |
 | VISUAL-01-Q = A안 (+LIB-EXT) | APPROVED 11-04 | A2~A5 구현 · A6 대기(Windows TD 확인 뒤) | loopback | `claude/loop-b` 4b1b4de..3dd6760 | 11-05 |
-| TD-WRITE (안전장치 포함) | APPROVED 11-04 | 구현(우리 공간만·식 잠금·실행 취소) + 11-05 적용 확인·전제 조건 | loopback | `loop-b` 7e6e07d·c155056 · `loop-c` 98a0773·(이번 커밋) | 11-05 |
+| TD-WRITE (안전장치 포함) | APPROVED 11-04 | 구현(우리 공간만·식 잠금·실행 취소) + 11-05 적용 확인·전제 조건 | loopback | `loop-b` 7e6e07d·c155056 · `loop-c` 98a0773·18ee86c | 11-05 |
 | AUTO-PIC 유지 | APPROVED 11-04 | 구현 | loopback | `loop-b` | 11-05 |
 | MERGE (loop-b → main) | APPROVED 조건부: Windows 실제 확인 후 | NOT STARTED(확인 대기) | — | PR #43 | 11-05 |
 | COMBINE-01 (실제로 이어진 하나의 작업물) | USER_STATED 11-04 · ①② 진행 승인 | ①② 구현 | loopback | `loop-b` c5e441c·4ee770e | 11-05 |
@@ -32,6 +32,7 @@
 | REAL-AUDIO-01 (실제 소리 유지) | APPROVED 11-05 | 구현(Web Audio FM) | e2e-fake(소리 그래프 연결까지; 실제 귀로 듣기는 사용자) | `loop-c` e730207·eebff67 | 11-05 |
 | AUDIO-MIX-Q (여러 소리 audio-sum) | APPROVED 11-05 | 구현 | unit + e2e-fake | `loop-c` ba8b557 | 11-05 |
 | CI-AUTO-Q (자동 검사 실행) | **PROPOSED — 사용자 답 대기**(새 비용) | 손으로만 실행하는 워크플로까지 | — | `loop-c` 8af833f | 11-05 |
+| UCR-FORMAT-Q (저장 형식 v3, 외부 잇기를 그래프로) | **PROPOSED — 사용자 답 대기**(되돌리기 비쌈) | NOT STARTED(1단계 읽기 통합만) | — | `loop-c` | 11-05 |
 | Laya 채택·설치 | **미승인**(후보일 뿐) | NOT STARTED | — | — | 11-05 |
 
 ## Claude 임시 선택 (ASSUMPTION — 승인 아님, 바꿀 수 있음)
@@ -45,15 +46,17 @@
 ## 품질 감사(PR #50) 항목 진행
 | 감사 ID | 상태 | 시험 등급 | 커밋 (`claude/loop-c`) |
 |---|---|---|---|
-| Q-01 EXT-ACK-01 + 전제 조건 | 구현 | loopback | 98a0773 · (이번 커밋) |
+| Q-01 EXT-ACK-01 + 전제 조건 | 구현 | loopback | 98a0773 · 18ee86c |
 | Q-02 EXT-UNDO-01 | 구현 | loopback + e2e-fake | 98a0773 |
 | Q-03 PROJECT-RECOVERY-01 | 구현 | unit + e2e-fake | 5558fd6 |
 | Q-04 포착 정확도 표시 | 구현 | unit + e2e-fake | 702532e |
-| Q-05 깨진 라이브러리 보관 | 구현(근본: DB·자산 저장소는 남음) | unit + e2e-fake | (이번 커밋) |
+| Q-05 깨진 라이브러리 보관 | 구현(근본: DB·자산 저장소는 남음) | unit + e2e-fake | 18ee86c |
 | Q-06 결과에 반영 안 됨 표시 | 최소 수정(근본은 Q-07과 함께) | unit + e2e-fake | 2f13336 |
 | Q-17 CI | 손으로만(CI-AUTO-Q 대기) | — | 8af833f |
 | Q-18 외부 식 경계 | 최소(거부 목록) | loopback | bdf0fe3 |
 | Q-22 잇기 상태·재연결 | 구현 | e2e-fake | bdf0fe3 |
-| Q-28/Q-19 이 등록부 | 구현 | — | (이번 커밋) |
-| Q-29 상한 문서 | `LIMITS.md` | — | (이번 커밋) |
+| Q-28/Q-19 이 등록부 | 구현 | — | 18ee86c |
+| Q-29 상한 문서 | `LIMITS.md` + 태그 줄이면 알림·이름 칸 길이 | e2e-fake | 18ee86c · (다음 커밋) |
+| UCR-DESIGN-01 1단계(읽기 통합 `plan`·CLI) | 구현 · 2단계 UCR-FORMAT-Q 대기 | unit | (다음 커밋) |
+| Q-14 CLI 첫 조각(`tools/cw.ts` 읽기 전용) | 구현 | unit | (다음 커밋) |
 | 그 밖(Q-07~Q-16, Q-20, Q-21, Q-23~Q-27, Q-30) | NOT STARTED 또는 설계·실제 앱 필요 | — | — |

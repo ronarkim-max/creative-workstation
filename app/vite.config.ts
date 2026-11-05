@@ -9,6 +9,6 @@ export default defineConfig({
     fsModuleCachePath: './node_modules/.vite/vitest-modules',
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
-    include: ['src/**/*.test.{ts,tsx}'],
+    include: ['src/**/*.test.{ts,tsx}', 'tools/**/*.test.ts'],
   },
 })

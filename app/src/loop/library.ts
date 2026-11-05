@@ -9,9 +9,9 @@ import { cleanExternal, type ExternalItem } from './external-fragment.ts'
 
 export const LIBRARY_KEY = 'cw.library.v1'
 export const MAX_ITEMS = 200
-const MAX_NAME = 120
-const MAX_TAG = 40
-const MAX_TAGS = 16
+export const MAX_NAME = 120
+export const MAX_TAG = 40
+export const MAX_TAGS = 16
 
 export interface LibraryItem {
   id: string

@@ -1,0 +1,105 @@
+/**
+ * UCR-DESIGN-01 첫 조각 (품질 감사 Q-06·Q-07·Q-14): 작품 하나에서 "무엇이 실제로 무엇을 움직이는가"를 한 곳에서 계산한다.
+ *
+ * 지금 작품은 두 갈래로 저장된다 — 노드 그래프(composition)와 외부 잇기(links: TD → Blender 잇기, Blender 화면 → TD).
+ * 저장 형식은 그대로 두고(되돌리기 쉬움), **읽는 쪽을 하나로** 만든다: 두 갈래를 하나의 인과 그래프로 펼치고,
+ * 노드마다 실제로 누가 실행하는지(executor)를 붙인다. 구조 화면 표시·GUI·CLI(`tools/cw.ts plan`)가 모두 이 함수를 쓴다.
+ *
+ * 정직성: executor 'mock-visual'은 실제 렌더러가 아니라 MOCK 그림이 고정된 노드 이름으로 값을 읽는 것(연결과 무관).
+ * 'web-audio'만 우리 앱 안의 실제 출력. 'td'·'blender'는 외부 프로그램이 실행(앱은 중계).
+ * 지어서 반영하지 않는다 — 계산이 모르는 노드는 실행자 없음(결과에 반영 안 됨).
+ */
+import type { Project } from '../model/types.ts'
+import { linksOf } from '../model/links.ts'
+import { isFmNode, MAX_VOICES } from './fm.ts'
+
+export type Executor = 'result' | 'web-audio' | 'mock-visual' | 'td' | 'blender'
+/** 'graph' = 작품 연결 · 'app-relay' = 앱이 값을 받아 보냄(잇기) · 'td-input' = Blender 화면이 TD 안 우리 단계로 */
+export type PlanEdgeKind = 'graph' | 'app-relay' | 'td-input'
+
+export interface PlanNode {
+  id: string
+  label: string
+  /** 이 노드를 실제로 읽는 실행자(여럿일 수 있음, 비면 결과에 반영 안 됨) */
+  executors: Executor[]
+  /** 'graph' = 작품의 노드 · 'external' = 잇기가 가리키는 외부 프로그램 쪽 끝 */
+  origin: 'graph' | 'external'
+  /** 실행자마다 그렇게 정한 이유(사람이 읽는 말), executors와 같은 순서 */
+  why: string[]
+}
+export interface PlanEdge { from: string; to: string; kind: PlanEdgeKind; on: boolean; ref: string }
+export interface Plan { nodes: PlanNode[]; edges: PlanEdge[] }
+
+/** MOCK 그림이 이름으로 읽는 노드(view.ts deriveMock·result-stage). A6(MOCK 제거) 때 함께 사라진다. */
+export const MOCK_FIXED_NODES = ['node-sensor-noise', 'node-mapper', 'node-particle-motion'] as const
+
+const tdEnd = (path: string, chan: string) => `td:${path}#${chan}`
+const blenderEnd = (path: string, par: string) => `blender:${path}.${par}`
+export const BLENDER_PICTURE = 'blender:picture'
+export const TD_FROM_BLENDER = 'td:/cw_probe/from_blender'
+
+export function plan(project: Project): Plan {
+  const { nodes, edges, edgeOrder, nodeOrder } = project.composition
+  const exec = new Map<string, { executors: Executor[]; why: string[] }>()
+  const set = (id: string, executor: Executor, why: string) => {
+    const x = exec.get(id) ?? { executors: [], why: [] }
+    if (!x.executors.includes(executor)) { x.executors.push(executor); x.why.push(why) }
+    exec.set(id, x)
+  }
+  const runs = (id: string, executor: Executor) => !!exec.get(id)?.executors.includes(executor)
+
+  for (const id of nodeOrder) if (nodes[id]?.kind === 'output') set(id, 'result', '결과(Result) 출력')
+  // 실제 소리: 결과의 소리 입력에 바로 이어진 FM 노드(작품 순서, 최대 MAX_VOICES) + 그 조절(mod) 입력의 Mapper — fmVoices와 같은 규칙
+  const audioIn = (e: (typeof edges)[string]) => { const t = nodes[e.target.nodeId]; return t?.kind === 'output' && t.ports.some((p) => p.id === e.target.portId && p.domain === 'audio') }
+  const voiced = nodeOrder.filter((id) => isFmNode(nodes[id]) && edgeOrder.some((eid) => { const e = edges[eid]; return !!e && e.source.nodeId === id && audioIn(e) }))
+  const overVoice = new Set(voiced.slice(MAX_VOICES))
+  voiced.slice(0, MAX_VOICES).forEach((id) => set(id, 'web-audio', '결과의 소리 입력에 이어짐 → 실제 소리(Web Audio)'))
+  for (const eid of edgeOrder) {
+    const e = edges[eid]
+    if (e && e.target.portId === 'mod' && runs(e.target.nodeId, 'web-audio') && nodes[e.source.nodeId]?.kind === 'mapper') set(e.source.nodeId, 'web-audio', '실제 소리의 조절 입력')
+  }
+  for (const id of MOCK_FIXED_NODES) if (nodes[id]) set(id, 'mock-visual', 'MOCK 그림이 이 노드 이름으로 값을 읽음(연결과 상관없음)')
+  for (const id of nodeOrder) {
+    const n = nodes[id]
+    if (n?.kind === 'visual' && n.ports.some((p) => p.id === 'motion') && n.params.some((p) => p.id === 'spin')) set(id, 'mock-visual', 'MOCK 3D 물체(모두 그림)')
+  }
+  // 반영되는 노드에 꽂은 움직임 조각은 그 노드와 같은 실행자
+  for (const eid of edgeOrder) {
+    const e = edges[eid], t = e && exec.get(e.target.nodeId)
+    if (e && e.target.portId === 'motion' && t && nodes[e.source.nodeId]) for (const x of [...t.executors]) if (x !== 'result') set(e.source.nodeId, x, '반영되는 노드에 꽂은 움직임')
+  }
+
+  const out: PlanNode[] = nodeOrder.filter((id) => nodes[id]).map((id) => {
+    const x = exec.get(id) ?? { executors: [], why: [overVoice.has(id) ? `목소리 상한 ${MAX_VOICES}개를 넘어 소리 안 냄(결과에 아직 반영 안 됨)` : '결과가 이 노드를 읽지 않음(결과에 아직 반영 안 됨)'] }
+    return { id, label: nodes[id]!.label, origin: 'graph' as const, ...x }
+  })
+  const planEdges: PlanEdge[] = edgeOrder.filter((id) => edges[id]).map((id) => ({ from: edges[id]!.source.nodeId, to: edges[id]!.target.nodeId, kind: 'graph' as const, on: true, ref: id }))
+
+  // 외부 잇기: TD 채널 → (앱 중계) → Blender 값
+  const ext = new Map<string, PlanNode>()
+  const addExt = (id: string, label: string, executor: Executor, why: string) => { if (!ext.has(id)) ext.set(id, { id, label, executors: [executor], origin: 'external', why: [why] }) }
+  const links = linksOf(project)
+  for (const r of links.routes) {
+    const from = tdEnd(r.from.path, r.from.chan), to = blenderEnd(r.to.path, r.to.par)
+    addExt(from, `TD ${r.from.path} · ${r.from.chan}`, 'td', 'TouchDesigner가 계산하는 채널')
+    addExt(to, `Blender ${r.to.label}`, 'blender', 'Blender가 적용하는 값')
+    planEdges.push({ from, to, kind: 'app-relay', on: r.on, ref: r.id })
+  }
+  if (links.blenderToTd) {
+    addExt(BLENDER_PICTURE, 'Blender 3D 화면', 'blender', 'Blender가 그림')
+    addExt(TD_FROM_BLENDER, 'TD 안 우리 from_blender 단계', 'td', 'TD가 받아 합성(결과 = 둘이 이어진 작업물)')
+    planEdges.push({ from: BLENDER_PICTURE, to: TD_FROM_BLENDER, kind: 'td-input', on: true, ref: 'blenderToTd' })
+  }
+  // links.mix(우리 화면에서 겹쳐 보기)는 보기 설정이라 인과 그래프에 넣지 않는다(COMBINE-01: 목표 아님)
+  return { nodes: [...out, ...ext.values()], edges: planEdges }
+}
+
+/** 사람·CLI가 읽는 글(GUI와 같은 계산). */
+export function planText(p: Plan): string {
+  const name = new Map(p.nodes.map((n) => [n.id, n.label]))
+  const lines = ['실행자별 노드:']
+  for (const n of p.nodes) lines.push(`  [${n.executors.join('+') || 'none'}] ${n.label} (${n.id}) — ${n.why.join(' · ')}`)
+  lines.push('연결:')
+  for (const e of p.edges) lines.push(`  ${name.get(e.from) ?? e.from} → ${name.get(e.to) ?? e.to}  (${e.kind}${e.on ? '' : ', 꺼짐'})`)
+  return lines.join('\n')
+}

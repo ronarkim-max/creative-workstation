@@ -1,4 +1,5 @@
 import type { EdgeId, NodeId, Project } from '../model/types.ts'
+import { MOCK_FIXED_NODES, plan } from '../loop/plan.ts'
 
 export interface MockResult {
   amount: number
@@ -63,31 +64,17 @@ export function upstream(project: Project, nodeId: string): { nodeIds: string[];
 }
 
 /**
- * Q-06 (품질 감사 P1) 최소 수정: 결과 화면이 실제로 읽는 노드와 그 방식. 여기 없는 노드는 구조에 있어도 결과에 반영되지 않는다
- * (지어서 반영하지 않음 — 구조 화면에 "결과에 아직 반영 안 됨"으로 보인다).
- *  - 'fixed': MOCK 결과가 고정된 노드 이름으로 값을 읽음(연결과 상관없이)
+ * Q-06 (품질 감사 P1): 결과 화면이 실제로 읽는 노드와 그 방식. 여기 없는 노드는 구조에 있어도 결과에 반영되지 않는다
+ * (지어서 반영하지 않음 — 구조 화면에 "결과에 아직 반영 안 됨"으로 보인다). 계산은 UCR-DESIGN-01의 `plan`(GUI·CLI 공통) 하나.
+ *  - 'fixed': MOCK 결과가 고정된 노드 이름으로만 값을 읽음(연결과 상관없이)
  *  - 'wired': 연결대로 읽음(결과에 이어진 FM 소리 노드와 그 조절 Mapper, 3D 물체, 꽂은 움직임)
  */
 export function resultCoverage(project: Project): Map<NodeId, 'fixed' | 'wired'> {
-  const { nodes, edges, edgeOrder, nodeOrder } = project.composition
   const out = new Map<NodeId, 'fixed' | 'wired'>()
-  for (const id of ['node-sensor-noise', 'node-mapper', 'node-particle-motion']) if (nodes[id]) out.set(id, 'fixed')
-  for (const id of nodeOrder) {
-    const n = nodes[id]
-    if (n?.kind === 'output') out.set(id, 'wired')
-    if (n?.kind === 'visual' && n.ports.some((p) => p.id === 'motion') && n.params.some((p) => p.id === 'spin')) out.set(id, 'wired') // 3D 물체(MOCK이 모두 그림)
-  }
-  // 결과의 소리 입력에 바로 이어진 FM 노드 + 그 조절 입력 Mapper(실제 소리 엔진이 연결대로 읽음)
-  for (const eid of edgeOrder) {
-    const e = edges[eid]; const t = e && nodes[e.target.nodeId], s = e && nodes[e.source.nodeId]
-    if (!e || t?.kind !== 'output' || s?.kind !== 'audio' || !s.params.some((p) => p.id === 'carrier')) continue
-    out.set(s.id, 'wired')
-    for (const mid of edgeOrder) { const m = edges[mid]; if (m && m.target.nodeId === s.id && m.target.portId === 'mod' && nodes[m.source.nodeId]?.kind === 'mapper') out.set(m.source.nodeId, 'wired') }
-  }
-  // 반영되는 노드에 꽂은 움직임 조각
-  for (const eid of edgeOrder) {
-    const e = edges[eid]
-    if (e && e.target.portId === 'motion' && out.has(e.target.nodeId) && nodes[e.source.nodeId]) out.set(e.source.nodeId, 'wired')
+  for (const n of plan(project).nodes) {
+    if (n.origin !== 'graph' || n.executors.length === 0) continue
+    const onlyMock = n.executors.length === 1 && n.executors[0] === 'mock-visual'
+    out.set(n.id, onlyMock && (MOCK_FIXED_NODES as readonly string[]).includes(n.id) ? 'fixed' : 'wired')
   }
   return out
 }

@@ -3,7 +3,7 @@ import { captureFidelity } from '../loop/fidelity.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { isShape, listPlugs, type PlugTarget } from '../loop/fragment.ts'
 import { transaction } from './editing.ts'
-import { folders, removeItem, renameItem, searchExternals, searchItems, setFolder, setTags, type LibraryItem } from '../loop/library.ts'
+import { MAX_NAME, MAX_TAG, MAX_TAGS, folders, removeItem, renameItem, searchExternals, searchItems, setFolder, setTags, type LibraryItem } from '../loop/library.ts'
 import type { ExternalItem } from '../loop/external-fragment.ts'
 import { structureStores } from '../loop/td-structure.ts'
 import type { useLibrary } from './library-hooks.ts'
@@ -50,6 +50,11 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
     if (!editing) return
     const { id, field, value } = editing
     commit(field === 'name' ? renameItem(state, id, value) : field === 'tags' ? setTags(state, id, value.split(',')) : setFolder(state, id, value))
+    if (field === 'tags') {
+      // 상한(LIMITS.md) 때문에 줄인 것은 말없이 버리지 않고 알린다
+      const tags = [...new Set(value.split(',').map((t) => t.trim()).filter(Boolean))]
+      if (tags.length > MAX_TAGS || tags.some((t) => t.length > MAX_TAG)) onNotice(`태그는 ${MAX_TAGS}개, 하나에 ${MAX_TAG}자까지라 넘는 것은 줄였어요`)
+    }
     setEditing(null)
   }
   const remove = (item: LibraryItem | ExternalItem) => {
@@ -102,9 +107,9 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
             onKeyDown={(e) => { if (e.key === 'F2') { e.preventDefault(); startEdit(item, 'name') } else if (e.key === 'Delete') { e.preventDefault(); remove(item) } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ item, x: r.left + 20, y: r.bottom }) } }}>
             <Sparkline values={item.preview} />
             <div className="library-item-text">
-              {isEditing && editing.field === 'name' ? <input ref={editor} aria-label="이름" value={editing.value} onChange={(e) => setEditing({ ...editing, value: e.target.value })} onBlur={finishEdit} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') finishEdit(); if (e.key === 'Escape') setEditing(null) }} />
+              {isEditing && editing.field === 'name' ? <input ref={editor} aria-label="이름" maxLength={MAX_NAME} value={editing.value} onChange={(e) => setEditing({ ...editing, value: e.target.value })} onBlur={finishEdit} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') finishEdit(); if (e.key === 'Escape') setEditing(null) }} />
                 : <span className="library-name">{item.name}{!item.nameEdited && <small className="muted" title="규칙 기반 자동 이름 (실제 AI 아님). 더블클릭으로 고칠 수 있어요."> · 자동 이름</small>}</span>}
-              {isEditing && editing.field !== 'name' ? <input ref={editor} aria-label={editing.field === 'tags' ? '태그 (쉼표로 구분)' : '폴더'} placeholder={editing.field === 'tags' ? '쉼표로 구분' : '폴더 이름'} value={editing.value} onChange={(e) => setEditing({ ...editing, value: e.target.value })} onBlur={finishEdit} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') finishEdit(); if (e.key === 'Escape') setEditing(null) }} />
+              {isEditing && editing.field !== 'name' ? <input ref={editor} aria-label={editing.field === 'tags' ? '태그 (쉼표로 구분)' : '폴더'} maxLength={editing.field === 'tags' ? undefined : MAX_TAG} placeholder={editing.field === 'tags' ? '쉼표로 구분' : '폴더 이름'} value={editing.value} onChange={(e) => setEditing({ ...editing, value: e.target.value })} onBlur={finishEdit} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') finishEdit(); if (e.key === 'Escape') setEditing(null) }} />
                 : <span className="library-meta muted">{[item.folder && `📁 ${item.folder}`, ...item.tags.map((t) => `#${t}`)].filter(Boolean).join(' ')}</span>}
             </div>
           </div>
@@ -121,9 +126,9 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
             onKeyDown={(e) => { if (e.key === 'F2') { e.preventDefault(); startEdit(item, 'name') } else if (e.key === 'Delete') { e.preventDefault(); remove(item) } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); setExtMenu({ item, x: r.left + 20, y: r.bottom }) } }}>
             {item.thumb ? <img className="library-ext-thumb" src={item.thumb} alt="" /> : <span className="library-ext-thumb" />}
             <div className="library-item-text">
-              {isEditing && editing.field === 'name' ? <input ref={editor} aria-label="이름" value={editing.value} onChange={(e) => setEditing({ ...editing, value: e.target.value })} onBlur={finishEdit} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') finishEdit(); if (e.key === 'Escape') setEditing(null) }} />
+              {isEditing && editing.field === 'name' ? <input ref={editor} aria-label="이름" maxLength={MAX_NAME} value={editing.value} onChange={(e) => setEditing({ ...editing, value: e.target.value })} onBlur={finishEdit} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') finishEdit(); if (e.key === 'Escape') setEditing(null) }} />
                 : <span className="library-name">{item.name}</span>}
-              {isEditing && editing.field !== 'name' ? <input ref={editor} aria-label={editing.field === 'tags' ? '태그 (쉼표로 구분)' : '폴더'} value={editing.value} onChange={(e) => setEditing({ ...editing, value: e.target.value })} onBlur={finishEdit} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') finishEdit(); if (e.key === 'Escape') setEditing(null) }} />
+              {isEditing && editing.field !== 'name' ? <input ref={editor} aria-label={editing.field === 'tags' ? '태그 (쉼표로 구분)' : '폴더'} maxLength={editing.field === 'tags' ? undefined : MAX_TAG} value={editing.value} onChange={(e) => setEditing({ ...editing, value: e.target.value })} onBlur={finishEdit} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') finishEdit(); if (e.key === 'Escape') setEditing(null) }} />
                 : <span className="library-meta muted">단계 {item.ops.length}개 · 바깥 연결 {item.sockets.length}곳 {[item.folder && `📁 ${item.folder}`, ...item.tags.map((t) => `#${t}`)].filter(Boolean).join(' ')}</span>}
             </div>
           </div>

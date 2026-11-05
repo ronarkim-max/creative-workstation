@@ -59,6 +59,12 @@ test('보조: 우클릭 메뉴로 시간 통째로 잡기 → 라이브러리 �
   const tags = drawer.getByRole('textbox', { name: '태그 (쉼표로 구분)' })
   await tags.fill('리듬, 거친'); await tags.press('Enter')
   await expect(items.first()).toContainText('#리듬')
+  // 상한(LIMITS.md): 이름 칸은 120자에서 막히고, 태그를 줄이면 알린다
+  await items.first().click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '태그 붙이기' }).click()
+  await tags.fill('리듬, 거친, ' + 'ㄱ'.repeat(50)); await tags.press('Enter')
+  await expect(page.getByRole('status').filter({ hasText: '태그는 16개, 하나에 40자까지라 넘는 것은 줄였어요' })).toBeVisible()
+  await expect(items.first()).toContainText('#' + 'ㄱ'.repeat(40))
   await drawer.getByRole('searchbox', { name: '라이브러리 검색' }).fill('거친')
   await expect(items).toHaveCount(1)
   await drawer.getByRole('searchbox', { name: '라이브러리 검색' }).fill('없는말')
