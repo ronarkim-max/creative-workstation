@@ -348,7 +348,7 @@ test('여러 방식 미리 보고 고르기: 보기만 할 땐 작품이 안 바
   await expect(canvas).toHaveAttribute('data-shape-count', '0')
 })
 
-test('꽂은 움직임을 TouchDesigner로 계속 보내기: 켜면 초당 약 30번 실제 값이 나가고, 끄거나 다 빼면 멈춘다', async ({ page }) => {
+test('꽂은 움직임을 TouchDesigner로 계속 보내기: 켜면 초당 약 30번 실제 값이 나가고, 끄거나 다 빼면 멈춘다', { tag: '@realtime' }, async ({ page }) => {
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' }), canvas = page.getByTestId('clean-result-canvas')
   await recordedAtLeast(page, 3)
@@ -521,7 +521,7 @@ test('Blender와 실시간으로 잇기: 우리 값은 set으로 보내 확인�
   await page.screenshot({ path: 'test-results/blender-link.png' })
 })
 
-test('TouchDesigner 실제 화면: 프레임이 오는 동안 MOCK을 덮고, MOCK 위 고르기를 막고, 끊기면 다시 기다린다 (VISUAL-01)', async ({ page }) => {
+test('TouchDesigner 실제 화면: 프레임이 오는 동안 MOCK을 덮고, MOCK 위 고르기를 막고, 끊기면 다시 기다린다 (VISUAL-01)', { tag: '@realtime' }, async ({ page }) => {
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' })
   const status = stage.getByRole('status', { name: 'TouchDesigner 화면 상태' })
@@ -922,6 +922,10 @@ test('A2 뜯기: TD 구조에서 단계를 골라 위쪽 단계를 함께 넣어
   await expect(fid).toContainText('단계 2개')
   await expect(fid).toContainText('실행 중 상태(피드백·누적·시뮬레이션의 지금 값) — 꽂으면 처음부터 다시 계산')
   await expect(fid).toContainText('식이 가리키던 밖의 단계 1곳 — 원래 자리를 그대로 가리킴')
+  // Q-10 · CUT-01: Closure — 요구 → 지금 채우는 것, 원본 계보, 편집/실행/재현(재현은 측정 전엔 "확인 안 됨")
+  await expect(fid.getByTestId('closure-validity')).toContainText('편집 가능 · 꽂기(실행) 지금 구조에 꽂을 수 있음 · 재현 확인 안 됨')
+  await expect(fid.getByRole('list', { name: '이 조각이 바깥에 요구하는 것' })).toContainText('식이 /cw_probe/spin을(를) 읽음 → 원래 자리 /cw_probe/spin(지금 있음)')
+  await expect(fid).toContainText('원본 그대로')
   await page.screenshot({ path: 'test-results/a2-library.png' })
   // 다시 켜도 남는다
   await page.reload()
@@ -1967,7 +1971,7 @@ test('3단계 여러 신호 보내기: 보낼 것을 고르면(바람·입자·�
   await page.screenshot({ path: 'test-results/stream-channels.png' })
 })
 
-test('UCR-SLICE-01 두 실제 출력이 같은 구조를 따른다: TD로 보내는 "실제 소리 변조 지수"는 소리 엔진과 같은 목소리에서, 구조를 끊거나 Mapper를 바꾸면 소리와 TD 값이 함께 바뀐다', async ({ page }) => {
+test('UCR-SLICE-01 두 실제 출력이 같은 구조를 따른다: TD로 보내는 "실제 소리 변조 지수"는 소리 엔진과 같은 목소리에서, 구조를 끊거나 Mapper를 바꾸면 소리와 TD 값이 함께 바뀐다', { tag: '@realtime' }, async ({ page }) => {
   await page.addInitScript(() => {
     const w = globalThis as unknown as { __sig: Record<string, number>[]; creativeConnections: unknown }
     w.__sig = []
@@ -2015,7 +2019,7 @@ test('UCR-SLICE-01 두 실제 출력이 같은 구조를 따른다: TD로 보내
   await expect(meter).toHaveAttribute('data-audio-state', 'silent')
 })
 
-test('실제 소리(C7): 처음엔 꺼져 있고, "소리 켜기"를 누르면 Web Audio FM으로 실제 소리가 나며(분석기로 잰 세기 > 0), 소리 노드를 결과에서 끊으면 조용해지고 이유를 보이며, 끄면 멈춘다', async ({ page }) => {
+test('실제 소리(C7): 처음엔 꺼져 있고, "소리 켜기"를 누르면 Web Audio FM으로 실제 소리가 나며(분석기로 잰 세기 > 0), 소리 노드를 결과에서 끊으면 조용해지고 이유를 보이며, 끄면 멈춘다', { tag: '@realtime' }, async ({ page }) => {
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' }), meter = page.getByTestId('audio-plug-meter')
   await expect(meter).toBeHidden() // 처음엔 꺼짐
@@ -2042,7 +2046,7 @@ test('실제 소리(C7): 처음엔 꺼져 있고, "소리 켜기"를 누르면 W
   await expect(meter).toBeHidden()
 })
 
-test('실제 소리 재조합: 붙인 장면의 소리 노드를 결과에 더 이으면 원래 소리와 함께 섞여 실제로 나고(목소리 2, 결과 소리 입력은 "섞기"), 실행 취소로 원래 소리만', async ({ page }) => {
+test('실제 소리 재조합: 붙인 장면의 소리 노드를 결과에 더 이으면 원래 소리와 함께 섞여 실제로 나고(목소리 2, 결과 소리 입력은 "섞기"), 실행 취소로 원래 소리만', { tag: '@realtime' }, async ({ page }) => {
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' }), meter = page.getByTestId('audio-plug-meter')
   await recordedAtLeast(page, 1.5)
@@ -2076,7 +2080,7 @@ test('실제 소리 재조합: 붙인 장면의 소리 노드를 결과에 더 �
   await expect(meter).toHaveAttribute('data-audio-voice', 'node-audio-fm')
 })
 
-test('고른 소리만 듣기: 소리가 둘 이상이면 "지금 나는 소리" 목록에서 이것만 듣기·잠깐 끄기(작품은 안 바뀜)', async ({ page }) => {
+test('고른 소리만 듣기: 소리가 둘 이상이면 "지금 나는 소리" 목록에서 이것만 듣기·잠깐 끄기(작품은 안 바뀜)', { tag: '@realtime' }, async ({ page }) => {
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' }), meter = page.getByTestId('audio-plug-meter')
   await recordedAtLeast(page, 1.5)
@@ -2110,7 +2114,7 @@ test('고른 소리만 듣기: 소리가 둘 이상이면 "지금 나는 소리"
   await expect(page.getByRole('button', { name: '실행 취소' })).toHaveAttribute('title', /연결 변경/) // 듣기 설정은 작품 기록이 아님
 })
 
-test('소리에서 움직임 뜯기(매체 동등성): 지금 나는 소리의 "뜯기" → 그 소리가 밝아지고 어두워진 움직임이 라이브러리에 들어가고, 3D 물체에 꽂으면 그대로 움직이며, 만드는 규칙도 함께', async ({ page }) => {
+test('소리에서 움직임 뜯기(매체 동등성): 지금 나는 소리의 "뜯기" → 그 소리가 밝아지고 어두워진 움직임이 라이브러리에 들어가고, 3D 물체에 꽂으면 그대로 움직이며, 만드는 규칙도 함께', { tag: '@realtime' }, async ({ page }) => {
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' }), canvas = page.getByTestId('clean-result-canvas')
   await stage.hover(); await page.getByRole('button', { name: '소리 켜기' }).click()
@@ -2197,7 +2201,7 @@ test('Q-05 깨진 라이브러리: 읽지 못한 기록은 따로 보관하고 �
   expect(kept).toBe('{"version":1,"items":[{"id":"broken-1"}],"externals":[]}')
 })
 
-test('Q-23 결과 계산이 느리면 보인다: 평소엔 숨김, 바퀴마다 70ms씩 막히면 "결과 계산이 느려요"', async ({ page }) => {
+test('Q-23 결과 계산이 느리면 보인다: 평소엔 숨김, 바퀴마다 70ms씩 막히면 "결과 계산이 느려요"', { tag: '@realtime' }, async ({ page }) => {
   await page.goto('/?start=example')
   const note = page.getByTestId('stage-perf'), canvas = page.getByTestId('clean-result-canvas')
   await expect(canvas).toHaveAttribute('data-frame-p95', /\d/, { timeout: 5000 })

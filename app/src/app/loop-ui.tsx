@@ -4,7 +4,7 @@ import type { DocumentStore } from '../model/history.ts'
 import { isShape, listPlugs, type PlugTarget } from '../loop/fragment.ts'
 import { transaction } from './editing.ts'
 import { MAX_ITEMS, MAX_NAME, MAX_TAG, MAX_TAGS, exportLibrary, folders, importLibrary, removeItem, renameItem, searchExternals, searchItems, setFolder, setTags, type LibraryItem } from '../loop/library.ts'
-import { fragmentFidelity, type ExternalItem } from '../loop/external-fragment.ts'
+import { externalClosure, fragmentFidelity, type ExternalItem, type Validity } from '../loop/external-fragment.ts'
 import { structureStores } from '../loop/td-structure.ts'
 import type { useLibrary } from './library-hooks.ts'
 import { ContextMenu, type MenuEntry } from './context-menu.tsx'
@@ -27,14 +27,24 @@ interface Editing { id: string; field: 'name' | 'tags' | 'folder'; value: string
 
 export const LIBRARY_DRAG_TYPE = 'application/x-cw-library-item'
 
-/** Q-10: 조각에 담긴 것·안 담긴 것(평소 접힘, 열면 전부) */
+const validityText = (v: Validity, yes: string) => (v.ok === true ? yes : v.ok === 'unverified' ? `확인 안 됨 — ${v.reasons[0] ?? ''}` : `못 함 — ${v.reasons.join(' · ')}`)
+
+/** Q-10 · CUT-01: 조각에 담긴 것·안 담긴 것 + Closure(바깥에 요구하는 것 → 지금 무엇으로 채우나, 원본 계보, 편집/실행/재현). 평소 접힘. */
 function FragmentFidelityNote({ item }: { item: ExternalItem }) {
   const f = fragmentFidelity(item)
+  const live = useSyncExternalStore(structureStores[item.source].subscribe, structureStores[item.source].get)
+  const c = externalClosure(item, live?.structure ?? null)
+  const filled = new Map(c.bindings.map((b) => [b.need, b]))
   return <details className="library-fidelity">
-    <summary>담긴 것 · 안 담긴 것</summary>
+    <summary>담긴 것 · 안 담긴 것 · 꽂을 수 있나</summary>
     <p><strong>담긴 것</strong> {f.captured.join(' · ')}</p>
     <p><strong>안 담긴 것</strong> {f.missing.join(' · ')}</p>
     {f.outside.length > 0 && <p><strong>밖에 기대는 곳</strong> {f.outside.join(' · ')}</p>}
+    <p data-testid="closure-validity"><strong>편집</strong> 가능 · <strong>꽂기(실행)</strong> {validityText(c.runnable, '지금 구조에 꽂을 수 있음')} · <strong>재현</strong> {validityText(c.reproducible, '같음')}</p>
+    {c.interface.length > 0 && <ul className="closure-needs" aria-label="이 조각이 바깥에 요구하는 것">
+      {c.interface.map((n, i) => <li key={i}>{n.detail}{n.guessed ? ' (종류 이름으로 짐작)' : ''}{filled.get(n) ? ` → ${filled.get(n)!.filledBy}` : ''}</li>)}
+    </ul>}
+    <p><strong>원본</strong> {c.lineage.note}</p>
   </details>
 }
 

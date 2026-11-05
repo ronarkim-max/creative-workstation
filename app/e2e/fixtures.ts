@@ -13,7 +13,9 @@ export const test = base.extend<{ coverage: void }>({
   coverage: [async ({ page }, use, info) => {
     // VCLOCK-01(DEV_CHECKS §10): 시험마다 제어 가능한 시계를 깐다 — 시간은 평소처럼 흐르고, "앱 시간 N초 쌓기"만 빨리 감는다(e2e/wait.ts).
     // CW_REAL_TIME=1이면 깔지 않는다(전부 현실 시간 — 비교·의심될 때).
-    if (virtualClock) await page.clock.install()
+    // @realtime 태그 시험(실제 소리·보내는 빈도·그림 fps·느림 알림)은 시계를 깔지 않는다 — 깔린 시계는 rAF 간격이 들쭉날쭉해(실측 2026-11-06:
+    // 느림 알림이 거짓으로 뜸) 현실 시간을 재는 시험의 뜻을 바꾸기 때문.
+    if (virtualClock && !info.tags.includes('@realtime')) await page.clock.install()
     if (!on) { await use(); return }
     await page.coverage.startJSCoverage({ resetOnNavigation: false })
     const started = Date.now()

@@ -5,10 +5,12 @@
  *    "기록이 N초 쌓인 뒤" = 뜯기·미리보기가 실제로 N초 분량을 갖는다.
  *  - 시간 안에 안 되면 무엇을 기다렸는지 + 마지막 값 + 결과 화면 상태를 적고 실패한다(말없이 늦게 통과하지 않음).
  */
-import { expect, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { virtualClock } from './fixtures.ts'
 
 const canvasOf = (page: Page) => page.getByTestId('clean-result-canvas')
+/** 이 시험에 시계가 깔렸나(@realtime 시험은 안 깔림) */
+const clockOn = (_page: Page) => !test.info().tags.includes('@realtime')
 
 async function recordedNow(page: Page): Promise<number> {
   const v = await canvasOf(page).first().getAttribute('data-recorded', { timeout: 2000 }).catch(() => null)
@@ -23,7 +25,7 @@ async function diagnose(page: Page): Promise<string> {
 
 /** 결과 기록이 seconds초 이상 쌓일 때까지(앱 시간). 시작 직후 "몇 초 돌려 두기"를 바꾼 것. */
 export async function recordedAtLeast(page: Page, seconds: number, timeout = Math.max(10_000, seconds * 4000)): Promise<void> {
-  if (virtualClock) {
+  if (virtualClock && clockOn(page)) {
     // 제어 시계: 모자란 앱 시간만큼 프레임(16ms)을 한꺼번에 돌린다. 앱은 프레임마다 dt를 더하므로 기록의 뜻은 같다(VCLOCK-01).
     const need = seconds - await recordedNow(page)
     if (need > 0) await page.clock.runFor(Math.ceil(need * 1000) + 50)
@@ -43,6 +45,6 @@ export async function appRuns(page: Page, seconds: number): Promise<void> {
 
 /** 앱 타이머(setTimeout)가 ms만큼 지나게 — "그동안 숨지 않음"처럼 없음을 볼 때. 제어 시계면 빨리 감고, 아니면 그만큼 기다린다. */
 export async function timersPass(page: Page, ms: number): Promise<void> {
-  if (virtualClock) await page.clock.runFor(ms)
+  if (virtualClock && clockOn(page)) await page.clock.runFor(ms)
   else await page.waitForTimeout(ms)
 }

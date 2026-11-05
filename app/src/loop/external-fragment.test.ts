@@ -68,3 +68,97 @@ describe('Q-10 조각에 담긴 것·안 담긴 것', () => {
     expect(bl.outside[0]).toContain('부모 물체 1개')
   })
 })
+
+describe('Q-10 · CUT-01 외부 조각을 Closure로 (Interface · Bindings · Lineage · 유효성 3단계)', () => {
+  const tdOp = (name: string, type: string, family: string, inputs: string[] = [], refs: string[] = [], pars: TdStructure['ops'][number]['pars'] = []) =>
+    ({ path: `/p/${name}`, name, type, family, x: 0, y: 0, inputs: inputs.map((n) => `/p/${n}`), refs: refs.map((n) => `/p/${n}`), pars })
+  const world = (): TdStructure => ({ v: 1, root: '/p', ops: [
+    tdOp('src', 'moviefileinTOP', 'TOP', [], [], [{ name: 'file', label: 'File', value: 'C:/clips/a.mov', mode: 'constant' }]),
+    tdOp('fb', 'feedbackTOP', 'TOP', ['src']),
+    tdOp('turn', 'transformTOP', 'TOP', ['fb'], ['spin'], [{ name: 'rotate', label: 'Rotate', value: 0, mode: 'expression', expr: "op('spin')[0]" }]),
+    tdOp('spin', 'speedCHOP', 'CHOP'),
+    tdOp('send', 'oscoutCHOP', 'CHOP', ['spin']),
+  ] })
+
+  it('뜯을 때 계보(원본 뿌리·원래 경로·내용 지문)를 남기고, 저장해 다시 읽어도 그대로', () => {
+    const f = tearExternal(world(), 'td', '/p/turn', ['/p/fb'], { id: 'c1', now: 1000 })
+    expect(f.lineage).toMatchObject({ structureRoot: '/p', paths: ['/p/fb', '/p/turn'], tornAt: 1000 })
+    expect(f.lineage!.hash).toMatch(/^[0-9a-f]{8}$/)
+    expect(cleanExternal(JSON.parse(JSON.stringify(f)))).toEqual(f)
+    const { lineage: _drop, ...old } = f
+    expect(cleanExternal(old)!.lineage).toBeUndefined() // 옛 조각도 그대로 읽힘
+    expect(cleanExternal({ ...f, lineage: { ...f.lineage, paths: ['relative'] } })!.lineage).toBeUndefined() // 손상된 계보만 버림
+  })
+
+  it('지문은 종류·값·식·연결에 반응하고 화면 위치에는 반응하지 않는다', async () => {
+    const { contentHash } = await import('./external-fragment.ts')
+    const a = world().ops
+    expect(contentHash(a.map((o) => ({ ...o, x: o.x + 50 })))).toBe(contentHash(a))
+    expect(contentHash([...a].reverse())).toBe(contentHash(a))
+    expect(contentHash(a.map((o) => (o.name === 'turn' ? { ...o, pars: [{ ...o.pars[0]!, expr: "op('spin')[0]*2" }] } : o)))).not.toBe(contentHash(a))
+  })
+
+  it('Interface: 바깥 입력·식 참조·상태를 쌓는 단계(짐작 표시)·장치·식·파일을 요구로 드러낸다', async () => {
+    const { externalClosure } = await import('./external-fragment.ts')
+    const all = tearExternal(world(), 'td', '/p/turn', ['/p/fb', '/p/src'], { id: 'c2', now: 1 })
+    const c = externalClosure(all)
+    const kinds = c.interface.map((n) => `${n.what}@${n.at.slice(3)}${n.guessed ? '?' : ''}`)
+    expect(kinds).toEqual(['ref@turn', 'resource@src', 'state@fb?', 'effect@turn'])
+    expect(c.interface.find((n) => n.what === 'resource')!.detail).toContain('C:/clips/a.mov')
+    const dev = tearExternal(world(), 'td', '/p/send', ['/p/spin'], { id: 'c3', now: 1 })
+    expect(externalClosure(dev).interface.map((n) => `${n.what}@${n.at.slice(3)}${n.guessed ? '?' : ''}`)).toEqual(['state@spin?', 'effect@send?'])
+  })
+
+  it('Bindings: 지금 구조에서 각 요구를 무엇으로 채우는지 — 바깥 자리가 없어졌으면 실행 가능하지 않다고 말함', async () => {
+    const { externalClosure } = await import('./external-fragment.ts')
+    const f = tearExternal(world(), 'td', '/p/turn', [], { id: 'c4', now: 1 })
+    const ok = externalClosure(f, world())
+    expect(ok.bindings.map((b) => [b.need.what, b.filledBy, b.ok])).toEqual([['input', '지금 결과(우리 out_picture 앞)', true], ['ref', '원래 자리 /p/spin(지금 있음)', true]])
+    expect(ok.runnable).toEqual({ ok: true, reasons: [] })
+    const gone = { ...world(), ops: world().ops.filter((o) => o.name !== 'spin') }
+    const bad = externalClosure(f, gone)
+    expect(bad.runnable.ok).toBe(false)
+    expect(bad.runnable.reasons.join('|')).toContain('/p/spin — 지금 없음')
+    expect(externalClosure(f).runnable.ok).toBe('unverified') // 구조를 못 받았으면 모른다고
+  })
+
+  it('유효성 3단계: 편집은 늘 가능, CHOP으로 끝나면 결과 화면에 실행 못 함, 재현은 측정 전엔 늘 "확인 안 됨"', async () => {
+    const { externalClosure } = await import('./external-fragment.ts')
+    const chop = tearExternal(world(), 'td', '/p/spin', [], { id: 'c5', now: 1 })
+    const c = externalClosure(chop, world())
+    expect(c.editable.ok).toBe(true)
+    expect(c.runnable.ok).toBe(false)
+    expect(c.runnable.reasons[0]).toContain('TOP')
+    expect(c.reproducible.ok).toBe('unverified')
+    expect(c.reproducible.reasons.join('|')).toContain('상태를 쌓는 종류')
+    expect(c.reproducible.reasons.at(-1)).toContain('측정으로만')
+  })
+
+  it('Lineage: 원본이 그 뒤 바뀌었는지 지금 구조와 지문으로 비교(바뀜·그대로·일부 없음), 옛 조각은 계보 없음', async () => {
+    const { externalClosure } = await import('./external-fragment.ts')
+    const f = tearExternal(world(), 'td', '/p/turn', ['/p/fb'], { id: 'c6', now: 1 })
+    expect(externalClosure(f, world()).lineage.changedSince).toBe(false)
+    const moved = { ...world(), ops: world().ops.map((o) => ({ ...o, x: 99 })) }
+    expect(externalClosure(f, moved).lineage.changedSince).toBe(false)
+    const edited = { ...world(), ops: world().ops.map((o) => (o.name === 'fb' ? { ...o, inputs: [] } : o)) }
+    expect(externalClosure(f, edited).lineage.changedSince).toBe(true)
+    expect(externalClosure(f, edited).lineage.note).toContain('원본이 그 뒤 바뀜')
+    expect(externalClosure(f, { ...world(), ops: world().ops.filter((o) => o.name !== 'fb') }).lineage.changedSince).toBeNull()
+    const { lineage: _l, ...old } = f
+    expect(externalClosure(old as typeof f).lineage).toEqual({ known: false, changedSince: null, note: '계보 없음(2026-11-06 이전에 뜯은 조각)' })
+  })
+
+  it('Blender: 상태를 쌓는 모디파이어(CLOTH 등)를 짐작해 표시, 부모는 이어지지 않음', async () => {
+    const { externalClosure } = await import('./external-fragment.ts')
+    const s: TdStructure = { v: 1, root: '/Scene', ops: [
+      { path: '/Cube', name: 'Cube', type: 'MESH', family: 'OBJ', x: 0, y: 0, inputs: ['/Empty'], refs: [], pars: [] },
+      { path: '/Cube/Cloth', name: 'Cloth', type: 'CLOTH', family: 'MOD', x: 1, y: 0, inputs: ['/Cube'], refs: [], pars: [] },
+      { path: '/Empty', name: 'Empty', type: 'EMPTY', family: 'OBJ', x: 0, y: 0, inputs: [], refs: [], pars: [] },
+    ] }
+    const f = tearExternal(s, 'blender', '/Cube/Cloth', ['/Cube'], { id: 'b1', now: 1 })
+    const c = externalClosure(f, s)
+    expect(c.interface.map((n) => `${n.what}${n.guessed ? '?' : ''}`)).toEqual(['input', 'state?'])
+    expect(c.bindings[0]!.filledBy).toContain('이어지지 않음')
+    expect(c.runnable.ok).toBe(true)
+  })
+})
