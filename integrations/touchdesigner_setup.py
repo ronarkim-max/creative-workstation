@@ -424,6 +424,17 @@ def _apply_plug(item):
         for p in o.get("pars") or []:
             if isinstance(p, dict) and p.get("mode") == "expression" and _RISKY.search(str(p.get("expr", ""))):
                 return "expression " + str(o.get("name"))[:40] + "." + str(p.get("name"))[:40] + " reaches code/files/processes; not rebuilt"
+    # BIND-EDIT-01: the person may choose what fills each outside input ("<step path>|<input index>" ->
+    # "result" = the current result / "none" = leave it empty / an operator path). Our own output chain is not
+    # allowed as a source (it would make the picture read itself).
+    bind = item.get("bind") or {}
+    if not isinstance(bind, dict) or len(bind) > 240:
+        return "bad bind"
+    for key, source in bind.items():
+        if not isinstance(key, str) or not re.fullmatch(r"/[\\w./-]{1,255}\\|\\d{1,2}", key) or not isinstance(source, str):
+            return "bad bind"
+        if source not in ("result", "none") and (not re.fullmatch(r"/[\\w./-]{1,255}", source) or source == out.path or source.startswith("/cw_probe/plug_") or source.startswith("/cw_plugged")):
+            return "bind source not allowed: " + source[:80]
     host = host or op("/").create(baseCOMP, "cw_plugged")
     comp, plug, skipped = host.create(baseCOMP, name), None, 0
     try:
@@ -447,8 +458,18 @@ def _apply_plug(item):
                 if src in made:
                     n.inputConnectors[i].connect(made[src])
                     continue
-                # outside the fragment: the first picture input takes the current result, the rest read their original source
-                if not main_used and n.family == "TOP" and prev is not None:
+                # outside the fragment: the person's choice (bind) if any; otherwise the first picture input takes the
+                # current result and the rest read their original source
+                chosen = bind.get(o["path"] + "|" + str(i))
+                if chosen == "none":
+                    continue
+                if chosen == "result":
+                    if prev is None:
+                        continue
+                    source = prev.path
+                elif chosen is not None:
+                    source = chosen
+                elif not main_used and n.family == "TOP" and prev is not None:
                     source, main_used = prev.path, True
                 else:
                     source = str(src)

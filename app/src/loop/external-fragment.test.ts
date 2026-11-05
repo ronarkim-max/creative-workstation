@@ -162,3 +162,28 @@ describe('Q-10 · CUT-01 외부 조각을 Closure로 (Interface · Bindings · L
     expect(c.runnable.ok).toBe(true)
   })
 })
+
+describe('BIND-EDIT-01 사람이 고른 채우기', () => {
+  const op = (name: string, family = 'TOP', inputs: string[] = []) => ({ path: `/p/${name}`, name, type: `x${family}`, family, x: 0, y: 0, inputs: inputs.map((n) => `/p/${n}`), refs: [], pars: [] })
+  const now: TdStructure = { v: 1, root: '/p', ops: [op('a'), op('b'), op('mix', 'TOP', ['a', 'b']), op('other')] }
+  it('열쇠는 단계 경로|입력 번호, 고른 것이 채우기·실행 가능에 그대로 반영된다', async () => {
+    const { bindKey, externalClosure } = await import('./external-fragment.ts')
+    const f = tearExternal(now, 'td', '/p/mix', [], { id: 'm', now: 1 })
+    const c0 = externalClosure(f, now)
+    expect(c0.interface.filter((n) => n.what === 'input').map(bindKey)).toEqual(['/p/mix|0', '/p/mix|1'])
+    expect(c0.bindings.map((b) => b.filledBy)).toEqual(['지금 결과(우리 out_picture 앞)', '원래 자리 /p/b(지금 있음)'])
+    const c1 = externalClosure(f, now, { '/p/mix|0': 'none', '/p/mix|1': '/p/other' })
+    expect(c1.bindings.map((b) => [b.filledBy, b.ok])).toEqual([['비워 둠(사람이 고름)', true], ['/p/other(사람이 고름, 지금 있음)', true]])
+    const c2 = externalClosure(f, now, { '/p/mix|1': '/p/gone' })
+    expect(c2.runnable.ok).toBe(false)
+    expect(c2.runnable.reasons.join('|')).toContain('/p/gone(사람이 고름) — 지금 없음')
+    const c3 = externalClosure(f, now, { '/p/mix|1': '/cw_probe/out_picture' })
+    expect(c3.runnable.reasons.join('|')).toContain('우리 출력 줄이라 고를 수 없음')
+  })
+  it('CHOP 단계의 바깥 입력은 "지금 결과"(그림)로 자동 채우지 않는다', async () => {
+    const { externalClosure } = await import('./external-fragment.ts')
+    const s: TdStructure = { v: 1, root: '/p', ops: [op('src', 'CHOP'), op('lag', 'CHOP', ['src']), op('out', 'TOP', ['lag'])] }
+    const f = tearExternal(s, 'td', '/p/out', ['/p/lag'], { id: 'l', now: 1 })
+    expect(externalClosure(f, s).bindings[0]!.filledBy).toBe('원래 자리 /p/src(지금 있음)')
+  })
+})

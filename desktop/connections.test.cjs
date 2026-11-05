@@ -310,12 +310,17 @@ test('TD plug: only TOP/CHOP/SOP fragments with a TOP result and unique names, f
   for(const expr of ["__import__('os')","op('x').run()","exec('1')","os.system('x')","mod('m').f()","open('f').read()","project.save()"]){
     assert.throws(()=>adapters.tdPlug({...good,ops:[op('turn','transformTOP','TOP',['/cw_probe/look'],[{name:'rotate',label:'Rotate',value:1,mode:'expression',expr}]),op('look','noiseTOP','TOP')]}),/not sent to TouchDesigner/,expr);
   }
+  // BIND-EDIT-01: 사람이 고른 채우기(선택) — 모양이 틀리거나 우리 출력 줄을 가리키면 보내지 않음
+  for(const bind of [{'turn|0':'none'},{'/cw_probe/turn|x':'none'},{'/cw_probe/turn|0':'/cw_probe/out_picture'},{'/cw_probe/turn|0':'/cw_plugged/p/a'},{'/cw_probe/turn|0':'/cw_probe/plug_p'},{'/cw_probe/turn|0':5},['x']])
+    assert.throws(()=>adapters.tdPlug({...good,bind}),/bind/,JSON.stringify(bind));
   assert.equal((await adapters.tdPlug(good)).status,'not-connected');
   await adapters.startTdPicture(()=>{});
   const s=await program(7421);
   assert.deepEqual(await adapters.tdPlug(good),{status:'applied',detail:'',id:'ext-1'}); // TD 답을 받아야 적용
   s.answer='rejected';assert.deepEqual(await adapters.tdUnplug({id:'ext-1'}),{status:'rejected',detail:'bad parameter',id:'ext-1'});
-  assert.deepEqual(s.cmds.map(strip),[{v:1,plug:good},{v:1,unplug:'ext-1'}]);
+  s.answer='applied';const bind={'/cw_probe/turn|0':'/cw_probe/other','/cw_probe/look|1':'none'};
+  assert.equal((await adapters.tdPlug({...good,id:'ext-2',bind})).status,'applied');
+  assert.deepEqual(s.cmds.map(strip),[{v:1,plug:good},{v:1,unplug:'ext-1'},{v:1,plug:{...good,id:'ext-2',bind}}]);
   assert.ok(s.cmds.every(c=>/^[\w-]{1,64}$/.test(c.ack)));
   const closed=new Promise(r=>s.on('close',r));adapters.stopTdPicture();await closed;
 });

@@ -86,6 +86,7 @@
 | Q-26 차용·라이선스 기록 + 제3자 고지 생성 | 구현 — Windows 묶음에 `THIRD_PARTY_NOTICES.txt` 들어감(`tools/package-windows.sh`) | unit | 7ddc33a |
 | Q-06 실제 소리 조절을 연결대로(control-graph) | 구현 | unit | 097d972 |
 | Q-10 조각 담긴 것·안 담긴 것 표시 | 구현 | unit + e2e-fake | e7cea2b |
-| Q-10 · CUT-01 외부 조각 Closure 보기(EXT-CLOSURE-01): Interface(바깥 입력·식 참조·상태 쌓는 단계[짐작]·장치[짐작]·식·DAT·파일) · Bindings(지금 구조에서 무엇으로 채우나) · Lineage(뜯을 때 뿌리·원래 경로·내용 지문, 원본이 바뀌었나) · 편집/실행/재현 3단계(재현은 측정 전엔 "확인 안 됨") | 구현 — **남은 것**: 실제 상태 슬롯·effect 선언은 다리가 알려 주지 않아 종류 이름 짐작, 채우는 것을 사람이 바꾸기, 꽂기 기록에 Bindings 저장, Capture/Trace/Evidence 참조, 앱 안 조각(움직임 재료)의 Closure | unit + e2e-fake | `where.ts EXT-CLOSURE-01` |
+| Q-10 · CUT-01 외부 조각 Closure 보기(EXT-CLOSURE-01): Interface(바깥 입력·식 참조·상태 쌓는 단계[짐작]·장치[짐작]·식·DAT·파일) · Bindings(지금 구조에서 무엇으로 채우나) · Lineage(뜯을 때 뿌리·원래 경로·내용 지문, 원본이 바뀌었나) · 편집/실행/재현 3단계(재현은 측정 전엔 "확인 안 됨") | 구현 — **남은 것**: 실제 상태 슬롯·effect 선언은 다리가 알려 주지 않아 종류 이름 짐작, Capture/Trace/Evidence 참조, 앱 안 조각(움직임 재료)의 Closure, Blender 부모 채우기 | unit + e2e-fake | `where.ts EXT-CLOSURE-01` |
+| BIND-EDIT-01 채우기 고르기(BIND-01 "펼쳐 수정") | TD 조각의 바깥 입력마다 처음 정한 대로·지금 결과·원래 자리·비워 두기·지금 구조의 같은 종류 단계 중 고름 → 꽂기 요청 `bind`로 TD에 보냄, 꽂기 기록에 저장(되돌리기·다시 실행 같은 채우기). 우리 출력 줄은 데스크톱·TD 둘 다 거절 | unit + fake-sdk + e2e-fake(real-app 아님) | `where.ts BIND-EDIT-01` |
 | Q-14 CLI(`tools/cw.ts` check·plan·apply, 원본 안 덮음) | 구현 | unit | 341e019 |
 | 남은 것: Q-08 · Q-13(전체) · Q-15 · Q-24 · Q-27 · Q-30, 근본(Q-05 DB · Q-10 Closure 나머지 · Q-12 탐색 · Q-18 격리 · Q-20 픽셀 → 원인) | NOT STARTED 또는 설계·실제 앱 필요 — 할 일은 `TASKS.md` | — | — |

@@ -4,7 +4,7 @@ import type { DocumentStore } from '../model/history.ts'
 import { isShape, listPlugs, type PlugTarget } from '../loop/fragment.ts'
 import { transaction } from './editing.ts'
 import { MAX_ITEMS, MAX_NAME, MAX_TAG, MAX_TAGS, exportLibrary, folders, importLibrary, removeItem, renameItem, searchExternals, searchItems, setFolder, setTags, type LibraryItem } from '../loop/library.ts'
-import { externalClosure, fragmentFidelity, type ExternalItem, type Validity } from '../loop/external-fragment.ts'
+import { bindKey, externalClosure, fragmentFidelity, isOwnChain, type ExternalItem, type PlugBind, type Validity } from '../loop/external-fragment.ts'
 import { structureStores } from '../loop/td-structure.ts'
 import type { useLibrary } from './library-hooks.ts'
 import { ContextMenu, type MenuEntry } from './context-menu.tsx'
@@ -30,10 +30,12 @@ export const LIBRARY_DRAG_TYPE = 'application/x-cw-library-item'
 const validityText = (v: Validity, yes: string) => (v.ok === true ? yes : v.ok === 'unverified' ? `확인 안 됨 — ${v.reasons[0] ?? ''}` : `못 함 — ${v.reasons.join(' · ')}`)
 
 /** Q-10 · CUT-01: 조각에 담긴 것·안 담긴 것 + Closure(바깥에 요구하는 것 → 지금 무엇으로 채우나, 원본 계보, 편집/실행/재현). 평소 접힘. */
-function FragmentFidelityNote({ item }: { item: ExternalItem }) {
+function FragmentFidelityNote({ item, bind = {}, onBind }: { item: ExternalItem; bind?: PlugBind; onBind?: (b: PlugBind) => void }) {
   const f = fragmentFidelity(item)
   const live = useSyncExternalStore(structureStores[item.source].subscribe, structureStores[item.source].get)
-  const c = externalClosure(item, live?.structure ?? null)
+  const c = externalClosure(item, live?.structure ?? null, bind)
+  // BIND-EDIT-01: TD 바깥 입력은 사람이 무엇으로 채울지 고른다(지금 결과·원래 자리·비워 두기·지금 구조의 같은 종류 단계)
+  const choices = (family?: string) => (live?.structure.ops ?? []).filter((o) => o.family === family && !isOwnChain(o.path) && !item.ops.some((x) => x.path === o.path)).slice(0, 60)
   const filled = new Map(c.bindings.map((b) => [b.need, b]))
   return <details className="library-fidelity">
     <summary>담긴 것 · 안 담긴 것 · 꽂을 수 있나</summary>
@@ -42,13 +44,21 @@ function FragmentFidelityNote({ item }: { item: ExternalItem }) {
     {f.outside.length > 0 && <p><strong>밖에 기대는 곳</strong> {f.outside.join(' · ')}</p>}
     <p data-testid="closure-validity"><strong>편집</strong> 가능 · <strong>꽂기(실행)</strong> {validityText(c.runnable, '지금 구조에 꽂을 수 있음')} · <strong>재현</strong> {validityText(c.reproducible, '같음')}</p>
     {c.interface.length > 0 && <ul className="closure-needs" aria-label="이 조각이 바깥에 요구하는 것">
-      {c.interface.map((n, i) => <li key={i}>{n.detail}{n.guessed ? ' (종류 이름으로 짐작)' : ''}{filled.get(n) ? ` → ${filled.get(n)!.filledBy}` : ''}</li>)}
+      {c.interface.map((n, i) => <li key={i}>{n.detail}{n.guessed ? ' (종류 이름으로 짐작)' : ''}{filled.get(n) ? ` → ${filled.get(n)!.filledBy}` : ''}
+        {n.what === 'input' && item.source === 'td' && onBind && <select className="closure-bind" aria-label={`${n.detail} 채우기`} value={bind[bindKey(n)] ?? ''} onChange={(e) => { const next = { ...bind }; if (e.target.value) next[bindKey(n)] = e.target.value; else delete next[bindKey(n)]; onBind(next) }}>
+          <option value="">처음 정한 대로</option>
+          <option value="result">지금 결과</option>
+          {n.from && <option value={n.from}>원래 자리 {n.from}</option>}
+          <option value="none">비워 두기</option>
+          {choices(item.ops.find((o) => o.path === n.at)?.family).filter((o) => o.path !== n.from).map((o) => <option key={o.path} value={o.path}>{o.name} ({o.path})</option>)}
+        </select>}
+      </li>)}
     </ul>}
     <p><strong>원본</strong> {c.lineage.note}</p>
   </details>
 }
 
-export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, onRestart, onPlugExternal, onPasteRule, onPasteScene, targets = [] }: { library: ReturnType<typeof useLibrary>; onClose: () => void; onNotice: (text: string, undo?: () => void) => void; onPlug: (item: LibraryItem, targetId?: string) => void; onPasteRule?: (item: LibraryItem) => void; onPasteScene?: (item: LibraryItem) => void; targets?: readonly PlugTarget[]; onPreview: (item: LibraryItem) => void; onRestart: (item: LibraryItem) => void; onPlugExternal?: (item: ExternalItem, target?: string) => void }) {
+export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, onRestart, onPlugExternal, onPasteRule, onPasteScene, targets = [] }: { library: ReturnType<typeof useLibrary>; onClose: () => void; onNotice: (text: string, undo?: () => void) => void; onPlug: (item: LibraryItem, targetId?: string) => void; onPasteRule?: (item: LibraryItem) => void; onPasteScene?: (item: LibraryItem) => void; targets?: readonly PlugTarget[]; onPreview: (item: LibraryItem) => void; onRestart: (item: LibraryItem) => void; onPlugExternal?: (item: ExternalItem, target?: string, bind?: PlugBind) => void }) {
   const { state, commit, warning } = library
   const [query, setQuery] = useState(''), [folder, setFolderFilter] = useState<string | null>(null)
   const [hover, setHover] = useState<{ item: LibraryItem; x: number; y: number } | null>(null)
@@ -60,9 +70,10 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
   const blenderScene = useSyncExternalStore(structureStores.blender.subscribe, structureStores.blender.get)
   const sceneObjects = blenderScene ? blenderScene.structure.ops.filter((o) => o.family === 'OBJ').map((o) => ({ path: o.path, name: o.name })) : []
   const [plugFor, setPlugFor] = useState<{ id: string; target: string } | null>(null)
+  const [binds, setBinds] = useState<Record<string, PlugBind>>({})
   const canPlug = (item: ExternalItem) => !!onPlugExternal && (item.source === 'td' ? !!window.creativeConnections?.tdPlug : !!window.creativeConnections?.blenderPlug && sceneObjects.length > 0)
   const startPlug = (item: ExternalItem) => {
-    if (item.source === 'td') { onPlugExternal?.(item); return }
+    if (item.source === 'td') { onPlugExternal?.(item, undefined, binds[item.id]); return }
     const own = item.ops.find((o) => o.family === 'OBJ')?.name ?? sceneObjects.find((o) => item.sockets.some((k) => k.from === o.path))?.name
     setPlugFor({ id: item.id, target: own && sceneObjects.some((o) => o.name === own) ? own : sceneObjects[0]?.name ?? '' })
   }
@@ -177,7 +188,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
                 : <span className="library-meta muted">단계 {item.ops.length}개 · 바깥 연결 {item.sockets.length}곳 {[item.folder && `📁 ${item.folder}`, ...item.tags.map((t) => `#${t}`)].filter(Boolean).join(' ')}</span>}
             </div>
           </div>
-          <FragmentFidelityNote item={item} />
+          <FragmentFidelityNote item={item} bind={binds[item.id]} onBind={(b) => setBinds((all) => ({ ...all, [item.id]: b }))} />
           {canPlug(item) && plugFor?.id !== item.id && <button className="library-ext-plug" title={item.source === 'td' ? 'TouchDesigner 결과 앞에 끼우기(우리 /cw_plugged 안에만 만들어요, 실행 취소로 빼기)' : 'Blender 물체를 골라 그 모양에 이 모디파이어 줄을 새 물체로 꽂기(우리 CW_Plugged 컬렉션에만, 원래 물체는 그대로, 실행 취소로 빼기)'} aria-label={`${item.name} ${item.source === 'td' ? 'TouchDesigner' : 'Blender'}에 꽂기`} onClick={() => startPlug(item)}>꽂기</button>}
           {plugFor?.id === item.id && <div className="library-plug-target" role="group" aria-label={`${item.name} 꽂을 물체`}>
             <select aria-label="꽂을 물체" value={plugFor.target} onChange={(e) => setPlugFor({ id: item.id, target: e.target.value })}>{sceneObjects.map((o) => <option key={o.path} value={o.name}>{o.name}</option>)}</select>

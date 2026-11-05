@@ -168,7 +168,12 @@ export function fragmentFidelity(item: ExternalItem): FragmentFidelity {
  * 새 저장소·새 엔진이 아니라 라이브러리의 외부 조각을 읽는 방법이다(OPEN-CREATIVE: 이름마다 새 시스템을 만들지 않음).
  * 종류 이름으로 짐작한 것(상태를 쌓는 단계·장치·파일)은 "짐작"으로 표시한다 — 다리가 상태 여부를 알려 주지 않기 때문.
  */
-export interface ClosureNeed { what: 'input' | 'ref' | 'state' | 'effect' | 'resource'; at: string; detail: string; guessed: boolean; /** input·ref: 원래 바깥 자리 */ from?: string }
+export interface ClosureNeed { what: 'input' | 'ref' | 'state' | 'effect' | 'resource'; at: string; detail: string; guessed: boolean; /** input·ref: 원래 바깥 자리 */ from?: string; /** input: 그 단계의 몇 번째 입력인가(BIND-EDIT-01 열쇠) */ index?: number }
+/** BIND-EDIT-01: 사람이 고른 채우기. 열쇠 = `${단계 경로}|${입력 번호}`, 값 = 'result'(지금 결과) | 'none'(비워 둠) | 연산자 경로 */
+export type PlugBind = Record<string, string>
+export const bindKey = (n: ClosureNeed) => `${n.at}|${n.index ?? 0}`
+/** 우리 출력 줄(고를 수 없는 자리 — 그림이 자기 자신을 읽게 됨) */
+export const isOwnChain = (path: string) => path === '/cw_probe/out_picture' || path.startsWith('/cw_probe/plug_') || path.startsWith('/cw_plugged')
 export interface ClosureBinding { need: ClosureNeed; filledBy: string; ok: boolean }
 export interface Validity { ok: boolean | 'unverified'; reasons: string[] }
 export interface ExternalClosure {
@@ -186,10 +191,10 @@ const BL_STATEFUL = /^(CLOTH|SOFT_BODY|FLUID|DYNAMIC_PAINT|OCEAN|PARTICLE_SYSTEM
 const DEVICE = /audiodevice|videodevice|midi|osc(in|out)|dmx|artnet|serial|tcpip|udp|websocket|ndi|spout|syphon|kinect|realsense|leap|webserver/i
 const PLUG_FAMILIES_TD = new Set(['TOP', 'CHOP', 'SOP'])
 
-export function externalClosure(item: ExternalItem, now?: TdStructure | null): ExternalClosure {
+export function externalClosure(item: ExternalItem, now?: TdStructure | null, bind: PlugBind = {}): ExternalClosure {
   const name = (path: string) => item.ops.find((o) => o.path === path)?.name ?? path
   const needs: ClosureNeed[] = []
-  for (const k of item.sockets) needs.push({ what: k.kind, at: k.to, from: k.from, detail: k.kind === 'input' ? `${name(k.to)}의 입력 ← ${k.from}` : `${name(k.to)}의 식이 ${k.from}을(를) 읽음`, guessed: false })
+  for (const k of item.sockets) needs.push({ what: k.kind, at: k.to, from: k.from, ...(k.kind === 'input' ? { index: Math.max(0, item.ops.find((o) => o.path === k.to)?.inputs.indexOf(k.from) ?? 0) } : {}), detail: k.kind === 'input' ? `${name(k.to)}의 입력 ← ${k.from}` : `${name(k.to)}의 식이 ${k.from}을(를) 읽음`, guessed: false })
   for (const o of item.ops) {
     if (item.source === 'td' ? TD_STATEFUL.test(o.type) : BL_STATEFUL.test(o.type)) needs.push({ what: 'state', at: o.path, detail: `${o.name}(${o.type})는 시간에 따라 상태를 쌓는 종류로 보임 — 뜯을 때의 상태는 담지 않음`, guessed: true })
     if (DEVICE.test(o.type)) needs.push({ what: 'effect', at: o.path, detail: `${o.name}(${o.type})는 장치·통신을 쓰는 종류로 보임`, guessed: true })
@@ -205,8 +210,13 @@ export function externalClosure(item: ExternalItem, now?: TdStructure | null): E
     let firstInput = true
     for (const n of needs) {
       const from = n.from ?? ''
-      if (n.what === 'input') {
-        if (item.source === 'td' && firstInput) { bindings.push({ need: n, filledBy: '지금 결과(우리 out_picture 앞)', ok: true }); firstInput = false }
+      const chosen = n.what === 'input' && item.source === 'td' ? bind[bindKey(n)] : undefined
+      if (chosen === 'result') bindings.push({ need: n, filledBy: '지금 결과(사람이 고름)', ok: true })
+      else if (chosen === 'none') bindings.push({ need: n, filledBy: '비워 둠(사람이 고름)', ok: true })
+      else if (chosen) bindings.push({ need: n, filledBy: isOwnChain(chosen) ? `${chosen} — 우리 출력 줄이라 고를 수 없음` : here.has(chosen) ? `${chosen}(사람이 고름, 지금 있음)` : `${chosen}(사람이 고름) — 지금 없음 → 비어 있음`, ok: !isOwnChain(chosen) && here.has(chosen) })
+      else if (n.what === 'input') {
+        const family = item.ops.find((o) => o.path === n.at)?.family
+        if (item.source === 'td' && firstInput && family === 'TOP') { bindings.push({ need: n, filledBy: '지금 결과(우리 out_picture 앞)', ok: true }); firstInput = false }
         else if (item.source === 'blender') bindings.push({ need: n, filledBy: '이어지지 않음(꽂은 새 물체는 부모 없음)', ok: true })
         else bindings.push({ need: n, filledBy: here.has(from) ? `원래 자리 ${from}(지금 있음)` : `원래 자리 ${from} — 지금 없음 → 비어 있음`, ok: here.has(from) })
       } else if (n.what === 'ref') {

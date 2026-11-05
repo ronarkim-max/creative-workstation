@@ -19,7 +19,7 @@ function sendRaw(c: ExternalChange, forward: boolean): Promise<ExternalResult> {
     return (c.source === 'blender' ? x?.blenderSet?.(edit) : x?.tdSet?.(edit)) ?? notConnected
   }
   if (c.kind === 'plug' && c.source === 'blender') return (forward ? x?.blenderPlug?.({ id: c.id, target: c.target ?? '', root: c.root, ops: c.ops }) : x?.blenderUnplug?.({ id: c.id })) ?? notConnected
-  if (c.kind === 'plug') return (forward ? x?.tdPlug?.({ id: c.id, root: c.root, ops: c.ops }) : x?.tdUnplug?.({ id: c.id })) ?? notConnected
+  if (c.kind === 'plug') return (forward ? x?.tdPlug?.({ id: c.id, root: c.root, ops: c.ops, ...(c.bind && Object.keys(c.bind).length ? { bind: c.bind } : {}) }) : x?.tdUnplug?.({ id: c.id })) ?? notConnected
   if (c.source === 'blender') return (forward ? x?.blenderBranch?.({ id: c.id, root: c.root, ops: c.ops }) : x?.blenderUnbranch?.({ id: c.id })) ?? notConnected
   return (forward ? x?.tdBranch?.({ id: c.id, root: c.root, ops: c.ops }) : x?.tdUnbranch?.({ id: c.id })) ?? notConnected
 }
@@ -84,7 +84,7 @@ let plugCount = 0
  * 바깥 입력은 Select로 읽으며(원래 OP 불변) 우리 out_picture만 그쪽으로 바꾼다. 앱 실행 취소 = 빼기.
  * 돌려주는 것: 사람에게 보일 한 줄.
  */
-export async function plugExternal(item: ExternalItem, target?: string): Promise<string> {
+export async function plugExternal(item: ExternalItem, target?: string, bind?: Record<string, string>): Promise<string> {
   if (item.source === 'blender') return plugBlender(item, target)
   const root = item.ops.find((o) => o.path === item.rootPath)
   if (!root || root.family !== 'TOP') return '지금은 그림(TOP)으로 끝나는 조각만 결과 화면에 꽂을 수 있어요.'
@@ -92,7 +92,8 @@ export async function plugExternal(item: ExternalItem, target?: string): Promise
   if (bad) return `${bad.name}(${bad.family})는 아직 꽂을 수 없어요. TOP·CHOP·SOP 단계만 다시 만들어요.`
   if (new Set(item.ops.map((o) => o.name)).size !== item.ops.length) return '조각 안에 이름이 같은 단계가 있어 꽂을 수 없어요.'
   const id = `${item.id.replace(/[^\w-]/g, '_').slice(0, 48)}-${(++plugCount).toString(36)}${Date.now().toString(36).slice(-4)}`
-  const c: ExternalChange = { kind: 'plug', id, root: item.rootPath, ops: item.ops, source: 'td', label: `${item.name} 꽂기`, at: Date.now() }
+  const chosen = bind && Object.keys(bind).length ? { bind: { ...bind } } : {}
+  const c: ExternalChange = { kind: 'plug', id, root: item.rootPath, ops: item.ops, source: 'td', label: `${item.name} 꽂기`, at: Date.now(), ...chosen }
   return describeResult('td', settle(c, await send(c, true)), `${item.name}을(를) TouchDesigner 결과 앞에 끼웠어요(우리 /cw_plugged 안에만)`)
 }
 

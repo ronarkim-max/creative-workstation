@@ -119,6 +119,7 @@ body, .workstation { background: var(--bg); color: var(--text); }
 .library-fidelity p { margin: 4px 0 0; line-height: 1.45; }
 .library-fidelity strong { color: var(--text); font-weight: 500; margin-right: 4px; }
 .library-fidelity .closure-needs { margin: 4px 0 0; padding-left: 14px; line-height: 1.45; }
+.library-fidelity .closure-bind { display: block; margin: 2px 0 4px; max-width: 100%; font-size: 11px; }
 .library-externals li:hover .library-ext-plug, .library-ext-plug:focus-visible { opacity: 1; border-color: var(--m-image); }
 .library-plug-target { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 8px 8px 12px; }
 .library-plug-target select { max-width: 160px; }

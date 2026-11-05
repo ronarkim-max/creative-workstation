@@ -52,7 +52,7 @@ export interface CreativeConnections {
   /** confirm: true = 사람이 한 번 바꾸기(TD 답을 기다림, EXT-ACK-01). 없으면 잇기의 흐르는 값(보내고 끝). */
   tdSet?(input: { path: string; par: string; value: number | boolean; confirm?: true; expect?: number | boolean }): Promise<ExternalResult>
   /** 외부 조각 꽂기(A4): TD가 우리 /cw_plugged 안에만 다시 만들고 우리 out_picture만 그쪽으로. */
-  tdPlug?(input: { id: string; root: string; ops: import('../loop/td-structure.ts').TdOp[] }): Promise<{ status: 'sent' | 'not-connected' }>
+  tdPlug?(input: { id: string; root: string; ops: import('../loop/td-structure.ts').TdOp[]; bind?: Record<string, string> }): Promise<{ status: 'sent' | 'not-connected' }>
   /** 꽂은 것 빼기: out_picture 원래 입력으로, 우리 COMP만 지움(가장 나중 것만). */
   tdUnplug?(input: { id: string }): Promise<ExternalResult>
   /** 여기서부터 다시(A5): 최신 구조를 우리 /cw_versions/v_<id>에 복사하고 그 순간의 값을 복사본에만. */

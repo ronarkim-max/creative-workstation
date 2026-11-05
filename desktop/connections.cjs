@@ -803,8 +803,22 @@ function riskyExpression(ops) {
   return null;
 }
 const PLUG_FAMILIES = new Set(['TOP', 'CHOP', 'SOP']);
+/** BIND-EDIT-01: "<step path>|<input index>" → "result" | "none" | operator path (not our own output chain). */
+function validPlugBind(bind) {
+  if (bind === undefined) return undefined;
+  if (!isPlainObject(bind) || Object.keys(bind).length > 240) throw new TypeError('bind must be a small object');
+  const out = {};
+  for (const [k, v] of Object.entries(bind)) {
+    if (!/^\/[\w./-]{1,255}\|\d{1,2}$/.test(k)) throw new TypeError('bind key must be "<step path>|<input index>"');
+    if (v !== 'result' && v !== 'none' && (typeof v !== 'string' || !/^\/[\w./-]{1,255}$/.test(v) || v === '/cw_probe/out_picture' || v.startsWith('/cw_probe/plug_') || v.startsWith('/cw_plugged'))) throw new TypeError('bind source must be "result", "none" or an operator path outside our output chain');
+    out[k] = v;
+  }
+  return out;
+}
 function tdPlug(input) {
-  exactKeys(input, ['id', 'root', 'ops'], 'TD plug');
+  const { bind: rawBind, ...rest } = isPlainObject(input) ? input : {};
+  exactKeys(isPlainObject(input) ? rest : input, ['id', 'root', 'ops'], 'TD plug');
+  const bind = validPlugBind(rawBind);
   if (typeof input.id !== 'string' || !PLUG_ID.test(input.id)) throw new TypeError('id must be a short id');
   if (!Array.isArray(input.ops) || input.ops.length < 1 || input.ops.length > 120) throw new RangeError('a fragment has 1 to 120 steps');
   const s = validateTdStructure({ v: 1, root: input.root, ops: input.ops });
@@ -816,7 +830,7 @@ function tdPlug(input) {
   if (!root || root.family !== 'TOP') throw new TypeError('the fragment result must be a TOP (a picture)');
   const risky = riskyExpression(s.ops);
   if (risky) throw new TypeError(`expression in ${risky} reaches code/files/processes and is not sent to TouchDesigner`);
-  return tdPicture.request({ v: 1, plug: { id: input.id, root: s.root, ops: s.ops } }).then((r) => ({ ...r, id: input.id }));
+  return tdPicture.request({ v: 1, plug: { id: input.id, root: s.root, ops: s.ops, ...(bind ? { bind } : {}) } }).then((r) => ({ ...r, id: input.id }));
 }
 /** Remove a plugged fragment: TD restores out_picture's previous input and deletes only our COMP (if it is the newest plug). */
 function tdUnplug(input) {

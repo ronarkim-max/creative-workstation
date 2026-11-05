@@ -9,7 +9,7 @@ import type { TdOp } from './td-structure.ts'
 /** 되돌릴 수 있는 외부 쓰기: 값 하나 바꾸기(A3), 조각 꽂기(A4, 되돌리기 = 빼기), 여기서부터 다시(A5, 되돌리기 = 복사본 지우기). */
 export type ExternalAction =
   | { kind: 'set'; path: string; par: string; before: number | boolean; after: number | boolean }
-  | { kind: 'plug'; id: string; root: string; ops: TdOp[]; target?: string }
+  | { kind: 'plug'; id: string; root: string; ops: TdOp[]; target?: string; /** BIND-EDIT-01: 사람이 고른 채우기(되돌리기·다시 하기도 같은 채우기로) */ bind?: Record<string, string> }
   | { kind: 'branch'; id: string; root: string; ops: TdOp[]; momentAt: number }
 export type ExternalChange = ExternalAction & {
   source: 'td' | 'blender'; label: string; at: number

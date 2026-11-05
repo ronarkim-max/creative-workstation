@@ -6,6 +6,7 @@ import json
 import pathlib
 import sys
 import unittest
+import warnings
 
 HERE = pathlib.Path(__file__).resolve().parent
 
@@ -33,6 +34,8 @@ class Recorder(unittest.TextTestResult):
 
 
 def main():
+    # TD 안에서 SyntaxWarning(잘못된 \ 이스케이프)은 나중에 오류가 된다 — 시험에서는 바로 실패로(2026-11-06 실제로 놓칠 뻔함)
+    warnings.simplefilter('error', SyntaxWarning)
     sys.path.insert(0, str(HERE))
     suite = unittest.defaultTestLoader.discover(str(HERE), pattern='test_*.py', top_level_dir=str(HERE))
     result = unittest.TextTestRunner(resultclass=Recorder, verbosity=1).run(suite)

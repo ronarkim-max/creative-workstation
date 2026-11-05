@@ -160,6 +160,31 @@ class Picture(unittest.TestCase):
         no_top['id'] = 'other'
         self.assertIn('does not end in a TOP', self.g['_apply_plug'](no_top))
 
+    def test_bind_choices_fill_outside_inputs(self):
+        frag = self.fragment()
+        frag['ops'][0]['inputs'] = ['/lib/src_a']            # n1 had no inputs; give it an outside one
+        frag['ops'][1]['inputs'] = ['/lib/src_b']            # t1: one outside input
+        frag['bind'] = {'/lib/n1|0': '/cw_probe/look', '/lib/t1|0': 'none'}
+        self.assertIs(self.g['_apply_plug'](frag), True)
+        comp = self.td.find('/cw_plugged/p_frag_1')
+        reader = comp.op('n1').inputs[0]
+        self.assertEqual((reader.OPType, reader.par.top.val), ('selectTOP', '/cw_probe/look'), '사람이 고른 자리를 읽음')
+        self.assertEqual(comp.op('t1').inputs, [], '"none"이면 비워 둠')
+        self.assertIs(self.g['_apply_unplug']('frag-1'), True)
+        default = self.fragment(); default['id'] = 'frag-2'
+        default['ops'][1]['inputs'] = ['/lib/src_b']
+        self.assertIs(self.g['_apply_plug'](default), True)
+        second = self.td.find('/cw_plugged/p_frag_2').op('t1').inputs[0]
+        self.assertEqual(second.par.top.val, '/cw_probe/combine', '고르지 않으면 전처럼: 첫 그림 입력 = 지금 결과')
+
+    def test_bind_refuses_our_own_output_chain_and_bad_shapes(self):
+        for bind, why in (({'/lib/t1|1': '/cw_probe/out_picture'}, 'not allowed'), ({'/lib/t1|1': '/cw_plugged/p_x/a'}, 'not allowed'),
+                          ({'/lib/t1|1': '/cw_probe/plug_p_x'}, 'not allowed'), ({'nopipe': 'none'}, 'bad bind'), ({'/lib/t1|1': 'rm -rf'}, 'not allowed'), ([1], 'bad bind')):
+            frag = self.fragment(); frag['bind'] = bind
+            before = set(self.td.ops)
+            self.assertIn(why, self.g['_apply_plug'](frag), bind)
+            self.assertEqual(set(self.td.ops), before, '거절된 꽂기는 아무것도 만들지 않음')
+
     def test_ack_messages(self):
         self.g['_ack']({'ack': 'a1'}, True)
         self.g['_ack']({'ack': 'a2'}, 'changed in TouchDesigner since ...')

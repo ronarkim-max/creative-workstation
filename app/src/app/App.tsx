@@ -355,11 +355,11 @@ function WorkspaceApp() {
    * Q-18: 외부 조각을 꽂으면 그 안의 식이 TD에서 실행된다(Python 식). 라이브러리는 이 컴퓨터 저장소에서 읽은 것이라
    * 식이 들어 있으면 먼저 그 식을 보여 주고 사람이 확인한 뒤에만 보낸다(데스크톱도 위험한 모양은 따로 거절).
    */
-  const [plugAsk, setPlugAsk] = useState<{ item: ExternalItem; target?: string; exprs: string[] } | null>(null)
-  const askPlugExternal = (item: ExternalItem, target?: string) => {
+  const [plugAsk, setPlugAsk] = useState<{ item: ExternalItem; target?: string; bind?: Record<string, string>; exprs: string[] } | null>(null)
+  const askPlugExternal = (item: ExternalItem, target?: string, bind?: Record<string, string>) => {
     const exprs = item.source === 'td' ? item.ops.flatMap((o) => o.pars.filter((p) => p.mode === 'expression' && p.expr).map((p) => `${o.name}.${p.name} = ${p.expr}`)) : []
-    if (!exprs.length) { void plugExternal(item, target).then((m) => notify(m)); return }
-    setPlugAsk({ item, target, exprs })
+    if (!exprs.length) { void plugExternal(item, target, bind).then((m) => notify(m)); return }
+    setPlugAsk({ item, target, bind, exprs })
   }
   /** 여러 방식 미리보기: 고르기 전에는 작품을 바꾸지 않는다. */
   const [previewItem, setPreviewItem] = useState<LibraryItem | null>(null)
@@ -398,7 +398,7 @@ function WorkspaceApp() {
       <p><strong>{plugAsk.item.name} 꽂기 전에</strong> · 이 조각에는 TouchDesigner에서 <strong>실행되는 식 {plugAsk.exprs.length}개</strong>가 있어요. 이 컴퓨터 라이브러리에서 읽은 것이니 내용을 확인해 주세요. (실행·파일·프로세스에 닿는 모양은 데스크톱이 따로 거절해요.)</p>
       <ul className="expr-list">{plugAsk.exprs.slice(0, 20).map((e) => <li key={e}><code>{e}</code></li>)}{plugAsk.exprs.length > 20 && <li>…외 {plugAsk.exprs.length - 20}개</li>}</ul>
       <div className="safety-actions">
-        <button className="primary" onClick={() => { const a = plugAsk; setPlugAsk(null); void plugExternal(a.item, a.target).then((m) => notify(m)) }}>확인했어요 · 꽂기</button>
+        <button className="primary" onClick={() => { const a = plugAsk; setPlugAsk(null); void plugExternal(a.item, a.target, a.bind).then((m) => notify(m)) }}>확인했어요 · 꽂기</button>
         <button onClick={() => setPlugAsk(null)}>꽂지 않기</button>
       </div>
     </div>}

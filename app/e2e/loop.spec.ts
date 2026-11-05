@@ -1056,6 +1056,55 @@ test('A4 꽂기: 라이브러리의 TD 조각을 꽂으면 그 실제 구조를 
   expect((await calls())[2]).toEqual(['plug', sent])
 })
 
+test('BIND-EDIT-01 채우기 고르기: TD 조각의 바깥 입력을 무엇으로 채울지 라이브러리에서 고르면 그대로 TD로 보내고, 되돌리기·다시 실행도 같은 채우기', async ({ page }) => {
+  const P = (n: string) => `/cw_probe/${n}`
+  const op = (name: string, type: string, inputs: string[] = []) => ({ path: P(name), name, type, family: 'TOP', x: 0, y: 0, inputs, refs: [], pars: [] as unknown[] })
+  const item = { id: 'ext-bind-1', kind: 'external', source: 'td', name: 'turn (transformTOP)', nameEdited: false, folder: '', tags: ['TouchDesigner'], createdAt: 1, rootPath: P('turn'),
+    ops: [op('turn', 'transformTOP', [P('look')])], sockets: [{ kind: 'input', from: P('look'), to: P('turn') }] }
+  const live = { v: 1, root: P('out_picture'), ops: [op('out_picture', 'nullTOP', [P('turn')]), op('turn', 'transformTOP', [P('look')]), op('look', 'noiseTOP'), op('grain', 'noiseTOP'), op('plug_p_x', 'selectTOP')] }
+  await page.addInitScript(([lib]) => {
+    const w = globalThis as unknown as { __s?: (s: unknown) => void; __calls: unknown[]; creativeConnections: unknown; localStorage: Storage }
+    w.__calls = []
+    if (!w.localStorage.getItem('cw.library.v1')) w.localStorage.setItem('cw.library.v1', lib)
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startTdPicture: () => Promise.resolve({ status: 'listening', port: 7421 }), stopTdPicture: () => Promise.resolve({ status: 'stopped' }),
+      onTdFrame: () => () => undefined, onTdThumb: () => () => undefined,
+      onTdStructure: (cb: (s: unknown) => void) => { w.__s = cb; return () => undefined },
+      tdPlug: (x: unknown) => { w.__calls.push(['plug', x]); return Promise.resolve({ status: 'applied' }) },
+      tdUnplug: (x: unknown) => { w.__calls.push(['unplug', x]); return Promise.resolve({ status: 'applied' }) },
+    })
+  }, [JSON.stringify({ version: 1, items: [], externals: [item] })])
+  await page.goto('/?start=example')
+  await expect.poll(() => page.evaluate(() => typeof (globalThis as unknown as { __s?: unknown }).__s)).toBe('function')
+  await page.evaluate((s) => (globalThis as unknown as { __s: (s: unknown) => void }).__s(s), live)
+  await page.getByRole('button', { name: '라이브러리', exact: true }).click()
+  const drawer = page.getByRole('complementary', { name: '라이브러리' })
+  const fid = drawer.getByRole('region', { name: '외부 조각' }).locator('details.library-fidelity')
+  await fid.locator('summary').click()
+  const needs = fid.getByRole('list', { name: '이 조각이 바깥에 요구하는 것' })
+  await expect(needs).toContainText('turn의 입력 ← /cw_probe/look → 지금 결과(우리 out_picture 앞)') // 처음 정한 대로
+  const pick = fid.getByRole('combobox', { name: 'turn의 입력 ← /cw_probe/look 채우기' })
+  // 고를 수 있는 것: 처음 정한 대로·지금 결과·원래 자리·비워 두기·지금 구조의 다른 그림 단계 — 우리 출력 줄(out_picture·plug_)은 없음
+  await expect(pick.locator('option')).toHaveText(['처음 정한 대로', '지금 결과', '원래 자리 /cw_probe/look', '비워 두기', 'grain (/cw_probe/grain)'])
+  await pick.selectOption(P('grain'))
+  await expect(needs).toContainText('→ /cw_probe/grain(사람이 고름, 지금 있음)')
+  await page.screenshot({ path: 'test-results/bind-edit.png' })
+  const calls = () => page.evaluate(() => (globalThis as unknown as { __calls: [string, Record<string, unknown>][] }).__calls)
+  await drawer.getByRole('button', { name: 'turn (transformTOP) TouchDesigner에 꽂기' }).click()
+  await expect.poll(calls).toHaveLength(1)
+  const [, sent] = (await calls())[0]!
+  expect(sent.bind).toEqual({ [`${P('turn')}|0`]: P('grain') })
+  await drawer.getByRole('button', { name: '라이브러리 닫기' }).click()
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByRole('button', { name: '실행 취소' }).click()
+  await expect.poll(calls).toHaveLength(2)
+  await page.getByRole('button', { name: '다시 실행' }).click()
+  await expect.poll(calls).toHaveLength(3)
+  expect((await calls())[2]).toEqual(['plug', sent]) // 같은 채우기로 다시
+})
+
 test('A5 여기서부터 다시: TD 구조의 시간 기록에서 지난 순간을 골라 그 값으로 복사본을 만들고, 결과 화면에서 번갈아 보며, 실행 취소로 지운다', async ({ page }) => {
   await page.addInitScript(() => {
     const w = globalThis as unknown as { __s?: (s: unknown) => void; __calls: unknown[]; creativeConnections: unknown }
