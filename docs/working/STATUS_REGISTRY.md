@@ -61,6 +61,7 @@
 | Q-29 상한 문서 | `LIMITS.md` + 태그 줄이면 알림·이름 칸 길이 | e2e-fake | 18ee86c · 341e019 |
 | UCR-DESIGN-01 1단계(읽기 통합 `plan`·CLI) | 구현 · 2단계 UCR-FORMAT-Q 대기 | unit | 341e019 |
 | UCR-SLICE-01 (실제 소리 + TD 신호가 같은 구조) | 구현 | e2e-fake + fake-sdk | c7048b6 |
+| Q-12 구조 모양이 다른 랜덤(4가지) | 구현(근본 탐색은 남음) | unit | (다음 커밋) |
 | Q-26 차용·라이선스 기록 + 제3자 고지 생성 | 구현(패키지 포함은 배포 전) | unit | 7ddc33a |
 | Q-06 실제 소리 조절을 연결대로(control-graph) | 구현 | unit | 097d972 |
 | Q-10 조각 담긴 것·안 담긴 것 표시(근본 Closure는 남음) | 구현 | unit + e2e-fake | e7cea2b |

@@ -36,7 +36,7 @@ import { CAPTURE_LENGTHS, autoName, downsample, measureTraits, recordFrames, rec
 import type { LibraryItem } from '../loop/library.ts'
 import type { ExternalItem } from '../loop/external-fragment.ts'
 import { LIBRARY_DRAG_TYPE, LibraryDrawer, PlugPanel, StartCard, Toast } from './loop-ui.tsx'
-import { PARTS, randomProject, recommend, type Part } from '../loop/start.ts'
+import { PARTS, TOPOLOGY_LABEL, randomProject, recommend, topologyOf, type Part } from '../loop/start.ts'
 import { createSeedProject as exampleProject } from '../model/seed.ts'
 import { buildMotionPlug, listPlugs, plugTargets, type PlugSettings } from '../loop/fragment.ts'
 import { buildRulePaste, buildScenePaste } from '../loop/paste.ts'
@@ -236,7 +236,10 @@ function WorkspaceApp() {
     setObjSel(emptySelection()); setStarted(true)
     return next
   }
-  const startRandom = () => safety.guard('랜덤으로 새로 시작', () => { if (replaceWork(randomProject(newSeed()))) setCandidate({ title: '구조부터 랜덤 생성', why: '변환 단계·지연·쓰는 매체까지 무작위로 바꿨어요. 취향으로 거르지 않아요.' }) })
+  const startRandom = () => safety.guard('랜덤으로 새로 시작', () => {
+    const made = randomProject(newSeed()), shape = topologyOf(made)
+    if (replaceWork(made)) setCandidate({ title: '구조부터 랜덤 생성', why: `변환 단계·지연·쓰는 매체까지 무작위로 바꿨어요(구조 모양: ${TOPOLOGY_LABEL[shape]}${shape === 'chain' ? '' : ' — 실제 소리가 이 연결대로'}). 취향으로 거르지 않아요.` })
+  })
   const startRecommend = () => safety.guard('추천으로 새로 시작', () => {
     const rec = recommend(newSeed(), undefined, library.state.items.map(i => i.id))
     const next = replaceWork(rec.project); if (!next) return
