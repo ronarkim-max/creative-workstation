@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { EXECUTOR_LABEL, influence, plan } from '../loop/plan.ts'
 import type { GraphNode, Param, Project } from '../model/types.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { transaction } from './editing.ts'
@@ -39,6 +40,15 @@ function Parameter({ node, param, store, onError }: ParamProps) {
       }} /></div>
     <small id={`hint-${node.id}-${param.id}`}>{param.min} — {param.max} · ↑↓ 조절 / Shift 미세 · Enter 확정 / Esc 취소<br />모듈레이션/자동화 미연결</small></div>
 }
+/** Q-20: 이 노드를 실제로 누가 읽고, 결과까지 어떤 길로 가는지(plan 그대로) */
+function Reach({ project, nodeId }: { project: Project; nodeId: string }) {
+  const p = useMemo(() => plan(project), [project])
+  const r = influence(p, nodeId), name = new Map(p.nodes.map((n) => [n.id, n.label]))
+  return <div className="inspector-reach" data-reach={r.executors.join(' ') || 'none'}>
+    <p><strong>읽는 곳</strong> {r.executors.length ? r.executors.map((x, i) => `${EXECUTOR_LABEL[x]}${r.why[i] ? ` — ${r.why[i]}` : ''}`).join(' · ') : `없음 — ${r.why[0] ?? '결과에 아직 반영 안 됨'}`}</p>
+    <p><strong>결과까지</strong> {r.path ? r.path.map((id) => name.get(id) ?? id).join(' → ') : '이어진 길 없음'}</p>
+  </div>
+}
 interface Props { project: Project; store: DocumentStore; selectedId: string | null; onError: (message: string) => void }
 export function Inspector({ project, store, selectedId, onError }: Props) {
   const [pinned, setPinned] = useState<string | null>(null)
@@ -50,7 +60,8 @@ export function Inspector({ project, store, selectedId, onError }: Props) {
     const r = store.dispatch(transaction([{ type: 'node.move', args: { nodeId: node.id, ...position, [axis]: Number(value) } }], '노드 좌표 변경')); if (!r.ok) onError(r.error.message)
   }
   return <aside className="inspector" aria-label="Inspector"><div className="panel-heading"><h2>Inspector</h2><button aria-pressed={pinned !== null} disabled={!id} onClick={() => setPinned(pinned ? null : selectedId)}>{pinned ? 'Pinned · 해제' : 'Follow · 고정'}</button></div>
-    {!node ? <p>{pinned ? '고정한 노드가 삭제됐습니다. 고정을 해제하세요.' : '결과 또는 구조에서 대상을 선택하세요.'}</p> : <><h3>{node.label}</h3><p className="muted">{node.kind} · Mock</p>
+    {!node ? <p>{pinned ? '고정한 노드가 삭제됐습니다. 고정을 해제하세요.' : '결과 또는 구조에서 대상을 선택하세요.'}</p> : <><h3>{node.label}</h3><p className="muted">{node.kind}{node.mock ? ' · Mock 노드' : ''}</p>
+      <Reach project={project} nodeId={node.id} />
       <label>이름<input key={`${node.id}/${node.label}`} aria-label="노드 이름" defaultValue={node.label} onBlur={e => { if (e.target.value === node.label) return; const r = store.dispatch(transaction([{ type: 'node.rename', args: { nodeId: node.id, label: e.target.value } }], '노드 이름 변경')); if (!r.ok) onError(r.error.message) }} /></label>
       {node.params.slice(0, 1).map(param => <Parameter key={`${node.id}/${param.id}`} node={node} param={param} store={store} onError={onError} />)}
       <details><summary>상세 매개변수</summary>{node.params.slice(1).map(param => <Parameter key={`${node.id}/${param.id}`} node={node} param={param} store={store} onError={onError} />)}

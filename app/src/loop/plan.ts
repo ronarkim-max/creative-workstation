@@ -106,3 +106,30 @@ export function planText(p: Plan): string {
   for (const e of p.edges) lines.push(`  ${name.get(e.from) ?? e.from} → ${name.get(e.to) ?? e.to}  (${e.kind}${e.on ? '' : ', 꺼짐'})`)
   return lines.join('\n')
 }
+
+export const EXECUTOR_LABEL: Record<Executor, string> = { result: '결과 출력', 'web-audio': '실제 소리(Web Audio)', 'mock-visual': 'MOCK 그림', td: 'TouchDesigner', blender: 'Blender' }
+
+/**
+ * Q-20: 한 노드가 무엇을 바꾸는가 — 그 노드를 실제로 읽는 실행자와 이유, 결과(Result)까지 가는 가장 짧은 연결 길.
+ * 길이 없으면 path는 null(결과에 닿지 않음). 계산은 plan 그대로(구조 화면·CLI와 같은 답).
+ */
+export function influence(p: Plan, nodeId: string): { executors: Executor[]; why: string[]; path: string[] | null } {
+  const node = p.nodes.find((n) => n.id === nodeId)
+  if (!node) return { executors: [], why: [], path: null }
+  const results = new Set(p.nodes.filter((n) => n.executors.includes('result')).map((n) => n.id))
+  const parent = new Map<string, string | null>([[nodeId, null]])
+  const queue = [nodeId]
+  let end: string | null = results.has(nodeId) ? nodeId : null
+  while (queue.length && !end) {
+    const cur = queue.shift()!
+    for (const e of p.edges) {
+      if (e.from !== cur || !e.on || parent.has(e.to)) continue
+      parent.set(e.to, cur)
+      if (results.has(e.to)) { end = e.to; break }
+      queue.push(e.to)
+    }
+  }
+  let path: string[] | null = null
+  if (end) { path = []; for (let at: string | null = end; at !== null; at = parent.get(at) ?? null) path.unshift(at) }
+  return { executors: node.executors, why: node.why, path }
+}

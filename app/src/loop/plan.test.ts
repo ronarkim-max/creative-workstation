@@ -44,3 +44,18 @@ describe('UCR-DESIGN-01 plan: 그래프와 외부 잇기를 하나의 인과 그
     expect(planText(p)).toContain('[none]')
   })
 })
+
+describe('Q-20 한 노드가 무엇을 바꾸나', () => {
+  it('읽는 실행자와 결과까지 가장 짧은 길, 끊기면 길 없음', async () => {
+    const { influence } = await import('./plan.ts')
+    const doc = createSeedProject()
+    const r = influence(plan(doc), 'node-sensor-noise')
+    expect(r.executors).toEqual(['web-audio', 'mock-visual'])
+    expect(r.path).toEqual(['node-sensor-noise', 'node-mapper', 'node-audio-fm', 'node-result'])
+    delete doc.composition.edges['edge-sensor-mapper']; doc.composition.edgeOrder = doc.composition.edgeOrder.filter((x) => x !== 'edge-sensor-mapper')
+    const cut = influence(plan(doc), 'node-sensor-noise')
+    expect(cut.path).toBeNull()
+    expect(cut.executors).toEqual(['mock-visual']) // MOCK 그림은 여전히 이름으로 읽음(정직하게 보임)
+    expect(influence(plan(doc), 'nope')).toEqual({ executors: [], why: [], path: null })
+  })
+})
