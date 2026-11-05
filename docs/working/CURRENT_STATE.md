@@ -1,5 +1,10 @@
 # CURRENT STATE — 반드시 유지하는 단일 상태 파일
 
+## 최신 — 2026-11-05: 품질 감사 패킷 15 — Q-26 차용·라이선스 기록 (Claude, `claude/loop-c`)
+- `docs/working/BORROWING_LEDGER.md`: 앱에 묶이는 라이브러리 19개(MIT·ISC·BSD-3) · 생각만 빌린 것(Chowning FM, Web Audio, mulberry32, diff3, OSC) · 외부 프로그램 스크립트의 위험.
+- **발견**: Blender 공식 안내상 bpy를 쓰는 스크립트(`blender_bridge.py`)는 공개할 때 GPL 호환 라이선스여야 함 → **LICENSE-BLENDER-Q**(배포 전 결정) 요청. 저장소에 LICENSE 파일 없음.
+- `app/tools/notices.ts`: 제3자 고지 글 만들기(출력만, 파일 안 씀), 시험으로 직접 의존 전부·라이선스 글 있음 확인. 패키지에 넣는 것은 배포 전 할 일.
+
 ## 최신 — 2026-11-05: 품질 감사 패킷 14 — Q-06 실제 소리의 조절을 연결대로 계산 (Claude, `claude/loop-c`)
 - 전에는 실제 소리가 mod 입력에 **바로** 이어진 Mapper 하나와 고정 이름 센서만 읽어서, 사이에 끼운 Mapper·Delay(랜덤 시작이 만드는 것 포함)나 새로 붙인 센서는 구조에만 있고 소리에는 반영되지 않았음.
 - 이제 `app/src/loop/control-graph.ts`가 mod 입력에서 위쪽으로 연결을 따라 계산: 센서(그 노드의 Seed·Rate 바람) → Mapper(곱하기) → Delay(그만큼 전 시각) …, control-sum 포트는 더함, 되먹임은 64단계까지. 계산 못 하는 종류는 0 + 이유(구조 화면 "결과에 아직 반영 안 됨"에 그 이유). **예제 작품의 소리는 전과 똑같음**(시험으로 확인).

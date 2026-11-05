@@ -33,6 +33,7 @@
 | AUDIO-MIX-Q (여러 소리 audio-sum) | APPROVED 11-05 | 구현 | unit + e2e-fake | `loop-c` ba8b557 | 11-05 |
 | CI-AUTO-Q (자동 검사 실행) | **PROPOSED — 사용자 답 대기**(새 비용) | 손으로만 실행하는 워크플로까지 | — | `loop-c` 8af833f | 11-05 |
 | UCR-FORMAT-Q (저장 형식 v3, 외부 잇기를 그래프로) | **PROPOSED — 사용자 답 대기**(되돌리기 비쌈) | NOT STARTED(1단계 읽기 통합만) | — | `loop-c` | 11-05 |
+| LICENSE-BLENDER-Q (bpy 스크립트 라이선스) | **PROPOSED — 배포 전 결정** | 기록만 | — | `loop-c` | 11-05 |
 | Laya 채택·설치 | **미승인**(후보일 뿐) | NOT STARTED | — | — | 11-05 |
 
 ## Claude 임시 선택 (ASSUMPTION — 승인 아님, 바꿀 수 있음)
@@ -60,6 +61,7 @@
 | Q-29 상한 문서 | `LIMITS.md` + 태그 줄이면 알림·이름 칸 길이 | e2e-fake | 18ee86c · 341e019 |
 | UCR-DESIGN-01 1단계(읽기 통합 `plan`·CLI) | 구현 · 2단계 UCR-FORMAT-Q 대기 | unit | 341e019 |
 | UCR-SLICE-01 (실제 소리 + TD 신호가 같은 구조) | 구현 | e2e-fake + fake-sdk | c7048b6 |
+| Q-26 차용·라이선스 기록 + 제3자 고지 생성 | 구현(패키지 포함은 배포 전) | unit | (다음 커밋) |
 | Q-06 실제 소리 조절을 연결대로(control-graph) | 구현 | unit | 097d972 |
 | Q-10 조각 담긴 것·안 담긴 것 표시(근본 Closure는 남음) | 구현 | unit + e2e-fake | e7cea2b |
 | Q-14 CLI(`tools/cw.ts` check·plan·apply, 원본 안 덮음) | 구현 | unit | 341e019 |
