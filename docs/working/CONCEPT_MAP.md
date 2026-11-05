@@ -25,8 +25,8 @@
 | 무엇 | 상태 |
 |---|---|
 | "결과가 읽는 노드" 손 목록(view.ts) ↔ 실제 소리 규칙(fm.ts) | **정리** → `plan` 하나 (341e019) |
-| Mapper 세기 식: MOCK 그림(view.ts) ↔ 실제 소리 | **정리** → `mapperGain` 하나 (이번 커밋) |
-| 옛 한-노드 소리 함수 `fmSettings`·`fmReachesResult`·`resultProducer`(고정 이름, 시험만 씀) | **지움** (이번 커밋) |
+| Mapper 세기 식: MOCK 그림(view.ts) ↔ 실제 소리 | **정리** → `mapperGain` 하나 b93182e |
+| 옛 한-노드 소리 함수 `fmSettings`·`fmReachesResult`·`resultProducer`(고정 이름, 시험만 씀) | **지움** b93182e |
 | 바람: MOCK 그림은 고정 이름 센서 ↔ 실제 소리는 연결대로 | 남음 — MOCK 그림은 A6에서 지움 |
 | 외부 잇기가 그래프 밖(`links`) | 남음 — UCR-FORMAT-Q(저장 형식 v3) 승인 대기 |
 | TD 전용 가게 여러 개(tdThumbStore·tdViewStore·tdQualityStore·tdVersionsStore) | 남음 — 외부 프로그램 실행자 계약(BRIDGE-SEMANTICS-01) 때 하나로 |
