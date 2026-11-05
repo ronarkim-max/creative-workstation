@@ -6,7 +6,7 @@
 - **대상 저장소:** [ronarkim-max/creative-workstation](https://github.com/ronarkim-max/creative-workstation) (비공개)
 - **비교 기준:** main = 45123624ee8b291c97b4b1ad49cd67223baa4c39; claude/loop-b = ec2e46d79ebe30ecbd0dd4fb5c9297552acee916; claude/loop-c = eebff6708372fc1fe8a847b4f4046e03f4ffbdbe (2026-11-05 재확인 당시)
 - **관련 PR:** [#43 외부 프로그램·창작 루프](https://github.com/ronarkim-max/creative-workstation/pull/43) (Draft/미병합), [#48 AI-PRO-01](https://github.com/ronarkim-max/creative-workstation/pull/48) (Draft/미병합), [#49 전문 기술 차용·재발명 철학](https://github.com/ronarkim-max/creative-workstation/pull/49) (Draft/미병합)
-- **관련 설계·이슈:** [#39](https://github.com/ronarkim-max/creative-workstation/issues/39), [#40](https://github.com/ronarkim-max/creative-workstation/issues/40), [#43](https://github.com/ronarkim-max/creative-workstation/issues/43), [#44](https://github.com/ronarkim-max/creative-workstation/issues/44), [#45](https://github.com/ronarkim-max/creative-workstation/issues/45), [#46](https://github.com/ronarkim-max/creative-workstation/issues/46), [#47](https://github.com/ronarkim-max/creative-workstation/issues/47) (해당 번호에 이슈와 PR이 함께 존재하는 경우 문맥상 분명히 구별)
+- **관련 설계 이슈:** [#39](https://github.com/ronarkim-max/creative-workstation/issues/39), [#40](https://github.com/ronarkim-max/creative-workstation/issues/40), [#44](https://github.com/ronarkim-max/creative-workstation/issues/44), [#45](https://github.com/ronarkim-max/creative-workstation/issues/45), [#46](https://github.com/ronarkim-max/creative-workstation/issues/46), [#47](https://github.com/ronarkim-max/creative-workstation/issues/47). PR #43은 별도 항목에 기재했다.
 - **적용 원칙:** 이 문서는 이미 승인된 결정을 변경·대체하거나 신규 기술·비용·권한·main 병합을 승인하지 않는다. 특히 다른 작업 브랜치의 진행 상황을 임의로 덮어쓰지 않는다.
 
 ---
