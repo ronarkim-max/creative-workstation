@@ -767,7 +767,7 @@ test('Blender 실제 구조: 물체·부모·모디파이어 순서·드라이�
       startBlenderPicture: () => Promise.resolve({ status: 'listening', port: 7422 }), stopBlenderPicture: () => Promise.resolve({ status: 'stopped' }),
       onBlenderFrame: () => () => undefined,
       onBlenderStructure: (cb: (s: unknown) => void) => { w.__bs = cb; return () => { w.__bs = undefined } },
-      blenderSet: (x: { confirm?: true }) => { const { confirm, ...y } = x; w.__sets.push(y); return Promise.resolve({ status: confirm ? 'applied' : 'sent' }) }, // EXT-ACK-01: 한 번 바꾸기는 TD/Blender가 적용했다고 답함
+      blenderSet: (x: { confirm?: true; expect?: unknown }) => { const { confirm, expect, ...y } = x; void expect; w.__sets.push(y); return Promise.resolve({ status: confirm ? 'applied' : 'sent' }) }, // EXT-ACK-01: 한 번 바꾸기는 TD/Blender가 적용했다고 답함
     })
   })
   await page.goto('/?start=example')
@@ -933,7 +933,7 @@ test('A3 TD 값 바꾸기: 고정 값만 바꿀 수 있고(식은 잠김), 바�
       onTdStructure: (cb: (s: unknown) => void) => { w.__s = cb; return () => undefined },
       onTdThumb: () => () => undefined,
       tdView: () => Promise.resolve({ status: 'sent' }),
-      tdSet: (x: { confirm?: true }) => { const { confirm, ...y } = x; w.__sets.push(y); return Promise.resolve({ status: confirm ? 'applied' : 'sent' }) }, // EXT-ACK-01: 한 번 바꾸기는 TD/Blender가 적용했다고 답함
+      tdSet: (x: { confirm?: true; expect?: unknown }) => { const { confirm, expect, ...y } = x; void expect; w.__sets.push(y); return Promise.resolve({ status: confirm ? 'applied' : 'sent' }) }, // EXT-ACK-01: 한 번 바꾸기는 TD/Blender가 적용했다고 답함
     })
   })
   await page.goto('/?start=example')
@@ -2067,6 +2067,23 @@ test('EXT-ACK-01/UNDO-01: TD가 거절하면 기록하지 않고 이유를 보�
   // 4) 되돌리기 적용됨 → 기록이 다시 실행 쪽으로
   await answer('applied')
   await undoBtn.click()
+  // Q-01 전제 조건: 되돌리기는 "우리가 넣은 값(0.25)이 지금 그대로일 때만" 바꾸기 전 값(0.6)으로
+  await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __sets: unknown[] }).__sets.at(-1))).toEqual({ path: '/cw_probe/amount', par: 'value0', value: 0.6, confirm: true, expect: 0.25 })
   await expect(undoBtn).toBeDisabled()
   await expect(page.getByRole('button', { name: '다시 실행' })).toBeEnabled()
+})
+
+test('Q-05 깨진 라이브러리: 읽지 못한 기록은 따로 보관하고 알리며, 새로 잡아도 원래 기록을 잃지 않는다', async ({ page }) => {
+  await page.addInitScript(() => { const w = globalThis as unknown as { localStorage: Storage; sessionStorage: Storage }; if (!w.sessionStorage.getItem('seeded')) { w.sessionStorage.setItem('seeded', '1'); w.localStorage.setItem('cw.library.v1', '{"version":1,"items":[{"id":"broken-1"}],"externals":[]}') } })
+  await page.goto('/?start=example')
+  const stage = page.getByRole('region', { name: '결과 전용 화면' })
+  await stage.focus(); await page.keyboard.press('l')
+  await expect(page.getByRole('complementary', { name: '라이브러리' }).getByRole('alert')).toContainText('라이브러리 항목 1개를 읽지 못했어요')
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(1500)
+  await stage.click({ button: 'right', position: { x: 300, y: 300 } })
+  await page.getByRole('menuitem', { name: /잡기/ }).first().click()
+  await expect(page.getByRole('status').filter({ hasText: '잡았어요' })).toBeVisible()
+  const kept = await page.evaluate(() => localStorage.getItem('cw.library.v1.unreadable'))
+  expect(kept).toBe('{"version":1,"items":[{"id":"broken-1"}],"externals":[]}')
 })

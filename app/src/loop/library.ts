@@ -116,6 +116,26 @@ export function readLibrary(storage: Pick<Storage, 'getItem'> | null): LibrarySt
   }
 }
 
+/**
+ * Q-05 (품질 감사): 읽다가 깨졌거나 버린 항목이 있으면, 다음 저장이 원래 기록을 덮어 영영 잃지 않도록 알린다.
+ * dropped = 모양이 맞지 않아 읽지 못한 항목 수(캡처+외부), broken = 기록 자체를 읽을 수 없음. raw = 원래 기록 그대로.
+ */
+export function readLibraryChecked(storage: Pick<Storage, 'getItem'> | null): { state: LibraryState; problem: { raw: string; dropped: number; broken: boolean } | null } {
+  let raw: string | null | undefined
+  try { raw = storage?.getItem(LIBRARY_KEY) } catch { return { state: emptyLibrary(), problem: null } }
+  if (!raw) return { state: emptyLibrary(), problem: null }
+  const state = readLibrary(storage)
+  let total = 0, broken = false
+  try {
+    const parsed = JSON.parse(raw) as { version?: unknown; items?: unknown; externals?: unknown }
+    if (typeof parsed !== 'object' || parsed === null || parsed.version !== 1) broken = true
+    else total = (Array.isArray(parsed.items) ? parsed.items.length : 0) + (Array.isArray(parsed.externals) ? parsed.externals.length : 0)
+  } catch { broken = true }
+  const dropped = broken ? 0 : Math.max(0, total - state.items.length - state.externals.length)
+  return { state, problem: broken || dropped > 0 ? { raw, dropped, broken } : null }
+}
+export const LIBRARY_BACKUP_KEY = 'cw.library.v1.unreadable'
+
 export function writeLibrary(storage: Pick<Storage, 'setItem'> | null, state: LibraryState): LibraryResult {
   if (!storage) return { ok: false, message: '라이브러리를 이 환경에 저장할 수 없습니다. 이번 실행 동안만 유지됩니다.', state }
   try {

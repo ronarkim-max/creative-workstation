@@ -772,13 +772,17 @@ function tdView(input) {
 function tdSet(input) {
   // confirm: true = a person's one-off edit, wait for the program's answer (EXT-ACK-01). Without it = the live
   // stream of a link (60/s fast path): just sent, never recorded as an edit.
-  exactKeys(input, Object.hasOwn(input ?? {}, 'confirm') ? ['path', 'par', 'value', 'confirm'] : ['path', 'par', 'value'], 'TD value edit');
+  // expect (Q-01): the value the app last saw; the program refuses when it changed meanwhile. Only with confirm.
+  const keys = Object.hasOwn(input ?? {}, 'confirm') ? ['path', 'par', 'value', 'confirm', ...(Object.hasOwn(input, 'expect') ? ['expect'] : [])] : ['path', 'par', 'value'];
+  exactKeys(input, keys, 'TD value edit');
   const { path, par, value } = input;
   if (Object.hasOwn(input, 'confirm') && input.confirm !== true) throw new TypeError('confirm must be true when given');
+  if (Object.hasOwn(input, 'expect') && !(typeof input.expect === 'boolean' || isFiniteNumber(input.expect))) throw new TypeError('expect must be a finite number or true/false');
+  const expect = Object.hasOwn(input, 'expect') ? { expect: input.expect } : {};
   if (typeof path !== 'string' || path.length > STRUCTURE_LIMITS.path || !TD_PATH.test(path)) throw new TypeError('path must be a TD path');
   if (typeof par !== 'string' || !/^\w{1,64}$/.test(par)) throw new TypeError('par must be a parameter name');
   if (!(typeof value === 'boolean' || isFiniteNumber(value))) throw new TypeError('value must be a finite number or true/false');
-  if (input.confirm) return tdPicture.request({ v: 1, set: { path, par, value } }).then((r) => ({ ...r, path, par, value }));
+  if (input.confirm) return tdPicture.request({ v: 1, set: { path, par, value, ...expect } }).then((r) => ({ ...r, path, par, value }));
   return { status: tdPicture.command({ v: 1, set: { path, par, value } }) ? 'sent' : 'not-connected', path, par, value };
 }
 /**
@@ -930,13 +934,17 @@ function blenderUnbranch(input) {
 function blenderSet(input) {
   // confirm: true = a person's one-off edit, wait for the program's answer (EXT-ACK-01). Without it = the live
   // stream of a link (60/s fast path): just sent, never recorded as an edit.
-  exactKeys(input, Object.hasOwn(input ?? {}, 'confirm') ? ['path', 'par', 'value', 'confirm'] : ['path', 'par', 'value'], 'Blender value edit');
+  // expect (Q-01): the value the app last saw; the program refuses when it changed meanwhile. Only with confirm.
+  const keys = Object.hasOwn(input ?? {}, 'confirm') ? ['path', 'par', 'value', 'confirm', ...(Object.hasOwn(input, 'expect') ? ['expect'] : [])] : ['path', 'par', 'value'];
+  exactKeys(input, keys, 'Blender value edit');
   const { path, par, value } = input;
   if (Object.hasOwn(input, 'confirm') && input.confirm !== true) throw new TypeError('confirm must be true when given');
+  if (Object.hasOwn(input, 'expect') && !(typeof input.expect === 'boolean' || isFiniteNumber(input.expect))) throw new TypeError('expect must be a finite number or true/false');
+  const expect = Object.hasOwn(input, 'expect') ? { expect: input.expect } : {};
   if (typeof path !== 'string' || path.length > STRUCTURE_LIMITS.path || !TD_PATH.test(path)) throw new TypeError('path must be a structure path');
   if (typeof par !== 'string' || !/^\w{1,64}$/.test(par)) throw new TypeError('par must be a property name');
   if (!(typeof value === 'boolean' || isFiniteNumber(value))) throw new TypeError('value must be a finite number or true/false');
-  if (input.confirm) return blenderPicture.request({ v: 1, set: { path, par, value } }).then((r) => ({ ...r, path, par, value }));
+  if (input.confirm) return blenderPicture.request({ v: 1, set: { path, par, value, ...expect } }).then((r) => ({ ...r, path, par, value }));
   return { status: blenderPicture.command({ v: 1, set: { path, par, value } }) ? 'sent' : 'not-connected', path, par, value };
 }
 

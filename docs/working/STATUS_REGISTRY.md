@@ -1,0 +1,59 @@
+# 상태 등록부 (STATUS REGISTRY) — 결정 → 승인 → 구현 → 시험 등급 → 커밋
+
+품질 감사 Q-28·Q-19 대응(2026-11-05, Claude 작성). **같은 질문을 다시 하지 않고, 시험 등급을 부풀리지 않기 위한 한 장짜리 색인.**
+- 정본은 여전히 `DECISIONS_CURRENT.md`(결정 내용)·`DECISION_REQUESTS.md`(질문 원문)·`CURRENT_STATE.md`(무엇을 했나). 이 표는 그것들을 **잇는 색인**이며, 다를 때는 정본과 최신 사용자 말이 이긴다. 과거 기록은 지우지 않는다.
+- 새 결정·구현마다 이 표에 한 줄을 더하거나 고친다(마지막 확인일 갱신).
+
+## 시험 등급 (한 칸에는 가장 높은 등급만, 등급을 섞지 않음)
+| 등급 | 뜻 | 이것으로 주장할 수 있는 것 |
+|---|---|---|
+| `unit` | 순수 함수·모델 단위 시험 | 계산·검사 규칙이 맞음 |
+| `e2e-fake` | 앱 화면(Playwright) + 가짜 데스크톱 연결 | 사람이 조작하는 흐름과 표시 |
+| `fake-sdk` | 진짜 우리 TD/Blender/Max 스크립트를 가짜 SDK(가짜 td·bpy·max-api) 위에서 | 스크립트 논리 |
+| `loopback` | 위 + 진짜 데스크톱 서버·실제 TCP/UDP(같은 컴퓨터) | 통로·형식·답(ACK) |
+| `real-app` | 사용자 컴퓨터의 **진짜** TD/Blender/Max(버전·OS 기록) | 실제 프로그램에서 동작 |
+
+`real-app`이 아닌 것을 "TD에서 된다"고 말하지 않는다(감사 Q-09/Q-19).
+
+## 사용자 결정
+| ID | 사용자 상태 | 구현 상태 | 최고 시험 등급 | 브랜치 / 커밋 | 마지막 확인 |
+|---|---|---|---|---|---|
+| CHANGE-20261031-001 (추출 경계 D안·UI 착수·개발 절차) | APPROVED 10-31 | 문서 반영 | — | main | 11-05 |
+| MODEL-20261031-001 (모델 의미 5개) | APPROVED 11-01 | 구현(T03-1) | unit | main | 11-05 |
+| Issue #40 확정 결정 묶음 (CUT-01·CAP-01·BRANCH-01·MAP-01/02·pull 병합 등) | APPROVED 11-03 | 일부 구현(아래 행) · 나머지 NOT STARTED | — | — | 11-05 |
+| VISUAL-01 (결과 = 외부 프로그램 실제 결과) | APPROVED 11-03 | 진행 중 — TD·Blender 화면 받기 구현, MOCK 제거(A6) 대기 | real-app(TD 움직임 받기만, 11-03 사용자 확인) · 나머지 loopback | `claude/loop-b` a051e9a·28335da | 11-05 |
+| VISUAL-01-Q = A안 (+LIB-EXT) | APPROVED 11-04 | A2~A5 구현 · A6 대기(Windows TD 확인 뒤) | loopback | `claude/loop-b` 4b1b4de..3dd6760 | 11-05 |
+| TD-WRITE (안전장치 포함) | APPROVED 11-04 | 구현(우리 공간만·식 잠금·실행 취소) + 11-05 적용 확인·전제 조건 | loopback | `loop-b` 7e6e07d·c155056 · `loop-c` 98a0773·(이번 커밋) | 11-05 |
+| AUTO-PIC 유지 | APPROVED 11-04 | 구현 | loopback | `loop-b` | 11-05 |
+| MERGE (loop-b → main) | APPROVED 조건부: Windows 실제 확인 후 | NOT STARTED(확인 대기) | — | PR #43 | 11-05 |
+| COMBINE-01 (실제로 이어진 하나의 작업물) | USER_STATED 11-04 · ①② 진행 승인 | ①② 구현 | loopback | `loop-b` c5e441c·4ee770e | 11-05 |
+| E4-RESULT-Q = 2안 몰입 | APPROVED 11-04 | 구현 | e2e-fake | `loop-b` f88c3dc | 11-05 |
+| E4-LAYOUT-Q = 2안 구조 넓게 | APPROVED 11-04 | 구현 | e2e-fake | `loop-b` 777a23a | 11-05 |
+| REAL-AUDIO-01 (실제 소리 유지) | APPROVED 11-05 | 구현(Web Audio FM) | e2e-fake(소리 그래프 연결까지; 실제 귀로 듣기는 사용자) | `loop-c` e730207·eebff67 | 11-05 |
+| AUDIO-MIX-Q (여러 소리 audio-sum) | APPROVED 11-05 | 구현 | unit + e2e-fake | `loop-c` ba8b557 | 11-05 |
+| CI-AUTO-Q (자동 검사 실행) | **PROPOSED — 사용자 답 대기**(새 비용) | 손으로만 실행하는 워크플로까지 | — | `loop-c` 8af833f | 11-05 |
+| Laya 채택·설치 | **미승인**(후보일 뿐) | NOT STARTED | — | — | 11-05 |
+
+## Claude 임시 선택 (ASSUMPTION — 승인 아님, 바꿀 수 있음)
+| ID | 내용 | 바꿀 때 | 위치 |
+|---|---|---|---|
+| LINKS-DOC | 외부 잇기·합성을 `Project.links`(전용 Op 5개)로 | UCR-DESIGN-01(공통 실행 계약, 감사 Q-07) 승인 뒤 | `DECISIONS_CURRENT.md` |
+| 똑같이↔새롭게 뜻 | 최근 값을 새 순서로 다시 엮기 | 사용자 피드백 | `loop-b` 0dc571e |
+| Q-18 거부 목록 | 위험한 식 모양 거절(완전 격리 아님) | 근본 격리 설계 | `loop-c` bdf0fe3 |
+| 자동 저장 범위 | 한 컴퓨터·한 창, 버전 나무는 저장 안 함 | 사용자 피드백 | `app/src/app/recovery.ts` |
+
+## 품질 감사(PR #50) 항목 진행
+| 감사 ID | 상태 | 시험 등급 | 커밋 (`claude/loop-c`) |
+|---|---|---|---|
+| Q-01 EXT-ACK-01 + 전제 조건 | 구현 | loopback | 98a0773 · (이번 커밋) |
+| Q-02 EXT-UNDO-01 | 구현 | loopback + e2e-fake | 98a0773 |
+| Q-03 PROJECT-RECOVERY-01 | 구현 | unit + e2e-fake | 5558fd6 |
+| Q-04 포착 정확도 표시 | 구현 | unit + e2e-fake | 702532e |
+| Q-05 깨진 라이브러리 보관 | 구현(근본: DB·자산 저장소는 남음) | unit + e2e-fake | (이번 커밋) |
+| Q-06 결과에 반영 안 됨 표시 | 최소 수정(근본은 Q-07과 함께) | unit + e2e-fake | 2f13336 |
+| Q-17 CI | 손으로만(CI-AUTO-Q 대기) | — | 8af833f |
+| Q-18 외부 식 경계 | 최소(거부 목록) | loopback | bdf0fe3 |
+| Q-22 잇기 상태·재연결 | 구현 | e2e-fake | bdf0fe3 |
+| Q-28/Q-19 이 등록부 | 구현 | — | (이번 커밋) |
+| Q-29 상한 문서 | `LIMITS.md` | — | (이번 커밋) |
+| 그 밖(Q-07~Q-16, Q-20, Q-21, Q-23~Q-27, Q-30) | NOT STARTED 또는 설계·실제 앱 필요 | — | — |

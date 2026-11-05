@@ -14,7 +14,8 @@ const notConnected: Promise<ExternalResult> = Promise.resolve({ status: 'not-con
 function sendRaw(c: ExternalChange, forward: boolean): Promise<ExternalResult> {
   const x = window.creativeConnections
   if (c.kind === 'set') {
-    const edit = { path: c.path, par: c.par, value: forward ? c.after : c.before, confirm: true as const }
+    // Q-01 전제 조건: 하기·다시 하기는 바꾸기 전 값(before), 되돌리기는 우리가 넣은 값(after)이 지금 그대로일 때만
+    const edit = { path: c.path, par: c.par, value: forward ? c.after : c.before, confirm: true as const, expect: forward ? c.before : c.after }
     return (c.source === 'blender' ? x?.blenderSet?.(edit) : x?.tdSet?.(edit)) ?? notConnected
   }
   if (c.kind === 'plug' && c.source === 'blender') return (forward ? x?.blenderPlug?.({ id: c.id, target: c.target ?? '', root: c.root, ops: c.ops }) : x?.blenderUnplug?.({ id: c.id })) ?? notConnected

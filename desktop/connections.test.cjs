@@ -436,6 +436,9 @@ test('EXT-ACK-01: 한 번 바꾸기(confirm)는 TD 답을 기다림 — applied/
   const s=await program(7421);
   const edit={path:'/cw_probe/turn',par:'rotate',value:30};
   assert.throws(()=>adapters.tdSet({...edit,confirm:false}));
+  assert.throws(()=>adapters.tdSet({...edit,expect:1})); // expect는 confirm과 함께만
+  assert.throws(()=>adapters.tdSet({...edit,confirm:true,expect:'x'}));
+  await adapters.tdSet({...edit,confirm:true,expect:12});assert.equal(s.cmds.at(-1).set.expect,12); // Q-01 전제 조건이 TD까지 감
   assert.deepEqual(await adapters.tdSet({...edit,confirm:true}),{status:'applied',detail:'',...edit});
   s.answer='rejected';assert.deepEqual(await adapters.tdSet({...edit,confirm:true}),{status:'rejected',detail:'bad parameter',...edit});
   assert.equal(adapters.tdSet(edit).status,'sent'); // 잇기 값(빠른 길): 답을 기다리지 않음

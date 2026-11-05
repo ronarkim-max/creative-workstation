@@ -50,7 +50,7 @@ export interface CreativeConnections {
   onTdValues?(callback: (values: (number | null)[]) => void): () => void
   /** TD 값 하나 바꾸기(TD-WRITE): 스냅숏에 있는 OP의 일반 값만, 숫자·켜기/끄기만. 식은 TD가 거절. */
   /** confirm: true = 사람이 한 번 바꾸기(TD 답을 기다림, EXT-ACK-01). 없으면 잇기의 흐르는 값(보내고 끝). */
-  tdSet?(input: { path: string; par: string; value: number | boolean; confirm?: true }): Promise<ExternalResult>
+  tdSet?(input: { path: string; par: string; value: number | boolean; confirm?: true; expect?: number | boolean }): Promise<ExternalResult>
   /** 외부 조각 꽂기(A4): TD가 우리 /cw_plugged 안에만 다시 만들고 우리 out_picture만 그쪽으로. */
   tdPlug?(input: { id: string; root: string; ops: import('../loop/td-structure.ts').TdOp[] }): Promise<{ status: 'sent' | 'not-connected' }>
   /** 꽂은 것 빼기: out_picture 원래 입력으로, 우리 COMP만 지움(가장 나중 것만). */
@@ -60,7 +60,7 @@ export interface CreativeConnections {
   /** 그 복사본 지우기 */
   tdUnbranch?(input: { id: string }): Promise<ExternalResult>
   /** Blender 값 하나 바꾸기: 물체의 사용자 속성·모디파이어의 숫자/켜기·끄기만, 드라이버가 정하는 값·범위 밖은 Blender가 거절. */
-  blenderSet?(input: { path: string; par: string; value: number | boolean; confirm?: true }): Promise<ExternalResult>
+  blenderSet?(input: { path: string; par: string; value: number | boolean; confirm?: true; expect?: number | boolean }): Promise<ExternalResult>
   /** Blender 꽂기: 우리 CW_Plugged 컬렉션에 target의 모양을 같이 쓰는 새 물체 + 조각의 모디파이어 줄(원래 물체 불변). */
   blenderPlug?(input: { id: string; target: string; root: string; ops: import('../loop/td-structure.ts').TdOp[] }): Promise<{ status: 'sent' | 'not-connected' }>
   blenderUnplug?(input: { id: string }): Promise<ExternalResult>

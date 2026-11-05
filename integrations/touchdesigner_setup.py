@@ -345,6 +345,13 @@ def _apply_blender_picture(body):
     target.store("cw_frame", (width, height, body[4:]))
     target.cook(force=True)
 
+def _same(now, want):
+    if isinstance(want, bool):
+        return bool(now) == want
+    if isinstance(want, (int, float)) and isinstance(now, (int, float)) and math.isfinite(want):
+        return abs(float(now) - float(want)) <= 1e-6 * max(1.0, abs(float(want)))
+    return False
+
 def _apply_set(change):
     """App -> TD value edit (TD-WRITE, approved 2026-11-04). Only an operator from the latest snapshot, only an
     existing parameter in plain-value (constant) mode, only a matching value type. Expressions are never
@@ -357,6 +364,9 @@ def _apply_set(change):
     par = getattr(target.par, name, None) if target is not None else None
     if par is None or "constant" not in str(getattr(par, "mode", "")).lower():
         return "no such parameter, or it is not a plain value (expressions are never overwritten)"
+    # Q-01 precondition: "expect" = the value the app last saw. If someone changed it in TD meanwhile, do not overwrite.
+    if "expect" in change and not _same(par.eval(), change["expect"]):
+        return "changed in TouchDesigner since the app saw it (now " + repr(par.eval())[:40] + "); not overwritten"
     if isinstance(value, bool):
         par.val = value
     elif isinstance(value, (int, float)) and math.isfinite(value) and not isinstance(par.eval(), str):

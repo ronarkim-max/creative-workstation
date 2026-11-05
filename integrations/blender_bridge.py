@@ -247,6 +247,18 @@ def blender_snapshot(scene, index=None):
     return {'v': 1, 'root': root, 'ops': ops}
 
 
+class ChangedMeanwhile(Exception):
+    """Q-01 precondition: the value is not the one the app last saw (someone changed it in Blender meanwhile)."""
+
+
+def _same(now, want):
+    if isinstance(want, bool):
+        return bool(now) == want
+    if isinstance(want, (int, float)) and isinstance(now, (int, float)) and math.isfinite(want):
+        return abs(float(now) - float(want)) <= 1e-6 * max(1.0, abs(float(want)))
+    return False
+
+
 def apply_blender_set(change, index):
     """App -> Blender value edit (TD-WRITE approval applied to Blender, 2026-11-04): only a path from the latest
     snapshot, only an object's own number/true-false custom property or a modifier's number/true-false property,
@@ -255,6 +267,8 @@ def apply_blender_set(change, index):
     path, name, value = change.get('path'), change.get('par'), change.get('value')
     if path not in index or not isinstance(name, str) or not re.fullmatch(r'\w{1,64}', name):
         return False
+    expect = change.get('expect', None)
+    has_expect = 'expect' in change
     if not (isinstance(value, bool) or (isinstance(value, (int, float)) and math.isfinite(value))):
         return False
     where = index[path]
@@ -269,6 +283,8 @@ def apply_blender_set(change, index):
         current = obj[name]
         if isinstance(current, bool) != isinstance(value, bool) or not isinstance(current, (int, float, bool)):
             return False
+        if has_expect and not _same(current, expect):
+            raise ChangedMeanwhile(current)
         if isinstance(current, int) and not isinstance(current, bool):
             if float(value) != int(value):
                 return False
@@ -281,6 +297,8 @@ def apply_blender_set(change, index):
         return False
     if 'modifiers["%s"].%s' % (mod.name, name) in driven or (prop.type == 'BOOLEAN') != isinstance(value, bool):
         return False
+    if has_expect and not _same(getattr(mod, name), expect):
+        raise ChangedMeanwhile(getattr(mod, name))
     if prop.type == 'INT':
         if float(value) != int(value):
             return False
@@ -738,7 +756,11 @@ class PictureSender:
             return attempt('start-again removal', unbranch)
         if isinstance(command.get('set'), dict):
             def edit():
-                if apply_blender_set(command['set'], self.index):
+                try:
+                    done = apply_blender_set(command['set'], self.index)
+                except ChangedMeanwhile as changed:
+                    return (False, 'changed in Blender since the app saw it (now %r); not overwritten' % (changed.args[0],))
+                if done:
                     self.next_structure = 0.0  # show the new value in the app right away
                     return (True, '')
                 return (False, 'not a plain value of the latest snapshot, driven by a driver, wrong type or outside its hard range')
