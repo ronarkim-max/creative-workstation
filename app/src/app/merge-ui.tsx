@@ -1,12 +1,12 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import type { DocumentStore } from '../model/history.ts'
 import type { Version } from '../loop/branch.ts'
-import { mergeOps, mergePlan, type MergeItem } from '../loop/merge.ts'
+import { mergeOps, mergePlan, mergeTouches, type MergeItem } from '../loop/merge.ts'
 import { transaction } from './editing.ts'
 
-const KIND: Record<MergeItem['kind'], string> = { param: '값', 'node-add': '노드 더함', 'node-remove': '노드 뺌', 'edge-add': '연결 더함', 'edge-remove': '연결 뺌' }
+const KIND: Record<MergeItem['kind'], string> = { param: '값', 'node-add': '노드 더함', 'node-remove': '노드 뺌', 'edge-add': '연결 더함', 'edge-remove': '연결 뺌', rename: '이름', link: '외부' }
 const num = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(1) : v.toFixed(3))
-const nodesOf = (it: MergeItem) => (it.kind === 'param' || it.kind === 'node-add' || it.kind === 'node-remove' ? [it.nodeId] : [it.edge.source.nodeId, it.edge.target.nodeId])
+const nodesOf = mergeTouches
 
 /**
  * pull 병합 화면: 버전의 바뀐 것을 원래 작품으로. 자동(버전에서만 바뀜)은 체크된 채, 충돌(둘 다 바뀜)은 나란히 놓고 고름(기본 원래 유지).
@@ -35,7 +35,7 @@ export function MergePanel({ version, original, onClose, onDone }: { version: Ve
     <p className="muted">갈라질 때 · 지금 원래 · 지금 버전을 비교했어요. 버전에서만 바뀐 것 {items.length - conflicts}개는 골라져 있고, 둘 다 바뀐 충돌 {conflicts}개는 원래를 그대로 두는 게 기본이에요.</p>
     {items.length === 0 ? <p>합칠 것이 없어요. 버전에서 바꾼 것이 이미 원래에도 같거나, 아직 바꾼 게 없어요.</p> : <ul className="merge-items">
       {items.map((it) => {
-        const on = take.has(it.key), blocked = it.kind === 'node-add' && it.conflict, guarded = nodesOf(it).some((id) => protect.includes(id))
+        const on = take.has(it.key), blocked = (it.kind === 'node-add' || (it.kind === 'link' && it.op.type === 'link.route.add')) && it.conflict, guarded = nodesOf(it).some((id) => protect.includes(id))
         return <li key={it.key} data-conflict={it.conflict || undefined} data-guarded={guarded || undefined}>
           {it.conflict && !blocked ? <fieldset aria-label={`충돌: ${it.label}`}>
             <legend>충돌 · {KIND[it.kind]} · {it.label}</legend>

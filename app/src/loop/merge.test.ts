@@ -70,3 +70,47 @@ describe('pull 병합(3-way)', () => {
     expect(!r.ok && r.message).toContain('합칠 것이 없어요')
   })
 })
+
+describe('Q-11 이름·외부 잇기도 합친다(말없이 빠지지 않음)', () => {
+  const route = (id: string, outMax = 2) => ({ id, from: { path: '/cw_signals/out', chan: 'wind' }, to: { path: '/objects/Cube', par: 'scale', label: 'Cube 크기' }, inMin: 0, inMax: 1, outMin: 0, outMax, round: false, on: true })
+  it('버전에서 더한 잇기·바꾼 잇기·이름·합성·Blender→TD를 가져오고, 둘 다 바꾼 것은 충돌(기본 원래 유지)', () => {
+    const base = createSeedProject()
+    expect(createDocumentStore(base).dispatch(tx([{ type: 'link.route.add', args: { route: route('keep') } }])).ok).toBe(true)
+    const b = createDocumentStore(structuredClone(base)); b.dispatch(tx([{ type: 'link.route.add', args: { route: route('keep') } }]))
+    const B = D(b)
+    const ours = createDocumentStore(structuredClone(B)), theirs = createDocumentStore(structuredClone(B))
+    expect(theirs.dispatch(tx([
+      { type: 'link.route.add', args: { route: route('new') } },
+      { type: 'link.route.update', args: { routeId: 'keep', changes: { outMax: 5, on: false } } },
+      { type: 'node.rename', args: { nodeId: 'node-mapper', label: '바람 세기' } },
+      { type: 'link.blenderToTd.set', args: { on: false } },
+    ])).ok).toBe(true)
+    expect(ours.dispatch(tx([{ type: 'link.route.update', args: { routeId: 'keep', changes: { outMax: 3 } } }])).ok).toBe(true)
+    const items = mergePlan(B, D(ours), D(theirs))
+    expect(items.map((i) => `${i.kind}:${i.label}:${i.conflict}`).sort()).toEqual([
+      'link:Blender 화면 → TD 끄기:false', 'link:잇기 더함 · TD wind → Cube 크기:false', 'link:잇기 바꿈 · TD wind → Cube 크기 (on, outMax):true', 'rename:Mapper → 바람 세기:false',
+    ].sort())
+    const r = mergeOps(ours.getCommittedState(), D(theirs), items, new Set(items.filter((i) => !i.conflict).map((i) => i.key)), new Set())
+    expect(r.ok).toBe(true); if (!r.ok) return
+    expect(ours.dispatch(tx(r.ops)).ok).toBe(true)
+    const doc = D(ours)
+    expect(doc.composition.nodes['node-mapper']!.label).toBe('바람 세기')
+    expect(doc.links!.routes.map((x) => [x.id, x.outMax, x.on])).toEqual([['keep', 3, true], ['new', 2, true]]) // 충돌은 원래 유지
+    expect(doc.links!.blenderToTd).toBe(false)
+    // 충돌을 "버전 것으로" 고르면 그 잇기의 바뀐 값만
+    const ours2 = createDocumentStore(structuredClone(B)); ours2.dispatch(tx([{ type: 'link.route.update', args: { routeId: 'keep', changes: { outMax: 3 } } }]))
+    const all = mergeOps(ours2.getCommittedState(), D(theirs), items, new Set(items.map((i) => i.key)), new Set())
+    expect(all.ok).toBe(true); if (!all.ok) return
+    ours2.dispatch(tx(all.ops))
+    expect(D(ours2).links!.routes.find((x) => x.id === 'keep')).toMatchObject({ outMax: 5, on: false })
+  })
+  it('버전에서 지운 잇기는 빼기, 원래에서 그 잇기를 바꿨으면 충돌', () => {
+    const s = createDocumentStore(createSeedProject()); s.dispatch(tx([{ type: 'link.route.add', args: { route: route('gone') } }]))
+    const B = D(s)
+    const ours = createDocumentStore(structuredClone(B)), theirs = createDocumentStore(structuredClone(B))
+    theirs.dispatch(tx([{ type: 'link.route.remove', args: { routeId: 'gone' } }]))
+    expect(mergePlan(B, D(ours), D(theirs)).map((i) => `${i.label}:${i.conflict}`)).toEqual(['잇기 뺌 · TD wind → Cube 크기:false'])
+    ours.dispatch(tx([{ type: 'link.route.update', args: { routeId: 'gone', changes: { round: true } } }]))
+    expect(mergePlan(B, D(ours), D(theirs)).map((i) => i.conflict)).toEqual([true])
+  })
+})

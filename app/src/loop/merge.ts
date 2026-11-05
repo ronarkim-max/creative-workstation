@@ -9,7 +9,9 @@
  */
 import { executeTransaction, type Op } from '../model/commands.ts'
 import type { CommandState } from '../model/commands.ts'
-import type { Edge, GraphNode, Project } from '../model/types.ts'
+import type { Edge, GraphNode, LinkRoute, Project } from '../model/types.ts'
+import { linksOf } from '../model/links.ts'
+import type { RouteChanges } from '../model/commands.ts'
 
 export type MergeItem =
   | { kind: 'param'; key: string; nodeId: string; paramId: string; label: string; base: number; ours: number; theirs: number; conflict: boolean }
@@ -17,6 +19,9 @@ export type MergeItem =
   | { kind: 'node-remove'; key: string; nodeId: string; label: string; conflict: boolean; note?: string }
   | { kind: 'edge-add'; key: string; edge: Edge; label: string; conflict: boolean; note?: string }
   | { kind: 'edge-remove'; key: string; edge: Edge; label: string; conflict: boolean; note?: string }
+  // Q-11: 이름과 외부 잇기·합성도 가져온다(전에는 말없이 빠졌음)
+  | { kind: 'rename'; key: string; nodeId: string; label: string; from: string; to: string; conflict: boolean; note?: string }
+  | { kind: 'link'; key: string; op: Op; label: string; conflict: boolean; note?: string }
 
 const sameEnds = (a: Edge, b: Edge) => a.source.nodeId === b.source.nodeId && a.source.portId === b.source.portId && a.target.nodeId === b.target.nodeId && a.target.portId === b.target.portId
 const edgeText = (p: Project, e: Edge) => `${p.composition.nodes[e.source.nodeId]?.label ?? e.source.nodeId}.${e.source.portId} → ${p.composition.nodes[e.target.nodeId]?.label ?? e.target.nodeId}.${e.target.portId}`
@@ -62,18 +67,65 @@ export function mergePlan(base: Project, ours: Project, theirs: Project): MergeI
     if (!o || !sameEnds(o, e)) continue // 원래에서 이미 없어짐
     out.push({ kind: 'edge-remove', key: `e-:${id}`, edge: e, label: edgeText(base, e), conflict: false })
   }
+  // 이름: 세 작품 모두에 있는 노드
+  for (const id of T.nodeOrder) {
+    const t = T.nodes[id]!, b = B.nodes[id], o = O.nodes[id]
+    if (!b || !o || t.label === b.label || o.label === t.label) continue
+    const clash = o.label !== b.label
+    out.push({ kind: 'rename', key: `r:${id}`, nodeId: id, label: `${b.label} → ${t.label}`, from: o.label, to: t.label, conflict: clash, note: clash ? `원래에서도 이름을 "${o.label}"(으)로 바꿨어요` : undefined })
+  }
+  out.push(...linkItems(base, ours, theirs))
+  return out
+}
+
+const ROUTE_FIELDS = ['on', 'round', 'inMin', 'inMax', 'outMin', 'outMax', 'curve', 'smooth', 'novelty'] as const
+const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+const routeText = (r: LinkRoute) => `TD ${r.from.chan} → ${r.to.label}`
+
+/** 외부 잇기(TD → Blender)·화면 합성·Blender 화면 → TD의 3-way 비교 */
+function linkItems(base: Project, ours: Project, theirs: Project): MergeItem[] {
+  const B = linksOf(base), O = linksOf(ours), T = linksOf(theirs)
+  const out: MergeItem[] = []
+  const byId = (l: typeof B) => new Map(l.routes.map((r) => [r.id, r]))
+  const b = byId(B), o = byId(O), t = byId(T)
+  for (const [id, r] of t) {
+    const rb = b.get(id), ro = o.get(id)
+    if (!rb) {
+      if (ro) { if (!same(ro, r)) out.push({ kind: 'link', key: `l+:${id}`, op: { type: 'link.route.add', args: { route: structuredClone(r) } }, label: `잇기 더함 · ${routeText(r)}`, conflict: true, note: '원래에도 같은 ID의 잇기가 새로 생겼어요(가져오지 않음)' }); continue }
+      out.push({ kind: 'link', key: `l+:${id}`, op: { type: 'link.route.add', args: { route: structuredClone(r) } }, label: `잇기 더함 · ${routeText(r)}`, conflict: false })
+      continue
+    }
+    if (!ro) continue // 원래에서 이미 지움(원래 쪽 변경 그대로)
+    const changed = ROUTE_FIELDS.filter((f) => !same(rb[f], r[f]))
+    const pending = changed.filter((f) => !same(ro[f], r[f]))
+    if (!pending.length) continue
+    const changes: RouteChanges = {}
+    for (const f of pending) (changes as Record<string, unknown>)[f] = structuredClone(r[f])
+    const clash = pending.some((f) => !same(ro[f], rb[f]))
+    out.push({ kind: 'link', key: `l~:${id}`, op: { type: 'link.route.update', args: { routeId: id, changes } }, label: `잇기 바꿈 · ${routeText(r)} (${pending.join(', ')})`, conflict: clash, note: clash ? '원래에서도 이 잇기를 바꿨어요' : undefined })
+  }
+  for (const [id, rb] of b) {
+    if (t.has(id)) continue
+    const ro = o.get(id)
+    if (!ro) continue
+    const clash = !same(ro, rb)
+    out.push({ kind: 'link', key: `l-:${id}`, op: { type: 'link.route.remove', args: { routeId: id } }, label: `잇기 뺌 · ${routeText(rb)}`, conflict: clash, note: clash ? '원래에서 이 잇기를 바꿨어요' : undefined })
+  }
+  if (!same(B.mix, T.mix) && !same(O.mix, T.mix)) out.push({ kind: 'link', key: 'l:mix', op: { type: 'link.mix.set', args: { mix: structuredClone(T.mix) } }, label: '화면 합성 방식', conflict: !same(O.mix, B.mix), note: !same(O.mix, B.mix) ? '원래에서도 바꿨어요' : undefined })
+  if (B.blenderToTd !== T.blenderToTd && O.blenderToTd !== T.blenderToTd) out.push({ kind: 'link', key: 'l:b2td', op: { type: 'link.blenderToTd.set', args: { on: T.blenderToTd } }, label: `Blender 화면 → TD ${T.blenderToTd ? '켜기' : '끄기'}`, conflict: O.blenderToTd !== B.blenderToTd })
   return out
 }
 
 const touches = (it: MergeItem): string[] =>
-  it.kind === 'param' || it.kind === 'node-add' || it.kind === 'node-remove' ? [it.nodeId] : [it.edge.source.nodeId, it.edge.target.nodeId]
+  it.kind === 'param' || it.kind === 'node-add' || it.kind === 'node-remove' || it.kind === 'rename' ? [it.nodeId] : it.kind === 'link' ? [] : [it.edge.source.nodeId, it.edge.target.nodeId]
+export const mergeTouches = touches
 
 /**
  * 고른 항목(take)을 지금 원래 작품(ours)에 넣는 작업 목록. 보호한 노드(protect)에 닿는 것은 뺀다.
  * 충돌 항목은 take에 있을 때만(사람이 "버전 것으로"를 고른 것). 원래 작품에 먼저 넣어 보고 안 되면 이유를 돌려준다.
  */
 export function mergeOps(ours: CommandState, theirs: Project, items: readonly MergeItem[], take: ReadonlySet<string>, protect: ReadonlySet<string>): { ok: true; ops: Op[]; skipped: number } | { ok: false; message: string } {
-  const pick = items.filter((it) => take.has(it.key) && !(it.kind === 'node-add' && it.conflict) && !touches(it).some((id) => protect.has(id)))
+  const pick = items.filter((it) => take.has(it.key) && !((it.kind === 'node-add' || (it.kind === 'link' && it.op.type === 'link.route.add')) && it.conflict) && !touches(it).some((id) => protect.has(id)))
   const skipped = items.filter((it) => take.has(it.key)).length - pick.length
   const removing = new Set(pick.flatMap((it) => (it.kind === 'node-remove' ? [it.nodeId] : [])))
   const adding = new Set(pick.flatMap((it) => (it.kind === 'node-add' ? [it.nodeId] : [])))
@@ -88,6 +140,9 @@ export function mergeOps(ours: CommandState, theirs: Project, items: readonly Me
   for (const it of pick) if (it.kind === 'node-add') ops.push({ type: 'node.add', args: { node: structuredClone(theirs.composition.nodes[it.nodeId]!), position: structuredClone(theirs.layout.nodes[it.nodeId] ?? { x: 0, y: 0 }) } })
   for (const it of pick) if (it.kind === 'edge-add') ops.push({ type: 'edge.connect', args: { edge: structuredClone(it.edge) } })
   for (const it of pick) if (it.kind === 'param') ops.push({ type: 'param.set', args: { nodeId: it.nodeId, paramId: it.paramId, base: it.theirs } })
+  for (const it of pick) if (it.kind === 'rename' && !removing.has(it.nodeId)) ops.push({ type: 'node.rename', args: { nodeId: it.nodeId, label: it.to } })
+  for (const it of pick) if (it.kind === 'link' && it.op.type === 'link.route.remove') ops.push(structuredClone(it.op))
+  for (const it of pick) if (it.kind === 'link' && it.op.type !== 'link.route.remove') ops.push(structuredClone(it.op))
   if (!ops.length) return { ok: false, message: '합칠 것이 없어요(모두 빼거나 보호했어요).' }
   const dry = executeTransaction(ours, { id: 'merge-check', label: 'check', origin: 'user', ops })
   if (!dry.ok) return { ok: false, message: `원래 작품에 넣어 보니 안 돼요: ${dry.error.message}` }
