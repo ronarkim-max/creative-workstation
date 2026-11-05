@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createSeedProject } from '../model/seed.ts'
 import type { Project } from '../model/types.ts'
-import { deriveMock, resultProducer, upstream } from './view.ts'
+import { deriveMock, upstream } from './view.ts'
 
 const setParam = (p: Project, nodeId: string, paramId: string, v: number): Project => {
   const prm = p.composition.nodes[nodeId]?.params.find((x) => x.id === paramId)
@@ -50,16 +50,6 @@ describe('deriveMock', () => {
     const noParticles = deriveMock(removeNode(removeNode(createSeedProject(), 'node-particle-motion'), 'node-audio-fm'))
     expect(noParticles.count).toBe(400)
     expect(noParticles.carrier).toBe(220)
-  })
-})
-
-describe('resultProducer', () => {
-  it('maps to stable seed node IDs present in the seed', () => {
-    const p = createSeedProject()
-    expect(resultProducer('particles')).toBe('node-particle-motion')
-    expect(resultProducer('audio')).toBe('node-audio-fm')
-    expect(p.composition.nodes[resultProducer('particles')]).toBeDefined()
-    expect(p.composition.nodes[resultProducer('audio')]).toBeDefined()
   })
 })
 

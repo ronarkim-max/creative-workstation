@@ -36,36 +36,8 @@ const num = (p: Project, id: string, param: string, fallback: number) => {
 }
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
-/** 소리 노드가 결과(output 종류) 노드의 audio 도메인 입력으로 바로 이어져 있는가. */
-export function fmReachesResult(p: Project): boolean {
-  const { nodes, edges } = p.composition
-  return Object.values(edges).some((e) => {
-    if (e.source.nodeId !== FM_NODE) return false
-    const t = nodes[e.target.nodeId]
-    return t?.kind === 'output' && t.ports.some((port) => port.id === e.target.portId && port.domain === 'audio')
-  })
-}
-
-/**
- * @param control Mapper가 내는 조절 값(0..1, deriveMock의 amount와 같음)
- * @param wind 지금 바람(0..~1.35)
- * @param plug 소리에 꽂은 움직임 배율(없으면 1)
- */
-export function fmSettings(p: Project, control: number, wind: number, plug: number): FmSettings {
-  const carrier = clamp(num(p, FM_NODE, 'carrier', 220), 20, 2000)
-  const ratio = clamp(num(p, FM_NODE, 'ratio', 1), 0.01, 16)
-  const modFreq = carrier * ratio
-  const base = clamp(num(p, FM_NODE, 'index', 2.5), 0, 10)
-  const mod = clamp(control, 0, 1) * clamp(Number.isFinite(wind) ? wind : 0, 0, 2)
-  const index = clamp(base * mod * clamp(Number.isFinite(plug) ? plug : 1, 0, 16), 0, MAX_INDEX)
-  const depth = Math.min(MAX_DEPTH_HZ, index * modFreq)
-  const out = { carrier, ratio, modFreq, index, depth }
-  if (!p.composition.nodes[FM_NODE]) return { active: false, reason: '작품에 소리 노드가 없어요', ...out }
-  if (!fmReachesResult(p)) return { active: false, reason: '소리 노드가 결과(Result)의 소리 입력에 이어져 있지 않아요', ...out }
-  return { active: true, ...out }
-}
-
 export const MAX_VOICES = 8
+
 /** FM 소리 노드인가: 소리 종류이고 Carrier·FM Index 값이 있다(붙이거나 복제한 것도). */
 export const isFmNode = (n: { kind: string; params: { id: string }[] } | undefined) =>
   !!n && n.kind === 'audio' && n.params.some((x) => x.id === 'carrier') && n.params.some((x) => x.id === 'index')

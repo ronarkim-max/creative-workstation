@@ -27,6 +27,11 @@ const num = (p: Project, id: string, param: string, fallback: number) => {
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 const hasParam = (p: Project, id: string, param: string) => !!p.composition.nodes[id]?.params.some((x) => x.id === param)
 
+/** Mapper 세기(입력에 곱하는 값): clamp(Amount + Offset, 0, 1) × (1 − 0.5 × Smoothing). MOCK 그림(view.ts deriveMock)도 이것을 쓴다 — 한 곳. */
+export function mapperGain(p: Project, id: NodeId): number {
+  return clamp(num(p, id, 'amount', 0) + num(p, id, 'offset', 0), 0, 1) * (1 - 0.5 * clamp(num(p, id, 'smoothing', 0), 0, 1))
+}
+
 /** 이 노드를 조절 신호로 계산할 수 있는가(못 하면 이유). */
 export function controlSupport(p: Project, id: NodeId): ControlSupport {
   const n = p.composition.nodes[id]
@@ -75,8 +80,7 @@ export function controlAt(p: Project, nodeId: NodeId, portId: string, t: number)
     }
     const input = inp(id, 'in', n.kind === 'delay' ? at - (n.delay?.amount ?? 0) * CONTROL_TICK_S : at, depth + 1)
     if (n.kind === 'delay') return input
-    const gain = clamp(num(p, id, 'amount', 0) + num(p, id, 'offset', 0), 0, 1) * (1 - 0.5 * clamp(num(p, id, 'smoothing', 0), 0, 1))
-    return input * gain
+    return input * mapperGain(p, id)
   }
   const inp = (id: NodeId, port: string, at: number, depth: number): number => {
     if (at < 0) return 0 // 시작 전
