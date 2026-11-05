@@ -33,6 +33,7 @@ export interface CreativeConnections {
   /** JPEG 한 장(가장 최근 것만)이 올 때마다 부른다. */
   onTdFrame?(callback: (jpeg: Uint8Array) => void): () => void
   onTdPictureState?(callback: (state: 'connected' | 'waiting') => void): () => void
+  onBlenderPictureState?(callback: (state: 'connected' | 'waiting') => void): () => void
   /** Blender 3D 뷰가 실제로 그린 화면(압축 없는 RGBA, 아래 줄부터, 가장 최근 것만). */
   startBlenderPicture?(): Promise<{ status: 'listening' | 'already-listening'; port: number }>
   stopBlenderPicture?(): Promise<{ status: 'stopped' | 'not-listening' }>

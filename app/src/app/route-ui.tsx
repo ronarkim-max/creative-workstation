@@ -7,8 +7,15 @@ import { structureStores, type TdOp } from '../loop/td-structure.ts'
 import { routeLiveStore } from './route-runner.ts'
 
 const fmt = (v: number | null | undefined) => (v === null || v === undefined ? '—' : Math.abs(v) >= 100 ? v.toFixed(1) : v.toFixed(3))
-const STATUS = { waiting: '값 기다리는 중', sending: '보내는 중', 'not-connected': 'Blender 연결 안 됨', refused: '보내지 못함' } as const
+const STATUS = { waiting: '값 기다리는 중', sending: '보내는 중(적용 확인 전)', seen: 'Blender 구조에 보임', 'not-connected': 'Blender 연결 안 됨', refused: '보내지 못함' } as const
 
+/** Q-22: 보낸 것과 Blender에서 실제로 보인 것을 나눠 말함(구조는 1초에 한 번이라 3초 안이면 "보임"). */
+function liveText(l: ReturnType<typeof routeLiveStore.get>): string {
+  if (!l) return STATUS.waiting
+  const recent = l.seenAt !== undefined && Date.now() - l.seenAt < 3000
+  if (l.status === 'sending' && recent) return '보내는 중 · Blender 구조에 보임'
+  return STATUS[l.status]
+}
 /** Blender에서 받을 수 있는 값: 물체·모디파이어의 일반(constant) 숫자 값. 드라이버 값·벡터·글자는 Blender가 거절하므로 뺀다. */
 function blenderTargets() {
   const s = structureStores.blender.get()
@@ -89,7 +96,7 @@ export function RoutePanel({ op }: { op: TdOp }) {
         const title = isGroup ? `묶음 ${list.length}개` : head.to.label
         return <li key={key} data-on={on} data-group={isGroup || undefined} aria-label={isGroup ? `${op.name}.${head.from.chan} 묶음` : undefined}>
           {list.map((x) => { const l = routeLiveStore.get(x.id); return <span key={x.id} className="td-route-flow">{op.name}.{x.from.chan} <b>{fmt(l?.input)}</b> → {x.to.label} <b>{fmt(l?.output)}</b></span> })}
-          <small className="muted">{on ? STATUS[routeLiveStore.get(head.id)?.status ?? 'waiting'] : '꺼짐'} · {head.inMin}~{head.inMax}{isGroup ? ` → ${list.length}개 값` : ` → ${head.outMin}~${head.outMax}`}{!isGroup && head.round ? ' · 정수' : ''}</small>
+          <small className="muted">{on ? liveText(routeLiveStore.get(head.id)) : '꺼짐'} · {head.inMin}~{head.inMax}{isGroup ? ` → ${list.length}개 값` : ` → ${head.outMin}~${head.outMax}`}{!isGroup && head.round ? ' · 정수' : ''}</small>
           <button aria-pressed={on} onClick={() => forAll(list, { on: !on }, `잇기 ${on ? '끄기' : '켜기'}: ${title}`)}>{on ? '끄기' : '켜기'}</button>
           <button onClick={() => forAll(list, null, `잇기 지우기: ${title}`)}>지우기</button>
           <button aria-expanded={open === key} onClick={() => setOpen(open === key ? null : key)}>{open === key ? '접기' : '펼치기'}</button>

@@ -1010,8 +1010,14 @@ test('A4 꽂기: 라이브러리의 TD 조각을 꽂으면 그 실제 구조를 
   await drawer.getByRole('button', { name: 'amount (constantCHOP) TouchDesigner에 꽂기' }).click()
   await expect(page.getByRole('status').filter({ hasText: '그림(TOP)으로 끝나는 조각만' })).toBeVisible()
   expect(await calls()).toEqual([])
-  // 그림 조각 꽂기: 실제 구조(식 포함)를 그대로 보낸다
+  // 그림 조각 꽂기: 실제 구조(식 포함)를 그대로 보낸다 — Q-18: 식이 있으면 TD에서 실행될 식을 먼저 보여 주고 확인
   await drawer.getByRole('button', { name: 'turn (transformTOP) TouchDesigner에 꽂기' }).click()
+  const ask = page.getByRole('alertdialog', { name: 'TD에서 실행될 식 확인' })
+  await expect(ask).toContainText("turn.rotate = op('spin')[0] * 36")
+  await ask.getByRole('button', { name: '꽂지 않기' }).click()
+  expect(await calls()).toEqual([]) // 확인 전에는 보내지 않음
+  await drawer.getByRole('button', { name: 'turn (transformTOP) TouchDesigner에 꽂기' }).click()
+  await ask.getByRole('button', { name: '확인했어요 · 꽂기' }).click()
   await expect(page.getByRole('status').filter({ hasText: '끼웠어요' })).toBeVisible()
   await expect.poll(calls).toHaveLength(1)
   const [kind, sent] = (await calls())[0]
@@ -1212,6 +1218,7 @@ test('COMBINE-01 ② TD 값 → Blender: CHOP 채널을 Blender 값에 이으면
       tdWatch: (x: unknown) => { w.__watch.push(x); return Promise.resolve({ status: 'sent', count: 0 }) },
       onTdValues: (cb: (v: unknown) => void) => { w.__v = cb; return () => undefined },
       blenderSet: (x: unknown) => { w.__sets.push(x); return Promise.resolve({ status: 'sent' }) },
+      onBlenderPictureState: (cb: (s: string) => void) => { (w as unknown as { __bstate: (s: string) => void }).__bstate = cb; return () => undefined },
     })
   })
   await page.goto('/?start=example')
@@ -1243,6 +1250,19 @@ test('COMBINE-01 ② TD 값 → Blender: CHOP 채널을 Blender 값에 이으면
   await expect.poll(async () => (await g()).__sets).toEqual([{ path: '/Cube/Wave', par: 'height', value: 0.5 }, { path: '/Cube/Wave', par: 'height', value: 1.5 }])
   const list = panel.getByRole('list', { name: 'level에서 나가는 잇기' })
   await expect(list).toContainText('level.chan1 0.750 → Wave · Height 1.500')
+  // Q-22: 보낸 것 ≠ 적용된 것 — Blender 실제 구조에 그 값이 보여야 "보임"
+  await expect(list).toContainText('보내는 중(적용 확인 전)')
+  const blenderAt = (h: number) => page.evaluate((h) => (globalThis as unknown as { __bs: (s: unknown) => void }).__bs({ v: 1, root: '/Scene', ops: [
+    { path: '/Cube', name: 'Cube', type: 'MESH', family: 'OBJ', x: 0, y: 0, inputs: [], refs: [], pars: [] },
+    { path: '/Cube/Wave', name: 'Wave', type: 'WAVE', family: 'MOD', x: 220, y: 0, inputs: ['/Cube'], refs: [], pars: [{ name: 'height', label: 'Height', value: h, mode: 'constant' }, { name: 'speed', label: 'Speed', value: 0.25, mode: 'expression', expr: 'var' }] },
+    { path: '/Cube/Sub', name: 'Sub', type: 'SUBSURF', family: 'MOD', x: 440, y: 0, inputs: ['/Cube/Wave'], refs: [], pars: [{ name: 'levels', label: 'Levels', value: 2, mode: 'constant' }] },
+    { path: '/Scene', name: 'Scene', type: 'SCENE', family: 'COMP', x: 660, y: 0, inputs: ['/Cube/Sub'], refs: [], pars: [] }] }), h)
+  await blenderAt(1.2); await expect(list).toContainText('보내는 중(적용 확인 전)') // 다른 값이면 "보임" 아님
+  await blenderAt(1.5); await expect(list).toContainText('Blender 구조에 보임')
+  // Q-22: Blender가 다시 이어지면 같은 값도 다시 보냄(새 Blender가 값을 놓치지 않게)
+  await page.evaluate(() => (globalThis as unknown as { __bstate: (s: string) => void }).__bstate('connected'))
+  await send([0.75])
+  await expect.poll(async () => (await g()).__sets).toHaveLength(3)
   await page.screenshot({ path: 'test-results/combine-route.png' })
   // 정수 값(단계 수)은 반올림
   await target.selectOption({ label: 'Sub · Levels (2.000)' })

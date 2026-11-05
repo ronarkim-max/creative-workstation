@@ -34,6 +34,7 @@ import type { PanelId } from './dock-model.ts'
 import { TraceRecorder } from '../loop/trace.ts'
 import { CAPTURE_LENGTHS, autoName, downsample, measureTraits, recordFrames, recordFromWindow, type CaptureLength } from '../loop/capture.ts'
 import type { LibraryItem } from '../loop/library.ts'
+import type { ExternalItem } from '../loop/external-fragment.ts'
 import { LIBRARY_DRAG_TYPE, LibraryDrawer, PlugPanel, StartCard, Toast } from './loop-ui.tsx'
 import { PARTS, randomProject, recommend, type Part } from '../loop/start.ts'
 import { createSeedProject as exampleProject } from '../model/seed.ts'
@@ -324,6 +325,16 @@ function WorkspaceApp() {
       notify(`잡은 순간의 장면을 붙였어요 · 노드 ${plan.ids.length}개(결과 출력은 지금 작품 것 하나) · 결과에 이으려면 구조에서 연결하세요 (Ctrl+Z로 되돌리기)`)
     } catch (e) { setError(e instanceof Error ? e.message : '붙일 수 없어요.') }
   }
+  /**
+   * Q-18: 외부 조각을 꽂으면 그 안의 식이 TD에서 실행된다(Python 식). 라이브러리는 이 컴퓨터 저장소에서 읽은 것이라
+   * 식이 들어 있으면 먼저 그 식을 보여 주고 사람이 확인한 뒤에만 보낸다(데스크톱도 위험한 모양은 따로 거절).
+   */
+  const [plugAsk, setPlugAsk] = useState<{ item: ExternalItem; target?: string; exprs: string[] } | null>(null)
+  const askPlugExternal = (item: ExternalItem, target?: string) => {
+    const exprs = item.source === 'td' ? item.ops.flatMap((o) => o.pars.filter((p) => p.mode === 'expression' && p.expr).map((p) => `${o.name}.${p.name} = ${p.expr}`)) : []
+    if (!exprs.length) { void plugExternal(item, target).then((m) => notify(m)); return }
+    setPlugAsk({ item, target, exprs })
+  }
   /** 여러 방식 미리보기: 고르기 전에는 작품을 바꾸지 않는다. */
   const [previewItem, setPreviewItem] = useState<LibraryItem | null>(null)
   const plugVariant = (item: LibraryItem, v: PreviewVariant) => { setPreviewItem(null); plug(item, v, ` (${v.label})`) }
@@ -357,6 +368,14 @@ function WorkspaceApp() {
     <span role="status" className="mock-badge" data-external={tdShowing ? 'true' : undefined}>{mixing ? `${PICTURE_NAMES[mix.top === 'td' ? 'blender' : 'td']} + ${PICTURE_NAMES[mix.top]} 겹친 실제 화면` : frontPicture ? `${PICTURE_NAMES[frontPicture]} 실제 화면` : 'MOCK 미리보기'} · {window.creativeConnections ? '로컬 AI·외부 연결 사용 가능' : '브라우저 조작 시험'}</span><div className="toolbar-actions">{started && <><button disabled={!canUndoAny || !!snapshot.gesture} onClick={undo} title={undoBusy ? '외부 프로그램의 답을 기다리는 중' : unified.undoLabel(store)} aria-busy={undoBusy || undefined}>{undoBusy ? '확인 중…' : '실행 취소'}</button><button disabled={!canRedoAny || !!snapshot.gesture} onClick={redo}>다시 실행</button><button onClick={saveFile} disabled={!!snapshot.gesture} title={safety.dirty ? '저장하지 않은 변경이 있어요' : undefined}>{safety.dirty ? '저장 •' : '저장'}</button></>}{safety.hasPrevious && <button onClick={safety.restorePrevious} title="다른 작품으로 바꾸기 직전의 작업(이 컴퓨터에 남겨 둔 것)을 다시 열어요">직전 작업</button>}<label className="file-control">열기<input type="file" accept=".json,application/json" aria-label="작품 파일 열기" onChange={e => { void load(e.target.files?.[0]); e.target.value = '' }} /></label></div></header>
     {started && <div className="workspace-viewbar"><nav aria-label="보기 방식">{([['result', '결과'], ['structure', '구조'], ['split', '나란히']] as const).map(([value, label]) => <button key={value} aria-pressed={view === value} onClick={() => setView(value)}>{label}</button>)}</nav><button aria-label="패널 배치 초기화" title="패널 배치 초기화" onClick={() => window.dispatchEvent(new Event('cw-reset-panels'))}><PanelIcon kind="reset" /></button><span className="muted">Alt+1/2/3 보기 · 보기 영역에서 Tab 전환 · Undo는 작품만 복원</span></div>}
     {safety.dialog}{safety.prompt}
+    {plugAsk && <div className="safety-dialog" role="alertdialog" aria-label="TD에서 실행될 식 확인">
+      <p><strong>{plugAsk.item.name} 꽂기 전에</strong> · 이 조각에는 TouchDesigner에서 <strong>실행되는 식 {plugAsk.exprs.length}개</strong>가 있어요. 이 컴퓨터 라이브러리에서 읽은 것이니 내용을 확인해 주세요. (실행·파일·프로세스에 닿는 모양은 데스크톱이 따로 거절해요.)</p>
+      <ul className="expr-list">{plugAsk.exprs.slice(0, 20).map((e) => <li key={e}><code>{e}</code></li>)}{plugAsk.exprs.length > 20 && <li>…외 {plugAsk.exprs.length - 20}개</li>}</ul>
+      <div className="safety-actions">
+        <button className="primary" onClick={() => { const a = plugAsk; setPlugAsk(null); void plugExternal(a.item, a.target).then((m) => notify(m)) }}>확인했어요 · 꽂기</button>
+        <button onClick={() => setPlugAsk(null)}>꽂지 않기</button>
+      </div>
+    </div>}
     {safety.warning && <div role="status" className="workspace-error safety-warning">{safety.warning}</div>}
     {error && <div role="alert" className="workspace-error">{error}<button aria-label="오류 닫기" onClick={() => setError('')}>닫기</button></div>}
     <div className={`mode-content mode-${shownView}`} ><div className="result-stage-container" hidden={shownView === 'structure'}><ResultStage key={sideBySide && activeVersion ? `a-${activeVersion.id}` : mode === 'b' && activeVersion ? `b-${activeVersion.id}` : 'live'} startTime={(sideBySide || mode === 'b') && activeVersion ? activeVersion.startT : 0} label={sideBySide ? '원래 작품' : '결과 전용 화면'} project={sideBySide ? original.getSnapshot().document : snapshot.document} active={shownView !== 'structure'} blank={!started} external={tdShowing && !sideBySide} selection={sideBySide ? undefined : objSel} onPick={sideBySide || tdShowing ? undefined : pick} revision={snapshot.committedRevision} recorder={recorder} onSignals={sideBySide ? undefined : offerSignals} voice={sideBySide ? undefined : voice} onContextMenu={e => { e.preventDefault(); if (started) setStageMenu({ x: e.clientX, y: e.clientY }) }}
@@ -376,7 +395,7 @@ function WorkspaceApp() {
         {started && treeOpen && (versions.length > 0 || extCopies.length > 0) && <VersionTree side={sideBySide} versions={versions} currentId={mode === 'b' ? versionId : null} onChoose={v => { setSideBySide(false); chooseVersion(v) }} onClose={() => setTreeOpen(false)} onMerge={v => { setMerging(v); setTreeOpen(false) }} />}
         {started && merging && versions.includes(merging) && <MergePanel key={merging.id} version={merging} original={original} onClose={() => setMerging(null)} onDone={m => { setMerging(null); notify(m) }} />}
         {started && <div className="stage-actions"><SpeakPick onSpeak={speak} /><button aria-pressed={libraryOpen} onClick={() => setLibraryOpen(o => !o)} title="라이브러리 (L)">라이브러리</button><SoundToggle voice={voice} project={snapshot.document} onTear={tearSound} />{!selectionSize(objSel) && !sideBySide && <span className="pick-hint">{frontPicture ? (frontPicture === 'td' && tdStructure ? '오른쪽 아래 단계 띠에서 단계를 골라 크게 보기 · 뜯기·값 바꾸기·여기서부터 다시는 실제 구조에서' : `${PICTURE_NAMES[frontPicture]} 화면은 그림 위를 눌러 고를 수 없어요(어느 물체인지 정확히 알 수 없어서) · 고르기·뜯기·바꾸기는 실제 구조에서`) : '마음에 드는 물체를 클릭하거나 끌어서 고르기 · Shift로 더하기'}</span>}{frontPicture && !sideBySide && (frontPicture === 'td' ? tdStructure : blenderStructure) && <button onClick={() => { structureTabRequest.open(frontPicture); setView('structure') }}>이 화면을 만드는 실제 구조 보기</button>}</div>}
-        {libraryOpen && <LibraryDrawer library={library} onClose={() => setLibraryOpen(false)} onNotice={notify} onPlug={(item, targetId) => plug(item, undefined, '', targetId)} onPasteRule={pasteRule} onPasteScene={pasteScene} targets={plugTargets(snapshot.document)} onPreview={(item) => { setPreviewItem(item); setLibraryOpen(false) }} onRestart={restartFrom} onPlugExternal={window.creativeConnections?.tdPlug || window.creativeConnections?.blenderPlug ? (item, target) => { void plugExternal(item, target).then((m) => notify(m)) } : undefined} />}
+        {libraryOpen && <LibraryDrawer library={library} onClose={() => setLibraryOpen(false)} onNotice={notify} onPlug={(item, targetId) => plug(item, undefined, '', targetId)} onPasteRule={pasteRule} onPasteScene={pasteScene} targets={plugTargets(snapshot.document)} onPreview={(item) => { setPreviewItem(item); setLibraryOpen(false) }} onRestart={restartFrom} onPlugExternal={window.creativeConnections?.tdPlug || window.creativeConnections?.blenderPlug ? askPlugExternal : undefined} />}
         {previewItem && !sideBySide && <PreviewPicker key={previewItem.id} item={previewItem} onPick={(v) => plugVariant(previewItem, v)} onClose={() => setPreviewItem(null)} />}
       </ResultStage>{sideBySide && activeVersion && <ResultStage key={`b-${activeVersion.id}`} label="다시 돌린 버전" project={activeVersion.experiment.store.getSnapshot().document} active={view !== 'structure'} startTime={activeVersion.startT}><span className="side-label">다시 · 잡은 순간부터</span></ResultStage>}{started && view === 'result' && <ResultTools />}</div><div className="editor-workspace" hidden={shownView === 'result'}><div className="editor-toolbar"><div className="branch-tabs" aria-label="원본과 실험"><button disabled={!!snapshot.gesture} aria-pressed={mode === 'a'} onClick={() => setMode('a')}>A 원본</button><button disabled={!experiment || !!snapshot.gesture} aria-pressed={mode === 'b'} onClick={() => setMode('b')}>B 실험</button><span className="muted">파일을 열면 해당 문서의 Undo가 초기화됩니다.</span></div>
     <NodeTools store={store} selectedId={selected} onSelect={id => { workspace.setSelection(id ? [id] : []); if (id && view === 'result') setView('structure') }} onError={setError} /></div>

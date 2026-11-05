@@ -388,6 +388,11 @@ def _rebase_expr(expr, op_path, made):
         return "op(" + json.dumps(new) + ")"
     return _REF.sub(swap, expr)
 
+# Q-18: a plugged fragment comes from the app library (stored on this computer, could have been changed). Its
+# expressions run here as Python, so ones that reach code, files, processes or modules are refused (one more layer;
+# the app shows every expression and asks first, the desktop refuses the same shapes).
+_RISKY = re.compile(r"(__|\\bimport\\b|\\bexec\\b|\\beval\\b|\\bopen\\s*\\(|\\bcompile\\b|\\bglobals\\b|\\blocals\\b|\\bgetattr\\b|\\bsetattr\\b|\\bos\\s*\\.|\\bsys\\s*\\.|\\bsubprocess\\b|\\bsocket\\b|\\.run\\s*\\(|\\bmod\\s*\\(|\\bmod\\s*\\.|\\bui\\s*\\.|\\bproject\\s*\\.|\\bshutil\\b|\\bpathlib\\b)")
+
 def _apply_plug(item):
     global _next_structure
     pid, root_path, ops = item.get("id"), item.get("root"), item.get("ops")
@@ -402,6 +407,10 @@ def _apply_plug(item):
         return "bad fragment steps"
     if not any(o["path"] == root_path and o.get("family") == "TOP" for o in ops):
         return "the fragment does not end in a TOP"
+    for o in ops:
+        for p in o.get("pars") or []:
+            if isinstance(p, dict) and p.get("mode") == "expression" and _RISKY.search(str(p.get("expr", ""))):
+                return "expression " + str(o.get("name"))[:40] + "." + str(p.get("name"))[:40] + " reaches code/files/processes; not rebuilt"
     comp, plug, skipped = host.create(baseCOMP, name), None, 0
     try:
         made = {}

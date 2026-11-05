@@ -306,6 +306,10 @@ test('TD plug: only TOP/CHOP/SOP fragments with a TOP result and unique names, f
     {...good,root:'/cw_probe/missing'},
   ])assert.throws(()=>adapters.tdPlug(bad));
   for(const bad of [{},{id:'../x'},{id:'a',x:1}])assert.throws(()=>adapters.tdUnplug(bad));
+  // Q-18: 실행·파일·프로세스에 닿는 식은 TD로 보내지 않음(보통 식은 그대로)
+  for(const expr of ["__import__('os')","op('x').run()","exec('1')","os.system('x')","mod('m').f()","open('f').read()","project.save()"]){
+    assert.throws(()=>adapters.tdPlug({...good,ops:[op('turn','transformTOP','TOP',['/cw_probe/look'],[{name:'rotate',label:'Rotate',value:1,mode:'expression',expr}]),op('look','noiseTOP','TOP')]}),/not sent to TouchDesigner/,expr);
+  }
   assert.equal((await adapters.tdPlug(good)).status,'not-connected');
   await adapters.startTdPicture(()=>{});
   const s=await program(7421);

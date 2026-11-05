@@ -789,6 +789,14 @@ function tdSet(input) {
  * names, at most 120 steps).
  */
 const PLUG_ID = /^[\w-]{1,64}$/;
+// Q-18 (품질 감사): 꽂는 조각의 식은 TD에서 실행되는 Python 식이다. 라이브러리는 이 컴퓨터 저장소에서 읽은 것이라
+// 바뀌었을 수 있으므로, 실행·파일·프로세스·모듈에 닿는 모양은 TD로 보내기 전에 거절한다(완전한 막기가 아닌 한 겹 더).
+// 앱은 식이 든 조각을 꽂기 전에 그 식을 보여 주고 사람의 확인을 받는다.
+const RISKY_EXPR = /(__|\bimport\b|\bexec\b|\beval\b|\bopen\s*\(|\bcompile\b|\bglobals\b|\blocals\b|\bgetattr\b|\bsetattr\b|\bos\s*\.|\bsys\s*\.|\bsubprocess\b|\bsocket\b|\.run\s*\(|\bmod\s*\(|\bmod\s*\.|\bui\s*\.|\bproject\s*\.|\bshutil\b|\bpathlib\b)/;
+function riskyExpression(ops) {
+  for (const o of ops) for (const p of o.pars) if (p.mode === 'expression' && typeof p.expr === 'string' && RISKY_EXPR.test(p.expr)) return `${o.name}.${p.name}`;
+  return null;
+}
 const PLUG_FAMILIES = new Set(['TOP', 'CHOP', 'SOP']);
 function tdPlug(input) {
   exactKeys(input, ['id', 'root', 'ops'], 'TD plug');
@@ -801,6 +809,8 @@ function tdPlug(input) {
   if (new Set(s.ops.map((o) => o.name)).size !== s.ops.length) throw new TypeError('step names must be unique in a fragment');
   const root = s.ops.find((o) => o.path === s.root);
   if (!root || root.family !== 'TOP') throw new TypeError('the fragment result must be a TOP (a picture)');
+  const risky = riskyExpression(s.ops);
+  if (risky) throw new TypeError(`expression in ${risky} reaches code/files/processes and is not sent to TouchDesigner`);
   return tdPicture.request({ v: 1, plug: { id: input.id, root: s.root, ops: s.ops } }).then((r) => ({ ...r, id: input.id }));
 }
 /** Remove a plugged fragment: TD restores out_picture's previous input and deletes only our COMP (if it is the newest plug). */

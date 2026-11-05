@@ -468,3 +468,4 @@ html,body,#root { height:100%; overflow:hidden; }
 .version-node .fidelity{font-size:10px;color:#9fb3d1}
 .version-node .fidelity[data-level=approximate]{color:#e0b070}
 .coverage-badge{display:inline-block;margin:-6px 0 6px;font-size:10px;color:#e0b070;border:1px solid #6b5326;border-radius:4px;padding:0 4px}.module-node[data-coverage=none]{border-style:dashed}
+.expr-list{margin:0 0 10px;padding-left:16px;max-height:160px;overflow:auto;font-size:12px}.expr-list code{white-space:pre-wrap;word-break:break-all}

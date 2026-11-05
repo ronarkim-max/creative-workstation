@@ -1,10 +1,15 @@
 import { useEffect } from 'react'
 import { NoveltyEcho, ObservedRange, mapValue, smoothStep, watchList } from '../loop/routes.ts'
 import { currentLinks, subscribeLinks } from './links-doc.ts'
+import { structureStores } from '../loop/td-structure.ts'
 import './connections.ts'
 
 /** 잇기마다 지금 값(화면 표시용): TD에서 온 값, Blender로 보낸 값, 상태. */
-export interface RouteLive { input: number | null; output: number | null; status: 'waiting' | 'sending' | 'not-connected' | 'refused'; observed: { min: number; max: number } | null }
+/**
+ * Q-22: 'sending' = 보냈음(Blender가 적용했는지는 모름 — 흐르는 값은 답을 기다리지 않는 빠른 길).
+ * 'seen' = 마지막으로 보낸 값이 Blender가 보낸 실제 구조에 보임(구조는 1초에 한 번 → 확인은 늦게 옴). seenAt = 그때.
+ */
+export interface RouteLive { input: number | null; output: number | null; status: 'waiting' | 'sending' | 'seen' | 'not-connected' | 'refused'; observed: { min: number; max: number } | null; seenAt?: number }
 let live = new Map<string, RouteLive>()
 let version = 0
 const listeners = new Set<() => void>()
@@ -46,6 +51,21 @@ export function useRouteRunner() {
     sendWatch(true)
     const offRoutes = subscribeLinks(() => sendWatch())
     const offState = b.onTdPictureState?.((state) => { if (state === 'connected') sendWatch(true) })
+    // Q-22: Blender가 다시 이어지면(재시작 등) 같은 값이라도 다시 보낸다 — 마지막 값 건너뛰기 때문에 새 Blender가 값을 못 받는 일 방지
+    const offBlender = b.onBlenderPictureState?.((state) => { if (state === 'connected') lastSent.clear() })
+    // Q-22: Blender 실제 구조에 마지막으로 보낸 값이 보이면 '보임'으로(보낸 것 ≠ 적용된 것)
+    const offSeen = structureStores.blender.subscribe(() => {
+      const snap = structureStores.blender.get(); if (!snap) return
+      let next: Map<string, RouteLive> | null = null
+      for (const r of currentLinks().routes) {
+        const cur = (next ?? live).get(r.id), sent = lastSent.get(r.id)
+        if (!cur || sent === undefined) continue
+        const v = snap.structure.ops.find((o) => o.path === r.to.path)?.pars.find((p) => p.name === r.to.par)?.value
+        if (typeof v !== 'number' || Math.abs(v - sent) > 1e-4 * Math.max(1, Math.abs(sent))) continue
+        next ??= new Map(live); next.set(r.id, { ...cur, status: 'seen', seenAt: snap.at })
+      }
+      if (next) publish(next)
+    })
     const offValues = b.onTdValues((values) => {
       const next = new Map(live)
       for (const r of currentLinks().routes) {
@@ -75,6 +95,6 @@ export function useRouteRunner() {
       }
       publish(next)
     })
-    return () => { offRoutes(); offState?.(); offValues(); void b.tdWatch!({ channels: [] }).catch(() => undefined) }
+    return () => { offRoutes(); offState?.(); offBlender?.(); offSeen(); offValues(); void b.tdWatch!({ channels: [] }).catch(() => undefined) }
   }, [])
 }

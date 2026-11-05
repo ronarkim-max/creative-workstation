@@ -85,4 +85,10 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
     ipcRenderer.on('cw:td-picture-state', handler);
     return () => ipcRenderer.removeListener('cw:td-picture-state', handler);
   },
+  // Q-22: Blender 연결이 새로 이어지면 잇기가 마지막 값을 다시 보낸다
+  onBlenderPictureState: callback => {
+    const handler = (_event, state) => callback(state);
+    ipcRenderer.on('cw:blender-picture-state', handler);
+    return () => ipcRenderer.removeListener('cw:blender-picture-state', handler);
+  },
 }));
