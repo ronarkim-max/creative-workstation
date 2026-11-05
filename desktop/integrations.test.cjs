@@ -69,8 +69,8 @@ test('loopback TD: 구조·그림이 오고, 값 고치기 기대값과 꽂기·
   assert.equal(again.status, 'rejected', '같은 꽂기 두 번은 거절');
   const unplugged = await c.tdUnplug({ id: 'loop1' });
   assert.equal(unplugged.status, 'applied', unplugged.detail);
-  const n = structures.length;
-  await until('되돌린 뒤 구조에서 조각이 사라짐', () => structures.length > n && !structures.at(-1).ops.some((o) => o.path.startsWith('/cw_plugged/')), p);
+  // 답(ack)과 새 구조가 같은 TCP 묶음으로 올 수 있어 "답 뒤에 새 구조가 또 온다"를 기다리면 안 됨(구조는 바뀔 때만 옴) — 가장 최근 구조로 본다
+  await until('되돌린 뒤 구조에서 조각이 사라짐', () => !structures.at(-1).ops.some((o) => o.path.startsWith('/cw_plugged/')), p);
   assert.equal(structures.at(-1).ops.find((o) => o.name === 'out_picture').inputs[0], byName.combine.path);
 });
 

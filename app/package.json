@@ -12,9 +12,10 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "preview": "vite preview",
-    "check": "npm run typecheck && npm run lint && vitest run --reporter=default --reporter=json --outputFile=.check/unit.json && npm run check:outside && playwright test && node tools/test-inventory.ts",
+    "check": "npm run typecheck && npm run lint && vitest run --reporter=default --reporter=json --outputFile=.check/unit.json && npm run check:outside && playwright test && node tools/test-inventory.ts && node tools/passed.ts --mark",
     "check:changed": "node tools/check-changed.ts",
-    "check:outside": "node --test --test-concurrency=1 --test-timeout=30000 --test-reporter=dot --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=.check/outside-node.xml ../desktop/*.test.cjs && python3 ../integrations/tests/run.py .check/outside-python.json"
+    "check:outside": "node --test --test-concurrency=1 --test-timeout=30000 --test-reporter=dot --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=.check/outside-node.xml ../desktop/*.test.cjs && python3 ../integrations/tests/run.py .check/outside-python.json",
+    "check:passed": "node tools/passed.ts"
   },
   "dependencies": {
     "@xyflow/react": "^12.12.0",

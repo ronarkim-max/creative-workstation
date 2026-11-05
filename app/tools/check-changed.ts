@@ -5,6 +5,8 @@
  *   node tools/check-changed.ts            — 기준(origin/claude/loop-c 또는 --base)과 지금 작업 트리의 차이로 계획을 세우고 실행
  *   node tools/check-changed.ts --plan     — 계획만 출력
  *   node tools/check-changed.ts --base <ref>
+ *   node tools/check-changed.ts --e2e-all  — 화면 시험은 전부
+ *   node tools/check-changed.ts --force    — 지금 내용이 이미 전체 통과했어도 돌림
  *
  * 규칙(영향을 확실히 모르면 넓힌다) — 2026-11-05 위험도별로 고침(QUICK-TIER-01, DEV_CHECKS.md §11):
  *  - 항상: 타입 검사 + 린트(몇 초, 전체)
@@ -65,6 +67,8 @@ const run = (label: string, cmd: string, args: string[], cwd = app) => {
   if (r.status !== 0) process.exit(r.status ?? 1)
 }
 
+// CHECK-ONCE-01: 지금 내용이 이미 전체 검사를 통과했으면 다시 돌리지 않는다(--force면 돌림)
+if (!argv.includes('--force') && spawnSync('node', ['tools/passed.ts'], { cwd: app, stdio: 'inherit' }).status === 0) process.exit(0)
 console.log(`기준 ${base} · 바뀐 파일 ${changed.length}개`)
 if (plan.full) console.log(`전체 검사: ${plan.why.join(' / ')}`)
 else {

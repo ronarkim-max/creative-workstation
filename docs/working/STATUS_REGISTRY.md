@@ -50,6 +50,9 @@
 | 조절 노드 뜻(control-graph) | Mapper = 입력 × clamp(Amount+Offset) × (1−0.5×Smoothing), Delay 1틱 = 1/30초 | 실제 DSP 노드 설계 때 | `app/src/loop/control-graph.ts` |
 | TEST-GRADES-01 가짜 TD/Blender | 저장소·CI의 TD·Blender 시험은 fake-sdk·loopback까지(가짜 TD는 OP 종류별 아는 파라미터만) — real-app 아님 | 진짜 TD와 다른 점이 나오면 가짜를 고침 | `integrations/tests/` · `DEV_CHECKS.md` §5 |
 | WAIT-COND-01 앱 시간 기다림 | 화면 시험의 "N초 돌려 두기" = 결과 기록이 앱 시간으로 N초(`data-recorded`) — 같은 숫자 유지 | 시험 뜻이 바뀔 때 | `app/e2e/wait.ts` · `DEV_CHECKS.md` §6 |
+| VCLOCK-01 화면 시험 제어 시계 | 시험마다 page.clock(시간은 평소처럼), "앱 시간 쌓기"·"숨지 않음"만 빨리 감기. 소리·빈도·fps·성능·외부 연결은 현실 시간 | 현실 시간과 다른 결과가 나오면(`CW_REAL_TIME=1`로 비교) | `app/e2e/fixtures.ts`·`wait.ts` · `DEV_CHECKS.md` §10 |
+| QUICK-TIER-01 빠른 단계 | check:changed = 타입·린트·관련 단위(모델이면 전부) + 화면 핵심 @core 13개 — 완료 근거 아님 | 핵심 밖에서만 잡히는 결함이 자주 나오면 묶음을 늘림 | `app/tools/check-changed.ts` · §11 |
+| CHECK-ONCE-01 · AI-CONTEXT-01 | 같은 내용이면 전체 검사 다시 안 돌림(CI는 늘 전체) · since.ts로 바뀐 것만 | — | `app/tools/passed.ts`·`since.ts` · §13 |
 | E2E-SELECT-REVIEW | 바뀐 곳만 화면 시험 고르기는 **쓰지 않음**(측정: 골라도 82%, 파일 단위는 안전하지 않음) — 측정 도구만 둠 | 앱이 화면별로 나뉘거나 화면 시험 15분 넘을 때 | `DEV_CHECKS.md` §7 |
 | 자동 저장 범위 | 한 컴퓨터·한 창, 버전은 최근 32개(버전 안 실행 취소 기록 없음), 파일에는 버전 안 들어감 | 사용자 피드백 | `app/src/app/recovery.ts` |
 

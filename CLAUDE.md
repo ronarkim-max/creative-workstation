@@ -5,7 +5,7 @@
 - 철학 정합성: `AGENTS.md` "철학 정합성 운영 규칙"(PHILOSOPHY-OPS-01)을 따른다 — 작업 시작 때 `PROJECT_VISION.md` + Issue #40 1절 + 최신 결정 확인, 설계·구현·검증마다 평가, 같은 세션에서는 바뀐 것만 다시 읽음.
 - 작업 시작: `docs/working/README.md`(문서 지도: 무엇이 어디 정본인지) → `CURRENT_STATE.md` 맨 위 "지금" → `STATUS_REGISTRY.md` → `TASKS.md` → 필요 부분만 참고 문서(`UX_V0_SPEC.md`·`DEV_PROCESS.md` 등). `ROADMAP_UI.md`·`PLAN_20261103.md`는 11-03 기록(동결).
 - 앱은 `app/`. 완료 전 `cd app && npm run check` 및 스크린샷 직접 확인.
-- 검사·기록 방법의 단일 원본은 `docs/working/DEV_CHECKS.md`: 고치는 중에는 `npm run check:changed`(보조), push 전·완료 전에는 전체 `npm run check`(줄이지 않음), 커밋 번호는 문서에 옮겨 적지 않고 `node app/tools/where.ts <ID>`.
+- 검사·기록 방법의 단일 원본은 `docs/working/DEV_CHECKS.md`: 고치는 중에는 `npm run check:changed`(보조), push 전·완료 전에는 전체 `npm run check`(줄이지 않음), 커밋 번호는 문서에 옮겨 적지 않고 `node app/tools/where.ts <ID>`. 이어받을 때 바뀐 것만: `node app/tools/since.ts <커밋>`.
 - 프로젝트 의사결정은 `docs/working/DECISIONS_CURRENT.md`; 상세 근거는 `docs/archive/03_의사결정기록_연대기_채택보류폐기.md`.
 - `docs/archive/` 전체를 매 세션 자동 읽지 않는다. 사용자 요구에 관련된 문서만 검색.
 - 현재 목표는 MOCK 기반의 실행 가능한 UI. 한 작업마다 구현→테스트→변경 요약→다음 작업.
