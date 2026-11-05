@@ -2,7 +2,7 @@
 
 # Claude Code 로컬 개발 작업 안내
 
-- 작업 시작: `docs/working/CURRENT_STATE.md` → `docs/working/ROADMAP_UI.md`(현재 Task) → 필요 부분만 `docs/working/UX_V0_SPEC.md`·`DEV_PROCESS.md` 읽기.
+- 작업 시작: `docs/working/README.md`(문서 지도: 무엇이 어디 정본인지) → `CURRENT_STATE.md` 맨 위 "지금" → `STATUS_REGISTRY.md` → `TASKS.md` → 필요 부분만 참고 문서(`UX_V0_SPEC.md`·`DEV_PROCESS.md` 등). `ROADMAP_UI.md`·`PLAN_20261103.md`는 11-03 기록(동결).
 - 앱은 `app/`. 완료 전 `cd app && npm run check` 및 스크린샷 직접 확인.
 - 검사·기록 방법의 단일 원본은 `docs/working/DEV_CHECKS.md`: 고치는 중에는 `npm run check:changed`(보조), push 전·완료 전에는 전체 `npm run check`(줄이지 않음), 커밋 번호는 문서에 옮겨 적지 않고 `node app/tools/where.ts <ID>`.
 - 프로젝트 의사결정은 `docs/working/DECISIONS_CURRENT.md`; 상세 근거는 `docs/archive/03_의사결정기록_연대기_채택보류폐기.md`.

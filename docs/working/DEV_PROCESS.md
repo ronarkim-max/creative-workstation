@@ -31,7 +31,7 @@ Task 시작 시 등급을 정하고 ROADMAP에 적는다. **확정된 설계는 
 | 5 Test | 단위(Vitest) + 상호작용(Testing Library) + 브라우저 E2E(Playwright). 음성 테스트(실패해야 하는 경우)도 포함 | 테스트 코드, 실행 로그 | 불가 |
 | 6 Visual Verify | Playwright 스크린샷을 **직접 열어서** 확인(깨진 글자, 겹침, 빈 화면, 잘림, Mock 표시) | `app/test-results/*.png` (커밋 안 함), 확인 결과를 CURRENT_STATE에 기록 | UI 변화가 없는 Task |
 | 7 Review | 체크리스트 자가 리뷰. 고위험 변경만 Codex 독립 리뷰(§5) | 리뷰 결과 요약 | 저위험 Task는 자가 리뷰만 |
-| 8 Integrate | `npm run check` 통과, `CURRENT_STATE.md`/`TASKS.md`/`ROADMAP_UI.md` 갱신, 작은 커밋 | Git 커밋 | 불가 |
+| 8 Integrate | `npm run check` 통과, `STATUS_REGISTRY.md`(상태)·`TASKS.md`(남은 일)·`CURRENT_STATE.md`(짧은 이야기) 갱신 — `README.md` 문서 지도, 작은 커밋 | Git 커밋 | 불가 |
 
 ## 2. Task 완료 기준 (Definition of Done)
 모두 충족해야 `DONE`. 하나라도 빠지면 `PARTIAL`로 표시하고 빠진 항목을 적는다.
@@ -40,7 +40,7 @@ Task 시작 시 등급을 정하고 ROADMAP에 적는다. **확정된 설계는 
 3. 새 동작마다 최소 1개의 자동 테스트. 버그 수정은 재현 테스트 먼저.
 4. UI 변경은 스크린샷을 직접 확인했다.
 5. Mock/임시 기능은 화면과 문서 모두에 Mock으로 표시된다.
-6. 문서 갱신: CURRENT_STATE(실제 동작/가짜/버그/다음 작업), TASKS, ROADMAP 상태.
+6. 문서 갱신: STATUS_REGISTRY(상태·시험 등급), TASKS(남은 일), CURRENT_STATE(실제 동작/가짜/버그/다음 작업을 짧게). ROADMAP_UI는 11-03 기록(동결).
 7. 승인되지 않은 UX·철학 결정을 확정하지 않았다(필요 시 `ASSUMPTION` 또는 DECISION_REQUESTS).
 
 ## 3. 품질 체크리스트 (자가 리뷰)

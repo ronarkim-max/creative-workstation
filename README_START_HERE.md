@@ -14,6 +14,8 @@
 
 ## 무엇이 정본인가
 
+> 2026-11-05: 정보 종류별 정본·문서별 역할·충돌 순서는 `docs/working/README.md`(문서 지도)가 단일 원본이다. 아래 순서와 목록은 2026-10-30 패키지 당시 기준으로 남겨 둔다.
+
 - 사용자 최신 명시적 정정/승인 > `AGENTS.md` > `docs/working/CURRENT_STATE.md` > `docs/working/DECISIONS_CURRENT.md` > `docs/working/UX_V0_SPEC.md` > 과거 연구 문서.
 - `docs/archive/`에는 00~28번 **원본 29개 연구 문서가 모두 보존**되어 있다. 여러 문서에는 당시에는 미구현/미승인이라고 써 있다. 최신 승인 사항과 혼동하지 않는다.
 - `docs/archive/03_의사결정기록_연대기_채택보류폐기.md`가 이전 승인 이력의 상세 참조다.

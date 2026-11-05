@@ -1,7 +1,7 @@
 # 상태 등록부 (STATUS REGISTRY) — 결정 → 승인 → 구현 → 시험 등급 → 커밋
 
 품질 감사 Q-28·Q-19 대응(2026-11-05, Claude 작성). **같은 질문을 다시 하지 않고, 시험 등급을 부풀리지 않기 위한 한 장짜리 색인.**
-- 정본은 여전히 `DECISIONS_CURRENT.md`(결정 내용)·`DECISION_REQUESTS.md`(질문 원문)·`CURRENT_STATE.md`(무엇을 했나). 이 표는 그것들을 **잇는 색인**이며, 다를 때는 정본과 최신 사용자 말이 이긴다. 과거 기록은 지우지 않는다.
+- 문서별 역할은 `README.md`(문서 지도). 정본은 여전히 `DECISIONS_CURRENT.md`(결정 내용)·`DECISION_REQUESTS.md`(질문 원문)·`CURRENT_STATE.md`(무엇을 했나). 이 표는 그것들을 **잇는 색인**이며, 다를 때는 정본과 최신 사용자 말이 이긴다. 과거 기록은 지우지 않는다.
 - 새 결정·구현마다 이 표에 한 줄을 더하거나 고친다(마지막 확인일 갱신).
 - **2026-11-05부터**: 커밋 칸에 번호를 손으로 옮겨 적지 않는다 — 항목 ID를 커밋 메시지에 넣고 `node app/tools/where.ts <ID>`로 찾는다(git이 단일 원본, `DEV_CHECKS.md` 4절). 이미 적힌 번호는 그대로 둔다.
 
@@ -32,7 +32,7 @@
 | E4-LAYOUT-Q = 2안 구조 넓게 | APPROVED 11-04 | 구현 | e2e-fake | `loop-b` 777a23a | 11-05 |
 | REAL-AUDIO-01 (실제 소리 유지) | APPROVED 11-05 | 구현(Web Audio FM) | e2e-fake(소리 그래프 연결까지; 실제 귀로 듣기는 사용자) | `loop-c` e730207·eebff67 | 11-05 |
 | AUDIO-MIX-Q (여러 소리 audio-sum) | APPROVED 11-05 | 구현 | unit + e2e-fake | `loop-c` ba8b557 | 11-05 |
-| CI-AUTO-Q (자동 검사 실행) | APPROVED 11-05: PR·main만 | 손으로만 실행하는 워크플로까지 | — | `loop-c` 8af833f | 11-05 |
+| CI-AUTO-Q (자동 검사 실행) | APPROVED 11-05: PR·main만 | 구현(PR·main push에 자동, 같은 PR 새 push면 앞 실행 취소) | — | `loop-c` 8af833f · `where.ts CI-AUTO-Q` | 11-05 |
 | UCR-FORMAT-Q (저장 형식 v3, 외부 잇기를 그래프로) | APPROVED 11-05: 진행 | 구현 5dc693b | — | `loop-c` | 11-05 |
 | LICENSE-BLENDER-Q (bpy 스크립트 라이선스) | APPROVED 11-05: 스크립트만 GPL | SPDX 표시(배포 때 전문 동봉) | — | `loop-c` | 11-05 |
 | EXT-ADOPT-Q (복사본 값 → 원래 OP) | APPROVED 11-05: 값만 | 구현 4eda39f | — | `loop-c` | 11-05 |
@@ -58,12 +58,12 @@
 | Q-04 포착 정확도 표시 | 구현 | unit + e2e-fake | 702532e |
 | Q-05 깨진 라이브러리 보관 | 구현(근본: DB·자산 저장소는 남음) | unit + e2e-fake | 18ee86c |
 | Q-06 결과에 반영 안 됨 표시 | 최소 수정(근본은 Q-07과 함께) | unit + e2e-fake | 2f13336 |
-| Q-17 CI | 손으로만(CI-AUTO-Q 대기) | — | 8af833f |
+| Q-17 CI | 구현 — PR·main 자동(CI-AUTO-Q), 데스크톱·loopback·TD/Blender 스크립트 시험 포함(TEST-GRADES-01) | — | 8af833f · `where.ts TEST-GRADES-01` |
 | Q-18 외부 식 경계 | 최소(거부 목록) | loopback | bdf0fe3 |
 | Q-22 잇기 상태·재연결 | 구현 | e2e-fake | bdf0fe3 |
 | Q-28/Q-19 이 등록부 | 구현 | — | 18ee86c |
 | Q-29 상한 문서 | `LIMITS.md` + 태그 줄이면 알림·이름 칸 길이 | e2e-fake | 18ee86c · 341e019 |
-| UCR-DESIGN-01 1단계(읽기 통합 `plan`·CLI) | 구현 · 2단계 UCR-FORMAT-Q 대기 | unit | 341e019 |
+| UCR-DESIGN-01 1단계(읽기 통합 `plan`·CLI) · 2단계(저장 형식 v3 = Q-07) | 구현(2단계는 UCR-FORMAT-Q 승인 뒤) | unit | 341e019 · 5dc693b |
 | UCR-SLICE-01 (실제 소리 + TD 신호가 같은 구조) | 구현 | e2e-fake + fake-sdk | c7048b6 |
 | Q-23 버린 장·앱 안 지연·결과 바퀴 시간 표시 | 구현(장시간·GPU 측정은 남음) | unit + e2e-fake | bc93ad8 |
 | Q-16 소리 엔진 NaN 방어 + 첫 시험 | 구현(실제 장치 측정은 남음) | unit | 4973163 |
@@ -76,8 +76,8 @@
 | Q-25 같은 책임 정리 + 개념 지도 | 구현 | unit | b93182e |
 | Q-21 빠르게 바뀌는 표시를 화면 읽기 프로그램이 계속 읽지 않게 | 구현 | e2e-fake | 8f0fcea |
 | Q-12 구조 모양이 다른 랜덤(4가지) | 구현(근본 탐색은 남음) | unit | 0c91a7b |
-| Q-26 차용·라이선스 기록 + 제3자 고지 생성 | 구현(패키지 포함은 배포 전) | unit | 7ddc33a |
+| Q-26 차용·라이선스 기록 + 제3자 고지 생성 | 구현 — Windows 묶음에 `THIRD_PARTY_NOTICES.txt` 들어감(`tools/package-windows.sh`) | unit | 7ddc33a |
 | Q-06 실제 소리 조절을 연결대로(control-graph) | 구현 | unit | 097d972 |
 | Q-10 조각 담긴 것·안 담긴 것 표시(근본 Closure는 남음) | 구현 | unit + e2e-fake | e7cea2b |
 | Q-14 CLI(`tools/cw.ts` check·plan·apply, 원본 안 덮음) | 구현 | unit | 341e019 |
-| 그 밖(Q-07~Q-16, Q-20, Q-21, Q-23~Q-27, Q-30) | NOT STARTED 또는 설계·실제 앱 필요 | — | — |
+| 남은 것: Q-08 · Q-13(전체) · Q-15 · Q-24 · Q-27 · Q-30, 근본(Q-05 DB · Q-10 Closure · Q-12 탐색 · Q-18 격리 · Q-20 픽셀 → 원인) | NOT STARTED 또는 설계·실제 앱 필요 — 할 일은 `TASKS.md` | — | — |
