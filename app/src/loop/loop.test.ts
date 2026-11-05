@@ -54,6 +54,16 @@ describe('TraceRecorder', () => {
     expect(w.gaps).toHaveLength(1)
     expect(r.window(1).truncated).toBe(false)
   })
+  it('span = seconds of history held (0 when empty or one frame, capped by capacity)', () => {
+    const r = new TraceRecorder(2)
+    expect(r.span()).toBe(0)
+    r.push(frame(0.5))
+    expect(r.span()).toBe(0)
+    for (let t = 0.5; t <= 1.5 + 1e-9; t += SAMPLE_INTERVAL) r.push(frame(t))
+    expect(r.span()).toBeCloseTo(1, 1)
+    for (let t = 1.5; t < 10; t += SAMPLE_INTERVAL) r.push(frame(t))
+    expect(r.span()).toBeLessThanOrEqual(2 + SAMPLE_INTERVAL)
+  })
   it('returns copies, not live buffer frames', () => {
     const r = new TraceRecorder(5)
     r.push(frame(1))

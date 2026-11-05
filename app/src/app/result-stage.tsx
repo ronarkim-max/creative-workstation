@@ -180,6 +180,9 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
           live.current.onSignals(clock.current, { motion: first, wind, particles: proj.composition.nodes['node-particle-motion'] ? particleFactor : null, fm: fmPlugged ? plugFactor(proj, headVoice[0], clock.current) : null, sound: headVoice ? headVoice[1].index : null })
         }
         rec?.push({ t: clock.current, wind, speed, phase: phase.current, amount: m.amount, revision: rev })
+        // 기록 길이(0.1초 단위, 바뀔 때만 씀) — 화면 시험의 조건 기다림용(e2e/wait.ts)
+        const recorded = rec ? rec.span().toFixed(1) : ''
+        if (el.dataset.recorded !== recorded) el.dataset.recorded = recorded
       }
       if (last) {
         frames.current.push(now - last)

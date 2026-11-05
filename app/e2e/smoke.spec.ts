@@ -233,7 +233,7 @@ test('PROJECT-RECOVERY-01: 저장 안 한 변경은 자동 저장돼 다시 켜�
   const file = { name: 'other.json', mimeType: 'application/json', buffer: await readFile((await first.path())!) }
   await amount.fill('0.15'); await amount.press('Enter')
   await expect(page.getByRole('button', { name: '저장 •' })).toBeVisible() // 저장 안 된 변경 표시
-  await page.waitForTimeout(1200) // 자동 저장
+  await expect.poll(() => page.evaluate(() => { const r = JSON.parse(localStorage.getItem('cw.autosave.v1') ?? 'null') as { dirty: boolean; project: string } | null; return !!r && r.dirty && r.project.includes('0.15') }), { timeout: 5000, message: '자동 저장에 바뀐 값(0.15)이 쓰임' }).toBe(true) // 자동 저장
   // 1) 갑자기 다시 켬 → 복구
   await page.reload()
   const prompt = page.getByRole('alertdialog', { name: '저장하지 않은 작업 복구' })
@@ -260,9 +260,9 @@ test('PROJECT-RECOVERY-01: 저장 안 한 변경은 자동 저장돼 다시 켜�
   // 4) 파일로 저장하면 깨끗해지고, 다시 켜도 복구를 묻지 않음
   await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '저장 •' }).click()])
   await expect(page.getByRole('button', { name: '저장', exact: true })).toBeVisible()
-  await page.waitForTimeout(300)
+  await expect.poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem('cw.autosave.v1') ?? 'null') as { dirty: boolean } | null)?.dirty), { timeout: 5000, message: '파일 저장 뒤 자동 저장이 "깨끗함"으로' }).toBe(false)
   await page.reload()
-  await page.waitForTimeout(500)
+  await expect(page.getByRole('button', { name: '저장', exact: true })).toBeVisible() // 앱이 다 떴다(복구 물음은 첫 화면과 같이 뜬다)
   await expect(page.getByRole('alertdialog', { name: '저장하지 않은 작업 복구' })).toHaveCount(0)
 })
 
@@ -273,7 +273,7 @@ test('Q-03 확장: 버전(실험 갈래)도 자동 저장돼 다시 켜고 "이�
   await amount.fill('0.15'); await amount.press('Enter') // 원래 작품: 저장 안 된 변경
   await page.getByRole('button', { name: '원본 보호 실험 만들기' }).click()
   await amount.fill('0.9'); await amount.press('Enter') // 버전 안
-  await page.waitForTimeout(1500) // 자동 저장
+  await expect.poll(() => page.evaluate(() => { const a = localStorage.getItem('cw.autosave.v1') ?? '', v = localStorage.getItem('cw.autosave.versions.v1') ?? ''; return a.includes('0.15') && v.includes('0.9') }), { timeout: 5000, message: '원래 작품(0.15)과 버전(0.9)이 자동 저장됨' }).toBe(true) // 자동 저장
   await page.reload()
   await page.getByRole('alertdialog', { name: '저장하지 않은 작업 복구' }).getByRole('button', { name: '이어서 하기' }).click()
   await expect(page.getByRole('status').filter({ hasText: '버전 1개도 되살렸어요' })).toBeVisible()

@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { test, expect } from '@playwright/test'
+import { appRuns, recordedAtLeast } from './wait.ts'
 
 /** 결과 화면에서 넓게 끌어 입자 여러 개를 고른다(시간이 흘러도 영역 안에는 늘 입자가 있다). */
 async function dragPick(page: import('@playwright/test').Page, shift = false, from = [40, 40], to = [260, 220]) {
@@ -23,7 +24,7 @@ test('보조: 우클릭 메뉴로 시간 통째로 잡기 → 라이브러리 �
   const stage = page.getByRole('region', { name: '결과 전용 화면' })
   await expect(stage).toBeVisible()
   await expect(page.getByTestId('clean-result-canvas')).toHaveAttribute('data-wind', /\d/)
-  await page.waitForTimeout(1500)
+  await recordedAtLeast(page, 1.5)
   // 시간 잡기 버튼은 화면에 없다(보조 기능은 우클릭에만)
   await expect(page.getByRole('button', { name: /잡기/ })).toHaveCount(0)
 
@@ -94,7 +95,7 @@ test('물체 고르기: 끌어서 영역·Shift 더하기·말로·Esc, 만드�
   await page.goto('/?start=example')
   const canvas = page.getByTestId('clean-result-canvas')
   await expect(page.getByText('마음에 드는 물체를 클릭하거나 끌어서 고르기')).toBeVisible()
-  await page.waitForTimeout(1500)
+  await recordedAtLeast(page, 1.5)
   await dragPick(page)
   const panel = page.getByRole('complementary', { name: '고른 물체' })
   await expect(panel).toBeVisible()
@@ -140,7 +141,7 @@ test('물체 고르기: 끌어서 영역·Shift 더하기·말로·Esc, 만드�
 
 test('구조 화면이나 입력 중에는 C가 뜯기로 동작하지 않고, 고른 게 없으면 알려 준다', async ({ page }) => {
   await page.goto('/?start=example')
-  await page.waitForTimeout(800)
+  await recordedAtLeast(page, 0.8)
   await page.getByRole('region', { name: '결과 전용 화면' }).focus()
   await page.keyboard.press('c')
   await expect(page.getByRole('status').filter({ hasText: '먼저 결과에서' })).toBeVisible()
@@ -159,7 +160,7 @@ test('구조 화면이나 입력 중에는 C가 뜯기로 동작하지 않고, �
 test('잡은 것의 움직이는 방식을 끌어다 놓으면 3D 물체가 그렇게 움직이고, 세기·새롭게·끄기·빼기·Undo가 된다', async ({ page }) => {
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' }), canvas = page.getByTestId('clean-result-canvas')
-  await page.waitForTimeout(3000)
+  await recordedAtLeast(page, 3)
   await tearSomething(page)
   await page.keyboard.press('Escape')
   await stage.focus(); await page.keyboard.press('l')
@@ -174,21 +175,19 @@ test('잡은 것의 움직이는 방식을 끌어다 놓으면 3D 물체가 그�
   await expect(plugs.locator('section')).toHaveCount(1)
   await expect(canvas).toHaveAttribute('data-shape-count', '1')
   const factors = new Set<string>()
-  for (let i = 0; i < 12; i++) { factors.add(await canvas.getAttribute('data-shape-factor') ?? ''); await page.waitForTimeout(150) }
+  for (let i = 0; i < 12 && factors.size < 2; i++) { factors.add(await canvas.getAttribute('data-shape-factor') ?? ''); await page.waitForTimeout(150) }
   expect(factors.size).toBeGreaterThan(1) // 잡은 움직임을 따라 회전 속도가 변한다
   await page.screenshot({ path: 'test-results/loop-plug.png' })
 
   // 세기 0 → 움직임 영향 없음
   await plugs.getByRole('slider', { name: '세기' }).fill('0')
   await expect(plugs.locator('output').first()).toHaveText('0.00')
-  await page.waitForTimeout(300)
   await expect(canvas).toHaveAttribute('data-shape-factor', '1.000')
   await plugs.getByRole('slider', { name: '세기' }).fill('1')
 
   // 잠깐 끄기 / 다시 켜기
   await plugs.getByRole('button', { name: '잠깐 끄기' }).click()
   await expect(plugs.locator('section.off')).toHaveCount(1)
-  await page.waitForTimeout(300)
   await expect(canvas).toHaveAttribute('data-shape-factor', '1.000')
   await plugs.getByRole('button', { name: '다시 켜기' }).click()
 
@@ -218,7 +217,7 @@ test('잡은 것의 움직이는 방식을 끌어다 놓으면 3D 물체가 그�
 test('잡은 순간에서 "여기서부터 다시"를 하면 새 버전이 그 순간부터 돌고 원래 작품과 나란히 비교된다', async ({ page }) => {
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' })
-  await page.waitForTimeout(2500)
+  await recordedAtLeast(page, 2.5)
   await tearSomething(page)
   await page.keyboard.press('Escape')
   await stage.focus(); await page.keyboard.press('l')
@@ -302,7 +301,7 @@ test('처음 켜면 아무것도 돌지 않고 "무엇으로 시작할까요?"�
 test('여러 방식 미리 보고 고르기: 보기만 할 땐 작품이 안 바뀌고, 고른 설정으로 꽂히며, Undo 1단계다', async ({ page }) => {
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' }), canvas = page.getByTestId('clean-result-canvas')
-  await page.waitForTimeout(3000)
+  await recordedAtLeast(page, 3)
   await tearSomething(page)
   await page.keyboard.press('Escape')
   await stage.focus(); await page.keyboard.press('l')
@@ -318,7 +317,7 @@ test('여러 방식 미리 보고 고르기: 보기만 할 땐 작품이 안 바
   await expect(canvas).toHaveAttribute('data-shape-count', '0')
   await expect(page.getByRole('complementary', { name: '꽂힌 것' })).toHaveCount(0)
   const seen: Record<string, Set<string>> = {}
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 12 && (seen['same']?.size ?? 0) < 2; i++) {
     for (const id of ['same', 'near', 'far', 'big']) (seen[id] ??= new Set()).add(await page.getByTestId(`preview-canvas-${id}`).getAttribute('data-factor') ?? '')
     await page.waitForTimeout(150)
   }
@@ -352,7 +351,7 @@ test('여러 방식 미리 보고 고르기: 보기만 할 땐 작품이 안 바
 test('꽂은 움직임을 TouchDesigner로 계속 보내기: 켜면 초당 약 30번 실제 값이 나가고, 끄거나 다 빼면 멈춘다', async ({ page }) => {
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' }), canvas = page.getByTestId('clean-result-canvas')
-  await page.waitForTimeout(3000)
+  await recordedAtLeast(page, 3)
   await tearSomething(page)
   await page.keyboard.press('Escape')
   await stage.focus(); await page.keyboard.press('l')
@@ -371,19 +370,19 @@ test('꽂은 움직임을 TouchDesigner로 계속 보내기: 켜면 초당 약 3
     w.creativeConnections = Object.freeze({ askLocalAI: no, sendOsc: no, blenderRequest: no,
       streamMotion: (x: { target: string; value: number }) => { w.__motion.push({ t: performance.now(), ...x }); return Promise.resolve({ status: 'streamed-unconfirmed', ...x }) } })
   })
-  await page.reload(); await page.waitForTimeout(1500)
+  await page.reload(); await recordedAtLeast(page, 1.5)
   await stage.focus(); await page.keyboard.press('l')
   await drawer.locator('.library-item').first().dragTo(stage, { targetPosition: { x: 300, y: 300 } })
   await expect(canvas).toHaveAttribute('data-shape-count', '1')
   const toggle = plugs.getByRole('button', { name: 'TouchDesigner로 계속 보내기' })
   await expect(toggle).toBeEnabled()
   const count = () => page.evaluate(() => (globalThis as unknown as { __motion: unknown[] }).__motion.length)
-  await page.waitForTimeout(500)
+  await appRuns(page, 0.5)
   expect(await count()).toBe(0) // 켜기 전에는 하나도 안 보낸다
 
   await toggle.click()
   await expect(plugs.getByRole('button', { name: 'TouchDesigner로 보내기 멈추기' })).toHaveAttribute('aria-pressed', 'true')
-  await page.waitForTimeout(2000)
+  await expect.poll(() => page.evaluate(() => { const m = (globalThis as unknown as { __motion: { t: number }[] }).__motion; return m.length > 1 ? (m[m.length - 1]!.t - m[0]!.t) / 1000 : 0 }), { timeout: 10_000, message: '보낸 값이 2초 분량 쌓이기' }).toBeGreaterThanOrEqual(2)
   const sent = await page.evaluate(() => (globalThis as unknown as { __motion: { t: number; value: number; target: string }[] }).__motion)
   const span = (sent[sent.length - 1]!.t - sent[0]!.t) / 1000, rate = (sent.length - 1) / span
   expect(rate).toBeGreaterThan(15) // 헤드리스 화면 갱신이 느릴 수 있어 아래쪽은 넉넉히
@@ -395,22 +394,22 @@ test('꽂은 움직임을 TouchDesigner로 계속 보내기: 켜면 초당 약 3
 
   // 세기 0이면 물체 원래 속도(1)만 나간다 — 화면과 같은 값
   await plugs.getByRole('slider', { name: '세기' }).fill('0')
-  await page.waitForTimeout(400)
+  await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __motion: { value: number }[] }).__motion.slice(-5).map((m) => m.value)), { timeout: 5000, message: '세기 0 뒤 보낸 마지막 5개' }).toEqual([1, 1, 1, 1, 1])
   const lastValues = await page.evaluate(() => (globalThis as unknown as { __motion: { value: number }[] }).__motion.slice(-5).map((m) => m.value))
   expect(lastValues).toEqual([1, 1, 1, 1, 1])
   await expect(canvas).toHaveAttribute('data-shape-factor', '1.000')
 
   // 멈추기 → 더 안 나간다
   await plugs.getByRole('button', { name: 'TouchDesigner로 보내기 멈추기' }).click()
-  const stopped = await count(); await page.waitForTimeout(600)
+  const stopped = await count(); await appRuns(page, 0.6)
   expect(await count()).toBe(stopped)
 
   // 다시 켠 뒤 꽂은 것을 다 빼면 저절로 멈춘다(보이지 않는 채로 계속 보내지 않음)
   await plugs.getByRole('button', { name: 'TouchDesigner로 계속 보내기' }).click()
-  await page.waitForTimeout(300)
+  await appRuns(page, 0.3)
   await plugs.getByRole('button', { name: '빼기' }).click()
   await expect(page.getByRole('complementary', { name: '꽂힌 것' })).toHaveCount(0)
-  const afterRemove = await count(); await page.waitForTimeout(600)
+  const afterRemove = await count(); await appRuns(page, 0.6)
   expect(await count()).toBe(afterRemove)
 })
 
@@ -435,7 +434,7 @@ test('TouchDesigner와 실시간으로 잇기: 우리 쪽 값이 바뀌면 보�
       onTdValue: (cb: (v: number) => void) => { w.__tdValue = cb; return () => { w.__tdValue = undefined } },
     })
   })
-  await page.reload(); await page.waitForTimeout(1000)
+  await page.reload(); await recordedAtLeast(page, 1)
   await page.getByRole('button', { name: '구조', exact: true }).click()
   await page.getByText('외부 프로그램 연결 · Max / TouchDesigner / Blender').click()
   await expect(toggle).toBeEnabled()
@@ -458,7 +457,7 @@ test('TouchDesigner와 실시간으로 잇기: 우리 쪽 값이 바뀌면 보�
   await page.evaluate(() => (globalThis as unknown as { __tdValue: (v: number) => void }).__tdValue(0.3))
   await expect(amount).toHaveValue('0.3')
   await expect(page.getByText(/TouchDesigner에서 받음 · 0\.30/)).toBeVisible()
-  await page.waitForTimeout(300)
+  await appRuns(page, 0.3)
   expect(await osc()).toHaveLength(beforeEcho) // 받은 값 자체를 다시 내보내지 않았다
 
   // 멈추면 더 보내지도 받지도 않는다.
@@ -466,7 +465,7 @@ test('TouchDesigner와 실시간으로 잇기: 우리 쪽 값이 바뀌면 보�
   await expect(page.getByRole('button', { name: 'TouchDesigner 잇기 시작' })).toHaveAttribute('aria-pressed', 'false')
   const afterStop = (await osc()).length
   await amount.fill('0.5'); await amount.press('Enter')
-  await page.waitForTimeout(300)
+  await appRuns(page, 0.3)
   expect(await osc()).toHaveLength(afterStop)
 })
 
@@ -489,7 +488,7 @@ test('Blender와 실시간으로 잇기: 우리 값은 set으로 보내 확인�
       onBlenderValue: (cb: (v: number) => void) => { w.__blender = cb; return () => { w.__blender = undefined } },
     })
   })
-  await page.reload(); await page.waitForTimeout(1000)
+  await page.reload(); await recordedAtLeast(page, 1)
   await page.getByRole('button', { name: '구조', exact: true }).click()
   await page.getByText('외부 프로그램 연결 · Max / TouchDesigner / Blender').click()
   await expect(toggle).toBeEnabled()
@@ -510,7 +509,7 @@ test('Blender와 실시간으로 잇기: 우리 값은 set으로 보내 확인�
   await page.evaluate(() => (globalThis as unknown as { __blender: (v: number) => void }).__blender(0.25))
   await expect(amount).toHaveValue('0.25')
   await expect(page.getByText(/Blender에서 받음 · 0\.25/)).toBeVisible()
-  await page.waitForTimeout(300)
+  await appRuns(page, 0.3)
   expect(await sets()).toHaveLength(before)
 
   // 받은 변경은 '시스템' 변경으로 Undo 목록에 남고, 되돌리면 이전 값으로 돌아간다
@@ -540,7 +539,7 @@ test('TouchDesigner 실제 화면: 프레임이 오는 동안 MOCK을 덮고, MO
       onTdFrame: (cb: (b: Uint8Array) => void) => { w.__frame = cb; return () => { w.__frame = undefined } },
     })
   })
-  await page.reload(); await page.waitForTimeout(800)
+  await page.reload(); await recordedAtLeast(page, 0.8)
   const mock = page.getByTestId('clean-result-canvas'), picture = page.getByTestId('td-picture')
   await expect(status).toHaveAttribute('data-status', 'waiting')
   await expect(status).toContainText('지금 보이는 건 임시 MOCK')
@@ -572,7 +571,7 @@ test('TouchDesigner 실제 화면: 프레임이 오는 동안 MOCK을 덮고, MO
     const d = el.getContext('2d').getImageData(el.width >> 1, el.height >> 1, 1, 1).data; return [d[0]!, d[1]!, d[2]!]
   })
   expect(red[0]).toBeGreaterThan(200); expect(red[1]).toBeLessThan(60); expect(red[2]).toBeLessThan(60)
-  await page.waitForTimeout(1200)
+  await expect.poll(async () => Number(await picture.getAttribute('data-fps')), { timeout: 5000, message: 'TD 그림 초당 장 수' }).toBeGreaterThan(15)
   expect(Number(await picture.getAttribute('data-fps'))).toBeGreaterThan(15)
   await page.screenshot({ path: 'test-results/td-picture.png' })
   // MOCK 위에서 고르기 시도: 아무것도 골라지지 않는다
@@ -680,7 +679,7 @@ test('Max와 실시간으로 잇기: TD·Blender와 따로 켜지고, 우리 값
   await page.getByRole('button', { name: 'Mapper', exact: true }).click()
   await expect(page.getByRole('spinbutton', { name: 'Amount 값' })).toHaveValue('0.1')
   await expect(page.getByText(/Max에서 받음 · 0\.10/)).toBeVisible()
-  await page.waitForTimeout(300)
+  await appRuns(page, 0.3)
   expect(await osc()).toHaveLength(before)
   expect((await osc()).every((m) => m.target === 'max')).toBe(true) // TD로는 아무것도 안 나감
 })
@@ -697,7 +696,7 @@ test('Blender 실제 화면: 압축 없는 RGBA를 바로 세워 보여 주고, 
       onBlenderFrame: (cb: (f: unknown) => void) => { w.__bl = cb; return () => { w.__bl = undefined } },
     })
   })
-  await page.goto('/?start=example'); await page.waitForTimeout(600)
+  await page.goto('/?start=example'); await recordedAtLeast(page, 0.6)
   const stage = page.getByRole('region', { name: '결과 전용 화면' }), blender = page.getByTestId('blender-picture'), td = page.getByTestId('td-picture')
   // Blender: 아래 절반 파랑·위 절반 빨강을 GPU 순서(아래 줄부터)로 보낸다 → 화면에서는 위가 빨강이어야 한다
   const pumpBlender = (ms: number) => page.evaluate(async (ms) => {
@@ -824,7 +823,7 @@ test('결과 화면 → 실제 구조: TD 그림이 보일 때 "이 화면을 �
       tdView: (x: { path: string | null }) => { ((w as unknown as { __views: unknown[] }).__views ??= []).push(x.path); return Promise.resolve({ status: 'sent', path: x.path }) },
     })
   })
-  await page.goto('/?start=example'); await page.waitForTimeout(500)
+  await page.goto('/?start=example'); await recordedAtLeast(page, 0.5)
   await page.evaluate(() => (globalThis as unknown as { __s: (s: unknown) => void }).__s({ v: 1, root: '/cw_probe/out_picture', ops: [
     { path: '/cw_probe/out_picture', name: 'out_picture', type: 'nullTOP', family: 'TOP', x: 220, y: 0, inputs: ['/cw_probe/look'], refs: [], pars: [] },
     { path: '/cw_probe/look', name: 'look', type: 'noiseTOP', family: 'TOP', x: 0, y: 0, inputs: [], refs: [], pars: [] },
@@ -1594,7 +1593,7 @@ test('똑같이 ↔ 새롭게: 0이면 TD 값 그대로, 올리면 이 잇기가
 test('버전 나무: 원래 작품에서 갈라진 버전, 그 버전에서 다시 갈라진 버전이 가지로 보이고, 바뀐 값 수가 보이며, 누르면 그 버전으로 간다', async ({ page }) => {
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' })
-  await page.waitForTimeout(2500)
+  await recordedAtLeast(page, 2.5)
   const library = page.getByRole('complementary', { name: '라이브러리' })
   const restartFirst = async () => {
     await page.keyboard.press('Escape')
@@ -1615,7 +1614,7 @@ test('버전 나무: 원래 작품에서 갈라진 버전, 그 버전에서 다�
   await page.getByRole('button', { name: '결과', exact: true }).click()
   // 2) 버전 1을 보면서 뜯고 → 다시(버전 2, 버전 1의 가지)
   if (await library.isVisible()) await library.getByRole('button', { name: '라이브러리 닫기' }).click()
-  await page.waitForTimeout(1500)
+  await appRuns(page, 1.5)
   await tearSomething(page); await restartFirst()
   await bar.getByRole('button', { name: '나무' }).click()
   const tree = page.getByRole('region', { name: '버전 나무' })
@@ -1641,7 +1640,7 @@ test('버전 나무: 원래 작품에서 갈라진 버전, 그 버전에서 다�
 test('이것만 가져오기(결과에서): 버전에서 물체를 고르면 그 물체를 만드는 규칙에서 바꾼 값만 보이고, 원래 작품으로 가져오며(원래에서도 바뀌었으면 한 번 더 확인), 원래에서 실행 취소된다', async ({ page }) => {
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' })
-  await page.waitForTimeout(2500)
+  await recordedAtLeast(page, 2.5)
   await tearSomething(page)
   await page.keyboard.press('Escape')
   await stage.focus(); await page.keyboard.press('l')
@@ -1662,7 +1661,7 @@ test('이것만 가져오기(결과에서): 버전에서 물체를 고르면 그
   await page.getByRole('button', { name: 'B 실험' }).click()
   await page.getByRole('button', { name: '결과', exact: true }).click()
   // 버전 화면에서 물체 고르기 → 가져오기 칸
-  await page.waitForTimeout(800)
+  await appRuns(page, 0.8)
   await dragPick(page)
   const panel = page.getByRole('complementary', { name: '고른 물체' })
   const bringBox = panel.getByRole('region', { name: '원래 작품으로 이것만 가져오기' })
@@ -1779,7 +1778,7 @@ test('EXT-ADOPT-Q 복사본 값을 원래로: 그 순간 값 중 고른 것만 �
 test('입자·소리에 꽂기: 라이브러리 우클릭으로 입자 빠르기·소리 FM 세기에 움직임을 꽂으면 그 움직임을 따르고(소리 쪽은 꽂은 배율을 숫자로도 보여 줌), 실행 취소로 뺀다', async ({ page }) => {
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' })
-  await page.waitForTimeout(2500)
+  await recordedAtLeast(page, 2.5)
   await tearSomething(page)
   await page.keyboard.press('Escape')
   await stage.focus(); await page.keyboard.press('l')
@@ -1814,7 +1813,7 @@ test('입자·소리에 꽂기: 라이브러리 우클릭으로 입자 빠르기
 test('꽂을 3D 물체 고르기: 3D 물체가 둘이면 놓은 자리의 물체에 꽂히고, 우클릭 "2번째 3D 물체에 꽂기"로도 고른다', async ({ page }) => {
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' }), canvas = page.getByTestId('clean-result-canvas')
-  await page.waitForTimeout(2500)
+  await recordedAtLeast(page, 2.5)
   await tearSomething(page)
   await page.keyboard.press('Escape')
   await stage.focus(); await page.keyboard.press('l')
@@ -1852,7 +1851,7 @@ test('꽂을 3D 물체 고르기: 3D 물체가 둘이면 놓은 자리의 물체
 test('뜯은 규칙 붙이기: 물체를 뜯을 때 담은 만드는 규칙을 라이브러리 우클릭으로 지금 작품 구조에 새 노드로 붙이고(원래 노드 그대로), 실행 취소로 뺀다', async ({ page }) => {
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' })
-  await page.waitForTimeout(2500)
+  await recordedAtLeast(page, 2.5)
   await tearSomething(page)
   await page.keyboard.press('Escape')
   await stage.focus(); await page.keyboard.press('l')
@@ -1877,7 +1876,7 @@ test('뜯은 규칙 붙이기: 물체를 뜯을 때 담은 만드는 규칙을 �
 test('장면 그대로 붙이기: 시간 통째로 잡은 것도 우클릭으로 잡은 순간 작품 전체(결과 출력 빼고)를 새 노드로 붙이고, 실행 취소로 뺀다', async ({ page }) => {
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' })
-  await page.waitForTimeout(2000)
+  await recordedAtLeast(page, 2)
   await stage.click({ button: 'right', position: { x: 300, y: 300 } })
   await page.getByRole('menuitem', { name: /잡기/ }).first().click()
   await expect(page.getByRole('status').filter({ hasText: '잡았어요' })).toBeVisible()
@@ -1938,7 +1937,7 @@ test('3단계 여러 신호 보내기: 보낼 것을 고르면(바람·입자·�
   })
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' }), canvas = page.getByTestId('clean-result-canvas')
-  await page.waitForTimeout(2500)
+  await recordedAtLeast(page, 2.5)
   await tearSomething(page)
   await page.keyboard.press('Escape')
   await stage.focus(); await page.keyboard.press('l')
@@ -1954,7 +1953,7 @@ test('3단계 여러 신호 보내기: 보낼 것을 고르면(바람·입자·�
   await pick.getByRole('checkbox', { name: /멈칫/ }).check()
   await pick.getByRole('checkbox', { name: /3D 물체 움직임/ }).uncheck()
   await plugs.getByRole('button', { name: 'TouchDesigner로 계속 보내기' }).click()
-  await page.waitForTimeout(1500)
+  await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __sig: unknown[] }).__sig.length), { timeout: 5000, message: 'TD로 보낸 신호 10개 넘게' }).toBeGreaterThan(10)
   const sig = await page.evaluate(() => (globalThis as unknown as { __sig: Record<string, number>[] }).__sig)
   expect(sig.length).toBeGreaterThan(10)
   for (const v of sig) {
@@ -1979,7 +1978,7 @@ test('UCR-SLICE-01 두 실제 출력이 같은 구조를 따른다: TD로 보내
   })
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' }), meter = page.getByTestId('audio-plug-meter')
-  await page.waitForTimeout(1500)
+  await recordedAtLeast(page, 1.5)
   await tearSomething(page)
   await page.keyboard.press('Escape')
   await stage.focus(); await page.keyboard.press('l')
@@ -2046,7 +2045,7 @@ test('실제 소리(C7): 처음엔 꺼져 있고, "소리 켜기"를 누르면 W
 test('실제 소리 재조합: 붙인 장면의 소리 노드를 결과에 더 이으면 원래 소리와 함께 섞여 실제로 나고(목소리 2, 결과 소리 입력은 "섞기"), 실행 취소로 원래 소리만', async ({ page }) => {
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' }), meter = page.getByTestId('audio-plug-meter')
-  await page.waitForTimeout(1500)
+  await recordedAtLeast(page, 1.5)
   await stage.click({ button: 'right', position: { x: 300, y: 300 } })
   await page.getByRole('menuitem', { name: /잡기/ }).first().click()
   await stage.focus(); await page.keyboard.press('l')
@@ -2080,7 +2079,7 @@ test('실제 소리 재조합: 붙인 장면의 소리 노드를 결과에 더 �
 test('고른 소리만 듣기: 소리가 둘 이상이면 "지금 나는 소리" 목록에서 이것만 듣기·잠깐 끄기(작품은 안 바뀜)', async ({ page }) => {
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' }), meter = page.getByTestId('audio-plug-meter')
-  await page.waitForTimeout(1500)
+  await recordedAtLeast(page, 1.5)
   await stage.click({ button: 'right', position: { x: 300, y: 300 } })
   await page.getByRole('menuitem', { name: /잡기/ }).first().click()
   await stage.focus(); await page.keyboard.press('l')
@@ -2115,7 +2114,7 @@ test('소리에서 움직임 뜯기(매체 동등성): 지금 나는 소리의 "
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' }), canvas = page.getByTestId('clean-result-canvas')
   await stage.hover(); await page.getByRole('button', { name: '소리 켜기' }).click()
-  await page.waitForTimeout(2500)
+  await appRuns(page, 2.5)
   const list = page.getByRole('group', { name: '지금 나는 소리' })
   await list.getByRole('button', { name: '뜯기' }).click()
   await expect(page.getByRole('status').filter({ hasText: '소리에서 뜯었어요' })).toBeVisible()
@@ -2128,7 +2127,7 @@ test('소리에서 움직임 뜯기(매체 동등성): 지금 나는 소리의 "
   await page.getByRole('menuitem', { name: /3D 물체에 꽂기 · 움직이는 방식/ }).click()
   await expect(canvas).toHaveAttribute('data-shape-count', '1')
   const factors = new Set<string>()
-  for (let i = 0; i < 12; i++) { factors.add((await canvas.getAttribute('data-shape-factor')) ?? ''); await page.waitForTimeout(120) }
+  for (let i = 0; i < 12 && factors.size < 3; i++) { factors.add((await canvas.getAttribute('data-shape-factor')) ?? ''); await page.waitForTimeout(120) }
   expect(factors.size).toBeGreaterThan(2) // 소리의 움직임대로 3D 물체 속도가 변함
 })
 
@@ -2190,7 +2189,7 @@ test('Q-05 깨진 라이브러리: 읽지 못한 기록은 따로 보관하고 �
   await stage.focus(); await page.keyboard.press('l')
   await expect(page.getByRole('complementary', { name: '라이브러리' }).getByRole('alert')).toContainText('라이브러리 항목 1개를 읽지 못했어요')
   await page.keyboard.press('Escape')
-  await page.waitForTimeout(1500)
+  await appRuns(page, 1.5)
   await stage.click({ button: 'right', position: { x: 300, y: 300 } })
   await page.getByRole('menuitem', { name: /잡기/ }).first().click()
   await expect(page.getByRole('status').filter({ hasText: '잡았어요' })).toBeVisible()
@@ -2230,7 +2229,7 @@ test('Q-20 Inspector: 고른 노드를 실제로 누가 읽고 결과까지 어�
 test('Q-05/Q-29 라이브러리 파일로 내보내기 → 지운 뒤 가져오기로 되살림, 같은 것은 건너뜀', async ({ page }) => {
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' })
-  await page.waitForTimeout(1500)
+  await recordedAtLeast(page, 1.5)
   await stage.click({ button: 'right', position: { x: 300, y: 300 } })
   await page.getByRole('menuitem', { name: /잡기/ }).first().click()
   await stage.focus(); await page.keyboard.press('l')
@@ -2258,7 +2257,7 @@ test('결과 계산 중 오류가 나도 멈추지 않는다: 한 바퀴를 건�
   })
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' }), canvas = page.getByTestId('clean-result-canvas')
-  await page.waitForTimeout(1500)
+  await recordedAtLeast(page, 1.5)
   await tearSomething(page)
   await page.keyboard.press('Escape')
   await stage.focus(); await page.keyboard.press('l')
@@ -2267,6 +2266,6 @@ test('결과 계산 중 오류가 나도 멈추지 않는다: 한 바퀴를 건�
   await plugs.getByRole('group', { name: 'TouchDesigner로 보낼 것' }).getByRole('checkbox', { name: /바람/ }).check()
   await plugs.getByRole('button', { name: 'TouchDesigner로 계속 보내기' }).click()
   await expect(page.getByTestId('stage-error')).toContainText('결과 계산 중 오류가 나서 이 바퀴는 건너뛰었어요: 일부러 낸 오류')
-  const w1 = await canvas.getAttribute('data-wind'); await page.waitForTimeout(600)
-  expect(await canvas.getAttribute('data-wind')).not.toBe(w1) // 고리는 계속 돈다
+  const w1 = await canvas.getAttribute('data-wind')
+  await expect.poll(() => canvas.getAttribute('data-wind'), { timeout: 5000, message: '오류 뒤에도 결과 고리가 계속 돌아 바람 값이 바뀜' }).not.toBe(w1) // 고리는 계속 돈다
 })

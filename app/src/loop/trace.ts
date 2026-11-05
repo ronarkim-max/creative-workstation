@@ -58,6 +58,11 @@ export class TraceRecorder {
     return this.buf.length
   }
 
+  /** 지금 들고 있는 기록의 길이(초, 첫 표본 → 마지막 표본). 화면 시험이 "기록이 이만큼 쌓였나"를 고정 대기 대신 확인한다. */
+  span(): number {
+    return this.buf.length > 1 ? this.buf[this.buf.length - 1]!.t - this.buf[0]!.t : 0
+  }
+
   latestT(): number | null {
     return this.buf.length ? this.buf[this.buf.length - 1]!.t : null
   }

@@ -352,6 +352,7 @@
   "unit src/loop/loop.test.ts › TraceRecorder keeps only the most recent capacity and skips over-dense frames",
   "unit src/loop/loop.test.ts › TraceRecorder reports truncated windows and gaps (recording loss is recorded)",
   "unit src/loop/loop.test.ts › TraceRecorder returns copies, not live buffer frames",
+  "unit src/loop/loop.test.ts › TraceRecorder span = seconds of history held (0 when empty or one frame, capped by capacity)",
   "unit src/loop/loop.test.ts › capture counts each sustained dip as one hesitation and ignores brief flickers",
   "unit src/loop/loop.test.ts › capture downsamples by averaging and keeps short series",
   "unit src/loop/loop.test.ts › capture names by motion and lets the shape be read",
