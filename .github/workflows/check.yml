@@ -1,10 +1,15 @@
 # CI-QUALITY-01 (품질 감사 Q-17, 2026-11-05): 저장소가 기록하는 검사를 GitHub에서 같은 명령으로 다시 돌린다.
-# 지금은 손으로 시작할 때만 돈다(workflow_dispatch). 비공개 저장소의 Actions 사용 시간(비용)이 걸려 있어
-# push/PR 자동 실행은 사용자 승인 뒤에 켠다(DECISION_REQUESTS CI-AUTO-Q). 실제 TD·Blender·Max·Windows 검사는 여기서 하지 않는다
-# (그 결과는 별도 실앱 확인 기록으로 남긴다 — 이 검사가 통과해도 실앱 검증이 아님).
+# CI-AUTO-Q 사용자 승인(2026-11-05): PR과 main으로 가는 push에만 자동(브랜치 push마다는 안 함 — Actions 사용 시간 절약), 손으로도 시작 가능.
+# 실제 TD·Blender·Max·Windows 검사는 여기서 하지 않는다(그 결과는 REAL_APP_CHECKLIST.md 실앱 기록 — 이 검사가 통과해도 실앱 검증이 아님).
 name: check
 on:
   workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

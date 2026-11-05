@@ -31,10 +31,10 @@
 | E4-LAYOUT-Q = 2안 구조 넓게 | APPROVED 11-04 | 구현 | e2e-fake | `loop-b` 777a23a | 11-05 |
 | REAL-AUDIO-01 (실제 소리 유지) | APPROVED 11-05 | 구현(Web Audio FM) | e2e-fake(소리 그래프 연결까지; 실제 귀로 듣기는 사용자) | `loop-c` e730207·eebff67 | 11-05 |
 | AUDIO-MIX-Q (여러 소리 audio-sum) | APPROVED 11-05 | 구현 | unit + e2e-fake | `loop-c` ba8b557 | 11-05 |
-| CI-AUTO-Q (자동 검사 실행) | **PROPOSED — 사용자 답 대기**(새 비용) | 손으로만 실행하는 워크플로까지 | — | `loop-c` 8af833f | 11-05 |
-| UCR-FORMAT-Q (저장 형식 v3, 외부 잇기를 그래프로) | **PROPOSED — 사용자 답 대기**(되돌리기 비쌈) | NOT STARTED(1단계 읽기 통합만) | — | `loop-c` | 11-05 |
+| CI-AUTO-Q (자동 검사 실행) | APPROVED 11-05: PR·main만 | 손으로만 실행하는 워크플로까지 | — | `loop-c` 8af833f | 11-05 |
+| UCR-FORMAT-Q (저장 형식 v3, 외부 잇기를 그래프로) | APPROVED 11-05: 진행 | NOT STARTED(1단계 읽기 통합만) | — | `loop-c` | 11-05 |
 | LICENSE-BLENDER-Q (bpy 스크립트 라이선스) | **PROPOSED — 배포 전 결정** | 기록만 | — | `loop-c` | 11-05 |
-| EXT-ADOPT-Q (복사본 값 → 원래 OP) | **PROPOSED — 사용자 답 대기** | 하지 않음 | — | `loop-c` | 11-05 |
+| EXT-ADOPT-Q (복사본 값 → 원래 OP) | APPROVED 11-05: 값만 | 하지 않음 | — | `loop-c` | 11-05 |
 | Laya 채택·설치 | **미승인**(후보일 뿐) | NOT STARTED | — | — | 11-05 |
 
 ## Claude 임시 선택 (ASSUMPTION — 승인 아님, 바꿀 수 있음)

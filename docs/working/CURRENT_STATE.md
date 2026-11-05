@@ -1,5 +1,9 @@
 # CURRENT STATE — 반드시 유지하는 단일 상태 파일
 
+## 최신 — 2026-11-05 16:3x: 사용자 승인 3건 + CI 자동 실행 (Claude, `claude/loop-c`)
+- 승인(이 세션 선택 응답): **CI-AUTO-Q = PR·main만 자동** · **UCR-FORMAT-Q = 진행**(저장 형식 v3) · **EXT-ADOPT-Q = 값만 허락**. 기록: `DECISIONS_CURRENT.md`·`DECISION_REQUESTS.md`·`STATUS_REGISTRY.md`.
+- `.github/workflows/check.yml`: pull_request + main push에 자동(같은 브랜치의 앞 실행은 취소해 사용 시간 절약), 손으로도 가능. 이 브랜치는 PR이 열려 있지 않아 아직 자동으로 돈 적 없음.
+
 ## 최신 — 2026-11-05: 코드 품질 — React 경고 2개 고침 (Claude, `claude/loop-c`)
 - 렌더 중에 ref를 쓰던 곳(App: 늦게 끝난 파일 열기 비교값) → 레이아웃 효과로. Inspector 값 칸이 효과 안에서 상태를 다시 맞추던 것 → 렌더 중에 맞춤(한 번 더 그리기 없음, 잠깐 옛 값이 보이는 일 없음). oxlint 경고 11 → 9(남은 것: 빠른 새로고침 경고 5, 의존성 3, 요청 처리 효과 1 — 동작 위험 낮음).
 
