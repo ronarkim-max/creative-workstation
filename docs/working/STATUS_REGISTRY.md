@@ -34,7 +34,7 @@
 | CI-AUTO-Q (자동 검사 실행) | APPROVED 11-05: PR·main만 | 손으로만 실행하는 워크플로까지 | — | `loop-c` 8af833f | 11-05 |
 | UCR-FORMAT-Q (저장 형식 v3, 외부 잇기를 그래프로) | APPROVED 11-05: 진행 | NOT STARTED(1단계 읽기 통합만) | — | `loop-c` | 11-05 |
 | LICENSE-BLENDER-Q (bpy 스크립트 라이선스) | **PROPOSED — 배포 전 결정** | 기록만 | — | `loop-c` | 11-05 |
-| EXT-ADOPT-Q (복사본 값 → 원래 OP) | APPROVED 11-05: 값만 | 구현(다음 커밋) | — | `loop-c` | 11-05 |
+| EXT-ADOPT-Q (복사본 값 → 원래 OP) | APPROVED 11-05: 값만 | 구현 4eda39f | — | `loop-c` | 11-05 |
 | Laya 채택·설치 | **미승인**(후보일 뿐) | NOT STARTED | — | — | 11-05 |
 
 ## Claude 임시 선택 (ASSUMPTION — 승인 아님, 바꿀 수 있음)
