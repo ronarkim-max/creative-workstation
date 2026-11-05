@@ -10,8 +10,8 @@ export interface CreativeConnections {
   sendOsc(input: { target: 'max' | 'touchdesigner'; value: number }): Promise<{ status: 'sent-unconfirmed'; target: string; value: number }>
   /** 움직임 실시간 내보내기(OSC /cw/motion). 옛 실행본에는 없을 수 있다. */
   streamMotion?(input: { target: 'touchdesigner'; value: number }): Promise<{ status: 'streamed-unconfirmed'; target: string; value: number }>
-  /** 3단계: 여러 신호(채널: motion·wind·particles·fm·hesitate)를 TD로 한 번에. 채널마다 주소·범위 고정. */
-  streamSignals?(input: { target: 'touchdesigner'; values: Partial<Record<'motion' | 'wind' | 'particles' | 'fm' | 'hesitate', number>> }): Promise<{ status: 'streamed-unconfirmed'; target: string; count: number }>
+  /** 3단계: 여러 신호(채널: motion·wind·particles·fm·hesitate·sound)를 TD로 한 번에. 채널마다 주소·범위 고정. */
+  streamSignals?(input: { target: 'touchdesigner'; values: Partial<Record<'motion' | 'wind' | 'particles' | 'fm' | 'hesitate' | 'sound', number>> }): Promise<{ status: 'streamed-unconfirmed'; target: string; count: number }>
   /** TouchDesigner와 실시간으로 잇기(2026-11-03). 옛 실행본에는 없을 수 있다. */
   startTdLink?(): Promise<{ status: 'listening' | 'already-listening'; port: number }>
   stopTdLink?(): Promise<{ status: 'stopped' | 'not-listening' }>

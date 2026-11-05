@@ -1912,6 +1912,54 @@ test('3단계 여러 신호 보내기: 보낼 것을 고르면(바람·입자·�
   await page.screenshot({ path: 'test-results/stream-channels.png' })
 })
 
+test('UCR-SLICE-01 두 실제 출력이 같은 구조를 따른다: TD로 보내는 "실제 소리 변조 지수"는 소리 엔진과 같은 목소리에서, 구조를 끊거나 Mapper를 바꾸면 소리와 TD 값이 함께 바뀐다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __sig: Record<string, number>[]; creativeConnections: unknown }
+    w.__sig = []
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({ askLocalAI: no, sendOsc: no, blenderRequest: no,
+      streamMotion: () => Promise.resolve({ status: 'streamed-unconfirmed' }),
+      streamSignals: (x: { target: string; values: Record<string, number> }) => { if (x.target === 'touchdesigner') w.__sig.push(x.values); return Promise.resolve({ status: 'streamed-unconfirmed', count: 1 }) } })
+  })
+  await page.goto('/?start=example')
+  const stage = page.getByRole('region', { name: '결과 전용 화면' }), meter = page.getByTestId('audio-plug-meter')
+  await page.waitForTimeout(1500)
+  await tearSomething(page)
+  await page.keyboard.press('Escape')
+  await stage.focus(); await page.keyboard.press('l')
+  const drawer = page.getByRole('complementary', { name: '라이브러리' })
+  await drawer.locator('.library-item').first().dragTo(stage, { targetPosition: { x: 300, y: 300 } })
+  const plugs = page.getByRole('complementary', { name: '꽂힌 것' })
+  const pick = plugs.getByRole('group', { name: 'TouchDesigner로 보낼 것' })
+  await pick.getByRole('checkbox', { name: /바람/ }).check()
+  await pick.getByRole('checkbox', { name: /실제 소리 변조 지수/ }).check()
+  await pick.getByRole('checkbox', { name: /3D 물체 움직임/ }).uncheck()
+  await plugs.getByRole('button', { name: 'TouchDesigner로 계속 보내기' }).click()
+  await stage.hover(); await page.getByRole('button', { name: '소리 켜기' }).click()
+  const sig = () => page.evaluate(() => (globalThis as unknown as { __sig: Record<string, number>[] }).__sig)
+  const clear = () => page.evaluate(() => { (globalThis as unknown as { __sig: unknown[] }).__sig.length = 0 })
+  await expect.poll(async () => (await sig()).filter((v) => (v.sound ?? 0) > 0).length, { timeout: 5000 }).toBeGreaterThan(3)
+  // 소리 표시의 변조 지수와 TD로 보낸 값이 같은 계산(같은 순간은 아니라 범위만)
+  for (const v of await sig()) { expect(v.sound).toBeGreaterThanOrEqual(0); expect(v.sound).toBeLessThanOrEqual(20) }
+  await expect(meter).toContainText('변조 지수')
+
+  // 구조: Mapper Amount 0 → 실제 소리 조절 0 → 변조 지수 0, TD에도 0
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+  const amount = page.getByRole('spinbutton', { name: 'Amount 값' }); await amount.fill('0'); await amount.press('Enter') // 예제의 Offset은 0
+  await clear()
+  await expect.poll(async () => (await sig()).length, { timeout: 5000 }).toBeGreaterThan(5)
+  expect((await sig()).every((v) => v.sound === 0)).toBe(true)
+  // 소리 → 결과 연결을 끊으면 소리도 조용, TD로는 소리 채널을 보내지 않음(지어내지 않음)
+  await page.getByText('연결 편집 · 키보드 대안').click()
+  await page.getByRole('button', { name: 'edge-audio-result 연결 해제' }).click()
+  await clear()
+  await expect.poll(async () => (await sig()).length, { timeout: 5000 }).toBeGreaterThan(5)
+  expect((await sig()).every((v) => !('sound' in v) && 'wind' in v)).toBe(true)
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await expect(meter).toHaveAttribute('data-audio-state', 'silent')
+})
+
 test('실제 소리(C7): 처음엔 꺼져 있고, "소리 켜기"를 누르면 Web Audio FM으로 실제 소리가 나며(분석기로 잰 세기 > 0), 소리 노드를 결과에서 끊으면 조용해지고 이유를 보이며, 끄면 멈춘다', async ({ page }) => {
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' }), meter = page.getByTestId('audio-plug-meter')

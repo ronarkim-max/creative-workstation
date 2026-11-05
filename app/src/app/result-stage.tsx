@@ -43,7 +43,7 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
   /** 실제 소리(C7): 켜져 있으면 매 프레임 FM 설정을 넣는다. */
   voice?: FmVoice
   /** 3단계 내보내기: 매 프레임 결과 시계와 신호들(없는 것은 null). */
-  onSignals?: (t: number, signals: { motion: number | null; wind: number; particles: number | null; fm: number | null }) => void
+  onSignals?: (t: number, signals: { motion: number | null; wind: number; particles: number | null; fm: number | null; sound: number | null }) => void
   onContextMenu?: (e: ReactMouseEvent) => void
   onDragOver?: (e: DragEvent) => void
   /** 놓은 자리의 3D 물체 ID, 없으면 null(기본 대상). */
@@ -55,8 +55,8 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
   const mock = useMemo(() => deriveMock(project), [project])
   const sensor = useMemo(() => sensorParams(project), [project])
   const sel = selection ?? emptySelection()
-  const live = useRef({ mock, sensor, shape: windShape(sensor.seed), revision, recorder, project, blank, sel, onShapeFactor, onSignals, voice })
-  useEffect(() => { live.current = { mock, sensor, shape: windShape(sensor.seed), revision, recorder, project, blank, sel, onShapeFactor, onSignals, voice } }, [mock, sensor, revision, recorder, project, blank, sel, onShapeFactor, onSignals, voice])
+  const live = useRef({ mock, sensor, shape: windShape(sensor.seed), revision, recorder, project, blank, sel, onShapeFactor, onSignals, voice, active })
+  useEffect(() => { live.current = { mock, sensor, shape: windShape(sensor.seed), revision, recorder, project, blank, sel, onShapeFactor, onSignals, voice, active } }, [mock, sensor, revision, recorder, project, blank, sel, onShapeFactor, onSignals, voice, active])
   const drag = useRef<{ x0: number; y0: number; x1: number; y1: number; moved: boolean } | null>(null)
   const size = useRef({ width: 1, height: 1 })
   const redraw = useRef<() => void>(() => undefined)
@@ -98,6 +98,7 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
     onPick(next, e.shiftKey)
     redraw.current()
   }
+  const outputs = !!onSignals || !!voice
   useEffect(() => {
     const el = canvas.current; if (!el) return
     const ctx = el.getContext('2d'); if (!ctx) return
@@ -171,16 +172,19 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
         el.dataset.shapeFactor = first === null ? '' : first.toFixed(3)
         live.current.onShapeFactor?.(first)
         if (live.current.onSignals) {
-          const fmPlugged = !!proj.composition.nodes['node-audio-fm'] && listPlugs(proj).some((x) => x.targetId === 'node-audio-fm')
-          live.current.onSignals(clock.current, { motion: first, wind, particles: proj.composition.nodes['node-particle-motion'] ? particleFactor : null, fm: fmPlugged ? plugFactor(proj, 'node-audio-fm', clock.current) : null })
+          // 소리 쪽 신호는 실제 소리 엔진과 같은 목소리(결과에 이어진 첫 FM 소리, plan/fmVoices 규칙)에서 — 고정 노드 이름이 아님(UCR-SLICE-01)
+          const headVoice = voices.entries().next().value as [string, { index: number }] | undefined
+          const fmPlugged = !!headVoice && listPlugs(proj).some((x) => x.targetId === headVoice[0])
+          live.current.onSignals(clock.current, { motion: first, wind, particles: proj.composition.nodes['node-particle-motion'] ? particleFactor : null, fm: fmPlugged ? plugFactor(proj, headVoice[0], clock.current) : null, sound: headVoice ? headVoice[1].index : null })
         }
         rec?.push({ t: clock.current, wind, speed, phase: phase.current, amount: m.amount, revision: rev })
       }
-      last = now; render(); raf = requestAnimationFrame(step)
+      last = now; if (live.current.active) render(); raf = requestAnimationFrame(step)
     }
-    if (active) raf=requestAnimationFrame(step)
+    // 실제 출력(소리·TD로 보내기)이 이어지는 결과 화면은 구조 화면을 보는 동안에도 계속 돈다 — 구조를 고치면 듣는 소리와 TD 값이 바로 바뀌게(Q-06·UCR-SLICE-01). 그림은 보일 때만 그린다.
+    if (active || outputs) raf=requestAnimationFrame(step)
     return () => { cancelAnimationFrame(raf); observer.disconnect() }
-  }, [active])
+  }, [active, outputs])
   return <section className="result-stage" aria-label={label} tabIndex={0} data-view-canvas="true" data-manual-topic="결과" onContextMenu={onContextMenu} onDragOver={onDragOver} onDrop={onDrop ? (e) => onDrop(e, dropTarget(e)) : undefined} onDragLeave={onDragLeave}>
     <div className="stage-picture"><canvas ref={canvas} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { drag.current = null }} data-blank={blank ? 'true' : undefined} data-selected={selection ? `${sel.particles.length}/${sel.shapes.length}` : undefined} className={onPick && !blank && !external ? 'pickable' : undefined} data-external={external ? 'true' : undefined} data-testid="clean-result-canvas" data-speed={mock.speed.toFixed(3)} data-count={mock.count} aria-label="시각 결과 미리보기" role="img" /><div ref={audioMeter as React.RefObject<HTMLDivElement>} className="audio-plug-meter" data-testid="audio-plug-meter" role="status" hidden />{!blank && !external && <small>MOCK 시각 미리보기 · 바람 신호 MOCK · 소리는 "소리 켜기"로 실제 출력(Web Audio FM)</small>}{children}</div>
   </section>

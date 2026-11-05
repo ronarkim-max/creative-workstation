@@ -85,7 +85,7 @@ test('motion stream: own address and range, touchdesigner only, really sends to 
   rx.close();adapters.closeMotionStream();
 });
 test('signal stream (3단계): 채널마다 자기 주소·범위, 모르는 채널·범위 밖·빈 요청 거절, loopback 7401로 한 통씩',async()=>{
-  for(const bad of [{target:'max',values:{wind:0.5}},{target:'touchdesigner',values:{}},{target:'touchdesigner',values:{nope:1}},{target:'touchdesigner',values:{wind:2.5}},{target:'touchdesigner',values:{hesitate:-1}},{target:'touchdesigner',values:{motion:17}},{target:'touchdesigner',values:{wind:0.5},host:'x'},{target:'touchdesigner',values:[0.5]}])await assert.rejects(adapters.streamSignals(bad));
+  for(const bad of [{target:'max',values:{wind:0.5}},{target:'touchdesigner',values:{}},{target:'touchdesigner',values:{nope:1}},{target:'touchdesigner',values:{wind:2.5}},{target:'touchdesigner',values:{hesitate:-1}},{target:'touchdesigner',values:{motion:17}},{target:'touchdesigner',values:{sound:20.5}},{target:'touchdesigner',values:{wind:0.5},host:'x'},{target:'touchdesigner',values:[0.5]}])await assert.rejects(adapters.streamSignals(bad));
   const dgram=require('node:dgram'),rx=dgram.createSocket('udp4');
   let bound=true;
   await new Promise((ok,fail)=>{rx.once('error',fail);rx.bind(7401,'127.0.0.1',ok);}).catch(()=>{bound=false;});

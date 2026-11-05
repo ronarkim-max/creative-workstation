@@ -21,6 +21,7 @@ const SIGNAL_CHANNELS = Object.freeze({
   particles: ['/cw/particles', MOTION_MAX], // 입자에 꽂은 움직임의 빠르기 배율
   fm: ['/cw/fm', MOTION_MAX],           // 소리 FM 세기에 꽂은 움직임의 배율
   hesitate: ['/cw/hesitate', 1],        // 멈칫(바람이 잠깐 거의 멈춘 동안 1, 아니면 0)
+  sound: ['/cw/sound', 20],             // 실제 소리 엔진이 쓰는 변조 지수(결과에 이어진 첫 FM 소리), 0..20
 });
 const OSC_PORTS = Object.freeze({ max: 7400, touchdesigner: 7401 });
 // Live two-way link with TouchDesigner (2026-11-03): a value the user turns in our app (node-mapper
@@ -383,7 +384,7 @@ async function streamSignals(input) {
   if (target !== 'touchdesigner') throw new TypeError('signal stream target must be "touchdesigner"');
   if (!isPlainObject(values)) throw new TypeError('values must be an object');
   const names = Object.keys(values);
-  if (names.length === 0 || names.length > Object.keys(SIGNAL_CHANNELS).length) throw new RangeError('values must name 1..5 channels');
+  if (names.length === 0 || names.length > Object.keys(SIGNAL_CHANNELS).length) throw new RangeError(`values must name 1..${Object.keys(SIGNAL_CHANNELS).length} channels`);
   const packets = names.map((name) => {
     if (!Object.hasOwn(SIGNAL_CHANNELS, name)) throw new TypeError(`unknown signal channel "${String(name).slice(0, 32)}"`);
     return encodeOsc(SIGNAL_CHANNELS[name][0], values[name]);

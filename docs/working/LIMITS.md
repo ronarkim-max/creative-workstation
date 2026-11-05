@@ -28,6 +28,7 @@
 | Blender 패킷 | 8 KiB · 한 번에 16개 | `integrations/blender_bridge.py` | Blender 화면 멈춤 방지 | 남은 것은 다음 틱 | 필요 시 |
 | TD/Blender 잇기 UDP 패킷 | 256 B | `desktop/connections.cjs` | 짧은 값만 | 버림 | 필요 시 |
 | TD 순간 기록 | 300개 | `loop/td-structure.ts` MAX_MOMENTS | 메모리 | 오래된 것부터 빠짐(타임라인에 보임) | 기록 예산 설계(Issue #40 확정 결정) |
+| TD로 보내는 실제 소리 변조 지수 | 0~20 | `desktop/connections.cjs` SIGNAL_CHANNELS · TD LIMITS | 소리 엔진 상한(MAX_INDEX)과 같음 | 데스크톱 거절 · TD 무시 | 소리 상한이 바뀔 때 |
 | 꽂은 움직임 배율 | 16 | `desktop/connections.cjs` MOTION_MAX | TD 값 폭주 방지 | 잘라서 보냄 | 필요 시 |
 
 ## 소리 (Web Audio, REAL-AUDIO-01)

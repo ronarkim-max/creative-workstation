@@ -17,15 +17,17 @@ const STATUS_INTERVAL_MS = 250
 import { HESITATION_MIN_SECONDS, HESITATION_WIND } from './capture.ts'
 
 /** 3단계: 보낼 수 있는 신호(채널). 주소·범위는 데스크톱(desktop/connections.cjs SIGNAL_CHANNELS)과 같다. */
-export type SignalChannel = 'motion' | 'wind' | 'particles' | 'fm' | 'hesitate'
+export type SignalChannel = 'motion' | 'wind' | 'particles' | 'fm' | 'hesitate' | 'sound'
 export const SIGNAL_CHANNELS: Record<SignalChannel, { address: string; max: number; label: string }> = {
   motion: { address: '/cw/motion', max: 16, label: '3D 물체 움직임(속도 배율)' },
   wind: { address: '/cw/wind', max: 2, label: '바람(MOCK 센서, 1 = 보통)' },
   particles: { address: '/cw/particles', max: 16, label: '입자 빠르기(꽂은 움직임 배율)' },
   fm: { address: '/cw/fm', max: 16, label: '소리 FM 세기(꽂은 움직임 배율)' },
   hesitate: { address: '/cw/hesitate', max: 1, label: '멈칫(그동안 1)' },
+  // UCR-SLICE-01: 실제 소리 엔진이 지금 쓰는 변조 지수(결과에 이어진 첫 FM 소리, 연결·Mapper·바람·꽂기 반영) — TD도 같은 구조를 따른다
+  sound: { address: '/cw/sound', max: 20, label: '실제 소리 변조 지수(듣는 그대로)' },
 }
-export const SIGNAL_ORDER: readonly SignalChannel[] = ['motion', 'wind', 'particles', 'fm', 'hesitate']
+export const SIGNAL_ORDER: readonly SignalChannel[] = ['motion', 'wind', 'particles', 'fm', 'hesitate', 'sound']
 /** 결과 화면이 매 프레임 주는 신호. 없는 것(예: 3D 물체가 없음)은 null → 보내지 않는다. */
 export type Signals = Record<SignalChannel, number | null>
 

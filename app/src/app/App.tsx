@@ -87,7 +87,7 @@ function WorkspaceApp() {
   // 실제 소리(C7): 처음엔 꺼짐, 사람이 켤 때만
   const [voice] = useState(() => new FmVoice())
   useEffect(() => () => { void voice.stop() }, [voice])
-  const [offerSignals] = useState(() => { const hes = new HesitationDetector(); return (t: number, x: { motion: number | null; wind: number; particles: number | null; fm: number | null }) => { streamer.offerSignals({ ...x, hesitate: hes.push(t, x.wind) }) } })
+  const [offerSignals] = useState(() => { const hes = new HesitationDetector(); return (t: number, x: { motion: number | null; wind: number; particles: number | null; fm: number | null; sound: number | null }) => { streamer.offerSignals({ ...x, hesitate: hes.push(t, x.wind) }) } })
   const plugCount = listPlugs(snapshot.document).length
   // 꽂힌 것이 모두 빠지면 보이지 않는 채로 계속 보내지 않게 멈춘다(패널이 사라지면 끌 곳도 없어진다).
   useEffect(() => { if (plugCount === 0 && streamer.on) streamer.stop() }, [plugCount, streamer])
