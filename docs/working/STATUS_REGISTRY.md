@@ -59,5 +59,6 @@
 | Q-29 상한 문서 | `LIMITS.md` + 태그 줄이면 알림·이름 칸 길이 | e2e-fake | 18ee86c · 341e019 |
 | UCR-DESIGN-01 1단계(읽기 통합 `plan`·CLI) | 구현 · 2단계 UCR-FORMAT-Q 대기 | unit | 341e019 |
 | UCR-SLICE-01 (실제 소리 + TD 신호가 같은 구조) | 구현 | e2e-fake + fake-sdk | c7048b6 |
+| Q-10 조각 담긴 것·안 담긴 것 표시(근본 Closure는 남음) | 구현 | unit + e2e-fake | (다음 커밋) |
 | Q-14 CLI(`tools/cw.ts` check·plan·apply, 원본 안 덮음) | 구현 | unit | 341e019 |
 | 그 밖(Q-07~Q-16, Q-20, Q-21, Q-23~Q-27, Q-30) | NOT STARTED 또는 설계·실제 앱 필요 | — | — |

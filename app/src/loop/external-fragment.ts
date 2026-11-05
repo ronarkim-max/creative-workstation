@@ -90,3 +90,44 @@ export function cleanExternal(v: unknown): ExternalItem | null {
     createdAt: o.createdAt, rootPath: o.rootPath, ops: ops as TdOp[], sockets, ...(thumb ? { thumb } : {}),
   }
 }
+
+/**
+ * Q-10 (품질 감사): 외부 조각이 무엇을 담고 무엇을 담지 않았는지(관찰한 것만 담았다는 사실을 숨기지 않음).
+ * 포착의 보증 표시(Q-04 captureFidelity)와 같은 생각: 조각은 공개 API로 읽은 구조 스냅숏이지 완전한 원본(Closure)이 아니다.
+ */
+export interface FragmentFidelity {
+  /** 담긴 것(관찰해서 그대로 옮긴 것) */
+  captured: string[]
+  /** 담지 않은 것·근사(꽂았을 때 원본과 다를 수 있는 이유) */
+  missing: string[]
+  /** 조각 밖에 기대는 곳(꽂은 뒤 원래 프로젝트에 의존) */
+  outside: string[]
+}
+/** TD·Blender 다리가 한 단계에서 읽는 값·식 길이 상한(integrations/*: pars[:80], expr[:512]) */
+export const SNAPSHOT_PAR_CAP = 80
+export const SNAPSHOT_EXPR_CAP = 512
+
+export function fragmentFidelity(item: ExternalItem): FragmentFidelity {
+  const keep = new Set(item.ops.map((o) => o.path))
+  const pars = item.ops.reduce((n, o) => n + o.pars.length, 0)
+  const exprs = item.ops.reduce((n, o) => n + o.pars.filter((p) => p.mode === 'expression').length, 0)
+  const wires = item.ops.reduce((n, o) => n + o.inputs.filter((i) => keep.has(i)).length + o.refs.filter((r) => keep.has(r)).length, 0)
+  const captured = [`단계 ${item.ops.length}개(종류·이름·자리)`, `바꾼 값 ${pars}개`, ...(exprs ? [`식 ${exprs}개(꽂으면 실행됨)`] : []), `안쪽 연결 ${wires}개`]
+  const missing: string[] = []
+  if (item.source === 'td') {
+    missing.push('실행 중 상태(피드백·누적·시뮬레이션의 지금 값) — 꽂으면 처음부터 다시 계산')
+    missing.push('기본값과 같은 값 — 꽂는 TD의 기본값을 씀')
+    if (item.ops.some((o) => o.family === 'DAT')) missing.push('DAT 안의 글(스크립트·표 내용)')
+  } else {
+    missing.push('메시 모양 자체 — 꽂을 때 고른 물체의 모양을 같이 씀')
+    missing.push('재질·애니메이션 키(드라이버 식만 담김)')
+  }
+  if (!item.thumb) missing.push(`작은 그림(받지 못했거나 ${MAX_THUMB_CHARS / 1024}KiB 넘어 뺌)`)
+  if (item.ops.some((o) => o.pars.length >= SNAPSHOT_PAR_CAP)) missing.push(`값이 ${SNAPSHOT_PAR_CAP}개 넘는 단계는 앞 ${SNAPSHOT_PAR_CAP}개만`)
+  if (item.ops.some((o) => o.pars.some((p) => (p.expr?.length ?? 0) >= SNAPSHOT_EXPR_CAP))) missing.push(`${SNAPSHOT_EXPR_CAP}자 넘는 식은 잘렸을 수 있음`)
+  const inputs = item.sockets.filter((s) => s.kind === 'input'), refs = item.sockets.filter((s) => s.kind === 'ref')
+  const outside: string[] = []
+  if (inputs.length) outside.push(item.source === 'td' ? `밖에서 들어오던 입력 ${inputs.length}곳 — 꽂으면 첫 그림 입력은 지금 결과, 나머지는 원래 자리의 단계를 그대로 읽음(그 단계가 없어지면 비어 있음)` : `부모 물체 ${inputs.length}개 — 꽂은 새 물체에는 이어지지 않음`)
+  if (refs.length) outside.push(`식이 가리키던 밖의 단계 ${refs.length}곳 — 원래 자리를 그대로 가리킴`)
+  return { captured, missing, outside }
+}

@@ -47,3 +47,24 @@ describe('외부 조각 뜯기 (A2)', () => {
     expect(cleanExternal(back.externals[0])).toEqual(back.externals[0])
   })
 })
+
+describe('Q-10 조각에 담긴 것·안 담긴 것', () => {
+  it('관찰한 것과 담지 않은 것·밖에 기대는 곳을 숨기지 않는다', async () => {
+    const { fragmentFidelity, SNAPSHOT_PAR_CAP } = await import('./external-fragment.ts')
+    const par = (i: number, expr?: string) => ({ name: `p${i}`, label: `p${i}`, value: 1, mode: expr ? 'expression' as const : 'constant' as const, ...(expr ? { expr } : {}) })
+    const op = (path: string, family: string, inputs: string[] = [], refs: string[] = [], pars = [par(0)]) => ({ path, name: path.slice(1), type: 't', family, x: 0, y: 0, inputs, refs, pars })
+    const td = { id: 'a', kind: 'external' as const, source: 'td' as const, name: 'n', nameEdited: false, folder: '', tags: [], createdAt: 0, rootPath: '/b',
+      ops: [op('/a', 'TOP'), op('/b', 'DAT', ['/a', '/x'], ['/y'], [par(1, "op('y')[0]")])], sockets: [{ kind: 'input' as const, from: '/x', to: '/b' }, { kind: 'ref' as const, from: '/y', to: '/b' }] }
+    const f = fragmentFidelity(td)
+    expect(f.captured).toEqual(['단계 2개(종류·이름·자리)', '바꾼 값 2개', '식 1개(꽂으면 실행됨)', '안쪽 연결 1개'])
+    expect(f.missing.join('|')).toContain('실행 중 상태')
+    expect(f.missing.join('|')).toContain('DAT 안의 글')
+    expect(f.outside).toHaveLength(2)
+    const many = { ...td, ops: [op('/a', 'TOP', [], [], Array.from({ length: SNAPSHOT_PAR_CAP }, (_, i) => par(i)))], sockets: [] }
+    expect(fragmentFidelity(many).missing.join('|')).toContain(`앞 ${SNAPSHOT_PAR_CAP}개만`)
+    expect(fragmentFidelity(many).outside).toEqual([])
+    const bl = fragmentFidelity({ ...td, source: 'blender', sockets: [{ kind: 'input', from: '/x', to: '/b' }] })
+    expect(bl.missing[0]).toContain('메시 모양 자체')
+    expect(bl.outside[0]).toContain('부모 물체 1개')
+  })
+})

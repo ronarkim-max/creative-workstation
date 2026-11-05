@@ -915,6 +915,13 @@ test('A2 뜯기: TD 구조에서 단계를 골라 위쪽 단계를 함께 넣어
   const ext = drawer.getByRole('region', { name: '외부 조각' }).getByRole('button', { name: /turn \(transformTOP\) · TouchDesigner 조각 · 단계 2개/ })
   await expect(ext).toBeVisible()
   await expect(ext.locator('img.library-ext-thumb')).toHaveAttribute('src', /^data:image\/jpeg;base64,/)
+  // Q-10: 담긴 것·안 담긴 것(평소 접힘)
+  const fid = drawer.getByRole('region', { name: '외부 조각' }).locator('details.library-fidelity')
+  await expect(fid).not.toHaveAttribute('open', '')
+  await fid.locator('summary').click()
+  await expect(fid).toContainText('단계 2개')
+  await expect(fid).toContainText('실행 중 상태(피드백·누적·시뮬레이션의 지금 값) — 꽂으면 처음부터 다시 계산')
+  await expect(fid).toContainText('식이 가리키던 밖의 단계 1곳 — 원래 자리를 그대로 가리킴')
   await page.screenshot({ path: 'test-results/a2-library.png' })
   // 다시 켜도 남는다
   await page.reload()

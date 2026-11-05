@@ -4,7 +4,7 @@ import type { DocumentStore } from '../model/history.ts'
 import { isShape, listPlugs, type PlugTarget } from '../loop/fragment.ts'
 import { transaction } from './editing.ts'
 import { MAX_NAME, MAX_TAG, MAX_TAGS, folders, removeItem, renameItem, searchExternals, searchItems, setFolder, setTags, type LibraryItem } from '../loop/library.ts'
-import type { ExternalItem } from '../loop/external-fragment.ts'
+import { fragmentFidelity, type ExternalItem } from '../loop/external-fragment.ts'
 import { structureStores } from '../loop/td-structure.ts'
 import type { useLibrary } from './library-hooks.ts'
 import { ContextMenu, type MenuEntry } from './context-menu.tsx'
@@ -26,6 +26,17 @@ export function Toast({ text, action, onAction, onDone }: { text: string; action
 interface Editing { id: string; field: 'name' | 'tags' | 'folder'; value: string }
 
 export const LIBRARY_DRAG_TYPE = 'application/x-cw-library-item'
+
+/** Q-10: 조각에 담긴 것·안 담긴 것(평소 접힘, 열면 전부) */
+function FragmentFidelityNote({ item }: { item: ExternalItem }) {
+  const f = fragmentFidelity(item)
+  return <details className="library-fidelity">
+    <summary>담긴 것 · 안 담긴 것</summary>
+    <p><strong>담긴 것</strong> {f.captured.join(' · ')}</p>
+    <p><strong>안 담긴 것</strong> {f.missing.join(' · ')}</p>
+    {f.outside.length > 0 && <p><strong>밖에 기대는 곳</strong> {f.outside.join(' · ')}</p>}
+  </details>
+}
 
 export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, onRestart, onPlugExternal, onPasteRule, onPasteScene, targets = [] }: { library: ReturnType<typeof useLibrary>; onClose: () => void; onNotice: (text: string, undo?: () => void) => void; onPlug: (item: LibraryItem, targetId?: string) => void; onPasteRule?: (item: LibraryItem) => void; onPasteScene?: (item: LibraryItem) => void; targets?: readonly PlugTarget[]; onPreview: (item: LibraryItem) => void; onRestart: (item: LibraryItem) => void; onPlugExternal?: (item: ExternalItem, target?: string) => void }) {
   const { state, commit, warning } = library
@@ -132,6 +143,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
                 : <span className="library-meta muted">단계 {item.ops.length}개 · 바깥 연결 {item.sockets.length}곳 {[item.folder && `📁 ${item.folder}`, ...item.tags.map((t) => `#${t}`)].filter(Boolean).join(' ')}</span>}
             </div>
           </div>
+          <FragmentFidelityNote item={item} />
           {canPlug(item) && plugFor?.id !== item.id && <button className="library-ext-plug" title={item.source === 'td' ? 'TouchDesigner 결과 앞에 끼우기(우리 /cw_plugged 안에만 만들어요, 실행 취소로 빼기)' : 'Blender 물체를 골라 그 모양에 이 모디파이어 줄을 새 물체로 꽂기(우리 CW_Plugged 컬렉션에만, 원래 물체는 그대로, 실행 취소로 빼기)'} aria-label={`${item.name} ${item.source === 'td' ? 'TouchDesigner' : 'Blender'}에 꽂기`} onClick={() => startPlug(item)}>꽂기</button>}
           {plugFor?.id === item.id && <div className="library-plug-target" role="group" aria-label={`${item.name} 꽂을 물체`}>
             <select aria-label="꽂을 물체" value={plugFor.target} onChange={(e) => setPlugFor({ id: item.id, target: e.target.value })}>{sceneObjects.map((o) => <option key={o.path} value={o.name}>{o.name}</option>)}</select>
