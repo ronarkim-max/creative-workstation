@@ -10,6 +10,10 @@
 
 ## 최근 기록
 
+## 2026-11-06: Q-15 잇기 지연 첫 조각 (Claude, `claude/loop-c`, LAT-STAGE-01)
+- 읽은 원문(READ-STAGE-01): 감사 Q-15 · archive 결정 로그 RT-01/DL-068 · TIME-01/DL-069 · LAT-01/DL-070 · PERF-01/DL-071 · archive 18·20 전문 · Issue #40 LOOP-01.
+- TD 값 → Blender 잇기의 구간별 지연 예산을 `LIMITS.md`에(근거 등급을 칸마다). Blender 다리가 값이 흐르는 동안 10ms마다 확인(전 50ms) — loopback에서 p50 25~28ms → 6~7ms로 측정. 처음 잰 방법은 "보인 값만" 재서 기다림이 숨었음(50ms가 더 빨라 보임) → 보낸 값마다 "그 값이나 더 새 값이 들어간 때"로 고쳐 잼. 다시 그리기 요청은 50ms 그대로(그리기 늘지 않음). 진짜 Blender CPU는 확인 목록 2.10.
+
 ## 2026-11-06: Q-08 매체 다리 계약 (Claude, `claude/loop-c`, MEDIA-CONTRACT-01)
 - 이미 도는 Blender → TD 그림 길의 규약을 `LIMITS.md` "매체 다리 계약"에 한곳으로(새 엔진 없음). 끝에서 끝까지 loopback 시험 새로: 줄 순서가 TD from_blender까지 그대로, Blender 화면 크기를 바꾸면 TD도 새 크기, 끄기/켜기, 데스크톱을 껐다 켜면 다시 붙음. TD 쪽 fake-sdk 3개: 진짜 numpy로 Script TOP 콜백 실행(모양·줄 순서·FLIP_ROWS 스위치), 틀린 그림은 버리고 마지막 좋은 그림 유지, 밀린 그림 중 가장 새 것만. 일부러 망가뜨린 3가지(끄기 무시·FLIP 기본값 뒤집기·밀린 그림 모두 쿡)를 모두 잡음. 진짜 방향·색은 확인 목록 2.8·2.9.
 

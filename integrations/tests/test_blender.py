@@ -121,5 +121,48 @@ class Answers(Base):
         self.assertEqual(self.scene.cube['cw_amount'], 0.2, 'ack 없는 실시간 값도 적용되지만 답은 없다')
 
 
+
+class Tick(Base):
+    """Q-15: 값이 계속 들어오는 동안은 10ms마다 확인(50ms 대신), 조용해지면 1초 뒤 50ms로. 화면 다시 그리기 요청은 50ms 그대로."""
+
+    def setUp(self):
+        super().setUp()
+        import socket
+        import types
+        self.clock = [100.0]
+        self.bb.time = types.SimpleNamespace(monotonic=lambda: self.clock[0], sleep=lambda s: None)
+        self.bridge = self.bb.Bridge()
+        self.addCleanup(self.bridge.close)
+        self.app, theirs = socket.socketpair()
+        self.addCleanup(self.app.close)
+        theirs.setblocking(False)
+        sender = self.bb.PictureSender()
+        sender.sock, sender.connected, sender.index = theirs, True, self.index
+        self.redraws = []
+        sender.keep_drawing = lambda: self.redraws.append(self.clock[0])
+        sender.send_structure = lambda now: None
+        self.bridge.picture = sender
+
+    def send(self, value):
+        body = json.dumps({'v': 1, 'set': {'path': '/Cube.001', 'par': 'cw_amount', 'value': value}}).encode()
+        self.app.sendall(b'CWC1' + struct.pack('>I', len(body)) + body)
+
+    def test_fast_while_values_flow_then_back_to_slow(self):
+        self.assertEqual(self.bridge.tick(), self.bb.TICK_SECONDS, '아무것도 안 오면 50ms')
+        self.send(0.4)
+        self.clock[0] += 0.01
+        self.assertEqual(self.bridge.tick(), self.bb.FAST_TICK_SECONDS, '값이 오면 10ms')
+        self.assertEqual(self.scene.cube['cw_amount'], 0.4)
+        for i in range(9):  # 90ms 동안 10ms마다: 값은 매번 받되 다시 그리기 요청은 50ms마다만
+            self.clock[0] += 0.01
+            self.send(0.41 + i / 100)
+            self.assertEqual(self.bridge.tick(), self.bb.FAST_TICK_SECONDS)
+        self.assertAlmostEqual(self.scene.cube['cw_amount'], 0.49)
+        self.assertEqual(len(self.redraws), 3, str(self.redraws))  # 100.0 · 100.05 · 100.10 근처
+        self.clock[0] += 0.5
+        self.assertEqual(self.bridge.tick(), self.bb.FAST_TICK_SECONDS, '조용한 지 1초 전까지는 빠르게')
+        self.clock[0] += 0.6
+        self.assertEqual(self.bridge.tick(), self.bb.TICK_SECONDS, '1초 조용하면 50ms로')
+
 if __name__ == '__main__':
     unittest.main()

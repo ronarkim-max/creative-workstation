@@ -50,6 +50,12 @@ HOST, PORT = '127.0.0.1', 7402
 MAX_PACKET = 8192
 MAX_PACKETS_PER_TICK = 16
 TICK_SECONDS = 0.05
+# Q-15 (2026-11-06): while app commands/values keep arriving (a TD -> Blender link streams ~60/s), check every 10 ms
+# instead of 50 ms so a value waits at most ~10 ms here instead of ~50 ms. Back to 50 ms after 1 s of quiet.
+# Viewport redraw requests stay at the 50 ms pace (no extra drawing). ASSUMPTION: 10 ms costs little CPU in a
+# real Blender - not measured there yet (REAL_APP_CHECKLIST).
+FAST_TICK_SECONDS = 0.01
+FAST_FOR_SECONDS = 1.0
 HEADLESS_SECONDS = 120
 HEADLESS_SLEEP = 0.02
 PROBE_NAME = 'CW_Probe'
@@ -670,27 +676,28 @@ class PictureSender:
             self.drop()
 
     def read_commands(self):
-        '''App -> Blender on the same connection ('CWC1' + uint32 length + JSON). Only {"v":1,"set":{...}} for now.'''
+        '''App -> Blender on the same connection ('CWC1' + uint32 length + JSON). Returns how many commands ran.'''
+        ran = 0
         if not self.connected or self.sock is None:
-            return
+            return ran
         try:
             readable, _, _ = select.select([self.sock], [], [], 0)
             if not readable:
-                return
+                return ran
             chunk = self.sock.recv(65536)
         except (BlockingIOError, InterruptedError):
-            return
+            return ran
         except OSError:
             self.drop()
-            return
+            return ran
         if not chunk:
             self.drop()  # the app closed the connection
-            return
+            return ran
         self.inbuf += chunk
         while len(self.inbuf) >= 8:
             if self.inbuf[:4] != b'CWC1' or struct.unpack('>I', self.inbuf[4:8])[0] > 262144:
                 self.drop()
-                return
+                return ran
             size = struct.unpack('>I', self.inbuf[4:8])[0]
             if len(self.inbuf) < 8 + size:
                 break
@@ -701,6 +708,7 @@ class PictureSender:
                 continue
             if not (isinstance(command, dict) and command.get('v') == 1):
                 continue
+            ran += 1
             result = self.run(command)
             if result is not None:
                 self.answer(command, *result)
@@ -715,6 +723,7 @@ class PictureSender:
                 pass
             except OSError:
                 self.drop()
+        return ran
 
     def run(self, command):
         '''Apply one command. Returns (applied, detail) for commands that change Blender, None otherwise.'''
@@ -801,6 +810,8 @@ class Bridge:
             raise
         self.last_known = 0.0  # create_probe applies 0.0
         self.picture = None  # PictureSender, interactive Blender only
+        self.fast_until = 0.0  # Q-15: check often while values keep arriving
+        self.next_redraw = 0.0  # redraw requests stay at TICK_SECONDS pace
 
     def push_if_changed(self):
         '''Send cw_amount to the app if it changed inside Blender (not by our own set).
@@ -826,9 +837,11 @@ class Bridge:
             pass  # app not listening; UDP is best-effort
 
     def tick(self):
-        '''Serve up to 16 queued packets on the main thread; None stops the timer.'''
+        '''Serve up to 16 queued packets on the main thread; None stops the timer. Returns the next interval.'''
         if self.sock is None:
             return None
+        now = time.monotonic()
+        busy = False
         for _ in range(MAX_PACKETS_PER_TICK):
             try:
                 data, addr = self.sock.recvfrom(MAX_PACKET + 1)
@@ -838,6 +851,7 @@ class Bridge:
                 continue  # e.g. Windows ICMP reset or oversize datagram: drop it
             if addr[0] != HOST:
                 continue
+            busy = True
             applied = {}
             reply = json.dumps(handle_packet(data, applied)).encode('utf-8')
             if 'value' in applied:
@@ -848,10 +862,14 @@ class Bridge:
                 pass  # requester gone; UDP is best-effort
         self.push_if_changed()
         if self.picture is not None:
-            self.picture.read_commands()
-            self.picture.send_structure(time.monotonic())
-            self.picture.keep_drawing()
-        return TICK_SECONDS
+            busy = self.picture.read_commands() > 0 or busy
+            self.picture.send_structure(now)
+            if now >= self.next_redraw:
+                self.next_redraw = now + TICK_SECONDS
+                self.picture.keep_drawing()
+        if busy:
+            self.fast_until = now + FAST_FOR_SECONDS
+        return FAST_TICK_SECONDS if now < self.fast_until else TICK_SECONDS
 
     def close(self):
         if self.picture is not None:

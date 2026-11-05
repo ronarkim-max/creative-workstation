@@ -34,25 +34,35 @@ def td_loop(seconds):
 
 
 def blender_loop(seconds):
+    """진짜 Blender처럼: 3D 화면 그리기(초당 60번)와 bpy 타이머(Bridge.tick이 돌려준 간격마다)가 따로 돈다."""
     from fake_bpy import Scene, load_bridge
     scene = Scene()
     bb = load_bridge(HERE / 'blender_bridge.py', scene)
-    sender = bb.PictureSender()
-    sender.install()
+    bridge = bb.Bridge()
+    bridge.picture = bb.PictureSender()
+    bridge.picture.install()
     print('peer ready blender', flush=True)
     end = time.monotonic() + seconds
-    frames = 0
+    frames, next_tick, interval = 0, 0.0, bb.TICK_SECONDS
+    last_amount = scene.cube.get('cw_amount')
     while time.monotonic() < end:
-        frames += 1
-        if frames == 40:  # 3D 화면 크기를 바꿈(사람이 창을 늘림) — 받는 쪽이 새 크기를 따르는지
-            scene.bpy.context.region.width, scene.bpy.context.region.height = 800, 800
-            print('blender: region 800x800', flush=True)
-        scene.handlers[0]()  # Blender가 3D 화면을 그릴 때 부르는 것
-        sender.read_commands()
-        sender.send_structure(time.monotonic())
-        time.sleep(1 / 60)
-    sender.close()
-
+        now = time.monotonic()
+        if now >= next_tick:  # bpy.app.timers: 돌려준 간격 뒤에 다시 부름
+            interval = bridge.tick()
+            next_tick = now + interval
+            amount = scene.cube.get('cw_amount')
+            if amount != last_amount:  # Q-15: 값이 실제로 Blender에 들어간 때(벽시계 ms — 데스크톱 Date.now와 같은 시계)
+                last_amount = amount
+                print('blender: applied %r at %.1f tick=%g' % (amount, time.time() * 1000, interval), flush=True)
+        if now >= getattr(blender_loop, 'next_draw', 0.0):
+            blender_loop.next_draw = now + 1 / 60
+            frames += 1
+            if frames == 40:  # 3D 화면 크기를 바꿈(사람이 창을 늘림) — 받는 쪽이 새 크기를 따르는지
+                scene.bpy.context.region.width, scene.bpy.context.region.height = 800, 800
+                print('blender: region 800x800', flush=True)
+            scene.handlers[0]()  # Blender가 3D 화면을 그릴 때 부르는 것
+        time.sleep(0.001)
+    bridge.close()
 
 if __name__ == '__main__':
     {'td': td_loop, 'blender': blender_loop}[sys.argv[1]](float(sys.argv[2]))

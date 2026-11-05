@@ -139,3 +139,39 @@ test('loopback Blender→TD: 그림이 TD from_blender까지 줄 순서대로 �
   await until('Blender가 다시 붙어 그림이 옴', () => raws.length > rawsAt, both);
   await until('다시 붙은 뒤 TD에도', () => tdFrames().length > tdAt, both);
 });
+
+// Q-15 지연(LAT-01 "추정·측정·더해진 기다림을 따로 밝힘"): 흐르는 값(잇기의 60/s 빠른 길, 답 없음)이
+// 데스크톱 blenderSet → TCP → 진짜 Blender 다리의 bpy 타이머(Bridge.tick이 돌려준 간격)에서 실제로 적용되기까지.
+// 측정 시계: 데스크톱 Date.now ↔ 상대편 time.time(같은 컴퓨터 벽시계, ms). 등급 loopback — 진짜 Blender의
+// 타이머 정밀도·화면 반영(다시 그리기)·TD 쪽 지연은 여기서 재지 못함(LIMITS.md "지연 예산").
+test('loopback Blender 지연: 값이 계속 흐르는 동안 Blender는 10ms마다 확인해 50ms 기다림이 없어진다', async (t) => {
+  const structures = [], states = [];
+  await c.startBlenderPicture(() => {}, (s) => states.push(s), (s) => structures.push(s));
+  const p = peer('blender');
+  t.after(async () => { c.stopBlenderPicture(); p.child.kill(); await p.exited; });
+  await until('Blender 연결', () => states.includes('connected'), p);
+  const cube = (await until('Blender 구조', () => structures[0], p)).ops.find((o) => o.name === 'Cube.001');
+  await new Promise((r) => setTimeout(r, 1200)); // 조용한 상태(50ms 간격)에서 시작
+  const sent = [];
+  for (let i = 0; i < 40; i++) {
+    const value = (31 + i) / 100;
+    sent.push({ value, at: Date.now() });
+    const r = await c.blenderSet({ path: cube.path, par: 'cw_amount', value });
+    assert.equal(r.status, 'sent');
+    await new Promise((res) => setTimeout(res, 16)); // 약 60/s
+  }
+  await new Promise((r) => setTimeout(r, 300));
+  const applied = p.out.join('').split('\n').map((l) => /^blender: applied ([\d.e-]+) at ([\d.]+) tick=([\d.]+)/.exec(l)).filter(Boolean)
+    .map((m) => ({ value: Number(m[1]), at: Number(m[2]), tick: Number(m[3]) }));
+  // 값마다: 그 값 또는 더 새 값(값이 계속 커지게 보냄)이 Blender에 들어간 첫 때 − 보낸 때. 한 번 확인에 여러 값이 오면
+  // 마지막 것만 적용되므로, "보인 값만" 재면 기다림이 숨는다(처음에 그렇게 재서 50ms 간격이 더 빠르게 보였음).
+  const lat = [];
+  for (const s of sent) { const a = applied.find((x) => x.value >= s.value - 1e-9); if (a) lat.push(a.at - s.at) }
+  lat.sort((a, b) => a - b);
+  const q = (f) => lat[Math.min(lat.length - 1, Math.floor(f * lat.length))];
+  console.log(`Blender 적용 지연(loopback, 값 40개, 적용이 보인 값 ${applied.length}개): p50 ${q(0.5).toFixed(1)}ms · p95 ${q(0.95).toFixed(1)}ms · 최대 ${lat.at(-1).toFixed(1)}ms`);
+  assert.equal(lat.length, 40, '보낸 값 모두 그 값이나 더 새 값으로 적용됨');
+  assert.ok(applied.some((a) => a.tick === 0.01), '값이 흐르는 동안 10ms 간격');
+  // 예전(50ms마다 확인)이면 값이 평균 약 25ms 기다림. 넉넉히 p50 15ms 미만이면 빠른 확인이 실제로 돈 것(CI 부하 여유 포함)
+  assert.ok(q(0.5) < 15, `p50 ${q(0.5)}ms`);
+});
