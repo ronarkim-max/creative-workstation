@@ -1,5 +1,9 @@
 # CURRENT STATE — 반드시 유지하는 단일 상태 파일
 
+## 최신 — 2026-11-05: 품질 감사 패킷 21 — Q-13·Q-14 할 수 있는 것 알려 주기 (Claude, `claude/loop-c`)
+- `model/commands.ts` `OP_HELP`: 모든 명령의 인자·하는 일(Record라 새 명령에 설명이 빠지면 빌드 실패). CLI `node tools/cw.ts capabilities [--json]`: 명령·실행자·상한·안전 범위 — AI가 먼저 읽고 `apply`로 같은 명령을 씀.
+- `EXT-ADOPT-Q` 기록(TD·Blender 복사본 값 → 원래 OP, 지금은 안전장치상 하지 않음).
+
 ## 최신 — 2026-11-05: 품질 감사 패킷 20 — Q-11 합치기에서 말없이 빠지던 것 (Claude, `claude/loop-c`)
 - 버전 → 원래 작품 합치기(pull 병합)가 노드·값·연결만 보고 **노드 이름, TD → Blender 잇기(더함·바꿈·뺌), 화면 합성 방식, Blender 화면 → TD 켜기/끄기**는 말없이 두고 왔음. 이제 같은 3-way 규칙으로 목록에 보임(버전에서만 바뀜 = 골라짐, 둘 다 바뀜 = 충돌·기본 원래 유지, 같은 ID 새로 생김 = 가져오지 않음). 잇기 바꿈은 버전에서 바뀐 칸만 가져옴. 실행 취소 1번 그대로.
 - 검증: 단위(merge.test.ts 잇기·이름·합성·Blender→TD·충돌) · e2e pull 병합(이름도 합쳐짐).

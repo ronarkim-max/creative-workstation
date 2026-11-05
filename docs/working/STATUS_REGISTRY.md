@@ -34,6 +34,7 @@
 | CI-AUTO-Q (자동 검사 실행) | **PROPOSED — 사용자 답 대기**(새 비용) | 손으로만 실행하는 워크플로까지 | — | `loop-c` 8af833f | 11-05 |
 | UCR-FORMAT-Q (저장 형식 v3, 외부 잇기를 그래프로) | **PROPOSED — 사용자 답 대기**(되돌리기 비쌈) | NOT STARTED(1단계 읽기 통합만) | — | `loop-c` | 11-05 |
 | LICENSE-BLENDER-Q (bpy 스크립트 라이선스) | **PROPOSED — 배포 전 결정** | 기록만 | — | `loop-c` | 11-05 |
+| EXT-ADOPT-Q (복사본 값 → 원래 OP) | **PROPOSED — 사용자 답 대기** | 하지 않음 | — | `loop-c` | 11-05 |
 | Laya 채택·설치 | **미승인**(후보일 뿐) | NOT STARTED | — | — | 11-05 |
 
 ## Claude 임시 선택 (ASSUMPTION — 승인 아님, 바꿀 수 있음)
@@ -62,6 +63,7 @@
 | UCR-DESIGN-01 1단계(읽기 통합 `plan`·CLI) | 구현 · 2단계 UCR-FORMAT-Q 대기 | unit | 341e019 |
 | UCR-SLICE-01 (실제 소리 + TD 신호가 같은 구조) | 구현 | e2e-fake + fake-sdk | c7048b6 |
 | Q-23 버린 장·앱 안 지연·결과 바퀴 시간 표시 | 구현(장시간·GPU 측정은 남음) | unit + e2e-fake | bc93ad8 |
+| Q-13/Q-14 capability discovery(OP_HELP·CLI capabilities) | 구현 | unit | (다음 커밋) |
 | Q-11 합치기에 이름·외부 잇기·합성 포함 | 구현(외부 복사본 → 원래 프로그램은 안전장치와 부딪혀 보류) | unit + e2e-fake | 294d939 |
 | Q-20 Inspector 읽는 곳·결과까지 | 구현(픽셀 → 원인은 남음) | unit + e2e-fake | 7275e62 |
 | Q-25 같은 책임 정리 + 개념 지도 | 구현 | unit | b93182e |

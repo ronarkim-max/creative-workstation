@@ -32,6 +32,25 @@ export type Op =
 /** 잇기에서 바꿀 수 있는 것(경로·대상은 바꾸지 않음: 다른 잇기가 된다 — 지우고 새로). */
 export type RouteChanges = Partial<Pick<LinkRoute, 'on' | 'round' | 'inMin' | 'inMax' | 'outMin' | 'outMax' | 'curve' | 'smooth' | 'novelty'>>
 export type OpType = Op['type']
+
+/**
+ * 명령 설명(품질 감사 Q-13·Q-14 capability discovery): AI·CLI가 "무엇을 할 수 있는지"를 앱과 같은 출처에서 읽는다.
+ * Record<OpType, …>라서 새 명령을 더하고 설명을 빠뜨리면 빌드가 실패한다(설명과 실제가 어긋나지 않게).
+ */
+export const OP_HELP: Record<OpType, { args: string; does: string }> = {
+  'node.add': { args: '{ node: GraphNode, position: {x,y} }', does: '노드 더하기(ID는 새것, 포트·값 범위 검사)' },
+  'node.remove': { args: '{ nodeId }', does: '노드 빼기(이어진 연결도 함께 빠짐, 펼친 목록에 보임)' },
+  'node.move': { args: '{ nodeId, x, y }', does: '배치 위치 바꾸기(작품 의미는 안 바뀜)' },
+  'node.rename': { args: '{ nodeId, label }', does: '노드 이름 바꾸기' },
+  'edge.connect': { args: '{ edge: {id, source:{nodeId,portId}, target:{nodeId,portId}}, replace?: boolean }', does: '연결(single 입력에 두 번째는 replace일 때만 교체)' },
+  'edge.disconnect': { args: '{ edgeId }', does: '연결 끊기' },
+  'param.set': { args: '{ nodeId, paramId, base: number }', does: '값 바꾸기(min~max 밖은 거절)' },
+  'link.route.add': { args: '{ route: LinkRoute }', does: 'TD 채널 → Blender 값 잇기 더하기(최대 개수 있음)' },
+  'link.route.remove': { args: '{ routeId }', does: '잇기 빼기' },
+  'link.route.update': { args: '{ routeId, changes: { on?, round?, inMin?, inMax?, outMin?, outMax?, curve?, smooth?, novelty? } }', does: '잇기 범위·곡선·켜기 바꾸기(경로는 못 바꿈 — 빼고 새로)' },
+  'link.mix.set': { args: '{ mix: PictureMixSpec }', does: '우리 화면에서 겹쳐 보기 방식(보기 설정, 인과 아님)' },
+  'link.blenderToTd.set': { args: '{ on: boolean }', does: 'Blender 화면을 TD 안 우리 단계로 보내기 켜기/끄기' },
+}
 type OpOf<T extends OpType> = Extract<Op, { type: T }>
 
 export type TransactionOrigin = 'user' | 'ai' | 'system'

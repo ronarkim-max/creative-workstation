@@ -4,6 +4,7 @@
  *   node tools/cw.ts plan  <작품.json>                      — 무엇이 실제로 무엇을 움직이는지(구조 화면 표시와 같은 plan)
  *   node tools/cw.ts apply <작품.json> <바꿀것.json>         — 미리 해 보기(dry run): 쓰지 않고 결과만
  *   node tools/cw.ts apply <작품.json> <바꿀것.json> --out <새.json> — 새 파일로 저장(있는 파일·원래 파일에는 안 씀)
+ *   node tools/cw.ts capabilities                          — 할 수 있는 명령·실행자·상한(AI가 먼저 읽기)
  *   --json 을 붙이면 기계가 읽는 JSON
  * <바꿀것.json> = 앱의 실행 취소 1번 단위(Transaction): { "label": "...", "ops": [ { "type": "param.set", "args": {...} }, ... ] }
  *   앱 안의 명령과 같은 executeTransaction을 거치므로 규칙·오류 코드·원자성(하나라도 틀리면 아무것도 안 바뀜)이 같다.
@@ -11,11 +12,14 @@
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { executeTransaction, type Transaction } from '../src/model/commands.ts'
+import { OP_HELP, executeTransaction, type Transaction } from '../src/model/commands.ts'
+import { MAX_LINK_ROUTES } from '../src/model/links.ts'
+import { MAX_VOICES } from '../src/loop/fm.ts'
+import { EXECUTOR_LABEL } from '../src/loop/plan.ts'
 import { parseProject, serializeProject } from '../src/model/session.ts'
 import { plan, planText } from '../src/loop/plan.ts'
 
-const USAGE = '사용법: node tools/cw.ts check|plan <작품.json> [--json] · apply <작품.json> <바꿀것.json> [--out <새.json>] [--json]'
+const USAGE = '사용법: node tools/cw.ts check|plan <작품.json> [--json] · apply <작품.json> <바꿀것.json> [--out <새.json>] [--json] · capabilities [--json]'
 const argv = process.argv.slice(2)
 const json = argv.includes('--json')
 const outAt = argv.indexOf('--out')
@@ -30,6 +34,11 @@ const fail = (code: 1 | 2, message: string, extra: object = {}): never => {
 }
 const read = (p: string) => { try { return readFileSync(p, 'utf8') } catch (e) { return fail(2, `파일을 읽을 수 없어요: ${(e as Error).message}`) } }
 
+if (cmd === 'capabilities') {
+  const caps = { ops: OP_HELP, executors: EXECUTOR_LABEL, limits: { linkRoutes: MAX_LINK_ROUTES, soundVoices: MAX_VOICES }, transaction: '{ label, ops: [{ type, args }] } — 하나라도 틀리면 아무것도 안 바뀜', safety: '이 CLI는 작품 파일만 다룬다(외부 프로그램에 직접 쓰지 않음), 원래 파일은 덮지 않음' }
+  console.log(json ? JSON.stringify(caps, null, 2) : [`명령 ${Object.keys(OP_HELP).length}개:`, ...Object.entries(OP_HELP).map(([k, v]) => `  ${k} ${v.args} — ${v.does}`), `실행자: ${Object.values(EXECUTOR_LABEL).join(' · ')}`, `상한: 잇기 ${MAX_LINK_ROUTES} · 소리 목소리 ${MAX_VOICES}`, caps.transaction, caps.safety].join('\n'))
+  process.exit(0)
+}
 if (!['check', 'plan', 'apply'].includes(cmd ?? '') || !file || (cmd === 'apply' && !txFile) || (outAt >= 0 && (!out || cmd !== 'apply'))) fail(2, USAGE)
 const parsed = parseProject(read(file!))
 if (!parsed.ok) fail(1, `열 수 없는 작품: ${parsed.error.message}`, { error: parsed.error })

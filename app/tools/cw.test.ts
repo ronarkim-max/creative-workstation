@@ -48,4 +48,12 @@ describe('Q-14 작품 CLI: GUI와 같은 함수', () => {
     expect(written.ok && app.ok && serializeProject(written.document) === serializeProject(app.state.document)).toBe(true)
     expect(JSON.parse(run('plan', out, '--json').stdout).nodes.find((n: { id: string }) => n.id === 'node-audio-fm').executors).toEqual([])
   })
+
+  it('capabilities: 앱의 모든 명령을 설명과 함께(앱과 같은 출처), 사용 예 그대로 apply 가능', () => {
+    const r = run('capabilities', '--json')
+    expect(r.status).toBe(0)
+    const caps = JSON.parse(r.stdout) as { ops: Record<string, { args: string; does: string }>; executors: Record<string, string> }
+    expect(Object.keys(caps.ops).sort()).toEqual(['edge.connect', 'edge.disconnect', 'link.blenderToTd.set', 'link.mix.set', 'link.route.add', 'link.route.remove', 'link.route.update', 'node.add', 'node.move', 'node.remove', 'node.rename', 'param.set'])
+    expect(caps.executors['web-audio']).toBe('실제 소리(Web Audio)')
+  })
 })
