@@ -1,0 +1,44 @@
+# CI-QUALITY-01 (품질 감사 Q-17, 2026-11-05): 저장소가 기록하는 검사를 GitHub에서 같은 명령으로 다시 돌린다.
+# 지금은 손으로 시작할 때만 돈다(workflow_dispatch). 비공개 저장소의 Actions 사용 시간(비용)이 걸려 있어
+# push/PR 자동 실행은 사용자 승인 뒤에 켠다(DECISION_REQUESTS CI-AUTO-Q). 실제 TD·Blender·Max·Windows 검사는 여기서 하지 않는다
+# (그 결과는 별도 실앱 확인 기록으로 남긴다 — 이 검사가 통과해도 실앱 검증이 아님).
+name: check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run check
+        env:
+          CI: 'true'
+      - name: 화면 시험 결과(실패 때 보기)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: app/test-results
+          retention-days: 7
+  desktop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test --test-timeout=30000 desktop/connections.test.cjs desktop/shell.test.cjs
