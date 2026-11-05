@@ -29,7 +29,7 @@
 | 스크립트 | 쓰는 API | 라이선스 위험 | 상태 |
 |---|---|---|---|
 | `integrations/touchdesigner_setup.py` | TD 공개 Python API(td 모듈) | TD는 상용 — 우리는 사용자 설치본의 공개 API만, 디컴파일·재배포 없음 | 문제 확인 안 됨 |
-| `integrations/blender_bridge.py` | Blender Python API(bpy) | **Blender 공식: bpy를 쓰는 스크립트를 공개(배포)하면 GPL 호환 라이선스로 공유해야 함** ([blender.org](https://www.blender.org/?p=658)). 앱 본체는 TCP/UDP로만 이야기하는 별도 프로그램 | **결정 필요(LICENSE-BLENDER-Q)** |
+| `integrations/blender_bridge.py` | Blender Python API(bpy) | **Blender 공식: bpy를 쓰는 스크립트를 공개(배포)하면 GPL 호환 라이선스로 공유해야 함** ([blender.org](https://www.blender.org/?p=658)). 앱 본체는 TCP/UDP로만 이야기하는 별도 프로그램 | **결정: 이 스크립트만 GPL-3.0-or-later**(2026-11-05 승인, 파일 머리 SPDX) · 배포 때 GPL 전문 동봉 |
 | `integrations/max_receiver.js` · `creative_workstation.maxpat` | Max 공개 API(Node for Max / max-api) | Max는 상용 — 사용자 설치본 API만 | 문제 확인 안 됨 |
 - clean-room 원칙 유지: Blender 소스 코드 복사 없음, TD·Max 디컴파일 없음(DL-065).
 

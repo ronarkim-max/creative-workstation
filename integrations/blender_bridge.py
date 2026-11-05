@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# 이 스크립트(Blender 안에서 bpy를 씀)만 GPL-3.0-or-later — LICENSE-BLENDER-Q 사용자 승인 2026-11-05. 앱 본체는 TCP/UDP로만 이야기하는 별도 프로그램.
 '''CW Blender bridge for CONNECT-001 (provisional thin adapter, not the core engine).
 
 Listens on UDP 127.0.0.1:7402 for whitelisted JSON requests (inspect / set) and

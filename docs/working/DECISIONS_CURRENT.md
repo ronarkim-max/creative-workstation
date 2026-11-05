@@ -1,5 +1,7 @@
 # 최신 결정 요약 (옛 연구 가설과 구별)
 
+- **LICENSE-BLENDER-Q = 스크립트만 GPL** (USER_APPROVED 2026-11-05 17:5x): `integrations/blender_bridge.py`만 GPL-3.0-or-later(파일 머리에 SPDX 표시), 앱 본체는 네트워크로만 이야기하는 별도 프로그램. 배포 때 GPL 전문을 그 스크립트와 함께 넣는다. (Claude는 변호사가 아님 — 법률 검토 대신이 아님)
+
 - **2026-11-05 16:3x 사용자 승인 3건 (USER_APPROVED, 이 세션 선택 응답)**: ① **CI-AUTO-Q = PR·main으로 가는 것에만 자동 검사**(브랜치 push마다는 아님, 새 비용 범위). ② **UCR-FORMAT-Q = 진행** — 저장 형식 v3에서 외부 잇기를 노드 구조 안으로(옛 파일은 계속 열리고 원본은 덮지 않음). LINKS-DOC(ASSUMPTION)를 대체할 예정. ③ **EXT-ADOPT-Q = 값만 허락** — TD·Blender 복사본에서 고른 고정 값을 원래 OP·물체로(바꾸기 전 값 기록 + 앱 실행 취소 + 적용 확인), OP·물체 더하기·빼기는 계속 금지(TD-WRITE 안전장치의 예외는 이 범위만).
 
 - **(2026-11-05 대체됨 — UCR-FORMAT-Q 승인으로 v3에서 잇기가 그래프 노드·연결이 됨, `UCR_DESIGN_01.md` 7절)** ~~ASSUMPTION LINKS-DOC~~ (Claude, 2026-11-04): 외부 잇기·합성은 별도 노드가 아니라 작품의 `links` 칸(전용 Op 5개)으로 둔다 — 실행 취소·저장·충돌 검사를 지금 바로 얻기 위한 임시 선택. Mapping 노드/펼침 화면(MAP-01/02)이 설계되면 그쪽으로 옮길 수 있다(파일 형식은 `links` 선택 칸이라 옛 파일과 호환).
