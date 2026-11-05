@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { EXECUTOR_LABEL, influence, plan } from '../loop/plan.ts'
 import type { GraphNode, Param, Project } from '../model/types.ts'
 import type { DocumentStore } from '../model/history.ts'
@@ -7,7 +7,9 @@ import { stepParameterDraft } from './parameter-step.ts'
 interface ParamProps { node: GraphNode; param: Param; store: DocumentStore; onError: (message: string) => void }
 function Parameter({ node, param, store, onError }: ParamProps) {
   const [draft, setDraft] = useState(String(param.base))
-  useEffect(() => setDraft(String(param.base)), [param.base])
+  // 바깥에서 값이 바뀌면(실행 취소·AI·다른 화면) 입력 칸도 따라감 — 효과 대신 렌더 중에 맞춰 한 번 더 그리는 일을 없앰
+  const [seen, setSeen] = useState(param.base)
+  if (!Object.is(seen, param.base)) { setSeen(param.base); setDraft(String(param.base)) }
   const tx = (base: number) => transaction([{ type: 'param.set', args: { nodeId: node.id, paramId: param.id, base } }], `${param.label} 변경`)
   const numeric = () => {
     if (!draft.trim() || !Number.isFinite(Number(draft))) { onError('유효한 숫자를 입력해 주세요.'); setDraft(String(param.base)); return }

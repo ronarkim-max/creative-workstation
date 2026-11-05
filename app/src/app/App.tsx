@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createSeedProject } from '../model/seed.ts'
 import { createDocumentStore, createWorkspaceStore } from '../model/history.ts'
 import { StructureView } from './structure.tsx'
@@ -72,7 +72,7 @@ function WorkspaceApp() {
   // 잡은 것이 이번 실행에서 어느 버전에서 잡혔는지(버전 나무의 부모). 이전 실행에서 잡은 것은 모름.
   const captureOrigin = useRef(new Map<string, string | null>())
   const loadRequest = useRef(0), activeStore = useRef(store)
-  activeStore.current = store
+  useLayoutEffect(() => { activeStore.current = store }, [store]) // 렌더 중에 ref를 쓰지 않음(늦게 끝난 파일 열기가 다른 작품에 들어가지 않게 비교하는 값)
   const [aiRequest, setAIRequest] = useState<(AIContextRequest & { documentKey: string }) | null>(null)
   const aiSequence = useRef(0)
   const requestAI = (groupId: AIGroupId) => setAIRequest({ id: ++aiSequence.current, groupId, documentKey: `${mode}/${generation}` })
