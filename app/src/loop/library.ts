@@ -196,3 +196,32 @@ export function searchExternals(state: LibraryState, query: string, folder: stri
     .filter((i) => !q || i.name.toLowerCase().includes(q) || i.tags.some((t) => t.toLowerCase().includes(q)) || i.folder.toLowerCase().includes(q))
     .sort((a, b) => b.createdAt - a.createdAt)
 }
+
+// ---- Q-05/Q-29: 라이브러리 내보내기·가져오기(이 컴퓨터 밖에 백업하고 다른 컴퓨터로 옮기기) ----
+export const LIBRARY_FILE_KIND = 'creative-workstation-library'
+export const MAX_LIBRARY_FILE_CHARS = 16 * 1024 * 1024
+
+/** 라이브러리 전체를 파일 글로(읽을 때와 같은 모양 + 종류 표시). */
+export function exportLibrary(state: LibraryState): string {
+  return JSON.stringify({ kind: LIBRARY_FILE_KIND, version: 1, items: state.items, externals: state.externals })
+}
+
+export interface ImportSummary { state: LibraryState; added: number; duplicates: number; dropped: number; over: number }
+/**
+ * 파일의 항목을 지금 라이브러리에 더한다(덮지 않음). 같은 ID는 건너뛰고, 읽을 때와 같은 엄격한 검사를 통과한 것만,
+ * 상한(MAX_ITEMS)을 넘는 것은 더하지 않고 센다.
+ */
+export function importLibrary(state: LibraryState, text: string): ImportSummary | { error: string } {
+  if (text.length > MAX_LIBRARY_FILE_CHARS) return { error: `파일이 너무 커요(${Math.round(MAX_LIBRARY_FILE_CHARS / 1024 / 1024)}MB까지)` }
+  let kind: unknown
+  try { kind = (JSON.parse(text) as { kind?: unknown })?.kind } catch { return { error: '라이브러리 파일이 아니에요(JSON이 아님)' } }
+  if (kind !== LIBRARY_FILE_KIND) return { error: '라이브러리 파일이 아니에요(종류 표시가 없음)' }
+  const { state: incoming, problem } = readLibraryChecked({ getItem: () => text })
+  if (problem?.broken) return { error: '라이브러리 파일을 읽을 수 없어요(모양이 다름)' }
+  const have = new Set([...state.items, ...state.externals].map((x) => x.id))
+  const items = [...state.items], externals = [...state.externals]
+  let added = 0, duplicates = 0, over = 0
+  for (const it of incoming.items) { if (have.has(it.id)) duplicates++; else if (items.length >= MAX_ITEMS) over++; else { items.push(it); have.add(it.id); added++ } }
+  for (const it of incoming.externals) { if (have.has(it.id)) duplicates++; else if (externals.length >= MAX_ITEMS) over++; else { externals.push(it); have.add(it.id); added++ } }
+  return { state: { version: 1, items, externals }, added, duplicates, dropped: problem?.dropped ?? 0, over }
+}

@@ -112,6 +112,8 @@ body, .workstation { background: var(--bg); color: var(--text); }
 .inspector-reach { font-size: 11px; color: var(--muted); margin: 4px 0 8px; }
 .inspector-reach p { margin: 2px 0; line-height: 1.45; }
 .inspector-reach strong { color: var(--text); font-weight: 500; margin-right: 4px; }
+.library-file { display: flex; gap: 6px; padding: 0 10px 6px; font-size: 11px; }
+.library-file button { font-size: 11px; padding: 2px 8px; border: 1px solid var(--line-strong); border-radius: 4px; cursor: pointer; background: transparent; color: var(--text); }
 .library-fidelity { margin: 0 10px 6px 15px; font-size: 11px; color: var(--muted); }
 .library-fidelity summary { cursor: pointer; width: max-content; }
 .library-fidelity p { margin: 4px 0 0; line-height: 1.45; }

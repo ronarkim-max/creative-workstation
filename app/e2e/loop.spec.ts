@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { test, expect } from '@playwright/test'
 
 /** 결과 화면에서 넓게 끌어 입자 여러 개를 고른다(시간이 흘러도 영역 안에는 늘 입자가 있다). */
@@ -2179,4 +2180,25 @@ test('Q-20 Inspector: 고른 노드를 실제로 누가 읽고 결과까지 어�
   await page.getByRole('button', { name: 'Mapper', exact: true }).click()
   await expect(reach).toContainText('Mapper → Particle Motion (Mock) → Result')
   await expect(reach).not.toContainText('실제 소리(Web Audio)')
+})
+
+test('Q-05/Q-29 라이브러리 파일로 내보내기 → 지운 뒤 가져오기로 되살림, 같은 것은 건너뜀', async ({ page }) => {
+  await page.goto('/?start=example')
+  const stage = page.getByRole('region', { name: '결과 전용 화면' })
+  await page.waitForTimeout(1500)
+  await stage.click({ button: 'right', position: { x: 300, y: 300 } })
+  await page.getByRole('menuitem', { name: /잡기/ }).first().click()
+  await stage.focus(); await page.keyboard.press('l')
+  const drawer = page.getByRole('complementary', { name: '라이브러리' }), items = drawer.locator('.library-item')
+  await expect(items).toHaveCount(1)
+  const [dl] = await Promise.all([page.waitForEvent('download'), drawer.getByRole('button', { name: '파일로 내보내기' }).click()])
+  const file = { name: 'lib.json', mimeType: 'application/json', buffer: await readFile((await dl.path())!) }
+  await items.first().click({ button: 'right' }); await page.getByRole('menuitem', { name: '지우기' }).click()
+  await expect(items).toHaveCount(0)
+  await drawer.getByLabel('라이브러리 파일에서 가져오기').setInputFiles(file)
+  await expect(page.getByRole('status').filter({ hasText: '라이브러리에 1개 가져왔어요' })).toBeVisible()
+  await expect(items).toHaveCount(1)
+  await drawer.getByLabel('라이브러리 파일에서 가져오기').setInputFiles(file)
+  await expect(page.getByRole('status').filter({ hasText: '이미 있는 것 1개 건너뜀' })).toBeVisible()
+  await expect(items).toHaveCount(1)
 })

@@ -3,7 +3,7 @@ import { captureFidelity } from '../loop/fidelity.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { isShape, listPlugs, type PlugTarget } from '../loop/fragment.ts'
 import { transaction } from './editing.ts'
-import { MAX_NAME, MAX_TAG, MAX_TAGS, folders, removeItem, renameItem, searchExternals, searchItems, setFolder, setTags, type LibraryItem } from '../loop/library.ts'
+import { MAX_ITEMS, MAX_NAME, MAX_TAG, MAX_TAGS, exportLibrary, folders, importLibrary, removeItem, renameItem, searchExternals, searchItems, setFolder, setTags, type LibraryItem } from '../loop/library.ts'
 import { fragmentFidelity, type ExternalItem } from '../loop/external-fragment.ts'
 import { structureStores } from '../loop/td-structure.ts'
 import type { useLibrary } from './library-hooks.ts'
@@ -73,6 +73,24 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
     commit(removeItem(state, item.id))
     onNotice(`지웠어요: ${item.name}`, () => commit(before))
   }
+  // Q-05/Q-29: 이 컴퓨터 밖으로 백업·다른 컴퓨터로 옮기기
+  const exportFile = () => {
+    const url = URL.createObjectURL(new Blob([exportLibrary(state)], { type: 'application/json' }))
+    const a = document.createElement('a'); a.href = url; a.download = 'creative-workstation-library.json'; a.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    onNotice(`라이브러리 ${state.items.length + state.externals.length}개를 파일로 내보냈어요`)
+  }
+  const importFile = (file: File | undefined) => {
+    if (!file) return
+    void file.text().then((text) => {
+      const r = importLibrary(state, text)
+      if ('error' in r) { onNotice(`가져오지 못했어요: ${r.error}`); return }
+      const before = state
+      if (r.added) commit(r.state)
+      const extra = [r.duplicates && `이미 있는 것 ${r.duplicates}개 건너뜀`, r.dropped && `읽지 못한 것 ${r.dropped}개`, r.over && `상한 ${MAX_ITEMS}개를 넘어 ${r.over}개 못 넣음`].filter(Boolean).join(' · ')
+      onNotice(`라이브러리에 ${r.added}개 가져왔어요${extra ? ` · ${extra}` : ''}`, r.added ? () => commit(before) : undefined)
+    }, () => onNotice('파일을 읽지 못했어요'))
+  }
   const menuEntries = (item: LibraryItem): MenuEntry[] => [
     { id: 'plug', label: '3D 물체에 꽂기 · 움직이는 방식', onSelect: () => onPlug(item) },
     ...targets.filter((t) => t.kind === 'shape').slice(1).map((t, i): MenuEntry => ({ id: `plug-${t.id}`, label: `${i + 2}번째 3D 물체에 꽂기`, onSelect: () => onPlug(item, t.id) })),
@@ -98,9 +116,15 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
     { id: 'delete', label: '지우기', hint: 'Del', danger: true, onSelect: () => remove(item) },
   ]
   const editor = useRef<HTMLInputElement>(null)
+  const importInput = useRef<HTMLInputElement>(null)
   useEffect(() => { editor.current?.focus(); editor.current?.select() }, [editing?.id, editing?.field])
   return <aside className="library-drawer" aria-label="라이브러리" onContextMenu={(e) => { e.preventDefault(); e.stopPropagation() }}>
     <header><strong>라이브러리</strong><span className="muted">{state.items.length + state.externals.length}개</span><button aria-label="라이브러리 닫기" title="닫기 (L)" onClick={onClose}>×</button></header>
+    <div className="library-file">
+      <button onClick={exportFile} disabled={!state.items.length && !state.externals.length} title="이 컴퓨터 밖에 백업하거나 다른 컴퓨터로 옮기기">파일로 내보내기</button>
+      <button onClick={() => importInput.current?.click()} title="내보낸 라이브러리 파일의 항목을 더하기(지금 것은 그대로)">파일에서 가져오기</button>
+      <input ref={importInput} type="file" accept="application/json,.json" aria-label="라이브러리 파일에서 가져오기" hidden onChange={(e) => { importFile(e.target.files?.[0]); e.target.value = '' }} />
+    </div>
     <div className="library-filters">
       <input type="search" placeholder="이름·태그 검색" aria-label="라이브러리 검색" value={query} onChange={(e) => setQuery(e.target.value)} />
       {allFolders.length > 0 && <select aria-label="폴더" value={folder ?? ''} onChange={(e) => setFolderFilter(e.target.value || null)}><option value="">모든 폴더</option>{allFolders.map((f) => <option key={f} value={f}>{f}</option>)}</select>}
