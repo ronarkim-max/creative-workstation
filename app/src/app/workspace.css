@@ -435,6 +435,8 @@ html,body,#root { height:100%; overflow:hidden; }
 /* 결과(몰입) 보기: 위쪽 도구 막대가 그림 위에 겹쳐 있어 그 아래로 */
 .workstation[data-view=result] .plug-panel{top:100px}
 .workstation[data-view=result] .audio-plug-meter{top:100px}
+.stage-perf{position:absolute;left:50%;transform:translateX(-50%);top:42px;z-index:2;font-size:11px;color:#f0c674;background:rgba(14,17,23,.85);border:1px solid #5a4a2a;border-radius:6px;padding:4px 8px;max-width:calc(100% - 20px);pointer-events:none}
+.workstation[data-view=result] .stage-perf{top:132px}
 /* pull 병합 화면 */
 .merge-panel{position:absolute;right:10px;bottom:52px;z-index:5;width:min(440px,calc(100% - 20px));max-height:min(75%,560px);overflow:auto;background:rgba(14,17,23,.97);border:1px solid #2f3846;border-radius:8px;padding:12px;font-size:12px;color:#e8ecf3;display:flex;flex-direction:column;gap:8px}
 .merge-panel header{display:flex;justify-content:space-between;align-items:center;gap:8px}

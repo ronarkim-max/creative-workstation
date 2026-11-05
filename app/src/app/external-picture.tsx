@@ -13,7 +13,7 @@ interface Source {
   start?: () => Promise<unknown>
   stop?: () => Promise<unknown>
   /** 프레임마다 decoded(그림)을, 풀 수 없으면 failed()를 부른다. 구독 해제 함수를 돌려준다. */
-  listen?: (decoded: (bmp: ImageBitmap) => void, failed: () => void, busy: () => boolean) => () => void
+  listen?: (decoded: (bmp: ImageBitmap, receivedAt: number) => void, failed: () => void, busy: () => boolean) => () => void
   /** 그림 말고 같이 받는 것(TD 구조·단계별 그림). */
   extra?: () => () => void
 }
@@ -24,7 +24,8 @@ function sourceFor(key: PictureKey): Source {
     key, port: 7421, start: b?.startTdPicture, stop: b?.stopTdPicture,
     listen: b?.onTdFrame ? (decoded, failed, busy) => b.onTdFrame!((jpeg) => {
       if (busy()) return
-      createImageBitmap(new Blob([new Uint8Array(jpeg)], { type: 'image/jpeg' })).then(decoded, failed)
+      const at = performance.now()
+      createImageBitmap(new Blob([new Uint8Array(jpeg)], { type: 'image/jpeg' })).then((bmp) => decoded(bmp, at), failed)
     }) : undefined,
     extra: () => {
       const offStructure = b?.onTdStructure?.((structure) => {
@@ -46,10 +47,11 @@ function sourceFor(key: PictureKey): Source {
     key, port: 7422, start: b?.startBlenderPicture, stop: b?.stopBlenderPicture,
     listen: b?.onBlenderFrame ? (decoded, failed, busy) => b.onBlenderFrame!((frame) => {
       if (busy()) return
+      const at = performance.now()
       const { width, height, rgba } = frame
       if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || rgba.byteLength !== width * height * 4) { failed(); return }
       // Blender(GPU)는 아래 줄부터 보내므로 뒤집어서 바로 세운다.
-      createImageBitmap(new ImageData(new Uint8ClampedArray(rgba), width, height), { imageOrientation: 'flipY' }).then(decoded, failed)
+      createImageBitmap(new ImageData(new Uint8ClampedArray(rgba), width, height), { imageOrientation: 'flipY' }).then((bmp) => decoded(bmp, at), failed)
     }) : undefined,
     extra: () => {
       const off = b?.onBlenderStructure?.((structure) => structureStores.blender.set(structure))
@@ -75,6 +77,8 @@ export function ExternalPictureLayer({ which, layer, onShowing }: { which: Pictu
   const canvas = useRef<HTMLCanvasElement>(null)
   const [status, setStatus] = useState<Status>(source.start && source.listen ? 'starting' : 'unavailable')
   const [fps, setFps] = useState(0)
+  // Q-23: 버린 장(초당)·깨진 장(누적)·앱 안 지연 p95(ms)
+  const [load, setLoad] = useState<{ dropped: number; bad: number; p95: number | null }>({ dropped: 0, bad: 0, p95: null })
   const [error, setError] = useState('')
   const report = useRef(onShowing)
   useEffect(() => { report.current = onShowing }, [onShowing])
@@ -96,9 +100,9 @@ export function ExternalPictureLayer({ which, layer, onShowing }: { which: Pictu
       el.dataset.frameSize = `${bmp.width}x${bmp.height}`
     }
     const off = source.listen(
-      (bmp) => { decoding = false; if (alive) { draw(bmp); monitor.frame() } bmp.close() },
+      (bmp, at) => { decoding = false; if (alive) { draw(bmp); monitor.frame(at) } bmp.close() },
       () => { decoding = false; monitor.failed() },
-      () => { if (decoding) return true; decoding = true; return false },
+      () => { if (decoding) { monitor.dropped(); return true } decoding = true; return false },
     )
     const offExtra = source.extra?.()
     source.start()
@@ -108,6 +112,8 @@ export function ExternalPictureLayer({ which, layer, onShowing }: { which: Pictu
     const timer = window.setInterval(() => {
       const showing = monitor.showing()
       setFps(monitor.fps())
+      const lat = monitor.latency()
+      setLoad({ dropped: monitor.droppedPerSecond(), bad: monitor.badFrames(), p95: lat ? lat.p95 : null })
       setStatus((s) => (s === 'failed' || s === 'starting' ? s : showing ? 'showing' : 'waiting'))
       if (showing !== wasShowing) { wasShowing = showing; report.current?.(which, showing) }
     }, 250)
@@ -125,10 +131,10 @@ export function ExternalPictureLayer({ which, layer, onShowing }: { which: Pictu
   // Blender는 기다리는 중·없음일 때 조용히(TD 상태 한 줄만 보이도록), 보이거나 실패할 때만 알린다.
   const quiet = which === 'blender' && (status === 'unavailable' || status === 'waiting' || status === 'starting')
   return <>
-    <canvas ref={canvas} className="td-picture" hidden={!(showing && front)} data-testid={`${which}-picture`} data-fps={fps} data-blend={layer.blend} role="img" aria-label={`${name} 실제 화면`}
+    <canvas ref={canvas} className="td-picture" hidden={!(showing && front)} data-testid={`${which}-picture`} data-fps={fps} data-dropped={load.dropped} data-latency-p95={load.p95 === null ? '' : load.p95.toFixed(1)} data-blend={layer.blend} role="img" aria-label={`${name} 실제 화면`}
       style={{ zIndex: layer.z, mixBlendMode: layer.blend as CSSProperties['mixBlendMode'], opacity: layer.opacity, background: layer.clearEdges ? 'transparent' : undefined }} />
     {!quiet && <small className={`td-picture-status ext-${which}`} role="status" aria-label={`${name} 화면 상태`} data-status={status}>
-      {status === 'showing' && `${name} 실제 화면${stage} · 초당 ${fps}장${front ? '' : ' · 뒤에 있음'}`}
+      {status === 'showing' && `${name} 실제 화면${stage} · 초당 ${fps}장${load.dropped ? ` · 풀기가 늦어 버림 초당 ${load.dropped}장` : ''}${load.bad ? ` · 깨진 장 ${load.bad}` : ''}${load.p95 !== null && load.p95 > 50 ? ` · 앱 안 지연 ${Math.round(load.p95)}ms` : ''}${front ? '' : ' · 뒤에 있음'}`}
       {status === 'waiting' && `${name} 화면 기다리는 중(127.0.0.1:${source.port}) · 지금 보이는 건 임시 MOCK`}
       {status === 'starting' && `${name} 화면 받기 준비 중…`}
       {status === 'failed' && `${name} 화면을 받을 수 없어요 · ${error}`}

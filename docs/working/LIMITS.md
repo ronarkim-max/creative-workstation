@@ -24,6 +24,8 @@
 | Blender → TD 원본 그림 | 1280×1280 RGBA | `integrations/touchdesigner_setup.py` _BLENDER_MAX | 복사 비용 | 그 프레임 버림 | GPU 공유 경로(Q-08/Q-23) |
 | 앱 → 프로그램 명령 / 답 | 명령 크기 상한 · 답 4 KiB | `desktop/connections.cjs` | 잘못된 입력 방지 | 명령은 보내기 전 거절, 답은 버림(결과 불명) | 필요 시 |
 | 답 기다리기 | 3초 | `PICTURE.ackWaitMs` | 사람이 기다릴 수 있는 시간 | "결과 불명"(기록은 확인 안 됨으로, 다음 구조에서 맞춰 봄) | 실제 앱에서 느리면 |
+| 화면 버림·지연 표시 기준 | 버림 1장 이상 / p95 50ms | `app/src/app/external-picture.tsx` | 문제일 때만 알림 | 상태 줄에 표시 | 사용자 피드백 |
+| 결과 바퀴 느림 기준 | p95 50ms 또는 최근 300바퀴 중 10개 | `app/src/loop/frame-times.ts` | 소리·TD 값이 늦어지는 때 | "결과 계산이 느려요" | 사용자 피드백 |
 | TD 화면 초당 장수 | 30 | `touchdesigner_setup.py` MAX_FPS | CPU·네트워크 | 그 이상은 건너뜀 | 화면 품질 선택(낮음/보통/높음) |
 | Blender 패킷 | 8 KiB · 한 번에 16개 | `integrations/blender_bridge.py` | Blender 화면 멈춤 방지 | 남은 것은 다음 틱 | 필요 시 |
 | TD/Blender 잇기 UDP 패킷 | 256 B | `desktop/connections.cjs` | 짧은 값만 | 버림 | 필요 시 |

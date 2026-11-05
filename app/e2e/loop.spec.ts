@@ -2148,3 +2148,14 @@ test('Q-05 깨진 라이브러리: 읽지 못한 기록은 따로 보관하고 �
   const kept = await page.evaluate(() => localStorage.getItem('cw.library.v1.unreadable'))
   expect(kept).toBe('{"version":1,"items":[{"id":"broken-1"}],"externals":[]}')
 })
+
+test('Q-23 결과 계산이 느리면 보인다: 평소엔 숨김, 바퀴마다 70ms씩 막히면 "결과 계산이 느려요"', async ({ page }) => {
+  await page.goto('/?start=example')
+  const note = page.getByTestId('stage-perf'), canvas = page.getByTestId('clean-result-canvas')
+  await expect(canvas).toHaveAttribute('data-frame-p95', /\d/, { timeout: 5000 })
+  await expect(note).toBeHidden()
+  await page.evaluate(() => { const raf = (globalThis as unknown as { requestAnimationFrame: (f: () => void) => number }).requestAnimationFrame; const spin = () => { const t = performance.now(); while (performance.now() - t < 70) { /* 일부러 막음 */ } raf(spin) }; raf(spin) })
+  await expect(note).toBeVisible({ timeout: 20000 })
+  await expect(note).toContainText('결과 계산이 느려요')
+  expect(Number(await canvas.getAttribute('data-frame-p95'))).toBeGreaterThan(50)
+})

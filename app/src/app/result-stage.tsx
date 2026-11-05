@@ -5,6 +5,7 @@ import { windAt, windShape } from '../loop/signal.ts'
 import type { TraceRecorder } from '../loop/trace.ts'
 import { isShape, listPlugs, plugFactor } from '../loop/fragment.ts'
 import { fmVoices } from '../loop/fm.ts'
+import { FrameTimes, SLOW_MS } from '../loop/frame-times.ts'
 import type { FmVoice } from './audio-engine.ts'
 import { drawCube } from './cube.ts'
 import { emptySelection, particlePos, particlesInRect, pickParticle, pickShape, shapeLayout, type ObjectSelection } from '../loop/object.ts'
@@ -99,6 +100,7 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
     redraw.current()
   }
   const outputs = !!onSignals || !!voice
+  const frames = useRef(new FrameTimes()), frameTick = useRef(0), perfNote = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = canvas.current; if (!el) return
     const ctx = el.getContext('2d'); if (!ctx) return
@@ -179,6 +181,20 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
         }
         rec?.push({ t: clock.current, wind, speed, phase: phase.current, amount: m.amount, revision: rev })
       }
+      if (last) {
+        frames.current.push(now - last)
+        // Q-23: 바퀴가 느리면(소리 조절·TD 신호도 그만큼 늦음) 보이게. 잴 때만 글을 바꿈(1초에 한 번쯤)
+        if (++frameTick.current % 60 === 0) {
+          const f = frames.current.summary(), note = perfNote.current
+          el.dataset.frameP95 = f ? f.p95.toFixed(1) : ''
+          el.dataset.slowFrames = f ? String(f.slow) : ''
+          if (note) {
+            const slow = !!f && f.n >= 60 && (f.p95 > SLOW_MS || f.slow >= 10)
+            note.hidden = !slow
+            if (slow && f) note.textContent = `결과 계산이 느려요 · 최근 ${f.n}바퀴 중 ${SLOW_MS}ms 넘은 바퀴 ${f.slow}개 · p95 ${f.p95.toFixed(0)}ms — 소리 조절·TD로 보내는 값도 그만큼 늦게 바뀌어요`
+          }
+        }
+      }
       last = now; if (live.current.active) render(); raf = requestAnimationFrame(step)
     }
     // 실제 출력(소리·TD로 보내기)이 이어지는 결과 화면은 구조 화면을 보는 동안에도 계속 돈다 — 구조를 고치면 듣는 소리와 TD 값이 바로 바뀌게(Q-06·UCR-SLICE-01). 그림은 보일 때만 그린다.
@@ -186,7 +202,7 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
     return () => { cancelAnimationFrame(raf); observer.disconnect() }
   }, [active, outputs])
   return <section className="result-stage" aria-label={label} tabIndex={0} data-view-canvas="true" data-manual-topic="결과" onContextMenu={onContextMenu} onDragOver={onDragOver} onDrop={onDrop ? (e) => onDrop(e, dropTarget(e)) : undefined} onDragLeave={onDragLeave}>
-    <div className="stage-picture"><canvas ref={canvas} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { drag.current = null }} data-blank={blank ? 'true' : undefined} data-selected={selection ? `${sel.particles.length}/${sel.shapes.length}` : undefined} className={onPick && !blank && !external ? 'pickable' : undefined} data-external={external ? 'true' : undefined} data-testid="clean-result-canvas" data-speed={mock.speed.toFixed(3)} data-count={mock.count} aria-label="시각 결과 미리보기" role="img" /><div ref={audioMeter as React.RefObject<HTMLDivElement>} className="audio-plug-meter" data-testid="audio-plug-meter" role="status" hidden />{!blank && !external && <small>MOCK 시각 미리보기 · 바람 신호 MOCK · 소리는 "소리 켜기"로 실제 출력(Web Audio FM)</small>}{children}</div>
+    <div className="stage-picture"><canvas ref={canvas} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { drag.current = null }} data-blank={blank ? 'true' : undefined} data-selected={selection ? `${sel.particles.length}/${sel.shapes.length}` : undefined} className={onPick && !blank && !external ? 'pickable' : undefined} data-external={external ? 'true' : undefined} data-testid="clean-result-canvas" data-speed={mock.speed.toFixed(3)} data-count={mock.count} aria-label="시각 결과 미리보기" role="img" /><div ref={audioMeter as React.RefObject<HTMLDivElement>} className="audio-plug-meter" data-testid="audio-plug-meter" role="status" hidden /><div ref={perfNote} className="stage-perf" data-testid="stage-perf" role="status" hidden />{!blank && !external && <small>MOCK 시각 미리보기 · 바람 신호 MOCK · 소리는 "소리 켜기"로 실제 출력(Web Audio FM)</small>}{children}</div>
   </section>
 }
 
