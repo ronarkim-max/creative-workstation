@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Windows 실행본 재패키징 (Claude, 2026-11-05) — package-mac.sh와 같은 방식.
+#
+# 이미 검증된 Windows 패키지(공식 Electron 45.2.1 런타임 + 앱 이름, desktop-package.ps1로 Codex가 f88c3dc에서 만든 것)를 바탕으로,
+# 런타임 파일(exe·dll·pak 등)은 그대로 두고 **앱 부분(resources/app)·integrations·안내문만** 지금 저장소 것으로 바꾼다.
+# UI 처리 규칙은 desktop-package.ps1과 같다: 루트 경로 → 상대 경로, CSP 넣기, 다른 루트 경로가 있으면 중단.
+#
+# 쓰기: tools/package-windows.sh <기준 ZIP> <기준 ZIP SHA-256> <app/dist> <새 출력 폴더> <이름 꼬리(예: Loop-C)>
+#  - 출력 폴더는 새로 만들어야 한다(있으면 중단, 덮어쓰지 않음). 코드 서명은 하지 않는다.
+#  - 이 스크립트는 Windows 실제 실행을 검증하지 않는다(정적 검사만).
+set -euo pipefail
+
+BASE_ZIP=${1:?기준 ZIP}; BASE_SHA=${2:?기준 SHA-256}; UI_DIST=${3:?app/dist}; OUT=${4:?새 출력 폴더}; TAG=${5:?이름 꼬리}
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+[ "$(sha256sum "$BASE_ZIP" | cut -d' ' -f1)" = "$BASE_SHA" ] || { echo "기준 ZIP 지문이 다릅니다" >&2; exit 1; }
+[ -e "$OUT" ] && { echo "출력 폴더가 이미 있습니다(덮어쓰지 않음): $OUT" >&2; exit 1; }
+[ -f "$UI_DIST/index.html" ] || { echo "UI 빌드가 없습니다: $UI_DIST" >&2; exit 1; }
+COMMIT=$(git -C "$REPO" rev-parse HEAD); SHORT=${COMMIT:0:7}; BRANCH=$(git -C "$REPO" rev-parse --abbrev-ref HEAD)
+[ -z "$(git -C "$REPO" status --porcelain -- desktop integrations app/src)" ] || { echo "커밋되지 않은 변경이 있습니다(출처 커밋을 정확히 적을 수 없음)" >&2; exit 1; }
+
+mkdir -p "$OUT/extract"
+unzip -q "$BASE_ZIP" -d "$OUT/extract"
+OLD=$(ls "$OUT/extract"); [ "$(echo "$OLD" | wc -l)" = 1 ] || { echo "기준 ZIP 맨 위 폴더가 하나가 아닙니다" >&2; exit 1; }
+NAME="Creative-Workstation-$TAG-$SHORT-Windows"
+mv "$OUT/extract/$OLD" "$OUT/$NAME"; rmdir "$OUT/extract"
+ROOT="$OUT/$NAME"; APP="$ROOT/resources/app"
+[ -f "$ROOT/Creative Workstation.exe" ] && [ -f "$APP/main.cjs" ] || { echo "기준 패키지에 exe·앱 엔트리가 없습니다" >&2; exit 1; }
+# 런타임 파일 목록·크기(앱 부분 밖)를 기록해 두고 끝에서 그대로인지 확인
+runtime_list() { (cd "$ROOT" && find . -type f ! -path './resources/app/*' ! -path './integrations/*' ! -name BUILD-INFO.txt ! -name THIRD_PARTY_NOTICES.txt -printf '%p %s\n' | sort | sha256sum); }
+BEFORE=$(runtime_list)
+
+# 앱 부분 바꾸기
+rm -rf "${APP:?}/ui"
+cp "$REPO/desktop/main.cjs" "$REPO/desktop/package.json" "$REPO/desktop/preload.cjs" "$REPO/desktop/connections.cjs" "$APP/"
+cp -R "$UI_DIST" "$APP/ui"
+python3 - "$APP/ui/index.html" <<'PY'
+import re, sys
+p = sys.argv[1]; html = open(p, encoding='utf-8').read()
+html = html.replace('"/assets/', '"./assets/').replace('"/favicon.svg"', '"./favicon.svg"')
+if re.search(r'(src|href)="/', html): sys.exit('Unexpected absolute resource URL in bundled UI')
+csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+html = html.replace('<head>', '<head><meta http-equiv="Content-Security-Policy" content="' + csp + '">', 1)
+open(p, 'w', encoding='utf-8').write(html)
+PY
+rm -rf "${ROOT:?}/integrations"
+git -C "$REPO" archive HEAD integrations | tar -x -C "$ROOT"
+# 제3자 고지(Q-26): 앱에 묶인 라이브러리의 라이선스 글
+(cd "$REPO/app" && node tools/notices.ts) > "$ROOT/THIRD_PARTY_NOTICES.txt"
+
+cat > "$ROOT/BUILD-INFO.txt" <<TXT
+Creative Workstation — $BRANCH
+Commit: $COMMIT
+Built: $(date -u +%Y-%m-%d)
+Runtime: Electron 45.2.1 (same runtime files as the verified base package; only resources/app and integrations replaced)
+Extract the entire ZIP, then run Creative Workstation.exe. Keep the other files beside it.
+실행: ZIP 전체를 압축 해제한 뒤 Creative Workstation.exe를 실행하세요. 다른 파일도 함께 유지하세요.
+TD: 새 TouchDesigner 프로젝트에서 integrations/touchdesigner_setup.py를 Textport로 실행(이미 /cw_probe가 있으면 거부함).
+Blender: 새 장면에서 integrations/blender_bridge.py 실행(이 스크립트만 GPL-3.0-or-later).
+확인 목록: 저장소 docs/working/REAL_APP_CHECKLIST.md
+Source checks: ${CW_CHECKS:-기록 없음}
+Not verified here: native Windows launch, real TouchDesigner/Blender/Max round trips (packaged on Linux from the verified base; static checks only). Not code-signed.
+TXT
+
+[ "$(runtime_list)" = "$BEFORE" ] || { echo "런타임 파일이 바뀌었습니다(중단)" >&2; exit 1; }
+for f in main.cjs preload.cjs connections.cjs package.json; do cmp -s "$REPO/desktop/$f" "$APP/$f" || { echo "앱 코드가 저장소와 다릅니다: $f" >&2; exit 1; }; done
+grep -q 'Content-Security-Policy' "$APP/ui/index.html" || { echo "CSP 없음" >&2; exit 1; }
+
+find "$ROOT" -exec touch -h -d '1980-01-01 00:00:00' {} +
+(cd "$OUT" && zip -q -r -X "$NAME.zip" "$NAME")
+echo "$OUT/$NAME.zip"
+sha256sum "$OUT/$NAME.zip"
