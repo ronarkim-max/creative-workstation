@@ -1785,6 +1785,10 @@ test('뜯은 규칙 붙이기: 물체를 뜯을 때 담은 만드는 규칙을 �
   await expect(page.locator('.react-flow__node')).toHaveCount(5 + 3)
   await expect(page.getByRole('button', { name: 'Mapper · 붙임', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Mapper', exact: true })).toBeVisible() // 원래 그대로
+  // Q-06: 붙인 노드는 결과가 아직 읽지 않음을 정직하게 표시(원래 노드는 표시 없음)
+  await expect(page.locator('.react-flow__node .coverage-badge')).toHaveCount(3)
+  await expect(page.locator('.react-flow__node', { hasText: 'Mapper · 붙임' })).toContainText('결과에 아직 반영 안 됨')
+  await expect(page.locator('.react-flow__node', { hasText: 'Audio FM (Mock)' }).first()).toContainText('실제 소리(Web Audio)')
   await page.screenshot({ path: 'test-results/paste-rule.png' })
   await expect(page.getByRole('button', { name: '실행 취소' })).toHaveAttribute('title', /규칙 붙이기/)
   await page.getByRole('button', { name: '실행 취소' }).click()

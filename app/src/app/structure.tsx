@@ -4,14 +4,16 @@ import '@xyflow/react/dist/style.css'
 import type { GraphNode, Project } from '../model/types.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { analyzeExecution } from '../model/execution.ts'
-import { upstream } from './view.ts'
+import { resultCoverage, upstream } from './view.ts'
 import { transaction } from './editing.ts'
 import { isShape } from '../loop/fragment.ts'
-type ModuleNode = Node<{ module: GraphNode }, 'module'>
+type ModuleNode = Node<{ module: GraphNode; coverage?: 'fixed' | 'wired' }, 'module'>
 /** 디자인 시스템의 매체 색: 노드 종류 → 매체. */
 const mediumOf = (m: GraphNode): string => m.kind === 'audio' ? 'audio' : m.kind === 'visual' ? (isShape(m) ? '3d' : 'image') : m.kind === 'delay' ? 'event' : m.kind === 'output' ? 'out' : 'control'
 function Module({ data, selected }: NodeProps<ModuleNode>) {
-  return <div className={`module-node ${selected ? 'selected' : ''}`} data-medium={mediumOf(data.module)}><small>{data.module.kind} · Mock</small><strong>{data.module.label}</strong>
+  const off = data.coverage === undefined
+  return <div className={`module-node ${selected ? 'selected' : ''}`} data-medium={mediumOf(data.module)} data-coverage={data.coverage ?? 'none'}><small>{data.module.kind} · {data.module.kind === 'audio' && data.coverage === 'wired' ? '실제 소리(Web Audio)' : 'Mock'}</small><strong>{data.module.label}</strong>
+    {off && <small className="coverage-badge" title="지금 결과 화면(MOCK)과 실제 소리는 이 노드를 읽지 않아요. 구조에는 그대로 남아 편집·저장할 수 있어요.">결과에 아직 반영 안 됨</small>}
     {data.module.ports.map((p, i) => <div key={p.id} className="port-row" data-domain={p.domain}><Handle id={p.id} type={p.direction === 'in' ? 'target' : 'source'} position={p.direction === 'in' ? Position.Left : Position.Right} style={{ top: 74 + i * 25 }} /><span>{p.label}</span><small title={p.direction === 'in' && p.combine ? `여러 연결을 받아 ${p.combine === 'audio-sum' ? '소리를 같은 세기 합으로 섞어요(각 1/√n)' : p.combine === 'control-sum' ? '값을 더해요' : '사건을 시간 순서로 합쳐요'}` : undefined}>{p.domain}{p.direction === 'in' && p.combine ? ` · ${p.combine === 'audio-sum' ? '섞기' : p.combine === 'control-sum' ? '더하기' : '합치기'}` : ''}</small></div>)}
   </div>
 }
@@ -28,9 +30,10 @@ export function StructureView({ project, store, selectedId, onSelect, onError }:
   const [replace, setReplace] = useState(false), [from, setFrom] = useState(''), [to, setTo] = useState('')
   const related = useMemo(() => upstream(project, selectedId ?? ''), [project, selectedId])
   const report = useMemo(() => analyzeExecution(project.composition), [project])
+  const coverage = useMemo(() => resultCoverage(project), [project])
   const nodes: ModuleNode[] = project.composition.nodeOrder.flatMap(id => {
     const module = project.composition.nodes[id], position = project.layout.nodes[id]
-    return module && position ? [{ id, type: 'module' as const, position, data: { module }, selected: id === selectedId, className: related.nodeIds.includes(id) ? 'dependency-node' : '', width: 210 }] : []
+    return module && position ? [{ id, type: 'module' as const, position, data: { module, coverage: coverage.get(id) }, selected: id === selectedId, className: related.nodeIds.includes(id) ? 'dependency-node' : '', width: 210 }] : []
   })
   const edges = project.composition.edgeOrder.flatMap(id => {
     const e = project.composition.edges[id]

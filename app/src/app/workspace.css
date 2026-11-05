@@ -467,3 +467,4 @@ html,body,#root { height:100%; overflow:hidden; }
 .fidelity-lines{margin:6px 0 0;padding-left:16px;font-size:11px;color:#aab2bf;max-width:260px}
 .version-node .fidelity{font-size:10px;color:#9fb3d1}
 .version-node .fidelity[data-level=approximate]{color:#e0b070}
+.coverage-badge{display:inline-block;margin:-6px 0 6px;font-size:10px;color:#e0b070;border:1px solid #6b5326;border-radius:4px;padding:0 4px}.module-node[data-coverage=none]{border-style:dashed}
