@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures.ts'
 import { appRuns, recordedAtLeast } from './wait.ts'
 
 /** 결과 화면에서 넓게 끌어 입자 여러 개를 고른다(시간이 흘러도 영역 안에는 늘 입자가 있다). */

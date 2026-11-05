@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures.ts'
 
 test('패널을 다른 칸에 넣고 초안·뷰포트·Undo와 배치 크기를 보존한다', async ({ page }) => {
   await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()

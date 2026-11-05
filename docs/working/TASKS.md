@@ -6,6 +6,7 @@
 ## 사용자가 할 것
 - [ ] 실제 프로그램 확인(Windows · TD · Blender · Max) — `REAL_APP_CHECKLIST.md`. 특히 아직 한 번도 실제로 안 본 것: TD `send_from_td` Value Change 콜백(TD → 앱), 여러 신호·`/cw/sound`, Blender 화면·잇기, Max 양방향, COMBINE-01 결합, 장시간 사용(GPU·메모리)
 - [ ] 직접 써 본 느낌 → 다음 우선순위 다시 정하기
+- [ ] WIN-BUILD-Q 답(Windows 묶기·켜 보기 작업을 둘까, `DECISION_REQUESTS.md`)
 - [ ] main 병합 결정(조건: 위 실제 확인 뒤) — PR #52(`loop-c`) · PR #43(`loop-b`)
 
 ## 실제 확인 뒤 Claude
@@ -13,7 +14,7 @@
 - [ ] 확인에서 안 된 칸 고치기
 
 ## Claude — 지금 (승인 범위)
-- [ ] 검사 체계 최적화(사용자 지시 2026-11-05): ③ 화면 시험 고정 기다림 → 조건 기다림 · ④ 바뀐 곳만 화면 시험 검토 · ⑤ Windows 자동 빌드·시험용 묶음 비용 검토(자동 배포는 보류)
+- [ ] WIN-BUILD-Q 답이 오면: 손으로 시작하는 Windows 묶기·켜 보기 작업 만들기(`DEV_CHECKS.md` §8)
 - [ ] 시험 빈 곳: Max(`max_receiver.js`) fake-sdk 시험 · TD "여기서부터 다시"(`copyOPs`) 시험 (`DEV_CHECKS.md` §5)
 
 ## Claude — 품질 감사(PR #50) 남은 것

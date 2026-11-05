@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures.ts'
 
 /** 결과 화면 도구가 입력 없이 숨는 시간(app/src/app/auto-hide.ts useAutoHide 기본값). */
 const HIDE_DELAY_MS = 2000

@@ -6,9 +6,17 @@
 - 브랜치 `claude/loop-c`, Draft PR #52(main 병합 안 함 — 사용자 Windows 실제 확인 뒤). `claude/loop-b`(PR #43)는 Codex용으로 건드리지 않음.
 - 품질 감사(PR #50) 대부분 반영 — 남은 것은 `STATUS_REGISTRY.md` "품질 감사" 표의 남은 줄.
 - 실제 프로그램(Windows·TD·Blender) 확인은 아직 — 사용자가 `REAL_APP_CHECKLIST.md`로 할 예정. 그 전까지 TD·Blender 관련 최고 시험 등급은 loopback.
-- 검사·문서 체계 최적화 진행 중(사용자 지시 1~5번): ① TD·Blender 시험 저장소·CI 편입 완료 ② 문서 정리(이 파일) ③ 고정 기다림 → 조건 기다림 ④ 선택적 화면 시험 검토 ⑤ Windows 자동 빌드 비용 검토.
+- 검사·문서 체계 최적화(사용자 지시 1~5번) 끝 — ⑤ Windows 작업만 사용자 답 대기(WIN-BUILD-Q).
 
 ## 최근 기록
+
+## 2026-11-05 밤: 검사·문서 체계 최적화 2차 (Claude, `claude/loop-c`) — 상세·측정 `DEV_CHECKS.md` §5~8
+- ① TEST-GRADES-01: TD·Blender 스크립트 시험을 저장소·CI에(fake-sdk 21 · loopback 2), 등급 구분. 찾은 결함: 거절된 TD 꽂기가 빈 `/cw_plugged`를 남김 → 고침.
+- ② DOC-MAP-01: 문서 지도(`README.md`) — 정보 종류별 정본·문서 역할·충돌 순서. 이 파일·TASKS의 옛 부분은 `history/`로 그대로.
+- ③ WAIT-COND-01: 화면 시험 고정 기다림 56곳 → 앱 시간·조건 기다림(51곳), 이유 있는 5곳은 남김. 3번 모두 76/76, 시간은 거의 같음.
+- ④ E2E-SELECT-REVIEW: 바뀐 곳만 화면 시험은 재 보니 골라도 82%·파일 단위는 안전하지 않음 → 쓰지 않음, 측정 도구만 남김.
+- ⑤ WIN-BUILD-REVIEW: 권장 = 손으로 시작하는 Windows 묶기·켜 보기 작업 — 사용자 승인 대기(WIN-BUILD-Q).
+- 전체 `npm run check` 297초, 시험 610개(단위 479 · 화면 76 · 데스크톱·loopback 34 · 스크립트 21) 모두 통과.
 
 ## 최신 — 2026-11-05 밤: 검사·기록 체계 최적화 (Claude, `claude/loop-c`) — 상세·측정 `DEV_CHECKS.md`
 - 검증 범위 그대로(단위 478·화면 76, `test-inventory.json` 554개가 지킴 — 빠지면 검사 실패). 전체 `npm run check` 약 383초 → **288초**. 단위 44–50초 → 32–33초(로직은 Node 환경), 화면 326초 → 247–250초(실제 빌드에서, 3번 모두 통과).

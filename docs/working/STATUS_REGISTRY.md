@@ -36,6 +36,7 @@
 | UCR-FORMAT-Q (저장 형식 v3, 외부 잇기를 그래프로) | APPROVED 11-05: 진행 | 구현 5dc693b | — | `loop-c` | 11-05 |
 | LICENSE-BLENDER-Q (bpy 스크립트 라이선스) | APPROVED 11-05: 스크립트만 GPL | SPDX 표시(배포 때 전문 동봉) | — | `loop-c` | 11-05 |
 | EXT-ADOPT-Q (복사본 값 → 원래 OP) | APPROVED 11-05: 값만 | 구현 4eda39f | — | `loop-c` | 11-05 |
+| WIN-BUILD-Q (Windows 묶기·켜 보기 작업) | **대기**(권장: 손으로 시작하는 작업만) | NOT STARTED — 검토만 `DEV_CHECKS.md` §8 | — | — | 11-05 |
 | Laya 채택·설치 | **미승인**(후보일 뿐) | NOT STARTED | — | — | 11-05 |
 
 ## Claude 임시 선택 (ASSUMPTION — 승인 아님, 바꿀 수 있음)
@@ -47,6 +48,8 @@
 | Q-18 거부 목록 | 위험한 식 모양 거절(완전 격리 아님) | 근본 격리 설계 | `loop-c` bdf0fe3 |
 | 조절 노드 뜻(control-graph) | Mapper = 입력 × clamp(Amount+Offset) × (1−0.5×Smoothing), Delay 1틱 = 1/30초 | 실제 DSP 노드 설계 때 | `app/src/loop/control-graph.ts` |
 | TEST-GRADES-01 가짜 TD/Blender | 저장소·CI의 TD·Blender 시험은 fake-sdk·loopback까지(가짜 TD는 OP 종류별 아는 파라미터만) — real-app 아님 | 진짜 TD와 다른 점이 나오면 가짜를 고침 | `integrations/tests/` · `DEV_CHECKS.md` §5 |
+| WAIT-COND-01 앱 시간 기다림 | 화면 시험의 "N초 돌려 두기" = 결과 기록이 앱 시간으로 N초(`data-recorded`) — 같은 숫자 유지 | 시험 뜻이 바뀔 때 | `app/e2e/wait.ts` · `DEV_CHECKS.md` §6 |
+| E2E-SELECT-REVIEW | 바뀐 곳만 화면 시험 고르기는 **쓰지 않음**(측정: 골라도 82%, 파일 단위는 안전하지 않음) — 측정 도구만 둠 | 앱이 화면별로 나뉘거나 화면 시험 15분 넘을 때 | `DEV_CHECKS.md` §7 |
 | 자동 저장 범위 | 한 컴퓨터·한 창, 버전은 최근 32개(버전 안 실행 취소 기록 없음), 파일에는 버전 안 들어감 | 사용자 피드백 | `app/src/app/recovery.ts` |
 
 ## 품질 감사(PR #50) 항목 진행

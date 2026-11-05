@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures.ts'
 import { readFile } from 'node:fs/promises'
 test('결과 편집과 Undo/Redo가 같은 문서를 반영한다', async ({ page }) => {
   const errors: string[] = []

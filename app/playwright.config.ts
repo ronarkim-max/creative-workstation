@@ -24,8 +24,9 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
     },
   ],
+  // CW_COVERAGE=1: 시험마다 실행된 소스 파일을 재는 측정(e2e/fixtures.ts, DEV_CHECKS.md §7) — 파일 단위로 보려고 개발 서버 위에서.
   webServer: {
-    command: `npx vite build && npx vite preview --port ${PORT} --strictPort`,
+    command: process.env.CW_COVERAGE ? `npx vite --port ${PORT} --strictPort` : `npx vite build && npx vite preview --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: false,
     timeout: 60_000,
