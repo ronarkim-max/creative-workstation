@@ -49,6 +49,8 @@ function Reach({ project, nodeId }: { project: Project; nodeId: string }) {
   return <div className="inspector-reach" data-reach={r.executors.join(' ') || 'none'}>
     <p><strong>읽는 곳</strong> {r.executors.length ? r.executors.map((x, i) => `${EXECUTOR_LABEL[x]}${r.why[i] ? ` — ${r.why[i]}` : ''}`).join(' · ') : `없음 — ${r.why[0] ?? '결과에 아직 반영 안 됨'}`}</p>
     <p><strong>결과까지</strong> {r.path ? r.path.map((id) => name.get(id) ?? id).join(' → ') : '이어진 길 없음'}</p>
+    {r.outside && <p><strong>외부 프로그램으로</strong> {r.outside.map((id) => name.get(id) ?? id).join(' → ')}</p>}
+    {project.composition.nodes[nodeId]?.kind === 'mapping' && <p className="muted">범위·곡선·부드럽게·켜기는 "외부 연결 → TD → Blender 잇기"에서 바꿔요(작품 기록·실행 취소에 남음)</p>}
   </div>
 }
 interface Props { project: Project; store: DocumentStore; selectedId: string | null; onError: (message: string) => void }

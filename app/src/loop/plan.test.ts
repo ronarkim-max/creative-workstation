@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { createSeedProject } from '../model/seed.ts'
 import { BLENDER_PICTURE, TD_FROM_BLENDER, plan, planText } from './plan.ts'
+import { createDocumentStore } from '../model/history.ts'
+import { externalNodeId } from '../model/links.ts'
 import { MAX_VOICES as MAX_VOICES_FOR_TEST } from './fm.ts'
 import type { LinkRoute } from '../model/types.ts'
 
@@ -20,12 +22,15 @@ describe('UCR-DESIGN-01 plan: 그래프와 외부 잇기를 하나의 인과 그
   })
 
   it('외부 잇기는 TD 채널 → Blender 값의 앱 중계 연결, 꺼진 잇기도 꺼짐으로 보임', () => {
-    const doc = createSeedProject()
-    doc.links = { routes: [route('r1'), route('r2', false)], mix: { mode: 'front', front: 'td', top: 'blender', blend: 'screen', opacity: 1 }, blenderToTd: false }
-    const p = plan(doc)
+    const store = createDocumentStore(createSeedProject())
+    expect(store.dispatch({ id: 't', label: 't', origin: 'user', ops: [{ type: 'link.route.add', args: { route: route('r1') } }, { type: 'link.route.add', args: { route: route('r2', false) } }, { type: 'link.blenderToTd.set', args: { on: false } }] }).ok).toBe(true)
+    const p = plan(store.getCommittedState().document)
+    const td = externalNodeId({ program: 'td', path: '/cw_signals/out', chan: 'wind' }), bl = externalNodeId({ program: 'blender', path: '/objects/Cube', par: 'scale', label: '' })
     const relay = p.edges.filter((e) => e.kind === 'app-relay')
-    expect(relay.map((e) => [e.from, e.to, e.on])).toEqual([['td:/cw_signals/out#wind', 'blender:/objects/Cube.scale', true], ['td:/cw_signals/out#wind', 'blender:/objects/Cube.scale', false]])
-    expect(p.nodes.filter((n) => n.origin === 'external').map((n) => n.executors[0])).toEqual(['td', 'blender']) // 같은 끝은 하나
+    // v3: 잇기는 그래프 안 — TD 채널 노드 → 잇기 노드(앱 중계) → Blender 값 노드, 꺼진 잇기는 꺼짐
+    expect(relay.map((e) => [e.from, e.to, e.on])).toEqual([[td, 'r1', true], ['r1', bl, true], [td, 'r2', false], ['r2', bl, false]])
+    const ex = new Map(p.nodes.map((n) => [n.id, n.executors]))
+    expect([ex.get(td), ex.get('r1'), ex.get(bl)]).toEqual([['td'], ['relay'], ['blender']]) // 같은 끝은 한 노드
     expect(p.edges.some((e) => e.kind === 'td-input')).toBe(false)
   })
 
@@ -56,6 +61,6 @@ describe('Q-20 한 노드가 무엇을 바꾸나', () => {
     const cut = influence(plan(doc), 'node-sensor-noise')
     expect(cut.path).toBeNull()
     expect(cut.executors).toEqual(['mock-visual']) // MOCK 그림은 여전히 이름으로 읽음(정직하게 보임)
-    expect(influence(plan(doc), 'nope')).toEqual({ executors: [], why: [], path: null })
+    expect(influence(plan(doc), 'nope')).toEqual({ executors: [], why: [], path: null, outside: null })
   })
 })

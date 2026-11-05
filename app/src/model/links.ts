@@ -1,12 +1,69 @@
-import type { ExternalLinks, LinkRoute, PictureBlend, PictureMixSpec, Project } from './types.ts'
+import type { Edge, ExternalBinding, ExternalLinks, GraphNode, LinkRoute, PictureBlend, PictureMixSpec, PictureSettings, Project } from './types.ts'
 
 /** COMBINE-01 작품 안 잇기·합성의 규칙과 기본값(모델·검증·명령·앱이 함께 쓴다). */
 export const MAX_LINK_ROUTES = 8
 export const PICTURE_BLENDS: readonly PictureBlend[] = ['normal', 'plus-lighter', 'screen', 'multiply', 'difference']
 export const defaultMixSpec = (): PictureMixSpec => ({ mode: 'front', front: 'td', top: 'blender', blend: 'screen', opacity: 1 })
 export const defaultLinks = (): ExternalLinks => ({ routes: [], mix: defaultMixSpec(), blenderToTd: true })
-/** 작품의 잇기·합성(없으면 기본값). */
-export const linksOf = (project: Project): ExternalLinks => project.links ?? defaultLinks()
+export const defaultPictures = (): PictureSettings => ({ mix: defaultMixSpec(), blenderToTd: true })
+
+/**
+ * UCR-FORMAT-Q(v3): 잇기는 그래프 안에 있다 — TD 채널 노드(external) → 잇기 노드(mapping, id = 잇기 id) → Blender 값 노드(external).
+ * 이 함수는 그래프에서 옛 모양(ExternalLinks)을 **읽어 낸다**(화면·중계기·AI 제안·합치기가 그대로 쓰도록). 저장되는 정본은 그래프.
+ * 들어오는 TD 채널이나 나가는 Blender 값이 없는(사람이 한쪽 노드를 지운) 잇기 노드는 잇기로 치지 않는다(중계 안 함, 구조에는 남음).
+ */
+export function linksOf(project: Project): ExternalLinks {
+  const { nodes, edges, edgeOrder, nodeOrder } = project.composition
+  const pictures = project.pictures ?? defaultPictures()
+  const routes: LinkRoute[] = []
+  for (const id of nodeOrder) {
+    const n = nodes[id]
+    if (n?.kind !== 'mapping' || !n.mapping) continue
+    const inE = edgeOrder.map((e) => edges[e]).find((e) => e && e.target.nodeId === id && e.target.portId === 'in')
+    const outE = edgeOrder.map((e) => edges[e]).find((e) => e && e.source.nodeId === id && e.source.portId === 'out')
+    const src = inE ? nodes[inE.source.nodeId]?.external : undefined, dst = outE ? nodes[outE.target.nodeId]?.external : undefined
+    if (src?.program !== 'td' || dst?.program !== 'blender') continue
+    routes.push({ id, from: { path: src.path, chan: src.chan }, to: { path: dst.path, par: dst.par, label: dst.label }, ...(JSON.parse(JSON.stringify(n.mapping)) as typeof n.mapping) }) // JSON 복사: 명령 안(Immer 초안)에서도 부름
+  }
+  return { routes, mix: { ...pictures.mix }, blenderToTd: pictures.blenderToTd }
+}
+
+/** 외부 값 하나의 노드 id(같은 TD 채널·같은 Blender 값이면 같은 노드 — 여러 잇기가 함께 씀) */
+export function externalNodeId(b: ExternalBinding): string {
+  const key = b.program === 'td' ? `td\u0000${b.path}\u0000${b.chan}` : `blender\u0000${b.path}\u0000${b.par}`
+  let h = 0x811c9dc5
+  for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0 }
+  return `ext-${b.program === 'td' ? 'td' : 'bl'}-${h.toString(16).padStart(8, '0')}`
+}
+export const routeEdgeIds = (routeId: string) => ({ in: `${routeId}~in`, out: `${routeId}~out` })
+
+/** 잇기 하나를 그래프 조각으로(없는 외부 노드만 새로). 배치는 예제 구조 아래 줄(사람이 옮길 수 있음). */
+export function routeGraph(route: LinkRoute, existing: Record<string, GraphNode>, row: number): { nodes: { node: GraphNode; position: { x: number; y: number } }[]; edges: Edge[] } {
+  const src: ExternalBinding = { program: 'td', path: route.from.path, chan: route.from.chan }
+  const dst: ExternalBinding = { program: 'blender', path: route.to.path, par: route.to.par, label: route.to.label }
+  const srcId = externalNodeId(src), dstId = externalNodeId(dst)
+  const control = 'control' as const
+  const out: { node: GraphNode; position: { x: number; y: number } }[] = []
+  const y = 420 + row * 130
+  if (!existing[srcId]) out.push({ node: { id: srcId, kind: 'external', label: `TD ${route.from.chan}`, mock: false, external: src, params: [], ports: [{ id: 'out', label: route.from.chan, direction: 'out', domain: control }] }, position: { x: 260, y } })
+  const { id: _id, from: _f, to: _t, ...mapping } = route
+  void _id; void _f; void _t
+  out.push({ node: { id: route.id, kind: 'mapping', label: `잇기 ${route.from.chan} → ${route.to.label}`.slice(0, 120), mock: false, mapping: JSON.parse(JSON.stringify(mapping)) as typeof mapping, params: [], ports: [{ id: 'in', label: 'TD', direction: 'in', domain: control, accepts: 'single' }, { id: 'out', label: 'Blender', direction: 'out', domain: control }], feedthrough: [['in', 'out']] }, position: { x: 540, y } })
+  if (!existing[dstId]) out.push({ node: { id: dstId, kind: 'external', label: `Blender ${route.to.label}`.slice(0, 120), mock: false, external: dst, params: [], ports: [{ id: 'in', label: route.to.par, direction: 'in', domain: control, accepts: 'multi' }] }, position: { x: 820, y } })
+  const e = routeEdgeIds(route.id)
+  return { nodes: out, edges: [{ id: e.in, source: { nodeId: srcId, portId: 'out' }, target: { nodeId: route.id, portId: 'in' } }, { id: e.out, source: { nodeId: route.id, portId: 'out' }, target: { nodeId: dstId, portId: 'in' } }] }
+}
+
+/** 옛 파일(v2)의 links를 그래프로 옮긴다(열 때 한 번). 원래 파일은 건드리지 않는다. */
+export function migrateLinksIntoGraph(project: Project, links: ExternalLinks): void {
+  const c = project.composition
+  links.routes.forEach((r, i) => {
+    const g = routeGraph(r, c.nodes, i)
+    for (const { node, position } of g.nodes) { c.nodes[node.id] = node; c.nodeOrder.push(node.id); project.layout.nodes[node.id] = position }
+    for (const edge of g.edges) { c.edges[edge.id] = edge; c.edgeOrder.push(edge.id) }
+  })
+  project.pictures = { mix: links.mix, blenderToTd: links.blenderToTd }
+}
 
 const PATH = /^\/[\w./-]*$/
 const PAR = /^\w{1,64}$/

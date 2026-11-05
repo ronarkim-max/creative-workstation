@@ -52,6 +52,7 @@ export function buildScenePaste(project: Project, projectJson: string, suffix: s
   const parsed = parseProject(projectJson)
   if (!parsed.ok) throw new Error(`잡은 순간의 작품을 열 수 없어요: ${parsed.error.message}`)
   const doc = parsed.document
-  const ids = doc.composition.nodeOrder.filter((id) => doc.composition.nodes[id]?.kind !== 'output')
+  // 결과 출력과 외부 잇기 노드(v3: external·mapping — 붙이면 같은 TD → Blender 중계가 둘이 됨)는 빼고. 잇기는 v2 때도 장면 붙이기에 안 들어갔음.
+  const ids = doc.composition.nodeOrder.filter((id) => !['output', 'external', 'mapping'].includes(doc.composition.nodes[id]?.kind ?? ''))
   return buildRulePaste(project, extractRule(doc, ids), suffix, doc.layout.nodes)
 }

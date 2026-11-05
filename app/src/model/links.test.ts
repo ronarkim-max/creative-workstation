@@ -13,7 +13,7 @@ const tx = (ops: Op[]) => ({ id: `t${++n}`, label: 'test', origin: 'user' as con
 describe('COMBINE-01 작품 안 잇기·합성', () => {
   it('옛 작품에는 없고 기본값(잇기 없음·하나만 앞에·Blender → TD 켜짐)으로 읽힌다', () => {
     const p = createSeedProject()
-    expect(p.links).toBeUndefined()
+    expect(p.pictures).toBeUndefined()
     expect(linksOf(p)).toEqual({ routes: [], mix: { mode: 'front', front: 'td', top: 'blender', blend: 'screen', opacity: 1 }, blenderToTd: true })
   })
   it('잇기 추가·수정·삭제, 합성·Blender → TD 바꾸기가 하나씩 실행 취소·다시 실행된다', () => {
@@ -108,5 +108,53 @@ describe('MAP 묶기', () => {
     store.undo(); expect(linksOf(store.getSnapshot().document).routes).toEqual([])
     const back = (() => { store.redo(); return parseProject(serializeProject(store.getSnapshot().document)) })()
     expect(back.ok && linksOf(back.document).routes[1]!.group).toBe('g1')
+  })
+})
+
+describe('UCR-FORMAT-Q v3: 잇기는 그래프 안', () => {
+  const v2 = (links?: unknown) => { const p = JSON.parse(serializeProject(createSeedProject())) as Record<string, unknown>; p.schemaVersion = 2; delete p.pictures; if (links) p.links = links; return JSON.stringify(p) }
+  const mix = { mode: 'layer', front: 'td', top: 'blender', blend: 'multiply', opacity: 0.5 }
+  it('옛 v2 파일의 잇기를 열 때 TD 채널 → 잇기 → Blender 값 노드로 옮기고, 내용(범위·곡선·합성)은 그대로', () => {
+    const r1 = route({ curve: [[0, 0], [0.5, 0.8], [1, 1]], smooth: 1.5 }), r2 = route({ id: 'r2', to: { path: '/Sphere', par: 'scale', label: 'Sphere 크기' }, on: false })
+    const text = v2({ routes: [r1, r2], mix, blenderToTd: false })
+    const parsed = parseProject(text)
+    expect(parsed.ok).toBe(true); if (!parsed.ok) return
+    const doc = parsed.document
+    expect(doc.schemaVersion).toBe(3)
+    expect(linksOf(doc)).toEqual({ routes: [r1, r2], mix, blenderToTd: false })
+    const kinds = doc.composition.nodeOrder.map((id) => doc.composition.nodes[id]!.kind)
+    expect(kinds.filter((k) => k === 'mapping')).toHaveLength(2)
+    expect(kinds.filter((k) => k === 'external')).toHaveLength(3) // TD 채널 1개(둘이 함께 씀) + Blender 값 2개
+    // 다시 저장하면 v3, 다시 열면 같은 것
+    const again = parseProject(serializeProject(doc))
+    expect(again.ok && linksOf(again.document)).toEqual(linksOf(doc))
+    expect(JSON.parse(serializeProject(doc)).schemaVersion).toBe(3)
+    expect(JSON.parse(text).schemaVersion).toBe(2) // 원래 글은 안 바뀜
+  })
+  it('잇기가 없던 v2 파일은 노드가 늘지 않는다 · 잇기 id가 노드 id와 겹치면 열지 않고 이유', () => {
+    const p = parseProject(v2())
+    expect(p.ok && p.document.composition.nodeOrder.length).toBe(5)
+    const clash = parseProject(v2({ routes: [route({ id: 'node-mapper' })], mix, blenderToTd: true }))
+    expect(clash.ok).toBe(false)
+    expect(!clash.ok && clash.error.message).toContain('clashes with a node id')
+  })
+  it('잇기를 지우면 그 잇기만 쓰던 외부 노드도 지우고, 같은 TD 채널을 쓰는 다른 잇기가 있으면 남긴다 · 실행 취소 1번에 되살아남', () => {
+    const store = createDocumentStore(createSeedProject())
+    store.dispatch(tx([{ type: 'link.route.add', args: { route: route() } }, { type: 'link.route.add', args: { route: route({ id: 'r2', to: { path: '/Sphere', par: 'scale', label: 'S' } }) } }]))
+    const nodes = () => store.getSnapshot().document.composition.nodeOrder.length
+    expect(nodes()).toBe(5 + 2 + 3)
+    expect(store.dispatch(tx([{ type: 'link.route.remove', args: { routeId: 'r2' } }])).ok).toBe(true)
+    expect(nodes()).toBe(5 + 1 + 2) // r2와 Sphere 값만 빠짐, TD 채널은 r1이 씀
+    store.undo()
+    expect(nodes()).toBe(10)
+    expect(linksOf(store.getSnapshot().document).routes.map((r) => r.id)).toEqual(['r1', 'r2'])
+  })
+  it('사람이 TD 채널 노드를 지우면 그 잇기는 잇기로 치지 않는다(중계 안 함, 잇기 노드는 남음)', () => {
+    const store = createDocumentStore(createSeedProject())
+    store.dispatch(tx([{ type: 'link.route.add', args: { route: route() } }]))
+    const td = store.getSnapshot().document.composition.edges['r1~in']!.source.nodeId
+    expect(store.dispatch(tx([{ type: 'node.remove', args: { nodeId: td } }])).ok).toBe(true)
+    expect(linksOf(store.getSnapshot().document).routes).toEqual([])
+    expect(store.getSnapshot().document.composition.nodes['r1']?.kind).toBe('mapping')
   })
 })

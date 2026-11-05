@@ -123,12 +123,12 @@ describe('seed 작품 (UI-001-T02, T03-1)', () => {
 })
 
 describe('작품/배치/작업공간 분리 (T03-1)', () => {
-  it('schemaVersion 2이며 GraphNode에 position, Project에 selection이 없다', () => {
+  it('schemaVersion 3(UCR-FORMAT-Q)이며 GraphNode에 position, Project에 selection이 없다', () => {
     const p = createSeedProject()
     const noPosition: Has<GraphNode, 'position'> = false
     const noSelection: Has<Project, 'selection'> = false
     const ws: WorkspaceState = { selection: { nodeIds: ['node-mapper'] } }
-    expect(p.schemaVersion).toBe(2)
+    expect(p.schemaVersion).toBe(3)
     expect(noPosition).toBe(false)
     expect(noSelection).toBe(false)
     expect(Object.values(p.composition.nodes).some((n) => 'position' in n)).toBe(false)

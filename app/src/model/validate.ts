@@ -1,5 +1,5 @@
 import type { Composition, EditorLayout, Endpoint, GraphNode, GraphNode as Node, Project } from './types.ts'
-import { linksProblems } from './links.ts'
+import { linksOf, linksProblems } from './links.ts'
 
 export type IssueCode =
   | 'duplicate-node-id'
@@ -220,14 +220,25 @@ function validateLayout(composition: Composition, layout: EditorLayout, issues: 
 export function validateProject(project: Project): ValidationIssue[] {
   const issues: ValidationIssue[] = []
   const version: number = project.schemaVersion
-  if (version !== 2) {
+  if (version !== 3) {
     issues.push({ code: 'invalid-schema-version', message: `지원하지 않는 schemaVersion: ${version}` })
   }
   issues.push(...validateStructure(project.composition))
   validateLayout(project.composition, project.layout, issues)
-  if (project.links !== undefined) {
-    for (const message of linksProblems(project.links)) issues.push({ code: 'invalid-links', message: `외부 잇기·합성: ${message}` })
+  // UCR-FORMAT-Q(v3): 외부 노드·잇기 노드의 짝 맞춤, 그래프에서 읽어 낸 잇기에 기존 규칙
+  for (const id of project.composition.nodeOrder) {
+    const n = project.composition.nodes[id]
+    if (!n) continue
+    if ((n.kind === 'external') !== (n.external !== undefined)) issues.push({ code: 'invalid-links', message: `${id}: external 종류에만 외부 값(external)이 있어야 해요` })
+    if ((n.kind === 'mapping') !== (n.mapping !== undefined)) issues.push({ code: 'invalid-links', message: `${id}: mapping 종류에만 잇기 설정(mapping)이 있어야 해요` })
+    if (n.external) {
+      const b = n.external
+      const ok = b.program === 'td' ? typeof b.path === 'string' && typeof b.chan === 'string' && b.chan.length > 0 && b.chan.length <= 64
+        : b.program === 'blender' ? typeof b.path === 'string' && /^\w{1,64}$/.test(b.par) && typeof b.label === 'string' && b.label.length > 0 && b.label.length <= 128 : false
+      if (!ok || !/^\/[\w./-]*$/.test(b.path) || b.path.length > 256) issues.push({ code: 'invalid-links', message: `${id}: 외부 값의 경로·이름이 규칙에 맞지 않아요` })
+    }
   }
+  for (const message of linksProblems(linksOf(project))) issues.push({ code: 'invalid-links', message: `외부 잇기·합성: ${message}` })
   return issues
 }
 

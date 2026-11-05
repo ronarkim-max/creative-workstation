@@ -28,7 +28,14 @@ const edgeText = (p: Project, e: Edge) => `${p.composition.nodes[e.source.nodeId
 const paramsEqual = (a: GraphNode, b: GraphNode) => a.params.length === b.params.length && a.params.every((p) => Object.is(b.params.find((q) => q.id === p.id)?.base, p.base))
 
 export function mergePlan(base: Project, ours: Project, theirs: Project): MergeItem[] {
-  const B = base.composition, O = ours.composition, T = theirs.composition
+  // v3: 외부 잇기 노드(external·mapping)는 아래 linkItems가 잇기 단위로 다룬다 — 노드·값·연결 비교에서는 뺀다(같은 변경이 두 번 나오지 않게)
+  const linkKinds = new Set(['external', 'mapping'])
+  const strip = (p: Project) => {
+    const c = p.composition, keep = c.nodeOrder.filter((id) => !linkKinds.has(c.nodes[id]?.kind ?? ''))
+    const ids = new Set(keep), edgeKeep = c.edgeOrder.filter((id) => { const e = c.edges[id]; return !!e && ids.has(e.source.nodeId) && ids.has(e.target.nodeId) })
+    return { nodes: Object.fromEntries(keep.map((id) => [id, c.nodes[id]!])), nodeOrder: keep, edges: Object.fromEntries(edgeKeep.map((id) => [id, c.edges[id]!])), edgeOrder: edgeKeep }
+  }
+  const B = strip(base), O = strip(ours), T = strip(theirs)
   const out: MergeItem[] = []
   // 매개변수: 세 작품 모두에 있는 노드
   for (const id of T.nodeOrder) {

@@ -3,6 +3,7 @@ import { createDocumentStore } from '../model/history.ts'
 import { createSeedProject } from '../model/seed.ts'
 import type { Op } from '../model/commands.ts'
 import { mergeOps, mergePlan } from './merge.ts'
+import { linksOf } from '../model/links.ts'
 
 let n = 0
 const tx = (ops: Op[]) => ({ id: `m${++n}`, label: 'x', origin: 'user' as const, ops })
@@ -95,14 +96,14 @@ describe('Q-11 이름·외부 잇기도 합친다(말없이 빠지지 않음)', 
     expect(ours.dispatch(tx(r.ops)).ok).toBe(true)
     const doc = D(ours)
     expect(doc.composition.nodes['node-mapper']!.label).toBe('바람 세기')
-    expect(doc.links!.routes.map((x) => [x.id, x.outMax, x.on])).toEqual([['keep', 3, true], ['new', 2, true]]) // 충돌은 원래 유지
-    expect(doc.links!.blenderToTd).toBe(false)
+    expect(linksOf(doc).routes.map((x) => [x.id, x.outMax, x.on])).toEqual([['keep', 3, true], ['new', 2, true]]) // 충돌은 원래 유지
+    expect(linksOf(doc).blenderToTd).toBe(false)
     // 충돌을 "버전 것으로" 고르면 그 잇기의 바뀐 값만
     const ours2 = createDocumentStore(structuredClone(B)); ours2.dispatch(tx([{ type: 'link.route.update', args: { routeId: 'keep', changes: { outMax: 3 } } }]))
     const all = mergeOps(ours2.getCommittedState(), D(theirs), items, new Set(items.map((i) => i.key)), new Set())
     expect(all.ok).toBe(true); if (!all.ok) return
     ours2.dispatch(tx(all.ops))
-    expect(D(ours2).links!.routes.find((x) => x.id === 'keep')).toMatchObject({ outMax: 5, on: false })
+    expect(linksOf(D(ours2)).routes.find((x) => x.id === 'keep')).toMatchObject({ outMax: 5, on: false })
   })
   it('버전에서 지운 잇기는 빼기, 원래에서 그 잇기를 바꿨으면 충돌', () => {
     const s = createDocumentStore(createSeedProject()); s.dispatch(tx([{ type: 'link.route.add', args: { route: route('gone') } }]))

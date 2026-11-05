@@ -283,3 +283,26 @@ test('Q-03 확장: 버전(실험 갈래)도 자동 저장돼 다시 켜고 "이�
   await page.getByRole('button', { name: 'Mapper', exact: true }).click()
   await expect(amount).toHaveValue('0.9')
 })
+
+test('UCR-FORMAT-Q: 옛 v2 파일(잇기가 links 칸)을 열면 잇기가 구조 화면의 노드(TD 채널 → 잇기 → Blender 값)로 보이고, 저장하면 v3', async ({ page }) => {
+  page.on('dialog', (d) => { void d.accept() })
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
+  const [first] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '저장', exact: true }).click()])
+  const v3 = JSON.parse(await readFile((await first.path())!, 'utf8')) as Record<string, unknown>
+  const v2 = { ...v3, schemaVersion: 2, links: { routes: [{ id: 'route-wave', from: { path: '/p/level', chan: 'chan1' }, to: { path: '/Cube/Wave', par: 'height', label: 'Wave · Height' }, inMin: 0, inMax: 1, outMin: 0.2, outMax: 3, round: false, on: true }], mix: { mode: 'front', front: 'td', top: 'blender', blend: 'screen', opacity: 1 }, blenderToTd: true } }
+  delete (v2 as Record<string, unknown>).pictures
+  await page.getByLabel('작품 파일 열기').setInputFiles({ name: 'old-v2.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(v2)) })
+  await expect(page.locator('.react-flow__node')).toHaveCount(5 + 3)
+  await expect(page.locator('.react-flow__node', { hasText: 'TD chan1' })).toContainText('TouchDesigner · 실제 프로그램 값')
+  await expect(page.locator('.react-flow__node', { hasText: '잇기 chan1 → Wave · Height' })).toContainText('잇기 · 앱 중계')
+  await page.getByRole('button', { name: '잇기 chan1 → Wave · Height', exact: true }).click()
+  await expect(page.getByRole('complementary', { name: 'Inspector' }).locator('.inspector-reach')).toContainText('앱 중계(잇기)')
+  await expect(page.getByRole('complementary', { name: 'Inspector' }).locator('.inspector-reach')).toContainText('외부 프로그램으로 잇기 chan1 → Wave · Height → Blender Wave · Height')
+  await expect(page.locator('.react-flow__node', { hasText: 'Blender Wave · Height' })).toBeInViewport()
+  await page.screenshot({ path: 'test-results/ucr-v3-structure.png' })
+  const [saved] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /^저장/ }).click()])
+  const out = JSON.parse(await readFile((await saved.path())!, 'utf8')) as { schemaVersion: number; links?: unknown; composition: { nodes: Record<string, { kind: string }> } }
+  expect(out.schemaVersion).toBe(3)
+  expect(out.links).toBeUndefined()
+  expect(out.composition.nodes['route-wave']!.kind).toBe('mapping')
+})

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ReactFlow, Handle, Position, Controls, type Node, type NodeProps, type Connection } from '@xyflow/react'
+import { ReactFlow, Handle, Position, Controls, type Node, type NodeProps, type Connection, type ReactFlowInstance } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import type { GraphNode, Project } from '../model/types.ts'
 import type { DocumentStore } from '../model/history.ts'
@@ -9,10 +9,15 @@ import { transaction } from './editing.ts'
 import { isShape } from '../loop/fragment.ts'
 type ModuleNode = Node<{ module: GraphNode; coverage?: 'fixed' | 'wired' }, 'module'>
 /** 디자인 시스템의 매체 색: 노드 종류 → 매체. */
+/** 노드 머리 글: 무엇이 실제로 이 노드를 실행하는가(MOCK을 실제처럼, 실제를 MOCK처럼 보이지 않게) */
+const kindLine = (m: GraphNode, coverage?: string): string =>
+  m.kind === 'external' ? `${m.external?.program === 'td' ? 'TouchDesigner' : 'Blender'} · 실제 프로그램 값`
+    : m.kind === 'mapping' ? '잇기 · 앱 중계'
+      : `${m.kind} · ${m.kind === 'audio' && coverage === 'wired' ? '실제 소리(Web Audio)' : m.mock ? 'Mock' : '실제'}`
 const mediumOf = (m: GraphNode): string => m.kind === 'audio' ? 'audio' : m.kind === 'visual' ? (isShape(m) ? '3d' : 'image') : m.kind === 'delay' ? 'event' : m.kind === 'output' ? 'out' : 'control'
 function Module({ data, selected }: NodeProps<ModuleNode>) {
   const off = data.coverage === undefined
-  return <div className={`module-node ${selected ? 'selected' : ''}`} data-medium={mediumOf(data.module)} data-coverage={data.coverage ?? 'none'}><small>{data.module.kind} · {data.module.kind === 'audio' && data.coverage === 'wired' ? '실제 소리(Web Audio)' : 'Mock'}</small><strong>{data.module.label}</strong>
+  return <div className={`module-node ${selected ? 'selected' : ''}`} data-medium={mediumOf(data.module)} data-coverage={data.coverage ?? 'none'}><small>{kindLine(data.module, data.coverage)}</small><strong>{data.module.label}</strong>
     {off && <small className="coverage-badge" title="지금 결과 화면(MOCK)과 실제 소리는 이 노드를 읽지 않아요. 구조에는 그대로 남아 편집·저장할 수 있어요.">결과에 아직 반영 안 됨</small>}
     {data.module.ports.map((p, i) => <div key={p.id} className="port-row" data-domain={p.domain}><Handle id={p.id} type={p.direction === 'in' ? 'target' : 'source'} position={p.direction === 'in' ? Position.Left : Position.Right} style={{ top: 74 + i * 25 }} /><span>{p.label}</span><small title={p.direction === 'in' && p.combine ? `여러 연결을 받아 ${p.combine === 'audio-sum' ? '소리를 같은 세기 합으로 섞어요(각 1/√n)' : p.combine === 'control-sum' ? '값을 더해요' : '사건을 시간 순서로 합쳐요'}` : undefined}>{p.domain}{p.direction === 'in' && p.combine ? ` · ${p.combine === 'audio-sum' ? '섞기' : p.combine === 'control-sum' ? '더하기' : '합치기'}` : ''}</small></div>)}
   </div>
@@ -28,6 +33,9 @@ export function StructureView({ project, store, selectedId, onSelect, onError }:
     return () => observer.disconnect()
   }, [])
   const [replace, setReplace] = useState(false), [from, setFrom] = useState(''), [to, setTo] = useState('')
+  // 다른 작품을 열면(새 작품 기록 = 새 store) 새 구조 전체가 보이게 다시 맞춤(전에는 처음 그린 작품 기준이라 새로 연 작품의 노드가 화면 밖에 있을 수 있었음)
+  const flow = useRef<ReactFlowInstance<ModuleNode> | null>(null)
+  useEffect(() => { const f = flow.current; if (f) window.requestAnimationFrame(() => { void f.fitView({ padding: 0.1 }) }) }, [store])
   const related = useMemo(() => upstream(project, selectedId ?? ''), [project, selectedId])
   const report = useMemo(() => analyzeExecution(project.composition), [project])
   const coverage = useMemo(() => resultCoverage(project), [project])
@@ -46,7 +54,7 @@ export function StructureView({ project, store, selectedId, onSelect, onError }:
   }
   const endpoints = (direction: 'in' | 'out') => project.composition.nodeOrder.flatMap(id => project.composition.nodes[id]?.ports.filter(p => p.direction === direction).map(p => <option key={`${id}/${p.id}`} value={`${id}/${p.id}`}>{project.composition.nodes[id]?.label} · {p.label}</option>) ?? [])
   return <section className="structure-view" aria-label="작품 구조"><div ref={container} className="structure-canvas" data-testid="structure-canvas" onPointerCancel={() => { if (store.getSnapshot().gesture) store.cancelGesture() }}>
-    {ready && <ReactFlow<ModuleNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.2} maxZoom={2.5} colorMode="dark" deleteKeyCode={null} onConnect={connect} onNodeClick={(_, n) => onSelect(n.id)}
+    {ready && <ReactFlow<ModuleNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.2} maxZoom={2.5} colorMode="dark" deleteKeyCode={null} onConnect={connect} onNodeClick={(_, n) => onSelect(n.id)} onInit={(f) => { flow.current = f }}
       onNodeDragStart={(_, n) => { onSelect(n.id); const r = store.beginGesture(`move-${n.id}`, '노드 이동'); if (!r.ok) onError(r.error.message) }}
       onNodeDrag={(_, n) => { const r = store.updateGesture(transaction([{ type: 'node.move', args: { nodeId: n.id, ...n.position } }], '노드 이동')); if (!r.ok) onError(r.error.message) }}
       onNodeDragStop={(_, n) => { const r = store.updateGesture(transaction([{ type: 'node.move', args: { nodeId: n.id, ...n.position } }], '노드 이동')); if (r.ok) store.commitGesture(); else onError(r.error.message) }}

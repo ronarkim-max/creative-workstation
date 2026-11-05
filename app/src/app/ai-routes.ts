@@ -1,4 +1,4 @@
-import { resourceKey, type Op } from '../model/commands.ts'
+import { executeTransaction, resourceKey, type Op } from '../model/commands.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { MAX_LINK_ROUTES, linksOf, routeProblem } from '../model/links.ts'
 import { createProposal, type Proposal } from '../model/session.ts'
@@ -33,8 +33,12 @@ export function routeProposal(store: DocumentStore, answer: AIRouteAnswer): { pr
   const bad = routes.map(routeProblem).find(Boolean)
   if (bad) return { error: `AI 제안이 잇기 규칙에 맞지 않아요(${bad}).` }
   const ops: Op[] = routes.map((route) => ({ type: 'link.route.add', args: { route } }))
-  const keys = routes.map((r) => resourceKey(['link.route', r.id]))
-  const result = createProposal(base, { ...transaction(ops, '로컬 AI 잇기 제안'), origin: 'ai' }, { readKeys: keys, scope: keys })
+  // v3: 잇기 더하기는 그래프의 노드·연결도 쓴다 → 같은 명령을 미리 해 본 쓰기 목록을 범위로(AI 제안은 정확히 그 잇기들이 닿는 곳만)
+  const tx = { ...transaction(ops, '로컬 AI 잇기 제안'), origin: 'ai' as const }
+  const dry = executeTransaction(base, tx)
+  if (!dry.ok) return { error: `AI 제안을 작품에 넣어 보니 안 돼요: ${dry.error.message}` }
+  const keys = [...new Set([...routes.map((r) => resourceKey(['link.route', r.id])), ...dry.entry.writeKeys])]
+  const result = createProposal(base, tx, { readKeys: keys, scope: keys })
   if (!result.ok) return { error: result.error.message }
   const lines = answer.routes.map((r) => `TD ${r.from.label}.${r.from.chan} ${r.inMin}~${r.inMax} → Blender ${r.to.label} ${r.outMin}~${r.outMax}`)
   return { proposal: result.proposal, description: `${answer.summary}\n${lines.join('\n')}` }

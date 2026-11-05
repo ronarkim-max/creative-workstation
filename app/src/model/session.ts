@@ -11,7 +11,8 @@ import {
   type Transaction,
 } from './commands.ts'
 import { createDocumentStore, type DocumentStore, type HistoryEntry } from './history.ts'
-import type { GraphNode, NodeId, ParamId, Project } from './types.ts'
+import type { ExternalLinks, GraphNode, NodeId, ParamId, Project } from './types.ts'
+import { migrateLinksIntoGraph } from './links.ts'
 import { validateProject } from './validate.ts'
 
 // ------------------------------------------------------------------ public types: proposals
@@ -547,7 +548,7 @@ export function proposalFromExperiment(experiment: Experiment, selection: readon
 
 const MAX_DEPTH = 64
 const DANGEROUS_KEYS = new Set(['__proto__', 'prototype', 'constructor'])
-const NODE_KINDS: readonly string[] = ['source', 'mapper', 'audio', 'visual', 'output', 'delay']
+const NODE_KINDS: readonly string[] = ['source', 'mapper', 'audio', 'visual', 'output', 'delay', 'external', 'mapping']
 const DOMAINS: readonly string[] = ['control', 'audio', 'image', 'event']
 const DELAY_UNITS: readonly string[] = ['samples', 'frames', 'control-ticks', 'event-ticks']
 
@@ -628,7 +629,14 @@ function checkPort(value: unknown, path: string): void {
 }
 
 function checkNode(value: unknown, path: string): void {
-  const node = fields(value, path, ['id', 'kind', 'label', 'mock', 'ports', 'params'], ['feedthrough', 'delay', 'material'])
+  const node = fields(value, path, ['id', 'kind', 'label', 'mock', 'ports', 'params'], ['feedthrough', 'delay', 'material', 'external', 'mapping'])
+  if (node.external !== undefined) {
+    const at = `${path}.external`, b = record(node.external, at)
+    oneOf(b.program, `${at}.program`, ['td', 'blender'])
+    const e = b.program === 'td' ? fields(b, at, ['program', 'path', 'chan']) : fields(b, at, ['program', 'path', 'par', 'label'])
+    for (const k of Object.keys(e)) text(e[k], `${at}.${k}`)
+  }
+  if (node.mapping !== undefined) checkRouteSettings(record(node.mapping, `${path}.mapping`), `${path}.mapping`, false)
   if (node.material !== undefined) {
     const at = `${path}.material`
     const m = fields(node.material, at, ['kind', 'samples', 'rate', 'sourceId', 'sourceName'])
@@ -675,12 +683,43 @@ function checkEndpoint(value: unknown, path: string): void {
   text(end.portId, `${path}.portId`)
 }
 
+/** 잇기 설정의 정확한 모양(v2 links.routes[i]와 v3 mapping 노드가 함께 씀). 규칙(범위·곡선)은 validateProject. */
+function checkRouteSettings(r: Rec, at: string, withEnds: boolean): void {
+  const core = ['inMin', 'inMax', 'outMin', 'outMax', 'round', 'on']
+  fields(r, at, withEnds ? ['id', 'from', 'to', ...core] : core, ['curve', 'smooth', 'novelty', 'group'])
+  if (withEnds) {
+    text(r.id, `${at}.id`)
+    const from = fields(r.from, `${at}.from`, ['path', 'chan']); text(from.path, `${at}.from.path`); text(from.chan, `${at}.from.chan`)
+    const to = fields(r.to, `${at}.to`, ['path', 'par', 'label']); text(to.path, `${at}.to.path`); text(to.par, `${at}.to.par`); text(to.label, `${at}.to.label`)
+  }
+  for (const k of ['inMin', 'inMax', 'outMin', 'outMax']) finite(r[k], `${at}.${k}`)
+  if (typeof r.round !== 'boolean' || typeof r.on !== 'boolean') shapeError(at, 'round and on must be true or false')
+  if (r.curve !== undefined) list(r.curve, `${at}.curve`).forEach((pt, j) => list(pt, `${at}.curve[${j}]`).forEach((v, k) => finite(v, `${at}.curve[${j}][${k}]`)))
+  if (r.smooth !== undefined) finite(r.smooth, `${at}.smooth`)
+  if (r.novelty !== undefined) finite(r.novelty, `${at}.novelty`)
+  if (r.group !== undefined) text(r.group, `${at}.group`)
+}
+
+function checkPictureSettings(value: unknown, at: string): void {
+  const mix = fields(value, at, ['mode', 'front', 'top', 'blend', 'opacity'])
+  oneOf(mix.mode, `${at}.mode`, ['front', 'layer'])
+  oneOf(mix.front, `${at}.front`, ['td', 'blender'])
+  oneOf(mix.top, `${at}.top`, ['td', 'blender'])
+  text(mix.blend, `${at}.blend`)
+  finite(mix.opacity, `${at}.opacity`)
+}
+
+/**
+ * 모양 검사 + 옛 판 옮기기. v2(외부 잇기가 links 칸)는 v3(외부 잇기가 그래프의 노드·연결)으로 바꿔 돌려준다(UCR-FORMAT-Q).
+ * 들어온 글(원래 파일)은 바꾸지 않는다 — 새 객체를 만든다.
+ */
 function checkShape(data: unknown): Project {
   if (!isRec(data)) return shapeError('$', 'project root must be an object')
-  if (data.schemaVersion !== 2) {
-    throw formatError('unsupported-schema', `Unsupported schemaVersion ${String(JSON.stringify(data.schemaVersion))}; expected 2.`)
+  if (data.schemaVersion !== 2 && data.schemaVersion !== 3) {
+    throw formatError('unsupported-schema', `Unsupported schemaVersion ${String(JSON.stringify(data.schemaVersion))}; expected 3 (or 2, migrated).`)
   }
-  const root = fields(data, '$', ['schemaVersion', 'id', 'name', 'composition', 'layout'], ['links'])
+  const v2 = data.schemaVersion === 2
+  const root = fields(data, '$', ['schemaVersion', 'id', 'name', 'composition', 'layout'], v2 ? ['links'] : ['pictures'])
   text(root.id, '$.id')
   text(root.name, '$.name')
   const comp = fields(root.composition, '$.composition', ['nodes', 'nodeOrder', 'edges', 'edgeOrder'])
@@ -703,32 +742,29 @@ function checkShape(data: unknown): Project {
     finite(pos.x, `${at}.x`)
     finite(pos.y, `${at}.y`)
   }
-  if (root.links !== undefined) {
-    // COMBINE-01: exact shape here, rules (counts, ranges, names) in validateProject
+  if (v2 && root.links !== undefined) {
+    // COMBINE-01 v2: exact shape here, rules (counts, ranges, names) in validateProject after migration
     const links = fields(root.links, '$.links', ['routes', 'mix', 'blenderToTd'])
-    list(links.routes, '$.links.routes').forEach((item, i) => {
-      const at = `$.links.routes[${i}]`
-      const r = fields(item, at, ['id', 'from', 'to', 'inMin', 'inMax', 'outMin', 'outMax', 'round', 'on'], ['curve', 'smooth', 'novelty', 'group'])
-      text(r.id, `${at}.id`)
-      const from = fields(r.from, `${at}.from`, ['path', 'chan']); text(from.path, `${at}.from.path`); text(from.chan, `${at}.from.chan`)
-      const to = fields(r.to, `${at}.to`, ['path', 'par', 'label']); text(to.path, `${at}.to.path`); text(to.par, `${at}.to.par`); text(to.label, `${at}.to.label`)
-      for (const k of ['inMin', 'inMax', 'outMin', 'outMax']) finite(r[k], `${at}.${k}`)
-      if (typeof r.round !== 'boolean' || typeof r.on !== 'boolean') shapeError(at, 'round and on must be true or false')
-      if (r.curve !== undefined) list(r.curve, `${at}.curve`).forEach((pt, j) => list(pt, `${at}.curve[${j}]`).forEach((v, k) => finite(v, `${at}.curve[${j}][${k}]`)))
-      if (r.smooth !== undefined) finite(r.smooth, `${at}.smooth`)
-      if (r.novelty !== undefined) finite(r.novelty, `${at}.novelty`)
-      if (r.group !== undefined) text(r.group, `${at}.group`)
-    })
-    const mix = fields(links.mix, '$.links.mix', ['mode', 'front', 'top', 'blend', 'opacity'])
-    oneOf(mix.mode, '$.links.mix.mode', ['front', 'layer'])
-    oneOf(mix.front, '$.links.mix.front', ['td', 'blender'])
-    oneOf(mix.top, '$.links.mix.top', ['td', 'blender'])
-    text(mix.blend, '$.links.mix.blend')
-    finite(mix.opacity, '$.links.mix.opacity')
+    list(links.routes, '$.links.routes').forEach((item, i) => checkRouteSettings(record(item, `$.links.routes[${i}]`), `$.links.routes[${i}]`, true))
+    checkPictureSettings(links.mix, '$.links.mix')
     if (typeof links.blenderToTd !== 'boolean') shapeError('$.links.blenderToTd', 'expected true or false')
   }
-  return data as unknown as Project
+  if (!v2 && root.pictures !== undefined) {
+    const pictures = fields(root.pictures, '$.pictures', ['mix', 'blenderToTd'])
+    checkPictureSettings(pictures.mix, '$.pictures.mix')
+    if (typeof pictures.blenderToTd !== 'boolean') shapeError('$.pictures.blenderToTd', 'expected true or false')
+  }
+  if (!v2) return data as unknown as Project
+  // v2 → v3: 같은 내용, 잇기만 그래프로(새 객체)
+  const { links, ...rest } = JSON.parse(JSON.stringify(data)) as Record<string, unknown> & { links?: ExternalLinks }
+  const project = { ...rest, schemaVersion: 3 } as unknown as Project
+  if (links) {
+    for (const r of links.routes) if (hasOwnKey(project.composition.nodes, r.id)) throw formatError('invalid-document', `v2 → v3: route id ${JSON.stringify(r.id).slice(0, 80)} clashes with a node id`)
+    migrateLinksIntoGraph(project, links)
+  }
+  return project
 }
+const hasOwnKey = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k)
 
 /** Full guard chain: plain JSON, exact shape (unknown fields rejected), then semantic validation. */
 function inspectProject(data: unknown): Project {

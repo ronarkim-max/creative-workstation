@@ -14,7 +14,7 @@ import { linksOf } from '../model/links.ts'
 import { isFmNode, MAX_VOICES } from './fm.ts'
 import { traceControl } from './control-graph.ts'
 
-export type Executor = 'result' | 'web-audio' | 'mock-visual' | 'td' | 'blender'
+export type Executor = 'result' | 'web-audio' | 'mock-visual' | 'td' | 'blender' | 'relay'
 /** 'graph' = 작품 연결 · 'app-relay' = 앱이 값을 받아 보냄(잇기) · 'td-input' = Blender 화면이 TD 안 우리 단계로 */
 export type PlanEdgeKind = 'graph' | 'app-relay' | 'td-input'
 
@@ -34,8 +34,6 @@ export interface Plan { nodes: PlanNode[]; edges: PlanEdge[] }
 /** MOCK 그림이 이름으로 읽는 노드(view.ts deriveMock·result-stage). A6(MOCK 제거) 때 함께 사라진다. */
 export const MOCK_FIXED_NODES = ['node-sensor-noise', 'node-mapper', 'node-particle-motion'] as const
 
-const tdEnd = (path: string, chan: string) => `td:${path}#${chan}`
-const blenderEnd = (path: string, par: string) => `blender:${path}.${par}`
 export const BLENDER_PICTURE = 'blender:picture'
 export const TD_FROM_BLENDER = 'td:/cw_probe/from_blender'
 
@@ -66,6 +64,16 @@ export function plan(project: Project): Plan {
     const n = nodes[id]
     if (n?.kind === 'visual' && n.ports.some((p) => p.id === 'motion') && n.params.some((p) => p.id === 'spin')) set(id, 'mock-visual', 'MOCK 3D 물체(모두 그림)')
   }
+  // 외부 잇기(v3: 그래프 안): TD 채널 노드 → 잇기 노드(앱이 중계) → Blender 값 노드. 잇기로 온전히 이어진 것만(linksOf와 같은 규칙)
+  const links = linksOf(project)
+  for (const r of links.routes) {
+    const e = edgeOrder.map((x) => edges[x]).filter((x) => !!x && (x.target.nodeId === r.id || x.source.nodeId === r.id))
+    for (const x of e) {
+      const other = x!.source.nodeId === r.id ? x!.target.nodeId : x!.source.nodeId, b = nodes[other]?.external
+      if (b) set(other, b.program, b.program === 'td' ? 'TouchDesigner가 계산하는 채널(잇기가 읽음)' : 'Blender가 적용하는 값(잇기가 보냄)')
+    }
+    set(r.id, 'relay', r.on ? '앱이 TD 값을 받아 범위·곡선을 거쳐 Blender로 보냄' : '앱 중계 잇기(지금 꺼짐)')
+  }
   // 반영되는 노드에 꽂은 움직임 조각은 그 노드와 같은 실행자
   for (const eid of edgeOrder) {
     const e = edges[eid], t = e && exec.get(e.target.nodeId)
@@ -76,18 +84,14 @@ export function plan(project: Project): Plan {
     const x = exec.get(id) ?? { executors: [], why: [overVoice.has(id) ? `목소리 상한 ${MAX_VOICES}개를 넘어 소리 안 냄(결과에 아직 반영 안 됨)` : cannot.get(id) ?? '결과가 이 노드를 읽지 않음(결과에 아직 반영 안 됨)'] }
     return { id, label: nodes[id]!.label, origin: 'graph' as const, ...x }
   })
-  const planEdges: PlanEdge[] = edgeOrder.filter((id) => edges[id]).map((id) => ({ from: edges[id]!.source.nodeId, to: edges[id]!.target.nodeId, kind: 'graph' as const, on: true, ref: id }))
-
-  // 외부 잇기: TD 채널 → (앱 중계) → Blender 값
+  const routeOn = new Map(links.routes.map((r) => [r.id, r.on]))
+  const planEdges: PlanEdge[] = edgeOrder.filter((id) => edges[id]).map((id) => {
+    const e = edges[id]!, route = routeOn.has(e.target.nodeId) ? e.target.nodeId : routeOn.has(e.source.nodeId) ? e.source.nodeId : null
+    return route ? { from: e.source.nodeId, to: e.target.nodeId, kind: 'app-relay' as const, on: routeOn.get(route)!, ref: id } : { from: e.source.nodeId, to: e.target.nodeId, kind: 'graph' as const, on: true, ref: id }
+  })
+  // Blender 화면 → TD(하나의 고정 통로, 그래프 밖 설정 pictures.blenderToTd)
   const ext = new Map<string, PlanNode>()
   const addExt = (id: string, label: string, executor: Executor, why: string) => { if (!ext.has(id)) ext.set(id, { id, label, executors: [executor], origin: 'external', why: [why] }) }
-  const links = linksOf(project)
-  for (const r of links.routes) {
-    const from = tdEnd(r.from.path, r.from.chan), to = blenderEnd(r.to.path, r.to.par)
-    addExt(from, `TD ${r.from.path} · ${r.from.chan}`, 'td', 'TouchDesigner가 계산하는 채널')
-    addExt(to, `Blender ${r.to.label}`, 'blender', 'Blender가 적용하는 값')
-    planEdges.push({ from, to, kind: 'app-relay', on: r.on, ref: r.id })
-  }
   if (links.blenderToTd) {
     addExt(BLENDER_PICTURE, 'Blender 3D 화면', 'blender', 'Blender가 그림')
     addExt(TD_FROM_BLENDER, 'TD 안 우리 from_blender 단계', 'td', 'TD가 받아 합성(결과 = 둘이 이어진 작업물)')
@@ -107,15 +111,15 @@ export function planText(p: Plan): string {
   return lines.join('\n')
 }
 
-export const EXECUTOR_LABEL: Record<Executor, string> = { result: '결과 출력', 'web-audio': '실제 소리(Web Audio)', 'mock-visual': 'MOCK 그림', td: 'TouchDesigner', blender: 'Blender' }
+export const EXECUTOR_LABEL: Record<Executor, string> = { result: '결과 출력', 'web-audio': '실제 소리(Web Audio)', 'mock-visual': 'MOCK 그림', td: 'TouchDesigner', blender: 'Blender', relay: '앱 중계(잇기)' }
 
 /**
  * Q-20: 한 노드가 무엇을 바꾸는가 — 그 노드를 실제로 읽는 실행자와 이유, 결과(Result)까지 가는 가장 짧은 연결 길.
  * 길이 없으면 path는 null(결과에 닿지 않음). 계산은 plan 그대로(구조 화면·CLI와 같은 답).
  */
-export function influence(p: Plan, nodeId: string): { executors: Executor[]; why: string[]; path: string[] | null } {
+export function influence(p: Plan, nodeId: string): { executors: Executor[]; why: string[]; path: string[] | null; outside: string[] | null } {
   const node = p.nodes.find((n) => n.id === nodeId)
-  if (!node) return { executors: [], why: [], path: null }
+  if (!node) return { executors: [], why: [], path: null, outside: null }
   const results = new Set(p.nodes.filter((n) => n.executors.includes('result')).map((n) => n.id))
   const parent = new Map<string, string | null>([[nodeId, null]])
   const queue = [nodeId]
@@ -129,7 +133,13 @@ export function influence(p: Plan, nodeId: string): { executors: Executor[]; why
       queue.push(e.to)
     }
   }
-  let path: string[] | null = null
-  if (end) { path = []; for (let at: string | null = end; at !== null; at = parent.get(at) ?? null) path.unshift(at) }
-  return { executors: node.executors, why: node.why, path }
+  const walk = (to: string) => { const out: string[] = []; for (let at: string | null = to; at !== null; at = parent.get(at) ?? null) out.unshift(at); return out }
+  const path = end ? walk(end) : null
+  // 결과에 닿지 않아도 외부 프로그램(TD·Blender 값)으로 가면 그 길(잇기는 결과가 아니라 Blender로 간다)
+  let outside: string[] | null = null
+  if (!path) {
+    const ext = [...parent.keys()].find((id) => id !== nodeId && p.nodes.some((n) => n.id === id && n.origin === 'graph' && (n.executors.includes('blender') || n.executors.includes('td'))))
+    if (ext) outside = walk(ext)
+  }
+  return { executors: node.executors, why: node.why, path, outside }
 }

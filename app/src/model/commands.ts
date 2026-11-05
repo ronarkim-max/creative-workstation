@@ -1,7 +1,7 @@
 import { enablePatches, freeze, produceWithPatches, type Patch } from 'immer'
 import { analyzeExecution } from './execution.ts'
 import type { Edge, EdgeId, Endpoint, GraphNode, LinkRoute, NodeId, ParamId, PictureMixSpec, Port, PortId, Project } from './types.ts'
-import { MAX_LINK_ROUTES, curveProblem, defaultLinks, mixProblem, routeProblem } from './links.ts'
+import { MAX_LINK_ROUTES, curveProblem, defaultPictures, linksOf, mixProblem, routeGraph, routeProblem } from './links.ts'
 import { validateProject } from './validate.ts'
 
 enablePatches()
@@ -245,44 +245,62 @@ function applyOp(ctx: Ctx, op: Op): void {
   }
 }
 
+/**
+ * 외부 잇기 명령(UCR-FORMAT-Q v3): 이름과 뜻은 그대로, 바꾸는 곳은 그래프 — 잇기 = TD 채널 노드 → 잇기 노드 → Blender 값 노드.
+ * 노드·연결 기본 명령(addNode·connect·removeNode)을 그대로 거쳐 같은 검사·실행 취소·펼친 목록을 얻는다.
+ */
 function applyLink(ctx: Ctx, op: Extract<Op, { type: `link.${string}` }>): void {
-  const links = (ctx.draft.links ??= defaultLinks())
+  const pictures = (ctx.draft.pictures ??= defaultPictures())
   switch (op.type) {
     case 'link.route.add': {
       const { route } = op.args
       read(ctx, ['link.route', route.id])
-      if (links.routes.some((r) => r.id === route.id)) fail('duplicate-id', `route ${show(route.id)} already exists`)
+      const links = linksOf(ctx.draft)
+      if (links.routes.some((r) => r.id === route.id) || hasOwn(ctx.draft.composition.nodes, route.id)) fail('duplicate-id', `route ${show(route.id)} already exists`)
       if (links.routes.length >= MAX_LINK_ROUTES) fail('out-of-range', `at most ${MAX_LINK_ROUTES} routes`)
-      links.routes.push(route)
+      const problem = routeProblem(route)
+      if (problem) fail('out-of-range', `route ${show(route.id)}: ${problem}`)
+      const g = routeGraph(route, ctx.draft.composition.nodes, links.routes.length)
+      for (const { node, position } of g.nodes) addNode(ctx, { type: 'node.add', args: { node, position } })
+      for (const edge of g.edges) connect(ctx, { type: 'edge.connect', args: { edge } })
       write(ctx, ['link.route', route.id])
-      break
+      return
     }
     case 'link.route.remove': {
       read(ctx, ['link.route', op.args.routeId])
-      const i = links.routes.findIndex((r) => r.id === op.args.routeId)
-      if (i < 0) fail('not-found', `route ${show(op.args.routeId)} does not exist`)
-      links.routes.splice(i, 1)
+      const n = ctx.draft.composition.nodes[op.args.routeId]
+      if (n?.kind !== 'mapping') fail('not-found', `route ${show(op.args.routeId)} does not exist`)
+      const ends = edgesWhere(ctx, (e) => e.source.nodeId === op.args.routeId || e.target.nodeId === op.args.routeId)
+        .map((id) => ctx.draft.composition.edges[id]!).map((e) => (e.source.nodeId === op.args.routeId ? e.target.nodeId : e.source.nodeId))
+      removeNode(ctx, { type: 'node.remove', args: { nodeId: op.args.routeId } })
+      // 이 잇기만 쓰던 외부 노드도 지운다(다른 잇기가 같은 TD 채널·Blender 값을 쓰면 남김)
+      for (const id of ends) {
+        const end = ctx.draft.composition.nodes[id]
+        if (end?.kind === 'external' && edgesWhere(ctx, (e) => e.source.nodeId === id || e.target.nodeId === id).length === 0) removeNode(ctx, { type: 'node.remove', args: { nodeId: id } })
+      }
       write(ctx, ['link.route', op.args.routeId])
-      break
+      return
     }
     case 'link.route.update': {
       read(ctx, ['link.route', op.args.routeId])
-      const route = links.routes.find((r) => r.id === op.args.routeId)
-      if (!route) fail('not-found', `route ${show(op.args.routeId)} does not exist`)
-      Object.assign(route, op.args.changes)
-      const problem = routeProblem(route)
+      const n = ctx.draft.composition.nodes[op.args.routeId]
+      if (n?.kind !== 'mapping' || !n.mapping) fail('not-found', `route ${show(op.args.routeId)} does not exist`)
+      Object.assign(n.mapping!, op.args.changes)
+      const route = linksOf(ctx.draft).routes.find((r) => r.id === op.args.routeId)
+      if (!route) fail('not-found', `route ${show(op.args.routeId)} is not connected to a TD channel and a Blender value`)
+      const problem = routeProblem(route!)
       if (problem) fail('out-of-range', `route ${show(op.args.routeId)}: ${problem}`)
-      write(ctx, ['link.route', op.args.routeId])
+      write(ctx, ['link.route', op.args.routeId], ['node', op.args.routeId])
       break
     }
     case 'link.mix.set':
       read(ctx, ['link.mix', 'mix'])
-      links.mix = op.args.mix
+      pictures.mix = op.args.mix
       write(ctx, ['link.mix', 'mix'])
       break
     case 'link.blenderToTd.set':
       read(ctx, ['link.blenderToTd', 'on'])
-      links.blenderToTd = op.args.on
+      pictures.blenderToTd = op.args.on
       write(ctx, ['link.blenderToTd', 'on'])
       break
   }

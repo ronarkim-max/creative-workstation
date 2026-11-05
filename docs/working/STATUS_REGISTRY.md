@@ -32,7 +32,7 @@
 | REAL-AUDIO-01 (실제 소리 유지) | APPROVED 11-05 | 구현(Web Audio FM) | e2e-fake(소리 그래프 연결까지; 실제 귀로 듣기는 사용자) | `loop-c` e730207·eebff67 | 11-05 |
 | AUDIO-MIX-Q (여러 소리 audio-sum) | APPROVED 11-05 | 구현 | unit + e2e-fake | `loop-c` ba8b557 | 11-05 |
 | CI-AUTO-Q (자동 검사 실행) | APPROVED 11-05: PR·main만 | 손으로만 실행하는 워크플로까지 | — | `loop-c` 8af833f | 11-05 |
-| UCR-FORMAT-Q (저장 형식 v3, 외부 잇기를 그래프로) | APPROVED 11-05: 진행 | NOT STARTED(1단계 읽기 통합만) | — | `loop-c` | 11-05 |
+| UCR-FORMAT-Q (저장 형식 v3, 외부 잇기를 그래프로) | APPROVED 11-05: 진행 | 구현(다음 커밋) | — | `loop-c` | 11-05 |
 | LICENSE-BLENDER-Q (bpy 스크립트 라이선스) | **PROPOSED — 배포 전 결정** | 기록만 | — | `loop-c` | 11-05 |
 | EXT-ADOPT-Q (복사본 값 → 원래 OP) | APPROVED 11-05: 값만 | 구현 4eda39f | — | `loop-c` | 11-05 |
 | Laya 채택·설치 | **미승인**(후보일 뿐) | NOT STARTED | — | — | 11-05 |
@@ -40,7 +40,8 @@
 ## Claude 임시 선택 (ASSUMPTION — 승인 아님, 바꿀 수 있음)
 | ID | 내용 | 바꿀 때 | 위치 |
 |---|---|---|---|
-| LINKS-DOC | 외부 잇기·합성을 `Project.links`(전용 Op 5개)로 | UCR-DESIGN-01(공통 실행 계약, 감사 Q-07) 승인 뒤 | `DECISIONS_CURRENT.md` |
+| ~~LINKS-DOC~~ | v3에서 대체(잇기 = 그래프 노드) | — | `UCR_DESIGN_01.md` 7절 |
+| pictures 칸 | Blender 화면 → TD 켜기/끄기·겹쳐 보기는 그래프 밖 | 여러 그림 통로가 생길 때 | `model/types.ts` PictureSettings |
 | 똑같이↔새롭게 뜻 | 최근 값을 새 순서로 다시 엮기 | 사용자 피드백 | `loop-b` 0dc571e |
 | Q-18 거부 목록 | 위험한 식 모양 거절(완전 격리 아님) | 근본 격리 설계 | `loop-c` bdf0fe3 |
 | 조절 노드 뜻(control-graph) | Mapper = 입력 × clamp(Amount+Offset) × (1−0.5×Smoothing), Delay 1틱 = 1/30초 | 실제 DSP 노드 설계 때 | `app/src/loop/control-graph.ts` |

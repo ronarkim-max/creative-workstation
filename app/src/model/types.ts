@@ -11,7 +11,7 @@ export type PortId = string
 export type EdgeId = string
 export type ParamId = string
 
-export type NodeKind = 'source' | 'mapper' | 'audio' | 'visual' | 'output' | 'delay'
+export type NodeKind = 'source' | 'mapper' | 'audio' | 'visual' | 'output' | 'delay' | 'external' | 'mapping'
 
 export type PortDomain = 'control' | 'audio' | 'image' | 'event'
 
@@ -103,7 +103,17 @@ export interface GraphNode {
   delay?: DelaySpec
   /** 선택: 뜯어 온 재료. kind 'source' 조각 노드에서만 쓰인다. */
   material?: MotionMaterial
+  /** UCR-FORMAT-Q(v3): kind 'external'에서만 — 외부 프로그램의 어느 값인가(TD CHOP 채널 / Blender 물체·모디파이어 값) */
+  external?: ExternalBinding
+  /** UCR-FORMAT-Q(v3): kind 'mapping'에서만 — 외부 잇기 하나의 설정(노드 id = 잇기 id, 들어오는 연결 = TD 채널, 나가는 연결 = Blender 값) */
+  mapping?: MappingSpec
 }
+
+export type ExternalBinding =
+  | { program: 'td'; path: string; chan: string }
+  | { program: 'blender'; path: string; par: string; label: string }
+/** 잇기 설정(LinkRoute에서 id·from·to를 뺀 것 — from·to는 연결된 외부 노드가 말한다) */
+export type MappingSpec = Omit<LinkRoute, 'id' | 'from' | 'to'>
 
 export interface Endpoint {
   nodeId: NodeId
@@ -168,14 +178,21 @@ export interface ExternalLinks {
   blenderToTd: boolean
 }
 
+/** v3: 그림 쪽 설정(인과 그래프가 아닌 것 — 우리 화면에서 겹쳐 보기, Blender 화면 → TD 하나의 고정 통로 켜기/끄기) */
+export interface PictureSettings {
+  mix: PictureMixSpec
+  blenderToTd: boolean
+}
+
 export interface Project {
-  schemaVersion: 2
+  /** 3 = UCR-FORMAT-Q(사용자 승인 2026-11-05): 외부 잇기가 그래프의 노드·연결. 2(옛 파일)는 열 때 3으로 옮긴다. */
+  schemaVersion: 3
   id: string
   name: string
   composition: Composition
   layout: EditorLayout
-  /** 선택(COMBINE-01): 외부 프로그램 사이 잇기·합성. 옛 파일에는 없다. */
-  links?: ExternalLinks
+  /** 선택: 그림 쪽 설정. 없으면 기본(하나만 앞에, Blender → TD 켜짐). */
+  pictures?: PictureSettings
 }
 
 /** ASSUMPTION: v0 선택은 노드 ID 집합. 결과 요소 선택은 T06/T08에서 확장한다. */

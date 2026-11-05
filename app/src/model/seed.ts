@@ -103,7 +103,7 @@ export function createSeedProject(): Project {
   ]
 
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     id: 'seed-sensor-mapper-two-media',
     name: 'Seed: Sensor → Mapper → Audio + Particles (MOCK)',
     composition: {

@@ -6,7 +6,7 @@
 ## 핵심 개념과 그 정본(한 곳)
 | 개념 | 정본(코드) | 무엇 | 실행 취소·저장 |
 |---|---|---|---|
-| 작품 문서 | `model/types.ts` Project · `model/session.ts` 파일 형식 | 노드 그래프(composition) + 배치(layout) + 외부 잇기(links) | 저장 O |
+| 작품 문서 | `model/types.ts` Project · `model/session.ts` 파일 형식(v3, v2는 열 때 옮김) | 노드 그래프(composition, 외부 잇기 포함) + 배치(layout) + 그림 설정(pictures) | 저장 O |
 | 명령 | `model/commands.ts` executeTransaction | 문서를 바꾸는 유일한 길(GUI·AI·CLI `tools/cw.ts apply` 공통) | 실행 취소 1번 = Transaction 1개 |
 | 기록(실행 취소) | `model/history.ts` DocumentStore | 앱 작품의 실행 취소·다시 실행 | — |
 | 외부 기록 | `loop/external-history.ts` + `app/external-edits.ts` makeUnifiedUndo | TD·Blender에 한 일(프로그램이 적용했다고 답한 것만) | 앱 실행 취소와 한 줄로 합침 |
@@ -28,7 +28,7 @@
 | Mapper 세기 식: MOCK 그림(view.ts) ↔ 실제 소리 | **정리** → `mapperGain` 하나 b93182e |
 | 옛 한-노드 소리 함수 `fmSettings`·`fmReachesResult`·`resultProducer`(고정 이름, 시험만 씀) | **지움** b93182e |
 | 바람: MOCK 그림은 고정 이름 센서 ↔ 실제 소리는 연결대로 | 남음 — MOCK 그림은 A6에서 지움 |
-| 외부 잇기가 그래프 밖(`links`) | 남음 — UCR-FORMAT-Q(저장 형식 v3) 승인 대기 |
+| 외부 잇기가 그래프 밖(`links`) | **정리** — v3에서 그래프 노드·연결, `linksOf`는 읽어 낸 보기 |
 | TD 전용 가게 여러 개(tdThumbStore·tdViewStore·tdQualityStore·tdVersionsStore) | 남음 — 외부 프로그램 실행자 계약(BRIDGE-SEMANTICS-01) 때 하나로 |
 
 ## 새 기능 점검 질문 (만들기 전)
