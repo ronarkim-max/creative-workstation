@@ -12,7 +12,8 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "preview": "vite preview",
-    "check": "npm run typecheck && npm run lint && npm run test && npm run build && npm run test:e2e"
+    "check": "npm run typecheck && npm run lint && vitest run --reporter=default --reporter=json --outputFile=.check/unit.json && playwright test && node tools/test-inventory.ts",
+    "check:changed": "node tools/check-changed.ts"
   },
   "dependencies": {
     "@xyflow/react": "^12.12.0",

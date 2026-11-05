@@ -1,0 +1,49 @@
+/**
+ * 시험 목록 지킴(2026-11-05 검사 최적화 — "시험을 지우거나 범위를 줄여 빨라진 것처럼 보이지 않게").
+ * 전체 검사(`npm run check`)가 실제로 돌린 시험의 이름을 모아 저장소의 `test-inventory.json`과 비교한다.
+ *   - 목록에 있던 시험이 이번에 안 돌았으면(지워짐·이름 바뀜·건너뜀) **실패** — 일부러 바꾼 것이면 `--update`로 목록을 고치고 그 이유를 커밋에 적는다.
+ *   - 통과하지 않은 시험·건너뛴 시험이 있으면 실패.
+ *   - 새로 생긴 시험은 알리기만 하고 `--update`로 목록에 더한다.
+ *   node tools/test-inventory.ts [--update]
+ * 입력: .check/unit.json(Vitest JSON) · .check/e2e.json(Playwright JSON) — `npm run check`가 만든다.
+ */
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { relative, resolve } from 'node:path'
+
+const app = resolve(new URL('..', import.meta.url).pathname)
+const update = process.argv.includes('--update')
+const read = (p: string) => { const f = resolve(app, p); if (!existsSync(f)) { console.error(`${p}가 없어요 — npm run check로 만드세요`); process.exit(2) } return JSON.parse(readFileSync(f, 'utf8')) as unknown }
+
+type Row = { id: string; status: string }
+const rows: Row[] = []
+const unit = read('.check/unit.json') as { testResults: { name: string; assertionResults: { fullName: string; status: string }[] }[] }
+for (const f of unit.testResults) for (const t of f.assertionResults) rows.push({ id: `unit ${relative(app, f.name)} › ${t.fullName}`, status: t.status })
+type Suite = { file?: string; title?: string; specs?: { title: string; tests: { results: { status: string }[] }[] }[]; suites?: Suite[] }
+const e2e = read('.check/e2e.json') as { suites: Suite[] }
+const walk = (s: Suite, file: string) => {
+  for (const sp of s.specs ?? []) for (const t of sp.tests) rows.push({ id: `e2e ${file} › ${sp.title}`, status: t.results.at(-1)?.status ?? 'missing' })
+  for (const c of s.suites ?? []) walk(c, file)
+}
+for (const s of e2e.suites) walk(s, s.file ?? s.title ?? '?')
+
+// 같은 이름의 시험이 둘 이상이면 #2, #3을 붙여 하나하나 센다(하나가 지워져도 알 수 있게)
+const seen = new Map<string, number>()
+for (const r of rows) { const n = (seen.get(r.id) ?? 0) + 1; seen.set(r.id, n); if (n > 1) r.id = `${r.id} #${n}` }
+const ran = new Map(rows.map((r) => [r.id, r.status]))
+const notPassed = rows.filter((r) => r.status !== 'passed')
+const invPath = resolve(app, 'test-inventory.json')
+const inventory: string[] = existsSync(invPath) ? (JSON.parse(readFileSync(invPath, 'utf8')) as { tests: string[] }).tests : []
+const missing = inventory.filter((id) => !ran.has(id)), added = [...ran.keys()].filter((id) => !inventory.includes(id))
+const units = rows.filter((r) => r.id.startsWith('unit ')).length, e2es = rows.length - units
+console.log(`시험 목록: 단위 ${units} · 화면 ${e2es} · 통과 안 함 ${notPassed.length} · 목록에서 빠짐 ${missing.length} · 새로 생김 ${added.length}`)
+for (const r of notPassed) console.log(`  통과 안 함(${r.status}): ${r.id}`)
+for (const id of missing) console.log(`  목록에 있는데 안 돌았음: ${id}`)
+for (const id of added.slice(0, 20)) console.log(`  새 시험: ${id}`)
+if (update) {
+  if (notPassed.length) { console.error('통과하지 않은 시험이 있으면 목록을 고치지 않아요'); process.exit(1) }
+  writeFileSync(invPath, JSON.stringify({ note: 'npm run check가 실제로 돌려야 하는 시험. 빠지면 검사 실패 — 일부러 바꿀 때만 node tools/test-inventory.ts --update, 이유는 커밋에.', tests: [...ran.keys()].sort() }, null, 1) + '\n')
+  console.log(`목록 갱신: ${ran.size}개`)
+  process.exit(0)
+}
+if (notPassed.length || missing.length) process.exit(1)
+if (added.length) console.log('새 시험을 목록에 넣으려면: node tools/test-inventory.ts --update')

@@ -1,13 +1,17 @@
 import { defineConfig, devices } from '@playwright/test'
 
-const PORT = 5173
+// 검사 최적화(2026-11-05): 화면 시험은 개발 서버(수백 개 모듈을 따로 보냄)가 아니라 **실제로 배포되는 빌드**(vite build → vite preview)에 돌린다.
+// 매번 새로 빌드해서(약 1초) 옛 빌드로 시험하는 일이 없게 하고, 개발 서버(5173)와 겹치지 않게 다른 포트를 쓴다.
+// 병렬(workers 2)은 이 2코어 기계에서 약 10%만 빨라지고 시간에 민감한 시험이 흔들려(3번 중 1번 실패) 쓰지 않는다 — 기본(코어 절반)을 그대로.
+const PORT = 4173
 
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,
-  reporter: [['list']],
+  // .check/e2e.json = 시험 목록 지킴(tools/test-inventory.ts)이 읽는다
+  reporter: [['list'], ['json', { outputFile: '.check/e2e.json' }]],
   use: {
     baseURL: `http://localhost:${PORT}`,
     trace: 'retain-on-failure',
@@ -21,9 +25,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `npm run dev -- --port ${PORT} --strictPort`,
+    command: `npx vite build && npx vite preview --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}`,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
     timeout: 60_000,
   },
 })

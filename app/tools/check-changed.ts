@@ -1,0 +1,78 @@
+/**
+ * 바뀐 것에 맞춘 빠른 검사(2026-11-05 검사 최적화). **개발 중 보조**이며 전체 검사를 대신하지 않는다:
+ * push 전에는 `npm run check`(전체), PR에는 CI 전체 검사가 그대로 필수.
+ *
+ *   node tools/check-changed.ts            — 기준(origin/claude/loop-c 또는 --base)과 지금 작업 트리의 차이로 계획을 세우고 실행
+ *   node tools/check-changed.ts --plan     — 계획만 출력
+ *   node tools/check-changed.ts --base <ref>
+ *
+ * 규칙(영향을 확실히 모르면 넓힌다):
+ *  - 항상: 타입 검사 + 린트(몇 초, 전체)
+ *  - 단위 시험: `vitest related <바뀐 소스>` — Vitest가 import 그래프로 그 파일에 닿는 시험을 고른다. 바뀐 시험 파일은 그대로 포함.
+ *  - 화면 시험(e2e): 앱 소스(app/src, 시험 제외)·화면 설정이 바뀌면 **전부**(소스 → 시험 대응을 믿을 만하게 알 수 없음 — 거의 모든 화면이 App.tsx를 거침).
+ *    e2e 파일만 바뀌면 그 파일만.
+ *  - 데스크톱(desktop/)·외부 스크립트(integrations/)가 바뀌면 데스크톱 시험 + Python 문법 검사.
+ *  - 검사 설정·의존성(package.json·lock·vite/playwright/tsconfig·src/test/setup)이 바뀌거나 분류 못 하는 파일이 있으면 **전체 검사**.
+ *  - 문서(docs/, *.md)만 바뀌면 시험 없음(문서는 시험 대상 아님).
+ */
+import { execFileSync, spawnSync } from 'node:child_process'
+import { resolve } from 'node:path'
+
+const app = resolve(new URL('..', import.meta.url).pathname)
+const repo = resolve(app, '..')
+const argv = process.argv.slice(2)
+const planOnly = argv.includes('--plan')
+const baseAt = argv.indexOf('--base')
+const git = (...a: string[]) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8' }).trim()
+
+let base = baseAt >= 0 ? argv[baseAt + 1]! : 'origin/claude/loop-c'
+try { git('rev-parse', '--verify', `${base}^{commit}`) } catch { base = 'HEAD' }
+const changed = [...new Set([
+  ...git('diff', '--name-only', `${git('merge-base', base, 'HEAD')}`).split('\n'),
+  ...git('ls-files', '--others', '--exclude-standard').split('\n'),
+].filter(Boolean))]
+
+type Plan = { full: boolean; why: string[]; unitRelated: string[]; unitFiles: string[]; e2e: 'all' | string[]; desktop: boolean }
+const plan: Plan = { full: false, why: [], unitRelated: [], unitFiles: [], e2e: [], desktop: false }
+const CONFIG = /^app\/(package(-lock)?\.json|vite\.config\.ts|playwright\.config\.ts|tsconfig[\w.]*\.json|src\/test\/setup\.ts|index\.html)$/
+for (const f of changed) {
+  if (/^docs\/|\.md$/.test(f)) continue
+  if (CONFIG.test(f) || f.startsWith('.github/')) { plan.full = true; plan.why.push(`검사 설정·의존성 바뀜: ${f}`); continue }
+  if (/^app\/e2e\/.+\.spec\.ts$/.test(f)) { if (plan.e2e !== 'all') plan.e2e.push(f.slice(4)); continue }
+  if (/^app\/(src|tools)\/.+\.test\.tsx?$/.test(f)) { plan.unitFiles.push(f.slice(4)); continue }
+  if (/^app\/(src|tools)\/.+\.(ts|tsx|css)$/.test(f)) {
+    if (!f.endsWith('.css')) plan.unitRelated.push(f.slice(4))
+    if (f.startsWith('app/src/')) { if (plan.e2e !== 'all') plan.why.push(`앱 소스 바뀜 → 화면 시험 전부: ${f}`); plan.e2e = 'all' }
+    continue
+  }
+  if (/^(desktop|integrations)\//.test(f)) { plan.desktop = true; continue }
+  if (/^app\/public\//.test(f)) { plan.e2e = 'all'; continue }
+  plan.full = true; plan.why.push(`분류 못 함 → 전체: ${f}`)
+}
+
+const run = (label: string, cmd: string, args: string[], cwd = app) => {
+  console.log(`\n▶ ${label}: ${cmd} ${args.join(' ')}`)
+  const s = Date.now(), r = spawnSync(cmd, args, { cwd, stdio: 'inherit', env: process.env })
+  console.log(`  ${r.status === 0 ? '통과' : '실패'} · ${((Date.now() - s) / 1000).toFixed(1)}s`)
+  if (r.status !== 0) process.exit(r.status ?? 1)
+}
+
+console.log(`기준 ${base} · 바뀐 파일 ${changed.length}개`)
+if (plan.full) console.log(`전체 검사: ${plan.why.join(' / ')}`)
+else {
+  if (plan.why.length) console.log(plan.why.join('\n'))
+  console.log(`단위: ${plan.unitRelated.length || plan.unitFiles.length ? `related ${plan.unitRelated.length}개 + 시험 파일 ${plan.unitFiles.length}개` : '없음'} · 화면: ${plan.e2e === 'all' ? '전부' : plan.e2e.length ? plan.e2e.join(', ') : '없음'} · 데스크톱: ${plan.desktop ? '예' : '아니요'}`)
+}
+if (planOnly) process.exit(0)
+if (plan.full) { run('전체 검사', 'npm', ['run', 'check']); run('데스크톱', 'node', ['--test', '--test-timeout=20000', 'desktop/connections.test.cjs', 'desktop/shell.test.cjs'], repo); process.exit(0) }
+run('타입', 'npx', ['tsc', '-b'])
+run('린트', 'npx', ['oxlint'])
+if (plan.unitRelated.length) run('단위(관련)', 'npx', ['vitest', 'related', '--run', ...plan.unitRelated, ...plan.unitFiles])
+else if (plan.unitFiles.length) run('단위(바뀐 시험)', 'npx', ['vitest', 'run', ...plan.unitFiles])
+if (plan.e2e === 'all') run('화면 시험(전부)', 'npx', ['playwright', 'test'])
+else if (plan.e2e.length) run('화면 시험(바뀐 파일)', 'npx', ['playwright', 'test', ...plan.e2e])
+if (plan.desktop) {
+  run('데스크톱', 'node', ['--test', '--test-timeout=20000', 'desktop/connections.test.cjs', 'desktop/shell.test.cjs'], repo)
+  run('Python 문법', 'python3', ['-c', 'import ast,sys\nfor p in sys.argv[1:]: ast.parse(open(p).read())', 'integrations/touchdesigner_setup.py', 'integrations/blender_bridge.py'], repo)
+}
+console.log('\n빠른 검사 통과 — push 전에는 npm run check(전체), PR에서는 CI 전체 검사가 다시 돈다.')

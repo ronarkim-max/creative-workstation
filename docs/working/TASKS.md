@@ -1,6 +1,6 @@
 # TASKS — Claude Code가 작은 작업으로 진행
 
-## 최신 — 2026-11-05 품질 감사(PR #50) 수정 (`claude/loop-c`)
+## 최신 — 2026-11-05 품질 감사(PR #50) 수정 (`claude/loop-c`) — 이후 감사 항목 상태는 `STATUS_REGISTRY.md`만 갱신(이 줄들은 2026-11-05까지 기록)
 - [x] Q-01 EXT-ACK-01 적용 확인 + 전제 조건(expect) · [x] Q-02 EXT-UNDO-01 · [x] Q-03 PROJECT-RECOVERY-01 · [x] Q-04 포착 정확도 표시 · [x] Q-05 깨진 라이브러리 보관
 - [x] Q-06 최소(결과에 반영 안 됨 표시) · [x] UCR-DESIGN-01 1단계(읽기 통합 plan·CLI) · [ ] 2단계 저장 형식 v3(UCR-FORMAT-Q 승인 대기)
 - [x] UCR-SLICE-01 실제 소리 + TD 신호가 같은 구조(`/cw/sound`) · 구조 화면 보는 동안에도 실제 출력 계산 · [ ] 실제 TD 확인(사용자)

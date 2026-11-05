@@ -27,7 +27,19 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      # 브라우저는 Playwright 판마다 한 번만 내려받아 보관(전에는 매번 약 40초). 시스템 라이브러리는 매번 확인.
+      - id: pw
+        run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: pw-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+      - if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+      # 전체 검사(타입·린트·단위·화면 시험[새 빌드]·시험 목록 지킴). PR 병합 전 필수 — 줄이지 않는다.
       - run: npm run check
         env:
           CI: 'true'
@@ -36,7 +48,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: playwright-results
-          path: app/test-results
+          path: |
+            app/test-results
+            app/.check
           retention-days: 7
   desktop:
     runs-on: ubuntu-latest
