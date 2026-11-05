@@ -56,7 +56,7 @@
 | Q-18 외부 식 경계 | 최소(거부 목록) | loopback | bdf0fe3 |
 | Q-22 잇기 상태·재연결 | 구현 | e2e-fake | bdf0fe3 |
 | Q-28/Q-19 이 등록부 | 구현 | — | 18ee86c |
-| Q-29 상한 문서 | `LIMITS.md` + 태그 줄이면 알림·이름 칸 길이 | e2e-fake | 18ee86c · (다음 커밋) |
-| UCR-DESIGN-01 1단계(읽기 통합 `plan`·CLI) | 구현 · 2단계 UCR-FORMAT-Q 대기 | unit | (다음 커밋) |
-| Q-14 CLI 첫 조각(`tools/cw.ts` 읽기 전용) | 구현 | unit | (다음 커밋) |
+| Q-29 상한 문서 | `LIMITS.md` + 태그 줄이면 알림·이름 칸 길이 | e2e-fake | 18ee86c · 341e019 |
+| UCR-DESIGN-01 1단계(읽기 통합 `plan`·CLI) | 구현 · 2단계 UCR-FORMAT-Q 대기 | unit | 341e019 |
+| Q-14 CLI 첫 조각(`tools/cw.ts` 읽기 전용) | 구현 | unit | 341e019 |
 | 그 밖(Q-07~Q-16, Q-20, Q-21, Q-23~Q-27, Q-30) | NOT STARTED 또는 설계·실제 앱 필요 | — | — |
