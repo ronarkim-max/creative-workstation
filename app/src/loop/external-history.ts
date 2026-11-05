@@ -11,7 +11,11 @@ export type ExternalAction =
   | { kind: 'set'; path: string; par: string; before: number | boolean; after: number | boolean }
   | { kind: 'plug'; id: string; root: string; ops: TdOp[]; target?: string }
   | { kind: 'branch'; id: string; root: string; ops: TdOp[]; momentAt: number }
-export type ExternalChange = ExternalAction & { source: 'td' | 'blender'; label: string; at: number }
+export type ExternalChange = ExternalAction & {
+  source: 'td' | 'blender'; label: string; at: number
+  /** EXT-ACK-01: 보냈지만 그 프로그램의 답을 못 받음(됐는지 모름). 다음 구조에서 값이 보이면 확인됨/안 됨으로 정리한다. */
+  unconfirmed?: true
+}
 
 export class ExternalHistory {
   private past: ExternalChange[] = []
@@ -48,6 +52,14 @@ export class ExternalHistory {
   entries(): readonly ExternalChange[] { if (this.cache?.v !== this.version) this.cache = { v: this.version, list: [...this.past] }; return this.cache.list }
   private cache: { v: number; list: readonly ExternalChange[] } | undefined
   peekUndo(): ExternalChange | undefined { return this.past.at(-1) }
+  /** EXT-ACK-01 정리: 확인 안 된 기록이 실제로 적용된 것으로 보이면 확인됨으로 바꾼다. */
+  confirm(c: ExternalChange): void { const i = this.past.indexOf(c); if (i < 0 || !c.unconfirmed) return; this.past[i] = { ...c, unconfirmed: undefined }; delete this.past[i]!.unconfirmed; this.changed() }
+  /** EXT-ACK-01 정리: 확인 안 된 기록이 실제로는 적용되지 않았으면 지운다(되돌릴 것이 없음). */
+  discard(c: ExternalChange): void { const i = this.past.indexOf(c); if (i < 0) return; this.past.splice(i, 1); this.changed() }
+  /** 이미 있는 기록을 "확인 안 됨"으로 표시(다시 실행 목록은 건드리지 않음) */
+  markUnconfirmed(c: ExternalChange): void { const i = this.past.indexOf(c); if (i < 0) return; this.past[i] = { ...c, unconfirmed: true }; this.changed() }
+  /** 확인 안 된 기록들 */
+  unconfirmed(): readonly ExternalChange[] { return this.past.filter((c) => c.unconfirmed) }
   peekRedo(): ExternalChange | undefined { return this.future.at(-1)?.change }
 
   subscribe = (f: () => void) => { this.listeners.add(f); return () => { this.listeners.delete(f) } }

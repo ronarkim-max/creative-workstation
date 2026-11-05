@@ -554,6 +554,9 @@ const PICTURE = Object.freeze({
   blenderToTdMagic: Buffer.from('CWB1', 'ascii'),
   // COMBINE-01: TD -> our side, current values of the CHOP channels the app asked to watch.
   valuesMagic: Buffer.from('CWV1', 'ascii'), // the program refuses bigger ones too
+  // EXT-ACK-01 (2026-11-05): the program -> our side, the answer to one command that asked for it:
+  // {"v":1,"ack":id,"status":"applied"|"rejected","detail":text}. Without it a command is never counted as done.
+  ackMagic: Buffer.from('CWK1', 'ascii'), ackWaitMs: 3000,
 });
 const isJpeg = (b) => b.length >= 5 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff && b[b.length - 2] === 0xff && b[b.length - 1] === 0xd9;
 const TD_PATH = /^\/[\w./-]*$/;
@@ -607,8 +610,8 @@ function validateTdStructure(input) {
 
 class FrameParser {
   /** onRaw is only set for a source that may send raw frames (Blender); otherwise CWR1 is malformed. */
-  constructor(onFrame, onStructure = () => {}, onThumb = () => {}, onRaw = null, onValues = null) {
-    this.onFrame = onFrame; this.onStructure = onStructure; this.onThumb = onThumb; this.onRaw = onRaw; this.onValues = onValues;
+  constructor(onFrame, onStructure = () => {}, onThumb = () => {}, onRaw = null, onValues = null, onAck = null) {
+    this.onFrame = onFrame; this.onStructure = onStructure; this.onThumb = onThumb; this.onRaw = onRaw; this.onValues = onValues; this.onAck = onAck;
     this.buf = Buffer.alloc(0);
     this.waiting = []; this.waitingBytes = 0; this.need = 0; // chunks held until a whole message is in
   }
@@ -626,9 +629,10 @@ class FrameParser {
       const isFrame = magic.equals(PICTURE.magic), isStructure = magic.equals(PICTURE.structureMagic), isThumb = magic.equals(PICTURE.thumbMagic);
       const isRaw = this.onRaw !== null && magic.equals(PICTURE.rawMagic);
       const isValues = this.onValues !== null && magic.equals(PICTURE.valuesMagic);
-      if (!isFrame && !isStructure && !isThumb && !isRaw && !isValues) return false;
+      const isAck = this.onAck !== null && magic.equals(PICTURE.ackMagic);
+      if (!isFrame && !isStructure && !isThumb && !isRaw && !isValues && !isAck) return false;
       const len = this.buf.readUInt32BE(4);
-      const max = isFrame ? PICTURE.maxFrameBytes : isThumb ? PICTURE.maxThumbBytes : isRaw ? 4 + PICTURE.rawMax * PICTURE.rawMax * 4 : isValues ? 4096 : PICTURE.maxStructureBytes;
+      const max = isFrame ? PICTURE.maxFrameBytes : isThumb ? PICTURE.maxThumbBytes : isRaw ? 4 + PICTURE.rawMax * PICTURE.rawMax * 4 : isValues || isAck ? 4096 : PICTURE.maxStructureBytes;
       if (len < 4 || len > max) return false;
       if (isRaw) {
         // Check the declared size as soon as the header is in, before buffering megabytes.
@@ -637,7 +641,13 @@ class FrameParser {
       }
       if (this.buf.length < 8 + len) { this.need = 8 + len; return true; }
       const body = this.buf.subarray(8, 8 + len);
-      if (isValues) {
+      if (isAck) {
+        let a;
+        try { a = JSON.parse(body.toString('utf8')); } catch { return false; }
+        if (!isPlainObject(a) || Object.keys(a).sort().join() !== 'ack,detail,status,v' || a.v !== 1 || typeof a.ack !== 'string' || !/^[\w-]{1,64}$/.test(a.ack)
+          || (a.status !== 'applied' && a.status !== 'rejected') || typeof a.detail !== 'string' || a.detail.length > 400) return false;
+        this.onAck({ ack: a.ack, status: a.status, detail: a.detail });
+      } else if (isValues) {
         let v;
         try { v = JSON.parse(body.toString('utf8')); } catch { return false; }
         if (!v || typeof v !== 'object' || v.v !== 1 || Object.keys(v).length !== 2 || !Array.isArray(v.values) || v.values.length > 8
@@ -671,7 +681,10 @@ class FrameParser {
  * onThumb, onRaw ({width,height,rgba}) — onRaw only for sources allowed to send raw frames.
  */
 function makePictureServer(port, label) {
-  let server = null, client = null;
+  let server = null, client = null, ackSeq = 0;
+  /** Commands waiting for the program's answer: ack id -> settle(result). Settled once (answer, timeout or lost connection). */
+  const waiting = new Map();
+  const settleAll = (detail) => { for (const [id, settle] of [...waiting]) { waiting.delete(id); settle({ status: 'unknown', detail }); } };
   /** Send one command to the connected program ('CWC1' + uint32 length + JSON). Returns false when nobody is connected. */
   const command = (obj) => {
     if (!client || client.destroyed) return false;
@@ -681,6 +694,22 @@ function makePictureServer(port, label) {
     client.write(Buffer.concat([head, body]));
     return true;
   };
+  /**
+   * EXT-ACK-01: send one command and wait for the program to say it really applied it. Resolves
+   * {status:'applied'|'rejected'|'unknown'|'not-connected', detail}. 'unknown' = no answer in time or the
+   * connection closed first (it may or may not have happened; never counted as done).
+   */
+  const request = (obj, waitMs = PICTURE.ackWaitMs) => {
+    if (!client || client.destroyed) return Promise.resolve({ status: 'not-connected', detail: '' });
+    const id = `a${(++ackSeq).toString(36)}${Date.now().toString(36)}`;
+    command({ ...obj, ack: id }); // throws right here for a too-large command (the answer can only arrive later)
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => { if (waiting.delete(id)) resolve({ status: 'unknown', detail: `${label}가 ${waitMs / 1000}초 안에 답하지 않았어요(설치 스크립트가 옛것이거나 처리 중 멈춤)` }); }, waitMs);
+      timer.unref?.();
+      waiting.set(id, (r) => { clearTimeout(timer); resolve(r); });
+    });
+  };
+  const onAck = ({ ack, status, detail }) => { const settle = waiting.get(ack); if (settle) { waiting.delete(ack); settle({ status, detail }); } };
   /**
    * Send one large binary message (magic + uint32 length + body) only when the program keeps up: if earlier data
    * is still waiting in the socket, this one is dropped (latest-only, no growing delay). Returns sent/busy/not-connected.
@@ -697,12 +726,13 @@ function makePictureServer(port, label) {
     const srv = net.createServer((socket) => {
       if (socket.remoteAddress !== LOOPBACK && socket.remoteAddress !== `::ffff:${LOOPBACK}`) { socket.destroy(); return; }
       if (client) client.destroy();
+      settleAll(`${label} 연결이 바뀌어 답을 받지 못했어요`);
       client = socket;
       onState('connected');
-      const parser = new FrameParser(onFrame, onStructure, onThumb, onRaw, onValues);
+      const parser = new FrameParser(onFrame, onStructure, onThumb, onRaw, onValues, onAck);
       socket.on('data', (chunk) => { if (!parser.push(chunk)) socket.destroy(); });
       socket.on('error', () => socket.destroy());
-      socket.on('close', () => { if (client === socket) { client = null; onState('waiting'); } });
+      socket.on('close', () => { if (client === socket) { client = null; settleAll(`${label} 연결이 끊겨 답을 받지 못했어요`); onState('waiting'); } });
       socket.setNoDelay(true);
     });
     srv.maxConnections = 2; // the active one plus a reconnecting program
@@ -714,11 +744,12 @@ function makePictureServer(port, label) {
   const stop = () => {
     if (!server) return { status: 'not-listening' };
     if (client) { client.destroy(); client = null; }
+    settleAll(`${label} 화면 받기를 멈춰 답을 받지 못했어요`);
     server.close();
     server = null;
     return { status: 'stopped' };
   };
-  return { start, stop, command, sendLatest };
+  return { start, stop, command, request, sendLatest };
 }
 
 const tdPicture = makePictureServer(PICTURE.port, 'TouchDesigner');
@@ -739,11 +770,15 @@ function tdView(input) {
  * matching type (expressions are never overwritten). The renderer keeps the previous value for undo.
  */
 function tdSet(input) {
-  exactKeys(input, ['path', 'par', 'value'], 'TD value edit');
+  // confirm: true = a person's one-off edit, wait for the program's answer (EXT-ACK-01). Without it = the live
+  // stream of a link (60/s fast path): just sent, never recorded as an edit.
+  exactKeys(input, Object.hasOwn(input ?? {}, 'confirm') ? ['path', 'par', 'value', 'confirm'] : ['path', 'par', 'value'], 'TD value edit');
   const { path, par, value } = input;
+  if (Object.hasOwn(input, 'confirm') && input.confirm !== true) throw new TypeError('confirm must be true when given');
   if (typeof path !== 'string' || path.length > STRUCTURE_LIMITS.path || !TD_PATH.test(path)) throw new TypeError('path must be a TD path');
   if (typeof par !== 'string' || !/^\w{1,64}$/.test(par)) throw new TypeError('par must be a parameter name');
   if (!(typeof value === 'boolean' || isFiniteNumber(value))) throw new TypeError('value must be a finite number or true/false');
+  if (input.confirm) return tdPicture.request({ v: 1, set: { path, par, value } }).then((r) => ({ ...r, path, par, value }));
   return { status: tdPicture.command({ v: 1, set: { path, par, value } }) ? 'sent' : 'not-connected', path, par, value };
 }
 /**
@@ -766,13 +801,13 @@ function tdPlug(input) {
   if (new Set(s.ops.map((o) => o.name)).size !== s.ops.length) throw new TypeError('step names must be unique in a fragment');
   const root = s.ops.find((o) => o.path === s.root);
   if (!root || root.family !== 'TOP') throw new TypeError('the fragment result must be a TOP (a picture)');
-  return { status: tdPicture.command({ v: 1, plug: { id: input.id, root: s.root, ops: s.ops } }) ? 'sent' : 'not-connected', id: input.id };
+  return tdPicture.request({ v: 1, plug: { id: input.id, root: s.root, ops: s.ops } }).then((r) => ({ ...r, id: input.id }));
 }
 /** Remove a plugged fragment: TD restores out_picture's previous input and deletes only our COMP (if it is the newest plug). */
 function tdUnplug(input) {
   exactKeys(input, ['id'], 'TD unplug');
   if (typeof input.id !== 'string' || !PLUG_ID.test(input.id)) throw new TypeError('id must be a short id');
-  return { status: tdPicture.command({ v: 1, unplug: input.id }) ? 'sent' : 'not-connected', id: input.id };
+  return tdPicture.request({ v: 1, unplug: input.id }).then((r) => ({ ...r, id: input.id }));
 }
 /**
  * Start again from a recorded moment (VISUAL-01-Q A5, TD-WRITE approved 2026-11-04). TD copies the operators of
@@ -784,13 +819,13 @@ function tdBranch(input) {
   if (typeof input.id !== 'string' || !PLUG_ID.test(input.id)) throw new TypeError('id must be a short id');
   const s = validateTdStructure({ v: 1, root: input.root, ops: input.ops });
   if (s.ops.length < 1) throw new RangeError('a moment needs at least one step');
-  return { status: tdPicture.command({ v: 1, branch: { id: input.id, root: s.root, ops: s.ops } }) ? 'sent' : 'not-connected', id: input.id };
+  return tdPicture.request({ v: 1, branch: { id: input.id, root: s.root, ops: s.ops } }).then((r) => ({ ...r, id: input.id }));
 }
 /** Delete one of our version copies (app undo of a branch). */
 function tdUnbranch(input) {
   exactKeys(input, ['id'], 'TD unbranch');
   if (typeof input.id !== 'string' || !PLUG_ID.test(input.id)) throw new TypeError('id must be a short id');
-  return { status: tdPicture.command({ v: 1, unbranch: input.id }) ? 'sent' : 'not-connected', id: input.id };
+  return tdPicture.request({ v: 1, unbranch: input.id }).then((r) => ({ ...r, id: input.id }));
 }
 /** TD picture quality (our sender + our out_small only): low 320x180@15, mid 640x360@30, high 1280x720@30. */
 const TD_QUALITY = new Set(['low', 'mid', 'high']);
@@ -856,13 +891,13 @@ function blenderPlug(input) {
   const s = validateTdStructure({ v: 1, root: input.root, ops: input.ops });
   if (s.ops.some((o) => o.family !== 'OBJ' && o.family !== 'MOD')) throw new TypeError('a Blender fragment has only objects and modifiers');
   if (!s.ops.some((o) => o.family === 'MOD')) throw new TypeError('a Blender fragment needs at least one modifier');
-  return { status: blenderPicture.command({ v: 1, plug: { id: input.id, target: input.target, root: s.root, ops: s.ops } }) ? 'sent' : 'not-connected', id: input.id };
+  return blenderPicture.request({ v: 1, plug: { id: input.id, target: input.target, root: s.root, ops: s.ops } }).then((r) => ({ ...r, id: input.id }));
 }
 /** Remove our plugged object again (app undo). */
 function blenderUnplug(input) {
   exactKeys(input, ['id'], 'Blender unplug');
   if (typeof input.id !== 'string' || !PLUG_ID.test(input.id)) throw new TypeError('id must be a short id');
-  return { status: blenderPicture.command({ v: 1, unplug: input.id }) ? 'sent' : 'not-connected', id: input.id };
+  return blenderPicture.request({ v: 1, unplug: input.id }).then((r) => ({ ...r, id: input.id }));
 }
 /** Start again from a recorded Blender moment (A5 for Blender): copies beside the originals in our CW_Versions. */
 function blenderBranch(input) {
@@ -870,12 +905,12 @@ function blenderBranch(input) {
   if (typeof input.id !== 'string' || !PLUG_ID.test(input.id)) throw new TypeError('id must be a short id');
   const s = validateTdStructure({ v: 1, root: input.root, ops: input.ops });
   if (!s.ops.some((o) => o.family === 'OBJ')) throw new TypeError('a Blender moment needs objects');
-  return { status: blenderPicture.command({ v: 1, branch: { id: input.id, root: s.root, ops: s.ops } }) ? 'sent' : 'not-connected', id: input.id };
+  return blenderPicture.request({ v: 1, branch: { id: input.id, root: s.root, ops: s.ops } }).then((r) => ({ ...r, id: input.id }));
 }
 function blenderUnbranch(input) {
   exactKeys(input, ['id'], 'Blender unbranch');
   if (typeof input.id !== 'string' || !PLUG_ID.test(input.id)) throw new TypeError('id must be a short id');
-  return { status: blenderPicture.command({ v: 1, unbranch: input.id }) ? 'sent' : 'not-connected', id: input.id };
+  return blenderPicture.request({ v: 1, unbranch: input.id }).then((r) => ({ ...r, id: input.id }));
 }
 /**
  * Change one plain value in Blender (TD-WRITE approval applied to Blender, 2026-11-04): same shape as tdSet.
@@ -883,11 +918,15 @@ function blenderUnbranch(input) {
  * or a modifier's number/true-false property, never one driven by a driver and never outside its hard range.
  */
 function blenderSet(input) {
-  exactKeys(input, ['path', 'par', 'value'], 'Blender value edit');
+  // confirm: true = a person's one-off edit, wait for the program's answer (EXT-ACK-01). Without it = the live
+  // stream of a link (60/s fast path): just sent, never recorded as an edit.
+  exactKeys(input, Object.hasOwn(input ?? {}, 'confirm') ? ['path', 'par', 'value', 'confirm'] : ['path', 'par', 'value'], 'Blender value edit');
   const { path, par, value } = input;
+  if (Object.hasOwn(input, 'confirm') && input.confirm !== true) throw new TypeError('confirm must be true when given');
   if (typeof path !== 'string' || path.length > STRUCTURE_LIMITS.path || !TD_PATH.test(path)) throw new TypeError('path must be a structure path');
   if (typeof par !== 'string' || !/^\w{1,64}$/.test(par)) throw new TypeError('par must be a property name');
   if (!(typeof value === 'boolean' || isFiniteNumber(value))) throw new TypeError('value must be a finite number or true/false');
+  if (input.confirm) return blenderPicture.request({ v: 1, set: { path, par, value } }).then((r) => ({ ...r, path, par, value }));
   return { status: blenderPicture.command({ v: 1, set: { path, par, value } }) ? 'sent' : 'not-connected', path, par, value };
 }
 

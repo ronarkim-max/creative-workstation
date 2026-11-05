@@ -21,6 +21,18 @@ function fakeAI(proposal,{status=200,raw=false}={}) {
   vm.runInNewContext(fs.readFileSync(require.resolve('./connections.cjs'),'utf8'),context);
   return {api:context.module.exports,observed:()=>({sent,destination,destroyed})};
 }
+// EXT-ACK-01: a fake TD/Blender on the picture port that answers every command asking for an answer (c.answer = 'applied' | 'rejected' | null = stay silent)
+function program(port){
+  const net=require('node:net');
+  return new Promise(ok=>{const c=net.connect(port,'127.0.0.1',()=>{
+    const cmds=[];let buf=Buffer.alloc(0);c.answer='applied';c.cmds=cmds;
+    c.on('data',d=>{buf=Buffer.concat([buf,d]);while(buf.length>=8){const n=buf.readUInt32BE(4);if(buf.length<8+n)break;
+      const j=JSON.parse(buf.toString('utf8',8,8+n));buf=buf.subarray(8+n);cmds.push(j);
+      if(j.ack&&c.answer){const body=Buffer.from(JSON.stringify({v:1,ack:j.ack,status:c.answer,detail:c.answer==='applied'?'':'bad parameter'}));const h=Buffer.alloc(8);h.write('CWK1');h.writeUInt32BE(body.length,4);c.write(Buffer.concat([h,body]));}}});
+    setTimeout(()=>ok(c),50);});});
+}
+const strip=({ack,...x})=>x;
+
 test('OSC packet conforms to independent byte vector, refuses alternate addresses/ranges',()=>{
   assert.deepEqual(adapters.encodeOsc('/cw/amount',.5),Buffer.from([47,99,119,47,97,109,111,117,110,116,0,0,44,102,0,0,63,0,0,0]));
   for(const v of [NaN,Infinity,-1,1.1,'0.5',null])assert.throws(()=>adapters.encodeOsc('/cw/amount',v));
@@ -294,14 +306,13 @@ test('TD plug: only TOP/CHOP/SOP fragments with a TOP result and unique names, f
     {...good,root:'/cw_probe/missing'},
   ])assert.throws(()=>adapters.tdPlug(bad));
   for(const bad of [{},{id:'../x'},{id:'a',x:1}])assert.throws(()=>adapters.tdUnplug(bad));
-  assert.equal(adapters.tdPlug(good).status,'not-connected');
+  assert.equal((await adapters.tdPlug(good)).status,'not-connected');
   await adapters.startTdPicture(()=>{});
-  const s=await new Promise(ok=>{const c=net.connect(7421,'127.0.0.1',()=>ok(c));});await new Promise(r=>setTimeout(r,50));
-  const got=[];s.on('data',d=>got.push(d));
-  assert.equal(adapters.tdPlug(good).status,'sent');assert.equal(adapters.tdUnplug({id:'ext-1'}).status,'sent');await new Promise(r=>setTimeout(r,60));
-  const b=Buffer.concat(got);const n=b.readUInt32BE(4);
-  assert.deepEqual(JSON.parse(b.toString('utf8',8,8+n)),{v:1,plug:good});
-  assert.deepEqual(JSON.parse(b.toString('utf8',16+n)),{v:1,unplug:'ext-1'});
+  const s=await program(7421);
+  assert.deepEqual(await adapters.tdPlug(good),{status:'applied',detail:'',id:'ext-1'}); // TD 답을 받아야 적용
+  s.answer='rejected';assert.deepEqual(await adapters.tdUnplug({id:'ext-1'}),{status:'rejected',detail:'bad parameter',id:'ext-1'});
+  assert.deepEqual(s.cmds.map(strip),[{v:1,plug:good},{v:1,unplug:'ext-1'}]);
+  assert.ok(s.cmds.every(c=>/^[\w-]{1,64}$/.test(c.ack)));
   const closed=new Promise(r=>s.on('close',r));adapters.stopTdPicture();await closed;
 });
 test('TD branch: a recorded moment (strict structure shape) framed to TD; unbranch by id; oversized commands refused',async()=>{
@@ -311,15 +322,11 @@ test('TD branch: a recorded moment (strict structure shape) framed to TD; unbran
   for(const bad of [{...good,id:'a/b'},{...good,ops:[]},{...good,x:1},{...good,ops:[{...op('a'),pars:[{name:'p',label:'P',value:{},mode:'constant'}]}]}])assert.throws(()=>adapters.tdBranch(bad));
   for(const bad of [{},{id:'..'},{id:'a',b:1}])assert.throws(()=>adapters.tdUnbranch(bad));
   await adapters.startTdPicture(()=>{});
-  const s=await new Promise(ok=>{const c=net.connect(7421,'127.0.0.1',()=>ok(c));});await new Promise(r=>setTimeout(r,50));
-  const got=[];s.on('data',d=>got.push(d));
-  assert.equal(adapters.tdBranch(good).status,'sent');assert.equal(adapters.tdUnbranch({id:'v-1'}).status,'sent');
+  const s=await program(7421);
+  assert.equal((await adapters.tdBranch(good)).status,'applied');assert.equal((await adapters.tdUnbranch({id:'v-1'})).status,'applied');
   const huge={...good,ops:Array.from({length:400},(_,i)=>({...op('n'+i),pars:Array.from({length:4},(_,j)=>({name:'p'+j,label:'x'.repeat(128),value:'y'.repeat(256),mode:'constant'}))}))};
   assert.throws(()=>adapters.tdBranch(huge),/too large/);
-  await new Promise(r=>setTimeout(r,60));
-  const b=Buffer.concat(got);const n=b.readUInt32BE(4);
-  assert.deepEqual(JSON.parse(b.toString('utf8',8,8+n)),{v:1,branch:good});
-  assert.deepEqual(JSON.parse(b.toString('utf8',16+n)),{v:1,unbranch:'v-1'});
+  assert.deepEqual(s.cmds.map(strip),[{v:1,branch:good},{v:1,unbranch:'v-1'}]);
   const closed=new Promise(r=>s.on('close',r));adapters.stopTdPicture();await closed;
 });
 test('Blender value edit: same shape rules as TD, framed on the Blender picture connection (7422)',async()=>{
@@ -342,12 +349,9 @@ test('Blender plug: objects/modifiers only, at least one modifier, a target name
   for(const bad of [{...good,target:''},{...good,id:'x y'},{...good,ops:[op('/Cube','Cube','MESH','OBJ')],root:'/Cube'},{...good,ops:[...ops,op('/n','n','noiseTOP','TOP')]},{...good,z:1}])assert.throws(()=>adapters.blenderPlug(bad));
   assert.throws(()=>adapters.blenderUnplug({id:'a b'}));
   await adapters.startBlenderPicture(()=>{});
-  const s=await new Promise(ok=>{const c=net.connect(7422,'127.0.0.1',()=>ok(c));});await new Promise(r=>setTimeout(r,50));
-  const got=[];s.on('data',d=>got.push(d));
-  assert.equal(adapters.blenderPlug(good).status,'sent');assert.equal(adapters.blenderUnplug({id:'b-1'}).status,'sent');await new Promise(r=>setTimeout(r,60));
-  const b=Buffer.concat(got);const n=b.readUInt32BE(4);
-  assert.deepEqual(JSON.parse(b.toString('utf8',8,8+n)),{v:1,plug:good});
-  assert.deepEqual(JSON.parse(b.toString('utf8',16+n)),{v:1,unplug:'b-1'});
+  const s=await program(7422);
+  assert.equal((await adapters.blenderPlug(good)).status,'applied');assert.equal((await adapters.blenderUnplug({id:'b-1'})).status,'applied');
+  assert.deepEqual(s.cmds.map(strip),[{v:1,plug:good},{v:1,unplug:'b-1'}]);
   const closed=new Promise(r=>s.on('close',r));adapters.stopBlenderPicture();await closed;
 });
 test('Blender branch: a recorded moment with objects, framed on 7422; unbranch by id',async()=>{
@@ -357,12 +361,9 @@ test('Blender branch: a recorded moment with objects, framed on 7422; unbranch b
   for(const bad of [{...good,ops:[o('/Scene','Scene','COMP','SCENE')]},{...good,id:'x/y'},{...good,q:1}])assert.throws(()=>adapters.blenderBranch(bad));
   assert.throws(()=>adapters.blenderUnbranch({id:''}));
   await adapters.startBlenderPicture(()=>{});
-  const s=await new Promise(ok=>{const c=net.connect(7422,'127.0.0.1',()=>ok(c));});await new Promise(r=>setTimeout(r,50));
-  const got=[];s.on('data',d=>got.push(d));
-  assert.equal(adapters.blenderBranch(good).status,'sent');assert.equal(adapters.blenderUnbranch({id:'bv-1'}).status,'sent');await new Promise(r=>setTimeout(r,60));
-  const b=Buffer.concat(got);const n=b.readUInt32BE(4);
-  assert.deepEqual(JSON.parse(b.toString('utf8',8,8+n)),{v:1,branch:good});
-  assert.deepEqual(JSON.parse(b.toString('utf8',16+n)),{v:1,unbranch:'bv-1'});
+  const s=await program(7422);
+  assert.equal((await adapters.blenderBranch(good)).status,'applied');assert.equal((await adapters.blenderUnbranch({id:'bv-1'})).status,'applied');
+  assert.deepEqual(s.cmds.map(strip),[{v:1,branch:good},{v:1,unbranch:'bv-1'}]);
   const closed=new Promise(r=>s.on('close',r));adapters.stopBlenderPicture();await closed;
 });
 test('COMBINE-01: a Blender picture is also handed to TD (CWB1, same width/height/RGBA) while on; off stops it',async()=>{
@@ -424,4 +425,26 @@ test('COMBINE-01 AI routes: numbered lists only, real paths come from our lists,
     {...good,routes:[]},
   ])await assert.rejects(fakeAI(bad).api.askLocalAIRoutes(req));
   for(const badReq of [{...req,channels:[]},{...req,targets:[{...req.targets[0],par:'a b'}]},{...req,channels:[{...req.channels[0],path:'x'}]},{...req,extra:1}])await assert.rejects(fakeAI(good).api.askLocalAIRoutes(badReq));
+});
+
+test('EXT-ACK-01: 한 번 바꾸기(confirm)는 TD 답을 기다림 — applied/rejected는 그대로, 답이 없거나 연결이 끊기면 unknown, 잘못된 답은 연결을 끊음, 흐르는 잇기 값은 기다리지 않음',async()=>{
+  await adapters.startTdPicture(()=>{});
+  const s=await program(7421);
+  const edit={path:'/cw_probe/turn',par:'rotate',value:30};
+  assert.throws(()=>adapters.tdSet({...edit,confirm:false}));
+  assert.deepEqual(await adapters.tdSet({...edit,confirm:true}),{status:'applied',detail:'',...edit});
+  s.answer='rejected';assert.deepEqual(await adapters.tdSet({...edit,confirm:true}),{status:'rejected',detail:'bad parameter',...edit});
+  assert.equal(adapters.tdSet(edit).status,'sent'); // 잇기 값(빠른 길): 답을 기다리지 않음
+  await new Promise(r=>setTimeout(r,60));assert.equal(s.cmds.at(-1).ack,undefined);
+  s.answer=null;const t0=Date.now();const r=await adapters.tdSet({...edit,confirm:true});
+  assert.equal(r.status,'unknown');assert.match(r.detail,/답하지 않았어요/);assert.ok(Date.now()-t0>=2900);
+  // 기다리는 중에 연결이 끊기면 바로 unknown(성공으로 치지 않음)
+  const pending=adapters.tdSet({...edit,confirm:true});await new Promise(r=>setTimeout(r,50));s.destroy();
+  const lost=await pending;assert.equal(lost.status,'unknown');assert.match(lost.detail,/끊겨/);
+  // 모양이 틀린 답(모르는 칸)은 연결을 끊음
+  const s2=await program(7421);
+  const closed=new Promise(r=>s2.on('close',r));
+  const body=Buffer.from(JSON.stringify({v:1,ack:'x',status:'applied',detail:'',extra:1}));const h=Buffer.alloc(8);h.write('CWK1');h.writeUInt32BE(body.length,4);s2.write(Buffer.concat([h,body]));
+  await closed;
+  adapters.stopTdPicture();
 });

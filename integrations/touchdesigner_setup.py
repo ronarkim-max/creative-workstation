@@ -252,6 +252,32 @@ def _optional(feature, fn, *args):
 _inbuf = bytearray()
 _BLENDER_MAX = 4 + 1280 * 1280 * 4
 
+# EXT-ACK-01 (2026-11-05): a command that carries "ack": "<id>" gets an answer once it has really been tried:
+# 'CWK1' + length + {"v":1,"ack":id,"status":"applied"|"rejected","detail":text}. "applied" means TD changed it
+# (a value edit is read back); anything else is "rejected" with the reason. The app never counts a command as done
+# without this answer (no answer in time = "unknown" in the app).
+_acks = []
+
+def _run(feature, fn, arg):
+    if feature in _off:
+        return "'" + feature + "' is switched off in this TouchDesigner"
+    try:
+        return fn(arg)
+    except (BlockingIOError, InterruptedError, ConnectionError):
+        raise
+    except Exception as error:
+        _off.add(feature)
+        print("Creative Workstation: '" + feature + "' switched off in this TouchDesigner: " + repr(error)[:300])
+        return "error: " + repr(error)[:200]
+
+def _ack(command, result):
+    ack = command.get("ack")
+    if not isinstance(ack, str) or not 1 <= len(ack) <= 64:
+        return
+    done = result is True
+    body = json.dumps({"v": 1, "ack": ack, "status": "applied" if done else "rejected", "detail": "" if done else str(result)[:200]}, separators=(",", ":")).encode("utf-8")
+    _acks.append(b"CWK1" + struct.pack(">I", len(body)) + body)
+
 def _read_commands():
     """Reads everything waiting (up to 16 MB per frame: a Blender picture is ~0.5 MB). Commands are applied in
     order; of several Blender pictures only the newest is used (no backlog)."""
@@ -294,17 +320,17 @@ def _read_commands():
         if isinstance(command, dict) and command.get("v") == 1 and command.get("quality") in _QUALITY:
             _optional("quality", _apply_quality, command["quality"])
         if isinstance(command, dict) and command.get("v") == 1 and isinstance(command.get("set"), dict):
-            _optional("value edit", _apply_set, command["set"])
+            _ack(command, _run("value edit", _apply_set, command["set"]))
         if isinstance(command, dict) and command.get("v") == 1 and isinstance(command.get("watch"), list):
             _optional("watch", _apply_watch, command["watch"])
         if isinstance(command, dict) and command.get("v") == 1 and isinstance(command.get("plug"), dict):
-            _optional("plug", _apply_plug, command["plug"])
+            _ack(command, _run("plug", _apply_plug, command["plug"]))
         if isinstance(command, dict) and command.get("v") == 1 and "unplug" in command:
-            _optional("plug", _apply_unplug, command["unplug"])
+            _ack(command, _run("plug", _apply_unplug, command["unplug"]))
         if isinstance(command, dict) and command.get("v") == 1 and isinstance(command.get("branch"), dict):
-            _optional("versions", _apply_branch, command["branch"])
+            _ack(command, _run("versions", _apply_branch, command["branch"]))
         if isinstance(command, dict) and command.get("v") == 1 and "unbranch" in command:
-            _optional("versions", _apply_unbranch, command["unbranch"])
+            _ack(command, _run("versions", _apply_unbranch, command["unbranch"]))
     if newest_picture is not None:
         _optional("blender picture", _apply_blender_picture, newest_picture)
     return True
@@ -326,18 +352,22 @@ def _apply_set(change):
     global _next_structure
     path, name, value = change.get("path"), change.get("par"), change.get("value")
     if path not in _snapshot_paths or not isinstance(name, str) or not re.fullmatch(r"\\w{1,64}", name):
-        return
+        return "not an operator of the latest snapshot or a bad parameter name"
     target = op(path)
     par = getattr(target.par, name, None) if target is not None else None
     if par is None or "constant" not in str(getattr(par, "mode", "")).lower():
-        return
+        return "no such parameter, or it is not a plain value (expressions are never overwritten)"
     if isinstance(value, bool):
         par.val = value
     elif isinstance(value, (int, float)) and math.isfinite(value) and not isinstance(par.eval(), str):
         par.val = value
     else:
-        return
+        return "value type does not match the parameter"
+    now = par.eval()
+    if (bool(now) != value) if isinstance(value, bool) else not (isinstance(now, (int, float)) and abs(float(now) - float(value)) <= 1e-6 * max(1.0, abs(float(value)))):
+        return "TouchDesigner kept a different value (" + repr(now)[:40] + "), e.g. the parameter clamps its range"
     _next_structure = 0.0  # show the new value in the app right away
+    return True
 
 # Plug (VISUAL-01-Q A4, TD-WRITE approved 2026-11-04): rebuild a fragment from the app library ONLY inside our own
 # /cw_plugged/p_<id>. Outside inputs come in through our own Select OPs (original operators are only read), and
@@ -362,16 +392,16 @@ def _apply_plug(item):
     global _next_structure
     pid, root_path, ops = item.get("id"), item.get("root"), item.get("ops")
     if not isinstance(pid, str) or not re.fullmatch(r"[\\w-]{1,64}", pid) or not isinstance(ops, list) or not 1 <= len(ops) <= 120:
-        return
+        return "bad plug request"
     out = op("/cw_probe/out_picture")
     host = op("/cw_plugged") or op("/").create(baseCOMP, "cw_plugged")
     name = _plug_name(pid)
     if out is None or host.op(name) is not None or op("/cw_probe/plug_" + name) is not None:
-        return
+        return "out_picture missing or this plug already exists"
     if not all(isinstance(o, dict) and isinstance(o.get("path"), str) for o in ops):
-        return
+        return "bad fragment steps"
     if not any(o["path"] == root_path and o.get("family") == "TOP" for o in ops):
-        return
+        return "the fragment does not end in a TOP"
     comp, plug, skipped = host.create(baseCOMP, name), None, 0
     try:
         made = {}
@@ -433,21 +463,22 @@ def _apply_plug(item):
     if skipped:
         print("Creative Workstation: plugged " + name + ", " + str(skipped) + " value(s) could not be rebuilt")
     _next_structure = 0.0
+    return True
 
 def _apply_unplug(pid):
     """Undo a plug: out_picture gets its previous input back, then only our select and our COMP are deleted.
     Only the newest plug can go (later plugs read through it)."""
     global _next_structure
     if not isinstance(pid, str) or not re.fullmatch(r"[\\w-]{1,64}", pid):
-        return
+        return "bad plug id"
     name = _plug_name(pid)
     comp, plug, out = op("/cw_plugged/" + name), op("/cw_probe/plug_" + name), op("/cw_probe/out_picture")
     if comp is None or out is None:
-        return
+        return "this plug no longer exists"
     current = out.inputs[0] if out.inputs else None
     if plug is not None and current is not None and current.path != plug.path:
         print("Creative Workstation: " + name + " is not the newest plug; remove the newer one first")
-        return
+        return "this is not the newest plug; remove the newer one first"
     prev_path = comp.fetch("prev", "", search=False)
     prev = op(prev_path) if prev_path else None
     if prev is not None:
@@ -458,6 +489,7 @@ def _apply_unplug(pid):
         plug.destroy()
     comp.destroy()
     _next_structure = 0.0
+    return True
 
 # "Start again from here" (VISUAL-01-Q A5, TD-WRITE approved 2026-11-04): TD has no going back in time, so the app
 # keeps the values over time and sends one moment. We COPY the operators of the latest snapshot into our own
@@ -484,16 +516,16 @@ def _apply_branch(item):
     global _next_structure
     vid, moment = item.get("id"), item.get("ops")
     if not isinstance(vid, str) or not re.fullmatch(r"[\\w-]{1,64}", vid) or not isinstance(moment, list) or not 1 <= len(moment) <= 400:
-        return
+        return "bad version request"
     host = op("/cw_versions") or op("/").create(baseCOMP, "cw_versions")
     name = "v_" + re.sub(r"\\W", "_", vid)
     root = op("out_picture")
     if host.op(name) is not None or root is None or root.path not in _snapshot_paths:
-        return
+        return "this version already exists or out_picture is not in the latest snapshot"
     originals = [o for o in (op(p) for p in sorted(_snapshot_paths)) if o is not None]
     copyable = [o for o in originals if o.family != "COMP" and not _LIVE.match(o.OPType)]
     if root not in copyable:
-        return
+        return "out_picture cannot be copied"
     comp = host.create(baseCOMP, name)
     try:
         copies = comp.copyOPs(copyable)
@@ -555,17 +587,19 @@ def _apply_branch(item):
     if missing or skipped:
         print("Creative Workstation: version " + name + ": " + str(missing) + " step(s) no longer exist, " + str(skipped) + " value(s) not applied")
     _next_structure = 0.0
+    return True
 
 def _apply_unbranch(vid):
     if not isinstance(vid, str) or not re.fullmatch(r"[\\w-]{1,64}", vid):
-        return
+        return "bad version id"
     comp = op("/cw_versions/v_" + re.sub(r"\\W", "_", vid))
     if comp is None:
-        return
+        return "this version no longer exists"
     view = op("view_src")
     if view is not None and str(_par_value(view.par.top)).startswith(comp.path + "/"):
         view.par.top = op("out_picture").path
     comp.destroy()
+    return True
 
 # COMBINE-01 (TD values -> Blender, through the app): the app asks to watch up to 8 CHOP channels from the latest
 # snapshot; their current values go out every frame ('CWV1' + length + {"v":1,"values":[...]}), null when missing.
@@ -732,6 +766,13 @@ def onFrameEnd(frame=None):
             _pending = _pending[sent:]
             if _pending:
                 return  # app is slow: skip this frame rather than pile up
+        if _acks:
+            message = b"".join(_acks)
+            del _acks[:]
+            sent = _s.send(message)
+            _pending = message[sent:]
+            if _pending:
+                return
         if _watch:
             message = _optional("watch", _watch_message)
             if message is not None:

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { ReactFlow, Handle, Position, Controls, BaseEdge, EdgeLabelRenderer, getBezierPath, type Node, type NodeProps, type Edge, type EdgeProps, type ReactFlowInstance } from '@xyflow/react'
 import { tearExternal, type ExternalItem } from '../loop/external-fragment.ts'
-import { branchFrom, editExternalValue, externalHistory } from './external-edits.ts'
+import { branchFrom, describeResult, editExternalValue, externalHistory } from './external-edits.ts'
 import { MappingEditor, RoutePanel } from './route-ui.tsx'
 import { useLinks } from './links-doc.ts'
 import { applyCurve } from '../model/links.ts'
@@ -20,8 +20,7 @@ function ParRow({ source, path, p, editable, onNote }: { source: StructureSource
   const commit = async (after: number | boolean) => {
     if (after === p.value) return
     const r = await editExternalValue(source, { path, par: p.name, label: p.label, before: p.value as number | boolean, after })
-    const name = SOURCE_TEXT[source].name
-    onNote(r === 'sent' ? `${p.label} → ${String(after)} 보냄 · ${name}가 받아들이면 곧 여기에 보여요(범위 밖·드라이버 값은 거절) · 실행 취소로 되돌리기` : `${name}가 연결돼 있지 않아요`)
+    onNote(describeResult(source, r, `${p.label} → ${String(after)}`))
   }
   const lockedExpr = p.mode === 'expression'
   const canEdit = editable && p.mode === 'constant' && (typeof p.value === 'number' || typeof p.value === 'boolean')

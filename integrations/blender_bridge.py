@@ -274,7 +274,7 @@ def apply_blender_set(change, index):
                 return False
             value = int(value)
         obj[name] = value
-        return True
+        return obj[name] == value
     mod = obj.modifiers.get(where[2])
     prop = mod.bl_rna.properties.get(name) if mod is not None else None
     if prop is None or prop.type not in ('INT', 'FLOAT', 'BOOLEAN') or getattr(prop, 'is_readonly', False) or getattr(prop, 'is_array', False):
@@ -288,7 +288,8 @@ def apply_blender_set(change, index):
     if prop.type != 'BOOLEAN' and not (getattr(prop, 'hard_min', -math.inf) <= value <= getattr(prop, 'hard_max', math.inf)):
         return False
     setattr(mod, name, value)
-    return True
+    now = getattr(mod, name)
+    return bool(now) == value if isinstance(value, bool) else abs(float(now) - float(value)) <= 1e-6 * max(1.0, abs(float(value)))
 
 
 PLUG_COLLECTION = 'CW_Plugged'
@@ -524,6 +525,7 @@ class PictureSender:
         self.last_structure = None
         self.index = {}  # latest snapshot: path -> what it is (for edits from the app)
         self.inbuf = b''
+        self.acks = []  # EXT-ACK-01 answers waiting to go out
 
     def install(self):
         self.handle = bpy.types.SpaceView3D.draw_handler_add(self.draw, (), 'WINDOW', 'POST_PIXEL')
@@ -677,36 +679,79 @@ class PictureSender:
                 command = json.loads(body.decode('utf-8'))
             except ValueError:
                 continue
-            if isinstance(command, dict) and command.get('v') == 1 and isinstance(command.get('plug'), dict):
-                try:
-                    print('CW bridge: ' + apply_blender_plug(command['plug']), flush=True)
+            if not (isinstance(command, dict) and command.get('v') == 1):
+                continue
+            result = self.run(command)
+            if result is not None:
+                self.answer(command, *result)
+        if self.acks and self.sock is not None:
+            # EXT-ACK-01: answers go after whatever is still waiting (keeps the message framing), then try to send
+            self.pending += b''.join(self.acks)
+            self.acks = []
+            try:
+                sent = self.sock.send(self.pending)
+                self.pending = self.pending[sent:]
+            except (BlockingIOError, InterruptedError):
+                pass
+            except OSError:
+                self.drop()
+
+    def run(self, command):
+        '''Apply one command. Returns (applied, detail) for commands that change Blender, None otherwise.'''
+        def attempt(label, fn):
+            try:
+                return fn()
+            except Exception as error:  # noqa: BLE001 - an odd request must not stop the bridge
+                print('CW bridge: ' + label + ' refused: ' + repr(error)[:300], flush=True)
+                return (False, label + ' refused: ' + str(error)[:180])
+        if isinstance(command.get('plug'), dict):
+            def plug():
+                report = apply_blender_plug(command['plug'])
+                if report == 'already plugged':
+                    return (False, 'this plug already exists')
+                print('CW bridge: ' + report, flush=True)
+                self.next_structure = 0.0
+                return (True, '')
+            return attempt('plug', plug)
+        if 'unplug' in command:
+            def unplug():
+                if apply_blender_unplug(command['unplug']):
                     self.next_structure = 0.0
-                except Exception as error:  # noqa: BLE001
-                    print('CW bridge: plug refused: ' + repr(error)[:300], flush=True)
-            if isinstance(command, dict) and command.get('v') == 1 and 'unplug' in command:
-                try:
-                    if apply_blender_unplug(command['unplug']):
-                        self.next_structure = 0.0
-                except Exception as error:  # noqa: BLE001
-                    print('CW bridge: unplug refused: ' + repr(error)[:300], flush=True)
-            if isinstance(command, dict) and command.get('v') == 1 and isinstance(command.get('branch'), dict):
-                try:
-                    print('CW bridge: ' + apply_blender_branch(command['branch']), flush=True)
+                    return (True, '')
+                return (False, 'this plug no longer exists')
+            return attempt('unplug', unplug)
+        if isinstance(command.get('branch'), dict):
+            def branch():
+                report = apply_blender_branch(command['branch'])
+                if report == 'already made':
+                    return (False, 'this version already exists')
+                print('CW bridge: ' + report, flush=True)
+                self.next_structure = 0.0
+                return (True, '')
+            return attempt('start-again', branch)
+        if 'unbranch' in command:
+            def unbranch():
+                if apply_blender_unbranch(command['unbranch']):
                     self.next_structure = 0.0
-                except Exception as error:  # noqa: BLE001
-                    print('CW bridge: start-again refused: ' + repr(error)[:300], flush=True)
-            if isinstance(command, dict) and command.get('v') == 1 and 'unbranch' in command:
-                try:
-                    if apply_blender_unbranch(command['unbranch']):
-                        self.next_structure = 0.0
-                except Exception as error:  # noqa: BLE001
-                    print('CW bridge: start-again removal refused: ' + repr(error)[:300], flush=True)
-            if isinstance(command, dict) and command.get('v') == 1 and isinstance(command.get('set'), dict):
-                try:
-                    if apply_blender_set(command['set'], self.index):
-                        self.next_structure = 0.0  # show the new value in the app right away
-                except Exception as error:  # noqa: BLE001 - an odd property must not stop the bridge
-                    print('CW bridge: value edit refused: ' + repr(error)[:300], flush=True)
+                    return (True, '')
+                return (False, 'this version no longer exists')
+            return attempt('start-again removal', unbranch)
+        if isinstance(command.get('set'), dict):
+            def edit():
+                if apply_blender_set(command['set'], self.index):
+                    self.next_structure = 0.0  # show the new value in the app right away
+                    return (True, '')
+                return (False, 'not a plain value of the latest snapshot, driven by a driver, wrong type or outside its hard range')
+            return attempt('value edit', edit)
+        return None
+
+    def answer(self, command, applied, detail):
+        '''EXT-ACK-01: a command carrying "ack" gets 'CWK1' + {"v":1,"ack":id,"status":"applied"|"rejected","detail":text}.'''
+        ack = command.get('ack')
+        if not isinstance(ack, str) or not re.fullmatch(r'[\w-]{1,64}', ack):
+            return
+        body = json.dumps({'v': 1, 'ack': ack, 'status': 'applied' if applied else 'rejected', 'detail': '' if applied else detail[:200]}, separators=(',', ':')).encode('utf-8')
+        self.acks.append(b'CWK1' + struct.pack('>I', len(body)) + body)
 
     def keep_drawing(self):
         '''Blender redraws only on change; while the app is connected, ask the 3D views to redraw.'''

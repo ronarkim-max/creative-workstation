@@ -48,23 +48,24 @@ export interface CreativeConnections {
   /** 지켜보는 채널 값(요청 순서, 없으면 null), 초당 최대 30번 */
   onTdValues?(callback: (values: (number | null)[]) => void): () => void
   /** TD 값 하나 바꾸기(TD-WRITE): 스냅숏에 있는 OP의 일반 값만, 숫자·켜기/끄기만. 식은 TD가 거절. */
-  tdSet?(input: { path: string; par: string; value: number | boolean }): Promise<{ status: 'sent' | 'not-connected' }>
+  /** confirm: true = 사람이 한 번 바꾸기(TD 답을 기다림, EXT-ACK-01). 없으면 잇기의 흐르는 값(보내고 끝). */
+  tdSet?(input: { path: string; par: string; value: number | boolean; confirm?: true }): Promise<ExternalResult>
   /** 외부 조각 꽂기(A4): TD가 우리 /cw_plugged 안에만 다시 만들고 우리 out_picture만 그쪽으로. */
   tdPlug?(input: { id: string; root: string; ops: import('../loop/td-structure.ts').TdOp[] }): Promise<{ status: 'sent' | 'not-connected' }>
   /** 꽂은 것 빼기: out_picture 원래 입력으로, 우리 COMP만 지움(가장 나중 것만). */
-  tdUnplug?(input: { id: string }): Promise<{ status: 'sent' | 'not-connected' }>
+  tdUnplug?(input: { id: string }): Promise<ExternalResult>
   /** 여기서부터 다시(A5): 최신 구조를 우리 /cw_versions/v_<id>에 복사하고 그 순간의 값을 복사본에만. */
   tdBranch?(input: { id: string; root: string; ops: import('../loop/td-structure.ts').TdOp[] }): Promise<{ status: 'sent' | 'not-connected' }>
   /** 그 복사본 지우기 */
-  tdUnbranch?(input: { id: string }): Promise<{ status: 'sent' | 'not-connected' }>
+  tdUnbranch?(input: { id: string }): Promise<ExternalResult>
   /** Blender 값 하나 바꾸기: 물체의 사용자 속성·모디파이어의 숫자/켜기·끄기만, 드라이버가 정하는 값·범위 밖은 Blender가 거절. */
-  blenderSet?(input: { path: string; par: string; value: number | boolean }): Promise<{ status: 'sent' | 'not-connected' }>
+  blenderSet?(input: { path: string; par: string; value: number | boolean; confirm?: true }): Promise<ExternalResult>
   /** Blender 꽂기: 우리 CW_Plugged 컬렉션에 target의 모양을 같이 쓰는 새 물체 + 조각의 모디파이어 줄(원래 물체 불변). */
   blenderPlug?(input: { id: string; target: string; root: string; ops: import('../loop/td-structure.ts').TdOp[] }): Promise<{ status: 'sent' | 'not-connected' }>
-  blenderUnplug?(input: { id: string }): Promise<{ status: 'sent' | 'not-connected' }>
+  blenderUnplug?(input: { id: string }): Promise<ExternalResult>
   /** Blender 여기서부터 다시: 그 순간의 물체 복사본을 우리 CW_Versions에 원래 옆으로(원래 불변). */
   blenderBranch?(input: { id: string; root: string; ops: import('../loop/td-structure.ts').TdOp[] }): Promise<{ status: 'sent' | 'not-connected' }>
-  blenderUnbranch?(input: { id: string }): Promise<{ status: 'sent' | 'not-connected' }>
+  blenderUnbranch?(input: { id: string }): Promise<ExternalResult>
   /** COMBINE-01: Blender 화면을 TD 안 우리 from_blender 단계로 보낼지. 돌려주는 값: 지금 상태와 보낸/버린 장 수. */
   blenderToTd?(input: { on: boolean }): Promise<{ on: boolean; sent: number; dropped: number }>
   /** TD 화면 품질: low 320×180·15장, mid 640×360·30장, high 1280×720·30장(우리 송신기와 out_small만). */
@@ -85,3 +86,10 @@ export function validateAIAnswer(answer: AIAnswer, parameters: AIParameter[]): v
     seen.add(key)
   }
 }
+
+/**
+ * EXT-ACK-01: 외부 프로그램 명령의 결과. applied = 그 프로그램이 실제로 적용했다고 답함(값은 다시 읽어 확인),
+ * rejected = 거절(이유 detail), unknown = 답을 못 받음(됐는지 모름 — 성공으로 치지 않음), not-connected,
+ * sent = 답을 기다리지 않는 흐르는 값(잇기).
+ */
+export interface ExternalResult { status: 'applied' | 'rejected' | 'unknown' | 'not-connected' | 'sent'; detail?: string }

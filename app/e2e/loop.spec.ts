@@ -760,7 +760,7 @@ test('Blender 실제 구조: 물체·부모·모디파이어 순서·드라이�
       startBlenderPicture: () => Promise.resolve({ status: 'listening', port: 7422 }), stopBlenderPicture: () => Promise.resolve({ status: 'stopped' }),
       onBlenderFrame: () => () => undefined,
       onBlenderStructure: (cb: (s: unknown) => void) => { w.__bs = cb; return () => { w.__bs = undefined } },
-      blenderSet: (x: unknown) => { w.__sets.push(x); return Promise.resolve({ status: 'sent' }) },
+      blenderSet: (x: { confirm?: true }) => { const { confirm, ...y } = x; w.__sets.push(y); return Promise.resolve({ status: confirm ? 'applied' : 'sent' }) }, // EXT-ACK-01: 한 번 바꾸기는 TD/Blender가 적용했다고 답함
     })
   })
   await page.goto('/?start=example')
@@ -791,7 +791,7 @@ test('Blender 실제 구조: 물체·부모·모디파이어 순서·드라이�
   await sub.getByLabel('Levels 값').fill('3'); await sub.getByLabel('Levels 값').press('Enter')
   const sets = () => page.evaluate(() => (globalThis as unknown as { __sets: unknown[] }).__sets)
   await expect.poll(sets).toEqual([{ path: '/Cube.001/Subdivision', par: 'levels', value: 3 }])
-  await expect(sub).toContainText('Blender가 받아들이면')
+  await expect(sub).toContainText('Blender가 적용했다고 답했어요')
   const undoBtn = page.getByRole('button', { name: '실행 취소' })
   await expect(undoBtn).toHaveAttribute('title', 'Blender Levels')
   await undoBtn.click()
@@ -926,7 +926,7 @@ test('A3 TD 값 바꾸기: 고정 값만 바꿀 수 있고(식은 잠김), 바�
       onTdStructure: (cb: (s: unknown) => void) => { w.__s = cb; return () => undefined },
       onTdThumb: () => () => undefined,
       tdView: () => Promise.resolve({ status: 'sent' }),
-      tdSet: (x: unknown) => { w.__sets.push(x); return Promise.resolve({ status: 'sent' }) },
+      tdSet: (x: { confirm?: true }) => { const { confirm, ...y } = x; w.__sets.push(y); return Promise.resolve({ status: confirm ? 'applied' : 'sent' }) }, // EXT-ACK-01: 한 번 바꾸기는 TD/Blender가 적용했다고 답함
     })
   })
   await page.goto('/?start=example')
@@ -991,8 +991,8 @@ test('A4 꽂기: 라이브러리의 TD 조각을 꽂으면 그 실제 구조를 
       askLocalAI: no, sendOsc: no, blenderRequest: no,
       startTdPicture: () => Promise.resolve({ status: 'listening', port: 7421 }), stopTdPicture: () => Promise.resolve({ status: 'stopped' }),
       onTdFrame: () => () => undefined, onTdStructure: () => () => undefined, onTdThumb: () => () => undefined,
-      tdPlug: (x: unknown) => { w.__calls.push(['plug', x]); return Promise.resolve({ status: 'sent' }) },
-      tdUnplug: (x: unknown) => { w.__calls.push(['unplug', x]); return Promise.resolve({ status: 'sent' }) },
+      tdPlug: (x: unknown) => { w.__calls.push(['plug', x]); return Promise.resolve({ status: 'applied' }) },
+      tdUnplug: (x: unknown) => { w.__calls.push(['unplug', x]); return Promise.resolve({ status: 'applied' }) },
     })
   }, [JSON.stringify({ version: 1, items: [], externals: [item, chop] })])
   await page.goto('/?start=example')
@@ -1037,8 +1037,8 @@ test('A5 여기서부터 다시: TD 구조의 시간 기록에서 지난 순간�
       onTdFrame: () => () => undefined, onTdThumb: () => () => undefined,
       onTdStructure: (cb: (s: unknown) => void) => { w.__s = cb; return () => undefined },
       tdView: (x: unknown) => { w.__calls.push(['view', x]); return Promise.resolve({ status: 'sent' }) },
-      tdBranch: (x: unknown) => { w.__calls.push(['branch', x]); return Promise.resolve({ status: 'sent' }) },
-      tdUnbranch: (x: unknown) => { w.__calls.push(['unbranch', x]); return Promise.resolve({ status: 'sent' }) },
+      tdBranch: (x: unknown) => { w.__calls.push(['branch', x]); return Promise.resolve({ status: 'applied' }) },
+      tdUnbranch: (x: unknown) => { w.__calls.push(['unbranch', x]); return Promise.resolve({ status: 'applied' }) },
     })
   })
   await page.goto('/?start=example')
@@ -1094,8 +1094,8 @@ test('A4 Blender 꽂기: 모디파이어 조각을 장면의 다른 물체에 �
       startBlenderPicture: () => Promise.resolve({ status: 'listening', port: 7422 }), stopBlenderPicture: () => Promise.resolve({ status: 'stopped' }),
       onBlenderFrame: () => () => undefined,
       onBlenderStructure: (cb: (s: unknown) => void) => { w.__bs = cb; return () => undefined },
-      blenderPlug: (x: unknown) => { w.__calls.push(['plug', x]); return Promise.resolve({ status: 'sent' }) },
-      blenderUnplug: (x: unknown) => { w.__calls.push(['unplug', x]); return Promise.resolve({ status: 'sent' }) },
+      blenderPlug: (x: unknown) => { w.__calls.push(['plug', x]); return Promise.resolve({ status: 'applied' }) },
+      blenderUnplug: (x: unknown) => { w.__calls.push(['unplug', x]); return Promise.resolve({ status: 'applied' }) },
     })
   }, [JSON.stringify({ version: 1, items: [], externals: [item] })])
   await page.goto('/?start=example')
@@ -1134,8 +1134,8 @@ test('A5 Blender 여기서부터 다시: 지난 순간의 값으로 물체 복�
       startBlenderPicture: () => Promise.resolve({ status: 'listening', port: 7422 }), stopBlenderPicture: () => Promise.resolve({ status: 'stopped' }),
       onBlenderFrame: () => () => undefined,
       onBlenderStructure: (cb: (s: unknown) => void) => { w.__bs = cb; return () => undefined },
-      blenderBranch: (x: unknown) => { w.__calls.push(['branch', x]); return Promise.resolve({ status: 'sent' }) },
-      blenderUnbranch: (x: unknown) => { w.__calls.push(['unbranch', x]); return Promise.resolve({ status: 'sent' }) },
+      blenderBranch: (x: unknown) => { w.__calls.push(['branch', x]); return Promise.resolve({ status: 'applied' }) },
+      blenderUnbranch: (x: unknown) => { w.__calls.push(['unbranch', x]); return Promise.resolve({ status: 'applied' }) },
     })
   })
   await page.goto('/?start=example')
@@ -1654,8 +1654,8 @@ test('버전 나무에 TD 복사본: 우리 버전이 없어도 나무가 열리
       onTdFrame: () => () => undefined, onTdThumb: () => () => undefined,
       onTdStructure: (cb: (s: unknown) => void) => { w.__s = cb; return () => undefined },
       tdView: (x: unknown) => { w.__calls.push(['view', x]); return Promise.resolve({ status: 'sent' }) },
-      tdBranch: (x: unknown) => { w.__calls.push(['branch', x]); return Promise.resolve({ status: 'sent' }) },
-      tdUnbranch: (x: unknown) => { w.__calls.push(['unbranch', x]); return Promise.resolve({ status: 'sent' }) },
+      tdBranch: (x: unknown) => { w.__calls.push(['branch', x]); return Promise.resolve({ status: 'applied' }) },
+      tdUnbranch: (x: unknown) => { w.__calls.push(['unbranch', x]); return Promise.resolve({ status: 'applied' }) },
     })
   })
   await page.goto('/?start=example')
@@ -1989,4 +1989,53 @@ test('소리에서 움직임 뜯기(매체 동등성): 지금 나는 소리의 "
   const factors = new Set<string>()
   for (let i = 0; i < 12; i++) { factors.add((await canvas.getAttribute('data-shape-factor')) ?? ''); await page.waitForTimeout(120) }
   expect(factors.size).toBeGreaterThan(2) // 소리의 움직임대로 3D 물체 속도가 변함
+})
+
+test('EXT-ACK-01/UNDO-01: TD가 거절하면 기록하지 않고 이유를 보이며, 답이 없으면 "확인 안 됨"으로 남겼다가 새 구조에서 값이 보이면 확인되고, 되돌리기가 거절되면 기록은 그대로', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __s?: (s: unknown) => void; __answer: string; __sets: unknown[]; creativeConnections: unknown }
+    w.__answer = 'rejected'; w.__sets = []
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startTdPicture: () => Promise.resolve({ status: 'listening', port: 7421 }), stopTdPicture: () => Promise.resolve({ status: 'stopped' }),
+      onTdFrame: () => () => undefined, onTdThumb: () => () => undefined,
+      onTdStructure: (cb: (s: unknown) => void) => { w.__s = cb; return () => undefined },
+      tdView: () => Promise.resolve({ status: 'sent' }),
+      tdSet: (x: unknown) => { w.__sets.push(x); return Promise.resolve(w.__answer === 'rejected' ? { status: 'rejected', detail: 'TouchDesigner kept a different value (1.0), e.g. the parameter clamps its range' } : { status: w.__answer, detail: w.__answer === 'unknown' ? 'TouchDesigner가 3초 안에 답하지 않았어요' : '' }) },
+    })
+  })
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  const snap = (value0: number) => ({ v: 1, root: '/cw_probe/amount', ops: [{ path: '/cw_probe/amount', name: 'amount', type: 'constantCHOP', family: 'CHOP', x: 0, y: 0, inputs: [], refs: [], pars: [{ name: 'value0', label: 'Value 0', value: value0, mode: 'constant' }] }] })
+  const send = (s: unknown) => page.evaluate((x) => (globalThis as unknown as { __s: (s: unknown) => void }).__s(x), s)
+  const answer = (a: string) => page.evaluate((a) => { (globalThis as unknown as { __answer: string }).__answer = a }, a)
+  await send(snap(0.6))
+  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: /TouchDesigner 실제 구조/ }).click()
+  await page.getByTestId('td-structure-canvas').locator('.react-flow__node', { hasText: 'amount' }).click()
+  const panel = page.getByLabel('amount 매개변수'), field = panel.getByLabel('Value 0 값')
+  const undoBtn = page.getByRole('button', { name: '실행 취소' })
+  await expect(undoBtn).toBeDisabled()
+  // 1) 거절 → 기록 없음 + 이유
+  await field.fill('5'); await field.press('Enter')
+  await expect(panel).toContainText('TouchDesigner가 거절했어요: TouchDesigner kept a different value')
+  await expect(undoBtn).toBeDisabled()
+  // 2) 답 없음 → "확인 안 됨"으로 남김(성공이라 말하지 않음)
+  await answer('unknown')
+  await field.fill('0.25'); await field.press('Enter')
+  await expect(panel).toContainText('결과 불명: TouchDesigner가 3초 안에 답하지 않았어요')
+  await expect(undoBtn).toHaveAttribute('title', 'TouchDesigner Value 0 (적용 확인 안 됨)')
+  // 새 구조에서 바꾼 값이 보이면 확인됨으로 정리
+  await send(snap(0.25))
+  await expect(undoBtn).toHaveAttribute('title', 'TouchDesigner Value 0')
+  // 3) 되돌리기를 TD가 거절 → 기록은 그대로(되돌렸다고 하지 않음)
+  await answer('rejected')
+  await undoBtn.click()
+  await expect(page.getByRole('alert')).toContainText('실행 취소: Value 0 못 했어요')
+  await expect(undoBtn).toHaveAttribute('title', 'TouchDesigner Value 0')
+  // 4) 되돌리기 적용됨 → 기록이 다시 실행 쪽으로
+  await answer('applied')
+  await undoBtn.click()
+  await expect(undoBtn).toBeDisabled()
+  await expect(page.getByRole('button', { name: '다시 실행' })).toBeEnabled()
 })
