@@ -425,6 +425,10 @@ html,body,#root { height:100%; overflow:hidden; }
 .version-tree ul ul>li::before{content:"";position:absolute;left:-12px;top:16px;width:10px;border-top:1px solid #3a4352}
 .version-node{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;text-align:left;background:#1b2029;border:1px solid #2f3846;border-radius:6px;padding:6px 8px;color:inherit}
 .version-node small{color:#aab2bf}
+.version-adopt-open{margin:4px 0 0 8px;font-size:11px;padding:2px 8px}
+.version-adopt{margin:4px 0 6px 8px;padding:6px 8px;border:1px solid #2f3846;border-radius:6px;font-size:11px}
+.version-adopt ul{list-style:none;margin:4px 0;padding:0}
+.version-adopt li{margin:2px 0}
 .version-node[aria-current="true"]{border-color:#5b8fd6;background:#1d2c44}
 .version-node.root strong{font-size:13px}
 /* 나란히 보기: 왼쪽 결과 칸이 좁아 아래 도구(말로 고르기·라이브러리)와 버전 막대가 겹치지 않게 한 줄 위로 */

@@ -1731,6 +1731,51 @@ test('버전 나무에 TD 복사본: 우리 버전이 없어도 나무가 열리
   await expect.poll(async () => (await views()).at(-1)).toBe(null)
 })
 
+test('EXT-ADOPT-Q 복사본 값을 원래로: 그 순간 값 중 고른 것만 원래 TD로(바꾸기 전 값 = expect, 적용 확인), 실행 취소로 되돌림', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __s?: (s: unknown) => void; __calls: unknown[]; creativeConnections: unknown }
+    w.__calls = []
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startTdPicture: () => Promise.resolve({ status: 'listening', port: 7421 }), stopTdPicture: () => Promise.resolve({ status: 'stopped' }),
+      onTdFrame: () => () => undefined, onTdThumb: () => () => undefined,
+      onTdStructure: (cb: (s: unknown) => void) => { w.__s = cb; return () => undefined },
+      tdView: () => Promise.resolve({ status: 'sent' }),
+      tdBranch: () => Promise.resolve({ status: 'applied' }),
+      tdSet: (x: unknown) => { w.__calls.push(['set', x]); return Promise.resolve({ status: 'applied', detail: '' }) },
+    })
+  })
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  const P = (n: string) => `/cw_probe/${n}`
+  const snap = (rotate: number, scale: number) => ({ v: 1, root: P('out_picture'), ops: [
+    { path: P('out_picture'), name: 'out_picture', type: 'nullTOP', family: 'TOP', x: 200, y: 0, inputs: [P('turn')], refs: [], pars: [] },
+    { path: P('turn'), name: 'turn', type: 'transformTOP', family: 'TOP', x: 0, y: 0, inputs: [], refs: [], pars: [{ name: 'rotate', label: 'Rotate', value: rotate, mode: 'constant' }, { name: 'sx', label: 'Scale X', value: scale, mode: 'constant' }] },
+  ] })
+  const send = (s: unknown) => page.evaluate((x) => (globalThis as unknown as { __s: (s: unknown) => void }).__s(x), s)
+  await send(snap(3, 1)); await send(snap(10, 2))
+  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: /TouchDesigner 실제 구조/ }).click()
+  const time = page.getByLabel('TouchDesigner 시간 기록')
+  await time.getByRole('slider', { name: '기록된 순간' }).focus(); await page.keyboard.press('Home')
+  await time.getByRole('button', { name: '이 순간부터 다시 · 복사본으로' }).click()
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await page.getByRole('navigation', { name: '버전 비교' }).getByRole('button', { name: '나무' }).click()
+  const tree = page.getByRole('region', { name: '버전 나무' })
+  await tree.getByRole('button', { name: '원래로 가져오기…' }).click()
+  const box = tree.getByRole('group', { name: '복사본 값을 원래로 가져오기' })
+  await expect(box).toContainText('turn · Rotate 지금 10 → 3')
+  await box.getByRole('checkbox', { name: /Scale X/ }).uncheck()
+  await page.screenshot({ path: 'test-results/ext-adopt.png' })
+  await box.getByRole('button', { name: '고른 값 원래로 (1개)' }).click()
+  await expect(box.getByRole('status')).toContainText('turn · Rotate → 3')
+  const sets = () => page.evaluate(() => (globalThis as unknown as { __calls: [string, unknown][] }).__calls.filter((c) => c[0] === 'set').map((c) => c[1]))
+  expect(await sets()).toEqual([{ path: P('turn'), par: 'rotate', value: 3, confirm: true, expect: 10 }])
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByRole('button', { name: '실행 취소', exact: true }).click()
+  await expect.poll(async () => (await sets()).at(-1)).toEqual({ path: P('turn'), par: 'rotate', value: 10, confirm: true, expect: 3 })
+})
+
 test('입자·소리에 꽂기: 라이브러리 우클릭으로 입자 빠르기·소리 FM 세기에 움직임을 꽂으면 그 움직임을 따르고(소리 쪽은 꽂은 배율을 숫자로도 보여 줌), 실행 취소로 뺀다', async ({ page }) => {
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' })

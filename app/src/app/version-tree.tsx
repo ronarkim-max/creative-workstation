@@ -1,11 +1,12 @@
-import { useSyncExternalStore, type ReactNode } from 'react'
+import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { versionChanges, versionTree, type Version, type VersionTreeNode } from '../loop/branch.ts'
-import { structureStores, structureValueDiff, tdVersionsStore, tdViewStore, type StructureSource } from '../loop/td-structure.ts'
+import { adoptableChanges, structureStores, structureValueDiff, tdVersionsStore, tdViewStore, type StructureSource, type TdStructure } from '../loop/td-structure.ts'
+import { describeResult, editExternalValue } from './external-edits.ts'
 
 /**
  * 버전 나무(BRANCH-01 "버전 나무·목록, 평소 숨김"): 원래 작품을 뿌리로, "여기서부터 다시"·실험으로 갈라진 버전을 가지로 그린다.
  * 각 가지에 어디서 갈라졌는지(잡은 순간 시각)와 갈라진 뒤 바뀐 것(값·노드)을 보이고, 누르면 그 버전으로 간다.
- * 버전은 지금 실행 동안만 있다(작품 파일에 저장되지 않음 — 기존 그대로).
+ * 버전은 작품 파일에는 들어가지 않고, 이 컴퓨터에 자동 저장돼 다시 켜서 "이어서 하기"하면 되살아난다(Q-03 확장).
  */
 export function VersionTree({ versions, currentId, onChoose, onClose, onMerge, side = false }: { versions: readonly Version[]; currentId: string | null; onChoose: (v: Version | null) => void; onClose: () => void; onMerge?: (v: Version) => void; side?: boolean }) {
   // 버전 안의 작품이 바뀌면 바뀐 수를 다시 센다
@@ -57,7 +58,36 @@ function ExternalCopies({ source }: { source: StructureSource }) {
         <button className="version-node" aria-current={(source === 'td' && viewing === v.root) || undefined} disabled={!canView} onClick={() => tdViewStore.set(v.root)} title={source === 'td' ? '결과 화면에서 이 복사본 보기' : 'Blender에서 원래 옆에 나란히 있어요'}>
           <strong>{new Date(v.momentAt).toLocaleTimeString()}부터 다시 · 복사본</strong>
           <small>{source === 'td' ? '우리 /cw_versions 안' : 'Blender CW_Versions · 원래 옆'} · {d === null ? '그 순간 기록이 밀려나 비교 못 함' : d === 0 ? '지금 원래와 같은 값' : `지금 원래와 다른 값 ${d}개`}</small>
-        </button></li> })}</ul>
+        </button>
+        {snap && d !== null && d > 0 && <AdoptCopy source={source} moment={moments.find((x) => x.at === v.momentAt)!.structure} now={snap.structure} />}
+        </li> })}</ul>
     </li>
   </ul>
+}
+
+const fmt = (v: number | boolean) => (typeof v === 'boolean' ? (v ? '켜짐' : '꺼짐') : Math.abs(v) >= 100 ? v.toFixed(1) : String(Math.round(v * 1000) / 1000))
+/**
+ * EXT-ADOPT-Q(사용자 승인 2026-11-05: 값만): 복사본을 만든 순간의 값 중 고른 것만 원래 OP·물체로.
+ * 값 바꾸기(A3)와 같은 길 — 바꾸기 전 값 기록, 그 프로그램이 적용했다고 답해야 기록, 그사이 바뀌었으면 거절(expect), 앱 실행 취소로 하나씩 되돌림.
+ * 고정 값만(식은 잠금), 단계·물체 더하기·빼기는 하지 않는다.
+ */
+function AdoptCopy({ source, moment, now }: { source: StructureSource; moment: TdStructure; now: TdStructure }) {
+  const [open, setOpen] = useState(false), [skip, setSkip] = useState<string[]>([]), [busy, setBusy] = useState(false), [note, setNote] = useState('')
+  const bridge = window.creativeConnections, canSet = source === 'td' ? !!bridge?.tdSet : !!bridge?.blenderSet
+  const items = adoptableChanges(moment, now), key = (i: (typeof items)[number]) => `${i.path}\u0000${i.par}`
+  if (!canSet || !items.length) return null
+  const chosen = items.filter((i) => !skip.includes(key(i)))
+  const apply = async () => {
+    setBusy(true)
+    const lines: string[] = []
+    for (const i of chosen) lines.push(describeResult(source, await editExternalValue(source, { path: i.path, par: i.par, label: `${i.opName} · ${i.label}`, before: i.now, after: i.moment }), `${i.opName} · ${i.label} → ${fmt(i.moment)}`))
+    setBusy(false); setNote(lines.join(' / ')); setSkip([])
+  }
+  if (!open) return <button className="version-adopt-open" onClick={() => setOpen(true)}>원래로 가져오기…</button>
+  return <div className="version-adopt" role="group" aria-label="복사본 값을 원래로 가져오기">
+    <p className="muted">복사본을 만든 순간의 값 → 지금 원래 {PROGRAM[source]}. 고정 값만 · 실행 취소는 값마다 한 번씩</p>
+    <ul>{items.map((i) => <li key={key(i)}><label><input type="checkbox" checked={!skip.includes(key(i))} onChange={(e) => setSkip(e.target.checked ? skip.filter((k) => k !== key(i)) : [...skip, key(i)])} /> {i.opName} · {i.label} <small className="muted">지금 {fmt(i.now)} → {fmt(i.moment)}</small></label></li>)}</ul>
+    <button className="primary" disabled={busy || !chosen.length} onClick={() => { void apply() }}>고른 값 원래로 ({chosen.length}개)</button> <button onClick={() => setOpen(false)}>닫기</button>
+    {note && <p role="status" className="muted">{note}</p>}
+  </div>
 }

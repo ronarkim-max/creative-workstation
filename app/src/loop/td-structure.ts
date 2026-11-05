@@ -147,3 +147,26 @@ export function structureValueDiff(a: TdStructure, b: TdStructure): number {
   for (const k of vb.keys()) if (!va.has(k)) n++
   return n
 }
+
+/** EXT-ADOPT-Q(사용자 승인 2026-11-05: 값만): 복사본을 만든 순간 → 지금 원래로 가져올 수 있는 값. */
+export interface AdoptItem { path: string; opName: string; par: string; label: string; now: number | boolean; moment: number | boolean }
+/**
+ * 그 순간과 지금, 같은 경로·이름의 **고정 값**(숫자·켜기/끄기)이 다른 것만. 식·글·한쪽에만 있는 단계는 넣지 않는다
+ * (식은 잠금, 단계 더하기·빼기는 계속 금지). 원래 쪽 값을 바꾸는 것이므로 지금 원래에서도 고정 값이어야 한다.
+ */
+export function adoptableChanges(moment: TdStructure, now: TdStructure): AdoptItem[] {
+  const ok = (v: unknown): v is number | boolean => (typeof v === 'number' && Number.isFinite(v)) || typeof v === 'boolean'
+  const nowOps = new Map(now.ops.map((o) => [o.path, o]))
+  const out: AdoptItem[] = []
+  for (const o of moment.ops) {
+    const cur = nowOps.get(o.path)
+    if (!cur) continue
+    for (const p of o.pars) {
+      const q = cur.pars.find((x) => x.name === p.name)
+      if (!q || p.mode !== 'constant' || q.mode !== 'constant') continue
+      if (!ok(p.value) || !ok(q.value) || typeof p.value !== typeof q.value || Object.is(p.value, q.value)) continue
+      out.push({ path: o.path, opName: cur.name, par: p.name, label: q.label, now: q.value, moment: p.value })
+    }
+  }
+  return out
+}

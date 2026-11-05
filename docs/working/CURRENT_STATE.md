@@ -1,5 +1,11 @@
 # CURRENT STATE — 반드시 유지하는 단일 상태 파일
 
+## 최신 — 2026-11-05: EXT-ADOPT-Q(승인: 값만) — TD·Blender 복사본 값을 원래로 + Draft PR #52 (Claude, `claude/loop-c`)
+- 버전 나무의 TD·Blender 복사본마다 **"원래로 가져오기…"**: 복사본을 만든 순간의 값과 지금 원래 값이 다른 **고정 값**(숫자·켜기/끄기)만 목록(식·글·한쪽에만 있는 단계는 빼고), 고른 것만 원래 OP·물체로. 값 바꾸기(A3)와 같은 길 — 바꾸기 전 값 = expect(그사이 바뀌었으면 거절), 적용 확인을 받아야 기록, 앱 실행 취소로 값마다 되돌림. 단계·물체 더하기·빼기는 하지 않음.
+- ASSUMPTION: 복사본 쪽 값은 "만든 순간 기록"을 씀(그 뒤 TD에서 복사본을 손으로 고쳤다면 앱은 모름 — 화면 문구에 "복사본을 만든 순간의 값"이라고 표시).
+- Draft PR #52(`claude/loop-c` → main, **병합 금지**) 열어 CI 자동 검사가 돌게 함.
+- 검증: 단위(adoptableChanges) · e2e(순간 3·지금 10 → Rotate만 골라 원래로 = {value:3, expect:10, confirm} → 실행 취소 = {value:10, expect:3}).
+
 ## 최신 — 2026-11-05 16:3x: 사용자 승인 3건 + CI 자동 실행 (Claude, `claude/loop-c`)
 - 승인(이 세션 선택 응답): **CI-AUTO-Q = PR·main만 자동** · **UCR-FORMAT-Q = 진행**(저장 형식 v3) · **EXT-ADOPT-Q = 값만 허락**. 기록: `DECISIONS_CURRENT.md`·`DECISION_REQUESTS.md`·`STATUS_REGISTRY.md`.
 - `.github/workflows/check.yml`: pull_request + main push에 자동(같은 브랜치의 앞 실행은 취소해 사용 시간 절약), 손으로도 가능. 이 브랜치는 PR이 열려 있지 않아 아직 자동으로 돈 적 없음.

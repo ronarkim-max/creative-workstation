@@ -62,3 +62,16 @@ describe('버전 나무: 복사본 순간과 지금의 값 차이', () => {
     expect(structureValueDiff(a, a)).toBe(0)
   })
 })
+
+describe('EXT-ADOPT-Q 복사본 값 → 원래', () => {
+  it('같은 경로·이름의 고정 값 중 다른 것만(식·글·타입 다름·한쪽에만 있는 단계는 빼고)', async () => {
+    const { adoptableChanges } = await import('./td-structure.ts')
+    const op = (path: string, pars: { name: string; value: unknown; mode?: string }[]) => ({ path, name: path.slice(1), type: 't', family: 'TOP', x: 0, y: 0, inputs: [], refs: [], pars: pars.map((p) => ({ label: p.name.toUpperCase(), mode: 'constant', ...p })) })
+    const moment = { v: 1, root: '/a', ops: [op('/a', [{ name: 'r', value: 3 }, { name: 'on', value: true }, { name: 'e', value: 1, mode: 'expression' }, { name: 's', value: 'x' }, { name: 'same', value: 5 }, { name: 'typ', value: 1 }]), op('/gone', [{ name: 'r', value: 1 }])] }
+    const now = { v: 1, root: '/a', ops: [op('/a', [{ name: 'r', value: 10 }, { name: 'on', value: false }, { name: 'e', value: 2, mode: 'expression' }, { name: 's', value: 'y' }, { name: 'same', value: 5 }, { name: 'typ', value: true }])] }
+    expect(adoptableChanges(moment as never, now as never)).toEqual([
+      { path: '/a', opName: 'a', par: 'r', label: 'R', now: 10, moment: 3 },
+      { path: '/a', opName: 'a', par: 'on', label: 'ON', now: false, moment: true },
+    ])
+  })
+})
