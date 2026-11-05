@@ -185,6 +185,39 @@ class Picture(unittest.TestCase):
             self.assertIn(why, self.g['_apply_plug'](frag), bind)
             self.assertEqual(set(self.td.ops), before, '거절된 꽂기는 아무것도 만들지 않음')
 
+    def test_branch_copies_into_our_folder_with_that_moments_values_and_unbranch_removes(self):
+        moment = [dict(o) for o in self.snap.values()]
+        look = next(o for o in moment if o['path'] == '/cw_probe/look')
+        look['pars'] = [p for p in look['pars'] if p['name'] != 'resolutionw'] + [{'name': 'resolutionw', 'label': 'W', 'value': 640, 'mode': 'constant'}]
+        turn = next(o for o in moment if o['path'] == '/cw_probe/turn')
+        turn['pars'] = [{'name': 'rotate', 'label': 'Rotate', 'value': 0, 'mode': 'expression', 'expr': "op('spin')[0] * 99"}]
+        moment.append({'path': '/cw_probe/gone', 'pars': []})
+        originals = {p: dict((k, (v._val, v._expr)) for k, v in o._pars.items()) for p, o in self.td.ops.items()}
+        self.assertIs(self.g['_apply_branch']({'id': 'm-1', 'ops': moment}), True)
+        comp = self.td.find('/cw_versions/v_m_1')
+        self.assertIsNotNone(comp)
+        self.assertEqual(comp.op('look').par.resolutionw.val, 640, '그 순간의 값은 복사본에만')
+        self.assertEqual(self.td.find('/cw_probe/look').par.resolutionw.val, 1280, '원본은 그대로')
+        self.assertEqual(comp.op('turn').par.rotate.expr, 'op("spin")[0] * 99', '식은 복사본 안 이름으로')
+        self.assertEqual([i.path for i in comp.op('out_picture').inputs], [comp.op('combine').path], '복사본끼리 연결 유지')
+        self.assertEqual(comp.fetch('root'), comp.op('out_picture').path)
+        self.assertTrue(any('1 step(s) no longer exist' in p for p in self.td.printed), '없어진 단계는 알림')
+        for path, pars in originals.items():
+            self.assertEqual(pars, dict((k, (v._val, v._expr)) for k, v in self.td.ops[path]._pars.items() if k in pars), path)
+        self.assertIn('already exists', self.g['_apply_branch']({'id': 'm-1', 'ops': moment}))
+        self.g['_apply_view'](comp.fetch('root'))
+        self.assertEqual(self.td.find('/cw_probe/view_src').par.top.val, comp.fetch('root'), '복사본을 볼 수 있음')
+        self.assertIs(self.g['_apply_unbranch']('m-1'), True)
+        self.assertIsNone(self.td.find('/cw_versions/v_m_1'))
+        self.assertEqual(self.td.find('/cw_probe/view_src').par.top.val, '/cw_probe/out_picture', '보던 복사본을 지우면 원래 결과로')
+        self.assertEqual(self.g['_apply_unbranch']('m-1'), 'this version no longer exists')
+
+    def test_branch_never_copies_device_operators(self):
+        speaker = self.td.find('/cw_probe/speaker')
+        self.g['_snapshot_paths'].add(speaker.path)
+        self.assertIs(self.g['_apply_branch']({'id': 'm-2', 'ops': [{'path': '/cw_probe/look', 'pars': []}]}), True)
+        self.assertIsNone(self.td.find('/cw_versions/v_m_2/speaker'), '장치 출력은 복사하지 않음(소리가 두 번 나지 않게)')
+
     def test_ack_messages(self):
         self.g['_ack']({'ack': 'a1'}, True)
         self.g['_ack']({'ack': 'a2'}, 'changed in TouchDesigner since ...')

@@ -50,6 +50,10 @@ class Par:
     def __init__(self, owner, name):
         self.owner, self.name, self.label = owner, name, name.capitalize()
         self._val, self._expr, self.isDefault, self.mode = 0, None, True, ParMode('CONSTANT')
+        self.isOP = name in OP_PARS or name in ('dat', 'callbacks')
+
+    def reset(self):  # TD: 기본값으로(이 가짜의 기본값은 0)
+        self._val, self._expr, self.isDefault, self.mode = 0, None, True, ParMode('CONSTANT')
 
     @property
     def val(self):
@@ -132,14 +136,14 @@ class Op:
         self.td, self.OPType, self.name, self._parent = td, typ, name, parent
         self.family = FAMILY.search(typ).group(1) if FAMILY.search(typ) else 'COMP'
         self.path = '/' if parent is None else parent.path.rstrip('/') + '/' + name
-        self._in, self._pars, self.children, self._store = [], {}, {}, {}
+        self._in, self._pars, self._kids, self._store = [], {}, {}, {}
         self.nodeX = self.nodeY = 0
         self.text = ''
         self.alive = True
         self.cooks = 0
         td.ops[self.path] = self
         if parent is not None:
-            parent.children[name] = self
+            parent._kids[name] = self
 
     # ---- 그물 ----
     @property
@@ -160,6 +164,10 @@ class Op:
 
     # ---- 파라미터 ----
     @property
+    def children(self):  # TD: COMP.children = 안의 OP 목록
+        return [c for c in self._kids.values() if c.alive]
+
+    @property
     def par(self):
         return ParNS(self)
 
@@ -176,17 +184,33 @@ class Op:
     def create(self, typ, name):
         typ = typ if isinstance(typ, str) else typ.__name__
         n, k = name, 1
-        while n in self.children and self.children[n].alive:
+        while n in self._kids and self._kids[n].alive:
             k += 1
             n = name + str(k)
         made = Op(self.td, typ, n, self)
         self.td.created.append(made)
         return made
 
+    def copyOPs(self, originals):
+        """TD copyOPs: 이 COMP 안에 같은 이름으로 복사. 복사본끼리의 연결은 유지, 복사하지 않은 것과의 연결은 끊김."""
+        made = {}
+        for o in originals:
+            c = Op(self.td, o.OPType, o.name, self)
+            c.nodeX, c.nodeY, c.text = o.nodeX, o.nodeY, o.text
+            for k, par in o._pars.items():
+                q = Par(c, k)
+                q._val, q._expr, q.isDefault, q.mode = par._val, par._expr, par.isDefault, par.mode
+                c._pars[k] = q
+            made[o.path] = c
+            self.td.created.append(c)
+        for o in originals:
+            made[o.path]._in = [made.get(i.path) if i is not None else None for i in o._in]
+        return [made[o.path] for o in originals]
+
     def destroy(self):
         self.alive = False
         self.td.ops.pop(self.path, None)
-        for c in list(self.children.values()):
+        for c in list(self._kids.values()):
             c.destroy()
 
     # ---- 저장·CHOP·TOP ----
