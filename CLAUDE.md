@@ -2,6 +2,7 @@
 
 # Claude Code 로컬 개발 작업 안내
 
+- **메인 규칙 READ-STAGE-01(사용자 2026-11-06):** 작업 들어가기 전 철학·결정 **전문**을 먼저 읽고 요약은 그다음에 본다. **작업 단계마다** 그 단계 내용의 원문 전문을 한 번 읽는다. 본문: `AGENTS.md` PHILOSOPHY-OPS-01 1절.
 - 철학 정합성: `AGENTS.md` "철학 정합성 운영 규칙"(PHILOSOPHY-OPS-01)을 따른다 — 작업 시작 때 `PROJECT_VISION.md` + Issue #40 1절 + 최신 결정 확인, 설계·구현·검증마다 평가, 같은 세션에서는 바뀐 것만 다시 읽음.
 - 작업 시작: `docs/working/README.md`(문서 지도: 무엇이 어디 정본인지) → `CURRENT_STATE.md` 맨 위 "지금" → `STATUS_REGISTRY.md` → `TASKS.md` → 필요 부분만 참고 문서(`UX_V0_SPEC.md`·`DEV_PROCESS.md` 등). `ROADMAP_UI.md`·`PLAN_20261103.md`는 11-03 기록(동결).
 - 앱은 `app/`. 완료 전 `cd app && npm run check` 및 스크린샷 직접 확인.
