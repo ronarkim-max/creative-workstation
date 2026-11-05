@@ -15,7 +15,7 @@
 
 ## Claude — 지금 (승인 범위)
 - [ ] WIN-BUILD-Q 답이 오면: 손으로 시작하는 Windows 묶기·켜 보기 작업 만들기(`DEV_CHECKS.md` §8)
-- [ ] 시험 빈 곳: Max(`max_receiver.js`) fake-sdk 시험 · TD "여기서부터 다시"(`copyOPs`) 시험 (`DEV_CHECKS.md` §5) · 기록이 결과의 빠르기(바람 따라 변함)를 담는지 확인하는 시험 — 일부러 넣은 결함 M2를 아무 시험도 못 잡음(`DEV_CHECKS.md` §10)
+- [ ] 시험 빈 곳: Max(`max_receiver.js`) fake-sdk 시험 · TD "여기서부터 다시"(`copyOPs`) 시험 (`DEV_CHECKS.md` §5)
 
 ## Claude — 품질 감사(PR #50) 남은 것
 - [ ] Q-08 매체 다리 계약 · Q-13 AI 전문 작업 전체 · Q-15 시간·지연(앱 중계를 빠른 길로) · Q-24 · Q-27 · Q-30
