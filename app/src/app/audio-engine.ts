@@ -23,10 +23,16 @@ export class FmVoice {
   state: AudioState = typeof AudioContext === 'undefined' ? 'unavailable' : 'off'
   error = ''
   volume = 0.2
+  /** 듣기 설정(작품에는 저장하지 않음, DAW의 solo/mute처럼): 이것만 듣기 하나, 잠깐 끄기 여럿. */
+  solo: string | null = null
+  muted = new Set<string>()
+  private ids: readonly string[] = []
+  /** 지금 소리를 내는 소리 노드 ID들(바뀔 때만 새 배열) */
+  getIds = () => this.ids
 
   subscribe = (f: () => void) => { this.listeners.add(f); return () => { this.listeners.delete(f) } }
   getState = () => this.state
-  private emit() { this.listeners.forEach((f) => f()) }
+  private emit() { this.version++; this.listeners.forEach((f) => f()) }
   /** 지금 소리를 내는 목소리 수 */
   get voices(): number { return this.chains.size }
 
@@ -86,13 +92,21 @@ export class FmVoice {
    */
   update(voices: ReadonlyMap<string, FmSettings>) {
     if (this.state !== 'on' || !this.ctx || !this.mix) return
-    const t = this.ctx.currentTime, share = voices.size ? 1 / Math.sqrt(voices.size) : 1
+    const t = this.ctx.currentTime
+    const heard = [...voices.keys()].filter((id) => this.audible(id)), share = heard.length ? 1 / Math.sqrt(heard.length) : 1
+    const ids = [...voices.keys()]
+    if (ids.join('\u0000') !== this.ids.join('\u0000')) {
+      this.ids = ids
+      if (this.solo && !voices.has(this.solo)) this.solo = null
+      for (const m of [...this.muted]) if (!voices.has(m)) this.muted.delete(m)
+      queueMicrotask(() => this.emit())
+    }
     for (const [id, s] of voices) {
       const c = this.chain(id)
       c.carrier.frequency.setTargetAtTime(s.carrier, t, GLIDE)
       c.modulator.frequency.setTargetAtTime(s.modFreq, t, GLIDE)
       c.depth.gain.setTargetAtTime(s.active ? s.depth : 0, t, GLIDE)
-      c.gate.gain.setTargetAtTime(s.active ? share : 0, t, GLIDE)
+      c.gate.gain.setTargetAtTime(s.active && this.audible(id) ? share : 0, t, GLIDE)
     }
     for (const [id, c] of this.chains) {
       if (voices.has(id)) continue
@@ -101,6 +115,14 @@ export class FmVoice {
       setTimeout(() => { try { c.carrier.stop(); c.modulator.stop(); c.gate.disconnect() } catch { /* 이미 멈춤 */ } }, 200)
     }
   }
+
+  /** 이 목소리가 지금 들리는 설정인가(이것만 듣기·잠깐 끄기 반영) */
+  audible(id: string): boolean { return this.solo ? this.solo === id : !this.muted.has(id) }
+  setSolo(id: string | null) { this.solo = this.solo === id ? null : id; this.emit() }
+  toggleMute(id: string) { if (this.muted.has(id)) this.muted.delete(id); else this.muted.add(id); this.emit() }
+  private version = 0
+  /** 화면 갱신용: 듣기 설정이 바뀔 때마다 바뀜 */
+  getVersion = () => this.version
 
   /** 지금 실제로 나가는 소리의 세기(RMS, 0..1). 꺼져 있으면 0. */
   level(): number {

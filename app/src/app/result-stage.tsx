@@ -142,7 +142,7 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
         if (meter) {
           meter.hidden = !pluggedFm && !sounding
           if (pluggedFm || sounding) {
-            const head = [...voices.entries()][0], node = head ? proj.composition.nodes[head[0]] : undefined, rms = v ? v.level() : 0
+            const head = [...voices.entries()].find(([id]) => !v || v.audible(id)) ?? [...voices.entries()][0], node = head ? proj.composition.nodes[head[0]] : undefined, rms = v ? v.level() : 0
             const fmPlug = pluggedFm ? plugFactor(proj, pluggedFm, clock.current) : 1
             const index = proj.composition.nodes[pluggedFm ?? 'node-audio-fm']?.params.find((x) => x.id === 'index')?.base ?? 0
             meter.dataset.factor = fmPlug.toFixed(3)
@@ -151,6 +151,7 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
             meter.dataset.audioVoice = head?.[0] ?? ''
             meter.dataset.audioIndex = head ? head[1].index.toFixed(3) : ''
             meter.dataset.audioLevel = rms.toFixed(4)
+            meter.dataset.audioHeard = v ? [...voices.keys()].filter((id) => v.audible(id)).join(',') : ''
             meter.textContent = sounding
               ? (head ? `실제 소리 · ${node?.label ?? head[0]} · Carrier ${head[1].carrier.toFixed(0)}Hz · 변조 지수 ${head[1].index.toFixed(2)}${voices.size > 1 ? ` 외 ${voices.size - 1}개` : ''}${over ? ` (${over}개는 목소리 상한 넘어 안 냄)` : ''} · 세기 ${(rms * 100).toFixed(1)}` : '소리 켜짐 · 조용함: 결과(Result)의 소리 입력에 이어진 FM 소리 노드가 없어요')
               : `소리 FM 세기 ${(index * fmPlug).toFixed(2)} (기본 ${index.toFixed(2)} × 꽂은 움직임 ${fmPlug.toFixed(2)}) · 소리 켜기로 들어 보기`

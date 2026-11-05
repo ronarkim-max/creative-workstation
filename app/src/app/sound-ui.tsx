@@ -1,14 +1,26 @@
 import { useSyncExternalStore } from 'react'
+import type { Project } from '../model/types.ts'
 import { MAX_VOLUME, type FmVoice } from './audio-engine.ts'
 
 /** 실제 소리 켜기/끄기 + 음량. 처음엔 꺼짐(사람이 켤 때만 소리). 켜면 작품의 소리 노드가 결과에 이어져 있을 때 FM 소리가 난다. */
-export function SoundToggle({ voice }: { voice: FmVoice }) {
+export function SoundToggle({ voice, project }: { voice: FmVoice; project?: Project }) {
   const state = useSyncExternalStore(voice.subscribe, voice.getState)
+  useSyncExternalStore(voice.subscribe, voice.getVersion)
+  const ids = voice.getIds()
   if (state === 'unavailable') return null
   const on = state === 'on'
   return <span className="sound-toggle">
     <button aria-pressed={on} onClick={() => { void (on ? voice.stop() : voice.start()) }} title="작품의 소리 노드(FM)를 실제 소리로 내요 · Web Audio · 처음엔 꺼져 있어요">{on ? '소리 끄기' : '소리 켜기'}</button>
     {on && <input type="range" aria-label="소리 음량" min={0} max={MAX_VOLUME} step={0.01} defaultValue={voice.volume} onChange={(e) => voice.setVolume(Number(e.target.value))} />}
     {state === 'failed' && <small role="alert">소리를 켜지 못했어요: {voice.error}</small>}
+    {on && ids.length > 1 && <span className="sound-voices" role="group" aria-label="지금 나는 소리">
+      {ids.map((id) => { const name = project?.composition.nodes[id]?.label ?? id, heard = voice.audible(id)
+        return <span key={id} className="sound-voice" data-heard={heard || undefined}>
+          <span>{name}</span>
+          <button aria-pressed={voice.solo === id} onClick={() => voice.setSolo(id)} title="이 소리만 들어요(다시 누르면 모두)">이것만</button>
+          <button aria-pressed={voice.muted.has(id)} disabled={!!voice.solo} onClick={() => voice.toggleMute(id)} title="이 소리만 잠깐 꺼요">끄기</button>
+        </span> })}
+      <small className="muted">듣기 설정 · 작품은 안 바뀜</small>
+    </span>}
   </span>
 }

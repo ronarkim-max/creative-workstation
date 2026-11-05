@@ -1690,7 +1690,7 @@ test('버전 나무에 TD 복사본: 우리 버전이 없어도 나무가 열리
   await expect.poll(async () => (await views()).at(-1)).toBe(null)
 })
 
-test('입자·소리에 꽂기: 라이브러리 우클릭으로 입자 빠르기·소리 FM 세기에 움직임을 꽂으면 그 움직임을 따르고(소리는 실제 출력이 없어 숫자로), 실행 취소로 뺀다', async ({ page }) => {
+test('입자·소리에 꽂기: 라이브러리 우클릭으로 입자 빠르기·소리 FM 세기에 움직임을 꽂으면 그 움직임을 따르고(소리 쪽은 꽂은 배율을 숫자로도 보여 줌), 실행 취소로 뺀다', async ({ page }) => {
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' })
   await page.waitForTimeout(2500)
@@ -1934,4 +1934,38 @@ test('실제 소리 재조합: 붙인 장면의 소리 노드를 결과에 더 �
   await page.keyboard.press('Control+z')
   await expect(meter).toHaveAttribute('data-audio-voices', '1')
   await expect(meter).toHaveAttribute('data-audio-voice', 'node-audio-fm')
+})
+
+test('고른 소리만 듣기: 소리가 둘 이상이면 "지금 나는 소리" 목록에서 이것만 듣기·잠깐 끄기(작품은 안 바뀜)', async ({ page }) => {
+  await page.goto('/?start=example')
+  const stage = page.getByRole('region', { name: '결과 전용 화면' }), meter = page.getByTestId('audio-plug-meter')
+  await page.waitForTimeout(1500)
+  await stage.click({ button: 'right', position: { x: 300, y: 300 } })
+  await page.getByRole('menuitem', { name: /잡기/ }).first().click()
+  await stage.focus(); await page.keyboard.press('l')
+  const drawer = page.getByRole('complementary', { name: '라이브러리' })
+  await drawer.locator('.library-item').first().click({ button: 'right' })
+  await page.getByRole('menuitem', { name: /장면 그대로 붙이기/ }).click()
+  await drawer.getByRole('button', { name: '라이브러리 닫기' }).click()
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByText('연결 편집 · 키보드 대안').click()
+  await page.getByLabel('출력 포트').selectOption({ label: 'Audio FM (Mock) · 붙임 · Audio' })
+  await page.getByLabel('입력 포트').selectOption({ label: 'Result · Audio' })
+  await page.getByRole('button', { name: '연결', exact: true }).click()
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await stage.hover(); await page.getByRole('button', { name: '소리 켜기' }).click()
+  const list = page.getByRole('group', { name: '지금 나는 소리' })
+  await expect(list.locator('.sound-voice')).toHaveCount(2)
+  const pasted = list.locator('.sound-voice', { hasText: '붙임' })
+  const pastedId = await meter.getAttribute('data-audio-heard').then((h) => h!.split(',').find((x) => x !== 'node-audio-fm')!)
+  await pasted.getByRole('button', { name: '이것만' }).click()
+  await expect(meter).toHaveAttribute('data-audio-heard', pastedId)
+  await expect.poll(async () => Number(await meter.getAttribute('data-audio-level')), { timeout: 5000 }).toBeGreaterThan(0.001)
+  await page.screenshot({ path: 'test-results/sound-solo.png' })
+  await pasted.getByRole('button', { name: '이것만' }).click() // 다시 누르면 모두
+  await expect(meter).toHaveAttribute('data-audio-heard', `node-audio-fm,${pastedId}`)
+  await list.locator('.sound-voice', { hasNotText: '붙임' }).getByRole('button', { name: '끄기' }).click()
+  await expect(meter).toHaveAttribute('data-audio-heard', pastedId)
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await expect(page.getByRole('button', { name: '실행 취소' })).toHaveAttribute('title', /연결 변경/) // 듣기 설정은 작품 기록이 아님
 })
