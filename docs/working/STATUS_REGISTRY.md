@@ -41,6 +41,7 @@
 | LINKS-DOC | 외부 잇기·합성을 `Project.links`(전용 Op 5개)로 | UCR-DESIGN-01(공통 실행 계약, 감사 Q-07) 승인 뒤 | `DECISIONS_CURRENT.md` |
 | 똑같이↔새롭게 뜻 | 최근 값을 새 순서로 다시 엮기 | 사용자 피드백 | `loop-b` 0dc571e |
 | Q-18 거부 목록 | 위험한 식 모양 거절(완전 격리 아님) | 근본 격리 설계 | `loop-c` bdf0fe3 |
+| 조절 노드 뜻(control-graph) | Mapper = 입력 × clamp(Amount+Offset) × (1−0.5×Smoothing), Delay 1틱 = 1/30초 | 실제 DSP 노드 설계 때 | `app/src/loop/control-graph.ts` |
 | 자동 저장 범위 | 한 컴퓨터·한 창, 버전 나무는 저장 안 함 | 사용자 피드백 | `app/src/app/recovery.ts` |
 
 ## 품질 감사(PR #50) 항목 진행
@@ -59,6 +60,7 @@
 | Q-29 상한 문서 | `LIMITS.md` + 태그 줄이면 알림·이름 칸 길이 | e2e-fake | 18ee86c · 341e019 |
 | UCR-DESIGN-01 1단계(읽기 통합 `plan`·CLI) | 구현 · 2단계 UCR-FORMAT-Q 대기 | unit | 341e019 |
 | UCR-SLICE-01 (실제 소리 + TD 신호가 같은 구조) | 구현 | e2e-fake + fake-sdk | c7048b6 |
+| Q-06 실제 소리 조절을 연결대로(control-graph) | 구현 | unit | (다음 커밋) |
 | Q-10 조각 담긴 것·안 담긴 것 표시(근본 Closure는 남음) | 구현 | unit + e2e-fake | e7cea2b |
 | Q-14 CLI(`tools/cw.ts` check·plan·apply, 원본 안 덮음) | 구현 | unit | 341e019 |
 | 그 밖(Q-07~Q-16, Q-20, Q-21, Q-23~Q-27, Q-30) | NOT STARTED 또는 설계·실제 앱 필요 | — | — |

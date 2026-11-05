@@ -136,7 +136,7 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
         // 소리: 꽂은 움직임 배율 + 실제 소리(켜져 있을 때). 결과의 소리 입력에 이어진 FM 노드마다 한 목소리(붙이거나 복제한 것도).
         // 실제로 나가는 세기는 소리 엔진의 분석기로 잰다.
         const meter = audioMeter.current, v = live.current.voice
-        const { voices, over } = fmVoices(proj, wind, (id) => plugFactor(proj, id, clock.current))
+        const { voices, over } = fmVoices(proj, clock.current, (id) => plugFactor(proj, id, clock.current))
         v?.update(voices, clock.current)
         const sounding = v?.state === 'on'
         const pluggedIds = new Set(listPlugs(proj).map((x) => x.targetId)), pluggedFm = [...voices.keys()].find((id) => pluggedIds.has(id)) ?? (pluggedIds.has('node-audio-fm') ? 'node-audio-fm' : undefined)

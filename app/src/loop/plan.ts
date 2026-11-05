@@ -12,6 +12,7 @@
 import type { Project } from '../model/types.ts'
 import { linksOf } from '../model/links.ts'
 import { isFmNode, MAX_VOICES } from './fm.ts'
+import { traceControl } from './control-graph.ts'
 
 export type Executor = 'result' | 'web-audio' | 'mock-visual' | 'td' | 'blender'
 /** 'graph' = 작품 연결 · 'app-relay' = 앱이 값을 받아 보냄(잇기) · 'td-input' = Blender 화면이 TD 안 우리 단계로 */
@@ -46,17 +47,19 @@ export function plan(project: Project): Plan {
     if (!x.executors.includes(executor)) { x.executors.push(executor); x.why.push(why) }
     exec.set(id, x)
   }
-  const runs = (id: string, executor: Executor) => !!exec.get(id)?.executors.includes(executor)
 
   for (const id of nodeOrder) if (nodes[id]?.kind === 'output') set(id, 'result', '결과(Result) 출력')
-  // 실제 소리: 결과의 소리 입력에 바로 이어진 FM 노드(작품 순서, 최대 MAX_VOICES) + 그 조절(mod) 입력의 Mapper — fmVoices와 같은 규칙
+  // 실제 소리: 결과의 소리 입력에 바로 이어진 FM 노드(작품 순서, 최대 MAX_VOICES) — fmVoices와 같은 규칙
   const audioIn = (e: (typeof edges)[string]) => { const t = nodes[e.target.nodeId]; return t?.kind === 'output' && t.ports.some((p) => p.id === e.target.portId && p.domain === 'audio') }
   const voiced = nodeOrder.filter((id) => isFmNode(nodes[id]) && edgeOrder.some((eid) => { const e = edges[eid]; return !!e && e.source.nodeId === id && audioIn(e) }))
   const overVoice = new Set(voiced.slice(MAX_VOICES))
   voiced.slice(0, MAX_VOICES).forEach((id) => set(id, 'web-audio', '결과의 소리 입력에 이어짐 → 실제 소리(Web Audio)'))
-  for (const eid of edgeOrder) {
-    const e = edges[eid]
-    if (e && e.target.portId === 'mod' && runs(e.target.nodeId, 'web-audio') && nodes[e.source.nodeId]?.kind === 'mapper') set(e.source.nodeId, 'web-audio', '실제 소리의 조절 입력')
+  // 실제 소리의 조절(mod) 입력 위쪽: 연결대로 계산되는 것(control-graph.ts와 같은 규칙), 계산 못 하는 것은 이유
+  const cannot = new Map<string, string>()
+  for (const id of voiced.slice(0, MAX_VOICES)) {
+    const tr = traceControl(project, id, 'mod')
+    for (const n of tr.nodes) if (!tr.unsupported.has(n)) set(n, 'web-audio', '실제 소리 조절 입력의 위쪽(연결대로 계산)')
+    for (const [n, why] of tr.unsupported) cannot.set(n, `실제 소리 조절 입력에 이어져 있지만 ${why}`)
   }
   for (const id of MOCK_FIXED_NODES) if (nodes[id]) set(id, 'mock-visual', 'MOCK 그림이 이 노드 이름으로 값을 읽음(연결과 상관없음)')
   for (const id of nodeOrder) {
@@ -70,7 +73,7 @@ export function plan(project: Project): Plan {
   }
 
   const out: PlanNode[] = nodeOrder.filter((id) => nodes[id]).map((id) => {
-    const x = exec.get(id) ?? { executors: [], why: [overVoice.has(id) ? `목소리 상한 ${MAX_VOICES}개를 넘어 소리 안 냄(결과에 아직 반영 안 됨)` : '결과가 이 노드를 읽지 않음(결과에 아직 반영 안 됨)'] }
+    const x = exec.get(id) ?? { executors: [], why: [overVoice.has(id) ? `목소리 상한 ${MAX_VOICES}개를 넘어 소리 안 냄(결과에 아직 반영 안 됨)` : cannot.get(id) ?? '결과가 이 노드를 읽지 않음(결과에 아직 반영 안 됨)'] }
     return { id, label: nodes[id]!.label, origin: 'graph' as const, ...x }
   })
   const planEdges: PlanEdge[] = edgeOrder.filter((id) => edges[id]).map((id) => ({ from: edges[id]!.source.nodeId, to: edges[id]!.target.nodeId, kind: 'graph' as const, on: true, ref: id }))

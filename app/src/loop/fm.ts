@@ -6,11 +6,12 @@
  *    반송파 fc, 변조파 fm = fc × 비율, 변조 깊이(Hz) = I × fm. I(변조 지수)가 클수록 옆띠(sideband)가 많아져 소리가 밝아진다.
  *  - 실행은 브라우저 표준 Web Audio API(OscillatorNode·GainNode, AudioParam.setTargetAtTime) — 설치·비용 없음.
  * 우리 쪽 결정(ASSUMPTION): 변조파 비율은 노드에 값이 없으면 1(정수 비율 = 화음 같은 옆띠). 실시간 변조 지수 =
- * FM Index × 조절 입력(Mapper 값 × 바람, 입자를 움직이는 것과 같은 신호) × 꽂은 움직임 배율. 노드에 'ratio' 값이 생기면 그것을 쓴다.
+ * FM Index × 조절 입력(연결대로 계산: 센서 바람 → Mapper·Delay …, control-graph.ts) × 꽂은 움직임 배율. 노드에 'ratio' 값이 생기면 그것을 쓴다.
  *
  * 결과↔구조: 소리 노드가 결과(output) 노드의 소리 입력에 실제로 이어져 있을 때만 소리를 낸다(구조에 없는 소리를 지어내지 않음).
  */
 import type { Project } from '../model/types.ts'
+import { controlAt } from './control-graph.ts'
 
 export const FM_NODE = 'node-audio-fm'
 export const MAX_INDEX = 20
@@ -69,28 +70,19 @@ export const MAX_VOICES = 8
 export const isFmNode = (n: { kind: string; params: { id: string }[] } | undefined) =>
   !!n && n.kind === 'audio' && n.params.some((x) => x.id === 'carrier') && n.params.some((x) => x.id === 'index')
 
-/** 이 소리 노드의 조절(mod) 입력에 이어진 Mapper의 조절 값(deriveMock과 같은 식). 이어진 것이 없으면 0(순수한 반송파). */
-export function controlFor(p: Project, nodeId: string): number {
-  const { nodes, edges, edgeOrder } = p.composition
-  for (const id of edgeOrder) {
-    const e = edges[id]
-    if (!e || e.target.nodeId !== nodeId || e.target.portId !== 'mod') continue
-    const src = nodes[e.source.nodeId]
-    if (src?.kind !== 'mapper') continue
-    const v = (k: string, f: number) => { const x = src.params.find((q) => q.id === k)?.base; return typeof x === 'number' && Number.isFinite(x) ? x : f }
-    return clamp(v('amount', 0) + v('offset', 0), 0, 1) * (1 - 0.5 * clamp(v('smoothing', 0), 0, 1))
-  }
-  return 0
-}
-
 /** 소리 노드 하나의 설정(노드 ID를 받음). */
-export function fmSettingsFor(p: Project, nodeId: string, control: number, wind: number, plug: number): FmSettings {
+/**
+ * 소리 노드 하나의 설정.
+ * @param mod 조절(mod) 입력으로 들어오는 값(control-graph의 controlAt: 연결대로 바람·Mapper·Delay를 거친 것, 0..2로 자름)
+ * @param plug 이 노드에 꽂은 움직임 배율(없으면 1)
+ */
+export function fmSettingsFor(p: Project, nodeId: string, mod: number, plug: number): FmSettings {
   const carrier = clamp(num(p, nodeId, 'carrier', 220), 20, 2000)
   const ratio = clamp(num(p, nodeId, 'ratio', 1), 0.01, 16)
   const modFreq = carrier * ratio
   const base = clamp(num(p, nodeId, 'index', 2.5), 0, 10)
-  const mod = clamp(control, 0, 1) * clamp(Number.isFinite(wind) ? wind : 0, 0, 2)
-  const index = clamp(base * mod * clamp(Number.isFinite(plug) ? plug : 1, 0, 16), 0, MAX_INDEX)
+  const m = clamp(Number.isFinite(mod) ? mod : 0, 0, 2)
+  const index = clamp(base * m * clamp(Number.isFinite(plug) ? plug : 1, 0, 16), 0, MAX_INDEX)
   return { active: true, carrier, ratio, modFreq, index, depth: Math.min(MAX_DEPTH_HZ, index * modFreq) }
 }
 
@@ -98,7 +90,8 @@ export function fmSettingsFor(p: Project, nodeId: string, control: number, wind:
  * 작품에서 실제로 소리를 내는 FM 노드들(결과의 소리 입력에 바로 이어진 것, 최대 MAX_VOICES, 작품 순서대로).
  * 붙이거나 복제한 소리 노드도 결과에 이으면 소리가 난다. 넘치는 것은 이유와 함께 센다.
  */
-export function fmVoices(p: Project, wind: number, plugFor: (nodeId: string) => number): { voices: Map<string, FmSettings>; over: number } {
+/** @param t 결과 시계(초) — 조절 신호를 연결대로 그 시각에서 계산 */
+export function fmVoices(p: Project, t: number, plugFor: (nodeId: string) => number): { voices: Map<string, FmSettings>; over: number } {
   const { nodes, edges, nodeOrder } = p.composition
   const reaching = new Set(Object.values(edges).filter((e) => {
     const t = nodes[e.target.nodeId]
@@ -106,6 +99,6 @@ export function fmVoices(p: Project, wind: number, plugFor: (nodeId: string) => 
   }).map((e) => e.source.nodeId))
   const ids = nodeOrder.filter((id) => reaching.has(id) && isFmNode(nodes[id]))
   const voices = new Map<string, FmSettings>()
-  for (const id of ids.slice(0, MAX_VOICES)) voices.set(id, fmSettingsFor(p, id, controlFor(p, id), wind, plugFor(id)))
+  for (const id of ids.slice(0, MAX_VOICES)) voices.set(id, fmSettingsFor(p, id, controlAt(p, id, 'mod', t), plugFor(id)))
   return { voices, over: Math.max(0, ids.length - MAX_VOICES) }
 }
