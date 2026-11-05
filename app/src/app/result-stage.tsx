@@ -190,8 +190,9 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
           el.dataset.slowFrames = f ? String(f.slow) : ''
           if (note) {
             const slow = !!f && f.n >= 60 && (f.p95 > SLOW_MS || f.slow >= 10)
-            note.hidden = !slow
-            if (slow && f) note.textContent = `결과 계산이 느려요 · 최근 ${f.n}바퀴 중 ${SLOW_MS}ms 넘은 바퀴 ${f.slow}개 · p95 ${f.p95.toFixed(0)}ms — 소리 조절·TD로 보내는 값도 그만큼 늦게 바뀌어요`
+            // 글(알림)은 느려질 때 한 번만 바꾸고, 숫자는 title에만 — 화면 읽기 프로그램이 1초마다 읽지 않게(Q-21)
+            if (note.hidden === slow) { note.hidden = !slow; if (slow) note.textContent = '결과 계산이 느려요 — 소리 조절·TD로 보내는 값도 그만큼 늦게 바뀌어요' }
+            if (slow && f) note.title = `최근 ${f.n}바퀴 중 ${SLOW_MS}ms 넘은 바퀴 ${f.slow}개 · p95 ${f.p95.toFixed(0)}ms`
           }
         }
       }
@@ -202,7 +203,7 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
     return () => { cancelAnimationFrame(raf); observer.disconnect() }
   }, [active, outputs])
   return <section className="result-stage" aria-label={label} tabIndex={0} data-view-canvas="true" data-manual-topic="결과" onContextMenu={onContextMenu} onDragOver={onDragOver} onDrop={onDrop ? (e) => onDrop(e, dropTarget(e)) : undefined} onDragLeave={onDragLeave}>
-    <div className="stage-picture"><canvas ref={canvas} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { drag.current = null }} data-blank={blank ? 'true' : undefined} data-selected={selection ? `${sel.particles.length}/${sel.shapes.length}` : undefined} className={onPick && !blank && !external ? 'pickable' : undefined} data-external={external ? 'true' : undefined} data-testid="clean-result-canvas" data-speed={mock.speed.toFixed(3)} data-count={mock.count} aria-label="시각 결과 미리보기" role="img" /><div ref={audioMeter as React.RefObject<HTMLDivElement>} className="audio-plug-meter" data-testid="audio-plug-meter" role="status" hidden /><div ref={perfNote} className="stage-perf" data-testid="stage-perf" role="status" hidden />{!blank && !external && <small>MOCK 시각 미리보기 · 바람 신호 MOCK · 소리는 "소리 켜기"로 실제 출력(Web Audio FM)</small>}{children}</div>
+    <div className="stage-picture"><canvas ref={canvas} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { drag.current = null }} data-blank={blank ? 'true' : undefined} data-selected={selection ? `${sel.particles.length}/${sel.shapes.length}` : undefined} className={onPick && !blank && !external ? 'pickable' : undefined} data-external={external ? 'true' : undefined} data-testid="clean-result-canvas" data-speed={mock.speed.toFixed(3)} data-count={mock.count} aria-label="시각 결과 미리보기" role="img" /><div ref={audioMeter as React.RefObject<HTMLDivElement>} className="audio-plug-meter" data-testid="audio-plug-meter" role="status" aria-live="off" hidden /><div ref={perfNote} className="stage-perf" data-testid="stage-perf" role="status" hidden />{!blank && !external && <small>MOCK 시각 미리보기 · 바람 신호 MOCK · 소리는 "소리 켜기"로 실제 출력(Web Audio FM)</small>}{children}</div>
   </section>
 }
 

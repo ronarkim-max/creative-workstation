@@ -20,7 +20,7 @@ export function MotionStreamControl({ streamer }: { streamer: MotionStreamer }) 
   return <div className={`stream-control ${status.state}`}>
     <button aria-pressed={on} disabled={!streamer.available} title="꽂은 움직임(첫 3D 물체의 속도 배율)을 같은 PC의 TouchDesigner로 계속 보내요 · OSC /cw/motion · 127.0.0.1:7401"
       onClick={() => (on ? streamer.stop() : streamer.start())}>{on ? 'TouchDesigner로 보내기 멈추기' : 'TouchDesigner로 계속 보내기'}</button>
-    <small role="status" aria-label="내보내기 상태">{describe(status)}</small>
+    <small role="status" aria-live="off" aria-label="내보내기 상태">{describe(status)}</small>
     {streamer.multi && <ChannelPicker streamer={streamer} />}
   </div>
 }

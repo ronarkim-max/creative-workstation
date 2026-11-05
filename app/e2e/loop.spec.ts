@@ -2157,5 +2157,7 @@ test('Q-23 결과 계산이 느리면 보인다: 평소엔 숨김, 바퀴마다 
   await page.evaluate(() => { const raf = (globalThis as unknown as { requestAnimationFrame: (f: () => void) => number }).requestAnimationFrame; const spin = () => { const t = performance.now(); while (performance.now() - t < 70) { /* 일부러 막음 */ } raf(spin) }; raf(spin) })
   await expect(note).toBeVisible({ timeout: 20000 })
   await expect(note).toContainText('결과 계산이 느려요')
+  await expect(note).toHaveAttribute('title', /p95 \d+ms/) // 숫자는 title에만(화면 읽기 프로그램이 1초마다 읽지 않게)
+  await expect(page.getByTestId('audio-plug-meter')).toHaveAttribute('aria-live', 'off')
   expect(Number(await canvas.getAttribute('data-frame-p95'))).toBeGreaterThan(50)
 })

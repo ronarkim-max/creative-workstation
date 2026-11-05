@@ -133,7 +133,9 @@ export function ExternalPictureLayer({ which, layer, onShowing }: { which: Pictu
   return <>
     <canvas ref={canvas} className="td-picture" hidden={!(showing && front)} data-testid={`${which}-picture`} data-fps={fps} data-dropped={load.dropped} data-latency-p95={load.p95 === null ? '' : load.p95.toFixed(1)} data-blend={layer.blend} role="img" aria-label={`${name} 실제 화면`}
       style={{ zIndex: layer.z, mixBlendMode: layer.blend as CSSProperties['mixBlendMode'], opacity: layer.opacity, background: layer.clearEdges ? 'transparent' : undefined }} />
-    {!quiet && <small className={`td-picture-status ext-${which}`} role="status" aria-label={`${name} 화면 상태`} data-status={status}>
+    {/* Q-21: 숫자(초당 장수)는 4번/초 바뀌므로 읽어 주지 않고(aria-live off), 상태가 바뀔 때만 따로 알린다 */}
+    <span className="sr-only" role="status">{status === 'showing' ? `${name} 실제 화면 보이는 중` : status === 'failed' ? `${name} 화면을 받을 수 없어요` : ''}</span>
+    {!quiet && <small className={`td-picture-status ext-${which}`} role="status" aria-live="off" aria-label={`${name} 화면 상태`} data-status={status}>
       {status === 'showing' && `${name} 실제 화면${stage} · 초당 ${fps}장${load.dropped ? ` · 풀기가 늦어 버림 초당 ${load.dropped}장` : ''}${load.bad ? ` · 깨진 장 ${load.bad}` : ''}${load.p95 !== null && load.p95 > 50 ? ` · 앱 안 지연 ${Math.round(load.p95)}ms` : ''}${front ? '' : ' · 뒤에 있음'}`}
       {status === 'waiting' && `${name} 화면 기다리는 중(127.0.0.1:${source.port}) · 지금 보이는 건 임시 MOCK`}
       {status === 'starting' && `${name} 화면 받기 준비 중…`}
