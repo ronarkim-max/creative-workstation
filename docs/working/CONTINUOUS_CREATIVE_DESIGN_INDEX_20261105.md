@@ -1,5 +1,9 @@
 # 연속 창작 설계 인덱스 — 도미노 연구 기록
 
+> **문서 유형: SUMMARY / INDEX.** 이 인덱스는 각 주제의 전문을 대체하지 않는다. [문서 저장 유형 및 읽기 규칙](DOCUMENT_STORAGE_TYPES_20261106.md)을 먼저 참고.
+>
+> **별도 전문과 요약:** 표의 '상세 설계 전문'은 이유·작동 원리·반례·기술 증거를 보존하고, '별도 요약본'은 빠른 파악용. 상세 문서는 대화 축어록이 아님.
+
 > **상태:** 사용자 승인된 자율 연속 기획 워크플로, 아래 창작 기능의 개별 상세 설계는 PROVISIONAL-AI-DESIGN이며 미구현/미검증.
 >
 > **운영 헌장:** [이유·의도 보존·철학 감사·자율 진행·권한 경계](CONTINUOUS_CREATIVE_DESIGN_CHARTER_20261105.md).
@@ -12,13 +16,13 @@
 
 ## 현재까지 기록된 도미노
 
-| 순서 | 문서 | 이번 설계에서 해결하려는 창작의 문제 | 필연적인 다음 문제 | 상태 |
+| 순서 | 상세 설계 전문 · FULL_DESIGN | 별도 요약본 · SUMMARY | 도미노 인과관계 | 상태 |
 |---|---|---|---|---|
-| 001 | [언어·제스처·포착·생성 구조의 참조 연결](DOMINO_001_MULTIMODAL_INTENT_GROUNDING_20261105.md) | “이거를 이렇게”를 실제 대상·시간·revision·의도에 정확히 연결 | 이렇게 수행된 행동을 재사용할 수 있는가? | PROVISIONAL-AI-DESIGN |
-| 002 | [시연과 행동에서 개인용 도구로](DOMINO_002_DEMONSTRATION_TO_TOOL_20261105.md) | 사용자의 실제 시연/반복 행동을 의미·조건을 유지한 편집 가능 도구로 전환 | 다른 작품·매체로 옮겨도 같은 창작 개념인가? | PROVISIONAL-AI-DESIGN |
-| 003 | [창작 개념과 생성 규칙의 매체 간 이식](DOMINO_003_CROSS_MEDIA_SEMANTIC_TRANSFER_20261105.md) | 신호/관계/알고리즘/사용자 의미를 구분해 새로운 매체에 적용 | 이식된 결과의 원인·차이를 어떻게 비교할까? | PROVISIONAL-AI-DESIGN |
-| 004 | [반사실적 창작 실험과 실제 원인·분기 비교](DOMINO_004_COUNTERFACTUAL_CREATIVE_INTERACTION_20261106.md) | 실행 조건과 관계를 바꿨을 때 다른 세계가 어떻게 발생하는지 원본과 비교 | 결과를 출발점으로 서로 다른 원리를 새로 만들 수 있나? | PROVISIONAL-AI-DESIGN |
-| 005 | [결과에서 새로운 생성 원리를 역으로 발명](DOMINO_005_INVERSE_CREATIVE_DESIGN_20261106.md) | 같은/유사 현상에 도달하는 복수 알고리즘·관계·상태 구조를 발명·검증·해체 | 원리 후보의 변화 가능성 전체를 어떻게 창작자가 조작할까? | PROVISIONAL-AI-DESIGN |
+| 001 | [언어·제스처 참조 연결](DOMINO_001_MULTIMODAL_INTENT_GROUNDING_20261105.md) | [001 요약](summaries/DOMINO_001_SUMMARY.md) | 실제 대상·시간·구조를 알아야 시연을 도구화할 수 있음 | PROVISIONAL-AI-DESIGN |
+| 002 | [시연→개인 창작 도구](DOMINO_002_DEMONSTRATION_TO_TOOL_20261105.md) | [002 요약](summaries/DOMINO_002_SUMMARY.md) | 도구화된 관계를 다른 매체로 가져가려면 무엇을 보존할지 정의해야 함 | PROVISIONAL-AI-DESIGN |
+| 003 | [창작 개념 매체 간 이식](DOMINO_003_CROSS_MEDIA_SEMANTIC_TRANSFER_20261105.md) | [003 요약](summaries/DOMINO_003_SUMMARY.md) | 이식된 생성 관계의 인과와 변형 결과를 비교해야 함 | PROVISIONAL-AI-DESIGN |
+| 004 | [반사실적 창작 실험](DOMINO_004_COUNTERFACTUAL_CREATIVE_INTERACTION_20261106.md) | [004 요약](summaries/DOMINO_004_SUMMARY.md) | 원인을 바꿔 결과를 얻었다면 결과로부터 다른 원리를 발명할 수 있음 | PROVISIONAL-AI-DESIGN |
+| 005 | [새로운 생성 원리 역발명](DOMINO_005_INVERSE_CREATIVE_DESIGN_20261106.md) | [005 요약](summaries/DOMINO_005_SUMMARY.md) | 여러 원리가 만드는 가능성 자체를 탐색·조합하는 작업 방식이 필요함 | PROVISIONAL-AI-DESIGN |
 
 ### 다음 설계 프런티어
 
@@ -39,10 +43,10 @@
 
 ## 실행 인계
 
-1. Index를 읽고 기존 DOMINO 마지막 번호/마지막 주제/상태 및 다른 Draft PR 변화 확인.
-2. 다음 설계의 실제 창작 문제를 분석하고, 공식 기술/논문 선례를 비교한 뒤 하나의 상세 Markdown으로 기록한다.
+1. Index(SUMMARY)를 읽고 기존 DOMINO 마지막 번호/마지막 주제/상태 및 다른 Draft PR 변화 확인. 해당 주제의 상세 의도·기술 판단에는 반드시 FULL_DESIGN 참조.
+2. 다음 설계의 실제 창작 문제를 분석하고, 공식 기술/논문 선례를 비교한 뒤 상세 전문(FULL_DESIGN) Markdown을 먼저 기록하고, 링크된 별도의 간단한 SUMMARY Markdown을 작성한다.
 3. 사용자 원문을 만들어내지 않는다. '사용자가 승인한 원칙'과 'AI 자율 초안'을 구분하고 이유·배제한 오해·반론·테스트 방안을 남긴다.
-4. 새 DOMINO 문서를 커밋하고 이 표·프런티어를 업데이트한다. 여러 실행 중 파일 충돌이 있으면 최신 상태와 중복 여부를 재확인한다.
+4. 새 DOMINO 상세 문서와 1:1 요약본을 커밋하고 이 표의 **전문/요약 각각의 링크**·프런티어를 업데이트한다. 여러 실행 중 파일 충돌이 있으면 최신 상태와 중복 여부를 재확인한다.
 5. GitHub 접근/성공이 없으면 저장했다고 말하지 않는다. 사용자 원본 작품·실제 제품 구현·사용량 유료 과금·main 병합은 진행하지 않는다.
 6. 새 주제의 권한이 미승인이라면 그 부분만 PENDING-USER로 남기고 별개의 안전한 설계를 이어간다.
 
