@@ -241,5 +241,78 @@ class Picture(unittest.TestCase):
         self.assertEqual(view.val, '/cw_probe/out_picture')
 
 
+
+def picture(width, height, mark=0):
+    """Q-08 그림 몸통: uint16 폭·높이 + RGBA 줄(아래 줄부터). 줄 r의 점 = (r%256, r//256, mark, 255)."""
+    rows = b''.join(bytes((r % 256, r // 256, mark, 255)) * width for r in range(height))
+    return struct.pack('>HH', width, height) + rows
+
+
+class FakeScriptOp:
+    """from_blender Script TOP의 onCook이 쓰는 것만(fetch·copyNumpyArray)."""
+
+    def __init__(self, frame):
+        self.frame, self.copied = frame, []
+
+    def fetch(self, key, default=None, search=True):
+        return self.frame if key == 'cw_frame' else default
+
+    def copyNumpyArray(self, array):
+        self.copied.append(array)
+
+
+class BlenderPicture(unittest.TestCase):
+    """Q-08 매체 다리 계약(Blender → TD 그림)의 TD 쪽. 계약: docs/working/LIMITS.md "매체 다리 계약"."""
+
+    def setUp(self):
+        self.td = build()
+        self.g = self.td.run_dat('/cw_probe/send_picture')
+        self.target = self.td.find('/cw_probe/from_blender')
+
+    def test_valid_picture_reaches_from_blender_and_cooks_with_rows_in_order(self):
+        import numpy
+        self.g['_apply_blender_picture'](picture(480, 270))
+        width, height, rgba = self.target.fetch('cw_frame')
+        self.assertEqual((width, height, len(rgba)), (480, 270, 480 * 270 * 4))
+        self.assertEqual(self.target.cooks, 1, '받자마자 한 번 쿡')
+        # Script TOP 콜백을 진짜 numpy로 실행(TD 자체는 아님): 모양 (높이, 폭, 4) uint8, 줄 순서 그대로(FLIP_ROWS=False)
+        cb = self.td.run_dat('/cw_probe/from_blender_callbacks')
+        self.assertIs(cb['FLIP_ROWS'], False)
+        op_ = FakeScriptOp((width, height, rgba))
+        cb['onCook'](op_)
+        (array,) = op_.copied
+        self.assertEqual((array.shape, array.dtype, array.flags['C_CONTIGUOUS']), ((270, 480, 4), numpy.uint8, True))
+        self.assertEqual(list(array[0, 0]), [0, 0, 0, 255])
+        self.assertEqual(list(array[269, 479]), [269 % 256, 1, 0, 255])
+        cb['FLIP_ROWS'] = True  # 사용자가 TD에서 뒤집힘을 보면 켜는 스위치가 실제로 뒤집는지
+        cb['onCook'](op_)
+        self.assertEqual(list(op_.copied[1][0, 0]), [269 % 256, 1, 0, 255])
+        cb['onCook'](FakeScriptOp(None))  # 아직 그림이 없으면 아무것도 하지 않음
+
+    def test_wrong_size_or_length_is_dropped_and_keeps_the_last_good_picture(self):
+        good = picture(16, 16, mark=7)
+        self.g['_apply_blender_picture'](good)
+        for bad in (picture(15, 16), picture(16, 1281)[:4] + bytes(16 * 1281 * 4), good[:-1], good + b'\0', struct.pack('>HH', 1281, 16)):
+            self.g['_apply_blender_picture'](bad)
+        self.assertEqual(self.target.fetch('cw_frame')[2], good[4:], '틀린 것은 버리고 마지막 좋은 그림 유지')
+        self.assertEqual(self.target.cooks, 1)
+
+    def test_of_several_waiting_pictures_only_the_newest_is_used(self):
+        import socket
+        app, td_side = socket.socketpair()
+        self.addCleanup(app.close)
+        self.addCleanup(td_side.close)
+        td_side.setblocking(False)
+        self.g['_s'] = td_side
+        for mark in (1, 2, 3):
+            body = picture(32, 18, mark)
+            app.sendall(b'CWB1' + struct.pack('>I', len(body)) + body)
+        self.assertIs(self.g['_read_commands'](), True)
+        self.assertEqual(self.target.fetch('cw_frame')[2][2], 3, '가장 새 그림')
+        self.assertEqual(self.target.cooks, 1, '밀린 그림을 하나씩 쿡하지 않음')
+        too_big = 4 + 1280 * 1280 * 4 + 1
+        app.sendall(b'CWB1' + struct.pack('>I', too_big))
+        self.assertIs(self.g['_read_commands'](), False, '한도 넘는 길이는 연결을 끊음(틀이 깨진 것)')
+
 if __name__ == '__main__':
     unittest.main()

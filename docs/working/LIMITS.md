@@ -35,6 +35,25 @@
 | TD로 보내는 실제 소리 변조 지수 | 0~20 | `desktop/connections.cjs` SIGNAL_CHANNELS · TD LIMITS | 소리 엔진 상한(MAX_INDEX)과 같음 | 데스크톱 거절 · TD 무시 | 소리 상한이 바뀔 때 |
 | 꽂은 움직임 배율 | 16 | `desktop/connections.cjs` MOTION_MAX | TD 값 폭주 방지 | 잘라서 보냄 | 필요 시 |
 
+## 매체 다리 계약 — Blender → 데스크톱 → TD 그림 (Q-08, 2026-11-06)
+지금 실제로 있는 **한 길**(COMBINE-01)의 규약을 한곳에 적었다. 새 엔진·새 틀이 아니라 이미 도는 것을 드러낸 것이다. 범용 다리(소리·센서·이벤트·임의 방향)는 아직 아니다(아래 "아직").
+| 항목 | 지금 규약 | 어디서 지키나 | 시험(등급) |
+|---|---|---|---|
+| 틀 | Blender→데스크톱 `CWR1`, 데스크톱→TD `CWB1` + uint32 길이 + uint16 폭·높이(빅엔디언) + 점들 | `blender_bridge.py` send_frame · `connections.cjs` forwardBlenderToTd · `touchdesigner_setup.py` _read_commands | loopback "Blender→TD" |
+| 점 형식 | RGBA 8비트 4채널, 빈틈 없이(줄 끝 채움 없음). 길이 = 4 + 폭×높이×4가 아니면 버림 | 세 곳 모두 길이 확인 | fake-sdk BlenderPicture · loopback |
+| 크기 | 16..1280 × 16..1280. 폭 480 고정, 높이는 Blender 3D 화면 비율. 화면 크기가 바뀌면 **다음 그림부터** 새 크기 | Blender capture · 데스크톱 FrameParser · TD _apply_blender_picture | loopback(270 → 480 높이) |
+| 줄 방향 | 아래 줄부터(Blender GPU 읽기 그대로). TD도 아래 줄부터라고 **가정**해 그대로 복사(`FLIP_ROWS = False`, ASSUMPTION). 뒤집혀 보이면 TD의 from_blender_callbacks에서 True | `touchdesigner_setup.py` | 우리 쪽 줄 순서 보존만 fake-sdk·loopback. **진짜 방향은 real-app 2.7** |
+| 색 | Blender 3D 화면을 색 관리 켠 채(`draw_view3d` 7번째 인자 True) 그린 표시용 색(보통 sRGB). TD는 받은 8비트 그대로. 선형 색·HDR 아님 | `blender_bridge.py` capture | 미확인 — real-app |
+| 투명(alpha) | Blender가 준 값 그대로 넘김. TD에서는 composite `screen`으로 합치므로 alpha는 합성에 쓰이지 않음 | `touchdesigner_setup.py` combine | 넘김만 시험(255 유지) |
+| 시간 | 그림에 **시각·번호 없음**. "가장 새 것이 이긴다"만 약속. Blender 초당 15장(PICTURE_FPS) | — | 없음(아래 "아직") |
+| 밀림(backpressure) | 세 곳 모두 "가장 새 것만": Blender는 앞 것이 덜 나갔으면 이번 것 안 그림 · 데스크톱은 TD 쪽 소켓에 남은 게 있으면 버리고 `dropped`+1 · TD는 한 번에 여러 장 와 있으면 마지막 것만 쿡 | `ready()` · `sendLatest` · `newest_picture` | fake-sdk(TD 마지막 것만) · loopback(sent 증가) |
+| 버퍼 수명 | 그림마다 새 바이트. TD는 from_blender에 마지막 좋은 그림 하나를 저장(`cw_frame`)해 두고 쿡할 때 복사. 틀린 그림은 저장을 바꾸지 않음 | `_apply_blender_picture` | fake-sdk |
+| 끄기 | 앱의 "Blender → TD" 끄기 = 데스크톱이 넘기지 않음(Blender 화면은 앱에 계속 보임) | `blenderToTd({on})` | loopback |
+| 실패 | 틀린 길이·크기 → 그 그림만 버림(마지막 좋은 그림 유지) · 한도 넘는 길이 선언 → 틀이 깨진 것으로 보고 연결 끊고 다시 기다림 · Blender 쪽 오류 → 그 Blender에서 그림만 끄고 한 번 알림 · 연결 끊김 → Blender가 1초마다 다시 붙음 | 세 곳 | fake-sdk · loopback(다시 연결) |
+| 지연 예산 | 정하지 않음(측정 전). 지연 표시는 TD 화면 기준(p95 50ms)뿐 | — | 없음 — Q-15/Q-23 |
+
+**아직(이 계약이 약속하지 않는 것):** 그림 시각·번호(늦은 그림과 버린 그림을 구분하려면 필요 — 틀을 바꾸는 일이라 Windows 실제 시험 뒤에) · GPU 공유(복사 없음) · 소리·센서·이벤트 다리 · TD→Blender 그림 · 사용자 임의 TD 파일에서 받는 곳 고르기 · 진짜 방향·색 확인(real-app 2.7).
+
 ## 소리 (Web Audio, REAL-AUDIO-01)
 | 상한 | 값 | 위치 | 이유 | 넘으면 |
 |---|---|---|---|---|

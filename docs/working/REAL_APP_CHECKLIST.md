@@ -38,6 +38,8 @@
 | 2.5 | TD → Blender 잇기 만들기 | "Blender 구조에 보임"으로 바뀜(Q-22) | |
 | 2.6 | Blender를 껐다 켜고 스크립트 다시 실행 | 잇기 값이 다시 들어옴 | |
 | 2.7 | Blender 화면 → TD 합성(COMBINE-01) | TD 결과에 Blender 그림이 합쳐져 앱에 보임 | |
+| 2.8 | 2.7에서 TD의 `/cw_probe/from_blender` 보기 | Blender 화면과 **위아래가 같음**(거꾸로면 from_blender_callbacks의 `FLIP_ROWS = True` — 알려 주면 기본값을 바꿈) · 색이 Blender 화면과 비슷함(Q-08) | |
+| 2.9 | Blender 3D 화면 창 크기 바꾸기 | from_blender 그림 비율이 따라 바뀜, TD 멈추지 않음(Q-08) | |
 
 ## 3. 앱만 (TD·Blender 없이도 됨)
 | # | 해 볼 것 | 기대 | 결과 |

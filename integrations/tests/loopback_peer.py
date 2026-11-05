@@ -17,8 +17,16 @@ def td_loop(seconds):
     g = td.run_dat('/cw_probe/send_picture')
     print('peer ready td', flush=True)
     end = time.monotonic() + seconds
+    seen = None
+    target = td.find('/cw_probe/from_blender')
     while time.monotonic() < end:
         g['onFrameEnd'](0)
+        frame = target.fetch('cw_frame', None)
+        if frame is not None and frame is not seen:  # COMBINE-01: Blender 그림이 TD의 from_blender에 들어옴
+            seen = frame
+            width, height, rgba = frame
+            last = (height - 1) * width * 4  # 마지막 줄 첫 점: 줄 순서가 그대로인지(Q-08)
+            print('td: blender frame %dx%d bytes=%d first=%s last=%s' % (width, height, len(rgba), bytes(rgba[:4]).hex(), bytes(rgba[last:last + 4]).hex()), flush=True)
         for line in td.printed:
             print('td:', line, flush=True)
         td.printed.clear()
@@ -33,7 +41,12 @@ def blender_loop(seconds):
     sender.install()
     print('peer ready blender', flush=True)
     end = time.monotonic() + seconds
+    frames = 0
     while time.monotonic() < end:
+        frames += 1
+        if frames == 40:  # 3D 화면 크기를 바꿈(사람이 창을 늘림) — 받는 쪽이 새 크기를 따르는지
+            scene.bpy.context.region.width, scene.bpy.context.region.height = 800, 800
+            print('blender: region 800x800', flush=True)
         scene.handlers[0]()  # Blender가 3D 화면을 그릴 때 부르는 것
         sender.read_commands()
         sender.send_structure(time.monotonic())

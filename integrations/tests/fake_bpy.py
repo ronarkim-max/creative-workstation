@@ -142,7 +142,9 @@ class Scene:
                 self.w, self.h = w, h
 
             def read(self):  # 빠른 길: 버퍼 규약이 있는 바이트(진짜 gpu.types.Buffer인지는 real-app에서)
-                return bytearray(self.w * self.h * 4)
+                # Q-08: 줄마다 다른 값(줄 번호 r → R=r%256, G=r//256, B=0x80, A=0xff) — 받는 쪽까지 줄 순서가 지켜지는지 본다.
+                # Blender GPU 읽기는 아래 줄부터(진짜 Blender에서의 방향은 real-app에서)
+                return bytearray(b''.join(bytes((r % 256, r // 256, 0x80, 0xff)) * self.w for r in range(self.h)))
 
         class OffScreen:
             def __init__(self, w, h):

@@ -49,7 +49,7 @@
 | `unit` / `e2e-fake` | `app/src/**/*.test.ts` · `app/e2e/*.spec.ts` | 앱 계산·화면 흐름(데스크톱 연결은 가짜) | 스크립트·통로 전부 |
 | `fake-sdk` | `integrations/tests/test_touchdesigner.py` · `test_blender.py` (가짜: `fake_td.py` · `fake_bpy.py`) | **진짜 스크립트를 바꾸지 않고** 가짜 TD/bpy 위에서: 만드는 것(`/cw_probe`만, 두 번째 실행 거절), 아는 파라미터만 씀, OSC 받기 범위, 값 고치기 거절 규칙(기대값·식·드라이버·형·범위), 꽂기(우리 폴더에만·위험한 식 거절·되돌리기), 답(ack) 메시지 | 진짜 TD/Blender의 파라미터 이름·모드·식 계산·쿡·GPU·JPEG |
 | `fake-sdk` + `loopback` (Max) | `desktop/max.test.cjs` — 진짜 `max_receiver.js`를 가짜 max-api 위에서, 앱 쪽은 진짜 데스크톱 sendOsc·Max 잇기(UDP 7400·7413) | `/cw/amount` 0..1만 내보냄(범위 밖·다른 주소·큰 것 무시), 읽기 요청에 숫자 상자 값 답(이상한 requestId 무시), `from_max`는 앱 7413으로만·범위 밖은 알림 | 진짜 Max 9 Node for Max·`.maxpat` 연결·숫자 상자 |
-| `loopback` | `desktop/integrations.test.cjs` (상대편 `integrations/tests/loopback_peer.py`) | 위 + **진짜 데스크톱 서버(connections.cjs)·진짜 TCP**: 연결 → 구조·그림 받기 → 값 고치기 기대값 맞음/틀림 → 답 → 다음 구조에 반영, 꽂기·같은 꽂기 거절·되돌리기 | 위와 같음 + 앱 화면(Electron) 없이 |
+| `loopback` | `desktop/integrations.test.cjs` (상대편 `integrations/tests/loopback_peer.py`) | 위 + **진짜 데스크톱 서버(connections.cjs)·진짜 TCP**: 연결 → 구조·그림 받기 → 값 고치기 기대값 맞음/틀림 → 답 → 다음 구조에 반영, 꽂기·같은 꽂기 거절·되돌리기, Blender → 데스크톱 → TD 그림(줄 순서·크기 변경·끄기/켜기·다시 연결, Q-08) | 위와 같음 + 앱 화면(Electron) 없이 |
 | `real-app` | **저장소·CI에 없음** — `REAL_APP_CHECKLIST.md`(사용자 Windows) | 진짜 프로그램 안의 동작 | — |
 
 - 가짜 TD의 엄격함: OP 종류별로 아는 파라미터만 있고 모르는 이름은 TD처럼 오류(`fake_td.KNOWN`, Derivative 문서 기준). 진짜 TD와 다르면 **가짜를 고친다**(시험을 느슨하게 하지 않음).

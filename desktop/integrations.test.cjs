@@ -98,3 +98,44 @@ test('loopback Blender: 구조·그림이 오고, 값 고치기 기대값이 Ble
   assert.equal(driven.status, 'rejected', '드라이버가 정하는 값은 안 고친다');
   await until('고친 값이 다음 구조에 보임', () => structures.some((s) => s.ops.find((o) => o.name === 'Subdivision')?.pars.find((x) => x.name === 'levels')?.value === 3), p);
 });
+
+// Q-08 매체 다리 계약(Blender → 데스크톱 → TD 그림, docs/working/LIMITS.md "매체 다리 계약")을 끝에서 끝까지.
+// 진짜 Blender 다리 스크립트 → 진짜 TCP 7422 → 진짜 데스크톱 넘기기 → 진짜 TCP 7421 → 진짜 TD 스크립트의 from_blender.
+// 가짜 Blender 그림은 줄마다 다른 값(줄 r → R=r%256, G=r/256)이라 줄 순서가 끝까지 지켜지는지 보인다.
+// 확인 못 함: 진짜 Blender GPU 읽기 방향·진짜 TD 텍스처 방향(FLIP_ROWS)·색 관리 — real-app 등급.
+test('loopback Blender→TD: 그림이 TD from_blender까지 줄 순서대로 가고, 크기 변경·끄기/켜기·다시 연결을 따른다', async (t) => {
+  const tdStates = [], raws = [], bStates = [];
+  await c.startTdPicture(() => {}, (s) => tdStates.push(s), () => {});
+  const onRaw = (r) => raws.push(`${r.width}x${r.height}`), onState = (s) => bStates.push(s);
+  await c.startBlenderPicture(onRaw, onState, () => {});
+  const td = peer('td'), bl = peer('blender');
+  const both = { log: () => `[TD]\n${td.log()}\n[Blender]\n${bl.log()}` };
+  t.after(async () => { c.blenderToTd({ on: true }); c.stopTdPicture(); c.stopBlenderPicture(); td.child.kill(); bl.child.kill(); await Promise.all([td.exited, bl.exited]); });
+  const tdFrames = () => td.out.join('').split('\n').filter((l) => l.startsWith('td: blender frame '));
+  const before = c.blenderToTd({ on: true });
+
+  await until('TD 연결', () => tdStates.includes('connected'), both);
+  // 줄 0 = (0,0,0x80,0xff), 줄 269 = (13,1,0x80,0xff): 줄 순서·길이 그대로
+  await until('480x270 그림이 TD from_blender에', () => tdFrames().some((l) => l === 'td: blender frame 480x270 bytes=518400 first=000080ff last=0d0180ff'), both);
+  // 사람이 Blender 3D 화면을 늘림 → 다음 그림부터 새 크기(480 폭 유지, 화면 비율), TD도 새 크기로
+  await until('크기 바뀐 480x480 그림이 TD에', () => tdFrames().some((l) => l === 'td: blender frame 480x480 bytes=921600 first=000080ff last=df0180ff'), both);
+  assert.ok(raws.includes('480x480'), '데스크톱도 새 크기를 받음');
+  const counts = c.blenderToTd({ on: true });
+  assert.ok(counts.sent > before.sent, `넘긴 수가 늘어남: ${JSON.stringify(counts)}`);
+
+  // 끄기: Blender 그림은 계속 오지만 TD에는 넘기지 않음
+  c.blenderToTd({ on: false });
+  await new Promise((r) => setTimeout(r, 200)); // 이미 길 위에 있던 것이 도착할 시간
+  const offAt = tdFrames().length, rawAt = raws.length;
+  await until('끈 동안에도 Blender 그림은 옴', () => raws.length >= rawAt + 3, both);
+  assert.equal(tdFrames().length, offAt, '끈 동안 TD에 새 그림 없음');
+  c.blenderToTd({ on: true });
+  await until('다시 켜면 TD에 다시', () => tdFrames().length > offAt, both);
+
+  // 다시 연결: 데스크톱의 Blender 받는 곳을 껐다 켜면 Blender 다리가 스스로 다시 붙고 TD까지 다시 흐름
+  c.stopBlenderPicture();
+  const tdAt = tdFrames().length, rawsAt = raws.length;
+  await c.startBlenderPicture(onRaw, onState, () => {});
+  await until('Blender가 다시 붙어 그림이 옴', () => raws.length > rawsAt, both);
+  await until('다시 붙은 뒤 TD에도', () => tdFrames().length > tdAt, both);
+});
