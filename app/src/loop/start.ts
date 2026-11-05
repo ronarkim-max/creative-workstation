@@ -61,12 +61,12 @@ function maybeDropMedium(project: Project, r: () => number, parts: ReadonlySet<P
 }
 
 /** 인과 구조 모양(Q-12): 같은 재료로도 서로 다른 원리. 실제 소리는 모두 연결대로 계산한다(control-graph.ts). */
-export type Topology = 'chain' | 'branch' | 'two-winds' | 'feedback'
-export const TOPOLOGY_LABEL: Record<Topology, string> = { chain: '이어진 줄', branch: '갈라진 조절', 'two-winds': '두 바람 더하기', feedback: '되먹임' }
+export type Topology = 'chain' | 'branch' | 'two-winds' | 'feedback' | 'grown'
+export const TOPOLOGY_LABEL: Record<Topology, string> = { chain: '이어진 줄', branch: '갈라진 조절', 'two-winds': '두 바람 더하기', feedback: '되먹임', grown: '자라난 그물' }
 /** 이 작품에 랜덤이 만든 구조 모양(노드로 판단, 사람이 지우면 그만큼 바뀜) */
 export function topologyOf(p: Project): Topology {
   const ids = p.composition.nodeOrder
-  return ids.some((id) => id.endsWith('-sound-map')) ? 'branch' : ids.some((id) => id.endsWith('-wind-2')) ? 'two-winds' : ids.some((id) => id.endsWith('-echo')) ? 'feedback' : 'chain'
+  return ids.some((id) => /-g-op-\d+$/.test(id)) ? 'grown' : ids.some((id) => id.endsWith('-sound-map')) ? 'branch' : ids.some((id) => id.endsWith('-wind-2')) ? 'two-winds' : ids.some((id) => id.endsWith('-echo')) ? 'feedback' : 'chain'
 }
 const ctlIn = (id: string, multi = false) => ({ id, label: id === 'in' ? 'Signal' : id, direction: 'in' as const, domain: 'control' as const, accepts: multi ? 'multi' as const : 'single' as const, ...(multi ? { combine: 'control-sum' as const } : {}) })
 const ctlOut = { id: 'out', label: 'Out', direction: 'out' as const, domain: 'control' as const }
@@ -85,7 +85,7 @@ function randomTopology(project: Project, seed: number, tag: string): Topology {
   const n = project.composition.nodes
   const roll = r()
   const hasFm = !!n['node-audio-fm'], hasMapper = !!n['node-mapper']
-  let pick: Topology = roll < 0.4 ? 'chain' : roll < 0.6 ? 'branch' : roll < 0.8 ? 'two-winds' : 'feedback'
+  let pick: Topology = roll < 0.3 ? 'chain' : roll < 0.45 ? 'branch' : roll < 0.6 ? 'two-winds' : roll < 0.75 ? 'feedback' : 'grown'
   // 새 모양은 실제로 계산되는 곳(실제 소리)에만 만든다 — 아무도 읽지 않는 장식 구조를 만들지 않음(MOCK 그림은 연결을 따르지 않음)
   if (pick !== 'chain' && (!hasFm || !hasMapper)) pick = 'chain'
   if (pick === 'branch') {
@@ -104,6 +104,8 @@ function randomTopology(project: Project, seed: number, tag: string): Topology {
     addNode(project, s2, 260, -60)
     makeMulti(n['node-audio-fm'], 'mod')
     addEdge(project, `edge-${tag}-wind2-fm`, id, 'node-audio-fm', 'mod')
+  } else if (pick === 'grown') {
+    growNetwork(project, r, tag)
   } else if (pick === 'feedback') {
     const id = `node-${tag}-echo`
     addNode(project, { id, kind: 'delay', label: 'Delay (되먹임)', mock: true, ports: [ctlIn('in'), ctlOut], params: [], feedthrough: [], delay: { amount: 3 + Math.floor(r() * 13), unit: 'control-ticks' } }, 260, 260)
@@ -112,6 +114,54 @@ function randomTopology(project: Project, seed: number, tag: string): Topology {
     addEdge(project, `edge-${tag}-echo-mapper`, id, 'node-mapper', 'in')
   }
   return pick
+}
+
+/**
+ * Q-12 근본 쪽(2026-11-06, GROWN-01): 정해 둔 네 모양 밖으로 — 노드 수·종류·연결이 매번 다른 조절 그물을 자라게 한다
+ * (사용자 16라운드 "구조부터 랜덤 — 노드와 연결 자체가 매번 다름"). 새 엔진·새 노드 종류 없이 지금 계산되는 것(바람·Mapper·
+ * Delay·더하기)만 써서, 만든 노드는 **전부** 실제 소리 조절(FM mod)까지 이어진다 — 아무도 읽지 않는 장식 구조를 만들지 않음.
+ * 취향·점수로 거르지 않는다. 되먹임은 Delay를 지나서만(검사 통과). MOCK 그림은 이 그물을 따르지 않는다(소리만 실제로 따름).
+ */
+function growNetwork(project: Project, r: () => number, tag: string): void {
+  const n = project.composition.nodes, c = project.composition
+  const base = n['node-sensor-noise']
+  if (!base || !n['node-audio-fm']) return
+  const pick = <T,>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)]!
+  const outputs: string[] = ['node-sensor-noise', ...(n['node-mapper'] ? ['node-mapper'] : [])]
+  const extraWinds = 1 + Math.floor(r() * 3)
+  for (let i = 0; i < extraWinds; i++) {
+    const s2 = structuredClone(base); s2.id = `node-${tag}-g-src-${i}`; s2.label = `Sensor/Noise ${i + 2}`
+    setParam(s2, 'seed', Math.floor(r() * 999)); setParam(s2, 'rate', r())
+    addNode(project, s2, 40, -300 - i * 150) // 원래 그래프 위쪽에 겹치지 않게(노드 약 170×130)
+    outputs.push(s2.id)
+  }
+  const ops = 2 + Math.floor(r() * 5), made: string[] = []
+  const used = new Set<string>()
+  for (let i = 0; i < ops; i++) {
+    const id = `node-${tag}-g-op-${i}`, delay = r() < 0.35, two = !delay && r() < 0.45
+    const node: GraphNode = delay
+      ? { id, kind: 'delay', label: `Delay ${i + 1}`, mock: true, ports: [ctlIn('in'), ctlOut], params: [], feedthrough: [], delay: { amount: 1 + Math.floor(r() * 16), unit: 'control-ticks' } }
+      : { id, kind: 'mapper', label: `Mapper g${i + 1}`, mock: true, ports: [ctlIn('in', two), ctlOut], params: [{ id: 'amount', label: 'Amount', base: Math.round(r() * 1000) / 1000, min: 0, max: 1 }, { id: 'offset', label: 'Offset', base: Math.round(between(r, -0.5, 0.5) * 1000) / 1000 || 0, min: -1, max: 1 }, { id: 'smoothing', label: 'Smoothing', base: Math.round(r() * 1000) / 1000, min: 0, max: 1 }], feedthrough: [['in', 'out']] }
+    addNode(project, node, 260 + i * 200, -300 - (i % 2) * 160)
+    const sources = two ? [pick(outputs), pick(outputs)].filter((v, k, a) => a.indexOf(v) === k) : [pick(outputs)]
+    sources.forEach((src, k) => { addEdge(project, `edge-${tag}-g-${i}-${k}`, src, id, 'in'); used.add(src) })
+    outputs.push(id); made.push(id)
+  }
+  // 되먹임(가끔): 마지막 쪽 Mapper 출력 → 새 Delay → 앞쪽 Mapper 입력(그 입력은 더하기로)
+  const mappers = made.filter((id) => n[id]!.kind === 'mapper')
+  if (mappers.length >= 2 && r() < 0.4) {
+    const from = mappers[mappers.length - 1]!, to = mappers[0]!, echo = `node-${tag}-g-echo`
+    addNode(project, { id: echo, kind: 'delay', label: 'Delay (되먹임)', mock: true, ports: [ctlIn('in'), ctlOut], params: [], feedthrough: [], delay: { amount: 2 + Math.floor(r() * 14), unit: 'control-ticks' } }, 260 + ops * 200, -460)
+    addEdge(project, `edge-${tag}-g-fb-in`, from, echo, 'in')
+    makeMulti(n[to], 'in')
+    addEdge(project, `edge-${tag}-g-fb-out`, echo, to, 'in')
+    // from은 쓰인 것으로 치지 않는다: 되먹임 고리만 돌고 소리에 닿지 않는 섬이 생기지 않게(시험이 실제로 잡은 경우, seed 137)
+  }
+  // 소리 조절(FM mod) = 끝에 남은 것(아무도 읽지 않는 노드) 모두의 더하기 — 그래서 만든 노드는 전부 소리에 닿는다
+  for (const eid of [...c.edgeOrder]) { const e = c.edges[eid]; if (e && e.target.nodeId === 'node-audio-fm' && e.target.portId === 'mod') { delete c.edges[eid]; c.edgeOrder = c.edgeOrder.filter((x) => x !== eid) } }
+  makeMulti(n['node-audio-fm'], 'mod')
+  const leaves = [...made, ...outputs.filter((id) => id.includes('-g-src-'))].filter((id) => !used.has(id))
+  leaves.forEach((id, k) => addEdge(project, `edge-${tag}-g-out-${k}`, id, 'node-audio-fm', 'mod'))
 }
 
 /**
