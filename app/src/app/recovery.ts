@@ -55,3 +55,63 @@ export function keepPrevious(storage: Storage, project: Project, at: number): st
 export function clearAutosave(storage: Storage): void {
   try { storage.removeItem(AUTOSAVE_KEY) } catch { /* 저장소가 막혀 있으면 지울 것도 없다 */ }
 }
+
+// ---- 버전(실험 갈래)도 자동 저장 (Q-03 확장: 전에는 앱을 다시 켜면 버전 나무가 모두 사라졌음) ----
+export const VERSIONS_KEY = 'cw.autosave.versions.v1'
+export const PREVIOUS_VERSIONS_KEY = 'cw.autosave.previous.versions.v1'
+export const MAX_SAVED_VERSIONS = 32
+
+/** 저장하는 한 버전: 갈라질 때 작품(base)과 지금 작품. 버전 안의 실행 취소 기록은 저장하지 않는다(ASSUMPTION). */
+export interface SavedVersion {
+  id: string
+  name: string
+  startT: number
+  sourceId: string | null
+  parentId: string | null | 'unknown'
+  createdAt: number
+  fidelity?: { level: 'deterministic-mock' | 'approximate'; short: string; lines: string[] }
+  baseRevision: number
+  base: Project
+  current: Project
+}
+
+/** workId = 이 버전들이 갈라져 나온 작품의 id(다른 작품에 잘못 붙지 않게) */
+export function writeVersions(storage: Storage, workId: string, versions: readonly SavedVersion[], at: number, key = VERSIONS_KEY): string | null {
+  try {
+    const list = versions.slice(-MAX_SAVED_VERSIONS).map((v) => ({ ...v, base: serializeProject(v.base), current: serializeProject(v.current) }))
+    storage.setItem(key, JSON.stringify({ v: 1, at, workId, versions: list }))
+    return versions.length > MAX_SAVED_VERSIONS ? `버전이 많아 최근 ${MAX_SAVED_VERSIONS}개만 이 컴퓨터에 자동 저장했어요` : null
+  } catch (e) {
+    return `버전을 자동 저장하지 못했어요(${e instanceof Error ? e.name : '알 수 없음'})`
+  }
+}
+
+/** 남아 있는 버전들. 읽을 수 없는 버전은 버리고 그 수를 센다(기록 자체는 지우지 않음). */
+export function readVersions(storage: Storage, workId: string, key = VERSIONS_KEY): { versions: SavedVersion[]; dropped: number } {
+  let text: string | null
+  try { text = storage.getItem(key) } catch { return { versions: [], dropped: 0 } }
+  if (text === null) return { versions: [], dropped: 0 }
+  let rec: { v?: unknown; workId?: unknown; versions?: unknown }
+  try { rec = JSON.parse(text) as typeof rec } catch { return { versions: [], dropped: 1 } }
+  if (rec?.v !== 1 || !Array.isArray(rec.versions)) return { versions: [], dropped: 1 }
+  if (rec.workId !== workId) return { versions: [], dropped: 0 } // 다른 작품의 버전
+  const out: SavedVersion[] = []
+  let dropped = 0
+  for (const raw of rec.versions as Record<string, unknown>[]) {
+    const str = (x: unknown, max: number) => typeof x === 'string' && x.length >= 1 && x.length <= max
+    const fin = (x: unknown) => typeof x === 'number' && Number.isFinite(x)
+    const parent = raw?.parentId
+    if (!raw || !str(raw.id, 128) || !str(raw.name, 120) || !fin(raw.startT) || !fin(raw.createdAt) || !fin(raw.baseRevision) || !(raw.sourceId === null || str(raw.sourceId, 128)) || !(parent === null || parent === 'unknown' || str(parent, 128)) || typeof raw.base !== 'string' || typeof raw.current !== 'string') { dropped++; continue }
+    const base = parseProject(raw.base), current = parseProject(raw.current)
+    if (!base.ok || !current.ok) { dropped++; continue }
+    const f = raw.fidelity as SavedVersion['fidelity'] | undefined
+    const fidelity = f && (f.level === 'deterministic-mock' || f.level === 'approximate') && typeof f.short === 'string' && Array.isArray(f.lines) && f.lines.every((l) => typeof l === 'string') ? { level: f.level, short: f.short, lines: [...f.lines] } : undefined
+    out.push({ id: raw.id as string, name: raw.name as string, startT: raw.startT as number, sourceId: raw.sourceId as string | null, parentId: parent as SavedVersion['parentId'], createdAt: raw.createdAt as number, baseRevision: raw.baseRevision as number, base: base.document, current: current.document, ...(fidelity ? { fidelity } : {}) })
+  }
+  return { versions: out, dropped }
+}
+
+/** 자동 저장된 버전을 "직전 작업" 쪽으로 옮긴다(다른 작품으로 바꾸기 직전). */
+export function keepPreviousVersions(storage: Storage): void {
+  try { const t = storage.getItem(VERSIONS_KEY); if (t !== null) storage.setItem(PREVIOUS_VERSIONS_KEY, t) } catch { /* 저장소가 막혀 있으면 할 수 없음 */ }
+}

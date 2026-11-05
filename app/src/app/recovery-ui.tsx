@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { DocumentStore } from '../model/history.ts'
 import type { Project } from '../model/types.ts'
-import { AUTOSAVE_KEY, PREVIOUS_KEY, clearAutosave, keepPrevious, readAutosave, writeAutosave, type AutosaveRead } from './recovery.ts'
+import { AUTOSAVE_KEY, PREVIOUS_KEY, clearAutosave, keepPrevious, keepPreviousVersions, readAutosave, writeAutosave, type AutosaveRead } from './recovery.ts'
 
 const store = (): Storage | null => { try { return window.localStorage } catch { return null } }
 const AUTOSAVE_DELAY_MS = 800
@@ -13,7 +13,7 @@ const now = () => Date.now()
  * PROJECT-RECOVERY-01 (Q-03): 원래 작품의 저장 안 된 변경 추적 · 자동 저장 · 바꾸기 전 확인 · 다시 켰을 때 복구.
  * replace = 다른 작품으로 바꾸는 앱의 길(지금 작업은 이 안에서 "직전 작업"으로 따로 남김).
  */
-export function useProjectSafety(original: DocumentStore, replace: (p: Project) => void, save: () => boolean) {
+export function useProjectSafety(original: DocumentStore, replace: (p: Project) => void, save: () => boolean, onRestored?: (doc: Project, from: 'recovery' | 'previous') => void) {
   const committed = useSyncExternalStore(original.subscribe, original.getCommittedState)
   // 파일로 저장했거나 새로 시작/열었을 때의 판(이 판과 다르면 저장 안 된 변경). rev -1 = 복구한 작업(아직 파일 아님).
   const [clean, setClean] = useState({ store: original, rev: committed.revision })
@@ -51,11 +51,12 @@ export function useProjectSafety(original: DocumentStore, replace: (p: Project) 
 
   const [confirm, setConfirm] = useState<{ label: string; run: () => void } | null>(null)
   /** 앱의 파일 저장(성공하면 true) */
-  const saveRef = useRef(save)
-  useEffect(() => { saveRef.current = save })
+  const saveRef = useRef(save), restoredRef = useRef(onRestored)
+  useEffect(() => { saveRef.current = save; restoredRef.current = onRestored })
   /** 지금 작업을 다른 것으로 바꾸는 일: 저장 안 된 변경이 있으면 먼저 묻는다. */
   const guard = (label: string, run: () => void) => {
-    if (!dirty) { run(); return }
+    // 버전은 파일에 들어가지 않으므로, 깨끗한 작품이어도 바꾸기 전에 "직전 작업" 쪽으로 옮겨 둔다(같은 작품 id일 때만 되살아남)
+    if (!dirty) { const s = store(); if (s) keepPreviousVersions(s); run(); return }
     setConfirm({ label, run })
   }
   const proceed = (saveFirst: (() => boolean) | null) => {
@@ -63,13 +64,14 @@ export function useProjectSafety(original: DocumentStore, replace: (p: Project) 
     if (saveFirst && !saveFirst()) return
     if (saveFirst) markSaved()
     const s = store()
-    if (s) { const w = keepPrevious(s, committed.document, now()); if (!w) setHasPrevious(true); else setWarning(w) }
+    if (s) { const w = keepPrevious(s, committed.document, now()); if (!w) setHasPrevious(true); else setWarning(w); keepPreviousVersions(s) }
     setConfirm(null); c.run()
   }
   /** 파일로 저장했을 때 */
   const markSaved = () => { setClean({ store: original, rev: committed.revision }); const s = store(); if (s) setWarning(writeAutosave(s, committed.document, false, now()) ?? '') }
   const restore = (r: AutosaveRead & { ok: true }, from: 'recovery' | 'previous') => {
     replace(r.document)
+    restoredRef.current?.(r.document, from) // 버전(실험 갈래)도 같은 작품이면 되살림
     // 복구한 작업은 아직 파일이 아님 → 저장 안 된 상태로 둔다(다음 렌더에서 새 작품이 깨끗한 출발이 되므로 표시만 남김)
     setPendingDirty(true)
     if (from === 'recovery') setRecovery(null)
@@ -90,7 +92,7 @@ export function useProjectSafety(original: DocumentStore, replace: (p: Project) 
       <p><strong>지난번에 저장하지 않은 작업이 남아 있어요</strong> · {time(recovery.at)} · 노드 {recovery.document.composition.nodeOrder.length}개</p>
       <div className="safety-actions">
         <button className="primary" onClick={() => restore(recovery, 'recovery')}>이어서 하기</button>
-        <button onClick={() => { const s = store(); if (s) { keepPrevious(s, recovery.document, recovery.at); setHasPrevious(true); clearAutosave(s) } setRecovery(null) }}>지금은 안 함(직전 작업으로 남김)</button>
+        <button onClick={() => { const s = store(); if (s) { keepPrevious(s, recovery.document, recovery.at); keepPreviousVersions(s); setHasPrevious(true); clearAutosave(s) } setRecovery(null) }}>지금은 안 함(직전 작업으로 남김)</button>
       </div>
     </> : <>
       <p><strong>자동 저장 기록을 열 수 없어요</strong> · {recovery.reason}. 기록은 지우지 않았어요(이 컴퓨터 저장소 {AUTOSAVE_KEY}).</p>
@@ -102,5 +104,7 @@ export function useProjectSafety(original: DocumentStore, replace: (p: Project) 
     if (!r?.ok) { setWarning(r ? r.reason : '직전 작업이 없어요'); return }
     guard('직전 작업 되찾기', () => restore(r, 'previous'))
   }
-  return { dirty, warning, dialog, prompt, guard, markSaved, hasPrevious, restorePrevious }
+  /** 다시 켰을 때 복구 질문에 아직 답하지 않음 — 그동안 버전 자동 저장이 남은 기록을 덮지 않게 */
+  const recoveryPending = recovery !== null
+  return { dirty, warning, dialog, prompt, guard, markSaved, hasPrevious, restorePrevious, recoveryPending }
 }
