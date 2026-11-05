@@ -8,6 +8,8 @@ import type { FmSettings } from '../loop/fm.ts'
 
 export const MAX_VOLUME = 0.5
 const GLIDE = 0.03 // 값이 바뀔 때 따라가는 시간(초) — 딸깍 소리 방지
+/** Q-16: Web Audio는 NaN·무한을 받으면 예외를 던져 결과 화면 계산(소리·TD 신호) 전체를 멈춘다 → 들어가기 전에 막는다(안전한 값 + 그 목소리는 조용히). */
+const safe = (v: number, lo: number, hi: number): number | null => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : null)
 
 export type AudioState = 'off' | 'on' | 'unavailable' | 'failed'
 export const HISTORY_SECONDS = 12
@@ -116,10 +118,11 @@ export class FmVoice {
     }
     for (const [id, s] of voices) {
       const c = this.chain(id)
-      c.carrier.frequency.setTargetAtTime(s.carrier, t, GLIDE)
-      c.modulator.frequency.setTargetAtTime(s.modFreq, t, GLIDE)
-      c.depth.gain.setTargetAtTime(s.active ? s.depth : 0, t, GLIDE)
-      c.gate.gain.setTargetAtTime(s.active && this.audible(id) ? share : 0, t, GLIDE)
+      const carrier = safe(s.carrier, 20, 2000), modFreq = safe(s.modFreq, 0, 32000), depth = safe(s.depth, 0, 8000)
+      const bad = carrier === null || modFreq === null || depth === null
+      if (!bad) { c.carrier.frequency.setTargetAtTime(carrier, t, GLIDE); c.modulator.frequency.setTargetAtTime(modFreq, t, GLIDE) }
+      c.depth.gain.setTargetAtTime(s.active && !bad ? depth! : 0, t, GLIDE)
+      c.gate.gain.setTargetAtTime(s.active && !bad && this.audible(id) ? share : 0, t, GLIDE)
     }
     for (const [id, c] of this.chains) {
       if (voices.has(id)) continue
