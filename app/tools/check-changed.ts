@@ -11,7 +11,7 @@
  *  - 단위 시험: `vitest related <바뀐 소스>` — Vitest가 import 그래프로 그 파일에 닿는 시험을 고른다. 바뀐 시험 파일은 그대로 포함.
  *  - 화면 시험(e2e): 앱 소스(app/src, 시험 제외)·화면 설정이 바뀌면 **전부**(소스 → 시험 대응을 믿을 만하게 알 수 없음 — 거의 모든 화면이 App.tsx를 거침).
  *    e2e 파일만 바뀌면 그 파일만.
- *  - 데스크톱(desktop/)·외부 스크립트(integrations/)가 바뀌면 데스크톱 시험 + Python 문법 검사.
+ *  - 데스크톱(desktop/)·외부 스크립트(integrations/)가 바뀌면 npm run check:outside(데스크톱 + loopback + TD/Blender 스크립트 fake-sdk 시험).
  *  - 검사 설정·의존성(package.json·lock·vite/playwright/tsconfig·src/test/setup)이 바뀌거나 분류 못 하는 파일이 있으면 **전체 검사**.
  *  - 문서(docs/, *.md)만 바뀌면 시험 없음(문서는 시험 대상 아님).
  */
@@ -64,7 +64,7 @@ else {
   console.log(`단위: ${plan.unitRelated.length || plan.unitFiles.length ? `related ${plan.unitRelated.length}개 + 시험 파일 ${plan.unitFiles.length}개` : '없음'} · 화면: ${plan.e2e === 'all' ? '전부' : plan.e2e.length ? plan.e2e.join(', ') : '없음'} · 데스크톱: ${plan.desktop ? '예' : '아니요'}`)
 }
 if (planOnly) process.exit(0)
-if (plan.full) { run('전체 검사', 'npm', ['run', 'check']); run('데스크톱', 'node', ['--test', '--test-timeout=20000', 'desktop/connections.test.cjs', 'desktop/shell.test.cjs'], repo); process.exit(0) }
+if (plan.full) { run('전체 검사(데스크톱·loopback·TD/Blender 스크립트 포함)', 'npm', ['run', 'check']); process.exit(0) }
 run('타입', 'npx', ['tsc', '-b'])
 run('린트', 'npx', ['oxlint'])
 if (plan.unitRelated.length) run('단위(관련)', 'npx', ['vitest', 'related', '--run', ...plan.unitRelated, ...plan.unitFiles])
@@ -72,7 +72,6 @@ else if (plan.unitFiles.length) run('단위(바뀐 시험)', 'npx', ['vitest', '
 if (plan.e2e === 'all') run('화면 시험(전부)', 'npx', ['playwright', 'test'])
 else if (plan.e2e.length) run('화면 시험(바뀐 파일)', 'npx', ['playwright', 'test', ...plan.e2e])
 if (plan.desktop) {
-  run('데스크톱', 'node', ['--test', '--test-timeout=20000', 'desktop/connections.test.cjs', 'desktop/shell.test.cjs'], repo)
-  run('Python 문법', 'python3', ['-c', 'import ast,sys\nfor p in sys.argv[1:]: ast.parse(open(p).read())', 'integrations/touchdesigner_setup.py', 'integrations/blender_bridge.py'], repo)
+  run('앱 밖 시험(데스크톱 · loopback · TD/Blender 스크립트 fake-sdk)', 'npm', ['run', 'check:outside'])
 }
 console.log('\n빠른 검사 통과 — push 전에는 npm run check(전체), PR에서는 CI 전체 검사가 다시 돈다.')

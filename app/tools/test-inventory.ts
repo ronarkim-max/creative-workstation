@@ -5,7 +5,8 @@
  *   - 통과하지 않은 시험·건너뛴 시험이 있으면 실패.
  *   - 새로 생긴 시험은 알리기만 하고 `--update`로 목록에 더한다.
  *   node tools/test-inventory.ts [--update]
- * 입력: .check/unit.json(Vitest JSON) · .check/e2e.json(Playwright JSON) — `npm run check`가 만든다.
+ * 입력: .check/unit.json(Vitest JSON) · .check/e2e.json(Playwright JSON) · .check/outside-node.xml(node --test JUnit)
+ *       · .check/outside-python.json(integrations/tests/run.py) — `npm run check`가 만든다.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { relative, resolve } from 'node:path'
@@ -25,6 +26,15 @@ const walk = (s: Suite, file: string) => {
   for (const c of s.suites ?? []) walk(c, file)
 }
 for (const s of e2e.suites) walk(s, s.file ?? s.title ?? '?')
+// 앱 밖 시험(2026-11-05 편입): 데스크톱·loopback(node --test JUnit) · TD/Blender 스크립트 fake-sdk(Python)
+const entity = (t: string) => t.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+const nodeXml = resolve(app, '.check/outside-node.xml')
+if (!existsSync(nodeXml)) { console.error('.check/outside-node.xml가 없어요 — npm run check로 만드세요'); process.exit(2) }
+for (const m of readFileSync(nodeXml, 'utf8').matchAll(/<testcase name="([^"]*)"[^>]*?(?:\/>|>([\s\S]*?)<\/testcase>)/g)) {
+  const inner = m[2] ?? ''
+  rows.push({ id: `node ${entity(m[1])}`, status: inner.includes('<failure') ? 'failed' : inner.includes('<skipped') ? 'skipped' : 'passed' })
+}
+for (const r of read('.check/outside-python.json') as { id: string; status: string }[]) rows.push({ id: `python ${r.id}`, status: r.status })
 
 // 같은 이름의 시험이 둘 이상이면 #2, #3을 붙여 하나하나 센다(하나가 지워져도 알 수 있게)
 const seen = new Map<string, number>()
@@ -34,8 +44,8 @@ const notPassed = rows.filter((r) => r.status !== 'passed')
 const invPath = resolve(app, 'test-inventory.json')
 const inventory: string[] = existsSync(invPath) ? (JSON.parse(readFileSync(invPath, 'utf8')) as { tests: string[] }).tests : []
 const missing = inventory.filter((id) => !ran.has(id)), added = [...ran.keys()].filter((id) => !inventory.includes(id))
-const units = rows.filter((r) => r.id.startsWith('unit ')).length, e2es = rows.length - units
-console.log(`시험 목록: 단위 ${units} · 화면 ${e2es} · 통과 안 함 ${notPassed.length} · 목록에서 빠짐 ${missing.length} · 새로 생김 ${added.length}`)
+const count = (k: string) => rows.filter((r) => r.id.startsWith(k + ' ')).length
+console.log(`시험 목록: 단위 ${count('unit')} · 화면 ${count('e2e')} · 데스크톱·loopback ${count('node')} · TD/Blender 스크립트 ${count('python')} · 통과 안 함 ${notPassed.length} · 목록에서 빠짐 ${missing.length} · 새로 생김 ${added.length}`)
 for (const r of notPassed) console.log(`  통과 안 함(${r.status}): ${r.id}`)
 for (const id of missing) console.log(`  목록에 있는데 안 돌았음: ${id}`)
 for (const id of added.slice(0, 20)) console.log(`  새 시험: ${id}`)

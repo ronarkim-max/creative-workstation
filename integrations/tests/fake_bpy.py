@@ -1,0 +1,167 @@
+"""가짜 Blender(bpy·gpu·mathutils) — fake-sdk 등급 시험용. **진짜 Blender가 아니다.**
+
+integrations/blender_bridge.py를 바꾸지 않고 불러와 우리 쪽 논리(구조 읽기, 값 고치기 거절 규칙, 가져오기 조각,
+답 메시지)를 확인한다. Blender 자체(RNA 실제 속성 목록·드라이버 계산·GPU 그리기·버퍼 형식)는 확인하지 **못한다**
+— real-app 등급(docs/working/REAL_APP_CHECKLIST.md)에서만.
+
+장면: 'Control Empty'(EMPTY) ← 부모 ← 'Cube.001'(MESH, 사용자 속성 cw_amount=0.3, 모디파이어 Subdivision·Wave 1,
+Wave 1의 height는 드라이버가 정함), 'Point Light'(LIGHT).
+"""
+import importlib.util
+import sys
+import types
+
+MOD_PROPS = {  # 모디파이어 종류별로 이 가짜가 아는 속성과 처음 값(진짜 RNA 목록의 일부)
+    'SUBSURF': {'levels': 1, 'show_viewport': True, 'subdivision_type': 'CATMULL_CLARK'},
+    'WAVE': {'height': 0.5},
+    'ARRAY': {'count': 2},
+}
+INT_RANGE = (0, 6)
+
+
+def _prop(ident, name, typ='FLOAT', readonly=False):
+    return types.SimpleNamespace(identifier=ident, name=name, type=typ, is_readonly=readonly, is_array=False,
+                                 hard_min=INT_RANGE[0] if typ == 'INT' else -1e9, hard_max=INT_RANGE[1] if typ == 'INT' else 1e9,
+                                 enum_items=[types.SimpleNamespace(identifier=x) for x in ('CATMULL_CLARK', 'SIMPLE')])
+
+
+class Props(list):
+    def get(self, name):
+        return next((p for p in self if p.identifier == name), None)
+
+
+class Modifier:
+    def __init__(self, name, typ, **values):
+        self.name, self.type = name, typ
+        self._kinds = dict(MOD_PROPS[typ])
+        self._kinds.update(values)
+        for k, v in self._kinds.items():
+            setattr(self, k, v)
+
+    @property
+    def bl_rna(self):
+        kind = lambda v: 'BOOLEAN' if isinstance(v, bool) else 'INT' if isinstance(v, int) else 'ENUM' if isinstance(v, str) else 'FLOAT'
+        return types.SimpleNamespace(properties=Props([_prop('rna_type', 'RNA', 'POINTER'), _prop('name', 'Name', 'STRING'), _prop('type', 'Type', 'ENUM', True)]
+                                                      + [_prop(k, k.replace('_', ' ').capitalize(), kind(v)) for k, v in self._kinds.items()]))
+
+
+class Modifiers(list):
+    def get(self, name):
+        return next((m for m in self if m.name == name), None)
+
+    def new(self, name, typ):
+        if typ not in MOD_PROPS:
+            raise TypeError('unknown modifier type ' + typ)
+        m = Modifier(name, typ)
+        self.append(m)
+        return m
+
+
+class Matrix:
+    def __init__(self, t=(0.0, 0.0, 0.0)):
+        self.t = t
+
+    def copy(self):
+        return Matrix(self.t)
+
+
+class Object(dict):
+    """dict 부분 = 사용자 속성(obj['cw_amount'])."""
+
+    def __init__(self, name, typ, data=None, parent=None, mods=(), drivers=()):
+        super().__init__()
+        self.name, self.type, self.data, self.parent = name, typ, data, parent
+        self.modifiers = Modifiers(mods)
+        self.location, self.rotation_euler, self.scale = (1.0, 2.0, 3.0), (0.0, 0.0, 0.5), (1.0, 1.0, 1.0)
+        self.matrix_world = Matrix()
+        self.animation_data = types.SimpleNamespace(drivers=list(drivers)) if drivers else None
+
+
+class Objects(dict):
+    def __iter__(self):
+        return iter(list(self.values()))
+
+    def new(self, name, data):
+        o = Object(name, 'MESH' if data is not None else 'EMPTY', data)
+        dict.__setitem__(self, name, o)
+        return o
+
+    def remove(self, obj, do_unlink=True):
+        dict.pop(self, obj.name)
+
+
+class Collections(dict):
+    def new(self, name):
+        c = types.SimpleNamespace(name=name, linked=[])
+        c.objects = types.SimpleNamespace(link=c.linked.append)
+        self[name] = c
+        return c
+
+
+class Scene:
+    """한 시험의 장면. install()이 bpy·gpu·mathutils를 sys.modules에 넣는다."""
+
+    def __init__(self):
+        empty = Object('Control Empty', 'EMPTY')
+        self.sub = Modifier('Subdivision', 'SUBSURF', levels=2)
+        self.wave = Modifier('Wave 1', 'WAVE')
+        driver = types.SimpleNamespace(data_path='modifiers["Wave 1"].height',
+                                       driver=types.SimpleNamespace(expression='var * 0.5', variables=[types.SimpleNamespace(targets=[types.SimpleNamespace(id=empty)])]))
+        self.cube = Object('Cube.001', 'MESH', data='MESHDATA:Cube', parent=empty, mods=[self.sub, self.wave], drivers=[driver])
+        self.cube['cw_amount'] = 0.3
+        self.cube['_hidden'] = 1
+        self.empty, self.light = empty, Object('Point Light', 'LIGHT', data='LIGHTDATA')
+        self.linked_collections = []
+        self.handlers = []
+        self.objects = Objects()
+        for o in (empty, self.cube, self.light):
+            dict.__setitem__(self.objects, o.name, o)
+        scene = types.SimpleNamespace(name='Scene', objects=[empty, self.cube, self.light],
+                                      collection=types.SimpleNamespace(children=types.SimpleNamespace(link=self.linked_collections.append),
+                                                                       objects=types.SimpleNamespace(link=lambda o: None)))
+        self.collections = Collections()
+        bpy = types.ModuleType('bpy')
+        bpy.data = types.SimpleNamespace(objects=self.objects, collections=self.collections, scenes=[scene],
+                                         meshes=types.SimpleNamespace(new=lambda n: types.SimpleNamespace(name=n, from_pydata=lambda *a: None, update=lambda: None)))
+        bpy.context = types.SimpleNamespace(scene=scene, region=types.SimpleNamespace(width=960, height=540),
+                                            region_data=types.SimpleNamespace(view_matrix='V', window_matrix='W'),
+                                            view_layer='L', space_data='D', screen=None, window_manager=None)
+        bpy.types = types.SimpleNamespace(
+            Modifier=types.SimpleNamespace(bl_rna=types.SimpleNamespace(properties={'type': types.SimpleNamespace(enum_items=[types.SimpleNamespace(identifier=x) for x in MOD_PROPS])})),
+            SpaceView3D=types.SimpleNamespace(draw_handler_add=lambda f, a, r, t: self.handlers.append(f) or 'handle', draw_handler_remove=lambda h, r: None))
+        bpy.app = types.SimpleNamespace(background=False, timers=types.SimpleNamespace(register=lambda *a, **k: None))
+        self.bpy = bpy
+
+    def install(self):
+        mathutils = types.ModuleType('mathutils')
+        mathutils.Vector = tuple
+        gpu = types.ModuleType('gpu')
+
+        class Texture:
+            def __init__(self, w, h):
+                self.w, self.h = w, h
+
+            def read(self):  # 빠른 길: 버퍼 규약이 있는 바이트(진짜 gpu.types.Buffer인지는 real-app에서)
+                return bytearray(self.w * self.h * 4)
+
+        class OffScreen:
+            def __init__(self, w, h):
+                self.texture_color = Texture(w, h)
+
+            def draw_view3d(self, *args, **kwargs):
+                assert args[4:] == ('V', 'W', True) and not kwargs
+
+            def free(self):
+                pass
+        gpu.types = types.SimpleNamespace(GPUOffScreen=OffScreen)
+        sys.modules.update(bpy=self.bpy, gpu=gpu, mathutils=mathutils)
+        return self
+
+
+def load_bridge(path, scene):
+    """장면을 깔고 blender_bridge.py를 새 모듈로 불러온다(시험마다 깨끗하게)."""
+    scene.install()
+    spec = importlib.util.spec_from_file_location('blender_bridge_under_test', str(path))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module

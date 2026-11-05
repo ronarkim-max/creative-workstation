@@ -412,9 +412,9 @@ def _apply_plug(item):
     if not isinstance(pid, str) or not re.fullmatch(r"[\\w-]{1,64}", pid) or not isinstance(ops, list) or not 1 <= len(ops) <= 120:
         return "bad plug request"
     out = op("/cw_probe/out_picture")
-    host = op("/cw_plugged") or op("/").create(baseCOMP, "cw_plugged")
+    host = op("/cw_plugged")  # made only once a request has passed every check below (a refused plug leaves nothing)
     name = _plug_name(pid)
-    if out is None or host.op(name) is not None or op("/cw_probe/plug_" + name) is not None:
+    if out is None or (host is not None and host.op(name) is not None) or op("/cw_probe/plug_" + name) is not None:
         return "out_picture missing or this plug already exists"
     if not all(isinstance(o, dict) and isinstance(o.get("path"), str) for o in ops):
         return "bad fragment steps"
@@ -424,6 +424,7 @@ def _apply_plug(item):
         for p in o.get("pars") or []:
             if isinstance(p, dict) and p.get("mode") == "expression" and _RISKY.search(str(p.get("expr", ""))):
                 return "expression " + str(o.get("name"))[:40] + "." + str(p.get("name"))[:40] + " reaches code/files/processes; not rebuilt"
+    host = host or op("/").create(baseCOMP, "cw_plugged")
     comp, plug, skipped = host.create(baseCOMP, name), None, 0
     try:
         made = {}

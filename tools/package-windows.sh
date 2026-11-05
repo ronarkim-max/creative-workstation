@@ -43,7 +43,7 @@ html = html.replace('<head>', '<head><meta http-equiv="Content-Security-Policy" 
 open(p, 'w', encoding='utf-8').write(html)
 PY
 rm -rf "${ROOT:?}/integrations"
-git -C "$REPO" archive HEAD integrations | tar -x -C "$ROOT"
+git -C "$REPO" archive HEAD integrations ':(exclude)integrations/tests' | tar -x -C "$ROOT"  # 시험(integrations/tests)은 사용자 묶음에 넣지 않음
 # 제3자 고지(Q-26): 앱에 묶인 라이브러리의 라이선스 글
 (cd "$REPO/app" && node tools/notices.ts) > "$ROOT/THIRD_PARTY_NOTICES.txt"
 

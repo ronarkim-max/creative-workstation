@@ -1,0 +1,125 @@
+"""blender_bridge.py 시험 — fake-sdk 등급(가짜 bpy 위에서 진짜 스크립트를 바꾸지 않고 불러옴).
+
+확인하는 것: 구조 읽기, 값 고치기의 거절 규칙(기대값·드라이버·형·범위), 가져오기 조각이 새 물체에만 생기는지, 답 메시지.
+확인하지 못하는 것: 진짜 Blender의 RNA·드라이버 계산·GPU 그리기 (real-app 등급, REAL_APP_CHECKLIST.md).
+"""
+import json
+import pathlib
+import struct
+import unittest
+
+from fake_bpy import Scene, load_bridge
+
+BRIDGE = pathlib.Path(__file__).resolve().parents[1] / 'blender_bridge.py'
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.scene = Scene()
+        self.bb = load_bridge(BRIDGE, self.scene)
+        self.index = {}
+        snap = self.bb.blender_snapshot(self.scene.bpy.context.scene, self.index)
+        self.snap = {o['path']: o for o in snap['ops']}
+        self.root = snap['root']
+
+
+class Snapshot(Base):
+    def test_objects_modifiers_and_drivers(self):
+        self.assertEqual(set(self.snap), {'/Control_Empty', '/Cube.001', '/Cube.001/Subdivision', '/Cube.001/Wave_1', '/Point_Light', '/Scene'})
+        cube = self.snap['/Cube.001']
+        self.assertEqual(cube['inputs'], ['/Control_Empty'], '부모가 입력')
+        self.assertEqual(cube['refs'], ['/Control_Empty'], '드라이버가 읽는 물체')
+        names = [p['name'] for p in cube['pars']]
+        self.assertIn('cw_amount', names)
+        self.assertNotIn('_hidden', names, '_로 시작하는 속성은 보이지 않는다')
+        wave = {p['name']: p for p in self.snap['/Cube.001/Wave_1']['pars']}
+        self.assertEqual((wave['height']['mode'], wave['height']['expr']), ('expression', 'var * 0.5'))
+        self.assertEqual(self.snap['/Cube.001/Wave_1']['inputs'], ['/Cube.001/Subdivision'], '모디파이어는 순서대로 이어짐')
+        self.assertEqual(self.snap[self.root]['family'], 'COMP')
+
+
+class ValueEdit(Base):
+    def apply(self, **change):
+        return self.bb.apply_blender_set(change, self.index)
+
+    def test_object_property_with_expect(self):
+        self.assertIs(self.apply(path='/Cube.001', par='cw_amount', value=0.75, expect=0.3), True)
+        self.assertEqual(self.scene.cube['cw_amount'], 0.75)
+        with self.assertRaises(self.bb.ChangedMeanwhile):
+            self.apply(path='/Cube.001', par='cw_amount', value=0.1, expect=0.3)
+        self.assertEqual(self.scene.cube['cw_amount'], 0.75, '오래된 기대값이면 덮어쓰지 않는다')
+
+    def test_modifier_property_with_expect_and_range(self):
+        self.assertIs(self.apply(path='/Cube.001/Subdivision', par='levels', value=3, expect=2), True)
+        self.assertEqual(self.scene.sub.levels, 3)
+        with self.assertRaises(self.bb.ChangedMeanwhile):
+            self.apply(path='/Cube.001/Subdivision', par='levels', value=1, expect=2)
+        self.assertIs(self.apply(path='/Cube.001/Subdivision', par='levels', value=7), False, '단단한 범위 밖은 자르지 않고 거절')
+        self.assertIs(self.apply(path='/Cube.001/Subdivision', par='levels', value=2.5), False, '정수 속성에 소수 거절')
+        self.assertEqual(self.scene.sub.levels, 3)
+
+    def test_refusals(self):
+        self.assertIs(self.apply(path='/Cube.001/Wave_1', par='height', value=0.2), False, '드라이버가 정하는 값은 안 고친다')
+        self.assertIs(self.apply(path='/Cube.001/Subdivision', par='show_viewport', value=1), False, '켜고 끄기에 숫자 거절')
+        self.assertIs(self.apply(path='/Cube.001', par='_hidden', value=2), False)
+        self.assertIs(self.apply(path='/Nowhere', par='cw_amount', value=0.5), False, '구조에 없는 경로')
+        self.assertIs(self.apply(path='/Cube.001', par='cw_amount', value=float('nan')), False)
+        self.assertEqual((self.scene.wave.height, self.scene.cube['cw_amount']), (0.5, 0.3))
+
+
+class Plug(Base):
+    def fragment(self, typ='SUBSURF', target='Cube.001'):
+        return {'id': 'frag-1', 'target': target, 'ops': [
+            {'path': '/lib/Cube', 'name': 'Cube', 'type': 'MESH', 'family': 'OBJ', 'x': 0, 'pars': []},
+            {'path': '/lib/Cube/Smooth', 'name': 'Smooth', 'type': typ, 'family': 'MOD', 'x': 220,
+             'pars': [{'name': 'levels', 'mode': 'constant', 'value': 4}, {'name': 'subdivision_type', 'mode': 'constant', 'value': 'SIMPLE'},
+                      {'name': 'levels', 'mode': 'expression', 'expr': 'var'}, {'name': 'nope', 'mode': 'constant', 'value': 1}]},
+        ]}
+
+    def test_plug_makes_a_new_object_sharing_data_and_unplug_removes_it(self):
+        report = self.bb.apply_blender_plug(self.fragment())
+        self.assertIn('2 value(s) not rebuilt', report)
+        made = [o for o in self.scene.objects if o.get('cw_plug_id') == 'frag-1']
+        self.assertEqual(len(made), 1)
+        new = made[0]
+        self.assertIs(new.data, self.scene.cube.data, '모양 자료를 함께 쓰고 복사하지 않는다')
+        self.assertEqual([(m.name, m.type, m.levels, m.subdivision_type) for m in new.modifiers], [('Smooth', 'SUBSURF', 4, 'SIMPLE')])
+        self.assertIn(new, self.scene.collections['CW_Plugged'].linked)
+        self.assertEqual([m.name for m in self.scene.cube.modifiers], ['Subdivision', 'Wave 1'], '원래 물체는 그대로')
+        self.assertEqual(self.bb.apply_blender_plug(self.fragment()), 'already plugged')
+        self.assertIs(self.bb.apply_blender_unplug('frag-1'), True)
+        self.assertFalse([o for o in self.scene.objects if o.get('cw_plug_id')])
+        self.assertIs(self.bb.apply_blender_unplug('frag-1'), False)
+        self.assertIn('Cube.001', self.scene.objects)
+
+    def test_plug_refusals_build_nothing(self):
+        before = set(self.scene.objects.keys())
+        for item, why in ((self.fragment(typ='NOT_A_MODIFIER'), 'unknown modifier type'), (self.fragment(target='Control Empty'), 'no shape data'),
+                          (self.fragment(target='Missing'), 'not in this file')):
+            with self.assertRaises(ValueError) as caught:
+                self.bb.apply_blender_plug(item)
+            self.assertIn(why, str(caught.exception))
+        self.assertEqual(set(self.scene.objects.keys()), before)
+
+
+class Answers(Base):
+    def test_run_and_ack(self):
+        sender = self.bb.PictureSender()
+        sender.index = self.index
+        for i, command in enumerate(({'v': 1, 'ack': 'k1', 'set': {'path': '/Cube.001', 'par': 'cw_amount', 'value': 0.6, 'expect': 0.3}},
+                                     {'v': 1, 'ack': 'k2', 'set': {'path': '/Cube.001', 'par': 'cw_amount', 'value': 0.1, 'expect': 0.3}},
+                                     {'v': 1, 'ack': 'k3', 'unplug': 'none'},
+                                     {'v': 1, 'set': {'path': '/Cube.001', 'par': 'cw_amount', 'value': 0.2}})):
+            sender.answer(command, *sender.run(command))
+        bodies = []
+        for message in sender.acks:
+            self.assertEqual(message[:4], b'CWK1')
+            self.assertEqual(struct.unpack('>I', message[4:8])[0], len(message) - 8)
+            bodies.append(json.loads(message[8:]))
+        self.assertEqual([(b['ack'], b['status']) for b in bodies], [('k1', 'applied'), ('k2', 'rejected'), ('k3', 'rejected')])
+        self.assertIn('changed in Blender since the app saw it', bodies[1]['detail'])
+        self.assertEqual(self.scene.cube['cw_amount'], 0.2, 'ack 없는 실시간 값도 적용되지만 답은 없다')
+
+
+if __name__ == '__main__':
+    unittest.main()

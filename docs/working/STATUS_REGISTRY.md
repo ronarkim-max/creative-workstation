@@ -46,6 +46,7 @@
 | 똑같이↔새롭게 뜻 | 최근 값을 새 순서로 다시 엮기 | 사용자 피드백 | `loop-b` 0dc571e |
 | Q-18 거부 목록 | 위험한 식 모양 거절(완전 격리 아님) | 근본 격리 설계 | `loop-c` bdf0fe3 |
 | 조절 노드 뜻(control-graph) | Mapper = 입력 × clamp(Amount+Offset) × (1−0.5×Smoothing), Delay 1틱 = 1/30초 | 실제 DSP 노드 설계 때 | `app/src/loop/control-graph.ts` |
+| TEST-GRADES-01 가짜 TD/Blender | 저장소·CI의 TD·Blender 시험은 fake-sdk·loopback까지(가짜 TD는 OP 종류별 아는 파라미터만) — real-app 아님 | 진짜 TD와 다른 점이 나오면 가짜를 고침 | `integrations/tests/` · `DEV_CHECKS.md` §5 |
 | 자동 저장 범위 | 한 컴퓨터·한 창, 버전은 최근 32개(버전 안 실행 취소 기록 없음), 파일에는 버전 안 들어감 | 사용자 피드백 | `app/src/app/recovery.ts` |
 
 ## 품질 감사(PR #50) 항목 진행

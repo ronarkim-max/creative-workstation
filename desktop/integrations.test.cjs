@@ -1,0 +1,100 @@
+// loopback 등급 시험(2026-11-05, 사용자 지시 "TD·Blender 테스트를 저장소와 CI에 편입하되 등급을 구분"):
+// 진짜 데스크톱 서버(connections.cjs, 127.0.0.1:7421/7422) ↔ 진짜 TCP ↔ 진짜 TD/Blender 스크립트(바꾸지 않음)가
+// **가짜** TD/Blender 위에서 돈다(integrations/tests/loopback_peer.py).
+// 확인: 메시지 틀·구조 스냅숏이 데스크톱 검사를 통과·값 고치기 기대값/답(EXT-ACK-01)·꽂기와 되돌리기가 끝에서 끝까지.
+// 확인 못 함: 진짜 TD/Blender 안의 동작 — real-app 등급(docs/working/REAL_APP_CHECKLIST.md).
+// 고정 포트를 쓰므로 다른 데스크톱 시험과 동시에 돌리지 않는다(--test-concurrency=1).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const c = require('./connections.cjs');
+
+const PEER = path.join(__dirname, '..', 'integrations', 'tests', 'loopback_peer.py');
+const PYTHON = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
+
+/** 상대편을 띄운다. 실패 진단을 위해 출력을 모아 둔다. */
+function peer(kind) {
+  const out = [];
+  const child = spawn(PYTHON, [PEER, kind, '25'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  child.stdout.on('data', (b) => out.push(String(b)));
+  child.stderr.on('data', (b) => out.push(String(b)));
+  const exited = new Promise((resolve) => child.on('exit', (code) => resolve(code)));
+  child.on('error', (e) => out.push(`실행 못 함: ${e.message}`));
+  return { child, out, exited, log: () => out.join('').slice(-2000) };
+}
+
+/** 조건 기다림: 조건이 참이 되면 바로, 아니면 limit ms 뒤 무엇을 기다렸는지·상대편 출력과 함께 실패. */
+async function until(what, fn, p, limit = 10000) {
+  const end = Date.now() + limit;
+  for (;;) {
+    const v = fn();
+    if (v) return v;
+    if (Date.now() > end) throw new Error(`${limit / 1000}초 안에 ${what} 안 됨. 상대편 출력:\n${p.log()}`);
+    await new Promise((r) => setTimeout(r, 25));
+  }
+}
+
+test('loopback TD: 구조·그림이 오고, 값 고치기 기대값과 꽂기·되돌리기가 TD 답(ack)으로 끝난다', async (t) => {
+  const structures = [], frames = [], states = [];
+  await c.startTdPicture((f) => frames.push(f.length), (s) => states.push(s), (s) => structures.push(s));
+  const p = peer('td');
+  t.after(async () => { c.stopTdPicture(); p.child.kill(); await p.exited; });
+
+  await until('TD 연결', () => states.includes('connected'), p);
+  const first = await until('TD 구조 스냅숏', () => structures[0], p);
+  await until('TD 그림 한 장', () => frames.length > 0, p);
+  const byName = Object.fromEntries(first.ops.map((o) => [o.name, o]));
+  for (const name of ['out_picture', 'combine', 'turn', 'look', 'from_blender', 'amount']) assert.ok(byName[name], `구조에 ${name}`);
+  const width = byName.look.pars.find((x) => x.name === 'resolutionw');
+  assert.equal(width.value, 1280);
+
+  const ok = await c.tdSet({ path: byName.look.path, par: 'resolutionw', value: 800, confirm: true, expect: 1280 });
+  assert.equal(ok.status, 'applied', ok.detail);
+  const stale = await c.tdSet({ path: byName.look.path, par: 'resolutionw', value: 640, confirm: true, expect: 1280 });
+  assert.equal(stale.status, 'rejected');
+  assert.match(stale.detail, /changed in TouchDesigner/);
+  const expr = await c.tdSet({ path: byName.look.path, par: 'period', value: 1, confirm: true });
+  assert.equal(expr.status, 'rejected', '식은 덮어쓰지 않는다');
+  await until('고친 값이 다음 구조에 보임', () => structures.some((s) => s.ops.find((o) => o.name === 'look')?.pars.find((x) => x.name === 'resolutionw')?.value === 800), p);
+
+  // 꽂기: 앱처럼 방금 받은 구조에서 look → turn 두 단계를 떼어 다시 꽂는다
+  const fragment = { id: 'loop1', root: byName.turn.path, ops: [byName.look, byName.turn].map((o) => ({ ...o, inputs: o.inputs.filter((i) => i === byName.look.path), refs: [] })) };
+  const risky = { ...fragment, ops: fragment.ops.map((o) => (o.name === 'turn' ? { ...o, pars: [...o.pars, { name: 'tx', label: 'Tx', value: 0, mode: 'expression', expr: "__import__('os')" }] } : o)) };
+  assert.throws(() => c.tdPlug(risky), /reaches code\/files\/processes/, '데스크톱이 먼저 거절');
+  const plugged = await c.tdPlug(fragment);
+  assert.equal(plugged.status, 'applied', plugged.detail);
+  await until('꽂은 조각이 구조에 보임', () => structures.some((s) => s.ops.some((o) => o.path.startsWith('/cw_plugged/p_loop1/'))), p);
+  const again = await c.tdPlug(fragment);
+  assert.equal(again.status, 'rejected', '같은 꽂기 두 번은 거절');
+  const unplugged = await c.tdUnplug({ id: 'loop1' });
+  assert.equal(unplugged.status, 'applied', unplugged.detail);
+  const n = structures.length;
+  await until('되돌린 뒤 구조에서 조각이 사라짐', () => structures.length > n && !structures.at(-1).ops.some((o) => o.path.startsWith('/cw_plugged/')), p);
+  assert.equal(structures.at(-1).ops.find((o) => o.name === 'out_picture').inputs[0], byName.combine.path);
+});
+
+test('loopback Blender: 구조·그림이 오고, 값 고치기 기대값이 Blender 답(ack)으로 끝난다', async (t) => {
+  const structures = [], raws = [], states = [];
+  await c.startBlenderPicture((r) => raws.push(`${r.width}x${r.height}`), (s) => states.push(s), (s) => structures.push(s));
+  const p = peer('blender');
+  t.after(async () => { c.stopBlenderPicture(); p.child.kill(); await p.exited; });
+
+  await until('Blender 연결', () => states.includes('connected'), p);
+  const first = await until('Blender 구조 스냅숏', () => structures[0], p);
+  await until('Blender 그림 한 장', () => raws.length > 0, p);
+  assert.equal(raws[0], '480x270', '480 폭, 화면 비율');
+  const cube = first.ops.find((o) => o.name === 'Cube.001'), sub = first.ops.find((o) => o.name === 'Subdivision'), wave = first.ops.find((o) => o.name === 'Wave 1');
+  assert.ok(cube && sub && wave);
+
+  const okObj = await c.blenderSet({ path: cube.path, par: 'cw_amount', value: 0.75, confirm: true, expect: 0.3 });
+  assert.equal(okObj.status, 'applied', okObj.detail);
+  const staleObj = await c.blenderSet({ path: cube.path, par: 'cw_amount', value: 0.1, confirm: true, expect: 0.3 });
+  assert.equal(staleObj.status, 'rejected');
+  assert.match(staleObj.detail, /changed in Blender/);
+  const okMod = await c.blenderSet({ path: sub.path, par: 'levels', value: 3, confirm: true, expect: 2 });
+  assert.equal(okMod.status, 'applied', okMod.detail);
+  const driven = await c.blenderSet({ path: wave.path, par: 'height', value: 0.1, confirm: true });
+  assert.equal(driven.status, 'rejected', '드라이버가 정하는 값은 안 고친다');
+  await until('고친 값이 다음 구조에 보임', () => structures.some((s) => s.ops.find((o) => o.name === 'Subdivision')?.pars.find((x) => x.name === 'levels')?.value === 3), p);
+});

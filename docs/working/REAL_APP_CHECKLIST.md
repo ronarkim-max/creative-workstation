@@ -1,6 +1,6 @@
 # 실제 프로그램 확인 목록 (Windows · TD · Blender) — E5-REAL-APP-01
 
-품질 감사 Q-09 / 패킷 5 대응(2026-11-05, Claude 작성). 지금까지의 시험은 **가짜 TD·Blender 위에서 진짜 스크립트를 돌린 것**까지다(`STATUS_REGISTRY.md`의 시험 등급 loopback). 이 목록을 실제 프로그램에서 한 번 지나가면 등급이 **real-app**이 된다.
+품질 감사 Q-09 / 패킷 5 대응(2026-11-05, Claude 작성). 지금까지의 시험은 **가짜 TD·Blender 위에서 진짜 스크립트를 돌린 것**까지다(`STATUS_REGISTRY.md`의 시험 등급 loopback). 그 시험은 이제 저장소·CI에 있다(`DEV_CHECKS.md` §5: fake-sdk·loopback) — 이 목록은 그것이 **못** 보는 것만 사람이 본다. 이 목록을 실제 프로그램에서 한 번 지나가면 등급이 **real-app**이 된다.
 - 한 번에 다 하지 않아도 된다. 칸마다 **된다 / 안 된다 / 못 해 봄**만 적고, 안 되면 화면 사진이나 TD Textport · Blender 콘솔에 나온 글을 붙여 주면 Claude가 고친다.
 - 원래 작품을 보호하기 위해: **새 전용 TD 프로젝트 · 새 Blender 장면**에서 한다(설치 스크립트는 `/cw_probe`가 이미 있으면 거부함).
 

@@ -1,0 +1,187 @@
+"""touchdesigner_setup.py 시험 — fake-sdk 등급(가짜 TD 위에서 진짜 스크립트를 바꾸지 않고 실행).
+
+확인하는 것: 우리 스크립트의 논리 — 만드는 것, 거절하는 것, 남의 것을 건드리지 않는 것, 보내는 답.
+확인하지 못하는 것: 진짜 TD의 파라미터 이름·모드·쿡·GPU·JPEG (real-app 등급, REAL_APP_CHECKLIST.md).
+    python3 -m unittest discover -s integrations/tests -v
+"""
+import json
+import pathlib
+import struct
+import unittest
+
+from fake_td import FakeTD
+
+SETUP = pathlib.Path(__file__).resolve().parents[1] / 'touchdesigner_setup.py'
+
+
+def build():
+    td = FakeTD()
+    td.run_text(SETUP.read_text(encoding='utf-8'), td.root, str(SETUP))
+    return td
+
+
+class Setup(unittest.TestCase):
+    def test_builds_probe_with_known_parameters_only(self):
+        td = build()
+        self.assertIn('/cw_probe ready', td.ui.status)
+        # KNOWN에 없는 파라미터 이름을 썼다면 setp가 건너뛰고 Textport에 알린다 — 하나도 없어야 한다
+        self.assertFalse([p for p in td.printed if 'skipped' in p], td.printed)
+        made = {o.path: o.OPType for o in td.created}
+        for path, typ in {'/cw_probe': 'baseCOMP', '/cw_probe/receive_amount': 'oscinDAT', '/cw_probe/sound': 'constantCHOP',
+                          '/cw_probe/out_picture': 'nullTOP', '/cw_probe/send_picture': 'executeDAT', '/cw_probe/from_blender': 'scriptTOP'}.items():
+            self.assertEqual(made.get(path), typ, path)
+        self.assertTrue(all(p.startswith('/cw_probe') for p in made), '/cw_probe 밖에는 아무것도 만들지 않는다')
+
+    def test_wiring_and_safe_defaults(self):
+        td = build()
+        f = td.find
+        self.assertEqual([i.name for i in f('/cw_probe/out_picture').inputs], ['combine'])
+        self.assertEqual([i.name for i in f('/cw_probe/combine').inputs], ['turn', 'from_blender'])
+        self.assertEqual([i.name for i in f('/cw_probe/out_small').inputs], ['view_src'])
+        self.assertEqual(f('/cw_probe/view_src').par.top.eval(), f('/cw_probe/out_picture'))
+        self.assertIs(f('/cw_probe/speaker').par.active.val, False, '소리는 꺼진 채로 시작')
+        self.assertIs(f('/cw_probe/send_picture').par.frameend.val, True)
+        self.assertEqual(f('/cw_probe/receive_amount').par.port.val, 7401)
+        self.assertEqual(f('/cw_probe/receive_amount').par.localaddress.val, '127.0.0.1')
+        self.assertIn('def onValueChange', f('/cw_probe/send_from_td').text)
+
+    def test_every_text_the_setup_writes_is_valid_python(self):
+        texts = {o.path: o.text for o in build().created if o.text}
+        self.assertEqual(set(texts), {'/cw_probe/receive_callbacks', '/cw_probe/send_from_td', '/cw_probe/from_blender_callbacks', '/cw_probe/send_picture'})
+        for path, text in texts.items():
+            compile(text, path, 'exec')  # 문법만(from_blender_callbacks는 TD 안의 numpy가 필요해 실행하지 않음)
+
+    def test_second_run_is_refused_and_changes_nothing(self):
+        td = build()
+        before = len(td.created)
+        with self.assertRaises(RuntimeError):
+            td.run_text(SETUP.read_text(encoding='utf-8'), td.root, str(SETUP))
+        self.assertEqual(len(td.created), before)
+
+
+class Receive(unittest.TestCase):
+    def setUp(self):
+        self.td = build()
+        self.g = self.td.run_dat('/cw_probe/receive_callbacks')
+        self.osc = lambda address, args: self.g['onReceiveOSC'](None, 0, '', b'', 0, address, args, '')
+
+    def value(self, name):
+        return self.td.find('/cw_probe/' + name).par.value0.val
+
+    def test_sound_in_range_is_taken(self):
+        self.osc('/cw/sound', [7.5])
+        self.assertEqual(self.value('sound'), 7.5)
+        self.assertEqual(self.td.find('/cw_probe').fetch('last_sound'), 7.5)
+
+    def test_out_of_range_and_odd_values_are_ignored_not_clamped(self):
+        for address, args in (('/cw/sound', [20.5]), ('/cw/amount', [1.5]), ('/cw/amount', [float('nan')]), ('/cw/amount', [True]),
+                              ('/cw/amount', [0.1, 0.2]), ('/cw/other', [0.5]), ('/cw/amount', ['0.5'])):
+            self.osc(address, args)
+        self.assertEqual(self.value('sound'), 0.0)
+        self.assertEqual(self.value('amount'), 0.0)
+
+
+class Picture(unittest.TestCase):
+    """send_picture DAT의 명령 처리(소켓 없이 함수 직접 호출)."""
+
+    def setUp(self):
+        self.td = build()
+        self.g = self.td.run_dat('/cw_probe/send_picture')
+        snap = self.g['_snapshot'](self.td.find('/cw_probe/out_picture'))
+        self.snap = {o['path']: o for o in snap['ops']}
+        self.g['_snapshot_paths'].update(self.snap)
+
+    def test_snapshot_follows_wires_and_expression_references(self):
+        for name in ('out_picture', 'combine', 'turn', 'look', 'from_blender', 'spin', 'amount', 'motion'):
+            self.assertIn('/cw_probe/' + name, self.snap)
+        look = self.snap['/cw_probe/look']
+        self.assertIn('/cw_probe/amount', look['refs'])
+        self.assertEqual({p['name']: p['mode'] for p in look['pars']}['period'], 'expression')
+        self.assertNotIn('/cw_probe/speaker', self.snap, '그림에 이어지지 않은 것은 구조에 없다')
+
+    def test_value_edit_with_expect(self):
+        apply_set = self.g['_apply_set']
+        look = '/cw_probe/look'
+        self.assertIs(apply_set({'path': look, 'par': 'resolutionw', 'value': 800, 'expect': 1280}), True)
+        self.assertEqual(self.td.find(look).par.resolutionw.val, 800)
+        stale = apply_set({'path': look, 'par': 'resolutionw', 'value': 640, 'expect': 1280})
+        self.assertIn('changed in TouchDesigner', stale)
+        self.assertEqual(self.td.find(look).par.resolutionw.val, 800, '오래된 기대값이면 덮어쓰지 않는다')
+
+    def test_value_edit_refusals(self):
+        apply_set = self.g['_apply_set']
+        self.assertIn('expressions are never overwritten', apply_set({'path': '/cw_probe/look', 'par': 'period', 'value': 1}))
+        self.assertIn('latest snapshot', apply_set({'path': '/cw_probe/speaker', 'par': 'active', 'value': True}))
+        self.assertIn('latest snapshot', apply_set({'path': '/cw_probe/look', 'par': 'bad name', 'value': 1}))
+        self.assertIn('no such parameter', apply_set({'path': '/cw_probe/look', 'par': 'notapar', 'value': 1}))
+        self.assertIn('type does not match', apply_set({'path': '/cw_probe/look', 'par': 'resolutionw', 'value': float('inf')}))
+
+    def fragment(self, expr="op('n1').par.period * 2"):
+        return {'id': 'frag-1', 'root': '/lib/t1', 'ops': [
+            {'path': '/lib/n1', 'name': 'n1', 'type': 'noiseTOP', 'family': 'TOP', 'x': 0, 'y': 0, 'inputs': [],
+             'pars': [{'name': 'period', 'mode': 'constant', 'value': 3.0}]},
+            {'path': '/lib/t1', 'name': 't1', 'type': 'transformTOP', 'family': 'TOP', 'x': 200, 'y': 0, 'inputs': ['/lib/n1'],
+             'pars': [{'name': 'rotate', 'mode': 'expression', 'expr': expr}, {'name': 'notapar', 'mode': 'constant', 'value': 1}]},
+        ]}
+
+    def test_plug_builds_only_in_our_folder_and_unplug_restores(self):
+        out = self.td.find('/cw_probe/out_picture')
+        originals = {p: dict((k, (v._val, v._expr)) for k, v in o._pars.items()) for p, o in self.td.ops.items()}
+        self.assertIs(self.g['_apply_plug'](self.fragment()), True)
+        self.assertEqual([i.path for i in out.inputs], ['/cw_probe/plug_p_frag_1'])
+        comp = self.td.find('/cw_plugged/p_frag_1')
+        self.assertEqual(comp.fetch('prev'), '/cw_probe/combine')
+        t1 = comp.op('t1')
+        self.assertEqual([i.name for i in t1.inputs], ['n1'])
+        self.assertEqual(t1.par.rotate.expr, 'op("n1").par.period * 2', '조각 안 참조는 조각 안 이름으로')
+        self.assertEqual(comp.op('n1').par.period.val, 3.0)
+        self.assertTrue(any('could not be rebuilt' in p for p in self.td.printed), '없는 파라미터는 건너뛰고 알린다')
+        for path, pars in originals.items():  # 원래 있던 OP의 값은 하나도 안 바뀜(out_picture 입력만 바뀜)
+            if path in self.td.ops:
+                self.assertEqual(pars, dict((k, (v._val, v._expr)) for k, v in self.td.ops[path]._pars.items() if k in pars), path)
+        self.assertIs(self.g['_apply_unplug']('frag-1'), True)
+        self.assertEqual([i.path for i in out.inputs], ['/cw_probe/combine'])
+        self.assertIsNone(self.td.find('/cw_plugged/p_frag_1'))
+        self.assertIsNone(self.td.find('/cw_probe/plug_p_frag_1'))
+
+    def test_plug_refuses_risky_expression_and_builds_nothing(self):
+        before = set(self.td.ops)
+        for expr in ("__import__('os').system('x')", "mod('x').run()", "op('a').par.x + eval('1')", "ui.messageBox('a','b')"):
+            result = self.g['_apply_plug'](self.fragment(expr))
+            self.assertIn('reaches code/files/processes', result, expr)
+        self.assertEqual(set(self.td.ops) - before, set())
+
+    def test_plug_twice_and_bad_requests_are_refused(self):
+        self.assertIs(self.g['_apply_plug'](self.fragment()), True)
+        self.assertIn('already exists', self.g['_apply_plug'](self.fragment()))
+        self.assertEqual(self.g['_apply_plug']({'id': 'x y', 'root': '/a', 'ops': []}), 'bad plug request')
+        no_top = self.fragment()
+        no_top['root'] = '/lib/none'
+        no_top['id'] = 'other'
+        self.assertIn('does not end in a TOP', self.g['_apply_plug'](no_top))
+
+    def test_ack_messages(self):
+        self.g['_ack']({'ack': 'a1'}, True)
+        self.g['_ack']({'ack': 'a2'}, 'changed in TouchDesigner since ...')
+        self.g['_ack']({}, True)  # ack가 없으면 답도 없다
+        bodies = []
+        for message in self.g['_acks']:
+            self.assertEqual(message[:4], b'CWK1')
+            self.assertEqual(struct.unpack('>I', message[4:8])[0], len(message) - 8)
+            bodies.append(json.loads(message[8:]))
+        self.assertEqual(bodies, [{'v': 1, 'ack': 'a1', 'status': 'applied', 'detail': ''},
+                                  {'v': 1, 'ack': 'a2', 'status': 'rejected', 'detail': 'changed in TouchDesigner since ...'}])
+
+    def test_view_only_switches_our_select_to_a_snapshot_path(self):
+        self.g['_thumb_paths'][:] = [p for p, o in self.snap.items() if o['family'] == 'TOP']
+        view = self.td.find('/cw_probe/view_src').par.top
+        self.g['_apply_view']('/cw_probe/look')
+        self.assertEqual(view.val, '/cw_probe/look')
+        self.g['_apply_view']('/cw_probe/speaker')  # 구조에 없는 것은 무시
+        self.assertEqual(view.val, '/cw_probe/look')
+        self.g['_apply_view'](None)
+        self.assertEqual(view.val, '/cw_probe/out_picture')
+
+
+if __name__ == '__main__':
+    unittest.main()

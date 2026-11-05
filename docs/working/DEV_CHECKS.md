@@ -6,8 +6,8 @@
 | 언제 | 명령 | 무엇 | 줄여도 되나 |
 |---|---|---|---|
 | 고치는 중(여러 번) | `cd app && npm run check:changed` | 타입·린트 전체 + 바뀐 파일에 닿는 단위 시험(Vitest import 그래프) + 화면 시험(앱 소스가 바뀌면 **전부**, e2e 파일만 바뀌면 그것만) + 데스크톱·외부 스크립트가 바뀌면 그 시험. 설정·의존성이 바뀌거나 분류 못 하면 **전체** | 보조일 뿐 — 아래 둘을 대신하지 않음 |
-| push 전(묶음마다 1번) | `cd app && npm run check` + `node --test desktop/*.test.cjs` | 타입 → 린트 → 단위 전부 → 화면 시험 전부(**실제 빌드**에서) → 시험 목록 지킴 | **줄이지 않음** |
-| PR(병합 전) | GitHub Actions `check` | 위 전체 검사 + 데스크톱 시험. 같은 PR에 새로 push하면 앞 실행은 취소 | **필수** |
+| push 전(묶음마다 1번) | `cd app && npm run check` | 타입 → 린트 → 단위 전부 → 앱 밖 시험 전부(`check:outside`: 데스크톱 · loopback · TD/Blender 스크립트 fake-sdk) → 화면 시험 전부(**실제 빌드**에서) → 시험 목록 지킴 | **줄이지 않음** |
+| PR(병합 전) | GitHub Actions `check` | 위 전체 검사(데스크톱 시험도 이 안에서 한 번 — 따로 돌던 작업은 없앰). 같은 PR에 새로 push하면 앞 실행은 취소 | **필수** |
 
 ## 2. 무엇이 바뀌었나 (전 → 후, 같은 기계·같은 시험)
 측정: 2코어·7GB Linux 컨테이너, 2026-11-05. 시험 수는 전후 같음(단위 478 · 화면 76) — `test-inventory.json`이 지킴.
@@ -38,3 +38,21 @@
 | 남은 일 | `TASKS.md` — 품질 감사 항목은 등록부만 갱신(TASKS의 감사 줄은 2026-11-05까지 기록) |
 | 사람 인계 | GitHub Issue #7 — 묶음마다(작은 수정마다 아님) |
 - 전에는 수정마다 "docs: 커밋 번호" 커밋을 하나 더 했음(커밋은 자기 번호를 담을 수 없어서) → 없앰.
+
+## 5. TD·Blender 시험 — 어느 등급까지 저장소·CI에서 확인하나
+등급의 뜻은 `STATUS_REGISTRY.md` "시험 등급"이 단일 원본. 여기는 **어떤 시험 파일이 어느 등급인지**만.
+
+| 등급 | 시험 | 무엇을 확인 | 확인 **못** 하는 것 |
+|---|---|---|---|
+| `unit` / `e2e-fake` | `app/src/**/*.test.ts` · `app/e2e/*.spec.ts` | 앱 계산·화면 흐름(데스크톱 연결은 가짜) | 스크립트·통로 전부 |
+| `fake-sdk` | `integrations/tests/test_touchdesigner.py` · `test_blender.py` (가짜: `fake_td.py` · `fake_bpy.py`) | **진짜 스크립트를 바꾸지 않고** 가짜 TD/bpy 위에서: 만드는 것(`/cw_probe`만, 두 번째 실행 거절), 아는 파라미터만 씀, OSC 받기 범위, 값 고치기 거절 규칙(기대값·식·드라이버·형·범위), 꽂기(우리 폴더에만·위험한 식 거절·되돌리기), 답(ack) 메시지 | 진짜 TD/Blender의 파라미터 이름·모드·식 계산·쿡·GPU·JPEG |
+| `loopback` | `desktop/integrations.test.cjs` (상대편 `integrations/tests/loopback_peer.py`) | 위 + **진짜 데스크톱 서버(connections.cjs)·진짜 TCP**: 연결 → 구조·그림 받기 → 값 고치기 기대값 맞음/틀림 → 답 → 다음 구조에 반영, 꽂기·같은 꽂기 거절·되돌리기 | 위와 같음 + 앱 화면(Electron) 없이 |
+| `real-app` | **저장소·CI에 없음** — `REAL_APP_CHECKLIST.md`(사용자 Windows) | 진짜 프로그램 안의 동작 | — |
+
+- 가짜 TD의 엄격함: OP 종류별로 아는 파라미터만 있고 모르는 이름은 TD처럼 오류(`fake_td.KNOWN`, Derivative 문서 기준). 진짜 TD와 다르면 **가짜를 고친다**(시험을 느슨하게 하지 않음).
+- 이 시험들이 통과해도 "TD에서 된다"고 말하지 않는다. CI 통과 = loopback까지.
+- 시험이 실제로 잡는지 확인(2026-11-05): TD·Blender 스크립트의 기대값 검사와 TD 위험한 식 검사를 일부러 끄면 fake-sdk 4개가 실패, TD 기대값 검사를 끄면 loopback이 실패, TD가 연결을 못 하면 loopback이 10초 뒤 "TD 연결 안 됨 + 상대편 출력"으로 실패.
+- 처음 편입하며 찾은 것: 거절된 꽂기도 빈 `/cw_plugged` 폴더를 만들던 것 → 모든 검사를 통과한 뒤에 만들도록 고침.
+- 아직 없음: Max(`max_receiver.js`)의 fake-sdk 시험, TD "다시 시작"(`copyOPs`) 시험 — 가짜 TD에 `copyOPs`가 없어 그 기능은 아직 시험 밖.
+- 시간(2026-11-05 실측): 전체 `npm run check` 288초 → **294초**(같은 기계, 단위 478·화면 76 + 데스크톱·loopback 34 · TD/Blender 스크립트 21 모두 통과, 시험 목록 554 → 609). 늘어난 6초는 전에 따로 돌리던 데스크톱 시험(약 6초)이 검사 안으로 들어온 것 — loopback 2개는 0.4초, Python 21개는 0.1초. CI에서는 따로 돌던 desktop 작업을 없애 같은 시험이 한 번만 돈다.
+- 실행: `cd app && npm run check:outside`(약 6초, 고정 포트 7421/7422를 써서 데스크톱 시험은 하나씩 차례로). 결과 이름은 `.check/outside-node.xml` · `.check/outside-python.json`으로 시험 목록 지킴에 들어간다.
