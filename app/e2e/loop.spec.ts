@@ -1969,3 +1969,24 @@ test('고른 소리만 듣기: 소리가 둘 이상이면 "지금 나는 소리"
   await page.getByRole('button', { name: '구조', exact: true }).click()
   await expect(page.getByRole('button', { name: '실행 취소' })).toHaveAttribute('title', /연결 변경/) // 듣기 설정은 작품 기록이 아님
 })
+
+test('소리에서 움직임 뜯기(매체 동등성): 지금 나는 소리의 "뜯기" → 그 소리가 밝아지고 어두워진 움직임이 라이브러리에 들어가고, 3D 물체에 꽂으면 그대로 움직이며, 만드는 규칙도 함께', async ({ page }) => {
+  await page.goto('/?start=example')
+  const stage = page.getByRole('region', { name: '결과 전용 화면' }), canvas = page.getByTestId('clean-result-canvas')
+  await stage.hover(); await page.getByRole('button', { name: '소리 켜기' }).click()
+  await page.waitForTimeout(2500)
+  const list = page.getByRole('group', { name: '지금 나는 소리' })
+  await list.getByRole('button', { name: '뜯기' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '소리에서 뜯었어요' })).toBeVisible()
+  await stage.focus(); await page.keyboard.press('l')
+  const drawer = page.getByRole('complementary', { name: '라이브러리' })
+  const item = drawer.locator('.library-item').first()
+  await expect(item).toContainText('소리 Audio FM (Mock)')
+  await item.click({ button: 'right' })
+  await expect(page.getByRole('menuitem', { name: /만드는 규칙 붙이기/ })).toBeVisible() // 소리를 만드는 규칙도 담김
+  await page.getByRole('menuitem', { name: /3D 물체에 꽂기 · 움직이는 방식/ }).click()
+  await expect(canvas).toHaveAttribute('data-shape-count', '1')
+  const factors = new Set<string>()
+  for (let i = 0; i < 12; i++) { factors.add((await canvas.getAttribute('data-shape-factor')) ?? ''); await page.waitForTimeout(120) }
+  expect(factors.size).toBeGreaterThan(2) // 소리의 움직임대로 3D 물체 속도가 변함
+})

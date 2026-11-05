@@ -52,7 +52,7 @@ import { MergePanel } from './merge-ui.tsx'
 import { readCaptureLength, useLibrary, writeCaptureLength } from './library-hooks.ts'
 import { ContextMenu } from './context-menu.tsx'
 import { describeSelection, emptySelection, extractRule, mergeSelection, objectMotion, parseSpokenSelection, rulesFor, selectionSize, type ObjectSelection } from '../loop/object.ts'
-import { deriveMock } from './view.ts'
+import { deriveMock, upstream } from './view.ts'
 import { ObjectPanel, SpeakPick } from './object-ui.tsx'
 export function App() { return <DockWorkspace><WorkspaceApp /></DockWorkspace> }
 function WorkspaceApp() {
@@ -141,6 +141,25 @@ function WorkspaceApp() {
       object: { particles: objSel.particles.slice(0, 2000), shapes: objSel.shapes, path: motion.path, ruleNodeIds: rules.ruleNodes, includedIds: included, ruleJson: extractRule(doc, [...rules.ruleNodes, ...included]) } }
     const error = library.add(item)
     notify(error ?? `뜯었어요 · ${item.name}`)
+  }
+  /**
+   * 소리에서 움직임 뜯기(매체 동등성): 그 소리 노드가 방금 10초 동안 밝아지고 어두워진 움직임(실시간 변조 지수)을
+   * 움직임 재료로, 만드는 규칙(그 소리 노드를 거슬러 찾은 실제 구조)과 함께 라이브러리로. 바람은 같은 시각의 기록에서.
+   */
+  const tearSound = (nodeId: string) => {
+    const h = voice.historyOf(nodeId, 10)
+    if (h.t.length < 2) { notify('아직 이 소리의 기록이 없어요. 결과가 흐르는 동안 뜯어 주세요.'); return }
+    const committed = store.getCommittedState(), doc = committed.document, frames = recorder.window(12).frames
+    const windAt = (t: number) => { let best = frames[0]; for (const f of frames) if (Math.abs(f.t - t) < Math.abs((best?.t ?? Infinity) - t)) best = f; return best?.wind ?? 1 }
+    const r4 = (v: number) => Math.round(v * 10000) / 10000
+    const record = { t: h.t.map(r4), wind: h.t.map((t) => r4(windAt(t))), speed: h.index.map(r4), gaps: [], truncated: false, projectJson: serializeProject(doc), revision: committed.revision }
+    const recFrames = recordFrames(record), traits = measureTraits(recFrames), seconds = recFrames[recFrames.length - 1]!.t - recFrames[0]!.t
+    const label = doc.composition.nodes[nodeId]?.label ?? nodeId, rule = upstream(doc, nodeId).nodeIds
+    const at = new Date()
+    const item: LibraryItem = { id: `snd-${at.getTime()}-${Math.random().toString(36).slice(2, 7)}`, kind: 'capture', name: autoName(traits, seconds, [`소리 ${label}`], at), nameEdited: false, folder: '', tags: ['소리'], createdAt: at.getTime(), seconds, media: [`소리 ${label}`], traits, preview: downsample(record.speed, 48), record,
+      object: { particles: [], shapes: [], path: [], ruleNodeIds: rule, includedIds: [], ruleJson: extractRule(doc, rule) } }
+    const error = library.add(item)
+    notify(error ?? `소리에서 뜯었어요 · ${item.name} · 다른 물체·입자에 꽂으면 이 소리가 밝아지고 어두워진 대로 움직여요`)
   }
   /** 보조: 방금 지나간 captureLength초를 통째로 잡는다(우클릭 메뉴에서만). */
   const capture = () => {
@@ -340,7 +359,7 @@ function WorkspaceApp() {
         {started && (experiment || extCopies.length > 0) && <nav className="version-bar" aria-label="버전 비교" data-side={sideBySide || undefined}><button aria-pressed={mode === 'a' && !sideBySide} onClick={() => chooseVersion(null)}>원래</button><button aria-pressed={mode === 'b' && !sideBySide} onClick={() => { setSideBySide(false); chooseVersion(activeVersion ?? versions[versions.length - 1] ?? null) }} disabled={!versions.length}>다시</button><button aria-pressed={sideBySide} onClick={() => { if (!activeVersion && versions.length) chooseVersion(versions[versions.length - 1]!); setSideBySide(s => !s) }} disabled={!versions.length}>나란히</button><button aria-pressed={treeOpen} aria-expanded={treeOpen} onClick={() => { setTreeOpen(o => !o); setLibraryOpen(false) }} disabled={!versions.length && !extCopies.length}>나무</button>{activeVersion && <span className="muted" title={activeVersion.name}>{activeVersion.name}</span>}</nav>}
         {started && treeOpen && (versions.length > 0 || extCopies.length > 0) && <VersionTree side={sideBySide} versions={versions} currentId={mode === 'b' ? versionId : null} onChoose={v => { setSideBySide(false); chooseVersion(v) }} onClose={() => setTreeOpen(false)} onMerge={v => { setMerging(v); setTreeOpen(false) }} />}
         {started && merging && versions.includes(merging) && <MergePanel key={merging.id} version={merging} original={original} onClose={() => setMerging(null)} onDone={m => { setMerging(null); notify(m) }} />}
-        {started && <div className="stage-actions"><SpeakPick onSpeak={speak} /><button aria-pressed={libraryOpen} onClick={() => setLibraryOpen(o => !o)} title="라이브러리 (L)">라이브러리</button><SoundToggle voice={voice} project={snapshot.document} />{!selectionSize(objSel) && !sideBySide && <span className="pick-hint">{frontPicture ? (frontPicture === 'td' && tdStructure ? '오른쪽 아래 단계 띠에서 단계를 골라 크게 보기 · 뜯기·값 바꾸기·여기서부터 다시는 실제 구조에서' : `${PICTURE_NAMES[frontPicture]} 화면은 그림 위를 눌러 고를 수 없어요(어느 물체인지 정확히 알 수 없어서) · 고르기·뜯기·바꾸기는 실제 구조에서`) : '마음에 드는 물체를 클릭하거나 끌어서 고르기 · Shift로 더하기'}</span>}{frontPicture && !sideBySide && (frontPicture === 'td' ? tdStructure : blenderStructure) && <button onClick={() => { structureTabRequest.open(frontPicture); setView('structure') }}>이 화면을 만드는 실제 구조 보기</button>}</div>}
+        {started && <div className="stage-actions"><SpeakPick onSpeak={speak} /><button aria-pressed={libraryOpen} onClick={() => setLibraryOpen(o => !o)} title="라이브러리 (L)">라이브러리</button><SoundToggle voice={voice} project={snapshot.document} onTear={tearSound} />{!selectionSize(objSel) && !sideBySide && <span className="pick-hint">{frontPicture ? (frontPicture === 'td' && tdStructure ? '오른쪽 아래 단계 띠에서 단계를 골라 크게 보기 · 뜯기·값 바꾸기·여기서부터 다시는 실제 구조에서' : `${PICTURE_NAMES[frontPicture]} 화면은 그림 위를 눌러 고를 수 없어요(어느 물체인지 정확히 알 수 없어서) · 고르기·뜯기·바꾸기는 실제 구조에서`) : '마음에 드는 물체를 클릭하거나 끌어서 고르기 · Shift로 더하기'}</span>}{frontPicture && !sideBySide && (frontPicture === 'td' ? tdStructure : blenderStructure) && <button onClick={() => { structureTabRequest.open(frontPicture); setView('structure') }}>이 화면을 만드는 실제 구조 보기</button>}</div>}
         {libraryOpen && <LibraryDrawer library={library} onClose={() => setLibraryOpen(false)} onNotice={notify} onPlug={(item, targetId) => plug(item, undefined, '', targetId)} onPasteRule={pasteRule} onPasteScene={pasteScene} targets={plugTargets(snapshot.document)} onPreview={(item) => { setPreviewItem(item); setLibraryOpen(false) }} onRestart={restartFrom} onPlugExternal={window.creativeConnections?.tdPlug || window.creativeConnections?.blenderPlug ? (item, target) => { void plugExternal(item, target).then((m) => notify(m)) } : undefined} />}
         {previewItem && !sideBySide && <PreviewPicker key={previewItem.id} item={previewItem} onPick={(v) => plugVariant(previewItem, v)} onClose={() => setPreviewItem(null)} />}
       </ResultStage>{sideBySide && activeVersion && <ResultStage key={`b-${activeVersion.id}`} label="다시 돌린 버전" project={activeVersion.experiment.store.getSnapshot().document} active={view !== 'structure'} startTime={activeVersion.startT}><span className="side-label">다시 · 잡은 순간부터</span></ResultStage>}{started && view === 'result' && <ResultTools />}</div><div className="editor-workspace" hidden={shownView === 'result'}><div className="editor-toolbar"><div className="branch-tabs" aria-label="원본과 실험"><button disabled={!!snapshot.gesture} aria-pressed={mode === 'a'} onClick={() => setMode('a')}>A 원본</button><button disabled={!experiment || !!snapshot.gesture} aria-pressed={mode === 'b'} onClick={() => setMode('b')}>B 실험</button><span className="muted">파일을 열면 해당 문서의 Undo가 초기화됩니다.</span></div>

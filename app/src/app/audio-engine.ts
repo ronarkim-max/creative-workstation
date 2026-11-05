@@ -10,6 +10,7 @@ export const MAX_VOLUME = 0.5
 const GLIDE = 0.03 // 값이 바뀔 때 따라가는 시간(초) — 딸깍 소리 방지
 
 export type AudioState = 'off' | 'on' | 'unavailable' | 'failed'
+export const HISTORY_SECONDS = 12
 interface Chain { carrier: OscillatorNode; modulator: OscillatorNode; depth: GainNode; gate: GainNode }
 
 export class FmVoice {
@@ -27,6 +28,8 @@ export class FmVoice {
   solo: string | null = null
   muted = new Set<string>()
   private ids: readonly string[] = []
+  /** 목소리마다 최근 변조 지수 기록(결과 시계 초, 최근 HISTORY_SECONDS초) — "소리에서 움직임 뜯기"용 */
+  private history = new Map<string, { t: number[]; index: number[] }>()
   /** 지금 소리를 내는 소리 노드 ID들(바뀔 때만 새 배열) */
   getIds = () => this.ids
 
@@ -90,7 +93,17 @@ export class FmVoice {
    * 결과 화면이 매 프레임 부른다. 켜져 있을 때만 바꾼다. voices = 소리 노드 ID → 설정.
    * 없어진 목소리는 문을 닫고 잠시 뒤 지운다. 여러 목소리는 1/√n로 줄여 섞는다(합쳐도 갑자기 커지지 않게).
    */
-  update(voices: ReadonlyMap<string, FmSettings>) {
+  update(voices: ReadonlyMap<string, FmSettings>, clock?: number) {
+    if (clock !== undefined && Number.isFinite(clock)) {
+      for (const [id, s] of voices) {
+        const h = this.history.get(id) ?? { t: [], index: [] }
+        if (h.t.length && clock < h.t[h.t.length - 1]!) { h.t.length = 0; h.index.length = 0 } // 시계가 되돌아가면(다시 시작) 새로
+        h.t.push(clock); h.index.push(s.active ? s.index : 0)
+        while (h.t.length && clock - h.t[0]! > HISTORY_SECONDS) { h.t.shift(); h.index.shift() }
+        this.history.set(id, h)
+      }
+      for (const id of [...this.history.keys()]) if (!voices.has(id)) this.history.delete(id)
+    }
     if (this.state !== 'on' || !this.ctx || !this.mix) return
     const t = this.ctx.currentTime
     const heard = [...voices.keys()].filter((id) => this.audible(id)), share = heard.length ? 1 / Math.sqrt(heard.length) : 1
@@ -114,6 +127,14 @@ export class FmVoice {
       c.gate.gain.setTargetAtTime(0, t, GLIDE)
       setTimeout(() => { try { c.carrier.stop(); c.modulator.stop(); c.gate.disconnect() } catch { /* 이미 멈춤 */ } }, 200)
     }
+  }
+
+  /** 이 소리 노드의 최근 seconds초 변조 지수 기록(소리가 꺼져 있어도 결과가 도는 동안 쌓임) */
+  historyOf(id: string, seconds: number): { t: number[]; index: number[] } {
+    const h = this.history.get(id)
+    if (!h || !h.t.length) return { t: [], index: [] }
+    const end = h.t[h.t.length - 1]!, from = h.t.findIndex((x) => x >= end - seconds)
+    return { t: h.t.slice(from), index: h.index.slice(from) }
   }
 
   /** 이 목소리가 지금 들리는 설정인가(이것만 듣기·잠깐 끄기 반영) */

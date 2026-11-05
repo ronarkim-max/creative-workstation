@@ -136,7 +136,7 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
         // 실제로 나가는 세기는 소리 엔진의 분석기로 잰다.
         const meter = audioMeter.current, v = live.current.voice
         const { voices, over } = fmVoices(proj, wind, (id) => plugFactor(proj, id, clock.current))
-        v?.update(voices)
+        v?.update(voices, clock.current)
         const sounding = v?.state === 'on'
         const pluggedIds = new Set(listPlugs(proj).map((x) => x.targetId)), pluggedFm = [...voices.keys()].find((id) => pluggedIds.has(id)) ?? (pluggedIds.has('node-audio-fm') ? 'node-audio-fm' : undefined)
         if (meter) {
