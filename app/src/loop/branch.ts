@@ -3,14 +3,16 @@
  *
  * 잡은 덩어리에 들어 있는 "그때 작품 구조"를 시작점으로 새 버전을 만든다.
  * 원래 작품은 그대로 흐르고, 새 버전에서 고친 값만 나중에 골라 가져온다(BRANCH-01 / 기존 실험 채택 경로).
- * MOCK 결과는 같은 seed·시각이면 같게 움직이므로, 두 버전을 잡은 순간의 시각부터 나란히 돌리면
- * 차이는 사람이 고친 부분에서만 생긴다(기록된 입력으로 재생).
+ * MOCK 결과는 같은 seed·시각이면 같게 움직이므로, 잡는 동안 구조가 바뀌지 않았다면 두 버전을 잡은 순간의 시각부터
+ * 나란히 돌릴 때 차이는 사람이 고친 부분에서만 생긴다. 구조가 바뀌었거나 빈틈이 있으면 근사이고, 실제 소리 엔진·외부
+ * 프로그램의 실행 상태는 복원하지 않는다 — 보증 수준은 fidelity.ts가 기록에서만 판정해 화면에 보인다(Q-04).
  */
 import { createDocumentStore } from '../model/history.ts'
 import { createProposal, parseProject, type Experiment, type ProposalResult } from '../model/session.ts'
 import { executeTransaction, type Op } from '../model/commands.ts'
 import type { Edge, Project } from '../model/types.ts'
 import type { LibraryItem } from './library.ts'
+import { captureFidelity, type Fidelity } from './fidelity.ts'
 
 export interface Version {
   id: string
@@ -24,6 +26,8 @@ export interface Version {
   parentId?: string | null | 'unknown'
   /** 만든 시각(나무 순서) */
   createdAt?: number
+  /** Q-04: 잡은 것에서 다시 돌릴 때의 보증 수준(실험에서 만든 버전은 없음) */
+  fidelity?: Fidelity
 }
 
 export function versionFromCapture(item: LibraryItem, id: string): Version | { error: string } {
@@ -31,7 +35,7 @@ export function versionFromCapture(item: LibraryItem, id: string): Version | { e
   if (!parsed.ok) return { error: `잡은 순간의 구조를 열 수 없어요: ${parsed.error.message}` }
   const base = Object.freeze({ document: structuredClone(parsed.document), revision: item.record.revision })
   const experiment: Experiment = Object.freeze({ base, store: createDocumentStore(structuredClone(parsed.document)) })
-  return { id, name: `다시: ${item.name}`, experiment, startT: item.record.t[0] ?? 0, sourceId: item.id, createdAt: Date.now() }
+  return { id, name: `다시: ${item.name}`, experiment, startT: item.record.t[0] ?? 0, sourceId: item.id, createdAt: Date.now(), fidelity: captureFidelity(item.record) }
 }
 
 /** 이 버전이 갈라진 뒤 바뀐 것: 값(같은 노드·매개변수의 기본값), 노드 더함·뺌, 연결 수 차이. */

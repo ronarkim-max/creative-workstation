@@ -79,6 +79,8 @@ export interface CaptureRecord {
   /** 잡은 순간의 작품(직렬화 JSON). "여기서부터 다시"의 출발점. */
   projectJson: string
   revision: number
+  /** 잡기 시작한 순간의 작품 판(Q-04: 잡는 동안 구조가 바뀌었는지). 예전 항목에는 없다. */
+  firstRevision?: number
 }
 
 export function recordFromWindow(win: TraceWindow, projectJson: string, revision: number): CaptureRecord {
@@ -90,6 +92,7 @@ export function recordFromWindow(win: TraceWindow, projectJson: string, revision
     truncated: win.truncated,
     projectJson,
     revision,
+    ...(win.frames.length ? { firstRevision: win.frames[0]!.revision } : {}),
   }
 }
 

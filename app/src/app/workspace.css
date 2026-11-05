@@ -463,3 +463,7 @@ html,body,#root { height:100%; overflow:hidden; }
 .safety-dialog p{margin:0 0 10px;line-height:1.5}
 .safety-actions{display:flex;flex-wrap:wrap;gap:8px}
 .safety-warning{background:#3a2a12}
+/* Q-04 포착 정확도 표시 */
+.fidelity-lines{margin:6px 0 0;padding-left:16px;font-size:11px;color:#aab2bf;max-width:260px}
+.version-node .fidelity{font-size:10px;color:#9fb3d1}
+.version-node .fidelity[data-level=approximate]{color:#e0b070}

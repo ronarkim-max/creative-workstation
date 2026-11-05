@@ -153,7 +153,8 @@ function WorkspaceApp() {
     const committed = store.getCommittedState(), doc = committed.document, frames = recorder.window(12).frames
     const windAt = (t: number) => { let best = frames[0]; for (const f of frames) if (Math.abs(f.t - t) < Math.abs((best?.t ?? Infinity) - t)) best = f; return best?.wind ?? 1 }
     const r4 = (v: number) => Math.round(v * 10000) / 10000
-    const record = { t: h.t.map(r4), wind: h.t.map((t) => r4(windAt(t))), speed: h.index.map(r4), gaps: [], truncated: false, projectJson: serializeProject(doc), revision: committed.revision }
+    const startRev = frames.find((f) => f.t >= h.t[0]!)?.revision
+    const record = { t: h.t.map(r4), wind: h.t.map((t) => r4(windAt(t))), speed: h.index.map(r4), gaps: [], truncated: false, projectJson: serializeProject(doc), revision: committed.revision, ...(startRev !== undefined ? { firstRevision: startRev } : {}) }
     const recFrames = recordFrames(record), traits = measureTraits(recFrames), seconds = recFrames[recFrames.length - 1]!.t - recFrames[0]!.t
     const label = doc.composition.nodes[nodeId]?.label ?? nodeId, rule = upstream(doc, nodeId).nodeIds
     const at = new Date()
@@ -273,7 +274,7 @@ function WorkspaceApp() {
     const origin = captureOrigin.current.get(item.id)
     const v: Version = { ...made, parentId: origin === undefined ? 'unknown' : versions.some(x => x.id === origin) || origin === null ? origin : 'unknown' }
     setVersions(list => [...list, v]); setVersionId(v.id); setExperiment(v.experiment); setMode('b'); setSideBySide(true); setLibraryOpen(false)
-    notify(`새 버전을 잡은 순간부터 돌려요 · 원래 작품은 그대로예요`)
+    notify(`새 버전을 잡은 순간부터 돌려요 · ${v.fidelity?.short ?? '근사 재생'}${v.fidelity?.level === 'approximate' ? '(잡은 모습과 다를 수 있어요)' : ''} · 외부 프로그램·실제 소리 상태는 복원 안 함 · 원래 작품은 그대로예요`)
   }
   /** 결과에서 고른 물체만: 지금 버전에서 바꾼 그 물체의 값만 원래 작품으로(원래 작품 실행 취소 1번). 원래에서도 그새 바뀐 값이면 확인. */
   const bring = (picks: PickedItem[], confirm: boolean): BringResult => {

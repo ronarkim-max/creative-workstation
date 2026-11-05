@@ -79,7 +79,7 @@ function cleanItem(v: unknown): LibraryItem | null {
   if (!r || !isNumArr(r.t) || !isNumArr(r.wind) || !isNumArr(r.speed) || !isStr(r.projectJson) || !isNum(r.revision)) return null
   if (r.t.length !== r.wind.length || r.t.length !== r.speed.length) return null
   const gaps = Array.isArray(r.gaps) ? r.gaps.filter((g): g is [number, number] => Array.isArray(g) && g.length === 2 && isNum(g[0]) && isNum(g[1])) : []
-  const record: CaptureRecord = { t: r.t, wind: r.wind, speed: r.speed, gaps, truncated: r.truncated === true, projectJson: r.projectJson, revision: r.revision }
+  const record: CaptureRecord = { t: r.t, wind: r.wind, speed: r.speed, gaps, truncated: r.truncated === true, projectJson: r.projectJson, revision: r.revision, ...(Number.isInteger(r.firstRevision) && (r.firstRevision as number) >= 0 ? { firstRevision: r.firstRevision as number } : {}) }
   return {
     id: o.id,
     kind: 'capture',

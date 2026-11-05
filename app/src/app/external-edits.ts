@@ -1,6 +1,7 @@
 import { ExternalHistory, pickRedo, pickUndo, type ExternalChange } from '../loop/external-history.ts'
 import type { DocumentStore } from '../model/history.ts'
 import type { ExternalResult } from './connections.ts'
+import { EXTERNAL_MOMENT_FIDELITY } from '../loop/fidelity.ts'
 import { structureStores } from '../loop/td-structure.ts'
 import type { ExternalItem } from '../loop/external-fragment.ts'
 import { tdVersionsStore, tdViewStore, versionRoot, type StructureMoment } from '../loop/td-structure.ts'
@@ -157,8 +158,8 @@ export async function branchFrom(moment: StructureMoment, source: 'td' | 'blende
   const id = `v${(++branchCount).toString(36)}${Date.now().toString(36)}`
   const c: ExternalChange = { kind: 'branch', id, root: moment.structure.root, ops: moment.structure.ops, momentAt: moment.at, source, label: `${new Date(moment.at).toLocaleTimeString()}부터 다시`, at: Date.now() }
   return describeResult(source, settle(c, await send(c, true)), source === 'blender'
-    ? `${new Date(moment.at).toLocaleTimeString()}의 값으로 물체 복사본을 원래 옆에 만들었어요(Blender CW_Versions 컬렉션에만, 원래 물체는 그대로)`
-    : `${new Date(moment.at).toLocaleTimeString()}의 값으로 복사본을 만들었어요(우리 /cw_versions 안에만, 원래 작품은 그대로)`)
+    ? `${new Date(moment.at).toLocaleTimeString()}의 값으로 물체 복사본을 원래 옆에 만들었어요(Blender CW_Versions 컬렉션에만, 원래 물체는 그대로) · ${EXTERNAL_MOMENT_FIDELITY}`
+    : `${new Date(moment.at).toLocaleTimeString()}의 값으로 복사본을 만들었어요(우리 /cw_versions 안에만, 원래 작품은 그대로) · ${EXTERNAL_MOMENT_FIDELITY}`)
 }
 
 /**

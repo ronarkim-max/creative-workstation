@@ -18,6 +18,7 @@ export function VersionTree({ versions, currentId, onChoose, onClose, onMerge, s
       <button className="version-node" aria-current={current || undefined} onClick={() => onChoose(v)} title={v.name}>
         <strong>{v.name}</strong>
         <small>{v.sourceId ? `잡은 순간 ${v.startT.toFixed(1)}초부터` : '실험'} · {what}</small>
+        {v.fidelity && <small className="fidelity" data-level={v.fidelity.level} title={v.fidelity.lines.join('\n')}>{v.fidelity.short}</small>}
       </button>
       {onMerge && <button className="version-merge" onClick={() => onMerge(v)} aria-label={`원래 작품으로 합치기: ${v.name}`}>원래로 합치기</button>}
       {n.children.length > 0 && <ul>{n.children.map((k) => row(k, depth + 1))}</ul>}
