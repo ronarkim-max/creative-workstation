@@ -8,7 +8,7 @@
 ## 1. 정보 종류별 정본 (여기만 고친다)
 | 정보 | 정본 | 다른 문서에서는 |
 |---|---|---|
-| 일하는 규칙·철학·금지 | `AGENTS.md`(루트, 철학 정합성 운영 규칙 PHILOSOPHY-OPS-01 포함) · `PROJECT_VISION.md` · 사용자 철학 원문 요지 = Issue #40 1절(사본 `DESIGN_CLAUDE_20261103.md` 1절) | 인용만 |
+| 일하는 규칙·철학·금지 | `AGENTS.md`(루트, PHILOSOPHY-OPS-01 — 새 세션은 철학·결정 **전문**을 읽는 목록 포함) · `PROJECT_VISION.md`(PR #49 판) · PR #49 철학 확장 2개 · PR #51 연속 기획 헌장 · Issue #40 1절(2026-11-02 철학 문서 요지) | 인용만 — 요약은 원문을 대신하지 않음 |
 | 사용자 결정의 **내용** | `DECISIONS_CURRENT.md` | ID로 가리킴 |
 | 결정 질문의 **원문**(무엇을 묻고 무엇을 답했나) | `DECISION_REQUESTS.md` | ID로 가리킴 |
 | 항목별 **상태**(승인·구현·시험 등급) | `STATUS_REGISTRY.md` | 상태를 다시 적지 않음 |
