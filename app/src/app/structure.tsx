@@ -53,6 +53,19 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
   // 다른 작품을 열면(새 작품 기록 = 새 store) 새 구조 전체가 보이게 다시 맞춤(전에는 처음 그린 작품 기준이라 새로 연 작품의 노드가 화면 밖에 있을 수 있었음)
   const flow = useRef<ReactFlowInstance<ModuleNode> | null>(null)
   useEffect(() => { const f = flow.current; if (f) window.requestAnimationFrame(() => { void f.fitView({ padding: 0.1 }) }) }, [store])
+  // NODE-REVEAL(real-app 2026-11-07): 고른 노드가 화면 밖이면(새로 추가한 노드, 작품 목록에서 고른 노드) 그 노드로 옮겨 보여 준다 — 확대는 그대로.
+  useEffect(() => {
+    if (!selectedId) return
+    const id = window.setTimeout(() => {
+      const f = flow.current, el = container.current, n = f?.getNode(selectedId)
+      if (!f || !el || !n) return
+      const { x, y, zoom } = f.getViewport(), w = n.measured?.width ?? 210, h = n.measured?.height ?? 100
+      const left = n.position.x * zoom + x, top = n.position.y * zoom + y
+      if (left >= 0 && top >= 0 && left + w * zoom <= el.clientWidth && top + h * zoom <= el.clientHeight) return
+      void f.setCenter(n.position.x + w / 2, n.position.y + h / 2, { zoom, duration: 200 })
+    }, 60)
+    return () => window.clearTimeout(id)
+  }, [selectedId])
   const related = useMemo(() => upstream(project, selectedId ?? ''), [project, selectedId])
   const report = useMemo(() => analyzeExecution(project.composition), [project])
   const coverage = useMemo(() => resultCoverage(project), [project])

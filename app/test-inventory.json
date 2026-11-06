@@ -71,6 +71,7 @@
   "e2e loop.spec.ts › 처음 켜면 아무것도 돌지 않고 \"무엇으로 시작할까요?\"만 뜬다 → 랜덤·다시 굴리기·일부만 다시·추천·이걸로 시작",
   "e2e node-tools.spec.ts › EDGE-VCV 선 색: 선은 보내는 단자의 종류 색을 따른다(단자 글자와 같은 색)",
   "e2e node-tools.spec.ts › EDGE-VCV: 꽂힌 선의 끝을 집어 빈 곳에 놓으면 빠지고(실행 취소로 돌아옴), 다른 입력에 꽂으면 옮겨진다",
+  "e2e node-tools.spec.ts › NODE-ADD-OVERLAP·NODE-REVEAL(real-app): 노드 추가는 다른 노드를 덮지 않고, 화면 밖이면 그 노드로 옮겨 보여 준다",
   "e2e node-tools.spec.ts › UX-MULTISELECT: 작품 목록에서 Shift+클릭 범위·Ctrl+클릭 더하기/빼기·Ctrl+A, Delete로 함께 지우고 실행 취소 한 번에 돌아온다",
   "e2e node-tools.spec.ts › 구조 화면: 선을 눌러 고르고 Backspace로 끊으면 실행 취소로 돌아오고, 노드는 같이 지워지지 않는다",
   "e2e node-tools.spec.ts › 노드 생성·독립 복제·삭제를 Undo와 파일 왕복으로 보존한다",

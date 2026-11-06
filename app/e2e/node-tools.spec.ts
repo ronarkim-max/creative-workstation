@@ -175,3 +175,17 @@ test('UX-MULTISELECT: 작품 목록에서 Shift+클릭 범위·Ctrl+클릭 더�
   await item('Result').click(); await page.keyboard.press('Control+a')
   expect((await pressed()).length).toBe(await list.getByRole('button').count())
 })
+
+test('NODE-ADD-OVERLAP·NODE-REVEAL(real-app): 노드 추가는 다른 노드를 덮지 않고, 화면 밖이면 그 노드로 옮겨 보여 준다', async ({ page }) => {
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
+  const canvas = page.getByTestId('structure-canvas'), nodes = canvas.locator('.react-flow__node')
+  const n0 = await nodes.count()
+  await page.getByRole('button', { name: '노드 추가' }).click()
+  await expect(nodes).toHaveCount(n0 + 1)
+  const fresh = canvas.locator('.react-flow__node.selected')
+  await expect(fresh).toHaveCount(1)
+  await expect.poll(async () => { const c = (await canvas.boundingBox())!, b = (await fresh.boundingBox())!; return b.y >= c.y - 1 && b.y + b.height <= c.y + c.height + 1 && b.x >= c.x - 1 && b.x + b.width <= c.x + c.width + 1 }).toBe(true)
+  const boxes = await nodes.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { sel: e.classList.contains('selected'), l: r.left, t: r.top, r: r.right, b: r.bottom } }))
+  const me = boxes.find((b) => b.sel)!
+  for (const o of boxes.filter((b) => !b.sel)) expect(me.l < o.r && me.r > o.l && me.t < o.b && me.b > o.t, '새 노드가 다른 노드와 겹치지 않음').toBe(false)
+})
