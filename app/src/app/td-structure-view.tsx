@@ -54,16 +54,29 @@ function TimeBar({ source }: { source: StructureSource }) {
   const events = externalHistory.entries().filter((e) => e.source === source)
   const [index, setIndex] = useState<number | null>(null)
   const [note, setNote] = useState('')
+  // TIMELINE-UP(사용자 2026-11-06 "확대·축소, 특정 지점을 집어 지정"): 보이는 구간(전체의 0..1 비율). null = 전체.
+  // 결과 화면에는 시간 UI를 두지 않는다(승인된 원칙) — 구조 화면의 이 막대에만.
+  const [win, setWin] = useState<{ a: number; b: number } | null>(null)
   if (!snap || !moments.length) return null
   const last = moments.length - 1
   const i = index === null ? last : Math.min(index, last)
   const m = moments[i]!
   const t0 = moments[0]!.at, t1 = Math.max(snap.at, ...events.map((e) => e.at), t0 + 1)
-  const x = (t: number) => `${(Math.min(1, Math.max(0, (t - t0) / (t1 - t0))) * 100).toFixed(3)}%`
+  const va = win?.a ?? 0, vb = win?.b ?? 1
+  const frac = (t: number) => ((t - t0) / (t1 - t0) - va) / (vb - va)
+  const x = (t: number) => `${(Math.min(1, Math.max(0, frac(t))) * 100).toFixed(3)}%`
+  const inView = (t: number) => { const f = frac(t); return f >= -0.001 && f <= 1.001 }
+  const zoom = (factor: number, at = 0.5) => {
+    const span = Math.min(1, Math.max(0.002, (vb - va) / factor)), center = va + at * (vb - va)
+    let a = center - at * span, b = a + span
+    if (a < 0) { b -= a; a = 0 } if (b > 1) { a -= b - 1; b = 1 }
+    setWin(span >= 0.999 ? null : { a: Math.max(0, a), b: Math.min(1, b) })
+  }
+  const pan = (by: number) => { if (!win) return; const span = vb - va, a = Math.min(1 - span, Math.max(0, va + by * span)); setWin({ a, b: a + span }) }
   const ago = Math.max(0, Math.round((snap.at - m.at) / 1000))
   const canView = source === 'td' && !!window.creativeConnections?.tdView
   const pickAt = (clientX: number, el: HTMLElement) => {
-    const r = el.getBoundingClientRect(), t = t0 + ((clientX - r.left) / Math.max(1, r.width)) * (t1 - t0)
+    const r = el.getBoundingClientRect(), t = t0 + (va + ((clientX - r.left) / Math.max(1, r.width)) * (vb - va)) * (t1 - t0)
     let best = 0
     for (let k = 1; k < moments.length; k++) if (Math.abs(moments[k]!.at - t) < Math.abs(moments[best]!.at - t)) best = k
     setIndex(best === last ? null : best)
@@ -79,20 +92,33 @@ function TimeBar({ source }: { source: StructureSource }) {
       aria-valuetext={`${new Date(m.at).toLocaleTimeString()} · ${i === last ? '지금' : `${ago}초 전`}`}
       onPointerDown={(e) => { e.currentTarget.setPointerCapture?.(e.pointerId); pickAt(e.clientX, e.currentTarget) }}
       onPointerMove={(e) => { if (e.buttons & 1) pickAt(e.clientX, e.currentTarget) }}
+      onWheel={(e) => { const r = e.currentTarget.getBoundingClientRect(); if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) pan(Math.sign(e.deltaX || e.deltaY) * 0.2); else zoom(e.deltaY < 0 ? 1.5 : 1 / 1.5, Math.min(1, Math.max(0, (e.clientX - r.left) / Math.max(1, r.width)))) }}
+      onDoubleClick={() => setWin(null)}
       onKeyDown={(e) => {
+        if (e.key === '+' || e.key === '=') { e.preventDefault(); zoom(1.5, frac(m.at)); return }
+        if (e.key === '-') { e.preventDefault(); zoom(1 / 1.5, frac(m.at)); return }
+        if (e.key === '0') { e.preventDefault(); setWin(null); return }
         const map: Record<string, number> = { ArrowLeft: i - 1, ArrowDown: i - 1, ArrowRight: i + 1, ArrowUp: i + 1, Home: 0, End: last, PageDown: i - 10, PageUp: i + 10 }
         if (e.key in map) { e.preventDefault(); step(map[e.key]!) }
       }}>
       <span className="td-track-line" />
-      {moments.map((mo) => <span key={mo.at} className="td-tick" style={{ left: x(mo.at) }} />)}
-      {versions.map((v) => <span key={`v-${v.id}`} className="td-mark td-mark-version" title={`${new Date(v.momentAt).toLocaleTimeString()} 복사본`} style={{ left: x(v.momentAt), borderColor: EVENT_KIND.branch.color }} />)}
-      {events.map((e, k) => <span key={`e-${k}-${e.at}`} className="td-mark" title={`${new Date(e.at).toLocaleTimeString()} ${EVENT_KIND[e.kind].name} · ${e.label}`} style={{ left: x(e.at), background: EVENT_KIND[e.kind].color }} />)}
-      <span className="td-now" style={{ left: x(m.at) }} />
+      {moments.filter((mo) => inView(mo.at)).map((mo) => <span key={mo.at} className="td-tick" style={{ left: x(mo.at) }} />)}
+      {versions.filter((v) => inView(v.momentAt)).map((v) => <span key={`v-${v.id}`} className="td-mark td-mark-version" title={`${new Date(v.momentAt).toLocaleTimeString()} 복사본`} style={{ left: x(v.momentAt), borderColor: EVENT_KIND.branch.color }} />)}
+      {events.filter((e) => inView(e.at)).map((e, k) => <span key={`e-${k}-${e.at}`} className="td-mark" title={`${new Date(e.at).toLocaleTimeString()} ${EVENT_KIND[e.kind].name} · ${e.label}`} style={{ left: x(e.at), background: EVENT_KIND[e.kind].color }} />)}
+      {inView(m.at) && <span className="td-now" style={{ left: x(m.at) }} />}
+    </div>
+    <div className="td-time-zoom" role="group" aria-label="시간 막대 확대">
+      <button onClick={() => zoom(1.5, frac(m.at))} title="확대(막대 위 휠 · + 키)">확대</button>
+      <button onClick={() => zoom(1 / 1.5, frac(m.at))} disabled={!win} title="축소(휠 · − 키)">축소</button>
+      <button onClick={() => pan(-0.5)} disabled={!win || va <= 0} aria-label="앞으로 옮기기">◀</button>
+      <button onClick={() => pan(0.5)} disabled={!win || vb >= 1} aria-label="뒤로 옮기기">▶</button>
+      <button onClick={() => setWin(null)} disabled={!win} title="전체 보기(막대 두 번 누르기 · 0 키)">전체</button>
+      <small className="muted">{win ? `보이는 구간 ${Math.round((vb - va) * (t1 - t0) / 1000)}초 · ${Math.round(1 / (vb - va) * 10) / 10}배` : '전체'}</small>
     </div>
     <div className="td-time-legend" aria-hidden="true">
-      <span>{new Date(t0).toLocaleTimeString()}</span>
+      <span>{new Date(t0 + va * (t1 - t0)).toLocaleTimeString()}</span>
       {(['set', 'plug', 'branch'] as const).map((k) => <span key={k}><i style={{ background: EVENT_KIND[k].color }} />{EVENT_KIND[k].name}</span>)}
-      <span>{new Date(t1).toLocaleTimeString()}</span>
+      <span>{new Date(t0 + vb * (t1 - t0)).toLocaleTimeString()}</span>
     </div>
     {versions.length > 0 && <ul className="td-versions" aria-label={source === 'td' ? 'TD 복사본' : 'Blender 복사본'}>
       {versions.map((v) => <li key={v.id}>

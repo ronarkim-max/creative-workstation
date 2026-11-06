@@ -145,6 +145,8 @@ body, .workstation { background: var(--bg); color: var(--text); }
 .td-mark-version { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border: 1.5px solid; background: transparent; }
 .td-now { position: absolute; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: var(--focus); box-shadow: 0 0 0 3px rgba(242,245,250,.14); pointer-events: none; }
 .td-time-legend { display: flex; gap: 12px; font-size: 10.5px; color: var(--muted); }
+.td-time-zoom { display: flex; align-items: center; gap: 4px; font-size: 11px; }
+.td-time-zoom button { padding: 1px 8px; font-size: 11px; }
 .td-time-legend span:first-child { font-family: var(--mono); margin-right: auto; }
 .td-time-legend span:last-child { font-family: var(--mono); margin-left: auto; }
 .td-time-legend i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }

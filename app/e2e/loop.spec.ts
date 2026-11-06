@@ -1857,6 +1857,45 @@ test('이것만 가져오기(결과에서): 버전에서 물체를 고르면 그
   await expect(amount).toHaveValue('0.3')
 })
 
+test('TIMELINE-UP(사용자 2026-11-06): 구조 화면 시간 막대를 확대·옮기기·전체로, 확대해도 순간을 집을 수 있다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __s?: (s: unknown) => void; creativeConnections: unknown }
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startTdPicture: () => Promise.resolve({ status: 'listening', port: 7421 }), stopTdPicture: () => Promise.resolve({ status: 'stopped' }),
+      onTdFrame: () => () => undefined, onTdThumb: () => () => undefined,
+      onTdStructure: (cb: (s: unknown) => void) => { w.__s = cb; return () => undefined },
+      tdBranch: () => Promise.resolve({ status: 'applied' }), tdUnbranch: () => Promise.resolve({ status: 'applied' }),
+    })
+  })
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  const snap = (rotate: number) => ({ v: 1, root: '/cw_probe/out_picture', ops: [
+    { path: '/cw_probe/out_picture', name: 'out_picture', type: 'nullTOP', family: 'TOP', x: 200, y: 0, inputs: ['/cw_probe/turn'], refs: [], pars: [] },
+    { path: '/cw_probe/turn', name: 'turn', type: 'transformTOP', family: 'TOP', x: 0, y: 0, inputs: [], refs: [], pars: [{ name: 'rotate', label: 'Rotate', value: rotate, mode: 'constant' }] },
+  ] })
+  for (let k = 0; k < 6; k++) { await page.evaluate((x) => (globalThis as unknown as { __s: (s: unknown) => void }).__s(x), snap(k)); await page.waitForTimeout(150) }
+  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: /TouchDesigner 실제 구조/ }).click()
+  const bar = page.getByLabel('TouchDesigner 시간 기록'), zoomBox = bar.getByRole('group', { name: '시간 막대 확대' })
+  await expect(bar.locator('.td-tick')).toHaveCount(6)
+  await expect(zoomBox.getByRole('button', { name: '전체' })).toBeDisabled()
+  const slider = bar.getByRole('slider', { name: '기록된 순간' })
+  await slider.focus()
+  for (let k = 0; k < 5; k++) await page.keyboard.press('+') // 지금(오른쪽 끝) 쪽으로 크게
+  await expect(zoomBox).toContainText('배')
+  expect(await bar.locator('.td-tick').count()).toBeLessThan(6) // 오래된 순간은 구간 밖
+  await zoomBox.getByRole('button', { name: '앞으로 옮기기' }).click()
+  await expect(zoomBox.getByRole('button', { name: '뒤로 옮기기' })).toBeEnabled()
+  // 확대한 채로 막대를 누르면 보이는 구간 안의 순간을 고른다
+  const box = await slider.boundingBox()
+  await page.mouse.click(box!.x + 2, box!.y + box!.height / 2)
+  await expect(bar).toContainText('초 전')
+  await page.keyboard.press('0')
+  await expect(bar.locator('.td-tick')).toHaveCount(6)
+  await expect(zoomBox.getByRole('button', { name: '전체' })).toBeDisabled()
+})
+
 test('버전 나무에 TD 복사본: 우리 버전이 없어도 나무가 열리고, TD 원래 → 복사본 가지에 지금과 다른 값 수가 보이며, 눌러서 결과 화면을 복사본 ↔ 원래로 바꾼다', async ({ page }) => {
   await page.addInitScript(() => {
     const w = globalThis as unknown as { __s?: (s: unknown) => void; __calls: unknown[]; creativeConnections: unknown }
