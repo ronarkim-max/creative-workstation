@@ -1,0 +1,72 @@
+name: package-loop-c-3d1ccd8
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  package-windows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out exact requested source commit
+        uses: actions/checkout@v4
+        with:
+          ref: 3d1ccd832eb09f64b5582f183dd1a76cba053ab9
+          persist-credentials: false
+      - name: Verify immutable source revision
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "3d1ccd832eb09f64b5582f183dd1a76cba053ab9"
+          test -z "$(git status --porcelain)"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Install locked dependencies and build UI
+        working-directory: app
+        run: |
+          npm ci
+          npm run build
+      - name: Download previously verified Windows runtime package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/base"
+          gh release download loop-b-f88c3dc-windows \
+            --repo ronarkim-max/creative-workstation \
+            --pattern 'Creative-Workstation-Loop-B-f88c3dc-Windows.zip' \
+            --dir "$RUNNER_TEMP/base"
+          echo '84026e2a13b682293c55e5a30852c2711697aa09cff0d781d7325c8c4a2381af  '"$RUNNER_TEMP/base/Creative-Workstation-Loop-B-f88c3dc-Windows.zip" | sha256sum -c -
+      - name: Package Windows preview with repository packaging script
+        shell: bash
+        env:
+          CW_CHECKS: 'GitHub check run 42148743033: success, source commit 3d1ccd832eb09f64b5582f183dd1a76cba053ab9'
+        run: |
+          bash tools/package-windows.sh \
+            "$RUNNER_TEMP/base/Creative-Workstation-Loop-B-f88c3dc-Windows.zip" \
+            84026e2a13b682293c55e5a30852c2711697aa09cff0d781d7325c8c4a2381af \
+            "$GITHUB_WORKSPACE/app/dist" \
+            "$RUNNER_TEMP/cw-loop-c-output" \
+            Loop-C
+      - name: Validate and checksum distributable
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP="$RUNNER_TEMP/cw-loop-c-output/Creative-Workstation-Loop-C-3d1ccd8-Windows.zip"
+          test -s "$ZIP"
+          unzip -tq "$ZIP"
+          unzip -p "$ZIP" '*/BUILD-INFO.txt' | grep -Fx 'Commit: 3d1ccd832eb09f64b5582f183dd1a76cba053ab9'
+          unzip -Z1 "$ZIP" | grep -Fq 'Creative Workstation.exe'
+          (cd "$RUNNER_TEMP/cw-loop-c-output" && sha256sum "$(basename "$ZIP")" > SHA256SUMS.txt)
+      - name: Upload Windows portable ZIP and SHA256
+        uses: actions/upload-artifact@v4
+        with:
+          name: Creative-Workstation-Loop-C-3d1ccd8-Windows
+          path: |
+            ${{ runner.temp }}/cw-loop-c-output/Creative-Workstation-Loop-C-3d1ccd8-Windows.zip
+            ${{ runner.temp }}/cw-loop-c-output/SHA256SUMS.txt
+          retention-days: 14
+          if-no-files-found: error
