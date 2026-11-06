@@ -93,6 +93,14 @@ export function reconcile(source: 'td' | 'blender', ops: readonly { path: string
     if (v === c.after) externalHistory.confirm(c)
     else if (v === c.before) externalHistory.discard(c)
   }
+  // CW-206: 답이 없던 실행 취소도 정리 — 값이 바꾸기 전이면 되돌려졌음, 바꾼 값 그대로면 안 됐음(다시 실행 취소할 수 있게)
+  for (const c of externalHistory.undoUnconfirmed()) {
+    if (c.source !== source || c.kind !== 'set') continue
+    const v = ops.find((o) => o.path === c.path)?.pars.find((p) => p.name === c.par)?.value
+    if (v === undefined) continue
+    if (v === c.before) externalHistory.confirmUndo(c)
+    else if (v === c.after) externalHistory.revertUndo(c)
+  }
 }
 for (const src of ['td', 'blender'] as const) structureStores[src].subscribe(() => { const snap = structureStores[src].get(); if (snap) reconcile(src, snap.structure.ops) })
 
@@ -122,7 +130,7 @@ export async function plugExternal(item: ExternalItem, target?: string, bind?: R
  *
  * EXT-UNDO-01(Q-02): 외부 되돌리기/다시 하기는 그 프로그램이 적용했다고 답한 뒤에만 기록을 옮긴다.
  * 답을 기다리는 동안은 다른 실행 취소·다시 실행을 받지 않는다(앞지르지 않음). 거절·연결 안 됨 → 기록 그대로 + 알림.
- * 결과 불명 → 기록을 옮기되 "확인 안 됨"으로(다음 구조에서 정리), 알림.
+ * 결과 불명 → 기록을 옮기되 "확인 안 됨"으로(다음 구조에서 정리 — 다시 하기·되돌리기 모두, CW-206), 알림.
  */
 export function makeUnifiedUndo(onError: (m: string) => void, onNote: (m: string) => void = () => undefined) {
   const docUndone: number[] = []
@@ -139,6 +147,7 @@ export function makeUnifiedUndo(onError: (m: string) => void, onNote: (m: string
       if (r.status === 'applied' || r.status === 'unknown') {
         const moved = forward ? externalHistory.redo() : externalHistory.undo(Date.now())
         if (moved && r.status === 'unknown' && forward) externalHistory.markUnconfirmed(moved)
+        if (moved && r.status === 'unknown' && !forward) externalHistory.markUndoUnconfirmed(moved) // CW-206
         if (r.status === 'unknown') onError(`${what} · ${describeResult(c.source, r, '')}`)
         // 실행 취소한 뒤의 안내는 "다시 실행으로 되돌리기"(real-app 2026-11-07: 되돌린 뒤에도 "실행 취소로 되돌리기"라고 나왔다)
         else onNote(describeResult(c.source, r, what, undefined, forward ? '실행 취소로 되돌리기' : '다시 실행으로 되돌리기'))

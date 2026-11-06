@@ -22,7 +22,7 @@ export type ExternalChange = ExternalAction & {
 export class ExternalHistory {
   private past: ExternalChange[] = []
   /** 되돌린 것 + 되돌린 시각(다시 실행 순서용). 다시 하면 원래 시각(at) 그대로 past로 돌아간다. */
-  private future: { change: ExternalChange; undoneAt: number }[] = []
+  private future: { change: ExternalChange; undoneAt: number; /** CW-206: 되돌리기를 보냈지만 답이 없었음(실제로 되돌렸는지 모름) */ undoUnconfirmed?: true }[] = []
   private listeners = new Set<() => void>()
   private version = 0
   private readonly limit: number
@@ -66,6 +66,21 @@ export class ExternalHistory {
   /** 확인 안 된 기록들 */
   unconfirmed(): readonly ExternalChange[] { return this.past.filter((c) => c.unconfirmed) }
   peekRedo(): ExternalChange | undefined { return this.future.at(-1)?.change }
+  /** CW-206: 방금 되돌린 기록을 "되돌리기 확인 안 됨"으로 표시 */
+  markUndoUnconfirmed(c: ExternalChange): void { const f = this.future.find((x) => x.change === c); if (!f) return; f.undoUnconfirmed = true; this.changed() }
+  /** 되돌리기를 확인하지 못한 기록들 */
+  undoUnconfirmed(): readonly ExternalChange[] { return this.future.filter((x) => x.undoUnconfirmed).map((x) => x.change) }
+  /** 정리: 실제로 되돌려졌음(값 = 바꾸기 전) */
+  confirmUndo(c: ExternalChange): void { const f = this.future.find((x) => x.change === c); if (!f?.undoUnconfirmed) return; delete f.undoUnconfirmed; this.changed() }
+  /**
+   * 정리: 실제로는 되돌려지지 않았음(값 = 바꾼 값) → 되돌린 것 목록에서 빼고 다시 "실행 취소할 것"으로(원래 시각 그대로).
+   * 그보다 나중에 되돌린 것들이 있으면 순서가 꼬이므로 그 경우에는 옮기지 않고 그대로 둔다(false).
+   */
+  revertUndo(c: ExternalChange): boolean {
+    const i = this.future.findIndex((x) => x.change === c)
+    if (i < 0 || !this.future[i]!.undoUnconfirmed || i !== this.future.length - 1) return false
+    this.future.pop(); this.past.push(c); this.changed(); return true
+  }
 
   /**
    * TIMELINE-HAND: 앱이 그 프로그램을 건드린 시각(기록·되돌리기·다시 하기·잇기가 보낸 값). 시간 막대가 "그 프로그램에서 바뀜"과
