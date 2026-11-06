@@ -24,6 +24,7 @@
 | 4 | RESUME-FLUSH | "이어서 하기"가 웬만하면 안 뜸 | 3.1·3.2 | 자동 저장(localStorage)을 Chromium이 디스크에 최대 약 5초 늦게 씀 → 강제 종료 시 기록이 사라짐 | **고침 시도, 미확인**(`desktop/main.cjs`가 2초마다 디스크로 내림 + 종료 직전) | 새 실행본: 값 바꾸고 바로 강제 종료 → 이어서 하기가 뜨는지. 임시 확인법: 바꾼 뒤 10초 기다렸다 닫기 |
 | 5 | NODE-DRAG-015 | 구조 화면에서 노드를 끌면 빨간 띠 "trying to drag a node that is not initialized"(노드는 움직임, 반복, 모든 작품·모든 노드) | 3.2 | 끌 때마다 노드 목록이 새로 만들어져 React Flow가 잰 크기가 지워짐(느린 실제 PC에서). Chromium 헤드리스에선 CPU 12배 느리게 해도 재현 안 됨 | **고침 시도, 미확인**(`structure.tsx`가 `onNodesChange`로 크기를 되돌려 줌) | 새 실행본에서 같은 조건 재확인. 안 나아지면 Windows에서 로그를 모아 원인 다시 찾기 |
 | 6 | AUTO-RECONNECT-CHECK | 앱을 껐다 켜면 TD 연결을 손으로 다시 해야 함 | 3.1 중 | 위 1절 "죽은 소켓"이 이 TD 안에 아직 남아 있을 가능성(고치기 전 코드로 설치됨) | 확인 전 | 고친 `touchdesigner_setup.py`로 새 TD 프로젝트 → 앱 껐다 켜기 → 손 안 대고 다시 붙는지. 아니면 새 버그로 올림 |
+| 7 | BLENDER-UNDO | 앱에서 Blender 모디파이어 값(Subdivision Levels Viewport 1→3)을 바꾸면 Blender에서 바뀌는데, 앱 **실행 취소**를 눌러도 Blender 값이 원래대로 안 돌아옴 | 2.3 | 모르겠음(TD는 1.5에서 됐음). 짐작: Blender 쪽 되돌리기 요청이 거절됨(안내가 안 보였을 수 있음) 또는 앱이 Blender 변경을 실행 취소 기록에 묶지 않음. 코드·재현 안 해 봄 | 고침 없음. 사용자 결정: **나중에 고친다** | 가짜 Blender로 재현(설정→실행 취소) → 원인 → 고침. 확인: 2.3 다시 |
 
 ## 3. 버그가 아니라 새 요구 (참고 — 위치는 `TASKS.md`)
 - UNDO-TD-HAND-Q: 앱 실행 취소가 TD에서 손으로 한 조작까지 되돌리기 (`DECISIONS_CURRENT.md`)
