@@ -128,7 +128,8 @@ class Scene:
                                          meshes=types.SimpleNamespace(new=lambda n: types.SimpleNamespace(name=n, from_pydata=lambda *a: None, update=lambda: None)))
         bpy.context = types.SimpleNamespace(scene=scene, region=types.SimpleNamespace(width=960, height=540),
                                             region_data=types.SimpleNamespace(view_matrix='V', window_matrix='W'),
-                                            view_layer='L', space_data='D', screen=None, window_manager=None)
+                                            view_layer='L', space_data='D', screen=None, window_manager=None,
+                                            temp_override=lambda **k: __import__('contextlib').nullcontext())
         bpy.types = types.SimpleNamespace(
             Modifier=types.SimpleNamespace(bl_rna=types.SimpleNamespace(properties={'type': types.SimpleNamespace(enum_items=[types.SimpleNamespace(identifier=x) for x in MOD_PROPS])})),
             SpaceView3D=types.SimpleNamespace(draw_handler_add=lambda f, a, r, t: self.handlers.append(f) or 'handle', draw_handler_remove=lambda h, r: None))

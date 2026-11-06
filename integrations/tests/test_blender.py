@@ -194,6 +194,57 @@ class Picture(Base):
         sender, _ = self.frames_after_capture('nothing-matches')
         self.assertTrue(sender.failed)
 
+    def _hidden_window_sender(self):
+        """덮이거나 최소화된 Blender 창: 그리기 처리기는 안 돌지만 타이머는 돈다. 3D 뷰가 하나 있는 창을 가짜로 만든다."""
+        import socket
+        import types
+        region = types.SimpleNamespace(type='WINDOW', width=960, height=540)
+        area = types.SimpleNamespace(type='VIEW_3D', regions=[region], spaces=types.SimpleNamespace(active=types.SimpleNamespace(region_3d=object())))
+        window = types.SimpleNamespace(screen=types.SimpleNamespace(areas=[area]))
+        self.scene.bpy.context.window_manager = types.SimpleNamespace(windows=[window])
+        self.scene.draw_form = 'new'
+        self.scene.draws = 0
+        sender = self.bb.PictureSender()
+        app, theirs = socket.socketpair()
+        self.addCleanup(app.close)
+        theirs.setblocking(False)
+        sender.sock, sender.connected = theirs, True
+        return sender, app
+
+    def test_picture_keeps_flowing_when_the_window_is_hidden(self):
+        """2026-11-06 real-app: Blender 창이 가려지면 그림이 끊기고 앞으로 가져오면 다시 나왔다(그리기 처리기가 안 돎)."""
+        sender, app = self._hidden_window_sender()
+        sender.capture_from_timer(100.0)
+        self.assertEqual(self.scene.draws, 1, '창이 안 그려져도 타이머가 3D 뷰를 그려 보낸다')
+        app.settimeout(1)
+        self.assertEqual(app.recv(4), b'CWR1')
+        self.assertFalse(sender.timer_failed)
+
+    def test_timer_does_not_double_draw_while_blender_draws_normally(self):
+        sender, _ = self._hidden_window_sender()
+        sender.last = self.bb.time.monotonic()  # 방금 그리기 처리기가 한 장 보냈다
+        sender.capture_from_timer(self.bb.time.monotonic())
+        self.assertEqual(self.scene.draws, 0)
+
+    def test_timer_failure_is_reported_once_and_only_switches_the_timer_path_off(self):
+        import contextlib
+        import io
+        sender, _ = self._hidden_window_sender()
+        self.scene.draw_form = 'nothing-matches'  # 그리기가 계속 실패
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            sender.draw()  # 정상 경로는 자기 실패 처리(그림 꺼짐)
+        self.assertTrue(sender.failed)
+        sender2, _ = self._hidden_window_sender()
+        self.scene.draw_form = 'nothing-matches'
+        sender2.timer_failed = False
+        sender2.capture = lambda: (_ for _ in ()).throw(TypeError('boom'))
+        with contextlib.redirect_stdout(out):
+            sender2.capture_from_timer(500.0)
+            sender2.capture_from_timer(502.0)
+        self.assertTrue(sender2.timer_failed)
+        self.assertEqual(out.getvalue().count('drawing from the timer switched off'), 1)
+
 
 class Tick(Base):
     """Q-15: 값이 계속 들어오는 동안은 10ms마다 확인(50ms 대신), 조용해지면 1초 뒤 50ms로. 화면 다시 그리기 요청은 50ms 그대로."""
@@ -219,6 +270,13 @@ class Tick(Base):
     def send(self, value):
         body = json.dumps({'v': 1, 'set': {'path': '/Cube.001', 'par': 'cw_amount', 'value': value}}).encode()
         self.app.sendall(b'CWC1' + struct.pack('>I', len(body)) + body)
+
+    def test_tick_asks_the_picture_to_draw_from_the_timer(self):
+        """창이 가려져도 그림이 가도록, 틱마다 타이머 그리기를 부른다(안 부르면 가려진 창에서 그림이 끊긴다)."""
+        calls = []
+        self.bridge.picture.capture_from_timer = lambda now: calls.append(now)
+        self.bridge.tick()
+        self.assertEqual(len(calls), 1)
 
     def test_fast_while_values_flow_then_back_to_slow(self):
         self.assertEqual(self.bridge.tick(), self.bb.TICK_SECONDS, '아무것도 안 오면 50ms')

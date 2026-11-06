@@ -559,6 +559,8 @@ class PictureSender:
         self.acks = []  # EXT-ACK-01 answers waiting to go out
         self.refused_at = {}
         self.last_nudge = 0.0
+        self.timer_failed = False
+        self.next_timer_try = 0.0
 
     def install(self):
         self.handle = bpy.types.SpaceView3D.draw_handler_add(self.draw, (), 'WINDOW', 'POST_PIXEL')
@@ -654,6 +656,33 @@ class PictureSender:
             except TypeError:
                 if start is not None or index == len(forms) - 1:
                     raise
+
+    def capture_from_timer(self, now):
+        '''The draw handler only runs while Blender actually draws the 3D view. A covered or minimized Blender window
+        stops drawing, so the picture stopped too (real-app 2026-11-06: "TD in front -> Blender cut off, bring it back ->
+        it appears"). When no frame was drawn for a moment, draw the first 3D view from this timer instead.
+        ASSUMPTION (no Blender in the cloud sandbox): gpu offscreen drawing works from a timer under temp_override.
+        Any failure here only switches this timer path off (the normal draw handler stays); it is reported once.'''
+        if self.failed or self.timer_failed or now - self.last < 0.3 or now < self.next_timer_try:
+            return
+        self.next_timer_try = now + 1.0 / PICTURE_FPS
+        manager = getattr(bpy.context, 'window_manager', None)
+        try:
+            for window in (manager.windows if manager is not None else []):
+                for area in window.screen.areas:
+                    if area.type != 'VIEW_3D':
+                        continue
+                    space = area.spaces.active
+                    region = next((r for r in area.regions if r.type == 'WINDOW'), None)
+                    if region is None or getattr(space, 'region_3d', None) is None:
+                        continue
+                    with bpy.context.temp_override(window=window, area=area, region=region, space_data=space):
+                        self.capture()
+                    return
+        except Exception as error:  # noqa: BLE001 - must never break Blender's timer
+            self.timer_failed = True
+            self.drop()
+            print('CW bridge: drawing from the timer switched off in this Blender: ' + repr(error)[:300], flush=True)
 
     def capture(self):
         now = time.monotonic()
@@ -910,6 +939,7 @@ class Bridge:
         if self.picture is not None:
             busy = self.picture.read_commands() > 0 or busy
             self.picture.send_structure(now)
+            self.picture.capture_from_timer(now)
             if now >= self.next_redraw:
                 self.next_redraw = now + TICK_SECONDS
                 self.picture.keep_drawing()
