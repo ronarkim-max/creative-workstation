@@ -484,3 +484,6 @@ html,body,#root { height:100%; overflow:hidden; }
 .structure-canvas .react-flow__edge:hover .react-flow__edge-path{stroke:#e7e9ee;stroke-width:4}
 .structure-canvas .react-flow__edge.selected .react-flow__edge-path{stroke:#ff9f43;stroke-width:5}
 .structure-canvas .react-flow__edge{cursor:pointer}
+
+/* PANEL-FILL: 패널 안에서는 패널 칸이 이미 스크롤하므로 안쪽 고정 높이(180px)를 풀어 칸을 채운다(사용자 2026-11-06 22:31) */
+.free-panel-content > .external-panel{max-height:none;overflow:visible}
