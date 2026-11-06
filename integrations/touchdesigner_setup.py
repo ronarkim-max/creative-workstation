@@ -985,6 +985,10 @@ def onProjectPostSave():
 '''
 setp(picture, 'frameend', True)
 setp(picture, 'active', True)
+try:  # TD-PAUSED-SYNC: start the pump now, so a TD that is paused while installing still talks to the app.
+    picture.module._start_pump()  # real TD 2026-11-07: .module is the same module the frame callbacks use (same pump token)
+except Exception as error:  # a fake TD in tests, or no run() here: frame callbacks start it instead
+    print('Creative Workstation: paused-timeline sending starts with the first frame (' + type(error).__name__ + ')')
 
 tone = base.create(audiooscillatorCHOP, 'tone')
 setp(tone, 'frequency', expr="110 + 330 * op('amount')[0]")
