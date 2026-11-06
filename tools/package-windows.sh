@@ -54,8 +54,12 @@ Built: $(date -u +%Y-%m-%d)
 Runtime: Electron 45.2.1 (same runtime files as the verified base package; only resources/app and integrations replaced)
 Extract the entire ZIP, then run Creative Workstation.exe. Keep the other files beside it.
 실행: ZIP 전체를 압축 해제한 뒤 Creative Workstation.exe를 실행하세요. 다른 파일도 함께 유지하세요.
-TD: 새 TouchDesigner 프로젝트에서 integrations/touchdesigner_setup.py를 Textport로 실행(이미 /cw_probe가 있으면 거부함).
-Blender: 새 장면에서 integrations/blender_bridge.py 실행(이 스크립트만 GPL-3.0-or-later).
+TD(한 번만, 그 뒤로는 TD를 켜기만 하면 붙음): 새 TouchDesigner 프로젝트 Textport에
+  f = r'<이 폴더>\integrations\touchdesigner_autostart.py'; exec(open(f, encoding='utf-8').read(), dict(globals(), __file__=f))
+  (되돌리기: ui.preferences['general.startupfilemode'] = 0; ui.preferences.save())
+Blender(한 번만, 그 뒤로는 Blender를 켜기만 하면 붙음): Blender Python 콘솔에
+  import sys; p = r'<이 폴더>\integrations'; sys.path.insert(0, p); import install_blender_autostart as i; i.install(p)
+  (blender_bridge.py만 GPL-3.0-or-later)
 확인 목록: 저장소 docs/working/REAL_APP_CHECKLIST.md
 Source checks: ${CW_CHECKS:-기록 없음}
 Not verified here: native Windows launch, real TouchDesigner/Blender/Max round trips (packaged on Linux from the verified base; static checks only). Not code-signed.
