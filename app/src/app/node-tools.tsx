@@ -22,8 +22,12 @@ export function buildNodeAdd(project: Project, kind: CatalogKind, newId: string)
   const seed = createSeedProject()
   const template = Object.values(seed.composition.nodes).find(node => node.kind === kind)!
   const node = structuredClone(template); node.id = newId
-  const index = project.composition.nodeOrder.length % 24
-  return { type: 'node.add', args: { node, position: { x: 80 + (index % 6) * 40, y: 80 + Math.floor(index / 6) * 80 } } }
+  // NODE-ADD-OVERLAP(real-app 2026-11-07): 새 노드가 늘 왼쪽 위 근처에 놓여 Mapper 같은 기존 노드를 덮었다.
+  // 이제 지금 노드들 아래 빈 줄(가장 아래 노드 + 160)의 왼쪽 끝에 놓는다. 노드가 없으면 예전 자리.
+  const placed = project.composition.nodeOrder.map((id) => project.layout.nodes[id]).filter((p): p is { x: number; y: number } => !!p && Number.isFinite(p.x) && Number.isFinite(p.y))
+  if (!placed.length) return { type: 'node.add', args: { node, position: { x: 80, y: 80 } } }
+  const clamp = (v: number) => Math.max(-100000, Math.min(100000, v))
+  return { type: 'node.add', args: { node, position: { x: clamp(Math.min(...placed.map((p) => p.x))), y: clamp(Math.max(...placed.map((p) => p.y)) + 160) } } }
 }
 export function buildNodeClone(project: Project, sourceId: string, newId: string): Add {
   checkId(project, newId)
