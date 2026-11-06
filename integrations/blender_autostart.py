@@ -40,7 +40,27 @@ def _after_load(*_args):
     bpy.app.timers.register(_start, first_interval=DELAY_AFTER_LOAD)
 
 
-if not bpy.app.background:
+def register():
+    '''Blender 5 calls register() for every script in the startup folder (a real Blender 5.2 warned: "has no register
+    function, this is now a requirement for registerable scripts", 2026-11-07). Older Blenders only import the file,
+    so the import below does the same once; a second call does nothing.'''
+    if bpy.app.background or getattr(register, 'done', False):
+        return
+    register.done = True
     bpy.app.timers.register(_start, first_interval=DELAY_AT_START)
     if _after_load not in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.append(_after_load)
+
+
+def unregister():
+    register.done = False
+    if _after_load in bpy.app.handlers.load_post:
+        bpy.app.handlers.load_post.remove(_after_load)
+    if bpy.app.timers.is_registered(_start):
+        bpy.app.timers.unregister(_start)
+    old = bpy.app.driver_namespace.pop('cw_bridge', None)
+    if old is not None:
+        old.close()
+
+
+register()

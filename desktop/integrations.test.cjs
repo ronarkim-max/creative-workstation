@@ -101,6 +101,11 @@ test('loopback Blender: 구조·그림이 오고, 값 고치기 기대값이 Ble
   assert.match(staleObj.detail, /changed in Blender/);
   const okMod = await c.blenderSet({ path: sub.path, par: 'levels', value: 3, confirm: true, expect: 2 });
   assert.equal(okMod.status, 'applied', okMod.detail);
+  // BLENDER-UNDO(real-app 2.3): 앱 실행 취소 = 바꾸기 전 값을, 우리가 넣은 값이 그대로일 때만
+  const undoMod = await c.blenderSet({ path: sub.path, par: 'levels', value: 2, confirm: true, expect: 3 });
+  assert.equal(undoMod.status, 'applied', undoMod.detail);
+  await until('되돌린 값이 구조에 보임', () => structures.at(-1).ops.find((o) => o.name === 'Subdivision')?.pars.find((x) => x.name === 'levels')?.value === 2, p);
+  assert.equal((await c.blenderSet({ path: sub.path, par: 'levels', value: 3, confirm: true, expect: 2 })).status, 'applied', '다시 실행');
   const driven = await c.blenderSet({ path: wave.path, par: 'height', value: 0.1, confirm: true });
   assert.equal(driven.status, 'rejected', '드라이버가 정하는 값은 안 고친다');
   await until('고친 값이 다음 구조에 보임', () => structures.some((s) => s.ops.find((o) => o.name === 'Subdivision')?.pars.find((x) => x.name === 'levels')?.value === 3), p);

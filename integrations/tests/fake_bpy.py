@@ -137,7 +137,9 @@ class Scene:
         self.scripts_root = None
         bpy.app = types.SimpleNamespace(
             background=False, driver_namespace={}, handlers=types.SimpleNamespace(load_post=[]),
-            timers=types.SimpleNamespace(register=lambda fn, first_interval=0.0, **k: self.timers.append((fn, first_interval))))
+            timers=types.SimpleNamespace(register=lambda fn, first_interval=0.0, **k: self.timers.append((fn, first_interval)),
+                                        is_registered=lambda fn: any(t[0] is fn for t in self.timers),
+                                        unregister=lambda fn: self.timers.__setitem__(slice(None), [t for t in self.timers if t[0] is not fn])))
         bpy.utils = types.SimpleNamespace(user_resource=self._user_resource)
         self.bpy = bpy
 

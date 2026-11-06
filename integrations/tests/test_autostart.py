@@ -82,6 +82,63 @@ class Autostart(unittest.TestCase):
         with self.assertRaises(bridge_module.BridgeError):
             bridge_module.create_probe()
 
+    def test_register_is_there_for_blender_5_and_runs_once(self):
+        startup, _ = self.install()
+        module = load(pathlib.Path(startup) / 'cw_autostart.py', 'cw_autostart_register')
+        module.register()  # Blender 5 calls it after importing; must not schedule twice
+        self.assertEqual([t[1] for t in self.scene.timers], [2.0])
+        module.unregister()
+        self.assertEqual(self.scene.timers, [])
+        self.assertEqual(self.bpy.app.handlers.load_post, [])
+
+
+class TakeOver(unittest.TestCase):
+    """real-app 2026-11-07: an older, forgotten Blender kept port 7402, so the Blender the person opened last never
+    connected (no CW_Probe, no answer to edits). The newest Blender must take over by itself."""
+
+    def setUp(self):
+        self.scene = Scene()
+        self.scene.install()
+        self.bpy = self.scene.bpy
+
+    def test_a_newer_blender_takes_over_from_an_older_one(self):
+        old_module = load(HERE / 'blender_bridge.py', 'cw_bridge_old_blender')
+        old_module.start_interactive()
+        old = self.bpy.app.driver_namespace.pop('cw_bridge')
+        self.addCleanup(old.close)
+        new_module = load(HERE / 'blender_bridge.py', 'cw_bridge_new_blender')
+        retry = new_module.TakeOver(new_module.start_interactive)
+        self.assertIsNotNone(retry(), 'port busy: keeps trying')
+        self.assertIsNone(old.tick(), 'the older bridge steps aside when asked and stops its timer')
+        self.assertIsNone(old.sock)
+        self.assertIsNone(retry(), 'then the newer one starts')
+        new = self.bpy.app.driver_namespace['cw_bridge']
+        self.addCleanup(new.close)
+        self.assertIsNot(new, old)
+
+    def test_an_older_bridge_without_handover_is_named_once_and_retried(self):
+        import io, json, socket, contextlib
+        squatter = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        squatter.bind(('127.0.0.1', 7402))
+        self.addCleanup(squatter.close)
+        module = load(HERE / 'blender_bridge.py', 'cw_bridge_vs_old')
+        import threading
+        def answer_like_an_old_bridge():
+            for _ in range(2):
+                data, addr = squatter.recvfrom(9000)
+                squatter.sendto(json.dumps({'requestId': 'handover', 'ok': False, 'error': 'action must be inspect or set'}).encode(), addr)
+        t = threading.Thread(target=answer_like_an_old_bridge, daemon=True); t.start()
+        retry = module.TakeOver(module.start_interactive)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(retry(), 2.0)
+            self.assertEqual(retry(), 2.0)
+        self.assertEqual(out.getvalue().count('older bridge holds the connection'), 1, out.getvalue())
+        t.join(2)
+        squatter.close()
+        self.assertIsNone(retry(), 'when the old Blender is closed this one connects by itself')
+        self.addCleanup(self.bpy.app.driver_namespace['cw_bridge'].close)
+
 
 if __name__ == '__main__':
     unittest.main()

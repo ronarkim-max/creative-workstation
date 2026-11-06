@@ -61,7 +61,7 @@ HEADLESS_SLEEP = 0.02
 PROBE_NAME = 'CW_Probe'
 MARKER_KEY, MARKER_VALUE = 'cw_bridge', 'CONNECT-001'
 VALUE_KEY = 'cw_amount'
-ACTIONS = {'inspect': {'requestId', 'action'}, 'set': {'requestId', 'action', 'value'}}
+ACTIONS = {'inspect': {'requestId', 'action'}, 'set': {'requestId', 'action', 'value'}, 'handover': {'requestId', 'action'}}
 APP_LINK_PORT = 7412  # app listens here for values changed inside Blender
 
 
@@ -132,6 +132,12 @@ def handle_packet(data, applied=None):
             raise BridgeError('action must be inspect or set')
         if set(msg) != ACTIONS[action]:
             raise BridgeError('unexpected or missing fields for this action')
+        if action == 'handover':
+            # A newer Blender that the person just opened wants the connection (real-app 2026-11-07: an older,
+            # forgotten Blender kept port 7402, so the new one silently never connected). This one steps aside.
+            if applied is not None:
+                applied['handover'] = True
+            return {'requestId': request_id, 'ok': True, 'handover': True}
         obj = get_probe()
         if action == 'set':
             if not is_unit(msg['value']):
@@ -935,6 +941,12 @@ class Bridge:
                 self.sock.sendto(reply, addr)
             except OSError:
                 pass  # requester gone; UDP is best-effort
+            if applied.get('handover'):
+                print('CW bridge: a newer Blender took over the connection; this one stopped (its scene is untouched).', flush=True)
+                if bpy.app.driver_namespace.get('cw_bridge') is self:
+                    bpy.app.driver_namespace.pop('cw_bridge', None)
+                self.close()
+                return None  # stops this timer
         self.push_if_changed()
         if self.picture is not None:
             busy = self.picture.read_commands() > 0 or busy
@@ -969,10 +981,73 @@ def fail(message):
         sys.exit(1)  # never sys.exit in the UI: it could close the user session
 
 
+def ask_handover():
+    '''Ask whatever bridge holds port 7402 to step aside. Returns 'yes' (it agreed), 'old' (an older bridge that
+    does not know handover answered) or 'none' (no answer).'''
+    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        probe.settimeout(0.25)
+        probe.sendto(json.dumps({'requestId': 'handover', 'action': 'handover'}).encode('utf-8'), (HOST, PORT))
+        reply = json.loads(probe.recvfrom(MAX_PACKET + 1)[0].decode('utf-8'))
+        return 'yes' if isinstance(reply, dict) and reply.get('handover') is True else 'old'
+    except (OSError, ValueError):
+        return 'none'
+    finally:
+        probe.close()
+
+
+class TakeOver:
+    '''Interactive Blender only: port 7402 is busy (another Blender is open). The Blender the person opened last is
+    the one they work in, so ask the other bridge to step aside and keep trying until the port is free (zero touch:
+    closing the other Blender later is enough). Told once in the console, never a dialog.'''
+
+    def __init__(self, start):
+        self.start, self.tries, self.told = start, 0, None
+
+    def __call__(self):
+        try:
+            self.start()
+            return None
+        except OSError:
+            pass
+        except BridgeError as err:
+            return fail(str(err))
+        self.tries += 1
+        answer = ask_handover()
+        if answer == 'old' and self.told != 'old':
+            self.told = 'old'
+            print('CW bridge: another Blender with an older bridge holds the connection. Close that Blender (or re-run '
+                  'install_blender_autostart.py there); this one connects by itself as soon as it is closed.', flush=True)
+        elif answer == 'none' and self.told is None and self.tries >= 3:
+            self.told = 'none'
+            print('CW bridge: port %d is busy (another program?). Still trying every 2 s.' % PORT, flush=True)
+        return 0.3 if answer == 'yes' and self.tries < 10 else 2.0
+
+
+def start_interactive():
+    bridge = Bridge()
+    print('READY', flush=True)
+    bridge.picture = PictureSender()
+    bridge.picture.install()
+    atexit.register(bridge.close)
+    bpy.app.driver_namespace['cw_bridge'] = bridge  # so the autostart can close it before starting a new one
+    bpy.app.timers.register(bridge.tick, first_interval=TICK_SECONDS)
+
+
 def main():
     args = parse_args()
     if args.headless_probe != bool(bpy.app.background):
         return fail('--headless-probe is required with, and only allowed in, blender --background')
+    if not args.headless_probe:
+        try:
+            start_interactive()
+        except OSError:
+            retry = TakeOver(start_interactive)
+            if retry() is not None:
+                bpy.app.timers.register(retry, first_interval=0.3)
+        except BridgeError as err:
+            return fail(str(err))
+        return
     try:
         bridge = Bridge()
     except (BridgeError, OSError) as err:
@@ -987,12 +1062,6 @@ def main():
                 time.sleep(HEADLESS_SLEEP)
         finally:
             bridge.close()
-    else:
-        bridge.picture = PictureSender()
-        bridge.picture.install()
-        atexit.register(bridge.close)
-        bpy.app.driver_namespace['cw_bridge'] = bridge  # so the autostart can close it before starting a new one
-        bpy.app.timers.register(bridge.tick, first_interval=TICK_SECONDS)
 
 
 if __name__ == '__main__':
