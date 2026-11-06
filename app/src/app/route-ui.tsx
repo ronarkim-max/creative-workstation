@@ -10,7 +10,10 @@ const fmt = (v: number | null | undefined) => (v === null || v === undefined ? '
 const STATUS = { waiting: '값 기다리는 중', sending: '보내는 중(적용 확인 전)', seen: 'Blender 구조에 보임', 'not-connected': 'Blender 연결 안 됨', refused: '보내지 못함' } as const
 
 /** Q-22: 보낸 것과 Blender에서 실제로 보인 것을 나눠 말함(구조는 1초에 한 번이라 3초 안이면 "보임"). */
-function liveText(l: ReturnType<typeof routeLiveStore.get>): string {
+function liveText(l: ReturnType<typeof routeLiveStore.get>, to?: { path: string; par: string }): string {
+  // ROUTE-TARGET-MISSING(real-app 2.6): 최신 Blender 구조에 받는 값이 없으면 "보내는 중"이라 하지 않는다(거짓 표시). 잇기는 지우지 않음.
+  const snap = structureStores.blender.get()
+  if (to && snap && !snap.structure.ops.some((o) => o.path === to.path && o.pars.some((p) => p.name === to.par))) return 'Blender 장면에 이 값이 없어요(물체·모디파이어가 지워졌거나 이름이 바뀌었나요?) · 잇기는 그대로 둠'
   if (!l) return STATUS.waiting
   const recent = l.seenAt !== undefined && Date.now() - l.seenAt < 3000
   if (l.status === 'sending' && recent) return '보내는 중 · Blender 구조에 보임'
@@ -96,7 +99,7 @@ export function RoutePanel({ op }: { op: TdOp }) {
         const title = isGroup ? `묶음 ${list.length}개` : head.to.label
         return <li key={key} data-on={on} data-group={isGroup || undefined} aria-label={isGroup ? `${op.name}.${head.from.chan} 묶음` : undefined}>
           {list.map((x) => { const l = routeLiveStore.get(x.id); return <span key={x.id} className="td-route-flow">{op.name}.{x.from.chan} <b>{fmt(l?.input)}</b> → {x.to.label} <b>{fmt(l?.output)}</b></span> })}
-          <small className="muted">{on ? liveText(routeLiveStore.get(head.id)) : '꺼짐'} · {head.inMin}~{head.inMax}{isGroup ? ` → ${list.length}개 값` : ` → ${head.outMin}~${head.outMax}`}{!isGroup && head.round ? ' · 정수' : ''}</small>
+          <small className="muted">{on ? liveText(routeLiveStore.get(head.id), isGroup ? undefined : head.to) : '꺼짐'} · {head.inMin}~{head.inMax}{isGroup ? ` → ${list.length}개 값` : ` → ${head.outMin}~${head.outMax}`}{!isGroup && head.round ? ' · 정수' : ''}</small>
           <button aria-pressed={on} onClick={() => forAll(list, { on: !on }, `잇기 ${on ? '끄기' : '켜기'}: ${title}`)}>{on ? '끄기' : '켜기'}</button>
           <button onClick={() => forAll(list, null, `잇기 지우기: ${title}`)}>지우기</button>
           <button aria-expanded={open === key} onClick={() => setOpen(open === key ? null : key)}>{open === key ? '접기' : '펼치기'}</button>

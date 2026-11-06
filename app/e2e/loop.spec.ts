@@ -712,6 +712,45 @@ test('Max와 실시간으로 잇기: TD·Blender와 따로 켜지고, 우리 값
   expect((await osc()).every((m) => m.target === 'max')).toBe(true) // TD로는 아무것도 안 나감
 })
 
+test('PICTURE-BADGE-WRONG(real-app): TD 결과 안에 Blender 화면이 합쳐지면 제목 줄이 그렇다고 말한다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __td?: (b: Uint8Array) => void; __bl?: (f: unknown) => void; __s?: (s: unknown) => void; creativeConnections: unknown }
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startTdPicture: () => Promise.resolve({ status: 'listening', port: 7421 }), stopTdPicture: () => Promise.resolve({ status: 'stopped' }),
+      onTdFrame: (cb: (b: Uint8Array) => void) => { w.__td = cb; return () => { w.__td = undefined } },
+      onTdStructure: (cb: (s: unknown) => void) => { w.__s = cb; return () => undefined },
+      startBlenderPicture: () => Promise.resolve({ status: 'listening', port: 7422 }), stopBlenderPicture: () => Promise.resolve({ status: 'stopped' }),
+      onBlenderFrame: (cb: (f: unknown) => void) => { w.__bl = cb; return () => { w.__bl = undefined } },
+      blenderToTd: (x: { on: boolean }) => Promise.resolve({ on: x.on, sent: 0, dropped: 0 }),
+    })
+  })
+  await page.goto('/?start=example'); await recordedAtLeast(page, 0.5)
+  await page.evaluate(() => (globalThis as unknown as { __s: (s: unknown) => void }).__s({ v: 1, root: '/cw_probe/out_picture', ops: [
+    { path: '/cw_probe/out_picture', name: 'out_picture', type: 'nullTOP', family: 'TOP', x: 400, y: 0, inputs: ['/cw_probe/combine'], refs: [], pars: [] },
+    { path: '/cw_probe/combine', name: 'combine', type: 'compositeTOP', family: 'TOP', x: 200, y: 0, inputs: ['/cw_probe/from_blender'], refs: [], pars: [] },
+    { path: '/cw_probe/from_blender', name: 'from_blender', type: 'scriptTOP', family: 'TOP', x: 0, y: 0, inputs: [], refs: [], pars: [] },
+  ] }))
+  const pump = page.evaluate(async () => {
+    type Canvas = { width: number; height: number; getContext(k: '2d'): { fillStyle: string; fillRect(x: number, y: number, w: number, h: number): void }; toBlob(cb: (b: Blob | null) => void, type: string, q: number): void }
+    const c = (globalThis as unknown as { document: { createElement(t: 'canvas'): Canvas } }).document.createElement('canvas'); c.width = 64; c.height = 36
+    c.getContext('2d').fillStyle = '#00ff00'; c.getContext('2d').fillRect(0, 0, 64, 36)
+    const bytes = new Uint8Array(await (await new Promise<Blob>((ok) => c.toBlob((b: Blob | null) => ok(b!), 'image/jpeg', 0.8))).arrayBuffer())
+    const rgba = new Uint8Array(64 * 36 * 4).fill(255)
+    const end = performance.now() + 4000
+    while (performance.now() < end) {
+      const g = globalThis as unknown as { __td?: (b: Uint8Array) => void; __bl?: (f: unknown) => void }
+      g.__td?.(bytes); g.__bl?.({ width: 64, height: 36, rgba }); await new Promise((r) => setTimeout(r, 40))
+    }
+  })
+  await expect(page.locator('.mock-badge')).toContainText('TouchDesigner 실제 화면(Blender 화면이 TD 안에서 합쳐짐)')
+  await page.getByRole('navigation', { name: '앞에 보일 외부 화면' }).getByRole('button', { name: 'Blender' }).click()
+  await expect(page.locator('.mock-badge')).toContainText('Blender 실제 화면')
+  await expect(page.locator('.mock-badge')).not.toContainText('합쳐짐')
+  await pump
+})
+
 test('Blender 실제 화면: 압축 없는 RGBA를 바로 세워 보여 주고, TD와 둘 다 오면 앞에 둘 화면을 고르거나 겹쳐 섞는다 (VISUAL-01)', async ({ page }) => {
   await page.addInitScript(() => {
     const w = globalThis as unknown as { __td?: (b: Uint8Array) => void; __bl?: (f: unknown) => void; creativeConnections: unknown }
@@ -1342,6 +1381,12 @@ test('ROUTE-SEEN(real-app 2026-11-07): TD 값이 멈춰 있어도(상수) Blende
   const after = await sets()
   await page.waitForTimeout(3000)
   expect(await sets()).toBe(after) // 보이면 더 안 보냄
+  // ROUTE-TARGET-MISSING(real-app 2.6): 받는 값이 장면에서 없어지면 "보내는 중"이라 하지 않고 그렇다고 말한다(잇기는 남음)
+  await page.evaluate(() => (globalThis as unknown as { __bs: (s: unknown) => void }).__bs({ v: 1, root: '/Scene', ops: [
+    { path: '/Cube', name: 'Cube', type: 'MESH', family: 'OBJ', x: 0, y: 0, inputs: [], refs: [], pars: [] },
+    { path: '/Scene', name: 'Scene', type: 'SCENE', family: 'COMP', x: 220, y: 0, inputs: ['/Cube'], refs: [], pars: [] }] }))
+  await expect(list).toContainText('Blender 장면에 이 값이 없어요')
+  await expect(list.getByRole('button', { name: '끄기' })).toBeVisible()
 })
 
 test('COMBINE-01 ② TD 값 → Blender: CHOP 채널을 Blender 값에 이으면 범위를 바꿔 실시간으로 보내고(같은 값은 다시 안 보냄), 끄면 멈추며, 잇기는 작품 안이라 실행 취소된다', async ({ page }) => {
