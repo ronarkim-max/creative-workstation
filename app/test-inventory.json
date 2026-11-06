@@ -412,6 +412,7 @@
   "unit src/loop/external-fragment.test.ts › 외부 조각 뜯기 (A2) 없는 단계는 거절, 그림은 JPEG data URL만",
   "unit src/loop/external-fragment.test.ts › 외부 조각 뜯기 (A2) 원본 스냅숏을 바꾸지 않는다(복사본)",
   "unit src/loop/external-fragment.test.ts › 외부 조각 뜯기 (A2) 함께 넣은 위쪽 단계는 안쪽 연결이 되고, 고른 단계를 만들지 않는 것은 넣지 않는다",
+  "unit src/loop/external-history.test.ts › TIMELINE-HAND: 앱이 그 프로그램을 건드린 시각 기록·되돌리기·다시 하기·잇기(touch) 시각이 남고, 되돌려 목록에서 빠져도 남는다",
   "unit src/loop/external-history.test.ts › 외부 값 바꾸기 기록 + 작품 Undo와 시간 순서로 섞기 기록 한도를 넘으면 가장 오래된 것부터 버린다",
   "unit src/loop/external-history.test.ts › 외부 값 바꾸기 기록 + 작품 Undo와 시간 순서로 섞기 다시 실행은 가장 최근에 되돌린 것부터, 다시 한 뒤 실행 취소해도 원래 순서를 지킨다",
   "unit src/loop/external-history.test.ts › 외부 값 바꾸기 기록 + 작품 Undo와 시간 순서로 섞기 새로 바꾸면 외부 다시 실행 목록은 비워진다",

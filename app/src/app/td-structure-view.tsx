@@ -74,8 +74,9 @@ function TimeBar({ source }: { source: StructureSource }) {
   }
   const pan = (by: number) => { if (!win) return; const span = vb - va, a = Math.min(1 - span, Math.max(0, va + by * span)); setWin({ a, b: a + span }) }
   // TIMELINE-HAND: 앱이 하지 않은 변화(그 프로그램에서 사람이 바꾼 것 등) — 순간 바로 앞 2초 안에 앱 사건이 없으면 표시
+  const touched = externalHistory.touchedAt(source)
   const hand = moments.slice(1).flatMap((mo, k) => {
-    if (events.some((e) => e.at <= mo.at && e.at >= mo.at - 2000)) return []
+    if (touched.some((t) => t <= mo.at && t >= mo.at - 2000)) return [] // 앱이 보낸 것(기록·되돌리기·다시 하기·잇기)
     const what = momentChanges(moments[k]!.structure, mo.structure)
     return what.length ? [{ at: mo.at, what }] : []
   })

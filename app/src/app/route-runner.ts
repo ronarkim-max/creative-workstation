@@ -3,6 +3,7 @@ import { NoveltyEcho, ObservedRange, mapValue, smoothStep, watchList } from '../
 import { currentLinks, subscribeLinks } from './links-doc.ts'
 import { structureStores } from '../loop/td-structure.ts'
 import './connections.ts'
+import { externalHistory } from './external-edits.ts'
 
 /** 잇기마다 지금 값(화면 표시용): TD에서 온 값, Blender로 보낸 값, 상태. */
 /**
@@ -97,7 +98,7 @@ export function useRouteRunner() {
         if (output === null || (lastSent.get(r.id) === output && !(unseen && now2 - (sentAt.get(r.id) ?? 0) >= 2000))) continue
         lastSent.set(r.id, output); sentAt.set(r.id, now2)
         const hist = (recentSent.get(r.id) ?? []).filter((h) => now2 - h.t < 3000); hist.push({ v: output, t: now2 }); recentSent.set(r.id, hist.slice(-200))
-        void b.blenderSet!({ path: r.to.path, par: r.to.par, value: output })
+        externalHistory.touch('blender', Date.now()); void b.blenderSet!({ path: r.to.path, par: r.to.par, value: output })
           .then((res) => { const cur = live.get(r.id); if (cur) publish(new Map(live).set(r.id, { ...cur, status: res.status === 'sent' ? 'sending' : 'not-connected' })) })
           .catch(() => { const cur = live.get(r.id); if (cur) publish(new Map(live).set(r.id, { ...cur, status: 'refused' })) })
       }
@@ -113,7 +114,7 @@ export function useRouteRunner() {
         if (value === undefined || !cur || cur.status === 'seen' || t - (sentAt.get(r.id) ?? 0) < 2000) continue
         sentAt.set(r.id, t)
         const hist = (recentSent.get(r.id) ?? []).filter((h) => t - h.t < 3000); hist.push({ v: value, t }); recentSent.set(r.id, hist.slice(-200))
-        void b.blenderSet!({ path: r.to.path, par: r.to.par, value })
+        externalHistory.touch('blender', Date.now()); void b.blenderSet!({ path: r.to.path, par: r.to.par, value })
           .then((res) => { const c = live.get(r.id); if (c && c.status !== 'seen') publish(new Map(live).set(r.id, { ...c, status: res.status === 'sent' ? 'sending' : 'not-connected' })) })
           .catch(() => { const c = live.get(r.id); if (c) publish(new Map(live).set(r.id, { ...c, status: 'refused' })) })
       }

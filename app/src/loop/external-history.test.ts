@@ -53,3 +53,18 @@ describe('외부 값 바꾸기 기록 + 작품 Undo와 시간 순서로 섞기',
     expect([h.undo(4), h.undo(5), h.undo(6)]).toMatchObject([{ after: 3 }, { after: 2 }, undefined])
   })
 })
+
+describe('TIMELINE-HAND: 앱이 그 프로그램을 건드린 시각', () => {
+  it('기록·되돌리기·다시 하기·잇기(touch) 시각이 남고, 되돌려 목록에서 빠져도 남는다', async () => {
+    const { ExternalHistory } = await import('./external-history.ts')
+    const h = new ExternalHistory()
+    h.record({ kind: 'set', path: '/p/a', par: 'v', before: 0, after: 1, source: 'td', label: 'a', at: 1000 })
+    h.undo(2000)
+    expect(h.entries()).toHaveLength(0)
+    h.touch('blender', 3000)
+    expect(h.touchedAt('td')).toEqual([1000, 2000])
+    expect(h.touchedAt('blender')).toEqual([3000])
+    for (let i = 0; i < 600; i++) h.touch('td', 4000 + i)
+    expect(h.touchedAt('td').length + h.touchedAt('blender').length).toBe(500)
+  })
+})

@@ -31,6 +31,7 @@ export class ExternalHistory {
 
   /** 새로 바꿨을 때. 다시 실행 목록은 비운다(작품 Undo와 같은 규칙). */
   record(change: ExternalChange): void {
+    this.touch(change.source, change.at)
     this.past.push(change)
     if (this.past.length > this.limit) this.past.shift()
     this.future = []
@@ -39,11 +40,13 @@ export class ExternalHistory {
   /** 되돌릴 기록을 꺼내 돌려준다(보낼 값 = before). */
   undo(undoneAt: number): ExternalChange | undefined {
     const c = this.past.pop(); if (!c) return undefined
+    this.touch(c.source, undoneAt)
     this.future.push({ change: c, undoneAt }); this.changed(); return c
   }
   /** 다시 할 기록을 꺼내 돌려준다(보낼 값 = after). */
   redo(): ExternalChange | undefined {
     const f = this.future.pop(); if (!f) return undefined
+    this.touch(f.change.source, Date.now())
     this.past.push(f.change); this.changed(); return f.change
   }
   /** 실행 취소 순서: 원래 바꾼 시각 */
@@ -63,6 +66,14 @@ export class ExternalHistory {
   /** 확인 안 된 기록들 */
   unconfirmed(): readonly ExternalChange[] { return this.past.filter((c) => c.unconfirmed) }
   peekRedo(): ExternalChange | undefined { return this.future.at(-1)?.change }
+
+  /**
+   * TIMELINE-HAND: 앱이 그 프로그램을 건드린 시각(기록·되돌리기·다시 하기·잇기가 보낸 값). 시간 막대가 "그 프로그램에서 바뀜"과
+   * 앱이 한 일을 가르는 데 쓴다. 되돌린 기록이 목록에서 빠져도 시각은 남는다. 최근 500개, 바뀔 때 알리지 않음(그림 다시 그리기 줄임).
+   */
+  private touches: { source: 'td' | 'blender'; at: number }[] = []
+  touch(source: 'td' | 'blender', at: number): void { this.touches.push({ source, at }); if (this.touches.length > 500) this.touches.splice(0, this.touches.length - 500) }
+  touchedAt(source: 'td' | 'blender'): number[] { return this.touches.filter((t) => t.source === source).map((t) => t.at) }
 
   subscribe = (f: () => void) => { this.listeners.add(f); return () => { this.listeners.delete(f) } }
   getVersion = () => this.version
