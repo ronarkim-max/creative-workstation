@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import { appNotice } from './app-notice.ts'
 import { versionChanges, versionTree, type Version, type VersionTreeNode } from '../loop/branch.ts'
 import { adoptableChanges, structureStores, structureValueDiff, tdVersionsStore, tdViewStore, type StructureSource, type TdStructure } from '../loop/td-structure.ts'
 import { canRemoveCopy, describeResult, editExternalValue, externalHistory, removeCopy } from './external-edits.ts'
@@ -99,7 +100,7 @@ function RemoveCopy({ id }: { id: string }) {
   const [note, setNote] = useState('')
   const ok = canRemoveCopy(id)
   return <div className="version-remove">
-    <button disabled={!ok} title={ok ? '복사본 지우기 · 실행 취소로 되살림' : '이번 실행에서 만든 복사본만 앱에서 지울 수 있어요(되살릴 기록이 있어야 해서)'} onClick={() => { void removeCopy(id).then(setNote) }}>복사본 지우기</button>
+    <button disabled={!ok} title={ok ? '복사본 지우기 · 실행 취소로 되살림' : '이번 실행에서 만든 복사본만 앱에서 지울 수 있어요(되살릴 기록이 있어야 해서)'} onClick={() => { void removeCopy(id).then((n) => { setNote(n); appNotice(n) }) }}>복사본 지우기</button>
     {note && <small className="muted" aria-live="polite">{note}</small>}
   </div>
 }

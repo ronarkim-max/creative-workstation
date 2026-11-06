@@ -1995,6 +1995,7 @@ test('버전 나무에 TD 복사본: 우리 버전이 없어도 나무가 열리
   await td.getByRole('button', { name: '복사본 지우기' }).click()
   await expect.poll(async () => (await calls()).at(-1)).toEqual(['unbranch', { id: sentId }])
   await expect(copy).toHaveCount(0)
+  await expect(page.getByRole('status').filter({ hasText: '복사본을 지웠어요' })).toBeVisible() // 목록 자리가 사라져도 결과는 앱 알림으로
   await page.keyboard.press('Control+z')
   await expect.poll(async () => (await calls()).at(-1)?.[0]).toBe('branch')
   const again = (await calls()).at(-1)![1]

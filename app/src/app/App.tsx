@@ -9,6 +9,7 @@ import { WorkPanels, type AIContextRequest } from './panels.tsx'
 import type { AIGroupId } from './ai-groups.ts'
 import { ExternalPanel } from './external-panel.tsx'
 import { modsOf, nextSelection, selectAll, type Mods } from './list-selection.ts'
+import { APP_NOTICE_EVENT } from './app-notice.ts'
 import { ExternalPictureLayer } from './external-picture.tsx'
 import { PICTURE_NAMES, type PictureKey } from './picture-names.ts'
 import { StructureArea } from './td-structure-view.tsx'
@@ -103,6 +104,8 @@ function WorkspaceApp() {
   const [stageMenu, setStageMenu] = useState<{ x: number; y: number } | null>(null)
   const [toast, setToast] = useState<{ text: string; undo?: () => void; id: number } | null>(null)
   const notify = (text: string, undo?: () => void) => setToast({ text, undo, id: Date.now() })
+  // COPY-DELETE: 지운 복사본은 목록에서 사라져(마지막이면 버전 나무 칸도) 그 자리의 글이 함께 사라진다 → 결과는 앱 알림으로.
+  useEffect(() => { const on = (e: Event) => { const t = (e as CustomEvent<string>).detail; if (typeof t === 'string' && t) setToast({ text: t, id: Date.now() }) }; window.addEventListener(APP_NOTICE_EVENT, on); return () => window.removeEventListener(APP_NOTICE_EVENT, on) }, [])
   const chooseLength = (v: CaptureLength) => { setCaptureLength(v); writeCaptureLength(v) }
   /** 처음 켜면 아무것도 돌지 않는다. 시작을 고르거나 파일을 열면 시작된다(사용자 요청 2026-11-03). */
   // ?start=example: 예제로 바로 시작(시험·바로가기용). 기본은 아무것도 돌지 않는 빈 시작.
