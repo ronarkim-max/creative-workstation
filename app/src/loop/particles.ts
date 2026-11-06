@@ -73,11 +73,14 @@ export class ParticleSim {
     const buckets: number[][] = Array.from({ length: GRID * GRID }, () => [])
     for (let i = 0; i < n; i++) buckets[(Math.floor(x[i]! * GRID) % GRID) * GRID + (Math.floor(y[i]! * GRID) % GRID)]!.push(i)
     const next = new Float32Array(n)
+    // CW-408(실측 병목: 2000개에서 바퀴당 6~8ms): 이웃마다 cos/sin을 다시 계산하던 것을 입자마다 한 번으로. 같은 입력·같은 함수라 결과는 비트까지 같다(시험).
+    const cs = new Float64Array(n), sn = new Float64Array(n)
+    for (let i = 0; i < n; i++) { cs[i] = Math.cos(a[i]!); sn[i] = Math.sin(a[i]!) }
     for (let i = 0; i < n; i++) {
       const cx = Math.floor(x[i]! * GRID) % GRID, cy = Math.floor(y[i]! * GRID) % GRID
       let sx = 0, sy = 0
       for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
-        for (const j of buckets[((cx + ox + GRID) % GRID) * GRID + ((cy + oy + GRID) % GRID)]!) { sx += Math.cos(a[j]!); sy += Math.sin(a[j]!) }
+        for (const j of buckets[((cx + ox + GRID) % GRID) * GRID + ((cy + oy + GRID) % GRID)]!) { sx += cs[j]!; sy += sn[j]! }
       }
       const mean = Math.atan2(sy, sx)
       let d = mean - a[i]!; d = Math.atan2(Math.sin(d), Math.cos(d))
