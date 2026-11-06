@@ -8,9 +8,9 @@ TD에는 Blender 같은 "켤 때마다 도는 전역 시작 폴더"가 없다(�
   1. 이 프로젝트에 /cw_probe가 없으면 touchdesigner_setup.py로 만든다.
   2. (실제 TD 2025.33230 확인 2026-11-07) TD는 시작 파일을 **틀로만** 쓴다: 켜면 내용은 시작 파일, 이름은 늘 보던
      Desktop/NewProject.N.toe — 그래서 사람이 저장해도 시작 파일은 덮이지 않는다(따로 장치 필요 없음).
-  3. 지금 프로젝트를 Documents/Creative-Workstation/CW_Start.toe 로 저장(= 시작 파일)하고, 지금 작업은 바로 새 세션
+  3. 지금 프로젝트를 Documents/Creative-Workstation/CW_Start_<시각>.toe 로 저장(= 시작 파일, 다시 설치해도 묻는 창이 안 뜨게 늘 새 이름)하고, 지금 작업은 바로 새 세션
      파일로 옮긴다.
-  4. TD 환경설정: 켤 때 CW_Start.toe를 연다.
+  4. TD 환경설정: 켤 때 그 시작 파일을 연다.
 그 뒤로는 TD를 그냥 켜면 /cw_probe가 있는 새 프로젝트로 시작하고 앱에 저절로 붙는다.
 자기 .toe를 열 때는 그 파일 안에 /cw_probe가 없으면 붙지 않는다 → cw_probe.tox를 끌어다 놓는다(설치 때 함께 저장됨).
 
@@ -39,7 +39,9 @@ def _install():
     cw = _cw_folder()
     projects = os.path.join(cw, 'projects')
     os.makedirs(projects, exist_ok=True)
-    if not project.save(os.path.join(cw, TEMPLATE_PREFIX + '.toe')):
+    # real TD 2026-11-07: saving over an existing start file opens a "replace?" dialog (TD also numbers the name,
+    # CW_Start.1.toe). A new name each install never asks; the preference then points at the newest one.
+    if not project.save(os.path.join(cw, time.strftime(TEMPLATE_PREFIX + '_%Y%m%d_%H%M%S.toe'))):
         raise RuntimeError('could not save the start file in ' + cw)
     template = os.path.join(project.folder, project.name)  # TD may add a number (CW_Start.1.toe): use what it really wrote
     project.save(os.path.join(projects, time.strftime('NewProject_%Y%m%d_%H%M%S.toe')))  # keep working here, not in the start file

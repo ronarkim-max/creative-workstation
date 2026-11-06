@@ -459,10 +459,10 @@ class Autostart(unittest.TestCase):
             cw = os.path.join(home, 'Documents', 'Creative-Workstation')
             self.assertIsNotNone(td.find('/cw_probe'), '없던 /cw_probe를 만듦')
             self.assertIsNone(td.find('/cw_session'), '시작 파일은 TD가 틀로만 써서(real-app) 따로 장치가 필요 없다')
-            self.assertEqual(saved[0], os.path.join(cw, 'CW_Start.toe'), '먼저 시작 파일로 저장')
+            self.assertTrue(saved[0].startswith(os.path.join(cw, 'CW_Start_')) and saved[0].endswith('.toe'), '먼저 시작 파일로 저장(늘 새 이름: 덮어쓰기 묻는 창 없음)')
             self.assertTrue(saved[1].startswith(os.path.join(cw, 'projects', 'NewProject_')), '지금 작업은 바로 새 파일로(시작 파일을 덮지 않게)')
             self.assertEqual(prefs['general.startupfilemode'], 2)
-            self.assertEqual(prefs['general.startupfilename'], os.path.join(cw, 'CW_Start.toe'))
+            self.assertEqual(prefs['general.startupfilename'], saved[0])
             self.assertEqual(type(prefs).saves, 1)
 
 
