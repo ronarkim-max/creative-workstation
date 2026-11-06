@@ -8,6 +8,7 @@ import { applyCurve } from '../model/links.ts'
 import { bundles, type Route } from '../loop/routes.ts'
 import type { TdPar } from '../loop/td-structure.ts'
 import { MAX_MOMENTS, momentChanges, structureStores, structureTabRequest, tdGraph, tdThumbStore, tdUpstream, tdVersionsStore, tdViewStore, type StructureSource, type TdOp } from '../loop/td-structure.ts'
+import { watchPaneRefit } from './pane-refit'
 
 const SOURCE_TEXT: Record<StructureSource, { name: string; unit: string; refs: string; empty: string }> = {
   td: { name: 'TouchDesigner', unit: 'OP', refs: '식 안의 op() 참조', empty: 'TD에서 설치 스크립트를 실행하면 결과 화면 그림을 만드는 실제 구조가 여기 보여요.' },
@@ -186,11 +187,7 @@ export function TdStructureView({ source = 'td', onTear }: { source?: StructureS
     const el = container.current; if (!el) return
     // 패널 크기가 바뀌면(사람이 칸을 넓히거나 보기를 바꾸면) 구조를 다시 화면에 맞춘다. 직접 확대/이동한 뒤에는 그대로 둔다.
     // PANE-REFIT(real-app 2026-11-07): 구조 ↔ 나란히로 칸이 바뀌면 React Flow가 새 크기를 잰 뒤에 맞춰야 한다(바로 맞추면 옛 크기로 맞춰 노드가 잘림).
-    let frame = 0
-    const refitSoon = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => { if (!userMoved.current) void flow.current?.fitView({ padding: 0.08 }) }) }) }
-    const measure = () => { if (el.clientWidth > 0 && el.clientHeight > 0) { setReady(true); refitSoon() } }
-    measure(); const observer = new ResizeObserver(measure); observer.observe(el)
-    return () => { observer.disconnect(); cancelAnimationFrame(frame) }
+    return watchPaneRefit(el, () => setReady(true), () => { if (!userMoved.current) void flow.current?.fitView({ padding: 0.08 }) })
   }, [])
   const tdViewing = useSyncExternalStore(tdViewStore.subscribe, tdViewStore.get)
   const viewing = source === 'td' ? tdViewing : null
@@ -209,7 +206,7 @@ export function TdStructureView({ source = 'td', onTear }: { source?: StructureS
     <div className="td-structure-row">
     <div ref={container} className="structure-canvas" data-testid={`${source}-structure-canvas`} data-op-count={nodes.length}>
       {ready && <ReactFlow<TdNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.1} maxZoom={2.5} colorMode="dark" nodesDraggable={false} nodesConnectable={false} deleteKeyCode={null}
-        onNodeClick={(e, n) => (e.ctrlKey || e.metaKey || e.shiftKey ? addPick(n.id) : pick(n.id))} multiSelectionKeyCode={null} onPaneClick={() => pick(null)} onInit={(i) => { flow.current = i }} onMoveStart={(e) => { if (e) userMoved.current = true }}><Controls showInteractive={false} /></ReactFlow>}
+        onNodeClick={(e, n) => (e.ctrlKey || e.metaKey || e.shiftKey ? addPick(n.id) : pick(n.id))} multiSelectionKeyCode={null} onPaneClick={() => pick(null)} onInit={(i) => { flow.current = i }} onMoveStart={(e) => { if (e) userMoved.current = true }}><Controls showInteractive={false} onZoomIn={() => { userMoved.current = true }} onZoomOut={() => { userMoved.current = true }} onFitView={() => { userMoved.current = false }} /></ReactFlow>}
     </div>
     {op ? <div className="td-params" aria-label={`${op.name} 매개변수`}>
       <strong>{op.path}</strong> <small>{op.family} · {op.type}{source === 'td' ? ' · 기본값에서 바뀐 것만 · 숫자·켜기/끄기는 바로 바꿀 수 있어요' : ' · 사용자 속성·모디파이어의 숫자·켜기/끄기는 바로 바꿀 수 있어요'}</small>
@@ -306,11 +303,7 @@ export function CombinedView() {
   useEffect(() => {
     const el = container.current; if (!el) return
     // PANE-REFIT(real-app 2026-11-07): 구조 ↔ 나란히로 칸이 바뀌면 React Flow가 새 크기를 잰 뒤에 맞춰야 한다(바로 맞추면 옛 크기로 맞춰 노드가 잘림).
-    let frame = 0
-    const refitSoon = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => { if (!userMoved.current) void flow.current?.fitView({ padding: 0.08 }) }) }) }
-    const measure = () => { if (el.clientWidth > 0 && el.clientHeight > 0) { setReady(true); refitSoon() } }
-    measure(); const observer = new ResizeObserver(measure); observer.observe(el)
-    return () => { observer.disconnect(); cancelAnimationFrame(frame) }
+    return watchPaneRefit(el, () => setReady(true), () => { if (!userMoved.current) void flow.current?.fitView({ padding: 0.08 }) })
   }, [])
   const layout = useMemo(() => {
     if (!td || !blender) return null
@@ -351,7 +344,7 @@ export function CombinedView() {
     <div className="td-structure-row">
       <div ref={container} className="structure-canvas" data-testid="combined-structure-canvas" data-route-edges={routeEdges.length} data-back-edge={back.length}>
         {ready && <ReactFlow<TdNode, Edge> nodes={layout.nodes} edges={[...layout.inner, ...routeEdges, ...back]} nodeTypes={nodeTypes} edgeTypes={combinedEdgeTypes} fitView minZoom={0.05} maxZoom={2.5} colorMode="dark"
-          nodesDraggable={false} nodesConnectable={false} deleteKeyCode={null} onInit={(i) => { flow.current = i }} onMoveStart={(e) => { if (e) userMoved.current = true }}><Controls showInteractive={false} /></ReactFlow>}
+          nodesDraggable={false} nodesConnectable={false} deleteKeyCode={null} onInit={(i) => { flow.current = i }} onMoveStart={(e) => { if (e) userMoved.current = true }}><Controls showInteractive={false} onZoomIn={() => { userMoved.current = true }} onZoomOut={() => { userMoved.current = true }} onFitView={() => { userMoved.current = false }} /></ReactFlow>}
       </div>
       {openList ? <div className="td-params" aria-label="잇기 Mapping">
         <strong>{openList.length > 1 ? `${openList[0]!.from.chan} 묶음 ${openList.length}개` : `${openList[0]!.from.chan} → ${openList[0]!.to.label}`}</strong>

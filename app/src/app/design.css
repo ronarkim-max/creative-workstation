@@ -33,7 +33,8 @@ body, .workstation { background: var(--bg); color: var(--text); }
 .result-stage:hover .td-picture-status, .result-stage:focus-within .td-picture-status { opacity: 1; }
 .stage-actions { opacity: .35; transition: opacity .15s; }
 .result-stage:hover .stage-actions, .stage-actions:focus-within { opacity: 1; }
-.pick-hint { font-size: 11px; color: var(--muted); background: transparent !important; border: 0 !important; }
+/* HINT-ON-PICTURE(real-app 2026-11-07): 밝은 TD 그림 위에서 회색 글이 보이지 않았다 → 어두운 받침 + 밝은 글. */
+.pick-hint { font-size: 11px; color: #c9d1dc; background: rgba(12,14,18,.78) !important; border: 0 !important; border-radius: 6px; padding: 4px 8px; align-self: center; }
 .td-filmstrip { background: rgba(7,9,13,.72) !important; border: 1px solid var(--line); }
 .td-filmstrip button[aria-pressed="true"] { border-color: var(--m-image) !important; }
 .td-filmstrip small { color: var(--muted); }

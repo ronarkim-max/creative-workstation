@@ -8,6 +8,7 @@ import { BLOCK_REASON_TEXT, delayFixOps } from '../model/fixes.ts'
 import { resultCoverage, upstream } from './view.ts'
 import { transaction } from './editing.ts'
 import { isShape } from '../loop/fragment.ts'
+import { watchPaneRefit } from './pane-refit'
 type ModuleNode = Node<{ module: GraphNode; coverage?: 'fixed' | 'wired' }, 'module'>
 /** 디자인 시스템의 매체 색: 노드 종류 → 매체. */
 /** 노드 머리 글: 무엇이 실제로 이 노드를 실행하는가(MOCK을 실제처럼, 실제를 MOCK처럼 보이지 않게) */
@@ -37,11 +38,7 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
   useEffect(() => {
     const el = container.current; if (!el) return
     // PANE-REFIT(real-app 2026-11-07): 구조 ↔ 나란히로 칸이 바뀌면 아래 줄이 잘려 남았다. React Flow가 새 크기를 잰 뒤(두 프레임) 다시 맞춘다. 사람이 직접 확대·이동한 뒤에는 그대로 둔다.
-    let frame = 0
-    const refitSoon = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => { if (!userMoved.current) void flow.current?.fitView({ padding: 0.1 }) }) }) }
-    const measure = () => { if (el.clientWidth > 0 && el.clientHeight > 0) { setReady(true); refitSoon() } }
-    measure(); const observer = new ResizeObserver(measure); observer.observe(el)
-    return () => { observer.disconnect(); cancelAnimationFrame(frame) }
+    return watchPaneRefit(el, () => setReady(true), () => { if (!userMoved.current) void flow.current?.fitView({ padding: 0.1 }) })
   }, [])
   const [replace, setReplace] = useState(false), [from, setFrom] = useState(''), [to, setTo] = useState('')
   // 선 하나를 눌러 고르고 Backspace/Delete로 끊기(사용자 2026-11-06). 끊기는 연결 편집의 "연결 끊기"와 같은 명령(edge.disconnect) → 실행 취소 가능.
@@ -144,7 +141,7 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
         // to preserve the viewport; report sizing errors only for a visible structure panel.
         if (code === '004' && container.current?.closest('[hidden]') && !container.current.closest('.floating')) return
         onError(message)
-      }}><Controls showInteractive={false} /></ReactFlow>}
+      }}><Controls showInteractive={false} onZoomIn={() => { userMoved.current = true }} onZoomOut={() => { userMoved.current = true }} onFitView={() => { userMoved.current = false }} /></ReactFlow>}
     </div><details className="connection-editor"><summary>연결 편집 · 키보드 대안</summary><div className="control-row">
       <label>출력<select aria-label="출력 포트" value={from} onChange={e => setFrom(e.target.value)}><option value="">선택</option>{endpoints('out')}</select></label>
       <label>입력<select aria-label="입력 포트" value={to} onChange={e => setTo(e.target.value)}><option value="">선택</option>{endpoints('in')}</select></label>

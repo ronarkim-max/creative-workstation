@@ -2690,3 +2690,13 @@ test('PANE-REFIT(real-app): 우리 구조도 구조 → 나란히로 칸이 좁�
   await page.getByRole('button', { name: '나란히', exact: true }).click()
   await expect.poll(inside, { timeout: 3000 }).toBe(true)
 })
+
+test('HINT-ON-PICTURE(real-app): 결과 그림 위 안내 글은 밝은 그림 위에서도 읽히도록 어두운 받침 위에 있다', async ({ page }) => {
+  await page.goto('/?start=example')
+  const hint = page.locator('.pick-hint').first()
+  await expect(hint).toBeVisible()
+  const bg = await hint.evaluate((el) => el.ownerDocument.defaultView!.getComputedStyle(el).backgroundColor)
+  const m = bg.match(/rgba?\(([\d.]+), ([\d.]+), ([\d.]+)(?:, ([\d.]+))?\)/)!
+  expect(Number(m[4] ?? 1)).toBeGreaterThan(0.6)
+  expect(Math.max(Number(m[1]), Number(m[2]), Number(m[3]))).toBeLessThan(40)
+})
