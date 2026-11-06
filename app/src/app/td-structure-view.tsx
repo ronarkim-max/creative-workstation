@@ -163,6 +163,15 @@ export function TdStructureView({ source = 'td', onTear }: { source?: StructureS
   const [tearNote, setTearNote] = useState('')
   const [editNote, setEditNote] = useState('')
   const pick = (id: string | null) => { setSelected(id); setInclude([]); setTearNote(''); setEditNote('') }
+  /** UX-MULTISELECT(TD·Blender 구조): Ctrl/Shift+클릭 = 함께 뜯을 단계 더하기/빼기. 한 조각은 한 결과 단계와 그 위쪽만 담을 수 있어서
+   *  위쪽이 아닌 단계는 더하지 않고 이유를 말한다(조각 모양을 바꾸지 않음). 아래쪽 단계를 누르면 그 단계가 새 기준이 된다. */
+  const addPick = (id: string) => {
+    if (!snap || !selected || id === selected) return pick(id)
+    if (tdUpstream(snap.structure, selected).has(id)) { setInclude((list) => list.includes(id) ? list.filter((x) => x !== id) : [...list, id]); return }
+    const up = tdUpstream(snap.structure, id)
+    if (up.has(selected)) { setSelected(id); setInclude([selected, ...include].filter((p) => up.has(p) && p !== id)); setEditNote(''); return }
+    setTearNote(`${id}는 ${selected}를 만드는 흐름에 없어 한 조각으로 함께 뜯을 수 없어요 · 따로 뜯어 주세요`)
+  }
   useEffect(() => {
     const el = container.current; if (!el) return
     // 패널 크기가 바뀌면(사람이 칸을 넓히거나 보기를 바꾸면) 구조를 다시 화면에 맞춘다. 직접 확대/이동한 뒤에는 그대로 둔다.
@@ -176,14 +185,14 @@ export function TdStructureView({ source = 'td', onTear }: { source?: StructureS
   const graph = useMemo(() => (snap ? tdGraph(snap.structure) : null), [snap])
   const related = useMemo(() => (snap && selected ? tdUpstream(snap.structure, selected) : new Set<string>()), [snap, selected])
   if (!snap || !graph) return <section className="structure-view td-structure" aria-label={`${text.name} 구조`}><p className="muted">아직 {text.name} 구조를 받지 않았어요. {text.empty}</p></section>
-  const nodes: TdNode[] = graph.nodes.map((n) => ({ id: n.id, type: 'tdop', position: { x: n.x, y: n.y }, data: { op: n.op, isRoot: n.isRoot, source }, selected: n.id === selected, className: related.has(n.id) ? 'dependency-node' : '', draggable: false, width: 210 }))
+  const nodes: TdNode[] = graph.nodes.map((n) => ({ id: n.id, type: 'tdop', position: { x: n.x, y: n.y }, data: { op: n.op, isRoot: n.isRoot, source }, selected: n.id === selected || include.includes(n.id), className: related.has(n.id) ? 'dependency-node' : '', draggable: false, width: 210 }))
   const edges: Edge[] = graph.edges.map((e) => ({ id: e.id, source: e.source, target: e.target, className: `${e.kind === 'ref' ? 'td-ref-edge' : ''} ${related.has(e.target) && related.has(e.source) ? 'dependency-edge' : ''}`, animated: e.kind === 'ref' }))
   const op = selected ? snap.structure.ops.find((o) => o.path === selected) : undefined
   return <section className="structure-view td-structure" aria-label={`${text.name} 구조`}>
     <div className="td-structure-row">
     <div ref={container} className="structure-canvas" data-testid={`${source}-structure-canvas`} data-op-count={nodes.length}>
       {ready && <ReactFlow<TdNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.1} maxZoom={2.5} colorMode="dark" nodesDraggable={false} nodesConnectable={false} deleteKeyCode={null}
-        onNodeClick={(_, n) => pick(n.id)} onPaneClick={() => pick(null)} onInit={(i) => { flow.current = i }} onMoveStart={(e) => { if (e) userMoved.current = true }}><Controls showInteractive={false} /></ReactFlow>}
+        onNodeClick={(e, n) => (e.ctrlKey || e.metaKey || e.shiftKey ? addPick(n.id) : pick(n.id))} multiSelectionKeyCode={null} onPaneClick={() => pick(null)} onInit={(i) => { flow.current = i }} onMoveStart={(e) => { if (e) userMoved.current = true }}><Controls showInteractive={false} /></ReactFlow>}
     </div>
     {op ? <div className="td-params" aria-label={`${op.name} 매개변수`}>
       <strong>{op.path}</strong> <small>{op.family} · {op.type}{source === 'td' ? ' · 기본값에서 바뀐 것만 · 숫자·켜기/끄기는 바로 바꿀 수 있어요' : ' · 사용자 속성·모디파이어의 숫자·켜기/끄기는 바로 바꿀 수 있어요'}</small>
@@ -197,7 +206,7 @@ export function TdStructureView({ source = 'td', onTear }: { source?: StructureS
       {source === 'td' && op.family === 'CHOP' && window.creativeConnections?.tdWatch && window.creativeConnections?.blenderSet && <RoutePanel key={op.path} op={op} />}
       {onTear && <details className="td-tear" open>
         <summary>뜯기 · 이 단계를 라이브러리로</summary>
-        {[...related].filter((p) => p !== op.path).length > 0 && <p className="muted">함께 넣을 위쪽 단계(고르지 않으면 이 단계만, 바깥과 이어지던 자리는 기억해요):</p>}
+        {[...related].filter((p) => p !== op.path).length > 0 && <p className="muted">함께 넣을 위쪽 단계(고르지 않으면 이 단계만, 바깥과 이어지던 자리는 기억해요 · 구조에서 Ctrl/Shift+클릭으로도 고름):</p>}
         {[...related].filter((p) => p !== op.path).map((p) => {
           const o = snap.structure.ops.find((x) => x.path === p)
           return <label key={p} className="check"><input type="checkbox" checked={include.includes(p)} onChange={(e) => setInclude((list) => e.target.checked ? [...list, p] : list.filter((x) => x !== p))} />{o?.name ?? p} <small>{o?.type}</small></label>

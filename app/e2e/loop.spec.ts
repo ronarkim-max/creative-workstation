@@ -665,6 +665,25 @@ test('TouchDesigner 실제 구조: 받으면 구조 자리에 "TouchDesigner 구
   await expect(params.getByRole('button', { name: '라이브러리로 뜯기' })).toBeVisible()
   await expect(canvas.locator('.react-flow__node.dependency-node')).toHaveCount(5) // turn을 만드는 것: turn·look·amount·spin·motion (out_picture는 아님)
   await page.screenshot({ path: 'test-results/td-structure.png' })
+  // UX-MULTISELECT(TD 구조): Ctrl+클릭 = 위쪽 단계를 함께 뜯을 것에 더하기/빼기, 아래쪽 단계를 누르면 그것이 새 기준
+  await canvas.locator('.react-flow__node', { hasText: 'look' }).click({ modifiers: ['Control'] })
+  await expect(params.getByRole('checkbox', { name: /look/ })).toBeChecked()
+  await expect(canvas.locator('.react-flow__node.selected')).toHaveCount(2)
+  await canvas.locator('.react-flow__node', { hasText: 'look' }).click({ modifiers: ['Control'] })
+  await expect(params.getByRole('checkbox', { name: /look/ })).not.toBeChecked()
+  await canvas.locator('.react-flow__node', { hasText: 'look' }).click({ modifiers: ['Shift'] })
+  await canvas.locator('.react-flow__node', { hasText: 'out_picture' }).click({ modifiers: ['Control'] })
+  const outParams = page.getByLabel('out_picture 매개변수')
+  await expect(outParams.getByRole('checkbox', { name: /turn/ })).toBeChecked()
+  await expect(outParams.getByRole('checkbox', { name: /look/ })).toBeChecked()
+  await expect(outParams.getByRole('checkbox', { name: /spin/ })).not.toBeChecked()
+  await expect(canvas.locator('.react-flow__node.selected')).toHaveCount(3)
+  await canvas.locator('.react-flow__node', { hasText: 'turn' }).click() // 그냥 클릭 = 하나만
+  await expect(canvas.locator('.react-flow__node.selected')).toHaveCount(1)
+  await canvas.locator('.react-flow__node', { hasText: 'amount' }).click()
+  await canvas.locator('.react-flow__node', { hasText: 'motion' }).click({ modifiers: ['Control'] }) // amount를 만드는 흐름에 없음
+  await expect(page.getByLabel('amount 매개변수')).toContainText('한 조각으로 함께 뜯을 수 없어요')
+  await canvas.locator('.react-flow__node', { hasText: 'turn' }).click()
   // 이 단계를 결과 화면에서 보기 → TD에 그 경로만 요청, 카드 표시가 옮겨 감, 원래 결과로 돌아가기
   const views = () => page.evaluate(() => (globalThis as unknown as { __views?: unknown[] }).__views ?? [])
   await params.getByRole('button', { name: '결과 화면에서 이 단계 보기' }).click()
