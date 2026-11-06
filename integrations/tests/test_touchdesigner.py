@@ -364,5 +364,85 @@ class BlenderPicture(unittest.TestCase):
         app.sendall(b'CWB1' + struct.pack('>I', too_big))
         self.assertIs(self.g['_read_commands'](), False, '한도 넘는 길이는 연결을 끊음(틀이 깨진 것)')
 
+class Autostart(unittest.TestCase):
+    """ZERO-TOUCH-CONNECT(TD): 한 번 실행하면 TD가 켜질 때 /cw_probe가 있는 시작 파일로 열리게(fake-sdk).
+    확인 못 함: 진짜 TD가 모드 2를 Custom File로 읽는지·켤 때 onStart가 도는지(real-app)."""
+
+    def run_autostart(self, td, home):
+        import os
+        import types
+        saved = []
+
+        class Project:
+            name, folder = 'NewProject.toe', 'C:/Users/User/Desktop'
+
+            def save(self, path):
+                saved.append(path)
+                self.folder, self.name = os.path.dirname(path), os.path.basename(path)
+                return True
+
+        class Prefs(dict):
+            saves = 0
+
+            def save(self):
+                Prefs.saves += 1
+        prefs = Prefs({'general.startupfilemode': 0, 'general.startupfilename': ''})
+        td.ui.preferences = prefs
+        path = str(SETUP.parent / 'touchdesigner_autostart.py')
+        g = td.globals_for(td.root)
+        g['project'] = Project()
+        g['__file__'] = path
+        old = os.environ.get('HOME'), os.environ.get('USERPROFILE')
+        os.environ['HOME'] = os.environ['USERPROFILE'] = home
+        try:
+            exec(compile(open(path, encoding='utf-8').read(), path, 'exec'), g)
+        finally:
+            for key, value in zip(('HOME', 'USERPROFILE'), old):
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+        return g, saved, prefs
+
+    def test_install_in_a_new_project_makes_the_start_file_and_sets_the_preference(self):
+        import os
+        import tempfile
+        td = FakeTD()
+        with tempfile.TemporaryDirectory() as home:
+            g, saved, prefs = self.run_autostart(td, home)
+            cw = os.path.join(home, 'Documents', 'Creative-Workstation')
+            self.assertIsNotNone(td.find('/cw_probe'), '없던 /cw_probe를 만듦')
+            session = td.find('/cw_session')
+            self.assertEqual(session.OPType, 'executeDAT')
+            self.assertIn('def onStart', session.text)
+            compile(session.text, 'cw_session', 'exec')
+            self.assertEqual(saved[0], os.path.join(cw, 'CW_Start.toe'), '먼저 시작 파일로 저장')
+            self.assertTrue(saved[1].startswith(os.path.join(cw, 'projects', 'NewProject_')), '지금 작업은 바로 새 파일로(시작 파일을 덮지 않게)')
+            self.assertEqual(prefs['general.startupfilemode'], 2)
+            self.assertEqual(prefs['general.startupfilename'], os.path.join(cw, 'CW_Start.toe'))
+            self.assertEqual(type(prefs).saves, 1)
+
+    def test_starting_from_the_start_file_moves_to_a_new_session_file(self):
+        import os
+        import tempfile
+        import types
+        td = build()
+        with tempfile.TemporaryDirectory() as home:
+            g, saved, prefs = self.run_autostart(td, home)
+            dat = td.find('/cw_session')
+            run = {}
+            project = types.SimpleNamespace(name='CW_Start.toe', folder='x', saved=[])
+            project.save = lambda p: project.saved.append(p) or True
+            os.environ['USERPROFILE'] = os.environ['HOME'] = home
+            run.update({'project': project, 'print': lambda *a: None, '__name__': 'cw_session'})
+            exec(compile(dat.text, 'cw_session', 'exec'), run)
+            run['onStart']()
+            self.assertEqual(len(project.saved), 1)
+            self.assertIn(os.path.join('Creative-Workstation', 'projects', 'NewProject_'), project.saved[0])
+            project.name = 'NewProject_20261107_010101.toe'
+            run['onStart']()
+            self.assertEqual(len(project.saved), 1, '시작 파일이 아니면 아무것도 안 함')
+
+
 if __name__ == '__main__':
     unittest.main()

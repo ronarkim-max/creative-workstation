@@ -384,7 +384,10 @@ class Pixels(Base):
         self.assertEqual(out[2], 2)
         self.assertEqual(out[3], 255)
         self.assertEqual(out[4 * 10 + 1], (4 * 10 + 1) % 256)
-        self.assertLess(took, 0.05, f'한 장 바꾸는 데 {took:.3f}초')
+        start = real_time.perf_counter()
+        bytes(min(255, max(0, int(v * 255.0 + 0.5))) for v in floats)  # 예전 방법(한 값씩)
+        old = real_time.perf_counter() - start
+        self.assertLess(took * 4, old, f'새 방법 {took:.4f}초가 예전 {old:.4f}초보다 4배 이상 빨라야')
 
 
 if __name__ == '__main__':
