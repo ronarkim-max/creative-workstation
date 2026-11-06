@@ -2700,3 +2700,17 @@ test('HINT-ON-PICTURE(real-app): 결과 그림 위 안내 글은 밝은 그림 �
   expect(Number(m[4] ?? 1)).toBeGreaterThan(0.6)
   expect(Math.max(Number(m[1]), Number(m[2]), Number(m[3]))).toBeLessThan(40)
 })
+
+test('LIBRARY-ESC(real-app): Esc로 열린 라이브러리를 닫고, 이름 입력 중 Esc는 입력만 취소한다', async ({ page }) => {
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '라이브러리', exact: true }).click()
+  const drawer = page.getByRole('complementary', { name: '라이브러리' }).or(page.getByRole('dialog', { name: '라이브러리' })).or(page.locator('[aria-label="라이브러리"]'))
+  await expect(drawer.first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(drawer).toHaveCount(0)
+  await page.keyboard.press('l')
+  await expect(drawer.first()).toBeVisible()
+  await drawer.first().getByRole('searchbox').or(drawer.first().getByPlaceholder('이름·태그 검색')).first().focus()
+  await page.keyboard.press('Escape')
+  await expect(drawer.first()).toBeVisible()
+})
