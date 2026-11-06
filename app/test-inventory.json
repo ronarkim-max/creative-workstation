@@ -39,6 +39,7 @@
   "e2e loop.spec.ts › ROUTE-SEEN(real-app 2026-11-07): TD 값이 멈춰 있어도(상수) Blender 구조에 안 보이면 TD 값 없이 다시 보내고, 보이면 멈춘다",
   "e2e loop.spec.ts › STREAM-PICKER-REACH(real-app 1.10): 꽂힌 것이 없어도 TD로 보낼 것(바람 등)을 고르고 보낼 수 있다",
   "e2e loop.spec.ts › TD 화면 품질: 외부 연결에서 고르면 TD로 보내고, 다시 켜도 기억한다",
+  "e2e loop.spec.ts › TD-REFIT(real-app): 단계가 늘거나 줄면(꽂기·빼기) 직접 옮기지 않았을 때 구조를 다시 화면에 맞춘다",
   "e2e loop.spec.ts › TIMELINE-UP(사용자 2026-11-06): 구조 화면 시간 막대를 확대·옮기기·전체로, 확대해도 순간을 집을 수 있다",
   "e2e loop.spec.ts › TouchDesigner 실제 구조: 받으면 구조 자리에 \"TouchDesigner 구조\" 탭이 생기고, OP를 고르면 매개변수·식과 그것을 만드는 구조가 보인다",
   "e2e loop.spec.ts › TouchDesigner 실제 화면: 프레임이 오는 동안 MOCK을 덮고, MOCK 위 고르기를 막고, 끊기면 다시 기다린다 (VISUAL-01)",

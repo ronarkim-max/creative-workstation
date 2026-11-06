@@ -192,6 +192,10 @@ export function TdStructureView({ source = 'td', onTear }: { source?: StructureS
   const canView = source === 'td' && !!window.creativeConnections?.tdView
   const graph = useMemo(() => (snap ? tdGraph(snap.structure, source === 'td') : null), [snap, source])
   const related = useMemo(() => (snap && selected ? tdUpstream(snap.structure, selected) : new Set<string>()), [snap, selected])
+  // TD-REFIT(real-app 2026-11-07): 꽂기·빼기로 단계가 바뀌면(실행 취소 포함) 구조가 화면 한쪽에 몰려 남았다. 사람이 직접 옮기거나
+  // 확대하지 않았으면, 보이는 단계 목록이 바뀔 때 다시 화면에 맞춘다(값만 바뀌면 그대로).
+  const shape = graph ? graph.nodes.map((n) => n.id).join('|') : ''
+  useEffect(() => { if (!userMoved.current && shape) { const id = window.setTimeout(() => { if (!userMoved.current) void flow.current?.fitView({ padding: 0.08 }) }, 120); return () => window.clearTimeout(id) } }, [shape]) // 새 단계의 크기를 잰 뒤에
   if (!snap || !graph) return <section className="structure-view td-structure" aria-label={`${text.name} 구조`}><p className="muted">아직 {text.name} 구조를 받지 않았어요. {text.empty}</p></section>
   const nodes: TdNode[] = graph.nodes.map((n) => ({ id: n.id, type: 'tdop', position: { x: n.x, y: n.y }, data: { op: n.op, isRoot: n.isRoot, source }, selected: n.id === selected || include.includes(n.id), className: related.has(n.id) ? 'dependency-node' : '', draggable: false, width: 210 }))
   const edges: Edge[] = graph.edges.map((e) => ({ id: e.id, source: e.source, target: e.target, className: `${e.kind === 'ref' ? 'td-ref-edge' : ''} ${related.has(e.target) && related.has(e.source) ? 'dependency-edge' : ''}`, animated: e.kind === 'ref' }))

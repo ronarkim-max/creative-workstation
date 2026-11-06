@@ -2631,3 +2631,25 @@ test('AI-ERR-TEXT(real-app): 로컬 AI가 꺼져 있으면 할 일을 말하고,
   const onTop = await alert.evaluate((el) => { const r = el.getBoundingClientRect(); const d = (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): unknown } }).document; const hit = d.elementFromPoint(r.left + 20, r.top + r.height / 2) as { closest?: (s: string) => unknown } | null; return !!hit?.closest?.('[role=alert]') })
   expect(onTop).toBe(true)
 })
+
+test('TD-REFIT(real-app): 단계가 늘거나 줄면(꽂기·빼기) 직접 옮기지 않았을 때 구조를 다시 화면에 맞춘다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __s?: (s: unknown) => void; creativeConnections: unknown }
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({ askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startTdPicture: () => Promise.resolve({ status: 'listening', port: 7421 }), stopTdPicture: () => Promise.resolve({ status: 'stopped' }),
+      onTdFrame: () => () => undefined, onTdThumb: () => () => undefined,
+      onTdStructure: (cb: (s: unknown) => void) => { w.__s = cb; return () => undefined } })
+  })
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
+  const op = (name: string, x: number, inputs: string[] = []) => ({ path: `/cw_probe/${name}`, name, type: 'nullTOP', family: 'TOP', x, y: 0, inputs: inputs.map((n) => `/cw_probe/${n}`), refs: [], pars: [] })
+  const send = (ops: unknown[]) => page.evaluate((s) => (globalThis as unknown as { __s: (s: unknown) => void }).__s(s), { v: 1, root: '/cw_probe/out', ops })
+  await send([op('out', 200, ['a']), op('a', 0)])
+  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: /TouchDesigner 실제 구조/ }).click()
+  const canvas = page.getByTestId('td-structure-canvas')
+  await expect(canvas.locator('.react-flow__node')).toHaveCount(2)
+  await send([op('out', 200, ['a']), op('a', 0, ['far']), op('far', -2500)])
+  const far = canvas.locator('.react-flow__node[data-id="/cw_probe/far"]')
+  await expect(far).toHaveCount(1)
+  await expect.poll(async () => { const c = (await canvas.boundingBox())!, b = (await far.boundingBox())!; return b.x >= c.x - 1 && b.x + b.width <= c.x + c.width + 1 }).toBe(true)
+})
