@@ -113,3 +113,22 @@ describe('TIMELINE-HAND: 순간 사이에 사람이 바꿀 수 있는 것이 무
     expect(momentChanges(a, b)).toEqual(['out 연결', 'look.period', 'look.tx 식', 'new 더함', 'gone 뺌'])
   })
 })
+
+describe('TIMELINE-DRIVEN(잇기): 켜진 잇기가 보내는 자리', () => {
+  it('그 자리의 고정 값만 바뀌면 새 순간이 아니다, 다른 고정 값이 바뀌면 새 순간', async () => {
+    const { structureStores, setDrivenPars, drivenKey } = await import('./td-structure.ts')
+    const store = structureStores.blender
+    const s = (amount: number, level: number): TdStructure => ({ v: 1, root: '/Cube', ops: [{ path: '/Cube', name: 'Cube', type: 'MESH', family: 'OBJ', x: 0, y: 0, inputs: [], refs: [],
+      pars: [{ name: 'cw_amount', label: 'A', value: amount, mode: 'constant' }, { name: 'levels', label: 'L', value: level, mode: 'constant' }] }] })
+    setDrivenPars('blender', () => new Set([drivenKey('/Cube', 'cw_amount')]))
+    const ats = () => store.moments().slice(-3).map((m) => m.at) // 기록은 최대 300개라 길이 대신 마지막 순간들의 시각으로 본다
+    store.set(s(0.1, 1), 1001); store.set(s(0.2, 1), 1002); store.set(s(0.3, 1), 1003)
+    expect(ats().at(-1)).toBe(1001) // 잇기 자리 값만 바뀜: 같은 순간
+    expect(store.moments().at(-1)!.structure.ops[0]!.pars[0]!.value).toBe(0.3)
+    store.set(s(0.3, 2), 1004)
+    expect(ats().slice(-2)).toEqual([1001, 1004]) // 다른 고정 값: 새 순간
+    setDrivenPars('blender', () => new Set())
+    store.set(s(0.4, 2), 1005)
+    expect(ats().at(-1)).toBe(1005) // 잇기를 끄면 다시 새 순간
+  })
+})

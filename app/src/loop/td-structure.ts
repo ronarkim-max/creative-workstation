@@ -53,15 +53,23 @@ export function tdUpstream(s: TdStructure, path: string): Set<string> {
 }
 
 /** 사람이 바꿀 수 있는 모양만(식이 정하는 지금 값은 뺀다) — 시간 기록에서 새 순간인지 가르는 데 쓴다. */
-export function shapeKey(s: TdStructure): string {
+export function shapeKey(s: TdStructure, driven: ReadonlySet<string> = NONE): string {
   return JSON.stringify([s.root, s.ops.map((o) => [o.path, o.type, o.x, o.y, o.inputs, o.refs, o.chans ?? null,
-    o.pars.map((p) => p.mode === 'constant' ? [p.name, p.mode, p.value] : [p.name, p.mode, p.expr ?? null])])])
+    o.pars.map((p) => p.mode === 'constant' && !driven.has(drivenKey(o.path, p.name)) ? [p.name, p.mode, p.value] : [p.name, p.mode, p.expr ?? null])])])
 }
+const NONE: ReadonlySet<string> = new Set()
+export const drivenKey = (path: string, par: string) => `${path}\u0000${par}`
+/**
+ * TIMELINE-DRIVEN(잇기): 앱의 잇기(TD → Blender)가 계속 보내는 값은 식이 정하는 값처럼 새 순간으로 치지 않는다 —
+ * 잇기를 켜 두면 초당 몇 번씩 값이 바뀌어 300개 기록이 금방 차기 때문. route-runner가 지금 켜진 잇기의 받는 쪽을 알려 준다.
+ */
+const drivenBy: Record<'td' | 'blender', () => ReadonlySet<string>> = { td: () => NONE, blender: () => NONE }
+export function setDrivenPars(source: 'td' | 'blender', get: () => ReadonlySet<string>) { drivenBy[source] = get }
 
 /** 외부 프로그램 하나의 가장 최근 구조 스냅숏 보관소. TD와 Blender가 같은 모양을 쓴다. */
 export const MAX_MOMENTS = 300
 export interface StructureMoment { structure: TdStructure; at: number }
-function makeStructureStore() {
+function makeStructureStore(source: 'td' | 'blender') {
   let current: StructureMoment | null = null
   /** 받은 구조의 시간 기록(A5 여기서부터 다시): TD는 바뀔 때만, 최대 1초에 한 번 보낸다. 최근 MAX_MOMENTS개. */
   let moments: readonly StructureMoment[] = []
@@ -76,7 +84,7 @@ function makeStructureStore() {
       // 그것까지 쌓으면 1초에 하나씩 300개가 5분 만에 차서 사람이 바꾼 순간이 밀려난다. 마지막 순간의 구조만 새것으로
       // 바꾸고 시각(처음 그 모양이 된 때)은 둔다. 식 자체·고정 값·연결·OP가 바뀌면 새 순간.
       // ASSUMPTION(Claude, 2026-11-07): 식이 정하는 값은 식+시간으로 다시 나오므로 순간마다 따로 남기지 않는다.
-      if (current && prev && shapeKey(prev.structure) === shapeKey(structure!)) moments = [...moments.slice(0, -1), { structure: structure!, at: prev.at }]
+      if (current && prev && shapeKey(prev.structure, drivenBy[source]()) === shapeKey(structure!, drivenBy[source]())) moments = [...moments.slice(0, -1), { structure: structure!, at: prev.at }]
       else if (current) moments = [...moments, current].slice(-MAX_MOMENTS)
       listeners.forEach((f) => f())
     },
@@ -84,7 +92,7 @@ function makeStructureStore() {
   }
 }
 export type StructureSource = 'td' | 'blender'
-export const structureStores: Record<StructureSource, ReturnType<typeof makeStructureStore>> = { td: makeStructureStore(), blender: makeStructureStore() }
+export const structureStores: Record<StructureSource, ReturnType<typeof makeStructureStore>> = { td: makeStructureStore('td'), blender: makeStructureStore('blender') }
 export const tdStructureStore = structureStores.td
 
 /** 체인의 각 TOP이 지금 실제로 그리는 작은 그림(경로 → blob URL). 새 그림이 오면 옛 URL은 바로 풀어 준다. */

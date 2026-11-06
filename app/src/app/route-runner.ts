@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { NoveltyEcho, ObservedRange, mapValue, smoothStep, watchList } from '../loop/routes.ts'
 import { currentLinks, subscribeLinks } from './links-doc.ts'
-import { structureStores } from '../loop/td-structure.ts'
+import { drivenKey, setDrivenPars, structureStores } from '../loop/td-structure.ts'
 import './connections.ts'
 import { externalHistory } from './external-edits.ts'
 
@@ -52,6 +52,8 @@ export function useRouteRunner() {
       lastSent.clear(); sentAt.clear(); recentSent.clear(); publish(next)
     }
     sendWatch(true)
+    // TIMELINE-DRIVEN(잇기): 켜진 잇기가 값을 보내는 Blender 자리는 시간 기록에서 "식이 정하는 값"처럼(값만 바뀌면 새 순간 아님)
+    setDrivenPars('blender', () => new Set(currentLinks().routes.filter((r) => r.on).map((r) => drivenKey(r.to.path, r.to.par))))
     const offRoutes = subscribeLinks(() => sendWatch())
     const offState = b.onTdPictureState?.((state) => { if (state === 'connected') sendWatch(true) })
     // Q-22: Blender가 다시 이어지면(재시작 등) 같은 값이라도 다시 보낸다 — 마지막 값 건너뛰기 때문에 새 Blender가 값을 못 받는 일 방지
@@ -119,6 +121,6 @@ export function useRouteRunner() {
           .catch(() => { const c = live.get(r.id); if (c) publish(new Map(live).set(r.id, { ...c, status: 'refused' })) })
       }
     }, 1000)
-    return () => { window.clearInterval(resend); offRoutes(); offState?.(); offBlender?.(); offSeen(); offValues(); void b.tdWatch!({ channels: [] }).catch(() => undefined) }
+    return () => { setDrivenPars('blender', () => new Set()); window.clearInterval(resend); offRoutes(); offState?.(); offBlender?.(); offSeen(); offValues(); void b.tdWatch!({ channels: [] }).catch(() => undefined) }
   }, [])
 }
