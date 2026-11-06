@@ -56,6 +56,15 @@ body, .workstation { background: var(--bg); color: var(--text); }
 .port-row[data-domain="image"] small { color: var(--m-image); }
 .port-row[data-domain="control"] small { color: var(--m-control); }
 .port-row[data-domain="event"] small { color: var(--m-event); }
+/* EDGE-VCV: 선 색 = 보내는 단자의 종류. 끄는 동안 놓을 수 있는 입력 단자를 크게·밝게(React Flow가 붙이는 connectingto/valid) */
+.react-flow__edge.edge-domain-audio .react-flow__edge-path { stroke: var(--m-audio); }
+.react-flow__edge.edge-domain-image .react-flow__edge-path { stroke: var(--m-image); }
+.react-flow__edge.edge-domain-control .react-flow__edge-path { stroke: var(--m-control); }
+.react-flow__edge.edge-domain-event .react-flow__edge-path { stroke: var(--m-event); }
+.react-flow__edge.selected .react-flow__edge-path { stroke-width: 3; }
+.react-flow__handle.connectingto { scale: 1.8; box-shadow: 0 0 0 3px rgba(108,182,255,.35); }
+.react-flow__handle.connectingto.valid { background: #6cb6ff; }
+.react-flow__handle:hover { scale: 1.5; }
 .dependency-node .module-node { border-top-color: #9aa6b8; border-right-color: #9aa6b8; border-bottom-color: #9aa6b8; }
 .dependency-edge path { stroke: #c9d2e0 !important; }
 /* 슬라이더 등 기본 강조: 매체 색이 아닌 흰색 계열(색은 매체에만) */

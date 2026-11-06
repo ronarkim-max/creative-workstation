@@ -70,6 +70,20 @@ test('구조 화면: 선을 눌러 고르고 Backspace로 끊으면 실행 취�
   await expect(edges).toHaveCount(e0)
 })
 
+test('EDGE-VCV 선 색: 선은 보내는 단자의 종류 색을 따른다(단자 글자와 같은 색)', async ({ page }) => {
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
+  const edge = page.locator('.react-flow__edge[data-id="edge-sensor-mapper"]')
+  await expect(edge).toHaveClass(/edge-domain-control/)
+  const [line, label] = await page.evaluate(`(() => {
+    const path = document.querySelector('.react-flow__edge[data-id="edge-sensor-mapper"] .react-flow__edge-path')
+    const small = document.querySelector('.port-row[data-domain="control"] small')
+    return [getComputedStyle(path).stroke, small ? getComputedStyle(small).color : null]
+  })()`) as [string, string | null]
+  expect(label).not.toBeNull()
+  expect(line).toBe(label)
+  await expect(page.locator('.react-flow__edge.edge-domain-image')).not.toHaveCount(0)
+})
+
 test('EDGE-VCV: 꽂힌 선의 끝을 집어 빈 곳에 놓으면 빠지고(실행 취소로 돌아옴), 다른 입력에 꽂으면 옮겨진다', async ({ page }) => {
   await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
   const edges = page.locator('.react-flow__edge')

@@ -83,7 +83,9 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
   })
   const edges = project.composition.edgeOrder.flatMap(id => {
     const e = project.composition.edges[id]
-    return e ? [{ id, source: e.source.nodeId, target: e.target.nodeId, sourceHandle: e.source.portId, targetHandle: e.target.portId, className: related.edgeIds.includes(id) ? 'dependency-edge' : '', interactionWidth: 32, selected: id === selectedEdge }] : []
+    // EDGE-VCV 선 색: 보내는 쪽 단자의 종류(소리·그림·값·사건)를 선에도 — 단자 글자와 같은 색(VCV처럼 선만 보고도 무엇이 흐르는지)
+    const domain = e ? project.composition.nodes[e.source.nodeId]?.ports.find((p) => p.id === e.source.portId)?.domain : undefined
+    return e ? [{ id, source: e.source.nodeId, target: e.target.nodeId, sourceHandle: e.source.portId, targetHandle: e.target.portId, className: `${related.edgeIds.includes(id) ? 'dependency-edge' : ''} ${domain ? `edge-domain-${domain}` : ''}`.trim(), interactionWidth: 32, selected: id === selectedEdge }] : []
   })
   const dispatch = (ops: Parameters<typeof transaction>[0], label: string) => { const r = store.dispatch(transaction(ops, label)); if (!r.ok) onError(r.error.message) }
   const connect = (c: Connection) => {
