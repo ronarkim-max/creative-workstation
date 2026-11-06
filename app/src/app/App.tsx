@@ -40,6 +40,7 @@ import type { LibraryItem } from '../loop/library.ts'
 import type { ExternalItem } from '../loop/external-fragment.ts'
 import { LIBRARY_DRAG_TYPE, LibraryDrawer, PlugPanel, StartCard, Toast } from './loop-ui.tsx'
 import { PARTS, TOPOLOGY_LABEL, randomProject, recommend, topologyOf, type Part } from '../loop/start.ts'
+import { simExampleProject } from '../loop/particles.ts'
 import { createSeedProject as exampleProject } from '../model/seed.ts'
 import { buildMotionPlug, listPlugs, plugTargets, type PlugSettings } from '../loop/fragment.ts'
 import { buildRulePaste, buildScenePaste } from '../loop/paste.ts'
@@ -68,7 +69,8 @@ function WorkspaceApp() {
     try { return readViewPreferences(window.localStorage) }
     catch { return { version: 1 as const, view: 'result' as const, splitRatio: 50 } }
   })
-  const [original, setOriginal] = useState(() => createDocumentStore(createSeedProject()))
+  // ?start=sim: 시험 A 예제(바람 → 실제 입자 → 소리, CW-306)로 바로 시작
+  const [original, setOriginal] = useState(() => createDocumentStore((() => { try { return new URLSearchParams(window.location.search).get('start') === 'sim' } catch { return false } })() ? simExampleProject() : createSeedProject()))
   const [experiment, setExperiment] = useState<Experiment | null>(null)
   const [mode, setMode] = useState<'a' | 'b'>('a'), [generation, setGeneration] = useState(0)
   const store = mode === 'b' && experiment ? experiment.store : original
@@ -109,7 +111,7 @@ function WorkspaceApp() {
   const chooseLength = (v: CaptureLength) => { setCaptureLength(v); writeCaptureLength(v) }
   /** 처음 켜면 아무것도 돌지 않는다. 시작을 고르거나 파일을 열면 시작된다(사용자 요청 2026-11-03). */
   // ?start=example: 예제로 바로 시작(시험·바로가기용). 기본은 아무것도 돌지 않는 빈 시작.
-  const [startExample] = useState(() => { try { return new URLSearchParams(window.location.search).get('start') === 'example' } catch { return false } })
+  const [startExample] = useState(() => { try { return new URLSearchParams(window.location.search).get('start') === 'example' || new URLSearchParams(window.location.search).get('start') === 'sim' } catch { return false } })
   const [started, setStarted] = useState(startExample)
   const [objSel, setObjSel] = useState<ObjectSelection>(emptySelection)
   const pick = (next: ObjectSelection, additive: boolean) => setObjSel(s => mergeSelection(s, next, additive))
@@ -272,6 +274,7 @@ function WorkspaceApp() {
   })
   const reroll = (parts: string[]) => safety.guard('다시 굴리기', () => { if (replaceWork(randomProject(newSeed(), original.getSnapshot().document, new Set(parts as Part[])))) setCandidate(c => c ?? { title: '다시 굴림', why: '' }) })
   const beginExample = () => safety.guard('예제로 시작', () => { if (replaceWork(exampleProject())) setCandidate(null) })
+  const beginSimExample = () => safety.guard('입자 → 소리 예제로 시작', () => { if (replaceWork(simExampleProject())) setCandidate(null) })
   const [versions, setVersions] = useState<Version[]>([])
   const [versionId, setVersionId] = useState<string | null>(null)
   const [treeOpen, setTreeOpen] = useState(false)
@@ -445,12 +448,12 @@ function WorkspaceApp() {
         {!sideBySide && frontPicture === 'td' && <TdFilmstrip />}
         {!sideBySide && livePictures.td && livePictures.blender && <PictureMixControl mix={mix} onChange={setMix} />}
         {dropping && <div className="drop-zone" aria-hidden="true"><strong>여기에 놓으면 3D 물체에 꽂혀요</strong><span>움직이는 방식이 옮겨갑니다 · 물체가 없으면 새로 만들어요</span></div>}
-        {!started && <StartCard blank candidate={null} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={beginExample} onClose={() => undefined} />}
+        {!started && <StartCard blank candidate={null} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={beginExample} onSimExample={beginSimExample} onClose={() => undefined} />}
         {started && (plugCount > 0
           ? <PlugPanel store={store} onError={setError}><MotionStreamControl streamer={streamer} /></PlugPanel>
           : streamer.multi && <aside className="plug-panel stream-only" aria-label="TouchDesigner로 보내기" onContextMenu={(e) => e.stopPropagation()}><header><strong>TouchDesigner로 보내기</strong><span className="muted">꽂힌 것 없이도</span></header><MotionStreamControl streamer={streamer} /></aside>)}
         {started && selectionSize(objSel) > 0 && !sideBySide && !libraryOpen && <ObjectPanel key={`${mode}/${generation}`} project={snapshot.document} selection={objSel} recorder={recorder} onTear={tear} onClear={() => setObjSel(emptySelection())} onShowNode={id => { workspace.setSelection([id]); setView('split') }} version={mode === 'b' && activeVersion ? activeVersion : undefined} onBring={bring} />}
-        {started && startOpen && view === 'result' && !libraryOpen && !selectionSize(objSel) && <StartCard candidate={candidate} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={beginExample} onClose={() => setStartOpen(false)} />}
+        {started && startOpen && view === 'result' && !libraryOpen && !selectionSize(objSel) && <StartCard candidate={candidate} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={beginExample} onSimExample={beginSimExample} onClose={() => setStartOpen(false)} />}
         {started && (experiment || extCopies.length > 0) && <nav className="version-bar" aria-label="버전 비교" data-side={sideBySide || undefined}><button aria-pressed={mode === 'a' && !sideBySide} onClick={() => chooseVersion(null)}>원래</button><button aria-pressed={mode === 'b' && !sideBySide} onClick={() => { setSideBySide(false); chooseVersion(activeVersion ?? versions[versions.length - 1] ?? null) }} disabled={!versions.length}>다시</button><button aria-pressed={sideBySide} onClick={() => { if (!activeVersion && versions.length) chooseVersion(versions[versions.length - 1]!); setSideBySide(s => !s) }} disabled={!versions.length}>나란히</button><button aria-pressed={treeOpen} aria-expanded={treeOpen} onClick={() => { setTreeOpen(o => !o); setLibraryOpen(false) }} disabled={!versions.length && !extCopies.length}>나무</button>{activeVersion && <span className="muted" title={activeVersion.name}>{activeVersion.name}</span>}</nav>}
         {started && treeOpen && (versions.length > 0 || extCopies.length > 0) && <VersionTree side={sideBySide} versions={versions} currentId={mode === 'b' ? versionId : null} onChoose={v => { setSideBySide(false); chooseVersion(v) }} onClose={() => setTreeOpen(false)} onMerge={v => { setMerging(v); setTreeOpen(false) }} />}
         {started && merging && versions.includes(merging) && <MergePanel key={merging.id} version={merging} original={original} onClose={() => setMerging(null)} onDone={m => { setMerging(null); notify(m) }} />}

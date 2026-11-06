@@ -6,6 +6,8 @@ import { windAt, windShape } from '../loop/signal.ts'
 import type { TraceRecorder } from '../loop/trace.ts'
 import { isShape, listPlugs, plugFactor } from '../loop/fragment.ts'
 import { fmVoices } from '../loop/fm.ts'
+import { controlAt } from '../loop/control-graph.ts'
+import { ParticleSim, resultSimIds, simSettings } from '../loop/particles.ts'
 import { FrameTimes, SLOW_MS } from '../loop/frame-times.ts'
 import type { FmVoice } from './audio-engine.ts'
 import { drawCube } from './cube.ts'
@@ -54,6 +56,8 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
   children?: ReactNode
 }) {
   const canvas = useRef<HTMLCanvasElement>(null), clock = useRef(startTime), phase = useRef(0), spins = useRef(new Map<string, number>())
+  // CW-305: 결과 그림 입력에 이어진 실제 입자 시뮬레이션(노드마다 하나, 개수·seed가 바뀌면 새로) — 상태는 이 화면이 돌리는 동안 산다
+  const sims = useRef(new Map<string, { sim: ParticleSim; key: string }>())
   const mock = useMemo(() => deriveMock(project), [project])
   const sensor = useMemo(() => sensorParams(project), [project])
   const sel = selection ?? emptySelection()
@@ -116,6 +120,12 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
         const [x, y] = particlePos(i, p)
         ctx.fillRect(x * width, y * height, 1.5 + m.amount, 1.5 + m.amount)
       }
+      // 실제 입자 시뮬레이션: 방향이 보이게 짧은 선(정렬되면 같은 쪽을 향함)
+      for (const { sim } of sims.current.values()) {
+        ctx.strokeStyle = 'rgba(255,178,92,.85)'; ctx.lineWidth = 1.4; ctx.beginPath()
+        for (let i = 0; i < sim.count; i++) { const x = sim.x[i]! * width, y = sim.y[i]! * height; ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(sim.a[i]!) * 5, y + Math.sin(sim.a[i]!) * 5) }
+        ctx.stroke()
+      }
       drawShapes(ctx, live.current.project, spins.current, width, height)
       drawSelection(ctx, live.current.project, live.current.sel, p, width, height)
       const d = drag.current
@@ -140,7 +150,18 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
         // 실제로 나가는 세기는 소리 엔진의 분석기로 잰다.
         const meter = audioMeter.current, v = live.current.voice
         const probeOff = causeProbe.get() // Q-20 잠깐 꺼 보기(작품은 그대로)
-        const { voices, over } = fmVoices(proj, clock.current, (id) => plugFactor(proj, id, clock.current), probeOff.size ? probeOff : undefined)
+        // CW-305/306: 실제 입자 시뮬레이션 한 단계 — force는 그래프대로(바람·Mapper·Delay), 정렬도는 소리 조절이 읽는 지금 값(live)
+        const simIds = resultSimIds(proj), liveVals = new Map<string, number>()
+        for (const id of simIds) {
+          const st = simSettings(proj.composition.nodes[id]!), key = `${st.count}|${st.seed}`
+          let e = sims.current.get(id); if (!e || e.key !== key) { e = { sim: new ParticleSim(st.count, st.seed), key }; sims.current.set(id, e) }
+          e.sim.step(dt, st, probeOff.has(id) ? 0 : controlAt(proj, id, 'force', clock.current, probeOff.size ? probeOff : undefined))
+          liveVals.set(id, probeOff.has(id) ? 0 : e.sim.coherence())
+        }
+        for (const id of [...sims.current.keys()]) if (!simIds.includes(id)) sims.current.delete(id)
+        const simText = simIds.map((id) => `${id}:${liveVals.get(id)!.toFixed(3)}`).join(',')
+        if (el.dataset.sim !== simText) el.dataset.sim = simText
+        const { voices, over } = fmVoices(proj, clock.current, (id) => plugFactor(proj, id, clock.current), probeOff.size ? probeOff : undefined, liveVals)
         v?.update(voices, clock.current)
         const sounding = v?.state === 'on'
         const pluggedIds = new Set(listPlugs(proj).map((x) => x.targetId)), pluggedFm = [...voices.keys()].find((id) => pluggedIds.has(id)) ?? (pluggedIds.has('node-audio-fm') ? 'node-audio-fm' : undefined)
@@ -222,7 +243,7 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
     return () => { cancelAnimationFrame(raf); observer.disconnect() }
   }, [active, outputs])
   return <section className="result-stage" aria-label={label} tabIndex={0} data-view-canvas="true" data-manual-topic="결과" onContextMenu={onContextMenu} onDragOver={onDragOver} onDrop={onDrop ? (e) => onDrop(e, dropTarget(e)) : undefined} onDragLeave={onDragLeave}>
-    <div className="stage-picture"><canvas ref={canvas} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { drag.current = null }} data-blank={blank ? 'true' : undefined} data-selected={selection ? `${sel.particles.length}/${sel.shapes.length}` : undefined} className={onPick && !blank && !external ? 'pickable' : undefined} data-external={external ? 'true' : undefined} data-testid="clean-result-canvas" data-speed={mock.speed.toFixed(3)} data-count={mock.count} aria-label="시각 결과 미리보기" role="img" /><div ref={audioMeter as React.RefObject<HTMLDivElement>} className="audio-plug-meter" data-testid="audio-plug-meter" role="status" aria-live="off" hidden /><div ref={perfNote} className="stage-perf" data-testid="stage-perf" role="status" hidden /><div ref={errorNote} className="stage-perf stage-error" data-testid="stage-error" role="alert" hidden />{!blank && !external && <small>MOCK 시각 미리보기 · 바람 신호 MOCK · 소리는 "소리 켜기"로 실제 출력(Web Audio FM)</small>}{children}</div>
+    <div className="stage-picture"><canvas ref={canvas} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { drag.current = null }} data-blank={blank ? 'true' : undefined} data-selected={selection ? `${sel.particles.length}/${sel.shapes.length}` : undefined} className={onPick && !blank && !external ? 'pickable' : undefined} data-external={external ? 'true' : undefined} data-testid="clean-result-canvas" data-speed={mock.speed.toFixed(3)} data-count={mock.count} aria-label="시각 결과 미리보기" role="img" /><div ref={audioMeter as React.RefObject<HTMLDivElement>} className="audio-plug-meter" data-testid="audio-plug-meter" role="status" aria-live="off" hidden /><div ref={perfNote} className="stage-perf" data-testid="stage-perf" role="status" hidden /><div ref={errorNote} className="stage-perf stage-error" data-testid="stage-error" role="alert" hidden />{!blank && !external && <small>{resultSimIds(project).length ? '실제 입자 시뮬레이션(CPU) · 바람 신호 MOCK' : 'MOCK 시각 미리보기 · 바람 신호 MOCK'} · 소리는 "소리 켜기"로 실제 출력(Web Audio FM)</small>}{children}</div>
   </section>
 }
 

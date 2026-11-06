@@ -11,7 +11,7 @@
  * 결과↔구조: 소리 노드가 결과(output) 노드의 소리 입력에 실제로 이어져 있을 때만 소리를 낸다(구조에 없는 소리를 지어내지 않음).
  */
 import type { Project } from '../model/types.ts'
-import { controlAt } from './control-graph.ts'
+import { controlAt, type LiveValues } from './control-graph.ts'
 
 export const FM_NODE = 'node-audio-fm'
 export const MAX_INDEX = 20
@@ -73,9 +73,9 @@ export function soundingFmIds(p: Project): string[] {
  * 붙이거나 복제한 소리 노드도 결과에 이으면 소리가 난다. 넘치는 것은 이유와 함께 센다.
  * @param t 결과 시계(초) — 조절 신호를 연결대로 그 시각에서 계산
  * @param off "잠깐 꺼 보기"한 조절 노드(작품은 그대로, Q-20) */
-export function fmVoices(p: Project, t: number, plugFor: (nodeId: string) => number, off?: ReadonlySet<string>): { voices: Map<string, FmSettings>; over: number } {
+export function fmVoices(p: Project, t: number, plugFor: (nodeId: string) => number, off?: ReadonlySet<string>, live?: LiveValues): { voices: Map<string, FmSettings>; over: number } {
   const ids = soundingFmIds(p)
   const voices = new Map<string, FmSettings>()
-  for (const id of ids.slice(0, MAX_VOICES)) voices.set(id, fmSettingsFor(p, id, controlAt(p, id, 'mod', t, off), plugFor(id)))
+  for (const id of ids.slice(0, MAX_VOICES)) voices.set(id, fmSettingsFor(p, id, controlAt(p, id, 'mod', t, off, live), plugFor(id)))
   return { voices, over: Math.max(0, ids.length - MAX_VOICES) }
 }

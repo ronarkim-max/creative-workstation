@@ -18,6 +18,7 @@
  * 같은 (노드, 시각)은 한 번만 계산(메모) — 갈라졌다 다시 만나는 그물도 계산량이 노드 수에 비례.
  */
 import type { Composition, EdgeId, NodeId, Project } from '../model/types.ts'
+import { isSimNode } from './particles.ts'
 import { analyzeExecution } from '../model/execution.ts'
 import { windAt, windShape, type WindShape } from './signal.ts'
 
@@ -44,6 +45,8 @@ export function controlSupport(p: Project, id: NodeId): ControlSupport {
   if (!n) return { ok: false, reason: '없는 노드' }
   if (n.kind === 'source' && hasParam(p, id, 'seed') && hasParam(p, id, 'rate')) return { ok: true }
   if (n.kind === 'mapper') return { ok: true }
+  // CW-306: 실제 입자 시뮬레이션의 정렬도 — 상태를 가진 값이라 지난 시각으로 다시 계산할 수 없고, 돌고 있는 시뮬레이션이 지금 값을 준다(live)
+  if (isSimNode(n)) return { ok: true }
   if (n.kind === 'delay') return n.delay?.unit === 'control-ticks' ? { ok: true } : { ok: false, reason: `지연 단위 ${n.delay?.unit ?? '없음'}는 아직 계산 못 함` }
   return { ok: false, reason: `${n.kind} 종류는 실제 소리 조절로 아직 계산 못 함` }
 }
@@ -93,7 +96,9 @@ export function traceControl(p: Project, nodeId: NodeId, portId: string): { node
  * 시각 t(초)에 이 입력 포트로 들어오는 조절 값. 이어진 것이 없으면 0.
  * @param off "잠깐 꺼 보기"(Q-20): 이 노드들은 0을 낸다고 치고 계산 — 작품은 바꾸지 않음. 원인을 하나씩 꺼 보며 확인하는 데 씀.
  */
-export function controlAt(p: Project, nodeId: NodeId, portId: string, t: number, off?: ReadonlySet<NodeId>): number {
+/** 상태를 가진 노드(실제 입자 시뮬레이션)의 지금 출력. 없으면 0 — 지어내지 않는다. */
+export type LiveValues = ReadonlyMap<NodeId, number>
+export function controlAt(p: Project, nodeId: NodeId, portId: string, t: number, off?: ReadonlySet<NodeId>, live?: LiveValues): number {
   const shapes = new Map<number, WindShape>()
   const memo = new Map<string, number>(), blocked = zeroDelayCycleEdges(p.composition)
   const out = (id: NodeId, at: number, depth: number): number => {
@@ -107,6 +112,7 @@ export function controlAt(p: Project, nodeId: NodeId, portId: string, t: number,
   }
   const compute = (id: NodeId, at: number, depth: number): number => {
     const n = p.composition.nodes[id]!
+    if (isSimNode(n)) { const v = live?.get(id); return typeof v === 'number' && Number.isFinite(v) ? v : 0 }
     if (n.kind === 'source') {
       const seed = num(p, id, 'seed', 7)
       let shape = shapes.get(seed); if (!shape) { shape = windShape(seed); shapes.set(seed, shape) }

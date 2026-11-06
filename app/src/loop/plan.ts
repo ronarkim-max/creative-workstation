@@ -14,8 +14,9 @@ import { linksOf } from '../model/links.ts'
 import { isFmNode, MAX_VOICES } from './fm.ts'
 import { traceControl } from './control-graph.ts'
 import { replayOf, type Replay } from '../model/replay.ts'
+import { resultSimIds } from './particles.ts'
 
-export type Executor = 'result' | 'web-audio' | 'mock-visual' | 'td' | 'blender' | 'relay'
+export type Executor = 'result' | 'web-audio' | 'sim' | 'mock-visual' | 'td' | 'blender' | 'relay'
 /** 'graph' = 작품 연결 · 'app-relay' = 앱이 값을 받아 보냄(잇기) · 'td-input' = Blender 화면이 TD 안 우리 단계로 */
 export type PlanEdgeKind = 'graph' | 'app-relay' | 'td-input'
 
@@ -62,7 +63,14 @@ export function plan(project: Project): Plan {
     for (const n of tr.nodes) if (!tr.unsupported.has(n)) set(n, 'web-audio', '실제 소리 조절 입력의 위쪽(연결대로 계산)')
     for (const [n, why] of tr.unsupported) cannot.set(n, `실제 소리 조절 입력에 이어져 있지만 ${why}`)
   }
-  for (const id of MOCK_FIXED_NODES) if (nodes[id]) set(id, 'mock-visual', 'MOCK 그림이 이 노드 이름으로 값을 읽음(연결과 상관없음)')
+  // CW-305/306: 결과 그림 입력에 이어진 실제 입자 시뮬레이션과, 그 force 입력 위쪽(연결대로 계산)
+  for (const id of resultSimIds(project)) {
+    set(id, 'sim', '결과의 그림 입력에 이어짐 → 실제 입자 시뮬레이션(CPU, 상태 있음)')
+    const tr = traceControl(project, id, 'force')
+    for (const n of tr.nodes) if (n !== id && !tr.unsupported.has(n)) set(n, 'sim', '실제 입자 시뮬레이션의 force 입력 위쪽(연결대로 계산)')
+  }
+  // MOCK 그림은 MOCK 입자 노드(node-particle-motion)가 있을 때만 그려진다 — 없으면 바람·Mapper도 MOCK 그림이 읽지 않는다(CW-306에서 찾은 거짓 표시)
+  if (nodes['node-particle-motion']) for (const id of MOCK_FIXED_NODES) if (nodes[id]) set(id, 'mock-visual', 'MOCK 그림이 이 노드 이름으로 값을 읽음(연결과 상관없음)')
   for (const id of nodeOrder) {
     const n = nodes[id]
     if (n?.kind === 'visual' && n.ports.some((p) => p.id === 'motion') && n.params.some((p) => p.id === 'spin')) set(id, 'mock-visual', 'MOCK 3D 물체(모두 그림)')
@@ -114,7 +122,7 @@ export function planText(p: Plan): string {
   return lines.join('\n')
 }
 
-export const EXECUTOR_LABEL: Record<Executor, string> = { result: '결과 출력', 'web-audio': '실제 소리(Web Audio)', 'mock-visual': 'MOCK 그림', td: 'TouchDesigner', blender: 'Blender', relay: '앱 중계(잇기)' }
+export const EXECUTOR_LABEL: Record<Executor, string> = { result: '결과 출력', 'web-audio': '실제 소리(Web Audio)', sim: '실제 입자 시뮬레이션', 'mock-visual': 'MOCK 그림', td: 'TouchDesigner', blender: 'Blender', relay: '앱 중계(잇기)' }
 
 /**
  * CW-208: 구조 화면 노드 머리 한 줄 — 무엇이 이 노드를 **실제로** 실행하나(plan과 같은 계산, GUI·CLI 공통).
@@ -127,6 +135,9 @@ export function supportLine(m: Pick<GraphNode, 'kind' | 'mock' | 'external'>, ex
   if (m.kind === 'output' && executors.includes('result')) return `${m.kind} · 결과 출력` // 무엇이 실제인지는 들어오는 노드가 말함(소리는 실제, 그림은 MOCK일 수 있음)
   const sound = executors.includes('web-audio'), picture = executors.includes('mock-visual')
   if (m.kind === 'audio' && sound) return `${m.kind} · 실제 소리(Web Audio)`
+  const sim = executors.includes('sim')
+  if (m.kind === 'visual' && sim) return `${m.kind} · 실제 입자 시뮬레이션${sound ? ' · 정렬도가 실제 소리 조절' : ''}`
+  if (sim && !sound) return `${m.kind} · ${m.kind === 'source' && m.mock ? 'Mock 신호 → 실제 입자 시뮬레이션' : '실제 입자 시뮬레이션 조절에 쓰임'}${picture ? ' · 그림은 Mock' : ''}`
   if (sound) return `${m.kind} · ${m.kind === 'source' && m.mock ? 'Mock 신호 → 실제 소리 조절' : '실제 소리 조절에 쓰임'}${picture ? ' · 그림은 Mock' : ''}`
   if (picture) return `${m.kind} · Mock`
   return `${m.kind} · ${m.mock ? 'Mock' : '실제'}`
