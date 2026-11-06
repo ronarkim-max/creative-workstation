@@ -115,4 +115,16 @@
 | CW-207 신뢰 경계 | 시험 + 표 · 포트 가로채기 열린 위험 — PORT-TOKEN-Q 대기 | node(desktop) | `TRUST_BOUNDARY_CW207.md` |
 | CW-208 노드 머리 한 줄 = plan | 고침 | unit + e2e-fake + 화면 확인 | `where.ts CW-208` |
 | CW-209 회귀 묶음 | 시험 | unit | `regression-cw209.test.ts` |
-
+| CW-300 타입·상태·effect 계약 | 구현(ASSUMPTION: effect 7항목) | unit | `P3_UCR_SLICE_CW300.md` |
+| CW-301·303·307·308 계획·제어·단위·출력 일치 | 시험(301·303·308 DONE, 307 PARTIAL) | unit | `ucr-slice.test.ts` |
+| CW-302 실행기 계약 | PARTIAL(공통 인터페이스 없음) | unit | `P3_UCR_SLICE_CW300.md` |
+| CW-304 오디오 그래프 확장 | CONDITIONAL(G3, 코드 노드 뒤) | — | `P3_UCR_SLICE_CW300.md` |
+| CW-305·306 실제 입자 시뮬레이션 · 바람→입자→소리 | 구현 · 거짓 표시 2개 고침 | unit + e2e(진짜 Web Audio, 장치 없음) + 화면 확인 | `where.ts CW-306` |
+| CW-309 자원 수명 | PARTIAL(50회 계수기 없음) | e2e-fake | `P3_UCR_SLICE_CW300.md` |
+| CW-400 시계 이름·바꾸기 계약 | 구현 | unit + e2e | `P4_TIME_LATENCY_CW400.md` |
+| CW-401 Fast Path | 시험(앱 안) | unit | `fast-path.test.ts` |
+| CW-402 Shadow 준비·arm·commit | PARTIAL(모델만, UI·스레드·xrun 없음) | unit | `shadow.test.ts` |
+| CW-403·404 지연·오디오 실측 | CONDITIONAL(사용자 PC) | — | `P4_TIME_LATENCY_CW400.md` |
+| CW-405 바퀴 비용 모델 | 첫 조각(CPU만) | unit | `perf-model.test.ts` |
+| CW-406·407 바깥 입력·원본 기록 | PARTIAL(장치·UI·포착 연결 없음) | unit | `sensor-input.test.ts` |
+| CW-408 입자 최적화 | 실측 병목 1개 고침(7.7→1.2ms, 비트 동일) | unit | `perf-model.test.ts` |

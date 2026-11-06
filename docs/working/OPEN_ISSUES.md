@@ -30,7 +30,10 @@
 |---|---|---|
 | 포트 가로채기 | 127.0.0.1 포트에 인증 없음(PORT-TOKEN-Q로 닫을 예정) | `TRUST_BOUNDARY_CW207.md` |
 | 저장소 한도 | 라이브러리·자동 저장·버전이 약 520만 글자를 함께 씀 | `LIBRARY_STORE_CW204.md` |
-| MOCK 그림 | 결과 그림이 그래프를 따르지 않음(소리만 따름) → P3 CW-305 | `STATUS_REGISTRY.md` Q-06 |
+| MOCK 그림 | MOCK 입자 노드는 여전히 그래프를 안 따름. 실제 입자 시뮬레이션 노드는 따름(P3 CW-305, 예제 `?start=sim`) — 기본 예제를 바꿀지는 미정 | `P3_UCR_SLICE_CW300.md` |
+| 시계 섞어 빼기 | `route-runner`가 Date.now 차이로 3초 창(중복 제거용, 시간 측정 아님) — 실측에 쓰면 안 됨 | `P4_TIME_LATENCY_CW400.md` |
+| Shadow 적용이 UI에 없음 | 준비→arm→commit은 모델만 — AI 적용 경로 연결은 CW-701 | `P4_TIME_LATENCY_CW400.md` |
+| 실제 장치 수치 0개 | 소리 장치 drift·TD/Blender 왕복·xrun 모두 사용자 PC(CW-403/404) | `P4_TIME_LATENCY_CW400.md` |
 | TD 전용 가게 5개 | 같은 책임이 나뉨 → P3 실행기 계약 때 | `CONCEPT_MAP.md` |
 | 화면 시험 브라우저 판 | 이 클라우드 환경엔 Chromium 1243만 — PR CI(1248)가 최종 | PR #62 CI |
 | fake-sdk 한계 | 가짜 TD·bpy·max-api가 진짜와 다를 수 있음 | `DEV_CHECKS.md` §5 |
