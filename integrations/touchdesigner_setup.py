@@ -852,6 +852,8 @@ def _connect():
 
 def onFrameEnd(frame=None):
     global _connected, _pending, _last, _last_structure, _next_structure
+    if _pump_token is None:
+        _start_pump()
     if _s is None:
         _connect()
         return
@@ -923,7 +925,41 @@ def onFrameEnd(frame=None):
     except OSError:
         _drop()
 
+# TD-PAUSED-SYNC (user 2026-11-06 20:25; real TD 2025.33230 2026-11-07): with the timeline paused onFrameEnd is
+# not called, so the app stopped getting values/structure/pictures until TD played again. A run() whose delayRef
+# is op.TDResources keeps going while paused (checked in that real TD: printed while op('/').time.play was False).
+# While this DAT's own time plays, onFrameEnd does the work and the pump only waits (never two ticks per frame).
+# The pump belongs to one copy of this text: reinstalling (new token) or deleting this DAT stops the old one.
+PUMP_MS = 33
+_pump_token = None
+
+def _start_pump():
+    global _pump_token
+    if _pump_token is not None:
+        return
+    try:
+        owner, schedule, ref = op("send_picture"), run, op.TDResources
+    except (NameError, AttributeError):
+        return  # not inside TD (fake TD in tests without run): frame callbacks only
+    if owner is None:
+        return
+    _pump_token = "%r-%r" % (time.monotonic(), id(owner))
+    owner.store("cw_pump", _pump_token)
+    schedule("args[0](args[1])", _pump, _pump_token, delayMilliSeconds=PUMP_MS, delayRef=ref)
+
+def _pump(token):
+    owner = op("send_picture")
+    if owner is None or not getattr(owner, "valid", True) or owner.fetch("cw_pump", None) != token:
+        _drop()  # this copy was replaced or deleted: let go of the connection and stop
+        return
+    try:
+        if not owner.time.play:
+            onFrameEnd()
+    finally:
+        run("args[0](args[1])", _pump, token, delayMilliSeconds=PUMP_MS, delayRef=op.TDResources)
+
 def onStart():
+    _start_pump()
     return
 
 def create():

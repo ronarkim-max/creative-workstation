@@ -145,6 +145,14 @@ class Op:
         if parent is not None:
             parent._kids[name] = self
 
+    @property
+    def valid(self):  # TD: 지워진 OP는 valid=False
+        return self.alive
+
+    @property
+    def time(self):  # TD: 이 OP가 따르는 시간 COMP(가짜는 하나뿐: td.time.play)
+        return self.td.time
+
     # ---- 그물 ----
     @property
     def inputs(self):
@@ -243,6 +251,8 @@ class FakeTD:
         self.ops, self.created, self.printed = {}, [], []
         self.root = Op(self, 'baseCOMP', '', None)
         self.ui = types.SimpleNamespace(status='')
+        self.time = types.SimpleNamespace(play=True)
+        self.runs = []  # run(...) 예약(가짜는 실행하지 않고 쌓기만, 시험이 꺼내 부른다)
 
     def find(self, name, base=None):
         name = str(name)
@@ -265,7 +275,12 @@ class FakeTD:
         g = G(op=lambda name: td.find(name, here), ui=self.ui, parent=lambda: here,
               absTime=types.SimpleNamespace(seconds=0.0, frame=0), __name__='td_text')
         g['print'] = lambda *a, **k: self.printed.append(' '.join(str(x) for x in a))
+        if self.with_run:
+            g['op'].TDResources = self.root
+            g['run'] = lambda script, *args, **kw: self.runs.append((script, args, kw))
         return g
+
+    with_run = False  # 진짜 TD의 run()·op.TDResources를 흉내 낼지(TD-PAUSED-SYNC 시험만)
 
     def run_text(self, source, here, filename):
         g = self.globals_for(here)

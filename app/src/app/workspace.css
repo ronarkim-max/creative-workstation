@@ -255,6 +255,9 @@ html,body,#root { height:100%; overflow:hidden; }
 .library-list { list-style:none; margin:0; padding:0 6px 8px; overflow:auto; flex:1; }
 .library-item { display:flex; gap:8px; align-items:center; padding:6px; border-radius:6px; color:#9fcbff; cursor:default; }
 .library-item:hover, .library-item:focus-visible { background:#1b2230; outline:none; }
+.library-item[aria-pressed="true"] { background:#1d3150; box-shadow:inset 0 0 0 1px #6cb6ff; }
+.library-group { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:4px 10px 8px; font-size:12px; }
+.library-group input { flex:1; min-width:80px; background:#0b0e13; color:inherit; border:1px solid #6cb6ff; border-radius:4px; font-size:12px; padding:2px 4px; }
 .library-item-text { display:flex; flex-direction:column; min-width:0; color:#e8ecf3; font-size:12px; }
 .library-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .library-meta { font-size:11px; }

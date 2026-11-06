@@ -8,6 +8,7 @@ import { bindKey, externalClosure, fragmentFidelity, isOwnChain, type ExternalIt
 import { structureStores } from '../loop/td-structure.ts'
 import type { useLibrary } from './library-hooks.ts'
 import { ContextMenu, type MenuEntry } from './context-menu.tsx'
+import { modsOf, nextSelection, selectAll } from './list-selection.ts'
 
 export function Sparkline({ values, width = 120, height = 28, label }: { values: readonly number[]; width?: number; height?: number; label?: string }) {
   const d = useMemo(() => {
@@ -89,10 +90,35 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
     }
     setEditing(null)
   }
+  // UX-MULTISELECT(라이브러리): 클릭 = 하나 · Shift = 범위 · Ctrl = 더하기/빼기 · Ctrl+A = 보이는 것 전부(공통 규칙 list-selection.ts).
+  // 여럿 고르면 함께 지우기·폴더 정하기(되돌리기 한 번). 꽂기·이름 바꾸기 같은 한 개짜리 동작은 그대로.
+  const order = [...list.map((i) => i.id), ...externals.map((i) => i.id)]
+  const [pickedRaw, setPicked] = useState<string[]>([])
+  const picked = pickedRaw.filter((id) => order.includes(id))
+  const anchor = useRef<string | null>(null)
+  const [groupFolder, setGroupFolder] = useState<string | null>(null)
+  const pickItem = (id: string, e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => {
+    const next = nextSelection(order, { selection: picked, anchor: anchor.current }, id, modsOf(e))
+    anchor.current = next.anchor; setPicked(next.selection)
+  }
+  const pickAll = () => { const all = selectAll(order); anchor.current = all.anchor; setPicked(all.selection) }
   const remove = (item: LibraryItem | ExternalItem) => {
     const before = state
+    if (picked.length > 1 && picked.includes(item.id)) return removePicked()
     commit(removeItem(state, item.id))
     onNotice(`지웠어요: ${item.name}`, () => commit(before))
+  }
+  const removePicked = () => {
+    const before = state
+    commit(picked.reduce((s, id) => removeItem(s, id), state))
+    onNotice(`${picked.length}개 지웠어요`, () => commit(before))
+    setPicked([])
+  }
+  const folderPicked = (name: string) => {
+    const before = state
+    commit(picked.reduce((s, id) => setFolder(s, id, name), state))
+    onNotice(name.trim() ? `${picked.length}개를 📁 ${name.trim()}에 넣었어요` : `${picked.length}개를 폴더에서 뺐어요`, () => commit(before))
+    setGroupFolder(null)
   }
   // Q-05/Q-29: 이 컴퓨터 밖으로 백업·다른 컴퓨터로 옮기기
   const exportFile = () => {
@@ -151,16 +177,23 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
       {allFolders.length > 0 && <select aria-label="폴더" value={folder ?? ''} onChange={(e) => setFolderFilter(e.target.value || null)}><option value="">모든 폴더</option>{allFolders.map((f) => <option key={f} value={f}>{f}</option>)}</select>}
     </div>
     {warning && <p className="library-warning" role="alert">{warning}</p>}
+    {picked.length > 1 && <div className="library-group" role="group" aria-label="고른 항목 함께">
+      <span>{picked.length}개 고름</span>
+      <button onClick={removePicked}>함께 지우기</button>
+      {groupFolder === null ? <button onClick={() => setGroupFolder('')}>폴더 정하기</button>
+        : <input autoFocus aria-label="고른 항목의 폴더" placeholder="폴더 이름(비우면 빼기)" maxLength={MAX_TAG} value={groupFolder} onChange={(e) => setGroupFolder(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') folderPicked(groupFolder); if (e.key === 'Escape') setGroupFolder(null) }} />}
+      <button onClick={() => setPicked([])} aria-label="고르기 풀기">×</button>
+    </div>}
     {state.items.length === 0 && state.externals.length > 0 ? null : state.items.length === 0 ? <p className="library-empty">아직 뜯은 게 없어요. 결과에서 마음에 드는 물체를 클릭하거나 끌어서 고른 뒤 <kbd>C</kbd> 또는 “뜯기”를 눌러 보세요.</p> :
       list.length === 0 ? <p className="library-empty">검색에 맞는 항목이 없어요.</p> :
       <ul className="library-list">{list.map((item) => {
         const isEditing = editing?.id === item.id
         return <li key={item.id}>
-          <div className="library-item" tabIndex={0} role="button" draggable onDragStart={(e) => { setHover(null); e.dataTransfer.setData(LIBRARY_DRAG_TYPE, item.id); e.dataTransfer.effectAllowed = 'copy' }} aria-label={`${item.name} · ${item.traits.hesitations > 0 ? `멈칫 ${item.traits.hesitations}회` : '흐름'}`}
+          <div className="library-item" tabIndex={0} role="button" aria-pressed={picked.includes(item.id)} onClick={(e) => pickItem(item.id, e)} draggable onDragStart={(e) => { setHover(null); e.dataTransfer.setData(LIBRARY_DRAG_TYPE, item.id); e.dataTransfer.effectAllowed = 'copy' }} aria-label={`${item.name} · ${item.traits.hesitations > 0 ? `멈칫 ${item.traits.hesitations}회` : '흐름'}`}
             onMouseEnter={(e) => { const r = e.currentTarget.getBoundingClientRect(); setHover({ item, x: r.left, y: r.top }) }} onMouseLeave={() => setHover(null)}
             onDoubleClick={() => startEdit(item, 'name')}
             onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setHover(null); setMenu({ item, x: e.clientX, y: e.clientY }) }}
-            onKeyDown={(e) => { if (e.key === 'F2') { e.preventDefault(); startEdit(item, 'name') } else if (e.key === 'Delete') { e.preventDefault(); remove(item) } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ item, x: r.left + 20, y: r.bottom }) } }}>
+            onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); pickAll() } else if (e.key === 'F2') { e.preventDefault(); startEdit(item, 'name') } else if (e.key === 'Delete') { e.preventDefault(); remove(item) } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ item, x: r.left + 20, y: r.bottom }) } }}>
             <Sparkline values={item.preview} />
             <div className="library-item-text">
               {isEditing && editing.field === 'name' ? <input ref={editor} aria-label="이름" maxLength={MAX_NAME} value={editing.value} onChange={(e) => setEditing({ ...editing, value: e.target.value })} onBlur={finishEdit} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') finishEdit(); if (e.key === 'Escape') setEditing(null) }} />
@@ -176,10 +209,10 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
       <ul className="library-list">{externals.map((item) => {
         const isEditing = editing?.id === item.id
         return <li key={item.id}>
-          <div className="library-item library-external" data-source={item.source} tabIndex={0} role="button" aria-label={`${item.name} · ${item.source === 'td' ? 'TouchDesigner' : 'Blender'} 조각 · 단계 ${item.ops.length}개`}
+          <div className="library-item library-external" data-source={item.source} tabIndex={0} role="button" aria-pressed={picked.includes(item.id)} onClick={(e) => pickItem(item.id, e)} aria-label={`${item.name} · ${item.source === 'td' ? 'TouchDesigner' : 'Blender'} 조각 · 단계 ${item.ops.length}개`}
             onDoubleClick={() => startEdit(item, 'name')}
             onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setExtMenu({ item, x: e.clientX, y: e.clientY }) }}
-            onKeyDown={(e) => { if (e.key === 'F2') { e.preventDefault(); startEdit(item, 'name') } else if (e.key === 'Delete') { e.preventDefault(); remove(item) } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); setExtMenu({ item, x: r.left + 20, y: r.bottom }) } }}>
+            onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); pickAll() } else if (e.key === 'F2') { e.preventDefault(); startEdit(item, 'name') } else if (e.key === 'Delete') { e.preventDefault(); remove(item) } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); setExtMenu({ item, x: r.left + 20, y: r.bottom }) } }}>
             {item.thumb ? <img className="library-ext-thumb" src={item.thumb} alt="" /> : <span className="library-ext-thumb" />}
             <div className="library-item-text">
               {isEditing && editing.field === 'name' ? <input ref={editor} aria-label="이름" maxLength={MAX_NAME} value={editing.value} onChange={(e) => setEditing({ ...editing, value: e.target.value })} onBlur={finishEdit} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') finishEdit(); if (e.key === 'Escape') setEditing(null) }} />

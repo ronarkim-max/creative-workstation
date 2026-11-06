@@ -311,6 +311,52 @@ class FakeScriptOp:
         self.copied.append(array)
 
 
+
+class PausedPump(unittest.TestCase):
+    """TD-PAUSED-SYNC: 타임라인이 멈추면 onFrameEnd가 안 불린다(real TD 2026-11-07) → op.TDResources 기준 run()으로 계속.
+    가짜 run은 예약만 쌓는다. 확인 못 함: 진짜 TD에서 멈춘 채 값·구조·그림이 앱에 오는지(real-app)."""
+
+    def setUp(self):
+        self.td = build()
+        self.td.with_run = True
+        self.g = self.td.run_dat('/cw_probe/send_picture')
+        self.ticks = 0
+        real = self.g['onFrameEnd']
+        def counted(frame=None):
+            self.ticks += 1
+            return real(frame)
+        self.g['onFrameEnd'] = counted
+
+    def fire(self):
+        script, args, kw = self.td.runs.pop(0)
+        self.assertEqual(script, 'args[0](args[1])')
+        self.assertIs(kw['delayRef'], self.td.root)  # op.TDResources: 멈추지 않는 시간
+        args[0](*args[1:])
+
+    def test_starts_once_and_ticks_only_while_paused(self):
+        self.g['onStart'](); self.g['onStart']()
+        self.assertEqual(len(self.td.runs), 1, '펌프는 하나만')
+        self.fire()
+        self.assertEqual(self.ticks, 0, '재생 중에는 onFrameEnd가 하므로 펌프는 기다리기만')
+        self.assertEqual(len(self.td.runs), 1)
+        self.td.time.play = False
+        self.fire(); self.fire()
+        self.assertEqual(self.ticks, 2, '멈춘 동안은 펌프가 대신 보낸다')
+
+    def test_old_copy_stops_when_replaced_or_deleted(self):
+        self.g['onStart']()
+        self.td.find('/cw_probe/send_picture').store('cw_pump', 'someone-else')  # 다시 설치한 새 글
+        self.td.time.play = False
+        self.fire()
+        self.assertEqual(self.ticks, 0)
+        self.assertEqual(self.td.runs, [], '옛 펌프는 멈춘다')
+
+    def test_without_run_frame_callbacks_still_work(self):
+        self.td.with_run = False
+        g = self.td.run_dat('/cw_probe/send_picture')
+        g['onStart']()
+        self.assertIsNone(g['_pump_token'])
+
 class BlenderPicture(unittest.TestCase):
     """Q-08 매체 다리 계약(Blender → TD 그림)의 TD 쪽. 계약: docs/working/LIMITS.md "매체 다리 계약"."""
 
