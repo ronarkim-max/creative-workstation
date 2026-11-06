@@ -228,6 +228,7 @@ _s = None
 _connected = False
 _pending = b""
 _next_try = 0.0
+_connect_at = 0.0
 _last = 0.0
 # Read-only snapshot of the real generating structure upstream of out_picture (VISUAL-01-Q prep).
 _REF = re.compile(r"op\\(\\s*[\\x27\\x22]([^\\x27\\x22]+)[\\x27\\x22]\\s*\\)")
@@ -837,7 +838,7 @@ def _drop():
     _watch.clear()  # a new connection asks again
 
 def _connect():
-    global _s, _next_try
+    global _s, _next_try, _connect_at
     now = time.monotonic()
     if now < _next_try:
         return
@@ -847,6 +848,7 @@ def _connect():
     s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     s.connect_ex((HOST, PORT))  # finishes in the background; checked with select below
     _s = s
+    _connect_at = now
 
 def onFrameEnd(frame=None):
     global _connected, _pending, _last, _last_structure, _next_structure
@@ -854,11 +856,16 @@ def onFrameEnd(frame=None):
         _connect()
         return
     if not _connected:
-        _, writable, _ = select.select([], [_s], [], 0)
+        # Windows reports a refused connection in the *exception* set (never as writable), so look there too;
+        # a connection that is still not up after 3 s is dropped and retried (found in a real TD, real-app 1.2).
+        _, writable, failed = select.select([], [_s], [_s], 0)
+        if failed or (not writable and time.monotonic() - _connect_at > 3.0):
+            _drop()  # app not listening yet: try again in a second
+            return
         if not writable:
             return
         if _s.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR) != 0:
-            _drop()  # app not listening yet: try again in a second
+            _drop()
             return
         _connected = True
     try:

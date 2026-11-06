@@ -585,7 +585,12 @@ class PictureSender:
             self.sock.connect_ex((HOST, PICTURE_PORT))
             return False
         if not self.connected:
-            _, writable, _ = select.select([], [self.sock], [], 0)
+            # Windows reports a refused connection in the exception set, never as writable: look there too and
+            # drop a connection that is still not up after 3 s (same bug found in a real TouchDesigner).
+            _, writable, failed = select.select([], [self.sock], [self.sock], 0)
+            if failed or (not writable and now - self.next_try > 2.0):
+                self.drop()
+                return False
             if not writable:
                 return False
             if self.sock.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR) != 0:
