@@ -11,6 +11,8 @@ export type ExternalAction =
   | { kind: 'set'; path: string; par: string; before: number | boolean; after: number | boolean }
   | { kind: 'plug'; id: string; root: string; ops: TdOp[]; target?: string; /** BIND-EDIT-01: 사람이 고른 채우기(되돌리기·다시 하기도 같은 채우기로) */ bind?: Record<string, string> }
   | { kind: 'branch'; id: string; root: string; ops: TdOp[]; momentAt: number }
+  /** COPY-DELETE(사용자 2026-11-06): 복사본을 앱에서 지우기. 되돌리기 = 같은 id·같은 순간으로 다시 만들기(우리 공간 안만). */
+  | { kind: 'remove-copy'; id: string; root: string; ops: TdOp[]; momentAt: number }
 export type ExternalChange = ExternalAction & {
   source: 'td' | 'blender'; label: string; at: number
   /** EXT-ACK-01: 보냈지만 그 프로그램의 답을 못 받음(됐는지 모름). 다음 구조에서 값이 보이면 확인됨/안 됨으로 정리한다. */

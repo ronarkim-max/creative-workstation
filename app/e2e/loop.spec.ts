@@ -1902,6 +1902,17 @@ test('버전 나무에 TD 복사본: 우리 버전이 없어도 나무가 열리
   await expect(copy).toHaveAttribute('aria-current', 'true')
   await td.getByRole('button', { name: /TouchDesigner 원래 작품/ }).click()
   await expect.poll(async () => (await views()).at(-1)).toBe(null)
+  // COPY-DELETE(사용자 2026-11-06): 앱에서 복사본 지우기 → 실행 취소로 같은 id·같은 순간으로 되살림
+  const calls = () => page.evaluate(() => (globalThis as unknown as { __calls: [string, { id?: string; ops?: unknown[] }][] }).__calls.filter((c) => c[0] !== 'view'))
+  await td.getByRole('button', { name: '복사본 지우기' }).click()
+  await expect.poll(async () => (await calls()).at(-1)).toEqual(['unbranch', { id: sentId }])
+  await expect(copy).toHaveCount(0)
+  await page.keyboard.press('Control+z')
+  await expect.poll(async () => (await calls()).at(-1)?.[0]).toBe('branch')
+  const again = (await calls()).at(-1)![1]
+  expect(again.id).toBe(sentId)
+  expect(again.ops).toEqual((await calls()).find((c) => c[0] === 'branch')![1].ops)
+  await expect(page.getByRole('region', { name: '버전 나무' }).getByRole('button', { name: /부터 다시 · 복사본/ })).toHaveCount(1) // 되살아나 나무에 다시
 })
 
 test('EXT-ADOPT-Q 복사본 값을 원래로: 그 순간 값 중 고른 것만 원래 TD로(바꾸기 전 값 = expect, 적용 확인), 실행 취소로 되돌림', async ({ page }) => {

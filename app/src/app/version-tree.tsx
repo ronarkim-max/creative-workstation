@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { versionChanges, versionTree, type Version, type VersionTreeNode } from '../loop/branch.ts'
 import { adoptableChanges, structureStores, structureValueDiff, tdVersionsStore, tdViewStore, type StructureSource, type TdStructure } from '../loop/td-structure.ts'
-import { describeResult, editExternalValue } from './external-edits.ts'
+import { canRemoveCopy, describeResult, editExternalValue, externalHistory, removeCopy } from './external-edits.ts'
 
 /**
  * 버전 나무(BRANCH-01 "버전 나무·목록, 평소 숨김"): 원래 작품을 뿌리로, "여기서부터 다시"·실험으로 갈라진 버전을 가지로 그린다.
@@ -59,6 +59,7 @@ function ExternalCopies({ source }: { source: StructureSource }) {
           <strong>{new Date(v.momentAt).toLocaleTimeString()}부터 다시 · 복사본</strong>
           <small>{source === 'td' ? '우리 /cw_versions 안' : 'Blender CW_Versions · 원래 옆'} · {d === null ? '그 순간 기록이 밀려나 비교 못 함' : d === 0 ? '지금 원래와 같은 값' : `지금 원래와 다른 값 ${d}개`}</small>
         </button>
+        <RemoveCopy id={v.id} />
         {snap && d !== null && d > 0 && <AdoptCopy source={source} moment={moments.find((x) => x.at === v.momentAt)!.structure} now={snap.structure} />}
         </li> })}</ul>
     </li>
@@ -89,5 +90,16 @@ function AdoptCopy({ source, moment, now }: { source: StructureSource; moment: T
     <ul>{items.map((i) => <li key={key(i)}><label><input type="checkbox" checked={!skip.includes(key(i))} onChange={(e) => setSkip(e.target.checked ? skip.filter((k) => k !== key(i)) : [...skip, key(i)])} /> {i.opName} · {i.label} <small className="muted">지금 {fmt(i.now)} → {fmt(i.moment)}</small></label></li>)}</ul>
     <button className="primary" disabled={busy || !chosen.length} onClick={() => { void apply() }}>고른 값 원래로 ({chosen.length}개)</button> <button onClick={() => setOpen(false)}>닫기</button>
     {note && <p role="status" className="muted">{note}</p>}
+  </div>
+}
+
+/** COPY-DELETE: 복사본 지우기(실행 취소로 되살림). 되살릴 기록이 없으면 단추를 막고 이유를 말한다. */
+function RemoveCopy({ id }: { id: string }) {
+  useSyncExternalStore(externalHistory.subscribe, externalHistory.getVersion)
+  const [note, setNote] = useState('')
+  const ok = canRemoveCopy(id)
+  return <div className="version-remove">
+    <button disabled={!ok} title={ok ? '복사본 지우기 · 실행 취소로 되살림' : '이번 실행에서 만든 복사본만 앱에서 지울 수 있어요(되살릴 기록이 있어야 해서)'} onClick={() => { void removeCopy(id).then(setNote) }}>복사본 지우기</button>
+    {note && <small className="muted" aria-live="polite">{note}</small>}
   </div>
 }

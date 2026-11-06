@@ -20,6 +20,10 @@ function sendRaw(c: ExternalChange, forward: boolean): Promise<ExternalResult> {
   }
   if (c.kind === 'plug' && c.source === 'blender') return (forward ? x?.blenderPlug?.({ id: c.id, target: c.target ?? '', root: c.root, ops: c.ops }) : x?.blenderUnplug?.({ id: c.id })) ?? notConnected
   if (c.kind === 'plug') return (forward ? x?.tdPlug?.({ id: c.id, root: c.root, ops: c.ops, ...(c.bind && Object.keys(c.bind).length ? { bind: c.bind } : {}) }) : x?.tdUnplug?.({ id: c.id })) ?? notConnected
+  if (c.kind === 'remove-copy') {
+    if (c.source === 'blender') return (forward ? x?.blenderUnbranch?.({ id: c.id }) : x?.blenderBranch?.({ id: c.id, root: c.root, ops: c.ops })) ?? notConnected
+    return (forward ? x?.tdUnbranch?.({ id: c.id }) : x?.tdBranch?.({ id: c.id, root: c.root, ops: c.ops })) ?? notConnected
+  }
   if (c.source === 'blender') return (forward ? x?.blenderBranch?.({ id: c.id, root: c.root, ops: c.ops }) : x?.blenderUnbranch?.({ id: c.id })) ?? notConnected
   return (forward ? x?.tdBranch?.({ id: c.id, root: c.root, ops: c.ops }) : x?.tdUnbranch?.({ id: c.id })) ?? notConnected
 }
@@ -28,9 +32,9 @@ async function send(c: ExternalChange, forward: boolean): Promise<ExternalResult
   try { r = await sendRaw(c, forward) } catch (e) { r = { status: 'rejected', detail: e instanceof Error ? e.message : String(e) } }
   // 예전 데스크톱(답을 기다리지 않던 것)이 'sent'를 주면 됐는지 모름으로
   if (r.status === 'sent') r = { status: 'unknown', detail: '이 데스크톱은 적용 확인을 받지 않아요' }
-  if ((r.status === 'applied' || r.status === 'unknown') && c.kind === 'branch') {
-    const root = versionRoot(c.id, c.root)
-    if (forward) tdVersionsStore.add({ id: c.id, momentAt: c.momentAt, root, source: c.source })
+  if ((r.status === 'applied' || r.status === 'unknown') && (c.kind === 'branch' || c.kind === 'remove-copy')) {
+    const root = versionRoot(c.id, c.root), makes = c.kind === 'branch' ? forward : !forward
+    if (makes) tdVersionsStore.add({ id: c.id, momentAt: c.momentAt, root, source: c.source })
     else { tdVersionsStore.remove(c.id); if (tdViewStore.get() === root) tdViewStore.set(null) }
   }
   return r
@@ -191,4 +195,19 @@ async function plugBlender(item: ExternalItem, target?: string): Promise<string>
   const id = `${item.id.replace(/[^\w-]/g, '_').slice(0, 48)}-${(++plugCount).toString(36)}${Date.now().toString(36).slice(-4)}`
   const c: ExternalChange = { kind: 'plug', id, root: item.rootPath, ops: item.ops, target, source: 'blender', label: `${item.name} → ${target} 꽂기`, at: Date.now() }
   return describeResult('blender', settle(c, await send(c, true)), `${item.name}을(를) ${target}의 모양에 새 물체로 꽂았어요(Blender CW_Plugged 컬렉션에만, 원래 물체는 그대로)`)
+}
+
+/**
+ * COPY-DELETE(사용자 2026-11-06 20:38): 복사본(TD 우리 /cw_versions · Blender 우리 CW_Versions)을 앱에서 지운다.
+ * 되살릴 수 있게 그 복사본을 만든 기록(같은 순간의 구조)이 이번 실행에 있을 때만 — 없으면 지우지 않고 이유를 말한다.
+ * 앱 실행 취소 = 같은 id·같은 값으로 다시 만들기(원래 작품은 그대로).
+ */
+export function canRemoveCopy(id: string): boolean {
+  return externalHistory.entries().some((e) => e.kind === 'branch' && e.id === id)
+}
+export async function removeCopy(id: string): Promise<string> {
+  const made = externalHistory.entries().find((e): e is Extract<ExternalChange, { kind: 'branch' }> => e.kind === 'branch' && e.id === id)
+  if (!made) return '이 복사본은 이번 실행에서 만든 것이 아니라(되살릴 기록이 없어) 앱에서 지우지 않아요 · TD·Blender에서 직접 지울 수 있어요'
+  const c: ExternalChange = { kind: 'remove-copy', id, root: made.root, ops: made.ops, momentAt: made.momentAt, source: made.source, label: `${new Date(made.momentAt).toLocaleTimeString()} 복사본 지우기`, at: Date.now() }
+  return describeResult(made.source, settle(c, await send(c, true)), `${new Date(made.momentAt).toLocaleTimeString()} 복사본을 지웠어요(우리 ${made.source === 'td' ? '/cw_versions' : 'CW_Versions'} 안만)`)
 }
