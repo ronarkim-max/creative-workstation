@@ -1,0 +1,169 @@
+// @vitest-environment node
+// Q-14 완료 기준 / Q-27 5항: 같은 작품 + 같은 명령을 세 길(사람 조작=문서 저장소, CLI, AI 제안)로 넣으면
+// 결과 내용·오류 코드·되돌리기 결과가 같아야 한다. 시험 등급: unit/CLI (실제 앱 아님).
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { executeTransaction, OP_HELP, type CommandState, type Op, type OpType, type Transaction } from '../src/model/commands.ts'
+import { createDocumentStore } from '../src/model/history.ts'
+import { defaultMixSpec } from '../src/model/links.ts'
+import { createSeedProject } from '../src/model/seed.ts'
+import { applyProposal, createProposal, parseProject, serializeProject } from '../src/model/session.ts'
+import type { Edge, GraphNode, LinkRoute } from '../src/model/types.ts'
+
+const dir = mkdtempSync(join(tmpdir(), 'cw-equiv-'))
+const startFile = join(dir, 'seed.json')
+writeFileSync(startFile, serializeProject(createSeedProject()))
+let seq = 0
+
+const lfo = (): GraphNode => ({
+  id: 'node-lfo', kind: 'source', label: 'LFO', mock: true,
+  ports: [{ id: 'out', label: 'Out', direction: 'out', domain: 'control' }],
+  params: [{ id: 'rate', label: 'Rate', base: 1, min: 0, max: 10 }],
+  feedthrough: [],
+})
+const lfoEdge = (): Edge => ({ id: 'edge-lfo-audio', source: { nodeId: 'node-lfo', portId: 'out' }, target: { nodeId: 'node-audio-fm', portId: 'mod' } })
+const route = (): LinkRoute => ({
+  id: 'route-eq', from: { path: '/project1/null1', chan: 'tx' }, to: { path: '/Cube', par: 'height', label: '높이' },
+  inMin: 0, inMax: 1, outMin: 0, outMax: 2, round: false, on: true,
+})
+const tx = (ops: Op[]): Transaction => ({ id: 'tx-eq', label: '동등성', origin: 'user', ops })
+
+/** 열두 가지 명령 하나씩의 올바른 예. Record<OpType,…>라서 새 명령이 생기면 여기도 채워야 빌드된다. */
+const VALID: Record<OpType, Op[]> = {
+  'node.add': [{ type: 'node.add', args: { node: lfo(), position: { x: 5, y: 7 } } }],
+  'node.remove': [{ type: 'node.remove', args: { nodeId: 'node-particle-motion' } }],
+  'node.move': [{ type: 'node.move', args: { nodeId: 'node-mapper', x: 11, y: 12 } }],
+  'node.rename': [{ type: 'node.rename', args: { nodeId: 'node-mapper', label: '새 이름' } }],
+  'edge.connect': [
+    { type: 'node.add', args: { node: lfo(), position: { x: 0, y: 300 } } },
+    { type: 'edge.connect', args: { edge: lfoEdge(), replace: true } },
+  ],
+  'edge.disconnect': [{ type: 'edge.disconnect', args: { edgeId: 'edge-audio-result' } }],
+  'param.set': [{ type: 'param.set', args: { nodeId: 'node-mapper', paramId: 'amount', base: 0.25 } }],
+  'link.route.add': [{ type: 'link.route.add', args: { route: route() } }],
+  'link.route.remove': [
+    { type: 'link.route.add', args: { route: route() } },
+    { type: 'link.route.remove', args: { routeId: 'route-eq' } },
+  ],
+  'link.route.update': [
+    { type: 'link.route.add', args: { route: route() } },
+    { type: 'link.route.update', args: { routeId: 'route-eq', changes: { outMax: 3, on: false } } },
+  ],
+  'link.mix.set': [{ type: 'link.mix.set', args: { mix: { ...defaultMixSpec(), mode: 'layer', opacity: 0.5 } } }],
+  'link.blenderToTd.set': [{ type: 'link.blenderToTd.set', args: { on: false } }],
+}
+
+/** 틀린 명령(아무것도 바뀌면 안 됨). */
+const INVALID: [string, Op[]][] = [
+  ['out-of-range', [{ type: 'param.set', args: { nodeId: 'node-mapper', paramId: 'amount', base: 9 } }]],
+  ['not-found', [{ type: 'edge.disconnect', args: { edgeId: 'edge-ghost' } }]],
+  ['duplicate-id', [{ type: 'node.add', args: { node: { ...lfo(), id: 'node-mapper' }, position: { x: 0, y: 0 } } }]],
+  ['empty-transaction', []],
+  ['중간에 틀리면 앞의 것도 취소', [
+    { type: 'param.set', args: { nodeId: 'node-mapper', paramId: 'amount', base: 0.1 } },
+    { type: 'param.set', args: { nodeId: 'node-mapper', paramId: 'amount', base: 9 } },
+  ]],
+]
+
+const startState = (): CommandState => ({ document: createSeedProject(), revision: 0 })
+const ser = (d: Parameters<typeof serializeProject>[0]) => serializeProject(d)
+
+/** 길 1: 사람 조작과 같은 문서 저장소. */
+function viaStore(ops: Op[]) {
+  const store = createDocumentStore(createSeedProject())
+  const r = store.dispatch(tx(ops))
+  if (!r.ok) return { ok: false as const, code: r.error.code, after: ser(store.getSnapshot().document) }
+  const after = ser(store.getSnapshot().document)
+  const u = store.undo(), afterUndo = ser(store.getSnapshot().document)
+  const re = store.redo(), afterRedo = ser(store.getSnapshot().document)
+  return { ok: true as const, after, undoOk: u.ok, afterUndo, redoOk: re.ok, afterRedo }
+}
+
+/** 길 2: CLI(새 파일로만 저장). */
+function viaCli(ops: Op[]) {
+  const id = ++seq
+  const txFile = join(dir, `tx-${id}.json`), out = join(dir, `out-${id}.json`)
+  writeFileSync(txFile, JSON.stringify({ id: 'tx-eq', label: '동등성', ops }))
+  const r = spawnSync(process.execPath, ['tools/cw.ts', 'apply', startFile, txFile, '--out', out, '--json'], { encoding: 'utf8' })
+  if (r.status !== 0) {
+    const parsed = JSON.parse(r.stdout) as { ok: false; error?: { code: string } }
+    return { ok: false as const, code: parsed.error?.code ?? 'usage', status: r.status }
+  }
+  const p = parseProject(readFileSync(out, 'utf8'))
+  if (!p.ok) throw new Error('CLI 결과를 다시 열 수 없음')
+  return { ok: true as const, after: ser(p.document) }
+}
+
+/** 길 3: AI 제안(범위 안에서만, 'ai' 항목 하나로 적용). */
+function viaProposal(ops: Op[]) {
+  const base = startState()
+  const probe = executeTransaction(base, tx(ops))
+  const store = createDocumentStore(createSeedProject())
+  // 틀린 명령은 쓸 자리를 알 수 없으니 임의의 한 자리를 범위로 준다(범위 검사보다 명령 검사가 먼저 걸려야 한다)
+  const scope = probe.ok ? probe.entry.writeKeys : ['["param.value","node-mapper","amount"]']
+  const readKeys = probe.ok ? probe.entry.readKeys : []
+  const p = createProposal(base, tx(ops), { readKeys, scope })
+  if (!p.ok) return { ok: false as const, code: p.error.cause?.code ?? p.error.code }
+  const a = applyProposal(store, p.proposal)
+  if (a.status !== 'applied') return { ok: false as const, code: `apply-${a.status}` }
+  const after = ser(store.getSnapshot().document)
+  const origins = store.getHistory().past.map((e) => e.origin)
+  const u = store.undo()
+  return { ok: true as const, after, origins, afterUndo: ser(store.getSnapshot().document), undoOk: u.ok }
+}
+
+describe('Q-14·Q-27: 사람 조작 = CLI = AI 제안 (같은 작품·같은 명령 → 같은 결과)', () => {
+  const original = ser(createSeedProject())
+
+  it('열두 가지 명령 모두 OP_HELP에 있고 예가 있다(빠뜨리면 빌드·시험 실패)', () => {
+    expect(Object.keys(VALID).sort()).toEqual(Object.keys(OP_HELP).sort())
+  })
+
+  for (const [type, ops] of Object.entries(VALID)) {
+    it(`${type}: 세 길의 결과 문서가 글자까지 같고, 되돌리면 처음으로 돌아온다`, () => {
+      const direct = executeTransaction(startState(), tx(ops))
+      expect(direct.ok).toBe(true)
+      const expected = direct.ok ? ser(direct.state.document) : ''
+      expect(expected).not.toBe(original) // 시험이 실제로 무언가를 바꾸는지
+
+      const s = viaStore(ops), c = viaCli(ops), a = viaProposal(ops)
+      expect(s.ok && s.after).toBe(expected)
+      expect(c.ok && c.after).toBe(expected)
+      expect(a.ok && a.after).toBe(expected)
+
+      if (s.ok) {
+        expect(s.undoOk && s.redoOk).toBe(true)
+        expect(s.afterUndo).toBe(original)
+        expect(s.afterRedo).toBe(expected)
+      }
+      if (a.ok) {
+        expect(a.undoOk).toBe(true)
+        expect(a.afterUndo).toBe(original)
+        expect(a.origins).toEqual(['ai']) // AI가 한 것은 사람 것과 구별되어 남는다
+      }
+    })
+  }
+
+  for (const [name, ops] of INVALID) {
+    it(`틀린 명령 「${name}」: 세 길 모두 거절하고 같은 오류 코드, 작품은 그대로`, () => {
+      const direct = executeTransaction(startState(), tx(ops))
+      expect(direct.ok).toBe(false)
+      const code = direct.ok ? '' : direct.error.code
+      const s = viaStore(ops), c = viaCli(ops), a = viaProposal(ops)
+      expect(s.ok).toBe(false); expect(c.ok).toBe(false); expect(a.ok).toBe(false)
+      expect(!s.ok && s.code).toBe(code)
+      expect(!c.ok && c.code).toBe(code)
+      expect(!a.ok && a.code).toBe(code)
+      expect(!s.ok && s.after).toBe(original) // 저장소는 아무것도 안 바뀜
+    })
+  }
+
+  it('CLI에는 되돌리기 명령이 없다: 대신 원래 파일을 덮지 않는 것이 되돌리기다(기록용 사실 확인)', () => {
+    const before = readFileSync(startFile, 'utf8')
+    viaCli(VALID['param.set'])
+    expect(readFileSync(startFile, 'utf8')).toBe(before)
+  })
+})

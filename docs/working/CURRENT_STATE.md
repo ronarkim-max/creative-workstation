@@ -10,6 +10,8 @@
 
 ## 최근 기록
 
+- **Q-14·Q-27 5항 동등성 시험(브랜치 `claude/loop-d`, loop-c 3d1ccd8 위):** `app/tools/equivalence.test.ts` — 같은 작품·같은 명령을 문서 저장소(사람 조작 길)·CLI·AI 제안 세 길로 넣어 12명령 모두 결과 문서가 글자까지 같고, 저장소·AI 길은 되돌리면 처음으로 돌아오며(AI는 origin 'ai' 한 항목), 틀린 명령 5가지는 세 길 모두 같은 오류 코드로 거절·무변경임을 확인. 발견: CLI에는 되돌리기 명령이 없다 — 원래 파일을 덮지 않는 것이 그 역할(기록). 등급: unit/CLI, 실제 앱 아님. 이 환경엔 Playwright 브라우저가 없어 e2e와 `test-inventory --update`는 못 돌림(unit 520 통과, typecheck 통과) — 사용자 PC 또는 브라우저 있는 환경에서 전체 `npm run check` 필요.
+
 ## 2026-11-06: Q-16 진짜 Web Audio로 소리 공식 확인 (Claude, `claude/loop-c`, AUDIO-REAL-01)
 - 읽은 원문(READ-STAGE-01): 감사 Q-16 전문 · REAL-AUDIO-01·AUDIO-MIX-Q 결정 원문 · `audio-engine.ts`·`fm.ts`·기존 시험 전문.
 - 전에는 가짜 Web Audio로 "설정한 값"만 봤음. 이제 Chromium의 진짜 Web Audio(OfflineAudioContext)로 우리 엔진 코드가 만든 소리를 그려 파형을 잼: FM 옆띠가 Chowning 공식(Bessel J_k)대로 나오는지(2% 안), 클리핑·NaN·끄기·섞기. 설치 없음(화면 시험의 Chromium). 일부러 망가뜨린 2가지(변조 깊이 30% 틀림·잠깐 끄기 무시) 잡음.
