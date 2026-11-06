@@ -19,6 +19,10 @@
  */
 import type { Composition, EdgeId, NodeId, Project } from '../model/types.ts'
 import { isSimNode } from './particles.ts'
+import type { GraphNode } from '../model/types.ts'
+
+/** 바깥에서 값을 읽는 입력 노드(effect 선언 external-read인 source). 이름 고정 아님. */
+export const isExternalInput = (n: GraphNode | undefined): boolean => !!n && n.kind === 'source' && !!n.effects?.includes('external-read')
 import { analyzeExecution } from '../model/execution.ts'
 import { windAt, windShape, type WindShape } from './signal.ts'
 
@@ -43,6 +47,8 @@ export function mapperGain(p: Project, id: NodeId): number {
 export function controlSupport(p: Project, id: NodeId): ControlSupport {
   const n = p.composition.nodes[id]
   if (!n) return { ok: false, reason: '없는 노드' }
+  // CW-406: 바깥 입력(센서·MIDI·기록 재생) — 값은 입력 장부(SensorInput)가 지금 값을 준다(live). 없으면 0(끊김·없음 — 지어내지 않음)
+  if (isExternalInput(n)) return { ok: true }
   if (n.kind === 'source' && hasParam(p, id, 'seed') && hasParam(p, id, 'rate')) return { ok: true }
   if (n.kind === 'mapper') return { ok: true }
   // CW-306: 실제 입자 시뮬레이션의 정렬도 — 상태를 가진 값이라 지난 시각으로 다시 계산할 수 없고, 돌고 있는 시뮬레이션이 지금 값을 준다(live)
@@ -112,7 +118,7 @@ export function controlAt(p: Project, nodeId: NodeId, portId: string, t: number,
   }
   const compute = (id: NodeId, at: number, depth: number): number => {
     const n = p.composition.nodes[id]!
-    if (isSimNode(n)) { const v = live?.get(id); return typeof v === 'number' && Number.isFinite(v) ? v : 0 }
+    if (isSimNode(n) || isExternalInput(n)) { const v = live?.get(id); return typeof v === 'number' && Number.isFinite(v) ? v : 0 }
     if (n.kind === 'source') {
       const seed = num(p, id, 'seed', 7)
       let shape = shapes.get(seed); if (!shape) { shape = windShape(seed); shapes.set(seed, shape) }
@@ -142,7 +148,7 @@ export const EFFECT_TIMES: readonly number[] = Array.from({ length: 31 }, (_, i)
 export function soundEffectOf(p: Project, nodeId: NodeId, voices: readonly NodeId[]): SoundEffect {
   const reaching = voices.filter((v) => traceControl(p, v, 'mod').nodes.includes(nodeId))
   if (!reaching.length) return { reaches: false, voices: [], change: 0, silentWithout: false }
-  if (reaching.some((v) => traceControl(p, v, 'mod').nodes.some((n) => isSimNode(p.composition.nodes[n])))) return { reaches: true, voices: reaching, change: 0, silentWithout: false, viaState: true }
+  if (reaching.some((v) => traceControl(p, v, 'mod').nodes.some((n) => isSimNode(p.composition.nodes[n]) || isExternalInput(p.composition.nodes[n])))) return { reaches: true, voices: reaching, change: 0, silentWithout: false, viaState: true }
   const off = new Set([nodeId])
   let base = 0, diff = 0, without = 0
   for (const v of reaching) for (const t of EFFECT_TIMES) {
