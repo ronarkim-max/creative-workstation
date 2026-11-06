@@ -81,7 +81,12 @@ def apply_value(obj, value):
 
 
 def create_probe():
-    if PROBE_NAME in bpy.data.objects:
+    existing = bpy.data.objects.get(PROBE_NAME)
+    if existing is not None:
+        # A saved file that this bridge made earlier already holds its probe (found with the autostart, 2026-11-06:
+        # reopening such a file used to stop the bridge). Reuse it; an object named CW_Probe that we did NOT make stays untouched.
+        if existing.get(MARKER_KEY) == MARKER_VALUE:
+            return
         raise BridgeError('an object named CW_Probe already exists; refusing to touch it')
     h = 0.5
     verts = [(x, y, z) for x in (-h, h) for y in (-h, h) for z in (-h, h)]
@@ -956,6 +961,7 @@ def main():
         bridge.picture = PictureSender()
         bridge.picture.install()
         atexit.register(bridge.close)
+        bpy.app.driver_namespace['cw_bridge'] = bridge  # so the autostart can close it before starting a new one
         bpy.app.timers.register(bridge.tick, first_interval=TICK_SECONDS)
 
 

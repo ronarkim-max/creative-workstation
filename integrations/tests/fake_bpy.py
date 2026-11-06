@@ -132,8 +132,20 @@ class Scene:
         bpy.types = types.SimpleNamespace(
             Modifier=types.SimpleNamespace(bl_rna=types.SimpleNamespace(properties={'type': types.SimpleNamespace(enum_items=[types.SimpleNamespace(identifier=x) for x in MOD_PROPS])})),
             SpaceView3D=types.SimpleNamespace(draw_handler_add=lambda f, a, r, t: self.handlers.append(f) or 'handle', draw_handler_remove=lambda h, r: None))
-        bpy.app = types.SimpleNamespace(background=False, timers=types.SimpleNamespace(register=lambda *a, **k: None))
+        self.timers = []
+        self.scripts_root = None
+        bpy.app = types.SimpleNamespace(
+            background=False, driver_namespace={}, handlers=types.SimpleNamespace(load_post=[]),
+            timers=types.SimpleNamespace(register=lambda fn, first_interval=0.0, **k: self.timers.append((fn, first_interval))))
+        bpy.utils = types.SimpleNamespace(user_resource=self._user_resource)
         self.bpy = bpy
+
+    def _user_resource(self, kind, path='', create=False):
+        import os
+        full = os.path.join(self.scripts_root, path)
+        if create:
+            os.makedirs(full, exist_ok=True)
+        return full
 
     def install(self):
         mathutils = types.ModuleType('mathutils')

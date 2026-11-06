@@ -1,0 +1,87 @@
+"""Blender 자동 연결 시험 (fake-sdk 등급: 가짜 bpy 위에서 진짜 시작 파일·설치 파일·다리를 그대로 실행).
+확인하는 것: 설치가 사용자 폴더 두 곳에만 쓰는지, Blender가 켜질 때 저절로 다리가 시작되는지(손으로 Run Script 없이),
+다른 파일을 열었을 때 이전 다리를 닫고 다시 시작해도 포트가 안 겹치는지, 이미 CW_Probe가 있는 저장 파일에서도 시작되는지.
+확인하지 못하는 것: 진짜 Blender가 startup 폴더의 파일을 켤 때 실제로 실행하는지(real-app, 체크리스트 2.11)."""
+import importlib.util
+import pathlib
+import tempfile
+import unittest
+
+from fake_bpy import Scene
+
+HERE = pathlib.Path(__file__).resolve().parents[1]
+
+
+def load(path, name):
+    spec = importlib.util.spec_from_file_location(name, str(path))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class Autostart(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.scene = Scene()
+        self.scene.scripts_root = self.tmp.name
+        self.scene.install()
+        self.bpy = self.scene.bpy
+
+    def install(self):
+        installer = load(HERE / 'install_blender_autostart.py', 'cw_installer_under_test')
+        return installer.install(str(HERE))
+
+    def test_install_writes_only_the_two_files(self):
+        startup, cw = self.install()
+        self.assertEqual(sorted(p.name for p in pathlib.Path(startup).iterdir()), ['cw_autostart.py'])
+        self.assertEqual(sorted(p.name for p in pathlib.Path(cw).iterdir()), ['blender_bridge.py'])
+        self.assertEqual((pathlib.Path(cw) / 'blender_bridge.py').read_text(encoding='utf-8'), (HERE / 'blender_bridge.py').read_text(encoding='utf-8'))
+
+    def test_install_refuses_when_files_are_missing(self):
+        installer = load(HERE / 'install_blender_autostart.py', 'cw_installer_under_test')
+        with self.assertRaises(RuntimeError):
+            installer.install(self.tmp.name)  # an empty folder
+
+    def test_blender_start_runs_the_bridge_without_anyone_touching_it(self):
+        startup, _ = self.install()
+        load(pathlib.Path(startup) / 'cw_autostart.py', 'cw_autostart_under_test')  # what Blender does at launch
+        self.assertEqual([t[1] for t in self.scene.timers], [2.0], '켜지고 2초 뒤 시작을 예약')
+        self.assertEqual(len(self.bpy.app.handlers.load_post), 1, '다른 파일을 열 때 다시 시작')
+        start, _delay = self.scene.timers[0]
+        start()  # the timer fires
+        bridge = self.bpy.app.driver_namespace.get('cw_bridge')
+        self.assertIsNotNone(bridge, '다리가 시작되어야 한다')
+        self.assertIsNotNone(bridge.picture, '그림 보내기도 시작')
+        self.addCleanup(bridge.close)
+
+    def test_opening_another_file_restarts_without_port_conflict(self):
+        startup, _ = self.install()
+        load(pathlib.Path(startup) / 'cw_autostart.py', 'cw_autostart_under_test')
+        self.scene.timers[0][0]()
+        first = self.bpy.app.driver_namespace['cw_bridge']
+        self.bpy.app.handlers.load_post[0]()  # a .blend was opened
+        self.assertEqual(self.scene.timers[-1][1], 1.0)
+        self.scene.timers[-1][0]()
+        second = self.bpy.app.driver_namespace['cw_bridge']
+        self.addCleanup(second.close)
+        self.assertIsNot(first, second)
+        self.assertIsNone(first.sock, '이전 다리는 닫혔다')
+
+    def test_a_saved_file_that_already_has_the_probe_still_starts(self):
+        self.scene.install()
+        bridge_module = load(HERE / 'blender_bridge.py', 'cw_bridge_probe_reuse')
+        bridge_module.create_probe()  # first time: made
+        before = len(self.scene.bpy.data.objects)
+        bridge_module.create_probe()  # reopened file: reused, not refused
+        self.assertEqual(len(self.scene.bpy.data.objects), before)
+
+    def test_a_foreign_object_named_cw_probe_is_still_refused(self):
+        bridge_module = load(HERE / 'blender_bridge.py', 'cw_bridge_probe_foreign')
+        self.scene.bpy.data.objects['CW_Probe'] = self.scene.cube  # not made by us (no marker)
+        with self.assertRaises(bridge_module.BridgeError):
+            bridge_module.create_probe()
+
+
+if __name__ == '__main__':
+    unittest.main()
