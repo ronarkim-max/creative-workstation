@@ -35,8 +35,14 @@ export function buildNodeClone(project: Project, sourceId: string, newId: string
   const node = structuredClone(project.composition.nodes[sourceId]!)
   node.id = newId; node.label = node.label.slice(0, 125) + ' 복사'
   const original = project.layout.nodes[sourceId]
-  const offset = (value: number | undefined) => Number.isFinite(value) ? Math.max(-100000, Math.min(100000, value! + 40)) : 80
-  return { type: 'node.add', args: { node, position: { x: offset(original?.x), y: offset(original?.y) } } }
+  if (!original || !Number.isFinite(original.x) || !Number.isFinite(original.y)) return { type: 'node.add', args: { node, position: { x: 80, y: 80 } } }
+  // NODE-ADD-OVERLAP: 복제본은 원래 노드 바로 아래, 다른 노드와 겹치면 빈 자리가 나올 때까지 더 아래로(원래 노드를 덮지 않게)
+  const others = project.composition.nodeOrder.map((id) => project.layout.nodes[id]).filter((p): p is { x: number; y: number } => !!p)
+  const hit = (x: number, y: number) => others.some((p) => Math.abs(p.x - x) < 220 && Math.abs(p.y - y) < 130)
+  let y = original.y + 140
+  for (let i = 0; i < 50 && hit(original.x, y); i++) y += 140
+  const clamp = (v: number) => Math.max(-100000, Math.min(100000, v))
+  return { type: 'node.add', args: { node, position: { x: clamp(original.x), y: clamp(y) } } }
 }
 export function NodeTools({ store, selectedId, onSelect, onError }: {
   store: DocumentStore; selectedId: string | null; onSelect: (id: string | null) => void; onError: (message: string) => void

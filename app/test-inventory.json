@@ -286,6 +286,7 @@
   "unit src/app/manual-data.test.ts › lookupManual unknown and unsafe keys unsafe key hasOwnProperty returns overview",
   "unit src/app/manual-data.test.ts › lookupManual unknown and unsafe keys unsafe key prototype returns overview",
   "unit src/app/manual-data.test.ts › lookupManual unknown and unsafe keys unsafe key toString returns overview",
+  "unit src/app/node-tools.test.ts › structure construction NODE-ADD-OVERLAP: 복제본은 원래 노드 아래 빈 자리에(원래·다른 노드와 겹치지 않음)",
   "unit src/app/node-tools.test.ts › structure construction NODE-ADD-OVERLAP: 새 노드는 지금 노드들 아래 빈 줄에 놓여 어느 노드와도 같은 자리가 아니다",
   "unit src/app/node-tools.test.ts › structure construction adds a valid independent audio through history",
   "unit src/app/node-tools.test.ts › structure construction adds a valid independent mapper through history",

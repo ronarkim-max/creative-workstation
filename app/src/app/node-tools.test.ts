@@ -25,6 +25,14 @@ describe('structure construction', () => {
     expect(op.args.position.y).toBeGreaterThanOrEqual(Math.max(...ys) + 160)
     expect(op.args.position.x).toBe(Math.min(...project.composition.nodeOrder.map((id) => project.layout.nodes[id]!.x)))
   })
+  it('NODE-ADD-OVERLAP: 복제본은 원래 노드 아래 빈 자리에(원래·다른 노드와 겹치지 않음)', () => {
+    const project = createSeedProject()
+    const op = buildNodeClone(project, 'node-mapper', 'clone')
+    const src = project.layout.nodes['node-mapper']!
+    expect(op.args.position.x).toBe(src.x)
+    expect(op.args.position.y).toBeGreaterThan(src.y)
+    for (const id of project.composition.nodeOrder) { const p = project.layout.nodes[id]!; expect(Math.abs(p.x - op.args.position.x) < 220 && Math.abs(p.y - op.args.position.y) < 130).toBe(false) }
+  })
   it('deep copies params, ports and feedthrough without edges or source mutation', () => {
     const project = createSeedProject(), before = structuredClone(project)
     const op = buildNodeClone(project, 'node-mapper', 'clone')
