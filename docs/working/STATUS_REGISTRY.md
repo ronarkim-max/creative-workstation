@@ -136,3 +136,10 @@
 | CW-506 뜯기 한 줄 | PARTIAL(G2) | e2e + 화면 확인 | `object-ui.tsx` |
 | CW-507 보증 정직 표시(상태 있으면 근사) | 고침 | unit | `fidelity.ts` |
 | CW-508 역발명 후보(실제로 돌림, 구별 불가 표시) | PARTIAL(화면 없음) | unit | `inverse.ts` |
+| CW-600 분기 나무·저장 왕복 | 기존 + 시험 | unit | `P6_BRANCH_SKILL_CW600.md` |
+| CW-601 병합 상태 경계 알림 | PARTIAL | unit | `merge.ts` |
+| CW-602 나란히 보기 상태 설명 | PARTIAL(G2/G3) | 화면 글 | `result-stage.tsx` |
+| CW-603 실제 입자에서 이것만 가져오기 | 구현(입자) | unit | `p6.test.ts` |
+| CW-604 이을 곳 후보 | PARTIAL(화면 없음) | unit | `bindings.ts` |
+| CW-605·606 매크로 vs 도구 · 스킬 생명주기·판 고정 | PARTIAL(G5, 저장소·화면 없음) | unit | `skill.ts` |
+| CW-607 시험 B 전체 | CONDITIONAL(G3/G5) | — | `P6_BRANCH_SKILL_CW600.md` |
