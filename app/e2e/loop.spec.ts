@@ -677,6 +677,8 @@ test('TouchDesigner 실제 구조: 받으면 구조 자리에 "TouchDesigner 구
   await expect(canvas).toHaveAttribute('data-op-count', '6')
   await expect(canvas.locator('.react-flow__node')).toHaveCount(6)
   await expect(canvas.locator('.react-flow__edge')).toHaveCount(5) // 연결 3 + 식 참조 2
+  // EDGE-HALO(real-app 2026-11-07): 선 모양 규칙이 잡기용 투명 굵은 길(interaction)까지 칠해 식 참조 선이 굵은 띠로 보였다
+  expect(await canvas.locator('.td-ref-edge .react-flow__edge-interaction').first().evaluate((el) => (globalThis as unknown as { getComputedStyle(e: unknown): { strokeOpacity: string } }).getComputedStyle(el).strokeOpacity)).toBe('0')
   // 각 TOP이 지금 실제로 그리는 그림(작은 그림)이 OP 카드에 보인다
   await page.evaluate(async () => {
     type Canvas = { width: number; height: number; getContext(k: '2d'): { fillStyle: string; fillRect(x: number, y: number, w: number, h: number): void }; toBlob(cb: (b: Blob | null) => void, type: string, q: number): void }
