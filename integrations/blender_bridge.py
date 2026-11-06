@@ -248,7 +248,9 @@ def blender_snapshot(scene, index=None):
                 pars.append(entry('%s_%s' % (prop, letter), '%s %s' % (label, letter.upper()), float(vector[axis]), prop))
         for key in list(obj.keys())[:16]:
             if not key.startswith('_') and re.fullmatch(r'\w{1,64}', key) and isinstance(obj[key], (int, float, str, bool)):
-                pars.append(entry(key, key, obj[key], '["%s"]' % key))
+                # BLENDER-PROBE-VISIBLE (user 2026-11-06: "CW 어마운트를 바꿨는데 뭐가 바뀐지 모르겠거든"): say what it moves.
+                label = ('cw_amount → CW_Probe size 0.5 + 2 × value' if key == VALUE_KEY and obj.get(MARKER_KEY) == MARKER_VALUE else key)
+                pars.append(entry(key, label, obj[key], '["%s"]' % key))
         refs = []
         for fcurve in (list(animation.drivers)[:16] if animation is not None else []):
             name = SAFE_SEGMENT.sub('_', fcurve.data_path)[:60] or 'driver'
