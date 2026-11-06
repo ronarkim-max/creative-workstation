@@ -24,12 +24,13 @@
 | 004 | [반사실적 창작 실험](DOMINO_004_COUNTERFACTUAL_CREATIVE_INTERACTION_20261106.md) | [004 요약](summaries/DOMINO_004_SUMMARY.md) | 원인을 바꿔 결과를 얻었다면 결과로부터 다른 원리를 발명할 수 있음 | PROVISIONAL-AI-DESIGN |
 | 005 | [새로운 생성 원리 역발명](DOMINO_005_INVERSE_CREATIVE_DESIGN_20261106.md) | [005 요약](summaries/DOMINO_005_SUMMARY.md) | 여러 원리가 만드는 가능성 자체를 탐색·조합하는 작업 방식이 필요함 | PROVISIONAL-AI-DESIGN |
 | 006 | [원리들의 가능성 탐험 · 변형 경로](DOMINO_006_GENERATIVE_POSSIBILITY_SPACE_NAVIGATION_20261106.md) | [006 요약](summaries/DOMINO_006_SUMMARY.md) | 서로 다른 구조/원리를 변형하는 행위 자체를 연주·작곡할 수 있게 됨 | PROVISIONAL-AI-DESIGN |
+| 007 | [구조 변형 자체를 연주·작곡](DOMINO_007_TRANSFORMATION_AS_INSTRUMENT_20261106.md) | [007 요약](summaries/DOMINO_007_SUMMARY.md) | 변형 사건의 시간/순서/조건을 다루려면 서로 다른 창작 시간축의 의미를 정확히 연결해야 함 | PROVISIONAL-AI-DESIGN |
 
 ### 다음 설계 프런티어
 
-**007 — Transformation-as-Instrument / Compositional Mutation Performance.** DOMINO-006에서 알고리즘 사이의 실제 변형 경로·타입/상태·피드백·실행 불가능한 중간 구조까지 구분했다면, 다음 창작 과제는 **알고리즘 자체를 변형하는 과정의 순서·속도·리듬·반복·사건 조건을 악기처럼 직접 연주·작곡**하는 것이다. T₂(T₁(G)) ≠ T₁(T₂(G))로 표현되는 변형 순서 효과를 현상/창작 재료로 만들고, 공연 중 Shadow Runtime/prepare→arm→commit/지연·오디오 안전과 연결한다. 실제 출력 크로스페이드와 구조 전환을 정직하게 구분한다.
+**008 — Creative Temporal Multiplicity / Multiple Creative Clocks.** DOMINO-007에서 구조 변경 사건의 시점·조건·준비/commit·재연이 실제 창작 대상이 됐으므로, 사용자 손의 즉시 입력, 음악 마디, 영상 프레임, 센서 조건, AI의 비동기 그래프 준비, 과거 분기 재생 사이에서 **사용자가 가리키는 '지금/직전/다음/변형 후'의 실제 시간적 의미**를 구분해야 한다. 기존 TIME-01/RT-01/LAT-01과 겹치는 새 시계 엔진을 만들기보다 인간이 지시한 작업 시간과 실제 실행·기록 시점의 연결을 설계한다.
 
-다음 문제는 006의 설계 결과에서 파생되었으며, 고정된 장기 목록을 순서대로 채우지 말고 새로운 사용자 창작 행위를 중심으로 확장하라.
+다음 문제는 007의 설계 결과에서 파생되었으며, 고정된 장기 목록을 순서대로 채우지 말고 새로운 사용자 창작 행위를 중심으로 확장하라.
 
 ## 최상위 근거(새 설계 전 확인)
 
