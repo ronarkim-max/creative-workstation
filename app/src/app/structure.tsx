@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ReactFlow, Handle, Position, Controls, type Node, type NodeProps, type Connection, type ReactFlowInstance } from '@xyflow/react'
+import { ReactFlow, Handle, Position, Controls, type Node, type NodeProps, type NodeChange, type Connection, type ReactFlowInstance } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import type { GraphNode, Project } from '../model/types.ts'
 import type { DocumentStore } from '../model/history.ts'
@@ -40,9 +40,30 @@ export function StructureView({ project, store, selectedId, onSelect, onError }:
   const related = useMemo(() => upstream(project, selectedId ?? ''), [project, selectedId])
   const report = useMemo(() => analyzeExecution(project.composition), [project])
   const coverage = useMemo(() => resultCoverage(project), [project])
+  // 라이브러리가 잰 노드 크기를 기억해 다음에 노드 목록을 새로 만들 때 되돌려 준다(onNodesChange의 'dimensions').
+  // 안 그러면 끌 때마다 크기가 지워져 느린 컴퓨터에서 "drag a node that is not initialized"(error015)가 빨간 띠로 뜬다(real-app 3.2).
+  const [measured, setMeasured] = useState<Record<string, { width: number; height: number }>>({})
+  const onNodesChange = (changes: NodeChange<ModuleNode>[]) => {
+    const next: Record<string, { width: number; height: number } | null> = {}
+    for (const c of changes) {
+      if (c.type === 'dimensions' && c.dimensions) next[c.id] = { width: c.dimensions.width, height: c.dimensions.height }
+      else if (c.type === 'remove') next[c.id] = null
+    }
+    const keys = Object.keys(next)
+    if (!keys.length) return
+    setMeasured((prev) => {
+      let changed = false; const out = { ...prev }
+      for (const k of keys) {
+        const v = next[k] ?? null
+        if (v === null) { if (k in out) { delete out[k]; changed = true } }
+        else if (out[k]?.width !== v.width || out[k]?.height !== v.height) { out[k] = v; changed = true }
+      }
+      return changed ? out : prev
+    })
+  }
   const nodes: ModuleNode[] = project.composition.nodeOrder.flatMap(id => {
     const module = project.composition.nodes[id], position = project.layout.nodes[id]
-    return module && position ? [{ id, type: 'module' as const, position, data: { module, coverage: coverage.get(id) }, selected: id === selectedId, className: related.nodeIds.includes(id) ? 'dependency-node' : '', width: 210 }] : []
+    return module && position ? [{ id, type: 'module' as const, position, data: { module, coverage: coverage.get(id) }, selected: id === selectedId, className: related.nodeIds.includes(id) ? 'dependency-node' : '', width: 210, ...(measured[id] ? { measured: measured[id] } : {}) }] : []
   })
   const edges = project.composition.edgeOrder.flatMap(id => {
     const e = project.composition.edges[id]
@@ -55,7 +76,7 @@ export function StructureView({ project, store, selectedId, onSelect, onError }:
   }
   const endpoints = (direction: 'in' | 'out') => project.composition.nodeOrder.flatMap(id => project.composition.nodes[id]?.ports.filter(p => p.direction === direction).map(p => <option key={`${id}/${p.id}`} value={`${id}/${p.id}`}>{project.composition.nodes[id]?.label} · {p.label}</option>) ?? [])
   return <section className="structure-view" aria-label="작품 구조"><div ref={container} className="structure-canvas" data-testid="structure-canvas" onPointerCancel={() => { if (store.getSnapshot().gesture) store.cancelGesture() }}>
-    {ready && <ReactFlow<ModuleNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.2} maxZoom={2.5} colorMode="dark" deleteKeyCode={null} onConnect={connect} onNodeClick={(_, n) => onSelect(n.id)} onInit={(f) => { flow.current = f }}
+    {ready && <ReactFlow<ModuleNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.2} maxZoom={2.5} colorMode="dark" deleteKeyCode={null} onNodesChange={onNodesChange} onConnect={connect} onNodeClick={(_, n) => onSelect(n.id)} onInit={(f) => { flow.current = f }}
       onNodeDragStart={(_, n) => { onSelect(n.id); const r = store.beginGesture(`move-${n.id}`, '노드 이동'); if (!r.ok) onError(r.error.message) }}
       onNodeDrag={(_, n) => { const r = store.updateGesture(transaction([{ type: 'node.move', args: { nodeId: n.id, ...n.position } }], '노드 이동')); if (!r.ok) onError(r.error.message) }}
       onNodeDragStop={(_, n) => { const r = store.updateGesture(transaction([{ type: 'node.move', args: { nodeId: n.id, ...n.position } }], '노드 이동')); if (r.ok) store.commitGesture(); else onError(r.error.message) }}

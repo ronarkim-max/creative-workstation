@@ -10,7 +10,7 @@
 
 ## 최근 기록
 
-- **real-app 3.1~3.2 발견(2026-11-06 저녁):** ① "이어서 하기"가 웬만하면 안 뜸 — 짐작 원인: 자동 저장(localStorage)을 Chromium이 디스크에 최대 약 5초 늦게 쓰는데 강제 종료가 그 사이에 오면 기록이 사라짐. **고침(미확인)**: `desktop/main.cjs`가 2초마다 `flushStorageData()` 호출 + 종료 직전 한 번. 새 실행본을 묶어 Windows에서 확인해야 함(지금 실행본엔 없음; 우회: 값을 바꾼 뒤 10초 기다렸다 닫기). ② 구조 화면에서 노드를 끌면 React Flow 경고 "not initialized"가 빨간 띠로 뜸(노드는 움직임, 반복) — 내 환경(Chromium)에서는 재현 안 됨, 상황 질문 중.
+- **real-app 3.1~3.2 발견(2026-11-06 저녁):** ① "이어서 하기"가 웬만하면 안 뜸 — 짐작 원인: 자동 저장(localStorage)을 Chromium이 디스크에 최대 약 5초 늦게 쓰는데 강제 종료가 그 사이에 오면 기록이 사라짐. **고침(미확인)**: `desktop/main.cjs`가 2초마다 `flushStorageData()` 호출 + 종료 직전 한 번. 새 실행본을 묶어 Windows에서 확인해야 함(지금 실행본엔 없음; 우회: 값을 바꾼 뒤 10초 기다렸다 닫기). ② 구조 화면에서 노드를 끌면 React Flow 경고 "not initialized"가 빨간 띠로 뜸(노드는 움직임, 반복) — 내 환경(Chromium)에서는 CPU를 12배 느리게 해도 재현 안 됨. **시도한 고침(미확인)**: `structure.tsx`가 라이브러리가 잰 노드 크기를 `onNodesChange`로 받아 다음 노드 목록에 되돌려 줌(경고 문구가 말하는 표준 방식). 구조 시험 17개 통과·타입/린트 깨끗. 새 실행본으로 Windows에서 확인 필요 — 안 나아지면 원인이 다른 것.
 
 - **real-app 1.1·1.2에서 실제 TD가 잡아 준 결함 3개(브랜치 `claude/loop-d`):** ① 설치 스크립트가 TD에 없는 `chopexecDAT`를 썼음(→ `chopexecuteDAT`, CHOP 지정은 `chops`) — 가짜 TD가 같은 틀린 이름을 가져 못 잡음. ② Windows에서 접속 실패는 select의 "쓸 수 있음"이 아니라 예외 목록으로 와서, 앱보다 TD를 먼저 켜면 송신이 영영 멈춤(TD·Blender 둘 다 고침, 3초 뒤 버리고 재시도). ③ `saveByteArray(".jpg", 0.75)`는 실제 TD에서 0바이트 — `quality=` 이름을 붙여야 함 → 앱이 빈 그림을 "잘못된 데이터"로 끊어 MOCK에서 안 바뀜. 가짜 TD를 진짜와 같게 고쳐 loopback이 이제 이 결함을 잡음(구 코드 실패 확인). ②는 Linux 시험으로 재현 불가(Windows 전용) — real-app 확인만 가능.
 
