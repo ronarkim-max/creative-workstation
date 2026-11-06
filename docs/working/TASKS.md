@@ -4,7 +4,7 @@
 끝나면 이 목록에서 지우고 `STATUS_REGISTRY.md`를 고친다(이야기는 `CURRENT_STATE.md`).
 
 ## 사용자가 할 것
-- [ ] 실제 프로그램 확인(Windows · TD · Blender · Max) — `REAL_APP_CHECKLIST.md`. 특히 아직 한 번도 실제로 안 본 것: (TD `send_from_td` Value Change 콜백(TD → 앱)은 2026-11-07 04:41 확인), 여러 신호·`/cw/sound`, Blender 화면·잇기, Max 양방향, COMBINE-01 결합, 장시간 사용(GPU·메모리)
+- [ ] 실제 프로그램 확인(Windows · TD · Blender · Max) — `REAL_APP_CHECKLIST.md`. 특히 아직 한 번도 실제로 안 본 것: (TD `send_from_td` Value Change 콜백(TD → 앱)은 2026-11-07 04:41 확인 · Blender "실시간으로 잇기" 양방향(앱 0.6 → Blender "받은 걸 확인했어요", Blender cw_amount 0.27 → 앱이 따라옴)은 04:44 확인), 여러 신호·`/cw/sound`, Blender 화면·잇기, Max 양방향, COMBINE-01 결합, 장시간 사용(GPU·메모리)
 - [ ] 직접 써 본 느낌 → 다음 우선순위 다시 정하기
 - [ ] WIN-BUILD-Q 답(Windows 묶기·켜 보기 작업을 둘까, `DECISION_REQUESTS.md`)
 - [ ] main 병합 결정(조건: 위 실제 확인 뒤) — PR #52(`loop-c`) · PR #43(`loop-b`)
