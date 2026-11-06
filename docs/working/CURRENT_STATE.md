@@ -5,7 +5,8 @@
 ## 지금 (2026-11-07 새벽, Claude가 사용자 컴퓨터를 직접 조작하며 확인 — 사용자 전체 승인 "내 모든 권한을 승인해 줄게")
 - 브랜치 `claude/loop-d`(push됨, main 병합 안 함). 사용자 PC의 실행본(`Downloads\Creative-Workstation-Loop-C-3d1ccd8-Windows (1)\…`)은 **제자리 갱신**: `resources/app`·`integrations`만 이 브랜치 것으로 바꿈(옛 것은 `resources/app.bak-3d1ccd8`, `BUILD-INFO.3d1ccd8.txt`에 백업). 런타임(exe·dll)은 그대로. 지금 들어간 커밋은 BUILD-INFO.txt에 적힘.
 - **손 안 대고 연결(ZERO-TOUCH-CONNECT):** Blender — 사용자 startup 폴더 자동 시작(설치됨) + 나중에 켠 Blender가 연결을 넘겨받음. TD — 환경설정 시작 파일을 `Documents\Creative-Workstation\CW_Start.1.toe`(/cw_probe 포함)로(설치됨). real-app: 앱·TD·Blender를 껐다 켜도 손 안 대고 다시 붙음.
-- 이 밤에 real-app으로 확인한 것: 2.2(위아래·초당 10장·960폭), 2.3(BLENDER-UNDO 고침), 2.5(ROUTE-SEEN 고침), 2.7·2.8(Blender → TD 합성, 위아래·색), RESUME-FLUSH, NODE-DRAG-015, AUTO-RECONNECT, 선 끊기. 못 한 것: 소리를 켜야 하는 1.10·1.11(밤이라 스피커 소리를 내지 않음), 1.12·1.13, 2.9·2.10.
+- 이 밤에 real-app으로 확인한 것: 2.2(위아래·초당 10장·960폭), 2.3(BLENDER-UNDO 고침), 2.5(ROUTE-SEEN 고침), 2.7·2.8(Blender → TD 합성, 위아래·색), RESUME-FLUSH, NODE-DRAG-015, AUTO-RECONNECT, 선 끊기. 못 한 것: 소리를 켜야 하는 1.10·1.11(밤이라 스피커 소리를 내지 않음), 1.12, 2.10(작업 관리자가 관리자 권한이라 조작 불가), 3.3(파일 대화상자).
+- **02:20까지 더 한 것(real-app 확인 포함):** TIMELINE-UP 확대·옮기기, UX-MULTISELECT(작품 목록·TD 구조 OP·라이브러리), TIMELINE-DRIVEN(식이 움직이는 값만 바뀐 TD 스냅숏은 새 순간 아님 — 전에는 1초에 1개씩 쌓여 5분이면 300개가 참), TD-PAUSED-SYNC(TD 타임라인을 멈춰도 값·구조·그림 오감, `run(delayRef=op.TDResources)` 펌프 — 시작 파일도 새 글로 다시 저장), RELOAD-REPLAY(창 다시 읽기 뒤에도 Blender 구조 탭), EDGE-VCV 선 색·단자 강조(+Ctrl 끌기 복제는 e2e만), TD-PLUG-OVERLAP, 점검표 1.13·3.2 통과. TD 시작 파일 다시 설치 때 덮어쓰기 묻는 창 없앰(fake-sdk만).
 - 운영 주의: 컴퓨터 조작의 "앱 열기"는 Blender·TD를 **새로 하나 더 켠다** — 작업 표시줄 미리보기로 고를 것.
 
 ## 최근 기록
