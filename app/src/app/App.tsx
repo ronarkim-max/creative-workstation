@@ -8,6 +8,7 @@ import { transaction } from './editing.ts'
 import { WorkPanels, type AIContextRequest } from './panels.tsx'
 import type { AIGroupId } from './ai-groups.ts'
 import { ExternalPanel } from './external-panel.tsx'
+import { modsOf, nextSelection, selectAll, type Mods } from './list-selection.ts'
 import { ExternalPictureLayer } from './external-picture.tsx'
 import { PICTURE_NAMES, type PictureKey } from './picture-names.ts'
 import { StructureArea } from './td-structure-view.tsx'
@@ -192,7 +193,16 @@ function WorkspaceApp() {
     catch { /* A blocked preference store never blocks editing the current work. */ }
   }, [view, splitRatio])
   const selected = ws.selection.nodeIds[0] ?? null
+  const selectedIds = ws.selection.nodeIds
   const select = (id: string) => workspace.setSelection([id])
+  // UX-MULTISELECT: 작품 목록에서 Shift·Ctrl+클릭, Ctrl+A(공통 규칙 list-selection.ts). 고른 것 중 첫 번째가 Inspector에.
+  const anchor = useRef<string | null>(null)
+  const pickInList = (id: string, mods: Mods) => {
+    const order = snapshot.document.composition.nodeOrder
+    const next = nextSelection(order, { selection: [...selectedIds], anchor: anchor.current }, id, mods)
+    anchor.current = next.anchor
+    workspace.setSelection(mods.ctrl && next.selection.includes(id) ? [id, ...next.selection.filter((x) => x !== id)] : next.selection)
+  }
   // 실행 취소/다시 실행: 작품 기록과 외부 프로그램 값 바꾸기(TD-WRITE)를 시간 순서로 함께
   const [unified] = useState(() => makeUnifiedUndo((m) => setError(m), (m) => setToast({ text: m, id: Date.now() })))
   useSyncExternalStore(externalHistory.subscribe, externalHistory.getVersion)
@@ -388,10 +398,15 @@ function WorkspaceApp() {
         if (e.key === 'l' || e.key === 'L') { e.preventDefault(); setLibraryOpen(o => !o); return }
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) unified.redo(store); else unified.undo(store) }
-      if (e.key === 'Delete' && selected) { const r = store.dispatch(transaction([{ type: 'node.remove', args: { nodeId: selected } }], '노드 삭제')); if (!r.ok) setError(r.error.message); else workspace.setSelection([]) }
+      if (e.key === 'Delete' && selectedIds.length) {
+        // 여러 개를 골랐으면 한 거래로 지운다(실행 취소 한 번)
+        const ids = selectedIds.filter((id) => Object.hasOwn(store.getSnapshot().document.composition.nodes, id))
+        const r = store.dispatch(transaction(ids.map((nodeId) => ({ type: 'node.remove' as const, args: { nodeId } })), ids.length > 1 ? `노드 ${ids.length}개 삭제` : '노드 삭제'))
+        if (!r.ok) setError(r.error.message); else workspace.setSelection([])
+      }
     }
     window.addEventListener('keydown', handler); return () => window.removeEventListener('keydown', handler)
-  }, [store, workspace, selected, view, started, unified])
+  }, [store, workspace, selected, selectedIds, view, started, unified])
   const shownView: View = started ? view : 'result'
   const [keepChrome, setKeepChrome] = useKeepChrome()
   useRouteRunner() // COMBINE-01 ②: TD 값 → Blender 중계
@@ -436,8 +451,8 @@ function WorkspaceApp() {
         {previewItem && !sideBySide && <PreviewPicker key={previewItem.id} item={previewItem} onPick={(v) => plugVariant(previewItem, v)} onClose={() => setPreviewItem(null)} />}
       </ResultStage>{sideBySide && activeVersion && <ResultStage key={`b-${activeVersion.id}`} label="다시 돌린 버전" project={activeVersion.experiment.store.getSnapshot().document} active={view !== 'structure'} startTime={activeVersion.startT}><span className="side-label">다시 · 잡은 순간부터</span></ResultStage>}{started && view === 'result' && <ResultTools />}</div><div className="editor-workspace" hidden={shownView === 'result'}><div className="editor-toolbar"><div className="branch-tabs" aria-label="원본과 실험"><button disabled={!!snapshot.gesture} aria-pressed={mode === 'a'} onClick={() => setMode('a')}>A 원본</button><button disabled={!experiment || !!snapshot.gesture} aria-pressed={mode === 'b'} onClick={() => setMode('b')}>B 실험</button><span className="muted">파일을 열면 해당 문서의 Undo가 초기화됩니다.</span></div>
     <NodeTools store={store} selectedId={selected} onSelect={id => { workspace.setSelection(id ? [id] : []); if (id && view === 'result') setView('structure') }} onError={setError} /></div>
-    <div className="workspace-body"><FreePanel id="outline" title="작품 목록"><aside className="node-outline" aria-label="작품 구성"><h2>작품 구성</h2>{snapshot.document.composition.nodeOrder.map(id => <button key={id} aria-pressed={id === selected} onClick={() => select(id)}>{snapshot.document.composition.nodes[id]?.label}</button>)}</aside></FreePanel>
-      <div className="workspace-canvas structure-only" tabIndex={0} role="region" aria-label="작품 보기 영역" data-view-canvas="true"><div className="structure-container"><FreePanel id="structure" title="구조 편집"><StructureArea onTear={(item) => { const e = library.addExternal(item); if (!e) notify(`뜯었어요 · ${item.name} (라이브러리)`); return e }} ours={<StructureView project={snapshot.document} store={store} selectedId={selected} onSelect={select} onError={setError} />} /></FreePanel></div></div>
+    <div className="workspace-body"><FreePanel id="outline" title="작품 목록"><aside className="node-outline" aria-label="작품 구성" title="클릭 · Shift+클릭 범위 · Ctrl+클릭 더하기/빼기 · Ctrl+A 전부" onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); const all = selectAll(snapshot.document.composition.nodeOrder); anchor.current = all.anchor; workspace.setSelection(all.selection) } }}><h2>작품 구성</h2>{snapshot.document.composition.nodeOrder.map(id => <button key={id} aria-pressed={selectedIds.includes(id)} onClick={e => pickInList(id, modsOf(e))}>{snapshot.document.composition.nodes[id]?.label}</button>)}{selectedIds.length > 1 && <small className="muted">{selectedIds.length}개 고름 · Delete로 함께 지우기</small>}</aside></FreePanel>
+      <div className="workspace-canvas structure-only" tabIndex={0} role="region" aria-label="작품 보기 영역" data-view-canvas="true"><div className="structure-container"><FreePanel id="structure" title="구조 편집"><StructureArea onTear={(item) => { const e = library.addExternal(item); if (!e) notify(`뜯었어요 · ${item.name} (라이브러리)`); return e }} ours={<StructureView project={snapshot.document} store={store} selectedId={selected} selectedIds={selectedIds} onSelect={select} onError={setError} />} /></FreePanel></div></div>
       <FreePanel id="inspector" title="속성"><Inspector project={snapshot.document} store={store} selectedId={selected} onError={setError} /></FreePanel></div>
     <div className="context-ai-actions"><button onClick={() => requestAI('particle-behavior')}>생성과 움직임 AI 조정</button><button onClick={() => requestAI('audio-timbre')}>FM 음색 AI 조정</button></div>
     {view === 'split' && <nav className="editor-tool-tabs" aria-label="편집 도구 선택">{[['outline','작품 목록'],['inspector','속성'],['ai','AI 요청'],['experiment','실험 비교'],['review','변경 검토'],['external','외부 연결']].map(([id,label]) => <button key={id} aria-pressed={editTab===id} onClick={()=>setEditTab(id as PanelId)}>{label}</button>)}</nav>}

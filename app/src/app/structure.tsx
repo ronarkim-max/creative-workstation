@@ -24,8 +24,8 @@ function Module({ data, selected }: NodeProps<ModuleNode>) {
   </div>
 }
 const nodeTypes = { module: Module }
-interface Props { project: Project; store: DocumentStore; selectedId: string | null; onSelect: (id: string) => void; onError: (message: string) => void }
-export function StructureView({ project, store, selectedId, onSelect, onError }: Props) {
+interface Props { project: Project; store: DocumentStore; selectedId: string | null; selectedIds?: readonly string[]; onSelect: (id: string) => void; onError: (message: string) => void }
+export function StructureView({ project, store, selectedId, selectedIds, onSelect, onError }: Props) {
   const container = useRef<HTMLDivElement>(null), [ready, setReady] = useState(false)
   useEffect(() => {
     const el = container.current; if (!el) return
@@ -79,7 +79,7 @@ export function StructureView({ project, store, selectedId, onSelect, onError }:
   }
   const nodes: ModuleNode[] = project.composition.nodeOrder.flatMap(id => {
     const module = project.composition.nodes[id], position = project.layout.nodes[id]
-    return module && position ? [{ id, type: 'module' as const, position, data: { module, coverage: coverage.get(id) }, selected: id === selectedId, className: related.nodeIds.includes(id) ? 'dependency-node' : '', width: 210, ...(measured[id] ? { measured: measured[id] } : {}) }] : []
+    return module && position ? [{ id, type: 'module' as const, position, data: { module, coverage: coverage.get(id) }, selected: id === selectedId || !!selectedIds?.includes(id), className: related.nodeIds.includes(id) ? 'dependency-node' : '', width: 210, ...(measured[id] ? { measured: measured[id] } : {}) }] : []
   })
   const edges = project.composition.edgeOrder.flatMap(id => {
     const e = project.composition.edges[id]
