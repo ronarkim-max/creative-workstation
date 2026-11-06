@@ -1,0 +1,321 @@
+{
+  "schemaVersion": 3,
+  "id": "bench-B",
+  "name": "기준 작품 B · 멈칫 포착 → 움직임 뜯기 → 소리로 이식",
+  "composition": {
+    "nodes": {
+      "node-sensor-noise": {
+        "id": "node-sensor-noise",
+        "kind": "source",
+        "label": "Sensor/Noise",
+        "mock": true,
+        "ports": [
+          {
+            "id": "out",
+            "label": "Signal",
+            "direction": "out",
+            "domain": "control"
+          }
+        ],
+        "params": [
+          {
+            "id": "rate",
+            "label": "Rate",
+            "base": 0.5,
+            "min": 0,
+            "max": 1
+          },
+          {
+            "id": "seed",
+            "label": "Seed",
+            "base": 7,
+            "min": 0,
+            "max": 999
+          }
+        ],
+        "feedthrough": []
+      },
+      "node-mapper": {
+        "id": "node-mapper",
+        "kind": "mapper",
+        "label": "Mapper",
+        "mock": true,
+        "ports": [
+          {
+            "id": "in",
+            "label": "Signal",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "single"
+          },
+          {
+            "id": "out",
+            "label": "Control",
+            "direction": "out",
+            "domain": "control"
+          }
+        ],
+        "params": [
+          {
+            "id": "amount",
+            "label": "Amount",
+            "base": 0.6,
+            "min": 0,
+            "max": 1
+          },
+          {
+            "id": "offset",
+            "label": "Offset",
+            "base": 0,
+            "min": -1,
+            "max": 1
+          },
+          {
+            "id": "smoothing",
+            "label": "Smoothing",
+            "base": 0.2,
+            "min": 0,
+            "max": 1
+          }
+        ],
+        "feedthrough": [
+          [
+            "in",
+            "out"
+          ]
+        ]
+      },
+      "node-audio-fm": {
+        "id": "node-audio-fm",
+        "kind": "audio",
+        "label": "Audio FM (Mock)",
+        "mock": true,
+        "ports": [
+          {
+            "id": "mod",
+            "label": "Mod",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "single"
+          },
+          {
+            "id": "motion",
+            "label": "Motion",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "out",
+            "label": "Audio",
+            "direction": "out",
+            "domain": "audio"
+          }
+        ],
+        "params": [
+          {
+            "id": "carrier",
+            "label": "Carrier",
+            "base": 220,
+            "min": 20,
+            "max": 2000,
+            "unit": "Hz"
+          },
+          {
+            "id": "index",
+            "label": "FM Index",
+            "base": 2.5,
+            "min": 0,
+            "max": 10
+          }
+        ],
+        "feedthrough": [
+          [
+            "mod",
+            "out"
+          ],
+          [
+            "motion",
+            "out"
+          ]
+        ]
+      },
+      "node-particle-motion": {
+        "id": "node-particle-motion",
+        "kind": "visual",
+        "label": "Particle Motion (Mock)",
+        "mock": true,
+        "ports": [
+          {
+            "id": "force",
+            "label": "Force",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "single"
+          },
+          {
+            "id": "motion",
+            "label": "Motion",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "out",
+            "label": "Image",
+            "direction": "out",
+            "domain": "image"
+          }
+        ],
+        "params": [
+          {
+            "id": "count",
+            "label": "Count",
+            "base": 400,
+            "min": 10,
+            "max": 2000
+          },
+          {
+            "id": "speed",
+            "label": "Speed",
+            "base": 1,
+            "min": 0,
+            "max": 5
+          }
+        ],
+        "feedthrough": [
+          [
+            "force",
+            "out"
+          ],
+          [
+            "motion",
+            "out"
+          ]
+        ]
+      },
+      "node-result": {
+        "id": "node-result",
+        "kind": "output",
+        "label": "Result",
+        "mock": true,
+        "ports": [
+          {
+            "id": "audio",
+            "label": "Audio",
+            "direction": "in",
+            "domain": "audio",
+            "accepts": "multi",
+            "combine": "audio-sum"
+          },
+          {
+            "id": "image",
+            "label": "Image",
+            "direction": "in",
+            "domain": "image",
+            "accepts": "single"
+          }
+        ],
+        "params": [],
+        "feedthrough": []
+      }
+    },
+    "nodeOrder": [
+      "node-sensor-noise",
+      "node-mapper",
+      "node-audio-fm",
+      "node-particle-motion",
+      "node-result"
+    ],
+    "edges": {
+      "edge-sensor-mapper": {
+        "id": "edge-sensor-mapper",
+        "source": {
+          "nodeId": "node-sensor-noise",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-mapper",
+          "portId": "in"
+        }
+      },
+      "edge-mapper-audio": {
+        "id": "edge-mapper-audio",
+        "source": {
+          "nodeId": "node-mapper",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-audio-fm",
+          "portId": "mod"
+        }
+      },
+      "edge-mapper-particle": {
+        "id": "edge-mapper-particle",
+        "source": {
+          "nodeId": "node-mapper",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-particle-motion",
+          "portId": "force"
+        }
+      },
+      "edge-audio-result": {
+        "id": "edge-audio-result",
+        "source": {
+          "nodeId": "node-audio-fm",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-result",
+          "portId": "audio"
+        }
+      },
+      "edge-particle-result": {
+        "id": "edge-particle-result",
+        "source": {
+          "nodeId": "node-particle-motion",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-result",
+          "portId": "image"
+        }
+      }
+    },
+    "edgeOrder": [
+      "edge-sensor-mapper",
+      "edge-mapper-audio",
+      "edge-mapper-particle",
+      "edge-audio-result",
+      "edge-particle-result"
+    ]
+  },
+  "layout": {
+    "nodes": {
+      "node-sensor-noise": {
+        "x": 0,
+        "y": 120
+      },
+      "node-mapper": {
+        "x": 260,
+        "y": 120
+      },
+      "node-audio-fm": {
+        "x": 540,
+        "y": 20
+      },
+      "node-particle-motion": {
+        "x": 540,
+        "y": 220
+      },
+      "node-result": {
+        "x": 820,
+        "y": 120
+      }
+    }
+  }
+}
