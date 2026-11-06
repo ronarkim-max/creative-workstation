@@ -1,0 +1,171 @@
+{
+ "task_ids": [
+  "CW-300",
+  "CW-301",
+  "CW-302",
+  "CW-303",
+  "CW-304",
+  "CW-305",
+  "CW-306",
+  "CW-307",
+  "CW-308",
+  "CW-309",
+  "CW-400",
+  "CW-401",
+  "CW-402",
+  "CW-403",
+  "CW-404",
+  "CW-405",
+  "CW-406",
+  "CW-407",
+  "CW-408"
+ ],
+ "snapshot": {
+  "branch": "cw/p3-p7 (push함)",
+  "base": "d86b19b49f79104c8719db47468dd7ded12a1bd6",
+  "head": "f30a5b4585ba32ecf001ef78a38a212c4a391c92",
+  "pr": null
+ },
+ "research_scope": "P3 UCR 첫 실제 한 바퀴 · P4 시간·지연·실시간 안전. 원문에서 승인된 방향(DL-068/069/070, Issue #40 TYPE/STATE/CUT/TRAJ)과 반려(작성형 Replay Contract)를 먼저 확인",
+ "source_register": [
+  {
+   "source": "PR #58 head a056bc9c CORE_CREATIVE_EXECUTION_ARCHITECTURE_20261106.md",
+   "grade": "FULL_READ"
+  },
+  {
+   "source": "PR #58 head a056bc9c DOMINO_CORE_PRUNING_DECISION_20261106.md",
+   "grade": "FULL_READ"
+  },
+  {
+   "source": "PR #58 head a056bc9c DOMINO_008_CREATIVE_TEMPORAL_MULTIPLICITY_20261106.md",
+   "grade": "FULL_READ"
+  },
+  {
+   "source": "Issue #39 본문(ENGINE-01/02, UX-BOUNDARY-02)",
+   "grade": "FULL_READ"
+  },
+  {
+   "source": "Issue #40 본문 결정 표(TYPE-01, STATE-01, CUT-01, TRAJ-02, LOOP-01, AI-MOD-01)",
+   "grade": "FULL_READ"
+  },
+  {
+   "source": "DESIGN_CLAUDE_20261103(Replay Contract REJECTED 줄)",
+   "grade": "FULL_READ"
+  },
+  {
+   "source": "docs/archive/03 RT-01·DL-068·TIME-01·DL-069·LAT-01·DL-070·PERF-01·DL-071",
+   "grade": "FULL_READ"
+  },
+  {
+   "source": "docs/archive/19 적용 시점·공통 시간축 연구",
+   "grade": "FULL_READ"
+  },
+  {
+   "source": "docs/archive/18·20·21",
+   "grade": "INDEX_ONLY"
+  },
+  {
+   "source": "Draft PR #56(DOMINO-007)·#57(DOMINO-008) 문서",
+   "grade": "REUSED_SAME_SHA(PR #58 head에 같은 문서)"
+  }
+ ],
+ "prior_decisions_and_rejections": [
+  "작성형 Replay Contract REJECTED → effect 선언만 쓰고 보증은 플래너가 계산(replay.ts)",
+  "LOOP-01: 숨은 지연 금지 → 0-지연 고리는 막고 보존, 상태(입자)를 거친 되먹임만 허용",
+  "DL-069: 늦으면 원본 유지 → Shadow 기본 late=cancel",
+  "DOMINO-008 §10: 몰래 다음 반복으로 넘기지 않음 → Transport.nextOccurrence는 반복이 없으면 null"
+ ],
+ "external_research": "Vicsek 1995 국소 정렬 모형(입자), GStreamer clock/running-time·Media Foundation presentation clock·TD Time Slicing(시계 분리), NTP/PTP식 offset+skew 최소제곱 — 원리 차용, 코드 가져오지 않음, 새 의존성 없음",
+ "research_decision": "새 엔진·새 모드 안 만듦: 기존 store·명령·plan·결과 바퀴 위에 얇게. 실제 장치가 필요한 것은 CONDITIONAL로 남김",
+ "sources_read": [
+  "위 source_register",
+  "코드: types·execution·control-graph·fm·plan·result-stage·audio-engine·history·trace·frame-times"
+ ],
+ "baseline": "PR #62 head d86b19b 전체 검사 통과(단위 596·화면 100·node 42·Python 60), PR #62 CI success(run 42308843972)",
+ "file_diff": [
+  "app/e2e/sim.spec.ts",
+  "app/src/app/App.tsx",
+  "app/src/app/audio-engine.ts",
+  "app/src/app/inspector.tsx",
+  "app/src/app/loop-ui.tsx",
+  "app/src/app/node-tools.tsx",
+  "app/src/app/result-stage.tsx",
+  "app/src/loop/control-graph.ts",
+  "app/src/loop/fast-path.test.ts",
+  "app/src/loop/fm.ts",
+  "app/src/loop/particles.test.ts",
+  "app/src/loop/particles.ts",
+  "app/src/loop/perf-model.test.ts",
+  "app/src/loop/plan.ts",
+  "app/src/loop/sensor-input.test.ts",
+  "app/src/loop/sensor-input.ts",
+  "app/src/loop/shadow.test.ts",
+  "app/src/loop/shadow.ts",
+  "app/src/loop/time.test.ts",
+  "app/src/loop/time.ts",
+  "app/src/loop/ucr-slice.test.ts",
+  "app/src/model/execution.ts",
+  "app/src/model/fixes.ts",
+  "app/src/model/format.ts",
+  "app/src/model/replay.ts",
+  "app/src/model/seed.ts",
+  "app/src/model/types-contract.test.ts",
+  "app/src/model/types.ts",
+  "app/src/model/units.ts",
+  "app/test-inventory.json",
+  "docs/working/CURRENT_STATE.md",
+  "docs/working/OPEN_ISSUES.md",
+  "docs/working/P3_UCR_SLICE_CW300.md",
+  "docs/working/P4_TIME_LATENCY_CW400.md",
+  "docs/working/STATUS_REGISTRY.md"
+ ],
+ "design_compare": "입자: MOCK 그림을 고치는 대신 상태 있는 새 노드(이름 아닌 모양으로 알아봄) — MOCK 노드는 그대로. 시간: 시계 하나로 합치지 않고 이름 붙인 시계 + 관측 짝일 때만 변환. Shadow: 새 스레드·새 저장 없이 기존 store.dispatch + getChangesSince 충돌 검사. 최적화: 실측 병목 하나만, 비트 동일 확인 뒤",
+ "test_run": [
+  {
+   "cmd": "cd app && npm run typecheck && npm run lint && npx vitest run && npm run check:outside && npx playwright test --config pw-cw004.config.ts && node tools/test-inventory.ts --update",
+   "env": "Linux 컨테이너 · Chromium headless 1243(1248 없음 — 설정만 바꿈)",
+   "exit": 0,
+   "result": "단위 648 · 화면 102 · node 42 · Python 60, 실패 0, 시험 목록 852"
+  },
+  {
+   "cmd": "옛 particles.ts와 새 것 같은 입력 300단계 비교(임시 시험, 지운 뒤 지문 고정)",
+   "result": "n=10/300/2000 상태 바이트 동일"
+  }
+ ],
+ "evidence_grade": {
+  "unit": [
+   "types-contract 8",
+   "particles 7",
+   "ucr-slice 7",
+   "time 10",
+   "fast-path 4",
+   "shadow 9",
+   "sensor-input 5",
+   "perf-model 2"
+  ],
+  "e2e-fake": [
+   "sim.spec 2(진짜 Web Audio·진짜 Canvas, 장치·TD 없음)"
+  ],
+  "fake-sdk": [],
+  "loopback": [],
+  "real-app": [],
+  "user-tried": []
+ },
+ "artifacts": [
+  "screenshot cw306-result.png·cw306-structure.png(대화로 전달, 저장소 밖)"
+ ],
+ "safety": "사용자 PC·TD·Blender·원본 작품 안 건드림. 새 설치·권한·코드 실행 없음. 작품 파일 형식: 선택 칸(unit·shape·tags·state·effects) 추가 — 옛 파일은 바이트까지 같게 다시 저장됨(시험).",
+ "outstanding": [
+  "CW-302 공통 실행기 인터페이스",
+  "CW-304 오디오 그래프(코드 노드 뒤)",
+  "CW-309 50회 자원 계수기",
+  "CW-402 UI·AI 적용 연결(CW-701)·스레드·xrun",
+  "CW-403/404 실제 장치 실측",
+  "CW-406/407 실제 장치·UI·포착 연결"
+ ],
+ "verdict_requested": [
+  "CW-300 effect 7항목 ASSUMPTION이 TRAJ-02/CUT-01 정밀화와 맞나",
+  "CW-402 늦음 기본=취소가 DL-069 '다음 경계로 연기/취소 명시 정책'과 맞나(기본 후보는 연기였음 — 사례 A의 특정 마디 의도 때문에 취소로 둠)",
+  "CW-306 정렬도→FM이 CORE §2-C '출력 mix 축소 금지'를 만족하나"
+ ]
+}
