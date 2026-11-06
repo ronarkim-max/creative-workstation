@@ -222,7 +222,7 @@ class Picture(Base):
 
     def test_timer_does_not_double_draw_while_blender_draws_normally(self):
         sender, _ = self._hidden_window_sender()
-        sender.last = self.bb.time.monotonic()  # 방금 그리기 처리기가 한 장 보냈다
+        sender.last = sender.last_handler = self.bb.time.monotonic()  # 방금 그리기 처리기가 한 장 보냈다
         sender.capture_from_timer(self.bb.time.monotonic())
         self.assertEqual(self.scene.draws, 0)
 
@@ -303,6 +303,19 @@ class Picture(Base):
         sender.draw()  # 정상 그리기는 그대로
         app.settimeout(1)
         self.assertEqual(app.recv(4), b'CWR1')
+
+    def test_timer_path_runs_at_full_rate_while_hidden(self):
+        """real-app 2026-11-07: 최소화했을 때 초당 3장 — 타이머가 자기 그림 뒤에도 0.3초씩 쉬었다."""
+        import types
+        clock = [1000.0]
+        self.bb.time = types.SimpleNamespace(monotonic=lambda: clock[0], sleep=lambda s: None)
+        sender, app = self._hidden_window_sender()
+        app.setblocking(False)
+        for _ in range(15):  # 1초 동안 틱(약 1/15초 간격)
+            clock[0] += 1.0 / 15 + 0.001
+            sender.pending = b''
+            sender.capture_from_timer(clock[0])
+        self.assertGreaterEqual(self.scene.draws, 14, '가려진 동안에도 초당 약 15장')
 
 
 class Tick(Base):

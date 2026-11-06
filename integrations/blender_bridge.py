@@ -575,6 +575,7 @@ class PictureSender:
         self.timer_offscreen = None
         self.timer_size = (0, 0)
         self.timer_black = 0
+        self.last_handler = 0.0
 
     def install(self):
         self.handle = bpy.types.SpaceView3D.draw_handler_add(self.draw, (), 'WINDOW', 'POST_PIXEL')
@@ -647,6 +648,7 @@ class PictureSender:
         '''Draw handler: a failure switches the picture off and is reported once (never every redraw).'''
         if self.failed:
             return
+        self.last_handler = time.monotonic()  # Blender itself is drawing: the timer path stays quiet
         try:
             self.capture()
         except Exception as error:  # noqa: BLE001 - must never break Blender's own drawing
@@ -679,7 +681,9 @@ class PictureSender:
         it appears"). When no frame was drawn for a moment, draw the first 3D view from this timer instead.
         ASSUMPTION (no Blender in the cloud sandbox): gpu offscreen drawing works from a timer under temp_override.
         Any failure here only switches this timer path off (the normal draw handler stays); it is reported once.'''
-        if self.failed or self.timer_failed or now - self.last < 0.3 or now < self.next_timer_try:
+        # Only while Blender's own drawing has stopped (covered/minimized) for a moment; then at the full picture rate
+        # (real-app 2026-11-07: waiting 0.3 s after every frame, also our own, gave only 3 pictures a second).
+        if self.failed or self.timer_failed or now - self.last_handler < 0.3 or now < self.next_timer_try:
             return
         self.next_timer_try = now + 1.0 / PICTURE_FPS
         manager = getattr(bpy.context, 'window_manager', None)
