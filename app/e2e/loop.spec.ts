@@ -2679,3 +2679,14 @@ test('PANE-REFIT(real-app): 구조 ↔ 나란히로 칸 크기가 바뀌면 직�
   await page.getByRole('button', { name: '구조', exact: true }).click()
   await expect.poll(inside, { timeout: 3000 }).toBe(true)
 })
+
+test('PANE-REFIT(real-app): 우리 구조도 구조 → 나란히로 칸이 좁아지면 모든 노드가 새 칸 안에 보인다', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
+  const pane = page.locator('.react-flow').first()
+  await expect(pane.locator('.react-flow__node').first()).toBeVisible()
+  const inside = async () => { const c = (await pane.boundingBox())!; for (const n of await pane.locator('.react-flow__node').all()) { const b = (await n.boundingBox())!; if (b.x < c.x - 1 || b.y < c.y - 1 || b.x + b.width > c.x + c.width + 1 || b.y + b.height > c.y + c.height + 1) return false } return true }
+  await expect.poll(inside).toBe(true)
+  await page.getByRole('button', { name: '나란히', exact: true }).click()
+  await expect.poll(inside, { timeout: 3000 }).toBe(true)
+})

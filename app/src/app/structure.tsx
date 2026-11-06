@@ -33,12 +33,15 @@ function edgeText(project: Project, id: string): string {
   return `${end(e.source.nodeId, e.source.portId)} → ${end(e.target.nodeId, e.target.portId)}`
 }
 export function StructureView({ project, store, selectedId, selectedIds, onSelect, onError }: Props) {
-  const container = useRef<HTMLDivElement>(null), [ready, setReady] = useState(false)
+  const container = useRef<HTMLDivElement>(null), [ready, setReady] = useState(false), userMoved = useRef(false)
   useEffect(() => {
     const el = container.current; if (!el) return
-    const measure = () => { if (el.clientWidth > 0 && el.clientHeight > 0) setReady(true) }
+    // PANE-REFIT(real-app 2026-11-07): 구조 ↔ 나란히로 칸이 바뀌면 아래 줄이 잘려 남았다. React Flow가 새 크기를 잰 뒤(두 프레임) 다시 맞춘다. 사람이 직접 확대·이동한 뒤에는 그대로 둔다.
+    let frame = 0
+    const refitSoon = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => { if (!userMoved.current) void flow.current?.fitView({ padding: 0.1 }) }) }) }
+    const measure = () => { if (el.clientWidth > 0 && el.clientHeight > 0) { setReady(true); refitSoon() } }
     measure(); const observer = new ResizeObserver(measure); observer.observe(el)
-    return () => observer.disconnect()
+    return () => { observer.disconnect(); cancelAnimationFrame(frame) }
   }, [])
   const [replace, setReplace] = useState(false), [from, setFrom] = useState(''), [to, setTo] = useState('')
   // 선 하나를 눌러 고르고 Backspace/Delete로 끊기(사용자 2026-11-06). 끊기는 연결 편집의 "연결 끊기"와 같은 명령(edge.disconnect) → 실행 취소 가능.
@@ -132,7 +135,7 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
   }
   const endpoints = (direction: 'in' | 'out') => project.composition.nodeOrder.flatMap(id => project.composition.nodes[id]?.ports.filter(p => p.direction === direction).map(p => <option key={`${id}/${p.id}`} value={`${id}/${p.id}`}>{project.composition.nodes[id]?.label} · {p.label}</option>) ?? [])
   return <section className="structure-view" aria-label="작품 구조"><div ref={container} className="structure-canvas" data-testid="structure-canvas" onPointerCancel={() => { if (store.getSnapshot().gesture) store.cancelGesture() }}>
-    {ready && <ReactFlow<ModuleNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.2} maxZoom={2.5} colorMode="dark" deleteKeyCode={null} onNodesChange={onNodesChange} onConnect={connect} onReconnectStart={(e) => { reconnected.current = false; cloning.current = 'ctrlKey' in e && (e.ctrlKey || e.metaKey) }} onReconnect={reconnect} onReconnectEnd={(_, e, _type, state) => reconnectEnd(e, !!state.toHandle)} onNodeClick={(_, n) => { setSelectedEdge(null); onSelect(n.id) }} onEdgeClick={(_, e) => setSelectedEdge(e.id)} onPaneClick={() => setSelectedEdge(null)} onInit={(f) => { flow.current = f }}
+    {ready && <ReactFlow<ModuleNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.2} maxZoom={2.5} colorMode="dark" deleteKeyCode={null} onNodesChange={onNodesChange} onConnect={connect} onReconnectStart={(e) => { reconnected.current = false; cloning.current = 'ctrlKey' in e && (e.ctrlKey || e.metaKey) }} onReconnect={reconnect} onReconnectEnd={(_, e, _type, state) => reconnectEnd(e, !!state.toHandle)} onNodeClick={(_, n) => { setSelectedEdge(null); onSelect(n.id) }} onEdgeClick={(_, e) => setSelectedEdge(e.id)} onPaneClick={() => setSelectedEdge(null)} onInit={(f) => { flow.current = f }} onMoveStart={(e) => { if (e) userMoved.current = true }}
       onNodeDragStart={(_, n) => { onSelect(n.id); const r = store.beginGesture(`move-${n.id}`, '노드 이동'); if (!r.ok) onError(r.error.message) }}
       onNodeDrag={(_, n) => { const r = store.updateGesture(transaction([{ type: 'node.move', args: { nodeId: n.id, ...n.position } }], '노드 이동')); if (!r.ok) onError(r.error.message) }}
       onNodeDragStop={(_, n) => { const r = store.updateGesture(transaction([{ type: 'node.move', args: { nodeId: n.id, ...n.position } }], '노드 이동')); if (r.ok) store.commitGesture(); else onError(r.error.message) }}
