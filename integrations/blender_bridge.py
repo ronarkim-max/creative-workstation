@@ -168,7 +168,17 @@ def rgba_bytes(buf, pixels):
         raw = None
     if raw is not None and len(raw) == pixels * 4:
         return raw  # already 8-bit
-    values = array('f', raw) if raw is not None and len(raw) == pixels * 16 else array('f', (float(v) for v in buf.to_list()))
+    if raw is not None and len(raw) == pixels * 16:
+        # Float pixels (0..1). Blender ships numpy: about 100x faster than the per-value loop below, which alone took
+        # ~0.3 s per 480x312 picture (real-app 2026-11-07: "초당 3장", user: "프레임도 너무 낮아").
+        try:
+            import numpy
+            values = numpy.frombuffer(raw, dtype=numpy.float32)
+            return (numpy.clip(values, 0.0, 1.0) * 255.0 + 0.5).astype(numpy.uint8).tobytes()
+        except ImportError:
+            values = array('f', raw)
+    else:
+        values = array('f', (float(v) for v in buf.to_list()))
     if len(values) != pixels * 4:
         raise BridgeError('unexpected viewport buffer size')
     return bytes(min(255, max(0, int(v * 255.0 + 0.5))) for v in values)

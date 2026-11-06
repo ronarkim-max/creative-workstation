@@ -367,5 +367,25 @@ class Tick(Base):
         self.clock[0] += 0.6
         self.assertEqual(self.bridge.tick(), self.bb.TICK_SECONDS, '1초 조용하면 50ms로')
 
+class Pixels(Base):
+    def test_float_pixels_convert_fast_and_exactly(self):
+        """real-app 2026-11-07: 초당 3장 — 실수 픽셀을 파이썬 한 값씩 바꾸느라 한 장에 약 0.3초."""
+        import array
+        import time as real_time
+        n = 480 * 312
+        floats = array.array('f', [((i % 256) / 255.0) if i % 4 != 3 else 1.0 for i in range(n * 4)])
+        floats[0], floats[1] = -0.5, 2.0  # 범위 밖은 잘라냄
+        start = real_time.perf_counter()
+        out = self.bb.rgba_bytes(floats, n)
+        took = real_time.perf_counter() - start
+        self.assertEqual(len(out), n * 4)
+        self.assertEqual(out[0], 0)
+        self.assertEqual(out[1], 255)
+        self.assertEqual(out[2], 2)
+        self.assertEqual(out[3], 255)
+        self.assertEqual(out[4 * 10 + 1], (4 * 10 + 1) % 256)
+        self.assertLess(took, 0.05, f'한 장 바꾸는 데 {took:.3f}초')
+
+
 if __name__ == '__main__':
     unittest.main()
