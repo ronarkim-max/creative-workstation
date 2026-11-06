@@ -20,18 +20,20 @@ type ManualId =
   | 'experiment'
   | 'inspector'
   | 'layout'
-  | 'external';
+  | 'external'
+  | 'real'
+  | 'library';
 
 const ENTRIES: Readonly<Record<ManualId, Readonly<ManualEntry>>> = Object.freeze({
   overview: Object.freeze({
     id: 'overview',
     title: '개요',
-    body: '이 편집기는 노드 구조, 매개변수, AI 제안, 실험, 레이아웃을 한 화면에서 다루는 문서 편집 도구입니다. 결과 화면은 TouchDesigner·Blender가 실제로 그린 화면이 들어오면 그것을 보여 주고(둘 다 오면 앞에 둘 것을 고름), 아직 없을 때만 임시 Mock 미리보기를 보여 줍니다(자체 오디오·엔진은 아직 없음). 조정할 매개변수는 사람이 먼저 고르고, AI 제안은 검토한 뒤에만 문서에 적용됩니다.',
+    body: '이 편집기는 노드 구조, 매개변수, AI 제안, 실험, 레이아웃을 한 화면에서 다루고, TouchDesigner·Blender의 실제 생성 구조를 읽고 고치는 창작 도구입니다. 결과 화면은 TouchDesigner·Blender가 실제로 그린 화면이 들어오면 그것을 보여 주고(둘 다 오면 앞에 둘 것을 고름), 아직 없을 때만 임시 Mock 미리보기를 보여 줍니다. 조정할 매개변수는 사람이 먼저 고르고, AI 제안은 검토한 뒤에만 문서에 적용됩니다.',
   }),
   result: Object.freeze({
     id: 'result',
     title: '결과 보기',
-    body: '결과 보기는 현재 문서 상태를 Mock 미리보기로 시각화합니다. 실제 오디오는 생성되거나 재생되지 않습니다. 옆 도구 아이콘으로 편집 패널을 켜고 끄거나, 구조에서 분리한 패널을 결과 위에 띄워 사용할 수 있습니다. 화면의 움직임은 문서 매개변수를 보여 주는 시각적 예시이며 최종 출력을 보장하지 않습니다.',
+    body: '결과 보기는 TouchDesigner·Blender의 실제 화면을, 없으면 현재 문서 상태의 Mock 미리보기를 보여 줍니다. "소리 켜기"를 누르면 작품의 FM 소리 노드가 실제 소리(Web Audio)로 나고, 처음에는 꺼져 있습니다. 옆 도구 아이콘으로 편집 패널을 켜고 끄거나, 구조에서 분리한 패널을 결과 위에 띄워 사용할 수 있습니다.',
   }),
   structure: Object.freeze({
     id: 'structure',
@@ -51,7 +53,7 @@ const ENTRIES: Readonly<Record<ManualId, Readonly<ManualEntry>>> = Object.freeze
   undo: Object.freeze({
     id: 'undo',
     title: '실행 취소와 다시 실행',
-    body: '실행 취소와 다시 실행은 문서 변경에만 적용됩니다. 레이아웃 변경은 문서 실행 취소 대상이 아니며 배치 초기화로 되돌릴 수 있습니다. 파일을 열면 문서 실행 취소 기록이 초기화됩니다.',
+    body: '실행 취소와 다시 실행은 문서 변경과, 앱에서 TouchDesigner·Blender에 한 값 바꾸기·꽂기·복사본 만들기·지우기를 일어난 순서대로 함께 되돌립니다. 외부 프로그램에 한 것은 그 프로그램이 적용했다고 답한 뒤에만 기록이 옮겨집니다. 그 프로그램에서 손으로 바꾼 것과 레이아웃 변경은 되돌리지 않고, 파일을 열면 문서 실행 취소 기록이 초기화됩니다.',
   }),
   save: Object.freeze({
     id: 'save',
@@ -83,10 +85,20 @@ const ENTRIES: Readonly<Record<ManualId, Readonly<ManualEntry>>> = Object.freeze
     title: '패널 레이아웃',
     body: '패널은 끌어서 배치하고 8방향 가장자리 핸들로 크기를 조절하며, 인접 패널이 함께 맞춰집니다. 패널을 분리해 떠 있는 창으로 쓰거나 복귀, 최대화, 접기, 펼치기를 할 수 있고 기본 배치로 초기화할 수 있습니다. 레이아웃 변경은 문서의 실행 취소 기록을 바꾸지 않습니다.',
   }),
+  real: Object.freeze({
+    id: 'real',
+    title: '실제 구조(TouchDesigner·Blender)',
+    body: '구조 보기의 "TouchDesigner 실제 구조"·"Blender 실제 구조" 탭은 결과를 만드는 실제 OP·물체·모디파이어와 값·식을 보여 주고, 고정 값은 바로 바꿀 수 있습니다(식·드라이버는 잠금). 단계를 골라 라이브러리로 뜯고(Ctrl·Shift+클릭으로 위쪽 단계를 함께), 아래 시간 막대에서 지난 순간을 골라 "이 순간부터 다시"로 복사본을 만들 수 있습니다. 시간 막대는 확대·옮기기가 되고, 앱이 한 일과 그 프로그램에서 직접 바뀐 순간(세로 막대)을 따로 표시합니다.',
+  }),
+  library: Object.freeze({
+    id: 'library',
+    title: '라이브러리',
+    body: '결과에서 고른 움직임이나 실제 구조에서 뜯은 조각이 라이브러리에 모이고, 다른 물체나 TouchDesigner·Blender에 꽂을 수 있습니다(꽂기는 실행 취소로 빠짐). 클릭·Shift·Ctrl·Ctrl+A로 여러 개를 골라 함께 지우거나 폴더에 넣을 수 있습니다. 파일로 내보내고 다시 가져올 수 있으며, 이미 있는 항목은 건너뜁니다.',
+  }),
   external: Object.freeze({
     id: 'external',
     title: '외부 연동',
-    body: 'Max와 TouchDesigner로는 OSC 메시지를 보내지만 수신 여부는 확인하지 않습니다. Blender 연동은 요청을 보내고 응답으로 처리 결과를 확인합니다. 외부 프로그램의 프로젝트를 일반적으로 편집하는 기능은 아닙니다. "실시간으로 잇기"를 켜면 Mapper Amount가 TouchDesigner(받기 7411)·Blender(받기 7412)와 서로 따라가며, 상대에서 받은 값은 되돌려 보내지 않고 실행 취소 목록에 따로 남습니다.',
+    body: 'TouchDesigner·Blender는 앱을 켜 두면 스스로 붙어(설치 스크립트) 실제 화면과 생성 구조를 보내고, 앱에서 바꾼 값은 그 프로그램이 적용했다고 답해야 기록됩니다. Max로는 OSC 메시지를 보내지만 수신 여부는 확인하지 않습니다. "실시간으로 잇기"를 켜면 Mapper Amount가 TouchDesigner(받기 7411)·Blender(받기 7412)와 서로 따라가며, 상대에서 받은 값은 되돌려 보내지 않고 실행 취소 목록에 따로 남습니다.',
   }),
 });
 
@@ -103,6 +115,8 @@ const ORDER: readonly ManualId[] = [
   'experiment',
   'inspector',
   'layout',
+  'real',
+  'library',
   'external',
 ];
 
@@ -110,6 +124,8 @@ export const MANUAL: readonly ManualEntry[] = Object.freeze(ORDER.map((id) => EN
 
 // Checked in order: specific action labels first, general view labels ('결과', '구조') last.
 const LABEL_RULES: ReadonlyArray<readonly [ManualId, readonly string[]]> = [
+  ['real', ['실제 구조', '뜯기', '시간 막대', '이 순간부터 다시']],
+  ['library', ['라이브러리', '꽂기']],
   ['time', ['재생', '일시정지', '시간', '처음']],
   ['undo', ['실행 취소', '다시 실행']],
   ['save', ['저장', '열기']],

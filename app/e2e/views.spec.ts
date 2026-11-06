@@ -48,7 +48,7 @@ test('하단 매뉴얼은 클릭·키보드 선택 설명과 실제 목차를 �
   await page.getByRole('button',{name:'FM 음색 AI 조정'}).focus()
   await expect(manual.locator('article')).toHaveAttribute('data-manual-id','ai')
   await manual.getByRole('button',{name:'전체 매뉴얼'}).click()
-  await expect(manual.getByRole('navigation',{name:'매뉴얼 목차'}).getByRole('button')).toHaveCount(13)
+  await expect(manual.getByRole('navigation',{name:'매뉴얼 목차'}).getByRole('button')).toHaveCount(15) // 2026-11-07: 실제 구조·라이브러리 항목 더함
   await manual.getByRole('button',{name:'외부 연동',exact:true}).click()
   await expect(manual).toContainText('수신 여부는 확인하지 않습니다')
   await page.screenshot({path:'test-results/views-manual.png'})
