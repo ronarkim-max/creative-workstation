@@ -136,6 +136,23 @@ test('EDGE-VCV: 꽂힌 선의 끝을 집어 빈 곳에 놓으면 빠지고(실�
   await expect(edge).toHaveCount(1)
   await expect(page.locator('.react-flow__edge[data-id="edge-particle-result"]')).toHaveCount(1)
   await expect(edges).toHaveCount(e0)
+  // 4) Ctrl+끌기 = 복제: 원래 선은 그대로, 같은 곳에서 새 선이 하나 더(실행 취소 한 번에 빠짐). 빈 곳에 놓으면 아무 일 없음.
+  p = await plugAt()
+  await page.keyboard.down('Control')
+  await page.mouse.move(p.x, p.y); await page.mouse.down()
+  await page.mouse.move(p.x + 30, p.y + 30, { steps: 5 }); await page.mouse.move(other!.x, other!.y, { steps: 10 }); await page.mouse.up()
+  await page.keyboard.up('Control')
+  await expect(edge).toHaveCount(1)
+  await expect(edges).toHaveCount(e0 + 1)
+  await page.getByRole('button', { name: '실행 취소', exact: true }).click()
+  await expect(edges).toHaveCount(e0)
+  p = await plugAt()
+  await page.keyboard.down('Control')
+  await page.mouse.move(p.x, p.y); await page.mouse.down()
+  await page.mouse.move(p.x + 40, p.y + 40, { steps: 5 }); await page.mouse.move(pane!.x + 30, pane!.y + pane!.height - 30, { steps: 10 }); await page.mouse.up()
+  await page.keyboard.up('Control')
+  await expect(edge).toHaveCount(1)
+  await expect(edges).toHaveCount(e0)
 })
 
 test('UX-MULTISELECT: 작품 목록에서 Shift+클릭 범위·Ctrl+클릭 더하기/빼기·Ctrl+A, Delete로 함께 지우고 실행 취소 한 번에 돌아온다', async ({ page }) => {
