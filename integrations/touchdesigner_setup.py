@@ -96,7 +96,7 @@ receiver.par.active = True
 from_td = base.create(constantCHOP, 'from_td')
 from_td.par.name0 = 'amount'
 from_td.par.value0 = 0.5
-sender = base.create(chopexecDAT, 'send_from_td')
+sender = base.create(chopexecuteDAT, 'send_from_td')
 # A CHOP Execute DAT keeps its Python in its OWN text (it has no 'callbacks' parameter; checked in
 # Derivative's CHOP Execute DAT docs 2026-11-04).
 sender.text = '''import socket, struct, math
@@ -131,8 +131,15 @@ def onOnToOff(channel, sampleIndex, val, prev):
 def whileOff(channel, sampleIndex, val, prev):
     return
 '''
-sender.par.chop = from_td
-sender.par.valuechange = True
+# The CHOP list parameter is 'chops' in a real TD (Derivative's CHOP Execute DAT docs); an older/other build
+# name is tried only if that one is missing, and a missing name is reported instead of stopping the install.
+_chops_par = getattr(sender.par, 'chops', None) or getattr(sender.par, 'chop', None)
+if _chops_par is None:
+    print("CW setup: CHOP Execute DAT has no 'chops' parameter in this TouchDesigner; TD -> app amount is off.")
+else:
+    _chops_par.val = from_td
+if getattr(sender.par, 'valuechange', None) is not None:
+    sender.par.valuechange = True
 
 # ---- TD's real picture -> the app's result screen (VISUAL-01) ----
 skipped = []

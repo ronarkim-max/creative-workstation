@@ -18,7 +18,7 @@ KNOWN = {
     'constantCHOP': {'name0', 'value0'},
     'speedCHOP': set(),
     'constantTOP': {'colorr', 'colorg', 'colorb'} | COMMON_TOP,
-    'chopexecDAT': {'active', 'executeloc', 'fromop', 'chop', 'channel', 'offtoon', 'whileon', 'ontooff', 'whileoff', 'valuechange', 'freq'},
+    'chopexecuteDAT': {'active', 'executeloc', 'fromop', 'chops', 'channel', 'offtoon', 'whileon', 'ontooff', 'whileoff', 'valuechange', 'freq'},
     'executeDAT': {'active', 'executeloc', 'fromop', 'start', 'create', 'exit', 'framestart', 'frameend', 'playstatechange', 'devicechange'},
     'noiseTOP': {'period', 'mono', 'tx', 'ty', 'tz'} | COMMON_TOP,
     'transformTOP': {'rotate', 'extend'} | COMMON_TOP,
@@ -34,7 +34,7 @@ KNOWN = {
     'scriptTOP': {'callbacks'} | COMMON_TOP,
     'compositeTOP': {'operand'} | COMMON_TOP,
 }
-OP_PARS = {'top', 'chop', 'sop'}  # OP를 가리키는 파라미터: eval()은 OP(없으면 '')를 돌려준다(TD와 같다)
+OP_PARS = {'top', 'chop', 'chops', 'sop'}  # OP를 가리키는 파라미터: eval()은 OP(없으면 '')를 돌려준다(TD와 같다)
 FAMILY = re.compile(r'(TOP|CHOP|SOP|DAT|COMP|MAT)$')
 
 
