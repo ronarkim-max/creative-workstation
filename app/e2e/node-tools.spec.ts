@@ -69,3 +69,57 @@ test('구조 화면: 선을 눌러 고르고 Backspace로 끊으면 실행 취�
   await page.getByRole('button', { name: '실행 취소', exact: true }).click()
   await expect(edges).toHaveCount(e0)
 })
+
+test('EDGE-VCV: 꽂힌 선의 끝을 집어 빈 곳에 놓으면 빠지고(실행 취소로 돌아옴), 다른 입력에 꽂으면 옮겨진다', async ({ page }) => {
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
+  const edges = page.locator('.react-flow__edge')
+  const e0 = await edges.count()
+  const edge = page.locator('.react-flow__edge[data-id="edge-sensor-mapper"]')
+  await expect(edge).toHaveCount(1)
+  const plugAt = async () => {
+    const b = await edge.locator('.react-flow__edgeupdater-target').boundingBox()
+    expect(b).not.toBeNull()
+    return { x: b!.x + b!.width / 2, y: b!.y + b!.height / 2 }
+  }
+  const pane = await page.getByTestId('structure-canvas').boundingBox()
+  // 1) 빈 곳에 놓기 = 빼기
+  let p = await plugAt()
+  await page.mouse.move(p.x, p.y); await page.mouse.down()
+  await page.mouse.move(p.x + 40, p.y + 40, { steps: 5 }); await page.mouse.move(pane!.x + 30, pane!.y + pane!.height - 30, { steps: 10 }); await page.mouse.up()
+  await expect(edges).toHaveCount(e0 - 1)
+  await page.getByRole('button', { name: '실행 취소', exact: true }).click()
+  await expect(edges).toHaveCount(e0)
+  // 2) 다른 입력에 꽂기 = 옮기기(선 수 그대로, 그 입력으로)
+  const other = await page.evaluate(`(() => {
+    const h = document.querySelector('.react-flow__node[data-id="node-audio-fm"] .react-flow__handle.target[data-handleid="motion"]')
+    if (!h) return null
+    const r = h.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, node: h.closest('.react-flow__node').getAttribute('data-id'), port: h.getAttribute('data-handleid') }
+  })()`) as { x: number; y: number; node: string; port: string } | null
+  expect(other).not.toBeNull()
+  p = await plugAt()
+  await page.mouse.move(p.x, p.y); await page.mouse.down()
+  await page.mouse.move(p.x + 30, p.y + 30, { steps: 5 }); await page.mouse.move(other!.x, other!.y, { steps: 10 }); await page.mouse.up()
+  await expect(edge).toHaveCount(0) // 옛 선은 빠지고
+  await expect(edges).toHaveCount(e0) // 새 자리에 하나(선 수 그대로)
+  await expect(page.locator('.edge-list')).not.toContainText('edge-sensor-mapper')
+  await page.getByRole('button', { name: '실행 취소', exact: true }).click()
+  await expect(edge).toHaveCount(1) // 한 번에 되돌아옴
+  // 3) 종류가 다른 입력(그림)에도 옮겨 꽂을 수 있다(실행 안 되는 구조도 남기고 고칠 수 있게 — 판정이 이유를 말함). 찬 입력이면 교체.
+  //    한 번의 실행 취소로 옮긴 선과 교체된 선이 둘 다 돌아온다.
+  const wrong = await page.evaluate(`(() => {
+    const h = document.querySelector('.react-flow__node[data-id="node-result"] .react-flow__handle.target[data-handleid="image"]')
+    if (!h) return null
+    const r = h.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+  })()`) as { x: number; y: number } | null
+  expect(wrong).not.toBeNull()
+  p = await plugAt()
+  await page.mouse.move(p.x, p.y); await page.mouse.down()
+  await page.mouse.move(p.x + 30, p.y + 30, { steps: 5 }); await page.mouse.move(wrong!.x, wrong!.y, { steps: 10 }); await page.mouse.up()
+  await expect(edge).toHaveCount(0)
+  await expect(page.getByText('Sensor/Noise → Result: 서로 다른 종류')).toBeVisible()
+  await expect(page.locator('.react-flow__edge[data-id="edge-particle-result"]')).toHaveCount(0) // 찬 입력 → 교체
+  await page.getByRole('button', { name: '실행 취소', exact: true }).click()
+  await expect(edge).toHaveCount(1)
+  await expect(page.locator('.react-flow__edge[data-id="edge-particle-result"]')).toHaveCount(1)
+  await expect(edges).toHaveCount(e0)
+})

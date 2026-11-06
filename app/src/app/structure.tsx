@@ -90,9 +90,23 @@ export function StructureView({ project, store, selectedId, onSelect, onError }:
     if (!c.sourceHandle || !c.targetHandle) return
     dispatch([{ type: 'edge.connect', args: { edge: { id: `edge-${crypto.randomUUID()}`, source: { nodeId: c.source, portId: c.sourceHandle }, target: { nodeId: c.target, portId: c.targetHandle } }, replace } }], '연결 변경')
   }
+  // EDGE-VCV(사용자 2026-11-06 "VCV에서 선 연결하는 방식을 훔쳐오자"): VCV Rack처럼 꽂힌 선의 끝(플러그)을 집어
+  // 다른 입력에 꽂으면 옮겨지고, 빈 곳에 놓으면 빠진다. 옮기기는 한 거래(끊기+잇기) → 실행 취소 한 번.
+  // 옮겨 꽂는 곳이 이미 찬 단일 입력이면 교체(끌어다 꽂은 것이 사람의 뜻 — VCV도 꽂은 자리를 차지). 차용 기록: BORROWING_LEDGER.
+  const reconnected = useRef(true)
+  const reconnect = (old: { id: string }, c: Connection) => {
+    reconnected.current = true
+    if (!c.sourceHandle || !c.targetHandle) return
+    dispatch([{ type: 'edge.disconnect', args: { edgeId: old.id } }, { type: 'edge.connect', args: { edge: { id: `edge-${crypto.randomUUID()}`, source: { nodeId: c.source, portId: c.sourceHandle }, target: { nodeId: c.target, portId: c.targetHandle } }, replace: true } }], '선 옮기기')
+  }
+  const reconnectEnd = (edge: { id: string }, onHandle: boolean) => {
+    // 빈 곳에 놓았을 때만 뺀다(입력 위에 놓았는데 옮겨지지 않았으면 선은 그대로 — 옮기려던 뜻이 사라지지 않게).
+    if (!reconnected.current && !onHandle) dispatch([{ type: 'edge.disconnect', args: { edgeId: edge.id } }], '연결 끊기(선을 빈 곳에 놓음)')
+    reconnected.current = true
+  }
   const endpoints = (direction: 'in' | 'out') => project.composition.nodeOrder.flatMap(id => project.composition.nodes[id]?.ports.filter(p => p.direction === direction).map(p => <option key={`${id}/${p.id}`} value={`${id}/${p.id}`}>{project.composition.nodes[id]?.label} · {p.label}</option>) ?? [])
   return <section className="structure-view" aria-label="작품 구조"><div ref={container} className="structure-canvas" data-testid="structure-canvas" onPointerCancel={() => { if (store.getSnapshot().gesture) store.cancelGesture() }}>
-    {ready && <ReactFlow<ModuleNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.2} maxZoom={2.5} colorMode="dark" deleteKeyCode={null} onNodesChange={onNodesChange} onConnect={connect} onNodeClick={(_, n) => { setSelectedEdge(null); onSelect(n.id) }} onEdgeClick={(_, e) => setSelectedEdge(e.id)} onPaneClick={() => setSelectedEdge(null)} onInit={(f) => { flow.current = f }}
+    {ready && <ReactFlow<ModuleNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.2} maxZoom={2.5} colorMode="dark" deleteKeyCode={null} onNodesChange={onNodesChange} onConnect={connect} onReconnectStart={() => { reconnected.current = false }} onReconnect={reconnect} onReconnectEnd={(_, e, _type, state) => reconnectEnd(e, !!state.toHandle)} onNodeClick={(_, n) => { setSelectedEdge(null); onSelect(n.id) }} onEdgeClick={(_, e) => setSelectedEdge(e.id)} onPaneClick={() => setSelectedEdge(null)} onInit={(f) => { flow.current = f }}
       onNodeDragStart={(_, n) => { onSelect(n.id); const r = store.beginGesture(`move-${n.id}`, '노드 이동'); if (!r.ok) onError(r.error.message) }}
       onNodeDrag={(_, n) => { const r = store.updateGesture(transaction([{ type: 'node.move', args: { nodeId: n.id, ...n.position } }], '노드 이동')); if (!r.ok) onError(r.error.message) }}
       onNodeDragStop={(_, n) => { const r = store.updateGesture(transaction([{ type: 'node.move', args: { nodeId: n.id, ...n.position } }], '노드 이동')); if (r.ok) store.commitGesture(); else onError(r.error.message) }}
