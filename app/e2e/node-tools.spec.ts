@@ -51,15 +51,15 @@ test('구조 화면: 선을 눌러 고르고 Backspace로 끊으면 실행 취�
   await expect(hit).toHaveAttribute('stroke-width', '32')
   await nodes.first().click() // 노드를 먼저 골라 둔다 — 선 삭제가 이 노드를 같이 지우면 안 됨
   // 실제 마우스로: 화면 안에서 맨 위에 보이는 선의 가운데를 찾아 누른다
-  const spot = await page.evaluate(() => {
-    for (const el of document.querySelectorAll<SVGPathElement>('.react-flow__edge-interaction')) {
+  const spot = await page.evaluate(`(() => {
+    for (const el of document.querySelectorAll('.react-flow__edge-interaction')) {
       const m = el.getPointAtLength(el.getTotalLength() / 2), c = el.getScreenCTM(); if (!c) continue
       const x = m.x * c.a + c.e, y = m.y * c.d + c.f
       if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue
       if (document.elementFromPoint(x, y) === el) return { x, y, id: el.closest('.react-flow__edge')?.getAttribute('data-id') }
     }
     return null
-  })
+  })()`) as { x: number; y: number; id: string } | null
   expect(spot).not.toBeNull()
   await page.mouse.click(spot!.x, spot!.y)
   await expect(page.locator(`.react-flow__edge[data-id="${spot!.id}"]`)).toHaveClass(/selected/)

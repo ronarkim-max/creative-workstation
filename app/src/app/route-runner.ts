@@ -30,6 +30,8 @@ export function useRouteRunner() {
     if (!b?.tdWatch || !b.onTdValues || !b.blenderSet) return
     let watched: { path: string; chan: string }[] = []
     const lastSent = new Map<string, number>()
+    const sentAt = new Map<string, number>() // 마지막으로 보낸 시각(ms)
+    const recentSent = new Map<string, { v: number; t: number }[]>() // 값이 계속 움직일 때를 위해 최근 3초에 보낸 값들
     const smoothed = new Map<string, { value: number; at: number }>() // MAP-02 부드럽게(반올림 전 값)
     const observed = new Map<string, ObservedRange>() // "관찰한 범위로 맞추기"
     const echoes = new Map<string, NoveltyEcho>() // 똑같이 ↔ 새롭게: 이 잇기가 최근 낸 값
@@ -46,7 +48,7 @@ export function useRouteRunner() {
       for (const r of routes) next.set(r.id, live.get(r.id) ?? { input: null, output: null, status: 'waiting', observed: observed.get(r.id)?.get() ?? null })
       for (const id of [...smoothed.keys()]) if (!routes.some((r) => r.id === id && r.on)) smoothed.delete(id) // 지운·끈 잇기만 상태를 버림
       for (const id of [...echoes.keys()]) if (!routes.some((r) => r.id === id && r.on)) echoes.delete(id)
-      lastSent.clear(); publish(next)
+      lastSent.clear(); sentAt.clear(); recentSent.clear(); publish(next)
     }
     sendWatch(true)
     const offRoutes = subscribeLinks(() => sendWatch())
@@ -61,7 +63,9 @@ export function useRouteRunner() {
         const cur = (next ?? live).get(r.id), sent = lastSent.get(r.id)
         if (!cur || sent === undefined) continue
         const v = snap.structure.ops.find((o) => o.path === r.to.path)?.pars.find((p) => p.name === r.to.par)?.value
-        if (typeof v !== 'number' || Math.abs(v - sent) > 1e-4 * Math.max(1, Math.abs(sent))) continue
+        // 구조는 1초에 한 번이라 값이 계속 움직이면 "마지막으로 보낸 값"과는 거의 안 맞는다 → 최근 3초에 보낸 값 중 하나와 맞으면 보임.
+        const t = Date.now(), candidates = [sent, ...(recentSent.get(r.id) ?? []).filter((h) => t - h.t < 3000).map((h) => h.v)]
+        if (typeof v !== 'number' || !candidates.some((c) => Math.abs(v - c) <= 1e-4 * Math.max(1, Math.abs(c)))) continue
         next ??= new Map(live); next.set(r.id, { ...cur, status: 'seen', seenAt: snap.at })
       }
       if (next) publish(next)
@@ -87,8 +91,12 @@ export function useRouteRunner() {
         }
         const prev = next.get(r.id)
         next.set(r.id, { input, output, status: prev?.status ?? 'waiting', observed: seen.get() })
-        if (output === null || lastSent.get(r.id) === output) continue
-        lastSent.set(r.id, output)
+        // 같은 값은 다시 안 보내되, Blender 구조에 아직 안 보였으면(보낸 것 ≠ 적용된 것) 2초마다 다시 보낸다.
+        // 실제 확인(2026-11-06): 값이 변하지 않는 채널은 한 번 보낸 뒤 영영 다시 안 보내서, 첫 값이 못 닿으면 "보내는 중"에서 안 풀렸다.
+        const now2 = Date.now(), unseen = prev?.status !== 'seen'
+        if (output === null || (lastSent.get(r.id) === output && !(unseen && now2 - (sentAt.get(r.id) ?? 0) >= 2000))) continue
+        lastSent.set(r.id, output); sentAt.set(r.id, now2)
+        const hist = (recentSent.get(r.id) ?? []).filter((h) => now2 - h.t < 3000); hist.push({ v: output, t: now2 }); recentSent.set(r.id, hist.slice(-200))
         void b.blenderSet!({ path: r.to.path, par: r.to.par, value: output })
           .then((res) => { const cur = live.get(r.id); if (cur) publish(new Map(live).set(r.id, { ...cur, status: res.status === 'sent' ? 'sending' : 'not-connected' })) })
           .catch(() => { const cur = live.get(r.id); if (cur) publish(new Map(live).set(r.id, { ...cur, status: 'refused' })) })
