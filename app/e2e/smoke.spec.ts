@@ -266,6 +266,19 @@ test('PROJECT-RECOVERY-01: 저장 안 한 변경은 자동 저장돼 다시 켜�
   await expect(page.getByRole('alertdialog', { name: '저장하지 않은 작업 복구' })).toHaveCount(0)
 })
 
+test('real-app 2026-11-07: 처음 화면에서 "이어서 하기"를 누르면 "무엇으로 시작할까요?" 카드가 남지 않는다', async ({ page }) => {
+  page.on('dialog', (d) => { void d.accept() })
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+  const amount = page.getByRole('spinbutton', { name: 'Amount 값' })
+  await amount.fill('0.25'); await amount.press('Enter')
+  await expect.poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem('cw.autosave.v1') ?? 'null') as { dirty: boolean } | null)?.dirty), { timeout: 5000 }).toBe(true)
+  await page.goto('/') // 독립 실행 프로그램처럼 처음 화면부터
+  await page.getByRole('alertdialog', { name: '저장하지 않은 작업 복구' }).getByRole('button', { name: '이어서 하기' }).click()
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await expect(page.getByRole('button', { name: '라이브러리' })).toBeVisible()
+  await expect(page.getByText('무엇으로 시작할까요?')).toHaveCount(0)
+})
+
 test('Q-03 확장: 버전(실험 갈래)도 자동 저장돼 다시 켜고 "이어서 하기"하면 되살아나고, 그 버전의 값도 그대로', async ({ page }) => {
   page.on('dialog', (d) => { void d.accept() })
   await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: 'Mapper', exact: true }).click()
