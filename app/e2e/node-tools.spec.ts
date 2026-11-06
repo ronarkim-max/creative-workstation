@@ -115,7 +115,8 @@ test('EDGE-VCV: 꽂힌 선의 끝을 집어 빈 곳에 놓으면 빠지고(실�
   await page.mouse.move(p.x + 30, p.y + 30, { steps: 5 }); await page.mouse.move(other!.x, other!.y, { steps: 10 }); await page.mouse.up()
   await expect(edge).toHaveCount(0) // 옛 선은 빠지고
   await expect(edges).toHaveCount(e0) // 새 자리에 하나(선 수 그대로)
-  await expect(page.locator('.edge-list')).not.toContainText('edge-sensor-mapper')
+  await expect(page.locator('.edge-list li[data-edge-id="edge-sensor-mapper"]')).toHaveCount(0)
+  await expect(page.locator('.edge-list')).toContainText('Sensor/Noise · Signal → Audio FM (Mock) · Motion') // 사람이 읽는 이름(EDGE-LIST-TEXT)
   await page.getByRole('button', { name: '실행 취소', exact: true }).click()
   await expect(edge).toHaveCount(1) // 한 번에 되돌아옴
   // 3) 종류가 다른 입력(그림)에도 옮겨 꽂을 수 있다(실행 안 되는 구조도 남기고 고칠 수 있게 — 판정이 이유를 말함). 찬 입력이면 교체.
