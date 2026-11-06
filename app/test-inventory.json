@@ -532,6 +532,7 @@
   "unit src/loop/td-structure.test.ts › TD structure (read-only) turns wires and expression references into separate edge kinds, skipping ops that were not sent",
   "unit src/loop/td-structure.test.ts › TD structure (read-only) upstream of the result is the whole real generating chain, through references too",
   "unit src/loop/td-structure.test.ts › TD-PLUG-OVERLAP: 다른 COMP의 OP는 결과 COMP 아래로 같은 TD 자리 값이어도 /cw_plugged 묶음은 /cw_probe 묶음 아래에 놓인다(겹치지 않음), 결과 COMP는 그대로",
+  "unit src/loop/td-structure.test.ts › TIMELINE-HAND: 순간 사이에 사람이 바꿀 수 있는 것이 무엇이 바뀌었나 고정 값·식·연결·단계 더함/뺌만, 식이 정하는 지금 값은 빼고",
   "unit src/loop/td-structure.test.ts › 버전 나무: 복사본 순간과 지금의 값 차이 같은 경로·이름끼리 다른 값, 한쪽에만 있는 값을 센다",
   "unit src/model/commands.test.ts › edge ops a domain-mismatched (blocked) graph still commits",
   "unit src/model/commands.test.ts › edge ops a failing op discards all earlier ops of the transaction",

@@ -832,9 +832,9 @@ test('Blender 실제 화면: 압축 없는 RGBA를 바로 세워 보여 주고, 
     const el = node as unknown as { width: number; height: number; getContext(k: '2d'): { getImageData(x: number, y: number, w: number, h: number): { data: Uint8ClampedArray } } }
     const d = el.getContext('2d').getImageData(el.width >> 1, Math.round(el.height * fy), 1, 1).data; return [d[0]!, d[2]!]
   }, fy)
-  const top = await colorAt(0.4), bottom = await colorAt(0.6)
-  expect(top[0]).toBeGreaterThan(200); expect(top[1]).toBeLessThan(60)       // 위 = 빨강
-  expect(bottom[0]).toBeLessThan(60); expect(bottom[1]).toBeGreaterThan(200) // 아래 = 파랑
+  // 그림이 막 바뀌는 순간을 재면 섞인 값(예: 빨강 71)이 나올 수 있어(전체 검사에서 한 번 봄) 자리 잡을 때까지 다시 잰다
+  await expect.poll(async () => { const [r, b] = await colorAt(0.4); return r > 200 && b < 60 }, { timeout: 3000 }).toBe(true)   // 위 = 빨강
+  await expect.poll(async () => { const [r, b] = await colorAt(0.6); return r < 60 && b > 200 }, { timeout: 3000 }).toBe(true)   // 아래 = 파랑
   // 크기가 맞지 않는 프레임은 그리지 않는다
   await page.evaluate(() => (globalThis as unknown as { __bl: (f: unknown) => void }).__bl({ width: 64, height: 36, rgba: new Uint8Array(10) }))
   // TD도 오면: 고르는 단추가 생기고 기본은 TD가 앞
@@ -1930,6 +1930,9 @@ test('TIMELINE-UP(사용자 2026-11-06): 구조 화면 시간 막대를 확대·
   await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: /TouchDesigner 실제 구조/ }).click()
   const bar = page.getByLabel('TouchDesigner 시간 기록'), zoomBox = bar.getByRole('group', { name: '시간 막대 확대' })
   await expect(bar.locator('.td-tick')).toHaveCount(6)
+  // TIMELINE-HAND: 앱이 하지 않은 변화(TD에서 rotate를 바꿈) 5번이 따로 보이고, 무엇이 바뀌었는지 말한다
+  await expect(bar.locator('.td-mark-hand')).toHaveCount(5)
+  await expect(bar.locator('.td-mark-hand').first()).toHaveAttribute('title', /TouchDesigner에서 바뀜 · turn\.rotate/)
   await expect(zoomBox.getByRole('button', { name: '전체' })).toBeDisabled()
   const slider = bar.getByRole('slider', { name: '기록된 순간' })
   await slider.focus()

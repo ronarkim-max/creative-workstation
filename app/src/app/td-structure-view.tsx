@@ -7,7 +7,7 @@ import { useLinks } from './links-doc.ts'
 import { applyCurve } from '../model/links.ts'
 import { bundles, type Route } from '../loop/routes.ts'
 import type { TdPar } from '../loop/td-structure.ts'
-import { MAX_MOMENTS, structureStores, structureTabRequest, tdGraph, tdThumbStore, tdUpstream, tdVersionsStore, tdViewStore, type StructureSource, type TdOp } from '../loop/td-structure.ts'
+import { MAX_MOMENTS, momentChanges, structureStores, structureTabRequest, tdGraph, tdThumbStore, tdUpstream, tdVersionsStore, tdViewStore, type StructureSource, type TdOp } from '../loop/td-structure.ts'
 
 const SOURCE_TEXT: Record<StructureSource, { name: string; unit: string; refs: string; empty: string }> = {
   td: { name: 'TouchDesigner', unit: 'OP', refs: '식 안의 op() 참조', empty: 'TD에서 설치 스크립트를 실행하면 결과 화면 그림을 만드는 실제 구조가 여기 보여요.' },
@@ -73,6 +73,12 @@ function TimeBar({ source }: { source: StructureSource }) {
     setWin(span >= 0.999 ? null : { a: Math.max(0, a), b: Math.min(1, b) })
   }
   const pan = (by: number) => { if (!win) return; const span = vb - va, a = Math.min(1 - span, Math.max(0, va + by * span)); setWin({ a, b: a + span }) }
+  // TIMELINE-HAND: 앱이 하지 않은 변화(그 프로그램에서 사람이 바꾼 것 등) — 순간 바로 앞 2초 안에 앱 사건이 없으면 표시
+  const hand = moments.slice(1).flatMap((mo, k) => {
+    if (events.some((e) => e.at <= mo.at && e.at >= mo.at - 2000)) return []
+    const what = momentChanges(moments[k]!.structure, mo.structure)
+    return what.length ? [{ at: mo.at, what }] : []
+  })
   const ago = Math.max(0, Math.round((snap.at - m.at) / 1000))
   const canView = source === 'td' && !!window.creativeConnections?.tdView
   const pickAt = (clientX: number, el: HTMLElement) => {
@@ -104,6 +110,7 @@ function TimeBar({ source }: { source: StructureSource }) {
       <span className="td-track-line" />
       {moments.filter((mo) => inView(mo.at)).map((mo) => <span key={mo.at} className="td-tick" style={{ left: x(mo.at) }} />)}
       {versions.filter((v) => inView(v.momentAt)).map((v) => <span key={`v-${v.id}`} className="td-mark td-mark-version" title={`${new Date(v.momentAt).toLocaleTimeString()} 복사본`} style={{ left: x(v.momentAt), borderColor: EVENT_KIND.branch.color }} />)}
+      {hand.filter((h) => inView(h.at)).map((h) => <span key={`h-${h.at}`} className="td-mark td-mark-hand" title={`${new Date(h.at).toLocaleTimeString()} ${SOURCE_TEXT[source].name}에서 바뀜 · ${h.what.slice(0, 4).join(' · ')}${h.what.length > 4 ? ` 외 ${h.what.length - 4}` : ''}`} style={{ left: x(h.at) }} />)}
       {events.filter((e) => inView(e.at)).map((e, k) => <span key={`e-${k}-${e.at}`} className="td-mark" title={`${new Date(e.at).toLocaleTimeString()} ${EVENT_KIND[e.kind].name} · ${e.label}`} style={{ left: x(e.at), background: EVENT_KIND[e.kind].color }} />)}
       {inView(m.at) && <span className="td-now" style={{ left: x(m.at) }} />}
     </div>
@@ -118,6 +125,7 @@ function TimeBar({ source }: { source: StructureSource }) {
     <div className="td-time-legend" aria-hidden="true">
       <span>{new Date(t0 + va * (t1 - t0)).toLocaleTimeString()}</span>
       {(['set', 'plug', 'branch'] as const).map((k) => <span key={k}><i style={{ background: EVENT_KIND[k].color }} />{EVENT_KIND[k].name}</span>)}
+      <span><i className="td-mark-hand-key" />{SOURCE_TEXT[source].name}에서 바뀜</span>
       <span>{new Date(t0 + vb * (t1 - t0)).toLocaleTimeString()}</span>
     </div>
     {versions.length > 0 && <ul className="td-versions" aria-label={source === 'td' ? 'TD 복사본' : 'Blender 복사본'}>

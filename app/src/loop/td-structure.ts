@@ -173,6 +173,29 @@ export function structureValueDiff(a: TdStructure, b: TdStructure): number {
   return n
 }
 
+/**
+ * TIMELINE-HAND(2026-11-07): 앞 순간 → 이 순간에 사람이 바꿀 수 있는 것 중 무엇이 바뀌었나(고정 값·식·연결·단계 더함/뺌).
+ * 식이 정하는 지금 값은 넣지 않는다(shapeKey와 같은 기준). 시간 막대에서 앱이 하지 않은 변화(TD·Blender에서 바뀜)를 보여 주는 데 쓴다.
+ */
+export function momentChanges(prev: TdStructure, next: TdStructure): string[] {
+  const out: string[] = []
+  const a = new Map(prev.ops.map((o) => [o.path, o])), b = new Map(next.ops.map((o) => [o.path, o]))
+  for (const [path, o] of b) {
+    const old = a.get(path)
+    if (!old) { out.push(`${o.name} 더함`); continue }
+    if (old.inputs.join() !== o.inputs.join() || old.refs.join() !== o.refs.join()) out.push(`${o.name} 연결`)
+    const pa = new Map(old.pars.map((p) => [p.name, p]))
+    for (const p of o.pars) {
+      const q = pa.get(p.name)
+      if (!q) { out.push(`${o.name}.${p.name}`); continue }
+      if (q.mode !== p.mode || (p.mode === 'constant' ? !Object.is(q.value, p.value) : (q.expr ?? '') !== (p.expr ?? ''))) out.push(`${o.name}.${p.name}${p.mode === 'constant' ? '' : ' 식'}`)
+    }
+    for (const q of old.pars) if (!o.pars.some((p) => p.name === q.name)) out.push(`${o.name}.${q.name}`)
+  }
+  for (const [path, o] of a) if (!b.has(path)) out.push(`${o.name} 뺌`)
+  return out
+}
+
 /** EXT-ADOPT-Q(사용자 승인 2026-11-05: 값만): 복사본을 만든 순간 → 지금 원래로 가져올 수 있는 값. */
 export interface AdoptItem { path: string; opName: string; par: string; label: string; now: number | boolean; moment: number | boolean }
 /**

@@ -101,3 +101,15 @@ describe('TD-PLUG-OVERLAP: 다른 COMP의 OP는 결과 COMP 아래로', () => {
     expect(tdGraph(s).nodes.find((n) => n.id === '/cw_plugged/p1/look')!.y).toBeCloseTo(0) // 끄면 예전 그대로
   })
 })
+
+describe('TIMELINE-HAND: 순간 사이에 사람이 바꿀 수 있는 것이 무엇이 바뀌었나', () => {
+  it('고정 값·식·연결·단계 더함/뺌만, 식이 정하는 지금 값은 빼고', async () => {
+    const { momentChanges } = await import('./td-structure.ts')
+    const o = (name: string, pars: TdStructure['ops'][number]['pars'], inputs: string[] = []) => ({ path: `/p/${name}`, name, type: 'x', family: 'TOP', x: 0, y: 0, inputs, refs: [], pars })
+    const a: TdStructure = { v: 1, root: '/p/out', ops: [o('out', [], ['/p/look']), o('look', [{ name: 'period', label: 'P', value: 1, mode: 'constant' }, { name: 'tx', label: 'T', value: 5, mode: 'expression', expr: 'absTime.seconds' }]), o('gone', [])] }
+    const same: TdStructure = { ...a, ops: a.ops.map((x) => x.name === 'look' ? { ...x, pars: [x.pars[0]!, { ...x.pars[1]!, value: 99 }] } : x) }
+    expect(momentChanges(a, same)).toEqual([])
+    const b: TdStructure = { v: 1, root: '/p/out', ops: [o('out', [], ['/p/new']), o('look', [{ name: 'period', label: 'P', value: 2, mode: 'constant' }, { name: 'tx', label: 'T', value: 5, mode: 'expression', expr: 'absTime.seconds * 2' }]), o('new', [])] }
+    expect(momentChanges(a, b)).toEqual(['out 연결', 'look.period', 'look.tx 식', 'new 더함', 'gone 뺌'])
+  })
+})
