@@ -31,12 +31,13 @@
 | 007 | [구조 변형 자체를 연주·작곡](DOMINO_007_TRANSFORMATION_AS_INSTRUMENT_20261106.md) | [007 요약](summaries/DOMINO_007_SUMMARY.md) | 변형 사건의 시간/순서/조건을 다루려면 서로 다른 창작 시간축의 의미를 정확히 연결해야 함 | PROVISIONAL-AI-DESIGN |
 | 008 | [여러 창작 시간의 자율적 의미 연결](DOMINO_008_CREATIVE_TEMPORAL_MULTIPLICITY_20261106.md) | [008 요약](summaries/DOMINO_008_SUMMARY.md) | 서로 다른 시간/분기를 참조할 수 있게 되면 그 현상·규칙을 새로운 작품 시간 관계로 엮을 수 있음 | PROVISIONAL-AI-DESIGN |
 | 009 | [여러 분기·시간의 생성 원리 엮기](DOMINO_009_TEMPORAL_BRANCH_WEAVING_20261106.md) | [009 요약](summaries/DOMINO_009_SUMMARY.md) | 원리를 다른 분기로 이식해 변형했다면 그 현상의 정체성과 연속성을 다시 생각해야 함 | PROVISIONAL-AI-DESIGN |
+| 010 | [현상의 정체성·연속성](DOMINO_010_PHENOMENON_IDENTITY_CONTINUITY_20261106.md) | [010 요약](summaries/DOMINO_010_SUMMARY.md) | 서로 다른 현상의 보존·차이를 구별할 수 있다면 차이 자체를 새 창작 재료로 쓸 수 있음 | PROVISIONAL-AI-DESIGN |
 
 ### 다음 설계 프런티어
 
-**010 — Phenomenon Identity & Continuity.** DOMINO-009에서 분기 A의 현상/생성 규칙이 C로 이식되어 전혀 다른 출력이 생겼을 때, 사용자는 그것을 '여전히 같은 그 현상'이라고 부를 수 있는가? 출력 유사성, 실제 생성 관계/상태, source 계보, 인간의 예술적 해석을 서로 구별해야 한다. 기술적 근거/인과/상태는 정확히 보존하면서 사용자만의 의미·정체성 정의와 직접 편집의 자유를 열어둔다. 새 거대 온톨로지 엔진이 아니라 기존 Capture/Fragment/Closure/Branch/Lineage/Trace로 해결 가능한지 우선 검증. AI 높은 자율성·기본 단순성·선택적 깊이를 유지하고 **매 답변·문서 말미 쉬운 설명을 추가한다**.
+**011 — Phenomenon Contrast & Difference Composition.** DOMINO-010으로 결과·원리·계보·사용자 의미의 차이를 구분하게 됐다면, 다음에는 A와 B의 ‘차이’(신호·구조·상태·조건·예술적 긴장)를 직접 생성 관계/연주 과정으로 만들어보자. 이미 존재하는 diff/morph/comping 기술과 실제 발생 원리의 교차를 구분. 창작자는 간단히 두 현상을 선택하고 ‘차이를 소리로’, ‘여기서만 관계를 반대로’라고 지시, AI는 타입·원리·증거를 확인하며 필요할 때만 깊은 직접 편집 제공.
 
-다음 문제는 009의 설계 결과에서 파생되었으며, 고정된 장기 목록을 순서대로 채우지 말고 새로운 사용자 창작 행위를 중심으로 확장하라.
+다음 문제는 010의 설계 결과에서 파생되었으며, 고정된 장기 목록을 순서대로 채우지 말고 새로운 사용자 창작 행위를 중심으로 확장하라.
 
 ## 최상위 근거(새 설계 전 확인)
 
