@@ -174,6 +174,11 @@ def rgba_bytes(buf, pixels):
     return bytes(min(255, max(0, int(v * 255.0 + 0.5))) for v in values)
 
 
+def is_black(rgba):
+    '''True when every pixel's colour is 0 (alpha ignored).'''
+    return not any(rgba[0::4]) and not any(rgba[1::4]) and not any(rgba[2::4])
+
+
 SAFE_SEGMENT = re.compile(r'[^\w.-]')
 RNA_SIMPLE = {'INT', 'FLOAT', 'BOOLEAN', 'ENUM', 'STRING'}
 
@@ -567,6 +572,9 @@ class PictureSender:
         self.last_nudge = 0.0
         self.timer_failed = False
         self.next_timer_try = 0.0
+        self.timer_offscreen = None
+        self.timer_size = (0, 0)
+        self.timer_black = 0
 
     def install(self):
         self.handle = bpy.types.SpaceView3D.draw_handler_add(self.draw, (), 'WINDOW', 'POST_PIXEL')
@@ -588,6 +596,7 @@ class PictureSender:
         if self.offscreen is not None:
             self.offscreen.free()
             self.offscreen = None
+        self.free_timer_offscreen()
 
     def ready(self, now):
         '''True when connected and nothing is still waiting to go out.'''
@@ -645,14 +654,15 @@ class PictureSender:
             self.drop()
             print('CW bridge: picture switched off in this Blender: ' + repr(error)[:300], flush=True)
 
-    def draw_view(self, context, region, view):
+    def draw_view(self, context, region, view, offscreen=None):
         '''Blender changed draw_view3d's signature between versions (found in a real Blender, 2026-11-06:
         "takes exactly 6 positional arguments (7 given)"). Older builds take do_color_management as the 7th
         argument; newer ones take only the first six. Try each form once, then keep the one that works.'''
+        target = offscreen if offscreen is not None else self.offscreen
         args = (context.scene, context.view_layer, context.space_data, region, view.view_matrix, view.window_matrix)
-        forms = [lambda: self.offscreen.draw_view3d(*args, True),
-                 lambda: self.offscreen.draw_view3d(*args, do_color_management=True),
-                 lambda: self.offscreen.draw_view3d(*args)]
+        forms = [lambda: target.draw_view3d(*args, True),
+                 lambda: target.draw_view3d(*args, do_color_management=True),
+                 lambda: target.draw_view3d(*args)]
         start = getattr(self, 'draw_form', None)
         for index in ([start] if start is not None else range(len(forms))):
             try:
@@ -683,14 +693,18 @@ class PictureSender:
                     if region is None or getattr(space, 'region_3d', None) is None:
                         continue
                     with bpy.context.temp_override(window=window, area=area, region=region, space_data=space):
-                        self.capture()
+                        self.capture(timer=True)
                     return
         except Exception as error:  # noqa: BLE001 - must never break Blender's timer
             self.timer_failed = True
             self.drop()
             print('CW bridge: drawing from the timer switched off in this Blender: ' + repr(error)[:300], flush=True)
 
-    def capture(self):
+    def capture(self, timer=False):
+        '''timer=True: drawn from the timer (covered window). It gets its OWN offscreen: in a real Blender 5.2
+        (2026-11-07) an offscreen first used from the timer gave black pictures for good, also to the normal draw
+        handler, until it was freed. A timer picture that is black is never sent; three in a row switch the timer
+        path off (reported once) and the normal path keeps working.'''
         now = time.monotonic()
         if now - self.last < 1.0 / PICTURE_FPS:
             return  # also keeps only the first 3D view per frame
@@ -703,14 +717,34 @@ class PictureSender:
         import gpu
         width = PICTURE_WIDTH
         height = max(16, min(1280, round(width * region.height / region.width)))
-        if self.size != (width, height):
-            if self.offscreen is not None:
-                self.offscreen.free()
-            self.offscreen = gpu.types.GPUOffScreen(width, height)
-            self.size = (width, height)
+        key = 'timer_offscreen' if timer else 'offscreen'
+        size_key = 'timer_size' if timer else 'size'
+        if getattr(self, size_key) != (width, height) or getattr(self, key) is None:
+            if getattr(self, key) is not None:
+                getattr(self, key).free()
+            setattr(self, key, gpu.types.GPUOffScreen(width, height))
+            setattr(self, size_key, (width, height))
+        offscreen = getattr(self, key)
         self.last = now
-        self.draw_view(context, region, view)
-        self.send_frame(width, height, rgba_bytes(self.offscreen.texture_color.read(), width * height))
+        self.draw_view(context, region, view, offscreen)
+        rgba = rgba_bytes(offscreen.texture_color.read(), width * height)
+        if timer and is_black(rgba):
+            self.timer_black += 1
+            if self.timer_black >= 3:
+                self.timer_failed = True
+                self.free_timer_offscreen()
+                print('CW bridge: drawing from the timer gives an empty picture in this Blender; while the Blender '
+                      'window is covered the picture pauses (it comes back when the window is shown).', flush=True)
+            return
+        if timer:
+            self.timer_black = 0
+        self.send_frame(width, height, rgba)
+
+    def free_timer_offscreen(self):
+        if self.timer_offscreen is not None:
+            self.timer_offscreen.free()
+            self.timer_offscreen = None
+            self.timer_size = (0, 0)
 
     def send_structure(self, now):
         '''Once a second, when changed: the scene snapshot on the same connection ('CWS1' + length + JSON).'''

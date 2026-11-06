@@ -238,7 +238,7 @@ class Picture(Base):
         sender2, _ = self._hidden_window_sender()
         self.scene.draw_form = 'nothing-matches'
         sender2.timer_failed = False
-        sender2.capture = lambda: (_ for _ in ()).throw(TypeError('boom'))
+        sender2.capture = lambda **k: (_ for _ in ()).throw(TypeError('boom'))
         with contextlib.redirect_stdout(out):
             sender2.capture_from_timer(500.0)
             sender2.capture_from_timer(502.0)
@@ -271,6 +271,38 @@ class Picture(Base):
         self.assertEqual(rest[:4], b'CWS1', '구조가 그림이 다 나가기를 기다리지 않고 바로 뒤에 줄 섬')
         size = struct.unpack('>I', rest[4:8])[0]
         self.assertEqual(json.loads(rest[8:8 + size])['root'], self.root)
+
+    def test_timer_path_has_its_own_offscreen(self):
+        """real-app 2026-11-07: 타이머에서 처음 쓴 offscreen은 그 뒤 정상 그리기에서도 계속 까맸다 → 따로 쓴다."""
+        sender, _ = self._hidden_window_sender()
+        sender.capture_from_timer(100.0)
+        self.assertIsNotNone(sender.timer_offscreen)
+        self.assertIsNone(sender.offscreen, '정상 그리기의 offscreen은 타이머가 건드리지 않음')
+        sender.pending, sender.last = b'', 0.0
+        sender.draw()
+        self.assertIsNotNone(sender.offscreen)
+        self.assertIsNot(sender.offscreen, sender.timer_offscreen)
+
+    def test_black_timer_pictures_are_not_sent_and_switch_the_timer_path_off(self):
+        import contextlib
+        import io
+        sender, app = self._hidden_window_sender()
+        app.setblocking(False)
+        self.scene.black = True
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            for i in range(5):
+                sender.last = 0.0
+                sender.capture_from_timer(100.0 + i)
+        self.assertTrue(sender.timer_failed)
+        self.assertEqual(out.getvalue().count('drawing from the timer gives an empty picture'), 1)
+        with self.assertRaises(BlockingIOError):
+            app.recv(4)  # 까만 장은 하나도 안 나감
+        self.scene.black = False
+        sender.last = 0.0
+        sender.draw()  # 정상 그리기는 그대로
+        app.settimeout(1)
+        self.assertEqual(app.recv(4), b'CWR1')
 
 
 class Tick(Base):
