@@ -63,7 +63,7 @@ const ENTRIES: Readonly<Record<ManualId, Readonly<ManualEntry>>> = Object.freeze
   nodes: Object.freeze({
     id: 'nodes',
     title: '노드 편집',
-    body: '노드 추가, 복제, 삭제, 연결 편집으로 문서의 노드 구조를 바꿉니다. 복제는 선택한 노드를 복사하지만 연결은 복사하지 않습니다. 노드 구조는 문서 데이터이며 실제 엔진 런타임을 만들거나 실행하지 않습니다.',
+    body: '노드 추가, 복제, 삭제, 연결 편집으로 문서의 노드 구조를 바꿉니다. 복제는 선택한 노드를 복사하지만 연결은 복사하지 않습니다. 결과의 소리 입력에 이어진 FM 소리 노드와 그 조절 연결(바람·Mapper·Delay)은 실제 소리 계산에 그대로 쓰이고, 나머지(입자 등)는 Mock 미리보기입니다. 어느 노드가 실제로 쓰이는지는 구조 화면의 "결과에 반영 안 됨" 표시와 Inspector에서 봅니다.',
   }),
   ai: Object.freeze({
     id: 'ai',
