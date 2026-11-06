@@ -3,11 +3,14 @@
  *
  * - 랜덤은 값만이 아니라 구조(변환 단계 수, 지연, 어떤 매체를 쓰는지)도 바꾼다. 취향으로 거르지 않는다.
  * - "추천"은 지금 규칙 기반이며 실제 AI가 아니다(UI에 표시). 사용자 기준: 취향 무관 · 지금 환경 · 라이브러리 조각 조합.
- * - 만든 작품은 항상 구조 검사를 통과한다. MOCK 결과 화면은 기본 ID(node-mapper 등)의 값만 그린다.
+ * - 만든 작품은 항상 문서 검사(validateProject)를 통과한다. 실행 판정은 대부분 "실행 가능"이지만, 자라난 그물은 가끔
+ *   Delay 없는 고리(안 도는 연결)를 **그대로 남긴다**(RANDOM-BROKEN-Q 사용자 승인 2026-11-06) — 그 연결만 계산하지 않고 이름에 표시.
+ * - MOCK 결과 화면은 기본 ID(node-mapper 등)의 값만 그린다.
  */
 import { createSeedProject } from '../model/seed.ts'
 import type { Edge, GraphNode, Project } from '../model/types.ts'
 import { seededRandom } from './signal.ts'
+import { analyzeExecution } from '../model/execution.ts'
 
 export type Part = 'input' | 'transform' | 'particles' | 'sound'
 export const PARTS: readonly { id: Part; label: string }[] = [
@@ -162,6 +165,16 @@ function growNetwork(project: Project, r: () => number, tag: string): void {
   makeMulti(n['node-audio-fm'], 'mod')
   const leaves = [...made, ...outputs.filter((id) => id.includes('-g-src-'))].filter((id) => !used.has(id))
   leaves.forEach((id, k) => addEdge(project, `edge-${tag}-g-out-${k}`, id, 'node-audio-fm', 'mod'))
+  // RANDOM-BROKEN-Q(사용자 승인 2026-11-06): 가끔 Delay 없는 고리를 그대로 남긴다 — 실행 불가 후보도 보존(취향으로 거르지 않음).
+  // 맨 마지막 난수라 같은 seed의 나머지 구조는 전과 같다. 그 연결만 계산하지 않음(control-graph), 구조 화면에 이유·"Delay 넣어 풀기".
+  if (mappers.length >= 1 && r() < 0.2) {
+    // 진짜 고리만: to에서 Delay를 거치지 않고(Mapper끼리만) 닿는 노드 중 가장 뒤의 것 → to (자기 자신일 수도 있음)
+    const to = mappers[0]!, reach = [to]
+    for (let i = 0; i < reach.length; i++) for (const eid of c.edgeOrder) { const e = c.edges[eid]; if (e && e.source.nodeId === reach[i] && n[e.target.nodeId]?.kind === 'mapper' && made.includes(e.target.nodeId) && !reach.includes(e.target.nodeId)) reach.push(e.target.nodeId) }
+    const from = reach[reach.length - 1]!
+    makeMulti(n[to], 'in') // 원래 입력은 그대로 두고 고리를 더함(교체하지 않음)
+    addEdge(project, `edge-${tag}-g-loop`, from, to, 'in')
+  }
 }
 
 /**
@@ -182,6 +195,9 @@ export function randomProject(seed: number, base: Project | null = null, parts: 
   const shape = all ? randomTopology(project, seed, tag) : 'chain'
   project.id = `random-${tag}`
   project.name = shape === 'chain' ? `랜덤 생성 #${tag}` : `랜덤 생성 #${tag} · ${TOPOLOGY_LABEL[shape]}`
+  const report = analyzeExecution(project.composition)
+  const stuck = report.ok ? report.edges.filter((e) => e.status === 'blocked').length : 0
+  if (stuck) project.name += ` · 안 도는 고리 ${stuck}` // 숨기지 않음 — 구조 화면에 이유와 풀기
   return project
 }
 

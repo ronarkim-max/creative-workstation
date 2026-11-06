@@ -3,19 +3,59 @@ import { validateProject } from '../model/validate.ts'
 import { analyzeExecution } from '../model/execution.ts'
 import { parseProject, serializeProject } from '../model/session.ts'
 import { createSeedProject } from '../model/seed.ts'
+import { executeTransaction } from '../model/commands.ts'
+import { delayFixOps } from '../model/fixes.ts'
 import { TOPOLOGY_LABEL, randomProject, recommend, topologyOf } from './start.ts'
 
+/** 연결로는 소리 조절(FM mod)까지 이어져 있지만, 실행 판정이 막은 연결(남긴 Delay 없는 고리)을 빼면 닿지 않는 노드 */
+function cutByLoop(p: ReturnType<typeof randomProject>): Set<string> {
+  const r = analyzeExecution(p.composition)
+  const blocked = new Set(r.ok ? r.edges.filter((e) => e.status === 'blocked').map((e) => e.edgeId) : [])
+  const up = (skip: ReadonlySet<string>) => {
+    const seen = new Set<string>(), queue = ['node-audio-fm']
+    for (let i = 0; i < queue.length; i++) for (const id of p.composition.edgeOrder) {
+      const e = p.composition.edges[id]!
+      if (skip.has(id) || e.target.nodeId !== queue[i] || (queue[i] === 'node-audio-fm' && e.target.portId !== 'mod') || seen.has(e.source.nodeId)) continue
+      seen.add(e.source.nodeId); queue.push(e.source.nodeId)
+    }
+    return seen
+  }
+  const all = up(new Set()), open = up(blocked)
+  return new Set([...all].filter((id) => !open.has(id)))
+}
+
 describe('start: random structure', () => {
-  it('always produces a valid, executable, file-safe work across many seeds', () => {
+  it('always produces a valid, file-safe work across many seeds; runs except the kept Delay-less loops (RANDOM-BROKEN-Q)', async () => {
+    const { controlAt } = await import('./control-graph.ts')
     const shapes = new Set<string>()
+    let kept = 0
     for (let seed = 1; seed <= 300; seed++) {
       const p = randomProject(seed)
       expect(validateProject(p)).toEqual([])
-      expect(analyzeExecution(p.composition)).toMatchObject({ ok: true, executable: true })
       expect(parseProject(serializeProject(p)).ok).toBe(true)
       shapes.add(p.composition.nodeOrder.map((id) => p.composition.nodes[id]!.kind).join('>'))
+      const r = analyzeExecution(p.composition)
+      expect(r.ok).toBe(true)
+      if (!r.ok) continue
+      const blocked = r.edges.filter((e) => e.status === 'blocked')
+      // 막힌 것은 남긴 고리(와 그 고리가 지나는 연결)뿐, 이유는 0-지연 순환뿐, 이름에 숨기지 않음
+      for (const e of blocked) expect(e.reasons, p.name).toEqual(['zero-delay-cycle'])
+      expect(p.name.includes(`안 도는 고리 ${blocked.length}`), p.name).toBe(blocked.length > 0)
+      if (!blocked.length) continue
+      kept++
+      const loop = p.composition.edgeOrder.find((x) => /-g-loop$/.test(x))!
+      expect(blocked.map((e) => e.edgeId), p.name).toContain(loop)
+      // 소리는 고리를 지어내지 않음: 막힌 연결을 모두 뺀 것과 같은 값
+      const q = structuredClone(p), gone = new Set(blocked.map((e) => e.edgeId)); q.composition.edgeOrder = q.composition.edgeOrder.filter((x) => !gone.has(x)); for (const id of gone) delete q.composition.edges[id]
+      for (const t of [1, 3]) expect(controlAt(p, 'node-audio-fm', 'mod', t)).toBe(controlAt(q, 'node-audio-fm', 'mod', t))
+      // 고리 연결에 Delay 하나("Delay 넣어 풀기")면 전부 풀림
+      const ops = delayFixOps(p, loop, 'node-fix')!
+      const fixed = executeTransaction({ document: p, revision: 0 }, { id: 't', label: 'fix', origin: 'user', ops })
+      expect(fixed.ok && analyzeExecution(fixed.state.document.composition)).toMatchObject({ ok: true, executable: true })
     }
     expect(shapes.size).toBeGreaterThan(4) // 값만이 아니라 구조도 달라진다
+    expect(kept, '가끔(전체의 몇 %)').toBeGreaterThan(2)
+    expect(kept).toBeLessThan(30)
   })
   it('is deterministic per seed and differs between seeds', () => {
     expect(serializeProject(randomProject(5))).toBe(serializeProject(randomProject(5)))
@@ -62,7 +102,10 @@ describe('Q-12 구조 모양이 다른 랜덤(취향으로 거르지 않음)', (
       expect(TOPOLOGY_LABEL[topologyOf(p)]).toBe(shape)
       const added = p.composition.nodeOrder.filter((id) => /-(sound-map|wind-2|echo)$|-g-/.test(id))
       const ex = new Map(plan(p).nodes.map((n) => [n.id, n.executors]))
-      for (const id of added) expect(ex.get(id), `${seed} ${id}`).toContain('web-audio')
+      for (const id of added) {
+        if (cutByLoop(p).has(id)) continue // RANDOM-BROKEN-Q: 남긴 고리가 막은 연결에 닿은 노드는 계산되지 않음(장식이 아니라 막힘 — 구조 화면에 이유)
+        expect(ex.get(id), `${seed} ${id}`).toContain('web-audio')
+      }
       if (p.composition.nodes['node-audio-fm']) expect(Number.isFinite(controlAt(p, 'node-audio-fm', 'mod', 3))).toBe(true)
     }
     expect([...seen.keys()].sort()).toEqual(['갈라진 조절', '두 바람 더하기', '되먹임', '이어진 줄', '자라난 그물'].sort())
@@ -97,6 +140,7 @@ describe('Q-12 구조 모양이 다른 랜덤(취향으로 거르지 않음)', (
       const at = (q: typeof p) => [1, 2.5, 4].map((t) => controlAt(q, 'node-audio-fm', 'mod', t))
       const base = at(p)
       for (const id of p.composition.nodeOrder.filter((x) => x.includes('-g-'))) {
+        if (!upstream.has(id) && cutByLoop(p).has(id)) continue // 남긴 고리에 막힘(장식 아님)
         expect(upstream.has(id), `${p.name} ${id}는 소리 조절 계산에 들어가야(장식 노드 없음)`).toBe(true)
         const q = structuredClone(p)
         q.composition.edgeOrder = q.composition.edgeOrder.filter((e) => { const x = q.composition.edges[e]!; return x.source.nodeId !== id && x.target.nodeId !== id })

@@ -229,7 +229,9 @@ function WorkspaceApp() {
   const [dropping, setDropping] = useState(false)
   const [startOpen, setStartOpen] = useState(!startExample)
   const [candidate, setCandidate] = useState<{ title: string; why: string } | null>(null)
-  const newSeed = () => Math.floor(Math.random() * 1e9)
+  // ?seed=N: 처음 한 번의 "구조부터 랜덤"·추천이 이 seed로(같은 랜덤 구조를 다시 보기·시험용). 그 뒤는 무작위
+  const urlSeed = useRef<number | null>((() => { try { const v = Number(new URLSearchParams(window.location.search).get('seed')); return Number.isInteger(v) && v > 0 ? v : null } catch { return null } })())
+  const newSeed = () => { const s = urlSeed.current; if (s !== null) { urlSeed.current = null; return s } return Math.floor(Math.random() * 1e9) }
   /** 시작 카드에서 만든 작품으로 바꾼다. 결과는 바로 새 구조로 흐른다. */
   const replaceWork = (project: Parameters<typeof createDocumentStore>[0]) => {
     if (store.getSnapshot().gesture) { setError('조절을 끝낸 뒤 바꿔 주세요.'); return null }
@@ -240,7 +242,7 @@ function WorkspaceApp() {
   }
   const startRandom = () => safety.guard('랜덤으로 새로 시작', () => {
     const made = randomProject(newSeed()), shape = topologyOf(made)
-    if (replaceWork(made)) setCandidate({ title: '구조부터 랜덤 생성', why: `변환 단계·지연·쓰는 매체까지 무작위로 바꿨어요(구조 모양: ${TOPOLOGY_LABEL[shape]}${shape === 'chain' ? '' : ' — 실제 소리가 이 연결대로'}). 취향으로 거르지 않아요.` })
+    if (replaceWork(made)) setCandidate({ title: '구조부터 랜덤 생성', why: `변환 단계·지연·쓰는 매체까지 무작위로 바꿨어요(구조 모양: ${TOPOLOGY_LABEL[shape]}${shape === 'chain' ? '' : ' — 실제 소리가 이 연결대로'}). 취향으로 거르지 않아요.${made.name.includes('안 도는 고리') ? ' Delay 없는 고리도 지우지 않고 그대로 두었어요 — 그 연결만 계산하지 않아요(구조 화면에 이유와 "Delay 넣어 풀기").' : ''}` })
   })
   const startRecommend = () => safety.guard('추천으로 새로 시작', () => {
     const rec = recommend(newSeed(), undefined, library.state.items.map(i => i.id))
