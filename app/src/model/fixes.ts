@@ -18,6 +18,8 @@ export const BLOCK_REASON_TEXT: Record<BlockReason, string> = {
   'delay-unit-mismatch': 'Delay 단위가 이어진 종류와 다름',
   'combine-policy-required': '한 입력에 여럿이 이어졌는데 섞는 방법이 정해지지 않음',
   'combine-policy-incompatible': '섞는 방법이 이 종류에 맞지 않음',
+  'unit-mismatch': '물리 단위의 차원이 다름(예: Hz → m) — 사이에 Mapping(범위·곡선)을 넣어 뜻을 정해 주세요',
+  'shape-mismatch': '값의 형태가 다름(예: 숫자 하나 → 색) — 사이에 변환을 넣어 주세요',
 }
 
 /**

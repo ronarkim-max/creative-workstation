@@ -18,6 +18,7 @@ import type {
   PortId,
 } from './types.ts'
 import { validateStructure, type ValidationIssue } from './validate.ts'
+import { unitRelation } from './units.ts'
 
 /** 모든 판정 결과에 붙는 라벨: 실제 엔진 실행이 아니라 선언 기반 구조 판정임을 밝힌다. */
 export const EXECUTION_LABEL = '구조 판정(Mock)'
@@ -30,6 +31,10 @@ export type BlockReason =
   | 'delay-unit-mismatch'
   | 'combine-policy-required'
   | 'combine-policy-incompatible'
+  /** CW-300 TYPE-01: 두 포트의 물리 단위 차원이 다름(예: Hz → m) — Mapping이 필요 */
+  | 'unit-mismatch'
+  /** CW-300 TYPE-01: 두 포트의 값 형태가 다름(예: scalar → color) */
+  | 'shape-mismatch'
 
 /** 보고 순서를 고정해 결과를 결정적으로 만든다. */
 const REASON_ORDER: readonly BlockReason[] = [
@@ -39,6 +44,8 @@ const REASON_ORDER: readonly BlockReason[] = [
   'delay-unit-mismatch',
   'combine-policy-required',
   'combine-policy-incompatible',
+  'unit-mismatch',
+  'shape-mismatch',
 ]
 
 const inOrder = (found: ReadonlySet<BlockReason>): BlockReason[] => REASON_ORDER.filter((r) => found.has(r))
@@ -333,6 +340,8 @@ function edgeReasons(
   // 같은 SCC = 목표에서 출발점으로 돌아오는 즉시 경로가 있음 = 이 엣지가 0-지연 루프 위에 있음
   if (component[link.source.index] === component[link.target.index]) found.add('zero-delay-cycle')
   if (link.source.port.domain !== link.target.port.domain) found.add('domain-mismatch')
+  if (unitRelation(link.source.port.unit, link.target.port.unit).kind === 'mismatch') found.add('unit-mismatch')
+  if (link.source.port.shape !== undefined && link.target.port.shape !== undefined && link.source.port.shape !== link.target.port.shape) found.add('shape-mismatch')
   for (const reason of delayIssues.get(link.sourceNode) ?? []) found.add(reason)
   for (const reason of delayIssues.get(link.targetNode) ?? []) found.add(reason)
   const { domain, combine } = link.target.port

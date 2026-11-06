@@ -13,6 +13,7 @@ import type { GraphNode, Project } from '../model/types.ts'
 import { linksOf } from '../model/links.ts'
 import { isFmNode, MAX_VOICES } from './fm.ts'
 import { traceControl } from './control-graph.ts'
+import { replayOf, type Replay } from '../model/replay.ts'
 
 export type Executor = 'result' | 'web-audio' | 'mock-visual' | 'td' | 'blender' | 'relay'
 /** 'graph' = 작품 연결 · 'app-relay' = 앱이 값을 받아 보냄(잇기) · 'td-input' = Blender 화면이 TD 안 우리 단계로 */
@@ -27,6 +28,8 @@ export interface PlanNode {
   origin: 'graph' | 'external'
   /** 실행자마다 그렇게 정한 이유(사람이 읽는 말), executors와 같은 순서 */
   why: string[]
+  /** CW-300: 다시 돌리기 보증 — effect 선언에서 계산(model/replay.ts). 외부 끝 노드는 없음. */
+  replay?: Replay
 }
 export interface PlanEdge { from: string; to: string; kind: PlanEdgeKind; on: boolean; ref: string }
 export interface Plan { nodes: PlanNode[]; edges: PlanEdge[] }
@@ -82,7 +85,7 @@ export function plan(project: Project): Plan {
 
   const out: PlanNode[] = nodeOrder.filter((id) => nodes[id]).map((id) => {
     const x = exec.get(id) ?? { executors: [], why: [overVoice.has(id) ? `목소리 상한 ${MAX_VOICES}개를 넘어 소리 안 냄(결과에 아직 반영 안 됨)` : cannot.get(id) ?? '결과가 이 노드를 읽지 않음(결과에 아직 반영 안 됨)'] }
-    return { id, label: nodes[id]!.label, origin: 'graph' as const, ...x }
+    return { id, label: nodes[id]!.label, origin: 'graph' as const, ...x, replay: replayOf(nodes[id]!) }
   })
   const routeOn = new Map(links.routes.map((r) => [r.id, r.on]))
   const planEdges: PlanEdge[] = edgeOrder.filter((id) => edges[id]).map((id) => {
