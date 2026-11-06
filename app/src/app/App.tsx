@@ -1,3 +1,4 @@
+import { causeProbe } from './cause-probe.ts'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createSeedProject } from '../model/seed.ts'
 import { createDocumentStore, createWorkspaceStore } from '../model/history.ts'
@@ -223,7 +224,7 @@ function WorkspaceApp() {
       const replacement = createDocumentStore(result.document)
       if (mode === 'b' && experiment) setExperiment({ ...experiment, store: replacement })
       else { setOriginal(replacement); setExperiment(null); setMode('a') }
-      workspace.setSelection([]); setGeneration(g => g + 1); setError(''); setObjSel(emptySelection()); setStarted(true)
+      workspace.setSelection([]); setGeneration(g => g + 1); causeProbe.clear(); setError(''); setObjSel(emptySelection()); setStarted(true)
     } catch (e) { if (isCurrent()) setError(e instanceof Error ? e.message : '파일을 열 수 없습니다.') }
   }
   const [dropping, setDropping] = useState(false)
@@ -236,7 +237,7 @@ function WorkspaceApp() {
   const replaceWork = (project: Parameters<typeof createDocumentStore>[0]) => {
     if (store.getSnapshot().gesture) { setError('조절을 끝낸 뒤 바꿔 주세요.'); return null }
     const next = createDocumentStore(project)
-    setOriginal(next); setExperiment(null); setVersions([]); setMerging(null); captureOrigin.current.clear(); setVersionId(null); setSideBySide(false); setMode('a'); workspace.setSelection([]); setGeneration(g => g + 1)
+    setOriginal(next); setExperiment(null); setVersions([]); setMerging(null); captureOrigin.current.clear(); setVersionId(null); setSideBySide(false); setMode('a'); workspace.setSelection([]); setGeneration(g => g + 1); causeProbe.clear() // 새 작품: 잠깐 꺼 본 것은 남기지 않음
     setObjSel(emptySelection()); setStarted(true)
     return next
   }

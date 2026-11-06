@@ -58,19 +58,24 @@ export function fmSettingsFor(p: Project, nodeId: string, mod: number, plug: num
   return { active: true, carrier, ratio, modFreq, index, depth: Math.min(MAX_DEPTH_HZ, index * modFreq) }
 }
 
-/**
- * 작품에서 실제로 소리를 내는 FM 노드들(결과의 소리 입력에 바로 이어진 것, 최대 MAX_VOICES, 작품 순서대로).
- * 붙이거나 복제한 소리 노드도 결과에 이으면 소리가 난다. 넘치는 것은 이유와 함께 센다.
- */
-/** @param t 결과 시계(초) — 조절 신호를 연결대로 그 시각에서 계산 */
-export function fmVoices(p: Project, t: number, plugFor: (nodeId: string) => number): { voices: Map<string, FmSettings>; over: number } {
+/** 결과(Result)의 소리 입력에 바로 이어진 FM 노드(작품 순서, 상한 전) — 실제 소리를 내는 후보 */
+export function soundingFmIds(p: Project): string[] {
   const { nodes, edges, nodeOrder } = p.composition
   const reaching = new Set(Object.values(edges).filter((e) => {
     const t = nodes[e.target.nodeId]
     return t?.kind === 'output' && t.ports.some((port) => port.id === e.target.portId && port.domain === 'audio')
   }).map((e) => e.source.nodeId))
-  const ids = nodeOrder.filter((id) => reaching.has(id) && isFmNode(nodes[id]))
+  return nodeOrder.filter((id) => reaching.has(id) && isFmNode(nodes[id]))
+}
+
+/**
+ * 작품에서 실제로 소리를 내는 FM 노드들(결과의 소리 입력에 바로 이어진 것, 최대 MAX_VOICES, 작품 순서대로).
+ * 붙이거나 복제한 소리 노드도 결과에 이으면 소리가 난다. 넘치는 것은 이유와 함께 센다.
+ * @param t 결과 시계(초) — 조절 신호를 연결대로 그 시각에서 계산
+ * @param off "잠깐 꺼 보기"한 조절 노드(작품은 그대로, Q-20) */
+export function fmVoices(p: Project, t: number, plugFor: (nodeId: string) => number, off?: ReadonlySet<string>): { voices: Map<string, FmSettings>; over: number } {
+  const ids = soundingFmIds(p)
   const voices = new Map<string, FmSettings>()
-  for (const id of ids.slice(0, MAX_VOICES)) voices.set(id, fmSettingsFor(p, id, controlAt(p, id, 'mod', t), plugFor(id)))
+  for (const id of ids.slice(0, MAX_VOICES)) voices.set(id, fmSettingsFor(p, id, controlAt(p, id, 'mod', t, off), plugFor(id)))
   return { voices, over: Math.max(0, ids.length - MAX_VOICES) }
 }

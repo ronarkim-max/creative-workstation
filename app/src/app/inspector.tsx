@@ -1,4 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
+import { soundEffectOf } from '../loop/control-graph.ts'
+import { soundingFmIds } from '../loop/fm.ts'
+import { causeProbe } from './cause-probe.ts'
 import { EXECUTOR_LABEL, influence, plan } from '../loop/plan.ts'
 import type { GraphNode, Param, Project } from '../model/types.ts'
 import type { DocumentStore } from '../model/history.ts'
@@ -53,6 +56,17 @@ function Reach({ project, nodeId }: { project: Project; nodeId: string }) {
     {project.composition.nodes[nodeId]?.kind === 'mapping' && <p className="muted">범위·곡선·부드럽게·켜기는 "외부 연결 → TD → Blender 잇기"에서 바꿔요(작품 기록·실행 취소에 남음)</p>}
   </div>
 }
+/** Q-20 하나씩 꺼 보기: 이 노드를 빼면 실제 소리 조절이 얼마나 바뀌나(계산) + 잠깐 꺼 보기(작품은 그대로) */
+function Cause({ project, nodeId }: { project: Project; nodeId: string }) {
+  const off = useSyncExternalStore(causeProbe.subscribe, causeProbe.get)
+  const e = useMemo(() => soundEffectOf(project, nodeId, soundingFmIds(project)), [project, nodeId])
+  if (!e.reaches) return null
+  const pct = Math.round(e.change * 100), on = off.has(nodeId)
+  return <div className="inspector-cause" data-testid="inspector-cause" data-change={e.change.toFixed(4)}>
+    <p><strong>빼면 소리가</strong> {e.silentWithout ? '조절이 0이 됨(이 노드 없이는 변조가 사라짐)' : pct === 0 ? '지금 값으로는 그대로(값을 바꾸면 달라질 수 있음)' : `조절이 평균 ${pct}% 달라짐`} <span className="muted" title="실제 소리 엔진과 같은 계산으로 0.5~8초를 비교 — 추정 아님">· 계산</span></p>
+    <button aria-pressed={on} onClick={() => causeProbe.toggle(nodeId)} title="실제 소리에서 이 노드만 잠깐 0으로 — 작품은 바뀌지 않아요(다시 누르면 돌아옴)">{on ? '다시 켜기' : '잠깐 꺼 보기'}</button>
+  </div>
+}
 interface Props { project: Project; store: DocumentStore; selectedId: string | null; onError: (message: string) => void }
 export function Inspector({ project, store, selectedId, onError }: Props) {
   const [pinned, setPinned] = useState<string | null>(null)
@@ -66,6 +80,7 @@ export function Inspector({ project, store, selectedId, onError }: Props) {
   return <aside className="inspector" aria-label="Inspector"><div className="panel-heading"><h2>Inspector</h2><button aria-pressed={pinned !== null} disabled={!id} onClick={() => setPinned(pinned ? null : selectedId)}>{pinned ? 'Pinned · 해제' : 'Follow · 고정'}</button></div>
     {!node ? <p>{pinned ? '고정한 노드가 삭제됐습니다. 고정을 해제하세요.' : '결과 또는 구조에서 대상을 선택하세요.'}</p> : <><h3>{node.label}</h3><p className="muted">{node.kind}{node.mock ? ' · Mock 노드' : ''}</p>
       <Reach project={project} nodeId={node.id} />
+      <Cause project={project} nodeId={node.id} />
       <label>이름<input key={`${node.id}/${node.label}`} aria-label="노드 이름" defaultValue={node.label} onBlur={e => { if (e.target.value === node.label) return; const r = store.dispatch(transaction([{ type: 'node.rename', args: { nodeId: node.id, label: e.target.value } }], '노드 이름 변경')); if (!r.ok) onError(r.error.message) }} /></label>
       {node.params.slice(0, 1).map(param => <Parameter key={`${node.id}/${param.id}`} node={node} param={param} store={store} onError={onError} />)}
       <details><summary>상세 매개변수</summary>{node.params.slice(1).map(param => <Parameter key={`${node.id}/${param.id}`} node={node} param={param} store={store} onError={onError} />)}

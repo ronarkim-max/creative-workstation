@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createSeedProject } from '../model/seed.ts'
 import type { GraphNode, Port, Project } from '../model/types.ts'
-import { CONTROL_TICK_S, controlAt, traceControl, zeroDelayCycleEdges } from './control-graph.ts'
+import { CONTROL_TICK_S, controlAt, soundEffectOf, traceControl, zeroDelayCycleEdges } from './control-graph.ts'
 import { FM_NODE } from './fm.ts'
 import { plan } from './plan.ts'
 import { windAt } from './signal.ts'
@@ -93,5 +93,30 @@ describe('Q-06 실제 소리의 조절 입력을 연결대로 계산', () => {
     const v = controlAt(p, FM_NODE, 'mod', 2)
     expect(v).toBeCloseTo(windAt(2, 7, 0.5) * 0.9 ** 24, 9) // 바람에서 바로 시작, 각 단: (0.9 + 0.9) × 0.5 — 메모 없으면 2^24번(실제로 60초 넘게 멈춤을 확인)
     expect(performance.now() - t0).toBeLessThan(200)
+  })
+
+  it('Q-20 하나씩 꺼 보기: 원인을 알고 만든 구조에서 계산이 원인을 정확히 가리킨다(추정 아님)', () => {
+    const p = createSeedProject()
+    // 소리 조절 = 바람 → Mapper(0.6) 그대로 + 두 번째 줄: 바람 → 세기 0인 Mapper "zero" (지금 값으로는 소리에 0)
+    const fm = p.composition.nodes[FM_NODE]!.ports.find((x) => x.id === 'mod')!
+    fm.accepts = 'multi'; fm.combine = 'control-sum'
+    add(p, mapper('zero', 0)); wire(p, 'w-zero', 'node-sensor-noise', 'zero'); wire(p, 'zero-fm', 'zero', FM_NODE, 'mod')
+    const voices = [FM_NODE]
+    const mapperFx = soundEffectOf(p, 'node-mapper', voices), zeroFx = soundEffectOf(p, 'zero', voices), windFx = soundEffectOf(p, 'node-sensor-noise', voices)
+    expect(mapperFx).toMatchObject({ reaches: true, silentWithout: true }) // zero 줄이 0이므로 Mapper를 빼면 변조가 0
+    expect(mapperFx.change).toBeCloseTo(1, 9)
+    expect(zeroFx).toMatchObject({ reaches: true, change: 0, silentWithout: false }) // 이어져 있지만 지금 값으론 원인 아님
+    expect(windFx.silentWithout).toBe(true)
+    expect(soundEffectOf(p, 'node-particle-motion', voices).reaches).toBe(false) // 소리 위쪽이 아님
+    // 일부러 바꿈: zero의 세기를 올리면 이제 그것도 원인 — 비율은 실제 기여만큼(0.6×0.9 : 0.3)
+    p.composition.nodes.zero!.params[0]!.base = 0.3
+    const z2 = soundEffectOf(p, 'zero', voices), m2 = soundEffectOf(p, 'node-mapper', voices)
+    expect(z2.change).toBeCloseTo(0.3 / (0.3 + 0.54), 6)
+    expect(m2.change).toBeCloseTo(0.54 / (0.3 + 0.54), 6)
+    // 끄기 = 그 노드의 연결을 뺀 것과 같은 값(지어내지 않음), 작품은 안 바뀜
+    const before = JSON.stringify(p)
+    const q = structuredClone(p); cut(q, 'zero-fm')
+    expect(controlAt(p, FM_NODE, 'mod', 2, new Set(['zero']))).toBeCloseTo(controlAt(q, FM_NODE, 'mod', 2), 12)
+    expect(JSON.stringify(p)).toBe(before)
   })
 })

@@ -23,6 +23,7 @@
 - [x] Q-12 LOOP-FIX-01: Delay 없는 고리 — 소리도 판정대로, 계산 폭발 막음, 사람 말 이유 + "Delay 넣어 풀기"
 - [x] Q-12 RANDOM-BROKEN-01: 랜덤이 Delay 없는 고리 후보도 남김(사용자 승인 RANDOM-BROKEN-Q)
 - [ ] Q-12 다음: 다른 종류의 실행 불가 후보, 자라난 그물을 MOCK 그림도 따르게(또는 그림 쪽 실제 실행), 새 노드 종류
+- [x] Q-20 CAUSE-PROBE-01: 하나씩 꺼 보기(소리) — 남은 것: MOCK 그림·TD 픽셀 → 원인
 - [ ] 근본이 남은 것: Q-05 DB·자산 저장소 · Q-10 Closure 나머지(EXT-CLOSURE-01·BIND-EDIT-01 뒤: 실제 상태 슬롯·effect 선언을 다리에서 받기, Capture/Trace/Evidence 참조, 앱 안 움직임 재료, Blender 부모 채우기) · Q-12 원리 자체를 만드는 급진 탐색 · Q-18 외부 식 근본 격리 · Q-20 픽셀 → 원인
 
 ## 나중 (우선순위 미정 — 옛 목록에서 옮김)

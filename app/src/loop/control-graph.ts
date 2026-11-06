@@ -89,12 +89,15 @@ export function traceControl(p: Project, nodeId: NodeId, portId: string): { node
   return { nodes: [...seen], unsupported }
 }
 
-/** 시각 t(초)에 이 입력 포트로 들어오는 조절 값. 이어진 것이 없으면 0. */
-export function controlAt(p: Project, nodeId: NodeId, portId: string, t: number): number {
+/**
+ * 시각 t(초)에 이 입력 포트로 들어오는 조절 값. 이어진 것이 없으면 0.
+ * @param off "잠깐 꺼 보기"(Q-20): 이 노드들은 0을 낸다고 치고 계산 — 작품은 바꾸지 않음. 원인을 하나씩 꺼 보며 확인하는 데 씀.
+ */
+export function controlAt(p: Project, nodeId: NodeId, portId: string, t: number, off?: ReadonlySet<NodeId>): number {
   const shapes = new Map<number, WindShape>()
   const memo = new Map<string, number>(), blocked = zeroDelayCycleEdges(p.composition)
   const out = (id: NodeId, at: number, depth: number): number => {
-    if (depth > MAX_CONTROL_DEPTH || !controlSupport(p, id).ok) return 0
+    if (depth > MAX_CONTROL_DEPTH || off?.has(id) || !controlSupport(p, id).ok) return 0
     const key = `${id}@${at}`
     const hit = memo.get(key)
     if (hit !== undefined) return hit
@@ -120,4 +123,23 @@ export function controlAt(p: Project, nodeId: NodeId, portId: string, t: number)
     return Number.isFinite(sum) ? sum : 0
   }
   return inp(nodeId, portId, t, 0)
+}
+
+/**
+ * Q-20 "왜 이렇게 됐지 — 하나씩 꺼 보기"(인터뷰 3라운드): 이 노드를 0으로 치면 실제 소리 조절(FM mod)이 얼마나 바뀌나.
+ * **추정이 아니라 실제 소리 엔진과 같은 계산**으로 비교한다(정해 둔 시각 t = 0.5..8초, 0.25초마다). 작품은 바꾸지 않는다.
+ * reaches = 이 노드가 소리 조절 계산에 들어가는가(연결대로, 막힌 고리는 뺌). change = 평균 |차이| / 평균 |원래|(원래가 0이면 차이 자체).
+ */
+export interface SoundEffect { reaches: boolean; voices: NodeId[]; change: number; silentWithout: boolean }
+export const EFFECT_TIMES: readonly number[] = Array.from({ length: 31 }, (_, i) => 0.5 + i * 0.25)
+export function soundEffectOf(p: Project, nodeId: NodeId, voices: readonly NodeId[]): SoundEffect {
+  const reaching = voices.filter((v) => traceControl(p, v, 'mod').nodes.includes(nodeId))
+  if (!reaching.length) return { reaches: false, voices: [], change: 0, silentWithout: false }
+  const off = new Set([nodeId])
+  let base = 0, diff = 0, without = 0
+  for (const v of reaching) for (const t of EFFECT_TIMES) {
+    const a = controlAt(p, v, 'mod', t), b = controlAt(p, v, 'mod', t, off)
+    base += Math.abs(a); diff += Math.abs(a - b); without += Math.abs(b)
+  }
+  return { reaches: true, voices: reaching, change: base > 1e-12 ? diff / base : diff, silentWithout: without < 1e-12 && base > 1e-12 }
 }
