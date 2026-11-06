@@ -968,5 +968,16 @@ for index, child in enumerate([look, turn, out_picture, view_src, out_small, thu
     child.nodeY = -260
 if skipped:
     print('Creative Workstation: these parameters do not exist in this TouchDesigner and were skipped: ' + ', '.join(skipped))
+# 다음부터는 설치 줄을 다시 붙여 넣지 않도록: /cw_probe를 파일(.tox)로 한 번 저장해 둔다(사용자 요구 ZERO-TOUCH-CONNECT, 2026-11-06).
+# 어느 프로젝트든 이 파일을 TD 네트워크 위로 끌어다 놓으면 /cw_probe가 생기고 앱에 저절로 붙는다. 실패해도 설치는 그대로 성공이다.
+try:
+    import os
+    _folder = os.path.join(os.path.expanduser('~'), 'Documents', 'Creative-Workstation')
+    os.makedirs(_folder, exist_ok=True)
+    _tox = os.path.join(_folder, 'cw_probe.tox')
+    base.save(_tox)
+    print('Creative Workstation: saved ' + _tox + ' -- drag this file into any TouchDesigner project to add /cw_probe again.')
+except Exception as _error:  # noqa: BLE001 - saving the .tox is a convenience, never a reason to fail the install
+    print('Creative Workstation: could not save cw_probe.tox (' + repr(_error)[:120] + '); the install itself is fine.')
 ui.status = 'Creative Workstation: /cw_probe ready · OSC in 7401 · from_td -> 7411 · out_picture -> app 7421'
 
