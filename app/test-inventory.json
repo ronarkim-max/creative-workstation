@@ -1,6 +1,8 @@
 {
  "note": "npm run check가 실제로 돌려야 하는 시험. 빠지면 검사 실패 — 일부러 바꿀 때만 node tools/test-inventory.ts --update, 이유는 커밋에.",
  "tests": [
+  "e2e audio-real.spec.ts › Q-16 실제 Web Audio: FM 옆띠 크기가 Chowning 공식(|J_k(I)|)대로, 클리핑·NaN 없음",
+  "e2e audio-real.spec.ts › Q-16 실제 Web Audio: 변조 지수 0이면 순수한 음, 이것만 듣기·잠깐 끄기는 그 소리를 실제로 없앰, NaN 설정은 그 목소리만 조용히",
   "e2e dock.spec.ts › 제목 드래그로 칸 교환, 구조 상태와 좁은 화면을 유지한다",
   "e2e dock.spec.ts › 패널을 다른 칸에 넣고 초안·뷰포트·Undo와 배치 크기를 보존한다",
   "e2e fit.spec.ts › 공유 경계는 이웃을 줄이고 앱 밖으로 나가지 않으며 취소·복원된다",

@@ -16,7 +16,13 @@ export const HISTORY_SECONDS = 12
 interface Chain { carrier: OscillatorNode; modulator: OscillatorNode; depth: GainNode; gate: GainNode }
 
 export class FmVoice {
-  private ctx: AudioContext | null = null
+  /**
+   * @param makeContext 소리를 그릴 곳(기본: 스피커로 나가는 AudioContext). 시험은 OfflineAudioContext를 넣어
+   * **진짜 브라우저 Web Audio**로 같은 코드가 만든 소리를 그려 보고 파형을 잰다(Q-16, e2e/audio-real.spec.ts).
+   */
+  private readonly makeContext: () => BaseAudioContext
+  constructor(makeContext: () => BaseAudioContext = () => new AudioContext()) { this.makeContext = makeContext }
+  private ctx: BaseAudioContext | null = null
   private mix: GainNode | null = null
   private volumeNode: GainNode | null = null
   private analyser: AnalyserNode | null = null
@@ -44,7 +50,7 @@ export class FmVoice {
   async start(): Promise<void> {
     if (this.state === 'unavailable' || this.state === 'on') return
     try {
-      const ctx = this.ctx ?? new AudioContext()
+      const ctx = this.ctx ?? this.makeContext()
       this.ctx = ctx
       if (!this.mix) {
         const mix = ctx.createGain(), volumeNode = ctx.createGain(), limiter = ctx.createDynamicsCompressor(), analyser = ctx.createAnalyser()
@@ -54,7 +60,7 @@ export class FmVoice {
         mix.connect(volumeNode).connect(limiter).connect(analyser).connect(ctx.destination)
         Object.assign(this, { mix, volumeNode, analyser, buf: new Float32Array(analyser.fftSize) })
       }
-      await ctx.resume()
+      if (!('startRendering' in ctx)) await (ctx as AudioContext).resume() // 오프라인(시험)은 그릴 때 시작
       this.state = 'on'; this.error = ''
     } catch (e) {
       this.state = 'failed'; this.error = e instanceof Error ? e.message : String(e)
@@ -69,7 +75,7 @@ export class FmVoice {
     this.state = 'off'
     this.emit()
     await new Promise((r) => setTimeout(r, 150))
-    if (this.state === 'off') await this.ctx.suspend().catch(() => undefined)
+    if (this.state === 'off' && 'suspend' in this.ctx && !('startRendering' in this.ctx)) await (this.ctx as AudioContext).suspend().catch(() => undefined)
   }
 
   setVolume(v: number) {

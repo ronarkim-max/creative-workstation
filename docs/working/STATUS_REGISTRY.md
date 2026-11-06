@@ -74,6 +74,7 @@
 | UCR-SLICE-01 (실제 소리 + TD 신호가 같은 구조) | 구현 | e2e-fake + fake-sdk | c7048b6 |
 | Q-23 버린 장·앱 안 지연·결과 바퀴 시간 표시 | 구현(장시간·GPU 측정은 남음) | unit + e2e-fake | bc93ad8 |
 | Q-16 소리 엔진 NaN 방어 + 첫 시험 | 구현(실제 장치 측정은 남음) | unit | 4973163 |
+| Q-16 · AUDIO-REAL-01 진짜 Web Audio로 우리 엔진을 그려 잼: Chromium OfflineAudioContext + `audio-engine.ts` 그대로 → FM 옆띠 크기가 Chowning 공식(\|J_k(I)\|)대로(오차 2% 미만), 클리핑·NaN 없음, 지수 0 = 순수한 음, 이것만 듣기·잠깐 끄기 = 그 소리 실제로 없음, 두 목소리 같은 세기, NaN 목소리만 조용 · 엔진은 그릴 곳(context)을 받을 수 있게(앱 동작 같음) | 구현 — **남은 것**: 실제 스피커·장치·버퍼·xrun(real-app), 1/√n의 절대 세기(리미터 때문에 단위 시험에서만) | e2e(진짜 Web Audio, 장치 없음) | `where.ts AUDIO-REAL-01` |
 | Q-09 실제 프로그램 확인 목록 | 문서(사용자 실행 대기) | — | 47e3c56 |
 | Q-05/Q-29 라이브러리 내보내기·가져오기 | 구현(DB·자산 저장소는 남음) | unit + e2e-fake | a631693 |
 | Q-03 확장: 버전 자동 저장·복구 | 구현(버전 안 실행 취소 기록·파일 포함은 안 함) | unit + e2e-fake | 19907ef |

@@ -10,6 +10,10 @@
 
 ## 최근 기록
 
+## 2026-11-06: Q-16 진짜 Web Audio로 소리 공식 확인 (Claude, `claude/loop-c`, AUDIO-REAL-01)
+- 읽은 원문(READ-STAGE-01): 감사 Q-16 전문 · REAL-AUDIO-01·AUDIO-MIX-Q 결정 원문 · `audio-engine.ts`·`fm.ts`·기존 시험 전문.
+- 전에는 가짜 Web Audio로 "설정한 값"만 봤음. 이제 Chromium의 진짜 Web Audio(OfflineAudioContext)로 우리 엔진 코드가 만든 소리를 그려 파형을 잼: FM 옆띠가 Chowning 공식(Bessel J_k)대로 나오는지(2% 안), 클리핑·NaN·끄기·섞기. 설치 없음(화면 시험의 Chromium). 일부러 망가뜨린 2가지(변조 깊이 30% 틀림·잠깐 끄기 무시) 잡음.
+
 ## 2026-11-06: Q-18 외부 식 안전 목록 (Claude, `claude/loop-c`, EXPR-SAFE-01)
 - 읽은 원문(READ-STAGE-01): 감사 Q-18 전문 · DECISIONS_CURRENT TD-WRITE(식 기본 잠금) · `touchdesigner_setup.py` 꽂기·여기서부터 다시·답 · `connections.cjs` tdPlug·tdBranch · `blender_bridge.py` 드라이버(앱에서 다시 만들지 않음 확인).
 - 찾은 구멍: 여기서부터 다시는 앱 기록의 식을 검사 없이 TD 복사본에 넣었음(꽂기만 거부 목록 검사). 사용자 결정 TD-EXPR-Q "값으로 넣고 알리기". TD 안 ast 안전 목록으로 꽂기·다시 둘 다, 목록 밖은 그때 값 + 이름 알림. 검사 중 작은 식이 TD를 멈추게 하는 모양(`9**9**9` 등)도 찾아 막음. 일부러 망가뜨린 2가지 잡음.
