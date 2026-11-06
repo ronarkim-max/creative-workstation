@@ -113,6 +113,7 @@
   "node Max link: same rules as TD on its own port 7413, independent of the TD link",
   "node Max: 앱의 /cw/amount를 받아 0..1만 내보내고, 읽기 요청에 Max 숫자 상자 값을 답하며, from_max는 앱 7413으로만 보낸다",
   "node OSC packet conforms to independent byte vector, refuses alternate addresses/ranges",
+  "node OSC-F32-NOISE: a 32-bit OSC float comes back as its shortest decimal (0.73, not 0.7300000190734863), exactly the same float32",
   "node RELOAD-REPLAY: a second start while listening (the window reloaded) gets the newest structure and state, and later data",
   "node TD branch: a recorded moment (strict structure shape) framed to TD; unbranch by id; oversized commands refused",
   "node TD link: ignores anything not exactly our address/port/sender, forwards only valid 0..1 floats, stop really closes the port",

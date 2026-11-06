@@ -451,8 +451,18 @@ function decodeOscFloat(buf, expectedAddress) {
   const t = readPadded(a.next);
   if (!t || t.str !== ',f') return null;
   if (t.next + 4 !== buf.length) return null;
-  const value = buf.readFloatBE(t.next);
+  const value = shortestFloat32(buf.readFloatBE(t.next));
   return isFiniteNumber(value) && value >= 0 && value <= 1 ? value : null;
+}
+/**
+ * OSC-F32-NOISE (real-app 2026-11-07: TD's 0.73 arrived as 0.7300000190734863 and was stored and shown like that).
+ * An OSC ",f" value is a 32-bit float; give back the shortest decimal that is the SAME 32-bit float (0.73), so
+ * nothing is lost or invented — only the float64 widening noise is dropped.
+ */
+function shortestFloat32(v) {
+  if (!Number.isFinite(v)) return v;
+  for (let p = 1; p <= 9; p++) { const n = Number(v.toPrecision(p)); if (Math.fround(n) === v) return n; }
+  return v;
 }
 
 /**

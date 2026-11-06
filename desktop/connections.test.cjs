@@ -125,6 +125,14 @@ test('TD link: ignores anything not exactly our address/port/sender, forwards on
   assert.deepEqual(got2,[0.75]);
   tx2.close();adapters.stopTdLink();
 });
+test('OSC-F32-NOISE: a 32-bit OSC float comes back as its shortest decimal (0.73, not 0.7300000190734863), exactly the same float32',()=>{
+  for(const v of [0.73,0.1,0.3333,1,0,0.123456789]){
+    const got=adapters.decodeOscFloat(adapters.encodeOsc('/cw/amount',v),'/cw/amount');
+    assert.equal(Math.fround(got),Math.fround(v));
+    assert.ok(String(got).length<=String(Math.fround(v)).length);
+  }
+  assert.equal(adapters.decodeOscFloat(adapters.encodeOsc('/cw/amount',0.73),'/cw/amount'),0.73);
+});
 test('decodeOscFloat rejects malformed packets instead of throwing',()=>{
   assert.equal(adapters.decodeOscFloat(Buffer.from([1,2,3]),'/cw/amount'),null);
   assert.equal(adapters.decodeOscFloat(adapters.encodeOsc('/cw/amount',0.3).subarray(0,10),'/cw/amount'),null);
