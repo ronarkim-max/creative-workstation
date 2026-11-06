@@ -1,5 +1,11 @@
 # CURRENT STATE — 반드시 유지하는 단일 상태 파일
 
+## 최신 — 2026-11-07 세션 시작 프롬프트 정리 (Claude, 사용자 요청)
+- 한 일: Claude 세션이 두 저장소(creative-workstation, minimalig)의 비코드 문서를 읽고, 마스터플랜(`MASTER_EXECUTION_PLAN_20261106.md`, 브랜치 `docs/master-execution-plan-20261106`, main 미병합)을 기준으로 새 세션을 시작하는 프롬프트를 작성 → `prompts/CLAUDE_MASTERPLAN_SESSION.md`. 사용자는 앞으로 이 프롬프트로 작업을 시작한다.
+- 읽은 범위: docs/working 전체, 최상위 문서, docs/guides, docs/research, prompts, integrations/app/tools README. **docs/archive 29개(약 774KB)는 읽지 않음.** 코드 실행·테스트·기준선 재검증 없음.
+- **마스터플랜 P0(CW-000~CW-009)은 수행하지 않았으므로 완료 표시하지 않는다.** 프롬프트 작성만 CW-S00으로 완료 처리.
+- 코드 변경 없음. API 과금/설치/인증복사/main 병합 없음. 추가 승인 대기 없음.
+
 ## 최신 — 2026-11-03 설계 동기화 (Claude, Issue #40)
 - 이 브랜치(`codex/ui28-prototype-demo` e56b607)가 2026-11-03 GitHub에 push됨. Claude가 코드와 #40 결정·요구를 대조: 화면 틀(보기·패널·편집·Undo·제안·A/B 실험·저장·매뉴얼·외부 연결)은 있음, **핵심 창작 루프(잡기·라이브러리·뜯기·꽂기·여기서부터 다시)는 없음**. 상세 `GAP_UI28_20261103.md`.
 - 다음 단일 작업: 계획 v2 트랙 B "첫 한 바퀴"(`PLAN_20261103.md`). 문서 정리 외 코드 변경 없음, 시험 재실행 없음.
