@@ -630,6 +630,24 @@ class PictureSender:
             self.drop()
             print('CW bridge: picture switched off in this Blender: ' + repr(error)[:300], flush=True)
 
+    def draw_view(self, context, region, view):
+        '''Blender changed draw_view3d's signature between versions (found in a real Blender, 2026-11-06:
+        "takes exactly 6 positional arguments (7 given)"). Older builds take do_color_management as the 7th
+        argument; newer ones take only the first six. Try each form once, then keep the one that works.'''
+        args = (context.scene, context.view_layer, context.space_data, region, view.view_matrix, view.window_matrix)
+        forms = [lambda: self.offscreen.draw_view3d(*args, True),
+                 lambda: self.offscreen.draw_view3d(*args, do_color_management=True),
+                 lambda: self.offscreen.draw_view3d(*args)]
+        start = getattr(self, 'draw_form', None)
+        for index in ([start] if start is not None else range(len(forms))):
+            try:
+                forms[index]()
+                self.draw_form = index
+                return
+            except TypeError:
+                if start is not None or index == len(forms) - 1:
+                    raise
+
     def capture(self):
         now = time.monotonic()
         if now - self.last < 1.0 / PICTURE_FPS:
@@ -649,9 +667,7 @@ class PictureSender:
             self.offscreen = gpu.types.GPUOffScreen(width, height)
             self.size = (width, height)
         self.last = now
-        # Positional like Blender's own gpu example (7th argument = do_color_management).
-        self.offscreen.draw_view3d(context.scene, context.view_layer, context.space_data, region,
-                                   view.view_matrix, view.window_matrix, True)
+        self.draw_view(context, region, view)
         self.send_frame(width, height, rgba_bytes(self.offscreen.texture_color.read(), width * height))
 
     def send_structure(self, now):

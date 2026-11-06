@@ -122,6 +122,44 @@ class Answers(Base):
 
 
 
+class Picture(Base):
+    """실제 Blender에서 draw_view3d의 인자 수가 버전마다 달랐다(2026-11-06: 위치 인자 6개만 받음 → 그림이 꺼졌다).
+    가짜 GPU가 진짜처럼 엄격해서, 세 모양(예전 7개 / 새 6개 / 6개+이름 인자) 모두에서 그림이 나가야 한다."""
+
+    def frames_after_capture(self, form):
+        import socket
+        self.scene.draw_form = form
+        self.scene.draws = 0
+        sender = self.bb.PictureSender()
+        app, theirs = socket.socketpair()
+        self.addCleanup(app.close)
+        theirs.setblocking(False)  # 진짜처럼: 느린 받는 쪽을 기다리지 않는다
+        sender.sock, sender.connected = theirs, True
+        sender.draw()
+        sender.draw_form_seen = getattr(sender, 'draw_form', None)
+        return sender, app
+
+    def test_picture_is_sent_for_every_known_draw_view3d_form(self):
+        for form in ('old', 'new', 'kw'):
+            with self.subTest(form=form):
+                sender, app = self.frames_after_capture(form)
+                self.assertFalse(sender.failed, '그림이 스스로 꺼짐: ' + form)
+                self.assertEqual(self.scene.draws, 1)
+                app.settimeout(1)
+                self.assertEqual(app.recv(4), b'CWR1')
+                # 다음 장도 같은 모양으로 한 번에 나간다(첫 성공한 모양을 기억)
+                app.settimeout(1)
+                sender.pending = b''
+                sender.last = 0.0
+                sender.draw()
+                self.assertEqual(self.scene.draws, 2)
+                self.assertFalse(sender.failed)
+
+    def test_unknown_signature_switches_picture_off_and_is_reported(self):
+        sender, _ = self.frames_after_capture('nothing-matches')
+        self.assertTrue(sender.failed)
+
+
 class Tick(Base):
     """Q-15: 값이 계속 들어오는 동안은 10ms마다 확인(50ms 대신), 조용해지면 1초 뒤 50ms로. 화면 다시 그리기 요청은 50ms 그대로."""
 

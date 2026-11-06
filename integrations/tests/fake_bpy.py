@@ -101,6 +101,9 @@ class Collections(dict):
 class Scene:
     """한 시험의 장면. install()이 bpy·gpu·mathutils를 sys.modules에 넣는다."""
 
+    draw_form = 'new'  # 가장 최근에 실제로 본 Blender 모양. 시험이 'old'·'kw'도 바꿔 본다.
+    draws = 0
+
     def __init__(self):
         empty = Object('Control Empty', 'EMPTY')
         self.sub = Modifier('Subdivision', 'SUBSURF', levels=2)
@@ -146,12 +149,27 @@ class Scene:
                 # Blender GPU 읽기는 아래 줄부터(진짜 Blender에서의 방향은 real-app에서)
                 return bytearray(b''.join(bytes((r % 256, r // 256, 0x80, 0xff)) * self.w for r in range(self.h)))
 
+        owner = self
+
         class OffScreen:
             def __init__(self, w, h):
                 self.texture_color = Texture(w, h)
 
             def draw_view3d(self, *args, **kwargs):
-                assert args[4:] == ('V', 'W', True) and not kwargs
+                # 진짜 Blender처럼 인자 수에 엄격하다. 버전마다 다름: 'old' = 위치 인자 7개(마지막 do_color_management),
+                # 'new' = 위치 인자 딱 6개(2026-11-06 실제 Blender: "takes exactly 6 positional arguments (7 given)").
+                # 'kw' = 6개 + do_color_management 이름 인자.
+                form = owner.draw_form
+                if form == 'old':
+                    if len(args) != 7 or kwargs: raise TypeError('draw_view3d() takes exactly 7 positional arguments')
+                elif form == 'kw':
+                    if len(args) != 6 or set(kwargs) - {'do_color_management'}: raise TypeError('draw_view3d() bad arguments')
+                elif form != 'new':
+                    raise TypeError('draw_view3d() unknown form in fake')
+                else:
+                    if len(args) != 6 or kwargs: raise TypeError('draw_view3d() takes exactly 6 positional arguments (%d given)' % (len(args) + len(kwargs)))
+                assert args[4:6] == ('V', 'W')
+                owner.draws += 1
 
             def free(self):
                 pass
