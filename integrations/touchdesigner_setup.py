@@ -913,7 +913,11 @@ def onFrameEnd(frame=None):
             sent = _s.send(thumb)
             _pending = thumb[sent:]
             return  # one message per frame; the picture goes out next frame
-        if now - _last < 1.0 / MAX_FPS:
+        # FPS-QUANT (real-app 2026-11-07: the app showed 15 pictures/s at "30/s"): TD calls this once per TD frame
+        # (60 fps = every 16.7 ms), so "at least 33.3 ms since the last picture" was usually just missed at the 2nd
+        # frame (33.2 ms) and the picture waited for the 3rd — 20/s, less with step pictures in between.
+        # Allow a 15% early start so a 60 fps TD sends every 2nd frame (30/s).
+        if now - _last < 0.85 / MAX_FPS:
             return
         data = bytes(op("out_small").saveByteArray(".jpg", quality=QUALITY))
         message = b"CWF1" + struct.pack(">I", len(data)) + data

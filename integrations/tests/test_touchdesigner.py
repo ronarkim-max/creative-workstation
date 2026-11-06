@@ -357,6 +357,33 @@ class PausedPump(unittest.TestCase):
         g['onStart']()
         self.assertIsNone(g['_pump_token'])
 
+
+class PictureRate(unittest.TestCase):
+    """FPS-QUANT: 60fps TD에서 "초당 30장"이 실제로 30장 가깝게 나가는지(가짜 시계·가짜 소켓, fake-sdk). real-app: 앱이 15장/초로 보였음."""
+
+    def test_sixty_fps_td_sends_about_thirty_pictures_per_second(self):
+        import types as _t
+        td = build()
+        g = td.run_dat('/cw_probe/send_picture')
+        clock = {'t': 100.0}
+        g['time'] = _t.SimpleNamespace(monotonic=lambda: clock['t'], strftime=__import__('time').strftime)
+        sent = []
+
+        class Sock:
+            def send(self, data):
+                sent.append(bytes(data[:4]))
+                return len(data)
+        g['_s'], g['_connected'] = Sock(), True
+        g['_read_commands'] = lambda: True
+        g['_next_structure'] = 1e9  # 구조는 이 시험에서 빼고 그림만
+        g['_optional'] = lambda feature, fn, *a: None if feature in ('step pictures', 'structure', 'watch') else fn(*a)
+        for _ in range(120):  # 2초, 60fps
+            g['onFrameEnd']()
+            clock['t'] += 1 / 60
+        pictures = sent.count(b'CWF1')
+        self.assertGreaterEqual(pictures, 58, '2초에 거의 60장(초당 30)')
+        self.assertLessEqual(pictures, 61, '초당 30을 넘지 않음')
+
 class BlenderPicture(unittest.TestCase):
     """Q-08 매체 다리 계약(Blender → TD 그림)의 TD 쪽. 계약: docs/working/LIMITS.md "매체 다리 계약"."""
 

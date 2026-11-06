@@ -184,6 +184,7 @@
   "python test_touchdesigner.Picture.test_value_edit_refusals",
   "python test_touchdesigner.Picture.test_value_edit_with_expect",
   "python test_touchdesigner.Picture.test_view_only_switches_our_select_to_a_snapshot_path",
+  "python test_touchdesigner.PictureRate.test_sixty_fps_td_sends_about_thirty_pictures_per_second",
   "python test_touchdesigner.Receive.test_out_of_range_and_odd_values_are_ignored_not_clamped",
   "python test_touchdesigner.Receive.test_sound_in_range_is_taken",
   "python test_touchdesigner.Setup.test_builds_probe_with_known_parameters_only",

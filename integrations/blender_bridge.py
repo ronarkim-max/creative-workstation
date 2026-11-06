@@ -752,7 +752,9 @@ class PictureSender:
         handler, until it was freed. A timer picture that is black is never sent; three in a row switch the timer
         path off (reported once) and the normal path keeps working.'''
         now = time.monotonic()
-        if now - self.last < 1.0 / PICTURE_FPS:
+        # FPS-QUANT (as in TD, real-app 2026-11-07): Blender draws at its own frame times, so a strict 1/15 s gap was
+        # often missed by a fraction of a millisecond and the picture waited a whole extra frame. 15% early is allowed.
+        if now - self.last < 0.85 / PICTURE_FPS:
             return  # also keeps only the first 3D view per frame
         if not self.ready(now):
             return
