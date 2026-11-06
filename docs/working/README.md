@@ -20,6 +20,7 @@
 | 무엇을 했나(이야기) | `CURRENT_STATE.md` — 최근 것만. 옛 것은 `history/` | 짧은 요약 + 정본 링크 |
 | 사람 인계(다른 대화·사람이 읽는 것) | GitHub Issue #7 | — |
 | 실제 프로그램 확인 | `REAL_APP_CHECKLIST.md` | 가리킴 |
+| real-app에서 나온 버그와 고칠 순서 | `BUGFIX_PLAN_20261106.md`(계획 v2 트랙 A에 끼움) | 가리킴 |
 
 ## 2. 문서별 역할
 **살아 있는 문서**(일할 때마다 사실에 맞게 고침): `CURRENT_STATE.md` · `TASKS.md` · `STATUS_REGISTRY.md` · `DECISIONS_CURRENT.md` · `DECISION_REQUESTS.md` · `DEV_CHECKS.md` · `REAL_APP_CHECKLIST.md`

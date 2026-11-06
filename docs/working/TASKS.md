@@ -14,6 +14,7 @@
 - [ ] 확인에서 안 된 칸 고치기
 
 ## Claude — 지금 (승인 범위)
+- [ ] real-app 버그 수정 순서: `BUGFIX_PLAN_20261106.md` 2절(STREAM-PICKER-REACH → EXT-UNKNOWN-NOTICE → RESUME-FLUSH·NODE-DRAG-015 확인 → AUTO-RECONNECT-CHECK)
 - [ ] WIN-BUILD-Q 답이 오면: 손으로 시작하는 Windows 묶기·켜 보기 작업 만들기(`DEV_CHECKS.md` §8)
 
 ## Claude — 품질 감사(PR #50) 남은 것
