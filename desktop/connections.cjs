@@ -794,13 +794,22 @@ function tdSet(input) {
  * names, at most 120 steps).
  */
 const PLUG_ID = /^[\w-]{1,64}$/;
-// Q-18 (품질 감사): 꽂는 조각의 식은 TD에서 실행되는 Python 식이다. 라이브러리는 이 컴퓨터 저장소에서 읽은 것이라
-// 바뀌었을 수 있으므로, 실행·파일·프로세스·모듈에 닿는 모양은 TD로 보내기 전에 거절한다(완전한 막기가 아닌 한 겹 더).
-// 앱은 식이 든 조각을 꽂기 전에 그 식을 보여 주고 사람의 확인을 받는다.
+// Q-18: 꽂는 조각·기록한 순간의 식은 TD에서 실행되는 Python 식이다. 라이브러리·작품 파일은 이 컴퓨터 저장소에서 읽은 것이라
+// 바뀌었을 수 있다. 근본 검사는 TD 쪽 안전 목록(ast, touchdesigner_setup.py _safe_expr)이고, 여기는 한 겹 더:
+// 실행·파일·프로세스·모듈에 닿는 모양은 TD로 **보내지도 않는다** — 꽂기는 그때 값으로 바꿔 보내고(사용자 선택 2026-11-06
+// "값으로 넣고 알리기"), 다시 시작은 그 식을 기록에서 빼서(복사본은 원래 OP의 지금 식 그대로) 보낸다. 무엇을 바꿨는지 돌려준다.
 const RISKY_EXPR = /(__|\bimport\b|\bexec\b|\beval\b|\bopen\s*\(|\bcompile\b|\bglobals\b|\blocals\b|\bgetattr\b|\bsetattr\b|\bos\s*\.|\bsys\s*\.|\bsubprocess\b|\bsocket\b|\.run\s*\(|\bmod\s*\(|\bmod\s*\.|\bui\s*\.|\bproject\s*\.|\bshutil\b|\bpathlib\b)/;
-function riskyExpression(ops) {
-  for (const o of ops) for (const p of o.pars) if (p.mode === 'expression' && typeof p.expr === 'string' && RISKY_EXPR.test(p.expr)) return `${o.name}.${p.name}`;
-  return null;
+/** 위험한 모양의 식을 'value'(꽂기: 그때 값) 또는 'drop'(다시 시작: 기록에서 뺌)으로 바꾼 새 단계들과 바꾼 이름 */
+function withoutRiskyExpressions(ops, how) {
+  const changed = [];
+  const out = ops.map((o) => ({ ...o, pars: o.pars.flatMap((p) => {
+    if (p.mode !== 'expression' || typeof p.expr !== 'string' || !RISKY_EXPR.test(p.expr)) return [p];
+    changed.push(`${o.name}.${p.name}`);
+    if (how === 'drop') return [];
+    const { expr: _expr, ...rest } = p; // eslint-disable-line no-unused-vars
+    return [{ ...rest, mode: 'constant' }];
+  }) }));
+  return { ops: out, changed };
 }
 const PLUG_FAMILIES = new Set(['TOP', 'CHOP', 'SOP']);
 /** BIND-EDIT-01: "<step path>|<input index>" → "result" | "none" | operator path (not our own output chain). */
@@ -828,9 +837,8 @@ function tdPlug(input) {
   if (new Set(s.ops.map((o) => o.name)).size !== s.ops.length) throw new TypeError('step names must be unique in a fragment');
   const root = s.ops.find((o) => o.path === s.root);
   if (!root || root.family !== 'TOP') throw new TypeError('the fragment result must be a TOP (a picture)');
-  const risky = riskyExpression(s.ops);
-  if (risky) throw new TypeError(`expression in ${risky} reaches code/files/processes and is not sent to TouchDesigner`);
-  return tdPicture.request({ v: 1, plug: { id: input.id, root: s.root, ops: s.ops, ...(bind ? { bind } : {}) } }).then((r) => ({ ...r, id: input.id }));
+  const safe = withoutRiskyExpressions(s.ops, 'value');
+  return tdPicture.request({ v: 1, plug: { id: input.id, root: s.root, ops: safe.ops, ...(bind ? { bind } : {}) } }).then((r) => ({ ...r, id: input.id, frozen: safe.changed }));
 }
 /** Remove a plugged fragment: TD restores out_picture's previous input and deletes only our COMP (if it is the newest plug). */
 function tdUnplug(input) {
@@ -848,7 +856,8 @@ function tdBranch(input) {
   if (typeof input.id !== 'string' || !PLUG_ID.test(input.id)) throw new TypeError('id must be a short id');
   const s = validateTdStructure({ v: 1, root: input.root, ops: input.ops });
   if (s.ops.length < 1) throw new RangeError('a moment needs at least one step');
-  return tdPicture.request({ v: 1, branch: { id: input.id, root: s.root, ops: s.ops } }).then((r) => ({ ...r, id: input.id }));
+  const safe = withoutRiskyExpressions(s.ops, 'drop');
+  return tdPicture.request({ v: 1, branch: { id: input.id, root: s.root, ops: safe.ops } }).then((r) => ({ ...r, id: input.id, frozen: safe.changed }));
 }
 /** Delete one of our version copies (app undo of a branch). */
 function tdUnbranch(input) {

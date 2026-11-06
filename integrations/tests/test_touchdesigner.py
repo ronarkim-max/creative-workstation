@@ -144,12 +144,42 @@ class Picture(unittest.TestCase):
         self.assertIsNone(self.td.find('/cw_plugged/p_frag_1'))
         self.assertIsNone(self.td.find('/cw_probe/plug_p_frag_1'))
 
-    def test_plug_refuses_risky_expression_and_builds_nothing(self):
-        before = set(self.td.ops)
-        for expr in ("__import__('os').system('x')", "mod('x').run()", "op('a').par.x + eval('1')", "ui.messageBox('a','b')"):
-            result = self.g['_apply_plug'](self.fragment(expr))
-            self.assertIn('reaches code/files/processes', result, expr)
-        self.assertEqual(set(self.td.ops) - before, set())
+    def test_plug_never_runs_expressions_off_the_safe_list_but_sets_their_value_and_says_so(self):
+        # Q-18 근본(사용자 선택 2026-11-06 "값으로 넣고 알리기"): 안전 목록 밖 식은 TD에서 실행하지 않고 그때 값으로
+        for k, expr in enumerate(("__import__('os').system('x')", "mod('x').run()", "op('a').par.x + eval('1')", "ui.messageBox('a','b')",
+                                  "mod.myscript.wave(absTime.seconds)", "op('t').destroy()", "me.__class__", "[x for x in range(9)]")):
+            frag = self.fragment(expr)
+            frag['id'] = 'f%d' % k
+            frag['ops'][1]['pars'][0]['value'] = 12.5
+            result = self.g['_apply_plug'](frag)
+            self.assertIsInstance(result, tuple, expr)
+            self.assertIs(result[0], True)
+            self.assertIn('1 expression(s) not on the safe list were set as their recorded value: t1.rotate', result[1])
+            rotate = self.td.find('/cw_plugged/p_f%d/t1' % k).par.rotate
+            self.assertEqual((rotate.expr, rotate.val), (None, 12.5), expr)  # 식은 넣지 않음(실행 안 됨), 그때 값
+            self.assertIs(self.g['_apply_unplug']('f%d' % k), True)
+        ack = []
+        self.g['_acks'].clear()
+        self.g['_ack']({'ack': 'q1'}, (True, 'note'))
+        ack = json.loads(self.g['_acks'][0][8:])
+        self.assertEqual((ack['status'], ack['detail']), ('applied', 'note'))
+
+    def test_safe_list_keeps_ordinary_td_expressions(self):
+        safe = self.g['_safe_expr']
+        for expr in ("op('n1').par.period * 2", "absTime.seconds * (0.15 + op('amount')[0])", "min(1, op('motion')[0].eval() / 2)",
+                     "math.sin(absTime.frame / 60) * 0.5 + 0.5", "me.time.frame % 100", "parent().par.Speed.eval()",
+                     "tdu.rand(me.digits) if me.digits else 0", "op('a')['chan1'] > 0.5 and 1 or 0", "round(op('x').par.tx, 2)",
+                     "op('a')[0] ** 2", "math.pow(op('a')[0], 3)"):
+            self.assertIs(safe(expr), True, expr)
+        for expr in ("__import__('os')", "mod.x.y()", "op('a').run()", "op('a').destroy()", "me._x", "eval('1')", "open('f')",
+                     "lambda: 1", "[1 for _ in 'ab']", "op('a').par.x.val.__class__", "'x' * 9999", "", "1 +", "getattr(me, 'x')",
+                     "project.save()", "op('a').copy(op('b'))", "f(**{})", "9**9**9", "2 ** op('a')[0]", "pow(9, 99999999)", "(1,) * 99999999"):
+            self.assertIs(safe(expr), False, expr)
+        # 설치 스크립트가 직접 쓰는 식(우리 것)도 모두 목록 안
+        for o in self.td.ops.values():
+            for par in o._pars.values():
+                if par._expr is not None:
+                    self.assertIs(safe(par._expr), True, par._expr)
 
     def test_plug_twice_and_bad_requests_are_refused(self):
         self.assertIs(self.g['_apply_plug'](self.fragment()), True)
@@ -211,6 +241,26 @@ class Picture(unittest.TestCase):
         self.assertIsNone(self.td.find('/cw_versions/v_m_1'))
         self.assertEqual(self.td.find('/cw_probe/view_src').par.top.val, '/cw_probe/out_picture', '보던 복사본을 지우면 원래 결과로')
         self.assertEqual(self.g['_apply_unbranch']('m-1'), 'this version no longer exists')
+
+    def test_branch_does_not_run_recorded_expressions_off_the_safe_list_unless_they_are_the_originals_own(self):
+        # Q-18: 전에는 "여기서부터 다시"가 앱 기록의 식을 검사 없이 TD 복사본에 넣었다(꽂기만 검사) — 기록이 바뀌었으면 그대로 실행됨
+        moment = [dict(o) for o in self.snap.values()]
+        turn = next(o for o in moment if o['path'] == '/cw_probe/turn')
+        turn['pars'] = [{'name': 'rotate', 'label': 'Rotate', 'value': 0, 'mode': 'expression', 'expr': "__import__('os').system('x')"}]
+        result = self.g['_apply_branch']({'id': 'm-2', 'ops': moment})
+        self.assertIsInstance(result, tuple)
+        self.assertIn('not on the safe list were not applied', result[1])
+        self.assertIn('turn.rotate', result[1])
+        copy = self.td.find('/cw_versions/v_m_2/turn').par.rotate
+        self.assertEqual(copy.expr, self.td.find('/cw_probe/turn').par.rotate.expr, '복사본은 원래 OP의 지금 식 그대로(사람의 것)')
+        self.assertNotIn('__import__', copy.expr)
+        # 원래 OP의 지금 식과 똑같으면 목록 밖이어도 그 사람의 식이므로 그대로(이미 TD에서 돌고 있는 것)
+        self.td.find('/cw_probe/turn').par.rotate.expr = "mod.helpers.spin(op('spin')[0])"
+        snap = self.g['_snapshot'](self.td.find('/cw_probe/out_picture'))
+        self.g['_snapshot_paths'].clear(); self.g['_snapshot_paths'].update(o['path'] for o in snap['ops'])
+        moment = [dict(o) for o in snap['ops']]
+        self.assertIs(self.g['_apply_branch']({'id': 'm-3', 'ops': moment}), True)
+        self.assertEqual(self.td.find('/cw_versions/v_m_3/turn').par.rotate.expr, 'mod.helpers.spin(op("spin")[0])')
 
     def test_branch_never_copies_device_operators(self):
         speaker = self.td.find('/cw_probe/speaker')

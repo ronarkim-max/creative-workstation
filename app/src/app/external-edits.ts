@@ -46,10 +46,25 @@ function settle(c: ExternalChange, r: ExternalResult): ExternalResult {
   else if (r.status === 'unknown') externalHistory.record({ ...c, unconfirmed: true })
   return r
 }
+/**
+ * Q-18 안전 목록(사용자 선택 2026-11-06 "값으로 넣고 알리기"): 실행하지 않은 식을 숨기지 않는다.
+ * 데스크톱이 보내지 않은 것(frozen) + TD가 안전 목록 밖이라 실행하지 않은 것(답의 detail "N expression(s) …: a.b, c.d").
+ */
+export function frozenNames(r: ExternalResult): string[] {
+  const fromTd = /expression\(s\) not on the safe list[^:]*: (.+)$/.exec(r.detail ?? '')?.[1]?.split(', ').map((x) => x.trim()).filter(Boolean) ?? []
+  return [...new Set([...(r.frozen ?? []), ...fromTd])]
+}
+function frozenNote(r: ExternalResult, kind: 'plug' | 'branch' | undefined): string {
+  const names = frozenNames(r)
+  if (!names.length) return ''
+  return kind === 'branch'
+    ? ` · 기록의 식 ${names.length}개(${names.join(', ')})는 실행하지 않았어요 — 안전 목록 밖, 복사본은 원래 OP의 지금 식 그대로`
+    : ` · 식 ${names.length}개(${names.join(', ')})는 안전 목록 밖이라 실행하지 않고 그때 값으로 넣었어요 — 원래 식은 라이브러리 조각에 그대로`
+}
 /** 결과를 사람 말로(앞에 무엇을 했는지 붙여 쓴다) */
-export function describeResult(source: 'td' | 'blender', r: ExternalResult, done: string): string {
+export function describeResult(source: 'td' | 'blender', r: ExternalResult, done: string, kind?: 'plug' | 'branch'): string {
   const name = NAME[source]
-  if (r.status === 'applied') return `${done} · ${name}가 적용했다고 답했어요 · 실행 취소로 되돌리기`
+  if (r.status === 'applied') return `${done} · ${name}가 적용했다고 답했어요 · 실행 취소로 되돌리기${frozenNote(r, kind)}`
   if (r.status === 'rejected') return `${name}가 거절했어요: ${r.detail ?? ''}`
   if (r.status === 'unknown') return `결과 불명: ${r.detail ?? '답을 받지 못했어요'} · 성공으로 치지 않고 "확인 안 됨"으로 남겼어요(구조를 다시 받으면 정리)`
   return `${name}가 연결돼 있지 않아요`
@@ -94,7 +109,7 @@ export async function plugExternal(item: ExternalItem, target?: string, bind?: R
   const id = `${item.id.replace(/[^\w-]/g, '_').slice(0, 48)}-${(++plugCount).toString(36)}${Date.now().toString(36).slice(-4)}`
   const chosen = bind && Object.keys(bind).length ? { bind: { ...bind } } : {}
   const c: ExternalChange = { kind: 'plug', id, root: item.rootPath, ops: item.ops, source: 'td', label: `${item.name} 꽂기`, at: Date.now(), ...chosen }
-  return describeResult('td', settle(c, await send(c, true)), `${item.name}을(를) TouchDesigner 결과 앞에 끼웠어요(우리 /cw_plugged 안에만)`)
+  return describeResult('td', settle(c, await send(c, true)), `${item.name}을(를) TouchDesigner 결과 앞에 끼웠어요(우리 /cw_plugged 안에만)`, 'plug')
 }
 
 /**
@@ -161,7 +176,7 @@ export async function branchFrom(moment: StructureMoment, source: 'td' | 'blende
   const c: ExternalChange = { kind: 'branch', id, root: moment.structure.root, ops: moment.structure.ops, momentAt: moment.at, source, label: `${new Date(moment.at).toLocaleTimeString()}부터 다시`, at: Date.now() }
   return describeResult(source, settle(c, await send(c, true)), source === 'blender'
     ? `${new Date(moment.at).toLocaleTimeString()}의 값으로 물체 복사본을 원래 옆에 만들었어요(Blender CW_Versions 컬렉션에만, 원래 물체는 그대로) · ${EXTERNAL_MOMENT_FIDELITY}`
-    : `${new Date(moment.at).toLocaleTimeString()}의 값으로 복사본을 만들었어요(우리 /cw_versions 안에만, 원래 작품은 그대로) · ${EXTERNAL_MOMENT_FIDELITY}`)
+    : `${new Date(moment.at).toLocaleTimeString()}의 값으로 복사본을 만들었어요(우리 /cw_versions 안에만, 원래 작품은 그대로) · ${EXTERNAL_MOMENT_FIDELITY}`, 'branch')
 }
 
 /**

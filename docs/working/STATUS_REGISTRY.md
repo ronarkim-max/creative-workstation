@@ -46,7 +46,7 @@
 | ~~LINKS-DOC~~ | v3에서 대체(잇기 = 그래프 노드) | — | `UCR_DESIGN_01.md` 7절 |
 | pictures 칸 | Blender 화면 → TD 켜기/끄기·겹쳐 보기는 그래프 밖 | 여러 그림 통로가 생길 때 | `model/types.ts` PictureSettings |
 | 똑같이↔새롭게 뜻 | 최근 값을 새 순서로 다시 엮기 | 사용자 피드백 | `loop-b` 0dc571e |
-| Q-18 거부 목록 | 위험한 식 모양 거절(완전 격리 아님) | 근본 격리 설계 | `loop-c` bdf0fe3 |
+| Q-18 거부 목록 → 안전 목록(EXPR-SAFE-01) | TD 쪽 ast 안전 목록, 목록 밖은 그때 값(사용자 승인 TD-EXPR-Q) — 꽂기·여기서부터 다시 모두 | real-app 확인 | `where.ts EXPR-SAFE-01` |
 | 조절 노드 뜻(control-graph) | Mapper = 입력 × clamp(Amount+Offset) × (1−0.5×Smoothing), Delay 1틱 = 1/30초 | 실제 DSP 노드 설계 때 | `app/src/loop/control-graph.ts` |
 | TEST-GRADES-01 가짜 TD/Blender | 저장소·CI의 TD·Blender 시험은 fake-sdk·loopback까지(가짜 TD는 OP 종류별 아는 파라미터만) — real-app 아님 | 진짜 TD와 다른 점이 나오면 가짜를 고침 | `integrations/tests/` · `DEV_CHECKS.md` §5 |
 | WAIT-COND-01 앱 시간 기다림 | 화면 시험의 "N초 돌려 두기" = 결과 기록이 앱 시간으로 N초(`data-recorded`) — 같은 숫자 유지 | 시험 뜻이 바뀔 때 | `app/e2e/wait.ts` · `DEV_CHECKS.md` §6 |
@@ -66,7 +66,7 @@
 | Q-05 깨진 라이브러리 보관 | 구현(근본: DB·자산 저장소는 남음) | unit + e2e-fake | 18ee86c |
 | Q-06 결과에 반영 안 됨 표시 | 최소 수정(근본은 Q-07과 함께) | unit + e2e-fake | 2f13336 |
 | Q-17 CI | 구현 — PR·main 자동(CI-AUTO-Q), 데스크톱·loopback·TD/Blender 스크립트 시험 포함(TEST-GRADES-01) | — | 8af833f · `where.ts TEST-GRADES-01` |
-| Q-18 외부 식 경계 | 최소(거부 목록) | loopback | bdf0fe3 |
+| Q-18 · EXPR-SAFE-01 외부 식 안전 목록: 앱에서 TD로 가는 식은 TD 안에서 Python ast로 검사해 숫자·계산·op/parent/me/absTime/math/tdu 읽기·순수 함수만 실행(`_`로 시작하는 속성·import·모듈 부르기·바꾸는 메서드·`9**9**9`·`'x'*큰수` 같은 멈춤 식은 안 됨), 목록 밖은 그때 값 + 답에 이름(사용자 승인 TD-EXPR-Q) · **여기서부터 다시에 검사가 없던 구멍 막음**(원래 OP의 지금 식과 같으면 그 사람의 식이라 그대로) · 데스크톱은 위험한 모양을 TD로 보내지도 않음 · 앱 알림에 어느 식인지 | 구현 — **남은 것**: 진짜 TD의 ast·식 문법 확인(real-app 1.13), Blender 드라이버는 앱에서 다시 만들지 않으므로 해당 없음, 앱 쪽 미리 보기에 "실행 안 될 식" 표시 | fake-sdk + loopback + unit | `where.ts EXPR-SAFE-01` |
 | Q-22 잇기 상태·재연결 | 구현 | e2e-fake | bdf0fe3 |
 | Q-28/Q-19 이 등록부 | 구현 | — | 18ee86c |
 | Q-29 상한 문서 | `LIMITS.md` + 태그 줄이면 알림·이름 칸 길이 | e2e-fake | 18ee86c · 341e019 |

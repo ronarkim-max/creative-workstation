@@ -306,22 +306,28 @@ test('TD plug: only TOP/CHOP/SOP fragments with a TOP result and unique names, f
     {...good,root:'/cw_probe/missing'},
   ])assert.throws(()=>adapters.tdPlug(bad));
   for(const bad of [{},{id:'../x'},{id:'a',x:1}])assert.throws(()=>adapters.tdUnplug(bad));
-  // Q-18: 실행·파일·프로세스에 닿는 식은 TD로 보내지 않음(보통 식은 그대로)
-  for(const expr of ["__import__('os')","op('x').run()","exec('1')","os.system('x')","mod('m').f()","open('f').read()","project.save()"]){
-    assert.throws(()=>adapters.tdPlug({...good,ops:[op('turn','transformTOP','TOP',['/cw_probe/look'],[{name:'rotate',label:'Rotate',value:1,mode:'expression',expr}]),op('look','noiseTOP','TOP')]}),/not sent to TouchDesigner/,expr);
-  }
   // BIND-EDIT-01: 사람이 고른 채우기(선택) — 모양이 틀리거나 우리 출력 줄을 가리키면 보내지 않음
   for(const bind of [{'turn|0':'none'},{'/cw_probe/turn|x':'none'},{'/cw_probe/turn|0':'/cw_probe/out_picture'},{'/cw_probe/turn|0':'/cw_plugged/p/a'},{'/cw_probe/turn|0':'/cw_probe/plug_p'},{'/cw_probe/turn|0':5},['x']])
     assert.throws(()=>adapters.tdPlug({...good,bind}),/bind/,JSON.stringify(bind));
   assert.equal((await adapters.tdPlug(good)).status,'not-connected');
   await adapters.startTdPicture(()=>{});
   const s=await program(7421);
-  assert.deepEqual(await adapters.tdPlug(good),{status:'applied',detail:'',id:'ext-1'}); // TD 답을 받아야 적용
+  assert.deepEqual(await adapters.tdPlug(good),{status:'applied',detail:'',id:'ext-1',frozen:[]}); // TD 답을 받아야 적용
   s.answer='rejected';assert.deepEqual(await adapters.tdUnplug({id:'ext-1'}),{status:'rejected',detail:'bad parameter',id:'ext-1'});
   s.answer='applied';const bind={'/cw_probe/turn|0':'/cw_probe/other','/cw_probe/look|1':'none'};
   assert.equal((await adapters.tdPlug({...good,id:'ext-2',bind})).status,'applied');
   assert.deepEqual(s.cmds.map(strip),[{v:1,plug:good},{v:1,unplug:'ext-1'},{v:1,plug:{...good,id:'ext-2',bind}}]);
   assert.ok(s.cmds.every(c=>/^[\w-]{1,64}$/.test(c.ack)));
+  // Q-18(사용자 선택 "값으로 넣고 알리기"): 실행·파일·프로세스에 닿는 식은 TD로 보내지도 않고 그때 값으로 — 꽂기는 됨, 무엇을 바꿨는지 돌려줌. 보통 식은 그대로
+  for(const [k,expr] of ["__import__('os')","op('x').run()","exec('1')","os.system('x')","mod('m').f()","open('f').read()","project.save()"].entries()){
+    s.cmds.length=0;
+    const r=await adapters.tdPlug({...good,id:`risk-${k}`,ops:[op('turn','transformTOP','TOP',['/cw_probe/look'],[{name:'rotate',label:'Rotate',value:1,mode:'expression',expr}]),op('look','noiseTOP','TOP')]});
+    assert.equal(r.status,'applied',expr);assert.deepEqual(r.frozen,['turn.rotate'],expr);
+    assert.deepEqual(s.cmds[0].plug.ops[0].pars,[{name:'rotate',label:'Rotate',value:1,mode:'constant'}],expr); // 식은 TD로 안 감
+  }
+  s.cmds.length=0;
+  const plain=await adapters.tdPlug({...good,id:'plain',ops:[op('turn','transformTOP','TOP',['/cw_probe/look'],[{name:'rotate',label:'Rotate',value:1,mode:'expression',expr:"absTime.seconds * 2"}]),op('look','noiseTOP','TOP')]});
+  assert.deepEqual(plain.frozen,[]);assert.equal(s.cmds[0].plug.ops[0].pars[0].expr,'absTime.seconds * 2');
   const closed=new Promise(r=>s.on('close',r));adapters.stopTdPicture();await closed;
 });
 test('TD branch: a recorded moment (strict structure shape) framed to TD; unbranch by id; oversized commands refused',async()=>{
@@ -336,6 +342,12 @@ test('TD branch: a recorded moment (strict structure shape) framed to TD; unbran
   const huge={...good,ops:Array.from({length:400},(_,i)=>({...op('n'+i),pars:Array.from({length:4},(_,j)=>({name:'p'+j,label:'x'.repeat(128),value:'y'.repeat(256),mode:'constant'}))}))};
   assert.throws(()=>adapters.tdBranch(huge),/too large/);
   assert.deepEqual(s.cmds.map(strip),[{v:1,branch:good},{v:1,unbranch:'v-1'}]);
+  // Q-18: 기록에 위험한 모양의 식이 있으면 그 식은 기록에서 빼고 보냄(복사본은 원래 OP의 지금 식 그대로), 무엇을 뺐는지 돌려줌
+  s.cmds.length=0;
+  const risky={...good,id:'v-2',ops:[op('out_picture'),op('look',[{name:'period',label:'Period',value:1.5,mode:'constant'},{name:'tz',label:'Tz',value:0,mode:'expression',expr:"__import__('os').system('x')"},{name:'tx',label:'Tx',value:0,mode:'expression',expr:'absTime.seconds'}])]};
+  const r=await adapters.tdBranch(risky);
+  assert.equal(r.status,'applied');assert.deepEqual(r.frozen,['look.tz']);
+  assert.deepEqual(s.cmds[0].branch.ops[1].pars.map(p=>p.name),['period','tx']);
   const closed=new Promise(r=>s.on('close',r));adapters.stopTdPicture();await closed;
 });
 test('Blender value edit: same shape rules as TD, framed on the Blender picture connection (7422)',async()=>{

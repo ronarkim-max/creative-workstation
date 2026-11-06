@@ -214,7 +214,7 @@ setp(thumb, 'resolutionh', 90)
 
 picture = base.create(executeDAT, 'send_picture')
 # An Execute DAT also keeps its Python in its own text (no 'callbacks' parameter; Execute DAT docs).
-picture.text = '''import socket, struct, time, select, json, math, re, posixpath
+picture.text = '''import socket, struct, time, select, json, math, re, posixpath, ast
 
 HOST, PORT, MAX_FPS, QUALITY = "127.0.0.1", 7421, 30, 0.75
 _s = None
@@ -277,8 +277,10 @@ def _ack(command, result):
     ack = command.get("ack")
     if not isinstance(ack, str) or not 1 <= len(ack) <= 64:
         return
-    done = result is True
-    body = json.dumps({"v": 1, "ack": ack, "status": "applied" if done else "rejected", "detail": "" if done else str(result)[:200]}, separators=(",", ":")).encode("utf-8")
+    # applied may carry a note: (True, "detail")
+    note = result[1] if isinstance(result, tuple) and len(result) == 2 and result[0] is True else None
+    done = result is True or note is not None
+    body = json.dumps({"v": 1, "ack": ack, "status": "applied" if done else "rejected", "detail": str(note)[:380] if note is not None else "" if done else str(result)[:200]}, separators=(",", ":")).encode("utf-8")
     _acks.append(b"CWK1" + struct.pack(">I", len(body)) + body)
 
 def _read_commands():
@@ -401,10 +403,53 @@ def _rebase_expr(expr, op_path, made):
         return "op(" + json.dumps(new) + ")"
     return _REF.sub(swap, expr)
 
-# Q-18: a plugged fragment comes from the app library (stored on this computer, could have been changed). Its
-# expressions run here as Python, so ones that reach code, files, processes or modules are refused (one more layer;
-# the app shows every expression and asks first, the desktop refuses the same shapes).
-_RISKY = re.compile(r"(__|\\bimport\\b|\\bexec\\b|\\beval\\b|\\bopen\\s*\\(|\\bcompile\\b|\\bglobals\\b|\\blocals\\b|\\bgetattr\\b|\\bsetattr\\b|\\bos\\s*\\.|\\bsys\\s*\\.|\\bsubprocess\\b|\\bsocket\\b|\\.run\\s*\\(|\\bmod\\s*\\(|\\bmod\\s*\\.|\\bui\\s*\\.|\\bproject\\s*\\.|\\bshutil\\b|\\bpathlib\\b)")
+# Q-18 root fix (2026-11-06, user choice "set as a value and tell"): an expression that comes from the app (a plugged
+# fragment, a recorded moment) is Python that would run here. Only shapes on an allow-list run: numbers, maths, reading
+# operators/channels/parameters (op, parent, me, absTime, math, tdu) and a few pure functions. Anything else - a call to
+# your own script module, an import, an attribute starting with "_", a method that changes something - is NOT run: the
+# parameter gets the value it had when the fragment was taken, and the answer says how many. The original expression
+# stays in the fragment in the app library.
+_EXPR_NAMES = {"op", "me", "absTime", "parent", "math", "tdu", "iop", "ipar", "abs", "min", "max", "round", "int", "float", "bool", "str", "len", "True", "False", "None"}
+# "pow" only as math.pow (floats overflow quickly); the builtin pow and ** with a big exponent could freeze TD on huge integers
+_EXPR_CALLS = {"op", "parent", "abs", "min", "max", "round", "int", "float", "bool", "str", "len", "eval", "pow", "rand", "remap", "clamp", "chan",
+               "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "sqrt", "exp", "log", "log10", "floor", "ceil", "fabs", "fmod", "radians", "degrees", "hypot", "copysign", "trunc"}
+_EXPR_NODES = (ast.Expression, ast.BinOp, ast.UnaryOp, ast.BoolOp, ast.Compare, ast.IfExp, ast.Constant, ast.Name, ast.Attribute, ast.Subscript,
+               ast.Call, ast.Load, ast.Tuple, ast.Slice, ast.keyword, ast.operator, ast.unaryop, ast.boolop, ast.cmpop)
+
+def _safe_expr(expr):
+    if not isinstance(expr, str) or len(expr) > 512:
+        return False
+    try:
+        tree = ast.parse(expr, mode="eval")
+    except (SyntaxError, ValueError):
+        return False
+    for count, node in enumerate(ast.walk(tree)):
+        if count > 300 or not isinstance(node, _EXPR_NODES):
+            return False
+        if isinstance(node, ast.Name) and node.id not in _EXPR_NAMES:
+            return False
+        if isinstance(node, ast.Attribute) and node.attr.startswith("_"):
+            return False
+        if isinstance(node, ast.Constant) and not (node.value is None or isinstance(node.value, (bool, int, float)) or (isinstance(node.value, str) and len(node.value) <= 256)):
+            return False
+        if isinstance(node, ast.keyword) and node.arg is None:
+            return False
+        if isinstance(node, ast.Call):
+            f = node.func
+            name = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else None
+            if name not in _EXPR_CALLS or (name == "pow" and not (isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) and f.value.id == "math")):
+                return False
+        # tiny expressions that freeze TD on every cook: 9**9**9, 'x' * 10**8, (1,) * 10**8
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Pow) and not (isinstance(node.right, ast.Constant) and isinstance(node.right.value, (int, float)) and abs(node.right.value) <= 64):
+            return False
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mult) and any(isinstance(x, ast.Tuple) or (isinstance(x, ast.Constant) and isinstance(x.value, str)) for x in (node.left, node.right)):
+            return False
+    return True
+
+def _frozen_note(frozen):
+    if not frozen:
+        return True
+    return (True, str(len(frozen)) + " expression(s) not on the safe list were set as their recorded value: " + ", ".join(frozen)[:300])
 
 def _apply_plug(item):
     global _next_structure
@@ -420,10 +465,6 @@ def _apply_plug(item):
         return "bad fragment steps"
     if not any(o["path"] == root_path and o.get("family") == "TOP" for o in ops):
         return "the fragment does not end in a TOP"
-    for o in ops:
-        for p in o.get("pars") or []:
-            if isinstance(p, dict) and p.get("mode") == "expression" and _RISKY.search(str(p.get("expr", ""))):
-                return "expression " + str(o.get("name"))[:40] + "." + str(p.get("name"))[:40] + " reaches code/files/processes; not rebuilt"
     # BIND-EDIT-01: the person may choose what fills each outside input ("<step path>|<input index>" ->
     # "result" = the current result / "none" = leave it empty / an operator path). Our own output chain is not
     # allowed as a source (it would make the picture read itself).
@@ -436,7 +477,7 @@ def _apply_plug(item):
         if source not in ("result", "none") and (not re.fullmatch(r"/[\\w./-]{1,255}", source) or source == out.path or source.startswith("/cw_probe/plug_") or source.startswith("/cw_plugged")):
             return "bind source not allowed: " + source[:80]
     host = host or op("/").create(baseCOMP, "cw_plugged")
-    comp, plug, skipped = host.create(baseCOMP, name), None, 0
+    comp, plug, skipped, frozen = host.create(baseCOMP, name), None, 0, []
     try:
         made = {}
         for o in ops:
@@ -486,8 +527,11 @@ def _apply_plug(item):
                 try:
                     if par is None:
                         skipped += 1
-                    elif p.get("mode") == "expression" and isinstance(p.get("expr"), str):
+                    elif p.get("mode") == "expression" and isinstance(p.get("expr"), str) and _safe_expr(p["expr"]):
                         par.expr = _rebase_expr(p["expr"], o["path"], made)
+                    elif p.get("mode") == "expression":
+                        par.val = p.get("value")  # not on the safe list: the value it had, never run (Q-18)
+                        frozen.append(str(o.get("name"))[:40] + "." + str(p.get("name"))[:40])
                     elif p.get("mode") == "constant":
                         par.val = p.get("value")
                     else:
@@ -507,7 +551,7 @@ def _apply_plug(item):
     if skipped:
         print("Creative Workstation: plugged " + name + ", " + str(skipped) + " value(s) could not be rebuilt")
     _next_structure = 0.0
-    return True
+    return _frozen_note(frozen)
 
 def _apply_unplug(pid):
     """Undo a plug: out_picture gets its previous input back, then only our select and our COMP are deleted.
@@ -589,7 +633,7 @@ def _apply_branch(item):
                 setattr(reader.par, par, src.path)
                 copy.inputConnectors[i].connect(reader)
         # that moment's values, only on the copies
-        missing, skipped, recorded = 0, 0, {}
+        missing, skipped, recorded, frozen = 0, 0, {}, []
         for o in moment:
             copy = made.get(o.get("path")) if isinstance(o, dict) else None
             if copy is None:
@@ -606,7 +650,14 @@ def _apply_branch(item):
                         if _par_mode(par) == "constant" and not getattr(par, "isDefault", True):
                             par.reset()  # was default at that moment
                     elif p.get("mode") == "expression" and isinstance(p.get("expr"), str):
-                        par.expr = _rebase_expr(p["expr"], o["path"], made)
+                        own = next((x for x in originals if x.path == o["path"]), None)
+                        own_par = getattr(own.par, par.name, None) if own is not None else None
+                        # Q-18: run it only when it is on the safe list or is exactly the expression the original operator
+                        # has right now (the person's own, already running here); otherwise the copy keeps its own
+                        if _safe_expr(p["expr"]) or (own_par is not None and own_par.expr == p["expr"]):
+                            par.expr = _rebase_expr(p["expr"], o["path"], made)
+                        else:
+                            frozen.append(str(o.get("name"))[:40] + "." + str(par.name)[:40])
                     elif p.get("mode") == "constant":
                         value = p.get("value")
                         if getattr(par, "isOP", False) and isinstance(value, str) and value:
@@ -631,6 +682,8 @@ def _apply_branch(item):
     if missing or skipped:
         print("Creative Workstation: version " + name + ": " + str(missing) + " step(s) no longer exist, " + str(skipped) + " value(s) not applied")
     _next_structure = 0.0
+    if frozen:
+        return (True, str(len(frozen)) + " recorded expression(s) not on the safe list were not applied (the copy keeps the current one): " + ", ".join(frozen)[:300])
     return True
 
 def _apply_unbranch(vid):

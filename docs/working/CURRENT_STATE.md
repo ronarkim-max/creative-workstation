@@ -10,6 +10,10 @@
 
 ## 최근 기록
 
+## 2026-11-06: Q-18 외부 식 안전 목록 (Claude, `claude/loop-c`, EXPR-SAFE-01)
+- 읽은 원문(READ-STAGE-01): 감사 Q-18 전문 · DECISIONS_CURRENT TD-WRITE(식 기본 잠금) · `touchdesigner_setup.py` 꽂기·여기서부터 다시·답 · `connections.cjs` tdPlug·tdBranch · `blender_bridge.py` 드라이버(앱에서 다시 만들지 않음 확인).
+- 찾은 구멍: 여기서부터 다시는 앱 기록의 식을 검사 없이 TD 복사본에 넣었음(꽂기만 거부 목록 검사). 사용자 결정 TD-EXPR-Q "값으로 넣고 알리기". TD 안 ast 안전 목록으로 꽂기·다시 둘 다, 목록 밖은 그때 값 + 이름 알림. 검사 중 작은 식이 TD를 멈추게 하는 모양(`9**9**9` 등)도 찾아 막음. 일부러 망가뜨린 2가지 잡음.
+
 ## 2026-11-06: Q-20 하나씩 꺼 보기 (Claude, `claude/loop-c`, CAUSE-PROBE-01)
 - 읽은 원문(READ-STAGE-01): 감사 Q-20 전문 · `VISUAL01_A_DESIGN.md` 전문 · `UX_V0_SPEC.md` 전문 · 인터뷰 3라운드 · CURRENT_STATE 패킷 19(Q-20 Inspector).
 - 설계 비교: TD 픽셀 → 원인 OP 짐작(돌리기 같은 단계가 위치를 바꿔 약한 추정, VISUAL-01 A도 하지 않기로 함) vs 우리 소리 엔진에서 실제로 꺼 보기(계산이라 진짜 원인) → 후자. Inspector: 빼면 소리 조절이 몇 % 달라지는지(계산) + "잠깐 꺼 보기"(작품은 그대로, 결과 화면에 숨기지 않음). 감사의 시험 기준대로 원인을 알고 만든 구조에서 정확히 가리키는지 단위 시험(세기 0인 줄은 0%, 세기를 올리면 실제 기여 비율). 화면 확인(꺼 보면 실제 변조 지수 0.00).

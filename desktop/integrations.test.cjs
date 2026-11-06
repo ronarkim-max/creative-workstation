@@ -61,7 +61,14 @@ test('loopback TD: 구조·그림이 오고, 값 고치기 기대값과 꽂기·
   // 꽂기: 앱처럼 방금 받은 구조에서 look → turn 두 단계를 떼어 다시 꽂는다
   const fragment = { id: 'loop1', root: byName.turn.path, ops: [byName.look, byName.turn].map((o) => ({ ...o, inputs: o.inputs.filter((i) => i === byName.look.path), refs: [] })) };
   const risky = { ...fragment, ops: fragment.ops.map((o) => (o.name === 'turn' ? { ...o, pars: [...o.pars, { name: 'tx', label: 'Tx', value: 0, mode: 'expression', expr: "__import__('os')" }] } : o)) };
-  assert.throws(() => c.tdPlug(risky), /reaches code\/files\/processes/, '데스크톱이 먼저 거절');
+  // Q-18: 위험한 식은 TD로 보내지도 않고 그때 값으로(사용자 선택 "값으로 넣고 알리기") — 꽂기는 됨, 무엇을 바꿨는지 돌려줌
+  const riskyPlug = await c.tdPlug({ ...risky, id: 'risky1' });
+  assert.equal(riskyPlug.status, 'applied', riskyPlug.detail);
+  assert.deepEqual(riskyPlug.frozen, ['turn.tx']);
+  await until('위험한 식 조각이 구조에 보임', () => structures.some((s) => s.ops.some((o) => o.path === '/cw_plugged/p_risky1/turn')), p);
+  const tx = structures.at(-1).ops.find((o) => o.path === '/cw_plugged/p_risky1/turn')?.pars.find((x) => x.name === 'tx');
+  assert.ok(!tx || tx.mode !== 'expression', `TD 쪽에 식으로 들어가지 않음: ${JSON.stringify(tx)}`);
+  assert.equal((await c.tdUnplug({ id: 'risky1' })).status, 'applied');
   const plugged = await c.tdPlug(fragment);
   assert.equal(plugged.status, 'applied', plugged.detail);
   await until('꽂은 조각이 구조에 보임', () => structures.some((s) => s.ops.some((o) => o.path.startsWith('/cw_plugged/p_loop1/'))), p);
