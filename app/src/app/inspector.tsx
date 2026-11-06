@@ -63,7 +63,8 @@ function Cause({ project, nodeId }: { project: Project; nodeId: string }) {
   if (!e.reaches) return null
   const pct = Math.round(e.change * 100), on = off.has(nodeId)
   return <div className="inspector-cause" data-testid="inspector-cause" data-change={e.change.toFixed(4)}>
-    <p><strong>빼면 소리가</strong> {e.silentWithout ? '조절이 0이 됨(이 노드 없이는 변조가 사라짐)' : pct === 0 ? '지금 값으로는 그대로(값을 바꾸면 달라질 수 있음)' : `조절이 평균 ${pct}% 달라짐`} <span className="muted" title="실제 소리 엔진과 같은 계산으로 0.5~8초를 비교 — 추정 아님">· 계산</span></p>
+    {e.viaState ? <p><strong>빼면 소리가</strong> 상태를 가진 입자 시뮬레이션을 거쳐 닿아서 공식으로는 비교할 수 없어요 — "잠깐 꺼 보기"로 실제 소리에서 들어 보세요</p> :
+    <p><strong>빼면 소리가</strong> {e.silentWithout ? '조절이 0이 됨(이 노드 없이는 변조가 사라짐)' : pct === 0 ? '지금 값으로는 그대로(값을 바꾸면 달라질 수 있음)' : `조절이 평균 ${pct}% 달라짐`} <span className="muted" title="실제 소리 엔진과 같은 계산으로 0.5~8초를 비교 — 추정 아님">· 계산</span></p>}
     <button aria-pressed={on} onClick={() => causeProbe.toggle(nodeId)} title="실제 소리에서 이 노드만 잠깐 0으로 — 작품은 바뀌지 않아요(다시 누르면 돌아옴)">{on ? '다시 켜기' : '잠깐 꺼 보기'}</button>
   </div>
 }

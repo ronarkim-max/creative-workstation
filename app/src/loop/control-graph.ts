@@ -136,11 +136,13 @@ export function controlAt(p: Project, nodeId: NodeId, portId: string, t: number,
  * **추정이 아니라 실제 소리 엔진과 같은 계산**으로 비교한다(정해 둔 시각 t = 0.5..8초, 0.25초마다). 작품은 바꾸지 않는다.
  * reaches = 이 노드가 소리 조절 계산에 들어가는가(연결대로, 막힌 고리는 뺌). change = 평균 |차이| / 평균 |원래|(원래가 0이면 차이 자체).
  */
-export interface SoundEffect { reaches: boolean; voices: NodeId[]; change: number; silentWithout: boolean }
+/** viaState(CW-306): 상태를 가진 노드(실제 입자 시뮬레이션)를 거쳐 닿음 — 지난 시각을 공식으로 다시 계산할 수 없어 숫자를 내지 않는다(지어내지 않음). */
+export interface SoundEffect { reaches: boolean; voices: NodeId[]; change: number; silentWithout: boolean; viaState?: true }
 export const EFFECT_TIMES: readonly number[] = Array.from({ length: 31 }, (_, i) => 0.5 + i * 0.25)
 export function soundEffectOf(p: Project, nodeId: NodeId, voices: readonly NodeId[]): SoundEffect {
   const reaching = voices.filter((v) => traceControl(p, v, 'mod').nodes.includes(nodeId))
   if (!reaching.length) return { reaches: false, voices: [], change: 0, silentWithout: false }
+  if (reaching.some((v) => traceControl(p, v, 'mod').nodes.some((n) => isSimNode(p.composition.nodes[n])))) return { reaches: true, voices: reaching, change: 0, silentWithout: false, viaState: true }
   const off = new Set([nodeId])
   let base = 0, diff = 0, without = 0
   for (const v of reaching) for (const t of EFFECT_TIMES) {
