@@ -98,3 +98,21 @@
 | Q-12 · RANDOM-BROKEN-Q(사용자 승인 2026-11-06 "가끔 남기기") 랜덤이 Delay 없는 고리 후보도 남김: 자라난 그물 약 1/6에 진짜 고리 하나(Mapper끼리 Delay 없이 돌아오는 것만), 작품 이름 "· 안 도는 고리 N" + 시작 설명에 밝힘, 소리는 막힌 연결을 뺀 것과 같음, 고리 연결 Delay 하나로 전부 풀림 · `?seed=N`(첫 랜덤을 그 seed로 — 같은 구조 다시 보기) | 구현 — **남은 것**: 다른 종류의 실행 불가 후보(종류가 다른 연결 등), 새 노드 종류 | unit + e2e-fake | `where.ts RANDOM-BROKEN-01` |
 | Q-20 · CAUSE-PROBE-01 하나씩 꺼 보기(인터뷰 3라운드 "원인 후보를 하나씩 꺼 보며 확인"): Inspector에 "빼면 소리가 … 달라짐"(실제 소리 엔진과 같은 계산으로 0.5~8초 비교 — 추정 아님) + "잠깐 꺼 보기"(실제 소리에서 그 노드만 0, 작품·실행 취소 기록은 안 바뀜, 결과 화면 소리 표시에 "잠깐 꺼 본 것 N개", 새 작품이면 비움) | 구현 — **남은 것**: MOCK 그림은 따르지 않음(소리만) · TD·Blender 화면 픽셀 → 원인 OP는 여전히 없음(정확히 알 수 없어 VISUAL-01 A 설계도 하지 않음 — TD 쪽은 단계 그림·구조로) | unit + e2e-fake | `where.ts CAUSE-PROBE-01` |
 | 남은 것: Q-08 나머지(범용 다리) · Q-13(전체) · Q-15 나머지 · Q-24 · Q-27 · Q-30, 근본(Q-05 DB · Q-10 Closure 나머지 · Q-12 탐색 · Q-18 격리 · Q-20 픽셀 → 원인) | NOT STARTED 또는 설계·실제 앱 필요 — 할 일은 `TASKS.md` | — | — |
+
+## 마스터 플랜 CW (Claude, 2026-11-07, 로컬 브랜치 `cw/p0-p2-from-loopd-9ed4b23` — push 안 함, 패치로 전달)
+| CW | 상태 | 시험 등급 | 찾기 |
+|---|---|---|---|
+| CW-007 기준 작품 A·B | 시험 기준(fixture) — 바람·입자 MOCK, FM 계산 실제 | unit | `where.ts CW-007` · `BENCHMARK_WORKS_CW007.md` |
+| CW-008 문서 진실성(app README·매뉴얼 노드 편집) | 구현 | unit | `where.ts CW-008` |
+| CW-009 증거 패킷 검사 | 구현 | unit + 실제 git | `EVIDENCE_PACKET.md` |
+| CW-200 명령 = 저장 가능(크기·파일 모양·바이트) | 결함 3개 고침 | unit(속성 시험 300회) | `where.ts CW-200` |
+| CW-201 화면 조작 방식 = CLI | 시험 | unit/CLI | `tools/equivalence-ui.test.ts` |
+| CW-202 v2 → v3 겹침 이유 | 고침(전에도 몰래 잃지는 않음) | unit + fuzz 400 | `where.ts CW-202` |
+| CW-203 복구 경계 | 시험(형식 변경 없음) | unit | `recovery-bounds.test.ts` |
+| CW-204 라이브러리 저장소 | **설계만** — LIB-STORE-Q 승인 대기 | 측정 | `LIBRARY_STORE_CW204.md` |
+| CW-205 가져오기: 같은 ID 다른 내용 | 고침 | unit + e2e-fake | `where.ts CW-205` |
+| CW-206 답 없는 외부 실행 취소 정리 | 결함 고침 | unit(가짜 다리) — real-app 아님 | `where.ts CW-206` |
+| CW-207 신뢰 경계 | 시험 + 표 · 포트 가로채기 열린 위험 — PORT-TOKEN-Q 대기 | node(desktop) | `TRUST_BOUNDARY_CW207.md` |
+| CW-208 노드 머리 한 줄 = plan | 고침 | unit + e2e-fake + 화면 확인 | `where.ts CW-208` |
+| CW-209 회귀 묶음 | 시험 | unit | `regression-cw209.test.ts` |
+
