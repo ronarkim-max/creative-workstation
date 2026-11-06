@@ -2,13 +2,15 @@
 
 문서 역할은 `README.md`(문서 지도). 항목별 상태는 `STATUS_REGISTRY.md`, 남은 일은 `TASKS.md`, 검사는 `DEV_CHECKS.md`. 2026-11-04 이전 이야기는 `history/CURRENT_STATE_2026-10-31_to_2026-11-04.md`(그대로 옮김).
 
-## 지금 (2026-11-05)
-- 브랜치 `claude/loop-c`, Draft PR #52(main 병합 안 함 — 사용자 Windows 실제 확인 뒤). `claude/loop-b`(PR #43)는 Codex용으로 건드리지 않음.
-- 품질 감사(PR #50) 대부분 반영 — 남은 것은 `STATUS_REGISTRY.md` "품질 감사" 표의 남은 줄.
-- 실제 프로그램(Windows·TD·Blender) 확인은 아직 — 사용자가 `REAL_APP_CHECKLIST.md`로 할 예정. 그 전까지 TD·Blender 관련 최고 시험 등급은 loopback.
-- 검사·문서 체계 최적화(사용자 지시 1~5번) 끝 — ⑤ Windows 작업만 사용자 답 대기(WIN-BUILD-Q).
+## 지금 (2026-11-07 새벽, Claude가 사용자 컴퓨터를 직접 조작하며 확인 — 사용자 전체 승인 "내 모든 권한을 승인해 줄게")
+- 브랜치 `claude/loop-d`(push됨, main 병합 안 함). 사용자 PC의 실행본(`Downloads\Creative-Workstation-Loop-C-3d1ccd8-Windows (1)\…`)은 **제자리 갱신**: `resources/app`·`integrations`만 이 브랜치 것으로 바꿈(옛 것은 `resources/app.bak-3d1ccd8`, `BUILD-INFO.3d1ccd8.txt`에 백업). 런타임(exe·dll)은 그대로. 지금 들어간 커밋은 BUILD-INFO.txt에 적힘.
+- **손 안 대고 연결(ZERO-TOUCH-CONNECT):** Blender — 사용자 startup 폴더 자동 시작(설치됨) + 나중에 켠 Blender가 연결을 넘겨받음. TD — 환경설정 시작 파일을 `Documents\Creative-Workstation\CW_Start.1.toe`(/cw_probe 포함)로(설치됨). real-app: 앱·TD·Blender를 껐다 켜도 손 안 대고 다시 붙음.
+- 이 밤에 real-app으로 확인한 것: 2.2(위아래·초당 10장·960폭), 2.3(BLENDER-UNDO 고침), 2.5(ROUTE-SEEN 고침), 2.7·2.8(Blender → TD 합성, 위아래·색), RESUME-FLUSH, NODE-DRAG-015, AUTO-RECONNECT, 선 끊기. 못 한 것: 소리를 켜야 하는 1.10·1.11(밤이라 스피커 소리를 내지 않음), 1.12·1.13, 2.9·2.10.
+- 운영 주의: 컴퓨터 조작의 "앱 열기"는 Blender·TD를 **새로 하나 더 켠다** — 작업 표시줄 미리보기로 고를 것.
 
 ## 최근 기록
+
+- **2026-11-07 새벽 밤샘(사용자 자는 동안, 전체 승인):** 찾아 고친 real-app 결함 — 구조 굶음(그림이 소켓을 늘 차지해 Blender 구조·값이 앱에 안 감 → 실행 취소가 안 되는 것처럼 보임), 옛 Blender가 포트를 쥐어 새 Blender가 안 붙음(넘겨받기), 타이머 그리기가 offscreen을 망가뜨려 그림이 까맘(따로 쓰기·까만 장 안 보냄), 픽셀 변환이 느려 초당 3장(numpy), TD 상수 채널 잇기가 영영 "보내는 중"(1초마다 따로 다시 보냄), 이어서 하기 뒤 시작 카드가 남음, 되돌린 뒤 안내 문구, Blender 5 register() 경고. 새로: TD 자동 연결(시작 파일), 꽂힌 것 없이도 TD로 보내기 칸, 제목 줄이 TD 안 Blender 합성을 말함, 잇기 받는 값이 없어지면 그렇다고 말함, Blender 그림 960폭. 시험: 다리 54개(+9), e2e +5(각각 옛 코드에서 실패 확인), 전체 `npm run check` 통과(중간 1회). 자세히는 `BUGFIX_PLAN_20261106.md` 6절.
 
 - **real-app 3.1~3.2 발견(2026-11-06 저녁):** ① "이어서 하기"가 웬만하면 안 뜸 — 짐작 원인: 자동 저장(localStorage)을 Chromium이 디스크에 최대 약 5초 늦게 쓰는데 강제 종료가 그 사이에 오면 기록이 사라짐. **고침(미확인)**: `desktop/main.cjs`가 2초마다 `flushStorageData()` 호출 + 종료 직전 한 번. 새 실행본을 묶어 Windows에서 확인해야 함(지금 실행본엔 없음; 우회: 값을 바꾼 뒤 10초 기다렸다 닫기). ② 구조 화면에서 노드를 끌면 React Flow 경고 "not initialized"가 빨간 띠로 뜸(노드는 움직임, 반복) — 내 환경(Chromium)에서는 CPU를 12배 느리게 해도 재현 안 됨. **시도한 고침(미확인)**: `structure.tsx`가 라이브러리가 잰 노드 크기를 `onNodesChange`로 받아 다음 노드 목록에 되돌려 줌(경고 문구가 말하는 표준 방식). 구조 시험 17개 통과·타입/린트 깨끗. 새 실행본으로 Windows에서 확인 필요 — 안 나아지면 원인이 다른 것.
 
