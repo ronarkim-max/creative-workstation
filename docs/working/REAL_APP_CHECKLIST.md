@@ -36,7 +36,7 @@
 | 2.2 | 앱 결과 화면 | Blender 3D 뷰 그림이 보임(위아래 바름) | 그림은 뜸(고친 뒤) ✓ · 위아래 확인 못 들음 · 화질·프레임 낮음(BLENDER-PIC-QUALITY) |
 | 2.3 | 앱 Blender 구조에서 사용자 속성·모디파이어 값 바꾸기 | Blender에서 바뀜 · 실행 취소로 되돌아옴 | 바뀜 ✓ · 실행 취소로 안 돌아옴 ✗ (2026-11-06, BLENDER-UNDO, 나중에 고침) |
 | 2.4 | Blender에서 같은 값을 손으로 바꾼 뒤 앱 실행 취소 | 덮지 않고 "changed in Blender since the app saw it" | 됨 (2026-11-06) |
-| 2.5 | TD → Blender 잇기 만들기 | "Blender 구조에 보임"으로 바뀜(Q-22) | |
+| 2.5 | TD → Blender 잇기 만들기 | "Blender 구조에 보임"으로 바뀜(Q-22) | 처음엔 "보내는 중(적용 확인 전)"에서 안 풀리고 값이 안 닿음 ✗ · TD 범위/Blender 범위 값을 고치자 갑자기 적용됨(두 번 같은 일). Blender 쪽 수동 검증은 정상. 사용자 요구: **기본으로 다 적용되게**(ROUTE-SEEN, 고침 시도·미확인) |
 | 2.6 | Blender를 껐다 켜고 스크립트 다시 실행 | 잇기 값이 다시 들어옴 | |
 | 2.7 | Blender 화면 → TD 합성(COMBINE-01) | TD 결과에 Blender 그림이 합쳐져 앱에 보임 | |
 | 2.8 | 2.7에서 TD의 `/cw_probe/from_blender` 보기 | Blender 화면과 **위아래가 같음**(거꾸로면 from_blender_callbacks의 `FLIP_ROWS = True` — 알려 주면 기본값을 바꿈) · 색이 Blender 화면과 비슷함(Q-08) | |
