@@ -33,13 +33,13 @@
 | # | 해 볼 것 | 기대 | 결과 |
 |---|---|---|---|
 | 2.1 | 스크립트 실행 | 콘솔 오류 없음 | 됨 (2026-11-06) |
-| 2.2 | 앱 결과 화면 | Blender 3D 뷰 그림이 보임(위아래 바름) | 그림은 뜸(고친 뒤) ✓ · 위아래 확인 못 들음 · 화질·프레임 낮음(BLENDER-PIC-QUALITY) |
-| 2.3 | 앱 Blender 구조에서 사용자 속성·모디파이어 값 바꾸기 | Blender에서 바뀜 · 실행 취소로 되돌아옴 | 바뀜 ✓ · 실행 취소로 안 돌아옴 ✗ (2026-11-06, BLENDER-UNDO, 나중에 고침) |
+| 2.2 | 앱 결과 화면 | Blender 3D 뷰 그림이 보임(위아래 바름) | 그림은 뜸(고친 뒤) ✓ · 위아래 바름 ✓(2026-11-07 Claude 직접 확인) · 프레임 초당 3장 → 10장(2026-11-07 고침, Blender 최소화 때도 10장) · 화질은 그대로(480폭, BLENDER-PIC-QUALITY) |
+| 2.3 | 앱 Blender 구조에서 사용자 속성·모디파이어 값 바꾸기 | Blender에서 바뀜 · 실행 취소로 되돌아옴 | 바뀜 ✓ · 실행 취소로 안 돌아옴 ✗ (2026-11-06) → **고침 확인 ✓ (2026-11-07 Claude가 실제 앱에서: Subdivision Levels 0→2→실행 취소→0, cw_amount 0.505→0)**. 원인: 그림이 흐르는 동안 구조가 앱에 안 가서 앱이 옛 값을 보였음 + 옛 Blender가 포트를 쥐고 있어 새 Blender가 안 붙음 |
 | 2.4 | Blender에서 같은 값을 손으로 바꾼 뒤 앱 실행 취소 | 덮지 않고 "changed in Blender since the app saw it" | 됨 (2026-11-06) |
 | 2.5 | TD → Blender 잇기 만들기 | "Blender 구조에 보임"으로 바뀜(Q-22) | 처음엔 "보내는 중(적용 확인 전)"에서 안 풀리고 값이 안 닿음 ✗ · TD 범위/Blender 범위 값을 고치자 갑자기 적용됨(두 번 같은 일). Blender 쪽 수동 검증은 정상. 사용자 요구: **기본으로 다 적용되게**(ROUTE-SEEN, 고침 시도·미확인) |
 | 2.6 | Blender를 껐다 켜고 스크립트 다시 실행 | 잇기 값이 다시 들어옴 | 잇기 줄은 그대로 남음 ✓ · 값은 확인 못 함: **시험 조건이 안 맞았음**(저장 안 하고 껐다 켜서 새 장면에 Subdivision이 없었음 — 받을 곳이 없으니 안 닿는 게 맞음). 다시 하려면 Blender 파일을 저장해 두거나 Subdivision을 다시 추가한 뒤 |
-| 2.7 | Blender 화면 → TD 합성(COMBINE-01) | TD 결과에 Blender 그림이 합쳐져 앱에 보임 | |
-| 2.8 | 2.7에서 TD의 `/cw_probe/from_blender` 보기 | Blender 화면과 **위아래가 같음**(거꾸로면 from_blender_callbacks의 `FLIP_ROWS = True` — 알려 주면 기본값을 바꿈) · 색이 Blender 화면과 비슷함(Q-08) | |
+| 2.7 | Blender 화면 → TD 합성(COMBINE-01) | TD 결과에 Blender 그림이 합쳐져 앱에 보임 | 됨 ✓ (2026-11-07 Claude 직접 확인: TD 결과에 Blender 격자·큐브가 합쳐져 보이고 from_blender 단계 그림에 Blender 화면) |
+| 2.8 | 2.7에서 TD의 `/cw_probe/from_blender` 보기 | Blender 화면과 **위아래가 같음**(거꾸로면 from_blender_callbacks의 `FLIP_ROWS = True` — 알려 주면 기본값을 바꿈) · 색이 Blender 화면과 비슷함(Q-08) | 위아래 같음 ✓ · 색 비슷함 ✓ (2026-11-07 Claude 직접 확인, 합성된 결과에서 큐브·카메라 위치 비교) |
 | 2.9 | Blender 3D 화면 창 크기 바꾸기 | from_blender 그림 비율이 따라 바뀜, TD 멈추지 않음(Q-08) | |
 | 2.10 | TD → Blender 잇기를 켜고 TD 값을 계속 움직이기 | Blender가 따라오는 느낌이 전보다 빠름 · Blender가 버벅이지 않음(작업 관리자에서 Blender CPU가 잇기 켜기 전과 크게 다르지 않음) · Blender 시스템 콘솔에 오류 없음(Q-15) | |
 
