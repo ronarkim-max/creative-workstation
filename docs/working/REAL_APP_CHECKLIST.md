@@ -32,10 +32,10 @@
 ## 2. Blender 연결 (설치: 새 장면에서 `integrations/blender_bridge.py` 실행)
 | # | 해 볼 것 | 기대 | 결과 |
 |---|---|---|---|
-| 2.1 | 스크립트 실행 | 콘솔 오류 없음 | |
-| 2.2 | 앱 결과 화면 | Blender 3D 뷰 그림이 보임(위아래 바름) | |
+| 2.1 | 스크립트 실행 | 콘솔 오류 없음 | 됨 (2026-11-06) |
+| 2.2 | 앱 결과 화면 | Blender 3D 뷰 그림이 보임(위아래 바름) | 그림은 뜸(고친 뒤) ✓ · 위아래 확인 못 들음 · 화질·프레임 낮음(BLENDER-PIC-QUALITY) |
 | 2.3 | 앱 Blender 구조에서 사용자 속성·모디파이어 값 바꾸기 | Blender에서 바뀜 · 실행 취소로 되돌아옴 | 바뀜 ✓ · 실행 취소로 안 돌아옴 ✗ (2026-11-06, BLENDER-UNDO, 나중에 고침) |
-| 2.4 | Blender에서 같은 값을 손으로 바꾼 뒤 앱 실행 취소 | 덮지 않고 "changed in Blender since the app saw it" | |
+| 2.4 | Blender에서 같은 값을 손으로 바꾼 뒤 앱 실행 취소 | 덮지 않고 "changed in Blender since the app saw it" | 됨 (2026-11-06) |
 | 2.5 | TD → Blender 잇기 만들기 | "Blender 구조에 보임"으로 바뀜(Q-22) | |
 | 2.6 | Blender를 껐다 켜고 스크립트 다시 실행 | 잇기 값이 다시 들어옴 | |
 | 2.7 | Blender 화면 → TD 합성(COMBINE-01) | TD 결과에 Blender 그림이 합쳐져 앱에 보임 | |
