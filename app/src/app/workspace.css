@@ -477,3 +477,4 @@ html,body,#root { height:100%; overflow:hidden; }
 .version-node .fidelity[data-level=approximate]{color:#e0b070}
 .coverage-badge{display:inline-block;margin:-6px 0 6px;font-size:10px;color:#e0b070;border:1px solid #6b5326;border-radius:4px;padding:0 4px}.module-node[data-coverage=none]{border-style:dashed}
 .expr-list{margin:0 0 10px;padding-left:16px;max-height:160px;overflow:auto;font-size:12px}.expr-list code{white-space:pre-wrap;word-break:break-all}
+.structure-report:has(ul){max-height:132px}.structure-report p{margin:0}.structure-report ul{list-style:none;margin:4px 0 0;padding:0}.structure-report li{display:flex;align-items:center;gap:8px;margin:2px 0;overflow-wrap:anywhere}.structure-report li button{font-size:11px;min-height:26px;flex:none}

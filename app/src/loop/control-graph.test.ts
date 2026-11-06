@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createSeedProject } from '../model/seed.ts'
 import type { GraphNode, Port, Project } from '../model/types.ts'
-import { CONTROL_TICK_S, controlAt, traceControl } from './control-graph.ts'
+import { CONTROL_TICK_S, controlAt, traceControl, zeroDelayCycleEdges } from './control-graph.ts'
 import { FM_NODE } from './fm.ts'
 import { plan } from './plan.ts'
 import { windAt } from './signal.ts'
@@ -60,5 +60,38 @@ describe('Q-06 실제 소리의 조절 입력을 연결대로 계산', () => {
     const v = controlAt(p, FM_NODE, 'mod', 5)
     expect(Number.isFinite(v)).toBe(true)
     expect(v).toBe(0) // 바람이 들어오는 곳이 없음
+  })
+
+  it('Q-12 0-지연 순환: 구조 판정이 막은 연결은 소리도 읽지 않는다(값을 지어내지 않음), 나머지는 그대로', () => {
+    const p = createSeedProject()
+    const before = controlAt(p, FM_NODE, 'mod', 3)
+    const fmIn = p.composition.nodes['node-mapper']!.ports.find((x) => x.id === 'in')!
+    fmIn.accepts = 'multi'; fmIn.combine = 'control-sum'
+    wire(p, 'loop', 'node-mapper', 'node-mapper') // Delay 없이 자기에게
+    expect(zeroDelayCycleEdges(p.composition).has('loop')).toBe(true)
+    expect(controlAt(p, FM_NODE, 'mod', 3)).toBeCloseTo(before, 12) // 막힌 고리는 0, 바람 쪽은 전과 같음
+    expect(traceControl(p, FM_NODE, 'mod').nodes).toContain('node-sensor-noise')
+    add(p, delay('d', 2)); wire(p, 'via-delay', 'node-mapper', 'd'); wire(p, 'back', 'd', 'node-mapper') // Delay를 지나는 고리는 계산
+    expect(zeroDelayCycleEdges(p.composition).has('back')).toBe(false)
+    expect(controlAt(p, FM_NODE, 'mod', 3)).toBeGreaterThan(before)
+  })
+
+  it('Q-12 갈라졌다 다시 만나는 그물·더하기 고리도 계산이 폭발하지 않는다(같은 노드·시각은 한 번)', () => {
+    const p = createSeedProject()
+    let prev = 'node-sensor-noise'
+    for (let i = 0; i < 24; i++) { // 24단 사다리: 각 단이 앞 단을 두 번(두 길로) 읽음 — 메모 없으면 2^24번
+      const a = mapper(`a${i}`, 0.9), b = mapper(`b${i}`, 0.9), m = mapper(`m${i}`, 0.5)
+      m.ports[0] = { id: 'in', label: 'in', direction: 'in', domain: 'control', accepts: 'multi', combine: 'control-sum' }
+      add(p, a); add(p, b); add(p, m)
+      wire(p, `pa${i}`, prev, a.id); wire(p, `pb${i}`, prev, b.id); wire(p, `am${i}`, a.id, m.id); wire(p, `bm${i}`, b.id, m.id)
+      prev = m.id
+    }
+    expect(p.composition.edges['edge-mapper-audio']).toBeTruthy()
+    cut(p, 'edge-mapper-audio'); wire(p, 'to-fm', prev, FM_NODE, 'mod')
+    expect(traceControl(p, FM_NODE, 'mod').nodes).toContain('a0') // 사다리가 정말 소리 조절에 이어짐
+    const t0 = performance.now()
+    const v = controlAt(p, FM_NODE, 'mod', 2)
+    expect(v).toBeCloseTo(windAt(2, 7, 0.5) * 0.9 ** 24, 9) // 바람에서 바로 시작, 각 단: (0.9 + 0.9) × 0.5 — 메모 없으면 2^24번(실제로 60초 넘게 멈춤을 확인)
+    expect(performance.now() - t0).toBeLessThan(200)
   })
 })

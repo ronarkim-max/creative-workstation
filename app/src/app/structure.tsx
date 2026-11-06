@@ -4,6 +4,7 @@ import '@xyflow/react/dist/style.css'
 import type { GraphNode, Project } from '../model/types.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { analyzeExecution } from '../model/execution.ts'
+import { BLOCK_REASON_TEXT, delayFixOps } from '../model/fixes.ts'
 import { resultCoverage, upstream } from './view.ts'
 import { transaction } from './editing.ts'
 import { isShape } from '../loop/fragment.ts'
@@ -70,6 +71,13 @@ export function StructureView({ project, store, selectedId, onSelect, onError }:
       <label className="check"><input type="checkbox" checked={replace} onChange={e => setReplace(e.target.checked)} />기존 연결 교체</label>
       <button disabled={!from || !to} onClick={() => { const [source, sourceHandle] = from.split('/'), [target, targetHandle] = to.split('/'); if (source && sourceHandle && target && targetHandle) connect({ source, sourceHandle, target, targetHandle }) }}>연결</button>
     </div><ul className="edge-list">{project.composition.edgeOrder.map(id => <li key={id}><span>{id}</span><button aria-label={`${id} 연결 해제`} onClick={() => dispatch([{ type: 'edge.disconnect', args: { edgeId: id } }], '연결 해제')}>해제</button></li>)}</ul></details>
-    <p className="structure-report">구조 판정(Mock): {report.ok ? report.executable ? '실행 가능한 구조' : '실행 차단 있음' : '문서 구조 오류'}{report.ok && report.edges.filter(e => e.status === 'blocked').map(e => <span key={e.edgeId}> · {e.edgeId}: {e.reasons.join(', ')}</span>)}</p>
+    <div className="structure-report" data-testid="structure-report"><p>구조 판정(Mock): {report.ok ? report.executable ? '실행 가능한 구조' : '실행 차단 있음 — 막힌 연결은 그대로 두고(지우지 않음) 그 연결만 계산하지 않아요' : '문서 구조 오류'}</p>
+      {report.ok && !report.executable && <ul aria-label="막힌 연결">{report.edges.filter(e => e.status === 'blocked').map(e => {
+        const edge = project.composition.edges[e.edgeId], name = (id?: string) => (id && project.composition.nodes[id]?.label) || id || '?'
+        const fix = e.reasons.includes('zero-delay-cycle') ? delayFixOps(project, e.edgeId, `node-fix-${e.edgeId.slice(-24).replace(/[^\w-]/g, '')}-${project.composition.nodeOrder.length}`) : null
+        return <li key={e.edgeId}><span>{name(edge?.source.nodeId)} → {name(edge?.target.nodeId)}: {e.reasons.map(r => BLOCK_REASON_TEXT[r]).join(' · ')}</span>
+          {fix && <button onClick={() => dispatch(fix, 'Delay 넣어 고리 풀기')} title="이 연결 사이에 Delay(1틱)를 넣어요. 실행 취소로 돌아가요">Delay 넣어 풀기</button>}</li>
+      })}</ul>}
+    </div>
   </section>
 }

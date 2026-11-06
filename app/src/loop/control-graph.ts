@@ -11,8 +11,14 @@
  *  - delay(control-ticks): 입력을 Amount 틱 전 시각에서 읽음, 1틱 = CONTROL_TICK_S초. 다른 단위는 아직 계산 못 함
  *  - 한 포트에 여러 연결: 그 포트가 control-sum이면 더함, 아니면 첫 연결
  * 되먹임(Delay를 지나 자기에게 돌아옴)은 MAX_CONTROL_DEPTH 단계까지만 펼치고 그 너머는 0(시간 0 이전과 같음).
+ *
+ * 0-지연 순환(Delay 없이 자기에게 돌아오는 연결, 2026-11-06 Q-12): 구조 판정(execution.ts analyzeExecution)이 막은 그 연결은
+ * 소리 계산에서도 **읽지 않는다**(0). 전에는 판정은 "막힘"인데 소리는 같은 시각을 64단계 몰래 펼쳐 값을 지어냈고, 더하기 입력이
+ * 여럿이면 계산이 지수로 커져 멈출 수 있었다. 숨은 지연을 넣지 않는다(LOOP-01) — 풀려면 사람이 Delay를 넣는다.
+ * 같은 (노드, 시각)은 한 번만 계산(메모) — 갈라졌다 다시 만나는 그물도 계산량이 노드 수에 비례.
  */
-import type { NodeId, Project } from '../model/types.ts'
+import type { Composition, EdgeId, NodeId, Project } from '../model/types.ts'
+import { analyzeExecution } from '../model/execution.ts'
 import { windAt, windShape, type WindShape } from './signal.ts'
 
 export const CONTROL_TICK_S = 1 / 30
@@ -42,19 +48,35 @@ export function controlSupport(p: Project, id: NodeId): ControlSupport {
   return { ok: false, reason: `${n.kind} 종류는 실제 소리 조절로 아직 계산 못 함` }
 }
 
-/** 입력 포트로 들어오는 연결들(작품 순서) */
-function incoming(p: Project, nodeId: NodeId, portId: string) {
+const cycleCache = new WeakMap<Composition, { sig: string; edges: ReadonlySet<EdgeId> }>()
+/** 판정에 닿는 것만(연결·포트·즉시 통과·지연) — 작품을 제자리에서 고쳐도 낡은 답을 주지 않게 내용으로 비교 */
+const cycleSignature = (c: Composition) => JSON.stringify([
+  c.edgeOrder.map((id) => { const e = c.edges[id]; return e ? [id, e.source.nodeId, e.source.portId, e.target.nodeId, e.target.portId] : [id] }),
+  c.nodeOrder.map((id) => { const n = c.nodes[id]; return n ? [id, n.feedthrough, n.delay ?? null, n.ports.map((x) => [x.id, x.direction, x.domain, x.accepts ?? '', x.combine ?? ''])] : [id] }),
+])
+/** 구조 판정이 0-지연 순환으로 막은 연결(같은 구조면 다시 계산하지 않음). */
+export function zeroDelayCycleEdges(c: Composition): ReadonlySet<EdgeId> {
+  const sig = cycleSignature(c), hit = cycleCache.get(c)
+  if (hit && hit.sig === sig) return hit.edges
+  const r = analyzeExecution(c)
+  const edges = new Set(r.ok ? r.edges.filter((e) => e.reasons.includes('zero-delay-cycle')).map((e) => e.edgeId) : [])
+  cycleCache.set(c, { sig, edges })
+  return edges
+}
+
+/** 입력 포트로 들어오는 연결들(작품 순서). 0-지연 순환으로 막힌 연결은 뺀다. */
+function incoming(p: Project, nodeId: NodeId, portId: string, blocked: ReadonlySet<EdgeId>) {
   const { edges, edgeOrder, nodes } = p.composition
-  const all = edgeOrder.map((id) => edges[id]).filter((e) => !!e && e.target.nodeId === nodeId && e.target.portId === portId && !!nodes[e.source.nodeId])
+  const all = edgeOrder.map((id) => edges[id]).filter((e) => !!e && !blocked.has(e.id) && e.target.nodeId === nodeId && e.target.portId === portId && !!nodes[e.source.nodeId])
   const port = nodes[nodeId]?.ports.find((x) => x.id === portId)
   return port?.combine === 'control-sum' ? all : all.slice(0, 1)
 }
 
 /** 입력 포트의 위쪽에 있는 노드 전부와 그중 계산 못 하는 것(구조 표시·plan용, 계산과 같은 규칙). */
 export function traceControl(p: Project, nodeId: NodeId, portId: string): { nodes: NodeId[]; unsupported: Map<NodeId, string> } {
-  const seen = new Set<NodeId>(), unsupported = new Map<NodeId, string>()
+  const seen = new Set<NodeId>(), unsupported = new Map<NodeId, string>(), blocked = zeroDelayCycleEdges(p.composition)
   const walk = (id: NodeId, port: string) => {
-    for (const e of incoming(p, id, port)) {
+    for (const e of incoming(p, id, port, blocked)) {
       const src = e!.source.nodeId
       if (seen.has(src)) continue
       seen.add(src)
@@ -70,8 +92,17 @@ export function traceControl(p: Project, nodeId: NodeId, portId: string): { node
 /** 시각 t(초)에 이 입력 포트로 들어오는 조절 값. 이어진 것이 없으면 0. */
 export function controlAt(p: Project, nodeId: NodeId, portId: string, t: number): number {
   const shapes = new Map<number, WindShape>()
+  const memo = new Map<string, number>(), blocked = zeroDelayCycleEdges(p.composition)
   const out = (id: NodeId, at: number, depth: number): number => {
     if (depth > MAX_CONTROL_DEPTH || !controlSupport(p, id).ok) return 0
+    const key = `${id}@${at}`
+    const hit = memo.get(key)
+    if (hit !== undefined) return hit
+    const v = compute(id, at, depth)
+    memo.set(key, v)
+    return v
+  }
+  const compute = (id: NodeId, at: number, depth: number): number => {
     const n = p.composition.nodes[id]!
     if (n.kind === 'source') {
       const seed = num(p, id, 'seed', 7)
@@ -85,7 +116,7 @@ export function controlAt(p: Project, nodeId: NodeId, portId: string, t: number)
   const inp = (id: NodeId, port: string, at: number, depth: number): number => {
     if (at < 0) return 0 // 시작 전
     let sum = 0
-    for (const e of incoming(p, id, port)) sum += out(e!.source.nodeId, at, depth)
+    for (const e of incoming(p, id, port, blocked)) sum += out(e!.source.nodeId, at, depth)
     return Number.isFinite(sum) ? sum : 0
   }
   return inp(nodeId, portId, t, 0)
