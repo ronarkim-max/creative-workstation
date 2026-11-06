@@ -1,5 +1,7 @@
 # UI-001 조작용 프로토타입 — 2026-11-01
 
+> **2026-11-07 안내(CW-008):** 이 문서는 2026-11-01 기록이다(내용은 그대로 둠). 아래 "현재 범위"의 "실소리 없음·노드 추가 UI 없음·도킹 없음" 등은 지금과 다르다 — 지금 상태는 `app/README.md` 요약과 `docs/working/STATUS_REGISTRY.md`.
+
 ## 최신: 독립 프로그램 + 실제 연결 (CONNECT-001)
 
 호스트 `outputs/Creative-Workstation-Connect-005/시제품 실행.lnk`로 실행한다. 아래 웹/mock-only 설명은 이전 UI 단계 이력이다. 현재 데스크톱은 실제 로컬 AI의 제한된 수치 제안→검토→적용→Undo, Max/TouchDesigner OSC 전송, Blender 전용 장면 값 설정/조회가 된다. 로컬 AI 서버는 기존 Ollama/qwen3:4b-instruct를 사용한다. `integrations/README.md`에 전용 외부 예제 실행법, `docs/working/CONNECT001.md`에 검증/한계가 있다. 전체 폴더를 보존한다. 임의 외부 작품 편집·전체 엔진·최종 디자인은 아직 아니다.

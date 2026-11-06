@@ -37,6 +37,8 @@ export function buildRulePaste(project: Project, ruleJson: string, suffix: strin
     ops.push({ type: 'edge.connect', args: { edge: { id: `${e.id}-${suffix}`.slice(0, 128), source: { nodeId: s, portId: e.source.portId }, target: { nodeId: t, portId: e.target.portId } } } })
   }
   const dry = executeTransaction({ document: project, revision: 0 }, { id: 'paste-check', label: 'check', origin: 'user', ops })
+  // CW-200: 명령이 저장 가능 여부(파일 규칙)까지 검사한다 — 그 실패는 전과 같은 말로 알린다
+  if (!dry.ok && dry.error.message.startsWith('the project could not be saved: ')) throw new Error(`규칙 모양이 작품 규칙과 맞지 않아요: ${dry.error.message.slice('the project could not be saved: '.length)}`)
   if (!dry.ok) throw new Error(`붙일 수 없어요: ${dry.error.message}`)
   let problem: string | null
   try { const strict = parseProject(serializeProject(dry.state.document)); problem = strict.ok ? null : strict.error.message } catch (e) { problem = e instanceof Error ? e.message : String(e) }

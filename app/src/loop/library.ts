@@ -206,7 +206,8 @@ export function exportLibrary(state: LibraryState): string {
   return JSON.stringify({ kind: LIBRARY_FILE_KIND, version: 1, items: state.items, externals: state.externals })
 }
 
-export interface ImportSummary { state: LibraryState; added: number; duplicates: number; dropped: number; over: number }
+/** duplicates = 같은 ID·같은 내용(그대로 건너뜀). conflicts = 같은 ID인데 내용이 다름(다른 컴퓨터에서 이름·태그를 고친 것 등) — **지금 것을 그대로 두고** 센다(CW-205: 원본과 복사본을 몰래 섞지 않음). */
+export interface ImportSummary { state: LibraryState; added: number; duplicates: number; conflicts: number; dropped: number; over: number }
 /**
  * 파일의 항목을 지금 라이브러리에 더한다(덮지 않음). 같은 ID는 건너뛰고, 읽을 때와 같은 엄격한 검사를 통과한 것만,
  * 상한(MAX_ITEMS)을 넘는 것은 더하지 않고 센다.
@@ -218,10 +219,18 @@ export function importLibrary(state: LibraryState, text: string): ImportSummary 
   if (kind !== LIBRARY_FILE_KIND) return { error: '라이브러리 파일이 아니에요(종류 표시가 없음)' }
   const { state: incoming, problem } = readLibraryChecked({ getItem: () => text })
   if (problem?.broken) return { error: '라이브러리 파일을 읽을 수 없어요(모양이 다름)' }
-  const have = new Set([...state.items, ...state.externals].map((x) => x.id))
+  // 비교는 같은 검사를 거친 모양끼리(지금 것도 한 번 더 같은 검사로 — 저장 때 빠진 칸 차이를 "다름"으로 치지 않게)
+  const canon = readLibraryChecked({ getItem: () => JSON.stringify(state) }).state
+  const have = new Map<string, string>([...canon.items, ...canon.externals].map((x) => [x.id, JSON.stringify(x)]))
   const items = [...state.items], externals = [...state.externals]
-  let added = 0, duplicates = 0, over = 0
-  for (const it of incoming.items) { if (have.has(it.id)) duplicates++; else if (items.length >= MAX_ITEMS) over++; else { items.push(it); have.add(it.id); added++ } }
-  for (const it of incoming.externals) { if (have.has(it.id)) duplicates++; else if (externals.length >= MAX_ITEMS) over++; else { externals.push(it); have.add(it.id); added++ } }
-  return { state: { version: 1, items, externals }, added, duplicates, dropped: problem?.dropped ?? 0, over }
+  let added = 0, duplicates = 0, conflicts = 0, over = 0
+  const take = <T extends { id: string }>(it: T, into: T[]) => {
+    const mine = have.get(it.id)
+    if (mine !== undefined) { if (mine === JSON.stringify(it)) duplicates++; else conflicts++; return }
+    if (into.length >= MAX_ITEMS) { over++; return }
+    into.push(it); have.set(it.id, JSON.stringify(it)); added++
+  }
+  for (const it of incoming.items) take(it, items)
+  for (const it of incoming.externals) take(it, externals)
+  return { state: { version: 1, items, externals }, added, duplicates, conflicts, dropped: problem?.dropped ?? 0, over }
 }

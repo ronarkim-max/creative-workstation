@@ -1,0 +1,69 @@
+{
+ "task_ids": [
+  "CW-007",
+  "CW-008"
+ ],
+ "snapshot": {
+  "branch": "cw/p0-p2-from-loopd-9ed4b23 (로컬, push 안 함)",
+  "base": "9ed4b230aff84a7f0e2d18b0d42edb1859772e34",
+  "head": "7539fd728ef18762ba3cf3d7b5884f395a9820b7",
+  "pr": null
+ },
+ "sources_read": [
+  "MASTER_EXECUTION_PLAN CW-007·CW-008 전문",
+  "Issue #40 계획 v2 트랙 B 수용 기준",
+  "app/README.md·PROTOTYPE.md·README_START_HERE.md 전문",
+  "manual-data.ts 전문",
+  "loop/signal.ts·fm.ts·control-graph.ts·fragment.ts·capture.ts·fidelity.ts·plan.ts 관련 부분",
+  "e2e loop.spec UCR-SLICE-01"
+ ],
+ "baseline": "loop-d 9ed4b230 전체 검사 통과(단위 542·화면 100·node 39·Python 60) — CW-004",
+ "file_diff": [
+  "PROTOTYPE.md",
+  "README_START_HERE.md",
+  "app/README.md",
+  "app/fixtures/benchmarks/A-wind-mapper-fm.v3.json",
+  "app/fixtures/benchmarks/A.baseline.json",
+  "app/fixtures/benchmarks/B-capture-transplant.v3.json",
+  "app/src/app/manual-data.ts",
+  "app/src/app/manual-truth.test.ts",
+  "app/src/loop/benchmarks.test.ts",
+  "app/tools/bench-baseline.ts",
+  "docs/working/BENCHMARK_WORKS_CW007.md"
+ ],
+ "design_compare": "기준 작품: 새 엔진·새 화면 없이 기존 fixture+unit 시험. 바람은 MOCK이라 '기록된 실제 바람'이라 부르지 않음. 문서: 옛 기록은 고치지 않고 날짜 배너만",
+ "test_run": [
+  {
+   "cmd": "cd app && npx vitest run src/loop/benchmarks.test.ts src/app/manual-truth.test.ts src/app/manual-data.test.ts",
+   "env": "Linux 컨테이너 · Node 22.23.4",
+   "exit": 0,
+   "result": "58 passed"
+  },
+  {
+   "cmd": "일부러 망가뜨림 2가지(fm.ts 꽂은 배율 무시, signal.ts 계수)",
+   "result": "둘 다 실패로 잡힘, 되돌림"
+  }
+ ],
+ "evidence_grade": {
+  "unit": [
+   "benchmarks.test.ts 7",
+   "manual-truth.test.ts 2"
+  ]
+ },
+ "artifacts": [
+  "app/fixtures/benchmarks/A-wind-mapper-fm.v3.json",
+  "app/fixtures/benchmarks/B-capture-transplant.v3.json",
+  "app/fixtures/benchmarks/A.baseline.json"
+ ],
+ "safety": "사용자 PC·외부 프로그램·원본 작품 안 건드림. 설치 없음(컨테이너 lockfile 그대로). 코드 실행 권한 변화 없음",
+ "outstanding": [
+  "전체 npm run check는 P2 묶음 끝에서 다시 돌림",
+  "'원리 조사'·'개인 도구화' 단계는 시험에 없음(기능 없음)",
+  "test-inventory.json 갱신 필요(+새 시험)"
+ ],
+ "verdict_requested": [
+  "기준 작품 B의 '매체를 건너는 이식'이 Issue #40 MAP-01의 뜻과 맞나",
+  "README의 실제/MOCK 목록이 실제 앱과 맞나(특히 Max OSC)"
+ ],
+ "user_tryout_needed": false
+}

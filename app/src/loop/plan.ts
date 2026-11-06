@@ -9,7 +9,7 @@
  * 'web-audio'만 우리 앱 안의 실제 출력. 'td'·'blender'는 외부 프로그램이 실행(앱은 중계).
  * 지어서 반영하지 않는다 — 계산이 모르는 노드는 실행자 없음(결과에 반영 안 됨).
  */
-import type { Project } from '../model/types.ts'
+import type { GraphNode, Project } from '../model/types.ts'
 import { linksOf } from '../model/links.ts'
 import { isFmNode, MAX_VOICES } from './fm.ts'
 import { traceControl } from './control-graph.ts'
@@ -112,6 +112,22 @@ export function planText(p: Plan): string {
 }
 
 export const EXECUTOR_LABEL: Record<Executor, string> = { result: '결과 출력', 'web-audio': '실제 소리(Web Audio)', 'mock-visual': 'MOCK 그림', td: 'TouchDesigner', blender: 'Blender', relay: '앱 중계(잇기)' }
+
+/**
+ * CW-208: 구조 화면 노드 머리 한 줄 — 무엇이 이 노드를 **실제로** 실행하나(plan과 같은 계산, GUI·CLI 공통).
+ * 전에는 노드의 mock 표시만 봐서, 실제 소리를 조절하는 Mapper도 "Mock"이라고 보였다(실제를 MOCK처럼 — 덜 말함).
+ * 같은 노드라도 소리는 실제·그림은 MOCK일 수 있어 둘 다 말한다.
+ */
+export function supportLine(m: Pick<GraphNode, 'kind' | 'mock' | 'external'>, executors: readonly Executor[]): string {
+  if (m.kind === 'external') return `${m.external?.program === 'td' ? 'TouchDesigner' : 'Blender'} · 실제 프로그램 값`
+  if (m.kind === 'mapping') return '잇기 · 앱 중계'
+  if (m.kind === 'output' && executors.includes('result')) return `${m.kind} · 결과 출력` // 무엇이 실제인지는 들어오는 노드가 말함(소리는 실제, 그림은 MOCK일 수 있음)
+  const sound = executors.includes('web-audio'), picture = executors.includes('mock-visual')
+  if (m.kind === 'audio' && sound) return `${m.kind} · 실제 소리(Web Audio)`
+  if (sound) return `${m.kind} · ${m.kind === 'source' && m.mock ? 'Mock 신호 → 실제 소리 조절' : '실제 소리 조절에 쓰임'}${picture ? ' · 그림은 Mock' : ''}`
+  if (picture) return `${m.kind} · Mock`
+  return `${m.kind} · ${m.mock ? 'Mock' : '실제'}`
+}
 
 /**
  * Q-20: 한 노드가 무엇을 바꾸는가 — 그 노드를 실제로 읽는 실행자와 이유, 결과(Result)까지 가는 가장 짧은 연결 길.

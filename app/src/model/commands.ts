@@ -3,6 +3,7 @@ import { analyzeExecution } from './execution.ts'
 import type { Edge, EdgeId, Endpoint, GraphNode, LinkRoute, NodeId, ParamId, PictureMixSpec, Port, PortId, Project } from './types.ts'
 import { MAX_LINK_ROUTES, curveProblem, defaultPictures, linksOf, mixProblem, routeGraph, routeProblem } from './links.ts'
 import { validateProject } from './validate.ts'
+import { MAX_PROJECT_BYTES, ProjectFormatException, serializeProject } from './format.ts'
 
 enablePatches()
 
@@ -189,6 +190,7 @@ function commit(state: CommandState, tx: Transaction): CommandSuccess {
   if (!execution.ok) {
     fail('invalid-document', 'transaction would produce an invalid graph structure', execution.structureIssues)
   }
+  if (!ops.every((op) => SAFE_FOR_FILE.has(op.type))) checkSaveable(after)
 
   const revisionAfter = state.revision + 1
   const entry: CommandEntry = Object.freeze({
@@ -206,6 +208,30 @@ function commit(state: CommandState, tx: Transaction): CommandSuccess {
     writeKeys: [...writes],
   })
   return { ok: true, state: { document: after, revision: revisionAfter }, entry, execution }
+}
+
+/** 작품 파일 한도(바이트). 파일 형식(format.ts)과 같은 값 — 한 곳. */
+export const MAX_DOCUMENT_BYTES = MAX_PROJECT_BYTES
+
+/**
+ * 저장 가능한 작품을 저장 불가능하게 만들 수 없는 명령: 이미 검사한 유한한 숫자만 바꾸거나(-0·NaN은 parseTransaction이 거절) 지우기만 한다.
+ * 이것들만 있는 거래는 파일 검사를 건너뛴다 — 손잡이를 끄는 동안(한 번 움직일 때마다 거래) 큰 작품에서도 느려지지 않게
+ * (측정 2026-11-07: 1.9MB 작품에서 전체 검사 약 9ms/거래). 시작 문서가 저장 가능하면 귀납적으로 늘 저장 가능 — contract.test가 확인.
+ */
+const SAFE_FOR_FILE: ReadonlySet<OpType> = new Set<OpType>(['param.set', 'node.move', 'node.remove', 'edge.disconnect', 'link.route.remove', 'link.blenderToTd.set'])
+
+/**
+ * CW-200: 명령이 만든 작품은 반드시 저장·다시 열 수 있어야 한다. 파일 형식과 같은 검사(format.ts)를 거친다.
+ * 전에는 명령이 받아들인 뒤 저장·자동 저장·잡기에서야 실패했다(예: 한도를 넘는 이름, 파일 형식에 없는 노드 종류).
+ */
+function checkSaveable(after: Project): void {
+  try {
+    serializeProject(after)
+  } catch (error) {
+    if (!(error instanceof ProjectFormatException)) throw error
+    if (error.code === 'too-large') fail('out-of-range', `the project would exceed ${MAX_DOCUMENT_BYTES} bytes and could not be saved`)
+    fail('invalid-document', `the project could not be saved: ${error.message}`)
+  }
 }
 
 // ------------------------------------------------------------------ op application

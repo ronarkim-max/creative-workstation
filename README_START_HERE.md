@@ -1,5 +1,7 @@
 # 창작 워크스테이션: GPT × Claude × Codex 개발 시작 패키지
 
+> **2026-11-07 안내(CW-008):** 이 문서는 2026-10-30 시작 패키지 기록이다(내용은 그대로 둠). "실제 코드 없음", "실제 Max/TD/Blender/DSP 엔진은 아직 만들지 않는다"는 지금과 다르다 — 지금 상태는 `docs/working/README.md`(문서 지도) → `CURRENT_STATE.md` → `STATUS_REGISTRY.md`.
+
 **2026-10-30 / 현재 실제 코드 없음 / UI 프로토타입 개발은 사용자 승인됨.**
 
 > 2026-10-31 갱신: `app/`에 최소 실행 앱(UI-001-T01) 생성됨. 현재 상태는 `docs/working/CURRENT_STATE.md`, 절차는 `docs/working/DEV_PROCESS.md`.

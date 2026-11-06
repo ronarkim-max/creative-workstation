@@ -1,0 +1,674 @@
+{
+  "schemaVersion": 3,
+  "id": "fixture-v2",
+  "name": "옛 v2 작품 · 잇기 3개(TD 채널 하나를 둘이 함께)",
+  "composition": {
+    "nodes": {
+      "node-sensor-noise": {
+        "id": "node-sensor-noise",
+        "kind": "source",
+        "label": "Sensor/Noise",
+        "mock": true,
+        "ports": [
+          {
+            "id": "out",
+            "label": "Signal",
+            "direction": "out",
+            "domain": "control"
+          }
+        ],
+        "params": [
+          {
+            "id": "rate",
+            "label": "Rate",
+            "base": 0.5,
+            "min": 0,
+            "max": 1
+          },
+          {
+            "id": "seed",
+            "label": "Seed",
+            "base": 7,
+            "min": 0,
+            "max": 999
+          }
+        ],
+        "feedthrough": []
+      },
+      "node-mapper": {
+        "id": "node-mapper",
+        "kind": "mapper",
+        "label": "Mapper",
+        "mock": true,
+        "ports": [
+          {
+            "id": "in",
+            "label": "Signal",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "single"
+          },
+          {
+            "id": "out",
+            "label": "Control",
+            "direction": "out",
+            "domain": "control"
+          }
+        ],
+        "params": [
+          {
+            "id": "amount",
+            "label": "Amount",
+            "base": 0.6,
+            "min": 0,
+            "max": 1
+          },
+          {
+            "id": "offset",
+            "label": "Offset",
+            "base": 0,
+            "min": -1,
+            "max": 1
+          },
+          {
+            "id": "smoothing",
+            "label": "Smoothing",
+            "base": 0.2,
+            "min": 0,
+            "max": 1
+          }
+        ],
+        "feedthrough": [
+          [
+            "in",
+            "out"
+          ]
+        ]
+      },
+      "node-audio-fm": {
+        "id": "node-audio-fm",
+        "kind": "audio",
+        "label": "Audio FM (Mock)",
+        "mock": true,
+        "ports": [
+          {
+            "id": "mod",
+            "label": "Mod",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "single"
+          },
+          {
+            "id": "motion",
+            "label": "Motion",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "out",
+            "label": "Audio",
+            "direction": "out",
+            "domain": "audio"
+          }
+        ],
+        "params": [
+          {
+            "id": "carrier",
+            "label": "Carrier",
+            "base": 220,
+            "min": 20,
+            "max": 2000,
+            "unit": "Hz"
+          },
+          {
+            "id": "index",
+            "label": "FM Index",
+            "base": 2.5,
+            "min": 0,
+            "max": 10
+          }
+        ],
+        "feedthrough": [
+          [
+            "mod",
+            "out"
+          ],
+          [
+            "motion",
+            "out"
+          ]
+        ]
+      },
+      "node-particle-motion": {
+        "id": "node-particle-motion",
+        "kind": "visual",
+        "label": "Particle Motion (Mock)",
+        "mock": true,
+        "ports": [
+          {
+            "id": "force",
+            "label": "Force",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "single"
+          },
+          {
+            "id": "motion",
+            "label": "Motion",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "out",
+            "label": "Image",
+            "direction": "out",
+            "domain": "image"
+          }
+        ],
+        "params": [
+          {
+            "id": "count",
+            "label": "Count",
+            "base": 400,
+            "min": 10,
+            "max": 2000
+          },
+          {
+            "id": "speed",
+            "label": "Speed",
+            "base": 1,
+            "min": 0,
+            "max": 5
+          }
+        ],
+        "feedthrough": [
+          [
+            "force",
+            "out"
+          ],
+          [
+            "motion",
+            "out"
+          ]
+        ]
+      },
+      "node-result": {
+        "id": "node-result",
+        "kind": "output",
+        "label": "Result",
+        "mock": true,
+        "ports": [
+          {
+            "id": "audio",
+            "label": "Audio",
+            "direction": "in",
+            "domain": "audio",
+            "accepts": "multi",
+            "combine": "audio-sum"
+          },
+          {
+            "id": "image",
+            "label": "Image",
+            "direction": "in",
+            "domain": "image",
+            "accepts": "single"
+          }
+        ],
+        "params": [],
+        "feedthrough": []
+      },
+      "ext-td-061544c5": {
+        "id": "ext-td-061544c5",
+        "kind": "external",
+        "label": "TD tx",
+        "mock": false,
+        "external": {
+          "program": "td",
+          "path": "/project1/null1",
+          "chan": "tx"
+        },
+        "params": [],
+        "ports": [
+          {
+            "id": "out",
+            "label": "tx",
+            "direction": "out",
+            "domain": "control"
+          }
+        ]
+      },
+      "r-height": {
+        "id": "r-height",
+        "kind": "mapping",
+        "label": "잇기 tx → Cube 높이",
+        "mock": false,
+        "mapping": {
+          "inMin": 0,
+          "inMax": 1,
+          "outMin": 0,
+          "outMax": 2,
+          "round": false,
+          "on": true,
+          "curve": [
+            [
+              0,
+              0
+            ],
+            [
+              0.5,
+              0.8
+            ],
+            [
+              1,
+              1
+            ]
+          ],
+          "smooth": 1.5
+        },
+        "params": [],
+        "ports": [
+          {
+            "id": "in",
+            "label": "TD",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "single"
+          },
+          {
+            "id": "out",
+            "label": "Blender",
+            "direction": "out",
+            "domain": "control"
+          }
+        ],
+        "feedthrough": [
+          [
+            "in",
+            "out"
+          ]
+        ]
+      },
+      "ext-bl-afa64b1e": {
+        "id": "ext-bl-afa64b1e",
+        "kind": "external",
+        "label": "Blender Cube 높이",
+        "mock": false,
+        "external": {
+          "program": "blender",
+          "path": "/Cube",
+          "par": "height",
+          "label": "Cube 높이"
+        },
+        "params": [],
+        "ports": [
+          {
+            "id": "in",
+            "label": "height",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi"
+          }
+        ]
+      },
+      "r-scale": {
+        "id": "r-scale",
+        "kind": "mapping",
+        "label": "잇기 tx → Sphere 크기",
+        "mock": false,
+        "mapping": {
+          "inMin": 0,
+          "inMax": 1,
+          "outMin": 0.5,
+          "outMax": 3,
+          "round": false,
+          "on": false,
+          "novelty": 0.3,
+          "group": "g1"
+        },
+        "params": [],
+        "ports": [
+          {
+            "id": "in",
+            "label": "TD",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "single"
+          },
+          {
+            "id": "out",
+            "label": "Blender",
+            "direction": "out",
+            "domain": "control"
+          }
+        ],
+        "feedthrough": [
+          [
+            "in",
+            "out"
+          ]
+        ]
+      },
+      "ext-bl-6caea1dd": {
+        "id": "ext-bl-6caea1dd",
+        "kind": "external",
+        "label": "Blender Sphere 크기",
+        "mock": false,
+        "external": {
+          "program": "blender",
+          "path": "/Sphere",
+          "par": "scale",
+          "label": "Sphere 크기"
+        },
+        "params": [],
+        "ports": [
+          {
+            "id": "in",
+            "label": "scale",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi"
+          }
+        ]
+      },
+      "ext-td-78ba885f": {
+        "id": "ext-td-78ba885f",
+        "kind": "external",
+        "label": "TD chan1",
+        "mock": false,
+        "external": {
+          "program": "td",
+          "path": "/project1/noise1",
+          "chan": "chan1"
+        },
+        "params": [],
+        "ports": [
+          {
+            "id": "out",
+            "label": "chan1",
+            "direction": "out",
+            "domain": "control"
+          }
+        ]
+      },
+      "r-levels": {
+        "id": "r-levels",
+        "kind": "mapping",
+        "label": "잇기 chan1 → Subdivision",
+        "mock": false,
+        "mapping": {
+          "inMin": -1,
+          "inMax": 1,
+          "outMin": 0,
+          "outMax": 3,
+          "round": true,
+          "on": true
+        },
+        "params": [],
+        "ports": [
+          {
+            "id": "in",
+            "label": "TD",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "single"
+          },
+          {
+            "id": "out",
+            "label": "Blender",
+            "direction": "out",
+            "domain": "control"
+          }
+        ],
+        "feedthrough": [
+          [
+            "in",
+            "out"
+          ]
+        ]
+      },
+      "ext-bl-b40501d6": {
+        "id": "ext-bl-b40501d6",
+        "kind": "external",
+        "label": "Blender Subdivision",
+        "mock": false,
+        "external": {
+          "program": "blender",
+          "path": "/Cube",
+          "par": "levels",
+          "label": "Subdivision"
+        },
+        "params": [],
+        "ports": [
+          {
+            "id": "in",
+            "label": "levels",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi"
+          }
+        ]
+      }
+    },
+    "nodeOrder": [
+      "node-sensor-noise",
+      "node-mapper",
+      "node-audio-fm",
+      "node-particle-motion",
+      "node-result",
+      "ext-td-061544c5",
+      "r-height",
+      "ext-bl-afa64b1e",
+      "r-scale",
+      "ext-bl-6caea1dd",
+      "ext-td-78ba885f",
+      "r-levels",
+      "ext-bl-b40501d6"
+    ],
+    "edges": {
+      "edge-sensor-mapper": {
+        "id": "edge-sensor-mapper",
+        "source": {
+          "nodeId": "node-sensor-noise",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-mapper",
+          "portId": "in"
+        }
+      },
+      "edge-mapper-audio": {
+        "id": "edge-mapper-audio",
+        "source": {
+          "nodeId": "node-mapper",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-audio-fm",
+          "portId": "mod"
+        }
+      },
+      "edge-mapper-particle": {
+        "id": "edge-mapper-particle",
+        "source": {
+          "nodeId": "node-mapper",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-particle-motion",
+          "portId": "force"
+        }
+      },
+      "edge-audio-result": {
+        "id": "edge-audio-result",
+        "source": {
+          "nodeId": "node-audio-fm",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-result",
+          "portId": "audio"
+        }
+      },
+      "edge-particle-result": {
+        "id": "edge-particle-result",
+        "source": {
+          "nodeId": "node-particle-motion",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-result",
+          "portId": "image"
+        }
+      },
+      "r-height~in": {
+        "id": "r-height~in",
+        "source": {
+          "nodeId": "ext-td-061544c5",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "r-height",
+          "portId": "in"
+        }
+      },
+      "r-height~out": {
+        "id": "r-height~out",
+        "source": {
+          "nodeId": "r-height",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "ext-bl-afa64b1e",
+          "portId": "in"
+        }
+      },
+      "r-scale~in": {
+        "id": "r-scale~in",
+        "source": {
+          "nodeId": "ext-td-061544c5",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "r-scale",
+          "portId": "in"
+        }
+      },
+      "r-scale~out": {
+        "id": "r-scale~out",
+        "source": {
+          "nodeId": "r-scale",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "ext-bl-6caea1dd",
+          "portId": "in"
+        }
+      },
+      "r-levels~in": {
+        "id": "r-levels~in",
+        "source": {
+          "nodeId": "ext-td-78ba885f",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "r-levels",
+          "portId": "in"
+        }
+      },
+      "r-levels~out": {
+        "id": "r-levels~out",
+        "source": {
+          "nodeId": "r-levels",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "ext-bl-b40501d6",
+          "portId": "in"
+        }
+      }
+    },
+    "edgeOrder": [
+      "edge-sensor-mapper",
+      "edge-mapper-audio",
+      "edge-mapper-particle",
+      "edge-audio-result",
+      "edge-particle-result",
+      "r-height~in",
+      "r-height~out",
+      "r-scale~in",
+      "r-scale~out",
+      "r-levels~in",
+      "r-levels~out"
+    ]
+  },
+  "layout": {
+    "nodes": {
+      "node-sensor-noise": {
+        "x": 0,
+        "y": 120
+      },
+      "node-mapper": {
+        "x": 260,
+        "y": 120
+      },
+      "node-audio-fm": {
+        "x": 540,
+        "y": 20
+      },
+      "node-particle-motion": {
+        "x": 540,
+        "y": 220
+      },
+      "node-result": {
+        "x": 820,
+        "y": 120
+      },
+      "ext-td-061544c5": {
+        "x": 260,
+        "y": 420
+      },
+      "r-height": {
+        "x": 540,
+        "y": 420
+      },
+      "ext-bl-afa64b1e": {
+        "x": 820,
+        "y": 420
+      },
+      "r-scale": {
+        "x": 540,
+        "y": 550
+      },
+      "ext-bl-6caea1dd": {
+        "x": 820,
+        "y": 550
+      },
+      "ext-td-78ba885f": {
+        "x": 260,
+        "y": 680
+      },
+      "r-levels": {
+        "x": 540,
+        "y": 680
+      },
+      "ext-bl-b40501d6": {
+        "x": 820,
+        "y": 680
+      }
+    }
+  },
+  "pictures": {
+    "mix": {
+      "mode": "layer",
+      "front": "td",
+      "top": "blender",
+      "blend": "multiply",
+      "opacity": 0.5
+    },
+    "blenderToTd": false
+  }
+}
