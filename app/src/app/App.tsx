@@ -395,7 +395,9 @@ function WorkspaceApp() {
       if (nextView) { e.preventDefault(); setView(nextView); return }
       if (e.key === 'Escape' && store.getSnapshot().gesture) { store.cancelGesture(); return }
       // LIBRARY-ESC(real-app 2026-11-07): Esc로 라이브러리가 닫히지 않았다(L·× 버튼만). 맨 위에 열린 서랍을 먼저 닫는다 — 글 입력 중이면 입력 쪽이 먼저.
-      if (e.key === 'Escape' && libraryOpen && !(e.target instanceof HTMLElement && (e.target.matches('input,textarea,select') || e.target.isContentEditable))) { setLibraryOpen(false); return }
+      const typing = e.target instanceof HTMLElement && (e.target.matches('input,textarea,select') || e.target.isContentEditable)
+      if (e.key === 'Escape' && libraryOpen && !typing) { setLibraryOpen(false); return }
+      if (e.key === 'Escape' && treeOpen && !typing) { setTreeOpen(false); return } // 나무(버전 나무)도 같은 규칙
       if (e.key === 'Escape' && view !== 'structure') setObjSel(s => selectionSize(s) ? emptySelection() : s)
       if (e.target instanceof HTMLElement && (e.target.matches('input,textarea,select') || e.target.isContentEditable)) return
       if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !e.isComposing && view !== 'structure') {
@@ -411,7 +413,7 @@ function WorkspaceApp() {
       }
     }
     window.addEventListener('keydown', handler); return () => window.removeEventListener('keydown', handler)
-  }, [store, workspace, selected, selectedIds, view, started, unified, libraryOpen])
+  }, [store, workspace, selected, selectedIds, view, started, unified, libraryOpen, treeOpen])
   const shownView: View = started ? view : 'result'
   const [keepChrome, setKeepChrome] = useKeepChrome()
   useRouteRunner() // COMBINE-01 ②: TD 값 → Blender 중계
