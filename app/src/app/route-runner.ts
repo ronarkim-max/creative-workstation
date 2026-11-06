@@ -103,6 +103,21 @@ export function useRouteRunner() {
       }
       publish(next)
     })
-    return () => { offRoutes(); offState?.(); offBlender?.(); offSeen(); offValues(); void b.tdWatch!({ channels: [] }).catch(() => undefined) }
+    // real-app 2026-11-07: TD는 값이 바뀔 때만 보낸다(CHOP Execute). 위의 "2초마다 다시"가 TD 값이 올 때만 돌아서,
+    // 값이 멈춘 채널(상수 1 등)의 첫 값이 못 닿으면 Blender가 0인 채 영영 "보내는 중"이었다 → TD 값과 상관없이 1초마다 살핀다.
+    const resend = window.setInterval(() => {
+      const t = Date.now()
+      for (const r of currentLinks().routes) {
+        if (!r.on) continue
+        const value = lastSent.get(r.id), cur = live.get(r.id)
+        if (value === undefined || !cur || cur.status === 'seen' || t - (sentAt.get(r.id) ?? 0) < 2000) continue
+        sentAt.set(r.id, t)
+        const hist = (recentSent.get(r.id) ?? []).filter((h) => t - h.t < 3000); hist.push({ v: value, t }); recentSent.set(r.id, hist.slice(-200))
+        void b.blenderSet!({ path: r.to.path, par: r.to.par, value })
+          .then((res) => { const c = live.get(r.id); if (c && c.status !== 'seen') publish(new Map(live).set(r.id, { ...c, status: res.status === 'sent' ? 'sending' : 'not-connected' })) })
+          .catch(() => { const c = live.get(r.id); if (c) publish(new Map(live).set(r.id, { ...c, status: 'refused' })) })
+      }
+    }, 1000)
+    return () => { window.clearInterval(resend); offRoutes(); offState?.(); offBlender?.(); offSeen(); offValues(); void b.tdWatch!({ channels: [] }).catch(() => undefined) }
   }, [])
 }

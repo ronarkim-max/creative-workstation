@@ -90,7 +90,7 @@ test('loopback Blender: 구조·그림이 오고, 값 고치기 기대값이 Ble
   await until('Blender 연결', () => states.includes('connected'), p);
   const first = await until('Blender 구조 스냅숏', () => structures[0], p);
   await until('Blender 그림 한 장', () => raws.length > 0, p);
-  assert.equal(raws[0], '480x270', '480 폭, 화면 비율');
+  assert.equal(raws[0], '960x540', '960 폭(2026-11-07 화질), 화면 비율');
   const cube = first.ops.find((o) => o.name === 'Cube.001'), sub = first.ops.find((o) => o.name === 'Subdivision'), wave = first.ops.find((o) => o.name === 'Wave 1');
   assert.ok(cube && sub && wave);
 
@@ -128,10 +128,10 @@ test('loopback Blender→TD: 그림이 TD from_blender까지 줄 순서대로 �
 
   await until('TD 연결', () => tdStates.includes('connected'), both);
   // 줄 0 = (0,0,0x80,0xff), 줄 269 = (13,1,0x80,0xff): 줄 순서·길이 그대로
-  await until('480x270 그림이 TD from_blender에', () => tdFrames().some((l) => l === 'td: blender frame 480x270 bytes=518400 first=000080ff last=0d0180ff'), both);
-  // 사람이 Blender 3D 화면을 늘림 → 다음 그림부터 새 크기(480 폭 유지, 화면 비율), TD도 새 크기로
-  await until('크기 바뀐 480x480 그림이 TD에', () => tdFrames().some((l) => l === 'td: blender frame 480x480 bytes=921600 first=000080ff last=df0180ff'), both);
-  assert.ok(raws.includes('480x480'), '데스크톱도 새 크기를 받음');
+  await until('960x540 그림이 TD from_blender에', () => tdFrames().some((l) => l === 'td: blender frame 960x540 bytes=2073600 first=000080ff last=1b0280ff'), both);
+  // 사람이 Blender 3D 화면을 늘림 → 다음 그림부터 새 크기(960 폭 유지, 화면 비율), TD도 새 크기로
+  await until('크기 바뀐 960x960 그림이 TD에', () => tdFrames().some((l) => l === 'td: blender frame 960x960 bytes=3686400 first=000080ff last=bf0380ff'), both);
+  assert.ok(raws.includes('960x960'), '데스크톱도 새 크기를 받음');
   const counts = c.blenderToTd({ on: true });
   assert.ok(counts.sent > before.sent, `넘긴 수가 늘어남: ${JSON.stringify(counts)}`);
 

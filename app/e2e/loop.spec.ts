@@ -1277,6 +1277,52 @@ test('COMBINE-01: "Blender 화면을 TD 안으로 보내기"는 작품 안 설�
   await expect.poll(async () => (await calls()).at(-1)).toBe(true)
 })
 
+test('ROUTE-SEEN(real-app 2026-11-07): TD 값이 멈춰 있어도(상수) Blender 구조에 안 보이면 TD 값 없이 다시 보내고, 보이면 멈춘다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __s?: (s: unknown) => void; __bs?: (s: unknown) => void; __v?: (v: unknown) => void; __sets: unknown[]; creativeConnections: unknown }
+    w.__sets = []
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startTdPicture: () => Promise.resolve({ status: 'listening', port: 7421 }), stopTdPicture: () => Promise.resolve({ status: 'stopped' }),
+      onTdFrame: () => () => undefined, onTdThumb: () => () => undefined,
+      onTdStructure: (cb: (s: unknown) => void) => { w.__s = cb; return () => undefined },
+      startBlenderPicture: () => Promise.resolve({ status: 'listening', port: 7422 }), stopBlenderPicture: () => Promise.resolve({ status: 'stopped' }),
+      onBlenderFrame: () => () => undefined,
+      onBlenderStructure: (cb: (s: unknown) => void) => { w.__bs = cb; return () => undefined },
+      tdWatch: () => Promise.resolve({ status: 'sent', count: 0 }),
+      onTdValues: (cb: (v: unknown) => void) => { w.__v = cb; return () => undefined },
+      blenderSet: (x: unknown) => { w.__sets.push(x); return Promise.resolve({ status: 'sent' }) },
+    })
+  })
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  const blender = (levels: number) => page.evaluate((levels) => (globalThis as unknown as { __bs: (s: unknown) => void }).__bs({ v: 1, root: '/Scene', ops: [
+    { path: '/Cube', name: 'Cube', type: 'MESH', family: 'OBJ', x: 0, y: 0, inputs: [], refs: [], pars: [] },
+    { path: '/Cube/Sub', name: 'Sub', type: 'SUBSURF', family: 'MOD', x: 220, y: 0, inputs: ['/Cube'], refs: [], pars: [{ name: 'levels', label: 'Levels', value: levels, mode: 'constant' }] },
+    { path: '/Scene', name: 'Scene', type: 'SCENE', family: 'COMP', x: 440, y: 0, inputs: ['/Cube/Sub'], refs: [], pars: [] }] }), levels)
+  await page.evaluate(() => (globalThis as unknown as { __s: (s: unknown) => void }).__s({ v: 1, root: '/p/out', ops: [
+    { path: '/p/out', name: 'out', type: 'nullTOP', family: 'TOP', x: 200, y: 0, inputs: [], refs: ['/p/motion'], pars: [] },
+    { path: '/p/motion', name: 'motion', type: 'constantCHOP', family: 'CHOP', x: 0, y: 0, inputs: [], refs: [], pars: [], chans: ['motion'] },
+  ] }))
+  await blender(0)
+  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: 'TouchDesigner 실제 구조' }).click()
+  await page.getByTestId('td-structure-canvas').locator('.react-flow__node', { hasText: 'motion' }).click()
+  const panel = page.getByLabel('motion 매개변수')
+  await panel.getByLabel('Blender 범위 시작').fill('0'); await panel.getByLabel('Blender 범위 끝').fill('1')
+  await panel.getByRole('button', { name: '잇기', exact: true }).click()
+  const sets = () => page.evaluate(() => (globalThis as unknown as { __sets: unknown[] }).__sets.length)
+  await page.evaluate(() => (globalThis as unknown as { __v: (v: unknown) => void }).__v([1])) // TD는 바뀔 때만 보냄: 이 한 번뿐
+  await expect.poll(sets).toBe(1)
+  await expect.poll(sets, { timeout: 6000 }).toBeGreaterThanOrEqual(2) // TD 값 없이도 다시 보냄(첫 값이 못 닿았을 때)
+  await blender(1)
+  const list = panel.getByRole('list', { name: 'motion에서 나가는 잇기' })
+  await expect(list).toContainText('Blender 구조에 보임')
+  const after = await sets()
+  await page.waitForTimeout(3000)
+  expect(await sets()).toBe(after) // 보이면 더 안 보냄
+})
+
 test('COMBINE-01 ② TD 값 → Blender: CHOP 채널을 Blender 값에 이으면 범위를 바꿔 실시간으로 보내고(같은 값은 다시 안 보냄), 끄면 멈추며, 잇기는 작품 안이라 실행 취소된다', async ({ page }) => {
   await page.addInitScript(() => {
     const w = globalThis as unknown as { __s?: (s: unknown) => void; __bs?: (s: unknown) => void; __v?: (v: unknown) => void; __watch: unknown[]; __sets: unknown[]; creativeConnections: unknown }

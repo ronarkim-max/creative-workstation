@@ -21,7 +21,7 @@ app listens while "Blender 잇기 시작" is on. Values the app sent are never e
 back. A scale outside 0.5..2.5 is ignored (never clamped) and left as you set it.
 
 Real picture (VISUAL-01, 2026-11-04, interactive Blender only): while the app is running, the bridge
-draws the first 3D viewport into an offscreen buffer (about 480 px wide, viewport aspect, color
+draws the first 3D viewport into an offscreen buffer (about 960 px wide, viewport aspect, color
 managed) up to 15 times a second and sends it uncompressed over TCP to 127.0.0.1:7422
 ('CWR1' + length + uint16 width + uint16 height + RGBA rows, bottom-up). No files are written. If the
 app is not running it retries once a second; if the app is slow, frames are skipped, never queued.
@@ -156,7 +156,7 @@ def handle_packet(data, applied=None):
 
 
 PICTURE_PORT = 7422
-PICTURE_WIDTH = 480
+PICTURE_WIDTH = 960  # 2026-11-07: 480 → 960 (user: "화질이 너무 구려"); numpy makes the conversion cheap
 PICTURE_FPS = 15
 
 
