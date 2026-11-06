@@ -74,4 +74,7 @@
 2. 소리 시험 1.10·1.11·3.4 (아침).
 3. 합치기 창을 우리 버전이 있는 실제 앱 상태에서 한 번 확인.
 4. 미결 질문 (사용자 답 대기): TIMELINE-EDIT-Q, UNDO-TD-HAND-Q, ROUTE-UNDO-VALUE-Q, BLENDER-PIC-INTERACT, BLENDER-TD-ONE-WORK, WIN-BUILD-Q, main 병합.
-5. 사용자가 답한 것(2026-11-07 아침): 코드 기준선을 claude/loop-d로 할지, 결과를 docs/cw-000-baseline-20261107 브랜치에 둘지, push 권한 재연결 — **답 전 확정 아님**.
+5. 사용자 답(2026-11-07 06:50, "네가 추천하는 대로"로 Claude 추천안 채택):
+   - 코드 기준선 = `claude/loop-d` (**채택**).
+   - 결과물 위치: 계획 브랜치 기준. 새 브랜치 `docs/cw-000-baseline-20261107`와 Draft PR은 **아직 만들지 않음**(푸시 허용 범위 밖 — 허용은 `claude/loop-d`만). 필요할 때 따로 요청.
+   - push 권한: 이미 `claude/loop-d`에 push 가능하므로 현재 연결 유지. main 병합·새 브랜치는 별도 승인.
