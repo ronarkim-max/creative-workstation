@@ -429,7 +429,7 @@
 
 - **선행:** CW-302; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** seeded wind, mapper, delay, control sum을 고정 ID가 아닌 실제 그래프의 source→port→edge로 평가한다. 원래 seed의 소리/시각이 분기되어도 계산이 일치해야 한다. 센서가 없으면 기록된 샘플을 시간/지터와 함께 활용한다.
-- **완료 수용 조건:** 任의 새 sensor·mapper·delay를 추가하거나 연결을 바꾸면 실제 downstream output이 변하고 orphan node는 반영되지 않는다.
+- **완료 수용 조건:** 임의의 새 sensor·mapper·delay를 추가하거나 연결을 바꾸면 실제 downstream output이 변하고 orphan node는 반영되지 않는다.
 - **독립 검증 증거:** 위상/시간 단위/피드백 golden tests, 100개 seed 회귀, 성능 추적.
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
@@ -747,7 +747,7 @@
 
 #### [ ] CW-704 — 새 알고리즘 제안→검증→수정 반복
 
-- **선행:** CW-703,CW-706; **결정/승인 게이트:** G1·기존 승인 범위.
+- **선행:** CW-703,CW-701; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** AI가 결과/오류/예상 신호/실제 signal/구조를 읽고 기술적으로 수정하는 제한된 재시도 루프를 설계한다. 사용자 미학과 감정을 AI 자체 점수로 대체하지 않는다.
 - **완료 수용 조건:** 실패한 shader/DSP는 마지막 정상 작품을 보존하고 모델의 자기평가가 아닌 객관 신호·구조·성능 기준으로 기술 오류를 수정한다.
 - **독립 검증 증거:** first-fail/second-success/always-fail examples, retry cap, costs, material rollback.
