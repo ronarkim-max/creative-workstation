@@ -722,18 +722,33 @@ function makePictureServer(port, label) {
     client.write(Buffer.concat([head, body]));
     return 'sent';
   };
+  // RELOAD-REPLAY (real-app 2026-11-07): when the window reloads it calls start again while we still listen. The
+  // program stays connected and sends its structure only when it changes (Blender), so the new page never got it.
+  // Now a second start swaps in the new page's callbacks and replays the newest structure and connection state.
+  let h = null, lastStructure = null;
   const start = ({ onFrame = () => {}, onState = () => {}, onStructure = () => {}, onThumb = () => {}, onRaw = null, onValues = null } = {}) => {
-    if (server) return Promise.resolve({ status: 'already-listening', port });
+    const kinds = { raw: onRaw !== null, values: onValues !== null };
+    if (server) {
+      if (h && h.kinds.raw === kinds.raw && h.kinds.values === kinds.values) {
+        h = { onFrame, onState, onStructure, onThumb, onRaw, onValues, kinds };
+        onState(client && !client.destroyed ? 'connected' : 'waiting');
+        if (lastStructure !== null) onStructure(lastStructure);
+      }
+      return Promise.resolve({ status: 'already-listening', port });
+    }
+    h = { onFrame, onState, onStructure, onThumb, onRaw, onValues, kinds };
     const srv = net.createServer((socket) => {
       if (socket.remoteAddress !== LOOPBACK && socket.remoteAddress !== `::ffff:${LOOPBACK}`) { socket.destroy(); return; }
       if (client) client.destroy();
       settleAll(`${label} 연결이 바뀌어 답을 받지 못했어요`);
       client = socket;
-      onState('connected');
-      const parser = new FrameParser(onFrame, onStructure, onThumb, onRaw, onValues, onAck);
+      lastStructure = null; // a (re)connecting program sends its structure again
+      h.onState('connected');
+      const parser = new FrameParser((x) => h.onFrame(x), (x) => { lastStructure = x; h.onStructure(x); }, (x) => h.onThumb(x),
+        kinds.raw ? (x) => h.onRaw(x) : null, kinds.values ? (x) => h.onValues(x) : null, onAck);
       socket.on('data', (chunk) => { if (!parser.push(chunk)) socket.destroy(); });
       socket.on('error', () => socket.destroy());
-      socket.on('close', () => { if (client === socket) { client = null; settleAll(`${label} 연결이 끊겨 답을 받지 못했어요`); onState('waiting'); } });
+      socket.on('close', () => { if (client === socket) { client = null; settleAll(`${label} 연결이 끊겨 답을 받지 못했어요`); h.onState('waiting'); } });
       socket.setNoDelay(true);
     });
     srv.maxConnections = 2; // the active one plus a reconnecting program
@@ -748,6 +763,7 @@ function makePictureServer(port, label) {
     settleAll(`${label} 화면 받기를 멈춰 답을 받지 못했어요`);
     server.close();
     server = null;
+    lastStructure = null;
     return { status: 'stopped' };
   };
   return { start, stop, command, request, sendLatest };

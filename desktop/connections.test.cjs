@@ -172,7 +172,7 @@ test('TD picture FrameParser: frames split across chunks or packed together all 
 test('TD picture server: real loopback TCP, whole frames delivered, a bad stream drops only that connection, newest TD wins, stop closes',async()=>{
   const net=require('node:net');const frames=[],states=[];
   assert.equal((await adapters.startTdPicture(f=>frames.push(f.length),s=>states.push(s))).status,'listening');
-  assert.equal((await adapters.startTdPicture(()=>{})).status,'already-listening');
+  assert.equal((await adapters.startTdPicture(f=>frames.push(f.length),s=>states.push(s))).status,'already-listening'); // not a second socket; the newest caller (a reloaded window) gets the data
   const connect=()=>new Promise(ok=>{const s=net.connect(7421,'127.0.0.1',()=>ok(s));});
   const wait=ms=>new Promise(r=>setTimeout(r,ms));
   const td=await connect();
@@ -257,6 +257,22 @@ test('Blender picture server: real TCP on 7422, independent of the TD picture se
   const closed=new Promise(r=>s.on('close',r));
   assert.equal(adapters.stopBlenderPicture().status,'stopped');await closed;
   assert.equal(adapters.stopTdPicture().status,'stopped');
+});
+test('RELOAD-REPLAY: a second start while listening (the window reloaded) gets the newest structure and state, and later data',async()=>{
+  const net=require('node:net');
+  const st={v:1,root:'/cw_probe/out',ops:[{path:'/cw_probe/out',name:'out',type:'nullTOP',family:'TOP',x:0,y:0,inputs:[],refs:[],pars:[]}]};
+  const msg=(o)=>{const b=Buffer.from(JSON.stringify(o));const h=Buffer.alloc(8);h.write('CWS1',0,'ascii');h.writeUInt32BE(b.length,4);return Buffer.concat([h,b]);};
+  const first=[];
+  await adapters.startTdPicture(()=>{},()=>{},s=>first.push(s.root),()=>{},()=>{});
+  const s=await new Promise(ok=>{const c=net.connect(7421,'127.0.0.1',()=>ok(c));});
+  s.write(msg(st));await new Promise(r=>setTimeout(r,100));
+  assert.deepEqual(first,['/cw_probe/out']);
+  const states=[],second=[],frames=[];
+  assert.equal((await adapters.startTdPicture(f=>frames.push(f.length),x=>states.push(x),x=>second.push(x.root),()=>{},()=>{})).status,'already-listening');
+  assert.deepEqual(states,['connected']);assert.deepEqual(second,['/cw_probe/out']); // replayed at once
+  s.write(msg({...st,root:'/cw_probe/out',ops:[{...st.ops[0],x:5}]}));await new Promise(r=>setTimeout(r,100));
+  assert.equal(second.length,2);assert.equal(first.length,1); // later data goes to the new page only
+  const closed=new Promise(r=>s.on('close',r));adapters.stopTdPicture();await closed;
 });
 test('TD view command: validated on our side, framed to the connected TD only, "not-connected" otherwise',async()=>{
   const net=require('node:net');
