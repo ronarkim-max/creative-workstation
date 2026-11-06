@@ -1,0 +1,131 @@
+/**
+ * P5(CW-500·501·502·503) — 지금 돌고 있는 실제 입자 시뮬레이션들의 장부와, 그 위에서 하는 일.
+ *
+ * 1) 고르기(CW-500): 결과 화면의 실제 입자 = (시뮬레이션 노드 ID, 입자 번호, 시뮬레이션 열쇠 count|seed). 열쇠가 바뀌면(입자 수·seed 변경 → 처음부터 다시)
+ *    입자 번호는 같은 입자가 아니므로 고른 것을 버린다(낡은 번호로 엉뚱한 입자를 가리키지 않음). 만든 곳(producer)은 그 노드 하나 — 추정 없음.
+ * 2) 한 번의 힘 vs 규칙 바꾸기(CW-501, CORE 아키텍처 §2-B "입자 위치만 끌어당기는 조작과 결합 법칙을 바꾸는 조작은 다른 것"):
+ *    - nudge(): 고른 입자의 **지금 상태**(방향)만 바꾼다. 작품 문서는 안 바뀜 → 실행 취소 기록이 아니라 **상태 사건 기록**(언제·누구·무엇)에 남는다.
+ *      같은 작품을 처음부터 다시 돌리면 이 사건은 없다(재생 때 사건을 다시 넣으면 생김 — replayCoherence(events)).
+ *    - 규칙 바꾸기는 문서의 값(Coupling·Noise) 또는 연결 — 기존 명령·실행 취소. 이 파일은 그쪽을 몰래 대신하지 않는다.
+ * 3) 다시 계산(CW-503): 같은 seed·같은 그래프·고정 간격으로 처음부터 다시 돌려 "그 노드를 껐다면" 비교. 화면에서 돈 것과 간격(dt)이 달라
+ *    **근사**다(grade 'replayed-approx'). 화면의 상태 사건(nudge)은 넣을 수 있다.
+ */
+import type { NodeId, Project } from '../model/types.ts'
+import { ParticleSim, isSimNode, resultSimIds, simSettings } from './particles.ts'
+import { EFFECT_TIMES, controlAt, isExternalInput, traceControl } from './control-graph.ts'
+
+export const simKey = (p: Project, id: NodeId): string => { const n = p.composition.nodes[id]; if (!n) return ''; const s = simSettings(n); return `${s.count}|${s.seed}` }
+
+export interface SimEntry { sim: ParticleSim; key: string }
+/** 상태에 한 번 가한 조작(문서 밖). t = 결과 시계, revision = 그때 작품 판 */
+export interface StateEvent { t: number; revision: number; nodeId: NodeId; key: string; indices: number[]; op: 'reverse' | 'turn'; amount: number; origin: 'user' | 'ai' }
+
+/** 결과 화면이 쓰는 장부(한 앱에 하나). 결과 바퀴가 만들고·지우고, 패널이 읽고 상태 조작을 건다. */
+export class SimLive {
+  readonly entries = new Map<NodeId, SimEntry>()
+  readonly events: StateEvent[] = []
+  /** 결과 바퀴가 마지막으로 돈 결과 시각·작품 판(상태 조작을 언제 했는지 적는 데 씀) */
+  lastT = 0
+  lastRevision = 0
+  private readonly listeners = new Set<() => void>()
+  static readonly MAX_EVENTS = 500
+
+  /** 결과 바퀴: 그 작품의 결과 시뮬레이션을 맞춰 둔다(없으면 만들고, 열쇠가 바뀌면 새로, 빠진 것은 지움). */
+  sync(p: Project): NodeId[] {
+    const ids = resultSimIds(p)
+    for (const id of ids) {
+      const st = simSettings(p.composition.nodes[id]!), key = `${st.count}|${st.seed}`
+      const e = this.entries.get(id)
+      if (!e || e.key !== key) this.entries.set(id, { sim: new ParticleSim(st.count, st.seed), key })
+    }
+    for (const id of [...this.entries.keys()]) if (!ids.includes(id)) this.entries.delete(id)
+    return ids
+  }
+
+  /** 한 번의 힘(상태 조작). 작품 문서는 안 바뀜. 고른 열쇠가 지금과 다르면 하지 않음(엉뚱한 입자). 돌려준 값 = 실제로 바뀐 입자 수 */
+  nudge(sel: SimSelection, op: StateEvent['op'], amount: number, t: number, revision: number, origin: StateEvent['origin'] = 'user'): number {
+    const e = this.entries.get(sel.nodeId)
+    if (!e || e.key !== sel.key || !Number.isFinite(amount)) return 0
+    const idx = sel.indices.filter((i) => Number.isInteger(i) && i >= 0 && i < e.sim.count)
+    applyEvent(e.sim, op, idx, amount)
+    this.events.push({ t, revision, nodeId: sel.nodeId, key: sel.key, indices: idx, op, amount, origin })
+    if (this.events.length > SimLive.MAX_EVENTS) this.events.splice(0, this.events.length - SimLive.MAX_EVENTS)
+    this.emit()
+    return idx.length
+  }
+  eventsBetween(a: number, b: number): StateEvent[] { return this.events.filter((x) => x.t >= a && x.t <= b) }
+  subscribe(f: () => void): () => void { this.listeners.add(f); return () => this.listeners.delete(f) }
+  private emit() { for (const f of this.listeners) f() }
+}
+
+function applyEvent(sim: ParticleSim, op: StateEvent['op'], idx: readonly number[], amount: number) {
+  for (const i of idx) sim.a[i] = sim.a[i]! + (op === 'reverse' ? Math.PI : amount)
+}
+
+/** 결과 화면에서 고른 실제 입자(CW-500) */
+export interface SimSelection { nodeId: NodeId; key: string; indices: number[] }
+
+export function pickSimParticle(live: SimLive, x: number, y: number, width: number, height: number, radiusPx = 8): SimSelection | null {
+  let best: { id: NodeId; key: string; i: number } | null = null, bestD = radiusPx * radiusPx
+  for (const [id, { sim, key }] of live.entries) for (let i = 0; i < sim.count; i++) {
+    const dx = sim.x[i]! * width - x, dy = sim.y[i]! * height - y, d = dx * dx + dy * dy
+    if (d <= bestD) { bestD = d; best = { id, key, i } }
+  }
+  return best ? { nodeId: best.id, key: best.key, indices: [best.i] } : null
+}
+export function simParticlesInRect(live: SimLive, x0: number, y0: number, x1: number, y1: number, width: number, height: number): SimSelection[] {
+  const lx = Math.min(x0, x1), hx = Math.max(x0, x1), ly = Math.min(y0, y1), hy = Math.max(y0, y1), out: SimSelection[] = []
+  for (const [id, { sim, key }] of live.entries) {
+    const indices: number[] = []
+    for (let i = 0; i < sim.count; i++) { const px = sim.x[i]! * width, py = sim.y[i]! * height; if (px >= lx && px <= hx && py >= ly && py <= hy) indices.push(i) }
+    if (indices.length) out.push({ nodeId: id, key, indices })
+  }
+  return out
+}
+/** 작품이 바뀐 뒤에도 고른 입자가 같은 입자인가(노드가 있고, 결과에 이어져 있고, 열쇠 같음) */
+export const simSelectionValid = (p: Project, s: SimSelection) => isSimNode(p.composition.nodes[s.nodeId]) && simKey(p, s.nodeId) === s.key
+
+export interface ReplayOptions { seconds: number; dt?: number; off?: ReadonlySet<NodeId>; events?: readonly StateEvent[] }
+/**
+ * 처음부터 다시 돌린 정렬도 시계열(CW-503). 같은 seed·같은 그래프·고정 간격 dt. off = 0을 낸다고 칠 노드(작품은 안 바뀜).
+ * grade는 늘 'replayed-approx' — 화면은 바퀴마다 dt가 달라 같은 상태가 아니다(정확 재현이라고 하지 않음).
+ */
+export function replayCoherence(p: Project, simId: NodeId, o: ReplayOptions): { t: number[]; coherence: number[]; grade: 'replayed-approx' } {
+  const n = p.composition.nodes[simId]
+  if (!isSimNode(n)) return { t: [], coherence: [], grade: 'replayed-approx' }
+  const st = simSettings(n!), sim = new ParticleSim(st.count, st.seed), dt = o.dt ?? 1 / 60
+  const key = `${st.count}|${st.seed}`, ev = (o.events ?? []).filter((e) => e.nodeId === simId && e.key === key).sort((a, b) => a.t - b.t)
+  const t: number[] = [], c: number[] = []
+  let k = 0, now = 0
+  const steps = Math.min(36000, Math.ceil(o.seconds / dt))
+  for (let s = 0; s < steps; s++) {
+    now += dt
+    while (k < ev.length && ev[k]!.t <= now) { applyEvent(sim, ev[k]!.op, ev[k]!.indices, ev[k]!.amount); k++ }
+    const off = o.off
+    sim.step(dt, st, off?.has(simId) ? 0 : controlAt(p, simId, 'force', now, off && off.size ? off : undefined))
+    t.push(now); c.push(off?.has(simId) ? 0 : sim.coherence())
+  }
+  return { t, coherence: c, grade: 'replayed-approx' }
+}
+
+/**
+ * 상태(입자)를 거쳐 소리에 닿는 노드를 "뺐다면"(CW-503 remove-one): 처음부터 다시 돌려 비교. 바깥 입력(장치 값)이 길에 있으면 다시 돌릴 수 없어 null(지어내지 않음).
+ * 비교 시각 = EFFECT_TIMES(0.5~8초), 실제 소리 엔진과 같은 controlAt.
+ */
+export function replayedSoundEffect(p: Project, nodeId: NodeId, voices: readonly NodeId[], events?: readonly StateEvent[]): { change: number; silentWithout: boolean; grade: 'replayed-approx' } | null {
+  const reaching = voices.filter((v) => traceControl(p, v, 'mod', true).nodes.includes(nodeId))
+  if (!reaching.length) return null
+  const upstream = new Set(reaching.flatMap((v) => traceControl(p, v, 'mod', true).nodes))
+  if ([...upstream].some((id) => isExternalInput(p.composition.nodes[id]))) return null
+  const sims = [...upstream].filter((id) => isSimNode(p.composition.nodes[id]))
+  const seconds = EFFECT_TIMES[EFFECT_TIMES.length - 1]! + 0.1, dt = 1 / 60, off = new Set([nodeId])
+  const runs = (o?: ReadonlySet<NodeId>) => new Map(sims.map((id) => [id, replayCoherence(p, id, { seconds, dt, ...(o ? { off: o } : {}), ...(events ? { events } : {}) })]))
+  const a = runs(), b = runs(off)
+  const at = (m: Map<NodeId, { t: number[]; coherence: number[] }>, t: number) => new Map([...m].map(([id, r]) => [id, r.coherence[Math.min(r.coherence.length - 1, Math.max(0, Math.round(t / dt) - 1))] ?? 0]))
+  let base = 0, diff = 0, without = 0
+  for (const v of reaching) for (const t of EFFECT_TIMES) {
+    const x = controlAt(p, v, 'mod', t, undefined, at(a, t)), y = controlAt(p, v, 'mod', t, off, at(b, t))
+    base += Math.abs(x); diff += Math.abs(x - y); without += Math.abs(y)
+  }
+  return { change: base > 1e-12 ? diff / base : diff, silentWithout: without < 1e-12 && base > 1e-12, grade: 'replayed-approx' }
+}

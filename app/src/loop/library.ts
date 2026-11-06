@@ -7,6 +7,9 @@
 import { measureTraits, recordFrames, type CaptureRecord, type MotionTraits } from './capture.ts'
 import { cleanExternal, type ExternalItem } from './external-fragment.ts'
 
+import type { Closure } from './closure.ts'
+import type { SimSelection, StateEvent } from './sim-live.ts'
+
 export const LIBRARY_KEY = 'cw.library.v1'
 export const MAX_ITEMS = 200
 export const MAX_NAME = 120
@@ -45,15 +48,34 @@ export interface ObjectPart {
   includedIds: string[]
   /** 규칙 + 함께 넣은 것만 담은 그래프 부분({nodes, edges} JSON) */
   ruleJson: string
+  /** P5 CW-505: 이 조각을 다른 곳에서 돌리려면 필요한 것(잘린 입력·상태·장치·보증·출처). 예전 항목에는 없음 */
+  closure?: Closure
+  /** P5 CW-500/502: 실제 입자 시뮬레이션에서 고른 입자 + 그 구간에 한 상태 조작(문서 밖). 예전 항목에는 없음 */
+  sim?: { picks: SimSelection[]; stateEvents: StateEvent[] }
 }
 
+/** 모양만 확인하고 그대로(값 의미는 closureOf가 만든 것) — 틀리면 그 칸만 버림(항목은 살림) */
+function cleanClosure(v: unknown): Closure | undefined {
+  if (typeof v !== 'object' || v === null) return undefined
+  const c = v as Record<string, unknown>, arr = (x: unknown) => Array.isArray(x)
+  if (!isStrArr(c.nodes) || !arr(c.sockets) || !arr(c.outlets) || !arr(c.state) || !arr(c.bindings) || typeof c.replay !== 'object' || typeof c.lineage !== 'object' || !['runnable', 'needs-inputs', 'needs-binding'].includes(c.runnable as string)) return undefined
+  return JSON.parse(JSON.stringify(c)) as Closure
+}
+function cleanSim(v: unknown): ObjectPart['sim'] | undefined {
+  if (typeof v !== 'object' || v === null) return undefined
+  const o = v as Record<string, unknown>
+  const picks = Array.isArray(o.picks) ? o.picks.filter((x): x is SimSelection => typeof x === 'object' && x !== null && typeof (x as SimSelection).nodeId === 'string' && typeof (x as SimSelection).key === 'string' && Array.isArray((x as SimSelection).indices) && (x as SimSelection).indices.every((i) => Number.isInteger(i) && i >= 0)) : []
+  const ev = Array.isArray(o.stateEvents) ? o.stateEvents.filter((x): x is StateEvent => typeof x === 'object' && x !== null && Number.isFinite((x as StateEvent).t) && typeof (x as StateEvent).nodeId === 'string' && ((x as StateEvent).op === 'reverse' || (x as StateEvent).op === 'turn') && Array.isArray((x as StateEvent).indices)) : []
+  return picks.length || ev.length ? { picks, stateEvents: ev.slice(0, 500) } : undefined
+}
 const isStrArr = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string')
 function cleanObject(v: unknown): ObjectPart | undefined {
   if (typeof v !== 'object' || v === null) return undefined
   const o = v as Record<string, unknown>
   const ints = (a: unknown) => Array.isArray(a) && a.every((x) => Number.isInteger(x) && (x as number) >= 0)
   if (!ints(o.particles) || !isStrArr(o.shapes) || !isNumArr(o.path) || !isStrArr(o.ruleNodeIds) || !isStrArr(o.includedIds) || typeof o.ruleJson !== 'string') return undefined
-  return { particles: o.particles as number[], shapes: o.shapes, path: o.path, ruleNodeIds: o.ruleNodeIds, includedIds: o.includedIds, ruleJson: o.ruleJson }
+  const closure = cleanClosure(o.closure), sim = cleanSim(o.sim)
+  return { particles: o.particles as number[], shapes: o.shapes, path: o.path, ruleNodeIds: o.ruleNodeIds, includedIds: o.includedIds, ruleJson: o.ruleJson, ...(closure ? { closure } : {}), ...(sim ? { sim } : {}) }
 }
 
 export interface LibraryState {

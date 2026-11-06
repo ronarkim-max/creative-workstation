@@ -56,6 +56,8 @@ export class ParticleSim {
   private readonly rand: () => number
   /** 지금까지 지난 시뮬레이션 시간(초) */
   t = 0
+  /** 마지막 단계의 입자 빠르기(화면 너비/초). 이 모형에선 모든 입자가 같다 */
+  lastSpeed = 0
 
   constructor(count: number, seed: number) {
     this.count = count; this.seed = seed
@@ -86,7 +88,8 @@ export class ParticleSim {
       let d = mean - a[i]!; d = Math.atan2(Math.sin(d), Math.cos(d))
       next[i] = a[i]! + s.coupling * d + s.noise * (this.rand() - 0.5) * Math.PI
     }
-    const v = s.speed * (0.15 + 0.6 * f) * 0.12 // 화면 너비/초
+    const v = s.speed * (0.15 + 0.6 * f) * 0.12 // 화면 너비/초 — 모든 입자가 같은 빠르기(방향만 다름)
+    this.lastSpeed = v
     for (let i = 0; i < n; i++) {
       a[i] = next[i]!
       x[i] = (((x[i]! + Math.cos(a[i]!) * v * dt) % 1) + 1) % 1

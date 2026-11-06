@@ -1,5 +1,6 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { soundEffectOf } from '../loop/control-graph.ts'
+import { replayedSoundEffect } from '../loop/sim-live.ts'
 import { soundingFmIds } from '../loop/fm.ts'
 import { causeProbe } from './cause-probe.ts'
 import { EXECUTOR_LABEL, influence, plan } from '../loop/plan.ts'
@@ -60,10 +61,13 @@ function Reach({ project, nodeId }: { project: Project; nodeId: string }) {
 function Cause({ project, nodeId }: { project: Project; nodeId: string }) {
   const off = useSyncExternalStore(causeProbe.subscribe, causeProbe.get)
   const e = useMemo(() => soundEffectOf(project, nodeId, soundingFmIds(project)), [project, nodeId])
+  // CW-503: 상태(입자)를 거치면 처음부터 다시 돌려 비교(근사 — 화면과 간격이 달라 똑같은 상태는 아님). 바깥 입력이 길에 있으면 다시 돌릴 수 없음(null)
+  const replayed = useMemo(() => e.viaState ? replayedSoundEffect(project, nodeId, soundingFmIds(project)) : null, [e.viaState, project, nodeId])
   if (!e.reaches) return null
   const pct = Math.round(e.change * 100), on = off.has(nodeId)
   return <div className="inspector-cause" data-testid="inspector-cause" data-change={e.change.toFixed(4)}>
-    {e.viaState ? <p><strong>빼면 소리가</strong> 상태를 가진 입자 시뮬레이션이나 바깥 입력(장치 값)을 거쳐 닿아서 공식으로는 비교할 수 없어요 — "잠깐 꺼 보기"로 실제 소리에서 들어 보세요</p> :
+    {e.viaState ? replayed ? <p data-grade="replayed-approx"><strong>빼면 소리가</strong> {replayed.silentWithout ? '조절이 0이 됨' : `조절이 평균 ${Math.round(replayed.change * 100)}% 달라짐`} <span className="muted" title="입자 시뮬레이션을 같은 seed로 처음부터 다시 돌려 비교 — 화면에서 돈 것과 바퀴 간격이 달라 똑같은 상태는 아님">· 다시 돌려 본 근사</span></p>
+      : <p><strong>빼면 소리가</strong> 바깥 입력(장치 값)을 거쳐 닿아서 다시 계산할 수 없어요 — "잠깐 꺼 보기"로 실제 소리에서 들어 보세요</p> :
     <p><strong>빼면 소리가</strong> {e.silentWithout ? '조절이 0이 됨(이 노드 없이는 변조가 사라짐)' : pct === 0 ? '지금 값으로는 그대로(값을 바꾸면 달라질 수 있음)' : `조절이 평균 ${pct}% 달라짐`} <span className="muted" title="실제 소리 엔진과 같은 계산으로 0.5~8초를 비교 — 추정 아님">· 계산</span></p>}
     <button aria-pressed={on} onClick={() => causeProbe.toggle(nodeId)} title="실제 소리에서 이 노드만 잠깐 0으로 — 작품은 바뀌지 않아요(다시 누르면 돌아옴)">{on ? '다시 켜기' : '잠깐 꺼 보기'}</button>
   </div>

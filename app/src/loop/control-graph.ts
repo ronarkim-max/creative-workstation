@@ -82,7 +82,11 @@ function incoming(p: Project, nodeId: NodeId, portId: string, blocked: ReadonlyS
 }
 
 /** 입력 포트의 위쪽에 있는 노드 전부와 그중 계산 못 하는 것(구조 표시·plan용, 계산과 같은 규칙). */
-export function traceControl(p: Project, nodeId: NodeId, portId: string): { nodes: NodeId[]; unsupported: Map<NodeId, string> } {
+/**
+ * throughState=false(기본, plan용): 소리 엔진이 **직접 읽는** 노드만 — 입자 시뮬레이션에서 멈춤(그 너머는 시뮬레이션 실행기가 읽음).
+ * throughState=true(원인 찾기용): 상태를 거쳐 닿는 원인까지(입자의 force 입력 위쪽 바람·Mapper).
+ */
+export function traceControl(p: Project, nodeId: NodeId, portId: string, throughState = false): { nodes: NodeId[]; unsupported: Map<NodeId, string> } {
   const seen = new Set<NodeId>(), unsupported = new Map<NodeId, string>(), blocked = zeroDelayCycleEdges(p.composition)
   const walk = (id: NodeId, port: string) => {
     for (const e of incoming(p, id, port, blocked)) {
@@ -91,7 +95,11 @@ export function traceControl(p: Project, nodeId: NodeId, portId: string): { node
       seen.add(src)
       const s = controlSupport(p, src)
       if (!s.ok) { unsupported.set(src, s.reason); continue }
-      if (p.composition.nodes[src]!.kind !== 'source') walk(src, 'in')
+      // 그 노드의 조절 입력을 모두 거슬러 감(Mapper·Delay = in, 입자 시뮬레이션 = force — 상태를 거쳐 닿는 원인도 원인)
+      const sn = p.composition.nodes[src]!
+      if (sn.kind === 'source') continue
+      if (isSimNode(sn)) { if (throughState) for (const port of sn.ports) if (port.direction === 'in' && port.domain === 'control') walk(src, port.id); continue }
+      walk(src, 'in')
     }
   }
   walk(nodeId, portId)
@@ -146,9 +154,9 @@ export function controlAt(p: Project, nodeId: NodeId, portId: string, t: number,
 export interface SoundEffect { reaches: boolean; voices: NodeId[]; change: number; silentWithout: boolean; viaState?: true }
 export const EFFECT_TIMES: readonly number[] = Array.from({ length: 31 }, (_, i) => 0.5 + i * 0.25)
 export function soundEffectOf(p: Project, nodeId: NodeId, voices: readonly NodeId[]): SoundEffect {
-  const reaching = voices.filter((v) => traceControl(p, v, 'mod').nodes.includes(nodeId))
+  const reaching = voices.filter((v) => traceControl(p, v, 'mod', true).nodes.includes(nodeId))
   if (!reaching.length) return { reaches: false, voices: [], change: 0, silentWithout: false }
-  if (reaching.some((v) => traceControl(p, v, 'mod').nodes.some((n) => isSimNode(p.composition.nodes[n]) || isExternalInput(p.composition.nodes[n])))) return { reaches: true, voices: reaching, change: 0, silentWithout: false, viaState: true }
+  if (reaching.some((v) => traceControl(p, v, 'mod', true).nodes.some((n) => isSimNode(p.composition.nodes[n]) || isExternalInput(p.composition.nodes[n])))) return { reaches: true, voices: reaching, change: 0, silentWithout: false, viaState: true }
   const off = new Set([nodeId])
   let base = 0, diff = 0, without = 0
   for (const v of reaching) for (const t of EFFECT_TIMES) {

@@ -18,6 +18,8 @@ export interface TraceFrame {
   amount: number
   /** 작품 revision (구조가 바뀌었는지 추적). */
   revision: number
+  /** P5: 결과의 첫 실제 입자 시뮬레이션 — 정렬도와 입자 빠르기(화면 너비/초). 없으면 빠짐 */
+  sim?: { id: string; coherence: number; speed: number }
 }
 
 export const SAMPLE_INTERVAL = 1 / 30

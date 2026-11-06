@@ -48,3 +48,24 @@ test('CW-305 입자 시뮬레이션을 결과에서 빼면 실제 입자 그림�
   await page.keyboard.press('Control+z')
   await expect.poll(() => page.getByTestId('clean-result-canvas').getAttribute('data-sim')).toMatch(/^node-particles-sim:/)
 })
+
+test('CW-500/501/505 실제 입자 끌어 고르기 → 만든 노드·잘린 입력 한 줄 → "지금 한 번만"은 작품을 안 바꾸고, 규칙은 구조에서', async ({ page }) => {
+  await page.goto('/?start=sim')
+  await recordedAtLeast(page, 1)
+  const canvas = page.getByTestId('clean-result-canvas'), box = (await canvas.boundingBox())!
+  await page.mouse.move(box.x + box.width * 0.1, box.y + box.height * 0.1)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.6, { steps: 5 })
+  await page.mouse.up()
+  const panel = page.getByRole('complementary', { name: '고른 물체' })
+  await expect(panel).toContainText(/실제 입자 \d+개/)
+  await expect(panel).toContainText('Particles (실제 시뮬레이션)') // 만드는 규칙 = 실제 그래프 위쪽
+  // 뜯는 규칙 = 입자 + 위쪽(Mapper·바람) 전부 → 잘린 입력 없음, 다만 입자 상태는 담지 않음(같은 모습이라고 하지 않음)
+  await expect(page.getByTestId('object-closure')).toHaveAttribute('data-runnable', 'runnable')
+  await expect(page.getByTestId('object-closure')).toContainText('상태(입자 위치·방향)는 담지 않음')
+  await expect(page.getByTestId('object-closure')).toHaveAttribute('data-replay', 'needs-state')
+  await panel.getByRole('button', { name: '지금 한 번만 · 방향 뒤집기' }).click()
+  await expect(panel.getByRole('status')).toContainText(/입자 \d+개의 지금 방향을 뒤집었어요 · 상태 기록 1번째\(작품은 그대로\)/)
+  await panel.getByRole('button', { name: /앞으로의 규칙 · Particles/ }).click()
+  await expect(page.locator('.react-flow__node.selected', { hasText: 'Particles (실제 시뮬레이션)' })).toHaveCount(1) // 규칙은 구조에서 그 노드를 골라 고침
+})
