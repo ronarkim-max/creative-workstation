@@ -412,36 +412,12 @@ class Autostart(unittest.TestCase):
             g, saved, prefs = self.run_autostart(td, home)
             cw = os.path.join(home, 'Documents', 'Creative-Workstation')
             self.assertIsNotNone(td.find('/cw_probe'), '없던 /cw_probe를 만듦')
-            session = td.find('/cw_session')
-            self.assertEqual(session.OPType, 'executeDAT')
-            self.assertIn('def onStart', session.text)
-            compile(session.text, 'cw_session', 'exec')
+            self.assertIsNone(td.find('/cw_session'), '시작 파일은 TD가 틀로만 써서(real-app) 따로 장치가 필요 없다')
             self.assertEqual(saved[0], os.path.join(cw, 'CW_Start.toe'), '먼저 시작 파일로 저장')
             self.assertTrue(saved[1].startswith(os.path.join(cw, 'projects', 'NewProject_')), '지금 작업은 바로 새 파일로(시작 파일을 덮지 않게)')
             self.assertEqual(prefs['general.startupfilemode'], 2)
             self.assertEqual(prefs['general.startupfilename'], os.path.join(cw, 'CW_Start.toe'))
             self.assertEqual(type(prefs).saves, 1)
-
-    def test_starting_from_the_start_file_moves_to_a_new_session_file(self):
-        import os
-        import tempfile
-        import types
-        td = build()
-        with tempfile.TemporaryDirectory() as home:
-            g, saved, prefs = self.run_autostart(td, home)
-            dat = td.find('/cw_session')
-            run = {}
-            project = types.SimpleNamespace(name='CW_Start.toe', folder='x', saved=[])
-            project.save = lambda p: project.saved.append(p) or True
-            os.environ['USERPROFILE'] = os.environ['HOME'] = home
-            run.update({'project': project, 'print': lambda *a: None, '__name__': 'cw_session'})
-            exec(compile(dat.text, 'cw_session', 'exec'), run)
-            run['onStart']()
-            self.assertEqual(len(project.saved), 1)
-            self.assertIn(os.path.join('Creative-Workstation', 'projects', 'NewProject_'), project.saved[0])
-            project.name = 'NewProject_20261107_010101.toe'
-            run['onStart']()
-            self.assertEqual(len(project.saved), 1, '시작 파일이 아니면 아무것도 안 함')
 
 
 if __name__ == '__main__':

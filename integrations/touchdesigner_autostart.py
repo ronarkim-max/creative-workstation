@@ -6,9 +6,8 @@ TD에는 Blender 같은 "켤 때마다 도는 전역 시작 폴더"가 없다(�
 
 이 스크립트를 **새 TD 프로젝트에서 한 번** Textport로 실행하면:
   1. 이 프로젝트에 /cw_probe가 없으면 touchdesigner_setup.py로 만든다.
-  2. 맨 위에 /cw_session(Execute DAT)을 둔다: 시작 파일(CW_Start*.toe)로 TD가 켜지면 곧바로
-     Documents/Creative-Workstation/projects/NewProject_<시각>.toe 로 이름을 바꿔 저장한다(시작 파일은 그대로 남게 —
-     사람이 Ctrl+S 해도 시작 파일을 덮지 않는다).
+  2. (실제 TD 2025.33230 확인 2026-11-07) TD는 시작 파일을 **틀로만** 쓴다: 켜면 내용은 시작 파일, 이름은 늘 보던
+     Desktop/NewProject.N.toe — 그래서 사람이 저장해도 시작 파일은 덮이지 않는다(따로 장치 필요 없음).
   3. 지금 프로젝트를 Documents/Creative-Workstation/CW_Start.toe 로 저장(= 시작 파일)하고, 지금 작업은 바로 새 세션
      파일로 옮긴다.
   4. TD 환경설정: 켤 때 CW_Start.toe를 연다.
@@ -26,44 +25,6 @@ import time
 CUSTOM_FILE_MODE = 2
 TEMPLATE_PREFIX = 'CW_Start'
 
-SESSION_CODE = '''# Creative Workstation (ZERO-TOUCH-CONNECT): when TouchDesigner starts from the CW start file, keep that file as it is
-# and continue in a new project file, so saving never overwrites the start file.
-import os, time
-
-def onStart():
-    if not project.name.startswith('CW_Start'):
-        return
-    folder = os.path.join(os.path.expanduser('~'), 'Documents', 'Creative-Workstation', 'projects')
-    os.makedirs(folder, exist_ok=True)
-    project.save(os.path.join(folder, time.strftime('NewProject_%Y%m%d_%H%M%S.toe')))
-    print('Creative Workstation: started from the CW start file; this session is ' + project.folder + '/' + project.name)
-    return
-
-def onCreate():
-    return
-
-def onExit():
-    return
-
-def onFrameStart(frame):
-    return
-
-def onFrameEnd(frame):
-    return
-
-def onPlayStateChange(state):
-    return
-
-def onDeviceChange():
-    return
-
-def onProjectPreSave():
-    return
-
-def onProjectPostSave():
-    return
-'''
-
 
 def _cw_folder():
     return os.path.join(os.path.expanduser('~'), 'Documents', 'Creative-Workstation')
@@ -75,14 +36,6 @@ def _install():
         setup = os.path.join(here, 'touchdesigner_setup.py')
         with open(setup, encoding='utf-8') as handle:
             exec(compile(handle.read(), setup, 'exec'), globals())
-    root = op('/')
-    session = op('/cw_session')
-    if session is None:
-        session = root.create(executeDAT, 'cw_session')
-    session.text = SESSION_CODE
-    session.par.start = True
-    session.par.active = True
-    session.nodeX, session.nodeY = 0, -200
     cw = _cw_folder()
     projects = os.path.join(cw, 'projects')
     os.makedirs(projects, exist_ok=True)
