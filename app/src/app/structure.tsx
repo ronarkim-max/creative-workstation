@@ -6,20 +6,18 @@ import type { DocumentStore } from '../model/history.ts'
 import { analyzeExecution } from '../model/execution.ts'
 import { BLOCK_REASON_TEXT, delayFixOps } from '../model/fixes.ts'
 import { resultCoverage, upstream } from './view.ts'
+import { plan, supportLine, type Executor } from '../loop/plan.ts'
 import { transaction } from './editing.ts'
 import { isShape } from '../loop/fragment.ts'
 import { watchPaneRefit } from './pane-refit'
-type ModuleNode = Node<{ module: GraphNode; coverage?: 'fixed' | 'wired' }, 'module'>
+type ModuleNode = Node<{ module: GraphNode; coverage?: 'fixed' | 'wired'; executors: readonly Executor[] }, 'module'>
 /** 디자인 시스템의 매체 색: 노드 종류 → 매체. */
 /** 노드 머리 글: 무엇이 실제로 이 노드를 실행하는가(MOCK을 실제처럼, 실제를 MOCK처럼 보이지 않게) */
-const kindLine = (m: GraphNode, coverage?: string): string =>
-  m.kind === 'external' ? `${m.external?.program === 'td' ? 'TouchDesigner' : 'Blender'} · 실제 프로그램 값`
-    : m.kind === 'mapping' ? '잇기 · 앱 중계'
-      : `${m.kind} · ${m.kind === 'audio' && coverage === 'wired' ? '실제 소리(Web Audio)' : m.mock ? 'Mock' : '실제'}`
+// CW-208: 한 줄은 plan(GUI·CLI 공통)에서 — loop/plan.ts supportLine
 const mediumOf = (m: GraphNode): string => m.kind === 'audio' ? 'audio' : m.kind === 'visual' ? (isShape(m) ? '3d' : 'image') : m.kind === 'delay' ? 'event' : m.kind === 'output' ? 'out' : 'control'
 function Module({ data, selected }: NodeProps<ModuleNode>) {
   const off = data.coverage === undefined
-  return <div className={`module-node ${selected ? 'selected' : ''}`} data-medium={mediumOf(data.module)} data-coverage={data.coverage ?? 'none'}><small>{kindLine(data.module, data.coverage)}</small><strong>{data.module.label}</strong>
+  return <div className={`module-node ${selected ? 'selected' : ''}`} data-medium={mediumOf(data.module)} data-coverage={data.coverage ?? 'none'}><small>{supportLine(data.module, data.executors)}</small><strong>{data.module.label}</strong>
     {off && <small className="coverage-badge" title="지금 결과 화면(MOCK)과 실제 소리는 이 노드를 읽지 않아요. 구조에는 그대로 남아 편집·저장할 수 있어요.">결과에 아직 반영 안 됨</small>}
     {data.module.ports.map((p, i) => <div key={p.id} className="port-row" data-domain={p.domain}><Handle id={p.id} type={p.direction === 'in' ? 'target' : 'source'} position={p.direction === 'in' ? Position.Left : Position.Right} style={{ top: 74 + i * 25 }} /><span>{p.label}</span><small title={p.direction === 'in' && p.combine ? `여러 연결을 받아 ${p.combine === 'audio-sum' ? '소리를 같은 세기 합으로 섞어요(각 1/√n)' : p.combine === 'control-sum' ? '값을 더해요' : '사건을 시간 순서로 합쳐요'}` : undefined}>{p.domain}{p.direction === 'in' && p.combine ? ` · ${p.combine === 'audio-sum' ? '섞기' : p.combine === 'control-sum' ? '더하기' : '합치기'}` : ''}</small></div>)}
   </div>
@@ -76,6 +74,7 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
   const related = useMemo(() => upstream(project, selectedId ?? ''), [project, selectedId])
   const report = useMemo(() => analyzeExecution(project.composition), [project])
   const coverage = useMemo(() => resultCoverage(project), [project])
+  const executorsOf = useMemo(() => new Map(plan(project).nodes.map((n) => [n.id, n.executors])), [project])
   // 라이브러리가 잰 노드 크기를 기억해 다음에 노드 목록을 새로 만들 때 되돌려 준다(onNodesChange의 'dimensions').
   // 안 그러면 끌 때마다 크기가 지워져 느린 컴퓨터에서 "drag a node that is not initialized"(error015)가 빨간 띠로 뜬다(real-app 3.2).
   const [measured, setMeasured] = useState<Record<string, { width: number; height: number }>>({})
@@ -99,7 +98,7 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
   }
   const nodes: ModuleNode[] = project.composition.nodeOrder.flatMap(id => {
     const module = project.composition.nodes[id], position = project.layout.nodes[id]
-    return module && position ? [{ id, type: 'module' as const, position, data: { module, coverage: coverage.get(id) }, selected: id === selectedId || !!selectedIds?.includes(id), className: related.nodeIds.includes(id) ? 'dependency-node' : '', width: 210, ...(measured[id] ? { measured: measured[id] } : {}) }] : []
+    return module && position ? [{ id, type: 'module' as const, position, data: { module, coverage: coverage.get(id), executors: executorsOf.get(id) ?? [] }, selected: id === selectedId || !!selectedIds?.includes(id), className: related.nodeIds.includes(id) ? 'dependency-node' : '', width: 210, ...(measured[id] ? { measured: measured[id] } : {}) }] : []
   })
   const edges = project.composition.edgeOrder.flatMap(id => {
     const e = project.composition.edges[id]
