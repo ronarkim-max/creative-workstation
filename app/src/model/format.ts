@@ -4,7 +4,7 @@
  * "명령은 받아들였는데 저장·다시 열기는 안 되는 작품"이 생기지 않게 한다. session.ts는 같은 이름을 다시 내보낸다.
  */
 import { freeze } from 'immer'
-import { migrateLinksIntoGraph } from './links.ts'
+import { externalNodeId, migrateLinksIntoGraph, routeEdgeIds } from './links.ts'
 import type { ExternalLinks, Project } from './types.ts'
 import { validateProject } from './validate.ts'
 
@@ -258,11 +258,35 @@ function checkShape(data: unknown): Project {
   const project = { ...rest, schemaVersion: 3 } as unknown as Project
   if (links) {
     for (const r of links.routes) if (hasOwnKey(project.composition.nodes, r.id)) throw formatError('invalid-document', `v2 → v3: route id ${JSON.stringify(r.id).slice(0, 80)} clashes with a node id`)
+    const clash = v2Clash(project, links)
+    if (clash) throw formatError('invalid-document', `v2 → v3: ${clash} — 원래 파일은 그대로예요. 그 이름을 바꾼 뒤 다시 열어 주세요`)
     migrateLinksIntoGraph(project, links)
   }
   return project
 }
 const hasOwnKey = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k)
+
+/**
+ * CW-202: v2 잇기를 그래프로 옮길 때 새로 생기는 이름(잇기 노드·외부 노드·연결 id)이 사람이 만든 노드·연결과 겹치는지.
+ * 전에는 겹치면 "순서에 반복된 ID"·"포트가 없음" 같은 안쪽 말로만 거절됐다. 같은 TD 채널을 두 잇기가 함께 쓰는 것은 겹침이 아니다(뜻대로 한 노드).
+ */
+function v2Clash(project: Project, links: ExternalLinks): string | null {
+  const userNodes = new Set(Object.keys(project.composition.nodes)), userEdges = new Set(Object.keys(project.composition.edges))
+  const routeIds = new Set<string>(), ext = new Set<string>()
+  for (const r of links.routes) {
+    if (routeIds.has(r.id)) return `잇기 이름 ${JSON.stringify(r.id).slice(0, 80)}이 두 번 있어요`
+    routeIds.add(r.id)
+    for (const b of [{ program: 'td', path: r.from.path, chan: r.from.chan }, { program: 'blender', path: r.to.path, par: r.to.par, label: r.to.label }] as const) {
+      const id = externalNodeId(b)
+      if (userNodes.has(id)) return `잇기 ${JSON.stringify(r.id).slice(0, 80)}가 만들 외부 노드 이름 ${id}을 이미 다른 노드가 쓰고 있어요`
+      ext.add(id)
+    }
+    const e = routeEdgeIds(r.id)
+    for (const id of [e.in, e.out]) if (userEdges.has(id)) return `잇기 ${JSON.stringify(r.id).slice(0, 80)}가 만들 연결 이름 ${JSON.stringify(id).slice(0, 80)}을 이미 다른 연결이 쓰고 있어요`
+  }
+  for (const id of routeIds) if (ext.has(id)) return `잇기 이름 ${JSON.stringify(id).slice(0, 80)}이 다른 잇기의 외부 노드 이름과 같아요`
+  return null
+}
 
 /** Full guard chain: plain JSON, exact shape (unknown fields rejected), then semantic validation. */
 export function inspectProject(data: unknown): Project {
