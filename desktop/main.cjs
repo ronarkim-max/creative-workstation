@@ -225,6 +225,11 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(() => {
     hardenSession(session.defaultSession);
+    // 자동 저장(이 컴퓨터 저장소 localStorage)은 Chromium이 디스크에 최대 약 5초 늦게 쓴다 — 그 사이 앱이 강제로 꺼지면
+    // "이어서 하기" 기록이 사라진다(real-app 3.1에서 "웬만하면 안 뜸"). 2초마다 디스크로 내려 늦어도 2초 안에 남게 한다.
+    const flushStorage = () => { try { session.defaultSession.flushStorageData(); } catch { /* 이미 닫히는 중 */ } };
+    setInterval(flushStorage, 2000).unref();
+    app.on('before-quit', flushStorage);
     createWindow();
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
