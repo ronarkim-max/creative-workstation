@@ -120,6 +120,19 @@ class Answers(Base):
         self.assertIn('changed in Blender since the app saw it', bodies[1]['detail'])
         self.assertEqual(self.scene.cube['cw_amount'], 0.2, 'ack 없는 실시간 값도 적용되지만 답은 없다')
 
+    def test_refused_live_value_is_reported_once_in_the_console(self):
+        """2026-11-06 real-app: a refused live value (no ack) vanished silently and the app kept saying "sending"."""
+        import contextlib
+        import io
+        sender = self.bb.PictureSender()
+        sender.index = self.index
+        bad = {'v': 1, 'set': {'path': '/Cube.001', 'par': 'cw_amount', 'value': float('inf')}}
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(sender.run(bad)[0], False)
+            sender.run(bad)  # 5 s 안에 같은 값이 또 와도 줄은 한 번
+        self.assertEqual(out.getvalue().count('refused'), 1)
+        self.assertIn('/Cube.001', out.getvalue())
 
 
 class Picture(Base):

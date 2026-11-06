@@ -552,6 +552,7 @@ class PictureSender:
         self.index = {}  # latest snapshot: path -> what it is (for edits from the app)
         self.inbuf = b''
         self.acks = []  # EXT-ACK-01 answers waiting to go out
+        self.refused_at = {}
 
     def install(self):
         self.handle = bpy.types.SpaceView3D.draw_handler_add(self.draw, (), 'WINDOW', 'POST_PIXEL')
@@ -795,9 +796,21 @@ class PictureSender:
                 if done:
                     self.next_structure = 0.0  # show the new value in the app right away
                     return (True, '')
+                self.report_refused(command['set'])
                 return (False, 'not a plain value of the latest snapshot, driven by a driver, wrong type or outside its hard range')
             return attempt('value edit', edit)
         return None
+
+    def report_refused(self, change):
+        '''A refused live value (no ack waits for it) used to vanish without a trace: the app kept saying "sending".
+        Say it once per value every 5 s in Blender's console, with the real number and the property's range.'''
+        now = time.monotonic()
+        key = (change.get('path'), change.get('par'))
+        if now - self.refused_at.get(key, -99.0) < 5.0:
+            return
+        self.refused_at[key] = now
+        print('CW bridge: value %r for %s.%s refused (not in the latest snapshot, driven, wrong type, or outside its range)'
+              % (change.get('value'), change.get('path'), change.get('par')), flush=True)
 
     def answer(self, command, applied, detail):
         '''EXT-ACK-01: a command carrying "ack" gets 'CWK1' + {"v":1,"ack":id,"status":"applied"|"rejected","detail":text}.'''
