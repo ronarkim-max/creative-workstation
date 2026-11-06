@@ -2653,3 +2653,29 @@ test('TD-REFIT(real-app): 단계가 늘거나 줄면(꽂기·빼기) 직접 옮�
   await expect(far).toHaveCount(1)
   await expect.poll(async () => { const c = (await canvas.boundingBox())!, b = (await far.boundingBox())!; return b.x >= c.x - 1 && b.x + b.width <= c.x + c.width + 1 }).toBe(true)
 })
+
+test('PANE-REFIT(real-app): 구조 ↔ 나란히로 칸 크기가 바뀌면 직접 옮기지 않았을 때 구조를 새 칸에 다시 맞춘다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __s?: (s: unknown) => void; creativeConnections: unknown }
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({ askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startTdPicture: () => Promise.resolve({ status: 'listening', port: 7421 }), stopTdPicture: () => Promise.resolve({ status: 'stopped' }),
+      onTdFrame: () => () => undefined, onTdThumb: () => () => undefined,
+      onTdStructure: (cb: (s: unknown) => void) => { w.__s = cb; return () => undefined } })
+  })
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
+  const op = (name: string, x: number, y: number, inputs: string[] = []) => ({ path: `/cw_probe/${name}`, name, type: 'nullTOP', family: 'TOP', x, y, inputs: inputs.map((n) => `/cw_probe/${n}`), refs: [], pars: [] })
+  await page.evaluate((s) => (globalThis as unknown as { __s: (s: unknown) => void }).__s(s), { v: 1, root: '/cw_probe/out', ops: [
+    op('out', 600, 0, ['a', 'b', 'c']), op('a', 0, 300), op('b', 0, 0), op('c', 0, -300)] })
+  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: /TouchDesigner 실제 구조/ }).click()
+  const canvas = page.getByTestId('td-structure-canvas')
+  await expect(canvas.locator('.react-flow__node')).toHaveCount(4)
+  const inside = async () => { const c = (await canvas.boundingBox())!; for (const n of await canvas.locator('.react-flow__node').all()) { const b = (await n.boundingBox())!; if (b.x < c.x - 1 || b.y < c.y - 1 || b.x + b.width > c.x + c.width + 1 || b.y + b.height > c.y + c.height + 1) return false } return true }
+  await expect.poll(inside).toBe(true)
+  await page.getByRole('button', { name: '나란히', exact: true }).click()
+  await expect(canvas.locator('.react-flow__node')).toHaveCount(4)
+  await expect.poll(inside, { timeout: 3000 }).toBe(true)
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await expect.poll(inside, { timeout: 3000 }).toBe(true)
+})

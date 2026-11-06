@@ -185,9 +185,12 @@ export function TdStructureView({ source = 'td', onTear }: { source?: StructureS
   useEffect(() => {
     const el = container.current; if (!el) return
     // 패널 크기가 바뀌면(사람이 칸을 넓히거나 보기를 바꾸면) 구조를 다시 화면에 맞춘다. 직접 확대/이동한 뒤에는 그대로 둔다.
-    const measure = () => { if (el.clientWidth > 0 && el.clientHeight > 0) { setReady(true); if (!userMoved.current) flow.current?.fitView({ padding: 0.08 }) } }
+    // PANE-REFIT(real-app 2026-11-07): 구조 ↔ 나란히로 칸이 바뀌면 React Flow가 새 크기를 잰 뒤에 맞춰야 한다(바로 맞추면 옛 크기로 맞춰 노드가 잘림).
+    let frame = 0
+    const refitSoon = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => { if (!userMoved.current) void flow.current?.fitView({ padding: 0.08 }) }) }) }
+    const measure = () => { if (el.clientWidth > 0 && el.clientHeight > 0) { setReady(true); refitSoon() } }
     measure(); const observer = new ResizeObserver(measure); observer.observe(el)
-    return () => observer.disconnect()
+    return () => { observer.disconnect(); cancelAnimationFrame(frame) }
   }, [])
   const tdViewing = useSyncExternalStore(tdViewStore.subscribe, tdViewStore.get)
   const viewing = source === 'td' ? tdViewing : null
@@ -302,9 +305,12 @@ export function CombinedView() {
   const [note, setNote] = useState('')
   useEffect(() => {
     const el = container.current; if (!el) return
-    const measure = () => { if (el.clientWidth > 0 && el.clientHeight > 0) { setReady(true); if (!userMoved.current) flow.current?.fitView({ padding: 0.08 }) } }
+    // PANE-REFIT(real-app 2026-11-07): 구조 ↔ 나란히로 칸이 바뀌면 React Flow가 새 크기를 잰 뒤에 맞춰야 한다(바로 맞추면 옛 크기로 맞춰 노드가 잘림).
+    let frame = 0
+    const refitSoon = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => { if (!userMoved.current) void flow.current?.fitView({ padding: 0.08 }) }) }) }
+    const measure = () => { if (el.clientWidth > 0 && el.clientHeight > 0) { setReady(true); refitSoon() } }
     measure(); const observer = new ResizeObserver(measure); observer.observe(el)
-    return () => observer.disconnect()
+    return () => { observer.disconnect(); cancelAnimationFrame(frame) }
   }, [])
   const layout = useMemo(() => {
     if (!td || !blender) return null
