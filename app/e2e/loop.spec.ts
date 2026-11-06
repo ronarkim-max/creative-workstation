@@ -355,6 +355,27 @@ test('여러 방식 미리 보고 고르기: 보기만 할 땐 작품이 안 바
   await expect(canvas).toHaveAttribute('data-shape-count', '0')
 })
 
+test('STREAM-PICKER-REACH(real-app 1.10): 꽂힌 것이 없어도 TD로 보낼 것(바람 등)을 고르고 보낼 수 있다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __sig: unknown[]; creativeConnections: unknown }
+    w.__sig = []
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({ askLocalAI: no, sendOsc: no, blenderRequest: no,
+      streamMotion: () => Promise.resolve({ status: 'streamed-unconfirmed' }),
+      streamSignals: (x: { target: string; values: Record<string, number> }) => { if (x.target === 'touchdesigner') w.__sig.push(x.values); return Promise.resolve({ status: 'streamed-unconfirmed', count: 1 }) } })
+  })
+  await page.goto('/?start=example')
+  await expect(page.getByRole('complementary', { name: '꽂힌 것' })).toHaveCount(0)
+  const box = page.getByRole('complementary', { name: 'TouchDesigner로 보내기' })
+  const pick = box.getByRole('group', { name: 'TouchDesigner로 보낼 것' })
+  await pick.getByRole('checkbox', { name: /바람/ }).check()
+  await pick.getByRole('checkbox', { name: /3D 물체 움직임/ }).uncheck()
+  await box.getByRole('button', { name: 'TouchDesigner로 계속 보내기' }).click()
+  await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __sig: unknown[] }).__sig.length), { timeout: 5000 }).toBeGreaterThan(5)
+  await expect(box.getByRole('button', { name: 'TouchDesigner로 보내기 멈추기' })).toBeVisible() // 꽂힌 것이 없어도 멈추지 않음
+  await box.getByRole('button', { name: 'TouchDesigner로 보내기 멈추기' }).click()
+})
+
 test('꽂은 움직임을 TouchDesigner로 계속 보내기: 켜면 초당 약 30번 실제 값이 나가고, 끄거나 다 빼면 멈춘다', { tag: '@realtime' }, async ({ page }) => {
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' }), canvas = page.getByTestId('clean-result-canvas')

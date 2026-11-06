@@ -93,7 +93,9 @@ function WorkspaceApp() {
   const [offerSignals] = useState(() => { const hes = new HesitationDetector(); return (t: number, x: { motion: number | null; wind: number; particles: number | null; fm: number | null; sound: number | null }) => { streamer.offerSignals({ ...x, hesitate: hes.push(t, x.wind) }) } })
   const plugCount = listPlugs(snapshot.document).length
   // 꽂힌 것이 모두 빠지면 보이지 않는 채로 계속 보내지 않게 멈춘다(패널이 사라지면 끌 곳도 없어진다).
-  useEffect(() => { if (plugCount === 0 && streamer.on) streamer.stop() }, [plugCount, streamer])
+  // STREAM-PICKER-REACH(real-app 1.10): 소리 변조 지수 등 꽂기와 상관없는 신호는 꽂힌 것이 없어도 고르고 보낼 수 있다 →
+  // "3D 물체 움직임"만 보내는 중일 때만 멈춘다(끌 곳은 아래 "TouchDesigner로 보내기" 칸에 늘 있음).
+  useEffect(() => { if (plugCount === 0 && streamer.on && (!streamer.multi || streamer.getChannels().every((c) => c === 'motion'))) streamer.stop() }, [plugCount, streamer])
   const library = useLibrary()
   const [captureLength, setCaptureLength] = useState<CaptureLength>(readCaptureLength)
   const [libraryOpen, setLibraryOpen] = useState(false)
@@ -418,7 +420,9 @@ function WorkspaceApp() {
         {!sideBySide && livePictures.td && livePictures.blender && <PictureMixControl mix={mix} onChange={setMix} />}
         {dropping && <div className="drop-zone" aria-hidden="true"><strong>여기에 놓으면 3D 물체에 꽂혀요</strong><span>움직이는 방식이 옮겨갑니다 · 물체가 없으면 새로 만들어요</span></div>}
         {!started && <StartCard blank candidate={null} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={beginExample} onClose={() => undefined} />}
-        {started && <PlugPanel store={store} onError={setError}><MotionStreamControl streamer={streamer} /></PlugPanel>}
+        {started && (plugCount > 0
+          ? <PlugPanel store={store} onError={setError}><MotionStreamControl streamer={streamer} /></PlugPanel>
+          : streamer.multi && <aside className="plug-panel stream-only" aria-label="TouchDesigner로 보내기" onContextMenu={(e) => e.stopPropagation()}><header><strong>TouchDesigner로 보내기</strong><span className="muted">꽂힌 것 없이도</span></header><MotionStreamControl streamer={streamer} /></aside>)}
         {started && selectionSize(objSel) > 0 && !sideBySide && !libraryOpen && <ObjectPanel key={`${mode}/${generation}`} project={snapshot.document} selection={objSel} recorder={recorder} onTear={tear} onClear={() => setObjSel(emptySelection())} onShowNode={id => { workspace.setSelection([id]); setView('split') }} version={mode === 'b' && activeVersion ? activeVersion : undefined} onBring={bring} />}
         {started && startOpen && view === 'result' && !libraryOpen && !selectionSize(objSel) && <StartCard candidate={candidate} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={beginExample} onClose={() => setStartOpen(false)} />}
         {started && (experiment || extCopies.length > 0) && <nav className="version-bar" aria-label="버전 비교" data-side={sideBySide || undefined}><button aria-pressed={mode === 'a' && !sideBySide} onClick={() => chooseVersion(null)}>원래</button><button aria-pressed={mode === 'b' && !sideBySide} onClick={() => { setSideBySide(false); chooseVersion(activeVersion ?? versions[versions.length - 1] ?? null) }} disabled={!versions.length}>다시</button><button aria-pressed={sideBySide} onClick={() => { if (!activeVersion && versions.length) chooseVersion(versions[versions.length - 1]!); setSideBySide(s => !s) }} disabled={!versions.length}>나란히</button><button aria-pressed={treeOpen} aria-expanded={treeOpen} onClick={() => { setTreeOpen(o => !o); setLibraryOpen(false) }} disabled={!versions.length && !extCopies.length}>나무</button>{activeVersion && <span className="muted" title={activeVersion.name}>{activeVersion.name}</span>}</nav>}
