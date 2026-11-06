@@ -11,6 +11,7 @@ import { ParticleSim, resultSimIds, simSettings } from '../loop/particles.ts'
 import { FrameTimes, SLOW_MS } from '../loop/frame-times.ts'
 import type { FmVoice } from './audio-engine.ts'
 import { drawCube } from './cube.ts'
+import { ClockMap } from '../loop/time.ts'
 import { emptySelection, particlePos, particlesInRect, pickParticle, pickShape, shapeLayout, type ObjectSelection } from '../loop/object.ts'
 
 /** Sensor/Noise 노드의 seed·rate (없으면 기본값). MOCK 바람 신호의 입력이다. */
@@ -105,6 +106,7 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
     redraw.current()
   }
   const outputs = !!onSignals || !!voice
+  const clocks = useRef(new ClockMap()), frameNo = useRef(0)
   const frames = useRef(new FrameTimes()), frameTick = useRef(0), perfNote = useRef<HTMLDivElement>(null), errorNote = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = canvas.current; if (!el) return
@@ -138,6 +140,10 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
       if (last && !live.current.blank) {
         const dt = Math.min(.1, (now - last) / 1000), { mock: m, sensor: s, shape, revision: rev, recorder: rec } = live.current
         clock.current += dt
+        // CW-400: 같은 순간의 시계들(앱 실제 시간 · 결과 시계 · 소리 장치 · 바퀴 번호)을 짝으로 적는다 — 느린 바퀴(0.1초 넘게 건너뜀)·멈춤은 끊김으로 잡힘
+        const cm = clocks.current, dev = live.current.voice?.deviceTime() ?? null
+        cm.observe('monotonic', now, 'result', clock.current); cm.observe('monotonic', now, 'frame', ++frameNo.current)
+        if (dev !== null) cm.observe('monotonic', now, 'audio', dev)
         const proj = live.current.project
         // 입자에 꽂은 움직임: 입자 속도 배율(꽂은 것이 없으면 1)
         const particleFactor = proj.composition.nodes['node-particle-motion'] ? plugFactor(proj, 'node-particle-motion', clock.current) : 1
@@ -217,6 +223,9 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
           const f = frames.current.summary(), note = perfNote.current
           el.dataset.frameP95 = f ? f.p95.toFixed(1) : ''
           el.dataset.slowFrames = f ? String(f.slow) : ''
+          const cm = clocks.current, a = cm.convert(cm.stamp('monotonic', now), 'audio')
+          el.dataset.clockBreaks = String(cm.breaks.get('monotonic>result') ?? 0)
+          el.dataset.audioSkewPpm = a.ok ? a.skewPpm.toFixed(0) : ''
           if (note) {
             const slow = !!f && f.n >= 60 && (f.p95 > SLOW_MS || f.slow >= 10)
             // 글(알림)은 느려질 때 한 번만 바꾸고, 숫자는 title에만 — 화면 읽기 프로그램이 1초마다 읽지 않게(Q-21)

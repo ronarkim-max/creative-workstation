@@ -17,6 +17,8 @@ test('CW-306 바람 → 실제 입자 → 소리: 정렬도가 실제로 변하�
   await stage.hover(); await page.getByRole('button', { name: '소리 켜기' }).click()
   const meter = page.getByTestId('audio-plug-meter')
   await expect(meter).toHaveAttribute('data-audio-state', 'sounding')
+  // CW-400: 소리 장치 시계와 앱 시계를 짝으로 재서 속도 차이(ppm)를 낸다 — 숫자가 나오기만 확인(장치 없는 headless라 값 자체는 의미 없음)
+  await expect.poll(async () => page.getByTestId('clean-result-canvas').getAttribute('data-audio-skew-ppm'), { timeout: 8000 }).toMatch(/^-?\d+$/)
   // 변조 지수 = FM 기본 지수 × 정렬도(같은 바퀴의 값) — 둘 다 화면이 낸 값
   await expect.poll(async () => {
     const c = await simValue(page), idx = Number(await meter.getAttribute('data-audio-index'))
