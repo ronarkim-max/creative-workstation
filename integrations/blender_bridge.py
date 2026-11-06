@@ -714,7 +714,13 @@ class PictureSender:
 
     def send_structure(self, now):
         '''Once a second, when changed: the scene snapshot on the same connection ('CWS1' + length + JSON).'''
-        if self.failed_structure or now < self.next_structure or not self.ready(now):
+        if self.failed_structure or now < self.next_structure:
+            return
+        # Do not wait for an empty socket: while the picture streams, the socket is almost never empty when the timer
+        # looks, so the structure (and with it the app's view of every value) stopped updating (real-app 2026-11-07:
+        # an undo was applied in Blender but the app kept showing the old value). Queue it after what is waiting.
+        self.ready(now)
+        if not self.connected:
             return
         self.next_structure = now + 1.0
         try:
@@ -729,12 +735,12 @@ class PictureSender:
         if body == self.last_structure or len(body) > 2 * 1024 * 1024:
             return
         self.last_structure = body
-        message = b'CWS1' + struct.pack('>I', len(body)) + body
+        self.pending += b'CWS1' + struct.pack('>I', len(body)) + body  # after any partly sent picture: framing kept
         try:
-            sent = self.sock.send(message)
-            self.pending = message[sent:]
+            sent = self.sock.send(self.pending)
+            self.pending = self.pending[sent:]
         except (BlockingIOError, InterruptedError):
-            self.pending = message
+            pass
         except OSError:
             self.drop()
 

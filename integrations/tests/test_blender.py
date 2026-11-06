@@ -245,6 +245,33 @@ class Picture(Base):
         self.assertTrue(sender2.timer_failed)
         self.assertEqual(out.getvalue().count('drawing from the timer switched off'), 1)
 
+    def test_structure_is_not_starved_while_the_picture_streams(self):
+        """2026-11-07 real-app: 그림이 계속 나가면 소켓이 거의 늘 차 있어 구조(=앱이 보는 값)가 멈췄다.
+        실행 취소가 Blender에 적용됐는데 앱은 옛 값을 보였다. 남은 그림 조각 뒤에 구조를 이어 붙여 보낸다(틀 유지)."""
+        class SlowSocket:  # 진짜 느린 받는 쪽처럼: 한 번에 조금만 나감
+            def __init__(self):
+                self.out = b''
+            def send(self, data):
+                self.out += data[:5]
+                return min(5, len(data))
+            def close(self):
+                pass
+        sender = self.bb.PictureSender()
+        sender.sock, sender.connected = SlowSocket(), True
+        picture = b'CWR1' + struct.pack('>I', 8) + b'\x00\x01\x00\x01rest'
+        sender.pending = picture
+        sender.send_structure(100.0)
+        for _ in range(10000):
+            if not sender.pending:
+                break
+            sender.ready(101.0)
+        data = sender.sock.out
+        self.assertTrue(data.startswith(picture), '먼저 기다리던 그림이 먼저')
+        rest = data[len(picture):]
+        self.assertEqual(rest[:4], b'CWS1', '구조가 그림이 다 나가기를 기다리지 않고 바로 뒤에 줄 섬')
+        size = struct.unpack('>I', rest[4:8])[0]
+        self.assertEqual(json.loads(rest[8:8 + size])['root'], self.root)
+
 
 class Tick(Base):
     """Q-15: 값이 계속 들어오는 동안은 10ms마다 확인(50ms 대신), 조용해지면 1초 뒤 50ms로. 화면 다시 그리기 요청은 50ms 그대로."""
