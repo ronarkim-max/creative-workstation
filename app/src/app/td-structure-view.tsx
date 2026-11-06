@@ -182,7 +182,7 @@ export function TdStructureView({ source = 'td', onTear }: { source?: StructureS
   const tdViewing = useSyncExternalStore(tdViewStore.subscribe, tdViewStore.get)
   const viewing = source === 'td' ? tdViewing : null
   const canView = source === 'td' && !!window.creativeConnections?.tdView
-  const graph = useMemo(() => (snap ? tdGraph(snap.structure) : null), [snap])
+  const graph = useMemo(() => (snap ? tdGraph(snap.structure, source === 'td') : null), [snap, source])
   const related = useMemo(() => (snap && selected ? tdUpstream(snap.structure, selected) : new Set<string>()), [snap, selected])
   if (!snap || !graph) return <section className="structure-view td-structure" aria-label={`${text.name} 구조`}><p className="muted">아직 {text.name} 구조를 받지 않았어요. {text.empty}</p></section>
   const nodes: TdNode[] = graph.nodes.map((n) => ({ id: n.id, type: 'tdop', position: { x: n.x, y: n.y }, data: { op: n.op, isRoot: n.isRoot, source }, selected: n.id === selected || include.includes(n.id), className: related.has(n.id) ? 'dependency-node' : '', draggable: false, width: 210 }))
@@ -294,7 +294,7 @@ export function CombinedView() {
   }, [])
   const layout = useMemo(() => {
     if (!td || !blender) return null
-    const a = tdGraph(td.structure), b = tdGraph(blender.structure)
+    const a = tdGraph(td.structure, true), b = tdGraph(blender.structure)
     const span = (ns: { x: number; y: number }[]) => ({ minX: Math.min(...ns.map((n) => n.x)), maxX: Math.max(...ns.map((n) => n.x)), midY: (Math.min(...ns.map((n) => n.y)) + Math.max(...ns.map((n) => n.y))) / 2 })
     const sa = span(a.nodes), sb = span(b.nodes)
     const dx = sa.maxX + 210 + 420 - sb.minX, dy = sa.midY - sb.midY

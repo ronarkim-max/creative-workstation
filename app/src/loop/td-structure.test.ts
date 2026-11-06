@@ -89,3 +89,15 @@ describe('EXT-ADOPT-Q 복사본 값 → 원래', () => {
     ])
   })
 })
+
+describe('TD-PLUG-OVERLAP: 다른 COMP의 OP는 결과 COMP 아래로', () => {
+  it('같은 TD 자리 값이어도 /cw_plugged 묶음은 /cw_probe 묶음 아래에 놓인다(겹치지 않음), 결과 COMP는 그대로', () => {
+    const o = (path: string, x: number, y: number, inputs: string[] = []) => ({ path, name: path.split('/').pop()!, type: 'nullTOP', family: 'TOP', x, y, inputs, refs: [], pars: [] })
+    const s: TdStructure = { v: 1, root: '/cw_probe/out', ops: [o('/cw_probe/out', 200, 0, ['/cw_plugged/p1/look']), o('/cw_probe/look', 0, 0), o('/cw_plugged/p1/look', 0, 0)] }
+    const g = tdGraph(s, true), at = (id: string) => g.nodes.find((n) => n.id === id)!
+    expect(at('/cw_probe/look').y).toBeCloseTo(0)
+    expect(at('/cw_plugged/p1/look').y).toBeGreaterThanOrEqual(200)
+    expect(g.edges).toHaveLength(1)
+    expect(tdGraph(s).nodes.find((n) => n.id === '/cw_plugged/p1/look')!.y).toBeCloseTo(0) // 끄면 예전 그대로
+  })
+})

@@ -14,9 +14,22 @@ export interface TdGraphNode { id: string; op: TdOp; x: number; y: number; isRoo
 export interface TdGraphEdge { id: string; source: string; target: string; kind: 'wire' | 'ref' }
 
 /** TD 좌표(y 위로 증가)를 화면 좌표로. 데이터는 왼쪽→오른쪽(입력→출력)으로 흐른다. */
-export function tdGraph(s: TdStructure): { nodes: TdGraphNode[]; edges: TdGraphEdge[] } {
+export function tdGraph(s: TdStructure, separateComps = false): { nodes: TdGraphNode[]; edges: TdGraphEdge[] } {
   const known = new Set(s.ops.map((o) => o.path))
-  const nodes = s.ops.map((op) => ({ id: op.path, op, x: op.x * 1.1, y: -op.y * 1.1, isRoot: op.path === s.root }))
+  // TD-PLUG-OVERLAP(real-app 2026-11-07): TD 자리 값은 COMP마다 따로라, 꽂힌 /cw_plugged 안의 OP가 /cw_probe의 OP 위에 겹쳐 보였다.
+  // 결과가 있는 COMP는 그대로 두고, 다른 COMP의 OP 묶음은 그 아래로 차례로 내려 놓는다(값·연결은 그대로, 보이는 자리만). TD만(Blender 경로는 물체/모디파이어라 묶음이 아님).
+  const parentOf = (path: string) => path.slice(0, Math.max(1, path.lastIndexOf('/')))
+  const rootParent = parentOf(s.root)
+  const groups = [...new Set(s.ops.map((o) => parentOf(o.path)))].sort((a, b) => (a === rootParent ? -1 : b === rootParent ? 1 : 0))
+  const shift = new Map<string, number>()
+  let bottom = -Infinity
+  for (const g of separateComps ? groups : []) {
+    const ys = s.ops.filter((o) => parentOf(o.path) === g).map((o) => -o.y * 1.1)
+    const top = Math.min(...ys), low = Math.max(...ys)
+    const dy = bottom === -Infinity ? 0 : bottom + 200 - top
+    shift.set(g, dy); bottom = low + dy
+  }
+  const nodes = s.ops.map((op) => ({ id: op.path, op, x: op.x * 1.1, y: -op.y * 1.1 + (shift.get(parentOf(op.path)) ?? 0), isRoot: op.path === s.root }))
   const edges: TdGraphEdge[] = []
   for (const op of s.ops) {
     op.inputs.forEach((src, i) => { if (known.has(src)) edges.push({ id: `w:${src}>${op.path}:${i}`, source: src, target: op.path, kind: 'wire' }) })
