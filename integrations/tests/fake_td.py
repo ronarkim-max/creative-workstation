@@ -232,7 +232,9 @@ class Op:
     def cook(self, force=False):
         self.cooks += 1
 
-    def saveByteArray(self, ext, quality):  # TOP 그림: 진짜 JPEG가 아니라 JPEG 머리·꼬리만 맞춘 바이트
+    def saveByteArray(self, ext, *positional, quality=None):  # 실제 TD(real-app 1.2): 품질을 이름 없이 넘기면 빈 데이터(0바이트)가 나온다 — 이름 붙여 넘겨야 한다. TOP 그림: 진짜 JPEG가 아니라 JPEG 머리·꼬리만 맞춘 바이트
+        if positional:
+            return bytearray()  # 진짜 TD가 한 일(real-app 1.2): 이름 없는 품질 → 0바이트
         return bytearray(b'\xff\xd8\xff\xe0' + bytes(200) + b'\xff\xd9')
 
 

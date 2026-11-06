@@ -816,7 +816,7 @@ def _thumb_step(now):
     _next_thumb = now + 1.0 / 8
     message = None
     if _thumb_waiting is not None:
-        data = bytes(op("thumb").saveByteArray(".jpg", 0.6))
+        data = bytes(op("thumb").saveByteArray(".jpg", quality=0.6))
         path = _thumb_waiting.encode("utf-8")
         body = struct.pack(">H", len(path)) + path + data
         message = b"CWT1" + struct.pack(">I", len(body)) + body
@@ -913,7 +913,7 @@ def onFrameEnd(frame=None):
             return  # one message per frame; the picture goes out next frame
         if now - _last < 1.0 / MAX_FPS:
             return
-        data = bytes(op("out_small").saveByteArray(".jpg", QUALITY))
+        data = bytes(op("out_small").saveByteArray(".jpg", quality=QUALITY))
         message = b"CWF1" + struct.pack(">I", len(data)) + data
         _last = now
         sent = _s.send(message)
