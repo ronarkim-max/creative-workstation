@@ -34,6 +34,22 @@ export function StructureView({ project, store, selectedId, onSelect, onError }:
     return () => observer.disconnect()
   }, [])
   const [replace, setReplace] = useState(false), [from, setFrom] = useState(''), [to, setTo] = useState('')
+  // 선 하나를 눌러 고르고 Backspace/Delete로 끊기(사용자 2026-11-06). 끊기는 연결 편집의 "연결 끊기"와 같은 명령(edge.disconnect) → 실행 취소 가능.
+  const [selectedEdge, setSelectedEdge] = useState<string | null>(null)
+  useEffect(() => {
+    if (!selectedEdge) return
+    const handler = (e: KeyboardEvent) => {
+      if (e.key !== 'Backspace' && e.key !== 'Delete') return
+      const t = e.target as HTMLElement | null
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return // 글자를 지우는 중이면 건드리지 않음
+      if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return
+      e.preventDefault(); e.stopPropagation() // 앞에 골라 둔 노드가 같이 지워지지 않게(App의 Delete 처리보다 먼저)
+      const id = selectedEdge; setSelectedEdge(null)
+      const r = store.dispatch(transaction([{ type: 'edge.disconnect', args: { edgeId: id } }], '연결 끊기'))
+      if (!r.ok) onError(r.error.message)
+    }
+    window.addEventListener('keydown', handler, true); return () => window.removeEventListener('keydown', handler, true)
+  }, [selectedEdge, store, onError])
   // 다른 작품을 열면(새 작품 기록 = 새 store) 새 구조 전체가 보이게 다시 맞춤(전에는 처음 그린 작품 기준이라 새로 연 작품의 노드가 화면 밖에 있을 수 있었음)
   const flow = useRef<ReactFlowInstance<ModuleNode> | null>(null)
   useEffect(() => { const f = flow.current; if (f) window.requestAnimationFrame(() => { void f.fitView({ padding: 0.1 }) }) }, [store])
@@ -67,7 +83,7 @@ export function StructureView({ project, store, selectedId, onSelect, onError }:
   })
   const edges = project.composition.edgeOrder.flatMap(id => {
     const e = project.composition.edges[id]
-    return e ? [{ id, source: e.source.nodeId, target: e.target.nodeId, sourceHandle: e.source.portId, targetHandle: e.target.portId, className: related.edgeIds.includes(id) ? 'dependency-edge' : '' }] : []
+    return e ? [{ id, source: e.source.nodeId, target: e.target.nodeId, sourceHandle: e.source.portId, targetHandle: e.target.portId, className: related.edgeIds.includes(id) ? 'dependency-edge' : '', interactionWidth: 32, selected: id === selectedEdge }] : []
   })
   const dispatch = (ops: Parameters<typeof transaction>[0], label: string) => { const r = store.dispatch(transaction(ops, label)); if (!r.ok) onError(r.error.message) }
   const connect = (c: Connection) => {
@@ -76,7 +92,7 @@ export function StructureView({ project, store, selectedId, onSelect, onError }:
   }
   const endpoints = (direction: 'in' | 'out') => project.composition.nodeOrder.flatMap(id => project.composition.nodes[id]?.ports.filter(p => p.direction === direction).map(p => <option key={`${id}/${p.id}`} value={`${id}/${p.id}`}>{project.composition.nodes[id]?.label} · {p.label}</option>) ?? [])
   return <section className="structure-view" aria-label="작품 구조"><div ref={container} className="structure-canvas" data-testid="structure-canvas" onPointerCancel={() => { if (store.getSnapshot().gesture) store.cancelGesture() }}>
-    {ready && <ReactFlow<ModuleNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.2} maxZoom={2.5} colorMode="dark" deleteKeyCode={null} onNodesChange={onNodesChange} onConnect={connect} onNodeClick={(_, n) => onSelect(n.id)} onInit={(f) => { flow.current = f }}
+    {ready && <ReactFlow<ModuleNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.2} maxZoom={2.5} colorMode="dark" deleteKeyCode={null} onNodesChange={onNodesChange} onConnect={connect} onNodeClick={(_, n) => { setSelectedEdge(null); onSelect(n.id) }} onEdgeClick={(_, e) => setSelectedEdge(e.id)} onPaneClick={() => setSelectedEdge(null)} onInit={(f) => { flow.current = f }}
       onNodeDragStart={(_, n) => { onSelect(n.id); const r = store.beginGesture(`move-${n.id}`, '노드 이동'); if (!r.ok) onError(r.error.message) }}
       onNodeDrag={(_, n) => { const r = store.updateGesture(transaction([{ type: 'node.move', args: { nodeId: n.id, ...n.position } }], '노드 이동')); if (!r.ok) onError(r.error.message) }}
       onNodeDragStop={(_, n) => { const r = store.updateGesture(transaction([{ type: 'node.move', args: { nodeId: n.id, ...n.position } }], '노드 이동')); if (r.ok) store.commitGesture(); else onError(r.error.message) }}

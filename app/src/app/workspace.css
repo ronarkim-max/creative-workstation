@@ -478,3 +478,9 @@ html,body,#root { height:100%; overflow:hidden; }
 .coverage-badge{display:inline-block;margin:-6px 0 6px;font-size:10px;color:#e0b070;border:1px solid #6b5326;border-radius:4px;padding:0 4px}.module-node[data-coverage=none]{border-style:dashed}
 .expr-list{margin:0 0 10px;padding-left:16px;max-height:160px;overflow:auto;font-size:12px}.expr-list code{white-space:pre-wrap;word-break:break-all}
 .structure-report:has(ul){max-height:132px}.structure-report p{margin:0}.structure-report ul{list-style:none;margin:4px 0 0;padding:0}.structure-report li{display:flex;align-items:center;gap:8px;margin:2px 0;overflow-wrap:anywhere}.structure-report li button{font-size:11px;min-height:26px;flex:none}
+
+/* 구조 화면 연결선: 굵게 + 고른 선 표시(사용자 2026-11-06: 선이 얇아 눌리지 않음). 눌리는 범위는 interactionWidth 32px */
+.structure-canvas .react-flow__edge-path{stroke-width:3;stroke:#8d93a0}
+.structure-canvas .react-flow__edge:hover .react-flow__edge-path{stroke:#e7e9ee;stroke-width:4}
+.structure-canvas .react-flow__edge.selected .react-flow__edge-path{stroke:#ff9f43;stroke-width:5}
+.structure-canvas .react-flow__edge{cursor:pointer}
