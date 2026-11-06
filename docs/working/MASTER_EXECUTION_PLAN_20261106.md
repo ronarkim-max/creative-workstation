@@ -66,7 +66,7 @@
 | snapshot | 기준 브랜치/base SHA, 결과 head SHA, PR URL/번호 |
 | sources_read | AGENTS/관련 철학·사용자 원문 전문·관련 감사/코드 경로/버전 |
 | research_scope | 해당 CW의 창작 과제·불확실성·조사 깊이 |
-| source_register | 원문·코드·공식 기술 자료 URL/경로, SHA/버전, 기존 조사 재사용 여부 |
+| source_register | Issue/댓글·PR/Draft·DOMINO FULL_DESIGN/요약·원문·코드 자료의 URL/경로, 브랜치·SHA/버전, 전문 열람 등급과 재사용 여부 |
 | prior_decisions_and_rejections | 구상 배경·반론·이미 기각된 대안·보류 조건 |
 | external_research | 관련 기술/논문/프로그램 비교 또는 NOT_NEEDED의 이유 |
 | research_decision | 선택한 방법·대안·실패 조건·창작 자유/복잡도 평가 |
@@ -95,10 +95,68 @@
 #### R1 — GitHub의 관련 사용자 구상·설계 원문 조사 (매 CW 필수)
 
 1. 새 Claude 세션 시작 때 AGENTS.md, CLAUDE.md, PROJECT_VISION 및 Issue #40 등 최상위 철학·결정 원문 전문을 읽고, **각 CW 착수 때 그 Task에 직접 관계되는 원문 전문을 읽는다.** 같은 세션에서 같은 SHA의 원문을 이미 전문 정독했다면 근거를 남기고 재사용하되 최신 수정·정정은 확인한다.
-2. 해당 CW와 관련된 docs/working의 승인·설계·요구 기록, docs/archive 00~28 원문 연구, 이슈·PR·댓글, 이전 FULL_DESIGN과 반론·사용자 정정을 찾아본다. 요약은 검색 지도로 활용하되 중요한 결정의 최종 근거로 원문을 대체하지 않는다.
+2. 매 CW에서 **SOURCE-DISCOVERY-PER-CW-01** 순서로 관련 **Issue 본문·댓글, 일반 PR과 Draft PR, DOMINO 상세 원문·요약, 관련 head 브랜치 파일**을 검색한다. docs/working 및 docs/archive 00~28 원문, 반론·사용자 정정도 대조한다. main에 없는 설계는 PR head ref에서 직접 읽으며 요약만을 최종 근거로 삼지 않는다.
 3. **무엇을 만들기로 했는가뿐 아니라 왜 구상했는가, 과거에 무슨 대안을 기각했는가, 어떤 예외·반례·세부 조건을 남겼는가, 왜 어떤 결정은 보류했는가**까지 확인한다.
 4. 관련 원문이 없으면 찾은 경로·검색어·한계를 포함해 **원문 미발견**으로 기록한다. 검색 결과가 없다는 이유로 기존 논의도 없었다고 단정하지 않는다.
 5. 최신 사용자 결정이 예전 연구 문서의 제안과 충돌하면 최신 결정을 우선하고, 실제 충돌을 evidence packet에 남긴다. 사용자 승인 없는 알고리즘·UI 모양·수치나 창작 제한은 새로 승인된 것으로 기록하지 않는다.
+
+### CW 착수 시 추가 조사 자료 탐색 지도 — SOURCE-DISCOVERY-PER-CW-01
+
+> **사용자 지시:** 마스터 플랜은 **작업 순서의 인덱스**다. 작업의 자세한 근거, 구상 배경, 기각된 대안, 인터뷰에서 정한 예외 조건은 GitHub **Issue·댓글·PR·Draft PR·DOMINO 상세 원문·별도 요약·실제 코드**에 있다. 마스터의 몇 줄만 보고 개발하지 않는다. 다만 모든 CW에서 모든 PR을 매번 전문 정독하지 말고, **전체 관련 자료를 검색·색인한 뒤 그 작업에 관련된 원문을 전문 정독**한다.
+>
+> **시점 주의:** 아래 PR 번호/브랜치 상태는 문서 작성 시점의 출처 지도다. 실제 작업 전에는 PR의 open/closed/merged/draft, latest head SHA, 신규 댓글을 다시 확인한다. Draft PR은 아직 main에 없는 문서일 수 있다. PR에 있다는 사실은 사용자 승인·구현·실앱 검증의 증거가 아니다.
+
+#### 자료 탐색 순서 — 매 CW 착수 시 R1과 함께 수행
+
+1. **CW의 의미 기반 검색어 도출:** CW-505의 경우 Closure, CUT, TRAJ, CAP, BIND, Fragment, state/effect 같은 관련 개념·한국어/영어 표현·과거 결정 ID·코드 파일을 사용한다. 신규 CW ID는 옛 PR에 등장하지 않을 수 있으므로 **번호 검색만으로 끝내지 않는다.**
+2. **GitHub Issues 전체:** 열린/닫힌 이슈의 제목, 본문, 결정 ID, 사용자 원문·정정, 댓글, 관련 PR 링크, 보류 사유를 검색한다. 최신 사용자 정정이 오래된 이슈 본문을 바꿨는지 확인한다.
+3. **GitHub Pull Requests 전체:** 열린/닫힌/병합된/Draft PR의 설명·댓글·diff·changed files·head SHA를 확인한다. main에 없는 설계는 **해당 Draft PR의 head branch/ref를 지정해 FULL_DESIGN 원문을 직접 연다**. 닫힌 미병합 PR도 기각된 접근이나 역사 자료가 될 수 있다.
+4. **DOMINO 전문과 요약:** CONTINUOUS_CREATIVE_DESIGN_INDEX_20261105와 DOMINO_CORE_PRUNING_DECISION_20261106에서 현재의 **활성 핵심/기존 구조에 흡수/선택적 후순위/폐기 또는 보류** 분류를 확인하고, 해당 DOMINO-001~010의 FULL_DESIGN 원문과 summary를 대조한다. 요약은 길잡이이고 최종 근거는 원문이다. DOMINO 번호 하나가 곧 별도 신규 기능/엔진이라는 뜻이 아니다.
+5. **다른 설계 원문·기록:** docs/working, docs/archive/00~28, docs/research, 사용자 인터뷰, DECISIONS_CURRENT, DECISION_REQUESTS, STATUS_REGISTRY, CURRENT_STATE, PLAN_20261103 및 기록 보존 history를 관련성에 따라 찾아 읽는다. history의 당시 TODO를 현재 상태로 오인하지 않는다.
+6. **실제 코드·검증 연결:** 설계와 관련된 PR diff, 현재 실행 브랜치 코드, 테스트, 외부 실앱 검증 항목을 대조한다. **원문 요구→실제 코드→테스트 또는 아직 남은 CW/결정 게이트**의 연결을 만든다.
+7. **누락 점검:** 원문에서 발견한 중요한 기능·예외·반례가 어떤 CW에도 연결돼 있지 않다면 REQUIREMENT-GAP으로 남기고 계획 갱신 후보로 제시한다. 신규 제안을 사용자 확정 결정으로 속이거나 당장 기능 추가하지 않는다.
+
+#### 실제 조사 출처: 작업 영역별 우선 진입점
+
+| GitHub 위치 | 열어볼 내용 | 관련 CW의 주요 예 | 주의 |
+|---|---|---|---|
+| **Issue #7** | 장기 개발 맥락, 원문 안내, 자동 협업·보안 제한 | CW-000~009, 운영 전반 | 과거 인계이므로 최신 결정과 대조 |
+| **Issue #39, #40** | UCR/분야별 실행기, CUT/TRAJ/상태, 사용자 철학·승인과 인터뷰 원문 | CW-200~209, 300~309, 500~508, 700~806 | 설계 승인=기능 구현 아님 |
+| **Issue #45** | 보기별 독립 시점, 구조 정밀화, 화면 레이아웃 후속 | CW-900~906 | 사용자 요청과 Claude 제안 구분 |
+| **Issue #46 + Draft PR #48** | AI-PRO-01, 전문 앱 조작 연구·아키텍처·검증 프로토콜·논의 이력 | CW-700~707, 800~806 | PROPOSED 연구, 실앱 제작 검증 아님 |
+| **Issue #47 + 별도 ui-detail 브랜치** | 사용자 디자인 원본 PNG 22장, VISUAL_REDESIGN_MASTER_RECORD, REFERENCE_ATLAS_22, Claude 실행 브리프 | CW-900~906 | 설명표만 보지 말고 원본 이미지도 직접 검토 |
+| **Draft PR #50** | COMPREHENSIVE_QUALITY_AND_PHILOSOPHY_AUDIT: Q 항목별 품질 문제·철학 감사·수정 패킷 | CW-003~009, 100~110, 200~209 및 전 단계 리뷰 | STATUS_REGISTRY·실제 최신 코드와 완료 여부 재대조 |
+| **Draft PR #43, #52** | loop-b/loop-c 외부 TD·Blender·Max 통신, Web Audio FM, 감사 수정 | CW-000~009, CW-100~110, CW-200~400 | Draft여도 구현 코드가 있을 수 있음; diff 확인 |
+| **Merged PR #51** | CONTINUOUS_CREATIVE_DESIGN_CHARTER/INDEX, DOMINO-001 의도 grounding, 002 시연→도구, 003 원리 매체 이전 | CW-500~508, 604~607, 800~806 | 원문 세부 모두 개별 USER_APPROVED라고 가정 금지 |
+| **Draft PR #54** | DOMINO-004 반사실적 창작·005 결과에서 생성 원리 역발명; 001~005의 별도 요약 | CW-503, 508, 802~804 | 실제 엔진 구현 여부는 코드로 따로 확인 |
+| **Draft PR #55** | DOMINO-006 가능성 공간·생성 구조의 변화 경로 | CW-600~603, CW-802 | 별도 상위 UI 모드로 강제하지 않음 |
+| **Draft PR #56** | DOMINO-007 구조 자체의 변형을 연주·작곡 | CW-400~408, CW-1100 | 가지치기 기준 선택적·후순위 |
+| **Draft PR #57** | DOMINO-008 창작 시간 다중성 | CW-400~408, CW-600~603 | 기존 TIME/Branch 설계와 중복 검사 |
+| **Draft PR #58** | DOMINO-009/010 원문·요약, CORE_PURPOSE_DRIFT_AUDIT, DOMINO_CORE_PRUNING_DECISION, CORE_CREATIVE_EXECUTION_ARCHITECTURE | **전체 철학 및 CW-300~806** | 핵심 3개+선택적 1개로 재분류한 현재 방향 확인 |
+| **Draft PR #59** | OPEN_ENDED_CREATIVE_CAPABILITIES_FULL와 SUMMARY: 6개 창작 연구 구상 | CW-700~707, CW-800~806 | 6개 독립 엔진이나 사용자 세부 승인 아님 |
+| **Draft PR #53** | DECISION_TIMING_PLAN/SOURCE_RECORD/SUMMARY: G0~G5와 결정 유예 근거 | 모든 CW 특히 CW-505/805/905 | 시기상조인 UI·성능·미학 결정을 미리 고정하지 않음 |
+| **현재 코드·관리 문서** | AGENTS, CLAUDE, TASKS, STATUS_REGISTRY, CURRENT_STATE, app/src, desktop, integrations, app/e2e, CI | 실제 구현을 다루는 모든 CW | 코드 존재/자동 시험/real-app/사용자 체험 구별 |
+
+**진입 링크:** [Issues 전체](https://github.com/ronarkim-max/creative-workstation/issues) · [PR 전체](https://github.com/ronarkim-max/creative-workstation/pulls) · [Issue #40](https://github.com/ronarkim-max/creative-workstation/issues/40) · [PR #58 CORE 정리](https://github.com/ronarkim-max/creative-workstation/pull/58) · [PR #59 6개 심화](https://github.com/ronarkim-max/creative-workstation/pull/59) · [PR #53 결정 유예](https://github.com/ronarkim-max/creative-workstation/pull/53) · [PR #50 감사](https://github.com/ronarkim-max/creative-workstation/pull/50).
+
+**이 표는 고정된 전체 목록이 아니다.** 각 CW는 이후 새로 생성/수정된 Issue·PR·Draft·댓글·설계 원문도 검색한다. 활성 설계의 상위 구상 요약만 읽고 이전 세부 원문이 사라졌다고 판단하지 않는다.
+
+#### 조사 출처 원장 필수 (각 CW evidence packet의 source_register 확장)
+
+| 필드 | 기록해야 하는 것 |
+|---|---|
+| search_scope | CW 내용에 따른 한국어·영어·결정 ID 키워드, 탐색한 Issue/PR(Draft 포함)/DOMINO/원문/코드 범위 |
+| source_locator | Issue 번호·댓글 URL / PR 번호·Draft 여부 / head 브랜치·commit SHA·문서 경로·원문 섹션 |
+| source_authority | USER_APPROVED / USER_CORRECTION / PROPOSED / RESEARCH / AUDIT / CODE_PRESENT / TEST_EVIDENCE 구별 |
+| rationale_and_detail | 이 구상을 하게 된 배경, 구현에 필요한 예외 조건, 배제된 대안, 반례, 선택을 유예한 이유 |
+| implementation_mapping | 해당 요구가 담당 CW·코드·테스트 중 어디에 반영되는지, 누락 시 REQUIREMENT-GAP |
+| inspection_grade | FULL_READ / REUSED_SAME_SHA / INDEX_ONLY / NOT_RELEVANT / UNAVAILABLE; 미열람을 전문 정독으로 표기 금지 |
+| conflicts_and_resolution | 최신 사용자 결정·다른 PR·코드와 충돌하는 지점, 근거, 아직 유예된 사항 |
+
+**착수/종료 체크:** “현재 CW와 관련된 Issue·PR·Draft PR·DOMINO FULL_DESIGN·사용자 정정 중 빠진 게 있는가? 반영되지 않은 세부 요구는 다른 CW 또는 G2~G5에 연결했는가? 이미 기각된 해법이 다시 구현되지 않았는가?”
+
+**ChatGPT 독립 검증:** 출처 검색/원문 비교 없이 마스터나 요약 몇 줄만 보고 구현했거나, Draft PR을 승인된 개발 사양으로 격상하거나, 이미 알려진 중요한 사용자 정정·반례를 누락하면 조사 완료 판정을 내리지 않는다. 검증할 때 source_register의 출처를 실제로 열어 diff·테스트와 대조한다.
+
 
 #### R2 — 현재 코드·실제 테스트 조사 (매 CW 필수)
 
@@ -163,7 +221,7 @@
 
 ### Claude에게 넘기는 한 번의 작업 지시 형식
 
-**문장 예시:** “MASTER_EXECUTION_PLAN의 CW-300과 CW-301을 순서대로 진행. 각 CW별 RESEARCH-PER-CW-01의 R0~R5를 적용하여 관련 USER_APPROVED 원문·반론·정정 전문과 현재 코드·테스트를 조사하고 최신 작업 브랜치·STATUS_REGISTRY와 중복 대조. 필요한 기술 선택에 한해 공식 문서·논문·전문 프로그램을 심화 연구하고 불필요하면 NOT_NEEDED 사유를 기록해. P0 선행 조건을 확인하고 해당 Task 목적/작업/합격 기준을 충족하도록 작은 커밋으로 구현. 전체 테스트와 변경 스크린샷(해당 시)을 실제로 검증. main merge 금지. 완료 후 evidence packet 형식으로 Task별 보고 및 Draft PR URL 제공. 승인 필요는 해당 부분만 분리하고 다른 승인 범위 작업은 중단하지 말 것.”  
+**문장 예시:** “MASTER_EXECUTION_PLAN의 CW-300과 CW-301을 순서대로 진행. 각 CW별 RESEARCH-PER-CW-01의 R0~R5와 SOURCE-DISCOVERY-PER-CW-01을 적용해 관련 GitHub Issue·댓글·일반/Draft PR·DOMINO 상세 원문/요약을 검색하고, 관련 USER_APPROVED 원문·반론·정정 전문과 현재 코드·테스트를 조사하며 출처 원장에 기록하고 최신 작업 브랜치·STATUS_REGISTRY와 중복 대조. 필요한 기술 선택에 한해 공식 문서·논문·전문 프로그램을 심화 연구하고 불필요하면 NOT_NEEDED 사유를 기록해. P0 선행 조건을 확인하고 해당 Task 목적/작업/합격 기준을 충족하도록 작은 커밋으로 구현. 전체 테스트와 변경 스크린샷(해당 시)을 실제로 검증. main merge 금지. 완료 후 evidence packet 형식으로 Task별 보고 및 Draft PR URL 제공. 승인 필요는 해당 부분만 분리하고 다른 승인 범위 작업은 중단하지 말 것.”  
 
 **작업 모델 권장:** 일반 단위 기능·테스트·문서와 안정적인 리팩터링은 Sonnet / Medium. 고위험 UCR·스케줄러·새 알고리즘·다매체 실행·철학적 큰 UX 판단은 Opus / High(또는 그 시점 사용 가능한 동등한 상위 추론 모델). 짧은 사소한 수정만 Sonnet / Low. 실제 모델 메뉴·가격은 시점마다 확인. 모델 전환은 작업 목적/품질 기반, 모델 수/토큰 낭비 자체가 목적 아님.
 
