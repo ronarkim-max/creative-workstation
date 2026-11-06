@@ -5,8 +5,6 @@
  *  - B: A와 같은 작품에서 멈칫을 포착 → 그 움직임을 뜯어 → **소리(FM)에 꽂기**(매체를 건너는 이식).
  * 등급: unit. 실제 스피커로 듣는 것·Web Audio 파형은 e2e(audio-real.spec)와 사용자 몫이다.
  */
-import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { executeTransaction, type Op, type Transaction } from '../model/commands.ts'
 import { parseProject, serializeProject } from '../model/session.ts'
@@ -19,10 +17,13 @@ import type { LibraryItem } from './library.ts'
 import { plan } from './plan.ts'
 import { windAt } from './signal.ts'
 import { TraceRecorder } from './trace.ts'
+// 기준 파일은 빌드 도구가 글자 그대로 읽는다(?raw). 원본 보전은 "명령 뒤에도 원래 문서를 다시 저장하면 파일과 글자까지 같다"로 확인.
+import aJson from '../../fixtures/benchmarks/A-wind-mapper-fm.v3.json?raw'
+import aBaseline from '../../fixtures/benchmarks/A.baseline.json?raw'
+import bJson from '../../fixtures/benchmarks/B-capture-transplant.v3.json?raw'
 
-const dir = new URL('../../fixtures/benchmarks/', import.meta.url)
-const text = (name: string) => readFileSync(new URL(name, dir), 'utf8')
-const sha = (s: string) => createHash('sha256').update(s).digest('hex')
+const FILES: Record<string, string> = { 'A-wind-mapper-fm.v3.json': aJson, 'A.baseline.json': aBaseline, 'B-capture-transplant.v3.json': bJson }
+const text = (name: string) => FILES[name]!
 const load = (name: string): Project => {
   const r = parseProject(text(name))
   if (!r.ok) throw new Error(`${name}: ${r.error.code} ${r.error.message}`)
@@ -54,12 +55,10 @@ function simulateTrace(p: Project, seconds: number) {
 }
 
 describe('CW-007 기준 작품 A — 바람 → Mapper → 실제 FM 소리', () => {
-  it('파일이 v3로 열리고, 다시 저장하면 글자까지 같다(원본 파일은 읽기만)', () => {
-    const before = sha(text('A-wind-mapper-fm.v3.json'))
+  it('파일이 v3로 열리고, 다시 저장하면 글자까지 같다', () => {
     const p = load('A-wind-mapper-fm.v3.json')
     expect(p.schemaVersion).toBe(3)
     expect(serializeProject(p) + '\n').toBe(text('A-wind-mapper-fm.v3.json'))
-    expect(sha(text('A-wind-mapper-fm.v3.json'))).toBe(before)
   })
 
   it('무엇이 실제고 무엇이 MOCK인지 계획(plan)이 정직하게 말한다', () => {
@@ -114,18 +113,17 @@ describe('CW-007 기준 작품 B — 멈칫 포착 → 움직임 뜯기 → 소�
     expect(record.projectJson).toBe(json) // 잡은 순간의 구조 = 기준 작품 그대로
   })
 
-  it('이식: 뜯은 움직임을 FM 소리에 꽂으면 실제 소리 계산이 그 움직임을 따르고, 실행 취소 없이도 원본 파일은 안 바뀐다', () => {
-    const before = sha(text('B-capture-transplant.v3.json'))
+  it('이식: 뜯은 움직임을 FM 소리에 꽂으면 실제 소리 계산이 그 움직임을 따르고, 원래 문서는 그대로(다시 저장하면 파일과 같은 글자)', () => {
     const { ops } = buildMotionPlug(p, item, { fragment: 'frag-bench', shape: 'unused-shape', edge: 'edge-bench-plug' }, FM)
     const plugged = apply(p, ops, 'plug-sound')
     const factors = TIMES.map((t) => plugFactor(plugged, FM, t))
     expect(factors.some((f) => Math.abs(f - 1) > 0.01)).toBe(true) // 움직임이 실제로 들어옴
     const plain = TIMES.map((t) => indexAt(p, t)), moved = TIMES.map((t) => indexAt(plugged, t, (id) => plugFactor(plugged, id, t)))
     expect(moved).not.toEqual(plain)
-    TIMES.forEach((t, i) => { if (plain[i] !== null && plain[i]! > 0 && moved[i]! < 20) expect(moved[i]!).toBeCloseTo(plain[i]! * factors[i]!, 6) })
+    TIMES.forEach((_t, i) => { if (plain[i] !== null && plain[i]! > 0 && moved[i]! < 20) expect(moved[i]!).toBeCloseTo(plain[i]! * factors[i]!, 6) })
     expect(Object.keys(plugged.composition.nodes)).toContain('frag-bench')
     expect(Object.keys(p.composition.nodes)).not.toContain('frag-bench')
-    expect(sha(text('B-capture-transplant.v3.json'))).toBe(before)
+    expect(serializeProject(p) + '\n').toBe(text('B-capture-transplant.v3.json'))
   })
 
   it('같은 seed로 다시 하면 같은 포착·같은 이식 결과(재현)', () => {
