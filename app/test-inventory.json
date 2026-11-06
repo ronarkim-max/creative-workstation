@@ -162,6 +162,7 @@
   "python test_blender.Snapshot.test_objects_modifiers_and_drivers",
   "python test_blender.Tick.test_fast_while_values_flow_then_back_to_slow",
   "python test_blender.Tick.test_tick_asks_the_picture_to_draw_from_the_timer",
+  "python test_blender.ValueEdit.test_f32_noise_shortest_decimal_same_float32_and_editable",
   "python test_blender.ValueEdit.test_modifier_property_with_expect_and_range",
   "python test_blender.ValueEdit.test_object_property_with_expect",
   "python test_blender.ValueEdit.test_refusals",

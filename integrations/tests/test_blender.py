@@ -72,6 +72,21 @@ class ValueEdit(Base):
         self.assertIs(self.apply(path='/Cube.001', par='location_y', value=2.0, expect=5.5), True, '실행 취소')
         self.assertIs(self.apply(path='/Cube.001', par='scale_x', value=True), False, '켜고 끄기 값은 거절')
 
+    def test_f32_noise_shortest_decimal_same_float32_and_editable(self):
+        """F32-NOISE(real-app 2026-11-07: Camera Location X 7.358891487): 32비트 실수는 같은 32비트 실수인 가장 짧은 소수로,
+        64비트 값(사용자 속성)은 그대로. 짧게 보인 값을 expect로 보내도 고치기가 거절되지 않는다."""
+        import struct
+        f32 = lambda v: struct.unpack('<f', struct.pack('<f', v))[0]
+        self.assertEqual(self.bb._par_value(f32(7.3588915)), 7.3588915)
+        self.assertEqual(self.bb._par_value(f32(0.1)), 0.1)
+        self.assertEqual(self.bb._par_value(0.123456789012), 0.123456789012, '32비트로 나타낼 수 없는 64비트 값은 그대로')
+        self.assertEqual(self.bb._par_value(3), 3)
+        self.scene.cube.location = (f32(7.3588915), 2.0, 3.0)
+        snap = {o['path']: o for o in self.bb.blender_snapshot(self.scene.bpy.context.scene, self.index)['ops']}
+        shown = {p['name']: p['value'] for p in snap['/Cube.001']['pars']}['location_x']
+        self.assertEqual(shown, 7.3588915)
+        self.assertIs(self.apply(path='/Cube.001', par='location_x', value=7.5, expect=shown), True)
+
     def test_refusals(self):
         self.assertIs(self.apply(path='/Cube.001/Wave_1', par='height', value=0.2), False, '드라이버가 정하는 값은 안 고친다')
         self.assertIs(self.apply(path='/Cube.001/Subdivision', par='show_viewport', value=1), False, '켜고 끄기에 숫자 거절')

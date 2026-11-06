@@ -193,11 +193,31 @@ SAFE_SEGMENT = re.compile(r'[^\w.-]')
 RNA_SIMPLE = {'INT', 'FLOAT', 'BOOLEAN', 'ENUM', 'STRING'}
 
 
+def _short32(v):
+    '''F32-NOISE (real-app 2026-11-07: Camera Location X showed as 7.358891487): Blender keeps most RNA numbers as
+    32-bit floats, and Python widens them to 64 bits. When v IS exactly a 32-bit float, give the shortest decimal that
+    is the same 32-bit float (7.3588915) — the value Blender holds is unchanged. Any other number is returned as is
+    (custom properties are 64-bit and stay exact).'''
+    try:
+        f = struct.unpack('<f', struct.pack('<f', v))[0]
+    except (OverflowError, struct.error):
+        return v
+    if f != v:
+        return v
+    for p in range(1, 10):
+        s = float('%.*g' % (p, v))
+        if struct.unpack('<f', struct.pack('<f', s))[0] == f:
+            return s
+    return v
+
+
 def _par_value(v):
     if isinstance(v, bool):
         return v
-    if isinstance(v, (int, float)):
-        return v if math.isfinite(v) else str(v)
+    if isinstance(v, int):
+        return v
+    if isinstance(v, float):
+        return _short32(v) if math.isfinite(v) else str(v)
     if hasattr(v, '__len__') and not isinstance(v, str) and len(v) <= 4:
         try:
             return ', '.join('%.6g' % float(x) for x in v)[:256]  # 6 significant digits: enough to start again from a moment
