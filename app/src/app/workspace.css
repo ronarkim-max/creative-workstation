@@ -501,3 +501,5 @@ html,body,#root { height:100%; overflow:hidden; }
   .stage-picture > .td-filmstrip { bottom: 126px; }
   .stage-picture > .td-filmstrip img, .stage-picture > .td-filmstrip .td-filmstrip-empty { width: 64px; height: 36px; }
 }
+/* AI-ERR-TEXT(real-app 2026-11-07): 패널을 최대화(고정 위치·높은 쌓임)하면 위쪽 오류 띠가 그 밑에 가려 아무 일도 없는 것처럼 보였다. 오류 띠는 패널 위로. */
+.workstation > .workspace-error[role=alert] { position: relative; z-index: 200001; }

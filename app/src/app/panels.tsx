@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { localAIError } from './local-ai-error.ts'
 import { structureStores } from '../loop/td-structure.ts'
 import { FreePanel } from './free-panel.tsx'
 import { validateAIAnswer } from './connections.ts'
@@ -74,7 +75,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
         return `${p.label}: ${p.base} → ${c.value}`
       }).join('\n')
       setPending({ proposal: result.proposal, target: store, description: `${answer.summary}\n${changes}` }); setNotice('')
-    } catch (error) { if (mounted.current) { const message = `로컬 AI: ${error instanceof Error ? error.message : '응답 실패'}`; setNotice(message); onError(message) } }
+    } catch (error) { if (mounted.current) { const message = localAIError(error); setNotice(message); onError(message) } }
     finally { busyRef.current = false; if (mounted.current) setAiBusy(false) }
   }
   // COMBINE-01: 로컬 AI가 TD 채널 → Blender 값 잇기를 제안(번호로만 답함, 검토 후 적용·실행 취소)
@@ -93,7 +94,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
       const r = routeProposal(store, answer)
       if ('error' in r) { setNotice(r.error); onError(r.error); return }
       setPending({ proposal: r.proposal, target: store, description: r.description }); setNotice('')
-    } catch (error) { if (mounted.current) { const message = `로컬 AI: ${error instanceof Error ? error.message : '응답 실패'}`; setNotice(message); onError(message) } }
+    } catch (error) { if (mounted.current) { const message = localAIError(error); setNotice(message); onError(message) } }
     finally { busyRef.current = false; if (mounted.current) setAiBusy(false) }
   }
   const review = pending ? dryRun(pending.target, pending.proposal) : null

@@ -2610,3 +2610,21 @@ test('Q-20 하나씩 꺼 보기: Inspector가 "빼면 소리가 얼마나 바뀌
   await expect(meter).toHaveAttribute('data-probe-off', '')
   await expect.poll(async () => Number(await meter.getAttribute('data-audio-index')), { timeout: 5000 }).toBeGreaterThan(0.01)
 })
+
+test('AI-ERR-TEXT(real-app): 로컬 AI가 꺼져 있으면 할 일을 말하고, AI 패널을 최대화해도 오류 띠가 가려지지 않는다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { creativeConnections: unknown }
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({ sendOsc: no, blenderRequest: no,
+      askLocalAI: () => Promise.reject(new Error("Error invoking remote method 'cw:local-ai': Error: Local AI unavailable: connect ECONNREFUSED 127.0.0.1:11434")) })
+  })
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
+  const panel = page.getByRole('region', { name: 'AI 요청' })
+  await panel.getByRole('button', { name: 'AI 요청 최대화' }).click()
+  await panel.getByRole('button', { name: '로컬 AI에게 제안 받기' }).click()
+  const alert = page.getByRole('alert').filter({ hasText: 'Ollama' })
+  await expect(alert).toContainText('로컬 AI(Ollama)가 켜져 있지 않아')
+  await expect(alert).not.toContainText('Error invoking remote method')
+  const onTop = await alert.evaluate((el) => { const r = el.getBoundingClientRect(); const d = (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): unknown } }).document; const hit = d.elementFromPoint(r.left + 20, r.top + r.height / 2) as { closest?: (s: string) => unknown } | null; return !!hit?.closest?.('[role=alert]') })
+  expect(onTop).toBe(true)
+})
