@@ -132,6 +132,7 @@ export function makeUnifiedUndo(onError: (m: string) => void, onNote: (m: string
   const sync = (store: DocumentStore) => { const n = store.getHistory().future.length; if (docUndone.length > n) docUndone.splice(0, docUndone.length - n) }
   const external = async (c: ExternalChange, forward: boolean) => {
     setBusy(true)
+    externalHistory.touch(c.source, Date.now()) // TIMELINE-HAND: 보내는 때를 남긴다(기록은 답을 받은 뒤 옮겨지므로)
     try {
       const r = await send(c, forward)
       const what = `${forward ? '다시 실행' : '실행 취소'}: ${c.label}`

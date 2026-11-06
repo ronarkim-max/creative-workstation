@@ -76,7 +76,8 @@ function TimeBar({ source }: { source: StructureSource }) {
   // TIMELINE-HAND: 앱이 하지 않은 변화(그 프로그램에서 사람이 바꾼 것 등) — 순간 바로 앞 2초 안에 앱 사건이 없으면 표시
   const touched = externalHistory.touchedAt(source)
   const hand = moments.slice(1).flatMap((mo, k) => {
-    if (touched.some((t) => t <= mo.at && t >= mo.at - 2000)) return [] // 앱이 보낸 것(기록·되돌리기·다시 하기·잇기)
+    // 앱이 보낸 것(기록·되돌리기·다시 하기·잇기). 되돌리기는 그 프로그램의 답을 받은 뒤 기록돼 바뀐 구조보다 늦게 남을 수 있어(real-app) 뒤로도 1.5초
+    if (touched.some((t) => t >= mo.at - 2500 && t <= mo.at + 1500)) return []
     const what = momentChanges(moments[k]!.structure, mo.structure)
     return what.length ? [{ at: mo.at, what }] : []
   })
