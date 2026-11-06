@@ -490,3 +490,14 @@ html,body,#root { height:100%; overflow:hidden; }
 
 /* PANEL-FILL: 패널 안에서는 패널 칸이 이미 스크롤하므로 안쪽 고정 높이(180px)를 풀어 칸을 채운다(사용자 2026-11-06 22:31) */
 .free-panel-content > .external-panel{max-height:none;overflow:visible}
+/* SPLIT-CROWD(real-app 2026-11-07): "나란히"처럼 결과 칸이 좁으면 아래 단추 줄이 글자마다 줄바꿈되고(라/이/브/러/리),
+   안내 글·"실제 구조 보기"가 버전 막대와 단계 띠에 겹쳤다. 좁을 때는 안내 글을 숨기고 단추 줄을 감싸며, 버전 막대·단계 띠를 그 위로 올린다. */
+.result-stage { container-type: inline-size; }
+.stage-actions button { white-space: nowrap; }
+.stage-actions { max-width: calc(100% - 20px); flex-wrap: wrap; align-items: center; }
+@container (max-width: 980px) {
+  .stage-actions .pick-hint { display: none; }
+  .version-bar, .version-bar[data-side] { bottom: 84px; }
+  .stage-picture > .td-filmstrip { bottom: 126px; }
+  .stage-picture > .td-filmstrip img, .stage-picture > .td-filmstrip .td-filmstrip-empty { width: 64px; height: 36px; }
+}
