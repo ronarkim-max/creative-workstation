@@ -1,0 +1,44 @@
+# 아직 해결 안 된 것 — 한 장 (OPEN ISSUES)
+
+작성: Claude, 2026-11-07. **색인일 뿐** — 상세는 각 줄의 정본(DECISION_REQUESTS·TASKS·STATUS_REGISTRY·보고서)이 이긴다. 끝나면 이 줄을 지우고 정본을 고친다.
+
+## 1. 사용자 결정 대기 (질문 원문은 `DECISION_REQUESTS.md`)
+| ID | 무엇 | 누가 물었나 |
+|---|---|---|
+| TIMELINE-EDIT-Q | 시간 막대에서 고른 순간을 "편집" = 새 분기 vs 기록 자체 고치기 | loop-d 세션 |
+| UNDO-TD-HAND-Q | 앱 실행 취소가 TD에서 손으로 한 조작까지 되돌릴까 | loop-d 세션 |
+| ROUTE-UNDO-VALUE-Q | 잇기 되돌릴 때 Blender 값도 되돌릴까 | loop-d 세션 |
+| BLENDER-PIC-INTERACT · BLENDER-TD-ONE-WORK | Blender 그림 위 직접 조작 · Blender와 TD를 한 작업물로 | loop-d 세션 |
+| WIN-BUILD-Q | GitHub에서 Windows 묶기·켜 보기 작업(손으로 시작) | 11-05 |
+| main 병합 | PR #43 · #52 · loop-d · #62 | 조건: Windows 실제 확인 뒤 |
+| TIMELINE-DRIVEN ASSUMPTION | 식이 정하는 값만 바뀐 순간은 따로 안 남김 — 승인 확인 필요 | loop-d 세션 |
+
+## 2. 승인됨, 구현 남음 (2026-11-07 "전부 허용할게")
+| ID | 상태 | 어디 |
+|---|---|---|
+| LIB-STORE-Q | 승인 — 구현 예정(데스크톱 파일 저장소, 옛 기록은 복사만) | `LIBRARY_STORE_CW204.md` |
+| PORT-TOKEN-Q | 승인 — 구현 예정, Windows 실제 확인과 함께(시작 파일 다시 설치 한 번) | `TRUST_BOUNDARY_CW207.md` |
+
+## 3. 사용자 PC에서만 확인 가능 (CW-101~108, 표는 `REAL_APP_CHECKLIST.md`)
+- **한 번도 기록 없음**: 소리 1.10·1.11 · Max(CW-106) · 오디오 장치(CW-108) · Windows 버전
+- 칸이 비어 있음: 1.1~1.9 · 2.6(조건 안 맞음) · 2.10 · 3.1 · 3.4
+- 다른 세션이 스스로 확인만 함(독립 확인 원하면): 1.13 · 2.2~2.5 · 2.7~2.9 · 3.2 · 3.3 · 3.5
+- 새로 생긴 확인: CW-206(TD를 멈춘 채 실행 취소 → 다시 켜면 정리) · CW-208(구조 화면 글)
+
+## 4. 기술적으로 열린 것
+| 무엇 | 왜 열림 | 정본 |
+|---|---|---|
+| 포트 가로채기 | 127.0.0.1 포트에 인증 없음(PORT-TOKEN-Q로 닫을 예정) | `TRUST_BOUNDARY_CW207.md` |
+| 저장소 한도 | 라이브러리·자동 저장·버전이 약 520만 글자를 함께 씀 | `LIBRARY_STORE_CW204.md` |
+| MOCK 그림 | 결과 그림이 그래프를 따르지 않음(소리만 따름) → P3 CW-305 | `STATUS_REGISTRY.md` Q-06 |
+| TD 전용 가게 5개 | 같은 책임이 나뉨 → P3 실행기 계약 때 | `CONCEPT_MAP.md` |
+| 화면 시험 브라우저 판 | 이 클라우드 환경엔 Chromium 1243만 — PR CI(1248)가 최종 | PR #62 CI |
+| fake-sdk 한계 | 가짜 TD·bpy·max-api가 진짜와 다를 수 있음 | `DEV_CHECKS.md` §5 |
+
+## 5. 원문에는 있는데 아직 어느 작업에도 안 붙은 것 (REQUIREMENT-GAP 후보)
+| 원문 | 내용 | 붙일 곳(제안) |
+|---|---|---|
+| CORE 아키텍처 §2-B | 결과 조작이 "지금 상태에 한 번 힘"인지 "앞으로의 생성 규칙 변경"인지 구별 | CW-500·501 |
+| CORE 아키텍처 §2-A | AI가 만든 능력(Ability)의 출처·검증 기록 | CW-702·703 |
+| Issue #40 인터뷰 7라운드 | AI 적용 "작은 건 바로 / 큰 건 승인 / 실험 중 바로" — 지금은 모두 승인 | CW-701 |
+| Issue #40 인터뷰 16라운드 | 결과 화면 직접 만지기(입자 흩뜨리기)와 손동작 자체를 재료로 | CW-500·605 |
