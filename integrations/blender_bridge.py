@@ -553,6 +553,7 @@ class PictureSender:
         self.inbuf = b''
         self.acks = []  # EXT-ACK-01 answers waiting to go out
         self.refused_at = {}
+        self.last_nudge = 0.0
 
     def install(self):
         self.handle = bpy.types.SpaceView3D.draw_handler_add(self.draw, (), 'WINDOW', 'POST_PIXEL')
@@ -823,7 +824,13 @@ class PictureSender:
     def keep_drawing(self):
         '''Blender redraws only on change; while the app is connected, ask the 3D views to redraw.'''
         if not self.connected:
-            return
+            # Connecting happens inside the draw handler, which only runs when the 3D view redraws. An idle Blender
+            # never redraws, so after the app was restarted it would never reconnect until the mouse moved over the
+            # view (found in a real Blender, 2026-11-06). While waiting, ask for a redraw once a second.
+            now = time.monotonic()
+            if self.failed or now - self.last_nudge < 1.0:
+                return
+            self.last_nudge = now
         # Timers have no window context (bpy.context.screen can be None), so walk every window's screen.
         manager = getattr(bpy.context, 'window_manager', None)
         for window in (manager.windows if manager is not None else []):

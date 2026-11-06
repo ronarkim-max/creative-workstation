@@ -134,6 +134,28 @@ class Answers(Base):
         self.assertEqual(out.getvalue().count('refused'), 1)
         self.assertIn('/Cube.001', out.getvalue())
 
+    def test_waiting_for_the_app_still_asks_blender_to_redraw(self):
+        """2026-11-06 real-app: connecting happens inside the draw handler; an idle Blender never redrew, so it never reconnected."""
+        import types
+        tagged = []
+        area = types.SimpleNamespace(type='VIEW_3D', tag_redraw=lambda: tagged.append(1))
+        window = types.SimpleNamespace(screen=types.SimpleNamespace(areas=[area]))
+        self.scene.bpy.context.window_manager = types.SimpleNamespace(windows=[window])
+        clock = [100.0]
+        self.bb.time = types.SimpleNamespace(monotonic=lambda: clock[0])
+        sender = self.bb.PictureSender()
+        sender.keep_drawing()
+        self.assertEqual(len(tagged), 1, '연결 전에도 다시 그리기를 요청해야 한다')
+        sender.keep_drawing()
+        self.assertEqual(len(tagged), 1, '1초 안에는 또 요청하지 않는다')
+        clock[0] += 1.1
+        sender.keep_drawing()
+        self.assertEqual(len(tagged), 2)
+        sender.failed = True
+        clock[0] += 2
+        sender.keep_drawing()
+        self.assertEqual(len(tagged), 2, '그림이 꺼졌으면 요청하지 않는다')
+
 
 class Picture(Base):
     """실제 Blender에서 draw_view3d의 인자 수가 버전마다 달랐다(2026-11-06: 위치 인자 6개만 받음 → 그림이 꺼졌다).
