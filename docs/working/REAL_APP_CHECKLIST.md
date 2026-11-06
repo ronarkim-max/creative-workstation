@@ -40,7 +40,7 @@
 | 2.6 | Blender를 껐다 켜고 스크립트 다시 실행 | 잇기 값이 다시 들어옴 | 잇기 줄은 그대로 남음 ✓ · 값은 확인 못 함: **시험 조건이 안 맞았음**(저장 안 하고 껐다 켜서 새 장면에 Subdivision이 없었음 — 받을 곳이 없으니 안 닿는 게 맞음). 다시 하려면 Blender 파일을 저장해 두거나 Subdivision을 다시 추가한 뒤 |
 | 2.7 | Blender 화면 → TD 합성(COMBINE-01) | TD 결과에 Blender 그림이 합쳐져 앱에 보임 | 됨 ✓ (2026-11-07 Claude 직접 확인: TD 결과에 Blender 격자·큐브가 합쳐져 보이고 from_blender 단계 그림에 Blender 화면) |
 | 2.8 | 2.7에서 TD의 `/cw_probe/from_blender` 보기 | Blender 화면과 **위아래가 같음**(거꾸로면 from_blender_callbacks의 `FLIP_ROWS = True` — 알려 주면 기본값을 바꿈) · 색이 Blender 화면과 비슷함(Q-08) | 위아래 같음 ✓ · 색 비슷함 ✓ (2026-11-07 Claude 직접 확인, 합성된 결과에서 큐브·카메라 위치 비교) |
-| 2.9 | Blender 3D 화면 창 크기 바꾸기 | from_blender 그림 비율이 따라 바뀜, TD 멈추지 않음(Q-08) | |
+| 2.9 | Blender 3D 화면 창 크기 바꾸기 | from_blender 그림 비율이 따라 바뀜, TD 멈추지 않음(Q-08) | 됨 ✓ (2026-11-07 Claude: 3D 화면을 Ctrl+Space로 크게 → from_blender 비율이 넓게 바뀌고 TD 단계 그림 계속 움직임) |
 | 2.10 | TD → Blender 잇기를 켜고 TD 값을 계속 움직이기 | Blender가 따라오는 느낌이 전보다 빠름 · Blender가 버벅이지 않음(작업 관리자에서 Blender CPU가 잇기 켜기 전과 크게 다르지 않음) · Blender 시스템 콘솔에 오류 없음(Q-15) | |
 
 ## 3. 앱만 (TD·Blender 없이도 됨)
@@ -50,7 +50,7 @@
 | 3.2 | 실험 버전을 만들고 값 바꾼 뒤 3.1처럼 | 버전도 되살아남 | |
 | 3.3 | 라이브러리 → 파일로 내보내기 → 지우기 → 파일에서 가져오기 | 되살아남 | |
 | 3.4 | 소리 켜기 → 구조에서 소리 → 결과 연결 끊기 | 조용해지고 이유가 보임 | |
-| 3.5 | 구조에서 노드 고르기 | Inspector에 "읽는 곳 · 결과까지" | |
+| 3.5 | 구조에서 노드 고르기 | Inspector에 "읽는 곳 · 결과까지" | 됨 ✓ (2026-11-07 Claude: Sensor/Noise 고르니 "읽는 곳 … 결과까지 Sensor/Noise → Mapper → Audio FM → Result") |
 
 ## 4. 결과를 남기는 곳
 GitHub Issue #7에 이 표를 복사해 결과 칸만 채우면 된다. Claude가 `STATUS_REGISTRY.md` 시험 등급을 real-app으로 올리고, 안 된 칸을 고친다.
