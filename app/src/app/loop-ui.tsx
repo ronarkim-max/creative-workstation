@@ -138,7 +138,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
       if ('error' in r) { onNotice(`가져오지 못했어요: ${r.error}`); return }
       const before = state
       if (r.added) commit(r.state)
-      const extra = [r.duplicates && `이미 있는 것 ${r.duplicates}개 건너뜀`, r.dropped && `읽지 못한 것 ${r.dropped}개`, r.over && `상한 ${MAX_ITEMS}개를 넘어 ${r.over}개 못 넣음`].filter(Boolean).join(' · ')
+      const extra = [r.duplicates && `이미 있는 것 ${r.duplicates}개 건너뜀`, r.conflicts && `이름이 같은데 내용이 다른 것 ${r.conflicts}개는 지금 것을 그대로 둠`, r.dropped && `읽지 못한 것 ${r.dropped}개`, r.over && `상한 ${MAX_ITEMS}개를 넘어 ${r.over}개 못 넣음`].filter(Boolean).join(' · ')
       onNotice(`라이브러리에 ${r.added}개 가져왔어요${extra ? ` · ${extra}` : ''}`, r.added ? () => commit(before) : undefined)
     }, () => onNotice('파일을 읽지 못했어요'))
   }
