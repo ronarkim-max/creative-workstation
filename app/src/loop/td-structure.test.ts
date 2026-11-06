@@ -37,14 +37,28 @@ describe('TD structure (read-only)', () => {
 describe('A5 시간 기록 · 복사본 경로', () => {
   it('받은 구조를 시각과 함께 쌓고 최근 MAX_MOMENTS개만 남긴다', async () => {
     const { structureStores, MAX_MOMENTS } = await import('./td-structure.ts')
-    const s = { v: 1 as const, root: '/p/out', ops: [] }
-    for (let i = 0; i < MAX_MOMENTS + 5; i++) structureStores.blender.set(s, i)
+    for (let i = 0; i < MAX_MOMENTS + 5; i++) structureStores.blender.set({ v: 1 as const, root: `/p/out${i}`, ops: [] }, i)
     const m = structureStores.blender.moments()
     expect(m).toHaveLength(MAX_MOMENTS)
     expect(m[0]!.at).toBe(5)
     expect(m.at(-1)!.at).toBe(MAX_MOMENTS + 4)
     structureStores.blender.set(null)
     expect(structureStores.blender.moments()).toHaveLength(MAX_MOMENTS) // 끊겨도 기록은 남는다
+  })
+  it('TIMELINE-DRIVEN: 식이 정하는 지금 값만 바뀌면 새 순간이 아니다 — 고정 값·식이 바뀌면 새 순간', async () => {
+    const { structureStores } = await import('./td-structure.ts')
+    const store = structureStores.td
+    const at = (_n: number, spin: number, expr = 'absTime.seconds', level = 1): TdStructure => ({ v: 1, root: '/p/out', ops: [
+      { ...op('out', 'TOP'), pars: [{ name: 'rotate', label: 'Rotate', value: spin, mode: 'expression', expr }, { name: 'level', label: 'Level', value: level, mode: 'constant' }] }] })
+    const before = store.moments().length
+    store.set(at(0, 0), 1000); store.set(at(1, 1.5), 2000); store.set(at(2, 3), 3000)
+    expect(store.moments().length - before).toBe(1)
+    expect(store.moments().at(-1)!.at).toBe(1000) // 처음 그 모양이 된 때
+    expect(store.get()!.at).toBe(3000)
+    expect(store.moments().at(-1)!.structure.ops[0]!.pars[0]!.value).toBe(3) // 담긴 구조는 가장 새것
+    store.set(at(3, 4, 'absTime.seconds', 2), 4000) // 사람이 고정 값을 바꿈
+    store.set(at(4, 5, 'absTime.seconds * 2', 2), 5000) // 식을 바꿈
+    expect(store.moments().length - before).toBe(3)
   })
   it('복사본 결과 경로는 TD가 만드는 이름과 같다', async () => {
     const { versionRoot } = await import('./td-structure.ts')

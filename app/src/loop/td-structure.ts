@@ -39,6 +39,12 @@ export function tdUpstream(s: TdStructure, path: string): Set<string> {
   return out
 }
 
+/** 사람이 바꿀 수 있는 모양만(식이 정하는 지금 값은 뺀다) — 시간 기록에서 새 순간인지 가르는 데 쓴다. */
+export function shapeKey(s: TdStructure): string {
+  return JSON.stringify([s.root, s.ops.map((o) => [o.path, o.type, o.x, o.y, o.inputs, o.refs, o.chans ?? null,
+    o.pars.map((p) => p.mode === 'constant' ? [p.name, p.mode, p.value] : [p.name, p.mode, p.expr ?? null])])])
+}
+
 /** 외부 프로그램 하나의 가장 최근 구조 스냅숏 보관소. TD와 Blender가 같은 모양을 쓴다. */
 export const MAX_MOMENTS = 300
 export interface StructureMoment { structure: TdStructure; at: number }
@@ -52,7 +58,13 @@ function makeStructureStore() {
     moments: () => moments,
     set(structure: TdStructure | null, at = Date.now()) {
       current = structure ? { structure, at } : null
-      if (current) moments = [...moments, current].slice(-MAX_MOMENTS)
+      const prev = moments.at(-1)
+      // TIMELINE-DRIVEN (real-app 2026-11-07): 식·내보내기로 움직이는 값(absTime 등)만 바뀐 스냅숏은 새 순간이 아니다 —
+      // 그것까지 쌓으면 1초에 하나씩 300개가 5분 만에 차서 사람이 바꾼 순간이 밀려난다. 마지막 순간의 구조만 새것으로
+      // 바꾸고 시각(처음 그 모양이 된 때)은 둔다. 식 자체·고정 값·연결·OP가 바뀌면 새 순간.
+      // ASSUMPTION(Claude, 2026-11-07): 식이 정하는 값은 식+시간으로 다시 나오므로 순간마다 따로 남기지 않는다.
+      if (current && prev && shapeKey(prev.structure) === shapeKey(structure!)) moments = [...moments.slice(0, -1), { structure: structure!, at: prev.at }]
+      else if (current) moments = [...moments, current].slice(-MAX_MOMENTS)
       listeners.forEach((f) => f())
     },
     subscribe(f: () => void) { listeners.add(f); return () => { listeners.delete(f) } },
