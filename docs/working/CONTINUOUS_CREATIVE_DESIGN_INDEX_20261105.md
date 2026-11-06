@@ -23,12 +23,13 @@
 | 003 | [창작 개념 매체 간 이식](DOMINO_003_CROSS_MEDIA_SEMANTIC_TRANSFER_20261105.md) | [003 요약](summaries/DOMINO_003_SUMMARY.md) | 이식된 생성 관계의 인과와 변형 결과를 비교해야 함 | PROVISIONAL-AI-DESIGN |
 | 004 | [반사실적 창작 실험](DOMINO_004_COUNTERFACTUAL_CREATIVE_INTERACTION_20261106.md) | [004 요약](summaries/DOMINO_004_SUMMARY.md) | 원인을 바꿔 결과를 얻었다면 결과로부터 다른 원리를 발명할 수 있음 | PROVISIONAL-AI-DESIGN |
 | 005 | [새로운 생성 원리 역발명](DOMINO_005_INVERSE_CREATIVE_DESIGN_20261106.md) | [005 요약](summaries/DOMINO_005_SUMMARY.md) | 여러 원리가 만드는 가능성 자체를 탐색·조합하는 작업 방식이 필요함 | PROVISIONAL-AI-DESIGN |
+| 006 | [원리들의 가능성 탐험 · 변형 경로](DOMINO_006_GENERATIVE_POSSIBILITY_SPACE_NAVIGATION_20261106.md) | [006 요약](summaries/DOMINO_006_SUMMARY.md) | 서로 다른 구조/원리를 변형하는 행위 자체를 연주·작곡할 수 있게 됨 | PROVISIONAL-AI-DESIGN |
 
 ### 다음 설계 프런티어
 
-**006 — Generative Possibility Space Navigation.** 동일하거나 유사한 현상에 도달하는 여러 생성 원리 후보를 찾을 수 있게 되면, 사용자는 각 후보의 '현재 출력'을 비교하는 것을 넘어 **후보를 조금씩·급진적으로 바꾸었을 때 드러나는 창작 가능성**을 탐색할 수 있어야 한다. 원리 후보 사이의 관계/전이/교차/새 창작 단위를 어떻게 표현할지, 기술적·예술적 차이와 불확실성을 어떻게 구별할지, AI 편향/과도한 미학 점수 없이 기본 조작을 간단히 유지할지를 설계하라.
+**007 — Transformation-as-Instrument / Compositional Mutation Performance.** DOMINO-006에서 알고리즘 사이의 실제 변형 경로·타입/상태·피드백·실행 불가능한 중간 구조까지 구분했다면, 다음 창작 과제는 **알고리즘 자체를 변형하는 과정의 순서·속도·리듬·반복·사건 조건을 악기처럼 직접 연주·작곡**하는 것이다. T₂(T₁(G)) ≠ T₁(T₂(G))로 표현되는 변형 순서 효과를 현상/창작 재료로 만들고, 공연 중 Shadow Runtime/prepare→arm→commit/지연·오디오 안전과 연결한다. 실제 출력 크로스페이드와 구조 전환을 정직하게 구분한다.
 
-다음 문제는 005의 설계 결과에서 파생되었으며, 고정된 장기 목록을 순서대로 채우지 말고 새로운 사용자 창작 행위를 중심으로 확장하라.
+다음 문제는 006의 설계 결과에서 파생되었으며, 고정된 장기 목록을 순서대로 채우지 말고 새로운 사용자 창작 행위를 중심으로 확장하라.
 
 ## 최상위 근거(새 설계 전 확인)
 
