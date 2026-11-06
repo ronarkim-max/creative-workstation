@@ -130,3 +130,15 @@ describe('CW-504·505 Closure', () => {
     expect(b2?.object).toBeDefined(); expect(b2?.object?.closure).toBeUndefined()
   })
 })
+
+describe('CW-507 다시 돌리기 보증', () => {
+  it('실제 입자 시뮬레이션이 있는 작품을 잡으면 구조가 같고 빈틈이 없어도 "근사" — 그 순간 상태를 담지 않는다고 말함 · MOCK 작품은 그대로 결정적', async () => {
+    const { captureFidelity } = await import('./fidelity.ts')
+    const { serializeProject } = await import('../model/format.ts')
+    const rec = { t: [0, 1, 2], gaps: [], truncated: false, revision: 3, firstRevision: 3 }
+    const sim = captureFidelity({ ...rec, projectJson: serializeProject(simExampleProject()) })
+    expect(sim.level).toBe('approximate')
+    expect(sim.lines.join('\n')).toContain('그 순간 상태(입자 위치·방향 등)는 담지 않음')
+    expect(captureFidelity({ ...rec, projectJson: serializeProject(createSeedProject()) }).level).toBe('deterministic-mock')
+  })
+})

@@ -128,3 +128,11 @@
 | CW-405 바퀴 비용 모델 | 첫 조각(CPU만) | unit | `perf-model.test.ts` |
 | CW-406·407 바깥 입력·원본 기록 | PARTIAL(장치·UI·포착 연결 없음) | unit | `sensor-input.test.ts` |
 | CW-408 입자 최적화 | 실측 병목 1개 고침(7.7→1.2ms, 비트 동일) | unit | `perf-model.test.ts` |
+| CW-500 결과의 실제 입자 → 만든 노드 | 구현 | unit + e2e + 화면 확인 | `P5_CAPTURE_CLOSURE_CW500.md` |
+| CW-501 한 번의 힘(상태) ≠ 규칙 바꾸기 | PARTIAL(입자만) · REQUIREMENT-GAP 닫음 | unit + e2e | `sim-live.ts` |
+| CW-502 기록 ↔ 실제 입자 | PARTIAL(궤적 미기록) | unit | `P5_CAPTURE_CLOSURE_CW500.md` |
+| CW-503 상태 경로 원인 다시 돌려 비교 | 구현(근사 표시) · 결함 1개 고침 | unit | `p5-capture.test.ts` |
+| CW-504·505 Closure 계산·저장 | 504 PARTIAL · 505 구현 | unit | `closure.ts` |
+| CW-506 뜯기 한 줄 | PARTIAL(G2) | e2e + 화면 확인 | `object-ui.tsx` |
+| CW-507 보증 정직 표시(상태 있으면 근사) | 고침 | unit | `fidelity.ts` |
+| CW-508 역발명 후보(실제로 돌림, 구별 불가 표시) | PARTIAL(화면 없음) | unit | `inverse.ts` |
