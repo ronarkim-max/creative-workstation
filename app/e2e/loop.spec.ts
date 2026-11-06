@@ -816,6 +816,8 @@ test('Blender 실제 구조: 물체·부모·모디파이어 순서·드라이�
   await expect(undoBtn).toHaveAttribute('title', 'Blender Levels')
   await undoBtn.click()
   await expect.poll(sets).toEqual([{ path: '/Cube.001/Subdivision', par: 'levels', value: 3 }, { path: '/Cube.001/Subdivision', par: 'levels', value: 2 }])
+  // real-app 2026-11-07: 되돌린 뒤 안내가 "실행 취소로 되돌리기"라고 나왔다 → 되돌린 뒤에는 다시 실행으로
+  await expect(page.getByText('실행 취소: Levels · Blender가 적용했다고 답했어요 · 다시 실행으로 되돌리기')).toBeVisible()
 })
 
 test('결과 화면 → 실제 구조: TD 그림이 보일 때 "이 화면을 만드는 실제 구조 보기"로 TD 구조 탭이 바로 열린다', async ({ page }) => {

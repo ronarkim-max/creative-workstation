@@ -62,9 +62,9 @@ function frozenNote(r: ExternalResult, kind: 'plug' | 'branch' | undefined): str
     : ` · 식 ${names.length}개(${names.join(', ')})는 안전 목록 밖이라 실행하지 않고 그때 값으로 넣었어요 — 원래 식은 라이브러리 조각에 그대로`
 }
 /** 결과를 사람 말로(앞에 무엇을 했는지 붙여 쓴다) */
-export function describeResult(source: 'td' | 'blender', r: ExternalResult, done: string, kind?: 'plug' | 'branch'): string {
+export function describeResult(source: 'td' | 'blender', r: ExternalResult, done: string, kind?: 'plug' | 'branch', back = '실행 취소로 되돌리기'): string {
   const name = NAME[source]
-  if (r.status === 'applied') return `${done} · ${name}가 적용했다고 답했어요 · 실행 취소로 되돌리기${frozenNote(r, kind)}`
+  if (r.status === 'applied') return `${done} · ${name}가 적용했다고 답했어요 · ${back}${frozenNote(r, kind)}`
   if (r.status === 'rejected') return `${name}가 거절했어요: ${r.detail ?? ''}`
   if (r.status === 'unknown') return `결과 불명: ${r.detail ?? '답을 받지 못했어요'} · 성공으로 치지 않고 "확인 안 됨"으로 남겼어요(구조를 다시 받으면 정리)`
   return `${name}가 연결돼 있지 않아요`
@@ -135,7 +135,8 @@ export function makeUnifiedUndo(onError: (m: string) => void, onNote: (m: string
         const moved = forward ? externalHistory.redo() : externalHistory.undo(Date.now())
         if (moved && r.status === 'unknown' && forward) externalHistory.markUnconfirmed(moved)
         if (r.status === 'unknown') onError(`${what} · ${describeResult(c.source, r, '')}`)
-        else onNote(describeResult(c.source, r, what))
+        // 실행 취소한 뒤의 안내는 "다시 실행으로 되돌리기"(real-app 2026-11-07: 되돌린 뒤에도 "실행 취소로 되돌리기"라고 나왔다)
+        else onNote(describeResult(c.source, r, what, undefined, forward ? '실행 취소로 되돌리기' : '다시 실행으로 되돌리기'))
       } else onError(`${what} 못 했어요 · ${describeResult(c.source, r, '')} · 기록은 그대로예요`)
     } finally { setBusy(false) }
   }
