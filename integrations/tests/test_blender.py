@@ -58,6 +58,20 @@ class ValueEdit(Base):
         self.assertIs(self.apply(path='/Cube.001/Subdivision', par='levels', value=2.5), False, '정수 속성에 소수 거절')
         self.assertEqual(self.scene.sub.levels, 3)
 
+    def test_transform_axes_are_plain_numbers_and_editable_with_expect(self):
+        """BLENDER-EDIT-TRANSFORM(사용자 2026-11-06 "큐브랑 라이트랑 카메라랑 내가 조정할 수 있는 게 전혀 없어")."""
+        pars = {p['name']: p for p in self.snap['/Cube.001']['pars']}
+        self.assertEqual([pars[n]['value'] for n in ('location_x', 'location_y', 'location_z')], [1.0, 2.0, 3.0])
+        self.assertEqual(pars['rotation_euler_z']['label'], 'Rotation (rad) Z')
+        self.assertEqual(pars['scale_x']['mode'], 'constant')
+        self.assertNotIn('location', pars, '벡터 글자 한 줄 대신 축마다 숫자')
+        self.assertIs(self.apply(path='/Cube.001', par='location_y', value=5.5, expect=2.0), True)
+        self.assertEqual(tuple(self.scene.cube.location), (1.0, 5.5, 3.0))
+        with self.assertRaises(self.bb.ChangedMeanwhile):
+            self.apply(path='/Cube.001', par='location_y', value=0.0, expect=2.0)
+        self.assertIs(self.apply(path='/Cube.001', par='location_y', value=2.0, expect=5.5), True, '실행 취소')
+        self.assertIs(self.apply(path='/Cube.001', par='scale_x', value=True), False, '켜고 끄기 값은 거절')
+
     def test_refusals(self):
         self.assertIs(self.apply(path='/Cube.001/Wave_1', par='height', value=0.2), False, '드라이버가 정하는 값은 안 고친다')
         self.assertIs(self.apply(path='/Cube.001/Subdivision', par='show_viewport', value=1), False, '켜고 끄기에 숫자 거절')

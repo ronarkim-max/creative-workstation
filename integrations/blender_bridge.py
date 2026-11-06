@@ -239,7 +239,13 @@ def blender_snapshot(scene, index=None):
             if data_path in driven:
                 return {'name': name, 'label': label, 'value': _par_value(value), 'mode': 'expression', 'expr': driven[data_path]}
             return {'name': name, 'label': label, 'value': _par_value(value), 'mode': 'constant'}
-        pars = [entry(n, n.replace('_', ' ').capitalize(), getattr(obj, n), n) for n in ('location', 'rotation_euler', 'scale')]
+        # BLENDER-EDIT-TRANSFORM (user 2026-11-06: "큐브랑 라이트랑 카메라랑 내가 조정할 수 있는 게 전혀 없어"): one plain number
+        # per axis, so the app can edit them like any value. A driver on the vector makes all three axes expressions.
+        pars = []
+        for prop, label in TRANSFORM:
+            vector = getattr(obj, prop)
+            for axis, letter in enumerate(AXES):
+                pars.append(entry('%s_%s' % (prop, letter), '%s %s' % (label, letter.upper()), float(vector[axis]), prop))
         for key in list(obj.keys())[:16]:
             if not key.startswith('_') and re.fullmatch(r'\w{1,64}', key) and isinstance(obj[key], (int, float, str, bool)):
                 pars.append(entry(key, key, obj[key], '["%s"]' % key))
@@ -281,6 +287,11 @@ def blender_snapshot(scene, index=None):
     return {'v': 1, 'root': root, 'ops': ops}
 
 
+TRANSFORM = (('location', 'Location'), ('rotation_euler', 'Rotation (rad)'), ('scale', 'Scale'))
+AXES = ('x', 'y', 'z')
+TRANSFORM_PAR = re.compile(r'(location|rotation_euler|scale)_([xyz])')
+
+
 class ChangedMeanwhile(Exception):
     """Q-01 precondition: the value is not the one the app last saw (someone changed it in Blender meanwhile)."""
 
@@ -311,6 +322,17 @@ def apply_blender_set(change, index):
         return False
     animation = getattr(obj, 'animation_data', None)
     driven = {fc.data_path for fc in (animation.drivers if animation is not None else [])}
+    axis = TRANSFORM_PAR.fullmatch(name)
+    if where[0] == 'obj' and axis is not None:
+        prop, i = axis.group(1), AXES.index(axis.group(2))
+        if prop in driven or isinstance(value, bool):
+            return False
+        vector = list(getattr(obj, prop))
+        if has_expect and not _same(vector[i], expect):
+            raise ChangedMeanwhile(vector[i])
+        vector[i] = float(value)
+        setattr(obj, prop, vector)
+        return abs(float(getattr(obj, prop)[i]) - float(value)) <= 1e-6 * max(1.0, abs(float(value)))
     if where[0] == 'obj':
         if name.startswith('_') or name not in obj.keys() or '["%s"]' % name in driven:
             return False
@@ -496,7 +518,15 @@ def apply_blender_branch(item):
                     continue  # driven values stay driven (the copy keeps its drivers)
                 name, value = p.get('name'), p.get('value')
                 try:
-                    if name in ('location', 'rotation_euler', 'scale'):
+                    axis = TRANSFORM_PAR.fullmatch(name) if isinstance(name, str) else None
+                    if axis is not None:
+                        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                            skipped += 1
+                        else:
+                            vector = list(getattr(copy, axis.group(1)))
+                            vector[AXES.index(axis.group(2))] = float(value)
+                            setattr(copy, axis.group(1), vector)
+                    elif name in ('location', 'rotation_euler', 'scale'):  # moments recorded before 2026-11-07
                         vector = _vector(value)
                         if vector is None:
                             skipped += 1
