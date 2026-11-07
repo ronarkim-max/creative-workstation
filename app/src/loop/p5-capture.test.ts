@@ -142,3 +142,23 @@ describe('CW-507 다시 돌리기 보증', () => {
     expect(captureFidelity({ ...rec, projectJson: serializeProject(createSeedProject()) }).level).toBe('deterministic-mock')
   })
 })
+
+describe('CW-309 자원 수명', () => {
+  it('50번 수정·실행 취소(입자 결과에서 빼기/넣기·seed 바꾸기)를 섞어도 살아 있는 시뮬레이션 = 결과에 이어진 수, 만든 수 − 지운 수 = 살아 있는 수', async () => {
+    const { createDocumentStore } = await import('../model/history.ts')
+    const store = createDocumentStore(simExampleProject()), live = new SimLive()
+    let r = 3
+    for (let i = 0; i < 50; i++) {
+      r = (r * 48271) % 2147483647
+      const k = r % 3
+      if (k === 0) store.dispatch({ id: `d${i}`, label: 'x', origin: 'user', ops: [{ type: 'param.set', args: { nodeId: SIM, paramId: 'seed', base: r % 999 } }] })
+      else if (k === 1 && store.getSnapshot().document.composition.edges['edge-sim-result']) store.dispatch({ id: `c${i}`, label: 'x', origin: 'user', ops: [{ type: 'edge.disconnect', args: { edgeId: 'edge-sim-result' } }] })
+      else store.undo()
+      live.sync(store.getSnapshot().document)
+      const want = store.getSnapshot().document.composition.edges['edge-sim-result'] ? 1 : 0
+      expect(live.entries.size).toBe(want)
+      expect(live.counters.created - live.counters.released).toBe(want)
+    }
+    expect(live.counters.created).toBeGreaterThan(5)
+  })
+})

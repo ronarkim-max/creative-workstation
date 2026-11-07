@@ -31,14 +31,16 @@ export class SimLive {
   static readonly MAX_EVENTS = 500
 
   /** 결과 바퀴: 그 작품의 결과 시뮬레이션을 맞춰 둔다(없으면 만들고, 열쇠가 바뀌면 새로, 빠진 것은 지움). */
+  /** CW-309 자원 계수기: 만든·지운 시뮬레이션 수(새는지 시험용) */
+  readonly counters = { created: 0, released: 0 }
   sync(p: Project): NodeId[] {
     const ids = resultSimIds(p)
     for (const id of ids) {
       const st = simSettings(p.composition.nodes[id]!), key = `${st.count}|${st.seed}`
       const e = this.entries.get(id)
-      if (!e || e.key !== key) this.entries.set(id, { sim: new ParticleSim(st.count, st.seed), key })
+      if (!e || e.key !== key) { if (e) this.counters.released++; this.entries.set(id, { sim: new ParticleSim(st.count, st.seed), key }); this.counters.created++ }
     }
-    for (const id of [...this.entries.keys()]) if (!ids.includes(id)) this.entries.delete(id)
+    for (const id of [...this.entries.keys()]) if (!ids.includes(id)) { this.entries.delete(id); this.counters.released++ }
     return ids
   }
 

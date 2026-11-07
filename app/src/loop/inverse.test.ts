@@ -30,3 +30,23 @@ describe('CW-508', () => {
     expect(features([], dt).mean).toBe(0)
   })
 })
+
+describe('CW-508 후보 → 실제 노드', async () => {
+  const { candidateOps } = await import('./invent.ts')
+  const { executeTransaction } = await import('../model/commands.ts')
+  const { simExampleProject } = await import('./particles.ts')
+  const { controlAt } = await import('./control-graph.ts')
+  it('겹친 사인 후보를 넣으면 Sensor(seed·rate)+식이 생기고, 식 출력이 후보 곡선과 같다(바람 seed 7 관찰)', () => {
+    const obs = Array.from({ length: 300 }, (_, i) => 2 * windAt(i * dt, 7, 0.5) + 0.1)
+    const c = inverseCandidates(obs, dt).candidates.find((x) => x.principle === 'layered-sines')!
+    let n = 0
+    const ops = candidateOps(simExampleProject(), c, () => `id${++n}`)!
+    const r = executeTransaction({ document: simExampleProject(), revision: 0 }, { id: 'x', label: 'x', origin: 'user', ops })
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    const doc = r.state.document
+    // 식 노드의 출력 = 어딘가에 이어지면 읽힘 — 여기선 식 노드 입력 쪽을 직접 계산해 비교
+    for (const i of [10, 100, 250]) expect(controlAt(doc, 'id2', 'in', i * dt) * c.params.gain! + c.params.offset!).toBeCloseTo(c.series[i]!, 6)
+    expect(candidateOps(simExampleProject(), inverseCandidates(obs, dt).candidates[0]!)).toBeNull() // 기준선(그대로 재생)은 원리가 아님
+  })
+})

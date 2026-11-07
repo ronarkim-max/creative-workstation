@@ -221,3 +221,12 @@ body, .workstation { background: var(--bg); color: var(--text); }
 .mapping-members input { width: 52px; font-family: var(--mono); font-size: 11px; padding: 1px 4px; min-height: 0; }
 .td-routes .mapping-members li { border: 0; border-image: none; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .mapping-smooth { white-space: nowrap; }
+
+/* CW-508 다른 원리 후보 · LIB-STORE 저장 위치 */
+.library-where { display: block; padding: 0 12px 6px; }
+.library-invent { border-top: 1px solid var(--line, #2a2d36); padding: 10px 12px; display: grid; gap: 8px; }
+.library-invent header { display: flex; justify-content: space-between; gap: 8px; align-items: start; }
+.library-invent ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.library-invent li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.library-invent li button { margin-left: auto; }
+.library-invent p, .library-invent small { margin: 0; }
