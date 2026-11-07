@@ -361,6 +361,8 @@ test('PD-09 작품 1 → 법칙이 다른 후보(소리·3D·관계) → 버전 
   await expect(box.locator('thead th', { hasText: '관계: 입자 이웃 → 발진기 결합 구조' })).toContainText('연결 1')
   await expect(box.locator('tbody tr', { hasText: '3D 표면 출렁임' }).locator('td[data-differs]').first()).toBeVisible()
   await expect(box.getByText('1위')).toHaveCount(0) // 순위·점수 없음
+  await box.getByRole('button', { name: /소리 듣기: 법칙 · 놀람/ }).click()
+  await expect(box.getByRole('status')).toContainText('재생 중(6초', { timeout: 30000 })
   await page.screenshot({ path: 'test-results/pd09-compare.png', fullPage: false })
   await box.getByRole('button', { name: /이 버전에서 고른 것만 원래로: 값 · 3D: 문턱|이 버전에서 고른 것만 원래로: 법칙 · 3D: 문턱/ }).click()
   const panel = page.getByRole('dialog', { name: '원래 작품으로 합치기' })
