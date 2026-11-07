@@ -146,3 +146,12 @@
 
 ### 9.5 사용자 승인 대기 목록(한 번에 묻기)
 Tripo 과금·키(BLOCKED-COST) · 앱 내장 AI의 MCP 도구 권한 · 각 MCP 설치(Blender·Ableton 후보 2개·Max·TD) · 임의 코드 실행 도구 허용 범위 · vork 설치/빌드·GPU 시험.
+
+### 9.6 사용자 답 (2026-11-08 08:50 KST — 위 9.5 승인 대기에 대한 답, 원문 선택지 그대로)
+| 질문 | 사용자 선택 |
+|---|---|
+| Tripo 과금 | **계속 막아 두기** — BLOCKED-COST 유지(무료 경로: 자체 3D·Blender) |
+| 앱 내장 AI의 MCP 도구 권한 | **제안만 유지** — AI는 구조 제안 → 앱이 돌려 봄 → 사람이 적용. 앱 안 AI가 MCP로 바깥 프로그램을 직접 바꾸지 않음 |
+| MCP 설치 | **Blender 공식 Lab MCP · Ableton MCP 후보 2개 비교(Producer Pal · windmonarch) · Max·TouchDesigner MCP 모두 허락** — 시험 파일·시험 Live 세트·복사본 장면에서 먼저, 임의 코드 실행 도구는 9.2-3대로 읽기·검사부터 |
+| vork 설치·빌드 | **지금 설치 허용** — 별도 폴더, GPU 시험까지 |
+- 같은 날 사용자 지시: PC 앱 조작은 Vercel Labs agent-desktop 우선(CLAUDE.md · 스킬 agent-desktop-first). agent-desktop MCP가 사용자 PC Claude 앱에 연결됨(1.2.0, 08:48 확인).
