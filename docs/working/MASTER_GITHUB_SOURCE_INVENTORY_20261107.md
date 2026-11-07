@@ -425,3 +425,43 @@ DOMINO-001~010 FULL_DESIGN은 각각 DOMINO_ 번호/이름 문서. 별도 summar
 FULL_READ=해당 ref/SHA에서 관련 전문 정독, REUSED_SAME_SHA=동일 내용 재활용, INDEXED_ONLY=목록만 검색, UNAVAILABLE=읽기 불가, SUPERSEDED=이후 사용자 정정으로 수정, REJECTED=과거 기각안, PROPOSED=미승인 제안, APPROVED=확정, CODE=코드만 존재, VERIFIED=실제 결과 검증. SOURCE_INDEXED를 REQUIREMENTS_ALL_MAPPED나 IMPLEMENTED로 부르지 않는다.
 
 실제 작업은 매 PD/CW에서 이 인벤토리와 MASTER_SOURCE_CROSSWALK_20261107.md를 먼저 조회하고 관련된 Issue 본문/댓글·Draft PR FULL_DESIGN·Archive 관련 섹션·현재 코드까지 열어야 한다. 새 자료가 발견되거나 담당 작업이 없으면 REQUIREMENT-GAP으로 추가하고 본체 개발을 계속한다. 절대 사용자가 기각한 설계나 과거 초기 가정을 최신 승인으로 자동 격상하지 않는다.
+
+## 10. Main에 없고 최신 실행·제품 브랜치에서만 발견된 25개 원문 — 반드시 병행 조사
+
+> **추가 대조 근거:** `cw/p3-p7` @ `23d7a6929037` 및 main 경로 집합 비교. 25개가 별도 브랜치에 있고 main만 읽으면 전부 누락된다. 그중 사용자 결정/창작 UI 계약, 실제 코드 제한과 사용자의 최신 변경이 있다. 아래의 '담당'은 개발 착수 진입점이며 실제로 읽을 때 source_register에 FULL_READ/REUSED_SAME_SHA/INDEXED_ONLY을 구분한다.
+
+| 브랜치 전용 문서의 정확한 경로 | 포함된 내용·담당 PD/CW |
+|---|---|
+| [`docs/working/BENCHMARK_WORKS_CW007.md`](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BENCHMARK_WORKS_CW007.md) | PD-00/06 · CW-007/306/607: 실제 기준 작품의 MOCK vs REAL |
+| [`docs/working/BORROWING_LEDGER.md`](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BORROWING_LEDGER.md) | PD-08/11/14 · CW-307/705/903/905/1003: EDGE-VCV 및 기술 차용·라이선스 |
+| [`docs/working/BUGFIX_PLAN_20261106.md`](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BUGFIX_PLAN_20261106.md) | PD-13/14 · CW-103~109/1002: 사용자 Windows 실앱 버그·정정 |
+| [`docs/working/CONCEPT_MAP.md`](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/CONCEPT_MAP.md) | PD-01/12 · CW-200/301/306/308: 개념의 단일 책임·그래프 중복 제거 |
+| [`docs/working/DESIGN_SYSTEM_V1.md`](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DESIGN_SYSTEM_V1.md) | PD-11 · CW-900~906: 사용자 E1 미학 정정 vs Claude E2/E3 제안 |
+| [`docs/working/DEV_CHECKS.md`](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DEV_CHECKS.md) | PD-14 · CW-004/005/009/1005: 검사/성능·승인 트리거 |
+| [`docs/working/EVIDENCE_PACKET.md`](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/EVIDENCE_PACKET.md) | PD-14 · CW-009/1004: Claude→GPT 증거 인계 |
+| [`docs/working/history/CURRENT_STATE_2026-10-31_to_2026-11-04.md`](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/history/CURRENT_STATE_2026-10-31_to_2026-11-04.md) | 전체 · 과거 Current State 아카이브(최신 상태 아님) |
+| [`docs/working/history/TASKS_2026-10-31_to_2026-11-05.md`](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/history/TASKS_2026-10-31_to_2026-11-05.md) | 전체 · 과거 Task 아카이브(최신 상태 아님) |
+| [`docs/working/LIBRARY_STORE_CW204.md`](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/LIBRARY_STORE_CW204.md) | PD-05/14 · CW-204/205/107: 원본 저장/이식 |
+| [`docs/working/LIMITS.md`](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/LIMITS.md) | PD-07/12/14 · CW-208/309/408/800/1002: 임시 기술 상한·오류·확장 |
+| [`docs/working/MORNING_20261104.md`](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/MORNING_20261104.md) | PD-13 · CW-102~106/110: 외부 실제 결과 전환 당시 이력 |
+| [`docs/working/OPEN_ISSUES.md`](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/OPEN_ISSUES.md) | 전체 PD · 모든 CW 관련 승인/미해결 |
+| [`docs/working/P3_UCR_SLICE_CW300.md`](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P3_UCR_SLICE_CW300.md) | PD-01/12 · CW-300~309: 실제 실행 제한 |
+| [`docs/working/P4_TIME_LATENCY_CW400.md`](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P4_TIME_LATENCY_CW400.md) | PD-12 · CW-400~408: Fast/Shadow/시간·실측 제한 |
+| [`docs/working/P5_CAPTURE_CLOSURE_CW500.md`](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P5_CAPTURE_CLOSURE_CW500.md) | PD-03~05 · CW-500~508: 포착/추출 진행·제약 |
+| [`docs/working/P6_BRANCH_SKILL_CW600.md`](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P6_BRANCH_SKILL_CW600.md) | PD-05/09/10 · CW-600~607: 분기/스킬 제한 |
+| [`docs/working/P7_AI_MAKING_CW700.md`](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P7_AI_MAKING_CW700.md) | PD-02/07 · CW-700~707: 실제 AI 미연결 제한 |
+| [`docs/working/P8_OPEN_RULES_CW800.md`](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P8_OPEN_RULES_CW800.md) | PD-07/08 · CW-800~806: 열린 생성법 검증 |
+| [`docs/working/README.md`](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/README.md) | 전체 · 문서 정본/우선권 계약 |
+| [`docs/working/REAL_APP_CHECKLIST.md`](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/REAL_APP_CHECKLIST.md) | PD-13/14 · CW-101~110/1002: 실제 Windows/TD/Blender/Max 증거 |
+| [`docs/working/STATUS_REGISTRY.md`](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/STATUS_REGISTRY.md) | 전체 · 현재 구현 등급과 결정 이력 |
+| [`docs/working/TRUST_BOUNDARY_CW207.md`](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/TRUST_BOUNDARY_CW207.md) | PD-13/14 · CW-207/1003: 외부 코드·네트워크 신뢰 |
+| [`docs/working/UCR_DESIGN_01.md`](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/UCR_DESIGN_01.md) | PD-01/12 · CW-200/300~309: v3 작품 graph 계약 |
+| [`docs/working/VISUAL01_A_DESIGN.md`](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/VISUAL01_A_DESIGN.md) | PD-03/13 · CW-104/110/500~507: 외부 실제 구조 기반 선택 |
+
+**새로 발견한 최신 사용자 요구 (이전 큰 분류에 묻히면 누락될 위험):**
+
+- **EDGE-VCV**: `BORROWING_LEDGER.md` §4b. 2026-11-07 사용자는 기존 연결선 끝을 잡아 입력 포트를 다시 꽂거나 빈 곳에 놓으면 제거하는 VCV Rack식 동작을 요청했다. 제안/이미 구현/미구현 (Ctrl-drag 복제·hover 강조·색깔) 상태를 구분하고 직접 편집·단일 Undo 계약을 보존한다.
+- **E1 실사용 디자인 취향**: `DESIGN_SYSTEM_V1.md` §E1. Result는 어두운 스튜디오 장비+미니멀 중심, 깊은 편집은 실험실/해커, 매체별 의미 있는 색, Result 작품 위주, Structure 깊이 접근, 적절한 조작기 안의 실제 파형/상태. E2/E3 팔레트 값과 서체 숫자는 Claude 첫 제안이지 최종 사용자 승인 아님.
+- **모든 리미트는 창작 자유의 영구적 상한이 아님**: `LIMITS.md` §원칙. API나 장치·안전 경계 때문에 생긴 임시 한도, 초과 시 정직한 경고/편집성·원본 보존/나중의 확장 재검토.
+- **배포 고지의 실물 패키징**: `BORROWING_LEDGER.md` §1·3·4. LGPL/GPL/MIT 등 실제 종속 패키지 고지/Blender 브리지 법적 범위를 최종 릴리스에서 확인, 미확인 부분 완료 주장 금지.
+
