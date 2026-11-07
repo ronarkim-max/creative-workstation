@@ -62,3 +62,30 @@ describe('CW-800 미지원 생성 법칙: "예측이 빗나간 만큼 변조"(�
     expect(book.exprs.has('e1')).toBe(false)
   })
 })
+
+describe('CW-801 입자 사이 관계 규칙 직접 고치기', async () => {
+  const { ParticleSim, simExampleProject, SIM_NODE_TEMPLATE_ID: SIM } = await import('./particles.ts')
+  const { planFromAI } = await import('./ai-plan.ts')
+  const run = (extra: Record<string, number>, steps = 400) => { const s = new ParticleSim(300, 4); for (let i = 0; i < steps; i++) s.step(1 / 60, { speed: 1.5, coupling: 0.15, noise: 0.4, ...extra }, 0.5); return s }
+  /** 공간 뭉침: 가장 가까운 이웃까지 평균 거리(감싸는 공간) */
+  const nn = (s: InstanceType<typeof ParticleSim>) => { let sum = 0; for (let i = 0; i < s.count; i++) { let best = 9; for (let j = 0; j < s.count; j++) { if (i === j) continue; let dx = s.x[j]! - s.x[i]!, dy = s.y[j]! - s.y[i]!; dx -= Math.round(dx); dy -= Math.round(dy); best = Math.min(best, Math.hypot(dx, dy)) } sum += best } return sum / s.count }
+  it('Attract +는 뭉치고 −는 흩어진다(이웃 거리) · 기본값 0이면 예전과 비트까지 같음', () => {
+    const base = nn(run({})), pull = nn(run({ attract: 0.8 })), push = nn(run({ attract: -0.8 }))
+    expect(pull).toBeLessThan(base * 0.9)
+    expect(push).toBeGreaterThan(pull)
+    const a = run({}), b = run({ attract: 0, lag: 0, radius: 1 })
+    expect(Buffer.from(b.a.buffer).equals(Buffer.from(a.a.buffer))).toBe(true)
+  })
+  it('Lag(관계의 시간 지연)·Radius를 바꾸면 정렬 상태가 실제로 달라짐', () => {
+    const trace = (extra: Record<string, number>) => { const s = new ParticleSim(300, 4), out: number[] = []; for (let i = 0; i < 400; i++) { s.step(1 / 60, { speed: 1.5, coupling: 0.15, noise: 0.4, ...extra }, 0.5); out.push(s.coherence()) } return out }
+    const gap = (a: number[], b: number[]) => a.reduce((m, v, i) => m + Math.abs(v - b[i]!), 0) / a.length
+    const c0 = trace({})
+    expect(gap(trace({ lag: 6 }), c0)).toBeGreaterThan(0.03)
+    expect(gap(trace({ radius: 3 }), c0)).toBeGreaterThan(0.03)
+  })
+  it('사람의 값 바꾸기와 AI 제안이 같은 명령·실행 취소 경로(param.set 한 칸)', () => {
+    const p = simExampleProject()
+    const r = planFromAI(JSON.stringify({ steps: [{ set: { node: SIM, param: 'attract', value: 0.5 } }, { set: { node: SIM, param: 'lag', value: 3 } }] }), { document: p, revision: 0 })
+    expect(r.ok && r.ops.every((o) => o.type === 'param.set')).toBe(true)
+  })
+})

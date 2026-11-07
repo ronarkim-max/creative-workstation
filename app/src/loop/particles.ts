@@ -32,16 +32,18 @@ export function simNode(id: string = SIM_NODE_TEMPLATE_ID): GraphNode {
       { id: 'coherence', label: 'Coherence', direction: 'out', domain: 'control', unit: 'ratio', tags: ['입자 정렬도'] },
     ],
     // 기본 결합 0.1·잡음 0.5 = 질서가 생겼다 무너지기를 되풀이하는 경계 근처(실측: 정렬도 0.24~0.44를 오감). 결합을 올리면 모이고, 잡음을 올리면 흩어짐.
-    params: [p('count', 'Count', 300, 10, 2000), p('speed', 'Speed', 1, 0, 5), p('coupling', 'Coupling', 0.1, 0, 1), p('noise', 'Noise', 0.5, 0, 1), p('seed', 'Seed', 11, 0, 999)],
+    // CW-801 관계 규칙(이웃끼리 어떻게 영향을 주나): Attract(+모임/−흩어짐) · Lag(이웃의 몇 단계 전 방향에 반응 — 관계의 시간 지연) · Radius(이웃 거리, 칸)
+    params: [p('count', 'Count', 300, 10, 2000), p('speed', 'Speed', 1, 0, 5), p('coupling', 'Coupling', 0.1, 0, 1), p('noise', 'Noise', 0.5, 0, 1), p('seed', 'Seed', 11, 0, 999), p('attract', 'Attract', 0, -1, 1), p('lag', 'Lag', 0, 0, 8), p('radius', 'Radius', 1, 1, 3)],
     feedthrough: [], // 상태를 거친다 — 같은 순간 즉시 통과 없음(되먹임 고리를 만들어도 숨은 0-지연이 아님)
   }
 }
 
-export interface SimSettings { count: number; speed: number; coupling: number; noise: number; seed: number }
+export interface SimSettings { count: number; speed: number; coupling: number; noise: number; seed: number; attract: number; lag: number; radius: number }
 const param = (n: GraphNode, id: string, fallback: number) => { const v = n.params.find((x) => x.id === id)?.base; return typeof v === 'number' && Number.isFinite(v) ? v : fallback }
 export const simSettings = (n: GraphNode): SimSettings => ({
   count: Math.round(Math.min(2000, Math.max(10, param(n, 'count', 300)))), speed: Math.min(5, Math.max(0, param(n, 'speed', 1))),
   coupling: Math.min(1, Math.max(0, param(n, 'coupling', 0.5))), noise: Math.min(1, Math.max(0, param(n, 'noise', 0.3))), seed: Math.round(param(n, 'seed', 11)),
+  attract: Math.min(1, Math.max(-1, param(n, 'attract', 0))), lag: Math.round(Math.min(8, Math.max(0, param(n, 'lag', 0)))), radius: Math.round(Math.min(3, Math.max(1, param(n, 'radius', 1)))),
 })
 
 const GRID = 12 // 이웃 찾기 칸(한 변). 반경 = 1/GRID
@@ -67,7 +69,9 @@ export class ParticleSim {
   }
 
   /** 한 단계. force = 그래프의 force 입력(바람 등, 0 이상 권장). 비정상 값은 0으로(조용히 퍼지지 않게). */
-  step(dt: number, s: Pick<SimSettings, 'speed' | 'coupling' | 'noise'>, force: number): void {
+  /** CW-801 lag: 이웃의 몇 단계 전 방향에 반응하나(관계의 시간 지연). 지난 방향 고리 */
+  private past: Float32Array[] = []
+  step(dt: number, s: Pick<SimSettings, 'speed' | 'coupling' | 'noise'> & Partial<Pick<SimSettings, 'attract' | 'lag' | 'radius'>>, force: number): void {
     if (!(dt > 0) || !Number.isFinite(dt)) return
     const f = Number.isFinite(force) ? Math.max(0, Math.min(4, force)) : 0
     const n = this.count, { x, y, a } = this
@@ -76,17 +80,26 @@ export class ParticleSim {
     for (let i = 0; i < n; i++) buckets[(Math.floor(x[i]! * GRID) % GRID) * GRID + (Math.floor(y[i]! * GRID) % GRID)]!.push(i)
     const next = new Float32Array(n)
     // CW-408(실측 병목: 2000개에서 바퀴당 6~8ms): 이웃마다 cos/sin을 다시 계산하던 것을 입자마다 한 번으로. 같은 입력·같은 함수라 결과는 비트까지 같다(시험).
+    // CW-801 관계 규칙: lag(이웃의 lag단계 전 방향에 맞춤) · radius(이웃 칸 반경) · attract(+ 이웃 무게중심 쪽으로, − 멀어짐). 기본(0·0·1)이면 예전 계산 그대로(비트 동일 시험)
+    const lag = Math.max(0, Math.min(8, Math.round(s.lag ?? 0))), R = Math.max(1, Math.min(3, Math.round(s.radius ?? 1))), attract = s.attract ?? 0
+    if (lag > 0) { this.past.push(Float32Array.from(a)); while (this.past.length > lag + 1) this.past.shift() } else if (this.past.length) this.past = []
+    const seen = lag > 0 ? this.past[0]! : a
     const cs = new Float64Array(n), sn = new Float64Array(n)
-    for (let i = 0; i < n; i++) { cs[i] = Math.cos(a[i]!); sn[i] = Math.sin(a[i]!) }
+    for (let i = 0; i < n; i++) { cs[i] = Math.cos(seen[i]!); sn[i] = Math.sin(seen[i]!) }
     for (let i = 0; i < n; i++) {
       const cx = Math.floor(x[i]! * GRID) % GRID, cy = Math.floor(y[i]! * GRID) % GRID
-      let sx = 0, sy = 0
-      for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
-        for (const j of buckets[((cx + ox + GRID) % GRID) * GRID + ((cy + oy + GRID) % GRID)]!) { sx += cs[j]!; sy += sn[j]! }
+      let sx = 0, sy = 0, px = 0, py = 0, m = 0
+      for (let ox = -R; ox <= R; ox++) for (let oy = -R; oy <= R; oy++) {
+        for (const j of buckets[((cx + ox + GRID * 4) % GRID) * GRID + ((cy + oy + GRID * 4) % GRID)]!) {
+          sx += cs[j]!; sy += sn[j]!
+          if (attract !== 0 && j !== i) { let dx = x[j]! - x[i]!, dy = y[j]! - y[i]!; dx -= Math.round(dx); dy -= Math.round(dy); px += dx; py += dy; m++ }
+        }
       }
       const mean = Math.atan2(sy, sx)
       let d = mean - a[i]!; d = Math.atan2(Math.sin(d), Math.cos(d))
-      next[i] = a[i]! + s.coupling * d + s.noise * (this.rand() - 0.5) * Math.PI
+      let turn = s.coupling * d
+      if (attract !== 0 && m > 0) { let dc = Math.atan2(py, px) - a[i]!; dc = Math.atan2(Math.sin(dc), Math.cos(dc)); turn += attract * dc }
+      next[i] = a[i]! + turn + s.noise * (this.rand() - 0.5) * Math.PI
     }
     const v = s.speed * (0.15 + 0.6 * f) * 0.12 // 화면 너비/초 — 모든 입자가 같은 빠르기(방향만 다름)
     this.lastSpeed = v
