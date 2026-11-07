@@ -18,6 +18,15 @@
 
 **작업명:** 실제 코드 기준선과 첫 작품 시나리오 확정
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [BENCHMARK_WORKS_CW007.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BENCHMARK_WORKS_CW007.md) — 실제 기준 작품·Mock 신호와 real output 구별 (BRANCH-ONLY-25-MAP-V1)
+- [OPEN_ISSUES.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/OPEN_ISSUES.md) — 현재 미해결 사용자 선택/장치·보안 제약 (BRANCH-ONLY-25-MAP-V1)
+- [README.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/README.md) — 문서 정본/원문·요약 우선순위와 읽는 과정 (BRANCH-ONLY-25-MAP-V1)
+- [STATUS_REGISTRY.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/STATUS_REGISTRY.md) — 승인/구현/테스트/실앱 증거 등급 (BRANCH-ONLY-25-MAP-V1)
+- [history/CURRENT_STATE_2026-10-31_to_2026-11-04.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/history/CURRENT_STATE_2026-10-31_to_2026-11-04.md) — 과거 구현·시점 기록(최신 아님) (BRANCH-ONLY-25-MAP-V1)
+- [history/TASKS_2026-10-31_to_2026-11-05.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/history/TASKS_2026-10-31_to_2026-11-05.md) — 과거 작업 목록(현재 TODO 아님) (BRANCH-ONLY-25-MAP-V1)
+
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-017, GAP-031 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **확인할 구현·구상 세부:** 첫 작품 정의·현재 소리/화면/AI 진실 대조.
@@ -39,6 +48,13 @@
 ### PD-01
 
 **작업명:** Result에 하나의 실제 완성된 생성 작품 구현
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [CONCEPT_MAP.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/CONCEPT_MAP.md) — 단일 graph·runtime/신호/코드 책임 (BRANCH-ONLY-25-MAP-V1)
+- [DESIGN_SYSTEM_V1.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DESIGN_SYSTEM_V1.md) — §E1 USER_STATED 스타일/매체별 색/작품 중심·§E2·E3 Claude 임시 시안 (BRANCH-ONLY-25-MAP-V1)
+- [P3_UCR_SLICE_CW300.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P3_UCR_SLICE_CW300.md) — P3 실제 오디오/입자/그래프 현재 구현과 결손 (BRANCH-ONLY-25-MAP-V1)
+- [UCR_DESIGN_01.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/UCR_DESIGN_01.md) — v3 UCR 저장·외부 node·typed 실행·실제 인과 (BRANCH-ONLY-25-MAP-V1)
+
 
 **인터뷰 원문 단위:** UIR-001, UIR-002, UIR-003, UIR-004, UIR-056, UIR-057, UIR-058, UIR-059 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
@@ -63,6 +79,11 @@
 ### PD-02
 
 **작업명:** 실제 AI가 작품 생성·수정
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [OPEN_ISSUES.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/OPEN_ISSUES.md) — 현재 미해결 사용자 선택/장치·보안 제약 (BRANCH-ONLY-25-MAP-V1)
+- [P7_AI_MAKING_CW700.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P7_AI_MAKING_CW700.md) — 실제 AI 모델·새 알고리즘 제작 미완성 (BRANCH-ONLY-25-MAP-V1)
+
 
 **인터뷰 원문 단위:** UIR-027, UIR-028, UIR-029, UIR-030, UIR-052, UIR-053, UIR-054, UIR-055, UIR-065, UIR-066, UIR-067, UIR-068 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
@@ -90,6 +111,11 @@
 
 **작업명:** Result에서 구성요소·관계 직접 선택 및 제어
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P5_CAPTURE_CLOSURE_CW500.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P5_CAPTURE_CLOSURE_CW500.md) — 선택·원인·Closure 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+- [VISUAL01_A_DESIGN.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/VISUAL01_A_DESIGN.md) — TD/Blender 실제 구조를 Result 선택/해체/Mock 교체 (BRANCH-ONLY-25-MAP-V1)
+
+
 **인터뷰 원문 단위:** UIR-013, UIR-014, UIR-015, UIR-016, UIR-017, UIR-056, UIR-057, UIR-058, UIR-059 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-005, GAP-038 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
@@ -111,6 +137,11 @@
 ### PD-04
 
 **작업명:** 완성품의 실제 생성 부분 뜯기/해체
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P5_CAPTURE_CLOSURE_CW500.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P5_CAPTURE_CLOSURE_CW500.md) — 선택·원인·Closure 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+- [VISUAL01_A_DESIGN.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/VISUAL01_A_DESIGN.md) — TD/Blender 실제 구조를 Result 선택/해체/Mock 교체 (BRANCH-ONLY-25-MAP-V1)
+
 
 **인터뷰 원문 단위:** UIR-009, UIR-010, UIR-011, UIR-012, UIR-077, UIR-078, UIR-079, UIR-080 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
@@ -136,6 +167,12 @@
 
 **작업명:** 뜯은 조각을 다른 부분과 실제 재조립
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [LIBRARY_STORE_CW204.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/LIBRARY_STORE_CW204.md) — 사용자 승인 저장소의 실측/권한/복원 (BRANCH-ONLY-25-MAP-V1)
+- [P5_CAPTURE_CLOSURE_CW500.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P5_CAPTURE_CLOSURE_CW500.md) — 선택·원인·Closure 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+- [P6_BRANCH_SKILL_CW600.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P6_BRANCH_SKILL_CW600.md) — 분기/부분 채택/Skill 실제 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+
+
 **인터뷰 원문 단위:** UIR-005, UIR-006, UIR-007, UIR-008, UIR-018, UIR-019, UIR-020, UIR-021, UIR-043, UIR-044, UIR-045, UIR-046, UIR-047, UIR-077, UIR-078, UIR-079, UIR-080, UIR-084, UIR-085, UIR-086 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **확인할 구현·구상 세부:** 조각·관계·state 편집/재조립·매체간 이식.
@@ -157,6 +194,10 @@
 
 **작업명:** 실제 제품 핵심 한 바퀴 사용자 통합 시연
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [BENCHMARK_WORKS_CW007.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BENCHMARK_WORKS_CW007.md) — 실제 기준 작품·Mock 신호와 real output 구별 (BRANCH-ONLY-25-MAP-V1)
+
+
 **확인할 구현·구상 세부:** 한 작품에서 창작 전 과정 E2E.
 
 **반드시 읽을 원문/정정 (순서대로, 실제 문서 섹션):**
@@ -176,6 +217,12 @@
 ### PD-07
 
 **작업명:** 새 계산 원리·코드·도구를 AI가 실제 발명/실행
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [LIMITS.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/LIMITS.md) — 현재 한도는 임시 안전/성능 가정, 영구 예술적 제약 아님 (BRANCH-ONLY-25-MAP-V1)
+- [P7_AI_MAKING_CW700.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P7_AI_MAKING_CW700.md) — 실제 AI 모델·새 알고리즘 제작 미완성 (BRANCH-ONLY-25-MAP-V1)
+- [P8_OPEN_RULES_CW800.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P8_OPEN_RULES_CW800.md) — 열린 창작/새 생성 법칙 데모와 실제 한 작품 통합 결손 (BRANCH-ONLY-25-MAP-V1)
+
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-007, GAP-022, GAP-031, GAP-035, GAP-036, GAP-040 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -200,6 +247,11 @@
 
 **작업명:** 진짜 생성 관계의 매체 간 변환
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [BORROWING_LEDGER.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BORROWING_LEDGER.md) — §4b EDGE-VCV 케이블 UX; §1·3·4 기술 차용·배포 고지 (BRANCH-ONLY-25-MAP-V1)
+- [P8_OPEN_RULES_CW800.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P8_OPEN_RULES_CW800.md) — 열린 창작/새 생성 법칙 데모와 실제 한 작품 통합 결손 (BRANCH-ONLY-25-MAP-V1)
+
+
 **확인할 구현·구상 세부:** 값 복사 아닌 생성 원리 변환·다매체.
 
 **반드시 읽을 원문/정정 (순서대로, 실제 문서 섹션):**
@@ -218,6 +270,10 @@
 ### PD-09
 
 **작업명:** 급진 실험·분기·A/B·부분 채택
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P6_BRANCH_SKILL_CW600.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P6_BRANCH_SKILL_CW600.md) — 분기/부분 채택/Skill 실제 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+
 
 **인터뷰 원문 단위:** UIR-005, UIR-006, UIR-007, UIR-008, UIR-031, UIR-032, UIR-033, UIR-034, UIR-065, UIR-066, UIR-067, UIR-068, UIR-069, UIR-070, UIR-071, UIR-072, UIR-081, UIR-082, UIR-083, UIR-084, UIR-085, UIR-086 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
@@ -243,6 +299,10 @@
 
 **작업명:** 개인 창작 도구·Skill Studio·AI UI 생성
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P6_BRANCH_SKILL_CW600.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P6_BRANCH_SKILL_CW600.md) — 분기/부분 채택/Skill 실제 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+
+
 **인터뷰 원문 단위:** UIR-009, UIR-010, UIR-011, UIR-012, UIR-018, UIR-019, UIR-020, UIR-021, UIR-077, UIR-078, UIR-079, UIR-080 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-022, GAP-028, GAP-038 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
@@ -265,6 +325,11 @@
 ### PD-11
 
 **작업명:** 전면 시각 디자인과 실제 창작 UX
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [BORROWING_LEDGER.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BORROWING_LEDGER.md) — §4b EDGE-VCV 케이블 UX; §1·3·4 기술 차용·배포 고지 (BRANCH-ONLY-25-MAP-V1)
+- [DESIGN_SYSTEM_V1.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DESIGN_SYSTEM_V1.md) — §E1 USER_STATED 스타일/매체별 색/작품 중심·§E2·E3 Claude 임시 시안 (BRANCH-ONLY-25-MAP-V1)
+
 
 **인터뷰 원문 단위:** UIR-009, UIR-010, UIR-011, UIR-012, UIR-013, UIR-014, UIR-015, UIR-016, UIR-017, UIR-018, UIR-019, UIR-020, UIR-021, UIR-022, UIR-023, UIR-024, UIR-025, UIR-026, UIR-027, UIR-028, UIR-029, UIR-030, UIR-048, UIR-049, UIR-050, UIR-051, UIR-060, UIR-061, UIR-062, UIR-063, UIR-064, UIR-073, UIR-074, UIR-075, UIR-076, UIR-087, UIR-088, UIR-089, UIR-090 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
@@ -291,6 +356,15 @@
 ### PD-12
 
 **작업명:** UCR·실행기·실시간·센서/자연 데이터 확장
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [CONCEPT_MAP.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/CONCEPT_MAP.md) — 단일 graph·runtime/신호/코드 책임 (BRANCH-ONLY-25-MAP-V1)
+- [LIMITS.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/LIMITS.md) — 현재 한도는 임시 안전/성능 가정, 영구 예술적 제약 아님 (BRANCH-ONLY-25-MAP-V1)
+- [OPEN_ISSUES.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/OPEN_ISSUES.md) — 현재 미해결 사용자 선택/장치·보안 제약 (BRANCH-ONLY-25-MAP-V1)
+- [P3_UCR_SLICE_CW300.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P3_UCR_SLICE_CW300.md) — P3 실제 오디오/입자/그래프 현재 구현과 결손 (BRANCH-ONLY-25-MAP-V1)
+- [P4_TIME_LATENCY_CW400.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P4_TIME_LATENCY_CW400.md) — Fast/Shadow/시간·계측 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+- [UCR_DESIGN_01.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/UCR_DESIGN_01.md) — v3 UCR 저장·외부 node·typed 실행·실제 인과 (BRANCH-ONLY-25-MAP-V1)
+
 
 **인터뷰 원문 단위:** UIR-001, UIR-002, UIR-003, UIR-004, UIR-035, UIR-036, UIR-037, UIR-038, UIR-052, UIR-053, UIR-054, UIR-055, UIR-060, UIR-061, UIR-062, UIR-063, UIR-064, UIR-069, UIR-070, UIR-071, UIR-072, UIR-073, UIR-074, UIR-075, UIR-076 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
@@ -320,6 +394,15 @@
 
 **작업명:** 외부 전문 프로그램·호환성·AI 기술자
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [BUGFIX_PLAN_20261106.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BUGFIX_PLAN_20261106.md) — 실제 Windows 테스트·사용자 정정·미확인 버그 (BRANCH-ONLY-25-MAP-V1)
+- [MORNING_20261104.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/MORNING_20261104.md) — 당시 외부 TD/Blender/Max 단계의 구현/미검증 이력 (BRANCH-ONLY-25-MAP-V1)
+- [OPEN_ISSUES.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/OPEN_ISSUES.md) — 현재 미해결 사용자 선택/장치·보안 제약 (BRANCH-ONLY-25-MAP-V1)
+- [REAL_APP_CHECKLIST.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/REAL_APP_CHECKLIST.md) — 실제 Windows·TD·Blender·Max 검증 항목 (BRANCH-ONLY-25-MAP-V1)
+- [TRUST_BOUNDARY_CW207.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/TRUST_BOUNDARY_CW207.md) — 외부 데이터/브리지 비밀·권한 신뢰 경계 (BRANCH-ONLY-25-MAP-V1)
+- [VISUAL01_A_DESIGN.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/VISUAL01_A_DESIGN.md) — TD/Blender 실제 구조를 Result 선택/해체/Mock 교체 (BRANCH-ONLY-25-MAP-V1)
+
+
 **인터뷰 원문 단위:** UIR-022, UIR-023, UIR-024, UIR-025, UIR-026, UIR-031, UIR-032, UIR-033, UIR-034 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-002, GAP-003, GAP-005, GAP-006, GAP-011, GAP-012, GAP-013, GAP-027, GAP-040 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
@@ -345,6 +428,20 @@
 ### PD-14
 
 **작업명:** 제품화·저장·복구·성능·배포·비교
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [BORROWING_LEDGER.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BORROWING_LEDGER.md) — §4b EDGE-VCV 케이블 UX; §1·3·4 기술 차용·배포 고지 (BRANCH-ONLY-25-MAP-V1)
+- [BUGFIX_PLAN_20261106.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BUGFIX_PLAN_20261106.md) — 실제 Windows 테스트·사용자 정정·미확인 버그 (BRANCH-ONLY-25-MAP-V1)
+- [DEV_CHECKS.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DEV_CHECKS.md) — 회귀 보전·CI·실제 결과·빠른 검사 원칙 (BRANCH-ONLY-25-MAP-V1)
+- [EVIDENCE_PACKET.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/EVIDENCE_PACKET.md) — 실제 코드·테스트/Windows 등급 인계 포맷 (BRANCH-ONLY-25-MAP-V1)
+- [LIBRARY_STORE_CW204.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/LIBRARY_STORE_CW204.md) — 사용자 승인 저장소의 실측/권한/복원 (BRANCH-ONLY-25-MAP-V1)
+- [LIMITS.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/LIMITS.md) — 현재 한도는 임시 안전/성능 가정, 영구 예술적 제약 아님 (BRANCH-ONLY-25-MAP-V1)
+- [OPEN_ISSUES.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/OPEN_ISSUES.md) — 현재 미해결 사용자 선택/장치·보안 제약 (BRANCH-ONLY-25-MAP-V1)
+- [README.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/README.md) — 문서 정본/원문·요약 우선순위와 읽는 과정 (BRANCH-ONLY-25-MAP-V1)
+- [REAL_APP_CHECKLIST.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/REAL_APP_CHECKLIST.md) — 실제 Windows·TD·Blender·Max 검증 항목 (BRANCH-ONLY-25-MAP-V1)
+- [STATUS_REGISTRY.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/STATUS_REGISTRY.md) — 승인/구현/테스트/실앱 증거 등급 (BRANCH-ONLY-25-MAP-V1)
+- [TRUST_BOUNDARY_CW207.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/TRUST_BOUNDARY_CW207.md) — 외부 데이터/브리지 비밀·권한 신뢰 경계 (BRANCH-ONLY-25-MAP-V1)
+
 
 **인터뷰 원문 단위:** UIR-001, UIR-002, UIR-003, UIR-004, UIR-031, UIR-032, UIR-033, UIR-034, UIR-043, UIR-044, UIR-045, UIR-046, UIR-047, UIR-048, UIR-049, UIR-050, UIR-051, UIR-052, UIR-053, UIR-054, UIR-055, UIR-087, UIR-088, UIR-089, UIR-090 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
@@ -399,6 +496,11 @@
 
 **작업명:** 현재 저장소 기준선 재획득
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [STATUS_REGISTRY.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/STATUS_REGISTRY.md) — 승인/구현/테스트/실앱 증거 등급 (BRANCH-ONLY-25-MAP-V1)
+- [history/CURRENT_STATE_2026-10-31_to_2026-11-04.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/history/CURRENT_STATE_2026-10-31_to_2026-11-04.md) — 과거 구현·시점 기록(최신 아님) (BRANCH-ONLY-25-MAP-V1)
+
+
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 저장소 HEAD·미병합 브랜치·실제 실행 상태 / CW-000 정본 대조.
 
 **필독 정확한 원문 위치:**
@@ -415,6 +517,11 @@
 ### CW-001
 
 **작업명:** 모든 파일 유형과 소스 근거 인덱싱
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [README.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/README.md) — 문서 정본/원문·요약 우선순위와 읽는 과정 (BRANCH-ONLY-25-MAP-V1)
+- [history/TASKS_2026-10-31_to_2026-11-05.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/history/TASKS_2026-10-31_to_2026-11-05.md) — 과거 작업 목록(현재 TODO 아님) (BRANCH-ONLY-25-MAP-V1)
+
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-029 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -434,6 +541,10 @@
 
 **작업명:** READ-STAGE-01 실제 준수 검증
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [README.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/README.md) — 문서 정본/원문·요약 우선순위와 읽는 과정 (BRANCH-ONLY-25-MAP-V1)
+
+
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 철학 전문 우선, 작업별 원문 전문 재독.
 
 **필독 정확한 원문 위치:**
@@ -450,6 +561,11 @@
 ### CW-003
 
 **작업명:** 설계 상태와 구현 상태 재분류
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [OPEN_ISSUES.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/OPEN_ISSUES.md) — 현재 미해결 사용자 선택/장치·보안 제약 (BRANCH-ONLY-25-MAP-V1)
+- [STATUS_REGISTRY.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/STATUS_REGISTRY.md) — 승인/구현/테스트/실앱 증거 등급 (BRANCH-ONLY-25-MAP-V1)
+
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-031 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -471,6 +587,10 @@
 
 **작업명:** 자동·수동 검사 기준선 실제 실행
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [DEV_CHECKS.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DEV_CHECKS.md) — 회귀 보전·CI·실제 결과·빠른 검사 원칙 (BRANCH-ONLY-25-MAP-V1)
+
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-033, GAP-037 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 실제 테스트·CI·프로그램·모델·장치 경계.
@@ -489,6 +609,10 @@
 ### CW-005
 
 **작업명:** TEST-INVENTORY와 CI 커버리지 무결성
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [DEV_CHECKS.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DEV_CHECKS.md) — 회귀 보전·CI·실제 결과·빠른 검사 원칙 (BRANCH-ONLY-25-MAP-V1)
+
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-033 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -528,6 +652,10 @@
 
 **작업명:** 두 가지 종단간 창작 기준 작품 고정
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [BENCHMARK_WORKS_CW007.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BENCHMARK_WORKS_CW007.md) — 실제 기준 작품·Mock 신호와 real output 구별 (BRANCH-ONLY-25-MAP-V1)
+
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-017 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** AI 제작→완성 작품→추출→재조립 두 사용자 시나리오.
@@ -549,6 +677,13 @@
 
 **작업명:** 문서 진실성 및 오래된 안내 정리
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [README.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/README.md) — 문서 정본/원문·요약 우선순위와 읽는 과정 (BRANCH-ONLY-25-MAP-V1)
+- [STATUS_REGISTRY.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/STATUS_REGISTRY.md) — 승인/구현/테스트/실앱 증거 등급 (BRANCH-ONLY-25-MAP-V1)
+- [history/CURRENT_STATE_2026-10-31_to_2026-11-04.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/history/CURRENT_STATE_2026-10-31_to_2026-11-04.md) — 과거 구현·시점 기록(최신 아님) (BRANCH-ONLY-25-MAP-V1)
+- [history/TASKS_2026-10-31_to_2026-11-05.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/history/TASKS_2026-10-31_to_2026-11-05.md) — 과거 작업 목록(현재 TODO 아님) (BRANCH-ONLY-25-MAP-V1)
+
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-029 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 문서 오류 수정·정본/시점/원문 이력 보존.
@@ -567,6 +702,12 @@
 ### CW-009
 
 **작업명:** Claude→ChatGPT 검증 인계 자동 형식 확립
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [DEV_CHECKS.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DEV_CHECKS.md) — 회귀 보전·CI·실제 결과·빠른 검사 원칙 (BRANCH-ONLY-25-MAP-V1)
+- [EVIDENCE_PACKET.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/EVIDENCE_PACKET.md) — 실제 코드·테스트/Windows 등급 인계 포맷 (BRANCH-ONLY-25-MAP-V1)
+- [README.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/README.md) — 문서 정본/원문·요약 우선순위와 읽는 과정 (BRANCH-ONLY-25-MAP-V1)
+
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-029, GAP-033 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -601,6 +742,10 @@
 
 **작업명:** 깨끗한 Windows 시제품 실행
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [REAL_APP_CHECKLIST.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/REAL_APP_CHECKLIST.md) — 실제 Windows·TD·Blender·Max 검증 항목 (BRANCH-ONLY-25-MAP-V1)
+
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-013, GAP-037 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** Windows 실제 실행·장치/모델·버전/증거.
@@ -619,6 +764,11 @@
 ### CW-102
 
 **작업명:** TouchDesigner 설치 및 영상 수신
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [MORNING_20261104.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/MORNING_20261104.md) — 당시 외부 TD/Blender/Max 단계의 구현/미검증 이력 (BRANCH-ONLY-25-MAP-V1)
+- [REAL_APP_CHECKLIST.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/REAL_APP_CHECKLIST.md) — 실제 Windows·TD·Blender·Max 검증 항목 (BRANCH-ONLY-25-MAP-V1)
+
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-013 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -639,6 +789,12 @@
 
 **작업명:** TouchDesigner 쓰기·Undo·신호 왕복·식 안전
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [BUGFIX_PLAN_20261106.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BUGFIX_PLAN_20261106.md) — 실제 Windows 테스트·사용자 정정·미확인 버그 (BRANCH-ONLY-25-MAP-V1)
+- [MORNING_20261104.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/MORNING_20261104.md) — 당시 외부 TD/Blender/Max 단계의 구현/미검증 이력 (BRANCH-ONLY-25-MAP-V1)
+- [REAL_APP_CHECKLIST.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/REAL_APP_CHECKLIST.md) — 실제 Windows·TD·Blender·Max 검증 항목 (BRANCH-ONLY-25-MAP-V1)
+
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-002, GAP-011, GAP-012 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** TD 쓰기/외부 Undo·표현식 잠금·원본 보호.
@@ -656,6 +812,13 @@
 ### CW-104
 
 **작업명:** Blender 실제 구조·값·실시간 화면
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [BUGFIX_PLAN_20261106.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BUGFIX_PLAN_20261106.md) — 실제 Windows 테스트·사용자 정정·미확인 버그 (BRANCH-ONLY-25-MAP-V1)
+- [MORNING_20261104.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/MORNING_20261104.md) — 당시 외부 TD/Blender/Max 단계의 구현/미검증 이력 (BRANCH-ONLY-25-MAP-V1)
+- [REAL_APP_CHECKLIST.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/REAL_APP_CHECKLIST.md) — 실제 Windows·TD·Blender·Max 검증 항목 (BRANCH-ONLY-25-MAP-V1)
+- [VISUAL01_A_DESIGN.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/VISUAL01_A_DESIGN.md) — TD/Blender 실제 구조를 Result 선택/해체/Mock 교체 (BRANCH-ONLY-25-MAP-V1)
+
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-003, GAP-005, GAP-012 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -676,6 +839,13 @@
 
 **작업명:** Blender 영상→TD 합성과 이미지 계약
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [BUGFIX_PLAN_20261106.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BUGFIX_PLAN_20261106.md) — 실제 Windows 테스트·사용자 정정·미확인 버그 (BRANCH-ONLY-25-MAP-V1)
+- [MORNING_20261104.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/MORNING_20261104.md) — 당시 외부 TD/Blender/Max 단계의 구현/미검증 이력 (BRANCH-ONLY-25-MAP-V1)
+- [REAL_APP_CHECKLIST.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/REAL_APP_CHECKLIST.md) — 실제 Windows·TD·Blender·Max 검증 항목 (BRANCH-ONLY-25-MAP-V1)
+- [VISUAL01_A_DESIGN.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/VISUAL01_A_DESIGN.md) — TD/Blender 실제 구조를 Result 선택/해체/Mock 교체 (BRANCH-ONLY-25-MAP-V1)
+
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-006, GAP-013 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** Blender 이미지→TD 실제 합성·COMBINE-01.
@@ -694,6 +864,12 @@
 
 **작업명:** Max 9 양방향 연동
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [BUGFIX_PLAN_20261106.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BUGFIX_PLAN_20261106.md) — 실제 Windows 테스트·사용자 정정·미확인 버그 (BRANCH-ONLY-25-MAP-V1)
+- [MORNING_20261104.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/MORNING_20261104.md) — 당시 외부 TD/Blender/Max 단계의 구현/미검증 이력 (BRANCH-ONLY-25-MAP-V1)
+- [REAL_APP_CHECKLIST.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/REAL_APP_CHECKLIST.md) — 실제 Windows·TD·Blender·Max 검증 항목 (BRANCH-ONLY-25-MAP-V1)
+
+
 **이 CW에서 원문과 실제 코드를 대조할 주제:** Max9 패치 읽기/수신/송신·실기기 확인.
 
 **필독 정확한 원문 위치:**
@@ -709,6 +885,11 @@
 ### CW-107
 
 **작업명:** 작품 저장·라이브러리·버전 Windows 복구
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [LIBRARY_STORE_CW204.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/LIBRARY_STORE_CW204.md) — 사용자 승인 저장소의 실측/권한/복원 (BRANCH-ONLY-25-MAP-V1)
+- [REAL_APP_CHECKLIST.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/REAL_APP_CHECKLIST.md) — 실제 Windows·TD·Blender·Max 검증 항목 (BRANCH-ONLY-25-MAP-V1)
+
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-020 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -729,6 +910,10 @@
 
 **작업명:** Windows 장치 기반 오디오·부하 확인
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [REAL_APP_CHECKLIST.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/REAL_APP_CHECKLIST.md) — 실제 Windows·TD·Blender·Max 검증 항목 (BRANCH-ONLY-25-MAP-V1)
+
+
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 실제 오디오 장치 부하/레이턴시·xrun 계측.
 
 **필독 정확한 원문 위치:**
@@ -745,6 +930,12 @@
 ### CW-109
 
 **작업명:** 실앱 결함 수정 패킷과 본류 병합 후보
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [BUGFIX_PLAN_20261106.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BUGFIX_PLAN_20261106.md) — 실제 Windows 테스트·사용자 정정·미확인 버그 (BRANCH-ONLY-25-MAP-V1)
+- [DEV_CHECKS.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DEV_CHECKS.md) — 회귀 보전·CI·실제 결과·빠른 검사 원칙 (BRANCH-ONLY-25-MAP-V1)
+- [REAL_APP_CHECKLIST.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/REAL_APP_CHECKLIST.md) — 실제 Windows·TD·Blender·Max 검증 항목 (BRANCH-ONLY-25-MAP-V1)
+
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 실앱 발견 오류를 수정하고 PR 증거.
 
@@ -763,6 +954,13 @@
 
 **작업명:** 시각 MOCK 제거의 기능 보존 게이트
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [BUGFIX_PLAN_20261106.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BUGFIX_PLAN_20261106.md) — 실제 Windows 테스트·사용자 정정·미확인 버그 (BRANCH-ONLY-25-MAP-V1)
+- [MORNING_20261104.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/MORNING_20261104.md) — 당시 외부 TD/Blender/Max 단계의 구현/미검증 이력 (BRANCH-ONLY-25-MAP-V1)
+- [REAL_APP_CHECKLIST.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/REAL_APP_CHECKLIST.md) — 실제 Windows·TD·Blender·Max 검증 항목 (BRANCH-ONLY-25-MAP-V1)
+- [VISUAL01_A_DESIGN.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/VISUAL01_A_DESIGN.md) — TD/Blender 실제 구조를 Result 선택/해체/Mock 교체 (BRANCH-ONLY-25-MAP-V1)
+
+
 **이 CW에서 원문과 실제 코드를 대조할 주제:** Mock 제거 시 실제 TD/Blender 구조 기반 선택·해체 유지.
 
 **필독 정확한 원문 위치:**
@@ -780,6 +978,11 @@
 
 **작업명:** 통합 명령 계약과 타입 보호
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [CONCEPT_MAP.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/CONCEPT_MAP.md) — 단일 graph·runtime/신호/코드 책임 (BRANCH-ONLY-25-MAP-V1)
+- [UCR_DESIGN_01.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/UCR_DESIGN_01.md) — v3 UCR 저장·외부 node·typed 실행·실제 인과 (BRANCH-ONLY-25-MAP-V1)
+
+
 **이 CW에서 원문과 실제 코드를 대조할 주제:** typed 단일 Command/원본 보호.
 
 **필독 정확한 원문 위치:**
@@ -796,6 +999,10 @@
 ### CW-201
 
 **작업명:** GUI·CLI·AI 변경 의미 동등성 확장
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [CONCEPT_MAP.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/CONCEPT_MAP.md) — 단일 graph·runtime/신호/코드 책임 (BRANCH-ONLY-25-MAP-V1)
+
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** GUI·CLI·AI 동일 작업 명령, 컨텍스트 범위.
 
@@ -851,6 +1058,10 @@
 
 **작업명:** 라이브러리 자산 저장 기반
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [LIBRARY_STORE_CW204.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/LIBRARY_STORE_CW204.md) — 사용자 승인 저장소의 실측/권한/복원 (BRANCH-ONLY-25-MAP-V1)
+
+
 **인터뷰 원문 단위:** UIR-018, UIR-019, UIR-020, UIR-021, UIR-043, UIR-044, UIR-045, UIR-046, UIR-047, UIR-084, UIR-085, UIR-086 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** Fragment/asset 영속 저장, Windows/IndexedDB.
@@ -869,6 +1080,10 @@
 ### CW-205
 
 **작업명:** 라이브러리 파일 import/export와 전송
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [LIBRARY_STORE_CW204.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/LIBRARY_STORE_CW204.md) — 사용자 승인 저장소의 실측/권한/복원 (BRANCH-ONLY-25-MAP-V1)
+
 
 **인터뷰 원문 단위:** UIR-043, UIR-044, UIR-045, UIR-046, UIR-047 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
@@ -910,6 +1125,10 @@
 
 **작업명:** 외부 코드와 파일 접근 신뢰 경계
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [TRUST_BOUNDARY_CW207.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/TRUST_BOUNDARY_CW207.md) — 외부 데이터/브리지 비밀·권한 신뢰 경계 (BRANCH-ONLY-25-MAP-V1)
+
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-011, GAP-027, GAP-037 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** port token·스크립트·파일 접근 보안·승인.
@@ -927,6 +1146,10 @@
 ### CW-208
 
 **작업명:** 실행 지원 여부의 정확한 표시
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [LIMITS.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/LIMITS.md) — 현재 한도는 임시 안전/성능 가정, 영구 예술적 제약 아님 (BRANCH-ONLY-25-MAP-V1)
+
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 원본/외부·Mock·실제로 실행/편집 가능한 범위 표시.
 
@@ -962,6 +1185,12 @@
 
 **작업명:** UCR typed 작품/상태/effect 계약 보완
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [CONCEPT_MAP.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/CONCEPT_MAP.md) — 단일 graph·runtime/신호/코드 책임 (BRANCH-ONLY-25-MAP-V1)
+- [P3_UCR_SLICE_CW300.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P3_UCR_SLICE_CW300.md) — P3 실제 오디오/입자/그래프 현재 구현과 결손 (BRANCH-ONLY-25-MAP-V1)
+- [UCR_DESIGN_01.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/UCR_DESIGN_01.md) — v3 UCR 저장·외부 node·typed 실행·실제 인과 (BRANCH-ONLY-25-MAP-V1)
+
+
 **인터뷰 원문 단위:** UIR-001, UIR-002, UIR-003, UIR-004 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** UCR 작품·상태·effect·타입 계약.
@@ -982,6 +1211,12 @@
 
 **작업명:** 편집 그래프→실행 계획 수직 일치
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [CONCEPT_MAP.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/CONCEPT_MAP.md) — 단일 graph·runtime/신호/코드 책임 (BRANCH-ONLY-25-MAP-V1)
+- [P3_UCR_SLICE_CW300.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P3_UCR_SLICE_CW300.md) — P3 실제 오디오/입자/그래프 현재 구현과 결손 (BRANCH-ONLY-25-MAP-V1)
+- [UCR_DESIGN_01.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/UCR_DESIGN_01.md) — v3 UCR 저장·외부 node·typed 실행·실제 인과 (BRANCH-ONLY-25-MAP-V1)
+
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-010 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 그래프→실행 계획 단일 인과.
@@ -999,6 +1234,11 @@
 
 **작업명:** 분야별 실행기의 공통 계약
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P3_UCR_SLICE_CW300.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P3_UCR_SLICE_CW300.md) — P3 실제 오디오/입자/그래프 현재 구현과 결손 (BRANCH-ONLY-25-MAP-V1)
+- [UCR_DESIGN_01.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/UCR_DESIGN_01.md) — v3 UCR 저장·외부 node·typed 실행·실제 인과 (BRANCH-ONLY-25-MAP-V1)
+
+
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 분야별 실행기 공통 스키마/비용·레이트.
 
 **필독 정확한 원문 위치:**
@@ -1015,6 +1255,11 @@
 ### CW-303
 
 **작업명:** 실제 제어 실행기와 데이터 원천
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P3_UCR_SLICE_CW300.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P3_UCR_SLICE_CW300.md) — P3 실제 오디오/입자/그래프 현재 구현과 결손 (BRANCH-ONLY-25-MAP-V1)
+- [UCR_DESIGN_01.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/UCR_DESIGN_01.md) — v3 UCR 저장·외부 node·typed 실행·실제 인과 (BRANCH-ONLY-25-MAP-V1)
+
 
 **인터뷰 원문 단위:** UIR-001, UIR-002, UIR-003, UIR-004, UIR-052, UIR-053, UIR-054, UIR-055 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
@@ -1037,6 +1282,11 @@
 
 **작업명:** FM 이후 확장 가능한 실제 오디오 그래프
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [LIMITS.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/LIMITS.md) — 현재 한도는 임시 안전/성능 가정, 영구 예술적 제약 아님 (BRANCH-ONLY-25-MAP-V1)
+- [P3_UCR_SLICE_CW300.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P3_UCR_SLICE_CW300.md) — P3 실제 오디오/입자/그래프 현재 구현과 결손 (BRANCH-ONLY-25-MAP-V1)
+
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-009 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 진짜 DSP/FM PCM·계산 코드/실측.
@@ -1054,6 +1304,10 @@
 ### CW-305
 
 **작업명:** 실제 GPU 입자/비주얼 첫 조각
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P3_UCR_SLICE_CW300.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P3_UCR_SLICE_CW300.md) — P3 실제 오디오/입자/그래프 현재 구현과 결손 (BRANCH-ONLY-25-MAP-V1)
+
 
 **인터뷰 원문 단위:** UIR-056, UIR-057, UIR-058, UIR-059 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
@@ -1076,6 +1330,13 @@
 
 **작업명:** 하나의 바람→입자→FM 실제 상호작용
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [BENCHMARK_WORKS_CW007.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BENCHMARK_WORKS_CW007.md) — 실제 기준 작품·Mock 신호와 real output 구별 (BRANCH-ONLY-25-MAP-V1)
+- [CONCEPT_MAP.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/CONCEPT_MAP.md) — 단일 graph·runtime/신호/코드 책임 (BRANCH-ONLY-25-MAP-V1)
+- [P3_UCR_SLICE_CW300.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P3_UCR_SLICE_CW300.md) — P3 실제 오디오/입자/그래프 현재 구현과 결손 (BRANCH-ONLY-25-MAP-V1)
+- [UCR_DESIGN_01.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/UCR_DESIGN_01.md) — v3 UCR 저장·외부 node·typed 실행·실제 인과 (BRANCH-ONLY-25-MAP-V1)
+
+
 **인터뷰 원문 단위:** UIR-001, UIR-002, UIR-003, UIR-004, UIR-056, UIR-057, UIR-058, UIR-059 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-006, GAP-009 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
@@ -1097,6 +1358,12 @@
 
 **작업명:** 타입·단위·레이트 변환/명시적 피드백
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [BORROWING_LEDGER.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BORROWING_LEDGER.md) — §4b EDGE-VCV 케이블 UX; §1·3·4 기술 차용·배포 고지 (BRANCH-ONLY-25-MAP-V1)
+- [P3_UCR_SLICE_CW300.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P3_UCR_SLICE_CW300.md) — P3 실제 오디오/입자/그래프 현재 구현과 결손 (BRANCH-ONLY-25-MAP-V1)
+- [UCR_DESIGN_01.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/UCR_DESIGN_01.md) — v3 UCR 저장·외부 node·typed 실행·실제 인과 (BRANCH-ONLY-25-MAP-V1)
+
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-009, GAP-010, GAP-030 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** domain·unit·rate bridge와 실제 의미 관계 이식.
@@ -1117,6 +1384,12 @@
 
 **작업명:** 구조 수정→실제 출력 일치 회귀
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [CONCEPT_MAP.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/CONCEPT_MAP.md) — 단일 graph·runtime/신호/코드 책임 (BRANCH-ONLY-25-MAP-V1)
+- [P3_UCR_SLICE_CW300.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P3_UCR_SLICE_CW300.md) — P3 실제 오디오/입자/그래프 현재 구현과 결손 (BRANCH-ONLY-25-MAP-V1)
+- [UCR_DESIGN_01.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/UCR_DESIGN_01.md) — v3 UCR 저장·외부 node·typed 실행·실제 인과 (BRANCH-ONLY-25-MAP-V1)
+
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-006 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** graph/AI/GUI 수정이 실제 소리·영상에 적용.
@@ -1134,6 +1407,11 @@
 
 **작업명:** RT·GPU 실행 자원 수명 안전
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [LIMITS.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/LIMITS.md) — 현재 한도는 임시 안전/성능 가정, 영구 예술적 제약 아님 (BRANCH-ONLY-25-MAP-V1)
+- [P3_UCR_SLICE_CW300.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P3_UCR_SLICE_CW300.md) — P3 실제 오디오/입자/그래프 현재 구현과 결손 (BRANCH-ONLY-25-MAP-V1)
+
+
 **이 CW에서 원문과 실제 코드를 대조할 주제:** RT/GPU 자원·수명·실행 안전.
 
 **필독 정확한 원문 위치:**
@@ -1150,6 +1428,10 @@
 ### CW-400
 
 **작업명:** 공통 시간·타임스탬프 계약
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P4_TIME_LATENCY_CW400.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P4_TIME_LATENCY_CW400.md) — Fast/Shadow/시간·계측 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+
 
 **인터뷰 원문 단위:** UIR-035, UIR-036, UIR-037, UIR-038, UIR-069, UIR-070, UIR-071, UIR-072 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
@@ -1172,6 +1454,10 @@
 
 **작업명:** Fast Path 사용자 조작 및 RT 안전
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P4_TIME_LATENCY_CW400.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P4_TIME_LATENCY_CW400.md) — Fast/Shadow/시간·계측 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-038 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** Fast Path·사용자 조작 스트림.
@@ -1189,6 +1475,11 @@
 ### CW-402
 
 **작업명:** Shadow Runtime 준비·arm·commit
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [OPEN_ISSUES.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/OPEN_ISSUES.md) — 현재 미해결 사용자 선택/장치·보안 제약 (BRANCH-ONLY-25-MAP-V1)
+- [P4_TIME_LATENCY_CW400.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P4_TIME_LATENCY_CW400.md) — Fast/Shadow/시간·계측 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-008, GAP-023, GAP-039 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -1209,6 +1500,10 @@
 
 **작업명:** 외부 영상·오디오 레이턴시 계측
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P4_TIME_LATENCY_CW400.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P4_TIME_LATENCY_CW400.md) — Fast/Shadow/시간·계측 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-039 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 실제 DAC/화면/장치 지연 측정.
@@ -1228,6 +1523,10 @@
 
 **작업명:** 오디오 전문성의 검증 경계
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P4_TIME_LATENCY_CW400.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P4_TIME_LATENCY_CW400.md) — Fast/Shadow/시간·계측 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+
+
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 음향 장치·RT/xrun 검증.
 
 **필독 정확한 원문 위치:**
@@ -1243,6 +1542,10 @@
 ### CW-405
 
 **작업명:** 실제 시각 실행 자원/퍼포먼스 모델
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P4_TIME_LATENCY_CW400.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P4_TIME_LATENCY_CW400.md) — Fast/Shadow/시간·계측 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-024 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -1262,6 +1565,10 @@
 ### CW-406
 
 **작업명:** 센서·MIDI·외부 IO 첫 실제 입력
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P4_TIME_LATENCY_CW400.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P4_TIME_LATENCY_CW400.md) — Fast/Shadow/시간·계측 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+
 
 **인터뷰 원문 단위:** UIR-035, UIR-036, UIR-037, UIR-038, UIR-073, UIR-074, UIR-075, UIR-076 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
@@ -1284,6 +1591,10 @@
 
 **작업명:** 샘플·프레임·이벤트 기록 계약(TRAJ)
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P4_TIME_LATENCY_CW400.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P4_TIME_LATENCY_CW400.md) — Fast/Shadow/시간·계측 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-025, GAP-030 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** TRAJ raw input/seed/event/order/checkpoint/replay.
@@ -1302,6 +1613,11 @@
 ### CW-408
 
 **작업명:** 실행 계획 성능 최적화의 선택적 적용
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [LIMITS.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/LIMITS.md) — 현재 한도는 임시 안전/성능 가정, 영구 예술적 제약 아님 (BRANCH-ONLY-25-MAP-V1)
+- [P4_TIME_LATENCY_CW400.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P4_TIME_LATENCY_CW400.md) — Fast/Shadow/시간·계측 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+
 
 **인터뷰 원문 단위:** UIR-060, UIR-061, UIR-062, UIR-063, UIR-064 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
@@ -1322,6 +1638,11 @@
 ### CW-500
 
 **작업명:** 결과 화면의 실제 대상 선택/참조
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P5_CAPTURE_CLOSURE_CW500.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P5_CAPTURE_CLOSURE_CW500.md) — 선택·원인·Closure 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+- [VISUAL01_A_DESIGN.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/VISUAL01_A_DESIGN.md) — TD/Blender 실제 구조를 Result 선택/해체/Mock 교체 (BRANCH-ONLY-25-MAP-V1)
+
 
 **인터뷰 원문 단위:** UIR-013, UIR-014, UIR-015, UIR-016, UIR-017, UIR-056, UIR-057, UIR-058, UIR-059 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
@@ -1345,6 +1666,11 @@
 
 **작업명:** 다중 입구와 Selection Expression
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P5_CAPTURE_CLOSURE_CW500.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P5_CAPTURE_CLOSURE_CW500.md) — 선택·원인·Closure 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+- [VISUAL01_A_DESIGN.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/VISUAL01_A_DESIGN.md) — TD/Blender 실제 구조를 Result 선택/해체/Mock 교체 (BRANCH-ONLY-25-MAP-V1)
+
+
 **인터뷰 원문 단위:** UIR-013, UIR-014, UIR-015, UIR-016, UIR-017 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** selection expression·목록/AI/사건 경로.
@@ -1362,6 +1688,10 @@
 ### CW-502
 
 **작업명:** Capture와 실시간 타임 윈도우 연결
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P5_CAPTURE_CLOSURE_CW500.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P5_CAPTURE_CLOSURE_CW500.md) — 선택·원인·Closure 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-004, GAP-038 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -1381,6 +1711,11 @@
 ### CW-503
 
 **작업명:** 원인 Trace: 실제 구조와 AI 추정 분리
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P5_CAPTURE_CLOSURE_CW500.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P5_CAPTURE_CLOSURE_CW500.md) — 선택·원인·Closure 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+- [VISUAL01_A_DESIGN.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/VISUAL01_A_DESIGN.md) — TD/Blender 실제 구조를 Result 선택/해체/Mock 교체 (BRANCH-ONLY-25-MAP-V1)
+
 
 **인터뷰 원문 단위:** UIR-009, UIR-010, UIR-011, UIR-012 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
@@ -1402,6 +1737,11 @@
 
 **작업명:** Fragment의 열린 편집 단위
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P5_CAPTURE_CLOSURE_CW500.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P5_CAPTURE_CLOSURE_CW500.md) — 선택·원인·Closure 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+- [VISUAL01_A_DESIGN.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/VISUAL01_A_DESIGN.md) — TD/Blender 실제 구조를 Result 선택/해체/Mock 교체 (BRANCH-ONLY-25-MAP-V1)
+
+
 **인터뷰 원문 단위:** UIR-077, UIR-078, UIR-079, UIR-080 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 관계·상태·임의 새 원리까지 Fragment 허용.
@@ -1419,6 +1759,11 @@
 ### CW-505
 
 **작업명:** Closure: Interface/Bindings/Lineage/state/effect
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P5_CAPTURE_CLOSURE_CW500.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P5_CAPTURE_CLOSURE_CW500.md) — 선택·원인·Closure 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+- [VISUAL01_A_DESIGN.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/VISUAL01_A_DESIGN.md) — TD/Blender 실제 구조를 Result 선택/해체/Mock 교체 (BRANCH-ONLY-25-MAP-V1)
+
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-011 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -1438,6 +1783,11 @@
 
 **작업명:** Extraction Cut Inspector의 최소 상호작용
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P5_CAPTURE_CLOSURE_CW500.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P5_CAPTURE_CLOSURE_CW500.md) — 선택·원인·Closure 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+- [VISUAL01_A_DESIGN.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/VISUAL01_A_DESIGN.md) — TD/Blender 실제 구조를 Result 선택/해체/Mock 교체 (BRANCH-ONLY-25-MAP-V1)
+
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-039 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 의존성 Cut inspector UX, 선택식과 분리.
@@ -1456,6 +1806,10 @@
 
 **작업명:** 실제 원리 추출의 충실도 검증
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P5_CAPTURE_CLOSURE_CW500.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P5_CAPTURE_CLOSURE_CW500.md) — 선택·원인·Closure 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+
+
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 재현 exact/equivalent/diverged/unknown per output/time.
 
 **필독 정확한 원문 위치:**
@@ -1471,6 +1825,10 @@
 ### CW-508
 
 **작업명:** 재구성·역발명 후보의 정직한 출발점
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P5_CAPTURE_CLOSURE_CW500.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P5_CAPTURE_CLOSURE_CW500.md) — 선택·원인·Closure 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 원리 알 수 없을 때 AI로 생성 알고리즘 새 발명.
 
@@ -1488,6 +1846,10 @@
 ### CW-600
 
 **작업명:** 분기 스냅샷과 버전 트리
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P6_BRANCH_SKILL_CW600.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P6_BRANCH_SKILL_CW600.md) — 분기/부분 채택/Skill 실제 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+
 
 **인터뷰 원문 단위:** UIR-031, UIR-032, UIR-033, UIR-034, UIR-069, UIR-070, UIR-071, UIR-072, UIR-081, UIR-082, UIR-083, UIR-084, UIR-085, UIR-086 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
@@ -1509,6 +1871,10 @@
 
 **작업명:** 3-way 병합의 의존성·효과 경계
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P6_BRANCH_SKILL_CW600.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P6_BRANCH_SKILL_CW600.md) — 분기/부분 채택/Skill 실제 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+
+
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 부분 병합/코드·state/effect conflict.
 
 **필독 정확한 원문 위치:**
@@ -1524,6 +1890,10 @@
 ### CW-602
 
 **작업명:** 원본과 실험의 A/B 결과 동기 비교
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P6_BRANCH_SKILL_CW600.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P6_BRANCH_SKILL_CW600.md) — 분기/부분 채택/Skill 실제 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+
 
 **인터뷰 원문 단위:** UIR-005, UIR-006, UIR-007, UIR-008 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
@@ -1545,6 +1915,10 @@
 
 **작업명:** 결과 일부 선택→구조까지 가져오기
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P6_BRANCH_SKILL_CW600.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P6_BRANCH_SKILL_CW600.md) — 분기/부분 채택/Skill 실제 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-019 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 작은 조각/부분 상태만 선택 채택.
@@ -1562,6 +1936,10 @@
 ### CW-604
 
 **작업명:** 조각 재사용의 외부 독립성
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P6_BRANCH_SKILL_CW600.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P6_BRANCH_SKILL_CW600.md) — 분기/부분 채택/Skill 실제 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+
 
 **인터뷰 원문 단위:** UIR-005, UIR-006, UIR-007, UIR-008, UIR-018, UIR-019, UIR-020, UIR-021, UIR-077, UIR-078, UIR-079, UIR-080, UIR-084, UIR-085, UIR-086 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
@@ -1581,6 +1959,10 @@
 ### CW-605
 
 **작업명:** 시연 행동의 Skill 후보 도출
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P6_BRANCH_SKILL_CW600.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P6_BRANCH_SKILL_CW600.md) — 분기/부분 채택/Skill 실제 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+
 
 **인터뷰 원문 단위:** UIR-009, UIR-010, UIR-011, UIR-012, UIR-077, UIR-078, UIR-079, UIR-080 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
@@ -1602,6 +1984,10 @@
 
 **작업명:** Skill Studio 버전/테스트/권한
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P6_BRANCH_SKILL_CW600.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P6_BRANCH_SKILL_CW600.md) — 분기/부분 채택/Skill 실제 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+
+
 **인터뷰 원문 단위:** UIR-009, UIR-010, UIR-011, UIR-012 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** Skill Studio 등록·테스트·버전 고정.
@@ -1621,6 +2007,11 @@
 
 **작업명:** 시험 B 전체 포착→이식→도구화 검증
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [BENCHMARK_WORKS_CW007.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BENCHMARK_WORKS_CW007.md) — 실제 기준 작품·Mock 신호와 real output 구별 (BRANCH-ONLY-25-MAP-V1)
+- [P6_BRANCH_SKILL_CW600.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P6_BRANCH_SKILL_CW600.md) — 분기/부분 채택/Skill 실제 구현 범위 (BRANCH-ONLY-25-MAP-V1)
+
+
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 한 작품의 capture→transfer→custom tool 실제 종단간.
 
 **필독 정확한 원문 위치:**
@@ -1638,6 +2029,10 @@
 ### CW-700
 
 **작업명:** 전문 창작 도구 capability discovery
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P7_AI_MAKING_CW700.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P7_AI_MAKING_CW700.md) — 실제 AI 모델·새 알고리즘 제작 미완성 (BRANCH-ONLY-25-MAP-V1)
+
 
 **인터뷰 원문 단위:** UIR-052, UIR-053, UIR-054, UIR-055 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
@@ -1660,6 +2055,10 @@
 
 **작업명:** 단일 AI 작업 계약과 안전한 계획 제안
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P7_AI_MAKING_CW700.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P7_AI_MAKING_CW700.md) — 실제 AI 모델·새 알고리즘 제작 미완성 (BRANCH-ONLY-25-MAP-V1)
+
+
 **인터뷰 원문 단위:** UIR-027, UIR-028, UIR-029, UIR-030, UIR-065, UIR-066, UIR-067, UIR-068 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-001, GAP-016, GAP-021, GAP-022, GAP-035, GAP-040 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
@@ -1679,6 +2078,10 @@
 ### CW-702
 
 **작업명:** AI가 실제 구조를 만들 수 있는 명령 확장
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P7_AI_MAKING_CW700.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P7_AI_MAKING_CW700.md) — 실제 AI 모델·새 알고리즘 제작 미완성 (BRANCH-ONLY-25-MAP-V1)
+
 
 **인터뷰 원문 단위:** UIR-027, UIR-028, UIR-029, UIR-030 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
@@ -1700,6 +2103,11 @@
 ### CW-703
 
 **작업명:** 안전한 사용자 정의 코드 노드 첫 수직 슬라이스
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [OPEN_ISSUES.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/OPEN_ISSUES.md) — 현재 미해결 사용자 선택/장치·보안 제약 (BRANCH-ONLY-25-MAP-V1)
+- [P7_AI_MAKING_CW700.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P7_AI_MAKING_CW700.md) — 실제 AI 모델·새 알고리즘 제작 미완성 (BRANCH-ONLY-25-MAP-V1)
+
 
 **인터뷰 원문 단위:** UIR-022, UIR-023, UIR-024, UIR-025, UIR-026 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
@@ -1723,6 +2131,10 @@
 
 **작업명:** 새 알고리즘 제안→검증→수정 반복
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P7_AI_MAKING_CW700.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P7_AI_MAKING_CW700.md) — 실제 AI 모델·새 알고리즘 제작 미완성 (BRANCH-ONLY-25-MAP-V1)
+
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-007, GAP-035, GAP-040 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** AI가 도구 결과 관찰/실패 수정/새 규칙.
@@ -1741,6 +2153,11 @@
 ### CW-705
 
 **작업명:** 기술 선례 조사·차용·변형 체계
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [BORROWING_LEDGER.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BORROWING_LEDGER.md) — §4b EDGE-VCV 케이블 UX; §1·3·4 기술 차용·배포 고지 (BRANCH-ONLY-25-MAP-V1)
+- [P7_AI_MAKING_CW700.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P7_AI_MAKING_CW700.md) — 실제 AI 모델·새 알고리즘 제작 미완성 (BRANCH-ONLY-25-MAP-V1)
+
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-032, GAP-040 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -1761,6 +2178,10 @@
 
 **작업명:** AI 전문 과제 A/B/C 정당 비교
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P7_AI_MAKING_CW700.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P7_AI_MAKING_CW700.md) — 실제 AI 모델·새 알고리즘 제작 미완성 (BRANCH-ONLY-25-MAP-V1)
+
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-037, GAP-040 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 실제 모델 비교+전문 앱 benchmark.
@@ -1779,6 +2200,10 @@
 ### CW-707
 
 **작업명:** 필요할 때만 전문 모델 협업
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P7_AI_MAKING_CW700.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P7_AI_MAKING_CW700.md) — 실제 AI 모델·새 알고리즘 제작 미완성 (BRANCH-ONLY-25-MAP-V1)
+
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-040 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -1799,6 +2224,11 @@
 
 **작업명:** 미지원 생성 법칙 요구를 실제 코드로
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [LIMITS.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/LIMITS.md) — 현재 한도는 임시 안전/성능 가정, 영구 예술적 제약 아님 (BRANCH-ONLY-25-MAP-V1)
+- [P8_OPEN_RULES_CW800.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P8_OPEN_RULES_CW800.md) — 열린 창작/새 생성 법칙 데모와 실제 한 작품 통합 결손 (BRANCH-ONLY-25-MAP-V1)
+
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-007, GAP-031, GAP-036 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 원래 지원되지 않는 새 생성법을 AI 코드로.
@@ -1816,6 +2246,10 @@
 ### CW-801
 
 **작업명:** 개체 간 생성 관계 직접 수정
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P8_OPEN_RULES_CW800.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P8_OPEN_RULES_CW800.md) — 열린 창작/새 생성 법칙 데모와 실제 한 작품 통합 결손 (BRANCH-ONLY-25-MAP-V1)
+
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-031, GAP-036 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -1835,6 +2269,10 @@
 ### CW-802
 
 **작업명:** 원리 수준의 자유 실험
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P8_OPEN_RULES_CW800.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P8_OPEN_RULES_CW800.md) — 열린 창작/새 생성 법칙 데모와 실제 한 작품 통합 결손 (BRANCH-ONLY-25-MAP-V1)
+
 
 **인터뷰 원문 단위:** UIR-065, UIR-066, UIR-067, UIR-068 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
@@ -1856,6 +2294,10 @@
 
 **작업명:** 결과에서 원리 재발명
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P8_OPEN_RULES_CW800.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P8_OPEN_RULES_CW800.md) — 열린 창작/새 생성 법칙 데모와 실제 한 작품 통합 결손 (BRANCH-ONLY-25-MAP-V1)
+
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-036 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 관찰 출력에서 새 알고리즘 역발명.
@@ -1874,6 +2316,10 @@
 
 **작업명:** 매체 사이 값 복사 아닌 관계 이전
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P8_OPEN_RULES_CW800.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P8_OPEN_RULES_CW800.md) — 열린 창작/새 생성 법칙 데모와 실제 한 작품 통합 결손 (BRANCH-ONLY-25-MAP-V1)
+
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-036 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 모듈 신호값 아닌 생성법/관계 매체간 이전.
@@ -1891,6 +2337,10 @@
 ### CW-805
 
 **작업명:** 사용자 조작 행동에서 컨트롤 생성
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P8_OPEN_RULES_CW800.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P8_OPEN_RULES_CW800.md) — 열린 창작/새 생성 법칙 데모와 실제 한 작품 통합 결손 (BRANCH-ONLY-25-MAP-V1)
+
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-028, GAP-036, GAP-038 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -1911,6 +2361,10 @@
 
 **작업명:** 단일 작품에서 여섯 능력 결합 시험
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [P8_OPEN_RULES_CW800.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P8_OPEN_RULES_CW800.md) — 열린 창작/새 생성 법칙 데모와 실제 한 작품 통합 결손 (BRANCH-ONLY-25-MAP-V1)
+
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-016, GAP-036 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 6개 열린 능력 하나의 실제 사용자 작품.
@@ -1928,6 +2382,10 @@
 ### CW-900
 
 **작업명:** 사용자 원본 22장 직접 관찰과 기록 대조
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [DESIGN_SYSTEM_V1.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DESIGN_SYSTEM_V1.md) — §E1 USER_STATED 스타일/매체별 색/작품 중심·§E2·E3 Claude 임시 시안 (BRANCH-ONLY-25-MAP-V1)
+
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-032 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -1948,6 +2406,10 @@
 ### CW-901
 
 **작업명:** 결과·구조·Inspector 시각 기반 교체
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [DESIGN_SYSTEM_V1.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DESIGN_SYSTEM_V1.md) — §E1 USER_STATED 스타일/매체별 색/작품 중심·§E2·E3 Claude 임시 시안 (BRANCH-ONLY-25-MAP-V1)
+
 
 **인터뷰 원문 단위:** UIR-022, UIR-023, UIR-024, UIR-025, UIR-026, UIR-060, UIR-061, UIR-062, UIR-063, UIR-064 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
@@ -1970,6 +2432,10 @@
 
 **작업명:** 새 디자인의 한 화면 파일럿
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [DESIGN_SYSTEM_V1.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DESIGN_SYSTEM_V1.md) — §E1 USER_STATED 스타일/매체별 색/작품 중심·§E2·E3 Claude 임시 시안 (BRANCH-ONLY-25-MAP-V1)
+
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-014, GAP-017 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 실제 Result/Structure 파일럿/사용자 거절 시안 배제.
@@ -1988,6 +2454,11 @@
 ### CW-903
 
 **작업명:** 전체 공통 컴포넌트 정밀화
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [BORROWING_LEDGER.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BORROWING_LEDGER.md) — §4b EDGE-VCV 케이블 UX; §1·3·4 기술 차용·배포 고지 (BRANCH-ONLY-25-MAP-V1)
+- [DESIGN_SYSTEM_V1.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DESIGN_SYSTEM_V1.md) — §E1 USER_STATED 스타일/매체별 색/작품 중심·§E2·E3 Claude 임시 시안 (BRANCH-ONLY-25-MAP-V1)
+
 
 **인터뷰 원문 단위:** UIR-013, UIR-014, UIR-015, UIR-016, UIR-017, UIR-018, UIR-019, UIR-020, UIR-021, UIR-022, UIR-023, UIR-024, UIR-025, UIR-026, UIR-027, UIR-028, UIR-029, UIR-030, UIR-087, UIR-088, UIR-089, UIR-090 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
@@ -2010,6 +2481,10 @@
 
 **작업명:** 보기별 독립 시점·확대 위치
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [DESIGN_SYSTEM_V1.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DESIGN_SYSTEM_V1.md) — §E1 USER_STATED 스타일/매체별 색/작품 중심·§E2·E3 Claude 임시 시안 (BRANCH-ONLY-25-MAP-V1)
+
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-015 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 보기별 독립 pan/zoom, 작품 정본 공유.
@@ -2031,6 +2506,11 @@
 
 **작업명:** 특수 컨트롤·모듈 관계 조작 UX 실험
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [BORROWING_LEDGER.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BORROWING_LEDGER.md) — §4b EDGE-VCV 케이블 UX; §1·3·4 기술 차용·배포 고지 (BRANCH-ONLY-25-MAP-V1)
+- [DESIGN_SYSTEM_V1.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DESIGN_SYSTEM_V1.md) — §E1 USER_STATED 스타일/매체별 색/작품 중심·§E2·E3 Claude 임시 시안 (BRANCH-ONLY-25-MAP-V1)
+
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-028, GAP-032, GAP-039 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 특이한 노브/슬라이더·XY/제스처: 실제 적용 시 결정.
@@ -2050,6 +2530,10 @@
 ### CW-906
 
 **작업명:** 접근성·키보드·국제화·고DPI
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [DESIGN_SYSTEM_V1.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DESIGN_SYSTEM_V1.md) — §E1 USER_STATED 스타일/매체별 색/작품 중심·§E2·E3 Claude 임시 시안 (BRANCH-ONLY-25-MAP-V1)
+
 
 **인터뷰 원문 단위:** UIR-048, UIR-049, UIR-050, UIR-051, UIR-073, UIR-074, UIR-075, UIR-076, UIR-087, UIR-088, UIR-089, UIR-090 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
@@ -2107,6 +2591,13 @@
 
 **작업명:** 지속 실행·복구·자원 스트레스
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [BUGFIX_PLAN_20261106.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BUGFIX_PLAN_20261106.md) — 실제 Windows 테스트·사용자 정정·미확인 버그 (BRANCH-ONLY-25-MAP-V1)
+- [DEV_CHECKS.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DEV_CHECKS.md) — 회귀 보전·CI·실제 결과·빠른 검사 원칙 (BRANCH-ONLY-25-MAP-V1)
+- [LIMITS.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/LIMITS.md) — 현재 한도는 임시 안전/성능 가정, 영구 예술적 제약 아님 (BRANCH-ONLY-25-MAP-V1)
+- [REAL_APP_CHECKLIST.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/REAL_APP_CHECKLIST.md) — 실제 Windows·TD·Blender·Max 검증 항목 (BRANCH-ONLY-25-MAP-V1)
+
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-026 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 장시간 실행/복구/리소스/공연 안전.
@@ -2124,6 +2615,11 @@
 ### CW-1003
 
 **작업명:** 실제 릴리스 파일과 서드파티 고지
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [BORROWING_LEDGER.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BORROWING_LEDGER.md) — §4b EDGE-VCV 케이블 UX; §1·3·4 기술 차용·배포 고지 (BRANCH-ONLY-25-MAP-V1)
+- [TRUST_BOUNDARY_CW207.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/TRUST_BOUNDARY_CW207.md) — 외부 데이터/브리지 비밀·권한 신뢰 경계 (BRANCH-ONLY-25-MAP-V1)
+
 
 **인터뷰 원문 단위:** UIR-031, UIR-032, UIR-033, UIR-034, UIR-043, UIR-044, UIR-045, UIR-046, UIR-047, UIR-048, UIR-049, UIR-050, UIR-051, UIR-052, UIR-053, UIR-054, UIR-055 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
@@ -2146,6 +2642,10 @@
 
 **작업명:** 문서·매뉴얼·샘플 작품 제품 진실성
 
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [EVIDENCE_PACKET.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/EVIDENCE_PACKET.md) — 실제 코드·테스트/Windows 등급 인계 포맷 (BRANCH-ONLY-25-MAP-V1)
+
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-034 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 사용자 매뉴얼/샘플 작품·정직한 feature label.
@@ -2164,6 +2664,12 @@
 ### CW-1005
 
 **작업명:** 결과로 다음 마일스톤 다시 선택
+
+**추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
+- [DEV_CHECKS.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DEV_CHECKS.md) — 회귀 보전·CI·실제 결과·빠른 검사 원칙 (BRANCH-ONLY-25-MAP-V1)
+- [OPEN_ISSUES.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/OPEN_ISSUES.md) — 현재 미해결 사용자 선택/장치·보안 제약 (BRANCH-ONLY-25-MAP-V1)
+- [STATUS_REGISTRY.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/STATUS_REGISTRY.md) — 승인/구현/테스트/실앱 증거 등급 (BRANCH-ONLY-25-MAP-V1)
+
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-033 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
