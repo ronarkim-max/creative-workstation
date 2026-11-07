@@ -125,7 +125,7 @@ test('loopback Blender→TD: 그림이 TD from_blender까지 줄 순서대로 �
   const td = peer('td'), bl = peer('blender');
   const both = { log: () => `[TD]\n${td.log()}\n[Blender]\n${bl.log()}` };
   t.after(async () => { c.blenderToTd({ on: true }); c.stopTdPicture(); c.stopBlenderPicture(); td.child.kill(); bl.child.kill(); await Promise.all([td.exited, bl.exited]); });
-  const tdFrames = () => td.out.join('').split('\n').filter((l) => l.startsWith('td: blender frame '));
+  const tdFrames = () => td.out.join('').split(/\r?\n/).filter((l) => l.startsWith('td: blender frame '));
   const before = c.blenderToTd({ on: true });
 
   await until('TD 연결', () => tdStates.includes('connected'), both);
@@ -176,7 +176,7 @@ test('loopback Blender 지연: 값이 계속 흐르는 동안 Blender는 10ms마
     await new Promise((res) => setTimeout(res, 16)); // 약 60/s
   }
   await new Promise((r) => setTimeout(r, 300));
-  const applied = p.out.join('').split('\n').map((l) => /^blender: applied ([\d.e-]+) at ([\d.]+) tick=([\d.]+)/.exec(l)).filter(Boolean)
+  const applied = p.out.join('').split(/\r?\n/).map((l) => /^blender: applied ([\d.e-]+) at ([\d.]+) tick=([\d.]+)/.exec(l)).filter(Boolean)
     .map((m) => ({ value: Number(m[1]), at: Number(m[2]), tick: Number(m[3]) }));
   // 값마다: 그 값 또는 더 새 값(값이 계속 커지게 보냄)이 Blender에 들어간 첫 때 − 보낸 때. 한 번 확인에 여러 값이 오면
   // 마지막 것만 적용되므로, "보인 값만" 재면 기다림이 숨는다(처음에 그렇게 재서 50ms 간격이 더 빠르게 보였음).
