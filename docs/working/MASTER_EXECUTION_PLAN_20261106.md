@@ -26,6 +26,27 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 
 **규칙:** 매체 동등성, 무목적 실험/의도 작품 분리, 특정 모드/템플릿/노드 목록/컨트롤 카탈로그로 한정하지 않기, 실제 code/graph vs baked sample vs AI 추정 정직한 분리, 원본/보안·권한, 실제 사용자 의도 우선. Result의 상시 타임라인 강제 금지. UI 배치/동작의 큰 틀 유지하면서 외관 전면 리디자인.
 
+## COMPLETENESS-SOURCE-GATE-20261107 — 모든 PD·CW 착수 시 의무 출처/누락 검산
+
+> **2026-11-07 최신 사용자 직접 지시:** GitHub에 기록한 모든 설계·의견·정정·기각·원본·Draft PR·DOMINO·22개 사진의 모든 관련 내용을 실제 개발 계획에 포함한다. **매 PD 및 CW는 어떤 자료의 어느 부분을 읽고 구현할지 정한 출처표를 먼저 확인**한다. 빠르게 체크박스를 채우거나 문서 감사만 하는 게 아니라 Result에 살아 있는 완성 작품/실제 AI 제작/해체·변형·재조립/UI·UX의 사용자 행동을 실제 코드와 시험으로 완성할 것.
+
+**Claude 필수 실행 문서 (하나도 생략하지 말 것):**
+
+1. [CW_SOURCE_ROUTING_MATRIX_20261107.md](CW_SOURCE_ROUTING_MATRIX_20261107.md) — **PD-00~15 각각 + CW 101개 각각**에 해당 원문 문서·섹션/결정 ID·이슈/PR·미디어·실제로 구현할 결과를 지정. 작업 지시가 PD/CW 번호를 가리키면 반드시 그 행의 자료를 직접 읽는다.
+2. [PRODUCT_COMPLETION_BLUEPRINT_20261107.md](PRODUCT_COMPLETION_BLUEPRINT_20261107.md) — 7개 사용자 경험 개발 WAVE + 104개 기존 제품 요구 + 22장 개별 사진 매핑 + 22라운드 인터뷰·DOMINO·전체 101 CW의 제품 수용 단계.
+3. [REQUIREMENT_GAP_AND_CONFLICT_AUDIT_20261107.md](REQUIREMENT_GAP_AND_CONFLICT_AUDIT_20261107.md) — **이번에 더 발견한 15개 누락·약기술 요구(GAP-001~015) 및 11개 결정 충돌(CONF-01~011)**, 해당 PD/CW와 실제 인수 조건. 미정·기각안을 신규 기능으로 자동 격상하지 않는다.
+4. [GITHUB_SOURCE_INVENTORY_20261107.md](GITHUB_SOURCE_INVENTORY_20261107.md) — main 및 설계/코드/Draft 주요 13개 참조에서 발견한 MD/JSON/PNG **177개 경로**, 실제 source ref·blob과 PR/Issue의 HEAD 및 링크.
+5. [ARCHIVE_SECTION_INDEX_20261107.md](ARCHIVE_SECTION_INDEX_20261107.md) — docs/archive **00~28의 원문 파일별 실제 섹션·행 번호**, 기각/채택/연구 배경/결정 계보.
+6. [GITHUB_ISSUE_COMMENT_INDEX_20261107.md](GITHUB_ISSUE_COMMENT_INDEX_20261107.md) — **GitHub Issue 32건/댓글 151건** 개별 ID/원문 위치. 오래된 이슈 본문보다 댓글의 최신 사용자 정정 우선할 수 있다.
+7. [GITHUB_PR_COMMENT_INDEX_20261107.md](GITHUB_PR_COMMENT_INDEX_20261107.md) — **PR 31건**의 Issue-style 토론 댓글 직접 링크. PR 파일 리뷰·diff·Draft HEAD의 FULL_DESIGN도 별도로 읽는다.
+8. [GITHUB_IMPLEMENTATION_AND_PROMPT_INVENTORY_20261107.md](GITHUB_IMPLEMENTATION_AND_PROMPT_INVENTORY_20261107.md) — 코드·도구·AI 세션 지침·테스트/CI 등 **문서 밖 314개 고유 추적 경로**, 현재 branch/배포본과 대조.
+
+**개발 방법(강제):** ① 첫 결과가 실제로 무엇을 하게 하는지 정의 → ② 해당 PD/CW 원문과 승인/정정/배제된 대안 전문 정독 → ③ 현재 구현 코드/테스트의 실제 한계 확인 → ④ 필요할 때 공식 기술/논문/전문 프로그램 심화조사 → ⑤ 구현(한 작품에서 사용자 행동 완결) → ⑥ 사용자 창작 결과·코드·AI model/PCM/scene·Undo·검증 등급 기록 → ⑦ 새 세부 요구 발견 시 GAP/PD/CW에 연결.
+
+**새로 분명히 된 요구(구현 책임 생략 금지):** 앱 기존 설치본 업데이트(CW-1003), AI의 **의미 있는 기능 묶음 기반 호출**(CW-701), 사람의 TD 수동 변경을 앱에서 Undo하는 미래 계약(CW-103/206, 현 동작 변경 유예), 자연 기반 직접/규칙형/자율 창작 흐름(CW-303/800), 센서의 보간 기본과 raw timestamp 보존(CW-303/407), Value Ladder·특수 컨트롤의 실제 적용 실험(CW-905), 실행 불가 랜덤 구조 보존(CW-600/802), 외부 TD expression 안전 대체 정책(CW-103), TD/Blender 스크립트 영속 자동 시험과 고정 sleep 제거(CW-004/005), 사용자 구상 원문의 지속적인 누락 탐지·동기화(CW-001/009). 각각 위 GAP 원문·최신 권한 정책 참조.
+
+**중요:** 이 자료들은 발견·출처 매핑한 스냅샷이며, 외부 개인 대화·아직 push하지 않은 로컬 파일·미래 생성 댓글까지 전부 열람했다는 거짓 보장이 아니다. Claude는 착수 시 새 source와 최신 수정 사항을 다시 검색하고 빠진 요구를 발견하면 반드시 보강한다. 문서 보강만 하고 본체 개발을 멈추면 실패. 사용자 승인 없는 비용·권한·main 병합은 여전히 금지.
+
 ## 구현 순서 — 한 사용자 작품을 끝까지 돌리는 수직 슬라이스
 
 ### [ ] PD-00 — 실제 코드 기준선과 첫 작품 시나리오 확정
@@ -35,6 +56,8 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 - **원문과 기존 CW:** CW-007/300~309; Issue #39/#40; archive 22~26.
 - **인계:** 구현 파일/커밋/실제 Result 화면·PCM/3D/조각/AI 호출(해당 시)/구조·Undo·테스트와 미검증 사항을 보고한다. 단위 시험 통과만으로 완료 선언 금지.
 
+- **COMPLETENESS-SOURCE-GATE 추가 필수 확인:** 추가 사용자 요구 GAP-004/010: 자연 직접 제어·규칙 내 패턴 생성·자율 상호작용의 세 창작 흐름을 같은 작품에서 혼합 가능하게 보존하고, 대화 원문·결정의 지속 기록 요구를 실행 출처에 연결한다.
+
 ### [ ] PD-01 — Result에 하나의 실제 완성된 생성 작품 구현
 
 - **구현:** 현재 실제 Web Audio·CPU 입자를 재사용하되 실제 3D/시각 결과·상호작용/변화와 Composition Runtime을 결합. Result/Structure/Split은 같은 artwork/revision/source/state를 사용; 현재 Mock 큐브·고정 미리보기를 실제 graph-driven 처리로 단계적 대체. GPU backend 및 3D 기술은 공식 비교/필요 실측 후 최선 선택.
@@ -42,12 +65,16 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 - **원문과 기존 CW:** CW-301~309/400/901; UCR 14~15.
 - **인계:** 구현 파일/커밋/실제 Result 화면·PCM/3D/조각/AI 호출(해당 시)/구조·Undo·테스트와 미검증 사항을 보고한다. 단위 시험 통과만으로 완료 선언 금지.
 
+- **COMPLETENESS-SOURCE-GATE 추가 필수 확인:** 추가 사용자 결정 GAP-012/013: Result의 완성품/외부 실제 합성·원본 생성 인과를 정직하게 구별, 시작 카드·상시 재생/타임라인 금지 등 최신 정정 확인.
+
 ### [ ] PD-02 — 실제 AI가 작품 생성·수정
 
 - **구현:** 현재 AI panel/CLI/AI plan/local provider를 살려 모델 실제 호출, capability discover→원문 이해→실제 node/graph/code 생성→run→Result 관찰/오류 수정. 최소 한 건은 기존 NodeKind 밖 새 알고리즘이 필요하다. 실제 모델이 없을 때 Mock 테스트와 구별, 승인 없는 API 과금 금지.
 - **완료 조건:** 사용자 자연어로 AI가 실제 모델/도구 호출을 거쳐 하나의 다매체 작품과 실행 가능한 소스/구조를 만들고 화면·소리가 실제로 바뀜. 코드가 있더라도 실제 모델 호출 0이면 PARTIAL.
 - **원문과 기존 CW:** CW-700~707/800; PR #48/#59; archive 23/27/28.
 - **인계:** 구현 파일/커밋/실제 Result 화면·PCM/3D/조각/AI 호출(해당 시)/구조·Undo·테스트와 미검증 사항을 보고한다. 단위 시험 통과만으로 완료 선언 금지.
+
+- **COMPLETENESS-SOURCE-GATE 추가 필수 확인:** 추가 사용자 정정 GAP-002/011/015: Issue #33의 AI 기본 진입은 의미 있는 기능 묶음. 새 이름/의미 사용자 수정, 실제 모델·로컬/클라우드/비용·권한 검증.
 
 ### [ ] PD-03 — Result에서 구성요소·관계 직접 선택 및 제어
 
@@ -98,12 +125,16 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 - **원문과 기존 CW:** CW-600~603/802~803; DOMINO-004/006/009; archive 10/23.
 - **인계:** 구현 파일/커밋/실제 Result 화면·PCM/3D/조각/AI 호출(해당 시)/구조·Undo·테스트와 미검증 사항을 보고한다. 단위 시험 통과만으로 완료 선언 금지.
 
+- **COMPLETENESS-SOURCE-GATE 추가 필수 확인:** 추가 사용자 승인 GAP-009: 자유 실험 구조가 실행 불가여도 가끔 보존하고 정확한 오류/편집 방법 표기(RANDOM-BROKEN-Q).
+
 ### [ ] PD-10 — 개인 창작 도구·Skill Studio·AI UI 생성
 
 - **구현:** 시연/제스처를 재사용 가능한 역할/입출력 가진 Tool·Skill로 변환, AI 초안→격리 테스트→사용자 등록·버전 pin; 작품별 새 조작기/커스텀 노브/제스처·기본 UI 비교/전환/삭제·휴지통. 기존 직접 편집권 유지.
 - **완료 조건:** 다른 작품·노드에 새 도구가 실제 재바인딩되고 수정·Undo·되돌리기, AI가 UI 무단 강제 교체하지 않음.
 - **원문과 기존 CW:** CW-605/606/805/905; DL-039~046/057~061; DOMINO-002.
 - **인계:** 구현 파일/커밋/실제 Result 화면·PCM/3D/조각/AI 호출(해당 시)/구조·Undo·테스트와 미검증 사항을 보고한다. 단위 시험 통과만으로 완료 선언 금지.
+
+- **COMPLETENESS-SOURCE-GATE 추가 필수 확인:** 추가 사용자 연구 GAP-005: Value Ladder·특수 정밀 컨트롤의 실제 과제별 성능/조작 실험, 종류를 기능 개수로 무작정 늘리지 않음.
 
 ### [ ] PD-11 — 전면 시각 디자인과 실제 창작 UX
 
@@ -112,12 +143,16 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 - **원문과 기존 CW:** CW-900~906; Issue #45/#47; 22 PNG branch.
 - **인계:** 구현 파일/커밋/실제 Result 화면·PCM/3D/조각/AI 호출(해당 시)/구조·Undo·테스트와 미검증 사항을 보고한다. 단위 시험 통과만으로 완료 선언 금지.
 
+- **COMPLETENESS-SOURCE-GATE 추가 필수 확인:** 추가 원문 GAP-002/005/013 및 사용자 22개 원본: 모든 사진을 실제로 보고, AI 기능 묶음·결과/선택/포착·노브/포트/Library/Mapping 등 UI 전체에 적용, 기존 배치 유지.
+
 ### [ ] PD-12 — UCR·실행기·실시간·센서/자연 데이터 확장
 
 - **구현:** 한 typed Composition과 audio RT·GPU/video/3D·event/control·sensor/external 전문 executor. Graph→실제 실행 plan, effect/state/time/feedback/latency/CPU/GPU resource, Fast Path와 Shadow Runtime 실제 코드 교체, raw sensor 기록과 재생. 미지원 구조는 저장/수정 가능하며 실행 불가 이유 명시.
 - **완료 조건:** 실제 코드를 바꾸면서 안정적으로 시청각 작품 실행; 물리 시간·장치 수치는 실측 근거, 개발 중 임시 Mock을 엔진 완성으로 주장 금지.
 - **원문과 기존 CW:** CW-300~408; archive 14~21; Issue #39.
 - **인계:** 구현 파일/커밋/실제 Result 화면·PCM/3D/조각/AI 호출(해당 시)/구조·Undo·테스트와 미검증 사항을 보고한다. 단위 시험 통과만으로 완료 선언 금지.
+
+- **COMPLETENESS-SOURCE-GATE 추가 필수 확인:** 추가 사용자 승인 GAP-004/007: 직접/규칙기반/자율 네트워크 생성, 일반 센서 입력 기본 보간과 raw timestamp 원본 보전, 고급 DSP Raw Step 분리.
 
 ### [ ] PD-13 — 외부 전문 프로그램·호환성·AI 기술자
 
@@ -126,12 +161,16 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 - **원문과 기존 CW:** CW-100~110/700~707; Issue #46; PR #48.
 - **인계:** 구현 파일/커밋/실제 Result 화면·PCM/3D/조각/AI 호출(해당 시)/구조·Undo·테스트와 미검증 사항을 보고한다. 단위 시험 통과만으로 완료 선언 금지.
 
+- **COMPLETENESS-SOURCE-GATE 추가 필수 확인:** 추가 정정 GAP-003/008/012: TD 손수 편집 Undo는 현재 정책 보존+미래 사용자 결정; 외부 expression 안전 목록 실패 시 값만 넣고 알림; 진짜 앱간 원본 구조 합성.
+
 ### [ ] PD-14 — 제품화·저장·복구·성능·배포·비교
 
 - **구현:** Closure·Skill·AI source·Branch·모든 미디어 자산/상태를 실제 저장·재실행/타 PC 이전, 안전/사용성·장시간 음향/렌더/메모리/Windows 패키징, 기존 Max+TD+Blender+AI와 동등한 창작 과제 비교. 실제 사용자 세션 A/B/C.
 - **완료 조건:** 첫 사용자가 AI/직접 제작→Result→뜯기→조립→다시 작품→Undo→저장·다시 열기 수행, 전체 품질/누락 검증과 배포 성공.
 - **원문과 기존 CW:** CW-200~209/1000~1005; archive 01/22/23.
 - **인계:** 구현 파일/커밋/실제 Result 화면·PCM/3D/조각/AI 호출(해당 시)/구조·Undo·테스트와 미검증 사항을 보고한다. 단위 시험 통과만으로 완료 선언 금지.
+
+- **COMPLETENESS-SOURCE-GATE 추가 필수 확인:** 추가 요구 GAP-001/006/010/014: 사용자 기존 앱 제자리 안전 업데이트(별도 승인/보안 필요), 조건 기반 테스트 대기·TD/Blender 영속 검증 자산, 출처/철학 상시 동기화와 제품 수용 검증.
 
 ### [ ] PD-15 — 선택적 확장 — 당장 본체 완료 요건 아님
 
