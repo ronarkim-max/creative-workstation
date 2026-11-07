@@ -69,3 +69,12 @@ test('CW-500/501/505 실제 입자 끌어 고르기 → 만든 노드·잘린 �
   await panel.getByRole('button', { name: /앞으로의 규칙 · Particles/ }).click()
   await expect(page.locator('.react-flow__node.selected', { hasText: 'Particles (실제 시뮬레이션)' })).toHaveCount(1) // 규칙은 구조에서 그 노드를 골라 고침
 })
+
+test('CW-802 법칙이 다른 후보: 값만 1 + 법칙 3이 버전으로 생기고 원래 작품은 그대로', async ({ page }) => {
+  await page.goto('/?start=sim')
+  await recordedAtLeast(page, 0.5)
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByRole('button', { name: '법칙이 다른 후보 만들기' }).click()
+  await expect(page.locator('.loop-toast')).toContainText('후보 4개를 버전으로 만들었어요(원래 작품 그대로)')
+  await expect(page.getByRole('button', { name: 'B 실험' })).toBeEnabled()
+})

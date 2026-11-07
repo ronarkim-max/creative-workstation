@@ -33,8 +33,10 @@ interface Props {
   store: DocumentStore; original: DocumentStore; experiment: Experiment | null; selectedId: string | null
   onExperiment: (value: Experiment) => void; onError: (message: string) => void
   aiRequest?: AIContextRequest | null; onCloseAI?: () => void
+  /** CW-802: 법칙이 다른 후보 버전 만들기 */
+  onLawVariants?: () => void
 }
-export function WorkPanels({ store, original, experiment, selectedId, onExperiment, onError, aiRequest = null, onCloseAI }: Props) {
+export function WorkPanels({ store, original, experiment, selectedId, onExperiment, onError, aiRequest = null, onCloseAI, onLawVariants }: Props) {
   const [pending, setPending] = useState<{ proposal: Proposal; target: DocumentStore; description: string } | null>(null)
   const [checked, setChecked] = useState<string[]>([]), [notice, setNotice] = useState('')
   const [instruction, setInstruction] = useState('Mapper의 Amount를 0.8로 바꿔 줘'), [aiBusy, setAiBusy] = useState(false)
@@ -192,6 +194,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
       {context ? <p className="muted">문맥 AI 대화상자가 열려 있습니다. 요청과 검토는 대화상자에서 진행합니다.</p> : aiControls}
       <details><summary>모의 제안 시험</summary><button disabled={aiBusy || !!pending} onClick={propose}>선택 대상에 제안 만들기</button><p className="muted">실제 AI 아님 · 선택이 없으면 Mapper를 사용합니다.</p></details></div></FreePanel>
     <FreePanel id="experiment" title="실험 비교"><div><h2>실험 · 선택적 채택</h2><button disabled={!!experiment} onClick={() => onExperiment(forkExperiment(original))}>원본 보호 실험 만들기</button>
+      {onLawVariants && <button onClick={onLawVariants} title="값만 흔든 후보 1개 + 계산 법칙이 다른 후보 3개를 원래 작품의 복사본(버전)으로 — 점수로 거르지 않고, 안 되는 후보도 이유와 남겨요">법칙이 다른 후보 만들기</button>}
       {experiment && <><p className="muted">B에서 바꾼 값만 선택해 A에 가져옵니다. 배치는 제외됩니다.</p>
         {changed.length ? changed.map(item => <label className="experiment-change" key={item.key}><input type="checkbox" checked={checked.includes(item.key)} onChange={e => setChecked(e.target.checked ? [...checked, item.key] : checked.filter(k => k !== item.key))} /><span>{item.label}: {item.before} → {item.after}</span></label>) : <p>아직 바뀐 매개변수가 없습니다.</p>}
         <button disabled={aiBusy || !!pending || !checked.some(key => changed.some(c => c.key === key))} onClick={adopt}>선택한 값 채택 검토</button></>}

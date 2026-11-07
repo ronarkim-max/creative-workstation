@@ -74,7 +74,7 @@ describe('CW-801 입자 사이 관계 규칙 직접 고치기', async () => {
     expect(pull).toBeLessThan(base * 0.9)
     expect(push).toBeGreaterThan(pull)
     const a = run({}), b = run({ attract: 0, lag: 0, radius: 1 })
-    expect(Buffer.from(b.a.buffer).equals(Buffer.from(a.a.buffer))).toBe(true)
+    expect(Array.from(b.a)).toEqual(Array.from(a.a))
   })
   it('Lag(관계의 시간 지연)·Radius를 바꾸면 정렬 상태가 실제로 달라짐', () => {
     const trace = (extra: Record<string, number>) => { const s = new ParticleSim(300, 4), out: number[] = []; for (let i = 0; i < 400; i++) { s.step(1 / 60, { speed: 1.5, coupling: 0.15, noise: 0.4, ...extra }, 0.5); out.push(s.coherence()) } return out }
@@ -87,5 +87,28 @@ describe('CW-801 입자 사이 관계 규칙 직접 고치기', async () => {
     const p = simExampleProject()
     const r = planFromAI(JSON.stringify({ steps: [{ set: { node: SIM, param: 'attract', value: 0.5 } }, { set: { node: SIM, param: 'lag', value: 3 } }] }), { document: p, revision: 0 })
     expect(r.ok && r.ops.every((o) => o.type === 'param.set')).toBe(true)
+  })
+})
+
+describe('CW-802 법칙이 다른 후보', async () => {
+  const { lawVariants } = await import('./law-variants.ts')
+  const { simExampleProject } = await import('./particles.ts')
+  it('같은 seed → 같은 후보 · 값만 1 + 법칙 3 · 법칙 후보는 구조 diff(노드·연결·식)가 있고 값 후보는 없음 · 모두 실제로 다른 출력', () => {
+    let n = 0; const id = () => `v${++n}`
+    const p = simExampleProject(), v = lawVariants(p, 5, id)
+    n = 0; expect(lawVariants(p, 5, id).map((x) => x.ops)).toEqual(v.map((x) => x.ops))
+    expect(v.map((x) => x.kind)).toEqual(['values', 'law', 'law', 'law'])
+    expect(v[0]!.diff).toMatchObject({ nodes: 0, edges: 0, code: 0 })
+    for (const x of v.slice(1)) { expect(x.ok).toBe(true); expect(x.diff.nodes + x.diff.edges + x.diff.code).toBeGreaterThan(0) }
+    const out = (q: Project) => replayLive(q, { seconds: 3 }).series
+    const fm = (q: Project) => { const s = out(q); return replayLive(q, { seconds: 3 }).t.map((t, i) => controlAt(q, 'node-audio-fm', 'mod', t, undefined, new Map([...s].map(([k, a]) => [k, a[i]!])))) }
+    const base = fm(p)
+    for (const x of v) expect(fm(x.document!)).not.toEqual(base)
+  })
+  it('끼울 자리가 없으면 그 후보는 실패로 남김(버리지 않음)', () => {
+    const p = createSeedProject(); delete p.composition.edges['edge-mapper-audio']; p.composition.edgeOrder = p.composition.edgeOrder.filter((x) => x !== 'edge-mapper-audio')
+    const v = lawVariants(p, 1)
+    expect(v.filter((x) => !x.ok).length).toBeGreaterThan(0)
+    expect(v.find((x) => !x.ok)!.problem).toContain('끼울 자리')
   })
 })

@@ -62,6 +62,7 @@ import { ContextMenu } from './context-menu.tsx'
 import { SimLive } from '../loop/sim-live.ts'
 import { closureOf } from '../loop/closure.ts'
 import { candidateOps } from '../loop/invent.ts'
+import { lawVariants } from '../loop/law-variants.ts'
 import { SkillTools } from './skill-tools.tsx'
 import { describeSelection, emptySelection, extractRule, mergeSelection, objectMotion, parseSpokenSelection, rulesFor, selectionSize, type ObjectSelection } from '../loop/object.ts'
 import { deriveMock, upstream } from './view.ts'
@@ -475,7 +476,13 @@ function WorkspaceApp() {
       <FreePanel id="inspector" title="속성"><Inspector project={snapshot.document} store={store} selectedId={selected} onError={setError} /></FreePanel></div>
     <div className="context-ai-actions"><button onClick={() => requestAI('particle-behavior')}>생성과 움직임 AI 조정</button><button onClick={() => requestAI('audio-timbre')}>FM 음색 AI 조정</button></div>
     {view === 'split' && <nav className="editor-tool-tabs" aria-label="편집 도구 선택">{[['outline','작품 목록'],['inspector','속성'],['ai','AI 요청'],['experiment','실험 비교'],['review','변경 검토'],['external','외부 연결']].map(([id,label]) => <button key={id} aria-pressed={editTab===id} onClick={()=>setEditTab(id as PanelId)}>{label}</button>)}</nav>}
-    <div className="workspace-bottom" data-edit-tab={editTab}>{view === 'split' && <div className="compact-tool-target"><ToolTarget key={editTab} id={editTab}/></div>}<WorkPanels key={`${mode}/${generation}`} aiRequest={aiRequest?.documentKey === `${mode}/${generation}` ? aiRequest : null} onCloseAI={() => setAIRequest(null)} store={store} original={original} experiment={experiment} selectedId={selected} onExperiment={value => { const v: Version = { id: `ver-${crypto.randomUUID()}`, name: '실험', experiment: value, startT: 0, sourceId: null, parentId: null, createdAt: Date.now() }; setVersions(list => [...list, v]); setVersionId(v.id); setExperiment(value); setMode('b') }} onError={setError} />
+    <div className="workspace-bottom" data-edit-tab={editTab}>{view === 'split' && <div className="compact-tool-target"><ToolTarget key={editTab} id={editTab}/></div>}<WorkPanels key={`${mode}/${generation}`} aiRequest={aiRequest?.documentKey === `${mode}/${generation}` ? aiRequest : null} onCloseAI={() => setAIRequest(null)} store={store} original={original} experiment={experiment} selectedId={selected} onExperiment={value => { const v: Version = { id: `ver-${crypto.randomUUID()}`, name: '실험', experiment: value, startT: 0, sourceId: null, parentId: null, createdAt: Date.now() }; setVersions(list => [...list, v]); setVersionId(v.id); setExperiment(value); setMode('b') }} onLawVariants={() => {
+      const doc = original.getCommittedState(), vs = lawVariants(doc.document, Date.now() % 997)
+      const made: Version[] = vs.filter((x) => x.ok).map((x) => { const base = Object.freeze({ document: structuredClone(doc.document), revision: doc.revision }); return { id: `ver-${crypto.randomUUID()}`, name: `${x.kind === 'law' ? '법칙' : '값만'} · ${x.name}`, experiment: Object.freeze({ base, store: createDocumentStore(x.document!) }), startT: 0, sourceId: null, parentId: null, createdAt: Date.now() } })
+      if (made.length) { setVersions(list => [...list, ...made]); setVersionId(made[0]!.id); setExperiment(made[0]!.experiment); setMode('b') }
+      const failed = vs.filter((x) => !x.ok)
+      notify(`후보 ${made.length}개를 버전으로 만들었어요(원래 작품 그대로)${failed.length ? ` · 안 된 후보 ${failed.length}개: ${failed.map((x) => `${x.name} — ${x.problem}`).join(' / ')}` : ''}`)
+    }} onError={setError} />
     <FreePanel id="external" title="외부 연결"><ExternalPanel key={`external/${mode}/${generation}`} store={store} /></FreePanel>
     </div></div></div>{started && <><FloatingTools /><ManualPanel /></>}
     {stageMenu && <ContextMenu x={stageMenu.x} y={stageMenu.y} label="결과 화면 메뉴" onClose={() => setStageMenu(null)} entries={[
