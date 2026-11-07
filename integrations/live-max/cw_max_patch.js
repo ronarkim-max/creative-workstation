@@ -28,13 +28,15 @@ function objects() {
 }
 
 function snapshot() {
-  var list = objects.call(this), byObj = [], ops = [];
-  for (var k = 0; k < list.length; k++) byObj.push(list[k].o);
+  // 실앱 2026-11-07: patchcords의 srcobject는 매번 새 감싸개라 ===로 못 찾음 → 종류+자리로 같은 물체를 찾음
+  var list = objects.call(this), byKey = {}, ops = [];
+  var key = function (o) { return o.maxclass + '@' + String(o.rect); };
+  for (var k = 0; k < list.length; k++) byKey[key(list[k].o)] = list[k].path;
   for (var k = 0; k < list.length && ops.length < 400; k++) {
     var o = list[k].o, inputs = [], r = o.rect || [0, 0, 0, 0];
     try {
       var cords = o.patchcords && o.patchcords.inputs ? o.patchcords.inputs : [];
-      for (var c = 0; c < cords.length && inputs.length < 32; c++) { var at = byObj.indexOf(cords[c].srcobject); if (at >= 0 && inputs.indexOf(list[at].path) < 0) inputs.push(list[at].path); }
+      for (var c = 0; c < cords.length && inputs.length < 32; c++) { var from = byKey[key(cords[c].srcobject)]; if (from && inputs.indexOf(from) < 0) inputs.push(from); }
     } catch (e) {}
     var pars = [];
     if (UI[o.maxclass]) { var v = num(o.getvalueof()); if (v !== null) pars.push({ name: 'value', label: '값', value: v, mode: 'constant' }); }
@@ -44,8 +46,10 @@ function snapshot() {
   return { v: 1, root: '/max', ops: ops };
 }
 
+
 /** 10 times a second: live values; every 10th time (1 s) the structure, only when it changed. */
 function tick() {
+  tellPort();
   if (n++ % 10 === 0 || last === '') { var s = JSON.stringify(snapshot.call(this)); if (s !== last) { last = s; outlet(0, 'structure', s); } }
   var vals = [level], list = objects.call(this);
   for (var k = 0; k < list.length && vals.length < 8; k++) if (UI[list[k].o.maxclass]) vals.push(num(list[k].o.getvalueof()));
@@ -79,9 +83,12 @@ function command(text) {
   if (cmd.ack) outlet(0, 'ack', JSON.stringify({ v: 1, ack: String(cmd.ack).slice(0, 64), status: r[0] ? 'applied' : 'rejected', detail: String(r[1]).slice(0, 400) }));
 }
 
-function connected(v) { if (v) last = ''; } // 앱에 (다시) 붙으면 구조를 곧바로 다시 보냄
+var linked = false;
+function connected(v) { linked = !!v; if (v) last = ''; }
+/** node.script가 늦게 켜지면 첫 'port'를 못 받으므로 붙기 전까지 1초마다 다시 알림 */
+function tellPort() { if (n % 10 === 1) outlet(0, 'port', 7424); } // 앱에 (다시) 붙으면 구조를 곧바로 다시 보냄
 function msg_float(v) { if (isFinite(v)) level = v; }
 function msg_int(v) { msg_float(v); }
 function loadbang() { start(); }
-function start() { if (task) task.cancel(); task = new Task(tick, this); task.interval = 100; task.repeat(); }
+function start() { outlet(0, 'port', 7424); if (task) task.cancel(); task = new Task(tick, this); task.interval = 100; task.repeat(); }
 function stop() { if (task) task.cancel(); task = null; }

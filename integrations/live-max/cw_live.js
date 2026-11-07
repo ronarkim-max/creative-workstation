@@ -154,9 +154,13 @@ function command(text) {
 
 function tick() {
   if (!ready) return;
+  tellPort();
   if (n++ % 10 === 0 || last === '') { var s = JSON.stringify(snapshot()); if (s !== last) { last = s; outlet(0, 'structure', s); } }
   outlet(0, 'values', JSON.stringify(values()));
 }
-function connected(v) { if (v) last = ''; }
+var linked = false;
+function connected(v) { linked = !!v; if (v) last = ''; }
+/** node.script가 늦게 켜지면 첫 'port'를 못 받으므로 붙기 전까지 1초마다 다시 알림 */
+function tellPort() { if (n % 10 === 1) outlet(0, 'port', 7423); }
 /** [live.thisdevice] → bang: the Live API is usable only after the device is loaded */
-function bang() { ready = true; if (task) task.cancel(); task = new Task(tick, this); task.interval = 100; task.repeat(); }
+function bang() { outlet(0, 'port', 7423); ready = true; if (task) task.cancel(); task = new Task(tick, this); task.interval = 100; task.repeat(); }

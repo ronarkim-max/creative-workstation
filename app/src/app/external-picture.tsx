@@ -24,6 +24,7 @@ const refusedAt = new Map<string, number>()
 export function refusedText(name: string, state: string): string | null {
   if (!state.startsWith('refused:')) return null
   const why = state.slice(8)
+  if (why.startsWith('malformed')) return `${name}에서 온 메시지 모양이 틀려 그 연결을 끊었어요(${why}) — 다시 붙으면 이어져요`
   return why === 'old-script' || why === 'no-hello'
     ? `${name}이(가) 붙으려 했지만 연결 비밀 값을 보내지 않아 받지 않았어요 — ${name} 쪽 시작 스크립트가 옛것이에요. 새 실행본의 integrations로 시작 파일을 다시 설치해 주세요`
     : `${name} 포트로 비밀 값이 틀린 연결이 와서 받지 않았어요(지금 연결은 그대로) — 다른 프로그램일 수 있어요`

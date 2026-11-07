@@ -34,7 +34,7 @@ export function useBridges(): void {
       offs.push(onValues?.((v) => { now[k] = { ...now[k], values: v, at: Date.now() }; emit() }) ?? (() => {}))
       offs.push(onState?.((st) => {
         if (st === 'connected' || st === 'waiting') { now[k] = { ...now[k], state: st }; emit(); if (st === 'connected') appNotice(`${NAME[k]}에 연결됐어요 — 구조 화면에 ${NAME[k]} 실제 구조 탭`) }
-        else appNotice(`${NAME[k]} 포트로 받지 않은 연결이 왔어요(${st.slice(8)}) — ${NAME[k]} 쪽 연결 파일이 옛것이거나 다른 프로그램`)
+        else appNotice(st.startsWith('refused:wrong-program') ? `${NAME[k]} 포트로 다른 프로그램(${st.slice(22)})이 붙으려 해서 받지 않았어요 — Live에서 지운 옛 CW Bridge 장치가 아직 살아 있으면 Live 세트를 새로 열면 사라져요` : st.startsWith('refused:malformed') ? `${NAME[k]}에서 온 메시지 모양이 틀려 그 연결을 끊었어요(${st.slice(18)}) — 다시 붙으면 이어져요` : `${NAME[k]} 포트로 받지 않은 연결이 왔어요(${st.slice(8)}) — ${NAME[k]} 쪽 연결 파일이 옛것이거나 다른 프로그램`)
       }) ?? (() => {}))
       now[k] = { ...now[k], state: 'waiting' }; emit()
       start().catch((e: unknown) => appNotice(`${NAME[k]} 연결 포트를 열 수 없어요: ${e instanceof Error ? e.message : String(e)}`))

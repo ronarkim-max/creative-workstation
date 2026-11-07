@@ -693,10 +693,10 @@ class FrameParser {
         if (this.buf.length < 8 + hl) return true;
         this.buf = this.buf.subarray(8 + hl); continue;
       }
-      if (!isFrame && !isStructure && !isThumb && !isRaw && !isValues && !isAck) return false;
+      if (!isFrame && !isStructure && !isThumb && !isRaw && !isValues && !isAck) { this.lastError = `unknown message ${JSON.stringify(magic.toString('latin1'))}`; return false; }
       const len = this.buf.readUInt32BE(4);
       const max = isFrame ? PICTURE.maxFrameBytes : isThumb ? PICTURE.maxThumbBytes : isRaw ? 4 + PICTURE.rawMax * PICTURE.rawMax * 4 : isValues || isAck ? 4096 : PICTURE.maxStructureBytes;
-      if (len < 4 || len > max) return false;
+      if (len < 4 || len > max) { this.lastError = `size ${len}`; return false; }
       if (isRaw) {
         // Check the declared size as soon as the header is in, before buffering megabytes.
         const w = this.buf.length >= 12 ? this.buf.readUInt16BE(8) : null, h = this.buf.length >= 12 ? this.buf.readUInt16BE(10) : null;
@@ -708,13 +708,13 @@ class FrameParser {
         let a;
         try { a = JSON.parse(body.toString('utf8')); } catch { return false; }
         if (!isPlainObject(a) || Object.keys(a).sort().join() !== 'ack,detail,status,v' || a.v !== 1 || typeof a.ack !== 'string' || !/^[\w-]{1,64}$/.test(a.ack)
-          || (a.status !== 'applied' && a.status !== 'rejected') || typeof a.detail !== 'string' || a.detail.length > 400) return false;
+          || (a.status !== 'applied' && a.status !== 'rejected') || typeof a.detail !== 'string' || a.detail.length > 400) { this.lastError = 'ack shape'; return false; }
         this.onAck({ ack: a.ack, status: a.status, detail: a.detail });
       } else if (isValues) {
         let v;
         try { v = JSON.parse(body.toString('utf8')); } catch { return false; }
         if (!v || typeof v !== 'object' || v.v !== 1 || Object.keys(v).length !== 2 || !Array.isArray(v.values) || v.values.length > 8
-          || !v.values.every((x) => x === null || isFiniteNumber(x))) return false;
+          || !v.values.every((x) => x === null || isFiniteNumber(x))) { this.lastError = `values shape ${body.toString('utf8').slice(0, 80)}`; return false; }
         this.onValues(v.values);
       } else if (isRaw) {
         this.onRaw({ width: body.readUInt16BE(0), height: body.readUInt16BE(2), rgba: Buffer.from(body.subarray(4)) });
@@ -730,7 +730,7 @@ class FrameParser {
         this.onThumb({ path, jpeg: Buffer.from(jpeg) });
       } else {
         let structure;
-        try { structure = validateTdStructure(JSON.parse(body.toString('utf8'))); } catch { return false; }
+        try { structure = validateTdStructure(JSON.parse(body.toString('utf8'))); } catch (e) { this.lastError = `structure: ${String(e?.message ?? e).slice(0, 120)}`; return false; }
         this.onStructure(structure);
       }
       this.buf = this.buf.subarray(8 + len);
@@ -767,10 +767,11 @@ function checkHello(buf) {
   if (!isPlainObject(hello) || hello.v !== 1 || typeof hello.token !== 'string') return { result: 'malformed' };
   const a = Buffer.from(hello.token, 'utf8'), b = Buffer.from(linkToken, 'utf8');
   const same = a.length === b.length && crypto.timingSafeEqual(a, b);
-  return same ? { result: 'ok', rest: buf.subarray(8 + len) } : { result: 'bad-token' };
+  return same ? { result: 'ok', rest: buf.subarray(8 + len), role: typeof hello.role === 'string' ? hello.role : null } : { result: 'bad-token' };
 }
 
-function makePictureServer(port, label) {
+/** role(선택, 2026-11-07 실앱): 인사에 이 역할('live'|'max')을 밝힌 연결만 받음 — Live가 지운 장치를 되돌리기용으로 살려 둔 옛 장치가 Max 포트로 붙어 Max 패치와 번갈아 서로 끊던 것(ping-pong)을 막음 */
+function makePictureServer(port, label, role = null) {
   let server = null, client = null, ackSeq = 0, rejected = { count: 0, last: null };
   /** Commands waiting for the program's answer: ack id -> settle(result). Settled once (answer, timeout or lost connection). */
   const waiting = new Map();
@@ -838,7 +839,8 @@ function makePictureServer(port, label) {
         h.onState('connected');
         const parser = new FrameParser((x) => h.onFrame(x), (x) => { lastStructure = x; h.onStructure(x); }, (x) => h.onThumb(x),
           kinds.raw ? (x) => h.onRaw(x) : null, kinds.values ? (x) => h.onValues(x) : null, onAck);
-        socket.on('data', (chunk) => { if (!parser.push(chunk)) socket.destroy(); });
+        // 실앱 2026-11-07(Max가 2초마다 다시 붙음): 모양이 틀린 메시지로 끊을 때 무엇이 틀렸는지 알림(조용히 끊지 않음)
+        socket.on('data', (chunk) => { if (!parser.push(chunk)) { h.onReject?.(`malformed:${parser.lastError ?? 'unknown'}`); socket.destroy(); } });
         socket.on('close', () => { if (client === socket) { client = null; settleAll(`${label} 연결이 끊겨 답을 받지 못했어요`); h.onState('waiting'); } });
         if (first && first.length && !parser.push(first)) socket.destroy();
       };
@@ -856,6 +858,7 @@ function makePictureServer(port, label) {
         if (r.result === 'wait') { if (buf.length > 512) refuse('malformed'); return; }
         clearTimeout(timer); socket.removeListener('data', onData);
         if (r.result !== 'ok') { refuse(r.result); return; }
+        if (role && r.role !== role) { refuse(`wrong-program:${r.role ?? 'none'}`); return; }
         done = true; adopt(r.rest);
       };
       socket.on('data', onData);
@@ -1104,8 +1107,8 @@ function blenderSet(input) {
 // changes), live values (CWV1: Ableton tempo·beat·playing·meters / Max level·UI values) and answers (CWK1). We send
 // only 'set' for one plain value; the program itself checks the path, range and 'expect' (changed since we saw it).
 const ABLETON_PORT = 7423, MAX_BRIDGE_PORT = 7424;
-const abletonBridge = makePictureServer(ABLETON_PORT, 'Ableton');
-const maxBridge = makePictureServer(MAX_BRIDGE_PORT, 'Max');
+const abletonBridge = makePictureServer(ABLETON_PORT, 'Ableton', 'live');
+const maxBridge = makePictureServer(MAX_BRIDGE_PORT, 'Max', 'max');
 function startBridge(server, onState, onStructure, onValues) {
   return server.start({ onState, onStructure, onValues, onFrame: () => {}, onReject: (why) => onState(`refused:${why}`) });
 }

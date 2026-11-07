@@ -12,7 +12,10 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const PORT = [7423, 7424].includes(Number(process.argv[2])) ? Number(process.argv[2]) : 7424, RETRY_MS = 2000, LIMIT = 262144;
+// 포트: 짝 [js]가 'port 7423|7424'로 알려 준다(실앱 2026-11-07: Node for Max는 상자 인자를 process.argv[2]에 두지 않았음 — Live 장치가 Max 포트로 붙었음).
+// 알림이 5초 안에 없으면 인자 중 7423/7424, 그것도 없으면 7424.
+let PORT = process.argv.slice(2).map(Number).find((p) => p === 7423 || p === 7424) ?? 7424;
+const RETRY_MS = 2000, LIMIT = 262144;
 let sock = null, buf = Buffer.alloc(0), timer = null, stopped = false;
 
 const frame = (magic, text) => { const body = Buffer.from(text, 'utf8'), head = Buffer.alloc(8); head.write(magic, 0, 'ascii'); head.writeUInt32BE(body.length, 4); return Buffer.concat([head, body]); };
@@ -26,7 +29,7 @@ function connect() {
   s.setNoDelay(true);
   s.on('connect', () => {
     sock = s; buf = Buffer.alloc(0);
-    const t = token(); if (t) s.write(frame('CWH1', JSON.stringify({ v: 1, token: t })));
+    const t = token(); if (t) s.write(frame('CWH1', JSON.stringify({ v: 1, token: t, role: PORT === 7423 ? 'live' : 'max' }))); // role: 앱이 포트마다 맞는 프로그램만 받음
     max.post(`CW: Creative Workstation 앱에 연결됨(${PORT})`); max.outlet('connected', 1);
   });
   s.on('data', (chunk) => {
@@ -47,5 +50,8 @@ max.addHandler('structure', (text) => send('CWS1', String(text)));
 max.addHandler('ack', (text) => send('CWK1', String(text)));
 max.addHandler('values', (text) => send('CWV1', String(text), true));
 // 'close' = 그만 붙기(패치를 닫을 때 Max가 프로세스를 끄지만, 시험·다른 사용에서 깨끗이 멈추게)
+let started = false
+const begin = () => { if (!started) { started = true; connect(); } };
+max.addHandler('port', (p) => { p = Number(p); if (p !== 7423 && p !== 7424) return; if (started && p !== PORT) { PORT = p; if (sock) sock.destroy(); } else { PORT = p; begin(); } });
 max.addHandler('close', () => { stopped = true; if (timer) clearTimeout(timer); timer = null; if (sock) sock.destroy(); });
-connect();
+setTimeout(begin, 5000);
