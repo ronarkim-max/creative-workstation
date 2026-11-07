@@ -53,3 +53,45 @@
 
 - Draft PR head 파일의 FULL_DESIGN 전문과 COMMENTS 최신 정정을 모두 조사하고 같은 PR의 code diff와 구현 증거를 확인한다.
 - 주제별 CW 정확한 연결은 `CW_SOURCE_ROUTING_MATRIX_20261107.md`에 기입한다.
+
+
+## PR 댓글 인덱스 2차
+
+### [PR #48](https://github.com/ronarkim-max/creative-workstation/pull/48) — [Docs][AI-PRO-01] AI 전문가급 자율 창작 논의 전체 기록·아키텍처·검증 인계 (0개)
+
+### [PR #49](https://github.com/ronarkim-max/creative-workstation/pull/49) — [Philosophy] 기존 전문 기술의 조사·차용·변형·재발명 개발 원칙 채택 (1개)
+- [댓글 6628950394](https://github.com/ronarkim-max/creative-workstation/pull/49#issuecomment-6628950394) · 280자 · 추가 사용자 확정: 열린 창작 가능성·단순 기본 조작
+
+### [PR #50](https://github.com/ronarkim-max/creative-workstation/pull/50) — [Audit] 전체 구현 품질·창작 철학 적합성 통합 감사 및 수정 패킷 (2026-11-05) (0개)
+
+### [PR #51](https://github.com/ronarkim-max/creative-workstation/pull/51) — [Design] 자율 도미노식 창작 구상 운영 헌장 + 3단계 연속 설계 (0개)
+
+### [PR #52](https://github.com/ronarkim-max/creative-workstation/pull/52) — loop-c: 실제 소리 + 품질 감사(PR #50) 수정 [Draft, 병합 금지] (0개)
+
+### [PR #53](https://github.com/ronarkim-max/creative-workstation/pull/53) — [Docs] 실제 사용·실측 단계에 맞춘 설계 결정 유예 + 원문 보존·요약 (0개)
+
+### [PR #54](https://github.com/ronarkim-max/creative-workstation/pull/54) — [Design] DOMINO-004~005 반사실적 창작과 결과 기반 생성 원리 역발명 (1개)
+- [댓글 6672709109](https://github.com/ronarkim-max/creative-workstation/pull/54#issuecomment-6672709109) · 944자 · 2026-11-06 사용자 요청 반영 — '상세 설계 전문'과 '요약본'을 별도 저장
+
+### [PR #55](https://github.com/ronarkim-max/creative-workstation/pull/55) — [Design] DOMINO-006 생성 원리의 가능성 공간·구조 변형 경로 탐색 (0개)
+
+### [PR #56](https://github.com/ronarkim-max/creative-workstation/pull/56) — [Design] DOMINO-007 생성 구조의 변형 자체를 연주·작곡하는 악기 (0개)
+
+### [PR #57](https://github.com/ronarkim-max/creative-workstation/pull/57) — [Design] DOMINO-008 창작 시간의 다중성 — 높은 AI 자율성·선택적 복잡성 (0개)
+
+### [PR #58](https://github.com/ronarkim-max/creative-workstation/pull/58) — [Design] DOMINO-009 과거·미래·분기의 생성 원리를 엮는 창작 + 쉬운 설명 원칙 (0개)
+
+### [PR #59](https://github.com/ronarkim-max/creative-workstation/pull/59) — docs: 열린 창작 능력 6가지 심화 구상 — 상세본과 요약본 (0개)
+
+### [PR #60](https://github.com/ronarkim-max/creative-workstation/pull/60) — [PACKAGE ONLY — DO NOT MERGE] Build Loop C Windows ZIP from 3d1ccd8 (0개)
+
+### [PR #61](https://github.com/ronarkim-max/creative-workstation/pull/61) — [PRODUCT FIRST] AI 작품 생성 → Result 완성품 → 실제 해체·재조립 마스터 플랜 (101 CW + 16 PD) (0개)
+
+### [PR #62](https://github.com/ronarkim-max/creative-workstation/pull/62) — [Draft] 마스터 플랜 CW-007~009 · CW-200~209 (P0 나머지 · P2 데이터 신뢰) (0개)
+
+### [PR #63](https://github.com/ronarkim-max/creative-workstation/pull/63) — 마스터 플랜 P3~P7 (CW-300~707) — 실제 입자 한 바퀴·시간·포착·분기·AI 바탕 (0개)
+
+## 결론
+
+- 이 인덱스는 이 시점 PR 31개 전부의 Issue-style discussion comments를 포함한다. 개별 코드 Review 댓글은 해당 PR Review 탭에서 별도 조사해야 한다.
+- closed/merged/draft 여부와 사용자 승인(승인 유무)·코드에 구현됐다는 사실은 서로 다르다.
