@@ -51,7 +51,8 @@ import { buildRulePaste, buildScenePaste } from '../loop/paste.ts'
 import type { PreviewVariant } from '../loop/preview.ts'
 import { PreviewPicker } from './preview-ui.tsx'
 import { HesitationDetector, MotionStreamer } from '../loop/stream.ts'
-import { useBridges } from './bridges.ts'
+import { useBridges, useLiveInputSync } from './bridges.ts'
+import { liveInputs } from '../loop/live-input.ts'
 import { FmVoice } from './audio-engine.ts'
 import { SoundToggle } from './sound-ui.tsx'
 import { MotionStreamControl } from './stream-ui.tsx'
@@ -132,6 +133,10 @@ function WorkspaceApp() {
   const [control, setControl] = useState<GestureControl | null>(null)
   const controlStart = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
   const [simLive] = useState(() => new SimLive()) // P5: 결과 화면의 실제 입자 장부 — 고른 물체 패널이 같은 것에 상태 조작을 건다
+  // PD-08A A3: Live 값 입력 노드 — 결과 바퀴가 지금 받은 값을 읽음(작품이 바뀌어도 같은 장부)
+  const inputDoc = useRef(snapshot.document)
+  useEffect(() => { inputDoc.current = snapshot.document; simLive.externalInput = (id) => liveInputs.valueFor(inputDoc.current, id) }, [snapshot.document, simLive])
+  useLiveInputSync(snapshot.document)
   const pick = (next: ObjectSelection, additive: boolean) => setObjSel(s => mergeSelection(s, next, additive))
   const makeControl = (nodeId: string) => {
     const n = store.getCommittedState().document.composition.nodes[nodeId]

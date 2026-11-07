@@ -75,11 +75,13 @@ function values() {
   out.push(num(get1(api('live_set master_track'), 'output_meter_level')));
   var tc = Math.min(4, song.getcount('tracks'));
   for (var i = 0; i < tc; i++) out.push(num(get1(api('live_set tracks ' + i), 'output_meter_level')));
-  return { v: 1, values: out.slice(0, 8) };
+  var r = { v: 1, values: out.slice(0, 8) };
+  if (watched.length) { r.watchRev = watchRev; r.watch = []; for (var k = 0; k < watched.length; k++) r.watch.push(watched[k] ? num(get1(watched[k][0], watched[k][1])) : null); }
+  return r;
 }
 
 /** [LiveAPI, property, lo, hi, isBool] for a snapshot path + value name, or a string reason */
-function target(path, p) {
+function target(path, p, forRead) {
   var l = lom(path);
   if (!l) return 'path ' + path + ' is not in the Live snapshot';
   if (path === '/live') {
@@ -92,7 +94,7 @@ function target(path, p) {
     if (!dev.id || Number(dev.id) === 0) return 'device ' + path + ' is gone';
     if (!m || Number(m[1]) >= dev.getcount('parameters')) return 'unknown device parameter ' + p;
     var pa = api(l + ' parameters ' + m[1]);
-    if (num(get1(pa, 'is_enabled')) === 0) return 'parameter ' + p + ' is disabled (macro-mapped or automated)';
+    if (!forRead && num(get1(pa, 'is_enabled')) === 0) return 'parameter ' + p + ' is disabled (macro-mapped or automated)';
     return [pa, 'value', num(get1(pa, 'min')), num(get1(pa, 'max')), false];
   }
   var t = api(l);
@@ -115,6 +117,20 @@ function applySet(s) {
   }
   a.set(prop, isBool ? (v ? 1 : 0) : v);
   return [true, s.path + '.' + s.par + ' = ' + v];
+}
+
+/** PD-08A A3: the app asks for up to 8 values to be sent 10 times a second as inputs (read only). Answer = each one's range. */
+var watched = [], watchRev = 0;
+function applyWatch(w) {
+  if (!w || !w.targets || w.targets.length === undefined || w.targets.length > 8) return [false, 'watch needs 0..8 targets'];
+  var list = [], ranges = [], bad = [];
+  for (var i = 0; i < w.targets.length; i++) {
+    var tg = target(String(w.targets[i].path || ''), String(w.targets[i].par || ''), true);
+    if (typeof tg === 'string') { list.push(null); ranges.push(null); bad.push(i + ': ' + tg); }
+    else { list.push(tg); ranges.push([tg[2], tg[3], tg[4] ? 1 : 0]); }
+  }
+  watched = list; watchRev = Number(w.rev) || 0;
+  return [true, (list.length - bad.length) + ' watched' + (bad.length ? '; ' + bad.join('; ') : ''), { ranges: ranges, rev: Number(w.rev) || 0 }];
 }
 
 /** A2: a NEW MIDI clip in an EMPTY slot (never overwrites). notes: [{pitch,start,duration,velocity}] in beats. */
@@ -171,7 +187,7 @@ function command(text) {
   var cmd; try { cmd = JSON.parse(text); } catch (e) { return; }
   if (!cmd || cmd.v !== 1 || !ready) return;
   if (cmd.note) { var nt = cmd.note; if (nt.pitch >= 0 && nt.pitch <= 127 && nt.velocity >= 1 && nt.velocity <= 127 && nt.duration > 0 && nt.duration <= 10000) outlet(1, nt.pitch, nt.velocity, nt.duration); return; }
-  var r = cmd.set ? applySet(cmd.set) : cmd.clip ? applyClip(cmd.clip) : cmd.readClip ? readClip(cmd.readClip) : [false, 'unsupported command'];
+  var r = cmd.set ? applySet(cmd.set) : cmd.clip ? applyClip(cmd.clip) : cmd.readClip ? readClip(cmd.readClip) : cmd.watch ? applyWatch(cmd.watch) : [false, 'unsupported command'];
   last = '';
   if (cmd.ack) outlet(0, 'ack', JSON.stringify({ v: 1, ack: String(cmd.ack).slice(0, 64), status: r[0] ? 'applied' : 'rejected', detail: String(r[1]).slice(0, 400), data: r[2] }));
 }
@@ -183,7 +199,7 @@ function tick() {
   outlet(0, 'values', JSON.stringify(values()));
 }
 var linked = false;
-function connected(v) { linked = !!v; if (v) last = ''; }
+function connected(v) { linked = !!v; if (v) last = ''; if (!v) watched = []; } // 다시 붙으면 앱이 목록을 다시 보냄
 /** node.script가 늦게 켜지면 첫 'port'를 못 받으므로 붙기 전까지 1초마다 다시 알림 */
 function tellPort() { if (n % 10 === 1) outlet(0, 'port', 7423); }
 /** [live.thisdevice] → bang: the Live API is usable only after the device is loaded */

@@ -13,6 +13,7 @@ import { bridgeValues, type BridgeKey } from './bridges.ts'
 import { CLIP_SOURCES, emptyMidiSlots, notesFrom, sampleAt, sampleWork, type ClipSource } from '../loop/live-clip.ts'
 import type { NoteMaterial, Project } from '../model/types.ts'
 import type { DocumentStore } from '../model/history.ts'
+import { LIVE_INPUT_PORT, MAX_LIVE_INPUTS, isLiveInput, liveInputNode, liveInputTargets, liveInputs } from '../loop/live-input.ts'
 import { GROOVE_PORTS, grooveFactText, grooveFacts, grooveNode, isGrooveNode, notesOnGroove, onsetsOf } from '../loop/groove.ts'
 
 const SOURCE_TEXT: Record<StructureSource, { name: string; unit: string; refs: string; empty: string }> = {
@@ -289,16 +290,73 @@ function LiveClipMaker({ project, ops }: { project: Project; ops: TdOp[] }) {
  * PD-08A S1: Live MIDI 클립 → 작품의 리듬 노드(원본 노트를 읽기만) → 원하는 조절 입력에 잇기 → 그 리듬 그대로 새 Live 클립.
  * 한 동작씩: 고르고 가져오기 · (선택) 잇기 · (선택) 되돌려 보내기. 모두 실행 취소 한 칸(작품 쪽) · Live 원본 클립은 안 바뀜.
  */
+/** 작품의 조절 입력 자리(노드 · 포트) — 바깥에서 온 값을 꽂을 곳 */
+function controlTargets(project: Project, skip: (n: Project['composition']['nodes'][string]) => boolean) {
+  return project.composition.nodeOrder.flatMap((id) => {
+    const n = project.composition.nodes[id]
+    if (!n || skip(n)) return []
+    return n.ports.filter((q) => q.direction === 'in' && q.domain === 'control').map((q) => ({ key: `${id}|${q.id}`, label: `${n.label} · ${q.label}` }))
+  })
+}
+/** 한 출력 → 한 입력 잇기(그 입력이 하나만 받으면 있던 연결을 바꿈 — 같은 실행 취소 한 칸) */
+function linkOps(project: Project, from: { nodeId: string; portId: string }, target: string): import('../model/commands.ts').Op[] {
+  const [nodeId, portId] = target.split('|') as [string, string]
+  const occupied = project.composition.edgeOrder.map((e) => project.composition.edges[e]!).find((e) => e.target.nodeId === nodeId && e.target.portId === portId)
+  const port = project.composition.nodes[nodeId]?.ports.find((q) => q.id === portId)
+  const ops: import('../model/commands.ts').Op[] = []
+  if (occupied && port?.accepts !== 'multi') ops.push({ type: 'edge.disconnect', args: { edgeId: occupied.id } })
+  ops.push({ type: 'edge.connect', args: { edge: { id: `edge-in-${Date.now().toString(36)}`, source: from, target: { nodeId, portId } } } })
+  return ops
+}
+
+/**
+ * PD-08A A3: Live 값(장치 노브·볼륨·팬·템포) → 작품 입력 노드. Live가 10번/초 보내고 결과 바퀴가 지금 값을 읽는다(읽기만).
+ * 0..1로 펴는 범위는 Live가 알려 준 범위로 시작하고 노드 값(이 값을 0으로·1로)에서 사람이 바꾼다.
+ */
+function LiveInputTaker({ project, ops, store }: { project: Project; ops: TdOp[]; store: DocumentStore }) {
+  const c = window.creativeConnections
+  const choices = useMemo(() => ops.filter((o) => o.family !== 'CLIP').flatMap((o) => o.pars.filter((q) => typeof q.value === 'number').map((q) => ({ key: `${o.path}|${q.name}`, path: o.path, par: q.name, label: `${o.name} · ${q.label}` }))), [ops])
+  const inputs = project.composition.nodeOrder.filter((id) => isLiveInput(project.composition.nodes[id]))
+  const targets = useMemo(() => controlTargets(project, (n) => isLiveInput(n)), [project])
+  const [pick, setPick] = useState(''), [target, setTarget] = useState(''), [note, setNote] = useState(''), [, setTick] = useState(0)
+  useEffect(() => { let last = 0; return liveInputs.subscribe(() => { const t = Date.now(); if (t - last > 200) { last = t; setTick((x) => x + 1) } }) }, [])
+  const chosen = choices.find((x) => x.key === pick) ?? choices[0]
+  const add = async () => {
+    if (!chosen || !c?.abletonWatch) return
+    const now = liveInputTargets(project).map(({ path, par }) => ({ path, par }))
+    if (now.length >= MAX_LIVE_INPUTS) { setNote(`Live 입력은 ${MAX_LIVE_INPUTS}개까지예요`); return }
+    const list = [...now, { path: chosen.path, par: chosen.par }], rev = liveInputs.setOrder(list)
+    const r = await c.abletonWatch({ targets: list, rev })
+    const range = r.ranges?.[list.length - 1]
+    if (r.status !== 'applied' || !range) { setNote(`Live가 그 값을 못 찾았어요: ${r.detail ?? r.status}`); return }
+    const id = `node-live-input-${Date.now().toString(36)}`
+    const res = store.dispatch({ id: `live-input-${id}`, label: `Live 값 입력: ${chosen.label}`, origin: 'user', ops: [{ type: 'node.add', args: { node: liveInputNode(id, chosen, range.lo ?? 0, range.hi ?? 1), position: { x: 40, y: 900 + 40 * inputs.length } } }] })
+    setNote(res.ok ? `작품 입력으로 넣었어요 — Live 범위 ${range.lo}~${range.hi}를 0..1로(노드에서 바꿈) · 이제 어디에 이을지 고르세요` : `작품에 못 넣었어요: ${res.error.message}`)
+  }
+  const last = inputs[inputs.length - 1]
+  const link = () => {
+    if (!last || !target) return
+    const res = store.dispatch({ id: `live-input-link-${Date.now()}`, label: 'Live 값 잇기', origin: 'user', ops: linkOps(project, { nodeId: last, portId: LIVE_INPUT_PORT }, target) })
+    setNote(res.ok ? `이었어요: ${project.composition.nodes[last]!.label} → ${targets.find((x) => x.key === target)?.label} — Live에서 노브를 돌려 보세요` : `못 이었어요: ${res.error.message}`)
+  }
+  return <section className="live-clip" aria-label="Live 값 → 작품 입력">
+    <strong>Live 값 → 작품 입력</strong>
+    <label>값 <select aria-label="작품 입력으로 쓸 Live 값" value={chosen?.key ?? ''} onChange={(e) => setPick(e.target.value)}>{choices.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</select></label>
+    <button disabled={!chosen || !c?.abletonWatch} onClick={() => { void add() }}>작품 입력으로</button>
+    {last && <><label>어디에 <select aria-label="Live 값을 이을 곳" value={target} onChange={(e) => setTarget(e.target.value)}><option value="">고르기</option>{targets.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select></label>
+      <button disabled={!target} onClick={link}>잇기</button></>}
+    {inputs.length > 0 && <ul className="muted" aria-label="받는 Live 값">{inputs.map((id) => { const n = project.composition.nodes[id]!, e = isLiveInput(n) ? n.external : null, r = e ? liveInputs.rawOf(e.path, e.par) : null, v = liveInputs.valueFor(project, id); return <li key={id} data-live-input={id}>{n.label}: {v !== undefined && r ? `${r.value} → ${v.toFixed(3)}` : '안 옴(0으로 계산)'}</li> })}</ul>}
+    <small className="muted">읽기만(Live 값은 그대로) · 10번/초 · 끊기면 0(지어내지 않음) · 다시 돌리기에는 기록이 필요한 바깥 입력</small>
+    {note && <p role="status">{note}</p>}
+  </section>
+}
+
 const GROOVE_OUT_LABEL: Record<string, string> = { [GROOVE_PORTS.hit]: '타격(세기)', [GROOVE_PORTS.push]: '밀림·당김', [GROOVE_PORTS.rest]: '멈춤' }
 function LiveGrooveTaker({ project, ops, store }: { project: Project; ops: TdOp[]; store: DocumentStore }) {
   const c = window.creativeConnections
   const clips = useMemo(() => ops.filter((o) => o.family === 'CLIP' && ops.find((t) => t.path === o.path.replace(/\/c\d+$/, ''))?.type === 'midi'), [ops])
   const grooves = project.composition.nodeOrder.filter((id) => isGrooveNode(project.composition.nodes[id]))
-  const targets = useMemo(() => project.composition.nodeOrder.flatMap((id) => {
-    const n = project.composition.nodes[id]
-    if (!n || isGrooveNode(n)) return []
-    return n.ports.filter((q) => q.direction === 'in' && q.domain === 'control').map((q) => ({ key: `${id}|${q.id}`, label: `${n.label} · ${q.label}` }))
-  }), [project])
+  const targets = useMemo(() => controlTargets(project, (n) => isGrooveNode(n)), [project])
   const [clip, setClip] = useState(''), [out, setOut] = useState<string>(GROOVE_PORTS.push), [target, setTarget] = useState(''), [note, setNote] = useState(''), [busy, setBusy] = useState(false)
   const [back, setBack] = useState<ClipSource>('form')
   const pickClip = clips.find((x) => x.path === clip) ?? clips[0]
@@ -319,12 +377,7 @@ function LiveGrooveTaker({ project, ops, store }: { project: Project; ops: TdOp[
   }
   const link = () => {
     if (!groove || !target) return
-    const [nodeId, portId] = target.split('|') as [string, string]
-    const occupied = project.composition.edgeOrder.map((e) => project.composition.edges[e]!).find((e) => e.target.nodeId === nodeId && e.target.portId === portId)
-    const port = project.composition.nodes[nodeId]?.ports.find((q) => q.id === portId)
-    const ops: import('../model/commands.ts').Op[] = []
-    if (occupied && port?.accepts !== 'multi') ops.push({ type: 'edge.disconnect', args: { edgeId: occupied.id } })
-    ops.push({ type: 'edge.connect', args: { edge: { id: `edge-groove-${Date.now().toString(36)}`, source: { nodeId: groove, portId: out }, target: { nodeId, portId } } } })
+    const ops = linkOps(project, { nodeId: groove, portId: out }, target)
     const res = store.dispatch({ id: `groove-link-${Date.now()}`, label: `Live 리듬 잇기: ${GROOVE_OUT_LABEL[out]}`, origin: 'user', ops })
     setNote(res.ok ? `이었어요: ${GROOVE_OUT_LABEL[out]} → ${targets.find((x) => x.key === target)?.label}${ops.length > 1 ? ' (있던 연결 하나를 바꿈 — 실행 취소로 되돌려요)' : ''}` : `못 이었어요: ${res.error.message}`)
   }
@@ -379,7 +432,7 @@ export function StructureArea({ ours, onTear, project, store }: { ours: ReactNod
     <div className="structure-area-body" hidden={tab !== 'ours'}>{ours}</div>
     {tab === 'combined' && td && blender && <div className="structure-area-body"><CombinedView /></div>}
     {(tab === 'td' || tab === 'blender') && <div className="structure-area-body"><TdStructureView key={tab} source={tab} onTear={onTear} /></div>}
-    {(tab === 'ableton' || tab === 'max') && <div className="structure-area-body"><BridgeLive k={tab} />{tab === 'ableton' && project && ableton && <LiveClipMaker project={project} ops={ableton.structure.ops} />}{tab === 'ableton' && project && ableton && store && <LiveGrooveTaker project={project} ops={ableton.structure.ops} store={store} />}<TdStructureView key={tab} source={tab} /></div>}
+    {(tab === 'ableton' || tab === 'max') && <div className="structure-area-body"><BridgeLive k={tab} />{tab === 'ableton' && project && ableton && <LiveClipMaker project={project} ops={ableton.structure.ops} />}{tab === 'ableton' && project && ableton && store && <LiveGrooveTaker project={project} ops={ableton.structure.ops} store={store} />}{tab === 'ableton' && project && ableton && store && <LiveInputTaker project={project} ops={ableton.structure.ops} store={store} />}<TdStructureView key={tab} source={tab} /></div>}
   </div>
 }
 

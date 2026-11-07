@@ -120,7 +120,7 @@ export function plan(project: Project): Plan {
     const e = edgeOrder.map((x) => edges[x]).filter((x) => !!x && (x.target.nodeId === r.id || x.source.nodeId === r.id))
     for (const x of e) {
       const other = x!.source.nodeId === r.id ? x!.target.nodeId : x!.source.nodeId, b = nodes[other]?.external
-      if (b) set(other, b.program, b.program === 'td' ? 'TouchDesigner가 계산하는 채널(잇기가 읽음)' : 'Blender가 적용하는 값(잇기가 보냄)')
+      if (b && b.program !== 'ableton') set(other, b.program, b.program === 'td' ? 'TouchDesigner가 계산하는 채널(잇기가 읽음)' : 'Blender가 적용하는 값(잇기가 보냄)')
     }
     set(r.id, 'relay', r.on ? '앱이 TD 값을 받아 범위·곡선을 거쳐 Blender로 보냄' : '앱 중계 잇기(지금 꺼짐)')
   }

@@ -129,3 +129,51 @@ test('PD-08A S1 Live 클립 → 작품 리듬: 클립을 읽기만 해서 "Live 
   await undo.click(); await undo.click()
   await expect(page.locator('.react-flow__node', { hasText: 'Live 리듬: Hesitant' })).toHaveCount(0)
 })
+
+test('PD-08A A3 Live 값 → 작품 입력: Live 노브를 작품 입력 노드로 · Live가 보내는 값이 화면에 흐르고 3D Push에 이어짐 · 다시 붙으면 목록을 다시 보냄 · 실행 취소', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __cb: Record<string, (x: unknown) => void>; __calls: unknown[]; creativeConnections: unknown }
+    w.__cb = {}; w.__calls = []
+    const no = () => Promise.reject(new Error('not in this test'))
+    const on = (k: string) => (cb: (x: unknown) => void) => { w.__cb[k] = cb; return () => undefined }
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startAbleton: () => Promise.resolve({ status: 'listening', port: 7423 }), stopAbleton: () => Promise.resolve({ status: 'stopped' }),
+      onAbletonStructure: on('as'), onAbletonValues: on('av'), onAbletonState: on('ast'), onAbletonWatch: on('aw'),
+      abletonSet: () => Promise.resolve({ status: 'applied' }),
+      abletonWatch: (x: { targets: unknown[]; rev: number }) => { w.__calls.push(['watch', x]); return Promise.resolve({ status: 'applied', rev: x.rev, ranges: x.targets.map(() => ({ lo: 0, hi: 1, onOff: false })) }) },
+    })
+  })
+  await page.goto('/?start=work1')
+  const send = (k: string, x: unknown) => page.evaluate(([k, x]) => (globalThis as unknown as { __cb: Record<string, (x: unknown) => void> }).__cb[k as string]!(x), [k, x] as const)
+  const par = (name: string, label: string, value: number | boolean) => ({ name, label, value, mode: 'constant' })
+  await send('ast', 'connected')
+  await send('as', { v: 1, root: '/live', ops: [
+    { path: '/live', name: 'Live Set', type: 'song', family: 'SONG', x: 0, y: 0, inputs: [], refs: [], pars: [par('tempo', 'Tempo (BPM)', 120)] },
+    { path: '/live/t0/d0', name: 'Operator', type: 'Operator', family: 'DEVICE', x: 200, y: 0, inputs: [], refs: [], pars: [par('p1', 'Filter Freq', 0.6)] },
+    { path: '/live/t0', name: 'Bass', type: 'midi', family: 'TRACK', x: 400, y: 0, inputs: ['/live/t0/d0'], refs: [], pars: [par('volume', '볼륨', 0.85)] },
+  ] })
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: 'Ableton 실제 구조' }).click()
+  const box = page.getByRole('region', { name: 'Live 값 → 작품 입력' })
+  await box.getByLabel('작품 입력으로 쓸 Live 값').selectOption({ label: 'Operator · Filter Freq' })
+  await box.getByRole('button', { name: '작품 입력으로' }).click()
+  await expect(box.getByRole('status')).toContainText('작품 입력으로 넣었어요 — Live 범위 0~1')
+  const calls = () => page.evaluate(() => (globalThis as unknown as { __calls: [string, { targets: { path: string; par: string }[]; rev: number }][] }).__calls)
+  await expect.poll(async () => (await calls()).filter((c) => c[0] === 'watch').length).toBeGreaterThanOrEqual(2) // 넣을 때 + 목록 맞추기
+  const rev = (await calls()).at(-1)![1].rev
+  await send('aw', { rev, values: [0.75] })
+  await expect(box.getByRole('list', { name: '받는 Live 값' })).toContainText('Live 값: Operator · Filter Freq: 0.75 → 0.750')
+  await box.getByLabel('Live 값을 이을 곳').selectOption({ label: '3D 형태 (실제 표면 계산) · Push' })
+  await box.getByRole('button', { name: '잇기' }).click()
+  await expect(box.getByRole('status')).toContainText('이었어요')
+  await page.screenshot({ path: 'test-results/bridges-live-input.png' })
+  // 다시 붙으면 같은 목록을 새 판으로 다시 보냄
+  const before = (await calls()).length
+  await send('ast', 'waiting'); await send('ast', 'connected')
+  await expect.poll(async () => (await calls()).length).toBeGreaterThan(before)
+  expect((await calls()).at(-1)![1].targets).toEqual([{ path: '/live/t0/d0', par: 'p1' }])
+  const undo = page.getByRole('button', { name: '실행 취소' })
+  await undo.click(); await undo.click()
+  await expect(box.getByRole('list', { name: '받는 Live 값' })).toHaveCount(0)
+})

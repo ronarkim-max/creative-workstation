@@ -90,8 +90,14 @@ export class SimLive {
    * 순서: 입자는 상태 식의 **앞 바퀴** 값을 읽고, 상태 식은 이번 바퀴 입자 값을 읽는다(같은 순간 둘 다 기다리는 고리를 만들지 않음 — 한 바퀴 늦음).
    * off = 잠깐 꺼 보기(0을 냄, 작품은 그대로).
    */
+  /**
+   * PD-08A A3 바깥 입력(Live 값 등)의 **지금** 값을 주는 곳(화면의 결과 바퀴만 연결 — 시험·다시 돌리기에는 없음 = 0, 지어내지 않음).
+   * 값이 없으면(끊김·아직 안 옴) undefined → 0.
+   */
+  externalInput?: (id: NodeId) => number | undefined
   step(p: Project, t: number, dt: number, off?: ReadonlySet<NodeId>): Map<NodeId, number> {
     const live = new Map<NodeId, number>(), o = off && off.size ? off : undefined
+    if (this.externalInput) for (const id of p.composition.nodeOrder) if (isExternalInput(p.composition.nodes[id])) { const v = off?.has(id) ? 0 : this.externalInput(id); live.set(id, typeof v === 'number' && Number.isFinite(v) ? v : 0) }
     for (const [id, e] of this.exprs) live.set(id, off?.has(id) ? 0 : e.prev)
     // 발진기의 앞 바퀴 값(3D 형태가 발진기 박동을 읽을 때 — 같은 순간 서로 기다리는 고리를 만들지 않음, 한 바퀴 늦음. 발진기는 이번 바퀴에 다시 덮어씀)
     for (const [id, e] of this.oscs) { const { r, psi } = e.osc.order(), z = off?.has(id); live.set(`${id}:order`, z ? 0 : r); live.set(`${id}:beat`, z ? 0 : Math.sin(psi)); live.set(id, z ? 0 : r) }

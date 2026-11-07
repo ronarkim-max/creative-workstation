@@ -76,7 +76,7 @@ function assertTrustedFrame(event) {
   }
 }
 
-for (const [channel, method] of [['cw:local-ai', 'askLocalAI'], ['cw:local-ai-routes', 'askLocalAIRoutes'], ['cw:local-ai-plan', 'askLocalAIPlan'], ['cw:osc', 'sendOsc'], ['cw:motion', 'streamMotion'], ['cw:signals', 'streamSignals'], ['cw:blender', 'blenderRequest'], ['cw:td-view', 'tdView'], ['cw:td-watch', 'tdWatch'], ['cw:td-quality', 'tdQuality'], ['cw:td-set', 'tdSet'], ['cw:td-plug', 'tdPlug'], ['cw:td-unplug', 'tdUnplug'], ['cw:td-branch', 'tdBranch'], ['cw:td-unbranch', 'tdUnbranch'], ['cw:blender-set', 'blenderSet'], ['cw:blender-plug', 'blenderPlug'], ['cw:blender-unplug', 'blenderUnplug'], ['cw:blender-branch', 'blenderBranch'], ['cw:blender-unbranch', 'blenderUnbranch'], ['cw:blender-to-td', 'blenderToTd'], ['cw:ableton-set', 'abletonSet'], ['cw:local-models', 'localModels'], ['cw:local-model-set', 'setLocalModel'], ['cw:ableton-clip', 'abletonClip'], ['cw:ableton-read-clip', 'abletonReadClip'], ['cw:ableton-note', 'abletonNote'], ['cw:max-set', 'maxBridgeSet']]) {
+for (const [channel, method] of [['cw:local-ai', 'askLocalAI'], ['cw:local-ai-routes', 'askLocalAIRoutes'], ['cw:local-ai-plan', 'askLocalAIPlan'], ['cw:osc', 'sendOsc'], ['cw:motion', 'streamMotion'], ['cw:signals', 'streamSignals'], ['cw:blender', 'blenderRequest'], ['cw:td-view', 'tdView'], ['cw:td-watch', 'tdWatch'], ['cw:td-quality', 'tdQuality'], ['cw:td-set', 'tdSet'], ['cw:td-plug', 'tdPlug'], ['cw:td-unplug', 'tdUnplug'], ['cw:td-branch', 'tdBranch'], ['cw:td-unbranch', 'tdUnbranch'], ['cw:blender-set', 'blenderSet'], ['cw:blender-plug', 'blenderPlug'], ['cw:blender-unplug', 'blenderUnplug'], ['cw:blender-branch', 'blenderBranch'], ['cw:blender-unbranch', 'blenderUnbranch'], ['cw:blender-to-td', 'blenderToTd'], ['cw:ableton-set', 'abletonSet'], ['cw:local-models', 'localModels'], ['cw:local-model-set', 'setLocalModel'], ['cw:ableton-clip', 'abletonClip'], ['cw:ableton-read-clip', 'abletonReadClip'], ['cw:ableton-watch', 'abletonWatch'], ['cw:ableton-note', 'abletonNote'], ['cw:max-set', 'maxBridgeSet']]) {
   ipcMain.handle(channel, (event, payload) => {
     assertTrustedFrame(event);
     return connections[method](payload);
@@ -197,10 +197,13 @@ for (const [name, start, stop] of [['ableton', 'startAbleton', 'stopAbleton'], [
     stopPictureForwarding(`cw:${name}-values`);
     const values = latestOnly(sender, `cw:${name}-values`, 15);
     forwarders.set(`cw:${name}-values`, values);
+    stopPictureForwarding(`cw:${name}-watched`);
+    const watched = latestOnly(sender, `cw:${name}-watched`, 15); // PD-08A A3: 앱이 고른 Live 값들
+    forwarders.set(`cw:${name}-watched`, watched);
     return connections[start](
       (state) => { if (!sender.isDestroyed()) sender.send(`cw:${name}-state`, state); },
       (structure) => { if (!sender.isDestroyed()) sender.send(`cw:${name}-structure`, structure); },
-      (list) => values.offer(list),
+      (list, watch) => { values.offer(list); if (watch && name === 'ableton') watched.offer(watch); },
     );
   });
   ipcMain.handle(`cw:${name}-stop`, (event) => { assertTrustedFrame(event); stopPictureForwarding(`cw:${name}-values`); return connections[stop](); });

@@ -793,9 +793,11 @@ class FrameParser {
       } else if (isValues) {
         let v;
         try { v = JSON.parse(body.toString('utf8')); } catch { return false; }
-        if (!v || typeof v !== 'object' || v.v !== 1 || Object.keys(v).length !== 2 || !Array.isArray(v.values) || v.values.length > 8
-          || !v.values.every((x) => x === null || isFiniteNumber(x))) { this.lastError = `values shape ${body.toString('utf8').slice(0, 80)}`; return false; }
-        this.onValues(v.values);
+        // 'watch'(선택, PD-08A A3): 앱이 고른 값들(≤8) — 순서는 앱이 보낸 목록 순서
+        const wk = Object.keys(v || {}).sort().join();
+        if (!v || typeof v !== 'object' || v.v !== 1 || (wk !== 'v,values' && wk !== 'v,values,watch,watchRev') || !Array.isArray(v.values) || v.values.length > 8
+          || !v.values.every((x) => x === null || isFiniteNumber(x)) || (v.watch !== undefined && (!Array.isArray(v.watch) || v.watch.length > 8 || !v.watch.every((x) => x === null || isFiniteNumber(x)) || !Number.isInteger(v.watchRev)))) { this.lastError = `values shape ${body.toString('utf8').slice(0, 80)}`; return false; }
+        this.onValues(v.values, v.watch === undefined ? undefined : { rev: v.watchRev, values: v.watch });
       } else if (isRaw) {
         this.onRaw({ width: body.readUInt16BE(0), height: body.readUInt16BE(2), rgba: Buffer.from(body.subarray(4)) });
       } else if (isFrame) {
@@ -918,7 +920,7 @@ function makePictureServer(port, label, role = null) {
         lastStructure = null; // a (re)connecting program sends its structure again
         h.onState('connected');
         const parser = new FrameParser((x) => h.onFrame(x), (x) => { lastStructure = x; h.onStructure(x); }, (x) => h.onThumb(x),
-          kinds.raw ? (x) => h.onRaw(x) : null, kinds.values ? (x) => h.onValues(x) : null, onAck);
+          kinds.raw ? (x) => h.onRaw(x) : null, kinds.values ? (x, w) => h.onValues(x, w) : null, onAck);
         // 실앱 2026-11-07(Max가 2초마다 다시 붙음): 모양이 틀린 메시지로 끊을 때 무엇이 틀렸는지 알림(조용히 끊지 않음)
         socket.on('data', (chunk) => { if (!parser.push(chunk)) { h.onReject?.(`malformed:${parser.lastError ?? 'unknown'}`); socket.destroy(); } });
         socket.on('close', () => { if (client === socket) { client = null; settleAll(`${label} 연결이 끊겨 답을 받지 못했어요`); h.onState('waiting'); } });
@@ -1256,6 +1258,27 @@ function abletonReadClip(input) {
     return { status: 'applied', path: input.path, clip: { name, length: d.length, tempo: d.tempo, notes } };
   });
 }
+/**
+ * PD-08A A3: Live 값 몇 개(≤8)를 작품 입력으로 — Live가 10번/초 values와 함께 보냄(읽기만). rev = 앱이 붙인 목록 판(받은 값의 순서 맞추기).
+ * 답: 각 값의 범위 [최소, 최대, 켬/끔] 또는 null(그 값을 못 찾음).
+ */
+function abletonWatch(input) {
+  exactKeys(input, ['targets', 'rev'], 'Ableton watch');
+  if (!Array.isArray(input.targets) || input.targets.length > 8) throw new RangeError('watch needs 0..8 targets');
+  if (!Number.isInteger(input.rev) || input.rev < 0 || input.rev > 1e9) throw new RangeError('rev must be a small integer');
+  const targets = input.targets.map((t, i) => {
+    exactKeys(t, ['path', 'par'], `watch target ${i}`);
+    if (typeof t.path !== 'string' || !/^\/live(\/(t|r)\d{1,3}(\/d\d{1,3})?|\/master)?$/.test(t.path)) throw new TypeError(`watch target ${i} path`);
+    if (typeof t.par !== 'string' || !/^\w{1,64}$/.test(t.par)) throw new TypeError(`watch target ${i} par`);
+    return { path: t.path, par: t.par };
+  });
+  return abletonBridge.request({ v: 1, watch: { targets, rev: input.rev } }, 5000).then((r) => {
+    if (r.status !== 'applied') return { status: r.status, detail: r.detail };
+    const ranges = r.data && Array.isArray(r.data.ranges) && r.data.ranges.length === targets.length ? r.data.ranges : null;
+    if (!ranges || !ranges.every((x) => x === null || (Array.isArray(x) && x.length === 3 && x.every((y) => y === null || isFiniteNumber(y))))) return { status: 'rejected', detail: 'Live가 보낸 범위 모양이 이상해요' };
+    return { status: 'applied', detail: r.detail, rev: input.rev, ranges: ranges.map((x) => (x ? { lo: x[0], hi: x[1], onOff: x[2] === 1 } : null)) };
+  });
+}
 /** PD-08A A2: play one note now through the CW Bridge device's MIDI out (to the instrument after it). Fast path, no answer. */
 function abletonNote(input) {
   exactKeys(input, ['pitch', 'velocity', 'duration'], 'Ableton note');
@@ -1267,7 +1290,7 @@ const maxBridgeSet = (input) => bridgeSet(maxBridge, 'Max', input);
 
 module.exports = {
   localModels, setLocalModel, extractJson, CLI_MODELS,
-  startAbleton, stopAbleton, abletonSet, abletonClip, abletonReadClip, abletonNote, startMaxBridge, stopMaxBridge, maxBridgeSet, ABLETON_PORT, MAX_BRIDGE_PORT,
+  startAbleton, stopAbleton, abletonSet, abletonClip, abletonReadClip, abletonWatch, abletonNote, startMaxBridge, stopMaxBridge, maxBridgeSet, ABLETON_PORT, MAX_BRIDGE_PORT,
   askLocalAI, askLocalAIRoutes, askLocalAIPlan, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
   startTdPicture, stopTdPicture, tdWatch, tdView, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd, FrameParser, PICTURE, validateTdStructure,

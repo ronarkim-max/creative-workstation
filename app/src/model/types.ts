@@ -167,6 +167,8 @@ export interface GraphNode {
 export type ExternalBinding =
   | { program: 'td'; path: string; chan: string }
   | { program: 'blender'; path: string; par: string; label: string }
+  /** PD-08A A3: Live 세트의 값 하나를 작품 **입력**으로(kind 'source' · effect external-read에서만) */
+  | { program: 'ableton'; path: string; par: string; label: string }
 /** 잇기 설정(LinkRoute에서 id·from·to를 뺀 것 — from·to는 연결된 외부 노드가 말한다) */
 export type MappingSpec = Omit<LinkRoute, 'id' | 'from' | 'to'>
 

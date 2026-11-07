@@ -166,3 +166,26 @@ test('PD-08A S1 Live 클립 읽기: 노트(시작·길이·세기·확률)를 �
     assert.throws(() => c.abletonReadClip({ path: '../x' }), TypeError);
   } finally { tasks.forEach(clearInterval); handlers.get('close')?.(); await c.stopAbleton(); }
 });
+
+test('PD-08A A3 Live 값 → 작품 입력(watch): 고른 값(≤8)의 범위를 답하고, 10번/초 값과 함께 그 판(rev)으로 보냄 · 꺼진 파라미터도 읽기는 됨 · 없는 값은 null · 읽기만', async () => {
+  const states = [], watches = [];
+  await c.startAbleton((s) => states.push(s), () => {}, (_v, w) => { if (w) watches.push(w); });
+  const live = fakeLive(), handlers = new Map(), jsObj = {};
+  const { tasks } = loadJs('cw_live.js', jsObj, handlers, { LiveAPI: live.LiveAPI });
+  loadNet(7423, jsObj, handlers);
+  try {
+    jsObj.bang()
+    await until('connected', () => states.includes('connected'));
+    const before = JSON.stringify(live.o);
+    const r = await c.abletonWatch({ rev: 3, targets: [{ path: '/live/t0/d0', par: 'p1' }, { path: '/live/t0/d0', par: 'p2' }, { path: '/live', par: 'tempo' }, { path: '/live/t0/d0', par: 'p9' }] });
+    assert.equal(r.status, 'applied');
+    assert.deepEqual(r.ranges, [{ lo: 0, hi: 1, onOff: false }, { lo: 0, hi: 1, onOff: false }, { lo: 20, hi: 999, onOff: false }, null]);
+    const w = await until('watch values', () => watches.find((x) => x.rev === 3));
+    assert.deepEqual(w.values, [0.6, 0.2, 120, null]);
+    live.o['live_set tracks 0 devices 0 parameters 1'].value = 0.75; // 사람이 Live에서 노브를 돌림
+    await until('new value', () => watches.some((x) => x.rev === 3 && x.values[0] === 0.75));
+    assert.equal(JSON.stringify(live.o).replace('0.75', '0.6'), before); // 앱은 읽기만(사람이 바꾼 것 말고 그대로)
+    assert.throws(() => c.abletonWatch({ rev: 1, targets: new Array(9).fill({ path: '/live', par: 'tempo' }) }), RangeError);
+    assert.throws(() => c.abletonWatch({ rev: 1, targets: [{ path: '../etc', par: 'x' }] }), TypeError);
+  } finally { tasks.forEach(clearInterval); handlers.get('close')?.(); await c.stopAbleton(); }
+});

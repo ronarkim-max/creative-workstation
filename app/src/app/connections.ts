@@ -54,6 +54,9 @@ export interface CreativeConnections {
   abletonClip?(input: { path: string; length: number; name: string; notes: { pitch: number; start: number; duration: number; velocity: number }[] }): Promise<ExternalResult>
   /** PD-08A S1: 있는 MIDI 클립의 노트를 읽기만(원본 그대로) */
   abletonReadClip?(input: { path: string }): Promise<{ status: string; detail?: string; path: string; clip?: { name: string; length: number; tempo: number; notes: import('../model/types.ts').LiveNoteRaw[] } }>
+  /** PD-08A A3: Live 값 몇 개(≤8)를 작품 입력으로 — 범위를 답하고, 그 뒤 10번/초 onAbletonWatch로 */
+  abletonWatch?(input: { targets: { path: string; par: string }[]; rev: number }): Promise<{ status: string; detail?: string; rev?: number; ranges?: ({ lo: number | null; hi: number | null; onOff: boolean } | null)[] }>
+  onAbletonWatch?(callback: (w: { rev: number; values: (number | null)[] }) => void): () => void
   abletonNote?(input: { pitch: number; velocity: number; duration: number }): Promise<{ status: 'sent' | 'not-connected' }>
   onAbletonStructure?(callback: (structure: import('../loop/td-structure.ts').TdStructure) => void): () => void
   /** [템포, 곡 위치(박), 재생 중 0/1, 마스터 세기, 트랙 1~4 세기] */

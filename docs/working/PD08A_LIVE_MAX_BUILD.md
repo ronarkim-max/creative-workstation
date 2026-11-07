@@ -22,15 +22,17 @@ PD08A 계획 전문(A0~A7·UAT-LIVE-01·안전/제한) · 마스터 플랜 PD-08
 | 설치 | 사용자 PC: Live User Library `Presets/MIDI Effects/Max MIDI Effect/Creative Workstation/` · `문서/Creative-Workstation/max/` · 앱 업데이트 | 파일 넣음(실행 확인 전) |
 
 | S1(심화 설계 5절, PROPOSED의 첫 조각) | **Live MIDI 클립 → 작품 리듬**: 있는 클립 노트를 읽기만(원본 그대로 노드에 저장) → "Live 리듬" 노드(타격·밀림·당김·멈춤 출력) → 조절 입력에 잇기 → **원래 타격 시각 그대로** 새 Live 클립(높이 = 작품 출력, 음계 반올림 없음). 측정(노트)·해석(박자 칸 — 사람이 바꾸는 값)·모름(원래 생성 규칙)을 나눠 보여 줌. AI 구조 제안에도 리듬 사실이 감 | unit + loopback(가짜 LiveAPI) + e2e-fake · **real-app 대기**(사용자 PC 화면이 알 수 없는 앞 창에 막혀 확인 못 함 — 22:20) |
+| A3 | **Live 값 → 작품 입력**: Live 값(장치 노브·볼륨·팬·템포, ≤8개)을 작품의 입력 노드로(kind source · external-read · external `ableton`). Live 장치가 10번/초 그 값을 보내고(watch, 판 rev로 순서 맞춤), 결과 바퀴가 지금 값을 읽어 3D·입자·소리를 움직임. 0..1 범위는 Live 범위로 시작, 사람이 바꿈. 끊기면 0("안 옴"), 다시 붙으면 목록을 다시 보냄. 읽기만 | unit + loopback(가짜 LiveAPI) + e2e-fake · real-app 대기 |
 
 ## ASSUMPTION
+- A3: 2초 넘게 값이 안 오면 없음(0). 매크로·오토메이션에 묶여 바꾸기는 막힌 파라미터도 **읽기**는 허용(바꾸지 않으므로).
 - S1: Live 확률(probability)은 Live가 재생 때 정하므로 타격은 기대값(세기×확률). 시계는 작품 초 × 템포/60(Live 재생 위치와 맞춘 것 아님 — A5). Live 11+ `get_all_notes_extended`가 [js]에서 JSON 글로 온다고 가정, 아니면 옛 `get_notes`로 읽음(둘 다 가짜 Live로만 시험).
 - `CW Bridge.amxd` 파일 틀(ampf/meta/ptch)은 Claude가 만든 것 — 진짜 Live 12에서 열리는지 확인 전. 안 열리면: Live에서 빈 Max MIDI Effect를 만들고 같은 상자를 넣는 방법으로 바꿈.
 - 클립 노트 대응 규칙(16분음표 · 단조 5음 2옥타브 · 같은 음은 이어 붙임 · 세기 = 값)은 임시 — 고를 수 있게 하는 건 다음 조각.
 - js 파일은 장치와 같은 폴더에서 찾는다고 가정(Max 검색 경로).
 
 ## 아직 없음(계획대로 따로 표시)
-A2의 Arrangement 클립·WAV 렌더 → 오디오 클립 · A3 Live 쪽 바뀜을 우리 생성 관계의 **입력**으로(지금은 보이기만) · A4 실시간 오디오 왕복(VST3 — 별도 게이트, 완성 아님) · A5 Link·지연 실측 · 우리 그래프 → Live 파라미터 **연속 흐름**(잇기) · A7 UAT-LIVE-01.
+A2의 Arrangement 클립·WAV 렌더 → 오디오 클립 · A3의 Live **오디오** 입력(분석 — 실시간 오디오 게이트와 함께) · A4 실시간 오디오 왕복(VST3 — 별도 게이트, 완성 아님) · A5 Link·지연 실측 · 우리 그래프 → Live 파라미터 **연속 흐름**(잇기) · A7 UAT-LIVE-01.
 
 ## Philosophy fit
 넓힘: Live·Max의 실제 구조와 값이 우리 작품 옆에서 같은 방식(보기·고치기·되돌리기)으로 다뤄지고, 우리 생성 계산이 Live의 실제 클립이 됨. 원본 보호: 있는 클립·값은 덮지 않음, 범위 밖은 말없이 자르지 않음. 정직: 실제 Live·Max 확인 전이라 NOT COMPLETE.
