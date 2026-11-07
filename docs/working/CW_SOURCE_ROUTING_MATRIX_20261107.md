@@ -149,3 +149,35 @@
 | CW-705 | AI(PR #48 조사/재사용), PHIL(PR #49 / 전문기술 조사 차용 변형 재발명), DL(050/052); OPS; RUN | 기술 선례 공식 문서·코드/논문을 구조/신호로 이해한 후 적합하게 차용·변형 |
 | CW-706 | AI(PR #48 평가 프로토콜), INTR(1/7/13); SIX; RUN | 단일 AI 및 전문 도구/복수 모델/직접 조작 비교, 사용자 작품의 질과 한계 |
 | CW-707 | AI(archive27/28 Laya/Jev 비LLM 모델), DL(073); SKILL; INTR(13/18); GATE | 로컬/클라우드·전문 모델 협업은 실제 이점·지연·비용이 입증될 때, 선호≠기본 확정 |
+
+
+### CW-800~1105 (P8~P11): 열린 창작·디자인/UX·제품·미래확장 원문
+
+| CW | 실작업 전에 반드시 확인할 사용자 구상·디자인 원본·PR/Issue | 실제 창작 결과·지원 범위 |
+|---|---|---|
+| CW-800 | PHIL(archive22/23/기능 아닌 창작 자유); AI(PR #48 새 계산); SIX(PR #59); DOM(CORE 1~3); INTR(16/19); RUN(P8_OPEN_RULES_CW800) | 기존 NodeKind/프리셋 밖 사용자 정의 생성 규칙을 AI·직접 코드로 실제 실행 |
+| CW-801 | PHIL(직접 관계 수정); DOM(CORE 1); CAP(archive25/관계); INTR(14/19); RUN | Result에서 개체 간 상호작용 법칙/피드백/조건을 실제로 수정, 원본 구조 왕복 |
+| CW-802 | DOM(006/007/008+CORE_PRUNING); BRANCH; DL(022); PHIL; RUN | 무목적 급진 실험은 취향 평가 없이 서로 다른 구조/규칙 생성, 미선택 일부만 보존 |
+| CW-803 | DOM(005 inverse creative design); SIX; CAP(black box); AI(PR #48); RUN | 결과만 남았을 때 서로 다른 실제 생성원리 후보를 발명·실행·직접 비교 |
+| CW-804 | DOM(003 cross-media semantic transfer); MEDIA(archive16/19); CAP(관계); SIX; RUN | 단순 값 모듈레이션 아닌 생성 인과법칙을 소리↔시각/3D로 이전 |
+| CW-805 | DOM(002/007); DL(039~046,054~055); SKILL; INTR(16/19); VIS(Ref19 HEX); GATE(G2/G5) | 제스처/관계에서 새로운 실제 컨트롤을 만들고 기본 UI와 비교·전환·삭제/복원 |
+| CW-806 | DOM(001~010 가운데 활성 CORE); SIX(6개); PHIL; INTR(2/14/16/19); RUN | 한 개의 실제 작품에서 6개 자유 창작 능력, AI/인간의 결과→해체→재조립 반복 통합 |
+| CW-900 | VIS(브랜치 원본 PNG 01~22+Atlas+Manifest+MASTER_RECORD); UI(Issue #44/#47); DL(054/055); GATE(G2/G5) | 이미지 22장 실제 픽셀 직접 관찰·각 사진의 개별 장점/권리/적합성·불채택 시안 분리 |
+| CW-901 | VIS(MASTER_RECORD §4~8); UI(Result/Structure/Inspector 기존 배치/Issue #38); DL(031~046); INTR(4/6/14/22) | 현재 배치·기능 유지하며 색·폰트·패널·node/port/선·아트 디렉션 실제 UI 기반 전면 교체 |
+| CW-902 | VIS(CLAUDE_VISUAL_REDESIGN_BRIEF §0~6), UI(Issue #38/#45), INTR(14/15); RUN | Result/Structure/Inspector 실제 코드 시각 파일럿·전후 화면·직접 조작 |
+| CW-903 | VIS(MASTER_RECORD §6/8), UI(Inspector/Mapping/AI/Library/Branch), INTR(4/5/7/21); RUN | 노브/수치/port/edge/popup/AI diff/Library/Skill 등 모든 실제 컴포넌트 디자인·상태 구현 |
+| CW-904 | UI(Issue #45·#38, 최신 view state); INTR(22); VIS(MASTER_RECORD §4); RUN | Result/Structure/Split 각각 pan/zoom 분리, 같은 artwork·선택/Undo 공유 |
+| CW-905 | VIS(Ref10~12/18/19), DL(039~046/054/055), GATE(G2/G5), INTR(5/19), SKILL | 특이한 노브/슬라이더/XY/제스처·시간/관계 편집은 실제 대상에서 테스트 후 배치 |
+| CW-906 | VIS(BRIEF/MASTER 상태표), INTR(12/18/22), UI, OPS | 한/영 UI, 키보드/수치/스크린리더/터치/고DPI/다중 모니터·접근성·조작 정확성 |
+| CW-1000 | PHIL(archive22/23), DOM(CORE+선택적), SIX, INTR(1/14/16), OPS | 같은 실제 과제에서 Max/TD/Blender/Ableton+AI보다 새 창작 행동이 가능한지 비교 |
+| CW-1001 | INTR(1/9/10/14/19), CAP, AI, EXTERNAL, OPS | 음악·3D/영상·설치/급진 창작 실사용 시나리오 수행·정직한 부족한 범위 |
+| CW-1002 | MEDIA(archive20/21), INTR(9/10/22), OPS, EXTERNAL, RUN | 실시간/장시간 공연·장치 장애·원본 저장/복원·자원 안전/메모리/지연 |
+| CW-1003 | INTR(11/12/13), OPS(릴리스/배포·업데이트), EXTERNAL(라이선스), GATE | Windows/Mac/Linux 패키징, 사용자 본기기 업데이트·저작권/원본 보호, 오디오/영상/3D export |
+| CW-1004 | INTR(3/11/15), OPS(매뉴얼/샘플 작품), UI(설명 탭), AI | 실제 지원 기능·미지원과 발생 원인 기록, 사용자 원리/구조/기능 도움말 |
+| CW-1005 | GATE, PHIL, DOM, OPS, AUD | 실제 사용자 작품에서 새 창작 가능성/장벽·제품 안정성 확인 후 다음 마일스톤 |
+| CW-1100 | DOM(007), INTR(9/17), MEDIA(실시간), OPS | 구조 변형 자체를 공연 연주에 적용할 실제 니즈·안전/시간 조건 후 진행 |
+| CW-1101 | INTR(9/10/20), MEDIA(센서), OPS, EXTERNAL | 설치 무인 운전/센서·AI 변주·원격 복구/긴급 상태 (나중 현장 결정) |
+| CW-1102 | INTR(3/11/18/20), OPS, GATE | 공유/다자 공동 편집 권한·충돌·원본 보호, 후순위지만 설계 원문 보존 |
+| CW-1103 | AI(도구/SDK), EXTERNAL, CORE, OPS | 서드파티 플러그인·실행기 확장, 파일/프로세스/권한/저작권 경계 |
+| CW-1104 | SKILL, INTR(3/11), OPS, BRANCH | 사용자가 발명·기록한 개인적 창작 기술/도구 장기 보존·재사용·내보내기 |
+| CW-1105 | PHIL, DOM(핵심 vs 후순위), SIX, GATE | 미래 DOMINO·새 모듈·연구는 독립 목적이 충분할 때만 채택하고 본질에서 벗어나지 않기 |
