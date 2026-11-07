@@ -55,6 +55,9 @@
 .node-tools { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:6px 16px; border-bottom:1px solid var(--border); flex-shrink:0; font-size:12px; }
 .node-tools p,.node-tools small { margin:0; }
 .node-tools select { max-width:240px; }
+.skill-tools { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:3px 10px; border-bottom:1px solid var(--border); flex-shrink:0; font-size:12px; min-width:0; }
+.skill-tools small,.skill-tools span { margin:0; max-width:100%; overflow-wrap:anywhere; }
+.skill-tools select { max-width:240px; min-width:0; }
 .structure-canvas { position:relative; }
 .structure-canvas > .react-flow { position:absolute; inset:0; }
 .dock-slot { position:relative; min-width:0; min-height:180px; height:400px; max-width:100%; box-sizing:border-box; align-self:stretch; padding-bottom:18px; }

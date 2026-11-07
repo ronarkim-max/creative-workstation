@@ -9,6 +9,7 @@ import { cleanExternal, type ExternalItem } from './external-fragment.ts'
 
 import type { Closure } from './closure.ts'
 import type { SimSelection, StateEvent } from './sim-live.ts'
+import type { Skill } from './skill.ts'
 
 export const LIBRARY_KEY = 'cw.library.v1'
 export const MAX_ITEMS = 200
@@ -68,6 +69,17 @@ function cleanSim(v: unknown): ObjectPart['sim'] | undefined {
   const ev = Array.isArray(o.stateEvents) ? o.stateEvents.filter((x): x is StateEvent => typeof x === 'object' && x !== null && Number.isFinite((x as StateEvent).t) && typeof (x as StateEvent).nodeId === 'string' && ((x as StateEvent).op === 'reverse' || (x as StateEvent).op === 'turn') && Array.isArray((x as StateEvent).indices)) : []
   return picks.length || ev.length ? { picks, stateEvents: ev.slice(0, 500) } : undefined
 }
+export const MAX_SKILLS = 50
+/** 모양만 확인(실행 전 늘 dry-run이 다시 검사). 등록 상태는 시험 기록이 있어야만 유지 — 손으로 고친 파일이 시험 없이 'registered'가 되지 않게 */
+function cleanSkills(v: unknown): { skills?: Skill[] } {
+  if (!Array.isArray(v)) return {}
+  const out = v.filter((x): x is Skill => typeof x === 'object' && x !== null && typeof (x as Skill).id === 'string' && typeof (x as Skill).name === 'string'
+    && ((x as Skill).mode === 'macro' || (x as Skill).mode === 'tool') && ((x as Skill).origin === 'user' || (x as Skill).origin === 'ai')
+    && Array.isArray((x as Skill).ops) && Array.isArray((x as Skill).roles) && Array.isArray((x as Skill).fresh) && typeof (x as Skill).revision === 'string'
+    && typeof (x as Skill).fixture === 'object' && (x as Skill).fixture !== null)
+    .slice(0, MAX_SKILLS).map((x) => ({ ...x, state: x.state === 'registered' && x.test?.ok ? 'registered' as const : x.state === 'tested' && x.test?.ok ? 'tested' as const : 'draft' as const }))
+  return out.length ? { skills: out } : {}
+}
 const isStrArr = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string')
 function cleanObject(v: unknown): ObjectPart | undefined {
   if (typeof v !== 'object' || v === null) return undefined
@@ -79,6 +91,8 @@ function cleanObject(v: unknown): ObjectPart | undefined {
 }
 
 export interface LibraryState {
+  /** CW-605/606: 시연에서 만든 도구(재사용 절차형 스킬). 예전 기록에는 없음 */
+  skills?: Skill[]
   version: 1
   items: LibraryItem[]
   /** 외부 프로그램 조각(LIB-EXT, 2026-11-04). 옛 저장본에는 없다 → 빈 목록. 같은 서랍에 함께 보인다. */
@@ -132,6 +146,7 @@ export function readLibrary(storage: Pick<Storage, 'getItem'> | null): LibrarySt
       version: 1,
       items: Array.isArray(items) ? items.map(cleanItem).filter((x): x is LibraryItem => x !== null).slice(0, MAX_ITEMS) : [],
       externals: Array.isArray(externals) ? externals.map(cleanExternal).filter((x): x is ExternalItem => x !== null).slice(0, MAX_ITEMS) : [],
+      ...cleanSkills((parsed as { skills?: unknown }).skills),
     }
   } catch {
     return emptyLibrary()

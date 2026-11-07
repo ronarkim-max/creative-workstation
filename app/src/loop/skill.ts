@@ -16,7 +16,7 @@ import { executeTransaction, type CommandState, type Op, type Transaction } from
 import type { GraphNode, NodeId, Project } from '../model/types.ts'
 import { fnv1a } from './closure.ts'
 
-export interface RoleSpec { role: string; kind: GraphNode['kind']; ports: string[]; params: string[]; example: string }
+export interface RoleSpec { role: string; kind: GraphNode['kind']; ports: string[]; params: string[]; example: string; /** 기록할 때 그 역할이었던 노드 ID(격리 시험에 씀) */ from: string }
 export interface Skill {
   id: string
   name: string
@@ -63,7 +63,7 @@ export function skillFromOps(name: string, txs: readonly Transaction[], fixture:
       if (o.type === 'param.set' && o.args.nodeId === id) params.add(o.args.paramId)
       if (o.type === 'edge.connect') { if (o.args.edge.source.nodeId === id) ports.add(o.args.edge.source.portId); if (o.args.edge.target.nodeId === id) ports.add(o.args.edge.target.portId) }
     }
-    roles.push({ role, kind: n.kind, ports: [...ports], params: [...params], example: n.label })
+    roles.push({ role, kind: n.kind, ports: [...ports], params: [...params], example: n.label, from: id })
   }
   for (const o of ops) mapIds(o, (x) => { used(x); return x })
   const fresh = [...created]
@@ -111,6 +111,8 @@ export function testSkill(s: Skill, exampleBindings: Bindings, now = Date.now())
   return { ...s, state: r.ok ? 'tested' : 'draft', test }
 }
 
+/** 기록할 때와 같은 노드를 역할에 넣은 묶음(격리 시험용) */
+export const exampleBindings = (s: Skill): Bindings => Object.fromEntries(s.roles.map((r) => [r.role, r.from]))
 /** 등록은 사람만, 시험 통과한 것만 */
 export function registerSkill(s: Skill, by: 'user' | 'ai'): Skill | { error: string } {
   if (by !== 'user') return { error: '등록은 사람이 해요(AI가 만든 초안도 사람이 보고 등록)' }
