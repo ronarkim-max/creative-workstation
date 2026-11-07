@@ -9,7 +9,6 @@
 | UNDO-TD-HAND-Q | 앱 실행 취소가 TD에서 손으로 한 조작까지 되돌릴까 | loop-d 세션 |
 | ROUTE-UNDO-VALUE-Q | 잇기 되돌릴 때 Blender 값도 되돌릴까 | loop-d 세션 |
 | BLENDER-PIC-INTERACT · BLENDER-TD-ONE-WORK | Blender 그림 위 직접 조작 · Blender와 TD를 한 작업물로 | loop-d 세션 |
-| WIN-BUILD-Q | GitHub에서 Windows 묶기·켜 보기 작업(손으로 시작) | 11-05 |
 | main 병합 | PR #43 · #52 · loop-d · #62 | 조건: Windows 실제 확인 뒤 |
 | TIMELINE-DRIVEN ASSUMPTION | 식이 정하는 값만 바뀐 순간은 따로 안 남김 — 승인 확인 필요 | loop-d 세션 |
 | SHADOW-LATE ASSUMPTION | 준비가 늦으면 기본 = 취소(원본 유지). 문서 19의 기본 후보는 "다음 경계로 연기"였음 — 특정 순간 의도를 지키려 취소로 둠, 연기는 고를 때만 | P4 CW-402 |
@@ -39,6 +38,7 @@
 | 실제 장치 수치 0개 | 소리 장치 drift·TD/Blender 왕복·xrun 모두 사용자 PC(CW-403/404) | `P4_TIME_LATENCY_CW400.md` |
 | TD 전용 가게 5개 | 같은 책임이 나뉨 → P3 실행기 계약 때 | `CONCEPT_MAP.md` |
 | 화면 시험 브라우저 판 | 이 클라우드 환경엔 Chromium 1243만 — PR CI(1248)가 최종 | PR #62 CI |
+| Windows 실행본 | 이제 PR마다 GitHub Windows가 묶고 켜 봄(`windows.yml`) — TD·Blender·Max·소리 장치는 거기 없어 여전히 사용자 PC | `DEV_CHECKS.md` §8 |
 | fake-sdk 한계 | 가짜 TD·bpy·max-api가 진짜와 다를 수 있음 | `DEV_CHECKS.md` §5 |
 
 ## 5. 원문에는 있는데 아직 어느 작업에도 안 붙은 것 (REQUIREMENT-GAP 후보)

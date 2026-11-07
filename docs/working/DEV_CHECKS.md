@@ -111,6 +111,9 @@
 - TD·Blender·Max는 GitHub 러너에 없다(설치·라이선스) — 어느 안도 real-app 확인을 대신하지 않는다.
 - 권고: **C**(자동이 아니라 필요할 때 한 번 누름, 릴리스 아님). 무료 몫 안이지만 Windows 사용 시간과 저장 공간을 쓰므로 **사용자 승인 뒤** 만든다(CI-AUTO-Q 때 "사용 시간 절약"을 고르셨음). 결제 수단이 없으면 무료 몫을 넘을 때 작업이 막히고 돈은 나가지 않는다([GitHub 문서](https://docs.github.com/en/billing/concepts/product-billing/github-actions)).
 
+### 8.1 결정(2026-11-07 사용자 승인) — C를 PR마다(D)
+`.github/workflows/windows.yml`: PR push마다 + 손으로. 공식 Electron 45.2.1 win32-x64(SHA-256 고정) 위에 `desktop-package.ps1`로 묶고, **묶은 exe를 켜서** `app/e2e-electron/smoke.spec.ts`(첫 화면·preload 다리·실제 입자 예제가 계속 계산됨·오류 0·화면 사진), Windows에서 단위·데스크톱·스크립트 시험, ZIP 3일 보관. 기준 ZIP이 저장소에 없던 문제(B안 단점)는 공식 런타임을 직접 받아 해결. 등급: Windows 실행본 켜기 = real-app(Windows)이지만 TD·Blender·Max·소리 장치 없음.
+
 ## 9. 이 최적화들의 철학 정합성 (PHILOSOPHY-OPS-01 표로 사후 확인, 2026-11-05)
 | 바꾼 것 | 창작 가능성·직접 편집·두 작업 흐름·매체 동등 | 정직한 추출·원본·되돌리기 | 판정 |
 |---|---|---|---|
