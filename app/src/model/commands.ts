@@ -4,6 +4,7 @@ import type { Edge, EdgeId, Endpoint, GraphNode, LinkRoute, NodeId, ParamId, Pic
 import { MAX_LINK_ROUTES, curveProblem, defaultPictures, linksOf, mixProblem, routeGraph, routeProblem } from './links.ts'
 import { validateProject } from './validate.ts'
 import { parseExpr } from './expr.ts'
+import { missingRelationPort } from './relation-ports.ts'
 import { MAX_PROJECT_BYTES, ProjectFormatException, serializeProject } from './format.ts'
 
 enablePatches()
@@ -402,6 +403,11 @@ function connect(ctx: Ctx, op: OpOf<'edge.connect'>): void {
   const { composition } = ctx.draft
   read(ctx, ['edge', edge.id])
   if (hasOwn(composition.edges, edge.id)) fail('duplicate-id', `edge ${show(edge.id)} already exists`)
+  // PD-08: 이 단자가 생기기 전에 저장한 같은 종류 노드면 관계 단자를 이 연결과 함께 더한다(같은 실행 취소 한 칸)
+  for (const end of [edge.source, edge.target]) {
+    const n = composition.nodes[end.nodeId], add = n ? missingRelationPort(n, end.portId) : undefined
+    if (add) { n!.ports.push(cloneJson(add)); write(ctx, ['port', end.nodeId, end.portId]) }
+  }
   requirePort(ctx, edge.source, 'out')
   const input = requirePort(ctx, edge.target, 'in')
   const { nodeId, portId } = edge.target

@@ -48,7 +48,7 @@ export const MAX_PROJECT_BYTES = 2 * 1024 * 1024
 const MAX_DEPTH = 64
 const DANGEROUS_KEYS = new Set(['__proto__', 'prototype', 'constructor'])
 const NODE_KINDS: readonly string[] = ['source', 'mapper', 'audio', 'visual', 'output', 'delay', 'external', 'mapping']
-const DOMAINS: readonly string[] = ['control', 'audio', 'image', 'event']
+const DOMAINS: readonly string[] = ['control', 'audio', 'image', 'event', 'state']
 const DELAY_UNITS: readonly string[] = ['samples', 'frames', 'control-ticks', 'event-ticks']
 
 const formatError = (code: ProjectFormatErrorCode, message: string) => new ProjectFormatException(code, message)

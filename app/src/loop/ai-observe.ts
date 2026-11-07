@@ -10,7 +10,7 @@
  * 정직: 바람은 seed 신호라 결정적이지만, 바깥 입력(센서)이 있으면 0으로 돌림(지어내지 않음) — 그렇게 적는다. 화면 바퀴와 간격이 달라 **근사**.
  */
 import type { NodeId, Project } from '../model/types.ts'
-import { SimLive } from './sim-live.ts'
+import { SimLive, type RelationNow } from './sim-live.ts'
 import { fmVoices } from './fm.ts'
 import { plugFactor } from './fragment.ts'
 import { influence, plan } from './plan.ts'
@@ -29,13 +29,13 @@ export interface Observation { facts: string[]; problems: string[]; outputs: Out
 
 /** 작품을 seconds초 돌려 실제 출력 시계열(0.25초마다)과 식이 깨진 횟수를 얻는다 */
 /** prime: 돌리기 전에 장부를 준비(PD-04 조각 작업대 — 담은 상태에서 시작) */
-export function runOutputs(p: Project, seconds = 6, dt = 1 / 30, prime?: (book: SimLive) => void): { outputs: OutputSeries[]; broken: Map<NodeId, number>; pcm: Map<NodeId, Rendered>; xs: Map<NodeId, number[]> } {
+export function runOutputs(p: Project, seconds = 6, dt = 1 / 30, prime?: (book: SimLive) => void): { outputs: OutputSeries[]; broken: Map<NodeId, number>; pcm: Map<NodeId, Rendered>; xs: Map<NodeId, number[]>; rel: Map<NodeId, RelationNow[]> } {
   const book = new SimLive(); prime?.(book)
   const outs = new Map<string, OutputSeries>(), broken = new Map<NodeId, number>()
   const every = Math.max(1, Math.round(0.25 / dt))
   const push = (id: string, label: string, what: string, v: number) => { let s = outs.get(`${id}|${what}`); if (!s) { s = { id, label, what, values: [] }; outs.set(`${id}|${what}`, s) } s.values.push(Number.isFinite(v) ? v : 0) }
   let t = 0
-  const xs = new Map<NodeId, number[]>()
+  const xs = new Map<NodeId, number[]>(), rel = new Map<NodeId, RelationNow[]>()
   for (let k = 1; k <= Math.round(seconds / dt); k++) {
     t += dt
     const live = book.step(p, t, dt)
@@ -46,6 +46,8 @@ export function runOutputs(p: Project, seconds = 6, dt = 1 / 30, prime?: (book: 
     for (const [id, v] of voices) push(id, p.composition.nodes[id]?.label ?? id, '소리 변조 지수', v.index)
     for (const id of resultFormIds(p)) push(id, p.composition.nodes[id]!.label, '3D 표면 출렁임', live.get(id) ?? 0)
     for (const id of resultSimIds(p)) push(id, p.composition.nodes[id]!.label, '입자 정렬도', live.get(id) ?? 0)
+    for (const id of book.oscs.keys()) push(id, p.composition.nodes[id]?.label ?? id, '발진기 질서도', live.get(`${id}:order`) ?? 0)
+    for (const [id, r] of book.relations) { const a = rel.get(id) ?? []; a.push(r); rel.set(id, a) }
   }
   // 식 소리: 앞 PCM_SECONDS초를 샘플마다 그려 0.25초 칸마다 세기(RMS)
   const pcm = new Map<NodeId, Rendered>()
@@ -55,7 +57,7 @@ export function runOutputs(p: Project, seconds = 6, dt = 1 / 30, prime?: (book: 
     const win = PCM_RATE / 4
     for (let i = 0; i + win <= r.pcm.length; i += win) { let q = 0; for (let j = i; j < i + win; j++) q += r.pcm[j]! ** 2; push(id, p.composition.nodes[id]?.label ?? id, '식 소리 세기(RMS)', Math.sqrt(q / win)) }
   }
-  return { outputs: [...outs.values()], broken, pcm, xs }
+  return { outputs: [...outs.values()], broken, pcm, xs, rel }
 }
 
 const range = (v: readonly number[]) => v.length ? `${Math.min(...v).toFixed(3)}~${Math.max(...v).toFixed(3)}` : '없음'
@@ -74,6 +76,13 @@ export function observeChange(before: Project, after: Project, seconds = 6): Obs
   }
   if (after.composition.nodeOrder.some((id) => isExternalInput(after.composition.nodes[id]))) facts.push('바깥 입력(센서)은 이 관찰에서 0으로 돌림(지어내지 않음)')
   const a = runOutputs(before, seconds), b = runOutputs(after, seconds)
+  // PD-08 관계 잇기가 실제로 한 일(0.25초마다 표본의 평균)
+  for (const [id, rs] of b.rel) {
+    const label = after.composition.nodes[id]?.label ?? id, from = (x?: NodeId) => (x ? after.composition.nodes[x]?.label ?? x : '?')
+    const topo = rs.filter((r) => r.topologyFrom), steer = rs.filter((r) => r.steerFrom)
+    if (topo.length) facts.push(`관계 잇기: ${label}의 결합 구조 = ${from(topo[0]!.topologyFrom)}의 실제 이웃 그래프 · 평균 이웃 ${(topo.reduce((s, r) => s + (r.meanDegree ?? 0), 0) / topo.length).toFixed(2)}개 · 이웃 없는 발진기 평균 ${(topo.reduce((s, r) => s + (r.isolated ?? 0), 0) / topo.length).toFixed(1)}개`)
+    if (steer.length) facts.push(`관계 잇기: ${label}의 방향을 ${from(steer[0]!.steerFrom)}의 위상들이 끌어당김 · 바퀴당 세기 평균 ${(steer.reduce((s, r) => s + (r.strength ?? 0), 0) / steer.length).toFixed(3)}(한 바퀴 늦음)`)
+  }
   for (const [id, r] of b.pcm) {
     const st = pcmStats(r), label = after.composition.nodes[id]?.label ?? id, old = a.pcm.get(id)
     facts.push(`${label} 실제 파형(앞 ${PCM_SECONDS}초, ${PCM_RATE}Hz로 샘플마다 계산): 세기 ${st.rms.toFixed(3)} · 최대 ${st.peak.toFixed(3)} · 치우침(DC) ${st.dc.toFixed(3)} · 0 지나기 ${st.zeroCrossHz.toFixed(0)}번/초 · −1..1 넘어 잘림 ${(st.clippedShare * 100).toFixed(1)}%${old ? (old.pcm.every((v, i) => v === r.pcm[i]) ? ' (파형 안 바뀜)' : ' (파형 바뀜)') : ''}`)

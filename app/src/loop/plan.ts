@@ -47,9 +47,10 @@ export const TD_FROM_BLENDER = 'td:/cw_probe/from_blender'
 export function plan(project: Project): Plan {
   const { nodes, edges, edgeOrder, nodeOrder } = project.composition
   const exec = new Map<string, { executors: Executor[]; why: string[] }>()
-  const set = (id: string, executor: Executor, why: string) => {
+  const set = (id: string, executor: Executor, why: string, add = false) => {
     const x = exec.get(id) ?? { executors: [], why: [] }
     if (!x.executors.includes(executor)) { x.executors.push(executor); x.why.push(why) }
+    else if (add) { const i = x.executors.indexOf(executor); if (!x.why[i]!.includes(why)) x.why[i] += ` · ${why}` } // PD-08: 같은 실행자의 다른 이유(관계 잇기)를 덧붙임
     exec.set(id, x)
   }
 
@@ -93,6 +94,14 @@ export function plan(project: Project): Plan {
     set(id, 'state', '결합 발진기 — 결과 바퀴마다 위상을 이어 계산(상태 있음)')
     const tr = traceControl(project, id, 'coupling')
     for (const n of tr.nodes) if (n !== id && !tr.unsupported.has(n)) set(n, 'state', '결합 발진기의 결합 입력 위쪽')
+  }
+  // PD-08 관계 잇기(domain 'state'): 값이 아니라 노드 안 상태의 구조가 다른 노드의 계산 법칙에 들어감
+  for (const eid of edgeOrder) {
+    const e = edges[eid], tp = e && nodes[e.target.nodeId]?.ports.find((q) => q.id === e.target.portId)
+    if (!e || tp?.domain !== 'state') continue
+    const what = e.target.portId === 'topology' ? '이 노드의 실제 이웃 구조가 그대로 발진기 결합 그래프가 됨(같은 바퀴)' : e.target.portId === 'steer' ? '이 노드의 위상들이 입자 방향을 끌어당김(한 바퀴 늦음)' : '상태 관계를 넘김'
+    set(e.source.nodeId, 'state', `관계 잇기: ${what} → ${nodes[e.target.nodeId]?.label ?? e.target.nodeId}`, true)
+    set(e.target.nodeId, 'state', `관계 잇기: ${nodes[e.source.nodeId]?.label ?? e.source.nodeId}의 상태 구조를 받음(${e.target.portId})`, true)
   }
   for (const id of nodeOrder) if (isStatefulExpr(nodes[id])) {
     set(id, 'state', '상태를 가진 식 — 결과 바퀴마다 앞 값(prev·px)을 이어 계산')

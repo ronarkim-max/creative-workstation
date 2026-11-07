@@ -224,6 +224,9 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
         simBook.lastT = clock.current; simBook.lastRevision = rev
         const exprText = [...simBook.exprs].map(([id, e]) => `${id}:${e.prev.toFixed(3)}${e.finite ? '' : '!'}`).join(',')
         if (el.dataset.stateExpr !== exprText) el.dataset.stateExpr = exprText
+        // PD-08 관계 잇기가 이 바퀴에 실제로 한 일(발진기: 평균 이웃/이웃 없는 수 · 입자: 끌림 세기)
+        const relText = [...simBook.relations].map(([id, r]) => r.topologyFrom ? `${id}<${r.topologyFrom}:${(r.meanDegree ?? 0).toFixed(2)}/${r.isolated ?? 0}` : `${id}<${r.steerFrom}:${(r.strength ?? 0).toFixed(3)}`).join(',')
+        if (el.dataset.relations !== relText) el.dataset.relations = relText
         const formText = resultFormIds(proj).map((id) => `${id}:${(liveVals.get(id) ?? 0).toFixed(3)}`).join(',')
         if (el.dataset.form !== formText) el.dataset.form = formText
         const simText = simIds.map((id) => `${id}:${liveVals.get(id)!.toFixed(3)}`).join(',')

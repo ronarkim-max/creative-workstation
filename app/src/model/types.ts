@@ -13,7 +13,8 @@ export type ParamId = string
 
 export type NodeKind = 'source' | 'mapper' | 'audio' | 'visual' | 'output' | 'delay' | 'external' | 'mapping'
 
-export type PortDomain = 'control' | 'audio' | 'image' | 'event'
+/** PD-08 'state' = 상태 관계(값 하나가 아니라 노드 안 상태의 구조 — 예: 입자 이웃 그래프·발진기 위상들). 한 바퀴 단위 */
+export type PortDomain = 'control' | 'audio' | 'image' | 'event' | 'state'
 
 /** 입력 포트 정책: single은 엣지 1개만, multi는 구조상 여러 개 허용(엣지 2개 이상의 실행에는 결합 정책 필요, T03-2). */
 export type InputPolicy = 'single' | 'multi'

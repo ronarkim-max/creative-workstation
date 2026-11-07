@@ -14,6 +14,7 @@
  */
 import type { GraphNode, NodeId, Project } from '../model/types.ts'
 import { seededRandom } from './signal.ts'
+import { OSC_RELATION_PORTS } from '../model/relation-ports.ts'
 
 export const isOscNode = (n: GraphNode | undefined): boolean => !!n && n.kind === 'source' && !n.mock && n.params.some((p) => p.id === 'spread') && n.ports.some((p) => p.id === 'order' && p.direction === 'out')
 
@@ -27,6 +28,8 @@ export function oscNode(id = 'node-osc'): GraphNode {
       { id: 'coupling', label: 'Coupling +', direction: 'in', domain: 'control', accepts: 'multi', combine: 'control-sum' },
       { id: 'order', label: 'Order r', direction: 'out', domain: 'control', unit: 'ratio', tags: ['질서도'] },
       { id: 'beat', label: 'Beat', direction: 'out', domain: 'control' },
+      // PD-08 관계 잇기: 결합 그래프를 다른 노드의 실제 상태(예: 입자 이웃)에서 · 위상들을 상태로 내보냄
+      ...OSC_RELATION_PORTS.map((q) => structuredClone(q)),
     ],
     params: [p('count', 'Count', 64, 2, 512), p('coupling', 'Coupling K', 0.8, 0, 6), p('spread', 'Spread(Hz)', 0.6, 0, 4), p('center', 'Center(Hz)', 1.5, 0, 20), p('noise', 'Noise', 0.05, 0, 1), p('seed', 'Seed', 3, 0, 999)],
     feedthrough: [],
@@ -62,6 +65,24 @@ export class Oscillators {
       const d = this.omega[i]! + K * 2 * Math.PI * r * Math.sin(psi - this.phase[i]!) + noise * (this.rand() - 0.5) * 20
       this.phase[i] = (this.phase[i]! + d * dt) % (Math.PI * 2)
     }
+  }
+  /**
+   * PD-08 그래프 결합(Kuramoto 1975의 네트워크 형태): dθi = ωi + K·2π·(1/deg i)·Σ_j∈이웃 sin(θj − θi) + 잡음. 이웃이 없으면 제 빠르기로만 돈다.
+   * 그래프(CSR)는 다른 노드의 **실제 상태**에서 매 바퀴 새로 온다 — 평균장(모두와 결합)과 달리 무리 구조를 따라 부분 동기화가 생김.
+   */
+  stepGraph(dt: number, K: number, noise: number, g: { start: Int32Array; list: Int32Array }): { meanDegree: number; isolated: number } {
+    if (!(dt > 0) || !Number.isFinite(dt) || g.start.length !== this.count + 1) return { meanDegree: 0, isolated: this.count }
+    const next = new Float64Array(this.count)
+    let deg = 0, iso = 0
+    for (let i = 0; i < this.count; i++) {
+      const a = g.start[i]!, b = g.start[i + 1]!, th = this.phase[i]!
+      let s = 0
+      for (let k = a; k < b; k++) s += Math.sin(this.phase[g.list[k]!]! - th)
+      const d = b - a; deg += d; if (!d) iso++
+      next[i] = th + (this.omega[i]! + (d ? K * 2 * Math.PI * s / d : 0) + noise * (this.rand() - 0.5) * 20) * dt
+    }
+    for (let i = 0; i < this.count; i++) this.phase[i] = next[i]! % (Math.PI * 2)
+    return { meanDegree: deg / this.count, isolated: iso }
   }
   order(): { r: number; psi: number } {
     let c = 0, s = 0

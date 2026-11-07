@@ -219,6 +219,22 @@
             "tags": [
               "입자 정렬도"
             ]
+          },
+          {
+            "id": "neighbors",
+            "label": "Neighbors (관계)",
+            "direction": "out",
+            "domain": "state",
+            "tags": [
+              "이웃 그래프"
+            ]
+          },
+          {
+            "id": "steer",
+            "label": "Steer ← 위상들",
+            "direction": "in",
+            "domain": "state",
+            "accepts": "single"
           }
         ],
         "params": [
@@ -277,6 +293,13 @@
             "base": 1,
             "min": 1,
             "max": 3
+          },
+          {
+            "id": "entrain",
+            "label": "Entrain",
+            "base": 0.3,
+            "min": 0,
+            "max": 1
           }
         ],
         "feedthrough": []
@@ -476,6 +499,19 @@
             "label": "Beat",
             "direction": "out",
             "domain": "control"
+          },
+          {
+            "id": "topology",
+            "label": "Topology ← 이웃 그래프",
+            "direction": "in",
+            "domain": "state",
+            "accepts": "single"
+          },
+          {
+            "id": "phases",
+            "label": "Phases (상태)",
+            "direction": "out",
+            "domain": "state"
           }
         ],
         "params": [

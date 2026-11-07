@@ -30,6 +30,14 @@ export function reachesResult(p: Project, id: NodeId): boolean {
   }
   return false
 }
+/** PD-08 상태 관계 입력(domain 'state')에 이어진 곳: 그 노드의 그 포트로 들어오는 연결의 출발 노드(없으면 undefined) */
+export function stateSource(p: Project, nodeId: NodeId, portId: string): NodeId | undefined {
+  const { nodes, edges, edgeOrder } = p.composition
+  for (const eid of edgeOrder) { const e = edges[eid]; if (e && e.target.nodeId === nodeId && e.target.portId === portId && nodes[nodeId]?.ports.some((q) => q.id === portId && q.domain === 'state')) return e.source.nodeId }
+  return undefined
+}
+/** PD-08 관계 잇기가 지금 실제로 한 일(결과 바퀴마다): 발진기 결합 그래프의 출처·평균 이웃 수·이웃 없는 발진기 수 · 입자 끌림의 출처 */
+export interface RelationNow { topologyFrom?: NodeId; meanDegree?: number; isolated?: number; steerFrom?: NodeId; strength?: number }
 export const liveFormIds = (p: Project): NodeId[] => p.composition.nodeOrder.filter((id) => isForm(p.composition.nodes[id]) && reachesResult(p, id))
 const liveSimIds = (p: Project): NodeId[] => { const base = new Set(resultSimIds(p)); return p.composition.nodeOrder.filter((id) => base.has(id) || (isSimNode(p.composition.nodes[id]) && reachesResult(p, id))) }
 export const simKey = (p: Project, id: NodeId): string => { const n = p.composition.nodes[id]; if (!n) return ''; const s = simSettings(n); return `${s.count}|${s.seed}` }
@@ -67,6 +75,8 @@ export class SimLive {
   /** 상태 식: 앞 출력·앞 입력 + PD-07 이름 붙인 상태(vars — 식 글이 바뀌면 새로) */
   readonly exprs = new Map<NodeId, { prev: number; px: number; finite: boolean; vars?: Float64Array; src?: string }>()
   readonly oscs = new Map<NodeId, { osc: Oscillators; key: string }>()
+  /** PD-08 관계 잇기 상태(노드 id → 지금 한 일) */
+  readonly relations = new Map<NodeId, RelationNow>()
   /**
    * PD-04/05: 붙인 조각에 담아 온 그 순간 상태 — 그 노드의 장부가 만들어진 다음 바퀴 끝에 한 번 넣는다(열쇠·크기가 같을 때만, 다르면 버리고 알림 목록에).
    * 넣는 함수(apply)는 cut.ts의 applyState(순환 import를 피해 바깥에서 넘김).
@@ -88,6 +98,9 @@ export class SimLive {
     for (const id of this.sync(p)) {
       const st = simSettings(p.composition.nodes[id]!), e = this.entries.get(id)!
       e.sim.step(dt, st, off?.has(id) ? 0 : controlAt(p, id, 'force', t, o, live))
+      // PD-08 끌림: 이어진 발진기의 **앞 바퀴** 위상들 쪽으로(같은 순간 서로 기다리지 않음 — 한 바퀴 늦음, 그렇다고 표시)
+      const steer = stateSource(p, id, 'steer'), osc = steer ? this.oscs.get(steer) : undefined
+      if (steer) { const k = osc && !off?.has(steer) && !off?.has(id) ? Math.min(1, st.entrain * dt * 4) : 0; if (k) e.sim.entrain(osc!.osc.phase, k); this.relations.set(id, { steerFrom: steer, strength: k }) } else this.relations.delete(id)
       live.set(id, off?.has(id) ? 0 : e.sim.coherence())
     }
     const { nodes, nodeOrder } = p.composition
@@ -109,7 +122,15 @@ export class SimLive {
       const st = oscSettings(nodes[id]!), key = `${st.count}|${st.seed}|${st.spread}|${st.center}`
       let e = this.oscs.get(id)
       if (!e || e.key !== key) { e = { osc: new Oscillators(st.count, st.seed, st.spread, st.center), key }; this.oscs.set(id, e); this.counters.created++ }
-      e.osc.step(dt, Math.max(0, st.coupling + (off?.has(id) ? 0 : controlAt(p, id, 'coupling', t, o, live))), st.noise)
+      const K = Math.max(0, st.coupling + (off?.has(id) ? 0 : controlAt(p, id, 'coupling', t, o, live)))
+      // PD-08 결합 그래프를 다른 노드의 실제 상태에서(이번 바퀴 입자 자리 — 입자가 먼저 돎). 이어졌는데 그 상태가 없거나 꺼 보면 이웃 없음(제 빠르기로만)
+      const topo = stateSource(p, id, 'topology')
+      if (topo) {
+        const src = off?.has(topo) ? undefined : this.entries.get(topo)?.sim, n = e.osc.count
+        const g = src ? src.neighbourGraph(Array.from({ length: n }, (_, i) => Math.floor((i * src.count) / n)), simSettings(nodes[topo]!).radius) : { start: new Int32Array(n + 1), list: new Int32Array(0) }
+        const r = e.osc.stepGraph(dt, K, st.noise, g)
+        this.relations.set(id, { topologyFrom: topo, meanDegree: r.meanDegree, isolated: r.isolated })
+      } else { e.osc.step(dt, K, st.noise); this.relations.delete(id) }
       const { r, psi } = e.osc.order()
       live.set(`${id}:order`, off?.has(id) ? 0 : r); live.set(`${id}:beat`, off?.has(id) ? 0 : Math.sin(psi)); live.set(id, off?.has(id) ? 0 : r)
     }

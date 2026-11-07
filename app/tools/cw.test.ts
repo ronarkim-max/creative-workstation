@@ -74,7 +74,7 @@ describe('Q-14 작품 CLI: GUI와 같은 함수', () => {
     expect(d.status).toBe(0)
     const view = JSON.parse(d.stdout)
     expect(view.graph).toEqual(JSON.parse(JSON.stringify(describeGraph(firstArtworkProject()))))
-    expect(view.observed.map((o: { what: string }) => o.what).sort()).toEqual(['3D 표면 출렁임', '소리 변조 지수', '입자 정렬도'])
+    expect(view.observed.map((o: { what: string }) => o.what).sort()).toEqual(['3D 표면 출렁임', '발진기 질서도', '소리 변조 지수', '입자 정렬도'])
     const law = 'prev >= 1 ? 0 : prev * 0.97 + x * 0.05'
     const lost = join(dir, 'lost.json'), good2 = join(dir, 'good.json'), out = join(dir, 'w2.json')
     writeFileSync(lost, JSON.stringify({ steps: [{ add: 'expr', as: 'a', code: law }] }))
