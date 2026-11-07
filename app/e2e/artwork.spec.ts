@@ -382,3 +382,34 @@ test('PD-09 작품 1 → 법칙이 다른 후보(소리·3D·관계) → 버전 
   await page.getByRole('button', { name: '실행 취소', exact: true }).click()
   await expect(page.locator('.react-flow__node', { hasText: '3D: 문턱 넘을 때만 밀기' })).toHaveCount(0)
 })
+
+test('PD-09 DL-063 AI 보정안: 합치기에서 "보정안 받기" → AI(가짜 답)가 원래의 복사본에서 고친 안 → 앱이 돌려 보고 새 버전으로 남김 · 원래 작품은 그대로', async ({ page }) => {
+  test.setTimeout(120000)
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __asks: { instruction: string }[]; creativeConnections: unknown }
+    w.__asks = []
+    const no = () => Promise.reject(new Error('not in this test'))
+    const answer = { summary: '문턱 법칙을 3D Push 앞에', steps: [{ add: 'expr', as: 'gate', label: 'AI 보정: 문턱', code: 'step(0.45, x) * (x - 0.45) * 4' }, { connect: { from: 'node-particles-sim.coherence', to: '$gate.in' } }, { connect: { from: '$gate.out', to: 'node-form3d.push' } }] }
+    w.creativeConnections = Object.freeze({ askLocalAI: no, sendOsc: no, blenderRequest: no,
+      askLocalAIPlan: (x: { instruction: string }) => { w.__asks.push(x); return Promise.resolve({ model: 'fake-test-model', content: JSON.stringify(answer) }) } })
+  })
+  await page.goto('/?start=work1')
+  await recordedAtLeast(page, 0.5)
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByRole('button', { name: '법칙이 다른 후보 만들기' }).click()
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await page.getByRole('navigation', { name: '버전 비교' }).getByRole('button', { name: '나무' }).click()
+  await page.getByRole('button', { name: /원래 작품으로 합치기: 법칙 · 3D: 문턱/ }).click()
+  const panel = page.getByRole('dialog', { name: '원래 작품으로 합치기' })
+  await panel.getByRole('button', { name: '로컬 AI에게 보정안 받기(새 버전으로)' }).click()
+  await expect(panel.getByRole('status')).toContainText('새 버전으로 남겼어요(원래 그대로)', { timeout: 60000 })
+  const asks = await page.evaluate(() => (globalThis as unknown as { __asks: { instruction: string }[] }).__asks)
+  expect(asks[0]!.instruction).toMatch(/In the ORIGINAL work, bring in what the person picked from version "법칙 · 3D: 문턱/)
+  await page.getByRole('button', { name: '합치기 닫기' }).click()
+  await page.getByRole('navigation', { name: '버전 비교' }).getByRole('button', { name: '나무' }).click()
+  await expect(page.getByRole('region', { name: '버전 나무' })).toContainText('AI 보정안 · 법칙 · 3D: 문턱')
+  // 원래 작품에는 AI 노드가 없음
+  await page.getByRole('navigation', { name: '버전 비교' }).getByRole('button', { name: '원래', exact: true }).click()
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await expect(page.locator('.react-flow__node', { hasText: 'AI 보정: 문턱' })).toHaveCount(0)
+})

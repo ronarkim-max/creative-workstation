@@ -2,7 +2,10 @@ import { useMemo, useState, useSyncExternalStore } from 'react'
 import type { DocumentStore } from '../model/history.ts'
 import type { Version } from '../loop/branch.ts'
 import { mergeNeeds, mergeOps, mergePlan, mergeTouches, type MergeItem } from '../loop/merge.ts'
-import { runOutputs } from '../loop/ai-observe.ts'
+import { observerFor, runOutputs } from '../loop/ai-observe.ts'
+import { describeGraph, planWithRepair } from '../loop/ai-plan.ts'
+import { localAIError } from './local-ai-error.ts'
+import { useAIName } from './ai-name.ts'
 import { executeTransaction } from '../model/commands.ts'
 import { transaction } from './editing.ts'
 
@@ -14,7 +17,16 @@ const nodesOf = mergeTouches
  * pull 병합 화면: 버전의 바뀐 것을 원래 작품으로. 자동(버전에서만 바뀜)은 체크된 채, 충돌(둘 다 바뀜)은 나란히 놓고 고름(기본 원래 유지).
  * 노드 보호를 켜면 그 노드에 닿는 것은 합치지 않음. 넣으면 원래 작품 실행 취소 1번.
  */
-export function MergePanel({ version, original, onClose, onDone }: { version: Version; original: DocumentStore; onClose: () => void; onDone: (message: string) => void }) {
+/**
+ * DL-063(UX-07 E 승인) AI 보정안: 사람이 고른 것을 원래에 그대로 넣기 어려우면(필수 노드·충돌) AI가 **원래 작품의 복사본(새 버전)**에서 고친 안을 만들고,
+ * 앱이 돌려 보고(관찰 → 문제면 다시 묻기, 상한 3번) 그 결과를 새 버전으로 남긴다. 원래 작품은 안 바뀜 — 사람이 나란히 재기·합치기로 고름.
+ */
+export function aiRepairInstruction(version: string, picked: readonly MergeItem[], conflicts: readonly MergeItem[], needs: readonly { item: MergeItem; needs: MergeItem }[]): string {
+  const pick = picked.map((i) => `${KIND[i.kind]} ${i.label}`).slice(0, 12).join('; ')
+  const c = conflicts.map((i) => i.label).slice(0, 8).join('; '), n = needs.map((x) => `${x.item.label} needs ${x.needs.label}`).slice(0, 8).join('; ')
+  return `In the ORIGINAL work, bring in what the person picked from version "${version}": ${pick || '(nothing)'}. ${c ? `Conflicts (both changed): ${c}. ` : ''}${n ? `Missing dependencies: ${n}. ` : ''}Make the smallest structural change to the original so the picked behaviour works there; do not change unrelated nodes.`.slice(0, 1800)
+}
+export function MergePanel({ version, original, onClose, onDone, onAIVersion }: { version: Version; original: DocumentStore; onClose: () => void; onDone: (message: string) => void; /** AI 보정안을 새 버전으로 남김(원래는 그대로) */ onAIVersion?: (doc: import('../model/types.ts').Project, name: string, note: string) => void }) {
   const ours = useSyncExternalStore(original.subscribe, original.getCommittedState)
   const theirs = useSyncExternalStore(version.experiment.store.subscribe, version.experiment.store.getCommittedState)
   const items = useMemo(() => mergePlan(version.experiment.base.document, ours.document, theirs.document), [version, ours, theirs])
@@ -26,7 +38,24 @@ export function MergePanel({ version, original, onClose, onDone }: { version: Ve
   const conflicts = items.filter((it) => it.conflict).length
   const needs = mergeNeeds(ours.document, items, take)
   // 선택 영향(DL-063): 고른 것을 원래에 넣어 본 작품과 지금 원래를 같은 시계로 3초 돌려 바뀌는 출력(직접 바꾼 것이 아니어도 연결 때문에 바뀌는 것)
-  const [impact, setImpact] = useState<string[] | null>(null)
+  const [impact, setImpact] = useState<string[] | null>(null), [aiBusy, setAiBusy] = useState(false), [aiNote, setAiNote] = useState('')
+  const who = useAIName()
+  const askAI = async () => {
+    const bridge = window.creativeConnections
+    if (!bridge?.askLocalAIPlan || !onAIVersion || aiBusy) return
+    setAiBusy(true); setAiNote(`${who}가 원래 작품의 복사본에서 보정안을 만들고 있어요(원래는 그대로)…`)
+    try {
+      const base = original.getCommittedState(), graph = describeGraph(base.document)
+      const text = aiRepairInstruction(version.name, items.filter((it) => take.has(it.key)), items.filter((it) => it.conflict), needs)
+      const r = await planWithRepair(async (feedback) => (await bridge.askLocalAIPlan!({ instruction: text, graph, feedback })).content, base, 3, undefined, observerFor(base), localAIError)
+      if (!r.outcome.ok) { setAiNote(`보정안을 쓸 수 없어요(${r.calls}번 시도): ${r.outcome.problems.slice(0, 3).join(' · ')}`); return }
+      const applied = executeTransaction(base, r.outcome.proposal.transaction)
+      if (!applied.ok) { setAiNote(`보정안을 넣어 보니 안 돼요: ${applied.error.message}`); return }
+      const seen = r.attempts[r.attempts.length - 1]?.observations?.slice(0, 3).join(' · ') ?? ''
+      onAIVersion(applied.state.document, `AI 보정안 · ${version.name}`.slice(0, 80), `${r.outcome.summary}${seen ? ` · 돌려 본 결과: ${seen}` : ''}`)
+      setAiNote(`새 버전으로 남겼어요(원래 그대로) — 버전 나무에서 나란히 재고 고른 것만 합치세요 · ${r.outcome.summary}`)
+    } catch (e) { setAiNote(localAIError(e)) } finally { setAiBusy(false) }
+  }
   const measure = () => {
     const r = mergeOps(ours, theirs.document, items, take, new Set(protect))
     if (!r.ok) { setImpact([r.message]); return }
@@ -73,6 +102,7 @@ export function MergePanel({ version, original, onClose, onDone }: { version: Ve
     </div>}
     <div className="merge-impact"><button onClick={measure} disabled={!take.size}>합치면 바뀌는 결과 보기(같은 시계 3초)</button>
       {impact && <ul aria-label="합치면 바뀌는 결과">{impact.map((l) => <li key={l}>{l}</li>)}</ul>}</div>
+    {onAIVersion && window.creativeConnections?.askLocalAIPlan && <div className="merge-ai"><button disabled={aiBusy || !take.size} onClick={() => { void askAI() }} title="원래 작품의 복사본에서 AI가 고친 안을 만들고 앱이 돌려 본 뒤 새 버전으로 남겨요 — 원래는 바뀌지 않음">{aiBusy ? `${who} 응답 중…` : `${who}에게 보정안 받기(새 버전으로)`}</button>{aiNote && <p role="status">{aiNote}</p>}</div>}
     {error && <p role="alert" className="muted">{error}</p>}
     <footer><button className="primary" disabled={!take.size} onClick={apply}>원래 작품으로 합치기 ({take.size}개)</button></footer>
   </section>
