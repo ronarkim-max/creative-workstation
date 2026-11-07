@@ -7,6 +7,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const fs = require('node:fs');
+const os = require('node:os');
 const { spawn } = require('node:child_process');
 const c = require('./connections.cjs');
 
@@ -14,9 +16,9 @@ const PEER = path.join(__dirname, '..', 'integrations', 'tests', 'loopback_peer.
 const PYTHON = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
 
 /** 상대편을 띄운다. 실패 진단을 위해 출력을 모아 둔다. */
-function peer(kind) {
+function peer(kind, env) {
   const out = [];
-  const child = spawn(PYTHON, [PEER, kind, '25'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(PYTHON, [PEER, kind, '25'], { stdio: ['pipe', 'pipe', 'pipe'], ...(env ? { env: { ...process.env, ...env } } : {}) });
   child.stdout.on('data', (b) => out.push(String(b)));
   child.stderr.on('data', (b) => out.push(String(b)));
   const exited = new Promise((resolve) => child.on('exit', (code) => resolve(code)));
@@ -130,6 +132,7 @@ test('loopback Blender→TD: 그림이 TD from_blender까지 줄 순서대로 �
   // 줄 0 = (0,0,0x80,0xff), 줄 269 = (13,1,0x80,0xff): 줄 순서·길이 그대로
   await until('960x540 그림이 TD from_blender에', () => tdFrames().some((l) => l === 'td: blender frame 960x540 bytes=2073600 first=000080ff last=1b0280ff'), both);
   // 사람이 Blender 3D 화면을 늘림 → 다음 그림부터 새 크기(960 폭 유지, 화면 비율), TD도 새 크기로
+  bl.child.stdin.write('resize\n')
   await until('크기 바뀐 960x960 그림이 TD에', () => tdFrames().some((l) => l === 'td: blender frame 960x960 bytes=3686400 first=000080ff last=bf0380ff'), both);
   assert.ok(raws.includes('960x960'), '데스크톱도 새 크기를 받음');
   const counts = c.blenderToTd({ on: true });
@@ -187,3 +190,22 @@ test('loopback Blender 지연: 값이 계속 흐르는 동안 Blender는 10ms마
   // 예전(50ms마다 확인)이면 값이 평균 약 25ms 기다림. 넉넉히 p50 15ms 미만이면 빠른 확인이 실제로 돈 것(CI 부하 여유 포함)
   assert.ok(q(0.5) < 15, `p50 ${q(0.5)}ms`);
 });
+
+// PORT-TOKEN-Q: 진짜 TD·Blender 스크립트(가짜 SDK 위)가 ~/Documents/Creative-Workstation/link-token을 읽어 인사를 먼저 보내고, 데스크톱이 받아 준다.
+// 비밀 값 파일이 없는 TD(옛 설치처럼)는 받지 않고 "옛 스크립트"로 알린다.
+test('loopback PORT-TOKEN: 비밀 값 파일을 읽은 TD·Blender는 붙고, 파일 없는 TD는 막힘(old-script)', async (t) => {
+  const { writeLinkToken } = require('./link-token.cjs')
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-peer-home-')), empty = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-peer-empty-'))
+  c.setLinkToken(writeLinkToken(home).token)
+  const tdStates = [], bStates = []
+  await c.startTdPicture(() => {}, (s) => tdStates.push(s), () => {})
+  await c.startBlenderPicture(() => {}, (s) => bStates.push(s), () => {})
+  const td = peer('td', { HOME: home, USERPROFILE: home }), bl = peer('blender', { HOME: home, USERPROFILE: home })
+  let old = null
+  t.after(async () => { c.setLinkToken(null); c.stopTdPicture(); c.stopBlenderPicture(); for (const p of [td, bl, old].filter(Boolean)) { p.child.kill(); await p.exited } })
+  await until('TD 연결(인사 받음)', () => tdStates.includes('connected'), td)
+  await until('Blender 연결(인사 받음)', () => bStates.includes('connected'), bl)
+  old = peer('td', { HOME: empty, USERPROFILE: empty })
+  await until('파일 없는 TD는 막힘', () => tdStates.some((s) => s === 'refused:old-script' || s === 'refused:no-hello'), old)
+  assert.equal(tdStates.filter((s) => s === 'waiting').length, 0, '이미 붙은 TD 연결은 그대로')
+})

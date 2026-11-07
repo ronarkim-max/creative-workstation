@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const {pathToFileURL}=require('node:url');
 function shell(){
  const handlers={},ipc={},calls=[];
- const app={on:(name,fn)=>handlers[name]=fn,requestSingleInstanceLock:()=>true,whenReady:()=>({then:()=>{}})};
+ const app={on:(name,fn)=>handlers[name]=fn,requestSingleInstanceLock:()=>true,whenReady:()=>({then:()=>{}}),getPath:()=>fs.mkdtempSync(path.join(require('node:os').tmpdir(),'cw-shell-'))}; // LIB-STORE: 라이브러리 IPC가 문서 폴더를 물음
  const connections={askLocalAI:x=>calls.push(x),askLocalAIRoutes:x=>calls.push(x),sendOsc:x=>calls.push(x),streamMotion:x=>calls.push(x),streamSignals:x=>calls.push(x),closeMotionStream:()=>{},startTdLink:x=>calls.push(x),stopTdLink:()=>calls.push('stop'),startMaxLink:x=>calls.push(x),stopMaxLink:()=>calls.push('stop'),startBlenderLink:x=>calls.push(x),stopBlenderLink:()=>calls.push('stop'),startTdPicture:x=>calls.push(x),stopTdPicture:()=>calls.push('stop'),startBlenderPicture:x=>calls.push(x),stopBlenderPicture:()=>calls.push('stop'),blenderRequest:x=>calls.push(x),tdView:x=>calls.push(x),tdWatch:x=>calls.push(x),tdQuality:x=>calls.push(x),tdSet:x=>calls.push(x),tdPlug:x=>calls.push(x),tdUnplug:x=>calls.push(x),tdBranch:x=>calls.push(x),tdUnbranch:x=>calls.push(x),blenderSet:x=>calls.push(x),blenderPlug:x=>calls.push(x),blenderUnplug:x=>calls.push(x),blenderBranch:x=>calls.push(x),blenderUnbranch:x=>calls.push(x),blenderToTd:x=>calls.push(x)};
  const electron={app,ipcMain:{handle:(name,fn)=>ipc[name]=fn}};
  const context=vm.createContext({setTimeout,clearTimeout,Date,require:n=>n==='electron'?electron:n==='./connections.cjs'?connections:require(n),__dirname,URL,process:{platform:'win32'}});

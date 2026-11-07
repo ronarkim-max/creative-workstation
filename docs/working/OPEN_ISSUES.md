@@ -18,8 +18,8 @@
 ## 2. 승인됨, 구현 남음 (2026-11-07 "전부 허용할게")
 | ID | 상태 | 어디 |
 |---|---|---|
-| LIB-STORE-Q | 승인 — 구현 예정(데스크톱 파일 저장소, 옛 기록은 복사만) | `LIBRARY_STORE_CW204.md` |
-| PORT-TOKEN-Q | 승인 — 구현 예정, Windows 실제 확인과 함께(시작 파일 다시 설치 한 번) | `TRUST_BOUNDARY_CW207.md` |
+| LIB-STORE-Q | **구현됨**(unit·node·e2e·Windows 실행본 켜기). 사용자 PC 실제 확인 남음 | `LIBRARY_STORE_CW204.md` |
+| PORT-TOKEN-Q | **구현됨**(node·loopback·fake-sdk). 실제 TD·Blender 확인 남음 — **TD 시작 파일·Blender 자동 시작 다시 설치 필요**(사용자 PC 연결 때 Claude가 함) | `TRUST_BOUNDARY_CW207.md` |
 
 ## 3. 사용자 PC에서만 확인 가능 (CW-101~108, 표는 `REAL_APP_CHECKLIST.md`)
 - **한 번도 기록 없음**: 소리 1.10·1.11 · Max(CW-106) · 오디오 장치(CW-108) · Windows 버전
@@ -30,8 +30,8 @@
 ## 4. 기술적으로 열린 것
 | 무엇 | 왜 열림 | 정본 |
 |---|---|---|
-| 포트 가로채기 | 127.0.0.1 포트에 인증 없음(PORT-TOKEN-Q로 닫을 예정) | `TRUST_BOUNDARY_CW207.md` |
-| 저장소 한도 | 라이브러리·자동 저장·버전이 약 520만 글자를 함께 씀 | `LIBRARY_STORE_CW204.md` |
+| 포트 가로채기 | PORT-TOKEN으로 닫음(그림 포트 7421·7422) — UDP 신호(OSC·TD/Max 값)는 여전히 인증 없음(값만, 연결을 빼앗지는 못함) | `TRUST_BOUNDARY_CW207.md` |
+| 저장소 한도 | 라이브러리는 파일/IndexedDB로 옮김(LIB-STORE). 자동 저장·버전은 여전히 localStorage(약 520만 글자) | `LIBRARY_STORE_CW204.md` |
 | MOCK 그림 | MOCK 입자 노드는 여전히 그래프를 안 따름. 실제 입자 시뮬레이션 노드는 따름(P3 CW-305, 예제 `?start=sim`) — 기본 예제를 바꿀지는 미정 | `P3_UCR_SLICE_CW300.md` |
 | 시계 섞어 빼기 | `route-runner`가 Date.now 차이로 3초 창(중복 제거용, 시간 측정 아님) — 실측에 쓰면 안 됨 | `P4_TIME_LATENCY_CW400.md` |
 | Shadow 적용이 UI에 없음 | 준비→arm→commit은 모델만 — AI 적용 경로 연결은 CW-701 | `P4_TIME_LATENCY_CW400.md` |

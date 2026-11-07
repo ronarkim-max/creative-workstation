@@ -31,7 +31,7 @@ BEFORE=$(runtime_list)
 
 # 앱 부분 바꾸기
 rm -rf "${APP:?}/ui"
-cp "$REPO/desktop/main.cjs" "$REPO/desktop/package.json" "$REPO/desktop/preload.cjs" "$REPO/desktop/connections.cjs" "$REPO/desktop/library-store.cjs" "$APP/"
+cp "$REPO/desktop/main.cjs" "$REPO/desktop/package.json" "$REPO/desktop/preload.cjs" "$REPO/desktop/connections.cjs" "$REPO/desktop/library-store.cjs" "$REPO/desktop/link-token.cjs" "$APP/"
 cp -R "$UI_DIST" "$APP/ui"
 python3 - "$APP/ui/index.html" <<'PY'
 import re, sys
@@ -66,7 +66,7 @@ Not verified here: native Windows launch, real TouchDesigner/Blender/Max round t
 TXT
 
 [ "$(runtime_list)" = "$BEFORE" ] || { echo "런타임 파일이 바뀌었습니다(중단)" >&2; exit 1; }
-for f in main.cjs preload.cjs connections.cjs library-store.cjs package.json; do cmp -s "$REPO/desktop/$f" "$APP/$f" || { echo "앱 코드가 저장소와 다릅니다: $f" >&2; exit 1; }; done
+for f in main.cjs preload.cjs connections.cjs library-store.cjs link-token.cjs package.json; do cmp -s "$REPO/desktop/$f" "$APP/$f" || { echo "앱 코드가 저장소와 다릅니다: $f" >&2; exit 1; }; done
 grep -q 'Content-Security-Policy' "$APP/ui/index.html" || { echo "CSP 없음" >&2; exit 1; }
 
 find "$ROOT" -exec touch -h -d '1980-01-01 00:00:00' {} +

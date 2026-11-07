@@ -5,6 +5,7 @@
 const { app, BrowserWindow, dialog, session, ipcMain } = require('electron');
 const connections = require('./connections.cjs');
 const { createLibraryStore } = require('./library-store.cjs');
+const { writeLinkToken } = require('./link-token.cjs');
 const path = require('node:path');
 const { fileURLToPath, pathToFileURL } = require('node:url');
 
@@ -239,6 +240,8 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(() => {
     hardenSession(session.defaultSession);
+    // PORT-TOKEN-Q: 이번 실행의 연결 비밀 값(TD·Blender가 인사로 보냄). 파일을 못 쓰면 예전처럼(비밀 값 없이) — 연결이 아예 안 되는 것보다 낫다고 봄
+    try { connections.setLinkToken(writeLinkToken().token); } catch (e) { console.error('link token not written; links accept any local program', e); }
     // 자동 저장(이 컴퓨터 저장소 localStorage)은 Chromium이 디스크에 최대 약 5초 늦게 쓴다 — 그 사이 앱이 강제로 꺼지면
     // "이어서 하기" 기록이 사라진다(real-app 3.1에서 "웬만하면 안 뜸"). 2초마다 디스크로 내려 늦어도 2초 안에 남게 한다.
     const flushStorage = () => { try { session.defaultSession.flushStorageData(); } catch { /* 이미 닫히는 중 */ } };

@@ -32,8 +32,9 @@ export interface CreativeConnections {
   stopTdPicture?(): Promise<{ status: 'stopped' | 'not-listening' }>
   /** JPEG 한 장(가장 최근 것만)이 올 때마다 부른다. */
   onTdFrame?(callback: (jpeg: Uint8Array) => void): () => void
-  onTdPictureState?(callback: (state: 'connected' | 'waiting') => void): () => void
-  onBlenderPictureState?(callback: (state: 'connected' | 'waiting') => void): () => void
+  /** PORT-TOKEN: 'refused:old-script'|'refused:bad-token'|'refused:no-hello'|'refused:malformed' = 새 연결을 받지 않음(지금 연결은 그대로) */
+  onTdPictureState?(callback: (state: 'connected' | 'waiting' | `refused:${string}`) => void): () => void
+  onBlenderPictureState?(callback: (state: 'connected' | 'waiting' | `refused:${string}`) => void): () => void
   /** Blender 3D 뷰가 실제로 그린 화면(압축 없는 RGBA, 아래 줄부터, 가장 최근 것만). */
   startBlenderPicture?(): Promise<{ status: 'listening' | 'already-listening'; port: number }>
   stopBlenderPicture?(): Promise<{ status: 'stopped' | 'not-listening' }>

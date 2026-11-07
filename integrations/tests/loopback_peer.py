@@ -41,6 +41,14 @@ def blender_loop(seconds):
     bridge = bb.Bridge()
     bridge.picture = bb.PictureSender()
     bridge.picture.install()
+    # 크기 바꾸기는 시험이 "resize" 줄을 보낼 때(전에는 40번째 그림에서 — Windows 러너에서 TD가 늦게 붙으면 첫 크기 그림을 못 봐 흔들렸음)
+    import threading
+    want = {'resize': False}
+    def _listen():
+        for line in sys.stdin:
+            if line.strip() == 'resize':
+                want['resize'] = True
+    threading.Thread(target=_listen, daemon=True).start()
     print('peer ready blender', flush=True)
     end = time.monotonic() + seconds
     frames, next_tick, interval = 0, 0.0, bb.TICK_SECONDS
@@ -57,7 +65,8 @@ def blender_loop(seconds):
         if now >= getattr(blender_loop, 'next_draw', 0.0):
             blender_loop.next_draw = now + 1 / 60
             frames += 1
-            if frames == 40:  # 3D 화면 크기를 바꿈(사람이 창을 늘림) — 받는 쪽이 새 크기를 따르는지
+            if want['resize']:  # 3D 화면 크기를 바꿈(사람이 창을 늘림) — 받는 쪽이 새 크기를 따르는지
+                want['resize'] = False
                 scene.bpy.context.region.width, scene.bpy.context.region.height = 800, 800
                 print('blender: region 800x800', flush=True)
             scene.handlers[0]()  # Blender가 3D 화면을 그릴 때 부르는 것

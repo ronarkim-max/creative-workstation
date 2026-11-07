@@ -137,13 +137,13 @@
   - 지금처럼 Claude가 손으로 묶어 파일로 보냄(Windows 확인은 사용자만).
 - 되돌리기 쉬움(작업 파일 하나). 자동(PR마다)은 무료 몫을 빨리 써서 권하지 않음.
 
-### LIB-STORE-Q (2026-11-07, Claude 작성, CW-204) — **답 대기**
+### LIB-STORE-Q (2026-11-07, Claude 작성, CW-204) — **USER_APPROVED 2026-11-07** (원문 "전부 허용할게" — 권장안 예). 구현: `desktop/library-store.cjs`·`app/src/app/library-backend.ts` (문서/Creative-Workstation/Library, 브라우저 IndexedDB, 옛 키 복사만)
 - 배경: 이 컴퓨터 저장소 한도 약 520만 글자(Chromium 실측)를 라이브러리·자동 저장·버전이 함께 씀. 그림 달린 외부 조각은 60~80개쯤에서 찬다. 상세 `LIBRARY_STORE_CW204.md`.
 - 질문: 라이브러리를 이 컴퓨터의 **파일**(사용자 폴더, 직접 백업 가능)로 옮길까?
   - (권장) 예 — 데스크톱은 파일, 브라우저 개발 화면은 IndexedDB, 같은 내용은 한 번만. 옛 기록은 복사만(지우지 않음).
   - 아니오 — 지금처럼 + 쓴 양만 보이기.
 
-### PORT-TOKEN-Q (2026-11-07, Claude 작성, CW-207) — **답 대기**
+### PORT-TOKEN-Q (2026-11-07, Claude 작성, CW-207) — **USER_APPROVED 2026-11-07** (원문 "전부 허용할게" — 권장안 예). 구현: `desktop/link-token.cjs`·`connections.cjs` 인사(CWH1)·TD/Blender `_cw_hello`. **옛 TD 시작 파일·Blender 자동 시작은 다시 설치해야 붙음**(앱이 "옛 스크립트"라고 알림)
 - 배경: TD·Blender가 붙는 포트(127.0.0.1)에 인증이 없어, 이 컴퓨터의 다른 프로그램이 붙으면 원래 연결을 끊고 자리를 차지함. 상세 `TRUST_BOUNDARY_CW207.md`.
 - 질문: 켤 때마다 비밀 값을 만들어 TD·Blender 시작 스크립트가 처음 붙을 때 보내게 할까?
   - (권장) 예, Windows 실제 확인 묶음과 함께(시작 파일 다시 설치가 한 번으로).
