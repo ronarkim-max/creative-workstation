@@ -6,6 +6,10 @@
 >
 > **정직성:** 사용자 제공 GitHub 자료·29개 archive 목차·Issue #40의 22라운드·DOMINO·22개 PNG의 존재와 Atlas 원문을 확인해 요구를 연결했다. **이 문서는 누락 방지용 살아 있는 추적 원장이지 2026-11-07 현재 29개 archive 및 모든 PR 댓글·사진 22개의 픽셀을 이 작성자가 모두 새로 전문·화상 판독했다는 주장이 아니다.** Claude는 각 WAVE 착수 때 관련 원문 전체와 실제 PNG를 직접 열고, 새로 발견한 예외·충돌·미매핑 요구를 반드시 이 원장에 추가한다. 이를 이유로 첫 구현을 늦추지 않는다.
 
+## 작업별 원문과 발견한 추가 요구 — 2026-11-07
+
+이 계획의 W0~W6은 [CW 101·PD 16별 원문 추적표](MASTER_SOURCE_CROSSWALK_20261107.md), [GitHub 출처 인벤토리](MASTER_GITHUB_SOURCE_INVENTORY_20261107.md), [73개 DL·19개 OPEN 의제별 배정](MASTER_DECISION_BY_DECISION_TRACE_20261107.md), [40개 추가 세부 요구·정정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md)을 함께 적용한다. 기존 104개의 상위 요구만 보고 기능을 완료로 선언하지 않는다. 원문 조사에만 시간을 쓰지 말고 실제 Result·AI·Fragment·재조립 및 UI/UX를 개발한다.
+
 ## 0. 이번 수정이 해결하는 본질적인 실패
 
 1. **현재 Result는 완성된 작품의 통합 표현을 일관되게 구현하지 못함.** PR #63의 `result-stage.tsx`에는 `deriveMock`·'바람 신호 MOCK'이 남고, 별도 CPU 입자/실제 Web Audio/TD 외부 영상의 조합이 부분 구현. 이미 된 코드는 재사용하지만 **임시 시각 결과/노드 몇 개 = 한 작품 완성**이라고 할 수 없다.
