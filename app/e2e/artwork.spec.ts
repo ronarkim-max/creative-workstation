@@ -347,6 +347,7 @@ test('PD-08 관계 고리(W4): 구조에 값 선과 다른 "상태 관계" 점�
 })
 
 test('PD-09 작품 1 → 법칙이 다른 후보(소리·3D·관계) → 버전 나란히 재기(같은 시계, 점수 없음) → 3D 후보에서 고른 것만 원래로 → 실행 취소', async ({ page }) => {
+  test.setTimeout(120000) // 버전 6개를 같은 시계로 다시 돌리고 소리를 그림(무거움)
   await page.goto('/?start=work1')
   await recordedAtLeast(page, 0.5)
   await page.getByRole('button', { name: '구조', exact: true }).click()
