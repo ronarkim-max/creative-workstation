@@ -13,6 +13,10 @@
 - 공식 Live API 제약: M4L live.remote~의 외부 실시간 제어는 대상 Live automation을 비활성화할 수 있으므로 **관찰/임시 점유/새 클립·오토메이션 적용을 분리**한다. Live 외부 원본 구조의 원인 관찰과 AI 추정 모델을 혼동하지 않는다. 구현 방향으로 확정하려면 실앱 검증과 관련 미결정을 거친다.
 - A4의 VST3 방식이 단일 강제 경로는 아니다. **M4L 호스트 내 DSP와 네이티브 VST3 IPC를 실제 작업·성능·자율성 기준으로 비교**하고 필요한 경로만 채택한다. 본문 A0~A7 기존 권고·수용조건은 이 자료가 구현 전 추가 검토하게 한다.
 
+## 2026-11-07 MCP 도입으로 변경된 구현 전략 — 반드시 선행 검토
+
+**[MCP·Tripo·vork 외부 툴 채택/기존 계획 개편](MCP_TRIPO_VORK_INTEGRATION_REVISION_20261107.md) §3/§5**를 먼저 읽는다. 특히 **A0에서 Producer Pal(12.3+ M4L+MCP/REST; 12.3에 일부 API 제한) 및 windmonarch/AbletonMCP(12.2.7+)를 실제 Windows Live 12.3에서 비교**한다. 실제 트랙·클립·파라미터 CRUD가 가능한 경로는 재사용하여 중복 M4L 구현을 줄이고, 기존 A1의 독자적 'M4L bridge.amxd'는 **관찰/정밀 제어/typed port/authority 및 미지원 기능에 필요한 최소 구현**으로 범위를 조정한다. A2의 MIDI 노트/클립/오디오 생성도 기존 API/REST/MCP가 충분하면 재사용한다. 후보의 실앱/라이선스/원본 보호 조건에 실패하면 직접 M4L/LOM adapter로 되돌아간다. 외부 Claude Code MCP 연결 성공과 우리 앱 내부 직접 AI tool client 구현 성공은 별도 증거. **A3~A5의 생성 관계 왕복·시간/Latency·실시간 MIDI/PCM/VST3·M4L DSP는 MCP로 대체 금지. A6 Max9 patch AI 편집은 기존 Max MCP 후보 우선 평가하고 OSC 실제 제어 브리지는 그대로 둔다.** 이 절은 아래 초기 A0~A7 원문보다 이후의 실행 우선순위이며, 변경되지 않은 수용조건은 모두 보존한다.
+
 ## 1. 기술 연결 구조 — 역할 분리
 ```text
 Creative Workstation (Artwork Graph / UCR / UI / AI)
