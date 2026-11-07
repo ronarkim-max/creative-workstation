@@ -465,3 +465,13 @@ FULL_READ=해당 ref/SHA에서 관련 전문 정독, REUSED_SAME_SHA=동일 내�
 - **모든 리미트는 창작 자유의 영구적 상한이 아님**: `LIMITS.md` §원칙. API나 장치·안전 경계 때문에 생긴 임시 한도, 초과 시 정직한 경고/편집성·원본 보존/나중의 확장 재검토.
 - **배포 고지의 실물 패키징**: `BORROWING_LEDGER.md` §1·3·4. LGPL/GPL/MIT 등 실제 종속 패키지 고지/Blender 브리지 법적 범위를 최종 릴리스에서 확인, 미확인 부분 완료 주장 금지.
 
+
+## 11. 초기 개발/인프라 브랜치 추가 감사 — Main 밖의 기록 3개
+
+이후 전체 브랜치 다시 대조한 결과 발견. **이 3개는 주요 작품·UI 설계 원문이 아니라 과거 자동개발·시험·속도/권한 문서**다. 구현 완료 증거가 될 수 있는 부분과 의미 없는 시험 파일을 구별한다.
+
+| 원문과 정확한 브랜치 | 구분·담당 개발 |
+|---|---|
+| [`docs/research/runner-e2e-test.md`](https://github.com/ronarkim-max/creative-workstation/blob/claude/issue-3-20261031-144148/docs/research/runner-e2e-test.md) | 초기 자동개발 E2E 단일 줄 시험 기록; 창작 설계 원문 아님 — CW-009, PD-14 |
+| [`docs/research/runner-check-only-e2e.md`](https://github.com/ronarkim-max/creative-workstation/blob/codex/one-shot-e2e-issue-11/docs/research/runner-check-only-e2e.md) | 제한형 runner check-only 스모크 시험 기록; 제품 동작 승인 아님 — CW-004, CW-009, PD-14 |
+| [`tools/claude-runner/STREAMED_OPUS.md`](https://github.com/ronarkim-max/creative-workstation/blob/codex/streamed-opus/tools/claude-runner/STREAMED_OPUS.md) | 사용자 명시 속도·품질·구독/인증·토큰 보호, 자동 재시도/성공 보장 경계 — CW-004, CW-009, PD-14 |
