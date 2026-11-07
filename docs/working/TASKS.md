@@ -16,6 +16,7 @@
 - [ ] 확인에서 안 된 칸 고치기
 
 ## Claude — 지금 (승인 범위)
+- [ ] 마스터 플랜(PR #61) PD 순서: PD-00~07 첫 판·첫 조각 완료(PR #65, 각 `PD0x_*.md`) → 다음 PD-08(매체 간 생성 관계 이식) · PD-07 남은 것: 그림·3D 쪽 새 계산 원리, 임의 코드(CODE-NODE-Q 답 필요)
 - [ ] real-app 버그 수정 순서: `BUGFIX_PLAN_20261106.md` 2절(STREAM-PICKER-REACH → EXT-UNKNOWN-NOTICE → RESUME-FLUSH·NODE-DRAG-015 확인 → AUTO-RECONNECT-CHECK)
 - [ ] WIN-BUILD-Q 답이 오면: 손으로 시작하는 Windows 묶기·켜 보기 작업 만들기(`DEV_CHECKS.md` §8)
 
