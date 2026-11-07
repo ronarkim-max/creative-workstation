@@ -1332,10 +1332,17 @@ function abletonNote(input) {
   return { status: abletonBridge.command({ v: 1, note: { pitch: input.pitch, velocity: input.velocity, duration: input.duration } }) ? 'sent' : 'not-connected' };
 }
 const maxBridgeSet = (input) => bridgeSet(maxBridge, 'Max', input);
+/** PD-08A S4: our rule (already Max expr text) → a NEW unsaved Max patcher window (the user's patch is not touched). */
+function maxNewPatch(input) {
+  exactKeys(input, ['expr', 'name'], 'Max new patch');
+  if (typeof input.expr !== 'string' || !/^[\w\s$.+\-*/%<>=!&|(),]{1,480}$/.test(input.expr)) throw new TypeError('expr must be plain Max expr text');
+  if (typeof input.name !== 'string' || input.name.length > 60) throw new TypeError('name must be a short text');
+  return maxBridge.request({ v: 1, newPatch: { expr: input.expr, name: input.name } }, 5000);
+}
 
 module.exports = {
   localModels, setLocalModel, extractJson, CLI_MODELS,
-  startAbleton, stopAbleton, abletonSet, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, ABLETON_PORT, MAX_BRIDGE_PORT,
+  startAbleton, stopAbleton, abletonSet, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, maxNewPatch, ABLETON_PORT, MAX_BRIDGE_PORT,
   askLocalAI, askLocalAIRoutes, askLocalAIPlan, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
   startTdPicture, stopTdPicture, tdWatch, tdView, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd, FrameParser, PICTURE, validateTdStructure,

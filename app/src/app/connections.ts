@@ -62,6 +62,8 @@ export interface CreativeConnections {
   abletonAudioClip?(input: { path: string; render: string; name: string }): Promise<ExternalResult>
   /** PD-08A A2: Arrangement(곡 줄)에 새 MIDI 클립 — 그 자리가 비었을 때만 */
   abletonArrangementClip?(input: { track: string; start: number; length: number; name: string; notes: { pitch: number; start: number; duration: number; velocity: number }[] }): Promise<ExternalResult>
+  /** PD-08A S4: 우리 식(Max expr 글로 바꾼 것) → 새 Max 패치 창(사용자 패치는 그대로) */
+  maxNewPatch?(input: { expr: string; name: string }): Promise<ExternalResult>
   abletonNote?(input: { pitch: number; velocity: number; duration: number }): Promise<{ status: 'sent' | 'not-connected' }>
   onAbletonStructure?(callback: (structure: import('../loop/td-structure.ts').TdStructure) => void): () => void
   /** [템포, 곡 위치(박), 재생 중 0/1, 마스터 세기, 트랙 1~4 세기] */

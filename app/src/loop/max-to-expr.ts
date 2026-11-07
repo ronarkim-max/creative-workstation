@@ -8,7 +8,7 @@
  *  - Max 쪽 원본은 바꾸지 않는다(읽은 구조에서 옮김). 옮긴 식은 우리 쪽 원본 — 사람이 고칠 수 있음.
  */
 import type { TdOp } from './td-structure.ts'
-import { parseExpr } from '../model/expr.ts'
+import { parseExpr, type Expr } from '../model/expr.ts'
 
 export interface MaxRule { source: string; boxes: string[]; notes: string[]; stopAt: string | null }
 
@@ -71,4 +71,40 @@ export function maxRule(ops: readonly TdOp[], targetPath: string): MaxRule | { e
   const check = parseExpr(x)
   if (!check.ok) return { error: `옮긴 식이 우리 식 언어에 맞지 않아요: ${check.error}` }
   return { source: x, boxes: chain.map((b) => b.name), notes, stopAt }
+}
+
+/**
+ * 반대 방향(S4 "제약 맞으면 Max patch로 내보내고"): 우리 식 → Max [expr] 글. 같은 뜻을 확인한 것만 옮김:
+ *  x → $f1 · ^ → pow() (Max에서 ^는 비트 연산) · % → fmod() (Max %는 정수) · clamp/mix/step/sign은 풀어 씀 · pi는 숫자.
+ *  옮기지 않음(이유와 거절): t·dt(시계)·prev·px·이름 붙인 상태(Max expr는 상태가 없음) · 조건식(?:) · round.
+ */
+export function exprToMax(src: string): { ok: true; text: string } | { ok: false; error: string } {
+  const r = parseExpr(src)
+  if (!r.ok) return { ok: false, error: r.error }
+  if (r.sets.length) return { ok: false, error: '이름 붙인 상태(name = …;)는 Max [expr]에 없어요' }
+  let bad = ''
+  const p = (e: Expr): string => {
+    if (bad) return ''
+    switch (e.k) {
+      case 'num': return Number.isInteger(e.v) ? `${e.v}.` : String(e.v)
+      case 'var': if (e.name === 'x') return '$f1'; if (e.name === 'pi') return String(Math.PI); bad = `${e.name}(${e.name === 't' || e.name === 'dt' ? '시계' : '지난 값'})는 Max [expr]에 없어요`; return ''
+      case 'name': bad = '이름 붙인 상태는 Max [expr]에 없어요'; return ''
+      case 'un': return e.op === '-' ? `(-${p(e.a)})` : `(!${p(e.a)})`
+      case 'bin': return e.op === '^' ? `pow(${p(e.a)}, ${p(e.b)})` : e.op === '%' ? `fmod(${p(e.a)}, ${p(e.b)})` : `(${p(e.a)} ${e.op} ${p(e.b)})`
+      case 'if': bad = '조건식(?:)은 Max [expr]에서 같은 뜻을 확인하지 못해 옮기지 않아요'; return ''
+      case 'call': {
+        const a = e.args.map(p)
+        if (e.fn === 'clamp') return `min(max(${a[0]}, ${a[1]}), ${a[2]})`
+        if (e.fn === 'mix') return `(${a[0]} + (${a[1]} - ${a[0]}) * ${a[2]})`
+        if (e.fn === 'step') return `(${a[1]} >= ${a[0]})`
+        if (e.fn === 'sign') return `((${a[0]} > 0.) - (${a[0]} < 0.))`
+        if (e.fn === 'round') { bad = 'round는 Max [expr]에서 같은 반올림을 확인하지 못해 옮기지 않아요'; return '' }
+        return `${e.fn}(${a.join(', ')})`
+      }
+    }
+  }
+  const text = p(r.ast)
+  if (bad) return { ok: false, error: bad }
+  if (text.length > 480) return { ok: false, error: '식이 너무 길어요(Max 상자 한 줄)' }
+  return { ok: true, text }
 }

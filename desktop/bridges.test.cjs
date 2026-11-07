@@ -241,3 +241,29 @@ test('PD-08A A2 Arrangement 클립: 빈 자리에만 새 MIDI 클립(노트 넣�
     assert.throws(() => c.abletonArrangementClip({ track: '/live/t0', start: 0, length: 4, name: 'x', notes: [{ pitch: 60, start: 9, duration: 1, velocity: 100 }] }), RangeError);
   } finally { tasks.forEach(clearInterval); handlers.get('close')?.(); await c.stopAbleton(); }
 });
+
+test('PD-08A S4 우리 식 → 새 Max 패치 창: [flonum] → [expr …] → [flonum]을 **새** 패치에만(사용자 패치는 그대로) · 이상한 글은 앱이 거절', async () => {
+  const states = [];
+  await c.startMaxBridge((s) => states.push(s), () => {}, () => {});
+  const { patcher, self, list } = fakeMaxPatch();
+  const made = [];
+  function Patcher(...rect) { this.rect = rect; this.objs = []; this.lines = []; this.wind = {}; made.push(this)
+    this.newdefault = (x, y, cls, ...args) => { const o = { cls, args, set: (t) => { o.text = t } }; this.objs.push(o); return o }
+    this.connect = (a, ao, b, bi) => this.lines.push([this.objs.indexOf(a), ao, this.objs.indexOf(b), bi]) }
+  const handlers = new Map(), jsObj = { patcher, box: self };
+  const before = list.length
+  const { tasks } = loadJs('cw_max_patch.js', jsObj, handlers, { Patcher });
+  loadNet(7424, jsObj, handlers);
+  try {
+    jsObj.start()
+    await until('connected', () => states.includes('connected'));
+    const r = await c.maxNewPatch({ expr: '440. * pow(2., (($f1 * 0.5) - 69.) / 12.)', name: '반음 계산' });
+    assert.equal(r.status, 'applied');
+    assert.equal(made.length, 1); assert.equal(made[0].wind.visible, 1)
+    assert.deepEqual(made[0].objs.map((o) => o.cls), ['comment', 'flonum', 'expr', 'flonum'])
+    assert.deepEqual(made[0].objs[2].args, ['440. * pow(2., (($f1 * 0.5) - 69.) / 12.)'])
+    assert.deepEqual(made[0].lines, [[1, 0, 2, 0], [2, 0, 3, 0]])
+    assert.equal(list.length, before) // 사용자 패치에는 아무것도 안 더함
+    assert.throws(() => c.maxNewPatch({ expr: 'x; ;pcontrol', name: 'x' }), TypeError);
+  } finally { tasks.forEach(clearInterval); handlers.get('close')?.(); c.stopMaxBridge(); }
+});

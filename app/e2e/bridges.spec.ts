@@ -267,7 +267,8 @@ test('PD-08A A6 Max 계산 → 우리 식: 패치의 실제 상자 사슬(숫자
     const on = (k: string) => (cb: (x: unknown) => void) => { w.__cb[k] = cb; return () => undefined }
     w.creativeConnections = Object.freeze({ askLocalAI: no, sendOsc: no, blenderRequest: no,
       startMax: () => Promise.resolve({ status: 'listening', port: 7424 }), stopMax: () => Promise.resolve({ status: 'stopped' }),
-      onMaxStructure: on('ms'), onMaxValues: on('mv'), onMaxState: on('mst'), maxSet: () => Promise.resolve({ status: 'applied' }) })
+      onMaxStructure: on('ms'), onMaxValues: on('mv'), onMaxState: on('mst'), maxSet: () => Promise.resolve({ status: 'applied' }),
+      maxNewPatch: (x: unknown) => { (w as unknown as { __np: unknown[] }).__np = [...((w as unknown as { __np?: unknown[] }).__np ?? []), x]; return Promise.resolve({ status: 'applied' }) } })
   })
   await page.goto('/?start=work1')
   const send = (k: string, x: unknown) => page.evaluate(([k, x]) => (globalThis as unknown as { __cb: Record<string, (x: unknown) => void> }).__cb[k as string]!(x), [k, x] as const)
@@ -283,6 +284,10 @@ test('PD-08A A6 Max 계산 → 우리 식: 패치의 실제 상자 사슬(숫자
   await box.getByLabel('옮길 Max 상자').selectOption({ label: 'mtof' })
   await box.getByRole('button', { name: '그 계산을 우리 식 노드로' }).click()
   await expect(box.getByRole('status')).toContainText('우리 식으로 옮겼어요(Max 원본은 그대로): (440 * pow(2, ((x * 0.5) - 69) / 12)) · 입력 x = flonum')
+  // 반대로: 그 식을 새 Max 패치 창으로(사용자 패치는 그대로)
+  await box.getByLabel('Max로 보낼 우리 식').selectOption({ label: 'Max 계산: * 0.5 → mtof' })
+  await box.getByRole('button', { name: '그 식을 새 Max 패치로' }).click()
+  await expect(box.getByRole('status')).toContainText('Max에 새 패치 창을 열었어요(원래 패치는 그대로): [expr (440. * pow(2., ((($f1 * 0.5) - 69.) / 12.)))]')
   await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: '우리 구조' }).click()
   await expect(page.locator('.react-flow__node', { hasText: 'Max 계산: * 0.5 → mtof' })).toBeVisible()
   await page.getByRole('button', { name: '실행 취소', exact: true }).click()

@@ -98,6 +98,7 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
     const cap = name === 'ableton' ? 'Ableton' : 'Max';
     return [[`start${cap}`, () => ipcRenderer.invoke(`cw:${name}-start`)], [`stop${cap}`, () => ipcRenderer.invoke(`cw:${name}-stop`)],
       [`${name}Set`, (payload) => ipcRenderer.invoke(`cw:${name}-set`, payload)],
+      ...(name === 'max' ? [['maxNewPatch', (payload) => ipcRenderer.invoke('cw:max-new-patch', payload)]] : []),
       ...(name === 'ableton' ? [['abletonClip', (payload) => ipcRenderer.invoke('cw:ableton-clip', payload)], ['abletonReadClip', (payload) => ipcRenderer.invoke('cw:ableton-read-clip', payload)], ['abletonWatch', (payload) => ipcRenderer.invoke('cw:ableton-watch', payload)], ['saveRender', (payload) => ipcRenderer.invoke('cw:save-render', payload)], ['abletonAudioClip', (payload) => ipcRenderer.invoke('cw:ableton-audio-clip', payload)], ['abletonArrangementClip', (payload) => ipcRenderer.invoke('cw:ableton-arrangement-clip', payload)], ['onAbletonWatch', on('cw:ableton-watched')], ['abletonNote', (payload) => ipcRenderer.invoke('cw:ableton-note', payload)]] : []),
       [`on${cap}Structure`, on(`cw:${name}-structure`)], [`on${cap}Values`, on(`cw:${name}-values`)], [`on${cap}State`, on(`cw:${name}-state`)]];
   })),

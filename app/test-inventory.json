@@ -155,6 +155,7 @@
   "node PD-08A A2 WAV → Live 오디오 클립: 앱 폴더(renders)에만 새 파일(덮지 않음) · 그 id로만 오디오 트랙 빈 칸에 · MIDI 트랙·있는 칸·다른 파일은 거절",
   "node PD-08A A3 Live 값 → 작품 입력(watch): 고른 값(≤8)의 범위를 답하고, 10번/초 값과 함께 그 판(rev)으로 보냄 · 꺼진 파라미터도 읽기는 됨 · 없는 값은 null · 읽기만",
   "node PD-08A S1 Live 클립 읽기: 노트(시작·길이·세기·확률)를 원래 값 그대로 · 원본은 안 바뀜 · 옛 API(get_notes)도 · 이상한 답은 거절",
+  "node PD-08A S4 우리 식 → 새 Max 패치 창: [flonum] → [expr …] → [flonum]을 **새** 패치에만(사용자 패치는 그대로) · 이상한 글은 앱이 거절",
   "node RELOAD-REPLAY: a second start while listening (the window reloaded) gets the newest structure and state, and later data",
   "node TD branch: a recorded moment (strict structure shape) framed to TD; unbranch by id; oversized commands refused",
   "node TD link: ignores anything not exactly our address/port/sender, forwards only valid 0..1 floats, stop really closes the port",

@@ -26,6 +26,7 @@ PD08A 계획 전문(A0~A7·UAT-LIVE-01·안전/제한) · 마스터 플랜 PD-08
 | A2 | **작품 소리 → Live 오디오 클립**: 화면에서 듣는 같은 소리 엔진(FM·식 소리)을 OfflineAudioContext로 4마디 그려(결과 바퀴 1/30초마다 설정) 16비트 48kHz WAV → 앱 폴더 `문서/Creative-Workstation/renders`에만 새 파일(덮지 않음) → 그 id로만 Live 오디오 트랙 빈 칸에 `create_audio_clip`. 잘린 샘플 수를 알림 | unit(파일 모양) + loopback(가짜 Live) + e2e(진짜 Chromium Web Audio, 소리 RMS>0) · real-app 대기 |
 | A2 | **Arrangement(곡 줄)**: 작품 4마디를 고른 마디부터 MIDI 트랙 곡 줄에 새 클립(`Track.create_midi_clip`) — 그 자리의 클립과 겹치면 **앞에서 거절**(Live가 덮어쓰지 않게) | loopback(가짜 Live) + e2e-fake · real-app 대기 |
 | A6 · S4 | **Max 계산 → 우리 식(규칙 이식)**: Max 패치에서 고른 상자까지 첫 입력을 따라 이어진 실제 계산 상자(+ − × ÷ · !- · !/ · pow · scale · clip · expr($f1) · mtof · ftom · abs · sqrt, 소리 신호 ~판 포함)를 우리 식 노드로. 숫자 상자·슬라이더에서 멈춰 그것이 x. 모르는 상자·$f2·정수 계산·~ 상자는 거절 또는 주의로 말함. Max 원본은 그대로 | unit(같은 값) + e2e-fake |
+| A6 · S4 반대 | **우리 식 → 새 Max 패치 창**: 같은 뜻을 확인한 것만 Max [expr] 글로(x→$f1 · ^→pow · %→fmod · clamp/mix/step/sign 풀어 씀), 시계·지난 값·상태·조건식·round는 거절. **새** 패치 창에 [flonum]→[expr]→[flonum] — 사용자 패치는 그대로 | unit(되읽어 같은 값) + loopback(가짜 Patcher) + e2e-fake · real-app 대기 |
 
 ## ASSUMPTION
 - A2 WAV: Live 12 `ClipSlot.create_audio_clip(path)` 가정(없는 Live면 "만들지 못함"으로 답함). 바깥 입력(Live 값)은 그릴 때 0.

@@ -1,6 +1,6 @@
 /** PD-08A A6 / S4: Max 패치의 실제 계산 상자 → 우리 식(규칙 이식). 등급: unit(가짜 Max 구조 — 모양은 cw_max_patch.js snapshot과 같음). */
 import { describe, expect, it } from 'vitest'
-import { boxRule, maxRule } from './max-to-expr.ts'
+import { boxRule, exprToMax, maxRule } from './max-to-expr.ts'
 import { runExpr } from '../model/expr.ts'
 import type { TdOp } from './td-structure.ts'
 
@@ -21,5 +21,19 @@ describe('Max 계산 상자 → 우리 식', () => {
     expect(boxRule('* 2', 'x')).toMatchObject({ note: expect.stringContaining('정수') })
     expect(boxRule('*~ 0.5', 'x')).toMatchObject({ note: expect.stringContaining('소리 신호 상자') })
     expect(maxRule([box('/max/n', 'flonum', [], 'flonum')], '/max/n')).toMatchObject({ error: expect.stringContaining('숫자 상자') })
+  })
+})
+
+describe('우리 식 → Max [expr] 글(같은 뜻만)', () => {
+  it('x → $f1 · ^ → pow · clamp·mix·step 풀어 씀 · Max에서 그 글을 다시 우리 식으로 읽으면 같은 값', () => {
+    const r = exprToMax('clamp(x ^ 2, 0, 1) + mix(x, 3, 0.5) + step(0.2, x)'); if (!r.ok) throw new Error(r.error)
+    expect(r.text).toContain('$f1'); expect(r.text).toContain('pow(')
+    const back = maxRule([box('/max/n', 'flonum', [], 'flonum'), box('/max/e', `expr ${r.text}`, ['/max/n'])], '/max/e'); if ('error' in back) throw new Error(back.error)
+    for (const v of [-1, 0.1, 0.5, 2]) expect(runExpr(back.source, v, 0).value).toBeCloseTo(runExpr('clamp(x ^ 2, 0, 1) + mix(x, 3, 0.5) + step(0.2, x)', v, 0).value, 9)
+  })
+  it('시계(t)·지난 값(prev)·조건식·상태는 거절(같은 뜻을 Max expr에서 못 씀)', () => {
+    expect(exprToMax('x * sin(t)')).toMatchObject({ ok: false, error: expect.stringContaining('시계') })
+    expect(exprToMax('max(x, prev * 0.9)')).toMatchObject({ ok: false, error: expect.stringContaining('지난 값') })
+    expect(exprToMax('x > 0 ? 1 : 0')).toMatchObject({ ok: false, error: expect.stringContaining('조건식') })
   })
 })

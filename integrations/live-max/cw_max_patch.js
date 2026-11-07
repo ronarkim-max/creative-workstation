@@ -75,10 +75,26 @@ function apply(cmd) {
   return [true, set.path + ' = ' + value];
 }
 
+/**
+ * PD-08A S4: a NEW, unsaved patcher window with [flonum] → [expr <text>] → [flonum] — the user's own patch is never touched.
+ * The app already turned our rule into Max expr text and checked its characters.
+ */
+function newPatch(np) {
+  var text = String(np.expr || '');
+  if (!/^[\w\s$.+\-*\/%<>=!&|(),]{1,480}$/.test(text)) return [false, 'expr text has characters we do not send to Max'];
+  var p;
+  try { p = new Patcher(80, 80, 520, 300); } catch (e) { return [false, 'Max could not open a new patcher: ' + e]; }
+  var c = p.newdefault(20, 10, 'comment'); c.set('Creative Workstation에서 옮긴 식 — ' + String(np.name || '').slice(0, 60));
+  var a = p.newdefault(20, 40, 'flonum'), e = p.newdefault(20, 80, 'expr', text), b = p.newdefault(20, 120, 'flonum');
+  p.connect(a, 0, e, 0); p.connect(e, 0, b, 0);
+  try { p.wind.visible = 1; p.wind.title = 'CW · ' + String(np.name || 'rule').slice(0, 40); } catch (x) {}
+  return [true, 'new patcher with expr ' + text];
+}
+
 function command(text) {
   var cmd; try { cmd = JSON.parse(text); } catch (e) { return; }
   if (!cmd || cmd.v !== 1) return;
-  var r = cmd.set ? apply.call(this, cmd) : [false, 'unsupported command'];
+  var r = cmd.set ? apply.call(this, cmd) : cmd.newPatch ? newPatch(cmd.newPatch) : [false, 'unsupported command'];
   last = ''; // send the structure again soon with the new value
   if (cmd.ack) outlet(0, 'ack', JSON.stringify({ v: 1, ack: String(cmd.ack).slice(0, 64), status: r[0] ? 'applied' : 'rejected', detail: String(r[1]).slice(0, 400) }));
 }
