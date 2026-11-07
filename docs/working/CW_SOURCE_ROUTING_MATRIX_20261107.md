@@ -45,6 +45,7 @@
 | PD-06 | CAP·BRANCH·CORE·RUN·INTR[2/3/14/19/21]·VIS[Ref20~22]·SIX | CW-306/607/806/1000 | AI 만든 작품 → 선택/뜯기/다른 매체 재조립 → 실제 결과/Undo |
 | PD-07 | AI[AI-PRO FULL]·DL[008~023/050~053/073]·DOM[002/003/005]·SIX·SKILL·MEDIA·RUN | CW-703~707/800/605 | 없는 연산 직접 생성/연구/검증과 사용자 정밀 편집 |
 | PD-08 | DOM[003/008/009]·SIX·MEDIA[16~21]·CAP[25]·CORE·RUN | CW-307/804/300~309 | 값 복사 아닌 상태·시간·상호작용 법칙의 매체 간 이전 |
+| PD-08A (PD-08 직후) | **사용자 2026-11-07 직접 긴급 요청** · PD-08/PD-13 · CONNECT001 · integrations/Max · INTERVIEW 17 · MEDIA[16/17/19/20] · [상세 실행 정본](PD08A_ABLETON_MAX_INTEGRATION_20261107.md) · 공식 Live LOM/M4L/Link | CW-100~110/307/400~408/804 + PD-12/13 의존 | **Ableton 최우선**: Live MIDI·Clip·Arrangement·Parameter 양방향, 실제 Audio(VST3 별도), Link/Latency + Max 독립패치 왕복. A0~A7 실앱 인수. 기존 PD-00~15/101 CW 번호 보존 |
 | PD-09 | BRANCH·INTR[2/3/8/16/17/20/21]·DL[056/062/063]·DOM[004/006/008/009]·SIX | CW-600~604/802~804 | 분기·동기 비교·부분 채택/충돌·급진 실험/원본 |
 | PD-10 | SKILL·INTR[3/5/19/21]·DL[039~046/057~061]·DOM[002/007]·UI·VIS[Ref10~12/18/19] | CW-605/606/805/905 | 사용자 제스처/AI 새 도구·UI 생성·Skill Studio·삭제/복원 |
 | PD-11 | VIS[PNG 22장 전부]·UI[Issue #33/#38/#45]·DL[031~046/054/055]·INTR[3~7/13~16/18/21/22]·GATE·PHIL | CW-900~906 및 관련 화면 CW | 기존 배치 유지·전체 외관 교체·작품/AI/뜯기/재조립 실사용 |
