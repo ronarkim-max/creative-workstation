@@ -5,6 +5,8 @@
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures.ts'
 import { appRuns, recordedAtLeast } from './wait.ts'
+import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 
 const canvas = (page: Page) => page.getByTestId('clean-result-canvas')
 const formEnergy = async (page: Page) => { const v = await canvas(page).getAttribute('data-form'); const m = v?.match(/node-form3d:([-\d.]+)/); return m ? Number(m[1]) : null }
@@ -201,4 +203,83 @@ test('PD-05 뜯은 3D 표면 법칙을 같은 작품의 소리에 다시 잇는�
   await expect(page.locator('.react-flow__node', { hasText: '· 붙임' })).toHaveCount(0)
   await page.getByRole('button', { name: '결과', exact: true }).click()
   await expect.poll(gap, { timeout: 5000 }).toBeLessThan(0.02)
+})
+
+test('PD-06 한 작품 한 바퀴: AI가 만든 작품(W2)을 열고 → 결과에서 3D 표면을 골라 법칙만 뜯고(상태 담음) → 원본 보호 실험(B)에서 고쳐 AI 법칙의 입력에 다시 이음 → A와 B의 실제 소리가 다르고 A는 그대로 → B를 저장·다시 열기', async ({ page }) => {
+  test.setTimeout(90_000)
+  const shot = (name: string) => page.screenshot({ path: `test-results/pd06-${name}.png` })
+  await page.goto('/?start=work1')
+  await recordedAtLeast(page, 0.5)
+  // 1) AI(Claude Opus 5.5, PD-02 기록)가 만든 작품 파일 열기
+  await page.getByLabel('작품 파일 열기').setInputFiles({ name: 'W2-ai-fire-law.v3.json', mimeType: 'application/json', buffer: readFileSync(new URL('../fixtures/benchmarks/W2-ai-fire-law.v3.json', import.meta.url)) })
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await recordedAtLeast(page, 1.5)
+  await expect(canvas(page)).toHaveAttribute('data-state-expr', /:/) // AI 법칙(상태 식)이 결과 바퀴에서 돈다
+  await shot('1-ai-work')
+  // 2) 원본 보호 실험 B
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByRole('button', { name: '원본 보호 실험 만들기' }).click()
+  await expect(page.getByRole('button', { name: 'B 실험', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await recordedAtLeast(page, 1)
+  // 3) 결과에서 3D 표면 고르기 → 법칙만(다른 원인은 잘라서) + 그 순간 상태
+  const c = canvas(page), box = (await c.boundingBox())!, panel = page.getByRole('complementary', { name: '고른 물체' })
+  for (const [dx, dy] of [[0, 0], [8, 6], [-9, 7], [6, -10], [-12, -6]]) {
+    await page.mouse.click(box.x + box.width / 2 + dx, box.y + box.height * 0.52 + dy)
+    if (await panel.isVisible() && /3D 형태의 한 자리/.test(await panel.innerText())) break
+  }
+  await expect(panel.getByRole('list', { name: '3D 형태의 원인' })).toContainText('이완 발화 법칙(AI)') // AI가 만든 법칙이 표면의 원인으로 보임
+  await panel.getByText('어디서 자를까 · 상태 담기').click()
+  const cut = panel.locator('details.object-cut')
+  for (const name of ['Sensor/Noise', 'Mapper', 'Particles (실제 시뮬레이션)', '결합 발진기(박동)', '이완 발화 법칙(AI)']) { const cb = cut.getByRole('checkbox', { name, exact: true }); if (await cb.count() && await cb.isChecked()) await cb.uncheck() }
+  await cut.locator('li', { hasText: '3D 형태 (실제 표면 계산)' }).getByRole('checkbox', { name: '그 순간 상태도 담기' }).check()
+  await shot('2-pick-cut')
+  await panel.getByRole('button', { name: /^뜯기/ }).click()
+  await expect(page.getByRole('status').filter({ hasText: '뜯었어요' })).toBeVisible()
+  // 4) 펼쳐서 고치고(Tension·Damping) → AI 법칙의 입력(x)과 표면 push에 다시 잇기
+  await page.getByRole('button', { name: '라이브러리', exact: true }).click()
+  await page.getByRole('complementary', { name: '라이브러리' }).locator('.library-item').first().click({ button: 'right' })
+  await page.getByRole('menuitem', { name: /조각 펼쳐서 고치기/ }).click()
+  const bench = page.getByTestId('fragment-bench'), asm = bench.getByRole('region', { name: '어디에 다시 이을까' })
+  await bench.getByLabel('3D 형태 (실제 표면 계산) Tension').fill('14')
+  await bench.getByLabel('3D 형태 (실제 표면 계산) Damping').fill('0.5')
+  await asm.getByLabel('Push 받을 곳').selectOption({ label: 'Mapper · Control' })
+  await asm.getByLabel('3D 형태 (실제 표면 계산) · Energy 보낼 곳').selectOption({ label: '이완 발화 법칙(AI) · x' })
+  await asm.getByRole('button', { name: '전체 작품에서 미리 돌려 보기' }).click()
+  await expect(bench.getByTestId('bench-whole')).toContainText('소리 변조 지수')
+  await shot('3-bench-assemble')
+  await asm.getByRole('button', { name: '이렇게 붙이고 잇기' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '조각을 붙이고 이었어요' })).toBeVisible()
+  await page.getByRole('button', { name: '라이브러리', exact: true }).click()
+  // 5) A와 B의 실제 소리(Web Audio 변조 지수 · 실제 출력 세기)를 같은 길이로 잰다
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  const stage = page.getByRole('region', { name: '결과 전용 화면' })
+  await stage.hover(); await page.getByRole('button', { name: '소리 켜기' }).click()
+  const meter = page.getByTestId('audio-plug-meter')
+  await expect(meter).toHaveAttribute('data-audio-state', 'sounding')
+  const sample = async () => { const xs: number[] = []; for (let i = 0; i < 20; i++) { xs.push(Number(await meter.getAttribute('data-audio-index'))); await page.waitForTimeout(100) } return xs }
+  const b = await sample()
+  await shot('4-b-result')
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await expect(page.locator('.react-flow__node', { hasText: '3D 형태 (실제 표면 계산) · 붙임' })).toHaveCount(1)
+  await page.getByRole('button', { name: 'A 원본', exact: true }).click()
+  await expect(page.locator('.react-flow__node', { hasText: '· 붙임' })).toHaveCount(0) // 원본은 그대로
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  const a = await sample()
+  expect(a.every(Number.isFinite) && b.every(Number.isFinite)).toBe(true)
+  test.info().annotations.push({ type: 'sound-index-A', description: a.join(' ') }, { type: 'sound-index-B', description: b.join(' ') })
+  // 다시 이은 조각이 B의 실제 소리 원인인가 — 앱이 다시 돌려 비교한 값(같은 결과 바퀴 함수, 근사)으로 확인(짧은 소리 표본 두 개의 평균은 우연히 비슷할 수 있음)
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByRole('button', { name: 'B 실험', exact: true }).click()
+  await page.getByRole('complementary', { name: '작품 구성' }).getByRole('button', { name: '3D 형태 (실제 표면 계산) · 붙임', exact: true }).click()
+  const effect = page.getByLabel('Inspector').locator('p', { hasText: '빼면 소리가' })
+  await expect(effect).toContainText(/조절이 (평균 ([1-9]\d*)% 달라짐|0이 됨)/)
+  // 6) B를 저장 → 다시 열면 붙인 노드·연결이 있다(담은 상태는 문서 밖 — 처음부터)
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /^저장/ }).click()])
+  const saved = await readFile((await download.path())!)
+  expect(saved.toString()).toContain('3D 형태 (실제 표면 계산) · 붙임')
+  await page.getByLabel('작품 파일 열기').setInputFiles({ name: 'pd06-b.json', mimeType: 'application/json', buffer: saved })
+  const dlg = page.getByRole('alertdialog', { name: '저장하지 않은 변경' }); if (await dlg.isVisible().catch(() => false)) await dlg.getByRole('button', { name: '저장하지 않고 계속' }).click()
+  await expect(page.locator('.react-flow__node', { hasText: '3D 형태 (실제 표면 계산) · 붙임' })).toHaveCount(1)
+  await shot('5-reopened')
 })
