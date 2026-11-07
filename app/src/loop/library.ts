@@ -7,6 +7,11 @@
 import { measureTraits, recordFrames, type CaptureRecord, type MotionTraits } from './capture.ts'
 import { cleanExternal, type ExternalItem } from './external-fragment.ts'
 
+import type { Closure } from './closure.ts'
+import type { SimSelection, StateEvent } from './sim-live.ts'
+import type { Skill } from './skill.ts'
+import { MAX_CONTROLS, type GestureControl } from './gesture-control.ts'
+
 export const LIBRARY_KEY = 'cw.library.v1'
 export const MAX_ITEMS = 200
 export const MAX_NAME = 120
@@ -45,18 +50,58 @@ export interface ObjectPart {
   includedIds: string[]
   /** 규칙 + 함께 넣은 것만 담은 그래프 부분({nodes, edges} JSON) */
   ruleJson: string
+  /** P5 CW-505: 이 조각을 다른 곳에서 돌리려면 필요한 것(잘린 입력·상태·장치·보증·출처). 예전 항목에는 없음 */
+  closure?: Closure
+  /** P5 CW-500/502: 실제 입자 시뮬레이션에서 고른 입자 + 그 구간에 한 상태 조작(문서 밖). 예전 항목에는 없음 */
+  sim?: { picks: SimSelection[]; stateEvents: StateEvent[] }
 }
 
+/** 모양만 확인하고 그대로(값 의미는 closureOf가 만든 것) — 틀리면 그 칸만 버림(항목은 살림) */
+function cleanClosure(v: unknown): Closure | undefined {
+  if (typeof v !== 'object' || v === null) return undefined
+  const c = v as Record<string, unknown>, arr = (x: unknown) => Array.isArray(x)
+  if (!isStrArr(c.nodes) || !arr(c.sockets) || !arr(c.outlets) || !arr(c.state) || !arr(c.bindings) || typeof c.replay !== 'object' || typeof c.lineage !== 'object' || !['runnable', 'needs-inputs', 'needs-binding'].includes(c.runnable as string)) return undefined
+  return JSON.parse(JSON.stringify(c)) as Closure
+}
+function cleanSim(v: unknown): ObjectPart['sim'] | undefined {
+  if (typeof v !== 'object' || v === null) return undefined
+  const o = v as Record<string, unknown>
+  const picks = Array.isArray(o.picks) ? o.picks.filter((x): x is SimSelection => typeof x === 'object' && x !== null && typeof (x as SimSelection).nodeId === 'string' && typeof (x as SimSelection).key === 'string' && Array.isArray((x as SimSelection).indices) && (x as SimSelection).indices.every((i) => Number.isInteger(i) && i >= 0)) : []
+  const ev = Array.isArray(o.stateEvents) ? o.stateEvents.filter((x): x is StateEvent => typeof x === 'object' && x !== null && Number.isFinite((x as StateEvent).t) && typeof (x as StateEvent).nodeId === 'string' && ((x as StateEvent).op === 'reverse' || (x as StateEvent).op === 'turn') && Array.isArray((x as StateEvent).indices)) : []
+  return picks.length || ev.length ? { picks, stateEvents: ev.slice(0, 500) } : undefined
+}
+function cleanControls(v: unknown): { controls?: GestureControl[] } {
+  if (!Array.isArray(v)) return {}
+  const ok = (k: unknown) => k === null || (typeof k === 'string' && k.length <= 128)
+  const out = v.filter((c): c is GestureControl => typeof c === 'object' && c !== null && typeof (c as GestureControl).id === 'string' && typeof (c as GestureControl).name === 'string' && typeof (c as GestureControl).nodeId === 'string' && typeof (c as GestureControl).nodeKind === 'string' && ok((c as GestureControl).x) && ok((c as GestureControl).y) && Number.isFinite((c as GestureControl).gain)).slice(0, MAX_CONTROLS)
+  return out.length ? { controls: out } : {}
+}
+export const MAX_SKILLS = 50
+/** 모양만 확인(실행 전 늘 dry-run이 다시 검사). 등록 상태는 시험 기록이 있어야만 유지 — 손으로 고친 파일이 시험 없이 'registered'가 되지 않게 */
+function cleanSkills(v: unknown): { skills?: Skill[] } {
+  if (!Array.isArray(v)) return {}
+  const out = v.filter((x): x is Skill => typeof x === 'object' && x !== null && typeof (x as Skill).id === 'string' && typeof (x as Skill).name === 'string'
+    && ((x as Skill).mode === 'macro' || (x as Skill).mode === 'tool') && ((x as Skill).origin === 'user' || (x as Skill).origin === 'ai')
+    && Array.isArray((x as Skill).ops) && Array.isArray((x as Skill).roles) && Array.isArray((x as Skill).fresh) && typeof (x as Skill).revision === 'string'
+    && typeof (x as Skill).fixture === 'object' && (x as Skill).fixture !== null)
+    .slice(0, MAX_SKILLS).map((x) => ({ ...x, state: x.state === 'registered' && x.test?.ok ? 'registered' as const : x.state === 'tested' && x.test?.ok ? 'tested' as const : 'draft' as const }))
+  return out.length ? { skills: out } : {}
+}
 const isStrArr = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string')
 function cleanObject(v: unknown): ObjectPart | undefined {
   if (typeof v !== 'object' || v === null) return undefined
   const o = v as Record<string, unknown>
   const ints = (a: unknown) => Array.isArray(a) && a.every((x) => Number.isInteger(x) && (x as number) >= 0)
   if (!ints(o.particles) || !isStrArr(o.shapes) || !isNumArr(o.path) || !isStrArr(o.ruleNodeIds) || !isStrArr(o.includedIds) || typeof o.ruleJson !== 'string') return undefined
-  return { particles: o.particles as number[], shapes: o.shapes, path: o.path, ruleNodeIds: o.ruleNodeIds, includedIds: o.includedIds, ruleJson: o.ruleJson }
+  const closure = cleanClosure(o.closure), sim = cleanSim(o.sim)
+  return { particles: o.particles as number[], shapes: o.shapes, path: o.path, ruleNodeIds: o.ruleNodeIds, includedIds: o.includedIds, ruleJson: o.ruleJson, ...(closure ? { closure } : {}), ...(sim ? { sim } : {}) }
 }
 
 export interface LibraryState {
+  /** CW-605/606: 시연에서 만든 도구(재사용 절차형 스킬). 예전 기록에는 없음 */
+  skills?: Skill[]
+  /** CW-805: 끌기 조작기(결과 화면 손짓 → 노드 값). 예전 기록에는 없음 */
+  controls?: GestureControl[]
   version: 1
   items: LibraryItem[]
   /** 외부 프로그램 조각(LIB-EXT, 2026-11-04). 옛 저장본에는 없다 → 빈 목록. 같은 서랍에 함께 보인다. */
@@ -110,6 +155,8 @@ export function readLibrary(storage: Pick<Storage, 'getItem'> | null): LibrarySt
       version: 1,
       items: Array.isArray(items) ? items.map(cleanItem).filter((x): x is LibraryItem => x !== null).slice(0, MAX_ITEMS) : [],
       externals: Array.isArray(externals) ? externals.map(cleanExternal).filter((x): x is ExternalItem => x !== null).slice(0, MAX_ITEMS) : [],
+      ...cleanSkills((parsed as { skills?: unknown }).skills),
+      ...cleanControls((parsed as { controls?: unknown }).controls),
     }
   } catch {
     return emptyLibrary()

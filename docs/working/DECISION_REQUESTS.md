@@ -130,20 +130,20 @@
   - (권장) **가끔 남기기** — 자라난 그물 중 약 5분의 1에 고리 하나. 그 연결만 계산하지 않고 이유·'Delay 넣어 풀기'가 보임.
   - 지금처럼 — 늘 다 도는 구조만.
 
-### WIN-BUILD-Q (2026-11-05, Claude 작성) — **승인 대기**
+### WIN-BUILD-Q (2026-11-05, Claude 작성) — **USER_APPROVED 2026-11-07 09:14** (원문: "그럼 그렇게 하자. 원래 같으면 내가 직접 해야 했던 일들도 다 네가 알아서 할 수 있게 만들자." — 직전 Claude 권장: GitHub Windows 러너로 묶기·켜 보기·화면 시험 자동, PR마다). 만든 것: `.github/workflows/windows.yml`, `app/e2e-electron/smoke.spec.ts`. 아래 원래 권장(손으로만)보다 넓게 PR마다로 정함 — 사용자가 고른 내 권장 문구가 "커밋할 때마다 자동"이었음
 - 배경: 사용자 지시 "Windows 릴리즈 자동 배포는 보류하되 자동 빌드와 테스트용 아티팩트 생성은 비용 대비 효과를 검토". 검토 전문: `DEV_CHECKS.md` §8.
 - 질문: GitHub에서 Windows 묶음을 만들고 Windows에서 켜 보는 작업을 둘까?
   - (권장) **손으로 시작하는 작업만**(필요할 때 한 번 누름): 묶기 + Windows에서 켜 보기 + 데스크톱·스크립트 시험 + 묶음 3일 보관. 한 번에 약 $0.1(무료 월 $12 안), 저장 159MB. 릴리스 아님.
   - 지금처럼 Claude가 손으로 묶어 파일로 보냄(Windows 확인은 사용자만).
 - 되돌리기 쉬움(작업 파일 하나). 자동(PR마다)은 무료 몫을 빨리 써서 권하지 않음.
 
-### LIB-STORE-Q (2026-11-07, Claude 작성, CW-204) — **답 대기**
+### LIB-STORE-Q (2026-11-07, Claude 작성, CW-204) — **USER_APPROVED 2026-11-07** (원문 "전부 허용할게" — 권장안 예). 구현: `desktop/library-store.cjs`·`app/src/app/library-backend.ts` (문서/Creative-Workstation/Library, 브라우저 IndexedDB, 옛 키 복사만)
 - 배경: 이 컴퓨터 저장소 한도 약 520만 글자(Chromium 실측)를 라이브러리·자동 저장·버전이 함께 씀. 그림 달린 외부 조각은 60~80개쯤에서 찬다. 상세 `LIBRARY_STORE_CW204.md`.
 - 질문: 라이브러리를 이 컴퓨터의 **파일**(사용자 폴더, 직접 백업 가능)로 옮길까?
   - (권장) 예 — 데스크톱은 파일, 브라우저 개발 화면은 IndexedDB, 같은 내용은 한 번만. 옛 기록은 복사만(지우지 않음).
   - 아니오 — 지금처럼 + 쓴 양만 보이기.
 
-### PORT-TOKEN-Q (2026-11-07, Claude 작성, CW-207) — **답 대기**
+### PORT-TOKEN-Q (2026-11-07, Claude 작성, CW-207) — **USER_APPROVED 2026-11-07** (원문 "전부 허용할게" — 권장안 예). 구현: `desktop/link-token.cjs`·`connections.cjs` 인사(CWH1)·TD/Blender `_cw_hello`. **옛 TD 시작 파일·Blender 자동 시작은 다시 설치해야 붙음**(앱이 "옛 스크립트"라고 알림)
 - 배경: TD·Blender가 붙는 포트(127.0.0.1)에 인증이 없어, 이 컴퓨터의 다른 프로그램이 붙으면 원래 연결을 끊고 자리를 차지함. 상세 `TRUST_BOUNDARY_CW207.md`.
 - 질문: 켤 때마다 비밀 값을 만들어 TD·Blender 시작 스크립트가 처음 붙을 때 보내게 할까?
   - (권장) 예, Windows 실제 확인 묶음과 함께(시작 파일 다시 설치가 한 번으로).

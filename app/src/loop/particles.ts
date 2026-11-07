@@ -1,0 +1,158 @@
+/**
+ * CW-305 실제 입자 시뮬레이션 첫 조각 (마스터 플랜 P3, CORE 아키텍처 "우선 1: 실제 한 바퀴").
+ *
+ * MOCK 그림(view.ts deriveMock)은 고정 노드 이름을 읽어 정해진 궤도를 그렸다. 이것은 **진짜 상태를 가진 시뮬레이션**이다:
+ * 입자마다 위치·방향이 있고, 매 단계 이웃과 방향을 맞추려는 결합(coupling)과 흩뜨리는 잡음(noise)이 겨룬다.
+ * 기법: 국소 정렬 모형(Vicsek et al., "Novel type of phase transition in a system of self-driven particles", PRL 75, 1995)을
+ * 차용·변형 — 이웃 평균 방향으로 coupling만큼 돌고, noise만큼 흔들리며, 바깥 힘(force, 그래프로 들어오는 바람 등)이 빠르기를 바꾼다.
+ * 고른 이유: 결합↔잡음이 겨루면 "모였다 흩어짐" 같은 질서 변화가 생기고, 그 질서를 **측정 가능한 한 숫자**(정렬도 = 평균 방향 벡터의 길이)로
+ * 꺼낼 수 있어 다른 매체(소리)로 실제 상태를 잇기 좋다. 다른 규칙으로 바꾸고 싶으면 이 노드 대신 새 노드(코드 노드, P7)를 쓴다 — 고정 메뉴가 아님.
+ *
+ * 정직: CPU 계산 + Canvas 2D 그리기(GPU 아님). 결정적(같은 seed·같은 입력열이면 같은 상태). 그래프의 force 입력을 실제로 읽는다.
+ */
+import type { GraphNode, NodeId, Project } from '../model/types.ts'
+import { seededRandom } from './signal.ts'
+import { createSeedProject } from '../model/seed.ts'
+
+export const SIM_NODE_TEMPLATE_ID = 'node-particles-sim'
+
+/** 실제 시뮬레이션 노드인가: 그림 종류 + coupling 값 + coherence 출력(모양으로 판단 — 이름 고정 아님). */
+export const isSimNode = (n: GraphNode | undefined): boolean =>
+  !!n && n.kind === 'visual' && !n.mock && n.params.some((p) => p.id === 'coupling') && n.ports.some((p) => p.id === 'coherence' && p.direction === 'out')
+
+export function simNode(id: string = SIM_NODE_TEMPLATE_ID): GraphNode {
+  const p = (pid: string, label: string, base: number, min: number, max: number) => ({ id: pid, label, base, min, max })
+  return {
+    id, kind: 'visual', label: 'Particles (실제 시뮬레이션)', mock: false,
+    effects: ['stateful', 'reads-time'],
+    state: [{ id: 'particles', label: '입자 위치·방향', shape: 'buffer', version: 1 }],
+    ports: [
+      { id: 'force', label: 'Force', direction: 'in', domain: 'control', accepts: 'multi', combine: 'control-sum' },
+      { id: 'out', label: 'Image', direction: 'out', domain: 'image' },
+      { id: 'coherence', label: 'Coherence', direction: 'out', domain: 'control', unit: 'ratio', tags: ['입자 정렬도'] },
+    ],
+    // 기본 결합 0.1·잡음 0.5 = 질서가 생겼다 무너지기를 되풀이하는 경계 근처(실측: 정렬도 0.24~0.44를 오감). 결합을 올리면 모이고, 잡음을 올리면 흩어짐.
+    // CW-801 관계 규칙(이웃끼리 어떻게 영향을 주나): Attract(+모임/−흩어짐) · Lag(이웃의 몇 단계 전 방향에 반응 — 관계의 시간 지연) · Radius(이웃 거리, 칸)
+    params: [p('count', 'Count', 300, 10, 2000), p('speed', 'Speed', 1, 0, 5), p('coupling', 'Coupling', 0.1, 0, 1), p('noise', 'Noise', 0.5, 0, 1), p('seed', 'Seed', 11, 0, 999), p('attract', 'Attract', 0, -1, 1), p('lag', 'Lag', 0, 0, 8), p('radius', 'Radius', 1, 1, 3)],
+    feedthrough: [], // 상태를 거친다 — 같은 순간 즉시 통과 없음(되먹임 고리를 만들어도 숨은 0-지연이 아님)
+  }
+}
+
+export interface SimSettings { count: number; speed: number; coupling: number; noise: number; seed: number; attract: number; lag: number; radius: number }
+const param = (n: GraphNode, id: string, fallback: number) => { const v = n.params.find((x) => x.id === id)?.base; return typeof v === 'number' && Number.isFinite(v) ? v : fallback }
+export const simSettings = (n: GraphNode): SimSettings => ({
+  count: Math.round(Math.min(2000, Math.max(10, param(n, 'count', 300)))), speed: Math.min(5, Math.max(0, param(n, 'speed', 1))),
+  coupling: Math.min(1, Math.max(0, param(n, 'coupling', 0.5))), noise: Math.min(1, Math.max(0, param(n, 'noise', 0.3))), seed: Math.round(param(n, 'seed', 11)),
+  attract: Math.min(1, Math.max(-1, param(n, 'attract', 0))), lag: Math.round(Math.min(8, Math.max(0, param(n, 'lag', 0)))), radius: Math.round(Math.min(3, Math.max(1, param(n, 'radius', 1)))),
+})
+
+const GRID = 12 // 이웃 찾기 칸(한 변). 반경 = 1/GRID
+const TAU = Math.PI * 2
+
+export class ParticleSim {
+  readonly count: number
+  readonly seed: number
+  readonly x: Float32Array
+  readonly y: Float32Array
+  readonly a: Float32Array
+  private readonly rand: () => number
+  /** 지금까지 지난 시뮬레이션 시간(초) */
+  t = 0
+  /** 마지막 단계의 입자 빠르기(화면 너비/초). 이 모형에선 모든 입자가 같다 */
+  lastSpeed = 0
+
+  constructor(count: number, seed: number) {
+    this.count = count; this.seed = seed
+    this.rand = seededRandom(seed * 7919 + 1)
+    this.x = new Float32Array(count); this.y = new Float32Array(count); this.a = new Float32Array(count)
+    for (let i = 0; i < count; i++) { this.x[i] = this.rand(); this.y[i] = this.rand(); this.a[i] = this.rand() * TAU }
+  }
+
+  /** 한 단계. force = 그래프의 force 입력(바람 등, 0 이상 권장). 비정상 값은 0으로(조용히 퍼지지 않게). */
+  /** CW-801 lag: 이웃의 몇 단계 전 방향에 반응하나(관계의 시간 지연). 지난 방향 고리 */
+  private past: Float32Array[] = []
+  step(dt: number, s: Pick<SimSettings, 'speed' | 'coupling' | 'noise'> & Partial<Pick<SimSettings, 'attract' | 'lag' | 'radius'>>, force: number): void {
+    if (!(dt > 0) || !Number.isFinite(dt)) return
+    const f = Number.isFinite(force) ? Math.max(0, Math.min(4, force)) : 0
+    const n = this.count, { x, y, a } = this
+    // 칸 나누기
+    const buckets: number[][] = Array.from({ length: GRID * GRID }, () => [])
+    for (let i = 0; i < n; i++) buckets[(Math.floor(x[i]! * GRID) % GRID) * GRID + (Math.floor(y[i]! * GRID) % GRID)]!.push(i)
+    const next = new Float32Array(n)
+    // CW-408(실측 병목: 2000개에서 바퀴당 6~8ms): 이웃마다 cos/sin을 다시 계산하던 것을 입자마다 한 번으로. 같은 입력·같은 함수라 결과는 비트까지 같다(시험).
+    // CW-801 관계 규칙: lag(이웃의 lag단계 전 방향에 맞춤) · radius(이웃 칸 반경) · attract(+ 이웃 무게중심 쪽으로, − 멀어짐). 기본(0·0·1)이면 예전 계산 그대로(비트 동일 시험)
+    const lag = Math.max(0, Math.min(8, Math.round(s.lag ?? 0))), R = Math.max(1, Math.min(3, Math.round(s.radius ?? 1))), attract = s.attract ?? 0
+    if (lag > 0) { this.past.push(Float32Array.from(a)); while (this.past.length > lag + 1) this.past.shift() } else if (this.past.length) this.past = []
+    const seen = lag > 0 ? this.past[0]! : a
+    const cs = new Float64Array(n), sn = new Float64Array(n)
+    for (let i = 0; i < n; i++) { cs[i] = Math.cos(seen[i]!); sn[i] = Math.sin(seen[i]!) }
+    for (let i = 0; i < n; i++) {
+      const cx = Math.floor(x[i]! * GRID) % GRID, cy = Math.floor(y[i]! * GRID) % GRID
+      let sx = 0, sy = 0, px = 0, py = 0, m = 0
+      for (let ox = -R; ox <= R; ox++) for (let oy = -R; oy <= R; oy++) {
+        for (const j of buckets[((cx + ox + GRID * 4) % GRID) * GRID + ((cy + oy + GRID * 4) % GRID)]!) {
+          sx += cs[j]!; sy += sn[j]!
+          if (attract !== 0 && j !== i) { let dx = x[j]! - x[i]!, dy = y[j]! - y[i]!; dx -= Math.round(dx); dy -= Math.round(dy); px += dx; py += dy; m++ }
+        }
+      }
+      const mean = Math.atan2(sy, sx)
+      let d = mean - a[i]!; d = Math.atan2(Math.sin(d), Math.cos(d))
+      let turn = s.coupling * d
+      if (attract !== 0 && m > 0) { let dc = Math.atan2(py, px) - a[i]!; dc = Math.atan2(Math.sin(dc), Math.cos(dc)); turn += attract * dc }
+      next[i] = a[i]! + turn + s.noise * (this.rand() - 0.5) * Math.PI
+    }
+    const v = s.speed * (0.15 + 0.6 * f) * 0.12 // 화면 너비/초 — 모든 입자가 같은 빠르기(방향만 다름)
+    this.lastSpeed = v
+    for (let i = 0; i < n; i++) {
+      a[i] = next[i]!
+      x[i] = (((x[i]! + Math.cos(a[i]!) * v * dt) % 1) + 1) % 1
+      y[i] = (((y[i]! + Math.sin(a[i]!) * v * dt) % 1) + 1) % 1
+    }
+    this.t += dt
+  }
+
+  /** 정렬도(order parameter): 입자 방향 단위 벡터 평균의 길이, 0(제각각) ~ 1(모두 같은 방향). 실제 상태에서 계산. */
+  coherence(): number {
+    let sx = 0, sy = 0
+    for (let i = 0; i < this.count; i++) { sx += Math.cos(this.a[i]!); sy += Math.sin(this.a[i]!) }
+    const c = Math.hypot(sx, sy) / Math.max(1, this.count)
+    return Number.isFinite(c) ? c : 0
+  }
+}
+
+/** 시험·비교용: 입자를 w×h 흑백 점으로 찍은 RGBA(화면 그리기와 같은 위치). */
+export function rasterize(sim: ParticleSim, w: number, h: number): Uint8ClampedArray {
+  const px = new Uint8ClampedArray(w * h * 4)
+  for (let i = 0; i < sim.count; i++) {
+    const X = Math.min(w - 1, Math.floor(sim.x[i]! * w)), Y = Math.min(h - 1, Math.floor(sim.y[i]! * h)), k = (Y * w + X) * 4
+    px[k] = 255; px[k + 1] = 255; px[k + 2] = 255; px[k + 3] = 255
+  }
+  return px
+}
+
+/** 결과(Result)의 그림 입력에 바로 이어진 실제 시뮬레이션 노드들(작품 순서). */
+export function resultSimIds(p: Project): NodeId[] {
+  const { nodes, edges, nodeOrder } = p.composition
+  const into = new Set(Object.values(edges).filter((e) => { const t = nodes[e.target.nodeId]; return t?.kind === 'output' && t.ports.some((q) => q.id === e.target.portId && q.domain === 'image') }).map((e) => e.source.nodeId))
+  return nodeOrder.filter((id) => into.has(id) && isSimNode(nodes[id]))
+}
+
+/**
+ * 시험 A(마스터 플랜 CW-306) 예제 작품: 바람(seed 신호) → Mapper → **입자의 force** · 입자의 **정렬도 → FM 변조** · 입자 그림 → Result.
+ * 예제 작품에서 MOCK 입자 노드를 실제 시뮬레이션으로 바꾼 것(소리는 바람을 직접 읽지 않고 **입자 상태를 거쳐** 듣는다).
+ */
+export function simExampleProject(): Project {
+  const p = createSeedProject()
+  const c = p.composition
+  for (const id of ['edge-mapper-particle', 'edge-particle-result', 'edge-mapper-audio']) { delete c.edges[id]; c.edgeOrder.splice(c.edgeOrder.indexOf(id), 1) }
+  delete c.nodes['node-particle-motion']; c.nodeOrder.splice(c.nodeOrder.indexOf('node-particle-motion'), 1)
+  p.layout.nodes[SIM_NODE_TEMPLATE_ID] = p.layout.nodes['node-particle-motion'] ?? { x: 520, y: 260 }
+  delete p.layout.nodes['node-particle-motion']
+  c.nodes[SIM_NODE_TEMPLATE_ID] = simNode(); c.nodeOrder.splice(2, 0, SIM_NODE_TEMPLATE_ID)
+  const e = (id: string, s: string, sp: string, t: string, tp: string) => { c.edges[id] = { id, source: { nodeId: s, portId: sp }, target: { nodeId: t, portId: tp } }; c.edgeOrder.push(id) }
+  e('edge-mapper-sim', 'node-mapper', 'out', SIM_NODE_TEMPLATE_ID, 'force')
+  e('edge-sim-result', SIM_NODE_TEMPLATE_ID, 'out', 'node-result', 'image')
+  e('edge-sim-fm', SIM_NODE_TEMPLATE_ID, 'coherence', 'node-audio-fm', 'mod')
+  p.id = 'example-sim'; p.name = '시험 A · 바람 → 입자(실제) → 소리'
+  return p
+}

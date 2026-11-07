@@ -1,3 +1,4 @@
+import { appNotice } from './app-notice.ts'
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import type { LayerStyle } from '../loop/picture-mix.ts'
 import { PictureMonitor } from '../loop/picture-monitor.ts'
@@ -16,6 +17,21 @@ interface Source {
   listen?: (decoded: (bmp: ImageBitmap, receivedAt: number) => void, failed: () => void, busy: () => boolean) => () => void
   /** 그림 말고 같이 받는 것(TD 구조·단계별 그림). */
   extra?: () => () => void
+}
+
+/** PORT-TOKEN-Q: 비밀 값 없이 붙으려던 연결을 막았을 때 한 번 알린다(같은 이유는 30초에 한 번) */
+const refusedAt = new Map<string, number>()
+export function refusedText(name: string, state: string): string | null {
+  if (!state.startsWith('refused:')) return null
+  const why = state.slice(8)
+  return why === 'old-script' || why === 'no-hello'
+    ? `${name}이(가) 붙으려 했지만 연결 비밀 값을 보내지 않아 받지 않았어요 — ${name} 쪽 시작 스크립트가 옛것이에요. 새 실행본의 integrations로 시작 파일을 다시 설치해 주세요`
+    : `${name} 포트로 비밀 값이 틀린 연결이 와서 받지 않았어요(지금 연결은 그대로) — 다른 프로그램일 수 있어요`
+}
+const noticeRefused = (name: string, state: string) => {
+  const text = refusedText(name, state), now = Date.now()
+  if (!text || now - (refusedAt.get(name + state) ?? 0) < 30_000) return
+  refusedAt.set(name + state, now); appNotice(text)
 }
 
 function sourceFor(key: PictureKey): Source {
@@ -39,7 +55,7 @@ function sourceFor(key: PictureKey): Source {
       const offView = tdViewStore.subscribe(send)
       const offQuality = tdQualityStore.subscribe(sendQuality)
       // TD가 (다시) 연결되면 앱이 원하는 단계·품질을 다시 알려 준다(TD는 마지막 값을 들고 있을 수 있음).
-      const offState = b?.onTdPictureState?.((state) => { if (state === 'connected') { send(); sendQuality() } })
+      const offState = b?.onTdPictureState?.((state) => { if (state === 'connected') { send(); sendQuality() } else noticeRefused('TouchDesigner', state) })
       return () => { offStructure?.(); offThumb?.(); offView(); offQuality(); offState?.() }
     },
   }
@@ -55,7 +71,8 @@ function sourceFor(key: PictureKey): Source {
     }) : undefined,
     extra: () => {
       const off = b?.onBlenderStructure?.((structure) => structureStores.blender.set(structure))
-      return () => { off?.() }
+      const offState = b?.onBlenderPictureState?.((state) => noticeRefused('Blender', state))
+      return () => { off?.(); offState?.() }
     },
   }
 }

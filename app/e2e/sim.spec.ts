@@ -1,0 +1,104 @@
+// CW-305/306 화면 시험: 시험 A 예제(바람 → 실제 입자 시뮬레이션 → 소리)가 실제 결과 화면·실제 Web Audio에서 그래프대로 움직인다.
+import { test, expect } from './fixtures.ts'
+import { appRuns, recordedAtLeast } from './wait.ts'
+
+const simValue = async (page: import('@playwright/test').Page) => {
+  const v = await page.getByTestId('clean-result-canvas').getAttribute('data-sim')
+  return v ? Number(v.split(':')[1]) : null
+}
+
+test('CW-306 바람 → 실제 입자 → 소리: 정렬도가 실제로 변하고, 소리 변조 지수가 그것을 따르며, 입자 → 소리 연결을 끊으면 지수 0', { tag: '@realtime' }, async ({ page }) => {
+  await page.goto('/?start=sim')
+  await recordedAtLeast(page, 1)
+  const stage = page.getByRole('region', { name: '결과 전용 화면' })
+  await expect(stage.getByText('실제 입자 시뮬레이션(CPU)')).toHaveCount(1) // 몰입 모드에서는 숨어 있을 수 있음 — 글이 있는지만
+  const seen = new Set<string>()
+  await expect.poll(async () => { const v = await simValue(page); if (v !== null) seen.add(v.toFixed(2)); return seen.size }, { timeout: 8000 }).toBeGreaterThan(3)
+  await stage.hover(); await page.getByRole('button', { name: '소리 켜기' }).click()
+  const meter = page.getByTestId('audio-plug-meter')
+  await expect(meter).toHaveAttribute('data-audio-state', 'sounding')
+  // CW-400: 소리 장치 시계와 앱 시계를 짝으로 재서 속도 차이(ppm)를 낸다 — 숫자가 나오기만 확인(장치 없는 headless라 값 자체는 의미 없음)
+  await expect.poll(async () => page.getByTestId('clean-result-canvas').getAttribute('data-audio-skew-ppm'), { timeout: 8000 }).toMatch(/^-?\d+$/)
+  // 변조 지수 = FM 기본 지수 × 정렬도(같은 바퀴의 값) — 둘 다 화면이 낸 값
+  await expect.poll(async () => {
+    const c = await simValue(page), idx = Number(await meter.getAttribute('data-audio-index'))
+    return c !== null && Math.abs(idx - 2.5 * c) < 0.02
+  }, { timeout: 5000 }).toBe(true)
+  // 구조: 입자 → 소리 연결 끊기 → 지수 0(입자 말고는 소리를 조절하는 것이 없음)
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await expect(page.locator('.react-flow__node', { hasText: 'Particles (실제 시뮬레이션)' }).first()).toContainText('실제 입자 시뮬레이션')
+  await page.getByText('연결 편집 · 키보드 대안').click()
+  await page.getByRole('button', { name: 'edge-sim-fm 연결 해제' }).click()
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await appRuns(page, 0.5)
+  await expect.poll(async () => meter.getAttribute('data-audio-index'), { timeout: 5000 }).toBe('0.000')
+  await page.keyboard.press('Control+z')
+  await expect.poll(async () => Number(await meter.getAttribute('data-audio-index')), { timeout: 5000 }).toBeGreaterThan(0)
+})
+
+test('CW-305 입자 시뮬레이션을 결과에서 빼면 실제 입자 그림이 사라지고(MOCK로 바꿔 그리지 않음), 실행 취소로 돌아온다', async ({ page }) => {
+  await page.goto('/?start=sim')
+  await recordedAtLeast(page, 0.5)
+  await expect.poll(() => page.getByTestId('clean-result-canvas').getAttribute('data-sim')).toMatch(/^node-particles-sim:/)
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByText('연결 편집 · 키보드 대안').click()
+  await page.getByRole('button', { name: 'edge-sim-result 연결 해제' }).click()
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await expect.poll(() => page.getByTestId('clean-result-canvas').getAttribute('data-sim')).toBe('')
+  await page.keyboard.press('Control+z')
+  await expect.poll(() => page.getByTestId('clean-result-canvas').getAttribute('data-sim')).toMatch(/^node-particles-sim:/)
+})
+
+test('CW-500/501/505 실제 입자 끌어 고르기 → 만든 노드·잘린 입력 한 줄 → "지금 한 번만"은 작품을 안 바꾸고, 규칙은 구조에서', async ({ page }) => {
+  await page.goto('/?start=sim')
+  await recordedAtLeast(page, 1)
+  const canvas = page.getByTestId('clean-result-canvas'), box = (await canvas.boundingBox())!
+  await page.mouse.move(box.x + box.width * 0.1, box.y + box.height * 0.1)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.6, { steps: 5 })
+  await page.mouse.up()
+  const panel = page.getByRole('complementary', { name: '고른 물체' })
+  await expect(panel).toContainText(/실제 입자 \d+개/)
+  await expect(panel).toContainText('Particles (실제 시뮬레이션)') // 만드는 규칙 = 실제 그래프 위쪽
+  // 뜯는 규칙 = 입자 + 위쪽(Mapper·바람) 전부 → 잘린 입력 없음, 다만 입자 상태는 담지 않음(같은 모습이라고 하지 않음)
+  await expect(page.getByTestId('object-closure')).toHaveAttribute('data-runnable', 'runnable')
+  await expect(page.getByTestId('object-closure')).toContainText('상태(입자 위치·방향)는 담지 않음')
+  await expect(page.getByTestId('object-closure')).toHaveAttribute('data-replay', 'needs-state')
+  await panel.getByRole('button', { name: '지금 한 번만 · 방향 뒤집기' }).click()
+  await expect(panel.getByRole('status')).toContainText(/입자 \d+개의 지금 방향을 뒤집었어요 · 상태 기록 1번째\(작품은 그대로\)/)
+  await panel.getByRole('button', { name: /앞으로의 규칙 · Particles/ }).click()
+  await expect(page.locator('.react-flow__node.selected', { hasText: 'Particles (실제 시뮬레이션)' })).toHaveCount(1) // 규칙은 구조에서 그 노드를 골라 고침
+})
+
+test('CW-802 법칙이 다른 후보: 값만 1 + 법칙 3이 버전으로 생기고 원래 작품은 그대로', async ({ page }) => {
+  await page.goto('/?start=sim')
+  await recordedAtLeast(page, 0.5)
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByRole('button', { name: '법칙이 다른 후보 만들기' }).click()
+  await expect(page.locator('.loop-toast')).toContainText('후보 4개를 버전으로 만들었어요(원래 작품 그대로)')
+  await expect(page.getByRole('button', { name: 'B 실험' })).toBeEnabled()
+})
+
+test('CW-805 끌기 조작기: 실제 입자 고름 → "끌어서 조절하기 만들기" → 결과를 끌면 Coupling·Noise가 바뀜 → 실행 취소 한 칸 → 끄면 다시 고르기', async ({ page }) => {
+  await page.goto('/?start=sim')
+  await recordedAtLeast(page, 1)
+  const canvas = page.getByTestId('clean-result-canvas'), box = (await canvas.boundingBox())!
+  await page.mouse.move(box.x + box.width * 0.1, box.y + box.height * 0.1); await page.mouse.down(); await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.6, { steps: 5 }); await page.mouse.up()
+  await page.getByRole('button', { name: '끌어서 조절하기 만들기' }).first().click()
+  const bar = page.getByRole('complementary', { name: '끌기 조작기' })
+  await expect(bar).toContainText('Particles (실제 시뮬레이션)')
+  await expect(canvas).toHaveAttribute('data-control-drag', 'on')
+  // 오른쪽으로 화면의 30%, 위로 20% 끌기 → Coupling 0.1 + 0.3 = 0.4, Noise 0.5 + 0.2 = 0.7
+  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.6); await page.mouse.down()
+  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.4, { steps: 6 }); await page.mouse.up()
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByRole('button', { name: 'Particles (실제 시뮬레이션)', exact: true }).first().click()
+  await page.getByLabel('Inspector').getByText('상세 매개변수', { exact: true }).click()
+  await expect(page.getByRole('spinbutton', { name: 'Coupling 값' })).toHaveValue('0.4')
+  await expect(page.getByRole('spinbutton', { name: 'Noise 값' })).toHaveValue('0.7')
+  await page.getByRole('button', { name: '실행 취소', exact: true }).click()
+  await expect(page.getByRole('spinbutton', { name: 'Coupling 값' })).toHaveValue('0.1')
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await bar.getByRole('button', { name: '끄기(고르기로)' }).click()
+  await expect(canvas).not.toHaveAttribute('data-control-drag', 'on')
+})

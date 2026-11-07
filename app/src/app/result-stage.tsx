@@ -1,15 +1,18 @@
 import { causeProbe } from './cause-probe.ts'
-import React, { useEffect, useMemo, useRef, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
+import React, { useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import type { Project } from '../model/types.ts'
 import { deriveMock } from './view.ts'
 import { windAt, windShape } from '../loop/signal.ts'
 import type { TraceRecorder } from '../loop/trace.ts'
 import { isShape, listPlugs, plugFactor } from '../loop/fragment.ts'
 import { fmVoices } from '../loop/fm.ts'
+import { resultSimIds } from '../loop/particles.ts'
+import { SimLive, pickSimParticle, simParticlesInRect } from '../loop/sim-live.ts'
 import { FrameTimes, SLOW_MS } from '../loop/frame-times.ts'
 import type { FmVoice } from './audio-engine.ts'
 import { drawCube } from './cube.ts'
-import { emptySelection, particlePos, particlesInRect, pickParticle, pickShape, shapeLayout, type ObjectSelection } from '../loop/object.ts'
+import { ClockMap } from '../loop/time.ts'
+import { emptySelection, simCount, particlePos, particlesInRect, pickParticle, pickShape, shapeLayout, type ObjectSelection } from '../loop/object.ts'
 
 /** Sensor/Noise 노드의 seed·rate (없으면 기본값). MOCK 바람 신호의 입력이다. */
 function sensorParams(project: Project): { seed: number; rate: number } {
@@ -24,8 +27,12 @@ function sensorParams(project: Project): { seed: number; rate: number } {
  * 보이는 동안 최근 기록을 recorder에 남겨, 이미 지나간 순간도 잡을 수 있게 한다.
  * 실제 소스 미디어 재생이나 최종 실행 엔진이 아니다.
  */
-export function ResultStage({ project, active, revision = 0, startTime = 0, label = '결과 전용 화면', recorder, blank = false, external = false, selection, onPick, onShapeFactor, onSignals, voice, onContextMenu, onDragOver, onDrop, onDragLeave, children }: {
+export function ResultStage({ project, active, revision = 0, startTime = 0, label = '결과 전용 화면', recorder, blank = false, external = false, selection, onPick, onShapeFactor, onSignals, voice, simLive, controlDrag, onContextMenu, onDragOver, onDrop, onDragLeave, children }: {
   project: Project
+  /** P5: 실제 입자 장부(앱이 고른 물체 패널과 같이 씀). 없으면 이 화면 것 */
+  simLive?: SimLive
+  /** CW-805 끌기 조작기: 있으면 끌기가 값 바꾸기(dx·dy = 화면 비율, 오른쪽·위 +) */
+  controlDrag?: { begin(): void; move(dx: number, dy: number): void; end(): void }
   /** 아직 아무것도 시작하지 않음: 아무것도 그리거나 기록하지 않는다. */
   blank?: boolean
   /** 외부 프로그램(TouchDesigner)의 실제 화면이 보이는 중(VISUAL-01): MOCK 그림을 숨기고 MOCK 위 고르기를 막는다. */
@@ -54,11 +61,15 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
   children?: ReactNode
 }) {
   const canvas = useRef<HTMLCanvasElement>(null), clock = useRef(startTime), phase = useRef(0), spins = useRef(new Map<string, number>())
+  // CW-305: 결과 그림 입력에 이어진 실제 입자 시뮬레이션(노드마다 하나, 개수·seed가 바뀌면 새로) — 상태는 이 화면이 돌리는 동안 산다
+  // P5: 장부는 앱이 넘겨주면 그것(고른 물체 패널이 상태 조작을 거는 같은 장부), 아니면 이 화면 것
+  const [ownSims] = useState(() => new SimLive())
+  const simBook = simLive ?? ownSims
   const mock = useMemo(() => deriveMock(project), [project])
   const sensor = useMemo(() => sensorParams(project), [project])
   const sel = selection ?? emptySelection()
-  const live = useRef({ mock, sensor, shape: windShape(sensor.seed), revision, recorder, project, blank, sel, onShapeFactor, onSignals, voice, active })
-  useEffect(() => { live.current = { mock, sensor, shape: windShape(sensor.seed), revision, recorder, project, blank, sel, onShapeFactor, onSignals, voice, active } }, [mock, sensor, revision, recorder, project, blank, sel, onShapeFactor, onSignals, voice, active])
+  const live = useRef({ mock, sensor, shape: windShape(sensor.seed), revision, recorder, project, blank, sel, onShapeFactor, onSignals, voice, active, simBook })
+  useEffect(() => { live.current = { mock, sensor, shape: windShape(sensor.seed), revision, recorder, project, blank, sel, onShapeFactor, onSignals, voice, active, simBook } }, [mock, sensor, revision, recorder, project, blank, sel, onShapeFactor, onSignals, voice, active, simBook])
   const drag = useRef<{ x0: number; y0: number; x1: number; y1: number; moved: boolean } | null>(null)
   const size = useRef({ width: 1, height: 1 })
   const redraw = useRef<() => void>(() => undefined)
@@ -73,6 +84,8 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
   }
   const local = (e: { clientX: number; clientY: number }) => { const r = canvas.current!.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] as const }
   const pointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    // CW-805: 끌기 조작기가 켜져 있으면 끄는 손짓 = 값 바꾸기(고르기 대신)
+    if (controlDrag && !blank && !external && e.button === 0) { const [x, y] = local(e); drag.current = { x0: x, y0: y, x1: x, y1: y, moved: false }; e.currentTarget.setPointerCapture?.(e.pointerId); controlDrag.begin(); return }
     if (!onPick || blank || external || e.button !== 0) return
     const [x, y] = local(e); drag.current = { x0: x, y0: y, x1: x, y1: y, moved: false }
     e.currentTarget.setPointerCapture?.(e.pointerId)
@@ -81,26 +94,31 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
     const d = drag.current; if (!d) return
     const [x, y] = local(e); d.x1 = x; d.y1 = y
     if (Math.hypot(x - d.x0, y - d.y0) > 5) d.moved = true
+    if (controlDrag) { const { width, height } = size.current; controlDrag.move((x - d.x0) / width, -(y - d.y0) / height); return }
     redraw.current()
   }
   const pointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const d = drag.current; drag.current = null
+    if (controlDrag) { if (d) controlDrag.end(); return }
     if (!d || !onPick) return
     const { width, height } = size.current, m = live.current.mock, p = phase.current, proj = live.current.project
     const hasParticles = !!proj.composition.nodes['node-particle-motion']
     let next: ObjectSelection
     if (d.moved) {
       const lx = Math.min(d.x0, d.x1), hx = Math.max(d.x0, d.x1), ly = Math.min(d.y0, d.y1), hy = Math.max(d.y0, d.y1)
-      next = { particles: hasParticles ? particlesInRect(m.count, p, d.x0, d.y0, d.x1, d.y1, width, height) : [], shapes: shapeLayout(proj, width, height).filter((s) => s.cx >= lx && s.cx <= hx && s.cy >= ly && s.cy <= hy).map((s) => s.id) }
+      const simSel = simParticlesInRect(simBook, d.x0, d.y0, d.x1, d.y1, width, height)
+      next = { particles: hasParticles ? particlesInRect(m.count, p, d.x0, d.y0, d.x1, d.y1, width, height) : [], shapes: shapeLayout(proj, width, height).filter((s) => s.cx >= lx && s.cx <= hx && s.cy >= ly && s.cy <= hy).map((s) => s.id), ...(simSel.length ? { sim: simSel } : {}) }
     } else {
       const shape = pickShape(proj, d.x0, d.y0, width, height)
       const particle = shape ? null : hasParticles ? pickParticle(m.count, p, d.x0, d.y0, width, height, 10) : null
-      next = { particles: particle === null ? [] : [particle], shapes: shape ? [shape] : [] }
+      const simOne = shape || particle !== null ? null : pickSimParticle(simBook, d.x0, d.y0, width, height, 10)
+      next = { particles: particle === null ? [] : [particle], shapes: shape ? [shape] : [], ...(simOne ? { sim: [simOne] } : {}) }
     }
     onPick(next, e.shiftKey)
     redraw.current()
   }
   const outputs = !!onSignals || !!voice
+  const clocks = useRef(new ClockMap()), frameNo = useRef(0)
   const frames = useRef(new FrameTimes()), frameTick = useRef(0), perfNote = useRef<HTMLDivElement>(null), errorNote = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = canvas.current; if (!el) return
@@ -116,8 +134,15 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
         const [x, y] = particlePos(i, p)
         ctx.fillRect(x * width, y * height, 1.5 + m.amount, 1.5 + m.amount)
       }
+      // 실제 입자 시뮬레이션: 방향이 보이게 짧은 선(정렬되면 같은 쪽을 향함)
+      for (const { sim } of live.current.simBook.entries.values()) {
+        ctx.strokeStyle = 'rgba(255,178,92,.85)'; ctx.lineWidth = 1.4; ctx.beginPath()
+        for (let i = 0; i < sim.count; i++) { const x = sim.x[i]! * width, y = sim.y[i]! * height; ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(sim.a[i]!) * 5, y + Math.sin(sim.a[i]!) * 5) }
+        ctx.stroke()
+      }
       drawShapes(ctx, live.current.project, spins.current, width, height)
       drawSelection(ctx, live.current.project, live.current.sel, p, width, height)
+      for (const x of live.current.sel.sim ?? []) { const e = live.current.simBook.entries.get(x.nodeId); if (!e || e.key !== x.key) continue; ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 1.5; for (const i of x.indices.slice(0, 400)) { ctx.beginPath(); ctx.arc(e.sim.x[i]! * width, e.sim.y[i]! * height, 5, 0, Math.PI * 2); ctx.stroke() } }
       const d = drag.current
       if (d?.moved) { ctx.setLineDash([4, 3]); ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1; ctx.strokeRect(Math.min(d.x0, d.x1), Math.min(d.y0, d.y1), Math.abs(d.x1 - d.x0), Math.abs(d.y1 - d.y0)); ctx.setLineDash([]) }
     }
@@ -128,6 +153,10 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
       if (last && !live.current.blank) {
         const dt = Math.min(.1, (now - last) / 1000), { mock: m, sensor: s, shape, revision: rev, recorder: rec } = live.current
         clock.current += dt
+        // CW-400: 같은 순간의 시계들(앱 실제 시간 · 결과 시계 · 소리 장치 · 바퀴 번호)을 짝으로 적는다 — 느린 바퀴(0.1초 넘게 건너뜀)·멈춤은 끊김으로 잡힘
+        const cm = clocks.current, dev = live.current.voice?.deviceTime() ?? null
+        cm.observe('monotonic', now, 'result', clock.current); cm.observe('monotonic', now, 'frame', ++frameNo.current)
+        if (dev !== null) cm.observe('monotonic', now, 'audio', dev)
         const proj = live.current.project
         // 입자에 꽂은 움직임: 입자 속도 배율(꽂은 것이 없으면 1)
         const particleFactor = proj.composition.nodes['node-particle-motion'] ? plugFactor(proj, 'node-particle-motion', clock.current) : 1
@@ -140,7 +169,15 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
         // 실제로 나가는 세기는 소리 엔진의 분석기로 잰다.
         const meter = audioMeter.current, v = live.current.voice
         const probeOff = causeProbe.get() // Q-20 잠깐 꺼 보기(작품은 그대로)
-        const { voices, over } = fmVoices(proj, clock.current, (id) => plugFactor(proj, id, clock.current), probeOff.size ? probeOff : undefined)
+        // CW-305/306: 실제 입자 시뮬레이션 한 단계 — force는 그래프대로(바람·Mapper·Delay), 정렬도는 소리 조절이 읽는 지금 값(live)
+        // CW-800: 입자와 상태 식을 같은 함수로 한 바퀴(다시 돌리기·원인 비교와 같은 계산)
+        const simBook = live.current.simBook, liveVals = simBook.step(proj, clock.current, dt, probeOff), simIds = resultSimIds(proj)
+        simBook.lastT = clock.current; simBook.lastRevision = rev
+        const exprText = [...simBook.exprs].map(([id, e]) => `${id}:${e.prev.toFixed(3)}${e.finite ? '' : '!'}`).join(',')
+        if (el.dataset.stateExpr !== exprText) el.dataset.stateExpr = exprText
+        const simText = simIds.map((id) => `${id}:${liveVals.get(id)!.toFixed(3)}`).join(',')
+        if (el.dataset.sim !== simText) el.dataset.sim = simText
+        const { voices, over } = fmVoices(proj, clock.current, (id) => plugFactor(proj, id, clock.current), probeOff.size ? probeOff : undefined, liveVals)
         v?.update(voices, clock.current)
         const sounding = v?.state === 'on'
         const pluggedIds = new Set(listPlugs(proj).map((x) => x.targetId)), pluggedFm = [...voices.keys()].find((id) => pluggedIds.has(id)) ?? (pluggedIds.has('node-audio-fm') ? 'node-audio-fm' : undefined)
@@ -184,7 +221,8 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
           const fmPlugged = !!headVoice && listPlugs(proj).some((x) => x.targetId === headVoice[0])
           live.current.onSignals(clock.current, { motion: first, wind, particles: proj.composition.nodes['node-particle-motion'] ? particleFactor : null, fm: fmPlugged ? plugFactor(proj, headVoice[0], clock.current) : null, sound: headVoice ? headVoice[1].index : null })
         }
-        rec?.push({ t: clock.current, wind, speed, phase: phase.current, amount: m.amount, revision: rev })
+        const firstSim = simIds[0] !== undefined ? simBook.entries.get(simIds[0]) : undefined
+        rec?.push({ t: clock.current, wind, speed, phase: phase.current, amount: m.amount, revision: rev, ...(firstSim ? { sim: { id: simIds[0]!, coherence: liveVals.get(simIds[0]!) ?? 0, speed: firstSim.sim.lastSpeed } } : {}) })
         // 기록 길이(0.1초 단위, 바뀔 때만 씀) — 화면 시험의 조건 기다림용(e2e/wait.ts)
         const recorded = rec ? rec.span().toFixed(1) : ''
         if (el.dataset.recorded !== recorded) el.dataset.recorded = recorded
@@ -196,6 +234,9 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
           const f = frames.current.summary(), note = perfNote.current
           el.dataset.frameP95 = f ? f.p95.toFixed(1) : ''
           el.dataset.slowFrames = f ? String(f.slow) : ''
+          const cm = clocks.current, a = cm.convert(cm.stamp('monotonic', now), 'audio')
+          el.dataset.clockBreaks = String(cm.breaks.get('monotonic>result') ?? 0)
+          el.dataset.audioSkewPpm = a.ok ? a.skewPpm.toFixed(0) : ''
           if (note) {
             const slow = !!f && f.n >= 60 && (f.p95 > SLOW_MS || f.slow >= 10)
             // 글(알림)은 느려질 때 한 번만 바꾸고, 숫자는 title에만 — 화면 읽기 프로그램이 1초마다 읽지 않게(Q-21)
@@ -222,7 +263,7 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
     return () => { cancelAnimationFrame(raf); observer.disconnect() }
   }, [active, outputs])
   return <section className="result-stage" aria-label={label} tabIndex={0} data-view-canvas="true" data-manual-topic="결과" onContextMenu={onContextMenu} onDragOver={onDragOver} onDrop={onDrop ? (e) => onDrop(e, dropTarget(e)) : undefined} onDragLeave={onDragLeave}>
-    <div className="stage-picture"><canvas ref={canvas} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { drag.current = null }} data-blank={blank ? 'true' : undefined} data-selected={selection ? `${sel.particles.length}/${sel.shapes.length}` : undefined} className={onPick && !blank && !external ? 'pickable' : undefined} data-external={external ? 'true' : undefined} data-testid="clean-result-canvas" data-speed={mock.speed.toFixed(3)} data-count={mock.count} aria-label="시각 결과 미리보기" role="img" /><div ref={audioMeter as React.RefObject<HTMLDivElement>} className="audio-plug-meter" data-testid="audio-plug-meter" role="status" aria-live="off" hidden /><div ref={perfNote} className="stage-perf" data-testid="stage-perf" role="status" hidden /><div ref={errorNote} className="stage-perf stage-error" data-testid="stage-error" role="alert" hidden />{!blank && !external && <small>MOCK 시각 미리보기 · 바람 신호 MOCK · 소리는 "소리 켜기"로 실제 출력(Web Audio FM)</small>}{children}</div>
+    <div className="stage-picture"><canvas ref={canvas} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { if (drag.current && controlDrag) controlDrag.end(); drag.current = null }} data-blank={blank ? 'true' : undefined} data-selected={selection ? `${sel.particles.length}/${sel.shapes.length}${sel.sim?.length ? `/${simCount(sel)}` : ''}` : undefined} className={controlDrag && !blank && !external ? 'pickable control-drag' : onPick && !blank && !external ? 'pickable' : undefined} data-control-drag={controlDrag ? 'on' : undefined} data-external={external ? 'true' : undefined} data-testid="clean-result-canvas" data-speed={mock.speed.toFixed(3)} data-count={mock.count} aria-label="시각 결과 미리보기" role="img" /><div ref={audioMeter as React.RefObject<HTMLDivElement>} className="audio-plug-meter" data-testid="audio-plug-meter" role="status" aria-live="off" hidden /><div ref={perfNote} className="stage-perf" data-testid="stage-perf" role="status" hidden /><div ref={errorNote} className="stage-perf stage-error" data-testid="stage-error" role="alert" hidden />{!blank && !external && <small>{resultSimIds(project).length ? `실제 입자 시뮬레이션(CPU)${simLive ? '' : ' · 이 화면에서 처음부터 돈 상태(다른 화면과 같은 상태 아님)'} · 바람 신호 MOCK` : 'MOCK 시각 미리보기 · 바람 신호 MOCK'} · 소리는 "소리 켜기"로 실제 출력(Web Audio FM)</small>}{children}</div>
   </section>
 }
 

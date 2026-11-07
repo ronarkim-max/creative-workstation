@@ -115,4 +115,48 @@
 | CW-207 신뢰 경계 | 시험 + 표 · 포트 가로채기 열린 위험 — PORT-TOKEN-Q 대기 | node(desktop) | `TRUST_BOUNDARY_CW207.md` |
 | CW-208 노드 머리 한 줄 = plan | 고침 | unit + e2e-fake + 화면 확인 | `where.ts CW-208` |
 | CW-209 회귀 묶음 | 시험 | unit | `regression-cw209.test.ts` |
-
+| CW-300 타입·상태·effect 계약 | 구현(ASSUMPTION: effect 7항목) | unit | `P3_UCR_SLICE_CW300.md` |
+| CW-301·303·307·308 계획·제어·단위·출력 일치 | 시험(301·303·308 DONE, 307 PARTIAL) | unit | `ucr-slice.test.ts` |
+| CW-302 실행기 계약 | PARTIAL(공통 인터페이스 없음) | unit | `P3_UCR_SLICE_CW300.md` |
+| CW-304 오디오 그래프 확장 | CONDITIONAL(G3, 코드 노드 뒤) | — | `P3_UCR_SLICE_CW300.md` |
+| CW-305·306 실제 입자 시뮬레이션 · 바람→입자→소리 | 구현 · 거짓 표시 2개 고침 | unit + e2e(진짜 Web Audio, 장치 없음) + 화면 확인 | `where.ts CW-306` |
+| CW-309 자원 수명 | PARTIAL(50회 계수기 없음) | e2e-fake | `P3_UCR_SLICE_CW300.md` |
+| CW-400 시계 이름·바꾸기 계약 | 구현 | unit + e2e | `P4_TIME_LATENCY_CW400.md` |
+| CW-401 Fast Path | 시험(앱 안) | unit | `fast-path.test.ts` |
+| CW-402 Shadow 준비·arm·commit | PARTIAL(모델만, UI·스레드·xrun 없음) | unit | `shadow.test.ts` |
+| CW-403·404 지연·오디오 실측 | CONDITIONAL(사용자 PC) | — | `P4_TIME_LATENCY_CW400.md` |
+| CW-405 바퀴 비용 모델 | 첫 조각(CPU만) | unit | `perf-model.test.ts` |
+| CW-406·407 바깥 입력·원본 기록 | PARTIAL(장치·UI·포착 연결 없음) | unit | `sensor-input.test.ts` |
+| CW-408 입자 최적화 | 실측 병목 1개 고침(7.7→1.2ms, 비트 동일) | unit | `perf-model.test.ts` |
+| CW-500 결과의 실제 입자 → 만든 노드 | 구현 | unit + e2e + 화면 확인 | `P5_CAPTURE_CLOSURE_CW500.md` |
+| CW-501 한 번의 힘(상태) ≠ 규칙 바꾸기 | PARTIAL(입자만) · REQUIREMENT-GAP 닫음 | unit + e2e | `sim-live.ts` |
+| CW-502 기록 ↔ 실제 입자 | PARTIAL(궤적 미기록) | unit | `P5_CAPTURE_CLOSURE_CW500.md` |
+| CW-503 상태 경로 원인 다시 돌려 비교 | 구현(근사 표시) · 결함 1개 고침 | unit | `p5-capture.test.ts` |
+| CW-504·505 Closure 계산·저장 | 504 PARTIAL · 505 구현 | unit | `closure.ts` |
+| CW-506 뜯기 한 줄 | PARTIAL(G2) | e2e + 화면 확인 | `object-ui.tsx` |
+| CW-507 보증 정직 표시(상태 있으면 근사) | 고침 | unit | `fidelity.ts` |
+| CW-508 역발명 후보(실제로 돌림, 구별 불가 표시) | PARTIAL(화면 없음) | unit | `inverse.ts` |
+| CW-600 분기 나무·저장 왕복 | 기존 + 시험 | unit | `P6_BRANCH_SKILL_CW600.md` |
+| CW-601 병합 상태 경계 알림 | PARTIAL | unit | `merge.ts` |
+| CW-602 나란히 보기 상태 설명 | PARTIAL(G2/G3) | 화면 글 | `result-stage.tsx` |
+| CW-603 실제 입자에서 이것만 가져오기 | 구현(입자) | unit | `p6.test.ts` |
+| CW-604 이을 곳 후보 | PARTIAL(화면 없음) | unit | `bindings.ts` |
+| CW-605·606 매크로 vs 도구 · 스킬 생명주기·판 고정 | PARTIAL(G5, 저장소·화면 없음) | unit | `skill.ts` |
+| CW-607 시험 B 전체 | CONDITIONAL(G3/G5) | — | `P6_BRANCH_SKILL_CW600.md` |
+| CW-700 능력 목록(한 출처) · AI 파티클 묶음 고정 이름 고침 | 구현 | unit(CLI) | `P7_AI_MAKING_CW700.md` |
+| CW-701 AI 작업 계약 | PARTIAL(화면 연결·Shadow·작은 건 바로 없음) | unit | `P7_AI_MAKING_CW700.md` |
+| CW-702 AI 구조 제안 계약 | PARTIAL(가짜 답, 화면 없음) | unit | `ai-plan.ts` |
+| CW-703 식 노드(자바스크립트 아님) | 첫 조각 · CODE-NODE-Q 대기 | unit + e2e + 화면 확인 | `model/expr.ts` |
+| CW-704 제한된 고치기 반복 | PARTIAL(가짜 답) | unit | `ai-plan.ts` |
+| CW-705 차용 기법 기록 | 문서 | — | `P7_AI_MAKING_CW700.md` |
+| CW-706·707 AI 과제 비교·다중 모델 | CONDITIONAL(실제 모델·앱·비용) | — | `P7_AI_MAKING_CW700.md` |
+| CW-800 상태 식(prev·px) · 미지원 법칙 | 구현 | unit | `P8_OPEN_RULES_CW800.md` |
+| CW-801 입자 관계 규칙(Attract·Lag·Radius) | 구현 | unit | `particles.ts` |
+| CW-802 법칙이 다른 후보 → 버전 | 구현 | unit + e2e | `law-variants.ts` |
+| CW-803 결과에서 원리 재발명 | 구현(CW-508 위) | unit + e2e | `invent.ts` |
+| CW-804 관계 이식: 결합 발진기(Kuramoto) | 구현 | unit | `oscillators.ts` |
+| CW-805 끌기 조작기 | 구현(기본 노출은 유예) | unit + e2e | `gesture-control.ts` |
+| CW-806 여섯 능력 한 작품 | CONDITIONAL(G5 사용자 작품) | — | `P8_OPEN_RULES_CW800.md` |
+| LIB-STORE-Q · PORT-TOKEN-Q | 구현 | unit + node + loopback + Windows 실행본 | `P8_OPEN_RULES_CW800.md` |
+| AI 적용 규칙(인터뷰 7라운드) · AI 구조 제안 화면 | 구현(가짜 AI) | unit + dom + e2e | `ai-apply-policy.ts` |
+| WIN-BUILD Windows 묶기·켜 보기 | 구현 | GitHub windows-latest | `.github/workflows/windows.yml` |

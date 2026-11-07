@@ -7,6 +7,8 @@ export interface CreativeConnections {
   askLocalAI(input: { instruction: string; parameters: AIParameter[] }): Promise<AIAnswer>
   /** COMBINE-01: 로컬 AI가 TD 채널 → Blender 값 잇기를 번호로만 제안(사람이 검토 후 적용). */
   askLocalAIRoutes?(input: { instruction: string; channels: AIRouteChannel[]; targets: AIRouteTarget[] }): Promise<AIRouteAnswer>
+  /** CW-702: 구조 제안 — 답 글(JSON)을 그대로. 검사는 앱(loop/ai-plan.ts)이 한다 */
+  askLocalAIPlan?(input: { instruction: string; graph: unknown; feedback: string | null }): Promise<{ model: string; content: string }>
   sendOsc(input: { target: 'max' | 'touchdesigner'; value: number }): Promise<{ status: 'sent-unconfirmed'; target: string; value: number }>
   /** 움직임 실시간 내보내기(OSC /cw/motion). 옛 실행본에는 없을 수 있다. */
   streamMotion?(input: { target: 'touchdesigner'; value: number }): Promise<{ status: 'streamed-unconfirmed'; target: string; value: number }>
@@ -32,8 +34,9 @@ export interface CreativeConnections {
   stopTdPicture?(): Promise<{ status: 'stopped' | 'not-listening' }>
   /** JPEG 한 장(가장 최근 것만)이 올 때마다 부른다. */
   onTdFrame?(callback: (jpeg: Uint8Array) => void): () => void
-  onTdPictureState?(callback: (state: 'connected' | 'waiting') => void): () => void
-  onBlenderPictureState?(callback: (state: 'connected' | 'waiting') => void): () => void
+  /** PORT-TOKEN: 'refused:old-script'|'refused:bad-token'|'refused:no-hello'|'refused:malformed' = 새 연결을 받지 않음(지금 연결은 그대로) */
+  onTdPictureState?(callback: (state: 'connected' | 'waiting' | `refused:${string}`) => void): () => void
+  onBlenderPictureState?(callback: (state: 'connected' | 'waiting' | `refused:${string}`) => void): () => void
   /** Blender 3D 뷰가 실제로 그린 화면(압축 없는 RGBA, 아래 줄부터, 가장 최근 것만). */
   startBlenderPicture?(): Promise<{ status: 'listening' | 'already-listening'; port: number }>
   stopBlenderPicture?(): Promise<{ status: 'stopped' | 'not-listening' }>

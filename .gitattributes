@@ -1,0 +1,9 @@
+# WIN-BUILD 첫 실행에서 찾음: Windows에서 체크아웃하면 줄 끝이 CRLF로 바뀌어 "글자까지 같다" 시험·기준 파일이 어긋남.
+# 작품·기준 파일은 LF 그대로(앱이 쓰는 파일도 LF).
+app/fixtures/** -text
+*.json text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.cjs text eol=lf
+*.py text eol=lf
+*.md text eol=lf

@@ -209,6 +209,48 @@ async function askLocalAI(input) {
   }
 }
 
+// ---- CW-702: local AI proposes a STRUCTURE (add catalog nodes / connect / set / disconnect). The model answers in steps;
+// the renderer (app/src/loop/ai-plan.ts) checks every id, port, kind and value and makes the real ids — nothing here is trusted.
+// Here we only bound the request and return the raw JSON text. A person reviews structural proposals (or they run in an experiment).
+const PLAN_SCHEMA = {
+  type: 'object',
+  properties: {
+    summary: { type: 'string', maxLength: 1000 },
+    steps: { type: 'array', minItems: 1, maxItems: 24, items: { type: 'object' } },
+  },
+  required: ['summary', 'steps'],
+};
+const PLAN_SYSTEM_PROMPT = [
+  'You edit the node graph of a creative workstation by answering with steps.',
+  'Step kinds: {"add": "<kind from kinds>", "as": "<alias>"}, {"connect": {"from": "<node>.<port>", "to": "<node>.<port>"}}, {"set": {"node": "<node>", "param": "<param id>", "value": <number>}}, {"disconnect": "<edge id>"}.',
+  '<node> is an existing node id from the user message or "$alias" of a node you added. Use only listed ids, ports, params and kinds; never invent ids.',
+  'An output port connects to an input port of the same domain. Values must stay within min..max.',
+  'Reply only with JSON {"summary": one short sentence, "steps": [...]}. A human reviews the result.',
+].join(' ');
+let planBusy = false;
+async function askLocalAIPlan(input) {
+  if (planBusy || aiBusy) throw new Error('A local AI request is already running');
+  exactKeys(input, ['instruction', 'graph', 'feedback'], 'AI plan request');
+  const instruction = boundedString(input.instruction, 2000, 'instruction');
+  const feedback = input.feedback === null ? null : boundedString(input.feedback, 4000, 'feedback');
+  const graph = JSON.stringify(input.graph);
+  if (graph.length > 60000) throw new RangeError('graph description is too large');
+  planBusy = true;
+  try {
+    const reply = await postLocalAI({
+      model: AI.model, stream: false, format: PLAN_SCHEMA, keep_alive: '2m',
+      options: { temperature: 0, num_predict: 2048 },
+      messages: [
+        { role: 'system', content: PLAN_SYSTEM_PROMPT },
+        { role: 'user', content: JSON.stringify({ instruction, graph: input.graph, ...(feedback ? { problemsWithYourLastAnswer: feedback } : {}) }) },
+      ],
+    });
+    const content = isPlainObject(reply) && isPlainObject(reply.message) ? reply.message.content : undefined;
+    if (typeof content !== 'string') throw new Error('Local AI reply has no message content');
+    return { model: AI.model, content };
+  } finally { planBusy = false; }
+}
+
 // ---- COMBINE-01: local AI proposes TD -> Blender routes (a human reviews and applies) ----
 // The model sees numbered lists of real TD channels and real Blender values and answers with numbers only, so it
 // can never invent a path or name. Every answer is checked here; nothing is clamped.
@@ -641,6 +683,12 @@ class FrameParser {
       const isRaw = this.onRaw !== null && magic.equals(PICTURE.rawMagic);
       const isValues = this.onValues !== null && magic.equals(PICTURE.valuesMagic);
       const isAck = this.onAck !== null && magic.equals(PICTURE.ackMagic);
+      if (magic.equals(HELLO)) { // PORT-TOKEN 인사: 여기까지 왔으면 이미 확인됐거나(비밀 값 있음) 확인하지 않는 실행 — 걷어 냄
+        const hl = this.buf.readUInt32BE(4);
+        if (hl > 256) return false;
+        if (this.buf.length < 8 + hl) return true;
+        this.buf = this.buf.subarray(8 + hl); continue;
+      }
       if (!isFrame && !isStructure && !isThumb && !isRaw && !isValues && !isAck) return false;
       const len = this.buf.readUInt32BE(4);
       const max = isFrame ? PICTURE.maxFrameBytes : isThumb ? PICTURE.maxThumbBytes : isRaw ? 4 + PICTURE.rawMax * PICTURE.rawMax * 4 : isValues || isAck ? 4096 : PICTURE.maxStructureBytes;
@@ -691,8 +739,35 @@ class FrameParser {
  * wins, e.g. the program restarted). handlers: onFrame(jpeg), onState('connected'|'waiting'), onStructure,
  * onThumb, onRaw ({width,height,rgba}) — onRaw only for sources allowed to send raw frames.
  */
+/**
+ * PORT-TOKEN-Q (사용자 승인 2026-11-07): 켤 때마다 만든 비밀 값. 정해져 있으면 TD·Blender는 연결하자마자 'CWH1'+길이+{"v":1,"token"} 인사를
+ * 먼저 보내야 하고, 값이 맞을 때만 그 연결이 지금 연결을 대신한다. 인사가 없거나(옛 스크립트) 틀리거나 3초 안에 안 오면 그 새 연결만 닫는다
+ * — **이미 붙어 있는 연결은 끊지 않는다**(가로채기 막기). 값이 없으면(시험·옛 실행) 예전처럼 받는다.
+ */
+let linkToken = null;
+const HELLO = Buffer.from('CWH1', 'ascii'), HELLO_WAIT_MS = 3000;
+function setLinkToken(token) {
+  if (token !== null && (typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token))) throw new TypeError('link token must be 64 hex chars or null');
+  linkToken = token;
+}
+/** 인사 확인: 'ok' | 'wait'(더 받아야 함) | 'old-script'(인사 없이 다른 메시지) | 'bad-token' | 'malformed' */
+function checkHello(buf) {
+  if (buf.length < 4) return { result: 'wait' };
+  if (!buf.subarray(0, 4).equals(HELLO)) return { result: 'old-script' };
+  if (buf.length < 8) return { result: 'wait' };
+  const len = buf.readUInt32BE(4);
+  if (len < 2 || len > 256) return { result: 'malformed' };
+  if (buf.length < 8 + len) return { result: 'wait' };
+  let hello;
+  try { hello = JSON.parse(buf.subarray(8, 8 + len).toString('utf8')); } catch { return { result: 'malformed' }; }
+  if (!isPlainObject(hello) || hello.v !== 1 || typeof hello.token !== 'string') return { result: 'malformed' };
+  const a = Buffer.from(hello.token, 'utf8'), b = Buffer.from(linkToken, 'utf8');
+  const same = a.length === b.length && crypto.timingSafeEqual(a, b);
+  return same ? { result: 'ok', rest: buf.subarray(8 + len) } : { result: 'bad-token' };
+}
+
 function makePictureServer(port, label) {
-  let server = null, client = null, ackSeq = 0;
+  let server = null, client = null, ackSeq = 0, rejected = { count: 0, last: null };
   /** Commands waiting for the program's answer: ack id -> settle(result). Settled once (answer, timeout or lost connection). */
   const waiting = new Map();
   const settleAll = (detail) => { for (const [id, settle] of [...waiting]) { waiting.delete(id); settle({ status: 'unknown', detail }); } };
@@ -736,32 +811,53 @@ function makePictureServer(port, label) {
   // program stays connected and sends its structure only when it changes (Blender), so the new page never got it.
   // Now a second start swaps in the new page's callbacks and replays the newest structure and connection state.
   let h = null, lastStructure = null;
-  const start = ({ onFrame = () => {}, onState = () => {}, onStructure = () => {}, onThumb = () => {}, onRaw = null, onValues = null } = {}) => {
+  const start = ({ onFrame = () => {}, onState = () => {}, onStructure = () => {}, onThumb = () => {}, onRaw = null, onValues = null, onReject = null } = {}) => {
     const kinds = { raw: onRaw !== null, values: onValues !== null };
     if (server) {
       if (h && h.kinds.raw === kinds.raw && h.kinds.values === kinds.values) {
-        h = { onFrame, onState, onStructure, onThumb, onRaw, onValues, kinds };
+        h = { onFrame, onState, onStructure, onThumb, onRaw, onValues, onReject, kinds };
         onState(client && !client.destroyed ? 'connected' : 'waiting');
         if (lastStructure !== null) onStructure(lastStructure);
       }
       return Promise.resolve({ status: 'already-listening', port });
     }
-    h = { onFrame, onState, onStructure, onThumb, onRaw, onValues, kinds };
+    h = { onFrame, onState, onStructure, onThumb, onRaw, onValues, onReject, kinds };
     const srv = net.createServer((socket) => {
       if (socket.remoteAddress !== LOOPBACK && socket.remoteAddress !== `::ffff:${LOOPBACK}`) { socket.destroy(); return; }
-      if (client) client.destroy();
-      settleAll(`${label} 연결이 바뀌어 답을 받지 못했어요`);
-      client = socket;
-      lastStructure = null; // a (re)connecting program sends its structure again
-      h.onState('connected');
-      const parser = new FrameParser((x) => h.onFrame(x), (x) => { lastStructure = x; h.onStructure(x); }, (x) => h.onThumb(x),
-        kinds.raw ? (x) => h.onRaw(x) : null, kinds.values ? (x) => h.onValues(x) : null, onAck);
-      socket.on('data', (chunk) => { if (!parser.push(chunk)) socket.destroy(); });
-      socket.on('error', () => socket.destroy());
-      socket.on('close', () => { if (client === socket) { client = null; settleAll(`${label} 연결이 끊겨 답을 받지 못했어요`); h.onState('waiting'); } });
       socket.setNoDelay(true);
+      socket.on('error', () => socket.destroy());
+      const adopt = (first) => {
+        if (client) client.destroy();
+        settleAll(`${label} 연결이 바뀌어 답을 받지 못했어요`);
+        client = socket;
+        lastStructure = null; // a (re)connecting program sends its structure again
+        h.onState('connected');
+        const parser = new FrameParser((x) => h.onFrame(x), (x) => { lastStructure = x; h.onStructure(x); }, (x) => h.onThumb(x),
+          kinds.raw ? (x) => h.onRaw(x) : null, kinds.values ? (x) => h.onValues(x) : null, onAck);
+        socket.on('data', (chunk) => { if (!parser.push(chunk)) socket.destroy(); });
+        socket.on('close', () => { if (client === socket) { client = null; settleAll(`${label} 연결이 끊겨 답을 받지 못했어요`); h.onState('waiting'); } });
+        if (first && first.length && !parser.push(first)) socket.destroy();
+      };
+      // 비밀 값이 없는 실행(시험·파일을 못 쓴 경우): 예전처럼 바로 받는다. 새 스크립트가 보내는 인사(CWH1)는 FrameParser가 걷어 냄
+      // (Windows 러너에서 찾음: 앞 실행이 남긴 link-token을 읽은 스크립트의 인사를 "모르는 메시지"로 끊었음)
+      if (linkToken === null) { adopt(null); return; }
+      // PORT-TOKEN: 인사를 기다리는 동안 이 새 연결은 지금 연결에 손대지 않는다
+      let buf = Buffer.alloc(0), done = false;
+      const refuse = (why) => { if (done) return; done = true; rejected = { count: rejected.count + 1, last: why }; h.onReject?.(why); socket.destroy(); };
+      const timer = setTimeout(() => refuse('no-hello'), HELLO_WAIT_MS); timer.unref?.();
+      const onData = (chunk) => {
+        if (done) return;
+        buf = Buffer.concat([buf, chunk]);
+        const r = checkHello(buf);
+        if (r.result === 'wait') { if (buf.length > 512) refuse('malformed'); return; }
+        clearTimeout(timer); socket.removeListener('data', onData);
+        if (r.result !== 'ok') { refuse(r.result); return; }
+        done = true; adopt(r.rest);
+      };
+      socket.on('data', onData);
+      socket.on('close', () => clearTimeout(timer));
     });
-    srv.maxConnections = 2; // the active one plus a reconnecting program
+    srv.maxConnections = 4; // the active one, a reconnecting program, and (PORT-TOKEN) up to two waiting to say hello (closed after 3 s)
     return new Promise((resolve, reject) => {
       srv.once('error', (err) => reject(new Error(`${label} 화면 받기(포트 ${port})를 열 수 없습니다: ${err.message}`)));
       srv.listen(port, LOOPBACK, () => { server = srv; resolve({ status: 'listening', port }); });
@@ -776,7 +872,7 @@ function makePictureServer(port, label) {
     lastStructure = null;
     return { status: 'stopped' };
   };
-  return { start, stop, command, request, sendLatest };
+  return { start, stop, command, request, sendLatest, rejected: () => ({ ...rejected }) };
 }
 
 const tdPicture = makePictureServer(PICTURE.port, 'TouchDesigner');
@@ -900,7 +996,7 @@ function tdQuality(input) {
 }
 /** Listen on 127.0.0.1:7421 for TD. onFrame(Buffer jpeg), onState('connected'|'waiting'), onStructure(snapshot), onThumb({path,jpeg}). */
 function startTdPicture(onFrame, onState = () => {}, onStructure = () => {}, onThumb = () => {}, onValues = () => {}) {
-  return tdPicture.start({ onFrame, onState, onStructure, onThumb, onValues });
+  return tdPicture.start({ onFrame, onState, onStructure, onThumb, onValues, onReject: (why) => onState(`refused:${why}`) });
 }
 /** COMBINE-01: ask TD to send the current values of up to 8 CHOP channels (paths from its latest snapshot) every frame. */
 function tdWatch(input) {
@@ -940,7 +1036,7 @@ function forwardBlenderToTd(raw) {
   return r;
 }
 function startBlenderPicture(onRaw, onState = () => {}, onStructure = () => {}) {
-  return blenderPicture.start({ onRaw: (raw) => { forwardBlenderToTd(raw); onRaw(raw); }, onState, onStructure, onFrame: () => {} });
+  return blenderPicture.start({ onRaw: (raw) => { forwardBlenderToTd(raw); onRaw(raw); }, onState, onStructure, onFrame: () => {}, onReject: (why) => onState(`refused:${why}`) });
 }
 const stopBlenderPicture = () => blenderPicture.stop();
 /**
@@ -999,9 +1095,10 @@ function blenderSet(input) {
 }
 
 module.exports = {
-  askLocalAI, askLocalAIRoutes, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
+  askLocalAI, askLocalAIRoutes, askLocalAIPlan, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
   startTdPicture, stopTdPicture, tdWatch, tdView, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd, FrameParser, PICTURE, validateTdStructure,
+  setLinkToken, checkHello, makePictureServer,
 };
 
 if (require.main === module) {

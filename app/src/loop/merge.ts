@@ -14,7 +14,7 @@ import { linksOf } from '../model/links.ts'
 import type { RouteChanges } from '../model/commands.ts'
 
 export type MergeItem =
-  | { kind: 'param'; key: string; nodeId: string; paramId: string; label: string; base: number; ours: number; theirs: number; conflict: boolean }
+  | { kind: 'param'; key: string; nodeId: string; paramId: string; label: string; base: number; ours: number; theirs: number; conflict: boolean; note?: string }
   | { kind: 'node-add'; key: string; nodeId: string; label: string; conflict: boolean; note?: string }
   | { kind: 'node-remove'; key: string; nodeId: string; label: string; conflict: boolean; note?: string }
   | { kind: 'edge-add'; key: string; edge: Edge; label: string; conflict: boolean; note?: string }
@@ -45,7 +45,10 @@ export function mergePlan(base: Project, ours: Project, theirs: Project): MergeI
       const pb = b.params.find((x) => x.id === p.id)?.base, po = o.params.find((x) => x.id === p.id)?.base
       if (pb === undefined || po === undefined || Object.is(pb, p.base)) continue // 버전에서 안 바뀜
       if (Object.is(po, p.base)) continue // 이미 같음
-      out.push({ kind: 'param', key: `p:${id}/${p.id}`, nodeId: id, paramId: p.id, label: `${t.label} · ${p.label}`, base: pb, ours: po, theirs: p.base, conflict: !Object.is(po, pb) })
+      // CW-601 효과 경계: 상태를 가진 노드의 값 — 상태(입자 위치 등)는 문서에 없어 합쳐지지 않는다. 처음부터 다시 시작하게 하는 값이면 그렇다고 말함
+      const restarts = !!o.state?.length && (p.id === 'count' || p.id === 'seed')
+      const stateNote = o.state?.length ? (restarts ? '가져오면 원래 작품의 이 시뮬레이션이 처음부터 다시 시작해요(지금 상태가 사라짐)' : '값만 옮겨요 — 버전에서 돈 상태(위치·방향)는 옮기지 않음') : undefined
+      out.push({ kind: 'param', key: `p:${id}/${p.id}`, nodeId: id, paramId: p.id, label: `${t.label} · ${p.label}`, base: pb, ours: po, theirs: p.base, conflict: !Object.is(po, pb), ...(stateNote ? { note: stateNote } : {}) })
     }
   }
   // 노드 더함: 버전에만 새로

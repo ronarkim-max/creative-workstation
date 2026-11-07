@@ -4,6 +4,8 @@
 // Validated IPC delegates only fixed localhost connections to the main process.
 const { app, BrowserWindow, dialog, session, ipcMain } = require('electron');
 const connections = require('./connections.cjs');
+const { createLibraryStore } = require('./library-store.cjs');
+const { writeLinkToken } = require('./link-token.cjs');
 const path = require('node:path');
 const { fileURLToPath, pathToFileURL } = require('node:url');
 
@@ -74,12 +76,25 @@ function assertTrustedFrame(event) {
   }
 }
 
-for (const [channel, method] of [['cw:local-ai', 'askLocalAI'], ['cw:local-ai-routes', 'askLocalAIRoutes'], ['cw:osc', 'sendOsc'], ['cw:motion', 'streamMotion'], ['cw:signals', 'streamSignals'], ['cw:blender', 'blenderRequest'], ['cw:td-view', 'tdView'], ['cw:td-watch', 'tdWatch'], ['cw:td-quality', 'tdQuality'], ['cw:td-set', 'tdSet'], ['cw:td-plug', 'tdPlug'], ['cw:td-unplug', 'tdUnplug'], ['cw:td-branch', 'tdBranch'], ['cw:td-unbranch', 'tdUnbranch'], ['cw:blender-set', 'blenderSet'], ['cw:blender-plug', 'blenderPlug'], ['cw:blender-unplug', 'blenderUnplug'], ['cw:blender-branch', 'blenderBranch'], ['cw:blender-unbranch', 'blenderUnbranch'], ['cw:blender-to-td', 'blenderToTd']]) {
+for (const [channel, method] of [['cw:local-ai', 'askLocalAI'], ['cw:local-ai-routes', 'askLocalAIRoutes'], ['cw:local-ai-plan', 'askLocalAIPlan'], ['cw:osc', 'sendOsc'], ['cw:motion', 'streamMotion'], ['cw:signals', 'streamSignals'], ['cw:blender', 'blenderRequest'], ['cw:td-view', 'tdView'], ['cw:td-watch', 'tdWatch'], ['cw:td-quality', 'tdQuality'], ['cw:td-set', 'tdSet'], ['cw:td-plug', 'tdPlug'], ['cw:td-unplug', 'tdUnplug'], ['cw:td-branch', 'tdBranch'], ['cw:td-unbranch', 'tdUnbranch'], ['cw:blender-set', 'blenderSet'], ['cw:blender-plug', 'blenderPlug'], ['cw:blender-unplug', 'blenderUnplug'], ['cw:blender-branch', 'blenderBranch'], ['cw:blender-unbranch', 'blenderUnbranch'], ['cw:blender-to-td', 'blenderToTd']]) {
   ipcMain.handle(channel, (event, payload) => {
     assertTrustedFrame(event);
     return connections[method](payload);
   });
 }
+
+// LIB-STORE-Q: 라이브러리 파일 저장소(문서/Creative-Workstation/Library). 렌더러는 글만 넘기고 경로는 정하지 못한다.
+let libraryStore = null;
+const libraryDir = () => path.join(app.getPath('documents'), 'Creative-Workstation', 'Library');
+const getLibraryStore = () => (libraryStore ??= createLibraryStore(libraryDir()));
+ipcMain.handle('cw:library-read', (event) => {
+  assertTrustedFrame(event);
+  try { return { ...getLibraryStore().read(), where: libraryDir() }; } catch (e) { return { error: String(e && e.message || e), where: libraryDir() }; }
+});
+ipcMain.handle('cw:library-write', (event, json) => {
+  assertTrustedFrame(event);
+  try { return getLibraryStore().write(json); } catch (e) { return { ok: false, message: `파일에 쓰지 못했어요: ${String(e && e.message || e)}` }; }
+});
 
 // TD -> us live link: start/stop are request/response IPC; each value then arrives as a push
 // (cw:td-value) rather than a reply, since values keep coming after start() has already resolved.
@@ -225,6 +240,8 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(() => {
     hardenSession(session.defaultSession);
+    // PORT-TOKEN-Q: 이번 실행의 연결 비밀 값(TD·Blender가 인사로 보냄). 파일을 못 쓰면 예전처럼(비밀 값 없이) — 연결이 아예 안 되는 것보다 낫다고 봄
+    try { connections.setLinkToken(writeLinkToken().token); } catch (e) { console.error('link token not written; links accept any local program', e); }
     // 자동 저장(이 컴퓨터 저장소 localStorage)은 Chromium이 디스크에 최대 약 5초 늦게 쓴다 — 그 사이 앱이 강제로 꺼지면
     // "이어서 하기" 기록이 사라진다(real-app 3.1에서 "웬만하면 안 뜸"). 2초마다 디스크로 내려 늦어도 2초 안에 남게 한다.
     const flushStorage = () => { try { session.defaultSession.flushStorageData(); } catch { /* 이미 닫히는 중 */ } };

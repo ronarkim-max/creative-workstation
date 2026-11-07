@@ -30,6 +30,8 @@ export class FmVoice {
   private chains = new Map<string, Chain>()
   private listeners = new Set<() => void>()
   state: AudioState = typeof AudioContext === 'undefined' ? 'unavailable' : 'off'
+  /** CW-400: 소리 장치 시계(AudioContext.currentTime, 초). 켜져 있을 때만 — 꺼져 있으면 null(멈춘 시계를 읽지 않음) */
+  deviceTime(): number | null { return this.state === 'on' && this.ctx ? this.ctx.currentTime : null }
   error = ''
   volume = 0.2
   /** 듣기 설정(작품에는 저장하지 않음, DAW의 solo/mute처럼): 이것만 듣기 하나, 잠깐 끄기 여럿. */

@@ -837,6 +837,20 @@ def _drop():
     _inbuf = bytearray()
     _watch.clear()  # a new connection asks again
 
+def _cw_hello():
+    """PORT-TOKEN-Q: 앱이 켤 때 만든 비밀 값(~/Documents/Creative-Workstation/link-token)을 연결 인사로. 파일이 없으면 인사 없음(옛 앱)."""
+    import json as _json, os as _os, struct as _struct
+    try:
+        with open(_os.path.join(_os.path.expanduser('~'), 'Documents', 'Creative-Workstation', 'link-token'), encoding='ascii') as handle:
+            token = handle.read().strip()
+    except OSError:
+        return b''
+    if len(token) != 64:
+        return b''
+    body = _json.dumps({'v': 1, 'token': token}).encode('utf-8')
+    return b'CWH1' + _struct.pack('>I', len(body)) + body
+
+
 def _connect():
     global _s, _next_try, _connect_at
     now = time.monotonic()
@@ -870,6 +884,7 @@ def onFrameEnd(frame=None):
             _drop()
             return
         _connected = True
+        _pending = _cw_hello() + bytes(_pending)  # 연결 인사가 맨 먼저(앱이 맞는 비밀 값일 때만 받음)
     try:
         if not _read_commands():
             _drop()

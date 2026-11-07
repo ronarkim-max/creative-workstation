@@ -18,6 +18,15 @@
  * 같은 (노드, 시각)은 한 번만 계산(메모) — 갈라졌다 다시 만나는 그물도 계산량이 노드 수에 비례.
  */
 import type { Composition, EdgeId, NodeId, Project } from '../model/types.ts'
+import { isSimNode } from './particles.ts'
+import { isOscNode } from './oscillators.ts'
+import { exprParsed, runExpr } from '../model/expr.ts'
+import type { GraphNode } from '../model/types.ts'
+
+/** CW-800 상태 식: prev·px를 쓰는 식 노드 — 결과 바퀴가 이어서 계산(sim-live step), 그래프는 지금 값(live)을 읽음 */
+export const isStatefulExpr = (n: GraphNode | undefined): boolean => !!n?.code && n.code.lang === 'expr' && (() => { const r = exprParsed(n.code!.source); return r.ok && r.usesState })()
+/** 바깥에서 값을 읽는 입력 노드(effect 선언 external-read인 source). 이름 고정 아님. */
+export const isExternalInput = (n: GraphNode | undefined): boolean => !!n && n.kind === 'source' && !!n.effects?.includes('external-read')
 import { analyzeExecution } from '../model/execution.ts'
 import { windAt, windShape, type WindShape } from './signal.ts'
 
@@ -42,8 +51,13 @@ export function mapperGain(p: Project, id: NodeId): number {
 export function controlSupport(p: Project, id: NodeId): ControlSupport {
   const n = p.composition.nodes[id]
   if (!n) return { ok: false, reason: '없는 노드' }
+  // CW-406: 바깥 입력(센서·MIDI·기록 재생) — 값은 입력 장부(SensorInput)가 지금 값을 준다(live). 없으면 0(끊김·없음 — 지어내지 않음)
+  if (isExternalInput(n)) return { ok: true }
   if (n.kind === 'source' && hasParam(p, id, 'seed') && hasParam(p, id, 'rate')) return { ok: true }
   if (n.kind === 'mapper') return { ok: true }
+  // CW-306: 실제 입자 시뮬레이션의 정렬도 — 상태를 가진 값이라 지난 시각으로 다시 계산할 수 없고, 돌고 있는 시뮬레이션이 지금 값을 준다(live)
+  if (isSimNode(n)) return { ok: true }
+  if (isOscNode(n)) return { ok: true }
   if (n.kind === 'delay') return n.delay?.unit === 'control-ticks' ? { ok: true } : { ok: false, reason: `지연 단위 ${n.delay?.unit ?? '없음'}는 아직 계산 못 함` }
   return { ok: false, reason: `${n.kind} 종류는 실제 소리 조절로 아직 계산 못 함` }
 }
@@ -73,7 +87,11 @@ function incoming(p: Project, nodeId: NodeId, portId: string, blocked: ReadonlyS
 }
 
 /** 입력 포트의 위쪽에 있는 노드 전부와 그중 계산 못 하는 것(구조 표시·plan용, 계산과 같은 규칙). */
-export function traceControl(p: Project, nodeId: NodeId, portId: string): { nodes: NodeId[]; unsupported: Map<NodeId, string> } {
+/**
+ * throughState=false(기본, plan용): 소리 엔진이 **직접 읽는** 노드만 — 입자 시뮬레이션에서 멈춤(그 너머는 시뮬레이션 실행기가 읽음).
+ * throughState=true(원인 찾기용): 상태를 거쳐 닿는 원인까지(입자의 force 입력 위쪽 바람·Mapper).
+ */
+export function traceControl(p: Project, nodeId: NodeId, portId: string, throughState = false): { nodes: NodeId[]; unsupported: Map<NodeId, string> } {
   const seen = new Set<NodeId>(), unsupported = new Map<NodeId, string>(), blocked = zeroDelayCycleEdges(p.composition)
   const walk = (id: NodeId, port: string) => {
     for (const e of incoming(p, id, port, blocked)) {
@@ -82,7 +100,13 @@ export function traceControl(p: Project, nodeId: NodeId, portId: string): { node
       seen.add(src)
       const s = controlSupport(p, src)
       if (!s.ok) { unsupported.set(src, s.reason); continue }
-      if (p.composition.nodes[src]!.kind !== 'source') walk(src, 'in')
+      // 그 노드의 조절 입력을 모두 거슬러 감(Mapper·Delay = in, 입자 시뮬레이션 = force — 상태를 거쳐 닿는 원인도 원인)
+      const sn = p.composition.nodes[src]!
+      if (sn.kind === 'source') continue
+      if (isStatefulExpr(sn)) { if (throughState) walk(src, 'in'); continue }
+      if (isOscNode(sn)) { if (throughState) walk(src, 'coupling'); continue }
+      if (isSimNode(sn)) { if (throughState) for (const port of sn.ports) if (port.direction === 'in' && port.domain === 'control') walk(src, port.id); continue }
+      walk(src, 'in')
     }
   }
   walk(nodeId, portId)
@@ -93,7 +117,9 @@ export function traceControl(p: Project, nodeId: NodeId, portId: string): { node
  * 시각 t(초)에 이 입력 포트로 들어오는 조절 값. 이어진 것이 없으면 0.
  * @param off "잠깐 꺼 보기"(Q-20): 이 노드들은 0을 낸다고 치고 계산 — 작품은 바꾸지 않음. 원인을 하나씩 꺼 보며 확인하는 데 씀.
  */
-export function controlAt(p: Project, nodeId: NodeId, portId: string, t: number, off?: ReadonlySet<NodeId>): number {
+/** 상태를 가진 노드(실제 입자 시뮬레이션)의 지금 출력. 없으면 0 — 지어내지 않는다. */
+export type LiveValues = ReadonlyMap<NodeId, number>
+export function controlAt(p: Project, nodeId: NodeId, portId: string, t: number, off?: ReadonlySet<NodeId>, live?: LiveValues): number {
   const shapes = new Map<number, WindShape>()
   const memo = new Map<string, number>(), blocked = zeroDelayCycleEdges(p.composition)
   const out = (id: NodeId, at: number, depth: number): number => {
@@ -107,6 +133,7 @@ export function controlAt(p: Project, nodeId: NodeId, portId: string, t: number,
   }
   const compute = (id: NodeId, at: number, depth: number): number => {
     const n = p.composition.nodes[id]!
+    if (isSimNode(n) || isExternalInput(n) || isStatefulExpr(n)) { const v = live?.get(id); return typeof v === 'number' && Number.isFinite(v) ? v : 0 }
     if (n.kind === 'source') {
       const seed = num(p, id, 'seed', 7)
       let shape = shapes.get(seed); if (!shape) { shape = windShape(seed); shapes.set(seed, shape) }
@@ -114,12 +141,18 @@ export function controlAt(p: Project, nodeId: NodeId, portId: string, t: number,
     }
     const input = inp(id, 'in', n.kind === 'delay' ? at - (n.delay?.amount ?? 0) * CONTROL_TICK_S : at, depth + 1)
     if (n.kind === 'delay') return input
+    if (n.code?.lang === 'expr') return runExpr(n.code.source, input, at).value // CW-703: 글로 쓴 규칙(해석 안 되면 0)
     return input * mapperGain(p, id)
   }
   const inp = (id: NodeId, port: string, at: number, depth: number): number => {
     if (at < 0) return 0 // 시작 전
     let sum = 0
-    for (const e of incoming(p, id, port, blocked)) sum += out(e!.source.nodeId, at, depth)
+    for (const e of incoming(p, id, port, blocked)) {
+      const src = e!.source.nodeId
+      // CW-804 결합 발진기: 출력이 둘(질서도·박동) — 포트별 지금 값(live "id:port")
+      if (isOscNode(p.composition.nodes[src])) { const v = off?.has(src) ? 0 : live?.get(`${src}:${e!.source.portId}`); sum += typeof v === 'number' && Number.isFinite(v) ? v : 0; continue }
+      sum += out(src, at, depth)
+    }
     return Number.isFinite(sum) ? sum : 0
   }
   return inp(nodeId, portId, t, 0)
@@ -130,11 +163,13 @@ export function controlAt(p: Project, nodeId: NodeId, portId: string, t: number,
  * **추정이 아니라 실제 소리 엔진과 같은 계산**으로 비교한다(정해 둔 시각 t = 0.5..8초, 0.25초마다). 작품은 바꾸지 않는다.
  * reaches = 이 노드가 소리 조절 계산에 들어가는가(연결대로, 막힌 고리는 뺌). change = 평균 |차이| / 평균 |원래|(원래가 0이면 차이 자체).
  */
-export interface SoundEffect { reaches: boolean; voices: NodeId[]; change: number; silentWithout: boolean }
+/** viaState(CW-306): 상태를 가진 노드(실제 입자 시뮬레이션)를 거쳐 닿음 — 지난 시각을 공식으로 다시 계산할 수 없어 숫자를 내지 않는다(지어내지 않음). */
+export interface SoundEffect { reaches: boolean; voices: NodeId[]; change: number; silentWithout: boolean; viaState?: true }
 export const EFFECT_TIMES: readonly number[] = Array.from({ length: 31 }, (_, i) => 0.5 + i * 0.25)
 export function soundEffectOf(p: Project, nodeId: NodeId, voices: readonly NodeId[]): SoundEffect {
-  const reaching = voices.filter((v) => traceControl(p, v, 'mod').nodes.includes(nodeId))
+  const reaching = voices.filter((v) => traceControl(p, v, 'mod', true).nodes.includes(nodeId))
   if (!reaching.length) return { reaches: false, voices: [], change: 0, silentWithout: false }
+  if (reaching.some((v) => traceControl(p, v, 'mod', true).nodes.some((n) => isSimNode(p.composition.nodes[n]) || isExternalInput(p.composition.nodes[n]) || isStatefulExpr(p.composition.nodes[n]) || isOscNode(p.composition.nodes[n])))) return { reaches: true, voices: reaching, change: 0, silentWithout: false, viaState: true }
   const off = new Set([nodeId])
   let base = 0, diff = 0, without = 0
   for (const v of reaching) for (const t of EFFECT_TIMES) {

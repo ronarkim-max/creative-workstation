@@ -55,6 +55,9 @@
 .node-tools { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:6px 16px; border-bottom:1px solid var(--border); flex-shrink:0; font-size:12px; }
 .node-tools p,.node-tools small { margin:0; }
 .node-tools select { max-width:240px; }
+.skill-tools { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:3px 10px; border-bottom:1px solid var(--border); flex-shrink:0; font-size:12px; min-width:0; }
+.skill-tools small,.skill-tools span { margin:0; max-width:100%; overflow-wrap:anywhere; }
+.skill-tools select { max-width:240px; min-width:0; }
 .structure-canvas { position:relative; }
 .structure-canvas > .react-flow { position:absolute; inset:0; }
 .dock-slot { position:relative; min-width:0; min-height:180px; height:400px; max-width:100%; box-sizing:border-box; align-self:stretch; padding-bottom:18px; }
@@ -503,3 +506,6 @@ html,body,#root { height:100%; overflow:hidden; }
 }
 /* AI-ERR-TEXT(real-app 2026-11-07): 패널을 최대화(고정 위치·높은 쌓임)하면 위쪽 오류 띠가 그 밑에 가려 아무 일도 없는 것처럼 보였다. 오류 띠는 패널 위로. */
 .workstation > .workspace-error[role=alert] { position: relative; z-index: 200001; }
+.control-bar { position:absolute; left:12px; bottom:56px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:6px 10px; background:var(--panel, #12141a); border:1px solid var(--border, #2a2d36); border-radius:8px; font-size:12px; max-width:calc(100% - 24px); z-index:5; }
+.control-bar label { display:flex; gap:4px; align-items:center; }
+canvas.control-drag { cursor: move; }

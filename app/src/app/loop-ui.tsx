@@ -1,3 +1,4 @@
+import { FEATURES, inverseCandidates, type Candidate, type InverseResult } from '../loop/inverse.ts'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { captureFidelity } from '../loop/fidelity.ts'
 import type { DocumentStore } from '../model/history.ts'
@@ -63,8 +64,14 @@ function FragmentFidelityNote({ item, bind = {}, onBind }: { item: ExternalItem;
   </details>
 }
 
-export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, onRestart, onPlugExternal, onPasteRule, onPasteScene, targets = [] }: { library: ReturnType<typeof useLibrary>; onClose: () => void; onNotice: (text: string, undo?: () => void) => void; onPlug: (item: LibraryItem, targetId?: string) => void; onPasteRule?: (item: LibraryItem) => void; onPasteScene?: (item: LibraryItem) => void; targets?: readonly PlugTarget[]; onPreview: (item: LibraryItem) => void; onRestart: (item: LibraryItem) => void; onPlugExternal?: (item: ExternalItem, target?: string, bind?: PlugBind) => void }) {
-  const { state, commit, warning } = library
+/** CW-508: 잡은 것의 실제 빠르기 곡선에서 다른 원리 후보(실제로 돌려 봄) */
+function inventFor(item: LibraryItem): InverseResult {
+  const t = item.record.t, dt = t.length > 1 ? Math.max(1 / 120, (t[t.length - 1]! - t[0]!) / (t.length - 1)) : 1 / 30
+  return inverseCandidates(item.record.speed.slice(0, 1800), dt)
+}
+export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, onRestart, onPlugExternal, onPasteRule, onPasteScene, onInvent, targets = [] }: { library: ReturnType<typeof useLibrary>; onInvent?: (c: Candidate, item: LibraryItem) => void; onClose: () => void; onNotice: (text: string, undo?: () => void) => void; onPlug: (item: LibraryItem, targetId?: string) => void; onPasteRule?: (item: LibraryItem) => void; onPasteScene?: (item: LibraryItem) => void; targets?: readonly PlugTarget[]; onPreview: (item: LibraryItem) => void; onRestart: (item: LibraryItem) => void; onPlugExternal?: (item: ExternalItem, target?: string, bind?: PlugBind) => void }) {
+  const { state, commit, warning, where } = library
+  const [invent, setInvent] = useState<{ item: LibraryItem; result: InverseResult } | null>(null)
   const [query, setQuery] = useState(''), [folder, setFolderFilter] = useState<string | null>(null)
   const [hover, setHover] = useState<{ item: LibraryItem; x: number; y: number } | null>(null)
   const [menu, setMenu] = useState<{ item: LibraryItem; x: number; y: number } | null>(null)
@@ -150,6 +157,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
     { id: 'restart', label: '여기서부터 다시 (새 버전)', onSelect: () => onRestart(item) },
     ...(item.object && onPasteRule ? [{ id: 'paste-rule', label: '만드는 규칙 붙이기 · 지금 작품 구조에 새 노드로', onSelect: () => onPasteRule(item) } as MenuEntry] : []),
     ...(onPasteScene ? [{ id: 'scene', label: '장면 그대로 붙이기 · 잡은 순간 작품 전체를 새 노드로', onSelect: () => onPasteScene(item) } as MenuEntry] : []),
+    ...(onInvent ? [{ id: 'invent', label: '다른 원리로 다시 만들기 · 후보 찾기', onSelect: () => setInvent({ item, result: inventFor(item) }) } as MenuEntry] : []),
     { separator: true, id: 's0' },
     { id: 'rename', label: '이름 바꾸기', hint: 'F2', onSelect: () => startEdit(item, 'name') },
     { id: 'tags', label: '태그 붙이기', onSelect: () => startEdit(item, 'tags') },
@@ -180,6 +188,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
       <input type="search" placeholder="이름·태그 검색" aria-label="라이브러리 검색" value={query} onChange={(e) => setQuery(e.target.value)} />
       {allFolders.length > 0 && <select aria-label="폴더" value={folder ?? ''} onChange={(e) => setFolderFilter(e.target.value || null)}><option value="">모든 폴더</option>{allFolders.map((f) => <option key={f} value={f}>{f}</option>)}</select>}
     </div>
+    {where && <small className="muted library-where" data-testid="library-where" title="LIB-STORE: 데스크톱은 이 폴더의 파일 — 직접 백업·옮기기 가능">저장: {where}</small>}
     {warning && <p className="library-warning" role="alert">{warning}</p>}
     {picked.length > 1 && <div className="library-group" role="group" aria-label="고른 항목 함께">
       <span>{picked.length}개 고름</span>
@@ -244,6 +253,13 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
       <ul className="fidelity-lines" aria-label="이 기록이 얼마나 정확한지">{captureFidelity(hover.item.record).lines.map((l) => <li key={l}>{l}</li>)}</ul>
       <small className="muted">그때 구조 포함 · MOCK 기록</small>
     </div>}
+    {invent && <section className="library-invent" aria-label="다른 원리 후보" data-testid="invent-panel">
+      <header><strong>다른 원리 후보 · {invent.item.name}</strong><button aria-label="후보 닫기" onClick={() => setInvent(null)}>×</button></header>
+      <p className="muted">{invent.result.note}</p>
+      <ul>{invent.result.candidates.map((c) => <li key={c.id} data-principle={c.principle}><span>{c.label}</span><span className="muted"> · 거리 {c.distance.toFixed(3)}{c.kind === 'baseline' ? ' · 기준선(원리 아님)' : ' · 재구성 후보'}</span>
+        {c.kind === 'reconstruction' && <button onClick={() => { onInvent!(c, invent.item); setInvent(null) }} title="이 원리의 실제 노드를 지금 작품에 새로 넣어요(연결은 직접) — 실행 취소 한 칸">구조에 넣기</button>}</li>)}</ul>
+      <small className="muted">비교한 성질: {invent.result.keep.map((k) => FEATURES[k]).join(' · ')} — 관찰만으로 원래 원리를 알 수는 없어요</small>
+    </section>}
     {menu && <ContextMenu x={menu.x} y={menu.y} label={`${menu.item.name} 메뉴`} entries={menuEntries(menu.item)} onClose={() => setMenu(null)} />}
   </aside>
 }
@@ -285,7 +301,7 @@ export function PlugPanel({ store, onError, children }: { store: DocumentStore; 
 }
 
 /** 처음 켜면 보이는 시작 카드: 구조부터 랜덤 생성 / 추천(규칙 기반, 실제 AI 아님) / 다시 굴리기 / 일부만 다시. */
-export function StartCard({ blank = false, candidate, parts, onRandom, onRecommend, onReroll, onExample, onClose }: {
+export function StartCard({ blank = false, candidate, parts, onRandom, onRecommend, onReroll, onExample, onSimExample, onClose }: {
   /** 아직 아무것도 시작하지 않음: 가운데에 요청만 띄우고 닫을 수 없다. */
   blank?: boolean
   candidate: { title: string; why: string } | null
@@ -294,6 +310,8 @@ export function StartCard({ blank = false, candidate, parts, onRandom, onRecomme
   onRecommend: () => void
   onReroll: (parts: string[]) => void
   onExample: () => void
+  /** CW-306 바람 → 실제 입자 → 소리 예제 */
+  onSimExample?: () => void
   onClose: () => void
 }) {
   const [picked, setPicked] = useState<string[]>([])
@@ -302,7 +320,7 @@ export function StartCard({ blank = false, candidate, parts, onRandom, onRecomme
     <div className="start-actions">
       <button className="primary" onClick={onRandom}>구조부터 랜덤 생성</button>
       <button onClick={onRecommend} title="규칙 기반 추천 · 실제 AI 아님">추천 받기</button>
-      <button onClick={onExample}>예제로</button>
+      <button onClick={onExample}>예제로</button>{onSimExample && <button onClick={onSimExample} title="바람이 실제 입자 시뮬레이션을 움직이고, 입자들의 정렬도가 소리를 조절해요">입자 → 소리 예제</button>}
     </div>
     <p className="muted">추천은 규칙 기반이에요 (실제 AI 아님).</p>
   </section>

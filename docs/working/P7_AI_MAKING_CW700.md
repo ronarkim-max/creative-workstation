@@ -1,0 +1,39 @@
+# P7 — AI 전문 제작·새 알고리즘의 첫 바탕 (CW-700~707)
+
+작성: Claude, 2026-11-07, 브랜치 `cw/p3-p7`. **실제 AI 모델은 한 번도 부르지 않았다**(이 환경에 Ollama 없음). AI 쪽 시험은 정해 둔 가짜 답이다.
+
+## 읽은 원문
+| 출처 | 등급 |
+|---|---|
+| PR #48 AI_PRO_01_REPO_GAP_HANDOFF · AI_PRO_01_ARCHITECTURE_DRAFT(discover→inspect→plan→preview→apply→observe→validate→revise→record, "명령을 보낼 수 있다 ≠ 실제 수행", 단일 orchestrator baseline) | FULL_READ |
+| PR #48 AI_PRO_01_EVALUATION_PROTOCOL · TOOL_CAPABILITY_MATRIX | INDEX_ONLY(CW-706 A/B/C는 실제 모델·앱 필요 — 이번엔 안 함) |
+| CORE 아키텍처 §2-A(없는 능력만 작은 코드로, 격리 검증, 편집 가능한 결과) · §4 Ability | FULL_READ(P3) |
+| Issue #40 AI-MOD-01 · 인터뷰 7라운드(작은 건 바로/큰 건 승인/실험 중 바로) | REUSED(P3 전문) |
+| 코드: ai-groups · panels(AI 제안 경로) · session(createProposal·dryRun·apply) · tools/cw.ts · node-tools | FULL_READ(해당 부분) |
+
+## 판정
+| CW | 판정 | 한 것 | 등급 |
+|---|---|---|---|
+| 700 | DONE(작품 범위) | `cw capabilities`에 더할 수 있는 노드(화면 노드 도구와 **같은 목록** `templates.ts`)·포트 단위·값 범위·effect·상태 슬롯 · TD/Blender/Max는 CLI에서 **"unknown"**(설치·연결을 가정하지 않음) · 되돌리기 범위. **고친 결함**: AI "파티클" 묶음이 고정 이름(MOCK 입자)만 봐서 실제 입자 예제에서 AI 조절이 안 됐음 → 결과에 이어진 실제 시뮬레이션의 결합·잡음 | unit(CLI 실제 실행) |
+| 701 | PARTIAL | 기존: AI 제안 = base 판·읽은 키·dry-run·충돌 검토 후 적용. 이번: 구조 제안도 같은 제안 경로로(702). **없음**: observe→repair를 화면 AI에 연결, Shadow arm(CW-402)과 연결, 인터뷰 7라운드 "작은 건 바로" 규칙(REQUIREMENT-GAP 유지) | unit |
+| 702 | PARTIAL | `ai-plan.ts`: AI 답 `{steps:[add/connect/set/disconnect]}` → 노드는 목록 종류만, **ID는 앱이 만듦**, 없는 노드·포트·연결·모르는 단계는 무엇이 틀렸는지 전부 대며 거절, 값 범위는 명령이 검사, 한 트랜잭션(origin ai) 제안. 한 답으로 새 되먹임 토폴로지 시험. **없음**: 로컬 AI 프롬프트·화면 연결, 실제 모델 시험 | unit(가짜 답) |
+| 703 | PARTIAL(첫 조각) — **CODE-NODE-Q 대기** | **식 노드**: 작품 안에 글로 쓴 계산 규칙(x·t·함수·조건). 자바스크립트 실행 없음(자체 해석기, 크기 상한). `node.code.set` 명령(틀린 식 거절, 실행 취소 한 칸, effect 자동 pure/reads-time), Inspector 편집기(틀린 곳 표시). 식 한 줄 바꾸면 실제 소리 엔진이 받는 변조 지수가 바뀜(unit) · 화면 편집 e2e. **없음**: 상태(이전 값), 오디오 샘플 단위 DSP, GLSL·JS·WASM — 새 보안 경계라 사용자 승인 필요 | unit + e2e + 화면 확인 |
+| 704 | PARTIAL | `planWithRepair`: 문제 목록을 다시 주고 최대 2번(상한 5), 시도·문제·호출 수 기록, 계속 실패·AI 오류면 작품 그대로. 판정은 명령·실행 판정(AI 자기 점수 안 받음). 실제 모델·비용 기록 없음 | unit(가짜 답) |
+| 705 | DONE(기록) | 아래 표 — 차용한 기법, 코드 가져오기 없음, 새 의존성 없음 | 문서 |
+| 706 | CONDITIONAL(G3/G4·비용) | TD·Max·Blender 과제 A/B/C 비교는 실제 모델·앱·사용자 PC 필요 | — |
+| 707 | CONDITIONAL | 단일 baseline 측정 전 다중 모델 안 늘림(지켜짐 — 이번에 모델 추가 없음) | — |
+
+## CW-705 차용한 기법 (이번 P3~P7)
+| 기법 | 어디 | 가져온 방식 | 라이선스·출처 |
+|---|---|---|---|
+| Vicsek 국소 정렬 모형(1995) | 입자 시뮬레이션 | 원리만, 직접 구현 · 결합/잡음/force 변형 | 논문 원리(코드 없음) |
+| GStreamer clock/running-time · MF presentation clock · TD Time Slicing | 시계 이름·바꾸기 | 원리만 | 공식 문서(archive 19 인용) |
+| NTP/PTP식 offset+skew 최소제곱 | ClockMap | 원리만 | 표준 원리 |
+| JUCE·VST3 큐 / Max SIAI(문서 18·19) | Shadow arm·commit | 원리만 | 공식 문서 |
+| DOMINO-005 블랙박스 탐색 | 역발명 후보 | 작은 격자 탐색 | 원리 |
+| GitHub Actions SHA 고정(DL-061) · Node-RED subflow | 스킬 판 고정 · 역할 변수 | 원리만 | 공식 문서 |
+| Pratt 연산자 우선순위 파싱(1973) · Max [expr]·TD 식 | 식 언어 | 원리만, 직접 구현 | 논문·제품 관례 |
+새 패키지·복사 코드 없음 → GPL·재배포 문제 없음. "새 발명"이라고 부르지 않음.
+
+## Philosophy fit
+넓힘: 노드 목록에 없는 계산 규칙을 사람이 글로 직접 써서 실제 소리를 바꿈(직접 편집 자유), AI가 값뿐 아니라 구조(노드·연결)를 제안할 바탕. 줄인 것 없음. 안전: 식 언어는 바깥에 닿을 수 없음, 임의 코드는 승인 전 안 함, AI 답은 믿지 않는 입력으로 검사.

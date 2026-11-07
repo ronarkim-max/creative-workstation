@@ -2,14 +2,10 @@ import { useState, useSyncExternalStore } from 'react'
 import type { Project } from '../model/types.ts'
 import type { Op } from '../model/commands.ts'
 import type { DocumentStore } from '../model/history.ts'
-import { createSeedProject } from '../model/seed.ts'
 import { transaction } from './editing.ts'
 
-const catalog = [
-  ['source', '입력 · Sensor/Noise'], ['mapper', '변환 · Mapper'],
-  ['audio', '오디오 · FM'], ['visual', '영상 · Particle Motion'], ['output', '결과 · Result'],
-] as const
-export type CatalogKind = typeof catalog[number][0]
+import { CATALOG as catalog, template, type CatalogKind } from '../loop/templates.ts'
+export type { CatalogKind }
 type Add = Extract<Op, { type: 'node.add' }>
 function checkId(project: Project, id: string) {
   if (!/^[a-zA-Z0-9_-]{1,128}$/.test(id) || ['__proto__', 'constructor', 'prototype'].includes(id) || Object.hasOwn(project.composition.nodes, id)) {
@@ -19,9 +15,7 @@ function checkId(project: Project, id: string) {
 export function buildNodeAdd(project: Project, kind: CatalogKind, newId: string): Add {
   checkId(project, newId)
   if (!catalog.some(([value]) => value === kind)) throw Error('지원하지 않는 노드 종류입니다.')
-  const seed = createSeedProject()
-  const template = Object.values(seed.composition.nodes).find(node => node.kind === kind)!
-  const node = structuredClone(template); node.id = newId
+  const node = template(kind); node.id = newId
   // NODE-ADD-OVERLAP(real-app 2026-11-07): 새 노드가 늘 왼쪽 위 근처에 놓여 Mapper 같은 기존 노드를 덮었다.
   // 이제 지금 노드들 아래 빈 줄(가장 아래 노드 + 160)의 왼쪽 끝에 놓는다. 노드가 없으면 예전 자리.
   const placed = project.composition.nodeOrder.map((id) => project.layout.nodes[id]).filter((p): p is { x: number; y: number } => !!p && Number.isFinite(p.x) && Number.isFinite(p.y))

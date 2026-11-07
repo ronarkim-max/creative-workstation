@@ -40,6 +40,7 @@ import type { LibraryItem } from '../loop/library.ts'
 import type { ExternalItem } from '../loop/external-fragment.ts'
 import { LIBRARY_DRAG_TYPE, LibraryDrawer, PlugPanel, StartCard, Toast } from './loop-ui.tsx'
 import { PARTS, TOPOLOGY_LABEL, randomProject, recommend, topologyOf, type Part } from '../loop/start.ts'
+import { simExampleProject } from '../loop/particles.ts'
 import { createSeedProject as exampleProject } from '../model/seed.ts'
 import { buildMotionPlug, listPlugs, plugTargets, type PlugSettings } from '../loop/fragment.ts'
 import { buildRulePaste, buildScenePaste } from '../loop/paste.ts'
@@ -58,6 +59,14 @@ import { fromSaved, toSaved } from './version-save.ts'
 import { MergePanel } from './merge-ui.tsx'
 import { readCaptureLength, useLibrary, writeCaptureLength } from './library-hooks.ts'
 import { ContextMenu } from './context-menu.tsx'
+import { SimLive } from '../loop/sim-live.ts'
+import { closureOf } from '../loop/closure.ts'
+import { candidateOps } from '../loop/invent.ts'
+import { lawVariants } from '../loop/law-variants.ts'
+import type { Op } from '../model/commands.ts'
+import { MAX_CONTROLS, controlValue, rebind, type GestureControl } from '../loop/gesture-control.ts'
+import { ControlBar } from './control-bar.tsx'
+import { SkillTools } from './skill-tools.tsx'
 import { describeSelection, emptySelection, extractRule, mergeSelection, objectMotion, parseSpokenSelection, rulesFor, selectionSize, type ObjectSelection } from '../loop/object.ts'
 import { deriveMock, upstream } from './view.ts'
 import { ObjectPanel, SpeakPick } from './object-ui.tsx'
@@ -68,7 +77,8 @@ function WorkspaceApp() {
     try { return readViewPreferences(window.localStorage) }
     catch { return { version: 1 as const, view: 'result' as const, splitRatio: 50 } }
   })
-  const [original, setOriginal] = useState(() => createDocumentStore(createSeedProject()))
+  // ?start=sim: 시험 A 예제(바람 → 실제 입자 → 소리, CW-306)로 바로 시작
+  const [original, setOriginal] = useState(() => createDocumentStore((() => { try { return new URLSearchParams(window.location.search).get('start') === 'sim' } catch { return false } })() ? simExampleProject() : createSeedProject()))
   const [experiment, setExperiment] = useState<Experiment | null>(null)
   const [mode, setMode] = useState<'a' | 'b'>('a'), [generation, setGeneration] = useState(0)
   const store = mode === 'b' && experiment ? experiment.store : original
@@ -109,10 +119,43 @@ function WorkspaceApp() {
   const chooseLength = (v: CaptureLength) => { setCaptureLength(v); writeCaptureLength(v) }
   /** 처음 켜면 아무것도 돌지 않는다. 시작을 고르거나 파일을 열면 시작된다(사용자 요청 2026-11-03). */
   // ?start=example: 예제로 바로 시작(시험·바로가기용). 기본은 아무것도 돌지 않는 빈 시작.
-  const [startExample] = useState(() => { try { return new URLSearchParams(window.location.search).get('start') === 'example' } catch { return false } })
+  const [startExample] = useState(() => { try { return new URLSearchParams(window.location.search).get('start') === 'example' || new URLSearchParams(window.location.search).get('start') === 'sim' } catch { return false } })
   const [started, setStarted] = useState(startExample)
   const [objSel, setObjSel] = useState<ObjectSelection>(emptySelection)
+  // CW-805 끌기 조작기: 켜져 있으면 결과 화면 끌기 = 묶은 값 바꾸기(gesture → 실행 취소 한 칸)
+  const [control, setControl] = useState<GestureControl | null>(null)
+  const controlStart = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
+  const [simLive] = useState(() => new SimLive()) // P5: 결과 화면의 실제 입자 장부 — 고른 물체 패널이 같은 것에 상태 조작을 건다
   const pick = (next: ObjectSelection, additive: boolean) => setObjSel(s => mergeSelection(s, next, additive))
+  const makeControl = (nodeId: string) => {
+    const n = store.getCommittedState().document.composition.nodes[nodeId]
+    if (!n) return
+    const has = (k: string) => n.params.some((q) => q.id === k)
+    const c: GestureControl = { id: `ctl-${crypto.randomUUID()}`, name: `${n.label} 끌기`, nodeKind: n.kind, nodeId, x: has('coupling') ? 'coupling' : n.params[0]?.id ?? null, y: has('noise') ? 'noise' : n.params[1]?.id ?? null, gain: 1 }
+    const list = library.state.controls ?? []
+    if (list.length >= MAX_CONTROLS) { setError(`끌기 조작기는 ${MAX_CONTROLS}개까지예요`); return }
+    library.commit({ ...library.state, controls: [c, ...list] })
+    setControl(c); setObjSel(emptySelection())
+    notify(`끌기 조작기를 켰어요 — 결과 화면을 끌면 가로 ${c.x ?? '없음'} · 세로 ${c.y ?? '없음'}이 바뀌어요(끌기 한 번 = 실행 취소 한 칸)`)
+  }
+  const updateControl = (c: GestureControl) => { setControl(c); library.commit({ ...library.state, controls: (library.state.controls ?? []).map((x) => x.id === c.id ? c : x) }) }
+  const controlDrag = control ? {
+    begin: () => {
+      const b = rebind(store.getCommittedState().document, control)
+      if (!b.ok) { setError(b.why); return }
+      if (b.control.nodeId !== control.nodeId) updateControl(b.control)
+      const n = store.getCommittedState().document.composition.nodes[b.control.nodeId]!
+      controlStart.current = { x: n.params.find((q) => q.id === b.control.x)?.base ?? 0, y: n.params.find((q) => q.id === b.control.y)?.base ?? 0 }
+      const r = store.beginGesture(`control-${control.id}`, `끌기 조작기 · ${control.name}`); if (!r.ok) setError(r.error.message)
+    },
+    move: (dx: number, dy: number) => {
+      if (!store.getSnapshot().gesture) return
+      const doc = store.getCommittedState().document, ops: Op[] = []
+      for (const [axis, d] of [['x', dx], ['y', dy]] as const) { const id = axis === 'x' ? control.x : control.y, v = controlValue(doc, control, axis, controlStart.current[axis], d); if (id && v !== null) ops.push({ type: 'param.set', args: { nodeId: control.nodeId, paramId: id, base: v } }) }
+      if (ops.length) store.updateGesture(transaction(ops, `끌기 조작기 · ${control.name}`))
+    },
+    end: () => { if (store.getSnapshot().gesture) { const r = store.commitGesture(); if (!r.ok) setError(r.error.message) } },
+  } : undefined
   // VISUAL-01: TouchDesigner 실제 화면이 보이는 동안은 MOCK 위에서 고른 것이 의미가 없으므로 비운다.
   // 외부 프로그램(TD·Blender)의 실제 화면이 오는지, 둘 다 오면 어느 것을 앞에 둘지.
   const [livePictures, setLivePictures] = useState<Record<PictureKey, boolean>>({ td: false, blender: false })
@@ -148,11 +191,14 @@ function WorkspaceApp() {
     const motion = objectMotion(win.frames, objSel, doc)
     const record = { ...base, speed: motion.speed.length === base.t.length ? motion.speed : base.speed }
     const rules = rulesFor(doc, objSel), included = includedIds.filter(id => rules.connected.some(c => c.nodeId === id))
+    const ruleJson = extractRule(doc, [...rules.ruleNodes, ...included])
     const frames = recordFrames(record), traits = measureTraits(frames), seconds = frames[frames.length - 1]!.t - frames[0]!.t
     const media = [describeSelection(objSel), ...included.map(id => doc.composition.nodes[id]?.label ?? id)]
     const at = new Date()
     const item: LibraryItem = { id: `obj-${at.getTime()}-${Math.random().toString(36).slice(2, 7)}`, kind: 'capture', name: autoName(traits, seconds, media, at), nameEdited: false, folder: '', tags: [], createdAt: at.getTime(), seconds, media, traits, preview: downsample(record.speed, 48), record,
-      object: { particles: objSel.particles.slice(0, 2000), shapes: objSel.shapes, path: motion.path, ruleNodeIds: rules.ruleNodes, includedIds: included, ruleJson: extractRule(doc, [...rules.ruleNodes, ...included]) } }
+      object: { particles: objSel.particles.slice(0, 2000), shapes: objSel.shapes, path: motion.path, ruleNodeIds: rules.ruleNodes, includedIds: included, ruleJson,
+        closure: closureOf(doc, [...rules.ruleNodes, ...included], ruleJson, committed.revision),
+        ...(objSel.sim?.length ? { sim: { picks: objSel.sim, stateEvents: simLive.eventsBetween(win.frames[0]!.t, win.frames[win.frames.length - 1]!.t) } } : {}) } }
     const error = library.add(item)
     notify(error ?? `뜯었어요 · ${item.name}`)
   }
@@ -272,6 +318,7 @@ function WorkspaceApp() {
   })
   const reroll = (parts: string[]) => safety.guard('다시 굴리기', () => { if (replaceWork(randomProject(newSeed(), original.getSnapshot().document, new Set(parts as Part[])))) setCandidate(c => c ?? { title: '다시 굴림', why: '' }) })
   const beginExample = () => safety.guard('예제로 시작', () => { if (replaceWork(exampleProject())) setCandidate(null) })
+  const beginSimExample = () => safety.guard('입자 → 소리 예제로 시작', () => { if (replaceWork(simExampleProject())) setCandidate(null) })
   const [versions, setVersions] = useState<Version[]>([])
   const [versionId, setVersionId] = useState<string | null>(null)
   const [treeOpen, setTreeOpen] = useState(false)
@@ -436,7 +483,7 @@ function WorkspaceApp() {
     </div>}
     {safety.warning && <div role="status" className="workspace-error safety-warning">{safety.warning}</div>}
     {error && <div role="alert" className="workspace-error">{error}<button aria-label="오류 닫기" onClick={() => setError('')}>닫기</button></div>}
-    <div className={`mode-content mode-${shownView}`} ><div className="result-stage-container" hidden={shownView === 'structure'}><ResultStage key={sideBySide && activeVersion ? `a-${activeVersion.id}` : mode === 'b' && activeVersion ? `b-${activeVersion.id}` : 'live'} startTime={(sideBySide || mode === 'b') && activeVersion ? activeVersion.startT : 0} label={sideBySide ? '원래 작품' : '결과 전용 화면'} project={sideBySide ? original.getSnapshot().document : snapshot.document} active={shownView !== 'structure'} blank={!started} external={tdShowing && !sideBySide} selection={sideBySide ? undefined : objSel} onPick={sideBySide || tdShowing ? undefined : pick} revision={snapshot.committedRevision} recorder={recorder} onSignals={sideBySide ? undefined : offerSignals} voice={sideBySide ? undefined : voice} onContextMenu={e => { e.preventDefault(); if (started) setStageMenu({ x: e.clientX, y: e.clientY }) }}
+    <div className={`mode-content mode-${shownView}`} ><div className="result-stage-container" hidden={shownView === 'structure'}><ResultStage key={sideBySide && activeVersion ? `a-${activeVersion.id}` : mode === 'b' && activeVersion ? `b-${activeVersion.id}` : 'live'} startTime={(sideBySide || mode === 'b') && activeVersion ? activeVersion.startT : 0} label={sideBySide ? '원래 작품' : '결과 전용 화면'} project={sideBySide ? original.getSnapshot().document : snapshot.document} active={shownView !== 'structure'} blank={!started} external={tdShowing && !sideBySide} selection={sideBySide ? undefined : objSel} onPick={sideBySide || tdShowing ? undefined : pick} revision={snapshot.committedRevision} recorder={recorder} onSignals={sideBySide ? undefined : offerSignals} voice={sideBySide ? undefined : voice} simLive={sideBySide ? undefined : simLive} {...(controlDrag && !sideBySide ? { controlDrag } : {})} onContextMenu={e => { e.preventDefault(); if (started) setStageMenu({ x: e.clientX, y: e.clientY }) }}
         onDragOver={e => { if (e.dataTransfer.types.includes(LIBRARY_DRAG_TYPE)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropping(true) } }}
         onDragLeave={e => { if (e.currentTarget === e.target) setDropping(false) }}
         onDrop={(e, target) => { const id = e.dataTransfer.getData(LIBRARY_DRAG_TYPE); setDropping(false); if (!id) return; e.preventDefault(); const item = library.state.items.find(i => i.id === id); if (item) plug(item, undefined, '', target ?? undefined) }}>
@@ -444,27 +491,34 @@ function WorkspaceApp() {
         {!sideBySide && <ExternalPictureLayer which="blender" layer={pictureLayers.blender} onShowing={onPictureShowing} />}
         {!sideBySide && frontPicture === 'td' && <TdFilmstrip />}
         {!sideBySide && livePictures.td && livePictures.blender && <PictureMixControl mix={mix} onChange={setMix} />}
+        {control && !sideBySide && <ControlBar control={control} project={snapshot.document} onChange={updateControl} onOff={() => setControl(null)} />}
         {dropping && <div className="drop-zone" aria-hidden="true"><strong>여기에 놓으면 3D 물체에 꽂혀요</strong><span>움직이는 방식이 옮겨갑니다 · 물체가 없으면 새로 만들어요</span></div>}
-        {!started && <StartCard blank candidate={null} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={beginExample} onClose={() => undefined} />}
+        {!started && <StartCard blank candidate={null} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={beginExample} onSimExample={beginSimExample} onClose={() => undefined} />}
         {started && (plugCount > 0
           ? <PlugPanel store={store} onError={setError}><MotionStreamControl streamer={streamer} /></PlugPanel>
           : streamer.multi && <aside className="plug-panel stream-only" aria-label="TouchDesigner로 보내기" onContextMenu={(e) => e.stopPropagation()}><header><strong>TouchDesigner로 보내기</strong><span className="muted">꽂힌 것 없이도</span></header><MotionStreamControl streamer={streamer} /></aside>)}
-        {started && selectionSize(objSel) > 0 && !sideBySide && !libraryOpen && <ObjectPanel key={`${mode}/${generation}`} project={snapshot.document} selection={objSel} recorder={recorder} onTear={tear} onClear={() => setObjSel(emptySelection())} onShowNode={id => { workspace.setSelection([id]); setView('split') }} version={mode === 'b' && activeVersion ? activeVersion : undefined} onBring={bring} />}
-        {started && startOpen && view === 'result' && !libraryOpen && !selectionSize(objSel) && <StartCard candidate={candidate} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={beginExample} onClose={() => setStartOpen(false)} />}
+        {started && selectionSize(objSel) > 0 && !sideBySide && !libraryOpen && <ObjectPanel key={`${mode}/${generation}`} project={snapshot.document} selection={objSel} simLive={simLive} onMakeControl={makeControl} recorder={recorder} onTear={tear} onClear={() => setObjSel(emptySelection())} onShowNode={id => { workspace.setSelection([id]); setView('split') }} version={mode === 'b' && activeVersion ? activeVersion : undefined} onBring={bring} />}
+        {started && startOpen && view === 'result' && !libraryOpen && !selectionSize(objSel) && <StartCard candidate={candidate} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={beginExample} onSimExample={beginSimExample} onClose={() => setStartOpen(false)} />}
         {started && (experiment || extCopies.length > 0) && <nav className="version-bar" aria-label="버전 비교" data-side={sideBySide || undefined}><button aria-pressed={mode === 'a' && !sideBySide} onClick={() => chooseVersion(null)}>원래</button><button aria-pressed={mode === 'b' && !sideBySide} onClick={() => { setSideBySide(false); chooseVersion(activeVersion ?? versions[versions.length - 1] ?? null) }} disabled={!versions.length}>다시</button><button aria-pressed={sideBySide} onClick={() => { if (!activeVersion && versions.length) chooseVersion(versions[versions.length - 1]!); setSideBySide(s => !s) }} disabled={!versions.length}>나란히</button><button aria-pressed={treeOpen} aria-expanded={treeOpen} onClick={() => { setTreeOpen(o => !o); setLibraryOpen(false) }} disabled={!versions.length && !extCopies.length}>나무</button>{activeVersion && <span className="muted" title={activeVersion.name}>{activeVersion.name}</span>}</nav>}
         {started && treeOpen && (versions.length > 0 || extCopies.length > 0) && <VersionTree side={sideBySide} versions={versions} currentId={mode === 'b' ? versionId : null} onChoose={v => { setSideBySide(false); chooseVersion(v) }} onClose={() => setTreeOpen(false)} onMerge={v => { setMerging(v); setTreeOpen(false) }} />}
         {started && merging && versions.includes(merging) && <MergePanel key={merging.id} version={merging} original={original} onClose={() => setMerging(null)} onDone={m => { setMerging(null); notify(m) }} />}
         {started && <div className="stage-actions"><SpeakPick onSpeak={speak} /><button aria-pressed={libraryOpen} onClick={() => setLibraryOpen(o => !o)} title="라이브러리 (L)">라이브러리</button><SoundToggle voice={voice} project={snapshot.document} onTear={tearSound} />{!selectionSize(objSel) && !sideBySide && <span className="pick-hint">{frontPicture ? (frontPicture === 'td' && tdStructure ? '오른쪽 아래 단계 띠에서 단계를 골라 크게 보기 · 뜯기·값 바꾸기·여기서부터 다시는 실제 구조에서' : `${PICTURE_NAMES[frontPicture]} 화면은 그림 위를 눌러 고를 수 없어요(어느 물체인지 정확히 알 수 없어서) · 고르기·뜯기·바꾸기는 실제 구조에서`) : '마음에 드는 물체를 클릭하거나 끌어서 고르기 · Shift로 더하기'}</span>}{frontPicture && !sideBySide && (frontPicture === 'td' ? tdStructure : blenderStructure) && <button onClick={() => { structureTabRequest.open(frontPicture); setView('structure') }}>이 화면을 만드는 실제 구조 보기</button>}</div>}
-        {libraryOpen && <LibraryDrawer library={library} onClose={() => setLibraryOpen(false)} onNotice={notify} onPlug={(item, targetId) => plug(item, undefined, '', targetId)} onPasteRule={pasteRule} onPasteScene={pasteScene} targets={plugTargets(snapshot.document)} onPreview={(item) => { setPreviewItem(item); setLibraryOpen(false) }} onRestart={restartFrom} onPlugExternal={window.creativeConnections?.tdPlug || window.creativeConnections?.blenderPlug ? askPlugExternal : undefined} />}
+        {libraryOpen && <LibraryDrawer library={library} onInvent={(c, item) => { const ops = candidateOps(store.getCommittedState().document, c); if (!ops) return; const r = store.dispatch(transaction(ops, `다른 원리 후보 넣기 · ${item.name}`)); if (r.ok) { notify(`넣었어요 · ${c.label} — 재구성 후보예요(원래 원리 아님). 구조에서 이어 보세요`); setView('split') } else setError(r.error.message) }} onClose={() => setLibraryOpen(false)} onNotice={notify} onPlug={(item, targetId) => plug(item, undefined, '', targetId)} onPasteRule={pasteRule} onPasteScene={pasteScene} targets={plugTargets(snapshot.document)} onPreview={(item) => { setPreviewItem(item); setLibraryOpen(false) }} onRestart={restartFrom} onPlugExternal={window.creativeConnections?.tdPlug || window.creativeConnections?.blenderPlug ? askPlugExternal : undefined} />}
         {previewItem && !sideBySide && <PreviewPicker key={previewItem.id} item={previewItem} onPick={(v) => plugVariant(previewItem, v)} onClose={() => setPreviewItem(null)} />}
       </ResultStage>{sideBySide && activeVersion && <ResultStage key={`b-${activeVersion.id}`} label="다시 돌린 버전" project={activeVersion.experiment.store.getSnapshot().document} active={view !== 'structure'} startTime={activeVersion.startT}><span className="side-label">다시 · 잡은 순간부터</span></ResultStage>}{started && view === 'result' && <ResultTools />}</div><div className="editor-workspace" hidden={shownView === 'result'}><div className="editor-toolbar"><div className="branch-tabs" aria-label="원본과 실험"><button disabled={!!snapshot.gesture} aria-pressed={mode === 'a'} onClick={() => setMode('a')}>A 원본</button><button disabled={!experiment || !!snapshot.gesture} aria-pressed={mode === 'b'} onClick={() => setMode('b')}>B 실험</button><span className="muted">파일을 열면 해당 문서의 Undo가 초기화됩니다.</span></div>
-    <NodeTools store={store} selectedId={selected} onSelect={id => { workspace.setSelection(id ? [id] : []); if (id && view === 'result') setView('structure') }} onError={setError} /></div>
+    <NodeTools store={store} selectedId={selected} onSelect={id => { workspace.setSelection(id ? [id] : []); if (id && view === 'result') setView('structure') }} onError={setError} /><SkillTools store={store} library={library} selectedId={selected} onError={setError} onNotice={notify} /></div>
     <div className="workspace-body"><FreePanel id="outline" title="작품 목록"><aside className="node-outline" aria-label="작품 구성" title="클릭 · Shift+클릭 범위 · Ctrl+클릭 더하기/빼기 · Ctrl+A 전부" onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); const all = selectAll(snapshot.document.composition.nodeOrder); anchor.current = all.anchor; workspace.setSelection(all.selection) } }}><h2>작품 구성</h2>{snapshot.document.composition.nodeOrder.map(id => <button key={id} aria-pressed={selectedIds.includes(id)} onClick={e => pickInList(id, modsOf(e))}>{snapshot.document.composition.nodes[id]?.label}</button>)}{selectedIds.length > 1 && <small className="muted">{selectedIds.length}개 고름 · Delete로 함께 지우기</small>}</aside></FreePanel>
       <div className="workspace-canvas structure-only" tabIndex={0} role="region" aria-label="작품 보기 영역" data-view-canvas="true"><div className="structure-container"><FreePanel id="structure" title="구조 편집"><StructureArea onTear={(item) => { const e = library.addExternal(item); if (!e) notify(`뜯었어요 · ${item.name} (라이브러리)`); return e }} ours={<StructureView project={snapshot.document} store={store} selectedId={selected} selectedIds={selectedIds} onSelect={select} onError={setError} />} /></FreePanel></div></div>
       <FreePanel id="inspector" title="속성"><Inspector project={snapshot.document} store={store} selectedId={selected} onError={setError} /></FreePanel></div>
     <div className="context-ai-actions"><button onClick={() => requestAI('particle-behavior')}>생성과 움직임 AI 조정</button><button onClick={() => requestAI('audio-timbre')}>FM 음색 AI 조정</button></div>
     {view === 'split' && <nav className="editor-tool-tabs" aria-label="편집 도구 선택">{[['outline','작품 목록'],['inspector','속성'],['ai','AI 요청'],['experiment','실험 비교'],['review','변경 검토'],['external','외부 연결']].map(([id,label]) => <button key={id} aria-pressed={editTab===id} onClick={()=>setEditTab(id as PanelId)}>{label}</button>)}</nav>}
-    <div className="workspace-bottom" data-edit-tab={editTab}>{view === 'split' && <div className="compact-tool-target"><ToolTarget key={editTab} id={editTab}/></div>}<WorkPanels key={`${mode}/${generation}`} aiRequest={aiRequest?.documentKey === `${mode}/${generation}` ? aiRequest : null} onCloseAI={() => setAIRequest(null)} store={store} original={original} experiment={experiment} selectedId={selected} onExperiment={value => { const v: Version = { id: `ver-${crypto.randomUUID()}`, name: '실험', experiment: value, startT: 0, sourceId: null, parentId: null, createdAt: Date.now() }; setVersions(list => [...list, v]); setVersionId(v.id); setExperiment(value); setMode('b') }} onError={setError} />
+    <div className="workspace-bottom" data-edit-tab={editTab}>{view === 'split' && <div className="compact-tool-target"><ToolTarget key={editTab} id={editTab}/></div>}<WorkPanels key={`${mode}/${generation}`} aiRequest={aiRequest?.documentKey === `${mode}/${generation}` ? aiRequest : null} onCloseAI={() => setAIRequest(null)} store={store} original={original} experiment={experiment} selectedId={selected} onExperiment={value => { const v: Version = { id: `ver-${crypto.randomUUID()}`, name: '실험', experiment: value, startT: 0, sourceId: null, parentId: null, createdAt: Date.now() }; setVersions(list => [...list, v]); setVersionId(v.id); setExperiment(value); setMode('b') }} onLawVariants={() => {
+      const doc = original.getCommittedState(), vs = lawVariants(doc.document, Date.now() % 997)
+      const made: Version[] = vs.filter((x) => x.ok).map((x) => { const base = Object.freeze({ document: structuredClone(doc.document), revision: doc.revision }); return { id: `ver-${crypto.randomUUID()}`, name: `${x.kind === 'law' ? '법칙' : '값만'} · ${x.name}`, experiment: Object.freeze({ base, store: createDocumentStore(x.document!) }), startT: 0, sourceId: null, parentId: null, createdAt: Date.now() } })
+      if (made.length) { setVersions(list => [...list, ...made]); setVersionId(made[0]!.id); setExperiment(made[0]!.experiment); setMode('b') }
+      const failed = vs.filter((x) => !x.ok)
+      notify(`후보 ${made.length}개를 버전으로 만들었어요(원래 작품 그대로)${failed.length ? ` · 안 된 후보 ${failed.length}개: ${failed.map((x) => `${x.name} — ${x.problem}`).join(' / ')}` : ''}`)
+    }} onError={setError} />
     <FreePanel id="external" title="외부 연결"><ExternalPanel key={`external/${mode}/${generation}`} store={store} /></FreePanel>
     </div></div></div>{started && <><FloatingTools /><ManualPanel /></>}
     {stageMenu && <ContextMenu x={stageMenu.x} y={stageMenu.y} label="결과 화면 메뉴" onClose={() => setStageMenu(null)} entries={[

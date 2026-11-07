@@ -40,11 +40,23 @@ export interface DelaySpec {
   unit: DelayUnit
 }
 
+/**
+ * CW-300 · TYPE-01(사용자 승인 "ㄱㄱ"): 층위형 타입 — 값 형태·실행 도메인·물리 단위는 **강제**(맞지 않으면 실행 막힘, 저장은 막지 않음),
+ * 의미 태그는 **열림**(참고 정보, 의미 증명 아님). 모두 선택 칸: 없으면 "모름"이고 몰래 채우지 않는다(옛 v3 파일 그대로 열림).
+ */
+export type ValueShape = 'scalar' | 'vec2' | 'vec3' | 'color' | 'buffer' | 'event'
+
 interface PortBase {
   /** 노드 내부에서 유일한 ID */
   id: PortId
   label: string
   domain: PortDomain
+  /** TYPE-01 물리 단위(model/units.ts의 이름). 같은 차원은 자동 변환, 다른 차원은 Mapping이 필요(실행 막힘). */
+  unit?: string
+  /** TYPE-01 값 형태. 다르면 실행 막힘. */
+  shape?: ValueShape
+  /** TYPE-01 의미 태그(열림 — 누구나 새 태그를 붙임, 검사하지 않음) */
+  tags?: string[]
 }
 
 export interface InputPort extends PortBase {
@@ -88,6 +100,23 @@ export interface MotionMaterial {
   sourceName: string
 }
 
+/**
+ * CW-300 · STATE-01(사용자 승인 "ㄱㄱ해"): 노드가 가진 상태를 **타입 붙은 슬롯**으로 선언. 'opaque' = 안을 모름("통째로만").
+ * version: 알고리즘을 바꿀 때 호환되는 슬롯을 이어받는 기준(같은 id·같은 shape·같은 version이면 이어받음).
+ */
+export interface StateSlot { id: string; label: string; shape: ValueShape | 'opaque'; unit?: string; version: number }
+
+/**
+ * CW-300 · effect 선언(CUT-01 정밀화·TRAJ-02): 노드 작성자가 쓰는 **유일한** 계약. 다시 돌리기 보증(Replay Contract)은
+ * 작성하지 않고 플래너가 이 선언에서 계산한다(작성형 Replay Contract는 REJECTED). 선언이 없으면 "비결정일 수 있음".
+ * ASSUMPTION(Claude, 2026-11-07 — 항목·형식은 Issue #40에서 "구현 때 정함"으로 미뤄 둔 것):
+ *  - pure: 같은 입력이면 같은 출력 · stateful: 상태 슬롯을 쓴다 · reads-time: 시각에 따라 달라짐(결정적)
+ *  - random: 시드 없는 난수 · external-read: 바깥(센서·다른 프로그램)을 읽음 · external-write: 바깥 프로그램을 바꿈 · device-output: 장치로 내보냄(소리·화면)
+ */
+export type EffectKind = 'pure' | 'stateful' | 'reads-time' | 'random' | 'external-read' | 'external-write' | 'device-output'
+export const EFFECT_KINDS: readonly EffectKind[] = ['pure', 'stateful', 'reads-time', 'random', 'external-read', 'external-write', 'device-output']
+export const VALUE_SHAPES: readonly ValueShape[] = ['scalar', 'vec2', 'vec3', 'color', 'buffer', 'event']
+
 export interface GraphNode {
   /** 프로젝트 전체에서 유일하고 안정적인 ID (렌더 순서·인덱스에 의존하지 않음) */
   id: NodeId
@@ -107,6 +136,14 @@ export interface GraphNode {
   external?: ExternalBinding
   /** UCR-FORMAT-Q(v3): kind 'mapping'에서만 — 외부 잇기 하나의 설정(노드 id = 잇기 id, 들어오는 연결 = TD 채널, 나가는 연결 = Blender 값) */
   mapping?: MappingSpec
+  /** CW-300 · STATE-01 상태 슬롯(선택) */
+  state?: StateSlot[]
+  /** CW-300 effect 선언(선택). 없으면 플래너가 "비결정일 수 있음"으로 본다. */
+  effects?: EffectKind[]
+  /** 의미 태그(열림) */
+  tags?: string[]
+  /** CW-703: 글로 쓴 계산 규칙(식 언어 — 자바스크립트 아님, model/expr.ts). 있으면 Mapper 대신 이 식으로 계산 */
+  code?: { lang: 'expr'; source: string }
 }
 
 export type ExternalBinding =

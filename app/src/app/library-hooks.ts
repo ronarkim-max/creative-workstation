@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { loadFromBackend, pickBackend } from './library-backend.ts'
 import { CAPTURE_LENGTHS, DEFAULT_CAPTURE_LENGTH, type CaptureLength } from '../loop/capture.ts'
 import { LIBRARY_BACKUP_KEY, addExternal, addItem, readLibraryChecked, writeLibrary, type LibraryItem, type LibraryState } from '../loop/library.ts'
 import type { ExternalItem } from '../loop/external-fragment.ts'
@@ -27,11 +28,37 @@ export function useLibrary() {
   })
   const [state, setState] = useState<LibraryState>(first.state)
   const [warning, setWarning] = useState(first.warning)
+  // LIB-STORE-Q: 파일(데스크톱)·IndexedDB(브라우저)로. 읽기 전까지는 예전 localStorage 것으로 보이고, 읽으면 맞춘다.
+  const [backend] = useState(() => pickBackend())
+  const [where, setWhere] = useState<string>(backend ? '' : '이 컴퓨터 저장소(localStorage)')
+  const phase = useRef<'loading' | 'ready' | 'blocked'>(backend ? 'loading' : 'ready')
+  const latest = useRef(state)
+  useEffect(() => { latest.current = state }, [state])
+  const dirty = useRef(false)
+  const persist = useCallback((next: LibraryState) => {
+    if (!backend) { const r = writeLibrary(store(), next); setWarning(r.ok ? '' : r.message); return }
+    if (phase.current === 'loading') { dirty.current = true; return }
+    if (phase.current === 'blocked') return
+    void backend.write(JSON.stringify(next)).then((r) => setWarning(r.ok ? '' : r.message ?? '라이브러리를 쓰지 못했어요'))
+  }, [backend])
+  useEffect(() => {
+    if (!backend) return
+    let live = true
+    void loadFromBackend(backend, latest.current).then((o) => {
+      if (!live) return
+      if (o.where) setWhere(o.where)
+      if (o.kind === 'error') { phase.current = 'blocked'; setWarning(o.message); return }
+      phase.current = o.kind === 'loaded' && o.blockWrites ? 'blocked' : 'ready'
+      setState(o.state); latest.current = o.state
+      if (o.kind === 'loaded' && o.note) setWarning(o.note)
+      if (dirty.current && phase.current === 'ready') { dirty.current = false; persist(o.state) }
+    })
+    return () => { live = false }
+  }, [backend, persist])
   const commit = useCallback((next: LibraryState) => {
-    setState(next)
-    const r = writeLibrary(store(), next)
-    setWarning(r.ok ? '' : r.message)
-  }, [])
+    setState(next); latest.current = next
+    persist(next)
+  }, [persist])
   const add = useCallback((item: LibraryItem): string | null => {
     const next = addItem(state, item)
     if ('error' in next) return next.error
@@ -42,6 +69,6 @@ export function useLibrary() {
     if ('error' in next) return next.error
     commit(next); return null
   }, [state, commit])
-  return { state, warning, commit, add, addExternal: addExt }
+  return { state, warning, commit, add, addExternal: addExt, where, backend: backend?.kind ?? 'local' }
 }
 

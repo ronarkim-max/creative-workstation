@@ -1,5 +1,7 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { soundEffectOf } from '../loop/control-graph.ts'
+import { replayedSoundEffect } from '../loop/sim-live.ts'
+import { parseExpr } from '../model/expr.ts'
 import { soundingFmIds } from '../loop/fm.ts'
 import { causeProbe } from './cause-probe.ts'
 import { EXECUTOR_LABEL, influence, plan } from '../loop/plan.ts'
@@ -60,11 +62,30 @@ function Reach({ project, nodeId }: { project: Project; nodeId: string }) {
 function Cause({ project, nodeId }: { project: Project; nodeId: string }) {
   const off = useSyncExternalStore(causeProbe.subscribe, causeProbe.get)
   const e = useMemo(() => soundEffectOf(project, nodeId, soundingFmIds(project)), [project, nodeId])
+  // CW-503: 상태(입자)를 거치면 처음부터 다시 돌려 비교(근사 — 화면과 간격이 달라 똑같은 상태는 아님). 바깥 입력이 길에 있으면 다시 돌릴 수 없음(null)
+  const replayed = useMemo(() => e.viaState ? replayedSoundEffect(project, nodeId, soundingFmIds(project)) : null, [e.viaState, project, nodeId])
   if (!e.reaches) return null
   const pct = Math.round(e.change * 100), on = off.has(nodeId)
   return <div className="inspector-cause" data-testid="inspector-cause" data-change={e.change.toFixed(4)}>
-    <p><strong>빼면 소리가</strong> {e.silentWithout ? '조절이 0이 됨(이 노드 없이는 변조가 사라짐)' : pct === 0 ? '지금 값으로는 그대로(값을 바꾸면 달라질 수 있음)' : `조절이 평균 ${pct}% 달라짐`} <span className="muted" title="실제 소리 엔진과 같은 계산으로 0.5~8초를 비교 — 추정 아님">· 계산</span></p>
+    {e.viaState ? replayed ? <p data-grade="replayed-approx"><strong>빼면 소리가</strong> {replayed.silentWithout ? '조절이 0이 됨' : `조절이 평균 ${Math.round(replayed.change * 100)}% 달라짐`} <span className="muted" title="상태를 가진 노드(입자·상태 식)를 처음부터 다시 돌려 비교 — 화면에서 돈 것과 바퀴 간격이 달라 똑같은 상태는 아님">· 다시 돌려 본 근사</span></p>
+      : <p><strong>빼면 소리가</strong> 바깥 입력(장치 값)을 거쳐 닿아서 다시 계산할 수 없어요 — "잠깐 꺼 보기"로 실제 소리에서 들어 보세요</p> :
+    <p><strong>빼면 소리가</strong> {e.silentWithout ? '조절이 0이 됨(이 노드 없이는 변조가 사라짐)' : pct === 0 ? '지금 값으로는 그대로(값을 바꾸면 달라질 수 있음)' : `조절이 평균 ${pct}% 달라짐`} <span className="muted" title="실제 소리 엔진과 같은 계산으로 0.5~8초를 비교 — 추정 아님">· 계산</span></p>}
     <button aria-pressed={on} onClick={() => causeProbe.toggle(nodeId)} title="실제 소리에서 이 노드만 잠깐 0으로 — 작품은 바뀌지 않아요(다시 누르면 돌아옴)">{on ? '다시 켜기' : '잠깐 꺼 보기'}</button>
+  </div>
+}
+/**
+ * CW-703 식 노드: 글로 쓴 규칙을 직접 고침(x = 들어온 값, t = 결과 시계 초). 적용 = 실행 취소 한 칸. 읽을 수 없는 식은 적용하지 않고 어디가 틀렸는지.
+ * 자바스크립트가 아니라 작은 식 언어(model/expr.ts) — 바깥에 닿을 수 없음.
+ */
+function CodeEditor({ nodeId, source, store, onError }: { nodeId: string; source: string; store: DocumentStore; onError: (message: string) => void }) {
+  const [text, setText] = useState(source)
+  const parsed = parseExpr(text)
+  const apply = () => { const r = store.dispatch(transaction([{ type: 'node.code.set', args: { nodeId, source: text } }], '식 바꾸기')); if (!r.ok) onError(r.error.message) }
+  return <div className="inspector-code">
+    <label>식 <span className="muted">x = 들어온 값 · t = 초 · prev = 앞 출력 · px = 앞 입력 · sin cos abs min max clamp mix step …</span>
+      <textarea aria-label="식" value={text} rows={3} spellCheck={false} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); if (parsed.ok && text !== source) apply() } }} /></label>
+    {!parsed.ok && <p className="muted" role="status" data-testid="code-problem">읽을 수 없어요 — {parsed.error}</p>}
+    <button disabled={!parsed.ok || text === source} onClick={apply} title="실행 취소 한 칸으로 되돌릴 수 있어요 (Ctrl+Enter)">식 적용</button>
   </div>
 }
 interface Props { project: Project; store: DocumentStore; selectedId: string | null; onError: (message: string) => void }
@@ -82,10 +103,11 @@ export function Inspector({ project, store, selectedId, onError }: Props) {
       <Reach project={project} nodeId={node.id} />
       <Cause project={project} nodeId={node.id} />
       <label>이름<input key={`${node.id}/${node.label}`} aria-label="노드 이름" defaultValue={node.label} onBlur={e => { if (e.target.value === node.label) return; const r = store.dispatch(transaction([{ type: 'node.rename', args: { nodeId: node.id, label: e.target.value } }], '노드 이름 변경')); if (!r.ok) onError(r.error.message) }} /></label>
+      {node.code && <CodeEditor key={`${node.id}/${node.code.source}`} nodeId={node.id} source={node.code.source} store={store} onError={onError} />}
       {node.params.slice(0, 1).map(param => <Parameter key={`${node.id}/${param.id}`} node={node} param={param} store={store} onError={onError} />)}
       <details><summary>상세 매개변수</summary>{node.params.slice(1).map(param => <Parameter key={`${node.id}/${param.id}`} node={node} param={param} store={store} onError={onError} />)}
-        {node.kind === 'mapper' && <p>Curve: 선형 · 모의 고정값<br /><small>곡선 편집은 아직 미구현입니다.</small></p>}
+        {node.kind === 'mapper' && !node.code && <p>Curve: 선형 · 모의 고정값<br /><small>곡선 편집은 아직 미구현입니다.</small></p>}
         <div className="control-row">{(['x', 'y'] as const).map(axis => <label key={axis}>{axis.toUpperCase()} 좌표<input aria-label={`${axis.toUpperCase()} 좌표`} type="number" key={`${node.id}/${axis}/${project.layout.nodes[node.id]?.[axis]}`} defaultValue={project.layout.nodes[node.id]?.[axis]} onBlur={e => { if (Number(e.target.value) !== project.layout.nodes[node.id]?.[axis]) move(axis, e.target.value) }} /></label>)}</div></details>
-      {!node.params.length && <p>이 노드는 조절할 기본값이 없습니다.</p>}</>}
+      {!node.params.length && !node.code && <p>이 노드는 조절할 기본값이 없습니다.</p>}</>}
   </aside>
 }

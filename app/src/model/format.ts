@@ -5,8 +5,9 @@
  */
 import { freeze } from 'immer'
 import { externalNodeId, migrateLinksIntoGraph, routeEdgeIds } from './links.ts'
-import type { ExternalLinks, Project } from './types.ts'
+import { EFFECT_KINDS, VALUE_SHAPES, type ExternalLinks, type Project } from './types.ts'
 import { validateProject } from './validate.ts'
+import { MAX_SOURCE } from './expr.ts'
 
 export type ProjectFormatErrorCode =
   | 'invalid-input'
@@ -112,11 +113,20 @@ const oneOf = (v: unknown, path: string, allowed: readonly string[]): void => {
   if (typeof v !== 'string' || !allowed.includes(v)) shapeError(path, `expected one of ${allowed.join(', ')}`)
 }
 
+/** CW-300 TYPE-01 포트 칸(모두 선택). 단위 이름은 글자이기만 하면 된다 — 표에 없는 단위는 "모름"(막지 않음, units.ts). */
+const PORT_TYPE_FIELDS = ['unit', 'shape', 'tags']
+function checkTypeFields(port: Rec, path: string): void {
+  if (port.unit !== undefined) text(port.unit, `${path}.unit`)
+  if (port.shape !== undefined) oneOf(port.shape, `${path}.shape`, VALUE_SHAPES)
+  if (port.tags !== undefined) list(port.tags, `${path}.tags`).forEach((t, i) => text(t, `${path}.tags[${i}]`))
+}
+
 function checkPort(value: unknown, path: string): void {
   const isInput = isRec(value) && value.direction === 'in'
   const port = isInput
-    ? fields(value, path, ['id', 'label', 'domain', 'direction', 'accepts'], ['combine'])
-    : fields(value, path, ['id', 'label', 'domain', 'direction'])
+    ? fields(value, path, ['id', 'label', 'domain', 'direction', 'accepts'], ['combine', ...PORT_TYPE_FIELDS])
+    : fields(value, path, ['id', 'label', 'domain', 'direction'], PORT_TYPE_FIELDS)
+  checkTypeFields(port, path)
   text(port.id, `${path}.id`)
   text(port.label, `${path}.label`)
   oneOf(port.domain, `${path}.domain`, DOMAINS)
@@ -127,7 +137,22 @@ function checkPort(value: unknown, path: string): void {
 }
 
 function checkNode(value: unknown, path: string): void {
-  const node = fields(value, path, ['id', 'kind', 'label', 'mock', 'ports', 'params'], ['feedthrough', 'delay', 'material', 'external', 'mapping'])
+  const node = fields(value, path, ['id', 'kind', 'label', 'mock', 'ports', 'params'], ['feedthrough', 'delay', 'material', 'external', 'mapping', 'state', 'effects', 'tags', 'code'])
+  if (node.tags !== undefined) list(node.tags, `${path}.tags`).forEach((t, i) => text(t, `${path}.tags[${i}]`))
+  if (node.code !== undefined) {
+    const c = fields(node.code, `${path}.code`, ['lang', 'source'], [])
+    oneOf(c.lang, `${path}.code.lang`, ['expr'])
+    const src = text(c.source, `${path}.code.source`)
+    if (src.length > MAX_SOURCE) shapeError(`${path}.code.source`, `longer than ${MAX_SOURCE}`)
+    // 식이 틀려도 저장은 막지 않는다(TYPE-01 "저장은 막지 않음") — 계산할 때 0 + 이유
+  }
+  if (node.effects !== undefined) list(node.effects, `${path}.effects`).forEach((e, i) => oneOf(e, `${path}.effects[${i}]`, EFFECT_KINDS))
+  if (node.state !== undefined) list(node.state, `${path}.state`).forEach((item, i) => {
+    const at = `${path}.state[${i}]`, slot = fields(item, at, ['id', 'label', 'shape', 'version'], ['unit'])
+    text(slot.id, `${at}.id`); text(slot.label, `${at}.label`); oneOf(slot.shape, `${at}.shape`, [...VALUE_SHAPES, 'opaque'])
+    if (!Number.isInteger(slot.version) || (slot.version as number) < 0) shapeError(`${at}.version`, 'expected a non-negative integer')
+    if (slot.unit !== undefined) text(slot.unit, `${at}.unit`)
+  })
   if (node.external !== undefined) {
     const at = `${path}.external`, b = record(node.external, at)
     oneOf(b.program, `${at}.program`, ['td', 'blender'])

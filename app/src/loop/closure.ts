@@ -1,0 +1,76 @@
+/**
+ * CW-504·505 뜯은 규칙의 Closure — "이 조각을 다른 곳에서 돌리려면 무엇이 필요한가"를 작품 그래프에서 **계산**한다(FRAG-01·BIND-01·CUT-01 정밀화).
+ *
+ * 고정 카탈로그가 아니다: 어떤 노드든 그래프에서 잘린 연결·상태 슬롯·effect 선언만 읽는다(새 종류의 생성 규칙도 잘리지 않음).
+ *  - sockets  : 바깥에서 들어오던 연결(잘림) — 꽂을 때 무엇을 이어야 하는지. 이을 것이 없으면 그 입력은 0(조용히 지어내지 않음).
+ *  - outlets  : 바깥으로 나가던 연결(잘림) — 원래 무엇을 움직였는지.
+ *  - state    : 상태 슬롯. 뜯을 때 그 순간 상태를 담지 않으면 "처음부터 다시 생김" — 같은 모습이라고 하지 않음.
+ *  - bindings : 바깥 입력·바깥 쓰기·장치 출력(effect) — 다른 곳에서는 장치·프로그램이 있어야 함.
+ *  - replay   : 노드별 다시 돌리기 보증(replay.ts)의 가장 약한 것.
+ *  - lineage  : 원래 작품 id·판·조각 지문(규칙 JSON의 FNV-1a) — 같은 원본에서 왔는지 비교용(암호학적 보증 아님).
+ * runnable: 'runnable'(그대로 돌아감) · 'needs-inputs'(잘린 입력이 있음 — 이으면 원래처럼, 안 이으면 0) · 'needs-binding'(장치·프로그램 필요).
+ */
+import type { NodeId, Project } from '../model/types.ts'
+import { replayOf, type ReplayGrade } from '../model/replay.ts'
+
+export interface Socket { nodeId: NodeId; portId: string; label: string; domain: string; unit?: string; from: string }
+export interface Outlet { nodeId: NodeId; portId: string; label: string; to: string }
+export interface StateNeed { nodeId: NodeId; slot: string; label: string; carried: boolean; why: string }
+export interface Binding { nodeId: NodeId; label: string; effect: string }
+export interface Closure {
+  nodes: NodeId[]
+  sockets: Socket[]
+  outlets: Outlet[]
+  state: StateNeed[]
+  bindings: Binding[]
+  replay: { grade: ReplayGrade; byNode: Record<NodeId, ReplayGrade> }
+  lineage: { projectId: string; revision: number; fingerprint: string }
+  runnable: 'runnable' | 'needs-inputs' | 'needs-binding'
+}
+
+const ORDER: ReplayGrade[] = ['deterministic', 'needs-state', 'needs-record', 'undeclared']
+export const fnv1a = (s: string) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0; return h.toString(16).padStart(8, '0') }
+
+export function closureOf(p: Project, ids: readonly NodeId[], ruleJson: string, revision: number, carriedState: ReadonlySet<string> = new Set()): Closure {
+  const { nodes, edges, edgeOrder, nodeOrder } = p.composition
+  const keep = new Set(ids.filter((id) => nodes[id]))
+  const sockets: Socket[] = [], outlets: Outlet[] = []
+  for (const eid of edgeOrder) {
+    const e = edges[eid]
+    if (!e) continue
+    const inS = keep.has(e.source.nodeId), inT = keep.has(e.target.nodeId)
+    if (inT && !inS) {
+      const port = nodes[e.target.nodeId]!.ports.find((x) => x.id === e.target.portId)
+      if (!sockets.some((s) => s.nodeId === e.target.nodeId && s.portId === e.target.portId))
+        sockets.push({ nodeId: e.target.nodeId, portId: e.target.portId, label: port?.label ?? e.target.portId, domain: port?.domain ?? '?', ...(port?.unit ? { unit: port.unit } : {}), from: nodes[e.source.nodeId]?.label ?? e.source.nodeId })
+    } else if (inS && !inT) outlets.push({ nodeId: e.source.nodeId, portId: e.source.portId, label: nodes[e.source.nodeId]!.ports.find((x) => x.id === e.source.portId)?.label ?? e.source.portId, to: nodes[e.target.nodeId]?.label ?? e.target.nodeId })
+  }
+  const state: StateNeed[] = [], bindings: Binding[] = [], byNode: Record<NodeId, ReplayGrade> = {}
+  for (const id of nodeOrder) {
+    if (!keep.has(id)) continue
+    const n = nodes[id]!
+    for (const s of n.state ?? []) {
+      const carried = carriedState.has(`${id}/${s.id}`)
+      state.push({ nodeId: id, slot: s.id, label: s.label, carried, why: carried ? '그 순간 상태를 함께 담음' : '상태는 담지 않음 — 꽂으면 처음부터 다시 생김(같은 모습이 아닐 수 있음)' })
+    }
+    for (const ef of n.effects ?? []) if (ef === 'external-read' || ef === 'external-write' || ef === 'device-output') bindings.push({ nodeId: id, label: n.label, effect: ef })
+    byNode[id] = replayOf(n).grade
+  }
+  const grade = Object.values(byNode).reduce<ReplayGrade>((w, g) => ORDER.indexOf(g) > ORDER.indexOf(w) ? g : w, 'deterministic')
+  return {
+    nodes: nodeOrder.filter((id) => keep.has(id)), sockets, outlets, state, bindings,
+    replay: { grade, byNode },
+    lineage: { projectId: p.id, revision, fingerprint: fnv1a(ruleJson) },
+    runnable: bindings.some((b) => b.effect === 'external-read') ? 'needs-binding' : sockets.length ? 'needs-inputs' : 'runnable',
+  }
+}
+
+/** 한 줄 설명(패널·라이브러리용). 비어 있는 말은 하지 않음 */
+export function closureLine(c: Closure): string {
+  const parts: string[] = []
+  if (c.sockets.length) parts.push(`바깥에서 받아야 하는 것 ${c.sockets.map((s) => `${s.label}(원래 ${s.from}에서)`).join(', ')}`)
+  const lost = c.state.filter((s) => !s.carried)
+  if (lost.length) parts.push(`상태(${lost.map((s) => s.label).join(', ')})는 담지 않음 — 꽂으면 처음부터`)
+  if (c.bindings.some((b) => b.effect === 'external-read')) parts.push('바깥 입력 장치가 있어야 함')
+  return parts.join(' · ') || '그대로 돌아감(잘린 입력·상태·장치 없음)'
+}

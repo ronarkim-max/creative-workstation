@@ -147,7 +147,7 @@ test('정밀 숫자 조절은 확정 전 문서를 보존하고 취소·Undo가 
   await amount.press('Escape'); await amount.press('Tab'); await expect(slider).toHaveValue('0.6')
 })
 
-test('기능 묶음 AI는 해당 값만 함께 제안하고 그 자리에서 검토·적용한다', async ({ page }) => {
+test('기능 묶음 AI는 해당 값만 함께 제안하고, 작은 값 변경이라 바로 적용한다(인터뷰 7라운드) — 실행 취소로 되돌림', async ({ page }) => {
   await page.addInitScript(() => {
     (globalThis as any).creativeConnections = { askLocalAI: async ({ parameters }: any) => {
       if (parameters.length !== 2 || parameters.some((p: any) => p.nodeId !== 'node-audio-fm')) throw Error('scope leaked')
@@ -160,8 +160,9 @@ test('기능 묶음 AI는 해당 값만 함께 제안하고 그 자리에서 검
   await expect(dialog.getByLabel('AI에게 요청할 변경')).toHaveValue('')
   await dialog.getByLabel('AI에게 요청할 변경').fill('조금 더 밝은 음색')
   await dialog.getByRole('button',{name:'로컬 AI에게 제안 받기'}).click()
-  await expect(dialog.getByRole('button',{name:'적용',exact:true})).toBeVisible()
-  await dialog.getByRole('button',{name:'적용',exact:true}).click(); await dialog.getByRole('button',{name:'닫기',exact:true}).click()
+  await expect(dialog).toContainText('바로 적용했어요')
+  await expect(dialog.getByRole('button',{name:'적용',exact:true})).toHaveCount(0)
+  await dialog.getByRole('button',{name:'닫기',exact:true}).click()
   await expect(trigger).toBeFocused()
   await page.getByRole('button',{name:'Audio FM (Mock)',exact:true}).click()
   await expect(page.getByRole('spinbutton',{name:'Carrier 값'})).toHaveValue('330')

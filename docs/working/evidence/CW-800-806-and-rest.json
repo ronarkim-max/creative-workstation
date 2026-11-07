@@ -1,0 +1,190 @@
+{
+ "task_ids": [
+  "CW-204",
+  "CW-207",
+  "CW-309",
+  "CW-508",
+  "CW-605",
+  "CW-606",
+  "CW-701",
+  "CW-702",
+  "CW-800",
+  "CW-801",
+  "CW-802",
+  "CW-803",
+  "CW-804",
+  "CW-805",
+  "CW-806"
+ ],
+ "snapshot": {
+  "branch": "cw/p3-p7",
+  "base": "4dfe323b20d2a50f5754f7a347c0e08427396881",
+  "head": "35c9864a7cf9b2b03bcdc031d1c0a2a33400fe78",
+  "pr": "#63 (Draft, base cw/p0-p2-from-loopd-9ed4b23)"
+ },
+ "research_scope": "사용자 지시 '남은 모든 작업' — 승인됐지만 안 만든 것, P3~P7 일부만 된 것, P8 · 함께 다룬 결정 항목: WIN-BUILD-Q·LIB-STORE-Q·PORT-TOKEN-Q(CW-204·CW-207)",
+ "source_register": [
+  {
+   "source": "DECISION_REQUESTS WIN-BUILD-Q·LIB-STORE-Q·PORT-TOKEN-Q 원문",
+   "grade": "FULL_READ"
+  },
+  {
+   "source": "LIBRARY_STORE_CW204.md·TRUST_BOUNDARY_CW207.md·DEV_CHECKS §8",
+   "grade": "FULL_READ"
+  },
+  {
+   "source": "USER_REQUIREMENTS_INTERVIEW 7라운드·DECISIONS_CURRENT 37행",
+   "grade": "FULL_READ"
+  },
+  {
+   "source": "MASTER_EXECUTION_PLAN P8",
+   "grade": "FULL_READ"
+  },
+  {
+   "source": "archive 03 DL-058~061",
+   "grade": "REUSED_SAME_SHA"
+  }
+ ],
+ "prior_decisions_and_rejections": [
+  "WIN-BUILD-Q 사용자 승인 2026-11-07 09:14(PR마다)",
+  "LIB-STORE·PORT-TOKEN '전부 허용할게'",
+  "인터뷰 7라운드: 작은 AI 변경 바로 — 기존 '모두 승인' 규칙을 사용자가 바꿈"
+ ],
+ "external_research": "Kuramoto 1975·Electron 공식 릴리스(지문 고정) — 원리·공식 바이너리만",
+ "research_decision": "새 모드·DB 없이: 스킬·조작기·라이브러리는 같은 저장소, 상태 식·발진기는 같은 step 함수",
+ "sources_read": [
+  "위 source_register",
+  "코드 connections/main/preload/library/panels/App/result-stage/particles"
+ ],
+ "baseline": "4dfe323 전체 검사 통과(단위 682·화면 104·node 42·Python 60)",
+ "file_diff": [
+  ".gitattributes",
+  ".github/workflows/windows.yml",
+  "app/e2e-electron/playwright.electron.config.ts",
+  "app/e2e-electron/smoke.spec.ts",
+  "app/e2e/loop.spec.ts",
+  "app/e2e/node-tools.spec.ts",
+  "app/e2e/sim.spec.ts",
+  "app/e2e/smoke.spec.ts",
+  "app/src/app/App.tsx",
+  "app/src/app/connections.test.tsx",
+  "app/src/app/connections.ts",
+  "app/src/app/control-bar.tsx",
+  "app/src/app/design.css",
+  "app/src/app/external-picture.tsx",
+  "app/src/app/inspector.tsx",
+  "app/src/app/library-backend.test.ts",
+  "app/src/app/library-backend.ts",
+  "app/src/app/library-hooks.ts",
+  "app/src/app/loop-ui.tsx",
+  "app/src/app/object-ui.tsx",
+  "app/src/app/panels.tsx",
+  "app/src/app/result-stage.tsx",
+  "app/src/app/skill-tools.tsx",
+  "app/src/app/workspace.css",
+  "app/src/loop/ai-apply-policy.ts",
+  "app/src/loop/control-graph.ts",
+  "app/src/loop/gesture-control.ts",
+  "app/src/loop/invent.ts",
+  "app/src/loop/inverse.test.ts",
+  "app/src/loop/law-variants.ts",
+  "app/src/loop/library.ts",
+  "app/src/loop/oscillators.ts",
+  "app/src/loop/p5-capture.test.ts",
+  "app/src/loop/p7.test.ts",
+  "app/src/loop/p8.test.ts",
+  "app/src/loop/particles.ts",
+  "app/src/loop/plan.ts",
+  "app/src/loop/sim-live.ts",
+  "app/src/loop/skill.ts",
+  "app/src/loop/templates.ts",
+  "app/src/model/commands.ts",
+  "app/src/model/expr.ts",
+  "app/src/model/history.ts",
+  "app/src/model/session.test.ts",
+  "app/test-inventory.json",
+  "app/tools/notices.ts",
+  "app/tsconfig.node.json",
+  "desktop-package.ps1",
+  "desktop/connections.cjs",
+  "desktop/integrations.test.cjs",
+  "desktop/library-store.cjs",
+  "desktop/library-store.test.cjs",
+  "desktop/link-token.cjs",
+  "desktop/link-token.test.cjs",
+  "desktop/main.cjs",
+  "desktop/preload.cjs",
+  "desktop/shell.test.cjs",
+  "docs/working/CURRENT_STATE.md",
+  "docs/working/DECISION_REQUESTS.md",
+  "docs/working/DEV_CHECKS.md",
+  "docs/working/OPEN_ISSUES.md",
+  "docs/working/P8_OPEN_RULES_CW800.md",
+  "docs/working/STATUS_REGISTRY.md",
+  "integrations/blender_bridge.py",
+  "integrations/tests/loopback_peer.py",
+  "integrations/touchdesigner_setup.py",
+  "tools/package-mac.sh",
+  "tools/package-windows.sh"
+ ],
+ "design_compare": "Windows: 기준 ZIP 대신 공식 Electron+지문으로 러너에서 묶음. 비밀 값: 파일은 사용자 폴더, 새 연결만 확인(지금 연결 유지). 라이브러리: 파일 원자 쓰기+내용 지문 중복 제거. 상태 식: JS 아님, 같은 step 함수로 화면·다시 돌리기 일치",
+ "test_run": [
+  {
+   "cmd": "cd app && npm run typecheck && npm run lint && npx vitest run && npm run check:outside && npx playwright test --config pw-cw004.config.ts && node tools/test-inventory.ts --update",
+   "env": "Linux 컨테이너 · Chromium 1243",
+   "exit": 0,
+   "result": "단위 705 · 화면 109 · node 51 · Python 60, 실패 0, 목록 925"
+  },
+  {
+   "cmd": "GitHub windows.yml(windows-latest)",
+   "result": "묶기·exe 켜기 시험 통과(실행 42318271795 등). 데스크톱 시험의 Windows 전용 실패를 차례로 고침 — 마지막 실행 결과는 보고 때 따로"
+  },
+  {
+   "cmd": "GitHub check.yml(Linux, Chromium 1248)",
+   "result": "71a0775 성공"
+  }
+ ],
+ "evidence_grade": {
+  "unit": [
+   "p8 14",
+   "library-backend 4",
+   "p7 +AI 적용 규칙",
+   "inverse +1",
+   "p5 +1(CW-309)"
+  ],
+  "e2e-fake": [
+   "sim CW-802·805",
+   "node-tools CW-605",
+   "loop LIB-STORE·CW-508",
+   "smoke AI 바로 적용"
+  ],
+  "fake-sdk": [
+   "Python 60(인사 포함)"
+  ],
+  "loopback": [
+   "link-token 3",
+   "integrations PORT-TOKEN 1"
+  ],
+  "real-app": [
+   "Windows 실행본 켜기(GitHub 러너 — TD·Blender·소리 장치 없음)"
+  ],
+  "user-tried": []
+ },
+ "artifacts": [
+  "GitHub Actions ZIP·화면 사진(3일)",
+  "cw508.png·cw501-panel.png·cw703-code.png(저장소 밖)"
+ ],
+ "safety": "새 쓰기 위치 2곳(문서/Creative-Workstation/Library, ~/Documents/Creative-Workstation/link-token) — 승인 범위. 옛 기록 지우지 않음. GitHub Actions Windows 사용 시간(무료 몫 안). 실제 AI·TD·Blender 호출 없음.",
+ "outstanding": [
+  "Windows 최신 실행 통과 확인",
+  "사용자 PC: TD 시작 파일·Blender 자동 시작 다시 설치(PORT-TOKEN)",
+  "CW-806·607 사용자 작품",
+  "CODE-NODE-Q",
+  "P9 리디자인(사용자 원본)",
+  "main 병합"
+ ],
+ "verdict_requested": [
+  "AI 작은 변경 바로 적용이 인터뷰 7라운드 원문과 맞나(8개 이하 값만)",
+  "관계 이식(Vicsek→Kuramoto) 보존/변경 표가 CW-804 '단순 매핑 아님'을 만족하나"
+ ]
+}

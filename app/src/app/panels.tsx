@@ -9,16 +9,38 @@ import { createProposal, dryRun, applyProposal, forkExperiment, proposalFromExpe
 import { transaction } from './editing.ts'
 import { resolveAIGroup, type AIGroupId } from './ai-groups.ts'
 import { routeContext, routeProposal } from './ai-routes.ts'
+import { AI_APPLY_SETTINGS, aiApplyMode, type AIApplySetting } from '../loop/ai-apply-policy.ts'
+import { planWithRepair } from '../loop/ai-plan.ts'
+import { catalogSummary } from '../loop/templates.ts'
+import { appNotice } from './app-notice.ts'
+import type { Project } from '../model/types.ts'
+
+const APPLY_KEY = 'cw.ai-apply.v1'
+const readApplySetting = (): AIApplySetting => { try { const v = localStorage.getItem(APPLY_KEY); return v === 'always-review' || v === 'always-apply' ? v : 'situational' } catch { return 'situational' } }
+const writeApplySetting = (v: AIApplySetting) => { try { localStorage.setItem(APPLY_KEY, v) } catch { /* 기억 못 해도 이번 실행엔 그대로 */ } }
+/** AI에게 보여 줄 그래프(지금 노드·포트·값·연결 + 더할 수 있는 종류). 외부 프로그램 연결 노드는 뺌(그쪽은 잇기 제안이 따로) */
+function describeGraph(p: Project) {
+  const c = p.composition, skip = new Set(['external', 'mapping'])
+  const ids = c.nodeOrder.filter((id) => !skip.has(c.nodes[id]?.kind ?? ''))
+  return {
+    nodes: ids.map((id) => { const n = c.nodes[id]!; return { id, label: n.label, kind: n.kind, ports: n.ports.map((x) => ({ id: x.id, direction: x.direction, domain: x.domain, ...(x.unit ? { unit: x.unit } : {}) })), params: n.params.map((x) => ({ id: x.id, min: x.min, max: x.max, value: x.base })) } }),
+    edges: c.edgeOrder.map((id) => c.edges[id]).filter((e) => !!e && ids.includes(e.source.nodeId) && ids.includes(e.target.nodeId)).map((e) => ({ id: e!.id, from: `${e!.source.nodeId}.${e!.source.portId}`, to: `${e!.target.nodeId}.${e!.target.portId}` })),
+    kinds: catalogSummary().map((k) => ({ kind: k.kind, label: k.label, ports: k.ports, params: k.params.map((x) => x.id) })),
+  }
+}
 export interface AIContextRequest { id: number; groupId: AIGroupId }
 interface Props {
   store: DocumentStore; original: DocumentStore; experiment: Experiment | null; selectedId: string | null
   onExperiment: (value: Experiment) => void; onError: (message: string) => void
   aiRequest?: AIContextRequest | null; onCloseAI?: () => void
+  /** CW-802: 법칙이 다른 후보 버전 만들기 */
+  onLawVariants?: () => void
 }
-export function WorkPanels({ store, original, experiment, selectedId, onExperiment, onError, aiRequest = null, onCloseAI }: Props) {
+export function WorkPanels({ store, original, experiment, selectedId, onExperiment, onError, aiRequest = null, onCloseAI, onLawVariants }: Props) {
   const [pending, setPending] = useState<{ proposal: Proposal; target: DocumentStore; description: string } | null>(null)
   const [checked, setChecked] = useState<string[]>([]), [notice, setNotice] = useState('')
   const [instruction, setInstruction] = useState('Mapper의 Amount를 0.8로 바꿔 줘'), [aiBusy, setAiBusy] = useState(false)
+  const [applySetting, setApplySetting] = useState<AIApplySetting>(readApplySetting)
   // Scope is snapshotted when the dialog opens; it never follows later selection changes.
   const [context, setContext] = useState<NonNullable<ReturnType<typeof resolveAIGroup>> | null>(null)
   const [contextInstruction, setContextInstruction] = useState('')
@@ -74,7 +96,30 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
         const p = parameters.find(p => p.nodeId === c.nodeId && p.paramId === c.paramId)!
         return `${p.label}: ${p.base} → ${c.value}`
       }).join('\n')
-      setPending({ proposal: result.proposal, target: store, description: `${answer.summary}\n${changes}` }); setNotice('')
+      decide(result.proposal, `${answer.summary}\n${changes}`)
+    } catch (error) { if (mounted.current) { const message = localAIError(error); setNotice(message); onError(message) } }
+    finally { busyRef.current = false; if (mounted.current) setAiBusy(false) }
+  }
+  /** 인터뷰 7라운드: 작은 변경은 바로 · 구조는 검토 · 실험 중엔 바로 · 설정. 바로도 같은 제안 경로(기준 판·충돌 검사) + 실행 취소 한 칸 */
+  const decide = (proposal: Proposal, description: string) => {
+    const m = aiApplyMode(proposal.transaction.ops, { inExperiment: store !== original, setting: applySetting })
+    if (m.mode === 'review') { setPending({ proposal, target: store, description: `${description}\n(${m.why})` }); setNotice(''); return }
+    const r = applyProposal(store, proposal)
+    if (r.status === 'applied') { setNotice(`바로 적용했어요 — ${m.why}. 실행 취소 한 번으로 되돌려요.\n${description}`); appNotice(`AI 제안을 바로 적용했어요(${m.why}) — 실행 취소로 되돌려요`) }
+    else setPending({ proposal, target: store, description: `${description}\n(바로 적용하려 했지만 ${r.status === 'failed' ? r.error.message : r.message} — 검토해 주세요)` })
+  }
+  // CW-702: 구조 제안(노드 더하기·잇기·값). 답은 믿지 않는 입력 — ai-plan.ts가 검사·ID 생성, 틀리면 문제를 다시 주고 한 번 더(상한 2)
+  const proposePlan = async () => {
+    const bridge = window.creativeConnections, text = context ? contextInstruction : instruction
+    if (!bridge?.askLocalAIPlan || aiBusy || busyRef.current || pending || !text.trim()) return
+    busyRef.current = true
+    setAiBusy(true); setNotice('로컬 AI가 구조 제안을 만들고 있습니다. 작품은 아직 바뀌지 않습니다.')
+    try {
+      const base = store.getCommittedState(), graph = describeGraph(base.document)
+      const r = await planWithRepair(async (feedback) => (await bridge.askLocalAIPlan!({ instruction: text, graph, feedback })).content, base)
+      if (!mounted.current) return
+      if (!r.outcome.ok) { const m = `AI 구조 제안을 쓸 수 없어요(${r.calls}번 시도): ${r.outcome.problems.slice(0, 4).join(' · ')}`; setNotice(m); onError(m); return }
+      decide(r.outcome.proposal, `AI 구조 제안 · ${r.outcome.summary}${r.calls > 1 ? ` (고쳐서 ${r.calls}번째에 됨)` : ''}`)
     } catch (error) { if (mounted.current) { const message = localAIError(error); setNotice(message); onError(message) } }
     finally { busyRef.current = false; if (mounted.current) setAiBusy(false) }
   }
@@ -133,6 +178,8 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     <label className="ai-instruction">원하는 변경<input aria-label="AI에게 요청할 변경" maxLength={2000} value={currentInstruction} onChange={e => context ? setContextInstruction(e.target.value) : setInstruction(e.target.value)} /></label>
     <button disabled={!window.creativeConnections || aiBusy || !currentInstruction.trim() || !!pending} onClick={() => { void proposeReal() }}>{aiBusy ? '로컬 AI 응답 중…' : '로컬 AI에게 제안 받기'}</button>
     {canRoute && !context && <button disabled={aiBusy || !currentInstruction.trim() || !!pending} onClick={() => { void proposeRoutes() }} title="TD의 움직이는 값으로 Blender를 움직이는 잇기를 제안받아요(적용 전 검토)">로컬 AI에게 잇기 제안 받기 · TD → Blender</button>}
+    {!context && <button disabled={!window.creativeConnections?.askLocalAIPlan || aiBusy || !currentInstruction.trim() || !!pending} onClick={() => { void proposePlan() }} title="노드를 더하고 잇는 구조 제안 — 지어낸 노드·포트는 앱이 거절해요">로컬 AI에게 구조 제안 받기</button>}
+    <label className="ai-apply-setting">AI 적용<select aria-label="AI 적용 방식" value={applySetting} onChange={(e) => { const v = e.target.value as AIApplySetting; setApplySetting(v); writeApplySetting(v) }}>{Object.entries(AI_APPLY_SETTINGS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></label>
     {!window.creativeConnections && <p className="muted">실제 AI 연결은 독립 실행 프로그램에서 사용합니다.</p>}
   </>
   const reviewBody = !pending ? <p>{notice || '제안을 만들면 변경 내용을 여기서 검토할 수 있습니다.'}</p> : <>
@@ -147,6 +194,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
       {context ? <p className="muted">문맥 AI 대화상자가 열려 있습니다. 요청과 검토는 대화상자에서 진행합니다.</p> : aiControls}
       <details><summary>모의 제안 시험</summary><button disabled={aiBusy || !!pending} onClick={propose}>선택 대상에 제안 만들기</button><p className="muted">실제 AI 아님 · 선택이 없으면 Mapper를 사용합니다.</p></details></div></FreePanel>
     <FreePanel id="experiment" title="실험 비교"><div><h2>실험 · 선택적 채택</h2><button disabled={!!experiment} onClick={() => onExperiment(forkExperiment(original))}>원본 보호 실험 만들기</button>
+      {onLawVariants && <button onClick={onLawVariants} title="값만 흔든 후보 1개 + 계산 법칙이 다른 후보 3개를 원래 작품의 복사본(버전)으로 — 점수로 거르지 않고, 안 되는 후보도 이유와 남겨요">법칙이 다른 후보 만들기</button>}
       {experiment && <><p className="muted">B에서 바꾼 값만 선택해 A에 가져옵니다. 배치는 제외됩니다.</p>
         {changed.length ? changed.map(item => <label className="experiment-change" key={item.key}><input type="checkbox" checked={checked.includes(item.key)} onChange={e => setChecked(e.target.checked ? [...checked, item.key] : checked.filter(k => k !== item.key))} /><span>{item.label}: {item.before} → {item.after}</span></label>) : <p>아직 바뀐 매개변수가 없습니다.</p>}
         <button disabled={aiBusy || !!pending || !checked.some(key => changed.some(c => c.key === key))} onClick={adopt}>선택한 값 채택 검토</button></>}
