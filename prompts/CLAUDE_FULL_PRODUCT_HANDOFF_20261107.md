@@ -8,6 +8,8 @@
 
 1. **마스터 실행 파일:** Draft PR #61 head, docs/working/MASTER_EXECUTION_PLAN_20261106.md의 COMPLETENESS-SOURCE-GATE-20261107, PRODUCT-FIRST-COMPLETION, PD-00~15, 모든 CW-000~1105 수용 조건.
 2. **제품 중심 구현 순서:** docs/working/PRODUCT_COMPLETION_BLUEPRINT_20261107.md (W0~W6, 104 제품 요구 분류, 사진 22개 개별 매핑, 사용자 22라운드).
+
+   - **2026-11-07 후속 사용자 확정 변경:** [MCP·Tripo·vork 기존 계획 재배치](../docs/working/MCP_TRIPO_VORK_INTEGRATION_REVISION_20261107.md) 필독. Blender MCP는 계획에 반드시 포함; Tripo는 Blender MCP generate_3d 우선, 공식 TDMCP/Max·Ableton MCP 후보 실제 앱 선정, vork는 GPU/라이선스 검증 후 선택적 renderer. **AI MCP 편집과 RT OSC/M4L/MIDI/PCM을 구별**하고 중복 CRUD/M4L/Max/TD/Blender 구현을 줄이되 원본 보호·Closure·자체 엔진·PD-08A 실제 Live 연결은 절대 빼먹지 않는다. 별도 설치/비용/원본 수정·main 병합 무승인. 
 3. **PD/CW마다 필독 자료:** docs/working/CW_SOURCE_ROUTING_MATRIX_20261107.md. 16 PD와 101 CW **각 행**에서 기록한 실제 파일/부분을 읽는다. 마스터의 몇 줄만 읽고 작업하지 않는다.
    - **긴급 추가 (2026-11-07 사용자 직접 요청): PD-08 직후 PD-08A Ableton Live·Max 연동을 반드시 실행하고 PD-09로 진행.** 기존 16 PD/101 CW의 번호·범위 보존. [PD-08A 상세](../docs/working/PD08A_ABLETON_MAX_INTEGRATION_20261107.md)의 A0~A7, 실앱 인수 UAT-LIVE-01 필독. 특히 M4L/Live LOM을 통한 MIDI·Clip·Arrangement·Parameter 양방향을 조기 사용 가능 상태로 만들고, VST3 실시간 PCM은 별도 엔진 실측 게이트로 구분. PD-13 후순위 심화에 미루지 않는다.
 4. **정확한 원문 섹션/행:** docs/working/ARCHIVE_SECTION_INDEX_20261107.md (docs/archive 00~28 전체). 이 인덱스가 가리키는 해당 원문 전문을 열어 확인한다.
