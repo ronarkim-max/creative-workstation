@@ -1,0 +1,342 @@
+# 코드·설정·프롬프트 원본 출처 인벤토리 (2026-11-07)
+
+> `GITHUB_SOURCE_INVENTORY_20261107.md`는 문서·레퍼런스를, 이 파일은 **실제 구현 파일/CI/프롬프트/운영 도구**를 추적한다. 중요: 코드 경로가 존재하는 것과 기능이 사용자 작품에 완성됐다는 것은 별개. 최신 PR head에 새 코드가 생기면 변경을 재색인할 것.
+
+## 전체 branch별 tracked 코드 목록·해시
+
+| Source ref | SHA | 파일 수 |
+|---|---|---:|
+| main | `99d8e06f65e7` | 193 |
+| impl | `23d7a6929037` | 423 |
+| loopd | `9ed4b230aff8` | 340 |
+| ui | `9368c2436f1d` | 215 |
+| ai | `b02001cb8a38` | 192 |
+| domino | `a056bc9c62c7` | 215 |
+| planbase | `80c832d554a1` | 195 |
+| session | `765feb37d98e` | 195 |
+
+## 실제 code/config/prompt 경로
+
+**문서 밖 고유 코드·프롬프트 경로: 314개.**
+
+- [`.gitattributes`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/.gitattributes) — impl @ `23d7a6929037` · 354 bytes · impl
+- [`.github/workflows/check.yml`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/.github/workflows/check.yml) — impl @ `23d7a6929037` · 2881 bytes · impl/loopd
+- [`.github/workflows/windows.yml`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/.github/workflows/windows.yml) — impl @ `23d7a6929037` · 4774 bytes · impl
+- [`.gitignore`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/.gitignore) — main @ `99d8e06f65e7` · 173 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`AGENTS.md`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/AGENTS.md) — main @ `99d8e06f65e7` · 8900 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 4버전**
+- [`app/.gitignore`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/.gitignore) — main @ `99d8e06f65e7` · 298 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`app/.oxlintrc.json`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/.oxlintrc.json) — main @ `99d8e06f65e7` · 245 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`app/e2e-electron/playwright.electron.config.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/e2e-electron/playwright.electron.config.ts) — impl @ `23d7a6929037` · 338 bytes · impl
+- [`app/e2e-electron/smoke.spec.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/e2e-electron/smoke.spec.ts) — impl @ `23d7a6929037` · 3151 bytes · impl
+- [`app/e2e/audio-real.spec.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/e2e/audio-real.spec.ts) — impl @ `23d7a6929037` · 6587 bytes · impl/loopd
+- [`app/e2e/dock.spec.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/e2e/dock.spec.ts) — main @ `99d8e06f65e7` · 4029 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`app/e2e/fit.spec.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/e2e/fit.spec.ts) — main @ `99d8e06f65e7` · 4252 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`app/e2e/fixtures.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/e2e/fixtures.ts) — impl @ `23d7a6929037` · 2268 bytes · impl/loopd
+- [`app/e2e/loop.spec.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/e2e/loop.spec.ts) — impl @ `23d7a6929037` · 217782 bytes · impl/loopd · **다른 blob 2버전**
+- [`app/e2e/node-tools.spec.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/e2e/node-tools.spec.ts) — main @ `99d8e06f65e7` · 2679 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 3버전**
+- [`app/e2e/sim.spec.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/e2e/sim.spec.ts) — impl @ `23d7a6929037` · 8323 bytes · impl
+- [`app/e2e/smoke.spec.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/e2e/smoke.spec.ts) — main @ `99d8e06f65e7` · 19923 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 3버전**
+- [`app/e2e/views.spec.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/e2e/views.spec.ts) — main @ `99d8e06f65e7` · 6107 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`app/e2e/wait.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/e2e/wait.ts) — impl @ `23d7a6929037` · 3169 bytes · impl/loopd
+- [`app/fixtures/benchmarks/A-wind-mapper-fm.v3.json`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/fixtures/benchmarks/A-wind-mapper-fm.v3.json) — impl @ `23d7a6929037` · 7046 bytes · impl
+- [`app/fixtures/benchmarks/A.baseline.json`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/fixtures/benchmarks/A.baseline.json) — impl @ `23d7a6929037` · 582 bytes · impl
+- [`app/fixtures/benchmarks/B-capture-transplant.v3.json`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/fixtures/benchmarks/B-capture-transplant.v3.json) — impl @ `23d7a6929037` · 7049 bytes · impl
+- [`app/fixtures/format/with-routes.v2.json`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/fixtures/format/with-routes.v2.json) — impl @ `23d7a6929037` · 8629 bytes · impl
+- [`app/fixtures/format/with-routes.v3.golden.json`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/fixtures/format/with-routes.v3.golden.json) — impl @ `23d7a6929037` · 14734 bytes · impl
+- [`app/index.html`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/index.html) — main @ `99d8e06f65e7` · 399 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`app/package-lock.json`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/package-lock.json) — main @ `99d8e06f65e7` · 98864 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`app/package.json`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/package.json) — main @ `99d8e06f65e7` · 1115 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`app/playwright.config.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/playwright.config.ts) — main @ `99d8e06f65e7` · 638 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`app/public/favicon.svg`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/public/favicon.svg) — main @ `99d8e06f65e7` · 9522 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`app/pw-cw004.config.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/pw-cw004.config.ts) — impl @ `23d7a6929037` · 503 bytes · impl
+- [`app/README.md`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/README.md) — main @ `99d8e06f65e7` · 647 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`app/src/app/ai-groups.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/ai-groups.test.ts) — main @ `99d8e06f65e7` · 1163 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`app/src/app/ai-groups.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/ai-groups.ts) — main @ `99d8e06f65e7` · 964 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`app/src/app/ai-routes.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/ai-routes.ts) — impl @ `23d7a6929037` · 3551 bytes · impl/loopd
+- [`app/src/app/app-notice.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/app-notice.ts) — impl @ `23d7a6929037` · 322 bytes · impl/loopd
+- [`app/src/app/App.test.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/App.test.tsx) — main @ `99d8e06f65e7` · 4893 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`app/src/app/App.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/App.tsx) — main @ `99d8e06f65e7` · 10544 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 3버전**
+- [`app/src/app/audio-engine.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/audio-engine.test.ts) — impl @ `23d7a6929037` · 3335 bytes · impl/loopd
+- [`app/src/app/audio-engine.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/audio-engine.ts) — impl @ `23d7a6929037` · 9105 bytes · impl/loopd · **다른 blob 2버전**
+- [`app/src/app/auto-hide.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/auto-hide.test.ts) — impl @ `23d7a6929037` · 2580 bytes · impl/loopd
+- [`app/src/app/auto-hide.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/auto-hide.ts) — impl @ `23d7a6929037` · 2273 bytes · impl/loopd
+- [`app/src/app/cause-probe.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/cause-probe.ts) — impl @ `23d7a6929037` · 1002 bytes · impl/loopd
+- [`app/src/app/connections.test.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/connections.test.tsx) — main @ `99d8e06f65e7` · 3572 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 3버전**
+- [`app/src/app/connections.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/connections.ts) — main @ `99d8e06f65e7` · 1647 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 3버전**
+- [`app/src/app/context-menu.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/context-menu.tsx) — impl @ `23d7a6929037` · 2333 bytes · impl/loopd
+- [`app/src/app/control-bar.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/control-bar.tsx) — impl @ `23d7a6929037` · 1440 bytes · impl
+- [`app/src/app/cube.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/cube.ts) — impl @ `23d7a6929037` · 1065 bytes · impl/loopd
+- [`app/src/app/design.css`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/design.css) — impl @ `23d7a6929037` · 20440 bytes · impl/loopd · **다른 blob 2버전**
+- [`app/src/app/dock-model.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/dock-model.test.ts) — main @ `99d8e06f65e7` · 8231 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`app/src/app/dock-model.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/dock-model.ts) — main @ `99d8e06f65e7` · 4294 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`app/src/app/dock-workspace.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/dock-workspace.tsx) — main @ `99d8e06f65e7` · 4335 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`app/src/app/editing.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/editing.ts) — main @ `99d8e06f65e7` · 204 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`app/src/app/external-edits.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/external-edits.test.ts) — impl @ `23d7a6929037` · 1436 bytes · impl/loopd
+- [`app/src/app/external-edits.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/external-edits.ts) — impl @ `23d7a6929037` · 17036 bytes · impl/loopd · **다른 blob 2버전**
+- [`app/src/app/external-panel.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/external-panel.tsx) — main @ `99d8e06f65e7` · 2399 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`app/src/app/external-picture.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/external-picture.tsx) — impl @ `23d7a6929037` · 10897 bytes · impl/loopd · **다른 blob 2버전**
+- [`app/src/app/external-undo-unknown.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/external-undo-unknown.test.ts) — impl @ `23d7a6929037` · 5289 bytes · impl
+- [`app/src/app/fit-workspace.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/fit-workspace.tsx) — main @ `99d8e06f65e7` · 8119 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`app/src/app/free-panel.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/free-panel.tsx) — main @ `99d8e06f65e7` · 11785 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`app/src/app/inspector.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/inspector.tsx) — main @ `99d8e06f65e7` · 6304 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 3버전**
+- [`app/src/app/library-backend.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/library-backend.test.ts) — impl @ `23d7a6929037` · 3272 bytes · impl
+- [`app/src/app/library-backend.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/library-backend.ts) — impl @ `23d7a6929037` · 5522 bytes · impl
+- [`app/src/app/library-hooks.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/library-hooks.ts) — impl @ `23d7a6929037` · 4465 bytes · impl/loopd · **다른 blob 2버전**
+- [`app/src/app/links-doc.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/links-doc.ts) — impl @ `23d7a6929037` · 2088 bytes · impl/loopd
+- [`app/src/app/list-selection.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/list-selection.test.ts) — impl @ `23d7a6929037` · 1520 bytes · impl/loopd
+- [`app/src/app/list-selection.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/list-selection.ts) — impl @ `23d7a6929037` · 1694 bytes · impl/loopd
+- [`app/src/app/local-ai-error.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/local-ai-error.test.ts) — impl @ `23d7a6929037` · 905 bytes · impl/loopd
+- [`app/src/app/local-ai-error.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/local-ai-error.ts) — impl @ `23d7a6929037` · 765 bytes · impl/loopd
+- [`app/src/app/loop-ui.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/loop-ui.tsx) — impl @ `23d7a6929037` · 33929 bytes · impl/loopd · **다른 blob 2버전**
+- [`app/src/app/manual-data.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/manual-data.test.ts) — main @ `99d8e06f65e7` · 4180 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`app/src/app/manual-data.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/manual-data.ts) — main @ `99d8e06f65e7` · 7006 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 3버전**
+- [`app/src/app/manual-panel.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/manual-panel.tsx) — main @ `99d8e06f65e7` · 1922 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`app/src/app/manual-truth.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/manual-truth.test.ts) — impl @ `23d7a6929037` · 876 bytes · impl
+- [`app/src/app/merge-ui.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/merge-ui.tsx) — impl @ `23d7a6929037` · 5455 bytes · impl/loopd
+- [`app/src/app/node-tools.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/node-tools.test.ts) — main @ `99d8e06f65e7` · 2997 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`app/src/app/node-tools.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/node-tools.tsx) — main @ `99d8e06f65e7` · 4296 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 3버전**
+- [`app/src/app/object-ui.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/object-ui.tsx) — impl @ `23d7a6929037` · 11240 bytes · impl/loopd · **다른 blob 2버전**
+- [`app/src/app/pane-refit.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/pane-refit.test.ts) — impl @ `23d7a6929037` · 731 bytes · impl/loopd
+- [`app/src/app/pane-refit.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/pane-refit.ts) — impl @ `23d7a6929037` · 1704 bytes · impl/loopd
+- [`app/src/app/panel-icon.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/panel-icon.tsx) — main @ `99d8e06f65e7` · 660 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`app/src/app/panel-rect.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/panel-rect.test.ts) — main @ `99d8e06f65e7` · 4527 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`app/src/app/panel-rect.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/panel-rect.ts) — main @ `99d8e06f65e7` · 1928 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`app/src/app/panels.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/panels.tsx) — main @ `99d8e06f65e7` · 11752 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 3버전**
+- [`app/src/app/parameter-step.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/parameter-step.test.ts) — main @ `99d8e06f65e7` · 2574 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`app/src/app/parameter-step.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/parameter-step.ts) — main @ `99d8e06f65e7` · 1062 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`app/src/app/picture-mix-ui.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/picture-mix-ui.tsx) — impl @ `23d7a6929037` · 1904 bytes · impl/loopd
+- [`app/src/app/picture-names.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/picture-names.ts) — impl @ `23d7a6929037` · 213 bytes · impl/loopd
+- [`app/src/app/preview-ui.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/preview-ui.tsx) — impl @ `23d7a6929037` · 4481 bytes · impl/loopd
+- [`app/src/app/recovery-bounds.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/recovery-bounds.test.ts) — impl @ `23d7a6929037` · 5441 bytes · impl
+- [`app/src/app/recovery-ui.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/recovery-ui.tsx) — impl @ `23d7a6929037` · 8212 bytes · impl/loopd
+- [`app/src/app/recovery.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/recovery.test.ts) — impl @ `23d7a6929037` · 3974 bytes · impl/loopd
+- [`app/src/app/recovery.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/recovery.ts) — impl @ `23d7a6929037` · 7367 bytes · impl/loopd
+- [`app/src/app/resize-math.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/resize-math.test.ts) — main @ `99d8e06f65e7` · 3579 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`app/src/app/resize-math.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/resize-math.ts) — main @ `99d8e06f65e7` · 2339 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`app/src/app/result-stage.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/result-stage.tsx) — main @ `99d8e06f65e7` · 2316 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 3버전**
+- [`app/src/app/result-tools.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/result-tools.tsx) — main @ `99d8e06f65e7` · 1780 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`app/src/app/route-runner.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/route-runner.ts) — impl @ `23d7a6929037` · 9664 bytes · impl/loopd
+- [`app/src/app/route-ui.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/route-ui.tsx) — impl @ `23d7a6929037` · 17799 bytes · impl/loopd
+- [`app/src/app/skill-tools.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/skill-tools.tsx) — impl @ `23d7a6929037` · 5354 bytes · impl
+- [`app/src/app/sound-ui.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/sound-ui.tsx) — impl @ `23d7a6929037` · 2304 bytes · impl/loopd
+- [`app/src/app/StackCheckCanvas.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/StackCheckCanvas.tsx) — main @ `99d8e06f65e7` · 1511 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`app/src/app/stream-ui.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/stream-ui.tsx) — impl @ `23d7a6929037` · 2664 bytes · impl/loopd
+- [`app/src/app/structure.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/structure.tsx) — main @ `99d8e06f65e7` · 6423 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 3버전**
+- [`app/src/app/td-filmstrip.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/td-filmstrip.tsx) — impl @ `23d7a6929037` · 1645 bytes · impl/loopd
+- [`app/src/app/td-structure-view.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/td-structure-view.tsx) — impl @ `23d7a6929037` · 33708 bytes · impl/loopd
+- [`app/src/app/toast.test.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/toast.test.tsx) — impl @ `23d7a6929037` · 1081 bytes · impl/loopd
+- [`app/src/app/use-external-link.test.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/use-external-link.test.tsx) — impl @ `23d7a6929037` · 3593 bytes · impl/loopd
+- [`app/src/app/use-external-link.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/use-external-link.ts) — impl @ `23d7a6929037` · 5159 bytes · impl/loopd
+- [`app/src/app/version-save.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/version-save.ts) — impl @ `23d7a6929037` · 1155 bytes · impl/loopd
+- [`app/src/app/version-tree.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/version-tree.tsx) — impl @ `23d7a6929037` · 9680 bytes · impl/loopd
+- [`app/src/app/view-coverage.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/app/view-coverage.test.ts) — impl @ `23d7a6929037` · 1245 bytes · impl/loopd
+- [`app/src/app/view-preferences.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/view-preferences.test.ts) — main @ `99d8e06f65e7` · 7354 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`app/src/app/view-preferences.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/view-preferences.ts) — main @ `99d8e06f65e7` · 3031 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`app/src/app/view.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/view.test.ts) — main @ `99d8e06f65e7` · 4124 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`app/src/app/view.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/view.ts) — main @ `99d8e06f65e7` · 2785 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`app/src/app/workspace.css`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/app/workspace.css) — main @ `99d8e06f65e7` · 26724 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 3버전**
+- [`app/src/index.css`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/index.css) — main @ `99d8e06f65e7` · 1386 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`app/src/loop/ai-apply-policy.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/ai-apply-policy.ts) — impl @ `23d7a6929037` · 1953 bytes · impl
+- [`app/src/loop/ai-plan.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/ai-plan.ts) — impl @ `23d7a6929037` · 8079 bytes · impl
+- [`app/src/loop/benchmarks.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/benchmarks.test.ts) — impl @ `23d7a6929037` · 8279 bytes · impl
+- [`app/src/loop/bindings.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/bindings.ts) — impl @ `23d7a6929037` · 2457 bytes · impl
+- [`app/src/loop/branch.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/branch.test.ts) — impl @ `23d7a6929037` · 4889 bytes · impl/loopd
+- [`app/src/loop/branch.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/branch.ts) — impl @ `23d7a6929037` · 11542 bytes · impl/loopd
+- [`app/src/loop/capture.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/capture.ts) — impl @ `23d7a6929037` · 4185 bytes · impl/loopd
+- [`app/src/loop/closure.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/closure.ts) — impl @ `23d7a6929037` · 5543 bytes · impl
+- [`app/src/loop/control-graph.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/control-graph.test.ts) — impl @ `23d7a6929037` · 8735 bytes · impl/loopd
+- [`app/src/loop/control-graph.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/control-graph.ts) — impl @ `23d7a6929037` · 12975 bytes · impl/loopd · **다른 blob 2버전**
+- [`app/src/loop/external-fragment.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/external-fragment.test.ts) — impl @ `23d7a6929037` · 14398 bytes · impl/loopd
+- [`app/src/loop/external-fragment.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/external-fragment.ts) — impl @ `23d7a6929037` · 19182 bytes · impl/loopd
+- [`app/src/loop/external-history.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/external-history.test.ts) — impl @ `23d7a6929037` · 3778 bytes · impl/loopd
+- [`app/src/loop/external-history.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/external-history.ts) — impl @ `23d7a6929037` · 7830 bytes · impl/loopd · **다른 blob 2버전**
+- [`app/src/loop/fast-path.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/fast-path.test.ts) — impl @ `23d7a6929037` · 5709 bytes · impl
+- [`app/src/loop/fidelity.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/fidelity.test.ts) — impl @ `23d7a6929037` · 1487 bytes · impl/loopd
+- [`app/src/loop/fidelity.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/fidelity.ts) — impl @ `23d7a6929037` · 4772 bytes · impl/loopd · **다른 blob 2버전**
+- [`app/src/loop/fm.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/fm.test.ts) — impl @ `23d7a6929037` · 2903 bytes · impl/loopd
+- [`app/src/loop/fm.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/fm.ts) — impl @ `23d7a6929037` · 4669 bytes · impl/loopd · **다른 blob 2버전**
+- [`app/src/loop/fragment.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/fragment.test.ts) — impl @ `23d7a6929037` · 9255 bytes · impl/loopd
+- [`app/src/loop/fragment.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/fragment.ts) — impl @ `23d7a6929037` · 9040 bytes · impl/loopd
+- [`app/src/loop/frame-times.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/frame-times.ts) — impl @ `23d7a6929037` · 885 bytes · impl/loopd
+- [`app/src/loop/gesture-control.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/gesture-control.ts) — impl @ `23d7a6929037` · 2101 bytes · impl
+- [`app/src/loop/invent.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/invent.ts) — impl @ `23d7a6929037` · 2130 bytes · impl
+- [`app/src/loop/inverse.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/inverse.test.ts) — impl @ `23d7a6929037` · 3450 bytes · impl
+- [`app/src/loop/inverse.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/inverse.ts) — impl @ `23d7a6929037` · 6722 bytes · impl
+- [`app/src/loop/law-variants.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/law-variants.ts) — impl @ `23d7a6929037` · 4936 bytes · impl
+- [`app/src/loop/library-transfer.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/library-transfer.test.ts) — impl @ `23d7a6929037` · 3998 bytes · impl
+- [`app/src/loop/library.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/library.test.ts) — impl @ `23d7a6929037` · 2483 bytes · impl/loopd
+- [`app/src/loop/library.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/library.ts) — impl @ `23d7a6929037` · 18249 bytes · impl/loopd · **다른 blob 2버전**
+- [`app/src/loop/loop.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/loop.test.ts) — impl @ `23d7a6929037` · 7710 bytes · impl/loopd
+- [`app/src/loop/merge.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/merge.test.ts) — impl @ `23d7a6929037` · 8228 bytes · impl/loopd
+- [`app/src/loop/merge.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/merge.ts) — impl @ `23d7a6929037` · 13067 bytes · impl/loopd · **다른 blob 2버전**
+- [`app/src/loop/object.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/object.test.ts) — impl @ `23d7a6929037` · 5201 bytes · impl/loopd
+- [`app/src/loop/object.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/object.ts) — impl @ `23d7a6929037` · 10473 bytes · impl/loopd · **다른 blob 2버전**
+- [`app/src/loop/oscillators.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/oscillators.ts) — impl @ `23d7a6929037` · 5341 bytes · impl
+- [`app/src/loop/p5-capture.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/p5-capture.test.ts) — impl @ `23d7a6929037` · 12383 bytes · impl
+- [`app/src/loop/p6.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/p6.test.ts) — impl @ `23d7a6929037` · 10532 bytes · impl
+- [`app/src/loop/p7.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/p7.test.ts) — impl @ `23d7a6929037` · 9220 bytes · impl
+- [`app/src/loop/p8.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/p8.test.ts) — impl @ `23d7a6929037` · 12302 bytes · impl
+- [`app/src/loop/particles.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/particles.test.ts) — impl @ `23d7a6929037` · 6435 bytes · impl
+- [`app/src/loop/particles.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/particles.ts) — impl @ `23d7a6929037` · 11226 bytes · impl
+- [`app/src/loop/paste.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/paste.test.ts) — impl @ `23d7a6929037` · 3380 bytes · impl/loopd
+- [`app/src/loop/paste.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/paste.ts) — impl @ `23d7a6929037` · 5378 bytes · impl/loopd · **다른 blob 2버전**
+- [`app/src/loop/perf-model.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/perf-model.test.ts) — impl @ `23d7a6929037` · 2562 bytes · impl
+- [`app/src/loop/picture-mix.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/picture-mix.test.ts) — impl @ `23d7a6929037` · 1413 bytes · impl/loopd
+- [`app/src/loop/picture-mix.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/picture-mix.ts) — impl @ `23d7a6929037` · 2862 bytes · impl/loopd
+- [`app/src/loop/picture-monitor.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/picture-monitor.test.ts) — impl @ `23d7a6929037` · 2276 bytes · impl/loopd
+- [`app/src/loop/picture-monitor.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/picture-monitor.ts) — impl @ `23d7a6929037` · 2674 bytes · impl/loopd
+- [`app/src/loop/plan.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/plan.test.ts) — impl @ `23d7a6929037` · 4598 bytes · impl/loopd
+- [`app/src/loop/plan.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/plan.ts) — impl @ `23d7a6929037` · 13879 bytes · impl/loopd · **다른 blob 2버전**
+- [`app/src/loop/preview.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/preview.test.ts) — impl @ `23d7a6929037` · 5145 bytes · impl/loopd
+- [`app/src/loop/preview.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/preview.ts) — impl @ `23d7a6929037` · 2595 bytes · impl/loopd
+- [`app/src/loop/regression-cw209.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/regression-cw209.test.ts) — impl @ `23d7a6929037` · 4733 bytes · impl
+- [`app/src/loop/routes.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/routes.test.ts) — impl @ `23d7a6929037` · 4806 bytes · impl/loopd
+- [`app/src/loop/routes.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/routes.ts) — impl @ `23d7a6929037` · 7038 bytes · impl/loopd
+- [`app/src/loop/sensor-input.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/sensor-input.test.ts) — impl @ `23d7a6929037` · 4808 bytes · impl
+- [`app/src/loop/sensor-input.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/sensor-input.ts) — impl @ `23d7a6929037` · 6564 bytes · impl
+- [`app/src/loop/shadow.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/shadow.test.ts) — impl @ `23d7a6929037` · 7484 bytes · impl
+- [`app/src/loop/shadow.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/shadow.ts) — impl @ `23d7a6929037` · 8456 bytes · impl
+- [`app/src/loop/signal.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/signal.ts) — impl @ `23d7a6929037` · 1897 bytes · impl/loopd
+- [`app/src/loop/sim-live.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/sim-live.ts) — impl @ `23d7a6929037` · 12821 bytes · impl
+- [`app/src/loop/skill.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/skill.ts) — impl @ `23d7a6929037` · 8866 bytes · impl
+- [`app/src/loop/start.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/start.test.ts) — impl @ `23d7a6929037` · 10297 bytes · impl/loopd
+- [`app/src/loop/start.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/start.ts) — impl @ `23d7a6929037` · 18160 bytes · impl/loopd
+- [`app/src/loop/stream.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/stream.test.ts) — impl @ `23d7a6929037` · 5722 bytes · impl/loopd
+- [`app/src/loop/stream.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/stream.ts) — impl @ `23d7a6929037` · 8646 bytes · impl/loopd
+- [`app/src/loop/support-line.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/support-line.test.ts) — impl @ `23d7a6929037` · 2066 bytes · impl
+- [`app/src/loop/td-link.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/td-link.test.ts) — impl @ `23d7a6929037` · 1578 bytes · impl/loopd
+- [`app/src/loop/td-link.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/td-link.ts) — impl @ `23d7a6929037` · 1495 bytes · impl/loopd
+- [`app/src/loop/td-structure.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/td-structure.test.ts) — impl @ `23d7a6929037` · 10200 bytes · impl/loopd
+- [`app/src/loop/td-structure.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/td-structure.ts) — impl @ `23d7a6929037` · 14383 bytes · impl/loopd
+- [`app/src/loop/templates.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/templates.ts) — impl @ `23d7a6929037` · 2518 bytes · impl
+- [`app/src/loop/time.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/time.test.ts) — impl @ `23d7a6929037` · 5207 bytes · impl
+- [`app/src/loop/time.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/time.ts) — impl @ `23d7a6929037` · 11934 bytes · impl
+- [`app/src/loop/trace.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/trace.ts) — impl @ `23d7a6929037` · 3282 bytes · impl/loopd · **다른 blob 2버전**
+- [`app/src/loop/ucr-slice.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/loop/ucr-slice.test.ts) — impl @ `23d7a6929037` · 7039 bytes · impl
+- [`app/src/main.tsx`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/main.tsx) — main @ `99d8e06f65e7` · 385 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`app/src/model/commands.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/model/commands.test.ts) — main @ `99d8e06f65e7` · 14866 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`app/src/model/commands.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/model/commands.ts) — main @ `99d8e06f65e7` · 21421 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 3버전**
+- [`app/src/model/contract.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/model/contract.test.ts) — impl @ `23d7a6929037` · 6806 bytes · impl
+- [`app/src/model/execution.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/model/execution.test.ts) — main @ `99d8e06f65e7` · 19002 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`app/src/model/execution.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/model/execution.ts) — main @ `99d8e06f65e7` · 15460 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 3버전**
+- [`app/src/model/expr.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/model/expr.ts) — impl @ `23d7a6929037` · 8038 bytes · impl
+- [`app/src/model/fixes.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/model/fixes.test.ts) — impl @ `23d7a6929037` · 2744 bytes · impl/loopd
+- [`app/src/model/fixes.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/model/fixes.ts) — impl @ `23d7a6929037` · 3507 bytes · impl/loopd · **다른 blob 2버전**
+- [`app/src/model/format.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/model/format.test.ts) — impl @ `23d7a6929037` · 4683 bytes · impl
+- [`app/src/model/format.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/model/format.ts) — impl @ `23d7a6929037` · 20172 bytes · impl
+- [`app/src/model/history.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/model/history.test.ts) — main @ `99d8e06f65e7` · 15001 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`app/src/model/history.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/model/history.ts) — main @ `99d8e06f65e7` · 17400 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`app/src/model/links.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/model/links.test.ts) — impl @ `23d7a6929037` · 12328 bytes · impl/loopd
+- [`app/src/model/links.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/model/links.ts) — impl @ `23d7a6929037` · 9594 bytes · impl/loopd
+- [`app/src/model/model.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/model/model.test.ts) — main @ `99d8e06f65e7` · 11647 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`app/src/model/replay.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/model/replay.ts) — impl @ `23d7a6929037` · 3180 bytes · impl
+- [`app/src/model/seed.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/model/seed.ts) — main @ `99d8e06f65e7` · 3973 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 3버전**
+- [`app/src/model/session.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/model/session.test.ts) — main @ `99d8e06f65e7` · 19623 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`app/src/model/session.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/model/session.ts) — main @ `99d8e06f65e7` · 30380 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 3버전**
+- [`app/src/model/types-contract.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/model/types-contract.test.ts) — impl @ `23d7a6929037` · 6713 bytes · impl
+- [`app/src/model/types.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/model/types.ts) — main @ `99d8e06f65e7` · 4146 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 3버전**
+- [`app/src/model/units.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/src/model/units.ts) — impl @ `23d7a6929037` · 2060 bytes · impl
+- [`app/src/model/validate.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/model/validate.ts) — main @ `99d8e06f65e7` · 8490 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`app/src/test/setup.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/src/test/setup.ts) — main @ `99d8e06f65e7` · 531 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`app/test-inventory.json`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/test-inventory.json) — impl @ `23d7a6929037` · 136475 bytes · impl/loopd · **다른 blob 2버전**
+- [`app/tools/bench-baseline.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/tools/bench-baseline.ts) — impl @ `23d7a6929037` · 1310 bytes · impl
+- [`app/tools/check-changed.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/tools/check-changed.ts) — impl @ `23d7a6929037` · 7054 bytes · impl/loopd
+- [`app/tools/cw.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/tools/cw.test.ts) — impl @ `23d7a6929037` · 5008 bytes · impl/loopd · **다른 blob 2버전**
+- [`app/tools/cw.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/tools/cw.ts) — impl @ `23d7a6929037` · 6554 bytes · impl/loopd · **다른 blob 2버전**
+- [`app/tools/e2e-impact.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/tools/e2e-impact.ts) — impl @ `23d7a6929037` · 2536 bytes · impl/loopd
+- [`app/tools/equivalence-ui.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/tools/equivalence-ui.test.ts) — impl @ `23d7a6929037` · 5459 bytes · impl
+- [`app/tools/equivalence.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/tools/equivalence.test.ts) — impl @ `23d7a6929037` · 9267 bytes · impl/loopd · **다른 blob 2버전**
+- [`app/tools/evidence.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/tools/evidence.test.ts) — impl @ `23d7a6929037` · 3054 bytes · impl
+- [`app/tools/evidence.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/tools/evidence.ts) — impl @ `23d7a6929037` · 5501 bytes · impl
+- [`app/tools/notices.test.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/tools/notices.test.ts) — impl @ `23d7a6929037` · 731 bytes · impl/loopd
+- [`app/tools/notices.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/tools/notices.ts) — impl @ `23d7a6929037` · 2274 bytes · impl/loopd · **다른 blob 2버전**
+- [`app/tools/passed.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/tools/passed.ts) — impl @ `23d7a6929037` · 2662 bytes · impl/loopd
+- [`app/tools/since.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/tools/since.ts) — impl @ `23d7a6929037` · 3264 bytes · impl/loopd
+- [`app/tools/soak.mjs`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/tools/soak.mjs) — impl @ `23d7a6929037` · 4479 bytes · impl/loopd
+- [`app/tools/test-inventory.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/tools/test-inventory.ts) — impl @ `23d7a6929037` · 5062 bytes · impl/loopd
+- [`app/tools/where.ts`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/app/tools/where.ts) — impl @ `23d7a6929037` · 1277 bytes · impl/loopd
+- [`app/tsconfig.app.json`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/tsconfig.app.json) — main @ `99d8e06f65e7` · 713 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`app/tsconfig.json`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/tsconfig.json) — main @ `99d8e06f65e7` · 119 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`app/tsconfig.node.json`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/tsconfig.node.json) — main @ `99d8e06f65e7` · 609 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 3버전**
+- [`app/vite.config.ts`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/app/vite.config.ts) — main @ `99d8e06f65e7` · 449 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`CLAUDE.md`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/CLAUDE.md) — main @ `99d8e06f65e7` · 1008 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`desktop-package.ps1`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/desktop-package.ps1) — main @ `99d8e06f65e7` · 2702 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`desktop/connections.cjs`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/desktop/connections.cjs) — main @ `99d8e06f65e7` · 12259 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 3버전**
+- [`desktop/connections.test.cjs`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/desktop/connections.test.cjs) — main @ `99d8e06f65e7` · 3607 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`desktop/integrations.test.cjs`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/desktop/integrations.test.cjs) — impl @ `23d7a6929037` · 16493 bytes · impl/loopd · **다른 blob 2버전**
+- [`desktop/library-store.cjs`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/desktop/library-store.cjs) — impl @ `23d7a6929037` · 3920 bytes · impl
+- [`desktop/library-store.test.cjs`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/desktop/library-store.test.cjs) — impl @ `23d7a6929037` · 3868 bytes · impl
+- [`desktop/link-token.cjs`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/desktop/link-token.cjs) — impl @ `23d7a6929037` · 1137 bytes · impl
+- [`desktop/link-token.test.cjs`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/desktop/link-token.test.cjs) — impl @ `23d7a6929037` · 4305 bytes · impl
+- [`desktop/main.cjs`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/desktop/main.cjs) — main @ `99d8e06f65e7` · 5121 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 3버전**
+- [`desktop/max.test.cjs`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/desktop/max.test.cjs) — impl @ `23d7a6929037` · 5141 bytes · impl/loopd
+- [`desktop/package.json`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/desktop/package.json) — main @ `99d8e06f65e7` · 108 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`desktop/preload.cjs`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/desktop/preload.cjs) — main @ `99d8e06f65e7` · 435 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 3버전**
+- [`desktop/shell.test.cjs`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/desktop/shell.test.cjs) — main @ `99d8e06f65e7` · 1857 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 3버전**
+- [`desktop/trust.test.cjs`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/desktop/trust.test.cjs) — impl @ `23d7a6929037` · 3317 bytes · impl
+- [`integrations/.gitignore`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/integrations/.gitignore) — main @ `99d8e06f65e7` · 103 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`integrations/blender_autostart.py`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/integrations/blender_autostart.py) — impl @ `23d7a6929037` · 2706 bytes · impl/loopd
+- [`integrations/blender_bridge.py`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/integrations/blender_bridge.py) — main @ `99d8e06f65e7` · 6828 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 3버전**
+- [`integrations/blender-start.ps1`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/integrations/blender-start.ps1) — main @ `99d8e06f65e7` · 451 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`integrations/creative_workstation.maxpat`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/integrations/creative_workstation.maxpat) — main @ `99d8e06f65e7` · 3104 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`integrations/creative_workstation.toe`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/integrations/creative_workstation.toe) — main @ `99d8e06f65e7` · 4442 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`integrations/install_blender_autostart.py`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/integrations/install_blender_autostart.py) — impl @ `23d7a6929037` · 1368 bytes · impl/loopd
+- [`integrations/max_receiver.js`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/integrations/max_receiver.js) — main @ `99d8e06f65e7` · 1363 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`integrations/README.md`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/integrations/README.md) — main @ `99d8e06f65e7` · 2528 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`integrations/tests/fake_bpy.py`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/integrations/tests/fake_bpy.py) — impl @ `23d7a6929037` · 10153 bytes · impl/loopd
+- [`integrations/tests/fake_td.py`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/integrations/tests/fake_td.py) — impl @ `23d7a6929037` · 11000 bytes · impl/loopd
+- [`integrations/tests/loopback_peer.py`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/integrations/tests/loopback_peer.py) — impl @ `23d7a6929037` · 3776 bytes · impl/loopd · **다른 blob 2버전**
+- [`integrations/tests/run.py`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/integrations/tests/run.py) — impl @ `23d7a6929037` · 1864 bytes · impl/loopd
+- [`integrations/tests/test_autostart.py`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/integrations/tests/test_autostart.py) — impl @ `23d7a6929037` · 7293 bytes · impl/loopd
+- [`integrations/tests/test_blender.py`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/integrations/tests/test_blender.py) — impl @ `23d7a6929037` · 23723 bytes · impl/loopd
+- [`integrations/tests/test_touchdesigner.py`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/integrations/tests/test_touchdesigner.py) — impl @ `23d7a6929037` · 28995 bytes · impl/loopd
+- [`integrations/touchdesigner_autostart.py`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/integrations/touchdesigner_autostart.py) — impl @ `23d7a6929037` · 3614 bytes · impl/loopd
+- [`integrations/touchdesigner_setup.py`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/integrations/touchdesigner_setup.py) — main @ `99d8e06f65e7` · 1423 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 3버전**
+- [`prompts/CHATGPT_DESIGN_REVIEW.md`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/prompts/CHATGPT_DESIGN_REVIEW.md) — main @ `99d8e06f65e7` · 756 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`prompts/CLAUDE_EVERY_SESSION.md`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/prompts/CLAUDE_EVERY_SESSION.md) — main @ `99d8e06f65e7` · 557 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`prompts/CLAUDE_FIRST_SESSION.md`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/prompts/CLAUDE_FIRST_SESSION.md) — main @ `99d8e06f65e7` · 2098 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`prompts/CLAUDE_MASTERPLAN_SESSION.md`](https://github.com/ronarkim-max/creative-workstation/blob/765feb37d98e/prompts/CLAUDE_MASTERPLAN_SESSION.md) — session @ `765feb37d98e` · 3415 bytes · session
+- [`prompts/CODEX_INDEPENDENT_REVIEW.md`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/prompts/CODEX_INDEPENDENT_REVIEW.md) — main @ `99d8e06f65e7` · 894 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`prompts/DESIGN_CHANGE_HANDOFF.md`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/prompts/DESIGN_CHANGE_HANDOFF.md) — main @ `99d8e06f65e7` · 604 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`PROTOTYPE.md`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/PROTOTYPE.md) — main @ `99d8e06f65e7` · 4167 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 2버전**
+- [`README_START_HERE.md`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/README_START_HERE.md) — main @ `99d8e06f65e7` · 2556 bytes · main/impl/loopd/ui/ai/domino/planbase/session · **다른 blob 3버전**
+- [`tools/claude-runner/CHECK_STAGE.md`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/CHECK_STAGE.md) — main @ `99d8e06f65e7` · 6446 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/ISOLATION.md`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/ISOLATION.md) — main @ `99d8e06f65e7` · 9392 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/isolation.mjs`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/isolation.mjs) — main @ `99d8e06f65e7` · 9486 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/lib.mjs`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/lib.mjs) — main @ `99d8e06f65e7` · 8572 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/poc/bwrap-poc.sh`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/poc/bwrap-poc.sh) — main @ `99d8e06f65e7` · 291 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/preparation.mjs`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/preparation.mjs) — main @ `99d8e06f65e7` · 8536 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/pro-provider.mjs`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/pro-provider.mjs) — main @ `99d8e06f65e7` · 5976 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/README.md`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/README.md) — main @ `99d8e06f65e7` · 3536 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/RESTRICTED_BRIDGE.md`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/RESTRICTED_BRIDGE.md) — main @ `99d8e06f65e7` · 3462 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/restricted-bridge.mjs`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/restricted-bridge.mjs) — main @ `99d8e06f65e7` · 3421 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/restricted-e2e-once.mjs`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/restricted-e2e-once.mjs) — main @ `99d8e06f65e7` · 7810 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/run.sh`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/run.sh) — main @ `99d8e06f65e7` · 413 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/runner.mjs`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/runner.mjs) — main @ `99d8e06f65e7` · 954 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/seal-snapshot.mjs`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/seal-snapshot.mjs) — main @ `99d8e06f65e7` · 352 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/TASK_BRIDGE.md`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/TASK_BRIDGE.md) — main @ `99d8e06f65e7` · 5164 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/task-artifact.mjs`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/task-artifact.mjs) — main @ `99d8e06f65e7` · 7364 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/task-git.mjs`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/task-git.mjs) — main @ `99d8e06f65e7` · 1776 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/task-runner.mjs`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/task-runner.mjs) — main @ `99d8e06f65e7` · 6300 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/test/e2e-fake.test.mjs`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/test/e2e-fake.test.mjs) — main @ `99d8e06f65e7` · 8972 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/test/fake-claude.mjs`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/test/fake-claude.mjs) — main @ `99d8e06f65e7` · 2354 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/test/fake-gh.mjs`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/test/fake-gh.mjs) — main @ `99d8e06f65e7` · 1795 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/test/fake-npm.mjs`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/test/fake-npm.mjs) — main @ `99d8e06f65e7` · 286 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/test/isolation.test.mjs`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/test/isolation.test.mjs) — main @ `99d8e06f65e7` · 14332 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/test/legacy-runner.fixture.mjs`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/test/legacy-runner.fixture.mjs) — main @ `99d8e06f65e7` · 10159 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/test/lib.test.mjs`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/test/lib.test.mjs) — main @ `99d8e06f65e7` · 4120 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/test/preparation.test.mjs`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/test/preparation.test.mjs) — main @ `99d8e06f65e7` · 19290 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/test/pro-provider.test.mjs`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/test/pro-provider.test.mjs) — main @ `99d8e06f65e7` · 3528 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/test/restricted-bridge.test.mjs`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/test/restricted-bridge.test.mjs) — main @ `99d8e06f65e7` · 4517 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/test/task-artifact.test.mjs`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/test/task-artifact.test.mjs) — main @ `99d8e06f65e7` · 6051 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/test/task-git.test.mjs`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/test/task-git.test.mjs) — main @ `99d8e06f65e7` · 3337 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/claude-runner/test/task-runner.test.mjs`](https://github.com/ronarkim-max/creative-workstation/blob/99d8e06f65e7/tools/claude-runner/test/task-runner.test.mjs) — main @ `99d8e06f65e7` · 6506 bytes · main/impl/loopd/ui/ai/domino/planbase/session
+- [`tools/package-mac.sh`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/tools/package-mac.sh) — impl @ `23d7a6929037` · 7656 bytes · impl/loopd · **다른 blob 2버전**
+- [`tools/package-windows.sh`](https://github.com/ronarkim-max/creative-workstation/blob/23d7a6929037/tools/package-windows.sh) — impl @ `23d7a6929037` · 5693 bytes · impl/loopd · **다른 blob 2버전**
+
+## 모든 CW 개발자가 확인할 정확한 대응 절차
+
+1. `CW_SOURCE_ROUTING_MATRIX_20261107.md`의 CW·PD를 찾는다. 원문이 가리키는 실제 기능·코드 경로를 이 인벤토리에서 검색한다.
+2. 현행 HEAD에서 정의/호출/실제 실행/저장/Undo/외부 장비/실출력까지 따라가고, Stub·Mock·진짜 계산을 구별한다.
+3. `prompts/CLAUDE_*`·`.github/workflows/`·`tools/`도 원문 정책·실제 운영과 함께 대조한다. Claude 임의 프롬프트가 사용자 승인/철학을 바꾸지 못한다.
+4. 매 코어 변경은 Result/AI/해체·조립 실제 사용자 시나리오를 다시 확인하고, 음향/시각/실장비 근거 없으면 완료 선언하지 않는다.
