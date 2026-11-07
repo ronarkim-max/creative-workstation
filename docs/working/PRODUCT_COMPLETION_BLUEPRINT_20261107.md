@@ -8,11 +8,19 @@
 
 ## 작업별 원문과 발견한 추가 요구 — 2026-11-07
 
-이 계획의 W0~W6은 [CW 101·PD 16별 원문 추적표](MASTER_SOURCE_CROSSWALK_20261107.md), [GitHub 출처 인벤토리](MASTER_GITHUB_SOURCE_INVENTORY_20261107.md), [73개 DL·19개 OPEN 의제별 배정](MASTER_DECISION_BY_DECISION_TRACE_20261107.md), [40개 추가 세부 요구·정정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md)을 함께 적용한다. 기존 104개의 상위 요구만 보고 기능을 완료로 선언하지 않는다. 원문 조사에만 시간을 쓰지 말고 실제 Result·AI·Fragment·재조립 및 UI/UX를 개발한다.
+이 계획의 W0~W6은 [CW 101·PD 16별 원문 추적표](MASTER_SOURCE_CROSSWALK_20261107.md), [GitHub 출처 인벤토리](MASTER_GITHUB_SOURCE_INVENTORY_20261107.md), [73개 DL·19개 OPEN 의제별 배정](MASTER_DECISION_BY_DECISION_TRACE_20261107.md), [44개 추가 세부 요구·정정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md)을 함께 적용한다. 기존 104개의 상위 요구만 보고 기능을 완료로 선언하지 않는다. 원문 조사에만 시간을 쓰지 말고 실제 Result·AI·Fragment·재조립 및 UI/UX를 개발한다.
 
 ## 추가 사용자 원문 단위 감사
 
 [**인터뷰 22라운드 90개 문장 단위**](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md), [**168개 GitHub 댓글 단위 출처·담당 후보**](MASTER_168_GITHUB_COMMENTS_TRACE_20261107.md)를 추가로 색인했다. 각 PD/CW의 원문 자료는 [작업별 지도](MASTER_SOURCE_CROSSWALK_20261107.md)에서 확인한다. 요약에 없는 세부 예외까지 실제 창작 경로에 구현하고, 오래된 정정·거절·미승인 영역은 현재 결정과 구별해야 한다.
+
+### 2026-11-07 마지막 브랜치 전수 대조 — 디자인 E1/VCV/한도/배포 보완
+
+- 원문 [`DESIGN_SYSTEM_V1.md`](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DESIGN_SYSTEM_V1.md) §E1의 **사용자 E1 미학**은 어두운 스튜디오 장비+미니멀 기본, 깊은 편집은 실험실/해커의 고밀도, 매체별 의미 있는 색, Result는 작품 중심·Structure는 실제 구조 접근, 조작기 안에 실제 미니 파형/상태. §E2/E3의 정확한 hex/font 등은 Claude 첫 시안이며 자동 최종 승인하지 않는다. W0 실제 작품 UI부터 W4 디자인까지 즉시 적용·실측.
+- [`BORROWING_LEDGER.md`](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BORROWING_LEDGER.md) §4b의 사용자 요청 **EDGE-VCV**를 W2 Mapping과 W4 Structure UI에 적용: 꽂힌 선의 끝을 붙잡아 옮기거나 빈 공간에 놓아 빼는 방식, 하나의 Undo. 이후 추가 Ctrl-drag/hover/cable color는 초기 후보·기존 코드/사용자 승인 여부 확인.
+- [`LIMITS.md`](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/LIMITS.md)의 임시 수량/크기/RT/외부 메시지 안전 한도를 **고정된 예술의 상한**으로 오해하지 않고 정직한 실패 알림·대규모 작품 지원으로 확장. W5 실체 구현과 W6 품질 책임.
+- `BORROWING_LEDGER.md` §1·3·4: 서드파티 `THIRD_PARTY_NOTICES` 실물 배포물, Electron/Chromium/Blender bridge GPL/원본 이미지·폰트 권리를 확인하고 미포함이면 W6에서 수정.
+- [`MASTER_GITHUB_SOURCE_INVENTORY_20261107.md`](MASTER_GITHUB_SOURCE_INVENTORY_20261107.md) §10에 **Main에 없던 코드/디자인/증거 원문 25개**의 정확한 브랜치 경로를 모두 추가했고, [`MASTER_SOURCE_CROSSWALK_20261107.md`](MASTER_SOURCE_CROSSWALK_20261107.md)에 **개별 PD/CW별 200개 추가 출처 연결**을 걸었다. [GAP-041~044](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md)은 전부 실제 개발 책임에 매핑.
 
 ## 0. 이번 수정이 해결하는 본질적인 실패
 
