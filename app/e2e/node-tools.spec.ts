@@ -207,7 +207,7 @@ test('CW-703 식 노드: 더하고 · 틀린 식은 적용 못 함(이유) · �
   await expect(page.getByRole('textbox', { name: '식' })).toHaveValue('x')
 })
 
-test('CW-605/606 도구: 방금 한 변경(Mapper Amount) 저장 → 격리 시험 통과 → 사람이 등록 → 다른 Mapper에 쓰기 → 실행 취소', async ({ page }) => {
+test('CW-605/606·PD-10 도구: 방금 한 변경(Mapper Amount) 저장 → 격리 시험 통과 → 사람이 등록 → 역할에 다른 Mapper(고른 것 먼저) → 쓰기 → 실행 취소 → 값 고치면 새 판(다시 등록) → 휴지통·되살리기', async ({ page }) => {
   await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
   await page.getByRole('button', { name: 'Mapper', exact: true }).first().click()
   const amount = page.getByRole('spinbutton', { name: 'Amount 값' })
@@ -217,17 +217,33 @@ test('CW-605/606 도구: 방금 한 변경(Mapper Amount) 저장 → 격리 시�
   await expect(pick.locator('option')).toHaveCount(2)
   await pick.selectOption({ index: 1 })
   await expect(pick).toContainText('시험 통과 · 등록 전')
-  await expect(page.getByRole('button', { name: '고른 노드에 쓰기' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '이 작품에 쓰기' })).toBeDisabled()
   await page.getByRole('button', { name: '등록', exact: true }).click()
   await expect(pick).toContainText('등록됨')
   // 다른 Mapper를 하나 더하고(Amount 0.6) 그 노드에 도구를 쓰면 0.9가 됨
   await page.getByLabel('추가할 노드 종류').selectOption('mapper')
   await page.getByRole('button', { name: '노드 추가', exact: true }).click()
   await expect(amount).toHaveValue('0.6')
-  await page.getByRole('button', { name: '고른 노드에 쓰기' }).click()
+  const role = page.getByLabel('도구 역할 $1에 쓸 노드')
+  await expect(role.locator('option')).toHaveCount(2) // Mapper 두 개 — 이름이 아니라 모양(종류·값)으로
+  await expect(role.locator('option').first()).toHaveText(/Mapper/)
+  await page.getByRole('button', { name: '이 작품에 쓰기' }).click()
   await expect(amount).toHaveValue('0.9')
   await page.getByRole('button', { name: '실행 취소', exact: true }).click()
   await expect(amount).toHaveValue('0.6')
+  // 고치기: 기록한 값을 0.4로 → 새 판(다시 시험 통과 · 등록 전), 이미 쓴 작품은 그대로
+  const v = page.getByLabel('도구 값 $1.amount')
+  await v.fill('0.4'); await v.blur()
+  await expect(pick).toContainText('시험 통과 · 등록 전')
+  await page.getByRole('button', { name: '등록', exact: true }).click()
+  await page.getByRole('button', { name: '이 작품에 쓰기' }).click()
+  await expect(amount).toHaveValue('0.4')
+  // 휴지통 → 되살리기
+  await page.getByRole('button', { name: '휴지통으로' }).click()
+  await expect(pick).toHaveCount(0) // 쓸 수 있는 도구가 없으면 고르기 칸도 없음
+  await page.getByRole('button', { name: '휴지통 1' }).click()
+  await page.getByRole('list', { name: '도구 휴지통' }).getByRole('button', { name: '되살리기' }).click()
+  await expect(pick.locator('option')).toHaveCount(2)
   await page.setViewportSize({ width: 390, height: 844 })
   await expect.poll(() => page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true)
 })

@@ -10,7 +10,7 @@ import { cleanExternal, type ExternalItem } from './external-fragment.ts'
 import type { Closure } from './closure.ts'
 import type { StateSnapshot } from './cut.ts'
 import type { SimSelection, StateEvent } from './sim-live.ts'
-import type { Skill } from './skill.ts'
+import { revisionOk, type Skill } from './skill.ts'
 import { MAX_CONTROLS, type GestureControl } from './gesture-control.ts'
 
 export const LIBRARY_KEY = 'cw.library.v1'
@@ -88,7 +88,7 @@ function cleanSkills(v: unknown): { skills?: Skill[] } {
     && ((x as Skill).mode === 'macro' || (x as Skill).mode === 'tool') && ((x as Skill).origin === 'user' || (x as Skill).origin === 'ai')
     && Array.isArray((x as Skill).ops) && Array.isArray((x as Skill).roles) && Array.isArray((x as Skill).fresh) && typeof (x as Skill).revision === 'string'
     && typeof (x as Skill).fixture === 'object' && (x as Skill).fixture !== null)
-    .slice(0, MAX_SKILLS).map((x) => ({ ...x, state: x.state === 'registered' && x.test?.ok ? 'registered' as const : x.state === 'tested' && x.test?.ok ? 'tested' as const : 'draft' as const }))
+    .slice(0, MAX_SKILLS).map((x) => { const ok = revisionOk(x); const { trashed, ...rest } = x; return { ...rest, ...(typeof trashed === 'number' && Number.isFinite(trashed) ? { trashed } : {}), state: ok && x.state === 'registered' && x.test?.ok ? 'registered' as const : ok && x.state === 'tested' && x.test?.ok ? 'tested' as const : 'draft' as const } })
   return out.length ? { skills: out } : {}
 }
 const isStrArr = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string')
