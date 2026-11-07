@@ -230,3 +230,18 @@ body, .workstation { background: var(--bg); color: var(--text); }
 .library-invent li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .library-invent li button { margin-left: auto; }
 .library-invent p, .library-invent small { margin: 0; }
+/* PD-04 조각 작업대 — 라이브러리 서랍 안(구조 쪽 밀도: 고정폭 숫자) */
+.fragment-bench { border-top: 1px solid var(--line, #2a2d36); padding: 10px 12px; display: grid; gap: 8px; max-height: 60vh; overflow: auto; }
+.fragment-bench header { display: flex; justify-content: space-between; gap: 8px; align-items: start; }
+.fragment-bench h3 { margin: 4px 0 0; font-size: 12px; }
+.fragment-bench ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.fragment-bench li { display: grid; gap: 4px; min-width: 0; }
+.fragment-bench .bench-params { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.fragment-bench .bench-params label, .fragment-bench .bench-code { display: inline-flex; gap: 4px; align-items: center; font-size: 11px; color: var(--muted, #7f8a9b); }
+.fragment-bench input[type="number"] { width: 64px; font-variant-numeric: tabular-nums; font-family: var(--mono, ui-monospace, monospace); }
+.fragment-bench .bench-code input { width: 100%; min-width: 0; font-family: var(--mono, ui-monospace, monospace); }
+.fragment-bench .bench-series { display: grid; gap: 2px; font-size: 11px; }
+.fragment-bench .bench-series[data-same="false"] > span { color: var(--m-3d, #5aa9ff); }
+.fragment-bench p, .fragment-bench small { margin: 0; }
+.object-cut summary { cursor: pointer; font-size: 12px; }
+.object-cut li { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; }

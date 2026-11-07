@@ -24,8 +24,10 @@ export interface OutputSeries { id: string; label: string; what: string; values:
 export interface Observation { facts: string[]; problems: string[]; outputs: OutputSeries[]; seconds: number; grade: 'replayed-approx' }
 
 /** 작품을 seconds초 돌려 실제 출력 시계열(0.25초마다)과 식이 깨진 횟수를 얻는다 */
-export function runOutputs(p: Project, seconds = 6, dt = 1 / 30): { outputs: OutputSeries[]; broken: Map<NodeId, number> } {
-  const book = new SimLive(), outs = new Map<string, OutputSeries>(), broken = new Map<NodeId, number>()
+/** prime: 돌리기 전에 장부를 준비(PD-04 조각 작업대 — 담은 상태에서 시작) */
+export function runOutputs(p: Project, seconds = 6, dt = 1 / 30, prime?: (book: SimLive) => void): { outputs: OutputSeries[]; broken: Map<NodeId, number> } {
+  const book = new SimLive(); prime?.(book)
+  const outs = new Map<string, OutputSeries>(), broken = new Map<NodeId, number>()
   const every = Math.max(1, Math.round(0.25 / dt))
   const push = (id: string, label: string, what: string, v: number) => { let s = outs.get(`${id}|${what}`); if (!s) { s = { id, label, what, values: [] }; outs.set(`${id}|${what}`, s) } s.values.push(Number.isFinite(v) ? v : 0) }
   let t = 0

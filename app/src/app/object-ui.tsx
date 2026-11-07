@@ -3,6 +3,7 @@ import type { Project } from '../model/types.ts'
 import type { TraceRecorder } from '../loop/trace.ts'
 import { describeSelection, extractRule, objectMotion, rulesFor, type ObjectSelection } from '../loop/object.ts'
 import { closureLine, closureOf } from '../loop/closure.ts'
+import { stateKey, type CutChoice } from '../loop/cut.ts'
 import { downsample } from '../loop/capture.ts'
 import { Sparkline } from './loop-ui.tsx'
 import { objectDiff, type PickedItem, type Version } from '../loop/branch.ts'
@@ -102,7 +103,7 @@ export function ObjectPanel({ project, selection, recorder, onTear, onClear, onS
   simLive?: SimLive
   selection: ObjectSelection
   recorder: TraceRecorder
-  onTear: (includedIds: string[]) => void
+  onTear: (includedIds: string[], choice?: CutChoice) => void
   onClear: () => void
   onShowNode: (id: string) => void
   /** 지금 버전을 보고 있으면: 그 버전과 "원래 작품으로 이것만 가져오기" */
@@ -116,8 +117,12 @@ export function ObjectPanel({ project, selection, recorder, onTear, onClear, onS
   const preview = useMemo(() => downsample(objectMotion(recorder.window(10).frames, selection, project).speed, 48), [recorder, selection, project, tick]) // eslint-disable-line react-hooks/exhaustive-deps
   const toggle = (id: string) => setIncluded((l) => l.includes(id) ? l.filter((x) => x !== id) : [...l, id])
   const live = included.filter((id) => rules.connected.some((c) => c.nodeId === id))
+  // PD-04 어디서 자를까(기본: 안 자름 = 고를 것 없음, BIND-01) · 그 순간 상태 담기(기본: 안 담음 — Closure가 그렇다고 말함)
+  const [cutOut, setCutOut] = useState<string[]>([]), [carry, setCarry] = useState<string[]>([])
+  const kept = rules.ruleNodes.filter((id) => !cutOut.includes(id) || rules.producers.includes(id))
+  const stateful = kept.filter((id) => { const n = project.composition.nodes[id]; return !!n && stateKey(n) !== null })
   // CW-506 최소: 뜯기 전에 "다른 곳에서 돌리려면 무엇이 필요한지" 한 줄(잘린 입력·담지 않는 상태·장치). 자세한 것은 라이브러리 항목에 저장
-  const closureIds = [...rules.ruleNodes, ...live], closure = closureOf(project, closureIds, extractRule(project, closureIds), 0) // 노드 몇 개 — 매번 계산해도 가벼움
+  const closureIds = [...kept, ...live], closure = closureOf(project, closureIds, extractRule(project, closureIds), 0, new Set(carry.filter((id) => stateful.includes(id)).map((id) => `${id}/${project.composition.nodes[id]!.state?.[0]?.id ?? ''}`))) // 노드 몇 개 — 매번 계산해도 가벼움
   return <aside className="object-panel" aria-label="고른 물체" onContextMenu={(e) => e.stopPropagation()}>
     <header><strong>고른 것 · {describeSelection(selection)}</strong><button aria-label="고르기 지우기" title="지우기 (Esc)" onClick={onClear}>×</button></header>
     <section>
@@ -136,8 +141,17 @@ export function ObjectPanel({ project, selection, recorder, onTear, onClear, onS
     {simLive && !!selection.form?.length && <FormEditSection project={project} selection={selection} simLive={simLive} onShowNode={onShowNode} />}
     {simLive && !!selection.sim?.length && <SimEditSection project={project} selection={selection} simLive={simLive} onShowNode={onShowNode} {...(onMakeControl ? { onMakeControl } : {})} />}
     {version && onBring && <BringSection version={version} producers={rules.producers} included={live} project={project} onBring={onBring} />}
+    <details className="object-cut" aria-label="어디서 자를까">
+      <summary>어디서 자를까 · 상태 담기 <span className="muted">{cutOut.length ? `${cutOut.length}개 자름` : '안 자름'}{carry.length ? ` · 상태 ${carry.filter((id) => stateful.includes(id)).length}개 담음` : ''}</span></summary>
+      <ul className="object-connected">{rules.ruleNodes.map((id) => {
+        const n = project.composition.nodes[id], locked = rules.producers.includes(id), inside = !cutOut.includes(id) || locked
+        return <li key={id}><label><input type="checkbox" checked={inside} disabled={locked} onChange={(e) => setCutOut((l) => e.target.checked ? l.filter((x) => x !== id) : [...l, id])} />{n?.label}</label>
+          <span className="muted">{locked ? '고른 것 자체' : inside ? '조각 안에' : '잘라서 바깥 입력으로'}</span>
+          {inside && stateful.includes(id) && <label className="muted"><input type="checkbox" checked={carry.includes(id)} onChange={(e) => setCarry((l) => e.target.checked ? [...l, id] : l.filter((x) => x !== id))} />그 순간 상태도 담기</label>}</li>
+      })}</ul>
+    </details>
     <p className="muted object-closure" data-testid="object-closure" data-runnable={closure.runnable} data-replay={closure.replay.grade}>뜯으면 · {closureLine(closure)}</p>
-    <footer><button className="primary" onClick={() => onTear(live)} title="뜯어서 라이브러리에 넣기 (C)">뜯기{live.length ? ` · ${live.length}개 같이` : ''}</button></footer>
+    <footer><button className="primary" onClick={() => onTear(live, { cutOut, carry: carry.filter((id) => stateful.includes(id)) })} title="뜯어서 라이브러리에 넣기 (C)">뜯기{live.length ? ` · ${live.length}개 같이` : ''}</button></footer>
   </aside>
 }
 

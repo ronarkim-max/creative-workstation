@@ -51,6 +51,12 @@ export class SimLive {
   /** CW-800 상태 식 노드의 이어지는 값(prev·px). 노드가 없어지면 지움 */
   readonly exprs = new Map<NodeId, { prev: number; px: number; finite: boolean }>()
   readonly oscs = new Map<NodeId, { osc: Oscillators; key: string }>()
+  /**
+   * PD-04/05: 붙인 조각에 담아 온 그 순간 상태 — 그 노드의 장부가 만들어진 다음 바퀴 끝에 한 번 넣는다(열쇠·크기가 같을 때만, 다르면 버리고 알림 목록에).
+   * 넣는 함수(apply)는 cut.ts의 applyState(순환 import를 피해 바깥에서 넘김).
+   */
+  readonly pendingState = new Map<NodeId, { snap: unknown; apply: (book: SimLive, id: NodeId, snap: never) => boolean }>()
+  readonly stateResults: { nodeId: NodeId; ok: boolean }[] = []
   /** PD-01 실제 3D 형태(표면 상태). 결과에 이어진 것만, detail·seed가 바뀌면 처음부터(나머지 값은 상태 이어받음) */
   readonly forms = new Map<NodeId, { form: SurfaceForm; key: string }>()
   /**
@@ -102,6 +108,7 @@ export class SimLive {
       live.set(id, off?.has(id) ? 0 : r.value)
     }
     for (const id of [...this.exprs.keys()]) if (!isStatefulExpr(nodes[id])) this.exprs.delete(id)
+    for (const [id, x] of this.pendingState) if (this.entries.has(id) || this.forms.has(id) || this.oscs.has(id)) { const ok = x.apply(this, id, x.snap as never); this.stateResults.push({ nodeId: id, ok }); this.pendingState.delete(id); this.emit() }
     return live
   }
 

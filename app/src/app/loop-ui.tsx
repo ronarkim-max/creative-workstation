@@ -1,3 +1,5 @@
+import { FragmentBench } from './fragment-bench.tsx'
+import type { FragmentEdits } from '../loop/cut.ts'
 import { FEATURES, inverseCandidates, type Candidate, type InverseResult } from '../loop/inverse.ts'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { captureFidelity } from '../loop/fidelity.ts'
@@ -69,9 +71,10 @@ function inventFor(item: LibraryItem): InverseResult {
   const t = item.record.t, dt = t.length > 1 ? Math.max(1 / 120, (t[t.length - 1]! - t[0]!) / (t.length - 1)) : 1 / 30
   return inverseCandidates(item.record.speed.slice(0, 1800), dt)
 }
-export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, onRestart, onPlugExternal, onPasteRule, onPasteScene, onInvent, targets = [] }: { library: ReturnType<typeof useLibrary>; onInvent?: (c: Candidate, item: LibraryItem) => void; onClose: () => void; onNotice: (text: string, undo?: () => void) => void; onPlug: (item: LibraryItem, targetId?: string) => void; onPasteRule?: (item: LibraryItem) => void; onPasteScene?: (item: LibraryItem) => void; targets?: readonly PlugTarget[]; onPreview: (item: LibraryItem) => void; onRestart: (item: LibraryItem) => void; onPlugExternal?: (item: ExternalItem, target?: string, bind?: PlugBind) => void }) {
+export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, onRestart, onPlugExternal, onPasteRule, onPasteScene, onPasteFragment, onInvent, targets = [] }: { library: ReturnType<typeof useLibrary>; onPasteFragment?: (item: LibraryItem, edits: FragmentEdits) => void; onInvent?: (c: Candidate, item: LibraryItem) => void; onClose: () => void; onNotice: (text: string, undo?: () => void) => void; onPlug: (item: LibraryItem, targetId?: string) => void; onPasteRule?: (item: LibraryItem) => void; onPasteScene?: (item: LibraryItem) => void; targets?: readonly PlugTarget[]; onPreview: (item: LibraryItem) => void; onRestart: (item: LibraryItem) => void; onPlugExternal?: (item: ExternalItem, target?: string, bind?: PlugBind) => void }) {
   const { state, commit, warning, where } = library
   const [invent, setInvent] = useState<{ item: LibraryItem; result: InverseResult } | null>(null)
+  const [bench, setBench] = useState<LibraryItem | null>(null)
   const [query, setQuery] = useState(''), [folder, setFolderFilter] = useState<string | null>(null)
   const [hover, setHover] = useState<{ item: LibraryItem; x: number; y: number } | null>(null)
   const [menu, setMenu] = useState<{ item: LibraryItem; x: number; y: number } | null>(null)
@@ -155,6 +158,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
     ...targets.filter((t) => t.kind !== 'shape').map((t): MenuEntry => ({ id: `plug-${t.id}`, label: t.kind === 'particles' ? `입자에 꽂기 · ${t.label}의 빠르기` : `소리에 꽂기 · ${t.label}의 FM 세기`, onSelect: () => onPlug(item, t.id) })),
     { id: 'many', label: '여러 방식 미리 보고 고르기', onSelect: () => onPreview(item) },
     { id: 'restart', label: '여기서부터 다시 (새 버전)', onSelect: () => onRestart(item) },
+    ...(item.object ? [{ id: 'bench', label: '조각 펼쳐서 고치기 · 법칙·입력·상태를 바꿔 다시 돌려 보기', onSelect: () => setBench(item) } as MenuEntry] : []),
     ...(item.object && onPasteRule ? [{ id: 'paste-rule', label: '만드는 규칙 붙이기 · 지금 작품 구조에 새 노드로', onSelect: () => onPasteRule(item) } as MenuEntry] : []),
     ...(onPasteScene ? [{ id: 'scene', label: '장면 그대로 붙이기 · 잡은 순간 작품 전체를 새 노드로', onSelect: () => onPasteScene(item) } as MenuEntry] : []),
     ...(onInvent ? [{ id: 'invent', label: '다른 원리로 다시 만들기 · 후보 찾기', onSelect: () => setInvent({ item, result: inventFor(item) }) } as MenuEntry] : []),
@@ -253,6 +257,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
       <ul className="fidelity-lines" aria-label="이 기록이 얼마나 정확한지">{captureFidelity(hover.item.record).lines.map((l) => <li key={l}>{l}</li>)}</ul>
       <small className="muted">그때 구조 포함 · MOCK 기록</small>
     </div>}
+    {bench && bench.object && <FragmentBench key={bench.id} item={bench} onClose={() => setBench(null)} {...(onPasteFragment ? { onPaste: (e: FragmentEdits) => onPasteFragment(bench, e) } : {})} />}
     {invent && <section className="library-invent" aria-label="다른 원리 후보" data-testid="invent-panel">
       <header><strong>다른 원리 후보 · {invent.item.name}</strong><button aria-label="후보 닫기" onClick={() => setInvent(null)}>×</button></header>
       <p className="muted">{invent.result.note}</p>
