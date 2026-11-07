@@ -52,5 +52,19 @@
 | 3.4 | 소리 켜기 → 구조에서 소리 → 결과 연결 끊기 | 조용해지고 이유가 보임 | |
 | 3.5 | 구조에서 노드 고르기 | Inspector에 "읽는 곳 · 결과까지" | 됨 ✓ (2026-11-07 Claude: Sensor/Noise 고르니 "읽는 곳 … 결과까지 Sensor/Noise → Mapper → Audio FM → Result") |
 
+## 3A. Ableton Live · Max 9 (2026-11-08 추가 — 앱 판 85ccdfc 이후, Claude가 PC 화면으로 확인할 순서)
+먼저: Live의 옛 CW Bridge 장치를 지우고 User Library → Presets → MIDI Effects → Max MIDI Effect → Creative Workstation → CW Bridge를 MIDI 트랙에 다시 넣기(장치 화면 클릭은 Claude가 못 함 — Max for Live 창이 앞에 와 화면이 막힘).
+| # | 확인 | 기대 |
+|---|---|---|
+| L1 | Ableton 탭이 생기고 "다른 프로그램(none)" 알림이 더 안 뜸 | 새 장치(role live)로 붙음 |
+| L2 | 작품 → Live 클립 · Arrangement 4마디(빈 자리 / 겹치는 자리) | 빈 자리에만 생김, 겹치면 이유와 거절 |
+| L3 | 작품 소리 → 오디오 트랙 새 클립 | 문서/Creative-Workstation/renders에 WAV, Live에서 들림 |
+| L4 | Live MIDI 드럼 클립 → 리듬 가져오기 → 3D Push 잇기 → 같은 리듬으로 새 클립 | 측정/해석/모름 글, 원래 클립 그대로, 새 클립 타이밍이 원래와 같음 |
+| L5 | Live 노브 → 작품 입력 → 3D에 잇기 → Live에서 노브 돌리기 | 앱 목록 값이 따라오고 3D가 움직임, Live 끄면 "안 옴" |
+| L6 | 최근 10초 기록 잡기 | 기록 노드, 다시 돌려도 같은 움직임 |
+| M1 | Max: 숫자 → * 0.5 → mtof 같은 상자 사슬 → 우리 식으로 | 식 노드, Max 패치는 그대로 |
+| M2 | 우리 식 → 새 Max 패치 창 | 새 창에 flonum → expr → flonum, 원래 패치 안 바뀜(닫을 때 저장 묻지 않아야 함 — 새 창은 저장 안 함 선택) |
+| A1 | AI(Claude 구독 CLI): 버전 합치기 → "Claude에게 보정안 받기" | 새 버전이 생기고 원래 그대로 |
+
 ## 4. 결과를 남기는 곳
 GitHub Issue #7에 이 표를 복사해 결과 칸만 채우면 된다. Claude가 `STATUS_REGISTRY.md` 시험 등급을 real-app으로 올리고, 안 된 칸을 고친다.
