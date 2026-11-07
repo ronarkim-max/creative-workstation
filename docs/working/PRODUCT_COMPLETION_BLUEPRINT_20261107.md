@@ -30,6 +30,8 @@
 - [CW_SOURCE_ROUTING_MATRIX_20261107.md](CW_SOURCE_ROUTING_MATRIX_20261107.md) — **모든 PD-00~15와 기존 CW 101개 각각의 원문 파일, 해당 결정/인터뷰 절, Issue/PR·DOMINO, 구현할 사용자 행동.**
 - [GITHUB_SOURCE_INVENTORY_20261107.md](GITHUB_SOURCE_INVENTORY_20261107.md) — 주요 GitHub 설계·기술/코드 브랜치의 MD·JSON·이미지 **177개 고유 경로**, 각각 HEAD·blob과 PR·Issue 31/32건.
 - [GITHUB_IMPLEMENTATION_AND_PROMPT_INVENTORY_20261107.md](GITHUB_IMPLEMENTATION_AND_PROMPT_INVENTORY_20261107.md) — 별도로 존재하는 **314개 코드·테스트·도구·AI 세션 프롬프트 경로**와 브랜치 버전.
+- [GITHUB_ALL_BRANCH_SOURCE_DELTA_20261107.md](GITHUB_ALL_BRANCH_SOURCE_DELTA_20261107.md) — 접근 가능한 **GitHub 브랜치 36개 전부**에서 main 대비 변경/추가된 설계·연구·작업 지침 원문 조사. 대표 13개 브랜치의 정본 인덱스 바깥에 있는 자료를 찾는다.
+- [GITHUB_PR_CODE_REVIEW_INDEX_20261107.md](GITHUB_PR_CODE_REVIEW_INDEX_20261107.md) — PR 31건의 inline 코드 리뷰 댓글 검색(현재 0건)과 PR 일반 토론/코드 diff 구별.
 - [ARCHIVE_SECTION_INDEX_20261107.md](ARCHIVE_SECTION_INDEX_20261107.md) — 아카이브 **00~28 전부**의 원문 파일별 실제 목차·행번호·결정 코드.
 - [GITHUB_ISSUE_COMMENT_INDEX_20261107.md](GITHUB_ISSUE_COMMENT_INDEX_20261107.md) — Issue **32건의 151개 댓글을 개별 URL**로 대조하고 최신 사용자 정정을 찾기.
 - [GITHUB_PR_COMMENT_INDEX_20261107.md](GITHUB_PR_COMMENT_INDEX_20261107.md) — PR·Draft **31건의 토론 댓글**, 병합 전 branch에 있는 FULL_DESIGN·요약·코드 diff 함께 읽기.
