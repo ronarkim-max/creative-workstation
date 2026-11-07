@@ -589,7 +589,7 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - [101 CW·16 PD별 GitHub 원문/정확한 섹션](MASTER_SOURCE_CROSSWALK_20261107.md)
 - [GitHub에 있는 Archive 29·Issue 32·PR 31·일반 댓글 168·PNG 22 전체 주소](MASTER_GITHUB_SOURCE_INVENTORY_20261107.md)
 - [DL-001~073와 19개 초기 OPEN 의제별 담당 개발 작업](MASTER_DECISION_BY_DECISION_TRACE_20261107.md)
-- [추가로 확인한 40개의 누락·명세 부족·충돌·보류 항목](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md)
+- [추가로 확인한 44개의 누락·명세 부족·충돌·보류 항목](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md)
 
 이 링크들이 있다는 사실만으로 코어 완료/모든 대화 회수 주장 금지. 관련 원문 FULL_DESIGN·승인/정정·PNG 픽셀을 직접 읽고 source_register에 기록한 뒤 실제 구현/재사용/검증. GitHub 밖 원문·미push 설계는 새 자료로 회수해 연결해야 한다.
 
