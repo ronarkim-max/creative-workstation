@@ -162,6 +162,27 @@ function checkNode(value: unknown, path: string): void {
   if (node.mapping !== undefined) checkRouteSettings(record(node.mapping, `${path}.mapping`), `${path}.mapping`, false)
   if (node.material !== undefined) {
     const at = `${path}.material`
+    if (record(node.material, at).kind === 'notes') {
+      const m = fields(node.material, at, ['kind', 'notes', 'lengthBeats', 'tempo', 'sourceId', 'sourceName'])
+      const len = finite(m.lengthBeats, `${at}.lengthBeats`), tempo = finite(m.tempo, `${at}.tempo`)
+      if (!(len > 0 && len <= 4096)) shapeError(`${at}.lengthBeats`, 'expected 0..4096 beats')
+      if (!(tempo >= 20 && tempo <= 999)) shapeError(`${at}.tempo`, 'expected 20..999 BPM')
+      const notes = list(m.notes, `${at}.notes`)
+      if (notes.length > 2048) shapeError(`${at}.notes`, 'expected at most 2048 notes')
+      notes.forEach((item, i) => {
+        const n = fields(item, `${at}.notes[${i}]`, ['pitch', 'start', 'duration', 'velocity', 'probability', 'mute'])
+        const pitch = finite(n.pitch, `${at}.notes[${i}].pitch`), start = finite(n.start, `${at}.notes[${i}].start`)
+        if (!Number.isInteger(pitch) || pitch < 0 || pitch > 127) shapeError(`${at}.notes[${i}].pitch`, 'expected 0..127')
+        if (start < 0 || start > len) shapeError(`${at}.notes[${i}].start`, 'expected inside the clip')
+        if (!(finite(n.duration, `${at}.notes[${i}].duration`) > 0)) shapeError(`${at}.notes[${i}].duration`, 'expected a positive number')
+        const v = finite(n.velocity, `${at}.notes[${i}].velocity`), pr = finite(n.probability, `${at}.notes[${i}].probability`)
+        if (v < 0 || v > 127) shapeError(`${at}.notes[${i}].velocity`, 'expected 0..127')
+        if (pr < 0 || pr > 1) shapeError(`${at}.notes[${i}].probability`, 'expected 0..1')
+        if (typeof n.mute !== 'boolean') shapeError(`${at}.notes[${i}].mute`, 'expected a boolean')
+      })
+      text(m.sourceId, `${at}.sourceId`)
+      text(m.sourceName, `${at}.sourceName`)
+    } else {
     const m = fields(node.material, at, ['kind', 'samples', 'rate', 'sourceId', 'sourceName'])
     oneOf(m.kind, `${at}.kind`, ['motion'])
     const samples = list(m.samples, `${at}.samples`)
@@ -170,6 +191,7 @@ function checkNode(value: unknown, path: string): void {
     if (!(finite(m.rate, `${at}.rate`) > 0)) shapeError(`${at}.rate`, 'expected a positive number')
     text(m.sourceId, `${at}.sourceId`)
     text(m.sourceName, `${at}.sourceName`)
+    }
   }
   text(node.id, `${path}.id`)
   oneOf(node.kind, `${path}.kind`, NODE_KINDS)

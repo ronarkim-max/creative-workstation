@@ -10,8 +10,10 @@ import type { TdPar } from '../loop/td-structure.ts'
 import { MAX_MOMENTS, momentChanges, structureStores, structureTabRequest, tdGraph, tdThumbStore, tdUpstream, tdVersionsStore, tdViewStore, type StructureSource, type TdOp } from '../loop/td-structure.ts'
 import { watchPaneRefit } from './pane-refit'
 import { bridgeValues, type BridgeKey } from './bridges.ts'
-import { CLIP_SOURCES, emptyMidiSlots, notesFrom, sampleWork, type ClipSource } from '../loop/live-clip.ts'
-import type { Project } from '../model/types.ts'
+import { CLIP_SOURCES, emptyMidiSlots, notesFrom, sampleAt, sampleWork, type ClipSource } from '../loop/live-clip.ts'
+import type { NoteMaterial, Project } from '../model/types.ts'
+import type { DocumentStore } from '../model/history.ts'
+import { GROOVE_PORTS, grooveFactText, grooveFacts, grooveNode, isGrooveNode, notesOnGroove, onsetsOf } from '../loop/groove.ts'
 
 const SOURCE_TEXT: Record<StructureSource, { name: string; unit: string; refs: string; empty: string }> = {
   td: { name: 'TouchDesigner', unit: 'OP', refs: '식 안의 op() 참조', empty: 'TD에서 설치 스크립트를 실행하면 결과 화면 그림을 만드는 실제 구조가 여기 보여요.' },
@@ -283,8 +285,78 @@ function LiveClipMaker({ project, ops }: { project: Project; ops: TdOp[] }) {
   </section>
 }
 
+/**
+ * PD-08A S1: Live MIDI 클립 → 작품의 리듬 노드(원본 노트를 읽기만) → 원하는 조절 입력에 잇기 → 그 리듬 그대로 새 Live 클립.
+ * 한 동작씩: 고르고 가져오기 · (선택) 잇기 · (선택) 되돌려 보내기. 모두 실행 취소 한 칸(작품 쪽) · Live 원본 클립은 안 바뀜.
+ */
+const GROOVE_OUT_LABEL: Record<string, string> = { [GROOVE_PORTS.hit]: '타격(세기)', [GROOVE_PORTS.push]: '밀림·당김', [GROOVE_PORTS.rest]: '멈춤' }
+function LiveGrooveTaker({ project, ops, store }: { project: Project; ops: TdOp[]; store: DocumentStore }) {
+  const c = window.creativeConnections
+  const clips = useMemo(() => ops.filter((o) => o.family === 'CLIP' && ops.find((t) => t.path === o.path.replace(/\/c\d+$/, ''))?.type === 'midi'), [ops])
+  const grooves = project.composition.nodeOrder.filter((id) => isGrooveNode(project.composition.nodes[id]))
+  const targets = useMemo(() => project.composition.nodeOrder.flatMap((id) => {
+    const n = project.composition.nodes[id]
+    if (!n || isGrooveNode(n)) return []
+    return n.ports.filter((q) => q.direction === 'in' && q.domain === 'control').map((q) => ({ key: `${id}|${q.id}`, label: `${n.label} · ${q.label}` }))
+  }), [project])
+  const [clip, setClip] = useState(''), [out, setOut] = useState<string>(GROOVE_PORTS.push), [target, setTarget] = useState(''), [note, setNote] = useState(''), [busy, setBusy] = useState(false)
+  const [back, setBack] = useState<ClipSource>('form')
+  const pickClip = clips.find((x) => x.path === clip) ?? clips[0]
+  const groove = grooves[grooves.length - 1], gnode = groove ? project.composition.nodes[groove] : undefined
+  const take = async () => {
+    if (!pickClip || !c?.abletonReadClip || busy) return
+    setBusy(true)
+    try {
+      const r = await c.abletonReadClip({ path: pickClip.path })
+      if (r.status !== 'applied' || !r.clip) { setNote(`못 읽었어요: ${r.detail ?? r.status}`); return }
+      if (!r.clip.notes.length) { setNote('그 클립에 노트가 없어요'); return }
+      const material: NoteMaterial = { kind: 'notes', notes: r.clip.notes, lengthBeats: r.clip.length, tempo: r.clip.tempo, sourceId: pickClip.path, sourceName: r.clip.name || pickClip.name }
+      const id = `node-live-groove-${Date.now().toString(36)}`, n = grooveNode(id, material)
+      const res = store.dispatch({ id: `groove-${id}`, label: `Live 리듬 가져오기: ${material.sourceName}`, origin: 'user', ops: [{ type: 'node.add', args: { node: n, position: { x: 40, y: 760 + 40 * grooves.length } } }] })
+      if (!res.ok) { setNote(`작품에 못 넣었어요: ${res.error.message}`); return }
+      setNote(['가져왔어요(Live 클립은 그대로) — 구조에 "Live 리듬" 노드', ...grooveFactText(grooveFacts(material, 4), 4)].join('\n'))
+    } finally { setBusy(false) }
+  }
+  const link = () => {
+    if (!groove || !target) return
+    const [nodeId, portId] = target.split('|') as [string, string]
+    const occupied = project.composition.edgeOrder.map((e) => project.composition.edges[e]!).find((e) => e.target.nodeId === nodeId && e.target.portId === portId)
+    const port = project.composition.nodes[nodeId]?.ports.find((q) => q.id === portId)
+    const ops: import('../model/commands.ts').Op[] = []
+    if (occupied && port?.accepts !== 'multi') ops.push({ type: 'edge.disconnect', args: { edgeId: occupied.id } })
+    ops.push({ type: 'edge.connect', args: { edge: { id: `edge-groove-${Date.now().toString(36)}`, source: { nodeId: groove, portId: out }, target: { nodeId, portId } } } })
+    const res = store.dispatch({ id: `groove-link-${Date.now()}`, label: `Live 리듬 잇기: ${GROOVE_OUT_LABEL[out]}`, origin: 'user', ops })
+    setNote(res.ok ? `이었어요: ${GROOVE_OUT_LABEL[out]} → ${targets.find((x) => x.key === target)?.label}${ops.length > 1 ? ' (있던 연결 하나를 바꿈 — 실행 취소로 되돌려요)' : ''}` : `못 이었어요: ${res.error.message}`)
+  }
+  const sendBack = async () => {
+    if (!gnode || !isGrooveNode(gnode) || !c?.abletonClip) return
+    const m = gnode.material, tempo = gnode.params.find((q) => q.id === 'tempo')?.base ?? m.tempo
+    const slots = emptyMidiSlots(ops), track = m.sourceId.replace(/\/c\d+$/, ''), slot = slots.find((s) => s.track === track) ?? slots[0]
+    if (!slot) { setNote('MIDI 트랙에 빈 칸이 없어요'); return }
+    const values = sampleAt(project, back, onsetsOf(m).map((o) => (o.beat * 60) / tempo))
+    if (!values) { setNote(`이 작품에는 ${CLIP_SOURCES.find((x) => x.id === back)!.label} 출력이 없어요`); return }
+    const notes = notesOnGroove(m, values)
+    const r = await c.abletonClip({ path: slot.slot, length: m.lengthBeats, name: `CW · ${m.sourceName} 리듬`.slice(0, 64), notes })
+    setNote(r.status === 'applied' ? `${slot.name} 빈 칸에 새 클립 — 원래 리듬(타격 ${notes.length}번) 그대로, 높이는 ${CLIP_SOURCES.find((x) => x.id === back)!.label}` : `못 만들었어요: ${r.detail ?? r.status}`)
+  }
+  return <section className="live-clip" aria-label="Live 클립 → 작품 리듬">
+    <strong>Live 클립 → 작품 리듬</strong>
+    <label>클립 <select aria-label="리듬을 가져올 Live 클립" value={pickClip?.path ?? ''} onChange={(e) => setClip(e.target.value)}>{clips.length ? clips.map((x) => <option key={x.path} value={x.path}>{x.name} (트랙 {Number(x.path.split('/')[2]!.slice(1)) + 1} · 칸 {Number(x.path.split('/c')[1]) + 1})</option>) : <option value="">MIDI 클립 없음</option>}</select></label>
+    <button disabled={!pickClip || !c?.abletonReadClip || busy} onClick={() => { void take() }}>{busy ? '읽는 중…' : '리듬 가져오기(읽기만)'}</button>
+    {groove && <>
+      <label>무엇을 <select aria-label="리듬에서 이을 성질" value={out} onChange={(e) => setOut(e.target.value)}>{Object.entries(GROOVE_OUT_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+      <label>어디에 <select aria-label="리듬을 이을 곳" value={target} onChange={(e) => setTarget(e.target.value)}><option value="">고르기</option>{targets.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select></label>
+      <button disabled={!target} onClick={link}>잇기</button>
+      <label>되돌려 보낼 높이 <select aria-label="리듬 클립의 높이로 쓸 출력" value={back} onChange={(e) => setBack(e.target.value as ClipSource)}>{CLIP_SOURCES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select></label>
+      <button disabled={!c?.abletonClip} onClick={() => { void sendBack() }}>이 리듬 그대로 → 새 Live 클립</button>
+    </>}
+    <small className="muted">노트는 원래 값 그대로 저장 · 밀림은 박자 칸(바꿀 수 있는 해석)에서 계산 · 원래 생성 규칙은 알 수 없음 · Live 재생 위치와 맞춘 것 아님(템포만)</small>
+    {note && <p role="status" style={{ whiteSpace: 'pre-line' }}>{note}</p>}
+  </section>
+}
+
 /** 구조 자리: 우리 구조와 외부 프로그램의 실제 구조를 같은 자리에서 바꿔 본다. 받은 구조가 없으면 탭도 없다. */
-export function StructureArea({ ours, onTear, project }: { ours: ReactNode; onTear?: (item: ExternalItem) => string | null; /** PD-08A: 지금 작품(Live 클립 만들기) */ project?: Project }) {
+export function StructureArea({ ours, onTear, project, store }: { ours: ReactNode; onTear?: (item: ExternalItem) => string | null; /** PD-08A: 지금 작품(Live 클립 만들기) */ project?: Project; /** PD-08A S1: Live 리듬 노드를 작품에 넣기 */ store?: DocumentStore }) {
   const td = useSyncExternalStore(structureStores.td.subscribe, structureStores.td.get)
   const blender = useSyncExternalStore(structureStores.blender.subscribe, structureStores.blender.get)
   const ableton = useSyncExternalStore(structureStores.ableton.subscribe, structureStores.ableton.get)
@@ -307,7 +379,7 @@ export function StructureArea({ ours, onTear, project }: { ours: ReactNode; onTe
     <div className="structure-area-body" hidden={tab !== 'ours'}>{ours}</div>
     {tab === 'combined' && td && blender && <div className="structure-area-body"><CombinedView /></div>}
     {(tab === 'td' || tab === 'blender') && <div className="structure-area-body"><TdStructureView key={tab} source={tab} onTear={onTear} /></div>}
-    {(tab === 'ableton' || tab === 'max') && <div className="structure-area-body"><BridgeLive k={tab} />{tab === 'ableton' && project && ableton && <LiveClipMaker project={project} ops={ableton.structure.ops} />}<TdStructureView key={tab} source={tab} /></div>}
+    {(tab === 'ableton' || tab === 'max') && <div className="structure-area-body"><BridgeLive k={tab} />{tab === 'ableton' && project && ableton && <LiveClipMaker project={project} ops={ableton.structure.ops} />}{tab === 'ableton' && project && ableton && store && <LiveGrooveTaker project={project} ops={ableton.structure.ops} store={store} />}<TdStructureView key={tab} source={tab} /></div>}
   </div>
 }
 

@@ -143,13 +143,37 @@ function applyClip(c) {
   return [true, c.path + ' 새 MIDI 클립 · 노트 ' + notes.length + '개 · ' + c.length + '박'];
 }
 
+/** PD-08A S1: read (never change) a MIDI clip's notes as Live keeps them. Live 11+ get_all_notes_extended; older get_notes. */
+function readClip(c) {
+  var l = lom(c.path);
+  if (!l || !/^\/live\/t\d+\/c\d+$/.test(c.path)) return [false, 'clip path must be /live/t<track>/c<slot>'];
+  var slot = api(l);
+  if (!slot.id || Number(slot.id) === 0) return [false, 'no such clip slot'];
+  if (num(get1(slot, 'has_clip')) !== 1) return [false, 'that slot is empty'];
+  var clip = api(l + ' clip');
+  if (num(get1(clip, 'is_midi_clip')) !== 1) return [false, 'not a MIDI clip (audio clips have no notes; their sound would need analysis)'];
+  var len = num(get1(clip, 'length')), notes = [];
+  var raw = null;
+  try { raw = clip.call('get_all_notes_extended'); } catch (e) { raw = null; }
+  if (raw && raw.join) raw = raw.join(' ');
+  if (typeof raw === 'string' && raw.charAt(0) === '{') {
+    var j = JSON.parse(raw), ns = j.notes || [];
+    for (var i = 0; i < ns.length && notes.length < 2048; i++) notes.push({ pitch: ns[i].pitch, start: ns[i].start_time, duration: ns[i].duration, velocity: ns[i].velocity, probability: ns[i].probability === undefined ? 1 : ns[i].probability, mute: !!ns[i].mute });
+  } else {
+    var flat = clip.call('get_notes', 0, 0, len, 128); // "notes N note p s d v m ... done"
+    if (flat && flat.join) flat = flat.join(' ').split(' ');
+    for (var k = 0; flat && k < flat.length && notes.length < 2048; k++) if (flat[k] === 'note') { notes.push({ pitch: Number(flat[k + 1]), start: Number(flat[k + 2]), duration: Number(flat[k + 3]), velocity: Number(flat[k + 4]), probability: 1, mute: Number(flat[k + 5]) === 1 }); k += 5; }
+  }
+  return [true, notes.length + ' notes read', { clip: { name: name(clip), length: len, tempo: num(get1(api('live_set'), 'tempo')), notes: notes } }];
+}
+
 function command(text) {
   var cmd; try { cmd = JSON.parse(text); } catch (e) { return; }
   if (!cmd || cmd.v !== 1 || !ready) return;
   if (cmd.note) { var nt = cmd.note; if (nt.pitch >= 0 && nt.pitch <= 127 && nt.velocity >= 1 && nt.velocity <= 127 && nt.duration > 0 && nt.duration <= 10000) outlet(1, nt.pitch, nt.velocity, nt.duration); return; }
-  var r = cmd.set ? applySet(cmd.set) : cmd.clip ? applyClip(cmd.clip) : [false, 'unsupported command'];
+  var r = cmd.set ? applySet(cmd.set) : cmd.clip ? applyClip(cmd.clip) : cmd.readClip ? readClip(cmd.readClip) : [false, 'unsupported command'];
   last = '';
-  if (cmd.ack) outlet(0, 'ack', JSON.stringify({ v: 1, ack: String(cmd.ack).slice(0, 64), status: r[0] ? 'applied' : 'rejected', detail: String(r[1]).slice(0, 400) }));
+  if (cmd.ack) outlet(0, 'ack', JSON.stringify({ v: 1, ack: String(cmd.ack).slice(0, 64), status: r[0] ? 'applied' : 'rejected', detail: String(r[1]).slice(0, 400), data: r[2] }));
 }
 
 function tick() {

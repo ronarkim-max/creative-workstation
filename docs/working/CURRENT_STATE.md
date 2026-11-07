@@ -12,6 +12,8 @@
 - 운영 주의: 컴퓨터 조작의 "앱 열기"는 Blender·TD를 **새로 하나 더 켠다** — 작업 표시줄 미리보기로 고를 것.
 
 ## 최근 기록
+- **2026-11-07 22:30 PD-08A S1 첫 조각(Claude):** Live MIDI 클립 → "Live 리듬" 노드(원본 노트 그대로·타격/밀림·당김/멈춤) → 잇기 → 같은 리듬으로 새 Live 클립. 등급 unit+loopback+e2e-fake, **real-app 미확인** — 사용자 PC에 알 수 없는 앞 창(Live 장치 화면 클릭 뒤)이 떠 화면 조작이 막힘, 사용자 허락이 필요해 넘김. 상세 `PD08A_LIVE_MAX_BUILD.md`.
+- **2026-11-07 AI 이름:** Claude·GPT를 고르면 버튼·알림·실행 취소 이름이 그 이름으로(PC 배포함).
 - **2026-11-07 AI를 구독 CLI로(사용자 선택 "구독 CLI로 연결"):** AI 패널 모델 고르기에 `Claude (구독 · Claude Code CLI)`·`GPT (구독 · Codex CLI)` — 이 컴퓨터 PATH에 있으면 보임. 프롬프트는 표준 입력만, 명령줄 인자 고정(Claude `-p --permission-mode plan`, Codex `exec --sandbox read-only`), 빈 임시 폴더에서 실행 후 지움, 답에서 JSON 한 덩어리만 꺼내 기존 검사(validate) 그대로. 종량제 API·키 복사 없음. 등급: fake-sdk(가짜 CLI 시험 `desktop/local-models.test.cjs`) + real-app 일부(사용자 PC 목록에 **Claude만 보임 — Codex는 PATH에서 못 찾음**). **real-app 확인(21:25):** 사용자 PC에서 Claude CLI로 "혼돈스럽게 떨리다가 가끔 멈추는 소리를 식으로 만들어서 결과에 이어줘" → 약 100초 만에 답, 검사 통과: 새 식 소리 노드 "혼돈 떨림+멈춤" 1개·연결 2개, 앱이 실제로 돌려 본 파형(세기 0.184, 되풀이 291→333Hz, 반복성 0.61~0.89) — 구조 제안이라 검토 대기로 둠(적용 안 함). Codex는 사용자 사용량 소진으로 나중에. 버튼 이름은 아직 "로컬 AI에게…"(후속 정리).
 
 - **2026-11-07 저녁, PD-08A 첫 판 (사용자 긴급 지시 — Ableton·Max, 같은 브랜치):** TD·Blender와 같은 연결 모양으로 Ableton(Max for Live 장치 `CW Bridge.amxd`, 7423)·Max 9(패치, 7424) — 실제 구조 탭·값 바꾸기(범위·그동안 바뀜 지킴)·실행 취소·실시간 값 · 작품 4마디 → Live 빈 칸 새 MIDI 클립 · 노트 하나. 가짜 LiveAPI·max-api 시험 통과, **진짜 Live·Max 확인 전(NOT COMPLETE)**. 정본 `PD08A_LIVE_MAX_BUILD.md`.

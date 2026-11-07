@@ -11,6 +11,8 @@
 - [ ] PORT-TOKEN-Q 답(다른 프로그램이 TD·Blender 연결을 가로채지 못하게 비밀 값, `TRUST_BOUNDARY_CW207.md` — CW-207, Windows 확인 묶음과 함께 권장)
 - [ ] main 병합 결정(조건: 위 실제 확인 뒤) — PR #52(`loop-c`) · PR #43(`loop-b`)
 
+- [ ] PC 화면의 알 수 없는 앞 창 치우기(Live CW Bridge 장치 화면을 누른 뒤 뜸, 2026-11-07 22:20) → Live의 옛 CW Bridge 장치를 지우고 새로 넣기 — 그 뒤 Claude가 PD-08A 실앱 확인(S1 리듬 가져오기 포함)
+
 ## 실제 확인 뒤 Claude
 - [ ] A6 MOCK 그림 제거 — Windows 실제 TD 확인 직후(화면이 비는 기간 금지, `VISUAL01_A_DESIGN.md` A6)
 - [ ] 확인에서 안 된 칸 고치기

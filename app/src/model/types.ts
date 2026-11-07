@@ -102,6 +102,23 @@ export interface MotionMaterial {
 }
 
 /**
+ * PD-08A S1: Ableton Live MIDI 클립에서 **읽어 온 원래 노트**(Live가 가진 값 그대로 — 박 단위). 고치지 않고 남긴다(원본).
+ * 이것에서 계산한 리듬 성질(박자 칸과의 어긋남·멈춤·세기)은 groove.ts가 따로 만든다 — 계산 규칙(박자 칸)은 사람이 고르는 해석.
+ */
+export interface LiveNoteRaw { pitch: number; start: number; duration: number; velocity: number; probability: number; mute: boolean }
+export interface NoteMaterial {
+  kind: 'notes'
+  notes: LiveNoteRaw[]
+  /** 클립 길이(박) — 되풀이 길이 */
+  lengthBeats: number
+  /** 읽을 때 Live 템포(BPM) */
+  tempo: number
+  /** 출처: Live 경로(/live/t0/c2)와 그때 클립 이름 (Lineage) */
+  sourceId: string
+  sourceName: string
+}
+
+/**
  * CW-300 · STATE-01(사용자 승인 "ㄱㄱ해"): 노드가 가진 상태를 **타입 붙은 슬롯**으로 선언. 'opaque' = 안을 모름("통째로만").
  * version: 알고리즘을 바꿀 때 호환되는 슬롯을 이어받는 기준(같은 id·같은 shape·같은 version이면 이어받음).
  */
@@ -132,7 +149,7 @@ export interface GraphNode {
   /** 선택: 명시적 지연. kind 'delay'에서만 시간 경계로 쓰이며 다른 종류에서는 무시된다(보수적). */
   delay?: DelaySpec
   /** 선택: 뜯어 온 재료. kind 'source' 조각 노드에서만 쓰인다. */
-  material?: MotionMaterial
+  material?: MotionMaterial | NoteMaterial
   /** UCR-FORMAT-Q(v3): kind 'external'에서만 — 외부 프로그램의 어느 값인가(TD CHOP 채널 / Blender 물체·모디파이어 값) */
   external?: ExternalBinding
   /** UCR-FORMAT-Q(v3): kind 'mapping'에서만 — 외부 잇기 하나의 설정(노드 id = 잇기 id, 들어오는 연결 = TD 채널, 나가는 연결 = Blender 값) */

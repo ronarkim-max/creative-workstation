@@ -13,6 +13,7 @@
  * 고치기 반복: 문제 목록을 다시 AI에게 주고 최대 N번(기본 2). 매번 시도·문제·호출 수를 남김. 마지막까지 실패하면 작품은 그대로.
  * AI의 자기 평가 점수는 받지 않는다 — 판정은 명령·실행 판정(구조)으로만.
  */
+import { grooveFactText, grooveFacts, isGrooveNode } from './groove.ts'
 import { executeTransaction, type CommandState, type Op } from '../model/commands.ts'
 import { createProposal, type Proposal } from '../model/session.ts'
 import { catalogSummary, isCatalogKind, template } from './templates.ts'
@@ -117,7 +118,7 @@ export function describeGraph(p: Project) {
   const c = p.composition, skip = new Set(['external', 'mapping'])
   const ids = c.nodeOrder.filter((id) => !skip.has(c.nodes[id]?.kind ?? ''))
   return {
-    nodes: ids.map((id) => { const n = c.nodes[id]!; return { id, label: n.label, kind: n.kind, ports: n.ports.map((x) => ({ id: x.id, direction: x.direction, domain: x.domain, ...(x.unit ? { unit: x.unit } : {}) })), params: n.params.map((x) => ({ id: x.id, min: x.min, max: x.max, value: x.base })), ...(n.code ? { code: n.code.source } : {}) } }),
+    nodes: ids.map((id) => { const n = c.nodes[id]!; return { id, label: n.label, kind: n.kind, ports: n.ports.map((x) => ({ id: x.id, direction: x.direction, domain: x.domain, ...(x.unit ? { unit: x.unit } : {}) })), params: n.params.map((x) => ({ id: x.id, min: x.min, max: x.max, value: x.base })), ...(n.code ? { code: n.code.source } : {}), ...(isGrooveNode(n) ? { rhythm: grooveFactText(grooveFacts(n.material, n.params.find((x) => x.id === 'grid')?.base ?? 4), n.params.find((x) => x.id === 'grid')?.base ?? 4) } : {}) } }),
     edges: c.edgeOrder.map((id) => c.edges[id]).filter((e) => !!e && ids.includes(e.source.nodeId) && ids.includes(e.target.nodeId)).map((e) => ({ id: e!.id, from: `${e!.source.nodeId}.${e!.source.portId}`, to: `${e!.target.nodeId}.${e!.target.portId}` })),
     kinds: catalogSummary().map((k) => ({ kind: k.kind, label: k.label, ports: k.ports, params: k.params.map((x) => x.id) })),
     exprLanguage: EXPR_LANGUAGE,

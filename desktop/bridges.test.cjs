@@ -23,7 +23,7 @@ function fakeLive() {
     'live_set tracks 0 devices 0 parameters 1': { name: 'Filter Freq', value: 0.6, min: 0, max: 1, is_enabled: 1 },
     'live_set tracks 0 devices 0 parameters 2': { name: 'Macro', value: 0.2, min: 0, max: 1, is_enabled: 0 },
     'live_set tracks 0 mixer_device volume': { value: 0.85, min: 0, max: 1 }, 'live_set tracks 0 mixer_device panning': { value: 0, min: -1, max: 1 },
-    'live_set tracks 0 clip_slots 0': { has_clip: 1 }, 'live_set tracks 0 clip_slots 0 clip': { name: 'Riff', length: 16, is_playing: 0 },
+    'live_set tracks 0 clip_slots 0': { has_clip: 1 }, 'live_set tracks 0 clip_slots 0 clip': { name: 'Riff', length: 16, is_playing: 0, is_midi_clip: 1 },
     'live_set tracks 0 clip_slots 1': { has_clip: 0 },
     'live_set tracks 1': { name: 'Drums', has_midi_input: 0, mute: 0, output_meter_level: 0.5, devices: 0, clip_slots: 0 },
     'live_set tracks 1 mixer_device volume': { value: 0.85, min: 0, max: 1 }, 'live_set tracks 1 mixer_device panning': { value: 0, min: -1, max: 1 },
@@ -34,7 +34,7 @@ function fakeLive() {
   function LiveAPI(_cb, path) {
     this.path = path; const x = o[path]; this.id = x ? 1 : 0
     this.get = (p) => [x?.[p] ?? 0]; this.set = (p, v) => { if (x) x[p] = v }; this.getcount = (child) => x?.[child] ?? 0
-    this.call = (fn, ...args) => { calls.push([path, fn, ...args]); if (fn === 'create_clip') { o[path].has_clip = 1; o[`${path} clip`] = { name: '', length: args[0], is_playing: 0 } } }
+    this.call = (fn, ...args) => { calls.push([path, fn, ...args]); if (fn === 'get_all_notes_extended') return x?.notesJson ? [x.notesJson] : null; if (fn === 'get_notes') return x?.flat ?? null; if (fn === 'create_clip') { o[path].has_clip = 1; o[`${path} clip`] = { name: '', length: args[0], is_playing: 0 } } }
   }
   return { o, calls, LiveAPI };
 }
@@ -131,4 +131,38 @@ test('Max: 진짜 cw_max_net.js(가짜 max-api) + 진짜 cw_max_patch.js(가짜 
     const changed = await c.maxBridgeSet({ path: '/max/freq', par: 'value', value: 440, confirm: true, expect: 220 });
     assert.equal(changed.status, 'rejected'); assert.match(changed.detail, /changed in Max since the app saw it/);
   } finally { tasks.forEach(clearInterval); handlers.get('close')?.(); c.stopMaxBridge(); }
+});
+
+test('PD-08A S1 Live 클립 읽기: 노트(시작·길이·세기·확률)를 원래 값 그대로 · 원본은 안 바뀜 · 옛 API(get_notes)도 · 이상한 답은 거절', async () => {
+  const states = [];
+  await c.startAbleton((s) => states.push(s), () => {}, () => {});
+  const live = fakeLive(), handlers = new Map(), jsObj = {};
+  const clip = live.o['live_set tracks 0 clip_slots 0 clip'];
+  clip.notesJson = JSON.stringify({ notes: [
+    { note_id: 2, pitch: 38, start_time: 1.03, duration: 0.25, velocity: 90, mute: 0, probability: 0.5 },
+    { note_id: 1, pitch: 36, start_time: 0, duration: 0.25, velocity: 120, mute: 0, probability: 1 },
+  ] });
+  const { tasks } = loadJs('cw_live.js', jsObj, handlers, { LiveAPI: live.LiveAPI });
+  loadNet(7423, jsObj, handlers);
+  try {
+    jsObj.bang()
+    await until('connected', () => states.includes('connected'));
+    const before = JSON.stringify(live.o);
+    const r = await c.abletonReadClip({ path: '/live/t0/c0' });
+    assert.equal(r.status, 'applied');
+    assert.equal(r.clip.name, 'Riff'); assert.equal(r.clip.length, 16); assert.equal(r.clip.tempo, 120);
+    assert.deepEqual(r.clip.notes, [
+      { pitch: 36, start: 0, duration: 0.25, velocity: 120, probability: 1, mute: false },
+      { pitch: 38, start: 1.03, duration: 0.25, velocity: 90, probability: 0.5, mute: false },
+    ]);
+    assert.equal(JSON.stringify(live.o), before); // 읽기만
+    assert.ok(!live.calls.some((x) => ['set_notes', 'add_new_notes', 'remove_notes_extended', 'create_clip'].includes(x[1])));
+    delete clip.notesJson; clip.flat = 'notes 1 note 40 2.5 0.5 64 0 done'.split(' ');
+    const old = await c.abletonReadClip({ path: '/live/t0/c0' });
+    assert.deepEqual(old.clip.notes, [{ pitch: 40, start: 2.5, duration: 0.5, velocity: 64, probability: 1, mute: false }]);
+    assert.equal((await c.abletonReadClip({ path: '/live/t0/c1' })).status, 'rejected'); // 빈 칸
+    clip.flat = 'notes 1 note 40 99 0.5 64 0 done'.split(' '); // 클립 밖 시작
+    assert.match((await c.abletonReadClip({ path: '/live/t0/c0' })).detail, /모양이 이상해요/);
+    assert.throws(() => c.abletonReadClip({ path: '../x' }), TypeError);
+  } finally { tasks.forEach(clearInterval); handlers.get('close')?.(); await c.stopAbleton(); }
 });

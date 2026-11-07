@@ -690,7 +690,7 @@ const PICTURE = Object.freeze({
   valuesMagic: Buffer.from('CWV1', 'ascii'), // the program refuses bigger ones too
   // EXT-ACK-01 (2026-11-05): the program -> our side, the answer to one command that asked for it:
   // {"v":1,"ack":id,"status":"applied"|"rejected","detail":text}. Without it a command is never counted as done.
-  ackMagic: Buffer.from('CWK1', 'ascii'), ackWaitMs: 3000,
+  ackMagic: Buffer.from('CWK1', 'ascii'), ackWaitMs: 3000, ackMaxBytes: 256 * 1024, // 답에 읽은 내용(Live 클립 노트 ≤2048개)이 실릴 수 있음
 });
 const isJpeg = (b) => b.length >= 5 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff && b[b.length - 2] === 0xff && b[b.length - 1] === 0xd9;
 const TD_PATH = /^\/[\w./-]*$/;
@@ -773,7 +773,7 @@ class FrameParser {
       }
       if (!isFrame && !isStructure && !isThumb && !isRaw && !isValues && !isAck) { this.lastError = `unknown message ${JSON.stringify(magic.toString('latin1'))}`; return false; }
       const len = this.buf.readUInt32BE(4);
-      const max = isFrame ? PICTURE.maxFrameBytes : isThumb ? PICTURE.maxThumbBytes : isRaw ? 4 + PICTURE.rawMax * PICTURE.rawMax * 4 : isValues || isAck ? 4096 : PICTURE.maxStructureBytes;
+      const max = isFrame ? PICTURE.maxFrameBytes : isThumb ? PICTURE.maxThumbBytes : isRaw ? 4 + PICTURE.rawMax * PICTURE.rawMax * 4 : isValues ? 4096 : isAck ? PICTURE.ackMaxBytes : PICTURE.maxStructureBytes;
       if (len < 4 || len > max) { this.lastError = `size ${len}`; return false; }
       if (isRaw) {
         // Check the declared size as soon as the header is in, before buffering megabytes.
@@ -785,9 +785,11 @@ class FrameParser {
       if (isAck) {
         let a;
         try { a = JSON.parse(body.toString('utf8')); } catch { return false; }
-        if (!isPlainObject(a) || Object.keys(a).sort().join() !== 'ack,detail,status,v' || a.v !== 1 || typeof a.ack !== 'string' || !/^[\w-]{1,64}$/.test(a.ack)
+        // 'data'(선택): 읽기 명령의 답(예: PD-08A Live 클립 노트) — 모양은 그 명령을 부른 쪽이 다시 검사한다
+        const keys = Object.keys(a).sort().join();
+        if (!isPlainObject(a) || (keys !== 'ack,detail,status,v' && keys !== 'ack,data,detail,status,v') || (a.data !== undefined && !isPlainObject(a.data)) || a.v !== 1 || typeof a.ack !== 'string' || !/^[\w-]{1,64}$/.test(a.ack)
           || (a.status !== 'applied' && a.status !== 'rejected') || typeof a.detail !== 'string' || a.detail.length > 400) { this.lastError = 'ack shape'; return false; }
-        this.onAck({ ack: a.ack, status: a.status, detail: a.detail });
+        this.onAck({ ack: a.ack, status: a.status, detail: a.detail, ...(a.data !== undefined ? { data: a.data } : {}) });
       } else if (isValues) {
         let v;
         try { v = JSON.parse(body.toString('utf8')); } catch { return false; }
@@ -878,7 +880,7 @@ function makePictureServer(port, label, role = null) {
       waiting.set(id, (r) => { clearTimeout(timer); resolve(r); });
     });
   };
-  const onAck = ({ ack, status, detail }) => { const settle = waiting.get(ack); if (settle) { waiting.delete(ack); settle({ status, detail }); } };
+  const onAck = ({ ack, status, detail, data }) => { const settle = waiting.get(ack); if (settle) { waiting.delete(ack); settle(data !== undefined ? { status, detail, data } : { status, detail }); } };
   /**
    * Send one large binary message (magic + uint32 length + body) only when the program keeps up: if earlier data
    * is still waiting in the socket, this one is dropped (latest-only, no growing delay). Returns sent/busy/not-connected.
@@ -1227,6 +1229,33 @@ function abletonClip(input) {
   });
   return abletonBridge.request({ v: 1, clip: { path: input.path, length: input.length, name: input.name, notes } }, 5000).then((r) => ({ ...r, path: input.path }));
 }
+/**
+ * PD-08A S1: 이미 있는 Live MIDI 클립의 노트를 **읽기만**(원본은 그대로). 답은 Live가 준 원래 값 — 시작·길이(박)·세기·확률·뮤트.
+ * 믿지 않는 입력이라 여기서 모양·범위를 다시 검사하고, 맞지 않는 노트는 버리지 않고 거절한다(조용히 고치지 않음).
+ */
+function abletonReadClip(input) {
+  exactKeys(input, ['path'], 'Ableton clip read');
+  if (typeof input.path !== 'string' || !/^\/live\/t\d{1,3}\/c\d{1,3}$/.test(input.path)) throw new TypeError('path must be /live/t<track>/c<slot>');
+  return abletonBridge.request({ v: 1, readClip: { path: input.path } }, 5000).then((r) => {
+    if (r.status !== 'applied') return { status: r.status, detail: r.detail, path: input.path };
+    const d = r.data && r.data.clip;
+    const bad = (why) => ({ status: 'rejected', detail: `Live가 보낸 클립 모양이 이상해요: ${why}`, path: input.path });
+    if (!isPlainObject(d)) return bad('clip 없음');
+    if (!isFiniteNumber(d.length) || d.length <= 0 || d.length > 4096) return bad('length');
+    if (!isFiniteNumber(d.tempo) || d.tempo < 20 || d.tempo > 999) return bad('tempo');
+    if (!Array.isArray(d.notes) || d.notes.length > 2048) return bad('notes');
+    const notes = [];
+    for (const [i, n] of d.notes.entries()) {
+      if (!isPlainObject(n) || !Number.isInteger(n.pitch) || n.pitch < 0 || n.pitch > 127 || !isFiniteNumber(n.start) || n.start < -1e-6 || n.start > d.length + 1e-6
+        || !isFiniteNumber(n.duration) || n.duration <= 0 || n.duration > 4096 || !isFiniteNumber(n.velocity) || n.velocity < 0 || n.velocity > 127) return bad(`note ${i}`);
+      const probability = isFiniteNumber(n.probability) ? Math.min(1, Math.max(0, n.probability)) : 1;
+      notes.push({ pitch: n.pitch, start: n.start, duration: n.duration, velocity: n.velocity, probability, mute: n.mute === true || n.mute === 1 });
+    }
+    notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch);
+    const name = typeof d.name === 'string' ? d.name.slice(0, 64) : '';
+    return { status: 'applied', path: input.path, clip: { name, length: d.length, tempo: d.tempo, notes } };
+  });
+}
 /** PD-08A A2: play one note now through the CW Bridge device's MIDI out (to the instrument after it). Fast path, no answer. */
 function abletonNote(input) {
   exactKeys(input, ['pitch', 'velocity', 'duration'], 'Ableton note');
@@ -1238,7 +1267,7 @@ const maxBridgeSet = (input) => bridgeSet(maxBridge, 'Max', input);
 
 module.exports = {
   localModels, setLocalModel, extractJson, CLI_MODELS,
-  startAbleton, stopAbleton, abletonSet, abletonClip, abletonNote, startMaxBridge, stopMaxBridge, maxBridgeSet, ABLETON_PORT, MAX_BRIDGE_PORT,
+  startAbleton, stopAbleton, abletonSet, abletonClip, abletonReadClip, abletonNote, startMaxBridge, stopMaxBridge, maxBridgeSet, ABLETON_PORT, MAX_BRIDGE_PORT,
   askLocalAI, askLocalAIRoutes, askLocalAIPlan, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
   startTdPicture, stopTdPicture, tdWatch, tdView, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd, FrameParser, PICTURE, validateTdStructure,

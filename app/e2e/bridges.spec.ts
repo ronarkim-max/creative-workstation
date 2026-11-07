@@ -72,3 +72,60 @@ test('Ableton·Max 실제 구조 탭: 트랙·장치·파라미터 / 패치 물�
   await expect.poll(calls).toContainEqual(['max', { path: '/max/freq', par: 'value', value: 330, confirm: true, expect: 220 }])
   await page.screenshot({ path: 'test-results/bridges-max.png' })
 })
+
+test('PD-08A S1 Live 클립 → 작품 리듬: 클립을 읽기만 해서 "Live 리듬" 노드 · 측정/해석/모름을 나눠 보여 주고 · 3D Push에 잇고 · 같은 리듬으로 새 Live 클립 · 실행 취소', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __cb: Record<string, (x: unknown) => void>; __calls: unknown[]; creativeConnections: unknown }
+    w.__cb = {}; w.__calls = []
+    const no = () => Promise.reject(new Error('not in this test'))
+    const on = (k: string) => (cb: (x: unknown) => void) => { w.__cb[k] = cb; return () => undefined }
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startAbleton: () => Promise.resolve({ status: 'listening', port: 7423 }), stopAbleton: () => Promise.resolve({ status: 'stopped' }),
+      onAbletonStructure: on('as'), onAbletonValues: on('av'), onAbletonState: on('ast'),
+      abletonSet: () => Promise.resolve({ status: 'applied' }),
+      abletonReadClip: (x: unknown) => { w.__calls.push(['read', x]); return Promise.resolve({ status: 'applied', path: '/live/t0/c0', clip: { name: 'Hesitant', length: 4, tempo: 100, notes: [
+        { pitch: 36, start: 0, duration: 0.25, velocity: 120, probability: 1, mute: false },
+        { pitch: 38, start: 1.04, duration: 0.25, velocity: 100, probability: 1, mute: false },
+        { pitch: 36, start: 1.5, duration: 0.25, velocity: 90, probability: 1, mute: false },
+        { pitch: 38, start: 2.96, duration: 0.25, velocity: 110, probability: 1, mute: false },
+      ] } }) },
+      abletonClip: (x: unknown) => { w.__calls.push(['clip', x]); return Promise.resolve({ status: 'applied' }) },
+      abletonNote: () => Promise.resolve({ status: 'sent' }),
+    })
+  })
+  await page.goto('/?start=work1')
+  const send = (k: string, x: unknown) => page.evaluate(([k, x]) => (globalThis as unknown as { __cb: Record<string, (x: unknown) => void> }).__cb[k as string]!(x), [k, x] as const)
+  const par = (name: string, label: string, value: number | boolean) => ({ name, label, value, mode: 'constant' })
+  await send('ast', 'connected')
+  await send('as', { v: 1, root: '/live', ops: [
+    { path: '/live', name: 'Live Set', type: 'song', family: 'SONG', x: 0, y: 0, inputs: [], refs: [], pars: [par('tempo', 'Tempo (BPM)', 100)] },
+    { path: '/live/t0', name: 'Drums', type: 'midi', family: 'TRACK', x: 400, y: 0, inputs: [], refs: [], pars: [par('volume', '볼륨', 0.85)] },
+    { path: '/live/t0/c0', name: 'Hesitant', type: 'clip', family: 'CLIP', x: 600, y: -60, inputs: [], refs: ['/live/t0'], pars: [par('length', '길이(박)', 4)] },
+  ] })
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: 'Ableton 실제 구조' }).click()
+  const box = page.getByRole('region', { name: 'Live 클립 → 작품 리듬' })
+  await box.getByRole('button', { name: '리듬 가져오기(읽기만)' }).click()
+  const calls = () => page.evaluate(() => (globalThis as unknown as { __calls: unknown[] }).__calls)
+  await expect.poll(calls).toContainEqual(['read', { path: '/live/t0/c0' }])
+  const status = box.getByRole('status')
+  await expect(status).toContainText('측정(Live 원본): 타격 4번')
+  await expect(status).toContainText('해석(박자 칸 박당 4')
+  await expect(status).toContainText('가장 밀림 24.0ms')
+  await expect(status).toContainText('모름:')
+  await box.getByLabel('리듬에서 이을 성질').selectOption('push')
+  await box.getByLabel('리듬을 이을 곳').selectOption({ label: '3D 형태 (실제 표면 계산) · Push' })
+  await box.getByRole('button', { name: '잇기' }).click()
+  await expect(status).toContainText('이었어요: 밀림·당김')
+  await box.getByRole('button', { name: '이 리듬 그대로 → 새 Live 클립' }).click()
+  await expect.poll(async () => ((await calls()) as [string, { path: string; length: number; notes: { start: number }[] }][]).find((c) => c[0] === 'clip')?.[1]?.notes.map((n) => n.start)).toEqual([0, 1.04, 1.5, 2.96])
+  await expect(status).toContainText('원래 리듬(타격 4번) 그대로')
+  await page.screenshot({ path: 'test-results/bridges-live-groove.png' })
+  // 우리 구조 탭에 노드가 보이고, 실행 취소 두 번이면 잇기·노드 모두 빠진다
+  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: '우리 구조' }).click()
+  await expect(page.locator('.react-flow__node', { hasText: 'Live 리듬: Hesitant' })).toBeVisible()
+  const undo = page.getByRole('button', { name: '실행 취소' })
+  await undo.click(); await undo.click()
+  await expect(page.locator('.react-flow__node', { hasText: 'Live 리듬: Hesitant' })).toHaveCount(0)
+})

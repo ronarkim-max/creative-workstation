@@ -22,18 +22,23 @@ export interface LiveNote { pitch: number; start: number; duration: number; velo
 
 /** 작품을 bars마디(4/4) 동안 돌려 16분음표마다 고른 출력을 읽음 — 없는 출력이면 null */
 export function sampleWork(p: Project, source: ClipSource, bars: number, bpm: number): number[] | null {
-  const steps = bars * 16, stepSec = 60 / bpm / 4, dt = 1 / 30, book = new SimLive(), out: number[] = []
+  const stepSec = 60 / bpm / 4
+  return sampleAt(p, source, Array.from({ length: bars * 16 }, (_, i) => i * stepSec))
+}
+/** PD-08A S1: 정해 둔 시각들(초, 오름차순)에서 고른 출력을 읽음(결과 바퀴와 같은 SimLive.step) — 없는 출력이면 null */
+export function sampleAt(p: Project, source: ClipSource, times: readonly number[]): number[] | null {
+  const steps = times.length, dt = 1 / 30, book = new SimLive(), out: number[] = []
   const pick = (live: Map<string, number>, t: number): number | null => {
     if (source === 'form') { const id = resultFormIds(p)[0]; return id ? live.get(id) ?? 0 : null }
     if (source === 'particles') { const id = resultSimIds(p)[0]; return id ? live.get(id) ?? 0 : null }
     if (source === 'osc') { const id = oscIds(p)[0]; return id ? live.get(`${id}:order`) ?? 0 : null }
     const v = [...fmVoices(p, t, (id) => plugFactor(p, id, t), undefined, live).voices.values()][0]; return v ? v.index : null
   }
-  let t = 0, next = 0
+  let t = 0
   for (let k = 0; out.length < steps && k < 100000; k++) {
     t += dt
     const live = book.step(p, t, dt)
-    while (out.length < steps && t >= next) { const v = pick(live, t); if (v === null) return null; out.push(Number.isFinite(v) ? v : 0); next += stepSec }
+    while (out.length < steps && t >= times[out.length]!) { const v = pick(live, t); if (v === null) return null; out.push(Number.isFinite(v) ? v : 0) }
   }
   return out
 }
