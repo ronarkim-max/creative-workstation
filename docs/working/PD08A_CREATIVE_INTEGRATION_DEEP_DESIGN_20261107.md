@@ -37,15 +37,15 @@
 ## 5. 작품 기반 창작 시나리오 4개
 ### S1. Live 드럼 패턴에서 '머뭇거림'을 꺼내 다른 현상을 만든다
 1. Live MIDI drum clip을 선택. MIDI note start/velocity/duration/probability를 원자료로 읽고 beat/tempo 기반 이벤트로 가져온다. 오디오 드럼일 때는 sample file 또는 녹음된 출력에서 onset/energy 특성을 **분석**한다. MIDI가 없는 audio를 실제 MIDI 원본으로 주장 금지.
-2. (d_i=t_i-Q(t_i)) (그리드 대비 박자 시차), inter-onset interval, velocity/intensity, repetition/condition을 계산하고 특성 신호로 표시. 이 특성을 만드는 생성 알고리즘은 **추정/재발명 후보**로 AI·사용자가 수정할 수 있음. 원본 실제 생성 원리와 다르게 표시.
+2. `d_i = t_i - Q(t_i)` (그리드 대비 박자 시차), inter-onset interval, velocity/intensity, repetition/condition을 계산하고 특성 신호로 표시. 이 특성을 만드는 생성 알고리즘은 **추정/재발명 후보**로 AI·사용자가 수정할 수 있음. 원본 실제 생성 원리와 다르게 표시.
 3. 그 **불규칙성/정지/변화율**을 입자 가속 또는 FM modulator index에 Mapping. 원본 MIDI 클립이 바뀌면 추출 snapshot을 자동 덮어쓰지 않고 link/read/재추출/독립 분기 상태를 사용자가 확인.
 4. 새로운 인과 관계를 돌리고 독립 branch에서 다른 해석법을 실험 → 마음에 든 변화만 Live 새 MIDI clip/parameter control 및 CW 조각으로 남김.
 **새 창작 가능성:** Groove 복사뿐 아니라 드럼의 시간적 성질을 시각/소리 생성 법칙으로 다시 만든다.
 
 ### S2. Live 이펙트 후처리 오디오가 입자를 움직이고, 입자가 다시 사운드를 변조
 - Live 음향 출력 경로에 사용자가 명시적으로 삽입한 Audio Bridge 이후의 실제 PCM을 분석. 삽입 전 sample/Clip 원본과 이 지점의 처리 완료된 음향을 구분.
-- (E(t)=\mathrm{feature}(x_{\rm Live}(t))); (p_{n+1}=F(p_n,E_n)); (m(t)=G(p(t))); Live synth target (\theta(t)=M(m(t-\tau))).
-- \(\tau\)는 임의로 감춘 것이 아니라 도메인 경계/실측 지연 및 선택된 fixed-delay 기준. 원래 Live automation의 점유·해제 동작을 명시.
+- `E(t) = feature(x_Live(t))`; `p[n+1] = F(p[n], E[n])`; `m(t) = G(p(t))`; Live synth target `theta(t) = M(m(t - tau))`.
+- `tau`는 임의로 감춘 것이 아니라 도메인 경계/실측 지연 및 선택된 fixed-delay 기준. 원래 Live automation의 점유·해제 동작을 명시.
 - 간단한 드래그로 연결 가능해야 하고, 필요하면 스펙트럼/feature/피드백 gain/지연/확률 분포까지 펼쳐 정밀 제어. 결과를 녹음하거나 새 소리로 고정할 수 있지만 원본 law(또는 측정/추정)의 별도 참조를 보존.
 **새 창작 가능성:** 오디오에 반응하는 영상/입자가 다시 악기의 내부 변화에 영향을 미치는 동적인 창작 관계.
 
