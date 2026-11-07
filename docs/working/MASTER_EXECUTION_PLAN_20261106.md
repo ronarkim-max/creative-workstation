@@ -32,6 +32,8 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 
 **Claude 필수 실행 문서 (하나도 생략하지 말 것):**
 
+**인계용 첫 실행 지시문:** [prompts/CLAUDE_FULL_PRODUCT_HANDOFF_20261107.md](../../prompts/CLAUDE_FULL_PRODUCT_HANDOFF_20261107.md) — 다음 Claude Code 세션은 이 파일을 먼저 읽고, 아래 출처를 실제 열어본 후 **W0부터 구현**해야 한다. 이것은 출처/작업 계획만 작성하고 종료하라는 지시가 아니다.
+
 1. [CW_SOURCE_ROUTING_MATRIX_20261107.md](CW_SOURCE_ROUTING_MATRIX_20261107.md) — **PD-00~15 각각 + CW 101개 각각**에 해당 원문 문서·섹션/결정 ID·이슈/PR·미디어·실제로 구현할 결과를 지정. 작업 지시가 PD/CW 번호를 가리키면 반드시 그 행의 자료를 직접 읽는다.
 2. [PRODUCT_COMPLETION_BLUEPRINT_20261107.md](PRODUCT_COMPLETION_BLUEPRINT_20261107.md) — 7개 사용자 경험 개발 WAVE + 104개 기존 제품 요구 + 22장 개별 사진 매핑 + 22라운드 인터뷰·DOMINO·전체 101 CW의 제품 수용 단계.
 3. [REQUIREMENT_GAP_AND_CONFLICT_AUDIT_20261107.md](REQUIREMENT_GAP_AND_CONFLICT_AUDIT_20261107.md) — **이번에 더 발견한 15개 누락·약기술 요구(GAP-001~015) 및 11개 결정 충돌(CONF-01~011)**, 해당 PD/CW와 실제 인수 조건. 미정·기각안을 신규 기능으로 자동 격상하지 않는다.
