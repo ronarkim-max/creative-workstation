@@ -3,6 +3,9 @@ const {contextBridge, ipcRenderer} = require('electron');
 // One bounded capability per method. Never expose IPC, shell, or filesystem access.
 contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   askLocalAI: payload => ipcRenderer.invoke('cw:local-ai', payload),
+  // LIB-STORE-Q: 라이브러리 글 읽기·쓰기(위치는 앱이 정함 — 렌더러는 경로를 못 고름)
+  libraryRead: () => ipcRenderer.invoke('cw:library-read'),
+  libraryWrite: json => ipcRenderer.invoke('cw:library-write', json),
   askLocalAIRoutes: payload => ipcRenderer.invoke('cw:local-ai-routes', payload),
   sendOsc: payload => ipcRenderer.invoke('cw:osc', payload),
   streamMotion: payload => ipcRenderer.invoke('cw:motion', payload),

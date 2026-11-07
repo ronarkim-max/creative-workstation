@@ -64,7 +64,7 @@ function FragmentFidelityNote({ item, bind = {}, onBind }: { item: ExternalItem;
 }
 
 export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, onRestart, onPlugExternal, onPasteRule, onPasteScene, targets = [] }: { library: ReturnType<typeof useLibrary>; onClose: () => void; onNotice: (text: string, undo?: () => void) => void; onPlug: (item: LibraryItem, targetId?: string) => void; onPasteRule?: (item: LibraryItem) => void; onPasteScene?: (item: LibraryItem) => void; targets?: readonly PlugTarget[]; onPreview: (item: LibraryItem) => void; onRestart: (item: LibraryItem) => void; onPlugExternal?: (item: ExternalItem, target?: string, bind?: PlugBind) => void }) {
-  const { state, commit, warning } = library
+  const { state, commit, warning, where } = library
   const [query, setQuery] = useState(''), [folder, setFolderFilter] = useState<string | null>(null)
   const [hover, setHover] = useState<{ item: LibraryItem; x: number; y: number } | null>(null)
   const [menu, setMenu] = useState<{ item: LibraryItem; x: number; y: number } | null>(null)
@@ -180,6 +180,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
       <input type="search" placeholder="이름·태그 검색" aria-label="라이브러리 검색" value={query} onChange={(e) => setQuery(e.target.value)} />
       {allFolders.length > 0 && <select aria-label="폴더" value={folder ?? ''} onChange={(e) => setFolderFilter(e.target.value || null)}><option value="">모든 폴더</option>{allFolders.map((f) => <option key={f} value={f}>{f}</option>)}</select>}
     </div>
+    {where && <small className="muted library-where" data-testid="library-where" title="LIB-STORE: 데스크톱은 이 폴더의 파일 — 직접 백업·옮기기 가능">저장: {where}</small>}
     {warning && <p className="library-warning" role="alert">{warning}</p>}
     {picked.length > 1 && <div className="library-group" role="group" aria-label="고른 항목 함께">
       <span>{picked.length}개 고름</span>

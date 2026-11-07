@@ -7,10 +7,12 @@
 import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const here = new URL('..', import.meta.url).pathname
-const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
-const dirs = execFileSync(npm, ['ls', '--omit=dev', '--all', '--parseable'], { cwd: here, encoding: 'utf8' }).trim().split('\n').slice(1)
+// Windows(WIN-BUILD 첫 실행에서 찾음): URL.pathname은 "/D:/…"라 폴더로 못 쓰고, npm.cmd는 셸 없이 못 켜며(Node 보안 수정), 줄 끝이 \r\n
+const here = fileURLToPath(new URL('..', import.meta.url))
+const win = process.platform === 'win32'
+const dirs = execFileSync(win ? 'npm.cmd' : 'npm', ['ls', '--omit=dev', '--all', '--parseable'], { cwd: here, encoding: 'utf8', shell: win }).trim().split(/\r?\n/).slice(1)
 const seen = new Map<string, { name: string; version: string; license: string; text: string | null }>()
 for (const dir of dirs) {
   const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { name: string; version: string; license?: string; private?: boolean }

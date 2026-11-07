@@ -2,6 +2,15 @@ import { readFile } from 'node:fs/promises'
 import { test, expect } from './fixtures.ts'
 import { appRuns, recordedAtLeast } from './wait.ts'
 
+
+/** LIB-STORE-Q: 라이브러리는 이제 브라우저에선 IndexedDB(데스크톱은 파일)에 있다 — 시험이 저장된 것을 읽는 곳 */
+const storedLibrary = (page: import('@playwright/test').Page) => page.evaluate(`new Promise((resolve) => {
+  const r = indexedDB.open('cw-library', 1)
+  r.onupgradeneeded = () => { r.result.createObjectStore('kv') }
+  r.onsuccess = () => { const q = r.result.transaction('kv').objectStore('kv').get('library.v1'); q.onsuccess = () => resolve(typeof q.result === 'string' ? q.result : null); q.onerror = () => resolve(null) }
+  r.onerror = () => resolve(null)
+})`) as Promise<string | null>
+
 /** 결과 화면에서 넓게 끌어 입자 여러 개를 고른다(시간이 흘러도 영역 안에는 늘 입자가 있다). */
 async function dragPick(page: import('@playwright/test').Page, shift = false, from = [40, 40], to = [260, 220]) {
   const box = (await page.getByTestId('clean-result-canvas').boundingBox())!
@@ -39,7 +48,8 @@ test('보조: 우클릭 메뉴로 시간 통째로 잡기 → 라이브러리 �
   await expect(page.getByRole('status').filter({ hasText: '잡았어요' })).toBeVisible()
   // 기록이 결과를 그대로 담는가(2026-11-06, 결함 M2를 어떤 시험도 못 잡던 빈 곳): 결과의 빠르기 = 기본 빠르기 × 바람(꽂은 것 없음)
   // → 프레임마다 빠르기/바람이 같은 값이고, 바람은 실제로 변한다(빠르기를 상수로 기록하면 여기서 실패)
-  const rec = await page.evaluate(() => (JSON.parse(localStorage.getItem('cw.library.v1') ?? '{}') as { items: { record: { wind: number[]; speed: number[] } }[] }).items[0]!.record)
+  await expect.poll(async () => (await storedLibrary(page)) !== null).toBe(true)
+  const rec = (JSON.parse((await storedLibrary(page)) ?? '{}') as { items: { record: { wind: number[]; speed: number[] } }[] }).items[0]!.record
   const ratios = rec.speed.map((v, i) => v / rec.wind[i]!).filter(Number.isFinite)
   expect(ratios.length).toBeGreaterThan(20)
   expect(Math.max(...rec.wind) - Math.min(...rec.wind)).toBeGreaterThan(0.05)
@@ -141,7 +151,8 @@ test('물체 고르기: 끌어서 영역·Shift 더하기·말로·Esc, 만드�
   await expect(panel).toContainText('입자 40개') // 못 알아들으면 바꾸지 않는다
 
   // 라이브러리에 뜯은 것이 있고 규칙이 같이 저장됐다
-  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('cw.library.v1') ?? '{}'))
+  await expect.poll(async () => JSON.parse((await storedLibrary(page)) ?? '{"items":[]}').items.length).toBeGreaterThan(0)
+  const stored = JSON.parse((await storedLibrary(page)) ?? '{}')
   expect(stored.items[0].object.ruleNodeIds).toContain('node-mapper')
   expect(stored.items[0].object.includedIds).toEqual(['node-audio-fm'])
 })
@@ -2736,4 +2747,17 @@ test('LIBRARY-ESC(real-app): 버전 나무도 Esc로 닫힌다', async ({ page }
   await expect(panel).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(panel).toHaveCount(0)
+})
+
+test('LIB-STORE-Q: 예전 localStorage 라이브러리는 새 저장소(브라우저 = IndexedDB)로 복사되고 예전 키는 그대로 · 어디에 저장하는지 보임', async ({ page }) => {
+  const P = (n: string) => `/cw_probe/${n}`
+  const item = { id: 'ext-mig-1', kind: 'external', source: 'td', name: 'look (noiseTOP)', nameEdited: false, folder: '', tags: [], createdAt: 1, rootPath: P('look'), ops: [{ path: P('look'), name: 'look', type: 'noiseTOP', family: 'TOP', x: 0, y: 0, inputs: [], refs: [], pars: [] }], sockets: [] }
+  const old = JSON.stringify({ version: 1, items: [], externals: [item] })
+  await page.addInitScript(([lib]) => { const w = globalThis as unknown as { localStorage: Storage }; if (!w.localStorage.getItem('cw.library.v1')) w.localStorage.setItem('cw.library.v1', lib!) }, [old])
+  await page.goto('/?start=example')
+  await expect.poll(async () => JSON.parse((await storedLibrary(page)) ?? '{"externals":[]}').externals.map((x: { id: string }) => x.id)).toEqual(['ext-mig-1'])
+  expect(await page.evaluate(() => localStorage.getItem('cw.library.v1'))).toBe(old) // 예전 키는 지우지도 고치지도 않음
+  await page.getByRole('button', { name: '라이브러리' }).first().click()
+  await expect(page.getByTestId('library-where')).toContainText('IndexedDB')
+  await expect(page.getByRole('complementary', { name: '라이브러리' })).toContainText('look (noiseTOP)')
 })

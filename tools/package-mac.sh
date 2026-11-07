@@ -29,7 +29,7 @@ ROOT="$OUT/$NAME"; APP="$ROOT/Creative Workstation.app/Contents/Resources/app"
 
 # 앱 부분 바꾸기
 rm -rf "${APP:?}/ui"
-cp "$REPO/desktop/main.cjs" "$REPO/desktop/package.json" "$REPO/desktop/preload.cjs" "$REPO/desktop/connections.cjs" "$APP/"
+cp "$REPO/desktop/main.cjs" "$REPO/desktop/package.json" "$REPO/desktop/preload.cjs" "$REPO/desktop/connections.cjs" "$REPO/desktop/library-store.cjs" "$APP/"
 cp -R "$UI_DIST" "$APP/ui"
 python3 - "$APP/ui/index.html" <<'PY'
 import re, sys
@@ -100,7 +100,7 @@ LINKS=$(unzip -Z "$ZIP" | grep -c '^l' || true)
 BASE_LINKS=$(unzip -Z "$BASE_ZIP" | grep -c '^l' || true)
 [ "$LINKS" = "$BASE_LINKS" ] || { echo "심볼릭 링크 수가 다릅니다: $LINKS vs $BASE_LINKS" >&2; exit 1; }
 unzip -Z "$ZIP" "$NAME/Creative Workstation.app/Contents/MacOS/Electron" | grep -q '^-rwx' || { echo "실행 권한이 없습니다" >&2; exit 1; }
-for f in main.cjs preload.cjs connections.cjs package.json; do cmp -s "$REPO/desktop/$f" "$APP/$f" || { echo "$f 가 저장소와 다릅니다" >&2; exit 1; }; done
+for f in main.cjs preload.cjs connections.cjs library-store.cjs package.json; do cmp -s "$REPO/desktop/$f" "$APP/$f" || { echo "$f 가 저장소와 다릅니다" >&2; exit 1; }; done
 # 앱 부분·integrations·안내·Info.plist를 뺀 나머지(런타임)는 기준과 파일마다 크기·CRC·권한까지 같아야 한다
 python3 - "$BASE_ZIP" "$OLD" "$ZIP" "$NAME" <<'PY'
 import sys, zipfile

@@ -29,6 +29,10 @@ test('Windows 실행본: 켜짐 · 첫 화면 · 연결 다리 · 실제 입자 
     await expect.poll(() => win.getByTestId('clean-result-canvas').getAttribute('data-sim'), { timeout: 20_000 }).toMatch(/^node-particles-sim:\d/)
     const a = await win.getByTestId('clean-result-canvas').getAttribute('data-sim')
     await expect.poll(() => win.getByTestId('clean-result-canvas').getAttribute('data-sim'), { timeout: 10_000 }).not.toBe(a) // 실제로 계속 계산됨
+    // LIB-STORE-Q: 데스크톱 라이브러리는 문서/Creative-Workstation/Library 파일
+    await win.getByRole('button', { name: '라이브러리' }).first().click()
+    await expect(win.getByTestId('library-where')).toContainText(/Creative-Workstation[\\/]Library/)
+    await win.keyboard.press('Escape')
     await win.setViewportSize({ width: 1024, height: 700 })
     await win.getByRole('button', { name: '구조', exact: true }).click()
     await expect(win.locator('.react-flow__node').first()).toBeVisible()

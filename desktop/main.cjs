@@ -4,6 +4,7 @@
 // Validated IPC delegates only fixed localhost connections to the main process.
 const { app, BrowserWindow, dialog, session, ipcMain } = require('electron');
 const connections = require('./connections.cjs');
+const { createLibraryStore } = require('./library-store.cjs');
 const path = require('node:path');
 const { fileURLToPath, pathToFileURL } = require('node:url');
 
@@ -80,6 +81,19 @@ for (const [channel, method] of [['cw:local-ai', 'askLocalAI'], ['cw:local-ai-ro
     return connections[method](payload);
   });
 }
+
+// LIB-STORE-Q: 라이브러리 파일 저장소(문서/Creative-Workstation/Library). 렌더러는 글만 넘기고 경로는 정하지 못한다.
+let libraryStore = null;
+const libraryDir = () => path.join(app.getPath('documents'), 'Creative-Workstation', 'Library');
+const getLibraryStore = () => (libraryStore ??= createLibraryStore(libraryDir()));
+ipcMain.handle('cw:library-read', (event) => {
+  assertTrustedFrame(event);
+  try { return { ...getLibraryStore().read(), where: libraryDir() }; } catch (e) { return { error: String(e && e.message || e), where: libraryDir() }; }
+});
+ipcMain.handle('cw:library-write', (event, json) => {
+  assertTrustedFrame(event);
+  try { return getLibraryStore().write(json); } catch (e) { return { ok: false, message: `파일에 쓰지 못했어요: ${String(e && e.message || e)}` }; }
+});
 
 // TD -> us live link: start/stop are request/response IPC; each value then arrives as a push
 // (cw:td-value) rather than a reply, since values keep coming after start() has already resolved.
