@@ -16,7 +16,7 @@ const STATE = { draft: '초안(시험 안 됨)', tested: '시험 통과 · 등�
 export function SkillTools({ store, library, selectedId, onError, onNotice }: { store: DocumentStore; library: ReturnType<typeof useLibrary>; selectedId: string | null; onError: (m: string) => void; onNotice: (m: string) => void }) {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const past = store.getHistory().past
-  const [count, setCount] = useState(1), [pick, setPick] = useState(''), [chosen, setChosen] = useState<Bindings>({}), [showTrash, setShowTrash] = useState(false)
+  const [count, setCount] = useState(1), [pick, setPick] = useState(''), [chosen, setChosen] = useState<Bindings>({}), [showTrash, setShowTrash] = useState(false), [query, setQuery] = useState('')
   const all = library.state.skills ?? [], skills = all.filter((x) => !x.trashed), trash = all.filter((x) => !!x.trashed)
   const save = () => {
     const take = past.slice(-count)
@@ -49,11 +49,18 @@ export function SkillTools({ store, library, selectedId, onError, onNotice }: { 
   const cands = (s: Skill) => roleCandidates(s, snap.document, selectedId)
   /** 사람이 고른 것 → 없으면 첫 후보(고른 노드가 맞으면 그것) */
   const bindingsFor = (s: Skill): Bindings => { const c = cands(s); return Object.fromEntries(s.roles.map((r) => [r.role, chosen[r.role] && c[r.role]!.some((x) => x.id === chosen[r.role]) ? chosen[r.role]! : c[r.role]![0]?.id ?? ''])) }
+  // DL-059 찾는 길 둘(같은 도구·같은 규칙): 이름 검색 · 고른 노드에 맞는 도구(맥락). 찾는다고 쓰지는 않음
+  const q = query.trim().toLowerCase()
+  const fitsSelected = (s: Skill) => !!selectedId && s.roles.some((r) => cands(s)[r.role]!.some((x) => x.id === selectedId))
+  const shown = skills.filter((s) => !q || s.id === pick || s.name.toLowerCase().includes(q))
+  const forSelected = selectedId ? skills.filter(fitsSelected) : []
   return <section className="skill-tools" aria-label="도구">
     <label>방금 한 것<select aria-label="도구로 저장할 변경 수" value={count} onChange={(e) => setCount(Number(e.target.value))}>{[1, 2, 3, 5].map((n) => <option key={n} value={n}>마지막 {n}개</option>)}</select></label>
     <button disabled={!past.length} onClick={save} title="방금 한 변경을 다른 노드·작품에도 쓸 수 있는 도구로 — 쓰인 노드는 역할로 바뀌고, 새로 만든 노드는 쓸 때마다 새로">도구로 저장</button>
     {skills.length > 0 && <>
-      <select aria-label="도구 고르기" value={pick} onChange={(e) => setPick(e.target.value)}><option value="">도구…</option>{skills.map((s) => <option key={s.id} value={s.id}>{s.name} · {STATE[s.state]}</option>)}</select>
+      <input type="search" aria-label="도구 찾기" placeholder="도구 찾기" value={query} onChange={(e) => setQuery(e.target.value)} style={{ width: '8em' }} />
+      {forSelected.length > 0 && <span className="muted" aria-label="고른 노드에 맞는 도구">이 노드에 맞음: {forSelected.map((s) => <button key={s.id} onClick={() => setPick(s.id)} aria-pressed={pick === s.id}>{s.name}</button>)}</span>}
+      <select aria-label="도구 고르기" value={pick} onChange={(e) => setPick(e.target.value)}><option value="">도구…</option>{shown.map((s) => <option key={s.id} value={s.id}>{s.name} · {STATE[s.state]}</option>)}</select>
       {(() => { const s = skills.find((x) => x.id === pick); if (!s) return null
         return <>
           {s.state === 'tested' && <button onClick={() => setOne(s.id, (x) => registerSkill(x, 'user'))} title="사람만 등록해요(AI가 만든 초안도). 시험은 기록할 때 작품에서만 — 장치·외부 프로그램은 시험 안 함">등록</button>}

@@ -244,6 +244,11 @@ test('CW-605/606·PD-10 도구: 방금 한 변경(Mapper Amount) 저장 → 격�
   await page.getByRole('button', { name: '휴지통 1' }).click()
   await page.getByRole('list', { name: '도구 휴지통' }).getByRole('button', { name: '되살리기' }).click()
   await expect(pick.locator('option')).toHaveCount(2)
+  // 찾는 길: 고른 Mapper에 맞는 도구가 바로 보이고, 이름으로 찾기에서 없는 이름이면 목록에서 빠짐
+  await expect(page.getByLabel('고른 노드에 맞는 도구')).toContainText('Amount')
+  await page.getByLabel('도구 찾기').fill('없는이름')
+  await pick.selectOption('')
+  await expect(pick.locator('option')).toHaveCount(1)
   await page.setViewportSize({ width: 390, height: 844 })
   await expect.poll(() => page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true)
 })
