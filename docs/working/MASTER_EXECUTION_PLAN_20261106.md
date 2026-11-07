@@ -67,6 +67,7 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 ### [ ] PD-01 — Result에 하나의 실제 완성된 생성 작품 구현
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [PD-01 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#pd-01) · 관련 자료: Archive 14, Archive 15, Archive 21, UCR, P3 · 관련 DL: DL-002, DL-017; **필수 GAP:** GAP-006, GAP-009, GAP-013, GAP-024. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+- **새로 찾아낸 원문 결정(GAP-041~044):** GAP-042 — [원문·상태·실제 구현 체크](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md). 이미 구현된 것과 사용자 요청·Claude의 후보를 구분하고 본 작업에서 반영한다.
 - **인터뷰 원문 문장별 추적 (INTERVIEW-90-LINKS-V1):** UIR-001, UIR-002, UIR-003, UIR-004, UIR-056, UIR-057, UIR-058, UIR-059 — [22라운드 원문 90개·줄번호/담당 작업](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md). 이 항목의 최신 정정과 실행 증거를 확인.
 
 - **구현:** 현재 실제 Web Audio·CPU 입자를 재사용하되 실제 3D/시각 결과·상호작용/변화와 Composition Runtime을 결합. Result/Structure/Split은 같은 artwork/revision/source/state를 사용; 현재 Mock 큐브·고정 미리보기를 실제 graph-driven 처리로 단계적 대체. GPU backend 및 3D 기술은 공식 비교/필요 실측 후 최선 선택.
@@ -130,6 +131,7 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 ### [ ] PD-07 — 새 계산 원리·코드·도구를 AI가 실제 발명/실행
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [PD-07 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#pd-07) · 관련 자료: Archive 08, Archive 13, TECH, AIHIST, AIPLAN · 관련 DL: DL-004, DL-009, DL-018; **필수 GAP:** GAP-007, GAP-022, GAP-031, GAP-035, GAP-036, GAP-040. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+- **새로 찾아낸 원문 결정(GAP-041~044):** GAP-043 — [원문·상태·실제 구현 체크](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md). 이미 구현된 것과 사용자 요청·Claude의 후보를 구분하고 본 작업에서 반영한다.
 
 - **구현:** 현재 제한 수식 언어 이후 필요한 임의 계산/상태형 DSP·GPU/시각/3D 알고리즘의 안전한 sandbox/compile/실행과 사용자 소스 편집. 기존 라이브러리·공식 기술의 차용/변형/비교 후 AI가 코드 작성·실행 오류 관찰·수정. multi-model은 실익 검증 때만.
 - **완료 조건:** AI가 실제 novel calculation/관계 제안·실행/교정, 사용자가 코드 한 줄 고쳐 실제 음향·시각 변형, 원본/보안/latency 유지.
@@ -139,6 +141,7 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 ### [ ] PD-08 — 진짜 생성 관계의 매체 간 변환
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [PD-08 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#pd-08) · 관련 자료: DM3, SIX, Archive 16, Archive 17, UCR · 관련 DL: DL-002, DL-005, DL-066, DL-067. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+- **새로 찾아낸 원문 결정(GAP-041~044):** GAP-041 — [원문·상태·실제 구현 체크](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md). 이미 구현된 것과 사용자 요청·Claude의 후보를 구분하고 본 작업에서 반영한다.
 
 - **구현:** 단순 신호값 복사와 생성 법칙 이식을 구별. 입자 coupling, 지연, feedback, 상태 전이, 조건 이벤트 등을 audio/3D/light/sensor 사이 다른 계산 관계로 재조립. 원래 수학적 특성과 달라진 의미·단위·지연을 검사.
 - **완료 조건:** 입자와 발진기 또는 3D가 같은 신호값을 먹는 데 그치지 않고 인과 규칙/상태가 서로 실제로 바뀌고 양방향 가능한 범위 직접 편집.
@@ -172,6 +175,7 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 ### [ ] PD-11 — 전면 시각 디자인과 실제 창작 UX
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [PD-11 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#pd-11) · 관련 자료: Visual Master, Visual Atlas 22, Visual Brief, Images manifest, UI Research · 관련 DL: DL-028, DL-031, DL-032, DL-033, DL-037, DL-038, DL-039, DL-040, DL-041, DL-042, DL-043, DL-044, DL-045, DL-046, DL-047, DL-054, DL-055; **필수 GAP:** GAP-001, GAP-014, GAP-015, GAP-017, GAP-018, GAP-021, GAP-028, GAP-032, GAP-039. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+- **새로 찾아낸 원문 결정(GAP-041~044):** GAP-041, GAP-042 — [원문·상태·실제 구현 체크](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md). 이미 구현된 것과 사용자 요청·Claude의 후보를 구분하고 본 작업에서 반영한다.
 - **인터뷰 원문 문장별 추적 (INTERVIEW-90-LINKS-V1):** UIR-009, UIR-010, UIR-011, UIR-012, UIR-013, UIR-014, UIR-015, UIR-016, UIR-017, UIR-018, UIR-019, UIR-020, UIR-021, UIR-022, UIR-023, UIR-024, UIR-025, UIR-026, UIR-027, UIR-028, UIR-029, UIR-030, UIR-048, UIR-049, UIR-050, UIR-051, UIR-060, UIR-061, UIR-062, UIR-063, UIR-064, UIR-073, UIR-074, UIR-075, UIR-076, UIR-087, UIR-088, UIR-089, UIR-090 — [22라운드 원문 90개·줄번호/담당 작업](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md). 이 항목의 최신 정정과 실행 증거를 확인.
 
 - **구현:** 사용자 22장 레퍼런스를 직접 관찰, 기존 Result/Structure/Split, 도킹·패널·Inspector·AI·Library 배치/시스템은 보존, 폰트·색·형태·노브·슬라이더·포트·우클릭·상태 디자인은 전부 교체. PD-01부터 병행 개발, 원본과 실제 앱 화면/조작 비교.
@@ -184,6 +188,7 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 ### [ ] PD-12 — UCR·실행기·실시간·센서/자연 데이터 확장
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [PD-12 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#pd-12) · 관련 자료: Archive 13, Archive 14, Archive 15, Archive 18, Archive 19 · 관련 DL: DL-025, DL-064, DL-065, DL-066, DL-067, DL-068, DL-069, DL-070, DL-071; **필수 GAP:** GAP-004, GAP-008, GAP-009, GAP-010, GAP-023, GAP-024, GAP-025, GAP-030, GAP-039. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+- **새로 찾아낸 원문 결정(GAP-041~044):** GAP-043 — [원문·상태·실제 구현 체크](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md). 이미 구현된 것과 사용자 요청·Claude의 후보를 구분하고 본 작업에서 반영한다.
 - **인터뷰 원문 문장별 추적 (INTERVIEW-90-LINKS-V1):** UIR-001, UIR-002, UIR-003, UIR-004, UIR-035, UIR-036, UIR-037, UIR-038, UIR-052, UIR-053, UIR-054, UIR-055, UIR-060, UIR-061, UIR-062, UIR-063, UIR-064, UIR-069, UIR-070, UIR-071, UIR-072, UIR-073, UIR-074, UIR-075, UIR-076 — [22라운드 원문 90개·줄번호/담당 작업](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md). 이 항목의 최신 정정과 실행 증거를 확인.
 
 - **구현:** 한 typed Composition과 audio RT·GPU/video/3D·event/control·sensor/external 전문 executor. Graph→실제 실행 plan, effect/state/time/feedback/latency/CPU/GPU resource, Fast Path와 Shadow Runtime 실제 코드 교체, raw sensor 기록과 재생. 미지원 구조는 저장/수정 가능하며 실행 불가 이유 명시.
@@ -196,6 +201,7 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 ### [ ] PD-13 — 외부 전문 프로그램·호환성·AI 기술자
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [PD-13 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#pd-13) · 관련 자료: Archive 11, Archive 12, Archive 13, Issue #30, Issue #46 · 관련 DL: DL-020, DL-064, DL-073; **필수 GAP:** GAP-002, GAP-003, GAP-005, GAP-006, GAP-011, GAP-012, GAP-013, GAP-027, GAP-040. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+- **새로 찾아낸 원문 결정(GAP-041~044):** GAP-044 — [원문·상태·실제 구현 체크](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md). 이미 구현된 것과 사용자 요청·Claude의 후보를 구분하고 본 작업에서 반영한다.
 - **인터뷰 원문 문장별 추적 (INTERVIEW-90-LINKS-V1):** UIR-022, UIR-023, UIR-024, UIR-025, UIR-026, UIR-031, UIR-032, UIR-033, UIR-034 — [22라운드 원문 90개·줄번호/담당 작업](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md). 이 항목의 최신 정정과 실행 증거를 확인.
 
 - **구현:** TD/Blender/Max 실제 앱의 OP/object/patch·장면·소리/값을 inspect/create/set/observe/Undo 가능한 범위 연결, 안전한 외부 원본/복사본·ACK/재연결. AI의 전문 앱 제작 작업 실제 시험. 자체 엔진을 외부 중계 앱만으로 대체하지 않는다.
@@ -208,6 +214,7 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 ### [ ] PD-14 — 제품화·저장·복구·성능·배포·비교
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [PD-14 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#pd-14) · 관련 자료: Archive 22, Archive 23, Archive 05, Archive 08, REQ · 관련 DL: DL-001, DL-003, DL-007, DL-011, DL-016, DL-023, DL-029, DL-030, DL-037, DL-050, DL-051, DL-052; **필수 GAP:** GAP-020, GAP-021, GAP-026, GAP-027, GAP-029, GAP-032, GAP-033, GAP-034, GAP-037. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+- **새로 찾아낸 원문 결정(GAP-041~044):** GAP-043, GAP-044 — [원문·상태·실제 구현 체크](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md). 이미 구현된 것과 사용자 요청·Claude의 후보를 구분하고 본 작업에서 반영한다.
 - **인터뷰 원문 문장별 추적 (INTERVIEW-90-LINKS-V1):** UIR-001, UIR-002, UIR-003, UIR-004, UIR-031, UIR-032, UIR-033, UIR-034, UIR-043, UIR-044, UIR-045, UIR-046, UIR-047, UIR-048, UIR-049, UIR-050, UIR-051, UIR-052, UIR-053, UIR-054, UIR-055, UIR-087, UIR-088, UIR-089, UIR-090 — [22라운드 원문 90개·줄번호/담당 작업](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md). 이 항목의 최신 정정과 실행 증거를 확인.
 
 - **구현:** Closure·Skill·AI source·Branch·모든 미디어 자산/상태를 실제 저장·재실행/타 PC 이전, 안전/사용성·장시간 음향/렌더/메모리/Windows 패키징, 기존 Max+TD+Blender+AI와 동등한 창작 과제 비교. 실제 사용자 세션 A/B/C.
@@ -1101,6 +1108,7 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 #### [ ] CW-200 — 통합 명령 계약과 타입 보호
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-200 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-200) · 관련 자료: HANDOFF, UCR, OPEN, Archive 25, Command research. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+- **새로 찾아낸 원문 결정(GAP-041~044):** GAP-041 — [원문·상태·실제 구현 체크](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md). 이미 구현된 것과 사용자 요청·Claude의 후보를 구분하고 본 작업에서 반영한다.
 
 - **선행:** CW-003,CW-004; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** model/types, validate, commands, history, session의 프로젝트 v3 데이터 경계·리비전·원자적 transaction·AI scope·읽기/쓰기 key를 실제 예시로 감사한다. UI·CLI·외부 변경 경로를 같은 정책으로 매핑한다.
@@ -1174,6 +1182,7 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 #### [ ] CW-207 — 외부 코드와 파일 접근 신뢰 경계
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-207 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-207) · 관련 자료: HANDOFF, UCR, OPEN, Archive 11, Issue #2; **필수 GAP:** GAP-011, GAP-027, GAP-037. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+- **새로 찾아낸 원문 결정(GAP-041~044):** GAP-044 — [원문·상태·실제 구현 체크](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md). 이미 구현된 것과 사용자 요청·Claude의 후보를 구분하고 본 작업에서 반영한다.
 
 - **선행:** CW-200,CW-206; **결정/승인 게이트:** 새 프로세스 권한·코드 실행은 사용자 승인.
 - **구현·검토 범위:** Electron sandbox, preload IPC allowlist, TD safe AST, Blender driver/외부 URL, localhost 포트, 플러그인 파일, 무해한 코드 이식과 악성 페이로드 거부를 모델링한다. 새 임의 코드 실행을 현재 권한으로 열지 않는다.
@@ -1184,6 +1193,7 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 #### [ ] CW-208 — 실행 지원 여부의 정확한 표시
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-208 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-208) · 관련 자료: HANDOFF, UCR, OPEN, Archive 11, Archive 23. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+- **새로 찾아낸 원문 결정(GAP-041~044):** GAP-043 — [원문·상태·실제 구현 체크](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md). 이미 구현된 것과 사용자 요청·Claude의 후보를 구분하고 본 작업에서 반영한다.
 
 - **선행:** CW-200,CW-201; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** plan.ts executor, control-graph 지원 부분, model/execution Mock checker, audio/visual/relay 연결 범위와 GUI 안내를 하나로 정리한다. 동일 노드라도 소리만 실제/그림은 Mock일 수 있음을 유지한다.
@@ -1262,6 +1272,7 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 #### [ ] CW-305 — 실제 GPU 입자/비주얼 첫 조각
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-305 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-305) · 관련 자료: UCR, Archive 15, P3, Archive 14, Archive 21; **필수 GAP:** GAP-024. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+- **새로 찾아낸 원문 결정(GAP-041~044):** GAP-042 — [원문·상태·실제 구현 체크](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md). 이미 구현된 것과 사용자 요청·Claude의 후보를 구분하고 본 작업에서 반영한다.
 - **인터뷰 원문 문장별 추적 (INTERVIEW-90-LINKS-V1):** UIR-056, UIR-057, UIR-058, UIR-059 — [22라운드 원문 90개·줄번호/담당 작업](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md). 이 항목의 최신 정정과 실행 증거를 확인.
 
 - **선행:** CW-302,CW-303; **결정/승인 게이트:** G3·새 엔진 기술 선택 검토.
@@ -1284,6 +1295,7 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 #### [ ] CW-307 — 타입·단위·레이트 변환/명시적 피드백
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-307 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-307) · 관련 자료: UCR, Archive 15, P3, Archive 16, Archive 17 · 관련 DL: DL-002, DL-066, DL-067; **필수 GAP:** GAP-009, GAP-010, GAP-030. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+- **새로 찾아낸 원문 결정(GAP-041~044):** GAP-041 — [원문·상태·실제 구현 체크](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md). 이미 구현된 것과 사용자 요청·Claude의 후보를 구분하고 본 작업에서 반영한다.
 
 - **선행:** CW-306; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** control/audio/image/event 포트 경계를 기술하고 Hz·dB·거리·색·벡터 등의 물리 단위와 샘플/프레임/틱 사이 변환, 보간, aliasing, Delay 상태를 표현한다. 자동 변환이 거짓 의미를 만들면 거부하고 직접 선택할 수 있게 한다.
@@ -1304,6 +1316,7 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 #### [ ] CW-309 — RT·GPU 실행 자원 수명 안전
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-309 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-309) · 관련 자료: UCR, Archive 15, P3, Archive 18, Archive 21 · 관련 DL: DL-071. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+- **새로 찾아낸 원문 결정(GAP-041~044):** GAP-043 — [원문·상태·실제 구현 체크](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md). 이미 구현된 것과 사용자 요청·Claude의 후보를 구분하고 본 작업에서 반영한다.
 
 - **선행:** CW-302,CW-308; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** 그래프 재구축 중 오디오 callback 차단, GPU buffer 누수, 렌더 구독 중복, 비동기 폐기 상태, 실패한 shader/computation 격리를 검사한다. 실패 시 원본과 마지막 정상 실행 계획을 보존한다.
@@ -1402,6 +1415,7 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 #### [ ] CW-408 — 실행 계획 성능 최적화의 선택적 적용
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-408 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-408) · 관련 자료: Archive 18, P4, DEC, Archive 21, DOMAUD · 관련 DL: DL-071; **필수 GAP:** GAP-024. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+- **새로 찾아낸 원문 결정(GAP-041~044):** GAP-043 — [원문·상태·실제 구현 체크](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md). 이미 구현된 것과 사용자 요청·Claude의 후보를 구분하고 본 작업에서 반영한다.
 - **인터뷰 원문 문장별 추적 (INTERVIEW-90-LINKS-V1):** UIR-060, UIR-061, UIR-062, UIR-063, UIR-064 — [22라운드 원문 90개·줄번호/담당 작업](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md). 이 항목의 최신 정정과 실행 증거를 확인.
 
 - **선행:** CW-405,CW-407; **결정/승인 게이트:** G3·벤치 수치 실측 후 선택.
@@ -1700,6 +1714,7 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 #### [ ] CW-800 — 미지원 생성 법칙 요구를 실제 코드로
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-800 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-800) · 관련 자료: DOMCORE, SIX, P8, Archive 23, AIPLAN · 관련 DL: DL-004, DL-005, DL-006, DL-018; **필수 GAP:** GAP-007, GAP-031, GAP-036. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+- **새로 찾아낸 원문 결정(GAP-041~044):** GAP-043 — [원문·상태·실제 구현 체크](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md). 이미 구현된 것과 사용자 요청·Claude의 후보를 구분하고 본 작업에서 반영한다.
 
 - **선행:** CW-703,CW-704; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** 예측 오류에 따라 발진기 변조량이 바뀌는 신호 생성 또는 동등한 사용자 정의 실험을 코드·graph/state로 표현하고, 기존 FM preset의 이름만 바꾼 것이 아닌 실제 계산 차이를 보여준다.
@@ -1710,6 +1725,7 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 #### [ ] CW-801 — 개체 간 생성 관계 직접 수정
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-801 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-801) · 관련 자료: DOMCORE, SIX, P8, DM3, DOMARCH · 관련 DL: DL-004, DL-005; **필수 GAP:** GAP-031, GAP-036. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+- **새로 찾아낸 원문 결정(GAP-041~044):** GAP-041 — [원문·상태·실제 구현 체크](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md). 이미 구현된 것과 사용자 요청·Claude의 후보를 구분하고 본 작업에서 반영한다.
 
 - **선행:** CW-500,CW-800; **결정/승인 게이트:** G2 실사용 검토.
 - **구현·검토 범위:** 두 입자 또는 발진기 사이 결합 규칙을 Result에서 선택해 Structure의 코드/상태/피드백에 연결한다. 관계를 기본 최상위 객체로 강제하지 않고 존재하는 graph 계산을 편집하는 문맥 도구로 구현한다.
@@ -1779,6 +1795,7 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 #### [ ] CW-900 — 사용자 원본 22장 직접 관찰과 기록 대조
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-900 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-900) · 관련 자료: Visual Master, Visual Atlas 22, Visual Brief, Issue #44, Images manifest · 관련 DL: DL-028, DL-037, DL-038, DL-054, DL-055; **필수 GAP:** GAP-032. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+- **새로 찾아낸 원문 결정(GAP-041~044):** GAP-042 — [원문·상태·실제 구현 체크](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md). 이미 구현된 것과 사용자 요청·Claude의 후보를 구분하고 본 작업에서 반영한다.
 
 - **선행:** CW-003,CW-101; **결정/승인 게이트:** G2·사용자 주요 미학 판단.
 - **구현·검토 범위:** codex/ui-detail-references-2026-11-03의 originals 22장 전부를 실제 픽셀로 열고 VISUAL_REDESIGN_MASTER_RECORD, REFERENCE_ATLAS_22, MANIFEST, CLAUDE_VISUAL_REDESIGN_BRIEF와 대조한다. 사진의 개별 표현 요소를 승인된 제품 색상으로 오인하지 않는다.
@@ -1789,6 +1806,7 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 #### [ ] CW-901 — 결과·구조·Inspector 시각 기반 교체
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-901 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-901) · 관련 자료: Visual Master, Visual Atlas 22, Visual Brief, Issue #44, Issue #38 · 관련 DL: DL-017, DL-028, DL-031, DL-032, DL-039, DL-040; **필수 GAP:** GAP-014, GAP-015, GAP-032. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+- **새로 찾아낸 원문 결정(GAP-041~044):** GAP-042 — [원문·상태·실제 구현 체크](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md). 이미 구현된 것과 사용자 요청·Claude의 후보를 구분하고 본 작업에서 반영한다.
 - **인터뷰 원문 문장별 추적 (INTERVIEW-90-LINKS-V1):** UIR-022, UIR-023, UIR-024, UIR-025, UIR-026, UIR-060, UIR-061, UIR-062, UIR-063, UIR-064 — [22라운드 원문 90개·줄번호/담당 작업](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md). 이 항목의 최신 정정과 실행 증거를 확인.
 
 - **선행:** CW-900; **결정/승인 게이트:** G2·사용자 조작시안 비교.
@@ -1800,6 +1818,7 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 #### [ ] CW-902 — 새 디자인의 한 화면 파일럿
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-902 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-902) · 관련 자료: Visual Master, Visual Atlas 22, Visual Brief, Issue #44, UI Research · 관련 DL: DL-026; **필수 GAP:** GAP-014, GAP-017. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+- **새로 찾아낸 원문 결정(GAP-041~044):** GAP-042 — [원문·상태·실제 구현 체크](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md). 이미 구현된 것과 사용자 요청·Claude의 후보를 구분하고 본 작업에서 반영한다.
 
 - **선행:** CW-901; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** RESULT 또는 Structure에서 한 화면을 실제 코드로 교체하고 idle/active/AI 제안·외부 연결·오류·긴 한글·좁은 창 상태까지 시각 검증한다.
@@ -1810,6 +1829,7 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 #### [ ] CW-903 — 전체 공통 컴포넌트 정밀화
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-903 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-903) · 관련 자료: Visual Master, Visual Atlas 22, Visual Brief, Issue #44, UI Research · 관련 DL: DL-032, DL-033, DL-040, DL-041, DL-042, DL-047; **필수 GAP:** GAP-001, GAP-014, GAP-015, GAP-018. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+- **새로 찾아낸 원문 결정(GAP-041~044):** GAP-041, GAP-042 — [원문·상태·실제 구현 체크](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md). 이미 구현된 것과 사용자 요청·Claude의 후보를 구분하고 본 작업에서 반영한다.
 - **인터뷰 원문 문장별 추적 (INTERVIEW-90-LINKS-V1):** UIR-013, UIR-014, UIR-015, UIR-016, UIR-017, UIR-018, UIR-019, UIR-020, UIR-021, UIR-022, UIR-023, UIR-024, UIR-025, UIR-026, UIR-027, UIR-028, UIR-029, UIR-030, UIR-087, UIR-088, UIR-089, UIR-090 — [22라운드 원문 90개·줄번호/담당 작업](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md). 이 항목의 최신 정정과 실행 증거를 확인.
 
 - **선행:** CW-902; **결정/승인 게이트:** G1·기존 승인 범위.
@@ -1831,6 +1851,7 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 #### [ ] CW-905 — 특수 컨트롤·모듈 관계 조작 UX 실험
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-905 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-905) · 관련 자료: Visual Master, Visual Atlas 22, Visual Brief, Issue #44, Archive 06 · 관련 DL: DL-038, DL-041, DL-042, DL-043, DL-044, DL-045, DL-046, DL-054, DL-055; **필수 GAP:** GAP-028, GAP-032, GAP-039. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+- **새로 찾아낸 원문 결정(GAP-041~044):** GAP-041, GAP-042 — [원문·상태·실제 구현 체크](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md). 이미 구현된 것과 사용자 요청·Claude의 후보를 구분하고 본 작업에서 반영한다.
 
 - **선행:** CW-801,CW-903; **결정/승인 게이트:** G2/G5 최종 기본 매핑 유예.
 - **구현·검토 범위:** 노브+정밀 수치 입력을 baseline으로 2D XY/범위/양극성/시간 곡선/사용자 정의 제스처 후보를 FM 변조량·입자 분포·힘 방향 등 서로 다른 실제 과제에서 비교한다.
@@ -1841,6 +1862,7 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 #### [ ] CW-906 — 접근성·키보드·국제화·고DPI
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-906 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-906) · 관련 자료: Visual Master, Visual Atlas 22, Visual Brief, Issue #44, REQ · 관련 DL: DL-032; **필수 GAP:** GAP-021. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+- **새로 찾아낸 원문 결정(GAP-041~044):** GAP-042 — [원문·상태·실제 구현 체크](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md). 이미 구현된 것과 사용자 요청·Claude의 후보를 구분하고 본 작업에서 반영한다.
 - **인터뷰 원문 문장별 추적 (INTERVIEW-90-LINKS-V1):** UIR-048, UIR-049, UIR-050, UIR-051, UIR-073, UIR-074, UIR-075, UIR-076, UIR-087, UIR-088, UIR-089, UIR-090 — [22라운드 원문 90개·줄번호/담당 작업](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md). 이 항목의 최신 정정과 실행 증거를 확인.
 
 - **선행:** CW-903; **결정/승인 게이트:** G2/G4.
@@ -1879,6 +1901,7 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 #### [ ] CW-1002 — 지속 실행·복구·자원 스트레스
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-1002 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-1002) · 관련 자료: VISION, OPEN, AUDIT, Archive 18, Archive 20; **필수 GAP:** GAP-026. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+- **새로 찾아낸 원문 결정(GAP-041~044):** GAP-043 — [원문·상태·실제 구현 체크](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md). 이미 구현된 것과 사용자 요청·Claude의 후보를 구분하고 본 작업에서 반영한다.
 
 - **선행:** CW-405,CW-406,CW-600; **결정/승인 게이트:** G3/G4.
 - **구현·검토 범위:** 대형 창작 프로젝트, 장시간 공연/전시 연결, 반복 AI 편집/재시작, asset library 증가, 프레임 드롭, 늦은 ACK를 실기기에서 시험한다.
@@ -1889,6 +1912,7 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 #### [ ] CW-1003 — 실제 릴리스 파일과 서드파티 고지
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-1003 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-1003) · 관련 자료: VISION, OPEN, AUDIT, Archive 11, Archive 12; **필수 GAP:** GAP-027, GAP-034. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+- **새로 찾아낸 원문 결정(GAP-041~044):** GAP-044 — [원문·상태·실제 구현 체크](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md). 이미 구현된 것과 사용자 요청·Claude의 후보를 구분하고 본 작업에서 반영한다.
 - **인터뷰 원문 문장별 추적 (INTERVIEW-90-LINKS-V1):** UIR-031, UIR-032, UIR-033, UIR-034, UIR-043, UIR-044, UIR-045, UIR-046, UIR-047, UIR-048, UIR-049, UIR-050, UIR-051, UIR-052, UIR-053, UIR-054, UIR-055 — [22라운드 원문 90개·줄번호/담당 작업](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md). 이 항목의 최신 정정과 실행 증거를 확인.
 
 - **선행:** CW-101,CW-1002; **결정/승인 게이트:** 자동 릴리스·서명·새 설치 사용자 승인.
@@ -1900,6 +1924,7 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 #### [ ] CW-1004 — 문서·매뉴얼·샘플 작품 제품 진실성
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-1004 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-1004) · 관련 자료: VISION, OPEN, AUDIT, Archive 08, Archive 23 · 관련 DL: DL-012, DL-021, DL-023; **필수 GAP:** GAP-034. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+- **새로 찾아낸 원문 결정(GAP-041~044):** GAP-044 — [원문·상태·실제 구현 체크](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md). 이미 구현된 것과 사용자 요청·Claude의 후보를 구분하고 본 작업에서 반영한다.
 
 - **선행:** CW-1001,CW-1003; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** 매뉴얼과 실제 앱 화면에서 무엇이 지원되고 무엇이 부분/Mock/외부 의존인지 동일하게 표기한다. 22개 참고 사진·과거 FULL_DESIGN 원문은 원본 그대로 보존한다.
