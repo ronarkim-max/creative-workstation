@@ -30,7 +30,7 @@
 | OPS | docs/working/DEV_PROCESS.md, TASKS.md, CURRENT_STATE.md, PLAN_20261103.md; prompts/CLAUDE_MASTERPLAN_SESSION.md; PR #50/#61/#62/#63 | 개발·출시·실제 사용자 작품/문서·테스트/성능 |
 | ISSUE | docs/working/GITHUB_ISSUE_COMMENT_INDEX_20261107.md, GitHub Issues #1~47 중 확인된 32건 | 151개 댓글과 ID별 정확 링크 |
 | ARCH | docs/working/ARCHIVE_SECTION_INDEX_20261107.md | archive 00~28 실제 목차와 정확한 행 번호 |
-| SRC | docs/working/GITHUB_SOURCE_INVENTORY_20261107.md; GITHUB_PR_COMMENT_INDEX_20261107.md | 모든 소스 MD/JSON/PNG ref·blob, Draft/PR·토론 |
+| SRC | docs/working/GITHUB_SOURCE_INVENTORY_20261107.md; GITHUB_ALL_BRANCH_SOURCE_DELTA_20261107.md (36개 브랜치 추가/수정 원문); GITHUB_PR_COMMENT_INDEX_20261107.md; GITHUB_PR_CODE_REVIEW_INDEX_20261107.md | 모든 소스 MD/JSON/PNG ref·blob, Draft/PR·토론 |
 
 ## B. 제품 납품 단계(PD-00~15)별 필독 원문과 구현 범위
 
@@ -63,15 +63,15 @@
 | CW | 반드시 직접 읽을 정본 구간·결정·이슈/PR | 작업의 실제 필수 결과 |
 |---|---|---|
 | CW-000 | SRC(전체 ref/문서 blob); ISSUE(#7 전 인계 댓글/#40); AUD(PR #50); RUN(PR #62/#63 현재 head) | main과 실제 Windows·개발 브랜치 SHA/Mock·Unit·Real grade 대조, 사용자 작품 코드 진입점 고정 |
-| CW-001 | SRC(원문 177경로 인벤토리); ISSUE(전체 151댓글); ARCH(00~28); DL(001~073); DOM(PR #51/#54~58); VIS(22 PNG) | 과거 논의·보류·기각·설계/코드 branch의 원문 경로 연결, 후속 소스 미등록 금지 |
+| CW-001 | SRC(원문 177경로 인벤토리); ISSUE(전체 151댓글); ARCH(00~28); DL(001~073); DOM(PR #51/#54~58); VIS(22 PNG) | 과거 논의·보류·기각·설계/코드 branch의 원문 경로 연결, 후속 소스 미등록 금지 ; GITHUB_ALL_BRANCH_SOURCE_DELTA: GitHub 36개 브랜치의 고유 문서/변경 원문을 추가로 대조 |
 | CW-002 | PHIL(READ-STAGE-01/PHILOSOPHY-OPS-01); Issue #7 comment 6672920991; NOW; GATE | 각 CW 시작할 때 관련 FULL 원문/사용자 정정 전문 정독·동일 SHA 재사용 및 기록 |
 | CW-003 | DL(73개); INTR(22라운드); NOW(결정·정정); GATE(G0~G5); AUD(Q항목) | 승인/제안/미정/기각/코드/자동시험/실기기 판정 분리, 누락 요구 작업에 추가 |
-| CW-004 | OPS(DEV_PROCESS.md); ISSUE(#7 검사 병목·댓글 6659116990/6660788433); RUN(브랜치 CI/실앱); AUD | 실제 타입/유닛/E2E/Windows 테스트 로그와 변동 시간 측정, 테스트 자체가 목적 아님 |
+| CW-004 | OPS(DEV_PROCESS.md); ISSUE(#7 검사 병목·댓글 6659116990/6660788433); RUN(브랜치 CI/실앱); AUD | 실제 타입/유닛/E2E/Windows 테스트 로그와 변동 시간 측정, 테스트 자체가 목적 아님 ; docs/research/runner-e2e-test.md, docs/research/runner-check-only-e2e.md의 실제 격리검사 원문과 코드 |
 | CW-005 | AUD(PR #50 test inventory); OPS(DEV_PROCESS); ISSUE(#7 검사속도/수동 TD·Blender script); RUN | 검사 커버리지·상태기반 조건 대기·재사용 가능 전문 앱 스크립트·회귀 보전 |
 | CW-006 | CORE(UCR_DESIGN_01/plan); AUD(Q-06/Q-25); RUN(src/loop/model); NOW | 복수 작품 상태/실행 계획/화면 Mock와 외부 연동을 하나의 인과 정본에 연결 |
 | CW-007 | PHIL(archive22/23); INTR(1/14/16/19); CAP(archive24~26); DOM(003/005); AI(PR #48) | 생성→한 작품 Result→선택/분해→타 매체 재조립 첫 실제 기준 작품 두 개와 수용 시험 |
 | CW-008 | SRC; ARCH; DL(029/030); NOW; OPS(TASKS/CURRENT_STATE/DECISIONS_CURRENT) | 오래된 ‘완료’·상태표·원문 요약 정합화, 구상 삭제/새로운 대안 무단 승인 금지 |
-| CW-009 | OPS(OPERATING_HANDOFF/DEV_PROCESS); ISSUE(#7 운영 모델 댓글 6554157739/6554321880); GATE; AUD; RUN | CW별 모델/effort·기술 조사·원문→코드→실제 결과→ChatGPT 리뷰/PR 인계 |
+| CW-009 | OPS(OPERATING_HANDOFF/DEV_PROCESS); ISSUE(#7 운영 모델 댓글 6554157739/6554321880); GATE; AUD; RUN | CW별 모델/effort·기술 조사·원문→코드→실제 결과→ChatGPT 리뷰/PR 인계 ; prompts/CODEX_INDEPENDENT_REVIEW.md, prompts/CLAUDE_MASTERPLAN_SESSION.md와 Issue #7 운영 최신 결정 |
 | CW-100 | EXTERNAL(Issue #29/#30); RUN(PR #43/#52); GATE; OPS | Windows EXE 빌드·설치·추가 비용/외부 권한/병합 허가 범위 확인 |
 | CW-101 | EXTERNAL(Issue #29/30 실 Windows); INTR(12/22); RUN; OPS(릴리스) | 깨끗한 실행본에서 Result·Structure·AI/Undo 실제 동작·예제/오류 검사 |
 | CW-102 | EXTERNAL(VISUAL01_A_DESIGN); NOW(VISUAL-01-Q/AUTO-PIC); Issue #40 comment 6617347663; INTR(14); RUN | 실제 TouchDesigner 영상/OP 구조가 동일 Result에 연결, Mock/가짜 SDK 차이 |
@@ -90,7 +90,7 @@
 | CW-204 | CAP(한 라이브러리); INTR(3/5/11/21); SKILL; RUN(LIBRARY_STORE_CW204) | 이름/태그/폴더/최근·호버 미리보기·의미검색/정확 자산 |
 | CW-205 | INTR(11/13 공유·내보내기); CAP(원본/Closure); OPS(저장); RUN | 가져오기/내보내기/공유 및 사용자 사진·마이크 동의·무단 유출 방지 |
 | CW-206 | NOW(TD 손수 조작 Undo; EXT-ADOPT-Q); EXTERNAL(TD/Blender ACK); CORE; BRANCH; RUN | 외부 수정 전값·사용자 보호·ACK 기반 되돌리기, 미승인 확장 보류 |
-| CW-207 | AI(실행 코드 권한); EXTERNAL(보안/비밀); AUD(PR #50); Issue #2 비용/권한; INTR(7/18) | sandbox·임의 코드/장치/파일 쓰기·이용료/최소권한·원본 안전 |
+| CW-207 | AI(실행 코드 권한); EXTERNAL(보안/비밀); AUD(PR #50); Issue #2 비용/권한; INTR(7/18) | sandbox·임의 코드/장치/파일 쓰기·이용료/최소권한·원본 안전 ; GITHUB_PR_CODE_REVIEW_INDEX에서 inline 코드 리뷰 존재 여부 및 권한/보안 원문 대조 |
 | CW-208 | CORE(실행 지원 등급); AUD(PR #50); CAP(provenance); GATE; RUN | 가짜 응답/Mock/코드 존재/실앱 성공/추정·미지원 화면·AI에 정직 노출 |
 | CW-209 | AUD(PR #50 전체); OPS(DEV_CHECKS/TEST INVENTORY); ISSUE(#7); RUN | 사용자 실제 작품을 손상시키지 않는 회귀/보안/품질 규칙 |
 
@@ -214,3 +214,8 @@
 3. 원문에 있는 세부가 어떤 CW에도 대응되지 않으면 REQUIREMENT-GAP으로 추가하고 실제 작업/인수 기준을 보완했는가?
 4. 제품의 실제 Result/AI/해체·재조립 시나리오가 작동하는지, 코드/PCM·영상/AI call/Undo/실앱으로 검증했는가? 문서·CI 숫자만으로 완료 금지.
 5. 소스가 불명확하면 UNREAD / UNVERIFIED를 적되 다른 확정 범위 개발을 중지하지 않는다.
+
+## F. 모든 브랜치·코드 리뷰 누락 방지
+
+- [GITHUB_ALL_BRANCH_SOURCE_DELTA_20261107.md](GITHUB_ALL_BRANCH_SOURCE_DELTA_20261107.md): 2026-11-07 접근 가능한 36개 GitHub branch의 main 대비 설계·프롬프트 변경 파일/ref/SHA. 신규 문서가 이전 인벤토리에 없는 경우 담당 CW로 추가.
+- [GITHUB_PR_CODE_REVIEW_INDEX_20261107.md](GITHUB_PR_CODE_REVIEW_INDEX_20261107.md): PR 31건의 inline review 댓글 조사. 이번 조사 시점 0건 확인. Issue/PR 본문·일반 댓글과 diff 조사 의무는 남는다.
