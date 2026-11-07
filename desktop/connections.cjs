@@ -209,6 +209,48 @@ async function askLocalAI(input) {
   }
 }
 
+// ---- CW-702: local AI proposes a STRUCTURE (add catalog nodes / connect / set / disconnect). The model answers in steps;
+// the renderer (app/src/loop/ai-plan.ts) checks every id, port, kind and value and makes the real ids — nothing here is trusted.
+// Here we only bound the request and return the raw JSON text. A person reviews structural proposals (or they run in an experiment).
+const PLAN_SCHEMA = {
+  type: 'object',
+  properties: {
+    summary: { type: 'string', maxLength: 1000 },
+    steps: { type: 'array', minItems: 1, maxItems: 24, items: { type: 'object' } },
+  },
+  required: ['summary', 'steps'],
+};
+const PLAN_SYSTEM_PROMPT = [
+  'You edit the node graph of a creative workstation by answering with steps.',
+  'Step kinds: {"add": "<kind from kinds>", "as": "<alias>"}, {"connect": {"from": "<node>.<port>", "to": "<node>.<port>"}}, {"set": {"node": "<node>", "param": "<param id>", "value": <number>}}, {"disconnect": "<edge id>"}.',
+  '<node> is an existing node id from the user message or "$alias" of a node you added. Use only listed ids, ports, params and kinds; never invent ids.',
+  'An output port connects to an input port of the same domain. Values must stay within min..max.',
+  'Reply only with JSON {"summary": one short sentence, "steps": [...]}. A human reviews the result.',
+].join(' ');
+let planBusy = false;
+async function askLocalAIPlan(input) {
+  if (planBusy || aiBusy) throw new Error('A local AI request is already running');
+  exactKeys(input, ['instruction', 'graph', 'feedback'], 'AI plan request');
+  const instruction = boundedString(input.instruction, 2000, 'instruction');
+  const feedback = input.feedback === null ? null : boundedString(input.feedback, 4000, 'feedback');
+  const graph = JSON.stringify(input.graph);
+  if (graph.length > 60000) throw new RangeError('graph description is too large');
+  planBusy = true;
+  try {
+    const reply = await postLocalAI({
+      model: AI.model, stream: false, format: PLAN_SCHEMA, keep_alive: '2m',
+      options: { temperature: 0, num_predict: 2048 },
+      messages: [
+        { role: 'system', content: PLAN_SYSTEM_PROMPT },
+        { role: 'user', content: JSON.stringify({ instruction, graph: input.graph, ...(feedback ? { problemsWithYourLastAnswer: feedback } : {}) }) },
+      ],
+    });
+    const content = isPlainObject(reply) && isPlainObject(reply.message) ? reply.message.content : undefined;
+    if (typeof content !== 'string') throw new Error('Local AI reply has no message content');
+    return { model: AI.model, content };
+  } finally { planBusy = false; }
+}
+
 // ---- COMBINE-01: local AI proposes TD -> Blender routes (a human reviews and applies) ----
 // The model sees numbered lists of real TD channels and real Blender values and answers with numbers only, so it
 // can never invent a path or name. Every answer is checked here; nothing is clamped.
@@ -1045,7 +1087,7 @@ function blenderSet(input) {
 }
 
 module.exports = {
-  askLocalAI, askLocalAIRoutes, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
+  askLocalAI, askLocalAIRoutes, askLocalAIPlan, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
   startTdPicture, stopTdPicture, tdWatch, tdView, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd, FrameParser, PICTURE, validateTdStructure,
   setLinkToken, checkHello, makePictureServer,

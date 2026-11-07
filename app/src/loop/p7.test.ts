@@ -104,3 +104,17 @@ describe('CW-704 제한된 고치기 반복', () => {
     expect(base.document.composition.nodes[SIM]!.params.find((p) => p.id === 'coupling')!.base).toBe(0.1)
   })
 })
+
+describe('AI 적용 방식(인터뷰 7라운드)', async () => {
+  const { aiApplyMode } = await import('./ai-apply-policy.ts')
+  const set = { type: 'param.set' as const, args: { nodeId: 'n', paramId: 'p', base: 1 } }
+  const add = { type: 'edge.disconnect' as const, args: { edgeId: 'e' } }
+  it('작은 값 변경은 바로 · 구조는 검토 · 실험 중엔 바로 · 설정이 우선', () => {
+    expect(aiApplyMode([set, set], { inExperiment: false, setting: 'situational' }).mode).toBe('apply')
+    expect(aiApplyMode([set, add], { inExperiment: false, setting: 'situational' })).toMatchObject({ mode: 'review', why: expect.stringContaining('구조') })
+    expect(aiApplyMode(Array(9).fill(set), { inExperiment: false, setting: 'situational' }).mode).toBe('review')
+    expect(aiApplyMode([add], { inExperiment: true, setting: 'situational' }).mode).toBe('apply')
+    expect(aiApplyMode([set], { inExperiment: false, setting: 'always-review' }).mode).toBe('review')
+    expect(aiApplyMode([add], { inExperiment: false, setting: 'always-apply' }).mode).toBe('apply')
+  })
+})
