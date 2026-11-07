@@ -13,6 +13,7 @@
 | main 병합 | PR #43 · #52 · loop-d · #62 | 조건: Windows 실제 확인 뒤 |
 | TIMELINE-DRIVEN ASSUMPTION | 식이 정하는 값만 바뀐 순간은 따로 안 남김 — 승인 확인 필요 | loop-d 세션 |
 | SHADOW-LATE ASSUMPTION | 준비가 늦으면 기본 = 취소(원본 유지). 문서 19의 기본 후보는 "다음 경계로 연기"였음 — 특정 순간 의도를 지키려 취소로 둠, 연기는 고를 때만 | P4 CW-402 |
+| CODE-NODE-Q | 작품 안 **임의 코드 노드**(JS·GLSL·WASM·DSP 컴파일)를 허용할까 — 새 보안 경계. 지금은 바깥에 닿을 수 없는 식 언어만 넣음(P7 CW-703). 권장: 승인하되 첫 판은 브라우저 Worker 안 JS + 시간·메모리 상한 + 네트워크·DOM 없음, 오디오는 AudioWorklet 밖 미리 계산 | P7 CW-703 |
 | EFFECT-KINDS ASSUMPTION | effect 선언 7항목(pure·stateful·reads-time·random·external-read·external-write·device-output) | P3 CW-300 |
 
 ## 2. 승인됨, 구현 남음 (2026-11-07 "전부 허용할게")
