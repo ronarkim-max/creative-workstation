@@ -43,6 +43,24 @@ export interface CreativeConnections {
   onBlenderFrame?(callback: (frame: { width: number; height: number; rgba: Uint8Array }) => void): () => void
   /** Blender 장면의 실제 구조 스냅숏(읽기 전용, 바뀔 때만): 물체·부모·모디파이어 순서·드라이버. */
   onBlenderStructure?(callback: (structure: import('../loop/td-structure.ts').TdStructure) => void): () => void
+  /** 2026-11-07 Ableton Live · Max 9 연결(Blender와 같은 모양, 그림 없음): 실제 구조·실시간 값·연결 상태 · 값 하나 바꾸기(답 기다림) */
+  startAbleton?(): Promise<{ status: 'listening' | 'already-listening'; port: number }>
+  stopAbleton?(): Promise<{ status: 'stopped' | 'not-listening' }>
+  abletonSet?(input: { path: string; par: string; value: number | boolean; confirm?: true; expect?: number | boolean }): Promise<ExternalResult>
+  /** PD-08A A2: 빈 칸에 새 MIDI 클립(있는 클립은 덮지 않음, Live 답을 기다림) · 장치 MIDI out으로 노트 하나(답 없음) */
+  abletonClip?(input: { path: string; length: number; name: string; notes: { pitch: number; start: number; duration: number; velocity: number }[] }): Promise<ExternalResult>
+  abletonNote?(input: { pitch: number; velocity: number; duration: number }): Promise<{ status: 'sent' | 'not-connected' }>
+  onAbletonStructure?(callback: (structure: import('../loop/td-structure.ts').TdStructure) => void): () => void
+  /** [템포, 곡 위치(박), 재생 중 0/1, 마스터 세기, 트랙 1~4 세기] */
+  onAbletonValues?(callback: (values: (number | null)[]) => void): () => void
+  onAbletonState?(callback: (state: 'connected' | 'waiting' | `refused:${string}`) => void): () => void
+  startMax?(): Promise<{ status: 'listening' | 'already-listening'; port: number }>
+  stopMax?(): Promise<{ status: 'stopped' | 'not-listening' }>
+  maxSet?(input: { path: string; par: string; value: number | boolean; confirm?: true; expect?: number | boolean }): Promise<ExternalResult>
+  onMaxStructure?(callback: (structure: import('../loop/td-structure.ts').TdStructure) => void): () => void
+  /** [소리 세기(peakamp~), 패치 UI 물체 값들…] */
+  onMaxValues?(callback: (values: (number | null)[]) => void): () => void
+  onMaxState?(callback: (state: 'connected' | 'waiting' | `refused:${string}`) => void): () => void
   /** TD의 실제 생성 구조 스냅숏(읽기 전용, 바뀔 때만). 데스크톱이 모양을 검증해서 넘긴다. */
   onTdStructure?(callback: (structure: import('../loop/td-structure.ts').TdStructure) => void): () => void
   /** 결과 화면에 TD 체인의 한 단계를 보이기(null = 원래 out_picture). 우리 /cw_probe 안의 view_src만 바뀐다. */

@@ -76,7 +76,7 @@ function assertTrustedFrame(event) {
   }
 }
 
-for (const [channel, method] of [['cw:local-ai', 'askLocalAI'], ['cw:local-ai-routes', 'askLocalAIRoutes'], ['cw:local-ai-plan', 'askLocalAIPlan'], ['cw:osc', 'sendOsc'], ['cw:motion', 'streamMotion'], ['cw:signals', 'streamSignals'], ['cw:blender', 'blenderRequest'], ['cw:td-view', 'tdView'], ['cw:td-watch', 'tdWatch'], ['cw:td-quality', 'tdQuality'], ['cw:td-set', 'tdSet'], ['cw:td-plug', 'tdPlug'], ['cw:td-unplug', 'tdUnplug'], ['cw:td-branch', 'tdBranch'], ['cw:td-unbranch', 'tdUnbranch'], ['cw:blender-set', 'blenderSet'], ['cw:blender-plug', 'blenderPlug'], ['cw:blender-unplug', 'blenderUnplug'], ['cw:blender-branch', 'blenderBranch'], ['cw:blender-unbranch', 'blenderUnbranch'], ['cw:blender-to-td', 'blenderToTd']]) {
+for (const [channel, method] of [['cw:local-ai', 'askLocalAI'], ['cw:local-ai-routes', 'askLocalAIRoutes'], ['cw:local-ai-plan', 'askLocalAIPlan'], ['cw:osc', 'sendOsc'], ['cw:motion', 'streamMotion'], ['cw:signals', 'streamSignals'], ['cw:blender', 'blenderRequest'], ['cw:td-view', 'tdView'], ['cw:td-watch', 'tdWatch'], ['cw:td-quality', 'tdQuality'], ['cw:td-set', 'tdSet'], ['cw:td-plug', 'tdPlug'], ['cw:td-unplug', 'tdUnplug'], ['cw:td-branch', 'tdBranch'], ['cw:td-unbranch', 'tdUnbranch'], ['cw:blender-set', 'blenderSet'], ['cw:blender-plug', 'blenderPlug'], ['cw:blender-unplug', 'blenderUnplug'], ['cw:blender-branch', 'blenderBranch'], ['cw:blender-unbranch', 'blenderUnbranch'], ['cw:blender-to-td', 'blenderToTd'], ['cw:ableton-set', 'abletonSet'], ['cw:ableton-clip', 'abletonClip'], ['cw:ableton-note', 'abletonNote'], ['cw:max-set', 'maxBridgeSet']]) {
   ipcMain.handle(channel, (event, payload) => {
     assertTrustedFrame(event);
     return connections[method](payload);
@@ -188,6 +188,23 @@ ipcMain.handle('cw:blender-picture-stop', (event) => {
   stopPictureForwarding('cw:blender-frame');
   return connections.stopBlenderPicture();
 });
+
+// Ableton Live · Max 9 (2026-11-07): structure + live values + answers, same as Blender (no picture).
+for (const [name, start, stop] of [['ableton', 'startAbleton', 'stopAbleton'], ['max', 'startMaxBridge', 'stopMaxBridge']]) {
+  ipcMain.handle(`cw:${name}-start`, (event) => {
+    assertTrustedFrame(event);
+    const sender = event.sender;
+    stopPictureForwarding(`cw:${name}-values`);
+    const values = latestOnly(sender, `cw:${name}-values`, 15);
+    forwarders.set(`cw:${name}-values`, values);
+    return connections[start](
+      (state) => { if (!sender.isDestroyed()) sender.send(`cw:${name}-state`, state); },
+      (structure) => { if (!sender.isDestroyed()) sender.send(`cw:${name}-structure`, structure); },
+      (list) => values.offer(list),
+    );
+  });
+  ipcMain.handle(`cw:${name}-stop`, (event) => { assertTrustedFrame(event); stopPictureForwarding(`cw:${name}-values`); return connections[stop](); });
+}
 
 function createWindow() {
   mainWindow = new BrowserWindow({

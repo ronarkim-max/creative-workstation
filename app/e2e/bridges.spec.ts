@@ -1,0 +1,74 @@
+/**
+ * Ableton Live · Max 9 연결(2026-11-07) 화면: 가짜 데스크톱(window.creativeConnections)이 Ableton·Max 구조와 실시간 값을 보내면
+ * 구조 화면에 각 프로그램의 실제 구조 탭이 생기고, 값 한 칸을 바꾸면 그 프로그램에 "바꾸기 전 값을 기대"하며 보내고, 실행 취소로 되돌린다.
+ * 등급: e2e-fake(진짜 프로그램 아님 — 진짜는 REAL_APP_CHECKLIST).
+ */
+import { expect, test } from './fixtures.ts'
+
+test('Ableton·Max 실제 구조 탭: 트랙·장치·파라미터 / 패치 물체가 보이고 실시간 값이 흐르며, 값을 바꾸면 기대값과 함께 보내고 실행 취소는 반대로', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __cb: Record<string, (x: unknown) => void>; __calls: unknown[]; creativeConnections: unknown }
+    w.__cb = {}; w.__calls = []
+    const no = () => Promise.reject(new Error('not in this test'))
+    const on = (k: string) => (cb: (x: unknown) => void) => { w.__cb[k] = cb; return () => undefined }
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startAbleton: () => Promise.resolve({ status: 'listening', port: 7423 }), stopAbleton: () => Promise.resolve({ status: 'stopped' }),
+      onAbletonStructure: on('as'), onAbletonValues: on('av'), onAbletonState: on('ast'),
+      abletonSet: (x: unknown) => { w.__calls.push(['ableton', x]); return Promise.resolve({ status: 'applied' }) },
+      abletonClip: (x: unknown) => { w.__calls.push(['clip', x]); return Promise.resolve({ status: 'applied' }) },
+      abletonNote: (x: unknown) => { w.__calls.push(['note', x]); return Promise.resolve({ status: 'sent' }) },
+      startMax: () => Promise.resolve({ status: 'listening', port: 7424 }), stopMax: () => Promise.resolve({ status: 'stopped' }),
+      onMaxStructure: on('ms'), onMaxValues: on('mv'), onMaxState: on('mst'),
+      maxSet: (x: unknown) => { w.__calls.push(['max', x]); return Promise.resolve({ status: 'applied' }) },
+    })
+  })
+  await page.goto('/?start=work1') // 첫 작품(실제 3D 표면이 있는 작품)
+  const send = (k: string, x: unknown) => page.evaluate(([k, x]) => (globalThis as unknown as { __cb: Record<string, (x: unknown) => void> }).__cb[k as string]!(x), [k, x] as const)
+  const par = (name: string, label: string, value: number | boolean) => ({ name, label, value, mode: 'constant' })
+  await send('ast', 'connected')
+  await send('as', { v: 1, root: '/live', ops: [
+    { path: '/live', name: 'Live Set', type: 'song', family: 'SONG', x: 0, y: 0, inputs: [], refs: [], pars: [par('tempo', 'Tempo (BPM)', 120), par('is_playing', '재생 중', false)] },
+    { path: '/live/t0/d0', name: 'Operator', type: 'Operator', family: 'DEVICE', x: 200, y: 0, inputs: [], refs: [], pars: [par('p1', 'Filter Freq', 0.6)] },
+    { path: '/live/t0', name: 'Bass', type: 'midi', family: 'TRACK', x: 400, y: 0, inputs: ['/live/t0/d0'], refs: [], pars: [par('volume', '볼륨', 0.85), par('mute', '뮤트', false)] },
+    { path: '/live/master', name: 'Master', type: 'master', family: 'TRACK', x: 600, y: 0, inputs: ['/live/t0'], refs: [], pars: [par('volume', '볼륨', 0.85)] },
+  ] })
+  await send('av', [120, 8.5, 1, 0.6, 0.3])
+  await send('mst', 'connected')
+  await send('ms', { v: 1, root: '/max', ops: [
+    { path: '/max/freq', name: 'flonum', type: 'flonum', family: 'BOX', x: 90, y: -1040, inputs: [], refs: [], pars: [par('value', '값', 220)] },
+    { path: '/max/o5', name: 'cycle~', type: 'cycle', family: 'BOX', x: 90, y: -1200, inputs: ['/max/freq'], refs: [], pars: [] },
+  ] })
+  await send('mv', [0.25, 220])
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  const tabs = page.getByRole('navigation', { name: '구조 고르기' })
+  await tabs.getByRole('button', { name: 'Ableton 실제 구조' }).click()
+  await expect(page.getByTestId('bridge-live-ableton')).toContainText('템포 120.0 · 곡 위치(박) 8.500 · 재생 중 1.000 · 마스터 세기 0.600')
+  await expect(page.locator('.td-op', { hasText: 'Operator' })).toBeVisible()
+  await page.locator('.react-flow__node', { hasText: 'Operator' }).click()
+  const field = page.getByLabel('Filter Freq 값')
+  await field.fill('0.9'); await field.press('Enter')
+  const calls = () => page.evaluate(() => (globalThis as unknown as { __calls: unknown[] }).__calls)
+  await expect.poll(calls).toContainEqual(['ableton', { path: '/live/t0/d0', par: 'p1', value: 0.9, confirm: true, expect: 0.6 }])
+  await page.screenshot({ path: 'test-results/bridges-ableton.png' })
+  const undo = page.getByRole('button', { name: '실행 취소' })
+  await expect(undo).toHaveAttribute('title', /Ableton/)
+  await undo.click()
+  await expect.poll(calls).toContainEqual(['ableton', { path: '/live/t0/d0', par: 'p1', value: 0.6, confirm: true, expect: 0.9 }])
+  // PD-08A A2: 지금 작품 4마디 → Live MIDI 트랙(Bass)의 빈 칸에 새 클립
+  const clip = page.getByRole('region', { name: '작품 → Live 클립' })
+  await expect(clip.getByLabel('클립 넣을 곳')).toHaveValue('/live/t0/c0')
+  await clip.getByRole('button', { name: '지금 작품 4마디 → 새 MIDI 클립' }).click()
+  await expect(clip.getByRole('status')).toContainText('Bass에 새 클립(4마디')
+  const sent = (await calls()).find((c) => (c as [string])[0] === 'clip') as [string, { path: string; length: number; notes: { pitch: number; start: number }[] }]
+  expect(sent[1].path).toBe('/live/t0/c0'); expect(sent[1].length).toBe(16); expect(sent[1].notes.length).toBeGreaterThan(3)
+  await clip.getByRole('button', { name: '노트 하나 들어 보기' }).click()
+  await expect.poll(calls).toContainEqual(['note', { pitch: 60, velocity: 100, duration: 300 }])
+  // Max
+  await tabs.getByRole('button', { name: 'Max 실제 구조' }).click()
+  await expect(page.getByTestId('bridge-live-max')).toContainText('소리 세기 0.250')
+  await page.locator('.react-flow__node', { hasText: 'flonum' }).click()
+  const f = page.getByLabel('값 값'); await f.fill('330'); await f.press('Enter')
+  await expect.poll(calls).toContainEqual(['max', { path: '/max/freq', par: 'value', value: 330, confirm: true, expect: 220 }])
+  await page.screenshot({ path: 'test-results/bridges-max.png' })
+})

@@ -38,7 +38,7 @@ export function VersionTree({ versions, currentId, onChoose, onClose, onMerge, s
   </section>
 }
 
-const PROGRAM: Record<StructureSource, string> = { td: 'TouchDesigner', blender: 'Blender' }
+const PROGRAM: Record<StructureSource, string> = { td: 'TouchDesigner', blender: 'Blender', ableton: 'Ableton', max: 'Max' }
 /**
  * 외부 프로그램 쪽 "여기서부터 다시" 복사본(TD 우리 /cw_versions · Blender 우리 CW_Versions)을 같은 나무에:
  * 그 프로그램의 원래 작품을 뿌리로, 복사본을 가지로. 복사본마다 고른 순간 시각과 "지금 원래와 다른 값" 수.

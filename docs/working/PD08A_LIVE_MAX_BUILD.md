@@ -1,0 +1,33 @@
+# PD-08A — Ableton Live·Max 연결 구현 기록 (A0~A2 첫 판 + A6 기반)
+
+작성: Claude(Opus 5.5), 2026-11-07 저녁 KST, 브랜치 `claude/pd-00-02-first-artwork`. 실행 정본(계획): PR #61 `PD08A_ABLETON_MAX_INTEGRATION_20261107.md`(전문 읽음). 판정: **NOT COMPLETE — 진짜 Live·Max 실앱 확인 전(UAT-LIVE-01 미실행)**.
+
+## 읽은 원문
+PD08A 계획 전문(A0~A7·UAT-LIVE-01·안전/제한) · 마스터 플랜 PD-08A 항목 · 기존 `integrations/README.md`·`max_receiver.js`·`creative_workstation.maxpat` · desktop `makePictureServer`(TD·Blender 연결 모양).
+
+## 구현 선택 (Claude 결정, 이유)
+- **TD·Blender와 같은 연결 모양**(사용자 "TD·Blender 연결하듯이"): 그 프로그램이 앱의 로컬 TCP 포트에 붙어 실제 구조(CWS1)·실시간 값(CWV1)·답(CWK1)을 보내고, 앱은 명령(CWC1)을 보냄. Ableton 7423, Max 7424. 앱 구조 화면에 "Ableton 실제 구조"·"Max 실제 구조" 탭 — 같은 구조 보기·값 바꾸기·시간 기록·실행 취소를 그대로 씀(새 패널·새 엔진 없음).
+- **Live = Max for Live 장치 `CW Bridge.amxd`**(계획 1절 "M4L LOM 우선"): [js cw_live.js](Live API) ⇄ [node.script cw_max_net.js 7423]. 처음엔 Python Remote Script로 만들었다가 뺌 — 트랙 위 장치가 악기로 MIDI를 바로 보낼 수 있고(A2), Max 단독과 같은 연결 코드를 써서 중복 시스템이 없음.
+- **Max 단독 = `creative_workstation_bridge.maxpat`**: [js cw_max_patch.js](그 패치의 물체·연결·UI 값) ⇄ 같은 [node.script cw_max_net.js](7424). 기존 숫자 하나 왕복(`max_receiver.js`, 7400)은 그대로 둠.
+
+## 한 것
+| 계획 | 무엇 | 등급 |
+|---|---|---|
+| A1 | Live 세트 실제 구조: 템포·재생·메트로놈 · 트랙(볼륨·팬·뮤트) · 장치와 파라미터(꺼진/매크로 연결 파라미터는 뺌) · 세션 클립(이름·길이·재생 중) · 소리 흐름(장치 순서 → 트랙 → 마스터) | loopback + fake-sdk(가짜 LiveAPI) |
+| A1 | 값 바꾸기: 그 파라미터 범위 안에서만, 앱이 마지막에 본 값과 다르면 덮지 않음("changed in Ableton since the app saw it"), 답을 기다림 · 앱 실행 취소 = 앞 값을 같은 규칙으로 | loopback + e2e-fake |
+| A1 | 실시간 값 10번/초: 템포·곡 위치(박)·재생·마스터/트랙 1~4 세기 → 구조 탭 위 줄 | loopback + e2e-fake |
+| A2 | **작품 → Live 클립**: 지금 작품의 실제 출력(3D 표면·소리 변조·입자 정렬도·발진기 질서도 중 고름)을 결과 바퀴로 4마디 돌려 16분음표 노트로 → MIDI 트랙의 **빈 칸에만** 새 클립(있는 클립은 덮지 않음) | unit + loopback + e2e-fake |
+| A2 | 노트 하나 바로: CW Bridge 장치의 MIDI out → 그 트랙 악기 | loopback |
+| A6 기반 | Max 패치: 물체(이름·종류·자리)·패치 선 연결·UI 물체 값 · 값 바꾸기(최소~최대 안, 그동안 바뀌면 거절) · 소리 세기(peakamp~) | loopback + fake-sdk |
+| 설치 | 사용자 PC: Live User Library `Presets/MIDI Effects/Max MIDI Effect/Creative Workstation/` · `문서/Creative-Workstation/max/` · 앱 업데이트 | 파일 넣음(실행 확인 전) |
+
+## ASSUMPTION
+- `CW Bridge.amxd` 파일 틀(ampf/meta/ptch)은 Claude가 만든 것 — 진짜 Live 12에서 열리는지 확인 전. 안 열리면: Live에서 빈 Max MIDI Effect를 만들고 같은 상자를 넣는 방법으로 바꿈.
+- 클립 노트 대응 규칙(16분음표 · 단조 5음 2옥타브 · 같은 음은 이어 붙임 · 세기 = 값)은 임시 — 고를 수 있게 하는 건 다음 조각.
+- js 파일은 장치와 같은 폴더에서 찾는다고 가정(Max 검색 경로).
+
+## 아직 없음(계획대로 따로 표시)
+A2의 Arrangement 클립·WAV 렌더 → 오디오 클립 · A3 Live 쪽 바뀜을 우리 생성 관계의 **입력**으로(지금은 보이기만) · A4 실시간 오디오 왕복(VST3 — 별도 게이트, 완성 아님) · A5 Link·지연 실측 · 우리 그래프 → Live 파라미터 **연속 흐름**(잇기) · A7 UAT-LIVE-01.
+
+## Philosophy fit
+넓힘: Live·Max의 실제 구조와 값이 우리 작품 옆에서 같은 방식(보기·고치기·되돌리기)으로 다뤄지고, 우리 생성 계산이 Live의 실제 클립이 됨. 원본 보호: 있는 클립·값은 덮지 않음, 범위 밖은 말없이 자르지 않음. 정직: 실제 Live·Max 확인 전이라 NOT COMPLETE.

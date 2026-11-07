@@ -618,7 +618,8 @@ const isJpeg = (b) => b.length >= 5 && b[0] === 0xff && b[1] === 0xd8 && b[2] ==
 const TD_PATH = /^\/[\w./-]*$/;
 const STRUCTURE_LIMITS = Object.freeze({ ops: 400, inputs: 32, refs: 32, pars: 80, path: 256, name: 128, type: 64, parName: 64, label: 128, value: 256, expr: 512 });
 // TD families, plus 'MOD' for Blender modifiers (the Blender snapshot uses OBJ / MOD / COMP for the scene).
-const TD_FAMILIES = new Set(['TOP', 'CHOP', 'SOP', 'DAT', 'COMP', 'MAT', 'POP', 'OBJ', 'MOD']);
+// + Ableton (SONG / TRACK / DEVICE) and Max (BOX) snapshots in the same shape (2026-11-07, 사용자 "TD·Blender 연결하듯이").
+const TD_FAMILIES = new Set(['TOP', 'CHOP', 'SOP', 'DAT', 'COMP', 'MAT', 'POP', 'OBJ', 'MOD', 'SONG', 'TRACK', 'DEVICE', 'CLIP', 'BOX']);
 const PAR_MODES = new Set(['constant', 'expression', 'export', 'bind']);
 
 /** Strict check of a TD structure snapshot: exact keys, bounded strings/arrays, finite numbers. Throws on anything else. */
@@ -1097,7 +1098,65 @@ function blenderSet(input) {
   return { status: blenderPicture.command({ v: 1, set: { path, par, value } }) ? 'sent' : 'not-connected', path, par, value };
 }
 
+// ---- Ableton Live · Max 9 (2026-11-07): the same connection shape as Blender ----
+// The program connects as a TCP client (Ableton: the Max for Live device integrations/live-max/CW Bridge.amxd,
+// Max 9: integrations/live-max/creative_workstation_bridge.maxpat — both [node.script cw_max_net.js] + a [js]) and sends its real structure (CWS1, only when it
+// changes), live values (CWV1: Ableton tempo·beat·playing·meters / Max level·UI values) and answers (CWK1). We send
+// only 'set' for one plain value; the program itself checks the path, range and 'expect' (changed since we saw it).
+const ABLETON_PORT = 7423, MAX_BRIDGE_PORT = 7424;
+const abletonBridge = makePictureServer(ABLETON_PORT, 'Ableton');
+const maxBridge = makePictureServer(MAX_BRIDGE_PORT, 'Max');
+function startBridge(server, onState, onStructure, onValues) {
+  return server.start({ onState, onStructure, onValues, onFrame: () => {}, onReject: (why) => onState(`refused:${why}`) });
+}
+const startAbleton = (onState = () => {}, onStructure = () => {}, onValues = () => {}) => startBridge(abletonBridge, onState, onStructure, onValues);
+const startMaxBridge = (onState = () => {}, onStructure = () => {}, onValues = () => {}) => startBridge(maxBridge, onState, onStructure, onValues);
+const stopAbleton = () => abletonBridge.stop();
+const stopMaxBridge = () => maxBridge.stop();
+/** Same edit shape and rules as blenderSet (confirm = a person's edit, waits for the answer; expect = Q-01). */
+function bridgeSet(server, label, input) {
+  const keys = Object.hasOwn(input ?? {}, 'confirm') ? ['path', 'par', 'value', 'confirm', ...(Object.hasOwn(input, 'expect') ? ['expect'] : [])] : ['path', 'par', 'value'];
+  exactKeys(input, keys, `${label} value edit`);
+  const { path, par, value } = input;
+  if (Object.hasOwn(input, 'confirm') && input.confirm !== true) throw new TypeError('confirm must be true when given');
+  if (Object.hasOwn(input, 'expect') && !(typeof input.expect === 'boolean' || isFiniteNumber(input.expect))) throw new TypeError('expect must be a finite number or true/false');
+  if (typeof path !== 'string' || path.length > STRUCTURE_LIMITS.path || !TD_PATH.test(path)) throw new TypeError('path must be a structure path');
+  if (typeof par !== 'string' || !/^\w{1,64}$/.test(par)) throw new TypeError('par must be a value name');
+  if (!(typeof value === 'boolean' || isFiniteNumber(value))) throw new TypeError('value must be a finite number or true/false');
+  const expect = Object.hasOwn(input, 'expect') ? { expect: input.expect } : {};
+  if (input.confirm) return server.request({ v: 1, set: { path, par, value, ...expect } }).then((r) => ({ ...r, path, par, value }));
+  return { status: server.command({ v: 1, set: { path, par, value } }) ? 'sent' : 'not-connected', path, par, value };
+}
+const abletonSet = (input) => bridgeSet(abletonBridge, 'Ableton', input);
+/**
+ * PD-08A A2: a NEW MIDI clip with our notes in an EMPTY session slot of a MIDI track (Live refuses an occupied slot —
+ * never overwrites). Waits for Live's answer. notes in beats: pitch 0..127, velocity 1..127, start >= 0, duration > 0.
+ */
+function abletonClip(input) {
+  exactKeys(input, ['path', 'length', 'name', 'notes'], 'Ableton clip');
+  if (typeof input.path !== 'string' || !/^\/live\/t\d{1,3}\/c\d{1,3}$/.test(input.path)) throw new TypeError('path must be /live/t<track>/c<slot>');
+  if (!isFiniteNumber(input.length) || input.length <= 0 || input.length > 1024) throw new RangeError('length must be 0..1024 beats');
+  if (typeof input.name !== 'string' || input.name.length > 64) throw new TypeError('name must be a short text');
+  if (!Array.isArray(input.notes) || input.notes.length > 2048) throw new RangeError('at most 2048 notes');
+  const notes = input.notes.map((n, i) => {
+    exactKeys(n, ['pitch', 'start', 'duration', 'velocity'], `note ${i}`);
+    if (!Number.isInteger(n.pitch) || n.pitch < 0 || n.pitch > 127 || !Number.isInteger(n.velocity) || n.velocity < 1 || n.velocity > 127) throw new RangeError(`note ${i} pitch/velocity out of range`);
+    if (!isFiniteNumber(n.start) || n.start < 0 || n.start >= input.length || !isFiniteNumber(n.duration) || n.duration <= 0 || n.duration > input.length) throw new RangeError(`note ${i} timing out of the clip`);
+    return { pitch: n.pitch, start: n.start, duration: n.duration, velocity: n.velocity };
+  });
+  return abletonBridge.request({ v: 1, clip: { path: input.path, length: input.length, name: input.name, notes } }, 5000).then((r) => ({ ...r, path: input.path }));
+}
+/** PD-08A A2: play one note now through the CW Bridge device's MIDI out (to the instrument after it). Fast path, no answer. */
+function abletonNote(input) {
+  exactKeys(input, ['pitch', 'velocity', 'duration'], 'Ableton note');
+  if (!Number.isInteger(input.pitch) || input.pitch < 0 || input.pitch > 127 || !Number.isInteger(input.velocity) || input.velocity < 1 || input.velocity > 127) throw new RangeError('pitch/velocity out of range');
+  if (!isFiniteNumber(input.duration) || input.duration <= 0 || input.duration > 10000) throw new RangeError('duration must be 0..10000 ms');
+  return { status: abletonBridge.command({ v: 1, note: { pitch: input.pitch, velocity: input.velocity, duration: input.duration } }) ? 'sent' : 'not-connected' };
+}
+const maxBridgeSet = (input) => bridgeSet(maxBridge, 'Max', input);
+
 module.exports = {
+  startAbleton, stopAbleton, abletonSet, abletonClip, abletonNote, startMaxBridge, stopMaxBridge, maxBridgeSet, ABLETON_PORT, MAX_BRIDGE_PORT,
   askLocalAI, askLocalAIRoutes, askLocalAIPlan, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
   startTdPicture, stopTdPicture, tdWatch, tdView, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd, FrameParser, PICTURE, validateTdStructure,

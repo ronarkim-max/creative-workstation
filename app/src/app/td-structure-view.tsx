@@ -9,10 +9,15 @@ import { bundles, type Route } from '../loop/routes.ts'
 import type { TdPar } from '../loop/td-structure.ts'
 import { MAX_MOMENTS, momentChanges, structureStores, structureTabRequest, tdGraph, tdThumbStore, tdUpstream, tdVersionsStore, tdViewStore, type StructureSource, type TdOp } from '../loop/td-structure.ts'
 import { watchPaneRefit } from './pane-refit'
+import { bridgeValues, type BridgeKey } from './bridges.ts'
+import { CLIP_SOURCES, emptyMidiSlots, notesFrom, sampleWork, type ClipSource } from '../loop/live-clip.ts'
+import type { Project } from '../model/types.ts'
 
 const SOURCE_TEXT: Record<StructureSource, { name: string; unit: string; refs: string; empty: string }> = {
   td: { name: 'TouchDesigner', unit: 'OP', refs: '식 안의 op() 참조', empty: 'TD에서 설치 스크립트를 실행하면 결과 화면 그림을 만드는 실제 구조가 여기 보여요.' },
   blender: { name: 'Blender', unit: '물체·모디파이어', refs: '드라이버가 읽는 물체', empty: 'Blender에서 blender_bridge.py를 실행하면 장면의 실제 구조(물체·부모·모디파이어 순서·드라이버)가 여기 보여요.' },
+  ableton: { name: 'Ableton Live', unit: '트랙·장치', refs: '참조', empty: 'Live 설정 > Link, Tempo & MIDI > Control Surface에서 CreativeWorkstation을 고르면 세트의 실제 구조(트랙·장치·파라미터·소리 흐름)가 여기 보여요.' },
+  max: { name: 'Max', unit: '물체', refs: '참조', empty: 'Max에서 creative_workstation_bridge.maxpat를 열면 그 패치의 실제 물체·연결·값이 여기 보여요.' },
 }
 
 /** TD 값 한 줄: 일반 숫자·켜기/끄기는 바로 바꾸기(TD-WRITE, 바꾸기 전 값 기록 → 실행 취소), 식은 잠금, 글은 읽기만. */
@@ -95,7 +100,7 @@ function TimeBar({ source }: { source: StructureSource }) {
     <div className="td-time-head">
       <span className="td-time-label">여기서부터 다시</span>
       <span className="td-time-value">{new Date(m.at).toLocaleTimeString()} <small>{i === last ? '지금' : `${ago}초 전`} · 기록 {moments.length}개(바뀔 때만, 최근 {MAX_MOMENTS}개)</small></span>
-      <button onClick={() => { void branchFrom(m, source).then(setNote) }}>이 순간부터 다시 · 복사본으로</button>
+      {(source === 'td' || source === 'blender') ? <button onClick={() => { void branchFrom(m, source).then(setNote) }}>이 순간부터 다시 · 복사본으로</button> : <small className="muted">복사본 만들기는 아직 TD·Blender만 — 고른 순간의 값은 아래 "가져오기"로</small>}
     </div>
     <div className="td-track" role="slider" tabIndex={0} aria-label="기록된 순간" aria-valuemin={0} aria-valuemax={last} aria-valuenow={i}
       aria-valuetext={`${new Date(m.at).toLocaleTimeString()} · ${i === last ? '지금' : `${ago}초 전`}`}
@@ -209,8 +214,8 @@ export function TdStructureView({ source = 'td', onTear }: { source?: StructureS
         onNodeClick={(e, n) => (e.ctrlKey || e.metaKey || e.shiftKey ? addPick(n.id) : pick(n.id))} multiSelectionKeyCode={null} onPaneClick={() => pick(null)} onInit={(i) => { flow.current = i }} onMoveStart={(e) => { if (e) userMoved.current = true }}><Controls showInteractive={false} onZoomIn={() => { userMoved.current = true }} onZoomOut={() => { userMoved.current = true }} onFitView={() => { userMoved.current = false }} /></ReactFlow>}
     </div>
     {op ? <div className="td-params" aria-label={`${op.name} 매개변수`}>
-      <strong>{op.path}</strong> <small>{op.family} · {op.type}{source === 'td' ? ' · 기본값에서 바뀐 것만 · 숫자·켜기/끄기는 바로 바꿀 수 있어요' : ' · 사용자 속성·모디파이어의 숫자·켜기/끄기는 바로 바꿀 수 있어요'}</small>
-      <table><tbody>{op.pars.map((p) => <ParRow key={`${op.path}/${p.name}/${String(p.value)}`} source={source} path={op.path} p={p} editable={source === 'td' ? !!window.creativeConnections?.tdSet : !!window.creativeConnections?.blenderSet} onNote={setEditNote} />)}</tbody></table>
+      <strong>{op.path}</strong> <small>{op.family} · {op.type}{source === 'td' ? ' · 기본값에서 바뀐 것만 · 숫자·켜기/끄기는 바로 바꿀 수 있어요' : source === 'blender' ? ' · 사용자 속성·모디파이어의 숫자·켜기/끄기는 바로 바꿀 수 있어요' : source === 'ableton' ? ' · 파라미터·볼륨·팬·뮤트·템포를 바로 바꿀 수 있어요(그 파라미터 범위 안에서만)' : ' · 숫자 상자·슬라이더 같은 UI 물체 값을 바로 바꿀 수 있어요'}</small>
+      <table><tbody>{op.pars.map((p) => <ParRow key={`${op.path}/${p.name}/${String(p.value)}`} source={source} path={op.path} p={p} editable={!!(source === 'td' ? window.creativeConnections?.tdSet : source === 'blender' ? window.creativeConnections?.blenderSet : source === 'ableton' ? window.creativeConnections?.abletonSet : window.creativeConnections?.maxSet)} onNote={setEditNote} />)}</tbody></table>
       {editNote && <p aria-live="polite" className="muted">{editNote}</p>}
       {!op.pars.length && <p className="muted">{source === 'td' ? '기본값에서 바뀐 매개변수가 없어요.' : '보여 줄 값이 없어요.'}</p>}
       {op.family === 'TOP' && canView && (viewing === op.path || (op.path === snap.structure.root && !viewing)
@@ -227,6 +232,7 @@ export function TdStructureView({ source = 'td', onTear }: { source?: StructureS
         })}
         <button onClick={() => {
           try {
+            if (source !== 'td' && source !== 'blender') { setTearNote('뜯기는 아직 TD·Blender만 돼요'); return }
             const item = tearExternal(snap.structure, source, op.path, include, { id: `ext-${crypto.randomUUID()}`, now: Date.now(), thumb: source === 'td' ? tdThumbStore.dataUrl(op.path) : undefined })
             const error = onTear(item)
             setTearNote(error ?? `뜯었어요 · ${item.name} · 단계 ${item.ops.length}개 · 바깥 연결 ${item.sockets.length}곳`)
@@ -241,26 +247,67 @@ export function TdStructureView({ source = 'td', onTear }: { source?: StructureS
   </section>
 }
 
+/** Ableton·Max가 보내는 실시간 값(10번/초) — 그 프로그램이 지금 실제로 하는 것(템포·박·세기 등) */
+function BridgeLive({ k }: { k: BridgeKey }) {
+  const v = useSyncExternalStore(bridgeValues.subscribe, () => bridgeValues.get(k))
+  const named = bridgeValues.named(k)
+  return <p className="structure-report" data-testid={`bridge-live-${k}`} data-state={v.state}>{k === 'ableton' ? 'Ableton' : 'Max'} 지금 · {v.state === 'connected' ? '연결됨' : '기다리는 중'}{named.length ? ' · ' : ''}{named.map((x) => `${x.name} ${x.value === null ? '—' : x.value.toFixed(x.name === '템포' ? 1 : 3)}`).join(' · ')}</p>
+}
+
+/**
+ * PD-08A A2: 지금 작품의 실제 출력 → Live MIDI 트랙의 빈 칸에 새 4마디 클립(덮지 않음, Live 답을 기다림) · 노트 하나 바로 들어 보기(CW Bridge 장치 MIDI out).
+ * 대응 규칙은 ASSUMPTION(live-clip.ts) — 화면에 그대로 적는다.
+ */
+function LiveClipMaker({ project, ops }: { project: Project; ops: TdOp[] }) {
+  const slots = useMemo(() => emptyMidiSlots(ops), [ops])
+  const tempo = Number(ops.find((o) => o.path === '/live')?.pars.find((p) => p.name === 'tempo')?.value) || 120
+  const [source, setSource] = useState<ClipSource>('form'), [slot, setSlot] = useState(''), [note, setNote] = useState('')
+  const pick = slots.find((x) => x.slot === slot) ?? slots[0]
+  const c = window.creativeConnections
+  const make = async () => {
+    if (!pick || !c?.abletonClip) return
+    const values = sampleWork(project, source, 4, tempo)
+    if (!values) { setNote(`이 작품에는 ${CLIP_SOURCES.find((x) => x.id === source)!.label} 출력이 없어요`); return }
+    const notes = notesFrom(values), label = CLIP_SOURCES.find((x) => x.id === source)!.label
+    const r = await c.abletonClip({ path: pick.slot, length: 16, name: `CW · ${label}`.slice(0, 64), notes })
+    setNote(r.status === 'applied' ? `${pick.name}에 새 클립(4마디 · 노트 ${notes.length}개 · ${label}) — Live에서 재생해 들어 보세요` : `못 만들었어요: ${r.detail ?? r.status}`)
+  }
+  return <section className="live-clip" aria-label="작품 → Live 클립">
+    <strong>작품 → Live 클립</strong>
+    <label>무엇을 들을까 <select aria-label="클립으로 보낼 출력" value={source} onChange={(e) => setSource(e.target.value as ClipSource)}>{CLIP_SOURCES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select></label>
+    <label>어디에 <select aria-label="클립 넣을 곳" value={pick?.slot ?? ''} onChange={(e) => setSlot(e.target.value)}>{slots.length ? slots.map((s) => <option key={s.slot} value={s.slot}>{s.name} · 빈 칸 {Number(s.slot.split('/c')[1]) + 1}</option>) : <option value="">MIDI 트랙의 빈 칸 없음</option>}</select></label>
+    <button disabled={!pick || !c?.abletonClip} onClick={() => { void make() }}>지금 작품 4마디 → 새 MIDI 클립</button>
+    <button disabled={!c?.abletonNote} onClick={() => { void c?.abletonNote?.({ pitch: 60, velocity: 100, duration: 300 }).then((r) => setNote(r.status === 'sent' ? 'CW Bridge 장치에서 C4 한 음을 보냈어요(그 트랙 악기로)' : 'Live에 연결 안 됨')) }}>노트 하나 들어 보기</button>
+    <small className="muted">16분음표마다 그 출력을 단조 5음 음계(C3~, 2옥타브)에 놓음 · 템포 {tempo.toFixed(0)} · 있는 클립은 덮지 않음</small>
+    {note && <p role="status">{note}</p>}
+  </section>
+}
+
 /** 구조 자리: 우리 구조와 외부 프로그램의 실제 구조를 같은 자리에서 바꿔 본다. 받은 구조가 없으면 탭도 없다. */
-export function StructureArea({ ours, onTear }: { ours: ReactNode; onTear?: (item: ExternalItem) => string | null }) {
+export function StructureArea({ ours, onTear, project }: { ours: ReactNode; onTear?: (item: ExternalItem) => string | null; /** PD-08A: 지금 작품(Live 클립 만들기) */ project?: Project }) {
   const td = useSyncExternalStore(structureStores.td.subscribe, structureStores.td.get)
   const blender = useSyncExternalStore(structureStores.blender.subscribe, structureStores.blender.get)
+  const ableton = useSyncExternalStore(structureStores.ableton.subscribe, structureStores.ableton.get)
+  const maxp = useSyncExternalStore(structureStores.max.subscribe, structureStores.max.get)
   const [tab, setTab] = useState<'ours' | 'combined' | StructureSource>('ours')
   // 결과 화면의 "이 화면을 만드는 실제 구조 보기" 요청이 오면 그 탭으로
   const request = useSyncExternalStore(structureTabRequest.subscribe, structureTabRequest.get)
   const [seen, setSeen] = useState(0)
   if (request && request.n !== seen) { setSeen(request.n); setTab(request.source) }
-  if (!td && !blender) return <>{ours}</>
+  if (!td && !blender && !ableton && !maxp) return <>{ours}</>
   return <div className="structure-area">
     <nav className="structure-tabs" aria-label="구조 고르기">
       <button aria-pressed={tab === 'ours'} onClick={() => setTab('ours')}>우리 구조</button>
       {td && <button aria-pressed={tab === 'td'} onClick={() => setTab('td')}>TouchDesigner 실제 구조</button>}
       {blender && <button aria-pressed={tab === 'blender'} onClick={() => setTab('blender')}>Blender 실제 구조</button>}
+      {ableton && <button aria-pressed={tab === 'ableton'} onClick={() => setTab('ableton')}>Ableton 실제 구조</button>}
+      {maxp && <button aria-pressed={tab === 'max'} onClick={() => setTab('max')}>Max 실제 구조</button>}
       {td && blender && <button aria-pressed={tab === 'combined'} onClick={() => setTab('combined')}>결합 · TD ⇄ Blender</button>}
     </nav>
     <div className="structure-area-body" hidden={tab !== 'ours'}>{ours}</div>
     {tab === 'combined' && td && blender && <div className="structure-area-body"><CombinedView /></div>}
     {(tab === 'td' || tab === 'blender') && <div className="structure-area-body"><TdStructureView key={tab} source={tab} onTear={onTear} /></div>}
+    {(tab === 'ableton' || tab === 'max') && <div className="structure-area-body"><BridgeLive k={tab} />{tab === 'ableton' && project && ableton && <LiveClipMaker project={project} ops={ableton.structure.ops} />}<TdStructureView key={tab} source={tab} /></div>}
   </div>
 }
 

@@ -1,0 +1,48 @@
+/**
+ * Ableton Live · Max 9 연결(2026-11-07, 사용자 "TD·Blender 연결하듯이"): 앱이 켜질 때 두 포트(7423·7424)에서 기다리고,
+ * 그 프로그램이 붙으면 실제 구조를 구조 탭에, 실시간 값(Ableton 템포·박·재생·세기 / Max 소리 세기·UI 값)을 bridgeValues에.
+ * 값 바꾸기·실행 취소는 TD·Blender와 같은 길(external-edits: 답을 기다리고, 그동안 바뀌었으면 덮지 않음).
+ */
+import { useEffect } from 'react'
+import { structureStores } from '../loop/td-structure.ts'
+import { appNotice } from './app-notice.ts'
+import type { CreativeConnections } from './connections.ts'
+
+export type BridgeKey = 'ableton' | 'max'
+export interface BridgeNow { state: 'off' | 'waiting' | 'connected'; values: (number | null)[]; at: number }
+const now: Record<BridgeKey, BridgeNow> = { ableton: { state: 'off', values: [], at: 0 }, max: { state: 'off', values: [], at: 0 } }
+const listeners = new Set<() => void>()
+const emit = () => listeners.forEach((f) => f())
+export const bridgeValues = {
+  subscribe(f: () => void) { listeners.add(f); return () => { listeners.delete(f) } },
+  get: (k: BridgeKey) => now[k],
+  /** 시험·화면용 이름 붙인 값 */
+  named(k: BridgeKey): { name: string; value: number | null }[] {
+    const v = now[k].values
+    if (k === 'ableton') return ['템포', '곡 위치(박)', '재생 중', '마스터 세기', '트랙 1 세기', '트랙 2 세기', '트랙 3 세기', '트랙 4 세기'].slice(0, v.length).map((name, i) => ({ name, value: v[i] ?? null }))
+    return v.map((value, i) => ({ name: i === 0 ? '소리 세기' : `UI 값 ${i}`, value }))
+  },
+}
+const NAME: Record<BridgeKey, string> = { ableton: 'Ableton', max: 'Max' }
+
+export function useBridges(): void {
+  useEffect(() => {
+    const c = window.creativeConnections, offs: (() => void)[] = []
+    const wire = (k: BridgeKey, start?: () => Promise<unknown>, onStructure?: CreativeConnections['onAbletonStructure'], onValues?: CreativeConnections['onAbletonValues'], onState?: CreativeConnections['onAbletonState']) => {
+      if (!start) return
+      offs.push(onStructure?.((s) => structureStores[k].set(s)) ?? (() => {}))
+      offs.push(onValues?.((v) => { now[k] = { ...now[k], values: v, at: Date.now() }; emit() }) ?? (() => {}))
+      offs.push(onState?.((st) => {
+        if (st === 'connected' || st === 'waiting') { now[k] = { ...now[k], state: st }; emit(); if (st === 'connected') appNotice(`${NAME[k]}에 연결됐어요 — 구조 화면에 ${NAME[k]} 실제 구조 탭`) }
+        else appNotice(`${NAME[k]} 포트로 받지 않은 연결이 왔어요(${st.slice(8)}) — ${NAME[k]} 쪽 연결 파일이 옛것이거나 다른 프로그램`)
+      }) ?? (() => {}))
+      now[k] = { ...now[k], state: 'waiting' }; emit()
+      start().catch((e: unknown) => appNotice(`${NAME[k]} 연결 포트를 열 수 없어요: ${e instanceof Error ? e.message : String(e)}`))
+    }
+    if (c) {
+      wire('ableton', c.startAbleton?.bind(c), c.onAbletonStructure?.bind(c), c.onAbletonValues?.bind(c), c.onAbletonState?.bind(c))
+      wire('max', c.startMax?.bind(c), c.onMaxStructure?.bind(c), c.onMaxValues?.bind(c), c.onMaxState?.bind(c))
+    }
+    return () => offs.forEach((f) => f())
+  }, [])
+}

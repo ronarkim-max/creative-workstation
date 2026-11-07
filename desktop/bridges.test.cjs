@@ -1,0 +1,134 @@
+// Ableton Live · Max 9 연결(2026-11-07) — 진짜 데스크톱 포트(7423·7424)에 진짜 연결 파일을 **가짜 프로그램** 위에서 붙인다.
+// 등급: loopback + fake-sdk. Ableton = 진짜 Remote Script(CreativeWorkstation)를 가짜 Live(_Framework·세트) 위에서 Python으로,
+// Max = 진짜 cw_max_net.js(가짜 max-api) + 진짜 cw_max_patch.js(가짜 [js] 패치 물체). 확인 못 함: 진짜 Live·Max 9 — real-app.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const fs = require('node:fs');
+const Module = require('node:module');
+const c = require('./connections.cjs');
+
+async function until(what, fn, limit = 4000) {
+  const end = Date.now() + limit;
+  for (;;) { const v = fn(); if (v) return v; if (Date.now() > end) throw new Error(`기다렸지만 안 됨: ${what}`); await new Promise((r) => setTimeout(r, 20)); }
+}
+
+/** 가짜 Live Object Model(LiveAPI): LOM 경로 → 속성·자식 수. 진짜 cw_live.js가 부르는 get/set/getcount/call만. */
+function fakeLive() {
+  const o = {
+    'live_set': { tempo: 120, is_playing: 0, metronome: 0, current_song_time: 8.5, tracks: 2, return_tracks: 0 },
+    'live_set tracks 0': { name: 'Bass', has_midi_input: 1, mute: 0, output_meter_level: 0.3, devices: 1, clip_slots: 2 },
+    'live_set tracks 0 devices 0': { name: 'Operator', class_name: 'Operator', parameters: 3 },
+    'live_set tracks 0 devices 0 parameters 0': { name: 'Device On', value: 1, min: 0, max: 1, is_enabled: 1 },
+    'live_set tracks 0 devices 0 parameters 1': { name: 'Filter Freq', value: 0.6, min: 0, max: 1, is_enabled: 1 },
+    'live_set tracks 0 devices 0 parameters 2': { name: 'Macro', value: 0.2, min: 0, max: 1, is_enabled: 0 },
+    'live_set tracks 0 mixer_device volume': { value: 0.85, min: 0, max: 1 }, 'live_set tracks 0 mixer_device panning': { value: 0, min: -1, max: 1 },
+    'live_set tracks 0 clip_slots 0': { has_clip: 1 }, 'live_set tracks 0 clip_slots 0 clip': { name: 'Riff', length: 16, is_playing: 0 },
+    'live_set tracks 0 clip_slots 1': { has_clip: 0 },
+    'live_set tracks 1': { name: 'Drums', has_midi_input: 0, mute: 0, output_meter_level: 0.5, devices: 0, clip_slots: 0 },
+    'live_set tracks 1 mixer_device volume': { value: 0.85, min: 0, max: 1 }, 'live_set tracks 1 mixer_device panning': { value: 0, min: -1, max: 1 },
+    'live_set master_track': { name: 'Master', output_meter_level: 0.6, devices: 0 },
+    'live_set master_track mixer_device volume': { value: 0.85, min: 0, max: 1 }, 'live_set master_track mixer_device panning': { value: 0, min: -1, max: 1 },
+  };
+  const calls = [];
+  function LiveAPI(_cb, path) {
+    this.path = path; const x = o[path]; this.id = x ? 1 : 0
+    this.get = (p) => [x?.[p] ?? 0]; this.set = (p, v) => { if (x) x[p] = v }; this.getcount = (child) => x?.[child] ?? 0
+    this.call = (fn, ...args) => { calls.push([path, fn, ...args]); if (fn === 'create_clip') { o[path].has_clip = 1; o[`${path} clip`] = { name: '', length: args[0], is_playing: 0 } } }
+  }
+  return { o, calls, LiveAPI };
+}
+
+/** 진짜 cw_max_net.js(가짜 max-api)를 그 포트로 불러 [js] 한쪽(jsObj)과 잇는다. */
+function loadNet(port, jsObj, handlers) {
+  const maxApi = { addHandler: (n, f) => handlers.set(n, f), outlet: (kind, text) => { if (kind === 'command') jsObj.command(text); if (kind === 'connected') jsObj.connected(text); }, post: () => {} };
+  const load = Module._load, NET = path.join(__dirname, '..', 'integrations', 'live-max', 'cw_max_net.js'), argv = process.argv[2];
+  Module._load = function (request, ...rest) { return request === 'max-api' ? maxApi : load.call(this, request, ...rest); };
+  process.argv[2] = String(port);
+  try { delete require.cache[require.resolve(NET)]; require(NET); } finally { Module._load = load; process.argv[2] = argv; }
+}
+/** 진짜 [js] 원문을 Max 대신 함수로 올림: 전역 outlet·Task(·LiveAPI) */
+function loadJs(file, jsObj, handlers, extra = {}) {
+  const tasks = [], notes = [];
+  const outlet = (n, kind, ...rest) => { if (n === 1) { notes.push([kind, ...rest]); return } const h = handlers.get(kind); if (h) h(rest[0]); };
+  function Task(fn, thisArg) { this.repeat = () => tasks.push(setInterval(() => fn.call(thisArg), 20)); this.cancel = () => {}; }
+  const src = fs.readFileSync(path.join(__dirname, '..', 'integrations', 'live-max', file), 'utf8');
+  const names = Object.keys(extra);
+  const api = new Function('outlet', 'Task', ...names, `${src}\nreturn { command, connected, ${file === 'cw_live.js' ? 'bang' : 'msg_float, start'} };`).call(jsObj, outlet, Task, ...names.map((k) => extra[k]));
+  for (const k of Object.keys(api)) jsObj[k] = api[k].bind(jsObj);
+  return { tasks, notes };
+}
+
+test('Ableton(Max for Live 장치): 진짜 cw_live.js(가짜 Live API) + 진짜 cw_max_net.js 7423 → 구조(트랙·장치·클립·소리 흐름)·실시간 값 → 값 바꾸기·빈 칸에 새 MIDI 클립·실시간 노트', async () => {
+  const states = [], structures = [], values = [];
+  await c.startAbleton((s) => states.push(s), (s) => structures.push(s), (v) => values.push(v));
+  const live = fakeLive(), handlers = new Map(), jsObj = {};
+  const { tasks, notes } = loadJs('cw_live.js', jsObj, handlers, { LiveAPI: live.LiveAPI });
+  loadNet(7423, jsObj, handlers);
+  try {
+    jsObj.bang()
+    await until('connected', () => states.includes('connected'));
+    const s = await until('structure', () => structures.at(-1));
+    const dev = s.ops.find((o) => o.path === '/live/t0/d0');
+    assert.deepEqual(dev.pars.map((p) => p.label), ['Device On', 'Filter Freq']); // 꺼진(매크로) 파라미터는 뺌
+    assert.deepEqual(s.ops.find((o) => o.path === '/live/t0').inputs, ['/live/t0/d0']);
+    assert.ok(s.ops.some((o) => o.path === '/live/t0/c0' && o.family === 'CLIP' && o.name === 'Riff'));
+    assert.deepEqual(s.ops.find((o) => o.path === '/live/master').inputs, ['/live/t0', '/live/t1']);
+    const v = await until('values', () => values.at(-1)); assert.equal(v[0], 120); assert.equal(v[1], 8.5);
+    assert.equal((await c.abletonSet({ path: '/live/t0/d0', par: 'p1', value: 0.9, confirm: true, expect: 0.6 })).status, 'applied');
+    assert.equal(live.o['live_set tracks 0 devices 0 parameters 1'].value, 0.9);
+    const changed = await c.abletonSet({ path: '/live/t0/d0', par: 'p1', value: 0.1, confirm: true, expect: 0.6 });
+    assert.equal(changed.status, 'rejected'); assert.match(changed.detail, /changed in Ableton since the app saw it/);
+    const outside = await c.abletonSet({ path: '/live/t0/d0', par: 'p1', value: 2, confirm: true, expect: 0.9 });
+    assert.equal(outside.status, 'rejected'); assert.equal(live.o['live_set tracks 0 devices 0 parameters 1'].value, 0.9);
+    // 새 클립: 빈 칸(c1)에만 — 있는 칸(c0)은 덮지 않음
+    const notesIn = [{ pitch: 60, start: 0, duration: 0.5, velocity: 100 }, { pitch: 63, start: 1, duration: 0.5, velocity: 90 }];
+    assert.equal((await c.abletonClip({ path: '/live/t0/c0', length: 16, name: 'CW', notes: notesIn })).status, 'rejected');
+    const made = await c.abletonClip({ path: '/live/t0/c1', length: 16, name: 'CW 4마디', notes: notesIn });
+    assert.equal(made.status, 'applied', made.detail);
+    assert.ok(live.calls.some(([p, fn, n]) => p === 'live_set tracks 0 clip_slots 1' && fn === 'create_clip' && n === 16));
+    assert.ok(live.calls.some(([p, fn, d]) => p === 'live_set tracks 0 clip_slots 1 clip' && fn === 'add_new_notes' && d.notes.length === 2 && d.notes[1].start_time === 1));
+    assert.equal((await c.abletonClip({ path: '/live/t1/c0', length: 4, name: 'x', notes: [] })).status, 'rejected'); // 오디오 트랙
+    assert.throws(() => c.abletonClip({ path: '/live/t0/c1', length: 4, name: 'x', notes: [{ pitch: 200, start: 0, duration: 1, velocity: 1 }] }));
+    assert.equal(c.abletonNote({ pitch: 64, velocity: 100, duration: 200 }).status, 'sent');
+    await until('note out', () => notes.some((n) => n[0] === 64 && n[1] === 100 && n[2] === 200));
+  } finally { tasks.forEach(clearInterval); handlers.get('close')?.(); c.stopAbleton(); }
+});
+
+/** 가짜 Max: 패치 물체(Maxobj) 몇 개 + [js]가 쓰는 전역(outlet·Task) + 가짜 max-api. 진짜 두 스크립트를 그대로 불러 서로 잇는다. */
+function fakeMaxPatch() {
+  const obj = (maxclass, rect, extra = {}) => ({ maxclass, rect, varname: '', patchcords: { inputs: [], outputs: [] }, getboxattr: (n) => (n === 'text' ? extra.text ?? maxclass : null), getattr: (n) => extra.attrs?.[n] ?? null, ...extra });
+  const freq = obj('flonum', [30, 260, 80, 22], { varname: 'freq', v: 220, attrs: { minimum: 20, maximum: 2000 } })
+  freq.getvalueof = () => freq.v; freq.setvalueof = (x) => { freq.v = x; };
+  const osc = obj('newobj', [30, 300, 80, 22], { text: 'cycle~' }); osc.patchcords.inputs = [{ srcobject: freq, srcoutlet: 0, dstinlet: 0 }];
+  const self = obj('newobj', [30, 175, 160, 22], { text: 'js cw_max_patch.js' });
+  const list = [self, freq, osc];
+  const patcher = { apply: (f) => list.forEach(f) };
+  return { freq, list, patcher, self };
+}
+
+test('Max: 진짜 cw_max_net.js(가짜 max-api) + 진짜 cw_max_patch.js(가짜 패치) → 구조(물체·연결·값)·소리 세기 → 앱의 값 바꾸기가 범위·그동안 바뀜을 지킴', async () => {
+  const states = [], structures = [], values = [];
+  await c.startMaxBridge((s) => states.push(s), (s) => structures.push(s), (v) => values.push(v));
+  const { freq, patcher, self } = fakeMaxPatch();
+  const handlers = new Map(), jsObj = { patcher, box: self };
+  const { tasks } = loadJs('cw_max_patch.js', jsObj, handlers);
+  loadNet(7424, jsObj, handlers);
+  try {
+    jsObj.start(); jsObj.msg_float(0.25);
+    await until('connected', () => states.includes('connected'));
+    const s = await until('structure', () => structures.at(-1));
+    const f = s.ops.find((o) => o.path === '/max/freq');
+    assert.deepEqual(f.pars, [{ name: 'value', label: '값', value: 220, mode: 'constant' }]);
+    assert.deepEqual(s.ops.find((o) => o.type === 'cycle').inputs, ['/max/freq']); // 패치 선 = 연결
+    assert.ok(!s.ops.some((o) => o.name.startsWith('js cw_max_patch')));
+    const v = await until('values', () => values.at(-1));
+    assert.equal(v[0], 0.25); assert.equal(v[1], 220);
+    assert.equal((await c.maxBridgeSet({ path: '/max/freq', par: 'value', value: 330, confirm: true, expect: 220 })).status, 'applied');
+    assert.equal(freq.v, 330);
+    const out = await c.maxBridgeSet({ path: '/max/freq', par: 'value', value: 5000, confirm: true, expect: 330 });
+    assert.equal(out.status, 'rejected'); assert.match(out.detail, /outside 20\.\.2000/); assert.equal(freq.v, 330);
+    const changed = await c.maxBridgeSet({ path: '/max/freq', par: 'value', value: 440, confirm: true, expect: 220 });
+    assert.equal(changed.status, 'rejected'); assert.match(changed.detail, /changed in Max since the app saw it/);
+  } finally { tasks.forEach(clearInterval); handlers.get('close')?.(); c.stopMaxBridge(); }
+});

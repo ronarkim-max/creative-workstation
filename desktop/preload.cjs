@@ -89,6 +89,15 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
     ipcRenderer.on('cw:td-picture-state', handler);
     return () => ipcRenderer.removeListener('cw:td-picture-state', handler);
   },
+  // Ableton Live · Max 9 (2026-11-07): same as Blender — structure, live values, connection state; edits wait for the answer.
+  ...Object.fromEntries(['ableton', 'max'].flatMap((name) => {
+    const on = (channel) => (callback) => { const handler = (_event, x) => callback(x); ipcRenderer.on(channel, handler); return () => ipcRenderer.removeListener(channel, handler); };
+    const cap = name === 'ableton' ? 'Ableton' : 'Max';
+    return [[`start${cap}`, () => ipcRenderer.invoke(`cw:${name}-start`)], [`stop${cap}`, () => ipcRenderer.invoke(`cw:${name}-stop`)],
+      [`${name}Set`, (payload) => ipcRenderer.invoke(`cw:${name}-set`, payload)],
+      ...(name === 'ableton' ? [['abletonClip', (payload) => ipcRenderer.invoke('cw:ableton-clip', payload)], ['abletonNote', (payload) => ipcRenderer.invoke('cw:ableton-note', payload)]] : []),
+      [`on${cap}Structure`, on(`cw:${name}-structure`)], [`on${cap}Values`, on(`cw:${name}-values`)], [`on${cap}State`, on(`cw:${name}-state`)]];
+  })),
   // Q-22: Blender 연결이 새로 이어지면 잇기가 마지막 값을 다시 보낸다
   onBlenderPictureState: callback => {
     const handler = (_event, state) => callback(state);
