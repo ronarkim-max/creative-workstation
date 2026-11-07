@@ -148,6 +148,19 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 - **원문과 기존 CW:** CW-307/804/300~309; DOMINO-003; CORE C.
 - **인계:** 구현 파일/커밋/실제 Result 화면·PCM/3D/조각/AI 호출(해당 시)/구조·Undo·테스트와 미검증 사항을 보고한다. 단위 시험 통과만으로 완료 선언 금지.
 
+### [ ] PD-08A — 긴급 Ableton Live·Max 양방향 창작 연동 (PD-08 직후, PD-09 이전)
+
+> **2026-11-07 사용자 직접 우선순위 요청.** 기존 PD-00~15 번호/101개 CW/원문·기각 결정은 보존한다. 이 패킷은 별도 중간 납품이며 기존 **PD-13의 전체 외부 전문 프로그램 심화 연동을 대체하지 않는다.** 구현 방식은 PROPOSED, 현재 NOT IMPLEMENTED / NOT LIVE-VERIFIED.
+
+- **실행 정본:** [PD08A_ABLETON_MAX_INTEGRATION_20261107.md](PD08A_ABLETON_MAX_INTEGRATION_20261107.md) — A0~A7 작업 패킷·구조/제약/공식 근거·실제 Live/Max 인수시험(UAT-LIVE-01)을 **반드시 열어** 개발한다.
+- **필독 원문/기존 코드:** PD-08·PD-13, `CW_SOURCE_ROUTING_MATRIX_20261107.md` PD-08A, archive 16·17·19·20, Issue #40 인터뷰 17라운드, `CONNECT001.md`, `integrations/README.md`, `integrations/max_receiver.js`, `integrations/creative_workstation.maxpat`, PR #61/#65 최신 브랜치 실제 코드. Live 공식 LOM/M4L/Link 확인 후 실앱 검증.
+- **사용자 제품 동작:** 우리 그래프의 MIDI·모듈레이션·생성 사운드 → Ableton 악기/클립/Arrangement; Live의 MIDI/clip/파라미터(지원되면 오디오 포함) → 우리 생성 관계; Max 패치와도 실제 양방향 연동. Live에서 클립을 실제 생성·편집하고 재생할 것. **실시간 오디오 왕복은 네이티브 엔진+VST3 DSP 브리지 별도 게이트**, MIDI/control/렌더가 먼저 사용 가능해져도 오디오 완성이라고 오기하지 않는다.
+- **실행 순서:** A0 기능/Live 에디션 확인 → A1 Max for Live 양방향 LOM/parameter 연결 → A2 MIDI·Clip/Arrangement·WAV → A3 Live 입력 피드백 → A4 네이티브 VST3 실제 실시간 오디오 → A5 Link/transport/실측 지연 → A6 standalone Max 및 M4L 확장 → A7 사용자 Live/Max 실앱 통합 인수시험. **A1~A3 사용 가능 결과를 가장 먼저** 전달하며 필요 기술 엔진 작업은 병행.
+- **안전/제한:** M4L 버전·에디션 제약을 확인. Link는 박자/템포 동기이며 Arrangement song-position 동기 아님. Live/Max 원본 덮어쓰기 금지, 외부 Undo 보장 금지, OSC를 PCM 오디오 전송으로 오인 금지. 원본 저장/타입·timestamp/ACK/재연결/RT/latency·드롭아웃 측정. 
+- **완료 조건:** 실제 Windows Live와 Max 9를 써서 UAT-LIVE-01을 실행하고 사용자가 앱→Live→앱→Max→앱→Live를 통해 4마디 MIDI·오디오 클립/모듈레이션/생성 관계의 실제 영향을 청취·확인, 기능별 실제/미구현/부분 구현·복구 범위 기록. 코드·CLI/mock 시험만으로 합격 처리 금지.
+- **CW 연결:** CW-100~110(기존 외부 연동), CW-300~309/307/804(진짜 생성 관계), CW-400~408(시간), CW-900~(실제 UI), PD-12(실제 오디오 엔진), PD-13(전문 호환 확장). 기존 구현을 우선 재사용한다. 미완성 세부 조건은 갭으로 등록한다.
+- **인계:** Implemented by / Reviewed by / Tested with(실제 Live판본·M4L·Max·오디오) / 남은 제한 및 사용자 승인 대기. 독립 디자인·구현 미완료를 완료로 표시 금지.
+
 ### [ ] PD-09 — 급진 실험·분기·A/B·부분 채택
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [PD-09 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#pd-09) · 관련 자료: Archive 10, DM4, DM6, DM8, DM9 · 관련 DL: DL-019, DL-022, DL-056, DL-062, DL-063; **필수 GAP:** GAP-004, GAP-010, GAP-016, GAP-018, GAP-019, GAP-020, GAP-023. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
