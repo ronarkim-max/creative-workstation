@@ -177,3 +177,45 @@ test('PD-08A A3 Live 값 → 작품 입력: Live 노브를 작품 입력 노드�
   await undo.click(); await undo.click()
   await expect(box.getByRole('list', { name: '받는 Live 값' })).toHaveCount(0)
 })
+
+test('PD-08A A2 작품 소리 → Live 오디오 클립: 진짜 Web Audio(화면과 같은 소리 엔진)로 4마디 WAV를 그려 앱 폴더에 남기고 그 id로 오디오 트랙 빈 칸에', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __cb: Record<string, (x: unknown) => void>; __calls: unknown[]; creativeConnections: unknown }
+    w.__cb = {}; w.__calls = []
+    const no = () => Promise.reject(new Error('not in this test'))
+    const on = (k: string) => (cb: (x: unknown) => void) => { w.__cb[k] = cb; return () => undefined }
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startAbleton: () => Promise.resolve({ status: 'listening', port: 7423 }), stopAbleton: () => Promise.resolve({ status: 'stopped' }),
+      onAbletonStructure: on('as'), onAbletonValues: on('av'), onAbletonState: on('ast'),
+      abletonSet: () => Promise.resolve({ status: 'applied' }), abletonClip: () => Promise.resolve({ status: 'applied' }),
+      saveRender: (x: { name: string; wav: Uint8Array }) => {
+        const b = x.wav, d = new DataView(b.buffer, b.byteOffset, b.byteLength); let sum = 0; const n = (b.byteLength - 44) / 2
+        for (let i = 0; i < n; i++) { const v = d.getInt16(44 + i * 2, true) / 32767; sum += v * v }
+        w.__calls.push(['save', { bytes: b.byteLength, head: String.fromCharCode(...b.slice(0, 4)), rate: d.getUint32(24, true), rms: Math.sqrt(sum / n) }])
+        return Promise.resolve({ status: 'saved', id: '20261107-230000-CW-abcd.wav', path: 'C:\\Users\\User\\Documents\\Creative-Workstation\\renders\\20261107-230000-CW-abcd.wav', bytes: b.byteLength })
+      },
+      abletonAudioClip: (x: unknown) => { w.__calls.push(['audio', x]); return Promise.resolve({ status: 'applied' }) },
+    })
+  })
+  await page.goto('/?start=work1')
+  const send = (k: string, x: unknown) => page.evaluate(([k, x]) => (globalThis as unknown as { __cb: Record<string, (x: unknown) => void> }).__cb[k as string]!(x), [k, x] as const)
+  const par = (name: string, label: string, value: number | boolean) => ({ name, label, value, mode: 'constant' })
+  await send('ast', 'connected')
+  await send('as', { v: 1, root: '/live', ops: [
+    { path: '/live', name: 'Live Set', type: 'song', family: 'SONG', x: 0, y: 0, inputs: [], refs: [], pars: [par('tempo', 'Tempo (BPM)', 120)] },
+    { path: '/live/t0', name: 'Bass', type: 'midi', family: 'TRACK', x: 400, y: 0, inputs: [], refs: [], pars: [] },
+    { path: '/live/t1', name: 'Audio', type: 'audio', family: 'TRACK', x: 400, y: -140, inputs: [], refs: [], pars: [] },
+  ] })
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: 'Ableton 실제 구조' }).click()
+  const box = page.getByRole('region', { name: '작품 → Live 클립' })
+  await expect(box.getByLabel('소리 파일(오디오) 넣을 곳')).toHaveValue('/live/t1/c0')
+  await box.getByRole('button', { name: '지금 작품 소리 4마디 → 새 오디오 클립' }).click()
+  await expect(box.getByRole('status')).toContainText('Audio에 새 오디오 클립(4마디 · 8.00초', { timeout: 30000 })
+  const calls = await page.evaluate(() => (globalThis as unknown as { __calls: [string, Record<string, unknown>][] }).__calls)
+  const save = calls.find((c) => c[0] === 'save')![1]
+  expect(save.head).toBe('RIFF'); expect(save.rate).toBe(48000); expect(save.bytes).toBe(44 + 8 * 48000 * 2)
+  expect(save.rms as number).toBeGreaterThan(0.001) // 진짜 소리(무음 아님)
+  expect(calls.find((c) => c[0] === 'audio')![1]).toEqual({ path: '/live/t1/c0', render: '20261107-230000-CW-abcd.wav', name: 'CW · 작품 소리' })
+})

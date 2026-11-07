@@ -57,7 +57,11 @@ export function notesFrom(values: readonly number[]): LiveNote[] {
 
 /** Live 세트 구조에서: MIDI 트랙과 그 트랙의 가장 앞 빈 클립 칸(구조에 클립이 있는 칸은 건너뜀, 8칸 안) */
 export function emptyMidiSlots(ops: readonly { path: string; type: string; family: string; name: string }[]): { track: string; name: string; slot: string }[] {
-  return ops.filter((o) => o.family === 'TRACK' && o.type === 'midi').flatMap((t) => {
+  return emptySlots(ops, 'midi')
+}
+/** 그 종류(midi·audio) 트랙의 가장 앞 빈 칸 */
+export function emptySlots(ops: readonly { path: string; type: string; family: string; name: string }[], type: 'midi' | 'audio'): { track: string; name: string; slot: string }[] {
+  return ops.filter((o) => o.family === 'TRACK' && o.type === type).flatMap((t) => {
     for (let s = 0; s < 8; s++) if (!ops.some((o) => o.path === `${t.path}/c${s}`)) return [{ track: t.path, name: t.name, slot: `${t.path}/c${s}` }]
     return []
   })

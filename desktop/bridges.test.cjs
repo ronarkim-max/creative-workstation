@@ -34,7 +34,7 @@ function fakeLive() {
   function LiveAPI(_cb, path) {
     this.path = path; const x = o[path]; this.id = x ? 1 : 0
     this.get = (p) => [x?.[p] ?? 0]; this.set = (p, v) => { if (x) x[p] = v }; this.getcount = (child) => x?.[child] ?? 0
-    this.call = (fn, ...args) => { calls.push([path, fn, ...args]); if (fn === 'get_all_notes_extended') return x?.notesJson ? [x.notesJson] : null; if (fn === 'get_notes') return x?.flat ?? null; if (fn === 'create_clip') { o[path].has_clip = 1; o[`${path} clip`] = { name: '', length: args[0], is_playing: 0 } } }
+    this.call = (fn, ...args) => { calls.push([path, fn, ...args]); if (fn === 'get_all_notes_extended') return x?.notesJson ? [x.notesJson] : null; if (fn === 'get_notes') return x?.flat ?? null; if (fn === 'create_audio_clip') { o[path].has_clip = 1; o[`${path} clip`] = { name: '', length: 8, is_playing: 0, file: args[0] }; return } if (fn === 'create_clip') { o[path].has_clip = 1; o[`${path} clip`] = { name: '', length: args[0], is_playing: 0 } } }
   }
   return { o, calls, LiveAPI };
 }
@@ -188,4 +188,33 @@ test('PD-08A A3 Live 값 → 작품 입력(watch): 고른 값(≤8)의 범위를
     assert.throws(() => c.abletonWatch({ rev: 1, targets: new Array(9).fill({ path: '/live', par: 'tempo' }) }), RangeError);
     assert.throws(() => c.abletonWatch({ rev: 1, targets: [{ path: '../etc', par: 'x' }] }), TypeError);
   } finally { tasks.forEach(clearInterval); handlers.get('close')?.(); await c.stopAbleton(); }
+});
+
+test('PD-08A A2 WAV → Live 오디오 클립: 앱 폴더(renders)에만 새 파일(덮지 않음) · 그 id로만 오디오 트랙 빈 칸에 · MIDI 트랙·있는 칸·다른 파일은 거절', async () => {
+  const os = require('node:os'), home = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-home-')), oldHome = process.env.HOME
+  process.env.HOME = home
+  const states = [];
+  await c.startAbleton((s) => states.push(s), () => {}, () => {});
+  const live = fakeLive(), handlers = new Map(), jsObj = {};
+  Object.assign(live.o['live_set tracks 1'], { has_audio_input: 1, clip_slots: 2 });
+  live.o['live_set tracks 1 clip_slots 0'] = { has_clip: 0 }; live.o['live_set tracks 1 clip_slots 1'] = { has_clip: 1 }; live.o['live_set tracks 1 clip_slots 1 clip'] = { name: 'Old', length: 4, is_playing: 0 };
+  const { tasks } = loadJs('cw_live.js', jsObj, handlers, { LiveAPI: live.LiveAPI });
+  loadNet(7423, jsObj, handlers);
+  try {
+    jsObj.bang()
+    await until('connected', () => states.includes('connected'));
+    const wav = new Uint8Array(44 + 8); const tag = (o, t) => { for (let i = 0; i < 4; i++) wav[o + i] = t.charCodeAt(i) }; tag(0, 'RIFF'); tag(8, 'WAVE'); tag(36, 'data')
+    const saved = c.saveRender({ name: '혼돈 소리/../x', wav });
+    assert.equal(saved.status, 'saved'); assert.match(saved.id, /^\d{8}-\d{6}-혼돈_소리_x-\w{4}\.wav$/);
+    assert.ok(saved.path.startsWith(path.join(home, 'Documents', 'Creative-Workstation', 'renders')));
+    assert.throws(() => c.saveRender({ name: 'x', wav: new Uint8Array(100) }), TypeError); // WAV 아님
+    const r = await c.abletonAudioClip({ path: '/live/t1/c0', render: saved.id, name: 'CW · 소리' });
+    assert.equal(r.status, 'applied');
+    assert.equal(live.o['live_set tracks 1 clip_slots 0 clip'].file, saved.path); assert.equal(live.o['live_set tracks 1 clip_slots 0 clip'].name, 'CW · 소리');
+    assert.equal((await c.abletonAudioClip({ path: '/live/t1/c1', render: saved.id, name: 'x' })).status, 'rejected'); // 있는 클립
+    assert.match((await c.abletonAudioClip({ path: '/live/t0/c1', render: saved.id, name: 'x' })).detail, /not an audio track/);
+    assert.equal(live.o['live_set tracks 1 clip_slots 1 clip'].name, 'Old');
+    assert.throws(() => c.abletonAudioClip({ path: '/live/t1/c0', render: '../../etc/passwd', name: 'x' }), TypeError);
+    assert.equal((await c.abletonAudioClip({ path: '/live/t1/c0', render: 'none.wav', name: 'x' })).status, 'rejected');
+  } finally { tasks.forEach(clearInterval); handlers.get('close')?.(); await c.stopAbleton(); process.env.HOME = oldHome; }
 });

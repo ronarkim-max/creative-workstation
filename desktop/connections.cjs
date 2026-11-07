@@ -1279,6 +1279,37 @@ function abletonWatch(input) {
     return { status: 'applied', detail: r.detail, rev: input.rev, ranges: ranges.map((x) => (x ? { lo: x[0], hi: x[1], onOff: x[2] === 1 } : null)) };
   });
 }
+/**
+ * PD-08A A2: 앱이 그린 소리(WAV)를 이 컴퓨터의 정해진 폴더(문서/Creative-Workstation/renders)에만 새 파일로 남김(덮어쓰지 않음).
+ * 렌더러는 이름과 바이트만 넘기고 경로는 정하지 못한다. 돌려주는 id(파일 이름)로만 Live에 넣을 수 있음.
+ */
+const RENDER_MAX_BYTES = 44 + 60 * 48000 * 2;
+const rendersDir = () => require('node:path').join(require('node:os').homedir(), 'Documents', 'Creative-Workstation', 'renders');
+function saveRender(input) {
+  exactKeys(input, ['name', 'wav'], 'render');
+  if (typeof input.name !== 'string' || input.name.length > 64) throw new TypeError('name must be a short text');
+  const wav = input.wav;
+  if (!(wav instanceof Uint8Array) || wav.length < 44 || wav.length > RENDER_MAX_BYTES) throw new RangeError('wav must be 44 bytes .. 60 s of 48 kHz 16-bit mono');
+  const b = Buffer.from(wav.buffer, wav.byteOffset, wav.byteLength);
+  if (b.toString('ascii', 0, 4) !== 'RIFF' || b.toString('ascii', 8, 12) !== 'WAVE' || b.toString('ascii', 36, 40) !== 'data') throw new TypeError('not a plain PCM WAV');
+  const fs = require('node:fs'), path = require('node:path'), dir = rendersDir();
+  fs.mkdirSync(dir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-');
+  const safe = input.name.replace(/[^\w가-힣-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'render';
+  const id = `${stamp}-${safe}-${Math.random().toString(36).slice(2, 6)}.wav`;
+  fs.writeFileSync(path.join(dir, id), b, { flag: 'wx' }); // 있는 파일은 덮지 않음
+  return { status: 'saved', id, path: path.join(dir, id), bytes: b.length };
+}
+/** PD-08A A2: 그 WAV로 Live 오디오 트랙의 빈 칸에 새 오디오 클립(있는 클립은 덮지 않음). render = saveRender가 준 id만 */
+function abletonAudioClip(input) {
+  exactKeys(input, ['path', 'render', 'name'], 'Ableton audio clip');
+  if (typeof input.path !== 'string' || !/^\/live\/t\d{1,3}\/c\d{1,3}$/.test(input.path)) throw new TypeError('path must be /live/t<track>/c<slot>');
+  if (typeof input.render !== 'string' || !/^[\w가-힣-]{1,80}\.wav$/.test(input.render)) throw new TypeError('render must be an id from saveRender');
+  if (typeof input.name !== 'string' || input.name.length > 64) throw new TypeError('name must be a short text');
+  const file = require('node:path').join(rendersDir(), input.render);
+  if (!require('node:fs').existsSync(file)) return Promise.resolve({ status: 'rejected', detail: '그 소리 파일이 없어요(지워졌거나 다른 컴퓨터)', path: input.path });
+  return abletonBridge.request({ v: 1, audioClip: { path: input.path, file, name: input.name } }, 8000).then((r) => ({ ...r, path: input.path }));
+}
 /** PD-08A A2: play one note now through the CW Bridge device's MIDI out (to the instrument after it). Fast path, no answer. */
 function abletonNote(input) {
   exactKeys(input, ['pitch', 'velocity', 'duration'], 'Ableton note');
@@ -1290,7 +1321,7 @@ const maxBridgeSet = (input) => bridgeSet(maxBridge, 'Max', input);
 
 module.exports = {
   localModels, setLocalModel, extractJson, CLI_MODELS,
-  startAbleton, stopAbleton, abletonSet, abletonClip, abletonReadClip, abletonWatch, abletonNote, startMaxBridge, stopMaxBridge, maxBridgeSet, ABLETON_PORT, MAX_BRIDGE_PORT,
+  startAbleton, stopAbleton, abletonSet, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, startMaxBridge, stopMaxBridge, maxBridgeSet, ABLETON_PORT, MAX_BRIDGE_PORT,
   askLocalAI, askLocalAIRoutes, askLocalAIPlan, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
   startTdPicture, stopTdPicture, tdWatch, tdView, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd, FrameParser, PICTURE, validateTdStructure,

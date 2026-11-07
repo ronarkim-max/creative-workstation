@@ -10,7 +10,8 @@ import type { TdPar } from '../loop/td-structure.ts'
 import { MAX_MOMENTS, momentChanges, structureStores, structureTabRequest, tdGraph, tdThumbStore, tdUpstream, tdVersionsStore, tdViewStore, type StructureSource, type TdOp } from '../loop/td-structure.ts'
 import { watchPaneRefit } from './pane-refit'
 import { bridgeValues, type BridgeKey } from './bridges.ts'
-import { CLIP_SOURCES, emptyMidiSlots, notesFrom, sampleAt, sampleWork, type ClipSource } from '../loop/live-clip.ts'
+import { renderWork, wavBytes } from './render-wav.ts'
+import { CLIP_SOURCES, emptySlots, emptyMidiSlots, notesFrom, sampleAt, sampleWork, type ClipSource } from '../loop/live-clip.ts'
 import type { NoteMaterial, Project } from '../model/types.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { LIVE_INPUT_PORT, MAX_LIVE_INPUTS, isLiveInput, liveInputNode, liveInputTargets, liveInputs } from '../loop/live-input.ts'
@@ -275,13 +276,30 @@ function LiveClipMaker({ project, ops }: { project: Project; ops: TdOp[] }) {
     const r = await c.abletonClip({ path: pick.slot, length: 16, name: `CW · ${label}`.slice(0, 64), notes })
     setNote(r.status === 'applied' ? `${pick.name}에 새 클립(4마디 · 노트 ${notes.length}개 · ${label}) — Live에서 재생해 들어 보세요` : `못 만들었어요: ${r.detail ?? r.status}`)
   }
+  // PD-08A A2: 지금 작품의 소리(FM·식 소리 — 화면에서 듣는 같은 엔진)를 4마디 WAV로 그려 Live 오디오 트랙 빈 칸에
+  const audioSlots = useMemo(() => emptySlots(ops, 'audio'), [ops]), [aslot, setAslot] = useState(''), [rendering, setRendering] = useState(false)
+  const apick = audioSlots.find((x) => x.slot === aslot) ?? audioSlots[0]
+  const makeAudio = async () => {
+    if (!apick || !c?.saveRender || !c.abletonAudioClip || rendering) return
+    setRendering(true)
+    try {
+      const r = await renderWork(project, (16 * 60) / tempo)
+      if (!r) { setNote('이 작품에는 소리 노드(FM·식 소리)가 이어져 있지 않아요'); return }
+      const { bytes, clipped } = wavBytes(r.pcm, r.sampleRate)
+      const saved = await c.saveRender({ name: 'CW 작품 소리', wav: bytes })
+      const res = await c.abletonAudioClip({ path: apick.slot, render: saved.id, name: 'CW · 작품 소리' })
+      setNote(res.status === 'applied' ? `${apick.name}에 새 오디오 클립(4마디 · ${r.seconds.toFixed(2)}초 · 소리 ${r.voices}개 · 최대 ${r.peak.toFixed(2)}${clipped ? ` · 잘린 샘플 ${clipped}` : ''}) — 파일: ${saved.path}` : `파일은 남겼지만(${saved.path}) Live에 못 넣었어요: ${res.detail ?? res.status}`)
+    } catch (e) { setNote(`소리를 그리지 못했어요: ${e instanceof Error ? e.message : String(e)}`) } finally { setRendering(false) }
+  }
   return <section className="live-clip" aria-label="작품 → Live 클립">
     <strong>작품 → Live 클립</strong>
     <label>무엇을 들을까 <select aria-label="클립으로 보낼 출력" value={source} onChange={(e) => setSource(e.target.value as ClipSource)}>{CLIP_SOURCES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select></label>
     <label>어디에 <select aria-label="클립 넣을 곳" value={pick?.slot ?? ''} onChange={(e) => setSlot(e.target.value)}>{slots.length ? slots.map((s) => <option key={s.slot} value={s.slot}>{s.name} · 빈 칸 {Number(s.slot.split('/c')[1]) + 1}</option>) : <option value="">MIDI 트랙의 빈 칸 없음</option>}</select></label>
     <button disabled={!pick || !c?.abletonClip} onClick={() => { void make() }}>지금 작품 4마디 → 새 MIDI 클립</button>
     <button disabled={!c?.abletonNote} onClick={() => { void c?.abletonNote?.({ pitch: 60, velocity: 100, duration: 300 }).then((r) => setNote(r.status === 'sent' ? 'CW Bridge 장치에서 C4 한 음을 보냈어요(그 트랙 악기로)' : 'Live에 연결 안 됨')) }}>노트 하나 들어 보기</button>
-    <small className="muted">16분음표마다 그 출력을 단조 5음 음계(C3~, 2옥타브)에 놓음 · 템포 {tempo.toFixed(0)} · 있는 클립은 덮지 않음</small>
+    <label>소리 넣을 곳 <select aria-label="소리 파일(오디오) 넣을 곳" value={apick?.slot ?? ''} onChange={(e) => setAslot(e.target.value)}>{audioSlots.length ? audioSlots.map((s) => <option key={s.slot} value={s.slot}>{s.name} · 빈 칸 {Number(s.slot.split('/c')[1]) + 1}</option>) : <option value="">오디오 트랙의 빈 칸 없음</option>}</select></label>
+    <button disabled={!apick || !c?.saveRender || !c?.abletonAudioClip || rendering} onClick={() => { void makeAudio() }}>{rendering ? '그리는 중…' : '지금 작품 소리 4마디 → 새 오디오 클립'}</button>
+    <small className="muted">16분음표마다 그 출력을 단조 5음 음계(C3~, 2옥타브)에 놓음 · 템포 {tempo.toFixed(0)} · 있는 클립은 덮지 않음 · 소리는 파일로 굳혀 넣음(실시간 오디오 아님 · 바깥 입력은 0)</small>
     {note && <p role="status">{note}</p>}
   </section>
 }

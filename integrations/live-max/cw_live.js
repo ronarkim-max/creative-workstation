@@ -119,6 +119,23 @@ function applySet(s) {
   return [true, s.path + '.' + s.par + ' = ' + v];
 }
 
+/** PD-08A A2: a NEW audio clip from a WAV the app saved (its own renders folder), in an EMPTY slot of an AUDIO track. */
+function applyAudioClip(c) {
+  var l = lom(c.path || '');
+  if (!l || !/^\/live\/t\d+\/c\d+$/.test(c.path)) return [false, 'clip path must be /live/t<track>/c<slot>'];
+  if (!/[\\\/]Creative-Workstation[\\\/]renders[\\\/][^\\\/]+\.wav$/.test(String(c.file || ''))) return [false, 'only files from the app renders folder'];
+  var track = api(l.replace(/ clip_slots \d+$/, ''));
+  if (!track.id || Number(track.id) === 0) return [false, 'track is gone'];
+  if (num(get1(track, 'has_audio_input')) !== 1) return [false, 'not an audio track (put WAV clips on an audio track)'];
+  var slot = api(l);
+  if (!slot.id || Number(slot.id) === 0) return [false, 'no such clip slot'];
+  if (num(get1(slot, 'has_clip')) === 1) return [false, 'that slot already has a clip; not overwritten'];
+  try { slot.call('create_audio_clip', String(c.file)); } catch (e) { return [false, 'Live could not load the file: ' + e]; } // Live 12+
+  if (num(get1(slot, 'has_clip')) !== 1) return [false, 'Live did not make the clip (this Live may not support create_audio_clip)'];
+  if (c.name) api(l + ' clip').set('name', String(c.name).slice(0, 64));
+  return [true, 'audio clip in ' + c.path];
+}
+
 /** PD-08A A3: the app asks for up to 8 values to be sent 10 times a second as inputs (read only). Answer = each one's range. */
 var watched = [], watchRev = 0;
 function applyWatch(w) {
@@ -187,7 +204,7 @@ function command(text) {
   var cmd; try { cmd = JSON.parse(text); } catch (e) { return; }
   if (!cmd || cmd.v !== 1 || !ready) return;
   if (cmd.note) { var nt = cmd.note; if (nt.pitch >= 0 && nt.pitch <= 127 && nt.velocity >= 1 && nt.velocity <= 127 && nt.duration > 0 && nt.duration <= 10000) outlet(1, nt.pitch, nt.velocity, nt.duration); return; }
-  var r = cmd.set ? applySet(cmd.set) : cmd.clip ? applyClip(cmd.clip) : cmd.readClip ? readClip(cmd.readClip) : cmd.watch ? applyWatch(cmd.watch) : [false, 'unsupported command'];
+  var r = cmd.set ? applySet(cmd.set) : cmd.clip ? applyClip(cmd.clip) : cmd.readClip ? readClip(cmd.readClip) : cmd.watch ? applyWatch(cmd.watch) : cmd.audioClip ? applyAudioClip(cmd.audioClip) : [false, 'unsupported command'];
   last = '';
   if (cmd.ack) outlet(0, 'ack', JSON.stringify({ v: 1, ack: String(cmd.ack).slice(0, 64), status: r[0] ? 'applied' : 'rejected', detail: String(r[1]).slice(0, 400), data: r[2] }));
 }
