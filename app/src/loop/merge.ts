@@ -158,3 +158,20 @@ export function mergeOps(ours: CommandState, theirs: Project, items: readonly Me
   if (!dry.ok) return { ok: false, message: `원래 작품에 넣어 보니 안 돼요: ${dry.error.message}` }
   return { ok: true, ops, skipped }
 }
+
+/**
+ * PD-09 · DL-063(UX-07 E 승인) "선택한 변경의 필수 의존성": 고른 연결이 쓰는 노드가 원래에 없고 버전에서 새로 생긴 것이면 그 노드 더하기가 **필수**.
+ * 돌려주는 것: 빠진 필수 항목(고른 항목 → 함께 와야 할 항목). 자동으로 넣지 않고 사람이 "함께 고르기"를 누름(범위가 몰래 넓어지지 않게).
+ */
+export function mergeNeeds(ours: Project, items: readonly MergeItem[], take: ReadonlySet<string>): { item: MergeItem; needs: MergeItem }[] {
+  const out: { item: MergeItem; needs: MergeItem }[] = []
+  const addOf = new Map(items.flatMap((it) => (it.kind === 'node-add' ? [[it.nodeId, it] as const] : [])))
+  for (const it of items) {
+    if (!take.has(it.key) || it.kind !== 'edge-add') continue
+    for (const id of [it.edge.source.nodeId, it.edge.target.nodeId]) {
+      const need = addOf.get(id)
+      if (!ours.composition.nodes[id] && need && !take.has(need.key)) out.push({ item: it, needs: need })
+    }
+  }
+  return out
+}

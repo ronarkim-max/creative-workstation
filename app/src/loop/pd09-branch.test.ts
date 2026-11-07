@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { firstArtworkProject } from './artwork.ts'
 import { lawVariants } from './law-variants.ts'
 import { compareVersions } from './branch-compare.ts'
-import { mergeOps, mergePlan } from './merge.ts'
+import { mergeNeeds, mergeOps, mergePlan } from './merge.ts'
 import { createDocumentStore } from '../model/history.ts'
 import { executeTransaction } from '../model/commands.ts'
 import { serializeProject } from '../model/session.ts'
@@ -53,6 +53,19 @@ describe('PD-09 한 작품 → 세 가지 다른 생성법(매체마다) → 같
     expect(after.composition.nodeOrder.some((id) => /변조|최고점/.test(after.composition.nodes[id]!.label))).toBe(false)
     store.undo(); expect(serializeProject(store.getSnapshot().document)).toBe(serializeProject(original))
     store.redo(); expect(serializeProject(store.getSnapshot().document)).toBe(serializeProject(after))
+  })
+  it('DL-063 필수 의존성: 3D 후보의 새 연결만 고르고 새 식 노드를 빼면 "필수"로 알려 줌(몰래 넣지 않음) · 함께 고르면 합쳐짐', () => {
+    const v = law.find((x) => x.name.startsWith('3D:'))!
+    const items = mergePlan(original, original, v.document!)
+    const nodeAdd = items.find((i) => i.kind === 'node-add')!
+    const take = new Set(items.filter((i) => i.key !== nodeAdd.key).map((i) => i.key))
+    const needs = mergeNeeds(original, items, take)
+    expect(needs.length).toBeGreaterThan(0)
+    expect(needs.every((n) => n.needs.key === nodeAdd.key)).toBe(true)
+    expect(mergeOps({ document: original, revision: 0 }, v.document!, items, take, new Set()).ok).toBe(false)
+    take.add(nodeAdd.key)
+    expect(mergeNeeds(original, items, take)).toEqual([])
+    expect(mergeOps({ document: original, revision: 0 }, v.document!, items, take, new Set()).ok).toBe(true)
   })
   it('GAP-009: 실행이 막힌 버전(0-지연 고리)도 지우지 않고 "실행 안 됨 + 어느 연결이 왜"를 남기고, 다른 버전 비교는 계속', () => {
     // 식 노드 출력을 자기 입력으로 — 지연 없는 고리(구조 판정이 막음)

@@ -1,7 +1,9 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import type { DocumentStore } from '../model/history.ts'
 import type { Version } from '../loop/branch.ts'
-import { mergeOps, mergePlan, mergeTouches, type MergeItem } from '../loop/merge.ts'
+import { mergeNeeds, mergeOps, mergePlan, mergeTouches, type MergeItem } from '../loop/merge.ts'
+import { runOutputs } from '../loop/ai-observe.ts'
+import { executeTransaction } from '../model/commands.ts'
 import { transaction } from './editing.ts'
 
 const KIND: Record<MergeItem['kind'], string> = { param: '값', 'node-add': '노드 더함', 'node-remove': '노드 뺌', 'edge-add': '연결 더함', 'edge-remove': '연결 뺌', rename: '이름', link: '외부' }
@@ -22,6 +24,19 @@ export function MergePanel({ version, original, onClose, onDone }: { version: Ve
   const take = new Set(items.filter((it) => chosen[it.key] ?? !it.conflict).map((it) => it.key))
   const involved = [...new Set(items.flatMap(nodesOf))].filter((id) => ours.document.composition.nodes[id])
   const conflicts = items.filter((it) => it.conflict).length
+  const needs = mergeNeeds(ours.document, items, take)
+  // 선택 영향(DL-063): 고른 것을 원래에 넣어 본 작품과 지금 원래를 같은 시계로 3초 돌려 바뀌는 출력(직접 바꾼 것이 아니어도 연결 때문에 바뀌는 것)
+  const [impact, setImpact] = useState<string[] | null>(null)
+  const measure = () => {
+    const r = mergeOps(ours, theirs.document, items, take, new Set(protect))
+    if (!r.ok) { setImpact([r.message]); return }
+    const dry = executeTransaction(ours, { id: 'impact', label: 'impact', origin: 'user', ops: r.ops })
+    if (!dry.ok) { setImpact([dry.error.message]); return }
+    const a = runOutputs(ours.document, 3).outputs, b = runOutputs(dry.state.document, 3).outputs
+    const lines = b.map((o) => { const was = a.find((x) => x.id === o.id && x.what === o.what), diff = !was || was.values.some((v, i) => Math.abs(v - (o.values[i] ?? 0)) > 1e-6); return `${o.label} · ${o.what}: ${diff ? '바뀜' : '그대로'}` })
+    for (const o of a) if (!b.some((x) => x.id === o.id && x.what === o.what)) lines.push(`${o.label} · ${o.what}: 결과에서 빠짐`)
+    setImpact(lines)
+  }
   const apply = () => {
     if (original.getSnapshot().gesture) { setError('원래 작품에서 조절을 끝낸 뒤 합쳐 주세요.'); return }
     const r = mergeOps(ours, theirs.document, items, take, new Set(protect))
@@ -52,6 +67,12 @@ export function MergePanel({ version, original, onClose, onDone }: { version: Ve
     {involved.length > 0 && <details className="merge-protect"><summary>노드 보호 · 합치기에서 바꾸지 않을 노드</summary>
       {involved.map((id) => <label key={id}><input type="checkbox" checked={protect.includes(id)} onChange={(e) => setProtect((l) => e.target.checked ? [...l, id] : l.filter((x) => x !== id))} />{ours.document.composition.nodes[id]?.label ?? id}</label>)}
     </details>}
+    {needs.length > 0 && <div className="merge-needs" role="note" aria-label="함께 와야 하는 것">
+      {needs.map((n) => <p key={`${n.item.key}>${n.needs.key}`}>필수: {n.item.label} → {n.needs.label}(새로 생긴 노드) 없이는 넣을 수 없어요</p>)}
+      <button onClick={() => setChosen({ ...chosen, ...Object.fromEntries(needs.map((n) => [n.needs.key, true])) })}>필요한 것 함께 고르기</button>
+    </div>}
+    <div className="merge-impact"><button onClick={measure} disabled={!take.size}>합치면 바뀌는 결과 보기(같은 시계 3초)</button>
+      {impact && <ul aria-label="합치면 바뀌는 결과">{impact.map((l) => <li key={l}>{l}</li>)}</ul>}</div>
     {error && <p role="alert" className="muted">{error}</p>}
     <footer><button className="primary" disabled={!take.size} onClick={apply}>원래 작품으로 합치기 ({take.size}개)</button></footer>
   </section>

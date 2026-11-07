@@ -367,6 +367,13 @@ test('PD-09 작품 1 → 법칙이 다른 후보(소리·3D·관계) → 버전 
   await box.getByRole('button', { name: /이 버전에서 고른 것만 원래로: 값 · 3D: 문턱|이 버전에서 고른 것만 원래로: 법칙 · 3D: 문턱/ }).click()
   const panel = page.getByRole('dialog', { name: '원래 작품으로 합치기' })
   await expect(panel).toBeVisible()
+  // 필수 의존성: 새 식 노드를 빼면 "필수"로 알려 주고, 함께 고르기 한 번
+  await panel.getByRole("checkbox", { name: /노드 더함 · 3D: 문턱/ }).uncheck()
+  await expect(panel.getByRole('note', { name: '함께 와야 하는 것' })).toContainText('필수:')
+  await panel.getByRole('button', { name: '필요한 것 함께 고르기' }).click()
+  await expect(panel.getByRole('note', { name: '함께 와야 하는 것' })).toHaveCount(0)
+  await panel.getByRole('button', { name: '합치면 바뀌는 결과 보기(같은 시계 3초)' }).click()
+  await expect(panel.getByRole('list', { name: '합치면 바뀌는 결과' })).toContainText('3D 표면 출렁임: 바뀜')
   await panel.getByRole('button', { name: /원래 작품으로 합치기 \(\d+개\)/ }).click()
   await page.getByRole('navigation', { name: '버전 비교' }).getByRole('button', { name: '원래', exact: true }).click()
   await page.getByRole('button', { name: '구조', exact: true }).click()
