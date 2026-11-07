@@ -14,6 +14,7 @@ import { linksOf } from '../model/links.ts'
 import { isFmNode, MAX_VOICES } from './fm.ts'
 import { isOscNode } from './oscillators.ts'
 import { isStatefulExpr, traceControl } from './control-graph.ts'
+import { MAX_EXPR_VOICES, soundingExprVoiceIds } from './expr-voice.ts'
 import { replayOf, type Replay } from '../model/replay.ts'
 import { resultSimIds } from './particles.ts'
 import { fieldSource, resultFormIds } from './form3d.ts'
@@ -65,6 +66,15 @@ export function plan(project: Project): Plan {
     for (const n of tr.nodes) if (!tr.unsupported.has(n)) set(n, 'web-audio', '실제 소리 조절 입력의 위쪽(연결대로 계산)')
     for (const [n, why] of tr.unsupported) cannot.set(n, `실제 소리 조절 입력에 이어져 있지만 ${why}`)
   }
+  // PD-07: 식 소리(샘플마다 글로 쓴 계산) — AudioWorklet이 식을 샘플마다 계산, x 입력 위쪽은 연결대로
+  const exprVoiced = soundingExprVoiceIds(project)
+  for (const id of exprVoiced.slice(0, MAX_EXPR_VOICES)) {
+    set(id, 'web-audio', '결과의 소리 입력에 이어짐 → 식을 샘플마다 계산하는 실제 소리(AudioWorklet)')
+    const tr = traceControl(project, id, 'in')
+    for (const n of tr.nodes) if (n !== id && !tr.unsupported.has(n)) set(n, 'web-audio', '식 소리 x 입력의 위쪽(연결대로 계산)')
+    for (const [n, why] of tr.unsupported) cannot.set(n, `식 소리 x 입력에 이어져 있지만 ${why}`)
+  }
+  for (const id of exprVoiced.slice(MAX_EXPR_VOICES)) cannot.set(id, `식 소리 목소리 상한 ${MAX_EXPR_VOICES}개를 넘어 소리 안 냄(결과에 아직 반영 안 됨)`)
   // CW-305/306: 결과 그림 입력에 이어진 실제 입자 시뮬레이션과, 그 force 입력 위쪽(연결대로 계산)
   for (const id of resultSimIds(project)) {
     set(id, 'sim', '결과의 그림 입력에 이어짐 → 실제 입자 시뮬레이션(CPU, 상태 있음)')

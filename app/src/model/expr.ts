@@ -4,13 +4,17 @@
  * 크기 상한(글 2000자·노드 400개)이 있어 끝없이 돌 수 없다. 숫자가 아닌 결과(NaN·∞)는 0으로 내고 그렇다고 표시한다.
  * 상태(CW-800): prev(이 노드의 바로 앞 출력)·px(바로 앞 입력)를 쓰면 상태 노드 — 결과 바퀴가 이어서 계산(loop/expr-live.ts), effect stateful.
  *
+ * PD-07 이름 붙인 상태(Max gen~의 History 차용): `이름 = 식;`을 앞에 여러 줄 쓰고 마지막에 내보낼 식. 이름은 다음 바퀴(샘플)까지 남는 상태 —
+ * 그 줄보다 앞에서 읽으면 앞 바퀴 값(처음 0), 뒤에서 읽으면 이번에 정한 값. 반복·바깥 접근은 여전히 없음(줄 수·크기 상한). dt = 한 바퀴 시간(초).
+ * 예) `ph = (ph + 220 * dt) % 1; sin(2 * pi * ph)` — 위상을 스스로 쌓는 발진기.
  * 정직: 이것은 "임의 코드 노드"(JS·GLSL·WASM·DSP 컴파일)가 아니다. 그것은 새 보안 경계라 사용자 승인 대기(CODE-NODE-Q, OPEN_ISSUES).
  * 기법 차용: Pratt 연산자 우선순위 파싱(Pratt 1973) · Max [expr]·TouchDesigner 식처럼 "작은 식 언어"를 노드 안에 두는 방식.
  */
 
 export type Expr =
   | { k: 'num'; v: number }
-  | { k: 'var'; name: 'x' | 't' | 'pi' | 'prev' | 'px' }
+  | { k: 'var'; name: 'x' | 't' | 'pi' | 'prev' | 'px' | 'dt' }
+  | { k: 'name'; i: number }
   | { k: 'un'; op: '-' | '!'; a: Expr }
   | { k: 'bin'; op: '+' | '-' | '*' | '/' | '%' | '^' | '<' | '>' | '<=' | '>=' | '==' | '!=' | '&&' | '||'; a: Expr; b: Expr }
   | { k: 'if'; c: Expr; a: Expr; b: Expr }
@@ -26,14 +30,18 @@ export const FUNCS = {
 
 export const MAX_SOURCE = 2000
 export const MAX_NODES = 400
+/** 이름 붙인 상태 수 상한(ASSUMPTION — 소리 스레드에서 샘플마다 도는 비용) */
+export const MAX_NAMES = 8
+const RESERVED = new Set(['x', 't', 'pi', 'prev', 'px', 'dt'])
+export interface StateSet { i: number; e: Expr }
 
-export type ParseResult = { ok: true; ast: Expr; usesTime: boolean; usesInput: boolean; usesState: boolean } | { ok: false; error: string; at: number }
+export type ParseResult = { ok: true; ast: Expr; usesTime: boolean; usesInput: boolean; usesState: boolean; sets: StateSet[]; names: string[] } | { ok: false; error: string; at: number }
 
 export function parseExpr(src: string): ParseResult {
   if (typeof src !== 'string') return { ok: false, error: '식이 글이 아니에요', at: 0 }
   if (src.length > MAX_SOURCE) return { ok: false, error: `식이 ${MAX_SOURCE}자보다 길어요`, at: MAX_SOURCE }
   const toks: { t: string; at: number }[] = []
-  const re = /\s*(\d+\.?\d*(?:e[+-]?\d+)?|\.\d+(?:e[+-]?\d+)?|[A-Za-z_]\w*|<=|>=|==|!=|&&|\|\||[-+*/%^()<>!?:,])/gy
+  const re = /\s*(\d+\.?\d*(?:e[+-]?\d+)?|\.\d+(?:e[+-]?\d+)?|[A-Za-z_]\w*|<=|>=|==|!=|&&|\|\||[-+*/%^()<>!?:,=;])/gy
   let m: RegExpExecArray | null, pos = 0
   while (pos < src.length) {
     re.lastIndex = pos
@@ -41,6 +49,14 @@ export function parseExpr(src: string): ParseResult {
     toks.push({ t: m[1]!, at: pos }); pos = re.lastIndex
   }
   let i = 0, count = 0, usesTime = false, usesInput = false, usesState = false
+  // 이름 붙인 상태: 줄 머리의 `이름 =`를 먼저 모아 번호를 정한다(앞에서 읽어도 앞 바퀴 값)
+  const names: string[] = []
+  for (let k = 0; k + 1 < toks.length; k++) if ((k === 0 || toks[k - 1]!.t === ';') && /^[A-Za-z_]/.test(toks[k]!.t) && toks[k + 1]!.t === '=') {
+    const nm = toks[k]!.t
+    if (RESERVED.has(nm) || Object.hasOwn(FUNCS, nm)) return { ok: false, error: `"${nm}"는 정해진 이름이라 상태 이름으로 못 써요`, at: toks[k]!.at }
+    if (!names.includes(nm)) names.push(nm)
+    if (names.length > MAX_NAMES) return { ok: false, error: `상태 이름은 ${MAX_NAMES}개까지예요`, at: toks[k]!.at }
+  }
   const fail = (msg: string): never => { throw Object.assign(new Error(msg), { at: toks[i]?.at ?? src.length }) }
   const mk = <T extends Expr>(e: T): T => { if (++count > MAX_NODES) fail(`식이 너무 커요(${MAX_NODES}개 넘음)`); return e }
   const peek = () => toks[i]?.t
@@ -58,8 +74,9 @@ export function parseExpr(src: string): ParseResult {
       if (t === 't') { usesTime = true; return mk({ k: 'var', name: 't' }) }
       if (t === 'pi') return mk({ k: 'var', name: 'pi' })
       // CW-800 상태: prev = 이 노드의 바로 앞 출력, px = 바로 앞 입력(결과 바퀴마다 이어짐 — 처음엔 0)
-      if (t === 'prev' || t === 'px') { usesState = true; return mk({ k: 'var', name: t }) }
-      if (!Object.hasOwn(FUNCS, t)) return fail(`모르는 이름 "${t}" (쓸 수 있는 것: x, t, pi, prev, px, ${Object.keys(FUNCS).join(', ')})`)
+      if (t === 'prev' || t === 'px' || t === 'dt') { usesState = true; return mk({ k: 'var', name: t }) }
+      if (names.includes(t)) { usesState = true; return mk({ k: 'name', i: names.indexOf(t) }) }
+      if (!Object.hasOwn(FUNCS, t)) return fail(`모르는 이름 "${t}" (쓸 수 있는 것: x, t, pi, prev, px, dt, ${names.length ? `${names.join(', ')}, ` : ''}${Object.keys(FUNCS).join(', ')})`)
       const fn = t as keyof typeof FUNCS, args: Expr[] = []
       eat('(')
       if (peek() !== ')') { args.push(expr(0)); while (peek() === ',') { i++; args.push(expr(0)) } }
@@ -83,19 +100,24 @@ export function parseExpr(src: string): ParseResult {
   }
   try {
     if (!toks.length) return { ok: false, error: '식이 비어 있어요', at: 0 }
+    const sets: StateSet[] = []
+    while (/^[A-Za-z_]/.test(peek() ?? '') && toks[i + 1]?.t === '=') { const nm = toks[i]!.t; i += 2; sets.push({ i: names.indexOf(nm), e: expr(0) }); eat(';'); if (i >= toks.length) fail('마지막에 내보낼 식이 있어야 해요') }
     const ast = expr(0)
+    if (peek() === '=') fail('"="는 줄 머리의 상태 이름 뒤에만 써요(같은지 볼 때는 ==)')
     if (i < toks.length) fail(`남은 글이 있어요: "${toks[i]!.t}"`)
-    return { ok: true, ast, usesTime, usesInput, usesState }
+    if (names.length) usesState = true
+    return { ok: true, ast, usesTime, usesInput, usesState, sets, names }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e), at: (e as { at?: number }).at ?? 0 }
   }
 }
 
-export function evalExpr(e: Expr, x: number, t: number, prev = 0, px = 0): number {
-  const ev = (a: Expr) => evalExpr(a, x, t, prev, px)
+export function evalExpr(e: Expr, x: number, t: number, prev = 0, px = 0, dt = 0, vars?: ArrayLike<number>): number {
+  const ev = (a: Expr) => evalExpr(a, x, t, prev, px, dt, vars)
   switch (e.k) {
     case 'num': return e.v
-    case 'var': return e.name === 'x' ? x : e.name === 't' ? t : e.name === 'prev' ? prev : e.name === 'px' ? px : Math.PI
+    case 'name': return vars?.[e.i] ?? 0
+    case 'var': return e.name === 'x' ? x : e.name === 't' ? t : e.name === 'prev' ? prev : e.name === 'px' ? px : e.name === 'dt' ? dt : Math.PI
     case 'un': { const a = ev(e.a); return e.op === '-' ? -a : a ? 0 : 1 }
     case 'if': return ev(e.c) ? ev(e.a) : ev(e.b)
     case 'call': { const [, f] = FUNCS[e.fn]; return (f as (...a: number[]) => number)(...e.args.map(ev)) }
@@ -119,10 +141,24 @@ export function exprParsed(src: string): ParseResult {
   if (!p) { p = parseExpr(src); if (cache.size > 200) cache.clear(); cache.set(src, p) }
   return p
 }
-export function runExpr(src: string, x: number, t: number, prev = 0, px = 0): { value: number; finite: boolean } {
+/** 한 바퀴: 상태 줄을 차례로 정하고(깨진 값은 0, 상한으로 자름 — 그렇다고 finite=false) 내보낼 값을 계산. vars는 이 노드의 상태(바뀜) */
+export function stepProgram(p: Extract<ParseResult, { ok: true }>, x: number, t: number, prev: number, px: number, dt: number, vars: { [i: number]: number; length: number }): { value: number; finite: boolean } {
+  let finite = true
+  for (const s of p.sets) {
+    let v = evalExpr(s.e, x, t, prev, px, dt, vars)
+    if (!Number.isFinite(v)) { v = 0; finite = false } else if (Math.abs(v) > STATE_LIMIT) { v = Math.sign(v) * STATE_LIMIT; finite = false }
+    vars[s.i] = v
+  }
+  const v = evalExpr(p.ast, x, t, prev, px, dt, vars)
+  if (!Number.isFinite(v)) return { value: 0, finite: false }
+  if (Math.abs(v) > STATE_LIMIT) return { value: Math.sign(v) * STATE_LIMIT, finite: false }
+  return { value: v, finite }
+}
+export function runExpr(src: string, x: number, t: number, prev = 0, px = 0, dt = 0, vars?: { [i: number]: number; length: number }): { value: number; finite: boolean } {
   const p = exprParsed(src)
   if (!p.ok) return { value: 0, finite: false }
-  const v = evalExpr(p.ast, x, t, prev, px)
+  if (p.sets.length || vars) return stepProgram(p, x, t, prev, px, dt, vars ?? new Float64Array(p.names.length))
+  const v = evalExpr(p.ast, x, t, prev, px, dt)
   if (!Number.isFinite(v)) return { value: 0, finite: false }
   if (Math.abs(v) > STATE_LIMIT) return { value: Math.sign(v) * STATE_LIMIT, finite: false }
   return { value: v, finite: true }

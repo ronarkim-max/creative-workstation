@@ -2322,7 +2322,7 @@ test('실제 소리(C7): 처음엔 꺼져 있고, "소리 켜기"를 누르면 W
   await page.getByRole('button', { name: 'edge-audio-result 연결 해제' }).click()
   await page.getByRole('button', { name: '결과', exact: true }).click()
   await expect(meter).toHaveAttribute('data-audio-state', 'silent')
-  await expect(meter).toContainText('결과(Result)의 소리 입력에 이어진 FM 소리 노드가 없어요')
+  await expect(meter).toContainText('결과(Result)의 소리 입력에 이어진 소리 노드(FM·식 소리)가 없어요')
   await expect.poll(async () => Number(await meter.getAttribute('data-audio-level')), { timeout: 5000 }).toBeLessThan(0.001)
   // 실행 취소 → 다시 소리
   await page.keyboard.press('Control+z')

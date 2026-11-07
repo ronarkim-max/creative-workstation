@@ -14,7 +14,7 @@ import type { NodeId, Project } from '../model/types.ts'
 import { ParticleSim, isSimNode, resultSimIds, simSettings } from './particles.ts'
 import { isFormNode as isForm } from './form3d.ts'
 import { EFFECT_TIMES, controlAt, isExternalInput, isStatefulExpr, traceControl } from './control-graph.ts'
-import { runExpr } from '../model/expr.ts'
+import { exprParsed, runExpr } from '../model/expr.ts'
 import { Oscillators, isOscNode, oscIds, oscSettings } from './oscillators.ts'
 import { SurfaceForm, fieldSource, formKey, formSettings, resultFormIds, vertexRing, type FormSceneView, type FormSelection } from './form3d.ts'
 
@@ -64,7 +64,8 @@ export class SimLive {
   }
 
   /** CW-800 상태 식 노드의 이어지는 값(prev·px). 노드가 없어지면 지움 */
-  readonly exprs = new Map<NodeId, { prev: number; px: number; finite: boolean }>()
+  /** 상태 식: 앞 출력·앞 입력 + PD-07 이름 붙인 상태(vars — 식 글이 바뀌면 새로) */
+  readonly exprs = new Map<NodeId, { prev: number; px: number; finite: boolean; vars?: Float64Array; src?: string }>()
   readonly oscs = new Map<NodeId, { osc: Oscillators; key: string }>()
   /**
    * PD-04/05: 붙인 조각에 담아 온 그 순간 상태 — 그 노드의 장부가 만들어진 다음 바퀴 끝에 한 번 넣는다(열쇠·크기가 같을 때만, 다르면 버리고 알림 목록에).
@@ -116,10 +117,11 @@ export class SimLive {
     for (const id of nodeOrder) {
       const n = nodes[id]
       if (!isStatefulExpr(n)) continue
-      const s = this.exprs.get(id) ?? { prev: 0, px: 0, finite: true }
+      const src = n!.code!.source, pr = exprParsed(src), s = this.exprs.get(id) ?? { prev: 0, px: 0, finite: true }
+      const vars = s.src === src && s.vars ? s.vars : new Float64Array(pr.ok ? pr.names.length : 0)
       const x = off?.has(id) ? 0 : controlAt(p, id, 'in', t, o, live)
-      const r = runExpr(n!.code!.source, x, t, s.prev, s.px)
-      this.exprs.set(id, { prev: r.value, px: x, finite: r.finite })
+      const r = runExpr(src, x, t, s.prev, s.px, dt, vars)
+      this.exprs.set(id, { prev: r.value, px: x, finite: r.finite, vars, src })
       live.set(id, off?.has(id) ? 0 : r.value)
     }
     for (const id of [...this.exprs.keys()]) if (!isStatefulExpr(nodes[id])) this.exprs.delete(id)

@@ -17,6 +17,10 @@ import { influence, plan } from './plan.ts'
 import { resultFormIds } from './form3d.ts'
 import { resultSimIds } from './particles.ts'
 import { isExternalInput } from './control-graph.ts'
+import { exprVoices, pcmStats, renderExprVoice, repetition, type Rendered } from './expr-voice.ts'
+
+/** PD-07 식 소리 관찰: 앞 몇 초만 샘플마다 그린다(소리 쪽과 같은 뜻, x는 결과 바퀴 간격 계단 — 근사) */
+export const PCM_SECONDS = 6, PCM_RATE = 16000
 import { executeTransaction, type CommandState } from '../model/commands.ts'
 import type { Observe } from './ai-plan.ts'
 
@@ -25,15 +29,17 @@ export interface Observation { facts: string[]; problems: string[]; outputs: Out
 
 /** 작품을 seconds초 돌려 실제 출력 시계열(0.25초마다)과 식이 깨진 횟수를 얻는다 */
 /** prime: 돌리기 전에 장부를 준비(PD-04 조각 작업대 — 담은 상태에서 시작) */
-export function runOutputs(p: Project, seconds = 6, dt = 1 / 30, prime?: (book: SimLive) => void): { outputs: OutputSeries[]; broken: Map<NodeId, number> } {
+export function runOutputs(p: Project, seconds = 6, dt = 1 / 30, prime?: (book: SimLive) => void): { outputs: OutputSeries[]; broken: Map<NodeId, number>; pcm: Map<NodeId, Rendered>; xs: Map<NodeId, number[]> } {
   const book = new SimLive(); prime?.(book)
   const outs = new Map<string, OutputSeries>(), broken = new Map<NodeId, number>()
   const every = Math.max(1, Math.round(0.25 / dt))
   const push = (id: string, label: string, what: string, v: number) => { let s = outs.get(`${id}|${what}`); if (!s) { s = { id, label, what, values: [] }; outs.set(`${id}|${what}`, s) } s.values.push(Number.isFinite(v) ? v : 0) }
   let t = 0
+  const xs = new Map<NodeId, number[]>()
   for (let k = 1; k <= Math.round(seconds / dt); k++) {
     t += dt
     const live = book.step(p, t, dt)
+    for (const [id, s] of exprVoices(p, t, undefined, live).voices) { let a = xs.get(id); if (!a) xs.set(id, a = []); a.push(s.x) }
     for (const [id, e] of book.exprs) if (!e.finite) broken.set(id, (broken.get(id) ?? 0) + 1)
     if (k % every) continue
     const { voices } = fmVoices(p, t, (id) => plugFactor(p, id, t), undefined, live)
@@ -41,7 +47,15 @@ export function runOutputs(p: Project, seconds = 6, dt = 1 / 30, prime?: (book: 
     for (const id of resultFormIds(p)) push(id, p.composition.nodes[id]!.label, '3D 표면 출렁임', live.get(id) ?? 0)
     for (const id of resultSimIds(p)) push(id, p.composition.nodes[id]!.label, '입자 정렬도', live.get(id) ?? 0)
   }
-  return { outputs: [...outs.values()], broken }
+  // 식 소리: 앞 PCM_SECONDS초를 샘플마다 그려 0.25초 칸마다 세기(RMS)
+  const pcm = new Map<NodeId, Rendered>()
+  for (const [id, s] of exprVoices(p, 0).voices) {
+    const a = xs.get(id) ?? [], r = renderExprVoice(s.source, Math.min(PCM_SECONDS, seconds), PCM_RATE, (tt) => a[Math.min(a.length - 1, Math.floor(tt / dt))] ?? 0, s.level)
+    pcm.set(id, r)
+    const win = PCM_RATE / 4
+    for (let i = 0; i + win <= r.pcm.length; i += win) { let q = 0; for (let j = i; j < i + win; j++) q += r.pcm[j]! ** 2; push(id, p.composition.nodes[id]?.label ?? id, '식 소리 세기(RMS)', Math.sqrt(q / win)) }
+  }
+  return { outputs: [...outs.values()], broken, pcm, xs }
 }
 
 const range = (v: readonly number[]) => v.length ? `${Math.min(...v).toFixed(3)}~${Math.max(...v).toFixed(3)}` : '없음'
@@ -60,6 +74,20 @@ export function observeChange(before: Project, after: Project, seconds = 6): Obs
   }
   if (after.composition.nodeOrder.some((id) => isExternalInput(after.composition.nodes[id]))) facts.push('바깥 입력(센서)은 이 관찰에서 0으로 돌림(지어내지 않음)')
   const a = runOutputs(before, seconds), b = runOutputs(after, seconds)
+  for (const [id, r] of b.pcm) {
+    const st = pcmStats(r), label = after.composition.nodes[id]?.label ?? id, old = a.pcm.get(id)
+    facts.push(`${label} 실제 파형(앞 ${PCM_SECONDS}초, ${PCM_RATE}Hz로 샘플마다 계산): 세기 ${st.rms.toFixed(3)} · 최대 ${st.peak.toFixed(3)} · 치우침(DC) ${st.dc.toFixed(3)} · 0 지나기 ${st.zeroCrossHz.toFixed(0)}번/초 · −1..1 넘어 잘림 ${(st.clippedShare * 100).toFixed(1)}%${old ? (old.pcm.every((v, i) => v === r.pcm[i]) ? ' (파형 안 바뀜)' : ' (파형 바뀜)') : ''}`)
+    // 0.5초 칸마다: 그때 x(평균) → 반복 주기·반복성 — 입력에 따라 소리의 계산 모양이 바뀌는지 사실로
+    const xs = b.xs.get(id) ?? [], dtObs = 1 / 30, half = r.sampleRate / 2, rows: string[] = []
+    for (let k = 0; (k + 1) * half <= r.pcm.length; k++) {
+      const xw = xs.slice(Math.floor((k * 0.5) / dtObs), Math.floor(((k + 1) * 0.5) / dtObs)), xm = xw.length ? xw.reduce((s, v) => s + v, 0) / xw.length : 0
+      const rep = repetition(r.pcm, r.sampleRate, k * half, half)
+      rows.push(`${(k * 0.5).toFixed(1)}초 x≈${xm.toFixed(2)} → 되풀이 ${rep.periodHz.toFixed(0)}Hz 주기·반복성 ${rep.periodicity.toFixed(2)}`)
+    }
+    if (rows.length) facts.push(`${label} 0.5초마다(반복성 1 = 같은 모양 되풀이, 0 = 되풀이 없음): ${rows.join(' | ')}`)
+    if (st.badShare > 0) problems.push(`식 소리 ${label}(${id})가 샘플 ${(st.badShare * 100).toFixed(1)}%에서 숫자를 깨뜨림(NaN·∞ → 0) — 식을 고쳐 주세요`)
+    else if (st.peak < 1e-4) problems.push(`식 소리 ${label}(${id})가 소리를 안 내요(파형이 늘 0) — x가 안 이어졌거나 식이 0만 내요`)
+  }
   for (const [id, count] of b.broken) problems.push(`식 ${after.composition.nodes[id]?.label ?? id}(${id})가 ${count}번 숫자를 깨뜨림(NaN·∞·상한 넘음 → 잘림) — 식을 고쳐 주세요`)
   let changed = 0
   for (const o of b.outputs) {

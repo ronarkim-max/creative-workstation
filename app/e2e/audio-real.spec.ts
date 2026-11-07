@@ -9,7 +9,10 @@ import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { expect, test } from './fixtures.ts'
 
-const ENGINE = stripTypeScriptTypes(readFileSync(new URL('../src/app/audio-engine.ts', import.meta.url), 'utf8'), { mode: 'strip' })
+import { EXPR_VOICE_WORKLET, programOf } from '../src/loop/expr-voice.ts'
+
+// 엔진 파일의 import 줄은 빈 페이지에서 못 읽으므로 빼고, 식 소리 처리기 원문(PD-07)은 같은 값을 그대로 넣는다
+const ENGINE = `const EXPR_VOICE_WORKLET = ${JSON.stringify(EXPR_VOICE_WORKLET)}\n` + stripTypeScriptTypes(readFileSync(new URL('../src/app/audio-engine.ts', import.meta.url), 'utf8'), { mode: 'strip' }).replace(/^import .*$/gm, '')
 
 type Voice = { active: boolean; carrier: number; ratio: number; modFreq: number; index: number; depth: number }
 interface Render { peak: number; rms: number; bad: number; amp: Record<string, number> }
@@ -90,4 +93,39 @@ test('Q-16 실제 Web Audio: 변조 지수 0이면 순수한 음, 이것만 듣�
   expect(broken.amp['700']!).toBeGreaterThan(0.01)
   const off = await render(page, [['a', voice(1000, 200, 1, { active: false })]], [1000])
   expect(off.rms).toBeLessThan(1e-4) // 소리를 낼 수 없는 목소리는 조용
+})
+
+/** PD-07: 식 소리를 진짜 AudioWorklet으로 1초 그리고 0.5~1초를 잰다(0 지나기 횟수/초 · 세기 · 깨짐). */
+async function renderExpr(page: import('@playwright/test').Page, source: string, x: number) {
+  const prog = programOf(source)
+  return page.evaluate(async ({ source, prog, x }) => {
+    type Offline = { startRendering(): Promise<{ getChannelData(c: number): Float32Array }> }
+    const g = globalThis as unknown as { FmVoice: new (make: () => Offline) => { start(): Promise<void>; update(v: Map<string, unknown>, c: undefined, e: Map<string, unknown>): void; exprEngine: string }; OfflineAudioContext: new (ch: number, len: number, sr: number) => Offline }
+    const sr = 48000, ctx = new g.OfflineAudioContext(1, sr, sr), v = new g.FmVoice(() => ctx)
+    await v.start()
+    v.update(new Map(), undefined, new Map([['e', { source, prog, error: null, x, level: 0.5 }]]))
+    const data = (await ctx.startRendering()).getChannelData(0)
+    let bad = 0, sq = 0, zc = 0, peak = 0
+    for (let i = sr / 2; i < sr; i++) { const s = data[i]!; if (!Number.isFinite(s)) { bad++; continue } sq += s * s; peak = Math.max(peak, Math.abs(s)); if ((data[i - 1]! < 0) !== (s < 0)) zc++ }
+    return { engine: v.exprEngine, bad, rms: Math.sqrt(sq / (sr / 2)), peak, zcHz: zc / 2 / 0.5 }
+  }, { source, prog, x })
+}
+
+test('PD-07 실제 Web Audio: 글로 쓴 식이 소리 스레드(AudioWorklet)에서 샘플마다 계산돼 실제 파형이 되고, 식 한 줄을 고치면 실제 파형이 바뀐다', { tag: '@realtime' }, async ({ page }) => {
+  // AudioWorklet은 안전한 출처(https·localhost)에서만 있다 — 빈 페이지(about:blank) 대신 앱 주소의 빈 문서에서
+  await page.goto('/'); await page.setContent('<!doctype html><title>audio check</title>')
+  await page.addScriptTag({ type: 'module', content: `${ENGINE}\nwindow.FmVoice = FmVoice` })
+  await page.waitForFunction(() => 'FmVoice' in globalThis)
+  const a = await renderExpr(page, 'sin(2 * pi * 220 * t + prev * x * 1.5)', 0)
+  expect(a.engine).toBe('ready')
+  expect(a.bad).toBe(0)
+  expect(a.rms).toBeGreaterThan(0.01)
+  expect(Math.abs(a.zcHz - 220)).toBeLessThan(3) // 되먹임 0 = 220Hz 사인
+  const edited = await renderExpr(page, 'sin(2 * pi * 330 * t + prev * x * 1.5)', 0) // 사람이 숫자 하나 고침
+  expect(Math.abs(edited.zcHz - 330)).toBeLessThan(3)
+  const rough = await renderExpr(page, 'sin(2 * pi * 220 * t + prev * x * 1.5)', 1) // 같은 식, 되먹임 세기만 큼
+  expect(Math.abs(rough.zcHz - a.zcHz)).toBeGreaterThan(5)
+  const chaos = await renderExpr(page, 'prev * (3.5 + x * 0.49) * (1 - prev) + (t < 0.0001 ? 0.3 : 0) - 0.5', 1) // 새 계산 원리: 샘플마다 logistic 지도
+  expect(chaos.bad).toBe(0)
+  expect(chaos.rms).toBeGreaterThan(0.01)
 })

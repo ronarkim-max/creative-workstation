@@ -40,7 +40,7 @@ describe('AI가 쓰는 새 계산 법칙(code 단계)', () => {
   it('AI에게 보여 주는 그래프에 지금 식과 식 언어(실제 함수 목록)가 들어 있다', () => {
     const g = describeGraph(firstArtworkProject())
     expect(g.exprLanguage.functions).toMatchObject({ sin: 1, clamp: 3, mix: 3 })
-    expect(Object.keys(g.exprLanguage.variables)).toEqual(['x', 't', 'pi', 'prev', 'px'])
+    expect(Object.keys(g.exprLanguage.variables)).toEqual(['x', 't', 'pi', 'prev', 'px', 'dt'])
     expect(g.nodes.find((x) => x.id === 'node-form3d')).toBeDefined()
   })
 })

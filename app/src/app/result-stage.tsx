@@ -6,6 +6,7 @@ import { windAt, windShape } from '../loop/signal.ts'
 import type { TraceRecorder } from '../loop/trace.ts'
 import { isShape, listPlugs, plugFactor } from '../loop/fragment.ts'
 import { fmVoices } from '../loop/fm.ts'
+import { exprVoices } from '../loop/expr-voice.ts'
 import { directResultSimIds, resultSimIds } from '../loop/particles.ts'
 import { formLayout, formsInRect, pickInForms, resultFormIds, shellParticleScreen, surfaceScreen } from '../loop/form3d.ts'
 import { FormRenderer, drawForms2D, type FormBackend } from './form-render.ts'
@@ -228,7 +229,12 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
         const simText = simIds.map((id) => `${id}:${liveVals.get(id)!.toFixed(3)}`).join(',')
         if (el.dataset.sim !== simText) el.dataset.sim = simText
         const { voices, over } = fmVoices(proj, clock.current, (id) => plugFactor(proj, id, clock.current), probeOff.size ? probeOff : undefined, liveVals)
-        v?.update(voices, clock.current)
+        const ev = exprVoices(proj, clock.current, probeOff.size ? probeOff : undefined, liveVals)
+        v?.update(voices, clock.current, ev.voices)
+        // PD-07 식 소리: 몇 개가 소리를 내는지 · 처리기 상태 · 소리 스레드가 알려 준 깨진/잘린 샘플(마지막 0.25초)
+        const voiceText = [...ev.voices].map(([id, s]) => { const r = v?.exprReports.get(id); return `${id}:${s.x.toFixed(3)}${s.prog ? '' : '?'}${r ? `:${r.bad}/${r.clipped}/${r.n}` : ''}` }).join(',')
+        if (el.dataset.exprVoices !== voiceText) el.dataset.exprVoices = voiceText
+        if (v && el.dataset.exprEngine !== v.exprEngine) el.dataset.exprEngine = v.exprEngine
         const sounding = v?.state === 'on'
         const pluggedIds = new Set(listPlugs(proj).map((x) => x.targetId)), pluggedFm = [...voices.keys()].find((id) => pluggedIds.has(id)) ?? (pluggedIds.has('node-audio-fm') ? 'node-audio-fm' : undefined)
         if (meter) {
@@ -238,16 +244,20 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
             const fmPlug = pluggedFm ? plugFactor(proj, pluggedFm, clock.current) : 1
             const index = proj.composition.nodes[pluggedFm ?? 'node-audio-fm']?.params.find((x) => x.id === 'index')?.base ?? 0
             meter.dataset.factor = fmPlug.toFixed(3)
-            meter.dataset.audioState = sounding ? (voices.size ? 'sounding' : 'silent') : 'off'
-            meter.dataset.audioVoices = String(voices.size)
+            meter.dataset.audioState = sounding ? (voices.size || ev.voices.size ? 'sounding' : 'silent') : 'off'
+            meter.dataset.audioVoices = String(voices.size + ev.voices.size)
             meter.dataset.audioVoice = head?.[0] ?? ''
             meter.dataset.audioIndex = head ? head[1].index.toFixed(3) : ''
             meter.dataset.audioLevel = rms.toFixed(4)
-            meter.dataset.audioHeard = v ? [...voices.keys()].filter((id) => v.audible(id)).join(',') : ''
+            meter.dataset.audioZc = v ? v.zeroCrossHz().toFixed(0) : ''
+            meter.dataset.audioHeard = v ? [...voices.keys(), ...ev.voices.keys()].filter((id) => v.audible(id)).join(',') : ''
             const probed = [...probeOff].filter((id) => proj.composition.nodes[id])
             meter.dataset.probeOff = probed.join(',')
+            // 들리는 것을 말한다: FM이 하나도 안 들리고(이것만 듣기·끄기) 식 소리가 들리면 식 소리를
+            const fmHeard = !v || [...voices.keys()].some((id) => v.audible(id)), exprHeard = [...ev.voices.keys()].filter((id) => !v || v.audible(id))
+            const exprLine = `실제 소리 · ${exprHeard.length === 1 ? proj.composition.nodes[exprHeard[0]!]?.label ?? exprHeard[0] : `식 소리 ${exprHeard.length || ev.voices.size}개`}(샘플마다 계산)${v && v.exprEngine !== 'ready' ? ` — ${v.exprEngine}` : ''} · 세기 ${(rms * 100).toFixed(1)}`
             meter.textContent = sounding
-              ? (head ? `실제 소리 · ${node?.label ?? head[0]} · Carrier ${head[1].carrier.toFixed(0)}Hz · 변조 지수 ${head[1].index.toFixed(2)}${voices.size > 1 ? ` 외 ${voices.size - 1}개` : ''}${over ? ` (${over}개는 목소리 상한 넘어 안 냄)` : ''} · 세기 ${(rms * 100).toFixed(1)}` : '소리 켜짐 · 조용함: 결과(Result)의 소리 입력에 이어진 FM 소리 노드가 없어요')
+              ? (head && (fmHeard || !exprHeard.length) ? `실제 소리 · ${node?.label ?? head[0]} · Carrier ${head[1].carrier.toFixed(0)}Hz · 변조 지수 ${head[1].index.toFixed(2)}${voices.size + ev.voices.size > 1 ? ` 외 ${voices.size + ev.voices.size - 1}개` : ''}${over ? ` (${over}개는 목소리 상한 넘어 안 냄)` : ''} · 세기 ${(rms * 100).toFixed(1)}` : ev.voices.size ? exprLine : '소리 켜짐 · 조용함: 결과(Result)의 소리 입력에 이어진 소리 노드(FM·식 소리)가 없어요')
               : `소리 FM 세기 ${(index * fmPlug).toFixed(2)} (기본 ${index.toFixed(2)} × 꽂은 움직임 ${fmPlug.toFixed(2)}) · 소리 켜기로 들어 보기`
             if (probed.length) meter.textContent += ` · 잠깐 꺼 본 것 ${probed.length}개(${probed.map((id) => proj.composition.nodes[id]!.label).join(', ')}) — 작품은 그대로`
             meter.style.setProperty('--level', String(sounding ? Math.min(1, rms * 4) : Math.min(1, (index * fmPlug) / 10)))

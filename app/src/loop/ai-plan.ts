@@ -105,10 +105,12 @@ export function planFromAI(raw: string, base: CommandState, makeId: () => string
 
 /** 식 언어 설명(AI·사람 공통 — model/expr.ts의 실제 목록에서 만듦, 손으로 쓴 목록 아님) */
 export const EXPR_LANGUAGE = {
-  variables: { x: '들어온 값(in 포트, 여러 연결이면 더함)', t: '결과 시계(초)', pi: 'π', prev: '이 노드의 바로 앞 출력(상태 — 처음 0)', px: '바로 앞 입력(상태 — 처음 0)' },
+  variables: { x: '들어온 값(in 포트, 여러 연결이면 더함)', t: '결과 시계(초)', pi: 'π', prev: '이 노드의 바로 앞 출력(상태 — 처음 0)', px: '바로 앞 입력(상태 — 처음 0)', dt: '한 바퀴 시간(초) — 식 소리(expr-voice)에서는 1/샘플률' },
+  statements: '앞에 `이름 = 식;` 줄을 여러 개(최대 8개 이름) 쓰고 마지막에 내보낼 식 — 이름은 다음 바퀴까지 남는 상태(그 줄 앞에서 읽으면 앞 바퀴 값, 처음 0). 예: `ph = (ph + 220 * dt) % 1; sin(2 * pi * ph)`',
+  voices: '"expr-voice" 노드는 이 식을 소리 샘플마다(1초에 수만 번) 계산해 실제 소리 파형으로 낸다(−1..1로 잘림, Level 곱함, x = in 포트). 결과(Result)의 audio 입력에 이어야 들린다',
   functions: Object.fromEntries(Object.entries(FUNCS).map(([k, v]) => [k, v[0]])),
   operators: '+ - * / % ^ < > <= >= == != && || ! ?:',
-  notes: '자바스크립트 아님 · 반복/할당 없음 · 2000자 · NaN/∞는 0으로 내고 표시 · prev/px를 쓰면 결과 바퀴마다 이어 계산(상태 있는 새 법칙)',
+  notes: '자바스크립트 아님 · 반복 없음 · 할당은 줄 머리 상태 이름만 · 2000자 · NaN/∞는 0으로 내고 표시 · prev/px를 쓰면 결과 바퀴마다 이어 계산(상태 있는 새 법칙)',
 }
 /** AI에게 보여 줄 그래프(지금 노드·포트·값·식·연결 + 더할 수 있는 종류 + 식 언어). 외부 프로그램 연결 노드는 뺌(그쪽은 잇기 제안이 따로). 앱 화면·CLI 공통 */
 export function describeGraph(p: Project) {
