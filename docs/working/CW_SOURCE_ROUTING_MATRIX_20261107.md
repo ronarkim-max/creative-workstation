@@ -93,3 +93,28 @@
 | CW-207 | AI(실행 코드 권한); EXTERNAL(보안/비밀); AUD(PR #50); Issue #2 비용/권한; INTR(7/18) | sandbox·임의 코드/장치/파일 쓰기·이용료/최소권한·원본 안전 |
 | CW-208 | CORE(실행 지원 등급); AUD(PR #50); CAP(provenance); GATE; RUN | 가짜 응답/Mock/코드 존재/실앱 성공/추정·미지원 화면·AI에 정직 노출 |
 | CW-209 | AUD(PR #50 전체); OPS(DEV_CHECKS/TEST INVENTORY); ISSUE(#7); RUN | 사용자 실제 작품을 손상시키지 않는 회귀/보안/품질 규칙 |
+
+
+### CW-300~408 (P3·P4): 실제 다매체 엔진·신호·실시간 원문
+
+| CW | 반드시 읽을 원문 자료·기술 계약 | 해당 CW의 실제 작품 기여 |
+|---|---|---|
+| CW-300 | CORE(archive13~15/UCR_DESIGN_01); DL(065); PHIL; RUN(P3_UCR_SLICE_CW300) | typed composition graph·state/effect/feedback/time/resource/source 확장 |
+| CW-301 | CORE(작품→실행계획); RUN(plan.ts/PR #63); AUD(Q-06/25) | Structure·CLI/AI 변경이 실제 DSP/GPU/외부 실행으로 이어짐 |
+| CW-302 | CORE(archive14·15 domain executors); MEDIA(14/21); AI(code nodes); RUN | audio/video/3D/event/sensor 실제 실행 도메인 공통 node/port/clock 계약 |
+| CW-303 | MEDIA(archive16·17 Smart Connection); INTR(1/13/14); RUN | 자연 데이터/센서/이벤트 실제 제어신호·상태·원본 기록 |
+| CW-304 | MEDIA(archive14/15/17/21 DSP); CORE; AI(새 DSP); RUN(audio-engine/fm) | FM 이후 실제 PCM/DSP graph·새 코드 알고리즘 연동/안전 |
+| CW-305 | MEDIA(archive14/15/21 GPU·geometry); INTR(14); VIS(Ref03~05/18/19); RUN(sim-live/result-stage) | 실제 생성 graph가 3D/visual/particle GPU 또는 정확히 표시된 fallback 픽셀에 반영 |
+| CW-306 | PHIL(archive22/23); CORE; INTR(14/16); DOM(003); RUN | 하나의 wind→particle→FM 상호작용 결과, 결과/구조/소리·영상 동시 변화 |
+| CW-307 | MEDIA(archive16/17 타입·단위·모듈레이션); DL(066/067); DOM(003); INTR(19); RUN | port/domain/rate/time/feedback 변환을 눈에 보이는 Mapping으로 실제 연결 |
+| CW-308 | CORE(UCR 출처·실행 계획); INTR(14); CAP(provenance); RUN | 노드/코드/관계 수정→동일 작품 Result 출력 변화·Undo·저장/재현 |
+| CW-309 | MEDIA(archive18/20/21 RT+GPU 수명); DL(071); RUN | sample callback·GPU buffer·state 재사용/실패 롤백과 음악적 정확성 |
+| CW-400 | MEDIA(archive19 TIME-01); DL(069); INTR(17); RUN(P4_TIME_LATENCY_CW400) | 입력 시각/ready/commit/실제 물리 출력/beat/cue/scene 전환의 정확한 계약 |
+| CW-401 | MEDIA(archive18 RT-01); DL(068); INTR(16/18); RUN | 센서·MIDI·노브 Fast Path와 code graph revision 편집 분리 |
+| CW-402 | MEDIA(archive18/19 Shadow·schedule); DL(068/069); AI; INTR(17); RUN | prepare→arm→commit이 실제 소리/영상 domain에 연결되고 안전 rollback |
+| CW-403 | MEDIA(archive20 LAT-01); DL(070); EXTERNAL; INTR(9/14); RUN | 경로별 p50/p95/latency/skew/drift loopback/photodiode 보정·한계 표기 |
+| CW-404 | MEDIA(archive14·20 실제 DSP/driver); INTR(14/15/18); RUN | Windows 실제 오디오 장치·ASIO/driver/버퍼/xrun 측정, 단순 브라우저 실험 구별 |
+| CW-405 | MEDIA(archive21 성능·GPU); DL(071); CORE; INTR(15); RUN | GPU/시각 실제 자원·성능·품질 우선 미리보기와 공연 최종 품질 분리 |
+| CW-406 | MEDIA(archive16·20 sensor/control); INTR(1/9/13/18); EXTERNAL; RUN | 실제 자연 데이터·센서/MIDI/Arduino/카메라 입력 연결·원본 보존 |
+| CW-407 | CAP(archive24~26 TRAJ-01/02); MEDIA(archive19); INTR(4/16); RUN | raw sensor·seed·timestamp·state·실행 trace/예산·gap·등급 기록 |
+| CW-408 | MEDIA(archive21 PERF-01); DL(071); INTR(14/15); RUN | typed 실행계획 memory/CPU-GPU cost 최적화, 예술적 표현·지연/결정성 보존 |
