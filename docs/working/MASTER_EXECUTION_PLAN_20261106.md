@@ -153,6 +153,7 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 > **2026-11-07 사용자 직접 우선순위 요청.** 기존 PD-00~15 번호/101개 CW/원문·기각 결정은 보존한다. 이 패킷은 별도 중간 납품이며 기존 **PD-13의 전체 외부 전문 프로그램 심화 연동을 대체하지 않는다.** 구현 방식은 PROPOSED, 현재 NOT IMPLEMENTED / NOT LIVE-VERIFIED.
 
 - **실행 정본:** [PD08A_ABLETON_MAX_INTEGRATION_20261107.md](PD08A_ABLETON_MAX_INTEGRATION_20261107.md) — A0~A7 작업 패킷·구조/제약/공식 근거·실제 Live/Max 인수시험(UAT-LIVE-01)을 **반드시 열어** 개발한다.
+- **철학 기반 심화 구상:** [PD08A_CREATIVE_INTEGRATION_DEEP_DESIGN_20261107.md](PD08A_CREATIVE_INTEGRATION_DEEP_DESIGN_20261107.md) — S1~S4 창작 사례/단일 외부 포트·원본·추정 구별/Live automation 제어 충돌/실시간 audio 경로 선택 게이트. **PROPOSED**이며 제품 철학 검증 후 채택.
 - **필독 원문/기존 코드:** PD-08·PD-13, `CW_SOURCE_ROUTING_MATRIX_20261107.md` PD-08A, archive 16·17·19·20, Issue #40 인터뷰 17라운드, `CONNECT001.md`, `integrations/README.md`, `integrations/max_receiver.js`, `integrations/creative_workstation.maxpat`, PR #61/#65 최신 브랜치 실제 코드. Live 공식 LOM/M4L/Link 확인 후 실앱 검증.
 - **사용자 제품 동작:** 우리 그래프의 MIDI·모듈레이션·생성 사운드 → Ableton 악기/클립/Arrangement; Live의 MIDI/clip/파라미터(지원되면 오디오 포함) → 우리 생성 관계; Max 패치와도 실제 양방향 연동. Live에서 클립을 실제 생성·편집하고 재생할 것. **실시간 오디오 왕복은 네이티브 엔진+VST3 DSP 브리지 별도 게이트**, MIDI/control/렌더가 먼저 사용 가능해져도 오디오 완성이라고 오기하지 않는다.
 - **실행 순서:** A0 기능/Live 에디션 확인 → A1 Max for Live 양방향 LOM/parameter 연결 → A2 MIDI·Clip/Arrangement·WAV → A3 Live 입력 피드백 → A4 네이티브 VST3 실제 실시간 오디오 → A5 Link/transport/실측 지연 → A6 standalone Max 및 M4L 확장 → A7 사용자 Live/Max 실앱 통합 인수시험. **A1~A3 사용 가능 결과를 가장 먼저** 전달하며 필요 기술 엔진 작업은 병행.
