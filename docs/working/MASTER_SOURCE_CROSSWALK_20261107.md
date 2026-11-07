@@ -441,6 +441,12 @@
 
 **작업명:** 제품화·저장·복구·성능·배포·비교
 
+**초기 자동개발 브랜치에만 있는 기록(역사/현재 사용자 개발 원칙 대조):**
+- [`docs/research/runner-e2e-test.md`](https://github.com/ronarkim-max/creative-workstation/blob/claude/issue-3-20261031-144148/docs/research/runner-e2e-test.md) — 초기 자동개발 E2E 단일 줄 시험 기록; 창작 설계 원문 아님
+- [`docs/research/runner-check-only-e2e.md`](https://github.com/ronarkim-max/creative-workstation/blob/codex/one-shot-e2e-issue-11/docs/research/runner-check-only-e2e.md) — 제한형 runner check-only 스모크 시험 기록; 제품 동작 승인 아님
+- [`tools/claude-runner/STREAMED_OPUS.md`](https://github.com/ronarkim-max/creative-workstation/blob/codex/streamed-opus/tools/claude-runner/STREAMED_OPUS.md) — 사용자 명시 속도·품질·구독/인증·토큰 보호, 자동 재시도/성공 보장 경계
+
+
 **추가 최신 사용자 요구:** GAP-043, GAP-044 — [GAP-041~044 원문/결정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
@@ -601,6 +607,11 @@
 
 **작업명:** 자동·수동 검사 기준선 실제 실행
 
+**초기 자동개발 브랜치에만 있는 기록(역사/현재 사용자 개발 원칙 대조):**
+- [`docs/research/runner-check-only-e2e.md`](https://github.com/ronarkim-max/creative-workstation/blob/codex/one-shot-e2e-issue-11/docs/research/runner-check-only-e2e.md) — 제한형 runner check-only 스모크 시험 기록; 제품 동작 승인 아님
+- [`tools/claude-runner/STREAMED_OPUS.md`](https://github.com/ronarkim-max/creative-workstation/blob/codex/streamed-opus/tools/claude-runner/STREAMED_OPUS.md) — 사용자 명시 속도·품질·구독/인증·토큰 보호, 자동 재시도/성공 보장 경계
+
+
 **추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
 - [DEV_CHECKS.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DEV_CHECKS.md) — 회귀 보전·CI·실제 결과·빠른 검사 원칙 (BRANCH-ONLY-25-MAP-V1)
 
@@ -716,6 +727,12 @@
 ### CW-009
 
 **작업명:** Claude→ChatGPT 검증 인계 자동 형식 확립
+
+**초기 자동개발 브랜치에만 있는 기록(역사/현재 사용자 개발 원칙 대조):**
+- [`docs/research/runner-e2e-test.md`](https://github.com/ronarkim-max/creative-workstation/blob/claude/issue-3-20261031-144148/docs/research/runner-e2e-test.md) — 초기 자동개발 E2E 단일 줄 시험 기록; 창작 설계 원문 아님
+- [`docs/research/runner-check-only-e2e.md`](https://github.com/ronarkim-max/creative-workstation/blob/codex/one-shot-e2e-issue-11/docs/research/runner-check-only-e2e.md) — 제한형 runner check-only 스모크 시험 기록; 제품 동작 승인 아님
+- [`tools/claude-runner/STREAMED_OPUS.md`](https://github.com/ronarkim-max/creative-workstation/blob/codex/streamed-opus/tools/claude-runner/STREAMED_OPUS.md) — 사용자 명시 속도·품질·구독/인증·토큰 보호, 자동 재시도/성공 보장 경계
+
 
 **추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
 - [DEV_CHECKS.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DEV_CHECKS.md) — 회귀 보전·CI·실제 결과·빠른 검사 원칙 (BRANCH-ONLY-25-MAP-V1)
