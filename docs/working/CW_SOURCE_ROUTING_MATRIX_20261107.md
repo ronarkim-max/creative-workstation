@@ -118,3 +118,34 @@
 | CW-406 | MEDIA(archive16·20 sensor/control); INTR(1/9/13/18); EXTERNAL; RUN | 실제 자연 데이터·센서/MIDI/Arduino/카메라 입력 연결·원본 보존 |
 | CW-407 | CAP(archive24~26 TRAJ-01/02); MEDIA(archive19); INTR(4/16); RUN | raw sensor·seed·timestamp·state·실행 trace/예산·gap·등급 기록 |
 | CW-408 | MEDIA(archive21 PERF-01); DL(071); INTR(14/15); RUN | typed 실행계획 memory/CPU-GPU cost 최적화, 예술적 표현·지연/결정성 보존 |
+
+
+### CW-500~707 (P5·P6·P7): 선택/분해·재조립·AI 제작 원문
+
+| CW | 읽어야 할 원문·정정·아이디어 상세 위치 | 실제 도달해야 하는 창작 행동 |
+|---|---|---|
+| CW-500 | CAP(archive24~26 CAP-01 최신, Issue #40); INTR(4/14/16); UI(Result), VIS(Ref03~05/13); RUN(P5_CAPTURE_CLOSURE_CW500) | 진짜 작품의 object/particle/3D/audio/relationship selection과 producer identity |
+| CW-501 | CAP(Selection Expression/UX-BOUNDARY-02); INTR(4/19); DL(034~036); DOM(001); UI | 시각·구간·사건·구성요소 목록·텍스트/AI 다중 선택 입구, 비시각 대상 보전 |
+| CW-502 | CAP(Observation vs Dependency Cut/TRAJ); INTR(4/21); MEDIA(archive19 timestamp); RUN | 객체 실제 움직임+생성 규칙 기본 선택, N초 소급·비연속 구간은 요청 시 보조 |
+| CW-503 | CAP(Investigate/원인 탐색); INTR(3); DOM(004/010); AI(원인 설명); RUN | 원인 후보+하이라이트/개입 실험, 검증된 source vs 상관/가설/unknown |
+| CW-504 | CAP(FRAG-01/Closure); DOM(003/005); INTR(2/5/21); RUN | 현상·필드·피드백·조건·state·수식·오디오/3D까지 조각으로 직접 정의 |
+| CW-505 | CAP(CUT-01 Interface+Bindings+Lineage / TRAJ-02 / BIND-01); INTR(5/19/21); GATE; RUN | 편집·실행·replay 독립 등급, 외부 의존성·state/effect·원본 lineage 보존 |
+| CW-506 | CAP(CUT-02/Extraction Cut Inspector); UI(DL-031~046); VIS(Ref13~15); RUN | 사용자가 원리/원본/외부 입력을 펼쳐 자르거나 추출 방식 선택, 단계적 깊이/시각 UX |
+| CW-507 | CAP(실제 원본 증거/trace); DOM(010); INTR(3/21); RUN | baked/snapshot/live source/AI hypothesis/unknown 상태를 거짓 없이 표시·검증 |
+| CW-508 | CAP(결과 기반 재생); DOM(005 반사실/역발명); SIX; AI; RUN | 블랙박스 관찰에서 서로 다른 생성 원리 후보 실제 만들어 실행/비교 |
+| CW-600 | BRANCH(archive10 DL-056); INTR(8/17/20/21); DOM(009); RUN(P6_BRANCH_SKILL_CW600) | 원본 보호·branch tree/list/중간 시점·시드 및 원치 않는 후보의 세션 수명 |
+| CW-601 | BRANCH(DL-063, 3-way/partial adopt); CAP(dependencies); MEDIA(state/effect); RUN | 관계/그룹/상태/외부 바인딩의 충돌 분석·bridge/Undo/부분병합 |
+| CW-602 | BRANCH(DL-062, 후보 비교); INTR(3/21); VIS(Ref20~22); RUN | 같은 시간 기준 실제 소리/영상/3D A/B·교대/나란히·미사용 후보 기본 침묵 |
+| CW-603 | BRANCH(부분 채택/시점); DOM(009); INTR(16/20); CAP; RUN | 선택한 실험의 결과 특성만 source graph/state 관계까지 원본 편입 |
+| CW-604 | CAP(Closure/Fragment); BRANCH; INTR(2/5/19); DOM(003); RUN | 움직이는 방식 기본/장면 그대로/연결만 여러 미리보기와 타 매체·타 작품 독립 인스턴스 |
+| CW-605 | SKILL(DL-057~059); DOM(002 시연→도구/007 선택); INTR(16/19); UI; RUN | 시연·손동작/AI 제스처를 수정 가능한 일반화된 새 창작 도구로 만들기 |
+| CW-606 | SKILL(DL-060/061 Skill Studio); UI(Custom Tool), INTR(3/19); RUN | 스킬 작성/샌드박스 시험/사용자 저장 승인/프로젝트별 버전 고정·삭제/복원 |
+| CW-607 | CAP+BRANCH+SKILL; INTR(2/3/19); DOM(002/003); RUN | 실제 하나의 작품에서 뜯기→매체 이식→재조립→도구화 전체 사용자 행동 시연 |
+| CW-700 | AI(PR #48 TOOL_CAPABILITY_MATRIX); EXTERNAL; DL(050~053); INTR(7/13); RUN(P7_AI_MAKING_CW700) | 실제 로컬/클라우드 AI 모델·전문 프로그램/기술 capability와 현재 버전/권한 discovery |
+| CW-701 | AI(PR #48 DISCUSSION_HISTORY/ARCHITECTURE), DL(047~053); INTR(7); Issue #33 comment 6557897267/6557927113; UI; RUN | 작업의 의미 있는 기능 묶음 기반 AI 맥락·전역 채팅·risk/권한·실제 모델 호출 |
+| CW-702 | AI(PR #48 tool execution); CORE(typed command); DL(048/049); INTR(7/19); RUN | 새 graph/code/모듈 실제 생성·적용, scope/dryrun/Undo/에러 계측 |
+| CW-703 | AI(PR #48 sandbox/architecture), CORE(typed node); DL(065); MEDIA(archive18 RT); RUN | 기존 수식 언어 밖 코드/알고리즘의 안전 실행, 실제 PCM/픽셀 변화와 인간 소스 편집 |
+| CW-704 | AI(PR #48 evaluation/observe-repair); DOM(005); SIX; INTR(16); RUN | 실제 모델의 생성→실제 출력 관찰→반례/오류 수정→다른 구조 재제작 |
+| CW-705 | AI(PR #48 조사/재사용), PHIL(PR #49 / 전문기술 조사 차용 변형 재발명), DL(050/052); OPS; RUN | 기술 선례 공식 문서·코드/논문을 구조/신호로 이해한 후 적합하게 차용·변형 |
+| CW-706 | AI(PR #48 평가 프로토콜), INTR(1/7/13); SIX; RUN | 단일 AI 및 전문 도구/복수 모델/직접 조작 비교, 사용자 작품의 질과 한계 |
+| CW-707 | AI(archive27/28 Laya/Jev 비LLM 모델), DL(073); SKILL; INTR(13/18); GATE | 로컬/클라우드·전문 모델 협업은 실제 이점·지연·비용이 입증될 때, 선호≠기본 확정 |
