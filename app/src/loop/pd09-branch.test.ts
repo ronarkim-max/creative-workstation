@@ -80,3 +80,21 @@ describe('PD-09 한 작품 → 세 가지 다른 생성법(매체마다) → 같
     expect(c.rows.every((row) => row.series[1] === null)).toBe(true) // 지어내지 않음
   })
 })
+
+describe('PD-09 코드 일부만 3-way(전에는 식 바뀜이 말없이 빠졌음)', () => {
+  const withExpr = () => {
+    const r = executeTransaction({ document: firstArtworkProject(), revision: 0 }, { id: 'x', label: 'x', origin: 'user', ops: [{ type: 'node.add', args: { node: { id: 'node-law', kind: 'mapper', label: '법칙', mock: false, effects: ['pure'], code: { lang: 'expr', source: 'x' }, ports: [{ id: 'in', label: 'x', direction: 'in', domain: 'control', accepts: 'multi', combine: 'control-sum' }, { id: 'out', label: 'Value', direction: 'out', domain: 'control' }], params: [], feedthrough: [['in', 'out']] }, position: { x: 0, y: 0 } } }] })
+    if (!r.ok) throw new Error(r.error.message); return r.state.document
+  }
+  const setCode = (p: ReturnType<typeof withExpr>, src: string) => { const r = executeTransaction({ document: p, revision: 0 }, { id: 'c', label: 'c', origin: 'user', ops: [{ type: 'node.code.set', args: { nodeId: 'node-law', source: src } }] }); if (!r.ok) throw new Error(r.error.message); return r.state.document }
+  it('버전에서만 식을 바꾸면 자동으로 골라져 가져오고 · 둘 다 바꾸면 충돌(기본 원래 유지, 섞지 않음)', () => {
+    const base = withExpr(), theirs = setCode(base, 'x * x')
+    const items = mergePlan(base, base, theirs)
+    const code = items.find((i) => i.kind === 'code')!
+    expect(code).toMatchObject({ conflict: false, base: 'x', theirs: 'x * x' })
+    const r = mergeOps({ document: base, revision: 0 }, theirs, items, new Set([code.key]), new Set()); if (!r.ok) throw new Error(r.message)
+    expect(r.ops).toContainEqual({ type: 'node.code.set', args: { nodeId: 'node-law', source: 'x * x' } })
+    const ours = setCode(base, 'x + 1')
+    expect(mergePlan(base, ours, theirs).find((i) => i.kind === 'code')).toMatchObject({ conflict: true, ours: 'x + 1', theirs: 'x * x' })
+  })
+})

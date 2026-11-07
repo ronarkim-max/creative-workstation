@@ -9,7 +9,7 @@ import { useAIName } from './ai-name.ts'
 import { executeTransaction } from '../model/commands.ts'
 import { transaction } from './editing.ts'
 
-const KIND: Record<MergeItem['kind'], string> = { param: '값', 'node-add': '노드 더함', 'node-remove': '노드 뺌', 'edge-add': '연결 더함', 'edge-remove': '연결 뺌', rename: '이름', link: '외부' }
+const KIND: Record<MergeItem['kind'], string> = { param: '값', 'node-add': '노드 더함', 'node-remove': '노드 뺌', 'edge-add': '연결 더함', 'edge-remove': '연결 뺌', rename: '이름', link: '외부', code: '식' }
 const num = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(1) : v.toFixed(3))
 const nodesOf = mergeTouches
 
@@ -83,12 +83,12 @@ export function MergePanel({ version, original, onClose, onDone, onAIVersion }: 
         return <li key={it.key} data-conflict={it.conflict || undefined} data-guarded={guarded || undefined}>
           {it.conflict && !blocked ? <fieldset aria-label={`충돌: ${it.label}`}>
             <legend>충돌 · {KIND[it.kind]} · {it.label}</legend>
-            <label><input type="radio" name={it.key} checked={!on} onChange={() => setChosen({ ...chosen, [it.key]: false })} /> 원래 유지{it.kind === 'param' ? ` ${num(it.ours)}` : ''}</label>
-            <label><input type="radio" name={it.key} checked={on} onChange={() => setChosen({ ...chosen, [it.key]: true })} /> 버전 것으로{it.kind === 'param' ? ` ${num(it.theirs)}` : ''}</label>
+            <label><input type="radio" name={it.key} checked={!on} onChange={() => setChosen({ ...chosen, [it.key]: false })} /> 원래 유지{it.kind === 'param' ? ` ${num(it.ours)}` : it.kind === 'code' ? ` ${it.ours}` : ''}</label>
+            <label><input type="radio" name={it.key} checked={on} onChange={() => setChosen({ ...chosen, [it.key]: true })} /> 버전 것으로{it.kind === 'param' ? ` ${num(it.theirs)}` : it.kind === 'code' ? ` ${it.theirs}` : ''}</label>
             {it.kind === 'param' && <small className="muted">갈라질 때 {num(it.base)}</small>}
             {'note' in it && it.note && <small className="muted">{it.note}</small>}
           </fieldset> : <label><input type="checkbox" disabled={blocked} checked={on && !blocked} onChange={(e) => setChosen({ ...chosen, [it.key]: e.target.checked })} />
-            <span>{KIND[it.kind]} · {it.label}</span>{it.kind === 'param' && <small className="muted">{num(it.base)} → {num(it.theirs)}</small>}{'note' in it && it.note && <small className="muted">{it.note}</small>}</label>}
+            <span>{KIND[it.kind]} · {it.label}</span>{it.kind === 'param' && <small className="muted">{num(it.base)} → {num(it.theirs)}</small>}{it.kind === 'code' && <small className="muted"><code>{it.base}</code> → <code>{it.theirs}</code></small>}{'note' in it && it.note && <small className="muted">{it.note}</small>}</label>}
           {guarded && <small className="muted">보호한 노드라 합치지 않아요</small>}
         </li>
       })}

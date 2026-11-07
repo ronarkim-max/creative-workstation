@@ -24,7 +24,7 @@ export function compareVersions(original: { name: string; document: Project }, v
     const executable = ex.ok && ex.executable
     const blocked = ex.ok ? ex.edges.filter((e) => e.status === 'blocked').map((e) => `${e.edgeId}: ${e.reasons.join(', ')}`) : ex.structureIssues.map((i) => i.message)
     const items = v.id === 'original' ? [] : mergePlan(v.base, original.document, v.document)
-    const changes = { params: items.filter((i) => i.kind === 'param').length, nodes: items.filter((i) => i.kind === 'node-add' || i.kind === 'node-remove').length, edges: items.filter((i) => i.kind === 'edge-add' || i.kind === 'edge-remove').length, other: items.filter((i) => i.kind === 'rename' || i.kind === 'link').length }
+    const changes = { params: items.filter((i) => i.kind === 'param').length, nodes: items.filter((i) => i.kind === 'node-add' || i.kind === 'node-remove').length, edges: items.filter((i) => i.kind === 'edge-add' || i.kind === 'edge-remove').length, other: items.filter((i) => i.kind === 'rename' || i.kind === 'link' || i.kind === 'code').length }
     const out = executable ? runOutputs(v.document, seconds).outputs : []
     return { col: { id: v.id, name: v.name, executable, blocked, changes } satisfies CompareColumn, out }
   })
