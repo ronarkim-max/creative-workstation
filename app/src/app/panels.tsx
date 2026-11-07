@@ -13,6 +13,7 @@ import { AI_APPLY_SETTINGS, aiApplyMode, type AIApplySetting } from '../loop/ai-
 import { describeGraph, planWithRepair } from '../loop/ai-plan.ts'
 import { observerFor } from '../loop/ai-observe.ts'
 import { appNotice } from './app-notice.ts'
+import { aiName, ga, setAIModel, useAIName } from './ai-name.ts'
 
 const APPLY_KEY = 'cw.ai-apply.v1'
 const readApplySetting = (): AIApplySetting => { try { const v = localStorage.getItem(APPLY_KEY); return v === 'always-review' || v === 'always-apply' ? v : 'situational' } catch { return 'situational' } }
@@ -57,6 +58,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     setContext(null); onCloseAI?.()
   }
   const currentInstruction = context ? contextInstruction : instruction
+  const who = useAIName()
   const proposeReal = async () => {
     const bridge = window.creativeConnections, scope = context, text = scope ? contextInstruction : instruction
     if (!bridge || aiBusy || busyRef.current || pending || !text.trim()) return
@@ -68,14 +70,14 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
         .map(p => ({ nodeId, paramId: p.id, label: `${node.label} / ${p.label}`, base: p.base, min: p.min, max: p.max })) ?? []
     })
     if (!parameters.length) { onError('AI가 바꿀 수 있는 매개변수가 없습니다.'); return }
-    if (parameters.length > 32) { onError('현재 로컬 AI는 32개 이하의 매개변수 작품을 지원합니다.'); return }
+    if (parameters.length > 32) { onError(`현재 ${aiName()}는 32개 이하의 매개변수 작품을 지원합니다.`); return }
     busyRef.current = true
-    setAiBusy(true); setNotice('로컬 AI가 변경 제안을 만들고 있습니다. 작품은 아직 바뀌지 않습니다.')
+    setAiBusy(true); setNotice(`${ga(aiName())} 변경 제안을 만들고 있습니다. 작품은 아직 바뀌지 않습니다.`)
     try {
       const answer = await bridge.askLocalAI({ instruction: text, parameters })
       if (!mounted.current) return
       validateAIAnswer(answer, parameters)
-      const tx = { ...transaction(answer.changes.map(c => ({ type: 'param.set', args: { nodeId: c.nodeId, paramId: c.paramId, base: c.value } })), '로컬 AI 제안'), origin: 'ai' as const }
+      const tx = { ...transaction(answer.changes.map(c => ({ type: 'param.set', args: { nodeId: c.nodeId, paramId: c.paramId, base: c.value } })), `${aiName()} 제안`), origin: 'ai' as const }
       const result = createProposal(base, tx, {
         readKeys: parameters.map(p => resourceKey(['param.value', p.nodeId, p.paramId])),
         scope: answer.changes.map(c => resourceKey(['param.value', c.nodeId, c.paramId])),
@@ -102,7 +104,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     const bridge = window.creativeConnections, text = context ? contextInstruction : instruction
     if (!bridge?.askLocalAIPlan || aiBusy || busyRef.current || pending || !text.trim()) return
     busyRef.current = true
-    setAiBusy(true); setNotice('로컬 AI가 구조 제안을 만들고 있습니다. 작품은 아직 바뀌지 않습니다.')
+    setAiBusy(true); setNotice(`${ga(aiName())} 구조 제안을 만들고 있습니다. 작품은 아직 바뀌지 않습니다.`)
     try {
       const base = store.getCommittedState(), graph = describeGraph(base.document)
       const r = await planWithRepair(async (feedback) => (await bridge.askLocalAIPlan!({ instruction: text, graph, feedback })).content, base, 3, undefined, observerFor(base), localAIError)
@@ -122,7 +124,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     const bridge = window.creativeConnections, text = context ? contextInstruction : instruction
     if (!bridge?.askLocalAIRoutes || aiBusy || busyRef.current || pending || !text.trim()) return
     busyRef.current = true
-    setAiBusy(true); setNotice('로컬 AI가 잇기 제안을 만들고 있습니다. 작품은 아직 바뀌지 않습니다.')
+    setAiBusy(true); setNotice(`${ga(aiName())} 잇기 제안을 만들고 있습니다. 작품은 아직 바뀌지 않습니다.`)
     try {
       const answer = await bridge.askLocalAIRoutes({ instruction: text, ...routeContext() })
       if (!mounted.current) return
@@ -166,9 +168,9 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
   const aiControls = <>
     {context && <p className="context-target">대상: {context.label}</p>}
     <label className="ai-instruction">원하는 변경<input aria-label="AI에게 요청할 변경" maxLength={2000} value={currentInstruction} onChange={e => context ? setContextInstruction(e.target.value) : setInstruction(e.target.value)} /></label>
-    <button disabled={!window.creativeConnections || aiBusy || !currentInstruction.trim() || !!pending} onClick={() => { void proposeReal() }}>{aiBusy ? '로컬 AI 응답 중…' : '로컬 AI에게 제안 받기'}</button>
-    {canRoute && !context && <button disabled={aiBusy || !currentInstruction.trim() || !!pending} onClick={() => { void proposeRoutes() }} title="TD의 움직이는 값으로 Blender를 움직이는 잇기를 제안받아요(적용 전 검토)">로컬 AI에게 잇기 제안 받기 · TD → Blender</button>}
-    {!context && <button disabled={!window.creativeConnections?.askLocalAIPlan || aiBusy || !currentInstruction.trim() || !!pending} onClick={() => { void proposePlan() }} title="노드를 더하고 잇는 구조 제안 — 지어낸 노드·포트는 앱이 거절해요">로컬 AI에게 구조 제안 받기</button>}
+    <button disabled={!window.creativeConnections || aiBusy || !currentInstruction.trim() || !!pending} onClick={() => { void proposeReal() }}>{aiBusy ? `${who} 응답 중…` : `${who}에게 제안 받기`}</button>
+    {canRoute && !context && <button disabled={aiBusy || !currentInstruction.trim() || !!pending} onClick={() => { void proposeRoutes() }} title="TD의 움직이는 값으로 Blender를 움직이는 잇기를 제안받아요(적용 전 검토)">{who}에게 잇기 제안 받기 · TD → Blender</button>}
+    {!context && <button disabled={!window.creativeConnections?.askLocalAIPlan || aiBusy || !currentInstruction.trim() || !!pending} onClick={() => { void proposePlan() }} title="노드를 더하고 잇는 구조 제안 — 지어낸 노드·포트는 앱이 거절해요">{who}에게 구조 제안 받기</button>}
     <label className="ai-apply-setting">AI 적용<select aria-label="AI 적용 방식" value={applySetting} onChange={(e) => { const v = e.target.value as AIApplySetting; setApplySetting(v); writeApplySetting(v) }}>{Object.entries(AI_APPLY_SETTINGS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></label>
     {!window.creativeConnections && <p className="muted">실제 AI 연결은 독립 실행 프로그램에서 사용합니다.</p>}
   </>
@@ -208,10 +210,10 @@ export function LocalModelPicker() {
     let alive = true
     c.localModels().then(async (r) => {
       if (!alive) return
-      setList(r.models); setChosen(r.chosen); if (r.note) setNote(r.note)
+      setList(r.models); setChosen(r.chosen); setAIModel(r.chosen); if (r.note) setNote(r.note)
       let want: string | null = null
       try { want = localStorage.getItem('cw.localModel') } catch { /* 저장소 없음 */ }
-      if (want && want !== r.chosen && r.models.some((m) => m.name === want) && c.setLocalModel) { const s = await c.setLocalModel({ model: want }); if (alive) setChosen(s.chosen) }
+      if (want && want !== r.chosen && r.models.some((m) => m.name === want) && c.setLocalModel) { const s = await c.setLocalModel({ model: want }); if (alive) { setChosen(s.chosen); setAIModel(s.chosen) } }
     }).catch((e: unknown) => { if (alive) setNote(`AI 목록을 못 읽음: ${e instanceof Error ? e.message : String(e)}`) })
     return () => { alive = false }
   }, [c])
@@ -219,6 +221,6 @@ export function LocalModelPicker() {
   const gb = (n: number | null) => (n ? ` · ${(n / 1e9).toFixed(1)}GB` : '')
   return <p className="muted local-model">AI <select aria-label="로컬 AI 모델" value={chosen} onChange={(e) => {
     const model = e.target.value
-    void c.setLocalModel?.({ model }).then((r) => { setChosen(r.chosen); setNote(''); try { localStorage.setItem('cw.localModel', r.chosen) } catch { /* 저장소 없음 */ } }, (err: unknown) => setNote(err instanceof Error ? err.message : String(err)))
+    void c.setLocalModel?.({ model }).then((r) => { setChosen(r.chosen); setAIModel(r.chosen); setNote(''); try { localStorage.setItem('cw.localModel', r.chosen) } catch { /* 저장소 없음 */ } }, (err: unknown) => setNote(err instanceof Error ? err.message : String(err)))
   }}>{(list ?? []).some((m) => m.name === chosen) ? null : <option value={chosen}>{chosen} (설치 안 됨)</option>}{(list ?? []).map((m) => <option key={m.name} value={m.name}>{m.name.startsWith('cli:') ? m.family : `로컬 ${m.name}${m.family ? ` · ${m.family}` : ''}${gb(m.size)}`}</option>)}</select> · 적용 전 검토{note && <span role="status"> · {note}</span>}</p>
 }
