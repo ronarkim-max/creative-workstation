@@ -140,3 +140,52 @@ export function buildFragmentPaste(project: Project, ruleJson: string, edits: Fr
   if (edits.useState !== false) for (const s of state) { const id = idOf.get(s.nodeId), n = id ? dry.state.document.composition.nodes[id] : undefined; if (id && n && stateKey(n) === s.key) stateFor.set(id, s) }
   return { ops, ids: plan.ids, idOf, stateFor }
 }
+
+// ---------- PD-05: 붙인 조각을 지금 작품의 다른 대상·매체에 다시 잇기 ----------
+
+/** 조각에서 바깥으로 낼 수 있는 조절 출력(조각 노드의 control 출력 포트 전부 — 원래 어디로 갔는지와 상관없이) */
+export function fragmentOutlets(ruleJson: string): { nodeId: NodeId; portId: string; label: string }[] {
+  let rule: { nodes: GraphNode[] }
+  try { rule = JSON.parse(ruleJson) } catch { return [] }
+  return rule.nodes.flatMap((n) => n.ports.filter((p) => p.direction === 'out' && p.domain === 'control').map((p) => ({ nodeId: n.id, portId: p.id, label: `${n.label} · ${p.label}` })))
+}
+/** 지금 작품에서 조절 값을 받을 수 있는 입력(같은 분야). 이미 찬 single 입력은 replace로 바꿈(원래 연결은 빠짐 — 그렇다고 표시) */
+export function assemblyTargets(project: Project, exclude: ReadonlySet<NodeId> = new Set()): { nodeId: NodeId; portId: string; label: string; replaces: string | null }[] {
+  const { nodes, nodeOrder, edges, edgeOrder } = project.composition
+  const out: { nodeId: NodeId; portId: string; label: string; replaces: string | null }[] = []
+  for (const id of nodeOrder) {
+    if (exclude.has(id)) continue
+    const n = nodes[id]!
+    for (const p of n.ports) {
+      if (p.direction !== 'in' || p.domain !== 'control') continue
+      const cur = edgeOrder.map((e) => edges[e]).find((e) => e && e.target.nodeId === id && e.target.portId === p.id)
+      out.push({ nodeId: id, portId: p.id, label: `${n.label} · ${p.label}`, replaces: p.accepts === 'single' && cur ? (nodes[cur.source.nodeId]?.label ?? cur.source.nodeId) : null })
+    }
+  }
+  return out
+}
+export interface AssemblyChoice {
+  /** 소켓(조각의 잘린 입력) → 지금 작품의 출력. 없으면 안 이음(0) */
+  sockets?: Record<string, { nodeId: NodeId; portId: string }>
+  /** 조각의 출력 → 지금 작품의 입력 */
+  outlets?: Record<string, { nodeId: NodeId; portId: string }>
+}
+/** 붙이기 + 잇기를 한 트랜잭션 ops로(실행 취소 한 번). 원래 작품의 노드는 지우지 않음 — single 입력에 이을 때만 그 입력의 원래 연결을 바꿈 */
+export function buildAssembly(project: Project, ruleJson: string, edits: FragmentEdits, closure: Pick<Closure, 'sockets'>, choice: AssemblyChoice, suffix: string, state: readonly StateSnapshot[]) {
+  const paste = buildFragmentPaste(project, ruleJson, edits, suffix, state)
+  const ops = [...paste.ops]
+  let k = 0
+  for (const s of closure.sockets) {
+    const src = choice.sockets?.[socketKey(s.nodeId, s.portId)], to = paste.idOf.get(s.nodeId)
+    if (!src || !to) continue
+    ops.push({ type: 'edge.connect', args: { edge: { id: `asm-${suffix}-s${k++}`, source: src, target: { nodeId: to, portId: s.portId } }, replace: true } })
+  }
+  for (const [key, dst] of Object.entries(choice.outlets ?? {})) {
+    const i = key.lastIndexOf('.'), from = paste.idOf.get(key.slice(0, i)); if (!from) continue
+    const port = project.composition.nodes[dst.nodeId]?.ports.find((p) => p.id === dst.portId)
+    ops.push({ type: 'edge.connect', args: { edge: { id: `asm-${suffix}-o${k++}`, source: { nodeId: from, portId: key.slice(i + 1) }, target: dst }, ...(port?.direction === 'in' && port.accepts === 'single' ? { replace: true } : {}) } })
+  }
+  const dry = executeTransaction({ document: project, revision: 0 }, { id: 'asm-check', label: 'check', origin: 'user', ops })
+  if (!dry.ok) throw new Error(`이을 수 없어요: ${dry.error.message}`)
+  return { ops, ids: paste.ids, idOf: paste.idOf, stateFor: paste.stateFor, after: dry.state.document }
+}

@@ -1,5 +1,6 @@
+import type { Project } from '../model/types.ts'
 import { FragmentBench } from './fragment-bench.tsx'
-import type { FragmentEdits } from '../loop/cut.ts'
+import type { AssemblyChoice, FragmentEdits } from '../loop/cut.ts'
 import { FEATURES, inverseCandidates, type Candidate, type InverseResult } from '../loop/inverse.ts'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { captureFidelity } from '../loop/fidelity.ts'
@@ -71,7 +72,7 @@ function inventFor(item: LibraryItem): InverseResult {
   const t = item.record.t, dt = t.length > 1 ? Math.max(1 / 120, (t[t.length - 1]! - t[0]!) / (t.length - 1)) : 1 / 30
   return inverseCandidates(item.record.speed.slice(0, 1800), dt)
 }
-export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, onRestart, onPlugExternal, onPasteRule, onPasteScene, onPasteFragment, onInvent, targets = [] }: { library: ReturnType<typeof useLibrary>; onPasteFragment?: (item: LibraryItem, edits: FragmentEdits) => void; onInvent?: (c: Candidate, item: LibraryItem) => void; onClose: () => void; onNotice: (text: string, undo?: () => void) => void; onPlug: (item: LibraryItem, targetId?: string) => void; onPasteRule?: (item: LibraryItem) => void; onPasteScene?: (item: LibraryItem) => void; targets?: readonly PlugTarget[]; onPreview: (item: LibraryItem) => void; onRestart: (item: LibraryItem) => void; onPlugExternal?: (item: ExternalItem, target?: string, bind?: PlugBind) => void }) {
+export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, onRestart, onPlugExternal, onPasteRule, onPasteScene, onPasteFragment, onAssembleFragment, project, onInvent, targets = [] }: { library: ReturnType<typeof useLibrary>; onPasteFragment?: (item: LibraryItem, edits: FragmentEdits) => void; project?: Project; onAssembleFragment?: (item: LibraryItem, edits: FragmentEdits, choice: AssemblyChoice) => void; onInvent?: (c: Candidate, item: LibraryItem) => void; onClose: () => void; onNotice: (text: string, undo?: () => void) => void; onPlug: (item: LibraryItem, targetId?: string) => void; onPasteRule?: (item: LibraryItem) => void; onPasteScene?: (item: LibraryItem) => void; targets?: readonly PlugTarget[]; onPreview: (item: LibraryItem) => void; onRestart: (item: LibraryItem) => void; onPlugExternal?: (item: ExternalItem, target?: string, bind?: PlugBind) => void }) {
   const { state, commit, warning, where } = library
   const [invent, setInvent] = useState<{ item: LibraryItem; result: InverseResult } | null>(null)
   const [bench, setBench] = useState<LibraryItem | null>(null)
@@ -257,7 +258,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
       <ul className="fidelity-lines" aria-label="이 기록이 얼마나 정확한지">{captureFidelity(hover.item.record).lines.map((l) => <li key={l}>{l}</li>)}</ul>
       <small className="muted">그때 구조 포함 · MOCK 기록</small>
     </div>}
-    {bench && bench.object && <FragmentBench key={bench.id} item={bench} onClose={() => setBench(null)} {...(onPasteFragment ? { onPaste: (e: FragmentEdits) => onPasteFragment(bench, e) } : {})} />}
+    {bench && bench.object && <FragmentBench key={bench.id} item={bench} onClose={() => setBench(null)} {...(onPasteFragment ? { onPaste: (e: FragmentEdits) => onPasteFragment(bench, e) } : {})} {...(project ? { project } : {})} {...(onAssembleFragment ? { onAssemble: (e: FragmentEdits, c: AssemblyChoice) => onAssembleFragment(bench, e, c) } : {})} />}
     {invent && <section className="library-invent" aria-label="다른 원리 후보" data-testid="invent-panel">
       <header><strong>다른 원리 후보 · {invent.item.name}</strong><button aria-label="후보 닫기" onClick={() => setInvent(null)}>×</button></header>
       <p className="muted">{invent.result.note}</p>

@@ -12,11 +12,26 @@
  */
 import type { NodeId, Project } from '../model/types.ts'
 import { ParticleSim, isSimNode, resultSimIds, simSettings } from './particles.ts'
+import { isFormNode as isForm } from './form3d.ts'
 import { EFFECT_TIMES, controlAt, isExternalInput, isStatefulExpr, traceControl } from './control-graph.ts'
 import { runExpr } from '../model/expr.ts'
 import { Oscillators, isOscNode, oscIds, oscSettings } from './oscillators.ts'
 import { SurfaceForm, fieldSource, formKey, formSettings, resultFormIds, vertexRing, type FormSceneView, type FormSelection } from './form3d.ts'
 
+/**
+ * PD-05: 결과까지 연결이 닿는 노드(아래쪽으로 따라가 결과 출력에 닿음). 그림으로 바로 이어지지 않아도 — 예: 뜯은 3D 표면 법칙을 소리 변조에만
+ * 다시 이었을 때 — 그 상태 노드는 돌아야 한다(안 돌면 0을 내 거짓이 됨). 그리기는 여전히 결과 그림에 이어진 것만.
+ */
+export function reachesResult(p: Project, id: NodeId): boolean {
+  const { nodes, edges, edgeOrder } = p.composition, seen = new Set([id]), queue = [id]
+  while (queue.length) {
+    const cur = queue.shift()!
+    for (const eid of edgeOrder) { const e = edges[eid]; if (!e || e.source.nodeId !== cur || seen.has(e.target.nodeId)) continue; if (nodes[e.target.nodeId]?.kind === 'output') return true; seen.add(e.target.nodeId); queue.push(e.target.nodeId) }
+  }
+  return false
+}
+export const liveFormIds = (p: Project): NodeId[] => p.composition.nodeOrder.filter((id) => isForm(p.composition.nodes[id]) && reachesResult(p, id))
+const liveSimIds = (p: Project): NodeId[] => { const base = new Set(resultSimIds(p)); return p.composition.nodeOrder.filter((id) => base.has(id) || (isSimNode(p.composition.nodes[id]) && reachesResult(p, id))) }
 export const simKey = (p: Project, id: NodeId): string => { const n = p.composition.nodes[id]; if (!n) return ''; const s = simSettings(n); return `${s.count}|${s.seed}` }
 
 export interface SimEntry { sim: ParticleSim; key: string }
@@ -38,7 +53,7 @@ export class SimLive {
   /** CW-309 자원 계수기: 만든·지운 시뮬레이션 수(새는지 시험용) */
   readonly counters = { created: 0, released: 0 }
   sync(p: Project): NodeId[] {
-    const ids = resultSimIds(p)
+    const ids = liveSimIds(p)
     for (const id of ids) {
       const st = simSettings(p.composition.nodes[id]!), key = `${st.count}|${st.seed}`
       const e = this.entries.get(id)
@@ -76,7 +91,7 @@ export class SimLive {
     }
     const { nodes, nodeOrder } = p.composition
     // PD-01 실제 3D 형태: 입자 다음(이어진 입자의 이번 바퀴 자리를 읽음), 발진기 앞. 출력 = energy·ripple(live "id:port", 기본 "id" = energy)
-    const formIds = resultFormIds(p)
+    const formIds = liveFormIds(p)
     for (const id of formIds) {
       const st = formSettings(nodes[id]!), key = formKey(st)
       let e = this.forms.get(id)

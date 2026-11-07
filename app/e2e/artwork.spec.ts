@@ -8,6 +8,8 @@ import { appRuns, recordedAtLeast } from './wait.ts'
 
 const canvas = (page: Page) => page.getByTestId('clean-result-canvas')
 const formEnergy = async (page: Page) => { const v = await canvas(page).getAttribute('data-form'); const m = v?.match(/node-form3d:([-\d.]+)/); return m ? Number(m[1]) : null }
+/** 소리 변조 지수와 기본 2.5 × 입자 정렬도의 차이 — 두 값을 같은 순간(한 번의 페이지 계산)에 읽는다(따로 읽으면 한 바퀴 차이로 어긋남) */
+const soundGap = (page: Page) => page.evaluate(() => { type El = { dataset: Record<string, string | undefined> }; const d = (globalThis as unknown as { document: { querySelector(q: string): El } }).document; const cv = d.querySelector('[data-testid=clean-result-canvas]'), m = d.querySelector('[data-testid=audio-plug-meter]'); const sim = Number(cv.dataset.sim?.split(':')[1]), idx = Number(m.dataset.audioIndex); return Number.isFinite(sim) && Number.isFinite(idx) ? Math.abs(idx - 2.5 * sim) : NaN })
 /** 그림 가운데 사각형의 밝은 화소 비율과 그 화소들의 합(바뀌었는지 비교용) */
 const centerPixels = (page: Page) => canvas(page).evaluate((node) => {
   const el = node as unknown as { width: number; height: number; getContext(k: '2d'): { getImageData(x: number, y: number, w: number, h: number): { data: Uint8ClampedArray } } }
@@ -33,10 +35,7 @@ test('PD-01 작품 1: 결과에 실제 3D 표면 + 입자 무리, 표면 출렁�
   await stage.hover(); await page.getByRole('button', { name: '소리 켜기' }).click()
   const meter = page.getByTestId('audio-plug-meter')
   await expect(meter).toHaveAttribute('data-audio-state', 'sounding')
-  await expect.poll(async () => {
-    const sim = Number((await canvas(page).getAttribute('data-sim'))?.split(':')[1]), idx = Number(await meter.getAttribute('data-audio-index'))
-    return Number.isFinite(sim) && Math.abs(idx - 2.5 * sim) < 0.02
-  }, { timeout: 5000 }).toBe(true)
+  await expect.poll(() => soundGap(page), { timeout: 5000 }).toBeLessThan(0.02)
   await page.screenshot({ path: 'test-results/artwork-1.png' })
 })
 
@@ -155,7 +154,7 @@ test('PD-04 3D 표면을 골라 입자는 잘라 바깥 입력으로, 표면 상
   await expect(bench).toContainText('잘린 입력')
   await expect(bench).toContainText('담은 그 순간 상태에서 시작')
   await bench.getByLabel('3D 형태 (실제 표면 계산) Tension').fill('30')
-  await bench.getByRole('button', { name: /돌려 보기/ }).click()
+  await bench.getByRole('button', { name: /^돌려 보기/ }).click()
   await expect(bench.locator('.bench-series[data-what="3D 표면 출렁임"]')).toHaveAttribute('data-same', 'false')
   await page.screenshot({ path: 'test-results/pd04-bench.png' })
   await bench.getByRole('button', { name: '고친 대로 작품에 붙이기' }).click()
@@ -163,4 +162,43 @@ test('PD-04 3D 표면을 골라 입자는 잘라 바깥 입력으로, 표면 상
   await expect(page.locator('.react-flow__node', { hasText: '3D 형태 (실제 표면 계산) · 붙임' })).toHaveCount(1)
   await page.keyboard.press('Control+z')
   await expect(page.locator('.react-flow__node', { hasText: '3D 형태 (실제 표면 계산) · 붙임' })).toHaveCount(0)
+})
+
+test('PD-05 뜯은 3D 표면 법칙을 같은 작품의 소리에 다시 잇는다: 전체에서 미리 돌려 보고 → 붙이고 잇기(실행 취소 한 번) → 실제 소리 변조가 새 원인을 따름', async ({ page }) => {
+  await page.goto('/?start=work1')
+  await recordedAtLeast(page, 1.5)
+  const c = canvas(page), box = (await c.boundingBox())!, panel = page.getByRole('complementary', { name: '고른 물체' })
+  for (const [dx, dy] of [[0, 0], [8, 6], [-9, 7], [6, -10], [-12, -6]]) {
+    await page.mouse.click(box.x + box.width / 2 + dx, box.y + box.height * 0.52 + dy)
+    if (await panel.isVisible() && /3D 형태의 한 자리/.test(await panel.innerText())) break
+  }
+  await panel.getByText('어디서 자를까 · 상태 담기').click()
+  const cut = panel.locator('details.object-cut')
+  for (const name of ['Particles (실제 시뮬레이션)', '결합 발진기(박동)', 'Mapper', 'Sensor/Noise']) await cut.getByRole('checkbox', { name, exact: true }).uncheck()
+  await panel.getByRole('button', { name: /^뜯기/ }).click()
+  await page.getByRole('button', { name: '라이브러리', exact: true }).click()
+  await page.getByRole('complementary', { name: '라이브러리' }).locator('.library-item').first().click({ button: 'right' })
+  await page.getByRole('menuitem', { name: /조각 펼쳐서 고치기/ }).click()
+  const bench = page.getByTestId('fragment-bench'), asm = bench.getByRole('region', { name: '어디에 다시 이을까' })
+  await asm.getByLabel('Push 받을 곳').selectOption({ label: 'Mapper · Control' })
+  await asm.getByLabel('3D 형태 (실제 표면 계산) · Energy 보낼 곳').selectOption({ label: 'Audio FM · Mod (지금 Particles (실제 시뮬레이션) 대신)' })
+  await asm.getByRole('button', { name: '전체 작품에서 미리 돌려 보기' }).click()
+  await expect(bench.getByTestId('bench-whole')).toContainText('소리 변조 지수')
+  await page.screenshot({ path: 'test-results/pd05-assemble.png' })
+  await asm.getByRole('button', { name: '이렇게 붙이고 잇기' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '조각을 붙이고 이었어요' })).toBeVisible()
+  // 소리: 실제 Web Audio 변조 지수가 붙인 표면의 출렁임을 따른다(= 기본 2.5 × energy, 입자 정렬도가 아님)
+  await page.getByRole('button', { name: '라이브러리 닫기' }).or(page.getByRole('button', { name: '라이브러리', exact: true })).first().click()
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  const stage = page.getByRole('region', { name: '결과 전용 화면' })
+  await stage.hover(); await page.getByRole('button', { name: '소리 켜기' }).click()
+  const meter = page.getByTestId('audio-plug-meter')
+  await expect(meter).toHaveAttribute('data-audio-state', 'sounding')
+  const gap = () => soundGap(page)
+  await expect.poll(gap, { timeout: 5000 }).toBeGreaterThan(0.05)
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByRole('button', { name: '실행 취소' }).click()
+  await expect(page.locator('.react-flow__node', { hasText: '· 붙임' })).toHaveCount(0)
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await expect.poll(gap, { timeout: 5000 }).toBeLessThan(0.02)
 })
