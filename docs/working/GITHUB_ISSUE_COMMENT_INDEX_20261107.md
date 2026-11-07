@@ -146,3 +146,91 @@
 - 최신 사용자 정정·USER_APPROVED와 과거 AI 제안·프로토타입 상태를 혼동하지 않는다.
 - 가장 긴 #7의 68댓글에도 원본 요구와 변경 이력이 포함되므로 해당 CW 주제별 전체 텍스트 검색과 직접 링크 인용 필수.
 - 이후 Issue #29~47 댓글을 같은 원장에 추가한다.
+
+## Issue 댓글 인덱스 — 2차 (UI·설계·디자인·전문 AI 최신 정정)
+
+### Issue #29 (2개)
+- [6557258218](https://github.com/ronarkim-max/creative-workstation/issues/29#issuecomment-6557258218) · Opus Medium 1회 완료56.1초, actual model claude-opus-5-5/Pro/cre · 506자
+- [6557306938](https://github.com/ronarkim-max/creative-workstation/issues/29#issuecomment-6557306938) · DESKTOP001 IMPLEMENTED/TESTED: 사용자 프로젝트 한정 다운로드·패키징·실행 승인 후  · 955자
+
+### Issue #30 (2개)
+- [6557511659](https://github.com/ronarkim-max/creative-workstation/issues/30#issuecomment-6557511659) · 진행 체크포인트(전체 완료 아님): Claude Opus 5.5 Medium / 기존 Pro / 도구 비활성 · 570자
+- [6557652283](https://github.com/ronarkim-max/creative-workstation/issues/30#issuecomment-6557652283) · CONNECT-001 첫 실제 연결 구현/검증 체크포인트: 로컬 커밋 2ac5249 (codex/ui28-p · 686자
+
+### Issue #31 (2개)
+- [6557756232](https://github.com/ronarkim-max/creative-workstation/issues/31#issuecomment-6557756232) · 구현·독립 검증 체크포인트 (2026-11-01) · 682자
+- [6557767629](https://github.com/ronarkim-max/creative-workstation/issues/31#issuecomment-6557767629) · 후속 독립 시험 완료: 실제 Connect-002 EXE에서 확대 버튼 + 빈 공간 드래그로 viewport · 329자
+
+### Issue #32 (1개)
+- [6557858451](https://github.com/ronarkim-max/creative-workstation/issues/32#issuecomment-6557858451) · 구현·검증 완료 범위: 로컬 커밋 `e05a1cd` (push/merge 없음). 숫자 ↑↓ 및 Shift  · 614자
+
+### Issue #33 (6개)
+- [6557844175](https://github.com/ronarkim-max/creative-workstation/issues/33#issuecomment-6557844175) · 기존 설계와 대조: UX_V0_SPEC의 Panel Layout(위치/폭/기본 도킹) 및 AI Panel(전 · 308자
+- [6557897267](https://github.com/ronarkim-max/creative-workstation/issues/33#issuecomment-6557897267) · 사용자 정정 — 기본 진입점은 작업 영역 단위 · 478자
+- [6557927113](https://github.com/ronarkim-max/creative-workstation/issues/33#issuecomment-6557927113) · 사용자 후속 정정 · 413자
+- [6557962311](https://github.com/ronarkim-max/creative-workstation/issues/33#issuecomment-6557962311) · 진행 검증: 기능 묶음AI 구현 후 208unit/13Playwright 통과. 실제 기존로컬qwen으로 F · 343자
+- [6558069319](https://github.com/ronarkim-max/creative-workstation/issues/33#issuecomment-6558069319) · 구현·검증 체크포인트 · 811자
+- [6558078776](https://github.com/ronarkim-max/creative-workstation/issues/33#issuecomment-6558078776) · 최종 로컬 커밋 `7ed3348` (codex/ui28-prototype-demo). git diff --c · 115자
+
+### Issue #34 (1개)
+- [6558232515](https://github.com/ronarkim-max/creative-workstation/issues/34#issuecomment-6558232515) · #34 구현·검증 체크포인트 · 808자
+
+### Issue #35 (1개)
+- [6558586156](https://github.com/ronarkim-max/creative-workstation/issues/35#issuecomment-6558586156) · 오늘 종료 체크포인트 — #35 · 1238자
+
+### Issue #36 (1개)
+- [6558754491](https://github.com/ronarkim-max/creative-workstation/issues/36#issuecomment-6558754491) · 최종 후속 수정 — #36 / 오늘 종료 · 1200자
+
+### Issue #37 (1개)
+- [6558959728](https://github.com/ronarkim-max/creative-workstation/issues/37#issuecomment-6558959728) · Issue #37 구현·독립 검증 완료 (2026-11-01).  사용자 최신 정정 반영: 하단 매뉴얼을 자 · 1219자
+
+### Issue #38 (2개)
+- [6559053600](https://github.com/ronarkim-max/creative-workstation/issues/38#issuecomment-6559053600) · 추가 사용자 요청: 결과 화면 사이드에서 작품 목록/속성/외부 연결/변경 검토 등의 도구를 켜고 끄기. 구조 · 253자
+- [6559235568](https://github.com/ronarkim-max/creative-workstation/issues/38#issuecomment-6559235568) · Issue #38 구현 및 독립 검증 완료.  사용자 정정 2건 반영: - 결과에서 시간/재생 UI·60초  · 1388자
+
+### Issue #39 (1개)
+- [6591998257](https://github.com/ronarkim-max/creative-workstation/issues/39#issuecomment-6591998257) · 2026-11-03 Claude 공동 설계 결과 — 새 정본 #40 · 447자 · CUT-01,CUT-02,CAP-01
+
+### Issue #40 (17개)
+- [6591988840](https://github.com/ronarkim-max/creative-workstation/issues/40#issuecomment-6591988840) · Creative Workstation — 사용자 요구 인터뷰 기록 · 6003자
+- [6591997750](https://github.com/ronarkim-max/creative-workstation/issues/40#issuecomment-6591997750) · 앞으로의 작업 계획 v2 — PROPOSED (Claude 권고, 2026-11-03 갱신) · 5257자 · CAP-01,CUT-01,CUT-02,DL-065
+- [6598665635](https://github.com/ronarkim-max/creative-workstation/issues/40#issuecomment-6598665635) · 최신 시제품 코드 대조표 — `codex/ui28-prototype-demo` @ e56b607 (2026-11-03, Claude) · 3245자 · CAP-01,CUT-01,CUT-02
+- [6598706883](https://github.com/ronarkim-max/creative-workstation/issues/40#issuecomment-6598706883) · main 갱신 완료 (2026-11-03) · 271자
+- [6599213064](https://github.com/ronarkim-max/creative-workstation/issues/40#issuecomment-6599213064) · 트랙 B 한 바퀴 1차 구현 — Draft PR #43 (2026-11-03) · 362자
+- [6599472887](https://github.com/ronarkim-max/creative-workstation/issues/40#issuecomment-6599472887) · Windows 패키징 검증 기록 (2026-11-03, Codex)  사용자 요청에 따라 `claude/lo · 830자
+- [6600051884](https://github.com/ronarkim-max/creative-workstation/issues/40#issuecomment-6600051884) · CAP-01 사용자 정정(2026-11-03) 기록: 포착 기본 = 화면에서 물체 선택 → 실제 움직임 +  · 205자 · CAP-01
+- [6600093012](https://github.com/ronarkim-max/creative-workstation/issues/40#issuecomment-6600093012) · 인수인계 (2026-11-03 18:35 KST, Claude 세션 교대) · 607자 · CAP-01
+- [6600387598](https://github.com/ronarkim-max/creative-workstation/issues/40#issuecomment-6600387598) · 개발 기록 (2026-11-03 18:5x KST) — 여러 방식 미리 보고 고르기 · 840자
+- [6605132575](https://github.com/ronarkim-max/creative-workstation/issues/40#issuecomment-6605132575) · 새 계획 추가(2026-11-03 사용자 요청): #45 — ① 결과/구조/나란히 탭마다 화면 위치·확대를  · 241자
+- [6605211703](https://github.com/ronarkim-max/creative-workstation/issues/40#issuecomment-6605211703) · 개발 기록 (2026-11-03 22:4x KST) — 외부 연결 앞당김 1단계: 꽂은 움직임 → TouchDesigner 실시간 · 1173자
+- [6605838370](https://github.com/ronarkim-max/creative-workstation/issues/40#issuecomment-6605838370) · 실제 확인 (2026-11-03 23:02 KST) · 331자
+- [6606524188](https://github.com/ronarkim-max/creative-workstation/issues/40#issuecomment-6606524188) · 외부 연결 2단계 진행: TouchDesigner와 양방향으로 잇기 구현 완료(PR #43에 코멘트). 우리 · 351자
+- [6617347663](https://github.com/ronarkim-max/creative-workstation/issues/40#issuecomment-6617347663) · 사용자 승인 기록 (2026-11-04 07:4x KST) · 481자
+- [6628853925](https://github.com/ronarkim-max/creative-workstation/issues/40#issuecomment-6628853925) · 2026-11-04 추가 사용자 승인 — 기존 기술 조사·차용·변형·재발명 개발 철학 · 674자
+- [6628949718](https://github.com/ronarkim-max/creative-workstation/issues/40#issuecomment-6628949718) · 2026-11-04 사용자 추가 확정 — OPEN-CREATIVE / SIMPLE-INTERACTION · 881자
+- [6648186829](https://github.com/ronarkim-max/creative-workstation/issues/40#issuecomment-6648186829) · 2026-11-05 추가 사용자 지시 — **도미노식 연속 창작 기획**. 사용자는 “내가 다음이라고 하지  · 948자 · DOMINO-001,DOMINO-002,DOMINO-003,DOMINO-004
+
+### Issue #44 (5개)
+- [6599844837](https://github.com/ronarkim-max/creative-workstation/issues/44#issuecomment-6599844837) · 2026-11-03 후속 보완 — 누락 12장 원본 회수 및 원장 갱신 · 1057자
+- [6600017311](https://github.com/ronarkim-max/creative-workstation/issues/44#issuecomment-6600017311) · 2026-11-03 누락 원본 12장 추가 완료 — 원격 검증 완료 · 1191자
+- [6600378614](https://github.com/ronarkim-max/creative-workstation/issues/44#issuecomment-6600378614) · [USER_APPROVED · VISUAL-REDESIGN-01] UI의 **시각 디자인 전체 교체**, 레이아웃·기능 시스템 유지 (2026-11-03) · 1861자
+- [6622826783](https://github.com/ronarkim-max/creative-workstation/issues/44#issuecomment-6622826783) · 후속 디자인 작업 인계: 사용자 요청에 따라 **정적 이미지 시안 반복을 중단하고 Claude Code가 실 · 508자
+- [6623286500](https://github.com/ronarkim-max/creative-workstation/issues/44#issuecomment-6623286500) · 2026-11-04 디자인 자료 인계 정본을 추가했습니다: [마스터 결정·요구 정본](https://gith · 623자
+
+### Issue #45 (0개)
+
+### Issue #46 (3개)
+- [6623337318](https://github.com/ronarkim-max/creative-workstation/issues/46#issuecomment-6623337318) · 2026-11-04 — 전체 논의 GitHub 보존 완료 (설계 문서, 제품 구현과 별개) · 965자
+- [6628854923](https://github.com/ronarkim-max/creative-workstation/issues/46#issuecomment-6628854923) · **지속 철학 문서 Draft PR #49:** https://github.com/ronarkim-max/creative-workstation/pull/49 · 490자
+- [6648187429](https://github.com/ronarkim-max/creative-workstation/issues/46#issuecomment-6648187429) · 2026-11-05 추가 사용자 지시 — **도미노식 연속 창작 기획**. 사용자는 “내가 다음이라고 하지  · 948자 · DOMINO-001,DOMINO-002,DOMINO-003,DOMINO-004
+
+### Issue #47 (1개)
+- [6623286004](https://github.com/ronarkim-max/creative-workstation/issues/47#issuecomment-6623286004) · [2026-11-04] 누락 방지용 전면 디자인 정본 인계 완료 · 2467자
+
+## 추가 특별주의
+
+- **#33:** AI 호출은 최소 Node/Parameter마다 고정 버튼이 아니라 **의미 있는 기능 묶음** 안에서 기본 진입. 후속 사용자 정정 2회를 함께 읽을 것.
+- **#38/#40:** Result의 상시 타임라인·재생 UI 삭제, Structure에 상시 프리뷰 금지, CAP-01 실제 객체/생성규칙 포착 기본, 시작화면 등 최신 정정 확인.
+- **#44/#47:** 총 사용자 원본 22장, 초기 업로드 10장만이었던 오래된 이슈 본문을 최종 버전으로 오인 금지.
+- **#46:** 실제 AI가 창작 기술 구현/전문 프로그램을 다룰 때 원래 목표와 사용자의 평가 기준 확인.
+- **#29/#30:** 초기에 입증된 실제 오디오/모델·Windows/전문 앱 시험은 인정하되 전체 새로운 AI 알고리즘 제작과 제품 완성과 별개.
