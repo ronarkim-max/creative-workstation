@@ -10,6 +10,10 @@
 
 이 계획의 W0~W6은 [CW 101·PD 16별 원문 추적표](MASTER_SOURCE_CROSSWALK_20261107.md), [GitHub 출처 인벤토리](MASTER_GITHUB_SOURCE_INVENTORY_20261107.md), [73개 DL·19개 OPEN 의제별 배정](MASTER_DECISION_BY_DECISION_TRACE_20261107.md), [40개 추가 세부 요구·정정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md)을 함께 적용한다. 기존 104개의 상위 요구만 보고 기능을 완료로 선언하지 않는다. 원문 조사에만 시간을 쓰지 말고 실제 Result·AI·Fragment·재조립 및 UI/UX를 개발한다.
 
+## 추가 사용자 원문 단위 감사
+
+[**인터뷰 22라운드 90개 문장 단위**](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md), [**168개 GitHub 댓글 단위 출처·담당 후보**](MASTER_168_GITHUB_COMMENTS_TRACE_20261107.md)를 추가로 색인했다. 각 PD/CW의 원문 자료는 [작업별 지도](MASTER_SOURCE_CROSSWALK_20261107.md)에서 확인한다. 요약에 없는 세부 예외까지 실제 창작 경로에 구현하고, 오래된 정정·거절·미승인 영역은 현재 결정과 구별해야 한다.
+
 ## 0. 이번 수정이 해결하는 본질적인 실패
 
 1. **현재 Result는 완성된 작품의 통합 표현을 일관되게 구현하지 못함.** PR #63의 `result-stage.tsx`에는 `deriveMock`·'바람 신호 MOCK'이 남고, 별도 CPU 입자/실제 Web Audio/TD 외부 영상의 조합이 부분 구현. 이미 된 코드는 재사용하지만 **임시 시각 결과/노드 몇 개 = 한 작품 완성**이라고 할 수 없다.
