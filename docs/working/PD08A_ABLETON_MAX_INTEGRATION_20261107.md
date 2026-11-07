@@ -1,6 +1,6 @@
 # PD-08A — Ableton Live·Max 긴급 양방향 창작 연동 (2026-11-07)
 
-**위치:** PD-08 완료 직후, PD-09 이전에 실행할 독립 제품 납품 패킷. 기존 PD-00~15 및 CW-101개를 삭제/재번호화하지 않는다. **사용자 직접 요구:** "Pd08번 다음에 급하게 에이블톤이랑 맥스 연결하는 플랜을 넣어야해 ... 특히 에이블톤." 우선순위는 사용자 지시, 아래 구현 방식은 **PROPOSED / NOT IMPLEMENTED / NOT LIVE-VERIFIED**. PD-13의 외부 호환성 심화/AI 기술자와 중복하지 않는다.
+**위치:** PD-08 완료 직후, PD-09 이전에 실행할 독립 제품 납품 패킷. 기존 PD-00~15 및 CW-101개를 삭제/재번호화하지 않는다. **사용자 직접 요구:** "Pd08번 다음에 급하게 에이블톤이랑 맥스 연결하는 플랜을 넣어야해 ... 특히 에이블톤." 우선순위는 사용자 지시, 아래 구현 방식은 **PROPOSED**. 실제 상태(2026-11-07 22:40): A1·A2 일부 구현·**사용자 PC 실앱 일부 확인**, S1 첫 조각은 가짜 Live까지 — `MCP_TRIPO_VORK_INTEGRATION_REVISION_20261107.md` §9.1 · 코드 PR #65 `docs/working/PD08A_LIVE_MAX_BUILD.md`. PD-13의 외부 호환성 심화/AI 기술자와 중복하지 않는다.
 
 ## 0. 제품 목표와 사용자 행동
 우리 프로그램은 독립 다매체 창작 엔진으로 남고 Ableton은 실제 작곡·편곡·믹싱·클립 작업의 호스트로 사용한다. 사용자는 (1) 우리 프로그램에서 만든 자연/입자/수학적 생성 규칙으로 Live 악기·이펙트·MIDI·오디오를 제어하고 (2) Live에서 선택한 클립/트랙/소리/파라미터를 우리 프로그램에 실제 입력·창작 재료로 보내며 (3) MIDI/오디오 생성 결과를 Live 클립/Arrangement에 반영하고 (4) Max 패치에서도 같은 데이터를 왕복·수정한다. 연결은 별도 복잡한 패널 여러 개가 아니라 **외부 장치/작품을 포트 하나로 보고 필요 시 펼치는 방식**. 기술이 단순값 전송을 넘어서는 PD-08의 생성 규칙 변환·Closure·출처/구조 연동을 훼손하지 않는다.
@@ -15,7 +15,7 @@
 
 ## 2026-11-07 MCP 도입으로 변경된 구현 전략 — 반드시 선행 검토
 
-**[MCP·Tripo·vork 외부 툴 채택/기존 계획 개편](MCP_TRIPO_VORK_INTEGRATION_REVISION_20261107.md) §3/§5**를 먼저 읽는다. 특히 **A0에서 Producer Pal(12.3+ M4L+MCP/REST; 12.3에 일부 API 제한) 및 windmonarch/AbletonMCP(12.2.7+)를 실제 Windows Live 12.3에서 비교**한다. 실제 트랙·클립·파라미터 CRUD가 가능한 경로는 재사용하여 중복 M4L 구현을 줄이고, 기존 A1의 독자적 'M4L bridge.amxd'는 **관찰/정밀 제어/typed port/authority 및 미지원 기능에 필요한 최소 구현**으로 범위를 조정한다. A2의 MIDI 노트/클립/오디오 생성도 기존 API/REST/MCP가 충분하면 재사용한다. 후보의 실앱/라이선스/원본 보호 조건에 실패하면 직접 M4L/LOM adapter로 되돌아간다. 외부 Claude Code MCP 연결 성공과 우리 앱 내부 직접 AI tool client 구현 성공은 별도 증거. **A3~A5의 생성 관계 왕복·시간/Latency·실시간 MIDI/PCM/VST3·M4L DSP는 MCP로 대체 금지. A6 Max9 patch AI 편집은 기존 Max MCP 후보 우선 평가하고 OSC 실제 제어 브리지는 그대로 둔다.** 이 절은 아래 초기 A0~A7 원문보다 이후의 실행 우선순위이며, 변경되지 않은 수용조건은 모두 보존한다.
+**[MCP·Tripo·vork 외부 툴 채택/기존 계획 개편](MCP_TRIPO_VORK_INTEGRATION_REVISION_20261107.md) §3/§5**를 먼저 읽는다. 특히 **A0에서 Producer Pal(12.3+ M4L+MCP/REST; 12.3에 일부 API 제한) 및 windmonarch/AbletonMCP(12.2.7+)를 실제 Windows Live 12.3에서 비교**한다. 실제 트랙·클립·파라미터 CRUD가 가능한 경로는 재사용하여 중복 M4L 구현을 줄이고, 기존 A1의 독자적 'M4L bridge.amxd'는 **관찰/정밀 제어/typed port/authority 및 미지원 기능에 필요한 최소 구현**으로 범위를 조정한다. A2의 MIDI 노트/클립/오디오 생성도 기존 API/REST/MCP가 충분하면 재사용한다. 후보의 실앱/라이선스/원본 보호 조건에 실패하면 직접 M4L/LOM adapter로 되돌아간다. **(Claude 검토 §9: 그 직접 adapter `CW Bridge.amxd`는 이미 있고 실앱 일부 확인됨 — 버리지 않고, MCP는 AI 편집 범위를 넓히는 추가 경로로 비교. 설치는 사용자 승인 뒤.)** 외부 Claude Code MCP 연결 성공과 우리 앱 내부 직접 AI tool client 구현 성공은 별도 증거. **A3~A5의 생성 관계 왕복·시간/Latency·실시간 MIDI/PCM/VST3·M4L DSP는 MCP로 대체 금지. A6 Max9 patch AI 편집은 기존 Max MCP 후보 우선 평가하고 OSC 실제 제어 브리지는 그대로 둔다.** 이 절은 아래 초기 A0~A7 원문보다 이후의 실행 우선순위이며, 변경되지 않은 수용조건은 모두 보존한다.
 
 ## 1. 기술 연결 구조 — 역할 분리
 ```text

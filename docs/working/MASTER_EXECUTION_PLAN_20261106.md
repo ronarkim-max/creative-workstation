@@ -130,7 +130,7 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 
 ### [ ] PD-07 — 새 계산 원리·코드·도구를 AI가 실제 발명/실행
 
-- **새 사용자 도구 계획(2026-11-07):** [MCP·Tripo·vork 통합/기존 계획 변경정본](MCP_TRIPO_VORK_INTEGRATION_REVISION_20261107.md) §5 P-MCP-00/P-MCP-BLENDER/P-TRIPO/P-VORK. AI tool registry의 단일 의도·권한·실제 결과 검증을 먼저 세우고 Blender MCP와 Tripo를 **짧은 실제 창작 수직 슬라이스**에서 시험한다. MCP의 외부 AI 조작과 독립 앱의 내장 MCP-client 구현/자체 임의 계산 발명은 다르다. 기존 PD-07 핵심 구현 지연 금지. Tripo 서비스 과금·외부 이미지 전송은 사전 승인.
+- **새 사용자 도구 계획(2026-11-07):** [MCP·Tripo·vork 통합/기존 계획 변경정본](MCP_TRIPO_VORK_INTEGRATION_REVISION_20261107.md) §5 P-MCP-00/P-MCP-BLENDER/P-TRIPO/P-VORK. AI tool registry의 단일 의도·권한·실제 결과 검증을 먼저 세우고 Blender MCP와 Tripo를 **짧은 실제 창작 수직 슬라이스**에서 시험한다. MCP의 외부 AI 조작과 독립 앱의 내장 MCP-client 구현/자체 임의 계산 발명은 다르다. 기존 PD-07 핵심 구현 지연 금지. Tripo 서비스 과금·외부 이미지 전송은 사전 승인 — **지금 규칙 'API 종량제 금지'와 부딪혀 BLOCKED-COST**, 앱 내장 AI의 MCP 도구 사용도 새 권한 게이트([개편정본 §9](MCP_TRIPO_VORK_INTEGRATION_REVISION_20261107.md)).
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [PD-07 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#pd-07) · 관련 자료: Archive 08, Archive 13, TECH, AIHIST, AIPLAN · 관련 DL: DL-004, DL-009, DL-018; **필수 GAP:** GAP-007, GAP-022, GAP-031, GAP-035, GAP-036, GAP-040. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 - **새로 찾아낸 원문 결정(GAP-041~044):** GAP-043 — [원문·상태·실제 구현 체크](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md). 이미 구현된 것과 사용자 요청·Claude의 후보를 구분하고 본 작업에서 반영한다.
@@ -154,7 +154,7 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 
 - **연동 전략 갱신:** [MCP·Tripo·vork 통합 개편정본](MCP_TRIPO_VORK_INTEGRATION_REVISION_20261107.md) §3/§5 P-ABLETON-MCP/P-MAX-MCP 필독. A0에서 Producer Pal(Live 12.3 일부 제한, M4L+REST/MCP)·windmonarch(AbletonMCP)를 먼저 Windows 실제 Live에서 비교하고 가능한 clip/track/edit 작업은 재사용. 미지원·승인 불가 기능만 소형 M4L/LOM 추가 구현. **MCP는 Live의 sample-accurate/연속 오디오가 아님**: 실시간 MIDI·param·Link·native audio bridge 및 S1 관계 변환 인수는 유지. Max9 구조 편집 MCP 후보도 A6에서 평가하고 기존 OSC 유지.
 
-> **2026-11-07 사용자 직접 우선순위 요청.** 기존 PD-00~15 번호/101개 CW/원문·기각 결정은 보존한다. 이 패킷은 별도 중간 납품이며 기존 **PD-13의 전체 외부 전문 프로그램 심화 연동을 대체하지 않는다.** 구현 방식은 PROPOSED, 현재 NOT IMPLEMENTED / NOT LIVE-VERIFIED.
+> **2026-11-07 사용자 직접 우선순위 요청.** 기존 PD-00~15 번호/101개 CW/원문·기각 결정은 보존한다. 이 패킷은 별도 중간 납품이며 기존 **PD-13의 전체 외부 전문 프로그램 심화 연동을 대체하지 않는다.** 구현 방식은 PROPOSED. 현재(2026-11-07 22:40): A1·A2 일부 구현·실앱 일부 확인, S1 첫 조각 가짜 Live까지(PR #65) — UAT-LIVE-01 미실행.
 
 - **실행 정본:** [PD08A_ABLETON_MAX_INTEGRATION_20261107.md](PD08A_ABLETON_MAX_INTEGRATION_20261107.md) — A0~A7 작업 패킷·구조/제약/공식 근거·실제 Live/Max 인수시험(UAT-LIVE-01)을 **반드시 열어** 개발한다.
 - **철학 기반 심화 구상:** [PD08A_CREATIVE_INTEGRATION_DEEP_DESIGN_20261107.md](PD08A_CREATIVE_INTEGRATION_DEEP_DESIGN_20261107.md) — S1~S4 창작 사례/단일 외부 포트·원본·추정 구별/Live automation 제어 충돌/실시간 audio 경로 선택 게이트. **PROPOSED**이며 제품 철학 검증 후 채택.

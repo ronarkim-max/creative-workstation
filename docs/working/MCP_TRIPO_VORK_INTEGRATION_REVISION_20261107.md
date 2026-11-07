@@ -120,3 +120,29 @@
 ## 8. 관련 기존 원문과 외부 출처
 - 마스터: `docs/working/MASTER_EXECUTION_PLAN_20261106.md`; `docs/working/CW_SOURCE_ROUTING_MATRIX_20261107.md`; `docs/working/PD08A_ABLETON_MAX_INTEGRATION_20261107.md`; `docs/working/PD08A_CREATIVE_INTEGRATION_DEEP_DESIGN_20261107.md`; `docs/working/CONNECT001.md`; `prompts/CLAUDE_FULL_PRODUCT_HANDOFF_20261107.md`. 기존 archive 11~13, 16~26, `OPEN_CREATIVE_SIMPLE_INTERACTION_PRINCIPLE.md`, AI-PRO 및 외부 도구 통합 결정·승인/유예/기각 근거를 반드시 재확인.
 - 오픈소스/공식: `ahujasid/mcp-for-blender` README `generate_3d`/Tripo https://github.com/ahujasid/mcp-for-blender ; Blender Lab https://www.blender.org/lab/mcp-server/ ; Derivative https://docs.derivative.ca/MCP ; Ableton candidates https://github.com/windmonarch/AbletonMCP , https://producer-pal.org/installation/other-mcp ; Max https://github.com/ersatzben/maxmsp-mcp , https://github.com/signalcompose/maxmcp ; Tripo https://github.com/Tripo-Developer/tripo-mcp , https://github.com/Tripo-Developer/tripo-3d-for-blender ; Vork https://github.com/voyager-so/vork , https://voyager.so/blog/what-is-vork .
+
+## 9. Claude 검토 — 철학·기존 계획·실제 구현과 대조 (2026-11-07 22:40 KST, Claude Opus 5.5)
+
+읽은 원문: 이 문서 전문 · 마스터 플랜 PD-07/PD-08A/PD-12/PD-13 항목 · PD08A 실행 정본·심화 설계 전문 · 라우팅 표 변경분 · `AGENTS.md`(PHILOSOPHY-OPS-01·비용 규칙) · `claude/pd-00-02-first-artwork` 브랜치의 실제 코드(PR #65, f610882). 1~8절의 방향(MCP = AI 편집 경로, 실시간 데이터 경로·자체 엔진·Closure는 유지, 도구마다 UI·에이전트 만들지 않음)은 철학과 맞아 **그대로 둔다.** 아래만 고치거나 더한다.
+
+### 9.1 실제 상태와 다른 서술 — 바로잡음(사실)
+- **PD-08A A1/A2는 "아직 안 만든 큰 M4L CRUD"가 아니다.** 이미 있는 것: `CW Bridge.amxd`(cw_live.js + cw_max_net.js), Max 단독 패치 브리지 — TD·Blender와 같은 연결 모양(구조 CWS1·값 CWV1·답 CWK1·명령 CWC1). **사용자 PC의 실제 Live 12 Suite·Max 9에서 확인함(2026-11-07 20:05~20:30):** Live 구조 탭 · 새 MIDI 클립(4마디·노트 33개) 생성 · Operator 값 앱→Live·Live→앱 · "그사이 바뀜" 거절 · 실행 취소 · Max 패치 구조·선·값 바꾸기·실행 취소. 그 뒤 **S1 첫 조각**(Live MIDI 클립 읽기 → 리듬 노드 → 잇기 → 같은 리듬으로 새 클립)은 가짜 Live까지만(실앱 대기). 그러므로 §3·§5의 "A1/A2 변경"은 **"이미 있는 작은 커넥터를 버리거나 MCP로 갈아타지 않는다 — MCP 후보는 AI 편집 범위를 넓히는 추가 경로로 비교한다"**로 읽는다.
+- 사용자 PC 버전(실제 화면에서 본 것): **Ableton Live 12 Suite(12.4.7 업데이트 대기 표시)** · **Max 9**(9.2.1 업데이트 알림) · **Blender 5.2** · TouchDesigner(버전 미확인). §2·§5의 "사용자 Live 12.3" 가정은 실기기로 다시 확인할 것 — 12.4.x면 Producer Pal의 12.3 제한 표가 일부 해당 없을 수 있고, idx3d(12.4.5 베타 조건)도 후보에서 빠지지 않을 수 있다. Blender Lab MCP(5.1+)는 5.2와 문서상 맞음.
+
+### 9.2 충돌 — 규칙을 우선하고 게이트로 둠
+1. **Tripo는 사용량 과금(API 크레딧)이다 → 지금 규칙 "API 종량제 금지"(AGENTS.md)와 부딪힌다.** 계획에는 남기되 상태를 **BLOCKED-COST(사용자 승인 전 호출·키 발급·결제 금지)**로 둔다. Blender MCP `generate_3d`도 Tripo/Hyper3D 키·크레딧을 쓰면 같은 게이트. 무료 체험 크레딧이라도 키 복사·외부 이미지 업로드는 승인 대상.
+2. **앱 안 AI가 MCP를 쓰려면 지금의 안전 설정을 바꿔야 한다.** 2026-11-07 사용자 선택("구독 CLI로 연결")으로 앱은 Claude Code CLI를 `--permission-mode plan`(도구 쓰기 없음)·빈 임시 폴더·고정 인자로 부른다. MCP 도구를 쓰게 하면 그 AI가 바깥 프로그램을 직접 바꾸게 되므로 **새 권한 게이트**(어떤 MCP 서버·어떤 도구만·쓰기 전 미리보기·몇 번까지)를 사용자 승인 후 연다. 그 전까지는 §4의 말대로 "외부 Claude Code에서 MCP 시험"과 "앱 내장"을 섞지 않는다.
+3. **임의 코드 실행 MCP(ahujasid `execute_blender_code`, TDMCP의 Python/DAT, Max JS)는 지금 브리지의 "허용된 명령만" 원칙보다 넓다.** 첫 수직 슬라이스는 **읽기·검사 도구부터**, 쓰기는 복사본 장면/패치에서, 임의 코드 도구는 사용자 승인 뒤. 공식 Lab 문서의 경고(안전장치 없음)를 그대로 화면에 알린다.
+4. **설치는 모두 승인 대상**(AGENTS: 새 설치·서비스 금지): Blender MCP addon·uv/uvx, Producer Pal `.amxd`, windmonarch Remote Script, maxmsp-mcp, TDMCP `.tox`, vork 빌드. §5의 "A0에서 실제 Live에서 비교"는 설치 승인을 받은 뒤 시작한다.
+
+### 9.3 빠진 것 — 더함(철학 표 기준)
+- **직접 편집 자유·되돌리기:** AI가 MCP로 바꾼 것도 우리 구조 탭(TD·Blender·Ableton·Max 실제 구조)에 보여야 하고, **외부 변경 기록(external history)**에 "AI가 MCP로 바꿈 — 무엇을·전 값"으로 남아 사람이 같은 자리에서 고치거나 되돌릴 수 있어야 한다(조용히 바뀐 외부 상태 금지). MCP 서버가 바꾼 값은 우리 "그사이 바뀜" 검사에 걸리므로, 같은 값을 두 길로 쓰는 경우(MCP 쓰기 + 우리 브리지 쓰기)는 **한 번에 한 쪽만 쓰는 규칙**(심화 설계 4절 single writer)을 따른다.
+- **두 작업 흐름:** MCP·Tripo는 의도 중심 작업을 빠르게 하는 도구일 뿐, 무목적 실험의 필수 경로나 판정 기준이 되지 않는다(실험은 지금처럼 우리 그래프만으로도 됨).
+- **정직한 추출:** MCP로 읽은 장면·패치 = "그 프로그램이 공개한 구조", Tripo 모델 = "구운 결과(생성 원리 모름)", vork 장면 코드 = "AI가 쓴 우리 쪽 원본". 이 세 등급을 Asset/Closure의 출처 칸에 구분해 적는다(§5에 일부 있음 — 공통 규칙으로 올림).
+- **중복 방지 반대 방향:** 이미 있는 우리 브리지 기능(값 바꾸기·클립 만들기·구조 읽기)을 MCP로 **다시** 만드는 것도 중복이다. 비교 결과 MCP가 더 낫지 않으면 지금 것을 유지한다.
+
+### 9.4 바꾸지 않은 것
+§1 구분 · §2 후보 표(버전 재확인 메모만 9.1에) · §4 구조 그림 · §5 패킷 순서 · §6 체크리스트 · §7 작업 순서. PD-07 핵심("없는 연산을 AI가 만든다")·PD-12 자체 엔진·PD-08A A3~A5는 원문대로.
+
+### 9.5 사용자 승인 대기 목록(한 번에 묻기)
+Tripo 과금·키(BLOCKED-COST) · 앱 내장 AI의 MCP 도구 권한 · 각 MCP 설치(Blender·Ableton 후보 2개·Max·TD) · 임의 코드 실행 도구 허용 범위 · vork 설치/빌드·GPU 시험.
