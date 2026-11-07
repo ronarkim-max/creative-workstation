@@ -10,6 +10,7 @@ import { cleanExternal, type ExternalItem } from './external-fragment.ts'
 import type { Closure } from './closure.ts'
 import type { SimSelection, StateEvent } from './sim-live.ts'
 import type { Skill } from './skill.ts'
+import { MAX_CONTROLS, type GestureControl } from './gesture-control.ts'
 
 export const LIBRARY_KEY = 'cw.library.v1'
 export const MAX_ITEMS = 200
@@ -69,6 +70,12 @@ function cleanSim(v: unknown): ObjectPart['sim'] | undefined {
   const ev = Array.isArray(o.stateEvents) ? o.stateEvents.filter((x): x is StateEvent => typeof x === 'object' && x !== null && Number.isFinite((x as StateEvent).t) && typeof (x as StateEvent).nodeId === 'string' && ((x as StateEvent).op === 'reverse' || (x as StateEvent).op === 'turn') && Array.isArray((x as StateEvent).indices)) : []
   return picks.length || ev.length ? { picks, stateEvents: ev.slice(0, 500) } : undefined
 }
+function cleanControls(v: unknown): { controls?: GestureControl[] } {
+  if (!Array.isArray(v)) return {}
+  const ok = (k: unknown) => k === null || (typeof k === 'string' && k.length <= 128)
+  const out = v.filter((c): c is GestureControl => typeof c === 'object' && c !== null && typeof (c as GestureControl).id === 'string' && typeof (c as GestureControl).name === 'string' && typeof (c as GestureControl).nodeId === 'string' && typeof (c as GestureControl).nodeKind === 'string' && ok((c as GestureControl).x) && ok((c as GestureControl).y) && Number.isFinite((c as GestureControl).gain)).slice(0, MAX_CONTROLS)
+  return out.length ? { controls: out } : {}
+}
 export const MAX_SKILLS = 50
 /** 모양만 확인(실행 전 늘 dry-run이 다시 검사). 등록 상태는 시험 기록이 있어야만 유지 — 손으로 고친 파일이 시험 없이 'registered'가 되지 않게 */
 function cleanSkills(v: unknown): { skills?: Skill[] } {
@@ -93,6 +100,8 @@ function cleanObject(v: unknown): ObjectPart | undefined {
 export interface LibraryState {
   /** CW-605/606: 시연에서 만든 도구(재사용 절차형 스킬). 예전 기록에는 없음 */
   skills?: Skill[]
+  /** CW-805: 끌기 조작기(결과 화면 손짓 → 노드 값). 예전 기록에는 없음 */
+  controls?: GestureControl[]
   version: 1
   items: LibraryItem[]
   /** 외부 프로그램 조각(LIB-EXT, 2026-11-04). 옛 저장본에는 없다 → 빈 목록. 같은 서랍에 함께 보인다. */
@@ -147,6 +156,7 @@ export function readLibrary(storage: Pick<Storage, 'getItem'> | null): LibrarySt
       items: Array.isArray(items) ? items.map(cleanItem).filter((x): x is LibraryItem => x !== null).slice(0, MAX_ITEMS) : [],
       externals: Array.isArray(externals) ? externals.map(cleanExternal).filter((x): x is ExternalItem => x !== null).slice(0, MAX_ITEMS) : [],
       ...cleanSkills((parsed as { skills?: unknown }).skills),
+      ...cleanControls((parsed as { controls?: unknown }).controls),
     }
   } catch {
     return emptyLibrary()

@@ -14,6 +14,7 @@ import type { NodeId, Project } from '../model/types.ts'
 import { ParticleSim, isSimNode, resultSimIds, simSettings } from './particles.ts'
 import { EFFECT_TIMES, controlAt, isExternalInput, isStatefulExpr, traceControl } from './control-graph.ts'
 import { runExpr } from '../model/expr.ts'
+import { Oscillators, isOscNode, oscIds, oscSettings } from './oscillators.ts'
 
 export const simKey = (p: Project, id: NodeId): string => { const n = p.composition.nodes[id]; if (!n) return ''; const s = simSettings(n); return `${s.count}|${s.seed}` }
 
@@ -47,6 +48,7 @@ export class SimLive {
 
   /** CW-800 상태 식 노드의 이어지는 값(prev·px). 노드가 없어지면 지움 */
   readonly exprs = new Map<NodeId, { prev: number; px: number; finite: boolean }>()
+  readonly oscs = new Map<NodeId, { osc: Oscillators; key: string }>()
   /**
    * 결과 바퀴 한 번(화면과 다시 돌리기가 같은 함수): 입자 단계 → 상태 식 단계. 돌려준 값 = 그래프가 읽는 지금 값(live).
    * 순서: 입자는 상태 식의 **앞 바퀴** 값을 읽고, 상태 식은 이번 바퀴 입자 값을 읽는다(같은 순간 둘 다 기다리는 고리를 만들지 않음 — 한 바퀴 늦음).
@@ -61,6 +63,16 @@ export class SimLive {
       live.set(id, off?.has(id) ? 0 : e.sim.coherence())
     }
     const { nodes, nodeOrder } = p.composition
+    // CW-804 결합 발진기(정렬 법칙 이식): 입자 다음, 상태 식 앞
+    for (const id of oscIds(p)) {
+      const st = oscSettings(nodes[id]!), key = `${st.count}|${st.seed}|${st.spread}|${st.center}`
+      let e = this.oscs.get(id)
+      if (!e || e.key !== key) { e = { osc: new Oscillators(st.count, st.seed, st.spread, st.center), key }; this.oscs.set(id, e); this.counters.created++ }
+      e.osc.step(dt, Math.max(0, st.coupling + (off?.has(id) ? 0 : controlAt(p, id, 'coupling', t, o, live))), st.noise)
+      const { r, psi } = e.osc.order()
+      live.set(`${id}:order`, off?.has(id) ? 0 : r); live.set(`${id}:beat`, off?.has(id) ? 0 : Math.sin(psi)); live.set(id, off?.has(id) ? 0 : r)
+    }
+    for (const id of [...this.oscs.keys()]) if (!isOscNode(nodes[id])) { this.oscs.delete(id); this.counters.released++ }
     for (const id of nodeOrder) {
       const n = nodes[id]
       if (!isStatefulExpr(n)) continue

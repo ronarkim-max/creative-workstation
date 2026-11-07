@@ -19,6 +19,7 @@
  */
 import type { Composition, EdgeId, NodeId, Project } from '../model/types.ts'
 import { isSimNode } from './particles.ts'
+import { isOscNode } from './oscillators.ts'
 import { exprParsed, runExpr } from '../model/expr.ts'
 import type { GraphNode } from '../model/types.ts'
 
@@ -56,6 +57,7 @@ export function controlSupport(p: Project, id: NodeId): ControlSupport {
   if (n.kind === 'mapper') return { ok: true }
   // CW-306: 실제 입자 시뮬레이션의 정렬도 — 상태를 가진 값이라 지난 시각으로 다시 계산할 수 없고, 돌고 있는 시뮬레이션이 지금 값을 준다(live)
   if (isSimNode(n)) return { ok: true }
+  if (isOscNode(n)) return { ok: true }
   if (n.kind === 'delay') return n.delay?.unit === 'control-ticks' ? { ok: true } : { ok: false, reason: `지연 단위 ${n.delay?.unit ?? '없음'}는 아직 계산 못 함` }
   return { ok: false, reason: `${n.kind} 종류는 실제 소리 조절로 아직 계산 못 함` }
 }
@@ -102,6 +104,7 @@ export function traceControl(p: Project, nodeId: NodeId, portId: string, through
       const sn = p.composition.nodes[src]!
       if (sn.kind === 'source') continue
       if (isStatefulExpr(sn)) { if (throughState) walk(src, 'in'); continue }
+      if (isOscNode(sn)) { if (throughState) walk(src, 'coupling'); continue }
       if (isSimNode(sn)) { if (throughState) for (const port of sn.ports) if (port.direction === 'in' && port.domain === 'control') walk(src, port.id); continue }
       walk(src, 'in')
     }
@@ -144,7 +147,12 @@ export function controlAt(p: Project, nodeId: NodeId, portId: string, t: number,
   const inp = (id: NodeId, port: string, at: number, depth: number): number => {
     if (at < 0) return 0 // 시작 전
     let sum = 0
-    for (const e of incoming(p, id, port, blocked)) sum += out(e!.source.nodeId, at, depth)
+    for (const e of incoming(p, id, port, blocked)) {
+      const src = e!.source.nodeId
+      // CW-804 결합 발진기: 출력이 둘(질서도·박동) — 포트별 지금 값(live "id:port")
+      if (isOscNode(p.composition.nodes[src])) { const v = off?.has(src) ? 0 : live?.get(`${src}:${e!.source.portId}`); sum += typeof v === 'number' && Number.isFinite(v) ? v : 0; continue }
+      sum += out(src, at, depth)
+    }
     return Number.isFinite(sum) ? sum : 0
   }
   return inp(nodeId, portId, t, 0)
@@ -161,7 +169,7 @@ export const EFFECT_TIMES: readonly number[] = Array.from({ length: 31 }, (_, i)
 export function soundEffectOf(p: Project, nodeId: NodeId, voices: readonly NodeId[]): SoundEffect {
   const reaching = voices.filter((v) => traceControl(p, v, 'mod', true).nodes.includes(nodeId))
   if (!reaching.length) return { reaches: false, voices: [], change: 0, silentWithout: false }
-  if (reaching.some((v) => traceControl(p, v, 'mod', true).nodes.some((n) => isSimNode(p.composition.nodes[n]) || isExternalInput(p.composition.nodes[n]) || isStatefulExpr(p.composition.nodes[n])))) return { reaches: true, voices: reaching, change: 0, silentWithout: false, viaState: true }
+  if (reaching.some((v) => traceControl(p, v, 'mod', true).nodes.some((n) => isSimNode(p.composition.nodes[n]) || isExternalInput(p.composition.nodes[n]) || isStatefulExpr(p.composition.nodes[n]) || isOscNode(p.composition.nodes[n])))) return { reaches: true, voices: reaching, change: 0, silentWithout: false, viaState: true }
   const off = new Set([nodeId])
   let base = 0, diff = 0, without = 0
   for (const v of reaching) for (const t of EFFECT_TIMES) {

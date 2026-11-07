@@ -63,6 +63,9 @@ import { SimLive } from '../loop/sim-live.ts'
 import { closureOf } from '../loop/closure.ts'
 import { candidateOps } from '../loop/invent.ts'
 import { lawVariants } from '../loop/law-variants.ts'
+import type { Op } from '../model/commands.ts'
+import { MAX_CONTROLS, controlValue, rebind, type GestureControl } from '../loop/gesture-control.ts'
+import { ControlBar } from './control-bar.tsx'
 import { SkillTools } from './skill-tools.tsx'
 import { describeSelection, emptySelection, extractRule, mergeSelection, objectMotion, parseSpokenSelection, rulesFor, selectionSize, type ObjectSelection } from '../loop/object.ts'
 import { deriveMock, upstream } from './view.ts'
@@ -119,8 +122,40 @@ function WorkspaceApp() {
   const [startExample] = useState(() => { try { return new URLSearchParams(window.location.search).get('start') === 'example' || new URLSearchParams(window.location.search).get('start') === 'sim' } catch { return false } })
   const [started, setStarted] = useState(startExample)
   const [objSel, setObjSel] = useState<ObjectSelection>(emptySelection)
+  // CW-805 끌기 조작기: 켜져 있으면 결과 화면 끌기 = 묶은 값 바꾸기(gesture → 실행 취소 한 칸)
+  const [control, setControl] = useState<GestureControl | null>(null)
+  const controlStart = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
   const [simLive] = useState(() => new SimLive()) // P5: 결과 화면의 실제 입자 장부 — 고른 물체 패널이 같은 것에 상태 조작을 건다
   const pick = (next: ObjectSelection, additive: boolean) => setObjSel(s => mergeSelection(s, next, additive))
+  const makeControl = (nodeId: string) => {
+    const n = store.getCommittedState().document.composition.nodes[nodeId]
+    if (!n) return
+    const has = (k: string) => n.params.some((q) => q.id === k)
+    const c: GestureControl = { id: `ctl-${crypto.randomUUID()}`, name: `${n.label} 끌기`, nodeKind: n.kind, nodeId, x: has('coupling') ? 'coupling' : n.params[0]?.id ?? null, y: has('noise') ? 'noise' : n.params[1]?.id ?? null, gain: 1 }
+    const list = library.state.controls ?? []
+    if (list.length >= MAX_CONTROLS) { setError(`끌기 조작기는 ${MAX_CONTROLS}개까지예요`); return }
+    library.commit({ ...library.state, controls: [c, ...list] })
+    setControl(c); setObjSel(emptySelection())
+    notify(`끌기 조작기를 켰어요 — 결과 화면을 끌면 가로 ${c.x ?? '없음'} · 세로 ${c.y ?? '없음'}이 바뀌어요(끌기 한 번 = 실행 취소 한 칸)`)
+  }
+  const updateControl = (c: GestureControl) => { setControl(c); library.commit({ ...library.state, controls: (library.state.controls ?? []).map((x) => x.id === c.id ? c : x) }) }
+  const controlDrag = control ? {
+    begin: () => {
+      const b = rebind(store.getCommittedState().document, control)
+      if (!b.ok) { setError(b.why); return }
+      if (b.control.nodeId !== control.nodeId) updateControl(b.control)
+      const n = store.getCommittedState().document.composition.nodes[b.control.nodeId]!
+      controlStart.current = { x: n.params.find((q) => q.id === b.control.x)?.base ?? 0, y: n.params.find((q) => q.id === b.control.y)?.base ?? 0 }
+      const r = store.beginGesture(`control-${control.id}`, `끌기 조작기 · ${control.name}`); if (!r.ok) setError(r.error.message)
+    },
+    move: (dx: number, dy: number) => {
+      if (!store.getSnapshot().gesture) return
+      const doc = store.getCommittedState().document, ops: Op[] = []
+      for (const [axis, d] of [['x', dx], ['y', dy]] as const) { const id = axis === 'x' ? control.x : control.y, v = controlValue(doc, control, axis, controlStart.current[axis], d); if (id && v !== null) ops.push({ type: 'param.set', args: { nodeId: control.nodeId, paramId: id, base: v } }) }
+      if (ops.length) store.updateGesture(transaction(ops, `끌기 조작기 · ${control.name}`))
+    },
+    end: () => { if (store.getSnapshot().gesture) { const r = store.commitGesture(); if (!r.ok) setError(r.error.message) } },
+  } : undefined
   // VISUAL-01: TouchDesigner 실제 화면이 보이는 동안은 MOCK 위에서 고른 것이 의미가 없으므로 비운다.
   // 외부 프로그램(TD·Blender)의 실제 화면이 오는지, 둘 다 오면 어느 것을 앞에 둘지.
   const [livePictures, setLivePictures] = useState<Record<PictureKey, boolean>>({ td: false, blender: false })
@@ -448,7 +483,7 @@ function WorkspaceApp() {
     </div>}
     {safety.warning && <div role="status" className="workspace-error safety-warning">{safety.warning}</div>}
     {error && <div role="alert" className="workspace-error">{error}<button aria-label="오류 닫기" onClick={() => setError('')}>닫기</button></div>}
-    <div className={`mode-content mode-${shownView}`} ><div className="result-stage-container" hidden={shownView === 'structure'}><ResultStage key={sideBySide && activeVersion ? `a-${activeVersion.id}` : mode === 'b' && activeVersion ? `b-${activeVersion.id}` : 'live'} startTime={(sideBySide || mode === 'b') && activeVersion ? activeVersion.startT : 0} label={sideBySide ? '원래 작품' : '결과 전용 화면'} project={sideBySide ? original.getSnapshot().document : snapshot.document} active={shownView !== 'structure'} blank={!started} external={tdShowing && !sideBySide} selection={sideBySide ? undefined : objSel} onPick={sideBySide || tdShowing ? undefined : pick} revision={snapshot.committedRevision} recorder={recorder} onSignals={sideBySide ? undefined : offerSignals} voice={sideBySide ? undefined : voice} simLive={sideBySide ? undefined : simLive} onContextMenu={e => { e.preventDefault(); if (started) setStageMenu({ x: e.clientX, y: e.clientY }) }}
+    <div className={`mode-content mode-${shownView}`} ><div className="result-stage-container" hidden={shownView === 'structure'}><ResultStage key={sideBySide && activeVersion ? `a-${activeVersion.id}` : mode === 'b' && activeVersion ? `b-${activeVersion.id}` : 'live'} startTime={(sideBySide || mode === 'b') && activeVersion ? activeVersion.startT : 0} label={sideBySide ? '원래 작품' : '결과 전용 화면'} project={sideBySide ? original.getSnapshot().document : snapshot.document} active={shownView !== 'structure'} blank={!started} external={tdShowing && !sideBySide} selection={sideBySide ? undefined : objSel} onPick={sideBySide || tdShowing ? undefined : pick} revision={snapshot.committedRevision} recorder={recorder} onSignals={sideBySide ? undefined : offerSignals} voice={sideBySide ? undefined : voice} simLive={sideBySide ? undefined : simLive} {...(controlDrag && !sideBySide ? { controlDrag } : {})} onContextMenu={e => { e.preventDefault(); if (started) setStageMenu({ x: e.clientX, y: e.clientY }) }}
         onDragOver={e => { if (e.dataTransfer.types.includes(LIBRARY_DRAG_TYPE)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropping(true) } }}
         onDragLeave={e => { if (e.currentTarget === e.target) setDropping(false) }}
         onDrop={(e, target) => { const id = e.dataTransfer.getData(LIBRARY_DRAG_TYPE); setDropping(false); if (!id) return; e.preventDefault(); const item = library.state.items.find(i => i.id === id); if (item) plug(item, undefined, '', target ?? undefined) }}>
@@ -456,12 +491,13 @@ function WorkspaceApp() {
         {!sideBySide && <ExternalPictureLayer which="blender" layer={pictureLayers.blender} onShowing={onPictureShowing} />}
         {!sideBySide && frontPicture === 'td' && <TdFilmstrip />}
         {!sideBySide && livePictures.td && livePictures.blender && <PictureMixControl mix={mix} onChange={setMix} />}
+        {control && !sideBySide && <ControlBar control={control} project={snapshot.document} onChange={updateControl} onOff={() => setControl(null)} />}
         {dropping && <div className="drop-zone" aria-hidden="true"><strong>여기에 놓으면 3D 물체에 꽂혀요</strong><span>움직이는 방식이 옮겨갑니다 · 물체가 없으면 새로 만들어요</span></div>}
         {!started && <StartCard blank candidate={null} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={beginExample} onSimExample={beginSimExample} onClose={() => undefined} />}
         {started && (plugCount > 0
           ? <PlugPanel store={store} onError={setError}><MotionStreamControl streamer={streamer} /></PlugPanel>
           : streamer.multi && <aside className="plug-panel stream-only" aria-label="TouchDesigner로 보내기" onContextMenu={(e) => e.stopPropagation()}><header><strong>TouchDesigner로 보내기</strong><span className="muted">꽂힌 것 없이도</span></header><MotionStreamControl streamer={streamer} /></aside>)}
-        {started && selectionSize(objSel) > 0 && !sideBySide && !libraryOpen && <ObjectPanel key={`${mode}/${generation}`} project={snapshot.document} selection={objSel} simLive={simLive} recorder={recorder} onTear={tear} onClear={() => setObjSel(emptySelection())} onShowNode={id => { workspace.setSelection([id]); setView('split') }} version={mode === 'b' && activeVersion ? activeVersion : undefined} onBring={bring} />}
+        {started && selectionSize(objSel) > 0 && !sideBySide && !libraryOpen && <ObjectPanel key={`${mode}/${generation}`} project={snapshot.document} selection={objSel} simLive={simLive} onMakeControl={makeControl} recorder={recorder} onTear={tear} onClear={() => setObjSel(emptySelection())} onShowNode={id => { workspace.setSelection([id]); setView('split') }} version={mode === 'b' && activeVersion ? activeVersion : undefined} onBring={bring} />}
         {started && startOpen && view === 'result' && !libraryOpen && !selectionSize(objSel) && <StartCard candidate={candidate} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={beginExample} onSimExample={beginSimExample} onClose={() => setStartOpen(false)} />}
         {started && (experiment || extCopies.length > 0) && <nav className="version-bar" aria-label="버전 비교" data-side={sideBySide || undefined}><button aria-pressed={mode === 'a' && !sideBySide} onClick={() => chooseVersion(null)}>원래</button><button aria-pressed={mode === 'b' && !sideBySide} onClick={() => { setSideBySide(false); chooseVersion(activeVersion ?? versions[versions.length - 1] ?? null) }} disabled={!versions.length}>다시</button><button aria-pressed={sideBySide} onClick={() => { if (!activeVersion && versions.length) chooseVersion(versions[versions.length - 1]!); setSideBySide(s => !s) }} disabled={!versions.length}>나란히</button><button aria-pressed={treeOpen} aria-expanded={treeOpen} onClick={() => { setTreeOpen(o => !o); setLibraryOpen(false) }} disabled={!versions.length && !extCopies.length}>나무</button>{activeVersion && <span className="muted" title={activeVersion.name}>{activeVersion.name}</span>}</nav>}
         {started && treeOpen && (versions.length > 0 || extCopies.length > 0) && <VersionTree side={sideBySide} versions={versions} currentId={mode === 'b' ? versionId : null} onChoose={v => { setSideBySide(false); chooseVersion(v) }} onClose={() => setTreeOpen(false)} onMerge={v => { setMerging(v); setTreeOpen(false) }} />}

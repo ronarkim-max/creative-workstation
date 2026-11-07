@@ -27,10 +27,12 @@ function sensorParams(project: Project): { seed: number; rate: number } {
  * 보이는 동안 최근 기록을 recorder에 남겨, 이미 지나간 순간도 잡을 수 있게 한다.
  * 실제 소스 미디어 재생이나 최종 실행 엔진이 아니다.
  */
-export function ResultStage({ project, active, revision = 0, startTime = 0, label = '결과 전용 화면', recorder, blank = false, external = false, selection, onPick, onShapeFactor, onSignals, voice, simLive, onContextMenu, onDragOver, onDrop, onDragLeave, children }: {
+export function ResultStage({ project, active, revision = 0, startTime = 0, label = '결과 전용 화면', recorder, blank = false, external = false, selection, onPick, onShapeFactor, onSignals, voice, simLive, controlDrag, onContextMenu, onDragOver, onDrop, onDragLeave, children }: {
   project: Project
   /** P5: 실제 입자 장부(앱이 고른 물체 패널과 같이 씀). 없으면 이 화면 것 */
   simLive?: SimLive
+  /** CW-805 끌기 조작기: 있으면 끌기가 값 바꾸기(dx·dy = 화면 비율, 오른쪽·위 +) */
+  controlDrag?: { begin(): void; move(dx: number, dy: number): void; end(): void }
   /** 아직 아무것도 시작하지 않음: 아무것도 그리거나 기록하지 않는다. */
   blank?: boolean
   /** 외부 프로그램(TouchDesigner)의 실제 화면이 보이는 중(VISUAL-01): MOCK 그림을 숨기고 MOCK 위 고르기를 막는다. */
@@ -82,6 +84,8 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
   }
   const local = (e: { clientX: number; clientY: number }) => { const r = canvas.current!.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] as const }
   const pointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    // CW-805: 끌기 조작기가 켜져 있으면 끄는 손짓 = 값 바꾸기(고르기 대신)
+    if (controlDrag && !blank && !external && e.button === 0) { const [x, y] = local(e); drag.current = { x0: x, y0: y, x1: x, y1: y, moved: false }; e.currentTarget.setPointerCapture?.(e.pointerId); controlDrag.begin(); return }
     if (!onPick || blank || external || e.button !== 0) return
     const [x, y] = local(e); drag.current = { x0: x, y0: y, x1: x, y1: y, moved: false }
     e.currentTarget.setPointerCapture?.(e.pointerId)
@@ -90,10 +94,12 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
     const d = drag.current; if (!d) return
     const [x, y] = local(e); d.x1 = x; d.y1 = y
     if (Math.hypot(x - d.x0, y - d.y0) > 5) d.moved = true
+    if (controlDrag) { const { width, height } = size.current; controlDrag.move((x - d.x0) / width, -(y - d.y0) / height); return }
     redraw.current()
   }
   const pointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const d = drag.current; drag.current = null
+    if (controlDrag) { if (d) controlDrag.end(); return }
     if (!d || !onPick) return
     const { width, height } = size.current, m = live.current.mock, p = phase.current, proj = live.current.project
     const hasParticles = !!proj.composition.nodes['node-particle-motion']
@@ -257,7 +263,7 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
     return () => { cancelAnimationFrame(raf); observer.disconnect() }
   }, [active, outputs])
   return <section className="result-stage" aria-label={label} tabIndex={0} data-view-canvas="true" data-manual-topic="결과" onContextMenu={onContextMenu} onDragOver={onDragOver} onDrop={onDrop ? (e) => onDrop(e, dropTarget(e)) : undefined} onDragLeave={onDragLeave}>
-    <div className="stage-picture"><canvas ref={canvas} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { drag.current = null }} data-blank={blank ? 'true' : undefined} data-selected={selection ? `${sel.particles.length}/${sel.shapes.length}${sel.sim?.length ? `/${simCount(sel)}` : ''}` : undefined} className={onPick && !blank && !external ? 'pickable' : undefined} data-external={external ? 'true' : undefined} data-testid="clean-result-canvas" data-speed={mock.speed.toFixed(3)} data-count={mock.count} aria-label="시각 결과 미리보기" role="img" /><div ref={audioMeter as React.RefObject<HTMLDivElement>} className="audio-plug-meter" data-testid="audio-plug-meter" role="status" aria-live="off" hidden /><div ref={perfNote} className="stage-perf" data-testid="stage-perf" role="status" hidden /><div ref={errorNote} className="stage-perf stage-error" data-testid="stage-error" role="alert" hidden />{!blank && !external && <small>{resultSimIds(project).length ? `실제 입자 시뮬레이션(CPU)${simLive ? '' : ' · 이 화면에서 처음부터 돈 상태(다른 화면과 같은 상태 아님)'} · 바람 신호 MOCK` : 'MOCK 시각 미리보기 · 바람 신호 MOCK'} · 소리는 "소리 켜기"로 실제 출력(Web Audio FM)</small>}{children}</div>
+    <div className="stage-picture"><canvas ref={canvas} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { if (drag.current && controlDrag) controlDrag.end(); drag.current = null }} data-blank={blank ? 'true' : undefined} data-selected={selection ? `${sel.particles.length}/${sel.shapes.length}${sel.sim?.length ? `/${simCount(sel)}` : ''}` : undefined} className={controlDrag && !blank && !external ? 'pickable control-drag' : onPick && !blank && !external ? 'pickable' : undefined} data-control-drag={controlDrag ? 'on' : undefined} data-external={external ? 'true' : undefined} data-testid="clean-result-canvas" data-speed={mock.speed.toFixed(3)} data-count={mock.count} aria-label="시각 결과 미리보기" role="img" /><div ref={audioMeter as React.RefObject<HTMLDivElement>} className="audio-plug-meter" data-testid="audio-plug-meter" role="status" aria-live="off" hidden /><div ref={perfNote} className="stage-perf" data-testid="stage-perf" role="status" hidden /><div ref={errorNote} className="stage-perf stage-error" data-testid="stage-error" role="alert" hidden />{!blank && !external && <small>{resultSimIds(project).length ? `실제 입자 시뮬레이션(CPU)${simLive ? '' : ' · 이 화면에서 처음부터 돈 상태(다른 화면과 같은 상태 아님)'} · 바람 신호 MOCK` : 'MOCK 시각 미리보기 · 바람 신호 MOCK'} · 소리는 "소리 켜기"로 실제 출력(Web Audio FM)</small>}{children}</div>
   </section>
 }
 

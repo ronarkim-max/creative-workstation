@@ -56,6 +56,11 @@ test('인사가 3초 안에 안 오면 닫음 · 비밀 값이 없으면(옛 실
     const legacy = await connect(s2.port); legacy.write(frame(5))
     assert.ok(await until(() => s2.seen.frames.includes(5)))
     legacy.destroy()
+    // 비밀 값이 없는 실행에 새 스크립트(인사 먼저)가 붙어도 받는다 — 인사는 걷어 냄(조각나 와도)
+    const fresh = await connect(s2.port), h = hello('c'.repeat(64)), f = frame(6)
+    fresh.write(h.subarray(0, 3)); await wait(30); fresh.write(Buffer.concat([h.subarray(3), f]))
+    assert.ok(await until(() => s2.seen.frames.includes(6)))
+    fresh.destroy()
   } finally { s2.srv.stop() }
 });
 

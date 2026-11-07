@@ -78,3 +78,27 @@ test('CW-802 법칙이 다른 후보: 값만 1 + 법칙 3이 버전으로 생기
   await expect(page.locator('.loop-toast')).toContainText('후보 4개를 버전으로 만들었어요(원래 작품 그대로)')
   await expect(page.getByRole('button', { name: 'B 실험' })).toBeEnabled()
 })
+
+test('CW-805 끌기 조작기: 실제 입자 고름 → "끌어서 조절하기 만들기" → 결과를 끌면 Coupling·Noise가 바뀜 → 실행 취소 한 칸 → 끄면 다시 고르기', async ({ page }) => {
+  await page.goto('/?start=sim')
+  await recordedAtLeast(page, 1)
+  const canvas = page.getByTestId('clean-result-canvas'), box = (await canvas.boundingBox())!
+  await page.mouse.move(box.x + box.width * 0.1, box.y + box.height * 0.1); await page.mouse.down(); await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.6, { steps: 5 }); await page.mouse.up()
+  await page.getByRole('button', { name: '끌어서 조절하기 만들기' }).first().click()
+  const bar = page.getByRole('complementary', { name: '끌기 조작기' })
+  await expect(bar).toContainText('Particles (실제 시뮬레이션)')
+  await expect(canvas).toHaveAttribute('data-control-drag', 'on')
+  // 오른쪽으로 화면의 30%, 위로 20% 끌기 → Coupling 0.1 + 0.3 = 0.4, Noise 0.5 + 0.2 = 0.7
+  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.6); await page.mouse.down()
+  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.4, { steps: 6 }); await page.mouse.up()
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByRole('button', { name: 'Particles (실제 시뮬레이션)', exact: true }).first().click()
+  await page.getByLabel('Inspector').getByText('상세 매개변수', { exact: true }).click()
+  await expect(page.getByRole('spinbutton', { name: 'Coupling 값' })).toHaveValue('0.4')
+  await expect(page.getByRole('spinbutton', { name: 'Noise 값' })).toHaveValue('0.7')
+  await page.getByRole('button', { name: '실행 취소', exact: true }).click()
+  await expect(page.getByRole('spinbutton', { name: 'Coupling 값' })).toHaveValue('0.1')
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await bar.getByRole('button', { name: '끄기(고르기로)' }).click()
+  await expect(canvas).not.toHaveAttribute('data-control-drag', 'on')
+})

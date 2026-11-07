@@ -13,7 +13,7 @@ import { simSelectionValid, type SimLive } from '../loop/sim-live.ts'
  *  - 지금 한 번만: 그 입자들의 지금 방향을 뒤집음(상태). 작품 문서는 그대로 → 실행 취소가 아니라 상태 기록에 남음. 처음부터 다시 돌리면 없음.
  *  - 앞으로의 규칙: 이 입자들을 만드는 규칙(결합·잡음·force 연결) — 구조·값 편집, 실행 취소 됨. 고른 몇 개만이 아니라 모든 입자에 적용.
  */
-function SimEditSection({ project, selection, simLive, onShowNode }: { project: Project; selection: ObjectSelection; simLive: SimLive; onShowNode: (id: string) => void }) {
+function SimEditSection({ project, selection, simLive, onShowNode, onMakeControl }: { project: Project; selection: ObjectSelection; simLive: SimLive; onShowNode: (id: string) => void; onMakeControl?: (nodeId: string) => void }) {
   const [done, setDone] = useState('')
   const valid = (selection.sim ?? []).filter((x) => simSelectionValid(project, x))
   const stale = (selection.sim ?? []).length - valid.length
@@ -27,6 +27,7 @@ function SimEditSection({ project, selection, simLive, onShowNode }: { project: 
     {stale > 0 && <p className="muted" role="status">입자 수·seed가 바뀌어 시뮬레이션이 새로 시작됐어요 — 전에 고른 입자는 이제 다른 입자라 뺐어요. 다시 골라 주세요.</p>}
     <div className="object-sim-ops">
       <button disabled={!valid.length} onClick={nudge} title="지금 도는 입자 상태만 바꿔요. 작품 문서는 안 바뀌고(실행 취소 대상 아님) 상태 기록에 남아요. 처음부터 다시 돌리면 사라져요.">지금 한 번만 · 방향 뒤집기</button>
+      {onMakeControl && valid.map((x) => <button key={`ctl-${x.nodeId}`} onClick={() => onMakeControl(x.nodeId)} title="결과 화면에서 끄는 손짓을 이 노드의 값에 묶어요(가로 → Coupling, 세로 → Noise, 바꿀 수 있음). 끌기 한 번 = 실행 취소 한 칸">끌어서 조절하기 만들기</button>)}
       {valid.map((x) => <button key={x.nodeId} onClick={() => onShowNode(x.nodeId)} title="이 입자들을 만드는 규칙(결합·잡음·바깥 힘 연결)을 구조에서 고쳐요 — 모든 입자에 앞으로 적용, 실행 취소 됨">앞으로의 규칙 · {project.composition.nodes[x.nodeId]?.label} 열기</button>)}
     </div>
     {done && <p className="muted" role="status">{done}</p>}
@@ -45,8 +46,10 @@ const paramText = (project: Project, id: string) => {
 /**
  * 고른 물체 패널: 실제로 움직인 모습 + 만드는 규칙 + 같이 움직이는 것(사람이 고름) → 뜯기.
  */
-export function ObjectPanel({ project, selection, recorder, onTear, onClear, onShowNode, version, onBring, simLive }: {
+export function ObjectPanel({ project, selection, recorder, onTear, onClear, onShowNode, version, onBring, simLive, onMakeControl }: {
   project: Project
+  /** CW-805 끌기 조작기 만들기 */
+  onMakeControl?: (nodeId: string) => void
   /** P5 CW-501: 실제 입자에 한 번의 힘(상태)을 거는 장부 */
   simLive?: SimLive
   selection: ObjectSelection
@@ -82,7 +85,7 @@ export function ObjectPanel({ project, selection, recorder, onTear, onClear, onS
       {rules.connected.length === 0 ? <p className="muted">같은 신호로 움직이는 다른 것이 없어요.</p> :
         <ul className="object-connected">{rules.connected.map((c) => <li key={c.nodeId}><label><input type="checkbox" checked={live.includes(c.nodeId)} onChange={() => toggle(c.nodeId)} />{c.label}</label><span className="muted">{c.via}에서 같이 받음</span></li>)}</ul>}
     </section>
-    {simLive && !!selection.sim?.length && <SimEditSection project={project} selection={selection} simLive={simLive} onShowNode={onShowNode} />}
+    {simLive && !!selection.sim?.length && <SimEditSection project={project} selection={selection} simLive={simLive} onShowNode={onShowNode} {...(onMakeControl ? { onMakeControl } : {})} />}
     {version && onBring && <BringSection version={version} producers={rules.producers} included={live} project={project} onBring={onBring} />}
     <p className="muted object-closure" data-testid="object-closure" data-runnable={closure.runnable} data-replay={closure.replay.grade}>뜯으면 · {closureLine(closure)}</p>
     <footer><button className="primary" onClick={() => onTear(live)} title="뜯어서 라이브러리에 넣기 (C)">뜯기{live.length ? ` · ${live.length}개 같이` : ''}</button></footer>

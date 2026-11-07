@@ -112,3 +112,47 @@ describe('CW-802 법칙이 다른 후보', async () => {
     expect(v.find((x) => !x.ok)!.problem).toContain('끼울 자리')
   })
 })
+
+describe('CW-804 관계 법칙 이식: 입자 정렬(Vicsek) → 결합 발진기(Kuramoto)', async () => {
+  const { Oscillators, oscNode } = await import('./oscillators.ts')
+  const { ParticleSim } = await import('./particles.ts')
+  const order = (K: number) => { const o = new Oscillators(128, 3, 0.6, 1.5); let r = 0; for (let i = 0; i < 1200; i++) { o.step(1 / 60, K, 0.02); if (i > 900) r += o.order().r } return r / 299 }
+  const align = (c: number) => { const s = new ParticleSim(300, 4); let r = 0; for (let i = 0; i < 600; i++) { s.step(1 / 60, { speed: 1, coupling: c, noise: 0.5 }, 0.5); if (i > 400) r += s.coherence() } return r / 199 }
+  it('보존된 구조: 둘 다 결합이 커지면 무질서 → 질서(같은 수식의 질서도) — 값 복사가 아니라 같은 법칙의 다른 매체판', () => {
+    expect(order(0)).toBeLessThan(0.35)
+    expect(order(1.5)).toBeGreaterThan(0.8)
+    expect(align(0)).toBeLessThan(align(0.6))
+  })
+  it('그래프: 질서도 → FM 변조 · 결합 입력에 바람을 이으면 결합이 바람만큼 · 계획에 상태 실행자 · 출처 표시', () => {
+    let p = apply(createSeedProject(), [{ type: 'node.add', args: { node: oscNode('o1'), position: { x: 0, y: 500 } } },
+      { type: 'edge.disconnect', args: { edgeId: 'edge-mapper-audio' } },
+      { type: 'edge.connect', args: { edge: { id: 'x1', source: { nodeId: 'o1', portId: 'order' }, target: { nodeId: 'node-audio-fm', portId: 'mod' } } } }])
+    const r = replayLive(p, { seconds: 4 })
+    expect(r.series.get('o1:order')!.slice(-1)[0]).toBeGreaterThan(0)
+    const book = new SimLive(); let live = new Map<string, number>()
+    for (let i = 1; i <= 60; i++) live = book.step(p, i / 60, 1 / 60)
+    expect(controlAt(p, 'node-audio-fm', 'mod', 1, undefined, live)).toBeCloseTo(live.get('o1:order')!, 12)
+    expect(plan(p).nodes.find((n) => n.id === 'o1')!.executors).toContain('state')
+    expect(p.composition.nodes.o1!.tags).toContain('관계 이식: Vicsek 정렬 → Kuramoto 결합')
+    p = apply(p, [{ type: 'edge.connect', args: { edge: { id: 'x2', source: { nodeId: 'node-sensor-noise', portId: 'out' }, target: { nodeId: 'o1', portId: 'coupling' } } } }])
+    expect(plan(p).nodes.find((n) => n.id === 'node-sensor-noise')!.executors).toContain('state')
+  })
+})
+
+describe('CW-805 끌기 조작기 묶음', async () => {
+  const { controlValue, rebind } = await import('./gesture-control.ts')
+  const { simExampleProject, SIM_NODE_TEMPLATE_ID: SIM, simNode } = await import('./particles.ts')
+  const c = { id: 'c', name: 'n', nodeKind: 'visual', nodeId: SIM, x: 'coupling', y: 'noise', gain: 1 }
+  it('끈 거리 → 값(범위 × 세기, 범위 안으로) · 없는 값은 null', () => {
+    const p = simExampleProject()
+    expect(controlValue(p, c, 'x', 0.1, 0.3)).toBe(0.4)
+    expect(controlValue(p, c, 'x', 0.9, 0.5)).toBe(1)
+    expect(controlValue(p, { ...c, gain: 0.5 }, 'y', 0.5, -0.4)).toBe(0.3)
+    expect(controlValue(p, { ...c, x: 'nope' }, 'x', 0, 0.1)).toBeNull()
+  })
+  it('다른 작품으로: 같은 ID가 없으면 같은 종류·같은 값을 가진 노드에 다시 묶고, 없으면 이유', () => {
+    const p = apply(createSeedProject(), [{ type: 'node.add', args: { node: simNode('p2'), position: { x: 0, y: 0 } } }])
+    expect(rebind(p, c)).toEqual({ ok: true, control: { ...c, nodeId: 'p2' } })
+    expect(rebind(createSeedProject(), c)).toMatchObject({ ok: false, why: expect.stringContaining('coupling·noise') })
+  })
+})

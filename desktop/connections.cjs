@@ -683,6 +683,12 @@ class FrameParser {
       const isRaw = this.onRaw !== null && magic.equals(PICTURE.rawMagic);
       const isValues = this.onValues !== null && magic.equals(PICTURE.valuesMagic);
       const isAck = this.onAck !== null && magic.equals(PICTURE.ackMagic);
+      if (magic.equals(HELLO)) { // PORT-TOKEN 인사: 여기까지 왔으면 이미 확인됐거나(비밀 값 있음) 확인하지 않는 실행 — 걷어 냄
+        const hl = this.buf.readUInt32BE(4);
+        if (hl > 256) return false;
+        if (this.buf.length < 8 + hl) return true;
+        this.buf = this.buf.subarray(8 + hl); continue;
+      }
       if (!isFrame && !isStructure && !isThumb && !isRaw && !isValues && !isAck) return false;
       const len = this.buf.readUInt32BE(4);
       const max = isFrame ? PICTURE.maxFrameBytes : isThumb ? PICTURE.maxThumbBytes : isRaw ? 4 + PICTURE.rawMax * PICTURE.rawMax * 4 : isValues || isAck ? 4096 : PICTURE.maxStructureBytes;
@@ -832,6 +838,8 @@ function makePictureServer(port, label) {
         socket.on('close', () => { if (client === socket) { client = null; settleAll(`${label} 연결이 끊겨 답을 받지 못했어요`); h.onState('waiting'); } });
         if (first && first.length && !parser.push(first)) socket.destroy();
       };
+      // 비밀 값이 없는 실행(시험·파일을 못 쓴 경우): 예전처럼 바로 받는다. 새 스크립트가 보내는 인사(CWH1)는 FrameParser가 걷어 냄
+      // (Windows 러너에서 찾음: 앞 실행이 남긴 link-token을 읽은 스크립트의 인사를 "모르는 메시지"로 끊었음)
       if (linkToken === null) { adopt(null); return; }
       // PORT-TOKEN: 인사를 기다리는 동안 이 새 연결은 지금 연결에 손대지 않는다
       let buf = Buffer.alloc(0), done = false;

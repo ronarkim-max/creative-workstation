@@ -12,6 +12,7 @@
 import type { GraphNode, Project } from '../model/types.ts'
 import { linksOf } from '../model/links.ts'
 import { isFmNode, MAX_VOICES } from './fm.ts'
+import { isOscNode } from './oscillators.ts'
 import { isStatefulExpr, traceControl } from './control-graph.ts'
 import { replayOf, type Replay } from '../model/replay.ts'
 import { resultSimIds } from './particles.ts'
@@ -70,6 +71,11 @@ export function plan(project: Project): Plan {
     for (const n of tr.nodes) if (n !== id && !tr.unsupported.has(n)) set(n, 'sim', '실제 입자 시뮬레이션의 force 입력 위쪽(연결대로 계산)')
   }
   // CW-800: 상태 식(prev·px)은 결과 바퀴가 늘 이어서 계산 — 그 입력 위쪽도 그 계산이 읽는다
+  for (const id of nodeOrder) if (isOscNode(nodes[id])) {
+    set(id, 'state', '결합 발진기 — 결과 바퀴마다 위상을 이어 계산(상태 있음)')
+    const tr = traceControl(project, id, 'coupling')
+    for (const n of tr.nodes) if (n !== id && !tr.unsupported.has(n)) set(n, 'state', '결합 발진기의 결합 입력 위쪽')
+  }
   for (const id of nodeOrder) if (isStatefulExpr(nodes[id])) {
     set(id, 'state', '상태를 가진 식 — 결과 바퀴마다 앞 값(prev·px)을 이어 계산')
     const tr = traceControl(project, id, 'in')

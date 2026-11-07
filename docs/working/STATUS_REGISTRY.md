@@ -150,3 +150,13 @@
 | CW-704 제한된 고치기 반복 | PARTIAL(가짜 답) | unit | `ai-plan.ts` |
 | CW-705 차용 기법 기록 | 문서 | — | `P7_AI_MAKING_CW700.md` |
 | CW-706·707 AI 과제 비교·다중 모델 | CONDITIONAL(실제 모델·앱·비용) | — | `P7_AI_MAKING_CW700.md` |
+| CW-800 상태 식(prev·px) · 미지원 법칙 | 구현 | unit | `P8_OPEN_RULES_CW800.md` |
+| CW-801 입자 관계 규칙(Attract·Lag·Radius) | 구현 | unit | `particles.ts` |
+| CW-802 법칙이 다른 후보 → 버전 | 구현 | unit + e2e | `law-variants.ts` |
+| CW-803 결과에서 원리 재발명 | 구현(CW-508 위) | unit + e2e | `invent.ts` |
+| CW-804 관계 이식: 결합 발진기(Kuramoto) | 구현 | unit | `oscillators.ts` |
+| CW-805 끌기 조작기 | 구현(기본 노출은 유예) | unit + e2e | `gesture-control.ts` |
+| CW-806 여섯 능력 한 작품 | CONDITIONAL(G5 사용자 작품) | — | `P8_OPEN_RULES_CW800.md` |
+| LIB-STORE-Q · PORT-TOKEN-Q | 구현 | unit + node + loopback + Windows 실행본 | `P8_OPEN_RULES_CW800.md` |
+| AI 적용 규칙(인터뷰 7라운드) · AI 구조 제안 화면 | 구현(가짜 AI) | unit + dom + e2e | `ai-apply-policy.ts` |
+| WIN-BUILD Windows 묶기·켜 보기 | 구현 | GitHub windows-latest | `.github/workflows/windows.yml` |

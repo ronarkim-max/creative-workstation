@@ -5,10 +5,11 @@
 import type { GraphNode } from '../model/types.ts'
 import { createSeedProject } from '../model/seed.ts'
 import { simNode } from './particles.ts'
+import { oscNode } from './oscillators.ts'
 
 export const CATALOG = [
   ['source', '입력 · Sensor/Noise'], ['mapper', '변환 · Mapper'],
-  ['audio', '오디오 · FM'], ['visual', '영상 · Particle Motion'], ['sim', '영상 · 입자 시뮬레이션(실제)'], ['expr', '변환 · 식(글로 쓴 규칙)'], ['output', '결과 · Result'],
+  ['audio', '오디오 · FM'], ['visual', '영상 · Particle Motion'], ['sim', '영상 · 입자 시뮬레이션(실제)'], ['expr', '변환 · 식(글로 쓴 규칙)'], ['osc', '입력 · 결합 발진기(정렬 법칙 이식)'], ['output', '결과 · Result'],
 ] as const
 export type CatalogKind = typeof CATALOG[number][0]
 export const isCatalogKind = (k: unknown): k is CatalogKind => typeof k === 'string' && CATALOG.some(([v]) => v === k)
@@ -24,6 +25,7 @@ export function exprNode(id = 'node-expr', source = 'x'): GraphNode {
 export function template(kind: CatalogKind): GraphNode {
   if (kind === 'sim') return simNode()
   if (kind === 'expr') return exprNode()
+  if (kind === 'osc') return oscNode()
   return structuredClone(Object.values(createSeedProject().composition.nodes).find((n) => n.kind === kind)!)
 }
 
