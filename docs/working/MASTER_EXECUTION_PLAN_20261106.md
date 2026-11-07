@@ -40,6 +40,8 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 6. [GITHUB_ISSUE_COMMENT_INDEX_20261107.md](GITHUB_ISSUE_COMMENT_INDEX_20261107.md) — **GitHub Issue 32건/댓글 151건** 개별 ID/원문 위치. 오래된 이슈 본문보다 댓글의 최신 사용자 정정 우선할 수 있다.
 7. [GITHUB_PR_COMMENT_INDEX_20261107.md](GITHUB_PR_COMMENT_INDEX_20261107.md) — **PR 31건**의 Issue-style 토론 댓글 직접 링크. PR 파일 리뷰·diff·Draft HEAD의 FULL_DESIGN도 별도로 읽는다.
 8. [GITHUB_IMPLEMENTATION_AND_PROMPT_INVENTORY_20261107.md](GITHUB_IMPLEMENTATION_AND_PROMPT_INVENTORY_20261107.md) — 코드·도구·AI 세션 지침·테스트/CI 등 **문서 밖 314개 고유 추적 경로**, 현재 branch/배포본과 대조.
+9. [GITHUB_ALL_BRANCH_SOURCE_DELTA_20261107.md](GITHUB_ALL_BRANCH_SOURCE_DELTA_20261107.md) — **GitHub 전체 36개 브랜치**의 main 대비 사용자 설계·프롬프트·연구 원문 추가/변경 경로와 SHA. 이전 13개 대표 브랜치 인벤토리만 믿고 잔여 브랜치의 문서를 누락하지 않음.
+10. [GITHUB_PR_CODE_REVIEW_INDEX_20261107.md](GITHUB_PR_CODE_REVIEW_INDEX_20261107.md) — PR 31건의 inline Code Review 댓글 조사(조회 시점 0건); PR 본문/일반 댓글/changed files·Draft HEAD 추가 확인 필수.
 
 **개발 방법(강제):** ① 첫 결과가 실제로 무엇을 하게 하는지 정의 → ② 해당 PD/CW 원문과 승인/정정/배제된 대안 전문 정독 → ③ 현재 구현 코드/테스트의 실제 한계 확인 → ④ 필요할 때 공식 기술/논문/전문 프로그램 심화조사 → ⑤ 구현(한 작품에서 사용자 행동 완결) → ⑥ 사용자 창작 결과·코드·AI model/PCM/scene·Undo·검증 등급 기록 → ⑦ 새 세부 요구 발견 시 GAP/PD/CW에 연결.
 
