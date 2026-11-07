@@ -279,6 +279,18 @@ function LiveClipMaker({ project, ops }: { project: Project; ops: TdOp[] }) {
   // PD-08A A2: 지금 작품의 소리(FM·식 소리 — 화면에서 듣는 같은 엔진)를 4마디 WAV로 그려 Live 오디오 트랙 빈 칸에
   const audioSlots = useMemo(() => emptySlots(ops, 'audio'), [ops]), [aslot, setAslot] = useState(''), [rendering, setRendering] = useState(false)
   const apick = audioSlots.find((x) => x.slot === aslot) ?? audioSlots[0]
+  const [bar, setBar] = useState(1)
+  const midiTracks = useMemo(() => ops.filter((o) => o.family === 'TRACK' && o.type === 'midi'), [ops])
+  const toArrangement = async () => {
+    const track = pick?.track ?? midiTracks[0]?.path
+    if (!track || !c?.abletonArrangementClip) return
+    const values = sampleWork(project, source, 4, tempo)
+    if (!values) { setNote(`이 작품에는 ${CLIP_SOURCES.find((x) => x.id === source)!.label} 출력이 없어요`); return }
+    const notes = notesFrom(values), label = CLIP_SOURCES.find((x) => x.id === source)!.label, start = (Math.max(1, Math.round(bar)) - 1) * 4
+    const r = await c.abletonArrangementClip({ track, start, length: 16, name: `CW · ${label}`.slice(0, 64), notes })
+    const tname = midiTracks.find((t) => t.path === track)?.name ?? track
+    setNote(r.status === 'applied' ? `${tname} Arrangement ${bar}마디부터 새 클립(4마디 · 노트 ${notes.length}개)` : `못 만들었어요: ${r.detail ?? r.status}`)
+  }
   const makeAudio = async () => {
     if (!apick || !c?.saveRender || !c.abletonAudioClip || rendering) return
     setRendering(true)
@@ -297,6 +309,8 @@ function LiveClipMaker({ project, ops }: { project: Project; ops: TdOp[] }) {
     <label>어디에 <select aria-label="클립 넣을 곳" value={pick?.slot ?? ''} onChange={(e) => setSlot(e.target.value)}>{slots.length ? slots.map((s) => <option key={s.slot} value={s.slot}>{s.name} · 빈 칸 {Number(s.slot.split('/c')[1]) + 1}</option>) : <option value="">MIDI 트랙의 빈 칸 없음</option>}</select></label>
     <button disabled={!pick || !c?.abletonClip} onClick={() => { void make() }}>지금 작품 4마디 → 새 MIDI 클립</button>
     <button disabled={!c?.abletonNote} onClick={() => { void c?.abletonNote?.({ pitch: 60, velocity: 100, duration: 300 }).then((r) => setNote(r.status === 'sent' ? 'CW Bridge 장치에서 C4 한 음을 보냈어요(그 트랙 악기로)' : 'Live에 연결 안 됨')) }}>노트 하나 들어 보기</button>
+    <label>Arrangement 마디 <input type="number" min={1} max={9999} aria-label="Arrangement 시작 마디" value={bar} onChange={(e) => setBar(Number(e.target.value) || 1)} style={{ width: '5em' }} /></label>
+    <button disabled={!midiTracks.length || !c?.abletonArrangementClip} onClick={() => { void toArrangement() }}>4마디 → Arrangement(빈 자리만)</button>
     <label>소리 넣을 곳 <select aria-label="소리 파일(오디오) 넣을 곳" value={apick?.slot ?? ''} onChange={(e) => setAslot(e.target.value)}>{audioSlots.length ? audioSlots.map((s) => <option key={s.slot} value={s.slot}>{s.name} · 빈 칸 {Number(s.slot.split('/c')[1]) + 1}</option>) : <option value="">오디오 트랙의 빈 칸 없음</option>}</select></label>
     <button disabled={!apick || !c?.saveRender || !c?.abletonAudioClip || rendering} onClick={() => { void makeAudio() }}>{rendering ? '그리는 중…' : '지금 작품 소리 4마디 → 새 오디오 클립'}</button>
     <small className="muted">16분음표마다 그 출력을 단조 5음 음계(C3~, 2옥타브)에 놓음 · 템포 {tempo.toFixed(0)} · 있는 클립은 덮지 않음 · 소리는 파일로 굳혀 넣음(실시간 오디오 아님 · 바깥 입력은 0)</small>

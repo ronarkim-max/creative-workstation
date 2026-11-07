@@ -219,3 +219,37 @@ test('PD-08A A2 작품 소리 → Live 오디오 클립: 진짜 Web Audio(화면
   expect(save.rms as number).toBeGreaterThan(0.001) // 진짜 소리(무음 아님)
   expect(calls.find((c) => c[0] === 'audio')![1]).toEqual({ path: '/live/t1/c0', render: '20261107-230000-CW-abcd.wav', name: 'CW · 작품 소리' })
 })
+
+test('PD-08A A2 Arrangement: 작품 4마디를 Live 곡 줄의 고른 마디부터 새 MIDI 클립으로(빈 자리만 — Live가 거절하면 이유를 보임)', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __cb: Record<string, (x: unknown) => void>; __calls: unknown[]; creativeConnections: unknown }
+    w.__cb = {}; w.__calls = []
+    const no = () => Promise.reject(new Error('not in this test'))
+    const on = (k: string) => (cb: (x: unknown) => void) => { w.__cb[k] = cb; return () => undefined }
+    let n = 0
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startAbleton: () => Promise.resolve({ status: 'listening', port: 7423 }), stopAbleton: () => Promise.resolve({ status: 'stopped' }),
+      onAbletonStructure: on('as'), onAbletonValues: on('av'), onAbletonState: on('ast'),
+      abletonSet: () => Promise.resolve({ status: 'applied' }), abletonClip: () => Promise.resolve({ status: 'applied' }),
+      abletonArrangementClip: (x: unknown) => { w.__calls.push(['arr', x]); return Promise.resolve(n++ === 0 ? { status: 'rejected', detail: 'overlaps the arrangement clip "Intro" at 0..16; not overwritten' } : { status: 'applied' }) },
+    })
+  })
+  await page.goto('/?start=work1')
+  const send = (k: string, x: unknown) => page.evaluate(([k, x]) => (globalThis as unknown as { __cb: Record<string, (x: unknown) => void> }).__cb[k as string]!(x), [k, x] as const)
+  await send('ast', 'connected')
+  await send('as', { v: 1, root: '/live', ops: [
+    { path: '/live', name: 'Live Set', type: 'song', family: 'SONG', x: 0, y: 0, inputs: [], refs: [], pars: [{ name: 'tempo', label: 'Tempo', value: 120, mode: 'constant' }] },
+    { path: '/live/t0', name: 'Bass', type: 'midi', family: 'TRACK', x: 400, y: 0, inputs: [], refs: [], pars: [] },
+  ] })
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: 'Ableton 실제 구조' }).click()
+  const box = page.getByRole('region', { name: '작품 → Live 클립' })
+  await box.getByRole('button', { name: '4마디 → Arrangement(빈 자리만)' }).click()
+  await expect(box.getByRole('status')).toContainText('못 만들었어요: overlaps the arrangement clip "Intro"')
+  await box.getByLabel('Arrangement 시작 마디').fill('5')
+  await box.getByRole('button', { name: '4마디 → Arrangement(빈 자리만)' }).click()
+  await expect(box.getByRole('status')).toContainText('Bass Arrangement 5마디부터 새 클립')
+  const calls = await page.evaluate(() => (globalThis as unknown as { __calls: [string, { track: string; start: number; length: number }][] }).__calls)
+  expect(calls.map((c) => [c[1].track, c[1].start, c[1].length])).toEqual([['/live/t0', 0, 16], ['/live/t0', 16, 16]])
+})

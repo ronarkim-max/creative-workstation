@@ -1223,13 +1223,27 @@ function abletonClip(input) {
   if (!isFiniteNumber(input.length) || input.length <= 0 || input.length > 1024) throw new RangeError('length must be 0..1024 beats');
   if (typeof input.name !== 'string' || input.name.length > 64) throw new TypeError('name must be a short text');
   if (!Array.isArray(input.notes) || input.notes.length > 2048) throw new RangeError('at most 2048 notes');
-  const notes = input.notes.map((n, i) => {
+  const notes = clipNotes(input.notes, input.length);
+  return abletonBridge.request({ v: 1, clip: { path: input.path, length: input.length, name: input.name, notes } }, 5000).then((r) => ({ ...r, path: input.path }));
+}
+function clipNotes(list, length) {
+  if (!Array.isArray(list) || list.length > 2048) throw new RangeError('at most 2048 notes');
+  return list.map((n, i) => {
     exactKeys(n, ['pitch', 'start', 'duration', 'velocity'], `note ${i}`);
     if (!Number.isInteger(n.pitch) || n.pitch < 0 || n.pitch > 127 || !Number.isInteger(n.velocity) || n.velocity < 1 || n.velocity > 127) throw new RangeError(`note ${i} pitch/velocity out of range`);
-    if (!isFiniteNumber(n.start) || n.start < 0 || n.start >= input.length || !isFiniteNumber(n.duration) || n.duration <= 0 || n.duration > input.length) throw new RangeError(`note ${i} timing out of the clip`);
+    if (!isFiniteNumber(n.start) || n.start < 0 || n.start >= length || !isFiniteNumber(n.duration) || n.duration <= 0 || n.duration > length) throw new RangeError(`note ${i} timing out of the clip`);
     return { pitch: n.pitch, start: n.start, duration: n.duration, velocity: n.velocity };
   });
-  return abletonBridge.request({ v: 1, clip: { path: input.path, length: input.length, name: input.name, notes } }, 5000).then((r) => ({ ...r, path: input.path }));
+}
+/** PD-08A A2: Arrangement(곡 줄)에 새 MIDI 클립 — 그 자리에 클립이 없을 때만(Live가 덮어쓰지 않게 앞에서 확인) */
+function abletonArrangementClip(input) {
+  exactKeys(input, ['track', 'start', 'length', 'name', 'notes'], 'Ableton arrangement clip');
+  if (typeof input.track !== 'string' || !/^\/live\/t\d{1,3}$/.test(input.track)) throw new TypeError('track must be /live/t<track>');
+  if (!isFiniteNumber(input.start) || input.start < 0 || input.start > 100000) throw new RangeError('start must be 0..100000 beats');
+  if (!isFiniteNumber(input.length) || input.length <= 0 || input.length > 1024) throw new RangeError('length must be 0..1024 beats');
+  if (typeof input.name !== 'string' || input.name.length > 64) throw new TypeError('name must be a short text');
+  const notes = clipNotes(input.notes, input.length);
+  return abletonBridge.request({ v: 1, arrangementClip: { track: input.track, start: input.start, length: input.length, name: input.name, notes } }, 5000).then((r) => ({ ...r, track: input.track }));
 }
 /**
  * PD-08A S1: 이미 있는 Live MIDI 클립의 노트를 **읽기만**(원본은 그대로). 답은 Live가 준 원래 값 — 시작·길이(박)·세기·확률·뮤트.
@@ -1321,7 +1335,7 @@ const maxBridgeSet = (input) => bridgeSet(maxBridge, 'Max', input);
 
 module.exports = {
   localModels, setLocalModel, extractJson, CLI_MODELS,
-  startAbleton, stopAbleton, abletonSet, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, startMaxBridge, stopMaxBridge, maxBridgeSet, ABLETON_PORT, MAX_BRIDGE_PORT,
+  startAbleton, stopAbleton, abletonSet, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, ABLETON_PORT, MAX_BRIDGE_PORT,
   askLocalAI, askLocalAIRoutes, askLocalAIPlan, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
   startTdPicture, stopTdPicture, tdWatch, tdView, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd, FrameParser, PICTURE, validateTdStructure,

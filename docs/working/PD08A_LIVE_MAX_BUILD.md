@@ -24,6 +24,7 @@ PD08A 계획 전문(A0~A7·UAT-LIVE-01·안전/제한) · 마스터 플랜 PD-08
 | S1(심화 설계 5절, PROPOSED의 첫 조각) | **Live MIDI 클립 → 작품 리듬**: 있는 클립 노트를 읽기만(원본 그대로 노드에 저장) → "Live 리듬" 노드(타격·밀림·당김·멈춤 출력) → 조절 입력에 잇기 → **원래 타격 시각 그대로** 새 Live 클립(높이 = 작품 출력, 음계 반올림 없음). 측정(노트)·해석(박자 칸 — 사람이 바꾸는 값)·모름(원래 생성 규칙)을 나눠 보여 줌. AI 구조 제안에도 리듬 사실이 감 | unit + loopback(가짜 LiveAPI) + e2e-fake · **real-app 대기**(사용자 PC 화면이 알 수 없는 앞 창에 막혀 확인 못 함 — 22:20) |
 | A3 | **Live 값 → 작품 입력**: Live 값(장치 노브·볼륨·팬·템포, ≤8개)을 작품의 입력 노드로(kind source · external-read · external `ableton`). Live 장치가 10번/초 그 값을 보내고(watch, 판 rev로 순서 맞춤), 결과 바퀴가 지금 값을 읽어 3D·입자·소리를 움직임. 0..1 범위는 Live 범위로 시작, 사람이 바꿈. 끊기면 0("안 옴"), 다시 붙으면 목록을 다시 보냄. 읽기만 | unit + loopback(가짜 LiveAPI) + e2e-fake · real-app 대기 |
 | A2 | **작품 소리 → Live 오디오 클립**: 화면에서 듣는 같은 소리 엔진(FM·식 소리)을 OfflineAudioContext로 4마디 그려(결과 바퀴 1/30초마다 설정) 16비트 48kHz WAV → 앱 폴더 `문서/Creative-Workstation/renders`에만 새 파일(덮지 않음) → 그 id로만 Live 오디오 트랙 빈 칸에 `create_audio_clip`. 잘린 샘플 수를 알림 | unit(파일 모양) + loopback(가짜 Live) + e2e(진짜 Chromium Web Audio, 소리 RMS>0) · real-app 대기 |
+| A2 | **Arrangement(곡 줄)**: 작품 4마디를 고른 마디부터 MIDI 트랙 곡 줄에 새 클립(`Track.create_midi_clip`) — 그 자리의 클립과 겹치면 **앞에서 거절**(Live가 덮어쓰지 않게) | loopback(가짜 Live) + e2e-fake · real-app 대기 |
 
 ## ASSUMPTION
 - A2 WAV: Live 12 `ClipSlot.create_audio_clip(path)` 가정(없는 Live면 "만들지 못함"으로 답함). 바깥 입력(Live 값)은 그릴 때 0.
@@ -34,7 +35,7 @@ PD08A 계획 전문(A0~A7·UAT-LIVE-01·안전/제한) · 마스터 플랜 PD-08
 - js 파일은 장치와 같은 폴더에서 찾는다고 가정(Max 검색 경로).
 
 ## 아직 없음(계획대로 따로 표시)
-A2의 Arrangement 클립 · A3의 Live **오디오** 입력(분석 — 실시간 오디오 게이트와 함께) · A4 실시간 오디오 왕복(VST3 — 별도 게이트, 완성 아님) · A5 Link·지연 실측 · 우리 그래프 → Live 파라미터 **연속 흐름**(잇기) · A7 UAT-LIVE-01.
+A3의 Live **오디오** 입력(분석 — 실시간 오디오 게이트와 함께) · A4 실시간 오디오 왕복(VST3 — 별도 게이트, 완성 아님) · A5 Link·지연 실측 · 우리 그래프 → Live 파라미터 **연속 흐름**(잇기) · A7 UAT-LIVE-01.
 
 ## Philosophy fit
 넓힘: Live·Max의 실제 구조와 값이 우리 작품 옆에서 같은 방식(보기·고치기·되돌리기)으로 다뤄지고, 우리 생성 계산이 Live의 실제 클립이 됨. 원본 보호: 있는 클립·값은 덮지 않음, 범위 밖은 말없이 자르지 않음. 정직: 실제 Live·Max 확인 전이라 NOT COMPLETE.

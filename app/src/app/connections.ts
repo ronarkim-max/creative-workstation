@@ -60,6 +60,8 @@ export interface CreativeConnections {
   /** PD-08A A2: 앱이 그린 WAV를 앱 폴더(문서/Creative-Workstation/renders)에 새 파일로 · 그 id로 Live 오디오 트랙 빈 칸에 새 클립 */
   saveRender?(input: { name: string; wav: Uint8Array }): Promise<{ status: 'saved'; id: string; path: string; bytes: number }>
   abletonAudioClip?(input: { path: string; render: string; name: string }): Promise<ExternalResult>
+  /** PD-08A A2: Arrangement(곡 줄)에 새 MIDI 클립 — 그 자리가 비었을 때만 */
+  abletonArrangementClip?(input: { track: string; start: number; length: number; name: string; notes: { pitch: number; start: number; duration: number; velocity: number }[] }): Promise<ExternalResult>
   abletonNote?(input: { pitch: number; velocity: number; duration: number }): Promise<{ status: 'sent' | 'not-connected' }>
   onAbletonStructure?(callback: (structure: import('../loop/td-structure.ts').TdStructure) => void): () => void
   /** [템포, 곡 위치(박), 재생 중 0/1, 마스터 세기, 트랙 1~4 세기] */

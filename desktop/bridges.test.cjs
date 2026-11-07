@@ -33,8 +33,8 @@ function fakeLive() {
   const calls = [];
   function LiveAPI(_cb, path) {
     this.path = path; const x = o[path]; this.id = x ? 1 : 0
-    this.get = (p) => [x?.[p] ?? 0]; this.set = (p, v) => { if (x) x[p] = v }; this.getcount = (child) => x?.[child] ?? 0
-    this.call = (fn, ...args) => { calls.push([path, fn, ...args]); if (fn === 'get_all_notes_extended') return x?.notesJson ? [x.notesJson] : null; if (fn === 'get_notes') return x?.flat ?? null; if (fn === 'create_audio_clip') { o[path].has_clip = 1; o[`${path} clip`] = { name: '', length: 8, is_playing: 0, file: args[0] }; return } if (fn === 'create_clip') { o[path].has_clip = 1; o[`${path} clip`] = { name: '', length: args[0], is_playing: 0 } } }
+    this.get = (p) => (Array.isArray(x?.[p]) ? x[p] : [x?.[p] ?? 0]); this.set = (p, v) => { if (x) x[p] = v }; this.getcount = (child) => x?.[child] ?? 0
+    this.call = (fn, ...args) => { calls.push([path, fn, ...args]); if (fn === 'get_all_notes_extended') return x?.notesJson ? [x.notesJson] : null; if (fn === 'get_notes') return x?.flat ?? null; if (fn === 'create_midi_clip') { const n = 100 + calls.length; o[`id ${n}`] = { name: '', start_time: args[0], end_time: args[0] + args[1] }; (x.arrangement_clips ??= []).push('id', n); return ['id', n] } if (fn === 'create_audio_clip') { o[path].has_clip = 1; o[`${path} clip`] = { name: '', length: 8, is_playing: 0, file: args[0] }; return } if (fn === 'create_clip') { o[path].has_clip = 1; o[`${path} clip`] = { name: '', length: args[0], is_playing: 0 } } }
   }
   return { o, calls, LiveAPI };
 }
@@ -217,4 +217,27 @@ test('PD-08A A2 WAV → Live 오디오 클립: 앱 폴더(renders)에만 새 파
     assert.throws(() => c.abletonAudioClip({ path: '/live/t1/c0', render: '../../etc/passwd', name: 'x' }), TypeError);
     assert.equal((await c.abletonAudioClip({ path: '/live/t1/c0', render: 'none.wav', name: 'x' })).status, 'rejected');
   } finally { tasks.forEach(clearInterval); handlers.get('close')?.(); await c.stopAbleton(); process.env.HOME = oldHome; }
+});
+
+test('PD-08A A2 Arrangement 클립: 빈 자리에만 새 MIDI 클립(노트 넣음) · 있는 클립과 겹치면 거절(덮지 않음) · MIDI 트랙만', async () => {
+  const states = [];
+  await c.startAbleton((s) => states.push(s), () => {}, () => {});
+  const live = fakeLive(), handlers = new Map(), jsObj = {};
+  live.o['live_set tracks 0'].arrangement_clips = ['id', 7]; live.o['id 7'] = { name: 'Intro', start_time: 0, end_time: 16 };
+  const { tasks } = loadJs('cw_live.js', jsObj, handlers, { LiveAPI: live.LiveAPI });
+  loadNet(7423, jsObj, handlers);
+  try {
+    jsObj.bang()
+    await until('connected', () => states.includes('connected'));
+    const notes = [{ pitch: 60, start: 0, duration: 1, velocity: 100 }]
+    const over = await c.abletonArrangementClip({ track: '/live/t0', start: 8, length: 16, name: 'x', notes });
+    assert.equal(over.status, 'rejected'); assert.match(over.detail, /overlaps the arrangement clip "Intro"/);
+    const ok = await c.abletonArrangementClip({ track: '/live/t0', start: 16, length: 16, name: 'CW · 곡 줄', notes });
+    assert.equal(ok.status, 'applied');
+    const made = live.calls.find((x) => x[1] === 'create_midi_clip'); assert.deepEqual(made.slice(2), [16, 16]);
+    assert.ok(live.calls.some((x) => x[1] === 'add_new_notes'));
+    assert.equal(live.o['id 7'].name, 'Intro');
+    assert.match((await c.abletonArrangementClip({ track: '/live/t1', start: 0, length: 4, name: 'x', notes })).detail, /not a MIDI track/);
+    assert.throws(() => c.abletonArrangementClip({ track: '/live/t0', start: 0, length: 4, name: 'x', notes: [{ pitch: 60, start: 9, duration: 1, velocity: 100 }] }), RangeError);
+  } finally { tasks.forEach(clearInterval); handlers.get('close')?.(); await c.stopAbleton(); }
 });

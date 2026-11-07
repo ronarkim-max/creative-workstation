@@ -163,7 +163,10 @@ function applyClip(c) {
   slot.call('create_clip', c.length);
   var clip = api(l + ' clip');
   if (c.name) clip.set('name', String(c.name).slice(0, 64));
-  var notes = c.notes || [];
+  addNotes(clip, c.notes || []);
+  return [true, c.path + ' 새 MIDI 클립 · 노트 ' + (c.notes || []).length + '개 · ' + c.length + '박'];
+}
+function addNotes(clip, notes) {
   try {
     var list = [];
     for (var i = 0; i < notes.length; i++) list.push({ pitch: notes[i].pitch, start_time: notes[i].start, duration: notes[i].duration, velocity: notes[i].velocity, mute: 0 });
@@ -173,7 +176,26 @@ function applyClip(c) {
     for (var j = 0; j < notes.length; j++) clip.call('note', notes[j].pitch, notes[j].start.toFixed(4), notes[j].duration.toFixed(4), notes[j].velocity, 0);
     clip.call('done');
   }
-  return [true, c.path + ' 새 MIDI 클립 · 노트 ' + notes.length + '개 · ' + c.length + '박'];
+}
+/** PD-08A A2: a NEW MIDI clip in the ARRANGEMENT of a MIDI track at start (beats) — only where no arrangement clip is (never overwrites). Live 12 Track.create_midi_clip. */
+function applyArrangementClip(c) {
+  if (!/^\/live\/t\d+$/.test(c.track || '')) return [false, 'track must be /live/t<track>'];
+  var l = lom(c.track), track = api(l), start = Number(c.start), len = Number(c.length);
+  if (!track.id || Number(track.id) === 0) return [false, 'track is gone'];
+  if (num(get1(track, 'has_midi_input')) !== 1) return [false, 'not a MIDI track'];
+  if (!isFinite(start) || start < 0 || !isFinite(len) || len <= 0) return [false, 'start/length'];
+  var ids = track.get('arrangement_clips') || [];
+  for (var i = 0; i + 1 < ids.length; i += 2) {
+    var a = api('id ' + ids[i + 1]), s = num(get1(a, 'start_time')), e = num(get1(a, 'end_time'));
+    if (s !== null && e !== null && start < e && start + len > s) return [false, 'overlaps the arrangement clip "' + name(a) + '" at ' + s + '..' + e + '; not overwritten'];
+  }
+  var r = track.call('create_midi_clip', start, len);
+  var cid = r && r.join ? r.join(' ') : String(r || '');
+  if (!/^id \d+$/.test(cid)) return [false, 'Live did not make the clip (this Live may not support arrangement create_midi_clip)'];
+  var clip = api(cid);
+  if (c.name) clip.set('name', String(c.name).slice(0, 64));
+  addNotes(clip, c.notes || []);
+  return [true, c.track + ' Arrangement ' + start + '박부터 새 MIDI 클립 · 노트 ' + (c.notes || []).length + '개'];
 }
 
 /** PD-08A S1: read (never change) a MIDI clip's notes as Live keeps them. Live 11+ get_all_notes_extended; older get_notes. */
@@ -204,7 +226,7 @@ function command(text) {
   var cmd; try { cmd = JSON.parse(text); } catch (e) { return; }
   if (!cmd || cmd.v !== 1 || !ready) return;
   if (cmd.note) { var nt = cmd.note; if (nt.pitch >= 0 && nt.pitch <= 127 && nt.velocity >= 1 && nt.velocity <= 127 && nt.duration > 0 && nt.duration <= 10000) outlet(1, nt.pitch, nt.velocity, nt.duration); return; }
-  var r = cmd.set ? applySet(cmd.set) : cmd.clip ? applyClip(cmd.clip) : cmd.readClip ? readClip(cmd.readClip) : cmd.watch ? applyWatch(cmd.watch) : cmd.audioClip ? applyAudioClip(cmd.audioClip) : [false, 'unsupported command'];
+  var r = cmd.set ? applySet(cmd.set) : cmd.clip ? applyClip(cmd.clip) : cmd.readClip ? readClip(cmd.readClip) : cmd.watch ? applyWatch(cmd.watch) : cmd.audioClip ? applyAudioClip(cmd.audioClip) : cmd.arrangementClip ? applyArrangementClip(cmd.arrangementClip) : [false, 'unsupported command'];
   last = '';
   if (cmd.ack) outlet(0, 'ack', JSON.stringify({ v: 1, ack: String(cmd.ack).slice(0, 64), status: r[0] ? 'applied' : 'rejected', detail: String(r[1]).slice(0, 400), data: r[2] }));
 }
