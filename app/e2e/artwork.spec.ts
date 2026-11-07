@@ -1,0 +1,66 @@
+/**
+ * PD-00/PD-01 첫 작품: 결과 화면에 **실제 계산된 하나의 작품**(입자 무리 + 3D 표면 + 발진기 + 실제 소리)이 보이고,
+ * 구조를 바꾸면 그림·소리가 실제로 바뀌며 실행 취소로 돌아온다. 등급: e2e(진짜 브라우저·WebGL2/SwiftShader·Web Audio, 장치 없음).
+ */
+import { expect, type Page } from '@playwright/test'
+import { test } from './fixtures.ts'
+import { appRuns, recordedAtLeast } from './wait.ts'
+
+const canvas = (page: Page) => page.getByTestId('clean-result-canvas')
+const formEnergy = async (page: Page) => { const v = await canvas(page).getAttribute('data-form'); const m = v?.match(/node-form3d:([-\d.]+)/); return m ? Number(m[1]) : null }
+/** 그림 가운데 사각형의 밝은 화소 비율과 그 화소들의 합(바뀌었는지 비교용) */
+const centerPixels = (page: Page) => canvas(page).evaluate((node) => {
+  const el = node as unknown as { width: number; height: number; getContext(k: '2d'): { getImageData(x: number, y: number, w: number, h: number): { data: Uint8ClampedArray } } }
+  const ctx = el.getContext('2d')!, w = el.width, h = el.height, x0 = Math.floor(w * 0.4), y0 = Math.floor(h * 0.4), cw = Math.floor(w * 0.2), ch = Math.floor(h * 0.2)
+  const d = ctx.getImageData(x0, y0, cw, ch).data
+  let lit = 0, sum = 0
+  for (let i = 0; i < d.length; i += 4) { const v = d[i]! + d[i + 1]! + d[i + 2]!; sum += v; if (v > 120) lit++ }
+  return { lit: lit / (d.length / 4), sum }
+})
+
+test('PD-01 작품 1: 결과에 실제 3D 표면 + 입자 무리, 표면 출렁임이 실제로 변하고 소리는 무리의 정렬도를 따른다', async ({ page }) => {
+  await page.goto('/?start=work1')
+  await recordedAtLeast(page, 1.5)
+  await expect(canvas(page)).toHaveAttribute('data-form-render', /^(webgl2|canvas2d)$/)
+  await expect(page.locator('.mock-badge')).toContainText('앱 안 실제 3D·입자 계산 그림')
+  // 그림: 가운데에 형태가 실제로 그려져 있다(바탕만이 아님)
+  expect((await centerPixels(page)).lit).toBeGreaterThan(0.5)
+  // 상태: 표면 출렁임이 여러 값으로 변한다(고정 그림이 아님)
+  const seen = new Set<string>()
+  await expect.poll(async () => { const e = await formEnergy(page); if (e !== null) seen.add(e.toFixed(2)); return seen.size }, { timeout: 8000 }).toBeGreaterThan(3)
+  // 소리: 실제 Web Audio, 변조 지수 = 기본 2.5 × 입자 정렬도
+  const stage = page.getByRole('region', { name: '결과 전용 화면' })
+  await stage.hover(); await page.getByRole('button', { name: '소리 켜기' }).click()
+  const meter = page.getByTestId('audio-plug-meter')
+  await expect(meter).toHaveAttribute('data-audio-state', 'sounding')
+  await expect.poll(async () => {
+    const sim = Number((await canvas(page).getAttribute('data-sim'))?.split(':')[1]), idx = Number(await meter.getAttribute('data-audio-index'))
+    return Number.isFinite(sim) && Math.abs(idx - 2.5 * sim) < 0.02
+  }, { timeout: 5000 }).toBe(true)
+  await page.screenshot({ path: 'test-results/artwork-1.png' })
+})
+
+test('PD-01 작품 1: 구조에서 형태 → 결과 연결을 끊으면 그림에서 형태가 사라지고, 실행 취소로 같은 작품이 돌아온다', async ({ page }) => {
+  await page.goto('/?start=work1')
+  await recordedAtLeast(page, 1)
+  await expect.poll(() => formEnergy(page)).not.toBeNull()
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await expect(page.locator('.react-flow__node', { hasText: '3D 형태 (실제 표면 계산)' }).first()).toContainText('실제 3D 형태')
+  await page.getByText('연결 편집 · 키보드 대안').click()
+  await page.getByRole('button', { name: 'edge-form-result 연결 해제' }).click()
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await appRuns(page, 0.5)
+  await expect.poll(() => canvas(page).getAttribute('data-form')).toBe('')
+  await expect.poll(async () => (await centerPixels(page)).lit).toBeLessThan(0.05)
+  await page.keyboard.press('Control+z')
+  await expect.poll(() => formEnergy(page)).not.toBeNull()
+  await expect.poll(async () => (await centerPixels(page)).lit).toBeGreaterThan(0.5)
+})
+
+test('PD-00 처음 화면의 "작품 1"로 시작하면 같은 작품이 돈다', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('region', { name: '시작' }).getByRole('button', { name: '작품 1' }).click()
+  await recordedAtLeast(page, 1)
+  await expect.poll(() => formEnergy(page)).not.toBeNull()
+  await expect(canvas(page)).toHaveAttribute('data-sim', /^node-particles-sim:/)
+})

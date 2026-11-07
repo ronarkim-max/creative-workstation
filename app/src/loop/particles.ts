@@ -13,6 +13,7 @@
 import type { GraphNode, NodeId, Project } from '../model/types.ts'
 import { seededRandom } from './signal.ts'
 import { createSeedProject } from '../model/seed.ts'
+import { fieldSource, resultFormIds } from './form3d.ts'
 
 export const SIM_NODE_TEMPLATE_ID = 'node-particles-sim'
 
@@ -130,11 +131,21 @@ export function rasterize(sim: ParticleSim, w: number, h: number): Uint8ClampedA
   return px
 }
 
-/** 결과(Result)의 그림 입력에 바로 이어진 실제 시뮬레이션 노드들(작품 순서). */
-export function resultSimIds(p: Project): NodeId[] {
+/** 결과(Result)의 그림 입력에 바로 이어진 실제 시뮬레이션 노드들(작품 순서) — 결과 화면이 2D로 그리는 것. */
+export function directResultSimIds(p: Project): NodeId[] {
   const { nodes, edges, nodeOrder } = p.composition
   const into = new Set(Object.values(edges).filter((e) => { const t = nodes[e.target.nodeId]; return t?.kind === 'output' && t.ports.some((q) => q.id === e.target.portId && q.domain === 'image') }).map((e) => e.source.nodeId))
   return nodeOrder.filter((id) => into.has(id) && isSimNode(nodes[id]))
+}
+/**
+ * 결과에 실제로 닿는 시뮬레이션 전부(작품 순서): 결과 그림 입력에 바로 이어진 것 + 결과에 이어진 **실제 3D 형태의 field 입력**에 이어진 것(PD-01 —
+ * 입자가 형태를 둘러싼 껍질에서 움직이며 표면을 누름). 결과 바퀴가 돌리는 것은 이 목록(닿지 않는 시뮬레이션은 돌리지 않음 — 지어내지 않음).
+ */
+export function resultSimIds(p: Project): NodeId[] {
+  const { nodes, nodeOrder } = p.composition
+  const direct = new Set(directResultSimIds(p))
+  for (const f of resultFormIds(p)) { const s = fieldSource(p, f); if (s && isSimNode(nodes[s])) direct.add(s) }
+  return nodeOrder.filter((id) => direct.has(id))
 }
 
 /**

@@ -20,6 +20,7 @@
 import type { Composition, EdgeId, NodeId, Project } from '../model/types.ts'
 import { isSimNode } from './particles.ts'
 import { isOscNode } from './oscillators.ts'
+import { isFormNode } from './form3d.ts'
 import { exprParsed, runExpr } from '../model/expr.ts'
 import type { GraphNode } from '../model/types.ts'
 
@@ -58,6 +59,8 @@ export function controlSupport(p: Project, id: NodeId): ControlSupport {
   // CW-306: 실제 입자 시뮬레이션의 정렬도 — 상태를 가진 값이라 지난 시각으로 다시 계산할 수 없고, 돌고 있는 시뮬레이션이 지금 값을 준다(live)
   if (isSimNode(n)) return { ok: true }
   if (isOscNode(n)) return { ok: true }
+  // PD-01: 실제 3D 형태의 표면 출렁임(energy·ripple) — 상태 값, 돌고 있는 형태가 지금 값을 준다(live)
+  if (isFormNode(n)) return { ok: true }
   if (n.kind === 'delay') return n.delay?.unit === 'control-ticks' ? { ok: true } : { ok: false, reason: `지연 단위 ${n.delay?.unit ?? '없음'}는 아직 계산 못 함` }
   return { ok: false, reason: `${n.kind} 종류는 실제 소리 조절로 아직 계산 못 함` }
 }
@@ -102,10 +105,13 @@ export function traceControl(p: Project, nodeId: NodeId, portId: string, through
       if (!s.ok) { unsupported.set(src, s.reason); continue }
       // 그 노드의 조절 입력을 모두 거슬러 감(Mapper·Delay = in, 입자 시뮬레이션 = force — 상태를 거쳐 닿는 원인도 원인)
       const sn = p.composition.nodes[src]!
+      // 결합 발진기는 종류가 source지만 조절 입력(coupling)이 있다 — source 검사보다 먼저(전에는 source에서 멈춰 발진기 위쪽 원인이 안 보였음, PD-01에서 찾음)
+      if (isOscNode(sn)) { if (throughState) walk(src, 'coupling'); continue }
       if (sn.kind === 'source') continue
       if (isStatefulExpr(sn)) { if (throughState) walk(src, 'in'); continue }
-      if (isOscNode(sn)) { if (throughState) walk(src, 'coupling'); continue }
       if (isSimNode(sn)) { if (throughState) for (const port of sn.ports) if (port.direction === 'in' && port.domain === 'control') walk(src, port.id); continue }
+      // PD-01 3D 형태: 조절 입력(push·pulse·twist) + field(이어진 입자 — 입자의 force 위쪽까지)
+      if (isFormNode(sn)) { if (throughState) for (const port of sn.ports) if (port.direction === 'in' && (port.domain === 'control' || port.id === 'field')) walk(src, port.id); continue }
       walk(src, 'in')
     }
   }
@@ -149,8 +155,8 @@ export function controlAt(p: Project, nodeId: NodeId, portId: string, t: number,
     let sum = 0
     for (const e of incoming(p, id, port, blocked)) {
       const src = e!.source.nodeId
-      // CW-804 결합 발진기: 출력이 둘(질서도·박동) — 포트별 지금 값(live "id:port")
-      if (isOscNode(p.composition.nodes[src])) { const v = off?.has(src) ? 0 : live?.get(`${src}:${e!.source.portId}`); sum += typeof v === 'number' && Number.isFinite(v) ? v : 0; continue }
+      // CW-804 결합 발진기·PD-01 3D 형태: 출력이 여럿 — 포트별 지금 값(live "id:port")
+      if (isOscNode(p.composition.nodes[src]) || isFormNode(p.composition.nodes[src])) { const v = off?.has(src) ? 0 : live?.get(`${src}:${e!.source.portId}`); sum += typeof v === 'number' && Number.isFinite(v) ? v : 0; continue }
       sum += out(src, at, depth)
     }
     return Number.isFinite(sum) ? sum : 0

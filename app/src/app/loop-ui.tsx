@@ -301,7 +301,7 @@ export function PlugPanel({ store, onError, children }: { store: DocumentStore; 
 }
 
 /** 처음 켜면 보이는 시작 카드: 구조부터 랜덤 생성 / 추천(규칙 기반, 실제 AI 아님) / 다시 굴리기 / 일부만 다시. */
-export function StartCard({ blank = false, candidate, parts, onRandom, onRecommend, onReroll, onExample, onSimExample, onClose }: {
+export function StartCard({ blank = false, candidate, parts, onRandom, onRecommend, onReroll, onExample, onSimExample, onFirstArtwork, onClose }: {
   /** 아직 아무것도 시작하지 않음: 가운데에 요청만 띄우고 닫을 수 없다. */
   blank?: boolean
   candidate: { title: string; why: string } | null
@@ -312,6 +312,8 @@ export function StartCard({ blank = false, candidate, parts, onRandom, onRecomme
   onExample: () => void
   /** CW-306 바람 → 실제 입자 → 소리 예제 */
   onSimExample?: () => void
+  /** PD-00 첫 작품: 바람 → 입자 → 3D 표면 → 발진기 → 소리가 한 작품 */
+  onFirstArtwork?: () => void
   onClose: () => void
 }) {
   const [picked, setPicked] = useState<string[]>([])
@@ -320,7 +322,7 @@ export function StartCard({ blank = false, candidate, parts, onRandom, onRecomme
     <div className="start-actions">
       <button className="primary" onClick={onRandom}>구조부터 랜덤 생성</button>
       <button onClick={onRecommend} title="규칙 기반 추천 · 실제 AI 아님">추천 받기</button>
-      <button onClick={onExample}>예제로</button>{onSimExample && <button onClick={onSimExample} title="바람이 실제 입자 시뮬레이션을 움직이고, 입자들의 정렬도가 소리를 조절해요">입자 → 소리 예제</button>}
+      <button onClick={onExample}>예제로</button>{onSimExample && <button onClick={onSimExample} title="바람이 실제 입자 시뮬레이션을 움직이고, 입자들의 정렬도가 소리를 조절해요">입자 → 소리 예제</button>}{onFirstArtwork && <button onClick={onFirstArtwork} title="바람이 입자 무리를 밀고, 무리가 3D 표면을 누르고, 표면 출렁임이 발진기를 맞추고, 무리의 정렬이 소리가 되는 하나의 작품">작품 1</button>}
     </div>
     <p className="muted">추천은 규칙 기반이에요 (실제 AI 아님).</p>
   </section>

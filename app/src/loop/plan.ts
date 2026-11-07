@@ -16,8 +16,9 @@ import { isOscNode } from './oscillators.ts'
 import { isStatefulExpr, traceControl } from './control-graph.ts'
 import { replayOf, type Replay } from '../model/replay.ts'
 import { resultSimIds } from './particles.ts'
+import { fieldSource, resultFormIds } from './form3d.ts'
 
-export type Executor = 'result' | 'web-audio' | 'sim' | 'state' | 'mock-visual' | 'td' | 'blender' | 'relay'
+export type Executor = 'result' | 'web-audio' | 'sim' | 'form' | 'state' | 'mock-visual' | 'td' | 'blender' | 'relay'
 /** 'graph' = 작품 연결 · 'app-relay' = 앱이 값을 받아 보냄(잇기) · 'td-input' = Blender 화면이 TD 안 우리 단계로 */
 export type PlanEdgeKind = 'graph' | 'app-relay' | 'td-input'
 
@@ -69,6 +70,13 @@ export function plan(project: Project): Plan {
     set(id, 'sim', '결과의 그림 입력에 이어짐 → 실제 입자 시뮬레이션(CPU, 상태 있음)')
     const tr = traceControl(project, id, 'force')
     for (const n of tr.nodes) if (n !== id && !tr.unsupported.has(n)) set(n, 'sim', '실제 입자 시뮬레이션의 force 입력 위쪽(연결대로 계산)')
+  }
+  // PD-01: 결과 그림 입력에 이어진 실제 3D 형태와, 그 조절 입력(push·pulse·twist) 위쪽 · field에 이어진 입자
+  for (const id of resultFormIds(project)) {
+    set(id, 'form', '결과의 그림 입력에 이어짐 → 실제 3D 형태(표면 상태를 CPU로 계산, WebGL로 그림)')
+    for (const port of ['push', 'pulse', 'twist']) { const tr = traceControl(project, id, port); for (const n of tr.nodes) if (n !== id && !tr.unsupported.has(n)) set(n, 'form', `실제 3D 형태의 ${port} 입력 위쪽(연결대로 계산)`) }
+    const src = fieldSource(project, id)
+    if (src && nodes[src]) set(src, 'form', '실제 3D 형태의 field 입력 — 입자들이 껍질 위 자기 자리의 표면을 누름')
   }
   // CW-800: 상태 식(prev·px)은 결과 바퀴가 늘 이어서 계산 — 그 입력 위쪽도 그 계산이 읽는다
   for (const id of nodeOrder) if (isOscNode(nodes[id])) {
@@ -134,7 +142,7 @@ export function planText(p: Plan): string {
   return lines.join('\n')
 }
 
-export const EXECUTOR_LABEL: Record<Executor, string> = { result: '결과 출력', 'web-audio': '실제 소리(Web Audio)', sim: '실제 입자 시뮬레이션', state: '상태 식(결과 바퀴가 이어서 계산)', 'mock-visual': 'MOCK 그림', td: 'TouchDesigner', blender: 'Blender', relay: '앱 중계(잇기)' }
+export const EXECUTOR_LABEL: Record<Executor, string> = { result: '결과 출력', 'web-audio': '실제 소리(Web Audio)', sim: '실제 입자 시뮬레이션', form: '실제 3D 형태', state: '상태 식(결과 바퀴가 이어서 계산)', 'mock-visual': 'MOCK 그림', td: 'TouchDesigner', blender: 'Blender', relay: '앱 중계(잇기)' }
 
 /**
  * CW-208: 구조 화면 노드 머리 한 줄 — 무엇이 이 노드를 **실제로** 실행하나(plan과 같은 계산, GUI·CLI 공통).
@@ -148,7 +156,10 @@ export function supportLine(m: Pick<GraphNode, 'kind' | 'mock' | 'external'>, ex
   const sound = executors.includes('web-audio'), picture = executors.includes('mock-visual')
   if (m.kind === 'audio' && sound) return `${m.kind} · 실제 소리(Web Audio)`
   const sim = executors.includes('sim')
+  const form = executors.includes('form')
+  if (m.kind === 'visual' && form && !sim) return `${m.kind} · 실제 3D 형태${sound ? ' · 출렁임이 실제 소리 조절' : ''}`
   if (m.kind === 'visual' && sim) return `${m.kind} · 실제 입자 시뮬레이션${sound ? ' · 정렬도가 실제 소리 조절' : ''}`
+  if (form && !sim && !sound) return `${m.kind} · ${m.kind === 'source' && m.mock ? 'Mock 신호 → 실제 3D 형태' : '실제 3D 형태 조절에 쓰임'}`
   if (sim && !sound) return `${m.kind} · ${m.kind === 'source' && m.mock ? 'Mock 신호 → 실제 입자 시뮬레이션' : '실제 입자 시뮬레이션 조절에 쓰임'}${picture ? ' · 그림은 Mock' : ''}`
   if (sound) return `${m.kind} · ${m.kind === 'source' && m.mock ? 'Mock 신호 → 실제 소리 조절' : '실제 소리 조절에 쓰임'}${picture ? ' · 그림은 Mock' : ''}`
   if (picture) return `${m.kind} · Mock`

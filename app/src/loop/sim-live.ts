@@ -15,6 +15,7 @@ import { ParticleSim, isSimNode, resultSimIds, simSettings } from './particles.t
 import { EFFECT_TIMES, controlAt, isExternalInput, isStatefulExpr, traceControl } from './control-graph.ts'
 import { runExpr } from '../model/expr.ts'
 import { Oscillators, isOscNode, oscIds, oscSettings } from './oscillators.ts'
+import { SurfaceForm, fieldSource, formKey, formSettings, resultFormIds } from './form3d.ts'
 
 export const simKey = (p: Project, id: NodeId): string => { const n = p.composition.nodes[id]; if (!n) return ''; const s = simSettings(n); return `${s.count}|${s.seed}` }
 
@@ -49,6 +50,8 @@ export class SimLive {
   /** CW-800 상태 식 노드의 이어지는 값(prev·px). 노드가 없어지면 지움 */
   readonly exprs = new Map<NodeId, { prev: number; px: number; finite: boolean }>()
   readonly oscs = new Map<NodeId, { osc: Oscillators; key: string }>()
+  /** PD-01 실제 3D 형태(표면 상태). 결과에 이어진 것만, detail·seed가 바뀌면 처음부터(나머지 값은 상태 이어받음) */
+  readonly forms = new Map<NodeId, { form: SurfaceForm; key: string }>()
   /**
    * 결과 바퀴 한 번(화면과 다시 돌리기가 같은 함수): 입자 단계 → 상태 식 단계. 돌려준 값 = 그래프가 읽는 지금 값(live).
    * 순서: 입자는 상태 식의 **앞 바퀴** 값을 읽고, 상태 식은 이번 바퀴 입자 값을 읽는다(같은 순간 둘 다 기다리는 고리를 만들지 않음 — 한 바퀴 늦음).
@@ -57,12 +60,27 @@ export class SimLive {
   step(p: Project, t: number, dt: number, off?: ReadonlySet<NodeId>): Map<NodeId, number> {
     const live = new Map<NodeId, number>(), o = off && off.size ? off : undefined
     for (const [id, e] of this.exprs) live.set(id, off?.has(id) ? 0 : e.prev)
+    // 발진기의 앞 바퀴 값(3D 형태가 발진기 박동을 읽을 때 — 같은 순간 서로 기다리는 고리를 만들지 않음, 한 바퀴 늦음. 발진기는 이번 바퀴에 다시 덮어씀)
+    for (const [id, e] of this.oscs) { const { r, psi } = e.osc.order(), z = off?.has(id); live.set(`${id}:order`, z ? 0 : r); live.set(`${id}:beat`, z ? 0 : Math.sin(psi)); live.set(id, z ? 0 : r) }
     for (const id of this.sync(p)) {
       const st = simSettings(p.composition.nodes[id]!), e = this.entries.get(id)!
       e.sim.step(dt, st, off?.has(id) ? 0 : controlAt(p, id, 'force', t, o, live))
       live.set(id, off?.has(id) ? 0 : e.sim.coherence())
     }
     const { nodes, nodeOrder } = p.composition
+    // PD-01 실제 3D 형태: 입자 다음(이어진 입자의 이번 바퀴 자리를 읽음), 발진기 앞. 출력 = energy·ripple(live "id:port", 기본 "id" = energy)
+    const formIds = resultFormIds(p)
+    for (const id of formIds) {
+      const st = formSettings(nodes[id]!), key = formKey(st)
+      let e = this.forms.get(id)
+      if (!e || e.key !== key) { if (e) this.counters.released++; e = { form: new SurfaceForm(st.detail, st.seed), key }; this.forms.set(id, e); this.counters.created++ }
+      const src = fieldSource(p, id), sim = src && !off?.has(src) ? this.entries.get(src)?.sim : undefined
+      const zero = off?.has(id)
+      e.form.step(dt, st, { push: zero ? 0 : controlAt(p, id, 'push', t, o, live), pulse: zero ? 0 : controlAt(p, id, 'pulse', t, o, live), twist: zero ? 0 : controlAt(p, id, 'twist', t, o, live), field: sim ? { x: sim.x, y: sim.y, count: sim.count } : null })
+      const en = zero ? 0 : e.form.energy(), rp = zero ? 0 : e.form.ripple()
+      live.set(id, en); live.set(`${id}:energy`, en); live.set(`${id}:ripple`, rp)
+    }
+    for (const id of [...this.forms.keys()]) if (!formIds.includes(id)) { this.forms.delete(id); this.counters.released++ }
     // CW-804 결합 발진기(정렬 법칙 이식): 입자 다음, 상태 식 앞
     for (const id of oscIds(p)) {
       const st = oscSettings(nodes[id]!), key = `${st.count}|${st.seed}|${st.spread}|${st.center}`
