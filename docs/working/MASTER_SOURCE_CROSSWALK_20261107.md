@@ -27,7 +27,7 @@
 - [history/TASKS_2026-10-31_to_2026-11-05.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/history/TASKS_2026-10-31_to_2026-11-05.md) — 과거 작업 목록(현재 TODO 아님) (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-017, GAP-031 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-017, GAP-031 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **확인할 구현·구상 세부:** 첫 작품 정의·현재 소리/화면/AI 진실 대조.
 
@@ -60,7 +60,7 @@
 
 **인터뷰 원문 단위:** UIR-001, UIR-002, UIR-003, UIR-004, UIR-056, UIR-057, UIR-058, UIR-059 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-006, GAP-009, GAP-013, GAP-024 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-006, GAP-009, GAP-013, GAP-024 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **확인할 구현·구상 세부:** 한 작품 Result·실제 출력·구조↔소리/3D.
 
@@ -89,7 +89,7 @@
 
 **인터뷰 원문 단위:** UIR-027, UIR-028, UIR-029, UIR-030, UIR-052, UIR-053, UIR-054, UIR-055, UIR-065, UIR-066, UIR-067, UIR-068 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-001, GAP-007, GAP-016, GAP-021, GAP-022, GAP-035, GAP-040 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-001, GAP-007, GAP-016, GAP-021, GAP-022, GAP-035, GAP-040 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **확인할 구현·구상 세부:** 실제 모델→graph/code→관찰·수정.
 
@@ -120,7 +120,7 @@
 
 **인터뷰 원문 단위:** UIR-013, UIR-014, UIR-015, UIR-016, UIR-017, UIR-056, UIR-057, UIR-058, UIR-059 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-005, GAP-038 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-005, GAP-038 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **확인할 구현·구상 세부:** 결과 객체/소리/관계 선택과 직접 제어.
 
@@ -147,7 +147,7 @@
 
 **인터뷰 원문 단위:** UIR-009, UIR-010, UIR-011, UIR-012, UIR-077, UIR-078, UIR-079, UIR-080 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-038 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-038 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **확인할 구현·구상 세부:** 실제 생성 법칙/Closure 해체·검증.
 
@@ -228,7 +228,7 @@
 - [P8_OPEN_RULES_CW800.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P8_OPEN_RULES_CW800.md) — 열린 창작/새 생성 법칙 데모와 실제 한 작품 통합 결손 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-007, GAP-022, GAP-031, GAP-035, GAP-036, GAP-040 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-007, GAP-022, GAP-031, GAP-035, GAP-036, GAP-040 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **확인할 구현·구상 세부:** 새 DSP/GPU/계산법 AI 연구·직접 코드.
 
@@ -283,7 +283,7 @@
 
 **인터뷰 원문 단위:** UIR-005, UIR-006, UIR-007, UIR-008, UIR-031, UIR-032, UIR-033, UIR-034, UIR-065, UIR-066, UIR-067, UIR-068, UIR-069, UIR-070, UIR-071, UIR-072, UIR-081, UIR-082, UIR-083, UIR-084, UIR-085, UIR-086 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-004, GAP-010, GAP-016, GAP-018, GAP-019, GAP-020, GAP-023 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-004, GAP-010, GAP-016, GAP-018, GAP-019, GAP-020, GAP-023 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **확인할 구현·구상 세부:** 실험 자유/branch/검증·일부만 채택.
 
@@ -311,7 +311,7 @@
 
 **인터뷰 원문 단위:** UIR-009, UIR-010, UIR-011, UIR-012, UIR-018, UIR-019, UIR-020, UIR-021, UIR-077, UIR-078, UIR-079, UIR-080 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-022, GAP-028, GAP-038 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-022, GAP-028, GAP-038 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **확인할 구현·구상 세부:** Skill Studio·AI 도구·사용자 UI 제작.
 
@@ -341,7 +341,7 @@
 
 **인터뷰 원문 단위:** UIR-009, UIR-010, UIR-011, UIR-012, UIR-013, UIR-014, UIR-015, UIR-016, UIR-017, UIR-018, UIR-019, UIR-020, UIR-021, UIR-022, UIR-023, UIR-024, UIR-025, UIR-026, UIR-027, UIR-028, UIR-029, UIR-030, UIR-048, UIR-049, UIR-050, UIR-051, UIR-060, UIR-061, UIR-062, UIR-063, UIR-064, UIR-073, UIR-074, UIR-075, UIR-076, UIR-087, UIR-088, UIR-089, UIR-090 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-001, GAP-014, GAP-015, GAP-017, GAP-018, GAP-021, GAP-028, GAP-032, GAP-039 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-001, GAP-014, GAP-015, GAP-017, GAP-018, GAP-021, GAP-028, GAP-032, GAP-039 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **확인할 구현·구상 세부:** 전체 사진 22장 기반 Result/Structure/AI/조각 전면 디자인.
 
@@ -378,7 +378,7 @@
 
 **인터뷰 원문 단위:** UIR-001, UIR-002, UIR-003, UIR-004, UIR-035, UIR-036, UIR-037, UIR-038, UIR-052, UIR-053, UIR-054, UIR-055, UIR-060, UIR-061, UIR-062, UIR-063, UIR-064, UIR-069, UIR-070, UIR-071, UIR-072, UIR-073, UIR-074, UIR-075, UIR-076 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-004, GAP-008, GAP-009, GAP-010, GAP-023, GAP-024, GAP-025, GAP-030, GAP-039 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-004, GAP-008, GAP-009, GAP-010, GAP-023, GAP-024, GAP-025, GAP-030, GAP-039 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **확인할 구현·구상 세부:** UCR 전문 실행/동기/센서/시간/성능.
 
@@ -417,7 +417,7 @@
 
 **인터뷰 원문 단위:** UIR-022, UIR-023, UIR-024, UIR-025, UIR-026, UIR-031, UIR-032, UIR-033, UIR-034 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-002, GAP-003, GAP-005, GAP-006, GAP-011, GAP-012, GAP-013, GAP-027, GAP-040 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-002, GAP-003, GAP-005, GAP-006, GAP-011, GAP-012, GAP-013, GAP-027, GAP-040 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **확인할 구현·구상 세부:** 전문 앱 실제 연동·AI 기술자/안전.
 
@@ -459,7 +459,7 @@
 
 **인터뷰 원문 단위:** UIR-001, UIR-002, UIR-003, UIR-004, UIR-031, UIR-032, UIR-033, UIR-034, UIR-043, UIR-044, UIR-045, UIR-046, UIR-047, UIR-048, UIR-049, UIR-050, UIR-051, UIR-052, UIR-053, UIR-054, UIR-055, UIR-087, UIR-088, UIR-089, UIR-090 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-020, GAP-021, GAP-026, GAP-027, GAP-029, GAP-032, GAP-033, GAP-034, GAP-037 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-020, GAP-021, GAP-026, GAP-027, GAP-029, GAP-032, GAP-033, GAP-034, GAP-037 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **확인할 구현·구상 세부:** 작품 저장/배포·창작 과제 비교·실앱 품질.
 
@@ -484,7 +484,7 @@
 
 **인터뷰 원문 단위:** UIR-005, UIR-006, UIR-007, UIR-008, UIR-035, UIR-036, UIR-037, UIR-038, UIR-039, UIR-040, UIR-041, UIR-042, UIR-073, UIR-074, UIR-075, UIR-076, UIR-081, UIR-082, UIR-083 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-026, GAP-036 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-026, GAP-036 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **확인할 구현·구상 세부:** 선택적 확장/후순위 의도와 실사용 게이트.
 
@@ -537,7 +537,7 @@
 - [history/TASKS_2026-10-31_to_2026-11-05.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/history/TASKS_2026-10-31_to_2026-11-05.md) — 과거 작업 목록(현재 TODO 아님) (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-029 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-029 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 원문·요약·Issue/PR·PNG를 한 출처 목록으로 검색; 누락 인덱스.
 
@@ -581,7 +581,7 @@
 - [STATUS_REGISTRY.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/STATUS_REGISTRY.md) — 승인/구현/테스트/실앱 증거 등급 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-031 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-031 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 승인/제안/구현/실앱을 나누고 과거 기각/수정 검산.
 
@@ -605,7 +605,7 @@
 - [DEV_CHECKS.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DEV_CHECKS.md) — 회귀 보전·CI·실제 결과·빠른 검사 원칙 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-033, GAP-037 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-033, GAP-037 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 실제 테스트·CI·프로그램·모델·장치 경계.
 
@@ -628,7 +628,7 @@
 - [DEV_CHECKS.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DEV_CHECKS.md) — 회귀 보전·CI·실제 결과·빠른 검사 원칙 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-033 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-033 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 테스트 목록/실앱·Mock 분리·CI coverage.
 
@@ -670,7 +670,7 @@
 - [BENCHMARK_WORKS_CW007.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BENCHMARK_WORKS_CW007.md) — 실제 기준 작품·Mock 신호와 real output 구별 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-017 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-017 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** AI 제작→완성 작품→추출→재조립 두 사용자 시나리오.
 
@@ -698,7 +698,7 @@
 - [history/TASKS_2026-10-31_to_2026-11-05.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/history/TASKS_2026-10-31_to_2026-11-05.md) — 과거 작업 목록(현재 TODO 아님) (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-029 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-029 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 문서 오류 수정·정본/시점/원문 이력 보존.
 
@@ -723,7 +723,7 @@
 - [README.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/README.md) — 문서 정본/원문·요약 우선순위와 읽는 과정 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-029, GAP-033 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-029, GAP-033 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** Claude 구현→ChatGPT 원문·코드 독립검증 증거.
 
@@ -760,7 +760,7 @@
 - [REAL_APP_CHECKLIST.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/REAL_APP_CHECKLIST.md) — 실제 Windows·TD·Blender·Max 검증 항목 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-013, GAP-037 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-013, GAP-037 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** Windows 실제 실행·장치/모델·버전/증거.
 
@@ -784,7 +784,7 @@
 - [REAL_APP_CHECKLIST.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/REAL_APP_CHECKLIST.md) — 실제 Windows·TD·Blender·Max 검증 항목 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-013 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-013 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** TD 화면 실시간 수신과 실제 출력.
 
@@ -809,7 +809,7 @@
 - [REAL_APP_CHECKLIST.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/REAL_APP_CHECKLIST.md) — 실제 Windows·TD·Blender·Max 검증 항목 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-002, GAP-011, GAP-012 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-002, GAP-011, GAP-012 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** TD 쓰기/외부 Undo·표현식 잠금·원본 보호.
 
@@ -834,7 +834,7 @@
 - [VISUAL01_A_DESIGN.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/VISUAL01_A_DESIGN.md) — TD/Blender 실제 구조를 Result 선택/해체/Mock 교체 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-003, GAP-005, GAP-012 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-003, GAP-005, GAP-012 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** Blender object/modifier·현재 실제 앱 증거.
 
@@ -860,7 +860,7 @@
 - [VISUAL01_A_DESIGN.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/VISUAL01_A_DESIGN.md) — TD/Blender 실제 구조를 Result 선택/해체/Mock 교체 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-006, GAP-013 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-006, GAP-013 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** Blender 이미지→TD 실제 합성·COMBINE-01.
 
@@ -905,7 +905,7 @@
 - [REAL_APP_CHECKLIST.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/REAL_APP_CHECKLIST.md) — 실제 Windows·TD·Blender·Max 검증 항목 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-020 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-020 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** Windows 저장/라이브러리/버전/복구.
 
@@ -1055,7 +1055,7 @@
 
 **인터뷰 원문 단위:** UIR-031, UIR-032, UIR-033, UIR-034, UIR-087, UIR-088, UIR-089, UIR-090 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-020 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-020 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** Undo 세션/버전/백업/원본 유지.
 
@@ -1103,7 +1103,7 @@
 
 **인터뷰 원문 단위:** UIR-043, UIR-044, UIR-045, UIR-046, UIR-047 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-034 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-034 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** Library 자산 파일 전달/다른 작품 재사용.
 
@@ -1122,7 +1122,7 @@
 
 **작업명:** 외부 ACK·Undo와 작품 트랜잭션 일관성
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-002, GAP-003, GAP-012 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-002, GAP-003, GAP-012 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 외부 ACK/Undo, TD 수동조작 및 ROUTE-UNDO-VALUE.
 
@@ -1147,7 +1147,7 @@
 - [TRUST_BOUNDARY_CW207.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/TRUST_BOUNDARY_CW207.md) — 외부 데이터/브리지 비밀·권한 신뢰 경계 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-011, GAP-027, GAP-037 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-011, GAP-027, GAP-037 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** port token·스크립트·파일 접근 보안·승인.
 
@@ -1237,7 +1237,7 @@
 - [UCR_DESIGN_01.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/UCR_DESIGN_01.md) — v3 UCR 저장·외부 node·typed 실행·실제 인과 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-010 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-010 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 그래프→실행 계획 단일 인과.
 
@@ -1283,7 +1283,7 @@
 
 **인터뷰 원문 단위:** UIR-001, UIR-002, UIR-003, UIR-004, UIR-052, UIR-053, UIR-054, UIR-055 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-025, GAP-030 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-025, GAP-030 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 센서/자연 원본 신호·제어.
 
@@ -1307,7 +1307,7 @@
 - [P3_UCR_SLICE_CW300.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P3_UCR_SLICE_CW300.md) — P3 실제 오디오/입자/그래프 현재 구현과 결손 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-009 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-009 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 진짜 DSP/FM PCM·계산 코드/실측.
 
@@ -1333,7 +1333,7 @@
 
 **인터뷰 원문 단위:** UIR-056, UIR-057, UIR-058, UIR-059 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-024 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-024 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** GPU/3D 생성·정직한 CPU Canvas fallback.
 
@@ -1361,7 +1361,7 @@
 
 **인터뷰 원문 단위:** UIR-001, UIR-002, UIR-003, UIR-004, UIR-056, UIR-057, UIR-058, UIR-059 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-006, GAP-009 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-006, GAP-009 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 바람↔입자↔FM 실제 상호작용 한 작품.
 
@@ -1388,7 +1388,7 @@
 - [UCR_DESIGN_01.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/UCR_DESIGN_01.md) — v3 UCR 저장·외부 node·typed 실행·실제 인과 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-009, GAP-010, GAP-030 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-009, GAP-010, GAP-030 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** domain·unit·rate bridge와 실제 의미 관계 이식.
 
@@ -1414,7 +1414,7 @@
 - [UCR_DESIGN_01.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/UCR_DESIGN_01.md) — v3 UCR 저장·외부 node·typed 실행·실제 인과 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-006 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-006 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** graph/AI/GUI 수정이 실제 소리·영상에 적용.
 
@@ -1461,7 +1461,7 @@
 
 **인터뷰 원문 단위:** UIR-035, UIR-036, UIR-037, UIR-038, UIR-069, UIR-070, UIR-071, UIR-072 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-004, GAP-008, GAP-023 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-004, GAP-008, GAP-023 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 시간계약 edit/ready/comp/presentation/actual.
 
@@ -1484,7 +1484,7 @@
 - [P4_TIME_LATENCY_CW400.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P4_TIME_LATENCY_CW400.md) — Fast/Shadow/시간·계측 구현 범위 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-038 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-038 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** Fast Path·사용자 조작 스트림.
 
@@ -1507,7 +1507,7 @@
 - [P4_TIME_LATENCY_CW400.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P4_TIME_LATENCY_CW400.md) — Fast/Shadow/시간·계측 구현 범위 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-008, GAP-023, GAP-039 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-008, GAP-023, GAP-039 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** Shadow prepare/arm/commit 및 late 정책 미확정.
 
@@ -1530,7 +1530,7 @@
 - [P4_TIME_LATENCY_CW400.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P4_TIME_LATENCY_CW400.md) — Fast/Shadow/시간·계측 구현 범위 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-039 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-039 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 실제 DAC/화면/장치 지연 측정.
 
@@ -1573,7 +1573,7 @@
 - [P4_TIME_LATENCY_CW400.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P4_TIME_LATENCY_CW400.md) — Fast/Shadow/시간·계측 구현 범위 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-024 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-024 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** GPU/CPU 실제 cost·리소스 경계.
 
@@ -1598,7 +1598,7 @@
 
 **인터뷰 원문 단위:** UIR-035, UIR-036, UIR-037, UIR-038, UIR-073, UIR-074, UIR-075, UIR-076 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-025, GAP-030 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-025, GAP-030 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** MIDI·센서·외부 입력 장치.
 
@@ -1621,7 +1621,7 @@
 - [P4_TIME_LATENCY_CW400.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P4_TIME_LATENCY_CW400.md) — Fast/Shadow/시간·계측 구현 범위 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-025, GAP-030 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-025, GAP-030 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** TRAJ raw input/seed/event/order/checkpoint/replay.
 
@@ -1649,7 +1649,7 @@
 
 **인터뷰 원문 단위:** UIR-060, UIR-061, UIR-062, UIR-063, UIR-064 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-024 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-024 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 실행 계획 최적화·직접 편집 자유 유지.
 
@@ -1674,7 +1674,7 @@
 
 **인터뷰 원문 단위:** UIR-013, UIR-014, UIR-015, UIR-016, UIR-017, UIR-056, UIR-057, UIR-058, UIR-059 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-005 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-005 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** Result 대상→실제 source/producer.
 
@@ -1721,7 +1721,7 @@
 - [P5_CAPTURE_CLOSURE_CW500.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P5_CAPTURE_CLOSURE_CW500.md) — 선택·원인·Closure 구현 범위 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-004, GAP-038 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-004, GAP-038 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 객체 기본 CAP와 선택적 retroactive time.
 
@@ -1747,7 +1747,7 @@
 
 **인터뷰 원문 단위:** UIR-009, UIR-010, UIR-011, UIR-012 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-005 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-005 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 확정 원인/기여/AI 추정/반사실 관찰.
 
@@ -1793,7 +1793,7 @@
 - [VISUAL01_A_DESIGN.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/VISUAL01_A_DESIGN.md) — TD/Blender 실제 구조를 Result 선택/해체/Mock 교체 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-011 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-011 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** Closure/Interface/Bindings/Lineage/Trace 참조.
 
@@ -1816,7 +1816,7 @@
 - [VISUAL01_A_DESIGN.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/VISUAL01_A_DESIGN.md) — TD/Blender 실제 구조를 Result 선택/해체/Mock 교체 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-039 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-039 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 의존성 Cut inspector UX, 선택식과 분리.
 
@@ -1881,7 +1881,7 @@
 
 **인터뷰 원문 단위:** UIR-031, UIR-032, UIR-033, UIR-034, UIR-069, UIR-070, UIR-071, UIR-072, UIR-081, UIR-082, UIR-083, UIR-084, UIR-085, UIR-086 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-004, GAP-019, GAP-020, GAP-023 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-004, GAP-019, GAP-020, GAP-023 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 분기/트리/원본 보호·세션 수명.
 
@@ -1925,7 +1925,7 @@
 
 **인터뷰 원문 단위:** UIR-005, UIR-006, UIR-007, UIR-008 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-018, GAP-019 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-018, GAP-019 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** A/B/원본 대안 비교의 출력·시간 동기.
 
@@ -1947,7 +1947,7 @@
 - [P6_BRANCH_SKILL_CW600.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P6_BRANCH_SKILL_CW600.md) — 분기/부분 채택/Skill 실제 구현 범위 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-019 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-019 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 작은 조각/부분 상태만 선택 채택.
 
@@ -1994,7 +1994,7 @@
 
 **인터뷰 원문 단위:** UIR-009, UIR-010, UIR-011, UIR-012, UIR-077, UIR-078, UIR-079, UIR-080 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-022, GAP-038 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-022, GAP-038 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 사용자 시연→Skill 일반화.
 
@@ -2064,7 +2064,7 @@
 
 **인터뷰 원문 단위:** UIR-052, UIR-053, UIR-054, UIR-055 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-021, GAP-040 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-021, GAP-040 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 전문 앱/엔진 capability 탐색.
 
@@ -2089,7 +2089,7 @@
 
 **인터뷰 원문 단위:** UIR-027, UIR-028, UIR-029, UIR-030, UIR-065, UIR-066, UIR-067, UIR-068 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-001, GAP-016, GAP-021, GAP-022, GAP-035, GAP-040 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-001, GAP-016, GAP-021, GAP-022, GAP-035, GAP-040 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 실제 모델과 안전 plan/execute/observe.
 
@@ -2113,7 +2113,7 @@
 
 **인터뷰 원문 단위:** UIR-027, UIR-028, UIR-029, UIR-030 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-001, GAP-021, GAP-022, GAP-035, GAP-040 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-001, GAP-021, GAP-022, GAP-035, GAP-040 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** AI read-scope/write-scope/의미 묶음 UI.
 
@@ -2139,7 +2139,7 @@
 
 **인터뷰 원문 단위:** UIR-022, UIR-023, UIR-024, UIR-025, UIR-026 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-007, GAP-022, GAP-040 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-007, GAP-022, GAP-040 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 새 사용자 코드 계산 노드/격리/실시간.
 
@@ -2163,7 +2163,7 @@
 - [P7_AI_MAKING_CW700.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P7_AI_MAKING_CW700.md) — 실제 AI 모델·새 알고리즘 제작 미완성 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-007, GAP-035, GAP-040 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-007, GAP-035, GAP-040 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** AI가 도구 결과 관찰/실패 수정/새 규칙.
 
@@ -2187,7 +2187,7 @@
 - [P7_AI_MAKING_CW700.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P7_AI_MAKING_CW700.md) — 실제 AI 모델·새 알고리즘 제작 미완성 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-032, GAP-040 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-032, GAP-040 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 외부 공식 기술 조사·차용·변형/이유.
 
@@ -2210,7 +2210,7 @@
 - [P7_AI_MAKING_CW700.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P7_AI_MAKING_CW700.md) — 실제 AI 모델·새 알고리즘 제작 미완성 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-037, GAP-040 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-037, GAP-040 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 실제 모델 비교+전문 앱 benchmark.
 
@@ -2233,7 +2233,7 @@
 - [P7_AI_MAKING_CW700.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P7_AI_MAKING_CW700.md) — 실제 AI 모델·새 알고리즘 제작 미완성 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-040 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-040 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 특화 AI/로컬·클라우드 다중 모델 실익.
 
@@ -2259,7 +2259,7 @@
 - [P8_OPEN_RULES_CW800.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P8_OPEN_RULES_CW800.md) — 열린 창작/새 생성 법칙 데모와 실제 한 작품 통합 결손 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-007, GAP-031, GAP-036 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-007, GAP-031, GAP-036 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 원래 지원되지 않는 새 생성법을 AI 코드로.
 
@@ -2283,7 +2283,7 @@
 - [P8_OPEN_RULES_CW800.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P8_OPEN_RULES_CW800.md) — 열린 창작/새 생성 법칙 데모와 실제 한 작품 통합 결손 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-031, GAP-036 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-031, GAP-036 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 개체 간 생성 관계 자체 직접 편집.
 
@@ -2308,7 +2308,7 @@
 
 **인터뷰 원문 단위:** UIR-065, UIR-066, UIR-067, UIR-068 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-010, GAP-016, GAP-018, GAP-036 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-010, GAP-016, GAP-018, GAP-036 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 급진 탐색/생성 원리 변형과 취향 중립.
 
@@ -2330,7 +2330,7 @@
 - [P8_OPEN_RULES_CW800.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P8_OPEN_RULES_CW800.md) — 열린 창작/새 생성 법칙 데모와 실제 한 작품 통합 결손 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-036 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-036 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 관찰 출력에서 새 알고리즘 역발명.
 
@@ -2352,7 +2352,7 @@
 - [P8_OPEN_RULES_CW800.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P8_OPEN_RULES_CW800.md) — 열린 창작/새 생성 법칙 데모와 실제 한 작품 통합 결손 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-036 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-036 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 모듈 신호값 아닌 생성법/관계 매체간 이전.
 
@@ -2374,7 +2374,7 @@
 - [P8_OPEN_RULES_CW800.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P8_OPEN_RULES_CW800.md) — 열린 창작/새 생성 법칙 데모와 실제 한 작품 통합 결손 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-028, GAP-036, GAP-038 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-028, GAP-036, GAP-038 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 사용자 gesture/가설에서 제어 UI 생성.
 
@@ -2397,7 +2397,7 @@
 - [P8_OPEN_RULES_CW800.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P8_OPEN_RULES_CW800.md) — 열린 창작/새 생성 법칙 데모와 실제 한 작품 통합 결손 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-016, GAP-036 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-016, GAP-036 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 6개 열린 능력 하나의 실제 사용자 작품.
 
@@ -2421,7 +2421,7 @@
 - [DESIGN_SYSTEM_V1.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DESIGN_SYSTEM_V1.md) — §E1 USER_STATED 스타일/매체별 색/작품 중심·§E2·E3 Claude 임시 시안 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-032 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-032 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 22장 PNG 각 픽셀 직접 보고 컴포넌트 연결.
 
@@ -2449,7 +2449,7 @@
 
 **인터뷰 원문 단위:** UIR-022, UIR-023, UIR-024, UIR-025, UIR-026, UIR-060, UIR-061, UIR-062, UIR-063, UIR-064 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-014, GAP-015, GAP-032 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-014, GAP-015, GAP-032 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 배치/행동 유지, 외관 전면 교체.
 
@@ -2474,7 +2474,7 @@
 - [DESIGN_SYSTEM_V1.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DESIGN_SYSTEM_V1.md) — §E1 USER_STATED 스타일/매체별 색/작품 중심·§E2·E3 Claude 임시 시안 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-014, GAP-017 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-014, GAP-017 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 실제 Result/Structure 파일럿/사용자 거절 시안 배제.
 
@@ -2502,7 +2502,7 @@
 
 **인터뷰 원문 단위:** UIR-013, UIR-014, UIR-015, UIR-016, UIR-017, UIR-018, UIR-019, UIR-020, UIR-021, UIR-022, UIR-023, UIR-024, UIR-025, UIR-026, UIR-027, UIR-028, UIR-029, UIR-030, UIR-087, UIR-088, UIR-089, UIR-090 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-001, GAP-014, GAP-015, GAP-018 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-001, GAP-014, GAP-015, GAP-018 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 노브/포트/파라미터/인스펙터/라이브러리/AI 총체.
 
@@ -2525,7 +2525,7 @@
 - [DESIGN_SYSTEM_V1.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DESIGN_SYSTEM_V1.md) — §E1 USER_STATED 스타일/매체별 색/작품 중심·§E2·E3 Claude 임시 시안 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-015 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-015 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 보기별 독립 pan/zoom, 작품 정본 공유.
 
@@ -2553,7 +2553,7 @@
 - [DESIGN_SYSTEM_V1.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DESIGN_SYSTEM_V1.md) — §E1 USER_STATED 스타일/매체별 색/작품 중심·§E2·E3 Claude 임시 시안 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-028, GAP-032, GAP-039 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-028, GAP-032, GAP-039 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 특이한 노브/슬라이더·XY/제스처: 실제 적용 시 결정.
 
@@ -2581,7 +2581,7 @@
 
 **인터뷰 원문 단위:** UIR-048, UIR-049, UIR-050, UIR-051, UIR-073, UIR-074, UIR-075, UIR-076, UIR-087, UIR-088, UIR-089, UIR-090 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-021 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-021 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 한영/고DPI/키보드/dual-monitor 사용성.
 
@@ -2644,7 +2644,7 @@
 - [REAL_APP_CHECKLIST.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/REAL_APP_CHECKLIST.md) — 실제 Windows·TD·Blender·Max 검증 항목 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-026 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-026 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 장시간 실행/복구/리소스/공연 안전.
 
@@ -2671,7 +2671,7 @@
 
 **인터뷰 원문 단위:** UIR-031, UIR-032, UIR-033, UIR-034, UIR-043, UIR-044, UIR-045, UIR-046, UIR-047, UIR-048, UIR-049, UIR-050, UIR-051, UIR-052, UIR-053, UIR-054, UIR-055 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-027, GAP-034 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-027, GAP-034 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 라이선스·GPL 범위/멀티 플랫폼/배포.
 
@@ -2696,7 +2696,7 @@
 - [EVIDENCE_PACKET.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/EVIDENCE_PACKET.md) — 실제 코드·테스트/Windows 등급 인계 포맷 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-034 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-034 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 사용자 매뉴얼/샘플 작품·정직한 feature label.
 
@@ -2721,7 +2721,7 @@
 - [STATUS_REGISTRY.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/STATUS_REGISTRY.md) — 승인/구현/테스트/실앱 증거 등급 (BRANCH-ONLY-25-MAP-V1)
 
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-033 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-033 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 기능 추가보다 실제 작품 기준 개선 우선.
 
@@ -2742,7 +2742,7 @@
 
 **인터뷰 원문 단위:** UIR-005, UIR-006, UIR-007, UIR-008, UIR-035, UIR-036, UIR-037, UIR-038 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-026 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-026 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 구조 변형을 공연 제스처로 변환.
 
@@ -2762,7 +2762,7 @@
 
 **인터뷰 원문 단위:** UIR-039, UIR-040, UIR-041, UIR-042, UIR-081, UIR-082, UIR-083 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-026 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-026 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 전시·무인 센서/비상/원격 기록·복구.
 
@@ -2832,7 +2832,7 @@
 
 **작업명:** 후속 연구 주제의 진입 기준
 
-**해당 작업의 추가 원문·미해결·정정:** GAP-036 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+**해당 작업의 추가 원문·미해결·정정:** GAP-036 — [44개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 후속 가설 채택 조건과 과한 기능 증식 방지.
 
