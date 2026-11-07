@@ -22,6 +22,7 @@ import { isSimNode } from './particles.ts'
 import { isOscNode } from './oscillators.ts'
 import { isFormNode } from './form3d.ts'
 import { grooveAt, isGrooveNode } from './groove.ts'
+import { isRecordingNode, recordingAt } from './recording.ts'
 import { exprParsed, runExpr } from '../model/expr.ts'
 import type { GraphNode } from '../model/types.ts'
 
@@ -57,6 +58,8 @@ export function controlSupport(p: Project, id: NodeId): ControlSupport {
   if (isExternalInput(n)) return { ok: true }
   // PD-08A S1: Live 클립에서 읽은 리듬 — 원본 노트로 시각마다 계산(결정적, 출력 포트 셋)
   if (isGrooveNode(n)) return { ok: true }
+  // PD-12: 받은 그대로 기록한 바깥 값 — 결정적(같은 기록 → 같은 값)
+  if (isRecordingNode(n)) return { ok: true }
   if (n.kind === 'source' && hasParam(p, id, 'seed') && hasParam(p, id, 'rate')) return { ok: true }
   if (n.kind === 'mapper') return { ok: true }
   // CW-306: 실제 입자 시뮬레이션의 정렬도 — 상태를 가진 값이라 지난 시각으로 다시 계산할 수 없고, 돌고 있는 시뮬레이션이 지금 값을 준다(live)
@@ -161,6 +164,7 @@ export function controlAt(p: Project, nodeId: NodeId, portId: string, t: number,
       // CW-804 결합 발진기·PD-01 3D 형태: 출력이 여럿 — 포트별 지금 값(live "id:port")
       const sn = p.composition.nodes[src]
       if (isGrooveNode(sn)) { sum += off?.has(src) ? 0 : grooveAt(sn, e!.source.portId, at); continue }
+      if (isRecordingNode(sn)) { sum += off?.has(src) ? 0 : recordingAt(sn, at).value; continue }
       if (isOscNode(sn) || isFormNode(sn)) { const v = off?.has(src) ? 0 : live?.get(`${src}:${e!.source.portId}`); sum += typeof v === 'number' && Number.isFinite(v) ? v : 0; continue }
       sum += out(src, at, depth)
     }

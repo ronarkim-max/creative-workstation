@@ -119,6 +119,17 @@ export interface NoteMaterial {
 }
 
 /**
+ * PD-12 GAP-007(raw timestamp 원본 보전) · PD-08A A3: 바깥 입력(Live 값 등)을 **받은 그대로**(값 · 받은 시각 · 끊김) 기록한 것.
+ * 모양은 loop/sensor-input.ts의 SensorRecording과 같다(같은 기록 → 같은 재생). 고치지 않고 남김.
+ */
+export interface RecordingMaterial {
+  kind: 'recording'
+  rec: { spec: { id: string; label: string; unit?: string; min: number; max: number; gapAfter: number }; samples: { device: { clock: 'monotonic'; value: number; epoch: number }; receivedMs: number; value: number }[]; gaps: [number, number][]; dropped: number }
+  sourceId: string
+  sourceName: string
+}
+
+/**
  * CW-300 · STATE-01(사용자 승인 "ㄱㄱ해"): 노드가 가진 상태를 **타입 붙은 슬롯**으로 선언. 'opaque' = 안을 모름("통째로만").
  * version: 알고리즘을 바꿀 때 호환되는 슬롯을 이어받는 기준(같은 id·같은 shape·같은 version이면 이어받음).
  */
@@ -149,7 +160,7 @@ export interface GraphNode {
   /** 선택: 명시적 지연. kind 'delay'에서만 시간 경계로 쓰이며 다른 종류에서는 무시된다(보수적). */
   delay?: DelaySpec
   /** 선택: 뜯어 온 재료. kind 'source' 조각 노드에서만 쓰인다. */
-  material?: MotionMaterial | NoteMaterial
+  material?: MotionMaterial | NoteMaterial | RecordingMaterial
   /** UCR-FORMAT-Q(v3): kind 'external'에서만 — 외부 프로그램의 어느 값인가(TD CHOP 채널 / Blender 물체·모디파이어 값) */
   external?: ExternalBinding
   /** UCR-FORMAT-Q(v3): kind 'mapping'에서만 — 외부 잇기 하나의 설정(노드 id = 잇기 id, 들어오는 연결 = TD 채널, 나가는 연결 = Blender 값) */

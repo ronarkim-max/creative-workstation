@@ -6,7 +6,8 @@
  *  - 정직: 값이 안 오면(끊김·아직 안 옴) 0 + 화면에 "안 옴". 바깥 입력이라 다시 돌리기(같은 결과)에는 기록이 필요(replay.ts needs-record).
  *  - 원본: Live 값을 읽기만 — 바꾸는 것은 구조 탭의 값 고치기(따로, 답을 기다림).
  */
-import type { GraphNode, NodeId, Project } from '../model/types.ts'
+import type { GraphNode, NodeId, Project, RecordingMaterial } from '../model/types.ts'
+import { SensorInput } from './sensor-input.ts'
 
 export const LIVE_INPUT_PORT = 'value'
 export const MAX_LIVE_INPUTS = 8
@@ -41,6 +42,9 @@ export function normalized(n: GraphNode, raw: number): number {
  * 목록이 바뀌는 순간과 새 목록의 첫 값 사이에는 옛 순서의 값이 올 수 있어서, Live가 값과 함께 보낸 판이 지금 판일 때만 받는다.
  */
 const raw = new Map<string, { value: number | null; at: number }>()
+/** PD-12: 값마다 받은 그대로 최근 2분(10번/초 × 120) — 기록 잡기용. 값이 안 온(null) 때는 남기지 않음(끊김은 시간 간격으로 보임) */
+const HISTORY = 1200
+const history = new Map<string, { at: number; value: number }[]>()
 let order: string[] = [], rev = 0
 const key = (path: string, par: string) => `${path}\u0000${par}`
 const subs = new Set<() => void>()
@@ -52,7 +56,11 @@ export const liveInputs = {
   values(w: { rev: number; values: readonly (number | null)[] }, now = Date.now()) {
     if (w.rev !== rev) return
     const list = w.values
-    order.forEach((k, i) => { const v = list[i]; raw.set(k, { value: typeof v === 'number' && Number.isFinite(v) ? v : null, at: now }) })
+    order.forEach((k, i) => {
+      const v = list[i], ok = typeof v === 'number' && Number.isFinite(v)
+      raw.set(k, { value: ok ? v : null, at: now })
+      if (ok) { const h = history.get(k) ?? []; if (!h.length || h[h.length - 1]!.at < now) h.push({ at: now, value: v }); if (h.length > HISTORY) h.splice(0, h.length - HISTORY); history.set(k, h) }
+    })
     subs.forEach((f) => f())
   },
   rawOf(path: string, par: string) { return raw.get(key(path, par)) ?? null },
@@ -66,5 +74,19 @@ export const liveInputs = {
   },
   subscribe(f: () => void) { subs.add(f); return () => { subs.delete(f) } },
   /** 시험용 */
-  reset() { raw.clear(); order = []; rev = 0 },
+  /**
+   * 그 Live 값의 최근 seconds초를 **받은 그대로** 기록 재료로(값 · 받은 시각 · 끊김). 0..1 범위는 그 입력 노드의 최소·최대.
+   * 기록이 2개보다 적으면 null.
+   */
+  capture(n: GraphNode, seconds: number, now = Date.now()): RecordingMaterial | null {
+    if (!isLiveInput(n)) return null
+    const h = (history.get(key(n.external.path, n.external.par)) ?? []).filter((x) => x.at >= now - seconds * 1000)
+    if (h.length < 2) return null
+    const lo = n.params.find((x) => x.id === 'lo')?.base ?? 0, hi = n.params.find((x) => x.id === 'hi')?.base ?? 1
+    const s = new SensorInput({ id: `${n.external.path}.${n.external.par}`, label: n.external.label, min: Math.min(lo, hi), max: Math.max(lo, hi) === Math.min(lo, hi) ? Math.min(lo, hi) + 1 : Math.max(lo, hi), gapAfter: 500 }, 4000)
+    for (const x of h) s.push({ device: { clock: 'monotonic', value: x.at, epoch: 0 }, receivedMs: x.at, value: x.value })
+    const rec = s.record()
+    return { kind: 'recording', rec: { spec: rec.spec, samples: rec.samples.map((x) => ({ device: { clock: 'monotonic', value: x.device.value, epoch: x.device.epoch }, receivedMs: x.receivedMs, value: x.value })), gaps: rec.gaps, dropped: rec.dropped }, sourceId: `${n.external.path}/${n.external.par}`, sourceName: n.external.label }
+  },
+  reset() { raw.clear(); history.clear(); order = []; rev = 0 },
 }

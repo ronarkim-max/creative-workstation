@@ -167,6 +167,11 @@ test('PD-08A A3 Live 값 → 작품 입력: Live 노브를 작품 입력 노드�
   await box.getByLabel('Live 값을 이을 곳').selectOption({ label: '3D 형태 (실제 표면 계산) · Push' })
   await box.getByRole('button', { name: '잇기' }).click()
   await expect(box.getByRole('status')).toContainText('이었어요')
+  // PD-12: 받은 그대로 최근 10초 → 기록 노드(작품 재료)
+  await page.waitForTimeout(150); await send('aw', { rev, values: [0.25] })
+  await page.waitForTimeout(150); await send('aw', { rev, values: [0.5] })
+  await box.getByRole('button', { name: '최근 10초 기록 잡기: Live 값: Operator · Filter Freq' }).click()
+  await expect(box.getByRole('status')).toContainText('작품 재료로 남겼어요 — 기록(받은 그대로): 값 3개')
   await page.screenshot({ path: 'test-results/bridges-live-input.png' })
   // 다시 붙으면 같은 목록을 새 판으로 다시 보냄
   const before = (await calls()).length
@@ -174,7 +179,7 @@ test('PD-08A A3 Live 값 → 작품 입력: Live 노브를 작품 입력 노드�
   await expect.poll(async () => (await calls()).length).toBeGreaterThan(before)
   expect((await calls()).at(-1)![1].targets).toEqual([{ path: '/live/t0/d0', par: 'p1' }])
   const undo = page.getByRole('button', { name: '실행 취소' })
-  await undo.click(); await undo.click()
+  await undo.click(); await undo.click(); await undo.click()
   await expect(box.getByRole('list', { name: '받는 Live 값' })).toHaveCount(0)
 })
 

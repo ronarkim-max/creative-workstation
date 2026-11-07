@@ -14,6 +14,7 @@ import { renderWork, wavBytes } from './render-wav.ts'
 import { CLIP_SOURCES, emptySlots, emptyMidiSlots, notesFrom, sampleAt, sampleWork, type ClipSource } from '../loop/live-clip.ts'
 import type { NoteMaterial, Project } from '../model/types.ts'
 import type { DocumentStore } from '../model/history.ts'
+import { recordingFacts, recordingNode } from '../loop/recording.ts'
 import { LIVE_INPUT_PORT, MAX_LIVE_INPUTS, isLiveInput, liveInputNode, liveInputTargets, liveInputs } from '../loop/live-input.ts'
 import { GROOVE_PORTS, grooveFactText, grooveFacts, grooveNode, isGrooveNode, notesOnGroove, onsetsOf } from '../loop/groove.ts'
 
@@ -366,6 +367,15 @@ function LiveInputTaker({ project, ops, store }: { project: Project; ops: TdOp[]
     setNote(res.ok ? `작품 입력으로 넣었어요 — Live 범위 ${range.lo}~${range.hi}를 0..1로(노드에서 바꿈) · 이제 어디에 이을지 고르세요` : `작품에 못 넣었어요: ${res.error.message}`)
   }
   const last = inputs[inputs.length - 1]
+  // PD-12 GAP-007: 받은 그대로 최근 10초 → 작품 재료(기록 노드, 결정적 — 다시 돌리기·소리 파일에 그대로)
+  const capture = (id: string) => {
+    const n = project.composition.nodes[id]; if (!n) return
+    const m = liveInputs.capture(n, 10)
+    if (!m) { setNote('기록할 값이 아직 없어요(Live에서 값이 오고 있어야 해요)'); return }
+    const nid = `node-recording-${Date.now().toString(36)}`
+    const res = store.dispatch({ id: `rec-${nid}`, label: `기록 잡기: ${m.sourceName}`, origin: 'user', ops: [{ type: 'node.add', args: { node: recordingNode(nid, m), position: { x: 260, y: 900 + 40 * inputs.length } } }] })
+    setNote(res.ok ? `작품 재료로 남겼어요 — ${recordingFacts(m)} · 구조에서 이어 쓰세요` : `못 남겼어요: ${res.error.message}`)
+  }
   const link = () => {
     if (!last || !target) return
     const res = store.dispatch({ id: `live-input-link-${Date.now()}`, label: 'Live 값 잇기', origin: 'user', ops: linkOps(project, { nodeId: last, portId: LIVE_INPUT_PORT }, target) })
@@ -377,7 +387,7 @@ function LiveInputTaker({ project, ops, store }: { project: Project; ops: TdOp[]
     <button disabled={!chosen || !c?.abletonWatch} onClick={() => { void add() }}>작품 입력으로</button>
     {last && <><label>어디에 <select aria-label="Live 값을 이을 곳" value={target} onChange={(e) => setTarget(e.target.value)}><option value="">고르기</option>{targets.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select></label>
       <button disabled={!target} onClick={link}>잇기</button></>}
-    {inputs.length > 0 && <ul className="muted" aria-label="받는 Live 값">{inputs.map((id) => { const n = project.composition.nodes[id]!, e = isLiveInput(n) ? n.external : null, r = e ? liveInputs.rawOf(e.path, e.par) : null, v = liveInputs.valueFor(project, id); return <li key={id} data-live-input={id}>{n.label}: {v !== undefined && r ? `${r.value} → ${v.toFixed(3)}` : '안 옴(0으로 계산)'}</li> })}</ul>}
+    {inputs.length > 0 && <ul className="muted" aria-label="받는 Live 값">{inputs.map((id) => { const n = project.composition.nodes[id]!, e = isLiveInput(n) ? n.external : null, r = e ? liveInputs.rawOf(e.path, e.par) : null, v = liveInputs.valueFor(project, id); return <li key={id} data-live-input={id}>{n.label}: {v !== undefined && r ? `${r.value} → ${v.toFixed(3)}` : '안 옴(0으로 계산)'} <button onClick={() => capture(id)} aria-label={`최근 10초 기록 잡기: ${n.label}`}>최근 10초 기록 잡기</button></li> })}</ul>}
     <small className="muted">읽기만(Live 값은 그대로) · 10번/초 · 끊기면 0(지어내지 않음) · 다시 돌리기에는 기록이 필요한 바깥 입력</small>
     {note && <p role="status">{note}</p>}
   </section>

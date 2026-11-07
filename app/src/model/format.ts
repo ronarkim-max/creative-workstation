@@ -162,7 +162,30 @@ function checkNode(value: unknown, path: string): void {
   if (node.mapping !== undefined) checkRouteSettings(record(node.mapping, `${path}.mapping`), `${path}.mapping`, false)
   if (node.material !== undefined) {
     const at = `${path}.material`
-    if (record(node.material, at).kind === 'notes') {
+    if (record(node.material, at).kind === 'recording') {
+      const m = fields(node.material, at, ['kind', 'rec', 'sourceId', 'sourceName'])
+      const rec = fields(m.rec, `${at}.rec`, ['spec', 'samples', 'gaps', 'dropped'])
+      const spec = fields(rec.spec, `${at}.rec.spec`, ['id', 'label', 'min', 'max', 'gapAfter'], ['unit'])
+      text(spec.id, `${at}.rec.spec.id`); text(spec.label, `${at}.rec.spec.label`)
+      if (spec.unit !== undefined) text(spec.unit, `${at}.rec.spec.unit`)
+      const lo = finite(spec.min, `${at}.rec.spec.min`), hi = finite(spec.max, `${at}.rec.spec.max`)
+      if (!(hi > lo)) shapeError(`${at}.rec.spec`, 'expected min < max')
+      if (!(finite(spec.gapAfter, `${at}.rec.spec.gapAfter`) > 0)) shapeError(`${at}.rec.spec.gapAfter`, 'expected a positive number')
+      const samples = list(rec.samples, `${at}.rec.samples`)
+      if (samples.length > 4000) shapeError(`${at}.rec.samples`, 'expected at most 4000 samples')
+      let last = -Infinity
+      samples.forEach((item, i) => {
+        const x = fields(item, `${at}.rec.samples[${i}]`, ['device', 'receivedMs', 'value'])
+        const d = fields(x.device, `${at}.rec.samples[${i}].device`, ['clock', 'value', 'epoch'])
+        oneOf(d.clock, `${at}.rec.samples[${i}].device.clock`, ['monotonic'])
+        const t = finite(d.value, `${at}.rec.samples[${i}].device.value`); finite(d.epoch, `${at}.rec.samples[${i}].device.epoch`)
+        if (t <= last) shapeError(`${at}.rec.samples[${i}]`, 'expected increasing times'); last = t
+        finite(x.receivedMs, `${at}.rec.samples[${i}].receivedMs`); finite(x.value, `${at}.rec.samples[${i}].value`)
+      })
+      list(rec.gaps, `${at}.rec.gaps`).forEach((g, i) => { const a = list(g, `${at}.rec.gaps[${i}]`); if (a.length !== 2) shapeError(`${at}.rec.gaps[${i}]`, 'expected [from, to]'); finite(a[0], `${at}.rec.gaps[${i}][0]`); finite(a[1], `${at}.rec.gaps[${i}][1]`) })
+      finite(rec.dropped, `${at}.rec.dropped`)
+      text(m.sourceId, `${at}.sourceId`); text(m.sourceName, `${at}.sourceName`)
+    } else if (record(node.material, at).kind === 'notes') {
       const m = fields(node.material, at, ['kind', 'notes', 'lengthBeats', 'tempo', 'sourceId', 'sourceName'])
       const len = finite(m.lengthBeats, `${at}.lengthBeats`), tempo = finite(m.tempo, `${at}.tempo`)
       if (!(len > 0 && len <= 4096)) shapeError(`${at}.lengthBeats`, 'expected 0..4096 beats')
