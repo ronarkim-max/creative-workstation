@@ -142,6 +142,8 @@ export interface GraphNode {
   effects?: EffectKind[]
   /** 의미 태그(열림) */
   tags?: string[]
+  /** CW-703: 글로 쓴 계산 규칙(식 언어 — 자바스크립트 아님, model/expr.ts). 있으면 Mapper 대신 이 식으로 계산 */
+  code?: { lang: 'expr'; source: string }
 }
 
 export type ExternalBinding =

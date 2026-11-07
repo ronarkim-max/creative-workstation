@@ -12,6 +12,7 @@ import { defaultMixSpec } from '../src/model/links.ts'
 import { createSeedProject } from '../src/model/seed.ts'
 import { applyProposal, createProposal, parseProject, serializeProject } from '../src/model/session.ts'
 import type { Edge, GraphNode, LinkRoute } from '../src/model/types.ts'
+import { exprNode } from '../src/loop/templates.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'cw-equiv-'))
 const startFile = join(dir, 'seed.json')
@@ -37,6 +38,10 @@ const VALID: Record<OpType, Op[]> = {
   'node.remove': [{ type: 'node.remove', args: { nodeId: 'node-particle-motion' } }],
   'node.move': [{ type: 'node.move', args: { nodeId: 'node-mapper', x: 11, y: 12 } }],
   'node.rename': [{ type: 'node.rename', args: { nodeId: 'node-mapper', label: '새 이름' } }],
+  'node.code.set': [
+    { type: 'node.add', args: { node: exprNode('node-expr-eq'), position: { x: 0, y: 500 } } },
+    { type: 'node.code.set', args: { nodeId: 'node-expr-eq', source: 'x * (1 + sin(t * 3))' } },
+  ],
   'edge.connect': [
     { type: 'node.add', args: { node: lfo(), position: { x: 0, y: 300 } } },
     { type: 'edge.connect', args: { edge: lfoEdge(), replace: true } },

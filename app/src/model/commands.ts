@@ -3,6 +3,7 @@ import { analyzeExecution } from './execution.ts'
 import type { Edge, EdgeId, Endpoint, GraphNode, LinkRoute, NodeId, ParamId, PictureMixSpec, Port, PortId, Project } from './types.ts'
 import { MAX_LINK_ROUTES, curveProblem, defaultPictures, linksOf, mixProblem, routeGraph, routeProblem } from './links.ts'
 import { validateProject } from './validate.ts'
+import { parseExpr } from './expr.ts'
 import { MAX_PROJECT_BYTES, ProjectFormatException, serializeProject } from './format.ts'
 
 enablePatches()
@@ -20,6 +21,8 @@ export type Op =
   | { type: 'node.remove'; args: { nodeId: NodeId } }
   | { type: 'node.move'; args: { nodeId: NodeId; x: number; y: number } }
   | { type: 'node.rename'; args: { nodeId: NodeId; label: string } }
+  // CW-703: 식 노드의 식 바꾸기(식 언어만 — 자바스크립트 아님). 해석 안 되는 식은 거절(작품 그대로). effect(pure/reads-time)는 식에서 다시 계산
+  | { type: 'node.code.set'; args: { nodeId: NodeId; source: string } }
   | { type: 'edge.connect'; args: { edge: Edge; replace?: boolean } }
   | { type: 'edge.disconnect'; args: { edgeId: EdgeId } }
   | { type: 'param.set'; args: { nodeId: NodeId; paramId: ParamId; base: number } }
@@ -43,6 +46,7 @@ export const OP_HELP: Record<OpType, { args: string; does: string }> = {
   'node.remove': { args: '{ nodeId }', does: '노드 빼기(이어진 연결도 함께 빠짐, 펼친 목록에 보임)' },
   'node.move': { args: '{ nodeId, x, y }', does: '배치 위치 바꾸기(작품 의미는 안 바뀜)' },
   'node.rename': { args: '{ nodeId, label }', does: '노드 이름 바꾸기' },
+  'node.code.set': { args: '{ nodeId, source }', does: '식 노드의 식 바꾸기(x·t·pi·sin 등, 자바스크립트 아님 — 틀린 식은 거절)' },
   'edge.connect': { args: '{ edge: {id, source:{nodeId,portId}, target:{nodeId,portId}}, replace?: boolean }', does: '연결(single 입력에 두 번째는 replace일 때만 교체)' },
   'edge.disconnect': { args: '{ edgeId }', does: '연결 끊기' },
   'param.set': { args: '{ nodeId, paramId, base: number }', does: '값 바꾸기(min~max 밖은 거절)' },
@@ -106,6 +110,7 @@ export type ExecutionAnalysis = ReturnType<typeof analyzeExecution>
 export type ResourceKey =
   | readonly ['node', NodeId]
   | readonly ['node.label', NodeId]
+  | readonly ['node.code', NodeId]
   | readonly ['layout', NodeId]
   | readonly ['incidence', NodeId]
   | readonly ['port', NodeId, PortId]
@@ -256,6 +261,8 @@ function applyOp(ctx: Ctx, op: Op): void {
       return moveNode(ctx, op)
     case 'node.rename':
       return renameNode(ctx, op)
+    case 'node.code.set':
+      return setCode(ctx, op)
     case 'edge.connect':
       return connect(ctx, op)
     case 'edge.disconnect':
@@ -376,6 +383,19 @@ function renameNode(ctx: Ctx, op: OpOf<'node.rename'>): void {
   ctx.expanded.push(op)
 }
 
+function setCode(ctx: Ctx, op: OpOf<'node.code.set'>): void {
+  const { nodeId, source } = op.args
+  const node = requireNode(ctx, nodeId)
+  if (!node.code) fail('invalid-op', `node ${show(nodeId)} has no code`)
+  const parsed = parseExpr(source)
+  if (!parsed.ok) fail('invalid-op', `식을 읽을 수 없어요(${parsed.at}번째 글자 근처): ${parsed.error}`)
+  node.code!.source = source
+  const keep = (node.effects ?? []).filter((e) => e !== 'pure' && e !== 'reads-time')
+  node.effects = [...keep, parsed.ok && parsed.usesTime ? 'reads-time' : 'pure']
+  write(ctx, ['node.code', nodeId])
+  ctx.expanded.push(op)
+}
+
 function connect(ctx: Ctx, op: OpOf<'edge.connect'>): void {
   const { edge, replace } = op.args
   const { composition } = ctx.draft
@@ -463,6 +483,7 @@ function nodeFootprint(node: GraphNode): ResourceKey[] {
   return [
     ['node', id],
     ['node.label', id],
+    ...(node.code ? [['node.code', id] as ResourceKey] : []),
     ['layout', id],
     ['incidence', id],
     ...node.ports.flatMap((port): ResourceKey[] =>
@@ -521,6 +542,11 @@ function parseOp(raw: unknown, at: string): Op {
       return { type: 'node.remove', args: { nodeId: id('nodeId') } }
     case 'node.move':
       return { type: 'node.move', args: { nodeId: id('nodeId'), x: num('x'), y: num('y') } }
+    case 'node.code.set': {
+      const source = arg('source')
+      if (typeof source !== 'string') fail('invalid-op', `${at}.args.source must be a string`)
+      return { type: 'node.code.set', args: { nodeId: id('nodeId'), source } }
+    }
     case 'node.rename': {
       const label = arg('label')
       if (typeof label !== 'string') fail('invalid-op', `${at}.args.label must be a string`)

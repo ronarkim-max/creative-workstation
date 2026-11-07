@@ -20,4 +20,8 @@ describe('functional AI scope', () => {
     expect(resolveAIGroup(project, 'particle-behavior')).toBeNull()
     expect(resolveAIGroup(project, '__proto__' as AIGroupId)).toBeNull()
   })
+  it('CW-700: 실제 입자 예제(MOCK 입자 없음)에서 파티클 묶음 = 결과에 이어진 실제 시뮬레이션의 결합·잡음', async () => {
+    const { simExampleProject, SIM_NODE_TEMPLATE_ID } = await import('../loop/particles.ts')
+    expect(resolveAIGroup(simExampleProject(), 'particle-behavior')?.targets).toEqual([{ nodeId: SIM_NODE_TEMPLATE_ID, paramId: 'coupling' }, { nodeId: SIM_NODE_TEMPLATE_ID, paramId: 'noise' }])
+  })
 })

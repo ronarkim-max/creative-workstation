@@ -190,3 +190,19 @@ test('NODE-ADD-OVERLAP·NODE-REVEAL(real-app): 노드 추가는 다른 노드를
   const me = boxes.find((b) => b.sel)!
   for (const o of boxes.filter((b) => !b.sel)) expect(me.l < o.r && me.r > o.l && me.t < o.b && me.b > o.t, '새 노드가 다른 노드와 겹치지 않음').toBe(false)
 })
+
+test('CW-703 식 노드: 더하고 · 틀린 식은 적용 못 함(이유) · 맞는 식 적용 → 실행 취소로 원래 식', async ({ page }) => {
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByLabel('추가할 노드 종류').selectOption('expr')
+  await page.getByRole('button', { name: '노드 추가', exact: true }).click()
+  const code = page.getByRole('textbox', { name: '식' })
+  await expect(code).toHaveValue('x')
+  await code.fill('x + eval(1)')
+  await expect(page.getByTestId('code-problem')).toContainText('모르는 이름 "eval"')
+  await expect(page.getByRole('button', { name: '식 적용' })).toBeDisabled()
+  await code.fill('x * (1 + sin(t * 3))')
+  await page.getByRole('button', { name: '식 적용' }).click()
+  await expect(code).toHaveValue('x * (1 + sin(t * 3))')
+  await page.getByRole('button', { name: '실행 취소', exact: true }).click()
+  await expect(page.getByRole('textbox', { name: '식' })).toHaveValue('x')
+})

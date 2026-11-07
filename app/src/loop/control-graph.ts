@@ -19,6 +19,7 @@
  */
 import type { Composition, EdgeId, NodeId, Project } from '../model/types.ts'
 import { isSimNode } from './particles.ts'
+import { runExpr } from '../model/expr.ts'
 import type { GraphNode } from '../model/types.ts'
 
 /** 바깥에서 값을 읽는 입력 노드(effect 선언 external-read인 source). 이름 고정 아님. */
@@ -134,6 +135,7 @@ export function controlAt(p: Project, nodeId: NodeId, portId: string, t: number,
     }
     const input = inp(id, 'in', n.kind === 'delay' ? at - (n.delay?.amount ?? 0) * CONTROL_TICK_S : at, depth + 1)
     if (n.kind === 'delay') return input
+    if (n.code?.lang === 'expr') return runExpr(n.code.source, input, at).value // CW-703: 글로 쓴 규칙(해석 안 되면 0)
     return input * mapperGain(p, id)
   }
   const inp = (id: NodeId, port: string, at: number, depth: number): number => {

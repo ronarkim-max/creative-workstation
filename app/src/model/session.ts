@@ -156,6 +156,7 @@ export {
 const KEY_ARITY: Readonly<Record<ResourceKey[0], number>> = {
   node: 1,
   'node.label': 1,
+  'node.code': 1,
   layout: 1,
   incidence: 1,
   port: 2,
@@ -233,6 +234,10 @@ function referencedKeys(ops: readonly Op[], doc: Project): string[] {
       case 'node.rename':
         add(['node', op.args.nodeId])
         add(['node.label', op.args.nodeId])
+        break
+      case 'node.code.set':
+        add(['node', op.args.nodeId])
+        add(['node.code', op.args.nodeId])
         break
       case 'edge.connect': {
         const { edge } = op.args
