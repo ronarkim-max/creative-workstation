@@ -44,7 +44,7 @@ export interface CreativeConnections {
   /** Blender 장면의 실제 구조 스냅숏(읽기 전용, 바뀔 때만): 물체·부모·모디파이어 순서·드라이버. */
   onBlenderStructure?(callback: (structure: import('../loop/td-structure.ts').TdStructure) => void): () => void
   /** 2026-11-07 로컬 AI: 이 컴퓨터 Ollama에 설치된 모델과 지금 고른 것 · 고르기(설치된 것만) */
-  localModels?(): Promise<{ models: { name: string; size: number | null; family: string | null }[]; chosen: string }>
+  localModels?(): Promise<{ models: { name: string; size: number | null; family: string | null }[]; chosen: string; status?: 'off'; note?: string }>
   setLocalModel?(input: { model: string }): Promise<{ chosen: string }>
   /** 2026-11-07 Ableton Live · Max 9 연결(Blender와 같은 모양, 그림 없음): 실제 구조·실시간 값·연결 상태 · 값 하나 바꾸기(답 기다림) */
   startAbleton?(): Promise<{ status: 'listening' | 'already-listening'; port: number }>

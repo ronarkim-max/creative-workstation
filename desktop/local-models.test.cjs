@@ -2,6 +2,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+// 가짜 구독 CLI: 표준 입력을 읽고, 받은 인자·프롬프트 일부를 남기고, 설명 글 + JSON을 답한다(실제 CLI처럼 앞뒤에 말이 붙을 수 있음)
+const fake = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-fakecli-'));
+const LOG = path.join(fake, 'log.json');
+const script = (out) => `#!/usr/bin/env node\nlet s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const a=process.argv.slice(2);require('fs').writeFileSync(${JSON.stringify(LOG)},JSON.stringify({args:a,cwd:process.cwd(),prompt:s.slice(0,4000)}));${out}});\n`;
+fs.writeFileSync(path.join(fake, 'claude'), script(`process.stdout.write('Here is the plan:\\n'+JSON.stringify({summary:'from claude',steps:[]}))`), { mode: 0o755 });
+fs.writeFileSync(path.join(fake, 'codex'), script(`const i=a.indexOf('--output-last-message');require('fs').writeFileSync(a[i+1],JSON.stringify({summary:'from codex',steps:[]}));process.stdout.write('codex log noise')`), { mode: 0o755 });
+process.env.CW_CLI_CLAUDE = path.join(fake, 'claude'); process.env.CW_CLI_CODEX = path.join(fake, 'codex');
 const c = require('./connections.cjs');
 
 test('설치된 모델 목록 → 그중 하나 고르기 → 요청이 그 모델로 · 없는 이름은 거절', async () => {
@@ -13,12 +21,33 @@ test('설치된 모델 목록 → 그중 하나 고르기 → 요청이 그 모�
   await new Promise((r) => srv.listen(11434, '127.0.0.1', r));
   try {
     const l = await c.localModels();
-    assert.deepEqual(l.models.map((m) => m.name), ['qwen3:4b-instruct', 'qwen3:14b']);
-    assert.equal(l.models[1].family, '14.8B');
+    assert.deepEqual(l.models.map((m) => m.name), ['cli:claude', 'cli:codex', 'qwen3:4b-instruct', 'qwen3:14b']);
+    assert.equal(l.models[3].family, '14.8B');
     await assert.rejects(c.setLocalModel({ model: 'llama-made-up' }), /not installed/);
     assert.equal((await c.setLocalModel({ model: 'qwen3:14b' })).chosen, 'qwen3:14b');
     const r = await c.askLocalAIPlan({ instruction: '테스트', graph: { nodes: [] }, feedback: null });
     assert.equal(r.model, 'qwen3:14b'); assert.equal(seen.at(-1), 'qwen3:14b');
     await c.setLocalModel({ model: 'qwen3:4b-instruct' });
+  } finally { srv.close(); }
+});
+
+test('구독 CLI(Claude·GPT): 프롬프트는 표준 입력 · 고정 인자(쓰기 금지) · 빈 임시 폴더 · 답에서 JSON만 꺼내 같은 검사', async () => {
+  const srv = http.createServer((req, res) => { res.end(JSON.stringify({ models: [] })) });
+  await new Promise((r) => srv.listen(11434, '127.0.0.1', r));
+  try {
+    await c.setLocalModel({ model: 'cli:claude' });
+    const r = await c.askLocalAIPlan({ instruction: '혼돈 소리 만들어줘', graph: { nodes: [] }, feedback: null });
+    assert.equal(r.model, 'cli:claude'); assert.equal(JSON.parse(r.content).summary, 'from claude');
+    let log = JSON.parse(fs.readFileSync(LOG, 'utf8'));
+    assert.deepEqual(log.args, ['-p', '--output-format', 'text', '--permission-mode', 'plan']);
+    assert.match(log.prompt, /혼돈 소리 만들어줘/); assert.match(log.prompt, /JSON Schema/);
+    assert.match(path.basename(log.cwd), /^cw-ai-/); assert.equal(fs.existsSync(log.cwd), false); // 임시 폴더는 지워짐
+    await c.setLocalModel({ model: 'cli:codex' });
+    const g = await c.askLocalAIPlan({ instruction: '빛', graph: { nodes: [] }, feedback: null });
+    assert.equal(JSON.parse(g.content).summary, 'from codex');
+    log = JSON.parse(fs.readFileSync(LOG, 'utf8'));
+    assert.deepEqual(log.args.slice(0, 4), ['exec', '--skip-git-repo-check', '--sandbox', 'read-only']);
+    assert.equal(log.args.at(-1), '-');
+    assert.throws(() => c.extractJson('말만 있고 JSON 없음'), /JSON이 없어요/);
   } finally { srv.close(); }
 });

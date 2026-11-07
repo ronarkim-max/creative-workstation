@@ -151,7 +151,50 @@ function validateProposal(content, allowed) {
 }
 
 // ---- local AI (Ollama on loopback, fixed model) ----
+// ---- 구독 CLI로 Claude·GPT(2026-11-07 사용자 선택 "구독 CLI로 연결" — API 종량제 아님, 키 복사 없음) ----
+// 이 컴퓨터에 깔린 Claude Code(`claude`)·Codex(`codex`)를 앱이 한 번 부른다. 프롬프트는 표준 입력으로만(명령줄 인자는 고정 — 주입 없음),
+// 빈 임시 폴더에서, 도구 쓰기 없이(Claude: plan 권한 · Codex: read-only 샌드박스). 답에서 JSON 한 덩어리만 꺼내 같은 검사(validate)를 거친다.
+// 한 번에 하나, 자동 재시도 없음(고치기 반복은 앱이 사람이 정한 횟수만큼만).
+// bin은 시험에서만 환경 변수로 가짜 실행 파일을 가리킨다(CW_CLI_CLAUDE / CW_CLI_CODEX). 사람이 쓰는 앱은 PATH의 claude·codex.
+const PROC = typeof process === 'undefined' ? { env: {}, platform: 'linux' } : process; // 시험용 vm 안에는 process가 없음
+const CLI_MODELS = Object.freeze({ 'cli:claude': { label: 'Claude (구독 · Claude Code CLI)', bin: PROC.env.CW_CLI_CLAUDE || 'claude' }, 'cli:codex': { label: 'GPT (구독 · Codex CLI)', bin: PROC.env.CW_CLI_CODEX || 'codex' } });
+const CLI_TIMEOUT_MS = 240000;
+function cliAvailable(bin) {
+  try { return require('node:child_process').spawnSync(PROC.platform === 'win32' ? 'where' : 'which', [bin], { timeout: 4000, windowsHide: true }).status === 0; } catch { return false; }
+}
+function extractJson(text) {
+  const a = text.indexOf('{'), b = text.lastIndexOf('}');
+  if (a < 0 || b <= a) throw new Error('AI 답에 JSON이 없어요');
+  const s = text.slice(a, b + 1); JSON.parse(s); return s;
+}
+function runCli(id, body) {
+  const { spawn } = require('node:child_process'), os = require('node:os'), fsx = require('node:fs'), pathx = require('node:path');
+  const dir = fsx.mkdtempSync(pathx.join(os.tmpdir(), 'cw-ai-'));
+  const sys = body.messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
+  const user = body.messages.filter((m) => m.role !== 'system').map((m) => m.content).join('\n\n');
+  const prompt = `${sys}\n\nAnswer with ONLY one JSON object (no prose, no code fence) that matches this JSON Schema:\n${JSON.stringify(body.format)}\n\nRequest:\n${user}\n`;
+  const out = pathx.join(dir, 'last.txt');
+  const args = id === 'cli:claude' ? ['-p', '--output-format', 'text', '--permission-mode', 'plan'] : ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--output-last-message', out, '-'];
+  return new Promise((resolve, reject) => {
+    const child = spawn(CLI_MODELS[id].bin, args, { cwd: dir, shell: PROC.platform === 'win32', windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    let stdout = '', stderr = '', done = false;
+    const finish = (err, v) => { if (done) return; done = true; clearTimeout(timer); try { fsx.rmSync(dir, { recursive: true, force: true }); } catch { /* 임시 폴더 */ } if (err) reject(err); else resolve(v); };
+    const timer = setTimeout(() => { child.kill(); finish(new Error(`${CLI_MODELS[id].label}가 ${CLI_TIMEOUT_MS / 1000}초 안에 답하지 않았어요`)); }, CLI_TIMEOUT_MS);
+    child.stdout.on('data', (d) => { stdout += d; if (stdout.length > AI.maxBytes * 4) { child.kill(); finish(new Error('AI 답이 너무 커요')); } });
+    child.stderr.on('data', (d) => { stderr += d; if (stderr.length > 65536) stderr = stderr.slice(-65536); });
+    child.on('error', (e) => finish(new Error(`${CLI_MODELS[id].label}를 실행할 수 없어요: ${e.message}`)));
+    child.on('close', (code) => {
+      let text = stdout;
+      if (id === 'cli:codex') { try { text = fsx.readFileSync(out, 'utf8'); } catch { /* 표준 출력으로 */ } }
+      if (code !== 0 && !text.trim()) return finish(new Error(`${CLI_MODELS[id].label} 실패(끝 코드 ${code}): ${stderr.trim().slice(-300)}`));
+      try { finish(null, { message: { content: extractJson(text) } }); } catch (e) { finish(new Error(`${e.message} — 답 앞부분: ${text.trim().slice(0, 200)}`)); }
+    });
+    child.stdin.end(prompt);
+  });
+}
+
 function postLocalAI(body) {
+  if (Object.hasOwn(CLI_MODELS, chosenModel)) return runCli(chosenModel, body);
   const payload = Buffer.from(JSON.stringify(body), 'utf8');
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -191,7 +234,8 @@ function postLocalAI(body) {
   });
 }
 
-/** Ollama에 설치된 모델 목록(/api/tags, 같은 컴퓨터만) */
+const cliModels = () => Object.entries(CLI_MODELS).filter(([, m]) => cliAvailable(m.bin)).map(([name, m]) => ({ name, size: null, family: m.label }));
+/** 쓸 수 있는 모델: 구독 CLI(깔려 있으면) + Ollama에 설치된 모델(/api/tags, 같은 컴퓨터만). Ollama가 꺼져 있어도 CLI는 보임 */
 function localModels() {
   return new Promise((resolve, reject) => {
     const req = http.request({ host: LOOPBACK, port: AI.port, path: '/api/tags', method: 'GET', agent: new http.Agent({ keepAlive: false }) }, (res) => {
@@ -203,12 +247,12 @@ function localModels() {
           const j = JSON.parse(Buffer.concat(chunks).toString('utf8'));
           const models = (Array.isArray(j.models) ? j.models : []).filter((m) => isPlainObject(m) && typeof m.name === 'string' && m.name.length <= 100)
             .map((m) => ({ name: m.name, size: isFiniteNumber(m.size) ? m.size : null, family: isPlainObject(m.details) && typeof m.details.parameter_size === 'string' ? m.details.parameter_size.slice(0, 20) : null }));
-          resolve({ models, chosen: chosenModel });
+          resolve({ models: [...cliModels(), ...models], chosen: chosenModel });
         } catch { reject(new Error('Local AI model list is not valid JSON')); }
       });
     });
     req.setTimeout(5000, () => req.destroy(new Error('Local AI model list timed out')));
-    req.on('error', (e) => reject(new Error(`Local AI unavailable: ${e.message}`)));
+    req.on('error', (e) => resolve({ status: 'off', models: cliModels(), chosen: chosenModel, note: `Ollama 꺼짐: ${e.message}` })); // CLI는 Ollama 없이도 고를 수 있음
     req.end();
   });
 }
@@ -217,7 +261,7 @@ async function setLocalModel(input) {
   exactKeys(input, ['model'], 'local model choice');
   if (typeof input.model !== 'string' || input.model.length > 100) throw new TypeError('model must be a model name');
   const { models } = await localModels();
-  if (!models.some((m) => m.name === input.model)) throw new RangeError(`${input.model} is not installed in Ollama on this computer`);
+  if (!models.some((m) => m.name === input.model)) throw new RangeError(`${input.model} is not installed on this computer (Ollama model or claude/codex CLI)`);
   chosenModel = input.model;
   return { chosen: chosenModel };
 }
@@ -1193,7 +1237,7 @@ function abletonNote(input) {
 const maxBridgeSet = (input) => bridgeSet(maxBridge, 'Max', input);
 
 module.exports = {
-  localModels, setLocalModel,
+  localModels, setLocalModel, extractJson, CLI_MODELS,
   startAbleton, stopAbleton, abletonSet, abletonClip, abletonNote, startMaxBridge, stopMaxBridge, maxBridgeSet, ABLETON_PORT, MAX_BRIDGE_PORT,
   askLocalAI, askLocalAIRoutes, askLocalAIPlan, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,

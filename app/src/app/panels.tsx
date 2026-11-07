@@ -198,7 +198,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
   </section>
 }
 
-/** 로컬 AI 모델 고르기(2026-11-07): 이 컴퓨터 Ollama에 실제로 설치된 모델 목록에서 · 고른 것은 이 컴퓨터에 기억(다음에 켤 때 다시 고름) */
+/** AI 모델 고르기(2026-11-07): 이 컴퓨터에 깔린 구독 CLI(Claude Code·Codex — 종량제 API 아님) + Ollama에 설치된 모델 · 고른 것은 이 컴퓨터에 기억 */
 export function LocalModelPicker() {
   const c = window.creativeConnections
   const [list, setList] = useState<{ name: string; size: number | null; family: string | null }[] | null>(null)
@@ -208,17 +208,17 @@ export function LocalModelPicker() {
     let alive = true
     c.localModels().then(async (r) => {
       if (!alive) return
-      setList(r.models); setChosen(r.chosen)
+      setList(r.models); setChosen(r.chosen); if (r.note) setNote(r.note)
       let want: string | null = null
       try { want = localStorage.getItem('cw.localModel') } catch { /* 저장소 없음 */ }
       if (want && want !== r.chosen && r.models.some((m) => m.name === want) && c.setLocalModel) { const s = await c.setLocalModel({ model: want }); if (alive) setChosen(s.chosen) }
-    }).catch((e: unknown) => { if (alive) setNote(`Ollama 목록을 못 읽음: ${e instanceof Error ? e.message : String(e)}`) })
+    }).catch((e: unknown) => { if (alive) setNote(`AI 목록을 못 읽음: ${e instanceof Error ? e.message : String(e)}`) })
     return () => { alive = false }
   }, [c])
   if (!c?.localModels) return <p className="muted">로컬 qwen3:4b-instruct · 적용 전 검토 · 초기 연결 모델</p>
   const gb = (n: number | null) => (n ? ` · ${(n / 1e9).toFixed(1)}GB` : '')
-  return <p className="muted local-model">로컬 AI <select aria-label="로컬 AI 모델" value={chosen} onChange={(e) => {
+  return <p className="muted local-model">AI <select aria-label="로컬 AI 모델" value={chosen} onChange={(e) => {
     const model = e.target.value
     void c.setLocalModel?.({ model }).then((r) => { setChosen(r.chosen); setNote(''); try { localStorage.setItem('cw.localModel', r.chosen) } catch { /* 저장소 없음 */ } }, (err: unknown) => setNote(err instanceof Error ? err.message : String(err)))
-  }}>{(list ?? []).some((m) => m.name === chosen) ? null : <option value={chosen}>{chosen} (설치 안 됨)</option>}{(list ?? []).map((m) => <option key={m.name} value={m.name}>{m.name}{m.family ? ` · ${m.family}` : ''}{gb(m.size)}</option>)}</select> · 적용 전 검토{note && <span role="status"> · {note}</span>}</p>
+  }}>{(list ?? []).some((m) => m.name === chosen) ? null : <option value={chosen}>{chosen} (설치 안 됨)</option>}{(list ?? []).map((m) => <option key={m.name} value={m.name}>{m.name.startsWith('cli:') ? m.family : `로컬 ${m.name}${m.family ? ` · ${m.family}` : ''}${gb(m.size)}`}</option>)}</select> · 적용 전 검토{note && <span role="status"> · {note}</span>}</p>
 }
