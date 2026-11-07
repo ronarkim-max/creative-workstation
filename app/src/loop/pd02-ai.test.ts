@@ -98,3 +98,30 @@ describe('실제 AI(Claude Opus 5.5)가 만든 작품 W2 — 이완 발화 법�
     expect(serializeProject(p)).toBe(w2Json)
   })
 })
+
+describe('real-app 2026-11-07 실제 로컬 모델이 낸 모양', () => {
+  it('이 답에서 더한 노드를 $ 없이 별명으로 부르면 그 노드로 · 선언 안 한 이름은 여전히 거절하고 $ 쓰라고 알려 줌', () => {
+    const ok2 = planFromAI(JSON.stringify({ steps: [{ add: 'expr', as: 'law-coherence', code: 'x' }, { connect: { from: 'node-particles-sim.coherence', to: 'law-coherence.in' } }, { connect: { from: 'law-coherence.out', to: 'node-audio-fm.mod', replace: true } }] }), base(), ids)
+    expect(ok2.ok).toBe(true)
+    const bad = planFromAI(JSON.stringify({ steps: [{ add: 'expr', as: 'a', code: 'x' }, { connect: { from: 'ghost.out', to: 'node-audio-fm.mod' } }] }), base(), ids)
+    expect(bad.ok).toBe(false)
+    if (!bad.ok) expect(bad.problems[0]).toMatch(/\$a처럼 \$를 붙여/)
+  })
+})
+
+describe('real-app 2026-11-07: 출력이 0으로 굳는 제안', () => {
+  it('입력 없는 새 법칙이 소리 변조를 대신하면(늘 0) 관찰이 문제로 잡는다', () => {
+    const b = base()
+    const r = planFromAI(JSON.stringify({ steps: [{ add: 'expr', as: 'acc', code: 'prev >= 1 ? 0 : prev * 0.97 + x * 0.05' }, { connect: { from: '$acc.out', to: 'node-audio-fm.mod', replace: true } }] }), b, ids)
+    if (!r.ok) throw new Error(r.problems.join())
+    expect(observerFor(b, 3)(r).problems.join()).toMatch(/늘 0이 됐어요/)
+  })
+})
+
+describe('real-app 2026-11-07: 포트 방향', () => {
+  it('출력 포트를 to에 쓰면 명령 전에 잡고 쓸 수 있는 입력 포트를 알려 준다', () => {
+    const r = planFromAI(JSON.stringify({ steps: [{ add: 'expr', as: 'a', code: 'x' }, { connect: { from: '$a.out', to: 'node-form3d.energy' } }] }), base(), ids)
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.problems[0]).toMatch(/energy는 출력 포트라 "to"에 못 써요 \(입력 포트: push, pulse, twist, field\)/)
+  })
+})

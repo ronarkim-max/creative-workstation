@@ -31,19 +31,25 @@ export function planFromAI(raw: string, base: CommandState, makeId: () => string
   if (answer.steps.length === 0) return { ok: false, problems: ['단계가 없어요'] }
   if (answer.steps.length > 24) return { ok: false, problems: ['단계가 24개보다 많아요(한 번에 작게)'] }
   const doc = base.document, alias = new Map<string, string>(), problems: string[] = [], ops: Op[] = []
-  const addedPorts = new Map<string, { ports: string[]; params: string[] }>()
+  const addedPorts = new Map<string, { ports: string[]; params: string[]; dirs: Record<string, 'in' | 'out'> }>()
   const node = (ref: unknown): string | null => {
     if (typeof ref !== 'string' || !NODE_REF.test(ref)) { problems.push(`노드 이름이 이상해요: ${JSON.stringify(ref)}`); return null }
     if (ref.startsWith('$')) { const id = alias.get(ref); if (!id) problems.push(`${ref}: 앞에서 더하지 않은 별명`); return id ?? null }
-    if (!Object.hasOwn(doc.composition.nodes, ref)) { problems.push(`없는 노드: ${ref}`); return null }
+    // real-app 2026-11-07(사용자 PC, qwen3:4b-instruct 실제 호출): 모델이 이 답에서 더한 노드를 "$" 없이 별명 그대로 불렀음 → 3번 다 거절.
+    // 이 답 안에서 앞서 선언한 별명과 정확히 같으면 그 노드로(지어낸 ID를 받는 것이 아님 — 있는 노드와 이름이 겹치면 있는 노드가 이김)
+    if (!Object.hasOwn(doc.composition.nodes, ref) && alias.has(`$${ref}`)) return alias.get(`$${ref}`)!
+    if (!Object.hasOwn(doc.composition.nodes, ref)) { problems.push(`없는 노드: ${ref}${alias.size ? ` (이 답에서 더한 노드는 ${[...alias.keys()].join(', ')}처럼 $를 붙여 부르세요)` : ''}`); return null }
     return ref
   }
-  const portsOf = (id: string) => addedPorts.get(id) ?? { ports: doc.composition.nodes[id]?.ports.map((p) => p.id) ?? [], params: doc.composition.nodes[id]?.params.map((p) => p.id) ?? [] }
-  const end = (s: unknown) => {
+  const portsOf = (id: string) => addedPorts.get(id) ?? { ports: doc.composition.nodes[id]?.ports.map((p) => p.id) ?? [], params: doc.composition.nodes[id]?.params.map((p) => p.id) ?? [], dirs: Object.fromEntries(doc.composition.nodes[id]?.ports.map((p) => [p.id, p.direction]) ?? []) as Record<string, 'in' | 'out'> }
+  // real-app 2026-11-07(로컬 qwen3 실제 답): 출력 포트(energy)를 to에 써서 명령 검사에서 3번 다 거절 — 방향을 여기서 보고 쓸 수 있는 포트를 알려 줌(고치기 재료)
+  const end = (s: unknown, want: 'in' | 'out') => {
     if (typeof s !== 'string' || !s.includes('.')) { problems.push(`"노드.포트" 모양이 아니에요: ${JSON.stringify(s)}`); return null }
     const i = s.lastIndexOf('.'), id = node(s.slice(0, i)), port = s.slice(i + 1)
     if (!id) return null
-    if (!portsOf(id).ports.includes(port)) { problems.push(`${s.slice(0, i)}에 ${port} 포트가 없어요`); return null }
+    const pp = portsOf(id), ok = pp.ports.filter((x) => pp.dirs[x] === want)
+    if (!pp.ports.includes(port)) { problems.push(`${s.slice(0, i)}에 ${port} 포트가 없어요 (${want === 'in' ? '입력' : '출력'} 포트: ${ok.join(', ') || '없음'})`); return null }
+    if (pp.dirs[port] !== want) { problems.push(`${s.slice(0, i)}.${port}는 ${want === 'in' ? '출력' : '입력'} 포트라 ${want === 'in' ? '"to"' : '"from"'}에 못 써요 (${want === 'in' ? '입력' : '출력'} 포트: ${ok.join(', ') || '없음'})`); return null }
     return { nodeId: id, portId: port }
   }
   /** PD-02: AI가 쓴 계산 법칙 — 식 노드에만, 해석 안 되면 어디가 틀렸는지 그대로 돌려줌(고치기 반복의 재료). 명령(node.code.set)이 다시 검사한다 */
@@ -65,7 +71,7 @@ export function planFromAI(raw: string, base: CommandState, makeId: () => string
       if (!isCatalogKind(step.add)) { problems.push(`${k + 1}번째: 노드 목록에 없는 종류 ${JSON.stringify(step.add)}(지원 안 함)`); continue }
       if (typeof step.as !== 'string' || !/^[A-Za-z0-9_-]{1,32}$/.test(step.as) || alias.has(`$${step.as}`)) { problems.push(`${k + 1}번째: 별명(as)이 없거나 겹쳐요`); continue }
       const n = template(step.add), id = makeId()
-      n.id = id; alias.set(`$${step.as}`, id); addedPorts.set(id, { ports: n.ports.map((p) => p.id), params: n.params.map((p) => p.id) })
+      n.id = id; alias.set(`$${step.as}`, id); addedPorts.set(id, { ports: n.ports.map((p) => p.id), params: n.params.map((p) => p.id), dirs: Object.fromEntries(n.ports.map((p) => [p.id, p.direction])) })
       // AI가 붙인 이름(사람이 구조에서 알아보게). 이름은 의미 없는 글 — 길이만 제한, 사람은 언제든 바꿈(node.rename)
       if ('label' in step) { if (typeof step.label === 'string' && step.label.trim() && step.label.length <= 60) n.label = step.label.trim(); else problems.push(`${k + 1}번째: label은 1~60자 글이어야 해요`) }
       ops.push({ type: 'node.add', args: { node: n, position: { x: 60, y: 900 + 140 * y++ } } })
@@ -73,7 +79,7 @@ export function planFromAI(raw: string, base: CommandState, makeId: () => string
     } else if ('code' in step && isObj(step.code)) {
       codeStep(step.code.node, step.code.source, k)
     } else if ('connect' in step && isObj(step.connect)) {
-      const from = end(step.connect.from), to = end(step.connect.to)
+      const from = end(step.connect.from, 'out'), to = end(step.connect.to, 'in')
       if (from && to) ops.push({ type: 'edge.connect', args: { edge: { id: makeId(), source: from, target: to }, ...(step.connect.replace === true ? { replace: true } : {}) } })
     } else if ('set' in step && isObj(step.set)) {
       const id = node(step.set.node), param = step.set.param, value = step.set.value

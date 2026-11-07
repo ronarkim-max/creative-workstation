@@ -66,6 +66,9 @@ export function observeChange(before: Project, after: Project, seconds = 6): Obs
     const old = a.outputs.find((x) => x.id === o.id && x.what === o.what)
     const moved = !old || differs(old.values, o.values)
     if (moved) changed++
+    // real-app 2026-11-07(로컬 qwen3 실제 답): 새 법칙이 입력 없이 이어져 소리 변조가 늘 0이 됨 — 전엔 움직이던 출력이 0으로 굳으면 기술 문제로(취향 판단 아님)
+    const flat0 = o.values.every((v) => Math.abs(v) < 1e-9), wasAlive = !!old && old.values.some((v) => Math.abs(v) > 1e-6)
+    if (flat0 && wasAlive) problems.push(`${o.label} ${o.what}가 늘 0이 됐어요 — 새 법칙의 입력(x)이 안 이어졌거나 법칙이 0만 내요`)
     facts.push(`${o.label} ${o.what}: ${old ? `${range(old.values)} → ` : '(새 출력) '}${range(o.values)}${moved ? '' : ' (안 바뀜)'}`)
   }
   for (const o of a.outputs) if (!b.outputs.some((x) => x.id === o.id && x.what === o.what)) { changed++; facts.push(`${o.label} ${o.what}: 결과에서 빠짐`) }
