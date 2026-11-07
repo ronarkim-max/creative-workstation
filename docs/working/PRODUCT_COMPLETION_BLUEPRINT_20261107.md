@@ -23,6 +23,22 @@
 5. 사용자가 **소리·비주얼·공간의 하나의 완성된 결과물**을 볼 수 없거나, AI가 요청대로 새 창작 구조를 생성하지 못하거나, 결과를 뜯어 자유롭게 조립할 수 없다면 **“마스터 플랜 완료”라고 보고 금지**.
 6. 비용·설치·비밀·main 병합·사용자 원본/외부 프로그램 변경은 기존 안전 게이트 준수. 이미 허가된 로컬 모델/라이브러리로 먼저 실제 실행하고, 금액/고위험 권한이 필요한 확장은 별도 승인. **사용자에게 CSS·알고리즘·스레드 등 세부 구현을 매번 묻지 않는다**.
 
+### 1-A. 전체 원문 누락 방지와 개별 작업 소스 지도 (2026-11-07 추가 의무)
+
+**이 청사진은 GitHub의 원문을 대체하지 않는다.** 실제 개발 지시에 반드시 아래 문서를 함께 지정한다.
+
+- [CW_SOURCE_ROUTING_MATRIX_20261107.md](CW_SOURCE_ROUTING_MATRIX_20261107.md) — **모든 PD-00~15와 기존 CW 101개 각각의 원문 파일, 해당 결정/인터뷰 절, Issue/PR·DOMINO, 구현할 사용자 행동.**
+- [GITHUB_SOURCE_INVENTORY_20261107.md](GITHUB_SOURCE_INVENTORY_20261107.md) — 주요 GitHub 설계·기술/코드 브랜치의 MD·JSON·이미지 **177개 고유 경로**, 각각 HEAD·blob과 PR·Issue 31/32건.
+- [GITHUB_IMPLEMENTATION_AND_PROMPT_INVENTORY_20261107.md](GITHUB_IMPLEMENTATION_AND_PROMPT_INVENTORY_20261107.md) — 별도로 존재하는 **314개 코드·테스트·도구·AI 세션 프롬프트 경로**와 브랜치 버전.
+- [ARCHIVE_SECTION_INDEX_20261107.md](ARCHIVE_SECTION_INDEX_20261107.md) — 아카이브 **00~28 전부**의 원문 파일별 실제 목차·행번호·결정 코드.
+- [GITHUB_ISSUE_COMMENT_INDEX_20261107.md](GITHUB_ISSUE_COMMENT_INDEX_20261107.md) — Issue **32건의 151개 댓글을 개별 URL**로 대조하고 최신 사용자 정정을 찾기.
+- [GITHUB_PR_COMMENT_INDEX_20261107.md](GITHUB_PR_COMMENT_INDEX_20261107.md) — PR·Draft **31건의 토론 댓글**, 병합 전 branch에 있는 FULL_DESIGN·요약·코드 diff 함께 읽기.
+- [REQUIREMENT_GAP_AND_CONFLICT_AUDIT_20261107.md](REQUIREMENT_GAP_AND_CONFLICT_AUDIT_20261107.md) — 이번 재검토에서 추가 발견한 **GAP-001~015 및 CONF-01~011** 정확 출처·담당 PD/CW·실제 수용 기준.
+
+**특히 잊지 말아야 할 별도 요구:** 사용자가 매번 새 ZIP을 다운로드하지 않고 기존 앱을 업데이트하려는 요구(PD-14); 의미 있는 기능 묶음에서 AI 호출(PD-02/11; Issue #33 사용자 정정); TouchDesigner 사람이 직접 바꾼 값의 앱 Undo 확장(현재 정책 유지·후속 결정); 직접 제어/규칙 안의 생성/자율 상호작용의 자연 데이터 세 흐름(PD-00/01/09/12); Value Ladder·특수 조작기의 실제 맥락별 적용(PD-10/11); 일반 센서의 부드러운 보간과 raw timestamp 보존(PD-12); 잘못된 외부 식에 대한 안전 대체(PD-13); 실행 안 되는 랜덤 실험도 보전(PD-09); GUI·실장비 검사 효율화와 임시 TD/Blender 스크립트의 영속 보존(PD-14); 사용자 원문·정정의 지속적 추적/인계(PD-00).
+
+**필수 완료 조건:** 이 문서의 104개 넓은 요구 분류와 추가 GAP 15건이 **실제 해당 PD/CW 및 구현·검증/보류 조건에 모두 역연결되어야 한다.** 매 CW에서 새 원문 세부가 발견되면 source_register→PD/CW 범위→코드·테스트 연결에 추가한다. **목록에 있다는 것과 실제로 만들었다는 것을 구별.** 세부 원문 조사 때문에 실제 AI·Result·분해·재조립 개발을 멈추지 않는다.
+
 ## 2. 사용자 중심 개발 파도 — 기존 CW를 이 경로에 편입
 
 ### W0 — 완성품 실체·자율 AI 제작의 첫 수직 슬라이스
