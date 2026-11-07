@@ -15,13 +15,14 @@ import { ParticleSim, isSimNode, resultSimIds, simSettings } from './particles.t
 import { EFFECT_TIMES, controlAt, isExternalInput, isStatefulExpr, traceControl } from './control-graph.ts'
 import { runExpr } from '../model/expr.ts'
 import { Oscillators, isOscNode, oscIds, oscSettings } from './oscillators.ts'
-import { SurfaceForm, fieldSource, formKey, formSettings, resultFormIds } from './form3d.ts'
+import { SurfaceForm, fieldSource, formKey, formSettings, resultFormIds, vertexRing, type FormSceneView, type FormSelection } from './form3d.ts'
 
 export const simKey = (p: Project, id: NodeId): string => { const n = p.composition.nodes[id]; if (!n) return ''; const s = simSettings(n); return `${s.count}|${s.seed}` }
 
 export interface SimEntry { sim: ParticleSim; key: string }
 /** 상태에 한 번 가한 조작(문서 밖). t = 결과 시계, revision = 그때 작품 판 */
-export interface StateEvent { t: number; revision: number; nodeId: NodeId; key: string; indices: number[]; op: 'reverse' | 'turn'; amount: number; origin: 'user' | 'ai' }
+/** op: 입자 — reverse(방향 뒤집기)·turn(돌리기) · 3D 형태(PD-03) — poke(그 자리 표면을 밀기, amount = 속도 충격, 바깥 + / 안 −)·spin(보는 각도 돌리기, 라디안). 모두 문서 밖 상태 */
+export interface StateEvent { t: number; revision: number; nodeId: NodeId; key: string; indices: number[]; op: 'reverse' | 'turn' | 'poke' | 'spin'; amount: number; origin: 'user' | 'ai' }
 
 /** 결과 화면이 쓰는 장부(한 앱에 하나). 결과 바퀴가 만들고·지우고, 패널이 읽고 상태 조작을 건다. */
 export class SimLive {
@@ -115,13 +116,44 @@ export class SimLive {
     this.emit()
     return idx.length
   }
+  /**
+   * PD-03 3D 형태에 한 번의 힘(상태): 고른 자리와 둘레(2단계 이웃)의 표면을 밀거나(poke) 형태를 돌린다(spin). 작품 문서는 안 바뀜.
+   * 고른 열쇠가 지금과 다르면 하지 않음(다른 메시). 돌려준 값 = 바뀐 꼭짓점 수(spin은 1)
+   */
+  /** alreadyApplied: 끄는 동안 화면이 이미 돌렸고 끝날 때 기록만(사건 하나) */
+  pokeForm(sel: FormSelection, op: 'poke' | 'spin', amount: number, t: number, revision: number, origin: StateEvent['origin'] = 'user', alreadyApplied = false): number {
+    const e = this.forms.get(sel.nodeId)
+    if (!e || e.key !== sel.key || !Number.isFinite(amount)) return 0
+    const idx = op === 'poke' ? vertexRing(e.form.mesh, sel.vertex, 2) : [sel.vertex]
+    if (!alreadyApplied) applyFormEvent(e.form, op, idx, amount)
+    this.events.push({ t, revision, nodeId: sel.nodeId, key: sel.key, indices: idx, op, amount, origin })
+    if (this.events.length > SimLive.MAX_EVENTS) this.events.splice(0, this.events.length - SimLive.MAX_EVENTS)
+    this.emit()
+    return idx.length
+  }
+  /** 그리기·고르기가 같이 쓰는 3D 장면(결과에 이어진 형태 + 그 field의 실제 입자) */
+  formScenes(p: Project): FormSceneView[] {
+    const out: FormSceneView[] = []
+    for (const id of resultFormIds(p)) {
+      const e = this.forms.get(id); if (!e) continue
+      const src = fieldSource(p, id), sim = src ? this.entries.get(src) : undefined
+      out.push({ id, form: e.form, key: e.key, radius: formSettings(p.composition.nodes[id]!).radius, fieldId: sim ? src : null, field: sim ? { x: sim.sim.x, y: sim.sim.y, count: sim.sim.count, key: sim.key } : null })
+    }
+    return out
+  }
   eventsBetween(a: number, b: number): StateEvent[] { return this.events.filter((x) => x.t >= a && x.t <= b) }
   subscribe(f: () => void): () => void { this.listeners.add(f); return () => this.listeners.delete(f) }
   private emit() { for (const f of this.listeners) f() }
 }
 
 function applyEvent(sim: ParticleSim, op: StateEvent['op'], idx: readonly number[], amount: number) {
+  if (op !== 'reverse' && op !== 'turn') return
   for (const i of idx) sim.a[i] = sim.a[i]! + (op === 'reverse' ? Math.PI : amount)
+}
+function applyFormEvent(form: SurfaceForm, op: StateEvent['op'], idx: readonly number[], amount: number) {
+  if (op === 'spin') { form.angle += amount; return }
+  if (op !== 'poke') return
+  for (const i of idx) if (i >= 0 && i < form.vertexCount) form.v[i] = Math.max(-20, Math.min(20, form.v[i]! + amount))
 }
 
 /** 결과 화면에서 고른 실제 입자(CW-500) */
@@ -161,7 +193,7 @@ export function replayLive(p: Project, o: ReplayOptions): { t: number[]; series:
   for (let s = 0; s < steps; s++) {
     now += dt
     book.sync(p)
-    while (k < ev.length && ev[k]!.t <= now) { const e = ev[k]!, en = book.entries.get(e.nodeId); if (en && en.key === e.key) applyEvent(en.sim, e.op, e.indices, e.amount); k++ }
+    while (k < ev.length && ev[k]!.t <= now) { const e = ev[k]!, en = book.entries.get(e.nodeId), fo = book.forms.get(e.nodeId); if (en && en.key === e.key) applyEvent(en.sim, e.op, e.indices, e.amount); else if (fo && fo.key === e.key) applyFormEvent(fo.form, e.op, e.indices, e.amount); k++ }
     const live = book.step(p, now, dt, o.off)
     t.push(now)
     for (const [id, v] of live) { let a = series.get(id); if (!a) { a = new Array(s).fill(0); series.set(id, a) } a.push(v) }

@@ -105,7 +105,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     setAiBusy(true); setNotice('로컬 AI가 구조 제안을 만들고 있습니다. 작품은 아직 바뀌지 않습니다.')
     try {
       const base = store.getCommittedState(), graph = describeGraph(base.document)
-      const r = await planWithRepair(async (feedback) => (await bridge.askLocalAIPlan!({ instruction: text, graph, feedback })).content, base, 3, undefined, observerFor(base))
+      const r = await planWithRepair(async (feedback) => (await bridge.askLocalAIPlan!({ instruction: text, graph, feedback })).content, base, 3, undefined, observerFor(base), localAIError)
       if (!mounted.current) return
       if (!r.outcome.ok) { const m = `AI 구조 제안을 쓸 수 없어요(${r.calls}번 시도): ${r.outcome.problems.slice(0, 4).join(' · ')}`; setNotice(m); onError(m); return }
       const last = r.attempts[r.attempts.length - 1], seen = last?.observations?.length ? `\n돌려 본 결과(근사): ${last.observations.slice(0, 4).join(' · ')}` : '', left = last?.problems.length ? `\n남은 문제: ${last.problems.join(' · ')}` : ''

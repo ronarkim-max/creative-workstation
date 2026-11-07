@@ -203,3 +203,87 @@ export function vertexWorld(form: SurfaceForm, radius: number, i: number): [numb
   const r = radius * (1 + form.d[i]!), p = form.mesh.pos
   return [p[i * 3]! * r, p[i * 3 + 1]! * r, p[i * 3 + 2]! * r]
 }
+
+// ---------- PD-03: 결과 화면에서 3D 형태·껍질 위 입자 고르기 (그리기와 같은 투영) ----------
+
+/** 형태 여러 개를 가로로 나눠 놓는 자리(그리기·고르기 공통, CSS px 또는 장치 px 어느 쪽이든 같은 비율) */
+export function formLayout(n: number, width: number, height: number): { cx: number; cy: number; scale: number }[] {
+  const out: { cx: number; cy: number; scale: number }[] = []
+  for (let i = 0; i < n; i++) out.push({ cx: width * (i + 0.5) / n, cy: height * 0.52, scale: Math.min(width / n, height) * 0.36 })
+  return out
+}
+/** 입자가 도는 껍질 반지름 = 형태 반지름 × 이것(그리기·고르기·누르기 공통) */
+export const SHELL = 1.35
+
+/** 결과 화면에서 고른 3D 형태의 한 자리(꼭짓점). key = formKey(detail|seed) — 바뀌면 다른 메시라 버림 */
+export interface FormSelection { nodeId: NodeId; key: string; vertex: number }
+export const formSelectionValid = (p: Project, s: FormSelection) => { const n = p.composition.nodes[s.nodeId]; return isFormNode(n) && formKey(formSettings(n!)) === s.key && resultFormIds(p).includes(s.nodeId) }
+
+/** 한 장면(그리기·고르기가 같이 씀) */
+export interface FormSceneView { id: NodeId; form: SurfaceForm; key: string; radius: number; fieldId: NodeId | null; field: (FieldInput & { key: string }) | null }
+
+/** 고르기 결과: 껍질 위 실제 입자 하나 또는 표면 한 자리 */
+export type FormPick = { kind: 'particle'; simId: NodeId; simKey: string; index: number } | { kind: 'surface'; sel: FormSelection } | null
+
+/** 화면 좌표(x,y — width·height와 같은 단위)에서 가장 가까운 것: 앞쪽 입자(반경 안) → 형태 표면(앞쪽 꼭짓점) */
+export function pickInForms(scenes: readonly FormSceneView[], x: number, y: number, width: number, height: number, radiusPx = 9): FormPick {
+  const lay = formLayout(scenes.length, width, height)
+  let best: FormPick = null, bestD = radiusPx * radiusPx
+  scenes.forEach((s, i) => {
+    const l = lay[i]!, f = s.field; if (!f) return
+    for (let k = 0; k < f.count; k++) {
+      const d = shellDir(f.x[k]!, f.y[k]!), R = s.radius * SHELL, [px, py, pz] = project3d(d[0] * R, d[1] * R, d[2] * R, s.form.angle, l.cx, l.cy, l.scale)
+      if (pz > 0) continue // 뒤쪽 입자는 형태에 가려 고르지 않음
+      const dd = (px - x) ** 2 + (py - y) ** 2
+      if (dd <= bestD) { bestD = dd; best = { kind: 'particle', simId: s.fieldId!, simKey: f.key, index: k } }
+    }
+  })
+  if (best) return best
+  scenes.forEach((s, i) => {
+    if (best) return
+    const l = lay[i]!
+    let bv = -1, bd = Infinity
+    for (let v = 0; v < s.form.vertexCount; v++) {
+      const w = vertexWorld(s.form, s.radius, v), [px, py, pz] = project3d(w[0], w[1], w[2], s.form.angle, l.cx, l.cy, l.scale)
+      if (pz > 0) continue
+      const dd = (px - x) ** 2 + (py - y) ** 2
+      if (dd < bd) { bd = dd; bv = v }
+    }
+    if (bv >= 0 && bd <= (l.scale * s.radius * 0.25) ** 2) best = { kind: 'surface', sel: { nodeId: s.id, key: s.key, vertex: bv } }
+  })
+  return best
+}
+/** 끌어서 영역: 앞쪽 껍질 입자(이어진 시뮬레이션별) + 가운데가 영역 안인 형태 */
+export function formsInRect(scenes: readonly FormSceneView[], x0: number, y0: number, x1: number, y1: number, width: number, height: number): { sim: { simId: NodeId; simKey: string; indices: number[] }[]; forms: NodeId[] } {
+  const lx = Math.min(x0, x1), hx = Math.max(x0, x1), ly = Math.min(y0, y1), hy = Math.max(y0, y1), lay = formLayout(scenes.length, width, height)
+  const sim: { simId: NodeId; simKey: string; indices: number[] }[] = [], forms: NodeId[] = []
+  scenes.forEach((s, i) => {
+    const l = lay[i]!
+    if (l.cx >= lx && l.cx <= hx && l.cy >= ly && l.cy <= hy) forms.push(s.id)
+    const f = s.field; if (!f) return
+    const idx: number[] = []
+    for (let k = 0; k < f.count; k++) {
+      const d = shellDir(f.x[k]!, f.y[k]!), R = s.radius * SHELL, [px, py, pz] = project3d(d[0] * R, d[1] * R, d[2] * R, s.form.angle, l.cx, l.cy, l.scale)
+      if (pz <= 0 && px >= lx && px <= hx && py >= ly && py <= hy) idx.push(k)
+    }
+    if (idx.length) sim.push({ simId: s.fieldId!, simKey: f.key, indices: idx })
+  })
+  return { sim, forms }
+}
+/** 고른 입자·자리의 화면 위치(강조 그리기용, 앞뒤 z 포함) */
+export function shellParticleScreen(s: FormSceneView, l: { cx: number; cy: number; scale: number }, k: number): [number, number, number] | null {
+  const f = s.field; if (!f || k < 0 || k >= f.count) return null
+  const d = shellDir(f.x[k]!, f.y[k]!), R = s.radius * SHELL
+  return project3d(d[0] * R, d[1] * R, d[2] * R, s.form.angle, l.cx, l.cy, l.scale)
+}
+export function surfaceScreen(s: FormSceneView, l: { cx: number; cy: number; scale: number }, v: number): [number, number, number] | null {
+  if (v < 0 || v >= s.form.vertexCount) return null
+  const w = vertexWorld(s.form, s.radius, v)
+  return project3d(w[0], w[1], w[2], s.form.angle, l.cx, l.cy, l.scale)
+}
+/** 꼭짓점 v와 그 이웃(n단계)의 번호 — 누르기 범위 */
+export function vertexRing(mesh: Mesh, v: number, rings = 2): number[] {
+  const seen = new Set([v]); let frontier = [v]
+  for (let r = 0; r < rings; r++) { const next: number[] = []; for (const a of frontier) for (let k = mesh.nbrStart[a]!; k < mesh.nbrStart[a + 1]!; k++) { const b = mesh.nbr[k]!; if (!seen.has(b)) { seen.add(b); next.push(b) } } frontier = next }
+  return [...seen]
+}

@@ -7,8 +7,8 @@ import type { TraceRecorder } from '../loop/trace.ts'
 import { isShape, listPlugs, plugFactor } from '../loop/fragment.ts'
 import { fmVoices } from '../loop/fm.ts'
 import { directResultSimIds, resultSimIds } from '../loop/particles.ts'
-import { fieldSource, formSettings, resultFormIds } from '../loop/form3d.ts'
-import { FormRenderer, drawForms2D, type FormBackend, type FormScene } from './form-render.ts'
+import { formLayout, formsInRect, pickInForms, resultFormIds, shellParticleScreen, surfaceScreen } from '../loop/form3d.ts'
+import { FormRenderer, drawForms2D, type FormBackend } from './form-render.ts'
 import { SimLive, pickSimParticle, simParticlesInRect } from '../loop/sim-live.ts'
 import { FrameTimes, SLOW_MS } from '../loop/frame-times.ts'
 import type { FmVoice } from './audio-engine.ts'
@@ -90,6 +90,11 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
     if (controlDrag && !blank && !external && e.button === 0) { const [x, y] = local(e); drag.current = { x0: x, y0: y, x1: x, y1: y, moved: false }; e.currentTarget.setPointerCapture?.(e.pointerId); controlDrag.begin(); return }
     if (!onPick || blank || external || e.button !== 0) return
     const [x, y] = local(e); drag.current = { x0: x, y0: y, x1: x, y1: y, moved: false }
+    // PD-03 잡아 돌리기(인터뷰 14라운드): 이미 고른 3D 형태 위에서 시작한 끌기 = 그 형태를 돌림(상태 — 작품 문서 그대로, 끌기 한 번 = 상태 기록 하나)
+    const scenes = simBook.formScenes(live.current.project), { width, height } = size.current
+    const hit = scenes.length ? pickInForms(scenes, x, y, width, height) : null
+    const chosen = hit?.kind === 'surface' ? live.current.sel.form?.find((f) => f.nodeId === hit.sel.nodeId) : undefined
+    if (chosen && hit?.kind === 'surface') spinDrag.current = { sel: hit.sel, lastX: x, total: 0 }
     e.currentTarget.setPointerCapture?.(e.pointerId)
   }
   const pointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -97,15 +102,35 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
     const [x, y] = local(e); d.x1 = x; d.y1 = y
     if (Math.hypot(x - d.x0, y - d.y0) > 5) d.moved = true
     if (controlDrag) { const { width, height } = size.current; controlDrag.move((x - d.x0) / width, -(y - d.y0) / height); return }
+    const sp = spinDrag.current
+    if (sp) { const fe = simBook.forms.get(sp.sel.nodeId); if (fe && fe.key === sp.sel.key) { const da = (x - sp.lastX) / Math.max(1, size.current.width) * Math.PI * 2; fe.form.angle += da; sp.total += da } sp.lastX = x; redraw.current(); return }
     redraw.current()
   }
   const pointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const d = drag.current; drag.current = null
     if (controlDrag) { if (d) controlDrag.end(); return }
+    const sp = spinDrag.current; spinDrag.current = null
+    if (sp) { if (Math.abs(sp.total) > 1e-4) simBook.pokeForm(sp.sel, 'spin', sp.total, simBook.lastT, simBook.lastRevision, 'user', true); if (d?.moved) { redraw.current(); return } }
     if (!d || !onPick) return
     const { width, height } = size.current, m = live.current.mock, p = phase.current, proj = live.current.project
     const hasParticles = !!proj.composition.nodes['node-particle-motion']
     let next: ObjectSelection
+    // PD-03: 3D 형태가 있으면 그 껍질 위 입자·표면은 **그리기와 같은 투영**으로 고른다(전에는 2D 자리로 골라 엉뚱한 입자가 잡혔음)
+    const scenes = simBook.formScenes(proj), direct = new Set(directResultSimIds(proj))
+    const flat = (xs: ReturnType<typeof simParticlesInRect>) => xs.filter((x) => direct.has(x.nodeId))
+    if (scenes.length) {
+      let next3: ObjectSelection
+      if (d.moved) {
+        const r = formsInRect(scenes, d.x0, d.y0, d.x1, d.y1, width, height), flatSel = flat(simParticlesInRect(simBook, d.x0, d.y0, d.x1, d.y1, width, height))
+        const sim = [...r.sim.map((x) => ({ nodeId: x.simId, key: x.simKey, indices: x.indices })), ...flatSel]
+        const form = r.forms.map((id) => scenes.find((s) => s.id === id)!).map((s) => ({ nodeId: s.id, key: s.key, vertex: 0 }))
+        next3 = { particles: [], shapes: [], ...(sim.length ? { sim } : {}), ...(form.length ? { form } : {}) }
+      } else {
+        const hit = pickInForms(scenes, d.x0, d.y0, width, height)
+        next3 = hit?.kind === 'particle' ? { particles: [], shapes: [], sim: [{ nodeId: hit.simId, key: hit.simKey, indices: [hit.index] }] } : hit?.kind === 'surface' ? { particles: [], shapes: [], form: [hit.sel] } : emptySelection()
+      }
+      onPick(next3, e.shiftKey); redraw.current(); return
+    }
     if (d.moved) {
       const lx = Math.min(d.x0, d.x1), hx = Math.max(d.x0, d.x1), ly = Math.min(d.y0, d.y1), hy = Math.max(d.y0, d.y1)
       const simSel = simParticlesInRect(simBook, d.x0, d.y0, d.x1, d.y1, width, height)
@@ -121,6 +146,7 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
   }
   const outputs = !!onSignals || !!voice
   const clocks = useRef(new ClockMap()), frameNo = useRef(0)
+  const spinDrag = useRef<{ sel: { nodeId: string; key: string; vertex: number }; lastX: number; total: number } | null>(null)
   const formRenderer = useRef<FormRenderer | null>(null), [formBackend, setFormBackend] = useState<FormBackend | null>(null)
   const frames = useRef(new FrameTimes()), frameTick = useRef(0), perfNote = useRef<HTMLDivElement>(null), errorNote = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -138,18 +164,21 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
         ctx.fillRect(x * width, y * height, 1.5 + m.amount, 1.5 + m.amount)
       }
       // PD-01 실제 3D 형태(결과 그림 입력에 이어진 것): 결과 바퀴가 계산한 표면 상태를 그대로 그린다. 입자가 형태의 field에 이어져 있으면 형태를 둘러싼 껍질 위에.
-      const proj0 = live.current.project, book = live.current.simBook, formIds = resultFormIds(proj0)
-      if (formIds.length) {
-        const scenes: FormScene[] = []
-        for (const id of formIds) {
-          const e = book.forms.get(id); if (!e) continue
-          const src = fieldSource(proj0, id), sim = src ? book.entries.get(src)?.sim : undefined
-          scenes.push({ id, form: e.form, radius: formSettings(proj0.composition.nodes[id]!).radius, field: sim ? { x: sim.x, y: sim.y, count: sim.count } : null, selected: live.current.sel.shapes.includes(id) })
-        }
+      const proj0 = live.current.project, book = live.current.simBook, views = book.formScenes(proj0)
+      if (views.length) {
+        const sel0 = live.current.sel
+        const scenes = views.map((v) => ({ id: v.id, form: v.form, radius: v.radius, field: v.field, selected: !!sel0.form?.some((f) => f.nodeId === v.id) }))
         const r = formRenderer.current ??= new FormRenderer()
         const gl = r.draw(scenes, width, height, window.devicePixelRatio || 1)
         if (gl) ctx.drawImage(gl, 0, 0, width, height); else drawForms2D(ctx, scenes, width, height)
         if (el.dataset.formRender !== r.backend) { el.dataset.formRender = r.backend; setFormBackend(r.backend) }
+        // 고른 것 강조(같은 투영): 껍질 위 입자 = 흰 고리, 표면 자리 = 흰 겹고리. 뒤로 돈 것은 흐리게
+        const lay = formLayout(views.length, width, height)
+        views.forEach((v, i) => {
+          const l = lay[i]!
+          for (const x of sel0.sim ?? []) if (x.nodeId === v.fieldId && x.key === v.field?.key) for (const k of x.indices.slice(0, 400)) { const p = shellParticleScreen(v, l, k); if (!p) continue; ctx.strokeStyle = p[2] > 0 ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.95)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p[0], p[1], 5, 0, Math.PI * 2); ctx.stroke() }
+          for (const f of sel0.form ?? []) if (f.nodeId === v.id && f.key === v.key) { const p = surfaceScreen(v, l, f.vertex); if (!p) continue; const a = p[2] > 0 ? .35 : .95; ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.lineWidth = 1.5; for (const r0 of [7, 12]) { ctx.beginPath(); ctx.arc(p[0], p[1], r0, 0, Math.PI * 2); ctx.stroke() } }
+        })
       }
       // 실제 입자 시뮬레이션(결과에 바로 이어진 것만 2D로): 방향이 보이게 짧은 선(정렬되면 같은 쪽을 향함)
       const direct = new Set(directResultSimIds(proj0))
@@ -243,7 +272,8 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
           live.current.onSignals(clock.current, { motion: first, wind, particles: proj.composition.nodes['node-particle-motion'] ? particleFactor : null, fm: fmPlugged ? plugFactor(proj, headVoice[0], clock.current) : null, sound: headVoice ? headVoice[1].index : null })
         }
         const firstSim = simIds[0] !== undefined ? simBook.entries.get(simIds[0]) : undefined
-        rec?.push({ t: clock.current, wind, speed, phase: phase.current, amount: m.amount, revision: rev, ...(firstSim ? { sim: { id: simIds[0]!, coherence: liveVals.get(simIds[0]!) ?? 0, speed: firstSim.sim.lastSpeed } } : {}) })
+        const firstForm = resultFormIds(proj)[0]
+        rec?.push({ t: clock.current, wind, speed, phase: phase.current, amount: m.amount, revision: rev, ...(firstSim ? { sim: { id: simIds[0]!, coherence: liveVals.get(simIds[0]!) ?? 0, speed: firstSim.sim.lastSpeed } } : {}), ...(firstForm ? { form: { id: firstForm, energy: liveVals.get(firstForm) ?? 0 } } : {}) })
         // 기록 길이(0.1초 단위, 바뀔 때만 씀) — 화면 시험의 조건 기다림용(e2e/wait.ts)
         const recorded = rec ? rec.span().toFixed(1) : ''
         if (el.dataset.recorded !== recorded) el.dataset.recorded = recorded

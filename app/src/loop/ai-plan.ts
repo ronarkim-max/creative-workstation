@@ -123,12 +123,12 @@ export interface Attempt { n: number; answer: string; problems: string[]; observ
  * 판정은 기술 사실만(결과에 닿는가·숫자가 깨지는가·아무것도 안 바뀌는가) — 보기 좋은가·취향 점수는 쓰지 않는다.
  */
 export type Observe = (proposal: Extract<PlanOutcome, { ok: true }>) => { facts: string[]; problems: string[] }
-export async function planWithRepair(ask: (feedback: string | null) => Promise<string>, base: CommandState, tries = 2, makeId?: () => string, observe?: Observe): Promise<{ outcome: PlanOutcome; attempts: Attempt[]; calls: number }> {
+export async function planWithRepair(ask: (feedback: string | null) => Promise<string>, base: CommandState, tries = 2, makeId?: () => string, observe?: Observe, explainError: (e: unknown) => string = (e) => `AI 부르기 실패: ${e instanceof Error ? e.message : String(e)}`): Promise<{ outcome: PlanOutcome; attempts: Attempt[]; calls: number }> {
   const attempts: Attempt[] = []
   let feedback: string | null = null, outcome: PlanOutcome = { ok: false, problems: ['시도 안 함'] }
   for (let n = 1; n <= Math.max(1, Math.min(5, tries)); n++) {
     let answer = ''
-    try { answer = await ask(feedback) } catch (e) { outcome = { ok: false, problems: [`AI 부르기 실패: ${e instanceof Error ? e.message : String(e)}`] }; attempts.push({ n, answer: '', problems: outcome.problems }); break }
+    try { answer = await ask(feedback) } catch (e) { outcome = { ok: false, problems: [explainError(e)] }; attempts.push({ n, answer: '', problems: outcome.problems }); break }
     outcome = planFromAI(answer, base, makeId)
     const seen = outcome.ok && observe ? observe(outcome) : null
     attempts.push({ n, answer, problems: outcome.ok ? (seen?.problems ?? []) : outcome.problems, ...(seen ? { observations: seen.facts } : {}) })

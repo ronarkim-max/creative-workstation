@@ -8,23 +8,11 @@
  * 색(DESIGN_SYSTEM_V1 E3 매체 색, Claude 첫 판 — 사용자 최종 확정 아님): 3D = 하늘(#5aa9ff), 입자(그림) = 보라(#a78bfa).
  * 표면이 바깥으로 부푼 곳은 밝게, 들어간 곳은 어둡게 — 실제 변위 값.
  */
-import { type FieldInput, type SurfaceForm, project3d, shellDir, vertexWorld } from '../loop/form3d.ts'
+import { SHELL, formLayout, type FieldInput, type SurfaceForm, project3d, shellDir, vertexWorld } from '../loop/form3d.ts'
+export { formLayout }
 
 export interface FormScene { id: string; form: SurfaceForm; radius: number; field: FieldInput | null; selected?: boolean }
 export type FormBackend = 'webgl2' | 'canvas2d'
-
-/** 형태 여러 개를 가로로 나눠 놓는 자리(그리기·고르기 공통) */
-export function formLayout(n: number, width: number, height: number): { cx: number; cy: number; scale: number }[] {
-  const out: { cx: number; cy: number; scale: number }[] = []
-  for (let i = 0; i < n; i++) out.push({ cx: width * (i + 0.5) / n, cy: height * 0.52, scale: Math.min(width / n, height) * 0.36 })
-  return out
-}
-/** 화면 좌표가 그 형태(껍질 포함) 위인가 — 결과 화면 고르기용(대략: 투영 원) */
-export function pickForm(scenes: readonly Pick<FormScene, 'id' | 'radius'>[], x: number, y: number, width: number, height: number): string | null {
-  const lay = formLayout(scenes.length, width, height)
-  for (let i = 0; i < scenes.length; i++) { const l = lay[i]!, r = l.scale * scenes[i]!.radius * 1.15; if (Math.hypot(x - l.cx, y - l.cy) <= r) return scenes[i]!.id }
-  return null
-}
 
 const VS = `#version 300 es
 in vec3 aPos; in vec3 aNor; in float aDisp;
@@ -107,7 +95,7 @@ export class FormRenderer {
       gl.uniform1i(this.loc.uMode!, 0); gl.drawElements(gl.TRIANGLES, tris.length, gl.UNSIGNED_INT, 0)
       // 입자: 형태를 둘러싼 껍질(반지름 × 1.35) 위 자기 자리 — 표면을 누르는 자리와 같은 함수(shellDir)
       if (s.field && s.field.count) {
-        const f = s.field, pp = new Float32Array(f.count * 3), R = radius * 1.35
+        const f = s.field, pp = new Float32Array(f.count * 3), R = radius * SHELL
         for (let k = 0; k < f.count; k++) { const d = shellDir(f.x[k]!, f.y[k]!); pp[k * 3] = d[0] * R; pp[k * 3 + 1] = d[1] * R; pp[k * 3 + 2] = d[2] * R }
         this.attrib(this.buf.pos, pp, this.attr.pos, 3)
         gl.disableVertexAttribArray(this.attr.nor); gl.vertexAttrib3f(this.attr.nor, 0, 0, 1)
@@ -137,7 +125,7 @@ export function drawForms2D(ctx: CanvasRenderingContext2D, scenes: readonly Form
       ctx.fillRect(x, y, 1.6, 1.6)
     }
     if (s.field) for (let k = 0; k < s.field.count; k++) {
-      const d = shellDir(s.field.x[k]!, s.field.y[k]!), R = s.radius * 1.35, [x, y, z] = project3d(d[0] * R, d[1] * R, d[2] * R, s.form.angle, l.cx, l.cy, l.scale)
+      const d = shellDir(s.field.x[k]!, s.field.y[k]!), R = s.radius * SHELL, [x, y, z] = project3d(d[0] * R, d[1] * R, d[2] * R, s.form.angle, l.cx, l.cy, l.scale)
       ctx.fillStyle = z > 0 ? 'rgba(167,139,250,.3)' : 'rgba(167,139,250,.9)'; ctx.fillRect(x - 1, y - 1, 2.2, 2.2)
     }
   })

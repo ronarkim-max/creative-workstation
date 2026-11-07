@@ -12,6 +12,7 @@ import type { NodeId, Project } from '../model/types.ts'
 import type { TraceFrame } from './trace.ts'
 import { isShape, plugFactor } from './fragment.ts'
 import { simSelectionValid, type SimSelection } from './sim-live.ts'
+import { formSelectionValid, type FormSelection } from './form3d.ts'
 
 export const PARTICLE_NODE = 'node-particle-motion'
 
@@ -20,10 +21,12 @@ export interface ObjectSelection {
   shapes: string[]
   /** CW-500: 실제 입자 시뮬레이션에서 고른 입자(노드·열쇠·번호). MOCK 입자(particles)와 다른 것 */
   sim?: SimSelection[]
+  /** PD-03: 실제 3D 형태에서 고른 자리(노드·메시 열쇠·꼭짓점). 고른 형태 = 그 노드 */
+  form?: FormSelection[]
 }
 export const emptySelection = (): ObjectSelection => ({ particles: [], shapes: [] })
 export const simCount = (s: ObjectSelection) => (s.sim ?? []).reduce((n, x) => n + x.indices.length, 0)
-export const selectionSize = (s: ObjectSelection) => s.particles.length + s.shapes.length + simCount(s)
+export const selectionSize = (s: ObjectSelection) => s.particles.length + s.shapes.length + simCount(s) + (s.form?.length ?? 0)
 
 const frac = (v: number) => ((v % 1) + 1) % 1
 
@@ -74,7 +77,11 @@ export function mergeSelection(a: ObjectSelection, b: ObjectSelection, additive:
   const sim = new Map((a.sim ?? []).map((x) => [`${x.nodeId}|${x.key}`, x]))
   for (const x of b.sim ?? []) { const k = `${x.nodeId}|${x.key}`, have = sim.get(k); sim.set(k, have ? { ...have, indices: toggle(have.indices, x.indices).sort((m, n) => m - n) } : x) }
   const simList = [...sim.values()].filter((x) => x.indices.length)
-  return { particles: toggle(a.particles, b.particles), shapes: toggle(a.shapes, b.shapes), ...(simList.length ? { sim: simList } : {}) }
+  // 3D 형태: 노드마다 한 자리(같은 노드를 다시 고르면 빼기 — Shift 토글)
+  const form = new Map((a.form ?? []).map((x) => [x.nodeId, x]))
+  for (const x of b.form ?? []) { if (form.has(x.nodeId)) form.delete(x.nodeId); else form.set(x.nodeId, x) }
+  const formList = [...form.values()]
+  return { particles: toggle(a.particles, b.particles), shapes: toggle(a.shapes, b.shapes), ...(simList.length ? { sim: simList } : {}), ...(formList.length ? { form: formList } : {}) }
 }
 
 /**
@@ -120,7 +127,8 @@ export function rulesFor(project: Project, sel: ObjectSelection): RuleView {
   const { nodes, edges, edgeOrder, nodeOrder } = project.composition
   // 실제 입자: 만든 곳은 그 시뮬레이션 노드(고를 때 열쇠가 지금과 같을 때만 — 다르면 다른 입자라 버림)
   const simProducers = [...new Set((sel.sim ?? []).filter((x) => simSelectionValid(project, x)).map((x) => x.nodeId))]
-  const producers = [...(sel.particles.length && nodes[PARTICLE_NODE] ? [PARTICLE_NODE] : []), ...simProducers, ...sel.shapes.filter((id) => nodes[id])]
+  const formProducers = [...new Set((sel.form ?? []).filter((x) => formSelectionValid(project, x)).map((x) => x.nodeId))]
+  const producers = [...(sel.particles.length && nodes[PARTICLE_NODE] ? [PARTICLE_NODE] : []), ...simProducers, ...formProducers, ...sel.shapes.filter((id) => nodes[id])]
   const rule = upstreamOf(project, producers)
   const connected: RuleView['connected'] = []
   for (const eid of edgeOrder) {
@@ -134,9 +142,12 @@ export function rulesFor(project: Project, sel: ObjectSelection): RuleView {
 }
 
 /** 고른 물체가 기록 구간 동안 실제로 움직인 모습: 속도 곡선 + 첫 물체의 궤적(정규화 좌표). */
-export function objectMotion(frames: readonly (Pick<TraceFrame, 't' | 'phase'> & Partial<Pick<TraceFrame, 'sim'>>)[], sel: ObjectSelection, project: Project): { speed: number[]; path: number[] } {
+export function objectMotion(frames: readonly (Pick<TraceFrame, 't' | 'phase'> & Partial<Pick<TraceFrame, 'sim' | 'form'>>)[], sel: ObjectSelection, project: Project): { speed: number[]; path: number[] } {
   const parts = sel.particles.slice(0, 200)
   const speed: number[] = [], path: number[] = []
+  // PD-03 3D 형태만 골랐으면: 기록된 그 형태의 실제 표면 출렁임(움직임의 크기). 형태 하나만 기록하므로 다른 형태면 0 — 지어내지 않음
+  const formPick = !parts.length && !sel.shapes.length && !sel.sim?.length ? sel.form?.[0] : undefined
+  if (formPick) { for (const f of frames) speed.push(f.form?.id === formPick.nodeId ? f.form.energy : 0); return { speed: speed.map((v) => Math.round(v * 10000) / 10000), path } }
   // 실제 입자만 골랐으면: 기록된 그 시뮬레이션의 입자 빠르기(이 모형은 모든 입자가 같은 빠르기 — 고른 입자의 실제 값). 궤적은 기록하지 않아 비움(지어내지 않음)
   const simPick = !parts.length && !sel.shapes.length ? sel.sim?.[0] : undefined
   if (simPick) {
@@ -167,6 +178,7 @@ export function describeSelection(sel: ObjectSelection): string {
   if (sel.particles.length) parts.push(`입자 ${sel.particles.length}개`)
   if (simCount(sel)) parts.push(`실제 입자 ${simCount(sel)}개`)
   if (sel.shapes.length) parts.push(sel.shapes.length === 1 ? '3D 물체' : `3D 물체 ${sel.shapes.length}개`)
+  if (sel.form?.length) parts.push(sel.form.length === 1 ? '3D 형태의 한 자리' : `3D 형태 ${sel.form.length}개`)
   return parts.join(' + ') || '없음'
 }
 

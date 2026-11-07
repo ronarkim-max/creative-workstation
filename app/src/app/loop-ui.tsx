@@ -301,10 +301,12 @@ export function PlugPanel({ store, onError, children }: { store: DocumentStore; 
 }
 
 /** 처음 켜면 보이는 시작 카드: 구조부터 랜덤 생성 / 추천(규칙 기반, 실제 AI 아님) / 다시 굴리기 / 일부만 다시. */
-export function StartCard({ blank = false, candidate, parts, onRandom, onRecommend, onReroll, onExample, onSimExample, onFirstArtwork, onClose }: {
+export function StartCard({ blank = false, candidate, workName, parts, onRandom, onRecommend, onReroll, onExample, onSimExample, onFirstArtwork, onClose }: {
   /** 아직 아무것도 시작하지 않음: 가운데에 요청만 띄우고 닫을 수 없다. */
   blank?: boolean
   candidate: { title: string; why: string } | null
+  /** 지금 작품 이름(후보가 없을 때 — real-app 2026-11-07: '작품 1'로 시작해도 '예제 작품'이라고 했음) */
+  workName?: string
   parts: readonly { id: string; label: string }[]
   onRandom: () => void
   onRecommend: () => void
@@ -328,7 +330,7 @@ export function StartCard({ blank = false, candidate, parts, onRandom, onRecomme
   </section>
   return <section className="start-card" aria-label="시작" onContextMenu={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}>
     <header><strong>무엇으로 시작할까요?</strong><button aria-label="시작 카드 닫기" title="닫기 (Esc)" onClick={onClose}>×</button></header>
-    {candidate ? <p className="start-why"><b>{candidate.title}</b><br /><span className="muted">{candidate.why}</span></p> : <p className="muted">지금 결과는 예제 작품이에요.</p>}
+    {candidate ? <p className="start-why"><b>{candidate.title}</b><br /><span className="muted">{candidate.why}</span></p> : <p className="muted">{workName ? `지금 결과: ${workName}` : '지금 결과는 예제 작품이에요.'}</p>}
     <div className="start-actions">
       <button onClick={onRandom}>구조부터 랜덤 생성</button>
       <button onClick={onRecommend} title="규칙 기반 추천 · 실제 AI 아님">추천 받기</button>

@@ -100,3 +100,32 @@ test('PD-02 앱 안 AI 경로: AI가 쓴 새 계산 법칙이 결과에 안 닿�
   await page.keyboard.press('Control+z')
   await expect.poll(() => canvas(page).getAttribute('data-state-expr')).toBe('')
 })
+
+test('PD-03 결과에서 3D 표면을 직접 고르면 원인(실제 그래프·지금 값)이 보이고, "지금 한 번만"은 작품을 안 바꾸며, 고른 형태를 끌면 돌아간다', async ({ page }) => {
+  await page.goto('/?start=work1')
+  await recordedAtLeast(page, 1)
+  const c = canvas(page), box = (await c.boundingBox())!
+  // 가운데 = 표면(입자가 없는 곳을 찾을 때까지 몇 군데)
+  const panel = page.getByRole('complementary', { name: '고른 물체' })
+  for (const [dx, dy] of [[0, 0], [8, 6], [-9, 7], [6, -10]]) {
+    await page.mouse.click(box.x + box.width / 2 + dx, box.y + box.height * 0.52 + dy)
+    if (await panel.isVisible() && /3D 형태의 한 자리/.test(await panel.innerText())) break
+  }
+  await expect(panel).toContainText('3D 형태의 한 자리')
+  const causes = panel.getByRole('list', { name: '3D 형태의 원인' })
+  await expect(causes.locator('li[data-port="push"]')).toContainText('Mapper')
+  await expect(causes.locator('li[data-port="pulse"]')).toContainText('결합 발진기')
+  await expect(causes.locator('li[data-port="field"]')).toContainText(/입자 \d+개/)
+  await expect(panel).toContainText('결합 발진기') // 규칙: 실제 그래프 위쪽
+  await panel.getByRole('button', { name: '지금 한 번만 · 이 자리 밀기' }).click()
+  await expect(panel).toContainText(/표면 \d+개 꼭짓점을 밖으로 밀었어요/)
+  // 잡아 돌리기: 고른 형태 위에서 끌기 → 상태 기록 하나 더
+  const cx = box.x + box.width / 2, cy = box.y + box.height * 0.52
+  await page.mouse.move(cx, cy); await page.mouse.down(); await page.mouse.move(cx + 120, cy, { steps: 6 }); await page.mouse.up()
+  await expect(panel).toContainText('3D 형태의 한 자리') // 끌기는 고르기를 바꾸지 않음
+  await panel.getByRole('button', { name: /앞으로의 규칙 · 3D 형태/ }).click()
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await expect(page.locator('.react-flow__node.selected', { hasText: '3D 형태 (실제 표면 계산)' })).toHaveCount(1) // 규칙은 구조에서 그 노드를 골라 고침
+  await expect(page.getByRole('button', { name: '실행 취소' })).toBeDisabled() // 밀기·돌리기는 작품 문서를 바꾸지 않음(실행 취소 대상 아님)
+  await page.screenshot({ path: 'test-results/pd03-form-pick.png' })
+})

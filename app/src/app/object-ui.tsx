@@ -7,6 +7,8 @@ import { downsample } from '../loop/capture.ts'
 import { Sparkline } from './loop-ui.tsx'
 import { objectDiff, type PickedItem, type Version } from '../loop/branch.ts'
 import { simSelectionValid, type SimLive } from '../loop/sim-live.ts'
+import { formSelectionValid } from '../loop/form3d.ts'
+import { controlAt } from '../loop/control-graph.ts'
 
 /**
  * CW-501(CORE 아키텍처 §2-B): 고른 실제 입자에 할 수 있는 두 가지는 **다른 일**이다 — 섞지 않고 나란히 보인다.
@@ -30,6 +32,52 @@ function SimEditSection({ project, selection, simLive, onShowNode, onMakeControl
       {onMakeControl && valid.map((x) => <button key={`ctl-${x.nodeId}`} onClick={() => onMakeControl(x.nodeId)} title="결과 화면에서 끄는 손짓을 이 노드의 값에 묶어요(가로 → Coupling, 세로 → Noise, 바꿀 수 있음). 끌기 한 번 = 실행 취소 한 칸">끌어서 조절하기 만들기</button>)}
       {valid.map((x) => <button key={x.nodeId} onClick={() => onShowNode(x.nodeId)} title="이 입자들을 만드는 규칙(결합·잡음·바깥 힘 연결)을 구조에서 고쳐요 — 모든 입자에 앞으로 적용, 실행 취소 됨">앞으로의 규칙 · {project.composition.nodes[x.nodeId]?.label} 열기</button>)}
     </div>
+    {done && <p className="muted" role="status">{done}</p>}
+  </section>
+}
+
+/**
+ * PD-03: 고른 3D 형태 — 원인(입력마다 지금 무엇이 얼마나 들어오나, 실제 그래프)과 두 가지 바꾸기(지금 한 번만 = 상태 / 앞으로의 규칙 = 구조).
+ * 숫자는 결과 바퀴가 지금 쓰는 값(controlAt + live) — 추정 아님. field는 이어진 실제 입자 수.
+ */
+const FORM_PORTS: { port: string; what: string }[] = [{ port: 'push', what: '한 자리를 누르는 힘' }, { port: 'pulse', what: '표면 전체 숨쉬기' }, { port: 'twist', what: '도는 빠르기에 더함' }, { port: 'field', what: '입자들이 껍질에서 누름' }]
+function FormEditSection({ project, selection, simLive, onShowNode }: { project: Project; selection: ObjectSelection; simLive: SimLive; onShowNode: (id: string) => void }) {
+  const [done, setDone] = useState(''), [, setTick] = useState(0)
+  useEffect(() => { const t = setInterval(() => setTick((v) => v + 1), 300); return () => clearInterval(t) }, [])
+  const valid = (selection.form ?? []).filter((x) => formSelectionValid(project, x))
+  const live = new Map<string, number>()
+  for (const [id, e] of simLive.forms) { live.set(`${id}:energy`, e.form.energy()); live.set(id, e.form.energy()) }
+  for (const [id, e] of simLive.entries) live.set(id, e.sim.coherence())
+  for (const [id, e] of simLive.oscs) { const { r, psi } = e.osc.order(); live.set(`${id}:order`, r); live.set(`${id}:beat`, Math.sin(psi)); live.set(id, r) }
+  for (const [id, e] of simLive.exprs) live.set(id, e.prev)
+  const { nodes, edges, edgeOrder } = project.composition
+  const poke = (amount: number) => {
+    let n = 0
+    for (const x of valid) n += simLive.pokeForm(x, 'poke', amount, simLive.lastT, simLive.lastRevision)
+    setDone(n ? `표면 ${n}개 꼭짓점을 ${amount > 0 ? '밖으로 밀었어요' : '안으로 눌렀어요'} · 상태 기록 ${simLive.events.length}번째(작품은 그대로)` : '바꾼 곳이 없어요(형태가 새로 시작됐을 수 있어요)')
+  }
+  return <section className="object-sim-edit" aria-label="3D 형태 바꾸기">
+    {valid.map((x) => {
+      const node = nodes[x.nodeId]!, e = simLive.forms.get(x.nodeId)
+      return <div key={x.nodeId}>
+        <h3>원인 <span className="muted">지금 들어오는 것 · 실제 그래프</span></h3>
+        <ul className="object-rules" aria-label="3D 형태의 원인">{FORM_PORTS.map(({ port, what }) => {
+          const ins = edgeOrder.map((id) => edges[id]).filter((ed) => ed && ed.target.nodeId === x.nodeId && ed.target.portId === port && nodes[ed.source.nodeId])
+          const value = port === 'field' ? null : controlAt(project, x.nodeId, port, simLive.lastT, undefined, live)
+          return <li key={port} data-port={port}><span>{port} <span className="muted">{what}</span></span>
+            {ins.length ? ins.map((ed) => <button key={ed!.id} className="link" onClick={() => onShowNode(ed!.source.nodeId)} title="구조에서 보기">{nodes[ed!.source.nodeId]!.label}</button>) : <span className="muted">안 이어짐</span>}
+            <span className="muted" data-value={value === null ? '' : value.toFixed(3)}>{value === null ? (ins.length ? `입자 ${simLive.entries.get(ins[0]!.source.nodeId)?.sim.count ?? 0}개` : '') : `지금 ${value.toFixed(3)}`}</span></li>
+        })}</ul>
+        <p className="muted" data-testid="form-state">표면 출렁임 {e ? e.form.energy().toFixed(3) : '-'} · 이 자리 변위 {e ? e.form.d[x.vertex]!.toFixed(3) : '-'} · 꼭짓점 {e?.form.vertexCount ?? 0}개 중 {x.vertex}번 {node.label}</p>
+      </div>
+    })}
+    <h3>바꾸기 <span className="muted">둘은 다른 일이에요</span></h3>
+    <div className="object-sim-ops">
+      <button disabled={!valid.length} onClick={() => poke(6)} title="고른 자리 둘레의 표면을 지금 한 번 밖으로 밀어요(상태). 작품 문서는 안 바뀌고 상태 기록에 남아요. 고른 형태 위에서 끌면 돌려요.">지금 한 번만 · 이 자리 밀기</button>
+      <button disabled={!valid.length} onClick={() => poke(-6)} title="고른 자리 둘레를 지금 한 번 안으로 눌러요(상태)">지금 한 번만 · 이 자리 누르기</button>
+      {valid.map((x) => <button key={x.nodeId} onClick={() => onShowNode(x.nodeId)} title="표면 파동 법칙(Tension·Stiffness·Damping)과 입력 연결을 구조에서 고쳐요 — 앞으로 계속 적용, 실행 취소 됨">앞으로의 규칙 · {nodes[x.nodeId]?.label} 열기</button>)}
+    </div>
+    <p className="muted">고른 형태 위에서 끌면 돌아가요(상태, 끌기 한 번 = 기록 하나).</p>
     {done && <p className="muted" role="status">{done}</p>}
   </section>
 }
@@ -85,6 +133,7 @@ export function ObjectPanel({ project, selection, recorder, onTear, onClear, onS
       {rules.connected.length === 0 ? <p className="muted">같은 신호로 움직이는 다른 것이 없어요.</p> :
         <ul className="object-connected">{rules.connected.map((c) => <li key={c.nodeId}><label><input type="checkbox" checked={live.includes(c.nodeId)} onChange={() => toggle(c.nodeId)} />{c.label}</label><span className="muted">{c.via}에서 같이 받음</span></li>)}</ul>}
     </section>
+    {simLive && !!selection.form?.length && <FormEditSection project={project} selection={selection} simLive={simLive} onShowNode={onShowNode} />}
     {simLive && !!selection.sim?.length && <SimEditSection project={project} selection={selection} simLive={simLive} onShowNode={onShowNode} {...(onMakeControl ? { onMakeControl } : {})} />}
     {version && onBring && <BringSection version={version} producers={rules.producers} included={live} project={project} onBring={onBring} />}
     <p className="muted object-closure" data-testid="object-closure" data-runnable={closure.runnable} data-replay={closure.replay.grade}>뜯으면 · {closureLine(closure)}</p>
