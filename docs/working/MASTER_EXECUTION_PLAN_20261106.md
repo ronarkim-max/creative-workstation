@@ -55,6 +55,8 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 
 ### [ ] PD-00 — 실제 코드 기준선과 첫 작품 시나리오 확정
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [PD-00 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#pd-00) · 관련 자료: VISION, REQ, Archive 22, Archive 23, P3 · 관련 DL: DL-004, DL-005, DL-012, DL-026, DL-027. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **구현:** 실제 브랜치/PR #62·#63에서 Result, UCR, Web Audio FM, sim-live, AI, Fragment, 조합 경로를 읽고 재사용할 코드·연결되지 않은 경로를 식별. 첫 작품: 자연/바람+입자 관계+발진기+실제 시각/공간 객체, 그 안에서 뜯기/조립을 실행할 두 대상과 원본/branch fixture 고정. 코드 작업과 병행.
 - **완료 조건:** 실제 화면·PCM·소스·원인·편집/저장 추적이 가능한 하나의 fixture와 첫 변경 커밋. 문서만 만들고 종료하지 말 것.
 - **원문과 기존 CW:** CW-007/300~309; Issue #39/#40; archive 22~26.
@@ -63,6 +65,8 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 - **COMPLETENESS-SOURCE-GATE 추가 필수 확인:** 추가 사용자 요구 GAP-004/010: 자연 직접 제어·규칙 내 패턴 생성·자율 상호작용의 세 창작 흐름을 같은 작품에서 혼합 가능하게 보존하고, 대화 원문·결정의 지속 기록 요구를 실행 출처에 연결한다.
 
 ### [ ] PD-01 — Result에 하나의 실제 완성된 생성 작품 구현
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [PD-01 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#pd-01) · 관련 자료: Archive 14, Archive 15, Archive 21, UCR, P3 · 관련 DL: DL-002, DL-017. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **구현:** 현재 실제 Web Audio·CPU 입자를 재사용하되 실제 3D/시각 결과·상호작용/변화와 Composition Runtime을 결합. Result/Structure/Split은 같은 artwork/revision/source/state를 사용; 현재 Mock 큐브·고정 미리보기를 실제 graph-driven 처리로 단계적 대체. GPU backend 및 3D 기술은 공식 비교/필요 실측 후 최선 선택.
 - **완료 조건:** 노드·상태·연결·코드 변경이 실제 PCM/영상·3D 상태를 바꾸고 Result에서 한 작품으로 보인다. 고정 Mock이나 별도 demo가 아닌 실제 scene/source가 증거.
@@ -73,6 +77,8 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 
 ### [ ] PD-02 — 실제 AI가 작품 생성·수정
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [PD-02 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#pd-02) · 관련 자료: Archive 08, AIHIST, AIPLAN, AICAP, AIGAP · 관련 DL: DL-006, DL-009, DL-010, DL-013, DL-014, DL-015, DL-018, DL-025, DL-047, DL-048, DL-049, DL-051, DL-053, DL-073. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **구현:** 현재 AI panel/CLI/AI plan/local provider를 살려 모델 실제 호출, capability discover→원문 이해→실제 node/graph/code 생성→run→Result 관찰/오류 수정. 최소 한 건은 기존 NodeKind 밖 새 알고리즘이 필요하다. 실제 모델이 없을 때 Mock 테스트와 구별, 승인 없는 API 과금 금지.
 - **완료 조건:** 사용자 자연어로 AI가 실제 모델/도구 호출을 거쳐 하나의 다매체 작품과 실행 가능한 소스/구조를 만들고 화면·소리가 실제로 바뀜. 코드가 있더라도 실제 모델 호출 0이면 PARTIAL.
 - **원문과 기존 CW:** CW-700~707/800; PR #48/#59; archive 23/27/28.
@@ -82,12 +88,16 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 
 ### [ ] PD-03 — Result에서 구성요소·관계 직접 선택 및 제어
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [PD-03 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#pd-03) · 관련 자료: Archive 24, Archive 26, Issue #40 댓글 6600051884, Visual Master · 관련 DL: DL-008, DL-014, DL-017, DL-034, DL-035. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **구현:** 실제 입자/3D 물체/소리 구간/움직임/관계/조건 선택을 source/revision/time과 연결. 먼저 복잡한 구조를 알아야 결과를 고를 수 있는 방식 금지. 순간 상태에 힘을 주는 것과 생성 법칙 변경을 구별. 시점/이벤트/AI 도움/구성요소 목록도 접근 경로.
 - **완료 조건:** 결과를 직접 선택해 실제 같은 작품의 원인 node·state·계산식으로 이동하고 변경한 결과를 바로 본다. 선택 불가한 매체나 부분은 정직히 표시.
 - **원문과 기존 CW:** CW-500~503/801/805; Issue #40 CAP-01; archive 24/26.
 - **인계:** 구현 파일/커밋/실제 Result 화면·PCM/3D/조각/AI 호출(해당 시)/구조·Undo·테스트와 미검증 사항을 보고한다. 단위 시험 통과만으로 완료 선언 금지.
 
 ### [ ] PD-04 — 완성품의 실제 생성 부분 뜯기/해체
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [PD-04 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#pd-04) · 관련 자료: Archive 25, Archive 26, HANDOFF, DM4, DM5 · 관련 DL: DL-008, DL-019, DL-036, DL-072. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **구현:** Observation/Selection Boundary와 실제 Dependency Cut을 별개로 구현. 소리·영상·3D 객체·관계·상태·event/feedback·새 code를 Fragment+Interface+Bindings+Lineage+Trace로 보존/편집. baked/live slice/reconstructed hypothesis를 구분하고 원본 종속성·누락 state·시간 기록 참조 노출.
 - **완료 조건:** 조각을 펼쳐 원래 생성 법칙/입력/상태/매체 연결을 직접 바꾸고 재실행할 수 있다. 움직임 곡선 저장이나 스크린샷만으로 뜯기 완료라고 하지 않는다.
@@ -96,12 +106,16 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 
 ### [ ] PD-05 — 뜯은 조각을 다른 부분과 실제 재조립
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [PD-05 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#pd-05) · 관련 자료: Archive 25, Archive 16, DM3, DM9, P6 · 관련 DL: DL-072. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **구현:** 조각을 결과나 Structure의 다른 대상·다른 작품·다른 매체에 드래그/명령으로 다시 연결. 필수 포트/속성/상태/타입/단위/time/rate/feedback·원본 링크/독립 복제를 명시하고 여러 방법을 미리 본 후 채택. 인스턴스 개별 편집과 묶어 편집 모두.
 - **완료 조건:** 조각을 다른 3D·소리·입자에 연결하고 실제 **전체 작품**의 영상·PCM·구조가 바뀌며 Undo·저장·재열기 성공. Mock 3D 큐브만 움직였다면 미완료.
 - **원문과 기존 CW:** CW-504~507/604/804; DOMINO-003; archive 25~26.
 - **인계:** 구현 파일/커밋/실제 Result 화면·PCM/3D/조각/AI 호출(해당 시)/구조·Undo·테스트와 미검증 사항을 보고한다. 단위 시험 통과만으로 완료 선언 금지.
 
 ### [ ] PD-06 — 실제 제품 핵심 한 바퀴 사용자 통합 시연
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [PD-06 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#pd-06) · 관련 자료: Archive 23, Archive 25, DOMARCH, P3, P5 · 관련 DL: DL-010, DL-021. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **구현:** PD-01~05가 하나의 사용자 작품/세션에서 진행: AI 생성 또는 직접 제작→Result에서 실제 작품 보기→잡기→원리 해체·변형→다른 대상에 꽂기→원래 전체 결과 재조립→원본과 비교/되돌리기→재저장. 실제 미디어 결과·AI 기록/코드/화면 동시 증명.
 - **완료 조건:** UAT-A/B를 사용자 실제 조작 순서로 끝까지 실행한 프로젝트/소리/화면/3D/graph/fragment/Undo 증거. 단위 기능이 분리된 채 있으면 코어 완성 인정 금지.
@@ -110,6 +124,8 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 
 ### [ ] PD-07 — 새 계산 원리·코드·도구를 AI가 실제 발명/실행
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [PD-07 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#pd-07) · 관련 자료: Archive 08, Archive 13, TECH, AIHIST, AIPLAN · 관련 DL: DL-004, DL-009, DL-018. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **구현:** 현재 제한 수식 언어 이후 필요한 임의 계산/상태형 DSP·GPU/시각/3D 알고리즘의 안전한 sandbox/compile/실행과 사용자 소스 편집. 기존 라이브러리·공식 기술의 차용/변형/비교 후 AI가 코드 작성·실행 오류 관찰·수정. multi-model은 실익 검증 때만.
 - **완료 조건:** AI가 실제 novel calculation/관계 제안·실행/교정, 사용자가 코드 한 줄 고쳐 실제 음향·시각 변형, 원본/보안/latency 유지.
 - **원문과 기존 CW:** CW-703~707/800; PR #48/#59; CORE A.
@@ -117,12 +133,16 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 
 ### [ ] PD-08 — 진짜 생성 관계의 매체 간 변환
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [PD-08 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#pd-08) · 관련 자료: DM3, SIX, Archive 16, Archive 17, UCR · 관련 DL: DL-002, DL-005, DL-066, DL-067. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **구현:** 단순 신호값 복사와 생성 법칙 이식을 구별. 입자 coupling, 지연, feedback, 상태 전이, 조건 이벤트 등을 audio/3D/light/sensor 사이 다른 계산 관계로 재조립. 원래 수학적 특성과 달라진 의미·단위·지연을 검사.
 - **완료 조건:** 입자와 발진기 또는 3D가 같은 신호값을 먹는 데 그치지 않고 인과 규칙/상태가 서로 실제로 바뀌고 양방향 가능한 범위 직접 편집.
 - **원문과 기존 CW:** CW-307/804/300~309; DOMINO-003; CORE C.
 - **인계:** 구현 파일/커밋/실제 Result 화면·PCM/3D/조각/AI 호출(해당 시)/구조·Undo·테스트와 미검증 사항을 보고한다. 단위 시험 통과만으로 완료 선언 금지.
 
 ### [ ] PD-09 — 급진 실험·분기·A/B·부분 채택
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [PD-09 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#pd-09) · 관련 자료: Archive 10, DM4, DM6, DM8, DM9 · 관련 DL: DL-019, DL-022, DL-056, DL-062, DL-063. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **구현:** 무목적 실험에서 취향/대중성 점수 강제 금지, 법칙 자체가 다른 후보·실행 불가 구조도 보존. 의도 중심 작품은 사용자가 보존 조건 정의. Branch Gallery 동기 비교, 결과/관계/코드 일부만 3-way 병합, 실제 상태·외부 effect 충돌 가시화.
 - **완료 조건:** 완성된 한 작품을 세 가지 다른 생성법으로 분기, 실제 결과를 비교 후 한 성질만 원본 작품에 가져와 Undo/Redo 가능.
@@ -133,6 +153,8 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 
 ### [ ] PD-10 — 개인 창작 도구·Skill Studio·AI UI 생성
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [PD-10 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#pd-10) · 관련 자료: Archive 08, Archive 09, DM2, Archive 07, Visual Master · 관련 DL: DL-043, DL-044, DL-045, DL-046, DL-057, DL-058, DL-059, DL-060, DL-061. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **구현:** 시연/제스처를 재사용 가능한 역할/입출력 가진 Tool·Skill로 변환, AI 초안→격리 테스트→사용자 등록·버전 pin; 작품별 새 조작기/커스텀 노브/제스처·기본 UI 비교/전환/삭제·휴지통. 기존 직접 편집권 유지.
 - **완료 조건:** 다른 작품·노드에 새 도구가 실제 재바인딩되고 수정·Undo·되돌리기, AI가 UI 무단 강제 교체하지 않음.
 - **원문과 기존 CW:** CW-605/606/805/905; DL-039~046/057~061; DOMINO-002.
@@ -141,6 +163,8 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 - **COMPLETENESS-SOURCE-GATE 추가 필수 확인:** 추가 사용자 연구 GAP-005: Value Ladder·특수 정밀 컨트롤의 실제 과제별 성능/조작 실험, 종류를 기능 개수로 무작정 늘리지 않음.
 
 ### [ ] PD-11 — 전면 시각 디자인과 실제 창작 UX
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [PD-11 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#pd-11) · 관련 자료: Visual Master, Visual Atlas 22, Visual Brief, Images manifest, UI Research · 관련 DL: DL-028, DL-031, DL-032, DL-033, DL-037, DL-038, DL-039, DL-040, DL-041, DL-042, DL-043, DL-044, DL-045, DL-046, DL-047, DL-054, DL-055. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **구현:** 사용자 22장 레퍼런스를 직접 관찰, 기존 Result/Structure/Split, 도킹·패널·Inspector·AI·Library 배치/시스템은 보존, 폰트·색·형태·노브·슬라이더·포트·우클릭·상태 디자인은 전부 교체. PD-01부터 병행 개발, 원본과 실제 앱 화면/조작 비교.
 - **완료 조건:** 시안 세 장이 아닌 실제 Windows 앱의 바뀐 전면 디자인, 완성품 보기·뜯기·조립·AI 조작이 더 쉽게 이루어짐.
@@ -151,6 +175,8 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 
 ### [ ] PD-12 — UCR·실행기·실시간·센서/자연 데이터 확장
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [PD-12 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#pd-12) · 관련 자료: Archive 13, Archive 14, Archive 15, Archive 18, Archive 19 · 관련 DL: DL-025, DL-064, DL-065, DL-066, DL-067, DL-068, DL-069, DL-070, DL-071. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **구현:** 한 typed Composition과 audio RT·GPU/video/3D·event/control·sensor/external 전문 executor. Graph→실제 실행 plan, effect/state/time/feedback/latency/CPU/GPU resource, Fast Path와 Shadow Runtime 실제 코드 교체, raw sensor 기록과 재생. 미지원 구조는 저장/수정 가능하며 실행 불가 이유 명시.
 - **완료 조건:** 실제 코드를 바꾸면서 안정적으로 시청각 작품 실행; 물리 시간·장치 수치는 실측 근거, 개발 중 임시 Mock을 엔진 완성으로 주장 금지.
 - **원문과 기존 CW:** CW-300~408; archive 14~21; Issue #39.
@@ -159,6 +185,8 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 - **COMPLETENESS-SOURCE-GATE 추가 필수 확인:** 추가 사용자 승인 GAP-004/007: 직접/규칙기반/자율 네트워크 생성, 일반 센서 입력 기본 보간과 raw timestamp 원본 보전, 고급 DSP Raw Step 분리.
 
 ### [ ] PD-13 — 외부 전문 프로그램·호환성·AI 기술자
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [PD-13 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#pd-13) · 관련 자료: Archive 11, Archive 12, Archive 13, Issue #30, Issue #46 · 관련 DL: DL-020, DL-064, DL-073. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **구현:** TD/Blender/Max 실제 앱의 OP/object/patch·장면·소리/값을 inspect/create/set/observe/Undo 가능한 범위 연결, 안전한 외부 원본/복사본·ACK/재연결. AI의 전문 앱 제작 작업 실제 시험. 자체 엔진을 외부 중계 앱만으로 대체하지 않는다.
 - **완료 조건:** 사용자 PC 실제 TD·Blender·Max에서 필요한 각 시나리오 확인, 불가·부분 지원/복구 범위 분리, AI 실제 도구 사용 증거.
@@ -169,6 +197,8 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 
 ### [ ] PD-14 — 제품화·저장·복구·성능·배포·비교
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [PD-14 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#pd-14) · 관련 자료: Archive 22, Archive 23, Archive 05, Archive 08, REQ · 관련 DL: DL-001, DL-003, DL-007, DL-011, DL-016, DL-023, DL-029, DL-030, DL-037, DL-050, DL-051, DL-052. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **구현:** Closure·Skill·AI source·Branch·모든 미디어 자산/상태를 실제 저장·재실행/타 PC 이전, 안전/사용성·장시간 음향/렌더/메모리/Windows 패키징, 기존 Max+TD+Blender+AI와 동등한 창작 과제 비교. 실제 사용자 세션 A/B/C.
 - **완료 조건:** 첫 사용자가 AI/직접 제작→Result→뜯기→조립→다시 작품→Undo→저장·다시 열기 수행, 전체 품질/누락 검증과 배포 성공.
 - **원문과 기존 CW:** CW-200~209/1000~1005; archive 01/22/23.
@@ -177,6 +207,8 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 - **COMPLETENESS-SOURCE-GATE 추가 필수 확인:** 추가 요구 GAP-001/006/010/014: 사용자 기존 앱 제자리 안전 업데이트(별도 승인/보안 필요), 조건 기반 테스트 대기·TD/Blender 영속 검증 자산, 출처/철학 상시 동기화와 제품 수용 검증.
 
 ### [ ] PD-15 — 선택적 확장 — 당장 본체 완료 요건 아님
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [PD-15 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#pd-15) · 관련 자료: DM7, DM8, DM9, DM10, TIMING · 관련 DL: DL-024, DL-053. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **구현:** 공연 구조 변형, 전시 무인 운영, 다자 협업, 외부 플러그인, 새 모델·매체·하드웨어, 장기 재현성은 실제 작품 맥락·사용자 승인·계측에서 필요할 때 수행. DOMINO의 가지치기에서 보류한 별도 가능성 지도/현상 Identity Lens/새 contrast 엔진은 일괄 구현하지 않는다.
 - **완료 조건:** 선택적 후순위 연구로 보존하되 본체 UAT A/B/C가 완성되기 전 선행 강제 금지.
@@ -531,6 +563,17 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 ---
 
+## 2026-11-07 원문·누락 감사: 작업별 필독 계약
+
+사용자의 최신 지시에 따라 16 PD·101 CW **각 작업에 바로 연결된 원문/결정/세부 누락 조건**을 넣었다. 이 자료로 실제 AI가 한 작품을 생성→Result에서 선택→해체→재조립해 새 결과를 만드는 **작동 코드 개발**을 우선한다.
+
+- [101 CW·16 PD별 GitHub 원문/정확한 섹션](MASTER_SOURCE_CROSSWALK_20261107.md)
+- [GitHub에 있는 Archive 29·Issue 32·PR 31·일반 댓글 168·PNG 22 전체 주소](MASTER_GITHUB_SOURCE_INVENTORY_20261107.md)
+- [DL-001~073와 19개 초기 OPEN 의제별 담당 개발 작업](MASTER_DECISION_BY_DECISION_TRACE_20261107.md)
+- [추가로 확인한 40개의 누락·명세 부족·충돌·보류 항목](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md)
+
+이 링크들이 있다는 사실만으로 코어 완료/모든 대화 회수 주장 금지. 관련 원문 FULL_DESIGN·승인/정정·PNG 픽셀을 직접 읽고 source_register에 기록한 뒤 실제 구현/재사용/검증. GitHub 밖 원문·미push 설계는 새 자료로 회수해 연결해야 한다.
+
 ## 0. 목적과 작동 방식
 
 이 문서는 **Claude Code에 아주 작은 작업 패킷을 하나씩 지시**하고, 사용자가 “CW-번호부터 CW-번호까지 처리했고 PR은 #번호”라고 보고하면 **ChatGPT가 실제 GitHub 코드·테스트·근거를 재조회해 독립 감사**하는 절차다. 일정표보다 **선행 조건, 실체 구현, 증거, 실패 처리**를 우선한다.
@@ -816,6 +859,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-000 — 현재 저장소 기준선 재획득
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-000 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-000) · 관련 자료: VISION, Issue #7, DOCSTATE, TASKS, OPEN. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** 없음; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** main, claude/loop-b, loop-c, loop-d, packaging, 별도 설계 브랜치 및 열린 PR·Issue의 head/base SHA를 다시 조회하고 DAG를 작성한다. 실행할 코드 베이스를 명확히 한 뒤 이전 커밋과 달라진 파일을 수집한다.
 - **완료 수용 조건:** 단일 표에 코드 기준선, 계획 브랜치, 미병합 PR, 충돌 가능 파일, 검증일이 있고 어떤 브랜치를 대상으로 하는지 한 문장으로 재현 가능.
@@ -823,6 +868,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-001 — 모든 파일 유형과 소스 근거 인덱싱
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-001 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-001) · 관련 자료: VISION, Issue #7, DOCSTATE, Archive 00 · 관련 DL: DL-029, DL-030. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-000; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** 루트·app·desktop·integrations·tools·docs/research·working·history·archive 00~28·prompts·워크플로를 실제 트리 기준으로 인덱싱한다. 바이너리와 원본 사진은 텍스트 소스와 분리하고 hash/파일 크기/확인 방법을 기록한다. 각 구현 Task에 관련 소스와 승인 원문 링크를 역으로 매핑한다.
@@ -832,6 +879,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-002 — READ-STAGE-01 실제 준수 검증
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-002 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-002) · 관련 자료: VISION, Issue #7, DOCSTATE, TECH, TIMINGSRC · 관련 DL: DL-050. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-000; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** AGENTS.md와 CLAUDE.md, PROJECT_VISION, 기술 차용/개방성 철학, Issue #40 최신 결정 원문을 처음에 전문으로 읽는다. 다음 Task 시작마다 그 작업의 승인 원문·설계 원문 전체를 먼저 읽고 요약은 뒤에 활용한다. 최신 사용자 정정을 대조한다.
 - **완료 수용 조건:** 각 Task 시작 기록에 정독 원문 경로·버전·충돌 여부와 적용 철학 판단이 있고 오래된 요약이 승인을 덮지 않는다.
@@ -839,6 +888,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-003 — 설계 상태와 구현 상태 재분류
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-003 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-003) · 관련 자료: VISION, Issue #7, DOCSTATE, DEC, AUDIT · 관련 DL: DL-007, DL-027. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-000,CW-001,CW-002; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** PLAN_20261103, ROADMAP_UI, TASKS, STATUS_REGISTRY, CURRENT_STATE, PR #50의 Q01~Q30, Issue #39/#40 및 PR #58/#59를 한 행씩 대조한다. USER_APPROVED/PROPOSED/DEFERRED, CODE_PRESENT/TESTED/REAL_APP와 별도로 G0~G5 결정을 부여한다.
@@ -848,6 +899,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-004 — 자동·수동 검사 기준선 실제 실행
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-004 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-004) · 관련 자료: VISION, Issue #7, DOCSTATE, PROCESS, OPEN. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-000,CW-003; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** 확정한 코드 브랜치에서 의존성의 기존 잠금 파일을 이용해 app의 npm run check, desktop의 node --test, Python fake-sdk 및 loopback을 정해진 실행 절차로 재실행한다. 새 설치나 네트워크 요구는 별도 승인으로 격리한다.
 - **완료 수용 조건:** 검사가 모두 통과하거나 실패별 재현·원인·해결 Task가 등록된다. e2e-fake를 real-app이라고 부르지 않는다.
@@ -855,6 +908,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-005 — TEST-INVENTORY와 CI 커버리지 무결성
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-005 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-005) · 관련 자료: VISION, Issue #7, DOCSTATE, AUDIT, P3. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-004; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** app/test-inventory.json과 unit/E2E/desktop/fake-sdk 테스트 목록 및 CI job을 대조한다. skip·rename·삭제로 검사 시간이 줄어든 착시를 탐지하고, 브랜치 전용 패키징 워크플로와 공식 CI 차이를 표시한다.
@@ -864,6 +919,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-006 — 중복 구현·상태 저장소 책임 지도
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-006 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-006) · 관련 자료: VISION, Issue #7, DOCSTATE, Archive 15, UCR. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-003,CW-004; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** CONCEPT_MAP와 UCR_DESIGN_01 및 code의 composition/links/pictures, 문서·외부 Undo, AI·GUI·CLI 경로, Library/Fragment/Branch 상태 저장소를 추적해 동일 책임 중복과 파생 뷰를 구별한다.
 - **완료 수용 조건:** 기술적으로 진짜 독립 책임만 남고, 기능 이름마다 새 엔진·전역 탭·영속 DB를 만들자는 제안이 명확히 배제된다.
@@ -871,6 +928,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-007 — 두 가지 종단간 창작 기준 작품 고정
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-007 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-007) · 관련 자료: VISION, Issue #7, DOCSTATE, Archive 22, Archive 23 · 관련 DL: DL-001, DL-003, DL-011, DL-012, DL-026, DL-027. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-003,CW-004; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** 시험 A는 기록된 바람→실제 입자 생성→실제 FM 소리 제어, 시험 B는 현상 포착→원리 조사→편집 가능한 추출→다른 매체 이식→개인 도구화로 준비한다. 성공 전의 가짜 영상/음향과 실제 실행을 별도 표시한다.
@@ -880,6 +939,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-008 — 문서 진실성 및 오래된 안내 정리
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-008 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-008) · 관련 자료: VISION, Issue #7, DOCSTATE, DEC, AUDIT · 관련 DL: DL-023, DL-029, DL-030. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-003; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** app/README.md, PROTOTYPE.md, manual-data.ts, PLAN_20261103 및 옛 ROADMAP의 Mock-only 서술과 현재 FM 음향 구현·UCR v3 현황이 충돌하는지 확인한다. 참조 원문과 history는 수정하지 않는다.
 - **완료 수용 조건:** 실제 제공되는 기능과 불가능한 기능 안내가 일치하고 오디오 실출력·MOCK 시각·외부 앱 연동의 정확한 경계가 분명하다.
@@ -887,6 +948,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-009 — Claude→ChatGPT 검증 인계 자동 형식 확립
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-009 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-009) · 관련 자료: VISION, Issue #7, DOCSTATE, PROCESS · 관련 DL: DL-030. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-003,CW-005; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** 매 Task 종료 때 한 개 JSON/Markdown 증거 패킷에 Task ID, branch/base/head SHA, 파일 diff, 재현 명령, test-grade, 사용자 체험 필요 여부, 리스크, 스크린샷 링크, 승인 게이트, 미완료를 기록한다. 비밀·기기 경로·사용자 개인 파일은 제외한다.
@@ -902,6 +965,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-100 — Windows 빌드 경로와 승인 게이트 판단
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-100 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-100) · 관련 자료: DEC, OPEN, CONNSTAT, Issue #30. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-004; **결정/승인 게이트:** G4·WIN-BUILD-Q 승인 전 자동 빌드 금지.
 - **구현·검토 범위:** 기존 desktop-package.ps1, tools/package-windows.sh, packaging/loop-c-3d1ccd8의 workflow와 DEV_CHECKS §8, WIN-BUILD-Q를 대조한다. 이미 만들어진 실행본 수동 구동과 신규 GitHub 자동 패키징을 분리한다.
 - **완료 수용 조건:** 무단 GitHub Actions 자동 빌드·다운로드·서명/배포가 시작되지 않고 현재 조건에서 가능한 수동 검증 경로가 확정된다.
@@ -909,6 +974,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-101 — 깨끗한 Windows 시제품 실행
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-101 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-101) · 관련 자료: DEC, OPEN, CONNSTAT, Issue #7, Issue #7 댓글 6691849274. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-100; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** 고정된 개발 SHA를 실제 Windows 독립 창에서 시작하고 첫 실행·종료·재시작·잠금 파일·데이터 경로·로그·한글 폰트·안전한 종료를 확인한다. 서버 수동 실행 없이 사용 가능한 범위를 따로 판정한다.
@@ -918,6 +985,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-102 — TouchDesigner 설치 및 영상 수신
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-102 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-102) · 관련 자료: DEC, OPEN, CONNSTAT, Issue #30, EXT · 관련 DL: DL-020. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-101; **결정/승인 게이트:** G4·사용자 실제 PC 필요.
 - **구현·검토 범위:** REAL_APP_CHECKLIST #1.1~1.3과 #1.12를 새 TD 프로젝트에서 수행한다. touchdesigner_setup.py를 적용하되 기존 /cw_probe가 있으면 거절, 실제 JPEG/OP·TOP 필름 스트립/연결/드롭 프레임을 관찰한다.
 - **완료 수용 조건:** 실제 TD가 생성한 결과 영상과 노드 구조가 앱에서 맞게 보이고 느릴 때 상태가 정직하다; 수행하지 못한 항목은 미확인.
@@ -925,6 +994,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-103 — TouchDesigner 쓰기·Undo·신호 왕복·식 안전
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-103 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-103) · 관련 자료: DEC, OPEN, CONNSTAT, EXT, Issue #7. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-102; **결정/승인 게이트:** G4·새 전용 프로젝트만.
 - **구현·검토 범위:** 체크 #1.4~1.11 및 #1.13을 실행한다. 고정 값 수정/Undo, 동시 수정 충돌, TD 종료 중 미확인 ACK, 조각 바인딩과 식 안전 목록, /cw/sound 실제 음향 조절과 send_from_td Value Change를 확인한다.
@@ -934,6 +1005,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-104 — Blender 실제 구조·값·실시간 화면
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-104 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-104) · 관련 자료: DEC, OPEN, CONNSTAT, EXT, Issue #30 · 관련 DL: DL-020. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-101; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** REAL_APP_CHECKLIST #2.1~2.6 수행. 새 Blender 장면과 blender_bridge.py로 객체/모디파이어 구조 관찰, 숫자 편집/Undo/동시 수정 충돌, TD→Blender 맵핑·앱 중계 재연결을 검증한다.
 - **완료 수용 조건:** fake_bpy가 아닌 Blender 버전에서 구조가 올바르고 대상 사용자 파일을 바꾸지 않으며 ACK와 관측이 일치한다.
@@ -941,6 +1014,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-105 — Blender 영상→TD 합성과 이미지 계약
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-105 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-105) · 관련 자료: DEC, OPEN, CONNSTAT, EXT, Issue #7 · 관련 DL: DL-064. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-102,CW-104; **결정/승인 게이트:** G4·정확한 픽셀 속성 실측.
 - **구현·검토 범위:** 체크 #2.7~2.9와 MEDIA-CONTRACT-01 실행. Blender->Desktop->TD 실제 텍스처의 줄 방향, 종횡비, 픽셀 형식, 색 공간, 알파, 사이즈 변경, 화면 끄기/재연결을 구별한다.
@@ -950,6 +1025,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-106 — Max 9 양방향 연동
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-106 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-106) · 관련 자료: DEC, OPEN, CONNSTAT, Issue #30, CONN · 관련 DL: DL-020. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-101; **결정/승인 게이트:** G4·새 Max 테스트 패치만.
 - **구현·검토 범위:** creative_workstation.maxpat, max_receiver.js를 실제 Max 9의 Node for Max 환경에서 실행. /cw/amount, 읽기 요청, from_max, 전송 횟수·값 범위·재연결·노드 포트와 충돌 검증한다.
 - **완료 수용 조건:** 가짜 max-api 테스트 밖의 실제 객체/메시지 왕복이 확인되고 실패시 원인과 안전한 복구를 남긴다.
@@ -957,6 +1034,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-107 — 작품 저장·라이브러리·버전 Windows 복구
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-107 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-107) · 관련 자료: DEC, OPEN, CONNSTAT, Archive 08, Archive 09. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-101; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** REAL_APP_CHECKLIST #3.1~3.5: 저장 안 한 변경/실험 버전 복구, 파일 import/export, 실제 소리와 그래프 연결, Inspector 실제 실행 경로. 손상 프로젝트·용량 초과도 시험한다.
@@ -966,6 +1045,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-108 — Windows 장치 기반 오디오·부하 확인
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-108 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-108) · 관련 자료: DEC, OPEN, CONNSTAT, Archive 19, Archive 20. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-101,CW-107; **결정/승인 게이트:** G3·실제 장치 필요.
 - **구현·검토 범위:** 실제 오디오 인터페이스·스피커/헤드폰에서 FM 발음을 청취하고 장치/샘플레이트 전환, 음량 0·NaN, 8 voice 임시 상한, 클릭·xrun·CPU 부하를 기록한다. 위험 출력 방지를 위해 초기 음량 낮게.
 - **완료 수용 조건:** Chromium OfflineAudioContext 공식 측정과 실제 장치 결과를 구분하고, 음량 안전/실패/브라우저 정책·메모리·지연 문제를 분리한다.
@@ -974,6 +1055,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-109 — 실앱 결함 수정 패킷과 본류 병합 후보
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-109 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-109) · 관련 자료: DEC, OPEN, CONNSTAT, AUDIT, Issue #7 댓글 6695033247. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-102,CW-103,CW-104,CW-105,CW-106,CW-107,CW-108; **결정/승인 게이트:** main 병합은 사용자 명시 승인.
 - **구현·검토 범위:** 각 fail을 재현 테스트 먼저 추가해 작은 커밋으로 해결한다. PR #43/#52와 loop-d의 선후 관계, 본류와 역사 코드 변경을 세 방향 비교해 사용자 병합 승인에 필요한 자료만 준비한다.
 - **완료 수용 조건:** 전부 PASS가 아니어도 정확한 실패와 복구 근거가 있고 중복 cherry-pick·원본 소실·무단 main merge가 없다.
@@ -981,6 +1064,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-110 — 시각 MOCK 제거의 기능 보존 게이트
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-110 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-110) · 관련 자료: DEC, OPEN, CONNSTAT, EXT, Issue #38. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-102,CW-105,CW-109; **결정/승인 게이트:** G4·창작 기능 축소 시 사용자 승인.
 - **구현·검토 범위:** VISUAL01_A_DESIGN A6을 재검토한다. 실제 TD/Blender 출력으로 대체되는 장면/결과 선택/캡처/프리뷰·랜덤 시작 등의 기존 기능이 사라지는지 식별하고, 영상 통로 검증 후 단계별 제거 또는 명시적 임시 유지로 결정한다.
@@ -996,6 +1081,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-200 — 통합 명령 계약과 타입 보호
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-200 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-200) · 관련 자료: HANDOFF, UCR, OPEN, Archive 25, Command research. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-003,CW-004; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** model/types, validate, commands, history, session의 프로젝트 v3 데이터 경계·리비전·원자적 transaction·AI scope·읽기/쓰기 key를 실제 예시로 감사한다. UI·CLI·외부 변경 경로를 같은 정책으로 매핑한다.
 - **완료 수용 조건:** invalid edges/type/delay, stale read/write, delete-incidence, multi input, payload limits가 조용히 통과하지 않는다. 실행 불가 미디어 구조도 보존하고 왜 실행 못하는지 알려 준다.
@@ -1003,6 +1090,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-201 — GUI·CLI·AI 변경 의미 동등성 확장
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-201 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-201) · 관련 자료: HANDOFF, UCR, OPEN, Archive 08, Issue #33 · 관련 DL: DL-008, DL-025. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-200; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** loop-d equivalence.test.ts의 12개 명령을 실제 UI 행동과 단지 문서 저장소 호출 간 차이로 분류한다. cw.ts check/plan/apply, 외부 파라미터/분기/Undo까지 공통 실행 결과·오류 코드·한계 비교를 확대한다.
@@ -1012,6 +1101,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-202 — 데이터 형식·v2→v3 호환성
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-202 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-202) · 관련 자료: HANDOFF, UCR, OPEN, DEC, REQQUEUE. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-200; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** 외부 링크가 composition의 TD→mapping→Blender 노드로 이주하는 변환을 재검사한다. 순서·ID 충돌·누락 데이터·동일 링크 중복·schemaVersion 변화를 검사하고 레거시 fixture를 보전한다.
 - **완료 수용 조건:** 모든 지원 이전 파일을 원본 불변으로 열며 저장→다시 열기의 의미가 변하지 않는다. 알 수 없는 상태는 오류와 복구 선택지 제시.
@@ -1019,6 +1110,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-203 — 안전한 작업 복구의 범위 확장
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-203 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-203) · 관련 자료: HANDOFF, UCR, OPEN, Archive 10, Command research. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-202; **결정/승인 게이트:** 영속 포맷 변경은 별도 사용자 확인.
 - **구현·검토 범위:** recovery.ts의 단일 프로젝트 자동저장·버전 32개·Undo 기록 미포함을 확인하고, 작품/라이브러리/버전/외부 의존성과 사용자 기대를 분리하여 내구성 계약과 충돌 정책을 정한다.
@@ -1028,6 +1121,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-204 — 라이브러리 자산 저장 기반
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-204 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-204) · 관련 자료: HANDOFF, UCR, OPEN, Archive 08, Archive 09. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-203; **결정/승인 게이트:** G3·새 영속 포맷 승인 필요.
 - **구현·검토 범위:** 현재 localStorage MAX_ITEMS 200과 2MB 프로젝트 한도, thumbnail base64, 외부 조각을 측정한 후 원자적 DB+파일 blob 스토어·검증된 쓰기/복구·검색·이주 전략을 소규모 실험한다. 영구 무제한을 주장하지 않는다.
 - **완료 수용 조건:** 대량 캡처에서 저장 실패/손상/부분 쓰기·복구가 안전하고 실제 저장·검색 성능과 임시 limit 완화 근거가 존재한다.
@@ -1035,6 +1130,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-205 — 라이브러리 파일 import/export와 전송
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-205 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-205) · 관련 자료: HANDOFF, UCR, OPEN, Archive 08, REQ · 관련 DL: DL-061. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-204; **결정/승인 게이트:** 외부 설치·재배포는 사용자 승인.
 - **구현·검토 범위:** 기존 import/export + 훼손 경고에서 외부 파일, media asset ref, binding 누락, 버전 충돌을 포함하는 패키징 경로를 설계한다. 절대 경로·숨김 파일·스크립트 권한의 유출을 거부한다.
@@ -1044,6 +1141,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-206 — 외부 ACK·Undo와 작품 트랜잭션 일관성
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-206 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-206) · 관련 자료: HANDOFF, UCR, OPEN, EXT, DEC. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-200,CW-103,CW-104; **결정/승인 게이트:** G4·원본 외부 파일 변경 승인 별도.
 - **구현·검토 범위:** DocumentStore Undo, ExternalHistory, external-edits의 적용됨/거절/알 수 없음, expect precondition, 시간순 재실행을 비교한다. TD/Blender 물리 부작용은 순수 그래프 Undo와 다르므로 분산 경계 및 보상 전략을 정의한다.
 - **완료 수용 조건:** 외부 명령이 실패하면 내부 history가 성공으로 이동하지 않고, 연결 끊김 중 복구·이미 수정된 상태의 충돌이 명시된다.
@@ -1051,6 +1150,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-207 — 외부 코드와 파일 접근 신뢰 경계
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-207 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-207) · 관련 자료: HANDOFF, UCR, OPEN, Archive 11, Issue #2. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-200,CW-206; **결정/승인 게이트:** 새 프로세스 권한·코드 실행은 사용자 승인.
 - **구현·검토 범위:** Electron sandbox, preload IPC allowlist, TD safe AST, Blender driver/외부 URL, localhost 포트, 플러그인 파일, 무해한 코드 이식과 악성 페이로드 거부를 모델링한다. 새 임의 코드 실행을 현재 권한으로 열지 않는다.
@@ -1060,6 +1161,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-208 — 실행 지원 여부의 정확한 표시
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-208 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-208) · 관련 자료: HANDOFF, UCR, OPEN, Archive 11, Archive 23. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-200,CW-201; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** plan.ts executor, control-graph 지원 부분, model/execution Mock checker, audio/visual/relay 연결 범위와 GUI 안내를 하나로 정리한다. 동일 노드라도 소리만 실제/그림은 Mock일 수 있음을 유지한다.
 - **완료 수용 조건:** 각 노드·출력·매체 연결이 wired/fixed/mocked/unsupported/reconstructed/unknown으로 의미상 정확히 표시되며 사용자는 제한을 확인할 수 있다.
@@ -1067,6 +1170,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-209 — 기본 품질·안전 회귀 세트 강화
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-209 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-209) · 관련 자료: HANDOFF, UCR, OPEN, Archive 11, Issue #2. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-202,CW-207,CW-208; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** 랜덤/과도 graph, feedback, NaN/Inf, 파일 오류, 대량 포트, 빈 프로젝트, Unicode, 키보드 초점, Undo 중 외부 응답 늦음 등을 smoke에서 재현한다. 테스트 우회/skip 금지와 CHECK-ONCE 규칙을 유지한다.
@@ -1082,6 +1187,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-300 — UCR typed 작품/상태/effect 계약 보완
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-300 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-300) · 관련 자료: UCR, Archive 15, P3, Archive 13, Archive 14. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-200,CW-208; **결정/승인 게이트:** G1·데이터 의미/저장 형식 영향은 승인.
 - **구현·검토 범위:** Composition/Node/PortDomain의 장기 의미, 내부 state slot, pure/nonpure effect, 모듈 업데이트 시간, 실행 불가 구조 보존, 원본·revision·Lineage를 정한다. 기존 v3를 함부로 폐기하지 말고 migration안을 비교한다.
 - **완료 수용 조건:** 새 코드 노드/시뮬레이션/센서 입력을 같은 작품에 저장할 수 있고 상태 의존성과 외부 부작용을 검증 가능하게 표현한다.
@@ -1089,6 +1196,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-301 — 편집 그래프→실행 계획 수직 일치
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-301 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-301) · 관련 자료: UCR, Archive 15, P3, Archive 14. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-300; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** plan(project)의 정적 executor 보도 기능을 확장해 매체별 실행기, cross-rate connection, feedback/delay, resource ownership, outputs를 컴파일 대상에 실제 연결한다. 0-delay cycle은 몰래 64회 펼치지 않는다.
@@ -1098,6 +1207,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-302 — 분야별 실행기의 공통 계약
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-302 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-302) · 관련 자료: UCR, Archive 15, P3, Archive 14, Archive 21 · 관련 DL: DL-064, DL-065. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-301; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** Audio RT, GPU/Video/3D, Event/Control, Sensor/External의 init/update/read/write/dispose·time unit·state effect·resource cost·error recovery 계약을 최소 수직 기능에 맞춰 정의한다.
 - **완료 수용 조건:** 실제 수행 영역별 특수성을 유지하면서 동일 Composition에서 스케줄되고 임시 Mock fallback은 결과에 명시된다.
@@ -1105,6 +1216,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-303 — 실제 제어 실행기와 데이터 원천
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-303 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-303) · 관련 자료: UCR, Archive 15, P3, Archive 16, Archive 17. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-302; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** seeded wind, mapper, delay, control sum을 고정 ID가 아닌 실제 그래프의 source→port→edge로 평가한다. 원래 seed의 소리/시각이 분기되어도 계산이 일치해야 한다. 센서가 없으면 기록된 샘플을 시간/지터와 함께 활용한다.
@@ -1114,6 +1227,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-304 — FM 이후 확장 가능한 실제 오디오 그래프
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-304 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-304) · 관련 자료: UCR, Archive 15, P3, Archive 14, Archive 21. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-302,CW-303; **결정/승인 게이트:** G3·임의 코드 RT 실행은 엄격한 격리 후.
 - **구현·검토 범위:** 현재 FM oscillator/voice mixer/soft limiter에서 오디오 입출력, 다수 source, sample-accurate control, metering, offline render와 안전한 오류 경계를 가진 DSP 실행 계획으로 작은 확장을 한다. 프로 오디오 엔진 완성을 과장하지 않는다.
 - **완료 수용 조건:** 새 DSP 코드 노드가 실제 PCM을 바꾸고 Graph 결과에 연결되지 않으면 소리가 없으며 NaN/클립/CPU 과부하가 격리된다.
@@ -1121,6 +1236,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-305 — 실제 GPU 입자/비주얼 첫 조각
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-305 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-305) · 관련 자료: UCR, Archive 15, P3, Archive 14, Archive 21. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-302,CW-303; **결정/승인 게이트:** G3·새 엔진 기술 선택 검토.
 - **구현·검토 범위:** result-stage의 deriveMock 고정 시각에서 벗어나 그래프를 따른 실제 GPU 또는 검증 가능한 영상 시뮬레이션 노드와 출력계를 만든다. 기존 TD/Blender 영상은 독립 전문 실행 경로로 유지한다.
@@ -1130,6 +1247,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-306 — 하나의 바람→입자→FM 실제 상호작용
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-306 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-306) · 관련 자료: UCR, Archive 15, P3, Archive 23, DM3 · 관련 DL: DL-002. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-303,CW-304,CW-305; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** 기록된 바람 변화로 입자 상호작용을 구동하고, 입자 상태가 FM modulation index나 사용자 정의 DSP 관계를 다시 바꾸는 실제 순환 작품을 만든다. 매체간 단위/레이트 및 Delay를 작품 안에 표시한다.
 - **완료 수용 조건:** 단일 작품에서 노드 값을 바꾸면 픽셀과 PCM에 실제로 인과 변화가 생기며, 각각 원본 JSON에서 재현 가능한 실행 경로가 남는다.
@@ -1137,6 +1256,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-307 — 타입·단위·레이트 변환/명시적 피드백
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-307 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-307) · 관련 자료: UCR, Archive 15, P3, Archive 16, Archive 17 · 관련 DL: DL-002, DL-066, DL-067. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-306; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** control/audio/image/event 포트 경계를 기술하고 Hz·dB·거리·색·벡터 등의 물리 단위와 샘플/프레임/틱 사이 변환, 보간, aliasing, Delay 상태를 표현한다. 자동 변환이 거짓 의미를 만들면 거부하고 직접 선택할 수 있게 한다.
@@ -1146,6 +1267,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-308 — 구조 수정→실제 출력 일치 회귀
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-308 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-308) · 관련 자료: UCR, Archive 15, P3, Archive 25. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-306,CW-307; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** 추가·복제·삭제·연결 교체·Parameter 변경·Undo/Redo·AI propose 같은 단일 명령으로 실제 audio/visual output이 일치하게 한다. Mock 단계 정직성 표시도 갱신한다.
 - **완료 수용 조건:** 화면의 인과 선과 실제 엔진의 의존 그래프가 동일; 노드를 꺼 보면 해당 기여만 사라지고 다른 원본 상태는 보존된다.
@@ -1153,6 +1276,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-309 — RT·GPU 실행 자원 수명 안전
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-309 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-309) · 관련 자료: UCR, Archive 15, P3, Archive 18, Archive 21 · 관련 DL: DL-071. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-302,CW-308; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** 그래프 재구축 중 오디오 callback 차단, GPU buffer 누수, 렌더 구독 중복, 비동기 폐기 상태, 실패한 shader/computation 격리를 검사한다. 실패 시 원본과 마지막 정상 실행 계획을 보존한다.
@@ -1168,6 +1293,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-400 — 공통 시간·타임스탬프 계약
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-400 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-400) · 관련 자료: Archive 18, P4, DEC, Archive 19, Archive 20 · 관련 DL: DL-069. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-307; **결정/승인 게이트:** G3 실측 전 임계 수치 임시.
 - **구현·검토 범위:** audio samples, render frames, event/control ticks, 외부 TD/Blender 시각, cue/beats, recording clocks 사이 timestamp domain과 monotonic order를 명시한다. wall-clock과 engine time을 혼동하지 않는다.
 - **완료 수용 조건:** 동일 이벤트가 영역별 정확한 표시 시점과 변환된 timestamp를 가지며 오디오/영상/센서 버퍼 지연과 누락을 표현한다.
@@ -1175,6 +1302,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-401 — Fast Path 사용자 조작 및 RT 안전
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-401 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-401) · 관련 자료: Archive 18, P4, DEC, Archive 17, Archive 19 · 관련 DL: DL-067, DL-068. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-400; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** 노브·센서·MIDI 이벤트는 AI 호출 없이 bounded update 경로로 전송한다. smoothing·atomic parameter snapshot·error clamp를 분리하고 높은 입력 빈도에서 렌더와 소리의 지터를 관찰한다.
@@ -1184,6 +1313,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-402 — Shadow Runtime 준비·arm·commit
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-402 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-402) · 관련 자료: Archive 18, P4, DEC, Archive 19, OPEN · 관련 DL: DL-068, DL-069. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-301,CW-401; **결정/승인 게이트:** G3·실제 장치 측정.
 - **구현·검토 범위:** 새 그래프/코드 변경은 작업 쓰레드에서 검증/컴파일/리소스 사전 준비→선택한 적용 시점 arm→실시간 영역 안전 교체 commit을 구현한다. 실패/취소/이전 실행 계획 복원을 제공한다.
 - **완료 수용 조건:** 다음 비트/마디/cue/즉시 등의 사용자 지정된 적용 시점에서 안전 전환되고 실패는 원본 계획으로 되돌아간다.
@@ -1191,6 +1322,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-403 — 외부 영상·오디오 레이턴시 계측
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-403 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-403) · 관련 자료: Archive 18, P4, DEC, Archive 19, Archive 20 · 관련 DL: DL-070. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-400,CW-401,CW-105; **결정/승인 게이트:** G3/G4 실측 필요.
 - **구현·검토 범위:** TD→Blender 현재 loopback p50/p95와 실제 Blender CPU·출력 경로를 각각 측정하고 캡처 timestamp, frame number, overflow, stale input을 기록한다. 포토다이오드/loopback 장치를 쓰는 경우 기준을 별도 표기한다.
@@ -1200,6 +1333,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-404 — 오디오 전문성의 검증 경계
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-404 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-404) · 관련 자료: Archive 18, P4, DEC, Archive 14, Archive 20 · 관련 DL: DL-070. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-304,CW-402; **결정/승인 게이트:** G3·플랫폼별 드라이버 별도.
 - **구현·검토 범위:** 실제 오디오 장치의 sample-rate switching, ASIO/WASAPI 후보, multichannel, jitter, limiter, metering, 장치 연결 해제·재연결, 안전한 지연 보상을 시험한다. 외부 DAW와 동급이라고 선언하지 않는다.
 - **완료 수용 조건:** 음향 엔진이 부하/장치 변화에서 정직한 상태를 나타내고 비교 오디오의 수학적 지표와 청감 검증이 따로 존재한다.
@@ -1207,6 +1342,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-405 — 실제 시각 실행 자원/퍼포먼스 모델
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-405 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-405) · 관련 자료: Archive 18, P4, DEC, Archive 21, Archive 14 · 관련 DL: DL-071. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-305,CW-403; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** GPU 작업·렌더/후처리·영상 인코드·메모리 복사·외부 프레임 큐 비용을 실측하여 graph/perf inspector에 필요한 최소 정보만 기록한다. 항상 표시할 UI는 만들지 않는다.
@@ -1216,6 +1353,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-406 — 센서·MIDI·외부 IO 첫 실제 입력
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-406 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-406) · 관련 자료: Archive 18, P4, DEC, Archive 16, Archive 19. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-401,CW-403; **결정/승인 게이트:** G4·장치/권한은 사용자 승인.
 - **구현·검토 범위:** 기록 파일로 시작한 wind 입력을 실제 장치 값과 바꿀 수 있도록 typed event/control I/O 계약을 개발한다. 장치 없는 컴퓨터에선 deterministic playback으로 진행하고 live camera/Arduino/MIDI 확장은 검증 뒤 한다.
 - **완료 수용 조건:** 센서 unplug/replug/rate change로 같은 작품 정의가 깨지지 않고 입력 원본 타임스탬프는 보존된다.
@@ -1224,6 +1363,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-407 — 샘플·프레임·이벤트 기록 계약(TRAJ)
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-407 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-407) · 관련 자료: Archive 18, P4, DEC, Archive 24, Archive 25. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-400,CW-406; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** TRAJ-01/02를 실제 입력과 상태 이벤트에 연결해 원본 샘플 시간·Command/effect log·checkpoint·gap·replay grade를 저장한다. 원본 sensor raw와 편집용 interpolation을 분리한다.
 - **완료 수용 조건:** 과거 현상 재실행이 정확히 같은 것/근사인 것/미복원인 것이 자동 명시되며 소급 포착이 장치 메모리 한계를 숨기지 않는다.
@@ -1231,6 +1372,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-408 — 실행 계획 성능 최적화의 선택적 적용
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-408 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-408) · 관련 자료: Archive 18, P4, DEC, Archive 21, DOMAUD · 관련 DL: DL-071. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-405,CW-407; **결정/승인 게이트:** G3·벤치 수치 실측 후 선택.
 - **구현·검토 범위:** typed graph에서 변경된 부분만 재계산, resource reuse, DAG batching, bounded snapshot 등 병목이 실측된 곳만 전문 기술을 연구·채택한다. 최적화 때문에 feedback·정밀도·모듈 자유를 몰래 축소하지 않는다.
@@ -1246,6 +1389,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-500 — 결과 화면의 실제 대상 선택/참조
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-500 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-500) · 관련 자료: Archive 25, P5, Archive 23, Archive 24, Archive 26 · 관련 DL: DL-017, DL-034. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-305,CW-308; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** 현재 Mock 입자 좌표/외부 TD TOP 필름 스트립 선택을 조사하고 실제 GPU 결과 요소/외부 단계/소리 구간을 안전한 stable ID·timestamp·revision에 연결한다. 불가능한 픽셀→OP 매핑은 추정 표시한다.
 - **완료 수용 조건:** Result 선택→실제 Structure의 정확한 producer가 강조되며 하나의 클릭이 잘못된 그래프 수정으로 이어지지 않는다.
@@ -1253,6 +1398,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-501 — 다중 입구와 Selection Expression
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-501 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-501) · 관련 자료: Archive 25, P5, Archive 26, Issue #7 댓글 6565352059 · 관련 DL: DL-013, DL-014, DL-019, DL-033, DL-035, DL-039. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-500; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** CAP-01 최신 사용자 정정대로 물체/움직임/생성 규칙 함께 선택, 시간은 보조로 한다. 드래그·제스처·음성 아닌 텍스트·AI 지시·구간 선택을 동일한 선택 대상으로 연결하되 처음부터 다단계 wizard를 강요하지 않는다.
@@ -1262,6 +1409,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-502 — Capture와 실시간 타임 윈도우 연결
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-502 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-502) · 관련 자료: Archive 25, P5, Archive 24, Archive 26, Issue #40 댓글 6600051884. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-407,CW-501; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** capture.ts와 trace.ts의 5/10/30/60초·30Hz 고정 예제를 실제 timestamped window로 연결한다. 이벤트·음향·영상·물체 상태·변경된 revision의 보존 범위/프레임 손실을 구분한다.
 - **완료 수용 조건:** 잡은 순간이 원래 작품을 변경하지 않고 저장·검색되며 data gap, missing history, truncation 경고와 다음 재생 가능성 등급을 정확히 알려 준다.
@@ -1269,6 +1418,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-503 — 원인 Trace: 실제 구조와 AI 추정 분리
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-503 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-503) · 관련 자료: Archive 25, P5, Archive 24, DM4 · 관련 DL: DL-034, DL-035, DL-036, DL-072. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-301,CW-500,CW-502; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** plan influence/CAUSE-PROBE-01 knock-out을 실제 GPU, audio, external OP까지 확대한다. 구조 실행 경로·관찰된 신호 기여·상관관계·AI 가설의 증거 등급을 별도로 기록한다.
@@ -1278,6 +1429,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-504 — Fragment의 열린 편집 단위
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-504 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-504) · 관련 자료: Archive 25, P5, Archive 26, DM3. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-501,CW-503; **결정/승인 게이트:** 새 작품 데이터 의미 변화는 승인.
 - **구현·검토 범위:** 고른 물체뿐 아니라 비연속 signal segment, 상호작용 관계, 수식, state, feedback, visual chain, 오디오 조각 등을 편집 가능한 graph substructure 형태로 추출하는 공통 표현을 정한다. 고정 카탈로그는 최소화한다.
 - **완료 수용 조건:** 조각이 재생 가능한 실제 source를 포함하거나 부족한 의존성 목록이 있고, 어떤 새 종류의 생성 규칙도 사전에 닫힌 메뉴 때문에 잘리지 않는다.
@@ -1285,6 +1438,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-505 — Closure: Interface/Bindings/Lineage/state/effect
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-505 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-505) · 관련 자료: Archive 25, P5, HANDOFF, Archive 26 · 관련 DL: DL-072. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-300,CW-504; **결정/승인 게이트:** G3/G4 외부 상태 실제 API 검증.
 - **구현·검토 범위:** external-fragment의 input/ref/socket·guessed state/effect, BIND-EDIT-01을 실제 resource/state/event 선언으로 확장한다. 원본 fingerprint·버전·바깥 입력·권한·재생 의존성을 명시한다.
@@ -1294,6 +1449,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-506 — Extraction Cut Inspector의 최소 상호작용
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-506 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-506) · 관련 자료: Archive 25, P5, Archive 26, Visual Master · 관련 DL: DL-008. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-504,CW-505; **결정/승인 게이트:** G2 실제 사용자 조작 후 기본 UI 확정.
 - **구현·검토 범위:** 이미 결정된 관찰 경계와 실행 의존성 컷을 분리해 사용자에게 기본 결과 선택 후 꼭 필요한 외부 입력 소켓만 보여준다. 원할 때 실제 code/graph/state/effects까지 펼치고 임시 수정 결과를 미리 본다.
 - **완료 수용 조건:** 기본 조작 단계를 늘리지 않으며 사용자가 어떤 외부 값을 유지/제거/새로 대체할지 이해하고 되돌릴 수 있다.
@@ -1302,6 +1459,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-507 — 실제 원리 추출의 충실도 검증
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-507 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-507) · 관련 자료: Archive 25, P5, HANDOFF, OPEN · 관련 DL: DL-036. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-502,CW-505; **결정/승인 게이트:** G3/G4 실측.
 - **구현·검토 범위:** 현재 deterministic-mock/approximate 표시를 실제 audio/GPU/TD/Blender 상태의 replay contract와 결합하고, 원본과 일치하는 범위, 상태 미복원, 외부 파일 접근 불가 등을 구체적으로 보여 준다.
 - **완료 수용 조건:** 소리만 같고 상태가 다른 결과를 정확 재현으로 표시하지 않으며 측정 가능한 오류와 확인 불가능한 항목이 함께 제시된다.
@@ -1309,6 +1468,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-508 — 재구성·역발명 후보의 정직한 출발점
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-508 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-508) · 관련 자료: Archive 25, P5, DM5, SIX, Archive 24. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-503,CW-507; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** 알고리즘 소스가 없는 관찰 결과에는 여러 가능한 생성 모델을 제시하고 원본 원인 복원이라고 속이지 않는다. 실제 원본 구조가 있는 경우에는 cause probe를 우선한다.
@@ -1324,6 +1485,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-600 — 분기 스냅샷과 버전 트리
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-600 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-600) · 관련 자료: Archive 10, P6, DM9, REQ · 관련 DL: DL-022, DL-056. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-203,CW-502; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** branch.ts/recovery.ts의 base/current snapshots, parent IDs, capture timestamp, branch history와 external revision을 연결한다. 옛 저장본·삭제된 부모·원본 변경/새 분기의 의미를 정리한다.
 - **완료 수용 조건:** 원본을 수정하지 않는 실험 분기, 트리 재구성, 저장/불러오기/복구에서 branch ID와 lineage 보존.
@@ -1331,6 +1494,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-601 — 3-way 병합의 의존성·효과 경계
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-601 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-601) · 관련 자료: Archive 10, P6, Archive 08, Archive 25 · 관련 DL: DL-056, DL-063. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-600,CW-505,CW-206; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** mergePlan/mergeOps의 param/node/edge/route/pictures를 외부 resources, dynamic state, effect dependencies로 넓히고 충돌을 선택적으로 해결한다.
@@ -1340,6 +1505,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-602 — 원본과 실험의 A/B 결과 동기 비교
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-602 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-602) · 관련 자료: Archive 10, P6, DM4, DM8 · 관련 DL: DL-019, DL-062. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-600,CW-400; **결정/승인 게이트:** G2/G3.
 - **구현·검토 범위:** 버전별 소리/영상/3D/그래프를 같은 시간 기준에서 비교하고 같은 장면의 재생 정확도 등급을 붙인다. 실제 두 실행기가 동시에 불가능하면 그 제한을 보여준다.
 - **완료 수용 조건:** 변화가 소리에서만/시각에서만/둘 다에 영향을 주는지 확인 가능하며 audio crossfade만으로 graph morph라고 주장하지 않는다.
@@ -1347,6 +1514,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-603 — 결과 일부 선택→구조까지 가져오기
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-603 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-603) · 관련 자료: Archive 10, P6, DM9, Archive 25 · 관련 DL: DL-056, DL-062, DL-063. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-601,CW-602,CW-507; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** 현재 objectDiff, picked node/edge/param/route merge 기능을 실제 Fragment Closure로 확장해 선택한 특성에 필요한 node/state/binding만 합친다.
@@ -1356,6 +1525,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-604 — 조각 재사용의 외부 독립성
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-604 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-604) · 관련 자료: Archive 10, P6, Archive 25, DM3, Archive 16 · 관련 DL: DL-072. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-603,CW-505; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** 한 작품에서 추출한 Fragment를 다른 작품·매체·장치에 적용할 때 binding wizard 아닌 필요한 최소 연결 탐색을 제공한다. 특정 TD/Blender 경로가 없으면 대체 입력 소켓으로 제시한다.
 - **완료 수용 조건:** 도구가 원래 전용 프로젝트 경로에 하드코딩되지 않으며 원본이 없어진 경우도 고장 이유·수정 경로를 안다.
@@ -1363,6 +1534,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-605 — 시연 행동의 Skill 후보 도출
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-605 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-605) · 관련 자료: Archive 10, P6, Archive 08, DM2 · 관련 DL: DL-043, DL-044, DL-057, DL-058, DL-059. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-600,CW-604; **결정/승인 게이트:** G5 어떤 행동을 도구화할지는 실제 작업.
 - **구현·검토 범위:** 사용자의 반복 gestures/commands를 기록해 단순 매크로 재생과 조건화된 재사용 도구를 구별한다. AI가 일반화한 가설은 별도 branch와 실험 증거를 가지며 사용자 의도 대신 자동 채택하지 않는다.
@@ -1372,6 +1545,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-606 — Skill Studio 버전/테스트/권한
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-606 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-606) · 관련 자료: Archive 10, P6, Archive 09, Archive 08, Visual Master · 관련 DL: DL-045, DL-046, DL-057, DL-058, DL-059, DL-060, DL-061. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-605,CW-207; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** 기존 DL-058~061에 맞게 기본/시연/AI 추출 스킬의 내용, 테스트, 실패시 차단, 버전 pin, 삭제/복원/마이그레이션을 설계·시범 구현한다. 별도 거대 스킬 시스템을 재발명하지 않는다.
 - **완료 수용 조건:** 실행 가능한 검증된 스킬과 제안·미검증 스킬을 분리하며 사용자의 작품이 선택한 revision을 고정한다.
@@ -1379,6 +1554,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-607 — 시험 B 전체 포착→이식→도구화 검증
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-607 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-607) · 관련 자료: Archive 10, P6, Archive 23, Archive 25, DM2. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-508,CW-604,CW-606; **결정/승인 게이트:** G3/G5.
 - **구현·검토 범위:** 흥미로운 실제 입자/오디오 현상 포착, 인과 조사·추출, 다른 매체·다른 작품 적용, 수정 가능한 개인 Skill 저장 및 재사용을 하나의 프로젝트 세트로 수행한다.
@@ -1394,6 +1571,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-700 — 전문 창작 도구 capability discovery
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-700 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-700) · 관련 자료: AIHIST, P7, Issue #46, Archive 08, Archive 27 · 관련 DL: DL-015. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-201,CW-206; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** 기존 OP_HELP/cw capabilities/TD·Blender snapshot/Max 연동을 AI가 실제 지원하는 읽기/쓰기/관찰/Undo/권한 목록으로 일관되게 발견하도록 한다. 설치 안 된 전문 프로그램은 자동 있다고 가정하지 않는다.
 - **완료 수용 조건:** AI에게 지원하지 않는 기능을 자신 있게 제안하지 않고 정확한 범위와 오류 코드를 반환한다.
@@ -1401,6 +1580,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-701 — 단일 AI 작업 계약과 안전한 계획 제안
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-701 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-701) · 관련 자료: AIHIST, P7, Issue #46, Archive 08, AIPLAN · 관련 DL: DL-006, DL-009, DL-010, DL-013, DL-014, DL-015, DL-025, DL-047, DL-048, DL-049, DL-051. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-700,CW-207; **결정/승인 게이트:** 새 비용/모델 설치는 승인.
 - **구현·검토 범위:** Issue #46/PR #48을 연구 근거로 사용자 입력을 inspect→plan→dry-run→apply→observe→repair로 변환한다. 단일 모델·bounded tool calls를 baseline으로 하고 모델 수/미학 점수로 의도를 판단하지 않는다.
@@ -1410,6 +1591,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-702 — AI가 실제 구조를 만들 수 있는 명령 확장
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-702 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-702) · 관련 자료: AIHIST, P7, Issue #46, HANDOFF, AIPLAN · 관련 DL: DL-048, DL-049, DL-051, DL-053. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-701,CW-300; **결정/승인 게이트:** 새 code 실행 범위는 별도 승인.
 - **구현·검토 범위:** 기존 parameter suggestion/route suggestion을 넘어 typed node/edge/ports/state/code/asset/branch generation으로 확장하되 모든 변경은 동일 transaction·undo·lineage로 제출한다.
 - **완료 수용 조건:** 한 문장으로 새 node topology를 구성할 수 있고 제약 위반/지원 불가를 거짓 성공으로 반환하지 않는다.
@@ -1417,6 +1600,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-703 — 안전한 사용자 정의 코드 노드 첫 수직 슬라이스
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-703 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-703) · 관련 자료: AIHIST, P7, Issue #46, Archive 08, Archive 13 · 관련 DL: DL-008, DL-009, DL-018, DL-065. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-702,CW-309; **결정/승인 게이트:** 코드 실행 권한·보안 경계 사용자 승인.
 - **구현·검토 범위:** 매체별 작은 코드 계약과 입력/출력/상태/effect 선언을 사용하고 구조화된 source editing, 제한된 API, compile-time schema, resource budget, 명시적인 실패 rollback을 구현한다. RT callback에서 무제한 AI 코드를 eval하지 않는다.
@@ -1426,6 +1611,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-704 — 새 알고리즘 제안→검증→수정 반복
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-704 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-704) · 관련 자료: AIHIST, P7, Issue #46, AIPLAN, AIEVAL · 관련 DL: DL-010. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-703,CW-701; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** AI가 결과/오류/예상 신호/실제 signal/구조를 읽고 기술적으로 수정하는 제한된 재시도 루프를 설계한다. 사용자 미학과 감정을 AI 자체 점수로 대체하지 않는다.
 - **완료 수용 조건:** 실패한 shader/DSP는 마지막 정상 작품을 보존하고 모델의 자기평가가 아닌 객관 신호·구조·성능 기준으로 기술 오류를 수정한다.
@@ -1433,6 +1620,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-705 — 기술 선례 조사·차용·변형 체계
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-705 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-705) · 관련 자료: AIHIST, P7, Issue #46, TECH, Archive 05 · 관련 DL: DL-037, DL-050, DL-052. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-703; **결정/승인 게이트:** 새 라이브러리/설치/상업적 배포 승인.
 - **구현·검토 범위:** 학술·전문 원자료를 실제 문제와 관련 있을 때 조사하고 외부 연결·허용 라이브러리·독립 구현·신규 변형·보류를 비교한다. GPL/특허/재배포와 기능 개방성까지 기록한다.
@@ -1442,6 +1631,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-706 — AI 전문 과제 A/B/C 정당 비교
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-706 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-706) · 관련 자료: AIHIST, P7, Issue #46, AIEVAL, AIGAP · 관련 DL: DL-073. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-701,CW-705; **결정/승인 게이트:** G3/G4·유료 호출은 별도 승인.
 - **구현·검토 범위:** PR #48 TEST 01 TD, TEST 02 Max DSP, TEST 03 Blender 절차 3D, TEST 04 Max↔TD 합작을 A 기본 모델+tools, B A+docs/skills, C B+관찰/기술 수정으로 비교한다. 동일 예산·과제·제약을 유지한다.
 - **완료 수용 조건:** 단일/복수 모델의 실제 이득과 기술 자율성 한계를 측정하고 unsupported tools/비밀/비용을 숨기지 않는다.
@@ -1449,6 +1640,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-707 — 필요할 때만 전문 모델 협업
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-707 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-707) · 관련 자료: AIHIST, P7, Issue #46, Archive 27, Archive 28 · 관련 DL: DL-073. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-706; **결정/승인 게이트:** 모델 설치·추가 과금/권한 명시 승인.
 - **구현·검토 범위:** Laya/LLM/오디오·3D 모델 등 후보를 반드시 단일 baseline 대비 성능·지연·비용이 나아질 때만 제안한다. 특정 후보를 설치·통합한 것처럼 표시하지 않는다.
@@ -1464,6 +1657,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-800 — 미지원 생성 법칙 요구를 실제 코드로
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-800 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-800) · 관련 자료: DOMCORE, SIX, P8, Archive 23, AIPLAN · 관련 DL: DL-004, DL-005, DL-006, DL-018. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-703,CW-704; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** 예측 오류에 따라 발진기 변조량이 바뀌는 신호 생성 또는 동등한 사용자 정의 실험을 코드·graph/state로 표현하고, 기존 FM preset의 이름만 바꾼 것이 아닌 실제 계산 차이를 보여준다.
 - **완료 수용 조건:** 프로그램 개발자의 기존 NodeKind에 없는 알고리즘이 실행·미리보기·수식 수정·저장·Undo되고 물리/수학적 안정성 제한을 설명한다.
@@ -1471,6 +1666,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-801 — 개체 간 생성 관계 직접 수정
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-801 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-801) · 관련 자료: DOMCORE, SIX, P8, DM3, DOMARCH · 관련 DL: DL-004, DL-005. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-500,CW-800; **결정/승인 게이트:** G2 실사용 검토.
 - **구현·검토 범위:** 두 입자 또는 발진기 사이 결합 규칙을 Result에서 선택해 Structure의 코드/상태/피드백에 연결한다. 관계를 기본 최상위 객체로 강제하지 않고 존재하는 graph 계산을 편집하는 문맥 도구로 구현한다.
@@ -1480,6 +1677,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-802 — 원리 수준의 자유 실험
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-802 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-802) · 관련 자료: DOMCORE, SIX, P8, DM6, Archive 23 · 관련 DL: DL-019, DL-022. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-800,CW-600; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** 기존 start.ts의 5 fixed topologies 이상으로 계산 규칙 자체가 달라지는 최소 3가지 독립 알고리즘 후보를 실행하여 원본과 branch 비교한다. 취향·장르·미학 점수로 잘라내지 않고 실패한 구조도 보존한다.
 - **완료 수용 조건:** 값만 무작위화한 후보와 법칙 자체가 달라진 후보를 구조 diff로 판별할 수 있고 모든 후보를 보존/선택적 채택 가능하다.
@@ -1487,6 +1686,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-803 — 결과에서 원리 재발명
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-803 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-803) · 관련 자료: DOMCORE, SIX, P8, DM5, Archive 24. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-508,CW-802; **결정/승인 게이트:** G5 작품 의도는 사용자가 정함.
 - **구현·검토 범위:** 정렬·붕괴 등 관찰된 현상에서 실제 cause report와 별도로 대안 생성 모델을 여러 개 설계하고 원본과 충실도 비교한다. 실제 원본 미접근이라면 추정이라고 명시한다.
@@ -1496,6 +1697,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-804 — 매체 사이 값 복사 아닌 관계 이전
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-804 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-804) · 관련 자료: DOMCORE, SIX, P8, DM3, Archive 16 · 관련 DL: DL-002, DL-066. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-307,CW-504,CW-801; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** 입자 사이의 coupling/feedback/delay law를 발진기 사이의 변조 관계 또는 그 역으로 재해석하고 값 매핑과 법칙 이식을 분리한다. 타입·단위·업데이트 속도·상태 reset/hold를 명시한다.
 - **완료 수용 조건:** 원래 규칙의 보존된 수학적 구조와 의도적으로 달라진 부분이 비교 가능, 단순 amplitude mapping으로 통과시키지 않는다.
@@ -1504,6 +1707,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-805 — 사용자 조작 행동에서 컨트롤 생성
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-805 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-805) · 관련 자료: DOMCORE, SIX, P8, DM2, Archive 06. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-605,CW-801; **결정/승인 게이트:** G2/G5 어느 조작기를 언제 기본 노출할지는 유예.
 - **구현·검토 범위:** 입자 드래그 방향/시간/속도를 특정 관계 parameter/state에 연결하는 사용자 정의 조작기를 Skill와 Parameter 공통 명령 위에 생성한다. 기존 노브·숫자 입력 경로도 보존한다.
 - **완료 수용 조건:** 새 UI가 실제 parameterId/Command/Undo에 바인딩되고 독립 작품으로 옮겨도 binding 수정 가능하며 AI의 무단 UI 교체 없음.
@@ -1511,6 +1716,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-806 — 단일 작품에서 여섯 능력 결합 시험
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-806 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-806) · 관련 자료: DOMCORE, SIX, P8, Archive 23, Archive 25 · 관련 DL: DL-010, DL-021. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-800,CW-803,CW-804,CW-805,CW-607; **결정/승인 게이트:** G5 실제 사용자 작품으로 확인.
 - **구현·검토 범위:** 상상한 새 법칙 구현→관계 직접 변경→다른 후보 실험→매체 이식→개인용 조작기 저장→결과에서 다른 생성법 역발명하는 하나의 시나리오를 사용자가 원하는 순서로 자유롭게 교차 실행한다.
@@ -1528,6 +1735,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-900 — 사용자 원본 22장 직접 관찰과 기록 대조
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-900 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-900) · 관련 자료: Visual Master, Visual Atlas 22, Visual Brief, Issue #44, Images manifest · 관련 DL: DL-028, DL-037, DL-038, DL-054, DL-055. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-003,CW-101; **결정/승인 게이트:** G2·사용자 주요 미학 판단.
 - **구현·검토 범위:** codex/ui-detail-references-2026-11-03의 originals 22장 전부를 실제 픽셀로 열고 VISUAL_REDESIGN_MASTER_RECORD, REFERENCE_ATLAS_22, MANIFEST, CLAUDE_VISUAL_REDESIGN_BRIEF와 대조한다. 사진의 개별 표현 요소를 승인된 제품 색상으로 오인하지 않는다.
 - **완료 수용 조건:** 각 원본 SHA/특징/적용 가능 인터랙션/금지된 유사 네온 시안 문제를 근거 사진과 연결한다.
@@ -1535,6 +1744,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-901 — 결과·구조·Inspector 시각 기반 교체
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-901 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-901) · 관련 자료: Visual Master, Visual Atlas 22, Visual Brief, Issue #44, Issue #38 · 관련 DL: DL-017, DL-028, DL-031, DL-032, DL-039, DL-040. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-900; **결정/승인 게이트:** G2·사용자 조작시안 비교.
 - **구현·검토 범위:** 현재 Result↔Structure/50:50 split/작품/AI/docks/선택 연동 동작을 보존하고 시각 토큰·타이포·버튼·노브·슬라이더·선택 강조·상태를 새 시스템으로 설계한다.
@@ -1544,6 +1755,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-902 — 새 디자인의 한 화면 파일럿
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-902 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-902) · 관련 자료: Visual Master, Visual Atlas 22, Visual Brief, Issue #44, UI Research · 관련 DL: DL-026. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-901; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** RESULT 또는 Structure에서 한 화면을 실제 코드로 교체하고 idle/active/AI 제안·외부 연결·오류·긴 한글·좁은 창 상태까지 시각 검증한다.
 - **완료 수용 조건:** 정적 레퍼런스 이미지만 만드는 것이 아니라 앱 실행본과 상태 전환 UI가 개선된다. 세 개의 유사한 시안 반복 지양.
@@ -1551,6 +1764,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-903 — 전체 공통 컴포넌트 정밀화
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-903 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-903) · 관련 자료: Visual Master, Visual Atlas 22, Visual Brief, Issue #44, UI Research · 관련 DL: DL-032, DL-033, DL-040, DL-041, DL-042, DL-047. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-902; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** 확정된 visual foundation을 기반으로 dock/float, Inspector, Library, Mapping, branch tree, contextual menu, AI, waveform/meter, error badges까지 변경한다. UI 자체가 프로젝트의 editor algorithm을 바꾸지 않는다.
@@ -1560,6 +1775,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-904 — 보기별 독립 시점·확대 위치
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-904 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-904) · 관련 자료: Visual Master, Visual Atlas 22, Visual Brief, Issue #44, Issue #45 · 관련 DL: DL-031. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-901; **결정/승인 게이트:** G2 기본 UI 사용 검증.
 - **구현·검토 범위:** Issue #45의 각 Result/Structure/Split 보기별 pan/zoom 저장을 작품 데이터와 분리한다. 다른 보기에서 편집하면 같은 작품에 반영되며 기본 선택/고정/Follow는 원래 정책을 지킨다.
 - **완료 수용 조건:** 서로 다른 세 시점을 보존한 채 창 전환/재시작해도 viewport가 뒤섞이지 않고 Undo 기록이 증가하지 않는다.
@@ -1568,6 +1785,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-905 — 특수 컨트롤·모듈 관계 조작 UX 실험
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-905 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-905) · 관련 자료: Visual Master, Visual Atlas 22, Visual Brief, Issue #44, Archive 06 · 관련 DL: DL-038, DL-041, DL-042, DL-043, DL-044, DL-045, DL-046, DL-054, DL-055. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-801,CW-903; **결정/승인 게이트:** G2/G5 최종 기본 매핑 유예.
 - **구현·검토 범위:** 노브+정밀 수치 입력을 baseline으로 2D XY/범위/양극성/시간 곡선/사용자 정의 제스처 후보를 FM 변조량·입자 분포·힘 방향 등 서로 다른 실제 과제에서 비교한다.
 - **완료 수용 조건:** 예쁜 노브를 미리 파라미터별로 1:1 고정하지 않고 조작 정확성/오작동/학습 시간과 실제 음향·영상 변화를 함께 평가한다.
@@ -1575,6 +1794,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-906 — 접근성·키보드·국제화·고DPI
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-906 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-906) · 관련 자료: Visual Master, Visual Atlas 22, Visual Brief, Issue #44, REQ · 관련 DL: DL-032. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-903; **결정/승인 게이트:** G2/G4.
 - **구현·검토 범위:** T12 키보드 완전 검증, 초점 이동, screenreader 동적 값 폭주 방지, 색각/대비, 혼합 한영 길이, HDR/고DPI 및 듀얼 모니터 배치를 점검한다.
@@ -1590,6 +1811,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-1000 — 기존 도구와 같은 예술 과제 비교 프로토콜
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-1000 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-1000) · 관련 자료: VISION, OPEN, AUDIT, Archive 01, Archive 22 · 관련 DL: DL-001, DL-003, DL-011, DL-016, DL-052. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-806; **결정/승인 게이트:** G5 실제 아티스트 작업.
 - **구현·검토 범위:** 동일 brief·입력 데이터·완료 기준으로 현재 프로그램과 Max/MSP+TD+Blender+AI 작업을 비교한다. 새 알고리즘 구현·직접 수정·결과 포착·원리 이식·부분 채택과 창작 막힘을 시간/행동 수준으로 기록한다.
 - **완료 수용 조건:** 우리 프로그램이 이미 잘하는 것과 기존 도구가 더 잘하는 것을 공정하게 구분하며 '혁신'을 선언만으로 통과시키지 않는다.
@@ -1597,6 +1820,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-1001 — 세 분야 창작 수용 시나리오
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-1001 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-1001) · 관련 자료: VISION, OPEN, AUDIT, Archive 23, Archive 25. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-1000; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** 사운드 중심, 시각/3D 중심, 센서/다매체 중심 과제를 각각 구성하고 한 분야만 제품의 핵심이라고 가정하지 않는다. 자유 실험과 의도 중심 작품 발전을 각각 평가한다.
@@ -1606,6 +1831,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-1002 — 지속 실행·복구·자원 스트레스
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-1002 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-1002) · 관련 자료: VISION, OPEN, AUDIT, Archive 18, Archive 20. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-405,CW-406,CW-600; **결정/승인 게이트:** G3/G4.
 - **구현·검토 범위:** 대형 창작 프로젝트, 장시간 공연/전시 연결, 반복 AI 편집/재시작, asset library 증가, 프레임 드롭, 늦은 ACK를 실기기에서 시험한다.
 - **완료 수용 조건:** 자원 상한과 오류가 사용자 창작을 갑자기 삭제하거나 영원히 막지 않고 실제 관리·복구 수준이 정직하게 설명된다.
@@ -1613,6 +1840,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-1003 — 실제 릴리스 파일과 서드파티 고지
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-1003 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-1003) · 관련 자료: VISION, OPEN, AUDIT, Archive 11, Archive 12. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-101,CW-1002; **결정/승인 게이트:** 자동 릴리스·서명·새 설치 사용자 승인.
 - **구현·검토 범위:** Windows 포터블/설치형 우선경로의 재현 가능한 빌드·시그니처/해시·외부 스크립트/라이선스·Electron 보안 정책·오프라인 구동을 점검한다. Mac/Linux 지원은 단순 스크립트로 보장하지 않는다.
@@ -1622,6 +1851,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-1004 — 문서·매뉴얼·샘플 작품 제품 진실성
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-1004 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-1004) · 관련 자료: VISION, OPEN, AUDIT, Archive 08, Archive 23 · 관련 DL: DL-012, DL-021, DL-023. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-1001,CW-1003; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** 매뉴얼과 실제 앱 화면에서 무엇이 지원되고 무엇이 부분/Mock/외부 의존인지 동일하게 표기한다. 22개 참고 사진·과거 FULL_DESIGN 원문은 원본 그대로 보존한다.
 - **완료 수용 조건:** 신규 사용자가 첫 작품/재현/Undo/외부 파일 권한을 따라 하면서 설명과 실제 동작이 충돌하지 않는다.
@@ -1629,6 +1860,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-1005 — 결과로 다음 마일스톤 다시 선택
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-1005 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-1005) · 관련 자료: VISION, OPEN, AUDIT, DOMCORE, DOMAUD · 관련 DL: DL-007, DL-016. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-1001,CW-1002,CW-1004; **결정/승인 게이트:** G1·기존 승인 범위.
 - **구현·검토 범위:** 표준 수용 시험에서 막힌 핵심 창작 행위만 근거로 우선순위를 바꾼다. 이미 승인된 철학·사용자 원문·CORE 1~3을 자동 변경하지 않는다.
@@ -1644,6 +1877,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-1100 — 구조 변형을 연주하는 공연 실험
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-1100 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-1100) · 관련 자료: REQ, DOMCORE, TIMING, DM7, Archive 19. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-402,CW-806; **결정/승인 게이트:** G4/G5·선택적.
 - **구현·검토 범위:** 기존 RT-01/TIME-01과 실제 검증된 그래프 구조 A/B를 MIDI cue/마디 경계에서 교체하는 작은 연주 과제를 시험한다. 새로운 Mutation 전용 음악 소프트웨어·샘플 정확도 AI 코드생성 주장을 도입하지 않는다.
 - **완료 수용 조건:** 즉시/경계 전환이 실제 무중단으로 검증되고 공연에서 이 창작 행위가 필요한 이유가 생긴 경우에만 채택.
@@ -1651,6 +1886,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-1101 — 전시 무인 운영·센서·원격 복구
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-1101 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-1101) · 관련 자료: REQ, DOMCORE, TIMING, Archive 20 · 관련 DL: DL-053. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-1002; **결정/승인 게이트:** G4/G5·상시 서비스/원격 접근 승인.
 - **구현·검토 범위:** 실제 설치 작품이 생길 때 지속 입력·장치 재연결·작품별 스케줄/원격 상태 조회·안전한 종료/복구를 최소 설계로 비교한다.
@@ -1660,6 +1897,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-1102 — 동시 공동 편집과 퍼블리싱
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-1102 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-1102) · 관련 자료: REQ, DOMCORE, TIMING, Archive 08. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-1005; **결정/승인 게이트:** 신규 데이터·계정·네트워크 승인.
 - **구현·검토 범위:** 다자간 실시간 편집/클라우드 버전/사적 작품 공유가 실제 창작 상황에서 필요한 경우 충돌·권한·원본 보존·비용을 별도 분석한다.
 - **완료 수용 조건:** 기존 single-user 작품 모델을 임의로 분산 DB로 바꾸지 않고 새 창작 동작이 명확할 때만 확장한다.
@@ -1667,6 +1906,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-1103 — 플러그인·전문 엔진 확장성
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-1103 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-1103) · 관련 자료: REQ, DOMCORE, TIMING, Archive 11, Archive 12. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-703,CW-1005; **결정/승인 게이트:** 새 SDK·설치·배포 승인.
 - **구현·검토 범위:** Max/TD/Blender 외 엔진·VST/GLSL/Faust/3D 모델/외부 하드웨어가 필요해질 때 공통 계약과 라이선스를 검증하고 가장 작은 접점을 시험한다.
@@ -1676,6 +1917,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-1104 — 제품이 만든 개인 기술의 장기 보존
 
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-1104 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-1104) · 관련 자료: REQ, DOMCORE, TIMING, Archive 08, Archive 09. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
+
 - **선행:** CW-606,CW-1005; **결정/승인 게이트:** G5 장기 사용 증거.
 - **구현·검토 범위:** 시간이 흐른 뒤 사용자 코드 노드/Skill/Fragment가 버전 변경·실행기 교체·외부 API 단종 후 어떻게 재현되는지 검토하고 migration과 fallback을 검증한다.
 - **완료 수용 조건:** 오래된 작품의 의미와 미지원 이유를 확인하고, AI가 임의로 작품 철학을 재해석하지 않는다.
@@ -1683,6 +1926,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-1105 — 후속 연구 주제의 진입 기준
+
+- **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-1105 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-1105) · 관련 자료: REQ, DOMCORE, TIMING, DOMINDEX · 관련 DL: DL-024. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-1005; **결정/승인 게이트:** 사용자 철학 충돌 시 승인.
 - **구현·검토 범위:** 새로운 구상이 실제로 기존 CORE가 해결하지 못하는 창작 동작을 제공하는지, 기존 구현으로 흡수 가능한지, 실험과 실패 기준이 있는지를 점검한다.
