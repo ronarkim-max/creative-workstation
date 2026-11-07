@@ -27,6 +27,7 @@ PD08A 계획 전문(A0~A7·UAT-LIVE-01·안전/제한) · 마스터 플랜 PD-08
 | A2 | **Arrangement(곡 줄)**: 작품 4마디를 고른 마디부터 MIDI 트랙 곡 줄에 새 클립(`Track.create_midi_clip`) — 그 자리의 클립과 겹치면 **앞에서 거절**(Live가 덮어쓰지 않게) | loopback(가짜 Live) + e2e-fake · real-app 대기 |
 | A6 · S4 | **Max 계산 → 우리 식(규칙 이식)**: Max 패치에서 고른 상자까지 첫 입력을 따라 이어진 실제 계산 상자(+ − × ÷ · !- · !/ · pow · scale · clip · expr($f1) · mtof · ftom · abs · sqrt, 소리 신호 ~판 포함)를 우리 식 노드로. 숫자 상자·슬라이더에서 멈춰 그것이 x. 모르는 상자·$f2·정수 계산·~ 상자는 거절 또는 주의로 말함. Max 원본은 그대로 | unit(같은 값) + e2e-fake |
 | A6 · S4 반대 | **우리 식 → 새 Max 패치 창**: 같은 뜻을 확인한 것만 Max [expr] 글로(x→$f1 · ^→pow · %→fmod · clamp/mix/step/sign 풀어 씀), 시계·지난 값·상태·조건식·round는 거절. **새** 패치 창에 [flonum]→[expr]→[flonum] — 사용자 패치는 그대로 | unit(되읽어 같은 값) + loopback(가짜 Patcher) + e2e-fake · real-app 대기 |
+| A5 첫 조각 | **결과 시계를 Live 재생 위치에 맞추기**(켜고 끔): Live 재생 중이면 결과 시계 = 곡 위치(박)×60/템포 + 마지막 값 뒤 지난 시간, 0.25초 넘게 어긋나면 뛰어 맞추고 작으면 조금씩. Live가 멈추면 제 빠르기 · 1초 넘게 값이 없으면 따라가지 않음. **Link 아님**(10번/초 값, 0.1초 안팎 어긋남) | unit + e2e-fake · real-app 대기 |
 
 ## ASSUMPTION
 - A2 WAV: Live 12 `ClipSlot.create_audio_clip(path)` 가정(없는 Live면 "만들지 못함"으로 답함). 바깥 입력(Live 값)은 그릴 때 0.
@@ -37,7 +38,7 @@ PD08A 계획 전문(A0~A7·UAT-LIVE-01·안전/제한) · 마스터 플랜 PD-08
 - js 파일은 장치와 같은 폴더에서 찾는다고 가정(Max 검색 경로).
 
 ## 아직 없음(계획대로 따로 표시)
-A3의 Live **오디오** 입력(분석 — 실시간 오디오 게이트와 함께) · A4 실시간 오디오 왕복(VST3 — 별도 게이트, 완성 아님) · A5 Link·지연 실측 · 우리 그래프 → Live 파라미터 **연속 흐름**(잇기) · A7 UAT-LIVE-01.
+A3의 Live **오디오** 입력(분석 — 실시간 오디오 게이트와 함께) · A4 실시간 오디오 왕복(VST3 — 별도 게이트, 완성 아님) · A5 Link(박 위상 공유)·지연 실측 · 우리 그래프 → Live 파라미터 **연속 흐름**(잇기) · A7 UAT-LIVE-01.
 
 ## Philosophy fit
 넓힘: Live·Max의 실제 구조와 값이 우리 작품 옆에서 같은 방식(보기·고치기·되돌리기)으로 다뤄지고, 우리 생성 계산이 Live의 실제 클립이 됨. 원본 보호: 있는 클립·값은 덮지 않음, 범위 밖은 말없이 자르지 않음. 정직: 실제 Live·Max 확인 전이라 NOT COMPLETE.

@@ -1,4 +1,5 @@
 import { causeProbe } from './cause-probe.ts'
+import { liveClockTarget, nextClock } from './transport-follow.ts'
 import React, { useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import type { Project } from '../model/types.ts'
 import { deriveMock } from './view.ts'
@@ -201,7 +202,7 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
     const tick = (now: number) => {
       if (last && !live.current.blank) {
         const dt = Math.min(.1, (now - last) / 1000), { mock: m, sensor: s, shape, revision: rev, recorder: rec } = live.current
-        clock.current += dt
+        { const n = nextClock(clock.current, dt, liveClockTarget()); clock.current = n.clock; if (n.jumped) el.dataset.clockJumps = String(Number(el.dataset.clockJumps ?? 0) + 1) } // PD-08A A5: Live 재생에 따라가기(켰을 때만)
         // CW-400: 같은 순간의 시계들(앱 실제 시간 · 결과 시계 · 소리 장치 · 바퀴 번호)을 짝으로 적는다 — 느린 바퀴(0.1초 넘게 건너뜀)·멈춤은 끊김으로 잡힘
         const cm = clocks.current, dev = live.current.voice?.deviceTime() ?? null
         cm.observe('monotonic', now, 'result', clock.current); cm.observe('monotonic', now, 'frame', ++frameNo.current)

@@ -293,3 +293,27 @@ test('PD-08A A6 Max 계산 → 우리 식: 패치의 실제 상자 사슬(숫자
   await page.getByRole('button', { name: '실행 취소', exact: true }).click()
   await expect(page.locator('.react-flow__node', { hasText: 'Max 계산: * 0.5 → mtof' })).toHaveCount(0)
 })
+
+test('PD-08A A5 첫 조각: "결과 시계를 Live 재생 위치에 맞추기"를 켜고 Live가 재생 중이면 결과 시계가 곡 위치로 뛰어 맞춤(Link 아님)', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __cb: Record<string, (x: unknown) => void>; creativeConnections: unknown }
+    w.__cb = {}
+    const no = () => Promise.reject(new Error('not in this test'))
+    const on = (k: string) => (cb: (x: unknown) => void) => { w.__cb[k] = cb; return () => undefined }
+    w.creativeConnections = Object.freeze({ askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startAbleton: () => Promise.resolve({ status: 'listening', port: 7423 }), stopAbleton: () => Promise.resolve({ status: 'stopped' }),
+      onAbletonStructure: on('as'), onAbletonValues: on('av'), onAbletonState: on('ast'), abletonSet: () => Promise.resolve({ status: 'applied' }) })
+  })
+  await page.goto('/?start=work1')
+  const send = (k: string, x: unknown) => page.evaluate(([k, x]) => (globalThis as unknown as { __cb: Record<string, (x: unknown) => void> }).__cb[k as string]!(x), [k, x] as const)
+  await send('ast', 'connected')
+  await send('as', { v: 1, root: '/live', ops: [{ path: '/live', name: 'Live Set', type: 'song', family: 'SONG', x: 0, y: 0, inputs: [], refs: [], pars: [] }] })
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: 'Ableton 실제 구조' }).click()
+  await page.getByRole('checkbox', { name: '결과 시계를 Live 재생 위치에 맞추기' }).check()
+  await page.getByRole('button', { name: '나란히', exact: true }).click()
+  const canvas = page.getByTestId('clean-result-canvas')
+  await expect(canvas).not.toHaveAttribute('data-clock-jumps', /\d/)
+  await send('av', [120, 64, 1, 0.5]) // 64박 · 120 BPM = 32초
+  await expect(canvas).toHaveAttribute('data-clock-jumps', /^[1-9]/)
+})

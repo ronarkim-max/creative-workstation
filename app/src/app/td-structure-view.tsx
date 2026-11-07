@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { transportFollow } from './transport-follow.ts'
 import { ReactFlow, Handle, Position, Controls, BaseEdge, EdgeLabelRenderer, getBezierPath, type Node, type NodeProps, type Edge, type EdgeProps, type ReactFlowInstance } from '@xyflow/react'
 import { tearExternal, type ExternalItem } from '../loop/external-fragment.ts'
 import { branchFrom, describeResult, editExternalValue, externalHistory } from './external-edits.ts'
@@ -258,7 +259,9 @@ export function TdStructureView({ source = 'td', onTear }: { source?: StructureS
 function BridgeLive({ k }: { k: BridgeKey }) {
   const v = useSyncExternalStore(bridgeValues.subscribe, () => bridgeValues.get(k))
   const named = bridgeValues.named(k)
-  return <p className="structure-report" data-testid={`bridge-live-${k}`} data-state={v.state}>{k === 'ableton' ? 'Ableton' : 'Max'} 지금 · {v.state === 'connected' ? '연결됨' : '기다리는 중'}{named.length ? ' · ' : ''}{named.map((x) => `${x.name} ${x.value === null ? '—' : x.value.toFixed(x.name === '템포' ? 1 : 3)}`).join(' · ')}</p>
+  const follow = useSyncExternalStore(transportFollow.subscribe, transportFollow.get)
+  return <p className="structure-report" data-testid={`bridge-live-${k}`} data-state={v.state}>{k === 'ableton' ? 'Ableton' : 'Max'} 지금 · {v.state === 'connected' ? '연결됨' : '기다리는 중'}{named.length ? ' · ' : ''}{named.map((x) => `${x.name} ${x.value === null ? '—' : x.value.toFixed(x.name === '템포' ? 1 : 3)}`).join(' · ')}
+    {k === 'ableton' && <label title="Link 아님 — Live 곡 위치(10번/초)를 따라가요, 0.1초 안팎 어긋남. Live가 멈추면 결과는 제 빠르기로"> <input type="checkbox" checked={follow} onChange={(e) => transportFollow.set(e.target.checked)} /> 결과 시계를 Live 재생 위치에 맞추기</label>}</p>
 }
 
 /**
