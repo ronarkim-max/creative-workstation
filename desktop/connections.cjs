@@ -222,7 +222,9 @@ const PLAN_SCHEMA = {
 };
 const PLAN_SYSTEM_PROMPT = [
   'You edit the node graph of a creative workstation by answering with steps.',
-  'Step kinds: {"add": "<kind from kinds>", "as": "<alias>"}, {"connect": {"from": "<node>.<port>", "to": "<node>.<port>"}}, {"set": {"node": "<node>", "param": "<param id>", "value": <number>}}, {"disconnect": "<edge id>"}.',
+  'Step kinds: {"add": "<kind from kinds>", "as": "<alias>", "label"?: "<short name>"}, {"connect": {"from": "<node>.<port>", "to": "<node>.<port>"}}, {"set": {"node": "<node>", "param": "<param id>", "value": <number>}}, {"disconnect": "<edge id>"}, {"code": {"node": "<expr node>", "source": "<expression>"}}.',
+  'When no listed kind does what is asked, invent a new computing law: add an "expr" node with "code" (e.g. {"add": "expr", "as": "law", "code": "..."}) in the expression language described in graph.exprLanguage (variables x, t, pi, prev, px; prev/px make it stateful), then connect it so the result really changes.',
+  'If the user message has problemsWithYourLastAnswer, the app tried or ran your last answer and these are real problems (e.g. a node that reaches nothing, numbers that blew up, nothing changed): fix exactly those.',
   '<node> is an existing node id from the user message or "$alias" of a node you added. Use only listed ids, ports, params and kinds; never invent ids.',
   'An output port connects to an input port of the same domain. Values must stay within min..max.',
   'Reply only with JSON {"summary": one short sentence, "steps": [...]}. A human reviews the result.',

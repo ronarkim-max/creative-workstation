@@ -64,3 +64,39 @@ test('PD-00 처음 화면의 "작품 1"로 시작하면 같은 작품이 돈다'
   await expect.poll(() => formEnergy(page)).not.toBeNull()
   await expect(canvas(page)).toHaveAttribute('data-sim', /^node-particles-sim:/)
 })
+
+test('PD-02 앱 안 AI 경로: AI가 쓴 새 계산 법칙이 결과에 안 닿으면 앱이 돌려 보고 문제를 다시 주며, 고친 답을 검토 후 적용하면 실제 소리가 그 법칙을 따르고 실행 취소로 돌아간다(모델 답은 가짜 — 실제 모델 아님)', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __asks: unknown[]; creativeConnections: unknown }
+    w.__asks = []
+    const no = () => Promise.reject(new Error('not in this test'))
+    const law = 'prev >= 1 ? 0 : min(1.2, prev * 0.97 + x * 0.05)'
+    const answers = [
+      { summary: '법칙만', steps: [{ add: 'expr', as: 'fire', label: '이완 발화 법칙', code: law }, { connect: { from: 'node-particles-sim.coherence', to: '$fire.in' } }] },
+      { summary: '법칙 + 소리', steps: [{ add: 'expr', as: 'fire', label: '이완 발화 법칙', code: law }, { connect: { from: 'node-particles-sim.coherence', to: '$fire.in' } }, { connect: { from: '$fire.out', to: 'node-audio-fm.mod', replace: true } }] },
+    ]
+    w.creativeConnections = Object.freeze({ askLocalAI: no, sendOsc: no, blenderRequest: no,
+      askLocalAIPlan: (x: unknown) => { w.__asks.push(x); return Promise.resolve({ model: 'fake-test-model', content: JSON.stringify(answers[Math.min(w.__asks.length - 1, 1)]) }) } })
+  })
+  await page.goto('/?start=work1')
+  await recordedAtLeast(page, 0.5)
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByRole('button', { name: 'AI 요청', exact: true }).click()
+  await page.getByLabel('AI에게 요청할 변경').fill('무리와 표면이 쌓였다 터지는 새 법칙으로 소리를 만들어 줘')
+  await page.getByRole('button', { name: '로컬 AI에게 구조 제안 받기' }).click()
+  await page.getByRole('button', { name: '변경 검토', exact: true }).click()
+  const review = page.locator('.proposal-review').first()
+  await expect(review).toContainText('고쳐서 2번째에 됨')
+  await expect(review).toContainText('새로 쓴 계산 법칙(식) 1개')
+  await expect(review).toContainText('돌려 본 결과(근사)')
+  // 두 번째 요청에는 앱이 돌려 본 문제(결과에 닿지 않음)가 실려 갔다
+  const asks = await page.evaluate(() => (globalThis as unknown as { __asks: { feedback: string | null; graph: { exprLanguage?: unknown } }[] }).__asks)
+  expect(asks.length).toBe(2)
+  expect(asks[0]!.graph.exprLanguage).toBeTruthy()
+  expect(asks[1]!.feedback).toMatch(/결과\(소리·그림\)에 닿지 않아요/)
+  await review.getByRole('button', { name: '적용' }).click()
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await expect.poll(() => canvas(page).getAttribute('data-state-expr')).toMatch(/:/) // 상태 식(새 법칙)이 결과 바퀴에서 돈다
+  await page.keyboard.press('Control+z')
+  await expect.poll(() => canvas(page).getAttribute('data-state-expr')).toBe('')
+})

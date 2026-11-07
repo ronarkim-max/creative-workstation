@@ -10,24 +10,13 @@ import { transaction } from './editing.ts'
 import { resolveAIGroup, type AIGroupId } from './ai-groups.ts'
 import { routeContext, routeProposal } from './ai-routes.ts'
 import { AI_APPLY_SETTINGS, aiApplyMode, type AIApplySetting } from '../loop/ai-apply-policy.ts'
-import { planWithRepair } from '../loop/ai-plan.ts'
-import { catalogSummary } from '../loop/templates.ts'
+import { describeGraph, planWithRepair } from '../loop/ai-plan.ts'
+import { observerFor } from '../loop/ai-observe.ts'
 import { appNotice } from './app-notice.ts'
-import type { Project } from '../model/types.ts'
 
 const APPLY_KEY = 'cw.ai-apply.v1'
 const readApplySetting = (): AIApplySetting => { try { const v = localStorage.getItem(APPLY_KEY); return v === 'always-review' || v === 'always-apply' ? v : 'situational' } catch { return 'situational' } }
 const writeApplySetting = (v: AIApplySetting) => { try { localStorage.setItem(APPLY_KEY, v) } catch { /* 기억 못 해도 이번 실행엔 그대로 */ } }
-/** AI에게 보여 줄 그래프(지금 노드·포트·값·연결 + 더할 수 있는 종류). 외부 프로그램 연결 노드는 뺌(그쪽은 잇기 제안이 따로) */
-function describeGraph(p: Project) {
-  const c = p.composition, skip = new Set(['external', 'mapping'])
-  const ids = c.nodeOrder.filter((id) => !skip.has(c.nodes[id]?.kind ?? ''))
-  return {
-    nodes: ids.map((id) => { const n = c.nodes[id]!; return { id, label: n.label, kind: n.kind, ports: n.ports.map((x) => ({ id: x.id, direction: x.direction, domain: x.domain, ...(x.unit ? { unit: x.unit } : {}) })), params: n.params.map((x) => ({ id: x.id, min: x.min, max: x.max, value: x.base })) } }),
-    edges: c.edgeOrder.map((id) => c.edges[id]).filter((e) => !!e && ids.includes(e.source.nodeId) && ids.includes(e.target.nodeId)).map((e) => ({ id: e!.id, from: `${e!.source.nodeId}.${e!.source.portId}`, to: `${e!.target.nodeId}.${e!.target.portId}` })),
-    kinds: catalogSummary().map((k) => ({ kind: k.kind, label: k.label, ports: k.ports, params: k.params.map((x) => x.id) })),
-  }
-}
 export interface AIContextRequest { id: number; groupId: AIGroupId }
 interface Props {
   store: DocumentStore; original: DocumentStore; experiment: Experiment | null; selectedId: string | null
@@ -116,10 +105,11 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     setAiBusy(true); setNotice('로컬 AI가 구조 제안을 만들고 있습니다. 작품은 아직 바뀌지 않습니다.')
     try {
       const base = store.getCommittedState(), graph = describeGraph(base.document)
-      const r = await planWithRepair(async (feedback) => (await bridge.askLocalAIPlan!({ instruction: text, graph, feedback })).content, base)
+      const r = await planWithRepair(async (feedback) => (await bridge.askLocalAIPlan!({ instruction: text, graph, feedback })).content, base, 3, undefined, observerFor(base))
       if (!mounted.current) return
       if (!r.outcome.ok) { const m = `AI 구조 제안을 쓸 수 없어요(${r.calls}번 시도): ${r.outcome.problems.slice(0, 4).join(' · ')}`; setNotice(m); onError(m); return }
-      decide(r.outcome.proposal, `AI 구조 제안 · ${r.outcome.summary}${r.calls > 1 ? ` (고쳐서 ${r.calls}번째에 됨)` : ''}`)
+      const last = r.attempts[r.attempts.length - 1], seen = last?.observations?.length ? `\n돌려 본 결과(근사): ${last.observations.slice(0, 4).join(' · ')}` : '', left = last?.problems.length ? `\n남은 문제: ${last.problems.join(' · ')}` : ''
+      decide(r.outcome.proposal, `AI 구조 제안 · ${r.outcome.summary}${r.calls > 1 ? ` (고쳐서 ${r.calls}번째에 됨)` : ''}${seen}${left}`)
     } catch (error) { if (mounted.current) { const message = localAIError(error); setNotice(message); onError(message) } }
     finally { busyRef.current = false; if (mounted.current) setAiBusy(false) }
   }

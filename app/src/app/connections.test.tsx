@@ -17,7 +17,8 @@ beforeEach(() => { window.history.replaceState(null, '', '/?start=example') })
 describe('CW-702 AI 구조 제안(가짜 AI)', () => {
   it('구조 제안은 검토 뒤 적용(작은 변경 아님) · 지어낸 노드면 고쳐 달라고 한 번 더 · 적용 = 실행 취소 한 칸', async () => {
     const bad = JSON.stringify({ summary: 'x', steps: [{ connect: { from: 'node-ghost.out', to: 'node-audio-fm.mod' } }] })
-    const good = JSON.stringify({ summary: '식 노드를 끼움', steps: [{ add: 'expr', as: 'e' }, { connect: { from: 'node-mapper.out', to: '$e.in' } }] })
+    // PD-02 이후: 결과에 닿지 않는 노드만 더하는 답은 앱이 돌려 보고 "닿지 않아요"로 다시 묻는다 — 그래서 고친 답은 소리까지 잇는다
+    const good = JSON.stringify({ summary: '식 노드를 끼움', steps: [{ add: 'expr', as: 'e' }, { connect: { from: 'node-mapper.out', to: '$e.in' } }, { connect: { from: '$e.out', to: 'node-audio-fm.mod', replace: true } }] })
     const feedbacks: (string | null)[] = []
     const plan = vi.fn(async (input: { feedback: string | null }) => { feedbacks.push(input.feedback); return { model: 'm', content: feedbacks.length === 1 ? bad : good } })
     window.creativeConnections = { askLocalAI: vi.fn(), askLocalAIPlan: plan, sendOsc: vi.fn(), blenderRequest: vi.fn() } as unknown as typeof window.creativeConnections
