@@ -9,6 +9,7 @@
 1. **마스터 실행 파일:** Draft PR #61 head, docs/working/MASTER_EXECUTION_PLAN_20261106.md의 COMPLETENESS-SOURCE-GATE-20261107, PRODUCT-FIRST-COMPLETION, PD-00~15, 모든 CW-000~1105 수용 조건.
 2. **제품 중심 구현 순서:** docs/working/PRODUCT_COMPLETION_BLUEPRINT_20261107.md (W0~W6, 104 제품 요구 분류, 사진 22개 개별 매핑, 사용자 22라운드).
 3. **PD/CW마다 필독 자료:** docs/working/CW_SOURCE_ROUTING_MATRIX_20261107.md. 16 PD와 101 CW **각 행**에서 기록한 실제 파일/부분을 읽는다. 마스터의 몇 줄만 읽고 작업하지 않는다.
+   - **긴급 추가 (2026-11-07 사용자 직접 요청): PD-08 직후 PD-08A Ableton Live·Max 연동을 반드시 실행하고 PD-09로 진행.** 기존 16 PD/101 CW의 번호·범위 보존. [PD-08A 상세](../docs/working/PD08A_ABLETON_MAX_INTEGRATION_20261107.md)의 A0~A7, 실앱 인수 UAT-LIVE-01 필독. 특히 M4L/Live LOM을 통한 MIDI·Clip·Arrangement·Parameter 양방향을 조기 사용 가능 상태로 만들고, VST3 실시간 PCM은 별도 엔진 실측 게이트로 구분. PD-13 후순위 심화에 미루지 않는다.
 4. **정확한 원문 섹션/행:** docs/working/ARCHIVE_SECTION_INDEX_20261107.md (docs/archive 00~28 전체). 이 인덱스가 가리키는 해당 원문 전문을 열어 확인한다.
 5. **설계·PR·이슈 전체 출처 지도:** docs/working/GITHUB_SOURCE_INVENTORY_20261107.md, GITHUB_ALL_BRANCH_SOURCE_DELTA_20261107.md (36개 branch의 원문 차이), GITHUB_ISSUE_COMMENT_INDEX_20261107.md (151 comments), GITHUB_PR_COMMENT_INDEX_20261107.md, GITHUB_PR_CODE_REVIEW_INDEX_20261107.md (31 PRs), GITHUB_IMPLEMENTATION_AND_PROMPT_INVENTORY_20261107.md.
 6. **최신 결정/누락·충돌 감사:** docs/working/REQUIREMENT_GAP_AND_CONFLICT_AUDIT_20261107.md (GAP 001~015, CONF 01~11), docs/working/DECISIONS_CURRENT.md, Issue #40 전체 본문·17개 댓글 및 22라운드, Issue #7 인계 댓글, AGENTS.md.
