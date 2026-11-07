@@ -8,7 +8,10 @@ const dgram = require('node:dgram');
 const crypto = require('node:crypto');
 
 const LOOPBACK = '127.0.0.1';
-const AI = Object.freeze({ port: 11434, path: '/api/chat', model: 'qwen3:4b-instruct', timeoutMs: 90000, maxBytes: 256 * 1024 });
+const AI = Object.freeze({ port: 11434, path: '/api/chat', model: 'qwen3:4b-instruct', timeoutMs: 240000, maxBytes: 256 * 1024 });
+// 2026-11-07(사용자가 더 큰 Qwen을 받음): 이 컴퓨터 Ollama에 실제로 설치된 모델 중에서 사람이 고름. 목록에 없는 이름은 거절(지어낸 모델 이름 안 씀).
+let chosenModel = AI.model;
+const currentModel = () => chosenModel;
 const OSC_ADDRESS = '/cw/amount';
 // Live motion stream (2026-11-03): the speed factor of the 3D shape that a captured motion is plugged into.
 // 1 = the shape's own speed, 0 = stopped; bounded so a broken value can never flood a receiver.
@@ -182,10 +185,41 @@ function postLocalAI(body) {
       });
       res.on('error', finish);
     });
-    timer = setTimeout(() => finish(new Error('Local AI timed out after 90 s')), AI.timeoutMs);
+    timer = setTimeout(() => finish(new Error(`Local AI timed out after ${AI.timeoutMs / 1000} s`)), AI.timeoutMs);
     req.on('error', (err) => finish(new Error(`Local AI unavailable: ${err.message}`)));
     req.end(payload);
   });
+}
+
+/** Ollama에 설치된 모델 목록(/api/tags, 같은 컴퓨터만) */
+function localModels() {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: LOOPBACK, port: AI.port, path: '/api/tags', method: 'GET', agent: new http.Agent({ keepAlive: false }) }, (res) => {
+      if (res.statusCode !== 200) { res.resume(); return reject(new Error(`Local AI responded with HTTP ${res.statusCode}`)); }
+      const chunks = []; let size = 0;
+      res.on('data', (c) => { size += c.length; if (size > AI.maxBytes) req.destroy(new Error('model list too large')); else chunks.push(c); });
+      res.on('end', () => {
+        try {
+          const j = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          const models = (Array.isArray(j.models) ? j.models : []).filter((m) => isPlainObject(m) && typeof m.name === 'string' && m.name.length <= 100)
+            .map((m) => ({ name: m.name, size: isFiniteNumber(m.size) ? m.size : null, family: isPlainObject(m.details) && typeof m.details.parameter_size === 'string' ? m.details.parameter_size.slice(0, 20) : null }));
+          resolve({ models, chosen: chosenModel });
+        } catch { reject(new Error('Local AI model list is not valid JSON')); }
+      });
+    });
+    req.setTimeout(5000, () => req.destroy(new Error('Local AI model list timed out')));
+    req.on('error', (e) => reject(new Error(`Local AI unavailable: ${e.message}`)));
+    req.end();
+  });
+}
+/** 쓸 모델 고르기: 지금 설치된 목록에 있는 이름만 */
+async function setLocalModel(input) {
+  exactKeys(input, ['model'], 'local model choice');
+  if (typeof input.model !== 'string' || input.model.length > 100) throw new TypeError('model must be a model name');
+  const { models } = await localModels();
+  if (!models.some((m) => m.name === input.model)) throw new RangeError(`${input.model} is not installed in Ollama on this computer`);
+  chosenModel = input.model;
+  return { chosen: chosenModel };
 }
 
 async function askLocalAI(input) {
@@ -194,7 +228,7 @@ async function askLocalAI(input) {
   try {
     const { instruction, parameters, allowed } = validateAIRequest(input);
     const reply = await postLocalAI({
-      model: AI.model, stream: false, format: PROPOSAL_SCHEMA, keep_alive: '2m',
+      model: currentModel(), stream: false, format: PROPOSAL_SCHEMA, keep_alive: '2m',
       options: { temperature: 0, num_predict: 1024 },
       messages: [
         { role: 'system', content: SYSTEM_PROMPT },
@@ -203,7 +237,7 @@ async function askLocalAI(input) {
     });
     const content = isPlainObject(reply) && isPlainObject(reply.message) ? reply.message.content : undefined;
     if (typeof content !== 'string') throw new Error('Local AI reply has no message content');
-    return { model: AI.model, ...validateProposal(content, allowed) };
+    return { model: currentModel(), ...validateProposal(content, allowed) };
   } finally {
     aiBusy = false;
   }
@@ -241,7 +275,7 @@ async function askLocalAIPlan(input) {
   planBusy = true;
   try {
     const reply = await postLocalAI({
-      model: AI.model, stream: false, format: PLAN_SCHEMA, keep_alive: '2m',
+      model: currentModel(), stream: false, format: PLAN_SCHEMA, keep_alive: '2m',
       options: { temperature: 0, num_predict: 2048 },
       messages: [
         { role: 'system', content: PLAN_SYSTEM_PROMPT },
@@ -250,7 +284,7 @@ async function askLocalAIPlan(input) {
     });
     const content = isPlainObject(reply) && isPlainObject(reply.message) ? reply.message.content : undefined;
     if (typeof content !== 'string') throw new Error('Local AI reply has no message content');
-    return { model: AI.model, content };
+    return { model: currentModel(), content };
   } finally { planBusy = false; }
 }
 
@@ -334,7 +368,7 @@ async function askLocalAIRoutes(input) {
   try {
     const { instruction, channels, targets } = validateRouteRequest(input);
     const reply = await postLocalAI({
-      model: AI.model, stream: false, format: ROUTE_SCHEMA, keep_alive: '2m',
+      model: currentModel(), stream: false, format: ROUTE_SCHEMA, keep_alive: '2m',
       options: { temperature: 0, num_predict: 1024 },
       messages: [
         { role: 'system', content: ROUTE_SYSTEM_PROMPT },
@@ -343,7 +377,7 @@ async function askLocalAIRoutes(input) {
     });
     const content = isPlainObject(reply) && isPlainObject(reply.message) ? reply.message.content : undefined;
     if (typeof content !== 'string') throw new Error('Local AI reply has no message content');
-    return { model: AI.model, ...validateRouteProposal(content, channels, targets) };
+    return { model: currentModel(), ...validateRouteProposal(content, channels, targets) };
   } finally {
     aiBusy = false;
   }
@@ -1159,6 +1193,7 @@ function abletonNote(input) {
 const maxBridgeSet = (input) => bridgeSet(maxBridge, 'Max', input);
 
 module.exports = {
+  localModels, setLocalModel,
   startAbleton, stopAbleton, abletonSet, abletonClip, abletonNote, startMaxBridge, stopMaxBridge, maxBridgeSet, ABLETON_PORT, MAX_BRIDGE_PORT,
   askLocalAI, askLocalAIRoutes, askLocalAIPlan, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,

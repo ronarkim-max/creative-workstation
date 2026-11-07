@@ -89,6 +89,9 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
     ipcRenderer.on('cw:td-picture-state', handler);
     return () => ipcRenderer.removeListener('cw:td-picture-state', handler);
   },
+  // 로컬 AI 모델 고르기(2026-11-07): 이 컴퓨터 Ollama에 설치된 것 중에서
+  localModels: () => ipcRenderer.invoke('cw:local-models', {}),
+  setLocalModel: (payload) => ipcRenderer.invoke('cw:local-model-set', payload),
   // Ableton Live · Max 9 (2026-11-07): same as Blender — structure, live values, connection state; edits wait for the answer.
   ...Object.fromEntries(['ableton', 'max'].flatMap((name) => {
     const on = (channel) => (callback) => { const handler = (_event, x) => callback(x); ipcRenderer.on(channel, handler); return () => ipcRenderer.removeListener(channel, handler); };
