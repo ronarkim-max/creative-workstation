@@ -67,7 +67,7 @@ function Cause({ project, nodeId }: { project: Project; nodeId: string }) {
   if (!e.reaches) return null
   const pct = Math.round(e.change * 100), on = off.has(nodeId)
   return <div className="inspector-cause" data-testid="inspector-cause" data-change={e.change.toFixed(4)}>
-    {e.viaState ? replayed ? <p data-grade="replayed-approx"><strong>빼면 소리가</strong> {replayed.silentWithout ? '조절이 0이 됨' : `조절이 평균 ${Math.round(replayed.change * 100)}% 달라짐`} <span className="muted" title="입자 시뮬레이션을 같은 seed로 처음부터 다시 돌려 비교 — 화면에서 돈 것과 바퀴 간격이 달라 똑같은 상태는 아님">· 다시 돌려 본 근사</span></p>
+    {e.viaState ? replayed ? <p data-grade="replayed-approx"><strong>빼면 소리가</strong> {replayed.silentWithout ? '조절이 0이 됨' : `조절이 평균 ${Math.round(replayed.change * 100)}% 달라짐`} <span className="muted" title="상태를 가진 노드(입자·상태 식)를 처음부터 다시 돌려 비교 — 화면에서 돈 것과 바퀴 간격이 달라 똑같은 상태는 아님">· 다시 돌려 본 근사</span></p>
       : <p><strong>빼면 소리가</strong> 바깥 입력(장치 값)을 거쳐 닿아서 다시 계산할 수 없어요 — "잠깐 꺼 보기"로 실제 소리에서 들어 보세요</p> :
     <p><strong>빼면 소리가</strong> {e.silentWithout ? '조절이 0이 됨(이 노드 없이는 변조가 사라짐)' : pct === 0 ? '지금 값으로는 그대로(값을 바꾸면 달라질 수 있음)' : `조절이 평균 ${pct}% 달라짐`} <span className="muted" title="실제 소리 엔진과 같은 계산으로 0.5~8초를 비교 — 추정 아님">· 계산</span></p>}
     <button aria-pressed={on} onClick={() => causeProbe.toggle(nodeId)} title="실제 소리에서 이 노드만 잠깐 0으로 — 작품은 바뀌지 않아요(다시 누르면 돌아옴)">{on ? '다시 켜기' : '잠깐 꺼 보기'}</button>
@@ -82,7 +82,7 @@ function CodeEditor({ nodeId, source, store, onError }: { nodeId: string; source
   const parsed = parseExpr(text)
   const apply = () => { const r = store.dispatch(transaction([{ type: 'node.code.set', args: { nodeId, source: text } }], '식 바꾸기')); if (!r.ok) onError(r.error.message) }
   return <div className="inspector-code">
-    <label>식 <span className="muted">x = 들어온 값 · t = 초 · sin cos abs min max clamp mix step …</span>
+    <label>식 <span className="muted">x = 들어온 값 · t = 초 · prev = 앞 출력 · px = 앞 입력 · sin cos abs min max clamp mix step …</span>
       <textarea aria-label="식" value={text} rows={3} spellCheck={false} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); if (parsed.ok && text !== source) apply() } }} /></label>
     {!parsed.ok && <p className="muted" role="status" data-testid="code-problem">읽을 수 없어요 — {parsed.error}</p>}
     <button disabled={!parsed.ok || text === source} onClick={apply} title="실행 취소 한 칸으로 되돌릴 수 있어요 (Ctrl+Enter)">식 적용</button>

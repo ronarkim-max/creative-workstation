@@ -12,11 +12,11 @@
 import type { GraphNode, Project } from '../model/types.ts'
 import { linksOf } from '../model/links.ts'
 import { isFmNode, MAX_VOICES } from './fm.ts'
-import { traceControl } from './control-graph.ts'
+import { isStatefulExpr, traceControl } from './control-graph.ts'
 import { replayOf, type Replay } from '../model/replay.ts'
 import { resultSimIds } from './particles.ts'
 
-export type Executor = 'result' | 'web-audio' | 'sim' | 'mock-visual' | 'td' | 'blender' | 'relay'
+export type Executor = 'result' | 'web-audio' | 'sim' | 'state' | 'mock-visual' | 'td' | 'blender' | 'relay'
 /** 'graph' = 작품 연결 · 'app-relay' = 앱이 값을 받아 보냄(잇기) · 'td-input' = Blender 화면이 TD 안 우리 단계로 */
 export type PlanEdgeKind = 'graph' | 'app-relay' | 'td-input'
 
@@ -68,6 +68,12 @@ export function plan(project: Project): Plan {
     set(id, 'sim', '결과의 그림 입력에 이어짐 → 실제 입자 시뮬레이션(CPU, 상태 있음)')
     const tr = traceControl(project, id, 'force')
     for (const n of tr.nodes) if (n !== id && !tr.unsupported.has(n)) set(n, 'sim', '실제 입자 시뮬레이션의 force 입력 위쪽(연결대로 계산)')
+  }
+  // CW-800: 상태 식(prev·px)은 결과 바퀴가 늘 이어서 계산 — 그 입력 위쪽도 그 계산이 읽는다
+  for (const id of nodeOrder) if (isStatefulExpr(nodes[id])) {
+    set(id, 'state', '상태를 가진 식 — 결과 바퀴마다 앞 값(prev·px)을 이어 계산')
+    const tr = traceControl(project, id, 'in')
+    for (const n of tr.nodes) if (n !== id && !tr.unsupported.has(n)) set(n, 'state', '상태 식의 입력 위쪽(연결대로 계산)')
   }
   // MOCK 그림은 MOCK 입자 노드(node-particle-motion)가 있을 때만 그려진다 — 없으면 바람·Mapper도 MOCK 그림이 읽지 않는다(CW-306에서 찾은 거짓 표시)
   if (nodes['node-particle-motion']) for (const id of MOCK_FIXED_NODES) if (nodes[id]) set(id, 'mock-visual', 'MOCK 그림이 이 노드 이름으로 값을 읽음(연결과 상관없음)')
@@ -122,7 +128,7 @@ export function planText(p: Plan): string {
   return lines.join('\n')
 }
 
-export const EXECUTOR_LABEL: Record<Executor, string> = { result: '결과 출력', 'web-audio': '실제 소리(Web Audio)', sim: '실제 입자 시뮬레이션', 'mock-visual': 'MOCK 그림', td: 'TouchDesigner', blender: 'Blender', relay: '앱 중계(잇기)' }
+export const EXECUTOR_LABEL: Record<Executor, string> = { result: '결과 출력', 'web-audio': '실제 소리(Web Audio)', sim: '실제 입자 시뮬레이션', state: '상태 식(결과 바퀴가 이어서 계산)', 'mock-visual': 'MOCK 그림', td: 'TouchDesigner', blender: 'Blender', relay: '앱 중계(잇기)' }
 
 /**
  * CW-208: 구조 화면 노드 머리 한 줄 — 무엇이 이 노드를 **실제로** 실행하나(plan과 같은 계산, GUI·CLI 공통).

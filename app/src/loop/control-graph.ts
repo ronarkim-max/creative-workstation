@@ -19,9 +19,11 @@
  */
 import type { Composition, EdgeId, NodeId, Project } from '../model/types.ts'
 import { isSimNode } from './particles.ts'
-import { runExpr } from '../model/expr.ts'
+import { exprParsed, runExpr } from '../model/expr.ts'
 import type { GraphNode } from '../model/types.ts'
 
+/** CW-800 상태 식: prev·px를 쓰는 식 노드 — 결과 바퀴가 이어서 계산(sim-live step), 그래프는 지금 값(live)을 읽음 */
+export const isStatefulExpr = (n: GraphNode | undefined): boolean => !!n?.code && n.code.lang === 'expr' && (() => { const r = exprParsed(n.code!.source); return r.ok && r.usesState })()
 /** 바깥에서 값을 읽는 입력 노드(effect 선언 external-read인 source). 이름 고정 아님. */
 export const isExternalInput = (n: GraphNode | undefined): boolean => !!n && n.kind === 'source' && !!n.effects?.includes('external-read')
 import { analyzeExecution } from '../model/execution.ts'
@@ -99,6 +101,7 @@ export function traceControl(p: Project, nodeId: NodeId, portId: string, through
       // 그 노드의 조절 입력을 모두 거슬러 감(Mapper·Delay = in, 입자 시뮬레이션 = force — 상태를 거쳐 닿는 원인도 원인)
       const sn = p.composition.nodes[src]!
       if (sn.kind === 'source') continue
+      if (isStatefulExpr(sn)) { if (throughState) walk(src, 'in'); continue }
       if (isSimNode(sn)) { if (throughState) for (const port of sn.ports) if (port.direction === 'in' && port.domain === 'control') walk(src, port.id); continue }
       walk(src, 'in')
     }
@@ -127,7 +130,7 @@ export function controlAt(p: Project, nodeId: NodeId, portId: string, t: number,
   }
   const compute = (id: NodeId, at: number, depth: number): number => {
     const n = p.composition.nodes[id]!
-    if (isSimNode(n) || isExternalInput(n)) { const v = live?.get(id); return typeof v === 'number' && Number.isFinite(v) ? v : 0 }
+    if (isSimNode(n) || isExternalInput(n) || isStatefulExpr(n)) { const v = live?.get(id); return typeof v === 'number' && Number.isFinite(v) ? v : 0 }
     if (n.kind === 'source') {
       const seed = num(p, id, 'seed', 7)
       let shape = shapes.get(seed); if (!shape) { shape = windShape(seed); shapes.set(seed, shape) }
@@ -158,7 +161,7 @@ export const EFFECT_TIMES: readonly number[] = Array.from({ length: 31 }, (_, i)
 export function soundEffectOf(p: Project, nodeId: NodeId, voices: readonly NodeId[]): SoundEffect {
   const reaching = voices.filter((v) => traceControl(p, v, 'mod', true).nodes.includes(nodeId))
   if (!reaching.length) return { reaches: false, voices: [], change: 0, silentWithout: false }
-  if (reaching.some((v) => traceControl(p, v, 'mod', true).nodes.some((n) => isSimNode(p.composition.nodes[n]) || isExternalInput(p.composition.nodes[n])))) return { reaches: true, voices: reaching, change: 0, silentWithout: false, viaState: true }
+  if (reaching.some((v) => traceControl(p, v, 'mod', true).nodes.some((n) => isSimNode(p.composition.nodes[n]) || isExternalInput(p.composition.nodes[n]) || isStatefulExpr(p.composition.nodes[n])))) return { reaches: true, voices: reaching, change: 0, silentWithout: false, viaState: true }
   const off = new Set([nodeId])
   let base = 0, diff = 0, without = 0
   for (const v of reaching) for (const t of EFFECT_TIMES) {

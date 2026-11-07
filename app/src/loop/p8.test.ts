@@ -1,0 +1,64 @@
+// P8 CW-800~805. 등급 unit.
+import { describe, expect, it } from 'vitest'
+import { executeTransaction, type Op } from '../model/commands.ts'
+import { createSeedProject } from '../model/seed.ts'
+import type { Project } from '../model/types.ts'
+import { exprNode } from './templates.ts'
+import { SimLive, replayLive } from './sim-live.ts'
+import { controlAt, isStatefulExpr } from './control-graph.ts'
+import { plan } from './plan.ts'
+
+const apply = (p: Project, ops: Op[]) => { const r = executeTransaction({ document: p, revision: 0 }, { id: 't', label: 't', origin: 'user', ops }); if (!r.ok) throw new Error(r.error.message); return r.state.document }
+/** Mapper → 식(e1) → FM mod */
+const withLaw = (source: string, from = 'node-mapper') => apply(createSeedProject(), [
+  { type: 'node.add', args: { node: exprNode('e1', 'x'), position: { x: 0, y: 400 } } },
+  { type: 'edge.disconnect', args: { edgeId: 'edge-mapper-audio' } },
+  { type: 'edge.connect', args: { edge: { id: 'a', source: { nodeId: from, portId: 'out' }, target: { nodeId: 'e1', portId: 'in' } } } },
+  { type: 'edge.connect', args: { edge: { id: 'b', source: { nodeId: 'e1', portId: 'out' }, target: { nodeId: 'node-audio-fm', portId: 'mod' } } } },
+  { type: 'node.code.set', args: { nodeId: 'e1', source } }])
+
+describe('CW-800 미지원 생성 법칙: "예측이 빗나간 만큼 변조"(놀람 → 변조)', () => {
+  const LAW = 'clamp(abs(x - px) * 60, 0, 4)' // 바로 앞 입력으로 이번 입력을 예측 — 빗나간 크기가 변조량
+  it('상태 식으로 인식(effect stateful) · 계획이 결과 바퀴 계산과 위쪽까지 말함', () => {
+    const p = withLaw(LAW)
+    expect(isStatefulExpr(p.composition.nodes.e1)).toBe(true)
+    expect(p.composition.nodes.e1!.effects).toEqual(['stateful'])
+    expect(plan(p).nodes.find((n) => n.id === 'node-mapper')!.executors).toContain('state')
+  })
+  it('실제 계산 차이: 입력이 변할 때만 변조가 생김 — 같은 바람을 Mapper로 바로 넣은 원래 작품과 다른 곡선, 바람이 멈추면(Amount 0) 0', () => {
+    const p = withLaw(LAW)
+    const r = replayLive(p, { seconds: 6 })
+    const law = r.series.get('e1')!, orig = r.t.map((t) => controlAt(createSeedProject(), 'node-audio-fm', 'mod', t))
+    expect(law.some((v) => v > 0.05)).toBe(true)
+    const corr = (a: number[], b: number[]) => { const ma = a.reduce((s, v) => s + v, 0) / a.length, mb = b.reduce((s, v) => s + v, 0) / b.length; let n = 0, da = 0, db = 0; for (let i = 0; i < a.length; i++) { n += (a[i]! - ma) * (b[i]! - mb); da += (a[i]! - ma) ** 2; db += (b[i]! - mb) ** 2 } return n / Math.sqrt(da * db) }
+    expect(Math.abs(corr(law, orig))).toBeLessThan(0.9) // 이름만 바꾼 FM이 아님 — 곡선 모양이 다름
+    const still = apply(p, [{ type: 'param.set', args: { nodeId: 'node-mapper', paramId: 'amount', base: 0 } }, { type: 'param.set', args: { nodeId: 'node-mapper', paramId: 'offset', base: 0 } }])
+    expect(replayLive(still, { seconds: 2 }).series.get('e1')!.every((v) => v === 0)).toBe(true)
+  })
+  it('화면 바퀴와 다시 돌리기가 같은 함수: 같은 간격으로 돌리면 값이 같다 · 소리 조절은 그 값을 읽음', () => {
+    const p = withLaw(LAW), book = new SimLive()
+    let last = new Map<string, number>()
+    for (let i = 1; i <= 120; i++) last = book.step(p, i / 60, 1 / 60)
+    const r = replayLive(p, { seconds: 2 })
+    expect(last.get('e1')).toBeCloseTo(r.series.get('e1')![119]!, 12)
+    expect(controlAt(p, 'node-audio-fm', 'mod', 2, undefined, last)).toBeCloseTo(last.get('e1')!, 12)
+  })
+  it('안정성: 앞 출력을 키우는 되먹임(prev * 2 + 1)은 ±100만에서 잘리고 "숫자가 터짐"으로 표시 · NaN은 0', () => {
+    const p = withLaw('prev * 2 + 1'), book = new SimLive()
+    for (let i = 1; i <= 40; i++) book.step(p, i / 60, 1 / 60)
+    expect(book.exprs.get('e1')).toMatchObject({ prev: 1e6, finite: false })
+    const q = withLaw('log(prev - 1)'), b2 = new SimLive()
+    b2.step(q, 1 / 60, 1 / 60)
+    expect(b2.exprs.get('e1')).toMatchObject({ prev: 0, finite: false })
+  })
+  it('식을 고쳐도 같은 노드면 상태를 이어받고, 상태를 안 쓰는 식으로 바꾸면 상태를 버림(STATE-01)', () => {
+    const p = withLaw('prev + 0.5 * (x - prev)'), book = new SimLive()
+    for (let i = 1; i <= 30; i++) book.step(p, i / 60, 1 / 60)
+    const before = book.exprs.get('e1')!.prev
+    const q = apply(p, [{ type: 'node.code.set', args: { nodeId: 'e1', source: 'prev + 0.1 * (x - prev)' } }])
+    book.step(q, 31 / 60, 1 / 60)
+    expect(Math.abs(book.exprs.get('e1')!.prev - before)).toBeLessThan(0.2)
+    book.step(apply(q, [{ type: 'node.code.set', args: { nodeId: 'e1', source: 'x' } }]), 32 / 60, 1 / 60)
+    expect(book.exprs.has('e1')).toBe(false)
+  })
+})

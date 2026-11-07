@@ -6,8 +6,7 @@ import { windAt, windShape } from '../loop/signal.ts'
 import type { TraceRecorder } from '../loop/trace.ts'
 import { isShape, listPlugs, plugFactor } from '../loop/fragment.ts'
 import { fmVoices } from '../loop/fm.ts'
-import { controlAt } from '../loop/control-graph.ts'
-import { resultSimIds, simSettings } from '../loop/particles.ts'
+import { resultSimIds } from '../loop/particles.ts'
 import { SimLive, pickSimParticle, simParticlesInRect } from '../loop/sim-live.ts'
 import { FrameTimes, SLOW_MS } from '../loop/frame-times.ts'
 import type { FmVoice } from './audio-engine.ts'
@@ -165,13 +164,11 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
         const meter = audioMeter.current, v = live.current.voice
         const probeOff = causeProbe.get() // Q-20 잠깐 꺼 보기(작품은 그대로)
         // CW-305/306: 실제 입자 시뮬레이션 한 단계 — force는 그래프대로(바람·Mapper·Delay), 정렬도는 소리 조절이 읽는 지금 값(live)
-        const simBook = live.current.simBook, simIds = simBook.sync(proj), liveVals = new Map<string, number>()
+        // CW-800: 입자와 상태 식을 같은 함수로 한 바퀴(다시 돌리기·원인 비교와 같은 계산)
+        const simBook = live.current.simBook, liveVals = simBook.step(proj, clock.current, dt, probeOff), simIds = resultSimIds(proj)
         simBook.lastT = clock.current; simBook.lastRevision = rev
-        for (const id of simIds) {
-          const st = simSettings(proj.composition.nodes[id]!), e = simBook.entries.get(id)!
-          e.sim.step(dt, st, probeOff.has(id) ? 0 : controlAt(proj, id, 'force', clock.current, probeOff.size ? probeOff : undefined))
-          liveVals.set(id, probeOff.has(id) ? 0 : e.sim.coherence())
-        }
+        const exprText = [...simBook.exprs].map(([id, e]) => `${id}:${e.prev.toFixed(3)}${e.finite ? '' : '!'}`).join(',')
+        if (el.dataset.stateExpr !== exprText) el.dataset.stateExpr = exprText
         const simText = simIds.map((id) => `${id}:${liveVals.get(id)!.toFixed(3)}`).join(',')
         if (el.dataset.sim !== simText) el.dataset.sim = simText
         const { voices, over } = fmVoices(proj, clock.current, (id) => plugFactor(proj, id, clock.current), probeOff.size ? probeOff : undefined, liveVals)

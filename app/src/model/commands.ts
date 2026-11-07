@@ -390,8 +390,9 @@ function setCode(ctx: Ctx, op: OpOf<'node.code.set'>): void {
   const parsed = parseExpr(source)
   if (!parsed.ok) fail('invalid-op', `식을 읽을 수 없어요(${parsed.at}번째 글자 근처): ${parsed.error}`)
   node.code!.source = source
-  const keep = (node.effects ?? []).filter((e) => e !== 'pure' && e !== 'reads-time')
-  node.effects = [...keep, parsed.ok && parsed.usesTime ? 'reads-time' : 'pure']
+  const keep = (node.effects ?? []).filter((e) => e !== 'pure' && e !== 'reads-time' && e !== 'stateful')
+  const ok = parsed.ok ? parsed : null
+  node.effects = [...keep, ...(ok?.usesState ? ['stateful' as const] : []), ...(ok?.usesTime ? ['reads-time' as const] : []), ...(!ok?.usesState && !ok?.usesTime ? ['pure' as const] : [])]
   write(ctx, ['node.code', nodeId])
   ctx.expanded.push(op)
 }
