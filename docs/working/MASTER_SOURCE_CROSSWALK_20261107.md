@@ -49,6 +49,8 @@
 
 **작업명:** Result에 하나의 실제 완성된 생성 작품 구현
 
+**추가 최신 사용자 요구:** GAP-042 — [GAP-041~044 원문/결정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+
 **추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
 - [CONCEPT_MAP.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/CONCEPT_MAP.md) — 단일 graph·runtime/신호/코드 책임 (BRANCH-ONLY-25-MAP-V1)
 - [DESIGN_SYSTEM_V1.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DESIGN_SYSTEM_V1.md) — §E1 USER_STATED 스타일/매체별 색/작품 중심·§E2·E3 Claude 임시 시안 (BRANCH-ONLY-25-MAP-V1)
@@ -218,6 +220,8 @@
 
 **작업명:** 새 계산 원리·코드·도구를 AI가 실제 발명/실행
 
+**추가 최신 사용자 요구:** GAP-043 — [GAP-041~044 원문/결정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+
 **추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
 - [LIMITS.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/LIMITS.md) — 현재 한도는 임시 안전/성능 가정, 영구 예술적 제약 아님 (BRANCH-ONLY-25-MAP-V1)
 - [P7_AI_MAKING_CW700.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P7_AI_MAKING_CW700.md) — 실제 AI 모델·새 알고리즘 제작 미완성 (BRANCH-ONLY-25-MAP-V1)
@@ -246,6 +250,8 @@
 ### PD-08
 
 **작업명:** 진짜 생성 관계의 매체 간 변환
+
+**추가 최신 사용자 요구:** GAP-041 — [GAP-041~044 원문/결정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
 - [BORROWING_LEDGER.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BORROWING_LEDGER.md) — §4b EDGE-VCV 케이블 UX; §1·3·4 기술 차용·배포 고지 (BRANCH-ONLY-25-MAP-V1)
@@ -326,6 +332,8 @@
 
 **작업명:** 전면 시각 디자인과 실제 창작 UX
 
+**추가 최신 사용자 요구:** GAP-041, GAP-042 — [GAP-041~044 원문/결정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+
 **추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
 - [BORROWING_LEDGER.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BORROWING_LEDGER.md) — §4b EDGE-VCV 케이블 UX; §1·3·4 기술 차용·배포 고지 (BRANCH-ONLY-25-MAP-V1)
 - [DESIGN_SYSTEM_V1.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DESIGN_SYSTEM_V1.md) — §E1 USER_STATED 스타일/매체별 색/작품 중심·§E2·E3 Claude 임시 시안 (BRANCH-ONLY-25-MAP-V1)
@@ -356,6 +364,8 @@
 ### PD-12
 
 **작업명:** UCR·실행기·실시간·센서/자연 데이터 확장
+
+**추가 최신 사용자 요구:** GAP-043 — [GAP-041~044 원문/결정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
 - [CONCEPT_MAP.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/CONCEPT_MAP.md) — 단일 graph·runtime/신호/코드 책임 (BRANCH-ONLY-25-MAP-V1)
@@ -394,6 +404,8 @@
 
 **작업명:** 외부 전문 프로그램·호환성·AI 기술자
 
+**추가 최신 사용자 요구:** GAP-044 — [GAP-041~044 원문/결정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+
 **추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
 - [BUGFIX_PLAN_20261106.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BUGFIX_PLAN_20261106.md) — 실제 Windows 테스트·사용자 정정·미확인 버그 (BRANCH-ONLY-25-MAP-V1)
 - [MORNING_20261104.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/MORNING_20261104.md) — 당시 외부 TD/Blender/Max 단계의 구현/미검증 이력 (BRANCH-ONLY-25-MAP-V1)
@@ -428,6 +440,8 @@
 ### PD-14
 
 **작업명:** 제품화·저장·복구·성능·배포·비교
+
+**추가 최신 사용자 요구:** GAP-043, GAP-044 — [GAP-041~044 원문/결정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
 - [BORROWING_LEDGER.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BORROWING_LEDGER.md) — §4b EDGE-VCV 케이블 UX; §1·3·4 기술 차용·배포 고지 (BRANCH-ONLY-25-MAP-V1)
@@ -978,6 +992,8 @@
 
 **작업명:** 통합 명령 계약과 타입 보호
 
+**추가 최신 사용자 요구:** GAP-041 — [GAP-041~044 원문/결정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+
 **추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
 - [CONCEPT_MAP.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/CONCEPT_MAP.md) — 단일 graph·runtime/신호/코드 책임 (BRANCH-ONLY-25-MAP-V1)
 - [UCR_DESIGN_01.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/UCR_DESIGN_01.md) — v3 UCR 저장·외부 node·typed 실행·실제 인과 (BRANCH-ONLY-25-MAP-V1)
@@ -1125,6 +1141,8 @@
 
 **작업명:** 외부 코드와 파일 접근 신뢰 경계
 
+**추가 최신 사용자 요구:** GAP-044 — [GAP-041~044 원문/결정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+
 **추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
 - [TRUST_BOUNDARY_CW207.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/TRUST_BOUNDARY_CW207.md) — 외부 데이터/브리지 비밀·권한 신뢰 경계 (BRANCH-ONLY-25-MAP-V1)
 
@@ -1146,6 +1164,8 @@
 ### CW-208
 
 **작업명:** 실행 지원 여부의 정확한 표시
+
+**추가 최신 사용자 요구:** GAP-043 — [GAP-041~044 원문/결정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
 - [LIMITS.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/LIMITS.md) — 현재 한도는 임시 안전/성능 가정, 영구 예술적 제약 아님 (BRANCH-ONLY-25-MAP-V1)
@@ -1305,6 +1325,8 @@
 
 **작업명:** 실제 GPU 입자/비주얼 첫 조각
 
+**추가 최신 사용자 요구:** GAP-042 — [GAP-041~044 원문/결정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+
 **추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
 - [P3_UCR_SLICE_CW300.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P3_UCR_SLICE_CW300.md) — P3 실제 오디오/입자/그래프 현재 구현과 결손 (BRANCH-ONLY-25-MAP-V1)
 
@@ -1358,6 +1380,8 @@
 
 **작업명:** 타입·단위·레이트 변환/명시적 피드백
 
+**추가 최신 사용자 요구:** GAP-041 — [GAP-041~044 원문/결정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+
 **추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
 - [BORROWING_LEDGER.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BORROWING_LEDGER.md) — §4b EDGE-VCV 케이블 UX; §1·3·4 기술 차용·배포 고지 (BRANCH-ONLY-25-MAP-V1)
 - [P3_UCR_SLICE_CW300.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P3_UCR_SLICE_CW300.md) — P3 실제 오디오/입자/그래프 현재 구현과 결손 (BRANCH-ONLY-25-MAP-V1)
@@ -1406,6 +1430,8 @@
 ### CW-309
 
 **작업명:** RT·GPU 실행 자원 수명 안전
+
+**추가 최신 사용자 요구:** GAP-043 — [GAP-041~044 원문/결정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
 - [LIMITS.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/LIMITS.md) — 현재 한도는 임시 안전/성능 가정, 영구 예술적 제약 아님 (BRANCH-ONLY-25-MAP-V1)
@@ -1613,6 +1639,8 @@
 ### CW-408
 
 **작업명:** 실행 계획 성능 최적화의 선택적 적용
+
+**추가 최신 사용자 요구:** GAP-043 — [GAP-041~044 원문/결정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
 - [LIMITS.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/LIMITS.md) — 현재 한도는 임시 안전/성능 가정, 영구 예술적 제약 아님 (BRANCH-ONLY-25-MAP-V1)
@@ -2224,6 +2252,8 @@
 
 **작업명:** 미지원 생성 법칙 요구를 실제 코드로
 
+**추가 최신 사용자 요구:** GAP-043 — [GAP-041~044 원문/결정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+
 **추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
 - [LIMITS.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/LIMITS.md) — 현재 한도는 임시 안전/성능 가정, 영구 예술적 제약 아님 (BRANCH-ONLY-25-MAP-V1)
 - [P8_OPEN_RULES_CW800.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P8_OPEN_RULES_CW800.md) — 열린 창작/새 생성 법칙 데모와 실제 한 작품 통합 결손 (BRANCH-ONLY-25-MAP-V1)
@@ -2246,6 +2276,8 @@
 ### CW-801
 
 **작업명:** 개체 간 생성 관계 직접 수정
+
+**추가 최신 사용자 요구:** GAP-041 — [GAP-041~044 원문/결정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
 - [P8_OPEN_RULES_CW800.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/P8_OPEN_RULES_CW800.md) — 열린 창작/새 생성 법칙 데모와 실제 한 작품 통합 결손 (BRANCH-ONLY-25-MAP-V1)
@@ -2383,6 +2415,8 @@
 
 **작업명:** 사용자 원본 22장 직접 관찰과 기록 대조
 
+**추가 최신 사용자 요구:** GAP-042 — [GAP-041~044 원문/결정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+
 **추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
 - [DESIGN_SYSTEM_V1.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DESIGN_SYSTEM_V1.md) — §E1 USER_STATED 스타일/매체별 색/작품 중심·§E2·E3 Claude 임시 시안 (BRANCH-ONLY-25-MAP-V1)
 
@@ -2406,6 +2440,8 @@
 ### CW-901
 
 **작업명:** 결과·구조·Inspector 시각 기반 교체
+
+**추가 최신 사용자 요구:** GAP-042 — [GAP-041~044 원문/결정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
 - [DESIGN_SYSTEM_V1.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DESIGN_SYSTEM_V1.md) — §E1 USER_STATED 스타일/매체별 색/작품 중심·§E2·E3 Claude 임시 시안 (BRANCH-ONLY-25-MAP-V1)
@@ -2432,6 +2468,8 @@
 
 **작업명:** 새 디자인의 한 화면 파일럿
 
+**추가 최신 사용자 요구:** GAP-042 — [GAP-041~044 원문/결정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+
 **추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
 - [DESIGN_SYSTEM_V1.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DESIGN_SYSTEM_V1.md) — §E1 USER_STATED 스타일/매체별 색/작품 중심·§E2·E3 Claude 임시 시안 (BRANCH-ONLY-25-MAP-V1)
 
@@ -2454,6 +2492,8 @@
 ### CW-903
 
 **작업명:** 전체 공통 컴포넌트 정밀화
+
+**추가 최신 사용자 요구:** GAP-041, GAP-042 — [GAP-041~044 원문/결정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
 - [BORROWING_LEDGER.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BORROWING_LEDGER.md) — §4b EDGE-VCV 케이블 UX; §1·3·4 기술 차용·배포 고지 (BRANCH-ONLY-25-MAP-V1)
@@ -2506,6 +2546,8 @@
 
 **작업명:** 특수 컨트롤·모듈 관계 조작 UX 실험
 
+**추가 최신 사용자 요구:** GAP-041, GAP-042 — [GAP-041~044 원문/결정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+
 **추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
 - [BORROWING_LEDGER.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BORROWING_LEDGER.md) — §4b EDGE-VCV 케이블 UX; §1·3·4 기술 차용·배포 고지 (BRANCH-ONLY-25-MAP-V1)
 - [DESIGN_SYSTEM_V1.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DESIGN_SYSTEM_V1.md) — §E1 USER_STATED 스타일/매체별 색/작품 중심·§E2·E3 Claude 임시 시안 (BRANCH-ONLY-25-MAP-V1)
@@ -2530,6 +2572,8 @@
 ### CW-906
 
 **작업명:** 접근성·키보드·국제화·고DPI
+
+**추가 최신 사용자 요구:** GAP-042 — [GAP-041~044 원문/결정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
 - [DESIGN_SYSTEM_V1.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DESIGN_SYSTEM_V1.md) — §E1 USER_STATED 스타일/매체별 색/작품 중심·§E2·E3 Claude 임시 시안 (BRANCH-ONLY-25-MAP-V1)
@@ -2591,6 +2635,8 @@
 
 **작업명:** 지속 실행·복구·자원 스트레스
 
+**추가 최신 사용자 요구:** GAP-043 — [GAP-041~044 원문/결정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
+
 **추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
 - [BUGFIX_PLAN_20261106.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BUGFIX_PLAN_20261106.md) — 실제 Windows 테스트·사용자 정정·미확인 버그 (BRANCH-ONLY-25-MAP-V1)
 - [DEV_CHECKS.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DEV_CHECKS.md) — 회귀 보전·CI·실제 결과·빠른 검사 원칙 (BRANCH-ONLY-25-MAP-V1)
@@ -2615,6 +2661,8 @@
 ### CW-1003
 
 **작업명:** 실제 릴리스 파일과 서드파티 고지
+
+**추가 최신 사용자 요구:** GAP-044 — [GAP-041~044 원문/결정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
 - [BORROWING_LEDGER.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BORROWING_LEDGER.md) — §4b EDGE-VCV 케이블 UX; §1·3·4 기술 차용·배포 고지 (BRANCH-ONLY-25-MAP-V1)
@@ -2641,6 +2689,8 @@
 ### CW-1004
 
 **작업명:** 문서·매뉴얼·샘플 작품 제품 진실성
+
+**추가 최신 사용자 요구:** GAP-044 — [GAP-041~044 원문/결정](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **추가 필독 — 실행 브랜치에만 존재하는 사용자 구상·설계·검증 원문:**
 - [EVIDENCE_PACKET.md](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/EVIDENCE_PACKET.md) — 실제 코드·테스트/Windows 등급 인계 포맷 (BRANCH-ONLY-25-MAP-V1)
