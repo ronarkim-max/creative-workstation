@@ -7,6 +7,12 @@
 
 **핵심 정책:** 각 시스템의 실제 소유권 유지(Live 클립/장치 = Live, 우리 그래프/Closure = 우리 프로그램). 외부 상태 읽기를 완전한 DSP 원본/내부 플러그인 구조 획득으로 과장하지 않는다. Sample/audio/MIDI/parameter/clip metadata/관찰된 반응/추정된 관계를 구분. Live 외부 수정은 우리 Undo가 자동 원상복구할 수 있다고 표시하지 않음.
 
+## 철학 기반 심화 설계안 (2026-11-07 / 사용자 후속 구상)
+
+- [PD08A_CREATIVE_INTEGRATION_DEEP_DESIGN_20261107.md](PD08A_CREATIVE_INTEGRATION_DEEP_DESIGN_20261107.md) — **구상 초안 / 미승인**. S1 Live MIDI 드럼의 리듬 성질 포착→CW 입자/FM 생성 관계→새 Live clip, S2 Live 처리 오디오↔시각 상태↔Live 악기 피드백, S3 AI 새 법칙→Live MIDI/audio, S4 Max patch opt-in 포트. 동일 Closure/Mapping/Branch·권한/출처/시간 계약 재사용. **A1 단순 연결 테스트를 제품 완료로 취급하지 않으며 S1 실앱 완주 우선**.
+- 공식 Live API 제약: M4L live.remote~의 외부 실시간 제어는 대상 Live automation을 비활성화할 수 있으므로 **관찰/임시 점유/새 클립·오토메이션 적용을 분리**한다. Live 외부 원본 구조의 원인 관찰과 AI 추정 모델을 혼동하지 않는다. 구현 방향으로 확정하려면 실앱 검증과 관련 미결정을 거친다.
+- A4의 VST3 방식이 단일 강제 경로는 아니다. **M4L 호스트 내 DSP와 네이티브 VST3 IPC를 실제 작업·성능·자율성 기준으로 비교**하고 필요한 경로만 채택한다. 본문 A0~A7 기존 권고·수용조건은 이 자료가 구현 전 추가 검토하게 한다.
+
 ## 1. 기술 연결 구조 — 역할 분리
 ```text
 Creative Workstation (Artwork Graph / UCR / UI / AI)
