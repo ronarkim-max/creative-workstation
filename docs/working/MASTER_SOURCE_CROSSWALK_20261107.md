@@ -40,6 +40,8 @@
 
 **작업명:** Result에 하나의 실제 완성된 생성 작품 구현
 
+**인터뷰 원문 단위:** UIR-001, UIR-002, UIR-003, UIR-004, UIR-056, UIR-057, UIR-058, UIR-059 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-006, GAP-009, GAP-013, GAP-024 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **확인할 구현·구상 세부:** 한 작품 Result·실제 출력·구조↔소리/3D.
@@ -61,6 +63,8 @@
 ### PD-02
 
 **작업명:** 실제 AI가 작품 생성·수정
+
+**인터뷰 원문 단위:** UIR-027, UIR-028, UIR-029, UIR-030, UIR-052, UIR-053, UIR-054, UIR-055, UIR-065, UIR-066, UIR-067, UIR-068 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-001, GAP-007, GAP-016, GAP-021, GAP-022, GAP-035, GAP-040 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -86,6 +90,8 @@
 
 **작업명:** Result에서 구성요소·관계 직접 선택 및 제어
 
+**인터뷰 원문 단위:** UIR-013, UIR-014, UIR-015, UIR-016, UIR-017, UIR-056, UIR-057, UIR-058, UIR-059 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-005, GAP-038 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **확인할 구현·구상 세부:** 결과 객체/소리/관계 선택과 직접 제어.
@@ -105,6 +111,8 @@
 ### PD-04
 
 **작업명:** 완성품의 실제 생성 부분 뜯기/해체
+
+**인터뷰 원문 단위:** UIR-009, UIR-010, UIR-011, UIR-012, UIR-077, UIR-078, UIR-079, UIR-080 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-038 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -127,6 +135,8 @@
 ### PD-05
 
 **작업명:** 뜯은 조각을 다른 부분과 실제 재조립
+
+**인터뷰 원문 단위:** UIR-005, UIR-006, UIR-007, UIR-008, UIR-018, UIR-019, UIR-020, UIR-021, UIR-043, UIR-044, UIR-045, UIR-046, UIR-047, UIR-077, UIR-078, UIR-079, UIR-080, UIR-084, UIR-085, UIR-086 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **확인할 구현·구상 세부:** 조각·관계·state 편집/재조립·매체간 이식.
 
@@ -209,6 +219,8 @@
 
 **작업명:** 급진 실험·분기·A/B·부분 채택
 
+**인터뷰 원문 단위:** UIR-005, UIR-006, UIR-007, UIR-008, UIR-031, UIR-032, UIR-033, UIR-034, UIR-065, UIR-066, UIR-067, UIR-068, UIR-069, UIR-070, UIR-071, UIR-072, UIR-081, UIR-082, UIR-083, UIR-084, UIR-085, UIR-086 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-004, GAP-010, GAP-016, GAP-018, GAP-019, GAP-020, GAP-023 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **확인할 구현·구상 세부:** 실험 자유/branch/검증·일부만 채택.
@@ -231,6 +243,8 @@
 
 **작업명:** 개인 창작 도구·Skill Studio·AI UI 생성
 
+**인터뷰 원문 단위:** UIR-009, UIR-010, UIR-011, UIR-012, UIR-018, UIR-019, UIR-020, UIR-021, UIR-077, UIR-078, UIR-079, UIR-080 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-022, GAP-028, GAP-038 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **확인할 구현·구상 세부:** Skill Studio·AI 도구·사용자 UI 제작.
@@ -251,6 +265,8 @@
 ### PD-11
 
 **작업명:** 전면 시각 디자인과 실제 창작 UX
+
+**인터뷰 원문 단위:** UIR-009, UIR-010, UIR-011, UIR-012, UIR-013, UIR-014, UIR-015, UIR-016, UIR-017, UIR-018, UIR-019, UIR-020, UIR-021, UIR-022, UIR-023, UIR-024, UIR-025, UIR-026, UIR-027, UIR-028, UIR-029, UIR-030, UIR-048, UIR-049, UIR-050, UIR-051, UIR-060, UIR-061, UIR-062, UIR-063, UIR-064, UIR-073, UIR-074, UIR-075, UIR-076, UIR-087, UIR-088, UIR-089, UIR-090 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-001, GAP-014, GAP-015, GAP-017, GAP-018, GAP-021, GAP-028, GAP-032, GAP-039 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -275,6 +291,8 @@
 ### PD-12
 
 **작업명:** UCR·실행기·실시간·센서/자연 데이터 확장
+
+**인터뷰 원문 단위:** UIR-001, UIR-002, UIR-003, UIR-004, UIR-035, UIR-036, UIR-037, UIR-038, UIR-052, UIR-053, UIR-054, UIR-055, UIR-060, UIR-061, UIR-062, UIR-063, UIR-064, UIR-069, UIR-070, UIR-071, UIR-072, UIR-073, UIR-074, UIR-075, UIR-076 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-004, GAP-008, GAP-009, GAP-010, GAP-023, GAP-024, GAP-025, GAP-030, GAP-039 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -302,6 +320,8 @@
 
 **작업명:** 외부 전문 프로그램·호환성·AI 기술자
 
+**인터뷰 원문 단위:** UIR-022, UIR-023, UIR-024, UIR-025, UIR-026, UIR-031, UIR-032, UIR-033, UIR-034 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-002, GAP-003, GAP-005, GAP-006, GAP-011, GAP-012, GAP-013, GAP-027, GAP-040 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **확인할 구현·구상 세부:** 전문 앱 실제 연동·AI 기술자/안전.
@@ -326,6 +346,8 @@
 
 **작업명:** 제품화·저장·복구·성능·배포·비교
 
+**인터뷰 원문 단위:** UIR-001, UIR-002, UIR-003, UIR-004, UIR-031, UIR-032, UIR-033, UIR-034, UIR-043, UIR-044, UIR-045, UIR-046, UIR-047, UIR-048, UIR-049, UIR-050, UIR-051, UIR-052, UIR-053, UIR-054, UIR-055, UIR-087, UIR-088, UIR-089, UIR-090 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-020, GAP-021, GAP-026, GAP-027, GAP-029, GAP-032, GAP-033, GAP-034, GAP-037 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **확인할 구현·구상 세부:** 작품 저장/배포·창작 과제 비교·실앱 품질.
@@ -348,6 +370,8 @@
 ### PD-15
 
 **작업명:** 선택적 확장 — 당장 본체 완료 요건 아님
+
+**인터뷰 원문 단위:** UIR-005, UIR-006, UIR-007, UIR-008, UIR-035, UIR-036, UIR-037, UIR-038, UIR-039, UIR-040, UIR-041, UIR-042, UIR-073, UIR-074, UIR-075, UIR-076, UIR-081, UIR-082, UIR-083 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-026, GAP-036 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -806,6 +830,8 @@
 
 **작업명:** 안전한 작업 복구의 범위 확장
 
+**인터뷰 원문 단위:** UIR-031, UIR-032, UIR-033, UIR-034, UIR-087, UIR-088, UIR-089, UIR-090 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-020 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** Undo 세션/버전/백업/원본 유지.
@@ -825,6 +851,8 @@
 
 **작업명:** 라이브러리 자산 저장 기반
 
+**인터뷰 원문 단위:** UIR-018, UIR-019, UIR-020, UIR-021, UIR-043, UIR-044, UIR-045, UIR-046, UIR-047, UIR-084, UIR-085, UIR-086 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
+
 **이 CW에서 원문과 실제 코드를 대조할 주제:** Fragment/asset 영속 저장, Windows/IndexedDB.
 
 **필독 정확한 원문 위치:**
@@ -841,6 +869,8 @@
 ### CW-205
 
 **작업명:** 라이브러리 파일 import/export와 전송
+
+**인터뷰 원문 단위:** UIR-043, UIR-044, UIR-045, UIR-046, UIR-047 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-034 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -932,6 +962,8 @@
 
 **작업명:** UCR typed 작품/상태/effect 계약 보완
 
+**인터뷰 원문 단위:** UIR-001, UIR-002, UIR-003, UIR-004 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
+
 **이 CW에서 원문과 실제 코드를 대조할 주제:** UCR 작품·상태·effect·타입 계약.
 
 **필독 정확한 원문 위치:**
@@ -984,6 +1016,8 @@
 
 **작업명:** 실제 제어 실행기와 데이터 원천
 
+**인터뷰 원문 단위:** UIR-001, UIR-002, UIR-003, UIR-004, UIR-052, UIR-053, UIR-054, UIR-055 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-025, GAP-030 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 센서/자연 원본 신호·제어.
@@ -1021,6 +1055,8 @@
 
 **작업명:** 실제 GPU 입자/비주얼 첫 조각
 
+**인터뷰 원문 단위:** UIR-056, UIR-057, UIR-058, UIR-059 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-024 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** GPU/3D 생성·정직한 CPU Canvas fallback.
@@ -1039,6 +1075,8 @@
 ### CW-306
 
 **작업명:** 하나의 바람→입자→FM 실제 상호작용
+
+**인터뷰 원문 단위:** UIR-001, UIR-002, UIR-003, UIR-004, UIR-056, UIR-057, UIR-058, UIR-059 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-006, GAP-009 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -1112,6 +1150,8 @@
 ### CW-400
 
 **작업명:** 공통 시간·타임스탬프 계약
+
+**인터뷰 원문 단위:** UIR-035, UIR-036, UIR-037, UIR-038, UIR-069, UIR-070, UIR-071, UIR-072 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-004, GAP-008, GAP-023 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -1223,6 +1263,8 @@
 
 **작업명:** 센서·MIDI·외부 IO 첫 실제 입력
 
+**인터뷰 원문 단위:** UIR-035, UIR-036, UIR-037, UIR-038, UIR-073, UIR-074, UIR-075, UIR-076 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-025, GAP-030 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** MIDI·센서·외부 입력 장치.
@@ -1261,6 +1303,8 @@
 
 **작업명:** 실행 계획 성능 최적화의 선택적 적용
 
+**인터뷰 원문 단위:** UIR-060, UIR-061, UIR-062, UIR-063, UIR-064 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-024 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 실행 계획 최적화·직접 편집 자유 유지.
@@ -1278,6 +1322,8 @@
 ### CW-500
 
 **작업명:** 결과 화면의 실제 대상 선택/참조
+
+**인터뷰 원문 단위:** UIR-013, UIR-014, UIR-015, UIR-016, UIR-017, UIR-056, UIR-057, UIR-058, UIR-059 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-005 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -1298,6 +1344,8 @@
 ### CW-501
 
 **작업명:** 다중 입구와 Selection Expression
+
+**인터뷰 원문 단위:** UIR-013, UIR-014, UIR-015, UIR-016, UIR-017 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** selection expression·목록/AI/사건 경로.
 
@@ -1334,6 +1382,8 @@
 
 **작업명:** 원인 Trace: 실제 구조와 AI 추정 분리
 
+**인터뷰 원문 단위:** UIR-009, UIR-010, UIR-011, UIR-012 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-005 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 확정 원인/기여/AI 추정/반사실 관찰.
@@ -1351,6 +1401,8 @@
 ### CW-504
 
 **작업명:** Fragment의 열린 편집 단위
+
+**인터뷰 원문 단위:** UIR-077, UIR-078, UIR-079, UIR-080 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 관계·상태·임의 새 원리까지 Fragment 허용.
 
@@ -1437,6 +1489,8 @@
 
 **작업명:** 분기 스냅샷과 버전 트리
 
+**인터뷰 원문 단위:** UIR-031, UIR-032, UIR-033, UIR-034, UIR-069, UIR-070, UIR-071, UIR-072, UIR-081, UIR-082, UIR-083, UIR-084, UIR-085, UIR-086 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-004, GAP-019, GAP-020, GAP-023 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 분기/트리/원본 보호·세션 수명.
@@ -1470,6 +1524,8 @@
 ### CW-602
 
 **작업명:** 원본과 실험의 A/B 결과 동기 비교
+
+**인터뷰 원문 단위:** UIR-005, UIR-006, UIR-007, UIR-008 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-018, GAP-019 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -1507,6 +1563,8 @@
 
 **작업명:** 조각 재사용의 외부 독립성
 
+**인터뷰 원문 단위:** UIR-005, UIR-006, UIR-007, UIR-008, UIR-018, UIR-019, UIR-020, UIR-021, UIR-077, UIR-078, UIR-079, UIR-080, UIR-084, UIR-085, UIR-086 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
+
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 독립 조각·live binding·다매체 이식.
 
 **필독 정확한 원문 위치:**
@@ -1523,6 +1581,8 @@
 ### CW-605
 
 **작업명:** 시연 행동의 Skill 후보 도출
+
+**인터뷰 원문 단위:** UIR-009, UIR-010, UIR-011, UIR-012, UIR-077, UIR-078, UIR-079, UIR-080 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-022, GAP-038 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -1541,6 +1601,8 @@
 ### CW-606
 
 **작업명:** Skill Studio 버전/테스트/권한
+
+**인터뷰 원문 단위:** UIR-009, UIR-010, UIR-011, UIR-012 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** Skill Studio 등록·테스트·버전 고정.
 
@@ -1577,6 +1639,8 @@
 
 **작업명:** 전문 창작 도구 capability discovery
 
+**인터뷰 원문 단위:** UIR-052, UIR-053, UIR-054, UIR-055 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-021, GAP-040 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 전문 앱/엔진 capability 탐색.
@@ -1596,6 +1660,8 @@
 
 **작업명:** 단일 AI 작업 계약과 안전한 계획 제안
 
+**인터뷰 원문 단위:** UIR-027, UIR-028, UIR-029, UIR-030, UIR-065, UIR-066, UIR-067, UIR-068 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-001, GAP-016, GAP-021, GAP-022, GAP-035, GAP-040 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 실제 모델과 안전 plan/execute/observe.
@@ -1613,6 +1679,8 @@
 ### CW-702
 
 **작업명:** AI가 실제 구조를 만들 수 있는 명령 확장
+
+**인터뷰 원문 단위:** UIR-027, UIR-028, UIR-029, UIR-030 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-001, GAP-021, GAP-022, GAP-035, GAP-040 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -1632,6 +1700,8 @@
 ### CW-703
 
 **작업명:** 안전한 사용자 정의 코드 노드 첫 수직 슬라이스
+
+**인터뷰 원문 단위:** UIR-022, UIR-023, UIR-024, UIR-025, UIR-026 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-007, GAP-022, GAP-040 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -1766,6 +1836,8 @@
 
 **작업명:** 원리 수준의 자유 실험
 
+**인터뷰 원문 단위:** UIR-065, UIR-066, UIR-067, UIR-068 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-010, GAP-016, GAP-018, GAP-036 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 급진 탐색/생성 원리 변형과 취향 중립.
@@ -1877,6 +1949,8 @@
 
 **작업명:** 결과·구조·Inspector 시각 기반 교체
 
+**인터뷰 원문 단위:** UIR-022, UIR-023, UIR-024, UIR-025, UIR-026, UIR-060, UIR-061, UIR-062, UIR-063, UIR-064 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-014, GAP-015, GAP-032 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 배치/행동 유지, 외관 전면 교체.
@@ -1914,6 +1988,8 @@
 ### CW-903
 
 **작업명:** 전체 공통 컴포넌트 정밀화
+
+**인터뷰 원문 단위:** UIR-013, UIR-014, UIR-015, UIR-016, UIR-017, UIR-018, UIR-019, UIR-020, UIR-021, UIR-022, UIR-023, UIR-024, UIR-025, UIR-026, UIR-027, UIR-028, UIR-029, UIR-030, UIR-087, UIR-088, UIR-089, UIR-090 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-001, GAP-014, GAP-015, GAP-018 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -1975,6 +2051,8 @@
 
 **작업명:** 접근성·키보드·국제화·고DPI
 
+**인터뷰 원문 단위:** UIR-048, UIR-049, UIR-050, UIR-051, UIR-073, UIR-074, UIR-075, UIR-076, UIR-087, UIR-088, UIR-089, UIR-090 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-021 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 한영/고DPI/키보드/dual-monitor 사용성.
@@ -2010,6 +2088,8 @@
 
 **작업명:** 세 분야 창작 수용 시나리오
 
+**인터뷰 원문 단위:** UIR-001, UIR-002, UIR-003, UIR-004 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
+
 **이 CW에서 원문과 실제 코드를 대조할 주제:** AI 작품/급진 실험/해체 재구성 실제 시나리오.
 
 **필독 정확한 원문 위치:**
@@ -2044,6 +2124,8 @@
 ### CW-1003
 
 **작업명:** 실제 릴리스 파일과 서드파티 고지
+
+**인터뷰 원문 단위:** UIR-031, UIR-032, UIR-033, UIR-034, UIR-043, UIR-044, UIR-045, UIR-046, UIR-047, UIR-048, UIR-049, UIR-050, UIR-051, UIR-052, UIR-053, UIR-054, UIR-055 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **해당 작업의 추가 원문·미해결·정정:** GAP-027, GAP-034 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
@@ -2102,6 +2184,8 @@
 
 **작업명:** 구조 변형을 연주하는 공연 실험
 
+**인터뷰 원문 단위:** UIR-005, UIR-006, UIR-007, UIR-008, UIR-035, UIR-036, UIR-037, UIR-038 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-026 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 구조 변형을 공연 제스처로 변환.
@@ -2120,6 +2204,8 @@
 
 **작업명:** 전시 무인 운영·센서·원격 복구
 
+**인터뷰 원문 단위:** UIR-039, UIR-040, UIR-041, UIR-042, UIR-081, UIR-082, UIR-083 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
+
 **해당 작업의 추가 원문·미해결·정정:** GAP-026 — [40개 세부 조건 원문 연결](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 전시·무인 센서/비상/원격 기록·복구.
@@ -2137,6 +2223,8 @@
 ### CW-1102
 
 **작업명:** 동시 공동 편집과 퍼블리싱
+
+**인터뷰 원문 단위:** UIR-073, UIR-074, UIR-075, UIR-076 — [90개 정확한 원문 줄/변경 이력](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md).
 
 **이 CW에서 원문과 실제 코드를 대조할 주제:** 공동 편집 및 권한/공유: 현재 후순위.
 
