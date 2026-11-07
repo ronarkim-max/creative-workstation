@@ -255,3 +255,15 @@ body, .workstation { background: var(--bg); color: var(--text); }
 /* PD-08A 작품 → Live 클립 */
 .live-clip { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 8px; border: 1px solid var(--line, #2a2f3a); border-radius: 6px; margin: 4px 0; font-size: 12px; }
 .live-clip small, .live-clip p { flex-basis: 100%; margin: 0; }
+
+/* PD-09 버전 나란히 재기 */
+.branch-compare { display: grid; gap: 6px; margin-top: 8px; }
+.branch-compare-scroll { overflow-x: auto; max-width: 100%; }
+.branch-compare table { border-collapse: collapse; font-size: 12px; }
+.branch-compare th, .branch-compare td { border: 1px solid var(--line, #333); padding: 4px 6px; vertical-align: top; text-align: left; }
+.branch-compare thead th { display: table-cell; min-width: 140px; }
+.branch-compare thead th > * { display: block; }
+.branch-compare td[data-differs] { background: color-mix(in srgb, currentColor 7%, transparent); }
+.branch-compare th[data-executable="false"] { opacity: .8; }
+.branch-spark { display: block; color: var(--accent, #9cf); }
+.version-tree:has(.branch-compare table) { width: min(1100px, calc(100% - 20px)); max-height: min(85%, 760px); }

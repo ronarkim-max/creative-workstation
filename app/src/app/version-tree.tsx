@@ -2,6 +2,8 @@ import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { appNotice } from './app-notice.ts'
 import { versionChanges, versionTree, type Version, type VersionTreeNode } from '../loop/branch.ts'
 import { adoptableChanges, structureStores, structureValueDiff, tdVersionsStore, tdViewStore, type StructureSource, type TdStructure } from '../loop/td-structure.ts'
+import { compareVersions, type Comparison } from '../loop/branch-compare.ts'
+import type { Project } from '../model/types.ts'
 import { canRemoveCopy, describeResult, editExternalValue, externalHistory, removeCopy } from './external-edits.ts'
 
 /**
@@ -9,13 +11,43 @@ import { canRemoveCopy, describeResult, editExternalValue, externalHistory, remo
  * 각 가지에 어디서 갈라졌는지(잡은 순간 시각)와 갈라진 뒤 바뀐 것(값·노드)을 보이고, 누르면 그 버전으로 간다.
  * 버전은 작품 파일에는 들어가지 않고, 이 컴퓨터에 자동 저장돼 다시 켜서 "이어서 하기"하면 되살아난다(Q-03 확장).
  */
-export function VersionTree({ versions, currentId, onChoose, onClose, onMerge, side = false }: { versions: readonly Version[]; currentId: string | null; onChoose: (v: Version | null) => void; onClose: () => void; onMerge?: (v: Version) => void; side?: boolean }) {
+/** PD-09: 버전 나란히 재기 — 같은 시계로 처음부터 다시 돌린 실제 출력(점수·순위 없음). 누르면 계산(무거울 수 있어 자동으로 안 함) */
+function Spark({ values, lo, hi }: { values: number[] | null; lo: number; hi: number }) {
+  if (!values) return <span className="muted">실행 안 됨</span>
+  const w = 120, h = 28, span = hi - lo || 1
+  const d = values.map((v, i) => `${i ? 'L' : 'M'}${((i / Math.max(1, values.length - 1)) * w).toFixed(1)},${(h - ((v - lo) / span) * h).toFixed(1)}`).join(' ')
+  return <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} aria-hidden="true" className="branch-spark"><path d={d} fill="none" stroke="currentColor" strokeWidth={1.2} /></svg>
+}
+export function BranchCompare({ original, versions, onMerge }: { original: Project; versions: readonly Version[]; onMerge?: (v: Version) => void }) {
+  const [c, setC] = useState<Comparison | null>(null)
+  const run = () => setC(compareVersions({ name: '원래 작품', document: original }, versions.map((v) => ({ id: v.id, name: v.name, base: v.experiment.base.document, document: v.experiment.store.getCommittedState().document })), 6))
+  return <section className="branch-compare" aria-label="버전 나란히 재기">
+    <button onClick={run}>{c ? '다시 재기' : '버전 나란히 재기(같은 시계로)'}</button>
+    {c && <>
+      <p className="muted">{c.note} · {c.seconds}초</p>
+      <div className="branch-compare-scroll"><table>
+        <thead><tr><th>출력</th>{c.columns.map((col) => { const v = versions.find((x) => x.id === col.id); return <th key={col.id} data-executable={col.executable}>
+          <strong>{col.name}</strong>
+          <small>{col.id === 'original' ? '기준' : `값 ${col.changes.params} · 노드 ${col.changes.nodes} · 연결 ${col.changes.edges}${col.changes.other ? ` · 기타 ${col.changes.other}` : ''}`}</small>
+          {!col.executable && <small role="note" title={col.blocked.join('\n')}>실행 안 됨 — {col.blocked.slice(0, 2).join(' / ')} · 구조에서 그 연결을 고치면 다시 재요(버전은 그대로 남음)</small>}
+          {v && onMerge && <button onClick={() => onMerge(v)} aria-label={`이 버전에서 고른 것만 원래로: ${col.name}`}>고른 것만 원래로</button>}
+        </th> })}</tr></thead>
+        <tbody>{c.rows.map((r) => { const all = r.series.flatMap((s) => s ?? []), lo = Math.min(...all), hi = Math.max(...all); return <tr key={r.key}>
+          <th scope="row">{r.label}<br /><small>{r.what}</small></th>
+          {r.series.map((s, i) => <td key={i} data-differs={r.differs[i] || undefined}><Spark values={s} lo={lo} hi={hi} />{s && <small>{Math.min(...s).toFixed(3)}~{Math.max(...s).toFixed(3)}{i > 0 ? (r.differs[i] ? ' · 원래와 다름' : ' · 원래와 같음') : ''}</small>}</td>)}
+        </tr> })}</tbody>
+      </table></div>
+    </>}
+  </section>
+}
+
+export function VersionTree({ versions, currentId, onChoose, onClose, onMerge, side = false, original }: { versions: readonly Version[]; currentId: string | null; onChoose: (v: Version | null) => void; onClose: () => void; onMerge?: (v: Version) => void; side?: boolean; /** PD-09 나란히 재기 기준 */ original?: Project }) {
   // 버전 안의 작품이 바뀌면 바뀐 수를 다시 센다
   useSyncExternalStore((f) => { const offs = versions.map((v) => v.experiment.store.subscribe(f)); return () => offs.forEach((o) => o()) }, () => versions.map((v) => v.experiment.store.getCommittedState().revision).join(','))
   const { roots, unknown } = versionTree(versions)
   const row = (n: VersionTreeNode, depth: number): ReactNode => {
     const v = n.version, c = versionChanges(v), current = v.id === currentId
-    const what = [c.params ? `값 ${c.params}개` : '', c.added ? `노드 +${c.added}` : '', c.removed ? `노드 −${c.removed}` : ''].filter(Boolean).join(' · ') || '아직 안 바꿈'
+    const what = [c.params ? `값 ${c.params}개` : '', c.added ? `노드 +${c.added}` : '', c.removed ? `노드 −${c.removed}` : '', c.edges ? `연결 ${c.edges > 0 ? "+" : ""}${c.edges}` : ''].filter(Boolean).join(' · ') || '아직 안 바꿈'
     return <li key={v.id} style={{ ['--depth' as string]: depth }}>
       <button className="version-node" aria-current={current || undefined} onClick={() => onChoose(v)} title={v.name}>
         <strong>{v.name}</strong>
@@ -28,6 +60,7 @@ export function VersionTree({ versions, currentId, onChoose, onClose, onMerge, s
   }
   return <section className="version-tree" aria-label="버전 나무" data-side={side || undefined}>
     <header><strong>버전 나무</strong><small className="muted">누르면 그 버전으로 · 원래 작품은 그대로</small><button onClick={onClose} aria-label="버전 나무 닫기">닫기</button></header>
+    {original && versions.length > 0 && <BranchCompare original={original} versions={versions} onMerge={onMerge} />}
     <ul className="version-tree-root">
       <li><button className="version-node root" aria-current={currentId === null || undefined} onClick={() => onChoose(null)}><strong>원래 작품 · 우리 구조</strong><small>뿌리</small></button>
         {roots.length > 0 && <ul>{roots.map((n) => row(n, 1))}</ul>}

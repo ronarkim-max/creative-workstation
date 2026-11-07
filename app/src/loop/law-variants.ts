@@ -9,7 +9,9 @@ import { executeTransaction, type Op } from '../model/commands.ts'
 import type { Project } from '../model/types.ts'
 import { seededRandom } from './signal.ts'
 import { exprNode } from './templates.ts'
-import { resultSimIds } from './particles.ts'
+import { resultSimIds, SIM_NODE_TEMPLATE_ID } from './particles.ts'
+import { resultFormIds } from './form3d.ts'
+import { oscIds } from './oscillators.ts'
 
 export interface Variant { name: string; kind: 'values' | 'law'; law?: string; ops: Op[]; ok: boolean; problem?: string; document?: Project; diff: { params: number; nodes: number; edges: number; code: number } }
 
@@ -60,5 +62,22 @@ export function lawVariants(p: Project, seed = 1, makeId: () => string = () => c
       { type: 'node.code.set', args: { nodeId: id, source: 'clamp(2 - x * 3, 0, 2)' } },
     ], 'clamp(2 - x * 3, 0, 2)')
   } else insert('시간 박동으로 접기', 'x * (0.5 + 0.5 * sin(t * 6))')
+  // PD-09 "세 가지 다른 생성법"(매체 동등 — 소리만이 아님): 3D 형태로 들어가는 조절 앞에 식(문턱 넘을 때만 밀기 — 머뭇거림)
+  const form = resultFormIds(p)[0]
+  const formIn = form ? p.composition.edgeOrder.map((id) => p.composition.edges[id]!).find((x) => x && x.target.nodeId === form && (x.target.portId === 'push' || x.target.portId === 'pulse')) : undefined
+  if (formIn) {
+    const id = makeId(), node = exprNode(id, 'x'); node.label = '3D: 문턱 넘을 때만 밀기(머뭇거림)'
+    const law = 'step(0.45, x) * (x - 0.45) * 4'
+    tryOps(node.label, 'law', [
+      { type: 'node.add', args: { node, position: { x: (p.layout.nodes[form!]?.x ?? 0) - 180, y: (p.layout.nodes[form!]?.y ?? 0) + 120 } } },
+      { type: 'edge.disconnect', args: { edgeId: formIn.id } },
+      { type: 'edge.connect', args: { edge: { id: makeId(), source: formIn.source, target: { nodeId: id, portId: 'in' } } } },
+      { type: 'edge.connect', args: { edge: { id: makeId(), source: { nodeId: id, portId: 'out' }, target: formIn.target } } },
+      { type: 'node.code.set', args: { nodeId: id, source: law } },
+    ], law)
+  }
+  // 관계가 다른 후보(PD-08 관계 잇기): 입자 이웃 그래프 → 발진기 결합 구조(값 복사가 아니라 구조) — 둘 다 있을 때
+  const osc = oscIds(p)[0], simId = sim ?? (p.composition.nodes[SIM_NODE_TEMPLATE_ID] ? SIM_NODE_TEMPLATE_ID : undefined)
+  if (osc && simId) tryOps('관계: 입자 이웃 → 발진기 결합 구조', 'law', [{ type: 'edge.connect', args: { edge: { id: makeId(), source: { nodeId: simId, portId: 'neighbors' }, target: { nodeId: osc, portId: 'topology' } } } }], 'neighbors → topology')
   return out
 }
