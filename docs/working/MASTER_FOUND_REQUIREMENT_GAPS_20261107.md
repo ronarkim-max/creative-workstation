@@ -1,6 +1,6 @@
-# 신규 누락·약하게 매핑된 세부 요구 40개 — 개발 계획 보완 (2026-11-07)
+# 신규 누락·약하게 매핑된 세부 요구 44개 — 개발 계획 보완 (2026-11-07)
 
-이 목록은 지난 PRODUCT_COMPLETION_BLUEPRINT의 104개 **상위 요구**와 GitHub 원문·최근 사용자 정정을 재대조하면서 별도 추적이 필요한 것으로 확인한 40개 **세부 항목**이다. 일부는 원래 문서의 넓은 문장 안에 암시되어 있었지만 Claude가 잊기 쉬웠으므로 독립 ID로 격상한다. 신규 기능을 40개 무조건 더하라는 뜻이 아니다. APPROVED는 구현, REJECTED는 재도입 금지, OPEN/DEFERRED는 조건·재검토 시점 보존이다.
+이 목록은 지난 PRODUCT_COMPLETION_BLUEPRINT의 104개 **상위 요구**와 GitHub 원문·최근 사용자 정정을 재대조하면서 별도 추적이 필요한 것으로 확인한 44개 **세부 항목**이다. 일부는 원래 문서의 넓은 문장 안에 암시되어 있었지만 Claude가 잊기 쉬웠으므로 독립 ID로 격상한다. 신규 기능을 44개 무조건 더하라는 뜻이 아니다. APPROVED는 구현, REJECTED는 재도입 금지, OPEN/DEFERRED는 조건·재검토 시점 보존이다.
 
 **읽을 곳:** MASTER_SOURCE_CROSSWALK_20261107.md (PD 16/CW 101 각각의 상세 출처), MASTER_DECISION_BY_DECISION_TRACE_20261107.md (DL-001~073+열린 기술의제), MASTER_GITHUB_SOURCE_INVENTORY_20261107.md (archive·issues·PR·댓글·디자인 PNG 전수 주소). 여기에 없는 원문·댓글은 새로 찾을 때 반드시 매핑을 추가한다.
 
@@ -47,10 +47,15 @@
 | GAP-039 | 아직 결정할 수 없는 항목 유예 | [G 원문](https://github.com/ronarkim-max/creative-workstation/blob/docs/decision-timing-evidence-20261106/docs/working/DECISION_TIMING_SOURCE_RECORD_20261106.md) | PD-11,PD-12 | CW-905,402,403,506 | APPROVED_WORKFLOW | 실제 작동·측정 시점의 사용자 의미 결정만 질문, 초기 기술 선택은 개발자가 진행 |
 | GAP-040 | 전문 AI의 실제 관찰·수정 루프 | [X 원문](https://github.com/ronarkim-max/creative-workstation/blob/docs/ai-pro-01-complete-record-20261104/docs/working/AI_PRO_01_DISCUSSION_HISTORY_20261104.md) | PD-02,PD-07,PD-13 | CW-700,701,702,703,704,705,706,707 | INCOMPLETE_CORE | model이 Result/PCM/frame/오류 관찰 후 코드를 고쳐 재실행, 가짜 모델 응답으로 완료 판정 금지 |
 
+| GAP-041 | 사용자 요청 EDGE-VCV 연결선 재패치 조작 | [브랜치 원문](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BORROWING_LEDGER.md) | PD-08,PD-11 | CW-200,307,801,903,905 | USER_REQUESTED / CODE_MIXED | §4b: 이미 꽂힌 선의 끝을 잡아 다른 포트로 옮기거나 빈 곳에 놓으면 떼기, 한 번의 Undo, 단일/복수 입력 정책 유지. 현재 구현 확인. Ctrl-드래그 복제·hover 강조·선 색은 후보이며 별도 승인 아님. |
+| GAP-042 | 사용자 E1 디자인·밀도·매체 색·실제 미니 피드백 | [브랜치 원문](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/DESIGN_SYSTEM_V1.md) | PD-01,PD-11 | CW-305,900,901,902,903,905,906 | USER_STATED E1 / E2·E3 AI_PROPOSED | §E1: 어두운 스튜디오 장비+미니멀, 심화 구조는 실험실/해커, Result 작품 중심/Structure 구조 접근, 매체별 의미 색, 조작기 속 실제 미니 시각 피드백. E2/E3 hex/서체/토큰은 Claude 초안이지 최종 사용자 승인 아님. Compact node 기본과 Structure 깊이의 충돌 실제 UX에서 검증. |
+| GAP-043 | 창작 자유를 제한하지 않는 임시 저장·엔진 상한 | [브랜치 원문](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/LIMITS.md) | PD-07,PD-12,PD-14 | CW-208,309,408,800,1002 | USER_PRINCIPLE / IMPLEMENTATION_ASSUMPTIONS | §원칙: 프로젝트/라이브러리 크기·목소리·장치·지연 상한은 현재 안전/성능 임시값. 조용한 자르기/데이터 소실 없이 제한과 이유 표시, 규모 있는 예술 작품 단계에서 구현 확장. 영구 미학적 제한 금지. |
+| GAP-044 | 배포용 서드파티 저작권 고지·이미지와 코드 권리 | [브랜치 원문](https://github.com/ronarkim-max/creative-workstation/blob/cw/p3-p7/docs/working/BORROWING_LEDGER.md) | PD-13,PD-14 | CW-207,1003,1004 | RELEASE_REQUIREMENT / STATUS_RECHECK | §1·3·4: THIRD_PARTY_NOTICES.txt 실제 사용자 패키지 포함 확인, Electron·Chromium·Blender bridge GPL 고지와 소스/분리, 이미지/폰트 재배포권 확인. 이전 '미포함' 기록은 최신 코드 대조 후 실제 수정. |
+
 ## 개발 과정 통합 및 최종 갱신 규칙
 
-- **가장 중요한 실제 결과:** 실제 AI가 한 작품을 만드는 Result→원인 선택/관찰→Fragment/Closure로 실제 계산을 뜯고→변형·다른 매체/작품에 재조립→새 작품을 확인하는 한 세션. 이 루프가 없다면 이 40개를 관리해도 핵심 프로그램은 미완성.
+- **가장 중요한 실제 결과:** 실제 AI가 한 작품을 만드는 Result→원인 선택/관찰→Fragment/Closure로 실제 계산을 뜯고→변형·다른 매체/작품에 재조립→새 작품을 확인하는 한 세션. 이 루프가 없다면 이 44개를 관리해도 핵심 프로그램은 미완성.
 - **각 Task 착수:** source_register에 위 GAP와 기존 104 요구, DL 연대기 및 Issue 댓글을 검색. 이 GAP가 실제 코드/UX/작품에 반영됐는지 IMPLEMENTED/PARTIAL/DEFERRED/GATED로 분리하고 구현·증거를 남긴다.
 - **충돌과 후순위:** 이전 기록의 제안·기각/보류를 최신 USER_APPROVED로 오인 금지. 특히 GAP-017 시작 화면의 변경 순서, GAP-008 Shadow late, GAP-002/003 외부 Undo는 현재 자동 확정 불가. 실제 창작·안전·비가역 영향 때 사용자 확인.
 - **누락 발견:** 새로운 Issue/PR/댓글/로컬 원문 발견 시 GAP ID를 추가하고 기존 CW와 PD 직접 연동. 앞서 작성한 세부 구현을 삭제하고 겉으로 완료율을 올리는 방식 금지.
-- **범위 설명:** 40개 항목은 이번 추가 발견/세부화 목록이다. GitHub에 존재하는 역사적 원문 **모든 문장/모든 이미지 픽셀의 의미·GitHub 밖의 대화**를 이미 전수 구현 명세화했다는 증명이 아니다. 해당 Task 작업 전 전문 직접 확인 원칙은 계속 유효.
+- **범위 설명:** 44개 항목은 이번 추가 발견/세부화 목록이다. GitHub에 존재하는 역사적 원문 **모든 문장/모든 이미지 픽셀의 의미·GitHub 밖의 대화**를 이미 전수 구현 명세화했다는 증명이 아니다. 해당 Task 작업 전 전문 직접 확인 원칙은 계속 유효.
