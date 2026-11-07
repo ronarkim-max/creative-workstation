@@ -15,6 +15,8 @@ import { CLIP_SOURCES, emptySlots, emptyMidiSlots, notesFrom, sampleAt, sampleWo
 import type { NoteMaterial, Project } from '../model/types.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { recordingFacts, recordingNode } from '../loop/recording.ts'
+import { maxRule } from '../loop/max-to-expr.ts'
+import { exprNode } from '../loop/templates.ts'
 import { LIVE_INPUT_PORT, MAX_LIVE_INPUTS, isLiveInput, liveInputNode, liveInputTargets, liveInputs } from '../loop/live-input.ts'
 import { GROOVE_PORTS, grooveFactText, grooveFacts, grooveNode, isGrooveNode, notesOnGroove, onsetsOf } from '../loop/groove.ts'
 
@@ -450,6 +452,33 @@ function LiveGrooveTaker({ project, ops, store }: { project: Project; ops: TdOp[
   </section>
 }
 
+/**
+ * PD-08A A6 · S4: Max 패치에서 고른 상자까지의 실제 계산(+ − × ÷ · scale · expr · mtof …)을 우리 식 노드로(규칙 이식 — 출력 복사 아님).
+ * Max 원본은 그대로. 옮길 수 없는 상자에서는 멈추고 이유.
+ */
+function MaxRuleTaker({ ops, store }: { ops: TdOp[]; store: DocumentStore }) {
+  const boxes = useMemo(() => ops.filter((o) => o.family === 'BOX' && o.inputs.length > 0), [ops])
+  const [pick, setPick] = useState(''), [note, setNote] = useState('')
+  const chosen = boxes.find((b) => b.path === pick) ?? boxes[0]
+  const take = () => {
+    if (!chosen) return
+    const r = maxRule(ops, chosen.path)
+    if ('error' in r) { setNote(`못 옮겨요: ${r.error}`); return }
+    const id = `node-max-rule-${Date.now().toString(36)}`, n = exprNode(id, r.source)
+    n.label = `Max 계산: ${r.boxes.join(' → ')}`.slice(0, 120); n.tags = ['from-max', 'structure']
+    const res = store.dispatch({ id: `max-rule-${id}`, label: `Max 계산 가져오기: ${chosen.name}`, origin: 'user', ops: [{ type: 'node.add', args: { node: n, position: { x: 40, y: 1000 } } }] })
+    setNote(res.ok ? `우리 식으로 옮겼어요(Max 원본은 그대로): ${r.source}${r.stopAt ? ` · 입력 x = ${r.stopAt}` : ''}${r.notes.length ? ` · 주의: ${r.notes.join(' / ')}` : ''}` : `못 넣었어요: ${res.error.message}`)
+  }
+  if (!boxes.length) return null
+  return <section className="live-clip" aria-label="Max 계산 → 우리 식">
+    <strong>Max 계산 → 우리 식</strong>
+    <label>어느 상자까지 <select aria-label="옮길 Max 상자" value={chosen?.path ?? ''} onChange={(e) => setPick(e.target.value)}>{boxes.map((b) => <option key={b.path} value={b.path}>{b.name}</option>)}</select></label>
+    <button onClick={take}>그 계산을 우리 식 노드로</button>
+    <small className="muted">위로 이어진 계산 상자를 따라가 숫자 상자에서 멈춤 · 모르는 상자는 옮기지 않고 이유 · 첫 인자 그대로 실수 계산</small>
+    {note && <p role="status">{note}</p>}
+  </section>
+}
+
 /** 구조 자리: 우리 구조와 외부 프로그램의 실제 구조를 같은 자리에서 바꿔 본다. 받은 구조가 없으면 탭도 없다. */
 export function StructureArea({ ours, onTear, project, store }: { ours: ReactNode; onTear?: (item: ExternalItem) => string | null; /** PD-08A: 지금 작품(Live 클립 만들기) */ project?: Project; /** PD-08A S1: Live 리듬 노드를 작품에 넣기 */ store?: DocumentStore }) {
   const td = useSyncExternalStore(structureStores.td.subscribe, structureStores.td.get)
@@ -474,7 +503,7 @@ export function StructureArea({ ours, onTear, project, store }: { ours: ReactNod
     <div className="structure-area-body" hidden={tab !== 'ours'}>{ours}</div>
     {tab === 'combined' && td && blender && <div className="structure-area-body"><CombinedView /></div>}
     {(tab === 'td' || tab === 'blender') && <div className="structure-area-body"><TdStructureView key={tab} source={tab} onTear={onTear} /></div>}
-    {(tab === 'ableton' || tab === 'max') && <div className="structure-area-body"><BridgeLive k={tab} />{tab === 'ableton' && project && ableton && <LiveClipMaker project={project} ops={ableton.structure.ops} />}{tab === 'ableton' && project && ableton && store && <LiveGrooveTaker project={project} ops={ableton.structure.ops} store={store} />}{tab === 'ableton' && project && ableton && store && <LiveInputTaker project={project} ops={ableton.structure.ops} store={store} />}<TdStructureView key={tab} source={tab} /></div>}
+    {(tab === 'ableton' || tab === 'max') && <div className="structure-area-body"><BridgeLive k={tab} />{tab === 'ableton' && project && ableton && <LiveClipMaker project={project} ops={ableton.structure.ops} />}{tab === 'ableton' && project && ableton && store && <LiveGrooveTaker project={project} ops={ableton.structure.ops} store={store} />}{tab === 'ableton' && project && ableton && store && <LiveInputTaker project={project} ops={ableton.structure.ops} store={store} />}{tab === 'max' && maxp && store && <MaxRuleTaker ops={maxp.structure.ops} store={store} />}<TdStructureView key={tab} source={tab} /></div>}
   </div>
 }
 

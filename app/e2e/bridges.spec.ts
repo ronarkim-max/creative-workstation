@@ -258,3 +258,33 @@ test('PD-08A A2 Arrangement: 작품 4마디를 Live 곡 줄의 고른 마디부�
   const calls = await page.evaluate(() => (globalThis as unknown as { __calls: [string, { track: string; start: number; length: number }][] }).__calls)
   expect(calls.map((c) => [c[1].track, c[1].start, c[1].length])).toEqual([['/live/t0', 0, 16], ['/live/t0', 16, 16]])
 })
+
+test('PD-08A A6 Max 계산 → 우리 식: 패치의 실제 상자 사슬(숫자 → * 0.5 → mtof)을 우리 식 노드로 · 모르는 상자(cycle~)는 이유와 함께 거절 · 실행 취소', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __cb: Record<string, (x: unknown) => void>; creativeConnections: unknown }
+    w.__cb = {}
+    const no = () => Promise.reject(new Error('not in this test'))
+    const on = (k: string) => (cb: (x: unknown) => void) => { w.__cb[k] = cb; return () => undefined }
+    w.creativeConnections = Object.freeze({ askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startMax: () => Promise.resolve({ status: 'listening', port: 7424 }), stopMax: () => Promise.resolve({ status: 'stopped' }),
+      onMaxStructure: on('ms'), onMaxValues: on('mv'), onMaxState: on('mst'), maxSet: () => Promise.resolve({ status: 'applied' }) })
+  })
+  await page.goto('/?start=work1')
+  const send = (k: string, x: unknown) => page.evaluate(([k, x]) => (globalThis as unknown as { __cb: Record<string, (x: unknown) => void> }).__cb[k as string]!(x), [k, x] as const)
+  const b = (path: string, name: string, type: string, inputs: string[]) => ({ path, name, type, family: 'BOX', x: 0, y: 0, inputs, refs: [], pars: [] })
+  await send('mst', 'connected')
+  await send('ms', { v: 1, root: '/max', ops: [b('/max/n', 'flonum', 'flonum', []), b('/max/h', '* 0.5', 'box', ['/max/n']), b('/max/f', 'mtof', 'mtof', ['/max/h']), b('/max/o', 'cycle~', 'cycle', ['/max/f'])] })
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: 'Max 실제 구조' }).click()
+  const box = page.getByRole('region', { name: 'Max 계산 → 우리 식' })
+  await box.getByLabel('옮길 Max 상자').selectOption({ label: 'cycle~' })
+  await box.getByRole('button', { name: '그 계산을 우리 식 노드로' }).click()
+  await expect(box.getByRole('status')).toContainText('못 옮겨요: cycle~: 이 상자는 옮길 줄 몰라요')
+  await box.getByLabel('옮길 Max 상자').selectOption({ label: 'mtof' })
+  await box.getByRole('button', { name: '그 계산을 우리 식 노드로' }).click()
+  await expect(box.getByRole('status')).toContainText('우리 식으로 옮겼어요(Max 원본은 그대로): (440 * pow(2, ((x * 0.5) - 69) / 12)) · 입력 x = flonum')
+  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: '우리 구조' }).click()
+  await expect(page.locator('.react-flow__node', { hasText: 'Max 계산: * 0.5 → mtof' })).toBeVisible()
+  await page.getByRole('button', { name: '실행 취소', exact: true }).click()
+  await expect(page.locator('.react-flow__node', { hasText: 'Max 계산: * 0.5 → mtof' })).toHaveCount(0)
+})

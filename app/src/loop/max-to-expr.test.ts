@@ -1,0 +1,25 @@
+/** PD-08A A6 / S4: Max 패치의 실제 계산 상자 → 우리 식(규칙 이식). 등급: unit(가짜 Max 구조 — 모양은 cw_max_patch.js snapshot과 같음). */
+import { describe, expect, it } from 'vitest'
+import { boxRule, maxRule } from './max-to-expr.ts'
+import { runExpr } from '../model/expr.ts'
+import type { TdOp } from './td-structure.ts'
+
+const box = (path: string, name: string, inputs: string[] = [], type = 'box'): TdOp => ({ path, name, type, family: 'BOX', x: 0, y: 0, inputs, refs: [], pars: [] })
+
+describe('Max 계산 상자 → 우리 식', () => {
+  it('숫자 상자 → scale → * → expr → mtof 사슬이 같은 값을 낸다', () => {
+    const ops = [box('/max/n', 'flonum', [], 'flonum'), box('/max/s', 'scale 0 127 0. 1.', ['/max/n']), box('/max/m', '* 0.5', ['/max/s']), box('/max/e', 'expr $f1 * 24 + 48', ['/max/m']), box('/max/f', 'mtof', ['/max/e'])]
+    const r = maxRule(ops, '/max/f'); if ('error' in r) throw new Error(r.error)
+    expect(r.boxes).toEqual(['scale 0 127 0. 1.', '* 0.5', 'expr $f1 * 24 + 48', 'mtof'])
+    expect(r.stopAt).toBe('flonum')
+    const maxValue = (v: number) => 440 * 2 ** ((((v - 0) * (1 - 0)) / 127 * 0.5 * 24 + 48 - 69) / 12)
+    for (const v of [0, 64, 127]) expect(runExpr(r.source, v, 0).value).toBeCloseTo(maxValue(v), 9)
+  })
+  it('정직: 모르는 상자에서 멈춤 · 두 번째 입력($f2)·정수 계산·소리 신호 상자는 그렇다고 말함', () => {
+    expect(maxRule([box('/max/a', 'zl.rev')], '/max/a')).toMatchObject({ error: expect.stringContaining('옮길 줄 몰라요') })
+    expect(boxRule('expr $f1 + $f2', 'x')).toMatchObject({ error: expect.stringContaining('$f2') })
+    expect(boxRule('* 2', 'x')).toMatchObject({ note: expect.stringContaining('정수') })
+    expect(boxRule('*~ 0.5', 'x')).toMatchObject({ note: expect.stringContaining('소리 신호 상자') })
+    expect(maxRule([box('/max/n', 'flonum', [], 'flonum')], '/max/n')).toMatchObject({ error: expect.stringContaining('숫자 상자') })
+  })
+})
