@@ -16,7 +16,7 @@ export function recordingNode(id: string, m: RecordingMaterial): GraphNode {
     id, kind: 'source', label: `기록: ${m.sourceName}`.slice(0, 120), mock: false, effects: ['pure', 'reads-time'], tags: ['recorded', 'measured'],
     ports: [{ id: RECORDING_PORT, label: '값(0..1)', direction: 'out', domain: 'control' }],
     params: [
-      { id: 'linear', label: '사이 값: 0 마지막 값 · 1 직선(보간)', base: 0, min: 0, max: 1 },
+      { id: 'linear', label: '사이 값: 1 직선(보간, 기본 — GAP-030) · 0 마지막 값(원본 그대로)', base: 1, min: 0, max: 1 },
       { id: 'speed', label: '빠르기', base: 1, min: 0.25, max: 4 },
       { id: 'loop', label: '되풀이(1) · 한 번(0)', base: 1, min: 0, max: 1 },
     ],

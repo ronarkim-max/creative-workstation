@@ -31,9 +31,11 @@ describe('받은 그대로 기록 → 작품 재료', () => {
     expect(m.rec.samples[0]).toEqual({ device: { clock: 'monotonic', value: 1000, epoch: 0 }, receivedMs: 1000, value: 0 })
     const n = recordingNode('node-rec', m) as ReturnType<typeof recordingNode> & { material: typeof m }
     expect(recordingAt(n, 0)).toEqual({ value: 0, grade: 'exact' })
-    expect(recordingAt(n, 0.15).grade).toBe('held'); expect(recordingAt(n, 0.15).value).toBeCloseTo(0.05, 9)
-    n.params.find((x) => x.id === 'linear')!.base = 1
+    // GAP-030(사용자 결정): 보통 조절은 보간이 기본 · 원본 그대로(마지막 값)는 고를 수 있음
+    expect(n.params.find((x) => x.id === 'linear')!.base).toBe(1)
     expect(recordingAt(n, 0.15)).toMatchObject({ grade: 'interpolated' }); expect(recordingAt(n, 0.15).value).toBeCloseTo(0.075, 9)
+    n.params.find((x) => x.id === 'linear')!.base = 0
+    expect(recordingAt(n, 0.15).grade).toBe('held'); expect(recordingAt(n, 0.15).value).toBeCloseTo(0.05, 9)
     expect(recordingAt(n, 2.5)).toEqual({ value: 0, grade: 'gap' }) // 3.0~4.0초 사이 안 옴(1초 > 0.5초) — 0, 끊김이라고 말함
     expect(recordingFacts(m)).toMatch(/값 32개 · 4\.0초/)
   })
