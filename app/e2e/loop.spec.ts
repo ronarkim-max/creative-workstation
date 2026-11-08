@@ -807,13 +807,12 @@ test('PICTURE-BADGE-WRONG(real-app): TD 결과 안에 Blender 화면이 합쳐�
     }
   })
   await expect(page.locator('.mock-badge')).toContainText('TouchDesigner 실제 화면(Blender 화면이 TD 안에서 합쳐짐)')
-  await page.getByRole('navigation', { name: '앞에 보일 외부 화면' }).getByRole('button', { name: 'Blender' }).click()
-  await expect(page.locator('.mock-badge')).toContainText('Blender 실제 화면')
-  await expect(page.locator('.mock-badge')).not.toContainText('합쳐짐')
+  // BACKGROUND-BUILD-01: 결과 화면은 하나 — 프로그램별로 고르는 단추 없음
+  await expect(page.getByRole('navigation', { name: '앞에 보일 외부 화면' })).toHaveCount(0)
   await pump
 })
 
-test('Blender 실제 화면: 압축 없는 RGBA를 바로 세워 보여 주고, TD와 둘 다 오면 앞에 둘 화면을 고르거나 겹쳐 섞는다 (VISUAL-01)', async ({ page }) => {
+test('Blender 실제 화면: 압축 없는 RGBA를 바로 세워 보여 주고, TD와 둘 다 오면 TD(합친 최종) 하나만 보인다 (VISUAL-01 → BACKGROUND-BUILD-01)', async ({ page }) => {
   await page.addInitScript(() => {
     const w = globalThis as unknown as { __td?: (b: Uint8Array) => void; __bl?: (f: unknown) => void; creativeConnections: unknown }
     const no = () => Promise.reject(new Error('not in this test'))
@@ -857,36 +856,12 @@ test('Blender 실제 화면: 압축 없는 RGBA를 바로 세워 보여 주고, 
     const end = performance.now() + 5000
     while (performance.now() < end) { (globalThis as unknown as { __td?: (b: Uint8Array) => void }).__td?.(bytes); await new Promise((r) => setTimeout(r, 33)) }
   })
+  // BACKGROUND-BUILD-01(사용자 2026-11-08 "결과 창에는 하나의 완성된 결과물만"): TD도 오면 TD(합친 최종) 하나만 — 고르기·겹치기 단추 없음
   const sw = page.getByRole('navigation', { name: '앞에 보일 외부 화면' })
-  await expect(sw).toBeVisible()
   await expect(td).toBeVisible(); await expect(blender).toBeHidden()
-  await sw.getByRole('button', { name: 'Blender' }).click()
-  await expect(blender).toBeVisible(); await expect(td).toBeHidden()
-  await expect(page.locator('.mock-badge')).toContainText('Blender 실제 화면')
+  await expect(sw).toHaveCount(0)
+  await expect(page.locator('.mock-badge')).toContainText('TouchDesigner 실제 화면')
   await page.screenshot({ path: 'test-results/blender-picture.png' })
-  // 겹치기: 둘 다 보이고 위(기본 Blender)는 스크린으로 섞임 → 섞는 방식·투명도·위아래 바꾸기
-  await sw.getByRole('button', { name: '겹치기' }).click()
-  await expect(td).toBeVisible(); await expect(blender).toBeVisible()
-  await expect(blender).toHaveCSS('mix-blend-mode', 'screen'); await expect(td).toHaveCSS('mix-blend-mode', 'normal')
-  await expect(page.locator('.mock-badge')).toContainText('TouchDesigner + Blender 겹친 실제 화면')
-  const mixBox = page.getByRole('group', { name: '겹치기 설정' })
-  await mixBox.getByLabel('섞는 방식').selectOption('multiply')
-  await mixBox.getByLabel('위 화면 투명도').fill('30')
-  await mixBox.getByLabel('위 화면 투명도').fill('40')
-  await expect(blender).toHaveCSS('mix-blend-mode', 'multiply'); await expect(blender).toHaveCSS('opacity', '0.4')
-  await expect(mixBox).toContainText('40%')
-  // 합성은 작품 안: 투명도 끌기(30→40)는 실행 취소 한 번에 되돌아가고, 섞는 방식은 그대로(따로 기록)
-  await page.evaluate(() => (globalThis as unknown as { document: { activeElement: { blur(): void } | null } }).document.activeElement?.blur())
-  await page.keyboard.press('Control+z')
-  await expect(blender).toHaveCSS('opacity', '1'); await expect(blender).toHaveCSS('mix-blend-mode', 'multiply')
-  await page.keyboard.press('Control+Shift+z')
-  await expect(blender).toHaveCSS('opacity', '0.4')
-  await mixBox.getByRole('button', { name: '위·아래 바꾸기' }).click()
-  await expect(td).toHaveCSS('mix-blend-mode', 'multiply'); await expect(blender).toHaveCSS('mix-blend-mode', 'normal'); await expect(blender).toHaveCSS('opacity', '1')
-  await expect(mixBox).toContainText('위 TouchDesigner · 아래 Blender')
-  await page.screenshot({ path: 'test-results/picture-mix.png' })
-  await sw.getByRole('button', { name: 'Blender' }).click()
-  await expect(td).toBeHidden()
   await Promise.all([p1, pumpTd])
   await expect(stage.getByRole('status', { name: 'TouchDesigner 화면 상태' })).toHaveAttribute('data-status', 'waiting', { timeout: 4000 })
   await expect(sw).toHaveCount(0)
@@ -1001,7 +976,7 @@ test('TD 화면 품질: 외부 연결에서 고르면 TD로 보내고, 다시 �
   await page.getByRole('button', { name: '구조', exact: true }).click()
   await page.getByText('외부 프로그램 연결 · Max / TouchDesigner / Blender').click()
   const select = page.getByRole('combobox', { name: 'TouchDesigner 화면 품질' })
-  await expect(select).toHaveValue('mid')
+  await expect(select).toHaveValue('high') // BACKGROUND-BUILD-01: 기본 high("TD로 보면 화질이 개구려짐")
   await select.selectOption('low')
   await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __q: string[] }).__q)).toEqual(['low'])
   await page.reload()
@@ -1482,7 +1457,7 @@ test('COMBINE-01 ② TD 값 → Blender: CHOP 채널을 Blender 값에 이으면
     w.__bs({ v: 1, root: '/Scene', ops: [
       { path: '/Cube', name: 'Cube', type: 'MESH', family: 'OBJ', x: 0, y: 0, inputs: [], refs: [], pars: [{ name: 'location', label: 'Location', value: '0, 0, 0', mode: 'constant' }] },
       { path: '/Cube/Wave', name: 'Wave', type: 'WAVE', family: 'MOD', x: 220, y: 0, inputs: ['/Cube'], refs: [], pars: [{ name: 'height', label: 'Height', value: 0.5, mode: 'constant' }, { name: 'speed', label: 'Speed', value: 0.25, mode: 'expression', expr: 'var' }] },
-      { path: '/Cube/Sub', name: 'Sub', type: 'SUBSURF', family: 'MOD', x: 440, y: 0, inputs: ['/Cube/Wave'], refs: [], pars: [{ name: 'levels', label: 'Levels', value: 2, mode: 'constant' }] },
+      { path: '/Cube/Sub', name: 'Sub', type: 'SUBSURF', family: 'MOD', x: 440, y: 0, inputs: ['/Cube/Wave'], refs: [], pars: [{ name: 'levels', label: 'Levels', value: 2, mode: 'constant', range: [0, 6] }] },
       { path: '/Scene', name: 'Scene', type: 'SCENE', family: 'COMP', x: 660, y: 0, inputs: ['/Cube/Sub'], refs: [], pars: [] },
     ] })
   })
@@ -1491,6 +1466,18 @@ test('COMBINE-01 ② TD 값 → Blender: CHOP 채널을 Blender 값에 이으면
   const panel = page.getByLabel('level 매개변수')
   const target = panel.getByLabel('Blender 값')
   await expect(target.locator('option')).toHaveText(['Wave · Height (0.500)', 'Sub · Levels (2.000)']) // 드라이버 값·벡터는 고를 수 없음
+  // MAP-02 기본(사용자 2026-11-08 "관찰한 범위에서 대상 범위로"): 패널을 열면 그 채널을 지켜봄 → 관찰한 범위 → 대상이 선언한 범위
+  await expect.poll(async () => (await g()).__watch.at(-1)).toEqual({ channels: [{ path: '/p/level', chan: 'chan1' }] })
+  await expect(panel.getByLabel('TD 범위 시작')).toHaveValue('0'); await expect(panel.getByLabel('TD 범위 끝')).toHaveValue('1') // 아직 못 봄
+  await expect(panel).toContainText('값을 아직 못 봐서 0~1')
+  await page.evaluate(() => { const w = globalThis as unknown as { __v: (v: unknown) => void }; w.__v([0.2]); w.__v([0.7]); w.__v([0.45]) })
+  await expect(panel.getByLabel('TD 범위 시작')).toHaveValue('0.2'); await expect(panel.getByLabel('TD 범위 끝')).toHaveValue('0.7')
+  await expect(panel.getByLabel('Blender 범위 시작')).toHaveValue('0.5'); await expect(panel.getByLabel('Blender 범위 끝')).toHaveValue('1') // Height는 선언 범위가 없음 → 지금 값부터
+  await expect(panel).toContainText('정해진 범위가 없어 지금 값부터')
+  await target.selectOption({ label: 'Sub · Levels (2.000)' })
+  await expect(panel.getByLabel('Blender 범위 시작')).toHaveValue('0'); await expect(panel.getByLabel('Blender 범위 끝')).toHaveValue('6') // 선언 범위
+  await target.selectOption({ label: 'Wave · Height (0.500)' })
+  await panel.getByLabel('TD 범위 시작').fill('0'); await panel.getByLabel('TD 범위 끝').fill('1') // 아래 확인은 0~1 기준
   await panel.getByLabel('Blender 범위 시작').fill('0'); await panel.getByLabel('Blender 범위 끝').fill('2')
   await panel.getByRole('button', { name: '잇기', exact: true }).click()
   await expect.poll(async () => (await g()).__watch.at(-1)).toEqual({ channels: [{ path: '/p/level', chan: 'chan1' }] })
@@ -1523,7 +1510,11 @@ test('COMBINE-01 ② TD 값 → Blender: CHOP 채널을 Blender 값에 이으면
   await list.getByRole('button', { name: '끄기' }).first().click()
   await expect.poll(async () => (await g()).__watch.at(-1)).toEqual({ channels: [{ path: '/p/level', chan: 'chan1' }] }) // 두 번째 잇기가 같은 채널을 아직 씀
   await list.getByRole('button', { name: '끄기' }).click()
-  await expect.poll(async () => (await g()).__watch.at(-1)).toEqual({ channels: [] })
+  // MAP-02(2026-11-08): 잇기 패널이 열려 있는 동안은 새 잇기의 기본 입력 범위(관찰 범위)를 모으려고 그 채널을 계속 지켜본다 — 보내기는 멈춤
+  const setsAtOff = (await g()).__sets.length
+  await send([0.9])
+  await page.waitForTimeout(300) // 보내지 않음을 보려면 잠깐 기다릴 수밖에 없음(보낸 것이 없다는 사실)
+  expect((await g()).__sets.length).toBe(setsAtOff)
   // 작품 안 잇기: 실행 취소로 마지막 끄기가 되돌아가 다시 지켜본다
   const undoBtn = page.getByRole('button', { name: '실행 취소' })
   await expect(undoBtn).toHaveAttribute('title', '잇기 끄기: Sub · Levels')
@@ -1704,7 +1695,7 @@ test('MAP 묶기: 한 TD 채널로 여러 Blender 값을 묶어 잇고(값마다
   await expect(group.getByRole('slider', { name: /점/ })).toHaveCount(2)
   // 묶음 끄기 1번 → 지켜보기 빈 목록, 실행 취소 1번 → 다시
   await group.getByRole('button', { name: '끄기' }).click()
-  await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __watch: { channels: unknown[] }[] }).__watch.at(-1))).toEqual({ channels: [] })
+  await expect(group.getByRole('button', { name: '켜기' })).toBeVisible() // 패널이 열려 있어 채널은 관찰용으로 계속 지켜봄(MAP-02)
   await undoBtn.click()
   await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __watch: { channels: unknown[] }[] }).__watch.at(-1))).toEqual({ channels: [{ path: '/p/level', chan: 'chan1' }] })
 })
@@ -2322,7 +2313,7 @@ test('실제 소리(C7): 처음엔 꺼져 있고, "소리 켜기"를 누르면 W
   await page.getByRole('button', { name: 'edge-audio-result 연결 해제' }).click()
   await page.getByRole('button', { name: '결과', exact: true }).click()
   await expect(meter).toHaveAttribute('data-audio-state', 'silent')
-  await expect(meter).toContainText('결과(Result)의 소리 입력에 이어진 FM 소리 노드가 없어요')
+  await expect(meter).toContainText('결과(Result)의 소리 입력에 이어진 소리 노드(FM·식 소리)가 없어요')
   await expect.poll(async () => Number(await meter.getAttribute('data-audio-level')), { timeout: 5000 }).toBeLessThan(0.001)
   // 실행 취소 → 다시 소리
   await page.keyboard.press('Control+z')

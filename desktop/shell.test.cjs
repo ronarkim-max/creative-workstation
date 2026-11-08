@@ -1,11 +1,12 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const {pathToFileURL}=require('node:url');
+const opener={fn:null}; // 우리 식 → 새 Max 패치: main이 운영체제 열기(shell.openPath)를 넣는지
 function shell(){
  const handlers={},ipc={},calls=[];
  const app={on:(name,fn)=>handlers[name]=fn,requestSingleInstanceLock:()=>true,whenReady:()=>({then:()=>{}}),getPath:()=>fs.mkdtempSync(path.join(require('node:os').tmpdir(),'cw-shell-'))}; // LIB-STORE: 라이브러리 IPC가 문서 폴더를 물음
- const connections={askLocalAI:x=>calls.push(x),askLocalAIRoutes:x=>calls.push(x),askLocalAIPlan:x=>calls.push(x),sendOsc:x=>calls.push(x),streamMotion:x=>calls.push(x),streamSignals:x=>calls.push(x),closeMotionStream:()=>{},startTdLink:x=>calls.push(x),stopTdLink:()=>calls.push('stop'),startMaxLink:x=>calls.push(x),stopMaxLink:()=>calls.push('stop'),startBlenderLink:x=>calls.push(x),stopBlenderLink:()=>calls.push('stop'),startTdPicture:x=>calls.push(x),stopTdPicture:()=>calls.push('stop'),startBlenderPicture:x=>calls.push(x),stopBlenderPicture:()=>calls.push('stop'),blenderRequest:x=>calls.push(x),tdView:x=>calls.push(x),tdWatch:x=>calls.push(x),tdQuality:x=>calls.push(x),tdSet:x=>calls.push(x),tdPlug:x=>calls.push(x),tdUnplug:x=>calls.push(x),tdBranch:x=>calls.push(x),tdUnbranch:x=>calls.push(x),blenderSet:x=>calls.push(x),blenderPlug:x=>calls.push(x),blenderUnplug:x=>calls.push(x),blenderBranch:x=>calls.push(x),blenderUnbranch:x=>calls.push(x),blenderToTd:x=>calls.push(x)};
- const electron={app,ipcMain:{handle:(name,fn)=>ipc[name]=fn}};
+ const connections={askLocalAI:x=>calls.push(x),askLocalAIRoutes:x=>calls.push(x),askLocalAIPlan:x=>calls.push(x),sendOsc:x=>calls.push(x),streamMotion:x=>calls.push(x),streamSignals:x=>calls.push(x),closeMotionStream:()=>{},startTdLink:x=>calls.push(x),stopTdLink:()=>calls.push('stop'),startMaxLink:x=>calls.push(x),stopMaxLink:()=>calls.push('stop'),startBlenderLink:x=>calls.push(x),stopBlenderLink:()=>calls.push('stop'),startTdPicture:x=>calls.push(x),stopTdPicture:()=>calls.push('stop'),startBlenderPicture:x=>calls.push(x),stopBlenderPicture:()=>calls.push('stop'),blenderRequest:x=>calls.push(x),tdView:x=>calls.push(x),tdWatch:x=>calls.push(x),tdQuality:x=>calls.push(x),tdSet:x=>calls.push(x),tdPlug:x=>calls.push(x),tdUnplug:x=>calls.push(x),tdBranch:x=>calls.push(x),tdUnbranch:x=>calls.push(x),blenderSet:x=>calls.push(x),blenderPlug:x=>calls.push(x),blenderUnplug:x=>calls.push(x),blenderBranch:x=>calls.push(x),blenderUnbranch:x=>calls.push(x),blenderToTd:x=>calls.push(x),appToTd:x=>calls.push(x),abletonSet:x=>calls.push(x),localModels:x=>calls.push(x),setLocalModel:x=>calls.push(x),abletonClip:x=>calls.push(x),abletonReadClip:x=>calls.push(x),abletonWatch:x=>calls.push(x),saveRender:x=>calls.push(x),abletonAudioClip:x=>calls.push(x),abletonArrangementClip:x=>calls.push(x),abletonNote:x=>calls.push(x),maxBridgeSet:x=>calls.push(x),maxNewPatch:x=>calls.push(x),setMaxOpener:f=>{opener.fn=f},startAbleton:x=>calls.push(x),stopAbleton:()=>calls.push('stop'),startMaxBridge:x=>calls.push(x),stopMaxBridge:()=>calls.push('stop'),mcpBuild:x=>calls.push(x),mcpUndo:x=>calls.push(x),mcpStatus:x=>calls.push(x),stopMcp:()=>{}};
+ const electron={app,ipcMain:{handle:(name,fn)=>ipc[name]=fn},shell:{openPath:(f)=>{calls.push(['openPath',f]);return Promise.resolve('')}}};
  const context=vm.createContext({setTimeout,clearTimeout,Date,require:n=>n==='electron'?electron:n==='./connections.cjs'?connections:require(n),__dirname,URL,process:{platform:'win32'}});
  vm.runInContext(fs.readFileSync(path.join(__dirname,'main.cjs'),'utf8'),context);
  const frame={url:pathToFileURL(path.join(__dirname,'ui/index.html')).href};const sender={mainFrame:frame};
@@ -20,9 +21,23 @@ test('IPC rejects other windows, subframes, navigated frames and null frames',()
   frame.url=pathToFileURL(path.join(__dirname,'ui/index.html')).href;
   handle({sender,senderFrame:frame},{test:true});
  }
- assert.equal(calls.length,31);
+ assert.equal(calls.length,51); // + BACKGROUND-BUILD-01 mcpBuild·mcpStatus · + Ableton·Max(2026-11-07): set 2 · clip · note · start 2 · stop 2 · PD-08A S1 readClip · FOUR-01 appToTd
 });
 test('renderer cannot fetch external, localhost or outside UI files',()=>{
  const {context}=shell();
  for(const url of ['http://127.0.0.1:11434','https://example.com','file:///private.txt']){context.url=url;assert.equal(vm.runInContext('isAllowedUrl(url)',context),false);}
+});
+test('우리 식 → 새 Max 패치: main이 앱이 쓴 .maxpat을 운영체제로 열게 넣음(shell.openPath)',async()=>{
+ const {calls}=shell();
+ assert.equal(typeof opener.fn,'function');
+ assert.equal(await opener.fn('C:/x/rule.maxpat'),'');
+ assert.deepEqual(calls.at(-1),['openPath','C:/x/rule.maxpat']);
+});
+test('PD-12 GAP-025 권한: MIDI(sysex 없음)만 우리 UI 화면에서 허락, 마이크·카메라·sysex·바깥 화면은 거절',()=>{
+ const {context}=shell();
+ const ui=pathToFileURL(path.join(__dirname,'ui/index.html')).href;
+ context.ui=ui;
+ assert.equal(vm.runInContext("allowPermission('midi',ui)",context),true);
+ for(const p of ['media','midiSysex','geolocation','notifications','display-capture','clipboard-read'])assert.equal(vm.runInContext(`allowPermission(${JSON.stringify(p)},ui)`,context),false,p);
+ for(const u of ['https://example.com','file:///outside.html','http://127.0.0.1:1'])assert.equal(vm.runInContext(`allowPermission('midi',${JSON.stringify(u)})`,context),false,u);
 });

@@ -64,3 +64,21 @@ describe('Q-03 확장: 버전도 자동 저장', () => {
     expect(readVersions(s, doc.id).versions).toHaveLength(MAX_SAVED_VERSIONS)
   })
 })
+
+describe('KEEP-STARRED-01: "막 해 봐" 후보는 별표 한 것만 남는다', () => {
+  it('후보(candidate) 중 별표 안 한 것은 저장하지 않고, 별표·사람이 만든 버전은 남으며 다시 읽어도 표시가 그대로', async () => {
+    const { writeVersions, readVersions } = await import('./recovery.ts')
+    const { keptVersions } = await import('./version-save.ts')
+    const mem = new Map<string, string>()
+    const s = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, v) }, removeItem: (k: string) => { mem.delete(k) } } as unknown as Storage
+    const doc = createSeedProject()
+    const base = { startT: 0, sourceId: null, parentId: null, createdAt: 1, baseRevision: 0, base: doc, current: doc }
+    const list: import('./recovery.ts').SavedVersion[] = [{ ...base, id: 'mine', name: '내 실험' }, { ...base, id: 'c1', name: '후보 1', candidate: true }, { ...base, id: 'c2', name: '후보 2', candidate: true, starred: true }]
+    expect(keptVersions(list).map((v) => v.id)).toEqual(['mine', 'c2'])
+    writeVersions(s, doc.id, keptVersions(list), 2)
+    const back = readVersions(s, doc.id).versions
+    expect(back.map((v) => v.id)).toEqual(['mine', 'c2'])
+    expect(back[1]).toMatchObject({ candidate: true, starred: true })
+    expect(back[0]!.candidate).toBeUndefined()
+  })
+})

@@ -12,15 +12,40 @@
  */
 import type { NodeId, Project } from '../model/types.ts'
 import { ParticleSim, isSimNode, resultSimIds, simSettings } from './particles.ts'
+import { isFormNode as isForm } from './form3d.ts'
 import { EFFECT_TIMES, controlAt, isExternalInput, isStatefulExpr, traceControl } from './control-graph.ts'
-import { runExpr } from '../model/expr.ts'
+import { exprParsed, runExpr } from '../model/expr.ts'
 import { Oscillators, isOscNode, oscIds, oscSettings } from './oscillators.ts'
+import { SurfaceForm, fieldSource, formKey, formSettings, resultFormIds, vertexRing, type FormSceneView, type FormSelection } from './form3d.ts'
 
+/**
+ * PD-05: 결과까지 연결이 닿는 노드(아래쪽으로 따라가 결과 출력에 닿음). 그림으로 바로 이어지지 않아도 — 예: 뜯은 3D 표면 법칙을 소리 변조에만
+ * 다시 이었을 때 — 그 상태 노드는 돌아야 한다(안 돌면 0을 내 거짓이 됨). 그리기는 여전히 결과 그림에 이어진 것만.
+ */
+export function reachesResult(p: Project, id: NodeId): boolean {
+  const { nodes, edges, edgeOrder } = p.composition, seen = new Set([id]), queue = [id]
+  while (queue.length) {
+    const cur = queue.shift()!
+    for (const eid of edgeOrder) { const e = edges[eid]; if (!e || e.source.nodeId !== cur || seen.has(e.target.nodeId)) continue; if (nodes[e.target.nodeId]?.kind === 'output') return true; seen.add(e.target.nodeId); queue.push(e.target.nodeId) }
+  }
+  return false
+}
+/** PD-08 상태 관계 입력(domain 'state')에 이어진 곳: 그 노드의 그 포트로 들어오는 연결의 출발 노드(없으면 undefined) */
+export function stateSource(p: Project, nodeId: NodeId, portId: string): NodeId | undefined {
+  const { nodes, edges, edgeOrder } = p.composition
+  for (const eid of edgeOrder) { const e = edges[eid]; if (e && e.target.nodeId === nodeId && e.target.portId === portId && nodes[nodeId]?.ports.some((q) => q.id === portId && q.domain === 'state')) return e.source.nodeId }
+  return undefined
+}
+/** PD-08 관계 잇기가 지금 실제로 한 일(결과 바퀴마다): 발진기 결합 그래프의 출처·평균 이웃 수·이웃 없는 발진기 수 · 입자 끌림의 출처 */
+export interface RelationNow { topologyFrom?: NodeId; meanDegree?: number; isolated?: number; steerFrom?: NodeId; strength?: number }
+export const liveFormIds = (p: Project): NodeId[] => p.composition.nodeOrder.filter((id) => isForm(p.composition.nodes[id]) && reachesResult(p, id))
+const liveSimIds = (p: Project): NodeId[] => { const base = new Set(resultSimIds(p)); return p.composition.nodeOrder.filter((id) => base.has(id) || (isSimNode(p.composition.nodes[id]) && reachesResult(p, id))) }
 export const simKey = (p: Project, id: NodeId): string => { const n = p.composition.nodes[id]; if (!n) return ''; const s = simSettings(n); return `${s.count}|${s.seed}` }
 
 export interface SimEntry { sim: ParticleSim; key: string }
 /** 상태에 한 번 가한 조작(문서 밖). t = 결과 시계, revision = 그때 작품 판 */
-export interface StateEvent { t: number; revision: number; nodeId: NodeId; key: string; indices: number[]; op: 'reverse' | 'turn'; amount: number; origin: 'user' | 'ai' }
+/** op: 입자 — reverse(방향 뒤집기)·turn(돌리기) · 3D 형태(PD-03) — poke(그 자리 표면을 밀기, amount = 속도 충격, 바깥 + / 안 −)·spin(보는 각도 돌리기, 라디안). 모두 문서 밖 상태 */
+export interface StateEvent { t: number; revision: number; nodeId: NodeId; key: string; indices: number[]; op: 'reverse' | 'turn' | 'poke' | 'spin'; amount: number; origin: 'user' | 'ai' }
 
 /** 결과 화면이 쓰는 장부(한 앱에 하나). 결과 바퀴가 만들고·지우고, 패널이 읽고 상태 조작을 건다. */
 export class SimLive {
@@ -36,7 +61,7 @@ export class SimLive {
   /** CW-309 자원 계수기: 만든·지운 시뮬레이션 수(새는지 시험용) */
   readonly counters = { created: 0, released: 0 }
   sync(p: Project): NodeId[] {
-    const ids = resultSimIds(p)
+    const ids = liveSimIds(p)
     for (const id of ids) {
       const st = simSettings(p.composition.nodes[id]!), key = `${st.count}|${st.seed}`
       const e = this.entries.get(id)
@@ -47,28 +72,71 @@ export class SimLive {
   }
 
   /** CW-800 상태 식 노드의 이어지는 값(prev·px). 노드가 없어지면 지움 */
-  readonly exprs = new Map<NodeId, { prev: number; px: number; finite: boolean }>()
+  /** 상태 식: 앞 출력·앞 입력 + PD-07 이름 붙인 상태(vars — 식 글이 바뀌면 새로) */
+  readonly exprs = new Map<NodeId, { prev: number; px: number; finite: boolean; vars?: Float64Array; src?: string }>()
   readonly oscs = new Map<NodeId, { osc: Oscillators; key: string }>()
+  /** PD-08 관계 잇기 상태(노드 id → 지금 한 일) */
+  readonly relations = new Map<NodeId, RelationNow>()
+  /**
+   * PD-04/05: 붙인 조각에 담아 온 그 순간 상태 — 그 노드의 장부가 만들어진 다음 바퀴 끝에 한 번 넣는다(열쇠·크기가 같을 때만, 다르면 버리고 알림 목록에).
+   * 넣는 함수(apply)는 cut.ts의 applyState(순환 import를 피해 바깥에서 넘김).
+   */
+  readonly pendingState = new Map<NodeId, { snap: unknown; apply: (book: SimLive, id: NodeId, snap: never) => boolean }>()
+  readonly stateResults: { nodeId: NodeId; ok: boolean }[] = []
+  /** PD-01 실제 3D 형태(표면 상태). 결과에 이어진 것만, detail·seed가 바뀌면 처음부터(나머지 값은 상태 이어받음) */
+  readonly forms = new Map<NodeId, { form: SurfaceForm; key: string }>()
   /**
    * 결과 바퀴 한 번(화면과 다시 돌리기가 같은 함수): 입자 단계 → 상태 식 단계. 돌려준 값 = 그래프가 읽는 지금 값(live).
    * 순서: 입자는 상태 식의 **앞 바퀴** 값을 읽고, 상태 식은 이번 바퀴 입자 값을 읽는다(같은 순간 둘 다 기다리는 고리를 만들지 않음 — 한 바퀴 늦음).
    * off = 잠깐 꺼 보기(0을 냄, 작품은 그대로).
    */
+  /**
+   * PD-08A A3 바깥 입력(Live 값 등)의 **지금** 값을 주는 곳(화면의 결과 바퀴만 연결 — 시험·다시 돌리기에는 없음 = 0, 지어내지 않음).
+   * 값이 없으면(끊김·아직 안 옴) undefined → 0.
+   */
+  externalInput?: (id: NodeId) => number | undefined
   step(p: Project, t: number, dt: number, off?: ReadonlySet<NodeId>): Map<NodeId, number> {
     const live = new Map<NodeId, number>(), o = off && off.size ? off : undefined
+    if (this.externalInput) for (const id of p.composition.nodeOrder) if (isExternalInput(p.composition.nodes[id])) { const v = off?.has(id) ? 0 : this.externalInput(id); live.set(id, typeof v === 'number' && Number.isFinite(v) ? v : 0) }
     for (const [id, e] of this.exprs) live.set(id, off?.has(id) ? 0 : e.prev)
+    // 발진기의 앞 바퀴 값(3D 형태가 발진기 박동을 읽을 때 — 같은 순간 서로 기다리는 고리를 만들지 않음, 한 바퀴 늦음. 발진기는 이번 바퀴에 다시 덮어씀)
+    for (const [id, e] of this.oscs) { const { r, psi } = e.osc.order(), z = off?.has(id); live.set(`${id}:order`, z ? 0 : r); live.set(`${id}:beat`, z ? 0 : Math.sin(psi)); live.set(id, z ? 0 : r) }
     for (const id of this.sync(p)) {
       const st = simSettings(p.composition.nodes[id]!), e = this.entries.get(id)!
       e.sim.step(dt, st, off?.has(id) ? 0 : controlAt(p, id, 'force', t, o, live))
+      // PD-08 끌림: 이어진 발진기의 **앞 바퀴** 위상들 쪽으로(같은 순간 서로 기다리지 않음 — 한 바퀴 늦음, 그렇다고 표시)
+      const steer = stateSource(p, id, 'steer'), osc = steer ? this.oscs.get(steer) : undefined
+      if (steer) { const k = osc && !off?.has(steer) && !off?.has(id) ? Math.min(1, st.entrain * dt * 4) : 0; if (k) e.sim.entrain(osc!.osc.phase, k); this.relations.set(id, { steerFrom: steer, strength: k }) } else this.relations.delete(id)
       live.set(id, off?.has(id) ? 0 : e.sim.coherence())
     }
     const { nodes, nodeOrder } = p.composition
+    // PD-01 실제 3D 형태: 입자 다음(이어진 입자의 이번 바퀴 자리를 읽음), 발진기 앞. 출력 = energy·ripple(live "id:port", 기본 "id" = energy)
+    const formIds = liveFormIds(p)
+    for (const id of formIds) {
+      const st = formSettings(nodes[id]!), key = formKey(st)
+      let e = this.forms.get(id)
+      if (!e || e.key !== key) { if (e) this.counters.released++; e = { form: new SurfaceForm(st.detail, st.seed), key }; this.forms.set(id, e); this.counters.created++ }
+      const src = fieldSource(p, id), sim = src && !off?.has(src) ? this.entries.get(src)?.sim : undefined
+      const zero = off?.has(id)
+      e.form.step(dt, st, { push: zero ? 0 : controlAt(p, id, 'push', t, o, live), pulse: zero ? 0 : controlAt(p, id, 'pulse', t, o, live), twist: zero ? 0 : controlAt(p, id, 'twist', t, o, live), field: sim ? { x: sim.x, y: sim.y, count: sim.count } : null })
+      const en = zero ? 0 : e.form.energy(), rp = zero ? 0 : e.form.ripple()
+      live.set(id, en); live.set(`${id}:energy`, en); live.set(`${id}:ripple`, rp)
+    }
+    for (const id of [...this.forms.keys()]) if (!formIds.includes(id)) { this.forms.delete(id); this.counters.released++ }
     // CW-804 결합 발진기(정렬 법칙 이식): 입자 다음, 상태 식 앞
     for (const id of oscIds(p)) {
       const st = oscSettings(nodes[id]!), key = `${st.count}|${st.seed}|${st.spread}|${st.center}`
       let e = this.oscs.get(id)
       if (!e || e.key !== key) { e = { osc: new Oscillators(st.count, st.seed, st.spread, st.center), key }; this.oscs.set(id, e); this.counters.created++ }
-      e.osc.step(dt, Math.max(0, st.coupling + (off?.has(id) ? 0 : controlAt(p, id, 'coupling', t, o, live))), st.noise)
+      const K = Math.max(0, st.coupling + (off?.has(id) ? 0 : controlAt(p, id, 'coupling', t, o, live)))
+      // PD-08 결합 그래프를 다른 노드의 실제 상태에서(이번 바퀴 입자 자리 — 입자가 먼저 돎). 이어졌는데 그 상태가 없거나 꺼 보면 이웃 없음(제 빠르기로만)
+      const topo = stateSource(p, id, 'topology')
+      if (topo) {
+        const src = off?.has(topo) ? undefined : this.entries.get(topo)?.sim, n = e.osc.count
+        const g = src ? src.neighbourGraph(Array.from({ length: n }, (_, i) => Math.floor((i * src.count) / n)), simSettings(nodes[topo]!).radius) : { start: new Int32Array(n + 1), list: new Int32Array(0) }
+        const r = e.osc.stepGraph(dt, K, st.noise, g)
+        this.relations.set(id, { topologyFrom: topo, meanDegree: r.meanDegree, isolated: r.isolated })
+      } else { e.osc.step(dt, K, st.noise); this.relations.delete(id) }
       const { r, psi } = e.osc.order()
       live.set(`${id}:order`, off?.has(id) ? 0 : r); live.set(`${id}:beat`, off?.has(id) ? 0 : Math.sin(psi)); live.set(id, off?.has(id) ? 0 : r)
     }
@@ -76,13 +144,15 @@ export class SimLive {
     for (const id of nodeOrder) {
       const n = nodes[id]
       if (!isStatefulExpr(n)) continue
-      const s = this.exprs.get(id) ?? { prev: 0, px: 0, finite: true }
+      const src = n!.code!.source, pr = exprParsed(src), s = this.exprs.get(id) ?? { prev: 0, px: 0, finite: true }
+      const vars = s.src === src && s.vars ? s.vars : new Float64Array(pr.ok ? pr.names.length : 0)
       const x = off?.has(id) ? 0 : controlAt(p, id, 'in', t, o, live)
-      const r = runExpr(n!.code!.source, x, t, s.prev, s.px)
-      this.exprs.set(id, { prev: r.value, px: x, finite: r.finite })
+      const r = runExpr(src, x, t, s.prev, s.px, dt, vars)
+      this.exprs.set(id, { prev: r.value, px: x, finite: r.finite, vars, src })
       live.set(id, off?.has(id) ? 0 : r.value)
     }
     for (const id of [...this.exprs.keys()]) if (!isStatefulExpr(nodes[id])) this.exprs.delete(id)
+    for (const [id, x] of this.pendingState) if (this.entries.has(id) || this.forms.has(id) || this.oscs.has(id)) { const ok = x.apply(this, id, x.snap as never); this.stateResults.push({ nodeId: id, ok }); this.pendingState.delete(id); this.emit() }
     return live
   }
 
@@ -97,13 +167,44 @@ export class SimLive {
     this.emit()
     return idx.length
   }
+  /**
+   * PD-03 3D 형태에 한 번의 힘(상태): 고른 자리와 둘레(2단계 이웃)의 표면을 밀거나(poke) 형태를 돌린다(spin). 작품 문서는 안 바뀜.
+   * 고른 열쇠가 지금과 다르면 하지 않음(다른 메시). 돌려준 값 = 바뀐 꼭짓점 수(spin은 1)
+   */
+  /** alreadyApplied: 끄는 동안 화면이 이미 돌렸고 끝날 때 기록만(사건 하나) */
+  pokeForm(sel: FormSelection, op: 'poke' | 'spin', amount: number, t: number, revision: number, origin: StateEvent['origin'] = 'user', alreadyApplied = false): number {
+    const e = this.forms.get(sel.nodeId)
+    if (!e || e.key !== sel.key || !Number.isFinite(amount)) return 0
+    const idx = op === 'poke' ? vertexRing(e.form.mesh, sel.vertex, 2) : [sel.vertex]
+    if (!alreadyApplied) applyFormEvent(e.form, op, idx, amount)
+    this.events.push({ t, revision, nodeId: sel.nodeId, key: sel.key, indices: idx, op, amount, origin })
+    if (this.events.length > SimLive.MAX_EVENTS) this.events.splice(0, this.events.length - SimLive.MAX_EVENTS)
+    this.emit()
+    return idx.length
+  }
+  /** 그리기·고르기가 같이 쓰는 3D 장면(결과에 이어진 형태 + 그 field의 실제 입자) */
+  formScenes(p: Project): FormSceneView[] {
+    const out: FormSceneView[] = []
+    for (const id of resultFormIds(p)) {
+      const e = this.forms.get(id); if (!e) continue
+      const src = fieldSource(p, id), sim = src ? this.entries.get(src) : undefined
+      out.push({ id, form: e.form, key: e.key, radius: formSettings(p.composition.nodes[id]!).radius, fieldId: sim ? src : null, field: sim ? { x: sim.sim.x, y: sim.sim.y, count: sim.sim.count, key: sim.key } : null })
+    }
+    return out
+  }
   eventsBetween(a: number, b: number): StateEvent[] { return this.events.filter((x) => x.t >= a && x.t <= b) }
   subscribe(f: () => void): () => void { this.listeners.add(f); return () => this.listeners.delete(f) }
   private emit() { for (const f of this.listeners) f() }
 }
 
 function applyEvent(sim: ParticleSim, op: StateEvent['op'], idx: readonly number[], amount: number) {
+  if (op !== 'reverse' && op !== 'turn') return
   for (const i of idx) sim.a[i] = sim.a[i]! + (op === 'reverse' ? Math.PI : amount)
+}
+function applyFormEvent(form: SurfaceForm, op: StateEvent['op'], idx: readonly number[], amount: number) {
+  if (op === 'spin') { form.angle += amount; return }
+  if (op !== 'poke') return
+  for (const i of idx) if (i >= 0 && i < form.vertexCount) form.v[i] = Math.max(-20, Math.min(20, form.v[i]! + amount))
 }
 
 /** 결과 화면에서 고른 실제 입자(CW-500) */
@@ -143,7 +244,7 @@ export function replayLive(p: Project, o: ReplayOptions): { t: number[]; series:
   for (let s = 0; s < steps; s++) {
     now += dt
     book.sync(p)
-    while (k < ev.length && ev[k]!.t <= now) { const e = ev[k]!, en = book.entries.get(e.nodeId); if (en && en.key === e.key) applyEvent(en.sim, e.op, e.indices, e.amount); k++ }
+    while (k < ev.length && ev[k]!.t <= now) { const e = ev[k]!, en = book.entries.get(e.nodeId), fo = book.forms.get(e.nodeId); if (en && en.key === e.key) applyEvent(en.sim, e.op, e.indices, e.amount); else if (fo && fo.key === e.key) applyFormEvent(fo.form, e.op, e.indices, e.amount); k++ }
     const live = book.step(p, now, dt, o.off)
     t.push(now)
     for (const [id, v] of live) { let a = series.get(id); if (!a) { a = new Array(s).fill(0); series.set(id, a) } a.push(v) }

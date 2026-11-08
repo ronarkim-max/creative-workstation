@@ -146,7 +146,7 @@
 | CW-700 능력 목록(한 출처) · AI 파티클 묶음 고정 이름 고침 | 구현 | unit(CLI) | `P7_AI_MAKING_CW700.md` |
 | CW-701 AI 작업 계약 | PARTIAL(화면 연결·Shadow·작은 건 바로 없음) | unit | `P7_AI_MAKING_CW700.md` |
 | CW-702 AI 구조 제안 계약 | PARTIAL(가짜 답, 화면 없음) | unit | `ai-plan.ts` |
-| CW-703 식 노드(자바스크립트 아님) | 첫 조각 · CODE-NODE-Q 대기 | unit + e2e + 화면 확인 | `model/expr.ts` |
+| CW-703 식 노드(자바스크립트 아님) | 첫 조각 + PD-07 이름 붙인 상태·dt · 식 소리(샘플마다, AudioWorklet) · 임의 코드는 CODE-NODE-Q 대기 | unit + e2e(진짜 AudioWorklet) + 화면 확인 | `model/expr.ts` · `loop/expr-voice.ts` · `PD07_SOUND_LAW.md` |
 | CW-704 제한된 고치기 반복 | PARTIAL(가짜 답) | unit | `ai-plan.ts` |
 | CW-705 차용 기법 기록 | 문서 | — | `P7_AI_MAKING_CW700.md` |
 | CW-706·707 AI 과제 비교·다중 모델 | CONDITIONAL(실제 모델·앱·비용) | — | `P7_AI_MAKING_CW700.md` |

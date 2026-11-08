@@ -13,8 +13,10 @@ export type ExternalAction =
   | { kind: 'branch'; id: string; root: string; ops: TdOp[]; momentAt: number }
   /** COPY-DELETE(사용자 2026-11-06): 복사본을 앱에서 지우기. 되돌리기 = 같은 id·같은 순간으로 다시 만들기(우리 공간 안만). */
   | { kind: 'remove-copy'; id: string; root: string; ops: TdOp[]; momentAt: number }
+  /** MCP-UNDO-01(사용자 2026-11-08 "권장하는 대로"): MCP로 뒤에서 지은 것 하나. 되돌리기 = 그 짓기가 만든 것만 통째로 지우기, 다시 하기 = 다시 짓기. */
+  | { kind: 'build'; build: string }
 export type ExternalChange = ExternalAction & {
-  source: 'td' | 'blender'; label: string; at: number
+  source: 'td' | 'blender' | 'ableton' | 'max'; label: string; at: number
   /** EXT-ACK-01: 보냈지만 그 프로그램의 답을 못 받음(됐는지 모름). 다음 구조에서 값이 보이면 확인됨/안 됨으로 정리한다. */
   unconfirmed?: true
 }
@@ -86,9 +88,9 @@ export class ExternalHistory {
    * TIMELINE-HAND: 앱이 그 프로그램을 건드린 시각(기록·되돌리기·다시 하기·잇기가 보낸 값). 시간 막대가 "그 프로그램에서 바뀜"과
    * 앱이 한 일을 가르는 데 쓴다. 되돌린 기록이 목록에서 빠져도 시각은 남는다. 최근 500개, 바뀔 때 알리지 않음(그림 다시 그리기 줄임).
    */
-  private touches: { source: 'td' | 'blender'; at: number }[] = []
-  touch(source: 'td' | 'blender', at: number): void { this.touches.push({ source, at }); if (this.touches.length > 500) this.touches.splice(0, this.touches.length - 500) }
-  touchedAt(source: 'td' | 'blender'): number[] { return this.touches.filter((t) => t.source === source).map((t) => t.at) }
+  private touches: { source: 'td' | 'blender' | 'ableton' | 'max'; at: number }[] = []
+  touch(source: 'td' | 'blender' | 'ableton' | 'max', at: number): void { this.touches.push({ source, at }); if (this.touches.length > 500) this.touches.splice(0, this.touches.length - 500) }
+  touchedAt(source: 'td' | 'blender' | 'ableton' | 'max'): number[] { return this.touches.filter((t) => t.source === source).map((t) => t.at) }
 
   subscribe = (f: () => void) => { this.listeners.add(f); return () => { this.listeners.delete(f) } }
   getVersion = () => this.version

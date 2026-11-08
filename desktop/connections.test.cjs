@@ -431,6 +431,20 @@ test('COMBINE-01: a Blender picture is also handed to TD (CWB1, same width/heigh
   adapters.blenderToTd({on:true});
   const c1=new Promise(r=>td.on('close',r)),c2=new Promise(r=>bl.on('close',r));adapters.stopTdPicture();adapters.stopBlenderPicture();await Promise.all([c1,c2]);
 });
+test('FOUR-01: the app picture goes to TD as CWA1 (same layout), wrong sizes are refused, not-connected is said',async()=>{
+  const net=require('node:net');
+  const rgba=(w,h,f)=>new Uint8Array(w*h*4).fill(f);
+  assert.throws(()=>adapters.appToTd({width:8,height:8,rgba:rgba(8,8,1)}));assert.throws(()=>adapters.appToTd({width:32,height:18,rgba:rgba(32,17,1)}));assert.throws(()=>adapters.appToTd({width:32,height:18,rgba:rgba(32,18,1),x:1}));
+  assert.equal(adapters.appToTd({width:32,height:18,rgba:rgba(32,18,1)}).status,'not-connected');
+  const got=[];await adapters.startTdPicture(()=>{});
+  const td=await new Promise(ok=>{const c=net.connect(7421,'127.0.0.1',()=>ok(c));});td.on('data',d=>got.push(d));
+  await new Promise(r=>setTimeout(r,60));
+  assert.equal(adapters.appToTd({width:32,height:18,rgba:rgba(32,18,5)}).status,'sent');
+  await new Promise(r=>setTimeout(r,120));
+  const b=Buffer.concat(got);
+  assert.equal(b.toString('ascii',0,4),'CWA1');assert.equal(b.readUInt32BE(4),4+32*18*4);assert.equal(b.readUInt16BE(8),32);assert.equal(b.readUInt16BE(10),18);assert.equal(b[b.length-1],5);
+  const c1=new Promise(r=>td.on('close',r));adapters.stopTdPicture();await c1;
+});
 test('COMBINE-01 TD values: CHOP channel names in the structure (CHOP only), CWV1 values (<=8 numbers or null), watch request',async()=>{
   const net=require('node:net');
   const op=(name,family,extra={})=>({path:`/p/${name}`,name,type:'x'+family,family,x:0,y:0,inputs:[],refs:[],pars:[],...extra});
@@ -495,4 +509,29 @@ test('EXT-ACK-01: 한 번 바꾸기(confirm)는 TD 답을 기다림 — applied/
   const body=Buffer.from(JSON.stringify({v:1,ack:'x',status:'applied',detail:'',extra:1}));const h=Buffer.alloc(8);h.write('CWK1');h.writeUInt32BE(body.length,4);s2.write(Buffer.concat([h,body]));
   await closed;
   adapters.stopTdPicture();
+});
+test('FOUR-01 real-app: a silent newcomer (left-over Node for Max) does not push out a Max bridge that is sending; a quiet one is replaced', async () => {
+  const net = require('node:net');
+  const states = [], structures = [];
+  await adapters.startMaxBridge((s) => states.push(s), (s) => structures.push(s), () => {});
+  const frame = (magic, obj) => { const body = Buffer.from(JSON.stringify(obj)), head = Buffer.alloc(8); head.write(magic, 0, 'ascii'); head.writeUInt32BE(body.length, 4); return Buffer.concat([head, body]); };
+  const open = () => new Promise((ok) => { const c = net.connect(7424, '127.0.0.1', () => ok(c)); c.on('error', () => {}); });
+  const live = await open(), got = []; live.on('data', (d) => got.push(d));
+  const tick = setInterval(() => live.write(frame('CWV1', { v: 1, values: [0.1, 220] })), 100);
+  try {
+    live.write(frame('CWS1', { v: 1, root: '/max', ops: [] }));
+    await new Promise((r) => setTimeout(r, 250));
+    const orphan = await open(), closed = new Promise((r) => orphan.on('close', r));
+    await closed; // 받지 않고 바로 끊음
+    assert.equal(adapters.maxBridgeSet({ path: '/max/freq', par: 'value', value: 1 }).status, 'sent');
+    await new Promise((r) => setTimeout(r, 100));
+    assert.match(Buffer.concat(got).toString('utf8'), /"\/max\/freq"/, '명령은 살아 있는 다리로 감');
+    clearInterval(tick); await new Promise((r) => setTimeout(r, 2700)); // 지금 것이 조용해지면
+    const restarted = await open(), rgot = []; restarted.on('data', (d) => rgot.push(d));
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(adapters.maxBridgeSet({ path: '/max/freq', par: 'value', value: 2 }).status, 'sent');
+    await new Promise((r) => setTimeout(r, 100));
+    assert.match(Buffer.concat(rgot).toString('utf8'), /"value":2/, '조용한 옛 연결은 새로 켠 것에 자리를 내줌');
+    restarted.destroy();
+  } finally { clearInterval(tick); live.destroy(); adapters.stopMaxBridge(); }
 });

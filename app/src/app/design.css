@@ -57,11 +57,14 @@ body, .workstation { background: var(--bg); color: var(--text); }
 .port-row[data-domain="image"] small { color: var(--m-image); }
 .port-row[data-domain="control"] small { color: var(--m-control); }
 .port-row[data-domain="event"] small { color: var(--m-event); }
+/* PD-08 상태 관계(값이 아니라 상태의 구조) — 점선으로 "값 신호와 다른 선"임을 보임 */
+.port-row[data-domain="state"] small { color: var(--m-3d); font-style: italic; }
 /* EDGE-VCV: 선 색 = 보내는 단자의 종류. 끄는 동안 놓을 수 있는 입력 단자를 크게·밝게(React Flow가 붙이는 connectingto/valid) */
 .react-flow__edge.edge-domain-audio .react-flow__edge-path { stroke: var(--m-audio); }
 .react-flow__edge.edge-domain-image .react-flow__edge-path { stroke: var(--m-image); }
 .react-flow__edge.edge-domain-control .react-flow__edge-path { stroke: var(--m-control); }
 .react-flow__edge.edge-domain-event .react-flow__edge-path { stroke: var(--m-event); }
+.react-flow__edge.edge-domain-state .react-flow__edge-path { stroke: var(--m-3d); stroke-dasharray: 6 4; }
 .react-flow__edge.selected .react-flow__edge-path { stroke-width: 3; }
 .react-flow__handle.connectingto { scale: 1.8; box-shadow: 0 0 0 3px rgba(108,182,255,.35); }
 .react-flow__handle.connectingto.valid { background: #6cb6ff; }
@@ -230,3 +233,64 @@ body, .workstation { background: var(--bg); color: var(--text); }
 .library-invent li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .library-invent li button { margin-left: auto; }
 .library-invent p, .library-invent small { margin: 0; }
+/* PD-04 조각 작업대 — 라이브러리 서랍 안(구조 쪽 밀도: 고정폭 숫자) */
+.fragment-bench { border-top: 1px solid var(--line, #2a2d36); padding: 10px 12px; display: grid; gap: 8px; max-height: 60vh; overflow: auto; }
+.fragment-bench header { display: flex; justify-content: space-between; gap: 8px; align-items: start; }
+.fragment-bench h3 { margin: 4px 0 0; font-size: 12px; }
+.fragment-bench ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.fragment-bench li { display: grid; gap: 4px; min-width: 0; }
+.fragment-bench .bench-params { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.fragment-bench .bench-params label, .fragment-bench .bench-code { display: inline-flex; gap: 4px; align-items: center; font-size: 11px; color: var(--muted, #7f8a9b); }
+.fragment-bench input[type="number"] { width: 64px; font-variant-numeric: tabular-nums; font-family: var(--mono, ui-monospace, monospace); }
+.fragment-bench .bench-code input { width: 100%; min-width: 0; font-family: var(--mono, ui-monospace, monospace); }
+.fragment-bench .bench-series { display: grid; gap: 2px; font-size: 11px; }
+.fragment-bench .bench-series[data-same="false"] > span { color: var(--m-3d, #5aa9ff); }
+.fragment-bench p, .fragment-bench small { margin: 0; }
+.object-cut summary { cursor: pointer; font-size: 12px; }
+.object-cut li { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; }
+.fragment-bench .bench-assemble { display: grid; gap: 6px; }
+.fragment-bench .bench-assemble > label { display: grid; gap: 2px; font-size: 11px; min-width: 0; }
+.fragment-bench select { max-width: 100%; min-width: 0; }
+.fragment-bench .bench-whole { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 11px; }
+/* PD-08A 작품 → Live 클립 */
+.live-clip { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 8px; border: 1px solid var(--line, #2a2f3a); border-radius: 6px; margin: 4px 0; font-size: 12px; }
+.live-clip small, .live-clip p { flex-basis: 100%; margin: 0; }
+
+/* PD-09 버전 나란히 재기 */
+.branch-compare { display: grid; gap: 6px; margin-top: 8px; }
+.branch-compare-scroll { overflow-x: auto; max-width: 100%; }
+.branch-compare table { border-collapse: collapse; font-size: 12px; }
+.branch-compare th, .branch-compare td { border: 1px solid var(--line, #333); padding: 4px 6px; vertical-align: top; text-align: left; }
+.branch-compare thead th { display: table-cell; min-width: 140px; }
+.branch-compare thead th > * { display: block; }
+.branch-compare td[data-differs] { background: color-mix(in srgb, currentColor 7%, transparent); }
+.branch-compare th[data-executable="false"] { opacity: .8; }
+.branch-spark { display: block; color: var(--accent, #9cf); }
+.version-tree:has(.branch-compare table) { width: min(1100px, calc(100% - 20px)); max-height: min(85%, 760px); }
+/* 빈 작품에서 AI가 짓기(2026-11-08) */
+.start-card .start-ai { display: grid; gap: 6px; margin-top: 10px; border-top: 1px solid var(--line, #333); padding-top: 10px }
+.start-card .start-ai label { display: grid; gap: 4px; font-weight: 600 }
+.start-card .start-ai textarea { width: 100%; min-width: 0; resize: vertical; font: inherit; padding: 6px }
+.start-card .start-ai .muted { margin: 0 }
+.start-card .start-four { display: grid; gap: 4px; margin-top: 10px; border-top: 1px solid var(--line, #333); padding-top: 10px }
+.start-card .start-four .muted { margin: 0; font-size: 12px }
+.four-panel { position: absolute; left: 12px; bottom: 64px; z-index: 4; width: min(420px, calc(100% - 24px)); max-height: 60%; overflow: auto; background: rgba(14,15,19,.92); border: 1px solid var(--line, #333); border-radius: 8px; padding: 8px 10px; display: grid; gap: 6px; font-size: 12px }
+.four-panel header { display: flex; justify-content: space-between; align-items: center; gap: 8px }
+.four-panel ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px }
+.four-panel li { display: grid; grid-template-columns: 7.5em 1fr auto; gap: 6px; align-items: start }
+.four-panel li[data-used=false] { opacity: .6 }
+.four-panel li b { font-weight: 600 }
+.four-panel li button { font-size: 11px; padding: 2px 6px }
+.four-panel .four-actions { display: flex; flex-wrap: wrap; gap: 6px }
+
+/* RESULT-TIMELINE-01: 평소 숨김 · 결과 아래쪽으로 마우스·T 키로 나타남 */
+.result-stage-container { position: relative; }
+.work-timeline { position: absolute; left: 50%; bottom: 64px; transform: translate(-50%, 8px); width: min(680px, calc(100% - 32px)); display: flex; align-items: center; gap: 10px;
+  padding: 8px 12px; background: color-mix(in srgb, var(--surface) 88%, transparent); border: 1px solid var(--line-strong); border-radius: 8px; backdrop-filter: blur(6px);
+  opacity: 0; pointer-events: none; transition: opacity .18s ease, transform .18s ease; z-index: 20; }
+.work-timeline[data-shown="true"] { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
+.work-timeline-bar { position: relative; flex: 1; min-width: 0; padding-top: 14px; }
+.work-timeline-bar input[type="range"] { width: 100%; }
+.work-timeline-stage { position: absolute; top: 0; font-size: 10px; color: var(--muted, #9aa4b2); transform: translateX(-2px); white-space: nowrap; pointer-events: none; }
+.work-timeline output { font-family: var(--mono); font-size: 12px; min-width: 128px; text-align: right; }
+.work-timeline-note { position: absolute; left: 12px; bottom: calc(100% + 4px); color: var(--warn, #e0a050); }

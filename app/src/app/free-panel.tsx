@@ -224,11 +224,11 @@ export function FreePanel({ id, title, children }: { id: PanelId; title: string;
           title={floating ? '이동: 드래그 또는 방향키 (Shift: 1px), Esc: 취소' : '다른 칸으로 드래그 · 배치 아이콘으로 위치 선택'}
           {...handlers('move')}
         >
-          {title}
+          <span className="panel-index" aria-hidden="true">{String(IDS.indexOf(id) + 1).padStart(2, '0')}</span>{title}
         </button>
         <button type="button" aria-label={`${title} 배치 선택`} title="넣을 위치 선택" aria-expanded={menu} onClick={() => setMenu(!menu)}><PanelIcon kind="layout" /></button>
-        <button type="button" aria-label={`${title} ${collapsed ? '펼치기' : '접기'}`} title={collapsed ? '패널 펼치기' : '패널 접기'} onClick={() => setCollapsed(!collapsed)}><PanelIcon kind={collapsed ? 'restore' : 'minimize'} /></button>
-        <button type="button" aria-label={`${title} ${expandedFrom ? '크기 복원' : '최대화'}`} title={expandedFrom ? '이전 크기와 위치로 복원' : '앱 창 안에서 최대화'} onClick={maximize}><PanelIcon kind={expandedFrom ? 'dock' : 'restore'} /></button>
+        <button type="button" aria-label={`${title} ${collapsed ? '펼치기' : '접기'}`} title={collapsed ? '패널 펼치기' : '패널 접기'} onClick={() => setCollapsed(!collapsed)}><PanelIcon kind={collapsed ? 'expand' : 'minimize'} /></button>
+        <button type="button" aria-label={`${title} ${expandedFrom ? '크기 복원' : '최대화'}`} title={expandedFrom ? '이전 크기와 위치로 복원' : '앱 창 안에서 최대화'} onClick={maximize}><PanelIcon kind={expandedFrom ? 'unmaximize' : 'maximize'} /></button>
         <button type="button" aria-label={`${title} 패널 ${floating ? '복귀' : '분리'}`} title={floating ? '선택한 칸으로 복귀' : '별도 패널로 분리'} onClick={toggle}>
           <PanelIcon kind={floating ? 'dock' : 'detach'} />
         </button>

@@ -31,6 +31,8 @@ export interface Skill {
   /** 기록할 때의 작품(격리 시험용, 직렬화 문서) — 실제 장치·외부 프로그램 상태는 아님 */
   fixture: Project
   test?: { ok: boolean; at: number; message: string }
+  /** PD-10 휴지통: 버린 시각(지우지 않고 남김 — 되살리기·완전히 지우기는 사람이) */
+  trashed?: number
 }
 
 const ROLE = /^\$\d+$/
@@ -129,3 +131,31 @@ export function editSkill(s: Skill, ops: Op[]): Skill {
   void _old
   return { ...rest, ops: next.ops, revision: revisionOf(next), state: 'draft' }
 }
+
+/** 저장된 판 지문이 내용과 맞는가(파일을 손으로 고쳐 내용이 바뀌었는데 '등록됨'으로 남지 않게) */
+export const revisionOk = (s: Skill) => revisionOf(s) === s.revision
+
+/**
+ * PD-10 다른 작품·노드에 재바인딩: 역할마다 이 작품에서 들어맞는 노드(종류·포트·값 모양이 같은 것). 원래 이름은 힌트일 뿐 — 이름으로 고르지 않음.
+ * selected가 그 역할에 맞으면 맨 앞(사람이 고른 것이 먼저).
+ */
+export function roleCandidates(s: Skill, p: Project, selected: NodeId | null = null): Record<string, { id: NodeId; label: string }[]> {
+  const out: Record<string, { id: NodeId; label: string }[]> = {}
+  for (const r of s.roles) {
+    const fit = p.composition.nodeOrder.filter((id) => checkBindings({ ...s, roles: [r] }, p, { [r.role]: id }).length === 0)
+    fit.sort((a, b) => (a === selected ? -1 : b === selected ? 1 : 0))
+    out[r.role] = fit.map((id) => ({ id, label: p.composition.nodes[id]!.label }))
+  }
+  return out
+}
+
+/** PD-10 도구 고치기(값): 기록한 값 하나를 바꿈 → 새 판 + 다시 초안(시험 → 등록을 다시). 이미 이 도구를 쓴 작품은 그대로(그때 명령이 작품에 들어가 있음) */
+export function recordedValues(s: Skill): { index: number; role: string; paramId: string; base: number }[] {
+  return s.ops.flatMap((o, index) => (o.type === 'param.set' && typeof o.args.base === 'number' ? [{ index, role: o.args.nodeId, paramId: o.args.paramId, base: o.args.base }] : []))
+}
+export function editValue(s: Skill, index: number, base: number): Skill {
+  const ops = s.ops.map((o, i) => (i === index && o.type === 'param.set' ? { ...o, args: { ...o.args, base } } : o))
+  return editSkill(s, ops)
+}
+export const trashSkill = (s: Skill, now = Date.now()): Skill => ({ ...s, trashed: now })
+export const restoreSkill = (s: Skill): Skill => { const { trashed: _t, ...rest } = s; void _t; return rest }

@@ -4,7 +4,7 @@ import type { ExternalResult } from './connections.ts'
 import { EXTERNAL_MOMENT_FIDELITY } from '../loop/fidelity.ts'
 import { structureStores } from '../loop/td-structure.ts'
 import type { ExternalItem } from '../loop/external-fragment.ts'
-import { tdVersionsStore, tdViewStore, versionRoot, type StructureMoment } from '../loop/td-structure.ts'
+import { tdVersionsStore, tdViewStore, versionRoot, type StructureMoment, type StructureSource } from '../loop/td-structure.ts'
 
 /** 이 실행 동안의 외부 값 바꾸기 기록(TD-WRITE). 앱의 실행 취소/다시 실행과 시간 순서로 섞인다. */
 export const externalHistory = new ExternalHistory()
@@ -13,10 +13,11 @@ const notConnected: Promise<ExternalResult> = Promise.resolve({ status: 'not-con
 /** forward = 하기/다시 하기, 아니면 되돌리기. 모두 그 프로그램의 답을 기다린다(EXT-ACK-01). */
 function sendRaw(c: ExternalChange, forward: boolean): Promise<ExternalResult> {
   const x = window.creativeConnections
+  if (c.kind === 'build') return (forward ? x?.mcpBuild?.({ build: c.build }) : x?.mcpUndo?.({ build: c.build })) ?? notConnected
   if (c.kind === 'set') {
     // Q-01 전제 조건: 하기·다시 하기는 바꾸기 전 값(before), 되돌리기는 우리가 넣은 값(after)이 지금 그대로일 때만
     const edit = { path: c.path, par: c.par, value: forward ? c.after : c.before, confirm: true as const, expect: forward ? c.before : c.after }
-    return (c.source === 'blender' ? x?.blenderSet?.(edit) : x?.tdSet?.(edit)) ?? notConnected
+    return (c.source === 'blender' ? x?.blenderSet?.(edit) : c.source === 'ableton' ? x?.abletonSet?.(edit) : c.source === 'max' ? x?.maxSet?.(edit) : x?.tdSet?.(edit)) ?? notConnected
   }
   if (c.kind === 'plug' && c.source === 'blender') return (forward ? x?.blenderPlug?.({ id: c.id, target: c.target ?? '', root: c.root, ops: c.ops }) : x?.blenderUnplug?.({ id: c.id })) ?? notConnected
   if (c.kind === 'plug') return (forward ? x?.tdPlug?.({ id: c.id, root: c.root, ops: c.ops, ...(c.bind && Object.keys(c.bind).length ? { bind: c.bind } : {}) }) : x?.tdUnplug?.({ id: c.id })) ?? notConnected
@@ -40,7 +41,7 @@ async function send(c: ExternalChange, forward: boolean): Promise<ExternalResult
   return r
 }
 
-const NAME = { td: 'TouchDesigner', blender: 'Blender' } as const
+const NAME = { td: 'TouchDesigner', blender: 'Blender', ableton: 'Ableton', max: 'Max' } as const
 /**
  * EXT-ACK-01 기록 규칙: 적용됨 → 기록(실행 취소 가능). 결과 불명 → "확인 안 됨"으로 기록(다음 구조에서 정리).
  * 거절·연결 안 됨 → 기록하지 않음. 사람에게 보일 결과 한 줄도 같이.
@@ -66,7 +67,7 @@ function frozenNote(r: ExternalResult, kind: 'plug' | 'branch' | undefined): str
     : ` · 식 ${names.length}개(${names.join(', ')})는 안전 목록 밖이라 실행하지 않고 그때 값으로 넣었어요 — 원래 식은 라이브러리 조각에 그대로`
 }
 /** 결과를 사람 말로(앞에 무엇을 했는지 붙여 쓴다) */
-export function describeResult(source: 'td' | 'blender', r: ExternalResult, done: string, kind?: 'plug' | 'branch', back = '실행 취소로 되돌리기'): string {
+export function describeResult(source: StructureSource, r: ExternalResult, done: string, kind?: 'plug' | 'branch', back = '실행 취소로 되돌리기'): string {
   const name = NAME[source]
   if (r.status === 'applied') return `${done} · ${name}가 적용했다고 답했어요 · ${back}${frozenNote(r, kind)}`
   if (r.status === 'rejected') return `${name}가 거절했어요: ${r.detail ?? ''}`
@@ -76,7 +77,7 @@ export function describeResult(source: 'td' | 'blender', r: ExternalResult, done
 
 type SetChange = Extract<ExternalChange, { kind: 'set' }>
 /** 외부 프로그램(TD·Blender) 값 하나를 바꾸고(바꾸기 전 값을 기록) 그 프로그램의 답을 돌려준다. */
-export async function editExternalValue(source: 'td' | 'blender', change: Omit<SetChange, 'at' | 'source' | 'kind'>): Promise<ExternalResult> {
+export async function editExternalValue(source: StructureSource, change: Omit<SetChange, 'at' | 'source' | 'kind'>): Promise<ExternalResult> {
   const c: ExternalChange = { ...change, kind: 'set', source, at: Date.now() }
   return settle(c, await send(c, true))
 }
@@ -85,7 +86,7 @@ export async function editExternalValue(source: 'td' | 'blender', change: Omit<S
  * 확인 안 된 값 바꾸기를 새 구조로 정리: 그 값이 바꾼 값이면 확인됨, 바꾸기 전 값 그대로면 지움(안 됨), 그 밖이면 그대로 둠.
  * 꽂기·복사본은 구조만으로 판단하지 않는다(확인 안 됨으로 남김).
  */
-export function reconcile(source: 'td' | 'blender', ops: readonly { path: string; pars: readonly { name: string; value: unknown }[] }[]): void {
+export function reconcile(source: StructureSource, ops: readonly { path: string; pars: readonly { name: string; value: unknown }[] }[]): void {
   for (const c of externalHistory.unconfirmed()) {
     if (c.source !== source || c.kind !== 'set') continue
     const v = ops.find((o) => o.path === c.path)?.pars.find((p) => p.name === c.par)?.value
@@ -102,7 +103,7 @@ export function reconcile(source: 'td' | 'blender', ops: readonly { path: string
     else if (v === c.after) externalHistory.revertUndo(c)
   }
 }
-for (const src of ['td', 'blender'] as const) structureStores[src].subscribe(() => { const snap = structureStores[src].get(); if (snap) reconcile(src, snap.structure.ops) })
+for (const src of ['td', 'blender', 'ableton', 'max'] as const) structureStores[src].subscribe(() => { const snap = structureStores[src].get(); if (snap) reconcile(src, snap.structure.ops) })
 
 const PLUG_FAMILIES = new Set(['TOP', 'CHOP', 'SOP'])
 let plugCount = 0
@@ -111,6 +112,16 @@ let plugCount = 0
  * 바깥 입력은 Select로 읽으며(원래 OP 불변) 우리 out_picture만 그쪽으로 바꾼다. 앱 실행 취소 = 빼기.
  * 돌려주는 것: 사람에게 보일 한 줄.
  */
+/** MCP-UNDO-01: MCP로 뒤에서 짓고, 됐으면 앱의 실행 취소에 한 칸으로 남긴다(작품 Undo와 시간 순서로 섞임). */
+export async function buildExternal(build: string, source: 'td' | 'blender' | 'max', label: string): Promise<ExternalResult & { ms?: number }> {
+  const x = window.creativeConnections
+  if (!x?.mcpBuild) return { status: 'not-connected' }
+  let r: ExternalResult & { ms?: number }
+  try { r = await x.mcpBuild({ build }) } catch (e) { r = { status: 'rejected', detail: e instanceof Error ? e.message : String(e) } }
+  if (r.status === 'applied') externalHistory.record({ kind: 'build', build, source, label: `뒤에서 짓기: ${label}`, at: Date.now() })
+  return r
+}
+
 export async function plugExternal(item: ExternalItem, target?: string, bind?: Record<string, string>): Promise<string> {
   if (item.source === 'blender') return plugBlender(item, target)
   const root = item.ops.find((o) => o.path === item.rootPath)

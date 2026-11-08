@@ -4,6 +4,7 @@ import { editLinks, useLinks } from './links-doc.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { useExternalLink } from './use-external-link.ts'
 import './connections.ts'
+import { buildExternal } from './external-edits.ts'
 
 const TD_PARAM = { nodeId: 'node-mapper', paramId: 'amount' } as const
 
@@ -76,6 +77,7 @@ export function ExternalPanel({ store }: { store: DocumentStore }) {
     </select></label></div>}
     {td.linked && <p aria-live="polite" className="muted">{td.message || '아직 값이 오가지 않았어요'}</p>}
     {bridge?.blenderToTd && <BlenderToTdRow />}
+    {bridge?.mcpBuild && <McpBuildRow />}
 
     <div className="control-row td-link">
       <span>Max와 실시간으로 잇기</span>
@@ -110,5 +112,29 @@ function BlenderToTdRow() {
   return <div className="control-row combine-row">
     <label><input type="checkbox" checked={on} onChange={(e) => { editLinks([{ type: 'link.blenderToTd.set', args: { on: e.target.checked } }], e.target.checked ? 'Blender 화면을 TD로 보내기 켬' : 'Blender 화면을 TD로 보내기 끔') }} /> Blender 화면을 TD 안으로 보내기 · 결합</label>
     <small className="muted">TD의 우리 from_blender 단계에 실시간으로 들어가 TD 그림과 combine에서 하나로 섞여요(원래 OP는 그대로). {counts ? `TD로 보낸 장 ${counts.sent} · 밀려서 버린 장 ${counts.dropped}` : ''}</small>
+  </div>
+}
+
+/**
+ * BACKGROUND-BUILD-01(사용자 2026-11-08 19:16 "컴퓨터 유즈가 아니라 이 프로그램을 사용하고 MCP 사용해서 뒤에서 만든 다음 내 화면에는 결과물만"):
+ * 앱에 들어 있는 짓기 파일을 그 프로그램의 MCP로 뒤에서 실행한다(화면을 누르지 않음). 결과는 결과 화면에 그대로 나온다.
+ */
+function McpBuildRow() {
+  const bridge = window.creativeConnections
+  const [builds, setBuilds] = useState<{ id: string; target: string; label: string }[]>([])
+  const [state, setState] = useState<{ busy: string | null; text: string }>({ busy: null, text: '' })
+  useEffect(() => { void bridge?.mcpStatus?.().then((s) => setBuilds(s.builds)).catch(() => undefined) }, [bridge])
+  const run = async (id: string) => {
+    setState({ busy: id, text: '뒤에서 짓는 중…' })
+    try {
+      const b = builds.find((x) => x.id === id)
+      const r = await buildExternal(id, (b?.target ?? 'blender') as 'td' | 'blender' | 'max', b?.label ?? id)
+      setState({ busy: null, text: r.status === 'applied' ? `지었어요 · ${((r.ms ?? 0) / 1000).toFixed(1)}초 · 실행 취소 한 번으로 통째로 지워요 · ${(r.detail ?? '').slice(0, 160)}` : `못 지었어요 · ${(r.detail ?? r.status).slice(0, 300)}` })
+    } catch (error) { setState({ busy: null, text: `못 지었어요 · ${error instanceof Error ? error.message : String(error)}` }) }
+  }
+  return <div className="control-row mcp-build" aria-label="뒤에서 짓기">
+    <span>뒤에서 짓기(MCP)</span>
+    {builds.map((b) => <button key={b.id} disabled={!!state.busy} onClick={() => { void run(b.id) }} title={`${b.target} MCP로 실행 · 화면을 누르지 않음`}>{b.label}</button>)}
+    <span aria-live="polite" className="muted">{state.text}</span>
   </div>
 }

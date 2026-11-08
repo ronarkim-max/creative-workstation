@@ -7,12 +7,17 @@ export function toSaved(v: Version): SavedVersion {
   return {
     id: v.id, name: v.name, startT: v.startT, sourceId: v.sourceId, parentId: v.parentId ?? null, createdAt: v.createdAt ?? 0,
     baseRevision: v.experiment.base.revision, base: v.experiment.base.document, current: v.experiment.store.getCommittedState().document,
-    ...(v.fidelity ? { fidelity: v.fidelity } : {}),
+    ...(v.fidelity ? { fidelity: v.fidelity } : {}), ...(v.candidate ? { candidate: true } : {}), ...(v.starred ? { starred: true } : {}),
   }
+}
+
+/** KEEP-STARRED-01: 이 컴퓨터에 남길 버전 — 후보는 별표 한 것만 */
+export function keptVersions<V extends { candidate?: boolean; starred?: boolean }>(list: readonly V[]): V[] {
+  return list.filter((v) => !v.candidate || v.starred)
 }
 
 export function fromSaved(s: SavedVersion): Version {
   const base = Object.freeze({ document: structuredClone(s.base), revision: s.baseRevision })
   const experiment = Object.freeze({ base, store: createDocumentStore(structuredClone(s.current)) })
-  return { id: s.id, name: s.name, experiment, startT: s.startT, sourceId: s.sourceId, parentId: s.parentId, createdAt: s.createdAt, ...(s.fidelity ? { fidelity: s.fidelity } : {}) }
+  return { id: s.id, name: s.name, experiment, startT: s.startT, sourceId: s.sourceId, parentId: s.parentId, createdAt: s.createdAt, ...(s.fidelity ? { fidelity: s.fidelity } : {}), ...(s.candidate ? { candidate: true } : {}), ...(s.starred ? { starred: true } : {}) }
 }

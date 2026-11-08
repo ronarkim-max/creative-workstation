@@ -13,7 +13,8 @@ export type ParamId = string
 
 export type NodeKind = 'source' | 'mapper' | 'audio' | 'visual' | 'output' | 'delay' | 'external' | 'mapping'
 
-export type PortDomain = 'control' | 'audio' | 'image' | 'event'
+/** PD-08 'state' = 상태 관계(값 하나가 아니라 노드 안 상태의 구조 — 예: 입자 이웃 그래프·발진기 위상들). 한 바퀴 단위 */
+export type PortDomain = 'control' | 'audio' | 'image' | 'event' | 'state'
 
 /** 입력 포트 정책: single은 엣지 1개만, multi는 구조상 여러 개 허용(엣지 2개 이상의 실행에는 결합 정책 필요, T03-2). */
 export type InputPolicy = 'single' | 'multi'
@@ -101,6 +102,34 @@ export interface MotionMaterial {
 }
 
 /**
+ * PD-08A S1: Ableton Live MIDI 클립에서 **읽어 온 원래 노트**(Live가 가진 값 그대로 — 박 단위). 고치지 않고 남긴다(원본).
+ * 이것에서 계산한 리듬 성질(박자 칸과의 어긋남·멈춤·세기)은 groove.ts가 따로 만든다 — 계산 규칙(박자 칸)은 사람이 고르는 해석.
+ */
+export interface LiveNoteRaw { pitch: number; start: number; duration: number; velocity: number; probability: number; mute: boolean }
+export interface NoteMaterial {
+  kind: 'notes'
+  notes: LiveNoteRaw[]
+  /** 클립 길이(박) — 되풀이 길이 */
+  lengthBeats: number
+  /** 읽을 때 Live 템포(BPM) */
+  tempo: number
+  /** 출처: Live 경로(/live/t0/c2)와 그때 클립 이름 (Lineage) */
+  sourceId: string
+  sourceName: string
+}
+
+/**
+ * PD-12 GAP-007(raw timestamp 원본 보전) · PD-08A A3: 바깥 입력(Live 값 등)을 **받은 그대로**(값 · 받은 시각 · 끊김) 기록한 것.
+ * 모양은 loop/sensor-input.ts의 SensorRecording과 같다(같은 기록 → 같은 재생). 고치지 않고 남김.
+ */
+export interface RecordingMaterial {
+  kind: 'recording'
+  rec: { spec: { id: string; label: string; unit?: string; min: number; max: number; gapAfter: number }; samples: { device: { clock: 'monotonic'; value: number; epoch: number }; receivedMs: number; value: number }[]; gaps: [number, number][]; dropped: number }
+  sourceId: string
+  sourceName: string
+}
+
+/**
  * CW-300 · STATE-01(사용자 승인 "ㄱㄱ해"): 노드가 가진 상태를 **타입 붙은 슬롯**으로 선언. 'opaque' = 안을 모름("통째로만").
  * version: 알고리즘을 바꿀 때 호환되는 슬롯을 이어받는 기준(같은 id·같은 shape·같은 version이면 이어받음).
  */
@@ -131,7 +160,7 @@ export interface GraphNode {
   /** 선택: 명시적 지연. kind 'delay'에서만 시간 경계로 쓰이며 다른 종류에서는 무시된다(보수적). */
   delay?: DelaySpec
   /** 선택: 뜯어 온 재료. kind 'source' 조각 노드에서만 쓰인다. */
-  material?: MotionMaterial
+  material?: MotionMaterial | NoteMaterial | RecordingMaterial
   /** UCR-FORMAT-Q(v3): kind 'external'에서만 — 외부 프로그램의 어느 값인가(TD CHOP 채널 / Blender 물체·모디파이어 값) */
   external?: ExternalBinding
   /** UCR-FORMAT-Q(v3): kind 'mapping'에서만 — 외부 잇기 하나의 설정(노드 id = 잇기 id, 들어오는 연결 = TD 채널, 나가는 연결 = Blender 값) */
@@ -149,6 +178,14 @@ export interface GraphNode {
 export type ExternalBinding =
   | { program: 'td'; path: string; chan: string }
   | { program: 'blender'; path: string; par: string; label: string }
+  /** PD-08A A3: Live 세트의 값 하나를 작품 **입력**으로(kind 'source' · effect external-read에서만) */
+  | { program: 'ableton'; path: string; par: string; label: string }
+  /** MESH-01(2026-11-08): Max 패치 UI 상자의 값(읽기 = 받는 값, 쓰기 = 그 숫자 상자를 바꿈 → Max가 그 아래를 직접 계산) */
+  | { program: 'max'; path: string; par: string; label: string }
+  /** MESH-01: TD 연산자의 일반 값 하나(쓰기 — /cw_probe 같은 우리 COMP 안만. TD 쪽 _apply_set 규칙 그대로) */
+  | { program: 'td-par'; path: string; par: string; label: string }
+  /** PD-12 GAP-025: MIDI 노브(CC) 하나를 작품 **입력**으로(kind 'source' · effect external-read) — path = 장치 이름, par = 'cc:<채널>:<번호>' */
+  | { program: 'midi'; path: string; par: string; label: string }
 /** 잇기 설정(LinkRoute에서 id·from·to를 뺀 것 — from·to는 연결된 외부 노드가 말한다) */
 export type MappingSpec = Omit<LinkRoute, 'id' | 'from' | 'to'>
 
@@ -230,7 +267,12 @@ export interface Project {
   layout: EditorLayout
   /** 선택: 그림 쪽 설정. 없으면 기본(하나만 앞에, Blender → TD 켜짐). */
   pictures?: PictureSettings
+  /** 선택: 이 작품의 박자(PD-12 GAP-023 "박자·템포: 그때그때 선택(작품마다 켜고 끔)"). 없으면 꺼짐 */
+  timing?: Timing
 }
+
+/** 작품의 템포: on일 때만 장면 전환을 다음 박·마디에 맞출 수 있다(앱 안 시계 — Ableton Link·MIDI clock은 아직) */
+export interface Timing { on: boolean; bpm: number; beatsPerBar: number }
 
 /** ASSUMPTION: v0 선택은 노드 ID 집합. 결과 요소 선택은 T06/T08에서 확장한다. */
 export interface Selection {

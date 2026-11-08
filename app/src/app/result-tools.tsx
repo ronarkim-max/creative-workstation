@@ -1,8 +1,12 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { ArrowLeftRight, Columns2, ListTree, Network, SlidersHorizontal, Sparkles, SquareCheck, X, type LucideIcon } from 'lucide-react'
 import { useDock, PANEL_TITLES } from './dock-workspace.tsx'
 import { IDS, type PanelId } from './dock-model.ts'
 
-const symbols: Record<string,string> = { outline:'M4 5h16M4 12h16M4 19h16',structure:'M3 3h6v6H3zM15 15h6v6h-6zM9 6h9v9',inspector:'M4 5h16M4 12h16M4 19h16M8 2v6M16 9v6M10 16v6',ai:'m12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3z',experiment:'M3 4h7v16H3zM14 4h7v16h-7z',review:'m4 12 5 5L20 6',external:'M9 3h12v12M21 3 10 14M15 10v11H3V9h11' }
+// PD-11: 레일 아이콘 = lucide(ISC). 뜻은 예전 손그림과 같음(목록·구조·속성·AI·비교·검토·외부)
+const ICONS: Record<PanelId, LucideIcon> = { outline: ListTree, structure: Network, inspector: SlidersHorizontal, ai: Sparkles, experiment: Columns2, review: SquareCheck, external: ArrowLeftRight }
+/** 명령 검색(⌘K)에서 결과 화면 도구 서랍을 열 때 쓰는 이벤트(가짜 명령 없이 이 레일과 같은 동작) */
+export const OPEN_TOOL_EVENT = 'cw-open-tool'
 export function ToolTarget({id}:{id:PanelId}) {
  const dock=useDock(), register=dock.registerOverlay
  const ref=useCallback((el:HTMLDivElement|null)=>register(id,el),[register,id])
@@ -10,9 +14,10 @@ export function ToolTarget({id}:{id:PanelId}) {
 }
 export function ResultTools() {
  const [active,setActive]=useState<PanelId|null>(null)
+ useEffect(()=>{ const on=(e:Event)=>{ const id=(e as CustomEvent<PanelId>).detail; if(IDS.includes(id)) setActive(id) }; window.addEventListener(OPEN_TOOL_EVENT,on); return ()=>window.removeEventListener(OPEN_TOOL_EVENT,on) },[])
  return <div className="result-tools">
-   {active && <aside className="result-tool-drawer" aria-label={`${PANEL_TITLES[active]} 도구 서랍`}><header><span>{PANEL_TITLES[active]}</span><button aria-label="도구 서랍 닫기" title="닫기" onClick={()=>setActive(null)}>×</button></header><ToolTarget key={active} id={active}/></aside>}
-   <nav className="result-tool-rail" aria-label="결과 화면 도구">{IDS.map(id=><button key={id} aria-label={`${PANEL_TITLES[id]} 도구 전환`} title={PANEL_TITLES[id]} aria-pressed={active===id} onClick={()=>setActive(active===id?null:id)}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d={symbols[id]}/></svg></button>)}</nav>
+   {active && <aside className="result-tool-drawer" aria-label={`${PANEL_TITLES[active]} 도구 서랍`}><header><span>{PANEL_TITLES[active]}</span><button aria-label="도구 서랍 닫기" title="닫기 · Esc" onClick={()=>setActive(null)}><X aria-hidden="true" size={14} strokeWidth={1.5}/></button></header><ToolTarget key={active} id={active}/></aside>}
+   <nav className="result-tool-rail" aria-label="결과 화면 도구">{IDS.map(id=><button key={id} aria-label={`${PANEL_TITLES[id]} 도구 전환`} title={PANEL_TITLES[id]} aria-pressed={active===id} onClick={()=>setActive(active===id?null:id)}>{(()=>{ const Icon=ICONS[id]; return <Icon aria-hidden="true" size={17} strokeWidth={1.5} absoluteStrokeWidth/> })()}</button>)}</nav>
  </div>
 }
 export function FloatingTools() { const dock=useDock();return <div className="floating-tools-layer" ref={useCallback((el:HTMLDivElement|null)=>dock.setFloatingHost(el),[dock.setFloatingHost])}/> }

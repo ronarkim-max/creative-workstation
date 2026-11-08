@@ -52,5 +52,33 @@
 | 3.4 | 소리 켜기 → 구조에서 소리 → 결과 연결 끊기 | 조용해지고 이유가 보임 | |
 | 3.5 | 구조에서 노드 고르기 | Inspector에 "읽는 곳 · 결과까지" | 됨 ✓ (2026-11-07 Claude: Sensor/Noise 고르니 "읽는 곳 … 결과까지 Sensor/Noise → Mapper → Audio FM → Result") |
 
+## 3A. Ableton Live · Max 9 (2026-11-08 추가 — 앱 판 85ccdfc 이후, Claude가 PC 화면으로 확인할 순서)
+먼저: Live의 옛 CW Bridge 장치를 지우고 User Library → Presets → MIDI Effects → Max MIDI Effect → Creative Workstation → CW Bridge를 MIDI 트랙에 다시 넣기(장치 화면 클릭은 Claude가 못 함 — Max for Live 창이 앞에 와 화면이 막힘).
+| # | 확인 | 기대 |
+|---|---|---|
+| L1 | Ableton 탭이 생기고 "다른 프로그램(none)" 알림이 더 안 뜸 | 새 장치(role live)로 붙음 |
+| L2 | 작품 → Live 클립 · Arrangement 4마디(빈 자리 / 겹치는 자리) | 빈 자리에만 생김, 겹치면 이유와 거절 |
+| L3 | 작품 소리 → 오디오 트랙 새 클립 | 문서/Creative-Workstation/renders에 WAV, Live에서 들림 |
+| L4 | Live MIDI 드럼 클립 → 리듬 가져오기 → 3D Push 잇기 → 같은 리듬으로 새 클립 | 측정/해석/모름 글, 원래 클립 그대로, 새 클립 타이밍이 원래와 같음 |
+| L5 | Live 노브 → 작품 입력 → 3D에 잇기 → Live에서 노브 돌리기 | 앱 목록 값이 따라오고 3D가 움직임, Live 끄면 "안 옴" |
+| L6 | 최근 10초 기록 잡기 | 기록 노드, 다시 돌려도 같은 움직임 |
+| M1 | Max: 숫자 → * 0.5 → mtof 같은 상자 사슬 → 우리 식으로 | 식 노드, Max 패치는 그대로 |
+| M2 | 우리 식 → 새 Max 패치 창 | 새 창에 flonum → expr → flonum, 원래 패치 안 바뀜(닫을 때 저장 묻지 않아야 함 — 새 창은 저장 안 함 선택) |
+| A1 | AI(Claude 구독 CLI): 버전 합치기 → "Claude에게 보정안 받기" | 새 버전이 생기고 원래 그대로 |
+
+### 3A 결과 (2026-11-08 13:35~14:05 KST, Claude가 사용자 PC에서 agent-desktop·화면 조작으로 — 새 Live 세트, 실행본 0684141 + 아래 고친 [js])
+| # | 결과 | 근거 |
+|---|---|---|
+| L1 | ✅ | 새 CW Bridge를 트랙 2에 넣자 Ableton 탭 생김, "다른 프로그램" 알림 없음 |
+| L2 | ✅(고친 뒤) | 처음엔 Arrangement가 "watch needs 0..8 targets"로 실패 → **원인: Max 옛 [js](SpiderMonkey)는 모든 객체에 `watch()`가 있어 `cmd.watch`가 늘 참** → 자기 키만 보게 고침(cw_live.js·cw_max_patch.js, 시험이 같은 조건을 흉내 내어 옛 코드에서 실패 재현). 고친 뒤 1마디부터 새 클립(노트 33개) · 같은 자리 다시 → "overlaps … not overwritten" 거절 |
+| L3 | ✅ 파일·클립 / ⏳ 귀로 듣기 미룸 | renders에 48kHz 8초 WAV, 오디오 트랙에 클립, Live가 분석(.asd). **WAV가 너무 셈(RMS 0.75)** → 렌더 볼륨을 화면과 같은 0.2로 고침(실행본에는 아직 안 들어감) |
+| L4 | ✅ | 측정/해석/모름 글 · Live 리듬 노드 · 3D Push 잇기 · 같은 리듬 새 클립 → **Producer Pal로 두 클립 노트를 따로 읽어 박자 위치 32개 모두 같음**(길이·세기도 같고 높이만 3D에서) · 원래 클립 그대로. 두 번 누르면 "invalid project" 개발자 글 → "이미 이어져 있어요"로 고침 · 이름 "CW · CW ·" 겹침 고침 |
+| L5 | ✅(노브 대신 Producer Pal로 값 바꿈) | Reverb Predelay → 작품 입력 → 3D Twist 잇기 → Live에서 값 바꾸자 앱 0.259 → 0.964 → 0.259 따라옴. Live가 바쁜 2초 동안 "안 옴" 잠깐. 값 글이 0.2589765787124634처럼 길게 보임(다듬기 남음). "Live 끄면 안 옴"은 시험 세트를 지키려고 안 함 |
+| L6 | ✅ / 확인할 것 | 기록 노드 생김 "값 30개 · 6.8초 · 끊김 0번" — 10번/초면 약 68개여야 함 → **받는 빈도가 낮음(LIVE-INPUT-RATE)** |
+| M1 | ✅(14:30 고친 뒤) | **원인(실제 Max 9.0에서 실험 패치로 확인): [js]·[v8] 둘 다 상자 글을 못 읽음**(`getboxattr('text')` = null, `boxtext` 없음). 옛 코드는 종류 이름 `*`만 보내 인자 없음 = Max 기본 0 → `x * 0`. 고친 뒤: 상자 글을 **저장된 .maxpat에서** 자리·종류로 맞춰 읽음 → `(440 * pow(2, ((x * 0.5) - 69) / 12))`. 저장 안 된 상자·저장 전 바뀜은 표시하고 **옮기기를 거절**(말없이 추측하지 않음). `*~`(times~)·`ezdac~` 같은 별칭·UI도 바르게 |
+| M2 | ✅(14:37) | 원인: Max 9.0의 [js] `new Patcher`는 창을 못 띄움(visible이 false로 남음, 실험 패치로 확인). 고친 뒤: 앱이 `문서/Creative-Workstation/max-rules/`에 **새 .maxpat 파일**(덮지 않음)을 쓰고 운영체제로 엶 → 실제 Max에 새 창 `…Max_계산_0_5_mtof…` · 입력 60 → **46.2493**(우리 식과 같은 값) · 원래 패치 그대로 |
+| A1 | ⏸ | PD-11 전 멈춤 요청으로 이번엔 안 함 |
+- 함께 본 것: Max 콘솔에 **"연결됨(7424)"이 수십 번 되풀이(MAX-RECONNECT-STORM)** — 같은 브리지 창이 세 개 열려 서로 다투던 흔적일 수 있음. 다시 보기.
+
 ## 4. 결과를 남기는 곳
 GitHub Issue #7에 이 표를 복사해 결과 칸만 채우면 된다. Claude가 `STATUS_REGISTRY.md` 시험 등급을 real-app으로 올리고, 안 된 칸을 고친다.

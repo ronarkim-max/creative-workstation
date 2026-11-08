@@ -8,7 +8,10 @@ const dgram = require('node:dgram');
 const crypto = require('node:crypto');
 
 const LOOPBACK = '127.0.0.1';
-const AI = Object.freeze({ port: 11434, path: '/api/chat', model: 'qwen3:4b-instruct', timeoutMs: 90000, maxBytes: 256 * 1024 });
+const AI = Object.freeze({ port: 11434, path: '/api/chat', model: 'qwen3:4b-instruct', timeoutMs: 240000, maxBytes: 256 * 1024 });
+// 2026-11-07(사용자가 더 큰 Qwen을 받음): 이 컴퓨터 Ollama에 실제로 설치된 모델 중에서 사람이 고름. 목록에 없는 이름은 거절(지어낸 모델 이름 안 씀).
+let chosenModel = AI.model;
+const currentModel = () => chosenModel;
 const OSC_ADDRESS = '/cw/amount';
 // Live motion stream (2026-11-03): the speed factor of the 3D shape that a captured motion is plugged into.
 // 1 = the shape's own speed, 0 = stopped; bounded so a broken value can never flood a receiver.
@@ -22,6 +25,8 @@ const SIGNAL_CHANNELS = Object.freeze({
   fm: ['/cw/fm', MOTION_MAX],           // 소리 FM 세기에 꽂은 움직임의 배율
   hesitate: ['/cw/hesitate', 1],        // 멈칫(바람이 잠깐 거의 멈춘 동안 1, 아니면 0)
   sound: ['/cw/sound', 20],             // 실제 소리 엔진이 쓰는 변조 지수(결과에 이어진 첫 FM 소리), 0..20
+  swarm: ['/cw/swarm', 1],              // FOUR-01: 결과에 이어진 첫 실제 입자 시뮬레이션의 정렬도 0..1
+  surface: ['/cw/surface', 4],          // FOUR-01: 결과에 이어진 첫 3D 형태의 표면 출렁임 0..4
 });
 const OSC_PORTS = Object.freeze({ max: 7400, touchdesigner: 7401 });
 // Live two-way link with TouchDesigner (2026-11-03): a value the user turns in our app (node-mapper
@@ -148,7 +153,60 @@ function validateProposal(content, allowed) {
 }
 
 // ---- local AI (Ollama on loopback, fixed model) ----
+// ---- 구독 CLI로 Claude·GPT(2026-11-07 사용자 선택 "구독 CLI로 연결" — API 종량제 아님, 키 복사 없음) ----
+// 이 컴퓨터에 깔린 Claude Code(`claude`)·Codex(`codex`)를 앱이 한 번 부른다. 프롬프트는 표준 입력으로만(명령줄 인자는 고정 — 주입 없음),
+// 빈 임시 폴더에서, 도구 쓰기 없이(Claude: plan 권한 · Codex: read-only 샌드박스). 답에서 JSON 한 덩어리만 꺼내 같은 검사(validate)를 거친다.
+// 한 번에 하나, 자동 재시도 없음(고치기 반복은 앱이 사람이 정한 횟수만큼만).
+// bin은 시험에서만 환경 변수로 가짜 실행 파일을 가리킨다(CW_CLI_CLAUDE / CW_CLI_CODEX). 사람이 쓰는 앱은 PATH의 claude·codex.
+const PROC = typeof process === 'undefined' ? { env: {}, platform: 'linux' } : process; // 시험용 vm 안에는 process가 없음
+const CLI_MODELS = Object.freeze({ 'cli:claude': { label: 'Claude (구독 · Claude Code CLI)', bin: PROC.env.CW_CLI_CLAUDE || 'claude' }, 'cli:codex': { label: 'GPT (구독 · Codex CLI)', bin: PROC.env.CW_CLI_CODEX || 'codex' } });
+const CLI_TIMEOUT_MS = 240000;
+function cliAvailable(bin) {
+  try { return require('node:child_process').spawnSync(PROC.platform === 'win32' ? 'where' : 'which', [bin], { timeout: 4000, windowsHide: true }).status === 0; } catch { return false; }
+}
+function extractJson(text) {
+  const a = text.indexOf('{'), b = text.lastIndexOf('}');
+  if (a < 0 || b <= a) throw new Error('AI 답에 JSON이 없어요');
+  const s = text.slice(a, b + 1); JSON.parse(s); return s;
+}
+// NO-PAID-API-01 (사용자 2026-11-08 21:13 "API는 절대 사용 안 하게 · 나중에 내가 딱히 설정하지 않으면 API는 안 쓰게"):
+// 구독 CLI를 부를 때 종량제로 새는 인증·경로 환경 변수를 지운다. 사용자가 직접 CW_ALLOW_PAID_API=1을 설정했을 때만 그대로 둔다.
+const PAID_API_ENV = Object.freeze(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX',
+  'CLAUDE_CODE_USE_FOUNDRY', 'AWS_BEARER_TOKEN_BEDROCK', 'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'CODEX_API_KEY', 'AZURE_OPENAI_API_KEY']);
+function subscriptionOnlyEnv(env) {
+  const out = { ...env };
+  if (out.CW_ALLOW_PAID_API === '1') return out;
+  for (const k of PAID_API_ENV) delete out[k];
+  return out;
+}
+function runCli(id, body) {
+  const { spawn } = require('node:child_process'), os = require('node:os'), fsx = require('node:fs'), pathx = require('node:path');
+  const dir = fsx.mkdtempSync(pathx.join(os.tmpdir(), 'cw-ai-'));
+  const sys = body.messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
+  const user = body.messages.filter((m) => m.role !== 'system').map((m) => m.content).join('\n\n');
+  const prompt = `${sys}\n\nAnswer with ONLY one JSON object (no prose, no code fence) that matches this JSON Schema:\n${JSON.stringify(body.format)}\n\nRequest:\n${user}\n`;
+  const out = pathx.join(dir, 'last.txt');
+  const args = id === 'cli:claude' ? ['-p', '--output-format', 'text', '--permission-mode', 'plan'] : ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--output-last-message', out, '-'];
+  return new Promise((resolve, reject) => {
+    const child = spawn(CLI_MODELS[id].bin, args, { cwd: dir, shell: PROC.platform === 'win32', windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: subscriptionOnlyEnv(PROC.env) });
+    let stdout = '', stderr = '', done = false;
+    const finish = (err, v) => { if (done) return; done = true; clearTimeout(timer); try { fsx.rmSync(dir, { recursive: true, force: true }); } catch { /* 임시 폴더 */ } if (err) reject(err); else resolve(v); };
+    const timer = setTimeout(() => { child.kill(); finish(new Error(`${CLI_MODELS[id].label}가 ${CLI_TIMEOUT_MS / 1000}초 안에 답하지 않았어요`)); }, CLI_TIMEOUT_MS);
+    child.stdout.on('data', (d) => { stdout += d; if (stdout.length > AI.maxBytes * 4) { child.kill(); finish(new Error('AI 답이 너무 커요')); } });
+    child.stderr.on('data', (d) => { stderr += d; if (stderr.length > 65536) stderr = stderr.slice(-65536); });
+    child.on('error', (e) => finish(new Error(`${CLI_MODELS[id].label}를 실행할 수 없어요: ${e.message}`)));
+    child.on('close', (code) => {
+      let text = stdout;
+      if (id === 'cli:codex') { try { text = fsx.readFileSync(out, 'utf8'); } catch { /* 표준 출력으로 */ } }
+      if (code !== 0 && !text.trim()) return finish(new Error(`${CLI_MODELS[id].label} 실패(끝 코드 ${code}): ${stderr.trim().slice(-300)}`));
+      try { finish(null, { message: { content: extractJson(text) } }); } catch (e) { finish(new Error(`${e.message} — 답 앞부분: ${text.trim().slice(0, 200)}`)); }
+    });
+    child.stdin.end(prompt);
+  });
+}
+
 function postLocalAI(body) {
+  if (Object.hasOwn(CLI_MODELS, chosenModel)) return runCli(chosenModel, body);
   const payload = Buffer.from(JSON.stringify(body), 'utf8');
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -182,10 +240,42 @@ function postLocalAI(body) {
       });
       res.on('error', finish);
     });
-    timer = setTimeout(() => finish(new Error('Local AI timed out after 90 s')), AI.timeoutMs);
+    timer = setTimeout(() => finish(new Error(`Local AI timed out after ${AI.timeoutMs / 1000} s`)), AI.timeoutMs);
     req.on('error', (err) => finish(new Error(`Local AI unavailable: ${err.message}`)));
     req.end(payload);
   });
+}
+
+const cliModels = () => Object.entries(CLI_MODELS).filter(([, m]) => cliAvailable(m.bin)).map(([name, m]) => ({ name, size: null, family: m.label }));
+/** 쓸 수 있는 모델: 구독 CLI(깔려 있으면) + Ollama에 설치된 모델(/api/tags, 같은 컴퓨터만). Ollama가 꺼져 있어도 CLI는 보임 */
+function localModels() {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: LOOPBACK, port: AI.port, path: '/api/tags', method: 'GET', agent: new http.Agent({ keepAlive: false }) }, (res) => {
+      if (res.statusCode !== 200) { res.resume(); return reject(new Error(`Local AI responded with HTTP ${res.statusCode}`)); }
+      const chunks = []; let size = 0;
+      res.on('data', (c) => { size += c.length; if (size > AI.maxBytes) req.destroy(new Error('model list too large')); else chunks.push(c); });
+      res.on('end', () => {
+        try {
+          const j = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          const models = (Array.isArray(j.models) ? j.models : []).filter((m) => isPlainObject(m) && typeof m.name === 'string' && m.name.length <= 100)
+            .map((m) => ({ name: m.name, size: isFiniteNumber(m.size) ? m.size : null, family: isPlainObject(m.details) && typeof m.details.parameter_size === 'string' ? m.details.parameter_size.slice(0, 20) : null }));
+          resolve({ models: [...cliModels(), ...models], chosen: chosenModel });
+        } catch { reject(new Error('Local AI model list is not valid JSON')); }
+      });
+    });
+    req.setTimeout(5000, () => req.destroy(new Error('Local AI model list timed out')));
+    req.on('error', (e) => resolve({ status: 'off', models: cliModels(), chosen: chosenModel, note: `Ollama 꺼짐: ${e.message}` })); // CLI는 Ollama 없이도 고를 수 있음
+    req.end();
+  });
+}
+/** 쓸 모델 고르기: 지금 설치된 목록에 있는 이름만 */
+async function setLocalModel(input) {
+  exactKeys(input, ['model'], 'local model choice');
+  if (typeof input.model !== 'string' || input.model.length > 100) throw new TypeError('model must be a model name');
+  const { models } = await localModels();
+  if (!models.some((m) => m.name === input.model)) throw new RangeError(`${input.model} is not installed on this computer (Ollama model or claude/codex CLI)`);
+  chosenModel = input.model;
+  return { chosen: chosenModel };
 }
 
 async function askLocalAI(input) {
@@ -194,7 +284,7 @@ async function askLocalAI(input) {
   try {
     const { instruction, parameters, allowed } = validateAIRequest(input);
     const reply = await postLocalAI({
-      model: AI.model, stream: false, format: PROPOSAL_SCHEMA, keep_alive: '2m',
+      model: currentModel(), stream: false, format: PROPOSAL_SCHEMA, keep_alive: '2m',
       options: { temperature: 0, num_predict: 1024 },
       messages: [
         { role: 'system', content: SYSTEM_PROMPT },
@@ -203,7 +293,7 @@ async function askLocalAI(input) {
     });
     const content = isPlainObject(reply) && isPlainObject(reply.message) ? reply.message.content : undefined;
     if (typeof content !== 'string') throw new Error('Local AI reply has no message content');
-    return { model: AI.model, ...validateProposal(content, allowed) };
+    return { model: currentModel(), ...validateProposal(content, allowed) };
   } finally {
     aiBusy = false;
   }
@@ -222,7 +312,10 @@ const PLAN_SCHEMA = {
 };
 const PLAN_SYSTEM_PROMPT = [
   'You edit the node graph of a creative workstation by answering with steps.',
-  'Step kinds: {"add": "<kind from kinds>", "as": "<alias>"}, {"connect": {"from": "<node>.<port>", "to": "<node>.<port>"}}, {"set": {"node": "<node>", "param": "<param id>", "value": <number>}}, {"disconnect": "<edge id>"}.',
+  'Step kinds: {"add": "<kind from kinds>", "as": "<alias>", "label"?: "<short name>"}, {"connect": {"from": "<node>.<port>", "to": "<node>.<port>"}}, {"set": {"node": "<node>", "param": "<param id>", "value": <number>}}, {"disconnect": "<edge id>"}, {"code": {"node": "<expr node>", "source": "<expression>"}}.',
+  'When no listed kind does what is asked, invent a new computing law: add an "expr" node with "code" (e.g. {"add": "expr", "as": "law", "code": "..."}) in the expression language described in graph.exprLanguage (variables x, t, pi, prev, px, dt; prev/px/dt and `name = expr;` state lines make it stateful), then connect it so the result really changes. To invent a new sound itself, add an "expr-voice" node: its code is computed for every audio sample (dt = 1/sample rate) and becomes the real waveform; connect it to the Result audio input.',
+  'Example of the exact shape (ids here are placeholders — use real ids from graph): {"summary":"a stateful law drives the sound","steps":[{"add":"expr","as":"law","label":"<short name>","code":"<your own expression using x, t, prev, px>"},{"connect":{"from":"<existing node id>.<out port>","to":"$law.in"}},{"connect":{"from":"$law.out","to":"<existing node id>.<in port>","replace":true}}]}. Always write "$" before an alias. Write your own law for the request — do not copy the placeholder. Connect every needed input of a new law (an unconnected x is 0).',
+  'If the user message has problemsWithYourLastAnswer, the app tried or ran your last answer and these are real problems (e.g. a node that reaches nothing, numbers that blew up, nothing changed): fix exactly those.',
   '<node> is an existing node id from the user message or "$alias" of a node you added. Use only listed ids, ports, params and kinds; never invent ids.',
   'An output port connects to an input port of the same domain. Values must stay within min..max.',
   'Reply only with JSON {"summary": one short sentence, "steps": [...]}. A human reviews the result.',
@@ -238,7 +331,7 @@ async function askLocalAIPlan(input) {
   planBusy = true;
   try {
     const reply = await postLocalAI({
-      model: AI.model, stream: false, format: PLAN_SCHEMA, keep_alive: '2m',
+      model: currentModel(), stream: false, format: PLAN_SCHEMA, keep_alive: '2m',
       options: { temperature: 0, num_predict: 2048 },
       messages: [
         { role: 'system', content: PLAN_SYSTEM_PROMPT },
@@ -247,7 +340,7 @@ async function askLocalAIPlan(input) {
     });
     const content = isPlainObject(reply) && isPlainObject(reply.message) ? reply.message.content : undefined;
     if (typeof content !== 'string') throw new Error('Local AI reply has no message content');
-    return { model: AI.model, content };
+    return { model: currentModel(), content };
   } finally { planBusy = false; }
 }
 
@@ -331,7 +424,7 @@ async function askLocalAIRoutes(input) {
   try {
     const { instruction, channels, targets } = validateRouteRequest(input);
     const reply = await postLocalAI({
-      model: AI.model, stream: false, format: ROUTE_SCHEMA, keep_alive: '2m',
+      model: currentModel(), stream: false, format: ROUTE_SCHEMA, keep_alive: '2m',
       options: { temperature: 0, num_predict: 1024 },
       messages: [
         { role: 'system', content: ROUTE_SYSTEM_PROMPT },
@@ -340,7 +433,7 @@ async function askLocalAIRoutes(input) {
     });
     const content = isPlainObject(reply) && isPlainObject(reply.message) ? reply.message.content : undefined;
     if (typeof content !== 'string') throw new Error('Local AI reply has no message content');
-    return { model: AI.model, ...validateRouteProposal(content, channels, targets) };
+    return { model: currentModel(), ...validateRouteProposal(content, channels, targets) };
   } finally {
     aiBusy = false;
   }
@@ -605,17 +698,20 @@ const PICTURE = Object.freeze({
   commandMagic: Buffer.from('CWC1', 'ascii'), commandMax: 262144,
   // COMBINE-01: our side -> TD, Blender's picture for TD's own from_blender Script TOP (same layout as CWR1).
   blenderToTdMagic: Buffer.from('CWB1', 'ascii'),
+  // FOUR-01: our side -> TD, the app's own real 3D/particle picture for TD's from_app Script TOP (same layout).
+  appToTdMagic: Buffer.from('CWA1', 'ascii'),
   // COMBINE-01: TD -> our side, current values of the CHOP channels the app asked to watch.
   valuesMagic: Buffer.from('CWV1', 'ascii'), // the program refuses bigger ones too
   // EXT-ACK-01 (2026-11-05): the program -> our side, the answer to one command that asked for it:
   // {"v":1,"ack":id,"status":"applied"|"rejected","detail":text}. Without it a command is never counted as done.
-  ackMagic: Buffer.from('CWK1', 'ascii'), ackWaitMs: 3000,
+  ackMagic: Buffer.from('CWK1', 'ascii'), ackWaitMs: 3000, ackMaxBytes: 256 * 1024, // 답에 읽은 내용(Live 클립 노트 ≤2048개)이 실릴 수 있음
 });
 const isJpeg = (b) => b.length >= 5 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff && b[b.length - 2] === 0xff && b[b.length - 1] === 0xd9;
 const TD_PATH = /^\/[\w./-]*$/;
 const STRUCTURE_LIMITS = Object.freeze({ ops: 400, inputs: 32, refs: 32, pars: 80, path: 256, name: 128, type: 64, parName: 64, label: 128, value: 256, expr: 512 });
 // TD families, plus 'MOD' for Blender modifiers (the Blender snapshot uses OBJ / MOD / COMP for the scene).
-const TD_FAMILIES = new Set(['TOP', 'CHOP', 'SOP', 'DAT', 'COMP', 'MAT', 'POP', 'OBJ', 'MOD']);
+// + Ableton (SONG / TRACK / DEVICE) and Max (BOX) snapshots in the same shape (2026-11-07, 사용자 "TD·Blender 연결하듯이").
+const TD_FAMILIES = new Set(['TOP', 'CHOP', 'SOP', 'DAT', 'COMP', 'MAT', 'POP', 'OBJ', 'MOD', 'SONG', 'TRACK', 'DEVICE', 'CLIP', 'BOX']);
 const PAR_MODES = new Set(['constant', 'expression', 'export', 'bind']);
 
 /** Strict check of a TD structure snapshot: exact keys, bounded strings/arrays, finite numbers. Throws on anything else. */
@@ -640,13 +736,19 @@ function validateTdStructure(input) {
       inputs: list(o.inputs, STRUCTURE_LIMITS.inputs, `op ${i} inputs`).map((p) => path(p, `op ${i} input`)),
       refs: list(o.refs, STRUCTURE_LIMITS.refs, `op ${i} refs`).map((p) => path(p, `op ${i} ref`)),
       pars: list(o.pars, STRUCTURE_LIMITS.pars, `op ${i} pars`).map((p, j) => {
-        const keys = Object.hasOwn(p ?? {}, 'expr') ? ['name', 'label', 'value', 'mode', 'expr'] : ['name', 'label', 'value', 'mode'];
+        const keys = ['name', 'label', 'value', 'mode', ...(Object.hasOwn(p ?? {}, 'expr') ? ['expr'] : []), ...(Object.hasOwn(p ?? {}, 'range') ? ['range'] : [])];
         exactKeys(p, keys, `op ${i} par ${j}`);
         const v = p.value;
         if (!(typeof v === 'boolean' || isFiniteNumber(v) || (typeof v === 'string' && v.length <= STRUCTURE_LIMITS.value))) throw new TypeError(`op ${i} par ${j} value is not allowed`);
         if (!PAR_MODES.has(p.mode)) throw new TypeError(`op ${i} par ${j} mode is unknown`);
         const out = { name: str(p.name, STRUCTURE_LIMITS.parName, `op ${i} par ${j} name`, /^\w+$/), label: str(p.label, STRUCTURE_LIMITS.label, `op ${i} par ${j} label`), value: v, mode: p.mode };
-        if (keys.length === 5) out.expr = typeof p.expr === 'string' && p.expr.length <= STRUCTURE_LIMITS.expr ? p.expr : (() => { throw new TypeError(`op ${i} par ${j} expr is not allowed`); })();
+        // MAP-02: 그 프로그램이 선언한 조절 범위 [최소, 최대] — 유한한 두 수, 최소 < 최대
+        if (keys.includes('range')) {
+          const g = p.range;
+          if (!Array.isArray(g) || g.length !== 2 || !isFiniteNumber(g[0]) || !isFiniteNumber(g[1]) || !(g[0] < g[1])) throw new TypeError(`op ${i} par ${j} range is not allowed`);
+          out.range = [g[0], g[1]];
+        }
+        if (keys.includes('expr')) out.expr = typeof p.expr === 'string' && p.expr.length <= STRUCTURE_LIMITS.expr ? p.expr : (() => { throw new TypeError(`op ${i} par ${j} expr is not allowed`); })();
         return out;
       }),
     };
@@ -689,10 +791,10 @@ class FrameParser {
         if (this.buf.length < 8 + hl) return true;
         this.buf = this.buf.subarray(8 + hl); continue;
       }
-      if (!isFrame && !isStructure && !isThumb && !isRaw && !isValues && !isAck) return false;
+      if (!isFrame && !isStructure && !isThumb && !isRaw && !isValues && !isAck) { this.lastError = `unknown message ${JSON.stringify(magic.toString('latin1'))}`; return false; }
       const len = this.buf.readUInt32BE(4);
-      const max = isFrame ? PICTURE.maxFrameBytes : isThumb ? PICTURE.maxThumbBytes : isRaw ? 4 + PICTURE.rawMax * PICTURE.rawMax * 4 : isValues || isAck ? 4096 : PICTURE.maxStructureBytes;
-      if (len < 4 || len > max) return false;
+      const max = isFrame ? PICTURE.maxFrameBytes : isThumb ? PICTURE.maxThumbBytes : isRaw ? 4 + PICTURE.rawMax * PICTURE.rawMax * 4 : isValues ? 4096 : isAck ? PICTURE.ackMaxBytes : PICTURE.maxStructureBytes;
+      if (len < 4 || len > max) { this.lastError = `size ${len}`; return false; }
       if (isRaw) {
         // Check the declared size as soon as the header is in, before buffering megabytes.
         const w = this.buf.length >= 12 ? this.buf.readUInt16BE(8) : null, h = this.buf.length >= 12 ? this.buf.readUInt16BE(10) : null;
@@ -703,15 +805,19 @@ class FrameParser {
       if (isAck) {
         let a;
         try { a = JSON.parse(body.toString('utf8')); } catch { return false; }
-        if (!isPlainObject(a) || Object.keys(a).sort().join() !== 'ack,detail,status,v' || a.v !== 1 || typeof a.ack !== 'string' || !/^[\w-]{1,64}$/.test(a.ack)
-          || (a.status !== 'applied' && a.status !== 'rejected') || typeof a.detail !== 'string' || a.detail.length > 400) return false;
-        this.onAck({ ack: a.ack, status: a.status, detail: a.detail });
+        // 'data'(선택): 읽기 명령의 답(예: PD-08A Live 클립 노트) — 모양은 그 명령을 부른 쪽이 다시 검사한다
+        const keys = Object.keys(a).sort().join();
+        if (!isPlainObject(a) || (keys !== 'ack,detail,status,v' && keys !== 'ack,data,detail,status,v') || (a.data !== undefined && !isPlainObject(a.data)) || a.v !== 1 || typeof a.ack !== 'string' || !/^[\w-]{1,64}$/.test(a.ack)
+          || (a.status !== 'applied' && a.status !== 'rejected') || typeof a.detail !== 'string' || a.detail.length > 400) { this.lastError = 'ack shape'; return false; }
+        this.onAck({ ack: a.ack, status: a.status, detail: a.detail, ...(a.data !== undefined ? { data: a.data } : {}) });
       } else if (isValues) {
         let v;
         try { v = JSON.parse(body.toString('utf8')); } catch { return false; }
-        if (!v || typeof v !== 'object' || v.v !== 1 || Object.keys(v).length !== 2 || !Array.isArray(v.values) || v.values.length > 8
-          || !v.values.every((x) => x === null || isFiniteNumber(x))) return false;
-        this.onValues(v.values);
+        // 'watch'(선택, PD-08A A3): 앱이 고른 값들(≤8) — 순서는 앱이 보낸 목록 순서
+        const wk = Object.keys(v || {}).sort().join();
+        if (!v || typeof v !== 'object' || v.v !== 1 || (wk !== 'v,values' && wk !== 'v,values,watch,watchRev') || !Array.isArray(v.values) || v.values.length > 8
+          || !v.values.every((x) => x === null || isFiniteNumber(x)) || (v.watch !== undefined && (!Array.isArray(v.watch) || v.watch.length > 8 || !v.watch.every((x) => x === null || isFiniteNumber(x)) || !Number.isInteger(v.watchRev)))) { this.lastError = `values shape ${body.toString('utf8').slice(0, 80)}`; return false; }
+        this.onValues(v.values, v.watch === undefined ? undefined : { rev: v.watchRev, values: v.watch });
       } else if (isRaw) {
         this.onRaw({ width: body.readUInt16BE(0), height: body.readUInt16BE(2), rgba: Buffer.from(body.subarray(4)) });
       } else if (isFrame) {
@@ -726,7 +832,7 @@ class FrameParser {
         this.onThumb({ path, jpeg: Buffer.from(jpeg) });
       } else {
         let structure;
-        try { structure = validateTdStructure(JSON.parse(body.toString('utf8'))); } catch { return false; }
+        try { structure = validateTdStructure(JSON.parse(body.toString('utf8'))); } catch (e) { this.lastError = `structure: ${String(e?.message ?? e).slice(0, 120)}`; return false; }
         this.onStructure(structure);
       }
       this.buf = this.buf.subarray(8 + len);
@@ -763,11 +869,12 @@ function checkHello(buf) {
   if (!isPlainObject(hello) || hello.v !== 1 || typeof hello.token !== 'string') return { result: 'malformed' };
   const a = Buffer.from(hello.token, 'utf8'), b = Buffer.from(linkToken, 'utf8');
   const same = a.length === b.length && crypto.timingSafeEqual(a, b);
-  return same ? { result: 'ok', rest: buf.subarray(8 + len) } : { result: 'bad-token' };
+  return same ? { result: 'ok', rest: buf.subarray(8 + len), role: typeof hello.role === 'string' ? hello.role : null } : { result: 'bad-token' };
 }
 
-function makePictureServer(port, label) {
-  let server = null, client = null, ackSeq = 0, rejected = { count: 0, last: null };
+/** role(선택, 2026-11-07 실앱): 인사에 이 역할('live'|'max')을 밝힌 연결만 받음 — Live가 지운 장치를 되돌리기용으로 살려 둔 옛 장치가 Max 포트로 붙어 Max 패치와 번갈아 서로 끊던 것(ping-pong)을 막음 */
+function makePictureServer(port, label, role = null) {
+  let server = null, client = null, ackSeq = 0, rejected = { count: 0, last: null }, lastData = 0;
   /** Commands waiting for the program's answer: ack id -> settle(result). Settled once (answer, timeout or lost connection). */
   const waiting = new Map();
   const settleAll = (detail) => { for (const [id, settle] of [...waiting]) { waiting.delete(id); settle({ status: 'unknown', detail }); } };
@@ -795,7 +902,7 @@ function makePictureServer(port, label) {
       waiting.set(id, (r) => { clearTimeout(timer); resolve(r); });
     });
   };
-  const onAck = ({ ack, status, detail }) => { const settle = waiting.get(ack); if (settle) { waiting.delete(ack); settle({ status, detail }); } };
+  const onAck = ({ ack, status, detail, data }) => { const settle = waiting.get(ack); if (settle) { waiting.delete(ack); settle(data !== undefined ? { status, detail, data } : { status, detail }); } };
   /**
    * Send one large binary message (magic + uint32 length + body) only when the program keeps up: if earlier data
    * is still waiting in the socket, this one is dropped (latest-only, no growing delay). Returns sent/busy/not-connected.
@@ -827,16 +934,22 @@ function makePictureServer(port, label) {
       socket.setNoDelay(true);
       socket.on('error', () => socket.destroy());
       const adopt = (first) => {
+        // FOUR-01 real-app 2026-11-08(Max·Live 다리만, role 있는 것): Max가 패치를 다시 열면 옛 Node for Max 프로세스가 남아 2초마다 다시 붙고
+        // (아무것도 보내지 않음) "새 연결이 이김" 규칙으로 살아 있는 다리를 밀어냈다 → 앱에 Max 구조가 안 옴. 지금 연결이 2.5초 안에 무엇이든
+        // 보냈으면(구조·값) 새로 온 것은 받지 않는다. 지금 것이 조용하면 예전처럼 새 것이 이김(다시 켠 프로그램).
+        if (role && client && !client.destroyed && Date.now() - lastData < 2500) { rejected = { count: rejected.count + 1, last: 'busy' }; socket.destroy(); return; }
         if (client) client.destroy();
         settleAll(`${label} 연결이 바뀌어 답을 받지 못했어요`);
         client = socket;
         lastStructure = null; // a (re)connecting program sends its structure again
         h.onState('connected');
         const parser = new FrameParser((x) => h.onFrame(x), (x) => { lastStructure = x; h.onStructure(x); }, (x) => h.onThumb(x),
-          kinds.raw ? (x) => h.onRaw(x) : null, kinds.values ? (x) => h.onValues(x) : null, onAck);
-        socket.on('data', (chunk) => { if (!parser.push(chunk)) socket.destroy(); });
+          kinds.raw ? (x) => h.onRaw(x) : null, kinds.values ? (x, w) => h.onValues(x, w) : null, onAck);
+        // 실앱 2026-11-07(Max가 2초마다 다시 붙음): 모양이 틀린 메시지로 끊을 때 무엇이 틀렸는지 알림(조용히 끊지 않음)
+        lastData = 0;
+        socket.on('data', (chunk) => { if (client === socket) lastData = Date.now(); if (!parser.push(chunk)) { h.onReject?.(`malformed:${parser.lastError ?? 'unknown'}`); socket.destroy(); } });
         socket.on('close', () => { if (client === socket) { client = null; settleAll(`${label} 연결이 끊겨 답을 받지 못했어요`); h.onState('waiting'); } });
-        if (first && first.length && !parser.push(first)) socket.destroy();
+        if (first && first.length) { lastData = Date.now(); if (!parser.push(first)) socket.destroy(); }
       };
       // 비밀 값이 없는 실행(시험·파일을 못 쓴 경우): 예전처럼 바로 받는다. 새 스크립트가 보내는 인사(CWH1)는 FrameParser가 걷어 냄
       // (Windows 러너에서 찾음: 앞 실행이 남긴 link-token을 읽은 스크립트의 인사를 "모르는 메시지"로 끊었음)
@@ -852,6 +965,7 @@ function makePictureServer(port, label) {
         if (r.result === 'wait') { if (buf.length > 512) refuse('malformed'); return; }
         clearTimeout(timer); socket.removeListener('data', onData);
         if (r.result !== 'ok') { refuse(r.result); return; }
+        if (role && r.role !== role) { refuse(`wrong-program:${r.role ?? 'none'}`); return; }
         done = true; adopt(r.rest);
       };
       socket.on('data', onData);
@@ -1035,6 +1149,23 @@ function forwardBlenderToTd(raw) {
   if (r === 'sent') blenderToTdState.sent++; else if (r === 'busy') blenderToTdState.dropped++;
   return r;
 }
+/**
+ * FOUR-01 (2026-11-08, 사용자 "네 프로그램을 다 활용해서 하나의 작품"): the app's own picture (what its result screen
+ * computes: real 3D surface + particles) goes into TD's from_app Script TOP, so TD's out_picture is one picture made by
+ * TD + Blender + the app. Same layout as Blender's (uint16 width, height + RGBA rows bottom-up), latest only.
+ */
+const appToTdState = { sent: 0, dropped: 0 };
+function appToTd(input) {
+  exactKeys(input, ['width', 'height', 'rgba'], 'app picture to TD');
+  const { width, height, rgba } = input;
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < PICTURE.rawMin || height < PICTURE.rawMin || width > PICTURE.rawMax || height > PICTURE.rawMax) throw new RangeError('picture size must be 16..1280');
+  if (!(rgba instanceof Uint8Array) || rgba.length !== width * height * 4) throw new TypeError('rgba must be width*height*4 bytes');
+  const body = Buffer.alloc(4 + rgba.length);
+  body.writeUInt16BE(width, 0); body.writeUInt16BE(height, 2); body.set(rgba, 4);
+  const r = tdPicture.sendLatest(PICTURE.appToTdMagic, body);
+  if (r === 'sent') appToTdState.sent++; else if (r === 'busy') appToTdState.dropped++;
+  return { status: r, sent: appToTdState.sent, dropped: appToTdState.dropped };
+}
 function startBlenderPicture(onRaw, onState = () => {}, onStructure = () => {}) {
   return blenderPicture.start({ onRaw: (raw) => { forwardBlenderToTd(raw); onRaw(raw); }, onState, onStructure, onFrame: () => {}, onReject: (why) => onState(`refused:${why}`) });
 }
@@ -1094,10 +1225,279 @@ function blenderSet(input) {
   return { status: blenderPicture.command({ v: 1, set: { path, par, value } }) ? 'sent' : 'not-connected', path, par, value };
 }
 
+// ---- Ableton Live · Max 9 (2026-11-07): the same connection shape as Blender ----
+// The program connects as a TCP client (Ableton: the Max for Live device integrations/live-max/CW Bridge.amxd,
+// Max 9: integrations/live-max/creative_workstation_bridge.maxpat — both [node.script cw_max_net.js] + a [js]) and sends its real structure (CWS1, only when it
+// changes), live values (CWV1: Ableton tempo·beat·playing·meters / Max level·UI values) and answers (CWK1). We send
+// only 'set' for one plain value; the program itself checks the path, range and 'expect' (changed since we saw it).
+const ABLETON_PORT = 7423, MAX_BRIDGE_PORT = 7424;
+const abletonBridge = makePictureServer(ABLETON_PORT, 'Ableton', 'live');
+const maxBridge = makePictureServer(MAX_BRIDGE_PORT, 'Max', 'max');
+function startBridge(server, onState, onStructure, onValues) {
+  return server.start({ onState, onStructure, onValues, onFrame: () => {}, onReject: (why) => onState(`refused:${why}`) });
+}
+const startAbleton = (onState = () => {}, onStructure = () => {}, onValues = () => {}) => startBridge(abletonBridge, onState, onStructure, onValues);
+const startMaxBridge = (onState = () => {}, onStructure = () => {}, onValues = () => {}) => startBridge(maxBridge, onState, onStructure, onValues);
+const stopAbleton = () => abletonBridge.stop();
+const stopMaxBridge = () => maxBridge.stop();
+/** Same edit shape and rules as blenderSet (confirm = a person's edit, waits for the answer; expect = Q-01). */
+function bridgeSet(server, label, input) {
+  const keys = Object.hasOwn(input ?? {}, 'confirm') ? ['path', 'par', 'value', 'confirm', ...(Object.hasOwn(input, 'expect') ? ['expect'] : [])] : ['path', 'par', 'value'];
+  exactKeys(input, keys, `${label} value edit`);
+  const { path, par, value } = input;
+  if (Object.hasOwn(input, 'confirm') && input.confirm !== true) throw new TypeError('confirm must be true when given');
+  if (Object.hasOwn(input, 'expect') && !(typeof input.expect === 'boolean' || isFiniteNumber(input.expect))) throw new TypeError('expect must be a finite number or true/false');
+  if (typeof path !== 'string' || path.length > STRUCTURE_LIMITS.path || !TD_PATH.test(path)) throw new TypeError('path must be a structure path');
+  if (typeof par !== 'string' || !/^\w{1,64}$/.test(par)) throw new TypeError('par must be a value name');
+  if (!(typeof value === 'boolean' || isFiniteNumber(value))) throw new TypeError('value must be a finite number or true/false');
+  const expect = Object.hasOwn(input, 'expect') ? { expect: input.expect } : {};
+  if (input.confirm) return server.request({ v: 1, set: { path, par, value, ...expect } }).then((r) => ({ ...r, path, par, value }));
+  return { status: server.command({ v: 1, set: { path, par, value } }) ? 'sent' : 'not-connected', path, par, value };
+}
+const abletonSet = (input) => bridgeSet(abletonBridge, 'Ableton', input);
+/**
+ * PD-08A A2: a NEW MIDI clip with our notes in an EMPTY session slot of a MIDI track (Live refuses an occupied slot —
+ * never overwrites). Waits for Live's answer. notes in beats: pitch 0..127, velocity 1..127, start >= 0, duration > 0.
+ */
+function abletonClip(input) {
+  exactKeys(input, ['path', 'length', 'name', 'notes'], 'Ableton clip');
+  if (typeof input.path !== 'string' || !/^\/live\/t\d{1,3}\/c\d{1,3}$/.test(input.path)) throw new TypeError('path must be /live/t<track>/c<slot>');
+  if (!isFiniteNumber(input.length) || input.length <= 0 || input.length > 1024) throw new RangeError('length must be 0..1024 beats');
+  if (typeof input.name !== 'string' || input.name.length > 64) throw new TypeError('name must be a short text');
+  if (!Array.isArray(input.notes) || input.notes.length > 2048) throw new RangeError('at most 2048 notes');
+  const notes = clipNotes(input.notes, input.length);
+  return abletonBridge.request({ v: 1, clip: { path: input.path, length: input.length, name: input.name, notes } }, 5000).then((r) => ({ ...r, path: input.path }));
+}
+function clipNotes(list, length) {
+  if (!Array.isArray(list) || list.length > 2048) throw new RangeError('at most 2048 notes');
+  return list.map((n, i) => {
+    exactKeys(n, ['pitch', 'start', 'duration', 'velocity'], `note ${i}`);
+    if (!Number.isInteger(n.pitch) || n.pitch < 0 || n.pitch > 127 || !Number.isInteger(n.velocity) || n.velocity < 1 || n.velocity > 127) throw new RangeError(`note ${i} pitch/velocity out of range`);
+    if (!isFiniteNumber(n.start) || n.start < 0 || n.start >= length || !isFiniteNumber(n.duration) || n.duration <= 0 || n.duration > length) throw new RangeError(`note ${i} timing out of the clip`);
+    return { pitch: n.pitch, start: n.start, duration: n.duration, velocity: n.velocity };
+  });
+}
+/** PD-08A A2: Arrangement(곡 줄)에 새 MIDI 클립 — 그 자리에 클립이 없을 때만(Live가 덮어쓰지 않게 앞에서 확인) */
+function abletonArrangementClip(input) {
+  exactKeys(input, ['track', 'start', 'length', 'name', 'notes'], 'Ableton arrangement clip');
+  if (typeof input.track !== 'string' || !/^\/live\/t\d{1,3}$/.test(input.track)) throw new TypeError('track must be /live/t<track>');
+  if (!isFiniteNumber(input.start) || input.start < 0 || input.start > 100000) throw new RangeError('start must be 0..100000 beats');
+  if (!isFiniteNumber(input.length) || input.length <= 0 || input.length > 1024) throw new RangeError('length must be 0..1024 beats');
+  if (typeof input.name !== 'string' || input.name.length > 64) throw new TypeError('name must be a short text');
+  const notes = clipNotes(input.notes, input.length);
+  return abletonBridge.request({ v: 1, arrangementClip: { track: input.track, start: input.start, length: input.length, name: input.name, notes } }, 5000).then((r) => ({ ...r, track: input.track }));
+}
+/**
+ * PD-08A S1: 이미 있는 Live MIDI 클립의 노트를 **읽기만**(원본은 그대로). 답은 Live가 준 원래 값 — 시작·길이(박)·세기·확률·뮤트.
+ * 믿지 않는 입력이라 여기서 모양·범위를 다시 검사하고, 맞지 않는 노트는 버리지 않고 거절한다(조용히 고치지 않음).
+ */
+function abletonReadClip(input) {
+  exactKeys(input, ['path'], 'Ableton clip read');
+  if (typeof input.path !== 'string' || !/^\/live\/t\d{1,3}\/c\d{1,3}$/.test(input.path)) throw new TypeError('path must be /live/t<track>/c<slot>');
+  return abletonBridge.request({ v: 1, readClip: { path: input.path } }, 5000).then((r) => {
+    if (r.status !== 'applied') return { status: r.status, detail: r.detail, path: input.path };
+    const d = r.data && r.data.clip;
+    const bad = (why) => ({ status: 'rejected', detail: `Live가 보낸 클립 모양이 이상해요: ${why}`, path: input.path });
+    if (!isPlainObject(d)) return bad('clip 없음');
+    if (!isFiniteNumber(d.length) || d.length <= 0 || d.length > 4096) return bad('length');
+    if (!isFiniteNumber(d.tempo) || d.tempo < 20 || d.tempo > 999) return bad('tempo');
+    if (!Array.isArray(d.notes) || d.notes.length > 2048) return bad('notes');
+    const notes = [];
+    for (const [i, n] of d.notes.entries()) {
+      if (!isPlainObject(n) || !Number.isInteger(n.pitch) || n.pitch < 0 || n.pitch > 127 || !isFiniteNumber(n.start) || n.start < -1e-6 || n.start > d.length + 1e-6
+        || !isFiniteNumber(n.duration) || n.duration <= 0 || n.duration > 4096 || !isFiniteNumber(n.velocity) || n.velocity < 0 || n.velocity > 127) return bad(`note ${i}`);
+      const probability = isFiniteNumber(n.probability) ? Math.min(1, Math.max(0, n.probability)) : 1;
+      notes.push({ pitch: n.pitch, start: n.start, duration: n.duration, velocity: n.velocity, probability, mute: n.mute === true || n.mute === 1 });
+    }
+    notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch);
+    const name = typeof d.name === 'string' ? d.name.slice(0, 64) : '';
+    return { status: 'applied', path: input.path, clip: { name, length: d.length, tempo: d.tempo, notes } };
+  });
+}
+/**
+ * PD-08A A3: Live 값 몇 개(≤8)를 작품 입력으로 — Live가 10번/초 values와 함께 보냄(읽기만). rev = 앱이 붙인 목록 판(받은 값의 순서 맞추기).
+ * 답: 각 값의 범위 [최소, 최대, 켬/끔] 또는 null(그 값을 못 찾음).
+ */
+function abletonWatch(input) {
+  exactKeys(input, ['targets', 'rev'], 'Ableton watch');
+  if (!Array.isArray(input.targets) || input.targets.length > 8) throw new RangeError('watch needs 0..8 targets');
+  if (!Number.isInteger(input.rev) || input.rev < 0 || input.rev > 1e9) throw new RangeError('rev must be a small integer');
+  const targets = input.targets.map((t, i) => {
+    exactKeys(t, ['path', 'par'], `watch target ${i}`);
+    if (typeof t.path !== 'string' || !/^\/live(\/(t|r)\d{1,3}(\/d\d{1,3})?|\/master)?$/.test(t.path)) throw new TypeError(`watch target ${i} path`);
+    if (typeof t.par !== 'string' || !/^\w{1,64}$/.test(t.par)) throw new TypeError(`watch target ${i} par`);
+    return { path: t.path, par: t.par };
+  });
+  return abletonBridge.request({ v: 1, watch: { targets, rev: input.rev } }, 5000).then((r) => {
+    if (r.status !== 'applied') return { status: r.status, detail: r.detail };
+    const ranges = r.data && Array.isArray(r.data.ranges) && r.data.ranges.length === targets.length ? r.data.ranges : null;
+    if (!ranges || !ranges.every((x) => x === null || (Array.isArray(x) && x.length === 3 && x.every((y) => y === null || isFiniteNumber(y))))) return { status: 'rejected', detail: 'Live가 보낸 범위 모양이 이상해요' };
+    return { status: 'applied', detail: r.detail, rev: input.rev, ranges: ranges.map((x) => (x ? { lo: x[0], hi: x[1], onOff: x[2] === 1 } : null)) };
+  });
+}
+/**
+ * PD-08A A2: 앱이 그린 소리(WAV)를 이 컴퓨터의 정해진 폴더(문서/Creative-Workstation/renders)에만 새 파일로 남김(덮어쓰지 않음).
+ * 렌더러는 이름과 바이트만 넘기고 경로는 정하지 못한다. 돌려주는 id(파일 이름)로만 Live에 넣을 수 있음.
+ */
+const RENDER_MAX_BYTES = 44 + 60 * 48000 * 2;
+const rendersDir = () => require('node:path').join(require('node:os').homedir(), 'Documents', 'Creative-Workstation', 'renders');
+function saveRender(input) {
+  exactKeys(input, ['name', 'wav'], 'render');
+  if (typeof input.name !== 'string' || input.name.length > 64) throw new TypeError('name must be a short text');
+  const wav = input.wav;
+  if (!(wav instanceof Uint8Array) || wav.length < 44 || wav.length > RENDER_MAX_BYTES) throw new RangeError('wav must be 44 bytes .. 60 s of 48 kHz 16-bit mono');
+  const b = Buffer.from(wav.buffer, wav.byteOffset, wav.byteLength);
+  if (b.toString('ascii', 0, 4) !== 'RIFF' || b.toString('ascii', 8, 12) !== 'WAVE' || b.toString('ascii', 36, 40) !== 'data') throw new TypeError('not a plain PCM WAV');
+  const fs = require('node:fs'), path = require('node:path'), dir = rendersDir();
+  fs.mkdirSync(dir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-');
+  const safe = input.name.replace(/[^\w가-힣-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'render';
+  const id = `${stamp}-${safe}-${Math.random().toString(36).slice(2, 6)}.wav`;
+  fs.writeFileSync(path.join(dir, id), b, { flag: 'wx' }); // 있는 파일은 덮지 않음
+  return { status: 'saved', id, path: path.join(dir, id), bytes: b.length };
+}
+/** PD-08A A2: 그 WAV로 Live 오디오 트랙의 빈 칸에 새 오디오 클립(있는 클립은 덮지 않음). render = saveRender가 준 id만 */
+function abletonAudioClip(input) {
+  exactKeys(input, ['path', 'render', 'name'], 'Ableton audio clip');
+  if (typeof input.path !== 'string' || !/^\/live\/t\d{1,3}\/c\d{1,3}$/.test(input.path)) throw new TypeError('path must be /live/t<track>/c<slot>');
+  if (typeof input.render !== 'string' || !/^[\w가-힣-]{1,80}\.wav$/.test(input.render)) throw new TypeError('render must be an id from saveRender');
+  if (typeof input.name !== 'string' || input.name.length > 64) throw new TypeError('name must be a short text');
+  const file = require('node:path').join(rendersDir(), input.render);
+  if (!require('node:fs').existsSync(file)) return Promise.resolve({ status: 'rejected', detail: '그 소리 파일이 없어요(지워졌거나 다른 컴퓨터)', path: input.path });
+  return abletonBridge.request({ v: 1, audioClip: { path: input.path, file, name: input.name } }, 8000).then((r) => ({ ...r, path: input.path }));
+}
+/** PD-08A A2: play one note now through the CW Bridge device's MIDI out (to the instrument after it). Fast path, no answer. */
+function abletonNote(input) {
+  exactKeys(input, ['pitch', 'velocity', 'duration'], 'Ableton note');
+  if (!Number.isInteger(input.pitch) || input.pitch < 0 || input.pitch > 127 || !Number.isInteger(input.velocity) || input.velocity < 1 || input.velocity > 127) throw new RangeError('pitch/velocity out of range');
+  if (!isFiniteNumber(input.duration) || input.duration <= 0 || input.duration > 10000) throw new RangeError('duration must be 0..10000 ms');
+  return { status: abletonBridge.command({ v: 1, note: { pitch: input.pitch, velocity: input.velocity, duration: input.duration } }) ? 'sent' : 'not-connected' };
+}
+const maxBridgeSet = (input) => bridgeSet(maxBridge, 'Max', input);
+/** PD-08A S4: our rule (already Max expr text) → a NEW unsaved Max patcher window (the user's patch is not touched). */
+/**
+ * PD-08A S4 우리 식 → 새 Max 패치. real Max 9.0(2026-11-08): [js]의 new Patcher는 창을 띄우지 못함(visible이 false로 남음),
+ * [v8]도 창이 생기지 않음 → 앱이 **새 .maxpat 파일**(flonum → expr → flonum)을 정해진 폴더에만 새로 쓰고(덮지 않음)
+ * 그 파일을 운영체제로 열게 한다(.maxpat는 켜져 있는 Max가 엶). 사용자 패치는 건드리지 않음. 파일이 남으니 저장도 된 셈.
+ * 답: 'opened'(열기를 요청함 — 창을 띄우는 건 Max) · 'saved'(열 수단 없음, 파일만).
+ */
+const maxRulesDir = () => require('node:path').join(require('node:os').homedir(), 'Documents', 'Creative-Workstation', 'max-rules');
+let maxOpener = null;
+/** main이 Electron shell.openPath를 넣는다(시험은 가짜) */
+function setMaxOpener(fn) { maxOpener = typeof fn === 'function' ? fn : null; }
+function maxRulePatch(expr, name) {
+  const box = (id, maxclass, rect, extra = {}) => ({ box: { id, maxclass, numinlets: 1, numoutlets: 1, outlettype: [''], patching_rect: rect, ...extra } });
+  return { patcher: { fileversion: 1, appversion: { major: 9, minor: 0, revision: 0, architecture: 'x64', modernui: 1 }, classnamespace: 'box', rect: [80, 80, 560, 300],
+    boxes: [
+      box('cw-c', 'comment', [20, 10, 440, 20], { text: `Creative Workstation에서 옮긴 식 — ${name}`, numinlets: 1, numoutlets: 0, outlettype: undefined }),
+      box('cw-in', 'flonum', [20, 40, 60, 22], { numoutlets: 2, outlettype: ['', 'bang'], parameter_enable: 0 }),
+      box('cw-expr', 'newobj', [20, 80, Math.min(440, 40 + 7 * expr.length), 22], { text: `expr ${expr}` }),
+      box('cw-out', 'flonum', [20, 120, 60, 22], { numoutlets: 2, outlettype: ['', 'bang'], parameter_enable: 0 }),
+    ],
+    lines: [{ patchline: { source: ['cw-in', 0], destination: ['cw-expr', 0] } }, { patchline: { source: ['cw-expr', 0], destination: ['cw-out', 0] } }] } };
+}
+async function maxNewPatch(input) {
+  exactKeys(input, ['expr', 'name'], 'Max new patch');
+  if (typeof input.expr !== 'string' || !/^[\w\s$.+\-*/%<>=!&|(),]{1,480}$/.test(input.expr)) throw new TypeError('expr must be plain Max expr text');
+  if (typeof input.name !== 'string' || input.name.length > 60) throw new TypeError('name must be a short text');
+  const fs = require('node:fs'), path = require('node:path'), dir = maxRulesDir();
+  fs.mkdirSync(dir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-');
+  const safe = input.name.replace(/[^\w가-힣-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'rule';
+  const file = path.join(dir, `${stamp}-${safe}-${Math.random().toString(36).slice(2, 6)}.maxpat`);
+  fs.writeFileSync(file, JSON.stringify(maxRulePatch(input.expr, input.name), null, 1), { flag: 'wx' }); // 있는 파일은 덮지 않음
+  if (!maxOpener) return { status: 'saved', detail: '파일만 만들었어요(열 수단 없음)', path: file };
+  const err = await maxOpener(file);
+  return err ? { status: 'rejected', detail: `파일은 만들었지만 열지 못했어요: ${String(err).slice(0, 200)}`, path: file } : { status: 'opened', detail: 'Max로 열기를 요청했어요', path: file };
+}
+
+// ---- BACKGROUND-BUILD-01 (사용자 2026-11-08 19:16): 앱이 MCP로 뒤에서 짓기 — 화면을 누르지 않음 ----
+const mcpHubModule = require('./mcp-hub.cjs');
+let mcpHub = null;
+const theHub = () => (mcpHub ??= mcpHubModule.createHub());
+/** 짓기 대상: 다리(MCP 서버를 켜고 끔) · 허브의 서버 이름 · 코드 실행 도구 이름과 인자 이름. TD는 처음 한 번 TD 안 동의 창을 사람이 누른다. */
+const MCP_TARGETS = Object.freeze({
+  blender: { name: 'Blender', bridge: () => blenderPicture, server: 'blender', tool: 'execute_blender_code', arg: 'code' },
+  max: { name: 'Max', bridge: () => maxBridge, server: 'max', steps: true },
+  td: { name: 'TouchDesigner', bridge: () => tdPicture, server: 'td', tool: mcpHubModule.TD_CODE_TOOL.tool, arg: mcpHubModule.TD_CODE_TOOL.arg },
+});
+/** 앱에 들어 있는 짓기 파일 하나를 그 프로그램의 MCP로 실행. 렌더러는 이름만 고른다(코드를 보내지 못함). */
+async function mcpBuild(input) {
+  exactKeys(input, ['build'], 'MCP build');
+  const b = Object.hasOwn(mcpHubModule.BUILDS, input.build) ? mcpHubModule.BUILDS[input.build] : null;
+  if (!b) throw new TypeError('unknown build');
+  if (b.into !== 'own') return { status: 'rejected', detail: '사용자 작품 파일에 짓는 짓기는 복사본에 짓는 길이 생긴 뒤에(MCP-COPY-01)' };
+  const dir = mcpHubModule.integrationsDir();
+  if (!dir) return { status: 'rejected', detail: 'integrations 폴더를 못 찾았어요' };
+  const code = require('node:fs').readFileSync(require('node:path').join(dir, b.file), 'utf8');
+  // MCP는 앱이 켤 때만: 그 프로그램 안의 다리가 그 프로그램의 MCP 서버를 켠다(이미 켜져 있으면 그대로)
+  const t = MCP_TARGETS[b.target];
+  if (!t) return { status: 'rejected', detail: `${b.target} MCP는 아직 이어지지 않았어요` };
+  const on = await t.bridge().request({ v: 1, mcp: 'start' }, 8000);
+  if (on.status === 'not-connected') return { status: 'rejected', detail: `${t.name}가 앱에 이어져 있지 않아요(${t.name} 켜기)` };
+  const started = Date.now();
+  if (t.steps) return mcpBuildSteps(t, code, on, started, input.build);
+  const r = await theHub().request({ server: t.server, tool: t.tool, args: { [t.arg]: code }, timeout: 300 }, t.server === 'td' ? 960000 : 320000);
+  const ms = Date.now() - started;
+  if (r.ok && !r.isError) return { status: 'applied', detail: String(r.text || '').slice(0, 4000), ms, build: input.build };
+  return { status: 'rejected', detail: `${String(r.error || r.text || '').slice(0, 3000)}${on.status !== 'applied' ? ` · MCP 켜기: ${on.status} ${on.detail || ''}` : ''}`, ms, build: input.build };
+}
+/** MCP-UNDO-01: 그 짓기가 만든 것만 통째로 지운다(Blender·TD = 되돌리기 파일, Max = 짓기 파일의 varnames만). */
+async function mcpUndo(input) {
+  exactKeys(input, ['build'], 'MCP undo');
+  const b = Object.hasOwn(mcpHubModule.BUILDS, input.build) ? mcpHubModule.BUILDS[input.build] : null;
+  if (!b) throw new TypeError('unknown build');
+  const t = MCP_TARGETS[b.target], dir = mcpHubModule.integrationsDir();
+  if (!t || !dir) return { status: 'rejected', detail: '되돌릴 길이 없어요' };
+  const fs = require('node:fs'), path = require('node:path');
+  const on = await t.bridge().request({ v: 1, mcp: 'start' }, 8000);
+  if (on.status === 'not-connected') return { status: 'rejected', detail: `${t.name}가 앱에 이어져 있지 않아요` };
+  const started = Date.now();
+  let r;
+  if (t.steps) {
+    let plan; try { plan = JSON.parse(fs.readFileSync(path.join(dir, b.file), 'utf8')); } catch { return { status: 'rejected', detail: '짓기 파일을 못 읽었어요' }; }
+    r = await theHub().request({ server: t.server, remove: plan.varnames, timeout: 30 }, 300000);
+  } else {
+    if (!b.undo) return { status: 'rejected', detail: '이 짓기에는 되돌리기 파일이 없어요' };
+    r = await theHub().request({ server: t.server, tool: t.tool, args: { [t.arg]: fs.readFileSync(path.join(dir, b.undo), 'utf8') }, timeout: 120 }, 200000);
+  }
+  const ms = Date.now() - started;
+  if (r.ok && !r.isError) return { status: 'applied', detail: String(r.text || '').slice(0, 2000), ms, build: input.build };
+  return { status: 'rejected', detail: String(r.error || r.text || '').slice(0, 2000), ms, build: input.build };
+}
+/** Max: 짓기 파일 = 구조 도구 순서. 이미 같은 이름의 물체가 있으면 짓지 않는다(사람이 고친 것을 덮지 않음). */
+async function mcpBuildSteps(t, text, on, started, build) {
+  let plan;
+  try { plan = JSON.parse(text); } catch { return { status: 'rejected', detail: '짓기 파일을 못 읽었어요', build }; }
+  if (!plan || !Array.isArray(plan.steps) || !Array.isArray(plan.varnames)) return { status: 'rejected', detail: '짓기 파일 모양이 달라요', build };
+  if (on.status === 'applied' && !/left as it was/.test(String(on.detail || ''))) await new Promise((r) => setTimeout(r, 2500)); // node.script가 켜질 시간
+  const hub = theHub();
+  const now = await hub.request({ server: t.server, tool: 'get_objects_in_patch', args: {}, timeout: 20 }, 60000);
+  if (!now.ok || now.isError) return { status: 'rejected', detail: `${t.name} MCP에 못 붙었어요: ${String(now.error || now.text || '').slice(0, 1500)} · MCP 켜기: ${on.status} ${on.detail || ''}`, ms: Date.now() - started, build };
+  const there = plan.varnames.filter((v) => new RegExp(`["']varname["']\\s*:\\s*["']${v.replace(/[^\w]/g, '')}["']`).test(String(now.text || '')));
+  if (there.length) return { status: 'rejected', detail: `이미 지은 물체가 있어요(${there.slice(0, 6).join(', ')}${there.length > 6 ? ' …' : ''}) — 덮지 않아요. 새 기본 패치에서 다시 짓거나 그 물체를 직접 지운 뒤에`, ms: Date.now() - started, build };
+  const r = await hub.request({ server: t.server, steps: plan.steps, timeout: 30 }, 900000);
+  const ms = Date.now() - started;
+  if (r.ok) return { status: 'applied', detail: `물체·선 ${r.done}단계 지음\n${String(r.text || '').slice(0, 3000)}`, ms, build };
+  return { status: 'rejected', detail: `${r.done ?? 0}단계까지 지음 · ${String(r.error || '').slice(0, 3000)}`, ms, build };
+}
+function mcpStatus() {
+  return { status: mcpHub && mcpHub.status().running ? 'running' : 'off', hub: mcpHub ? mcpHub.status() : { running: false, ready: false, lastError: '', notice: '' },
+    builds: Object.entries(mcpHubModule.BUILDS).map(([id, b]) => ({ id, target: b.target, label: b.label })) };
+}
+function stopMcp() {
+  if (mcpHub) mcpHub.stop();
+  for (const t of Object.values(MCP_TARGETS)) { try { t.bridge().command({ v: 1, mcp: 'stop' }); } catch { /* not connected */ } }
+}
+
 module.exports = {
+  subscriptionOnlyEnv, PAID_API_ENV,
+  mcpBuild, mcpUndo, mcpStatus, stopMcp,
+  localModels, setLocalModel, extractJson, CLI_MODELS,
+  startAbleton, stopAbleton, abletonSet, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, maxNewPatch, setMaxOpener, maxRulePatch, ABLETON_PORT, MAX_BRIDGE_PORT,
   askLocalAI, askLocalAIRoutes, askLocalAIPlan, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
-  startTdPicture, stopTdPicture, tdWatch, tdView, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd, FrameParser, PICTURE, validateTdStructure,
+  startTdPicture, stopTdPicture, tdWatch, tdView, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, appToTd, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd, FrameParser, PICTURE, validateTdStructure,
   setLinkToken, checkHello, makePictureServer,
 };
 

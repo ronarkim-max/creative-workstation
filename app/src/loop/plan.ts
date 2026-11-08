@@ -14,10 +14,12 @@ import { linksOf } from '../model/links.ts'
 import { isFmNode, MAX_VOICES } from './fm.ts'
 import { isOscNode } from './oscillators.ts'
 import { isStatefulExpr, traceControl } from './control-graph.ts'
+import { MAX_EXPR_VOICES, soundingExprVoiceIds } from './expr-voice.ts'
 import { replayOf, type Replay } from '../model/replay.ts'
 import { resultSimIds } from './particles.ts'
+import { fieldSource, resultFormIds } from './form3d.ts'
 
-export type Executor = 'result' | 'web-audio' | 'sim' | 'state' | 'mock-visual' | 'td' | 'blender' | 'relay'
+export type Executor = 'result' | 'web-audio' | 'sim' | 'form' | 'state' | 'mock-visual' | 'td' | 'blender' | 'relay'
 /** 'graph' = 작품 연결 · 'app-relay' = 앱이 값을 받아 보냄(잇기) · 'td-input' = Blender 화면이 TD 안 우리 단계로 */
 export type PlanEdgeKind = 'graph' | 'app-relay' | 'td-input'
 
@@ -45,9 +47,10 @@ export const TD_FROM_BLENDER = 'td:/cw_probe/from_blender'
 export function plan(project: Project): Plan {
   const { nodes, edges, edgeOrder, nodeOrder } = project.composition
   const exec = new Map<string, { executors: Executor[]; why: string[] }>()
-  const set = (id: string, executor: Executor, why: string) => {
+  const set = (id: string, executor: Executor, why: string, add = false) => {
     const x = exec.get(id) ?? { executors: [], why: [] }
     if (!x.executors.includes(executor)) { x.executors.push(executor); x.why.push(why) }
+    else if (add) { const i = x.executors.indexOf(executor); if (!x.why[i]!.includes(why)) x.why[i] += ` · ${why}` } // PD-08: 같은 실행자의 다른 이유(관계 잇기)를 덧붙임
     exec.set(id, x)
   }
 
@@ -64,17 +67,41 @@ export function plan(project: Project): Plan {
     for (const n of tr.nodes) if (!tr.unsupported.has(n)) set(n, 'web-audio', '실제 소리 조절 입력의 위쪽(연결대로 계산)')
     for (const [n, why] of tr.unsupported) cannot.set(n, `실제 소리 조절 입력에 이어져 있지만 ${why}`)
   }
+  // PD-07: 식 소리(샘플마다 글로 쓴 계산) — AudioWorklet이 식을 샘플마다 계산, x 입력 위쪽은 연결대로
+  const exprVoiced = soundingExprVoiceIds(project)
+  for (const id of exprVoiced.slice(0, MAX_EXPR_VOICES)) {
+    set(id, 'web-audio', '결과의 소리 입력에 이어짐 → 식을 샘플마다 계산하는 실제 소리(AudioWorklet)')
+    const tr = traceControl(project, id, 'in')
+    for (const n of tr.nodes) if (n !== id && !tr.unsupported.has(n)) set(n, 'web-audio', '식 소리 x 입력의 위쪽(연결대로 계산)')
+    for (const [n, why] of tr.unsupported) cannot.set(n, `식 소리 x 입력에 이어져 있지만 ${why}`)
+  }
+  for (const id of exprVoiced.slice(MAX_EXPR_VOICES)) cannot.set(id, `식 소리 목소리 상한 ${MAX_EXPR_VOICES}개를 넘어 소리 안 냄(결과에 아직 반영 안 됨)`)
   // CW-305/306: 결과 그림 입력에 이어진 실제 입자 시뮬레이션과, 그 force 입력 위쪽(연결대로 계산)
   for (const id of resultSimIds(project)) {
     set(id, 'sim', '결과의 그림 입력에 이어짐 → 실제 입자 시뮬레이션(CPU, 상태 있음)')
     const tr = traceControl(project, id, 'force')
     for (const n of tr.nodes) if (n !== id && !tr.unsupported.has(n)) set(n, 'sim', '실제 입자 시뮬레이션의 force 입력 위쪽(연결대로 계산)')
   }
+  // PD-01: 결과 그림 입력에 이어진 실제 3D 형태와, 그 조절 입력(push·pulse·twist) 위쪽 · field에 이어진 입자
+  for (const id of resultFormIds(project)) {
+    set(id, 'form', '결과의 그림 입력에 이어짐 → 실제 3D 형태(표면 상태를 CPU로 계산, WebGL로 그림)')
+    for (const port of ['push', 'pulse', 'twist']) { const tr = traceControl(project, id, port); for (const n of tr.nodes) if (n !== id && !tr.unsupported.has(n)) set(n, 'form', `실제 3D 형태의 ${port} 입력 위쪽(연결대로 계산)`) }
+    const src = fieldSource(project, id)
+    if (src && nodes[src]) set(src, 'form', '실제 3D 형태의 field 입력 — 입자들이 껍질 위 자기 자리의 표면을 누름')
+  }
   // CW-800: 상태 식(prev·px)은 결과 바퀴가 늘 이어서 계산 — 그 입력 위쪽도 그 계산이 읽는다
   for (const id of nodeOrder) if (isOscNode(nodes[id])) {
     set(id, 'state', '결합 발진기 — 결과 바퀴마다 위상을 이어 계산(상태 있음)')
     const tr = traceControl(project, id, 'coupling')
     for (const n of tr.nodes) if (n !== id && !tr.unsupported.has(n)) set(n, 'state', '결합 발진기의 결합 입력 위쪽')
+  }
+  // PD-08 관계 잇기(domain 'state'): 값이 아니라 노드 안 상태의 구조가 다른 노드의 계산 법칙에 들어감
+  for (const eid of edgeOrder) {
+    const e = edges[eid], tp = e && nodes[e.target.nodeId]?.ports.find((q) => q.id === e.target.portId)
+    if (!e || tp?.domain !== 'state') continue
+    const what = e.target.portId === 'topology' ? '이 노드의 실제 이웃 구조가 그대로 발진기 결합 그래프가 됨(같은 바퀴)' : e.target.portId === 'steer' ? '이 노드의 위상들이 입자 방향을 끌어당김(한 바퀴 늦음)' : '상태 관계를 넘김'
+    set(e.source.nodeId, 'state', `관계 잇기: ${what} → ${nodes[e.target.nodeId]?.label ?? e.target.nodeId}`, true)
+    set(e.target.nodeId, 'state', `관계 잇기: ${nodes[e.source.nodeId]?.label ?? e.source.nodeId}의 상태 구조를 받음(${e.target.portId})`, true)
   }
   for (const id of nodeOrder) if (isStatefulExpr(nodes[id])) {
     set(id, 'state', '상태를 가진 식 — 결과 바퀴마다 앞 값(prev·px)을 이어 계산')
@@ -93,7 +120,7 @@ export function plan(project: Project): Plan {
     const e = edgeOrder.map((x) => edges[x]).filter((x) => !!x && (x.target.nodeId === r.id || x.source.nodeId === r.id))
     for (const x of e) {
       const other = x!.source.nodeId === r.id ? x!.target.nodeId : x!.source.nodeId, b = nodes[other]?.external
-      if (b) set(other, b.program, b.program === 'td' ? 'TouchDesigner가 계산하는 채널(잇기가 읽음)' : 'Blender가 적용하는 값(잇기가 보냄)')
+      if (b && (b.program === 'td' || b.program === 'blender')) set(other, b.program, b.program === 'td' ? 'TouchDesigner가 계산하는 채널(잇기가 읽음)' : 'Blender가 적용하는 값(잇기가 보냄)')
     }
     set(r.id, 'relay', r.on ? '앱이 TD 값을 받아 범위·곡선을 거쳐 Blender로 보냄' : '앱 중계 잇기(지금 꺼짐)')
   }
@@ -134,7 +161,7 @@ export function planText(p: Plan): string {
   return lines.join('\n')
 }
 
-export const EXECUTOR_LABEL: Record<Executor, string> = { result: '결과 출력', 'web-audio': '실제 소리(Web Audio)', sim: '실제 입자 시뮬레이션', state: '상태 식(결과 바퀴가 이어서 계산)', 'mock-visual': 'MOCK 그림', td: 'TouchDesigner', blender: 'Blender', relay: '앱 중계(잇기)' }
+export const EXECUTOR_LABEL: Record<Executor, string> = { result: '결과 출력', 'web-audio': '실제 소리(Web Audio)', sim: '실제 입자 시뮬레이션', form: '실제 3D 형태', state: '상태 식(결과 바퀴가 이어서 계산)', 'mock-visual': 'MOCK 그림', td: 'TouchDesigner', blender: 'Blender', relay: '앱 중계(잇기)' }
 
 /**
  * CW-208: 구조 화면 노드 머리 한 줄 — 무엇이 이 노드를 **실제로** 실행하나(plan과 같은 계산, GUI·CLI 공통).
@@ -142,13 +169,16 @@ export const EXECUTOR_LABEL: Record<Executor, string> = { result: '결과 출력
  * 같은 노드라도 소리는 실제·그림은 MOCK일 수 있어 둘 다 말한다.
  */
 export function supportLine(m: Pick<GraphNode, 'kind' | 'mock' | 'external'>, executors: readonly Executor[]): string {
-  if (m.kind === 'external') return `${m.external?.program === 'td' ? 'TouchDesigner' : 'Blender'} · 실제 프로그램 값`
+  if (m.kind === 'external') return `${({ td: 'TouchDesigner', 'td-par': 'TouchDesigner', blender: 'Blender', ableton: 'Ableton Live', max: 'Max', midi: 'MIDI 장치' } as const)[m.external?.program ?? 'blender']} · 실제 프로그램 값`
   if (m.kind === 'mapping') return '잇기 · 앱 중계'
   if (m.kind === 'output' && executors.includes('result')) return `${m.kind} · 결과 출력` // 무엇이 실제인지는 들어오는 노드가 말함(소리는 실제, 그림은 MOCK일 수 있음)
   const sound = executors.includes('web-audio'), picture = executors.includes('mock-visual')
   if (m.kind === 'audio' && sound) return `${m.kind} · 실제 소리(Web Audio)`
   const sim = executors.includes('sim')
+  const form = executors.includes('form')
+  if (m.kind === 'visual' && form && !sim) return `${m.kind} · 실제 3D 형태${sound ? ' · 출렁임이 실제 소리 조절' : ''}`
   if (m.kind === 'visual' && sim) return `${m.kind} · 실제 입자 시뮬레이션${sound ? ' · 정렬도가 실제 소리 조절' : ''}`
+  if (form && !sim && !sound) return `${m.kind} · ${m.kind === 'source' && m.mock ? 'Mock 신호 → 실제 3D 형태' : '실제 3D 형태 조절에 쓰임'}`
   if (sim && !sound) return `${m.kind} · ${m.kind === 'source' && m.mock ? 'Mock 신호 → 실제 입자 시뮬레이션' : '실제 입자 시뮬레이션 조절에 쓰임'}${picture ? ' · 그림은 Mock' : ''}`
   if (sound) return `${m.kind} · ${m.kind === 'source' && m.mock ? 'Mock 신호 → 실제 소리 조절' : '실제 소리 조절에 쓰임'}${picture ? ' · 그림은 Mock' : ''}`
   if (picture) return `${m.kind} · Mock`

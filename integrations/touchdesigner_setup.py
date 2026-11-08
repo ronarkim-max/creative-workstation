@@ -63,7 +63,7 @@ motion.par.name0 = 'motion'
 motion.par.value0 = 1.0
 # 3단계: the app's other signals, one Constant CHOP each (channel name = op name), read with op('/cw_probe/wind')['wind'] etc.
 signal_ops = []
-for _name, _start in (('wind', 1.0), ('particles', 1.0), ('fm', 1.0), ('hesitate', 0.0), ('sound', 0.0)):
+for _name, _start in (('wind', 1.0), ('particles', 1.0), ('fm', 1.0), ('hesitate', 0.0), ('sound', 0.0), ('swarm', 0.0), ('surface', 0.0)):
     _op = base.create(constantCHOP, _name)
     _op.par.name0 = _name
     _op.par.value0 = _start
@@ -77,7 +77,7 @@ color.par.colorg.expr = "min(1, op('motion')[0].eval() / 2)"
 color.par.colorb = 0.5
 callbacks = base.create(textDAT, 'receive_callbacks')
 callbacks.text = '''import math
-LIMITS = {'/cw/amount': ('amount', 1.0), '/cw/motion': ('motion', 16.0), '/cw/wind': ('wind', 2.0), '/cw/particles': ('particles', 16.0), '/cw/fm': ('fm', 16.0), '/cw/hesitate': ('hesitate', 1.0), '/cw/sound': ('sound', 20.0)}
+LIMITS = {'/cw/amount': ('amount', 1.0), '/cw/motion': ('motion', 16.0), '/cw/wind': ('wind', 2.0), '/cw/particles': ('particles', 16.0), '/cw/fm': ('fm', 16.0), '/cw/hesitate': ('hesitate', 1.0), '/cw/sound': ('sound', 20.0), '/cw/swarm': ('swarm', 1.0), '/cw/surface': ('surface', 4.0)}
 def onReceiveOSC(dat, rowIndex, message, byteData, timeStamp, address, args, peer):
     target = LIMITS.get(address)
     if target is None or len(args) != 1:
@@ -159,7 +159,7 @@ setp(look, 'outputresolution', 'custom')
 setp(look, 'resolutionw', 1280)
 setp(look, 'resolutionh', 720)
 setp(look, 'mono', False)
-setp(look, 'period', expr="0.6 + 2.4 * op('amount')[0]")
+setp(look, 'period', expr="0.6 + 2.4 * op('amount')[0] + 1.5 * op('swarm')[0]")
 setp(look, 'tz', expr="absTime.seconds * (0.15 + op('amount')[0])")
 turn = base.create(transformTOP, 'turn')
 turn.inputConnectors[0].connect(look)
@@ -199,7 +199,17 @@ try:
     combine.inputConnectors[1].connect(from_blender)  # multi-input TOPs show the next free input once one is wired
 except IndexError:
     from_blender.outputConnectors[0].connect(combine)  # an output connector adds a new input on the target
+# FOUR-01 (2026-11-08, 사용자 "블렌더·TD·맥스·에이블턴을 다 활용해서 하나의 작품"): the app's own real 3D/particle picture
+# also comes in (CWA1, same layout as CWB1) into our from_app Script TOP and is joined here, so out_picture is one
+# picture made by TD + Blender + the app. With no app picture the Script TOP is black and 'screen' changes nothing.
+from_app = base.create(scriptTOP, 'from_app')
+setp(from_app, 'callbacks', from_blender_cb)
+try:
+    combine.inputConnectors[2].connect(from_app)
+except IndexError:
+    from_app.outputConnectors[0].connect(combine)
 setp(combine, 'operand', 'screen')
+setp(combine, 'prefit', 'fill')  # every input fills the whole frame (the app relies on this to map a click back)
 out_picture = base.create(nullTOP, 'out_picture')
 out_picture.inputConnectors[0].connect(combine)
 # What the app shows: normally out_picture; the app may ask to look at one earlier stage of the chain
@@ -306,10 +316,11 @@ def _read_commands():
         _inbuf += chunk
         budget -= len(chunk)
     newest_picture = None
+    newest_app = None
     while len(_inbuf) >= 8:
         magic = bytes(_inbuf[:4])
         size = struct.unpack(">I", bytes(_inbuf[4:8]))[0]
-        if magic == b"CWB1":
+        if magic == b"CWB1" or magic == b"CWA1":
             limit = _BLENDER_MAX
         elif magic == b"CWC1":
             limit = 262144  # a plugged fragment can carry up to 120 steps
@@ -324,6 +335,9 @@ def _read_commands():
         if magic == b"CWB1":
             newest_picture = body
             continue
+        if magic == b"CWA1":
+            newest_app = body
+            continue
         try:
             command = json.loads(body.decode("utf-8"))
         except ValueError:
@@ -332,6 +346,8 @@ def _read_commands():
             _optional("stage view", _apply_view, command["view"])
         if isinstance(command, dict) and command.get("v") == 1 and command.get("quality") in _QUALITY:
             _optional("quality", _apply_quality, command["quality"])
+        if isinstance(command, dict) and command.get("v") == 1 and command.get("mcp") in ("start", "stop"):
+            _ack(command, _run("mcp", _apply_mcp, command["mcp"]))
         if isinstance(command, dict) and command.get("v") == 1 and isinstance(command.get("set"), dict):
             _ack(command, _run("value edit", _apply_set, command["set"]))
         if isinstance(command, dict) and command.get("v") == 1 and isinstance(command.get("watch"), list):
@@ -346,15 +362,17 @@ def _read_commands():
             _ack(command, _run("versions", _apply_unbranch, command["unbranch"]))
     if newest_picture is not None:
         _optional("blender picture", _apply_blender_picture, newest_picture)
+    if newest_app is not None:
+        _optional("app picture", _apply_blender_picture, newest_app, "from_app")
     return True
 
-def _apply_blender_picture(body):
+def _apply_blender_picture(body, name="from_blender"):
     """COMBINE-01: hand the newest Blender picture (uint16 width, height + RGBA rows bottom-up) to our own
     from_blender Script TOP, which copies it into its texture when it cooks."""
     width, height = struct.unpack(">HH", body[:4])
     if not (16 <= width <= 1280 and 16 <= height <= 1280) or len(body) != 4 + width * height * 4:
         return
-    target = op("from_blender")
+    target = op(name)
     target.store("cw_frame", (width, height, body[4:]))
     target.cook(force=True)
 
@@ -364,6 +382,38 @@ def _same(now, want):
     if isinstance(want, (int, float)) and isinstance(now, (int, float)) and math.isfinite(want):
         return abs(float(now) - float(want)) <= 1e-6 * max(1.0, abs(float(want)))
     return False
+
+_mcp_ours = False
+
+def _apply_mcp(action):
+    """BACKGROUND-BUILD-01 (user 2026-11-08: MCP "평소 설정에 넣되 앱이 켤 때만"): the app turns TDMCP's own server on
+    while it builds in the background and off when it is done or quits. The only thing written outside /cw_probe:
+    /TDMCP's Active (and Yolomode kept OFF = TD asks before MCP deletes). TDMCP keeps its own login (OAuth, a person
+    clicks "Allow full control" inside TD) -- this never presses that."""
+    import os
+    tdmcp = op("/TDMCP")
+    if tdmcp is None:
+        if action != "start":
+            return True
+        tox = os.path.join(os.path.expanduser("~"), "Documents", "Creative-Workstation", "mcp", "TDMCP.tox")
+        if not os.path.isfile(tox):
+            return "TDMCP.tox not found: " + tox
+        tdmcp = op("/").loadTox(tox)
+        tdmcp.name = "TDMCP"
+    global _mcp_ours
+    was_on = bool(getattr(getattr(tdmcp.par, "Active", None), "eval", lambda: False)())
+    if action == "start":
+        _mcp_ours = _mcp_ours or not was_on  # we turn it off again only if we turned it on
+    elif not _mcp_ours:
+        return (True, "TDMCP left as it was (not turned on by the app)")
+    else:
+        _mcp_ours = False
+    for name, value in (("Yolomode", False), ("Active", action == "start")):
+        par = getattr(tdmcp.par, name, None)
+        if par is None:
+            return "TDMCP has no parameter " + name
+        par.val = value
+    return (True, "TDMCP " + ("on" if action == "start" else "off") + " port " + str(getattr(tdmcp.par, "Port", "?")))
 
 def _apply_set(change):
     """App -> TD value edit (TD-WRITE, approved 2026-11-04). Only an operator from the latest snapshot, only an
@@ -836,6 +886,11 @@ def _drop():
     _thumb_waiting = None
     _inbuf = bytearray()
     _watch.clear()  # a new connection asks again
+    if _mcp_ours:  # the app went away: its MCP server goes off again (BACKGROUND-BUILD-01 "앱이 켤 때만")
+        try:
+            _apply_mcp("stop")
+        except Exception:
+            pass
 
 def _cw_hello():
     """PORT-TOKEN-Q: 앱이 켤 때 만든 비밀 값(~/Documents/Creative-Workstation/link-token)을 연결 인사로. 파일이 없으면 인사 없음(옛 앱)."""
@@ -1022,7 +1077,7 @@ for index, child in enumerate([receiver, callbacks, value, motion, speed, color,
 for index, child in enumerate(signal_ops):
     child.nodeX = (index + 1) * 220
     child.nodeY = 260
-for index, child in enumerate([look, turn, out_picture, view_src, out_small, thumb_src, thumb, picture, tone, speaker]):
+for index, child in enumerate([look, turn, from_blender, from_app, combine, out_picture, view_src, out_small, thumb_src, thumb, picture, tone, speaker]):
     child.nodeX = index * 220
     child.nodeY = -260
 if skipped:

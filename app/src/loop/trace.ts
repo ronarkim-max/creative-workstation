@@ -20,6 +20,8 @@ export interface TraceFrame {
   revision: number
   /** P5: 결과의 첫 실제 입자 시뮬레이션 — 정렬도와 입자 빠르기(화면 너비/초). 없으면 빠짐 */
   sim?: { id: string; coherence: number; speed: number }
+  /** PD-03: 결과에 이어진 첫 실제 3D 형태의 표면 출렁임(실제 상태 값) */
+  form?: { id: string; energy: number }
 }
 
 export const SAMPLE_INTERVAL = 1 / 30

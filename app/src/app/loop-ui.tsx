@@ -1,3 +1,6 @@
+import type { Project } from '../model/types.ts'
+import { FragmentBench } from './fragment-bench.tsx'
+import type { AssemblyChoice, FragmentEdits } from '../loop/cut.ts'
 import { FEATURES, inverseCandidates, type Candidate, type InverseResult } from '../loop/inverse.ts'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { captureFidelity } from '../loop/fidelity.ts'
@@ -69,9 +72,10 @@ function inventFor(item: LibraryItem): InverseResult {
   const t = item.record.t, dt = t.length > 1 ? Math.max(1 / 120, (t[t.length - 1]! - t[0]!) / (t.length - 1)) : 1 / 30
   return inverseCandidates(item.record.speed.slice(0, 1800), dt)
 }
-export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, onRestart, onPlugExternal, onPasteRule, onPasteScene, onInvent, targets = [] }: { library: ReturnType<typeof useLibrary>; onInvent?: (c: Candidate, item: LibraryItem) => void; onClose: () => void; onNotice: (text: string, undo?: () => void) => void; onPlug: (item: LibraryItem, targetId?: string) => void; onPasteRule?: (item: LibraryItem) => void; onPasteScene?: (item: LibraryItem) => void; targets?: readonly PlugTarget[]; onPreview: (item: LibraryItem) => void; onRestart: (item: LibraryItem) => void; onPlugExternal?: (item: ExternalItem, target?: string, bind?: PlugBind) => void }) {
+export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, onRestart, onPlugExternal, onPasteRule, onPasteScene, onPasteFragment, onAssembleFragment, project, onInvent, targets = [] }: { library: ReturnType<typeof useLibrary>; onPasteFragment?: (item: LibraryItem, edits: FragmentEdits) => void; project?: Project; onAssembleFragment?: (item: LibraryItem, edits: FragmentEdits, choice: AssemblyChoice) => void; onInvent?: (c: Candidate, item: LibraryItem) => void; onClose: () => void; onNotice: (text: string, undo?: () => void) => void; onPlug: (item: LibraryItem, targetId?: string) => void; onPasteRule?: (item: LibraryItem) => void; onPasteScene?: (item: LibraryItem) => void; targets?: readonly PlugTarget[]; onPreview: (item: LibraryItem) => void; onRestart: (item: LibraryItem) => void; onPlugExternal?: (item: ExternalItem, target?: string, bind?: PlugBind) => void }) {
   const { state, commit, warning, where } = library
   const [invent, setInvent] = useState<{ item: LibraryItem; result: InverseResult } | null>(null)
+  const [bench, setBench] = useState<LibraryItem | null>(null)
   const [query, setQuery] = useState(''), [folder, setFolderFilter] = useState<string | null>(null)
   const [hover, setHover] = useState<{ item: LibraryItem; x: number; y: number } | null>(null)
   const [menu, setMenu] = useState<{ item: LibraryItem; x: number; y: number } | null>(null)
@@ -155,6 +159,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
     ...targets.filter((t) => t.kind !== 'shape').map((t): MenuEntry => ({ id: `plug-${t.id}`, label: t.kind === 'particles' ? `입자에 꽂기 · ${t.label}의 빠르기` : `소리에 꽂기 · ${t.label}의 FM 세기`, onSelect: () => onPlug(item, t.id) })),
     { id: 'many', label: '여러 방식 미리 보고 고르기', onSelect: () => onPreview(item) },
     { id: 'restart', label: '여기서부터 다시 (새 버전)', onSelect: () => onRestart(item) },
+    ...(item.object ? [{ id: 'bench', label: '조각 펼쳐서 고치기 · 법칙·입력·상태를 바꿔 다시 돌려 보기', onSelect: () => setBench(item) } as MenuEntry] : []),
     ...(item.object && onPasteRule ? [{ id: 'paste-rule', label: '만드는 규칙 붙이기 · 지금 작품 구조에 새 노드로', onSelect: () => onPasteRule(item) } as MenuEntry] : []),
     ...(onPasteScene ? [{ id: 'scene', label: '장면 그대로 붙이기 · 잡은 순간 작품 전체를 새 노드로', onSelect: () => onPasteScene(item) } as MenuEntry] : []),
     ...(onInvent ? [{ id: 'invent', label: '다른 원리로 다시 만들기 · 후보 찾기', onSelect: () => setInvent({ item, result: inventFor(item) }) } as MenuEntry] : []),
@@ -253,6 +258,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
       <ul className="fidelity-lines" aria-label="이 기록이 얼마나 정확한지">{captureFidelity(hover.item.record).lines.map((l) => <li key={l}>{l}</li>)}</ul>
       <small className="muted">그때 구조 포함 · MOCK 기록</small>
     </div>}
+    {bench && bench.object && <FragmentBench key={bench.id} item={bench} onClose={() => setBench(null)} {...(onPasteFragment ? { onPaste: (e: FragmentEdits) => onPasteFragment(bench, e) } : {})} {...(project ? { project } : {})} {...(onAssembleFragment ? { onAssemble: (e: FragmentEdits, c: AssemblyChoice) => onAssembleFragment(bench, e, c) } : {})} />}
     {invent && <section className="library-invent" aria-label="다른 원리 후보" data-testid="invent-panel">
       <header><strong>다른 원리 후보 · {invent.item.name}</strong><button aria-label="후보 닫기" onClick={() => setInvent(null)}>×</button></header>
       <p className="muted">{invent.result.note}</p>
@@ -301,10 +307,12 @@ export function PlugPanel({ store, onError, children }: { store: DocumentStore; 
 }
 
 /** 처음 켜면 보이는 시작 카드: 구조부터 랜덤 생성 / 추천(규칙 기반, 실제 AI 아님) / 다시 굴리기 / 일부만 다시. */
-export function StartCard({ blank = false, candidate, parts, onRandom, onRecommend, onReroll, onExample, onSimExample, onClose }: {
+export function StartCard({ blank = false, candidate, workName, parts, onRandom, onRecommend, onReroll, onExample, onSimExample, onFirstArtwork, onAINew, aiName, onFour, onTree, onClose }: {
   /** 아직 아무것도 시작하지 않음: 가운데에 요청만 띄우고 닫을 수 없다. */
   blank?: boolean
   candidate: { title: string; why: string } | null
+  /** 지금 작품 이름(후보가 없을 때 — real-app 2026-11-07: '작품 1'로 시작해도 '예제 작품'이라고 했음) */
+  workName?: string
   parts: readonly { id: string; label: string }[]
   onRandom: () => void
   onRecommend: () => void
@@ -312,21 +320,38 @@ export function StartCard({ blank = false, candidate, parts, onRandom, onRecomme
   onExample: () => void
   /** CW-306 바람 → 실제 입자 → 소리 예제 */
   onSimExample?: () => void
+  /** PD-00 첫 작품: 바람 → 입자 → 3D 표면 → 발진기 → 소리가 한 작품 */
+  onFirstArtwork?: () => void
+  /** 빈 작품에서 AI가 처음부터 짓기(구조 제안 → 돌려 봄 → 사람이 적용). 연결된 AI가 없으면 없음 */
+  onAINew?: (request: string) => void
+  aiName?: string
+  /** FOUR-01: 지금 이어진 Live·Max·TD·Blender의 실제 구조로 한 작품(연결 다리가 있을 때만) */
+  onFour?: () => void
+  onTree?: () => void
   onClose: () => void
 }) {
   const [picked, setPicked] = useState<string[]>([])
+  const [ask, setAsk] = useState('')
+  const aiNew = onAINew && <form className="start-ai" onSubmit={(e) => { e.preventDefault(); if (ask.trim()) onAINew(ask.trim()) }}>
+    <label>{aiName ?? 'AI'}에게 새 작품 만들게 하기<textarea aria-label="AI에게 만들게 할 작품" rows={2} value={ask} placeholder="예: 바람에 흩날리는 입자들이 모일수록 3D 표면이 떨리고 소리가 낮아지는 작품" onChange={(e) => setAsk(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (ask.trim()) onAINew(ask.trim()) } }} /></label>
+    <button type="submit" className="primary" disabled={!ask.trim()}>만들게 하기</button>
+    <p className="muted">빈 작품에서 {aiName ?? 'AI'}가 노드·연결·식을 직접 지어요 — 앱이 먼저 돌려 보고, 보여 준 뒤 적용(실행 취소 가능). 모든 결과는 그 구조에서 나와요.</p>
+  </form>
+  const four = onFour && <div className="start-four"><button className="primary" onClick={onFour} title="앱은 그리지 않아요 — Live가 TD를, TD가 Max를, Max가 Blender를, Blender가 다시 Live와 TD를 움직이는 고리">네 프로그램 그물 · 서로 움직임</button><span className="muted">Live · Max · TouchDesigner · Blender가 서로의 값을 바꿔요(실제 구조로) — 없는 프로그램은 빼고 이유를 말해요</span>{onTree && <button onClick={onTree} title="Blender 세계수 3D가 TD 움직임으로 자라고, TD가 이펙트를 입히고, Max가 그 움직임으로 소리를 만들어요">세계수 · Blender·TD·Max</button>}</div>
   if (blank) return <section className="start-card blank" aria-label="시작" onContextMenu={(e) => e.stopPropagation()}>
     <header><strong>무엇으로 시작할까요?</strong></header>
     <div className="start-actions">
       <button className="primary" onClick={onRandom}>구조부터 랜덤 생성</button>
       <button onClick={onRecommend} title="규칙 기반 추천 · 실제 AI 아님">추천 받기</button>
-      <button onClick={onExample}>예제로</button>{onSimExample && <button onClick={onSimExample} title="바람이 실제 입자 시뮬레이션을 움직이고, 입자들의 정렬도가 소리를 조절해요">입자 → 소리 예제</button>}
+      <button onClick={onExample}>예제로</button>{onSimExample && <button onClick={onSimExample} title="바람이 실제 입자 시뮬레이션을 움직이고, 입자들의 정렬도가 소리를 조절해요">입자 → 소리 예제</button>}{onFirstArtwork && <button onClick={onFirstArtwork} title="바람이 입자 무리를 밀고, 무리가 3D 표면을 누르고, 표면 출렁임이 발진기를 맞추고, 무리의 정렬이 소리가 되는 하나의 작품">작품 1</button>}
     </div>
     <p className="muted">추천은 규칙 기반이에요 (실제 AI 아님).</p>
+    {four}
+    {aiNew}
   </section>
   return <section className="start-card" aria-label="시작" onContextMenu={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}>
     <header><strong>무엇으로 시작할까요?</strong><button aria-label="시작 카드 닫기" title="닫기 (Esc)" onClick={onClose}>×</button></header>
-    {candidate ? <p className="start-why"><b>{candidate.title}</b><br /><span className="muted">{candidate.why}</span></p> : <p className="muted">지금 결과는 예제 작품이에요.</p>}
+    {candidate ? <p className="start-why"><b>{candidate.title}</b><br /><span className="muted">{candidate.why}</span></p> : <p className="muted">{workName ? `지금 결과: ${workName}` : '지금 결과는 예제 작품이에요.'}</p>}
     <div className="start-actions">
       <button onClick={onRandom}>구조부터 랜덤 생성</button>
       <button onClick={onRecommend} title="규칙 기반 추천 · 실제 AI 아님">추천 받기</button>
@@ -339,5 +364,7 @@ export function StartCard({ blank = false, candidate, parts, onRandom, onRecomme
       </fieldset>
     </>}
     <div className="start-actions end"><button onClick={onExample}>예제로</button><button className="primary" onClick={onClose}>이걸로 시작</button></div>
+    {four}
+    {aiNew}
   </section>
 }

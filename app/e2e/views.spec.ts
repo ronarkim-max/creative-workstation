@@ -45,7 +45,7 @@ test('하단 매뉴얼은 클릭·키보드 선택 설명과 실제 목차를 �
   await expect(manual.locator('article')).toHaveAttribute('data-manual-id','structure')
   await page.getByRole('button',{name:'노드 추가',exact:true}).focus()
   await expect(manual.locator('article')).toHaveAttribute('data-manual-id','nodes')
-  await page.getByRole('button',{name:'FM 음색 AI 조정'}).focus()
+  await page.getByRole('button',{name:'FM 음색 AI 조정',exact:true}).focus()
   await expect(manual.locator('article')).toHaveAttribute('data-manual-id','ai')
   await manual.getByRole('button',{name:'전체 매뉴얼'}).click()
   await expect(manual.getByRole('navigation',{name:'매뉴얼 목차'}).getByRole('button')).toHaveCount(15) // 2026-11-07: 실제 구조·라이브러리 항목 더함
@@ -117,12 +117,29 @@ test('결과 화면 몰입(E4-RESULT-Q 2안): 가만히 있으면 도구가 사�
   await expect(page.getByRole('button', { name: '도구 계속 보이기' })).toHaveAttribute('aria-pressed', 'true')
   // 위 띠가 두 줄로 넘어가도(Windows 글꼴·배율) 보기 탭과 겹치지 않고, 그림은 맨 위부터 (Codex Windows 확인 관찰 2026-11-04)
   await page.addStyleTag({ content: '.workspace-toolbar *{font-size:22px!important}' })
-  const box = await page.evaluate(() => { const q = (s: string) => (globalThis as unknown as { document: { querySelector(s: string): { getBoundingClientRect(): { top: number; bottom: number } } } }).document.querySelector(s).getBoundingClientRect(); return { header: q('.workspace-toolbar').bottom, tabs: q('.workspace-viewbar').top, stage: q('.result-stage').top } })
-  expect(box.tabs).toBeGreaterThanOrEqual(box.header - 0.5)
+  // PD-11: 위 띠와 보기 탭이 한 줄(보기 탭이 위 띠 안) — 글자가 커져도 보기 탭이 위 띠 밖으로 넘쳐 겹치지 않는다
+  const box = await page.evaluate(() => { const q = (s: string) => (globalThis as unknown as { document: { querySelector(s: string): { getBoundingClientRect(): { top: number; bottom: number } } } }).document.querySelector(s).getBoundingClientRect(); return { headerTop: q('.workspace-toolbar').top, header: q('.workspace-toolbar').bottom, tabsTop: q('.workspace-viewbar').top, tabs: q('.workspace-viewbar').bottom, stage: q('.result-stage').top } })
+  expect(box.tabsTop).toBeGreaterThanOrEqual(box.headerTop - 0.5)
+  expect(box.tabs).toBeLessThanOrEqual(box.header + 0.5)
   expect(box.stage).toBe(0)
   // 구조 화면에서는 숨기지 않는다
   await page.getByRole('button', { name: '도구 계속 보이기' }).click()
   await page.getByRole('button', { name: '구조', exact: true }).click()
   await timersPass(page, HIDE_DELAY_MS + 600) // "숨지 않음" 확인 — 없음을 보려면 앱의 숨기기 시간(2초)을 넘겨 기다려야 함(조건 기다림 불가)
   await expect(main).toHaveAttribute('data-chrome', 'on')
+})
+
+test('VIEW-POS-01: 보기마다 구조 화면의 위치·확대를 따로 기억한다(Issue #45) — 구조에서 옮긴 화면은 나란히에 안 따라가고, 다녀오면 그대로', async ({ page }) => {
+  await page.goto('/?start=example')
+  await page.getByRole('button',{name:'구조',exact:true}).click()
+  const viewport = page.locator('.react-flow__viewport'), pane = page.locator('.react-flow__pane')
+  await expect(viewport).toBeVisible()
+  await expect.poll(() => viewport.getAttribute('style')).toContain('translate')
+  const box = (await pane.boundingBox())!
+  await page.mouse.move(box.x + 40, box.y + box.height - 40); await page.mouse.down(); await page.mouse.move(box.x + 240, box.y + box.height - 140, { steps: 8 }); await page.mouse.up()
+  const moved = await viewport.getAttribute('style')
+  await page.getByRole('button',{name:'나란히',exact:true}).click()
+  await expect.poll(() => viewport.getAttribute('style')).not.toBe(moved) // 나란히는 자기 화면(처음이면 칸에 맞춤)
+  await page.getByRole('button',{name:'구조',exact:true}).click()
+  await expect.poll(() => viewport.getAttribute('style')).toBe(moved) // 구조로 돌아오면 옮겨 둔 그대로
 })

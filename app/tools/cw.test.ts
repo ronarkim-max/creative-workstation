@@ -8,6 +8,8 @@ import { createSeedProject } from '../src/model/seed.ts'
 import { parseProject, serializeProject } from '../src/model/session.ts'
 import { executeTransaction } from '../src/model/commands.ts'
 import { plan } from '../src/loop/plan.ts'
+import { firstArtworkProject } from '../src/loop/artwork.ts'
+import { describeGraph } from '../src/loop/ai-plan.ts'
 
 describe('Q-14 작품 CLI: GUI와 같은 함수', () => {
   const dir = mkdtempSync(join(tmpdir(), 'cw-cli-'))
@@ -53,7 +55,7 @@ describe('Q-14 작품 CLI: GUI와 같은 함수', () => {
     const r = run('capabilities', '--json')
     expect(r.status).toBe(0)
     const caps = JSON.parse(r.stdout) as { ops: Record<string, { args: string; does: string }>; executors: Record<string, string> }
-    expect(Object.keys(caps.ops).sort()).toEqual(['edge.connect', 'edge.disconnect', 'link.blenderToTd.set', 'link.mix.set', 'link.route.add', 'link.route.remove', 'link.route.update', 'node.add', 'node.code.set', 'node.move', 'node.remove', 'node.rename', 'param.set'])
+    expect(Object.keys(caps.ops).sort()).toEqual(['edge.connect', 'edge.disconnect', 'link.blenderToTd.set', 'link.mix.set', 'link.route.add', 'link.route.remove', 'link.route.update', 'node.add', 'node.code.set', 'node.move', 'node.remove', 'node.rename', 'param.set', 'timing.set'])
     expect(caps.executors['web-audio']).toBe('실제 소리(Web Audio)')
   })
   it('CW-700 capabilities: 더할 수 있는 노드(화면과 같은 목록)·effect·단위 · TD/Blender/Max는 CLI에서 "모름"(있다고 가정하지 않음)', async () => {
@@ -65,4 +67,28 @@ describe('Q-14 작품 CLI: GUI와 같은 함수', () => {
     expect(caps.effects).toContain('external-read'); expect(caps.units).toContain('Hz')
     expect(caps.undo).toContain('되돌려지지 않을 수 있음')
   })
+
+  it('PD-02 describe/propose: AI가 보는 그래프+관찰은 앱과 같은 함수, 결과에 안 닿는 답은 끝 코드 1·쓰지 않음, 닿는 답은 새 파일로', () => {
+    const w1 = join(dir, 'w1.json'); writeFileSync(w1, serializeProject(firstArtworkProject()))
+    const d = run('describe', w1, '--json')
+    expect(d.status).toBe(0)
+    const view = JSON.parse(d.stdout)
+    expect(view.graph).toEqual(JSON.parse(JSON.stringify(describeGraph(firstArtworkProject()))))
+    expect(view.observed.map((o: { what: string }) => o.what).sort()).toEqual(['3D 표면 출렁임', '발진기 질서도', '소리 변조 지수', '입자 정렬도'])
+    const law = 'prev >= 1 ? 0 : prev * 0.97 + x * 0.05'
+    const lost = join(dir, 'lost.json'), good2 = join(dir, 'good.json'), out = join(dir, 'w2.json')
+    writeFileSync(lost, JSON.stringify({ steps: [{ add: 'expr', as: 'a', code: law }] }))
+    writeFileSync(good2, JSON.stringify({ steps: [{ add: 'expr', as: 'a', code: law }, { connect: { from: 'node-particles-sim.coherence', to: '$a.in' } }, { connect: { from: '$a.out', to: 'node-audio-fm.mod', replace: true } }] }))
+    const r1 = run('propose', w1, lost, '--out', out, '--json')
+    expect(r1.status).toBe(1)
+    expect(JSON.parse(r1.stdout).problems.join()).toMatch(/닿지 않아요/)
+    expect(existsSync(out)).toBe(false)
+    const r2 = run('propose', w1, good2, '--out', out, '--json')
+    expect(r2.status).toBe(0)
+    expect(JSON.parse(r2.stdout).ok).toBe(true)
+    const saved = parseProject(readFileSync(out, 'utf8'))
+    expect(saved.ok && Object.values(saved.document.composition.nodes).some((n) => n.code?.source === law)).toBe(true)
+    expect(readFileSync(w1, 'utf8')).toBe(serializeProject(firstArtworkProject())) // 원래 파일 그대로
+  })
 })
+

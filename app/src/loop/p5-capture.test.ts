@@ -5,7 +5,7 @@ import { createSeedProject } from '../model/seed.ts'
 import type { GraphNode, Project } from '../model/types.ts'
 import { extractRule, mergeSelection, objectMotion, rulesFor, selectionSize } from './object.ts'
 import { simExampleProject, SIM_NODE_TEMPLATE_ID as SIM } from './particles.ts'
-import { SimLive, pickSimParticle, replayCoherence, replayedSoundEffect, simParticlesInRect, simSelectionValid } from './sim-live.ts'
+import { reachesResult, SimLive, pickSimParticle, replayCoherence, replayedSoundEffect, simParticlesInRect, simSelectionValid } from './sim-live.ts'
 import { closureLine, closureOf } from './closure.ts'
 import { readLibrary, type LibraryItem } from './library.ts'
 
@@ -155,7 +155,8 @@ describe('CW-309 자원 수명', () => {
       else if (k === 1 && store.getSnapshot().document.composition.edges['edge-sim-result']) store.dispatch({ id: `c${i}`, label: 'x', origin: 'user', ops: [{ type: 'edge.disconnect', args: { edgeId: 'edge-sim-result' } }] })
       else store.undo()
       live.sync(store.getSnapshot().document)
-      const want = store.getSnapshot().document.composition.edges['edge-sim-result'] ? 1 : 0
+      // PD-05 이후: 그림에서 빼도 정렬도가 소리(→ 결과)로 가면 시뮬레이션은 계속 돈다(전에는 멈춰 소리가 0을 받는 거짓). 수는 '결과에 닿는' 시뮬레이션 수
+      const doc = store.getSnapshot().document, want = reachesResult(doc, SIM) ? 1 : 0
       expect(live.entries.size).toBe(want)
       expect(live.counters.created - live.counters.released).toBe(want)
     }

@@ -1,9 +1,10 @@
 import { enablePatches, freeze, produceWithPatches, type Patch } from 'immer'
 import { analyzeExecution } from './execution.ts'
-import type { Edge, EdgeId, Endpoint, GraphNode, LinkRoute, NodeId, ParamId, PictureMixSpec, Port, PortId, Project } from './types.ts'
+import type { Edge, EdgeId, Endpoint, GraphNode, LinkRoute, NodeId, ParamId, PictureMixSpec, Port, PortId, Project, Timing } from './types.ts'
 import { MAX_LINK_ROUTES, curveProblem, defaultPictures, linksOf, mixProblem, routeGraph, routeProblem } from './links.ts'
 import { validateProject } from './validate.ts'
 import { parseExpr } from './expr.ts'
+import { missingRelationPort } from './relation-ports.ts'
 import { MAX_PROJECT_BYTES, ProjectFormatException, serializeProject } from './format.ts'
 
 enablePatches()
@@ -32,6 +33,8 @@ export type Op =
   | { type: 'link.route.update'; args: { routeId: string; changes: RouteChanges } }
   | { type: 'link.mix.set'; args: { mix: PictureMixSpec } }
   | { type: 'link.blenderToTd.set'; args: { on: boolean } }
+  // PD-12 GAP-023: 작품의 박자(켜고 끔·BPM·마디당 박) — 장면을 다음 박·마디에 넘길 때 씀
+  | { type: 'timing.set'; args: { timing: Timing } }
 
 /** 잇기에서 바꿀 수 있는 것(경로·대상은 바꾸지 않음: 다른 잇기가 된다 — 지우고 새로). */
 export type RouteChanges = Partial<Pick<LinkRoute, 'on' | 'round' | 'inMin' | 'inMax' | 'outMin' | 'outMax' | 'curve' | 'smooth' | 'novelty'>>
@@ -55,6 +58,7 @@ export const OP_HELP: Record<OpType, { args: string; does: string }> = {
   'link.route.update': { args: '{ routeId, changes: { on?, round?, inMin?, inMax?, outMin?, outMax?, curve?, smooth?, novelty? } }', does: '잇기 범위·곡선·켜기 바꾸기(경로는 못 바꿈 — 빼고 새로)' },
   'link.mix.set': { args: '{ mix: PictureMixSpec }', does: '우리 화면에서 겹쳐 보기 방식(보기 설정, 인과 아님)' },
   'link.blenderToTd.set': { args: '{ on: boolean }', does: 'Blender 화면을 TD 안 우리 단계로 보내기 켜기/끄기' },
+  'timing.set': { args: '{ timing: { on: boolean, bpm: 20..400, beatsPerBar: 1..32 } }', does: '작품의 박자 켜기/끄기·템포(장면을 다음 박·마디에 넘기는 기준, 앱 안 시계)' },
 }
 type OpOf<T extends OpType> = Extract<Op, { type: T }>
 
@@ -121,6 +125,7 @@ export type ResourceKey =
   | readonly ['link.route', string]
   | readonly ['link.mix', 'mix']
   | readonly ['link.blenderToTd', 'on']
+  | readonly ['timing', 'timing']
 
 export const resourceKey = (key: ResourceKey): string => JSON.stringify(key)
 
@@ -275,6 +280,16 @@ function applyOp(ctx: Ctx, op: Op): void {
     case 'link.mix.set':
     case 'link.blenderToTd.set':
       return applyLink(ctx, op)
+    case 'timing.set': {
+      const t = op.args.timing
+      const problem = timingProblem(t)
+      if (problem) fail('out-of-range', `timing: ${problem}`)
+      read(ctx, ['timing', 'timing'])
+      ctx.draft.timing = { on: t.on, bpm: t.bpm, beatsPerBar: t.beatsPerBar }
+      write(ctx, ['timing', 'timing'])
+      ctx.expanded.push(op)
+      return
+    }
   }
 }
 
@@ -402,6 +417,11 @@ function connect(ctx: Ctx, op: OpOf<'edge.connect'>): void {
   const { composition } = ctx.draft
   read(ctx, ['edge', edge.id])
   if (hasOwn(composition.edges, edge.id)) fail('duplicate-id', `edge ${show(edge.id)} already exists`)
+  // PD-08: 이 단자가 생기기 전에 저장한 같은 종류 노드면 관계 단자를 이 연결과 함께 더한다(같은 실행 취소 한 칸)
+  for (const end of [edge.source, edge.target]) {
+    const n = composition.nodes[end.nodeId], add = n ? missingRelationPort(n, end.portId) : undefined
+    if (add) { n!.ports.push(cloneJson(add)); write(ctx, ['port', end.nodeId, end.portId]) }
+  }
   requirePort(ctx, edge.source, 'out')
   const input = requirePort(ctx, edge.target, 'in')
   const { nodeId, portId } = edge.target
@@ -602,6 +622,13 @@ function parseOp(raw: unknown, at: string): Op {
       if (typeof on !== 'boolean') fail('invalid-op', `${at}.args.on must be true or false`)
       return { type: 'link.blenderToTd.set', args: { on } }
     }
+    case 'timing.set': {
+      const timing = arg('timing')
+      if (!isRecord(timing) || Object.keys(timing).sort().join() !== 'beatsPerBar,bpm,on') fail('invalid-op', `${at}.args.timing has missing or unknown fields`)
+      const problem = timingProblem(timing as unknown as Timing)
+      if (problem) fail('invalid-op', `${at}.args.timing: ${problem}`)
+      return { type: 'timing.set', args: { timing: timing as unknown as Timing } }
+    }
     default:
       return fail('invalid-op', `${at}.type ${show(type)} is not a known op`)
   }
@@ -745,4 +772,12 @@ function show(value: unknown): string {
   if (typeof value === 'string') return JSON.stringify(value)
   if (typeof value === 'number' || typeof value === 'boolean') return String(value)
   return value === null ? 'null' : typeof value
+}
+
+/** 박자 값 검사(저장 형식 format.ts와 같은 범위) */
+export function timingProblem(t: Timing): string | null {
+  if (typeof t.on !== 'boolean') return 'on must be true or false'
+  if (typeof t.bpm !== 'number' || !Number.isFinite(t.bpm) || t.bpm < 20 || t.bpm > 400) return 'bpm must be 20..400'
+  if (typeof t.beatsPerBar !== 'number' || !Number.isInteger(t.beatsPerBar) || t.beatsPerBar < 1 || t.beatsPerBar > 32) return 'beatsPerBar must be an integer 1..32'
+  return null
 }

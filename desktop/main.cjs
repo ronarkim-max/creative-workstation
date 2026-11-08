@@ -2,8 +2,10 @@
 // Creative Workstation desktop prototype shell. Loads the prebuilt Vite UI (built with base './')
 // from resources/app/ui via file:, with no UI server or renderer Node/network access.
 // Validated IPC delegates only fixed localhost connections to the main process.
-const { app, BrowserWindow, dialog, session, ipcMain } = require('electron');
+const { app, BrowserWindow, dialog, session, ipcMain, shell } = require('electron');
 const connections = require('./connections.cjs');
+// 우리 식 → 새 Max 패치: 앱이 쓴 .maxpat 파일을 운영체제로 연다(Max가 엶). openPath는 성공이면 '' (connections.cjs maxNewPatch)
+connections.setMaxOpener((file) => shell.openPath(file));
 const { createLibraryStore } = require('./library-store.cjs');
 const { writeLinkToken } = require('./link-token.cjs');
 const path = require('node:path');
@@ -39,9 +41,15 @@ function isAllowedUrl(url) {
   return protocol === 'file:' && isInsideUi(url);
 }
 
+// PD-12 GAP-025: 권한은 전부 거절하고 **MIDI(sysex 없음)만** 우리 UI 화면에서 허락한다 — 사람이 "MIDI 장치 켜기"를 누를 때만 요청됨.
+// 마이크·카메라·화면·위치·알림·sysex는 그대로 거절(NIGHT-SENSOR-01: 마이크·카메라 안 씀).
+function allowPermission(permission, url) {
+  return permission === 'midi' && typeof url === 'string' && isAllowedUrl(url) && url.startsWith('file:');
+}
+
 function hardenSession(ses) {
-  ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
-  ses.setPermissionCheckHandler(() => false);
+  ses.setPermissionRequestHandler((wc, permission, callback, details) => callback(allowPermission(permission, (details && details.requestingUrl) || (wc && wc.getURL && wc.getURL()))));
+  ses.setPermissionCheckHandler((wc, permission, origin, details) => allowPermission(permission, (details && details.requestingUrl) || (wc && wc.getURL && wc.getURL())));
   ses.webRequest.onBeforeRequest((details, callback) => {
     callback({ cancel: !isAllowedUrl(details.url) });
   });
@@ -76,7 +84,7 @@ function assertTrustedFrame(event) {
   }
 }
 
-for (const [channel, method] of [['cw:local-ai', 'askLocalAI'], ['cw:local-ai-routes', 'askLocalAIRoutes'], ['cw:local-ai-plan', 'askLocalAIPlan'], ['cw:osc', 'sendOsc'], ['cw:motion', 'streamMotion'], ['cw:signals', 'streamSignals'], ['cw:blender', 'blenderRequest'], ['cw:td-view', 'tdView'], ['cw:td-watch', 'tdWatch'], ['cw:td-quality', 'tdQuality'], ['cw:td-set', 'tdSet'], ['cw:td-plug', 'tdPlug'], ['cw:td-unplug', 'tdUnplug'], ['cw:td-branch', 'tdBranch'], ['cw:td-unbranch', 'tdUnbranch'], ['cw:blender-set', 'blenderSet'], ['cw:blender-plug', 'blenderPlug'], ['cw:blender-unplug', 'blenderUnplug'], ['cw:blender-branch', 'blenderBranch'], ['cw:blender-unbranch', 'blenderUnbranch'], ['cw:blender-to-td', 'blenderToTd']]) {
+for (const [channel, method] of [['cw:local-ai', 'askLocalAI'], ['cw:app-to-td', 'appToTd'], ['cw:local-ai-routes', 'askLocalAIRoutes'], ['cw:local-ai-plan', 'askLocalAIPlan'], ['cw:osc', 'sendOsc'], ['cw:motion', 'streamMotion'], ['cw:signals', 'streamSignals'], ['cw:blender', 'blenderRequest'], ['cw:td-view', 'tdView'], ['cw:td-watch', 'tdWatch'], ['cw:td-quality', 'tdQuality'], ['cw:td-set', 'tdSet'], ['cw:td-plug', 'tdPlug'], ['cw:td-unplug', 'tdUnplug'], ['cw:td-branch', 'tdBranch'], ['cw:td-unbranch', 'tdUnbranch'], ['cw:blender-set', 'blenderSet'], ['cw:blender-plug', 'blenderPlug'], ['cw:blender-unplug', 'blenderUnplug'], ['cw:blender-branch', 'blenderBranch'], ['cw:blender-unbranch', 'blenderUnbranch'], ['cw:blender-to-td', 'blenderToTd'], ['cw:ableton-set', 'abletonSet'], ['cw:local-models', 'localModels'], ['cw:local-model-set', 'setLocalModel'], ['cw:ableton-clip', 'abletonClip'], ['cw:ableton-read-clip', 'abletonReadClip'], ['cw:ableton-watch', 'abletonWatch'], ['cw:save-render', 'saveRender'], ['cw:ableton-audio-clip', 'abletonAudioClip'], ['cw:ableton-arrangement-clip', 'abletonArrangementClip'], ['cw:ableton-note', 'abletonNote'], ['cw:max-set', 'maxBridgeSet'], ['cw:max-new-patch', 'maxNewPatch'], ['cw:mcp-build', 'mcpBuild'], ['cw:mcp-undo', 'mcpUndo'], ['cw:mcp-status', 'mcpStatus']]) {
   ipcMain.handle(channel, (event, payload) => {
     assertTrustedFrame(event);
     return connections[method](payload);
@@ -189,6 +197,26 @@ ipcMain.handle('cw:blender-picture-stop', (event) => {
   return connections.stopBlenderPicture();
 });
 
+// Ableton Live · Max 9 (2026-11-07): structure + live values + answers, same as Blender (no picture).
+for (const [name, start, stop] of [['ableton', 'startAbleton', 'stopAbleton'], ['max', 'startMaxBridge', 'stopMaxBridge']]) {
+  ipcMain.handle(`cw:${name}-start`, (event) => {
+    assertTrustedFrame(event);
+    const sender = event.sender;
+    stopPictureForwarding(`cw:${name}-values`);
+    const values = latestOnly(sender, `cw:${name}-values`, 15);
+    forwarders.set(`cw:${name}-values`, values);
+    stopPictureForwarding(`cw:${name}-watched`);
+    const watched = latestOnly(sender, `cw:${name}-watched`, 15); // PD-08A A3: 앱이 고른 Live 값들
+    forwarders.set(`cw:${name}-watched`, watched);
+    return connections[start](
+      (state) => { if (!sender.isDestroyed()) sender.send(`cw:${name}-state`, state); },
+      (structure) => { if (!sender.isDestroyed()) sender.send(`cw:${name}-structure`, structure); },
+      (list, watch) => { values.offer(list); if (watch && name === 'ableton') watched.offer(watch); },
+    );
+  });
+  ipcMain.handle(`cw:${name}-stop`, (event) => { assertTrustedFrame(event); stopPictureForwarding(`cw:${name}-values`); return connections[stop](); });
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -232,7 +260,7 @@ if (!app.requestSingleInstanceLock()) {
     mainWindow.focus();
   });
 
-  app.on('will-quit', () => { connections.closeMotionStream(); connections.stopTdLink(); connections.stopMaxLink(); connections.stopBlenderLink(); stopPictureForwarding(); connections.stopTdPicture(); connections.stopBlenderPicture(); });
+  app.on('will-quit', () => { connections.closeMotionStream(); connections.stopTdLink(); connections.stopMaxLink(); connections.stopBlenderLink(); stopPictureForwarding(); connections.stopTdPicture(); connections.stopBlenderPicture(); connections.stopMcp(); });
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();

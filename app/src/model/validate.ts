@@ -229,13 +229,19 @@ export function validateProject(project: Project): ValidationIssue[] {
   for (const id of project.composition.nodeOrder) {
     const n = project.composition.nodes[id]
     if (!n) continue
-    if ((n.kind === 'external') !== (n.external !== undefined)) issues.push({ code: 'invalid-links', message: `${id}: external 종류에만 외부 값(external)이 있어야 해요` })
+    // PD-08A A3: 바깥 입력(source · external-read)은 Live 값 하나를 가리킬 수 있음 — 그 밖의 종류에는 external 금지
+    // MESH-01: 네 프로그램 어느 값이든 받기(source · external-read)가 될 수 있음
+    const liveInput = n.kind === 'source' && n.external !== undefined && !!n.effects?.includes('external-read')
+    if (!liveInput && (n.kind === 'external') !== (n.external !== undefined)) issues.push({ code: 'invalid-links', message: `${id}: external 종류에만 외부 값(external)이 있어야 해요` })
     if ((n.kind === 'mapping') !== (n.mapping !== undefined)) issues.push({ code: 'invalid-links', message: `${id}: mapping 종류에만 잇기 설정(mapping)이 있어야 해요` })
     if (n.external) {
       const b = n.external
-      const ok = b.program === 'td' ? typeof b.path === 'string' && typeof b.chan === 'string' && b.chan.length > 0 && b.chan.length <= 64
-        : b.program === 'blender' ? typeof b.path === 'string' && /^\w{1,64}$/.test(b.par) && typeof b.label === 'string' && b.label.length > 0 && b.label.length <= 128 : false
-      if (!ok || !/^\/[\w./-]*$/.test(b.path) || b.path.length > 256) issues.push({ code: 'invalid-links', message: `${id}: 외부 값의 경로·이름이 규칙에 맞지 않아요` })
+      // PD-12 GAP-025: MIDI 장치 이름은 사람이 정한 글(빈칸·한글 가능, 128자까지, 제어 문자 없음) · par = cc:<채널 1..16>:<번호 0..127>
+      const midiOk = b.program === 'midi' && typeof b.path === 'string' && b.path.length > 0 && b.path.length <= 128 && !/[\u0000-\u001f]/.test(b.path)
+        && /^cc:(?:[1-9]|1[0-6]):(?:\d|[1-9]\d|1[01]\d|12[0-7])$/.test(b.par) && typeof b.label === 'string' && b.label.length > 0 && b.label.length <= 128
+      const ok = b.program === 'midi' ? midiOk : b.program === 'td' ? typeof b.path === 'string' && typeof b.chan === 'string' && b.chan.length > 0 && b.chan.length <= 64
+        : b.program === 'blender' || b.program === 'ableton' || b.program === 'max' || b.program === 'td-par' ? typeof b.path === 'string' && /^\w{1,64}$/.test(b.par) && typeof b.label === 'string' && b.label.length > 0 && b.label.length <= 128 : false
+      if (!ok || (b.program !== 'midi' && (!/^\/[\w./-]*$/.test(b.path) || b.path.length > 256))) issues.push({ code: 'invalid-links', message: `${id}: 외부 값의 경로·이름이 규칙에 맞지 않아요` })
     }
   }
   for (const message of linksProblems(linksOf(project))) issues.push({ code: 'invalid-links', message: `외부 잇기·합성: ${message}` })

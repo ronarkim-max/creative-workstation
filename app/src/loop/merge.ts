@@ -21,6 +21,8 @@ export type MergeItem =
   | { kind: 'edge-remove'; key: string; edge: Edge; label: string; conflict: boolean; note?: string }
   // Q-11: 이름과 외부 잇기·합성도 가져온다(전에는 말없이 빠졌음)
   | { kind: 'rename'; key: string; nodeId: string; label: string; from: string; to: string; conflict: boolean; note?: string }
+  // PD-09 "코드 일부만 3-way": 식(글로 쓴 계산 법칙)이 버전에서 바뀐 것(전에는 말없이 빠졌음)
+  | { kind: 'code'; key: string; nodeId: string; label: string; base: string; ours: string; theirs: string; conflict: boolean; note?: string }
   | { kind: 'link'; key: string; op: Op; label: string; conflict: boolean; note?: string }
 
 const sameEnds = (a: Edge, b: Edge) => a.source.nodeId === b.source.nodeId && a.source.portId === b.source.portId && a.target.nodeId === b.target.nodeId && a.target.portId === b.target.portId
@@ -51,6 +53,12 @@ export function mergePlan(base: Project, ours: Project, theirs: Project): MergeI
       out.push({ kind: 'param', key: `p:${id}/${p.id}`, nodeId: id, paramId: p.id, label: `${t.label} · ${p.label}`, base: pb, ours: po, theirs: p.base, conflict: !Object.is(po, pb), ...(stateNote ? { note: stateNote } : {}) })
     }
   }
+  // 식(코드): 세 작품 모두에 있는 노드의 code.source
+  for (const id of T.nodeOrder) {
+    const t = T.nodes[id]!.code?.source, b = B.nodes[id]?.code?.source, o = O.nodes[id]?.code?.source
+    if (t === undefined || b === undefined || o === undefined || t === b || o === t) continue
+    out.push({ kind: 'code', key: `c:${id}`, nodeId: id, label: `${T.nodes[id]!.label} · 식`, base: b, ours: o, theirs: t, conflict: o !== b, ...(o !== b ? { note: '원래에서도 이 식을 고쳤어요 — 섞지 않고 하나를 고름' } : {}) })
+  }
   // 노드 더함: 버전에만 새로
   for (const id of T.nodeOrder) {
     if (B.nodes[id]) continue
@@ -60,7 +68,7 @@ export function mergePlan(base: Project, ours: Project, theirs: Project): MergeI
   // 노드 뺌: 버전에서 사라짐. 원래에서 그 노드를 고쳤으면 충돌
   for (const id of B.nodeOrder) {
     if (T.nodes[id] || !O.nodes[id]) continue
-    const edited = !paramsEqual(B.nodes[id]!, O.nodes[id]!) || B.nodes[id]!.label !== O.nodes[id]!.label
+    const edited = !paramsEqual(B.nodes[id]!, O.nodes[id]!) || B.nodes[id]!.label !== O.nodes[id]!.label || B.nodes[id]!.code?.source !== O.nodes[id]!.code?.source
     out.push({ kind: 'node-remove', key: `n-:${id}`, nodeId: id, label: B.nodes[id]!.label, conflict: edited, note: edited ? '원래에서 이 노드를 고쳤어요' : undefined })
   }
   // 연결 더함/뺌
@@ -127,7 +135,7 @@ function linkItems(base: Project, ours: Project, theirs: Project): MergeItem[] {
 }
 
 const touches = (it: MergeItem): string[] =>
-  it.kind === 'param' || it.kind === 'node-add' || it.kind === 'node-remove' || it.kind === 'rename' ? [it.nodeId] : it.kind === 'link' ? [] : [it.edge.source.nodeId, it.edge.target.nodeId]
+  it.kind === 'param' || it.kind === 'node-add' || it.kind === 'node-remove' || it.kind === 'rename' || it.kind === 'code' ? [it.nodeId] : it.kind === 'link' ? [] : [it.edge.source.nodeId, it.edge.target.nodeId]
 export const mergeTouches = touches
 
 /**
@@ -150,6 +158,7 @@ export function mergeOps(ours: CommandState, theirs: Project, items: readonly Me
   for (const it of pick) if (it.kind === 'node-add') ops.push({ type: 'node.add', args: { node: structuredClone(theirs.composition.nodes[it.nodeId]!), position: structuredClone(theirs.layout.nodes[it.nodeId] ?? { x: 0, y: 0 }) } })
   for (const it of pick) if (it.kind === 'edge-add') ops.push({ type: 'edge.connect', args: { edge: structuredClone(it.edge) } })
   for (const it of pick) if (it.kind === 'param') ops.push({ type: 'param.set', args: { nodeId: it.nodeId, paramId: it.paramId, base: it.theirs } })
+  for (const it of pick) if (it.kind === 'code' && !removing.has(it.nodeId)) ops.push({ type: 'node.code.set', args: { nodeId: it.nodeId, source: it.theirs } })
   for (const it of pick) if (it.kind === 'rename' && !removing.has(it.nodeId)) ops.push({ type: 'node.rename', args: { nodeId: it.nodeId, label: it.to } })
   for (const it of pick) if (it.kind === 'link' && it.op.type === 'link.route.remove') ops.push(structuredClone(it.op))
   for (const it of pick) if (it.kind === 'link' && it.op.type !== 'link.route.remove') ops.push(structuredClone(it.op))
@@ -157,4 +166,21 @@ export function mergeOps(ours: CommandState, theirs: Project, items: readonly Me
   const dry = executeTransaction(ours, { id: 'merge-check', label: 'check', origin: 'user', ops })
   if (!dry.ok) return { ok: false, message: `원래 작품에 넣어 보니 안 돼요: ${dry.error.message}` }
   return { ok: true, ops, skipped }
+}
+
+/**
+ * PD-09 · DL-063(UX-07 E 승인) "선택한 변경의 필수 의존성": 고른 연결이 쓰는 노드가 원래에 없고 버전에서 새로 생긴 것이면 그 노드 더하기가 **필수**.
+ * 돌려주는 것: 빠진 필수 항목(고른 항목 → 함께 와야 할 항목). 자동으로 넣지 않고 사람이 "함께 고르기"를 누름(범위가 몰래 넓어지지 않게).
+ */
+export function mergeNeeds(ours: Project, items: readonly MergeItem[], take: ReadonlySet<string>): { item: MergeItem; needs: MergeItem }[] {
+  const out: { item: MergeItem; needs: MergeItem }[] = []
+  const addOf = new Map(items.flatMap((it) => (it.kind === 'node-add' ? [[it.nodeId, it] as const] : [])))
+  for (const it of items) {
+    if (!take.has(it.key) || it.kind !== 'edge-add') continue
+    for (const id of [it.edge.source.nodeId, it.edge.target.nodeId]) {
+      const need = addOf.get(id)
+      if (!ours.composition.nodes[id] && need && !take.has(need.key)) out.push({ item: it, needs: need })
+    }
+  }
+  return out
 }

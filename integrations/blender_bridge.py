@@ -269,10 +269,13 @@ def blender_snapshot(scene, index=None):
         animation = getattr(obj, 'animation_data', None)
         driven = {fc.data_path: fc.driver.expression[:512] for fc in (list(animation.drivers)[:64] if animation is not None else [])}
 
-        def entry(name, label, value, data_path):
+        def entry(name, label, value, data_path, declared=None):
             if data_path in driven:
                 return {'name': name, 'label': label, 'value': _par_value(value), 'mode': 'expression', 'expr': driven[data_path]}
-            return {'name': name, 'label': label, 'value': _par_value(value), 'mode': 'constant'}
+            out = {'name': name, 'label': label, 'value': _par_value(value), 'mode': 'constant'}
+            if declared is not None and isinstance(out['value'], (int, float)) and not isinstance(out['value'], bool):
+                out['range'] = declared  # MAP-02: Blender가 선언한 조절 범위 → 앱 잇기의 기본 받는 범위
+            return out
         # BLENDER-EDIT-TRANSFORM (user 2026-11-06: "큐브랑 라이트랑 카메라랑 내가 조정할 수 있는 게 전혀 없어"): one plain number
         # per axis, so the app can edit them like any value. A driver on the vector makes all three axes expressions.
         pars = []
@@ -284,7 +287,7 @@ def blender_snapshot(scene, index=None):
             if not key.startswith('_') and re.fullmatch(r'\w{1,64}', key) and isinstance(obj[key], (int, float, str, bool)):
                 # BLENDER-PROBE-VISIBLE (user 2026-11-06: "CW 어마운트를 바꿨는데 뭐가 바뀐지 모르겠거든"): say what it moves.
                 label = ('cw_amount → CW_Probe size 0.5 + 2 × value' if key == VALUE_KEY and obj.get(MARKER_KEY) == MARKER_VALUE else key)
-                pars.append(entry(key, label, obj[key], '["%s"]' % key))
+                pars.append(entry(key, label, obj[key], '["%s"]' % key, _idprop_range(obj, key)))
         refs = []
         for fcurve in (list(animation.drivers)[:16] if animation is not None else []):
             name = SAFE_SEGMENT.sub('_', fcurve.data_path)[:60] or 'driver'
@@ -308,7 +311,7 @@ def blender_snapshot(scene, index=None):
                 if prop.identifier in ('rna_type', 'name', 'type') or prop.type not in RNA_SIMPLE or getattr(prop, 'is_readonly', False):
                     continue
                 mpars.append(entry(prop.identifier[:64], (prop.name or prop.identifier)[:128], getattr(mod, prop.identifier),
-                                   'modifiers["%s"].%s' % (mod.name, prop.identifier)))
+                                   'modifiers["%s"].%s' % (mod.name, prop.identifier), _rna_range(prop)))
                 if len(mpars) >= 40:
                     break
             ops.append({'path': mpath, 'name': mod.name[:128], 'type': re.sub(r'\W', '_', mod.type) or 'MODIFIER', 'family': 'MOD',
@@ -321,6 +324,34 @@ def blender_snapshot(scene, index=None):
                 'x': 220.0 * (longest + 1), 'y': -130.0 * max(0, len(objects) - 1),  # just right of the longest stack, centred
                 'inputs': finals[:32], 'refs': [], 'pars': []})
     return {'v': 1, 'root': root, 'ops': ops}
+
+
+RANGE_LIMIT = 1e6
+
+
+def _clean_range(lo, hi):
+    """A declared range the app can use as a default: two finite numbers, lo < hi, not the 'no limit' huge values."""
+    try:
+        lo, hi = float(lo), float(hi)
+    except (TypeError, ValueError):
+        return None
+    if not (math.isfinite(lo) and math.isfinite(hi)) or lo >= hi or abs(lo) > RANGE_LIMIT or abs(hi) > RANGE_LIMIT:
+        return None
+    return [lo, hi]
+
+
+def _rna_range(prop):
+    if getattr(prop, 'type', '') not in ('FLOAT', 'INT') or getattr(prop, 'array_length', 0):
+        return None
+    return _clean_range(getattr(prop, 'soft_min', None), getattr(prop, 'soft_max', None))
+
+
+def _idprop_range(owner, key):
+    try:
+        data = owner.id_properties_ui(key).as_dict()
+    except Exception:  # noqa: BLE001 - not a number, or an old Blender without UI data
+        return None
+    return _clean_range(data.get('soft_min', data.get('min')), data.get('soft_max', data.get('max')))
 
 
 TRANSFORM = (('location', 'Location'), ('rotation_euler', 'Rotation (rad)'), ('scale', 'Scale'))
@@ -400,6 +431,31 @@ def apply_blender_set(change, index):
     setattr(mod, name, value)
     now = getattr(mod, name)
     return bool(now) == value if isinstance(value, bool) else abs(float(now) - float(value)) <= 1e-6 * max(1.0, abs(float(value)))
+
+
+# BACKGROUND-BUILD-01 (사용자 2026-11-08 19:16 "컴퓨터 유즈가 아니라 이 프로그램을 사용하고 MCP 사용해서 뒤에서 만든 다음"):
+# Blender Lab MCP 추가 기능(평소 설정, 자동 시작 끔)의 다리 서버를 앱이 연결해 달라고 할 때만 켜고, 앱이 떠나면 끈다.
+MCP_MODULES = ('bl_ext.user_default.mcp', 'bl_ext.blender_org.mcp')
+
+
+def mcp_server(action):
+    """Returns (done, detail). Starts/stops the Blender Lab MCP bridge server (localhost) through its own operators."""
+    addons = bpy.context.preferences.addons
+    if not any(m in addons for m in MCP_MODULES):
+        return (False, 'Blender MCP add-on is not enabled in this Blender')
+    op = bpy.ops.blmcp.server_start if action == 'start' else bpy.ops.blmcp.server_stop
+    manager = getattr(bpy.context, 'window_manager', None)
+    window = manager.windows[0] if manager is not None and len(manager.windows) else None
+    try:
+        if window is not None:
+            with bpy.context.temp_override(window=window):
+                result = op()
+        else:
+            result = op()
+    except RuntimeError as error:  # e.g. "already running" / online access off — reported, never fatal
+        return (False, str(error)[:180])
+    print('CW bridge: MCP server %s -> %s' % (action, sorted(result)), flush=True)
+    return ('FINISHED' in result, '' if 'FINISHED' in result else 'MCP %s: %s' % (action, sorted(result)))
 
 
 PLUG_COLLECTION = 'CW_Plugged'
@@ -664,6 +720,9 @@ class PictureSender:
             pass
         self.sock, self.connected, self.pending, self.inbuf = None, False, b'', b''
         self.last_structure = None  # a new connection gets the structure again
+        if getattr(self, 'mcp_started', False):  # BACKGROUND-BUILD-01: MCP는 앱이 켤 때만 — 앱이 떠나면 끔
+            mcp_server('stop')
+            self.mcp_started = False
 
     def close(self):
         self.drop()
@@ -951,6 +1010,13 @@ class PictureSender:
                     return (True, '')
                 return (False, 'this version no longer exists')
             return attempt('start-again removal', unbranch)
+        if command.get('mcp') in ('start', 'stop'):
+            def mcp():
+                done, detail = mcp_server(command['mcp'])
+                if done:
+                    self.mcp_started = command['mcp'] == 'start'
+                return (done, detail)
+            return attempt('mcp', mcp)
         if isinstance(command.get('set'), dict):
             def edit():
                 try:

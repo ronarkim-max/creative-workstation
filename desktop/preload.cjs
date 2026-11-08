@@ -56,11 +56,15 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   tdBranch: payload => ipcRenderer.invoke('cw:td-branch', payload),
   tdUnbranch: payload => ipcRenderer.invoke('cw:td-unbranch', payload),
   blenderSet: payload => ipcRenderer.invoke('cw:blender-set', payload),
+  mcpBuild: payload => ipcRenderer.invoke('cw:mcp-build', payload),
+  mcpUndo: payload => ipcRenderer.invoke('cw:mcp-undo', payload),
+  mcpStatus: () => ipcRenderer.invoke('cw:mcp-status'),
   blenderPlug: payload => ipcRenderer.invoke('cw:blender-plug', payload),
   blenderUnplug: payload => ipcRenderer.invoke('cw:blender-unplug', payload),
   blenderBranch: payload => ipcRenderer.invoke('cw:blender-branch', payload),
   blenderUnbranch: payload => ipcRenderer.invoke('cw:blender-unbranch', payload),
   blenderToTd: payload => ipcRenderer.invoke('cw:blender-to-td', payload),
+  appToTd: payload => ipcRenderer.invoke('cw:app-to-td', payload),
   onTdStructure: callback => {
     const handler = (_event, structure) => callback(structure);
     ipcRenderer.on('cw:td-structure', handler);
@@ -89,6 +93,19 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
     ipcRenderer.on('cw:td-picture-state', handler);
     return () => ipcRenderer.removeListener('cw:td-picture-state', handler);
   },
+  // 로컬 AI 모델 고르기(2026-11-07): 이 컴퓨터 Ollama에 설치된 것 중에서
+  localModels: () => ipcRenderer.invoke('cw:local-models', {}),
+  setLocalModel: (payload) => ipcRenderer.invoke('cw:local-model-set', payload),
+  // Ableton Live · Max 9 (2026-11-07): same as Blender — structure, live values, connection state; edits wait for the answer.
+  ...Object.fromEntries(['ableton', 'max'].flatMap((name) => {
+    const on = (channel) => (callback) => { const handler = (_event, x) => callback(x); ipcRenderer.on(channel, handler); return () => ipcRenderer.removeListener(channel, handler); };
+    const cap = name === 'ableton' ? 'Ableton' : 'Max';
+    return [[`start${cap}`, () => ipcRenderer.invoke(`cw:${name}-start`)], [`stop${cap}`, () => ipcRenderer.invoke(`cw:${name}-stop`)],
+      [`${name}Set`, (payload) => ipcRenderer.invoke(`cw:${name}-set`, payload)],
+      ...(name === 'max' ? [['maxNewPatch', (payload) => ipcRenderer.invoke('cw:max-new-patch', payload)]] : []),
+      ...(name === 'ableton' ? [['abletonClip', (payload) => ipcRenderer.invoke('cw:ableton-clip', payload)], ['abletonReadClip', (payload) => ipcRenderer.invoke('cw:ableton-read-clip', payload)], ['abletonWatch', (payload) => ipcRenderer.invoke('cw:ableton-watch', payload)], ['saveRender', (payload) => ipcRenderer.invoke('cw:save-render', payload)], ['abletonAudioClip', (payload) => ipcRenderer.invoke('cw:ableton-audio-clip', payload)], ['abletonArrangementClip', (payload) => ipcRenderer.invoke('cw:ableton-arrangement-clip', payload)], ['onAbletonWatch', on('cw:ableton-watched')], ['abletonNote', (payload) => ipcRenderer.invoke('cw:ableton-note', payload)]] : []),
+      [`on${cap}Structure`, on(`cw:${name}-structure`)], [`on${cap}Values`, on(`cw:${name}-values`)], [`on${cap}State`, on(`cw:${name}-state`)]];
+  })),
   // Q-22: Blender 연결이 새로 이어지면 잇기가 마지막 값을 다시 보낸다
   onBlenderPictureState: callback => {
     const handler = (_event, state) => callback(state);

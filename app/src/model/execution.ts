@@ -94,6 +94,7 @@ export const DELAY_UNIT_BY_DOMAIN: Readonly<Record<PortDomain, DelayUnit>> = {
   image: 'frames',
   control: 'control-ticks',
   event: 'event-ticks',
+  state: 'control-ticks',
 }
 
 /** ASSUMPTION(v0): 정책별 허용 도메인. audio·image 결합 의미는 정하지 않았으므로 어떤 정책도 허용하지 않는다. */

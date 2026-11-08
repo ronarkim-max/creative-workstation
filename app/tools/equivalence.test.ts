@@ -59,6 +59,7 @@ const VALID: Record<OpType, Op[]> = {
   ],
   'link.mix.set': [{ type: 'link.mix.set', args: { mix: { ...defaultMixSpec(), mode: 'layer', opacity: 0.5 } } }],
   'link.blenderToTd.set': [{ type: 'link.blenderToTd.set', args: { on: false } }],
+  'timing.set': [{ type: 'timing.set', args: { timing: { on: true, bpm: 96, beatsPerBar: 3 } } }],
 }
 
 /** 틀린 명령(아무것도 바뀌면 안 됨). */

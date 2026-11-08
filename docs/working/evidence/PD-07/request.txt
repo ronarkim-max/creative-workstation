@@ -1,0 +1,4 @@
+요청(Claude가 PD-07 시연으로 정한 것 — 사용자 외출 중, 사용자 원문 요청 아님):
+"3D 표면이 출렁일수록 규칙적인 음에서 혼돈으로 넘어가는 소리를, 지금 FM과 별개로 소리 샘플마다 계산하는 새 소리 법칙으로 만들어 결과 소리에 더해 줘."
+바탕 작품: fixtures/benchmarks/W2-ai-fire-law.v3.json (PD-02에서 AI가 만든 작품)
+AI: Claude Opus 5.5(이 세션) — 앱과 같은 계약({"steps":[...]}), `node app/tools/cw.ts describe`로 본 그래프만 보고 씀. 관찰은 `node app/tools/cw.ts propose`(앱과 같은 observeChange).

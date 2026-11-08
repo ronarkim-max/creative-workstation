@@ -8,8 +8,9 @@ import { measureTraits, recordFrames, type CaptureRecord, type MotionTraits } fr
 import { cleanExternal, type ExternalItem } from './external-fragment.ts'
 
 import type { Closure } from './closure.ts'
+import type { StateSnapshot } from './cut.ts'
 import type { SimSelection, StateEvent } from './sim-live.ts'
-import type { Skill } from './skill.ts'
+import { revisionOk, type Skill } from './skill.ts'
 import { MAX_CONTROLS, type GestureControl } from './gesture-control.ts'
 
 export const LIBRARY_KEY = 'cw.library.v1'
@@ -54,6 +55,9 @@ export interface ObjectPart {
   closure?: Closure
   /** P5 CW-500/502: 실제 입자 시뮬레이션에서 고른 입자 + 그 구간에 한 상태 조작(문서 밖). 예전 항목에는 없음 */
   sim?: { picks: SimSelection[]; stateEvents: StateEvent[] }
+  /** PD-04: 뜯을 때 바깥으로 자른 규칙 노드(그 자리는 소켓) · 함께 담은 그 순간 상태. 예전 항목에는 없음 */
+  cutOut?: string[]
+  state?: StateSnapshot[]
 }
 
 /** 모양만 확인하고 그대로(값 의미는 closureOf가 만든 것) — 틀리면 그 칸만 버림(항목은 살림) */
@@ -84,17 +88,27 @@ function cleanSkills(v: unknown): { skills?: Skill[] } {
     && ((x as Skill).mode === 'macro' || (x as Skill).mode === 'tool') && ((x as Skill).origin === 'user' || (x as Skill).origin === 'ai')
     && Array.isArray((x as Skill).ops) && Array.isArray((x as Skill).roles) && Array.isArray((x as Skill).fresh) && typeof (x as Skill).revision === 'string'
     && typeof (x as Skill).fixture === 'object' && (x as Skill).fixture !== null)
-    .slice(0, MAX_SKILLS).map((x) => ({ ...x, state: x.state === 'registered' && x.test?.ok ? 'registered' as const : x.state === 'tested' && x.test?.ok ? 'tested' as const : 'draft' as const }))
+    .slice(0, MAX_SKILLS).map((x) => { const ok = revisionOk(x); const { trashed, ...rest } = x; return { ...rest, ...(typeof trashed === 'number' && Number.isFinite(trashed) ? { trashed } : {}), state: ok && x.state === 'registered' && x.test?.ok ? 'registered' as const : ok && x.state === 'tested' && x.test?.ok ? 'tested' as const : 'draft' as const } })
   return out.length ? { skills: out } : {}
 }
 const isStrArr = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string')
+/** PD-04 담은 상태: 모양만 확인(종류·열쇠·숫자 배열·크기 상한), 틀린 칸은 그 상태만 버림 */
+const MAX_STATE_NUMBERS = 20000
+function cleanState(v: unknown): StateSnapshot[] {
+  if (!Array.isArray(v)) return []
+  return v.filter((x): x is StateSnapshot => {
+    if (typeof x !== 'object' || x === null) return false
+    const o = x as Record<string, unknown>
+    return typeof o.nodeId === 'string' && typeof o.slot === 'string' && typeof o.key === 'string' && isNum(o.t) && ['sim', 'form', 'osc'].includes(o.kind as string) && Array.isArray(o.data) && o.data.every((a) => isNumArr(a)) && (o.data as number[][]).reduce((n, a) => n + a.length, 0) <= MAX_STATE_NUMBERS
+  }).slice(0, 8).map((x) => ({ nodeId: x.nodeId, slot: x.slot, kind: x.kind, key: x.key, t: x.t, data: x.data.map((a) => [...a]), rounding: 1e-4 as const }))
+}
 function cleanObject(v: unknown): ObjectPart | undefined {
   if (typeof v !== 'object' || v === null) return undefined
   const o = v as Record<string, unknown>
   const ints = (a: unknown) => Array.isArray(a) && a.every((x) => Number.isInteger(x) && (x as number) >= 0)
   if (!ints(o.particles) || !isStrArr(o.shapes) || !isNumArr(o.path) || !isStrArr(o.ruleNodeIds) || !isStrArr(o.includedIds) || typeof o.ruleJson !== 'string') return undefined
-  const closure = cleanClosure(o.closure), sim = cleanSim(o.sim)
-  return { particles: o.particles as number[], shapes: o.shapes, path: o.path, ruleNodeIds: o.ruleNodeIds, includedIds: o.includedIds, ruleJson: o.ruleJson, ...(closure ? { closure } : {}), ...(sim ? { sim } : {}) }
+  const closure = cleanClosure(o.closure), sim = cleanSim(o.sim), state = cleanState(o.state)
+  return { particles: o.particles as number[], shapes: o.shapes, path: o.path, ruleNodeIds: o.ruleNodeIds, includedIds: o.includedIds, ruleJson: o.ruleJson, ...(closure ? { closure } : {}), ...(sim ? { sim } : {}), ...(isStrArr(o.cutOut) && o.cutOut.length ? { cutOut: o.cutOut.slice(0, 64) } : {}), ...(state.length ? { state } : {}) }
 }
 
 export interface LibraryState {

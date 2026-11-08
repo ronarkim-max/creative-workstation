@@ -11,6 +11,15 @@
 | immer | MIT | 같음 |
 | d3-color · d3-dispatch · d3-drag · d3-interpolate · d3-selection · d3-timer · d3-transition · d3-zoom | ISC | 같음 |
 | d3-ease | BSD-3-Clause | 같음 + 이름을 홍보에 쓰지 않음 |
+| **PD-11 화면 교체(2026-11-08, UI-OSS-01)** — 아래 6개 + 글꼴 2개 | | |
+| react-aria-components 1.22.1 (Adobe) | Apache-2.0 | 고지 + 라이선스 글. **쓴 곳**: `app/src/app/hint.tsx` 툴팁(TooltipTrigger·Tooltip·Focusable). **바꾼 것**: 재질 배경·12px·450ms 지연, 안의 단추는 우리 native 단추 그대로(접근성 이름 유지). 메뉴·분절 버튼은 기존 시험의 역할(menuitemradio·aria-pressed)이 바뀌어 이번엔 안 씀 |
+| cmdk 1.1.1 (+ @radix-ui 몇 개 끌려옴) | MIT | 같음. **쓴 곳**: `command-palette.tsx` 목록·걸러내기·화살표 이동만. 창·움직임·모양은 우리 것(cmdk의 Radix Dialog 안 씀) · 명령은 앱에 실제로 있는 것만 |
+| motion 14.10.1 | MIT | 같음. **쓴 곳**: 보기 분절 버튼의 미끄러지는 손잡이(layoutId 스프링), 명령 검색 나타남/사라짐. `MotionConfig reducedMotion="user"` |
+| lucide-react 1.70.0 | ISC | 같음. **쓴 곳**: 위쪽 줄·패널 머리줄(`panel-icon.tsx`)·결과 도구 레일·명령 검색 아이콘. 1.5px 선(absoluteStrokeWidth) 14~17px |
+| sonner 2.0.8 (+ client-only) | MIT | 같음. **쓴 곳**: `notices.tsx` — 알림의 자리·쌓임·움직임만, 안의 내용은 예전 Toast 그대로(role=status·같은 닫힘 시간) |
+| pretendard 1.3.9 (Pretendard Variable, 길형진) | OFL-1.1 | 글꼴 파일을 앱에 넣음(dynamic subset, `main.tsx`) — OFL 글 동봉, 글꼴만 따로 팔지 않음, 이름 "Pretendard"는 예약 이름이라 바꾼 글꼴엔 쓰지 않음(우리는 바꾸지 않음) |
+| @fontsource/jetbrains-mono 5.3.0 (JetBrains) | OFL-1.1 | 같음(400·500) |
+- 고지 도구(`tools/notices.ts`) 보강(PD-11): pretendard는 라이선스 글이 `dist/LICENSE.txt`에 있어 그 폴더도 봄 · 라이선스 파일을 싣지 않은 작은 MIT 패키지 2개(client-only, react-remove-scroll-bar)는 package.json의 `license: MIT`로 표준 MIT 글을 만들고 "만든 글"이라고 밝힘(원문 파일 아님 — 배포 전 원 저장소의 글로 바꾸면 더 좋음).
 - 생성: `cd app && node tools/notices.ts > THIRD_PARTY_NOTICES.txt` (19개, 시험 `tools/notices.test.ts`가 직접 의존 전부·라이선스 글 있음을 확인).
 - **배포 전 할 일**: 이 고지 파일을 패키지에 넣기(아직 패키지 스크립트에 없음).
 - 데스크톱 런타임 Electron(MIT, 안에 Chromium 등 고지 `LICENSES.chromium.html`): `desktop-package.ps1`·`tools/package-mac.sh`가 런타임 압축을 통째로 풀어 고지 파일이 같이 들어감 — **배포 전 실제 패키지 안에 있는지 확인**.
@@ -35,10 +44,17 @@
 
 ## 4. 아직 없는 것
 - 저장소 전체 라이선스(LICENSE 파일) 없음 — 공개·배포 방식이 정해질 때 사용자 결정.
-- 이미지·폰트: 앱은 시스템 글꼴만 사용(외부 글꼴 파일 없음) — 새로 넣으면 여기에 추가.
+- ~~이미지·폰트: 앱은 시스템 글꼴만 사용~~ → PD-11부터 Pretendard·JetBrains Mono 글꼴 파일을 앱에 넣음(1절 표). 이미지는 여전히 없음.
+
+## 4c. PD-11 조작·모양 차용 (코드 아님)
+- **ScrubNumber·노브**(`app/src/app/param-controls.tsx`): Ableton·Houdini Value Ladder의 "숫자 위에서 끌기 = 값, Shift 미세, 눌러서 입력" + React Aria `useMove`의 원리(움직인 만큼만 더함 — 누른 자리로 튀지 않음). `react-knob-headless`(MIT)는 React 19 미지원이라 코드 없이 원리만(270° 호·세로 끌기). 값은 우리 문서 저장소 제스처 길만 씀(끌기 한 번 = 실행 취소 한 칸).
+- **분절 버튼·재질·Spotlight**: Apple HIG(segmented control, materials, Spotlight 한 줄 검색) — 모양 원리만. **F3 검색**: Blender. **아래 정보 줄**: Ableton Info View. **노드 단자 고리·연결 가능 단자만 밝히기**: TouchDesigner·VCV 관례 + 우리 매체 색.
+- 레퍼런스 22장(사용자 제공): 원리만 차용(거의 검은 바탕·머리카락 선·번호 붙은 이름표·링 노브), 그림 파일은 앱에 넣지 않음.
 
 ## 4b. 조작 방식 차용 (코드 아님)
 - **VCV Rack 선 다루기(EDGE-VCV, 2026-11-07, 사용자 요청 "VCV에서 선 연결하는 방식을 훔쳐오자")** — 차용한 원리: 꽂힌 선의 끝(플러그)을 집어 다른 입력에 꽂으면 옮겨지고, 빈 곳에 놓으면 빠진다. 근거: VCV Rack 변경 기록(git.kx.studio VCVRack/Rack CHANGELOG — Ctrl+클릭 선 복제(1.0), 입력 쌓기(2.5), 포트 메뉴) + 일반 사용법. **코드·그림은 가져오지 않음**(React Flow의 다시 잇기 기능 위에 우리 명령 `edge.disconnect`+`edge.connect` 한 거래로 독립 구현). 바꾼 점: 찬 단일 입력에 옮겨 꽂으면 교체(VCV 2.5는 쌓아 더함 — 우리 입력은 단일/여럿 결합 정책이 명시라 단일은 교체), 종류가 다른 입력에도 꽂히되 구조 판정이 이유를 말함(실행 불가 구조 보존 원칙), 모든 조작 실행 취소 한 번. 아직 안 한 것: Ctrl+끌기로 선 복제, 포트에 마우스를 올리면 이어진 선 밝히기, 선 색.
 
 ## 5. 결정 요청 (사용자, 아직 묻지 않음 — `DECISION_REQUESTS.md`)
 - **LICENSE-BLENDER-Q**: 배포할 때 `blender_bridge.py`를 어떤 라이선스로? 권장: **그 스크립트만 GPL 호환 라이선스(GPL-3.0-or-later 또는 MIT 같은 GPL 호환 허용형)로 따로 공개**, 앱 본체는 네트워크로만 잇는 별도 프로그램으로 유지. 배포 전에만 필요(지금 개발은 영향 없음). 되돌리기 비쌈(공개 후).
+
+- **PD-12 MIDI 배우기(2026-11-09, Claude):** 원리 차용 — Ableton Live·Max·TouchDesigner의 "MIDI Map/Learn"(조절기를 고르고 하드웨어 노브를 돌리면 묶임). 코드 차용 없음, 표준 Web MIDI API(W3C)만 씀. 우리 식: 묶음이 보이는 노드·선으로 남고(숨은 매핑 표 아님), 실행 취소 한 칸, 받은 그대로 기록.

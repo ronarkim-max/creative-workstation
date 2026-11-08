@@ -5,7 +5,7 @@
  * 검증해 넘겨 준다. 여기서는 그것을 보관하고(가장 최근 하나), 화면에 그릴 노드·연결로 바꾼다.
  * 우리 쪽에서 TD에 무엇도 쓰지 않는다.
  */
-export interface TdPar { name: string; label: string; value: string | number | boolean; mode: 'constant' | 'expression' | 'export' | 'bind'; expr?: string }
+export interface TdPar { name: string; label: string; value: string | number | boolean; mode: 'constant' | 'expression' | 'export' | 'bind'; expr?: string; /** MAP-02: 그 프로그램이 선언한 조절 범위(있을 때만) */ range?: [number, number] }
 export interface TdOp { path: string; name: string; type: string; family: string; x: number; y: number; inputs: string[]; refs: string[]; pars: TdPar[]; /** CHOP 채널 이름(COMBINE-01, 있을 때만) */ chans?: string[] }
 /** TD 스냅숏과 Blender 스냅숏이 같은 모양(Blender: family OBJ·MOD·COMP). */
 export interface TdStructure { v: 1; root: string; ops: TdOp[] }
@@ -63,13 +63,13 @@ export const drivenKey = (path: string, par: string) => `${path}\u0000${par}`
  * TIMELINE-DRIVEN(잇기): 앱의 잇기(TD → Blender)가 계속 보내는 값은 식이 정하는 값처럼 새 순간으로 치지 않는다 —
  * 잇기를 켜 두면 초당 몇 번씩 값이 바뀌어 300개 기록이 금방 차기 때문. route-runner가 지금 켜진 잇기의 받는 쪽을 알려 준다.
  */
-const drivenBy: Record<'td' | 'blender', () => ReadonlySet<string>> = { td: () => NONE, blender: () => NONE }
-export function setDrivenPars(source: 'td' | 'blender', get: () => ReadonlySet<string>) { drivenBy[source] = get }
+const drivenBy: Record<StructureSource, () => ReadonlySet<string>> = { td: () => NONE, blender: () => NONE, ableton: () => NONE, max: () => NONE }
+export function setDrivenPars(source: StructureSource, get: () => ReadonlySet<string>) { drivenBy[source] = get }
 
 /** 외부 프로그램 하나의 가장 최근 구조 스냅숏 보관소. TD와 Blender가 같은 모양을 쓴다. */
 export const MAX_MOMENTS = 300
 export interface StructureMoment { structure: TdStructure; at: number }
-function makeStructureStore(source: 'td' | 'blender') {
+function makeStructureStore(source: StructureSource) {
   let current: StructureMoment | null = null
   /** 받은 구조의 시간 기록(A5 여기서부터 다시): TD는 바뀔 때만, 최대 1초에 한 번 보낸다. 최근 MAX_MOMENTS개. */
   let moments: readonly StructureMoment[] = []
@@ -91,8 +91,8 @@ function makeStructureStore(source: 'td' | 'blender') {
     subscribe(f: () => void) { listeners.add(f); return () => { listeners.delete(f) } },
   }
 }
-export type StructureSource = 'td' | 'blender'
-export const structureStores: Record<StructureSource, ReturnType<typeof makeStructureStore>> = { td: makeStructureStore('td'), blender: makeStructureStore('blender') }
+export type StructureSource = 'td' | 'blender' | 'ableton' | 'max'
+export const structureStores: Record<StructureSource, ReturnType<typeof makeStructureStore>> = { td: makeStructureStore('td'), blender: makeStructureStore('blender'), ableton: makeStructureStore('ableton'), max: makeStructureStore('max') }
 export const tdStructureStore = structureStores.td
 
 /** 체인의 각 TOP이 지금 실제로 그리는 작은 그림(경로 → blob URL). 새 그림이 오면 옛 URL은 바로 풀어 준다. */
@@ -143,7 +143,8 @@ export const structureTabRequest = {
 export type TdQuality = 'low' | 'mid' | 'high'
 const QUALITY_KEY = 'cw.tdQuality.v1'
 let quality: TdQuality = (() => {
-  try { const v = globalThis.localStorage?.getItem(QUALITY_KEY); return v === 'low' || v === 'high' ? v : 'mid' } catch { return 'mid' }
+  // BACKGROUND-BUILD-01(사용자 "TD로 보면 화질이 개구려짐"): 기본은 high(1280×720) — 사람이 고르면 그대로 기억
+  try { const v = globalThis.localStorage?.getItem(QUALITY_KEY); return v === 'low' || v === 'mid' ? v : 'high' } catch { return 'high' }
 })()
 const qualityListeners = new Set<() => void>()
 export const tdQualityStore = {

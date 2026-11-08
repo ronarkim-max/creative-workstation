@@ -48,7 +48,7 @@ export const MAX_PROJECT_BYTES = 2 * 1024 * 1024
 const MAX_DEPTH = 64
 const DANGEROUS_KEYS = new Set(['__proto__', 'prototype', 'constructor'])
 const NODE_KINDS: readonly string[] = ['source', 'mapper', 'audio', 'visual', 'output', 'delay', 'external', 'mapping']
-const DOMAINS: readonly string[] = ['control', 'audio', 'image', 'event']
+const DOMAINS: readonly string[] = ['control', 'audio', 'image', 'event', 'state']
 const DELAY_UNITS: readonly string[] = ['samples', 'frames', 'control-ticks', 'event-ticks']
 
 const formatError = (code: ProjectFormatErrorCode, message: string) => new ProjectFormatException(code, message)
@@ -155,13 +155,57 @@ function checkNode(value: unknown, path: string): void {
   })
   if (node.external !== undefined) {
     const at = `${path}.external`, b = record(node.external, at)
-    oneOf(b.program, `${at}.program`, ['td', 'blender'])
+    oneOf(b.program, `${at}.program`, ['td', 'blender', 'ableton', 'max', 'td-par', 'midi'])
     const e = b.program === 'td' ? fields(b, at, ['program', 'path', 'chan']) : fields(b, at, ['program', 'path', 'par', 'label'])
     for (const k of Object.keys(e)) text(e[k], `${at}.${k}`)
   }
   if (node.mapping !== undefined) checkRouteSettings(record(node.mapping, `${path}.mapping`), `${path}.mapping`, false)
   if (node.material !== undefined) {
     const at = `${path}.material`
+    if (record(node.material, at).kind === 'recording') {
+      const m = fields(node.material, at, ['kind', 'rec', 'sourceId', 'sourceName'])
+      const rec = fields(m.rec, `${at}.rec`, ['spec', 'samples', 'gaps', 'dropped'])
+      const spec = fields(rec.spec, `${at}.rec.spec`, ['id', 'label', 'min', 'max', 'gapAfter'], ['unit'])
+      text(spec.id, `${at}.rec.spec.id`); text(spec.label, `${at}.rec.spec.label`)
+      if (spec.unit !== undefined) text(spec.unit, `${at}.rec.spec.unit`)
+      const lo = finite(spec.min, `${at}.rec.spec.min`), hi = finite(spec.max, `${at}.rec.spec.max`)
+      if (!(hi > lo)) shapeError(`${at}.rec.spec`, 'expected min < max')
+      if (!(finite(spec.gapAfter, `${at}.rec.spec.gapAfter`) > 0)) shapeError(`${at}.rec.spec.gapAfter`, 'expected a positive number')
+      const samples = list(rec.samples, `${at}.rec.samples`)
+      if (samples.length > 4000) shapeError(`${at}.rec.samples`, 'expected at most 4000 samples')
+      let last = -Infinity
+      samples.forEach((item, i) => {
+        const x = fields(item, `${at}.rec.samples[${i}]`, ['device', 'receivedMs', 'value'])
+        const d = fields(x.device, `${at}.rec.samples[${i}].device`, ['clock', 'value', 'epoch'])
+        oneOf(d.clock, `${at}.rec.samples[${i}].device.clock`, ['monotonic'])
+        const t = finite(d.value, `${at}.rec.samples[${i}].device.value`); finite(d.epoch, `${at}.rec.samples[${i}].device.epoch`)
+        if (t <= last) shapeError(`${at}.rec.samples[${i}]`, 'expected increasing times'); last = t
+        finite(x.receivedMs, `${at}.rec.samples[${i}].receivedMs`); finite(x.value, `${at}.rec.samples[${i}].value`)
+      })
+      list(rec.gaps, `${at}.rec.gaps`).forEach((g, i) => { const a = list(g, `${at}.rec.gaps[${i}]`); if (a.length !== 2) shapeError(`${at}.rec.gaps[${i}]`, 'expected [from, to]'); finite(a[0], `${at}.rec.gaps[${i}][0]`); finite(a[1], `${at}.rec.gaps[${i}][1]`) })
+      finite(rec.dropped, `${at}.rec.dropped`)
+      text(m.sourceId, `${at}.sourceId`); text(m.sourceName, `${at}.sourceName`)
+    } else if (record(node.material, at).kind === 'notes') {
+      const m = fields(node.material, at, ['kind', 'notes', 'lengthBeats', 'tempo', 'sourceId', 'sourceName'])
+      const len = finite(m.lengthBeats, `${at}.lengthBeats`), tempo = finite(m.tempo, `${at}.tempo`)
+      if (!(len > 0 && len <= 4096)) shapeError(`${at}.lengthBeats`, 'expected 0..4096 beats')
+      if (!(tempo >= 20 && tempo <= 999)) shapeError(`${at}.tempo`, 'expected 20..999 BPM')
+      const notes = list(m.notes, `${at}.notes`)
+      if (notes.length > 2048) shapeError(`${at}.notes`, 'expected at most 2048 notes')
+      notes.forEach((item, i) => {
+        const n = fields(item, `${at}.notes[${i}]`, ['pitch', 'start', 'duration', 'velocity', 'probability', 'mute'])
+        const pitch = finite(n.pitch, `${at}.notes[${i}].pitch`), start = finite(n.start, `${at}.notes[${i}].start`)
+        if (!Number.isInteger(pitch) || pitch < 0 || pitch > 127) shapeError(`${at}.notes[${i}].pitch`, 'expected 0..127')
+        if (start < 0 || start > len) shapeError(`${at}.notes[${i}].start`, 'expected inside the clip')
+        if (!(finite(n.duration, `${at}.notes[${i}].duration`) > 0)) shapeError(`${at}.notes[${i}].duration`, 'expected a positive number')
+        const v = finite(n.velocity, `${at}.notes[${i}].velocity`), pr = finite(n.probability, `${at}.notes[${i}].probability`)
+        if (v < 0 || v > 127) shapeError(`${at}.notes[${i}].velocity`, 'expected 0..127')
+        if (pr < 0 || pr > 1) shapeError(`${at}.notes[${i}].probability`, 'expected 0..1')
+        if (typeof n.mute !== 'boolean') shapeError(`${at}.notes[${i}].mute`, 'expected a boolean')
+      })
+      text(m.sourceId, `${at}.sourceId`)
+      text(m.sourceName, `${at}.sourceName`)
+    } else {
     const m = fields(node.material, at, ['kind', 'samples', 'rate', 'sourceId', 'sourceName'])
     oneOf(m.kind, `${at}.kind`, ['motion'])
     const samples = list(m.samples, `${at}.samples`)
@@ -170,6 +214,7 @@ function checkNode(value: unknown, path: string): void {
     if (!(finite(m.rate, `${at}.rate`) > 0)) shapeError(`${at}.rate`, 'expected a positive number')
     text(m.sourceId, `${at}.sourceId`)
     text(m.sourceName, `${at}.sourceName`)
+    }
   }
   text(node.id, `${path}.id`)
   oneOf(node.kind, `${path}.kind`, NODE_KINDS)
@@ -242,7 +287,7 @@ function checkShape(data: unknown): Project {
     throw formatError('unsupported-schema', `Unsupported schemaVersion ${String(JSON.stringify(data.schemaVersion))}; expected 3 (or 2, migrated).`)
   }
   const v2 = data.schemaVersion === 2
-  const root = fields(data, '$', ['schemaVersion', 'id', 'name', 'composition', 'layout'], v2 ? ['links'] : ['pictures'])
+  const root = fields(data, '$', ['schemaVersion', 'id', 'name', 'composition', 'layout'], v2 ? ['links'] : ['pictures', 'timing'])
   text(root.id, '$.id')
   text(root.name, '$.name')
   const comp = fields(root.composition, '$.composition', ['nodes', 'nodeOrder', 'edges', 'edgeOrder'])
@@ -276,6 +321,12 @@ function checkShape(data: unknown): Project {
     const pictures = fields(root.pictures, '$.pictures', ['mix', 'blenderToTd'])
     checkPictureSettings(pictures.mix, '$.pictures.mix')
     if (typeof pictures.blenderToTd !== 'boolean') shapeError('$.pictures.blenderToTd', 'expected true or false')
+  }
+  if (!v2 && root.timing !== undefined) {
+    const t = fields(root.timing, '$.timing', ['on', 'bpm', 'beatsPerBar'])
+    if (typeof t.on !== 'boolean') shapeError('$.timing.on', 'expected true or false')
+    if (typeof t.bpm !== 'number' || !Number.isFinite(t.bpm) || t.bpm < 20 || t.bpm > 400) shapeError('$.timing.bpm', 'expected 20..400')
+    if (typeof t.beatsPerBar !== 'number' || !Number.isInteger(t.beatsPerBar) || t.beatsPerBar < 1 || t.beatsPerBar > 32) shapeError('$.timing.beatsPerBar', 'expected an integer 1..32')
   }
   if (!v2) return data as unknown as Project
   // v2 → v3: 같은 내용, 잇기만 그래프로(새 객체)

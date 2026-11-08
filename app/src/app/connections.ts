@@ -13,7 +13,7 @@ export interface CreativeConnections {
   /** 움직임 실시간 내보내기(OSC /cw/motion). 옛 실행본에는 없을 수 있다. */
   streamMotion?(input: { target: 'touchdesigner'; value: number }): Promise<{ status: 'streamed-unconfirmed'; target: string; value: number }>
   /** 3단계: 여러 신호(채널: motion·wind·particles·fm·hesitate·sound)를 TD로 한 번에. 채널마다 주소·범위 고정. */
-  streamSignals?(input: { target: 'touchdesigner'; values: Partial<Record<'motion' | 'wind' | 'particles' | 'fm' | 'hesitate' | 'sound', number>> }): Promise<{ status: 'streamed-unconfirmed'; target: string; count: number }>
+  streamSignals?(input: { target: 'touchdesigner'; values: Partial<Record<'motion' | 'wind' | 'particles' | 'fm' | 'hesitate' | 'sound' | 'swarm' | 'surface', number>> }): Promise<{ status: 'streamed-unconfirmed'; target: string; count: number }>
   /** TouchDesigner와 실시간으로 잇기(2026-11-03). 옛 실행본에는 없을 수 있다. */
   startTdLink?(): Promise<{ status: 'listening' | 'already-listening'; port: number }>
   stopTdLink?(): Promise<{ status: 'stopped' | 'not-listening' }>
@@ -43,6 +43,39 @@ export interface CreativeConnections {
   onBlenderFrame?(callback: (frame: { width: number; height: number; rgba: Uint8Array }) => void): () => void
   /** Blender 장면의 실제 구조 스냅숏(읽기 전용, 바뀔 때만): 물체·부모·모디파이어 순서·드라이버. */
   onBlenderStructure?(callback: (structure: import('../loop/td-structure.ts').TdStructure) => void): () => void
+  /** 2026-11-07 로컬 AI: 이 컴퓨터 Ollama에 설치된 모델과 지금 고른 것 · 고르기(설치된 것만) */
+  localModels?(): Promise<{ models: { name: string; size: number | null; family: string | null }[]; chosen: string; status?: 'off'; note?: string }>
+  setLocalModel?(input: { model: string }): Promise<{ chosen: string }>
+  /** 2026-11-07 Ableton Live · Max 9 연결(Blender와 같은 모양, 그림 없음): 실제 구조·실시간 값·연결 상태 · 값 하나 바꾸기(답 기다림) */
+  startAbleton?(): Promise<{ status: 'listening' | 'already-listening'; port: number }>
+  stopAbleton?(): Promise<{ status: 'stopped' | 'not-listening' }>
+  abletonSet?(input: { path: string; par: string; value: number | boolean; confirm?: true; expect?: number | boolean }): Promise<ExternalResult>
+  /** PD-08A A2: 빈 칸에 새 MIDI 클립(있는 클립은 덮지 않음, Live 답을 기다림) · 장치 MIDI out으로 노트 하나(답 없음) */
+  abletonClip?(input: { path: string; length: number; name: string; notes: { pitch: number; start: number; duration: number; velocity: number }[] }): Promise<ExternalResult>
+  /** PD-08A S1: 있는 MIDI 클립의 노트를 읽기만(원본 그대로) */
+  abletonReadClip?(input: { path: string }): Promise<{ status: string; detail?: string; path: string; clip?: { name: string; length: number; tempo: number; notes: import('../model/types.ts').LiveNoteRaw[] } }>
+  /** PD-08A A3: Live 값 몇 개(≤8)를 작품 입력으로 — 범위를 답하고, 그 뒤 10번/초 onAbletonWatch로 */
+  abletonWatch?(input: { targets: { path: string; par: string }[]; rev: number }): Promise<{ status: string; detail?: string; rev?: number; ranges?: ({ lo: number | null; hi: number | null; onOff: boolean } | null)[] }>
+  onAbletonWatch?(callback: (w: { rev: number; values: (number | null)[] }) => void): () => void
+  /** PD-08A A2: 앱이 그린 WAV를 앱 폴더(문서/Creative-Workstation/renders)에 새 파일로 · 그 id로 Live 오디오 트랙 빈 칸에 새 클립 */
+  saveRender?(input: { name: string; wav: Uint8Array }): Promise<{ status: 'saved'; id: string; path: string; bytes: number }>
+  abletonAudioClip?(input: { path: string; render: string; name: string }): Promise<ExternalResult>
+  /** PD-08A A2: Arrangement(곡 줄)에 새 MIDI 클립 — 그 자리가 비었을 때만 */
+  abletonArrangementClip?(input: { track: string; start: number; length: number; name: string; notes: { pitch: number; start: number; duration: number; velocity: number }[] }): Promise<ExternalResult>
+  /** PD-08A S4: 우리 식(Max expr 글로 바꾼 것) → 새 Max 패치 창(사용자 패치는 그대로) */
+  maxNewPatch?(input: { expr: string; name: string }): Promise<{ status: 'opened' | 'saved' | 'rejected'; detail?: string; path?: string }>
+  abletonNote?(input: { pitch: number; velocity: number; duration: number }): Promise<{ status: 'sent' | 'not-connected' }>
+  onAbletonStructure?(callback: (structure: import('../loop/td-structure.ts').TdStructure) => void): () => void
+  /** [템포, 곡 위치(박), 재생 중 0/1, 마스터 세기, 트랙 1~4 세기] */
+  onAbletonValues?(callback: (values: (number | null)[]) => void): () => void
+  onAbletonState?(callback: (state: 'connected' | 'waiting' | `refused:${string}`) => void): () => void
+  startMax?(): Promise<{ status: 'listening' | 'already-listening'; port: number }>
+  stopMax?(): Promise<{ status: 'stopped' | 'not-listening' }>
+  maxSet?(input: { path: string; par: string; value: number | boolean; confirm?: true; expect?: number | boolean }): Promise<ExternalResult>
+  onMaxStructure?(callback: (structure: import('../loop/td-structure.ts').TdStructure) => void): () => void
+  /** [소리 세기(peakamp~), 패치 UI 물체 값들…] */
+  onMaxValues?(callback: (values: (number | null)[]) => void): () => void
+  onMaxState?(callback: (state: 'connected' | 'waiting' | `refused:${string}`) => void): () => void
   /** TD의 실제 생성 구조 스냅숏(읽기 전용, 바뀔 때만). 데스크톱이 모양을 검증해서 넘긴다. */
   onTdStructure?(callback: (structure: import('../loop/td-structure.ts').TdStructure) => void): () => void
   /** 결과 화면에 TD 체인의 한 단계를 보이기(null = 원래 out_picture). 우리 /cw_probe 안의 view_src만 바뀐다. */
@@ -64,6 +97,11 @@ export interface CreativeConnections {
   tdUnbranch?(input: { id: string }): Promise<ExternalResult>
   /** Blender 값 하나 바꾸기: 물체의 사용자 속성·모디파이어의 숫자/켜기·끄기만, 드라이버가 정하는 값·범위 밖은 Blender가 거절. */
   blenderSet?(input: { path: string; par: string; value: number | boolean; confirm?: true; expect?: number | boolean }): Promise<ExternalResult>
+  /** BACKGROUND-BUILD-01: 앱에 들어 있는 짓기 파일을 그 프로그램의 MCP로(이름만 고름 — 코드는 못 보냄) */
+  mcpBuild?(input: { build: string }): Promise<{ status: 'applied' | 'rejected'; detail: string; ms?: number; build?: string }>
+  /** MCP-UNDO-01: 그 짓기가 만든 것만 통째로 지움 */
+  mcpUndo?(input: { build: string }): Promise<{ status: 'applied' | 'rejected'; detail: string; ms?: number; build?: string }>
+  mcpStatus?(): Promise<{ hub: { running: boolean; ready: boolean; lastError: string }; builds: { id: string; target: string; label: string }[] }>
   /** Blender 꽂기: 우리 CW_Plugged 컬렉션에 target의 모양을 같이 쓰는 새 물체 + 조각의 모디파이어 줄(원래 물체 불변). */
   blenderPlug?(input: { id: string; target: string; root: string; ops: import('../loop/td-structure.ts').TdOp[] }): Promise<{ status: 'sent' | 'not-connected' }>
   blenderUnplug?(input: { id: string }): Promise<ExternalResult>
@@ -72,6 +110,8 @@ export interface CreativeConnections {
   blenderUnbranch?(input: { id: string }): Promise<ExternalResult>
   /** COMBINE-01: Blender 화면을 TD 안 우리 from_blender 단계로 보낼지. 돌려주는 값: 지금 상태와 보낸/버린 장 수. */
   blenderToTd?(input: { on: boolean }): Promise<{ on: boolean; sent: number; dropped: number }>
+  /** FOUR-01: 앱 결과 그림(아래 줄부터 RGBA)을 TD의 from_app으로(가장 새 것만) */
+  appToTd?(input: { width: number; height: number; rgba: Uint8Array }): Promise<{ status: 'sent' | 'busy' | 'not-connected'; sent: number; dropped: number }>
   /** TD 화면 품질: low 320×180·15장, mid 640×360·30장, high 1280×720·30장(우리 송신기와 out_small만). */
   tdQuality?(input: { level: 'low' | 'mid' | 'high' }): Promise<{ status: 'sent' | 'not-connected'; level: string }>
   /** 그 구조 속 TOP 하나의 작은 그림(경로 + JPEG). */

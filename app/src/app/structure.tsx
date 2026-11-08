@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ReactFlow, Handle, Position, Controls, type Node, type NodeProps, type NodeChange, type Connection, type ReactFlowInstance } from '@xyflow/react'
+import { ReactFlow, Handle, Position, Controls, useConnection, type Node, type NodeProps, type NodeChange, type Connection, type ReactFlowInstance } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import type { GraphNode, Project } from '../model/types.ts'
 import type { DocumentStore } from '../model/history.ts'
@@ -8,22 +8,45 @@ import { BLOCK_REASON_TEXT, delayFixOps } from '../model/fixes.ts'
 import { resultCoverage, upstream } from './view.ts'
 import { plan, supportLine, type Executor } from '../loop/plan.ts'
 import { transaction } from './editing.ts'
-import { isShape } from '../loop/fragment.ts'
+import { mediumOf } from './medium.ts'
 import { watchPaneRefit } from './pane-refit'
-type ModuleNode = Node<{ module: GraphNode; coverage?: 'fixed' | 'wired'; executors: readonly Executor[] }, 'module'>
+import { ContextMenu } from './context-menu.tsx'
+import { learnOps, midiInputs } from '../loop/midi-input.ts'
+import { midiDevice } from './midi-device.ts'
+type PortLookup = (nodeId: string, portId: string) => GraphNode['ports'][number] | undefined
+type ModuleNode = Node<{ module: GraphNode; coverage?: 'fixed' | 'wired'; executors: readonly Executor[]; connected: ReadonlySet<string>; lookup: PortLookup; onPortMenu?: (nodeId: string, portId: string, x: number, y: number) => void }, 'module'>
 /** 디자인 시스템의 매체 색: 노드 종류 → 매체. */
 /** 노드 머리 글: 무엇이 실제로 이 노드를 실행하는가(MOCK을 실제처럼, 실제를 MOCK처럼 보이지 않게) */
 // CW-208: 한 줄은 plan(GUI·CLI 공통)에서 — loop/plan.ts supportLine
-const mediumOf = (m: GraphNode): string => m.kind === 'audio' ? 'audio' : m.kind === 'visual' ? (isShape(m) ? '3d' : 'image') : m.kind === 'delay' ? 'event' : m.kind === 'output' ? 'out' : 'control'
-function Module({ data, selected }: NodeProps<ModuleNode>) {
+/**
+ * PD-11 노드 카드: 머리줄(종류 점 + 이름, 아래 실행 줄) · 단자 = 매체 색 고리(이어지면 채움) ·
+ * 선을 끄는 동안 같은 종류의 반대 방향 단자만 밝게(나머지는 흐리게 + 이유 툴팁 — 이을 수는 있지만 구조 판정에서 막힘).
+ * 단자 손잡이는 그 줄 안에 있어 줄 높이가 바뀌어도 선이 단자에 붙는다(React Flow가 손잡이 자리를 DOM에서 잰다).
+ */
+function Module({ id, data, selected }: NodeProps<ModuleNode>) {
   const off = data.coverage === undefined
-  return <div className={`module-node ${selected ? 'selected' : ''}`} data-medium={mediumOf(data.module)} data-coverage={data.coverage ?? 'none'}><small>{supportLine(data.module, data.executors)}</small><strong>{data.module.label}</strong>
+  const connection = useConnection()
+  const from = connection.inProgress ? connection.fromHandle : null
+  const fromPort = from ? data.lookup(from.nodeId, from.id ?? '') : undefined
+  return <div className={`module-node ${selected ? 'selected' : ''}`} data-medium={mediumOf(data.module)} data-coverage={data.coverage ?? 'none'} data-connecting={from ? 'true' : undefined}>
+    <div className="module-head"><span className="kind-dot" aria-hidden="true" /><strong>{data.module.label}</strong></div>
+    <small className="module-support" title={supportLine(data.module, data.executors)}>{supportLine(data.module, data.executors)}</small>
     {off && <small className="coverage-badge" title="지금 결과 화면(MOCK)과 실제 소리는 이 노드를 읽지 않아요. 구조에는 그대로 남아 편집·저장할 수 있어요.">결과에 아직 반영 안 됨</small>}
-    {data.module.ports.map((p, i) => <div key={p.id} className="port-row" data-domain={p.domain}><Handle id={p.id} type={p.direction === 'in' ? 'target' : 'source'} position={p.direction === 'in' ? Position.Left : Position.Right} style={{ top: 74 + i * 25 }} /><span>{p.label}</span><small title={p.direction === 'in' && p.combine ? `여러 연결을 받아 ${p.combine === 'audio-sum' ? '소리를 같은 세기 합으로 섞어요(각 1/√n)' : p.combine === 'control-sum' ? '값을 더해요' : '사건을 시간 순서로 합쳐요'}` : undefined}>{p.domain}{p.direction === 'in' && p.combine ? ` · ${p.combine === 'audio-sum' ? '섞기' : p.combine === 'control-sum' ? '더하기' : '합치기'}` : ''}</small></div>)}
+    <div className="module-ports">{data.module.ports.map((p) => {
+      const fit = fromPort && !(from!.nodeId === id && from!.id === p.id) ? (fromPort.direction !== p.direction && fromPort.domain === p.domain ? 'yes' : 'no') : undefined
+      return <div key={p.id} className="port-row" data-domain={p.domain} data-dir={p.direction} data-fit={fit} onContextMenu={p.direction === 'in' && p.domain === 'control' && data.onPortMenu ? (e) => { e.preventDefault(); e.stopPropagation(); data.onPortMenu!(id, p.id, e.clientX, e.clientY) } : undefined} title={fit === 'no' ? (fromPort!.direction === p.direction ? '같은 방향 단자끼리는 이을 수 없어요' : `종류가 달라요(${fromPort!.domain} → ${p.domain}) — 이으면 구조 판정에서 막혀요`) : undefined}>
+        <Handle id={p.id} type={p.direction === 'in' ? 'target' : 'source'} position={p.direction === 'in' ? Position.Left : Position.Right} className={`port-handle${data.connected.has(p.id) ? ' is-connected' : ''}`} />
+        <span>{p.label}</span><small title={p.direction === 'in' && p.combine ? `여러 연결을 받아 ${p.combine === 'audio-sum' ? '소리를 같은 세기 합으로 섞어요(각 1/√n)' : p.combine === 'control-sum' ? '값을 더해요' : '사건을 시간 순서로 합쳐요'}` : undefined}>{p.domain}{p.direction === 'in' && p.combine ? ` · ${p.combine === 'audio-sum' ? '섞기' : p.combine === 'control-sum' ? '더하기' : '합치기'}` : ''}</small></div>
+    })}</div>
   </div>
 }
 const nodeTypes = { module: Module }
-interface Props { project: Project; store: DocumentStore; selectedId: string | null; selectedIds?: readonly string[]; onSelect: (id: string) => void; onError: (message: string) => void }
+interface Props { project: Project; store: DocumentStore; selectedId: string | null; selectedIds?: readonly string[]; onSelect: (id: string) => void; onError: (message: string) => void
+  /** VIEW-POS-01(Issue #45 · 사용자 2026-11-08 "바꿔야지"): 어느 보기에서 쓰나 — 보기마다 마지막 화면 위치·확대를 따로 기억 */
+  viewKey?: string }
+/** 보기 이름 → 그 보기에서 마지막으로 본 화면(같은 작품 기록 동안). 작품을 바꾸면 비움. */
+const savedViewports = new WeakMap<DocumentStore, Map<string, { x: number; y: number; zoom: number }>>()
+export const viewportsOf = (store: DocumentStore) => { let m = savedViewports.get(store); if (!m) { m = new Map(); savedViewports.set(store, m) } return m }
 /** EDGE-LIST-TEXT(real-app 2026-11-07): 연결 목록이 "edge-sensor-mapper"·"edge-<긴 무작위 id>" 같은 내부 id만 보여 줬다 → 사람이 읽는 이름으로. */
 function edgeText(project: Project, id: string): string {
   const e = project.composition.edges[id]
@@ -31,7 +54,7 @@ function edgeText(project: Project, id: string): string {
   const end = (nodeId: string, portId: string) => { const n = project.composition.nodes[nodeId]; return `${n?.label ?? nodeId} · ${n?.ports.find((p) => p.id === portId)?.label ?? portId}` }
   return `${end(e.source.nodeId, e.source.portId)} → ${end(e.target.nodeId, e.target.portId)}`
 }
-export function StructureView({ project, store, selectedId, selectedIds, onSelect, onError }: Props) {
+export function StructureView({ project, store, selectedId, selectedIds, onSelect, onError, viewKey = 'structure' }: Props) {
   const container = useRef<HTMLDivElement>(null), [ready, setReady] = useState(false), userMoved = useRef(false)
   useEffect(() => {
     const el = container.current; if (!el) return
@@ -58,6 +81,17 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
   // 다른 작품을 열면(새 작품 기록 = 새 store) 새 구조 전체가 보이게 다시 맞춤(전에는 처음 그린 작품 기준이라 새로 연 작품의 노드가 화면 밖에 있을 수 있었음)
   const flow = useRef<ReactFlowInstance<ModuleNode> | null>(null)
   useEffect(() => { const f = flow.current; if (f) window.requestAnimationFrame(() => { void f.fitView({ padding: 0.1 }) }) }, [store])
+  // VIEW-POS-01: 보기를 바꾸면 그 보기에서 마지막으로 본 위치·확대로(처음 가는 보기면 지금 화면 그대로 시작). 사람이 옮긴 화면은 그 보기 것으로 저장.
+  const shownKey = useRef(viewKey)
+  useEffect(() => {
+    const f = flow.current; if (!f) { shownKey.current = viewKey; return }
+    const saved = viewportsOf(store)
+    if (shownKey.current !== viewKey) saved.set(shownKey.current, f.getViewport())
+    shownKey.current = viewKey
+    const want = saved.get(viewKey)
+    userMoved.current = !!want // 처음 가는 보기는 그 칸 크기에 맞춰 다시 맞춤(PANE-REFIT), 다녀온 보기는 그때 화면 그대로
+    if (want) window.requestAnimationFrame(() => { void f.setViewport(want) })
+  }, [viewKey, store])
   // NODE-REVEAL(real-app 2026-11-07): 고른 노드가 화면 밖이면(새로 추가한 노드, 작품 목록에서 고른 노드) 그 노드로 옮겨 보여 준다 — 확대는 그대로.
   useEffect(() => {
     if (!selectedId) return
@@ -96,9 +130,39 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
       return changed ? out : prev
     })
   }
+  // PD-11: 이어진 단자(고리를 채워 보임) · 선 끄는 중 맞는 단자 찾기
+  const connectedPorts = useMemo(() => {
+    const m = new Map<string, Set<string>>(), add = (n: string, p: string) => { let s = m.get(n); if (!s) { s = new Set(); m.set(n, s) } s.add(p) }
+    for (const id of project.composition.edgeOrder) { const e = project.composition.edges[id]; if (e) { add(e.source.nodeId, e.source.portId); add(e.target.nodeId, e.target.portId) } }
+    return m
+  }, [project])
+  // PD-12 GAP-025: 조절 입력 우클릭 → "MIDI 노브로 움직이기"(다음에 돌린 CC 하나가 이 입력에 이어짐 · 노드 더하기 + 잇기 = 실행 취소 한 칸)
+  const [portMenu, setPortMenu] = useState<{ nodeId: string; portId: string; x: number; y: number } | null>(null)
+  const [learning, setLearning] = useState<{ label: string; cancel: () => void } | null>(null)
+  const onPortMenu = useMemo(() => (nodeId: string, portId: string, x: number, y: number) => setPortMenu({ nodeId, portId, x, y }), [])
+  const projectRef = useRef(project); projectRef.current = project
+  useEffect(() => { if (!learning) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { learning.cancel(); setLearning(null) } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [learning])
+  useEffect(() => () => { learning?.cancel() }, [learning])
+  const startLearn = (nodeId: string, portId: string) => {
+    const n = project.composition.nodes[nodeId], port = n?.ports.find((q) => q.id === portId)
+    if (!n || !port) return
+    const label = `${n.label} · ${port.label}`
+    const cancel = midiInputs.learn((m) => {
+      setLearning(null)
+      const p = projectRef.current, at = p.layout.nodes[nodeId] ?? { x: 0, y: 0 }
+      const id = `node-midi-${m.channel}-${m.cc}-${Date.now().toString(36)}`
+      const ops = learnOps(p, m, { nodeId, portId }, id, { x: at.x - 260, y: at.y })
+      if (!ops.length) { onError(`이미 이어져 있어요: CC${m.cc} → ${label}`); return }
+      const r = store.dispatch(transaction(ops, `MIDI 배우기: CC${m.cc} → ${label}`))
+      if (!r.ok) onError(r.error.message)
+    })
+    setLearning({ label, cancel })
+  }
+  const lookup = useMemo<PortLookup>(() => (nodeId, portId) => project.composition.nodes[nodeId]?.ports.find((p) => p.id === portId), [project])
+  const none = useMemo(() => new Set<string>(), [])
   const nodes: ModuleNode[] = project.composition.nodeOrder.flatMap(id => {
     const module = project.composition.nodes[id], position = project.layout.nodes[id]
-    return module && position ? [{ id, type: 'module' as const, position, data: { module, coverage: coverage.get(id), executors: executorsOf.get(id) ?? [] }, selected: id === selectedId || !!selectedIds?.includes(id), className: related.nodeIds.includes(id) ? 'dependency-node' : '', width: 210, ...(measured[id] ? { measured: measured[id] } : {}) }] : []
+    return module && position ? [{ id, type: 'module' as const, position, data: { module, coverage: coverage.get(id), executors: executorsOf.get(id) ?? [], connected: connectedPorts.get(id) ?? none, lookup, onPortMenu }, selected: id === selectedId || !!selectedIds?.includes(id), className: related.nodeIds.includes(id) ? 'dependency-node' : '', width: 210, ...(measured[id] ? { measured: measured[id] } : {}) }] : []
   })
   const edges = project.composition.edgeOrder.flatMap(id => {
     const e = project.composition.edges[id]
@@ -130,8 +194,15 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
     reconnected.current = true; cloning.current = false
   }
   const endpoints = (direction: 'in' | 'out') => project.composition.nodeOrder.flatMap(id => project.composition.nodes[id]?.ports.filter(p => p.direction === direction).map(p => <option key={`${id}/${p.id}`} value={`${id}/${p.id}`}>{project.composition.nodes[id]?.label} · {p.label}</option>) ?? [])
-  return <section className="structure-view" aria-label="작품 구조"><div ref={container} className="structure-canvas" data-testid="structure-canvas" onPointerCancel={() => { if (store.getSnapshot().gesture) store.cancelGesture() }}>
-    {ready && <ReactFlow<ModuleNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.2} maxZoom={2.5} colorMode="dark" deleteKeyCode={null} onNodesChange={onNodesChange} onConnect={connect} onReconnectStart={(e) => { reconnected.current = false; cloning.current = 'ctrlKey' in e && (e.ctrlKey || e.metaKey) }} onReconnect={reconnect} onReconnectEnd={(_, e, _type, state) => reconnectEnd(e, !!state.toHandle)} onNodeClick={(_, n) => { setSelectedEdge(null); onSelect(n.id) }} onEdgeClick={(_, e) => setSelectedEdge(e.id)} onPaneClick={() => setSelectedEdge(null)} onInit={(f) => { flow.current = f }} onMoveStart={(e) => { if (e) userMoved.current = true }}
+  const menuNode = portMenu ? project.composition.nodes[portMenu.nodeId] : undefined, menuPort = menuNode?.ports.find((q) => q.id === portMenu?.portId)
+  return <section className="structure-view" aria-label="작품 구조">
+    {learning && <p className="midi-learn" role="status">MIDI 노브를 돌려 주세요 → {learning.label}{midiDevice.fake ? ' · 가짜 MIDI(시험) 켜짐' : midiDevice.connected ? '' : ' · MIDI 장치가 아직 안 켜졌어요(우클릭 메뉴에서 켜기)'} · Esc 취소</p>}
+    {portMenu && menuNode && menuPort && <ContextMenu x={portMenu.x} y={portMenu.y} label="단자 메뉴" onClose={() => setPortMenu(null)} entries={[
+      { heading: `${menuNode.label} · ${menuPort.label}`, id: 'h' },
+      { id: 'midi-learn', label: 'MIDI 노브로 움직이기(배우기)', onSelect: () => startLearn(portMenu.nodeId, portMenu.portId) },
+      ...(!midiDevice.connected && !midiDevice.fake ? [{ id: 'midi-connect', label: midiDevice.supported ? 'MIDI 장치 켜기' : 'MIDI 장치 켜기(이 화면은 지원 안 함)', disabled: !midiDevice.supported, onSelect: () => { void midiDevice.connect().then((r) => { if (!r.ok) onError(r.reason); else onError(r.ports.length ? `MIDI 장치 켬: ${r.ports.join(', ')}` : 'MIDI를 켰지만 꽂힌 장치가 없어요') }) } }] : []),
+    ]} />}<div ref={container} className="structure-canvas" data-testid="structure-canvas" onPointerCancel={() => { if (store.getSnapshot().gesture) store.cancelGesture() }}>
+    {ready && <ReactFlow<ModuleNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.2} maxZoom={2.5} colorMode="dark" deleteKeyCode={null} onNodesChange={onNodesChange} onConnect={connect} onReconnectStart={(e) => { reconnected.current = false; cloning.current = 'ctrlKey' in e && (e.ctrlKey || e.metaKey) }} onReconnect={reconnect} onReconnectEnd={(_, e, _type, state) => reconnectEnd(e, !!state.toHandle)} onNodeClick={(_, n) => { setSelectedEdge(null); onSelect(n.id) }} onEdgeClick={(_, e) => setSelectedEdge(e.id)} onPaneClick={() => setSelectedEdge(null)} onInit={(f) => { flow.current = f }} onMoveStart={(e) => { if (e) userMoved.current = true }} onMoveEnd={(e, vp) => { if (e) viewportsOf(store).set(shownKey.current, vp) }}
       onNodeDragStart={(_, n) => { onSelect(n.id); const r = store.beginGesture(`move-${n.id}`, '노드 이동'); if (!r.ok) onError(r.error.message) }}
       onNodeDrag={(_, n) => { const r = store.updateGesture(transaction([{ type: 'node.move', args: { nodeId: n.id, ...n.position } }], '노드 이동')); if (!r.ok) onError(r.error.message) }}
       onNodeDragStop={(_, n) => { const r = store.updateGesture(transaction([{ type: 'node.move', args: { nodeId: n.id, ...n.position } }], '노드 이동')); if (r.ok) store.commitGesture(); else onError(r.error.message) }}

@@ -1,4 +1,7 @@
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { BarKnob, RingKnob, useValueDrag } from './param-controls.tsx'
+import { knobStyle } from './knob-style.ts'
+import { mediumOf } from './medium.ts'
 import { soundEffectOf } from '../loop/control-graph.ts'
 import { replayedSoundEffect } from '../loop/sim-live.ts'
 import { parseExpr } from '../model/expr.ts'
@@ -22,8 +25,18 @@ function Parameter({ node, param, store, onError }: ParamProps) {
     const r = store.dispatch(tx(Number(draft))); if (!r.ok) { onError(r.error.message); setDraft(String(param.base)) }
   }
   const finish = () => { if (store.getSnapshot().gesture?.key === `param-${node.id}-${param.id}`) store.commitGesture() }
-  return <div className="parameter"><label htmlFor={`number-${node.id}-${param.id}`}>{param.label}<span>{param.unit ?? '기본값'}</span></label>
-    <div className="param-controls"><input aria-label={`${param.label} 슬라이더`} type="range" min={param.min} max={param.max} step="any" value={param.base}
+  // PD-11: 노브(A 링 / B 막대)와 숫자 칸 끌기는 같은 제스처 길(슬라이더와 같은 열쇠 → 끌기 한 번 = 실행 취소 한 칸)
+  const target = { store, gestureKey: `param-${node.id}-${param.id}`, label: param.label, min: param.min, max: param.max, value: param.base, tx, onError }
+  const knob = useValueDrag(target), scrub = useValueDrag(target)
+  const style = useSyncExternalStore(knobStyle.subscribe, knobStyle.get)
+  const numberRef = useRef<HTMLInputElement>(null)
+  const ratio = param.max > param.min ? (param.base - param.min) / (param.max - param.min) : 0
+  const typing = () => { const el = numberRef.current; if (!el) return; el.focus(); el.select() }
+  return <div className="parameter" data-knob={style}><label htmlFor={`number-${node.id}-${param.id}`}>{param.label}<span>{param.unit ?? '기본값'}</span></label>
+    <div className="param-controls"><span className={`knob knob-${style}`} data-active={knob.active || undefined} title="위아래·좌우로 끌기 · Shift 미세 · Alt 크게 · Esc 취소 · 키보드 ↑↓←→"
+      onPointerDown={(e) => { knob.onPointerDown(e); (e.currentTarget.querySelector('input') as HTMLInputElement | null)?.focus({ preventScroll: true }) }} {...knob.handlers}>
+      {style === 'ring' ? <RingKnob ratio={ratio} active={knob.active} /> : <BarKnob ratio={ratio} active={knob.active} />}
+      <input className="knob-input" aria-label={`${param.label} 슬라이더`} type="range" min={param.min} max={param.max} step="any" value={param.base}
       onKeyDown={e => {
         if (e.nativeEvent.isComposing || e.altKey || e.ctrlKey || e.metaKey || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return
         e.preventDefault()
@@ -34,8 +47,11 @@ function Parameter({ node, param, store, onError }: ParamProps) {
       }}
       onPointerDown={() => { const r = store.beginGesture(`param-${node.id}-${param.id}`, `${param.label} 변경`); if (!r.ok) onError(r.error.message) }}
       onChange={e => { const r = store.getSnapshot().gesture ? store.updateGesture(tx(Number(e.target.value))) : store.dispatch(tx(Number(e.target.value)), { coalesceKey: `${node.id}/${param.id}` }); if (!r.ok) onError(r.error.message) }}
-      onPointerUp={finish} onBlur={finish} onPointerCancel={() => { if (store.getSnapshot().gesture) store.cancelGesture() }} />
-      <input id={`number-${node.id}-${param.id}`} aria-label={`${param.label} 값`} aria-describedby={`hint-${node.id}-${param.id}`} type="number" step="any" min={param.min} max={param.max} value={draft} onChange={e => setDraft(e.target.value)} onBlur={numeric} onKeyDown={e => {
+      onPointerUp={finish} onBlur={finish} onPointerCancel={() => { if (store.getSnapshot().gesture) store.cancelGesture() }} /></span>
+      <input ref={numberRef} className="scrub-number" data-scrubbing={scrub.active || undefined} id={`number-${node.id}-${param.id}`} aria-label={`${param.label} 값`} aria-describedby={`hint-${node.id}-${param.id}`} type="number" step="any" min={param.min} max={param.max} value={draft} onChange={e => setDraft(e.target.value)} onBlur={numeric}
+        // ScrubNumber: 입력 중이 아니면 끌기 = 값(3px 넘게 움직여야 시작), 그냥 누르면 입력(전부 골라 바로 타자)
+        onPointerDown={e => { if (document.activeElement === e.currentTarget) return; scrub.onPointerDown(e, { threshold: 3, onClick: typing }) }} {...scrub.handlers}
+        onDoubleClick={typing} onKeyDown={e => {
         if (e.nativeEvent.isComposing || e.altKey || e.ctrlKey || e.metaKey) return
         if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
           e.preventDefault()
@@ -45,7 +61,7 @@ function Parameter({ node, param, store, onError }: ParamProps) {
         if (e.key === 'Enter') e.currentTarget.blur()
         if (e.key === 'Escape') { e.preventDefault(); setDraft(String(param.base)); e.stopPropagation() }
       }} /></div>
-    <small id={`hint-${node.id}-${param.id}`}>{param.min} — {param.max} · ↑↓ 조절 / Shift 미세 · Enter 확정 / Esc 취소<br />모듈레이션/자동화 미연결</small></div>
+    <small id={`hint-${node.id}-${param.id}`}><span className="param-range">{param.min} — {param.max}</span> · 끌기 / ↑↓ 조절 · Shift 미세 · Alt 크게 · Enter 확정 / Esc 취소<br />모듈레이션/자동화 미연결</small></div>
 }
 /** Q-20: 이 노드를 실제로 누가 읽고, 결과까지 어떤 길로 가는지(plan 그대로) */
 function Reach({ project, nodeId }: { project: Project; nodeId: string }) {
@@ -82,7 +98,7 @@ function CodeEditor({ nodeId, source, store, onError }: { nodeId: string; source
   const parsed = parseExpr(text)
   const apply = () => { const r = store.dispatch(transaction([{ type: 'node.code.set', args: { nodeId, source: text } }], '식 바꾸기')); if (!r.ok) onError(r.error.message) }
   return <div className="inspector-code">
-    <label>식 <span className="muted">x = 들어온 값 · t = 초 · prev = 앞 출력 · px = 앞 입력 · sin cos abs min max clamp mix step …</span>
+    <label>식 <span className="muted">x = 들어온 값 · t = 초 · dt = 한 바퀴(식 소리는 한 샘플) · prev = 앞 출력 · px = 앞 입력 · <code>이름 = 식;</code> 줄 = 이어지는 상태 · sin cos abs min max clamp mix step …</span>
       <textarea aria-label="식" value={text} rows={3} spellCheck={false} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); if (parsed.ok && text !== source) apply() } }} /></label>
     {!parsed.ok && <p className="muted" role="status" data-testid="code-problem">읽을 수 없어요 — {parsed.error}</p>}
     <button disabled={!parsed.ok || text === source} onClick={apply} title="실행 취소 한 칸으로 되돌릴 수 있어요 (Ctrl+Enter)">식 적용</button>
@@ -98,8 +114,8 @@ export function Inspector({ project, store, selectedId, onError }: Props) {
     if (!position || !Number.isFinite(Number(value)) || !value.trim()) { onError('유효한 좌표를 입력해 주세요.'); return }
     const r = store.dispatch(transaction([{ type: 'node.move', args: { nodeId: node.id, ...position, [axis]: Number(value) } }], '노드 좌표 변경')); if (!r.ok) onError(r.error.message)
   }
-  return <aside className="inspector" aria-label="Inspector"><div className="panel-heading"><h2>Inspector</h2><button aria-pressed={pinned !== null} disabled={!id} onClick={() => setPinned(pinned ? null : selectedId)}>{pinned ? 'Pinned · 해제' : 'Follow · 고정'}</button></div>
-    {!node ? <p>{pinned ? '고정한 노드가 삭제됐습니다. 고정을 해제하세요.' : '결과 또는 구조에서 대상을 선택하세요.'}</p> : <><h3>{node.label}</h3><p className="muted">{node.kind}{node.mock ? ' · Mock 노드' : ''}</p>
+  return <aside className="inspector" aria-label="Inspector" data-medium={node ? mediumOf(node) : undefined}><div className="panel-heading"><h2>Inspector</h2><button aria-pressed={pinned !== null} disabled={!id} onClick={() => setPinned(pinned ? null : selectedId)}>{pinned ? 'Pinned · 해제' : 'Follow · 고정'}</button></div>
+    {!node ? <p className="inspector-empty">{pinned ? '고정한 노드가 삭제됐습니다. 고정을 해제하세요.' : '결과 또는 구조에서 대상을 선택하세요.'}</p> : <><h3><span className="kind-dot" aria-hidden="true" />{node.label}</h3><p className="muted inspector-kind">{node.kind}{node.mock ? ' · Mock 노드' : ''}</p>
       <Reach project={project} nodeId={node.id} />
       <Cause project={project} nodeId={node.id} />
       <label>이름<input key={`${node.id}/${node.label}`} aria-label="노드 이름" defaultValue={node.label} onBlur={e => { if (e.target.value === node.label) return; const r = store.dispatch(transaction([{ type: 'node.rename', args: { nodeId: node.id, label: e.target.value } }], '노드 이름 변경')); if (!r.ok) onError(r.error.message) }} /></label>

@@ -12,7 +12,9 @@
  */
 import type { GraphNode, NodeId, Project } from '../model/types.ts'
 import { seededRandom } from './signal.ts'
+import { SIM_RELATION_PORTS } from '../model/relation-ports.ts'
 import { createSeedProject } from '../model/seed.ts'
+import { fieldSource, resultFormIds } from './form3d.ts'
 
 export const SIM_NODE_TEMPLATE_ID = 'node-particles-sim'
 
@@ -30,20 +32,22 @@ export function simNode(id: string = SIM_NODE_TEMPLATE_ID): GraphNode {
       { id: 'force', label: 'Force', direction: 'in', domain: 'control', accepts: 'multi', combine: 'control-sum' },
       { id: 'out', label: 'Image', direction: 'out', domain: 'image' },
       { id: 'coherence', label: 'Coherence', direction: 'out', domain: 'control', unit: 'ratio', tags: ['입자 정렬도'] },
+      // PD-08 관계 잇기(값 하나가 아니라 상태의 구조): 지금 누가 누구의 이웃인가 · 다른 노드의 위상들 쪽으로 방향을 끌림
+      ...SIM_RELATION_PORTS.map((q) => structuredClone(q)),
     ],
     // 기본 결합 0.1·잡음 0.5 = 질서가 생겼다 무너지기를 되풀이하는 경계 근처(실측: 정렬도 0.24~0.44를 오감). 결합을 올리면 모이고, 잡음을 올리면 흩어짐.
     // CW-801 관계 규칙(이웃끼리 어떻게 영향을 주나): Attract(+모임/−흩어짐) · Lag(이웃의 몇 단계 전 방향에 반응 — 관계의 시간 지연) · Radius(이웃 거리, 칸)
-    params: [p('count', 'Count', 300, 10, 2000), p('speed', 'Speed', 1, 0, 5), p('coupling', 'Coupling', 0.1, 0, 1), p('noise', 'Noise', 0.5, 0, 1), p('seed', 'Seed', 11, 0, 999), p('attract', 'Attract', 0, -1, 1), p('lag', 'Lag', 0, 0, 8), p('radius', 'Radius', 1, 1, 3)],
+    params: [p('count', 'Count', 300, 10, 2000), p('speed', 'Speed', 1, 0, 5), p('coupling', 'Coupling', 0.1, 0, 1), p('noise', 'Noise', 0.5, 0, 1), p('seed', 'Seed', 11, 0, 999), p('attract', 'Attract', 0, -1, 1), p('lag', 'Lag', 0, 0, 8), p('radius', 'Radius', 1, 1, 3), p('entrain', 'Entrain', 0.3, 0, 1)],
     feedthrough: [], // 상태를 거친다 — 같은 순간 즉시 통과 없음(되먹임 고리를 만들어도 숨은 0-지연이 아님)
   }
 }
 
-export interface SimSettings { count: number; speed: number; coupling: number; noise: number; seed: number; attract: number; lag: number; radius: number }
+export interface SimSettings { count: number; speed: number; coupling: number; noise: number; seed: number; attract: number; lag: number; radius: number; entrain: number }
 const param = (n: GraphNode, id: string, fallback: number) => { const v = n.params.find((x) => x.id === id)?.base; return typeof v === 'number' && Number.isFinite(v) ? v : fallback }
 export const simSettings = (n: GraphNode): SimSettings => ({
   count: Math.round(Math.min(2000, Math.max(10, param(n, 'count', 300)))), speed: Math.min(5, Math.max(0, param(n, 'speed', 1))),
   coupling: Math.min(1, Math.max(0, param(n, 'coupling', 0.5))), noise: Math.min(1, Math.max(0, param(n, 'noise', 0.3))), seed: Math.round(param(n, 'seed', 11)),
-  attract: Math.min(1, Math.max(-1, param(n, 'attract', 0))), lag: Math.round(Math.min(8, Math.max(0, param(n, 'lag', 0)))), radius: Math.round(Math.min(3, Math.max(1, param(n, 'radius', 1)))),
+  attract: Math.min(1, Math.max(-1, param(n, 'attract', 0))), lag: Math.round(Math.min(8, Math.max(0, param(n, 'lag', 0)))), radius: Math.round(Math.min(3, Math.max(1, param(n, 'radius', 1)))), entrain: Math.min(1, Math.max(0, param(n, 'entrain', 0.3))),
 })
 
 const GRID = 12 // 이웃 찾기 칸(한 변). 반경 = 1/GRID
@@ -111,6 +115,30 @@ export class ParticleSim {
     this.t += dt
   }
 
+  /**
+   * PD-08 이웃 그래프(실제 상태에서): members[i] = i번째 꼭짓점이 따라가는 입자 번호. 두 입자가 같은 칸 또는 R칸 안(시뮬레이션과 같은 이웃 규칙)이면 이웃.
+   * 돌려줌: CSR(start[i]..start[i+1] 사이 list = i의 이웃 꼭짓점 번호). 자기 자신은 뺌.
+   */
+  neighbourGraph(members: ArrayLike<number>, R: number): { start: Int32Array; list: Int32Array } {
+    const m = members.length, cell = new Int32Array(m), buckets = new Map<number, number[]>()
+    for (let i = 0; i < m; i++) { const k = members[i]! % this.count, c = (Math.floor(this.x[k]! * GRID) % GRID) * GRID + (Math.floor(this.y[k]! * GRID) % GRID); cell[i] = c; let b = buckets.get(c); if (!b) buckets.set(c, b = []); b.push(i) }
+    const start = new Int32Array(m + 1), out: number[] = []
+    for (let i = 0; i < m; i++) {
+      start[i] = out.length
+      const cx = Math.floor(cell[i]! / GRID), cy = cell[i]! % GRID
+      for (let ox = -R; ox <= R; ox++) for (let oy = -R; oy <= R; oy++) for (const j of buckets.get(((cx + ox + GRID * 4) % GRID) * GRID + ((cy + oy + GRID * 4) % GRID)) ?? []) if (j !== i) out.push(j)
+    }
+    start[m] = out.length
+    return { start, list: Int32Array.from(out) }
+  }
+
+  /** PD-08 끌림: 입자 k의 방향이 위상 phases[k mod n] 쪽으로 strength만큼(한 바퀴 비율) 돈다 — 원 위의 각도끼리(값 복사가 아니라 상태끼리). */
+  entrain(phases: ArrayLike<number>, strength: number): void {
+    const n = phases.length
+    if (!n || !(strength > 0)) return
+    for (let k = 0; k < this.count; k++) { const d = phases[k % n]! - this.a[k]!; this.a[k] = this.a[k]! + strength * Math.atan2(Math.sin(d), Math.cos(d)) }
+  }
+
   /** 정렬도(order parameter): 입자 방향 단위 벡터 평균의 길이, 0(제각각) ~ 1(모두 같은 방향). 실제 상태에서 계산. */
   coherence(): number {
     let sx = 0, sy = 0
@@ -130,11 +158,21 @@ export function rasterize(sim: ParticleSim, w: number, h: number): Uint8ClampedA
   return px
 }
 
-/** 결과(Result)의 그림 입력에 바로 이어진 실제 시뮬레이션 노드들(작품 순서). */
-export function resultSimIds(p: Project): NodeId[] {
+/** 결과(Result)의 그림 입력에 바로 이어진 실제 시뮬레이션 노드들(작품 순서) — 결과 화면이 2D로 그리는 것. */
+export function directResultSimIds(p: Project): NodeId[] {
   const { nodes, edges, nodeOrder } = p.composition
   const into = new Set(Object.values(edges).filter((e) => { const t = nodes[e.target.nodeId]; return t?.kind === 'output' && t.ports.some((q) => q.id === e.target.portId && q.domain === 'image') }).map((e) => e.source.nodeId))
   return nodeOrder.filter((id) => into.has(id) && isSimNode(nodes[id]))
+}
+/**
+ * 결과에 실제로 닿는 시뮬레이션 전부(작품 순서): 결과 그림 입력에 바로 이어진 것 + 결과에 이어진 **실제 3D 형태의 field 입력**에 이어진 것(PD-01 —
+ * 입자가 형태를 둘러싼 껍질에서 움직이며 표면을 누름). 결과 바퀴가 돌리는 것은 이 목록(닿지 않는 시뮬레이션은 돌리지 않음 — 지어내지 않음).
+ */
+export function resultSimIds(p: Project): NodeId[] {
+  const { nodes, nodeOrder } = p.composition
+  const direct = new Set(directResultSimIds(p))
+  for (const f of resultFormIds(p)) { const s = fieldSource(p, f); if (s && isSimNode(nodes[s])) direct.add(s) }
+  return nodeOrder.filter((id) => direct.has(id))
 }
 
 /**

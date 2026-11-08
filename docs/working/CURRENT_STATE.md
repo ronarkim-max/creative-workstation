@@ -2,7 +2,99 @@
 
 문서 역할은 `README.md`(문서 지도). 항목별 상태는 `STATUS_REGISTRY.md`, 남은 일은 `TASKS.md`, 검사는 `DEV_CHECKS.md`. 2026-11-04 이전 이야기는 `history/CURRENT_STATE_2026-10-31_to_2026-11-04.md`(그대로 옮김).
 
-## 지금 (2026-11-07 새벽, Claude가 사용자 컴퓨터를 직접 조작하며 확인 — 사용자 전체 승인 "내 모든 권한을 승인해 줄게")
+## 지금 (2026-11-09 00:0x, 밤샘 — PD-11 마무리 → PD-12로)
+- 승인(결정 NIGHT-EXT/INSTALL/SENSOR/DEPLOY/FILES-01): 외부 앱 조작·TD 동의 창 Claude가 누름 · 무료만 설치 · 마이크·카메라 안 씀 · 제자리 업데이트 + 새 ZIP · 파일 관리자·터미널. PC 폴더 연결: 실행본 폴더 · `문서\Creative-Workstation` · `다운로드`.
+- **PD-11 D-03·D-04(Claude 범위 끝):** 버전 나란히 재기 미니 그래프 = 줄의 매체 색(GAP-042), 떠 있는 판 머리줄 통일, 합치기 고르기 줄 정렬, 버전 나무 지금 줄. 실제 PC(agent-desktop)에서 작품 1 → 후보 → 결과 → 나무 → 나란히 재기 실행 확인. 시험: artwork·loop e2e 81 통과. **남은 것 = 사용자 D-05**(써 보고 피드백 · 노브 A/B 고르기, 권장 B) · 라이트 테마는 범위 밖.
+- **PD-12:** 조각 2 MIDI 우클릭 배우기(GAP-025, `PD12_RECORDED_INPUT.md`) · 조각 3 기록 노드 기본 보간(GAP-030 사용자 결정에 맞춤). 장면(GAP-023)은 결정 요청 **SCENE-Q**(DECISION_REQUESTS) — 버전 재사용 권장.
+- **PD-13:** EXT-ROLE-01 조사 `PD13_EXT_ROLE_01_RESEARCH.md`(Houdini A/B 유력·Unreal·Resolume 보류). 무료판 설치는 SideFX·Epic **계정 로그인이 필요**해 못 함 → 아침 결정.
+- **PD-14 배포:** `tools/package-windows.sh`가 `mcp-hub.cjs`를 빠뜨리던 버그(그 ZIP은 안 켜졌을 것)·CSS 글꼴 절대 경로 고침 → 새 ZIP `다운로드\Creative-Workstation-PD11-Night-f2d563e-Windows.zip`(SHA256 b84b8279…) — **실제 Windows에서 풀어 켜고 작품 1이 도는 것 확인**(`다운로드\CW-PD11-Night-test`). 쓰시던 실행본도 UI + 데스크톱 코드 제자리 갱신(백업 `resources\app\bak-night-152657`), 켜짐 확인.
+- 시험: vitest 841 · check:outside 62 · desktop shell 4 · e2e 135/136(실패 PD-06은 다른 검사와 겹친 부하 중 — 따로 2번 통과). 위험: 무거운 e2e가 부하에 민감.
+- **PD-13 실제 PC(00:4x, NIGHT-EXT-01):** Blender 5.2·TD 2025.33230을 Claude가 켬 → 앱 결과에 Blender 실제 화면이 들어옴 → 외부 연결 패널의 "뒤에서 짓기(MCP)" 단추 3개가 보임(새 데스크톱 코드에서 mcp-hub 정상) → **세계수(시험) Blender 장면 = "지었어요"(약 20초)**. **관찰(미해결):** 짓기 뒤 앱으로 오던 Blender 실제 화면이 30초 넘게 안 돌아옴(배지가 MOCK으로), Blender는 살아 있음 — 원인 미확인(짓기 동안 다리 끊김? 이번 권한 변경과의 관계 확인 필요). Blender를 앞으로 꺼내도(가려짐 때문이면 돌아와야 함) 안 돌아옴 → 다음: Blender 콘솔의 "CW bridge:" 줄 확인, 짓기가 장면·3D 보기를 바꿨는지, 짓기 전 커밋(fcd5926 데스크톱)에서도 같은지 비교. TD·Max 짓기는 아직 안 함. Blender 창은 GPU라 화면 캡처에 내용이 안 잡힘 → 앱 결과 화면으로 확인해야 함.
+- agent-desktop 주의: `aria-pressed`(switch로 보임)·`aria-expanded` 단추는 `click`(기본 동작)으로 안 눌림 → `toggle`/`expand`를 씀(앱 문제 아님 — 사람 마우스·키보드는 됨).
+
+## 앞 (2026-11-08 23:3x, PD-11 합치기 + 다듬기 2 — 작업 브랜치 `claude/pd-00-02-first-artwork`)
+- 두 세션의 파일럿을 비교해 합침(사용자 22:35 "더 좋은 쪽으로 선택하고 결합"): **원래 세션 `claude/pd-11-pilot`(A)를 바탕**(툴팁·차용 기록·시험 맞춤·문서까지 더 완성), 이 세션 `claude/pd-11-pilot-b`(B)에서 **진짜 라이선스 원문(react-remove-scroll-bar)·화면 촬영 도구 `app/tools/pd11-shots.ts`**만 가져옴. 제3자 고지는 원문 우선, 원문이 없는 `client-only` 하나만 "만든 글"이라고 밝힌 표준 MIT 글.
+- **다듬기 2 = CRISP-01**(사용자 23:02~23:04 "딱딱하면서도 예쁘게 · 더 작게 · 각지게 · AI 티"): `app/src/app/theme-crisp.css` — 모서리 0, 조작기 24px, 흐린 유리·알약·✦ 걷어냄, 노드 위 매체 색 2px 띠·행 격자·고정폭 이름표. 정본 `DESIGN_SYSTEM_V2_PD11.md` §8, 결정 `DECISIONS_CURRENT.md` CRISP-01. 좁은 칸 패널 머리줄(제목 먼저) 고침.
+- 검사(클라우드, 브라우저 화면): typecheck · lint(경고만) · vitest 835 · check:outside 62 · e2e 132 중 131 + 실패 1(PD-09 버전 나란히 재기, 옆에서 빌드·촬영을 같이 돌린 부하 중 시간 초과 — 따로 4번 다 통과). 전후 그림: `evidence/PD-11/cmp-structure.png`·`cmp-inspector.png`, 크기별 `evidence/PD-11/crisp/`.
+- **실제 PC 반영(23:3x):** 실행본 `Downloads\Creative-Workstation-Loop-C-3d1ccd8-Windows (1)\…\resources\app\ui`만 교체(백업 `ui.bak-fcd5926`·`ui.old-pd11b`, 데스크톱 코드는 fcd5926 이후 바뀐 것 없음), `BUILD-INFO.txt` = df38f04. agent-desktop으로 켜서 확인: 글꼴(Pretendard) 불러옴(UI는 `--base ./`로 빌드해야 글꼴 경로가 맞음) · 접근성 이름 그대로. 확인 중 고친 것: CSS로 붙인 "AI" 표가 버튼 이름에 섞임 → `content: "AI" / ""`, 비활성 기본 단추 글 안 보임.
+- 남은 것: 노브 기본 A/B 고르기(사용자 — Claude 권장 B 막대: 각진 화면에 맞음) · 범위 밖 화면(Capture·버전 나무·AI 검토) 같은 언어로.
+
+## 앞 (2026-11-08 22:xx, PD-11 화면 교체 파일럿 D-02 — 갈래 `claude/pd-11-pilot`, main 아님)
+- 사용자 "디자인이랑 UIX 외관 전체를 교체 … 오픈소스 UI … 애플처럼"(UI-OSS-01·APPLE-UX-01) → `DESIGN_SYSTEM_V2_PD11.md` §6의 1~7을 실제 앱에. **배치·작동·접근성 이름은 그대로**(시험이 같은 이름으로 누름).
+- 한 것: 토큰 v2(따뜻한 검정·머리카락 선·파랑은 조작/초점만·색은 매체만) + 글꼴을 앱에 넣음(Pretendard Variable·JetBrains Mono) · 위쪽 줄 한 줄(이름 | 결과/구조/나란히 분절 버튼 | 되돌리기·다시·저장·열기·검색), 긴 안내 문장은 툴팁으로 · 패널 머리줄 얇게(번호 + 이름, 아이콘은 올렸을 때만 진하게) · 노드 카드 8px·종류 점·단자 고리(이으면 채움, 끄는 중 맞는 단자만 밝게) · Inspector 끌어서 바꾸는 숫자 칸 + 노브 A(링)/B(막대, 명령 검색 "설정"에서 바꿈, 기본 A) · 명령 검색(Ctrl/⌘+K·F3, cmdk) · 알림(sonner) · 우클릭 메뉴 재질.
+- 전후 화면: `docs/working/evidence/PD-11/`(before-*/after-*). 차용 기록: `BORROWING_LEDGER.md` 1절·4c절.
+- 안 한 것: Capture·Library·실험·버전 나무·AI 검토 화면 전체 재디자인(범위 밖), 라이트 테마. 사용자 확인 전 — 실제 PC(Windows·Electron) 화면 확인 안 함.
+
+## 앞 (2026-11-08 22:10 — 앞 세션 인계)
+- **진행 중: PD-11 전면 시각 교체 파일럿(D-02)** — 서브 에이전트가 `DESIGN_SYSTEM_V2_PD11.md` 범위 1~7을 구현 중 — 커밋마다 원격 **`claude/pd-11-pilot`** 브랜치에 push(합치지 않음). 다음 세션: `git fetch origin claude/pd-11-pilot` 후 그 브랜치에서 `docs/working/evidence/PD-11/` 전후 화면을 직접 보고 검토 → 합치기 → 실제 PC 반영(`deploy2.sh` 새 tgz 이름) → 사용자에게 전후 화면.
+- 오늘 한 것(모두 작업 브랜치에 push): Blender·TD·Max **MCP 뒤에서 짓기**(실제 PC 20.4·7.4·8.1초) · MCP-UNDO-01/COPY-01 · NO-PAID-API-01 · MAP-02 기본 범위 · DEDUP · SHADOW-LATE-01 · KEEP-STARRED-01 · VIEW-POS-01 · **결과 창 타임라인**(RESULT-TIMELINE-01, 실제 TD에서 나타나고 시간이 흐름 확인 — 멈춤·옮기기는 사용자 눈 확인 "오케이") · **GitHub 전수 검증** `GITHUB_FULL_AUDIT_20261108.md`(남은 일 목록의 출처).
+- 실제 PC 주의: 앱 창이 뒤에 있으면 Electron이 타이머를 늦춰 CDP로 본 값이 멈춘 것처럼 보임 · device_commit_files로 같은 이름 덮어쓰기는 옛 내용이 갈 수 있음 → tgz 이름을 매번 새로 · TD는 앱을 다시 켤 때마다 TDMCP 동의(사람이 누름) · Blender 다리(range)는 Blender 재시작 전 옛 판.
+- 남은 큰 일: 결과에서 고르고 뜯기(외부 작품, TEAR-SEPARATE-01) · Blender 미리 그리기 + 이름표 그림 · 프레임 드랍 · 그물 멈출 때 값 복구 · PD-10 Skill Studio · 감사 A~E 나머지.
+
+## 앞 (2026-11-08 20:25, BACKGROUND-BUILD-01 — 사용자 "컴퓨터 유즈가 아니라 이 프로그램을 사용하고 MCP 사용해서 뒤에서 만든 다음 내 화면에는 결과물만")
+- **앱이 MCP로 뒤에서 짓는다(화면을 누르지 않음).** 데스크톱 본체가 `integrations/mcp_hub.py`를 한 번 띄우고, 렌더러는 앱에 든 짓기 이름만 고른다(코드를 보내지 못함 · `desktop/mcp-hub.cjs` BUILDS).
+  - Blender: 다리가 Blender Lab MCP 서버를 켬 → `execute_blender_code`로 `tree/tree_blender.py` = **실제 PC 20.4초, 곡선 2117개**.
+  - TD: 다리가 `/TDMCP` Active를 켬(Yolomode 늘 끔, 앱이 켠 것만 끊길 때 끔) → 허브가 TDMCP에 OAuth로 붙음 → `execute_code`로 `tree/tree_td.py` = **실제 PC 7.4초, 연산자 30개, out_picture ← tree_final**. 앱을 켤 때마다 한 번 TD 안 "Allow full control"을 **사람이** 누름(토큰 메모리만).
+  - 이미 /cw_probe가 있는 TD는 `touchdesigner_refresh_bridge.py`로 다리 코드만 새 판으로(Textport 한 줄, 설치 때만). 시작 파일 CW_Start_*.toe는 아직 옛 다리.
+- Max: 사용자 PC 오디오 출력을 SMSL ASIO로 바꿔 소리 남(사용자 "들려"). **Max도 MCP로 뒤에서 지음(실제 PC 8.1초, 190단계 = 물체 87·선 101):** 기본 패치 `live-max/creative_workstation_max_mcp.maxpat`(앱 다리 + MCP 에이전트, 앱이 켤 때만) 안에 `tree/tree_max_build.json`(make_tree_maxpat.py가 같은 소리로 씀) 순서대로. Max MCP는 코드 실행 도구가 없어 구조 도구만(허브가 허용 목록으로 막음). 중간에 실패하면 이번에 더한 물체만 되돌림 · 같은 이름 물체가 이미 있으면 짓지 않음(사람이 고친 것을 덮지 않음). 에이전트 Node 쪽은 우리 판(127.0.0.1만·브라우저 Origin 거절 — 원본은 모든 곳·모든 출처 허용). PC 설치는 `live-max/setup_max_mcp.cmd`.
+  - 짓다가 드러난 옛 버그: 세계수 패치의 `hip~`는 Pd 물체라 Max에 없음(옛 패치에서 잎 바스락 소리가 안 났을 것) → `svf~ 3800 0.5` 높은 통과로 고침. 신호 안전 검사: 메아리 되먹임 고리 2개 경고(이득 0.45라 의도한 것).
+- 결과 창: TD·Blender·겹치기 나누기 없앰 → 완성 결과 하나 · TD 그림 품질 기본 high.
+- 남은 것: 결과 창 타임라인(서브 에이전트 작업 중) · Blender 미리 그리기(뒤 프로세스) + TD 실시간 효과 · 프레임 드랍(TD 프레임마다 JPEG) · 시작 파일 다리 갱신 · 앱 버튼으로 세 짓기를 사람이 눌러 보기 · 전체 검사 다시.
+- Verified with: 실제 PC CDP로 `mcpBuild('tree-test')`·`mcpBuild('tree-test-td')` 결과 확인, TD Textport 기록(`[MCP] Web server started/stopped`, `OAuth authorization granted`). 앱 화면에 버튼(McpBuildRow)은 있으나 사람이 눌러 본 확인은 아직.
+- Philosophy fit: 화면 클릭 대신 프로그램의 실제 구조(코드·노드)로 짓고 그 구조가 그대로 남아 뜯기·고치기 가능 — 넓힘. TD 동의를 사람이 누르는 단계는 안전을 위해 남김(줄인 것 없음).
+
+## 지금 (2026-11-08 18:45, TREE-01 세계수 — 사용자 "블렌더로 씨앗에서 … 나무가 되는 과정을 3D로 · 터치 디자이너로 모션 · 이펙트 · 맥스로 사운드" · "진짜 웅장한 세계수처럼")
+- **세 프로그램이 각자 만들고 앱은 잇기만(그림·소리 안 만듦).** 실행 파일은 `integrations/tree/`:
+  - Blender `tree_blender.py`(Blender Python 콘솔에서 실행 · 새 장면 CW_Tree만, 저장 안 함): 뿌리 11갈래·줄기·가지 4단·잔가지 = 뼈대 곡선 2117개(점마다 birth·rbase·depth) + Geometry Nodes `CW_Tree_Grow`(growth보다 늦게 생기는 점 지움 · 굵기 = 나이 · 곡선 → 껍질 몸통 · 잎 다발·새싹·빛 열매) · 껍질 재질(물결·갈라짐·이끼·빛나는 결 glow) · 하늘·먼 산·씨앗·카메라 받침대(growth만큼 멀어짐, orbit만큼 돎). 움직임은 CW_Tree 값 growth·sway·flutter·orbit·glow만 따름.
+  - TD `tree_td.py`(Textport에서 · /cw_probe 안 tree_*만, `tree_td_off.py`로 되돌림): 움직임 tree_ctrl(주기 80초·바람 세기·boost) → tree_base → tree_motion/tree_out(growth·sway·flutter·orbit·glow·wind) · 이펙트: Blender 그림 → 잔상(feedback) → 빛 번짐 → 색 → 꽃가루(glow 때만) → 안개 → out_picture(1280×720).
+  - Max `creative_workstation_tree.maxpat`(`make_tree_maxpat.py`가 지음 · 다리 포함): 뿌리 울림(C1→C2·필터) · 합창(glow) · 바람(sway·wind) · 잎(flutter) · 가지 종소리(growth × 48 한 칸마다 5음 음계, 시들 땐 거꾸로) + 메아리 · level_out.
+  - 앱 `loop/tree-work.ts` + 시작 카드 "세계수 · Blender·TD·Max": TD 움직임 → Blender 값 5 · Max 상자 5 · Max 소리 크기 → 법칙 min(1, 4x) → TD boost(빛) = 고리 TD → Max → TD.
+- **실제 PC:** 잇기 11개가 모두 "보냄"(예: growth 0.989 → Blender·Max · Max level 0.083 → boost 0.333). 앱 결과 화면에 씨앗 → 새싹 → 세계수가 TD 이펙트와 함께 자람.
+- 실제 PC에서 고친 것: TD 다리는 기본값(0)인 값을 구조에 안 실음 → boost 자리를 이름으로 찾음 · 여러 입력 Composite가 256×256 → 결과 1280×720 고정 · growth를 30번/초로 바꾸면 Blender가 버벅임 → 0.0015 넘게 바뀔 때만 · 흔들림은 부모 빈 물체로(Geometry Nodes 재계산 피함) · 씨앗 때 카메라가 둔덕 속 → 받침대 높이 0.9 · 꽃가루 과다 → glow 때만.
+- **품질 2차(같은 날 18:50~19:20, 사용자 "진행해"):** 잎 다발 16장 성기게·짙은 초록 4색 · 줄기·뿌리 표면 굴곡(Geometry Nodes 잡음 × 굵기) · 굵은 버팀뿌리 · 먼 산 두 겹 · 씨앗 작게 · TD 120초 주기(새싹 단계 길게: 부드러운 곡선의 1.6제곱) · 빛줄기(위쪽 한 점에서 4번 키워 겹침) · 반딧불(다 자랄 무렵만) · 색 이동 없앰 · 결과 1280×720. 실제 PC 10초 간격 저장으로 씨앗 → 새싹 → 어린 나무 → 세계수 순서 확인.
+  - 실제에서 찾은 것: Blender 받은 값 걸음 제한(한 번에 0.01)이 Blender가 느릴 때 TD보다 20~40초 늦게 만듦 → 없앰 · TD 잡음 값은 0..1을 넘어(진폭 1 + 0.5) 문턱 0.99대는 화면이 점투성이 → 1.3(지금은 반딧불이 거의 안 보임 — 다음에 맞출 것).
+- 남은 것: 세 스크립트 실행이 사람 손(콘솔·Textport) — MCP로 실행하게(Blender Lab MCP·TDMCP) · 품질(잎 모양·Eevee 그림자·TD 빛줄기) · Blender가 최소화되면 그림이 멈춤(가려진 것은 됨) · Max 패치 소리는 아직 귀로 확인 안 함(level만 읽음).
+
+## 이전 (2026-11-08 17:00, MESH-01 네 프로그램 그물 — 사용자 "앱 입자라는 걸 없애고 모든 거를 맥스, TD, 블렌더, 에이블톤으로 … 서로서로 상호작용")
+- **앱은 그림·소리를 만들지 않음.** 작품 = 네 프로그램 사이 잇기 그물(`loop/mesh.ts`): 받기 노드(그 프로그램이 실제로 가진/계산한 값) → 법칙 노드(우리 식, 고칠 수 있음) → 보내기 노드(다른 프로그램 값 하나). 고리는 프로그램을 지나 닫힘(앱 그래프엔 고리 없음). 중계기 `app/mesh-runner.ts` 10번/초, 받지 못한 값은 지어내지 않음.
+- 첫 그물(받은 실제 구조로): Live 노브 → TD motion(돌기 빠르기) · TD spin(TD가 쌓은 값) → Max rule_in · Max freq(Max가 scale→mtof로 계산) → Blender 돌기 · Blender 실제 돌기 → Live 노브 · Blender → TD(갈래). 판에 잇기마다 흐르는 값과 고리.
+- **실제 PC:** Blender → TD → Max → Blender 고리가 돌며 값이 계속 바뀜(예: 돌기 1.860 → TD 빠르기 0.733 · TD spin 3596.7 → rule_in 0.683 · freq 471.6Hz → 돌기 2.338, 몇 초 뒤 1.159/0.532/3630.5/0.452/313.4/1.253). 결과 그림 = TD + Blender(앱 그림 없음, from_app은 검게). 실제 TD 2025의 Constant CHOP 값 이름은 const0value(고침).
+- **Live는 지금 받기만(LIVE-HANG):** 앱이 Live 노브로 값을 거듭 보내면 Live가 응답 없음 — 실제 PC에서 세 번(10번/초, 4번/초·1% 넘는 바뀜만, 2번/초 모두). 원인 확정 못 함(짐작: cw_live.js 값 바꾸기 + 지켜보기가 같이 돎). 그래서 `LIVE_WRITE_SAFE = false` — Blender → Live 잇기를 만들지 않고 Live → TD만(Live 노브를 사람이 돌리면 그물이 움직임). 판에 그 이유를 보임. Live 다리에 TCP keepalive(저장소 cw_max_net.js — amxd 안에는 아직 안 넣음).
+- **실제 PC(마지막 빌드, Live 받기만):** 잇기 4개 Live → TD · Blender → TD · TD → Max · Max → Blender, 고리 Blender → TD → Max → Blender. 예: Live Reverb Predelay 0.259 + Blender 돌기 0.567 → TD 빠르기 1.495 · TD spin 6594.6 → rule_in 0.647 · Max freq 350.6Hz → Blender 돌기 1.508. 화면 위에 다른 판(TD로 보내기 · 저장 안 한 작업 알림)이 겹침 — 고칠 것.
+- 검사: 단위 826 · 화면 130 · 바깥 통과 · 목록 1071.
+
+## 이전 (2026-11-08 16:30, FOUR-01 네 프로그램 한 작품 — 사용자 "블렌더·TD·맥스·에이블턴 다 활용해서 하나의 작품 … 선택·분리·결합 … 오늘 안에")
+- **시작 카드 "네 프로그램으로 한 작품"**(`loop/four-program.ts`): 지금 이어진 프로그램의 **실제 구조**로 한 거래(실행 취소 한 번)에 짓는다 — Live 값(장치 노브, 다리·버튼 제외) → 앱 입자 무리 → 앱 3D 표면 → 결과 그림 / 입자 정렬 → **Max 패치에서 옮긴 계산**(scale → mtof) → 식 소리 / 입자 정렬 → TD swarm 채널 → 잇기 → Blender 물체 값. 없는 프로그램은 쓰지 않고 이유를 말함. 결과 판(`four-panel.tsx`)에 프로그램별 무엇을 썼나·구조 열기·다시 짓기.
+- **하나의 그림:** 앱 결과 그림(실제 3D+입자)을 TD의 새 `from_app` 단계로 보냄(CWA1, `app-to-td.ts`·`desktop appToTd`) → TD `combine`이 TD 그림 + Blender 그림(from_blender) + 앱 그림을 합친 것이 결과 화면에 뜸. **Max도 실제로 돎:** 앱이 입자 정렬을 Max 규칙 자리 `rule_in`에 5번/초 넣고 Max가 scale → mtof → freq로 직접 계산(실제 0.137 → 173.93Hz = 옮긴 식과 같은 값).
+- **고르기·분리·결합(실제 PC):** 합친 TD 화면 위에서 3D 표면을 누르면 앱 부분이 골라짐(TD는 입력을 화면 전체로 채움 — `combine.prefit=fill` 실제 TD에서 확인) → 고른 것 판에 원인(Live 값·입자·3D)·같이 받는 것(Max 계산) → 뜯기: 라이브러리 조각에 Live 입력 노드(Ableton 경로)·입자·3D 구조 + 10초 움직임 → 결합: "만드는 규칙 붙이기"로 작품에 새 노드 3개.
+- 실제 PC에서 고친 것: Max 자동 다시 열기는 loadbang이 안 돌아 다리가 멈춤(패치를 닫고 다시 열어 해결 — 기록) · 남은 옛 Node for Max가 2초마다 붙어 살아 있는 다리를 밀어냄 → Max·Live 다리는 지금 연결이 2.5초 안에 보냈으면 새 조용한 연결을 받지 않음 · TD 화면 앞에서 고르기가 꺼져 있던 것 · Blender 시작 스크립트가 옛것(연결 비밀 값 없음) → Blender 콘솔에서 설치 스크립트로 새로.
+- 검사: 단위 821 · 화면 130(local) · 바깥(노드 63·파이썬 62) · 목록 1071.
+- 남은 것: 고른 것 판의 "같이 받는 것"(Max) 체크가 판을 다시 열면 풀림 · TD 시작 파일(CW_Start)은 아직 옛 /cw_probe(시험 프로젝트에서만 새로 만듦) · 앱 그림→TD 켜기는 작품 파일에 저장 안 됨(ASSUMPTION) · 사용자 TD 시험 프로젝트(mcp-test)의 옛 /cw_probe는 비밀 값 없어 거절됨(정상).
+
+## 이전 (2026-11-08 15:15, 오늘 프로토타입 — 사용자 "실질적으로 결과물을 낼 수 있는 구조부터 … 오늘 안에")
+- **AI에게 새 작품 만들게 하기:** 시작 카드에 글 칸 + "만들게 하기". 빈 작품(Result 노드만)에서 Claude가 노드 목록(3D 형태 노드 새로 넣음)에서 골라 짓고, 늘 쓰던 구조 제안 경로(검사·돌려 봄·변경 검토·실행 취소)로 들어옴.
+- **실제 PC 앱 확인:** "바람에 흩날리는 입자들이 모일수록 3D 표면이 떨리고 소리가 낮아지는 작품" → Claude가 노드 4개·연결 7개·식 2개 제안 → 적용 → 결과 화면에 실제 3D 표면+입자, 실제 식 소리(샘플마다 계산) 남 → 3D 물체를 고르면 원인(AI가 만든 노드들)이 보이고 → 뜯기로 라이브러리에 들어감.
+- 검사: 단위 816 · 화면 129(local 설정) · 바깥 통과 · 목록 1066. 실행본 PC에 넣음.
+- 다음: Laya 라우팅 · MAP-Elites · DDSP 투입(기본 기능), 추가 재료 모델(ACE-Step 등). 결정 기록 `DECISIONS_CURRENT.md` 2026-11-08 절.
+
+## 이전 (2026-11-08 14:40, M1·M2 해결 — 사용자 "M1 문제 해결하고 M2 재확인")
+- **M1 통과:** 실제 Max 9.0은 [js]·[v8] 어느 쪽도 상자 글을 알려 주지 않음(실험 패치로 확인) → 브리지가 저장된 .maxpat에서 상자 글을 읽고, 확실하지 않으면 표시 → 앱은 표시된 상자를 옮기지 않음. 실제로 `* 0.5 → mtof`가 `x * 0.5`로 옮겨짐.
+- **M2 통과:** Max 9.0의 [js] new Patcher는 창을 못 띄움 → 앱이 새 .maxpat 파일을 `max-rules`에 쓰고 운영체제로 엶. 실제 Max에 창이 뜨고 입력 60 → 46.2493(우리 식과 같음).
+- 검사: 단위 814 · 화면 129 · 바깥 61 통과. 실행본 PC에 다시 넣음(앱 + Max [js]). 시험용 창(probe·probe2·새 규칙 패치 2개)은 Max에 열려 있음 — 원래 브리지 패치는 그대로 다시 열어 둠.
+- 남은 것(TASKS): MAX-RECONNECT-STORM · LIVE-INPUT-RATE · Live 값 자릿수 · L3 귀로 듣기 · A1.
+
+## 이전 (2026-11-08 14:05, PD-08A 실제 앱 확인 — 사용자 "PD 11번 들어가기 전에 멈춰")
+- 실제 Live·Max에서 점검표 3A: L1·L2·L4·L5 통과, L3 파일·클립 통과(듣기 미룸), L6 기록 됨(받는 빈도 낮음), **M1 실패(MAX-FLOAT-TEXT: 0.5가 0으로)**, M2 창 안 뜸 → 고침(미확인), A1 안 함. 자세히 `REAL_APP_CHECKLIST.md` 3A 결과.
+- 고친 것(전체 검사 통과: 단위 812 · 화면 129 · 바깥 60): [js] 명령 고르기를 자기 키만(옛 SpiderMonkey `Object.prototype.watch` — 오디오·Arrangement 명령이 watch로 갔음, 시험이 재현) · Max 새 패치 붙잡기+보일 때만 성공 · 상자 글 `boxtext` 우선+한 번 진단 출력 · WAV 렌더 볼륨 0.2(화면과 같게) · 두 번 잇기 "이미 이어져 있어요" · 클립 이름 겹침.
+- PC 배포: Live·Max [js]는 PC에 넣음(cw_live.js는 장치 다시 넣어 적용 확인). 앱 화면 쪽(렌더 볼륨·잇기 글)은 실행본에 아직 안 넣음.
+
+## 이전 (2026-11-08 09:25, 사용자 한 번에 승인 → MCP·vork 시험)
+- 사용자 답: Tripo **계속 막음** · 앱 안 AI는 **제안만** · Blender Lab MCP·Ableton 후보 2개·Max·TD MCP **설치 허락** · vork **설치 허락**(마스터 플랜 브랜치 개편안 §9.6).
+- 실제 시험 결과는 개편안 §9.7(시험 폴더 `Documents/Creative-Workstation/mcp-trial`, 원본 안 건드림): Blender Lab MCP 읽기·고치기·복사 저장 **됨**(분리한 Blender 사용자 폴더) · Max MCP 읽기·추가·잇기·지우기 **됨** · TDMCP 서버 켬(인증 켠 채) — 동의 창은 사용자 승인 대기 · Ableton 두 후보는 파일만 배치(Live 안 설정·시험 세트 대기) · vork는 설치·도움말만, **GPU(GTX 1660 SUPER) 미지원으로 렌더 불가**.
+- **09:30~10:05 이어서:** TDMCP(인증 켠 채 OAuth 동의) 만들기·읽기·TD Ctrl+Z **됨** · windmonarch(도구 72, 만들기·undo) **됨** · Producer Pal(REST 도구 22, 노트 되읽기·Live Undo) **됨**. 밤새 멈춘 Live는 사용자 답대로 세트 버리고 다시 켬(그 사이 12.4.7 업데이트 설치). 자세히 §9.8.
+- 운영: TD는 접근성 트리가 없어 그 단계만 화면 클릭 · 명령은 `mcp-trial/bg.vbs <단계>`로 창 포커스 없이 실행.
+
+## 이전 (2026-11-07 새벽, Claude가 사용자 컴퓨터를 직접 조작하며 확인 — 사용자 전체 승인 "내 모든 권한을 승인해 줄게")
 - 브랜치 `claude/loop-d`(push됨, main 병합 안 함). 사용자 PC의 실행본(`Downloads\Creative-Workstation-Loop-C-3d1ccd8-Windows (1)\…`)은 **제자리 갱신**: `resources/app`·`integrations`만 이 브랜치 것으로 바꿈(옛 것은 `resources/app.bak-3d1ccd8`, `BUILD-INFO.3d1ccd8.txt`에 백업). 런타임(exe·dll)은 그대로. 지금 들어간 커밋은 BUILD-INFO.txt에 적힘.
 - **손 안 대고 연결(ZERO-TOUCH-CONNECT):** Blender — 사용자 startup 폴더 자동 시작(설치됨) + 나중에 켠 Blender가 연결을 넘겨받음. TD — 환경설정 시작 파일을 `Documents\Creative-Workstation\CW_Start_20261107_030347*.toe`(/cw_probe·멈춤 펌프 포함, 03:03 다시 설치)로(설치됨). real-app: 앱·TD·Blender를 껐다 켜도 손 안 대고 다시 붙음.
 - 이 밤에 real-app으로 확인한 것: 2.2(위아래·초당 10장·960폭), 2.3(BLENDER-UNDO 고침), 2.5(ROUTE-SEEN 고침), 2.7·2.8(Blender → TD 합성, 위아래·색), RESUME-FLUSH, NODE-DRAG-015, AUTO-RECONNECT, 선 끊기. 못 한 것: 소리를 켜야 하는 1.10·1.11(밤이라 스피커 소리를 내지 않음), 1.12, 2.10(작업 관리자가 관리자 권한이라 조작 불가), 3.3(파일 대화상자).
@@ -12,6 +104,23 @@
 - 운영 주의: 컴퓨터 조작의 "앱 열기"는 Blender·TD를 **새로 하나 더 켠다** — 작업 표시줄 미리보기로 고를 것.
 
 ## 최근 기록
+- **2026-11-08 01:30 PD-12 조각(Claude):** Live 값을 받은 그대로 기록 → "최근 10초 기록 잡기" → 결정적 기록 노드(보간·끊김 등급). `PD12_RECORDED_INPUT.md`. PD-10 도구 찾기.
+- **2026-11-08 00:40 PD-10 첫 판(Claude):** 역할 여러 개 도구를 다른 작품 노드에 모양으로 재바인딩 · 값 고치기 = 새 판(다시 등록) · 휴지통 · 손으로 고친 파일은 등록 풀림. `PD10_PERSONAL_TOOLS.md`. PD-09 소리 A/B 추가.
+- **2026-11-07 23:50 PD-09 첫 판(Claude):** 세 가지 다른 생성법(소리·3D·관계) 후보 · 버전 나란히 재기(같은 시계, 점수 없음) · 고른 것만 원래로 · 막힌 구조도 이유와 남김. `PD09_BRANCH_COMPARE.md`. PD-08A A2 오디오 WAV 클립·Arrangement 클립도(가짜 Live까지).
+- **2026-11-07 22:50 PD-08A A3 Live 값 → 작품 입력(Claude):** Live 노브·볼륨·팬·템포를 작품 입력 노드로, 10번/초 실제 값으로 결과 계산. unit+loopback+e2e-fake, real-app 대기. MCP·Tripo·vork 개편안 검토를 PR #61 브랜치에 §9로 올림(실제 상태 바로잡기·비용/권한/설치 게이트).
+- **2026-11-07 22:30 PD-08A S1 첫 조각(Claude):** Live MIDI 클립 → "Live 리듬" 노드(원본 노트 그대로·타격/밀림·당김/멈춤) → 잇기 → 같은 리듬으로 새 Live 클립. 등급 unit+loopback+e2e-fake, **real-app 미확인** — 사용자 PC에 알 수 없는 앞 창(Live 장치 화면 클릭 뒤)이 떠 화면 조작이 막힘, 사용자 허락이 필요해 넘김. 상세 `PD08A_LIVE_MAX_BUILD.md`.
+- **2026-11-07 AI 이름:** Claude·GPT를 고르면 버튼·알림·실행 취소 이름이 그 이름으로(PC 배포함).
+- **2026-11-07 AI를 구독 CLI로(사용자 선택 "구독 CLI로 연결"):** AI 패널 모델 고르기에 `Claude (구독 · Claude Code CLI)`·`GPT (구독 · Codex CLI)` — 이 컴퓨터 PATH에 있으면 보임. 프롬프트는 표준 입력만, 명령줄 인자 고정(Claude `-p --permission-mode plan`, Codex `exec --sandbox read-only`), 빈 임시 폴더에서 실행 후 지움, 답에서 JSON 한 덩어리만 꺼내 기존 검사(validate) 그대로. 종량제 API·키 복사 없음. 등급: fake-sdk(가짜 CLI 시험 `desktop/local-models.test.cjs`) + real-app 일부(사용자 PC 목록에 **Claude만 보임 — Codex는 PATH에서 못 찾음**). **real-app 확인(21:25):** 사용자 PC에서 Claude CLI로 "혼돈스럽게 떨리다가 가끔 멈추는 소리를 식으로 만들어서 결과에 이어줘" → 약 100초 만에 답, 검사 통과: 새 식 소리 노드 "혼돈 떨림+멈춤" 1개·연결 2개, 앱이 실제로 돌려 본 파형(세기 0.184, 되풀이 291→333Hz, 반복성 0.61~0.89) — 구조 제안이라 검토 대기로 둠(적용 안 함). Codex는 사용자 사용량 소진으로 나중에. 버튼 이름은 아직 "로컬 AI에게…"(후속 정리).
+
+- **2026-11-07 저녁, PD-08A 첫 판 (사용자 긴급 지시 — Ableton·Max, 같은 브랜치):** TD·Blender와 같은 연결 모양으로 Ableton(Max for Live 장치 `CW Bridge.amxd`, 7423)·Max 9(패치, 7424) — 실제 구조 탭·값 바꾸기(범위·그동안 바뀜 지킴)·실행 취소·실시간 값 · 작품 4마디 → Live 빈 칸 새 MIDI 클립 · 노트 하나. 가짜 LiveAPI·max-api 시험 통과, **진짜 Live·Max 확인 전(NOT COMPLETE)**. 정본 `PD08A_LIVE_MAX_BUILD.md`.
+- **2026-11-07 밤, PD-08 첫 조각 (같은 브랜치):** 단자 종류 `state`(상태 관계, 점선) · 입자 실제 이웃 그래프 → 발진기 결합 구조(네트워크 Kuramoto) · 발진기 위상 → 입자 방향 끌림(한 바퀴 늦음) — 값 복사·평균장과 다른 동기화를 시험으로 보임. 옛 작품은 이을 때만 단자 추가. W4 = W3 + 관계 고리. 정본 `PD08_RELATION_LINK.md`.
+- **2026-11-07 밤, PD-07 첫 조각 (같은 브랜치):** 식 언어에 이름 붙인 상태(`이름 = 식;`, gen~ History 차용)·`dt` · **식 소리** 노드(소리 스레드 AudioWorklet에서 식을 샘플마다 계산, eval 없음) · AI 관찰에 실제 파형(세기·반복 주기·반복성). Claude가 같은 계약으로 "주기 배가 혼돈 소리"를 쓰고 관찰로 고침 → W3. 앱에서 식 숫자 하나 고치면 실제 나가는 소리 높이가 바뀜(e2e). 임의 코드(JS·GLSL)는 CODE-NODE-Q 대기. 정본 `PD07_SOUND_LAW.md`.
+- **2026-11-07 저녁, PD-06 첫 판 (같은 브랜치):** 한 작품 한 바퀴를 브라우저 화면 시험 하나로 이음 — AI가 만든 W2 열기 → 원본 보호 실험 B → 결과에서 3D 표면 고르기 → 법칙만 뜯고 상태 담기 → 고치기 → 표면 Energy를 AI 법칙 입력에 다시 이어 소리를 움직임 → A 그대로·B 소리 원인 확인 → 저장·다시 열기. PC 실기·로컬 AI 작품으로는 아직. 정본 `PD06_ONE_LOOP.md`.
+- **2026-11-07 18시, PD-05 첫 조각 + 로컬 AI 실제 호출 (같은 브랜치):** 작업대 "어디에 다시 이을까"(잘린 입력 ← 지금 작품 출력, 조각 출력 → 지금 작품 입력) · 전체 작품에서 미리 돌려 보기 · 붙이고 잇기(실행 취소 한 번). 시연: 3D 표면 법칙을 뜯어 소리 변조에 이음 → 실제 Web Audio가 따름. 거짓 0 고침(상태 노드는 결과에 닿으면 그림에 안 이어도 돈다). 사용자 PC 로컬 AI(qwen3:4b) 실제 4판 기록 → `PD02_REAL_AI_MAKING.md`. 정본 `PD05_REASSEMBLE.md`.
+- **2026-11-07 17시 반, PD-04 (같은 브랜치, 사용자 외출 중):** 뜯을 때 **어디서 자를지**(규칙 노드마다 조각 안/바깥 입력, 기본 안 자름) · **그 순간 상태 담기**(입자·3D 표면·발진기) · 라이브러리 "조각 펼쳐서 고치기" 작업대(조각만 돌려 값·식·잘린 입력·상태를 바꾸고 원래와 실제 출력 나란히) · "고친 대로 작품에 붙이기"(담은 상태에서 시작). 경계 궤적(잘린 입력을 원래 기록으로)은 아직. 정본 `PD04_TEAR_DEPENDENCY_CUT.md`.
+- **2026-11-07 17시, PD-03 + 사용자 PC 첫 실행 (같은 브랜치):** 결과에서 3D 표면·껍질 위 입자를 **그리기와 같은 투영**으로 고르기(작품 1에서 입자가 엉뚱하게 잡히던 결함 고침) · 고른 형태의 원인(입력마다 이어진 노드·지금 값) · 지금 한 번만(밀기·누르기·끌어 돌리기 = 상태) vs 앞으로의 규칙(구조). **사용자 PC(Windows)에 새 판 제자리 갱신**: 작품 1 실제 GPU·실제 소리·표면 고르기 확인, 로컬 AI는 Ollama 미설치로 아직. 정본 `PD03_RESULT_PICK.md`.
+- **2026-11-07 15시 반, PD-02 (같은 브랜치):** AI가 **노드 목록 밖 새 계산 법칙**을 식으로 쓰고(`code` 단계·이름), 앱이 제안을 **실제로 돌려 본 관찰**(결과에 닿나·숫자 깨짐·출력 범위)로 고치게 함 — 앱 안 AI 버튼·CLI `describe`/`propose` 공통. **실제 모델 실행**: Claude Opus 5.5가 CLI로 "이완 발화 법칙"을 발명 → 관찰을 읽고 한 번 고침 → 작품 W2(`W2-ai-fire-law.v3.json`), 앱에서 실제 3D·Web Audio로 확인. 앱 안 로컬 Ollama 경로는 이 환경에서 0회. 검사: 단위 730 · 화면 113 · 목록 954. 정본 `PD02_REAL_AI_MAKING.md`, 기록 `evidence/PD-02/`.
+- **2026-11-07 15시, 마스터 플랜(PR #61) PD-00·PD-01 (Claude, 브랜치 `claude/pd-00-02-first-artwork`, PR #63 위):** **작품 1**(바람 → 입자 무리 → **실제 3D 표면** → 발진기 → 소리가 한 그래프·한 결과 바퀴) fixture + 시작 카드 "작품 1"·`?start=work1`. 새 노드 **3D 형태(실제 표면 계산)**: 꼭짓점마다 변위·속도 상태, 그래프의 바람·박동·입자 자리가 표면을 움직이고 출렁임이 발진기의 원인 — WebGL2로 그림(없으면 Canvas 2D). 결함 고침: 원인 찾기가 발진기 위쪽을 못 봄. 검사: 단위 720 · 화면 112(Chromium 1243) · 시험 목록 943. 바람은 아직 MOCK 신호, 3D 직접 만지기는 PD-03, 실제 AI는 PD-02. 정본 `PD00_PD01_FIRST_ARTWORK.md`.
 
 - **2026-11-07 오전, "남은 모든 작업" (Claude, `cw/p3-p7`, PR #63):** WIN-BUILD(GitHub Windows가 묶고 exe를 켜서 시험 — Windows 전용 결함 4개 고침) · LIB-STORE-Q · PORT-TOKEN-Q · AI 적용 규칙(인터뷰 7라운드)·AI 구조 제안 화면 · 역발명 후보 화면 · 도구(스킬) 화면 · P8(상태 식·입자 관계 규칙·법칙 후보·결합 발진기 이식·끌기 조작기). 전체 검사: 단위 705 · 화면 109 · 데스크톱 51 · Python 60, 시험 목록 925. 정본 `P8_OPEN_RULES_CW800.md`. 남은 것은 사람·장치·승인이 필요한 것.
 

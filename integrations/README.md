@@ -103,3 +103,10 @@ blender --factory-startup --python integrations/blender_bridge.py
 **Blender 여기서부터 다시(A5)**: `CWC1 {"v":1,"branch":{id,root,ops}}`(앱이 기록한 한 순간) → 그 순간의 물체를 `CW_Versions/v_<id>`에 복사해 그 순간 값만 넣고 원래 오른쪽에 나란히 둔다(`cw_version_id` 표시). `{"v":1,"unbranch":id}`는 그 복사본과 컬렉션만 지운다. 스냅숏 벡터 값은 유효숫자 6자리.
 
 **TD 값 → Blender(COMBINE-01 ②)**: 앱 TD 구조 화면에서 CHOP의 "Blender로 잇기"로 채널과 Blender 값을 고르면, 앱이 TD에 `CWC1 {"v":1,"watch":[{path,chan}]}`(최신 스냅숏의 CHOP만, 최대 8)를 보내고 TD `send_picture`가 매 프레임 `CWV1 {"v":1,"values":[…]}`로 지금 값(없으면 null)을 보낸다. 앱이 범위를 바꿔 바뀐 값만 Blender `set`으로 보낸다(Blender의 기존 거절 규칙 그대로). TD 쪽은 읽기만 한다. 구조 스냅숏의 CHOP에는 채널 이름 `chans`(최대 32)가 들어간다.
+
+## Ableton Live · Max 9 — TD·Blender와 같은 연결 (2026-11-07, PD-08A 첫 판)
+
+`live-max/` — 실제 Live·Max에서는 **아직 확인 전**(`docs/working/PD08A_LIVE_MAX_BUILD.md`).
+- **Ableton Live 12(Max for Live 필요)**: `CW Bridge.amxd`와 `cw_live.js`·`cw_max_net.js`를 같은 폴더(예: User Library/Presets/MIDI Effects/Max MIDI Effect/Creative Workstation)에 두고, MIDI 트랙의 악기 앞에 올린다. 앱이 켜져 있으면 127.0.0.1:7423으로 저절로 붙어 세트의 실제 구조·실시간 값을 보내고, 앱의 값 바꾸기·새 MIDI 클립(빈 칸만)·노트 하나를 받는다. 새 빈 세트에서 시험(원래 곡 보호).
+- **Max 9 단독**: `creative_workstation_bridge.maxpat`(같은 폴더에 `cw_max_patch.js`·`cw_max_net.js`)를 연다. 127.0.0.1:7424로 붙어 그 패치의 물체·연결·UI 값·소리 세기를 보내고, UI 물체 값 바꾸기를 받는다.
+- 시험: `desktop/bridges.test.cjs`(진짜 스크립트 + 가짜 LiveAPI·가짜 max-api·가짜 패치, 진짜 데스크톱 포트) · `app/e2e/bridges.spec.ts`(화면, 가짜 데스크톱).
