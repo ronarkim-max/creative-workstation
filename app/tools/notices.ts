@@ -5,7 +5,7 @@
  * 라이선스 글이 없는 패키지는 "(라이선스 파일 없음 — 확인 필요)"로 표시하고 끝 코드 1.
  */
 import { execFileSync } from 'node:child_process'
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -31,8 +31,11 @@ for (const dir of dirs) {
   // PD-11: 라이선스 파일을 싣지 않은 작은 MIT 패키지(cmdk·sonner가 끌어옴: client-only·react-remove-scroll-bar)는
   // package.json의 license·author로 표준 MIT 글을 만들고 그렇게 만든 글이라고 밝힌다(원문 파일이 아님)
   const author = typeof pkg.author === 'string' ? pkg.author : `${pkg.name} contributors`
-  const made = !file && pkg.license === 'MIT' ? `(패키지에 라이선스 파일이 없어 package.json의 "license": "MIT"로 만든 표준 MIT 글)\n\nMIT License\n\nCopyright (c) ${author}\n\n${MIT_BODY}` : null
-  seen.set(key, { name: pkg.name, version: pkg.version, license: pkg.license ?? '(표시 없음)', text: file ? readFileSync(join(dir, file), 'utf8').trim() : made })
+  // 위쪽 어디에도 없으면 우리가 모아 둔 원문(tools/license-texts/<이름>.txt — 상위 저장소에서 가져온 진짜 글, 출처 줄 포함)
+  const vendored = join(here, 'tools', 'license-texts', `${pkg.name.replace('/', '__')}.txt`)
+  const vendoredText = !file && existsSync(vendored) ? readFileSync(vendored, 'utf8').trim() : null
+  const made = !file && !vendoredText && pkg.license === 'MIT' ? `(패키지에 라이선스 파일이 없어 package.json의 "license": "MIT"로 만든 표준 MIT 글)\n\nMIT License\n\nCopyright (c) ${author}\n\n${MIT_BODY}` : null
+  seen.set(key, { name: pkg.name, version: pkg.version, license: pkg.license ?? '(표시 없음)', text: file ? readFileSync(join(dir, file), 'utf8').trim() : vendoredText ?? made })
 }
 const list = [...seen.values()].sort((a, b) => a.name.localeCompare(b.name))
 const out = ['Creative Workstation — 제3자 고지 (THIRD PARTY NOTICES)', `패키지 ${list.length}개`, '']
