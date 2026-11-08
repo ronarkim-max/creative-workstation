@@ -9,6 +9,7 @@
 - **PD-13:** EXT-ROLE-01 조사 `PD13_EXT_ROLE_01_RESEARCH.md`(Houdini A/B 유력·Unreal·Resolume 보류). 무료판 설치는 SideFX·Epic **계정 로그인이 필요**해 못 함 → 아침 결정.
 - **PD-14 배포:** `tools/package-windows.sh`가 `mcp-hub.cjs`를 빠뜨리던 버그(그 ZIP은 안 켜졌을 것)·CSS 글꼴 절대 경로 고침 → 새 ZIP `다운로드\Creative-Workstation-PD11-Night-f2d563e-Windows.zip`(SHA256 b84b8279…) — **실제 Windows에서 풀어 켜고 작품 1이 도는 것 확인**(`다운로드\CW-PD11-Night-test`). 쓰시던 실행본도 UI + 데스크톱 코드 제자리 갱신(백업 `resources\app\bak-night-152657`), 켜짐 확인.
 - 시험: vitest 841 · check:outside 62 · desktop shell 4 · e2e 135/136(실패 PD-06은 다른 검사와 겹친 부하 중 — 따로 2번 통과). 위험: 무거운 e2e가 부하에 민감.
+- **PD-13 실제 PC(00:4x, NIGHT-EXT-01):** Blender 5.2·TD 2025.33230을 Claude가 켬 → 앱 결과에 Blender 실제 화면이 들어옴 → 외부 연결 패널의 "뒤에서 짓기(MCP)" 단추 3개가 보임(새 데스크톱 코드에서 mcp-hub 정상) → **세계수(시험) Blender 장면 = "지었어요"(약 20초)**. **관찰(미해결):** 짓기 뒤 앱으로 오던 Blender 실제 화면이 30초 넘게 안 돌아옴(배지가 MOCK으로), Blender는 살아 있음 — 원인 미확인(짓기 동안 다리 끊김? 이번 권한 변경과의 관계 확인 필요). TD·Max 짓기는 아직 안 함. Blender 창은 GPU라 화면 캡처에 내용이 안 잡힘 → 앱 결과 화면으로 확인해야 함.
 - agent-desktop 주의: `aria-pressed`(switch로 보임)·`aria-expanded` 단추는 `click`(기본 동작)으로 안 눌림 → `toggle`/`expand`를 씀(앱 문제 아님 — 사람 마우스·키보드는 됨).
 
 ## 앞 (2026-11-08 23:3x, PD-11 합치기 + 다듬기 2 — 작업 브랜치 `claude/pd-00-02-first-artwork`)
