@@ -21,6 +21,7 @@
 - **AI-STRUCT-CORE (USER_STATED 2026-11-08):** 사용자 원문 "구조랑 구조에 대한 결과물까지를 통째로 뜯을 수 있어야 돼. 그게 불가능하면 기본적으로 안 돼 … 추가적으로 에이스 스텝 같은 것도 사용하는 거지." → **기본 기능** = 구조(노드·식·연결)와 그 결과를 함께 뜯을 수 있는 AI: Claude(구조 제안), TD/Blender/Max/Live MCP, Laya(라우팅), MAP-Elites, DDSP, Wekinator식, CLAP(검색). **추가 기능("구조 없는 재료")** = ACE-Step, RAVE, AudioSep, SAM 3, VGGT — 결과만 있는 재료로 표시하고 구조 뜯기에 성공했다고 하지 않는다.
 - **AI-OVERLAP-OUT (USER_STATED):** 용도가 겹치는 Magenta RealTime·Qwen3-Coder는 넣지 않는다.
 - **AI-NETWORK-FREE (USER_STATED):** 무거운 모델은 네트워크로 써도 됨, 무료 먼저("AI 수입하는 거에 대해서는 그렇게 하고"). 유지되는 제한: API 종량제 금지·Tripo 막음·사용자 파일을 바깥 서버로 보내기 전엔 묻기.
+- **FOUR-01 (USER_STATED 2026-11-08 15:33):** "이 4개를 다 활용을 해가지고 하나의 작품으로 만들어서 화면에 띄우고, 그 작품에서 특정 부분을 선택하고 분리하고 결합하고 그런 거를 다 가능하게 만들어 오늘 안에." → 구현·실제 PC 확인(CURRENT_STATE). ASSUMPTION(Claude): ① 최종 그림은 TD 안에서 합침(COMBINE-01 "겹쳐 보이기가 아니라 실제로 이어진 결합물"과 같은 방향) — 앱 그림은 TD from_app으로 ② Max는 규칙 자리(브리지 패치의 rule_in → scale → mtof → freq)에서 실제 계산 + 같은 계산을 앱 식으로 옮김 ③ 어느 Live 값·Max 상자·Blender 값을 쓸지는 "받은 구조에서 이을 수 있는 첫 것"(사람이 구조에서 바꿈) ④ 앱 그림 → TD 켜기는 작품 문서가 아니라 앱 상태 ⑤ Max·Live 다리는 보내는 중인 연결을 조용한 새 연결이 밀어내지 못함.
 - **PROTO-TODAY (USER_STATED 2026-11-08):** "실질적으로 결과물을 낼 수 있는 구조부터 … 오늘 안에" → 시작 카드 "Claude에게 새 작품 만들게 하기"(빈 작품에서 AI가 노드를 골라 짓고, 같은 검사·검토·실행 취소 경로) 구현·실제 앱 확인. Laya·MAP-Elites·DDSP 투입은 다음.
 
 ## 2026-11-04 07:4x KST — 밤사이 승인 대기 4건 사용자 승인 (USER_APPROVED)

@@ -32,7 +32,8 @@ KNOWN = {
     'textDAT': set(),
     'baseCOMP': set(),
     'scriptTOP': {'callbacks'} | COMMON_TOP,
-    'compositeTOP': {'operand'} | COMMON_TOP,
+    # prefit: ASSUMPTION(2026-11-08) Composite TOP 'Pre-Fit Overlay'의 이름 — 실제 TD에서 확인할 것
+    'compositeTOP': {'operand', 'prefit'} | COMMON_TOP,
 }
 OP_PARS = {'top', 'chop', 'chops', 'sop'}  # OP를 가리키는 파라미터: eval()은 OP(없으면 '')를 돌려준다(TD와 같다)
 FAMILY = re.compile(r'(TOP|CHOP|SOP|DAT|COMP|MAT)$')

@@ -1,3 +1,6 @@
+import { AppToTdRelay } from './app-to-td.ts'
+import { FourPanel } from './four-panel.tsx'
+import { chooseFour, fourProgramOps, type FourChoice } from '../loop/four-program.ts'
 import { causeProbe } from './cause-probe.ts'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createSeedProject } from '../model/seed.ts'
@@ -108,11 +111,20 @@ function WorkspaceApp() {
   /** 꽂은 움직임을 TouchDesigner로 실시간 내보내기. 독립 실행 프로그램(연결 다리 있음)에서만 켤 수 있다. */
   const [streamer] = useState(() => { const b = window.creativeConnections; return new MotionStreamer(b?.streamMotion ? { streamMotion: (x) => b.streamMotion!(x), ...(b.streamSignals ? { streamSignals: (x: Parameters<NonNullable<typeof b.streamSignals>>[0]) => b.streamSignals!(x) } : {}) } : undefined) })
   useEffect(() => () => streamer.stop(), [streamer])
+  // FOUR-01: 앱 결과 그림 → TD from_app(켰을 때만). 켜면 TD 화면이 앞일 때도 그 위에서 앱 부분을 고를 수 있다
+  const [relay] = useState(() => { const b = window.creativeConnections; return new AppToTdRelay(b?.appToTd ? (x) => b.appToTd!(x) : undefined) })
+  const [appInTd, setAppInTd] = useState(false)
   // 실제 소리(C7): 처음엔 꺼짐, 사람이 켤 때만
   const [voice] = useState(() => new FmVoice())
   useBridges() // Ableton·Max 연결 포트 열기(2026-11-07)
   useEffect(() => () => { void voice.stop() }, [voice])
-  const [offerSignals] = useState(() => { const hes = new HesitationDetector(); return (t: number, x: { motion: number | null; wind: number; particles: number | null; fm: number | null; sound: number | null }) => { streamer.offerSignals({ ...x, hesitate: hes.push(t, x.wind) }) } })
+  // FOUR-01: Max 규칙 자리의 입력 숫자 상자(있으면 입자 정렬을 5번/초 넣어 Max가 직접 계산 — Max 소리 · 앱 쪽은 옮긴 같은 식)
+  const fourMaxIn = useRef<{ path: string; last: number } | null>(null)
+  const [offerSignals] = useState(() => { const hes = new HesitationDetector(); return (t: number, x: { motion: number | null; wind: number; particles: number | null; fm: number | null; sound: number | null; swarm: number | null; surface: number | null }) => {
+    streamer.offerSignals({ ...x, hesitate: hes.push(t, x.wind) })
+    const m = fourMaxIn.current, b = window.creativeConnections, now = performance.now()
+    if (m && x.swarm !== null && Number.isFinite(x.swarm) && b?.maxSet && now - m.last > 200) { m.last = now; void b.maxSet({ path: m.path, par: 'value', value: Math.round(Math.min(1, Math.max(0, x.swarm)) * 1000) / 1000 }).catch(() => undefined) }
+  } })
   const plugCount = listPlugs(snapshot.document).length
   // 꽂힌 것이 모두 빠지면 보이지 않는 채로 계속 보내지 않게 멈춘다(패널이 사라지면 끌 곳도 없어진다).
   // STREAM-PICKER-REACH(real-app 1.10): 소리 변조 지수 등 꽂기와 상관없는 신호는 꽂힌 것이 없어도 고르고 보낼 수 있다 →
@@ -184,6 +196,8 @@ function WorkspaceApp() {
   const mixing = pictureLayers.td.visible && pictureLayers.blender.visible
   const frontPicture: PictureKey | null = mainPicture(mix, livePictures)
   const tdShowing = frontPicture !== null
+  // FOUR-01: 앱 그림이 TD 안에서 합쳐져 앞에 보이면, 그 TD 화면 위에서도 앱 부분(3D 표면·입자)을 고른다
+  const throughTdPick = appInTd && frontPicture === 'td' && !mixing
   // PICTURE-BADGE-WRONG(real-app 2026-11-06): TD 결과 안에 Blender 화면이 합쳐져 있는데 제목 줄은 "TouchDesigner 실제 화면"만.
   // TD 구조에 from_blender가 있고 Blender 그림이 오며 "Blender 화면을 TD 안으로"가 켜져 있으면 그렇다고 말한다.
   const tdHasBlender = frontPicture === 'td' && !mixing && links.blenderToTd && livePictures.blender && !!tdStructure?.structure.ops.some((o) => o.name === 'from_blender')
@@ -318,7 +332,7 @@ function WorkspaceApp() {
     if (store.getSnapshot().gesture) { setError('조절을 끝낸 뒤 바꿔 주세요.'); return null }
     const next = createDocumentStore(project)
     setOriginal(next); setExperiment(null); setVersions([]); setMerging(null); captureOrigin.current.clear(); setVersionId(null); setSideBySide(false); setMode('a'); workspace.setSelection([]); setGeneration(g => g + 1); causeProbe.clear() // 새 작품: 잠깐 꺼 본 것은 남기지 않음
-    setObjSel(emptySelection()); setStarted(true)
+    setObjSel(emptySelection()); setStarted(true); setFourReport(null); setAppInTd(false); fourMaxIn.current = null // FOUR-01: 다른 작품이면 네 프로그램 판·앱 그림 보내기를 끔(beginFour가 다시 켬)
     return next
   }
   const startRandom = () => safety.guard('랜덤으로 새로 시작', () => {
@@ -337,6 +351,31 @@ function WorkspaceApp() {
   const beginFirstArtwork = () => safety.guard('작품 1로 시작', () => { if (replaceWork(firstArtworkProject())) setCandidate(null) })
   // 오늘 프로토타입(사용자 2026-11-08 "실질적으로 결과물을 만들 수 있는 상태"): 빈 작품 → AI가 처음부터 짓기
   const [autoPlan, setAutoPlan] = useState<{ id: number; text: string } | null>(null)
+  // FOUR-01: 지금 이어진 네 프로그램의 실제 구조로 한 작품(빈 작품 + 한 거래 = 실행 취소 한 번)
+  const [fourReport, setFourReport] = useState<FourChoice['report'] | null>(null)
+  const beginFour = () => safety.guard('네 프로그램 작품으로 시작', () => {
+    const b = window.creativeConnections, got = (k: 'td' | 'blender' | 'ableton' | 'max') => structureStores[k].get()?.structure ?? null
+    const choice = chooseFour({ td: got('td'), blender: got('blender'), ableton: got('ableton'), max: got('max') })
+    void (async () => {
+      let range: { lo: number; hi: number } | null = null
+      if (choice.live && b?.abletonWatch) {
+        const list = [{ path: choice.live.path, par: choice.live.par }], rev = liveInputs.setOrder(list)
+        const r = await b.abletonWatch({ targets: list, rev }).catch((e: unknown) => ({ status: 'failed', detail: e instanceof Error ? e.message : String(e), ranges: undefined }))
+        const got0 = r.ranges?.[0]
+        if (r.status === 'applied' && got0) range = { lo: got0.lo ?? 0, hi: got0.hi ?? 1 }
+        else { choice.report.live = { used: false, text: `Live가 그 값을 안 보내요: ${r.detail ?? r.status}` }; choice.live = null }
+      }
+      const next = replaceWork(aiCanvasProject('네 프로그램 작품')); if (!next) return
+      setCandidate(null); setStartOpen(false)
+      const { ops } = fourProgramOps(next.getCommittedState().document, choice, range, `route-four-${Date.now().toString(36)}`)
+      const res = next.dispatch({ id: `four-${Date.now()}`, label: '네 프로그램 작품 짓기', origin: 'user', ops })
+      if (!res.ok) { setError(`네 프로그램 작품을 못 지었어요: ${res.error.message}`); return }
+      setFourReport(choice.report); setAppInTd(true); fourMaxIn.current = choice.max?.inputPath ? { path: choice.max.inputPath, last: 0 } : null
+      if (streamer.available) { streamer.setChannels([...new Set([...streamer.getChannels(), 'swarm', 'surface'] as const)]); if (!streamer.on) streamer.start() }
+      const used = (Object.entries(choice.report) as [string, { used: boolean }][]).filter(([, r]) => r.used).length
+      notify(`네 프로그램 작품을 지었어요 — ${used}/4개 프로그램 사용 · 실행 취소 한 번으로 되돌려요`)
+    })()
+  })
   const beginAINew = (request: string) => safety.guard('AI 새 작품으로 시작', () => {
     if (!replaceWork(aiCanvasProject())) return
     setCandidate(null); setStartOpen(false)
@@ -536,7 +575,7 @@ function WorkspaceApp() {
     </div>}
     {safety.warning && <div role="status" className="workspace-error safety-warning">{safety.warning}</div>}
     {error && <div role="alert" className="workspace-error">{error}<button aria-label="오류 닫기" onClick={() => setError('')}>닫기</button></div>}
-    <div className={`mode-content mode-${shownView}`} ><div className="result-stage-container" hidden={shownView === 'structure'}><ResultStage key={sideBySide && activeVersion ? `a-${activeVersion.id}` : mode === 'b' && activeVersion ? `b-${activeVersion.id}` : 'live'} startTime={(sideBySide || mode === 'b') && activeVersion ? activeVersion.startT : 0} label={sideBySide ? '원래 작품' : '결과 전용 화면'} project={sideBySide ? original.getSnapshot().document : snapshot.document} active={shownView !== 'structure'} blank={!started} external={tdShowing && !sideBySide} selection={sideBySide ? undefined : objSel} onPick={sideBySide || tdShowing ? undefined : pick} revision={snapshot.committedRevision} recorder={recorder} onSignals={sideBySide ? undefined : offerSignals} voice={sideBySide ? undefined : voice} simLive={sideBySide ? undefined : simLive} {...(controlDrag && !sideBySide ? { controlDrag } : {})} onContextMenu={e => { e.preventDefault(); if (started) setStageMenu({ x: e.clientX, y: e.clientY }) }}
+    <div className={`mode-content mode-${shownView}`} ><div className="result-stage-container" hidden={shownView === 'structure'}><ResultStage key={sideBySide && activeVersion ? `a-${activeVersion.id}` : mode === 'b' && activeVersion ? `b-${activeVersion.id}` : 'live'} startTime={(sideBySide || mode === 'b') && activeVersion ? activeVersion.startT : 0} label={sideBySide ? '원래 작품' : '결과 전용 화면'} project={sideBySide ? original.getSnapshot().document : snapshot.document} active={shownView !== 'structure'} blank={!started} external={tdShowing && !sideBySide} pickThrough={throughTdPick && !sideBySide} relay={appInTd && !sideBySide ? relay : null} selection={sideBySide ? undefined : objSel} onPick={sideBySide || (tdShowing && !throughTdPick) ? undefined : pick} revision={snapshot.committedRevision} recorder={recorder} onSignals={sideBySide ? undefined : offerSignals} voice={sideBySide ? undefined : voice} simLive={sideBySide ? undefined : simLive} {...(controlDrag && !sideBySide ? { controlDrag } : {})} onContextMenu={e => { e.preventDefault(); if (started) setStageMenu({ x: e.clientX, y: e.clientY }) }}
         onDragOver={e => { if (e.dataTransfer.types.includes(LIBRARY_DRAG_TYPE)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropping(true) } }}
         onDragLeave={e => { if (e.currentTarget === e.target) setDropping(false) }}
         onDrop={(e, target) => { const id = e.dataTransfer.getData(LIBRARY_DRAG_TYPE); setDropping(false); if (!id) return; e.preventDefault(); const item = library.state.items.find(i => i.id === id); if (item) plug(item, undefined, '', target ?? undefined) }}>
@@ -546,17 +585,19 @@ function WorkspaceApp() {
         {!sideBySide && livePictures.td && livePictures.blender && <PictureMixControl mix={mix} onChange={setMix} />}
         {control && !sideBySide && <ControlBar control={control} project={snapshot.document} onChange={updateControl} onOff={() => setControl(null)} />}
         {dropping && <div className="drop-zone" aria-hidden="true"><strong>여기에 놓으면 3D 물체에 꽂혀요</strong><span>움직이는 방식이 옮겨갑니다 · 물체가 없으면 새로 만들어요</span></div>}
-        {!started && <StartCard blank candidate={null} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={beginExample} onSimExample={beginSimExample} onFirstArtwork={beginFirstArtwork} onAINew={window.creativeConnections?.askLocalAIPlan ? beginAINew : undefined} aiName={aiNameNow} onClose={() => undefined} />}
+        {!started && <StartCard blank candidate={null} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={beginExample} onSimExample={beginSimExample} onFirstArtwork={beginFirstArtwork} onAINew={window.creativeConnections?.askLocalAIPlan ? beginAINew : undefined} aiName={aiNameNow} onFour={window.creativeConnections ? beginFour : undefined} onClose={() => undefined} />}
         {started && (plugCount > 0
           ? <PlugPanel store={store} onError={setError}><MotionStreamControl streamer={streamer} /></PlugPanel>
           : streamer.multi && <aside className="plug-panel stream-only" aria-label="TouchDesigner로 보내기" onContextMenu={(e) => e.stopPropagation()}><header><strong>TouchDesigner로 보내기</strong><span className="muted">꽂힌 것 없이도</span></header><MotionStreamControl streamer={streamer} /></aside>)}
         {started && selectionSize(objSel) > 0 && !sideBySide && !libraryOpen && <ObjectPanel key={`${mode}/${generation}`} project={snapshot.document} selection={objSel} simLive={simLive} onMakeControl={makeControl} recorder={recorder} onTear={tear} onClear={() => setObjSel(emptySelection())} onShowNode={id => { workspace.setSelection([id]); setView('split') }} version={mode === 'b' && activeVersion ? activeVersion : undefined} onBring={bring} />}
-        {started && startOpen && view === 'result' && !libraryOpen && !selectionSize(objSel) && <StartCard candidate={candidate} workName={snapshot.document.name} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={beginExample} onSimExample={beginSimExample} onFirstArtwork={beginFirstArtwork} onAINew={window.creativeConnections?.askLocalAIPlan ? beginAINew : undefined} aiName={aiNameNow} onClose={() => setStartOpen(false)} />}
+        {started && startOpen && view === 'result' && !libraryOpen && !selectionSize(objSel) && <StartCard candidate={candidate} workName={snapshot.document.name} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={beginExample} onSimExample={beginSimExample} onFirstArtwork={beginFirstArtwork} onAINew={window.creativeConnections?.askLocalAIPlan ? beginAINew : undefined} aiName={aiNameNow} onFour={window.creativeConnections ? beginFour : undefined} onClose={() => setStartOpen(false)} />}
         {started && (experiment || extCopies.length > 0) && <nav className="version-bar" aria-label="버전 비교" data-side={sideBySide || undefined}><button aria-pressed={mode === 'a' && !sideBySide} onClick={() => chooseVersion(null)}>원래</button><button aria-pressed={mode === 'b' && !sideBySide} onClick={() => { setSideBySide(false); chooseVersion(activeVersion ?? versions[versions.length - 1] ?? null) }} disabled={!versions.length}>다시</button><button aria-pressed={sideBySide} onClick={() => { if (!activeVersion && versions.length) chooseVersion(versions[versions.length - 1]!); setSideBySide(s => !s) }} disabled={!versions.length}>나란히</button><button aria-pressed={treeOpen} aria-expanded={treeOpen} onClick={() => { setTreeOpen(o => !o); setLibraryOpen(false) }} disabled={!versions.length && !extCopies.length}>나무</button>{activeVersion && <span className="muted" title={activeVersion.name}>{activeVersion.name}</span>}</nav>}
         {started && treeOpen && (versions.length > 0 || extCopies.length > 0) && <VersionTree side={sideBySide} original={original.getCommittedState().document} versions={versions} currentId={mode === 'b' ? versionId : null} onChoose={v => { setSideBySide(false); chooseVersion(v) }} onClose={() => setTreeOpen(false)} onMerge={v => { setMerging(v); setTreeOpen(false) }} />}
         {started && merging && versions.includes(merging) && <MergePanel key={merging.id} version={merging} original={original} onClose={() => setMerging(null)} onDone={m => { setMerging(null); notify(m) }} onAIVersion={(doc, name, note) => { const c = original.getCommittedState(), base = Object.freeze({ document: structuredClone(c.document), revision: c.revision }), v: Version = { id: `ver-${crypto.randomUUID()}`, name, experiment: Object.freeze({ base, store: createDocumentStore(doc) }), startT: 0, sourceId: null, parentId: null, createdAt: Date.now() }; setVersions(list => [...list, v]); notify(`AI 보정안을 새 버전으로 · ${note.slice(0, 160)}`) }} />}
         {started && <div className="stage-actions"><SpeakPick onSpeak={speak} /><button aria-pressed={libraryOpen} onClick={() => setLibraryOpen(o => !o)} title="라이브러리 (L)">라이브러리</button><SoundToggle voice={voice} project={snapshot.document} onTear={tearSound} />{!selectionSize(objSel) && !sideBySide && <span className="pick-hint">{frontPicture ? (frontPicture === 'td' && tdStructure ? '오른쪽 아래 단계 띠에서 단계를 골라 크게 보기 · 뜯기·값 바꾸기·여기서부터 다시는 실제 구조에서' : `${PICTURE_NAMES[frontPicture]} 화면은 그림 위를 눌러 고를 수 없어요(어느 물체인지 정확히 알 수 없어서) · 고르기·뜯기·바꾸기는 실제 구조에서`) : '마음에 드는 물체를 클릭하거나 끌어서 고르기 · Shift로 더하기'}</span>}{frontPicture && !sideBySide && (frontPicture === 'td' ? tdStructure : blenderStructure) && <button onClick={() => { structureTabRequest.open(frontPicture); setView('structure') }}>이 화면을 만드는 실제 구조 보기</button>}</div>}
         {libraryOpen && <LibraryDrawer library={library} onInvent={(c, item) => { const ops = candidateOps(store.getCommittedState().document, c); if (!ops) return; const r = store.dispatch(transaction(ops, `다른 원리 후보 넣기 · ${item.name}`)); if (r.ok) { notify(`넣었어요 · ${c.label} — 재구성 후보예요(원래 원리 아님). 구조에서 이어 보세요`); setView('split') } else setError(r.error.message) }} onClose={() => setLibraryOpen(false)} onNotice={notify} onPlug={(item, targetId) => plug(item, undefined, '', targetId)} onPasteRule={pasteRule} onPasteScene={pasteScene} onPasteFragment={pasteFragment} onAssembleFragment={assembleFragment} project={snapshot.document} targets={plugTargets(snapshot.document)} onPreview={(item) => { setPreviewItem(item); setLibraryOpen(false) }} onRestart={restartFrom} onPlugExternal={window.creativeConnections?.tdPlug || window.creativeConnections?.blenderPlug ? askPlugExternal : undefined} />}
+        {started && fourReport && !!snapshot.document.composition.nodes['node-four-swarm'] && view === 'result' && !libraryOpen && !selectionSize(objSel) && !sideBySide && !startOpen && <FourPanel report={fourReport} relay={relay} appInTd={appInTd} onAppInTd={setAppInTd} onRebuild={beginFour} onClose={() => setFourReport(null)}
+          onOpen={(pr) => { setView('structure'); if (pr !== 'app') structureTabRequest.open(pr === 'live' ? 'ableton' : pr) }} />}
         {previewItem && !sideBySide && <PreviewPicker key={previewItem.id} item={previewItem} onPick={(v) => plugVariant(previewItem, v)} onClose={() => setPreviewItem(null)} />}
       </ResultStage>{sideBySide && activeVersion && <ResultStage key={`b-${activeVersion.id}`} label="다시 돌린 버전" project={activeVersion.experiment.store.getSnapshot().document} active={view !== 'structure'} startTime={activeVersion.startT}><span className="side-label">다시 · 잡은 순간부터</span></ResultStage>}{started && view === 'result' && <ResultTools />}</div><div className="editor-workspace" hidden={shownView === 'result'}><div className="editor-toolbar"><div className="branch-tabs" aria-label="원본과 실험"><button disabled={!!snapshot.gesture} aria-pressed={mode === 'a'} onClick={() => setMode('a')}>A 원본</button><button disabled={!experiment || !!snapshot.gesture} aria-pressed={mode === 'b'} onClick={() => setMode('b')}>B 실험</button><span className="muted">파일을 열면 해당 문서의 Undo가 초기화됩니다.</span></div>
     <NodeTools store={store} selectedId={selected} onSelect={id => { workspace.setSelection(id ? [id] : []); if (id && view === 'result') setView('structure') }} onError={setError} /><SkillTools store={store} library={library} selectedId={selected} onError={setError} onNotice={notify} /></div>

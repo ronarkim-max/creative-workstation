@@ -25,6 +25,8 @@ const SIGNAL_CHANNELS = Object.freeze({
   fm: ['/cw/fm', MOTION_MAX],           // 소리 FM 세기에 꽂은 움직임의 배율
   hesitate: ['/cw/hesitate', 1],        // 멈칫(바람이 잠깐 거의 멈춘 동안 1, 아니면 0)
   sound: ['/cw/sound', 20],             // 실제 소리 엔진이 쓰는 변조 지수(결과에 이어진 첫 FM 소리), 0..20
+  swarm: ['/cw/swarm', 1],              // FOUR-01: 결과에 이어진 첫 실제 입자 시뮬레이션의 정렬도 0..1
+  surface: ['/cw/surface', 4],          // FOUR-01: 결과에 이어진 첫 3D 형태의 표면 출렁임 0..4
 });
 const OSC_PORTS = Object.freeze({ max: 7400, touchdesigner: 7401 });
 // Live two-way link with TouchDesigner (2026-11-03): a value the user turns in our app (node-mapper
@@ -686,6 +688,8 @@ const PICTURE = Object.freeze({
   commandMagic: Buffer.from('CWC1', 'ascii'), commandMax: 262144,
   // COMBINE-01: our side -> TD, Blender's picture for TD's own from_blender Script TOP (same layout as CWR1).
   blenderToTdMagic: Buffer.from('CWB1', 'ascii'),
+  // FOUR-01: our side -> TD, the app's own real 3D/particle picture for TD's from_app Script TOP (same layout).
+  appToTdMagic: Buffer.from('CWA1', 'ascii'),
   // COMBINE-01: TD -> our side, current values of the CHOP channels the app asked to watch.
   valuesMagic: Buffer.from('CWV1', 'ascii'), // the program refuses bigger ones too
   // EXT-ACK-01 (2026-11-05): the program -> our side, the answer to one command that asked for it:
@@ -854,7 +858,7 @@ function checkHello(buf) {
 
 /** role(선택, 2026-11-07 실앱): 인사에 이 역할('live'|'max')을 밝힌 연결만 받음 — Live가 지운 장치를 되돌리기용으로 살려 둔 옛 장치가 Max 포트로 붙어 Max 패치와 번갈아 서로 끊던 것(ping-pong)을 막음 */
 function makePictureServer(port, label, role = null) {
-  let server = null, client = null, ackSeq = 0, rejected = { count: 0, last: null };
+  let server = null, client = null, ackSeq = 0, rejected = { count: 0, last: null }, lastData = 0;
   /** Commands waiting for the program's answer: ack id -> settle(result). Settled once (answer, timeout or lost connection). */
   const waiting = new Map();
   const settleAll = (detail) => { for (const [id, settle] of [...waiting]) { waiting.delete(id); settle({ status: 'unknown', detail }); } };
@@ -914,6 +918,10 @@ function makePictureServer(port, label, role = null) {
       socket.setNoDelay(true);
       socket.on('error', () => socket.destroy());
       const adopt = (first) => {
+        // FOUR-01 real-app 2026-11-08(Max·Live 다리만, role 있는 것): Max가 패치를 다시 열면 옛 Node for Max 프로세스가 남아 2초마다 다시 붙고
+        // (아무것도 보내지 않음) "새 연결이 이김" 규칙으로 살아 있는 다리를 밀어냈다 → 앱에 Max 구조가 안 옴. 지금 연결이 2.5초 안에 무엇이든
+        // 보냈으면(구조·값) 새로 온 것은 받지 않는다. 지금 것이 조용하면 예전처럼 새 것이 이김(다시 켠 프로그램).
+        if (role && client && !client.destroyed && Date.now() - lastData < 2500) { rejected = { count: rejected.count + 1, last: 'busy' }; socket.destroy(); return; }
         if (client) client.destroy();
         settleAll(`${label} 연결이 바뀌어 답을 받지 못했어요`);
         client = socket;
@@ -922,9 +930,10 @@ function makePictureServer(port, label, role = null) {
         const parser = new FrameParser((x) => h.onFrame(x), (x) => { lastStructure = x; h.onStructure(x); }, (x) => h.onThumb(x),
           kinds.raw ? (x) => h.onRaw(x) : null, kinds.values ? (x, w) => h.onValues(x, w) : null, onAck);
         // 실앱 2026-11-07(Max가 2초마다 다시 붙음): 모양이 틀린 메시지로 끊을 때 무엇이 틀렸는지 알림(조용히 끊지 않음)
-        socket.on('data', (chunk) => { if (!parser.push(chunk)) { h.onReject?.(`malformed:${parser.lastError ?? 'unknown'}`); socket.destroy(); } });
+        lastData = 0;
+        socket.on('data', (chunk) => { if (client === socket) lastData = Date.now(); if (!parser.push(chunk)) { h.onReject?.(`malformed:${parser.lastError ?? 'unknown'}`); socket.destroy(); } });
         socket.on('close', () => { if (client === socket) { client = null; settleAll(`${label} 연결이 끊겨 답을 받지 못했어요`); h.onState('waiting'); } });
-        if (first && first.length && !parser.push(first)) socket.destroy();
+        if (first && first.length) { lastData = Date.now(); if (!parser.push(first)) socket.destroy(); }
       };
       // 비밀 값이 없는 실행(시험·파일을 못 쓴 경우): 예전처럼 바로 받는다. 새 스크립트가 보내는 인사(CWH1)는 FrameParser가 걷어 냄
       // (Windows 러너에서 찾음: 앞 실행이 남긴 link-token을 읽은 스크립트의 인사를 "모르는 메시지"로 끊었음)
@@ -1123,6 +1132,23 @@ function forwardBlenderToTd(raw) {
   const r = tdPicture.sendLatest(PICTURE.blenderToTdMagic, body);
   if (r === 'sent') blenderToTdState.sent++; else if (r === 'busy') blenderToTdState.dropped++;
   return r;
+}
+/**
+ * FOUR-01 (2026-11-08, 사용자 "네 프로그램을 다 활용해서 하나의 작품"): the app's own picture (what its result screen
+ * computes: real 3D surface + particles) goes into TD's from_app Script TOP, so TD's out_picture is one picture made by
+ * TD + Blender + the app. Same layout as Blender's (uint16 width, height + RGBA rows bottom-up), latest only.
+ */
+const appToTdState = { sent: 0, dropped: 0 };
+function appToTd(input) {
+  exactKeys(input, ['width', 'height', 'rgba'], 'app picture to TD');
+  const { width, height, rgba } = input;
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < PICTURE.rawMin || height < PICTURE.rawMin || width > PICTURE.rawMax || height > PICTURE.rawMax) throw new RangeError('picture size must be 16..1280');
+  if (!(rgba instanceof Uint8Array) || rgba.length !== width * height * 4) throw new TypeError('rgba must be width*height*4 bytes');
+  const body = Buffer.alloc(4 + rgba.length);
+  body.writeUInt16BE(width, 0); body.writeUInt16BE(height, 2); body.set(rgba, 4);
+  const r = tdPicture.sendLatest(PICTURE.appToTdMagic, body);
+  if (r === 'sent') appToTdState.sent++; else if (r === 'busy') appToTdState.dropped++;
+  return { status: r, sent: appToTdState.sent, dropped: appToTdState.dropped };
 }
 function startBlenderPicture(onRaw, onState = () => {}, onStructure = () => {}) {
   return blenderPicture.start({ onRaw: (raw) => { forwardBlenderToTd(raw); onRaw(raw); }, onState, onStructure, onFrame: () => {}, onReject: (why) => onState(`refused:${why}`) });
@@ -1374,7 +1400,7 @@ module.exports = {
   startAbleton, stopAbleton, abletonSet, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, maxNewPatch, setMaxOpener, maxRulePatch, ABLETON_PORT, MAX_BRIDGE_PORT,
   askLocalAI, askLocalAIRoutes, askLocalAIPlan, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
-  startTdPicture, stopTdPicture, tdWatch, tdView, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd, FrameParser, PICTURE, validateTdStructure,
+  startTdPicture, stopTdPicture, tdWatch, tdView, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, appToTd, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd, FrameParser, PICTURE, validateTdStructure,
   setLinkToken, checkHello, makePictureServer,
 };
 

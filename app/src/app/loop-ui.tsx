@@ -307,7 +307,7 @@ export function PlugPanel({ store, onError, children }: { store: DocumentStore; 
 }
 
 /** 처음 켜면 보이는 시작 카드: 구조부터 랜덤 생성 / 추천(규칙 기반, 실제 AI 아님) / 다시 굴리기 / 일부만 다시. */
-export function StartCard({ blank = false, candidate, workName, parts, onRandom, onRecommend, onReroll, onExample, onSimExample, onFirstArtwork, onAINew, aiName, onClose }: {
+export function StartCard({ blank = false, candidate, workName, parts, onRandom, onRecommend, onReroll, onExample, onSimExample, onFirstArtwork, onAINew, aiName, onFour, onClose }: {
   /** 아직 아무것도 시작하지 않음: 가운데에 요청만 띄우고 닫을 수 없다. */
   blank?: boolean
   candidate: { title: string; why: string } | null
@@ -325,6 +325,8 @@ export function StartCard({ blank = false, candidate, workName, parts, onRandom,
   /** 빈 작품에서 AI가 처음부터 짓기(구조 제안 → 돌려 봄 → 사람이 적용). 연결된 AI가 없으면 없음 */
   onAINew?: (request: string) => void
   aiName?: string
+  /** FOUR-01: 지금 이어진 Live·Max·TD·Blender의 실제 구조로 한 작품(연결 다리가 있을 때만) */
+  onFour?: () => void
   onClose: () => void
 }) {
   const [picked, setPicked] = useState<string[]>([])
@@ -334,6 +336,7 @@ export function StartCard({ blank = false, candidate, workName, parts, onRandom,
     <button type="submit" className="primary" disabled={!ask.trim()}>만들게 하기</button>
     <p className="muted">빈 작품에서 {aiName ?? 'AI'}가 노드·연결·식을 직접 지어요 — 앱이 먼저 돌려 보고, 보여 준 뒤 적용(실행 취소 가능). 모든 결과는 그 구조에서 나와요.</p>
   </form>
+  const four = onFour && <div className="start-four"><button className="primary" onClick={onFour} title="Live 값이 입자를 밀고, Max에서 옮긴 계산이 소리 높이를 정하고, 앱 그림과 Blender 그림이 TD 안에서 하나로 합쳐져요">네 프로그램으로 한 작품</button><span className="muted">Live · Max · TouchDesigner · Blender의 실제 구조로 지어요 — 없는 프로그램은 빼고 이유를 말해요</span></div>
   if (blank) return <section className="start-card blank" aria-label="시작" onContextMenu={(e) => e.stopPropagation()}>
     <header><strong>무엇으로 시작할까요?</strong></header>
     <div className="start-actions">
@@ -342,6 +345,7 @@ export function StartCard({ blank = false, candidate, workName, parts, onRandom,
       <button onClick={onExample}>예제로</button>{onSimExample && <button onClick={onSimExample} title="바람이 실제 입자 시뮬레이션을 움직이고, 입자들의 정렬도가 소리를 조절해요">입자 → 소리 예제</button>}{onFirstArtwork && <button onClick={onFirstArtwork} title="바람이 입자 무리를 밀고, 무리가 3D 표면을 누르고, 표면 출렁임이 발진기를 맞추고, 무리의 정렬이 소리가 되는 하나의 작품">작품 1</button>}
     </div>
     <p className="muted">추천은 규칙 기반이에요 (실제 AI 아님).</p>
+    {four}
     {aiNew}
   </section>
   return <section className="start-card" aria-label="시작" onContextMenu={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}>
@@ -359,6 +363,7 @@ export function StartCard({ blank = false, candidate, workName, parts, onRandom,
       </fieldset>
     </>}
     <div className="start-actions end"><button onClick={onExample}>예제로</button><button className="primary" onClick={onClose}>이걸로 시작</button></div>
+    {four}
     {aiNew}
   </section>
 }

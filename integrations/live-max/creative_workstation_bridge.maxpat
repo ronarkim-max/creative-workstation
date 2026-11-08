@@ -194,6 +194,70 @@
      ],
      "text": "peakamp~ 100"
     }
+   },
+   {
+    "box": {
+     "id": "rule_note",
+     "maxclass": "comment",
+     "text": "규칙 자리(FOUR-01): 0..1 → 이 사이 계산 상자 → freq. 앱이 이 계산을 그대로 옮겨 쓰고, 앱이 rule_in을 바꾸면 Max가 직접 계산해 위 소리(freq)를 바꿔요. 상자를 바꾸고 저장하면 앱이 새 계산을 읽어요.",
+     "patching_rect": [
+      420,
+      230,
+      360,
+      64
+     ]
+    }
+   },
+   {
+    "box": {
+     "id": "rule_in",
+     "maxclass": "flonum",
+     "patching_rect": [
+      420,
+      300,
+      80,
+      22
+     ],
+     "varname": "rule_in",
+     "minimum": 0.0,
+     "maximum": 1.0
+    }
+   },
+   {
+    "box": {
+     "id": "rule_scale",
+     "maxclass": "newobj",
+     "text": "scale 0. 1. 48. 84.",
+     "patching_rect": [
+      420,
+      330,
+      130,
+      22
+     ],
+     "numinlets": 6,
+     "numoutlets": 1,
+     "outlettype": [
+      ""
+     ]
+    }
+   },
+   {
+    "box": {
+     "id": "rule_mtof",
+     "maxclass": "newobj",
+     "text": "mtof",
+     "patching_rect": [
+      420,
+      360,
+      50,
+      22
+     ],
+     "numinlets": 1,
+     "numoutlets": 1,
+     "outlettype": [
+      ""
+     ]
+    }
    }
   ],
   "lines": [
@@ -349,6 +413,42 @@
      ],
      "destination": [
       "bridge",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "rule_in",
+      0
+     ],
+     "destination": [
+      "rule_scale",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "rule_scale",
+      0
+     ],
+     "destination": [
+      "rule_mtof",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "rule_mtof",
+      0
+     ],
+     "destination": [
+      "freq",
       0
      ]
     }

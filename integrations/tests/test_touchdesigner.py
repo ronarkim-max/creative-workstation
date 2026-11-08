@@ -36,7 +36,7 @@ class Setup(unittest.TestCase):
         td = build()
         f = td.find
         self.assertEqual([i.name for i in f('/cw_probe/out_picture').inputs], ['combine'])
-        self.assertEqual([i.name for i in f('/cw_probe/combine').inputs], ['turn', 'from_blender'])
+        self.assertEqual([i.name for i in f('/cw_probe/combine').inputs], ['turn', 'from_blender', 'from_app'])
         self.assertEqual([i.name for i in f('/cw_probe/out_small').inputs], ['view_src'])
         self.assertEqual(f('/cw_probe/view_src').par.top.eval(), f('/cw_probe/out_picture'))
         self.assertIs(f('/cw_probe/speaker').par.active.val, False, '소리는 꺼진 채로 시작')
@@ -436,6 +436,37 @@ class BlenderPicture(unittest.TestCase):
         too_big = 4 + 1280 * 1280 * 4 + 1
         app.sendall(b'CWB1' + struct.pack('>I', too_big))
         self.assertIs(self.g['_read_commands'](), False, '한도 넘는 길이는 연결을 끊음(틀이 깨진 것)')
+
+class AppPicture(unittest.TestCase):
+    """FOUR-01: 앱의 실제 3D·입자 그림(CWA1)이 from_app으로 가서 Blender 그림과 섞이지 않고 따로 쿡된다(같은 모양·한도)."""
+
+    def test_app_and_blender_pictures_go_to_their_own_script_tops(self):
+        import socket
+        td = build()
+        g = td.run_dat('/cw_probe/send_picture')
+        app, td_side = socket.socketpair()
+        self.addCleanup(app.close)
+        self.addCleanup(td_side.close)
+        td_side.setblocking(False)
+        g['_s'] = td_side
+        for magic, mark in ((b'CWA1', 5), (b'CWB1', 9), (b'CWA1', 6)):
+            body = picture(32, 18, mark)
+            app.sendall(magic + struct.pack('>I', len(body)) + body)
+        self.assertIs(g['_read_commands'](), True)
+        a, b = td.find('/cw_probe/from_app'), td.find('/cw_probe/from_blender')
+        self.assertEqual(a.fetch('cw_frame')[2][2], 6, '앱 그림은 가장 새 것')
+        self.assertEqual(b.fetch('cw_frame')[2][2], 9, 'Blender 그림은 Blender 것')
+        self.assertEqual((a.cooks, b.cooks), (1, 1))
+        app.sendall(b'CWA1' + struct.pack('>I', 4 + 1280 * 1280 * 4 + 1))
+        self.assertIs(g['_read_commands'](), False, '한도 넘으면 끊음')
+
+    def test_swarm_and_surface_channels_are_received_within_limits(self):
+        td = build()
+        cb = td.run_dat('/cw_probe/receive_callbacks')
+        cb['onReceiveOSC'](None, 0, '', b'', 0, '/cw/swarm', [0.7], None)
+        cb['onReceiveOSC'](None, 0, '', b'', 0, '/cw/surface', [9.0], None)  # 한도 4 넘음 → 버림
+        self.assertAlmostEqual(td.find('/cw_probe/swarm').par.value0.val, 0.7)
+        self.assertEqual(td.find('/cw_probe/surface').par.value0.val, 0.0)
 
 class Autostart(unittest.TestCase):
     """ZERO-TOUCH-CONNECT(TD): 한 번 실행하면 TD가 켜질 때 /cw_probe가 있는 시작 파일로 열리게(fake-sdk).
