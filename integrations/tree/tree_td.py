@@ -57,12 +57,50 @@ X0, Y0 = 0, -1400
 
 # ---- 움직임(사람이 고치는 값: tree_ctrl / 식: tree_base·tree_motion) ----
 ctrl = make(constantCHOP, 'tree_ctrl', X0, Y0)
-consts(ctrl, [('cycle', 120.0, None), ('windamt', 1.0, None), ('boost', 0.0, None)])
+# RESULT-TIMELINE-01(사용자 2026-11-08 "결과 창에 타임라인" · "평소엔 숨김, 필요할 때 나타남"): 작품 시간은 TD가 센다(tree_clock).
+# 앱 타임라인은 값만 바꾼다: playing(1 재생/0 멈춤) · rate(빠르기) · seek(가고 싶은 초) + seekid(바뀔 때마다 1씩 — 그때 seek로 옮김).
+consts(ctrl, [('cycle', 120.0, None), ('windamt', 1.0, None), ('boost', 0.0, None),
+              ('playing', 1.0, None), ('rate', 1.0, None), ('seek', 0.0, None), ('seekid', 0.0, None)])
+# 프레임마다 다시 계산하게 하는 박자(값 = 지금 프레임) → tree_clock(Script CHOP)이 재생 중이면 지난 시간 × rate만큼 더함.
+tick = make(constantCHOP, 'tree_tick', X0 - 200, Y0 - 160)
+consts(tick, [('frame', 0, 'absTime.frame')])
+clock_cb = make(textDAT, 'tree_clock_callbacks', X0 - 200, Y0 - 320)
+clock_cb.text = '''# tree_clock: 작품 시간(초, 0..cycle). 재생/멈춤·빠르기·옮기기는 tree_ctrl 값 — 이 글을 고쳐도 된다.
+def onSetupParameters(scriptOp):
+    return
+
+def onPulse(par):
+    return
+
+def onCook(scriptOp):
+    c = op('tree_ctrl')
+    st = scriptOp.storage
+    now = absTime.seconds
+    dt = max(0.0, min(0.25, now - st.get('last', now)))
+    st['last'] = now
+    t = st.get('t', 0.0)
+    sid = int(c['seekid'])
+    if st.get('sid') != sid:
+        st['sid'] = sid
+        t = float(c['seek'])
+    if float(c['playing']) >= 0.5:
+        t += dt * float(c['rate'])
+    cyc = max(1.0, float(c['cycle']))
+    t = t % cyc
+    st['t'] = t
+    scriptOp.clear()
+    scriptOp.numSamples = 1
+    scriptOp.appendChan('t')[0] = t
+'''
+clock = make(scriptCHOP, 'tree_clock', X0, Y0 - 160)
+setp(clock, 'callbacks', clock_cb)
+wire(clock, [tick])
+WT = "float(op('tree_clock')['t'])"  # 작품 시간(자람은 이것으로 — 바람·반딧불 같은 흔들림은 실제 시간 그대로)
 tb = make(constantCHOP, 'tree_base', X0 + 200, Y0)
 consts(tb, [
     # 씨앗 → 나무: 주기의 78%까지 부드럽게 자라고, 90%부터 다시 씨앗으로(다음 바퀴)
     # 씨앗 → 새싹(천천히 오래) → 세계수: 주기의 80%까지 자람(처음이 느림: 부드러운 곡선의 1.6제곱) · 92%까지 머묾 · 끝 8%에 다시 씨앗으로
-    ('growth', 0, "(lambda p: ((lambda u: u*u*(3-2*u))(min(1.0, p/0.8)))**1.6 if p < 0.92 else max(0.0, 1-(p-0.92)/0.08)**2)((%s %% float(op('tree_ctrl')['cycle'])) / float(op('tree_ctrl')['cycle']))" % T),
+    ('growth', 0, "(lambda p: ((lambda u: u*u*(3-2*u))(min(1.0, p/0.8)))**1.6 if p < 0.92 else max(0.0, 1-(p-0.92)/0.08)**2)((%s %% float(op('tree_ctrl')['cycle'])) / float(op('tree_ctrl')['cycle']))" % WT),
     # 돌풍: 느린 두 물결의 곱
     ('wind', 0, "float(op('tree_ctrl')['windamt']) * (0.25 + 0.75*(0.5+0.5*math.sin(%s*0.21))*(0.5+0.5*math.sin(%s*0.077+1.3)))" % (T, T)),
 ])

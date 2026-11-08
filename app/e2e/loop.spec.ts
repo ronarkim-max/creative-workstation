@@ -1457,7 +1457,7 @@ test('COMBINE-01 ② TD 값 → Blender: CHOP 채널을 Blender 값에 이으면
     w.__bs({ v: 1, root: '/Scene', ops: [
       { path: '/Cube', name: 'Cube', type: 'MESH', family: 'OBJ', x: 0, y: 0, inputs: [], refs: [], pars: [{ name: 'location', label: 'Location', value: '0, 0, 0', mode: 'constant' }] },
       { path: '/Cube/Wave', name: 'Wave', type: 'WAVE', family: 'MOD', x: 220, y: 0, inputs: ['/Cube'], refs: [], pars: [{ name: 'height', label: 'Height', value: 0.5, mode: 'constant' }, { name: 'speed', label: 'Speed', value: 0.25, mode: 'expression', expr: 'var' }] },
-      { path: '/Cube/Sub', name: 'Sub', type: 'SUBSURF', family: 'MOD', x: 440, y: 0, inputs: ['/Cube/Wave'], refs: [], pars: [{ name: 'levels', label: 'Levels', value: 2, mode: 'constant' }] },
+      { path: '/Cube/Sub', name: 'Sub', type: 'SUBSURF', family: 'MOD', x: 440, y: 0, inputs: ['/Cube/Wave'], refs: [], pars: [{ name: 'levels', label: 'Levels', value: 2, mode: 'constant', range: [0, 6] }] },
       { path: '/Scene', name: 'Scene', type: 'SCENE', family: 'COMP', x: 660, y: 0, inputs: ['/Cube/Sub'], refs: [], pars: [] },
     ] })
   })
@@ -1466,6 +1466,18 @@ test('COMBINE-01 ② TD 값 → Blender: CHOP 채널을 Blender 값에 이으면
   const panel = page.getByLabel('level 매개변수')
   const target = panel.getByLabel('Blender 값')
   await expect(target.locator('option')).toHaveText(['Wave · Height (0.500)', 'Sub · Levels (2.000)']) // 드라이버 값·벡터는 고를 수 없음
+  // MAP-02 기본(사용자 2026-11-08 "관찰한 범위에서 대상 범위로"): 패널을 열면 그 채널을 지켜봄 → 관찰한 범위 → 대상이 선언한 범위
+  await expect.poll(async () => (await g()).__watch.at(-1)).toEqual({ channels: [{ path: '/p/level', chan: 'chan1' }] })
+  await expect(panel.getByLabel('TD 범위 시작')).toHaveValue('0'); await expect(panel.getByLabel('TD 범위 끝')).toHaveValue('1') // 아직 못 봄
+  await expect(panel).toContainText('값을 아직 못 봐서 0~1')
+  await page.evaluate(() => { const w = globalThis as unknown as { __v: (v: unknown) => void }; w.__v([0.2]); w.__v([0.7]); w.__v([0.45]) })
+  await expect(panel.getByLabel('TD 범위 시작')).toHaveValue('0.2'); await expect(panel.getByLabel('TD 범위 끝')).toHaveValue('0.7')
+  await expect(panel.getByLabel('Blender 범위 시작')).toHaveValue('0.5'); await expect(panel.getByLabel('Blender 범위 끝')).toHaveValue('1') // Height는 선언 범위가 없음 → 지금 값부터
+  await expect(panel).toContainText('정해진 범위가 없어 지금 값부터')
+  await target.selectOption({ label: 'Sub · Levels (2.000)' })
+  await expect(panel.getByLabel('Blender 범위 시작')).toHaveValue('0'); await expect(panel.getByLabel('Blender 범위 끝')).toHaveValue('6') // 선언 범위
+  await target.selectOption({ label: 'Wave · Height (0.500)' })
+  await panel.getByLabel('TD 범위 시작').fill('0'); await panel.getByLabel('TD 범위 끝').fill('1') // 아래 확인은 0~1 기준
   await panel.getByLabel('Blender 범위 시작').fill('0'); await panel.getByLabel('Blender 범위 끝').fill('2')
   await panel.getByRole('button', { name: '잇기', exact: true }).click()
   await expect.poll(async () => (await g()).__watch.at(-1)).toEqual({ channels: [{ path: '/p/level', chan: 'chan1' }] })

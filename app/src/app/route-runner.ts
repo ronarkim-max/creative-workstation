@@ -24,14 +24,18 @@ export const routeLiveStore = {
 export const tdChannelValues = new Map<string, { value: number; at: number }>()
 /** MAP-02(#40:70 사용자 "ㄱㄱ", 2026-11-08 다시 "관찰한 범위에서 대상 범위로"): 채널마다 지켜본 동안의 실제 범위 — 새 잇기의 기본 입력 범위 */
 export const tdChannelObserved = new Map<string, ObservedRange>()
-/** 잇기를 만들려고 연 CHOP의 채널(아직 잇기가 없어도 지켜봐서 관찰 범위를 모음) */
+/** 잇기 말고도 지켜볼 TD 채널(주인별): 잇기 패널이 연 CHOP(관찰 범위 모으기) · 결과 창 타임라인의 작품 시간 등 */
+const extraWatch = new Map<string, { path: string; chan: string }[]>()
 let previewChannels: { path: string; chan: string }[] = []
 const previewListeners = new Set<() => void>()
-export function setPreviewChannels(list: { path: string; chan: string }[]) {
+export function setWatchExtra(owner: string, list: { path: string; chan: string }[]) {
   const next = list.slice(0, 4)
-  if (JSON.stringify(next) === JSON.stringify(previewChannels)) return
-  previewChannels = next; previewListeners.forEach((f) => f())
+  if (JSON.stringify(next) === JSON.stringify(extraWatch.get(owner) ?? [])) return
+  if (next.length) extraWatch.set(owner, next); else extraWatch.delete(owner)
+  previewChannels = [...extraWatch.values()].flat(); previewListeners.forEach((f) => f())
 }
+/** 잇기를 만들려고 연 CHOP의 채널(아직 잇기가 없어도 지켜봐서 관찰 범위를 모음) */
+export const setPreviewChannels = (list: { path: string; chan: string }[]) => setWatchExtra('route-preview', list)
 export const observedRangeOf = (path: string, chan: string) => tdChannelObserved.get(`${path}\u0000${chan}`)?.get() ?? null
 const meshTdChannels = (): { path: string; chan: string }[] => {
   const doc = activeDocument.get()?.getSnapshot().document; if (!doc) return []
