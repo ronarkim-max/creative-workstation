@@ -976,7 +976,7 @@ test('TD 화면 품질: 외부 연결에서 고르면 TD로 보내고, 다시 �
   await page.getByRole('button', { name: '구조', exact: true }).click()
   await page.getByText('외부 프로그램 연결 · Max / TouchDesigner / Blender').click()
   const select = page.getByRole('combobox', { name: 'TouchDesigner 화면 품질' })
-  await expect(select).toHaveValue('mid')
+  await expect(select).toHaveValue('high') // BACKGROUND-BUILD-01: 기본 high("TD로 보면 화질이 개구려짐")
   await select.selectOption('low')
   await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __q: string[] }).__q)).toEqual(['low'])
   await page.reload()
