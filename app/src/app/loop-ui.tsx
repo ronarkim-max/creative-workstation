@@ -336,7 +336,7 @@ export function StartCard({ blank = false, candidate, workName, parts, onRandom,
     <button type="submit" className="primary" disabled={!ask.trim()}>만들게 하기</button>
     <p className="muted">빈 작품에서 {aiName ?? 'AI'}가 노드·연결·식을 직접 지어요 — 앱이 먼저 돌려 보고, 보여 준 뒤 적용(실행 취소 가능). 모든 결과는 그 구조에서 나와요.</p>
   </form>
-  const four = onFour && <div className="start-four"><button className="primary" onClick={onFour} title="Live 값이 입자를 밀고, Max에서 옮긴 계산이 소리 높이를 정하고, 앱 그림과 Blender 그림이 TD 안에서 하나로 합쳐져요">네 프로그램으로 한 작품</button><span className="muted">Live · Max · TouchDesigner · Blender의 실제 구조로 지어요 — 없는 프로그램은 빼고 이유를 말해요</span></div>
+  const four = onFour && <div className="start-four"><button className="primary" onClick={onFour} title="앱은 그리지 않아요 — Live가 TD를, TD가 Max를, Max가 Blender를, Blender가 다시 Live와 TD를 움직이는 고리">네 프로그램 그물 · 서로 움직임</button><span className="muted">Live · Max · TouchDesigner · Blender가 서로의 값을 바꿔요(실제 구조로) — 없는 프로그램은 빼고 이유를 말해요</span></div>
   if (blank) return <section className="start-card blank" aria-label="시작" onContextMenu={(e) => e.stopPropagation()}>
     <header><strong>무엇으로 시작할까요?</strong></header>
     <div className="start-actions">

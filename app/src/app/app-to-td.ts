@@ -56,6 +56,8 @@ export class AppToTdRelay {
   private readonly send: ((x: { width: number; height: number; rgba: Uint8Array }) => Promise<{ status: 'sent' | 'busy' | 'not-connected' }>) | undefined
   constructor(send: ((x: { width: number; height: number; rgba: Uint8Array }) => Promise<{ status: 'sent' | 'busy' | 'not-connected' }>) | undefined) { this.send = send }
   get available(): boolean { return !!this.send }
+  /** 앱 그림을 더 보내지 않을 때 TD from_app에 남은 마지막 그림을 검게(TD는 마지막 그림을 들고 있음 — MESH-01 실제 PC) */
+  clear(): void { if (this.send) void this.send({ width: 16, height: 16, rgba: new Uint8Array(16 * 16 * 4) }).catch(() => undefined) }
   offer(src: HTMLCanvasElement, now: number): boolean {
     if (!this.send || !this.scratch) return false
     if (now - this.last < 1000 / APP_TO_TD_HZ) return false

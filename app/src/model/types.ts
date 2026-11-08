@@ -180,6 +180,10 @@ export type ExternalBinding =
   | { program: 'blender'; path: string; par: string; label: string }
   /** PD-08A A3: Live 세트의 값 하나를 작품 **입력**으로(kind 'source' · effect external-read에서만) */
   | { program: 'ableton'; path: string; par: string; label: string }
+  /** MESH-01(2026-11-08): Max 패치 UI 상자의 값(읽기 = 받는 값, 쓰기 = 그 숫자 상자를 바꿈 → Max가 그 아래를 직접 계산) */
+  | { program: 'max'; path: string; par: string; label: string }
+  /** MESH-01: TD 연산자의 일반 값 하나(쓰기 — /cw_probe 같은 우리 COMP 안만. TD 쪽 _apply_set 규칙 그대로) */
+  | { program: 'td-par'; path: string; par: string; label: string }
 /** 잇기 설정(LinkRoute에서 id·from·to를 뺀 것 — from·to는 연결된 외부 노드가 말한다) */
 export type MappingSpec = Omit<LinkRoute, 'id' | 'from' | 'to'>
 

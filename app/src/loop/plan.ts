@@ -120,7 +120,7 @@ export function plan(project: Project): Plan {
     const e = edgeOrder.map((x) => edges[x]).filter((x) => !!x && (x.target.nodeId === r.id || x.source.nodeId === r.id))
     for (const x of e) {
       const other = x!.source.nodeId === r.id ? x!.target.nodeId : x!.source.nodeId, b = nodes[other]?.external
-      if (b && b.program !== 'ableton') set(other, b.program, b.program === 'td' ? 'TouchDesigner가 계산하는 채널(잇기가 읽음)' : 'Blender가 적용하는 값(잇기가 보냄)')
+      if (b && (b.program === 'td' || b.program === 'blender')) set(other, b.program, b.program === 'td' ? 'TouchDesigner가 계산하는 채널(잇기가 읽음)' : 'Blender가 적용하는 값(잇기가 보냄)')
     }
     set(r.id, 'relay', r.on ? '앱이 TD 값을 받아 범위·곡선을 거쳐 Blender로 보냄' : '앱 중계 잇기(지금 꺼짐)')
   }
@@ -169,7 +169,7 @@ export const EXECUTOR_LABEL: Record<Executor, string> = { result: '결과 출력
  * 같은 노드라도 소리는 실제·그림은 MOCK일 수 있어 둘 다 말한다.
  */
 export function supportLine(m: Pick<GraphNode, 'kind' | 'mock' | 'external'>, executors: readonly Executor[]): string {
-  if (m.kind === 'external') return `${m.external?.program === 'td' ? 'TouchDesigner' : 'Blender'} · 실제 프로그램 값`
+  if (m.kind === 'external') return `${({ td: 'TouchDesigner', 'td-par': 'TouchDesigner', blender: 'Blender', ableton: 'Ableton Live', max: 'Max' } as const)[m.external?.program ?? 'blender']} · 실제 프로그램 값`
   if (m.kind === 'mapping') return '잇기 · 앱 중계'
   if (m.kind === 'output' && executors.includes('result')) return `${m.kind} · 결과 출력` // 무엇이 실제인지는 들어오는 노드가 말함(소리는 실제, 그림은 MOCK일 수 있음)
   const sound = executors.includes('web-audio'), picture = executors.includes('mock-visual')

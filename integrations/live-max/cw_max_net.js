@@ -27,6 +27,7 @@ function connect() {
   if (stopped) return;
   const s = net.createConnection({ host: '127.0.0.1', port: PORT });
   s.setNoDelay(true);
+  s.setKeepAlive(true, 1000); // real-app 2026-11-08: 앱이 꺼진 뒤 반쯤 열린 연결로 남아 다시 붙지 않았음 → 죽은 연결을 알아채고 다시 붙음
   s.on('connect', () => {
     sock = s; buf = Buffer.alloc(0);
     const t = token(); if (t) s.write(frame('CWH1', JSON.stringify({ v: 1, token: t, role: PORT === 7423 ? 'live' : 'max' }))); // role: 앱이 포트마다 맞는 프로그램만 받음

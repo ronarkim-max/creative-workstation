@@ -1,0 +1,47 @@
+import { useSyncExternalStore } from 'react'
+import { MESH_NAMES, isMeshRead, isMeshWrite, meshLoops, programOf, upstreamReads, type MeshChoice, type MeshProgram } from '../loop/mesh.ts'
+import { meshLive } from './mesh-runner.ts'
+import type { Project } from '../model/types.ts'
+
+const fmt = (v: number | null | undefined) => v === null || v === undefined ? '—' : Math.abs(v) >= 100 ? v.toFixed(1) : v.toFixed(3)
+const STATUS: Record<string, string> = { sent: '보냄', waiting: '보내는 중', 'not-connected': '안 이어짐', refused: '거절됨', reading: '받는 중', 'no-value': '값 안 옴' }
+
+/**
+ * MESH-01 결과 화면의 판: 이 작품의 잇기(어느 프로그램이 어느 프로그램을 움직이나)와 지금 흐르는 값, 프로그램을 지나 닫히는 고리.
+ * 고치기(법칙 식·범위·잇기 더하기/끊기)는 구조 화면의 같은 노드에서(새 도구 없음). 결과 그림은 TD가 Blender 그림과 합친 것 — 앱은 그리지 않음.
+ */
+export function MeshPanel({ project, missing, onOpen, onRebuild, onClose }: {
+  project: Project
+  missing: MeshChoice['missing']
+  onOpen: (p: MeshProgram | 'app') => void
+  onRebuild: () => void
+  onClose: () => void
+}) {
+  useSyncExternalStore(meshLive.subscribe, meshLive.version)
+  const c = project.composition
+  const writes = c.nodeOrder.filter((id) => isMeshWrite(c.nodes[id]))
+  const rows = writes.flatMap((w) => {
+    const wn = c.nodes[w]!, to = programOf(wn.external!)
+    return upstreamReads(project, w).map((r) => ({ key: `${r}>${w}`, from: programOf(c.nodes[r]!.external!), to, read: r, write: w }))
+  })
+  const loops = meshLoops(project)
+  const reads = c.nodeOrder.filter((id) => isMeshRead(c.nodes[id]))
+  return <aside className="four-panel mesh-panel" aria-label="네 프로그램 그물" onContextMenu={(e) => e.stopPropagation()}>
+    <header><strong>네 프로그램 그물 · 서로 움직임</strong><button aria-label="그물 판 닫기" onClick={onClose}>×</button></header>
+    <p className="muted">앱은 그리지도 소리 내지도 않아요 — 네 프로그램이 서로의 값을 바꿔요. 그림은 TD(+ Blender), 소리는 Live·Max.</p>
+    <ul aria-label="잇기">{rows.map((r) => {
+      const rl = meshLive.get(r.read), wl = meshLive.get(r.write)
+      return <li key={r.key} data-link={`${r.from}>${r.to}`}><b>{MESH_NAMES[r.from]} → {MESH_NAMES[r.to]}</b>
+        <span>{c.nodes[r.read]!.label.replace(/^.*받기: /, '')} {fmt(rl?.raw)} → {c.nodes[r.write]!.label.replace(/^.*보내기: /, '')} {fmt(wl?.sent)} <small className="muted">{STATUS[wl?.status ?? rl?.status ?? 'waiting']}</small></span>
+        <button onClick={() => onOpen(r.to)}>{MESH_NAMES[r.to]} 구조</button></li>
+    })}</ul>
+    {loops.length > 0 && <p data-testid="mesh-loops">고리(프로그램을 지나 다시 돌아옴): {loops.map((l) => [...l, l[0]!].map((p) => MESH_NAMES[p]).join(' → ')).join(' · ')}</p>}
+    {Object.keys(missing).length > 0 && <ul className="muted" aria-label="빠진 프로그램">{(Object.entries(missing) as [MeshProgram, string][]).map(([p, why]) => <li key={p} data-program={p}><b>{MESH_NAMES[p]}</b><span>안 씀 — {why}</span><span /></li>)}</ul>}
+    <div className="four-actions">
+      <button onClick={() => onOpen('app')}>잇기·법칙 고치기(우리 구조)</button>
+      {Object.keys(missing).length > 0 && <button onClick={onRebuild}>지금 이어진 것으로 다시 짓기</button>}
+      <span className="muted">받기 {reads.length} · 보내기 {writes.length} · 10번/초</span>
+    </div>
+    <p className="muted">고르기·뜯기·꽂기: TD·Blender 그림의 단계는 결과 화면 아래 단계 띠·각 구조 탭에서, 잇기·법칙은 우리 구조에서 골라 복제·지우기·식 고치기(실행 취소 됨).</p>
+  </aside>
+}

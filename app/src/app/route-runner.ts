@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { NoveltyEcho, ObservedRange, mapValue, smoothStep, watchList } from '../loop/routes.ts'
-import { currentLinks, subscribeLinks } from './links-doc.ts'
+import { activeDocument, currentLinks, subscribeLinks } from './links-doc.ts'
+import { isMeshRead } from '../loop/mesh.ts'
 import { drivenKey, setDrivenPars, structureStores } from '../loop/td-structure.ts'
 import './connections.ts'
 import { externalHistory } from './external-edits.ts'
@@ -18,6 +19,12 @@ export const routeLiveStore = {
   get: (id: string) => live.get(id),
   version: () => version,
   subscribe(f: () => void) { listeners.add(f); return () => { listeners.delete(f) } },
+}
+/** MESH-01: TD가 보낸 채널 값(path·chan → 값·받은 시각) — 그물 중계기가 TD 받기 노드로 읽는다 */
+export const tdChannelValues = new Map<string, { value: number; at: number }>()
+const meshTdChannels = (): { path: string; chan: string }[] => {
+  const doc = activeDocument.get()?.getSnapshot().document; if (!doc) return []
+  return doc.composition.nodeOrder.flatMap((id) => { const n = doc.composition.nodes[id]; return isMeshRead(n) && n.external.program === 'td' ? [{ path: n.external.path, chan: n.external.chan }] : [] })
 }
 const publish = (next: Map<string, RouteLive>) => { live = next; version++; listeners.forEach((f) => f()) }
 
@@ -40,7 +47,8 @@ export function useRouteRunner() {
     const sendWatch = (force = false) => {
       const routes = currentLinks().routes
       // 지켜볼 채널이 바뀔 때만 TD에 다시 요청. 곡선·범위·부드럽게 같은 설정만 바뀌면 따라가던 상태(부드럽게·마지막 보낸 값)를 이어 간다.
-      const nextWatch = watchList(routes), watchKey = JSON.stringify(nextWatch)
+      const base = watchList(routes), extra = meshTdChannels().filter((c) => !base.some((x) => x.path === c.path && x.chan === c.chan))
+      const nextWatch = [...base, ...extra].slice(0, 8), watchKey = JSON.stringify(nextWatch)
       if (force || watchKey !== lastWatch) { lastWatch = watchKey; watched = nextWatch; void b.tdWatch!({ channels: watched }).catch(() => undefined) }
       const ids = routes.map((r) => `${r.id}:${r.on}`).join(',')
       if (!force && ids === lastIds) { lastSent.clear(); return } // 설정만 바뀜: 새 설정으로 다음 값부터 다시 보냄
@@ -74,6 +82,7 @@ export function useRouteRunner() {
       if (next) publish(next)
     })
     const offValues = b.onTdValues((values) => {
+      const at = Date.now(); watched.forEach((c, i) => { const v = values[i]; if (typeof v === 'number' && Number.isFinite(v)) tdChannelValues.set(`${c.path}\u0000${c.chan}`, { value: v, at }) })
       const next = new Map(live)
       for (const r of currentLinks().routes) {
         if (!r.on) continue
