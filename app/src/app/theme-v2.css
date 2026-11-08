@@ -378,3 +378,14 @@
 @media (prefers-reduced-motion: reduce) {
   .workstation *, .workstation *::before, .workstation *::after, .palette, .palette-backdrop, .hint-tooltip, .context-menu, .loop-toast { transition: none !important; animation: none !important; }
 }
+
+/* PD-11 좁은 칸: 머리줄이 좁으면 제목이 아이콘에 먹히지 않게 제목은 한 줄 전체, 아이콘은 그 아래 줄로(이름·버튼은 그대로) */
+:root .free-panel { container-type: inline-size; container-name: fp; }
+:root .free-panel-bar .free-panel-move { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; justify-content: flex-start; }
+:root .free-panel-bar button:not(.free-panel-move) { flex: 0 0 auto; }
+@container fp (max-width: 210px) {
+  :root .free-panel-bar { flex-wrap: wrap; padding-bottom: 2px; }
+  :root .free-panel-bar .free-panel-move { flex: 0 0 100%; box-sizing: border-box; min-height: 28px; }
+  :root .free-panel-bar button:not(.free-panel-move) { opacity: .6; }
+}
+:root .inspector .panel-heading button { white-space: nowrap; flex: 0 0 auto; }
