@@ -129,7 +129,7 @@ setp(noise, 'ty', expr="-%s*0.04" % T)
 setp(noise, 'tx', expr="0.08*float(%s['sway'])" % M)
 thr = make(thresholdTOP, 'tree_pollen', X0 + 1000, Y0 - 700)
 wire(thr, [noise])
-setp(thr, 'threshold', 0.997)
+setp(thr, 'threshold', 1.3)  # 잡음 값은 0..1을 넘음(진폭 1 + 0.5) — 1.3 위만 반딧불
 gold = make(constantTOP, 'tree_gold', X0 + 1000, Y0 - 900)
 setp(gold, 'colorr', 1.0)
 setp(gold, 'colorg', 0.78)

@@ -411,7 +411,7 @@ def _grow_group(bark, leafmat, fruitmat, budmat, leaf_obj, fruit_obj):
     L.new(pos.outputs[0], stretch.inputs[0])
     bnoise = N.new('ShaderNodeTexNoise')
     bnoise.inputs['Scale'].default_value = 2.2
-    bnoise.inputs['Detail'].default_value = 6.0
+    bnoise.inputs['Detail'].default_value = 2.0
     L.new(stretch.outputs[0], bnoise.inputs['Vector'])
     depth = math_('MULTIPLY', math_('SUBTRACT', bnoise.outputs['Fac'], 0.5), math_('MULTIPLY', attr('rbase'), 0.55))
     normal = N.new('GeometryNodeInputNormal')
@@ -679,7 +679,7 @@ def _start_smoothing():
             want, cur = float(ctrl.get(k, 0.0)), float(ctrl.get(SMOOTH[k], 0.0))
             # growth는 나무 전체(Geometry Nodes)를 다시 계산하므로 0.0015 넘게 바뀔 때만(real-app 2026-11-08: 30번/초로 바꾸면 Blender가 버벅임)
             # 걸음 제한 없음(real-app 2026-11-08: Blender가 느릴 때 걸음 제한이 TD보다 20~40초 늦게 만듦) — 매끄럽게만
-            if abs(want - cur) > (0.0015 if k == 'growth' else 1e-4):
+            if abs(want - cur) > (0.004 if k == 'growth' else 1e-4):
                 ctrl[SMOOTH[k]] = cur + (want - cur) * (0.5 if k in ('sway', 'flutter') else 0.35)
                 moved = True
         if moved:
