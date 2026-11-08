@@ -22,8 +22,7 @@ import { PICTURE_NAMES, type PictureKey } from './picture-names.ts'
 import { StructureArea } from './td-structure-view.tsx'
 import { TdFilmstrip } from './td-filmstrip.tsx'
 import { useAutoHide, useKeepChrome } from './auto-hide.ts'
-import { PictureMixControl } from './picture-mix-ui.tsx'
-import { activeDocument, editLinks } from './links-doc.ts'
+import { activeDocument } from './links-doc.ts'
 import { linksOf } from '../model/links.ts'
 import { useRouteRunner } from './route-runner.ts'
 import { layerStyles, mainPicture, type PictureMix } from '../loop/picture-mix.ts'
@@ -191,8 +190,9 @@ function WorkspaceApp() {
   const [livePictures, setLivePictures] = useState<Record<PictureKey, boolean>>({ td: false, blender: false })
   // 둘 다 오면: 하나만 앞에 또는 겹치기(섞는 방식·투명도) — 이 컴퓨터에 기억(ASSUMPTION, 작품 안 합성 노드는 트랙 C)
   const links = linksOf(snapshot.document) // COMBINE-01: 합성·잇기·Blender → TD는 작품 안(저장·실행 취소)
-  const mix: PictureMix = links.mix
-  const setMix = (m: PictureMix) => { editLinks([{ type: 'link.mix.set', args: { mix: m } }], '화면 합성 바꾸기', m.opacity !== mix.opacity && m.mode === mix.mode && m.blend === mix.blend && m.top === mix.top ? 'mix-opacity' : undefined) }
+  // BACKGROUND-BUILD-01(사용자 2026-11-08 19:16 "결과 창에는 … TD·Blender·겹치기 등등 있는 게 아니라 그냥 하나의 완성된 결과물만"):
+  // 결과 화면은 늘 하나 — TD(외부 프로그램들을 합친 최종)가 오면 그것, 아니면 오는 하나. 작품의 옛 합성 설정(links.mix)은 파일에 그대로 둠.
+  const mix: PictureMix = { ...links.mix, mode: 'front', front: 'td' }
   const [onPictureShowing] = useState(() => (key: PictureKey, showing: boolean) => { setLivePictures(l => ({ ...l, [key]: showing })); if (showing) setObjSel(emptySelection()) })
   const tdStructure = useSyncExternalStore(structureStores.td.subscribe, structureStores.td.get)
   const blenderStructure = useSyncExternalStore(structureStores.blender.subscribe, structureStores.blender.get)
@@ -625,7 +625,6 @@ function WorkspaceApp() {
         {!sideBySide && <ExternalPictureLayer which="td" layer={pictureLayers.td} onShowing={onPictureShowing} own={ownPicture} />}
         {!sideBySide && <ExternalPictureLayer which="blender" layer={pictureLayers.blender} onShowing={onPictureShowing} own={ownPicture} />}
         {!sideBySide && frontPicture === 'td' && <TdFilmstrip />}
-        {!sideBySide && livePictures.td && livePictures.blender && <PictureMixControl mix={mix} onChange={setMix} />}
         {control && !sideBySide && <ControlBar control={control} project={snapshot.document} onChange={updateControl} onOff={() => setControl(null)} />}
         {dropping && <div className="drop-zone" aria-hidden="true"><strong>여기에 놓으면 3D 물체에 꽂혀요</strong><span>움직이는 방식이 옮겨갑니다 · 물체가 없으면 새로 만들어요</span></div>}
         {!started && <StartCard blank candidate={null} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={beginExample} onSimExample={beginSimExample} onFirstArtwork={beginFirstArtwork} onAINew={window.creativeConnections?.askLocalAIPlan ? beginAINew : undefined} aiName={aiNameNow} onFour={window.creativeConnections ? beginMesh : undefined} onTree={window.creativeConnections ? beginTree : undefined} onClose={() => undefined} />}

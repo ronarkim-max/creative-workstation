@@ -143,7 +143,8 @@ export const structureTabRequest = {
 export type TdQuality = 'low' | 'mid' | 'high'
 const QUALITY_KEY = 'cw.tdQuality.v1'
 let quality: TdQuality = (() => {
-  try { const v = globalThis.localStorage?.getItem(QUALITY_KEY); return v === 'low' || v === 'high' ? v : 'mid' } catch { return 'mid' }
+  // BACKGROUND-BUILD-01(사용자 "TD로 보면 화질이 개구려짐"): 기본은 high(1280×720) — 사람이 고르면 그대로 기억
+  try { const v = globalThis.localStorage?.getItem(QUALITY_KEY); return v === 'low' || v === 'mid' ? v : 'high' } catch { return 'high' }
 })()
 const qualityListeners = new Set<() => void>()
 export const tdQualityStore = {

@@ -807,13 +807,12 @@ test('PICTURE-BADGE-WRONG(real-app): TD 결과 안에 Blender 화면이 합쳐�
     }
   })
   await expect(page.locator('.mock-badge')).toContainText('TouchDesigner 실제 화면(Blender 화면이 TD 안에서 합쳐짐)')
-  await page.getByRole('navigation', { name: '앞에 보일 외부 화면' }).getByRole('button', { name: 'Blender' }).click()
-  await expect(page.locator('.mock-badge')).toContainText('Blender 실제 화면')
-  await expect(page.locator('.mock-badge')).not.toContainText('합쳐짐')
+  // BACKGROUND-BUILD-01: 결과 화면은 하나 — 프로그램별로 고르는 단추 없음
+  await expect(page.getByRole('navigation', { name: '앞에 보일 외부 화면' })).toHaveCount(0)
   await pump
 })
 
-test('Blender 실제 화면: 압축 없는 RGBA를 바로 세워 보여 주고, TD와 둘 다 오면 앞에 둘 화면을 고르거나 겹쳐 섞는다 (VISUAL-01)', async ({ page }) => {
+test('Blender 실제 화면: 압축 없는 RGBA를 바로 세워 보여 주고, TD와 둘 다 오면 TD(합친 최종) 하나만 보인다 (VISUAL-01 → BACKGROUND-BUILD-01)', async ({ page }) => {
   await page.addInitScript(() => {
     const w = globalThis as unknown as { __td?: (b: Uint8Array) => void; __bl?: (f: unknown) => void; creativeConnections: unknown }
     const no = () => Promise.reject(new Error('not in this test'))
@@ -857,36 +856,12 @@ test('Blender 실제 화면: 압축 없는 RGBA를 바로 세워 보여 주고, 
     const end = performance.now() + 5000
     while (performance.now() < end) { (globalThis as unknown as { __td?: (b: Uint8Array) => void }).__td?.(bytes); await new Promise((r) => setTimeout(r, 33)) }
   })
+  // BACKGROUND-BUILD-01(사용자 2026-11-08 "결과 창에는 하나의 완성된 결과물만"): TD도 오면 TD(합친 최종) 하나만 — 고르기·겹치기 단추 없음
   const sw = page.getByRole('navigation', { name: '앞에 보일 외부 화면' })
-  await expect(sw).toBeVisible()
   await expect(td).toBeVisible(); await expect(blender).toBeHidden()
-  await sw.getByRole('button', { name: 'Blender' }).click()
-  await expect(blender).toBeVisible(); await expect(td).toBeHidden()
-  await expect(page.locator('.mock-badge')).toContainText('Blender 실제 화면')
+  await expect(sw).toHaveCount(0)
+  await expect(page.locator('.mock-badge')).toContainText('TouchDesigner 실제 화면')
   await page.screenshot({ path: 'test-results/blender-picture.png' })
-  // 겹치기: 둘 다 보이고 위(기본 Blender)는 스크린으로 섞임 → 섞는 방식·투명도·위아래 바꾸기
-  await sw.getByRole('button', { name: '겹치기' }).click()
-  await expect(td).toBeVisible(); await expect(blender).toBeVisible()
-  await expect(blender).toHaveCSS('mix-blend-mode', 'screen'); await expect(td).toHaveCSS('mix-blend-mode', 'normal')
-  await expect(page.locator('.mock-badge')).toContainText('TouchDesigner + Blender 겹친 실제 화면')
-  const mixBox = page.getByRole('group', { name: '겹치기 설정' })
-  await mixBox.getByLabel('섞는 방식').selectOption('multiply')
-  await mixBox.getByLabel('위 화면 투명도').fill('30')
-  await mixBox.getByLabel('위 화면 투명도').fill('40')
-  await expect(blender).toHaveCSS('mix-blend-mode', 'multiply'); await expect(blender).toHaveCSS('opacity', '0.4')
-  await expect(mixBox).toContainText('40%')
-  // 합성은 작품 안: 투명도 끌기(30→40)는 실행 취소 한 번에 되돌아가고, 섞는 방식은 그대로(따로 기록)
-  await page.evaluate(() => (globalThis as unknown as { document: { activeElement: { blur(): void } | null } }).document.activeElement?.blur())
-  await page.keyboard.press('Control+z')
-  await expect(blender).toHaveCSS('opacity', '1'); await expect(blender).toHaveCSS('mix-blend-mode', 'multiply')
-  await page.keyboard.press('Control+Shift+z')
-  await expect(blender).toHaveCSS('opacity', '0.4')
-  await mixBox.getByRole('button', { name: '위·아래 바꾸기' }).click()
-  await expect(td).toHaveCSS('mix-blend-mode', 'multiply'); await expect(blender).toHaveCSS('mix-blend-mode', 'normal'); await expect(blender).toHaveCSS('opacity', '1')
-  await expect(mixBox).toContainText('위 TouchDesigner · 아래 Blender')
-  await page.screenshot({ path: 'test-results/picture-mix.png' })
-  await sw.getByRole('button', { name: 'Blender' }).click()
-  await expect(td).toBeHidden()
   await Promise.all([p1, pumpTd])
   await expect(stage.getByRole('status', { name: 'TouchDesigner 화면 상태' })).toHaveAttribute('data-status', 'waiting', { timeout: 4000 })
   await expect(sw).toHaveCount(0)
