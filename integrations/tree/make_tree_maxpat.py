@@ -138,13 +138,13 @@ smooth('wind_in', 'wamp', '0. 0.06', 250, X + 240, Y3 + 25)
 obj('wind_out', '*~', X, Y3 + 145)
 wire('wbp', 'wind_out', 2)
 wire('wamp', 'wind_out', 0, 1)
-obj('hp', 'hip~ 3800', X + 360, Y3 + 25, 80)
+obj('hp', 'svf~ 3800 0.5', X + 360, Y3 + 25, 100)  # 높은 통과(가운데 출구). 'hip~'는 Pd 물체라 Max에 없음 — Max MCP 짓기에서 드러남(2026-11-08)
 wire('noise', 'hp')
 obj('fl_abs', 'abs', X + 460, Y3 + 25)
 wire('flutter_in', 'fl_abs')
 smooth('fl_abs', 'ramp_fl', '0. 0.03', 60, X + 460, Y3 + 55)
 obj('rustle', '*~', X + 360, Y3 + 145)
-wire('hp', 'rustle')
+wire('hp', 'rustle', 1)
 wire('ramp_fl', 'rustle', 0, 1)
 
 # ---- 가지 종소리 + 메아리 ----
@@ -223,3 +223,40 @@ out = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'creative_worksta
 with open(out, 'w', encoding='utf-8') as f:
     json.dump(patch, f, ensure_ascii=False, indent=1)
 print('wrote', out, len(boxes), 'boxes', len(lines), 'lines')
+
+# ---- BACKGROUND-BUILD-01: 같은 소리를 Max MCP로 뒤에서 짓는 순서(앱이 읽음 — ../live-max/creative_workstation_max_mcp.maxpat 안에서) ----
+# 다리 물체(BASE)는 기본 패치에 이미 있다. 나머지 물체를 add_max_object로, 선을 connect_max_objects로. 값은 위 패치와 똑같다.
+BASE = {'title', 'lb', 'start', 'node', 'bridge', 'dsp_dl', 'dsp_on'}
+MATH = {'+', '-', '*', '/', '%', 'pow', 'scale', '!-', '!/'}
+steps = [{'tool': 'get_avoid_rect_position', 'args': {}}]
+for item in boxes:
+    b = item['box']
+    if b['id'] in BASE:
+        continue
+    x, y = b['patching_rect'][0], b['patching_rect'][1]
+    if b['maxclass'] == 'newobj':
+        words = b['text'].split()
+        kind, args = words[0], words[1:]
+    elif b['maxclass'] == 'message':
+        kind, args = 'message', b['text'].split()
+    elif b['maxclass'] == 'comment':
+        kind, args = 'comment', [b['text']]
+    else:
+        kind, args = b['maxclass'], []
+    a = {'position': [x, y], 'obj_type': kind, 'varname': b['id'], 'args': args}
+    if kind in ('t', 'trigger'):
+        a['trigger_rtl'] = True  # 우리가 쓴 [t b f]: 오른쪽(f)이 먼저 — 종 음높이 먼저, 그다음 울림
+    if kind in MATH and not any('.' in w for w in args):
+        a['int_mode'] = True  # [% 10]은 정수가 뜻(5음 음계 칸)
+    steps.append({'tool': 'add_max_object', 'args': a})
+for item in lines:
+    (src, so), (dst, di) = item['patchline']['source'], item['patchline']['destination']
+    if src in BASE and dst in BASE:
+        continue
+    steps.append({'tool': 'connect_max_objects', 'args': {'src_varname': src, 'outlet_idx': so, 'dst_varname': dst, 'inlet_idx': di}})
+steps.append({'tool': 'check_signal_safety', 'args': {}})
+build = {'v': 1, 'name': 'tree-test-max', 'base_patch': 'creative_workstation_max_mcp.maxpat', 'varnames': [b['box']['id'] for b in boxes if b['box']['id'] not in BASE], 'steps': steps}
+bout = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tree_max_build.json')
+with open(bout, 'w', encoding='utf-8') as f:
+    json.dump(build, f, ensure_ascii=False, indent=1)
+print('wrote', bout, len(steps), 'steps')

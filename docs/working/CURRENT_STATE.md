@@ -7,9 +7,10 @@
   - Blender: 다리가 Blender Lab MCP 서버를 켬 → `execute_blender_code`로 `tree/tree_blender.py` = **실제 PC 20.4초, 곡선 2117개**.
   - TD: 다리가 `/TDMCP` Active를 켬(Yolomode 늘 끔, 앱이 켠 것만 끊길 때 끔) → 허브가 TDMCP에 OAuth로 붙음 → `execute_code`로 `tree/tree_td.py` = **실제 PC 7.4초, 연산자 30개, out_picture ← tree_final**. 앱을 켤 때마다 한 번 TD 안 "Allow full control"을 **사람이** 누름(토큰 메모리만).
   - 이미 /cw_probe가 있는 TD는 `touchdesigner_refresh_bridge.py`로 다리 코드만 새 판으로(Textport 한 줄, 설치 때만). 시작 파일 CW_Start_*.toe는 아직 옛 다리.
-- Max: 사용자 PC 오디오 출력을 SMSL ASIO로 바꿔 소리 남(사용자 "들려"). Max MCP 짓기는 아직.
+- Max: 사용자 PC 오디오 출력을 SMSL ASIO로 바꿔 소리 남(사용자 "들려"). **Max도 MCP로 뒤에서 지음(실제 PC 8.1초, 190단계 = 물체 87·선 101):** 기본 패치 `live-max/creative_workstation_max_mcp.maxpat`(앱 다리 + MCP 에이전트, 앱이 켤 때만) 안에 `tree/tree_max_build.json`(make_tree_maxpat.py가 같은 소리로 씀) 순서대로. Max MCP는 코드 실행 도구가 없어 구조 도구만(허브가 허용 목록으로 막음). 중간에 실패하면 이번에 더한 물체만 되돌림 · 같은 이름 물체가 이미 있으면 짓지 않음(사람이 고친 것을 덮지 않음). 에이전트 Node 쪽은 우리 판(127.0.0.1만·브라우저 Origin 거절 — 원본은 모든 곳·모든 출처 허용). PC 설치는 `live-max/setup_max_mcp.cmd`.
+  - 짓다가 드러난 옛 버그: 세계수 패치의 `hip~`는 Pd 물체라 Max에 없음(옛 패치에서 잎 바스락 소리가 안 났을 것) → `svf~ 3800 0.5` 높은 통과로 고침. 신호 안전 검사: 메아리 되먹임 고리 2개 경고(이득 0.45라 의도한 것).
 - 결과 창: TD·Blender·겹치기 나누기 없앰 → 완성 결과 하나 · TD 그림 품질 기본 high.
-- 남은 것: 결과 창 타임라인 · Blender 미리 그리기(뒤 프로세스) + TD 실시간 효과 · 프레임 드랍(TD 프레임마다 JPEG) · Max MCP · 시작 파일 다리 갱신 · 전체 검사 다시.
+- 남은 것: 결과 창 타임라인(서브 에이전트 작업 중) · Blender 미리 그리기(뒤 프로세스) + TD 실시간 효과 · 프레임 드랍(TD 프레임마다 JPEG) · 시작 파일 다리 갱신 · 앱 버튼으로 세 짓기를 사람이 눌러 보기 · 전체 검사 다시.
 - Verified with: 실제 PC CDP로 `mcpBuild('tree-test')`·`mcpBuild('tree-test-td')` 결과 확인, TD Textport 기록(`[MCP] Web server started/stopped`, `OAuth authorization granted`). 앱 화면에 버튼(McpBuildRow)은 있으나 사람이 눌러 본 확인은 아직.
 - Philosophy fit: 화면 클릭 대신 프로그램의 실제 구조(코드·노드)로 짓고 그 구조가 그대로 남아 뜯기·고치기 가능 — 넓힘. TD 동의를 사람이 누르는 단계는 안전을 위해 남김(줄인 것 없음).
 

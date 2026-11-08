@@ -801,10 +801,10 @@
      "patching_rect": [
       624,
       811,
-      80,
+      100,
       22
      ],
-     "text": "hip~ 3800"
+     "text": "svf~ 3800 0.5"
     }
    },
    {
@@ -2010,7 +2010,7 @@
     "patchline": {
      "source": [
       "hp",
-      0
+      1
      ],
      "destination": [
       "rustle",

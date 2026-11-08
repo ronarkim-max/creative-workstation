@@ -1,0 +1,2209 @@
+{
+ "v": 1,
+ "name": "tree-test-max",
+ "base_patch": "creative_workstation_max_mcp.maxpat",
+ "varnames": [
+  "growth_in",
+  "sway_in",
+  "flutter_in",
+  "wind_in",
+  "glow_in",
+  "level_out",
+  "in_note",
+  "n_root",
+  "root_pitch",
+  "root_mtof",
+  "root_m",
+  "f0",
+  "saw1",
+  "det",
+  "saw2",
+  "subm",
+  "sub",
+  "rootf",
+  "cut_sc",
+  "cut_m",
+  "cut",
+  "root_amp_sc",
+  "root_amp_m",
+  "root_amp",
+  "root_out",
+  "n_choir",
+  "ch_m4",
+  "ch_o4",
+  "ch_m6",
+  "ch_o6",
+  "ch_m10",
+  "ch_o10",
+  "ch_m12",
+  "ch_o12",
+  "choir_mix",
+  "choir_amp_sc",
+  "choir_amp_m",
+  "choir_amp",
+  "trem",
+  "trem_amt_sc",
+  "trem_amt_m",
+  "trem_amt",
+  "n_wind",
+  "noise",
+  "wbp",
+  "sway_abs",
+  "wfreq_sc",
+  "wfreq_m",
+  "wfreq",
+  "wamp_sc",
+  "wamp_m",
+  "wamp",
+  "wind_out",
+  "hp",
+  "fl_abs",
+  "ramp_fl_sc",
+  "ramp_fl_m",
+  "ramp_fl",
+  "rustle",
+  "n_bell",
+  "b_mul",
+  "b_int",
+  "b_chg",
+  "b_mod",
+  "b_scale",
+  "b_mtof",
+  "b_t",
+  "bell1",
+  "b_p",
+  "bell2",
+  "b_env_m",
+  "b_env",
+  "bell",
+  "tin",
+  "tout",
+  "fb_l",
+  "fb_r",
+  "wet_sc",
+  "wet_m",
+  "wet",
+  "wet_l",
+  "wet_r",
+  "n_out",
+  "master",
+  "clip",
+  "dac",
+  "peak"
+ ],
+ "steps": [
+  {
+   "tool": "get_avoid_rect_position",
+   "args": {}
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     150
+    ],
+    "obj_type": "flonum",
+    "varname": "growth_in",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     224,
+     150
+    ],
+    "obj_type": "flonum",
+    "varname": "sway_in",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     400,
+     150
+    ],
+    "obj_type": "flonum",
+    "varname": "flutter_in",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     576,
+     150
+    ],
+    "obj_type": "flonum",
+    "varname": "wind_in",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     752,
+     150
+    ],
+    "obj_type": "flonum",
+    "varname": "glow_in",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     928,
+     150
+    ],
+    "obj_type": "flonum",
+    "varname": "level_out",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     109
+    ],
+    "obj_type": "comment",
+    "varname": "in_note",
+    "args": [
+     "앱이 TD 움직임을 여기에 넣어요(growth·sway·flutter·wind·glow). level_out = 소리 크기 → 앱이 TD 빛으로 되돌림."
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     230
+    ],
+    "obj_type": "comment",
+    "varname": "n_root",
+    "args": [
+     "뿌리 울림: 자람 → 음높이(C1→C2)·필터가 열림·커짐"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     259
+    ],
+    "obj_type": "scale",
+    "varname": "root_pitch",
+    "args": [
+     "0.",
+     "1.",
+     "24.",
+     "36."
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     293
+    ],
+    "obj_type": "mtof",
+    "varname": "root_mtof",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     328
+    ],
+    "obj_type": "message",
+    "varname": "root_m",
+    "args": [
+     "$1",
+     "400"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     362
+    ],
+    "obj_type": "line~",
+    "varname": "f0",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     402
+    ],
+    "obj_type": "saw~",
+    "varname": "saw1",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     160,
+     402
+    ],
+    "obj_type": "*~",
+    "varname": "det",
+    "args": [
+     "1.004"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     160,
+     437
+    ],
+    "obj_type": "saw~",
+    "varname": "saw2",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     288,
+     402
+    ],
+    "obj_type": "*~",
+    "varname": "subm",
+    "args": [
+     "0.5"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     288,
+     437
+    ],
+    "obj_type": "cycle~",
+    "varname": "sub",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     483
+    ],
+    "obj_type": "lores~",
+    "varname": "rootf",
+    "args": [
+     "300",
+     "0.45"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     432,
+     259
+    ],
+    "obj_type": "scale",
+    "varname": "cut_sc",
+    "args": [
+     "0.",
+     "1.",
+     "80.",
+     "2400."
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     432,
+     293
+    ],
+    "obj_type": "message",
+    "varname": "cut_m",
+    "args": [
+     "$1",
+     "400"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     432,
+     328
+    ],
+    "obj_type": "line~",
+    "varname": "cut",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     624,
+     259
+    ],
+    "obj_type": "scale",
+    "varname": "root_amp_sc",
+    "args": [
+     "0.",
+     "1.",
+     "0.04",
+     "0.13"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     624,
+     293
+    ],
+    "obj_type": "message",
+    "varname": "root_amp_m",
+    "args": [
+     "$1",
+     "400"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     624,
+     328
+    ],
+    "obj_type": "line~",
+    "varname": "root_amp",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     523
+    ],
+    "obj_type": "*~",
+    "varname": "root_out",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     575
+    ],
+    "obj_type": "comment",
+    "varname": "n_choir",
+    "args": [
+     "합창: 뿌리 음의 4·6·10·12배(두 옥타브 위 화음) — glow가 키우고 sway가 떨게"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     604
+    ],
+    "obj_type": "*~",
+    "varname": "ch_m4",
+    "args": [
+     "4."
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     638
+    ],
+    "obj_type": "cycle~",
+    "varname": "ch_o4",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     176,
+     604
+    ],
+    "obj_type": "*~",
+    "varname": "ch_m6",
+    "args": [
+     "6."
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     176,
+     638
+    ],
+    "obj_type": "cycle~",
+    "varname": "ch_o6",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     304,
+     604
+    ],
+    "obj_type": "*~",
+    "varname": "ch_m10",
+    "args": [
+     "10."
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     304,
+     638
+    ],
+    "obj_type": "cycle~",
+    "varname": "ch_o10",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     432,
+     604
+    ],
+    "obj_type": "*~",
+    "varname": "ch_m12",
+    "args": [
+     "12."
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     432,
+     638
+    ],
+    "obj_type": "cycle~",
+    "varname": "ch_o12",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     684
+    ],
+    "obj_type": "*~",
+    "varname": "choir_mix",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     592,
+     604
+    ],
+    "obj_type": "scale",
+    "varname": "choir_amp_sc",
+    "args": [
+     "0.",
+     "1.5",
+     "0.003",
+     "0.035"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     592,
+     638
+    ],
+    "obj_type": "message",
+    "varname": "choir_amp_m",
+    "args": [
+     "$1",
+     "600"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     592,
+     673
+    ],
+    "obj_type": "line~",
+    "varname": "choir_amp",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     719
+    ],
+    "obj_type": "*~",
+    "varname": "trem",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     784,
+     604
+    ],
+    "obj_type": "scale",
+    "varname": "trem_amt_sc",
+    "args": [
+     "-1.",
+     "1.",
+     "0.6",
+     "1."
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     784,
+     638
+    ],
+    "obj_type": "message",
+    "varname": "trem_amt_m",
+    "args": [
+     "$1",
+     "120"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     784,
+     673
+    ],
+    "obj_type": "line~",
+    "varname": "trem_amt",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     782
+    ],
+    "obj_type": "comment",
+    "varname": "n_wind",
+    "args": [
+     "바람: 잡음 → 대역 필터(sway가 높낮이, wind가 세기) · 잎: 높은 잡음(flutter)"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     811
+    ],
+    "obj_type": "noise~",
+    "varname": "noise",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     851
+    ],
+    "obj_type": "svf~",
+    "varname": "wbp",
+    "args": [
+     "600",
+     "0.7"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     240,
+     811
+    ],
+    "obj_type": "abs",
+    "varname": "sway_abs",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     240,
+     845
+    ],
+    "obj_type": "scale",
+    "varname": "wfreq_sc",
+    "args": [
+     "0.",
+     "1.",
+     "350.",
+     "1700."
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     240,
+     880
+    ],
+    "obj_type": "message",
+    "varname": "wfreq_m",
+    "args": [
+     "$1",
+     "150"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     240,
+     914
+    ],
+    "obj_type": "line~",
+    "varname": "wfreq",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     432,
+     811
+    ],
+    "obj_type": "scale",
+    "varname": "wamp_sc",
+    "args": [
+     "0.",
+     "1.",
+     "0.",
+     "0.06"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     432,
+     845
+    ],
+    "obj_type": "message",
+    "varname": "wamp_m",
+    "args": [
+     "$1",
+     "250"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     432,
+     880
+    ],
+    "obj_type": "line~",
+    "varname": "wamp",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     949
+    ],
+    "obj_type": "*~",
+    "varname": "wind_out",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     624,
+     811
+    ],
+    "obj_type": "svf~",
+    "varname": "hp",
+    "args": [
+     "3800",
+     "0.5"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     784,
+     811
+    ],
+    "obj_type": "abs",
+    "varname": "fl_abs",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     784,
+     845
+    ],
+    "obj_type": "scale",
+    "varname": "ramp_fl_sc",
+    "args": [
+     "0.",
+     "1.",
+     "0.",
+     "0.03"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     784,
+     880
+    ],
+    "obj_type": "message",
+    "varname": "ramp_fl_m",
+    "args": [
+     "$1",
+     "60"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     784,
+     914
+    ],
+    "obj_type": "line~",
+    "varname": "ramp_fl",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     624,
+     949
+    ],
+    "obj_type": "*~",
+    "varname": "rustle",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     1012
+    ],
+    "obj_type": "comment",
+    "varname": "n_bell",
+    "args": [
+     "가지 종소리: 자람 × 48이 한 칸 바뀔 때마다(자랄 땐 올라가고 시들 땐 내려감) 5음 음계 → 메아리(glow가 깊게)"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     1041
+    ],
+    "obj_type": "*",
+    "varname": "b_mul",
+    "args": [
+     "48."
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     1075
+    ],
+    "obj_type": "i",
+    "varname": "b_int",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     1110
+    ],
+    "obj_type": "change",
+    "varname": "b_chg",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     1144
+    ],
+    "obj_type": "%",
+    "varname": "b_mod",
+    "args": [
+     "10"
+    ],
+    "int_mode": true
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     1179
+    ],
+    "obj_type": "expr",
+    "varname": "b_scale",
+    "args": [
+     "72",
+     "+",
+     "12*($i1/5)",
+     "+",
+     "2*(($i1%5)==1)",
+     "+",
+     "4*(($i1%5)==2)",
+     "+",
+     "7*(($i1%5)==3)",
+     "+",
+     "9*(($i1%5)==4)"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     1213
+    ],
+    "obj_type": "mtof",
+    "varname": "b_mtof",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     1248
+    ],
+    "obj_type": "t",
+    "varname": "b_t",
+    "args": [
+     "b",
+     "f"
+    ],
+    "trigger_rtl": true
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     240,
+     1288
+    ],
+    "obj_type": "cycle~",
+    "varname": "bell1",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     368,
+     1254
+    ],
+    "obj_type": "*",
+    "varname": "b_p",
+    "args": [
+     "2.76"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     368,
+     1288
+    ],
+    "obj_type": "cycle~",
+    "varname": "bell2",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     1288
+    ],
+    "obj_type": "message",
+    "varname": "b_env_m",
+    "args": [
+     "0.2",
+     "4,",
+     "0.",
+     "2200"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     1322
+    ],
+    "obj_type": "line~",
+    "varname": "b_env",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     240,
+     1357
+    ],
+    "obj_type": "*~",
+    "varname": "bell",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     528,
+     1357
+    ],
+    "obj_type": "tapin~",
+    "varname": "tin",
+    "args": [
+     "3000"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     528,
+     1392
+    ],
+    "obj_type": "tapout~",
+    "varname": "tout",
+    "args": [
+     "410",
+     "690"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     528,
+     1426
+    ],
+    "obj_type": "*~",
+    "varname": "fb_l",
+    "args": [
+     "0.45"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     688,
+     1426
+    ],
+    "obj_type": "*~",
+    "varname": "fb_r",
+    "args": [
+     "0.45"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     880,
+     1288
+    ],
+    "obj_type": "scale",
+    "varname": "wet_sc",
+    "args": [
+     "0.",
+     "1.5",
+     "0.25",
+     "0.9"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     880,
+     1322
+    ],
+    "obj_type": "message",
+    "varname": "wet_m",
+    "args": [
+     "$1",
+     "400"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     880,
+     1357
+    ],
+    "obj_type": "line~",
+    "varname": "wet",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     528,
+     1466
+    ],
+    "obj_type": "*~",
+    "varname": "wet_l",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     688,
+     1466
+    ],
+    "obj_type": "*~",
+    "varname": "wet_r",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     1518
+    ],
+    "obj_type": "comment",
+    "varname": "n_out",
+    "args": [
+     "모두 더함 → 크기 0.35 → 자르기 → 스피커(dac~) · 소리 크기 → level_out"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     1547
+    ],
+    "obj_type": "*~",
+    "varname": "master",
+    "args": [
+     "0.35"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     1581
+    ],
+    "obj_type": "clip~",
+    "varname": "clip",
+    "args": [
+     "-0.9",
+     "0.9"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     1616
+    ],
+    "obj_type": "dac~",
+    "varname": "dac",
+    "args": [
+     "1",
+     "2"
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     272,
+     1616
+    ],
+    "obj_type": "peakamp~",
+    "varname": "peak",
+    "args": [
+     "100"
+    ]
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "growth_in",
+    "outlet_idx": 0,
+    "dst_varname": "root_pitch",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "root_pitch",
+    "outlet_idx": 0,
+    "dst_varname": "root_mtof",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "root_mtof",
+    "outlet_idx": 0,
+    "dst_varname": "root_m",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "root_m",
+    "outlet_idx": 0,
+    "dst_varname": "f0",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "f0",
+    "outlet_idx": 0,
+    "dst_varname": "saw1",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "f0",
+    "outlet_idx": 0,
+    "dst_varname": "det",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "det",
+    "outlet_idx": 0,
+    "dst_varname": "saw2",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "f0",
+    "outlet_idx": 0,
+    "dst_varname": "subm",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "subm",
+    "outlet_idx": 0,
+    "dst_varname": "sub",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "saw1",
+    "outlet_idx": 0,
+    "dst_varname": "rootf",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "saw2",
+    "outlet_idx": 0,
+    "dst_varname": "rootf",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "sub",
+    "outlet_idx": 0,
+    "dst_varname": "rootf",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "growth_in",
+    "outlet_idx": 0,
+    "dst_varname": "cut_sc",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "cut_sc",
+    "outlet_idx": 0,
+    "dst_varname": "cut_m",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "cut_m",
+    "outlet_idx": 0,
+    "dst_varname": "cut",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "cut",
+    "outlet_idx": 0,
+    "dst_varname": "rootf",
+    "inlet_idx": 1
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "growth_in",
+    "outlet_idx": 0,
+    "dst_varname": "root_amp_sc",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "root_amp_sc",
+    "outlet_idx": 0,
+    "dst_varname": "root_amp_m",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "root_amp_m",
+    "outlet_idx": 0,
+    "dst_varname": "root_amp",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "rootf",
+    "outlet_idx": 0,
+    "dst_varname": "root_out",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "root_amp",
+    "outlet_idx": 0,
+    "dst_varname": "root_out",
+    "inlet_idx": 1
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "f0",
+    "outlet_idx": 0,
+    "dst_varname": "ch_m4",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "ch_m4",
+    "outlet_idx": 0,
+    "dst_varname": "ch_o4",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "f0",
+    "outlet_idx": 0,
+    "dst_varname": "ch_m6",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "ch_m6",
+    "outlet_idx": 0,
+    "dst_varname": "ch_o6",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "f0",
+    "outlet_idx": 0,
+    "dst_varname": "ch_m10",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "ch_m10",
+    "outlet_idx": 0,
+    "dst_varname": "ch_o10",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "f0",
+    "outlet_idx": 0,
+    "dst_varname": "ch_m12",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "ch_m12",
+    "outlet_idx": 0,
+    "dst_varname": "ch_o12",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "ch_o4",
+    "outlet_idx": 0,
+    "dst_varname": "choir_mix",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "ch_o6",
+    "outlet_idx": 0,
+    "dst_varname": "choir_mix",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "ch_o10",
+    "outlet_idx": 0,
+    "dst_varname": "choir_mix",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "ch_o12",
+    "outlet_idx": 0,
+    "dst_varname": "choir_mix",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "glow_in",
+    "outlet_idx": 0,
+    "dst_varname": "choir_amp_sc",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "choir_amp_sc",
+    "outlet_idx": 0,
+    "dst_varname": "choir_amp_m",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "choir_amp_m",
+    "outlet_idx": 0,
+    "dst_varname": "choir_amp",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "choir_amp",
+    "outlet_idx": 0,
+    "dst_varname": "choir_mix",
+    "inlet_idx": 1
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "choir_mix",
+    "outlet_idx": 0,
+    "dst_varname": "trem",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "sway_in",
+    "outlet_idx": 0,
+    "dst_varname": "trem_amt_sc",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "trem_amt_sc",
+    "outlet_idx": 0,
+    "dst_varname": "trem_amt_m",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "trem_amt_m",
+    "outlet_idx": 0,
+    "dst_varname": "trem_amt",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "trem_amt",
+    "outlet_idx": 0,
+    "dst_varname": "trem",
+    "inlet_idx": 1
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "noise",
+    "outlet_idx": 0,
+    "dst_varname": "wbp",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "sway_in",
+    "outlet_idx": 0,
+    "dst_varname": "sway_abs",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "sway_abs",
+    "outlet_idx": 0,
+    "dst_varname": "wfreq_sc",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "wfreq_sc",
+    "outlet_idx": 0,
+    "dst_varname": "wfreq_m",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "wfreq_m",
+    "outlet_idx": 0,
+    "dst_varname": "wfreq",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "wfreq",
+    "outlet_idx": 0,
+    "dst_varname": "wbp",
+    "inlet_idx": 1
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "wind_in",
+    "outlet_idx": 0,
+    "dst_varname": "wamp_sc",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "wamp_sc",
+    "outlet_idx": 0,
+    "dst_varname": "wamp_m",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "wamp_m",
+    "outlet_idx": 0,
+    "dst_varname": "wamp",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "wbp",
+    "outlet_idx": 2,
+    "dst_varname": "wind_out",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "wamp",
+    "outlet_idx": 0,
+    "dst_varname": "wind_out",
+    "inlet_idx": 1
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "noise",
+    "outlet_idx": 0,
+    "dst_varname": "hp",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "flutter_in",
+    "outlet_idx": 0,
+    "dst_varname": "fl_abs",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "fl_abs",
+    "outlet_idx": 0,
+    "dst_varname": "ramp_fl_sc",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "ramp_fl_sc",
+    "outlet_idx": 0,
+    "dst_varname": "ramp_fl_m",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "ramp_fl_m",
+    "outlet_idx": 0,
+    "dst_varname": "ramp_fl",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "hp",
+    "outlet_idx": 1,
+    "dst_varname": "rustle",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "ramp_fl",
+    "outlet_idx": 0,
+    "dst_varname": "rustle",
+    "inlet_idx": 1
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "growth_in",
+    "outlet_idx": 0,
+    "dst_varname": "b_mul",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "b_mul",
+    "outlet_idx": 0,
+    "dst_varname": "b_int",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "b_int",
+    "outlet_idx": 0,
+    "dst_varname": "b_chg",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "b_chg",
+    "outlet_idx": 0,
+    "dst_varname": "b_mod",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "b_mod",
+    "outlet_idx": 0,
+    "dst_varname": "b_scale",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "b_scale",
+    "outlet_idx": 0,
+    "dst_varname": "b_mtof",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "b_mtof",
+    "outlet_idx": 0,
+    "dst_varname": "b_t",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "b_t",
+    "outlet_idx": 1,
+    "dst_varname": "bell1",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "b_t",
+    "outlet_idx": 1,
+    "dst_varname": "b_p",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "b_p",
+    "outlet_idx": 0,
+    "dst_varname": "bell2",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "b_t",
+    "outlet_idx": 0,
+    "dst_varname": "b_env_m",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "b_env_m",
+    "outlet_idx": 0,
+    "dst_varname": "b_env",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "bell1",
+    "outlet_idx": 0,
+    "dst_varname": "bell",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "bell2",
+    "outlet_idx": 0,
+    "dst_varname": "bell",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "b_env",
+    "outlet_idx": 0,
+    "dst_varname": "bell",
+    "inlet_idx": 1
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "bell",
+    "outlet_idx": 0,
+    "dst_varname": "tin",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "tin",
+    "outlet_idx": 0,
+    "dst_varname": "tout",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "tout",
+    "outlet_idx": 0,
+    "dst_varname": "fb_l",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "tout",
+    "outlet_idx": 1,
+    "dst_varname": "fb_r",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "fb_l",
+    "outlet_idx": 0,
+    "dst_varname": "tin",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "fb_r",
+    "outlet_idx": 0,
+    "dst_varname": "tin",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "glow_in",
+    "outlet_idx": 0,
+    "dst_varname": "wet_sc",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "wet_sc",
+    "outlet_idx": 0,
+    "dst_varname": "wet_m",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "wet_m",
+    "outlet_idx": 0,
+    "dst_varname": "wet",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "fb_l",
+    "outlet_idx": 0,
+    "dst_varname": "wet_l",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "fb_r",
+    "outlet_idx": 0,
+    "dst_varname": "wet_r",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "wet",
+    "outlet_idx": 0,
+    "dst_varname": "wet_l",
+    "inlet_idx": 1
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "wet",
+    "outlet_idx": 0,
+    "dst_varname": "wet_r",
+    "inlet_idx": 1
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "root_out",
+    "outlet_idx": 0,
+    "dst_varname": "master",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "trem",
+    "outlet_idx": 0,
+    "dst_varname": "master",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "wind_out",
+    "outlet_idx": 0,
+    "dst_varname": "master",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "rustle",
+    "outlet_idx": 0,
+    "dst_varname": "master",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "bell",
+    "outlet_idx": 0,
+    "dst_varname": "master",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "wet_l",
+    "outlet_idx": 0,
+    "dst_varname": "master",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "wet_r",
+    "outlet_idx": 0,
+    "dst_varname": "master",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "master",
+    "outlet_idx": 0,
+    "dst_varname": "clip",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "clip",
+    "outlet_idx": 0,
+    "dst_varname": "dac",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "clip",
+    "outlet_idx": 0,
+    "dst_varname": "dac",
+    "inlet_idx": 1
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "clip",
+    "outlet_idx": 0,
+    "dst_varname": "peak",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "peak",
+    "outlet_idx": 0,
+    "dst_varname": "level_out",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "peak",
+    "outlet_idx": 0,
+    "dst_varname": "bridge",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "check_signal_safety",
+   "args": {}
+  }
+ ]
+}

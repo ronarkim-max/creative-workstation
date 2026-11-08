@@ -19,7 +19,7 @@
 - [ ] 확인에서 안 된 칸 고치기
 
 ## Claude — 지금 (승인 범위)
-- [x] BACKGROUND-BUILD-01: Blender·TD를 MCP로 뒤에서 짓기(실제 PC 확인) — Max MCP 짓기는 남음
+- [x] BACKGROUND-BUILD-01: Blender·TD·Max를 MCP로 뒤에서 짓기(실제 PC 확인: 20.4초·7.4초·8.1초)
 - [ ] 결과 창 타임라인(재생·멈춤·자람 시간 고르기 → TD 시간/프레임)
 - [ ] Blender가 뒤 프로세스로 자람 프레임 미리 그리기 + TD 실시간 효과(고칠 때만 다시 그림)
 - [ ] 프레임 드랍 원인(TD 프레임마다 JPEG) 재기 · 줄이기

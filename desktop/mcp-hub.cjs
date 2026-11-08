@@ -11,6 +11,8 @@ const os = require('node:os');
 const BUILDS = Object.freeze({
   'tree-test': { target: 'blender', file: path.join('tree', 'tree_blender.py'), label: '세계수(시험) Blender 장면' },
   'tree-test-td': { target: 'td', file: path.join('tree', 'tree_td.py'), label: '세계수(시험) TD 움직임·이펙트' },
+  // Max MCP에는 코드 실행 도구가 없다 → 구조 도구 순서(make_tree_maxpat.py가 씀). creative_workstation_max_mcp.maxpat 안에서 짓는다.
+  'tree-test-max': { target: 'max', file: path.join('tree', 'tree_max_build.json'), label: '세계수(시험) Max 소리' },
 });
 
 /** TDMCP의 코드 실행 도구(1.1.56 도구 목록에서 확인 — 허브의 schema 목록으로 다시 확인할 수 있음). */

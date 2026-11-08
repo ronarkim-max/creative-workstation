@@ -1402,6 +1402,7 @@ const theHub = () => (mcpHub ??= mcpHubModule.createHub());
 /** 짓기 대상: 다리(MCP 서버를 켜고 끔) · 허브의 서버 이름 · 코드 실행 도구 이름과 인자 이름. TD는 처음 한 번 TD 안 동의 창을 사람이 누른다. */
 const MCP_TARGETS = Object.freeze({
   blender: { name: 'Blender', bridge: () => blenderPicture, server: 'blender', tool: 'execute_blender_code', arg: 'code' },
+  max: { name: 'Max', bridge: () => maxBridge, server: 'max', steps: true },
   td: { name: 'TouchDesigner', bridge: () => tdPicture, server: 'td', tool: mcpHubModule.TD_CODE_TOOL.tool, arg: mcpHubModule.TD_CODE_TOOL.arg },
 });
 /** 앱에 들어 있는 짓기 파일 하나를 그 프로그램의 MCP로 실행. 렌더러는 이름만 고른다(코드를 보내지 못함). */
@@ -1418,10 +1419,27 @@ async function mcpBuild(input) {
   const on = await t.bridge().request({ v: 1, mcp: 'start' }, 8000);
   if (on.status === 'not-connected') return { status: 'rejected', detail: `${t.name}가 앱에 이어져 있지 않아요(${t.name} 켜기)` };
   const started = Date.now();
+  if (t.steps) return mcpBuildSteps(t, code, on, started, input.build);
   const r = await theHub().request({ server: t.server, tool: t.tool, args: { [t.arg]: code }, timeout: 300 }, t.server === 'td' ? 960000 : 320000);
   const ms = Date.now() - started;
   if (r.ok && !r.isError) return { status: 'applied', detail: String(r.text || '').slice(0, 4000), ms, build: input.build };
   return { status: 'rejected', detail: `${String(r.error || r.text || '').slice(0, 3000)}${on.status !== 'applied' ? ` · MCP 켜기: ${on.status} ${on.detail || ''}` : ''}`, ms, build: input.build };
+}
+/** Max: 짓기 파일 = 구조 도구 순서. 이미 같은 이름의 물체가 있으면 짓지 않는다(사람이 고친 것을 덮지 않음). */
+async function mcpBuildSteps(t, text, on, started, build) {
+  let plan;
+  try { plan = JSON.parse(text); } catch { return { status: 'rejected', detail: '짓기 파일을 못 읽었어요', build }; }
+  if (!plan || !Array.isArray(plan.steps) || !Array.isArray(plan.varnames)) return { status: 'rejected', detail: '짓기 파일 모양이 달라요', build };
+  if (on.status === 'applied' && !/left as it was/.test(String(on.detail || ''))) await new Promise((r) => setTimeout(r, 2500)); // node.script가 켜질 시간
+  const hub = theHub();
+  const now = await hub.request({ server: t.server, tool: 'get_objects_in_patch', args: {}, timeout: 20 }, 60000);
+  if (!now.ok || now.isError) return { status: 'rejected', detail: `${t.name} MCP에 못 붙었어요: ${String(now.error || now.text || '').slice(0, 1500)} · MCP 켜기: ${on.status} ${on.detail || ''}`, ms: Date.now() - started, build };
+  const there = plan.varnames.filter((v) => new RegExp(`["']varname["']\\s*:\\s*["']${v.replace(/[^\w]/g, '')}["']`).test(String(now.text || '')));
+  if (there.length) return { status: 'rejected', detail: `이미 지은 물체가 있어요(${there.slice(0, 6).join(', ')}${there.length > 6 ? ' …' : ''}) — 덮지 않아요. 새 기본 패치에서 다시 짓거나 그 물체를 직접 지운 뒤에`, ms: Date.now() - started, build };
+  const r = await hub.request({ server: t.server, steps: plan.steps, timeout: 30 }, 900000);
+  const ms = Date.now() - started;
+  if (r.ok) return { status: 'applied', detail: `물체·선 ${r.done}단계 지음\n${String(r.text || '').slice(0, 3000)}`, ms, build };
+  return { status: 'rejected', detail: `${r.done ?? 0}단계까지 지음 · ${String(r.error || '').slice(0, 3000)}`, ms, build };
 }
 function mcpStatus() {
   return { status: mcpHub && mcpHub.status().running ? 'running' : 'off', hub: mcpHub ? mcpHub.status() : { running: false, ready: false, lastError: '', notice: '' },

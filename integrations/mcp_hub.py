@@ -29,6 +29,10 @@ from contextlib import AsyncExitStack
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
+MAX_DIR = os.environ.get('CW_MAX_MCP_DIR') or os.path.join(os.path.expanduser('~'), 'Documents', 'Creative-Workstation', 'mcp', 'maxmsp-mcp')
+# a step list (Max has no code tool) may use only these structure tools
+MAX_STEP_TOOLS = {'get_avoid_rect_position', 'get_objects_in_patch', 'add_max_object', 'connect_max_objects', 'set_number',
+                  'set_message_text', 'set_object_attribute', 'check_signal_safety', 'get_object_connections'}
 TD_URL = os.environ.get('CW_TDMCP_URL') or 'http://127.0.0.1:13316/mcp'
 TD_REDIRECT_PORT = 13399
 
@@ -111,12 +115,16 @@ class Hub:
     async def session(self, name):
         if name in self.sessions:
             return self.sessions[name]
-        if name not in ('blender', 'td'):
+        if name not in ('blender', 'td', 'max'):
             raise RuntimeError('unknown MCP server: %s' % name)
         stack = AsyncExitStack()
         try:
             if name == 'td':
                 r, w = await self._td_streams(stack)
+            elif name == 'max':
+                py = os.path.join(MAX_DIR, '.venv', 'Scripts' if os.name == 'nt' else 'bin', 'python.exe' if os.name == 'nt' else 'python')
+                params = StdioServerParameters(command=py, args=[os.path.join(MAX_DIR, 'server.py')], cwd=MAX_DIR)
+                r, w = await stack.enter_async_context(stdio_client(params))
             else:
                 uv = shutil.which('uv') or 'uv'
                 params = StdioServerParameters(command=uv, args=['run', '--directory', SERVER_DIRS['blender'], 'blender-mcp'])
@@ -138,6 +146,40 @@ class Hub:
             except BaseException:  # noqa: BLE001 - a dead server is being dropped anyway
                 pass
 
+    async def run_steps(self, s, name, steps, timeout):
+        """A reviewed build file as a list of structure-tool calls; stops at the first failure and says which step."""
+        done, log, added = 0, [], []
+        for i, step in enumerate(steps):
+            tool, args = step.get('tool'), step.get('args') or {}
+            if name == 'max' and tool not in MAX_STEP_TOOLS:
+                return {'ok': False, 'error': 'step %d: tool %s is not allowed in a build' % (i, tool), 'done': done}
+            r = await asyncio.wait_for(s.call_tool(tool, args), timeout=timeout)
+            text = '\n'.join(c.text if getattr(c, 'type', '') == 'text' else '<%s>' % getattr(c, 'type', '?') for c in r.content)
+            failed = bool(r.isError) or '"success": false' in text.replace("'success': False", '"success": false')
+            if failed:
+                undone = await self.roll_back(s, name, added)
+                return {'ok': False, 'error': 'step %d (%s %s) failed: %s · rolled back %d objects this build added' % (
+                    i, tool, args.get('varname') or args.get('src_varname') or '', text[:800], undone), 'done': done}
+            done += 1
+            if tool == 'add_max_object':
+                added.append(args.get('varname'))
+            if tool in ('check_signal_safety', 'get_avoid_rect_position'):
+                log.append('%s: %s' % (tool, text[:600]))
+        return {'ok': True, 'text': '\n'.join(log), 'done': done, 'isError': False}
+
+    async def roll_back(self, s, name, added):
+        """A build that fails half way removes only the objects THIS build added (newest first) — no half-built patch."""
+        if name != 'max':
+            return 0
+        n = 0
+        for v in reversed(added):
+            try:
+                await asyncio.wait_for(s.call_tool('remove_max_object', {'varname': v}), timeout=10)
+                n += 1
+            except BaseException:  # noqa: BLE001 - keep removing the rest
+                pass
+        return n
+
     async def handle(self, req):
         rid, name = req.get('id'), req.get('server')
         try:
@@ -147,6 +189,8 @@ class Hub:
                 if req.get('schema'):
                     return {'id': rid, 'ok': True, 'tools': [t.name for t in tools], 'schemas': {t.name: t.inputSchema for t in tools}}
                 return {'id': rid, 'ok': True, 'tools': [t.name for t in tools]}
+            if isinstance(req.get('steps'), list):
+                return {'id': rid, **(await self.run_steps(s, name, req['steps'], float(req.get('timeout', 30))))}
             tool, args = req.get('tool'), req.get('args') or {}
             if not isinstance(tool, str):
                 raise RuntimeError('tool must be a name')
@@ -172,7 +216,7 @@ async def main():
         loop.call_soon_threadsafe(queue.put_nowait, None)
 
     threading.Thread(target=reader, daemon=True).start()
-    out({'hello': 'cw-mcp-hub', 'servers': ['blender', 'td']})
+    out({'hello': 'cw-mcp-hub', 'servers': ['blender', 'td', 'max']})
     while True:
         line = await queue.get()
         if line is None:
