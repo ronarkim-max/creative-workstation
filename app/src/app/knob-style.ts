@@ -1,10 +1,10 @@
 /**
  * PD-11 숫자 조절 모양(2안 비교): A = 링 노브(색 호 + 아래 숫자, 레퍼런스 175223) · B = 가로 막대 + 숫자(Ableton·Bitwig).
- * 같은 값·같은 제스처이고 겉모양만 다르다. 이 컴퓨터에 기억(작품 파일·실행 취소와 무관). 기본 A(DESIGN_SYSTEM_V2 §6-5).
+ * 같은 값·같은 제스처이고 겉모양만 다르다. 이 컴퓨터에 기억(작품 파일·실행 취소와 무관). 기본 B 막대(KNOB-01, 사용자 2026-11-09 — DESIGN_SYSTEM_V2 §6-5의 "기본 A"를 대체).
  */
 export type KnobStyle = 'ring' | 'bar'
 const KEY = 'cw.knobStyle.v1'
-let current: KnobStyle = (() => { try { return window.localStorage.getItem(KEY) === 'bar' ? 'bar' : 'ring' } catch { return 'ring' } })()
+let current: KnobStyle = (() => { try { return window.localStorage.getItem(KEY) === 'ring' ? 'ring' : 'bar' } catch { return 'bar' } })() // KNOB-01(사용자 2026-11-09): 기본 = 막대 B
 const listeners = new Set<() => void>()
 export const knobStyle = {
   get: (): KnobStyle => current,
