@@ -166,3 +166,19 @@ Tripo 과금·키(BLOCKED-COST) · 앱 내장 AI의 MCP 도구 권한 · 각 MCP
 | **Ableton: windmonarch AbletonMCP**(MIT) | GitHub main | Remote Script를 `User Library/Remote Scripts/AbletonMCPLocal`에 복사(파일만) | 코드 읽기: localhost:9877만 · 임의 코드 실행 없음 | Live 환경설정에서 Control Surface 고르기·시험 세트 필요 → **미시험** |
 | **Ableton: Producer Pal**(MIT, 상표 주의) | v2.5.0 `.amxd`(MIDI effect) | `User Library/Presets/MIDI Effects/Max MIDI Effect/Producer Pal (test)/`에 복사(파일만) | REST(localhost:3350 `/api/tools`)로 MCP 없이도 시험 가능함을 문서로 확인 | 시험 Live 세트에 장치 넣기 필요 → **미시험**. 현재 Live에 저장 안 된 `Untitled*` 세트가 열려 있음 |
 | **vork** | v0.2.0(SHA256SUMS 일치) | 공식 설치 스크립트 대신 **휴대용 폴더**로 풀기(사용자 PATH 안 바꿈) | `vork --version`·`help limits`·`init` 됨 | **렌더 불가: GTX 1660 SUPER는 하드웨어 레이 트레이싱 없음 → "unsupported GPU"**. 장면 작성·도움말만. 렌더하려면 RTX급 GPU(새 비용) 또는 원격 GPU |
+
+### 9.8 이어서 확인 (2026-11-08 09:30~10:05 KST, 사용자 답: 방화벽은 사용자가 '허용' · TD 동의 허락 · Live Untitled 세트 버림)
+- **TDMCP 확인됨(인증 켠 채):** 우리 시험 클라이언트가 표준 OAuth(브라우저 → TD 동의 창 → localhost 콜백)로 연결 → **도구 26개** · `create_operator`로 noiseTOP·nullTOP 생성 · 화면에 보임 · `get_errors`가 "입력 없음" 정확히 보고 · **TD Ctrl+Z 두 번 → 상태 줄 "Undid: MCP create_operator"** · 다시 읽으니 `/project1` 비어 있음. 서버 끄고 시험 프로젝트 저장. 동의는 실행마다 새로 물음(토큰을 메모리에만 둠).
+- **Live:** 원래 Live가 밤새 **응답 없음(CPU 14시간)** → 사용자 답대로 `Untitled*` 버리고 강제 종료 → 다시 켤 때 Live 12.4.7 자동 업데이트가 설치되던 중이라 끝날 때까지 기다림 → 새 세트.
+- **windmonarch AbletonMCP 확인됨:** 환경설정 Control Surface **2번 칸**에 AbletonMCPLocal(1번 칸 사용자 MIDI Mix 그대로) → **도구 72개** · 세션 읽기 · MIDI 트랙·클립·노트 2개 만들기 · 트랙 정보 읽기 · **undo 도구 3번 → 트랙 수 4로 돌아옴**. 노트 내용 다시 읽기는 이 시험에서 안 함.
+- **Producer Pal 확인됨:** `.amxd`를 MIDI 트랙 1에 넣음(실수로 두 번 들어가 둘째는 포트 충돌 "Error" → 지움) → REST `localhost:3350` **도구 22개** · Live 세트 읽기 · 트랙 만들기 · 클립+노트 3개 · **노트 그대로 다시 읽힘**(`v100 n/4 C3 1|1 / E3 1|2 / G3 1|3`) · Live Ctrl+Z 3번(클립·이름·트랙 따로)으로 원래대로. 장치의 "Finish installation…"(Remote Script 설치 안내)은 누르지 않음 — 자동화 봉투 읽기 등 일부 기능용.
+- **두 후보 비교(같은 시험, 사실만):**
+| | windmonarch | Producer Pal |
+|---|---|---|
+| 들어가는 곳 | Remote Script(Live 환경설정 칸 하나) | M4L 장치(세트 안 트랙에) |
+| 호출 | MCP(stdio) → localhost:9877 | MCP 또는 **REST**(localhost:3350, MCP 없이도) |
+| 도구 수 | 72 | 22(대신 경로 문법 하나로 여러 개를 한 번에) |
+| 이번 확인 | 만들기 + undo 도구 | 만들기 + **노트 되읽기** + Live Undo |
+| 우리 쪽 의미 | 세트와 무관하게 늘 켜짐 | 세트에 장치를 넣은 곳에서만(옵트인 — 우리 CW Bridge와 같은 모양) |
+| 라이선스 | MIT | MIT(이름은 상표 — 포크하면 다른 이름) |
+- **정리:** 지금 PC에 남아 있는 것: Live 환경설정 2번 칸 AbletonMCPLocal(매 Live 실행 때 localhost:9877 열림 — 원하면 None으로 되돌림), User Library의 두 후보 파일, 시험 폴더. 백그라운드 Blender MCP는 끔. TD 서버 끔. Max 시험 패치는 열려 있음.
