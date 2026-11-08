@@ -70,6 +70,8 @@ export interface SavedVersion {
   parentId: string | null | 'unknown'
   createdAt: number
   fidelity?: { level: 'deterministic-mock' | 'approximate'; short: string; lines: string[] }
+  candidate?: boolean
+  starred?: boolean
   baseRevision: number
   base: Project
   current: Project
@@ -106,7 +108,7 @@ export function readVersions(storage: Storage, workId: string, key = VERSIONS_KE
     if (!base.ok || !current.ok) { dropped++; continue }
     const f = raw.fidelity as SavedVersion['fidelity'] | undefined
     const fidelity = f && (f.level === 'deterministic-mock' || f.level === 'approximate') && typeof f.short === 'string' && Array.isArray(f.lines) && f.lines.every((l) => typeof l === 'string') ? { level: f.level, short: f.short, lines: [...f.lines] } : undefined
-    out.push({ id: raw.id as string, name: raw.name as string, startT: raw.startT as number, sourceId: raw.sourceId as string | null, parentId: parent as SavedVersion['parentId'], createdAt: raw.createdAt as number, baseRevision: raw.baseRevision as number, base: base.document, current: current.document, ...(fidelity ? { fidelity } : {}) })
+    out.push({ id: raw.id as string, name: raw.name as string, startT: raw.startT as number, sourceId: raw.sourceId as string | null, parentId: parent as SavedVersion['parentId'], createdAt: raw.createdAt as number, baseRevision: raw.baseRevision as number, base: base.document, current: current.document, ...(fidelity ? { fidelity } : {}), ...(raw.candidate === true ? { candidate: true } : {}), ...(raw.starred === true ? { starred: true } : {}) })
   }
   return { versions: out, dropped }
 }

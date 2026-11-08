@@ -58,7 +58,7 @@ export function BranchCompare({ original, versions, onMerge }: { original: Proje
   </section>
 }
 
-export function VersionTree({ versions, currentId, onChoose, onClose, onMerge, side = false, original }: { versions: readonly Version[]; currentId: string | null; onChoose: (v: Version | null) => void; onClose: () => void; onMerge?: (v: Version) => void; side?: boolean; /** PD-09 나란히 재기 기준 */ original?: Project }) {
+export function VersionTree({ versions, currentId, onChoose, onClose, onMerge, onStar, side = false, original }: { versions: readonly Version[]; currentId: string | null; onChoose: (v: Version | null) => void; onClose: () => void; onMerge?: (v: Version) => void; /** KEEP-STARRED-01 후보에 별표(남기기) 켜고 끄기 */ onStar?: (v: Version) => void; side?: boolean; /** PD-09 나란히 재기 기준 */ original?: Project }) {
   // 버전 안의 작품이 바뀌면 바뀐 수를 다시 센다
   useSyncExternalStore((f) => { const offs = versions.map((v) => v.experiment.store.subscribe(f)); return () => offs.forEach((o) => o()) }, () => versions.map((v) => v.experiment.store.getCommittedState().revision).join(','))
   const { roots, unknown } = versionTree(versions)
@@ -72,6 +72,7 @@ export function VersionTree({ versions, currentId, onChoose, onClose, onMerge, s
         {v.fidelity && <small className="fidelity" data-level={v.fidelity.level} title={v.fidelity.lines.join('\n')}>{v.fidelity.short}</small>}
       </button>
       {onMerge && <button className="version-merge" onClick={() => onMerge(v)} aria-label={`원래 작품으로 합치기: ${v.name}`}>원래로 합치기</button>}
+      {v.candidate && onStar && <button className="version-star" aria-pressed={!!v.starred} onClick={() => onStar(v)} aria-label={`별표 — 남기기: ${v.name}`} title={v.starred ? '별표: 앱을 꺼도 남아요(누르면 해제)' : '후보예요 — 별표를 안 하면 앱을 끌 때 사라져요'}>{v.starred ? '★ 남김' : '☆ 남기기'}</button>}
       {n.children.length > 0 && <ul>{n.children.map((k) => row(k, depth + 1))}</ul>}
     </li>
   }

@@ -28,6 +28,10 @@ export interface Version {
   createdAt?: number
   /** Q-04: 잡은 것에서 다시 돌릴 때의 보증 수준(실험에서 만든 버전은 없음) */
   fidelity?: Fidelity
+  /** KEEP-STARRED-01(인터뷰 원문 "고르지 않은 것은 끌 때 사라지고 별표 한 것만 남는다" · 사용자 2026-11-08 "내가 원하는 것만 저장"):
+   *  앱·AI가 한꺼번에 만든 후보 버전이면 true — 별표(starred)한 것만 이 컴퓨터에 남고 나머지는 앱을 끄면 사라짐. 사람이 직접 만든 버전은 해당 없음. */
+  candidate?: boolean
+  starred?: boolean
 }
 
 export function versionFromCapture(item: LibraryItem, id: string): Version | { error: string } {

@@ -24,8 +24,8 @@
 - [x] DEDUP: FOUR-01 — Max가 이어져 있으면 앱은 같은 계산(scale→mtof·소리)을 안 함(Max 없을 때만 앱이 맡음)
 - [ ] 그물(MESH-01) 멈출 때 TD·Max·Blender 값 원래대로 돌리기(감사 result11)
 - [x] SHADOW-LATE-01 기본 "미루기"(경계가 있을 때 · at·now는 미룰 곳이 없어 취소)
-- [ ] KEEP-STARRED-01 별표만 남기기
-- [ ] VIEW-POS-01 보기마다 화면 위치·확대 기억
+- [x] KEEP-STARRED-01: 한꺼번에 만든 후보 버전(법칙 후보)은 별표(☆ 남기기) 한 것만 저장 — 버전 나무에서 켜고 끔
+- [x] VIEW-POS-01: 구조·나란히 보기마다 구조 화면 위치·확대 따로 기억(e2e)
 - [ ] MCP-UNDO-01 / MCP-COPY-01 짓기 통째로 실행 취소 · 사용자 파일은 복사본에
 - [ ] 결과 창 타임라인(RESULT-TIMELINE-01 평소 숨김)
 - [x] BACKGROUND-BUILD-01: Blender·TD·Max를 MCP로 뒤에서 짓기(실제 PC 확인: 20.4초·7.4초·8.1초)
