@@ -5,6 +5,7 @@
 ## 지금 (2026-11-08 09:25, 사용자 한 번에 승인 → MCP·vork 시험)
 - 사용자 답: Tripo **계속 막음** · 앱 안 AI는 **제안만** · Blender Lab MCP·Ableton 후보 2개·Max·TD MCP **설치 허락** · vork **설치 허락**(마스터 플랜 브랜치 개편안 §9.6).
 - 실제 시험 결과는 개편안 §9.7(시험 폴더 `Documents/Creative-Workstation/mcp-trial`, 원본 안 건드림): Blender Lab MCP 읽기·고치기·복사 저장 **됨**(분리한 Blender 사용자 폴더) · Max MCP 읽기·추가·잇기·지우기 **됨** · TDMCP 서버 켬(인증 켠 채) — 동의 창은 사용자 승인 대기 · Ableton 두 후보는 파일만 배치(Live 안 설정·시험 세트 대기) · vork는 설치·도움말만, **GPU(GTX 1660 SUPER) 미지원으로 렌더 불가**.
+- **09:30~10:05 이어서:** TDMCP(인증 켠 채 OAuth 동의) 만들기·읽기·TD Ctrl+Z **됨** · windmonarch(도구 72, 만들기·undo) **됨** · Producer Pal(REST 도구 22, 노트 되읽기·Live Undo) **됨**. 밤새 멈춘 Live는 사용자 답대로 세트 버리고 다시 켬(그 사이 12.4.7 업데이트 설치). 자세히 §9.8.
 - 운영: TD는 접근성 트리가 없어 그 단계만 화면 클릭 · 명령은 `mcp-trial/bg.vbs <단계>`로 창 포커스 없이 실행.
 
 ## 이전 (2026-11-07 새벽, Claude가 사용자 컴퓨터를 직접 조작하며 확인 — 사용자 전체 승인 "내 모든 권한을 승인해 줄게")
