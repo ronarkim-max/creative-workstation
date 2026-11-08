@@ -267,7 +267,12 @@ export interface Project {
   layout: EditorLayout
   /** 선택: 그림 쪽 설정. 없으면 기본(하나만 앞에, Blender → TD 켜짐). */
   pictures?: PictureSettings
+  /** 선택: 이 작품의 박자(PD-12 GAP-023 "박자·템포: 그때그때 선택(작품마다 켜고 끔)"). 없으면 꺼짐 */
+  timing?: Timing
 }
+
+/** 작품의 템포: on일 때만 장면 전환을 다음 박·마디에 맞출 수 있다(앱 안 시계 — Ableton Link·MIDI clock은 아직) */
+export interface Timing { on: boolean; bpm: number; beatsPerBar: number }
 
 /** ASSUMPTION: v0 선택은 노드 ID 집합. 결과 요소 선택은 T06/T08에서 확장한다. */
 export interface Selection {

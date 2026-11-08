@@ -233,3 +233,12 @@
 
 /* PD-12 MIDI 배우기 안내(구조 위, 기다리는 동안만) */
 :root .midi-learn { position: absolute; z-index: 6; left: 50%; top: 8px; transform: translateX(-50%); margin: 0; padding: 4px 10px; background: #15161b; box-shadow: var(--shadow-float), inset 3px 0 0 var(--m-control); font-size: 12px; white-space: nowrap; }
+
+/* PD-12 장면 막대(SCENE-01): 결과 위, 버전 막대 바로 위에 한 줄(좁으면 줄바꿈) */
+:root .scene-bar { position: absolute; z-index: 7; left: 50%; bottom: 88px; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: min(1100px, calc(100% - 96px)); padding: 5px 8px; background: #111216; box-shadow: var(--shadow-float), inset 0 2px 0 var(--m-event); font-size: 12px; }
+:root .scene-bar .scene-title { font-family: var(--mono); font-size: 10px; letter-spacing: .06em; color: var(--m-event); margin-right: 2px; }
+:root .scene-bar label { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+:root .scene-bar input[type=number] { width: 58px; }
+:root .scene-bar .scene-mix input[type=range] { width: 120px; }
+:root .scene-bar .scene-status { flex: 1 1 200px; min-width: 0; color: var(--muted); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root .scene-bar select { width: 210px; max-width: 32vw; }

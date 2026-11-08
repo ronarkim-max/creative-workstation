@@ -32,8 +32,10 @@ function sensorParams(project: Project): { seed: number; rate: number } {
  * 보이는 동안 최근 기록을 recorder에 남겨, 이미 지나간 순간도 잡을 수 있게 한다.
  * 실제 소스 미디어 재생이나 최종 실행 엔진이 아니다.
  */
-export function ResultStage({ project, active, revision = 0, startTime = 0, label = '결과 전용 화면', recorder, blank = false, external = false, pickThrough = false, relay = null, selection, onPick, onShapeFactor, onSignals, voice, simLive, controlDrag, onContextMenu, onDragOver, onDrop, onDragLeave, children }: {
+export function ResultStage({ morph, project, active, revision = 0, startTime = 0, label = '결과 전용 화면', recorder, blank = false, external = false, pickThrough = false, relay = null, selection, onPick, onShapeFactor, onSignals, voice, simLive, controlDrag, onContextMenu, onDragOver, onDrop, onDragLeave, children }: {
   project: Project
+  /** PD-12 장면 전환(SCENE-01): 이 바퀴에 쓸 연주용 문서(두 장면 사이로 섞인 값). 작품 기록은 그대로 — 없으면 project */
+  morph?: (p: Project, t: number) => Project
   /** P5: 실제 입자 장부(앱이 고른 물체 패널과 같이 씀). 없으면 이 화면 것 */
   simLive?: SimLive
   /** CW-805 끌기 조작기: 있으면 끌기가 값 바꾸기(dx·dy = 화면 비율, 오른쪽·위 +) */
@@ -77,6 +79,8 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
   const mock = useMemo(() => deriveMock(project), [project])
   const sensor = useMemo(() => sensorParams(project), [project])
   const sel = selection ?? emptySelection()
+  const morphRef = useRef(morph)
+  useEffect(() => { morphRef.current = morph }, [morph])
   const live = useRef({ mock, sensor, shape: windShape(sensor.seed), revision, recorder, project, blank, sel, onShapeFactor, onSignals, voice, active, simBook, relay })
   useEffect(() => { live.current = { mock, sensor, shape: windShape(sensor.seed), revision, recorder, project, blank, sel, onShapeFactor, onSignals, voice, active, simBook, relay } }, [mock, sensor, revision, recorder, project, blank, sel, onShapeFactor, onSignals, voice, active, simBook, relay])
   const canPick = !external || pickThrough
@@ -222,7 +226,7 @@ export function ResultStage({ project, active, revision = 0, startTime = 0, labe
         const cm = clocks.current, dev = live.current.voice?.deviceTime() ?? null
         cm.observe('monotonic', now, 'result', clock.current); cm.observe('monotonic', now, 'frame', ++frameNo.current)
         if (dev !== null) cm.observe('monotonic', now, 'audio', dev)
-        const proj = live.current.project
+        const proj = morphRef.current ? morphRef.current(live.current.project, clock.current) : live.current.project
         // 입자에 꽂은 움직임: 입자 속도 배율(꽂은 것이 없으면 1)
         const particleFactor = proj.composition.nodes['node-particle-motion'] ? plugFactor(proj, 'node-particle-motion', clock.current) : 1
         const wind = windAt(clock.current, s.seed, s.rate, shape), speed = m.speed * wind * particleFactor
