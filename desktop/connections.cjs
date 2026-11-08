@@ -169,6 +169,16 @@ function extractJson(text) {
   if (a < 0 || b <= a) throw new Error('AI 답에 JSON이 없어요');
   const s = text.slice(a, b + 1); JSON.parse(s); return s;
 }
+// NO-PAID-API-01 (사용자 2026-11-08 21:13 "API는 절대 사용 안 하게 · 나중에 내가 딱히 설정하지 않으면 API는 안 쓰게"):
+// 구독 CLI를 부를 때 종량제로 새는 인증·경로 환경 변수를 지운다. 사용자가 직접 CW_ALLOW_PAID_API=1을 설정했을 때만 그대로 둔다.
+const PAID_API_ENV = Object.freeze(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX',
+  'CLAUDE_CODE_USE_FOUNDRY', 'AWS_BEARER_TOKEN_BEDROCK', 'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'CODEX_API_KEY', 'AZURE_OPENAI_API_KEY']);
+function subscriptionOnlyEnv(env) {
+  const out = { ...env };
+  if (out.CW_ALLOW_PAID_API === '1') return out;
+  for (const k of PAID_API_ENV) delete out[k];
+  return out;
+}
 function runCli(id, body) {
   const { spawn } = require('node:child_process'), os = require('node:os'), fsx = require('node:fs'), pathx = require('node:path');
   const dir = fsx.mkdtempSync(pathx.join(os.tmpdir(), 'cw-ai-'));
@@ -178,7 +188,7 @@ function runCli(id, body) {
   const out = pathx.join(dir, 'last.txt');
   const args = id === 'cli:claude' ? ['-p', '--output-format', 'text', '--permission-mode', 'plan'] : ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--output-last-message', out, '-'];
   return new Promise((resolve, reject) => {
-    const child = spawn(CLI_MODELS[id].bin, args, { cwd: dir, shell: PROC.platform === 'win32', windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(CLI_MODELS[id].bin, args, { cwd: dir, shell: PROC.platform === 'win32', windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: subscriptionOnlyEnv(PROC.env) });
     let stdout = '', stderr = '', done = false;
     const finish = (err, v) => { if (done) return; done = true; clearTimeout(timer); try { fsx.rmSync(dir, { recursive: true, force: true }); } catch { /* 임시 폴더 */ } if (err) reject(err); else resolve(v); };
     const timer = setTimeout(() => { child.kill(); finish(new Error(`${CLI_MODELS[id].label}가 ${CLI_TIMEOUT_MS / 1000}초 안에 답하지 않았어요`)); }, CLI_TIMEOUT_MS);
@@ -726,13 +736,19 @@ function validateTdStructure(input) {
       inputs: list(o.inputs, STRUCTURE_LIMITS.inputs, `op ${i} inputs`).map((p) => path(p, `op ${i} input`)),
       refs: list(o.refs, STRUCTURE_LIMITS.refs, `op ${i} refs`).map((p) => path(p, `op ${i} ref`)),
       pars: list(o.pars, STRUCTURE_LIMITS.pars, `op ${i} pars`).map((p, j) => {
-        const keys = Object.hasOwn(p ?? {}, 'expr') ? ['name', 'label', 'value', 'mode', 'expr'] : ['name', 'label', 'value', 'mode'];
+        const keys = ['name', 'label', 'value', 'mode', ...(Object.hasOwn(p ?? {}, 'expr') ? ['expr'] : []), ...(Object.hasOwn(p ?? {}, 'range') ? ['range'] : [])];
         exactKeys(p, keys, `op ${i} par ${j}`);
         const v = p.value;
         if (!(typeof v === 'boolean' || isFiniteNumber(v) || (typeof v === 'string' && v.length <= STRUCTURE_LIMITS.value))) throw new TypeError(`op ${i} par ${j} value is not allowed`);
         if (!PAR_MODES.has(p.mode)) throw new TypeError(`op ${i} par ${j} mode is unknown`);
         const out = { name: str(p.name, STRUCTURE_LIMITS.parName, `op ${i} par ${j} name`, /^\w+$/), label: str(p.label, STRUCTURE_LIMITS.label, `op ${i} par ${j} label`), value: v, mode: p.mode };
-        if (keys.length === 5) out.expr = typeof p.expr === 'string' && p.expr.length <= STRUCTURE_LIMITS.expr ? p.expr : (() => { throw new TypeError(`op ${i} par ${j} expr is not allowed`); })();
+        // MAP-02: 그 프로그램이 선언한 조절 범위 [최소, 최대] — 유한한 두 수, 최소 < 최대
+        if (keys.includes('range')) {
+          const g = p.range;
+          if (!Array.isArray(g) || g.length !== 2 || !isFiniteNumber(g[0]) || !isFiniteNumber(g[1]) || !(g[0] < g[1])) throw new TypeError(`op ${i} par ${j} range is not allowed`);
+          out.range = [g[0], g[1]];
+        }
+        if (keys.includes('expr')) out.expr = typeof p.expr === 'string' && p.expr.length <= STRUCTURE_LIMITS.expr ? p.expr : (() => { throw new TypeError(`op ${i} par ${j} expr is not allowed`); })();
         return out;
       }),
     };
@@ -1451,6 +1467,7 @@ function stopMcp() {
 }
 
 module.exports = {
+  subscriptionOnlyEnv, PAID_API_ENV,
   mcpBuild, mcpStatus, stopMcp,
   localModels, setLocalModel, extractJson, CLI_MODELS,
   startAbleton, stopAbleton, abletonSet, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, maxNewPatch, setMaxOpener, maxRulePatch, ABLETON_PORT, MAX_BRIDGE_PORT,

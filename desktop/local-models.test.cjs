@@ -6,7 +6,7 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
 // 가짜 구독 CLI: 표준 입력을 읽고, 받은 인자·프롬프트 일부를 남기고, 설명 글 + JSON을 답한다(실제 CLI처럼 앞뒤에 말이 붙을 수 있음)
 const fake = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-fakecli-'));
 const LOG = path.join(fake, 'log.json');
-const script = (out) => `#!/usr/bin/env node\nlet s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const a=process.argv.slice(2);require('fs').writeFileSync(${JSON.stringify(LOG)},JSON.stringify({args:a,cwd:process.cwd(),prompt:s.slice(0,4000)}));${out}});\n`;
+const script = (out) => `#!/usr/bin/env node\nlet s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const a=process.argv.slice(2);require('fs').writeFileSync(${JSON.stringify(LOG)},JSON.stringify({args:a,cwd:process.cwd(),prompt:s.slice(0,4000),paid:['ANTHROPIC_API_KEY','ANTHROPIC_BASE_URL','OPENAI_API_KEY','CODEX_API_KEY'].filter(k=>process.env[k]),sub:!!process.env.CW_SUB_MARK}));${out}});\n`;
 fs.writeFileSync(path.join(fake, 'claude'), script(`process.stdout.write('Here is the plan:\\n'+JSON.stringify({summary:'from claude',steps:[]}))`), { mode: 0o755 });
 fs.writeFileSync(path.join(fake, 'codex'), script(`const i=a.indexOf('--output-last-message');require('fs').writeFileSync(a[i+1],JSON.stringify({summary:'from codex',steps:[]}));process.stdout.write('codex log noise')`), { mode: 0o755 });
 process.env.CW_CLI_CLAUDE = path.join(fake, 'claude'); process.env.CW_CLI_CODEX = path.join(fake, 'codex');
@@ -35,8 +35,11 @@ test('구독 CLI(Claude·GPT): 프롬프트는 표준 입력 · 고정 인자(�
   const srv = http.createServer((req, res) => { res.end(JSON.stringify({ models: [] })) });
   await new Promise((r) => srv.listen(11434, '127.0.0.1', r));
   try {
+    // NO-PAID-API-01: PC에 API 키가 있어도 구독 CLI에는 넘어가지 않는다(다른 환경 변수는 그대로)
+    Object.assign(process.env, { ANTHROPIC_API_KEY: 'k', ANTHROPIC_BASE_URL: 'http://x', OPENAI_API_KEY: 'k', CODEX_API_KEY: 'k', CW_SUB_MARK: '1' });
     await c.setLocalModel({ model: 'cli:claude' });
     const r = await c.askLocalAIPlan({ instruction: '혼돈 소리 만들어줘', graph: { nodes: [] }, feedback: null });
+    { const l0 = JSON.parse(fs.readFileSync(LOG, 'utf8')); assert.deepEqual(l0.paid, []); assert.equal(l0.sub, true); }
     assert.equal(r.model, 'cli:claude'); assert.equal(JSON.parse(r.content).summary, 'from claude');
     let log = JSON.parse(fs.readFileSync(LOG, 'utf8'));
     assert.deepEqual(log.args, ['-p', '--output-format', 'text', '--permission-mode', 'plan']);
@@ -47,6 +50,8 @@ test('구독 CLI(Claude·GPT): 프롬프트는 표준 입력 · 고정 인자(�
     assert.equal(JSON.parse(g.content).summary, 'from codex');
     log = JSON.parse(fs.readFileSync(LOG, 'utf8'));
     assert.deepEqual(log.args.slice(0, 4), ['exec', '--skip-git-repo-check', '--sandbox', 'read-only']);
+    assert.deepEqual(log.paid, []); // GPT(Codex)도 API 키 없이
+    for (const k of ['ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'OPENAI_API_KEY', 'CODEX_API_KEY', 'CW_SUB_MARK']) delete process.env[k];
     assert.equal(log.args.at(-1), '-');
     assert.throws(() => c.extractJson('말만 있고 JSON 없음'), /JSON이 없어요/);
   } finally { srv.close(); }

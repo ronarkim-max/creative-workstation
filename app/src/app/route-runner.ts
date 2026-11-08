@@ -22,6 +22,17 @@ export const routeLiveStore = {
 }
 /** MESH-01: TD가 보낸 채널 값(path·chan → 값·받은 시각) — 그물 중계기가 TD 받기 노드로 읽는다 */
 export const tdChannelValues = new Map<string, { value: number; at: number }>()
+/** MAP-02(#40:70 사용자 "ㄱㄱ", 2026-11-08 다시 "관찰한 범위에서 대상 범위로"): 채널마다 지켜본 동안의 실제 범위 — 새 잇기의 기본 입력 범위 */
+export const tdChannelObserved = new Map<string, ObservedRange>()
+/** 잇기를 만들려고 연 CHOP의 채널(아직 잇기가 없어도 지켜봐서 관찰 범위를 모음) */
+let previewChannels: { path: string; chan: string }[] = []
+const previewListeners = new Set<() => void>()
+export function setPreviewChannels(list: { path: string; chan: string }[]) {
+  const next = list.slice(0, 4)
+  if (JSON.stringify(next) === JSON.stringify(previewChannels)) return
+  previewChannels = next; previewListeners.forEach((f) => f())
+}
+export const observedRangeOf = (path: string, chan: string) => tdChannelObserved.get(`${path}\u0000${chan}`)?.get() ?? null
 const meshTdChannels = (): { path: string; chan: string }[] => {
   const doc = activeDocument.get()?.getSnapshot().document; if (!doc) return []
   return doc.composition.nodeOrder.flatMap((id) => { const n = doc.composition.nodes[id]; return isMeshRead(n) && n.external.program === 'td' ? [{ path: n.external.path, chan: n.external.chan }] : [] })
@@ -47,7 +58,8 @@ export function useRouteRunner() {
     const sendWatch = (force = false) => {
       const routes = currentLinks().routes
       // 지켜볼 채널이 바뀔 때만 TD에 다시 요청. 곡선·범위·부드럽게 같은 설정만 바뀌면 따라가던 상태(부드럽게·마지막 보낸 값)를 이어 간다.
-      const base = watchList(routes), extra = meshTdChannels().filter((c) => !base.some((x) => x.path === c.path && x.chan === c.chan))
+      const base = watchList(routes), extra = [...meshTdChannels(), ...previewChannels].filter((c, i, all) => !base.some((x) => x.path === c.path && x.chan === c.chan)
+        && all.findIndex((y) => y.path === c.path && y.chan === c.chan) === i)
       const nextWatch = [...base, ...extra].slice(0, 8), watchKey = JSON.stringify(nextWatch)
       if (force || watchKey !== lastWatch) { lastWatch = watchKey; watched = nextWatch; void b.tdWatch!({ channels: watched }).catch(() => undefined) }
       const ids = routes.map((r) => `${r.id}:${r.on}`).join(',')
@@ -63,6 +75,8 @@ export function useRouteRunner() {
     // TIMELINE-DRIVEN(잇기): 켜진 잇기가 값을 보내는 Blender 자리는 시간 기록에서 "식이 정하는 값"처럼(값만 바뀌면 새 순간 아님)
     setDrivenPars('blender', () => new Set(currentLinks().routes.filter((r) => r.on).map((r) => drivenKey(r.to.path, r.to.par))))
     const offRoutes = subscribeLinks(() => sendWatch())
+    previewListeners.add(sendWatch as () => void)
+    const offPreview = () => { previewListeners.delete(sendWatch as () => void) }
     const offState = b.onTdPictureState?.((state) => { if (state === 'connected') sendWatch(true) })
     // Q-22: Blender가 다시 이어지면(재시작 등) 같은 값이라도 다시 보낸다 — 마지막 값 건너뛰기 때문에 새 Blender가 값을 못 받는 일 방지
     const offBlender = b.onBlenderPictureState?.((state) => { if (state === 'connected') lastSent.clear() })
@@ -82,7 +96,11 @@ export function useRouteRunner() {
       if (next) publish(next)
     })
     const offValues = b.onTdValues((values) => {
-      const at = Date.now(); watched.forEach((c, i) => { const v = values[i]; if (typeof v === 'number' && Number.isFinite(v)) tdChannelValues.set(`${c.path}\u0000${c.chan}`, { value: v, at }) })
+      const at = Date.now(); watched.forEach((c, i) => {
+        const v = values[i]; if (typeof v !== 'number' || !Number.isFinite(v)) return
+        const k = `${c.path}\u0000${c.chan}`; tdChannelValues.set(k, { value: v, at })
+        const seen = tdChannelObserved.get(k) ?? new ObservedRange(); seen.add(v); tdChannelObserved.set(k, seen)
+      })
       const next = new Map(live)
       for (const r of currentLinks().routes) {
         if (!r.on) continue
@@ -130,6 +148,6 @@ export function useRouteRunner() {
           .catch(() => { const c = live.get(r.id); if (c) publish(new Map(live).set(r.id, { ...c, status: 'refused' })) })
       }
     }, 1000)
-    return () => { setDrivenPars('blender', () => new Set()); window.clearInterval(resend); offRoutes(); offState?.(); offBlender?.(); offSeen(); offValues(); void b.tdWatch!({ channels: [] }).catch(() => undefined) }
+    return () => { setDrivenPars('blender', () => new Set()); window.clearInterval(resend); offRoutes(); offPreview(); offState?.(); offBlender?.(); offSeen(); offValues(); void b.tdWatch!({ channels: [] }).catch(() => undefined) }
   }, [])
 }

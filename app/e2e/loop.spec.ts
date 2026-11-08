@@ -1498,7 +1498,11 @@ test('COMBINE-01 ② TD 값 → Blender: CHOP 채널을 Blender 값에 이으면
   await list.getByRole('button', { name: '끄기' }).first().click()
   await expect.poll(async () => (await g()).__watch.at(-1)).toEqual({ channels: [{ path: '/p/level', chan: 'chan1' }] }) // 두 번째 잇기가 같은 채널을 아직 씀
   await list.getByRole('button', { name: '끄기' }).click()
-  await expect.poll(async () => (await g()).__watch.at(-1)).toEqual({ channels: [] })
+  // MAP-02(2026-11-08): 잇기 패널이 열려 있는 동안은 새 잇기의 기본 입력 범위(관찰 범위)를 모으려고 그 채널을 계속 지켜본다 — 보내기는 멈춤
+  const setsAtOff = (await g()).__sets.length
+  await send([0.9])
+  await page.waitForTimeout(300) // 보내지 않음을 보려면 잠깐 기다릴 수밖에 없음(보낸 것이 없다는 사실)
+  expect((await g()).__sets.length).toBe(setsAtOff)
   // 작품 안 잇기: 실행 취소로 마지막 끄기가 되돌아가 다시 지켜본다
   const undoBtn = page.getByRole('button', { name: '실행 취소' })
   await expect(undoBtn).toHaveAttribute('title', '잇기 끄기: Sub · Levels')
@@ -1679,7 +1683,7 @@ test('MAP 묶기: 한 TD 채널로 여러 Blender 값을 묶어 잇고(값마다
   await expect(group.getByRole('slider', { name: /점/ })).toHaveCount(2)
   // 묶음 끄기 1번 → 지켜보기 빈 목록, 실행 취소 1번 → 다시
   await group.getByRole('button', { name: '끄기' }).click()
-  await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __watch: { channels: unknown[] }[] }).__watch.at(-1))).toEqual({ channels: [] })
+  await expect(group.getByRole('button', { name: '켜기' })).toBeVisible() // 패널이 열려 있어 채널은 관찰용으로 계속 지켜봄(MAP-02)
   await undoBtn.click()
   await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __watch: { channels: unknown[] }[] }).__watch.at(-1))).toEqual({ channels: [{ path: '/p/level', chan: 'chan1' }] })
 })

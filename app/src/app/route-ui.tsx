@@ -1,10 +1,10 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { CURVE_PRESETS, bundles, newRouteId, type Route } from '../loop/routes.ts'
 import { MAX_CURVE_POINTS, MAX_SMOOTH, applyCurve } from '../model/links.ts'
 import { editLinks, useLinks } from './links-doc.ts'
 import { MAX_LINK_ROUTES } from '../model/links.ts'
 import { structureStores, type TdOp } from '../loop/td-structure.ts'
-import { routeLiveStore } from './route-runner.ts'
+import { observedRangeOf, routeLiveStore, setPreviewChannels } from './route-runner.ts'
 
 const fmt = (v: number | null | undefined) => (v === null || v === undefined ? '—' : Math.abs(v) >= 100 ? v.toFixed(1) : v.toFixed(3))
 const STATUS = { waiting: '값 기다리는 중', sending: '보내는 중(적용 확인 전)', seen: 'Blender 구조에 보임', 'not-connected': 'Blender 연결 안 됨', refused: '보내지 못함' } as const
@@ -24,11 +24,16 @@ function blenderTargets() {
   const s = structureStores.blender.get()
   if (!s) return []
   return s.structure.ops.flatMap((o) => o.pars.filter((p) => p.mode === 'constant' && typeof p.value === 'number')
-    .map((p) => ({ key: `${o.path}\u0000${p.name}`, path: o.path, par: p.name, label: `${o.name} · ${p.label}`, value: p.value as number })))
+    .map((p) => ({ key: `${o.path}\u0000${p.name}`, path: o.path, par: p.name, label: `${o.name} · ${p.label}`, value: p.value as number, ...(p.range ? { range: p.range } : {}) })))
 }
 
 type Target = ReturnType<typeof blenderTargets>[number]
-const defaultOut = (t: Target) => ({ outMin: String(t.value), outMax: String(t.value + (Math.abs(t.value) || 1)) })
+/**
+ * MAP-02 기본(#40:70 사용자 "ㄱㄱ" · 2026-11-08 "관찰한 범위에서 대상 범위로"): 받는 쪽은 그 값이 선언한 범위(Blender가 알려 준 조절 범위).
+ * 선언이 없는 값(위치·회전 같은 끝없는 값)만 지금 값부터 지금 값 + |값|로 — 그때는 화면에 그렇게 밝힌다.
+ */
+const defaultOut = (t: Target) => t.range ? { outMin: String(t.range[0]), outMax: String(t.range[1]) } : { outMin: String(t.value), outMax: String(t.value + (Math.abs(t.value) || 1)) }
+const outNote = (t: Target | undefined) => !t ? '' : t.range ? `받는 범위 = ${t.label}의 조절 범위` : `${t.label}은 정해진 범위가 없어 지금 값부터 잡았어요`
 
 /**
  * COMBINE-01 ② TD CHOP → Blender 값(앱이 중계). 이 CHOP에서 새 잇기(하나 또는 여러 값을 묶어서)를 만들고,
@@ -48,7 +53,10 @@ export function RoutePanel({ op }: { op: TdOp }) {
   const [note, setNote] = useState('')
   const [open, setOpen] = useState<string | null>(null)
   const t = targets.find((x) => x.key === target) ?? targets[0]
-  const r = range ?? { inMin: '0', inMax: '1', ...(t ? defaultOut(t) : { outMin: '0', outMax: '1' }) }
+  // 보내는 쪽 기본 = 이 채널을 지켜본 동안의 실제 범위(패널을 열면 바로 지켜보기 시작). 아직 못 봤으면 0~1 — 화면에 밝힘.
+  useEffect(() => { setPreviewChannels(op.chans?.length ? [{ path: op.path, chan: chan || op.chans[0]! }] : []); return () => setPreviewChannels([]) }, [op.path, chan, op.chans])
+  const seenIn = chan ? observedRangeOf(op.path, chan) : null
+  const r = range ?? { inMin: seenIn ? String(round4(seenIn.min)) : '0', inMax: seenIn ? String(round4(seenIn.max)) : '1', ...(t ? defaultOut(t) : { outMin: '0', outMax: '1' }) }
   const add = () => {
     const picks = multi ? targets.filter((x) => chosen[x.key]).map((x) => ({ t: x, out: chosen[x.key]! })) : t ? [{ t, out: { outMin: r.outMin, outMax: r.outMax } }] : []
     if (!picks.length) { setNote('이어 줄 Blender 값을 골라 주세요.'); return }
@@ -90,6 +98,7 @@ export function RoutePanel({ op }: { op: TdOp }) {
           <label>TD <input aria-label="TD 범위 시작" value={r.inMin} onChange={(e) => setRange({ ...r, inMin: e.target.value })} /></label>~<input aria-label="TD 범위 끝" value={r.inMax} onChange={(e) => setRange({ ...r, inMax: e.target.value })} />
           {!multi && <><label>→ Blender <input aria-label="Blender 범위 시작" value={r.outMin} onChange={(e) => setRange({ ...r, outMin: e.target.value })} /></label>~<input aria-label="Blender 범위 끝" value={r.outMax} onChange={(e) => setRange({ ...r, outMax: e.target.value })} /></>}
         </span>
+        <small className="muted" aria-live="polite">{range ? '직접 적은 범위' : `${seenIn ? `보내는 범위 = TD ${chan}에서 관찰한 범위` : `TD ${chan} 값을 아직 못 봐서 0~1 — 값이 들어오면 관찰 범위로 바뀜`}${!multi && t ? ` · ${outNote(t)}` : ''}`}</small>
         <button onClick={add}>{multi ? `묶어서 잇기 (${Object.keys(chosen).length}개)` : '잇기'}</button>
       </div>}
     {note && <p className="muted" aria-live="polite">{note}</p>}
@@ -110,6 +119,7 @@ export function RoutePanel({ op }: { op: TdOp }) {
   </details>
 }
 
+const round4 = (v: number) => Math.round(v * 1e4) / 1e4
 const W = 200, H = 120, PAD = 10
 const toX = (x: number) => PAD + x * (W - 2 * PAD), toY = (y: number) => H - PAD - y * (H - 2 * PAD)
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v))

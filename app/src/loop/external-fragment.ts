@@ -75,7 +75,8 @@ function cleanPar(v: unknown): TdPar | null {
   if (!isStr(p.name, 64) || !isStr(p.label, 128)) return null
   if (!(typeof p.value === 'boolean' || isFiniteNum(p.value) || (typeof p.value === 'string' && p.value.length <= 256))) return null
   if (p.mode !== 'constant' && p.mode !== 'expression' && p.mode !== 'export' && p.mode !== 'bind') return null
-  return { name: p.name, label: p.label, value: p.value, mode: p.mode, ...(typeof p.expr === 'string' && p.expr.length <= 512 ? { expr: p.expr } : {}) }
+  const range = Array.isArray(p.range) && p.range.length === 2 && isFiniteNum(p.range[0]) && isFiniteNum(p.range[1]) && p.range[0] < p.range[1] ? { range: [p.range[0], p.range[1]] as [number, number] } : {}
+  return { name: p.name, label: p.label, value: p.value, mode: p.mode, ...(typeof p.expr === 'string' && p.expr.length <= 512 ? { expr: p.expr } : {}), ...range }
 }
 
 function cleanOp(v: unknown): TdOp | null {

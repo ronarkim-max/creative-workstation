@@ -269,10 +269,13 @@ def blender_snapshot(scene, index=None):
         animation = getattr(obj, 'animation_data', None)
         driven = {fc.data_path: fc.driver.expression[:512] for fc in (list(animation.drivers)[:64] if animation is not None else [])}
 
-        def entry(name, label, value, data_path):
+        def entry(name, label, value, data_path, declared=None):
             if data_path in driven:
                 return {'name': name, 'label': label, 'value': _par_value(value), 'mode': 'expression', 'expr': driven[data_path]}
-            return {'name': name, 'label': label, 'value': _par_value(value), 'mode': 'constant'}
+            out = {'name': name, 'label': label, 'value': _par_value(value), 'mode': 'constant'}
+            if declared is not None and isinstance(out['value'], (int, float)) and not isinstance(out['value'], bool):
+                out['range'] = declared  # MAP-02: Blender가 선언한 조절 범위 → 앱 잇기의 기본 받는 범위
+            return out
         # BLENDER-EDIT-TRANSFORM (user 2026-11-06: "큐브랑 라이트랑 카메라랑 내가 조정할 수 있는 게 전혀 없어"): one plain number
         # per axis, so the app can edit them like any value. A driver on the vector makes all three axes expressions.
         pars = []
@@ -284,7 +287,7 @@ def blender_snapshot(scene, index=None):
             if not key.startswith('_') and re.fullmatch(r'\w{1,64}', key) and isinstance(obj[key], (int, float, str, bool)):
                 # BLENDER-PROBE-VISIBLE (user 2026-11-06: "CW 어마운트를 바꿨는데 뭐가 바뀐지 모르겠거든"): say what it moves.
                 label = ('cw_amount → CW_Probe size 0.5 + 2 × value' if key == VALUE_KEY and obj.get(MARKER_KEY) == MARKER_VALUE else key)
-                pars.append(entry(key, label, obj[key], '["%s"]' % key))
+                pars.append(entry(key, label, obj[key], '["%s"]' % key, _idprop_range(obj, key)))
         refs = []
         for fcurve in (list(animation.drivers)[:16] if animation is not None else []):
             name = SAFE_SEGMENT.sub('_', fcurve.data_path)[:60] or 'driver'
@@ -308,7 +311,7 @@ def blender_snapshot(scene, index=None):
                 if prop.identifier in ('rna_type', 'name', 'type') or prop.type not in RNA_SIMPLE or getattr(prop, 'is_readonly', False):
                     continue
                 mpars.append(entry(prop.identifier[:64], (prop.name or prop.identifier)[:128], getattr(mod, prop.identifier),
-                                   'modifiers["%s"].%s' % (mod.name, prop.identifier)))
+                                   'modifiers["%s"].%s' % (mod.name, prop.identifier), _rna_range(prop)))
                 if len(mpars) >= 40:
                     break
             ops.append({'path': mpath, 'name': mod.name[:128], 'type': re.sub(r'\W', '_', mod.type) or 'MODIFIER', 'family': 'MOD',
@@ -321,6 +324,34 @@ def blender_snapshot(scene, index=None):
                 'x': 220.0 * (longest + 1), 'y': -130.0 * max(0, len(objects) - 1),  # just right of the longest stack, centred
                 'inputs': finals[:32], 'refs': [], 'pars': []})
     return {'v': 1, 'root': root, 'ops': ops}
+
+
+RANGE_LIMIT = 1e6
+
+
+def _clean_range(lo, hi):
+    """A declared range the app can use as a default: two finite numbers, lo < hi, not the 'no limit' huge values."""
+    try:
+        lo, hi = float(lo), float(hi)
+    except (TypeError, ValueError):
+        return None
+    if not (math.isfinite(lo) and math.isfinite(hi)) or lo >= hi or abs(lo) > RANGE_LIMIT or abs(hi) > RANGE_LIMIT:
+        return None
+    return [lo, hi]
+
+
+def _rna_range(prop):
+    if getattr(prop, 'type', '') not in ('FLOAT', 'INT') or getattr(prop, 'array_length', 0):
+        return None
+    return _clean_range(getattr(prop, 'soft_min', None), getattr(prop, 'soft_max', None))
+
+
+def _idprop_range(owner, key):
+    try:
+        data = owner.id_properties_ui(key).as_dict()
+    except Exception:  # noqa: BLE001 - not a number, or an old Blender without UI data
+        return None
+    return _clean_range(data.get('soft_min', data.get('min')), data.get('soft_max', data.get('max')))
 
 
 TRANSFORM = (('location', 'Location'), ('rotation_euler', 'Rotation (rad)'), ('scale', 'Scale'))
