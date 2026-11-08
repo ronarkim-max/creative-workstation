@@ -2,11 +2,23 @@
 
 문서 역할은 `README.md`(문서 지도). 항목별 상태는 `STATUS_REGISTRY.md`, 남은 일은 `TASKS.md`, 검사는 `DEV_CHECKS.md`. 2026-11-04 이전 이야기는 `history/CURRENT_STATE_2026-10-31_to_2026-11-04.md`(그대로 옮김).
 
-## 지금 (2026-11-08 22:xx, PD-11 화면 교체 파일럿 D-02 — 갈래 `claude/pd-11-pilot`, main 아님)
+## 지금 (2026-11-08 23:3x, PD-11 합치기 + 다듬기 2 — 작업 브랜치 `claude/pd-00-02-first-artwork`)
+- 두 세션의 파일럿을 비교해 합침(사용자 22:35 "더 좋은 쪽으로 선택하고 결합"): **원래 세션 `claude/pd-11-pilot`(A)를 바탕**(툴팁·차용 기록·시험 맞춤·문서까지 더 완성), 이 세션 `claude/pd-11-pilot-b`(B)에서 **진짜 라이선스 원문(react-remove-scroll-bar)·화면 촬영 도구 `app/tools/pd11-shots.ts`**만 가져옴. 제3자 고지는 원문 우선, 원문이 없는 `client-only` 하나만 "만든 글"이라고 밝힌 표준 MIT 글.
+- **다듬기 2 = CRISP-01**(사용자 23:02~23:04 "딱딱하면서도 예쁘게 · 더 작게 · 각지게 · AI 티"): `app/src/app/theme-crisp.css` — 모서리 0, 조작기 24px, 흐린 유리·알약·✦ 걷어냄, 노드 위 매체 색 2px 띠·행 격자·고정폭 이름표. 정본 `DESIGN_SYSTEM_V2_PD11.md` §8, 결정 `DECISIONS_CURRENT.md` CRISP-01. 좁은 칸 패널 머리줄(제목 먼저) 고침.
+- 검사(클라우드, 브라우저 화면): typecheck · lint(경고만) · vitest 835 · check:outside 62 · e2e 132 중 131 + 실패 1(PD-09 버전 나란히 재기, 옆에서 빌드·촬영을 같이 돌린 부하 중 시간 초과 — 따로 4번 다 통과). 전후 그림: `evidence/PD-11/cmp-structure.png`·`cmp-inspector.png`, 크기별 `evidence/PD-11/crisp/`.
+- 남은 것: 실제 PC(Windows·Electron) 반영·확인 · 노브 기본 A/B 고르기(사용자 — Claude 권장 B 막대: 각진 화면에 맞음) · 범위 밖 화면(Capture·버전 나무·AI 검토) 같은 언어로.
+
+## 앞 (2026-11-08 22:xx, PD-11 화면 교체 파일럿 D-02 — 갈래 `claude/pd-11-pilot`, main 아님)
 - 사용자 "디자인이랑 UIX 외관 전체를 교체 … 오픈소스 UI … 애플처럼"(UI-OSS-01·APPLE-UX-01) → `DESIGN_SYSTEM_V2_PD11.md` §6의 1~7을 실제 앱에. **배치·작동·접근성 이름은 그대로**(시험이 같은 이름으로 누름).
 - 한 것: 토큰 v2(따뜻한 검정·머리카락 선·파랑은 조작/초점만·색은 매체만) + 글꼴을 앱에 넣음(Pretendard Variable·JetBrains Mono) · 위쪽 줄 한 줄(이름 | 결과/구조/나란히 분절 버튼 | 되돌리기·다시·저장·열기·검색), 긴 안내 문장은 툴팁으로 · 패널 머리줄 얇게(번호 + 이름, 아이콘은 올렸을 때만 진하게) · 노드 카드 8px·종류 점·단자 고리(이으면 채움, 끄는 중 맞는 단자만 밝게) · Inspector 끌어서 바꾸는 숫자 칸 + 노브 A(링)/B(막대, 명령 검색 "설정"에서 바꿈, 기본 A) · 명령 검색(Ctrl/⌘+K·F3, cmdk) · 알림(sonner) · 우클릭 메뉴 재질.
 - 전후 화면: `docs/working/evidence/PD-11/`(before-*/after-*). 차용 기록: `BORROWING_LEDGER.md` 1절·4c절.
 - 안 한 것: Capture·Library·실험·버전 나무·AI 검토 화면 전체 재디자인(범위 밖), 라이트 테마. 사용자 확인 전 — 실제 PC(Windows·Electron) 화면 확인 안 함.
+
+## 앞 (2026-11-08 22:10 — 앞 세션 인계)
+- **진행 중: PD-11 전면 시각 교체 파일럿(D-02)** — 서브 에이전트가 `DESIGN_SYSTEM_V2_PD11.md` 범위 1~7을 구현 중 — 커밋마다 원격 **`claude/pd-11-pilot`** 브랜치에 push(합치지 않음). 다음 세션: `git fetch origin claude/pd-11-pilot` 후 그 브랜치에서 `docs/working/evidence/PD-11/` 전후 화면을 직접 보고 검토 → 합치기 → 실제 PC 반영(`deploy2.sh` 새 tgz 이름) → 사용자에게 전후 화면.
+- 오늘 한 것(모두 작업 브랜치에 push): Blender·TD·Max **MCP 뒤에서 짓기**(실제 PC 20.4·7.4·8.1초) · MCP-UNDO-01/COPY-01 · NO-PAID-API-01 · MAP-02 기본 범위 · DEDUP · SHADOW-LATE-01 · KEEP-STARRED-01 · VIEW-POS-01 · **결과 창 타임라인**(RESULT-TIMELINE-01, 실제 TD에서 나타나고 시간이 흐름 확인 — 멈춤·옮기기는 사용자 눈 확인 "오케이") · **GitHub 전수 검증** `GITHUB_FULL_AUDIT_20261108.md`(남은 일 목록의 출처).
+- 실제 PC 주의: 앱 창이 뒤에 있으면 Electron이 타이머를 늦춰 CDP로 본 값이 멈춘 것처럼 보임 · device_commit_files로 같은 이름 덮어쓰기는 옛 내용이 갈 수 있음 → tgz 이름을 매번 새로 · TD는 앱을 다시 켤 때마다 TDMCP 동의(사람이 누름) · Blender 다리(range)는 Blender 재시작 전 옛 판.
+- 남은 큰 일: 결과에서 고르고 뜯기(외부 작품, TEAR-SEPARATE-01) · Blender 미리 그리기 + 이름표 그림 · 프레임 드랍 · 그물 멈출 때 값 복구 · PD-10 Skill Studio · 감사 A~E 나머지.
 
 ## 앞 (2026-11-08 20:25, BACKGROUND-BUILD-01 — 사용자 "컴퓨터 유즈가 아니라 이 프로그램을 사용하고 MCP 사용해서 뒤에서 만든 다음 내 화면에는 결과물만")
 - **앱이 MCP로 뒤에서 짓는다(화면을 누르지 않음).** 데스크톱 본체가 `integrations/mcp_hub.py`를 한 번 띄우고, 렌더러는 앱에 든 짓기 이름만 고른다(코드를 보내지 못함 · `desktop/mcp-hub.cjs` BUILDS).
