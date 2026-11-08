@@ -2,6 +2,12 @@
 
 문서 역할은 `README.md`(문서 지도). 항목별 상태는 `STATUS_REGISTRY.md`, 남은 일은 `TASKS.md`, 검사는 `DEV_CHECKS.md`. 2026-11-04 이전 이야기는 `history/CURRENT_STATE_2026-10-31_to_2026-11-04.md`(그대로 옮김).
 
+## 지금 (2026-11-08 22:10 — 다음 세션 인계)
+- **진행 중: PD-11 전면 시각 교체 파일럿(D-02)** — 서브 에이전트가 따로 떼어 둔 작업 복사본(worktree)에서 `DESIGN_SYSTEM_V2_PD11.md` 범위 1~7을 구현 중(아직 결과 안 받음 · 합치지 않음). 다음 세션: 그 브랜치(이름은 `git branch -a | grep worktree` 또는 `git worktree list`)를 찾아 `docs/working/evidence/PD-11/` 전후 화면을 직접 보고 검토 → 합치기 → 실제 PC 반영(`deploy2.sh` 새 tgz 이름) → 사용자에게 전후 화면.
+- 오늘 한 것(모두 작업 브랜치에 push): Blender·TD·Max **MCP 뒤에서 짓기**(실제 PC 20.4·7.4·8.1초) · MCP-UNDO-01/COPY-01 · NO-PAID-API-01 · MAP-02 기본 범위 · DEDUP · SHADOW-LATE-01 · KEEP-STARRED-01 · VIEW-POS-01 · **결과 창 타임라인**(RESULT-TIMELINE-01, 실제 TD에서 나타나고 시간이 흐름 확인 — 멈춤·옮기기는 사용자 눈 확인 "오케이") · **GitHub 전수 검증** `GITHUB_FULL_AUDIT_20261108.md`(남은 일 목록의 출처).
+- 실제 PC 주의: 앱 창이 뒤에 있으면 Electron이 타이머를 늦춰 CDP로 본 값이 멈춘 것처럼 보임 · device_commit_files로 같은 이름 덮어쓰기는 옛 내용이 갈 수 있음 → tgz 이름을 매번 새로 · TD는 앱을 다시 켤 때마다 TDMCP 동의(사람이 누름) · Blender 다리(range)는 Blender 재시작 전 옛 판.
+- 남은 큰 일: 결과에서 고르고 뜯기(외부 작품, TEAR-SEPARATE-01) · Blender 미리 그리기 + 이름표 그림 · 프레임 드랍 · 그물 멈출 때 값 복구 · PD-10 Skill Studio · 감사 A~E 나머지.
+
 ## 지금 (2026-11-08 20:25, BACKGROUND-BUILD-01 — 사용자 "컴퓨터 유즈가 아니라 이 프로그램을 사용하고 MCP 사용해서 뒤에서 만든 다음 내 화면에는 결과물만")
 - **앱이 MCP로 뒤에서 짓는다(화면을 누르지 않음).** 데스크톱 본체가 `integrations/mcp_hub.py`를 한 번 띄우고, 렌더러는 앱에 든 짓기 이름만 고른다(코드를 보내지 못함 · `desktop/mcp-hub.cjs` BUILDS).
   - Blender: 다리가 Blender Lab MCP 서버를 켬 → `execute_blender_code`로 `tree/tree_blender.py` = **실제 PC 20.4초, 곡선 2117개**.
