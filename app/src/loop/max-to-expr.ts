@@ -17,6 +17,10 @@ const wrap = (e: string) => `(${e})`
 
 /** 상자 하나: 들어온 식 x → 나가는 식. 못 옮기면 null + 이유 */
 export function boxRule(text: string, x: string): { expr: string; note?: string } | { error: string } {
+  // MAX-FLOAT-TEXT: Max 9.0 cannot tell its own box text — the bridge reads it from the saved patch and marks what it
+  // could not be sure of. Never translate a marked box (it once turned "* 0.5" into "x * 0").
+  const mark = /\u27e8([^\u27e9]*)\u27e9/.exec(text)
+  if (mark) return { error: `${text.replace(mark[0], '').trim()}: ${mark[1]}` }
   const parts = text.trim().split(/\s+/), head = parts[0] ?? '', sig = head.endsWith('~'), op = sig ? head.slice(0, -1) : head
   const sigNote = sig ? `${head}는 소리 신호 상자 — 같은 계산을 조절 식으로(샘플마다 아님)` : undefined
   const a = parts[1]

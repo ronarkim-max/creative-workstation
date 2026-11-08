@@ -2,8 +2,10 @@
 // Creative Workstation desktop prototype shell. Loads the prebuilt Vite UI (built with base './')
 // from resources/app/ui via file:, with no UI server or renderer Node/network access.
 // Validated IPC delegates only fixed localhost connections to the main process.
-const { app, BrowserWindow, dialog, session, ipcMain } = require('electron');
+const { app, BrowserWindow, dialog, session, ipcMain, shell } = require('electron');
 const connections = require('./connections.cjs');
+// 우리 식 → 새 Max 패치: 앱이 쓴 .maxpat 파일을 운영체제로 연다(Max가 엶). openPath는 성공이면 '' (connections.cjs maxNewPatch)
+connections.setMaxOpener((file) => shell.openPath(file));
 const { createLibraryStore } = require('./library-store.cjs');
 const { writeLinkToken } = require('./link-token.cjs');
 const path = require('node:path');

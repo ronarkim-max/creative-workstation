@@ -24,6 +24,21 @@ describe('Max 계산 상자 → 우리 식', () => {
   })
 })
 
+describe('MAX-FLOAT-TEXT: Max 9.0은 상자 글을 못 알려 줌 — 다리가 표시한 상자는 옮기지 않음(전에는 "* 0.5" → "x * 0")', () => {
+  const chain = (mul: string) => [
+    { path: '/max/a', name: 'flonum', type: 'flonum', family: 'BOX', inputs: [], refs: [], pars: [] },
+    { path: '/max/b', name: mul, type: 'box', family: 'BOX', inputs: ['/max/a'], refs: [], pars: [] },
+    { path: '/max/c', name: 'mtof', type: 'mtof', family: 'BOX', inputs: ['/max/b'], refs: [], pars: [] },
+  ] as never
+  it('저장된 글이면 그대로 옮김(0.5 살아 있음)', () => {
+    expect(maxRule(chain('* 0.5'), '/max/c')).toMatchObject({ source: '(440 * pow(2, ((x * 0.5) - 69) / 12))' })
+  })
+  it('저장 안 된 상자·저장 전 바뀜은 이유와 함께 거절', () => {
+    expect(maxRule(chain('* ⟨글 모름: 저장 안 된 상자 — 패치를 저장하면 보여요⟩'), '/max/c')).toEqual({ error: '*: 글 모름: 저장 안 된 상자 — 패치를 저장하면 보여요' })
+    expect(maxRule(chain('* 0.5 ⟨저장 전 — 지금 상자와 다를 수 있음⟩'), '/max/c')).toEqual({ error: '* 0.5: 저장 전 — 지금 상자와 다를 수 있음' })
+  })
+})
+
 describe('우리 식 → Max [expr] 글(같은 뜻만)', () => {
   it('x → $f1 · ^ → pow · clamp·mix·step 풀어 씀 · Max에서 그 글을 다시 우리 식으로 읽으면 같은 값', () => {
     const r = exprToMax('clamp(x ^ 2, 0, 1) + mix(x, 3, 0.5) + step(0.2, x)'); if (!r.ok) throw new Error(r.error)

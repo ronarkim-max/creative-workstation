@@ -491,7 +491,8 @@ function MaxRuleTaker({ ops, store, project }: { ops: TdOp[]; store: DocumentSto
     const r = exprToMax(n.code.source)
     if (!r.ok) { setNote(`Max로 못 옮겨요: ${r.error}`); return }
     const res = await c.maxNewPatch({ expr: r.text, name: n.label.slice(0, 60) })
-    setNote(res.status === 'applied' ? `Max에 새 패치 창을 열었어요(원래 패치는 그대로): [expr ${r.text}]` : `Max가 못 열었어요: ${res.detail ?? res.status}`)
+    const file = res.path ?? ''
+    setNote(res.status === 'opened' ? `새 Max 패치 파일을 만들고 Max로 열었어요(원래 패치는 그대로): [expr ${r.text}] — ${file}` : res.status === 'saved' ? `새 Max 패치 파일만 만들었어요(열지는 못함): ${file}` : `Max로 못 열었어요: ${res.detail ?? res.status}`)
   }
   if (!boxes.length && !exprs.length) return null
   return <section className="live-clip" aria-label="Max 계산 → 우리 식">

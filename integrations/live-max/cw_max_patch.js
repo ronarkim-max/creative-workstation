@@ -13,16 +13,37 @@ var level = 0, last = '', task = null, n = 0;
 function word(s, fallback) { var w = String(s || '').replace(/[^\w]/g, '_').slice(0, 64).replace(/^_+|_+$/g, ''); return w || fallback; }
 function clean(s, fallback) { var t = String(s || '').replace(/[\u0000-\u001f]/g, '').slice(0, 128); return t || fallback; }
 function num(v) { if (v && v.length !== undefined) v = v[0]; v = Number(v); return isFinite(v) ? v : null; }
-var probed = {};
+// MAX-FLOAT-TEXT (real Max 9.0, 2026-11-08): neither [js] nor [v8] can read an object box's text — getboxattr('text')
+// is null and there is no boxtext. We used to fall back to the class name, so "* 0.5" reached the app as "*" and
+// became "x * 0" with no warning. Now the text comes from the SAVED patch file (exact, as Max wrote it), matched by
+// position and class; a box that is not in the file, or a patch with unsaved changes, is marked so the app refuses
+// to translate it instead of guessing.
+var NOTEXT = { number: 1, flonum: 1, slider: 1, dial: 1, toggle: 1, 'live.dial': 1, 'live.numbox': 1, 'live.slider': 1, 'live.toggle': 1, kslider: 1, rslider: 1, button: 1, 'ezdac~': 1, 'ezadc~': 1, jweb: 1, panel: 1, 'gain~': 1, 'live.gain~': 1, 'meter~': 1, 'scope~': 1 };
+var ALIAS = { p: 'patcher', t: 'trigger', b: 'bangbang', s: 'send', r: 'receive', i: 'int', f: 'float', sel: 'select', v: 'value', del: 'delay', '*~': 'times~', '+~': 'plus~', '-~': 'minus~', '/~': 'div~', '!-~': 'rminus~', '!/~': 'rdiv~', '%~': 'modulo~', '==~': 'equals~', '>~': 'greaterthan~', '<~': 'lessthan~' };
+var savedCache = { at: -1, texts: null };
+function savedTexts() {
+  if (savedCache.at === n && savedCache.texts) return savedCache.texts;
+  var texts = {}, path = '';
+  try { path = String(this.patcher.filepath || ''); } catch (e) {}
+  if (path) try {
+    var f = new File(path, 'read'), chunks = [], total = 0;
+    if (f.isopen) {
+      while (f.position < f.eof && total < 4000000) { var c = f.readstring(16000); if (!c) break; chunks.push(c); total += c.length; }
+      f.close();
+      var boxes = (JSON.parse(chunks.join('')).patcher || {}).boxes || [];
+      for (var i = 0; i < boxes.length; i++) { var b = boxes[i].box || {}, r = b.patching_rect || []; if (typeof b.text === 'string') texts[Math.round(r[0]) + ',' + Math.round(r[1])] = b.text; }
+    }
+  } catch (e) { texts = {}; }
+  savedCache = { at: n, texts: texts };
+  return texts;
+}
+function dirty() { try { return !!this.patcher.wind.dirty; } catch (e) { return true; } } // unknown = treat as maybe changed
 function textOf(o) {
-  try { if (typeof o.boxtext === 'string' && o.boxtext) return o.boxtext; } catch (e) {} // [v8] has the exact box text
-  try {
-    var t = o.getboxattr('text');
-    if (o.maxclass === 'newobj' && !probed[o.rect]) try { probed[o.rect] = 1; post('CW probe text ' + typeof t + ' ' + (t && t.length !== undefined && typeof t !== 'string' ? '[' + t.join('|') + '] types ' + t.map(function (x) { return typeof x; }).join(',') : String(t)) + '\n'); } catch (e) {} // one-time real-Max probe (MAX-FLOAT-TEXT)
-    if (t && t.length !== undefined && typeof t !== 'string') t = t.join(' ');
-    if (t) return String(t);
-  } catch (e) {}
-  return o.maxclass;
+  if (NOTEXT[o.maxclass]) return o.maxclass;
+  var r = o.rect || [], t = savedTexts.call(this)[Math.round(r[0]) + ',' + Math.round(r[1])];
+  var head = typeof t === 'string' ? t.split(' ')[0] : '';
+  if (typeof t !== 'string' || (o.maxclass !== 'message' && o.maxclass !== 'comment' && (ALIAS[head] || head) !== o.maxclass)) return o.maxclass + ' \u27e8글 모름: 저장 안 된 상자 \u2014 패치를 저장하면 보여요\u27e9';
+  return dirty.call(this) ? t + ' \u27e8저장 전 \u2014 지금 상자와 다를 수 있음\u27e9' : t;
 }
 function attr(o, name) { try { return num(o.getattr(name)); } catch (e) { return null; } }
 
@@ -50,7 +71,7 @@ function snapshot() {
     } catch (e) {}
     var pars = [];
     if (UI[o.maxclass]) { var v = num(o.getvalueof()); if (v !== null) pars.push({ name: 'value', label: '값', value: v, mode: 'constant' }); }
-    var text = textOf(o);
+    var text = textOf.call(this, o);
     ops.push({ path: list[k].path, name: clean(text, o.maxclass), type: word(String(text).split(' ')[0], 'box'), family: 'BOX', x: (num(r[0]) || 0) * 3, y: -(num(r[1]) || 0) * 4, /* 앱 구조 화면의 노드는 패치 상자보다 크고 위가 +y(TD 방식) — 패치 모양 그대로 펼침 */ inputs: inputs, refs: [], pars: pars });
   }
   return { v: 1, root: '/max', ops: ops };
@@ -89,28 +110,13 @@ function apply(cmd) {
  * PD-08A S4: a NEW, unsaved patcher window with [flonum] → [expr <text>] → [flonum] — the user's own patch is never touched.
  * The app already turned our rule into Max expr text and checked its characters.
  */
-var opened = [];
-function newPatch(np) {
-  var text = String(np.expr || '');
-  if (!/^[\w\s$.+\-*\/%<>=!&|(),]{1,480}$/.test(text)) return [false, 'expr text has characters we do not send to Max'];
-  var p;
-  try { p = new Patcher(80, 80, 520, 300); } catch (e) { return [false, 'Max could not open a new patcher: ' + e]; }
-  opened.push(p); if (opened.length > 32) opened.shift(); // keep a reference: a Patcher only a local variable holds can be freed (real Max 2026-11-08: "opened" but no window)
-  var c = p.newdefault(20, 10, 'comment'); c.set('Creative Workstation에서 옮긴 식 — ' + String(np.name || '').slice(0, 60));
-  var a = p.newdefault(20, 40, 'flonum'), e = p.newdefault(20, 80, 'expr', text), b = p.newdefault(20, 120, 'flonum');
-  p.connect(a, 0, e, 0); p.connect(e, 0, b, 0);
-  var shown = false;
-  try { p.wind.visible = 1; shown = !!p.wind.visible; } catch (x) {}
-  try { p.wind.title = 'CW · ' + String(np.name || 'rule').slice(0, 40); } catch (x) {}
-  if (!shown) return [false, 'Max made the patcher but did not show its window'];
-  return [true, 'new patcher with expr ' + text];
-}
+// (우리 식 → 새 Max 패치는 앱이 .maxpat 파일을 써서 연다 — Max 9.0의 [js] new Patcher는 창을 못 띄움, real Max 2026-11-08)
 
 function command(text) {
   var cmd; try { cmd = JSON.parse(text); } catch (e) { return; }
   if (!cmd || cmd.v !== 1) return;
   var own = function (k) { return Object.prototype.hasOwnProperty.call(cmd, k); }; // own keys only (see cw_live.js: SpiderMonkey's Object.prototype.watch)
-  var r = own('set') ? apply.call(this, cmd) : own('newPatch') ? newPatch(cmd.newPatch) : [false, 'unsupported command'];
+  var r = own('set') ? apply.call(this, cmd) : [false, 'unsupported command'];
   last = ''; // send the structure again soon with the new value
   if (cmd.ack) outlet(0, 'ack', JSON.stringify({ v: 1, ack: String(cmd.ack).slice(0, 64), status: r[0] ? 'applied' : 'rejected', detail: String(r[1]).slice(0, 400) }));
 }

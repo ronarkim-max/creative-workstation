@@ -1333,16 +1333,45 @@ function abletonNote(input) {
 }
 const maxBridgeSet = (input) => bridgeSet(maxBridge, 'Max', input);
 /** PD-08A S4: our rule (already Max expr text) → a NEW unsaved Max patcher window (the user's patch is not touched). */
-function maxNewPatch(input) {
+/**
+ * PD-08A S4 우리 식 → 새 Max 패치. real Max 9.0(2026-11-08): [js]의 new Patcher는 창을 띄우지 못함(visible이 false로 남음),
+ * [v8]도 창이 생기지 않음 → 앱이 **새 .maxpat 파일**(flonum → expr → flonum)을 정해진 폴더에만 새로 쓰고(덮지 않음)
+ * 그 파일을 운영체제로 열게 한다(.maxpat는 켜져 있는 Max가 엶). 사용자 패치는 건드리지 않음. 파일이 남으니 저장도 된 셈.
+ * 답: 'opened'(열기를 요청함 — 창을 띄우는 건 Max) · 'saved'(열 수단 없음, 파일만).
+ */
+const maxRulesDir = () => require('node:path').join(require('node:os').homedir(), 'Documents', 'Creative-Workstation', 'max-rules');
+let maxOpener = null;
+/** main이 Electron shell.openPath를 넣는다(시험은 가짜) */
+function setMaxOpener(fn) { maxOpener = typeof fn === 'function' ? fn : null; }
+function maxRulePatch(expr, name) {
+  const box = (id, maxclass, rect, extra = {}) => ({ box: { id, maxclass, numinlets: 1, numoutlets: 1, outlettype: [''], patching_rect: rect, ...extra } });
+  return { patcher: { fileversion: 1, appversion: { major: 9, minor: 0, revision: 0, architecture: 'x64', modernui: 1 }, classnamespace: 'box', rect: [80, 80, 560, 300],
+    boxes: [
+      box('cw-c', 'comment', [20, 10, 440, 20], { text: `Creative Workstation에서 옮긴 식 — ${name}`, numinlets: 1, numoutlets: 0, outlettype: undefined }),
+      box('cw-in', 'flonum', [20, 40, 60, 22], { numoutlets: 2, outlettype: ['', 'bang'], parameter_enable: 0 }),
+      box('cw-expr', 'newobj', [20, 80, Math.min(440, 40 + 7 * expr.length), 22], { text: `expr ${expr}` }),
+      box('cw-out', 'flonum', [20, 120, 60, 22], { numoutlets: 2, outlettype: ['', 'bang'], parameter_enable: 0 }),
+    ],
+    lines: [{ patchline: { source: ['cw-in', 0], destination: ['cw-expr', 0] } }, { patchline: { source: ['cw-expr', 0], destination: ['cw-out', 0] } }] } };
+}
+async function maxNewPatch(input) {
   exactKeys(input, ['expr', 'name'], 'Max new patch');
   if (typeof input.expr !== 'string' || !/^[\w\s$.+\-*/%<>=!&|(),]{1,480}$/.test(input.expr)) throw new TypeError('expr must be plain Max expr text');
   if (typeof input.name !== 'string' || input.name.length > 60) throw new TypeError('name must be a short text');
-  return maxBridge.request({ v: 1, newPatch: { expr: input.expr, name: input.name } }, 5000);
+  const fs = require('node:fs'), path = require('node:path'), dir = maxRulesDir();
+  fs.mkdirSync(dir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-');
+  const safe = input.name.replace(/[^\w가-힣-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'rule';
+  const file = path.join(dir, `${stamp}-${safe}-${Math.random().toString(36).slice(2, 6)}.maxpat`);
+  fs.writeFileSync(file, JSON.stringify(maxRulePatch(input.expr, input.name), null, 1), { flag: 'wx' }); // 있는 파일은 덮지 않음
+  if (!maxOpener) return { status: 'saved', detail: '파일만 만들었어요(열 수단 없음)', path: file };
+  const err = await maxOpener(file);
+  return err ? { status: 'rejected', detail: `파일은 만들었지만 열지 못했어요: ${String(err).slice(0, 200)}`, path: file } : { status: 'opened', detail: 'Max로 열기를 요청했어요', path: file };
 }
 
 module.exports = {
   localModels, setLocalModel, extractJson, CLI_MODELS,
-  startAbleton, stopAbleton, abletonSet, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, maxNewPatch, ABLETON_PORT, MAX_BRIDGE_PORT,
+  startAbleton, stopAbleton, abletonSet, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, maxNewPatch, setMaxOpener, maxRulePatch, ABLETON_PORT, MAX_BRIDGE_PORT,
   askLocalAI, askLocalAIRoutes, askLocalAIPlan, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
   startTdPicture, stopTdPicture, tdWatch, tdView, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd, FrameParser, PICTURE, validateTdStructure,

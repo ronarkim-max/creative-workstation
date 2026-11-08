@@ -102,14 +102,22 @@ test('Ableton(Max for Live 장치): 진짜 cw_live.js(가짜 Live API) + 진짜 
 });
 
 /** 가짜 Max: 패치 물체(Maxobj) 몇 개 + [js]가 쓰는 전역(outlet·Task) + 가짜 max-api. 진짜 두 스크립트를 그대로 불러 서로 잇는다. */
+/** 가짜 Max 9.0 패치 — 진짜처럼: maxclass는 물체 종류(cycle~, *, js …), getboxattr('text')는 **null**(실제 Max 9.0 2026-11-08 확인),
+ * 상자 글은 저장된 .maxpat에만 있음(File로 읽음). mtof는 아직 저장 안 된 상자. wind.dirty = 저장 안 된 바뀜. */
+const SAVED = new Map()
+function FakeFile(path) { const t = SAVED.get(path); this.isopen = t !== undefined; this.position = 0; this.eof = t ? t.length : 0
+  this.readstring = (k) => { const c = t.slice(this.position, this.position + k); this.position += c.length; return c }; this.close = () => {} }
 function fakeMaxPatch() {
-  const obj = (maxclass, rect, extra = {}) => ({ maxclass, rect, varname: '', patchcords: { inputs: [], outputs: [] }, getboxattr: (n) => (n === 'text' ? extra.text ?? maxclass : null), getattr: (n) => extra.attrs?.[n] ?? null, ...extra });
+  const obj = (maxclass, rect, extra = {}) => ({ maxclass, rect, varname: '', patchcords: { inputs: [], outputs: [] }, getboxattr: () => null, getattr: (n) => extra.attrs?.[n] ?? null, ...extra });
   const freq = obj('flonum', [30, 260, 80, 22], { varname: 'freq', v: 220, attrs: { minimum: 20, maximum: 2000 } })
   freq.getvalueof = () => freq.v; freq.setvalueof = (x) => { freq.v = x; };
-  const osc = obj('newobj', [30, 300, 80, 22], { text: 'cycle~' }); osc.patchcords.inputs = [{ srcobject: freq, srcoutlet: 0, dstinlet: 0 }];
-  const self = obj('newobj', [30, 175, 160, 22], { text: 'js cw_max_patch.js' });
-  const list = [self, freq, osc];
-  const patcher = { apply: (f) => list.forEach(f) };
+  const osc = obj('cycle~', [30, 300, 80, 322]); osc.patchcords.inputs = [{ srcobject: freq, srcoutlet: 0, dstinlet: 0 }];
+  const mul = obj('*', [30, 340, 80, 362]), mtof = obj('mtof', [30, 380, 80, 402])
+  const self = obj('js', [30, 175, 160, 197]);
+  const list = [self, freq, osc, mul, mtof];
+  const box = (text, rect) => ({ box: { maxclass: 'newobj', text, patching_rect: rect } })
+  SAVED.set('C:/fake/bridge.maxpat', JSON.stringify({ patcher: { boxes: [box('js cw_max_patch.js', [30, 175, 130, 22]), { box: { maxclass: 'flonum', patching_rect: [30, 260, 50, 22] } }, box('cycle~', [30, 300, 50, 22]), box('* 0.5', [30, 340, 50, 22])] } }))
+  const patcher = { apply: (f) => list.forEach(f), filepath: 'C:/fake/bridge.maxpat', wind: { dirty: false } };
   return { freq, list, patcher, self };
 }
 
@@ -118,7 +126,7 @@ test('Max: 진짜 cw_max_net.js(가짜 max-api) + 진짜 cw_max_patch.js(가짜 
   await c.startMaxBridge((s) => states.push(s), (s) => structures.push(s), (v) => values.push(v));
   const { freq, patcher, self } = fakeMaxPatch();
   const handlers = new Map(), jsObj = { patcher, box: self };
-  const { tasks } = loadJs('cw_max_patch.js', jsObj, handlers);
+  const { tasks } = loadJs('cw_max_patch.js', jsObj, handlers, { File: FakeFile });
   loadNet(7424, jsObj, handlers);
   try {
     jsObj.start(); jsObj.msg_float(0.25);
@@ -128,6 +136,13 @@ test('Max: 진짜 cw_max_net.js(가짜 max-api) + 진짜 cw_max_patch.js(가짜 
     assert.deepEqual(f.pars, [{ name: 'value', label: '값', value: 220, mode: 'constant' }]);
     assert.deepEqual(s.ops.find((o) => o.type === 'cycle').inputs, ['/max/freq']); // 패치 선 = 연결
     assert.ok(!s.ops.some((o) => o.name.startsWith('js cw_max_patch')));
+    // MAX-FLOAT-TEXT: 상자 글은 저장된 파일에서 그대로(0.5가 살아 있음) · 파일에 없는 상자는 표시(앱이 옮기지 않음)
+    assert.equal(s.ops.find((o) => o.type === 'box' && o.name.startsWith('*')).name, '* 0.5');
+    assert.match(s.ops.find((o) => o.name.startsWith('mtof')).name, /⟨글 모름: 저장 안 된 상자/);
+    patcher.wind.dirty = true; // 저장 안 된 바뀜 → 글이 지금과 다를 수 있음
+    const s2 = await until('dirty structure', () => structures.find((x) => x.ops.some((o) => /⟨저장 전/.test(o.name))));
+    assert.match(s2.ops.find((o) => o.name.startsWith('* 0.5')).name, /^\* 0\.5 ⟨저장 전/);
+    patcher.wind.dirty = false;
     const v = await until('values', () => values.at(-1));
     assert.equal(v[0], 0.25); assert.equal(v[1], 220);
     assert.equal((await c.maxBridgeSet({ path: '/max/freq', par: 'value', value: 330, confirm: true, expect: 220 })).status, 'applied');
@@ -248,28 +263,24 @@ test('PD-08A A2 Arrangement 클립: 빈 자리에만 새 MIDI 클립(노트 넣�
   } finally { tasks.forEach(clearInterval); handlers.get('close')?.(); await c.stopAbleton(); }
 });
 
-test('PD-08A S4 우리 식 → 새 Max 패치 창: [flonum] → [expr …] → [flonum]을 **새** 패치에만(사용자 패치는 그대로) · 이상한 글은 앱이 거절', async () => {
-  const states = [];
-  await c.startMaxBridge((s) => states.push(s), () => {}, () => {});
-  const { patcher, self, list } = fakeMaxPatch();
-  const made = [];
-  function Patcher(...rect) { this.rect = rect; this.objs = []; this.lines = []; this.wind = {}; made.push(this)
-    this.newdefault = (x, y, cls, ...args) => { const o = { cls, args, set: (t) => { o.text = t } }; this.objs.push(o); return o }
-    this.connect = (a, ao, b, bi) => this.lines.push([this.objs.indexOf(a), ao, this.objs.indexOf(b), bi]) }
-  const handlers = new Map(), jsObj = { patcher, box: self };
-  const before = list.length
-  const { tasks } = loadJs('cw_max_patch.js', jsObj, handlers, { Patcher });
-  loadNet(7424, jsObj, handlers);
+test('PD-08A S4 우리 식 → 새 Max 패치: 정해진 폴더에 **새 .maxpat 파일**(flonum → expr → flonum, 덮지 않음) → 운영체제로 열기 · 이상한 글은 거절', async () => {
+  const os = require('node:os'), home = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-home-')), oldHome = process.env.HOME
+  process.env.HOME = home
+  const opened = []
   try {
-    jsObj.start()
-    await until('connected', () => states.includes('connected'));
-    const r = await c.maxNewPatch({ expr: '440. * pow(2., (($f1 * 0.5) - 69.) / 12.)', name: '반음 계산' });
-    assert.equal(r.status, 'applied');
-    assert.equal(made.length, 1); assert.equal(made[0].wind.visible, 1)
-    assert.deepEqual(made[0].objs.map((o) => o.cls), ['comment', 'flonum', 'expr', 'flonum'])
-    assert.deepEqual(made[0].objs[2].args, ['440. * pow(2., (($f1 * 0.5) - 69.) / 12.)'])
-    assert.deepEqual(made[0].lines, [[1, 0, 2, 0], [2, 0, 3, 0]])
-    assert.equal(list.length, before) // 사용자 패치에는 아무것도 안 더함
-    assert.throws(() => c.maxNewPatch({ expr: 'x; ;pcontrol', name: 'x' }), TypeError);
-  } finally { tasks.forEach(clearInterval); handlers.get('close')?.(); c.stopMaxBridge(); }
+    c.setMaxOpener(null)
+    const saved = await c.maxNewPatch({ expr: '440. * pow(2., (($f1 * 0.5) - 69.) / 12.)', name: '반음 계산' })
+    assert.equal(saved.status, 'saved')
+    c.setMaxOpener(async (f) => { opened.push(f); return '' })
+    const r = await c.maxNewPatch({ expr: '440. * pow(2., (($f1 * 0.5) - 69.) / 12.)', name: '반음 계산' })
+    assert.equal(r.status, 'opened'); assert.deepEqual(opened, [r.path]); assert.notEqual(r.path, saved.path)
+    assert.ok(r.path.startsWith(path.join(home, 'Documents', 'Creative-Workstation', 'max-rules')) && r.path.endsWith('.maxpat'))
+    const pat = JSON.parse(fs.readFileSync(r.path, 'utf8')).patcher
+    assert.deepEqual(pat.boxes.map((b) => b.box.maxclass), ['comment', 'flonum', 'newobj', 'flonum'])
+    assert.equal(pat.boxes[2].box.text, 'expr 440. * pow(2., (($f1 * 0.5) - 69.) / 12.)')
+    assert.deepEqual(pat.lines.map((l) => [l.patchline.source[0], l.patchline.destination[0]]), [['cw-in', 'cw-expr'], ['cw-expr', 'cw-out']])
+    c.setMaxOpener(async () => 'no app for .maxpat')
+    assert.equal((await c.maxNewPatch({ expr: '$f1', name: 'x' })).status, 'rejected')
+    await assert.rejects(c.maxNewPatch({ expr: 'x; ;pcontrol', name: 'x' }), TypeError);
+  } finally { c.setMaxOpener(null); process.env.HOME = oldHome }
 });
