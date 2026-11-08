@@ -56,3 +56,5 @@
 
 ## 5. 결정 요청 (사용자, 아직 묻지 않음 — `DECISION_REQUESTS.md`)
 - **LICENSE-BLENDER-Q**: 배포할 때 `blender_bridge.py`를 어떤 라이선스로? 권장: **그 스크립트만 GPL 호환 라이선스(GPL-3.0-or-later 또는 MIT 같은 GPL 호환 허용형)로 따로 공개**, 앱 본체는 네트워크로만 잇는 별도 프로그램으로 유지. 배포 전에만 필요(지금 개발은 영향 없음). 되돌리기 비쌈(공개 후).
+
+- **PD-12 MIDI 배우기(2026-11-09, Claude):** 원리 차용 — Ableton Live·Max·TouchDesigner의 "MIDI Map/Learn"(조절기를 고르고 하드웨어 노브를 돌리면 묶임). 코드 차용 없음, 표준 Web MIDI API(W3C)만 씀. 우리 식: 묶음이 보이는 노드·선으로 남고(숨은 매핑 표 아님), 실행 취소 한 칸, 받은 그대로 기록.

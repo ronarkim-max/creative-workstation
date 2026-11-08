@@ -41,9 +41,15 @@ function isAllowedUrl(url) {
   return protocol === 'file:' && isInsideUi(url);
 }
 
+// PD-12 GAP-025: 권한은 전부 거절하고 **MIDI(sysex 없음)만** 우리 UI 화면에서 허락한다 — 사람이 "MIDI 장치 켜기"를 누를 때만 요청됨.
+// 마이크·카메라·화면·위치·알림·sysex는 그대로 거절(NIGHT-SENSOR-01: 마이크·카메라 안 씀).
+function allowPermission(permission, url) {
+  return permission === 'midi' && typeof url === 'string' && isAllowedUrl(url) && url.startsWith('file:');
+}
+
 function hardenSession(ses) {
-  ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
-  ses.setPermissionCheckHandler(() => false);
+  ses.setPermissionRequestHandler((wc, permission, callback, details) => callback(allowPermission(permission, (details && details.requestingUrl) || (wc && wc.getURL && wc.getURL()))));
+  ses.setPermissionCheckHandler((wc, permission, origin, details) => allowPermission(permission, (details && details.requestingUrl) || (wc && wc.getURL && wc.getURL())));
   ses.webRequest.onBeforeRequest((details, callback) => {
     callback({ cancel: !isAllowedUrl(details.url) });
   });

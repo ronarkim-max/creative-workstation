@@ -33,3 +33,11 @@ test('우리 식 → 새 Max 패치: main이 앱이 쓴 .maxpat을 운영체제�
  assert.equal(await opener.fn('C:/x/rule.maxpat'),'');
  assert.deepEqual(calls.at(-1),['openPath','C:/x/rule.maxpat']);
 });
+test('PD-12 GAP-025 권한: MIDI(sysex 없음)만 우리 UI 화면에서 허락, 마이크·카메라·sysex·바깥 화면은 거절',()=>{
+ const {context}=shell();
+ const ui=pathToFileURL(path.join(__dirname,'ui/index.html')).href;
+ context.ui=ui;
+ assert.equal(vm.runInContext("allowPermission('midi',ui)",context),true);
+ for(const p of ['media','midiSysex','geolocation','notifications','display-capture','clipboard-read'])assert.equal(vm.runInContext(`allowPermission(${JSON.stringify(p)},ui)`,context),false,p);
+ for(const u of ['https://example.com','file:///outside.html','http://127.0.0.1:1'])assert.equal(vm.runInContext(`allowPermission('midi',${JSON.stringify(u)})`,context),false,u);
+});

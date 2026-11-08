@@ -184,6 +184,8 @@ export type ExternalBinding =
   | { program: 'max'; path: string; par: string; label: string }
   /** MESH-01: TD 연산자의 일반 값 하나(쓰기 — /cw_probe 같은 우리 COMP 안만. TD 쪽 _apply_set 규칙 그대로) */
   | { program: 'td-par'; path: string; par: string; label: string }
+  /** PD-12 GAP-025: MIDI 노브(CC) 하나를 작품 **입력**으로(kind 'source' · effect external-read) — path = 장치 이름, par = 'cc:<채널>:<번호>' */
+  | { program: 'midi'; path: string; par: string; label: string }
 /** 잇기 설정(LinkRoute에서 id·from·to를 뺀 것 — from·to는 연결된 외부 노드가 말한다) */
 export type MappingSpec = Omit<LinkRoute, 'id' | 'from' | 'to'>
 

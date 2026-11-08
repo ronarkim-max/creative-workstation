@@ -96,6 +96,10 @@ import { SkillTools } from './skill-tools.tsx'
 import { describeSelection, emptySelection, extractRule, mergeSelection, objectMotion, parseSpokenSelection, rulesFor, selectionSize, type ObjectSelection } from '../loop/object.ts'
 import { deriveMock, upstream } from './view.ts'
 import { ObjectPanel, SpeakPick } from './object-ui.tsx'
+import { midiInputs } from '../loop/midi-input.ts'
+import { installFakeMidi } from './midi-device.ts'
+
+installFakeMidi() // PD-12 GAP-025: ?fakeMidi=1에서만 시험용 가짜 MIDI 장치
 export function App() { return <DockWorkspace><WorkspaceApp /></DockWorkspace> }
 function WorkspaceApp() {
 
@@ -167,7 +171,7 @@ function WorkspaceApp() {
   const [simLive] = useState(() => new SimLive()) // P5: 결과 화면의 실제 입자 장부 — 고른 물체 패널이 같은 것에 상태 조작을 건다
   // PD-08A A3: Live 값 입력 노드 — 결과 바퀴가 지금 받은 값을 읽음(작품이 바뀌어도 같은 장부)
   const inputDoc = useRef(snapshot.document)
-  useEffect(() => { inputDoc.current = snapshot.document; simLive.externalInput = (id) => liveInputs.valueFor(inputDoc.current, id) }, [snapshot.document, simLive])
+  useEffect(() => { inputDoc.current = snapshot.document; simLive.externalInput = (id) => liveInputs.valueFor(inputDoc.current, id) ?? midiInputs.valueFor(inputDoc.current, id) }, [snapshot.document, simLive])
   useLiveInputSync(snapshot.document)
   const pick = (next: ObjectSelection, additive: boolean) => setObjSel(s => mergeSelection(s, next, additive))
   const makeControl = (nodeId: string) => {

@@ -155,7 +155,7 @@ function checkNode(value: unknown, path: string): void {
   })
   if (node.external !== undefined) {
     const at = `${path}.external`, b = record(node.external, at)
-    oneOf(b.program, `${at}.program`, ['td', 'blender', 'ableton', 'max', 'td-par'])
+    oneOf(b.program, `${at}.program`, ['td', 'blender', 'ableton', 'max', 'td-par', 'midi'])
     const e = b.program === 'td' ? fields(b, at, ['program', 'path', 'chan']) : fields(b, at, ['program', 'path', 'par', 'label'])
     for (const k of Object.keys(e)) text(e[k], `${at}.${k}`)
   }
