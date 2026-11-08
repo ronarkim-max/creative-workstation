@@ -4,6 +4,7 @@ import { versionChanges, versionTree, type Version, type VersionTreeNode } from 
 import { adoptableChanges, structureStores, structureValueDiff, tdVersionsStore, tdViewStore, type StructureSource, type TdStructure } from '../loop/td-structure.ts'
 import { compareVersions, type Comparison } from '../loop/branch-compare.ts'
 import { renderWork } from './render-wav.ts'
+import { mediumOf } from './medium.ts'
 import type { Project } from '../model/types.ts'
 import { canRemoveCopy, describeResult, editExternalValue, externalHistory, removeCopy } from './external-edits.ts'
 
@@ -49,7 +50,7 @@ export function BranchCompare({ original, versions, onMerge }: { original: Proje
           {col.executable && <button aria-pressed={playing === col.id} onClick={() => listen(col.id)} aria-label={`소리 듣기: ${col.name}`}>{playing === col.id ? '멈춤' : '소리 듣기'}</button>}
           {v && onMerge && <button onClick={() => onMerge(v)} aria-label={`이 버전에서 고른 것만 원래로: ${col.name}`}>고른 것만 원래로</button>}
         </th> })}</tr></thead>
-        <tbody>{c.rows.map((r) => { const all = r.series.flatMap((s) => s ?? []), lo = Math.min(...all), hi = Math.max(...all); return <tr key={r.key}>
+        <tbody>{c.rows.map((r) => { const all = r.series.flatMap((s) => s ?? []), lo = Math.min(...all), hi = Math.max(...all); const n = original.composition.nodes[r.key.split('|')[0]!] ?? versions.map((v) => v.experiment.store.getCommittedState().document.composition.nodes[r.key.split('|')[0]!]).find(Boolean); return <tr key={r.key} data-medium={n ? mediumOf(n) : undefined}>
           <th scope="row">{r.label}<br /><small>{r.what}</small></th>
           {r.series.map((s, i) => <td key={i} data-differs={r.differs[i] || undefined}><Spark values={s} lo={lo} hi={hi} />{s && <small>{Math.min(...s).toFixed(3)}~{Math.max(...s).toFixed(3)}{i > 0 ? (r.differs[i] ? ' · 원래와 다름' : ' · 원래와 같음') : ''}</small>}</td>)}
         </tr> })}</tbody>
