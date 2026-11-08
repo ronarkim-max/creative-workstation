@@ -57,11 +57,12 @@ X0, Y0 = 0, -1400
 
 # ---- 움직임(사람이 고치는 값: tree_ctrl / 식: tree_base·tree_motion) ----
 ctrl = make(constantCHOP, 'tree_ctrl', X0, Y0)
-consts(ctrl, [('cycle', 80.0, None), ('windamt', 1.0, None), ('boost', 0.0, None)])
+consts(ctrl, [('cycle', 120.0, None), ('windamt', 1.0, None), ('boost', 0.0, None)])
 tb = make(constantCHOP, 'tree_base', X0 + 200, Y0)
 consts(tb, [
     # 씨앗 → 나무: 주기의 78%까지 부드럽게 자라고, 90%부터 다시 씨앗으로(다음 바퀴)
-    ('growth', 0, "(lambda p: (lambda u: u*u*(3-2*u))(min(1.0, p/0.78)) if p < 0.9 else max(0.0, 1-(p-0.9)/0.1)**2)((%s %% float(op('tree_ctrl')['cycle'])) / float(op('tree_ctrl')['cycle']))" % T),
+    # 씨앗 → 새싹(천천히 오래) → 세계수: 주기의 80%까지 자람(처음이 느림: 부드러운 곡선의 1.6제곱) · 92%까지 머묾 · 끝 8%에 다시 씨앗으로
+    ('growth', 0, "(lambda p: ((lambda u: u*u*(3-2*u))(min(1.0, p/0.8)))**1.6 if p < 0.92 else max(0.0, 1-(p-0.92)/0.08)**2)((%s %% float(op('tree_ctrl')['cycle'])) / float(op('tree_ctrl')['cycle']))" % T),
     # 돌풍: 느린 두 물결의 곱
     ('wind', 0, "float(op('tree_ctrl')['windamt']) * (0.25 + 0.75*(0.5+0.5*math.sin(%s*0.21))*(0.5+0.5*math.sin(%s*0.077+1.3)))" % (T, T)),
 ])
@@ -114,7 +115,7 @@ wire(bloom, [trail, blv])
 setp(bloom, 'operand', 'add')
 grade = make(hsvadjustTOP, 'tree_grade', X0 + 1200, Y0 - 300)
 wire(grade, [bloom])
-setp(grade, 'hueoffset', expr="-0.03 + 0.06*float(%s['growth'])" % M)
+setp(grade, 'hueoffset', 0.0)
 setp(grade, 'saturationmult', expr="0.95 + 0.15*float(%s['glow'])" % M)
 
 noise = make(noiseTOP, 'tree_pollen_noise', X0 + 800, Y0 - 700)
@@ -122,20 +123,23 @@ setp(noise, 'outputresolution', 'custom')
 setp(noise, 'resolutionw', 1280)
 setp(noise, 'resolutionh', 720)
 setp(noise, 'mono', True)
-setp(noise, 'period', 0.035)
+setp(noise, 'period', 0.09)
 setp(noise, 'tz', expr="%s*0.35" % T)
 setp(noise, 'ty', expr="-%s*0.04" % T)
 setp(noise, 'tx', expr="0.08*float(%s['sway'])" % M)
 thr = make(thresholdTOP, 'tree_pollen', X0 + 1000, Y0 - 700)
 wire(thr, [noise])
-setp(thr, 'threshold', expr="0.97 - 0.015*float(%s['glow'])" % M)
+setp(thr, 'threshold', 0.987)
 gold = make(constantTOP, 'tree_gold', X0 + 1000, Y0 - 900)
 setp(gold, 'colorr', 1.0)
 setp(gold, 'colorg', 0.78)
 setp(gold, 'colorb', 0.4)
+soft = make(blurTOP, 'tree_firefly_soft', X0 + 1100, Y0 - 800)
+wire(soft, [thr])
+setp(soft, 'size', 5)
 plv = make(levelTOP, 'tree_pollen_level', X0 + 1200, Y0 - 700)
-wire(plv, [thr])
-setp(plv, 'brightness1', expr="min(0.5, 0.3*float(%s['glow'])) * (0.6 + 0.4*float(%s['wind']))" % (M, M))  # 꽃가루는 꽃필 때(glow)만
+wire(plv, [soft])
+setp(plv, 'brightness1', expr="6.0 * min(1.0, max(0.0, (float(%s['growth'])-0.6)/0.3)) * (0.6 + 0.4*float(%s['wind']))" % (M, M))  # 반딧불은 나무가 다 자랄 무렵부터
 tint = make(compositeTOP, 'tree_pollen_tint', X0 + 1400, Y0 - 700)
 wire(tint, [plv, gold])
 setp(tint, 'operand', 'multiply')
@@ -160,8 +164,23 @@ mtint = make(compositeTOP, 'tree_mist', X0 + 1200, Y0 - 1100)
 wire(mtint, [mlv, blue])
 setp(mtint, 'operand', 'multiply')
 setp(mtint, 'prefit', 'fill')
+rays = []
+for i, k in enumerate((1.05, 1.11, 1.18, 1.27)):
+    r = make(transformTOP, 'tree_rays_%d' % i, X0 + 1200 + i * 150, Y0 - 500)
+    wire(r, [blv])
+    setp(r, 'sx', k)
+    setp(r, 'sy', k)
+    setp(r, 'px', 0.5)
+    setp(r, 'py', 0.82)
+    rays.append(r)
+rsum = make(compositeTOP, 'tree_rays', X0 + 1800, Y0 - 500)
+wire(rsum, rays)
+setp(rsum, 'operand', 'add')
+rlv = make(levelTOP, 'tree_rays_level', X0 + 2000, Y0 - 500)
+wire(rlv, [rsum])
+setp(rlv, 'brightness1', expr="0.06 + 0.16*min(1.0, float(%s['glow']))" % M)
 final = make(compositeTOP, 'tree_final', X0 + 1400, Y0 - 300)
-wire(final, [grade, tint, mtint])
+wire(final, [grade, tint, mtint, rlv])
 setp(final, 'operand', 'add')
 setp(final, 'prefit', 'fill')
 setp(final, 'outputresolution', 'custom')  # 여러 입력 Composite는 256×256이 됨(real-app 확인) — 결과 크기를 정함

@@ -131,7 +131,7 @@ class Skeleton:
 
     def build(self):
         rnd = self.rnd
-        trunk = self.limb(Vector((0, 0, -0.2)), Vector((0, 0, 1)), TRUNK_H, 2.3, 0.45, 0.055, 0, kind='trunk')
+        trunk = self.limb(Vector((0, 0, -0.2)), Vector((0, 0, 1)), TRUNK_H, 2.7, 0.5, 0.055, 0, kind='trunk')
         # 큰 가지: 줄기 위 42%~ — 바깥으로 길게(세계수의 넓은 갓)
         for p, d, L, r, b in self.children(trunk, 'trunk', 14, (0.4, 0.97), (70, 96), 34.0, 0.62, golden=True):
             d = (d + Vector((0, 0, 0.12))).normalized()
@@ -145,9 +145,9 @@ class Skeleton:
         # 뿌리: 밑동에서 땅 위로 굽이쳐 퍼짐
         for k in range(11):
             a = k * 6.283 / 11 + rnd.uniform(-0.2, 0.2)
-            start = Vector((math.cos(a) * 1.2, math.sin(a) * 1.2, 1.6 + rnd.uniform(-0.3, 0.5)))
+            start = Vector((math.cos(a) * 1.4, math.sin(a) * 1.4, 2.4 + rnd.uniform(-0.4, 0.8)))
             d = Vector((math.cos(a), math.sin(a), -0.55)).normalized()
-            root = self.limb(start, d, rnd.uniform(10, 17), 1.4, 0.06, 0.1 + rnd.uniform(0, 0.03), 1, kind='root')
+            root = self.limb(start, d, rnd.uniform(11, 19), 2.0, 0.06, 0.1 + rnd.uniform(0, 0.03), 1, kind='root')
             for p2, d2, L2, r2, b2 in self.children(root, 'root', 3, (0.25, 0.85), (30, 55), 5.0, 0.55):
                 self.limb(p2, d2, L2, r2, 0.03, b2, 2, kind='root')
         return self
@@ -181,12 +181,13 @@ def _set_point_attrs(obj, births, rbases, depths):
 def _leaf_cluster(rnd):
     mesh = _mark(bpy.data.meshes.new('CW_Tree_LeafCluster'))
     bm = bmesh.new()
-    L, W = 0.42, 0.17
+    L, W = 0.34, 0.13
     stations = 4
-    for k in range(14):
-        rot = Matrix.Rotation(rnd.uniform(0, 6.283), 4, 'Z') @ Matrix.Rotation(math.radians(rnd.uniform(-70, -25)), 4, 'X')
-        sc = rnd.uniform(0.7, 1.25)
-        off = Vector((rnd.uniform(-0.12, 0.12), rnd.uniform(-0.12, 0.12), rnd.uniform(-0.1, 0.12)))
+    for k in range(22):  # 작은 잎 22장이 다발 둘레에 성기게(뭉친 덩어리로 안 보이게)
+        rot = (Matrix.Rotation(rnd.uniform(0, 6.283), 4, 'Z') @ Matrix.Rotation(math.radians(rnd.uniform(-80, -15)), 4, 'X')
+               @ Matrix.Rotation(math.radians(rnd.uniform(-35, 35)), 4, 'Y'))
+        sc = rnd.uniform(0.6, 1.3)
+        off = Vector((rnd.uniform(-0.32, 0.32), rnd.uniform(-0.32, 0.32), rnd.uniform(-0.2, 0.25)))
 
         def v(x, t, lift=0.0):
             return bm.verts.new(rot @ Vector((x, L * t, 0.12 * L * t * t + lift)) * sc + off)
@@ -288,7 +289,7 @@ def _bark(ctrl):
     glow = nodes.new('ShaderNodeValue'); glow.label = 'glow'
     _drive(glow.outputs[0], 'default_value', 'l', ctrl, names=('l',))
     em2 = nodes.new('ShaderNodeMath'); em2.operation = 'MULTIPLY'
-    em2.inputs[1].default_value = 1.4
+    em2.inputs[1].default_value = 0.8
     links.new(glow.outputs[0], em2.inputs[0])
     em = nodes.new('ShaderNodeMath'); em.operation = 'MULTIPLY'
     links.new(crack.outputs['Result'], em.inputs[0])
@@ -307,17 +308,18 @@ def _leafmat(ctrl):
     at.attribute_name = 'lvar'
     ramp = nodes.new('ShaderNodeValToRGB')
     els = ramp.color_ramp.elements
-    els[0].color = (0.02, 0.09, 0.02, 1)
-    els[1].color = (0.2, 0.36, 0.04, 1)
-    els.new(0.7).color = (0.12, 0.32, 0.05, 1)
+    els[0].color = (0.012, 0.06, 0.018, 1)
+    els[1].color = (0.25, 0.3, 0.05, 1)
+    els.new(0.45).color = (0.05, 0.2, 0.04, 1)
+    els.new(0.85).color = (0.1, 0.3, 0.06, 1)
     links.new(at.outputs['Fac'], ramp.inputs['Fac'])
     links.new(ramp.outputs['Color'], bsdf.inputs['Base Color'])
     bsdf.inputs['Roughness'].default_value = 0.55
     for name, v in (('Subsurface Weight', 0.25), ('Transmission Weight', 0.15)):
         if name in bsdf.inputs:
             bsdf.inputs[name].default_value = v
-    bsdf.inputs['Emission Color'].default_value = (1.0, 0.8, 0.35, 1)
-    _drive(bsdf.inputs['Emission Strength'], 'default_value', '0.1*l', ctrl, names=('l',))
+    bsdf.inputs['Emission Color'].default_value = (0.45, 1.0, 0.55, 1)
+    _drive(bsdf.inputs['Emission Strength'], 'default_value', '0.06*l', ctrl, names=('l',))
     mat.use_backface_culling = False
     return mat
 
@@ -402,8 +404,25 @@ def _grow_group(bark, leafmat, fruitmat, budmat, leaf_obj, fruit_obj):
         L.new(N.new('GeometryNodeInputRadius').outputs[0], tomesh.inputs['Scale'])
     if 'Fill Caps' in tomesh.inputs:
         tomesh.inputs['Fill Caps'].default_value = True
+    # 껍질 굴곡: 위치(세로로 늘인 좌표)의 잡음 × 다 자란 굵기 → 법선 방향으로(굵은 줄기·뿌리는 깊게 파이고 잔가지는 매끈)
+    pos = N.new('GeometryNodeInputPosition')
+    stretch = N.new('ShaderNodeVectorMath'); stretch.operation = 'MULTIPLY'
+    stretch.inputs[1].default_value = (1.4, 1.4, 0.3)
+    L.new(pos.outputs[0], stretch.inputs[0])
+    bnoise = N.new('ShaderNodeTexNoise')
+    bnoise.inputs['Scale'].default_value = 2.2
+    bnoise.inputs['Detail'].default_value = 6.0
+    L.new(stretch.outputs[0], bnoise.inputs['Vector'])
+    depth = math_('MULTIPLY', math_('SUBTRACT', bnoise.outputs['Fac'], 0.5), math_('MULTIPLY', attr('rbase'), 0.55))
+    normal = N.new('GeometryNodeInputNormal')
+    push = N.new('ShaderNodeVectorMath'); push.operation = 'SCALE'
+    L.new(normal.outputs[0], push.inputs[0])
+    L.new(depth, push.inputs['Scale'])
+    setp = N.new('GeometryNodeSetPosition')
+    L.new(tomesh.outputs['Mesh'], setp.inputs['Geometry'])
+    L.new(push.outputs[0], setp.inputs['Offset'])
     smooth = N.new('GeometryNodeSetShadeSmooth')
-    L.new(tomesh.outputs['Mesh'], smooth.inputs['Geometry'])
+    L.new(setp.outputs['Geometry'], smooth.inputs['Geometry'])
     setm = N.new('GeometryNodeSetMaterial')
     setm.inputs['Material'].default_value = bark
     L.new(smooth.outputs['Geometry'], setm.inputs['Geometry'])
@@ -516,7 +535,7 @@ def build():
     bark = _bark(ctrl)
     leafmat = _leafmat(ctrl)
     fruitmat = _emitmat('CW_Tree_Fruit', (1.0, 0.72, 0.3), ctrl, '0.5+14*l')
-    budmat = _emitmat('CW_Tree_Bud', (0.55, 1.0, 0.45), ctrl, '0.6+1.5*l')
+    budmat = _emitmat('CW_Tree_Bud', (0.55, 1.0, 0.45), ctrl, '0.12+0.5*l')
 
     sk = Skeleton(rnd).build()
     cu, births, rbases, depths = sk.curve('CW_Tree_Skeleton')
@@ -552,28 +571,30 @@ def build():
     ground.data.materials.append(_ground())
     link(ground)
 
-    mm = _mark(bpy.data.meshes.new('CW_Tree_Mountains'))
-    bm = bmesh.new()
-    ring, prev = [], None
-    segs = 160
-    for k in range(segs):
-        a = k * 6.283 / segs
-        h = 5 + 11 * abs(math.sin(a * 3.1 + 1.0)) * (0.6 + 0.4 * math.sin(a * 7.3)) + 6 * math.sin(a * 17.0)
-        lo = bm.verts.new((math.cos(a) * 230, math.sin(a) * 230, -2))
-        hi = bm.verts.new((math.cos(a) * 225, math.sin(a) * 225, max(2.0, h)))
-        ring.append((lo, hi))
-    for k in range(segs):
-        (a0, b0), (a1, b1) = ring[k], ring[(k + 1) % segs]
-        bm.faces.new((a0, a1, b1, b0))
-    bm.to_mesh(mm)
-    bm.free()
-    mountains = _mark(bpy.data.objects.new('CW_Tree_Mountains', mm))
-    mmat = _mark(bpy.data.materials.new('CW_Tree_MountainMat'))
-    mn, _ = _nodes(mmat)
-    mn['Principled BSDF'].inputs['Base Color'].default_value = (0.006, 0.008, 0.016, 1)
-    mn['Principled BSDF'].inputs['Roughness'].default_value = 1.0
-    mountains.data.materials.append(mmat)
-    link(mountains)
+    for layer, (radius, lo_h, hi_h, color) in enumerate(((320, 18, 55, (0.05, 0.06, 0.1)), (210, 4, 16, (0.008, 0.01, 0.018)))):
+        mm = _mark(bpy.data.meshes.new('CW_Tree_Mountains_%d' % layer))
+        bm = bmesh.new()
+        ring, segs = [], 220
+        phases = [rnd.uniform(0, 6.283) for _ in range(4)]
+        for k in range(segs):
+            a = k * 6.283 / segs
+            n = (0.45 * math.sin(a * 2 + phases[0]) + 0.3 * math.sin(a * 5 + phases[1]) + 0.17 * math.sin(a * 11 + phases[2]) + 0.08 * math.sin(a * 23 + phases[3]))
+            h = lo_h + (hi_h - lo_h) * max(0.0, 0.5 + n)
+            ring.append((bm.verts.new((math.cos(a) * (radius + 12), math.sin(a) * (radius + 12), -2)), bm.verts.new((math.cos(a) * radius, math.sin(a) * radius, h))))
+        for k in range(segs):
+            (a0, b0), (a1, b1) = ring[k], ring[(k + 1) % segs]
+            bm.faces.new((a0, a1, b1, b0))
+        bm.to_mesh(mm)
+        bm.free()
+        mountains = _mark(bpy.data.objects.new('CW_Tree_Mountains_%d' % layer, mm))
+        mmat = _mark(bpy.data.materials.new('CW_Tree_MountainMat_%d' % layer))
+        mn, _ = _nodes(mmat)
+        mn['Principled BSDF'].inputs['Base Color'].default_value = (*color, 1)
+        mn['Principled BSDF'].inputs['Roughness'].default_value = 1.0
+        mn['Principled BSDF'].inputs['Emission Color'].default_value = (*color, 1)
+        mn['Principled BSDF'].inputs['Emission Strength'].default_value = 0.22 if layer == 0 else 0.0
+        mountains.data.materials.append(mmat)
+        link(mountains)
 
     seed = _mark(bpy.data.objects.new('CW_Tree_Seed', _sphere('CW_Tree_Seed', 0.22, 3)))
     seed.location = (0, 0, 0.78)
