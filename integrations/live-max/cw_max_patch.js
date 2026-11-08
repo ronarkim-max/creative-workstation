@@ -13,7 +13,17 @@ var level = 0, last = '', task = null, n = 0;
 function word(s, fallback) { var w = String(s || '').replace(/[^\w]/g, '_').slice(0, 64).replace(/^_+|_+$/g, ''); return w || fallback; }
 function clean(s, fallback) { var t = String(s || '').replace(/[\u0000-\u001f]/g, '').slice(0, 128); return t || fallback; }
 function num(v) { if (v && v.length !== undefined) v = v[0]; v = Number(v); return isFinite(v) ? v : null; }
-function textOf(o) { try { var t = o.getboxattr('text'); if (t && t.length !== undefined && typeof t !== 'string') t = t.join(' '); if (t) return String(t); } catch (e) {} return o.maxclass; }
+var probed = {};
+function textOf(o) {
+  try { if (typeof o.boxtext === 'string' && o.boxtext) return o.boxtext; } catch (e) {} // [v8] has the exact box text
+  try {
+    var t = o.getboxattr('text');
+    if (o.maxclass === 'newobj' && !probed[o.rect]) try { probed[o.rect] = 1; post('CW probe text ' + typeof t + ' ' + (t && t.length !== undefined && typeof t !== 'string' ? '[' + t.join('|') + '] types ' + t.map(function (x) { return typeof x; }).join(',') : String(t)) + '\n'); } catch (e) {} // one-time real-Max probe (MAX-FLOAT-TEXT)
+    if (t && t.length !== undefined && typeof t !== 'string') t = t.join(' ');
+    if (t) return String(t);
+  } catch (e) {}
+  return o.maxclass;
+}
 function attr(o, name) { try { return num(o.getattr(name)); } catch (e) { return null; } }
 
 /** Every top-level object with a stable path: its scripting name if it has one, otherwise its order in the patch. */
@@ -79,22 +89,28 @@ function apply(cmd) {
  * PD-08A S4: a NEW, unsaved patcher window with [flonum] → [expr <text>] → [flonum] — the user's own patch is never touched.
  * The app already turned our rule into Max expr text and checked its characters.
  */
+var opened = [];
 function newPatch(np) {
   var text = String(np.expr || '');
   if (!/^[\w\s$.+\-*\/%<>=!&|(),]{1,480}$/.test(text)) return [false, 'expr text has characters we do not send to Max'];
   var p;
   try { p = new Patcher(80, 80, 520, 300); } catch (e) { return [false, 'Max could not open a new patcher: ' + e]; }
+  opened.push(p); if (opened.length > 32) opened.shift(); // keep a reference: a Patcher only a local variable holds can be freed (real Max 2026-11-08: "opened" but no window)
   var c = p.newdefault(20, 10, 'comment'); c.set('Creative Workstation에서 옮긴 식 — ' + String(np.name || '').slice(0, 60));
   var a = p.newdefault(20, 40, 'flonum'), e = p.newdefault(20, 80, 'expr', text), b = p.newdefault(20, 120, 'flonum');
   p.connect(a, 0, e, 0); p.connect(e, 0, b, 0);
-  try { p.wind.visible = 1; p.wind.title = 'CW · ' + String(np.name || 'rule').slice(0, 40); } catch (x) {}
+  var shown = false;
+  try { p.wind.visible = 1; shown = !!p.wind.visible; } catch (x) {}
+  try { p.wind.title = 'CW · ' + String(np.name || 'rule').slice(0, 40); } catch (x) {}
+  if (!shown) return [false, 'Max made the patcher but did not show its window'];
   return [true, 'new patcher with expr ' + text];
 }
 
 function command(text) {
   var cmd; try { cmd = JSON.parse(text); } catch (e) { return; }
   if (!cmd || cmd.v !== 1) return;
-  var r = cmd.set ? apply.call(this, cmd) : cmd.newPatch ? newPatch(cmd.newPatch) : [false, 'unsupported command'];
+  var own = function (k) { return Object.prototype.hasOwnProperty.call(cmd, k); }; // own keys only (see cw_live.js: SpiderMonkey's Object.prototype.watch)
+  var r = own('set') ? apply.call(this, cmd) : own('newPatch') ? newPatch(cmd.newPatch) : [false, 'unsupported command'];
   last = ''; // send the structure again soon with the new value
   if (cmd.ack) outlet(0, 'ack', JSON.stringify({ v: 1, ack: String(cmd.ack).slice(0, 64), status: r[0] ? 'applied' : 'rejected', detail: String(r[1]).slice(0, 400) }));
 }

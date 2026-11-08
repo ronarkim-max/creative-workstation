@@ -336,9 +336,15 @@ function controlTargets(project: Project, skip: (n: Project['composition']['node
     return n.ports.filter((q) => q.direction === 'in' && q.domain === 'control').map((q) => ({ key: `${id}|${q.id}`, label: `${n.label} · ${q.label}` }))
   })
 }
+/** 같은 출력 → 같은 입력 선이 이미 있음(두 번 누름 — 2026-11-08 real Live에서 "invalid project"로 보였음) */
+function alreadyLinked(project: Project, from: { nodeId: string; portId: string }, target: string): boolean {
+  const [nodeId, portId] = target.split('|') as [string, string]
+  return project.composition.edgeOrder.some((e) => { const x = project.composition.edges[e]!; return x.source.nodeId === from.nodeId && x.source.portId === from.portId && x.target.nodeId === nodeId && x.target.portId === portId })
+}
 /** 한 출력 → 한 입력 잇기(그 입력이 하나만 받으면 있던 연결을 바꿈 — 같은 실행 취소 한 칸) */
 function linkOps(project: Project, from: { nodeId: string; portId: string }, target: string): import('../model/commands.ts').Op[] {
   const [nodeId, portId] = target.split('|') as [string, string]
+  if (alreadyLinked(project, from, target)) return []
   const occupied = project.composition.edgeOrder.map((e) => project.composition.edges[e]!).find((e) => e.target.nodeId === nodeId && e.target.portId === portId)
   const port = project.composition.nodes[nodeId]?.ports.find((q) => q.id === portId)
   const ops: import('../model/commands.ts').Op[] = []
@@ -383,7 +389,9 @@ function LiveInputTaker({ project, ops, store }: { project: Project; ops: TdOp[]
   }
   const link = () => {
     if (!last || !target) return
-    const res = store.dispatch({ id: `live-input-link-${Date.now()}`, label: 'Live 값 잇기', origin: 'user', ops: linkOps(project, { nodeId: last, portId: LIVE_INPUT_PORT }, target) })
+    const ops = linkOps(project, { nodeId: last, portId: LIVE_INPUT_PORT }, target)
+    if (!ops.length) { setNote(`이미 이어져 있어요: ${project.composition.nodes[last]!.label} → ${targets.find((x) => x.key === target)?.label}`); return }
+    const res = store.dispatch({ id: `live-input-link-${Date.now()}`, label: 'Live 값 잇기', origin: 'user', ops })
     setNote(res.ok ? `이었어요: ${project.composition.nodes[last]!.label} → ${targets.find((x) => x.key === target)?.label} — Live에서 노브를 돌려 보세요` : `못 이었어요: ${res.error.message}`)
   }
   return <section className="live-clip" aria-label="Live 값 → 작품 입력">
@@ -425,6 +433,7 @@ function LiveGrooveTaker({ project, ops, store }: { project: Project; ops: TdOp[
   const link = () => {
     if (!groove || !target) return
     const ops = linkOps(project, { nodeId: groove, portId: out }, target)
+    if (!ops.length) { setNote(`이미 이어져 있어요: ${GROOVE_OUT_LABEL[out]} → ${targets.find((x) => x.key === target)?.label}`); return }
     const res = store.dispatch({ id: `groove-link-${Date.now()}`, label: `Live 리듬 잇기: ${GROOVE_OUT_LABEL[out]}`, origin: 'user', ops })
     setNote(res.ok ? `이었어요: ${GROOVE_OUT_LABEL[out]} → ${targets.find((x) => x.key === target)?.label}${ops.length > 1 ? ' (있던 연결 하나를 바꿈 — 실행 취소로 되돌려요)' : ''}` : `못 이었어요: ${res.error.message}`)
   }
@@ -436,7 +445,7 @@ function LiveGrooveTaker({ project, ops, store }: { project: Project; ops: TdOp[
     const values = sampleAt(project, back, onsetsOf(m).map((o) => (o.beat * 60) / tempo))
     if (!values) { setNote(`이 작품에는 ${CLIP_SOURCES.find((x) => x.id === back)!.label} 출력이 없어요`); return }
     const notes = notesOnGroove(m, values)
-    const r = await c.abletonClip({ path: slot.slot, length: m.lengthBeats, name: `CW · ${m.sourceName} 리듬`.slice(0, 64), notes })
+    const r = await c.abletonClip({ path: slot.slot, length: m.lengthBeats, name: `${m.sourceName.startsWith('CW · ') ? '' : 'CW · '}${m.sourceName} 리듬`.slice(0, 64), notes })
     setNote(r.status === 'applied' ? `${slot.name} 빈 칸에 새 클립 — 원래 리듬(타격 ${notes.length}번) 그대로, 높이는 ${CLIP_SOURCES.find((x) => x.id === back)!.label}` : `못 만들었어요: ${r.detail ?? r.status}`)
   }
   return <section className="live-clip" aria-label="Live 클립 → 작품 리듬">

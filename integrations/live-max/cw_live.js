@@ -226,7 +226,10 @@ function command(text) {
   var cmd; try { cmd = JSON.parse(text); } catch (e) { return; }
   if (!cmd || cmd.v !== 1 || !ready) return;
   if (cmd.note) { var nt = cmd.note; if (nt.pitch >= 0 && nt.pitch <= 127 && nt.velocity >= 1 && nt.velocity <= 127 && nt.duration > 0 && nt.duration <= 10000) outlet(1, nt.pitch, nt.velocity, nt.duration); return; }
-  var r = cmd.set ? applySet(cmd.set) : cmd.clip ? applyClip(cmd.clip) : cmd.readClip ? readClip(cmd.readClip) : cmd.watch ? applyWatch(cmd.watch) : cmd.audioClip ? applyAudioClip(cmd.audioClip) : cmd.arrangementClip ? applyArrangementClip(cmd.arrangementClip) : [false, 'unsupported command'];
+  // own keys only: Max's classic [js] (SpiderMonkey) gives EVERY object a built-in watch() method, so `cmd.watch` was
+  // always truthy there and audio/arrangement clips fell into applyWatch (real Live 2026-11-08: "watch needs 0..8 targets").
+  var own = function (k) { return Object.prototype.hasOwnProperty.call(cmd, k); };
+  var r = own('set') ? applySet(cmd.set) : own('clip') ? applyClip(cmd.clip) : own('readClip') ? readClip(cmd.readClip) : own('watch') ? applyWatch(cmd.watch) : own('audioClip') ? applyAudioClip(cmd.audioClip) : own('arrangementClip') ? applyArrangementClip(cmd.arrangementClip) : [false, 'unsupported command'];
   last = '';
   if (cmd.ack) outlet(0, 'ack', JSON.stringify({ v: 1, ack: String(cmd.ack).slice(0, 64), status: r[0] ? 'applied' : 'rejected', detail: String(r[1]).slice(0, 400), data: r[2] }));
 }

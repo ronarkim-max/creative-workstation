@@ -47,12 +47,18 @@ function loadNet(port, jsObj, handlers) {
   process.argv[2] = String(port);
   try { delete require.cache[require.resolve(NET)]; require(NET); } finally { Module._load = load; process.argv[2] = argv; }
 }
+// Max의 옛 [js](SpiderMonkey)처럼: 모든 객체에 watch()가 있음(Object.prototype.watch) — 2026-11-08 실제 Live에서
+// 오디오·Arrangement 명령이 watch로 잘못 간 원인. [js] 안에서 JSON.parse가 만든 객체에만 붙임(앱 쪽 Node는 그대로).
+const SM_PROTO = Object.create(Object.prototype, { watch: { value: function watch() {}, enumerable: false } });
+const smWatch = (o) => { if (o && typeof o === 'object') { if (!Array.isArray(o)) Object.setPrototypeOf(o, SM_PROTO); for (const v of Object.values(o)) smWatch(v) } return o };
+const SpiderMonkeyJSON = { parse: (t) => smWatch(JSON.parse(t)), stringify: JSON.stringify };
 /** 진짜 [js] 원문을 Max 대신 함수로 올림: 전역 outlet·Task(·LiveAPI) */
 function loadJs(file, jsObj, handlers, extra = {}) {
   const tasks = [], notes = [];
   const outlet = (n, kind, ...rest) => { if (n === 1) { notes.push([kind, ...rest]); return } const h = handlers.get(kind); if (h) h(rest[0]); };
   function Task(fn, thisArg) { this.repeat = () => tasks.push(setInterval(() => fn.call(thisArg), 20)); this.cancel = () => {}; }
   const src = fs.readFileSync(path.join(__dirname, '..', 'integrations', 'live-max', file), 'utf8');
+  extra = { JSON: SpiderMonkeyJSON, ...extra };
   const names = Object.keys(extra);
   const api = new Function('outlet', 'Task', ...names, `${src}\nreturn { command, connected, ${file === 'cw_live.js' ? 'bang' : 'msg_float, start'} };`).call(jsObj, outlet, Task, ...names.map((k) => extra[k]));
   for (const k of Object.keys(api)) jsObj[k] = api[k].bind(jsObj);

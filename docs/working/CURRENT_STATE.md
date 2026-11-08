@@ -2,7 +2,12 @@
 
 문서 역할은 `README.md`(문서 지도). 항목별 상태는 `STATUS_REGISTRY.md`, 남은 일은 `TASKS.md`, 검사는 `DEV_CHECKS.md`. 2026-11-04 이전 이야기는 `history/CURRENT_STATE_2026-10-31_to_2026-11-04.md`(그대로 옮김).
 
-## 지금 (2026-11-08 09:25, 사용자 한 번에 승인 → MCP·vork 시험)
+## 지금 (2026-11-08 14:05, PD-08A 실제 앱 확인 — 사용자 "PD 11번 들어가기 전에 멈춰")
+- 실제 Live·Max에서 점검표 3A: L1·L2·L4·L5 통과, L3 파일·클립 통과(듣기 미룸), L6 기록 됨(받는 빈도 낮음), **M1 실패(MAX-FLOAT-TEXT: 0.5가 0으로)**, M2 창 안 뜸 → 고침(미확인), A1 안 함. 자세히 `REAL_APP_CHECKLIST.md` 3A 결과.
+- 고친 것(전체 검사 통과: 단위 812 · 화면 129 · 바깥 60): [js] 명령 고르기를 자기 키만(옛 SpiderMonkey `Object.prototype.watch` — 오디오·Arrangement 명령이 watch로 갔음, 시험이 재현) · Max 새 패치 붙잡기+보일 때만 성공 · 상자 글 `boxtext` 우선+한 번 진단 출력 · WAV 렌더 볼륨 0.2(화면과 같게) · 두 번 잇기 "이미 이어져 있어요" · 클립 이름 겹침.
+- PC 배포: Live·Max [js]는 PC에 넣음(cw_live.js는 장치 다시 넣어 적용 확인). 앱 화면 쪽(렌더 볼륨·잇기 글)은 실행본에 아직 안 넣음.
+
+## 이전 (2026-11-08 09:25, 사용자 한 번에 승인 → MCP·vork 시험)
 - 사용자 답: Tripo **계속 막음** · 앱 안 AI는 **제안만** · Blender Lab MCP·Ableton 후보 2개·Max·TD MCP **설치 허락** · vork **설치 허락**(마스터 플랜 브랜치 개편안 §9.6).
 - 실제 시험 결과는 개편안 §9.7(시험 폴더 `Documents/Creative-Workstation/mcp-trial`, 원본 안 건드림): Blender Lab MCP 읽기·고치기·복사 저장 **됨**(분리한 Blender 사용자 폴더) · Max MCP 읽기·추가·잇기·지우기 **됨** · TDMCP 서버 켬(인증 켠 채) — 동의 창은 사용자 승인 대기 · Ableton 두 후보는 파일만 배치(Live 안 설정·시험 세트 대기) · vork는 설치·도움말만, **GPU(GTX 1660 SUPER) 미지원으로 렌더 불가**.
 - **09:30~10:05 이어서:** TDMCP(인증 켠 채 OAuth 동의) 만들기·읽기·TD Ctrl+Z **됨** · windmonarch(도구 72, 만들기·undo) **됨** · Producer Pal(REST 도구 22, 노트 되읽기·Live Undo) **됨**. 밤새 멈춘 Live는 사용자 답대로 세트 버리고 다시 켬(그 사이 12.4.7 업데이트 설치). 자세히 §9.8.

@@ -20,7 +20,7 @@ export interface RenderedWork { pcm: Float32Array; sampleRate: number; seconds: 
 export async function renderWork(p: Project, seconds: number, sampleRate = RENDER_RATE): Promise<RenderedWork | null> {
   const secs = Math.min(MAX_RENDER_SECONDS, Math.max(0.1, seconds)), len = Math.round(secs * sampleRate)
   const ctx = new OfflineAudioContext(1, len, sampleRate), engine = new FmVoice(() => ctx)
-  engine.volume = 1
+  // 화면에서 듣는 것과 같은 볼륨(FmVoice 기본 0.2) — 전에는 1이라 5배 크게 구워졌음(real Live 2026-11-08: RMS 0.75, 거의 꽉 찬 소리)
   await engine.start()
   const book = new SimLive(), dt = 1 / 30
   let heard = 0

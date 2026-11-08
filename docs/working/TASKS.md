@@ -14,6 +14,8 @@
 - [ ] PC 화면의 알 수 없는 앞 창 치우기(Live CW Bridge 장치 화면을 누른 뒤 뜸, 2026-11-07 22:20) → Live의 옛 CW Bridge 장치를 지우고 새로 넣기 — 그 뒤 Claude가 PD-08A 실앱 확인(S1 리듬 가져오기 포함)
 
 ## 실제 확인 뒤 Claude
+- [ ] MAX-FLOAT-TEXT: Max 상자 `* 0.5`가 앱에 `* 0`으로 옴 → 진단 출력 보기, 필요하면 브리지 patch 읽기를 [v8]로(근거: maxmsp-mcp) · 옮긴 식이 Max 결과와 같은지 숫자로 대조하는 시험 추가
+- [ ] M2 다시 확인(새 패치 창이 실제로 뜨는지) · MAX-RECONNECT-STORM(7424 연결 되풀이) · LIVE-INPUT-RATE(10초에 30개) · Live 값 글 자릿수 다듬기 · 앱 실행본 다시 배포(렌더 볼륨·잇기 글) · L3 귀로 듣기 · A1
 - [ ] A6 MOCK 그림 제거 — Windows 실제 TD 확인 직후(화면이 비는 기간 금지, `VISUAL01_A_DESIGN.md` A6)
 - [ ] 확인에서 안 된 칸 고치기
 
