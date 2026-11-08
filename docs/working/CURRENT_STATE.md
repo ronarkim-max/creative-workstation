@@ -2,7 +2,12 @@
 
 문서 역할은 `README.md`(문서 지도). 항목별 상태는 `STATUS_REGISTRY.md`, 남은 일은 `TASKS.md`, 검사는 `DEV_CHECKS.md`. 2026-11-04 이전 이야기는 `history/CURRENT_STATE_2026-10-31_to_2026-11-04.md`(그대로 옮김).
 
-## 지금 (2026-11-08 23:3x, PD-11 합치기 + 다듬기 2 — 작업 브랜치 `claude/pd-00-02-first-artwork`)
+## 지금 (2026-11-09 00:0x, 밤샘 — PD-11 마무리 → PD-12로)
+- 승인(결정 NIGHT-EXT/INSTALL/SENSOR/DEPLOY/FILES-01): 외부 앱 조작·TD 동의 창 Claude가 누름 · 무료만 설치 · 마이크·카메라 안 씀 · 제자리 업데이트 + 새 ZIP · 파일 관리자·터미널. PC 폴더 연결: 실행본 폴더 · `문서\Creative-Workstation` · `다운로드`.
+- **PD-11 D-03·D-04(Claude 범위 끝):** 버전 나란히 재기 미니 그래프 = 줄의 매체 색(GAP-042), 떠 있는 판 머리줄 통일, 합치기 고르기 줄 정렬, 버전 나무 지금 줄. 실제 PC(agent-desktop)에서 작품 1 → 후보 → 결과 → 나무 → 나란히 재기 실행 확인. 시험: artwork·loop e2e 81 통과. **남은 것 = 사용자 D-05**(써 보고 피드백 · 노브 A/B 고르기, 권장 B) · 라이트 테마는 범위 밖.
+- agent-desktop 주의: `aria-pressed`(switch로 보임)·`aria-expanded` 단추는 `click`(기본 동작)으로 안 눌림 → `toggle`/`expand`를 씀(앱 문제 아님 — 사람 마우스·키보드는 됨).
+
+## 앞 (2026-11-08 23:3x, PD-11 합치기 + 다듬기 2 — 작업 브랜치 `claude/pd-00-02-first-artwork`)
 - 두 세션의 파일럿을 비교해 합침(사용자 22:35 "더 좋은 쪽으로 선택하고 결합"): **원래 세션 `claude/pd-11-pilot`(A)를 바탕**(툴팁·차용 기록·시험 맞춤·문서까지 더 완성), 이 세션 `claude/pd-11-pilot-b`(B)에서 **진짜 라이선스 원문(react-remove-scroll-bar)·화면 촬영 도구 `app/tools/pd11-shots.ts`**만 가져옴. 제3자 고지는 원문 우선, 원문이 없는 `client-only` 하나만 "만든 글"이라고 밝힌 표준 MIT 글.
 - **다듬기 2 = CRISP-01**(사용자 23:02~23:04 "딱딱하면서도 예쁘게 · 더 작게 · 각지게 · AI 티"): `app/src/app/theme-crisp.css` — 모서리 0, 조작기 24px, 흐린 유리·알약·✦ 걷어냄, 노드 위 매체 색 2px 띠·행 격자·고정폭 이름표. 정본 `DESIGN_SYSTEM_V2_PD11.md` §8, 결정 `DECISIONS_CURRENT.md` CRISP-01. 좁은 칸 패널 머리줄(제목 먼저) 고침.
 - 검사(클라우드, 브라우저 화면): typecheck · lint(경고만) · vitest 835 · check:outside 62 · e2e 132 중 131 + 실패 1(PD-09 버전 나란히 재기, 옆에서 빌드·촬영을 같이 돌린 부하 중 시간 초과 — 따로 4번 다 통과). 전후 그림: `evidence/PD-11/cmp-structure.png`·`cmp-inspector.png`, 크기별 `evidence/PD-11/crisp/`.
