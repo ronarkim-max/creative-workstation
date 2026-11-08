@@ -346,6 +346,8 @@ def _read_commands():
             _optional("stage view", _apply_view, command["view"])
         if isinstance(command, dict) and command.get("v") == 1 and command.get("quality") in _QUALITY:
             _optional("quality", _apply_quality, command["quality"])
+        if isinstance(command, dict) and command.get("v") == 1 and command.get("mcp") in ("start", "stop"):
+            _ack(command, _run("mcp", _apply_mcp, command["mcp"]))
         if isinstance(command, dict) and command.get("v") == 1 and isinstance(command.get("set"), dict):
             _ack(command, _run("value edit", _apply_set, command["set"]))
         if isinstance(command, dict) and command.get("v") == 1 and isinstance(command.get("watch"), list):
@@ -380,6 +382,38 @@ def _same(now, want):
     if isinstance(want, (int, float)) and isinstance(now, (int, float)) and math.isfinite(want):
         return abs(float(now) - float(want)) <= 1e-6 * max(1.0, abs(float(want)))
     return False
+
+_mcp_ours = False
+
+def _apply_mcp(action):
+    """BACKGROUND-BUILD-01 (user 2026-11-08: MCP "평소 설정에 넣되 앱이 켤 때만"): the app turns TDMCP's own server on
+    while it builds in the background and off when it is done or quits. The only thing written outside /cw_probe:
+    /TDMCP's Active (and Yolomode kept OFF = TD asks before MCP deletes). TDMCP keeps its own login (OAuth, a person
+    clicks "Allow full control" inside TD) -- this never presses that."""
+    import os
+    tdmcp = op("/TDMCP")
+    if tdmcp is None:
+        if action != "start":
+            return True
+        tox = os.path.join(os.path.expanduser("~"), "Documents", "Creative-Workstation", "mcp", "TDMCP.tox")
+        if not os.path.isfile(tox):
+            return "TDMCP.tox not found: " + tox
+        tdmcp = op("/").loadTox(tox)
+        tdmcp.name = "TDMCP"
+    global _mcp_ours
+    was_on = bool(getattr(getattr(tdmcp.par, "Active", None), "eval", lambda: False)())
+    if action == "start":
+        _mcp_ours = _mcp_ours or not was_on  # we turn it off again only if we turned it on
+    elif not _mcp_ours:
+        return (True, "TDMCP left as it was (not turned on by the app)")
+    else:
+        _mcp_ours = False
+    for name, value in (("Yolomode", False), ("Active", action == "start")):
+        par = getattr(tdmcp.par, name, None)
+        if par is None:
+            return "TDMCP has no parameter " + name
+        par.val = value
+    return (True, "TDMCP " + ("on" if action == "start" else "off") + " port " + str(getattr(tdmcp.par, "Port", "?")))
 
 def _apply_set(change):
     """App -> TD value edit (TD-WRITE, approved 2026-11-04). Only an operator from the latest snapshot, only an
@@ -852,6 +886,11 @@ def _drop():
     _thumb_waiting = None
     _inbuf = bytearray()
     _watch.clear()  # a new connection asks again
+    if _mcp_ours:  # the app went away: its MCP server goes off again (BACKGROUND-BUILD-01 "앱이 켤 때만")
+        try:
+            _apply_mcp("stop")
+        except Exception:
+            pass
 
 def _cw_hello():
     """PORT-TOKEN-Q: 앱이 켤 때 만든 비밀 값(~/Documents/Creative-Workstation/link-token)을 연결 인사로. 파일이 없으면 인사 없음(옛 앱)."""

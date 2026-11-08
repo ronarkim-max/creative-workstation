@@ -10,7 +10,11 @@ const os = require('node:os');
 /** 앱에 들어 있는 짓기 파일(이름 → integrations 안 경로). 새 짓기는 여기에 더한다(사람이 검토한 코드만). */
 const BUILDS = Object.freeze({
   'tree-test': { target: 'blender', file: path.join('tree', 'tree_blender.py'), label: '세계수(시험) Blender 장면' },
+  'tree-test-td': { target: 'td', file: path.join('tree', 'tree_td.py'), label: '세계수(시험) TD 움직임·이펙트' },
 });
+
+/** TDMCP의 코드 실행 도구(1.1.56 도구 목록에서 확인 — 허브의 schema 목록으로 다시 확인할 수 있음). */
+const TD_CODE_TOOL = Object.freeze({ tool: 'execute_code', arg: 'code' });
 
 function integrationsDir() {
   for (const d of [path.join(__dirname, '..', '..', 'integrations'), path.join(__dirname, '..', 'integrations')]) {
@@ -30,7 +34,7 @@ function findUv() {
 }
 
 function createHub({ spawnImpl = spawn } = {}) {
-  let child = null, buf = '', nextId = 1, hello = null, lastError = '';
+  let child = null, buf = '', nextId = 1, hello = null, lastError = '', notice = '';
   const waiting = new Map();
   const failAll = (why) => { for (const [, w] of waiting) { clearTimeout(w.timer); w.resolve({ ok: false, error: why }); } waiting.clear(); };
   function start() {
@@ -48,6 +52,7 @@ function createHub({ spawnImpl = spawn } = {}) {
         const line = buf.slice(0, i); buf = buf.slice(i + 1);
         let msg; try { msg = JSON.parse(line); } catch { continue; }
         if (msg && msg.hello) { hello = msg; continue; }
+        if (msg && typeof msg.notice === 'string') { notice = String(msg.text || msg.notice).slice(0, 200); continue; }
         const w = msg && waiting.get(msg.id);
         if (w) { waiting.delete(msg.id); clearTimeout(w.timer); w.resolve(msg); }
       }
@@ -68,7 +73,7 @@ function createHub({ spawnImpl = spawn } = {}) {
     });
   }
   function stop() { if (child) { try { child.stdin.end(); child.kill(); } catch { /* already gone */ } child = null; } }
-  return { request, stop, status: () => ({ running: !!child, ready: !!hello, lastError }) };
+  return { request, stop, status: () => ({ running: !!child, ready: !!hello, lastError, notice }) };
 }
 
-module.exports = { BUILDS, createHub, integrationsDir, blenderServerDir, findUv };
+module.exports = { BUILDS, TD_CODE_TOOL, createHub, integrationsDir, blenderServerDir, findUv };
