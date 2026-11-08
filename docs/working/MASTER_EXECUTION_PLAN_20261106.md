@@ -6,6 +6,8 @@
 **유형:** 살아 있는 **실행 순서와 검증 게이트** 문서. 개별 결정·현재 상태의 단일 원본(SSOT)을 대체하지 않음.  
 **관리 브랜치:** docs/master-execution-plan-20261106; main에 자동 병합하지 않음.
 
+> **2026-11-08 사용자 신규 방향 EPL-01 — 외부 실물 프로젝트 분석→원리·능력 획득→자유 생성:** [외부 프로젝트 원리 분석·AI 창작 능력 획득 — 상세 설계](EXTERNAL_PROJECT_PRINCIPLE_LEARNING_20261108.md). 사용자가 가져온 Max/TD/Blender 등의 실제 파일을 MCP로 조작하는 수준을 넘어 구조·상태·실행 출력·인과 관계를 조사/실험하고, 지식·Fragment/Closure·Skill·실행 가능한 새 생성기로 축적한다. 이를 다른 작품·매체의 새로운 제작법과 AI의 새 코드/알고리즘 발명에 사용하되 **기존 스킬/앱 기능 목록이 창작 자유의 한계가 되지 않게 한다.** 사용자 목적/방향 승인, 구체 기술 PROVISIONAL, 구현·검증 NOT IMPLEMENTED/NOT VERIFIED. 기존 PD/CW·UCR/Skill Studio/Knowledge/Branch/Result↔Structure를 재사용하며 새 제품 시스템·단계 중복을 강제하지 않는다.
+
 # 최상위 실행 개정: PRODUCT-FIRST-COMPLETION-20261107
 
 > **사용자 최신 지시(2026-11-07):** 이 프로그램을 실제로 완성한다. AI가 제작에 참여하고, Result 탭에서 완성된 하나의 작품을 보고, 작품의 실제 구성요소와 생성 원리를 뜯어내고 변형하여 재조립할 수 있어야 한다. 기존 기능이나 단위 테스트를 많이 끝냈다는 것과 이 제품이 완성됐다는 것은 다르다.
@@ -101,6 +103,8 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 
 ### [ ] PD-04 — 완성품의 실제 생성 부분 뜯기/해체
 
+- **EPL-01 필독(2026-11-08):** [외부 프로젝트 원리 분석·AI 창작 능력 획득 — 상세 설계](EXTERNAL_PROJECT_PRINCIPLE_LEARNING_20261108.md). 외부 프로젝트의 구조·실행 관측/가설/통제 실험에서 확인한 원리와 특정 출력의 선택 영역을 연결해 해체. CW-503/507/508에 인수 조건 반영.
+
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [PD-04 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#pd-04) · 관련 자료: Archive 25, Archive 26, HANDOFF, DM4, DM5 · 관련 DL: DL-008, DL-019, DL-036, DL-072; **필수 GAP:** GAP-038. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 - **인터뷰 원문 문장별 추적 (INTERVIEW-90-LINKS-V1):** UIR-009, UIR-010, UIR-011, UIR-012, UIR-077, UIR-078, UIR-079, UIR-080 — [22라운드 원문 90개·줄번호/담당 작업](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md). 이 항목의 최신 정정과 실행 증거를 확인.
 
@@ -110,6 +114,8 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 - **인계:** 구현 파일/커밋/실제 Result 화면·PCM/3D/조각/AI 호출(해당 시)/구조·Undo·테스트와 미검증 사항을 보고한다. 단위 시험 통과만으로 완료 선언 금지.
 
 ### [ ] PD-05 — 뜯은 조각을 다른 부분과 실제 재조립
+
+- **EPL-01 필독(2026-11-08):** [외부 프로젝트 원리 분석·AI 창작 능력 획득 — 상세 설계](EXTERNAL_PROJECT_PRINCIPLE_LEARNING_20261108.md). 외부 프로젝트에서 추출한 규칙·생성 구조의 Fragment/Closure 이식과 새 계산 원리로의 변형. CW-604/607, 타입·시간·상태·권한과 Lineage 확인.
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [PD-05 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#pd-05) · 관련 자료: Archive 25, Archive 16, DM3, DM9, P6 · 관련 DL: DL-072. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 - **인터뷰 원문 문장별 추적 (INTERVIEW-90-LINKS-V1):** UIR-005, UIR-006, UIR-007, UIR-008, UIR-018, UIR-019, UIR-020, UIR-021, UIR-043, UIR-044, UIR-045, UIR-046, UIR-047, UIR-077, UIR-078, UIR-079, UIR-080, UIR-084, UIR-085, UIR-086 — [22라운드 원문 90개·줄번호/담당 작업](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md). 이 항목의 최신 정정과 실행 증거를 확인.
@@ -129,6 +135,8 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 - **인계:** 구현 파일/커밋/실제 Result 화면·PCM/3D/조각/AI 호출(해당 시)/구조·Undo·테스트와 미검증 사항을 보고한다. 단위 시험 통과만으로 완료 선언 금지.
 
 ### [ ] PD-07 — 새 계산 원리·코드·도구를 AI가 실제 발명/실행
+
+- **EPL-01 필독(2026-11-08):** [외부 프로젝트 원리 분석·AI 창작 능력 획득 — 상세 설계](EXTERNAL_PROJECT_PRINCIPLE_LEARNING_20261108.md). 외부 사례의 제작 원리·알고리즘·반례를 검색/검증하고 부족한 기술을 AI가 실제 코드·노드·시뮬레이션으로 새로 구현. CW-700~705/707; 독립 실행과 직접 편집 증명.
 
 - **새 사용자 도구 계획(2026-11-07):** [MCP·Tripo·vork 통합/기존 계획 변경정본](MCP_TRIPO_VORK_INTEGRATION_REVISION_20261107.md) §5 P-MCP-00/P-MCP-BLENDER/P-TRIPO/P-VORK. AI tool registry의 단일 의도·권한·실제 결과 검증을 먼저 세우고 Blender MCP와 Tripo를 **짧은 실제 창작 수직 슬라이스**에서 시험한다. MCP의 외부 AI 조작과 독립 앱의 내장 MCP-client 구현/자체 임의 계산 발명은 다르다. 기존 PD-07 핵심 구현 지연 금지. Tripo 서비스 과금·외부 이미지 전송은 사전 승인 — **지금 규칙 'API 종량제 금지'와 부딪혀 BLOCKED-COST**, 앱 내장 AI의 MCP 도구 사용도 새 권한 게이트([개편정본 §9](MCP_TRIPO_VORK_INTEGRATION_REVISION_20261107.md)).
 
@@ -180,6 +188,8 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 
 ### [ ] PD-10 — 개인 창작 도구·Skill Studio·AI UI 생성
 
+- **EPL-01 필독(2026-11-08):** [외부 프로젝트 원리 분석·AI 창작 능력 획득 — 상세 설계](EXTERNAL_PROJECT_PRINCIPLE_LEARNING_20261108.md). 실제 가져온 프로젝트에서 얻은 원리·작업 절차·관계를 Knowledge/Fragment/Skill/Capability에 각각 적절히 축적. CW-605/606, 스킬 후보/검증/승인/버전 고정 구분.
+
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [PD-10 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#pd-10) · 관련 자료: Archive 08, Archive 09, DM2, Archive 07, Visual Master · 관련 DL: DL-043, DL-044, DL-045, DL-046, DL-057, DL-058, DL-059, DL-060, DL-061; **필수 GAP:** GAP-022, GAP-028, GAP-038. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 - **인터뷰 원문 문장별 추적 (INTERVIEW-90-LINKS-V1):** UIR-009, UIR-010, UIR-011, UIR-012, UIR-018, UIR-019, UIR-020, UIR-021, UIR-077, UIR-078, UIR-079, UIR-080 — [22라운드 원문 90개·줄번호/담당 작업](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md). 이 항목의 최신 정정과 실행 증거를 확인.
 
@@ -220,6 +230,8 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 
 ### [ ] PD-13 — 외부 전문 프로그램·호환성·AI 기술자
 
+- **EPL-01 필독(2026-11-08):** [외부 프로젝트 원리 분석·AI 창작 능력 획득 — 상세 설계](EXTERNAL_PROJECT_PRINCIPLE_LEARNING_20261108.md). Max(.maxpat), TouchDesigner(.toe), Blender(.blend) 실물 프로젝트를 파일/공식 앱 API로 수용→구조·상태 관측→사본의 개입 실험→실제 인과 근거 추출. CW-205/207/503/507/508/700. 포맷·외부 라이선스·숨은 상태에 따른 미지원 범위 표시.
+
 - **실행 출처 추가(사용자 2026-11-07 요청):** [MCP·Tripo·vork 통합/중복 개발 조정정본](MCP_TRIPO_VORK_INTEGRATION_REVISION_20261107.md) §2~§6. **Blender MCP 도입 계획 = 사용자 요청으로 추가 확정**, 커뮤니티 ahujasid와 Blender Foundation Lab의 실제 Windows/Blender 버전·Python 실행 위험 비교 후 채택. **TouchDesigner 공식 TDMCP, Max MCP, Ableton MCP 후보, Tripo 3D 생성(기본 Blender MCP generate_3d), vork 실험 렌더** 평가/연동. 기성 MCP는 AI의 inspect/build/edit용; 기존 OSC·실시간 신호·오디오·UCR 원본·상태/Closure·AI 기술자 UX는 보존. TDMCP 재배포 라이선스, 트리포 비용/데이터 전송, vork source-available/지원 GPU 확인 및 원본 보호·진짜 앱 화면 검증. 각 후보 채택은 실기기 테스트/라이선스/사용자 권한을 거쳐 결정.
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [PD-13 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#pd-13) · 관련 자료: Archive 11, Archive 12, Archive 13, Issue #30, Issue #46 · 관련 DL: DL-020, DL-064, DL-073; **필수 GAP:** GAP-002, GAP-003, GAP-005, GAP-006, GAP-011, GAP-012, GAP-013, GAP-027, GAP-040. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
@@ -255,6 +267,20 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 - **완료 조건:** 선택적 후순위 연구로 보존하되 본체 UAT A/B/C가 완성되기 전 선행 강제 금지.
 - **원문과 기존 CW:** CW-1100~1105; DOMINO-007~011.
 - **인계:** 구현 파일/커밋/실제 Result 화면·PCM/3D/조각/AI 호출(해당 시)/구조·Undo·테스트와 미검증 사항을 보고한다. 단위 시험 통과만으로 완료 선언 금지.
+
+## EPL-01 — 외부 실물 프로젝트에서 재사용 가능한 창작 능력을 획득하는 실행 연결
+
+**원문과 인수 시험:** [외부 프로젝트 원리 분석·AI 창작 능력 획득 — 상세 설계](EXTERNAL_PROJECT_PRINCIPLE_LEARNING_20261108.md). 사용자 목표 확정 / 세부 추론·스키마·수용 구현 미확정. 기존 PRODUCT-FIRST와 16 PD·101 CW는 유지하고 이 항목을 해당 개발 작업의 **필독 추가 원문**으로 사용한다. 어떤 파일이든 과거 제작 순서나 예술가의 의도를 완전히 복원할 수 있다고 주장하지 않는다.
+
+| 병행 단계 | 연결되는 기존 납품·작업 | 실제 개발·검증할 내용 |
+|---|---|---|
+| EPL-0/1 프로젝트 수용·구조 분석 | PD-13, CW-205/207/700 | 원본 파일 읽기 전용 보존·출처·해시·의존성/저작권, 공식 프로그램을 통한 노드·코드·상태 조사, 미지원/불투명 영역 명시 |
+| EPL-2 실제 원인 탐구 | PD-04, CW-500/503/507/508, TRAJ | 결과의 특정 시간/영역을 구조와 연결; 사본에서 변수·노드 개입→관측 차이와 재현성·원인 후보 근거 구분 |
+| EPL-3 축적·새 작품에 이식 | PD-05/10, CW-504/505/604/605/606 | 지식·Fragment/Closure·Skill 후보·검증된 Capability를 종류별 보존, 버전·권한·Lineage·다른 작품 재적용 |
+| EPL-4 의도에 따른 새로운 계산법 개발 | PD-02/07, CW-701~705/707 | 부족한 기능은 AI가 신규 연산·코드/노드로 제작·격리 검증; 사람이 내부 코드를 고쳐 실제 소리/화면 결과 바꾸기 |
+| EPL-5 다수 사례 비교·자유 변형 | PD-08/09/14, CW-604/804/806/1000 | 여러 프로젝트 원리의 공통점/반례·매체 간 생성 규칙 변형, 분기·부분 채택·작품 비교 및 실제 유용성 |
+
+**종단간 수용 시험 UAT-EPL-01 (계획, 수행 안 됨):** 실제 TD 또는 Max 프로젝트 1개 수용 → 구조·실행 값 조사 → 흥미로운 출력 부분 선택 → 관련 원인 가설과 사본 통제 개입·비교 → 검증 가능한 원리/조각/스킬 초안 축적 → 다른 작품에 적용 → 새로운 계산 규칙으로 변형 → 사용자가 직접 구조/코드 수정 → 결과·원본 보존/Undo/부분 채택을 실제 앱에서 확인. MCP 연결 성공이나 스킬 설명 생성만으로 완료 선언 금지. 프로젝트/외부 파일의 스크립트 실행은 불신 입력·별도 격리/권한 정책을 적용하고 라이선스/재배포·외부 장비·개인 자료를 보호한다.
 
 ## 하위 CW의 실제 배정 순서와 누락 관리
 
@@ -1182,6 +1208,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-205 — 라이브러리 파일 import/export와 전송
 
+- **EPL-01 추가 필독:** [외부 프로젝트 원리 분석·AI 창작 능력 획득 — 상세 설계](EXTERNAL_PROJECT_PRINCIPLE_LEARNING_20261108.md). 실물 프로젝트 import의 원본 보존·외부 에셋/의존성·구조 분석 범위 기록.
+
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-205 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-205) · 관련 자료: HANDOFF, UCR, OPEN, Archive 08, REQ · 관련 DL: DL-061; **필수 GAP:** GAP-034. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 - **인터뷰 원문 문장별 추적 (INTERVIEW-90-LINKS-V1):** UIR-043, UIR-044, UIR-045, UIR-046, UIR-047 — [22라운드 원문 90개·줄번호/담당 작업](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md). 이 항목의 최신 정정과 실행 증거를 확인.
 
@@ -1202,6 +1230,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-207 — 외부 코드와 파일 접근 신뢰 경계
+
+- **EPL-01 추가 필독:** [외부 프로젝트 원리 분석·AI 창작 능력 획득 — 상세 설계](EXTERNAL_PROJECT_PRINCIPLE_LEARNING_20261108.md). 불신 프로젝트 코드/파일/장치·외부 네트워크 접근 격리·사전 승인·비밀 보호.
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-207 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-207) · 관련 자료: HANDOFF, UCR, OPEN, Archive 11, Issue #2; **필수 GAP:** GAP-011, GAP-027, GAP-037. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 - **새로 찾아낸 원문 결정(GAP-041~044):** GAP-044 — [원문·상태·실제 구현 체크](MASTER_FOUND_REQUIREMENT_GAPS_20261107.md). 이미 구현된 것과 사용자 요청·Claude의 후보를 구분하고 본 작업에서 반영한다.
@@ -1486,6 +1516,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-503 — 원인 Trace: 실제 구조와 AI 추정 분리
 
+- **EPL-01 추가 필독:** [외부 프로젝트 원리 분석·AI 창작 능력 획득 — 상세 설계](EXTERNAL_PROJECT_PRINCIPLE_LEARNING_20261108.md). 원본 구조·실행 관측과 결과의 인과 후보 구분, 개입 전후 근거.
+
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-503 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-503) · 관련 자료: Archive 25, P5, Archive 24, DM4 · 관련 DL: DL-034, DL-035, DL-036, DL-072; **필수 GAP:** GAP-005. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 - **인터뷰 원문 문장별 추적 (INTERVIEW-90-LINKS-V1):** UIR-009, UIR-010, UIR-011, UIR-012 — [22라운드 원문 90개·줄번호/담당 작업](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md). 이 항목의 최신 정정과 실행 증거를 확인.
 
@@ -1528,6 +1560,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-507 — 실제 원리 추출의 충실도 검증
 
+- **EPL-01 추가 필독:** [외부 프로젝트 원리 분석·AI 창작 능력 획득 — 상세 설계](EXTERNAL_PROJECT_PRINCIPLE_LEARNING_20261108.md). 원본 확인/관측/실험 지지/재구성/미검증 가설의 정확한 증거 등급.
+
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-507 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-507) · 관련 자료: Archive 25, P5, HANDOFF, OPEN · 관련 DL: DL-036. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-502,CW-505; **결정/승인 게이트:** G3/G4 실측.
@@ -1537,6 +1571,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-508 — 재구성·역발명 후보의 정직한 출발점
+
+- **EPL-01 추가 필독:** [외부 프로젝트 원리 분석·AI 창작 능력 획득 — 상세 설계](EXTERNAL_PROJECT_PRINCIPLE_LEARNING_20261108.md). 유일하지 않은 원리 복원은 복수의 가설·재구성 후보로 표현.
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-508 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-508) · 관련 자료: Archive 25, P5, DM5, SIX, Archive 24. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
@@ -1596,6 +1632,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-604 — 조각 재사용의 외부 독립성
 
+- **EPL-01 추가 필독:** [외부 프로젝트 원리 분석·AI 창작 능력 획득 — 상세 설계](EXTERNAL_PROJECT_PRINCIPLE_LEARNING_20261108.md). 외부 원리 조각을 다른 작품/매체에 재바인딩·변형·원본 보호.
+
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-604 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-604) · 관련 자료: Archive 10, P6, Archive 25, DM3, Archive 16 · 관련 DL: DL-072. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 - **인터뷰 원문 문장별 추적 (INTERVIEW-90-LINKS-V1):** UIR-005, UIR-006, UIR-007, UIR-008, UIR-018, UIR-019, UIR-020, UIR-021, UIR-077, UIR-078, UIR-079, UIR-080, UIR-084, UIR-085, UIR-086 — [22라운드 원문 90개·줄번호/담당 작업](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md). 이 항목의 최신 정정과 실행 증거를 확인.
 
@@ -1607,6 +1645,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-605 — 시연 행동의 Skill 후보 도출
 
+- **EPL-01 추가 필독:** [외부 프로젝트 원리 분석·AI 창작 능력 획득 — 상세 설계](EXTERNAL_PROJECT_PRINCIPLE_LEARNING_20261108.md). 외부 제작 사례의 절차·원리 Skill 후보와 실제 시연 Skill을 구별.
+
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-605 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-605) · 관련 자료: Archive 10, P6, Archive 08, DM2 · 관련 DL: DL-043, DL-044, DL-057, DL-058, DL-059; **필수 GAP:** GAP-022, GAP-038. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 - **인터뷰 원문 문장별 추적 (INTERVIEW-90-LINKS-V1):** UIR-009, UIR-010, UIR-011, UIR-012, UIR-077, UIR-078, UIR-079, UIR-080 — [22라운드 원문 90개·줄번호/담당 작업](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md). 이 항목의 최신 정정과 실행 증거를 확인.
 
@@ -1617,6 +1657,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-606 — Skill Studio 버전/테스트/권한
+
+- **EPL-01 추가 필독:** [외부 프로젝트 원리 분석·AI 창작 능력 획득 — 상세 설계](EXTERNAL_PROJECT_PRINCIPLE_LEARNING_20261108.md). Skill 승인·버전/권한·검증에 사용자의 등록 선택 유지.
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-606 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-606) · 관련 자료: Archive 10, P6, Archive 09, Archive 08, Visual Master · 관련 DL: DL-045, DL-046, DL-057, DL-058, DL-059, DL-060, DL-061. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 - **인터뷰 원문 문장별 추적 (INTERVIEW-90-LINKS-V1):** UIR-009, UIR-010, UIR-011, UIR-012 — [22라운드 원문 90개·줄번호/담당 작업](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md). 이 항목의 최신 정정과 실행 증거를 확인.
@@ -1644,6 +1686,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 **담당 모델 권장:** Opus / High(새 AI 기술·계약), Sonnet / Medium(도구 래퍼·실험 반복). 실제 사용 가능한 모델·승인된 요금 범위를 우선한다.
 
 #### [ ] CW-700 — 전문 창작 도구 capability discovery
+
+- **EPL-01 추가 필독:** [외부 프로젝트 원리 분석·AI 창작 능력 획득 — 상세 설계](EXTERNAL_PROJECT_PRINCIPLE_LEARNING_20261108.md). 외부 앱의 실제 프로젝트 구조 조회/실행 관찰 API capability 검증.
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-700 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-700) · 관련 자료: AIHIST, P7, Issue #46, Archive 08, Archive 27 · 관련 DL: DL-015; **필수 GAP:** GAP-021, GAP-040. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 - **인터뷰 원문 문장별 추적 (INTERVIEW-90-LINKS-V1):** UIR-052, UIR-053, UIR-054, UIR-055 — [22라운드 원문 90개·줄번호/담당 작업](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md). 이 항목의 최신 정정과 실행 증거를 확인.
@@ -1678,6 +1722,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-703 — 안전한 사용자 정의 코드 노드 첫 수직 슬라이스
 
+- **EPL-01 추가 필독:** [외부 프로젝트 원리 분석·AI 창작 능력 획득 — 상세 설계](EXTERNAL_PROJECT_PRINCIPLE_LEARNING_20261108.md). 외부에서 배운 원리 기반의 새 코드/노드 실제 실행·사용자 편집.
+
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-703 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-703) · 관련 자료: AIHIST, P7, Issue #46, Archive 08, Archive 13 · 관련 DL: DL-008, DL-009, DL-018, DL-065; **필수 GAP:** GAP-007, GAP-022, GAP-040. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 - **인터뷰 원문 문장별 추적 (INTERVIEW-90-LINKS-V1):** UIR-022, UIR-023, UIR-024, UIR-025, UIR-026 — [22라운드 원문 90개·줄번호/담당 작업](MASTER_INTERVIEW_90_ITEMS_TRACE_20261107.md). 이 항목의 최신 정정과 실행 증거를 확인.
 
@@ -1689,6 +1735,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 
 #### [ ] CW-704 — 새 알고리즘 제안→검증→수정 반복
 
+- **EPL-01 추가 필독:** [외부 프로젝트 원리 분석·AI 창작 능력 획득 — 상세 설계](EXTERNAL_PROJECT_PRINCIPLE_LEARNING_20261108.md). 원리 연구→새 계산법 생성→실험→실제 작품 결과 루프.
+
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-704 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-704) · 관련 자료: AIHIST, P7, Issue #46, AIPLAN, AIEVAL · 관련 DL: DL-010; **필수 GAP:** GAP-007, GAP-035, GAP-040. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
 - **선행:** CW-703,CW-701; **결정/승인 게이트:** G1·기존 승인 범위.
@@ -1698,6 +1746,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 - **진행 제약:** 현재 코드/STATUS_REGISTRY와 대조하여 이미 구현된 부분은 재작성하지 않고 실제 남은 부분만 수행. 소스·테스트·안전·철학 검사, 완료 후 evidence packet 보고.
 
 #### [ ] CW-705 — 기술 선례 조사·차용·변형 체계
+
+- **EPL-01 추가 필독:** [외부 프로젝트 원리 분석·AI 창작 능력 획득 — 상세 설계](EXTERNAL_PROJECT_PRINCIPLE_LEARNING_20261108.md). 타인의 프로젝트 원리와 공식 문헌 비교, 차용/변형/독립 구현의 법적·기술적 근거.
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-705 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-705) · 관련 자료: AIHIST, P7, Issue #46, TECH, Archive 05 · 관련 DL: DL-037, DL-050, DL-052; **필수 GAP:** GAP-032, GAP-040. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
@@ -1900,6 +1950,8 @@ PR #61의 MASTER_EXECUTION_PLAN_20261106.md를 최신 버전으로 읽고, 상�
 **담당 모델 권장:** Opus / High(평가·제품 철학), Sonnet / Medium(패키징·QA). 실제 사용 가능한 모델·승인된 요금 범위를 우선한다.
 
 #### [ ] CW-1000 — 기존 도구와 같은 예술 과제 비교 프로토콜
+
+- **EPL-01 추가 필독:** [외부 프로젝트 원리 분석·AI 창작 능력 획득 — 상세 설계](EXTERNAL_PROJECT_PRINCIPLE_LEARNING_20261108.md). 외부 프로젝트 학습→새 작품 생성의 효율·원리 정확성·창작 자유를 기존 전문 프로그램+AI와 비교.
 
 - **필독 출처·원문 결정 (TASK-SOURCE-TRACE-V1):** [CW-1000 필독 자료와 해당 원문 섹션](MASTER_SOURCE_CROSSWALK_20261107.md#cw-1000) · 관련 자료: VISION, OPEN, AUDIT, Archive 01, Archive 22 · 관련 DL: DL-001, DL-003, DL-011, DL-016, DL-052. 본문을 직접 읽고 구현 코드·실제 출력/테스트에 연결하며 미구현, 보류, 기각은 구분한다.
 
