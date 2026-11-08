@@ -1,5 +1,9 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+// PD-11: 글꼴을 앱 안에 넣음(설치·인터넷 없이 Electron에서도) — Pretendard Variable·JetBrains Mono, 둘 다 OFL-1.1
+import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css'
+import '@fontsource/jetbrains-mono/400.css'
+import '@fontsource/jetbrains-mono/500.css'
 import './index.css'
 import { App } from './app/App.tsx'
 

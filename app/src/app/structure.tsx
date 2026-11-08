@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ReactFlow, Handle, Position, Controls, type Node, type NodeProps, type NodeChange, type Connection, type ReactFlowInstance } from '@xyflow/react'
+import { ReactFlow, Handle, Position, Controls, useConnection, type Node, type NodeProps, type NodeChange, type Connection, type ReactFlowInstance } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import type { GraphNode, Project } from '../model/types.ts'
 import type { DocumentStore } from '../model/history.ts'
@@ -8,18 +8,33 @@ import { BLOCK_REASON_TEXT, delayFixOps } from '../model/fixes.ts'
 import { resultCoverage, upstream } from './view.ts'
 import { plan, supportLine, type Executor } from '../loop/plan.ts'
 import { transaction } from './editing.ts'
-import { isShape } from '../loop/fragment.ts'
+import { mediumOf } from './medium.ts'
 import { watchPaneRefit } from './pane-refit'
-type ModuleNode = Node<{ module: GraphNode; coverage?: 'fixed' | 'wired'; executors: readonly Executor[] }, 'module'>
+type PortLookup = (nodeId: string, portId: string) => GraphNode['ports'][number] | undefined
+type ModuleNode = Node<{ module: GraphNode; coverage?: 'fixed' | 'wired'; executors: readonly Executor[]; connected: ReadonlySet<string>; lookup: PortLookup }, 'module'>
 /** 디자인 시스템의 매체 색: 노드 종류 → 매체. */
 /** 노드 머리 글: 무엇이 실제로 이 노드를 실행하는가(MOCK을 실제처럼, 실제를 MOCK처럼 보이지 않게) */
 // CW-208: 한 줄은 plan(GUI·CLI 공통)에서 — loop/plan.ts supportLine
-const mediumOf = (m: GraphNode): string => m.kind === 'audio' ? 'audio' : m.kind === 'visual' ? (isShape(m) ? '3d' : 'image') : m.kind === 'delay' ? 'event' : m.kind === 'output' ? 'out' : 'control'
-function Module({ data, selected }: NodeProps<ModuleNode>) {
+/**
+ * PD-11 노드 카드: 머리줄(종류 점 + 이름, 아래 실행 줄) · 단자 = 매체 색 고리(이어지면 채움) ·
+ * 선을 끄는 동안 같은 종류의 반대 방향 단자만 밝게(나머지는 흐리게 + 이유 툴팁 — 이을 수는 있지만 구조 판정에서 막힘).
+ * 단자 손잡이는 그 줄 안에 있어 줄 높이가 바뀌어도 선이 단자에 붙는다(React Flow가 손잡이 자리를 DOM에서 잰다).
+ */
+function Module({ id, data, selected }: NodeProps<ModuleNode>) {
   const off = data.coverage === undefined
-  return <div className={`module-node ${selected ? 'selected' : ''}`} data-medium={mediumOf(data.module)} data-coverage={data.coverage ?? 'none'}><small>{supportLine(data.module, data.executors)}</small><strong>{data.module.label}</strong>
+  const connection = useConnection()
+  const from = connection.inProgress ? connection.fromHandle : null
+  const fromPort = from ? data.lookup(from.nodeId, from.id ?? '') : undefined
+  return <div className={`module-node ${selected ? 'selected' : ''}`} data-medium={mediumOf(data.module)} data-coverage={data.coverage ?? 'none'} data-connecting={from ? 'true' : undefined}>
+    <div className="module-head"><span className="kind-dot" aria-hidden="true" /><strong>{data.module.label}</strong></div>
+    <small className="module-support" title={supportLine(data.module, data.executors)}>{supportLine(data.module, data.executors)}</small>
     {off && <small className="coverage-badge" title="지금 결과 화면(MOCK)과 실제 소리는 이 노드를 읽지 않아요. 구조에는 그대로 남아 편집·저장할 수 있어요.">결과에 아직 반영 안 됨</small>}
-    {data.module.ports.map((p, i) => <div key={p.id} className="port-row" data-domain={p.domain}><Handle id={p.id} type={p.direction === 'in' ? 'target' : 'source'} position={p.direction === 'in' ? Position.Left : Position.Right} style={{ top: 74 + i * 25 }} /><span>{p.label}</span><small title={p.direction === 'in' && p.combine ? `여러 연결을 받아 ${p.combine === 'audio-sum' ? '소리를 같은 세기 합으로 섞어요(각 1/√n)' : p.combine === 'control-sum' ? '값을 더해요' : '사건을 시간 순서로 합쳐요'}` : undefined}>{p.domain}{p.direction === 'in' && p.combine ? ` · ${p.combine === 'audio-sum' ? '섞기' : p.combine === 'control-sum' ? '더하기' : '합치기'}` : ''}</small></div>)}
+    <div className="module-ports">{data.module.ports.map((p) => {
+      const fit = fromPort && !(from!.nodeId === id && from!.id === p.id) ? (fromPort.direction !== p.direction && fromPort.domain === p.domain ? 'yes' : 'no') : undefined
+      return <div key={p.id} className="port-row" data-domain={p.domain} data-dir={p.direction} data-fit={fit} title={fit === 'no' ? (fromPort!.direction === p.direction ? '같은 방향 단자끼리는 이을 수 없어요' : `종류가 달라요(${fromPort!.domain} → ${p.domain}) — 이으면 구조 판정에서 막혀요`) : undefined}>
+        <Handle id={p.id} type={p.direction === 'in' ? 'target' : 'source'} position={p.direction === 'in' ? Position.Left : Position.Right} className={`port-handle${data.connected.has(p.id) ? ' is-connected' : ''}`} />
+        <span>{p.label}</span><small title={p.direction === 'in' && p.combine ? `여러 연결을 받아 ${p.combine === 'audio-sum' ? '소리를 같은 세기 합으로 섞어요(각 1/√n)' : p.combine === 'control-sum' ? '값을 더해요' : '사건을 시간 순서로 합쳐요'}` : undefined}>{p.domain}{p.direction === 'in' && p.combine ? ` · ${p.combine === 'audio-sum' ? '섞기' : p.combine === 'control-sum' ? '더하기' : '합치기'}` : ''}</small></div>
+    })}</div>
   </div>
 }
 const nodeTypes = { module: Module }
@@ -112,9 +127,17 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
       return changed ? out : prev
     })
   }
+  // PD-11: 이어진 단자(고리를 채워 보임) · 선 끄는 중 맞는 단자 찾기
+  const connectedPorts = useMemo(() => {
+    const m = new Map<string, Set<string>>(), add = (n: string, p: string) => { let s = m.get(n); if (!s) { s = new Set(); m.set(n, s) } s.add(p) }
+    for (const id of project.composition.edgeOrder) { const e = project.composition.edges[id]; if (e) { add(e.source.nodeId, e.source.portId); add(e.target.nodeId, e.target.portId) } }
+    return m
+  }, [project])
+  const lookup = useMemo<PortLookup>(() => (nodeId, portId) => project.composition.nodes[nodeId]?.ports.find((p) => p.id === portId), [project])
+  const none = useMemo(() => new Set<string>(), [])
   const nodes: ModuleNode[] = project.composition.nodeOrder.flatMap(id => {
     const module = project.composition.nodes[id], position = project.layout.nodes[id]
-    return module && position ? [{ id, type: 'module' as const, position, data: { module, coverage: coverage.get(id), executors: executorsOf.get(id) ?? [] }, selected: id === selectedId || !!selectedIds?.includes(id), className: related.nodeIds.includes(id) ? 'dependency-node' : '', width: 210, ...(measured[id] ? { measured: measured[id] } : {}) }] : []
+    return module && position ? [{ id, type: 'module' as const, position, data: { module, coverage: coverage.get(id), executors: executorsOf.get(id) ?? [], connected: connectedPorts.get(id) ?? none, lookup }, selected: id === selectedId || !!selectedIds?.includes(id), className: related.nodeIds.includes(id) ? 'dependency-node' : '', width: 210, ...(measured[id] ? { measured: measured[id] } : {}) }] : []
   })
   const edges = project.composition.edgeOrder.flatMap(id => {
     const e = project.composition.edges[id]
