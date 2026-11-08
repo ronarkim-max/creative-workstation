@@ -1,5 +1,11 @@
 # 최신 결정 요약 (옛 연구 가설과 구별)
 
+## 2026-11-08 외부 작품 원리 분석·창작 능력 획득 — USER_APPROVED-DIRECTION / NOT IMPLEMENTED
+
+- **요구:** 사용자가 가져온 실제 Max/TouchDesigner/Blender 프로젝트를 AI가 구조·실행·원인 수준으로 분석하고, 검증 가능한 원리·알고리즘·제작 방법을 Knowledge/Fragment/Skill/Capability로 축적하여 새로운 작품 생성·변형·기술 재발명에 사용한다. 단순 MCP 원격조작·스킬 매크로에 한정하지 않는다.
+- **구현 경계:** 외부 프로젝트에서 실제 확인 가능한 정보와 추정/재구성을 구분하고, 격리 개입 실험·원본 보호·직접 편집·사용자 승인·버전/라이선스 검증을 유지한다. 범용 자동 원리 추론/모델 파인튜닝/새 AI 엔진을 이미 구현·승인한 것으로 보지 않는다.
+- **문서:** [마스터플랜 D2-EPL](PLAN_20261103.md), [상세 설계·검증 기준](EXTERNAL_PROJECT_PRINCIPLE_LEARNING_20261108.md). 기존 DL-065·DOMINO-002/003·Skill Studio·UCR·CAP/TRAJ와 연결.
+
 ## 2026-11-03 최신 — Claude 공동 설계 결정 (Issue #40, USER_APPROVED · NOT IMPLEMENTED)
 - 정본: GitHub Issue #40, 사본 `DESIGN_CLAUDE_20261103.md`. 이 항목이 아래 옛 서술보다 우선한다.
 - **작업 방식**: 사용자는 "원하는 것"만 말하고 구현 방식은 Claude·Codex가 결정·기록. 사용자에게는 쉬운 말. 사용자 확인은 창작 가능성 증감·철학 충돌·되돌리기 비싼 결정·안전·main 병합에만.
