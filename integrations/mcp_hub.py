@@ -189,6 +189,10 @@ class Hub:
                 if req.get('schema'):
                     return {'id': rid, 'ok': True, 'tools': [t.name for t in tools], 'schemas': {t.name: t.inputSchema for t in tools}}
                 return {'id': rid, 'ok': True, 'tools': [t.name for t in tools]}
+            if isinstance(req.get('remove'), list):  # MCP-UNDO-01: a build's own objects (names from the reviewed build file)
+                names = [v for v in req['remove'] if isinstance(v, str) and 1 <= len(v) <= 64][:400]
+                n = await self.roll_back(s, name, names)
+                return {'id': rid, 'ok': True, 'text': 'removed %d of %d objects' % (n, len(names)), 'isError': False}
             if isinstance(req.get('steps'), list):
                 return {'id': rid, **(await self.run_steps(s, name, req['steps'], float(req.get('timeout', 30))))}
             tool, args = req.get('tool'), req.get('args') or {}

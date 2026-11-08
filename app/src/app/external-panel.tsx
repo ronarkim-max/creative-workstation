@@ -4,6 +4,7 @@ import { editLinks, useLinks } from './links-doc.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { useExternalLink } from './use-external-link.ts'
 import './connections.ts'
+import { buildExternal } from './external-edits.ts'
 
 const TD_PARAM = { nodeId: 'node-mapper', paramId: 'amount' } as const
 
@@ -126,8 +127,9 @@ function McpBuildRow() {
   const run = async (id: string) => {
     setState({ busy: id, text: '뒤에서 짓는 중…' })
     try {
-      const r = await bridge!.mcpBuild!({ build: id })
-      setState({ busy: null, text: r.status === 'applied' ? `지었어요 · ${((r.ms ?? 0) / 1000).toFixed(1)}초 · ${r.detail.slice(0, 160)}` : `못 지었어요 · ${r.detail.slice(0, 300)}` })
+      const b = builds.find((x) => x.id === id)
+      const r = await buildExternal(id, (b?.target ?? 'blender') as 'td' | 'blender' | 'max', b?.label ?? id)
+      setState({ busy: null, text: r.status === 'applied' ? `지었어요 · ${((r.ms ?? 0) / 1000).toFixed(1)}초 · 실행 취소 한 번으로 통째로 지워요 · ${(r.detail ?? '').slice(0, 160)}` : `못 지었어요 · ${(r.detail ?? r.status).slice(0, 300)}` })
     } catch (error) { setState({ busy: null, text: `못 지었어요 · ${error instanceof Error ? error.message : String(error)}` }) }
   }
   return <div className="control-row mcp-build" aria-label="뒤에서 짓기">

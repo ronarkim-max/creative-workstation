@@ -13,6 +13,7 @@ const notConnected: Promise<ExternalResult> = Promise.resolve({ status: 'not-con
 /** forward = 하기/다시 하기, 아니면 되돌리기. 모두 그 프로그램의 답을 기다린다(EXT-ACK-01). */
 function sendRaw(c: ExternalChange, forward: boolean): Promise<ExternalResult> {
   const x = window.creativeConnections
+  if (c.kind === 'build') return (forward ? x?.mcpBuild?.({ build: c.build }) : x?.mcpUndo?.({ build: c.build })) ?? notConnected
   if (c.kind === 'set') {
     // Q-01 전제 조건: 하기·다시 하기는 바꾸기 전 값(before), 되돌리기는 우리가 넣은 값(after)이 지금 그대로일 때만
     const edit = { path: c.path, par: c.par, value: forward ? c.after : c.before, confirm: true as const, expect: forward ? c.before : c.after }
@@ -111,6 +112,16 @@ let plugCount = 0
  * 바깥 입력은 Select로 읽으며(원래 OP 불변) 우리 out_picture만 그쪽으로 바꾼다. 앱 실행 취소 = 빼기.
  * 돌려주는 것: 사람에게 보일 한 줄.
  */
+/** MCP-UNDO-01: MCP로 뒤에서 짓고, 됐으면 앱의 실행 취소에 한 칸으로 남긴다(작품 Undo와 시간 순서로 섞임). */
+export async function buildExternal(build: string, source: 'td' | 'blender' | 'max', label: string): Promise<ExternalResult & { ms?: number }> {
+  const x = window.creativeConnections
+  if (!x?.mcpBuild) return { status: 'not-connected' }
+  let r: ExternalResult & { ms?: number }
+  try { r = await x.mcpBuild({ build }) } catch (e) { r = { status: 'rejected', detail: e instanceof Error ? e.message : String(e) } }
+  if (r.status === 'applied') externalHistory.record({ kind: 'build', build, source, label: `뒤에서 짓기: ${label}`, at: Date.now() })
+  return r
+}
+
 export async function plugExternal(item: ExternalItem, target?: string, bind?: Record<string, string>): Promise<string> {
   if (item.source === 'blender') return plugBlender(item, target)
   const root = item.ops.find((o) => o.path === item.rootPath)

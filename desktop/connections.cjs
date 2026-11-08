@@ -1426,6 +1426,7 @@ async function mcpBuild(input) {
   exactKeys(input, ['build'], 'MCP build');
   const b = Object.hasOwn(mcpHubModule.BUILDS, input.build) ? mcpHubModule.BUILDS[input.build] : null;
   if (!b) throw new TypeError('unknown build');
+  if (b.into !== 'own') return { status: 'rejected', detail: '사용자 작품 파일에 짓는 짓기는 복사본에 짓는 길이 생긴 뒤에(MCP-COPY-01)' };
   const dir = mcpHubModule.integrationsDir();
   if (!dir) return { status: 'rejected', detail: 'integrations 폴더를 못 찾았어요' };
   const code = require('node:fs').readFileSync(require('node:path').join(dir, b.file), 'utf8');
@@ -1440,6 +1441,29 @@ async function mcpBuild(input) {
   const ms = Date.now() - started;
   if (r.ok && !r.isError) return { status: 'applied', detail: String(r.text || '').slice(0, 4000), ms, build: input.build };
   return { status: 'rejected', detail: `${String(r.error || r.text || '').slice(0, 3000)}${on.status !== 'applied' ? ` · MCP 켜기: ${on.status} ${on.detail || ''}` : ''}`, ms, build: input.build };
+}
+/** MCP-UNDO-01: 그 짓기가 만든 것만 통째로 지운다(Blender·TD = 되돌리기 파일, Max = 짓기 파일의 varnames만). */
+async function mcpUndo(input) {
+  exactKeys(input, ['build'], 'MCP undo');
+  const b = Object.hasOwn(mcpHubModule.BUILDS, input.build) ? mcpHubModule.BUILDS[input.build] : null;
+  if (!b) throw new TypeError('unknown build');
+  const t = MCP_TARGETS[b.target], dir = mcpHubModule.integrationsDir();
+  if (!t || !dir) return { status: 'rejected', detail: '되돌릴 길이 없어요' };
+  const fs = require('node:fs'), path = require('node:path');
+  const on = await t.bridge().request({ v: 1, mcp: 'start' }, 8000);
+  if (on.status === 'not-connected') return { status: 'rejected', detail: `${t.name}가 앱에 이어져 있지 않아요` };
+  const started = Date.now();
+  let r;
+  if (t.steps) {
+    let plan; try { plan = JSON.parse(fs.readFileSync(path.join(dir, b.file), 'utf8')); } catch { return { status: 'rejected', detail: '짓기 파일을 못 읽었어요' }; }
+    r = await theHub().request({ server: t.server, remove: plan.varnames, timeout: 30 }, 300000);
+  } else {
+    if (!b.undo) return { status: 'rejected', detail: '이 짓기에는 되돌리기 파일이 없어요' };
+    r = await theHub().request({ server: t.server, tool: t.tool, args: { [t.arg]: fs.readFileSync(path.join(dir, b.undo), 'utf8') }, timeout: 120 }, 200000);
+  }
+  const ms = Date.now() - started;
+  if (r.ok && !r.isError) return { status: 'applied', detail: String(r.text || '').slice(0, 2000), ms, build: input.build };
+  return { status: 'rejected', detail: String(r.error || r.text || '').slice(0, 2000), ms, build: input.build };
 }
 /** Max: 짓기 파일 = 구조 도구 순서. 이미 같은 이름의 물체가 있으면 짓지 않는다(사람이 고친 것을 덮지 않음). */
 async function mcpBuildSteps(t, text, on, started, build) {
@@ -1468,7 +1492,7 @@ function stopMcp() {
 
 module.exports = {
   subscriptionOnlyEnv, PAID_API_ENV,
-  mcpBuild, mcpStatus, stopMcp,
+  mcpBuild, mcpUndo, mcpStatus, stopMcp,
   localModels, setLocalModel, extractJson, CLI_MODELS,
   startAbleton, stopAbleton, abletonSet, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, maxNewPatch, setMaxOpener, maxRulePatch, ABLETON_PORT, MAX_BRIDGE_PORT,
   askLocalAI, askLocalAIRoutes, askLocalAIPlan, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,

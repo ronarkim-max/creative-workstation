@@ -99,6 +99,8 @@ export interface CreativeConnections {
   blenderSet?(input: { path: string; par: string; value: number | boolean; confirm?: true; expect?: number | boolean }): Promise<ExternalResult>
   /** BACKGROUND-BUILD-01: 앱에 들어 있는 짓기 파일을 그 프로그램의 MCP로(이름만 고름 — 코드는 못 보냄) */
   mcpBuild?(input: { build: string }): Promise<{ status: 'applied' | 'rejected'; detail: string; ms?: number; build?: string }>
+  /** MCP-UNDO-01: 그 짓기가 만든 것만 통째로 지움 */
+  mcpUndo?(input: { build: string }): Promise<{ status: 'applied' | 'rejected'; detail: string; ms?: number; build?: string }>
   mcpStatus?(): Promise<{ hub: { running: boolean; ready: boolean; lastError: string }; builds: { id: string; target: string; label: string }[] }>
   /** Blender 꽂기: 우리 CW_Plugged 컬렉션에 target의 모양을 같이 쓰는 새 물체 + 조각의 모디파이어 줄(원래 물체 불변). */
   blenderPlug?(input: { id: string; target: string; root: string; ops: import('../loop/td-structure.ts').TdOp[] }): Promise<{ status: 'sent' | 'not-connected' }>

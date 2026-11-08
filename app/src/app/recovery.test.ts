@@ -73,7 +73,7 @@ describe('KEEP-STARRED-01: "막 해 봐" 후보는 별표 한 것만 남는다',
     const s = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, v) }, removeItem: (k: string) => { mem.delete(k) } } as unknown as Storage
     const doc = createSeedProject()
     const base = { startT: 0, sourceId: null, parentId: null, createdAt: 1, baseRevision: 0, base: doc, current: doc }
-    const list = [{ ...base, id: 'mine', name: '내 실험' }, { ...base, id: 'c1', name: '후보 1', candidate: true }, { ...base, id: 'c2', name: '후보 2', candidate: true, starred: true }]
+    const list: import('./recovery.ts').SavedVersion[] = [{ ...base, id: 'mine', name: '내 실험' }, { ...base, id: 'c1', name: '후보 1', candidate: true }, { ...base, id: 'c2', name: '후보 2', candidate: true, starred: true }]
     expect(keptVersions(list).map((v) => v.id)).toEqual(['mine', 'c2'])
     writeVersions(s, doc.id, keptVersions(list), 2)
     const back = readVersions(s, doc.id).versions
