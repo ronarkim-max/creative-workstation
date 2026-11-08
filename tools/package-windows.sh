@@ -31,7 +31,9 @@ BEFORE=$(runtime_list)
 
 # 앱 부분 바꾸기
 rm -rf "${APP:?}/ui"
-cp "$REPO/desktop/main.cjs" "$REPO/desktop/package.json" "$REPO/desktop/preload.cjs" "$REPO/desktop/connections.cjs" "$REPO/desktop/library-store.cjs" "$REPO/desktop/link-token.cjs" "$APP/"
+# 데스크톱 코드 = desktop/의 .cjs 전부(시험 *.test.cjs 빼고) + package.json — 목록을 손으로 적으면 새 파일(예: mcp-hub.cjs)이 빠짐(2026-11-09 발견)
+DESKTOP_FILES=$(cd "$REPO/desktop" && ls *.cjs | grep -v '\.test\.cjs$')
+for f in $DESKTOP_FILES package.json; do cp "$REPO/desktop/$f" "$APP/"; done
 cp -R "$UI_DIST" "$APP/ui"
 python3 - "$APP/ui/index.html" <<'PY'
 import re, sys
@@ -41,6 +43,11 @@ if re.search(r'(src|href)="/', html): sys.exit('Unexpected absolute resource URL
 csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
 html = html.replace('<head>', '<head><meta http-equiv="Content-Security-Policy" content="' + csp + '">', 1)
 open(p, 'w', encoding='utf-8').write(html)
+# PD-11 글꼴: CSS 안 url(/assets/…)도 상대 경로로(file://에서 열므로 절대 경로는 드라이브 뿌리를 가리킴) — 빌드를 --base ./로 하면 이미 상대
+import glob, os
+for css in glob.glob(os.path.join(os.path.dirname(p), 'assets', '*.css')):
+    t = open(css, encoding='utf-8').read()
+    if 'url(/assets/' in t: open(css, 'w', encoding='utf-8').write(t.replace('url(/assets/', 'url(./'))
 PY
 rm -rf "${ROOT:?}/integrations"
 git -C "$REPO" archive HEAD integrations ':(exclude)integrations/tests' | tar -x -C "$ROOT"  # 시험(integrations/tests)은 사용자 묶음에 넣지 않음
@@ -66,7 +73,8 @@ Not verified here: native Windows launch, real TouchDesigner/Blender/Max round t
 TXT
 
 [ "$(runtime_list)" = "$BEFORE" ] || { echo "런타임 파일이 바뀌었습니다(중단)" >&2; exit 1; }
-for f in main.cjs preload.cjs connections.cjs library-store.cjs link-token.cjs package.json; do cmp -s "$REPO/desktop/$f" "$APP/$f" || { echo "앱 코드가 저장소와 다릅니다: $f" >&2; exit 1; }; done
+for f in $DESKTOP_FILES package.json; do cmp -s "$REPO/desktop/$f" "$APP/$f" || { echo "앱 코드가 저장소와 다릅니다: $f" >&2; exit 1; }; done
+! grep -l 'url(/assets/' "$APP"/ui/assets/*.css >/dev/null 2>&1 || { echo "CSS에 절대 경로 글꼴이 남음" >&2; exit 1; }
 grep -q 'Content-Security-Policy' "$APP/ui/index.html" || { echo "CSP 없음" >&2; exit 1; }
 
 find "$ROOT" -exec touch -h -d '1980-01-01 00:00:00' {} +
