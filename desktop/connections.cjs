@@ -1395,7 +1395,36 @@ async function maxNewPatch(input) {
   return err ? { status: 'rejected', detail: `파일은 만들었지만 열지 못했어요: ${String(err).slice(0, 200)}`, path: file } : { status: 'opened', detail: 'Max로 열기를 요청했어요', path: file };
 }
 
+// ---- BACKGROUND-BUILD-01 (사용자 2026-11-08 19:16): 앱이 MCP로 뒤에서 짓기 — 화면을 누르지 않음 ----
+const mcpHubModule = require('./mcp-hub.cjs');
+let mcpHub = null;
+const theHub = () => (mcpHub ??= mcpHubModule.createHub());
+/** 앱에 들어 있는 짓기 파일 하나를 그 프로그램의 MCP로 실행. 렌더러는 이름만 고른다(코드를 보내지 못함). */
+async function mcpBuild(input) {
+  exactKeys(input, ['build'], 'MCP build');
+  const b = Object.hasOwn(mcpHubModule.BUILDS, input.build) ? mcpHubModule.BUILDS[input.build] : null;
+  if (!b) throw new TypeError('unknown build');
+  const dir = mcpHubModule.integrationsDir();
+  if (!dir) return { status: 'rejected', detail: 'integrations 폴더를 못 찾았어요' };
+  const code = require('node:fs').readFileSync(require('node:path').join(dir, b.file), 'utf8');
+  if (b.target !== 'blender') return { status: 'rejected', detail: `${b.target} MCP는 아직 이어지지 않았어요` };
+  // MCP는 앱이 켤 때만: Blender 안의 다리가 Blender Lab MCP 추가 기능의 서버를 켠다(이미 켜져 있으면 그대로)
+  const on = await blenderPicture.request({ v: 1, mcp: 'start' }, 8000);
+  if (on.status === 'not-connected') return { status: 'rejected', detail: 'Blender가 앱에 이어져 있지 않아요(Blender 켜기)' };
+  const started = Date.now();
+  const r = await theHub().request({ server: 'blender', tool: 'execute_blender_code', args: { code }, timeout: 300 }, 320000);
+  const ms = Date.now() - started;
+  if (r.ok && !r.isError) return { status: 'applied', detail: String(r.text || '').slice(0, 4000), ms, build: input.build };
+  return { status: 'rejected', detail: `${String(r.error || r.text || '').slice(0, 3000)}${on.status !== 'applied' ? ` · MCP 켜기: ${on.status} ${on.detail || ''}` : ''}`, ms, build: input.build };
+}
+function mcpStatus() {
+  return { status: mcpHub && mcpHub.status().running ? 'running' : 'off', hub: mcpHub ? mcpHub.status() : { running: false, ready: false, lastError: '' },
+    builds: Object.entries(mcpHubModule.BUILDS).map(([id, b]) => ({ id, target: b.target, label: b.label })) };
+}
+function stopMcp() { if (mcpHub) mcpHub.stop(); }
+
 module.exports = {
+  mcpBuild, mcpStatus, stopMcp,
   localModels, setLocalModel, extractJson, CLI_MODELS,
   startAbleton, stopAbleton, abletonSet, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, maxNewPatch, setMaxOpener, maxRulePatch, ABLETON_PORT, MAX_BRIDGE_PORT,
   askLocalAI, askLocalAIRoutes, askLocalAIPlan, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,

@@ -56,6 +56,8 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   tdBranch: payload => ipcRenderer.invoke('cw:td-branch', payload),
   tdUnbranch: payload => ipcRenderer.invoke('cw:td-unbranch', payload),
   blenderSet: payload => ipcRenderer.invoke('cw:blender-set', payload),
+  mcpBuild: payload => ipcRenderer.invoke('cw:mcp-build', payload),
+  mcpStatus: () => ipcRenderer.invoke('cw:mcp-status'),
   blenderPlug: payload => ipcRenderer.invoke('cw:blender-plug', payload),
   blenderUnplug: payload => ipcRenderer.invoke('cw:blender-unplug', payload),
   blenderBranch: payload => ipcRenderer.invoke('cw:blender-branch', payload),

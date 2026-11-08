@@ -402,6 +402,31 @@ def apply_blender_set(change, index):
     return bool(now) == value if isinstance(value, bool) else abs(float(now) - float(value)) <= 1e-6 * max(1.0, abs(float(value)))
 
 
+# BACKGROUND-BUILD-01 (사용자 2026-11-08 19:16 "컴퓨터 유즈가 아니라 이 프로그램을 사용하고 MCP 사용해서 뒤에서 만든 다음"):
+# Blender Lab MCP 추가 기능(평소 설정, 자동 시작 끔)의 다리 서버를 앱이 연결해 달라고 할 때만 켜고, 앱이 떠나면 끈다.
+MCP_MODULES = ('bl_ext.user_default.mcp', 'bl_ext.blender_org.mcp')
+
+
+def mcp_server(action):
+    """Returns (done, detail). Starts/stops the Blender Lab MCP bridge server (localhost) through its own operators."""
+    addons = bpy.context.preferences.addons
+    if not any(m in addons for m in MCP_MODULES):
+        return (False, 'Blender MCP add-on is not enabled in this Blender')
+    op = bpy.ops.blmcp.server_start if action == 'start' else bpy.ops.blmcp.server_stop
+    manager = getattr(bpy.context, 'window_manager', None)
+    window = manager.windows[0] if manager is not None and len(manager.windows) else None
+    try:
+        if window is not None:
+            with bpy.context.temp_override(window=window):
+                result = op()
+        else:
+            result = op()
+    except RuntimeError as error:  # e.g. "already running" / online access off — reported, never fatal
+        return (False, str(error)[:180])
+    print('CW bridge: MCP server %s -> %s' % (action, sorted(result)), flush=True)
+    return ('FINISHED' in result, '' if 'FINISHED' in result else 'MCP %s: %s' % (action, sorted(result)))
+
+
 PLUG_COLLECTION = 'CW_Plugged'
 PLUG_KEY = 'cw_plug_id'
 
@@ -664,6 +689,9 @@ class PictureSender:
             pass
         self.sock, self.connected, self.pending, self.inbuf = None, False, b'', b''
         self.last_structure = None  # a new connection gets the structure again
+        if getattr(self, 'mcp_started', False):  # BACKGROUND-BUILD-01: MCP는 앱이 켤 때만 — 앱이 떠나면 끔
+            mcp_server('stop')
+            self.mcp_started = False
 
     def close(self):
         self.drop()
@@ -951,6 +979,13 @@ class PictureSender:
                     return (True, '')
                 return (False, 'this version no longer exists')
             return attempt('start-again removal', unbranch)
+        if command.get('mcp') in ('start', 'stop'):
+            def mcp():
+                done, detail = mcp_server(command['mcp'])
+                if done:
+                    self.mcp_started = command['mcp'] == 'start'
+                return (done, detail)
+            return attempt('mcp', mcp)
         if isinstance(command.get('set'), dict):
             def edit():
                 try:
