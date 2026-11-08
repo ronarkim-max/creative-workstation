@@ -1,4 +1,4 @@
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useMemo, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { soundEffectOf } from '../loop/control-graph.ts'
 import { replayedSoundEffect } from '../loop/sim-live.ts'
 import { parseExpr } from '../model/expr.ts'
@@ -9,6 +9,8 @@ import type { GraphNode, Param, Project } from '../model/types.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { transaction } from './editing.ts'
 import { stepParameterDraft } from './parameter-step.ts'
+import { knobPreference } from './knob-preference.ts'
+import { RingKnob, useScrub, type ScrubHandlers } from './scrub-number.tsx'
 interface ParamProps { node: GraphNode; param: Param; store: DocumentStore; onError: (message: string) => void }
 function Parameter({ node, param, store, onError }: ParamProps) {
   const [draft, setDraft] = useState(String(param.base))
@@ -21,9 +23,21 @@ function Parameter({ node, param, store, onError }: ParamProps) {
     if (Number(draft) === param.base) return
     const r = store.dispatch(tx(Number(draft))); if (!r.ok) { onError(r.error.message); setDraft(String(param.base)) }
   }
-  const finish = () => { if (store.getSnapshot().gesture?.key === `param-${node.id}-${param.id}`) store.commitGesture() }
-  return <div className="parameter"><label htmlFor={`number-${node.id}-${param.id}`}>{param.label}<span>{param.unit ?? '기본값'}</span></label>
-    <div className="param-controls"><input aria-label={`${param.label} 슬라이더`} type="range" min={param.min} max={param.max} step="any" value={param.base}
+  const gestureKey = `param-${node.id}-${param.id}`
+  const finish = () => { if (store.getSnapshot().gesture?.key === gestureKey) store.commitGesture() }
+  // PD-11 ScrubNumber: 이름·링 노브를 끌어 값을 바꾼다(한 번 끌기 = 실행 취소 한 칸). 슬라이더·숫자 칸·키보드 조작은 그대로.
+  const knob = useSyncExternalStore(knobPreference.subscribe, knobPreference.get)
+  const scrub: ScrubHandlers = {
+    begin: () => { const r = store.beginGesture(gestureKey, `${param.label} 변경`); if (!r.ok) onError(r.error.message) },
+    update: (v) => { if (store.getSnapshot().gesture?.key !== gestureKey) return; const r = store.updateGesture(tx(v)); if (!r.ok) onError(r.error.message) },
+    commit: finish,
+    cancel: () => { if (store.getSnapshot().gesture?.key === gestureKey) store.cancelGesture() },
+  }
+  const labelScrub = useScrub({ value: param.base, min: param.min, max: param.max, ...scrub })
+  const fraction = param.max > param.min ? Math.min(1, Math.max(0, (param.base - param.min) / (param.max - param.min))) : 0
+  const focusNumber = () => { const el = document.getElementById(`number-${node.id}-${param.id}`); if (el instanceof HTMLInputElement) { el.focus(); el.select() } }
+  return <div className="parameter" data-knob={knob}><label htmlFor={`number-${node.id}-${param.id}`} className="scrub-label" title="이름을 끌어 값 바꾸기 · Shift 미세 · Alt 크게 · 더블클릭 = 숫자로 입력" {...labelScrub} onDoubleClick={focusNumber}>{param.label}<span>{param.unit ?? '기본값'}</span></label>
+    <div className="param-controls">{knob === 'ring' && <RingKnob value={param.base} min={param.min} max={param.max} scrub={scrub} />}<input className="param-slider" style={{ '--fill': `${(fraction * 100).toFixed(1)}%` } as CSSProperties} aria-label={`${param.label} 슬라이더`} type="range" min={param.min} max={param.max} step="any" value={param.base}
       onKeyDown={e => {
         if (e.nativeEvent.isComposing || e.altKey || e.ctrlKey || e.metaKey || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return
         e.preventDefault()
@@ -98,7 +112,8 @@ export function Inspector({ project, store, selectedId, onError }: Props) {
     if (!position || !Number.isFinite(Number(value)) || !value.trim()) { onError('유효한 좌표를 입력해 주세요.'); return }
     const r = store.dispatch(transaction([{ type: 'node.move', args: { nodeId: node.id, ...position, [axis]: Number(value) } }], '노드 좌표 변경')); if (!r.ok) onError(r.error.message)
   }
-  return <aside className="inspector" aria-label="Inspector"><div className="panel-heading"><h2>Inspector</h2><button aria-pressed={pinned !== null} disabled={!id} onClick={() => setPinned(pinned ? null : selectedId)}>{pinned ? 'Pinned · 해제' : 'Follow · 고정'}</button></div>
+  const knob = useSyncExternalStore(knobPreference.subscribe, knobPreference.get)
+  return <aside className="inspector" aria-label="Inspector"><div className="panel-heading"><h2>Inspector</h2><div className="knob-switch" role="group" aria-label="노브 모양" title="값 조절 모양: 링 노브(색 호) 또는 가로 막대 — 같은 값·같은 끌기·같은 실행 취소">{(['ring', 'bar'] as const).map((k) => <button key={k} aria-pressed={knob === k} onClick={() => knobPreference.set(k)}>{k === 'ring' ? '링' : '막대'}</button>)}</div><button aria-pressed={pinned !== null} disabled={!id} onClick={() => setPinned(pinned ? null : selectedId)}>{pinned ? 'Pinned · 해제' : 'Follow · 고정'}</button></div>
     {!node ? <p>{pinned ? '고정한 노드가 삭제됐습니다. 고정을 해제하세요.' : '결과 또는 구조에서 대상을 선택하세요.'}</p> : <><h3>{node.label}</h3><p className="muted">{node.kind}{node.mock ? ' · Mock 노드' : ''}</p>
       <Reach project={project} nodeId={node.id} />
       <Cause project={project} nodeId={node.id} />

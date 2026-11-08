@@ -34,6 +34,7 @@ import { NodeTools } from './node-tools.tsx'
 import { FreePanel } from './free-panel.tsx'
 import './workspace.css'
 import './design.css'
+import './design-v2.css'
 import { DockWorkspace } from './dock-workspace.tsx'
 import { PanelIcon } from './panel-icon.tsx'
 import { ResultStage } from './result-stage.tsx'
@@ -74,6 +75,10 @@ import { fromSaved, keptVersions, toSaved } from './version-save.ts'
 import { MergePanel } from './merge-ui.tsx'
 import { readCaptureLength, useLibrary, writeCaptureLength } from './library-hooks.ts'
 import { ContextMenu } from './context-menu.tsx'
+import { Toaster } from 'sonner'
+import { FolderOpen, Redo2, Save, Search, Undo2 } from 'lucide-react'
+import { CommandPalette, type PaletteCommand } from './command-palette.tsx'
+import { knobPreference } from './knob-preference.ts'
 import { SimLive } from '../loop/sim-live.ts'
 import { candidateOps } from '../loop/invent.ts'
 import { lawVariants } from '../loop/law-variants.ts'
@@ -108,6 +113,8 @@ function WorkspaceApp() {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const ws = useSyncExternalStore(workspace.subscribe, workspace.getSnapshot)
   const [view, setView] = useState<View>(initialView.view), [error, setError] = useState('')
+  const [paletteOpen, setPaletteOpen] = useState(false) // PD-11 명령 검색(Ctrl+K·⌘K·F3)
+  const openInput = useRef<HTMLInputElement>(null) // 명령 검색의 '작품 파일 열기…'가 같은 파일 입력을 누름
   const aiNameNow = useAIName()
   const splitRatio = 50
   const [editTab, setEditTab] = useState<PanelId>('ai')
@@ -571,6 +578,8 @@ function WorkspaceApp() {
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return
+      // PD-11 명령 검색: Ctrl+K·⌘K·F3 (입력 칸에서도 열림 — 글자 키가 아니라 조합 키라서)
+      if ((e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) || e.key === 'F3') { e.preventDefault(); setPaletteOpen(o => !o); return }
       const nextView = shortcutView(e, view, e.target)
       if (nextView) { e.preventDefault(); setView(nextView); return }
       if (e.key === 'Escape' && store.getSnapshot().gesture) { store.cancelGesture(); return }
@@ -597,6 +606,29 @@ function WorkspaceApp() {
   }, [store, workspace, selected, selectedIds, view, started, unified, libraryOpen, treeOpen, merging])
   const shownView: View = started ? view : 'result'
   const [keepChrome, setKeepChrome] = useKeepChrome()
+  // PD-11 명령 검색(Ctrl+K·⌘K·F3): 지금 실제로 쓸 수 있는 동작만 목록에 넣는다(가짜 명령 없음). 못 쓰는 것은 흐리게 보이고 실행되지 않는다.
+  const paletteCommands: PaletteCommand[] = [
+    { id: 'view-result', group: '보기', label: '결과 보기', hint: 'Alt+1', keywords: ['result'], disabled: !started, run: () => setView('result') },
+    { id: 'view-structure', group: '보기', label: '구조 보기', hint: 'Alt+2', keywords: ['structure', '노드'], disabled: !started, run: () => setView('structure') },
+    { id: 'view-split', group: '보기', label: '나란히 보기', hint: 'Alt+3', keywords: ['split'], disabled: !started, run: () => setView('split') },
+    { id: 'reset-panels', group: '보기', label: '패널 배치 초기화', keywords: ['도킹', '레이아웃'], disabled: !started, run: () => window.dispatchEvent(new Event('cw-reset-panels')) },
+    ...(shownView === 'result' && started ? [{ id: 'keep-tools', group: '보기', label: keepChrome ? '도구 계속 보이기 끄기' : '도구 계속 보이기 켜기', run: () => setKeepChrome(!keepChrome) }] : []),
+    { id: 'undo', group: '편집', label: '실행 취소', hint: 'Ctrl+Z', keywords: ['undo', '되돌리기'], disabled: !started || !canUndoAny || !!snapshot.gesture, run: undo },
+    { id: 'redo', group: '편집', label: '다시 실행', hint: 'Ctrl+Shift+Z', keywords: ['redo'], disabled: !started || !canRedoAny || !!snapshot.gesture, run: redo },
+    { id: 'add-node', group: '편집', label: '노드 추가…', keywords: ['node', '만들기'], disabled: !started, run: () => { setView('structure'); window.setTimeout(() => document.querySelector<HTMLElement>('.node-tools select')?.focus(), 80) } },
+    { id: 'library', group: '도구', label: libraryOpen ? '라이브러리 닫기' : '라이브러리 열기', hint: 'L', keywords: ['library', '조각'], disabled: !started, run: () => setLibraryOpen(o => !o) },
+    ...([['inspector', '속성'], ['outline', '작품 목록'], ['ai', 'AI 요청'], ['experiment', '실험 비교'], ['review', '변경 검토'], ['external', '외부 연결']] as const).map(([id, label]) => ({ id: `tool-${id}`, group: '도구', label: `도구 열기 · ${label}`, disabled: !started, run: () => { setEditTab(id as PanelId); setView('split') } })),
+    { id: 'save', group: '파일', label: '저장', keywords: ['save', '내려받기'], disabled: !started || !!snapshot.gesture, run: saveFile },
+    { id: 'open', group: '파일', label: '작품 파일 열기…', keywords: ['open', '불러오기'], run: () => openInput.current?.click() },
+    ...(safety.hasPrevious ? [{ id: 'previous', group: '파일', label: '직전 작업 다시 열기', run: safety.restorePrevious }] : []),
+    { id: 'knob-ring', group: '설정', label: '노브 모양 · 링 노브', keywords: ['knob'], run: () => knobPreference.set('ring') },
+    { id: 'knob-bar', group: '설정', label: '노브 모양 · 가로 막대', keywords: ['knob', 'bar'], run: () => knobPreference.set('bar') },
+    { id: 'start-example', group: '작품 시작', label: '예제로 시작', run: beginExample },
+    { id: 'start-sim', group: '작품 시작', label: '입자 → 소리 예제로 시작', run: beginSimExample },
+    { id: 'start-first', group: '작품 시작', label: '작품 1로 시작', run: beginFirstArtwork },
+    { id: 'start-random', group: '작품 시작', label: '구조부터 랜덤으로 시작', run: startRandom },
+    { id: 'start-recommend', group: '작품 시작', label: '추천으로 시작', run: startRecommend },
+  ]
   useRouteRunner() // COMBINE-01 ②: TD 값 → Blender 중계
   useMeshRunner() // MESH-01: 네 프로그램 그물(받기 → 법칙 → 보내기)
   // COMBINE-01: 기억한 'Blender 화면을 TD 안으로' 설정을 데스크톱에 알림(패널이 닫혀 있어도, 앱을 켤 때·바꿀 때마다)
@@ -605,9 +637,11 @@ function WorkspaceApp() {
   /** PD-01: 결과 그림이 앱 안 실제 계산(3D 형태·입자 시뮬레이션)인가 — 머리 표시·외부 화면 상태 글이 MOCK이라고 거짓말하지 않게 */
   const ownPicture = resultFormIds(snapshot.document).length ? '앱 안 실제 3D·입자 계산 그림' : realSimIds(snapshot.document).length ? '앱 안 실제 입자 계산 그림' : '임시 MOCK'
   const chromeShown = useAutoHide(shownView === 'result' && !keepChrome, libraryOpen || !!stageMenu || selectionSize(objSel) > 0 || !!previewItem || startOpen || !started || sideBySide || !!error)
-  return <main className="workstation" data-view={shownView} data-started={started ? 'true' : 'false'} data-chrome={chromeShown ? 'on' : 'off'}><header className="workspace-toolbar"><div><h1>Creative Workstation</h1><span className="muted">다매체 창작 · 첫 작업 공간</span></div>{shownView === 'result' && started && <button className="keep-tools" aria-pressed={keepChrome} onClick={() => setKeepChrome(!keepChrome)} title="결과 화면에서 가만히 있으면 도구가 사라져요. 켜면 계속 보여요.">도구 계속 보이기</button>}
-    <span role="status" className="mock-badge" data-external={tdShowing ? 'true' : undefined}>{mixing ? `${PICTURE_NAMES[mix.top === 'td' ? 'blender' : 'td']} + ${PICTURE_NAMES[mix.top]} 겹친 실제 화면` : frontPicture ? `${PICTURE_NAMES[frontPicture]} 실제 화면${tdHasBlender ? '(Blender 화면이 TD 안에서 합쳐짐)' : ''}` : ownPicture === '임시 MOCK' ? 'MOCK 미리보기' : ownPicture} · {window.creativeConnections ? '로컬 AI·외부 연결 사용 가능' : '브라우저 조작 시험'}</span><div className="toolbar-actions">{started && <><button disabled={!canUndoAny || !!snapshot.gesture} onClick={undo} title={undoBusy ? '외부 프로그램의 답을 기다리는 중' : unified.undoLabel(store)} aria-busy={undoBusy || undefined}>{undoBusy ? '확인 중…' : '실행 취소'}</button><button disabled={!canRedoAny || !!snapshot.gesture} onClick={redo}>다시 실행</button><button onClick={saveFile} disabled={!!snapshot.gesture} title={safety.dirty ? '저장하지 않은 변경이 있어요' : undefined}>{safety.dirty ? '저장 •' : '저장'}</button></>}{safety.hasPrevious && <button onClick={safety.restorePrevious} title="다른 작품으로 바꾸기 직전의 작업(이 컴퓨터에 남겨 둔 것)을 다시 열어요">직전 작업</button>}<label className="file-control">열기<input type="file" accept=".json,application/json" aria-label="작품 파일 열기" onChange={e => { void load(e.target.files?.[0]); e.target.value = '' }} /></label></div></header>
-    {started && <div className="workspace-viewbar"><nav aria-label="보기 방식">{([['result', '결과'], ['structure', '구조'], ['split', '나란히']] as const).map(([value, label]) => <button key={value} aria-pressed={view === value} onClick={() => setView(value)}>{label}</button>)}</nav><button aria-label="패널 배치 초기화" title="패널 배치 초기화" onClick={() => window.dispatchEvent(new Event('cw-reset-panels'))}><PanelIcon kind="reset" /></button><span className="muted">Alt+1/2/3 보기 · 보기 영역에서 Tab 전환 · Undo는 작품만 복원</span></div>}
+  return <main className="workstation" data-view={shownView} data-started={started ? 'true' : 'false'} data-chrome={chromeShown ? 'on' : 'off'}><header className="workspace-toolbar"><div className="toolbar-brand"><h1>Creative Workstation</h1></div>
+    {started && <div className="workspace-viewbar"><nav aria-label="보기 방식" title="Alt+1/2/3으로도 바꿔요 · 보기 영역에서 Tab으로도 · 실행 취소는 작품만 되돌려요">{([['result', '결과', 'Alt+1'], ['structure', '구조', 'Alt+2'], ['split', '나란히', 'Alt+3']] as const).map(([value, label, key]) => <button key={value} aria-pressed={view === value} title={`${label} · ${key}`} onClick={() => setView(value)}>{label}</button>)}</nav></div>}
+    <div className="toolbar-end">{shownView === 'result' && started && <button className="keep-tools" aria-pressed={keepChrome} onClick={() => setKeepChrome(!keepChrome)} title="결과 화면에서 가만히 있으면 도구가 사라져요. 켜면 계속 보여요.">도구 계속 보이기</button>}
+    <span role="status" className="mock-badge" data-external={tdShowing ? 'true' : undefined}>{mixing ? `${PICTURE_NAMES[mix.top === 'td' ? 'blender' : 'td']} + ${PICTURE_NAMES[mix.top]} 겹친 실제 화면` : frontPicture ? `${PICTURE_NAMES[frontPicture]} 실제 화면${tdHasBlender ? '(Blender 화면이 TD 안에서 합쳐짐)' : ''}` : ownPicture === '임시 MOCK' ? 'MOCK 미리보기' : ownPicture} · {window.creativeConnections ? '로컬 AI·외부 연결 사용 가능' : '브라우저 조작 시험'}</span><div className="toolbar-actions">{started && <><button className="icon-button" disabled={!canUndoAny || !!snapshot.gesture} onClick={undo} title={undoBusy ? '외부 프로그램의 답을 기다리는 중' : unified.undoLabel(store)} aria-label={undoBusy ? '확인 중…' : '실행 취소'} aria-busy={undoBusy || undefined}><Undo2 size={16} strokeWidth={1.5} aria-hidden="true" /></button><button className="icon-button" disabled={!canRedoAny || !!snapshot.gesture} onClick={redo} aria-label="다시 실행" title="다시 실행"><Redo2 size={16} strokeWidth={1.5} aria-hidden="true" /></button><button onClick={saveFile} disabled={!!snapshot.gesture} title={safety.dirty ? '저장하지 않은 변경이 있어요' : undefined}><Save size={14} strokeWidth={1.5} aria-hidden="true" />{safety.dirty ? '저장 •' : '저장'}</button><button className="icon-button" aria-label="패널 배치 초기화" title="패널 배치 초기화" onClick={() => window.dispatchEvent(new Event('cw-reset-panels'))}><PanelIcon kind="reset" /></button></>}{safety.hasPrevious && <button onClick={safety.restorePrevious} title="다른 작품으로 바꾸기 직전의 작업(이 컴퓨터에 남겨 둔 것)을 다시 열어요">직전 작업</button>}<label className="file-control"><FolderOpen size={14} strokeWidth={1.5} aria-hidden="true" />열기<input ref={openInput} type="file" accept=".json,application/json" aria-label="작품 파일 열기" onChange={e => { void load(e.target.files?.[0]); e.target.value = '' }} /></label></div>
+    <button className="palette-trigger" aria-label="명령 검색" aria-haspopup="dialog" title="명령 검색 (Ctrl+K · F3)" onClick={() => setPaletteOpen(true)}><Search size={14} strokeWidth={1.5} aria-hidden="true" /><kbd>Ctrl K</kbd></button></div></header>
     {safety.dialog}{safety.prompt}
     {plugAsk && <div className="safety-dialog" role="alertdialog" aria-label="TD에서 실행될 식 확인">
       <p><strong>{plugAsk.item.name} 꽂기 전에</strong> · 이 조각에는 TouchDesigner에서 <strong>실행되는 식 {plugAsk.exprs.length}개</strong>가 있어요. 이 컴퓨터 라이브러리에서 읽은 것이니 내용을 확인해 주세요. (실행·파일·프로세스에 닿는 모양은 데스크톱이 따로 거절해요.)</p>
@@ -644,7 +678,7 @@ function WorkspaceApp() {
         {started && fourReport && !!snapshot.document.composition.nodes['node-four-swarm'] && view === 'result' && !libraryOpen && !selectionSize(objSel) && !sideBySide && !startOpen && <FourPanel report={fourReport} relay={relay} appInTd={appInTd} onAppInTd={setAppInTd} onRebuild={beginFour} onClose={() => setFourReport(null)}
           onOpen={(pr) => { setView('structure'); if (pr !== 'app') structureTabRequest.open(pr === 'live' ? 'ableton' : pr) }} />}
         {previewItem && !sideBySide && <PreviewPicker key={previewItem.id} item={previewItem} onPick={(v) => plugVariant(previewItem, v)} onClose={() => setPreviewItem(null)} />}
-      </ResultStage>{sideBySide && activeVersion && <ResultStage key={`b-${activeVersion.id}`} label="다시 돌린 버전" project={activeVersion.experiment.store.getSnapshot().document} active={view !== 'structure'} startTime={activeVersion.startT}><span className="side-label">다시 · 잡은 순간부터</span></ResultStage>}{started && view === 'result' && <ResultTools />}{started && shownView !== 'structure' && !sideBySide && <WorkTimeline />}</div><div className="editor-workspace" hidden={shownView === 'result'}><div className="editor-toolbar"><div className="branch-tabs" aria-label="원본과 실험"><button disabled={!!snapshot.gesture} aria-pressed={mode === 'a'} onClick={() => setMode('a')}>A 원본</button><button disabled={!experiment || !!snapshot.gesture} aria-pressed={mode === 'b'} onClick={() => setMode('b')}>B 실험</button><span className="muted">파일을 열면 해당 문서의 Undo가 초기화됩니다.</span></div>
+      </ResultStage>{sideBySide && activeVersion && <ResultStage key={`b-${activeVersion.id}`} label="다시 돌린 버전" project={activeVersion.experiment.store.getSnapshot().document} active={view !== 'structure'} startTime={activeVersion.startT}><span className="side-label">다시 · 잡은 순간부터</span></ResultStage>}{started && view === 'result' && <ResultTools />}{started && shownView !== 'structure' && !sideBySide && <WorkTimeline />}</div><div className="editor-workspace" hidden={shownView === 'result'}><div className="editor-toolbar"><div className="branch-tabs" aria-label="원본과 실험"><button disabled={!!snapshot.gesture} aria-pressed={mode === 'a'} onClick={() => setMode('a')}>A 원본</button><button disabled={!experiment || !!snapshot.gesture} aria-pressed={mode === 'b'} onClick={() => setMode('b')}>B 실험</button><span className="muted" title="파일을 열면 해당 문서의 Undo가 초기화됩니다.">파일을 열면 해당 문서의 Undo가 초기화됩니다.</span></div>
     <NodeTools store={store} selectedId={selected} onSelect={id => { workspace.setSelection(id ? [id] : []); if (id && view === 'result') setView('structure') }} onError={setError} /><SkillTools store={store} library={library} selectedId={selected} onError={setError} onNotice={notify} /></div>
     <div className="workspace-body"><FreePanel id="outline" title="작품 목록"><aside className="node-outline" aria-label="작품 구성" title="클릭 · Shift+클릭 범위 · Ctrl+클릭 더하기/빼기 · Ctrl+A 전부" onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); const all = selectAll(snapshot.document.composition.nodeOrder); anchor.current = all.anchor; workspace.setSelection(all.selection) } }}><h2>작품 구성</h2>{snapshot.document.composition.nodeOrder.map(id => <button key={id} aria-pressed={selectedIds.includes(id)} onClick={e => pickInList(id, modsOf(e))}>{snapshot.document.composition.nodes[id]?.label}</button>)}{selectedIds.length > 1 && <small className="muted">{selectedIds.length}개 고름 · Delete로 함께 지우기</small>}</aside></FreePanel>
       <div className="workspace-canvas structure-only" tabIndex={0} role="region" aria-label="작품 보기 영역" data-view-canvas="true"><div className="structure-container"><FreePanel id="structure" title="구조 편집"><StructureArea project={snapshot.document} store={store} onTear={(item) => { const e = library.addExternal(item); if (!e) notify(`뜯었어요 · ${item.name} (라이브러리)`); return e }} ours={<StructureView project={snapshot.document} store={store} selectedId={selected} selectedIds={selectedIds} onSelect={select} onError={setError} viewKey={shownView} />} /></FreePanel></div></div>
@@ -672,5 +706,7 @@ function WorkspaceApp() {
         { id: 'side', label: sideBySide ? '나란히 비교 끄기' : '나란히 비교', onSelect: () => setSideBySide(s => !s) }] : []),
     ]} />}
     {toast && <Toast key={toast.id} text={toast.text} action={toast.undo ? '되돌리기' : undefined} onAction={toast.undo} onDone={() => setToast(null)} />}
+    <Toaster position="bottom-right" theme="dark" visibleToasts={3} offset={16} gap={8} />
+    <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} commands={paletteCommands} />
   </main>
 }

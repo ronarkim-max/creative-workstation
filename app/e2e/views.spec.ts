@@ -115,10 +115,15 @@ test('결과 화면 몰입(E4-RESULT-Q 2안): 가만히 있으면 도구가 사�
   await timersPass(page, HIDE_DELAY_MS + 600) // "숨지 않음" 확인 — 없음을 보려면 앱의 숨기기 시간(2초)을 넘겨 기다려야 함(조건 기다림 불가)
   await expect(main).toHaveAttribute('data-chrome', 'on')
   await expect(page.getByRole('button', { name: '도구 계속 보이기' })).toHaveAttribute('aria-pressed', 'true')
-  // 위 띠가 두 줄로 넘어가도(Windows 글꼴·배율) 보기 탭과 겹치지 않고, 그림은 맨 위부터 (Codex Windows 확인 관찰 2026-11-04)
+  // 위 띠가 글꼴·배율로 커져도(Windows) 보기 탭이 이름·오른쪽 도구와 겹치지 않고, 그림은 맨 위부터 (Codex Windows 확인 관찰 2026-11-04)
+  // PD-11: 보기 탭이 위쪽 줄 가운데로 들어왔으므로 "탭이 아래 줄에 있나"가 아니라 같은 줄의 세 칸(이름 · 보기 탭 · 오른쪽 도구)이 서로 안 겹치는지로 본다.
   await page.addStyleTag({ content: '.workspace-toolbar *{font-size:22px!important}' })
-  const box = await page.evaluate(() => { const q = (s: string) => (globalThis as unknown as { document: { querySelector(s: string): { getBoundingClientRect(): { top: number; bottom: number } } } }).document.querySelector(s).getBoundingClientRect(); return { header: q('.workspace-toolbar').bottom, tabs: q('.workspace-viewbar').top, stage: q('.result-stage').top } })
-  expect(box.tabs).toBeGreaterThanOrEqual(box.header - 0.5)
+  type Rect = { left: number; right: number; top: number; bottom: number }
+  const box = await page.evaluate(() => { const q = (s: string): Rect => (globalThis as unknown as { document: { querySelector(s: string): { getBoundingClientRect(): Rect } } }).document.querySelector(s).getBoundingClientRect(); return { header: q('.workspace-toolbar'), brand: q('.toolbar-brand'), tabs: q('.workspace-viewbar'), end: q('.toolbar-end'), stage: q('.result-stage').top } })
+  expect(box.tabs.left).toBeGreaterThanOrEqual(box.brand.right - 0.5)
+  expect(box.end.left).toBeGreaterThanOrEqual(box.tabs.right - 0.5)
+  expect(box.tabs.top).toBeGreaterThanOrEqual(box.header.top - 0.5)
+  expect(box.tabs.bottom).toBeLessThanOrEqual(box.header.bottom + 0.5)
   expect(box.stage).toBe(0)
   // 구조 화면에서는 숨기지 않는다
   await page.getByRole('button', { name: '도구 계속 보이기' }).click()

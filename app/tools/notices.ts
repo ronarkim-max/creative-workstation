@@ -5,7 +5,7 @@
  * 라이선스 글이 없는 패키지는 "(라이선스 파일 없음 — 확인 필요)"로 표시하고 끝 코드 1.
  */
 import { execFileSync } from 'node:child_process'
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -19,8 +19,13 @@ for (const dir of dirs) {
   if (pkg.name.startsWith('@types/')) continue // 타입 정의는 번들에 들어가지 않음
   const key = `${pkg.name}@${pkg.version}`
   if (seen.has(key)) continue
-  const file = readdirSync(dir).find((f) => /^(licen[cs]e|copying)(\.|$)/i.test(f))
-  seen.set(key, { name: pkg.name, version: pkg.version, license: pkg.license ?? '(표시 없음)', text: file ? readFileSync(join(dir, file), 'utf8').trim() : null })
+  const isLicenseFile = (f: string) => /^(licen[cs]e|copying)(\.|$)/i.test(f)
+  // 라이선스 글 찾는 순서: 패키지 맨 위 → dist/(예: pretendard는 dist/LICENSE.txt) → tools/license-texts/(묶음에 글이 없는 패키지는 저장소 원문을 받아 보충, 파일 머리에 출처)
+  const top = readdirSync(dir).find(isLicenseFile)
+  const dist = existsSync(join(dir, 'dist')) ? readdirSync(join(dir, 'dist')).find(isLicenseFile) : undefined
+  const supplement = join(here, 'tools', 'license-texts', `${pkg.name.replace('/', '__')}.txt`)
+  const path = top ? join(dir, top) : dist ? join(dir, 'dist', dist) : existsSync(supplement) ? supplement : null
+  seen.set(key, { name: pkg.name, version: pkg.version, license: pkg.license ?? '(표시 없음)', text: path ? readFileSync(path, 'utf8').trim() : null })
 }
 const list = [...seen.values()].sort((a, b) => a.name.localeCompare(b.name))
 const out = ['Creative Workstation — 제3자 고지 (THIRD PARTY NOTICES)', `패키지 ${list.length}개`, '']

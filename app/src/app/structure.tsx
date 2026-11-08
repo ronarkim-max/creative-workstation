@@ -17,9 +17,9 @@ type ModuleNode = Node<{ module: GraphNode; coverage?: 'fixed' | 'wired'; execut
 const mediumOf = (m: GraphNode): string => m.kind === 'audio' ? 'audio' : m.kind === 'visual' ? (isShape(m) ? '3d' : 'image') : m.kind === 'delay' ? 'event' : m.kind === 'output' ? 'out' : 'control'
 function Module({ data, selected }: NodeProps<ModuleNode>) {
   const off = data.coverage === undefined
-  return <div className={`module-node ${selected ? 'selected' : ''}`} data-medium={mediumOf(data.module)} data-coverage={data.coverage ?? 'none'}><small>{supportLine(data.module, data.executors)}</small><strong>{data.module.label}</strong>
+  return <div className={`module-node ${selected ? 'selected' : ''}`} data-medium={mediumOf(data.module)} data-coverage={data.coverage ?? 'none'}><small className="node-kind">{supportLine(data.module, data.executors)}</small><strong className="node-name">{data.module.label}</strong>
     {off && <small className="coverage-badge" title="지금 결과 화면(MOCK)과 실제 소리는 이 노드를 읽지 않아요. 구조에는 그대로 남아 편집·저장할 수 있어요.">결과에 아직 반영 안 됨</small>}
-    {data.module.ports.map((p, i) => <div key={p.id} className="port-row" data-domain={p.domain}><Handle id={p.id} type={p.direction === 'in' ? 'target' : 'source'} position={p.direction === 'in' ? Position.Left : Position.Right} style={{ top: 74 + i * 25 }} /><span>{p.label}</span><small title={p.direction === 'in' && p.combine ? `여러 연결을 받아 ${p.combine === 'audio-sum' ? '소리를 같은 세기 합으로 섞어요(각 1/√n)' : p.combine === 'control-sum' ? '값을 더해요' : '사건을 시간 순서로 합쳐요'}` : undefined}>{p.domain}{p.direction === 'in' && p.combine ? ` · ${p.combine === 'audio-sum' ? '섞기' : p.combine === 'control-sum' ? '더하기' : '합치기'}` : ''}</small></div>)}
+    {data.module.ports.map((p) => <div key={p.id} className="port-row" data-domain={p.domain}><Handle id={p.id} type={p.direction === 'in' ? 'target' : 'source'} position={p.direction === 'in' ? Position.Left : Position.Right} /><span>{p.label}</span><small title={p.direction === 'in' && p.combine ? `여러 연결을 받아 ${p.combine === 'audio-sum' ? '소리를 같은 세기 합으로 섞어요(각 1/√n)' : p.combine === 'control-sum' ? '값을 더해요' : '사건을 시간 순서로 합쳐요'}` : undefined}>{p.domain}{p.direction === 'in' && p.combine ? ` · ${p.combine === 'audio-sum' ? '섞기' : p.combine === 'control-sum' ? '더하기' : '합치기'}` : ''}</small></div>)}
   </div>
 }
 const nodeTypes = { module: Module }

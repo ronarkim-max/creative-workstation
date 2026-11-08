@@ -1,3 +1,4 @@
+import { toast as sonner } from 'sonner'
 import type { Project } from '../model/types.ts'
 import { FragmentBench } from './fragment-bench.tsx'
 import type { AssemblyChoice, FragmentEdits } from '../loop/cut.ts'
@@ -29,7 +30,15 @@ export function Toast({ text, action, onAction, onDone }: { text: string; action
   const done = useRef(onDone)
   useEffect(() => { done.current = onDone })
   useEffect(() => { const t = setTimeout(() => done.current(), action ? 6000 : 2600); return () => clearTimeout(t) }, [text, action])
-  return <div className="loop-toast" role="status">{text}{action && <button onClick={() => { onAction?.(); onDone() }}>{action}</button>}</div>
+  // PD-11: 보이는 알림은 sonner(MIT)가 오른쪽 아래에 스프링으로 띄운다(<Toaster/>는 App에). 닫히는 시간은 위 시계가 그대로 정하고(TOAST-STUCK),
+  // 알림 모양은 전과 같은 `.loop-toast`·role=status — 되돌리기 단추는 그 단추로 되돌린다.
+  const act = useRef(onAction)
+  useEffect(() => { act.current = onAction })
+  useEffect(() => {
+    const id = sonner.custom((tid) => <div className="loop-toast" role="status">{text}{action && <button onClick={() => { act.current?.(); sonner.dismiss(tid); done.current() }}>{action}</button>}</div>, { duration: Infinity, unstyled: true })
+    return () => { sonner.dismiss(id) }
+  }, [text, action])
+  return null
 }
 
 interface Editing { id: string; field: 'name' | 'tags' | 'folder'; value: string }
