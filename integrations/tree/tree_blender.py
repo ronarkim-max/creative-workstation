@@ -183,7 +183,7 @@ def _leaf_cluster(rnd):
     bm = bmesh.new()
     L, W = 0.34, 0.13
     stations = 4
-    for k in range(22):  # 작은 잎 22장이 다발 둘레에 성기게(뭉친 덩어리로 안 보이게)
+    for k in range(16):  # 작은 잎 16장이 다발 둘레에 성기게(뭉친 덩어리로 안 보이게)
         rot = (Matrix.Rotation(rnd.uniform(0, 6.283), 4, 'Z') @ Matrix.Rotation(math.radians(rnd.uniform(-80, -15)), 4, 'X')
                @ Matrix.Rotation(math.radians(rnd.uniform(-35, 35)), 4, 'Y'))
         sc = rnd.uniform(0.6, 1.3)
@@ -596,9 +596,9 @@ def build():
         mountains.data.materials.append(mmat)
         link(mountains)
 
-    seed = _mark(bpy.data.objects.new('CW_Tree_Seed', _sphere('CW_Tree_Seed', 0.22, 3)))
+    seed = _mark(bpy.data.objects.new('CW_Tree_Seed', _sphere('CW_Tree_Seed', 0.15, 3)))
     seed.location = (0, 0, 0.78)
-    seed.data.materials.append(_emitmat('CW_Tree_SeedMat', (1.0, 0.75, 0.35), ctrl, '2.2*max(0,1-g*7)'))
+    seed.data.materials.append(_emitmat('CW_Tree_SeedMat', (1.0, 0.75, 0.35), ctrl, '0.9*max(0,1-g*7)'))
     link(seed)
     _drive(seed, 'scale', 'max(0,1.15-1.2*min(max((g-0.05)/0.12,0),1))', ctrl)
 
@@ -678,9 +678,9 @@ def _start_smoothing():
         for k in KEYS:
             want, cur = float(ctrl.get(k, 0.0)), float(ctrl.get(SMOOTH[k], 0.0))
             # growth는 나무 전체(Geometry Nodes)를 다시 계산하므로 0.0015 넘게 바뀔 때만(real-app 2026-11-08: 30번/초로 바꾸면 Blender가 버벅임)
-            step = (want - cur) * (0.5 if k in ('sway', 'flutter') else 0.25)
+            # 걸음 제한 없음(real-app 2026-11-08: Blender가 느릴 때 걸음 제한이 TD보다 20~40초 늦게 만듦) — 매끄럽게만
             if abs(want - cur) > (0.0015 if k == 'growth' else 1e-4):
-                ctrl[SMOOTH[k]] = cur + (step if k != 'growth' else max(-0.01, min(0.01, want - cur)))
+                ctrl[SMOOTH[k]] = cur + (want - cur) * (0.5 if k in ('sway', 'flutter') else 0.35)
                 moved = True
         if moved:
             ctrl.update_tag()
