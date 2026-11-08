@@ -39,6 +39,8 @@
 | `LIMITS.md` | 크기·개수 상한과 이유 |
 | `BORROWING_LEDGER.md` | 차용·라이선스 |
 | `CREATIVE_TECHNOLOGY_RESEARCH_PHILOSOPHY.md` · `OPEN_CREATIVE_SIMPLE_INTERACTION_PRINCIPLE.md` | 철학 확장(2026-11-04 승인) — 정본 |
+| `source-gate/` (`packets.json`·`rejected.json`·`READ_LEDGER.jsonl`) + `app/tools/source-gate.ts` | PK-00 원문 진실성 검사 — 패킷의 원문이 열리는지·읽은 뒤 바뀌었는지·기준 SHA 표류·옛 현황 문장·사용자 기각안 확인. 설정·기록 파일(코드 아님) |
+| `pk-reports/PK-NN.md` | BUILD_SPEC 패킷별 완료 보고(스펙 §31 형식). 상태는 `STATUS_REGISTRY.md`가 정본 |
 | `CONTINUOUS_CREATIVE_DESIGN_CHARTER_20261105.md` · `CONTINUOUS_CREATIVE_DESIGN_INDEX_20261105.md` · `DOMINO_00*.md` | 연속 창작 기획 헌장(승인된 작업 방식)과 그 설계안(AI 제안, PROVISIONAL) |
 
 **기록(동결)** — 그날의 사실을 남긴 것. **고치지 않는다**(지금 상태와 다를 수 있음 → 지금 상태는 위 정본에서).

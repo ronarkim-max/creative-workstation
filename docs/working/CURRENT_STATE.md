@@ -2,6 +2,10 @@
 
 문서 역할은 `README.md`(문서 지도). 항목별 상태는 `STATUS_REGISTRY.md`, 남은 일은 `TASKS.md`, 검사는 `DEV_CHECKS.md`. 2026-11-04 이전 이야기는 `history/CURRENT_STATE_2026-10-31_to_2026-11-04.md`(그대로 옮김).
 
+## 지금 (2026-11-09 08:3x, BUILD_SPEC PK-00 — 작업 브랜치 `claude/pk-00-20-build`, 코드 브랜치 `claude/pd-00-02-first-artwork` 위, main 아님)
+- 사용자 지시: `CREATIVE_WORKSTATION_BUILD_SPEC_20261109.md`(계획 브랜치)의 PK-00→PK-20을 순서대로 구현·검증. **PK-00 = `app/tools/source-gate.ts`** 구현(IMPLEMENTED·unit 23). 스펙·코드 사이 불일치 10건과 기준 SHA 표류(+2·+2)를 실제로 찾아 `source-gate/packets.json`에 기록. 보고서 `pk-reports/PK-00.md`. 독립 검토 UNVERIFIED(Codex 없음), 원문 20개 UNREAD가 게이트에 그대로 보임.
+- 상태·등급은 `STATUS_REGISTRY.md` 마지막 절. 다음 PK-01.
+
 ## 지금 (2026-11-09 00:0x, 밤샘 — PD-11 마무리 → PD-12로)
 - 승인(결정 NIGHT-EXT/INSTALL/SENSOR/DEPLOY/FILES-01): 외부 앱 조작·TD 동의 창 Claude가 누름 · 무료만 설치 · 마이크·카메라 안 씀 · 제자리 업데이트 + 새 ZIP · 파일 관리자·터미널. PC 폴더 연결: 실행본 폴더 · `문서\Creative-Workstation` · `다운로드`.
 - **PD-11 D-03·D-04(Claude 범위 끝):** 버전 나란히 재기 미니 그래프 = 줄의 매체 색(GAP-042), 떠 있는 판 머리줄 통일, 합치기 고르기 줄 정렬, 버전 나무 지금 줄. 실제 PC(agent-desktop)에서 작품 1 → 후보 → 결과 → 나무 → 나란히 재기 실행 확인. 시험: artwork·loop e2e 81 통과. **남은 것 = 사용자 D-05**(써 보고 피드백 · 노브 A/B 고르기, 권장 B) · 라이트 테마는 범위 밖.

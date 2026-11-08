@@ -179,3 +179,10 @@
 | 페이지 나눠 쓰기(§12) | 약 −15초 | — | 시험 격리 잃음 | 떨어짐 | — | — | 쓰지 않음 |
 | 화면 시험 병렬(§2) · 바뀐 곳만 고르기(§7) | — | — | — | 앞서 불안정·이득 작음으로 검증됨 | — | — | 다시 하지 않음 |
 - 철학 정합성(PHILOSOPHY-OPS-01): 앱 동작·창작 기능은 바뀐 것 없음(시험 도구와 검사 순서만). 핵심 묶음이 뜯기·꽂기·여기서부터 다시·원본 보호·Undo·직접 편집을 담아, 빠른 단계에서도 창작 한 바퀴를 먼저 본다.
+
+## 15. SOURCE GATE — 패킷을 맡기 전 원문 검사 (2026-11-09, BUILD-SPEC-PK-00)
+`node app/tools/source-gate.ts check PK-NN [--fetch] [--remote] [--require-read] [--scan <작업지시 파일>]` · `links [--fetch]` · `attest PK-NN <ref>:<경로>… --by <이름>` · `refresh-refs`.
+- 보는 것: 원문 링크가 열리는가(OK/MISSING_PATH/UNKNOWN_REF/NOT_FETCHED) · 읽기 기록 대비 원문이 바뀌었나(READ/STALE/UNREAD) · 스펙이 고정한 기준 SHA 표류 · `README_START_HERE`의 옛 현황 문장 · 되살리면 안 되는 사용자 기각안 · 스펙 "파일:"의 코드 위치가 실제로 있나.
+- **읽기 기록은 자기 신고**다(읽었다는 증명 아님). 막는 것: 깨진 링크·미수신 ref 항상, UNREAD/STALE는 `--require-read`일 때만. 코드를 고치거나 되돌리지 않는다.
+- 설정은 `docs/working/source-gate/`. 스펙·계획 문서는 계획 브랜치에 있어 도구가 git으로 각 ref에서 읽는다(합치지 않음). 새 PK에 착수하면 `packets.json`에 그 PK의 PD/CW를 채우고 `landmarkCorrections`에 스펙과 코드의 차이를 기록한다.
+

@@ -160,3 +160,10 @@
 | LIB-STORE-Q · PORT-TOKEN-Q | 구현 | unit + node + loopback + Windows 실행본 | `P8_OPEN_RULES_CW800.md` |
 | AI 적용 규칙(인터뷰 7라운드) · AI 구조 제안 화면 | 구현(가짜 AI) | unit + dom + e2e | `ai-apply-policy.ts` |
 | WIN-BUILD Windows 묶기·켜 보기 | 구현 | GitHub windows-latest | `.github/workflows/windows.yml` |
+
+## BUILD_SPEC_20261109 개발 패킷 (PK-00~20) — 스펙은 계획 브랜치 `docs/master-execution-plan-20261106`
+상태는 이 표에만. 보고서는 `pk-reports/PK-NN.md`(스펙 §31 형식). **독립 검토 전에는 DONE으로 쓰지 않는다**(스펙 §27).
+| 패킷 | 상태 | 최고 시험 등급 | 독립 검토 | 비고 |
+|---|---|---|---|---|
+| PK-00 SOURCE GATE | IMPLEMENTED (`node app/tools/source-gate.ts`) | unit 23 + 실제 저장소 21패킷·링크 291개 실행 | **UNVERIFIED** (Codex 없음) | 원문 20개 UNREAD 남음 · `pk-reports/PK-00.md` · `where.ts BUILD-SPEC-PK-00` |
+
