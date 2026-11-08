@@ -5,6 +5,10 @@
 ## 지금 (2026-11-09 00:0x, 밤샘 — PD-11 마무리 → PD-12로)
 - 승인(결정 NIGHT-EXT/INSTALL/SENSOR/DEPLOY/FILES-01): 외부 앱 조작·TD 동의 창 Claude가 누름 · 무료만 설치 · 마이크·카메라 안 씀 · 제자리 업데이트 + 새 ZIP · 파일 관리자·터미널. PC 폴더 연결: 실행본 폴더 · `문서\Creative-Workstation` · `다운로드`.
 - **PD-11 D-03·D-04(Claude 범위 끝):** 버전 나란히 재기 미니 그래프 = 줄의 매체 색(GAP-042), 떠 있는 판 머리줄 통일, 합치기 고르기 줄 정렬, 버전 나무 지금 줄. 실제 PC(agent-desktop)에서 작품 1 → 후보 → 결과 → 나무 → 나란히 재기 실행 확인. 시험: artwork·loop e2e 81 통과. **남은 것 = 사용자 D-05**(써 보고 피드백 · 노브 A/B 고르기, 권장 B) · 라이트 테마는 범위 밖.
+- **PD-12:** 조각 2 MIDI 우클릭 배우기(GAP-025, `PD12_RECORDED_INPUT.md`) · 조각 3 기록 노드 기본 보간(GAP-030 사용자 결정에 맞춤). 장면(GAP-023)은 결정 요청 **SCENE-Q**(DECISION_REQUESTS) — 버전 재사용 권장.
+- **PD-13:** EXT-ROLE-01 조사 `PD13_EXT_ROLE_01_RESEARCH.md`(Houdini A/B 유력·Unreal·Resolume 보류). 무료판 설치는 SideFX·Epic **계정 로그인이 필요**해 못 함 → 아침 결정.
+- **PD-14 배포:** `tools/package-windows.sh`가 `mcp-hub.cjs`를 빠뜨리던 버그(그 ZIP은 안 켜졌을 것)·CSS 글꼴 절대 경로 고침 → 새 ZIP `다운로드\Creative-Workstation-PD11-Night-f2d563e-Windows.zip`(SHA256 b84b8279…) — **실제 Windows에서 풀어 켜고 작품 1이 도는 것 확인**(`다운로드\CW-PD11-Night-test`). 쓰시던 실행본도 UI + 데스크톱 코드 제자리 갱신(백업 `resources\app\bak-night-152657`), 켜짐 확인.
+- 시험: vitest 841 · check:outside 62 · desktop shell 4 · e2e 135/136(실패 PD-06은 다른 검사와 겹친 부하 중 — 따로 2번 통과). 위험: 무거운 e2e가 부하에 민감.
 - agent-desktop 주의: `aria-pressed`(switch로 보임)·`aria-expanded` 단추는 `click`(기본 동작)으로 안 눌림 → `toggle`/`expand`를 씀(앱 문제 아님 — 사람 마우스·키보드는 됨).
 
 ## 앞 (2026-11-08 23:3x, PD-11 합치기 + 다듬기 2 — 작업 브랜치 `claude/pd-00-02-first-artwork`)
