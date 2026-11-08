@@ -126,3 +126,18 @@ test('결과 화면 몰입(E4-RESULT-Q 2안): 가만히 있으면 도구가 사�
   await timersPass(page, HIDE_DELAY_MS + 600) // "숨지 않음" 확인 — 없음을 보려면 앱의 숨기기 시간(2초)을 넘겨 기다려야 함(조건 기다림 불가)
   await expect(main).toHaveAttribute('data-chrome', 'on')
 })
+
+test('VIEW-POS-01: 보기마다 구조 화면의 위치·확대를 따로 기억한다(Issue #45) — 구조에서 옮긴 화면은 나란히에 안 따라가고, 다녀오면 그대로', async ({ page }) => {
+  await page.goto('/?start=example')
+  await page.getByRole('button',{name:'구조',exact:true}).click()
+  const viewport = page.locator('.react-flow__viewport'), pane = page.locator('.react-flow__pane')
+  await expect(viewport).toBeVisible()
+  await expect.poll(() => viewport.getAttribute('style')).toContain('translate')
+  const box = (await pane.boundingBox())!
+  await page.mouse.move(box.x + 40, box.y + box.height - 40); await page.mouse.down(); await page.mouse.move(box.x + 240, box.y + box.height - 140, { steps: 8 }); await page.mouse.up()
+  const moved = await viewport.getAttribute('style')
+  await page.getByRole('button',{name:'나란히',exact:true}).click()
+  await expect.poll(() => viewport.getAttribute('style')).not.toBe(moved) // 나란히는 자기 화면(처음이면 칸에 맞춤)
+  await page.getByRole('button',{name:'구조',exact:true}).click()
+  await expect.poll(() => viewport.getAttribute('style')).toBe(moved) // 구조로 돌아오면 옮겨 둔 그대로
+})
