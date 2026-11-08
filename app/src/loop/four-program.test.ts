@@ -45,7 +45,7 @@ describe('FOUR-01 네 프로그램 한 작품', () => {
     expect(Object.values(c.report).every((r) => r.used)).toBe(true)
   })
 
-  it('지은 작품: 올바르고 · 실행되고 · 3D와 소리가 나오고 · 소리의 높이는 Max에서 옮긴 계산 그대로 · 한 번에 실행 취소', () => {
+  it('지은 작품: 올바르고 · 실행되고 · 3D가 나오고 · Max가 이어져 있으면 소리 계산은 Max만(앱은 같은 계산을 안 함, DEDUP) · 한 번에 실행 취소', () => {
     const p = aiCanvasProject('네 프로그램 작품'), store = createDocumentStore(p)
     const c = chooseFour({ td, blender, ableton, max })
     const { ops } = fourProgramOps(p, c, { lo: 0, hi: 127 }, 'route-four-1')
@@ -54,22 +54,31 @@ describe('FOUR-01 네 프로그램 한 작품', () => {
     const doc = store.getSnapshot().document
     expect(validateProject(doc)).toEqual([])
     const nodes = doc.composition.nodes
-    expect(nodes[FOUR_IDS.max]!.tags).toContain('from-max')
-        for (const v of [0, 0.5, 1]) expect(runExpr(nodes[FOUR_IDS.max]!.code!.source, v, 0).value).toBeCloseTo(440 * 2 ** ((48 + 36 * v - 69) / 12), 9) // Max와 같은 값(scale → mtof)
-    expect(exprParsed(FOUR_VOICE).ok).toBe(true)
+    expect(nodes[FOUR_IDS.max]).toBeUndefined() // scale → mtof는 Max 안에서만(앱이 또 계산하지 않음)
+    expect(nodes[FOUR_IDS.voice]).toBeUndefined()
+    expect(c.report.max.text).toContain('Max가 직접 계산')
     expect(linksOf(doc).routes.map((x) => x.id)).toEqual(['route-four-1'])
     expect(linksOf(doc).blenderToTd).toBe(true)
     const ex = analyzeExecution(doc.composition)
     expect(ex.ok && ex.executable).toBe(true)
     const seen = runOutputs(doc, 2)
-    expect(seen.pcm.has(FOUR_IDS.voice)).toBe(true) // 식 소리가 실제 샘플을 냄
-    const hz = seen.xs.get(FOUR_IDS.voice)!
-    expect(hz.every((v) => v > 130 && v < 1050)).toBe(true) // 정렬 0..1 → Max 계산(scale 48..84 → mtof) = 131..1047Hz
     expect(seen.outputs.some((x) => x.values.some((v) => v !== x.values[0]))).toBe(true)
-    expect(fourParts(doc).map((x) => x.program)).toEqual(expect.arrayContaining(['live', 'max', 'app', 'td', 'blender']))
+    expect(fourParts(doc).map((x) => x.program)).toEqual(expect.arrayContaining(['live', 'app', 'td', 'blender']))
     store.undo()
     expect(store.getSnapshot().document.composition.nodeOrder).toEqual(p.composition.nodeOrder)
     expect(linksOf(store.getSnapshot().document).routes).toEqual([])
+  })
+
+  it('Max가 없으면 그 계산은 앱이 맡음(하나뿐이라 두 번이 아님) — 소리 높이는 같은 식(scale → mtof)', () => {
+    const p = aiCanvasProject(), store = createDocumentStore(p)
+    const c = chooseFour({ td, blender, ableton, max: null })
+    const r = store.dispatch({ id: 'x', label: 'x', origin: 'user', ops: fourProgramOps(p, c, null, 'r').ops })
+    if (!r.ok) throw new Error(r.error.message)
+    const nodes = store.getSnapshot().document.composition.nodes
+    for (const v of [0, 0.5, 1]) expect(runExpr(nodes[FOUR_IDS.max]!.code!.source, v, 0).value).toBeCloseTo(440 * 2 ** ((48 + 36 * v - 69) / 12), 9)
+    expect(exprParsed(FOUR_VOICE).ok).toBe(true)
+    const seen = runOutputs(store.getSnapshot().document, 2)
+    expect(seen.pcm.has(FOUR_IDS.voice)).toBe(true)
   })
 
   it('정직: 받은 구조가 없는 프로그램은 쓰지 않고 이유 · Max 없으면 우리 식이라고 이름에 씀', () => {

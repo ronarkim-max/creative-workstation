@@ -51,7 +51,7 @@ describe('CW-402', () => {
     expect(coupling(store)).toBe(0.4)
     expect(store.getSnapshot().document.composition.edges['edge-sim-fm']).toBeUndefined()
   })
-  it('늦음: 준비가 목표(작품 2초)보다 늦게 끝나면 기본은 취소(원본 유지) — 몰래 다음으로 넘기지 않음', () => {
+  it('늦음: 정해진 시각(at)을 놓치면 미룰 경계가 없어 취소(원본 유지)', () => {
     const store = createDocumentStore(simExampleProject()), rt = new ShadowRuntime(store)
     const t = rt.prepare(flip, { requested: 1, ready: 2.5 })
     rt.arm(t.id, { kind: 'at', at: 2 }, 2.5)
@@ -59,10 +59,10 @@ describe('CW-402', () => {
     frames(2.5, 4, (now) => rt.tick(now))
     expect(store.getSnapshot().document.composition.edges['edge-sim-fm']).toBeDefined()
   })
-  it('늦음 defer(경계일 때만): 바퀴가 경계를 지나쳐 버리면(멈춤 등) 다음 경계로 미루고 몇 번 미뤘는지 남긴다 · asap은 바로', () => {
+  it('늦음 기본 = 미루기(SHADOW-LATE-01, 경계일 때): 바퀴가 경계를 지나쳐 버리면(멈춤 등) 다음 경계로 미루고 몇 번 미뤘는지 남긴다 · asap은 바로', () => {
     const store = createDocumentStore(simExampleProject()), rt = new ShadowRuntime(store)
     const t = rt.prepare(flip, { requested: 0.5 })
-    rt.arm(t.id, { kind: 'boundary', every: 1 }, 0.5, 'defer')
+    rt.arm(t.id, { kind: 'boundary', every: 1 }, 0.5) // SHADOW-LATE-01: 기본이 미루기
     rt.tick(0.5); rt.tick(1.5) // 1초 경계를 0.5초 넘겨서야 바퀴가 옴
     expect(t).toMatchObject({ state: 'armed', target: 2, times: { deferred: 1 } })
     rt.tick(2)

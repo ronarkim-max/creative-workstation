@@ -21,8 +21,9 @@
 ## Claude — 지금 (승인 범위)
 - [x] NO-PAID-API-01: 구독 CLI에 종량제 인증 환경 변수 안 넘김(시험: local-models.test.cjs)
 - [x] MAP-02 기본 범위: 관찰 범위 → 대상 선언 범위(Blender soft 범위를 구조에 실음)
-- [ ] DEDUP: FOUR-01 앱이 Max와 같은 scale→mtof 계산을 하지 않게 · 그물 멈출 때 값 복구
-- [ ] SHADOW-LATE-01 기본 "미루기"
+- [x] DEDUP: FOUR-01 — Max가 이어져 있으면 앱은 같은 계산(scale→mtof·소리)을 안 함(Max 없을 때만 앱이 맡음)
+- [ ] 그물(MESH-01) 멈출 때 TD·Max·Blender 값 원래대로 돌리기(감사 result11)
+- [x] SHADOW-LATE-01 기본 "미루기"(경계가 있을 때 · at·now는 미룰 곳이 없어 취소)
 - [ ] KEEP-STARRED-01 별표만 남기기
 - [ ] VIEW-POS-01 보기마다 화면 위치·확대 기억
 - [ ] MCP-UNDO-01 / MCP-COPY-01 짓기 통째로 실행 취소 · 사용자 파일은 복사본에

@@ -5,7 +5,8 @@
  * 지금 이어진 네 프로그램의 **실제 구조**에서 한 작품을 짓는다(가짜 노드 없음 — 받은 구조에 없는 것은 쓰지 않고 이유를 말함):
  *   Live 값(장치 노브 등, 읽기만) ─→ 앱 입자 무리(실제 시뮬레이션)의 힘
  *   입자 무리 ─→ 앱 3D 형태(실제 표면) ─→ 결과 그림 ─→ TD from_app(앱 그림이 TD 안에서 합쳐짐)
- *   입자 정렬(0..1) ─→ **Max 패치에서 옮겨 온 계산**(앱이 같은 값을 Max 숫자 상자에도 넣어 Max가 직접 계산 — Max 소리)(실제 상자 사슬 → 우리 식) ─→ 식 소리 ─→ 결과 소리(→ Live 클립으로 보낼 수 있음)
+ *   입자 정렬(0..1) ─→ Max 숫자 상자(앱이 값만 넣음) ─→ **Max가 직접 계산하고 소리를 냄**(같은 계산을 앱이 또 하지 않음 — DEDUP 2026-11-08).
+ *   Max가 없을 때만 앱이 그 계산을 식으로 맡아 식 소리 ─→ 결과 소리.
  *   입자 정렬 ─→ TD 'swarm' 채널(OSC) ─→ TD 자기 그림(look) · 잇기(Mapping) ─→ Blender 물체 값 ─→ Blender 그림 ─→ TD from_blender
  * 결과 = TD out_picture(TD + Blender + 앱이 함께 만든 한 그림) + 앱 식 소리.
  *
@@ -84,7 +85,7 @@ export function chooseFour(i: FourInputs): FourChoice {
     live, max, route,
     report: {
       live: live ? { used: true, text: `${live.label} → 입자 무리의 힘(읽기만, Live 값은 그대로)` } : { used: false, text: i.ableton ? 'Live 세트에 이을 숫자 값이 없어요' : 'Live 구조를 아직 못 받았어요(Live에서 CreativeWorkstation 연결)' },
-      max: max ? { used: true, text: `Max 상자 ${max.boxes.join(' → ')}의 실제 계산을 옮김: ${max.source} (Max 원본은 그대로)` } : { used: false, text: i.max ? 'Max 패치에 옮길 수 있는 계산 상자가 없어요' : 'Max 구조를 아직 못 받았어요(creative_workstation_bridge 패치 열기)' },
+      max: max ? { used: true, text: max.inputPath ? `입자 정렬 → Max 상자 ${max.boxes.join(' → ')}(Max가 직접 계산·소리 — 앱은 같은 계산을 안 함)` : `Max 상자 ${max.boxes.join(' → ')}의 입력 상자를 못 찾아 앱이 그 계산을 맡음: ${max.source}` } : { used: false, text: i.max ? 'Max 패치에 옮길 수 있는 계산 상자가 없어요' : 'Max 구조를 아직 못 받았어요(creative_workstation_bridge 패치 열기)' },
       td: i.td ? (swarm ? { used: true, text: '앱 그림 → TD from_app에서 합쳐짐 · 입자 정렬 → TD swarm 채널(TD 그림 결이 바뀜)' } : { used: true, text: '앱 그림 → TD from_app에서 합쳐짐 · TD에 swarm 채널이 없어 Blender 잇기는 못 함(새 /cw_probe 필요)' }) : { used: false, text: 'TD 구조를 아직 못 받았어요(TD에 /cw_probe)' },
       blender: route ? { used: true, text: `TD swarm → ${target!.label}(잇기) · Blender 그림 → TD 안에서 합쳐짐` } : { used: false, text: !i.blender ? 'Blender 구조를 아직 못 받았어요(Blender 켜기)' : !target ? 'Blender에 이을 숫자 값이 없어요' : 'TD swarm 채널이 없어 이을 수 없어요' },
     },
@@ -108,17 +109,26 @@ export function fourProgramOps(p: Project, c: FourChoice, liveRange: { lo: numbe
   if (c.live) add(liveInputNode(FOUR_IDS.live, c.live, liveRange?.lo ?? 0, liveRange?.hi ?? 1), 40, 200)
   const sim = simNode(FOUR_IDS.sim); sim.label = '입자 무리(실제 시뮬레이션)'; add(sim, 300, 200)
   const form = formNode(FOUR_IDS.form); form.label = '3D 표면(실제 계산)'; add(form, 600, 200)
-  const max = exprNode(FOUR_IDS.max, c.max?.source ?? '440 * pow(2, ((48 + 36 * x) - 69) / 12)')
-  if (c.max) { max.label = `Max 계산: ${c.max.boxes.join(' → ')}`.slice(0, 120); max.tags = ['from-max', 'structure'] } else { max.label = '음 높이 → Hz(우리 식 · Max 없음)' }
-  add(max, 560, 520)
-  const voice = exprVoiceNode(FOUR_IDS.voice, FOUR_VOICE); voice.label = '식 소리(샘플마다 계산)'; voice.params = voice.params.map((q) => q.id === 'level' ? { ...q, base: 0.2 } : q); add(voice, 820, 520)
+  // DEDUP(CW-EXT-ROLE-DEDUP 승인 · 사용자 2026-11-08 21:13 "같은 계산 두 번 하지 않기. 이거는 적용해야 돼"):
+  // Max가 이어져 있으면 그 계산(scale → mtof → 소리)은 Max만 한다 — 앱은 값을 Max 숫자 상자에 넣기만(App.tsx fourMaxIn) 하고 같은 식을 따로 돌리지 않는다.
+  // Max가 없을 때만 앱이 그 계산을 맡는다(그때는 하나뿐이라 두 번이 아님).
+  const appComputes = !(c.max && c.max.inputPath)
+  if (appComputes) {
+    const max = exprNode(FOUR_IDS.max, c.max?.source ?? '440 * pow(2, ((48 + 36 * x) - 69) / 12)')
+    max.label = c.max ? `Max 계산을 앱이 맡음(Max 입력 상자를 못 찾음): ${c.max.boxes.join(' → ')}`.slice(0, 120) : '음 높이 → Hz(우리 식 · Max 없음)'
+    if (c.max) max.tags = ['from-max', 'structure']
+    add(max, 560, 520)
+    const voice = exprVoiceNode(FOUR_IDS.voice, FOUR_VOICE); voice.label = '식 소리(샘플마다 계산)'; voice.params = voice.params.map((q) => q.id === 'level' ? { ...q, base: 0.2 } : q); add(voice, 820, 520)
+  }
   if (c.live) link(FOUR_IDS.live, LIVE_INPUT_PORT, FOUR_IDS.sim, 'force')
   link(FOUR_IDS.sim, 'out', FOUR_IDS.form, 'field')
   link(FOUR_IDS.sim, 'coherence', FOUR_IDS.form, 'pulse')
   link(FOUR_IDS.form, 'out', out, 'image')
-  link(FOUR_IDS.sim, 'coherence', FOUR_IDS.max, 'in')
-  link(FOUR_IDS.max, 'out', FOUR_IDS.voice, 'in')
-  link(FOUR_IDS.voice, 'out', out, 'audio')
+  if (appComputes) {
+    link(FOUR_IDS.sim, 'coherence', FOUR_IDS.max, 'in')
+    link(FOUR_IDS.max, 'out', FOUR_IDS.voice, 'in')
+    link(FOUR_IDS.voice, 'out', out, 'audio')
+  }
   if (c.route) ops.push({ type: 'link.route.add', args: { route: { id: routeId, ...c.route } } })
   ops.push({ type: 'link.blenderToTd.set', args: { on: true } })
   return { ops, nodes }

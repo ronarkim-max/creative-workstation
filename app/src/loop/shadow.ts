@@ -8,7 +8,8 @@
  *             겹치지 않으면 진짜 기록(store.dispatch, 실행 취소 한 칸)으로 적용. 겹치면 적용하지 않고 'conflict' — 사람 손 조작을 덮어쓰지 않음.
  * 늦음(late): 준비가 목표 시각보다 늦게 끝났거나 바퀴가 목표를 지나친 뒤 처음 닿음 →
  *   'defer'(다음 경계로 — 경계가 정해진 경우만), 'cancel'(적용 안 함, 원본 유지), 'asap'(가능한 즉시 — 명시적으로 고른 때만).
- *   기본은 'cancel': 특정 순간이 중요한 의도를 몰래 다음 반복으로 넘기지 않는다(DOMINO-008 §10).
+ *   기본은 'defer'(SHADOW-LATE-01, 사용자 2026-11-08 "권장하는 대로": 하려던 변경이 사라지지 않게 다음 순간으로 미룸).
+ *   정해진 경계가 없는 'at'·'now'는 미룰 곳이 없어 취소(원본 유지). 특정 순간만 의미 있으면 'cancel'을 직접 고른다.
  * 기록: 표마다 요청·준비 완료·목표·실제 적용 시각을 **각 시계 이름과 함께** 남긴다(CW-400) — "준비됨 ≠ 적용됨".
  *
  * 정직: 이 앱의 실시간 처리는 브라우저 메인 스레드의 결과 바퀴 + Web Audio 매개변수(이미 GLIDE로 부드럽게)다. "작업 스레드에서 컴파일"과
@@ -79,7 +80,7 @@ export class ShadowRuntime {
   }
 
   /** 언제 적용할지. 'review'는 approve()로만. now = 지금 결과 시각. */
-  arm(id: string, when: ApplyAt, now: number, late: LatePolicy = 'cancel'): Ticket | undefined {
+  arm(id: string, when: ApplyAt, now: number, late: LatePolicy = 'defer'): Ticket | undefined {
     const t = this.tickets.get(id)
     if (!t || t.state !== 'prepared') return t
     t.applyAt = when; t.late = late; t.state = 'armed'
