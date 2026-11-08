@@ -27,10 +27,13 @@
 | AUD | Draft PR #50 COMPREHENSIVE_QUALITY_AND_PHILOSOPHY_AUDIT_20261105.md Q 항목, PR #62/#63 evidence/STATUS_REGISTRY/OPEN_ISSUES | 실제 구현·Mock·코드·테스트·사용자 실기기 구별 |
 | RUN | PR #43/#52/#62/#63 changed files 및 cw/p3-p7 docs/working/P3_UCR_SLICE_CW300.md, P4_TIME_LATENCY_CW400.md, P5_CAPTURE_CLOSURE_CW500.md, P6_BRANCH_SKILL_CW600.md, P7_AI_MAKING_CW700.md, P8_OPEN_RULES_CW800.md | 현재 실행코드·실제 결함과 구현 조각 |
 | EXTERNAL | Issue #7/#29/#30, docs/working/CONNECT001.md, CONNECTION_STATUS.md, VISUAL01_A_DESIGN.md (PR #63), PR #43/#52/#63, docs/archive/11_*,12_*,13_* | 실제 TD/Blender/Max/DAW/Windows·원본 보호·ACK/Undo |
+| EPL | [EXTERNAL_PROJECT_PRINCIPLE_LEARNING_20261108.md](EXTERNAL_PROJECT_PRINCIPLE_LEARNING_20261108.md) §0~10, USER_APPROVED-DIRECTION 2026-11-08; 현재 MASTER_EXECUTION_PLAN의 EPL-01/UAT-EPL-01 | 외부 실물 Max/TD/Blender 프로젝트 보존→구조/실행/인과 실험→Knowledge/Fragment/Skill/새 생성 능력 추출→다른 작품 적용/변형, 원본 확인·가설·미지원 분리 |
 | OPS | docs/working/DEV_PROCESS.md, TASKS.md, CURRENT_STATE.md, PLAN_20261103.md; prompts/CLAUDE_MASTERPLAN_SESSION.md; PR #50/#61/#62/#63 | 개발·출시·실제 사용자 작품/문서·테스트/성능 |
 | ISSUE | docs/working/GITHUB_ISSUE_COMMENT_INDEX_20261107.md, GitHub Issues #1~47 중 확인된 32건 | 151개 댓글과 ID별 정확 링크 |
 | ARCH | docs/working/ARCHIVE_SECTION_INDEX_20261107.md | archive 00~28 실제 목차와 정확한 행 번호 |
 | SRC | docs/working/GITHUB_SOURCE_INVENTORY_20261107.md; GITHUB_ALL_BRANCH_SOURCE_DELTA_20261107.md (36개 브랜치 추가/수정 원문); GITHUB_PR_COMMENT_INDEX_20261107.md; GITHUB_PR_CODE_REVIEW_INDEX_20261107.md | 모든 소스 MD/JSON/PNG ref·blob, Draft/PR·토론 |
+
+**EPL-01 신규 원문 라우팅 규칙:** 해당 파일을 PD-04/05/07/10/13 및 CW-205/207/503/507/508/604/605/606/700/703/704/705/1000에서 반드시 직접 열어 §2~5(원리/축적/생성), §7~10(기존 아키텍처·실행 단계/실증/권한)을 검토한다. PD/CW 간 협업은 마스터플랜의 UAT-EPL-01에 따라 추적한다. 정본 파일/설계 링크를 더 이상 구버전 PLAN_20261103만으로 대체하지 않는다.
 
 ## B. 제품 납품 단계(PD-00~15)별 필독 원문과 구현 범위
 
@@ -40,17 +43,17 @@
 | PD-01 | CORE[archive13~15]·MEDIA[16~21]·NOW[COMBINE-01/VISUAL-01/E4]·INTR[14~16]·UI·VIS[Ref03~05/10~12/18]·RUN | CW-300~309/900~903/100~110 | 한 개의 실제 출력물/합성 결과·동일 graph 시각·PCM·3D |
 | PD-02 | AI[Issue #46·PR #48]·INTR[7/13/16/19]·DL[047~053,073]·CORE·DOM[001]·SIX·UI[#33]·RUN | CW-700~707/300/703/800 | 실제 모델 창작 요청→새 graph/code→작품 결과·오류 관찰/수정 |
 | PD-03 | CAP[archive24~26, CAP-01]·INTR[3~7/14/16/19]·UI[DL-031~038]·VIS[Ref03~05/13~15]·RUN | CW-500~503/801/805 | Result에서 실제 대상/관계 선택·원인/구조 왕복·직접 조작 |
-| PD-04 | CAP[CUT/TRAJ/FRAG/BIND]·INTR[4/5/21]·DL[072]·DOM[004/005/010]·SIX·RUN | CW-502~508/401/407 | 관찰 경계와 의존성 Cut 구별·편집 Closure·진실/추정 |
-| PD-05 | CAP[25/26]·MEDIA[16/17]·INTR[2/5/19/21]·DOM[003/009]·BRANCH·SKILL·UI·VIS[Ref19~22] | CW-504~507/604/307/804 | Fragment/생성원리 다른 매체/작품에 실제 재조립·Mapping |
+| PD-04 | CAP[CUT/TRAJ/FRAG/BIND]·INTR[4/5/21]·DL[072]·DOM[004/005/010]·SIX·RUN · **EPL** | CW-502~508/401/407 | 관찰 경계와 의존성 Cut 구별·편집 Closure·진실/추정 |
+| PD-05 | CAP[25/26]·MEDIA[16/17]·INTR[2/5/19/21]·DOM[003/009]·BRANCH·SKILL·UI·VIS[Ref19~22] · **EPL** | CW-504~507/604/307/804 | Fragment/생성원리 다른 매체/작품에 실제 재조립·Mapping |
 | PD-06 | CAP·BRANCH·CORE·RUN·INTR[2/3/14/19/21]·VIS[Ref20~22]·SIX | CW-306/607/806/1000 | AI 만든 작품 → 선택/뜯기/다른 매체 재조립 → 실제 결과/Undo |
-| PD-07 | AI[AI-PRO FULL]·DL[008~023/050~053/073]·DOM[002/003/005]·SIX·SKILL·MEDIA·RUN | CW-703~707/800/605 | 없는 연산 직접 생성/연구/검증과 사용자 정밀 편집 · [MCP/Tripo/vork 도입·비중복 설계](MCP_TRIPO_VORK_INTEGRATION_REVISION_20261107.md) §5 P-MCP-00/B/Tripo |
+| PD-07 | AI[AI-PRO FULL]·DL[008~023/050~053/073]·DOM[002/003/005]·SIX·SKILL·MEDIA·RUN · **EPL** | CW-703~707/800/605 | 없는 연산 직접 생성/연구/검증과 사용자 정밀 편집 · [MCP/Tripo/vork 도입·비중복 설계](MCP_TRIPO_VORK_INTEGRATION_REVISION_20261107.md) §5 P-MCP-00/B/Tripo |
 | PD-08 | DOM[003/008/009]·SIX·MEDIA[16~21]·CAP[25]·CORE·RUN | CW-307/804/300~309 | 값 복사 아닌 상태·시간·상호작용 법칙의 매체 간 이전 |
 | PD-08A (PD-08 직후) | **사용자 2026-11-07 직접 긴급 요청** · PD-08/PD-13 · CONNECT001 · integrations/Max · INTERVIEW 17 · MEDIA[16/17/19/20] · [상세 실행 정본](PD08A_ABLETON_MAX_INTEGRATION_20261107.md) · 공식 Live LOM/M4L/Link | CW-100~110/307/400~408/804 + PD-12/13 의존 | **Ableton 최우선**: Live MIDI·Clip·Arrangement·Parameter 양방향, 실제 Audio(VST3 별도), Link/Latency + Max 독립패치 왕복. A0~A7 실앱 인수. 기존 PD-00~15/101 CW 번호 보존 · [MCP Live/Max 후보 선정 및 A0~A6 수정](MCP_TRIPO_VORK_INTEGRATION_REVISION_20261107.md) §3/§5 |
 | PD-09 | BRANCH·INTR[2/3/8/16/17/20/21]·DL[056/062/063]·DOM[004/006/008/009]·SIX | CW-600~604/802~804 | 분기·동기 비교·부분 채택/충돌·급진 실험/원본 |
-| PD-10 | SKILL·INTR[3/5/19/21]·DL[039~046/057~061]·DOM[002/007]·UI·VIS[Ref10~12/18/19] | CW-605/606/805/905 | 사용자 제스처/AI 새 도구·UI 생성·Skill Studio·삭제/복원 |
+| PD-10 | SKILL·INTR[3/5/19/21]·DL[039~046/057~061]·DOM[002/007]·UI·VIS[Ref10~12/18/19] · **EPL** | CW-605/606/805/905 | 사용자 제스처/AI 새 도구·UI 생성·Skill Studio·삭제/복원 |
 | PD-11 | VIS[PNG 22장 전부]·UI[Issue #33/#38/#45]·DL[031~046/054/055]·INTR[3~7/13~16/18/21/22]·GATE·PHIL | CW-900~906 및 관련 화면 CW | 기존 배치 유지·전체 외관 교체·작품/AI/뜯기/재조립 실사용 |
 | PD-12 | CORE·MEDIA·EXTERNAL·INTR[1/9/10/13~18]·DL[065~071]·AUD·RUN | CW-300~408/100~110 | 전문 DSP/GPU/control/sensor의 실제 통합 실행·실측 · [vork 실험적 GPU backend/라이선스·성능 게이트](MCP_TRIPO_VORK_INTEGRATION_REVISION_20261107.md) §5 |
-| PD-13 | AI·EXTERNAL[Issue #29/#30]·DOM[001/002]·CORE·INTR[6~9/13/18/19]·DL[020/064/065]·AUD | CW-100~110/700~707 | 실제 TD/Blender/Max·사용자 AI 기술자·원본 안전 · [Blender MCP 필수 평가, TDMCP·Tripo·Max/Live MCP, vork](MCP_TRIPO_VORK_INTEGRATION_REVISION_20261107.md) §2~6 |
+| PD-13 | AI·EXTERNAL[Issue #29/#30]·DOM[001/002]·CORE·INTR[6~9/13/18/19]·DL[020/064/065]·AUD · **EPL** | CW-100~110/700~707 | 실제 TD/Blender/Max·사용자 AI 기술자·원본 안전 · [Blender MCP 필수 평가, TDMCP·Tripo·Max/Live MCP, vork](MCP_TRIPO_VORK_INTEGRATION_REVISION_20261107.md) §2~6 |
 | PD-14 | OPS·INTR[8~12/13/15/17~22]·DL[023~030]·EXTERNAL·RUN·AUD·GATE | CW-200~209/1000~1005 | 저장·복구·인플레이스 업데이트·출력/배포·제품화/현장 테스트 |
 | PD-15 | INTR[9/10/18/20]·DOM[007/008]·OPS·GATE·PHIL | CW-1100~1105 | 공연·설치·원격·협업은 원문 보존하고 실사용 의존·후순위 구별 |
 
@@ -89,9 +92,9 @@
 | CW-202 | NOW(UCR-FORMAT-Q v2→v3); EXTERNAL(UCR_DESIGN_01 §7); INTR(8/22); RUN | v2 원본 보존 + v3 external/mapping node 이전·이전 파일 지원 |
 | CW-203 | NOW(Undo·수동 TD 손수 변경 유예); INTR(5/8/22); BRANCH; OPS | 실패 시 원본 복구·Undo 세션 생명주기와 영속 분기/조각 분리 |
 | CW-204 | CAP(한 라이브러리); INTR(3/5/11/21); SKILL; RUN(LIBRARY_STORE_CW204) | 이름/태그/폴더/최근·호버 미리보기·의미검색/정확 자산 |
-| CW-205 | INTR(11/13 공유·내보내기); CAP(원본/Closure); OPS(저장); RUN | 가져오기/내보내기/공유 및 사용자 사진·마이크 동의·무단 유출 방지 |
+| CW-205 | INTR(11/13 공유·내보내기); CAP(원본/Closure); OPS(저장); RUN · **EPL** | 가져오기/내보내기/공유 및 사용자 사진·마이크 동의·무단 유출 방지 |
 | CW-206 | NOW(TD 손수 조작 Undo; EXT-ADOPT-Q); EXTERNAL(TD/Blender ACK); CORE; BRANCH; RUN | 외부 수정 전값·사용자 보호·ACK 기반 되돌리기, 미승인 확장 보류 |
-| CW-207 | AI(실행 코드 권한); EXTERNAL(보안/비밀); AUD(PR #50); Issue #2 비용/권한; INTR(7/18) | sandbox·임의 코드/장치/파일 쓰기·이용료/최소권한·원본 안전 ; GITHUB_PR_CODE_REVIEW_INDEX에서 inline 코드 리뷰 존재 여부 및 권한/보안 원문 대조 |
+| CW-207 | AI(실행 코드 권한); EXTERNAL(보안/비밀); AUD(PR #50); Issue #2 비용/권한; INTR(7/18) · **EPL** | sandbox·임의 코드/장치/파일 쓰기·이용료/최소권한·원본 안전 ; GITHUB_PR_CODE_REVIEW_INDEX에서 inline 코드 리뷰 존재 여부 및 권한/보안 원문 대조 |
 | CW-208 | CORE(실행 지원 등급); AUD(PR #50); CAP(provenance); GATE; RUN | 가짜 응답/Mock/코드 존재/실앱 성공/추정·미지원 화면·AI에 정직 노출 |
 | CW-209 | AUD(PR #50 전체); OPS(DEV_CHECKS/TEST INVENTORY); ISSUE(#7); RUN | 사용자 실제 작품을 손상시키지 않는 회귀/보안/품질 규칙 |
 
@@ -128,26 +131,26 @@
 | CW-500 | CAP(archive24~26 CAP-01 최신, Issue #40); INTR(4/14/16); UI(Result), VIS(Ref03~05/13); RUN(P5_CAPTURE_CLOSURE_CW500) | 진짜 작품의 object/particle/3D/audio/relationship selection과 producer identity |
 | CW-501 | CAP(Selection Expression/UX-BOUNDARY-02); INTR(4/19); DL(034~036); DOM(001); UI | 시각·구간·사건·구성요소 목록·텍스트/AI 다중 선택 입구, 비시각 대상 보전 |
 | CW-502 | CAP(Observation vs Dependency Cut/TRAJ); INTR(4/21); MEDIA(archive19 timestamp); RUN | 객체 실제 움직임+생성 규칙 기본 선택, N초 소급·비연속 구간은 요청 시 보조 |
-| CW-503 | CAP(Investigate/원인 탐색); INTR(3); DOM(004/010); AI(원인 설명); RUN | 원인 후보+하이라이트/개입 실험, 검증된 source vs 상관/가설/unknown |
+| CW-503 | CAP(Investigate/원인 탐색); INTR(3); DOM(004/010); AI(원인 설명); RUN · **EPL** | 원인 후보+하이라이트/개입 실험, 검증된 source vs 상관/가설/unknown |
 | CW-504 | CAP(FRAG-01/Closure); DOM(003/005); INTR(2/5/21); RUN | 현상·필드·피드백·조건·state·수식·오디오/3D까지 조각으로 직접 정의 |
 | CW-505 | CAP(CUT-01 Interface+Bindings+Lineage / TRAJ-02 / BIND-01); INTR(5/19/21); GATE; RUN | 편집·실행·replay 독립 등급, 외부 의존성·state/effect·원본 lineage 보존 |
 | CW-506 | CAP(CUT-02/Extraction Cut Inspector); UI(DL-031~046); VIS(Ref13~15); RUN | 사용자가 원리/원본/외부 입력을 펼쳐 자르거나 추출 방식 선택, 단계적 깊이/시각 UX |
-| CW-507 | CAP(실제 원본 증거/trace); DOM(010); INTR(3/21); RUN | baked/snapshot/live source/AI hypothesis/unknown 상태를 거짓 없이 표시·검증 |
-| CW-508 | CAP(결과 기반 재생); DOM(005 반사실/역발명); SIX; AI; RUN | 블랙박스 관찰에서 서로 다른 생성 원리 후보 실제 만들어 실행/비교 |
+| CW-507 | CAP(실제 원본 증거/trace); DOM(010); INTR(3/21); RUN · **EPL** | baked/snapshot/live source/AI hypothesis/unknown 상태를 거짓 없이 표시·검증 |
+| CW-508 | CAP(결과 기반 재생); DOM(005 반사실/역발명); SIX; AI; RUN · **EPL** | 블랙박스 관찰에서 서로 다른 생성 원리 후보 실제 만들어 실행/비교 |
 | CW-600 | BRANCH(archive10 DL-056); INTR(8/17/20/21); DOM(009); RUN(P6_BRANCH_SKILL_CW600) | 원본 보호·branch tree/list/중간 시점·시드 및 원치 않는 후보의 세션 수명 |
 | CW-601 | BRANCH(DL-063, 3-way/partial adopt); CAP(dependencies); MEDIA(state/effect); RUN | 관계/그룹/상태/외부 바인딩의 충돌 분석·bridge/Undo/부분병합 |
 | CW-602 | BRANCH(DL-062, 후보 비교); INTR(3/21); VIS(Ref20~22); RUN | 같은 시간 기준 실제 소리/영상/3D A/B·교대/나란히·미사용 후보 기본 침묵 |
 | CW-603 | BRANCH(부분 채택/시점); DOM(009); INTR(16/20); CAP; RUN | 선택한 실험의 결과 특성만 source graph/state 관계까지 원본 편입 |
-| CW-604 | CAP(Closure/Fragment); BRANCH; INTR(2/5/19); DOM(003); RUN | 움직이는 방식 기본/장면 그대로/연결만 여러 미리보기와 타 매체·타 작품 독립 인스턴스 |
-| CW-605 | SKILL(DL-057~059); DOM(002 시연→도구/007 선택); INTR(16/19); UI; RUN | 시연·손동작/AI 제스처를 수정 가능한 일반화된 새 창작 도구로 만들기 |
-| CW-606 | SKILL(DL-060/061 Skill Studio); UI(Custom Tool), INTR(3/19); RUN | 스킬 작성/샌드박스 시험/사용자 저장 승인/프로젝트별 버전 고정·삭제/복원 |
+| CW-604 | CAP(Closure/Fragment); BRANCH; INTR(2/5/19); DOM(003); RUN · **EPL** | 움직이는 방식 기본/장면 그대로/연결만 여러 미리보기와 타 매체·타 작품 독립 인스턴스 |
+| CW-605 | SKILL(DL-057~059); DOM(002 시연→도구/007 선택); INTR(16/19); UI; RUN · **EPL** | 시연·손동작/AI 제스처를 수정 가능한 일반화된 새 창작 도구로 만들기 |
+| CW-606 | SKILL(DL-060/061 Skill Studio); UI(Custom Tool), INTR(3/19); RUN · **EPL** | 스킬 작성/샌드박스 시험/사용자 저장 승인/프로젝트별 버전 고정·삭제/복원 |
 | CW-607 | CAP+BRANCH+SKILL; INTR(2/3/19); DOM(002/003); RUN | 실제 하나의 작품에서 뜯기→매체 이식→재조립→도구화 전체 사용자 행동 시연 |
-| CW-700 | AI(PR #48 TOOL_CAPABILITY_MATRIX); EXTERNAL; DL(050~053); INTR(7/13); RUN(P7_AI_MAKING_CW700) | 실제 로컬/클라우드 AI 모델·전문 프로그램/기술 capability와 현재 버전/권한 discovery · [MCP tool registry permission/original/asset provenance](MCP_TRIPO_VORK_INTEGRATION_REVISION_20261107.md) |
+| CW-700 | AI(PR #48 TOOL_CAPABILITY_MATRIX); EXTERNAL; DL(050~053); INTR(7/13); RUN(P7_AI_MAKING_CW700) · **EPL** | 실제 로컬/클라우드 AI 모델·전문 프로그램/기술 capability와 현재 버전/권한 discovery · [MCP tool registry permission/original/asset provenance](MCP_TRIPO_VORK_INTEGRATION_REVISION_20261107.md) |
 | CW-701 | AI(PR #48 DISCUSSION_HISTORY/ARCHITECTURE), DL(047~053); INTR(7); Issue #33 comment 6557897267/6557927113; UI; RUN | 작업의 의미 있는 기능 묶음 기반 AI 맥락·전역 채팅·risk/권한·실제 모델 호출 · [의미 있는 AI 액션·MCP 배치/도구 선택](MCP_TRIPO_VORK_INTEGRATION_REVISION_20261107.md) |
 | CW-702 | AI(PR #48 tool execution); CORE(typed command); DL(048/049); INTR(7/19); RUN | 새 graph/code/모듈 실제 생성·적용, scope/dryrun/Undo/에러 계측 |
-| CW-703 | AI(PR #48 sandbox/architecture), CORE(typed node); DL(065); MEDIA(archive18 RT); RUN | 기존 수식 언어 밖 코드/알고리즘의 안전 실행, 실제 PCM/픽셀 변화와 인간 소스 편집 · [MCP 기존 능력 재사용 vs AI 새 알고리즘 작성 구분](MCP_TRIPO_VORK_INTEGRATION_REVISION_20261107.md) |
-| CW-704 | AI(PR #48 evaluation/observe-repair); DOM(005); SIX; INTR(16); RUN | 실제 모델의 생성→실제 출력 관찰→반례/오류 수정→다른 구조 재제작 · [MCP 실제 readback·관찰·검증](MCP_TRIPO_VORK_INTEGRATION_REVISION_20261107.md) |
-| CW-705 | AI(PR #48 조사/재사용), PHIL(PR #49 / 전문기술 조사 차용 변형 재발명), DL(050/052); OPS; RUN | 기술 선례 공식 문서·코드/논문을 구조/신호로 이해한 후 적합하게 차용·변형 · [MCP security/approval/iteration budget](MCP_TRIPO_VORK_INTEGRATION_REVISION_20261107.md) |
+| CW-703 | AI(PR #48 sandbox/architecture), CORE(typed node); DL(065); MEDIA(archive18 RT); RUN · **EPL** | 기존 수식 언어 밖 코드/알고리즘의 안전 실행, 실제 PCM/픽셀 변화와 인간 소스 편집 · [MCP 기존 능력 재사용 vs AI 새 알고리즘 작성 구분](MCP_TRIPO_VORK_INTEGRATION_REVISION_20261107.md) |
+| CW-704 | AI(PR #48 evaluation/observe-repair); DOM(005); SIX; INTR(16); RUN · **EPL** | 실제 모델의 생성→실제 출력 관찰→반례/오류 수정→다른 구조 재제작 · [MCP 실제 readback·관찰·검증](MCP_TRIPO_VORK_INTEGRATION_REVISION_20261107.md) |
+| CW-705 | AI(PR #48 조사/재사용), PHIL(PR #49 / 전문기술 조사 차용 변형 재발명), DL(050/052); OPS; RUN · **EPL** | 기술 선례 공식 문서·코드/논문을 구조/신호로 이해한 후 적합하게 차용·변형 · [MCP security/approval/iteration budget](MCP_TRIPO_VORK_INTEGRATION_REVISION_20261107.md) |
 | CW-706 | AI(PR #48 평가 프로토콜), INTR(1/7/13); SIX; RUN | 단일 AI 및 전문 도구/복수 모델/직접 조작 비교, 사용자 작품의 질과 한계 |
 | CW-707 | AI(archive27/28 Laya/Jev 비LLM 모델), DL(073); SKILL; INTR(13/18); GATE | 로컬/클라우드·전문 모델 협업은 실제 이점·지연·비용이 입증될 때, 선호≠기본 확정 |
 
@@ -170,7 +173,7 @@
 | CW-904 | UI(Issue #45·#38, 최신 view state); INTR(22); VIS(MASTER_RECORD §4); RUN | Result/Structure/Split 각각 pan/zoom 분리, 같은 artwork·선택/Undo 공유 |
 | CW-905 | VIS(Ref10~12/18/19), DL(039~046/054/055), GATE(G2/G5), INTR(5/19), SKILL | 특이한 노브/슬라이더/XY/제스처·시간/관계 편집은 실제 대상에서 테스트 후 배치 |
 | CW-906 | VIS(BRIEF/MASTER 상태표), INTR(12/18/22), UI, OPS | 한/영 UI, 키보드/수치/스크린리더/터치/고DPI/다중 모니터·접근성·조작 정확성 |
-| CW-1000 | PHIL(archive22/23), DOM(CORE+선택적), SIX, INTR(1/14/16), OPS | 같은 실제 과제에서 Max/TD/Blender/Ableton+AI보다 새 창작 행동이 가능한지 비교 |
+| CW-1000 | PHIL(archive22/23), DOM(CORE+선택적), SIX, INTR(1/14/16), OPS · **EPL** | 같은 실제 과제에서 Max/TD/Blender/Ableton+AI보다 새 창작 행동이 가능한지 비교 |
 | CW-1001 | INTR(1/9/10/14/19), CAP, AI, EXTERNAL, OPS | 음악·3D/영상·설치/급진 창작 실사용 시나리오 수행·정직한 부족한 범위 |
 | CW-1002 | MEDIA(archive20/21), INTR(9/10/22), OPS, EXTERNAL, RUN | 실시간/장시간 공연·장치 장애·원본 저장/복원·자원 안전/메모리/지연 |
 | CW-1003 | INTR(11/12/13), OPS(릴리스/배포·업데이트), EXTERNAL(라이선스), GATE | Windows/Mac/Linux 패키징, 사용자 본기기 업데이트·저작권/원본 보호, 오디오/영상/3D export |
