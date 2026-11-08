@@ -2,7 +2,12 @@
 
 문서 역할은 `README.md`(문서 지도). 항목별 상태는 `STATUS_REGISTRY.md`, 남은 일은 `TASKS.md`, 검사는 `DEV_CHECKS.md`. 2026-11-04 이전 이야기는 `history/CURRENT_STATE_2026-10-31_to_2026-11-04.md`(그대로 옮김).
 
-## 지금 (2026-11-07 새벽, Claude가 사용자 컴퓨터를 직접 조작하며 확인 — 사용자 전체 승인 "내 모든 권한을 승인해 줄게")
+## 지금 (2026-11-08 09:25, 사용자 한 번에 승인 → MCP·vork 시험)
+- 사용자 답: Tripo **계속 막음** · 앱 안 AI는 **제안만** · Blender Lab MCP·Ableton 후보 2개·Max·TD MCP **설치 허락** · vork **설치 허락**(마스터 플랜 브랜치 개편안 §9.6).
+- 실제 시험 결과는 개편안 §9.7(시험 폴더 `Documents/Creative-Workstation/mcp-trial`, 원본 안 건드림): Blender Lab MCP 읽기·고치기·복사 저장 **됨**(분리한 Blender 사용자 폴더) · Max MCP 읽기·추가·잇기·지우기 **됨** · TDMCP 서버 켬(인증 켠 채) — 동의 창은 사용자 승인 대기 · Ableton 두 후보는 파일만 배치(Live 안 설정·시험 세트 대기) · vork는 설치·도움말만, **GPU(GTX 1660 SUPER) 미지원으로 렌더 불가**.
+- 운영: TD는 접근성 트리가 없어 그 단계만 화면 클릭 · 명령은 `mcp-trial/bg.vbs <단계>`로 창 포커스 없이 실행.
+
+## 이전 (2026-11-07 새벽, Claude가 사용자 컴퓨터를 직접 조작하며 확인 — 사용자 전체 승인 "내 모든 권한을 승인해 줄게")
 - 브랜치 `claude/loop-d`(push됨, main 병합 안 함). 사용자 PC의 실행본(`Downloads\Creative-Workstation-Loop-C-3d1ccd8-Windows (1)\…`)은 **제자리 갱신**: `resources/app`·`integrations`만 이 브랜치 것으로 바꿈(옛 것은 `resources/app.bak-3d1ccd8`, `BUILD-INFO.3d1ccd8.txt`에 백업). 런타임(exe·dll)은 그대로. 지금 들어간 커밋은 BUILD-INFO.txt에 적힘.
 - **손 안 대고 연결(ZERO-TOUCH-CONNECT):** Blender — 사용자 startup 폴더 자동 시작(설치됨) + 나중에 켠 Blender가 연결을 넘겨받음. TD — 환경설정 시작 파일을 `Documents\Creative-Workstation\CW_Start_20261107_030347*.toe`(/cw_probe·멈춤 펌프 포함, 03:03 다시 설치)로(설치됨). real-app: 앱·TD·Blender를 껐다 켜도 손 안 대고 다시 붙음.
 - 이 밤에 real-app으로 확인한 것: 2.2(위아래·초당 10장·960폭), 2.3(BLENDER-UNDO 고침), 2.5(ROUTE-SEEN 고침), 2.7·2.8(Blender → TD 합성, 위아래·색), RESUME-FLUSH, NODE-DRAG-015, AUTO-RECONNECT, 선 끊기. 못 한 것: 소리를 켜야 하는 1.10·1.11(밤이라 스피커 소리를 내지 않음), 1.12, 2.10(작업 관리자가 관리자 권한이라 조작 불가), 3.3(파일 대화상자).
