@@ -2,6 +2,17 @@
 
 문서 역할은 `README.md`(문서 지도). 항목별 상태는 `STATUS_REGISTRY.md`, 남은 일은 `TASKS.md`, 검사는 `DEV_CHECKS.md`. 2026-11-04 이전 이야기는 `history/CURRENT_STATE_2026-10-31_to_2026-11-04.md`(그대로 옮김).
 
+## 지금 (2026-11-08 20:25, BACKGROUND-BUILD-01 — 사용자 "컴퓨터 유즈가 아니라 이 프로그램을 사용하고 MCP 사용해서 뒤에서 만든 다음 내 화면에는 결과물만")
+- **앱이 MCP로 뒤에서 짓는다(화면을 누르지 않음).** 데스크톱 본체가 `integrations/mcp_hub.py`를 한 번 띄우고, 렌더러는 앱에 든 짓기 이름만 고른다(코드를 보내지 못함 · `desktop/mcp-hub.cjs` BUILDS).
+  - Blender: 다리가 Blender Lab MCP 서버를 켬 → `execute_blender_code`로 `tree/tree_blender.py` = **실제 PC 20.4초, 곡선 2117개**.
+  - TD: 다리가 `/TDMCP` Active를 켬(Yolomode 늘 끔, 앱이 켠 것만 끊길 때 끔) → 허브가 TDMCP에 OAuth로 붙음 → `execute_code`로 `tree/tree_td.py` = **실제 PC 7.4초, 연산자 30개, out_picture ← tree_final**. 앱을 켤 때마다 한 번 TD 안 "Allow full control"을 **사람이** 누름(토큰 메모리만).
+  - 이미 /cw_probe가 있는 TD는 `touchdesigner_refresh_bridge.py`로 다리 코드만 새 판으로(Textport 한 줄, 설치 때만). 시작 파일 CW_Start_*.toe는 아직 옛 다리.
+- Max: 사용자 PC 오디오 출력을 SMSL ASIO로 바꿔 소리 남(사용자 "들려"). Max MCP 짓기는 아직.
+- 결과 창: TD·Blender·겹치기 나누기 없앰 → 완성 결과 하나 · TD 그림 품질 기본 high.
+- 남은 것: 결과 창 타임라인 · Blender 미리 그리기(뒤 프로세스) + TD 실시간 효과 · 프레임 드랍(TD 프레임마다 JPEG) · Max MCP · 시작 파일 다리 갱신 · 전체 검사 다시.
+- Verified with: 실제 PC CDP로 `mcpBuild('tree-test')`·`mcpBuild('tree-test-td')` 결과 확인, TD Textport 기록(`[MCP] Web server started/stopped`, `OAuth authorization granted`). 앱 화면에 버튼(McpBuildRow)은 있으나 사람이 눌러 본 확인은 아직.
+- Philosophy fit: 화면 클릭 대신 프로그램의 실제 구조(코드·노드)로 짓고 그 구조가 그대로 남아 뜯기·고치기 가능 — 넓힘. TD 동의를 사람이 누르는 단계는 안전을 위해 남김(줄인 것 없음).
+
 ## 지금 (2026-11-08 18:45, TREE-01 세계수 — 사용자 "블렌더로 씨앗에서 … 나무가 되는 과정을 3D로 · 터치 디자이너로 모션 · 이펙트 · 맥스로 사운드" · "진짜 웅장한 세계수처럼")
 - **세 프로그램이 각자 만들고 앱은 잇기만(그림·소리 안 만듦).** 실행 파일은 `integrations/tree/`:
   - Blender `tree_blender.py`(Blender Python 콘솔에서 실행 · 새 장면 CW_Tree만, 저장 안 함): 뿌리 11갈래·줄기·가지 4단·잔가지 = 뼈대 곡선 2117개(점마다 birth·rbase·depth) + Geometry Nodes `CW_Tree_Grow`(growth보다 늦게 생기는 점 지움 · 굵기 = 나이 · 곡선 → 껍질 몸통 · 잎 다발·새싹·빛 열매) · 껍질 재질(물결·갈라짐·이끼·빛나는 결 glow) · 하늘·먼 산·씨앗·카메라 받침대(growth만큼 멀어짐, orbit만큼 돎). 움직임은 CW_Tree 값 growth·sway·flutter·orbit·glow만 따름.
