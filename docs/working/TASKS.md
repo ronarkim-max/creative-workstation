@@ -19,6 +19,9 @@
 - [ ] 확인에서 안 된 칸 고치기
 
 ## Claude — 지금 (승인 범위)
+- [x] 오늘 프로토타입: 빈 작품에서 Claude가 짓기 → 적용 → 결과(소리·3D) → 뜯기 (실제 PC 앱 확인 2026-11-08 15:12)
+- [ ] AI 투입(사용자 2026-11-08, 기본 = 구조+결과): Laya 라우팅 → MAP-Elites → DDSP → Wekinator식·CLAP → 추가 재료(ACE-Step·RAVE·AudioSep·SAM 3·VGGT, "구조 없는 재료" 표시)
+- [ ] AI 새 작품의 내보내기(WAV·Live 클립·Max 패치·저장)도 실제 앱에서 한 번씩 — 지금은 다른 작품에서만 확인
 - [ ] 마스터 플랜(PR #61) PD 순서: PD-00~08 첫 판·첫 조각 완료(PR #65, 각 `PD0x_*.md`) → 다음 PD-09 · PD-08 남은 것: 다른 노드·소리 샘플·사건 관계, 대응 규칙 고르기 · PD-07 남은 것: 그림·3D 쪽 새 계산 원리, 임의 코드(CODE-NODE-Q 답 필요)
 - [ ] real-app 버그 수정 순서: `BUGFIX_PLAN_20261106.md` 2절(STREAM-PICKER-REACH → EXT-UNKNOWN-NOTICE → RESUME-FLUSH·NODE-DRAG-015 확인 → AUTO-RECONNECT-CHECK)
 - [ ] WIN-BUILD-Q 답이 오면: 손으로 시작하는 Windows 묶기·켜 보기 작업 만들기(`DEV_CHECKS.md` §8)

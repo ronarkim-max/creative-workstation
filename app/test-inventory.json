@@ -475,6 +475,8 @@
   "unit src/app/view.test.ts › upstream follows actual edges and excludes unrelated branch",
   "unit src/app/view.test.ts › upstream reflects removed edges and unknown nodes",
   "unit src/app/view.test.ts › upstream terminates on cycles",
+  "unit src/loop/ai-new-work.test.ts › 빈 작품에서 AI가 짓기 AI 답(바람 → 입자 → 3D, 입자 정렬도 → 식 소리) → 실행되는 작품 · 소리와 3D가 실제로 나옴 · 적용 실행 취소 한 칸",
+  "unit src/loop/ai-new-work.test.ts › 빈 작품에서 AI가 짓기 빈 작품은 Result 하나 · 올바른 작품 · 3D 형태도 고를 수 있는 목록",
   "unit src/loop/benchmarks.test.ts › CW-007 기준 작품 A — 바람 → Mapper → 실제 FM 소리 구조를 바꾸면 실제 소리 계산이 바뀐다: Mapper Amount 0 → 지수 0, 소리 → 결과 연결을 끊으면 목소리 없음",
   "unit src/loop/benchmarks.test.ts › CW-007 기준 작품 A — 바람 → Mapper → 실제 FM 소리 기준선: 같은 seed·시각이면 변조 지수가 늘 같다(골든 값)",
   "unit src/loop/benchmarks.test.ts › CW-007 기준 작품 A — 바람 → Mapper → 실제 FM 소리 무엇이 실제고 무엇이 MOCK인지 계획(plan)이 정직하게 말한다",

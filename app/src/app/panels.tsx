@@ -25,8 +25,10 @@ interface Props {
   aiRequest?: AIContextRequest | null; onCloseAI?: () => void
   /** CW-802: 법칙이 다른 후보 버전 만들기 */
   onLawVariants?: () => void
+  /** 빈 작품에서 AI가 짓기 — 한 번만 쓰고 onAutoPlanTaken */
+  autoPlan?: { id: number; text: string } | null; onAutoPlanTaken?: () => void
 }
-export function WorkPanels({ store, original, experiment, selectedId, onExperiment, onError, aiRequest = null, onCloseAI, onLawVariants }: Props) {
+export function WorkPanels({ store, original, experiment, selectedId, onExperiment, onError, aiRequest = null, onCloseAI, onLawVariants, autoPlan = null, onAutoPlanTaken }: Props) {
   const [pending, setPending] = useState<{ proposal: Proposal; target: DocumentStore; description: string } | null>(null)
   const [checked, setChecked] = useState<string[]>([]), [notice, setNotice] = useState('')
   const [instruction, setInstruction] = useState('Mapper의 Amount를 0.8로 바꿔 줘'), [aiBusy, setAiBusy] = useState(false)
@@ -100,8 +102,8 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     else setPending({ proposal, target: store, description: `${description}\n(바로 적용하려 했지만 ${r.status === 'failed' ? r.error.message : r.message} — 검토해 주세요)` })
   }
   // CW-702: 구조 제안(노드 더하기·잇기·값). 답은 믿지 않는 입력 — ai-plan.ts가 검사·ID 생성, 틀리면 문제를 다시 주고 한 번 더(상한 2)
-  const proposePlan = async () => {
-    const bridge = window.creativeConnections, text = context ? contextInstruction : instruction
+  const proposePlan = async (override?: string) => {
+    const bridge = window.creativeConnections, text = override ?? (context ? contextInstruction : instruction)
     if (!bridge?.askLocalAIPlan || aiBusy || busyRef.current || pending || !text.trim()) return
     busyRef.current = true
     setAiBusy(true); setNotice(`${ga(aiName())} 구조 제안을 만들고 있습니다. 작품은 아직 바뀌지 않습니다.`)
@@ -115,6 +117,13 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     } catch (error) { if (mounted.current) { const message = localAIError(error); setNotice(message); onError(message) } }
     finally { busyRef.current = false; if (mounted.current) setAiBusy(false) }
   }
+  // 빈 작품에서 AI가 짓기(App의 시작 카드) — 새 작품으로 바뀐 뒤 한 번만. 같은 구조 제안 경로(검사·돌려 봄·검토)
+  const tookPlan = useRef<number | null>(null)
+  useEffect(() => {
+    if (!autoPlan || tookPlan.current === autoPlan.id) return
+    tookPlan.current = autoPlan.id; onAutoPlanTaken?.()
+    void proposePlan(autoPlan.text)
+  })
   // COMBINE-01: 로컬 AI가 TD 채널 → Blender 값 잇기를 제안(번호로만 답함, 검토 후 적용·실행 취소)
   useSyncExternalStore(structureStores.td.subscribe, structureStores.td.get)
   useSyncExternalStore(structureStores.blender.subscribe, structureStores.blender.get)

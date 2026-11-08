@@ -7,10 +7,11 @@ import { createSeedProject } from '../model/seed.ts'
 import { simNode } from './particles.ts'
 import { oscNode } from './oscillators.ts'
 import { exprVoiceNode } from './expr-voice.ts'
+import { formNode } from './form3d.ts'
 
 export const CATALOG = [
   ['source', '입력 · Sensor/Noise'], ['mapper', '변환 · Mapper'],
-  ['audio', '오디오 · FM'], ['visual', '영상 · Particle Motion'], ['sim', '영상 · 입자 시뮬레이션(실제)'], ['expr', '변환 · 식(글로 쓴 규칙)'], ['osc', '입력 · 결합 발진기(정렬 법칙 이식)'], ['expr-voice', '오디오 · 식 소리(샘플마다 글로 쓴 계산)'], ['output', '결과 · Result'],
+  ['audio', '오디오 · FM'], ['visual', '영상 · Particle Motion'], ['sim', '영상 · 입자 시뮬레이션(실제)'], ['expr', '변환 · 식(글로 쓴 규칙)'], ['osc', '입력 · 결합 발진기(정렬 법칙 이식)'], ['expr-voice', '오디오 · 식 소리(샘플마다 글로 쓴 계산)'], ['form3d', '3D · 형태(실제 표면 계산 — 입자 장·밀기·맥박을 받음)'], ['output', '결과 · Result'],
 ] as const
 export type CatalogKind = typeof CATALOG[number][0]
 export const isCatalogKind = (k: unknown): k is CatalogKind => typeof k === 'string' && CATALOG.some(([v]) => v === k)
@@ -28,7 +29,21 @@ export function template(kind: CatalogKind): GraphNode {
   if (kind === 'expr') return exprNode()
   if (kind === 'osc') return oscNode()
   if (kind === 'expr-voice') return exprVoiceNode()
+  if (kind === 'form3d') return formNode()
   return structuredClone(Object.values(createSeedProject().composition.nodes).find((n) => n.kind === kind)!)
+}
+
+/**
+ * 빈 작품(AI가 처음부터 짓는 자리): Result 하나만. 무엇을 쓸지는 AI·사람이 위 목록에서 고른다(정해 둔 길 없음).
+ */
+export function aiCanvasProject(name = 'AI 새 작품') {
+  const p = createSeedProject(), c = p.composition
+  const keep = c.nodeOrder.filter((id) => c.nodes[id]!.kind === 'output')
+  for (const id of c.nodeOrder) if (!keep.includes(id)) { delete c.nodes[id]; delete p.layout.nodes[id] }
+  c.nodeOrder = keep; c.edges = {}; c.edgeOrder = []
+  for (const id of keep) p.layout.nodes[id] = { x: 900, y: 400 }
+  p.name = name
+  return p
 }
 
 /** 사람·AI가 읽는 요약: 포트(분야·단위)·값(범위)·effect */
