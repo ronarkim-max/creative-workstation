@@ -127,8 +127,6 @@
 .workstation .free-panel-resize, .workstation .dock-size { color: var(--faint); }
 
 /* 몸통 간격 */
-.workspace-body { gap: 6px; padding: 6px 8px 4px; }
-.workspace-bottom { gap: 6px; padding: 2px 8px 6px; }
 
 /* ---------- 편집 도구 줄(노드 추가 · 원본/실험) ---------- */
 .editor-toolbar { min-height: 40px; padding: 0 4px; border-bottom: 1px solid var(--line); background: var(--bg); }
@@ -370,6 +368,9 @@
 .react-flow__node .module-node.selected, .dependency-node .module-node.selected { box-shadow: inset 0 0 0 1px #fff, 0 0 0 1px #fff, 0 10px 28px rgba(0, 0, 0, .45); }
 /* 명령 검색 입력은 일반 입력 칸 모양을 받지 않음 */
 .workstation .palette-input input, .palette-input input { min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none !important; font-size: 16px; }
+/* 결과 화면: 오른쪽 도구 레일·서랍은 위쪽 줄 아래에서 시작(검색 단추와 겹치지 않게) */
+.workstation[data-view=result] .result-tool-rail { padding-top: 52px; }
+.workstation[data-view=result] .result-tool-drawer { padding-top: 46px; }
 /* 결과 화면: 그림 상태 글이 위쪽 줄과 겹치지 않게 */
 .workstation[data-view=result] .stage-picture > .td-picture-status { top: 52px; }
 

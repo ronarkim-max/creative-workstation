@@ -19,6 +19,8 @@
 - [ ] 확인에서 안 된 칸 고치기
 
 ## Claude — 지금 (승인 범위)
+- [x] PD-11 D-02 파일럿(갈래 `claude/pd-11-pilot`): 토큰·글꼴·한 줄 위쪽 줄·패널 머리줄·노드/단자·ScrubNumber+노브 A/B·명령 검색·알림·우클릭 재질 + 전후 화면(`evidence/PD-11/`) — **사용자 확인 전**, 실제 Windows·Electron 화면 확인 안 함
+- [ ] PD-11 다음: 사용자 피드백 반영 · 노브 A/B 중 하나로 정하기(사용자) · 범위 밖 화면(라이브러리·버전 나무·AI 검토·Capture) 같은 언어로 · 우클릭 메뉴를 React Aria Menu로 옮길지(시험 역할 이름 대응 필요) · 남은 11px 한글(라이브러리·버전 나무 등 범위 밖 화면)
 - [x] NO-PAID-API-01: 구독 CLI에 종량제 인증 환경 변수 안 넘김(시험: local-models.test.cjs)
 - [x] MAP-02 기본 범위: 관찰 범위 → 대상 선언 범위(Blender soft 범위를 구조에 실음)
 - [x] DEDUP: FOUR-01 — Max가 이어져 있으면 앱은 같은 계산(scale→mtof·소리)을 안 함(Max 없을 때만 앱이 맡음)

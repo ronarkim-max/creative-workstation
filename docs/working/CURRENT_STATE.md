@@ -2,7 +2,13 @@
 
 문서 역할은 `README.md`(문서 지도). 항목별 상태는 `STATUS_REGISTRY.md`, 남은 일은 `TASKS.md`, 검사는 `DEV_CHECKS.md`. 2026-11-04 이전 이야기는 `history/CURRENT_STATE_2026-10-31_to_2026-11-04.md`(그대로 옮김).
 
-## 지금 (2026-11-08 20:25, BACKGROUND-BUILD-01 — 사용자 "컴퓨터 유즈가 아니라 이 프로그램을 사용하고 MCP 사용해서 뒤에서 만든 다음 내 화면에는 결과물만")
+## 지금 (2026-11-08 22:xx, PD-11 화면 교체 파일럿 D-02 — 갈래 `claude/pd-11-pilot`, main 아님)
+- 사용자 "디자인이랑 UIX 외관 전체를 교체 … 오픈소스 UI … 애플처럼"(UI-OSS-01·APPLE-UX-01) → `DESIGN_SYSTEM_V2_PD11.md` §6의 1~7을 실제 앱에. **배치·작동·접근성 이름은 그대로**(시험이 같은 이름으로 누름).
+- 한 것: 토큰 v2(따뜻한 검정·머리카락 선·파랑은 조작/초점만·색은 매체만) + 글꼴을 앱에 넣음(Pretendard Variable·JetBrains Mono) · 위쪽 줄 한 줄(이름 | 결과/구조/나란히 분절 버튼 | 되돌리기·다시·저장·열기·검색), 긴 안내 문장은 툴팁으로 · 패널 머리줄 얇게(번호 + 이름, 아이콘은 올렸을 때만 진하게) · 노드 카드 8px·종류 점·단자 고리(이으면 채움, 끄는 중 맞는 단자만 밝게) · Inspector 끌어서 바꾸는 숫자 칸 + 노브 A(링)/B(막대, 명령 검색 "설정"에서 바꿈, 기본 A) · 명령 검색(Ctrl/⌘+K·F3, cmdk) · 알림(sonner) · 우클릭 메뉴 재질.
+- 전후 화면: `docs/working/evidence/PD-11/`(before-*/after-*). 차용 기록: `BORROWING_LEDGER.md` 1절·4c절.
+- 안 한 것: Capture·Library·실험·버전 나무·AI 검토 화면 전체 재디자인(범위 밖), 라이트 테마. 사용자 확인 전 — 실제 PC(Windows·Electron) 화면 확인 안 함.
+
+## 앞 (2026-11-08 20:25, BACKGROUND-BUILD-01 — 사용자 "컴퓨터 유즈가 아니라 이 프로그램을 사용하고 MCP 사용해서 뒤에서 만든 다음 내 화면에는 결과물만")
 - **앱이 MCP로 뒤에서 짓는다(화면을 누르지 않음).** 데스크톱 본체가 `integrations/mcp_hub.py`를 한 번 띄우고, 렌더러는 앱에 든 짓기 이름만 고른다(코드를 보내지 못함 · `desktop/mcp-hub.cjs` BUILDS).
   - Blender: 다리가 Blender Lab MCP 서버를 켬 → `execute_blender_code`로 `tree/tree_blender.py` = **실제 PC 20.4초, 곡선 2117개**.
   - TD: 다리가 `/TDMCP` Active를 켬(Yolomode 늘 끔, 앱이 켠 것만 끊길 때 끔) → 허브가 TDMCP에 OAuth로 붙음 → `execute_code`로 `tree/tree_td.py` = **실제 PC 7.4초, 연산자 30개, out_picture ← tree_final**. 앱을 켤 때마다 한 번 TD 안 "Allow full control"을 **사람이** 누름(토큰 메모리만).

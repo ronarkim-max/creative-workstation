@@ -58,3 +58,8 @@
 7. 전후 화면: 결과·구조·나란히·Inspector·우클릭·명령 검색 · 1440×900·1920×1080·좁은 창
 
 범위 밖(다음): Capture·Library·실험·버전 나무·AI 검토 화면 전체 재디자인, 라이트 테마·한/영 전환(인터뷰 요구 — 토큰 구조만 준비).
+
+## 7. 파일럿 구현 기록 (2026-11-08, Claude — 갈래 `claude/pd-11-pilot`)
+- 파일: 토큰 `app/src/index.css` · 전체 덮개 `app/src/app/theme-v2.css`(workspace.css·design.css 위, 변수 이름 그대로) · 글꼴 `main.tsx` · 위쪽 줄 `App.tsx` · 툴팁 `hint.tsx` · 명령 검색 `command-palette.tsx` · 알림 `notices.tsx` · 숫자 조절 `param-controls.tsx`·`knob-style.ts`·`inspector.tsx` · 노드 `structure.tsx`·`medium.ts` · 아이콘 `panel-icon.tsx`·`result-tools.tsx`.
+- 노브 A/B: 같은 값·같은 제스처(끌기 위/오른쪽 = 커짐, 범위 끝에서 끝 = 200px, Shift 2000px, Alt 20px, Esc 취소, 끌기 한 번 = 실행 취소 한 칸), 키보드는 가려 둔 진짜 슬라이더(↑↓←→, 이름 "… 슬라이더" 그대로). A = 44px 링(매체 색 호 + 가리키는 선) — 좁은 칸에서 자리를 덜 먹고 TD·신스 느낌, 대신 값의 위치를 한눈에 읽기는 B보다 어려움. B = 가로 막대 — 위치가 바로 읽히고 Ableton처럼 납작, 대신 가로 자리를 먹음. 바꾸기: 명령 검색 → "숫자 조절 모양". 기본 A. 고르기는 사용자.
+- ASSUMPTION(Claude): ① 숫자 칸은 **한 번 누르면 바로 입력**(전부 골라짐), 3px 넘게 끌면 값 바꾸기 — 명세의 "더블클릭 입력"보다 한 단계 덜 함(Apple "되겠지 싶은 것이 된다"). 더블클릭도 입력. ② 우클릭 메뉴는 React Aria Menu로 바꾸지 않고 기존 부품에 재질·움직임만(시험이 읽는 역할 menuitemradio·포커스 규칙을 지키려고). ③ 알림은 sonner 위에 예전 Toast 내용을 그대로 얹음(한 번에 하나, 같은 닫힘 시간). ④ 실행 취소·다시 실행은 React Aria 툴팁 대신 원래의 `title`(무엇이 되돌려지는지 — 시험이 읽음) + `aria-keyshortcuts`. ⑤ 명령 검색에 "설정" 묶음(노브 모양)을 둠 — 따로 설정 화면이 아직 없어서.
