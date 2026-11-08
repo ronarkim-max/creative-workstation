@@ -15,7 +15,7 @@ import type { ExternalBinding, NodeId, Project } from '../model/types.ts'
 import './connections.ts'
 
 export const MESH_HZ = 10
-const LIVE_MIN_MS = 250
+const LIVE_MIN_MS = 500
 /** 그 Live 보내기의 범위 폭(같은 값을 받는 받기의 이 값을 0으로·1로) — 없으면 1 */
 function liveSpan(p: Project, id: NodeId): number {
   const b = p.composition.nodes[id]?.external

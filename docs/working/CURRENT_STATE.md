@@ -6,7 +6,8 @@
 - **앱은 그림·소리를 만들지 않음.** 작품 = 네 프로그램 사이 잇기 그물(`loop/mesh.ts`): 받기 노드(그 프로그램이 실제로 가진/계산한 값) → 법칙 노드(우리 식, 고칠 수 있음) → 보내기 노드(다른 프로그램 값 하나). 고리는 프로그램을 지나 닫힘(앱 그래프엔 고리 없음). 중계기 `app/mesh-runner.ts` 10번/초, 받지 못한 값은 지어내지 않음.
 - 첫 그물(받은 실제 구조로): Live 노브 → TD motion(돌기 빠르기) · TD spin(TD가 쌓은 값) → Max rule_in · Max freq(Max가 scale→mtof로 계산) → Blender 돌기 · Blender 실제 돌기 → Live 노브 · Blender → TD(갈래). 판에 잇기마다 흐르는 값과 고리.
 - **실제 PC:** Blender → TD → Max → Blender 고리가 돌며 값이 계속 바뀜(예: 돌기 1.860 → TD 빠르기 0.733 · TD spin 3596.7 → rule_in 0.683 · freq 471.6Hz → 돌기 2.338, 몇 초 뒤 1.159/0.532/3630.5/0.452/313.4/1.253). 결과 그림 = TD + Blender(앱 그림 없음, from_app은 검게). 실제 TD 2025의 Constant CHOP 값 이름은 const0value(고침).
-- **Live는 이번 실제 확인에서 빠짐:** 앞 실행에서 Blender → Live 값이 들어간 뒤 Live가 응답 없음(창이 메시지를 처리 안 함). 원인 확정 못 함 — Live로 보내기는 4번/초·1% 넘는 바뀜만으로 줄임, Live 다리에 TCP keepalive(반쯤 열린 연결로 다시 안 붙던 것). Live 다시 켜기는 사용자 확인 대기.
+- **Live는 지금 받기만(LIVE-HANG):** 앱이 Live 노브로 값을 거듭 보내면 Live가 응답 없음 — 실제 PC에서 세 번(10번/초, 4번/초·1% 넘는 바뀜만, 2번/초 모두). 원인 확정 못 함(짐작: cw_live.js 값 바꾸기 + 지켜보기가 같이 돎). 그래서 `LIVE_WRITE_SAFE = false` — Blender → Live 잇기를 만들지 않고 Live → TD만(Live 노브를 사람이 돌리면 그물이 움직임). 판에 그 이유를 보임. Live 다리에 TCP keepalive(저장소 cw_max_net.js — amxd 안에는 아직 안 넣음).
+- **실제 PC(마지막 빌드, Live 받기만):** 잇기 4개 Live → TD · Blender → TD · TD → Max · Max → Blender, 고리 Blender → TD → Max → Blender. 예: Live Reverb Predelay 0.259 + Blender 돌기 0.567 → TD 빠르기 1.495 · TD spin 6594.6 → rule_in 0.647 · Max freq 350.6Hz → Blender 돌기 1.508. 화면 위에 다른 판(TD로 보내기 · 저장 안 한 작업 알림)이 겹침 — 고칠 것.
 - 검사: 단위 826 · 화면 130 · 바깥 통과 · 목록 1071.
 
 ## 이전 (2026-11-08 16:30, FOUR-01 네 프로그램 한 작품 — 사용자 "블렌더·TD·맥스·에이블턴 다 활용해서 하나의 작품 … 선택·분리·결합 … 오늘 안에")

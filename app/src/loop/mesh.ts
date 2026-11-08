@@ -147,16 +147,19 @@ export function meshChoice(i: MeshInputs, liveRange?: { lo: number; hi: number }
   }
   // Live
   const lv = i.ableton?.ops ?? [], bridgeLike = /producer.?pal|cw.?bridge|creative.?workstation|ableton.?mcp/i
-  let knob: { o: TdOp; name: string; label: string } | null = null
+  // real-app 2026-11-08: Live가 지켜보는(watch) 같은 노브에 값을 넣으면 Live가 멈춤(두 번 재현) → 받는 노브와 보내는 노브를 **다르게**(같은 장치의 다른 노브)
+  let knob: { o: TdOp; name: string; label: string } | null = null, other: { name: string; label: string } | null = null
   for (const o of lv.filter((x) => x.family === 'DEVICE' && !bridgeLike.test(x.name))) {
-    const q = o.pars.find((p) => num(p.value) && p.mode === 'constant' && !/device on|activator|on\/off|button|toggle|\bmute|\bsolo|\barm/i.test(`${p.name} ${p.label}`))
-    if (q) { knob = { o, name: q.name, label: `${o.name} · ${q.label}` }; break }
+    const qs = o.pars.filter((p) => num(p.value) && p.mode === 'constant' && !/device on|activator|on\/off|button|toggle|\bmute|\bsolo|\barm/i.test(`${p.name} ${p.label}`))
+    if (qs.length) { knob = { o, name: qs[0]!.name, label: `${o.name} · ${qs[0]!.label}` }; other = qs[1] ? { name: qs[1].name, label: `${o.name} · ${qs[1].label}` } : null; break }
   }
   if (!i.ableton) missing.live = 'Live 구조를 아직 못 받았어요(Live에서 CreativeWorkstation 연결)'
   else if (!knob) missing.live = 'Live 세트에 돌릴 장치 노브가 없어요'
   else {
     const lo = liveRange?.lo ?? 0, hi = liveRange?.hi ?? 1
-    writes.live = { b: { program: 'ableton', path: knob.o.path, par: knob.name, label: knob.label }, label: knob.label, lo, hi }
+    // 보내는 노브의 범위는 모름(Live watch는 받는 노브만 알려 줌) → 0..1(Live 장치 노브 대부분의 정규 범위 · ASSUMPTION)
+    if (other && LIVE_WRITE_SAFE) writes.live = { b: { program: 'ableton', path: knob.o.path, par: other.name, label: other.label }, label: other.label, lo: 0, hi: 1 }
+    else if (LIVE_WRITE_SAFE) missing.live = `${knob.label}만 있어요 — 받는 노브와 다른 보내는 노브가 필요해요(같은 노브에 넣으면 Live가 멈춤)`
     reads.live = { b: { program: 'ableton', path: knob.o.path, par: knob.name, label: knob.label }, label: knob.label, lo, hi }
   }
   return { reads, writes, missing }
@@ -179,7 +182,12 @@ export const MESH_LAWS: Record<string, string> = {
   'blender>live': '0.5 + 0.5 * sin(6.283 * x)',
   'blender>td': '0.2 + 1.8 * x',
 }
-export const MESH_ORDER: readonly [MeshProgram, MeshProgram][] = [['live', 'td'], ['td', 'max'], ['max', 'blender'], ['blender', 'live'], ['blender', 'td']]
+/**
+ * LIVE-HANG(real-app 2026-11-08, 세 번 재현): 앱이 Live 장치 노브에 값을 거듭 넣으면(10번/초 → 4번/초 → 다른 노브 2번/초 모두) Live가 응답 없음이 됨.
+ * 원인을 찾기 전까지 Live는 **받기만**(사람이 돌리는 Live 노브가 그물을 움직임) — Live로 보내는 잇기는 만들지 않는다. 구조에서 사람이 보내기 노드를 직접 만들 수는 있음.
+ */
+export const LIVE_WRITE_SAFE = false
+export const MESH_ORDER: readonly [MeshProgram, MeshProgram][] = [['live', 'td'], ['td', 'max'], ['max', 'blender'], ...(LIVE_WRITE_SAFE ? [['blender', 'live'] as [MeshProgram, MeshProgram]] : []), ['blender', 'td']]
 
 export function meshOps(p: Project, c: MeshChoice, stamp: string): { ops: Op[]; links: [MeshProgram, MeshProgram][] } {
   const ops: Op[] = [], links: [MeshProgram, MeshProgram][] = []

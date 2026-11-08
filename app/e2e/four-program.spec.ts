@@ -32,7 +32,7 @@ test('네 프로그램 그물: 서로 움직이는 잇기 · 받은 값이 법�
   const par = (name: string, label: string, value: number) => ({ name, label, value, mode: 'constant' })
   const op = (path: string, name: string, family: string, extra: Record<string, unknown> = {}) => ({ path, name, type: 'x', family, x: 0, y: 0, inputs: [], refs: [], pars: [], ...extra })
   await send('ast', 'connected')
-  await send('as', { v: 1, root: '/live', ops: [op('/live/r0/d0', 'Reverb', 'DEVICE', { pars: [par('p0', 'Device On', 1), par('p1', 'Predelay', 0.3)] })] })
+  await send('as', { v: 1, root: '/live', ops: [op('/live/r0/d0', 'Reverb', 'DEVICE', { pars: [par('p0', 'Device On', 1), par('p1', 'Predelay', 0.3), par('p2', 'Decay Time', 0.5)] })] })
   await send('mst', 'connected')
   await send('ms', { v: 1, root: '/max', ops: [
     op('/max/rule_in', 'flonum', 'BOX', { pars: [par('value', '값', 0)] }),
@@ -43,17 +43,18 @@ test('네 프로그램 그물: 서로 움직이는 잇기 · 받은 값이 법�
   await send('bs', { v: 1, root: '/CW_Probe', ops: [op('/CW_Probe', 'CW_Probe', 'OBJ', { pars: [par('rotation_euler_z', 'Rotation (rad) Z', 0.5)] })] })
   await page.getByRole('button', { name: '네 프로그램 그물 · 서로 움직임' }).click()
   const panel = page.getByRole('complementary', { name: '네 프로그램 그물' })
-  for (const l of ['live>td', 'td>max', 'max>blender', 'blender>live', 'blender>td']) await expect(panel.locator(`[data-link="${l}"]`)).toBeVisible()
-  await expect(panel.getByTestId('mesh-loops')).toContainText('Ableton Live → TouchDesigner → Max → Blender')
+  for (const l of ['live>td', 'td>max', 'max>blender', 'blender>td']) await expect(panel.locator(`[data-link="${l}"]`)).toBeVisible()
+  await expect(panel.getByTestId('mesh-loops')).toContainText(/(TouchDesigner → Max → Blender|Max → Blender → TouchDesigner|Blender → TouchDesigner → Max)/)
   const calls = () => page.evaluate(() => (globalThis as unknown as { __calls: [string, Record<string, unknown>][] }).__calls)
   await expect.poll(async () => JSON.stringify((await calls()).filter(([k]) => k === 'tdwatch').at(-1)?.[1])).toContain('/cw_probe/spin')
   // TD가 쌓인 돌기 2.25를 보내면 → 법칙(x % 1) → Max rule_in 0.25
   await send('tv', [2.25])
   await expect.poll(async () => (await calls()).some(([k, x]) => k === 'max' && x.path === '/max/rule_in' && x.value === 0.25)).toBe(true)
   // Max 값(구조의 freq 220)과 Blender 값(0.5)은 이미 있음 → Blender·Live·TD로도 보냄(서로)
-  await expect.poll(async () => new Set((await calls()).map(([k]) => k)).has('live'), { timeout: 10_000 }).toBe(true)
+  await expect.poll(async () => new Set((await calls()).map(([k]) => k)).has('blender'), { timeout: 10_000 }).toBe(true)
   const kinds = new Set((await calls()).map(([k]) => k))
-  for (const k of ['max', 'blender', 'live']) expect(kinds.has(k)).toBe(true)
+  for (const k of ['max', 'blender']) expect(kinds.has(k)).toBe(true)
+  expect(kinds.has('live')).toBe(false) // LIVE-HANG: Live로는 보내지 않음(받기만)
   // 지어내지 않음: TD 돌기 빠르기는 Live 값과 Blender 값을 함께 받아야 하는데 Live 값이 아직 안 왔으니 TD로는 보내지 않음
   expect(kinds.has('td')).toBe(false)
   await page.screenshot({ path: 'test-results/four-program-mesh.png' })

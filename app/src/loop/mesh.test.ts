@@ -27,7 +27,7 @@ const max: TdStructure = { v: 1, root: '/max', ops: [
 const blender: TdStructure = { v: 1, root: '/CW_Probe', ops: [op({ path: '/CW_Probe', name: 'CW_Probe', family: 'OBJ', pars: [par('rotation_euler_z', 'Rotation (rad) Z', 0)] })] }
 const ableton: TdStructure = { v: 1, root: '/live', ops: [
   op({ path: '/live/t1/d0', name: 'Producer_Pal', family: 'DEVICE', pars: [par('p0', 'live.button', 0)] }),
-  op({ path: '/live/r0/d0', name: 'Reverb', family: 'DEVICE', pars: [par('p0', 'Device On', 1), par('p1', 'Predelay', 0.3)] }),
+  op({ path: '/live/r0/d0', name: 'Reverb', family: 'DEVICE', pars: [par('p0', 'Device On', 1), par('p1', 'Predelay', 0.3), par('p2', 'Decay Time', 0.5)] }),
 ] }
 
 function built(c = meshChoice({ td, max, blender, ableton })) {
@@ -44,15 +44,16 @@ describe('MESH-01 네 프로그램 그물', () => {
     expect(c.writes.td?.b).toEqual({ program: 'td-par', path: '/cw_probe/motion', par: 'const0value', label: 'motion · 돌기 빠르기' })
     expect(c.reads.td?.b).toEqual({ program: 'td', path: '/cw_probe/spin', chan: 'motion' })
     expect(c.writes.max?.b.path).toBe('/max/rule_in'); expect(c.reads.max?.b.path).toBe('/max/freq')
-    expect(c.writes.live?.b).toMatchObject({ path: '/live/r0/d0', par: 'p1' })
+    expect(c.reads.live?.b).toMatchObject({ path: '/live/r0/d0', par: 'p1' })
+    expect(c.writes.live).toBeUndefined() // LIVE-HANG: Live는 받기만(보내면 Live가 멈춤 — 실제 PC 세 번)
     expect(c.missing).toEqual({})
   })
   it('작품: 앱 그림·소리 노드 없음 · 고리가 프로그램을 지나 닫힘 + 갈래 · 앱 그래프엔 0-지연 고리 없음 · 저장·열기 · 실행 취소 한 번', () => {
     const { p, store, links, doc } = built()
     expect(validateProject(doc)).toEqual([])
     expect(doc.composition.nodeOrder.map((id) => doc.composition.nodes[id]!.kind).filter((k) => k === 'visual' || k === 'audio')).toEqual([])
-    expect(links).toEqual([['live', 'td'], ['td', 'max'], ['max', 'blender'], ['blender', 'live'], ['blender', 'td']])
-    expect(meshLoops(doc).map((l) => l.join('>'))).toContain('blender>live>td>max')
+    expect(links).toEqual([['live', 'td'], ['td', 'max'], ['max', 'blender'], ['blender', 'td']])
+    expect(meshLoops(doc).map((l) => l.join('>'))).toContain('blender>td>max')
     expect(zeroDelayCycleEdges(doc.composition).size).toBe(0)
     const back = parseProject(serializeProject(doc)); expect(back.ok && serializeProject(back.document)).toBe(serializeProject(doc))
     store.undo(); expect(serializeProject(store.getSnapshot().document)).toBe(serializeProject(p))
@@ -77,7 +78,7 @@ describe('MESH-01 네 프로그램 그물', () => {
         const raw = new Map([[R('td'), state.spin], [R('max'), state.freq], [R('blender'), state.rot], [R('live'), state.knob]])
         for (const w of meshStep(doc, raw, k * 0.1)) {
           const prog = nodes[w.nodeId]!.external!.program
-          if (cut && prog === 'ableton') continue
+          if (cut && prog === 'blender') continue
           if (prog === 'td-par') state.tdSpeed = w.value
           if (prog === 'max') { state.rule = w.value; state.freq = 440 * 2 ** ((48 + 36 * w.value - 69) / 12) }
           if (prog === 'blender') state.rot = w.value
@@ -89,7 +90,7 @@ describe('MESH-01 네 프로그램 그물', () => {
     }
     const loop = run(false)
     expect(new Set(loop.slice(5).map((v) => v.toFixed(3))).size).toBeGreaterThan(3) // TD 빠르기가 고리를 돌아 계속 바뀜
-    expect(loop).not.toEqual(run(true)) // Blender→Live를 끊으면 다른 움직임
+    expect(loop).not.toEqual(run(true)) // Max→Blender를 끊으면 다른 움직임
   })
   it('정직: 없는 프로그램은 빼고 이유 — 받기·보내기 노드 표시가 맞음', () => {
     const c = meshChoice({ td, max: null, blender, ableton: null })
