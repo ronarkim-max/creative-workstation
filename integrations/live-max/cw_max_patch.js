@@ -3,6 +3,8 @@
 // (number, flonum, slider, dial, toggle, live.*), and sends it as the app's common structure shape once a second
 // when it changes; 10 times a second the live values (the sound level a float into this inlet, then UI values). Applies only 'set' to an existing UI object within its own minimum..maximum, only when the value
 // is still what the app last saw ('expect'). Never creates, deletes, moves or retypes objects; never touches files.
+// BACKGROUND-BUILD-01 (2026-11-08): {"v":1,"mcp":"start"|"stop"} starts/stops the Max MCP agent's [node.script] named
+// 'cw_mcp_node' in this same patch (if there is one). Edits through MCP are done by that agent, not by this file.
 autowatch = 0;
 inlets = 1;
 outlets = 1;
@@ -116,13 +118,27 @@ function command(text) {
   var cmd; try { cmd = JSON.parse(text); } catch (e) { return; }
   if (!cmd || cmd.v !== 1) return;
   var own = function (k) { return Object.prototype.hasOwnProperty.call(cmd, k); }; // own keys only (see cw_live.js: SpiderMonkey's Object.prototype.watch)
-  var r = own('set') ? apply.call(this, cmd) : [false, 'unsupported command'];
+  var r = own('set') ? apply.call(this, cmd) : own('mcp') ? mcp.call(this, cmd.mcp) : [false, 'unsupported command'];
   last = ''; // send the structure again soon with the new value
   if (cmd.ack) outlet(0, 'ack', JSON.stringify({ v: 1, ack: String(cmd.ack).slice(0, 64), status: r[0] ? 'applied' : 'rejected', detail: String(r[1]).slice(0, 400) }));
 }
 
+var mcpOurs = false;
+function mcp(action) {
+  if (action !== 'start' && action !== 'stop') return [false, 'mcp must be start or stop'];
+  var agent = this.patcher.getnamed('cw_mcp_node');
+  if (!agent) return [false, 'this patch has no Max MCP agent (cw_mcp_node) — open creative_workstation_max_mcp.maxpat'];
+  if (action === 'stop' && !mcpOurs) return [true, 'left as it was (not started by the app)'];
+  agent.message('script', action);
+  mcpOurs = action === 'start';
+  return [true, 'Max MCP agent ' + action];
+}
+
 var linked = false;
-function connected(v) { linked = !!v; if (v) last = ''; }
+function connected(v) {
+  linked = !!v; if (v) last = '';
+  if (!v && mcpOurs) { try { mcp.call(this, 'stop'); } catch (e) { /* the agent is gone already */ } } // 앱이 켤 때만
+}
 /** node.script가 늦게 켜지면 첫 'port'를 못 받으므로 붙기 전까지 1초마다 다시 알림 */
 function tellPort() { if (n % 10 === 1) outlet(0, 'port', 7424); } // 앱에 (다시) 붙으면 구조를 곧바로 다시 보냄
 function msg_float(v) { if (isFinite(v)) level = v; }
