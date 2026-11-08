@@ -15,6 +15,7 @@ import { FormRenderer, drawForms2D, type FormBackend } from './form-render.ts'
 import { SimLive, pickSimParticle, simParticlesInRect } from '../loop/sim-live.ts'
 import { FrameTimes, SLOW_MS } from '../loop/frame-times.ts'
 import type { FmVoice } from './audio-engine.ts'
+import { resultClock } from './result-clock.ts'
 import { drawCube } from './cube.ts'
 import { ClockMap } from '../loop/time.ts'
 import { emptySelection, simCount, particlePos, particlesInRect, pickParticle, pickShape, shapeLayout, type ObjectSelection } from '../loop/object.ts'
@@ -32,10 +33,12 @@ function sensorParams(project: Project): { seed: number; rate: number } {
  * 보이는 동안 최근 기록을 recorder에 남겨, 이미 지나간 순간도 잡을 수 있게 한다.
  * 실제 소스 미디어 재생이나 최종 실행 엔진이 아니다.
  */
-export function ResultStage({ morph, project, active, revision = 0, startTime = 0, label = '결과 전용 화면', recorder, blank = false, external = false, pickThrough = false, relay = null, selection, onPick, onShapeFactor, onSignals, voice, simLive, controlDrag, onContextMenu, onDragOver, onDrop, onDragLeave, children }: {
+export function ResultStage({ morph, publishClock = true, project, active, revision = 0, startTime = 0, label = '결과 전용 화면', recorder, blank = false, external = false, pickThrough = false, relay = null, selection, onPick, onShapeFactor, onSignals, voice, simLive, controlDrag, onContextMenu, onDragOver, onDrop, onDragLeave, children }: {
   project: Project
   /** PD-12 장면 전환(SCENE-01): 이 바퀴에 쓸 연주용 문서(두 장면 사이로 섞인 값). 작품 기록은 그대로 — 없으면 project */
   morph?: (p: Project, t: number) => Project
+  /** 이 화면의 결과 시계를 예약 적용(shadow-apply)에 알림 — 메인 화면만(나란히 보기의 두 번째는 false) */
+  publishClock?: boolean
   /** P5: 실제 입자 장부(앱이 고른 물체 패널과 같이 씀). 없으면 이 화면 것 */
   simLive?: SimLive
   /** CW-805 끌기 조작기: 있으면 끌기가 값 바꾸기(dx·dy = 화면 비율, 오른쪽·위 +) */
@@ -80,6 +83,8 @@ export function ResultStage({ morph, project, active, revision = 0, startTime = 
   const sensor = useMemo(() => sensorParams(project), [project])
   const sel = selection ?? emptySelection()
   const morphRef = useRef(morph)
+  const publishRef = useRef(publishClock)
+  useEffect(() => { publishRef.current = publishClock && active; if (publishClock && !active) resultClock.stop(); return () => { if (publishClock) resultClock.stop() } }, [publishClock, active])
   useEffect(() => { morphRef.current = morph }, [morph])
   const live = useRef({ mock, sensor, shape: windShape(sensor.seed), revision, recorder, project, blank, sel, onShapeFactor, onSignals, voice, active, simBook, relay })
   useEffect(() => { live.current = { mock, sensor, shape: windShape(sensor.seed), revision, recorder, project, blank, sel, onShapeFactor, onSignals, voice, active, simBook, relay } }, [mock, sensor, revision, recorder, project, blank, sel, onShapeFactor, onSignals, voice, active, simBook, relay])
@@ -226,6 +231,7 @@ export function ResultStage({ morph, project, active, revision = 0, startTime = 
         const cm = clocks.current, dev = live.current.voice?.deviceTime() ?? null
         cm.observe('monotonic', now, 'result', clock.current); cm.observe('monotonic', now, 'frame', ++frameNo.current)
         if (dev !== null) cm.observe('monotonic', now, 'audio', dev)
+        if (publishRef.current) resultClock.tick(clock.current)
         const proj = morphRef.current ? morphRef.current(live.current.project, clock.current) : live.current.project
         // 입자에 꽂은 움직임: 입자 속도 배율(꽂은 것이 없으면 1)
         const particleFactor = proj.composition.nodes['node-particle-motion'] ? plugFactor(proj, 'node-particle-motion', clock.current) : 1

@@ -6,6 +6,9 @@ import { validateAIAnswer } from './connections.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { resourceKey } from '../model/commands.ts'
 import { createProposal, dryRun, applyProposal, forkExperiment, proposalFromExperiment, type Experiment, type Proposal } from '../model/session.ts'
+import { LATE_LABEL, scheduleAt, type ApplyWhen } from './shadow-apply.ts'
+import type { LatePolicy } from '../loop/shadow.ts'
+import { timingOf } from '../loop/scene.ts'
 import { transaction } from './editing.ts'
 import { resolveAIGroup, type AIGroupId } from './ai-groups.ts'
 import { routeContext, routeProposal } from './ai-routes.ts'
@@ -186,6 +189,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
   const reviewBody = !pending ? <p>{notice || '제안을 만들면 변경 내용을 여기서 검토할 수 있습니다.'}</p> : <>
     <p>{pending.description}</p><small>기준 수정 {pending.proposal.baseRevision} · 쓰기 범위 {pending.proposal.scope.length}개</small>
     {review?.status === 'ready' && <button onClick={() => apply()}>적용</button>}
+    {review?.status === 'ready' && <ScheduleApply pending={pending} onScheduled={(text) => { setPending(null); setNotice(text) }} onDone={(text) => { setNotice(text); appNotice(text) }} onError={onError} />}
     {review?.status === 'needs-confirmation' && <><p className="conflict">현재 문서와 충돌하거나 새 실행 차단이 생겼습니다.</p><pre>{[...review.conflicts, ...review.newBlocked].join('\n')}</pre><button onClick={() => apply(review.revision)}>현재 변경을 확인하고 적용</button></>}
     {review?.status === 'failed' && <p className="conflict">{review.error.message}</p>}
     {review?.status === 'deferred' && <p>조절이 끝난 뒤 적용할 수 있습니다.</p>}
@@ -232,4 +236,22 @@ export function LocalModelPicker() {
     const model = e.target.value
     void c.setLocalModel?.({ model }).then((r) => { setChosen(r.chosen); setAIModel(r.chosen); setNote(''); try { localStorage.setItem('cw.localModel', r.chosen) } catch { /* 저장소 없음 */ } }, (err: unknown) => setNote(err instanceof Error ? err.message : String(err)))
   }}>{(list ?? []).some((m) => m.name === chosen) ? null : <option value={chosen}>{chosen} (설치 안 됨)</option>}{(list ?? []).map((m) => <option key={m.name} value={m.name}>{m.name.startsWith('cli:') ? m.family : `로컬 ${m.name}${m.family ? ` · ${m.family}` : ''}${gb(m.size)}`}</option>)}</select> · 적용 전 검토{note && <span role="status"> · {note}</span>}</p>
+}
+
+/** PD-12 CW-402·GAP-008: 검토한 변경을 다음 박·마디에 적용 예약(Shadow 준비→arm→commit). 늦으면 기본 = 다음 경계로(SHADOW-LATE-01) */
+function ScheduleApply({ pending, onScheduled, onDone, onError }: { pending: { proposal: Proposal; target: DocumentStore }; onScheduled: (text: string) => void; onDone: (text: string) => void; onError: (m: string) => void }) {
+  const [when, setWhen] = useState<ApplyWhen>('bar')
+  const [late, setLate] = useState<LatePolicy>('defer')
+  const timing = timingOf(pending.target.getSnapshot().document)
+  return <div className="schedule-apply" role="group" aria-label="박자에 맞춰 적용">
+    <select aria-label="적용 시점" value={when} onChange={(e) => setWhen(e.target.value as ApplyWhen)} disabled={!timing.on}>
+      <option value="beat">다음 박에</option><option value="bar">다음 마디에</option>
+    </select>
+    <select aria-label="늦으면" value={late} onChange={(e) => setLate(e.target.value as LatePolicy)} disabled={!timing.on}>
+      {(Object.keys(LATE_LABEL) as LatePolicy[]).map((k) => <option key={k} value={k}>{LATE_LABEL[k]}</option>)}
+    </select>
+    {!timing.on && <button onClick={() => { const r = pending.target.dispatch(transaction([{ type: 'timing.set', args: { timing: { ...timing, on: true } } }], `박자: ${timing.bpm} BPM · ${timing.beatsPerBar}박`)); if (!r.ok) onError(r.error.message) }}>박자 켜기({timing.bpm} BPM)</button>}
+    <button disabled={!timing.on} title={timing.on ? `작품 박자 ${timing.bpm} BPM · ${timing.beatsPerBar}박(앱 안 시계)` : '작품의 박자를 켜면 쓸 수 있어요(결과 → 버전 막대 → 장면)'}
+      onClick={() => { const r = scheduleAt(pending.target, pending.proposal.transaction, when, timing, late, (_t, text) => onDone(text)); if (r.ok) onScheduled(r.text); else onError(r.reason) }}>박자에 맞춰 적용</button>
+  </div>
 }
