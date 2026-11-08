@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { structureStores } from '../loop/td-structure.ts'
-import { findWorkClock, playEdit, seekEdits, stageAt, STAGES } from '../loop/work-timeline.ts'
+import { findWorkClock, playEdit, seekEdits, stageAt, STAGES, type WorkClock } from '../loop/work-timeline.ts'
 import { setWatchExtra, tdChannelValues } from './route-runner.ts'
 import './connections.ts'
 
@@ -17,7 +17,14 @@ const fmt = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).p
  */
 export function WorkTimeline() {
   const snap = useSyncExternalStore(structureStores.td.subscribe, structureStores.td.get)
-  const clock = findWorkClock(snap?.structure ?? null)
+  // 구조는 1초에 한 번 바뀌어 온다 — 한 번 시계가 안 보였다고 타임라인을 바로 없애지 않고 5초 동안 마지막 것을 쓴다(실제 PC 2026-11-08: 깜박임)
+  const found = findWorkClock(snap?.structure ?? null), foundKey = found ? JSON.stringify(found) : ''
+  const [held, setHeld] = useState<WorkClock | null>(null)
+  useEffect(() => {
+    if (foundKey) { setHeld(JSON.parse(foundKey) as WorkClock); return }
+    const id = window.setTimeout(() => setHeld(null), 5000); return () => window.clearTimeout(id)
+  }, [foundKey])
+  const clock = found ?? held
   const [shown, setShown] = useState(false), [pinned, setPinned] = useState(false), [drag, setDrag] = useState<number | null>(null), [focused, setFocused] = useState(false)
   const [t, setT] = useState<number | null>(null), [note, setNote] = useState(''), [playing, setPlaying] = useState<boolean | null>(null)
   const seekid = useRef(0), seekedAt = useRef(0)
