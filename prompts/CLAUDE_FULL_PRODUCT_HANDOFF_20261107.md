@@ -2,6 +2,8 @@
 
 > **사용자의 최신 직접 지시:** “마스터 플랜을 다 끝냈다”는 보고는 실제 핵심 기능이 없다면 인정하지 않는다. AI를 넣고, Result 탭에 하나의 완성된 작품을 보여주고, 사용자가 그 작품의 실제 요소와 생성 원리를 **선택→뜯기→해체·변형→다른 매체/작품에 재조립→실제 결과 확인**하는 기능부터 개발한다. 이 프로그램을 끝까지 완성한다. 시각 디자인·인터랙션·22장 사용자 레퍼런스·나머지 GitHub 구상을 빠뜨리지 않는다.
 
+> **2026-11-08 최신 사용자 구상 EPL-01 (누락 금지):** [EXTERNAL_PROJECT_PRINCIPLE_LEARNING_20261108.md](../docs/working/EXTERNAL_PROJECT_PRINCIPLE_LEARNING_20261108.md)를 원문으로 읽어라. 사용자가 가져온 Max/TouchDesigner/Blender 실제 프로젝트의 생성 구조·실행 상태·원인 후보를 조사하고, 통제 실험으로 확인된 원리를 Knowledge/Fragment/Skill/새 코드·생성기에 축적해 새로운 작품 생성·변형·재발명에 활용한다. MCP로 외부 앱을 조작하는 것은 시작일 뿐이며 외부 프로젝트 역추론을 사실처럼 단정하지 않는다. **[최신 마스터플랜](../docs/working/MASTER_EXECUTION_PLAN_20261106.md) EPL-01/UAT-EPL-01**, [CW 출처 라우팅표](../docs/working/CW_SOURCE_ROUTING_MATRIX_20261107.md)의 EPL 별칭을 PD-04/05/07/10/13·CW-205/207/503/507/508/604/605/606/700/703/704/705/1000에서 함께 확인. 방향 승인=기술 구현 완료가 아니다. 기존 Product-first W0~W6 우선순위, 원본/안전·권한·비용·main 병합 게이트 유지.
+
 ## 절대 생략할 수 없는 GitHub 원문 로딩
 
 저장소: ronarkim-max/creative-workstation
