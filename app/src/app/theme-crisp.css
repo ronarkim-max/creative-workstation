@@ -199,3 +199,5 @@
 :root .knob-value { stroke-linecap: butt; }
 :root .bar-track { height: 6px; margin-top: -3px; }
 :root .workstation .inspector .panel-heading button { min-height: 22px; padding: 0 8px; font-size: 11.5px; }
+/* 명령 검색 입력 칸은 상자 없이(머리줄 전체가 입력) */
+:root .workstation .palette-input input, :root .palette-input input, :root .workstation .palette-input input:focus { min-height: 0; padding: 0; background: transparent; box-shadow: none !important; }
