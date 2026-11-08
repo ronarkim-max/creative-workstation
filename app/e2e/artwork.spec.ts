@@ -95,7 +95,7 @@ test('PD-02 앱 안 AI 경로: AI가 쓴 새 계산 법칙이 결과에 안 닿�
   expect(asks.length).toBe(2)
   expect(asks[0]!.graph.exprLanguage).toBeTruthy()
   expect(asks[1]!.feedback).toMatch(/결과\(소리·그림\)에 닿지 않아요/)
-  await review.getByRole('button', { name: '적용' }).click()
+  await review.getByRole('button', { name: '적용', exact: true }).click()
   await page.getByRole('button', { name: '결과', exact: true }).click()
   await expect.poll(() => canvas(page).getAttribute('data-state-expr')).toMatch(/:/) // 상태 식(새 법칙)이 결과 바퀴에서 돈다
   await page.keyboard.press('Control+z')
