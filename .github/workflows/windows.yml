@@ -64,6 +64,13 @@ jobs:
           "CW_EXE=$(Join-Path $out 'Creative Workstation.exe')" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           "CW_OUT=$out" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           "CW_NAME=$name" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: 묶은 exe 부팅 단계 직접 확인(PK-01 — 검사기 없이 띄워 어디서 멈추는지)
+        shell: pwsh
+        working-directory: app
+        run: |
+          New-Item -ItemType Directory -Force .check | Out-Null
+          node e2e-electron/boot-probe.cjs "$env:CW_EXE" --timeout 45000 --log "$PWD/.check/boot.jsonl" 2>&1 | Tee-Object -FilePath .check/boot-probe.txt
+          if ($LASTEXITCODE -ne 0) { "::error::exe 부팅 확인 실패 — .check/boot-probe.txt 참고"; exit 1 }
       - name: 묶은 exe를 Windows에서 켜 보기
         run: npx playwright test -c e2e-electron/playwright.electron.config.ts
         working-directory: app

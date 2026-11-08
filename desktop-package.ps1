@@ -11,7 +11,10 @@ New-Item -ItemType Directory -Path $OutputDirectory | Out-Null
 [IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path -LiteralPath $RuntimeZip).Path,[IO.Path]::GetFullPath($OutputDirectory))
 $appDir=Join-Path $OutputDirectory 'resources/app'
 New-Item -ItemType Directory -Path $appDir | Out-Null
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'desktop/main.cjs'),(Join-Path $PSScriptRoot 'desktop/package.json'),(Join-Path $PSScriptRoot 'desktop/preload.cjs'),(Join-Path $PSScriptRoot 'desktop/connections.cjs'),(Join-Path $PSScriptRoot 'desktop/library-store.cjs'),(Join-Path $PSScriptRoot 'desktop/link-token.cjs') -Destination $appDir
+# PK-01: 목록을 손으로 적으면 새 모듈(mcp-hub.cjs)이 빠져 포장된 앱이 시작하자마자 "Cannot find module"로 죽었다 → desktop/ 의 시험 아닌 .cjs 전부 + package.json.
+# (빠짐 방지 시험: desktop/package-files.test.cjs)
+$appFiles=@(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'desktop') -Filter '*.cjs' -File | Where-Object { $_.Name -notlike '*.test.cjs' } | ForEach-Object { $_.FullName }) + (Join-Path $PSScriptRoot 'desktop/package.json')
+Copy-Item -LiteralPath $appFiles -Destination $appDir
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'integrations') -Destination (Join-Path $OutputDirectory 'integrations') -Recurse
 Copy-Item -LiteralPath $UiDist -Destination (Join-Path $appDir 'ui') -Recurse
 $indexPath=Join-Path $appDir 'ui/index.html'

@@ -8,6 +8,9 @@ const connections = require('./connections.cjs');
 connections.setMaxOpener((file) => shell.openPath(file));
 const { createLibraryStore } = require('./library-store.cjs');
 const { writeLinkToken } = require('./link-token.cjs');
+const bootLog = require('./boot-log.cjs');
+bootLog.installCrashHooks();
+bootLog.phase('main-loaded', bootLog.processInfo());
 const path = require('node:path');
 const { fileURLToPath, pathToFileURL } = require('node:url');
 
@@ -232,11 +235,13 @@ function createWindow() {
   });
   const win = mainWindow;
   win.on('page-title-updated', (event) => event.preventDefault());
-  win.once('ready-to-show', () => win.show());
+  win.once('ready-to-show', () => { bootLog.phase('ready-to-show'); win.show(); });
+  win.webContents.on('did-finish-load', () => bootLog.phase('did-finish-load'));
   win.on('closed', () => {
     if (mainWindow === win) mainWindow = null;
   });
   win.webContents.on('did-fail-load', (_event, code, description, url, isMainFrame) => {
+    bootLog.phase('did-fail-load', { code, description, url });
     if (!isMainFrame || code === -3) return; // -3 = ERR_ABORTED (superseded navigation)
     // Local-only message; the window may still be hidden, so quit rather than leave it invisible.
     dialog.showErrorBox(
@@ -250,7 +255,9 @@ function createWindow() {
   win.loadFile(INDEX).catch(() => {});
 }
 
-if (!app.requestSingleInstanceLock()) {
+const gotLock = app.requestSingleInstanceLock();
+bootLog.phase('single-instance-lock', { gotLock });
+if (!gotLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
@@ -267,6 +274,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.whenReady().then(() => {
+    bootLog.phase('app-ready');
     hardenSession(session.defaultSession);
     // PORT-TOKEN-Q: 이번 실행의 연결 비밀 값(TD·Blender가 인사로 보냄). 파일을 못 쓰면 예전처럼(비밀 값 없이) — 연결이 아예 안 되는 것보다 낫다고 봄
     try { connections.setLinkToken(writeLinkToken().token); } catch (e) { console.error('link token not written; links accept any local program', e); }
@@ -275,7 +283,9 @@ if (!app.requestSingleInstanceLock()) {
     const flushStorage = () => { try { session.defaultSession.flushStorageData(); } catch { /* 이미 닫히는 중 */ } };
     setInterval(flushStorage, 2000).unref();
     app.on('before-quit', flushStorage);
+    bootLog.phase('session-hardened');
     createWindow();
+    bootLog.phase('window-created');
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
