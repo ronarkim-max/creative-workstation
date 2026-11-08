@@ -6,7 +6,8 @@
 - 두 세션의 파일럿을 비교해 합침(사용자 22:35 "더 좋은 쪽으로 선택하고 결합"): **원래 세션 `claude/pd-11-pilot`(A)를 바탕**(툴팁·차용 기록·시험 맞춤·문서까지 더 완성), 이 세션 `claude/pd-11-pilot-b`(B)에서 **진짜 라이선스 원문(react-remove-scroll-bar)·화면 촬영 도구 `app/tools/pd11-shots.ts`**만 가져옴. 제3자 고지는 원문 우선, 원문이 없는 `client-only` 하나만 "만든 글"이라고 밝힌 표준 MIT 글.
 - **다듬기 2 = CRISP-01**(사용자 23:02~23:04 "딱딱하면서도 예쁘게 · 더 작게 · 각지게 · AI 티"): `app/src/app/theme-crisp.css` — 모서리 0, 조작기 24px, 흐린 유리·알약·✦ 걷어냄, 노드 위 매체 색 2px 띠·행 격자·고정폭 이름표. 정본 `DESIGN_SYSTEM_V2_PD11.md` §8, 결정 `DECISIONS_CURRENT.md` CRISP-01. 좁은 칸 패널 머리줄(제목 먼저) 고침.
 - 검사(클라우드, 브라우저 화면): typecheck · lint(경고만) · vitest 835 · check:outside 62 · e2e 132 중 131 + 실패 1(PD-09 버전 나란히 재기, 옆에서 빌드·촬영을 같이 돌린 부하 중 시간 초과 — 따로 4번 다 통과). 전후 그림: `evidence/PD-11/cmp-structure.png`·`cmp-inspector.png`, 크기별 `evidence/PD-11/crisp/`.
-- 남은 것: 실제 PC(Windows·Electron) 반영·확인 · 노브 기본 A/B 고르기(사용자 — Claude 권장 B 막대: 각진 화면에 맞음) · 범위 밖 화면(Capture·버전 나무·AI 검토) 같은 언어로.
+- **실제 PC 반영(23:3x):** 실행본 `Downloads\Creative-Workstation-Loop-C-3d1ccd8-Windows (1)\…\resources\app\ui`만 교체(백업 `ui.bak-fcd5926`·`ui.old-pd11b`, 데스크톱 코드는 fcd5926 이후 바뀐 것 없음), `BUILD-INFO.txt` = df38f04. agent-desktop으로 켜서 확인: 글꼴(Pretendard) 불러옴(UI는 `--base ./`로 빌드해야 글꼴 경로가 맞음) · 접근성 이름 그대로. 확인 중 고친 것: CSS로 붙인 "AI" 표가 버튼 이름에 섞임 → `content: "AI" / ""`, 비활성 기본 단추 글 안 보임.
+- 남은 것: 노브 기본 A/B 고르기(사용자 — Claude 권장 B 막대: 각진 화면에 맞음) · 범위 밖 화면(Capture·버전 나무·AI 검토) 같은 언어로.
 
 ## 앞 (2026-11-08 22:xx, PD-11 화면 교체 파일럿 D-02 — 갈래 `claude/pd-11-pilot`, main 아님)
 - 사용자 "디자인이랑 UIX 외관 전체를 교체 … 오픈소스 UI … 애플처럼"(UI-OSS-01·APPLE-UX-01) → `DESIGN_SYSTEM_V2_PD11.md` §6의 1~7을 실제 앱에. **배치·작동·접근성 이름은 그대로**(시험이 같은 이름으로 누름).
