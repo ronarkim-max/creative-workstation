@@ -6,6 +6,8 @@
 **유형:** 살아 있는 **실행 순서와 검증 게이트** 문서. 개별 결정·현재 상태의 단일 원본(SSOT)을 대체하지 않음.  
 **관리 브랜치:** docs/master-execution-plan-20261106; main에 자동 병합하지 않음.
 
+> **2026-11-08 사용자 확정 연동 우선순위 CW-EXT-ROLE-DEDUP:** [외부 창작 도구 역할 분담·중복 연결 정리 — 상세 결정·검증 계획](EXTERNAL_TOOL_ROLE_DEDUP_20261108.md). 기존 Blender/TouchDesigner/Max/MSP/Ableton Live 4종을 기본 유지하고, Houdini(고급 절차적 생성/시뮬레이션)·Unreal(대규모 인터랙티브 3D)·Resolume(공연/VJ·다중 출력)는 고유 가치 입증 시에만 연결한다. 중복 앱은 일반 연동에서 제외하되 연구/특수 요구로 보존. **도구 7개 상시 구동 강제 없음**, 설치/구현/비용/기존 도구 삭제 승인 아님. PD-13에 실행 게이트 지정.
+
 > **2026-11-08 사용자 신규 방향 EPL-01 — 외부 실물 프로젝트 분석→원리·능력 획득→자유 생성:** [외부 프로젝트 원리 분석·AI 창작 능력 획득 — 상세 설계](EXTERNAL_PROJECT_PRINCIPLE_LEARNING_20261108.md). 사용자가 가져온 Max/TD/Blender 등의 실제 파일을 MCP로 조작하는 수준을 넘어 구조·상태·실행 출력·인과 관계를 조사/실험하고, 지식·Fragment/Closure·Skill·실행 가능한 새 생성기로 축적한다. 이를 다른 작품·매체의 새로운 제작법과 AI의 새 코드/알고리즘 발명에 사용하되 **기존 스킬/앱 기능 목록이 창작 자유의 한계가 되지 않게 한다.** 사용자 목적/방향 승인, 구체 기술 PROVISIONAL, 구현·검증 NOT IMPLEMENTED/NOT VERIFIED. 기존 PD/CW·UCR/Skill Studio/Knowledge/Branch/Result↔Structure를 재사용하며 새 제품 시스템·단계 중복을 강제하지 않는다.
 
 # 최상위 실행 개정: PRODUCT-FIRST-COMPLETION-20261107
@@ -229,6 +231,11 @@ Result는 단순 Mock 프리뷰, 고정된 와이어 큐브, 오디오 모듈별
 - **COMPLETENESS-SOURCE-GATE 추가 필수 확인:** 추가 사용자 승인 GAP-004/007: 직접/규칙기반/자율 네트워크 생성, 일반 센서 입력 기본 보간과 raw timestamp 원본 보전, 고급 DSP Raw Step 분리.
 
 ### [ ] PD-13 — 외부 전문 프로그램·호환성·AI 기술자
+
+- **CW-EXT-ROLE-DEDUP 사용자 확정(2026-11-08, 신규 필독):** [외부 창작 도구 역할 분담·중복 연결 정리 — 상세 문서](EXTERNAL_TOOL_ROLE_DEDUP_20261108.md) §1~§8. **기본 유지 4종 = Blender·TouchDesigner·Max/MSP/Jitter·Ableton Live.** **조건부 전문 확장 3종 = Houdini(고급 절차적/시뮬레이션), Unreal Engine(대규모 실시간 인터랙티브 3D), Resolume Arena/Wire(실제 공연 영상 운영·다중 출력).** Bitwig/REAPER/Pd/VCV Rack/Unity/Godot/vvvv/Notch/Isadora/Rhino/Grasshopper/QLab 등은 기본 직접 연동 목록에서 제외하고 연구·특수 작업 시에만 재평가. ossia score는 통합 시간/이벤트 엔진 연구 선례로 유지. **Tripo·vork·이미 승인된 MCP 후보와 그 실험 기록은 이전 정본대로 유지하며 삭제·무효화하지 않음.** 사용자 지시는 *연동 우선순위/중복 경로 정리*이지 신규 설치/유료 라이선스/실제 구현 승인이 아님.
+- **PD-13 실행 계획 EXT-ROLE-01→03:** (01) 네 기본 도구의 실제 capability·이미 만든 커넥터·중복 기능 파악, 각 후보 공식 API/포맷·Windows·라이선스·구조 접근/원본·Undo 범위 조사 → (02) **동일한 실제 작품 과제**로 기본 경로와 Houdini·Unreal·Resolume 각각 A/B 비교: 고유 표현·퍼포먼스/지연·편집 가능한 원리·운영비용·복잡성·복구 검증; 차별성 없으면 미연동 유지 → (03) 차별성이 실증된 대상만 **작품별 선택적 어댑터**로 read→edit/create→Result 확인→restore 최소 수직 슬라이스; CW Artwork/UCR/AI capability·외부 충돌·단일 작성자 정책 재사용. 미검증/보류/승인 대기 구분. **PD-00~08A 본체 구현 지연 금지**, PD-12 동기·실시간 경계와 PD-14/15 공연/배포 검증에 연결. 세부 인수 조건은 위 상세 문서 §7 필독.
+
+
 
 - **EPL-01 필독(2026-11-08):** [외부 프로젝트 원리 분석·AI 창작 능력 획득 — 상세 설계](EXTERNAL_PROJECT_PRINCIPLE_LEARNING_20261108.md). Max(.maxpat), TouchDesigner(.toe), Blender(.blend) 실물 프로젝트를 파일/공식 앱 API로 수용→구조·상태 관측→사본의 개입 실험→실제 인과 근거 추출. CW-205/207/503/507/508/700. 포맷·외부 라이선스·숨은 상태에 따른 미지원 범위 표시.
 
