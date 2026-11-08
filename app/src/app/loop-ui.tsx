@@ -307,7 +307,7 @@ export function PlugPanel({ store, onError, children }: { store: DocumentStore; 
 }
 
 /** 처음 켜면 보이는 시작 카드: 구조부터 랜덤 생성 / 추천(규칙 기반, 실제 AI 아님) / 다시 굴리기 / 일부만 다시. */
-export function StartCard({ blank = false, candidate, workName, parts, onRandom, onRecommend, onReroll, onExample, onSimExample, onFirstArtwork, onAINew, aiName, onFour, onClose }: {
+export function StartCard({ blank = false, candidate, workName, parts, onRandom, onRecommend, onReroll, onExample, onSimExample, onFirstArtwork, onAINew, aiName, onFour, onTree, onClose }: {
   /** 아직 아무것도 시작하지 않음: 가운데에 요청만 띄우고 닫을 수 없다. */
   blank?: boolean
   candidate: { title: string; why: string } | null
@@ -327,6 +327,7 @@ export function StartCard({ blank = false, candidate, workName, parts, onRandom,
   aiName?: string
   /** FOUR-01: 지금 이어진 Live·Max·TD·Blender의 실제 구조로 한 작품(연결 다리가 있을 때만) */
   onFour?: () => void
+  onTree?: () => void
   onClose: () => void
 }) {
   const [picked, setPicked] = useState<string[]>([])
@@ -336,7 +337,7 @@ export function StartCard({ blank = false, candidate, workName, parts, onRandom,
     <button type="submit" className="primary" disabled={!ask.trim()}>만들게 하기</button>
     <p className="muted">빈 작품에서 {aiName ?? 'AI'}가 노드·연결·식을 직접 지어요 — 앱이 먼저 돌려 보고, 보여 준 뒤 적용(실행 취소 가능). 모든 결과는 그 구조에서 나와요.</p>
   </form>
-  const four = onFour && <div className="start-four"><button className="primary" onClick={onFour} title="앱은 그리지 않아요 — Live가 TD를, TD가 Max를, Max가 Blender를, Blender가 다시 Live와 TD를 움직이는 고리">네 프로그램 그물 · 서로 움직임</button><span className="muted">Live · Max · TouchDesigner · Blender가 서로의 값을 바꿔요(실제 구조로) — 없는 프로그램은 빼고 이유를 말해요</span></div>
+  const four = onFour && <div className="start-four"><button className="primary" onClick={onFour} title="앱은 그리지 않아요 — Live가 TD를, TD가 Max를, Max가 Blender를, Blender가 다시 Live와 TD를 움직이는 고리">네 프로그램 그물 · 서로 움직임</button><span className="muted">Live · Max · TouchDesigner · Blender가 서로의 값을 바꿔요(실제 구조로) — 없는 프로그램은 빼고 이유를 말해요</span>{onTree && <button onClick={onTree} title="Blender 세계수 3D가 TD 움직임으로 자라고, TD가 이펙트를 입히고, Max가 그 움직임으로 소리를 만들어요">세계수 · Blender·TD·Max</button>}</div>
   if (blank) return <section className="start-card blank" aria-label="시작" onContextMenu={(e) => e.stopPropagation()}>
     <header><strong>무엇으로 시작할까요?</strong></header>
     <div className="start-actions">

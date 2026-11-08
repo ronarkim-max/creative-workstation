@@ -2,7 +2,17 @@
 
 문서 역할은 `README.md`(문서 지도). 항목별 상태는 `STATUS_REGISTRY.md`, 남은 일은 `TASKS.md`, 검사는 `DEV_CHECKS.md`. 2026-11-04 이전 이야기는 `history/CURRENT_STATE_2026-10-31_to_2026-11-04.md`(그대로 옮김).
 
-## 지금 (2026-11-08 17:00, MESH-01 네 프로그램 그물 — 사용자 "앱 입자라는 걸 없애고 모든 거를 맥스, TD, 블렌더, 에이블톤으로 … 서로서로 상호작용")
+## 지금 (2026-11-08 18:45, TREE-01 세계수 — 사용자 "블렌더로 씨앗에서 … 나무가 되는 과정을 3D로 · 터치 디자이너로 모션 · 이펙트 · 맥스로 사운드" · "진짜 웅장한 세계수처럼")
+- **세 프로그램이 각자 만들고 앱은 잇기만(그림·소리 안 만듦).** 실행 파일은 `integrations/tree/`:
+  - Blender `tree_blender.py`(Blender Python 콘솔에서 실행 · 새 장면 CW_Tree만, 저장 안 함): 뿌리 11갈래·줄기·가지 4단·잔가지 = 뼈대 곡선 2117개(점마다 birth·rbase·depth) + Geometry Nodes `CW_Tree_Grow`(growth보다 늦게 생기는 점 지움 · 굵기 = 나이 · 곡선 → 껍질 몸통 · 잎 다발·새싹·빛 열매) · 껍질 재질(물결·갈라짐·이끼·빛나는 결 glow) · 하늘·먼 산·씨앗·카메라 받침대(growth만큼 멀어짐, orbit만큼 돎). 움직임은 CW_Tree 값 growth·sway·flutter·orbit·glow만 따름.
+  - TD `tree_td.py`(Textport에서 · /cw_probe 안 tree_*만, `tree_td_off.py`로 되돌림): 움직임 tree_ctrl(주기 80초·바람 세기·boost) → tree_base → tree_motion/tree_out(growth·sway·flutter·orbit·glow·wind) · 이펙트: Blender 그림 → 잔상(feedback) → 빛 번짐 → 색 → 꽃가루(glow 때만) → 안개 → out_picture(1280×720).
+  - Max `creative_workstation_tree.maxpat`(`make_tree_maxpat.py`가 지음 · 다리 포함): 뿌리 울림(C1→C2·필터) · 합창(glow) · 바람(sway·wind) · 잎(flutter) · 가지 종소리(growth × 48 한 칸마다 5음 음계, 시들 땐 거꾸로) + 메아리 · level_out.
+  - 앱 `loop/tree-work.ts` + 시작 카드 "세계수 · Blender·TD·Max": TD 움직임 → Blender 값 5 · Max 상자 5 · Max 소리 크기 → 법칙 min(1, 4x) → TD boost(빛) = 고리 TD → Max → TD.
+- **실제 PC:** 잇기 11개가 모두 "보냄"(예: growth 0.989 → Blender·Max · Max level 0.083 → boost 0.333). 앱 결과 화면에 씨앗 → 새싹 → 세계수가 TD 이펙트와 함께 자람.
+- 실제 PC에서 고친 것: TD 다리는 기본값(0)인 값을 구조에 안 실음 → boost 자리를 이름으로 찾음 · 여러 입력 Composite가 256×256 → 결과 1280×720 고정 · growth를 30번/초로 바꾸면 Blender가 버벅임 → 0.0015 넘게 바뀔 때만 · 흔들림은 부모 빈 물체로(Geometry Nodes 재계산 피함) · 씨앗 때 카메라가 둔덕 속 → 받침대 높이 0.9 · 꽃가루 과다 → glow 때만.
+- 남은 것: 세 스크립트 실행이 사람 손(콘솔·Textport) — MCP로 실행하게(Blender Lab MCP·TDMCP) · 품질(잎 모양·Eevee 그림자·TD 빛줄기) · Blender가 최소화되면 그림이 멈춤(가려진 것은 됨) · Max 패치 소리는 아직 귀로 확인 안 함(level만 읽음).
+
+## 이전 (2026-11-08 17:00, MESH-01 네 프로그램 그물 — 사용자 "앱 입자라는 걸 없애고 모든 거를 맥스, TD, 블렌더, 에이블톤으로 … 서로서로 상호작용")
 - **앱은 그림·소리를 만들지 않음.** 작품 = 네 프로그램 사이 잇기 그물(`loop/mesh.ts`): 받기 노드(그 프로그램이 실제로 가진/계산한 값) → 법칙 노드(우리 식, 고칠 수 있음) → 보내기 노드(다른 프로그램 값 하나). 고리는 프로그램을 지나 닫힘(앱 그래프엔 고리 없음). 중계기 `app/mesh-runner.ts` 10번/초, 받지 못한 값은 지어내지 않음.
 - 첫 그물(받은 실제 구조로): Live 노브 → TD motion(돌기 빠르기) · TD spin(TD가 쌓은 값) → Max rule_in · Max freq(Max가 scale→mtof로 계산) → Blender 돌기 · Blender 실제 돌기 → Live 노브 · Blender → TD(갈래). 판에 잇기마다 흐르는 값과 고리.
 - **실제 PC:** Blender → TD → Max → Blender 고리가 돌며 값이 계속 바뀜(예: 돌기 1.860 → TD 빠르기 0.733 · TD spin 3596.7 → rule_in 0.683 · freq 471.6Hz → 돌기 2.338, 몇 초 뒤 1.159/0.532/3630.5/0.452/313.4/1.253). 결과 그림 = TD + Blender(앱 그림 없음, from_app은 검게). 실제 TD 2025의 Constant CHOP 값 이름은 const0value(고침).
