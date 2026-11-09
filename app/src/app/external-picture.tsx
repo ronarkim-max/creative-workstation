@@ -35,6 +35,25 @@ const noticeRefused = (name: string, state: string) => {
   refusedAt.set(name + state, now); appNotice(text)
 }
 
+/** PK-02: 짓기 중·뒤 그림 상태 한 줄(뭉뚱그린 '연결됨' 대신). null = 알릴 것 없음 */
+export function pictureNoteText(name: string, state: string): string | null {
+  if (state === 'picture:building') return `${name}에서 짓는 중 — 끝나면 새 장면의 그림이 들어와요`
+  if (state === 'picture:recovering') return `${name} 짓기는 끝났는데 새 그림이 안 와서 그림을 다시 시작하는 중…`
+  if (state.startsWith('picture:no-frames:')) return `${name} 그림이 안 와요 · ${state.slice('picture:no-frames:'.length)}`
+  return null
+}
+/** 짓기 결과에 붙일 그림 한 줄 */
+export function buildPictureText(p: { state: string; framesBefore: number; framesAfter: number; reason?: string } | undefined): string {
+  if (!p) return ''
+  if (p.state === 'ready') return ` · 새 그림 들어옴(장 ${p.framesBefore}→${p.framesAfter})`
+  if (p.state === 'recovered') return ' · 새 그림이 안 와서 그림을 다시 시작했고 돌아왔어요'
+  return ` · 새 그림이 안 와요: ${p.reason ?? p.state}`
+}
+const pictureNotes = new Map<PictureKey, string | null>()
+const noteListeners = new Set<() => void>()
+const setPictureNote = (key: PictureKey, text: string | null) => { pictureNotes.set(key, text); noteListeners.forEach((f) => f()) }
+const subscribeNotes = (f: () => void) => { noteListeners.add(f); return () => { noteListeners.delete(f) } }
+
 function sourceFor(key: PictureKey): Source {
   const b = window.creativeConnections
   if (key === 'td') return {
@@ -72,7 +91,10 @@ function sourceFor(key: PictureKey): Source {
     }) : undefined,
     extra: () => {
       const off = b?.onBlenderStructure?.((structure) => structureStores.blender.set(structure))
-      const offState = b?.onBlenderPictureState?.((state) => noticeRefused('Blender', state))
+      const offState = b?.onBlenderPictureState?.((state) => {
+        if (state.startsWith('picture:')) setPictureNote('blender', pictureNoteText('Blender', state))
+        else noticeRefused('Blender', state)
+      })
       return () => { off?.(); offState?.() }
     },
   }
@@ -145,9 +167,11 @@ export function ExternalPictureLayer({ which, layer, onShowing, own = '임시 MO
   const viewing = useSyncExternalStore(tdViewStore.subscribe, tdViewStore.get)
   const version = useSyncExternalStore(tdVersionsStore.subscribe, tdVersionsStore.get).find((v) => v.root === viewing)
   const stage = which === 'td' && viewing ? (version ? ` · ${new Date(version.momentAt).toLocaleTimeString()} 복사본 보는 중` : ` · ${viewing.split('/').pop()} 단계 보는 중`) : ''
+  const note = useSyncExternalStore(subscribeNotes, () => pictureNotes.get(which) ?? null)
   const showing = status === 'showing'
   // Blender는 기다리는 중·없음일 때 조용히(TD 상태 한 줄만 보이도록), 보이거나 실패할 때만 알린다.
-  const quiet = which === 'blender' && (status === 'unavailable' || status === 'waiting' || status === 'starting')
+  // PK-02: 짓기 중·그림이 안 올 때의 이유는 조용히 두지 않는다
+  const quiet = which === 'blender' && !note && (status === 'unavailable' || status === 'waiting' || status === 'starting')
   return <>
     <canvas ref={canvas} className="td-picture" hidden={!(showing && front)} data-testid={`${which}-picture`} data-fps={fps} data-dropped={load.dropped} data-latency-p95={load.p95 === null ? '' : load.p95.toFixed(1)} data-blend={layer.blend} role="img" aria-label={`${name} 실제 화면`}
       style={{ zIndex: layer.z, mixBlendMode: layer.blend as CSSProperties['mixBlendMode'], opacity: layer.opacity, background: layer.clearEdges ? 'transparent' : undefined }} />
@@ -155,6 +179,7 @@ export function ExternalPictureLayer({ which, layer, onShowing, own = '임시 MO
     <span className="sr-only" role="status">{status === 'showing' ? `${name} 실제 화면 보이는 중` : status === 'failed' ? `${name} 화면을 받을 수 없어요` : ''}</span>
     {!quiet && <small className={`td-picture-status ext-${which}`} role="status" aria-live="off" aria-label={`${name} 화면 상태`} data-status={status}>
       {status === 'showing' && `${name} 실제 화면${stage} · 초당 ${fps}장${load.dropped ? ` · 풀기가 늦어 버림 초당 ${load.dropped}장` : ''}${load.bad ? ` · 깨진 장 ${load.bad}` : ''}${load.p95 !== null && load.p95 > 50 ? ` · 앱 안 지연 ${Math.round(load.p95)}ms` : ''}${front ? '' : ' · 뒤에 있음'}`}
+      {note && status !== 'showing' && <span className="picture-note" data-testid={`${which}-picture-note`}>{note} · </span>}
       {status === 'waiting' && `${name} 화면 기다리는 중(127.0.0.1:${source.port}) · 지금 보이는 건 ${own}`}
       {status === 'starting' && `${name} 화면 받기 준비 중…`}
       {status === 'failed' && `${name} 화면을 받을 수 없어요 · ${error}`}

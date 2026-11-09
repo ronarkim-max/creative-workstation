@@ -1,6 +1,6 @@
 import { ExternalHistory, pickRedo, pickUndo, type ExternalChange } from '../loop/external-history.ts'
 import type { DocumentStore } from '../model/history.ts'
-import type { ExternalResult } from './connections.ts'
+import type { BuildPicture, ExternalResult } from './connections.ts'
 import { EXTERNAL_MOMENT_FIDELITY } from '../loop/fidelity.ts'
 import { structureStores } from '../loop/td-structure.ts'
 import type { ExternalItem } from '../loop/external-fragment.ts'
@@ -113,10 +113,10 @@ let plugCount = 0
  * 돌려주는 것: 사람에게 보일 한 줄.
  */
 /** MCP-UNDO-01: MCP로 뒤에서 짓고, 됐으면 앱의 실행 취소에 한 칸으로 남긴다(작품 Undo와 시간 순서로 섞임). */
-export async function buildExternal(build: string, source: 'td' | 'blender' | 'max', label: string): Promise<ExternalResult & { ms?: number }> {
+export async function buildExternal(build: string, source: 'td' | 'blender' | 'max', label: string): Promise<ExternalResult & { ms?: number; picture?: BuildPicture }> {
   const x = window.creativeConnections
   if (!x?.mcpBuild) return { status: 'not-connected' }
-  let r: ExternalResult & { ms?: number }
+  let r: ExternalResult & { ms?: number; picture?: BuildPicture }
   try { r = await x.mcpBuild({ build }) } catch (e) { r = { status: 'rejected', detail: e instanceof Error ? e.message : String(e) } }
   if (r.status === 'applied') externalHistory.record({ kind: 'build', build, source, label: `뒤에서 짓기: ${label}`, at: Date.now() })
   return r

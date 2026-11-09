@@ -180,10 +180,13 @@ class Answers(Base):
         clock[0] += 1.1
         sender.keep_drawing()
         self.assertEqual(len(tagged), 2)
-        sender.failed = True
-        clock[0] += 2
+        sender.failed = True  # 그림 그리기가 방금 실패해 쉬는 중
+        clock[0] += 0.2
         sender.keep_drawing()
-        self.assertEqual(len(tagged), 2, '그림이 꺼졌으면 요청하지 않는다')
+        self.assertEqual(len(tagged), 2, '쉬는 동안(0.5초)은 요청하지 않는다')
+        clock[0] += 1.0
+        sender.keep_drawing()
+        self.assertEqual(len(tagged), 3, 'PK-02: 쉬는 시간이 지나면 다시 요청한다(예전엔 Blender를 다시 켤 때까지 영영 멈춤)')
 
 
 class Picture(Base):
@@ -219,9 +222,68 @@ class Picture(Base):
                 self.assertEqual(self.scene.draws, 2)
                 self.assertFalse(sender.failed)
 
-    def test_unknown_signature_switches_picture_off_and_is_reported(self):
+    def test_unknown_signature_pauses_picture_and_is_reported(self):
+        sender, _ = self.frames_after_capture('nothing-matches')
+        self.assertTrue(sender.failed, '실패 직후는 쉼')
+        self.assertTrue(sender.connected, '연결은 그대로')
+
+    def test_picture_comes_back_by_itself_after_failures_during_a_build(self):
+        """PK-02 / DEF-02: MCP 짓기 중(장면을 지우고 새로 만듦·렌더 엔진·셰이딩 바꿈) 그리기가 몇 번 실패해도,
+        Blender를 다시 켜지 않고 같은 연결에서 새 장이 다시 나간다. 앞뒤 장 번호(framesSent)로 확인."""
+        import types
+        clock = [1000.0]
+        self.bb.time = types.SimpleNamespace(monotonic=lambda: clock[0], sleep=lambda s: None)
+        sender, app = self.frames_after_capture('new')
+        app.setblocking(False)
+        before = sender.frames_sent
+        self.assertEqual(before, 1)
+        session = sender.session
+        self.scene.draw_form = 'nothing-matches'  # 짓는 동안: 그리기가 계속 실패
+        for _ in range(8):
+            clock[0] += 0.7
+            sender.pending, sender.last = b'', 0.0
+            sender.draw()
+        self.assertGreater(sender.draw_breaker.total, 1, '쉬었다가 다시 해 봄')
+        self.assertEqual(sender.frames_sent, before, '실패 중에는 장이 안 나감')
+        self.scene.draw_form = 'new'  # 짓기 끝
+        for _ in range(12):
+            clock[0] += 0.5
+            sender.pending, sender.last = b'', 0.0
+            sender.draw()
+            if sender.frames_sent > before:
+                break
+        self.assertGreater(sender.frames_sent, before, '스스로 다시 나옴')
+        self.assertEqual(sender.session, session, '같은 연결(다시 붙지 않음)')
+        self.assertFalse(sender.failed)
+        self.assertEqual(sender.draw_breaker.recovered, 1)
+
+    def test_scene_made_again_frees_old_offscreens_and_resends_structure(self):
+        sender, _ = self.frames_after_capture('new')
+        first = sender.offscreen
+        self.assertIsNotNone(first)
+        sender.next_structure, sender.last_structure = 99.0, b'old'
+        import types
+        self.scene.bpy.context.scene = types.SimpleNamespace(name='CW_Tree', objects=self.scene.objects)
+        sender.pending, sender.last = b'', 0.0
+        sender.draw()
+        self.assertEqual(sender.scene_changes, 1)
+        self.assertIsNone(sender.last_structure, '새 장면의 구조를 다시 보냄')
+        self.assertIsNot(sender.offscreen, first, '옛 장면의 offscreen을 다시 쓰지 않음')
+
+    def test_picture_reset_and_status_commands_answer_with_data(self):
         sender, _ = self.frames_after_capture('nothing-matches')
         self.assertTrue(sender.failed)
+        for i, what in enumerate(('status', 'reset', 'reset')):
+            command = {'v': 1, 'ack': 'p%d' % i, 'picture': what}
+            sender.answer(command, *sender.run(command))
+        bodies = [json.loads(m[8:]) for m in sender.acks]
+        self.assertEqual([b['status'] for b in bodies], ['applied'] * 3)
+        st = bodies[0]['data']
+        self.assertTrue(st['picture']['paused'])
+        self.assertIn('unknown form', st['picture']['error'], '정확한 이유')
+        self.assertEqual(set(st) >= {'session', 'connected', 'framesSent', 'framesDrawn', 'scene', 'timer', 'structure'}, True)
+        self.assertFalse(bodies[1]['data']['picture']['paused'], 'reset 뒤 바로 다시 해 봄')
+        self.assertEqual(bodies[1]['data']['picture']['fails'], bodies[2]['data']['picture']['fails'], '여러 번 해도 같음(idempotent)')
 
     def _hidden_window_sender(self):
         """덮이거나 최소화된 Blender 창: 그리기 처리기는 안 돌지만 타이머는 돈다. 3D 뷰가 하나 있는 창을 가짜로 만든다."""
@@ -270,9 +332,13 @@ class Picture(Base):
         sender2.capture = lambda **k: (_ for _ in ()).throw(TypeError('boom'))
         with contextlib.redirect_stdout(out):
             sender2.capture_from_timer(500.0)
-            sender2.capture_from_timer(502.0)
-        self.assertTrue(sender2.timer_failed)
-        self.assertEqual(out.getvalue().count('drawing from the timer switched off'), 1)
+            sender2.capture_from_timer(500.2)  # 쉬는 중: 다시 그리지 않음
+            sender2.capture_from_timer(502.0)  # 0.5초 지남: 다시 해 봄 → 또 실패(1초 쉼)
+        self.assertTrue(sender2.timer_breaker.paused(502.1))
+        self.assertEqual(sender2.timer_breaker.fails, 2)
+        self.assertIn('boom', sender2.timer_breaker.report(502.1)['error'], '정확한 이유가 남는다')
+        self.assertEqual(out.getvalue().count('drawing from the timer paused'), 1, '한 번 연달아 실패하는 동안 콘솔 줄은 한 번')
+        self.assertIsNotNone(sender2.sock, 'PK-02: 그리기 실패가 연결을 끊지 않는다(예전엔 끊고 MCP도 멈춤)')
 
     def test_structure_is_not_starved_while_the_picture_streams(self):
         """2026-11-07 real-app: 그림이 계속 나가면 소켓이 거의 늘 차 있어 구조(=앱이 보는 값)가 멈췄다.

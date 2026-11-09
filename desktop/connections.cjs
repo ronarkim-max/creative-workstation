@@ -875,6 +875,16 @@ function checkHello(buf) {
 /** role(선택, 2026-11-07 실앱): 인사에 이 역할('live'|'max')을 밝힌 연결만 받음 — Live가 지운 장치를 되돌리기용으로 살려 둔 옛 장치가 Max 포트로 붙어 Max 패치와 번갈아 서로 끊던 것(ping-pong)을 막음 */
 function makePictureServer(port, label, role = null) {
   let server = null, client = null, ackSeq = 0, rejected = { count: 0, last: null }, lastData = 0;
+  // PK-02: frames counted per connection (session) so a build can see "a NEW frame arrived after it" (before/after),
+  // and so "connected but no frames" is not shown as plain "connected".
+  let session = 0, frames = 0, lastFrameAt = 0, connectedAt = 0;
+  const countFrame = () => { frames += 1; lastFrameAt = Date.now(); };
+  /** 'disconnected' | 'connected-but-no-frames' | 'stale' (frames stopped > staleMs) | 'ready' */
+  const health = (staleMs = 2000) => {
+    const now = Date.now(), connected = !!(client && !client.destroyed);
+    const state = !connected ? 'disconnected' : frames === 0 ? 'connected-but-no-frames' : now - lastFrameAt > staleMs ? 'stale' : 'ready';
+    return { state, session, frames, lastFrameAgeMs: lastFrameAt ? now - lastFrameAt : null, connectedMs: connected ? now - connectedAt : null };
+  };
   /** Commands waiting for the program's answer: ack id -> settle(result). Settled once (answer, timeout or lost connection). */
   const waiting = new Map();
   const settleAll = (detail) => { for (const [id, settle] of [...waiting]) { waiting.delete(id); settle({ status: 'unknown', detail }); } };
@@ -941,10 +951,11 @@ function makePictureServer(port, label, role = null) {
         if (client) client.destroy();
         settleAll(`${label} 연결이 바뀌어 답을 받지 못했어요`);
         client = socket;
+        session += 1; frames = 0; lastFrameAt = 0; connectedAt = Date.now();
         lastStructure = null; // a (re)connecting program sends its structure again
         h.onState('connected');
-        const parser = new FrameParser((x) => h.onFrame(x), (x) => { lastStructure = x; h.onStructure(x); }, (x) => h.onThumb(x),
-          kinds.raw ? (x) => h.onRaw(x) : null, kinds.values ? (x, w) => h.onValues(x, w) : null, onAck);
+        const parser = new FrameParser((x) => { countFrame(); h.onFrame(x); }, (x) => { lastStructure = x; h.onStructure(x); }, (x) => h.onThumb(x),
+          kinds.raw ? (x) => { countFrame(); h.onRaw(x); } : null, kinds.values ? (x, w) => h.onValues(x, w) : null, onAck);
         // 실앱 2026-11-07(Max가 2초마다 다시 붙음): 모양이 틀린 메시지로 끊을 때 무엇이 틀렸는지 알림(조용히 끊지 않음)
         lastData = 0;
         socket.on('data', (chunk) => { if (client === socket) lastData = Date.now(); if (!parser.push(chunk)) { h.onReject?.(`malformed:${parser.lastError ?? 'unknown'}`); socket.destroy(); } });
@@ -986,7 +997,19 @@ function makePictureServer(port, label, role = null) {
     lastStructure = null;
     return { status: 'stopped' };
   };
-  return { start, stop, command, request, sendLatest, rejected: () => ({ ...rejected }) };
+  /** PK-02: resolves true as soon as the frame count of THIS session passes `after` (a new frame), false after waitMs. */
+  const waitForFrame = (after, sameSession, waitMs) => new Promise((resolve) => {
+    const t0 = Date.now();
+    const look = () => {
+      if (frames > after && session === sameSession) return resolve(true);
+      if (session !== sameSession && frames > 0) return resolve(true); // reconnected (new session) and already sending
+      if (Date.now() - t0 >= waitMs) return resolve(false);
+      const t = setTimeout(look, 100); t.unref?.();
+    };
+    look();
+  });
+  const notify = (state) => { try { h?.onState(state); } catch { /* page gone */ } };
+  return { start, stop, command, request, sendLatest, rejected: () => ({ ...rejected }), health, waitForFrame, notify };
 }
 
 const tdPicture = makePictureServer(PICTURE.port, 'TouchDesigner');
@@ -1417,7 +1440,8 @@ let mcpHub = null;
 const theHub = () => (mcpHub ??= mcpHubModule.createHub());
 /** 짓기 대상: 다리(MCP 서버를 켜고 끔) · 허브의 서버 이름 · 코드 실행 도구 이름과 인자 이름. TD는 처음 한 번 TD 안 동의 창을 사람이 누른다. */
 const MCP_TARGETS = Object.freeze({
-  blender: { name: 'Blender', bridge: () => blenderPicture, server: 'blender', tool: 'execute_blender_code', arg: 'code' },
+  // picture: after a build, check a NEW frame arrived (PK-02) · recover: the bridge knows {picture:'reset'|'status'}
+  blender: { name: 'Blender', bridge: () => blenderPicture, server: 'blender', tool: 'execute_blender_code', arg: 'code', picture: true, recover: true },
   max: { name: 'Max', bridge: () => maxBridge, server: 'max', steps: true },
   td: { name: 'TouchDesigner', bridge: () => tdPicture, server: 'td', tool: mcpHubModule.TD_CODE_TOOL.tool, arg: mcpHubModule.TD_CODE_TOOL.arg },
 });
@@ -1437,10 +1461,52 @@ async function mcpBuild(input) {
   if (on.status === 'not-connected') return { status: 'rejected', detail: `${t.name}가 앱에 이어져 있지 않아요(${t.name} 켜기)` };
   const started = Date.now();
   if (t.steps) return mcpBuildSteps(t, code, on, started, input.build);
+  const pic = t.picture ? t.bridge() : null, before = pic ? pic.health() : null;
+  if (pic) pic.notify('picture:building');
   const r = await theHub().request({ server: t.server, tool: t.tool, args: { [t.arg]: code }, timeout: 300 }, t.server === 'td' ? 960000 : 320000);
   const ms = Date.now() - started;
-  if (r.ok && !r.isError) return { status: 'applied', detail: String(r.text || '').slice(0, 4000), ms, build: input.build };
-  return { status: 'rejected', detail: `${String(r.error || r.text || '').slice(0, 3000)}${on.status !== 'applied' ? ` · MCP 켜기: ${on.status} ${on.detail || ''}` : ''}`, ms, build: input.build };
+  // PK-02: the build is not "done" for the result screen until a new frame of the built scene arrived (or we say why not)
+  const picture = pic ? await pictureAfterBuild(pic, before, { recover: !!t.recover }) : undefined;
+  const extra = picture ? { picture } : {};
+  if (r.ok && !r.isError) return { status: 'applied', detail: String(r.text || '').slice(0, 4000), ms, build: input.build, ...extra };
+  return { status: 'rejected', detail: `${String(r.error || r.text || '').slice(0, 3000)}${on.status !== 'applied' ? ` · MCP 켜기: ${on.status} ${on.detail || ''}` : ''}`, ms, build: input.build, ...extra };
+}
+
+/**
+ * PK-02 / DEF-02: after a build, wait for a NEW frame (frame count of the same connection passes the one before the build).
+ * None in time → ask the bridge to reset its picture paths (idempotent) and wait again → still none → ask its status and say
+ * exactly why (never a plain "connected"). Returns {state:'ready'|'recovered'|'no-frames'|'disconnected', framesBefore, framesAfter, session, reason?}.
+ */
+async function pictureAfterBuild(pic, before, { recover = false, firstMs = 6000, againMs = 6000, askMs = 4000 } = {}) {
+  const out = (state, extra = {}) => { const h = pic.health(); return { state, framesBefore: before.frames, framesAfter: h.frames, session: h.session, sessionBefore: before.session, ...extra }; };
+  if (await pic.waitForFrame(before.frames, before.session, firstMs)) { pic.notify('picture:ready'); return out('ready'); }
+  const now = pic.health();
+  if (now.state === 'disconnected') { const reason = describePictureStatus(null, now, before); pic.notify(`picture:no-frames:${reason}`); return out('disconnected', { reason }); }
+  if (recover) {
+    pic.notify('picture:recovering');
+    await pic.request({ v: 1, picture: 'reset' }, askMs);
+    const h = pic.health();
+    if (await pic.waitForFrame(h.frames, h.session, againMs)) { pic.notify('picture:ready'); return out('recovered'); }
+  }
+  const st = recover ? await pic.request({ v: 1, picture: 'status' }, askMs) : null;
+  const reason = describePictureStatus(st, pic.health(), before);
+  pic.notify(`picture:no-frames:${reason}`);
+  return out('no-frames', { reason, ...(st && st.data ? { bridge: st.data } : {}) });
+}
+
+/** 사람에게 보일 정확한 이유 한 줄(뭉뚱그린 '연결됨' 대신 — 실행 중/연결/그려짐/앱에 도착을 나눠서). */
+function describePictureStatus(answer, health, before) {
+  if (health.state === 'disconnected') return 'Blender가 앱과 연결이 끊겼어요 — Blender가 꺼졌거나 다리 스크립트가 멈췄어요(Blender에서 다시 켜면 스스로 이어져요)';
+  const wasFlowing = before && before.frames > 0 ? '' : ' (짓기 전에도 그림이 오지 않았어요)';
+  if (!answer || answer.status === 'not-connected') return `그림 상태를 물어보지 못했어요(연결이 없음)${wasFlowing}`;
+  if (answer.status !== 'applied' || !answer.data) return `Blender 쪽 다리 스크립트가 옛것이라 그림 상태를 물을 수 없어요 — 새 실행본의 integrations로 Blender 시작 파일을 다시 설치해 주세요${wasFlowing}`;
+  const d = answer.data, pic = d.picture || {}, timer = d.timer || {};
+  if (pic.fails > 0) return `Blender에서 3D 화면 그리기가 실패하고 있어요: ${String(pic.error).slice(0, 160)} — ${pic.retry_in}초 뒤 다시 해 봐요${wasFlowing}`;
+  if (timer.fails > 0 && /black|empty/.test(String(timer.error))) return `Blender 창이 가려지거나 최소화되어 빈 화면만 나와요 — Blender 창을 보이게 하면 돌아와요${wasFlowing}`;
+  if (timer.fails > 0) return `Blender 창이 안 보일 때 대신 그리기가 실패하고 있어요: ${String(timer.error).slice(0, 160)}${wasFlowing}`;
+  if (!d.framesDrawn) return `Blender가 3D 화면을 그리지 않아요 — 3D 뷰가 열려 있는지, 창이 최소화되지 않았는지 확인해 주세요(장면 ${d.scene || '?'})${wasFlowing}`;
+  if (d.framesSent && !health.frames) return `Blender는 그림 ${d.framesSent}장을 보냈는데 앱에 닿지 않았어요(연결 문제) — 다시 이어 볼게요${wasFlowing}`;
+  return `원인을 특정하지 못했어요(그림 ${d.framesDrawn}장 그림 · ${d.framesSent}장 보냄 · 장면 ${d.scene || '?'})${wasFlowing}`;
 }
 /** MCP-UNDO-01: 그 짓기가 만든 것만 통째로 지운다(Blender·TD = 되돌리기 파일, Max = 짓기 파일의 varnames만). */
 async function mcpUndo(input) {
@@ -1492,7 +1558,7 @@ function stopMcp() {
 
 module.exports = {
   subscriptionOnlyEnv, PAID_API_ENV,
-  mcpBuild, mcpUndo, mcpStatus, stopMcp,
+  mcpBuild, mcpUndo, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus,
   localModels, setLocalModel, extractJson, CLI_MODELS,
   startAbleton, stopAbleton, abletonSet, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, maxNewPatch, setMaxOpener, maxRulePatch, ABLETON_PORT, MAX_BRIDGE_PORT,
   askLocalAI, askLocalAIRoutes, askLocalAIPlan, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,

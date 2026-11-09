@@ -681,6 +681,41 @@ def apply_blender_unbranch(vid):
     return removed
 
 
+class Breaker:
+    """PK-02 / DEF-02: a path (drawing, drawing from the timer, structure) that failed pauses and then tries again.
+    Before, one failure switched it off for good — during an MCP build (scene removed and made again, render engine and
+    shading switched) one bad draw left the app without a picture until Blender was restarted. Now: wait 0.5 s, 1 s, 2 s,
+    4 s, then every 5 s; the first failure of a streak is printed once, and the exact reason stays readable (status())."""
+    BASE, CAP = 0.5, 5.0
+
+    def __init__(self, label):
+        self.label, self.fails, self.total, self.retry_at, self.error, self.recovered = label, 0, 0, 0.0, '', 0
+
+    def paused(self, now):
+        return self.fails > 0 and now < self.retry_at
+
+    def trip(self, error, now, wait=None):
+        """Returns True for the first failure of a streak (print it then, not on every retry)."""
+        self.fails += 1
+        self.total += 1
+        self.error = error if isinstance(error, str) else repr(error)[:300]
+        self.retry_at = now + (wait if wait is not None else min(self.CAP, self.BASE * 2 ** (self.fails - 1)))
+        return self.fails == 1
+
+    def ok(self):
+        if self.fails:
+            self.recovered += 1
+            print('CW bridge: %s works again after %d failure(s) (%s)' % (self.label, self.fails, self.error[:120]), flush=True)
+        self.fails, self.retry_at = 0, 0.0
+
+    def reset(self):
+        self.fails, self.retry_at = 0, 0.0
+
+    def report(self, now):
+        return {'fails': self.fails, 'total': self.total, 'recovered': self.recovered, 'error': self.error[:200],
+                'paused': self.paused(now), 'retry_in': round(max(0.0, self.retry_at - now), 2) if self.fails else 0.0}
+
+
 class PictureSender:
     '''Sends the first 3D viewport to the app. Lives inside a draw handler; never blocks Blender.'''
 
@@ -693,8 +728,16 @@ class PictureSender:
         self.offscreen = None
         self.size = (0, 0)
         self.handle = None
-        self.failed = False
-        self.failed_structure = False
+        self.draw_breaker = Breaker('picture')
+        self.structure_breaker = Breaker('structure')
+        self.timer_breaker = Breaker('drawing from the timer')
+        # PK-02: what the app needs to tell "Blender runs / connected / frames made / frames shown" apart (never one badge)
+        self.session = 0          # +1 on every new connection (hello renegotiated)
+        self.frames_sent = 0      # in this session
+        self.frames_drawn = 0     # in this session, also the ones not sent (black timer pictures)
+        self.last_sent_at = 0.0
+        self.scene_key = None
+        self.scene_changes = 0
         self.next_structure = 0.0
         self.last_structure = None
         self.index = {}  # latest snapshot: path -> what it is (for edits from the app)
@@ -702,15 +745,78 @@ class PictureSender:
         self.acks = []  # EXT-ACK-01 answers waiting to go out
         self.refused_at = {}
         self.last_nudge = 0.0
-        self.timer_failed = False
         self.next_timer_try = 0.0
         self.timer_offscreen = None
         self.timer_size = (0, 0)
         self.timer_black = 0
         self.last_handler = 0.0
 
+    # Old names, kept for readers and tests: True while that path is paused after a failure (it tries again by itself).
+    @property
+    def failed(self):
+        return self.draw_breaker.paused(time.monotonic())
+
+    @failed.setter
+    def failed(self, value):
+        self.draw_breaker.trip('paused by the caller', time.monotonic()) if value else self.draw_breaker.reset()
+
+    @property
+    def timer_failed(self):
+        return self.timer_breaker.paused(time.monotonic())
+
+    @timer_failed.setter
+    def timer_failed(self, value):
+        self.timer_breaker.trip('paused by the caller', time.monotonic()) if value else self.timer_breaker.reset()
+
+    @property
+    def failed_structure(self):
+        return self.structure_breaker.paused(time.monotonic())
+
     def install(self):
         self.handle = bpy.types.SpaceView3D.draw_handler_add(self.draw, (), 'WINDOW', 'POST_PIXEL')
+
+    def free_offscreens(self):
+        '''GPU offscreens can be stale after a failure or a scene change: free both; the next picture makes new ones.'''
+        if self.offscreen is not None:
+            try:
+                self.offscreen.free()
+            except Exception:  # noqa: BLE001 - already invalid
+                pass
+            self.offscreen, self.size = None, (0, 0)
+        self.free_timer_offscreen()
+
+    def reset_picture(self, now):
+        '''PK-02: the app asks for this when no new frame came after a build. Idempotent: same result however often.'''
+        for b in (self.draw_breaker, self.timer_breaker, self.structure_breaker):
+            b.reset()
+        self.free_offscreens()
+        self.timer_black, self.last, self.next_timer_try, self.next_structure, self.last_structure = 0, 0.0, 0.0, 0.0, None
+        self.scene_key = None
+        self.last_nudge = 0.0
+        self.keep_drawing()
+
+    def status(self, now):
+        scene = getattr(bpy.context, 'scene', None)
+        return {'session': self.session, 'connected': bool(self.connected), 'framesSent': self.frames_sent, 'framesDrawn': self.frames_drawn,
+                'lastFrameAge': round(now - self.last_sent_at, 2) if self.last_sent_at else None,
+                'sinceBlenderDrew': round(now - self.last_handler, 2) if self.last_handler else None,
+                'scene': str(getattr(scene, 'name', ''))[:64], 'sceneChanges': self.scene_changes,
+                'picture': self.draw_breaker.report(now), 'timer': self.timer_breaker.report(now), 'structure': self.structure_breaker.report(now),
+                'mcp': bool(getattr(self, 'mcp_started', False))}
+
+    def check_scene(self):
+        '''A scene removed and made again (MCP build), or switched by hand: old offscreens and the structure belong to the
+        old one — start fresh for the new one (handles are looked up again on every draw).'''
+        scene = getattr(bpy.context, 'scene', None)
+        if scene is None:
+            return
+        pointer = getattr(scene, 'as_pointer', None)
+        key = (pointer() if callable(pointer) else id(scene), getattr(scene, 'name', ''))
+        if self.scene_key is not None and key != self.scene_key:
+            self.scene_changes += 1
+            self.free_offscreens()
+            self.next_structure, self.last_structure = 0.0, None
+        self.scene_key = key
 
     def drop(self):
         try:
@@ -719,6 +825,7 @@ class PictureSender:
         except OSError:
             pass
         self.sock, self.connected, self.pending, self.inbuf = None, False, b'', b''
+        self.frames_sent, self.frames_drawn, self.last_sent_at = 0, 0, 0.0
         self.last_structure = None  # a new connection gets the structure again
         if getattr(self, 'mcp_started', False):  # BACKGROUND-BUILD-01: MCP는 앱이 켤 때만 — 앱이 떠나면 끔
             mcp_server('stop')
@@ -729,10 +836,7 @@ class PictureSender:
         if self.handle is not None:
             bpy.types.SpaceView3D.draw_handler_remove(self.handle, 'WINDOW')
             self.handle = None
-        if self.offscreen is not None:
-            self.offscreen.free()
-            self.offscreen = None
-        self.free_timer_offscreen()
+        self.free_offscreens()
 
     def ready(self, now):
         '''True when connected and nothing is still waiting to go out.'''
@@ -757,6 +861,7 @@ class PictureSender:
                 self.drop()
                 return False
             self.connected = True
+            self.session += 1
             self.pending = _cw_hello() + self.pending  # 연결 인사가 맨 먼저(앱이 맞는 비밀 값일 때만 받음)
         try:
             if self.pending:
@@ -770,6 +875,8 @@ class PictureSender:
         return not self.pending
 
     def send_frame(self, width, height, rgba):
+        self.frames_sent += 1
+        self.last_sent_at = time.monotonic()
         body = struct.pack('>HH', width, height) + rgba
         message = b'CWR1' + struct.pack('>I', len(body)) + body
         try:
@@ -782,15 +889,18 @@ class PictureSender:
 
     def draw(self):
         '''Draw handler: a failure switches the picture off and is reported once (never every redraw).'''
-        if self.failed:
+        now = time.monotonic()
+        self.last_handler = now  # Blender itself is drawing: the timer path stays quiet
+        if self.draw_breaker.paused(now):
             return
-        self.last_handler = time.monotonic()  # Blender itself is drawing: the timer path stays quiet
         try:
-            self.capture()
+            if self.capture():
+                self.draw_breaker.ok()
         except Exception as error:  # noqa: BLE001 - must never break Blender's own drawing
-            self.failed = True
-            self.drop()
-            print('CW bridge: picture switched off in this Blender: ' + repr(error)[:300], flush=True)
+            # PK-02: pause and try again — and keep the connection (before: drop() also closed the link and stopped MCP mid-build)
+            self.free_offscreens()
+            if self.draw_breaker.trip(error, now):
+                print('CW bridge: picture paused in this Blender, trying again by itself: ' + repr(error)[:300], flush=True)
 
     def draw_view(self, context, region, view, offscreen=None):
         '''Blender changed draw_view3d's signature between versions (found in a real Blender, 2026-11-06:
@@ -819,7 +929,7 @@ class PictureSender:
         Any failure here only switches this timer path off (the normal draw handler stays); it is reported once.'''
         # Only while Blender's own drawing has stopped (covered/minimized) for a moment; then at the full picture rate
         # (real-app 2026-11-07: waiting 0.3 s after every frame, also our own, gave only 3 pictures a second).
-        if self.failed or self.timer_failed or now - self.last_handler < 0.3 or now < self.next_timer_try:
+        if self.draw_breaker.paused(now) or self.timer_breaker.paused(now) or now - self.last_handler < 0.3 or now < self.next_timer_try:
             return
         self.next_timer_try = now + 1.0 / PICTURE_FPS
         manager = getattr(bpy.context, 'window_manager', None)
@@ -833,12 +943,13 @@ class PictureSender:
                     if region is None or getattr(space, 'region_3d', None) is None:
                         continue
                     with bpy.context.temp_override(window=window, area=area, region=region, space_data=space):
-                        self.capture(timer=True)
+                        if self.capture(timer=True):
+                            self.timer_breaker.ok()
                     return
         except Exception as error:  # noqa: BLE001 - must never break Blender's timer
-            self.timer_failed = True
-            self.drop()
-            print('CW bridge: drawing from the timer switched off in this Blender: ' + repr(error)[:300], flush=True)
+            self.free_timer_offscreen()
+            if self.timer_breaker.trip(error, now):
+                print('CW bridge: drawing from the timer paused in this Blender, trying again by itself: ' + repr(error)[:300], flush=True)
 
     def capture(self, timer=False):
         '''timer=True: drawn from the timer (covered window). It gets its OWN offscreen: in a real Blender 5.2
@@ -849,13 +960,14 @@ class PictureSender:
         # FPS-QUANT (as in TD, real-app 2026-11-07): Blender draws at its own frame times, so a strict 1/15 s gap was
         # often missed by a fraction of a millisecond and the picture waited a whole extra frame. 15% early is allowed.
         if now - self.last < 0.85 / PICTURE_FPS:
-            return  # also keeps only the first 3D view per frame
+            return False  # also keeps only the first 3D view per frame
         if not self.ready(now):
-            return
+            return False
+        self.check_scene()
         context = bpy.context
         region, view = context.region, context.region_data
         if region is None or view is None or region.width < 16 or region.height < 16:
-            return
+            return False
         import gpu
         width = PICTURE_WIDTH
         height = max(16, min(1280, round(width * region.height / region.width)))
@@ -870,17 +982,21 @@ class PictureSender:
         self.last = now
         self.draw_view(context, region, view, offscreen)
         rgba = rgba_bytes(offscreen.texture_color.read(), width * height)
+        self.frames_drawn += 1
         if timer and is_black(rgba):
             self.timer_black += 1
             if self.timer_black >= 3:
-                self.timer_failed = True
+                self.timer_black = 0
                 self.free_timer_offscreen()
-                print('CW bridge: drawing from the timer gives an empty picture in this Blender; while the Blender '
-                      'window is covered the picture pauses (it comes back when the window is shown).', flush=True)
-            return
+                # long wait (it tried 3 times): a minimized Blender may stay black; try again every 5 s, not for good
+                if self.timer_breaker.trip('the timer gives an empty (black) picture — Blender window covered or minimized?', now, wait=Breaker.CAP):
+                    print('CW bridge: drawing from the timer gives an empty picture in this Blender; while the Blender '
+                          'window is covered the picture pauses (it comes back when the window is shown).', flush=True)
+            return False
         if timer:
             self.timer_black = 0
         self.send_frame(width, height, rgba)
+        return True
 
     def free_timer_offscreen(self):
         if self.timer_offscreen is not None:
@@ -890,7 +1006,7 @@ class PictureSender:
 
     def send_structure(self, now):
         '''Once a second, when changed: the scene snapshot on the same connection ('CWS1' + length + JSON).'''
-        if self.failed_structure or now < self.next_structure:
+        if self.structure_breaker.paused(now) or now < self.next_structure:
             return
         # Do not wait for an empty socket: while the picture streams, the socket is almost never empty when the timer
         # looks, so the structure (and with it the app's view of every value) stopped updating (real-app 2026-11-07:
@@ -904,10 +1020,11 @@ class PictureSender:
             index = {}
             body = json.dumps(blender_snapshot(scene, index), separators=(',', ':')).encode('utf-8')
             self.index = index
-        except Exception as error:  # noqa: BLE001 - optional feature: switch off once, keep the picture
-            self.failed_structure = True
-            print('CW bridge: structure switched off in this Blender: ' + repr(error)[:300], flush=True)
+        except Exception as error:  # noqa: BLE001 - optional feature: pause, keep the picture, try again
+            if self.structure_breaker.trip(error, now):
+                print('CW bridge: structure paused in this Blender, trying again by itself: ' + repr(error)[:300], flush=True)
             return
+        self.structure_breaker.ok()
         if body == self.last_structure or len(body) > 2 * 1024 * 1024:
             return
         self.last_structure = body
@@ -1010,6 +1127,13 @@ class PictureSender:
                     return (True, '')
                 return (False, 'this version no longer exists')
             return attempt('start-again removal', unbranch)
+        if command.get('picture') in ('status', 'reset'):
+            # PK-02: the app asks after a build when no new frame came: 'reset' = idempotent restart of the picture paths,
+            # 'status' = the four facts (runs / connected / frames made / frames sent) and each path's last error
+            now = time.monotonic()
+            if command['picture'] == 'reset':
+                self.reset_picture(now)
+            return (True, '', self.status(now))
         if command.get('mcp') in ('start', 'stop'):
             def mcp():
                 done, detail = mcp_server(command['mcp'])
@@ -1042,12 +1166,15 @@ class PictureSender:
         print('CW bridge: value %r for %s.%s refused (not in the latest snapshot, driven, wrong type, or outside its range)'
               % (change.get('value'), change.get('path'), change.get('par')), flush=True)
 
-    def answer(self, command, applied, detail):
-        '''EXT-ACK-01: a command carrying "ack" gets 'CWK1' + {"v":1,"ack":id,"status":"applied"|"rejected","detail":text}.'''
+    def answer(self, command, applied, detail, data=None):
+        '''EXT-ACK-01: a command carrying "ack" gets 'CWK1' + {"v":1,"ack":id,"status":"applied"|"rejected","detail":text[,"data":{…}]}.'''
         ack = command.get('ack')
         if not isinstance(ack, str) or not re.fullmatch(r'[\w-]{1,64}', ack):
             return
-        body = json.dumps({'v': 1, 'ack': ack, 'status': 'applied' if applied else 'rejected', 'detail': '' if applied else detail[:200]}, separators=(',', ':')).encode('utf-8')
+        answer = {'v': 1, 'ack': ack, 'status': 'applied' if applied else 'rejected', 'detail': '' if applied else detail[:200]}
+        if isinstance(data, dict):
+            answer['data'] = data
+        body = json.dumps(answer, separators=(',', ':')).encode('utf-8')
         self.acks.append(b'CWK1' + struct.pack('>I', len(body)) + body)
 
     def keep_drawing(self):
@@ -1057,7 +1184,7 @@ class PictureSender:
             # never redraws, so after the app was restarted it would never reconnect until the mouse moved over the
             # view (found in a real Blender, 2026-11-06). While waiting, ask for a redraw once a second.
             now = time.monotonic()
-            if self.failed or now - self.last_nudge < 1.0:
+            if self.draw_breaker.paused(now) or now - self.last_nudge < 1.0:
                 return
             self.last_nudge = now
         # Timers have no window context (bpy.context.screen can be None), so walk every window's screen.
