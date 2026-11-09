@@ -3,6 +3,7 @@
 // (number, flonum, slider, dial, toggle, live.*), and sends it as the app's common structure shape once a second
 // when it changes; 10 times a second the live values (the sound level a float into this inlet, then UI values). Applies only 'set' to an existing UI object within its own minimum..maximum, only when the value
 // is still what the app last saw ('expect'). Never creates, deletes, moves or retypes objects; never touches files.
+// PK-03: streaming values (no answer wanted) are queued and applied in the 100 ms tick; {"v":1,"maxWrites":"stats"|"restore"}.
 // BACKGROUND-BUILD-01 (2026-11-08): {"v":1,"mcp":"start"|"stop"} starts/stops the Max MCP agent's [node.script] named
 // 'cw_mcp_node' in this same patch (if there is one). Edits through MCP are done by that agent, not by this file.
 autowatch = 0;
@@ -28,7 +29,7 @@ function savedTexts() {
   var texts = {}, path = '';
   try { path = String(this.patcher.filepath || ''); } catch (e) {}
   if (path) try {
-    var f = new File(path, 'read'), chunks = [], total = 0;
+    var f = new File(path, 'read'), chunks = [], total = 0; stats.fileReads++;
     if (f.isopen) {
       while (f.position < f.eof && total < 4000000) { var c = f.readstring(16000); if (!c) break; chunks.push(c); total += c.length; }
       f.close();
@@ -80,13 +81,100 @@ function snapshot() {
 }
 
 
+// PK-03 (same shape as cw_live.js / LIVE-HANG): every command used to clear `last`, so each streaming value from the app's mesh
+// (10 a second) forced a FULL structure snapshot on the next tick — every object, its cords, and the SAVED patch file read again
+// from disk (savedTexts). Now: streaming values wait in a queue (latest per object, applied in tick), a value never forces a
+// snapshot (the value itself is in the 10-a-second values), an MCP start/stop asks for one at most every SNAP_MIN_MS.
+// Touch override: an object we stream to that someone else changed (mouse, MIDI, the patch itself) is left alone for HOLD_MS.
+var SNAP_MIN_MS = 500, EDIT_SNAP_MIN_MS = 200, MAX_WRITES_PER_TICK = 8, HOLD_MS = 2000, TRACE_MAX = 64, TICK_RING = 600;
+var pending = {}, pendingKeys = [], structureDue = false, editDue = false, lastSnapAt = 0, orig = {}, trace = [], seq = 0, tickMs = [], tickGap = [], lastTickAt = 0;
+var stats = { snapshots: 0, forcedSnapshots: 0, received: 0, writes: 0, coalesced: 0, refused: 0, lastRefusal: '', held: 0, foreign: 0, dropped: 0, restored: 0, kept: 0, maxPending: 0, maxTickMs: 0, fileReads: 0 };
+
 /** 10 times a second: live values; every 10th time (1 s) the structure, only when it changed. */
 function tick() {
+  var t0 = Date.now();
+  if (lastTickAt) { tickGap.push(t0 - lastTickAt); if (tickGap.length > TICK_RING) tickGap.shift(); }
+  lastTickAt = t0;
   tellPort();
-  if (n++ % 10 === 0 || last === '') { var s = JSON.stringify(snapshot.call(this)); if (s !== last) { last = s; outlet(0, 'structure', s); } }
-  var vals = [level], list = objects.call(this);
+  var list = objects.call(this); // once per tick: the queued writes and the values below use the same object list
+  flushWrites.call(this, list);
+  var regular = n++ % 10 === 0, forced = !regular && (last === '' || (structureDue && t0 - lastSnapAt >= SNAP_MIN_MS) || (editDue && t0 - lastSnapAt >= EDIT_SNAP_MIN_MS));
+  if (regular || forced) {
+    structureDue = false; editDue = false; lastSnapAt = t0; stats.snapshots++; if (forced) stats.forcedSnapshots++;
+    var s = JSON.stringify(snapshot.call(this)); if (s !== last) { last = s; outlet(0, 'structure', s); }
+  }
+  var vals = [level];
   for (var k = 0; k < list.length && vals.length < 8; k++) if (UI[list[k].o.maxclass]) vals.push(num(list[k].o.getvalueof()));
   outlet(0, 'values', JSON.stringify({ v: 1, values: vals }));
+  var ms = Date.now() - t0; if (ms > stats.maxTickMs) stats.maxTickMs = ms; tickMs.push(ms); if (tickMs.length > TICK_RING) tickMs.shift();
+}
+
+function same(a, b) { return a !== null && b !== null && Math.abs(a - b) <= 1e-4 * Math.max(1, Math.abs(b)); }
+function asNum(v) { return v === true ? 1 : v === false ? 0 : Number(v); }
+function traceAdd(e) { trace.push(e); if (trace.length > TRACE_MAX) trace.shift(); return e; }
+function queueSet(st) {
+  var key = String(st && st.path), t = Date.now();
+  stats.received++;
+  var e = traceAdd({ seq: ++seq, id: st && typeof st.id === 'string' ? st.id.slice(0, 32) : null, key: key, value: st ? asNum(st.value) : null, rx: t, result: 'queued' });
+  if (Object.prototype.hasOwnProperty.call(pending, key)) { stats.coalesced++; var was = pending[key].e; was.result = 'coalesced'; was.at = t; was.by = e.seq; }
+  else pendingKeys.push(key);
+  pending[key] = { st: st, e: e };
+  if (pendingKeys.length > stats.maxPending) stats.maxPending = pendingKeys.length;
+}
+/** a confirmed edit of the same object came after a waiting streaming value: the older one must not land after it */
+function supersede(key) {
+  if (!Object.prototype.hasOwnProperty.call(pending, key)) return;
+  var it = pending[key]; delete pending[key];
+  for (var i = 0; i < pendingKeys.length; i++) if (pendingKeys[i] === key) { pendingKeys.splice(i, 1); break; }
+  it.e.result = 'dropped'; it.e.at = Date.now(); it.e.reason = 'superseded by a confirmed edit'; stats.dropped++;
+}
+function dropPending(why) {
+  var t = Date.now();
+  for (var i = 0; i < pendingKeys.length; i++) { var it = pending[pendingKeys[i]]; it.e.result = 'dropped'; it.e.at = t; it.e.reason = why; stats.dropped++; }
+  pending = {}; pendingKeys = [];
+}
+function flushWrites(list) {
+  if (!pendingKeys.length) return;
+  var byPath = {}, t = Date.now(), k = 0;
+  for (var i = 0; i < list.length; i++) byPath[list[i].path] = list[i].o;
+  while (pendingKeys.length && k < MAX_WRITES_PER_TICK) {
+    var key = pendingKeys.shift(), it = pending[key], st = it.st, e = it.e; delete pending[key]; k++;
+    var ob = byPath[key], cur = ob && UI[ob.maxclass] ? num(ob.getvalueof()) : null, o = orig[key];
+    if (ob && !o && cur !== null) o = orig[key] = { before: cur, written: null, ours: null, last: cur, foreignAt: 0, lastWriteAt: 0 };
+    if (o && o.written !== null && cur !== null && !same(cur, o.last)) { o.foreignAt = t; o.last = cur; stats.foreign++; traceAdd({ seq: 0, id: null, key: key, value: cur, rx: t, at: t, result: 'foreign' }); }
+    if (o && o.foreignAt && t - o.foreignAt < HOLD_MS) { stats.held++; e.result = 'held'; e.at = t; continue; }
+    var r = applyTo(ob, st);
+    e.at = Date.now();
+    if (r[0]) { stats.writes++; var rb = num(ob.getvalueof()); if (o) { o.written = asNum(st.value); o.last = o.ours = rb !== null ? rb : o.written; o.lastWriteAt = e.at; } e.result = 'applied'; e.rb = rb; }
+    else { stats.refused++; stats.lastRefusal = String(r[1]).slice(0, 200); e.result = 'refused'; e.reason = stats.lastRefusal; }
+  }
+}
+/** put back the UI values our streaming writes changed — only where the object still shows what we wrote (CAS) */
+function restoreWrites() {
+  dropPending('restore');
+  var list = objects.call(this), byPath = {}, done = 0, kept = [];
+  for (var i = 0; i < list.length; i++) byPath[list[i].path] = list[i].o;
+  for (var key in orig) {
+    if (!Object.prototype.hasOwnProperty.call(orig, key)) continue;
+    var o = orig[key], ob = byPath[key];
+    if (o.before === null || o.written === null) continue;
+    if (!ob) { kept.push(key + ' is not in the patch any more'); continue; }
+    var now = num(ob.getvalueof());
+    if (!same(now, o.ours) || o.foreignAt > o.lastWriteAt) { kept.push(key + ' changed in Max since (now ' + now + '); kept'); continue; }
+    ob.setvalueof(o.before); done++;
+  }
+  orig = {}; stats.restored += done; stats.kept += kept.length;
+  return [true, done + ' restored' + (kept.length ? '; ' + kept.join('; ').slice(0, 300) : ''), { restored: done, kept: kept.length }];
+}
+function dist(a) {
+  if (!a.length) return { n: 0, p50: null, p95: null, max: null };
+  var b = a.slice().sort(function (x, y) { return x - y; });
+  return { n: b.length, p50: b[Math.floor((b.length - 1) * 0.5)], p95: b[Math.floor((b.length - 1) * 0.95)], max: b[b.length - 1] };
+}
+function statsCopy() {
+  var o = {}; for (var k in stats) if (Object.prototype.hasOwnProperty.call(stats, k)) o[k] = stats[k];
+  o.pending = pendingKeys.length; o.tickMs = dist(tickMs); o.tickGapMs = dist(tickGap); o.holdMs = HOLD_MS; o.trace = trace.slice(-32);
+  return o;
 }
 
 function apply(cmd) {
@@ -94,6 +182,10 @@ function apply(cmd) {
   if (!set || set.par !== 'value' || typeof set.path !== 'string') return [false, 'only the value of a UI object can be changed'];
   var list = objects.call(this), o = null;
   for (var k = 0; k < list.length; k++) if (list[k].path === set.path) o = list[k].o;
+  return applyTo(o, set);
+}
+function applyTo(o, set) {
+  if (!set || set.par !== 'value' || typeof set.path !== 'string') return [false, 'only the value of a UI object can be changed'];
   if (!o) return [false, 'object ' + set.path + ' is not in the patch any more'];
   if (!UI[o.maxclass]) return [false, o.maxclass + ' is not a UI object with one value'];
   var value = set.value === true ? 1 : set.value === false ? 0 : Number(set.value);
@@ -118,8 +210,19 @@ function command(text) {
   var cmd; try { cmd = JSON.parse(text); } catch (e) { return; }
   if (!cmd || cmd.v !== 1) return;
   var own = function (k) { return Object.prototype.hasOwnProperty.call(cmd, k); }; // own keys only (see cw_live.js: SpiderMonkey's Object.prototype.watch)
+  if (own('set') && !cmd.ack) { queueSet(cmd.set); return; } // streaming value (mesh): never applied inside this message, never forces a snapshot
+  if (own('set') && cmd.set) supersede(String(cmd.set.path)); // a confirmed edit wins over an older waiting streaming value
+  if (own('maxWrites')) {
+    var wr = cmd.maxWrites === 'restore' ? restoreWrites.call(this) : [true, 'stats', {}];
+    if (cmd.maxWrites === 'restore') wr[2].stats = statsCopy(); else wr[2] = statsCopy();
+    if (cmd.ack) outlet(0, 'ack', JSON.stringify({ v: 1, ack: String(cmd.ack).slice(0, 64), status: 'applied', detail: String(wr[1]).slice(0, 400), data: wr[2] }));
+    return;
+  }
   var r = own('set') ? apply.call(this, cmd) : own('mcp') ? mcp.call(this, cmd.mcp) : [false, 'unsupported command'];
-  last = ''; // send the structure again soon with the new value
+  // an MCP start/stop may change the patch → one extra structure read, at most every SNAP_MIN_MS; a person's applied value edit →
+  // one at most every EDIT_SNAP_MIN_MS (it used to be one after EVERY command, streaming values included)
+  if (own('mcp')) structureDue = true;
+  if (own('set') && r[0]) editDue = true; // the inspector sends the structure's value as 'expect' — show the edited value soon
   if (cmd.ack) outlet(0, 'ack', JSON.stringify({ v: 1, ack: String(cmd.ack).slice(0, 64), status: r[0] ? 'applied' : 'rejected', detail: String(r[1]).slice(0, 400) }));
 }
 
@@ -137,6 +240,7 @@ function mcp(action) {
 var linked = false;
 function connected(v) {
   linked = !!v; if (v) last = '';
+  if (!v) dropPending('disconnected'); // PK-03: a late value must not reach the patch after the app is gone
   if (!v && mcpOurs) { try { mcp.call(this, 'stop'); } catch (e) { /* the agent is gone already */ } } // 앱이 켤 때만
 }
 /** node.script가 늦게 켜지면 첫 'port'를 못 받으므로 붙기 전까지 1초마다 다시 알림 */

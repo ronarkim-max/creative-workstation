@@ -40,8 +40,8 @@ function fakeLive() {
 }
 
 /** 진짜 cw_max_net.js(가짜 max-api)를 그 포트로 불러 [js] 한쪽(jsObj)과 잇는다. */
-function loadNet(port, jsObj, handlers) {
-  const maxApi = { addHandler: (n, f) => handlers.set(n, f), outlet: (kind, text) => { if (kind === 'command') jsObj.command(text); if (kind === 'connected') jsObj.connected(text); }, post: () => {} };
+function loadNet(port, jsObj, handlers, posts = null) {
+  const maxApi = { addHandler: (n, f) => handlers.set(n, f), outlet: (kind, text) => { if (kind === 'command') jsObj.command(text); if (kind === 'connected') jsObj.connected(text); }, post: (t) => { if (posts) posts.push(String(t)); } };
   const load = Module._load, NET = path.join(__dirname, '..', 'integrations', 'live-max', 'cw_max_net.js'), argv = process.argv[2];
   Module._load = function (request, ...rest) { return request === 'max-api' ? maxApi : load.call(this, request, ...rest); };
   process.argv[2] = String(port);
@@ -283,4 +283,36 @@ test('PD-08A S4 우리 식 → 새 Max 패치: 정해진 폴더에 **새 .maxpat
     assert.equal((await c.maxNewPatch({ expr: '$f1', name: 'x' })).status, 'rejected')
     await assert.rejects(c.maxNewPatch({ expr: 'x; ;pcontrol', name: 'x' }), TypeError);
   } finally { c.setMaxOpener(null); process.env.HOME = oldHome; if (oldProfile === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = oldProfile }
+});
+
+test('MAX-RECONNECT-STORM: 같은 포트에 다리가 둘(창 두 개·남은 옛 Node 프로세스) — 앱이 받지 않은 쪽은 "연결됨"을 말하지 않고 [js]도 모름 · 거절은 한 번 알리고 점점 늦게 다시 · 먼저 것이 끊기면 그쪽이 붙음', async () => {
+  const states = [];
+  await c.startMaxBridge((s) => states.push(s), () => {}, () => {});
+  const env = { r: process.env.CW_NET_RETRY_MS, a: process.env.CW_NET_ACCEPT_MS };
+  process.env.CW_NET_RETRY_MS = '100'; process.env.CW_NET_ACCEPT_MS = '200'; // 진짜 값 2초·1초를 줄여 기다림만 짧게(규칙은 같음)
+  const mk = () => { const h = new Map(), conn = [], posts = [], js = { command() {}, connected: (v) => conn.push(Number(v)) }; return { h, conn, posts, js }; };
+  const A = mk(), B = mk();
+  let aTimer = null;
+  try {
+    loadNet(7424, A.js, A.h, A.posts);
+    aTimer = setInterval(() => A.h.get('values')?.(JSON.stringify({ v: 1, values: [0] })), 50); // A의 [js]는 10번/초 넘게 값을 보냄 = 살아 있는 다리
+    A.h.get('port')(7424);
+    await until('A accepted', () => A.conn.includes(1));
+    loadNet(7424, B.js, B.h, B.posts); B.h.get('port')(7424);
+    await new Promise((r) => setTimeout(r, 1500));
+    assert.equal(B.posts.filter((t) => t.includes('연결됨')).length, 0, `받지 않은 쪽 "연결됨" 0번(예전: 다시 붙을 때마다): ${B.posts.join(' | ')}`);
+    assert.deepEqual(B.conn, [], '[js]는 연결됐다고 듣지 않음(구조를 다시 읽지 않음)');
+    const refusedPosts = B.posts.filter((t) => t.includes('받지 않음'));
+    assert.equal(refusedPosts.length, 1, '거절은 한 번 알림');
+    assert.equal(A.posts.filter((t) => t.includes('연결됨')).length, 1, `A는 한 번 연결됨: ${A.posts.join(' | ')}`);
+    // A가 끊기면(창을 닫음) B가 곧 붙는다(늦춘 다시 붙기는 상한 4배)
+    clearInterval(aTimer); aTimer = null; A.h.get('close')();
+    await until('B accepted after A closed', () => B.conn.includes(1), 4000);
+    assert.equal(B.posts.filter((t) => t.includes('연결됨')).length, 1);
+  } finally {
+    if (aTimer) clearInterval(aTimer);
+    A.h.get('close')?.(); B.h.get('close')?.(); c.stopMaxBridge();
+    if (env.r === undefined) delete process.env.CW_NET_RETRY_MS; else process.env.CW_NET_RETRY_MS = env.r;
+    if (env.a === undefined) delete process.env.CW_NET_ACCEPT_MS; else process.env.CW_NET_ACCEPT_MS = env.a;
+  }
 });
