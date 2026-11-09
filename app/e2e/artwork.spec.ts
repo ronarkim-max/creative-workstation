@@ -134,6 +134,7 @@ test('PD-03 결과에서 3D 표면을 직접 고르면 원인(실제 그래프·
 })
 
 test('PD-04 3D 표면을 골라 입자는 잘라 바깥 입력으로, 표면 상태는 담아 뜯고 → 조각을 펼쳐 법칙(Tension)을 고쳐 돌려 보면 실제 출렁임이 달라지고 → 고친 대로 작품에 붙인다(실행 취소 한 번)', async ({ page }) => {
+  test.setTimeout(90_000) // 2026-11-09 b21b23f: 다른 작업자 시험과 같은 기계에서 30.8초로 기본 30초 초과(혼자 돌리면 3/3 통과 ~17초) — 시험 내용·조건은 그대로, 시간 한도만 형제 시험(PD-06~08)과 같게
   await page.goto('/?start=work1')
   await recordedAtLeast(page, 1.5)
   const c = canvas(page), box = (await c.boundingBox())!, panel = page.getByRole('complementary', { name: '고른 물체' })
@@ -169,6 +170,7 @@ test('PD-04 3D 표면을 골라 입자는 잘라 바깥 입력으로, 표면 상
 })
 
 test('PD-05 뜯은 3D 표면 법칙을 같은 작품의 소리에 다시 잇는다: 전체에서 미리 돌려 보고 → 붙이고 잇기(실행 취소 한 번) → 실제 소리 변조가 새 원인을 따름', async ({ page }) => {
+  test.setTimeout(90_000) // 2026-11-09 b21b23f: 다른 작업자 시험과 같은 기계에서 30.8초로 기본 30초 초과(혼자 돌리면 3/3 통과 ~17초) — 시험 내용·조건은 그대로, 시간 한도만 형제 시험(PD-06~08)과 같게
   await page.goto('/?start=work1')
   await recordedAtLeast(page, 1.5)
   const c = canvas(page), box = (await c.boundingBox())!, panel = page.getByRole('complementary', { name: '고른 물체' })
