@@ -1,0 +1,818 @@
+{
+ "composite": {
+  "v": 1,
+  "frameId": 7,
+  "uv": [
+   0.25,
+   0.5
+  ],
+  "shown": "/cw_probe/out_picture",
+  "tdFrame": 0.0,
+  "sentPictures": 0,
+  "pictureAgoMs": null,
+  "shapeAgoMs": null,
+  "steps": [
+   {
+    "path": "/cw_probe/out_picture",
+    "type": "nullTOP",
+    "family": "TOP",
+    "role": "pass",
+    "rgba": [
+     0.7,
+     0.7,
+     0.7,
+     1.0
+    ],
+    "uv": [
+     0.25,
+     0.5
+    ],
+    "map": "same",
+    "from": -1,
+    "input": -1,
+    "share": null,
+    "weight": 1.0,
+    "check": "fits",
+    "hyp": false,
+    "note": ""
+   },
+   {
+    "path": "/cw_probe/combine",
+    "type": "compositeTOP",
+    "family": "TOP",
+    "role": "blend",
+    "rgba": [
+     0.7,
+     0.7,
+     0.7,
+     1.0
+    ],
+    "uv": [
+     0.25,
+     0.5
+    ],
+    "map": "same",
+    "from": 0,
+    "input": 0,
+    "share": null,
+    "weight": 1.0,
+    "check": "fits",
+    "hyp": false,
+    "note": "",
+    "operand": "screen"
+   },
+   {
+    "path": "/cw_probe/turn",
+    "type": "transformTOP",
+    "family": "TOP",
+    "role": "move",
+    "rgba": [
+     0.4,
+     0.4,
+     0.4,
+     1.0
+    ],
+    "uv": [
+     0.25,
+     0.5
+    ],
+    "map": "same",
+    "from": 1,
+    "input": 0,
+    "share": 0.4243,
+    "weight": 0.4243,
+    "check": "fits",
+    "hyp": false,
+    "note": "rotate 1.0 deg (A2)"
+   },
+   {
+    "path": "/cw_probe/from_blender",
+    "type": "scriptTOP",
+    "family": "TOP",
+    "role": "from-blender",
+    "rgba": [
+     0.5,
+     0.5,
+     0.5,
+     1.0
+    ],
+    "uv": [
+     0.25,
+     0.5
+    ],
+    "map": "same",
+    "from": 1,
+    "input": 1,
+    "share": 0.5757,
+    "weight": 0.5757,
+    "check": null,
+    "hyp": false,
+    "note": "",
+    "flipRows": false
+   },
+   {
+    "path": "/cw_probe/from_app",
+    "type": "scriptTOP",
+    "family": "TOP",
+    "role": "from-app",
+    "rgba": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "uv": [
+     0.25,
+     0.5
+    ],
+    "map": "same",
+    "from": 1,
+    "input": 2,
+    "share": 0.0,
+    "weight": 0.0,
+    "check": null,
+    "hyp": false,
+    "note": ""
+   },
+   {
+    "path": "/cw_probe/look",
+    "type": "noiseTOP",
+    "family": "TOP",
+    "role": "source",
+    "rgba": [
+     0.4,
+     0.4,
+     0.4,
+     1.0
+    ],
+    "uv": [
+     0.25,
+     0.5078
+    ],
+    "map": "computed",
+    "from": 2,
+    "input": 0,
+    "share": null,
+    "weight": 0.4243,
+    "check": null,
+    "hyp": false,
+    "note": ""
+   }
+  ],
+  "truncated": false
+ },
+ "render": {
+  "v": 1,
+  "frameId": 7,
+  "uv": [
+   0.25,
+   0.5
+  ],
+  "shown": "/cw_probe/out_picture",
+  "tdFrame": 0.0,
+  "sentPictures": 0,
+  "pictureAgoMs": null,
+  "shapeAgoMs": null,
+  "steps": [
+   {
+    "path": "/cw_probe/out_picture",
+    "type": "nullTOP",
+    "family": "TOP",
+    "role": "pass",
+    "rgba": [
+     0.8,
+     0.8,
+     0.8,
+     1.0
+    ],
+    "uv": [
+     0.25,
+     0.5
+    ],
+    "map": "same",
+    "from": -1,
+    "input": -1,
+    "share": null,
+    "weight": 1.0,
+    "check": "fits",
+    "hyp": false,
+    "note": ""
+   },
+   {
+    "path": "/cw_probe/combine",
+    "type": "compositeTOP",
+    "family": "TOP",
+    "role": "blend",
+    "rgba": [
+     0.8,
+     0.8,
+     0.8,
+     1.0
+    ],
+    "uv": [
+     0.25,
+     0.5
+    ],
+    "map": "same",
+    "from": 0,
+    "input": 0,
+    "share": null,
+    "weight": 1.0,
+    "check": "fits",
+    "hyp": false,
+    "note": "",
+    "operand": "screen"
+   },
+   {
+    "path": "/cw_probe/turn",
+    "type": "transformTOP",
+    "family": "TOP",
+    "role": "move",
+    "rgba": [
+     0.6,
+     0.6,
+     0.6,
+     1.0
+    ],
+    "uv": [
+     0.25,
+     0.5
+    ],
+    "map": "same",
+    "from": 1,
+    "input": 0,
+    "share": 0.5693,
+    "weight": 0.5693,
+    "check": "fits",
+    "hyp": false,
+    "note": "rotate 1.0 deg (A2)"
+   },
+   {
+    "path": "/cw_probe/from_blender",
+    "type": "scriptTOP",
+    "family": "TOP",
+    "role": "from-blender",
+    "rgba": [
+     0.5,
+     0.5,
+     0.5,
+     1.0
+    ],
+    "uv": [
+     0.25,
+     0.5
+    ],
+    "map": "same",
+    "from": 1,
+    "input": 1,
+    "share": 0.4307,
+    "weight": 0.4307,
+    "check": null,
+    "hyp": false,
+    "note": "",
+    "flipRows": false
+   },
+   {
+    "path": "/cw_probe/from_app",
+    "type": "scriptTOP",
+    "family": "TOP",
+    "role": "from-app",
+    "rgba": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "uv": [
+     0.25,
+     0.5
+    ],
+    "map": "same",
+    "from": 1,
+    "input": 2,
+    "share": 0.0,
+    "weight": 0.0,
+    "check": null,
+    "hyp": false,
+    "note": ""
+   },
+   {
+    "path": "/project1/render1",
+    "type": "renderTOP",
+    "family": "TOP",
+    "role": "render",
+    "rgba": [
+     0.6,
+     0.6,
+     0.6,
+     1.0
+    ],
+    "uv": [
+     0.25,
+     0.5078
+    ],
+    "map": "computed",
+    "from": 2,
+    "input": 0,
+    "share": null,
+    "weight": 0.5693,
+    "check": null,
+    "hyp": false,
+    "note": "",
+    "pick": {
+     "path": "/project1/tree/branch3",
+     "instance": 3,
+     "position": [
+      1.5,
+      2.0,
+      -0.5
+     ],
+     "normal": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "uv": [
+      0.0,
+      0.0
+     ],
+     "depth": 0.42,
+     "color": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "cols": {
+      "select": "1",
+      "u": "0.25",
+      "v": "0.5078",
+      "path": "/project1/tree/branch3",
+      "tx": "1.5",
+      "ty": "2.0",
+      "tz": "-0.5",
+      "nx": "0",
+      "ny": "0",
+      "nz": "0",
+      "mapu": "0",
+      "mapv": "0",
+      "mapw": "0",
+      "depth": "0.42",
+      "instance": "3",
+      "cr": "0",
+      "cg": "0",
+      "cb": "0",
+      "ca": "0"
+     }
+    }
+   }
+  ],
+  "truncated": false
+ },
+ "bloom": {
+  "v": 1,
+  "frameId": 7,
+  "uv": [
+   0.6,
+   0.5
+  ],
+  "shown": "/cw_probe/out_picture",
+  "tdFrame": 0.0,
+  "sentPictures": 0,
+  "pictureAgoMs": null,
+  "shapeAgoMs": null,
+  "steps": [
+   {
+    "path": "/cw_probe/out_picture",
+    "type": "nullTOP",
+    "family": "TOP",
+    "role": "pass",
+    "rgba": [
+     0.8,
+     0.76,
+     0.52,
+     1.0
+    ],
+    "uv": [
+     0.6,
+     0.5
+    ],
+    "map": "same",
+    "from": -1,
+    "input": -1,
+    "share": null,
+    "weight": 1.0,
+    "check": "fits",
+    "hyp": false,
+    "note": ""
+   },
+   {
+    "path": "/project1/bloom",
+    "type": "bloomTOP",
+    "family": "TOP",
+    "role": "spread",
+    "rgba": [
+     0.8,
+     0.76,
+     0.52,
+     1.0
+    ],
+    "uv": [
+     0.6,
+     0.5
+    ],
+    "map": "same",
+    "from": 0,
+    "input": 0,
+    "share": null,
+    "weight": 1.0,
+    "check": null,
+    "hyp": false,
+    "note": "brighter than its input here by 0.70: light spread from the brightest input point nearby (u 0.695 v 0.514) -- a guess, the spread mixes many points",
+    "spreadFrom": [
+     0.6953,
+     0.5139
+    ]
+   },
+   {
+    "path": "/project1/mix",
+    "type": "compositeTOP",
+    "family": "TOP",
+    "role": "blend",
+    "rgba": [
+     1.0,
+     0.95,
+     0.65,
+     1.0
+    ],
+    "uv": [
+     0.6953,
+     0.5139
+    ],
+    "map": "spread",
+    "from": 1,
+    "input": 0,
+    "share": null,
+    "weight": null,
+    "check": null,
+    "hyp": true,
+    "note": "overlay inputs are fitted or moved (prefit/transform): their place is not followed",
+    "operand": "add"
+   },
+   {
+    "path": "/project1/mix",
+    "type": "compositeTOP",
+    "family": "TOP",
+    "role": "blend",
+    "rgba": [
+     0.05,
+     0.05,
+     0.05,
+     1.0
+    ],
+    "uv": [
+     0.6,
+     0.5
+    ],
+    "map": "same",
+    "from": 1,
+    "input": 0,
+    "share": null,
+    "weight": null,
+    "check": null,
+    "hyp": true,
+    "note": "overlay inputs are fitted or moved (prefit/transform): their place is not followed",
+    "operand": "add"
+   },
+   {
+    "path": "/project1/spot",
+    "type": "noiseTOP",
+    "family": "TOP",
+    "role": "source",
+    "rgba": [
+     1.0,
+     0.9,
+     0.6,
+     1.0
+    ],
+    "uv": [
+     0.6953,
+     0.5139
+    ],
+    "map": "same",
+    "from": 2,
+    "input": 0,
+    "share": null,
+    "weight": null,
+    "check": null,
+    "hyp": true,
+    "note": ""
+   },
+   {
+    "path": "/project1/fb",
+    "type": "feedbackTOP",
+    "family": "TOP",
+    "role": "time",
+    "rgba": [
+     0.05,
+     0.05,
+     0.05,
+     1.0
+    ],
+    "uv": [
+     0.6953,
+     0.5139
+    ],
+    "map": "moved",
+    "from": 2,
+    "input": 1,
+    "share": null,
+    "weight": null,
+    "check": null,
+    "hyp": true,
+    "note": "holds earlier frames of /project1/bloom: not followed back in time"
+   },
+   {
+    "path": "/project1/spot",
+    "type": "noiseTOP",
+    "family": "TOP",
+    "role": "source",
+    "rgba": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "uv": [
+     0.6,
+     0.5
+    ],
+    "map": "same",
+    "from": 3,
+    "input": 0,
+    "share": null,
+    "weight": null,
+    "check": null,
+    "hyp": true,
+    "note": ""
+   },
+   {
+    "path": "/project1/fb",
+    "type": "feedbackTOP",
+    "family": "TOP",
+    "role": "time",
+    "rgba": [
+     0.05,
+     0.05,
+     0.05,
+     1.0
+    ],
+    "uv": [
+     0.6,
+     0.5
+    ],
+    "map": "moved",
+    "from": 3,
+    "input": 1,
+    "share": null,
+    "weight": null,
+    "check": null,
+    "hyp": true,
+    "note": "holds earlier frames of /project1/bloom: not followed back in time"
+   }
+  ],
+  "truncated": false
+ },
+ "protected": {
+  "v": 1,
+  "frameId": 7,
+  "uv": [
+   0.6,
+   0.5
+  ],
+  "shown": "/cw_probe/out_picture",
+  "tdFrame": 0.0,
+  "sentPictures": 0,
+  "pictureAgoMs": null,
+  "shapeAgoMs": null,
+  "steps": [
+   {
+    "path": "/cw_probe/out_picture",
+    "type": "nullTOP",
+    "family": "TOP",
+    "role": "pass",
+    "rgba": [
+     0.8,
+     0.72,
+     0.48,
+     1.0
+    ],
+    "uv": [
+     0.6,
+     0.5
+    ],
+    "map": "same",
+    "from": -1,
+    "input": -1,
+    "share": null,
+    "weight": 1.0,
+    "check": "fits",
+    "hyp": false,
+    "note": ""
+   },
+   {
+    "path": "/project1/bloom",
+    "type": "bloomTOP",
+    "family": "TOP",
+    "role": "spread",
+    "rgba": [
+     0.8,
+     0.72,
+     0.48,
+     1.0
+    ],
+    "uv": [
+     0.6,
+     0.5
+    ],
+    "map": "same",
+    "from": 0,
+    "input": 0,
+    "share": null,
+    "weight": 1.0,
+    "check": null,
+    "hyp": false,
+    "note": "brighter than its input here by 0.72: light spread from the brightest input point nearby (u 0.695 v 0.514) -- a guess, the spread mixes many points",
+    "spreadFrom": [
+     0.6953,
+     0.5139
+    ]
+   },
+   {
+    "path": "/project1/mix",
+    "type": "compositeTOP",
+    "family": "TOP",
+    "role": "blend",
+    "rgba": [
+     1.0,
+     0.9,
+     0.6,
+     1.0
+    ],
+    "uv": [
+     0.6953,
+     0.5139
+    ],
+    "map": "spread",
+    "from": 1,
+    "input": 0,
+    "share": null,
+    "weight": null,
+    "check": null,
+    "hyp": true,
+    "note": "overlay inputs are fitted or moved (prefit/transform): their place is not followed",
+    "operand": "add"
+   },
+   {
+    "path": "/project1/mix",
+    "type": "compositeTOP",
+    "family": "TOP",
+    "role": "blend",
+    "rgba": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "uv": [
+     0.6,
+     0.5
+    ],
+    "map": "same",
+    "from": 1,
+    "input": 0,
+    "share": null,
+    "weight": null,
+    "check": null,
+    "hyp": true,
+    "note": "overlay inputs are fitted or moved (prefit/transform): their place is not followed",
+    "operand": "add"
+   },
+   {
+    "path": "/project1/spot",
+    "type": "noiseTOP",
+    "family": "TOP",
+    "role": "source",
+    "rgba": [
+     1.0,
+     0.9,
+     0.6,
+     1.0
+    ],
+    "uv": [
+     0.6953,
+     0.5139
+    ],
+    "map": "same",
+    "from": 2,
+    "input": 0,
+    "share": null,
+    "weight": null,
+    "check": null,
+    "hyp": true,
+    "note": ""
+   },
+   {
+    "path": "/vendor/secret",
+    "type": "noiseTOP",
+    "family": "TOP",
+    "role": "protected",
+    "rgba": null,
+    "uv": [
+     0.6953,
+     0.5139
+    ],
+    "map": "moved",
+    "from": 2,
+    "input": 1,
+    "share": null,
+    "weight": null,
+    "check": null,
+    "hyp": true,
+    "note": "inside the private COMP /vendor: not looked into"
+   },
+   {
+    "path": "/project1/spot",
+    "type": "noiseTOP",
+    "family": "TOP",
+    "role": "source",
+    "rgba": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "uv": [
+     0.6,
+     0.5
+    ],
+    "map": "same",
+    "from": 3,
+    "input": 0,
+    "share": null,
+    "weight": null,
+    "check": null,
+    "hyp": true,
+    "note": ""
+   },
+   {
+    "path": "/vendor/secret",
+    "type": "noiseTOP",
+    "family": "TOP",
+    "role": "protected",
+    "rgba": null,
+    "uv": [
+     0.6,
+     0.5
+    ],
+    "map": "moved",
+    "from": 3,
+    "input": 1,
+    "share": null,
+    "weight": null,
+    "check": null,
+    "hyp": true,
+    "note": "inside the private COMP /vendor: not looked into"
+   }
+  ],
+  "truncated": false
+ },
+ "old": {
+  "v": 1,
+  "frameId": 7,
+  "uv": [
+   0.6,
+   0.5
+  ],
+  "shown": "/cw_probe/out_picture",
+  "tdFrame": 0.0,
+  "sentPictures": 0,
+  "pictureAgoMs": null,
+  "shapeAgoMs": null,
+  "unknown": "the picture that was clicked is 2.5 s old: what is there now is not known"
+ },
+ "changed": {
+  "v": 1,
+  "frameId": 7,
+  "uv": [
+   0.6,
+   0.5
+  ],
+  "shown": "/cw_probe/out_picture",
+  "tdFrame": 0.0,
+  "sentPictures": 0,
+  "pictureAgoMs": null,
+  "shapeAgoMs": null,
+  "unknown": "the TouchDesigner network changed 120 ms ago, after (or while) the clicked picture was made"
+ }
+}

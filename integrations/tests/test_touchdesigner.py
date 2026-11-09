@@ -47,7 +47,8 @@ class Setup(unittest.TestCase):
 
     def test_every_text_the_setup_writes_is_valid_python(self):
         texts = {o.path: o.text for o in build().created if o.text}
-        self.assertEqual(set(texts), {'/cw_probe/receive_callbacks', '/cw_probe/send_from_td', '/cw_probe/from_blender_callbacks', '/cw_probe/send_picture'})
+        self.assertEqual(set(texts), {'/cw_probe/receive_callbacks', '/cw_probe/send_from_td', '/cw_probe/from_blender_callbacks', '/cw_probe/send_picture', '/cw_probe/pick_code'})
+        self.assertEqual(texts['/cw_probe/pick_code'], (SETUP.parent / 'td_pick.py').read_text(encoding='utf-8'), 'PK-07 고르기 코드는 td_pick.py 그대로')
         for path, text in texts.items():
             compile(text, path, 'exec')  # 문법만(from_blender_callbacks는 TD 안의 numpy가 필요해 실행하지 않음)
 
@@ -522,6 +523,426 @@ class Autostart(unittest.TestCase):
             self.assertEqual(prefs['general.startupfilemode'], 2)
             self.assertEqual(prefs['general.startupfilename'], saved[0])
             self.assertEqual(type(prefs).saves, 1)
+
+
+# ---------------------------------------------------------------- PK-07 결과 고르기 (fake-sdk: 가짜 TD 위 진짜 다리·td_pick 코드)
+def bright(level, alpha=1.0):
+    return lambda u, v: (level, level, level, alpha)
+
+
+def ops_state(td, skip=()):
+    """사람이 볼 수 있는 상태: 기본값이 아닌 파라미터·입력·우회. (가짜는 읽기만 해도 Par를 만들어 두므로 기본값은 뺀다.)"""
+    return {p: (dict((k, (v._val, v._expr)) for k, v in x._pars.items() if not v.isDefault), [i.path for i in x.inputs], x.bypass)
+            for p, x in td.ops.items() if not p.startswith(skip or ('\0',))}
+
+
+class Pick(unittest.TestCase):
+    """PK-07: 앱이 TD 그림의 한 점을 고르면 TD가 무엇이 그 점을 만들었는지 답한다(읽기만).
+    확인하는 것: 우리 따라가기 논리(사슬·합성 식 검사·몫·번짐·시간·Render Pick 표·보호·오래됨·장면 바뀜·답 모양).
+    확인 못 함(real-app): TD의 sample/numpyArray 좌표 방향(A1)·Transform 회전 방향(A2)·Crop 단위(A3)·Render Pick 열 이름(A4·A6)."""
+
+    def setUp(self):
+        self.td = build()
+        self.g = self.td.run_dat('/cw_probe/send_picture')
+        self.td.images['/cw_probe/look'] = bright(0.4)
+        self.td.images['/cw_probe/from_blender'] = lambda u, v: (0.5, 0.5, 0.5, 1.0) if u < 0.5 else (0.0, 0.0, 0.0, 1.0)
+        self.td.images['/cw_probe/from_app'] = bright(0.0)
+        self.n = 0
+
+    def ask(self, u, v, age=0, view=None, frame=7, extra=None):
+        self.n += 1
+        self.g['_acks'].clear()
+        item = {'frameId': frame, 'u': u, 'v': v, 'ageMs': age}
+        if view is not None:
+            item['view'] = view
+        item.update(extra or {})
+        self.g['_start_pick']({'v': 1, 'pick': item, 'ack': 'p%d' % self.n})
+        return self.answer()
+
+    def answer(self):
+        if not self.g['_acks']:
+            return None
+        body = json.loads(self.g['_acks'][-1][8:])
+        self.assertEqual(body['ack'], 'p%d' % self.n)
+        return body
+
+    def steps(self, data):
+        return {s['path']: s for s in data['steps']}
+
+    def user_net(self, *made):
+        """사람 네트워크 /project1 안에 OP들을 만들고 out_picture를 마지막 것에 잇는다."""
+        project = self.td.root.op('project1') or self.td.root.create('baseCOMP', 'project1')
+        ops = {}
+        for typ, name in made:
+            ops[name] = project.create(typ, name)
+        return project, ops
+
+    def show(self, o):
+        self.td.find('/cw_probe/out_picture').inputConnectors[0].connect(o)
+        self.settle()
+
+    def settle(self):
+        """사람이 네트워크를 바꾼 지 오래됨(고른 장은 그 뒤 것) — 바꾼 직후 고르기는 '장면 바뀜'으로 따로 시험"""
+        self.g['_note_shape'](self.g['_snapshot'](self.td.find('/cw_probe/out_picture')), -1e9)
+
+    def test_two_sources_composite_screen_fits_the_formula_and_shares_add_up(self):
+        a = self.ask(0.25, 0.5)
+        self.assertEqual(a['status'], 'applied')
+        d = a['data']
+        self.assertNotIn('unknown', d)
+        self.assertEqual((d['frameId'], d['uv'], d['shown']), (7, [0.25, 0.5], '/cw_probe/out_picture'))
+        s = self.steps(d)
+        combine = s['/cw_probe/combine']
+        self.assertEqual((combine['role'], combine['operand'], combine['check']), ('blend', 'screen', 'fits'), '식(screen)으로 관찰 값이 나옴')
+        shares = [s[p]['share'] for p in ('/cw_probe/turn', '/cw_probe/from_blender', '/cw_probe/from_app')]
+        self.assertAlmostEqual(sum(shares), 1.0, places=3)
+        self.assertGreater(shares[1], shares[0], 'Blender 0.5가 TD 0.4보다 더 기여')
+        self.assertEqual(shares[2], 0.0, '앱 그림은 검정 — 기여 없음')
+        blender = s['/cw_probe/from_blender']
+        self.assertEqual((blender['role'], blender['hyp'], blender['flipRows']), ('from-blender', False, False))
+        self.assertAlmostEqual(blender['weight'], shares[1], places=3)
+        look = s['/cw_probe/look']
+        self.assertEqual((look['role'], look['map']), ('source', 'computed'), '회전(turn)을 거슬러 실제 자리로')
+        self.assertEqual(s['/cw_probe/turn']['check'], 'fits', '회전은 색을 바꾸지 않음: 회전 전 자리의 값과 같음')
+        self.assertEqual(s['/cw_probe/out_picture']['check'], 'fits')
+        # TD 좌표: v는 아래에서 위(앱 v 0.5 → TD 0.5), 앱 0.2 → TD 0.8
+        d2 = self.ask(0.75, 0.2)['data']
+        self.assertEqual(self.steps(d2)['/cw_probe/out_picture']['uv'], [0.75, 0.8])
+        self.assertEqual(self.steps(d2)['/cw_probe/from_blender']['share'], 0.0, '오른쪽 절반은 Blender 그림이 검정')
+
+    def test_alpha_over_hides_the_lower_input_and_half_alpha_splits(self):
+        combine = self.td.find('/cw_probe/combine')
+        combine.par.operand = 'over'
+        self.td.images['/cw_probe/look'] = bright(0.4, 1.0)
+        s = self.steps(self.ask(0.25, 0.5)['data'])
+        self.assertEqual(s['/cw_probe/combine']['check'], 'fits')
+        self.assertEqual(s['/cw_probe/from_blender']['share'], 0.0, '위 입력 알파 1이면 아래는 가려져 기여 없음')
+        self.td.images['/cw_probe/look'] = bright(0.2, 0.5)  # 미리 곱한 알파(TD over 식)
+        s = self.steps(self.ask(0.25, 0.5)['data'])
+        self.assertEqual(s['/cw_probe/combine']['check'], 'fits')
+        self.assertGreater(s['/cw_probe/from_blender']['share'], 0.4, '알파 0.5: 아래 입력이 반쯤 보임')
+        self.td.images['/cw_probe/from_app'] = bright(0.0, 0.0)  # 투명한 검정
+        combine.par.swaporder = True  # 순서를 바꾸면 위아래가 바뀐다(마지막 입력이 위)
+        s = self.steps(self.ask(0.25, 0.5)['data'])
+        self.assertEqual(s['/cw_probe/combine']['check'], 'fits')
+        self.assertEqual(s['/cw_probe/turn']['share'], 0.0)
+
+    def test_crop_in_fraction_units_is_followed_and_other_units_are_not(self):
+        project, o = self.user_net(('noiseTOP', 'grad'), ('cropTOP', 'crop'))
+        self.td.images['/project1/grad'] = lambda u, v: (u, 0.0, 0.0, 1.0)
+        o['crop'].inputConnectors[0].connect(o['grad'])
+        for name in ('cropleftunit', 'croprightunit', 'cropbottomunit', 'croptopunit'):
+            setattr(o['crop'].par, name, 'fraction')
+        o['crop'].par.cropleft, o['crop'].par.cropright, o['crop'].par.cropbottom, o['crop'].par.croptop = 0.5, 1.0, 0.0, 1.0
+        self.show(o['crop'])
+        s = self.steps(self.ask(0.5, 0.5)['data'])
+        grad = s['/project1/grad']
+        self.assertEqual((grad['map'], grad['uv'][0]), ('computed', 0.75), '자른 그림의 가운데 = 원래 그림의 0.75')
+        self.assertEqual(s['/project1/crop']['check'], 'fits')
+        o['crop'].par.cropleftunit = 'pixels'
+        s = self.steps(self.ask(0.5, 0.5)['data'])
+        self.assertEqual(s['/project1/grad']['map'], 'moved')
+        self.assertTrue(s['/project1/grad']['hyp'], '단위가 fraction이 아니면 자리를 모른다고 표시')
+
+    def test_render_top_3d_pick_reports_geometry_path_and_instance_and_rests_afterwards(self):
+        project, o = self.user_net(('renderTOP', 'render1'),)
+        self.td.images['/project1/render1'] = bright(0.6)
+        self.td.scene['/project1/render1'] = lambda u, v: {'path': '/project1/tree/branch3', 'instance': 3, 'tx': 1.5, 'ty': 2.0, 'tz': -0.5, 'depth': 0.42} if u < 0.5 else None
+        self.show(o['render1'])
+        d = self.ask(0.25, 0.25)['data']
+        r = self.steps(d)['/project1/render1']
+        self.assertEqual(r['role'], 'render')
+        self.assertEqual((r['pick']['path'], r['pick']['instance'], r['pick']['position'], r['pick']['depth']), ('/project1/tree/branch3', 3, [1.5, 2.0, -0.5], 0.42))
+        pick_in = self.td.find('/cw_probe/pick_in0')
+        self.assertEqual(pick_in.numRows, 1, '답을 읽은 뒤 표는 머리줄만(더 고르지 않음)')
+        render_pick = self.td.find('/cw_probe/pick_render0')
+        self.assertEqual(render_pick.par.rendertop.val, '/project1/render1')
+        self.assertEqual(render_pick.par.strategy.val, 'always')
+        self.assertTrue(all(p == '/' or p.startswith('/cw_probe') or p.startswith('/project1') for p in self.td.ops), '우리 COMP 밖에는 만들지 않음')
+        miss = self.steps(self.ask(0.75, 0.25)['data'])['/project1/render1']['pick']
+        self.assertIsNone(miss['path'], '물체 없는 곳(배경)은 경로 없음')
+
+    def test_render_pick_answer_a_cook_later_and_other_column_name(self):
+        project, o = self.user_net(('renderTOP', 'render1'),)
+        self.td.scene['/project1/render1'] = lambda u, v: {'path': '/project1/geo1', 'instance': 0}
+        self.td.pick_columns = [('geopath' if c == 'path' else c) for c in self.td.pick_columns]
+        self.td.path_column = 'geopath'
+        self.show(o['render1'])
+        self.td.pick_ready = False
+        self.assertIsNone(self.ask(0.5, 0.5), 'Render Pick DAT 답이 아직 없으면 기다림')
+        self.td.pick_ready = True
+        self.g['_pick_tick']()
+        r = self.steps(self.answer()['data'])['/project1/render1']
+        self.assertEqual(r['pick']['path'], '/project1/geo1', '열 이름이 path가 아니어도 /로 시작하는 칸(A4)')
+        self.td.pick_ready = False
+        self.ask(0.5, 0.5)
+        for _ in range(self.g['PICK_TRIES']):
+            self.g['_pick_tick']()
+        r = self.steps(self.answer()['data'])['/project1/render1']
+        self.assertIn('no answer', r['pick']['none'], '답이 끝내 없으면 없다고(지어내지 않음)')
+        self.assertEqual(self.g['_picks'], [])
+
+    def test_feedback_then_bloom_follows_the_spread_light_to_its_source_and_stops_at_time(self):
+        project, o = self.user_net(('noiseTOP', 'spot'), ('feedbackTOP', 'fb'), ('compositeTOP', 'mix'), ('bloomTOP', 'bloom'))
+        self.td.images['/project1/spot'] = lambda u, v: (1.0, 0.9, 0.6, 1.0) if 0.68 <= u < 0.72 else (0.0, 0.0, 0.0, 1.0)
+        self.td.feedback['/project1/fb'] = bright(0.05)
+        o['fb'].par.top = '/project1/bloom'
+        o['mix'].par.operand = 'add'
+        o['mix'].inputConnectors[0].connect(o['spot'])
+        o['mix'].inputConnectors[1].connect(o['fb'])
+        o['bloom'].inputConnectors[0].connect(o['mix'])
+        self.show(o['bloom'])
+        d = self.ask(0.6, 0.5)['data']
+        steps = d['steps']
+        bloom = self.steps(d)['/project1/bloom']
+        self.assertEqual(bloom['role'], 'spread')
+        self.assertAlmostEqual(bloom['spreadFrom'][0], 0.7, delta=0.03, msg='밝은 원천 쪽으로')
+        spots = [s for s in steps if s['path'] == '/project1/spot']
+        source = max(spots, key=lambda s: sum(s['rgba'][:3]))
+        self.assertGreater(source['rgba'][0], 0.9, '번짐을 거슬러 원천의 밝은 점에 닿음')
+        self.assertTrue(source['hyp'], '번짐을 거슬러 간 것은 추정')
+        self.assertIsNone(source['weight'])
+        fb = [s for s in steps if s['path'] == '/project1/fb'][0]
+        self.assertEqual(fb['role'], 'time')
+        self.assertIn('/project1/bloom', fb['note'], '되먹임 대상(앞 장들)을 밝힘')
+        self.assertFalse(any(s['from'] == steps.index(fb) for s in steps), '시간을 거슬러 따라가지 않음')
+
+    def test_changed_operator_path_after_the_clicked_picture_is_unknown(self):
+        self.g['_note_shape'](self.g['_snapshot'](self.td.find('/cw_probe/out_picture')), 0.0)
+        self.assertIsNone(self.g['_shape_at'], '처음 본 모양은 바뀜이 아님')
+        self.assertNotIn('unknown', self.ask(0.25, 0.5, age=400)['data'])
+        project, o = self.user_net(('noiseTOP', 'renamed'),)
+        self.td.images['/project1/renamed'] = bright(0.3)
+        self.td.find('/cw_probe/turn').inputConnectors[0].connect(o['renamed'])  # 사람이 그 사이 연결을 바꿈
+        d = self.ask(0.25, 0.5, age=400)['data']
+        self.assertIn('network changed', d['unknown'])
+        self.assertNotIn('steps', d, '바뀐 뒤에는 옛 장의 원인을 지어내지 않음')
+        self.td.find('/cw_probe/look').par.resolutionw = 999  # 값만 바뀐 것은 모양 바뀜이 아님
+        self.g['_shape_at'] = -1e9
+        self.assertNotIn('unknown', self.ask(0.25, 0.5, age=400)['data'])
+
+    def test_old_picture_other_stage_and_protected_network_are_unknown_with_reasons(self):
+        self.assertIn('s old', self.ask(0.25, 0.5, age=2500)['data']['unknown'])
+        self.assertIn('the app shows /cw_probe/look', self.ask(0.25, 0.5, view='/cw_probe/look')['data']['unknown'])
+        project = self.td.root.create('baseCOMP', 'vendor')
+        inner = project.create('noiseTOP', 'secret')
+        self.td.images['/vendor/secret'] = bright(0.9)
+        project.isPrivate = project.isPrivacyActive = True
+        self.show(inner)
+        s = self.steps(self.ask(0.25, 0.5)['data'])
+        self.assertEqual(s['/vendor/secret']['role'], 'protected')
+        self.assertIsNone(s['/vendor/secret']['rgba'], '보호된 COMP 안은 읽지 않음')
+        self.assertNotIn('/vendor/secret', self.td.samples)
+        self.td.find('/cw_probe/view_src').par.top = '/vendor/secret'
+        self.settle()
+        self.assertIn('private', self.ask(0.25, 0.5)['data']['unknown'])
+        project.isPrivacyActive = False  # 사람이 잠시 열어 둠
+        self.assertNotIn('unknown', self.ask(0.25, 0.5)['data'])
+
+    def test_bad_requests_missing_code_and_superseded_picks(self):
+        for bad in ({'u': 1.0, 'v': 0.5}, {'u': True, 'v': 0.5}, {'u': float('nan'), 'v': 0.5}, {'frameId': -1}, {'frameId': 1.5}, {'ageMs': -3}, {'view': 3}):
+            item = {'frameId': 1, 'u': 0.5, 'v': 0.5, 'ageMs': 0}
+            item.update(bad)
+            self.n += 1
+            self.g['_acks'].clear()
+            self.g['_start_pick']({'v': 1, 'pick': item, 'ack': 'p%d' % self.n})
+            self.assertEqual((self.answer()['status'], self.answer()['detail']), ('rejected', 'bad pick request'), bad)
+        project, o = self.user_net(('renderTOP', 'render1'),)
+        self.show(o['render1'])
+        self.td.pick_ready = False
+        self.assertIsNone(self.ask(0.5, 0.5))
+        first = self.n
+        self.g['_start_pick']({'v': 1, 'pick': {'frameId': 2, 'u': 0.4, 'v': 0.5}, 'ack': 'second'})  # 새 고르기가 이김: 앞 것은 '바뀜'으로 답함
+        bodies = [json.loads(m[8:]) for m in self.g['_acks']]
+        self.assertEqual(len(bodies), 1, '새 것은 아직 기다림')
+        self.assertEqual(bodies[0]['ack'], 'p%d' % first)
+        self.assertIn('newer pick', bodies[0]['data']['unknown'])
+        self.td.find('/cw_probe/pick_code').text = ''
+        self.n += 1
+        self.g['_acks'].clear()
+        self.g['_start_pick']({'v': 1, 'pick': {'frameId': 1, 'u': 0.5, 'v': 0.5}, 'ack': 'p%d' % self.n})
+        self.assertIn('refresh_bridge', self.answer()['detail'])
+
+    def test_a_broken_pick_answers_rejected_once_and_the_bridge_keeps_going(self):
+        broken = 'def trace(*a, **k):\n    raise ValueError("boom")\ndef protected_by(o):\n    return None\n'
+        self.td.find('/cw_probe/pick_code').text = broken
+        self.n += 1
+        self.g['_acks'].clear()
+        self.g['_guarded_pick']({'v': 1, 'pick': {'frameId': 1, 'u': 0.5, 'v': 0.5}, 'ack': 'p%d' % self.n})
+        self.assertEqual(len(self.g['_acks']), 1, '한 번만 답')
+        self.assertEqual(self.answer()['status'], 'rejected')
+        self.assertIn('boom', self.answer()['detail'])
+        self.assertNotIn('pick', self.g['_off'], '고르기를 영영 끄지 않음')
+
+    def test_reading_never_changes_the_persons_operators(self):
+        project, o = self.user_net(('renderTOP', 'render1'),)
+        self.show(o['render1'])
+        self.ask(0.5, 0.5)  # 우리 pick_in/pick_render가 처음 생기는 것은 빼고 비교
+        before = ops_state(self.td, ('/cw_probe/pick_',))
+        for u in (0.1, 0.5, 0.9):
+            self.ask(u, 0.5)
+        after = ops_state(self.td, ('/cw_probe/pick_',))
+        self.assertEqual(before, after, '고르기는 읽기만(우리 pick_in/pick_render 밖 아무것도 안 바뀜)')
+
+
+class Contrib(unittest.TestCase):
+    """PK-07 우회 실험: 사본(/cw_probe/lab_N)에서만, 사람이 요청할 때만(앱이 저절로 보내지 않음). 원본은 읽기만."""
+
+    def setUp(self):
+        self.td = build()
+        self.g = self.td.run_dat('/cw_probe/send_picture')
+        self.td.images['/cw_probe/look'] = bright(0.4)
+        self.td.images['/cw_probe/from_blender'] = bright(0.5)
+        self.td.images['/cw_probe/from_app'] = bright(0.0)
+        snap = self.g['_snapshot'](self.td.find('/cw_probe/out_picture'))
+        self.g['_snapshot_paths'].update(o['path'] for o in snap['ops'])
+
+    def state(self):
+        return ops_state(self.td)
+
+    def test_without_blender_on_a_copy_measures_its_share_and_leaves_the_original(self):
+        before = self.state()
+        result = self.g['_contrib']({'u': 0.25, 'v': 0.5, 'target': '/cw_probe/from_blender'})
+        self.assertIs(result[0], True)
+        r = result[2]
+        self.assertEqual(r['kind'], 'without', 'Script TOP은 복사하지 않고 읽음 → 끊어서 비교')
+        self.assertTrue(r['copyMatches'], '사본이 원래 그림과 같은 값(실험의 바탕이 맞음)')
+        self.assertGreater(r['delta'], 0.2, 'Blender를 빼면 그 점이 어두워짐')
+        self.assertEqual(self.state(), before, '원본 그대로, 사본은 지워짐')
+        self.assertFalse([p for p in self.td.ops if '/lab_' in p])
+
+    def test_bypass_a_step_in_the_copy_and_refusals(self):
+        r = self.g['_contrib']({'u': 0.25, 'v': 0.5, 'target': '/cw_probe/turn'})[2]
+        self.assertEqual(r['kind'], 'bypass')
+        self.assertFalse(self.td.find('/cw_probe/turn').bypass, '원본은 우회되지 않음')
+        self.assertIn('target must be', self.g['_contrib']({'u': 0.25, 'v': 0.5, 'target': '/cw_probe/speaker'}))
+        self.assertIn('cannot be bypassed', self.g['_contrib']({'u': 0.25, 'v': 0.5, 'target': '/cw_probe/out_picture'}))
+        self.assertIn('bad experiment', self.g['_contrib']({'u': 2, 'v': 0.5, 'target': '/cw_probe/turn'}))
+        self.assertFalse([p for p in self.td.ops if '/lab_' in p])
+
+    def test_the_app_never_sends_an_experiment_by_itself(self):
+        # 다리에는 길이 있지만, 앱 코드(app/src)에 contrib을 보내는 곳이 없어야 한다(PK-18 전 — 사람이 누를 때만, requests/PK-07-*.md)
+        app = SETUP.parents[1] / 'app' / 'src'
+        senders = [str(p) for p in app.rglob('*.ts*') if '"contrib"' in p.read_text(encoding='utf-8') or "contrib:" in p.read_text(encoding='utf-8')]
+        self.assertEqual([p for p in senders if not p.endswith(('td-pick.ts', 'td-pick.test.ts'))], [])
+
+
+class Refresh(unittest.TestCase):
+    def test_refresh_puts_the_pick_code_in_and_creates_only_that_text_dat(self):
+        td = build()
+        td.find('/cw_probe/pick_code').destroy()
+        before = set(td.ops)
+        path = SETUP.parent / 'touchdesigner_refresh_bridge.py'
+        td.run_text(path.read_text(encoding='utf-8'), td.root, str(path))
+        self.assertEqual(set(td.ops) - before, {'/cw_probe/pick_code'})
+        self.assertEqual(td.find('/cw_probe/pick_code').text, (SETUP.parent / 'td_pick.py').read_text(encoding='utf-8'))
+        self.assertTrue(hasattr(td.find('/cw_probe/pick_code').module, 'trace'))
+
+
+class PickLoopback(unittest.TestCase):
+    """진짜 TCP(127.0.0.1:7421 — 앱 그림 받기와 같은 고정 포트, 반드시 flock /tmp/cw-desktop-tests.lock 아래에서):
+    다리 onFrameEnd가 붙고, 앱 쪽이 보낸 CWC1 pick에 CWK1 답(data)이 온다 — 데스크톱 FrameParser가 받는 모양(ack,data,detail,status,v)."""
+
+    def test_pick_over_real_tcp(self):
+        import os
+        import socket
+        import tempfile
+        import time as _time
+        server = socket.socket()
+        server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        server.bind(('127.0.0.1', 7421))
+        server.listen(1)
+        server.settimeout(5)
+        self.addCleanup(server.close)
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        old = os.environ.get('HOME')
+        os.environ['HOME'] = home.name  # 비밀 값 파일 없음 → 인사 없이(시험 실행)
+        self.addCleanup(lambda: os.environ.__setitem__('HOME', old) if old is not None else os.environ.pop('HOME', None))
+        td = build()
+        td.images['/cw_probe/look'] = bright(0.4)
+        td.images['/cw_probe/from_blender'] = bright(0.5)
+        g = td.run_dat('/cw_probe/send_picture')
+        g['_next_try'] = 0.0
+        g['onFrameEnd']()
+        app, _ = server.accept()
+        self.addCleanup(app.close)
+        app.settimeout(0.05)
+        body = json.dumps({'v': 1, 'pick': {'frameId': 3, 'u': 0.25, 'v': 0.5, 'ageMs': 30}, 'ack': 'tcp1'}).encode()
+        app.sendall(b'CWC1' + struct.pack('>I', len(body)) + body)
+        buf, answer, kinds, deadline = b'', None, set(), _time.monotonic() + 5
+        while answer is None and _time.monotonic() < deadline:
+            g['onFrameEnd']()
+            try:
+                buf += app.recv(1 << 20)
+            except socket.timeout:
+                pass
+            while len(buf) >= 8 and len(buf) >= 8 + struct.unpack('>I', buf[4:8])[0]:
+                n = struct.unpack('>I', buf[4:8])[0]
+                magic, payload, buf = buf[:4], buf[8:8 + n], buf[8 + n:]
+                kinds.add(magic)
+                if magic == b'CWK1':
+                    answer = json.loads(payload)
+        self.assertIsNotNone(answer, kinds)
+        self.assertEqual(','.join(sorted(answer)), 'ack,data,detail,status,v', '데스크톱이 받는 답 모양')
+        self.assertEqual((answer['ack'], answer['status']), ('tcp1', 'applied'))
+        self.assertIn('/cw_probe/combine', [s['path'] for s in answer['data']['steps']])
+        g['_drop']()
+
+
+FIXTURES = SETUP.parents[1] / 'app' / 'src' / 'loop' / 'td-pick.fixtures.json'
+VOLATILE = ('tdFrame', 'pictureAgoMs', 'shapeAgoMs')
+
+
+def fixture_answers():
+    """앱 시험(td-pick.test.ts)이 읽는 진짜 다리 답 — 두 언어 사이 계약. 바뀌면 PickFixture가 실패한다
+    (CW_WRITE_FIXTURES=1 python3 -m unittest test_touchdesigner.PickFixture 로 다시 씀)."""
+    out = {}
+    t = Pick('setUp')
+    t.setUp()
+    out['composite'] = t.ask(0.25, 0.5, age=40)['data']
+    project, o = t.user_net(('renderTOP', 'render1'),)
+    t.td.images['/project1/render1'] = bright(0.6)
+    t.td.scene['/project1/render1'] = lambda u, v: {'path': '/project1/tree/branch3', 'instance': 3, 'tx': 1.5, 'ty': 2.0, 'tz': -0.5, 'depth': 0.42}
+    t.td.find('/cw_probe/turn').inputConnectors[0].connect(o['render1'])
+    t.settle()
+    out['render'] = t.ask(0.25, 0.5, age=40)['data']
+    t2 = Pick('setUp')
+    t2.setUp()
+    _, o = t2.user_net(('noiseTOP', 'spot'), ('feedbackTOP', 'fb'), ('compositeTOP', 'mix'), ('bloomTOP', 'bloom'))
+    t2.td.images['/project1/spot'] = lambda u, v: (1.0, 0.9, 0.6, 1.0) if 0.68 <= u < 0.72 else (0.0, 0.0, 0.0, 1.0)
+    t2.td.feedback['/project1/fb'] = bright(0.05)
+    o['fb'].par.top = '/project1/bloom'
+    o['mix'].par.operand = 'add'
+    o['mix'].inputConnectors[0].connect(o['spot'])
+    o['mix'].inputConnectors[1].connect(o['fb'])
+    o['bloom'].inputConnectors[0].connect(o['mix'])
+    t2.show(o['bloom'])
+    out['bloom'] = t2.ask(0.6, 0.5, age=40)['data']
+    vendor = t2.td.root.create('baseCOMP', 'vendor')
+    secret = vendor.create('noiseTOP', 'secret')
+    vendor.isPrivate = vendor.isPrivacyActive = True
+    o['mix'].inputConnectors[1].connect(secret)
+    t2.settle()
+    out['protected'] = t2.ask(0.6, 0.5, age=40)['data']
+    out['old'] = t2.ask(0.6, 0.5, age=2500)['data']
+    o['bloom'].inputConnectors[0].connect(o['spot'])
+    out['changed'] = t2.ask(0.6, 0.5, age=40)['data']
+    for d in out.values():
+        for k in VOLATILE:
+            d[k] = None if k != 'tdFrame' else 0.0
+        if 'unknown' in d:
+            d['unknown'] = __import__('re').sub(r'changed \d+ ms ago', 'changed 120 ms ago', d['unknown'])
+    return out
+
+
+class PickFixture(unittest.TestCase):
+    def test_app_fixture_is_what_the_bridge_really_answers(self):
+        import os
+        now = json.loads(json.dumps(fixture_answers()))
+        if os.environ.get('CW_WRITE_FIXTURES') == '1':
+            FIXTURES.write_text(json.dumps(now, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+        self.assertEqual(json.loads(FIXTURES.read_text(encoding='utf-8')), now, 'TD 다리 답이 바뀜 — 앱 시험의 고정 답도 같이 바꿔야 함')
 
 
 if __name__ == '__main__':
