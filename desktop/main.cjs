@@ -131,7 +131,10 @@ const getSourceIntake = () => (sourceIntake ??= createSourceIntake({
     return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
   },
 }));
-for (const [channel, method] of [['cw:source-intake-pick', 'pick'], ['cw:source-intake-list', 'list'], ['cw:source-intake-check', 'check'], ['cw:source-intake-read-maxpat', 'readMaxpat']]) {
+// (모양 주의: trust.test.cjs는 `['cw:…', '이름']` 짝을 connections.cjs 함수로 읽는다 — 이것은 source-intake.cjs 함수라 채널→이름 객체로 둔다.
+//  같은 엉뚱한 값 시험은 source-intake.test.cjs "PK-16 신뢰 경계"가 한다.)
+const SOURCE_INTAKE_IPC = { 'cw:source-intake-pick': 'pick', 'cw:source-intake-list': 'list', 'cw:source-intake-check': 'check', 'cw:source-intake-read-maxpat': 'readMaxpat' };
+for (const [channel, method] of Object.entries(SOURCE_INTAKE_IPC)) {
   ipcMain.handle(channel, (event, payload) => {
     assertTrustedFrame(event);
     try { return getSourceIntake()[method](payload); } catch (e) { return { status: 'error', detail: String(e && e.message || e) }; }

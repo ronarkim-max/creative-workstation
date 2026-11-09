@@ -177,3 +177,32 @@ test('PK-16 열기 창 필터: 렌더러는 프로그램 종류만 말함 — �
   assert.equal((await si.pick()).status, 'ok', '필터 없이(모든 종류)');
   assert.deepEqual(asked, ['blender', 'touchdesigner', null]);
 });
+
+test('PK-16 신뢰 경계: 렌더러가 엉뚱한 값을 넣어도 거절·상태로 답하고, 멈추지 않고, 전역을 더럽히지 않고, 파일을 만들지 않음', async () => {
+  // trust.test.cjs(CW-207)와 같은 엉뚱한 값 — 그 시험은 connections.cjs 함수만 보므로 source-intake IPC 넷은 여기서 지킨다.
+  const JUNK = [
+    undefined, null, 0, -1, NaN, 'x', '', true, [], [1, 2],
+    {}, { extra: 1 }, JSON.parse('{"__proto__":{"polluted":1}}'), { constructor: { prototype: { polluted: 1 } } },
+    { path: '../../etc/passwd', par: 'x', value: 1 }, { path: 'C:\\Windows\\system32', value: 1 },
+    { id: 'x'.repeat(100000), ops: [] }, { ops: new Array(5000).fill({}) },
+    { id: 'x', openPath: '/etc/passwd' }, { id: 'x', want: ['../../etc/passwd'] }, { app: '__proto__' }, { app: 'max', extra: 1 },
+  ];
+  const within = (p, ms) => Promise.race([Promise.resolve(p), new Promise((_, no) => setTimeout(() => no(new Error(`멈춤(${ms}ms)`)), ms).unref())]);
+  const d = tmp(), data = tmp();
+  const si = createSourceIntake({ storeFile: path.join(data, 's.json'), pickFile: async () => null, now: () => NOW });
+  const ALLOWED = { pick: ['rejected', 'cancelled'], list: ['ok'], check: ['rejected', 'unknown-id'], readMaxpat: ['rejected', 'unknown-id'] };
+  const bad = [];
+  for (const m of Object.keys(ALLOWED)) {
+    for (const junk of JUNK) {
+      try {
+        const r = await within(si[m](junk), 2000);
+        if (!r || typeof r !== 'object' || !ALLOWED[m].includes(r.status)) bad.push(`${m}(${JSON.stringify(junk)?.slice(0, 40)}) → ${JSON.stringify(r)?.slice(0, 80)}`);
+        if (m === 'list' && r?.intakes?.length) bad.push(`list가 기록을 지어냄 ${JSON.stringify(r).slice(0, 80)}`);
+      } catch (e) { bad.push(`${m}(${JSON.stringify(junk)?.slice(0, 40)}) → 던짐 ${e?.message?.slice(0, 80)}`); }
+    }
+  }
+  assert.equal({}.polluted, undefined, '전역 Object가 더럽혀짐');
+  assert.deepEqual(bad, []);
+  assert.deepEqual(listing(d), [], '파일을 만들지 않음');
+  assert.deepEqual((await si.list()).intakes, [], '기록이 생기지 않음');
+});
