@@ -77,18 +77,20 @@ PK-19 UI 일체(P2, 대부분 뒤) · PK-20 검증·배포(마지막, CI 부분�
 ## 7. 현황판 (총괄이 갱신 — 여기 한 곳)
 기준 SHA: (아래 첫 줄 커밋 — 통합 브랜치에 이 문서가 들어간 커밋)
 
-| PK | 담당 | 브랜치 | 구현 | 검증 | PR | CI | 실기기 | Blocker |
+| PK | 담당 | 브랜치 | 구현 | 검증 | PR | CI(로컬 CI = `app/tools/local-ci.ts`, Actions는 무료 몫 소진) | 실기기 | Blocker |
 |---|---|---|---|---|---|---|---|---|
 | PK-00 | 총괄 | 통합 | IMPLEMENTED | 독립 검토 UNVERIFIED | — | check 대기 | — | Codex 없음 |
-| PK-01 | A | claude/pk-01-windows | 원인 2개 + Windows 시험 4개 고침(통합에 있음) | **de20838: windows 전체 통과(부팅·smoke·데스크톱·스크립트·ZIP) + check 통과** — 1/3 | — | 진행 | ZIP 열림 UNVERIFIED | 같은 SHA 3연속 |
+| PK-01 | A | claude/pk-01-windows | IMPLEMENTED — **#67 통합** | **windows 같은 SHA 3연속 통과(a8c8c1c)** · 그 뒤 main-start 판정은 Windows UNVERIFIED(Actions 몫 소진) | #67 | 로컬 CI(Linux) | ZIP 열림 UNVERIFIED | REAL-APP-INSTALL-Q · FUSE-Q |
 | PK-02 | B | claude/pk-02-blender | IMPLEMENTED — **#69 통합(d2e0dd4)** | fake-sdk 77·loopback | #69 merged | windows ✓ · check 결제로 안 돎 | 2B UNVERIFIED | REAL-APP-INSTALL-Q |
 | PK-03 | C | claude/pk-03-live | PARTIAL — **#68 통합(c56b40e)** | fake-scheduler·loopback | #68 merged | windows ✓ · check 결제로 안 돎 | 3A-PK03 UNVERIFIED | REAL-APP-INSTALL-Q · MESH-RESTORE-Q · AUTOMATION-WRITE-Q |
 | PK-06 | B2 | claude/pk-06-blender-pick | 시작(546aacf) | — | — | — | — | — |
 | PK-18 | C2 | claude/pk-18-transactions | 시작(546aacf) — 계약 v0는 총괄 | — | — | — | — | — |
 | PK-04 | 총괄 | 통합 | IMPLEMENTED(계약 v0, 저장 형식 불변) | unit 8 | — | — | — | — |
 | PK-05 | 총괄 | 통합 | 계약 v0 + 결과 화면 1단계(고른 물체 패널에 누가 만들었나·근거) | unit 5 · e2e 1줄 | — | 통합 브랜치 CI | — | TD 장 번호·받은 시각 = B에게 요청 |
-| PK-08 | D | claude/pk-08-audio-select | 시작 | — | — | — | — | — |
+| PK-08 | D | claude/pk-08-audio-select | IMPLEMENTED — **#70 통합 + 결과 화면에 붙임** | unit 26·jsdom·e2e(로컬 CI로 확인 중) | #70 | 로컬 CI | 귀로 듣기 UNVERIFIED | — |
+| PK-07 | A2 | claude/pk-07-td-pick | 시작(6968a9d) | — | — | — | — | — |
+| PK-09 | D2 | claude/pk-09-trajectory | 시작(6968a9d) | — | — | — | — | — |
 | PK-18 | 총괄(계약)·C(구현 예정) | 통합 | 계약 v0 `external-transaction.ts`(답 없으면 committed 아님·CAS·멱등·원본 파일은 승인+사본 먼저·되돌리기도 CAS) | unit 5 | — | — | — | C가 PK-03 뒤 구현 |
 | PK-12 | 총괄 | 통합 | 1단계(고치기 반복에 실행 계약 근거) | unit 3 | — | — | 실제 AI 비교 UNVERIFIED | PCM·선택 증거는 PK-08 뒤 |
-| 독립 검토 | 검토 에이전트(이 코드를 안 만든) | 통합 | PK-00~05 검토 중 | — | — | — | — | Codex: 사용 한도로 11-10 17:15까지 못 씀 |
+| 독립 검토 | 검토 에이전트(이 코드를 안 만든) | 통합 | PK-00~05 1차 완료 — 9건 처리(`reviews/INDEPENDENT_REVIEW_PK00-05_20261109.md`) | — | — | — | — | Codex: 사용 한도로 11-10 17:15까지 못 씀 |
 | PK-06·07·09~17·19·20 | 배정 표 | — | NOT STARTED | — | — | — | — | 의존성(2절) |
