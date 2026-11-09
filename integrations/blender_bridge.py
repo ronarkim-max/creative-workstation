@@ -58,6 +58,18 @@ from array import array
 import bpy
 from mathutils import Vector
 
+import builtins as _builtins
+
+
+def print(*args, **kwargs):  # noqa: A001 - shadows print for this module on purpose
+    """Real-app 2026-11-09: a Blender started by the app has no usable console on Windows — print(..., flush=True) raised
+    OSError(22, 'Invalid argument'). The bridge prints from its error paths (Breaker.ok/trip), so the printing itself failed
+    on every tick, the failure count grew for hours, and the bridge timer finally died. A log line must never break the bridge."""
+    try:
+        _builtins.print(*args, **kwargs)
+    except (OSError, ValueError):
+        pass
+
 HOST, PORT = '127.0.0.1', 7402
 MAX_PACKET = 8192
 MAX_PACKETS_PER_TICK = 16
@@ -1679,13 +1691,17 @@ class Breaker:
         self.fails += 1
         self.total += 1
         self.error = error if isinstance(error, str) else repr(error)[:300]
-        self.retry_at = now + (wait if wait is not None else min(self.CAP, self.BASE * 2 ** (self.fails - 1)))
+        # min() on the exponent, not only on the result: after ~1025 failures in a row 2 ** (fails - 1) no longer fits a float
+        # and this line itself raised OverflowError — inside the timer's last guard, so Blender dropped the bridge timer
+        # (real-app 2026-11-09: picture work failed every tick for hours, fails reached 2626, requests went unanswered).
+        self.retry_at = now + (wait if wait is not None else min(self.CAP, self.BASE * 2 ** min(self.fails - 1, 16)))
         return self.fails == 1
 
     def ok(self):
         if self.fails:
             self.recovered += 1
-            print('CW bridge: %s works again after %d failure(s) (%s)' % (self.label, self.fails, self.error[:120]), flush=True)
+            fails, self.fails, self.retry_at = self.fails, 0, 0.0  # reset first: nothing below may keep the streak alive
+            print('CW bridge: %s works again after %d failure(s) (%s)' % (self.label, fails, self.error[:120]), flush=True)
         self.fails, self.retry_at = 0, 0.0
 
     def reset(self):
