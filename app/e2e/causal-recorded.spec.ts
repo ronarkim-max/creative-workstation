@@ -26,8 +26,11 @@ test('브라우저가 기록한 3D 표면 궤적으로 "누가 출렁이게 했�
   await panel.getByRole('button', { name: /^뜯기/ }).click()
   await expect(page.getByRole('status').filter({ hasText: '뜯었어요' })).toBeVisible()
   // 라이브러리 저장소(IndexedDB cw-library/kv/library.v1)에서 방금 담긴 조각을 그대로 꺼냄(저장이 비동기라 생길 때까지)
+  // e2e는 DOM 형식이 없어 브라우저 IndexedDB를 쓰는 만큼만 모양을 적음
+  type Req<T> = { result: T; onsuccess: (() => void) | null; onerror: (() => void) | null }
+  type Db = { close(): void; transaction(s: string, m: string): { objectStore(s: string): { get(k: string): Req<unknown> } } }
   const read = () => page.evaluate(() => new Promise<string | null>((resolve) => {
-    const r = indexedDB.open('cw-library', 1)
+    const r = (globalThis as unknown as { indexedDB: { open(n: string, v: number): Req<Db> } }).indexedDB.open('cw-library', 1)
     r.onerror = () => resolve(null)
     r.onsuccess = () => { try { const q = r.result.transaction('kv', 'readonly').objectStore('kv').get('library.v1'); q.onsuccess = () => { r.result.close(); resolve(q.result === undefined ? null : typeof q.result === 'string' ? q.result : JSON.stringify(q.result)) }; q.onerror = () => resolve(null) } catch { resolve(null) } }
   }))
