@@ -10,11 +10,19 @@
  * 판(revision) = 내용 지문(FNV-1a). 작품은 판을 고정해 쓰고(pin), 새 판은 자동으로 바뀌지 않는다.
  * 실행 = 한 트랜잭션(실행 취소 한 칸). 시험·실행 모두 원래 문서를 바꾸지 않는 dry-run을 먼저 한다.
  *
- * 범위 밖(정직): 저장소·화면(Skill Studio) 없음, AI 지침형·실행 코드형 스킬 없음(P7 코드 노드 뒤), 값 범위를 일반화하지 않음(기록한 값 그대로).
+ * 범위 밖(정직): AI 지침형·실행 코드형 스킬 없음(P7 코드 노드 뒤). 값·범위의 일반화(시연에서 찾은 규칙)는 PK-17 `skill-evidence.ts` / 적용 미리 보기는 `skill-apply.ts`.
+ *
+ * PK-17(2026-11-09) 이 파일에 더한 것(옛 도구는 그대로 읽히고 판 지문도 같음 — 새 칸이 없으면 계산이 전과 같다):
+ *  - edgeRefs: 기록에서 **이미 있던 연결을 끊은 것**은 연결 ID가 아니라 "어느 역할의 어느 포트 → 어느 역할의 어느 포트"로 기억한다
+ *    (다른 작품에서는 같은 연결의 ID가 다름 — 전에는 다른 작품에서 끊기가 실패했다).
+ *  - generalize: 시연에서 찾은 값 규칙·범위 맞추기(skill-evidence.ts). 실행 결과를 바꾸므로 판 지문에 들어간다.
+ *  - evidence: 무엇을 받고·무엇을 만들고·어디까지 확인됐나(관찰·재현·다른 작품 시험). 실행을 바꾸지 않으므로 판 지문 밖.
+ *  - previous: 등록됐던 옛 판(작품이 고정한 판으로 다시 쓰기 — V-C). proposedFor: AI가 낸 고친 판(원래 도구를 바꾸지 않는 별도 초안).
  */
 import { executeTransaction, type CommandState, type Op, type Transaction } from '../model/commands.ts'
 import type { GraphNode, NodeId, Project } from '../model/types.ts'
 import { fnv1a } from './closure.ts'
+import type { SkillEvidence, SkillGeneralize } from './skill-evidence.ts'
 
 export interface RoleSpec { role: string; kind: GraphNode['kind']; ports: string[]; params: string[]; example: string; /** 기록할 때 그 역할이었던 노드 ID(격리 시험에 씀) */ from: string }
 export interface Skill {
@@ -33,10 +41,25 @@ export interface Skill {
   test?: { ok: boolean; at: number; message: string }
   /** PD-10 휴지통: 버린 시각(지우지 않고 남김 — 되살리기·완전히 지우기는 사람이) */
   trashed?: number
+  /** PK-17: 끊은 기존 연결 = 역할·포트 끝점(ID가 아니라) */
+  edgeRefs?: Record<string, EdgeRef>
+  /** PK-17: 시연에서 찾은 값 규칙·범위 맞추기(실행을 바꿈 → 판 지문 안) */
+  generalize?: SkillGeneralize
+  /** PK-17: 받는 것·만드는 것·확인된 정도(실행을 바꾸지 않음 → 판 지문 밖) */
+  evidence?: SkillEvidence
+  /** PK-17 V-C: 등록됐던 옛 판(새 판으로 고쳐도 옛 작품이 고정한 판으로 다시 쓸 수 있게). 최근 것이 앞 */
+  previous?: SkillRevision[]
+  /** PK-17: AI가 낸 고친 판이면 원래 도구 ID(원래 도구는 그대로 — 사람이 보고 따로 등록) */
+  proposedFor?: string
 }
+export interface EdgeRef { source: { nodeId: string; portId: string }; target: { nodeId: string; portId: string } }
+export interface SkillRevision { revision: string; ops: Op[]; roles: RoleSpec[]; fresh: string[]; edgeRefs?: Record<string, EdgeRef>; generalize?: SkillGeneralize; at: number }
+export const MAX_PREVIOUS = 8
 
 const ROLE = /^\$\d+$/
-const revisionOf = (s: Pick<Skill, 'mode' | 'ops' | 'roles' | 'fresh'>) => fnv1a(JSON.stringify([s.mode, s.ops, s.roles, s.fresh]))
+/** 판 지문: 실행을 바꾸는 내용만. PK-17 칸(edgeRefs·generalize)은 있을 때만 넣어 옛 도구의 지문이 그대로 맞게 */
+const revisionOf = (s: Pick<Skill, 'mode' | 'ops' | 'roles' | 'fresh' | 'edgeRefs' | 'generalize'>) =>
+  fnv1a(JSON.stringify([s.mode, s.ops, s.roles, s.fresh, ...(s.edgeRefs && Object.keys(s.edgeRefs).length ? [s.edgeRefs] : []), ...(s.generalize ? [s.generalize] : [])]))
 
 /** 명령 안의 노드·연결 ID를 바꿔 씀(바꿀 표에 있는 것만). 다른 글자는 건드리지 않음 */
 function mapIds(op: Op, f: (id: string) => string): Op {
@@ -67,10 +90,18 @@ export function skillFromOps(name: string, txs: readonly Transaction[], fixture:
     }
     roles.push({ role, kind: n.kind, ports: [...ports], params: [...params], example: n.label, from: id })
   }
-  for (const o of ops) mapIds(o, (x) => { used(x); return x })
+  // PK-17: 이미 있던 연결을 끊었으면 그 두 끝 노드도 역할(포트 포함) — 다른 작품에서는 끝점으로 그 연결을 찾음
+  const cut = (o: Op) => o.type === 'edge.disconnect' && mode === 'tool' && !created.has(o.args.edgeId) ? fixture.composition.edges[o.args.edgeId] : undefined
+  for (const o of ops) {
+    mapIds(o, (x) => { used(x); return x })
+    const e = cut(o)
+    if (e) for (const end of [e.source, e.target]) { used(end.nodeId); const r = roles.find((q) => q.from === end.nodeId); if (r && !r.ports.includes(end.portId)) r.ports.push(end.portId) }
+  }
+  const edgeRefs: Record<string, EdgeRef> = {}
+  for (const o of ops) { const e = cut(o); if (e && o.type === 'edge.disconnect') edgeRefs[o.args.edgeId] = { source: { nodeId: roleOf.get(e.source.nodeId) ?? e.source.nodeId, portId: e.source.portId }, target: { nodeId: roleOf.get(e.target.nodeId) ?? e.target.nodeId, portId: e.target.portId } } }
   const fresh = [...created]
   const generic = mode === 'tool' ? ops.map((o) => mapIds(o, (x) => roleOf.get(x) ?? x)) : ops
-  const s = { mode, ops: generic, roles, fresh }
+  const s = { mode, ops: generic, roles, fresh, ...(Object.keys(edgeRefs).length ? { edgeRefs } : {}) }
   return { id: `skill-${fnv1a(name + JSON.stringify(s)).slice(0, 8)}`, name, origin, ...s, state: 'draft', revision: revisionOf(s), fixture: structuredClone(fixture) }
 }
 
@@ -89,19 +120,31 @@ export function checkBindings(s: Skill, p: Project, b: Bindings): string[] {
 }
 
 let runSeq = 0
-/** 실행할 명령(아직 적용 안 함). 새 ID는 실행마다 새로. macro는 그대로 */
-export function instantiate(s: Skill, b: Bindings, salt = `${Date.now().toString(36)}${(++runSeq).toString(36)}`): Op[] {
+/** PK-17: 끊을 기존 연결을 이 작품에서 끝점으로 찾음(역할 → 고른 노드). 못 찾으면 이유 */
+export function resolveEdges(s: Skill, p: Project, b: Bindings): { ids: Map<string, string>; missing: string[] } {
+  const ids = new Map<string, string>(), missing: string[] = []
+  for (const [old, ref] of Object.entries(s.edgeRefs ?? {})) {
+    const at = (e: EdgeRef['source']) => ({ nodeId: ROLE.test(e.nodeId) ? (b[e.nodeId] ?? e.nodeId) : e.nodeId, portId: e.portId })
+    const src = at(ref.source), dst = at(ref.target)
+    const hit = p.composition.edgeOrder.find((id) => { const e = p.composition.edges[id]!; return e.source.nodeId === src.nodeId && e.source.portId === src.portId && e.target.nodeId === dst.nodeId && e.target.portId === dst.portId })
+    if (hit) ids.set(old, hit); else missing.push(`끊을 연결이 이 작품에 없음: ${ref.source.nodeId}.${ref.source.portId} → ${ref.target.nodeId}.${ref.target.portId}`)
+  }
+  return { ids, missing }
+}
+/** 실행할 명령(아직 적용 안 함). 새 ID는 실행마다 새로. macro는 그대로. edges = resolveEdges의 대응(끊은 연결) */
+export function instantiate(s: Skill, b: Bindings, salt = `${Date.now().toString(36)}${(++runSeq).toString(36)}`, edges: ReadonlyMap<string, string> = new Map()): Op[] {
   if (s.mode === 'macro') return s.ops.map((o) => structuredClone(o))
   const fresh = new Map(s.fresh.map((id) => [id, `${id}-${salt}`]))
-  return s.ops.map((o) => mapIds(o, (x) => ROLE.test(x) ? (b[x] ?? x) : fresh.get(x) ?? x))
+  return s.ops.map((o) => mapIds(o, (x) => ROLE.test(x) ? (b[x] ?? x) : fresh.get(x) ?? edges.get(x) ?? x))
 }
 
 export type RunResult = { ok: true; state: CommandState; ops: Op[] } | { ok: false; message: string }
 /** 원래 문서를 바꾸지 않는 시험 실행(dry-run). 성공하면 적용할 새 문서를 돌려줌(호출하는 쪽이 store.dispatch로 한 칸) */
 export function dryRun(s: Skill, state: CommandState, b: Bindings = {}, salt?: string): RunResult {
   const why = checkBindings(s, state.document, b)
-  if (why.length) return { ok: false, message: why.join(' · ') }
-  const ops = instantiate(s, b, salt)
+  const edges = resolveEdges(s, state.document, b)
+  if (why.length || edges.missing.length) return { ok: false, message: [...why, ...edges.missing].join(' · ') }
+  const ops = instantiate(s, b, salt, edges.ids)
   const r = executeTransaction(state, { id: `run-${s.id}`, label: s.name, origin: s.origin, ops })
   return r.ok ? { ok: true, state: r.state, ops } : { ok: false, message: r.error.message }
 }
@@ -124,12 +167,49 @@ export function registerSkill(s: Skill, by: 'user' | 'ai'): Skill | { error: str
 
 /** 작품이 고정한 판과 지금 스킬 판이 같은가(V-C). 다르면 자동으로 새 판을 쓰지 않음 */
 export const pinMatches = (s: Skill, pinned: string) => s.revision === pinned
-/** 내용을 고치면 새 판 + 다시 draft(시험 다시) */
-export function editSkill(s: Skill, ops: Op[]): Skill {
-  const next = { mode: s.mode, ops: structuredClone(ops), roles: s.roles, fresh: s.fresh }
+/** 내용을 고치면 새 판 + 다시 draft(시험 다시). PK-17: 등록됐던 판이면 옛 판으로 남김(옛 작품이 고정한 판 — V-C) */
+export function editSkill(s: Skill, ops: Op[], now = Date.now()): Skill {
+  const next = { mode: s.mode, ops: structuredClone(ops), roles: s.roles, fresh: s.fresh, ...(s.edgeRefs ? { edgeRefs: s.edgeRefs } : {}), ...(s.generalize ? { generalize: s.generalize } : {}) }
   const { test: _old, ...rest } = s
   void _old
-  return { ...rest, ops: next.ops, revision: revisionOf(next), state: 'draft' }
+  return { ...rest, ops: next.ops, revision: revisionOf(next), state: 'draft', ...(s.state === 'registered' ? { previous: keepPrevious(s, now) } : {}) }
+}
+/** 지금 판(등록됨)을 옛 판 목록 맨 앞에(같은 판은 한 번만, 최대 MAX_PREVIOUS) */
+export function keepPrevious(s: Skill, now = Date.now()): SkillRevision[] {
+  const cur: SkillRevision = { revision: s.revision, ops: structuredClone(s.ops), roles: structuredClone(s.roles), fresh: [...s.fresh], ...(s.edgeRefs ? { edgeRefs: structuredClone(s.edgeRefs) } : {}), ...(s.generalize ? { generalize: structuredClone(s.generalize) } : {}), at: now }
+  return [cur, ...(s.previous ?? []).filter((r) => r.revision !== s.revision)].slice(0, MAX_PREVIOUS)
+}
+/** PK-17: 내용(일반화 규칙)만 바꾼 새 판 — 값 규칙·범위 맞추기를 바꾸면 실행이 바뀌므로 다시 시험·등록 */
+export function withGeneralize(s: Skill, generalize: SkillGeneralize | undefined, now = Date.now()): Skill {
+  const { test: _old, generalize: _g, ...rest } = s
+  void _old; void _g
+  const next = { ...rest, ...(generalize ? { generalize } : {}) }
+  return { ...next, revision: revisionOf(next), state: 'draft', ...(s.state === 'registered' ? { previous: keepPrevious(s, now) } : {}) }
+}
+/**
+ * PK-17 V-C: 작품이 고정한 옛 판으로 쓰는 모양(등록됐던 판만 남아 있음). 지금 판이면 그대로. 없으면 null(라이브러리에 그 판이 없음 — 지어내지 않음).
+ * 옛 판의 지문을 다시 계산해 맞지 않으면(파일을 손으로 고침) null.
+ */
+export function skillAt(s: Skill, revision: string): Skill | null {
+  if (s.revision === revision) return s
+  const r = (s.previous ?? []).find((x) => x.revision === revision)
+  if (!r) return null
+  const v: Skill = { ...s, ops: r.ops, roles: r.roles, fresh: r.fresh, revision: r.revision, state: 'registered', test: { ok: true, at: r.at, message: '옛 판(등록됐던 그대로)' } }
+  delete v.edgeRefs; delete v.generalize; delete v.previous
+  if (r.edgeRefs) v.edgeRefs = r.edgeRefs
+  if (r.generalize) v.generalize = r.generalize
+  return revisionOf(v) === r.revision ? v : null
+}
+/**
+ * PK-17 AI 무단 교체 금지: 사람이 고치면 그 도구의 새 판(editSkill), AI가 고치면 **원래 도구를 바꾸지 않고** 별도 초안(origin ai · proposedFor).
+ * 등록은 사람만(registerSkill), 옛 판·이미 쓴 작품은 그대로.
+ */
+export function proposeRevision(s: Skill, ops: Op[], by: 'user' | 'ai', now = Date.now()): Skill {
+  if (by === 'user') return editSkill(s, ops, now)
+  const d = editSkill({ ...s, state: 'draft' }, ops, now)
+  const { previous: _p, trashed: _t, ...rest } = d
+  void _p; void _t
+  return { ...rest, id: `${s.id}-ai-${fnv1a(JSON.stringify(ops) + now).slice(0, 6)}`, name: `${s.name} (AI 제안)`.slice(0, 80), origin: 'ai', proposedFor: s.id }
 }
 
 /** 저장된 판 지문이 내용과 맞는가(파일을 손으로 고쳐 내용이 바뀌었는데 '등록됨'으로 남지 않게) */
