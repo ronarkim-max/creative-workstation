@@ -10,7 +10,7 @@ import { tdChannelValues } from './route-runner.ts'
 import { bridgeValues } from './bridges.ts'
 import { structureStores } from '../loop/td-structure.ts'
 import { liveInputs } from '../loop/live-input.ts'
-import { isMeshRead, meshStep } from '../loop/mesh.ts'
+import { isMeshRead, isMeshWrite, meshStep } from '../loop/mesh.ts'
 import type { ExternalBinding, NodeId, Project } from '../model/types.ts'
 import './connections.ts'
 
@@ -24,7 +24,45 @@ function liveSpan(p: Project, id: NodeId): number {
   return hi - lo || 1
 }
 const FRESH_MS = 2500
-export interface MeshNow { raw: number | null; sent: number | null; status: 'waiting' | 'sent' | 'not-connected' | 'refused' | 'reading' | 'no-value'; at: number }
+/**
+ * MeshNow.loopback: this read node reads the very value a write node of the same mesh sends to (same program · path · value name) —
+ * what it reads is partly our own write coming back (§16.2 echo), not only the program's own change.
+ * MeshNow.echo: the value read now equals what we sent there in the last ECHO_MS (most likely our own value coming back).
+ * mesh.ts's first mesh never builds such a pair (LIVE-HANG); a person may — the panel can say so instead of hiding it.
+ */
+export interface MeshNow { raw: number | null; sent: number | null; status: 'waiting' | 'sent' | 'not-connected' | 'refused' | 'reading' | 'no-value'; at: number; id?: string; loopback?: boolean; echo?: boolean }
+export const ECHO_MS = 1500
+
+/** the program value a binding points at (TD channels and TD values are different things: a td read is a channel, never a td-par value) */
+export function targetKey(b: ExternalBinding): string | null {
+  if (b.program === 'td') return null
+  const program = b.program === 'td-par' ? 'td' : b.program
+  return 'par' in b ? `${program}\u0000${b.path}\u0000${b.par}` : null
+}
+/** PK-03 §16.2-2 trace (app side): one entry per value the mesh sent — its id, where, what, when, what came back */
+export interface MeshSend { id: string; nodeId: NodeId; key: string | null; program: ExternalBinding['program']; path: string; par: string; value: number; at: number; status: MeshNow['status'] }
+const TRACE_MAX = 256
+let traceSeq = 0
+const trace: MeshSend[] = []
+export const meshTrace = {
+  list: (): readonly MeshSend[] => trace,
+  add(e: Omit<MeshSend, 'id' | 'status'>): MeshSend { const x: MeshSend = { ...e, id: `m${(++traceSeq).toString(36)}`, status: 'waiting' }; trace.push(x); if (trace.length > TRACE_MAX) trace.splice(0, trace.length - TRACE_MAX); return x },
+  /** the newest send to that program value within ms before t */
+  lastTo(key: string, t: number, ms = ECHO_MS): MeshSend | undefined { for (let i = trace.length - 1; i >= 0; i--) { const e = trace[i]!; if (t - e.at > ms) return undefined; if (e.key === key) return e } return undefined },
+  reset() { trace.length = 0; traceSeq = 0 },
+}
+/** read nodes that read a value some write node of the same document also sends to */
+export function loopbackReads(p: Project): Set<NodeId> {
+  const written = new Set<string>(), out = new Set<NodeId>()
+  for (const id of p.composition.nodeOrder) { const n = p.composition.nodes[id]; if (isMeshWrite(n)) { const k = targetKey(n.external); if (k) written.add(k) } }
+  for (const id of p.composition.nodeOrder) { const n = p.composition.nodes[id]; if (isMeshRead(n)) { const k = targetKey(n.external); if (k && written.has(k)) out.add(id) } }
+  return out
+}
+/** is the value read now (most likely) our own last value sent there coming back? */
+export function isEcho(b: ExternalBinding, value: number, t: number): boolean {
+  const k = targetKey(b), e = k ? meshTrace.lastTo(k, t) : undefined
+  return !!e && Math.abs(e.value - value) <= 1e-4 * Math.max(1, Math.abs(e.value))
+}
 let now = new Map<NodeId, MeshNow>(), version = 0
 const subs = new Set<() => void>()
 export const meshLive = {
@@ -60,7 +98,7 @@ export function useMeshRunner() {
     const c = window.creativeConnections
     if (!c) return
     const last = new Map<NodeId, { v: number; at: number }>(), t0 = performance.now()
-    let wroteLive = false
+    let wroteLive = false, wroteMax = false
     const send = (b: ExternalBinding, value: number) => {
       const x = { path: b.path, par: 'par' in b ? b.par : '', value }
       return b.program === 'td-par' ? c.tdSet?.(x) : b.program === 'max' ? c.maxSet?.(x) : b.program === 'blender' ? c.blenderSet?.(x) : b.program === 'ableton' ? c.abletonSet?.(x) : undefined
@@ -68,7 +106,7 @@ export function useMeshRunner() {
     const tick = () => {
       const doc: Project | undefined = activeDocument.get()?.getSnapshot().document
       if (!doc) return
-      const raw = new Map<NodeId, number>(), next = new Map(now), t = Date.now()
+      const raw = new Map<NodeId, number>(), next = new Map(now), t = Date.now(), loops = loopbackReads(doc)
       let any = false
       for (const id of doc.composition.nodeOrder) {
         const n = doc.composition.nodes[id]
@@ -76,7 +114,8 @@ export function useMeshRunner() {
         any = true
         const v = readRaw(n.external, t)
         if (v !== null) raw.set(id, v)
-        next.set(id, { raw: v, sent: null, status: v === null ? 'no-value' : 'reading', at: t })
+        const loopback = loops.has(id)
+        next.set(id, { raw: v, sent: null, status: v === null ? 'no-value' : 'reading', at: t, ...(loopback ? { loopback, echo: v !== null && isEcho(n.external, v, t) } : {}) })
       }
       if (!any) { if (now.size) publish(new Map()); return }
       for (const w of meshStep(doc, raw, (performance.now() - t0) / 1000)) {
@@ -89,10 +128,16 @@ export function useMeshRunner() {
         if (w.binding.program === 'ableton' && prev && Math.abs(prev.v - v) < 0.01 * Math.max(1e-6, Math.abs(liveSpan(doc, w.nodeId))) && t - prev.at < 1000) continue
         last.set(w.nodeId, { v, at: t })
         if (w.binding.program === 'ableton') wroteLive = true
+        if (w.binding.program === 'max') wroteMax = true
+        // trace id (§16.2-2): kept here with what was sent; the bridges keep their own sequence + what Live/Max did with it
+        // (liveWrites/maxWrites stats.trace). Passing this id over the wire needs the connections.cjs change in
+        // docs/working/parallel/requests/PK-03-live-max-writes.md — until then the two are matched by value and time.
+        const tr = meshTrace.add({ nodeId: w.nodeId, key: targetKey(w.binding), program: w.binding.program, path: w.binding.path, par: 'par' in w.binding ? w.binding.par : '', value: v, at: t })
+        next.set(w.nodeId, { ...next.get(w.nodeId)!, id: tr.id })
         const p = send(w.binding, v)
-        if (!p) { next.set(w.nodeId, { raw: null, sent: v, status: 'not-connected', at: t }); continue }
-        void p.then((r) => { const e = now.get(w.nodeId); if (e) publish(new Map(now).set(w.nodeId, { ...e, status: r.status === 'sent' || r.status === 'applied' ? 'sent' : r.status === 'not-connected' ? 'not-connected' : 'refused' })) })
-          .catch(() => { const e = now.get(w.nodeId); if (e) publish(new Map(now).set(w.nodeId, { ...e, status: 'refused' })) })
+        if (!p) { tr.status = 'not-connected'; next.set(w.nodeId, { raw: null, sent: v, status: 'not-connected', at: t, id: tr.id }); continue }
+        void p.then((r) => { tr.status = r.status === 'sent' || r.status === 'applied' ? 'sent' : r.status === 'not-connected' ? 'not-connected' : 'refused'; const e = now.get(w.nodeId); if (e) publish(new Map(now).set(w.nodeId, { ...e, status: tr.status })) })
+          .catch(() => { tr.status = 'refused'; const e = now.get(w.nodeId); if (e) publish(new Map(now).set(w.nodeId, { ...e, status: 'refused' })) })
       }
       publish(next)
     }
@@ -101,6 +146,10 @@ export function useMeshRunner() {
       window.clearInterval(timer)
       // PK-03: 그물을 멈추면 Live에 우리가 넣은 값을 원래대로(Live가 아직 우리 값 그대로일 때만 — 사람이 돌린 값은 둠)
       if (wroteLive) void c.abletonLiveWrites?.({ action: 'restore' }).catch(() => undefined)
+      // Max: the same CAS restore lives in cw_max_patch.js ('maxWrites'); the app reaches it once the request above adds
+      // maxBridgeWrites to the desktop bridge (owner: 총괄). Until then this does nothing (no new automatic write).
+      const mw = (c as unknown as { maxBridgeWrites?: (i: { action: 'restore' }) => Promise<unknown> }).maxBridgeWrites
+      if (wroteMax && mw) void mw({ action: 'restore' }).catch(() => undefined)
     }
   }, [])
 }
