@@ -28,3 +28,17 @@ test('시험 파일은 포장하지 않는다(시험이 실행 파일에 섞이�
   assert.ok(shipped.every((f) => !f.includes('.test.')));
   assert.ok(shipped.includes('mcp-hub.cjs') && shipped.includes('boot-log.cjs') && shipped.includes('main.cjs'));
 });
+
+test('PK-01: 두 포장 스크립트가 같은 UI 규칙 — CSS url(/assets/) → 상대 경로, data: 글꼴이면 중단(CSP를 넓히지 않음)', () => {
+  const sh = fs.readFileSync(path.join(root, 'tools/package-windows.sh'), 'utf8');
+  for (const [name, text] of [['desktop-package.ps1', ps1], ['tools/package-windows.sh', sh]]) {
+    assert.match(text, /url\(\/assets\//, `${name}: CSS 절대 경로를 다룸`);
+    assert.match(text, /url\\?\(data:font/, `${name}: data: 글꼴 검사`);
+    assert.match(text, /font-src 'self'|font-src ''self''/, `${name}: CSP font-src는 self 그대로`);
+  }
+});
+
+test('PK-01: 빌드가 글꼴을 data: URL로 넣지 않는다(vite assetsInlineLimit)', () => {
+  const vite = fs.readFileSync(path.join(root, 'app/vite.config.ts'), 'utf8');
+  assert.match(vite, /assetsInlineLimit:[^\n]*woff2\?\|ttf\|otf[^\n]*false/);
+});

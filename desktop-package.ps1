@@ -25,5 +25,14 @@ $html=$html.Replace('"/assets/','"./assets/').Replace('"/favicon.svg"','"./favic
 if($html -match '(src|href)="/'){throw 'Unexpected absolute resource URL in bundled UI'}
 $html=$html.Replace('<head>','<head><meta http-equiv="Content-Security-Policy" content="default-src ''self''; script-src ''self''; style-src ''self'' ''unsafe-inline''; img-src ''self'' data: blob:; font-src ''self''; connect-src ''none''; object-src ''none''; base-uri ''none''; form-action ''none''">')
 [IO.File]::WriteAllText($indexPath,$html)
+# PK-01(Windows 실행본 시험에서 찾음, tools/package-windows.sh와 같은 규칙): CSS 안 url(/assets/…)은 file://에서 드라이브 뿌리를 가리켜
+# 글꼴이 막혔다(ERR_BLOCKED_BY_CLIENT) → 같은 assets 폴더 기준 상대 경로로. data: 글꼴은 CSP가 막으므로 남아 있으면 중단.
+foreach($css in Get-ChildItem -LiteralPath (Join-Path $appDir 'ui/assets') -Filter '*.css' -File){
+  $t=[IO.File]::ReadAllText($css.FullName)
+  if($t.Contains('url(/assets/')){ [IO.File]::WriteAllText($css.FullName,$t.Replace('url(/assets/','url(./')) }
+  $t=[IO.File]::ReadAllText($css.FullName)
+  if($t -match 'url\(/'){throw "Unexpected absolute url( in $($css.Name)"}
+  if($t -match 'url\(data:font'){throw "Inlined data: font in $($css.Name) is blocked by the CSP font-src 'self'"}
+}
 Rename-Item -LiteralPath (Join-Path $OutputDirectory 'electron.exe') -NewName 'Creative Workstation.exe'
 Write-Output (Join-Path $OutputDirectory 'Creative Workstation.exe')

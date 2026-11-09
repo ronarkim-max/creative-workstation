@@ -75,6 +75,7 @@ TXT
 [ "$(runtime_list)" = "$BEFORE" ] || { echo "런타임 파일이 바뀌었습니다(중단)" >&2; exit 1; }
 for f in $DESKTOP_FILES package.json; do cmp -s "$REPO/desktop/$f" "$APP/$f" || { echo "앱 코드가 저장소와 다릅니다: $f" >&2; exit 1; }; done
 ! grep -l 'url(/assets/' "$APP"/ui/assets/*.css >/dev/null 2>&1 || { echo "CSS에 절대 경로 글꼴이 남음" >&2; exit 1; }
+! grep -l 'url(data:font' "$APP"/ui/assets/*.css >/dev/null 2>&1 || { echo "CSS에 data: 글꼴이 있음(CSP font-src 'self'가 막음)" >&2; exit 1; }
 grep -q 'Content-Security-Policy' "$APP/ui/index.html" || { echo "CSP 없음" >&2; exit 1; }
 
 find "$ROOT" -exec touch -h -d '1980-01-01 00:00:00' {} +
