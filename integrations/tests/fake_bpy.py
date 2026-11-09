@@ -20,6 +20,8 @@ MOD_PROPS = {  # 모디파이어 종류별로 이 가짜가 아는 속성과 처
     'SUBSURF': {'levels': 1, 'show_viewport': True, 'subdivision_type': 'CATMULL_CLARK'},
     'WAVE': {'height': 0.5},
     'ARRAY': {'count': 2},
+    'DISPLACE': {'strength': 0.0, 'show_viewport': True},  # PK-06: 가짜 평가 — 모든 꼭짓점을 로컬 +Z로 strength만큼
+    'NODES': {'show_viewport': True},                      # PK-06: Geometry Nodes(입력은 사용자 속성, 인스턴스는 .instances)
 }
 INT_RANGE = (0, 6)
 
@@ -42,6 +44,22 @@ class Modifier:
         self._kinds.update(values)
         for k, v in self._kinds.items():
             setattr(self, k, v)
+        self._idprops = {}       # Geometry Nodes 입력(진짜: mod['Socket_2'])
+        self.node_group = None
+        self.instances = []      # NODES: [(로컬 행렬, Object 또는 Mesh)] — Object면 그 물체의 복제, Mesh면 이름 없는 모양
+        self.keep_mesh = True    # NODES: False면 원래 메시를 내보내지 않음(인스턴스만)
+
+    def __getitem__(self, key):
+        return self._idprops[key]
+
+    def __setitem__(self, key, value):
+        self._idprops[key] = value
+
+    def get(self, key, default=None):
+        return self._idprops.get(key, default)
+
+    def keys(self):
+        return list(self._idprops)
 
     @property
     def bl_rna(self):
@@ -62,16 +80,215 @@ class Modifiers(list):
         return m
 
 
-class Matrix:
-    def __init__(self, t=(0.0, 0.0, 0.0)):
-        self.t = t
+class Vector(tuple):
+    """mathutils.Vector의 일부(3·4차원). 진짜와 같은 이름의 연산만 — 덧셈·뺄셈·스칼라 곱·나눗셈·내적·외적·길이."""
+
+    def __new__(cls, values=(0.0, 0.0, 0.0)):
+        return super().__new__(cls, tuple(float(v) for v in values))
+
+    x = property(lambda self: self[0])
+    y = property(lambda self: self[1])
+    z = property(lambda self: self[2])
+    w = property(lambda self: self[3])
+
+    def __add__(self, other):
+        return Vector(a + b for a, b in zip(self, other))
+
+    def __sub__(self, other):
+        return Vector(a - b for a, b in zip(self, other))
+
+    def __mul__(self, k):
+        return Vector(a * k for a in self)
+
+    __rmul__ = __mul__
+
+    def __truediv__(self, k):
+        return Vector(a / k for a in self)
+
+    def __neg__(self):
+        return Vector(-a for a in self)
+
+    def dot(self, other):
+        return sum(a * b for a, b in zip(self, other))
+
+    def cross(self, o):
+        return Vector((self[1] * o[2] - self[2] * o[1], self[2] * o[0] - self[0] * o[2], self[0] * o[1] - self[1] * o[0]))
+
+    @property
+    def length(self):
+        return self.dot(self) ** 0.5
+
+    def normalized(self):
+        n = self.length
+        return Vector(self) if n == 0 else self / n
 
     def copy(self):
-        return Matrix(self.t)
+        return Vector(self)
+
+
+class Matrix:
+    """mathutils.Matrix의 일부(4x4·3x3). Matrix() = 단위 행렬, Matrix((x, y, z)) = 옮기기(예전 가짜와 같은 부름),
+    Matrix(4줄) = 그 행렬. @ Vector: 3차원 벡터는 w=1로 늘려 곱하고 3차원으로(진짜 mathutils와 같음), 4차원은 그대로."""
+
+    def __init__(self, rows=None):
+        if rows is None:
+            rows = [[1.0 if i == j else 0.0 for j in range(4)] for i in range(4)]
+        else:
+            rows = [list(r) if hasattr(r, '__len__') else r for r in rows]
+            if len(rows) == 3 and not hasattr(rows[0], '__len__'):  # 옮기기(예전 가짜: Matrix(t))
+                t = rows
+                rows = [[1.0 if i == j else 0.0 for j in range(4)] for i in range(4)]
+                for i in range(3):
+                    rows[i][3] = float(t[i])
+        self.rows = [[float(v) for v in r] for r in rows]
+
+    @property
+    def t(self):
+        return tuple(self.rows[i][3] for i in range(3))
+
+    translation = property(lambda self: Vector(self.t))
+
+    def copy(self):
+        return Matrix(self.rows)
+
+    def __iter__(self):
+        return iter([Vector(r) for r in self.rows])
+
+    def __eq__(self, other):
+        return isinstance(other, Matrix) and self.rows == other.rows
+
+    def __hash__(self):
+        return hash(tuple(map(tuple, self.rows)))
+
+    def __matmul__(self, other):
+        n = len(self.rows)
+        if isinstance(other, Matrix):
+            return Matrix([[sum(self.rows[i][k] * other.rows[k][j] for k in range(n)) for j in range(n)] for i in range(n)])
+        v = list(other)
+        if n == 4 and len(v) == 3:
+            v4 = v + [1.0]
+            return Vector(sum(self.rows[i][k] * v4[k] for k in range(4)) for i in range(3))
+        return Vector(sum(self.rows[i][k] * v[k] for k in range(n)) for i in range(n))
+
+    def inverted(self):
+        n = len(self.rows)
+        a = [r[:] + [1.0 if i == j else 0.0 for j in range(n)] for i, r in enumerate(self.rows)]
+        for c in range(n):
+            p = max(range(c, n), key=lambda r: abs(a[r][c]))
+            if abs(a[p][c]) < 1e-12:
+                raise ValueError('Matrix.inverted(): matrix does not have an inverse')
+            a[c], a[p] = a[p], a[c]
+            f = a[c][c]
+            a[c] = [v / f for v in a[c]]
+            for r in range(n):
+                if r != c and a[r][c]:
+                    g = a[r][c]
+                    a[r] = [x - g * y for x, y in zip(a[r], a[c])]
+        return Matrix([r[n:] for r in a])
+
+    def transposed(self):
+        return Matrix([list(c) for c in zip(*self.rows)])
+
+    def to_3x3(self):
+        return Matrix([r[:3] for r in self.rows[:3]])
+
+    @staticmethod
+    def Translation(v):
+        return Matrix(tuple(v))
+
+    @staticmethod
+    def Scale(k, size=4, axis=None):
+        m = Matrix()
+        for i in range(3):
+            m.rows[i][i] = float(k if axis is None else (k if axis[i] else 1.0))
+        return m
+
+
+def look_at(eye, target, up=(0.0, 0.0, 1.0)):
+    """Blender RegionView3D.view_matrix 모양(월드 → 보기, 보기는 -Z를 봄)."""
+    eye, target, up = Vector(eye), Vector(target), Vector(up)
+    f = (target - eye).normalized()
+    s = f.cross(up).normalized()
+    u = s.cross(f)
+    return Matrix([[s.x, s.y, s.z, -s.dot(eye)], [u.x, u.y, u.z, -u.dot(eye)], [-f.x, -f.y, -f.z, f.dot(eye)], [0, 0, 0, 1]])
+
+
+def perspective(fov_y, aspect, near=0.1, far=100.0):
+    """Blender RegionView3D.window_matrix 모양(OpenGL 투영: 보기 → 잘림 공간, z -1..1)."""
+    import math
+    f = 1.0 / math.tan(fov_y / 2.0)
+    return Matrix([[f / aspect, 0, 0, 0], [0, f, 0, 0], [0, 0, (far + near) / (near - far), 2 * far * near / (near - far)], [0, 0, -1, 0]])
+
+
+def orthographic(half_w, half_h, near=0.1, far=100.0):
+    return Matrix([[1 / half_w, 0, 0, 0], [0, 1 / half_h, 0, 0], [0, 0, -2 / (far - near), -(far + near) / (far - near)], [0, 0, 0, 1]])
+
+
+class Mesh:
+    """고르기 시험용 메시(로컬 공간 꼭짓점·면). ray는 Blender Object.ray_cast처럼 로컬 공간 광선 → (맞음, 위치, 법선, 면 번호)."""
+
+    def __init__(self, name, verts, faces, materials=None):
+        self.name = name
+        self.verts = [Vector(v) for v in verts]
+        self.faces = [tuple(f) for f in faces]
+        mats = materials or [0] * len(faces)
+        self.polygons = [types.SimpleNamespace(material_index=m, index=i) for i, m in enumerate(mats)]
+        self.shape_keys = None
+        self.library = None
+
+    def moved(self, dz=0.0, scale=1.0):
+        out = Mesh(self.name, [Vector((v.x * scale, v.y * scale, v.z * scale + dz)) for v in self.verts], self.faces, [p.material_index for p in self.polygons])
+        out.shape_keys = self.shape_keys
+        return out
+
+    def box(self):
+        xs, ys, zs = ([v[i] for v in self.verts] for i in range(3))
+        lo, hi = (min(xs), min(ys), min(zs)), (max(xs), max(ys), max(zs))
+        return [Vector((x, y, z)) for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]
+
+    def ray(self, origin, direction):
+        d = Vector(direction).normalized()
+        best = None
+        for fi, face in enumerate(self.faces):
+            for k in range(1, len(face) - 1):  # 부채꼴 삼각형
+                a, b, c = self.verts[face[0]], self.verts[face[k]], self.verts[face[k + 1]]
+                e1, e2 = b - a, c - a
+                p = d.cross(e2)
+                det = e1.dot(p)
+                if abs(det) < 1e-12:
+                    continue
+                t0 = Vector(origin) - a
+                uu = t0.dot(p) / det
+                q = t0.cross(e1)
+                vv = d.dot(q) / det
+                t = e2.dot(q) / det
+                if uu < 0 or vv < 0 or uu + vv > 1 or t <= 1e-9:
+                    continue
+                if best is None or t < best[0]:
+                    best = (t, fi, e1.cross(e2).normalized())
+        if best is None:
+            return (False, Vector((0, 0, 0)), Vector((0, 0, 0)), -1)
+        t, fi, n = best
+        return (True, Vector(origin) + d * t, n, fi)
+
+
+def cube_mesh(name='Cube', h=1.0, materials=None):
+    verts = [(x, y, z) for x in (-h, h) for y in (-h, h) for z in (-h, h)]
+    faces = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+    return Mesh(name, verts, faces, materials)
+
+
+def plane_mesh(name='Plane', h=1.0):
+    return Mesh(name, [(-h, -h, 0), (h, -h, 0), (h, h, 0), (-h, h, 0)], [(0, 1, 2, 3)])
+
+
+_UIDS = [0]
 
 
 class Object(dict):
-    """dict 부분 = 사용자 속성(obj['cw_amount'])."""
+    """dict 부분 = 사용자 속성(obj['cw_amount']). PK-06: session_uid·library·제약·재질 칸·보이기, ray_cast/bound_box(평가된 모양),
+    evaluated_get. 곡선 같은 메시 아닌 물체는 ray_cast에서 RuntimeError(진짜 Blender: "has no mesh data to be used for ray casting" —
+    real-app에서 Blender 판마다 확인)."""
 
     def __init__(self, name, typ, data=None, parent=None, mods=(), drivers=()):
         super().__init__()
@@ -80,6 +297,97 @@ class Object(dict):
         self.location, self.rotation_euler, self.scale = (1.0, 2.0, 3.0), (0.0, 0.0, 0.5), (1.0, 1.0, 1.0)
         self.matrix_world = Matrix()
         self.animation_data = types.SimpleNamespace(drivers=list(drivers)) if drivers else None
+        _UIDS[0] += 1
+        self.session_uid = _UIDS[0]
+        self.library = None
+        self.override_library = None
+        self.constraints = []
+        self.material_slots = []
+        self.hidden = False
+        self.curve_box = None  # 메시 아닌 모양(곡선 등)의 로컬 상자 8 꼭짓점
+        self.original = self
+
+    def visible_get(self, *args):
+        return not self.hidden
+
+    def evaluated_mesh(self):
+        mesh = self.data if isinstance(self.data, Mesh) else None
+        for mod in self.modifiers:
+            if not getattr(mod, 'show_viewport', True) or mesh is None:
+                continue
+            if mod.type == 'DISPLACE':
+                mesh = mesh.moved(dz=mod.strength)
+            elif mod.type == 'NODES' and not mod.keep_mesh:
+                mesh = None
+        return mesh
+
+    @property
+    def bound_box(self):
+        if self.type == 'MESH':
+            mesh = self.evaluated_mesh()
+            return mesh.box() if mesh is not None and mesh.verts else [Vector((0, 0, 0))] * 8
+        return self.curve_box or [Vector((0, 0, 0))] * 8
+
+    def ray_cast(self, origin, direction, distance=1.70141e+38, depsgraph=None):
+        if self.type != 'MESH':
+            raise RuntimeError("Object.ray_cast: object '%s' has no mesh data to be used for ray casting" % self.name)
+        mesh = self.evaluated_mesh()
+        if mesh is None:
+            return (False, Vector((0, 0, 0)), Vector((0, 0, 0)), -1)
+        return mesh.ray(origin, direction)
+
+    def evaluated_get(self, depsgraph):
+        return Evaluated(self)
+
+
+class Evaluated:
+    """평가된 물체(depsgraph가 돌려주는 복사본). original = 원래 물체. 인스턴스로 만든 이름 없는 모양이면 original = 그것을 만든 물체
+    (ASSUMPTION: 진짜 Blender의 Geometry Nodes 임시 물체도 그렇다고 봄 — real-app 확인)."""
+
+    def __init__(self, original, mesh=None):
+        self.original = original
+        self._mesh = mesh
+        self.name = original.name
+        self.type = 'MESH' if mesh is not None else original.type
+        self.material_slots = original.material_slots
+        self.matrix_world = original.matrix_world
+
+    @property
+    def data(self):
+        return self._mesh if self._mesh is not None else self.original.evaluated_mesh()
+
+    @property
+    def bound_box(self):
+        return self._mesh.box() if self._mesh is not None else self.original.bound_box
+
+    def ray_cast(self, origin, direction, distance=1.70141e+38, depsgraph=None):
+        if self._mesh is not None:
+            return self._mesh.ray(origin, direction)
+        return self.original.ray_cast(origin, direction, distance)
+
+
+class Depsgraph:
+    """bpy.types.Depsgraph의 일부: object_instances(보이는 물체 + Geometry Nodes 인스턴스). 진짜처럼 하나씩 돌려줌."""
+
+    def __init__(self, scene):
+        self.scene = scene
+
+    @property
+    def object_instances(self):
+        pid = 0
+        for obj in list(self.scene.objects):
+            if obj.hidden:
+                continue
+            pid += 1
+            yield types.SimpleNamespace(object=Evaluated(obj), instance_object=None, is_instance=False, matrix_world=obj.matrix_world.copy(),
+                                        persistent_id=(pid, 0, 0, 0, 0, 0, 0, 0), random_id=pid)
+            for mod in obj.modifiers:
+                if mod.type != 'NODES' or not getattr(mod, 'show_viewport', True):
+                    continue
+                for i, (local, src) in enumerate(mod.instances):
+                    ob = Evaluated(src) if isinstance(src, Object) else Evaluated(obj, mesh=src)
+                    yield types.SimpleNamespace(object=ob, instance_object=Evaluated(obj), is_instance=True, matrix_world=obj.matrix_world @ local,
+                                                persistent_id=(pid, i, 0, 0, 0, 0, 0, 0), random_id=1000 + i)
 
 
 class Objects(dict):
@@ -124,7 +432,7 @@ class Scene:
         self.objects = Objects()
         for o in (empty, self.cube, self.light):
             dict.__setitem__(self.objects, o.name, o)
-        scene = types.SimpleNamespace(name='Scene', objects=[empty, self.cube, self.light],
+        scene = types.SimpleNamespace(name='Scene', objects=[empty, self.cube, self.light], frame_current=1, frame_subframe=0.0, camera=None,
                                       collection=types.SimpleNamespace(children=types.SimpleNamespace(link=self.linked_collections.append),
                                                                        objects=types.SimpleNamespace(link=lambda o: None)))
         self.collections = Collections()
@@ -132,7 +440,9 @@ class Scene:
         bpy.data = types.SimpleNamespace(objects=self.objects, collections=self.collections, scenes=[scene],
                                          meshes=types.SimpleNamespace(new=lambda n: types.SimpleNamespace(name=n, from_pydata=lambda *a: None, update=lambda: None)))
         bpy.context = types.SimpleNamespace(scene=scene, region=types.SimpleNamespace(width=960, height=540),
-                                            region_data=types.SimpleNamespace(view_matrix='V', window_matrix='W'),
+                                            region_data=types.SimpleNamespace(view_matrix=look_at((0, -10, 0), (0, 0, 0)), window_matrix=perspective(0.8, 960 / 540),
+                                                                              view_perspective='PERSP', is_perspective=True),
+                                            evaluated_depsgraph_get=lambda: Depsgraph(self.bpy.context.scene),
                                             view_layer='L', space_data='D', screen=None, window_manager=None,
                                             temp_override=lambda **k: __import__('contextlib').nullcontext())
         bpy.types = types.SimpleNamespace(
@@ -163,7 +473,7 @@ class Scene:
         self.objects = Objects()
         for o in objects:
             dict.__setitem__(self.objects, o.name, o)
-        scene = types.SimpleNamespace(name='Scene', objects=list(objects),
+        scene = types.SimpleNamespace(name='Scene', objects=list(objects), frame_current=1, frame_subframe=0.0, camera=None,
                                       collection=types.SimpleNamespace(children=types.SimpleNamespace(link=self.linked_collections.append),
                                                                        objects=types.SimpleNamespace(link=lambda o: None)))
         bpy.data.objects, bpy.data.scenes, bpy.data.filepath = self.objects, [scene], filepath
@@ -180,7 +490,7 @@ class Scene:
 
     def install(self):
         mathutils = types.ModuleType('mathutils')
-        mathutils.Vector = tuple
+        mathutils.Vector, mathutils.Matrix = Vector, Matrix
         gpu = types.ModuleType('gpu')
 
         class Texture:
@@ -215,7 +525,8 @@ class Scene:
                     raise TypeError('draw_view3d() unknown form in fake')
                 else:
                     if len(args) != 6 or kwargs: raise TypeError('draw_view3d() takes exactly 6 positional arguments (%d given)' % (len(args) + len(kwargs)))
-                assert args[4:6] == ('V', 'W')
+                view = owner.bpy.context.region_data  # 그 3D 화면의 실제 보기·투영 행렬로 그린다
+                assert args[4] is view.view_matrix and args[5] is view.window_matrix
                 owner.draws += 1
 
             def free(self):

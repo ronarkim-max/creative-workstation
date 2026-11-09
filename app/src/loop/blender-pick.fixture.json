@@ -1,0 +1,617 @@
+{
+ "curve": {
+  "candidates": [],
+  "changed": {
+   "added": 0,
+   "edits": 0,
+   "moved": 0,
+   "removed": 0,
+   "shapes": 0,
+   "time": false
+  },
+  "frame": {
+   "ageMs": 67,
+   "camera": null,
+   "cameraNow": null,
+   "nowFrame": 1,
+   "sceneFrame": 1,
+   "shading": "",
+   "size": [
+    960,
+    540
+   ],
+   "view": "PERSP",
+   "xray": false
+  },
+  "frameId": 3,
+  "notes": [
+   {
+    "code": "paths-fresh"
+   }
+  ],
+  "readOnly": true,
+  "unknown": {
+   "code": "unsupported",
+   "object": "Path",
+   "path": "/Path",
+   "type": "CURVE"
+  },
+  "v": 1
+ },
+ "exact": {
+  "candidates": [
+   {
+    "access": "ADAPTER_ADDRESSABLE",
+    "evidence": "RUNTIME_OBSERVED",
+    "facts": {
+     "basis": "same-frame",
+     "face": 2,
+     "faceOf": "evaluated",
+     "readOnly": null,
+     "type": "MESH"
+    },
+    "kind": "object",
+    "name": "Front",
+    "path": "/Front",
+    "weight": 1.0,
+    "write": true
+   },
+   {
+    "access": "ADAPTER_ADDRESSABLE",
+    "evidence": "RUNTIME_OBSERVED",
+    "facts": {
+     "enabled": true,
+     "index": 1,
+     "object": "Front",
+     "of": 1,
+     "type": "SUBSURF"
+    },
+    "kind": "modifier",
+    "name": "Subdivision",
+    "path": "/Front/Subdivision",
+    "write": true
+   },
+   {
+    "access": "OBSERVABLE_ONLY",
+    "evidence": "RUNTIME_OBSERVED",
+    "facts": {
+     "face": 2,
+     "nodes": 2
+    },
+    "kind": "material",
+    "name": "Clay",
+    "path": "/Front#material:Clay",
+    "write": false
+   },
+   {
+    "access": "ADAPTER_ADDRESSABLE",
+    "evidence": "HYPOTHESIS",
+    "facts": {
+     "distance": 10.9,
+     "instance": false
+    },
+    "kind": "behind",
+    "name": "Back",
+    "path": "/Back",
+    "write": true
+   }
+  ],
+  "changed": {
+   "added": 0,
+   "edits": 0,
+   "moved": 0,
+   "removed": 0,
+   "shapes": 0,
+   "time": false
+  },
+  "frame": {
+   "ageMs": 67,
+   "camera": null,
+   "cameraNow": null,
+   "nowFrame": 1,
+   "sceneFrame": 1,
+   "shading": "",
+   "size": [
+    960,
+    540
+   ],
+   "view": "PERSP",
+   "xray": false
+  },
+  "frameId": 1,
+  "hit": {
+   "basis": "same-frame",
+   "distance": 6.9,
+   "face": 2,
+   "faceOf": "evaluated",
+   "location": [
+    0.0,
+    -3.0,
+    0.0
+   ],
+   "matrix": "recorded",
+   "normal": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "object": "Front",
+   "path": "/Front",
+   "type": "MESH",
+   "uid": 1
+  },
+  "notes": [],
+  "readOnly": true,
+  "v": 1
+ },
+ "geometryInstance": {
+  "candidates": [
+   {
+    "access": "OBSERVABLE_ONLY",
+    "evidence": "RUNTIME_OBSERVED",
+    "facts": {
+     "host": "Scatter",
+     "hostPath": "/Scatter",
+     "persistentId": [
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "randomId": 1001,
+     "source": null,
+     "sourcePath": null
+    },
+    "kind": "instance",
+    "name": "Scatter",
+    "path": "/Scatter#instance:1.1.0.0.0.0.0.0",
+    "weight": 1.0,
+    "write": false
+   },
+   {
+    "access": "ADAPTER_ADDRESSABLE",
+    "evidence": "RUNTIME_OBSERVED",
+    "facts": {},
+    "kind": "instance-host",
+    "name": "Scatter",
+    "path": "/Scatter",
+    "write": true
+   },
+   {
+    "access": "ADAPTER_ADDRESSABLE",
+    "evidence": "RUNTIME_OBSERVED",
+    "facts": {
+     "enabled": true,
+     "index": 1,
+     "object": "Scatter",
+     "of": 1,
+     "type": "NODES"
+    },
+    "kind": "modifier",
+    "name": "GeometryNodes",
+    "path": "/Scatter/GeometryNodes",
+    "write": true
+   },
+   {
+    "access": "OBSERVABLE_ONLY",
+    "evidence": "RUNTIME_OBSERVED",
+    "facts": {
+     "group": "Scatter Rocks",
+     "input": "Count",
+     "modifier": "GeometryNodes",
+     "socket": "NodeSocketInt",
+     "value": 5
+    },
+    "kind": "gn-input",
+    "name": "Count",
+    "path": "/Scatter/GeometryNodes",
+    "write": false
+   },
+   {
+    "access": "OBSERVABLE_ONLY",
+    "evidence": "RUNTIME_OBSERVED",
+    "facts": {
+     "group": "Scatter Rocks",
+     "input": "Instance",
+     "modifier": "GeometryNodes",
+     "socket": "NodeSocketObject",
+     "value": {
+      "id": "Rock",
+      "kind": "MESH"
+     }
+    },
+    "kind": "gn-input",
+    "name": "Instance",
+    "path": "/Scatter/GeometryNodes",
+    "write": false
+   },
+   {
+    "access": "ADAPTER_ADDRESSABLE",
+    "evidence": "RUNTIME_OBSERVED",
+    "facts": {
+     "input": "Instance",
+     "modifier": "GeometryNodes"
+    },
+    "kind": "gn-object",
+    "name": "Rock",
+    "path": "/Rock",
+    "write": true
+   }
+  ],
+  "changed": {
+   "added": 0,
+   "edits": 0,
+   "moved": 0,
+   "removed": 0,
+   "shapes": 0,
+   "time": false
+  },
+  "frame": {
+   "ageMs": 67,
+   "camera": null,
+   "cameraNow": null,
+   "nowFrame": 1,
+   "sceneFrame": 1,
+   "shading": "",
+   "size": [
+    960,
+    540
+   ],
+   "view": "PERSP",
+   "xray": false
+  },
+  "frameId": 2,
+  "hit": {
+   "basis": "same-frame",
+   "distance": 9.857562,
+   "face": 2,
+   "faceOf": "evaluated",
+   "instance": {
+    "host": "Scatter",
+    "hostPath": "/Scatter",
+    "persistentId": [
+     1,
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "randomId": 1001,
+    "source": null,
+    "sourcePath": null
+   },
+   "location": [
+    3.0,
+    -0.5,
+    0.0
+   ],
+   "matrix": "now",
+   "normal": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "object": "Scatter",
+   "path": "/Scatter",
+   "type": "MESH",
+   "uid": 4
+  },
+  "notes": [
+   {
+    "code": "paths-fresh"
+   }
+  ],
+  "readOnly": true,
+  "v": 1
+ },
+ "instance": {
+  "candidates": [
+   {
+    "access": "OBSERVABLE_ONLY",
+    "evidence": "RUNTIME_OBSERVED",
+    "facts": {
+     "host": "Scatter",
+     "hostPath": "/Scatter",
+     "persistentId": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "randomId": 1000,
+     "source": "Rock",
+     "sourcePath": "/Rock"
+    },
+    "kind": "instance",
+    "name": "Rock",
+    "path": "/Scatter#instance:1.0.0.0.0.0.0.0",
+    "weight": 1.0,
+    "write": false
+   },
+   {
+    "access": "ADAPTER_ADDRESSABLE",
+    "evidence": "RUNTIME_OBSERVED",
+    "facts": {},
+    "kind": "instance-host",
+    "name": "Scatter",
+    "path": "/Scatter",
+    "write": true
+   },
+   {
+    "access": "ADAPTER_ADDRESSABLE",
+    "evidence": "RUNTIME_OBSERVED",
+    "facts": {},
+    "kind": "instance-source",
+    "name": "Rock",
+    "path": "/Rock",
+    "write": true
+   },
+   {
+    "access": "ADAPTER_ADDRESSABLE",
+    "evidence": "RUNTIME_OBSERVED",
+    "facts": {
+     "enabled": true,
+     "index": 1,
+     "object": "Scatter",
+     "of": 1,
+     "type": "NODES"
+    },
+    "kind": "modifier",
+    "name": "GeometryNodes",
+    "path": "/Scatter/GeometryNodes",
+    "write": true
+   },
+   {
+    "access": "OBSERVABLE_ONLY",
+    "evidence": "RUNTIME_OBSERVED",
+    "facts": {
+     "group": "Scatter Rocks",
+     "input": "Count",
+     "modifier": "GeometryNodes",
+     "socket": "NodeSocketInt",
+     "value": 5
+    },
+    "kind": "gn-input",
+    "name": "Count",
+    "path": "/Scatter/GeometryNodes",
+    "write": false
+   },
+   {
+    "access": "OBSERVABLE_ONLY",
+    "evidence": "RUNTIME_OBSERVED",
+    "facts": {
+     "group": "Scatter Rocks",
+     "input": "Instance",
+     "modifier": "GeometryNodes",
+     "socket": "NodeSocketObject",
+     "value": {
+      "id": "Rock",
+      "kind": "MESH"
+     }
+    },
+    "kind": "gn-input",
+    "name": "Instance",
+    "path": "/Scatter/GeometryNodes",
+    "write": false
+   },
+   {
+    "access": "ADAPTER_ADDRESSABLE",
+    "evidence": "RUNTIME_OBSERVED",
+    "facts": {
+     "input": "Instance",
+     "modifier": "GeometryNodes"
+    },
+    "kind": "gn-object",
+    "name": "Rock",
+    "path": "/Rock",
+    "write": true
+   }
+  ],
+  "changed": {
+   "added": 0,
+   "edits": 0,
+   "moved": 0,
+   "removed": 0,
+   "shapes": 0,
+   "time": false
+  },
+  "frame": {
+   "ageMs": 67,
+   "camera": null,
+   "cameraNow": null,
+   "nowFrame": 1,
+   "sceneFrame": 1,
+   "shading": "",
+   "size": [
+    960,
+    540
+   ],
+   "view": "PERSP",
+   "xray": false
+  },
+  "frameId": 2,
+  "hit": {
+   "basis": "same-frame",
+   "distance": 9.4,
+   "face": 2,
+   "faceOf": "evaluated",
+   "instance": {
+    "host": "Scatter",
+    "hostPath": "/Scatter",
+    "persistentId": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "randomId": 1000,
+    "source": "Rock",
+    "sourcePath": "/Rock"
+   },
+   "location": [
+    0.0,
+    -0.5,
+    0.0
+   ],
+   "matrix": "now",
+   "normal": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "object": "Rock",
+   "path": "/Rock",
+   "type": "MESH",
+   "uid": 3
+  },
+  "notes": [
+   {
+    "code": "paths-fresh"
+   }
+  ],
+  "readOnly": true,
+  "v": 1
+ },
+ "movedWithModifier": {
+  "candidates": [
+   {
+    "access": "ADAPTER_ADDRESSABLE",
+    "evidence": "HYPOTHESIS",
+    "facts": {
+     "basis": "now-shape",
+     "face": 2,
+     "faceOf": "evaluated",
+     "readOnly": null,
+     "type": "MESH"
+    },
+    "kind": "object",
+    "name": "Front",
+    "path": "/Front",
+    "write": true
+   },
+   {
+    "access": "ADAPTER_ADDRESSABLE",
+    "evidence": "RUNTIME_OBSERVED",
+    "facts": {
+     "enabled": true,
+     "index": 1,
+     "object": "Front",
+     "of": 1,
+     "type": "SUBSURF"
+    },
+    "kind": "modifier",
+    "name": "Subdivision",
+    "path": "/Front/Subdivision",
+    "write": true
+   },
+   {
+    "access": "OBSERVABLE_ONLY",
+    "evidence": "RUNTIME_OBSERVED",
+    "facts": {
+     "face": 2,
+     "nodes": 2
+    },
+    "kind": "material",
+    "name": "Clay",
+    "path": "/Front#material:Clay",
+    "write": false
+   },
+   {
+    "access": "ADAPTER_ADDRESSABLE",
+    "evidence": "HYPOTHESIS",
+    "facts": {
+     "distance": 10.9,
+     "instance": false
+    },
+    "kind": "behind",
+    "name": "Back",
+    "path": "/Back",
+    "write": true
+   }
+  ],
+  "changed": {
+   "added": 0,
+   "edits": 0,
+   "moved": 1,
+   "removed": 0,
+   "shapes": 0,
+   "time": true
+  },
+  "frame": {
+   "ageMs": 67,
+   "camera": null,
+   "cameraNow": null,
+   "nowFrame": 5,
+   "sceneFrame": 1,
+   "shading": "",
+   "size": [
+    960,
+    540
+   ],
+   "view": "PERSP",
+   "xray": false
+  },
+  "frameId": 1,
+  "hit": {
+   "basis": "now-shape",
+   "distance": 6.9,
+   "face": 2,
+   "faceOf": "evaluated",
+   "location": [
+    0.0,
+    -3.0,
+    0.0
+   ],
+   "matrix": "recorded",
+   "normal": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "object": "Front",
+   "path": "/Front",
+   "type": "MESH",
+   "uid": 1
+  },
+  "notes": [
+   {
+    "added": 0,
+    "code": "now-shape",
+    "edits": 0,
+    "moved": 1,
+    "removed": 0,
+    "shapes": 0,
+    "time": true,
+    "why": [
+     "modifiers"
+    ]
+   }
+  ],
+  "readOnly": true,
+  "v": 1
+ },
+ "notSent": {
+  "frameId": 6,
+  "readOnly": true,
+  "unknown": {
+   "code": "not-sent",
+   "latest": 1
+  },
+  "v": 1
+ }
+}
