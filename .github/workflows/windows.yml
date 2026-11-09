@@ -105,9 +105,9 @@ jobs:
         working-directory: app
         shell: pwsh
         run: |
-          node ../tools/release/fuse-behavior.cjs (Join-Path $env:CW_OUT 'Creative Workstation.exe') --expect test --out .check/release/behavior-test.json
+          node ../tools/release/fuse-behavior.cjs (Join-Path $env:CW_OUT 'Creative Workstation.exe') --expect test --gate-remote-debugging --out .check/release/behavior-test.json
           $t = $LASTEXITCODE
-          node ../tools/release/fuse-behavior.cjs (Join-Path $env:CW_REL 'Creative Workstation.exe') --expect release --out .check/release/behavior-release.json
+          node ../tools/release/fuse-behavior.cjs (Join-Path $env:CW_REL 'Creative Workstation.exe') --expect release --gate-remote-debugging --out .check/release/behavior-release.json
           $r = $LASTEXITCODE
           if ($t -ne 0 -or $r -ne 0) { "::error::퓨즈 동작 확인 실패(시험용 $t · 배포용 $r) — .check/release/behavior-*.json"; exit 1 }
       - name: 데스크톱·loopback 시험(Windows)

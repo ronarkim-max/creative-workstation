@@ -7,6 +7,13 @@ bootLog.phase('main-start', bootLog.processInfo());
 // from resources/app/ui via file:, with no UI server or renderer Node/network access.
 // Validated IPC delegates only fixed localhost connections to the main process.
 const { app, BrowserWindow, dialog, session, ipcMain, shell } = require('electron');
+// PK-20(FUSE-01 후속, 요청 PK-20-release-guards §1 승인 — 총괄 2026-11-09): Chromium 원격 디버깅 스위치는 퓨즈로 막히지 않는다 →
+// Node 검사기가 안 켜져 있으면(=Playwright 시험이 아니면) 거절. 배포용 묶음은 검사기 퓨즈가 꺼져 늘 거절 · 시험용은 Playwright(--inspect + --remote-debugging-port)만 통과.
+if (app.commandLine.hasSwitch('remote-debugging-port') || app.commandLine.hasSwitch('remote-debugging-pipe')) {
+  let inspecting = false;
+  try { inspecting = Boolean(require('node:inspector').url()); } catch { /* 검사기 없음 */ }
+  if (!inspecting) { bootLog.phase('refused-remote-debugging'); app.exit(3); }
+}
 const connections = require('./connections.cjs');
 // 우리 식 → 새 Max 패치: 앱이 쓴 .maxpat 파일을 운영체제로 연다(Max가 엶). openPath는 성공이면 '' (connections.cjs maxNewPatch)
 connections.setMaxOpener((file) => shell.openPath(file));

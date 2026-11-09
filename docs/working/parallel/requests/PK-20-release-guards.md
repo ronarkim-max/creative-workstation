@@ -27,3 +27,5 @@
 - `DEV_CHECKS.md` §16 끝: "배포 전: `node tools/release/evidence.cjs --out <폴더> --root <windows 기록을 푼 폴더> --tested … --release … --require` — 로컬 CI 전체 기록(이 SHA·깨끗한 트리) + windows.yml 기록(시험용 smoke·실패 주입·배포용 바이트 대조·직접 부팅·퓨즈 동작)이 모두 PASS여야 '자동 문턱 통과'. E4 사용자 PC·E5는 따로."
 - `REAL_APP_CHECKLIST.md`: PK-20.md "실기기 순서" 절을 1단계(배포용 ZIP 열기)로.
 - `STATUS_REGISTRY.md`/`PARALLEL_PLAN` 현황판: PK-20 1단계 IMPLEMENTED, Windows 실행 UNVERIFIED.
+
+승인(총괄 2026-11-09): §1 그대로 반영(main.cjs) + windows.yml 두 줄에 --gate-remote-debugging · shell.test 스텁에 app.commandLine. §2 시험 목록은 전체 검사 때 갱신. Windows 확인은 Actions 몫 소진으로 UNVERIFIED.
