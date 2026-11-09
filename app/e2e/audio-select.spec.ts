@@ -54,7 +54,8 @@ const fmVoice = (carrier: number, modFreq: number, index: number): Voice => ({ a
 const rules = (id: string): VoiceRule => ({ nodeId: id, label: id, kind: id.startsWith('e') ? 'expr' : 'fm', exists: true, mock: false, upstream: [] })
 
 test.beforeEach(async ({ page }) => {
-  await page.setContent('<!doctype html><title>audio select check</title>')
+  // AudioWorklet은 보안 맥락(secure context)에서만 있다 — about:blank가 아니라 localhost 앱 주소에서 빈 페이지로(audio-real.spec 식 소리와 같은 방법)
+  await page.goto('/'); await page.setContent('<!doctype html><title>audio select check</title>')
   await page.addScriptTag({ type: 'module', content: `${ENGINE}\nwindow.FmVoice = FmVoice` })
   await page.waitForFunction(() => 'FmVoice' in globalThis)
 })
@@ -102,6 +103,7 @@ test('들린 소리 탭의 샘플 번호 = 실제 출력 샘플 · 식 소리 �
 test('탭 덩어리가 모자라면(메인이 늦음) 버리고 센다 → 고르면 끊김으로 보임, 소리 자체는 그대로', { tag: '@realtime' }, async ({ page }) => {
   // 오프라인 그리기는 실시간보다 빨라 메인이 덩어리를 돌려주기 전에 다 써 버린다 — 일부러 작은 덩어리 수로
   const r = await render(page, { fm: [['a', fmVoice(440, 440, 1)]], pool: 2, volume: 0.05 })
+  expect(r.tapEngine).toBe('ready')
   const st = storeOf(r)
   const ring = st.rings.get('a')!
   const covered = ring.written.reduce((s, [x, y]) => s + (y - x), 0)
