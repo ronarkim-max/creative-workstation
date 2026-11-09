@@ -3,7 +3,7 @@
  * MOCK 입자는 가짜라고 · TD 합성 그림 위면 앱 쪽은 정확, TD 기여는 추정(ambiguous) · 빈 테두리·오래된 장은 모름 + 이유. 등급: unit.
  */
 import { describe, expect, it } from 'vitest'
-import { replyForPick, replyLines } from './result-selection.ts'
+import { replyForPick, replyLines, throughFrameFrom } from './result-selection.ts'
 import { replyProblems, type FrameManifest } from './selection-contract.ts'
 import { firstArtworkProject } from './artwork.ts'
 import { SIM_NODE_TEMPLATE_ID } from './particles.ts'
@@ -35,5 +35,13 @@ describe('PK-05 결과 고르기 → 선택 답', () => {
     expect(r.ambiguous).toMatch(/섞인 합성/); expect(replyProblems(r)).toEqual([])
     expect(replyForPick(w1, sel, { frame, x: 400, y: 10, now: 1200 }).unknown).toMatch(/빈 테두리/)
     expect(replyForPick(w1, sel, { frame, x: 400, y: 200, now: 4000 }).unknown).toMatch(/3초 전 장/)
+  })
+  it('겹친 TD canvas의 data-*로 장 근거를 만든다(contain 맞춤 영역) — 장 번호·받은 시각이 없으면 오래됨 판정 안 함', () => {
+    const t = throughFrameFrom('TouchDesigner', { frameSize: '1920x1080', frameId: '42', frameAt: '900' }, 800, 600, 400, 300, 1000)!
+    expect(t.frame.view).toEqual({ x: 0, y: 75, w: 800, h: 450 }); expect(t.frame.frameId).toBe(42); expect(t.frame.receivedAt).toBe(900)
+    expect(replyForPick(w1, { particles: [], shapes: [] }, { ...t, y: 20 }).unknown).toMatch(/빈 테두리/)
+    const noTime = throughFrameFrom('TouchDesigner', { frameSize: '1920x1080' }, 800, 600, 400, 300, 99999)!
+    expect(noTime.frame.receivedAt).toBe(99999)
+    expect(throughFrameFrom('TouchDesigner', {}, 800, 600, 1, 1, 0)).toBeNull()
   })
 })

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { replyForPick, replyLines } from '../loop/result-selection.ts'
+import { replyForPick, replyLines, type ThroughFrame } from '../loop/result-selection.ts'
 import type { Project } from '../model/types.ts'
 import type { TraceRecorder } from '../loop/trace.ts'
 import { describeSelection, extractRule, objectMotion, rulesFor, type ObjectSelection } from '../loop/object.ts'
@@ -96,8 +96,10 @@ const paramText = (project: Project, id: string) => {
 /**
  * 고른 물체 패널: 실제로 움직인 모습 + 만드는 규칙 + 같이 움직이는 것(사람이 고름) → 뜯기.
  */
-export function ObjectPanel({ project, selection, recorder, onTear, onClear, onShowNode, version, onBring, simLive, onMakeControl }: {
+export function ObjectPanel({ project, selection, recorder, onTear, onClear, onShowNode, version, onBring, simLive, onMakeControl, through }: {
   project: Project
+  /** PK-05: TD 합성 그림 위에서 골랐으면 그 장(앱 쪽 물체는 정확, TD 기여는 추정으로 표시) */
+  through?: ThroughFrame | null
   /** CW-805 끌기 조작기 만들기 */
   onMakeControl?: (nodeId: string) => void
   /** P5 CW-501: 실제 입자에 한 번의 힘(상태)을 거는 장부 */
@@ -112,7 +114,7 @@ export function ObjectPanel({ project, selection, recorder, onTear, onClear, onS
   onBring?: (picks: PickedItem[], confirm: boolean) => BringResult
 }) {
   const rules = useMemo(() => rulesFor(project, selection), [project, selection])
-  const whoMade = useMemo(() => replyLines(replyForPick(project, selection)), [project, selection])
+  const whoMade = useMemo(() => replyLines(replyForPick(project, selection, through ?? undefined)), [project, selection, through])
   const [included, setIncluded] = useState<string[]>([])
   const [tick, setTick] = useState(0)
   useEffect(() => { const t = setInterval(() => setTick((v) => v + 1), 500); return () => clearInterval(t) }, [])

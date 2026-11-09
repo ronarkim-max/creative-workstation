@@ -1,4 +1,5 @@
 import { throughTd, type AppToTdRelay } from './app-to-td.ts'
+import { throughFrameFrom, type ThroughFrame } from '../loop/result-selection.ts'
 import { causeProbe } from './cause-probe.ts'
 import { liveClockTarget, nextClock } from './transport-follow.ts'
 import React, { useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
@@ -33,7 +34,7 @@ function sensorParams(project: Project): { seed: number; rate: number } {
  * 보이는 동안 최근 기록을 recorder에 남겨, 이미 지나간 순간도 잡을 수 있게 한다.
  * 실제 소스 미디어 재생이나 최종 실행 엔진이 아니다.
  */
-export function ResultStage({ morph, publishClock = true, project, active, revision = 0, startTime = 0, label = '결과 전용 화면', recorder, blank = false, external = false, pickThrough = false, relay = null, selection, onPick, onShapeFactor, onSignals, voice, simLive, controlDrag, onContextMenu, onDragOver, onDrop, onDragLeave, children }: {
+export function ResultStage({ morph, publishClock = true, project, active, revision = 0, startTime = 0, label = '결과 전용 화면', recorder, blank = false, external = false, pickThrough = false, relay = null, selection, onPick, onThrough, onShapeFactor, onSignals, voice, simLive, controlDrag, onContextMenu, onDragOver, onDrop, onDragLeave, children }: {
   project: Project
   /** PD-12 장면 전환(SCENE-01): 이 바퀴에 쓸 연주용 문서(두 장면 사이로 섞인 값). 작품 기록은 그대로 — 없으면 project */
   morph?: (p: Project, t: number) => Project
@@ -55,6 +56,8 @@ export function ResultStage({ morph, publishClock = true, project, active, revis
   selection?: ObjectSelection
   /** 클릭·끌어서 영역으로 물체를 고를 때. additive = Shift(더하기/빼기) */
   onPick?: (sel: ObjectSelection, additive: boolean) => void
+  /** PK-05: TD 합성 그림 위에서 누를 때마다 그 장의 근거(빈 테두리·오래된 장 판정용) */
+  onThrough?: (t: ThroughFrame) => void
   active: boolean
   revision?: number
   /** 결과 시계 시작값(초). "여기서부터 다시"에서 잡은 순간부터 돌릴 때 쓴다. */
@@ -113,6 +116,11 @@ export function ResultStage({ morph, publishClock = true, project, active, revis
     // CW-805: 끌기 조작기가 켜져 있으면 끄는 손짓 = 값 바꾸기(고르기 대신)
     if (controlDrag && !blank && !external && e.button === 0) { const [x, y] = local(e)!; drag.current = { x0: x, y0: y, x1: x, y1: y, moved: false }; e.currentTarget.setPointerCapture?.(e.pointerId); controlDrag.begin(); return }
     if (!onPick || blank || !canPick || e.button !== 0) return
+    if (external && pickThrough && onThrough) { // PK-05: 이 누름이 TD 그림의 어느 장·어느 자리인지(빈 테두리여도 알림)
+      const r = canvas.current!.getBoundingClientRect(), td = canvas.current!.parentElement?.querySelector<HTMLCanvasElement>('canvas[data-testid="td-picture"]')
+      const t = td ? throughFrameFrom('TouchDesigner', td.dataset, r.width, r.height, e.clientX - r.left, e.clientY - r.top, performance.now()) : null
+      if (t) onThrough(t)
+    }
     const at = local(e); if (!at) return
     const [x, y] = at; drag.current = { x0: x, y0: y, x1: x, y1: y, moved: false }
     // PD-03 잡아 돌리기(인터뷰 14라운드): 이미 고른 3D 형태 위에서 시작한 끌기 = 그 형태를 돌림(상태 — 작품 문서 그대로, 끌기 한 번 = 상태 기록 하나)

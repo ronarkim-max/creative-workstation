@@ -14,6 +14,18 @@ export interface ThroughFrame { frame: FrameManifest; x: number; y: number; now:
 
 const MOCK_PARTICLES = 'node-particle-motion'
 
+/**
+ * 결과 화면에 겹쳐 보이는 외부 그림 canvas의 data-* 에서 FrameManifest를 만든다(contain 맞춤 — external-picture.tsx 그리기와 같은 계산).
+ * data-frame-size="WxH"(필수) · data-frame-id · data-frame-at(받은 시각 performance.now() ms) — 없으면 장 번호 0·받은 시각 모름(=now, 오래됨 판정 안 함).
+ */
+export function throughFrameFrom(source: string, data: { frameSize?: string; frameId?: string; frameAt?: string }, W: number, H: number, x: number, y: number, now: number): ThroughFrame | null {
+  const fs = data.frameSize?.split('x').map(Number)
+  if (!fs || fs.length !== 2 || !(fs[0]! > 0 && fs[1]! > 0) || !(W > 0 && H > 0)) return null
+  const [fw, fh] = fs as [number, number], s = Math.min(W / fw, H / fh), w = fw * s, h = fh * s
+  const at = Number(data.frameAt)
+  return { frame: { source, frameId: Number(data.frameId) || 0, width: fw, height: fh, view: { x: (W - w) / 2, y: (H - h) / 2, w, h }, receivedAt: Number.isFinite(at) && data.frameAt ? at : now }, x, y, now }
+}
+
 export function selectedNodeIds(sel: ObjectSelection): { nodeId: NodeId; what: string }[] {
   const out: { nodeId: NodeId; what: string }[] = []
   for (const s of sel.sim ?? []) out.push({ nodeId: s.nodeId, what: `입자 ${s.indices.length}개` })
