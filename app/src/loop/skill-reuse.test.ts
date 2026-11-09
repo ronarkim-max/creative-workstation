@@ -20,7 +20,7 @@ import { TrajectoryRecorder, tearTrajectory } from './trajectory.ts'
 import { mappingFor, planPort, type PortPart } from './port-plan.ts'
 import { runProject } from './port-run.ts'
 import { exprNode } from './templates.ts'
-import { readLibrary, writeLibrary } from './library.ts'
+import { addPrinciple, readLibrary, readLibraryChecked, writeLibrary } from './library.ts'
 import { editValue, exampleBindings, proposeRevision, registerSkill, revisionOk, roleCandidates, skillAt, skillFromOps, testSkill, withGeneralize, type Skill } from './skill.ts'
 import { demoFrom, generalizeOf, judgeRule, linkPrinciples, mergeDemos, parseLinear, linearSource, recordTrial, skillCard, valueRules } from './skill-evidence.ts'
 import { pinStatus, pinsIn, previewSkill, reproduce, skillFromPicks, skillTransaction, trialOf, withEvidence, withExperiments, SKILL_TAG } from './skill-apply.ts'
@@ -242,6 +242,25 @@ describe('들여온 원리(PK-16) 도구: 원리 기록의 근거 등급을 그�
     expect(card.inputs[0]).toMatchObject({ kind: 'audio', ports: [expect.objectContaining({ id: 'motion', direction: 'in' })] })
     expect(s.evidence!.reproduction!.grade).toBe('EXACT')
     expect(linkPrinciples([rec], s)[0]!.linkedSkillRevisions).toEqual([`${s.id}@${s.revision}`])
+  })
+  it('요청 PK-17 (3) "코드로": "이 파일의 원리"에서 넣은 기록이 라이브러리 원리 칸에 남고(화면 칸 없음) 다시 켜도 읽혀 카드 등급 = 기록 그대로 · 같은 원리는 하나(도구 판 링크 합침) · 망가진 기록은 버리고 알림', () => {
+    let stored = ''
+    const st = { getItem: () => stored, setItem: (_k: string, v: string) => { stored = v } } as unknown as Storage
+    const lib1 = addPrinciple(readLibrary({ getItem: () => null }), rec)
+    expect(lib1.externals).toEqual([]) // 빈 외부 조각을 만들지 않음 — 라이브러리 화면 그대로
+    writeLibrary(st, lib1)
+    const back = readLibrary(st)
+    expect(back.principles).toEqual([rec])
+    const sk = withEvidence(testSkill(skillFromOps('성장', [t], A, 'tool'), exampleBindings(skillFromOps('성장', [t], A, 'tool'))), [t], { records: back.principles })
+    expect(skillCard(sk).verified.find((v) => v.what.startsWith('원리'))).toMatchObject({ grade: 'SOURCE_VERIFIED+RECONSTRUCTED' })
+    const linked = linkPrinciples(back.principles!, sk)[0]!
+    const twice = addPrinciple(addPrinciple(back, linked), rec) // 같은 원리를 다시 넣어도 하나 · 이어 둔 도구 판은 남음
+    expect(twice.principles).toHaveLength(1)
+    expect(twice.principles![0]!.linkedSkillRevisions).toEqual([`${sk.id}@${sk.revision}`])
+    stored = JSON.stringify({ ...JSON.parse(stored), principles: [rec, { principleId: 'bad' }] })
+    const checked = readLibraryChecked({ getItem: () => stored })
+    expect(checked.state.principles).toEqual([rec])
+    expect(checked.problem).toMatchObject({ dropped: 1, broken: false })
   })
   it('원리 기록이 없으면 등급을 지어내지 않음', () => {
     const d = skillFromOps('x', [t], A, 'tool')

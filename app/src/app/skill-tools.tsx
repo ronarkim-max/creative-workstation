@@ -43,11 +43,13 @@ export function SkillTools({ store, library, selectedId, onError, onNotice, onPe
     const draft = skillFromOps(name, txs, take[0]!.beforeDocument, 'tool')
     // 격리 시험: 기록할 때 작품에서, 기록 때 그 노드를 역할에 넣어 + PK-17 관찰(역할 포트 범위)·시연 재현(일반화한 절차 = 시연?)
     // PK-16 원리 기록(외부 조각 knowledge 칸)이 있으면 근거 등급을 그대로 옮기고, 원리 기록 쪽에 도구 판을 이음(§15.2 — 출처는 하나, 링크만)
-    const records = library.state.externals.flatMap((e) => e.knowledge ?? [])
+    // + 라이브러리 원리 기록 칸(요청 (3) — "이 파일의 원리"에서 작품에 넣은 기록)
+    const records = [...library.state.externals.flatMap((e) => e.knowledge ?? []), ...(library.state.principles ?? [])]
     const tested = withEvidence(testSkill(draft, exampleBindings(draft)), txs, { records })
     const ids = new Set(tested.evidence?.principles.filter((x) => x.source).map((x) => x.id) ?? [])
     const externals = ids.size ? library.state.externals.map((e) => (e.knowledge?.some((k) => ids.has(k.principleId)) ? { ...e, knowledge: linkPrinciples(e.knowledge, tested) } : e)) : library.state.externals
-    library.commit({ ...library.state, externals, skills: [tested, ...all] })
+    const principles = ids.size && library.state.principles?.some((k) => ids.has(k.principleId)) ? linkPrinciples(library.state.principles, tested) : library.state.principles
+    library.commit({ ...library.state, externals, ...(principles ? { principles } : {}), skills: [tested, ...all] })
     onNotice(`도구로 저장했어요 · ${name} — ${tested.test?.message ?? ''}`)
   }
   const setOne = (id: string, f: (s: Skill) => Skill | { error: string }) => {

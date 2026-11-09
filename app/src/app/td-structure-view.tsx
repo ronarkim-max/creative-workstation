@@ -23,7 +23,7 @@ import { LIVE_INPUT_PORT, MAX_LIVE_INPUTS, isLiveInput, liveInputNode, liveInput
 import { GROOVE_PORTS, grooveFactText, grooveFacts, grooveNode, isGrooveNode, notesOnGroove, onsetsOf } from '../loop/groove.ts'
 import { blendBoundary, blendCandidates, parseBlendReply, type Boundary } from '../loop/blend-source.ts'
 import { filterFidelity, parseToeReply, toeBoundary, toeCandidates, toeOpenPath } from '../loop/toe-source.ts'
-import { applyPrinciple, checkIntake, cleanIntakes, findIntake, intakeSha, recordOf, type Evidence, type Fidelity, type IntakeRecord, type IntakeStatus, type IntakeVerdict, type PrincipleCandidate, type SourceMeta } from '../loop/blend-toe-knowledge.ts'
+import { applyPrinciple, checkIntake, cleanIntakes, findIntake, intakeSha, recordOf, type Evidence, type Fidelity, type IntakeRecord, type IntakeStatus, type IntakeVerdict, type KnowledgeRecord, type PrincipleCandidate, type SourceMeta } from '../loop/blend-toe-knowledge.ts'
 
 const SOURCE_TEXT: Record<StructureSource, { name: string; unit: string; refs: string; empty: string }> = {
   td: { name: 'TouchDesigner', unit: 'OP', refs: '식 안의 op() 참조', empty: 'TD에서 설치 스크립트를 실행하면 결과 화면 그림을 만드는 실제 구조가 여기 보여요.' },
@@ -530,7 +530,7 @@ const short = (sha: string) => `${sha.slice(0, 12)}…`
  * 앱은 Blender·TD에서 파일을 열지 않는다 — 사본 경로를 보여 주고 사람이 연다. 읽은 뒤 열린 파일이 그 사본임을 데스크톱이 **디스크 지문으로** 다시 재서
  * 맞을 때만 원리 기록에 원본 지문(sourceArtifactHash)을 붙인다(경로만 맞음·저장 안 한 변경·원본이 바뀜이면 null — 지어내지 않음).
  */
-function PrincipleTaker({ source, store }: { source: 'td' | 'blender'; store: DocumentStore }) {
+function PrincipleTaker({ source, store, onPrinciple }: { source: 'td' | 'blender'; store: DocumentStore; /** 요청 PK-17 (3): 넣은 원리 기록을 라이브러리에 남김(도구 카드가 출처·등급을 옮김) */ onPrinciple?: (rec: KnowledgeRecord) => void }) {
   const c = window.creativeConnections
   const can = source === 'td' ? !!c?.tdAnalyze : !!c?.blenderAnalyze
   const app = source === 'td' ? 'touchdesigner' : 'blender'
@@ -601,6 +601,7 @@ function PrincipleTaker({ source, store }: { source: 'td' | 'blender'; store: Do
     const tx = applyPrinciple(rec, { nodeId: `node-principle-${Date.now().toString(36)}` })
     if ('error' in tx) { setNote(`못 넣었어요: ${tx.error}`); return }
     const res = store.dispatch(tx)
+    if (res.ok) onPrinciple?.(rec)
     setNote(res.ok ? `작품에 넣었어요(원본은 그대로 · 실행 취소 한 번이면 빠짐 · ${rec.sourceArtifactHash ? `원본 지문 ${short(rec.sourceArtifactHash)}` : '원본 지문 없음'}): ${rec.mathOrAlgorithm?.source ?? ''} — 도구로 남기려면 "도구 → 방금 한 것 → 도구로 저장"` : `못 넣었어요: ${res.error.message}`)
   }
   const list = (title: string, xs: string[]) => xs.length > 0 && <li><strong>{title}</strong><ul>{xs.map((x) => <li key={x}>{x}</li>)}</ul></li>
@@ -632,7 +633,7 @@ function PrincipleTaker({ source, store }: { source: 'td' | 'blender'; store: Do
 }
 
 /** 구조 자리: 우리 구조와 외부 프로그램의 실제 구조를 같은 자리에서 바꿔 본다. 받은 구조가 없으면 탭도 없다. */
-export function StructureArea({ ours, onTear, project, store }: { ours: ReactNode; onTear?: (item: ExternalItem) => string | null; /** PD-08A: 지금 작품(Live 클립 만들기) */ project?: Project; /** PD-08A S1: Live 리듬 노드를 작품에 넣기 */ store?: DocumentStore }) {
+export function StructureArea({ ours, onTear, project, store, onPrinciple }: { ours: ReactNode; onTear?: (item: ExternalItem) => string | null; onPrinciple?: (rec: KnowledgeRecord) => void; /** PD-08A: 지금 작품(Live 클립 만들기) */ project?: Project; /** PD-08A S1: Live 리듬 노드를 작품에 넣기 */ store?: DocumentStore }) {
   const td = useSyncExternalStore(structureStores.td.subscribe, structureStores.td.get)
   const blender = useSyncExternalStore(structureStores.blender.subscribe, structureStores.blender.get)
   const ableton = useSyncExternalStore(structureStores.ableton.subscribe, structureStores.ableton.get)
@@ -654,7 +655,7 @@ export function StructureArea({ ours, onTear, project, store }: { ours: ReactNod
     </nav>
     <div className="structure-area-body" hidden={tab !== 'ours'}>{ours}</div>
     {tab === 'combined' && td && blender && <div className="structure-area-body"><CombinedView /></div>}
-    {(tab === 'td' || tab === 'blender') && <div className="structure-area-body">{store && <PrincipleTaker key={`principle-${tab}`} source={tab} store={store} />}<TdStructureView key={tab} source={tab} onTear={onTear} /></div>}
+    {(tab === 'td' || tab === 'blender') && <div className="structure-area-body">{store && <PrincipleTaker key={`principle-${tab}`} source={tab} store={store} onPrinciple={onPrinciple} />}<TdStructureView key={tab} source={tab} onTear={onTear} /></div>}
     {(tab === 'ableton' || tab === 'max') && <div className="structure-area-body"><BridgeLive k={tab} />{tab === 'ableton' && project && ableton && <LiveClipMaker project={project} ops={ableton.structure.ops} />}{tab === 'ableton' && project && ableton && store && <LiveGrooveTaker project={project} ops={ableton.structure.ops} store={store} />}{tab === 'ableton' && project && ableton && store && <LiveInputTaker project={project} ops={ableton.structure.ops} store={store} />}{tab === 'max' && maxp && store && project && <MaxRuleTaker ops={maxp.structure.ops} store={store} project={project} />}<TdStructureView key={tab} source={tab} /></div>}
   </div>
 }

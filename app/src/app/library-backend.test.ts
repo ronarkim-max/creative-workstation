@@ -36,6 +36,14 @@ describe('LIB-STORE-Q', () => {
     expect(m.controls!.map((c) => c.id)).toEqual(['c1'])
     expect(mergeLibraries(lib('a'), lib('a'))).not.toHaveProperty('skills')
   })
+  it('원리 기록(principles, 요청 PK-17 (3))도 합침 — principleId로, 같은 것은 저장소 것 · 빈 칸이면 안 만듦', () => {
+    const pr = (principleId: string, claim = principleId) => ({ principleId, claim }) as unknown as NonNullable<LibraryState['principles']>[number]
+    const m = mergeLibraries({ ...lib('a'), principles: [pr('p1', '저장소'), pr('p2')] }, { ...lib('a'), principles: [pr('p1', '이번'), pr('p3')] })
+    expect(m.principles!.map((k) => k.principleId)).toEqual(['p3', 'p1', 'p2'])
+    expect(m.principles!.find((k) => k.principleId === 'p1')!.claim).toBe('저장소')
+    expect(m.principles!.every((k) => !('id' in k))).toBe(true)
+    expect(mergeLibraries(lib('a'), lib('a'))).not.toHaveProperty('principles')
+  })
   it('읽기 오류·망가진 형식·모양이 다른 항목이 있으면 쓰지 않음(덮어서 잃지 않게)', async () => {
     const e = fake(null, 'EACCES'); expect(await loadFromBackend(e.b, lib('a'))).toMatchObject({ kind: 'error' }); expect(e.writes).toEqual([])
     const broken = fake('{nope'); expect((await loadFromBackend(broken.b, lib('a'))).kind).toBe('error'); expect(broken.writes).toEqual([])

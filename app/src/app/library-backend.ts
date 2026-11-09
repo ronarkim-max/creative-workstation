@@ -46,7 +46,9 @@ export function mergeLibraries(stored: LibraryState, current: LibraryState): Lib
   // 2026-11-09 PK-17 요청 (0): 도구(skills)·끌기 조작기(controls)도 같은 규칙으로 합침 — 전에는 여기서 버려져 다시 켜면 저장한 도구가 사라졌다
   const byId = <T extends { id: string }>(s: readonly T[] | undefined, c: readonly T[] | undefined): T[] => { const have = new Set((s ?? []).map((x) => x.id)); return [...(c ?? []).filter((x) => !have.has(x.id)), ...(s ?? [])] }
   const skills = byId(stored.skills, current.skills), controls = byId(stored.controls, current.controls)
-  return { version: 1, items: [...current.items.filter((i) => !ids.has(i.id)), ...stored.items], externals: [...current.externals.filter((i) => !ext.has(i.id)), ...stored.externals], ...(skills.length ? { skills } : {}), ...(controls.length ? { controls } : {}) }
+  // 원리 기록(요청 PK-17 (3))도 같은 규칙 — principleId로
+  const principles = byId(stored.principles?.map((k) => ({ ...k, id: k.principleId })), current.principles?.map((k) => ({ ...k, id: k.principleId }))).map(({ id: _id, ...k }) => k)
+  return { version: 1, items: [...current.items.filter((i) => !ids.has(i.id)), ...stored.items], externals: [...current.externals.filter((i) => !ext.has(i.id)), ...stored.externals], ...(skills.length ? { skills } : {}), ...(controls.length ? { controls } : {}), ...(principles.length ? { principles } : {}) }
 }
 
 export type LoadOutcome =
