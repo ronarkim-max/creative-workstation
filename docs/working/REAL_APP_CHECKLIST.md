@@ -78,7 +78,9 @@
 | T-b (PK-07) | TD 합성 그림에서 큐브 자리 누르기 | ✅ | 실제 사슬 out_picture ← combine(screen) ← turn·from_blender ← look · 몫 Blender 64% / noise 36%(재구성) · combine 관찰값 (0.62,0.51,0.68) = screen 식 1-(1-0.40)(1-0.38…) 손 계산과 맞음 · "하나로 못 정함" · "TD 답은 고른 장보다 86ms 뒤" |
 | T-c (PK-07→06) | "Blender에서 이어 고르기" | ✅ | TD 점 → Blender Cube 면 4 — 최종 합성의 한 점에서 그것을 만든 Blender 물체까지 |
 | L·M | Live·Max(PK-03 H1~H6) | 진행 중 | 테스트 장치 사본 `User Library\…\Creative Workstation\CW Bridge test 295eff8\`(옛 장치·js는 그대로, 백업 있음) |
-| S | 소리 고르기 실제 출력·신호 분석(PK-08) | 못 해 봄 | 다음 |
+| B2-1 | MCP 짓기(세계수 시험) — 실패 경로 | ✅ | "못 지었어요 · Blender MCP add-on is not enabled in this Blender" · 그 뒤에도 새 그림 들어옴(장 14112→14113) — 실패해도 그림 안 깨짐. 성공 경로는 공장 장면에 MCP 애드온이 꺼져 있어 **UNVERIFIED**(켜도 되는지 사용자에게 물음) |
+| S-a (PK-08) | 소리 켜기 → 소리 고르기 | ❌ → 고침 | 소리는 남("실제 소리 · Audio FM · Carrier 220Hz · 변조 지수 1.37")인데 "아직 기록된 소리가 없어요". 원인: 탭·식 소리 처리기를 blob: URL로 올림 → 배포본 CSP(script-src 'self')가 막음(브라우저 시험은 CSP 없이 돌아 통과). 고침 5e7f06c(처리기를 앱 파일로 + 화면 시험도 같은 CSP) · 실기기 재확인은 다음 실행본 |
+| S-b | 소리 고르기 실제 출력·신호 분석·사람 청취 | 못 해 봄 | S-a 고친 실행본에서 |
 
 ## 3. 앱만 (TD·Blender 없이도 됨)
 | # | 해 볼 것 | 기대 | 결과 |
