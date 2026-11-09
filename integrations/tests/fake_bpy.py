@@ -6,6 +6,11 @@ integrations/blender_bridge.py를 바꾸지 않고 불러와 우리 쪽 논리(�
 
 장면: 'Control Empty'(EMPTY) ← 부모 ← 'Cube.001'(MESH, 사용자 속성 cw_amount=0.3, 모디파이어 Subdivision·Wave 1,
 Wave 1의 height는 드라이버가 정함), 'Point Light'(LIGHT).
+
+파일 열기(open_file, PK-02): 진짜 Blender 소스(wm_files.cc·bpy_interface.cc·bpy_app_handlers.cc, 2026-11-09 확인)대로
+① persistent가 아닌 타이머를 지우고(BLI_timer_on_file_load) ② driver_namespace를 비우고(BPY_driver_reset)
+③ `_bpy_persistent` 표시가 없는 load_post 처리기를 지운 **뒤에** ④ 남은 load_post를 부른다. 3D 화면 그리기 처리기는 남는다
+(파일이 아니라 화면 종류에 붙음 — ASSUMPTION, real-app에서 확인).
 """
 import importlib.util
 import sys
@@ -132,16 +137,39 @@ class Scene:
                                             temp_override=lambda **k: __import__('contextlib').nullcontext())
         bpy.types = types.SimpleNamespace(
             Modifier=types.SimpleNamespace(bl_rna=types.SimpleNamespace(properties={'type': types.SimpleNamespace(enum_items=[types.SimpleNamespace(identifier=x) for x in MOD_PROPS])})),
-            SpaceView3D=types.SimpleNamespace(draw_handler_add=lambda f, a, r, t: self.handlers.append(f) or 'handle', draw_handler_remove=lambda h, r: None))
+            SpaceView3D=types.SimpleNamespace(draw_handler_add=lambda f, a, r, t: self.handlers.append(f) or f, draw_handler_remove=self._remove_handler))
         self.timers = []
         self.scripts_root = None
+        self.offscreens_alive = 0
         bpy.app = types.SimpleNamespace(
-            background=False, driver_namespace={}, handlers=types.SimpleNamespace(load_post=[]),
-            timers=types.SimpleNamespace(register=lambda fn, first_interval=0.0, **k: self.timers.append((fn, first_interval)),
+            background=False, driver_namespace={}, handlers=types.SimpleNamespace(load_post=[], persistent=_persistent),
+            timers=types.SimpleNamespace(register=lambda fn, first_interval=0.0, persistent=False: self.timers.append((fn, first_interval, persistent)),
                                         is_registered=lambda fn: any(t[0] is fn for t in self.timers),
                                         unregister=lambda fn: self.timers.__setitem__(slice(None), [t for t in self.timers if t[0] is not fn])))
         bpy.utils = types.SimpleNamespace(user_resource=self._user_resource)
         self.bpy = bpy
+
+    def _remove_handler(self, handle, region):
+        if handle in self.handlers:
+            self.handlers.remove(handle)
+
+    def open_file(self, filepath='C:/work/other.blend', objects=()):
+        """File > Open(또는 filepath='' = File > New) — 위 머리말의 ①~④ 순서. objects = 새 파일에 있는 물체들."""
+        bpy = self.bpy
+        self.timers[:] = [t for t in self.timers if t[2]]
+        bpy.app.driver_namespace = {}
+        keep = lambda f: getattr(getattr(f, '__func__', f), '_bpy_persistent', False)
+        bpy.app.handlers.load_post[:] = [f for f in bpy.app.handlers.load_post if keep(f)]
+        self.objects = Objects()
+        for o in objects:
+            dict.__setitem__(self.objects, o.name, o)
+        scene = types.SimpleNamespace(name='Scene', objects=list(objects),
+                                      collection=types.SimpleNamespace(children=types.SimpleNamespace(link=self.linked_collections.append),
+                                                                       objects=types.SimpleNamespace(link=lambda o: None)))
+        bpy.data.objects, bpy.data.scenes, bpy.data.filepath = self.objects, [scene], filepath
+        bpy.context.scene = scene
+        for f in list(bpy.app.handlers.load_post):
+            f(filepath)
 
     def _user_resource(self, kind, path='', create=False):
         import os
@@ -171,6 +199,8 @@ class Scene:
         class OffScreen:
             def __init__(self, w, h):
                 self.texture_color = Texture(w, h)
+                self.freed = False
+                owner.offscreens_alive += 1
 
             def draw_view3d(self, *args, **kwargs):
                 # 진짜 Blender처럼 인자 수에 엄격하다. 버전마다 다름: 'old' = 위치 인자 7개(마지막 do_color_management),
@@ -189,10 +219,20 @@ class Scene:
                 owner.draws += 1
 
             def free(self):
-                pass
+                if getattr(owner, 'free_raises', False):  # 이미 무효가 된 offscreen(장면 지움·문맥 잃음)처럼
+                    raise ReferenceError('GPUOffScreen: already freed / invalid context')
+                if not self.freed:
+                    self.freed = True
+                    owner.offscreens_alive -= 1
         gpu.types = types.SimpleNamespace(GPUOffScreen=OffScreen)
         sys.modules.update(bpy=self.bpy, gpu=gpu, mathutils=mathutils)
         return self
+
+
+def _persistent(fn):
+    """bpy.app.handlers.persistent: 함수 __dict__에 _bpy_persistent를 남긴다(진짜도 같은 표시로 고름)."""
+    fn._bpy_persistent = True
+    return fn
 
 
 def load_bridge(path, scene):

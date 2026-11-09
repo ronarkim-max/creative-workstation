@@ -1,6 +1,7 @@
 """Blender 자동 연결 시험 (fake-sdk 등급: 가짜 bpy 위에서 진짜 시작 파일·설치 파일·다리를 그대로 실행).
 확인하는 것: 설치가 사용자 폴더 두 곳에만 쓰는지, Blender가 켜질 때 저절로 다리가 시작되는지(손으로 Run Script 없이),
-다른 파일을 열었을 때 이전 다리를 닫고 다시 시작해도 포트가 안 겹치는지, 이미 CW_Probe가 있는 저장 파일에서도 시작되는지.
+다른 파일을 열었을 때(진짜 Blender처럼 persistent 아닌 타이머·처리기가 지워짐) 같은 다리가 그대로 이어지는지,
+이미 CW_Probe가 있는 저장 파일에서도 시작되는지.
 확인하지 못하는 것: 진짜 Blender가 startup 폴더의 파일을 켤 때 실제로 실행하는지(real-app, 체크리스트 2.11)."""
 import importlib.util
 import pathlib
@@ -47,26 +48,38 @@ class Autostart(unittest.TestCase):
         startup, _ = self.install()
         load(pathlib.Path(startup) / 'cw_autostart.py', 'cw_autostart_under_test')  # what Blender does at launch
         self.assertEqual([t[1] for t in self.scene.timers], [2.0], '켜지고 2초 뒤 시작을 예약')
-        self.assertEqual(len(self.bpy.app.handlers.load_post), 1, '다른 파일을 열 때 다시 시작')
-        start, _delay = self.scene.timers[0]
+        start, _delay = self.scene.timers[0][:2]
+        self.assertEqual(self.bpy.app.handlers.load_post, [], 'PK-02: 시작 파일은 파일 열기 처리기를 두지 않음(다리가 스스로)')
         start()  # the timer fires
         bridge = self.bpy.app.driver_namespace.get('cw_bridge')
         self.assertIsNotNone(bridge, '다리가 시작되어야 한다')
         self.assertIsNotNone(bridge.picture, '그림 보내기도 시작')
         self.addCleanup(bridge.close)
+        self.assertEqual(len(self.bpy.app.handlers.load_post), 1, '다리 자신의 파일 열기 처리기')
+        self.assertTrue(self.bpy.app.handlers.load_post[0]._bpy_persistent, '@persistent — 없으면 Blender가 load_post 전에 지움')
+        self.assertTrue(any(t[2] for t in self.scene.timers if getattr(t[0], '__self__', None) is bridge), '다리 타이머는 persistent')
 
-    def test_opening_another_file_restarts_without_port_conflict(self):
+    def test_opening_another_file_keeps_the_same_bridge_serving(self):
+        """PK-02: 예전 시험은 가짜가 load_post를 안 지워서 통과했다 — 진짜 Blender는 @persistent 없는 처리기를 load_post 전에 지우고
+        persistent 아닌 타이머도 지운다(옛 한계 "opening another .blend stops the timer"). 이제 같은 다리가 같은 포트로 이어진다."""
+        import json, socket
         startup, _ = self.install()
         load(pathlib.Path(startup) / 'cw_autostart.py', 'cw_autostart_under_test')
         self.scene.timers[0][0]()
         first = self.bpy.app.driver_namespace['cw_bridge']
-        self.bpy.app.handlers.load_post[0]()  # a .blend was opened
-        self.assertEqual(self.scene.timers[-1][1], 1.0)
-        self.scene.timers[-1][0]()
-        second = self.bpy.app.driver_namespace['cw_bridge']
-        self.addCleanup(second.close)
-        self.assertIsNot(first, second)
-        self.assertIsNone(first.sock, '이전 다리는 닫혔다')
+        self.addCleanup(first.close)
+        self.scene.open_file('', objects=[])  # File > New
+        self.assertIs(self.bpy.app.driver_namespace.get('cw_bridge'), first, '비워진 driver_namespace에 다시 등록')
+        self.assertIsNotNone(first.sock, '닫히지 않음(같은 UDP 포트)')
+        self.assertTrue(any(getattr(t[0], '__self__', None) is first for t in self.scene.timers), '타이머가 남음')
+        self.assertIsNotNone(first.tick(), '계속 돎')
+        self.assertEqual(first.probe, 'made', '새 빈 파일에는 시험 물체를 다시 만든다')
+        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.addCleanup(probe.close)
+        probe.settimeout(1)
+        probe.sendto(json.dumps({'requestId': 'r1', 'action': 'inspect'}).encode(), ('127.0.0.1', 7402))
+        first.tick()
+        self.assertEqual(json.loads(probe.recvfrom(9000)[0])['ok'], True, '새 파일에서도 같은 포트로 답함')
 
     def test_a_saved_file_that_already_has_the_probe_still_starts(self):
         self.scene.install()

@@ -10,8 +10,13 @@ Interactive: open a dedicated factory scene (File > New > General), then run thi
 script from the Text Editor; it registers a main-thread timer.
 Headless:   blender --background --factory-startup --python-exit-code 1 --python integrations/blender_bridge.py -- --headless-probe
             serves for up to 120 s, then exits.
-Limitations: one bridge per Blender session (port 7402 is exclusive); loading
-another .blend stops the timer, so restart Blender to serve again.
+Limitations: one bridge per Blender session (port 7402 is exclusive).
+Opening another .blend (or File > New) no longer stops the bridge (PK-02, 2026-11-09): Blender removes
+non-persistent timers and load handlers and clears bpy.app.driver_namespace when a file is loaded
+(BPY_python_reset -> BPY_app_handlers_reset(false), BLI_timer_on_file_load), so the timer is registered with
+persistent=True and a @persistent load_post handler re-attaches the bridge to the new file (see Bridge.on_file_loaded).
+CW_Probe is added automatically only to a new, never-saved file; in a saved file the person opened it is added
+only when the app sends a value ('set') — opening your own file never adds an object by itself.
 
 Live two-way link (2026-11-03): every tick the bridge also checks CW_Probe.
 If you changed it inside Blender -- scale X (S key / N panel; value = (scale-0.5)/2,
@@ -102,8 +107,38 @@ def create_probe():
     apply_value(obj, 0.0)
 
 
-def get_probe():
+def saved_file():
+    '''True when the open .blend is a file on disk (the person's own work), False for a new unsaved / factory scene.'''
+    return bool(getattr(bpy.data, 'filepath', ''))
+
+
+def _file_label():
+    '''Name of the open .blend for status ('' for a new unsaved file) — only the file name, not its folder.'''
+    path = str(getattr(bpy.data, 'filepath', '') or '')
+    return path.replace('\\', '/').rsplit('/', 1)[-1][:80]
+
+
+def ensure_probe(allow_create):
+    '''PK-02: 'reused' (ours is there), 'made' (allow_create and none there) or 'absent' (saved file: not added by itself).
+    A CW_Probe that we did not make raises BridgeError (never touched).'''
+    existing = bpy.data.objects.get(PROBE_NAME)
+    if existing is not None:
+        create_probe()  # reuses ours, refuses a foreign one
+        return 'reused'
+    if not allow_create:
+        return 'absent'
+    create_probe()
+    return 'made'
+
+
+def get_probe(create=False):
     obj = bpy.data.objects.get(PROBE_NAME)
+    if obj is None and create:
+        create_probe()
+        print('CW bridge: added CW_Probe to this file because the app sent a value to it', flush=True)
+        obj = bpy.data.objects.get(PROBE_NAME)
+    if obj is None and saved_file():
+        raise BridgeError('CW_Probe is not in this saved file (the bridge adds it only when the app sends a value)')
     if obj is None or obj.get(MARKER_KEY) != MARKER_VALUE:
         raise BridgeError('CW_Probe is missing or was not created by this bridge')
     return obj
@@ -138,13 +173,15 @@ def handle_packet(data, applied=None):
             if applied is not None:
                 applied['handover'] = True
             return {'requestId': request_id, 'ok': True, 'handover': True}
-        obj = get_probe()
         if action == 'set':
             if not is_unit(msg['value']):
                 raise BridgeError('value must be a finite number in [0, 1]')
+            obj = get_probe(create=True)  # PK-02: the app asked for this object; a saved file gets it only now
             apply_value(obj, msg['value'])
             if applied is not None:
                 applied['value'] = float(obj[VALUE_KEY])
+        else:
+            obj = get_probe()
         actual = obj.get(VALUE_KEY)
         if not is_unit(actual):
             raise BridgeError('stored cw_amount is invalid')
@@ -681,6 +718,14 @@ def apply_blender_unbranch(vid):
     return removed
 
 
+def _free_quietly(offscreen):
+    '''Free a GPU offscreen that may already be invalid (scene removed, context lost): never raises.'''
+    try:
+        offscreen.free()
+    except Exception:  # noqa: BLE001 - already invalid; the next picture makes a new one
+        pass
+
+
 class Breaker:
     """PK-02 / DEF-02: a path (drawing, drawing from the timer, structure) that failed pauses and then tries again.
     Before, one failure switched it off for good — during an MCP build (scene removed and made again, render engine and
@@ -750,6 +795,14 @@ class PictureSender:
         self.timer_size = (0, 0)
         self.timer_black = 0
         self.last_handler = 0.0
+        # PK-02 file open: how many .blend files were opened while this bridge ran; until the new file's structure has
+        # been built, commands that name things of the old file (values, plugs, versions) are refused, never applied to
+        # a same-named thing of the new file.
+        self.file_loads = 0
+        self.old_file_paths = False
+        # PK-02 §16.1-7: why the timer path could not draw the last time it tried (e.g. a minimized window has a 0 px
+        # 3D view), so the app can say "minimized: the picture pauses" instead of "cause unknown". '' = nothing to say.
+        self.timer_idle = ''
 
     # Old names, kept for readers and tests: True while that path is paused after a failure (it tries again by itself).
     @property
@@ -776,12 +829,10 @@ class PictureSender:
         self.handle = bpy.types.SpaceView3D.draw_handler_add(self.draw, (), 'WINDOW', 'POST_PIXEL')
 
     def free_offscreens(self):
-        '''GPU offscreens can be stale after a failure or a scene change: free both; the next picture makes new ones.'''
+        '''GPU offscreens can be stale after a failure or a scene change: free both; the next picture makes new ones.
+        Never raises (an already invalid offscreen must not stop the timer or keep a Breaker from pausing).'''
         if self.offscreen is not None:
-            try:
-                self.offscreen.free()
-            except Exception:  # noqa: BLE001 - already invalid
-                pass
+            _free_quietly(self.offscreen)
             self.offscreen, self.size = None, (0, 0)
         self.free_timer_offscreen()
 
@@ -802,7 +853,22 @@ class PictureSender:
                 'sinceBlenderDrew': round(now - self.last_handler, 2) if self.last_handler else None,
                 'scene': str(getattr(scene, 'name', ''))[:64], 'sceneChanges': self.scene_changes,
                 'picture': self.draw_breaker.report(now), 'timer': self.timer_breaker.report(now), 'structure': self.structure_breaker.report(now),
+                'timerIdle': self.timer_idle, 'fileLoads': self.file_loads, 'file': _file_label(),
                 'mcp': bool(getattr(self, 'mcp_started', False))}
+
+    def file_changed(self):
+        '''PK-02: another .blend was opened (or File > New). Everything that pointed into the old file is dropped —
+        offscreens, the scene key, the path index used for edits, the last structure — and the picture paths try again
+        at once. The connection, its session and its frame counters go on: the app sees the same session continue with
+        the new file's pictures and gets the new file's structure right away.'''
+        self.file_loads += 1
+        self.free_offscreens()
+        for b in (self.draw_breaker, self.timer_breaker, self.structure_breaker):
+            b.reset()
+        self.index, self.old_file_paths = {}, True
+        self.scene_key, self.next_structure, self.last_structure = None, 0.0, None
+        self.timer_black, self.last, self.next_timer_try, self.last_nudge, self.timer_idle = 0, 0.0, 0.0, 0.0, ''
+        self.keep_drawing()
 
     def check_scene(self):
         '''A scene removed and made again (MCP build), or switched by hand: old offscreens and the structure belong to the
@@ -897,9 +963,11 @@ class PictureSender:
             if self.capture():
                 self.draw_breaker.ok()
         except Exception as error:  # noqa: BLE001 - must never break Blender's own drawing
-            # PK-02: pause and try again — and keep the connection (before: drop() also closed the link and stopped MCP mid-build)
+            # PK-02: pause and try again — and keep the connection (before: drop() also closed the link and stopped MCP mid-build).
+            # Pause FIRST, then free: the pause holds even if freeing a broken offscreen misbehaves.
+            first = self.draw_breaker.trip(error, now)
             self.free_offscreens()
-            if self.draw_breaker.trip(error, now):
+            if first:
                 print('CW bridge: picture paused in this Blender, trying again by itself: ' + repr(error)[:300], flush=True)
 
     def draw_view(self, context, region, view, offscreen=None):
@@ -946,9 +1014,12 @@ class PictureSender:
                         if self.capture(timer=True):
                             self.timer_breaker.ok()
                     return
+            if self.connected:
+                self.timer_idle = 'no 3D view is open in any Blender window'
         except Exception as error:  # noqa: BLE001 - must never break Blender's timer
+            first = self.timer_breaker.trip(error, now)  # pause first (see draw)
             self.free_timer_offscreen()
-            if self.timer_breaker.trip(error, now):
+            if first:
                 print('CW bridge: drawing from the timer paused in this Blender, trying again by itself: ' + repr(error)[:300], flush=True)
 
     def capture(self, timer=False):
@@ -967,6 +1038,8 @@ class PictureSender:
         context = bpy.context
         region, view = context.region, context.region_data
         if region is None or view is None or region.width < 16 or region.height < 16:
+            if timer:  # §16.1-7: say why instead of staying silent (a minimized Blender window has a 0 px 3D view)
+                self.timer_idle = 'the 3D view is %sx%s px - Blender window minimized?' % (getattr(region, 'width', '?'), getattr(region, 'height', '?'))
             return False
         import gpu
         width = PICTURE_WIDTH
@@ -975,7 +1048,8 @@ class PictureSender:
         size_key = 'timer_size' if timer else 'size'
         if getattr(self, size_key) != (width, height) or getattr(self, key) is None:
             if getattr(self, key) is not None:
-                getattr(self, key).free()
+                _free_quietly(getattr(self, key))
+            setattr(self, key, None)  # if making the new one fails, no freed offscreen is left behind to use
             setattr(self, key, gpu.types.GPUOffScreen(width, height))
             setattr(self, size_key, (width, height))
         offscreen = getattr(self, key)
@@ -995,12 +1069,13 @@ class PictureSender:
             return False
         if timer:
             self.timer_black = 0
+        self.timer_idle = ''
         self.send_frame(width, height, rgba)
         return True
 
     def free_timer_offscreen(self):
         if self.timer_offscreen is not None:
-            self.timer_offscreen.free()
+            _free_quietly(self.timer_offscreen)  # review 2026-11-09: this had no try, unlike free_offscreens
             self.timer_offscreen = None
             self.timer_size = (0, 0)
 
@@ -1019,7 +1094,7 @@ class PictureSender:
             scene = getattr(bpy.context, 'scene', None) or bpy.data.scenes[0]
             index = {}
             body = json.dumps(blender_snapshot(scene, index), separators=(',', ':')).encode('utf-8')
-            self.index = index
+            self.index, self.old_file_paths = index, False
         except Exception as error:  # noqa: BLE001 - optional feature: pause, keep the picture, try again
             if self.structure_breaker.trip(error, now):
                 print('CW bridge: structure paused in this Blender, trying again by itself: ' + repr(error)[:300], flush=True)
@@ -1095,6 +1170,9 @@ class PictureSender:
             except Exception as error:  # noqa: BLE001 - an odd request must not stop the bridge
                 print('CW bridge: ' + label + ' refused: ' + repr(error)[:300], flush=True)
                 return (False, label + ' refused: ' + str(error)[:180])
+        if self.old_file_paths and any(k in command for k in ('plug', 'unplug', 'branch', 'unbranch', 'set')):
+            # PK-02: the app's paths and names come from the file that was open before; never apply them to the new one
+            return (False, 'Blender opened another file; the app has not received its structure yet - nothing was changed, try again')
         if isinstance(command.get('plug'), dict):
             def plug():
                 report = apply_blender_plug(command['plug'])
@@ -1129,11 +1207,15 @@ class PictureSender:
             return attempt('start-again removal', unbranch)
         if command.get('picture') in ('status', 'reset'):
             # PK-02: the app asks after a build when no new frame came: 'reset' = idempotent restart of the picture paths,
-            # 'status' = the four facts (runs / connected / frames made / frames sent) and each path's last error
-            now = time.monotonic()
-            if command['picture'] == 'reset':
-                self.reset_picture(now)
-            return (True, '', self.status(now))
+            # 'status' = the four facts (runs / connected / frames made / frames sent) and each path's last error.
+            # Wrapped like every other command: this runs inside Bridge.tick, and an exception there would make Blender
+            # drop the timer (values, pictures, commands and structure would all stop).
+            def picture():
+                now = time.monotonic()
+                if command['picture'] == 'reset':
+                    self.reset_picture(now)
+                return (True, '', self.status(now))
+            return attempt('picture ' + command['picture'], picture)
         if command.get('mcp') in ('start', 'stop'):
             def mcp():
                 done, detail = mcp_server(command['mcp'])
@@ -1195,20 +1277,66 @@ class PictureSender:
                     area.tag_redraw()
 
 
+def persistent(fn):
+    '''Mark a load handler so Blender keeps it when another .blend is opened (bpy.app.handlers.persistent; without it
+    Blender removes the handler BEFORE load_post runs — that is why the autostart's old restart-on-load never ran).'''
+    mark = getattr(bpy.app.handlers, 'persistent', None)
+    return mark(fn) if mark is not None else fn
+
+
 class Bridge:
     def __init__(self):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         try:
             self.sock.bind((HOST, PORT))
             self.sock.setblocking(False)
-            create_probe()
+            self.probe = self.attach_probe()
         except BaseException:
             self.sock.close()
             raise
-        self.last_known = 0.0  # create_probe applies 0.0
         self.picture = None  # PictureSender, interactive Blender only
         self.fast_until = 0.0  # Q-15: check often while values keep arriving
         self.next_redraw = 0.0  # redraw requests stay at TICK_SECONDS pace
+        self.load_handler = None
+        self.file_loads = 0
+        self.tick_breaker = Breaker('picture work in the timer')  # only to report once; the timer never stops for it
+
+    def attach_probe(self):
+        '''CW_Probe for the open file (PK-02): made only in a new unsaved file, reused when ours is there, absent in a saved
+        file until the app sends a value. A foreign object named CW_Probe is reported and left alone; the picture and the
+        structure still work (before, it stopped the whole bridge). Also sets the last known value (no spurious push).'''
+        try:
+            state = ensure_probe(allow_create=not saved_file())
+        except BridgeError as err:
+            print('CW bridge: ' + str(err) + ' (pictures and structure still work; values to CW_Probe are refused)', flush=True)
+            state = 'foreign'
+        obj = bpy.data.objects.get(PROBE_NAME) if state in ('made', 'reused') else None
+        actual = obj.get(VALUE_KEY) if obj is not None else None
+        self.last_known = float(actual) if is_unit(actual) else 0.0
+        return state
+
+    def watch_files(self):
+        '''PK-02: keep serving when another .blend is opened (or File > New) — see the module docstring.'''
+        if self.load_handler is not None:
+            return
+
+        def on_load(*_args):
+            self.on_file_loaded()
+        self.load_handler = persistent(on_load)
+        bpy.app.handlers.load_post.append(self.load_handler)
+
+    def on_file_loaded(self):
+        '''Runs after Blender opened another file: re-register ourselves (Blender cleared driver_namespace), find or (only
+        in a new unsaved file) make CW_Probe, and drop the picture's pointers into the old file. Same UDP port, same TCP
+        connection: nothing is restarted, so nothing can collide with ourselves.'''
+        if self.sock is None:
+            return
+        self.file_loads += 1
+        bpy.app.driver_namespace['cw_bridge'] = self
+        self.probe = self.attach_probe()
+        if self.picture is not None:
+            self.picture.file_changed()
+        print('CW bridge: another file was opened (%s); still serving (CW_Probe: %s)' % (_file_label() or 'new file', self.probe), flush=True)
 
     def push_if_changed(self):
         '''Send cw_amount to the app if it changed inside Blender (not by our own set).
@@ -1265,12 +1393,17 @@ class Bridge:
                 return None  # stops this timer
         self.push_if_changed()
         if self.picture is not None:
-            busy = self.picture.read_commands() > 0 or busy
-            self.picture.send_structure(now)
-            self.picture.capture_from_timer(now)
-            if now >= self.next_redraw:
-                self.next_redraw = now + TICK_SECONDS
-                self.picture.keep_drawing()
+            try:
+                busy = self.picture.read_commands() > 0 or busy
+                self.picture.send_structure(now)
+                self.picture.capture_from_timer(now)
+                if now >= self.next_redraw:
+                    self.next_redraw = now + TICK_SECONDS
+                    self.picture.keep_drawing()
+                self.tick_breaker.ok()
+            except Exception as error:  # noqa: BLE001 - last guard: an exception here would make Blender drop this timer
+                if self.tick_breaker.trip(error, now):
+                    print('CW bridge: picture work in the timer failed, the bridge keeps running: ' + repr(error)[:300], flush=True)
         if busy:
             self.fast_until = now + FAST_FOR_SECONDS
         return FAST_TICK_SECONDS if now < self.fast_until else TICK_SECONDS
@@ -1282,6 +1415,11 @@ class Bridge:
         if self.sock is not None:
             self.sock.close()
             self.sock = None
+        if self.load_handler is not None:  # a persistent handler would otherwise outlive this bridge (and pile up)
+            if self.load_handler in bpy.app.handlers.load_post:
+                bpy.app.handlers.load_post.remove(self.load_handler)
+            self.load_handler = None
+        atexit.unregister(self.close)  # each restart left one behind before (it kept the closed bridge alive)
 
 
 def parse_args():
@@ -1347,7 +1485,9 @@ def start_interactive():
     bridge.picture.install()
     atexit.register(bridge.close)
     bpy.app.driver_namespace['cw_bridge'] = bridge  # so the autostart can close it before starting a new one
-    bpy.app.timers.register(bridge.tick, first_interval=TICK_SECONDS)
+    bridge.watch_files()
+    # persistent: Blender would remove the timer when another .blend is opened (PK-02); it stops by itself on close
+    bpy.app.timers.register(bridge.tick, first_interval=TICK_SECONDS, persistent=True)
 
 
 def main():
@@ -1360,7 +1500,7 @@ def main():
         except OSError:
             retry = TakeOver(start_interactive)
             if retry() is not None:
-                bpy.app.timers.register(retry, first_interval=0.3)
+                bpy.app.timers.register(retry, first_interval=0.3, persistent=True)  # keeps waiting across file opens
         except BridgeError as err:
             return fail(str(err))
         return

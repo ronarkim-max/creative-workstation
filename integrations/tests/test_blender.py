@@ -271,7 +271,11 @@ class Picture(Base):
         self.assertIsNot(sender.offscreen, first, '옛 장면의 offscreen을 다시 쓰지 않음')
 
     def test_picture_reset_and_status_commands_answer_with_data(self):
-        sender, _ = self.frames_after_capture('nothing-matches')
+        import types
+        clock = [1000.0]
+        self.bb.time = types.SimpleNamespace(monotonic=lambda: clock[0], sleep=lambda s: None)
+        sender, app = self.frames_after_capture('nothing-matches')
+        app.setblocking(False)
         self.assertTrue(sender.failed)
         for i, what in enumerate(('status', 'reset', 'reset')):
             command = {'v': 1, 'ack': 'p%d' % i, 'picture': what}
@@ -281,9 +285,101 @@ class Picture(Base):
         st = bodies[0]['data']
         self.assertTrue(st['picture']['paused'])
         self.assertIn('unknown form', st['picture']['error'], '정확한 이유')
-        self.assertEqual(set(st) >= {'session', 'connected', 'framesSent', 'framesDrawn', 'scene', 'timer', 'structure'}, True)
+        self.assertEqual(set(st) >= {'session', 'connected', 'framesSent', 'framesDrawn', 'scene', 'timer', 'structure', 'timerIdle', 'fileLoads'}, True)
         self.assertFalse(bodies[1]['data']['picture']['paused'], 'reset 뒤 바로 다시 해 봄')
         self.assertEqual(bodies[1]['data']['picture']['fails'], bodies[2]['data']['picture']['fails'], '여러 번 해도 같음(idempotent)')
+        # 검토 2026-11-09: reset이 실제로 새 장을 내보내는지(쉬는 시간이 아직 남은 같은 순간에 — reset이 없으면 그리지 않음)
+        self.scene.draw_form = 'new'
+        sender.failed = True  # 방금 또 실패해 쉬는 중
+        sender.pending = b''
+        sender.draw()
+        self.assertEqual(sender.frames_sent, 0, 'reset 없이는 쉬는 동안 안 그림')
+        command = {'v': 1, 'ack': 'p9', 'picture': 'reset'}
+        sender.answer(command, *sender.run(command))
+        sender.pending = b''
+        sender.draw()
+        self.assertEqual(sender.frames_sent, 1, 'reset 바로 뒤 같은 순간에 새 장이 나감')
+        command = {'v': 1, 'ack': 'p10', 'picture': 'status'}
+        sender.answer(command, *sender.run(command))
+        self.assertEqual(json.loads(sender.acks[-1][8:])['data']['framesSent'], 1, 'status가 그 새 장을 셈')
+
+    def test_an_offscreen_that_cannot_be_freed_never_stops_the_timer_or_the_pause(self):
+        """검토 2026-11-09: free_timer_offscreen의 .free()에 try가 없었고, reset/status는 attempt()로 감싸지 않았다 — Bridge.tick
+        (bpy.app.timers) 안에서 예외가 나면 Blender가 타이머를 지워 값·그림·명령·구조가 모두 멈춘다."""
+        import socket
+        import types
+        import contextlib
+        import io
+        clock = [1000.0]
+        self.bb.time = types.SimpleNamespace(monotonic=lambda: clock[0], sleep=lambda s: None)
+        bridge = self.bb.Bridge()
+        self.addCleanup(bridge.close)
+        app, theirs = socket.socketpair()
+        self.addCleanup(app.close)
+        theirs.setblocking(False)
+        sender = self.bb.PictureSender()
+        sender.sock, sender.connected = theirs, True
+        bridge.picture = sender
+        sender.draw()  # one good picture: both kinds of offscreen exist after the timer path too
+        sender.timer_offscreen = self.bb.sys.modules['gpu'].types.GPUOffScreen(8, 8)
+        self.scene.free_raises = True
+        body = json.dumps({'v': 1, 'ack': 'r1', 'picture': 'reset'}).encode()
+        app.sendall(b'CWC1' + struct.pack('>I', len(body)) + body)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            interval = bridge.tick()
+        self.assertIsNotNone(interval, '타이머가 계속(None·예외면 Blender가 지움)')
+        app.setblocking(False)
+        data = b''
+        for _ in range(2000):  # the 2 MB picture goes out first (socket buffer is smaller), then the answer
+            sender.ready(clock[0])
+            try:
+                data += app.recv(1 << 22)
+            except BlockingIOError:
+                pass
+            if b'CWK1' in data and not sender.pending:
+                break
+        at = data.index(b'CWK1')
+        size = struct.unpack('>I', data[at + 4:at + 8])[0]
+        self.assertEqual(json.loads(data[at + 8:at + 8 + size])['status'], 'applied')
+        self.assertIsNone(sender.timer_offscreen)
+        # 그리기가 실패하고 offscreen 풀기도 예외일 때: 쉬기는 먼저 걸리고, 쉬는 동안은 다시 그리지 않음
+        self.scene.draw_form = 'nothing-matches'
+        sender.last, sender.pending = 0.0, b''
+        sender.offscreen = self.bb.sys.modules['gpu'].types.GPUOffScreen(8, 8)  # reset freed it; a stale one to free
+        with contextlib.redirect_stdout(out):
+            sender.draw()
+        self.assertTrue(sender.failed, '쉬는 중')
+        draws = self.scene.draws
+        with contextlib.redirect_stdout(out):
+            for _ in range(5):
+                sender.last, sender.pending = 0.0, b''
+                sender.draw()
+        self.assertEqual(self.scene.draws, draws, '쉬는 동안 매번 다시 예외를 내지 않음')
+        self.assertEqual(out.getvalue().count('picture paused'), 1)
+        # 타이머 길도 같음
+        sender2, _ = self._hidden_window_sender()
+        sender2.timer_offscreen = sender2.offscreen = None
+        sender2.capture = lambda **k: (_ for _ in ()).throw(TypeError('boom'))
+        sender2.timer_offscreen = self.bb.sys.modules['gpu'].types.GPUOffScreen(8, 8)
+        with contextlib.redirect_stdout(out):
+            sender2.capture_from_timer(2000.0)
+        self.assertTrue(sender2.timer_breaker.paused(2000.1))
+        self.assertIsNone(sender2.timer_offscreen)
+
+    def test_tick_survives_any_exception_in_the_picture_work(self):
+        import contextlib
+        import io
+        bridge = self.bb.Bridge()
+        self.addCleanup(bridge.close)
+        sender = self.bb.PictureSender()
+        sender.read_commands = lambda: (_ for _ in ()).throw(RuntimeError('unexpected'))
+        bridge.picture = sender
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertIsNotNone(bridge.tick())
+            self.assertIsNotNone(bridge.tick())
+        self.assertEqual(out.getvalue().count('keeps running'), 1, '연달아 실패하는 동안 한 줄')
 
     def _hidden_window_sender(self):
         """덮이거나 최소화된 Blender 창: 그리기 처리기는 안 돌지만 타이머는 돈다. 3D 뷰가 하나 있는 창을 가짜로 만든다."""
@@ -483,6 +579,286 @@ class Pixels(Base):
         expected = bytes(min(255, max(0, int(v * 255.0 + 0.5))) for v in floats)  # 예전 방법과 같은 결과
         self.assertEqual(out, expected)
         del took
+
+
+def _file_objects(bb_scene, probe=None, value=0.7):
+    """A different .blend: a 'Suzanne' mesh (+ optionally an object named CW_Probe, ours or someone else's)."""
+    from fake_bpy import Object
+    objs = [Object('Suzanne', 'MESH', data='MESHDATA:Suzanne')]
+    if probe is not None:
+        p = Object('CW_Probe', 'MESH', data='MESHDATA:Probe')
+        if probe == 'ours':
+            p['cw_bridge'], p['cw_amount'] = 'CONNECT-001', value
+        objs.append(p)
+    return objs
+
+
+class FileOpen(Base):
+    """PK-02: File > Open / File > New while the bridge runs. Real Blender (source read 2026-11-09) removes non-persistent
+    timers and load handlers and clears driver_namespace before load_post; fake_bpy.Scene.open_file does the same."""
+
+    def setUp(self):
+        super().setUp()
+        import socket
+        self.bb.start_interactive()
+        self.bridge = self.scene.bpy.app.driver_namespace['cw_bridge']
+        self.addCleanup(self.bridge.close)
+        self.app, theirs = socket.socketpair()
+        self.addCleanup(self.app.close)
+        theirs.setblocking(False)
+        self.app.setblocking(False)
+        sender = self.bridge.picture
+        sender.sock, sender.connected, sender.session = theirs, True, 1
+
+    def ack(self, command):
+        body = json.dumps(dict(command, v=1)).encode()
+        self.app.sendall(b'CWC1' + struct.pack('>I', len(body)) + body)
+        self.bridge.picture.read_commands()
+        data = self.read_all()
+        for kind, body in data:
+            if kind == b'CWK1' and body.get('ack') == command.get('ack'):
+                return body
+        self.fail('no answer to %r in %r' % (command, data))
+
+    def read_all(self):
+        buf = b''
+        while True:
+            try:
+                chunk = self.app.recv(1 << 20)
+            except BlockingIOError:
+                break
+            if not chunk:
+                break
+            buf += chunk
+        out = []
+        while len(buf) >= 8:
+            size = struct.unpack('>I', buf[4:8])[0]
+            kind, body = buf[:4], buf[8:8 + size]
+            buf = buf[8 + size:]
+            out.append((kind, json.loads(body) if kind in (b'CWK1', b'CWS1') else body))
+        return out
+
+    def test_saved_file_gets_no_object_by_itself_and_the_bridge_keeps_its_port_timer_and_connection(self):
+        before_objects = None
+        self.scene.open_file('C:/work/my-piece.blend', objects=_file_objects(self.scene))
+        before_objects = sorted(self.scene.bpy.data.objects.keys())
+        self.assertEqual(self.bridge.probe, 'absent')
+        self.assertEqual(before_objects, ['Suzanne'], '사람이 연 저장 파일에는 물체를 저절로 넣지 않음')
+        self.assertIs(self.scene.bpy.app.driver_namespace['cw_bridge'], self.bridge)
+        self.assertTrue(any(getattr(t[0], '__self__', None) is self.bridge and t[2] for t in self.scene.timers), 'persistent 타이머 그대로')
+        self.assertEqual(len(self.scene.bpy.app.handlers.load_post), 1)
+        self.assertEqual(self.bridge.picture.session, 1, '같은 연결(다시 붙지 않음)')
+        inspect = self.bb.handle_packet(json.dumps({'requestId': 'a', 'action': 'inspect'}).encode())
+        self.assertFalse(inspect['ok'])
+        self.assertIn('saved file', inspect['error'], '왜 없는지 정확히')
+        self.assertEqual(sorted(self.scene.bpy.data.objects.keys()), ['Suzanne'], '보기(inspect)만으로는 안 만듦')
+        applied = {}
+        made = self.bb.handle_packet(json.dumps({'requestId': 'b', 'action': 'set', 'value': 0.25}).encode(), applied)
+        self.assertTrue(made['ok'], made)
+        self.assertEqual(sorted(self.scene.bpy.data.objects.keys()), ['CW_Probe', 'Suzanne'], '앱이 값을 보낼 때만 만듦')
+        bad = self.bb.handle_packet(json.dumps({'requestId': 'c', 'action': 'set', 'value': 2}).encode())
+        self.assertFalse(bad['ok'])
+
+    def test_new_file_gets_the_probe_again_and_ours_is_reused_without_a_spurious_push(self):
+        self.scene.open_file('', objects=[])
+        self.assertEqual(self.bridge.probe, 'made')
+        self.assertIn('CW_Probe', self.scene.bpy.data.objects)
+        self.scene.open_file('C:/work/saved-with-probe.blend', objects=_file_objects(self.scene, probe='ours', value=0.7))
+        self.assertEqual(self.bridge.probe, 'reused')
+        self.assertEqual(self.bridge.last_known, 0.7, '그 파일의 값을 알고 시작 — 앱으로 "바뀜"을 잘못 보내지 않음')
+        self.assertEqual(self.scene.bpy.data.objects['CW_Probe']['cw_amount'], 0.7, '값을 바꾸지 않음')
+
+    def test_a_foreign_cw_probe_in_the_new_file_is_left_alone_and_pictures_go_on(self):
+        self.scene.open_file('C:/work/foreign.blend', objects=_file_objects(self.scene, probe='foreign'))
+        self.assertEqual(self.bridge.probe, 'foreign')
+        self.assertNotIn('cw_amount', self.scene.bpy.data.objects['CW_Probe'])
+        self.assertIsNotNone(self.bridge.tick(), '다리는 계속(예전에는 시작 때 이런 물체가 있으면 다리 전체가 멈춤)')
+        reply = self.bb.handle_packet(json.dumps({'requestId': 'x', 'action': 'set', 'value': 0.5}).encode())
+        self.assertFalse(reply['ok'])
+        self.assertNotIn('cw_amount', self.scene.bpy.data.objects['CW_Probe'], '남의 물체는 건드리지 않음')
+
+    def test_commands_naming_the_old_file_are_refused_until_the_new_structure_is_built(self):
+        sender = self.bridge.picture
+        sender.send_structure(100.0)
+        self.read_all()
+        self.assertIn('/Cube.001', sender.index)
+        old_cube = self.scene.cube
+        same_name = __import__('fake_bpy').Object('Cube.001', 'MESH', data='MESHDATA:Other')
+        same_name['cw_amount'] = 0.3
+        self.scene.open_file('C:/work/other.blend', objects=[same_name])
+        self.assertEqual(sender.index, {}, '옛 파일의 경로 목록을 버림')
+        for i, command in enumerate(({'set': {'path': '/Cube.001', 'par': 'cw_amount', 'value': 0.9, 'expect': 0.3}},
+                                     {'plug': {'id': 'p1', 'target': 'Cube.001', 'ops': []}}, {'unbranch': 'v1'})):
+            answer = self.ack(dict(command, ack='k%d' % i))
+            self.assertEqual(answer['status'], 'rejected')
+            self.assertIn('opened another file', answer['detail'])
+        self.assertEqual(same_name['cw_amount'], 0.3, '같은 이름의 새 파일 물체에 옛 값이 들어가지 않음')
+        self.assertEqual(old_cube['cw_amount'], 0.3)
+        sender.send_structure(200.0)
+        structures = [b for k, b in self.read_all() if k == b'CWS1']
+        self.assertEqual([o['name'] for o in structures[-1]['ops'] if o['family'] == 'OBJ'], ['Cube.001'], '새 파일의 구조를 바로 보냄')
+        self.assertEqual(self.ack({'ack': 'k9', 'set': {'path': '/Cube.001', 'par': 'cw_amount', 'value': 0.9, 'expect': 0.3}})['status'], 'applied')
+        self.assertEqual(same_name['cw_amount'], 0.9, '새 구조를 본 뒤에는 정상')
+
+    def test_status_names_the_file_and_counts_file_opens(self):
+        self.scene.open_file('C:\\work\\folder\\piece.blend', objects=[])
+        st = self.ack({'ack': 's1', 'picture': 'status'})['data']
+        self.assertEqual((st['file'], st['fileLoads'], st['session']), ('piece.blend', 1, 1), '폴더 경로는 보내지 않음')
+
+    def test_closing_removes_the_persistent_handler(self):
+        self.assertEqual(len(self.scene.bpy.app.handlers.load_post), 1)
+        self.bridge.close()
+        self.assertEqual(self.scene.bpy.app.handlers.load_post, [], '닫힌 다리의 처리기가 남아 쌓이지 않음')
+        self.assertIsNone(self.bridge.tick(), '타이머도 스스로 멈춤')
+        self.scene.open_file('', objects=[])  # 닫힌 뒤 파일을 열어도 아무것도 하지 않음
+        self.assertNotIn('cw_bridge', self.scene.bpy.app.driver_namespace)
+
+
+class Repeated(Base):
+    """§16.1-6: 30번 다시 연결 / 30번 다리 다시 시작에서 소켓·그리기 처리기·offscreen·타이머·처리기가 새지 않고,
+    장 번호가 연결마다 새로 시작해 단조 증가하는지. 진짜 TCP(루프백 듣는 소켓 = 앱 자리)."""
+
+    def fds(self):
+        import os
+        return len(os.listdir('/proc/self/fd')) if os.path.isdir('/proc/self/fd') else None
+
+    def test_thirty_reconnects_leak_nothing_and_frame_numbers_restart_per_connection(self):
+        import select
+        import socket
+        import types
+        clock = [1000.0]
+        self.bb.time = types.SimpleNamespace(monotonic=lambda: clock[0], sleep=lambda s: None)
+        server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        server.bind(('127.0.0.1', 0))
+        server.listen(4)
+        self.addCleanup(server.close)
+        self.bb.PICTURE_PORT = server.getsockname()[1]
+        sender = self.bb.PictureSender()
+        sender.install()
+        self.addCleanup(sender.close)
+        baseline = None
+        sessions, last_status = [], None
+
+        def pump(conn, buf, want, steps=400):
+            """Run Blender (draw + timer work) and read what arrives until want(messages) or steps run out."""
+            messages = []
+            for _ in range(steps):
+                clock[0] += 0.07
+                sender.draw()
+                sender.read_commands()
+                sender.ready(clock[0])
+                if conn is not None:
+                    r, _, _ = select.select([conn], [], [], 0.002)
+                    if r:
+                        chunk = conn.recv(1 << 22)
+                        if not chunk:
+                            break
+                        buf += chunk
+                        while len(buf) >= 8 and len(buf) >= 8 + struct.unpack('>I', buf[4:8])[0]:
+                            size = struct.unpack('>I', buf[4:8])[0]
+                            messages.append((buf[:4], buf[8:8 + size]))
+                            buf = buf[8 + size:]
+                if want(messages):
+                    return messages, buf
+            self.fail('timed out waiting; got %r' % [m[0] for m in messages])
+
+        def ask_status(conn, buf, ack):
+            body = json.dumps({'v': 1, 'ack': ack, 'picture': 'status'}).encode()
+            conn.sendall(b'CWC1' + struct.pack('>I', len(body)) + body)
+            messages, buf = pump(conn, buf, lambda ms: any(k == b'CWK1' for k, _ in ms))
+            frames = sum(1 for k, _ in messages if k == b'CWR1')
+            st = next(json.loads(b)['data'] for k, b in messages if k == b'CWK1')
+            return st, frames, buf
+
+        for cycle in range(30):
+            # the bridge connects by itself (non-blocking connect from the draw handler)
+            conn = None
+            for _ in range(200):
+                clock[0] += 0.07
+                sender.draw()
+                r, _, _ = select.select([server], [], [], 0.002)
+                if r:
+                    conn, _ = server.accept()
+                    break
+            self.assertIsNotNone(conn, 'cycle %d: did not reconnect' % cycle)
+            conn.setblocking(False)
+            _, buf = pump(conn, b'', lambda ms: sum(1 for k, _ in ms if k == b'CWR1') >= 2)
+            st1, more1, buf = ask_status(conn, buf, 'a%d' % cycle)
+            st2, more2, buf = ask_status(conn, buf, 'b%d' % cycle)
+            sessions.append(st1['session'])
+            self.assertTrue(st1['connected'])
+            self.assertLess(st1['framesSent'], st2['framesSent'], 'cycle %d: frame number increases within a connection' % cycle)
+            self.assertLessEqual(st1['framesSent'], 2 + more1 + 1, 'cycle %d: frame number starts again for a new connection (not cumulative)' % cycle)
+            if last_status is not None:
+                self.assertLess(st1['framesSent'], last_status['framesSent'] + 40)
+            last_status = st2
+            conn.close()  # the app went away (restart): the bridge must notice and drop, then connect again
+            for _ in range(20):
+                clock[0] += 0.07
+                sender.read_commands()
+                if not sender.connected:
+                    break
+            self.assertFalse(sender.connected, 'cycle %d: closed connection noticed' % cycle)
+            if cycle == 0:
+                baseline = (self.fds(), len(self.scene.handlers), self.scene.offscreens_alive, len(self.scene.timers))
+        self.assertEqual(sessions, list(range(1, 31)), 'one new session per reconnect, never skipped or reused')
+        self.assertEqual((self.fds(), len(self.scene.handlers), self.scene.offscreens_alive, len(self.scene.timers)), baseline,
+                         'open files/sockets · draw handlers · GPU offscreens · timers after 30 reconnects')
+        self.assertLessEqual(self.scene.offscreens_alive, 2)
+        self.assertEqual(len(self.scene.handlers), 1)
+
+    def test_thirty_bridge_restarts_release_the_port_and_leave_no_handlers(self):
+        import types
+        exits = []  # atexit._ncallbacks() never goes down in CPython (freed slots stay counted), so watch register/unregister
+        self.bb.atexit = types.SimpleNamespace(register=exits.append, unregister=lambda f: exits.remove(f) if f in exits else None)
+        before = (len(self.scene.handlers), len(self.scene.bpy.app.handlers.load_post), self.fds())
+        for i in range(30):
+            self.bb.start_interactive()  # binds UDP 7402: fails with "address in use" if the last one did not release it
+            bridge = self.scene.bpy.app.driver_namespace.pop('cw_bridge')
+            self.assertEqual((len(self.scene.handlers), len(exits)), (before[0] + 1, 1))
+            bridge.close()
+            self.assertIsNone(bridge.tick(), 'its timer stops')
+        self.assertEqual((len(self.scene.handlers), len(self.scene.bpy.app.handlers.load_post), self.fds()), before,
+                         'draw handlers · load handlers · open sockets after 30 restarts')
+        self.assertEqual(exits, [], 'no exit callback left behind (each kept the old bridge alive before)')
+
+
+class Minimized(Base):
+    """§16.1-7: a minimized Blender window (0 px 3D view) used to give no reason at all ("cause unknown"); now status says so."""
+
+    def test_zero_size_3d_view_is_named_in_status_and_cleared_when_it_draws_again(self):
+        import socket
+        import types
+        region = types.SimpleNamespace(type='WINDOW', width=0, height=0)
+        area = types.SimpleNamespace(type='VIEW_3D', regions=[region], spaces=types.SimpleNamespace(active=types.SimpleNamespace(region_3d=object())))
+        self.scene.bpy.context.window_manager = types.SimpleNamespace(windows=[types.SimpleNamespace(screen=types.SimpleNamespace(areas=[area]))])
+        self.scene.bpy.context.region = region
+        sender = self.bb.PictureSender()
+        app, theirs = socket.socketpair()
+        self.addCleanup(app.close)
+        theirs.setblocking(False)
+        sender.sock, sender.connected = theirs, True
+        sender.capture_from_timer(100.0)
+        st = sender.status(100.0)
+        self.assertIn('minimized', st['timerIdle'])
+        self.assertEqual(st['framesDrawn'], 0)
+        region.width, region.height = 960, 540
+        sender.last = 0.0
+        sender.capture_from_timer(101.0)
+        self.assertEqual(sender.status(101.0)['timerIdle'], '', '다시 그리면 이유를 지움')
+        self.assertEqual(sender.frames_sent, 1)
+
+    def test_no_3d_view_open_is_named(self):
+        import socket
+        import types
+        self.scene.bpy.context.window_manager = types.SimpleNamespace(windows=[types.SimpleNamespace(screen=types.SimpleNamespace(areas=[types.SimpleNamespace(type='PROPERTIES')]))])
+        sender = self.bb.PictureSender()
+        app, theirs = socket.socketpair()
+        self.addCleanup(app.close)
+        sender.sock, sender.connected = theirs, True
+        sender.capture_from_timer(100.0)
+        self.assertIn('no 3D view', sender.status(100.0)['timerIdle'])
 
 
 if __name__ == '__main__':
