@@ -79,8 +79,10 @@ PK-19 UI 일체(P2, 대부분 뒤) · PK-20 검증·배포(마지막, CI 부분�
 |---|---|---|---|---|---|---|---|---|
 | PK-00 | 총괄 | 통합 | IMPLEMENTED | 독립 검토 UNVERIFIED | — | check 대기 | — | Codex 없음 |
 | PK-01 | A | claude/pk-01-windows | 원인 2개 + Windows 시험 4개 고침(통합에 있음) | **de20838: windows 전체 통과(부팅·smoke·데스크톱·스크립트·ZIP) + check 통과** — 1/3 | — | 진행 | ZIP 열림 UNVERIFIED | 같은 SHA 3연속 |
-| PK-02 | B | claude/pk-02-blender | IMPLEMENTED(통합) | fake-sdk·loopback | — | — | 2B UNVERIFIED | 새 다리 설치 승인 |
-| PK-03 | C | claude/pk-03-live | IMPLEMENTED(통합) | fake-scheduler | — | — | 3A-PK03 UNVERIFIED | 시험 세트·설치 승인 |
+| PK-02 | B | claude/pk-02-blender | IMPLEMENTED — **#69 통합(d2e0dd4)** | fake-sdk 77·loopback | #69 merged | windows ✓ · check 결제로 안 돎 | 2B UNVERIFIED | REAL-APP-INSTALL-Q |
+| PK-03 | C | claude/pk-03-live | PARTIAL — **#68 통합(c56b40e)** | fake-scheduler·loopback | #68 merged | windows ✓ · check 결제로 안 돎 | 3A-PK03 UNVERIFIED | REAL-APP-INSTALL-Q · MESH-RESTORE-Q · AUTOMATION-WRITE-Q |
+| PK-06 | B2 | claude/pk-06-blender-pick | 시작(546aacf) | — | — | — | — | — |
+| PK-18 | C2 | claude/pk-18-transactions | 시작(546aacf) — 계약 v0는 총괄 | — | — | — | — | — |
 | PK-04 | 총괄 | 통합 | IMPLEMENTED(계약 v0, 저장 형식 불변) | unit 8 | — | — | — | — |
 | PK-05 | 총괄 | 통합 | 계약 v0 + 결과 화면 1단계(고른 물체 패널에 누가 만들었나·근거) | unit 5 · e2e 1줄 | — | 통합 브랜치 CI | — | TD 장 번호·받은 시각 = B에게 요청 |
 | PK-08 | D | claude/pk-08-audio-select | 시작 | — | — | — | — | — |
