@@ -1,0 +1,7 @@
+# 로컬 CI 실행 기록 (LOCAL-CI-01 — `app/tools/local-ci.ts`, DEV_CHECKS §16)
+통합 전 전체 검사(총괄)를 한 줄씩. 로그 전체는 실행한 기계의 `app/.check/local-ci/<sha>-<시각>.log`(저장소에 넣지 않음 — 개인 경로·긴 출력), 요약은 PR·Issue 댓글.
+GitHub 커밋 상태(local-ci/check)는 이 클라우드의 GitHub 프록시가 쓰기를 막아(403) 올리지 못함.
+
+| 시각(UTC) | 커밋 | 브랜치 | 범위 | 단계 | 결과 | 환경 |
+|---|---|---|---|---|---|---|
+| 2026-11-09 01:15 | `4638f4b501` | (CI worktree, detached) | full | typecheck ✓ · lint ✓ · unit ✓(918) · outside-node ✓(111) · outside-python ✓(77) · e2e ✓(137, 553.9초) · inventory ✗(PR #68 새 시험 16·이름 바뀐 1을 목록에 안 넣음 — 총괄 실수, 다음 커밋에서 고침) · windows NOT RUN | **실패(목록만)** | Linux 2 CPU 7GB · Chromium headless shell 1243 · numpy 2.2.6 |

@@ -112,11 +112,13 @@ if (process.argv.includes('--status')) {
   else if (dirty) console.log('커밋 안 된 변경이 있어 커밋 상태로 올리지 않아요(그 커밋을 검사한 것이 아님)')
   else {
     const failed = results.find((r) => r.status === 'failed')
-    spawnSync('gh', ['api', '-X', 'POST', `repos/ronarkim-max/creative-workstation/statuses/${sha}`, '-f', `state=${allPassed ? 'success' : 'failure'}`, '-f', 'context=local-ci/check',
-      '-f', `description=${(allPassed ? 'check.yml 단계 전부 통과(로컬, windows는 안 돎)' : `실패: ${failed?.name ?? '?'}`).slice(0, 140)}`], { stdio: 'inherit' })
+    const st = spawnSync('gh', ['api', '-X', 'POST', `repos/ronarkim-max/creative-workstation/statuses/${sha}`, '-f', `state=${allPassed ? 'success' : 'failure'}`, '-f', 'context=local-ci/check',
+      '-f', `description=${(allPassed ? 'check.yml 단계 전부 통과(로컬, windows는 안 돎)' : `실패: ${failed?.name ?? '?'}`).slice(0, 140)}`], { encoding: 'utf8' })
+    // 이 클라우드의 GitHub 프록시는 커밋 상태 쓰기를 막는다(403, 2026-11-09 확인) → PR/이슈 댓글(--pr/--issue)과 저장소 기록(RUNS.md)으로 남김
+    console.log(st.status === 0 ? '커밋 상태 올림(local-ci/check)' : `커밋 상태를 못 올림(${(st.stdout + st.stderr).match(/HTTP \d+/)?.[0] ?? '오류'}) — --pr/--issue 댓글과 docs/working/local-ci/RUNS.md로 남기세요`)
   }
 }
-const pr = arg('--pr')
+const pr = arg('--pr') ?? arg('--issue')
 if (pr) {
   const body = [`### local-ci \`${sha.slice(0, 10)}\` — ${allPassed ? '✅ check.yml 단계 전부 통과' : full ? '❌ 실패' : '부분 검사(전체 통과 아님)'}${dirty ? ` (커밋 안 된 변경 ${dirty}개 포함)` : ''}`,
     '', '| 단계 | 결과 | 초 |', '|---|---|---|', ...results.map((r) => `| ${r.name} | ${r.status} | ${r.seconds} |`), `| windows.yml | **NOT RUN**(이 기계 아님) | — |`,
@@ -125,4 +127,6 @@ if (pr) {
   writeFileSync(`${base}.pr.md`, body)
   spawnSync('gh', ['api', '-X', 'POST', `repos/ronarkim-max/creative-workstation/issues/${pr}/comments`, '-F', `body=@${base}.pr.md`], { stdio: 'inherit' })
 }
+// 저장소에 남길 한 줄(총괄이 통합 전 전체 검사 때 docs/working/local-ci/RUNS.md에 붙임)
+writeFileSync(`${base}.row.md`, `| ${summary.at.slice(0, 16).replace('T', ' ')} | \`${sha.slice(0, 10)}\` | ${branch}${dirty ? ` (+변경 ${dirty})` : ''} | ${summary.scope.split('(')[0]} | ${results.map((r) => `${r.id} ${r.status === 'passed' ? '✓' : r.status === 'failed' ? '✗' : '—'}`).join(' · ')} · windows NOT RUN | ${allPassed ? '**통과**' : '**실패**'} | ${environment.machine.split(' · ')[1] ?? ''} · Chromium ${environment.chromium.match(/\d{3,4}/g)?.at(-1) ?? '?'} · numpy ${py.numpy} |\n`)
 process.exit(full ? (allPassed ? 0 : 1) : results.every((r) => r.status === 'passed') ? 0 : 1)
