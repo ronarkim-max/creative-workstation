@@ -185,3 +185,7 @@
 ## REAL-APP-INSTALL-Q (2026-11-09, Claude 총괄) — **답 대기**
 - 배경: PK-01~03의 실제 프로그램 확인을 하려면 사용자 PC에 새 실행본(Windows ZIP)을 풀고, Blender에 새 다리 시작 파일을, Ableton에 새 cw_live.js·cw_max_net.js·cw_max_patch.js를 넣어야 함(사용자 환경 변경). 시험은 새 빈 Live 세트·Blender 사본 파일에서만, Claude가 agent-desktop으로 순서대로(REAL_APP_CHECKLIST 2B·3A-PK03).
 - 질문: (권장) 허용 — 기존 실행본·시작 파일은 백업하고 덮지 않음(새 폴더), 끝나면 그대로 둘지·되돌릴지 물음 / 나중에.
+
+## FUSE-Q (2026-11-09, Claude — PK-01 작업자 A 보고, PK-20에서 정함) — **답 대기**
+- 배경: 묶은 exe의 Electron 보안 퓨즈(RunAsNode·NodeOptions·NodeCliInspect)는 지금 공식 기본값(켜짐). 끄면 배포본이 조금 더 단단해지지만 같은 exe를 Playwright로 켜 시험할 수 없어 "시험한 것 = 나가는 것"이 깨짐.
+- 질문: (권장) 지금 유지하고 PK-20에서 "시험용 묶음 / 배포용 묶음(퓨즈 끔)"으로 나눌지 정함 / 지금 끔(시험은 따로 묶음으로만).
