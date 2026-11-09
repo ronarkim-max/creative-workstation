@@ -25,6 +25,17 @@ describe('LIB-STORE-Q', () => {
     expect(writes).toEqual([])
     expect(mergeLibraries(lib('a'), lib('a')).items.length).toBe(1)
   })
+  it('도구(skills)·끌기 조작기(controls)도 합침 — 저장소 것 + 이번 실행에서 더한 것(같은 ID는 저장소 것) · 다시 켜도 안 사라짐(PK-17 요청 0)', () => {
+    const sk = (id: string, name = id) => ({ id, name }) as unknown as NonNullable<LibraryState['skills']>[number]
+    const ct = (id: string) => ({ id, name: id, nodeKind: 'x', nodeId: 'n', x: null, y: null, gain: 1 }) as unknown as NonNullable<LibraryState['controls']>[number]
+    const stored = { ...lib('a'), skills: [sk('s1', '저장소'), sk('s2')], controls: [ct('c1')] }
+    const current = { ...lib('a'), skills: [sk('s1', '이번'), sk('s3')] }
+    const m = mergeLibraries(stored, current)
+    expect(m.skills!.map((s) => s.id)).toEqual(['s3', 's1', 's2'])
+    expect(m.skills!.find((s) => s.id === 's1')!.name).toBe('저장소')
+    expect(m.controls!.map((c) => c.id)).toEqual(['c1'])
+    expect(mergeLibraries(lib('a'), lib('a'))).not.toHaveProperty('skills')
+  })
   it('읽기 오류·망가진 형식·모양이 다른 항목이 있으면 쓰지 않음(덮어서 잃지 않게)', async () => {
     const e = fake(null, 'EACCES'); expect(await loadFromBackend(e.b, lib('a'))).toMatchObject({ kind: 'error' }); expect(e.writes).toEqual([])
     const broken = fake('{nope'); expect((await loadFromBackend(broken.b, lib('a'))).kind).toBe('error'); expect(broken.writes).toEqual([])
