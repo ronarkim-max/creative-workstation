@@ -129,6 +129,7 @@
 | H5 | 그물 멈추기 | 우리가 넣은 값만 원래대로(사람이 바꾼 값은 그대로) · 원래 세트 파일 안 바뀜 |
 | H6 | 쓰는 중 앱 끄기 | Live에 늦은 값이 안 들어감(쓰기 끔) |
 통과하면 `app/src/loop/mesh.ts` `LIVE_WRITE_SAFE`를 켜는 결정을 사용자에게(그 전에는 끈 채).
+- **시험 도구(총괄 2026-11-09 14:3x):** 포장본은 원격 디버깅을 거절하고 그물의 Live 쓰기는 꺼져 있어 H1~H4·H6의 "N번/초 계속 쓰기"를 화면으로 못 만든다 → `desktop/live-soak.cjs`: 환경 변수 `CW_LIVE_SOAK={"path":"/live/t<트랙>/d<장치>","par":"p<번호>","hz":2,"minutes":10,"label":"H1"}`가 있을 때만 main이 같은 Live 다리(abletonSet·trace id)로 값을 보내고 5초마다 답을 기다리는 stats로 Live 응답 시간을 잰다(4초 넘으면 '답 없음'). 기록 = `문서\Creative-Workstation\live-soak\<label>-<시각>.jsonl`(새 파일). **앱 그물 경로(LIVE_MIN_MS·1% 거르기·그물 판 거절 글·MESH-RESTORE 알림)는 이 도구로 시험되지 않음** — 그 칸은 따로 적는다. 제품 기본값·LIVE_WRITE_SAFE는 그대로.
 
 ## 4. 결과를 남기는 곳
 GitHub Issue #7에 이 표를 복사해 결과 칸만 채우면 된다. Claude가 `STATUS_REGISTRY.md` 시험 등급을 real-app으로 올리고, 안 된 칸을 고친다.
