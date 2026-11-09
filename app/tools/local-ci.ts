@@ -19,6 +19,11 @@ import { cpus, totalmem, platform, release } from 'node:os'
 import { resolve } from 'node:path'
 
 const app = resolve(new URL('..', import.meta.url).pathname), repo = resolve(app, '..')
+// 고정 포트를 쓰는 검사는 한 번에 하나: 잠금 없이 불렸으면 flock 아래에서 자기 자신을 다시 실행(Linux·macOS — Windows는 잠금 없이)
+if (!process.env.CW_CI_LOCKED && platform() !== 'win32' && spawnSync('sh', ['-c', 'command -v flock'], { encoding: 'utf8' }).status === 0) {
+  const r = spawnSync('flock', ['/tmp/cw-desktop-tests.lock', process.execPath, ...process.argv.slice(1)], { stdio: 'inherit', env: { ...process.env, CW_CI_LOCKED: '1' } })
+  process.exit(r.status ?? 1)
+}
 const arg = (k: string) => { const i = process.argv.indexOf(k); return i >= 0 ? process.argv[i + 1] : undefined }
 const only = arg('--only')?.split(',').filter(Boolean)
 const git = (...a: string[]) => { try { return execFileSync('git', a, { cwd: repo, encoding: 'utf8' }).trim() } catch { return '' } }
