@@ -10,7 +10,8 @@
 import { createDocumentStore } from '../model/history.ts'
 import { createProposal, parseProject, type Experiment, type ProposalResult } from '../model/session.ts'
 import { executeTransaction, type Op } from '../model/commands.ts'
-import type { Edge, Project } from '../model/types.ts'
+import type { Edge, GraphNode, Project } from '../model/types.ts'
+import type { CommandState } from '../model/commands.ts'
 import type { LibraryItem } from './library.ts'
 import { captureFidelity, type Fidelity } from './fidelity.ts'
 
@@ -95,15 +96,23 @@ export function objectChanges(v: Version, nodeIds: readonly string[]): PickedCha
   return out
 }
 
-/** 결과에서 고른 것만 가져오기(구조까지): 값, 더한/뺀 노드, 더한/뺀 연결. key는 고르기용. */
+/**
+ * 결과에서 고른 것만 가져오기(구조까지): 값, 식(코드), 이름, 더한/뺀 노드, 더한/뺀 연결 + PK-11 궤적 구간(그 버전이 낸 값을 기록 재료 노드로). key는 고르기용.
+ * PK-11: 식·이름은 전에는 말없이 빠졌다(버전에서 식을 고쳐도 "바꾼 것이 없어요") — 이제 나온다.
+ */
 export type PickedItem =
   | { kind: 'param'; key: string; label: string; change: PickedChange }
+  | { kind: 'code'; key: string; label: string; nodeId: string; before: string; after: string }
+  | { kind: 'rename'; key: string; label: string; nodeId: string; from: string; to: string }
   | { kind: 'node-add'; key: string; label: string; nodeId: string }
   | { kind: 'node-remove'; key: string; label: string; nodeId: string }
   | { kind: 'edge-add'; key: string; label: string; edge: Edge }
   | { kind: 'edge-remove'; key: string; label: string; edge: Edge }
+  /** PK-11 궤적 구간: 버전이 그 구간에 실제로 낸 값(계산이 아니라 결과 값 — baked)을 기록 재료 노드로 원래 작품에 더함 */
+  | { kind: 'segment'; key: string; label: string; node: GraphNode; position: { x: number; y: number } }
 
-function upstream(p: Project, start: readonly string[]): Set<string> {
+/** 그 노드들로 들어오는(거슬러 올라간) 노드 전부(자기 포함) */
+export function upstream(p: Project, start: readonly string[]): Set<string> {
   const { nodes, edges, edgeOrder } = p.composition
   const seen = new Set(start.filter((id) => nodes[id])), queue = [...seen]
   while (queue.length) {
@@ -113,7 +122,7 @@ function upstream(p: Project, start: readonly string[]): Set<string> {
   return seen
 }
 const edgeText = (p: Project, e: Edge) => `${p.composition.nodes[e.source.nodeId]?.label ?? e.source.nodeId}.${e.source.portId} → ${p.composition.nodes[e.target.nodeId]?.label ?? e.target.nodeId}.${e.target.portId}`
-const sameEdge = (a: Edge, b: Edge) => a.source.nodeId === b.source.nodeId && a.source.portId === b.source.portId && a.target.nodeId === b.target.nodeId && a.target.portId === b.target.portId
+export const sameEdge = (a: Edge, b: Edge) => a.source.nodeId === b.source.nodeId && a.source.portId === b.source.portId && a.target.nodeId === b.target.nodeId && a.target.portId === b.target.portId
 
 /**
  * 고른 물체(producers = 그 물체를 그리는 노드, included = 함께 넣기로 고른 것)를 만드는 범위에서 이 버전이 갈라진 뒤 바꾼 것.
@@ -125,6 +134,12 @@ export function objectDiff(v: Version, producers: readonly string[], included: r
   const out: PickedItem[] = []
   const inScope = [...new Set([...b.composition.nodeOrder.filter((id) => rb.has(id)), ...a.composition.nodeOrder.filter((id) => ra.has(id))])]
   for (const c of objectChanges(v, inScope)) out.push({ kind: 'param', key: `p:${c.nodeId}/${c.paramId}`, label: c.label, change: c })
+  for (const id of inScope) {
+    const was = a.composition.nodes[id], now = b.composition.nodes[id]
+    if (!was || !now) continue
+    if (was.code?.source !== undefined && now.code?.source !== undefined && was.code.source !== now.code.source) out.push({ kind: 'code', key: `c:${id}`, label: `${now.label} · 식`, nodeId: id, before: was.code.source, after: now.code.source })
+    if (was.label !== now.label) out.push({ kind: 'rename', key: `r:${id}`, label: `${was.label} → ${now.label}`, nodeId: id, from: was.label, to: now.label })
+  }
   for (const id of b.composition.nodeOrder) if (rb.has(id) && !a.composition.nodes[id]) out.push({ kind: 'node-add', key: `n+:${id}`, label: b.composition.nodes[id]!.label, nodeId: id })
   for (const id of a.composition.nodeOrder) if (ra.has(id) && !b.composition.nodes[id]) out.push({ kind: 'node-remove', key: `n-:${id}`, label: a.composition.nodes[id]!.label, nodeId: id })
   const ea = a.composition.edges, eb = b.composition.edges
@@ -134,26 +149,39 @@ export function objectDiff(v: Version, producers: readonly string[], included: r
 }
 
 /**
- * 고른 항목만 원래 작품에 넣을 제안(갈라진 시점 기준 → 원래 작품에 적용할 때 기존 충돌 검사).
- * 순서: 연결 빼기 → 노드 빼기(딸린 연결도 같이) → 노드 더하기(버전의 자리 그대로) → 연결 더하기 → 값.
+ * 고른 항목만 원래 작품에 넣을 제안. 기준 작품(on):
+ *  - 없으면 갈라진 시점 작품(옛 길) — 원래 작품에 적용할 때 기존 충돌 검사(그새 바뀐 것을 읽으면 확인).
+ *  - PK-11: 지금 원래 작품(CommandState)을 주면 그 위에서 바로 검사·제안(3-way로 미리 충돌을 보인 경우) — 갈라진 쪽(부모 버전)에서 생겨 원래에 없는 노드도 더할 수 있다.
+ * 순서: 연결 빼기 → 노드 빼기(딸린 연결도 같이) → 노드 더하기(버전의 자리 그대로) → 연결 더하기 → 값 → 식 → 이름 → 궤적 구간(기록 노드).
  * 더한 연결이 고르지 않은 새 노드를 쓰면 지어내지 않고 이유를 돌려준다.
  */
-export function proposalFromPicks(v: Version, picks: readonly PickedItem[], label: string): ProposalResult | { ok: false; error: { message: string } } {
-  const b = v.experiment.store.getCommittedState().document, base = v.experiment.base.document
+export function proposalFromPicks(v: Version, picks: readonly PickedItem[], label: string, on?: CommandState): ProposalResult | { ok: false; error: { message: string } } {
+  const b = v.experiment.store.getCommittedState().document, target = on ?? v.experiment.base, base = target.document
+  const where = on ? '지금 원래 작품' : '갈라진 시점 작품'
   const addIds = new Set(picks.flatMap((p) => (p.kind === 'node-add' ? [p.nodeId] : []))), removeIds = new Set(picks.flatMap((p) => (p.kind === 'node-remove' ? [p.nodeId] : [])))
   for (const p of picks) if (p.kind === 'edge-add') for (const id of [p.edge.source.nodeId, p.edge.target.nodeId]) {
     if (!base.composition.nodes[id] && !addIds.has(id)) return { ok: false, error: { message: `연결 "${p.label}"은(는) 새 노드 "${b.composition.nodes[id]?.label ?? id}"가 필요해요. 그 노드도 함께 골라 주세요.` } }
     if (removeIds.has(id)) return { ok: false, error: { message: `연결 "${p.label}"이(가) 빼기로 고른 노드를 써요.` } }
   }
+  for (const p of picks) {
+    if (p.kind === 'node-add' && base.composition.nodes[p.nodeId]) return { ok: false, error: { message: `"${p.label}"은(는) ${where}에 이미 같은 ID로 있어요(더하지 않음).` } }
+    if (p.kind === 'node-add' && !b.composition.nodes[p.nodeId]) return { ok: false, error: { message: `"${p.label}"이(가) 버전에 없어요.` } }
+    if ((p.kind === 'param' || p.kind === 'code' || p.kind === 'rename') && !addIds.has(p.kind === 'param' ? p.change.nodeId : p.nodeId) && !base.composition.nodes[p.kind === 'param' ? p.change.nodeId : p.nodeId]) return { ok: false, error: { message: `"${p.label}"의 노드가 ${where}에 없어요 — 그 노드 더하기도 함께 골라 주세요.` } }
+    if (p.kind === 'segment' && base.composition.nodes[p.node.id]) return { ok: false, error: { message: `기록 노드 ID "${p.node.id}"가 이미 있어요.` } }
+  }
+  const has = (e: Edge) => { const x = base.composition.edges[e.id]; return !!x && sameEdge(x, e) }
   const ops: Op[] = []
-  for (const p of picks) if (p.kind === 'edge-remove' && !removeIds.has(p.edge.source.nodeId) && !removeIds.has(p.edge.target.nodeId)) ops.push({ type: 'edge.disconnect', args: { edgeId: p.edge.id } })
-  for (const p of picks) if (p.kind === 'node-remove') ops.push({ type: 'node.remove', args: { nodeId: p.nodeId } })
+  for (const p of picks) if (p.kind === 'edge-remove' && !removeIds.has(p.edge.source.nodeId) && !removeIds.has(p.edge.target.nodeId) && has(p.edge)) ops.push({ type: 'edge.disconnect', args: { edgeId: p.edge.id } })
+  for (const p of picks) if (p.kind === 'node-remove' && base.composition.nodes[p.nodeId]) ops.push({ type: 'node.remove', args: { nodeId: p.nodeId } })
   for (const p of picks) if (p.kind === 'node-add') ops.push({ type: 'node.add', args: { node: structuredClone(b.composition.nodes[p.nodeId]!), position: structuredClone(b.layout.nodes[p.nodeId] ?? { x: 0, y: 0 }) } })
-  for (const p of picks) if (p.kind === 'edge-add') ops.push({ type: 'edge.connect', args: { edge: structuredClone(p.edge) } })
+  for (const p of picks) if (p.kind === 'edge-add' && !has(p.edge)) ops.push({ type: 'edge.connect', args: { edge: structuredClone(p.edge) } })
   for (const p of picks) if (p.kind === 'param' && !addIds.has(p.change.nodeId)) ops.push({ type: 'param.set', args: { nodeId: p.change.nodeId, paramId: p.change.paramId, base: p.change.after } })
-  if (!ops.length) return { ok: false, error: { message: '가져올 것을 골라 주세요.' } }
+  for (const p of picks) if (p.kind === 'code' && !addIds.has(p.nodeId) && !removeIds.has(p.nodeId)) ops.push({ type: 'node.code.set', args: { nodeId: p.nodeId, source: p.after } })
+  for (const p of picks) if (p.kind === 'rename' && !addIds.has(p.nodeId) && !removeIds.has(p.nodeId)) ops.push({ type: 'node.rename', args: { nodeId: p.nodeId, label: p.to } })
+  for (const p of picks) if (p.kind === 'segment') ops.push({ type: 'node.add', args: { node: structuredClone(p.node), position: structuredClone(p.position) } })
+  if (!ops.length) return { ok: false, error: { message: picks.length ? `가져올 것이 없어요 — 고른 것이 ${where}에 이미 같아요.` : '가져올 것을 골라 주세요.' } }
   const tx = { id: `bring-${v.id}-${ops.length}-${picks.map((p) => p.key).join('|').length}`, label, origin: 'user' as const, ops }
-  const dry = executeTransaction(v.experiment.base, tx)
-  if (!dry.ok) return { ok: false, error: { message: `갈라진 시점 작품에 넣어 보니 안 돼요: ${dry.error.message}` } }
-  return createProposal(v.experiment.base, tx, { readKeys: dry.entry.readKeys, scope: dry.entry.writeKeys })
+  const dry = executeTransaction(target, tx)
+  if (!dry.ok) return { ok: false, error: { message: `${where}에 넣어 보니 안 돼요: ${dry.error.message}` } }
+  return createProposal(target, tx, { readKeys: dry.entry.readKeys, scope: dry.entry.writeKeys })
 }
