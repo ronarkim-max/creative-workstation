@@ -57,6 +57,29 @@
 | B2-9 | 짓기 없이 Blender 최소화 3초 이상 | 결과 화면 상태 줄에 네 상태(실행·연결·새 장·표시) + "최소화된 동안은 그림이 멈춰요" · 다시 띄우면 돌아오고 줄이 사라짐 · timerIdle이 0 px인지 까만 장인지 기록 |
 | B2-10 | Blender 강제 종료 뒤 결과 화면 | "Blender 실행 모름(…구별하지 못해요)" — '꺼짐'이라 단정하지 않음 |
 
+## 2C. 실제 PC 검증 2026-11-09 (REAL-APP-INSTALL-01, Claude가 agent-desktop + 화면 조작으로 — 사용자 외출 중) — 실행본 **295eff8**(전체 로컬 CI 통과 SHA)
+설치·백업: 새 실행본은 `문서\Creative-Workstation\real-app-test-295eff8\`(공식 Electron 45.2.1, ZIP SHA-256 f536625f…). 시작 전에 옛 CW만 닫고 `backup-20261109-before\`에 userData.tar(설정·라이브러리, 캐시 뺌)·documents-core.tar(link-token·시작 .toe·Library·projects·max·max-rules·tree·renders)·ableton-cw-bridge(옛 amxd·js) + SHA256SUMS + RESTORE.txt. `mcp`·`mcp-trial`은 크기 때문에 백업 안 함(앱이 읽기만). 사용자 선택: 저장 안 한 옛 TD·Blender는 저장 없이 닫고 새 창에서.
+| # | 확인 | 결과 | 근거 |
+|---|---|---|---|
+| W1 | ZIP 풀어 켜기 | ✅ | 부팅 기록 main-start→…→renderer-check(bridge true, root 1) · 첫 화면·글꼴 정상 |
+| W2 | 실패 주입(사본 `fault copy with space` · 별도 프로필): 공백 경로 차가운 켜기 / 같은 프로필 다시 / 켠 뒤 강제 종료 → 다시 | ✅ ✅ ✅ | 세 경우 모두 부팅 단계 끝까지 · 잠금·프로필 안 망가짐. 단 "창이 막 만들어진 순간" 끊기는 시점을 못 맞춤 → **UNVERIFIED** |
+| W3 | ui/index.html 없음 | ✅ | 멈춤 없이 이름 있는 오류 상자(ERR_FILE_NOT_FOUND + 고칠 곳) |
+| W4 | mcp-hub.cjs 없음 | ❌ → 고침 ✅ | 보통 모드: 오류 상자 → 확인 → **프로세스 3개(main·gpu·network)가 창 없이 남음**(다음 켜기가 단일 실행 잠금에 막힘) · 진단 모드: 상자도 없이 남음. 고침 6e2bd92(시작 중 예외 = 기록 → 이유 상자 → 끝냄). 사본에 같은 고침을 넣어 실기기 재확인: 두 모드 모두 확인 뒤 프로세스 0개 |
+| W5 | 실행 권한 거부(icacls) | 못 해 봄 | 시스템 권한 바꾸기라 안 함 |
+| B-a | 새 다리 Blender(공장 장면, `--factory-startup --python` 새 실행본 다리) → 결과 화면 | ✅ | "Blender 실제 화면 · 초당 10장" |
+| B-b (PK-06) | 결과 화면에서 큐브 누르기 | ✅ | "고른 것 · Blender Cube" · 읽기만 · 맞은 물체 Cube 면 4(원래 메시 면, 같은 장면) · 재질 Material 셰이더 노드 2개 "어느 노드인지 아직 몰라요" · 그 장 51ms 전·프레임 1·원근·맞은 자리 (1, -0.574, 0.601) — 큐브 앞면 x=1과 맞음 |
+| B-c (PK-06) | 빈 바닥 누르기 | ✅ | "모름 · 그 자리에는 Blender 표면이 없어요" — 지어내지 않음 |
+| B2-9 | Blender 최소화 5초 | ✅(그림 유지) | 최소화 중에도 초당 9장 실제 그림 · 멈춤 문구 안 나옴(나올 일이 없음) |
+| B2-10 | Blender 강제 종료 | ✅ | "Blender 실행 (모름 — 꺼졌는지 다리만 멈췄는지 구별 못 해요)" · "기다리는 중 · 임시 MOCK" |
+| B2-6 | 다시 켜면 스스로 이어짐 | ✅(앱이 보이면) | 다리: connected, 5798장 보냄, 실패 0 · 앱: Blender가 전체 화면으로 덮는 동안 화면이 10분 넘게 '기다리는 중'에 멈춤 → 앱을 앞으로 가져오자 곧 초당 10장. **결함: 가려진 창의 렌더러 타이머가 멈춤 → 그물·탭·잇기도 멈춤** → 고침 f1366d8(backgroundThrottling false) · 실기기 재확인 **UNVERIFIED**(다음 실행본) |
+| B-q | Blender 종료 때 "Blender has stopped working" | 우리 탓 아님 | 옛 다리·새 다리·**다리 없는 공장 Blender**까지 모두 agent-desktop 닫기에서 같은 null 실행 예외(Python 프레임 없음) — Blender 5.2.2/닫는 방식 문제 |
+| B2-1~4·7·8 | MCP 짓기 뒤 그림 복구·장면 바꾸기·무거운 GN·다른 파일 열기 | 못 해 봄 | 다음 |
+| T-a | TD(시작 파일이 연 `Desktop\NewProject.1.toe`, 저장 안 함)에 새 다리를 메모리에서만 갈아 끼움(touchdesigner_refresh_bridge.py) | ✅ | "bridge code refreshed (50457 chars) and pick code (28168 chars)" · 결과 화면 = TD 합성(Blender 그림 합쳐짐) + 단계 띠 |
+| T-b (PK-07) | TD 합성 그림에서 큐브 자리 누르기 | ✅ | 실제 사슬 out_picture ← combine(screen) ← turn·from_blender ← look · 몫 Blender 64% / noise 36%(재구성) · combine 관찰값 (0.62,0.51,0.68) = screen 식 1-(1-0.40)(1-0.38…) 손 계산과 맞음 · "하나로 못 정함" · "TD 답은 고른 장보다 86ms 뒤" |
+| T-c (PK-07→06) | "Blender에서 이어 고르기" | ✅ | TD 점 → Blender Cube 면 4 — 최종 합성의 한 점에서 그것을 만든 Blender 물체까지 |
+| L·M | Live·Max(PK-03 H1~H6) | 진행 중 | 테스트 장치 사본 `User Library\…\Creative Workstation\CW Bridge test 295eff8\`(옛 장치·js는 그대로, 백업 있음) |
+| S | 소리 고르기 실제 출력·신호 분석(PK-08) | 못 해 봄 | 다음 |
+
 ## 3. 앱만 (TD·Blender 없이도 됨)
 | # | 해 볼 것 | 기대 | 결과 |
 |---|---|---|---|
