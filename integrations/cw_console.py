@@ -12,7 +12,7 @@ link-token은 앱이 켤 때마다 새로 만드는 비밀 값(~/Documents/Creat
 비밀 값 파일이 없으면 콘솔은 닫힌 채(옛 앱·시험).
 
 시간 한도·멈추기: sys.settrace로 Python 줄마다 시계를 보고, 한도를 넘거나 앱이 멈추기를 눌렀으면(같은 폴더 console-stop 파일에
-그 id, 0.2초마다 확인) 실행을 끊는다. 한계(정직하게): C로 된 긴 호출 하나(예: 렌더 한 번, 큰 bpy.ops) 안에서는 끊지 못하고 그 호출이
+그 id가 한 줄로, 0.2초마다 확인) 실행을 끊는다. 한계(정직하게): C로 된 긴 호출 하나(예: 렌더 한 번, 큰 bpy.ops) 안에서는 끊지 못하고 그 호출이
 끝난 뒤에 끊는다 · 스크립트가 맨 except:로 잡으면 계속 갈 수 있다 · 줄마다 확인하므로 Python 코드가 느려진다.
 되돌리기: 앱은 스크립트가 무엇을 바꾸는지 다 알 수 없다 — 되돌리기 없음(앱 화면이 실행 전에 그렇게 말한다).
 """
@@ -58,9 +58,10 @@ def read_token(home=None):
 
 
 def read_stop(home=None):
+    '''The ids the app asked to stop (one per line; the app writes them when the person presses stop).'''
     try:
         with open(stop_path(home), encoding='ascii') as handle:
-            return handle.read(80).strip()
+            return handle.read(4096)
     except (OSError, ValueError):
         return ''
 
@@ -154,7 +155,7 @@ class Console:
                 raise Stopped('time limit %d s' % limit)
             if now >= state['next']:
                 state['next'] = now + STOP_EVERY
-                if self.stop() in (run_id, '*'):
+                if run_id in str(self.stop()).split():
                     state['why'] = 'stopped'
                     raise Stopped('stopped from the app')
             return tracer

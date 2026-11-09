@@ -6,6 +6,7 @@ import { useExternalLink } from './use-external-link.ts'
 import './connections.ts'
 import { buildExternal } from './external-edits.ts'
 import { buildPictureText } from './external-picture.tsx'
+import { BridgeConsole } from './bridge-console.tsx'
 
 const TD_PARAM = { nodeId: 'node-mapper', paramId: 'amount' } as const
 
@@ -95,6 +96,7 @@ export function ExternalPanel({ store }: { store: DocumentStore }) {
     </div>
     {!blender.linkable && bridge && <p className="muted">이 실행본에는 Blender와 실시간으로 잇는 기능이 없어요. 새로 패키징하면 생겨요.</p>}
     {blender.linked && <p aria-live="polite" className="muted">{blender.message || '아직 값이 오가지 않았어요'}</p>}
+    <BridgeConsole />
   </details>
 }
 

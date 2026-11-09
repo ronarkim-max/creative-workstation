@@ -11,6 +11,7 @@ const net = require('node:net');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const crypto = require('node:crypto');
 
 // 포트: 짝 [js]가 'port 7423|7424'로 알려 준다(실앱 2026-11-07: Node for Max는 상자 인자를 process.argv[2]에 두지 않았음 — Live 장치가 Max 포트로 붙었음).
 // 알림이 5초 안에 없으면 인자 중 7423/7424, 그것도 없으면 7424.
@@ -27,6 +28,40 @@ const ACCEPT_MS = Math.min(1000, Math.max(10, Number(process.env.CW_NET_ACCEPT_M
 const RETRY_MAX = RETRY_MS * 4;
 let sock = null, buf = Buffer.alloc(0), timer = null, stopped = false, accepted = false, refusedInRow = 0, refusedTotal = 0;
 
+// SCRIPT-CONSOLE-01 stage 1 (2026-11-09): every line this bridge says (and errors the [js] half reports with 'log') also goes to a
+// small log the app reads — {"v":1,"log":{"since":n}} answered here (CWK1 data), never forwarded to the [js].
+const LOG = [], LOG_LINES = 300, LOG_TEXT = 400;
+let logSeq = 0;
+function note(level, text) {
+  text = String(text).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').slice(0, LOG_TEXT);
+  logSeq += 1; LOG.push({ seq: logSeq, t: Math.round(Date.now()) / 1000, level, text }); if (LOG.length > LOG_LINES) LOG.splice(0, LOG.length - LOG_LINES);
+}
+function logSince(seq) {
+  seq = Number.isInteger(seq) && seq >= 0 ? seq : 0;
+  const first = LOG.length ? LOG[0].seq : logSeq + 1;
+  return { lines: LOG.filter((l) => l.seq > seq).slice(-200), next: logSeq, dropped: seq < first ? Math.max(0, first - seq - 1) : 0 };
+}
+const post = (text, level = 'info') => { note(level, text); try { max.post(text); } catch { /* no console: the log still has it */ } };
+// SCRIPT-CONSOLE-01 stage 2: a script signed with this session's link token (HMAC, same rule as integrations/cw_console.py) is
+// handed to the [js] half (cw_max_patch.js 'cwrun'), which runs it in Max. Unsigned, replayed or Live (7423) requests are refused here.
+const seenRuns = [];
+function consoleCheck(req) {
+  const keys = req && typeof req === 'object' && !Array.isArray(req) ? Object.keys(req).sort().join() : '';
+  if (keys !== 'by,code,id,limit,mac') return 'console request has the wrong shape';
+  const { id, code, by, limit, mac } = req;
+  if (typeof id !== 'string' || !/^c[0-9a-f]{8,32}$/.test(id) || typeof code !== 'string' || code.length < 1 || code.length > 100000
+    || (by !== 'person' && by !== 'ai') || !Number.isInteger(limit) || limit < 1 || limit > 600 || typeof mac !== 'string' || !/^[0-9a-f]{64}$/.test(mac)) return 'console request has the wrong shape';
+  if (PORT === 7423) return 'the script console is not in the Live device yet - use the Max bridge patch (7424)';
+  const t = token();
+  if (!t) return 'no link token in this program - the console stays closed (start the app first)';
+  const want = crypto.createHmac('sha256', t).update(['cw-console-v1', id, by, String(limit), code].join('\n'), 'utf8').digest();
+  const got = Buffer.from(mac, 'hex');
+  if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) { note('warn', `console: refused a request that was not signed with this app's link token (${id})`); return 'console request is not signed by this app - not run'; }
+  if (seenRuns.includes(id)) return 'this console request was already run - not run again';
+  seenRuns.push(id); if (seenRuns.length > 256) seenRuns.shift();
+  return null;
+}
+const answer = (ack, ok, detail, data) => send('CWK1', JSON.stringify({ v: 1, ack, status: ok ? 'applied' : 'rejected', detail: String(detail).slice(0, 380), ...(data ? { data } : {}) }));
 const frame = (magic, text) => { const body = Buffer.from(text, 'utf8'), head = Buffer.alloc(8); head.write(magic, 0, 'ascii'); head.writeUInt32BE(body.length, 4); return Buffer.concat([head, body]); };
 function token() {
   try { const t = fs.readFileSync(path.join(os.homedir(), 'Documents', 'Creative-Workstation', 'link-token'), 'ascii').trim(); return t.length === 64 ? t : null; } catch { return null; }
@@ -45,7 +80,7 @@ function connect() {
       acceptTimer = null;
       if (sock !== s || s.destroyed) return;
       accepted = true; refusedInRow = 0;
-      max.post(`CW: Creative Workstation 앱에 연결됨(${PORT})`); max.outlet('connected', 1);
+      post(`CW: Creative Workstation 앱에 연결됨(${PORT})`); max.outlet('connected', 1);
     }, ACCEPT_MS);
   });
   s.on('data', (chunk) => {
@@ -55,7 +90,19 @@ function connect() {
       const n = buf.readUInt32BE(4); if (n > LIMIT) { s.destroy(); return; }
       if (buf.length < 8 + n) break;
       const body = buf.toString('utf8', 8, 8 + n); buf = buf.subarray(8 + n);
-      try { JSON.parse(body); max.outlet('command', body); } catch { /* not JSON: ignore */ }
+      let cmd; try { cmd = JSON.parse(body); } catch { continue; /* not JSON: ignore */ }
+      const ack = cmd && typeof cmd.ack === 'string' && /^[\w-]{1,64}$/.test(cmd.ack) ? cmd.ack : null;
+      if (cmd && cmd.v === 1 && cmd.log && typeof cmd.log === 'object') {
+        if (ack) answer(ack, true, '', { ...logSince(cmd.log.since), facts: { port: PORT, accepted, refusedTotal, console: PORT === 7424 ? 'on' : 'off (Live)' } });
+        continue;
+      }
+      if (cmd && cmd.v === 1 && Object.prototype.hasOwnProperty.call(cmd, 'console')) {
+        const why = consoleCheck(cmd.console);
+        if (why) { if (ack) answer(ack, false, why); continue; }
+        max.outlet('cwrun', JSON.stringify({ ack, id: cmd.console.id, by: cmd.console.by, code: cmd.console.code }));
+        continue;
+      }
+      max.outlet('command', body);
     }
   });
   s.on('error', () => {});
@@ -64,10 +111,10 @@ function connect() {
     let wait = RETRY_MS;
     if (sock === s) {
       sock = null;
-      if (accepted) { accepted = false; max.outlet('connected', 0); max.post(`CW: 앱 연결 끊김(${PORT}) — 다시 붙는 중`); }
+      if (accepted) { accepted = false; max.outlet('connected', 0); post(`CW: 앱 연결 끊김(${PORT}) — 다시 붙는 중`, 'warn'); }
       else {
         refusedInRow += 1; refusedTotal += 1;
-        if (refusedTotal === 1 || refusedTotal % 10 === 0) max.post(`CW: 앱이 이 연결을 받지 않음(${PORT}, ${refusedTotal}번째) — 같은 다리 패치·장치가 이미 붙어 있거나(창이 둘 이상?) 앱이 다른 프로그램을 기다림`);
+        if (refusedTotal === 1 || refusedTotal % 10 === 0) post(`CW: 앱이 이 연결을 받지 않음(${PORT}, ${refusedTotal}번째) — 같은 다리 패치·장치가 이미 붙어 있거나(창이 둘 이상?) 앱이 다른 프로그램을 기다림`, 'warn');
         wait = Math.min(RETRY_MAX, RETRY_MS * 2 ** Math.min(refusedInRow - 1, 2));
       }
     }
@@ -77,6 +124,8 @@ function connect() {
 const send = (magic, text, latestOnly) => { if (!sock || sock.destroyed || (latestOnly && sock.writableLength > 0)) return; sock.write(frame(magic, text)); };
 max.addHandler('structure', (text) => send('CWS1', String(text)));
 max.addHandler('ack', (text) => send('CWK1', String(text)));
+// the [js] half reports its own errors here ('log' warn|error|info text) so they reach the app log too
+max.addHandler('log', (level, ...rest) => { const l = ['info', 'warn', 'error'].includes(String(level)) ? String(level) : 'info'; note(l, (l === String(level) ? rest : [level, ...rest]).join(' ')); });
 max.addHandler('values', (text) => send('CWV1', String(text), true));
 // 'close' = 그만 붙기(패치를 닫을 때 Max가 프로세스를 끄지만, 시험·다른 사용에서 깨끗이 멈추게)
 let started = false

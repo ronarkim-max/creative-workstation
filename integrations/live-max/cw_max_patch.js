@@ -226,6 +226,36 @@ function command(text) {
   if (cmd.ack) outlet(0, 'ack', JSON.stringify({ v: 1, ack: String(cmd.ack).slice(0, 64), status: r[0] ? 'applied' : 'rejected', detail: String(r[1]).slice(0, 400) }));
 }
 
+/**
+ * SCRIPT-CONSOLE-01 stage 2 (2026-11-09): run one script the app signed (checked by cw_max_net.js — only it calls 'cwrun').
+ * The script is the body of a function: patcher = this patch, post(...) / say(...) = output to the app (also the Max console),
+ * scope = an object kept between runs, box = this [js] box; 'return x' = the value shown. Runs in Max's [js] thread, so
+ * there is NO time limit and NO stop here (honest limit: an endless loop freezes Max) — the app says so before running.
+ * No undo: the app cannot know what a script changes.
+ */
+var consoleScope = {};
+function cwrun(text) {
+  var cmd; try { cmd = JSON.parse(String(text)); } catch (e) { return; }
+  if (!cmd || typeof cmd.code !== 'string') return;
+  var out = [], size = 0, cut = 0, LIMIT = 32000, t0 = new Date().getTime(), result = 'ok', err = '', value;
+  var say = function () {
+    var line = Array.prototype.slice.call(arguments).join(' ') + '\n', room = LIMIT - size;
+    if (room > 0) { out.push(line.slice(0, room)); size += Math.min(line.length, room); }
+    cut += Math.max(0, line.length - Math.max(room, 0));
+    try { post(line); } catch (e) { /* no Max console */ }
+  };
+  try {
+    var f = new Function('patcher', 'post', 'say', 'scope', 'box', cmd.code);
+    var v = f.call(this, this.patcher, say, say, consoleScope, this.box);
+    if (v !== undefined) { try { value = typeof v === 'string' ? v : JSON.stringify(v); } catch (e) { value = String(v); } if (value === undefined) value = String(v); }
+  } catch (e) { result = 'error'; err = String(e && e.stack ? e + '\n' + e.stack : e).slice(0, LIMIT); }
+  var data = { id: String(cmd.id), by: String(cmd.by), result: result, out: out.join(''), err: err, ms: new Date().getTime() - t0, cut: cut };
+  if (value !== undefined) { data.cut += Math.max(0, value.length - 4000); data.value = value.slice(0, 4000); }
+  structureDue = true; // a script may have changed the patch: read the structure again soon
+  outlet(0, 'log', result === 'ok' ? 'info' : 'error', 'CW console ' + data.id + ' by ' + data.by + ': ' + result + ' in ' + data.ms + ' ms' + (err ? ' - ' + err.split('\n')[0].slice(0, 160) : ''));
+  if (cmd.ack) outlet(0, 'ack', JSON.stringify({ v: 1, ack: String(cmd.ack).slice(0, 64), status: 'applied', detail: '', data: data }));
+}
+
 var mcpOurs = false;
 function mcp(action) {
   if (action !== 'start' && action !== 'stop') return [false, 'mcp must be start or stop'];
