@@ -26,7 +26,7 @@ describe('PK-15 의존: 같이 받은 것·없는 것·모르는 것', () => {
     expect(a.deps.find((d) => d.at === '/obj-63')!.detail).toContain('닫혀 있어 읽을 수 없음')
     expect(dep('/obj-91')).toEqual([['script', 'helper.js', 'missing', 'SOURCE_VERIFIED']])
     expect(dep('/obj-90')).toEqual([['audio-file', 'drums.wav', 'missing', 'SOURCE_VERIFIED']])
-    expect(dep('/obj-71')).toEqual([['pattr-file', 'memory.json', 'unknown', 'UNKNOWN']])
+    expect(dep('/obj-71')).toEqual([['pattr-file', 'memory.json', 'unknown', 'UNAVAILABLE']])
     // 같이 받은 목소리 패치도 읽힘(그 안의 in 1 → mtof → cycle~ …)
     expect(a.abstractions['voice.maxpat']!.source.root.boxes.map((b) => b.cls)).toEqual(['in', 'mtof', 'cycle~', '*~', 'out~', 'thispoly~'])
   })
@@ -35,7 +35,7 @@ describe('PK-15 의존: 같이 받은 것·없는 것·모르는 것', () => {
     expect(a.deps.find((d) => d.at === '/obj-60')).toMatchObject({ status: 'missing', grade: 'SOURCE_VERIFIED' })
     const raw = JSON.parse(A); raw.patcher.dependency_cache = []
     const b = analyze(JSON.stringify(raw), {})
-    expect(b.deps.find((d) => d.at === '/obj-63')).toMatchObject({ kind: 'unknown-class', status: 'unknown', grade: 'UNKNOWN', detail: expect.stringContaining('추상화인지 외부 객체인지 모름') })
+    expect(b.deps.find((d) => d.at === '/obj-63')).toMatchObject({ kind: 'unknown-class', status: 'unknown', grade: 'UNAVAILABLE', detail: expect.stringContaining('추상화인지 외부 객체인지 모름') })
     expect(b.deps.find((d) => d.at === '/obj-61')).toMatchObject({ status: 'missing', grade: 'RECONSTRUCTED' })
   })
 })
@@ -64,22 +64,22 @@ describe('PK-15 이름 길·상태·고리·저장된 상태·코드', () => {
     expect(at('/obj-56/obj-1')).toEqual([['gen History', 'SOURCE_VERIFIED'], ['gen History', 'SOURCE_VERIFIED']])
     expect(a.state.find((s) => s.at === '/obj-10')!.why).toContain('실행 중 값은 모름')
   })
-  it('저장된 상태: preset 두 칸(값까지 — 형식 문서가 없어 RECONSTRUCTED) · parameter 처음 값 · pattrstorage는 이 파일에 없음(UNKNOWN)', () => {
+  it('저장된 상태: preset 두 칸(값까지 — 형식 문서가 없어 RECONSTRUCTED) · parameter 처음 값 · pattrstorage는 이 파일에 없음(UNAVAILABLE)', () => {
     const a = analyze()
     expect(a.stored.filter((s) => s.kind === 'preset').map((s) => [s.slot, s.values.map((v) => [v.box, v.value]), s.grade])).toEqual([
       [1, [['/obj-10', 64], ['/obj-22', 0.25]], 'RECONSTRUCTED'], [2, [['/obj-10', 96], ['/obj-22', 0.75]], 'RECONSTRUCTED']])
     expect(a.stored.find((s) => s.kind === 'parameter-initial')).toMatchObject({ at: '/obj-74', values: [{ value: 0.25 }], grade: 'SOURCE_VERIFIED' })
-    expect(a.stored.find((s) => s.kind === 'pattrstorage')).toMatchObject({ grade: 'UNKNOWN' })
+    expect(a.stored.find((s) => s.kind === 'pattrstorage')).toMatchObject({ grade: 'UNAVAILABLE' })
     // 모양이 다른 preset_data는 읽은 척하지 않음
     const raw = JSON.parse(A); raw.patcher.boxes.find((b: { box: { id: string } }) => b.box.id === 'obj-70').box.preset_data = [{ number: 1, data: [3, 'obj-10'] }]
-    expect(analyze(JSON.stringify(raw)).stored.find((s) => s.kind === 'preset')).toMatchObject({ values: [], grade: 'UNKNOWN' })
+    expect(analyze(JSON.stringify(raw)).stored.find((s) => s.kind === 'preset')).toMatchObject({ values: [], grade: 'UNAVAILABLE' })
   })
-  it('코드: gen~ codebox 글 그대로 · expr 글 · 없는 스크립트는 글 없음(UNKNOWN)', () => {
+  it('코드: gen~ codebox 글 그대로 · expr 글 · 없는 스크립트는 글 없음(UNAVAILABLE)', () => {
     const a = analyze(), raw = JSON.parse(A)
     const gen = a.code.find((c) => c.lang === 'genexpr')!
     expect(gen.code).toBe(raw.patcher.boxes.find((b: { box: { id: string } }) => b.box.id === 'obj-56').box.patcher.boxes[0].box.code)
     expect(a.code.filter((c) => c.lang === 'max-expr').map((c) => c.code)).toEqual(['$f1 * 24 + 48', '($i1 * 7) % 16'])
-    expect(a.code.find((c) => c.lang === 'script-file')).toMatchObject({ code: null, grade: 'UNKNOWN' })
+    expect(a.code.find((c) => c.lang === 'script-file')).toMatchObject({ code: null, grade: 'UNAVAILABLE' })
   })
 })
 

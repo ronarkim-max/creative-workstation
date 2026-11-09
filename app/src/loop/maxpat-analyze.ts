@@ -6,17 +6,20 @@
  *  - 상태(시간에 따라 쌓이는 물체) · 고리(되먹임: 지연이 있나 없나) · 저장된 상태(preset · parameter 처음 값 · pattr).
  *  - 코드(gen~ codebox 글 그대로).
  * 모든 사실에 근거 등급(BUILD_SPEC §15-5): SOURCE_VERIFIED(파일에 그렇게 적혀 있음) · RUNTIME_OBSERVED(실행 중 Max가 알려 줌) ·
- * EXPERIMENT_SUPPORTED(바꿔 보고 잰 것 — 여기서는 우리 Max 뜻 모형 위, maxpat-rule.ts) · RECONSTRUCTED(우리가 짜 맞춘 뜻 —
- * 예: 이름 같은 send/receive를 잇기, Max 물체 설명에 따른 상태 여부) · HYPOTHESIS(짐작) · UNKNOWN(모름 — 닫힌 외부 객체, 없는 파일).
+ * EXPERIMENT_SUPPORTED(실제 Max의 사본에 개입해 잰 것 — **지금은 만들지 않음**: PK16-Q3, PK-18 실기기 T1~T6 뒤) · RECONSTRUCTED(우리가 짜 맞춘 뜻 —
+ * 예: 이름 같은 send/receive를 잇기, Max 물체 설명에 따른 상태 여부, 우리 Max 뜻 모형 위 비교·빼 보기) · HYPOTHESIS(짐작) · UNAVAILABLE(모름 — 닫힌 외부 객체, 없는 파일).
+ * (C4 2026-11-09: 등급 낱말을 앱 공통 EvidenceGrade로 맞춤 — 옛 'UNKNOWN' = 'UNAVAILABLE'. 우리 모형 위 실험은 원본 인과가 아니므로 RECONSTRUCTED, PK-16 blend-toe-knowledge와 같은 규칙.)
  * 새 저장소·새 엔진 없음: 결과는 기존 구조 모양(TdStructure)으로도 내어 기존 구조 화면·Max 계산 옮기기(max-to-expr)가 그대로 쓴다.
  */
 import { allPatchers, parseMaxpat, type MaxBox, type MaxPatcher, type MaxpatSource } from './maxpat-source.ts'
 import type { TdOp, TdPar, TdStructure } from './td-structure.ts'
+import type { EvidenceGrade } from './executor-contract.ts'
 
-export type Grade = 'SOURCE_VERIFIED' | 'RUNTIME_OBSERVED' | 'EXPERIMENT_SUPPORTED' | 'RECONSTRUCTED' | 'HYPOTHESIS' | 'UNKNOWN'
+/** 근거 등급 = 앱 공통(executor-contract EvidenceGrade — PK-14·PK-16과 같은 낱말). 모름(닫힌 외부 객체·없는 파일) = UNAVAILABLE */
+export type Grade = EvidenceGrade
 export const GRADE_SAYS: Record<Grade, string> = {
-  SOURCE_VERIFIED: '파일에 그렇게 적혀 있음', RUNTIME_OBSERVED: '실행 중인 Max가 알려 줌', EXPERIMENT_SUPPORTED: '바꿔 보고 잼',
-  RECONSTRUCTED: '우리가 짜 맞춘 뜻(확인 전)', HYPOTHESIS: '짐작', UNKNOWN: '모름',
+  SOURCE_VERIFIED: '파일에 그렇게 적혀 있음', RUNTIME_OBSERVED: '실행 중인 Max가 알려 줌', EXPERIMENT_SUPPORTED: '실제 Max(사본)에서 바꿔 보고 잼',
+  RECONSTRUCTED: '우리가 짜 맞춘 뜻(확인 전)', HYPOTHESIS: '짐작', UNAVAILABLE: '모름',
 }
 export interface Fact { grade: Grade; at: string; says: string }
 
@@ -25,7 +28,8 @@ export interface Dependency { kind: DepKind; name: string; at: string; status: '
 export interface Bus { name: string; domain: 'control' | 'signal' | 'value'; senders: string[]; receivers: string[]; grade: Grade; detail: string }
 export interface StateNeed { at: string; cls: string; why: string; grade: Grade }
 export interface Loop { boxes: string[]; domain: 'signal' | 'control'; delayed: boolean; grade: Grade; detail: string }
-export interface StoredValue { box: string; cls: string; value: number | string }
+/** raw: preset이면 preset_data의 그 묶음 그대로([n, id, 종류, 형, 값…]) — 조각을 새 패치로 낼 때 담은 상태를 지어내지 않고 옮기려고(STATE-DEFAULT-01) */
+export interface StoredValue { box: string; cls: string; value: number | string; raw?: (number | string)[] }
 export interface StoredState { kind: 'preset' | 'parameter-initial' | 'pattrstorage' | 'autopattr'; at: string; slot?: number; values: StoredValue[]; grade: Grade; detail: string }
 export interface CodeAsset { at: string; lang: 'genexpr' | 'max-expr' | 'script-file'; code: string | null; grade: Grade; detail: string }
 
@@ -108,7 +112,7 @@ export function analyzeMaxpat(source: MaxpatSource, bundle: Record<string, strin
       if (!abstractions[name] && !_seen.has(name) && _depth < 4) {
         const r = parseMaxpat(bundle[name]!, name)
         if (r.ok) abstractions[name] = analyzeMaxpat(r.source, bundle, new Set([..._seen, name]), _depth + 1)
-        else return { kind, name, at, status: 'unknown', grade: 'UNKNOWN', detail: `같이 받았지만 읽지 못함: ${r.error}` }
+        else return { kind, name, at, status: 'unknown', grade: 'UNAVAILABLE', detail: `같이 받았지만 읽지 못함: ${r.error}` }
       }
       return { kind, name, at, status: 'provided', grade: 'SOURCE_VERIFIED', detail: `같이 받은 ${name}을(를) 함께 읽음` }
     }
@@ -126,7 +130,7 @@ export function analyzeMaxpat(source: MaxpatSource, bundle: Record<string, strin
       if (b.maxclass === 'bpatcher') {
         if (b.sub) deps.push({ kind: 'bpatcher', name: typeof b.extra.name === 'string' ? b.extra.name : '(패치 안)', at: b.path, status: 'embedded', grade: 'SOURCE_VERIFIED', detail: `bpatcher(패치 안에 저장 — embed) — 상자 ${b.sub.boxes.length}개를 함께 읽음` })
         else if (typeof b.extra.name === 'string' && b.extra.name) deps.push(readAbstraction(b.extra.name, b.path, 'bpatcher'))
-        else deps.push({ kind: 'bpatcher', name: '(모름)', at: b.path, status: 'unknown', grade: 'UNKNOWN', detail: 'bpatcher인데 파일 이름도 안쪽 패치도 없음' })
+        else deps.push({ kind: 'bpatcher', name: '(모름)', at: b.path, status: 'unknown', grade: 'UNAVAILABLE', detail: 'bpatcher인데 파일 이름도 안쪽 패치도 없음' })
       }
       if (b.cls === 'poly~' || b.cls === 'pfft~') {
         if (a0) deps.push(readAbstraction(a0.endsWith('.maxpat') ? a0 : `${a0}.maxpat`, b.path, 'poly-voice'))
@@ -138,13 +142,13 @@ export function analyzeMaxpat(source: MaxpatSource, bundle: Record<string, strin
       }
       if ((b.cls === 'js' || b.cls === 'jsui' || b.cls === 'node.script' || b.cls === 'v8' || b.cls === 'v8ui') && a0) {
         deps.push(has(bundle, a0) ? { kind: 'script', name: a0, at: b.path, status: 'provided', grade: 'SOURCE_VERIFIED', detail: `스크립트 ${a0}를 같이 받음(실행·해석하지 않음 — 글만 보관)` } : { kind: 'script', name: a0, at: b.path, status: 'missing', grade: 'SOURCE_VERIFIED', detail: `스크립트 ${a0} — 같이 받지 않아 무엇을 하는지 모름` })
-        code.push({ at: b.path, lang: 'script-file', code: has(bundle, a0) ? bundle[baseName(a0)]! : null, grade: has(bundle, a0) ? 'SOURCE_VERIFIED' : 'UNKNOWN', detail: `${b.cls} ${a0}` })
+        code.push({ at: b.path, lang: 'script-file', code: has(bundle, a0) ? bundle[baseName(a0)]! : null, grade: has(bundle, a0) ? 'SOURCE_VERIFIED' : 'UNAVAILABLE', detail: `${b.cls} ${a0}` })
       }
       if (b.cls === 'buffer~' && b.args[1]) deps.push({ kind: 'audio-file', name: b.args[1], at: b.path, status: has(bundle, b.args[1]) ? 'provided' : 'missing', grade: 'SOURCE_VERIFIED', detail: `buffer~ ${a0}이(가) 여는 소리 파일 — ${has(bundle, b.args[1]) ? '같이 받음' : '없음(옮긴 곳에서 다시 넣어야 함)'}` })
       if (b.cls === 'pattrstorage') {
         const f = `${a0 ?? 'pattrstorage'}.json`
-        deps.push({ kind: 'pattr-file', name: f, at: b.path, status: has(bundle, f) ? 'provided' : 'unknown', grade: has(bundle, f) ? 'SOURCE_VERIFIED' : 'UNKNOWN', detail: has(bundle, f) ? `${f}를 같이 받음(해석은 아직 안 함)` : `pattrstorage ${a0 ?? ''}가 기억한 상태가 어디 있는지(${f} 또는 Max 안) 이 파일만으로는 모름` })
-        stored.push({ kind: 'pattrstorage', at: b.path, values: [], grade: 'UNKNOWN', detail: `pattrstorage ${a0 ?? ''}@savemode ${b.attrs.savemode?.[0] ?? '?'} — 저장된 값은 이 파일에 없음` })
+        deps.push({ kind: 'pattr-file', name: f, at: b.path, status: has(bundle, f) ? 'provided' : 'unknown', grade: has(bundle, f) ? 'SOURCE_VERIFIED' : 'UNAVAILABLE', detail: has(bundle, f) ? `${f}를 같이 받음(해석은 아직 안 함)` : `pattrstorage ${a0 ?? ''}가 기억한 상태가 어디 있는지(${f} 또는 Max 안) 이 파일만으로는 모름` })
+        stored.push({ kind: 'pattrstorage', at: b.path, values: [], grade: 'UNAVAILABLE', detail: `pattrstorage ${a0 ?? ''}@savemode ${b.attrs.savemode?.[0] ?? '?'} — 저장된 값은 이 파일에 없음` })
       }
       if (b.cls === 'autopattr') stored.push({ kind: 'autopattr', at: b.path, values: [], grade: 'SOURCE_VERIFIED', detail: '이 패치의 이름 붙은(varname) 상자들을 pattr로 내보냄 — 어떤 값이 저장됐는지는 pattrstorage 쪽' })
       // 모르는 물체: 추상화인지 외부 객체인지
@@ -152,10 +156,10 @@ export function analyzeMaxpat(source: MaxpatSource, bundle: Record<string, strin
         const ext = [...cache.values()].find((d) => d.name.startsWith(`${b.cls}.`) && /\.(mxe64|mxe|mxo)$/.test(d.name))
         if (has(bundle, `${b.cls}.maxpat`) || cache.has(`${b.cls}.maxpat`)) deps.push(readAbstraction(`${b.cls}.maxpat`, b.path, 'abstraction'))
         else if (ext) deps.push({ kind: 'external', name: ext.name, at: b.path, status: 'unknown', grade: 'SOURCE_VERIFIED', detail: `외부 객체(컴파일된 ${ext.type ?? '바이너리'}) — 파일이 그렇게 적어 둠. 안의 계산은 닫혀 있어 읽을 수 없음(모름)` })
-        else deps.push({ kind: 'unknown-class', name: b.cls, at: b.path, status: 'unknown', grade: 'UNKNOWN', detail: `"${b.cls}" — 우리가 아는 Max 물체가 아니고 같이 받은 파일에도 없음: 추상화인지 외부 객체인지 모름` })
+        else deps.push({ kind: 'unknown-class', name: b.cls, at: b.path, status: 'unknown', grade: 'UNAVAILABLE', detail: `"${b.cls}" — 우리가 아는 Max 물체가 아니고 같이 받은 파일에도 없음: 추상화인지 외부 객체인지 모름` })
       }
       if (b.maxclass !== 'newobj' && !inGen && !DISPLAY.has(b.maxclass) && !MAX_UI_VALUE.has(b.maxclass) && b.maxclass !== 'inlet' && b.maxclass !== 'outlet' && !FAMILY.test(b.maxclass))
-        facts.push({ grade: 'UNKNOWN', at: b.path, says: `상자 종류 ${b.maxclass} — 우리가 아는 UI 상자가 아님(글·값을 해석하지 않고 그대로 담음)` })
+        facts.push({ grade: 'UNAVAILABLE', at: b.path, says: `상자 종류 ${b.maxclass} — 우리가 아는 UI 상자가 아님(글·값을 해석하지 않고 그대로 담음)` })
       // 이름으로 이어지는 길
       if (!inGen && a0) {
         if (b.cls === 'send' || b.cls === 'forward') bus(a0, 'control').senders.push(b.path)
@@ -180,7 +184,7 @@ export function analyzeMaxpat(source: MaxpatSource, bundle: Record<string, strin
           if (typeof slot !== 'object' || slot === null) continue
           const s = slot as { number?: unknown; data?: unknown }
           const values = presetValues(s.data, p)
-          stored.push({ kind: 'preset', at: b.path, ...(typeof s.number === 'number' ? { slot: s.number } : {}), values: values ?? [], grade: values ? 'RECONSTRUCTED' : 'UNKNOWN',
+          stored.push({ kind: 'preset', at: b.path, ...(typeof s.number === 'number' ? { slot: s.number } : {}), values: values ?? [], grade: values ? 'RECONSTRUCTED' : 'UNAVAILABLE',
             detail: values ? `preset ${String(s.number)}번 — 값 ${values.length}개(preset_data를 [개수, id, 종류, 형, 값…] 묶음으로 읽음: 형식 공개 문서 없음)` : `preset ${String(s.number)}번 — preset_data 모양을 모름(읽지 않음)` })
         }
       }
@@ -214,7 +218,7 @@ function presetValues(data: unknown, p: MaxPatcher): StoredValue[] | null {
     const id = data[i + 1], cls = data[i + 2], v = data[i + 4]
     if (typeof id !== 'string' || typeof cls !== 'string') return null
     const b = ids.get(id)
-    if (b && (typeof v === 'number' || typeof v === 'string')) out.push({ box: b.path, cls, value: v })
+    if (b && (typeof v === 'number' || typeof v === 'string')) { const chunk = data.slice(i, i + n) as unknown[]; out.push({ box: b.path, cls, value: v, ...(chunk.every((x) => typeof x === 'number' || typeof x === 'string') ? { raw: chunk as (number | string)[] } : {}) }) }
     i += n
   }
   return out

@@ -4,7 +4,12 @@
  *  - 조각(MaxpatFragment): 고른 상자들의 실제 구조 그대로(글·인자·@속성·자리·하위 패치·gen 코드·저장된 상태) + 경계(밖에서 들어오던 입구·
  *    밖으로 나가던 출구·이름 길·상태·고리·필요 파일) + 출처(파일 SHA-256·Max 판·상자 id) + 담은 것/못 담은 것. §12.1 CreativeFragment 모양을 따름.
  *    라이브러리에 담는 일은 기존 라이브러리(외부 조각 자리)로 — 요청 PK-15-library(총괄·D2 승인 전에는 메모리에만).
- *  - 원리(KnowledgeRecord §15.2): 옮긴 식 · 근거(등급) · 반례 · 다른 설명 · 이어진 조각. 저장은 같은 요청.
+ *  - 원리(KnowledgeRecord §15.2): PK-16과 **같은 기록 모양**(`blend-toe-knowledge.ts` KnowledgeRecord · cleanKnowledge · RIGHTS_NOTE)을 쓴다 —
+ *    다른 점은 출처 칸 하나(origin.app 'max', 요청 PK-15-maxpat 6절: SourceApp에 'max'를 더하면 이 별칭이 그 모양 그대로가 됨).
+ *  - 붙일 때 상태(STATE-DEFAULT-01, PK-10 `PORT_STATE_DEFAULT` = 'captured'): .maxpat의 "뜯은 순간"은 저장된 파일 상태다 —
+ *    gen~ 상자의 @Param 값 · preset 칸(조각 밖 preset 상자에 있던 그 상자들의 값) · parameter 처음 값. 기본은 그것을 담아 붙이고, 'fresh'면 코드 기본값·처음부터.
+ *  - 분석 사본(PK16-Q1·Q2·Q3, 2026-11-09 13:59): 사본은 원본과 같은 폴더(데스크톱 source-intake, 요청 1절) · 앱이 Max에서 사본을 열지 않음(사람이 엶 —
+ *    열린 패치가 그 사본인지는 PK-16 checkIntake로) · 사본에 개입하는 실험은 PK-18 실기기 T1~T6 전까지 꺼 둠(`EPL_SOURCE_EXPERIMENTS` 공용 값).
  *  - 다른 작품 B에 쓰기: ① 옮긴 식을 우리 식 노드로(기존 exprNode — 소리·그림·3D 어느 입력에든 이음) ② gen 코드를 우리 식 소리로(expr-voice)
  *    ③ Max에 다시: 조각을 **새** .maxpat 글로(입구·출구 상자를 달아 다른 Max 작품에 추상화로 넣을 수 있게 — 원본은 안 건드림).
  *    ①②는 Op[]만 만들어 돌려준다 — 넣기는 부르는 쪽이 한 거래(실행 취소 한 칸)로.
@@ -13,10 +18,14 @@
 import type { Op } from '../model/commands.ts'
 import type { Project } from '../model/types.ts'
 import { prepare, type Tx } from './external-transaction.ts'
+import { EPL_SOURCE_EXPERIMENTS, RIGHTS_NOTE, checkIntake, cleanKnowledge, type EvidenceEntry, type IntakeRecord, type IntakeStatus, type KnowledgeRecord } from './blend-toe-knowledge.ts'
+import { MAX_KNOWLEDGE } from './external-fragment.ts'
+import { PORT_STATE_DEFAULT } from './port-state.ts'
 import { exprVoiceNode } from './expr-voice.ts'
 import { exprNode } from './templates.ts'
-import { analyzeMaxpat, locate, type CodeAsset, type Dependency, type Fact, type Grade, type Loop, type MaxpatAnalysis, type StateNeed, type StoredState } from './maxpat-analyze.ts'
-import type { GenTranslation, MaxpatRule, RuleComparison } from './maxpat-rule.ts'
+import { analyzeMaxpat, compareRuntime, locate, type CodeAsset, type Dependency, type Fact, type Grade, type Loop, type MaxpatAnalysis, type RuntimeCompare, type StateNeed, type StoredState } from './maxpat-analyze.ts'
+import { genCapturedParams, genToExpr, type GenTranslation, type MaxpatRule, type RuleComparison } from './maxpat-rule.ts'
+import type { TdStructure } from './td-structure.ts'
 import { MAXPAT_ADAPTER, allBoxes, parseMaxpat, type MaxBox, type MaxLine, type MaxPatcher } from './maxpat-source.ts'
 
 /** 원본 .maxpat 쓰기(패치 고치기·저장) — PK-18 real-app + 사용자 결정 전에는 false 그대로. 이 값을 바꾸는 것은 사용자 승인 대상. */
@@ -40,7 +49,11 @@ export interface MaxpatFragment {
   /** 실제 구조 그대로(상자 = 하위 패치까지 통째로, 연결 = 둘 다 고른 상자 안인 것) */
   executableGraph: { boxes: MaxBox[]; lines: MaxLine[] }
   codeAssets: CodeAsset[]
-  captureState: { slots: StoredState[]; fidelity: string }
+  /**
+   * slots: 담은 저장 상태 · carriers: 조각 밖에 있던 preset 상자를 **그 상자 그대로**(preset_data는 조각 안 상자의 묶음만 남김) — 새 패치로 낼 때
+   * 담은 상태를 함께 옮기려고(STATE-DEFAULT-01). 지어낸 값 없음(파일의 묶음 그대로).
+   */
+  captureState: { slots: StoredState[]; carriers: MaxBox[]; fidelity: string }
   boundary: {
     inputs: FragmentPort[]
     outputs: FragmentPort[]
@@ -52,6 +65,19 @@ export interface MaxpatFragment {
   }
   provenance: { file: string; sha256: string; patcher: string; boxIds: string[]; tornAt: number }[]
   fidelity: { captured: string[]; missing: string[]; unknown: string[] }
+}
+
+/** preset_data 한 칸의 data([n, id, …]가 이어짐)에서 keepIds 상자의 묶음만 그대로 남김. 모양이 다르면 [](읽은 척하지 않음). */
+function presetChunks(data: unknown, keepIds: ReadonlySet<string>): unknown[] {
+  if (!Array.isArray(data)) return []
+  const out: unknown[] = []
+  for (let i = 0; i < data.length;) {
+    const n = data[i]
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 4 || i + n > data.length) return []
+    if (keepIds.has(String(data[i + 1]))) out.push(...structuredClone(data.slice(i, i + n)))
+    i += n
+  }
+  return out
 }
 
 const inside = (path: string, keep: ReadonlySet<string>) => [...keep].some((k) => path === k || path.startsWith(`${k}/`))
@@ -84,6 +110,18 @@ export function tearMaxpat(a: MaxpatAnalysis, patcherPath: string, include: read
   const loops = a.loops.filter((l) => l.boxes.some((b) => inside(b, keep)))
   const codeAssets = a.code.filter((c) => inside(c.at, keep)).map((c) => ({ ...c }))
   const slots = a.stored.map((s) => ({ ...s, values: s.values.filter((v) => inside(v.box, keep)) })).filter((s) => s.values.length || inside(s.at, keep))
+  const keepIds = new Set(p.boxes.filter((b) => keep.has(b.path)).map((b) => b.id))
+  const carriers = [...new Set(slots.filter((s) => s.kind === 'preset' && !inside(s.at, keep) && s.values.length).map((s) => s.at))].flatMap((at) => {
+    const pb = byPath.get(at)
+    if (!pb || !Array.isArray(pb.extra.preset_data)) return []
+    const data = (pb.extra.preset_data as unknown[]).map((slot) => {
+      const o = slot as { number?: unknown; data?: unknown }
+      return { ...structuredClone(o), data: presetChunks(o.data, keepIds) }
+    }).filter((o) => Array.isArray(o.data) && o.data.length)
+    if (!data.length) return []
+    const c = structuredClone(pb); c.extra = { ...c.extra, preset_data: data }
+    return [c]
+  })
   const subs = boxes.filter((b) => b.sub).length
   const deep = allBoxes({ path: patcherPath, classnamespace: 'box', boxes, lines, extra: {} }).length
   const captured = [`상자 ${boxes.length}개(글·인자·@속성·자리 그대로)${deep > boxes.length ? ` + 하위 패치 안 ${deep - boxes.length}개` : ''}`, `안쪽 연결 ${lines.length}개(몇 번째 출구 → 몇 번째 입구까지)`,
@@ -97,42 +135,91 @@ export function tearMaxpat(a: MaxpatAnalysis, patcherPath: string, include: read
     id: opts.id, kind: 'maxpat-fragment', originProject: a.source.name, originHash: a.source.sha256, sourceVersion: av ? `Max ${av.major}.${av.minor}.${av.revision}` : null, adapterVersion: MAXPAT_ADAPTER,
     selection: { patcher: patcherPath, boxes: [...keep], output },
     executableGraph: { boxes, lines }, codeAssets,
-    captureState: { slots, fidelity: slots.length ? '파일에 저장된 상태(preset·처음 값)만 — 실행 중 상태 아님' : '저장된 상태 없음' },
+    captureState: { slots, carriers, fidelity: slots.length ? `파일에 저장된 상태(preset·처음 값·gen~ @Param)만 — 실행 중 상태 아님${carriers.length ? ` · 조각 밖 preset 상자 ${carriers.length}개는 그 상자들의 칸만 남겨 함께 담음` : ''}` : '저장된 상태 없음' },
     boundary: { inputs, outputs, buses, resources, state, loops, cutPolicy: 'explicit-selection' },
     provenance: [{ file: a.source.name, sha256: a.source.sha256, patcher: patcherPath, boxIds: boxes.map((b) => b.id), tornAt: opts.now }],
     fidelity: { captured, missing, unknown },
   }
 }
 
-/** §15.2 KnowledgeRecord — 검증된 것과 짐작을 나눠 담는다(이 PK에서는 메모리 값 — 저장은 요청 PK-15-library) */
-export interface KnowledgeEvidence { operation: string; before: string | null; after: string | null; environment: string; grade: Grade }
-export interface KnowledgeRecord {
-  principleId: string; sourceArtifactHash: string; sourceVersion: string | null; adapterVersion: string
-  claim: string; mathOrAlgorithm: string; prerequisites: string[]; applicability: string
-  evidence: KnowledgeEvidence[]; counterexamples: { input: number; max: number; ours: number }[]; alternativeExplanations: string[]
-  linkedFragmentIds: string[]; linkedSkillRevisions: string[]; linkedGeneratorIds: string[]
-  rightsAndLicenses: string; lastRevalidatedAt: number
-}
-export function maxpatKnowledge(a: MaxpatAnalysis, f: MaxpatFragment, rule: MaxpatRule, cmp: RuleComparison | null, now: number, alt: { rule: MaxpatRule; cmp: RuleComparison } | null = null): KnowledgeRecord {
-  const evidence: KnowledgeEvidence[] = [
-    { operation: `파일 읽기 — 사슬 ${rule.steps.map((s) => s.text).join(' → ')}`, before: null, after: rule.source, environment: `${MAXPAT_ADAPTER} · ${a.source.name} sha256 ${a.source.sha256.slice(0, 12)}`, grade: 'SOURCE_VERIFIED' },
-    { operation: '우리 식으로 옮김(입구 번호·정수 계산 규칙 적용)', before: rule.steps.map((s) => s.text).join(' → '), after: rule.source, environment: 'model/expr.ts', grade: 'RECONSTRUCTED' },
+/**
+ * §15.2 KnowledgeRecord — PK-16과 같은 모양(blend-toe-knowledge KnowledgeRecord). 출처 칸만 Max(요청 6절이 들어가면 이 별칭은 KnowledgeRecord 그 자체).
+ * 등급 규칙도 같음: 우리 Max 뜻 모형 위 비교·빼 보기는 RECONSTRUCTED(operation 'reconstruction-…') — 원본 인과의 증명이 아님.
+ * EXPERIMENT_SUPPORTED는 여기서 절대 만들지 않음(사본 실험 꺼 둠, PK16-Q3). 실제 Max 값 비교는 실기기 전이라 UNAVAILABLE.
+ */
+export interface MaxpatOrigin { app: 'max'; file: string; where: { path: string; patcher: string; boxes: string[] }; kind: 'maxpat-chain' | 'gen' }
+export type MaxpatKnowledge = Omit<KnowledgeRecord, 'origin'> & { origin: MaxpatOrigin }
+const cut = (v: string, n: number) => (v.length > n ? `${v.slice(0, n - 1)}…` : v)
+const chainText = (rule: MaxpatRule) => rule.steps.map((s) => s.text).join(' → ')
+const ce = (c: { input: number; max: number; ours: number }) => cut(`입력 ${c.input}: Max 뜻 모형 ${c.max} · 옮긴 식 ${c.ours}`, 600)
+const needs = (f: MaxpatFragment) => f.boundary.resources.filter((d) => d.status !== 'embedded' && d.status !== 'provided').map((d) => cut(`${d.name}(${d.status})`, 600)).slice(0, 64)
+const realMaxPending = (what: string): EvidenceEntry => ({ operation: 'compare-observed', environment: '실제 Max(실기기 R2·R5 대기)', grade: 'UNAVAILABLE', detail: what })
+
+export function maxpatKnowledge(a: MaxpatAnalysis, f: MaxpatFragment, rule: MaxpatRule, cmp: RuleComparison | null, now: number, alt: { rule: MaxpatRule; cmp: RuleComparison } | null = null): MaxpatKnowledge {
+  const env = `${MAXPAT_ADAPTER} · ${a.source.name} sha256 ${a.source.sha256.slice(0, 12)}`
+  const evidence: EvidenceEntry[] = [
+    { operation: 'read-structure', environment: env, grade: 'SOURCE_VERIFIED', detail: cut(`사슬 ${chainText(rule)} (입구 번호까지 파일의 선)`, 300) },
+    { operation: `translate(${rule.mode})`, environment: 'app expr', grade: 'RECONSTRUCTED', before: cut(chainText(rule), 300), after: rule.source, detail: '입구 번호·Max 정수 계산 규칙 적용' },
   ]
-  if (cmp) evidence.push({ operation: `입력 ${cmp.n}개 비교(Max 뜻 모형 대 옮긴 식)`, before: null, after: cmp.says, environment: 'maxpat-rule.ts 모형 — 실제 Max 아님', grade: cmp.grade })
-  evidence.push({ operation: '실제 Max에서 같은 입력으로 재기', before: null, after: null, environment: '실기기(R2) 대기', grade: 'UNKNOWN' })
+  if (cmp) evidence.push({ operation: 'reconstruction-compare', environment: 'maxpat-rule.ts Max 뜻 모형 — 실제 Max 아님', grade: cmp.grade, errorMeasure: cmp.maxAbsDiff, detail: cut(cmp.says, 300) })
+  evidence.push(realMaxPending('같은 입력 100개를 실제 Max에서 재기 — 아직 안 함'))
+  const last = rule.steps.at(-1)
   return {
-    principleId: `max-${a.source.sha256.slice(0, 8)}-${rule.steps.at(-1)?.path.replace(/\W+/g, '_') ?? 'x'}`,
+    principleId: `max-${a.source.sha256.slice(0, 8)}-${last?.path.replace(/\W+/g, '_') ?? 'x'}`,
     sourceArtifactHash: a.source.sha256, sourceVersion: f.sourceVersion, adapterVersion: MAXPAT_ADAPTER,
-    claim: `${rule.input.label}(${rule.input.int ? '정수' : '실수'}) → ${rule.steps.map((s) => s.text).join(' → ')} 의 출력 = ${rule.source}`,
-    mathOrAlgorithm: rule.source,
-    prerequisites: f.boundary.resources.filter((d) => d.status !== 'embedded' && d.status !== 'provided').map((d) => `${d.name}(${d.status})`),
-    applicability: '값 하나 → 값 하나(조절 속도, 상태 없음). 소리 신호 상자가 있으면 샘플마다가 아니라 조절 속도로 — 노트에 적힘',
+    claim: cut(`${rule.input.label}(${rule.input.int ? '정수' : '실수'}) → ${chainText(rule)} 의 출력 = ${rule.source}`, 400),
+    mathOrAlgorithm: { lang: 'expr', source: rule.source },
+    prerequisites: [cut(`x: ${rule.input.label}에서 오던 값(${rule.input.int ? '정수' : '실수'})`, 600), ...needs(f)].slice(0, 64),
+    applicability: ['값 하나 → 값 하나(조절 속도, 상태 없음) — 소리·그림·3D·빛 어느 매체의 값으로도(매체 순서 없음)', ...(rule.notes ?? []).map((n) => cut(n, 600))].slice(0, 64),
     evidence,
-    counterexamples: cmp?.counterexamples ?? [],
-    alternativeExplanations: alt ? [`${alt.rule.mode === 'float' ? '실수로 계산하는 변형' : '다른 옮기기'}: ${alt.rule.source} — ${alt.cmp.says}`] : [],
+    counterexamples: (cmp?.counterexamples ?? []).map(ce),
+    alternativeExplanations: alt ? [cut(`${alt.rule.mode === 'float' ? '실수로 계산하는 변형' : '다른 옮기기'}: ${alt.rule.source} — ${alt.cmp.says}`, 600)] : [],
     linkedFragmentIds: [f.id], linkedSkillRevisions: [], linkedGeneratorIds: [],
-    rightsAndLicenses: '사용자 패치 — 권리·라이선스는 사람이 정함(앱은 확인하지 않음)', lastRevalidatedAt: now,
+    rightsAndLicenses: RIGHTS_NOTE, lastRevalidatedAt: now,
+    origin: { app: 'max', file: a.source.name, where: { path: last?.path ?? f.selection.output, patcher: f.selection.patcher, boxes: rule.steps.map((s) => s.path).slice(0, 64) }, kind: 'maxpat-chain' },
   }
+}
+
+/** gen~ 목소리 원리(샘플마다 우리 식 소리). 같은 기록 모양 · 렌더 비교가 있으면 그 측정(우리 렌더 대 손으로 쓴 gen 뜻 — RECONSTRUCTED). */
+export function genKnowledge(a: MaxpatAnalysis, f: MaxpatFragment, genPath: string, gen: GenTranslation, now: number): MaxpatKnowledge {
+  const code = a.code.find((c) => c.lang === 'genexpr' && (c.at === genPath || c.at.startsWith(`${genPath}/`)))
+  return {
+    principleId: `max-${a.source.sha256.slice(0, 8)}-${genPath.replace(/\W+/g, '_')}-gen`,
+    sourceArtifactHash: a.source.sha256, sourceVersion: f.sourceVersion, adapterVersion: MAXPAT_ADAPTER,
+    claim: cut(`gen~(${genPath}) 샘플마다: ${gen.histories.length ? `기억 ${gen.histories.join('·')} · ` : ''}${gen.params.map((q) => `${q.name}=${q.value}`).join(' ')}`, 400),
+    mathOrAlgorithm: { lang: 'expr', source: gen.source },
+    prerequisites: ['x: in1이던 값(우리 쪽은 조절 입력 — 소리 신호가 아님)', ...needs(f)].slice(0, 64),
+    applicability: ['샘플마다 도는 소리(우리 식 소리) — 다른 작품의 결과 소리에, 또는 그 출력을 다른 매체의 값으로', ...gen.notes.map((n) => cut(n, 600))].slice(0, 64),
+    evidence: [
+      { operation: 'read-structure', environment: `${MAXPAT_ADAPTER} · ${a.source.name}`, grade: 'SOURCE_VERIFIED', detail: cut(`gen~ codebox 글 ${code?.code?.split('\n').length ?? '?'}줄 그대로`, 300) },
+      { operation: 'translate(gen-subset)', environment: 'app expr-voice', grade: gen.grade, after: gen.source },
+      realMaxPending('Max에서 녹음한 그 목소리와 샘플 비교 — 아직 안 함'),
+    ],
+    counterexamples: [], alternativeExplanations: [],
+    linkedFragmentIds: [f.id], linkedSkillRevisions: [], linkedGeneratorIds: [],
+    rightsAndLicenses: RIGHTS_NOTE, lastRevalidatedAt: now,
+    origin: { app: 'max', file: a.source.name, where: { path: genPath, patcher: f.selection.patcher, boxes: [genPath] }, kind: 'gen' },
+  }
+}
+
+/** 저장된 원리 기록을 다시 읽음(믿지 않는 입력): PK-16 cleanKnowledge 그대로 + 출처가 Max 모양인지. 틀리면 버림. */
+export function readMaxpatKnowledge(v: unknown): MaxpatKnowledge | null {
+  const k = cleanKnowledge(v) as unknown as MaxpatKnowledge | null
+  const o = k?.origin as Partial<MaxpatOrigin> | undefined
+  if (!k || !o || o.app !== 'max' || typeof o.file !== 'string' || (o.kind !== 'maxpat-chain' && o.kind !== 'gen') || !o.where || typeof o.where.path !== 'string') return null
+  return k
+}
+
+/**
+ * gen~ 상자 → 우리 식 소리. state(STATE-DEFAULT-01 · PK-10 PORT_STATE_DEFAULT): 'captured'(기본) = gen~ 상자에 저장된 @Param 값에서 시작 ·
+ * 'fresh' = 코드의 기본값. 사람이 고르는 값(숨기지 않음 — 노트에 둘 다).
+ */
+export function genFromBox(a: MaxpatAnalysis, genPath: string, state: 'fresh' | 'captured' = PORT_STATE_DEFAULT): GenTranslation | { error: string } {
+  const b = locate(a.source.root, genPath)?.box
+  if (!b || b.cls !== 'gen~') return { error: `${genPath}: gen~ 상자가 아니에요` }
+  const code = a.code.find((c) => c.lang === 'genexpr' && c.at.startsWith(`${genPath}/`))
+  if (!code?.code) return { error: `${genPath}: 이 gen~ 안에 codebox 글이 없어요(@gen 파일이면 같이 받아야 함)` }
+  return genToExpr(code.code, state === 'captured' ? genCapturedParams(b) : {})
 }
 
 /** 옮긴 식 → 다른 작품 B의 노드(기존 exprNode). from/to를 주면 연결까지. 넣기(거래)는 부르는 쪽. */
@@ -172,8 +259,10 @@ function rawPatcher(p: MaxPatcher): Record<string, unknown> { return { ...struct
  * 조각을 **새** Max 패치 글로: 상자·안쪽 연결 그대로 + 밖에서 들어오던 입구마다 inlet, 밖으로 나가던 출구마다 outlet(다른 Max 작품에 추상화로 넣을 수 있게)
  * + 출처 글(comment). 원본 파일에 쓰지 않는다 — 이 글을 새 파일로 쓰는 일은 데스크톱(요청 PK-15-intake ②, 덮어쓰기 금지 wx).
  */
-export function fragmentToMaxpat(f: MaxpatFragment, appversion: { major: number; minor: number; revision: number } | null = null): string {
+export function fragmentToMaxpat(f: MaxpatFragment, appversion: { major: number; minor: number; revision: number } | null = null, state: 'fresh' | 'captured' = PORT_STATE_DEFAULT): string {
   const boxes: Record<string, unknown>[] = f.executableGraph.boxes.map(rawBox), lines: Record<string, unknown>[] = f.executableGraph.lines.map(rawLine)
+  // 담은 상태(STATE-DEFAULT-01): 조각 밖 preset 상자를 그 상자들의 칸만 남겨 함께 — 'fresh'면 넣지 않음(preset 기억 없이 처음부터)
+  if (state === 'captured') for (const c of f.captureState.carriers ?? []) boxes.push(rawBox(c))
   const rectOf = (path: string) => f.executableGraph.boxes.find((b) => b.path === path)?.rect ?? [0, 0, 0, 0]
   const idOf = (path: string) => f.executableGraph.boxes.find((b) => b.path === path)!.id
   const ins = [...new Map(f.boundary.inputs.map((i) => [`${i.box}|${i.port}`, i])).values()].sort((a, b) => rectOf(a.box)[0] - rectOf(b.box)[0] || a.port - b.port)
@@ -188,7 +277,7 @@ export function fragmentToMaxpat(f: MaxpatFragment, appversion: { major: number;
     boxes.push({ box: { id, maxclass: 'outlet', numinlets: 1, numoutlets: 0, patching_rect: [r[0] + o.port * 20, r[1] + r[3] + 30, 30, 30], comment: `${o.otherText}로 가던 값` } })
     lines.push({ patchline: { destination: [id, 0], disabled: 0, hidden: 0, source: [idOf(o.box), o.port] } })
   })
-  boxes.push({ box: { id: 'cw-provenance', maxclass: 'comment', numinlets: 1, numoutlets: 0, patching_rect: [10, 4, 600, 20], text: `Creative Workstation 조각 — ${f.originProject} (sha256 ${f.originHash.slice(0, 12)}) ${f.selection.patcher} 상자 ${f.provenance[0]?.boxIds.length ?? 0}개 · 원본은 그대로` } })
+  boxes.push({ box: { id: 'cw-provenance', maxclass: 'comment', numinlets: 1, numoutlets: 0, patching_rect: [10, 4, 600, 20], text: `Creative Workstation 조각 — ${f.originProject} (sha256 ${f.originHash.slice(0, 12)}) ${f.selection.patcher} 상자 ${f.provenance[0]?.boxIds.length ?? 0}개 · 원본은 그대로 · 상태: ${state === 'captured' ? '담은 상태(저장된 값)에서' : '처음부터'}` } })
   const av = appversion ?? { major: 9, minor: 0, revision: 0 }
   return JSON.stringify({ patcher: { fileversion: 1, appversion: { ...av, architecture: 'x64', modernui: 1 }, classnamespace: 'box', rect: [80, 80, 800, 600], boxes, lines } }, null, '\t') + '\n'
 }
@@ -202,20 +291,23 @@ export interface MaxpatWritePlan { tx: Tx; diff: { path: string; before: string;
 export function planMaxpatWrite(a: MaxpatAnalysis, edits: { path: string; text: string }[], o: { id: string; fileRef: string; now: number; target: 'user-file' | 'copy' }): MaxpatWritePlan {
   const diff = edits.map((e) => { const b = locate(a.source.root, e.path)?.box; if (!b) throw new Error(`${e.path}: 그런 상자가 없어요`); return { path: e.path, before: b.text ?? '', after: e.text } })
   const tx = prepare(o.id, { engine: 'max', kind: o.target, ref: o.fileRef }, [{ path: o.fileRef, par: 'sha256', expect: a.source.sha256 }, ...diff.map((d) => ({ path: d.path, par: 'text', expect: d.before }))], diff.map((d) => ({ path: d.path, par: 'text', before: d.before, after: d.after })), o.now)
-  return { tx, diff, enabled: MAXPAT_WRITE_ENABLED, why: '.maxpat 원본 쓰기는 아직 켜지 않음 — PK-18 실기기(T1~T6) 통과와 사용자 결정 뒤. 그 전에는 조각을 새 패치로 내보내기(fragmentToMaxpat)만' }
+  const enabled = (o.target === 'copy' ? MAXPAT_WRITE_ENABLED && EPL_SOURCE_EXPERIMENTS : MAXPAT_WRITE_ENABLED) as false
+  return { tx, diff, enabled, why: o.target === 'copy'
+    ? '분석 사본에 개입하는 실험은 PK-18 실기기 T1~T6 뒤에 켬(PK16-Q3, 2026-11-09 13:59) — 공용 EPL_SOURCE_EXPERIMENTS = false. 사본도 사람이 Max에서 엶(PK16-Q1)'
+    : '.maxpat 원본 쓰기는 아직 켜지 않음 — PK-18 실기기(T1~T6) 통과와 사용자 결정 뒤. 그 전에는 조각을 새 패치로 내보내기(fragmentToMaxpat)만' }
 }
 
 /**
  * 라이브러리 항목 모양(요청 PK-15-library — library.ts는 D2 소유라 여기서는 모양과 읽기만): 조각을 **새 .maxpat 글**로 담는다.
  * 다시 읽을 때는 그 글을 parseMaxpat로 다시 검사(깨진·조작된 항목은 버림) — 별도 형식·별도 검사기를 만들지 않음.
  */
-export interface MaxpatLibraryEntry { kind: 'maxpat'; id: string; name: string; createdAt: number; text: string; origin: { file: string; sha256: string; patcher: string; boxIds: string[] }; fidelity: MaxpatFragment['fidelity']; knowledge?: KnowledgeRecord }
+export interface MaxpatLibraryEntry { kind: 'maxpat'; id: string; name: string; createdAt: number; text: string; origin: { file: string; sha256: string; patcher: string; boxIds: string[] }; fidelity: MaxpatFragment['fidelity']; knowledge?: MaxpatKnowledge[] }
 export const MAXPAT_ENTRY_MAX_CHARS = 512 * 1024
-export function maxpatLibraryEntry(f: MaxpatFragment, name: string, knowledge?: KnowledgeRecord): MaxpatLibraryEntry {
+export function maxpatLibraryEntry(f: MaxpatFragment, name: string, knowledge: readonly MaxpatKnowledge[] = []): MaxpatLibraryEntry {
   const text = fragmentToMaxpat(f)
   if (text.length > MAXPAT_ENTRY_MAX_CHARS) throw new Error(`조각이 ${MAXPAT_ENTRY_MAX_CHARS / 1024} KiB보다 커요 — 라이브러리에는 더 작게 골라 주세요`)
   const pv = f.provenance[0]!
-  return { kind: 'maxpat', id: f.id, name: name.slice(0, 120), createdAt: pv.tornAt, text, origin: { file: pv.file, sha256: pv.sha256, patcher: pv.patcher, boxIds: [...pv.boxIds] }, fidelity: structuredClone(f.fidelity), ...(knowledge ? { knowledge: structuredClone(knowledge) } : {}) }
+  return { kind: 'maxpat', id: f.id, name: name.slice(0, 120), createdAt: pv.tornAt, text, origin: { file: pv.file, sha256: pv.sha256, patcher: pv.patcher, boxIds: [...pv.boxIds] }, fidelity: structuredClone(f.fidelity), ...(knowledge.length ? { knowledge: structuredClone(knowledge.slice(0, MAX_KNOWLEDGE)) } : {}) }
 }
 const str = (v: unknown, max: number): v is string => typeof v === 'string' && v.length >= 1 && v.length <= max
 export function readMaxpatLibraryEntry(v: unknown): { entry: MaxpatLibraryEntry; analysis: MaxpatAnalysis } | null {
@@ -228,14 +320,25 @@ export function readMaxpatLibraryEntry(v: unknown): { entry: MaxpatLibraryEntry;
   if (!captured || !missing || !unknown) return null
   const r = intakeMaxpat(o.text, `${o.name}.maxpat`)
   if (!r.ok) return null
-  const k = o.knowledge as KnowledgeRecord | undefined
-  const knowledge = k && typeof k === 'object' && typeof k.principleId === 'string' && typeof k.mathOrAlgorithm === 'string' && Array.isArray(k.evidence) ? { knowledge: structuredClone(k) } : {}
+  // 원리 기록: ExternalItem.knowledge와 같은 규칙(하나씩 cleanKnowledge — 실험 기록 없는 EXPERIMENT_SUPPORTED 등은 버림, 최대 MAX_KNOWLEDGE)
+  const ks = Array.isArray(o.knowledge) ? o.knowledge.slice(0, MAX_KNOWLEDGE).map(readMaxpatKnowledge).filter((k): k is MaxpatKnowledge => !!k) : []
+  const knowledge = ks.length ? { knowledge: ks } : {}
   return { entry: { kind: 'maxpat', id: o.id, name: o.name, createdAt: o.createdAt, text: o.text, origin: { file: g.file, sha256: g.sha256, patcher: g.patcher, boxIds: g.boxIds as string[] }, fidelity: { captured, missing, unknown }, ...knowledge }, analysis: r.analysis }
 }
 
 /** 화면·보고용: 분석에서 사람에게 보일 사실(등급별) */
 export function factsByGrade(a: MaxpatAnalysis): Record<Grade, Fact[]> {
-  const out = { SOURCE_VERIFIED: [], RUNTIME_OBSERVED: [], EXPERIMENT_SUPPORTED: [], RECONSTRUCTED: [], HYPOTHESIS: [], UNKNOWN: [] } as Record<Grade, Fact[]>
+  const out = { SOURCE_VERIFIED: [], RUNTIME_OBSERVED: [], EXPERIMENT_SUPPORTED: [], RECONSTRUCTED: [], HYPOTHESIS: [], UNAVAILABLE: [] } as Record<Grade, Fact[]>
   for (const f of a.facts) out[f.grade].push(f)
   return out
+}
+
+/**
+ * 실행 중 Max(다리 스냅숏)와 이 파일을 비교할 때, 열린 패치가 **어느 파일인지**도 함께(PK-16 checkIntake 그대로 — 새 검사기 없음).
+ * openPath = 다리가 알려 준 patcher.filepath. 사본을 여는 것은 사람(PK16-Q1) — 앱은 열지 않고, 원본이 열려 있으면 그렇다고 말함(읽기는 그대로 됨).
+ */
+export function compareRuntimeOnIntake(a: MaxpatAnalysis, runtime: TdStructure, intake: IntakeRecord | null, openPath: string, originalShaNow?: string | null): RuntimeCompare & { intake: { status: IntakeStatus; writesAllowed: false; notes: string[] } } {
+  const i = checkIntake(intake, openPath, originalShaNow)
+  if (intake && a.source.sha256 !== intake.copySha256) i.notes.push('이 분석의 글 지문이 사본 기록의 디스크 지문과 다름(줄바꿈·BOM 차이일 수 있음 — 데스크톱이 읽은 바이트 지문으로 다시 확인)')
+  return { ...compareRuntime(a, runtime), intake: i }
 }

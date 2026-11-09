@@ -7,7 +7,7 @@
  * 2) 그 사슬을 우리 식(model/expr.ts)으로 옮긴다 — Max의 **정수 계산**(인자에 점 없는 `/ 2` 등)까지 같은 뜻으로(exact). 옛 옮기기
  *    (max-to-expr boxRule — 실수 계산)도 그대로 고를 수 있다(일부러 다르게 쓰는 변형 — 차이를 숨기지 않음).
  * 3) 같은 사슬을 **Max 뜻 모형**(이 파일의 숫자 해석기 — 옮긴 글과 따로 계산)으로 돌려 입력 100개에서 출력을 비교하고, 상자 하나씩 빼 보며
- *    (bypass) 출력이 얼마나 바뀌는지 잰다. 등급은 EXPERIMENT_SUPPORTED지만 "우리 모형 위" — 실제 Max에서 같은 100개를 재는 것은 실기기(R2).
+ *    (bypass) 출력이 얼마나 바뀌는지 잰다. 등급은 RECONSTRUCTED("우리 모형 위" 실험 — 원본 인과의 증명이 아님, PK-16과 같은 규칙) — 실제 Max에서 같은 100개를 재는 것은 실기기(R2).
  * 4) gen~ codebox(GenExpr)의 작은 부분집합 → 우리 식 소리(expr-voice, 샘플마다) — History·Param·samplerate. 뜻이 같다고 확인 못 하는 꼴은 거절.
  * 원본 .maxpat은 읽기만 한다.
  */
@@ -311,13 +311,13 @@ export function compareRule(a: MaxpatAnalysis, rule: MaxpatRule, targetPath: str
   let same = 0, maxAbsDiff = 0
   for (const x of inputs) {
     const m = modelChain(a, targetPath, x)
-    if (typeof m !== 'number') return { n: 0, same: 0, maxAbsDiff: NaN, counterexamples: [], grade: 'UNKNOWN', says: m.error }
+    if (typeof m !== 'number') return { n: 0, same: 0, maxAbsDiff: NaN, counterexamples: [], grade: 'UNAVAILABLE', says: m.error }
     const ours = runExpr(rule.source, x, 0).value, max = Number.isFinite(m) ? m : 0
     const d = Math.abs(ours - max), tol = 1e-9 * Math.max(1, Math.abs(max))
     if (d <= tol) same++; else if (ce.length < 8) ce.push({ input: x, max, ours })
     maxAbsDiff = Math.max(maxAbsDiff, d)
   }
-  return { n: inputs.length, same, maxAbsDiff, counterexamples: ce, grade: 'EXPERIMENT_SUPPORTED',
+  return { n: inputs.length, same, maxAbsDiff, counterexamples: ce, grade: 'RECONSTRUCTED',
     says: `${inputs.length}개 중 ${same}개 같음(최대 차이 ${maxAbsDiff.toPrecision(3)}) — Max 뜻 모형(우리가 만든 것) 위 실험, 실제 Max 값과의 비교는 아직` }
 }
 
@@ -333,7 +333,7 @@ export function intervene(a: MaxpatAnalysis, targetPath: string, inputs: readonl
     inputs.forEach((x, i) => { const v = modelChain(a, targetPath, x, new Set([s.box.path])) as number, d = Math.abs((Number.isFinite(v) ? v : 0) - (base[i] as number)); sum += d; mx = Math.max(mx, d) })
     return { path: s.box.path, text: s.box.text ?? s.box.maxclass, meanAbsChange: sum / inputs.length, maxAbsChange: mx }
   })
-  return { contributions, grade: 'EXPERIMENT_SUPPORTED', says: '상자 하나씩 빼 본 출력 변화(Max 뜻 모형 위 — 실제 Max 개입은 실기기)' }
+  return { contributions, grade: 'RECONSTRUCTED', says: '상자 하나씩 빼 본 출력 변화(Max 뜻 모형 위 — 실제 Max 개입은 실기기)' }
 }
 
 // ---------- gen~ codebox(GenExpr) 부분집합 → 우리 식 소리 ----------
@@ -344,9 +344,11 @@ const GEN_FUNCS = new Set(['sin', 'cos', 'tan', 'tanh', 'abs', 'sqrt', 'exp', 'l
  * samplerate → (1 / dt), twopi/pi/halfpi. 거절: if/for/while·Data/Buffer/Delay·out2 이상·모르는 함수(wrap·noise·phasor…)·
  * History를 쓴 뒤 다시 읽기(gen의 "한 샘플 지연" 뜻과 우리 줄 순서 뜻이 갈림)·이름을 정하기 전에 읽기.
  * History 초깃값이 0이 아니면 "처음인가" 상태 하나(g__started)를 더해 첫 샘플에만 초깃값을 읽게 함(우리 상태는 0에서 시작).
+ * captured: 뜯은 순간(= 저장된 파일)의 Param 값 — gen~ 상자 글의 `@이름 값`(genCapturedParams). STATE-DEFAULT-01(붙일 때 기본 = 담은 상태)에 따라
+ * 있으면 코드의 기본값 대신 그 값으로 고정하고 노트에 둘 다 적는다. 비워 주면 코드 기본값(처음부터).
  * (처음엔 저장 값을 (값 − 초깃값)으로 옮겼는데, 혼돈 지도(logistic r=3.9)에서 반올림 차이가 수십 샘플 만에 커져 샘플 단위로 달라짐 — 시험이 잡음.)
  */
-export function genToExpr(code: string): GenTranslation | { error: string } {
+export function genToExpr(code: string, captured: Readonly<Record<string, number>> = {}): GenTranslation | { error: string } {
   const text = code.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ')
   if (/[{}]|\b(if|for|while|else|return)\b/.test(text)) return { error: 'gen 코드에 if·for·while·{ }가 있어요 — 우리 식은 줄 순서 계산만 해서 옮기지 않아요' }
   const stmts = text.split(';').map((s) => s.trim()).filter(Boolean)
@@ -368,6 +370,7 @@ export function genToExpr(code: string): GenTranslation | { error: string } {
   for (const [n, i] of assigned) if (i < 0) return { error: `${n}을(를) 두 번 정해요 — 옮기지 않아요` }
   for (const n of params.keys()) if (assigned.has(n)) return { error: `Param ${n}에 값을 써요 — 옮기지 않아요` }
   const ours = (n: string) => `g_${n}`
+  const pv = (n: string) => (n in captured && Number.isFinite(captured[n]) ? captured[n]! : params.get(n)!)
   const needStart = [...hist].some(([h, v]) => v !== 0 && assigned.has(h))
   const names = [...assigned.keys(), ...(needStart ? ['__started'] : [])]
   if (names.length > MAX_NAMES) return { error: `이름이 ${names.length}개 — 우리 식은 ${MAX_NAMES}개까지` }
@@ -384,7 +387,7 @@ export function genToExpr(code: string): GenTranslation | { error: string } {
       if (id === 'twopi') return '(2 * pi)'
       if (id === 'halfpi') return '(pi / 2)'
       if (id === 'pi' || id === 'PI') return 'pi'
-      if (params.has(id)) return `(${params.get(id)})`
+      if (params.has(id)) return `(${pv(id)})`
       if (hist.has(id)) {
         const wi = assigned.get(id)
         if (wi !== undefined && wi < i) { bad ||= `History ${id}를 쓴 뒤에 다시 읽어요 — gen(한 샘플 지연)과 뜻이 갈려 옮기지 않아요`; return w }
@@ -402,10 +405,23 @@ export function genToExpr(code: string): GenTranslation | { error: string } {
   if (needStart) lines.push(`${ours('__started')} = 1;`)
   for (const [h] of hist) if (!assigned.has(h)) notes.push(`History ${h}에 쓰는 줄이 없음 — 늘 초깃값`)
   for (const [h, v] of hist) if (v && assigned.has(h)) notes.push(`History ${h}(${v}): 우리 상태는 0에서 시작 — '처음인가' 상태(g__started)로 첫 샘플에만 ${v}를 읽음(같은 값 그대로, 계산 없이)`)
-  for (const [p, v] of params) notes.push(`Param ${p} = ${v}(기본값으로 고정 — 원래는 바깥 메시지로 바꾸던 값, 옮긴 식에서 직접 고치기)`)
+  for (const [p, v] of params) notes.push(p in captured && captured[p] !== v
+    ? `Param ${p} = ${captured[p]}(담은 상태 — gen~ 상자에 저장된 @${p}; 코드 기본값은 ${v}) — 원래는 바깥 메시지로 바꾸던 값, 옮긴 식에서 직접 고치기`
+    : `Param ${p} = ${v}(${p in captured ? '담은 상태 = ' : ''}코드 기본값으로 고정 — 원래는 바깥 메시지로 바꾸던 값, 옮긴 식에서 직접 고치기)`)
+  for (const k of Object.keys(captured)) if (!params.has(k)) notes.push(`gen~ 상자의 @${k} — 이 코드에 Param ${k}가 없어 쓰지 않음`)
   notes.push('우리 식 소리는 출력을 −1..1로 자름(gen은 자르지 않음) · in1은 조절 입력 x(소리 신호가 아님)')
   const source = [...lines, ours('out1')].join(' ')
   const ok = parseExpr(source)
   if (!ok.ok) return { error: `옮긴 식이 우리 식 언어에 맞지 않아요: ${ok.error}` }
-  return { source, notes, histories: [...hist.keys()], params: [...params].map(([name, value]) => ({ name, value })), grade: 'RECONSTRUCTED' }
+  return { source, notes, histories: [...hist.keys()], params: [...params].map(([name]) => ({ name, value: pv(name) })), grade: 'RECONSTRUCTED' }
+}
+
+/**
+ * gen~ 상자 글에 저장된 Param 값(`gen~ @r 3.95` — Max는 gen~의 Param을 상자 속성으로 받음). 숫자 하나인 것만(아니면 읽지 않음 — 지어내지 않음).
+ * 이것이 .maxpat 파일이 가진 "그 순간 상태"다(실행 중 바뀐 값은 파일에 없음 — RUNTIME 값은 다리로만).
+ */
+export function genCapturedParams(box: MaxBox): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const [k, v] of Object.entries(box.attrs)) if (v.length === 1 && /^-?(\d+\.?\d*|\.\d+)(e-?\d+)?$/.test(v[0]!)) out[k] = Number(v[0])
+  return out
 }
