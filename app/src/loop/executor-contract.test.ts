@@ -119,4 +119,16 @@ describe('PK-04 공통 실행 계약', () => {
     const k = executionContract(p).nodes.find((x) => x.nodeId === 'node-fake')!
     expect(k.owner.engineId).toBe('mock'); expect(k.evidence).toBe('HYPOTHESIS')
   })
+
+  it('독립 검토 #5: 값 없는 받기·MIDI는 관찰이라 하지 않고, 쓰기 권한은 실제 쓰기 길이 있는 값만', () => {
+    const p = aiCanvasProject('권한')
+    const midi = readNode('node-midi', { program: 'midi', path: 'dev', par: 'cc:1:7', label: 'cc7' }, 'cc7', 0, 1)
+    const chop = writeNode('node-chop', { program: 'td', path: '/cw_probe/tree_out', chan: 'growth' }, 'growth') // CHOP 채널에는 쓰는 길이 없음
+    for (const n of [midi, chop]) { p.composition.nodes[n.id] = n; p.composition.nodeOrder.push(n.id) }
+    const k = executionContract(p, { structures: { td } })
+    expect(k.nodes.find((n) => n.nodeId === 'node-midi')!.evidence).toBe('UNAVAILABLE')
+    expect(executionContract(p, { structures: { td }, values: new Map([['node-midi', 0.3]]) }).nodes.find((n) => n.nodeId === 'node-midi')!.evidence).toBe('RUNTIME_OBSERVED')
+    const w = k.nodes.find((n) => n.nodeId === 'node-chop')!
+    expect(w.owner.writePermission).toBe(false); expect(w.owner.access).toBe('OBSERVABLE_ONLY')
+  })
 })

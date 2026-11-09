@@ -1,4 +1,8 @@
 'use strict';
+// PK-01(독립 검토 #9): 부팅 기록은 **맨 먼저** — 다른 모듈 require가 죽어도(모듈 없음) 그 예외가 기록에 남게
+const bootLog = require('./boot-log.cjs');
+bootLog.installCrashHooks();
+bootLog.phase('main-start', bootLog.processInfo());
 // Creative Workstation desktop prototype shell. Loads the prebuilt Vite UI (built with base './')
 // from resources/app/ui via file:, with no UI server or renderer Node/network access.
 // Validated IPC delegates only fixed localhost connections to the main process.
@@ -8,9 +12,7 @@ const connections = require('./connections.cjs');
 connections.setMaxOpener((file) => shell.openPath(file));
 const { createLibraryStore } = require('./library-store.cjs');
 const { writeLinkToken } = require('./link-token.cjs');
-const bootLog = require('./boot-log.cjs');
-bootLog.installCrashHooks();
-bootLog.phase('main-loaded', bootLog.processInfo());
+bootLog.phase('main-loaded');
 const path = require('node:path');
 const { fileURLToPath, pathToFileURL } = require('node:url');
 

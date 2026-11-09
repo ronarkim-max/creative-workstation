@@ -1476,9 +1476,12 @@ async function mcpBuild(input) {
   const r = await theHub().request({ server: t.server, tool: t.tool, args: { [t.arg]: code }, timeout: 300 }, t.server === 'td' ? 960000 : 320000);
   const ms = Date.now() - started;
   // PK-02: the build is not "done" for the result screen until a new frame of the built scene arrived (or we say why not)
-  const picture = pic ? await pictureAfterBuild(pic, before, { recover: !!t.recover }) : undefined;
+  // 기준 장 번호는 짓기가 **끝난 뒤**에 잡는다(독립 검토 PK-02 #1: 짓기 전에 잡으면 짓는 도중 한 장으로 'ready'가 됐음 — 바로 그 결함을 놓침).
+  // 짓기가 실패했으면 그림 확인은 짧게만(답을 20초 늦추지 않음), 다시 시작은 하지 않음.
+  const ok = r.ok && !r.isError;
+  const picture = pic ? await pictureAfterBuild(pic, pic.health(), ok ? { recover: !!t.recover, prior: before } : { recover: false, prior: before, firstMs: Math.min(1500, PICTURE_WAITS.firstMs) }) : undefined;
   const extra = picture ? { picture } : {};
-  if (r.ok && !r.isError) return { status: 'applied', detail: String(r.text || '').slice(0, 4000), ms, build: input.build, ...extra };
+  if (ok) return { status: 'applied', detail: String(r.text || '').slice(0, 4000), ms, build: input.build, ...extra };
   return { status: 'rejected', detail: `${String(r.error || r.text || '').slice(0, 3000)}${on.status !== 'applied' ? ` · MCP 켜기: ${on.status} ${on.detail || ''}` : ''}`, ms, build: input.build, ...extra };
 }
 
@@ -1487,11 +1490,15 @@ async function mcpBuild(input) {
  * None in time → ask the bridge to reset its picture paths (idempotent) and wait again → still none → ask its status and say
  * exactly why (never a plain "connected"). Returns {state:'ready'|'recovered'|'no-frames'|'disconnected', framesBefore, framesAfter, session, reason?}.
  */
-async function pictureAfterBuild(pic, before, { recover = false, firstMs = 6000, againMs = 6000, askMs = 4000 } = {}) {
+/** 짓기 뒤 그림 기다리기 시간(ms) — 시험만 setPictureWaits로 줄인다 */
+const PICTURE_WAITS = { firstMs: 6000, againMs: 6000, askMs: 4000 };
+function setPictureWaits(w) { Object.assign(PICTURE_WAITS, w); }
+/** before = 기준(짓기 끝난 뒤의 health) · prior = 짓기 전 health(짓기 전에도 그림이 왔었나 — 이유 문장용, 없으면 before) */
+async function pictureAfterBuild(pic, before, { recover = false, firstMs = PICTURE_WAITS.firstMs, againMs = PICTURE_WAITS.againMs, askMs = PICTURE_WAITS.askMs, prior = before } = {}) {
   const out = (state, extra = {}) => { const h = pic.health(); return { state, framesBefore: before.frames, framesAfter: h.frames, session: h.session, sessionBefore: before.session, ...extra }; };
   if (await pic.waitForFrame(before.frames, before.session, firstMs)) { pic.notify('picture:ready'); return out('ready'); }
   const now = pic.health();
-  if (now.state === 'disconnected') { const reason = describePictureStatus(null, now, before); pic.notify(`picture:no-frames:${reason}`); return out('disconnected', { reason }); }
+  if (now.state === 'disconnected') { const reason = describePictureStatus(null, now, prior); pic.notify(`picture:no-frames:${reason}`); return out('disconnected', { reason }); }
   if (recover) {
     pic.notify('picture:recovering');
     await pic.request({ v: 1, picture: 'reset' }, askMs);
@@ -1499,7 +1506,7 @@ async function pictureAfterBuild(pic, before, { recover = false, firstMs = 6000,
     if (await pic.waitForFrame(h.frames, h.session, againMs)) { pic.notify('picture:ready'); return out('recovered'); }
   }
   const st = recover ? await pic.request({ v: 1, picture: 'status' }, askMs) : null;
-  const reason = describePictureStatus(st, pic.health(), before);
+  const reason = describePictureStatus(st, pic.health(), prior);
   pic.notify(`picture:no-frames:${reason}`);
   return out('no-frames', { reason, ...(st && st.data ? { bridge: st.data } : {}) });
 }
@@ -1509,7 +1516,9 @@ function describePictureStatus(answer, health, before) {
   if (health.state === 'disconnected') return 'Blender가 앱과 연결이 끊겼어요 — Blender가 꺼졌거나 다리 스크립트가 멈췄어요(Blender에서 다시 켜면 스스로 이어져요)';
   const wasFlowing = before && before.frames > 0 ? '' : ' (짓기 전에도 그림이 오지 않았어요)';
   if (!answer || answer.status === 'not-connected') return `그림 상태를 물어보지 못했어요(연결이 없음)${wasFlowing}`;
-  if (answer.status !== 'applied' || !answer.data) return `Blender 쪽 다리 스크립트가 옛것이라 그림 상태를 물을 수 없어요 — 새 실행본의 integrations로 Blender 시작 파일을 다시 설치해 주세요${wasFlowing}`;
+  // 독립 검토 #8: 답이 없는 것(시간 초과)은 '옛 스크립트'로 단정하지 않음 — Blender가 무거운 일로 바쁠 수도
+  if (answer.status === 'unknown') return `Blender가 그림 상태 물음에 시간 안에 답하지 않았어요 — 무거운 계산으로 바쁘거나 다리 스크립트가 옛것일 수 있어요(새 실행본의 integrations로 시작 파일을 다시 설치하면 확실)${wasFlowing}`;
+  if (answer.status !== 'applied' || !answer.data) return `Blender 다리가 그림 상태 물음을 모르는 명령으로 거절했어요 — 다리 스크립트가 옛것이에요(새 실행본의 integrations로 Blender 시작 파일을 다시 설치)${wasFlowing}`;
   const d = answer.data, pic = d.picture || {}, timer = d.timer || {};
   if (pic.fails > 0) return `Blender에서 3D 화면 그리기가 실패하고 있어요: ${String(pic.error).slice(0, 160)} — ${pic.retry_in}초 뒤 다시 해 봐요${wasFlowing}`;
   if (timer.fails > 0 && /black|empty/.test(String(timer.error))) return `Blender 창이 가려지거나 최소화되어 빈 화면만 나와요 — Blender 창을 보이게 하면 돌아와요${wasFlowing}`;
@@ -1568,7 +1577,7 @@ function stopMcp() {
 
 module.exports = {
   subscriptionOnlyEnv, PAID_API_ENV,
-  mcpBuild, mcpUndo, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus,
+  mcpBuild, mcpUndo, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits,
   localModels, setLocalModel, extractJson, CLI_MODELS,
   startAbleton, stopAbleton, abletonSet, abletonLiveWrites, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, maxNewPatch, setMaxOpener, maxRulePatch, ABLETON_PORT, MAX_BRIDGE_PORT,
   askLocalAI, askLocalAIRoutes, askLocalAIPlan, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,

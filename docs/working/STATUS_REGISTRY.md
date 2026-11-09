@@ -165,9 +165,9 @@
 상태는 이 표에만. 보고서는 `pk-reports/PK-NN.md`(스펙 §31 형식). **독립 검토 전에는 DONE으로 쓰지 않는다**(스펙 §27).
 | 패킷 | 상태 | 최고 시험 등급 | 독립 검토 | 비고 |
 |---|---|---|---|---|
-| PK-00 SOURCE GATE | IMPLEMENTED (`node app/tools/source-gate.ts`) | unit 23 + 실제 저장소 21패킷·링크 291개 실행 | **UNVERIFIED** (Codex 없음) | 원문 20개 UNREAD 남음 · `pk-reports/PK-00.md` · `where.ts BUILD-SPEC-PK-00` |
+| PK-00 SOURCE GATE | IMPLEMENTED (`node app/tools/source-gate.ts`) | unit 23 + 실제 저장소 21패킷·링크 291개 실행 | **검토함**(독립 검토 2026-11-09: 스펙의 승인 등급·사람 증거 위치 검증·수동/자동 충돌 표·닫힌 issue≠완료 확인은 없음, 기본 `check`는 UNREAD여도 0 — `--require-read` 필요) | 원문 20개 UNREAD 남음 · `pk-reports/PK-00.md` · `reviews/INDEPENDENT_REVIEW_PK00-05_20261109.md` |
 
-| PK-01 Windows CI 복구 | PARTIAL — 원인 2개 확정·수정(포장 누락 mcp-hub.cjs → exe 시작 즉시 죽음 / CSS 절대 경로·data: 글꼴 → 콘솔 오류) | Windows 러너 exe 직접 부팅 OK(c9d77c5, did-finish-load 669ms) · smoke는 다음 실행에서 | **UNVERIFIED** | 같은 SHA 3연속 통과·사용자 PC ZIP 열림 남음 · `pk-reports/PK-01.md` |
+| PK-01 Windows CI 복구 | PARTIAL — 원인 2개 고침(포장 누락 mcp-hub.cjs / CSS 절대 경로·data: 글꼴). **원인은 정황 확정**: 고친 뒤 부팅·smoke 통과, 고치기 전 판을 부팅 확인으로 돌린 기록은 없음(독립 검토) | de20838 windows 전체 통과 1/3 · check 통과 | **UNVERIFIED** | 같은 SHA 3연속 통과·사용자 PC ZIP 열림 남음 · `pk-reports/PK-01.md` |
 | PK-02 Blender MCP 뒤 그림 복귀 | IMPLEMENTED — 영구 꺼짐 → 쉬었다 다시(Breaker) · 장 번호 · reset/status · 이유 표시 | fake-sdk python 65 · loopback node(picture-health 6) · unit 2 | **UNVERIFIED** | **real-app 안 함**(새 다리를 사용자 Blender에 설치해야 함 — 승인 대기) · `pk-reports/PK-02.md` |
 | PK-03 Live 쓰기 멈춤 | IMPLEMENTED — 쓰기마다 전체 구조 다시 읽던 것 제거 · 쓰기 대기열(틱에서, 최신만) · 끊기면 쓰기 버림 · 멈출 때 CAS 되돌리기 · 기록(stats) | fake-scheduler node 7(+기존 bridges) · 옛/새 LOM 호출 비교 10번/초 48,840→5,021/s | **UNVERIFIED** | **real-app 안 함**(빈 시험 세트에서 10분 — 3A-PK03) · `LIVE_WRITE_SAFE`는 꺼 둔 채 · `pk-reports/PK-03.md` |
 | PK-04 공통 실행 계약 | IMPLEMENTED — `loop/executor-contract.ts`(읽어 내는 계약, 저장 형식 불변) | unit 8 | **UNVERIFIED** | W1 FM 노드 mock 플래그 불일치 발견 → 고침(작품 1에서만, fixture 한 줄) · `pk-reports/PK-04.md` |

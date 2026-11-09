@@ -3,7 +3,7 @@
 문서 역할은 `README.md`(문서 지도). 항목별 상태는 `STATUS_REGISTRY.md`, 남은 일은 `TASKS.md`, 검사는 `DEV_CHECKS.md`. 2026-11-04 이전 이야기는 `history/CURRENT_STATE_2026-10-31_to_2026-11-04.md`(그대로 옮김).
 
 ## 지금 (2026-11-09 09:1x, BUILD_SPEC PK-01·PK-02 — 작업 브랜치 `claude/pk-00-20-build`)
-- **PK-01:** Windows CI의 exe 멈춤 원인 확정 = `desktop-package.ps1`이 `mcp-hub.cjs`를 안 넣음(밤에 `tools/package-windows.sh`만 고쳤던 같은 결함). 고친 뒤 러너에서 exe 직접 부팅 OK. 다음 결함 = CSS `url(/assets/…)`·data: 글꼴(CSP) → 두 포장 스크립트 같은 규칙 + 글꼴 인라인 안 함. `check` 실패 = 시험 목록 낡음 → 갱신. 3연속 통과는 확인 중. `pk-reports/PK-01.md`.
+- **PK-01:** Windows CI의 exe 멈춤 원인(정황 확정 — 고친 뒤 통과, 고치기 전 판 부팅 기록은 없음) = `desktop-package.ps1`이 `mcp-hub.cjs`를 안 넣음(밤에 `tools/package-windows.sh`만 고쳤던 같은 결함). 고친 뒤 러너에서 exe 직접 부팅 OK. 다음 결함 = CSS `url(/assets/…)`·data: 글꼴(CSP) → 두 포장 스크립트 같은 규칙 + 글꼴 인라인 안 함. `check` 실패 = 시험 목록 낡음 → 갱신. 3연속 통과는 확인 중. `pk-reports/PK-01.md`.
 - **PK-02:** 00:4x 실제 PC에서 본 "짓기 뒤 Blender 화면 안 돌아옴"의 코드 원인 = 그리기 경로가 예외 한 번에 영영 꺼지고 연결·MCP까지 끊음. 쉬었다 다시 + 장 번호 확인 + reset/status 이유로 고침(fake-sdk·loopback). 실제 Blender 확인은 새 다리 설치 승인 대기 — `REAL_APP_CHECKLIST.md` 2B, `pk-reports/PK-02.md`.
 
 ## 지금 (2026-11-09 08:3x, BUILD_SPEC PK-00 — 작업 브랜치 `claude/pk-00-20-build`, 코드 브랜치 `claude/pd-00-02-first-artwork` 위, main 아님)

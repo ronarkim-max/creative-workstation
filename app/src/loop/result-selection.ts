@@ -54,8 +54,8 @@ export function replyForPick(p: Project, sel: ObjectSelection, through?: Through
   if (!candidates.length) return { query, candidates, unknown: through ? '그 자리에 앱이 그린 물체가 없어요 — TD·Blender 쪽 물체 고르기는 아직(PK-06·07)' : '그 자리에 고를 물체가 없어요' }
   const reply: SelectionReply = { query, candidates }
   if (through) {
-    const td = k.nodes.find((n) => n.owner.engineId === 'td')
-    candidates.push({ owner: td?.owner ?? { engineId: 'td', access: 'OBSERVABLE_ONLY', readPermission: true, writePermission: false }, ...(td ? { nodeId: td.nodeId } : {}), evidence: 'HYPOTHESIS', why: 'TD 합성 — 이 픽셀에는 TD(그리고 이어져 있으면 Blender) 그림도 섞여 있어요. 얼마나 기여했는지는 아직 몰라요' })
+    // 독립 검토 #7: 그 픽셀의 TD 주인 연산자는 모름 — 그래프의 아무 TD 노드를 붙이지 않고 엔진만
+    candidates.push({ owner: { engineId: 'td', access: 'OBSERVABLE_ONLY', readPermission: true, writePermission: false }, evidence: 'HYPOTHESIS', why: 'TD 합성 — 이 픽셀에는 TD(그리고 이어져 있으면 Blender) 그림도 섞여 있어요. 얼마나 기여했는지는 아직 몰라요' })
     reply.ambiguous = '앱 그림과 TD·Blender 그림이 한 픽셀에 섞인 합성 — 앱 쪽 물체는 정확, 외부 기여는 미확인'
   } else if (candidates.length > 1) reply.ambiguous = '여러 물체를 함께 골랐어요(끌어 고르기·Shift)'
   return reply

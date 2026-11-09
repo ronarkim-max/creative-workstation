@@ -59,6 +59,7 @@ PK-19 UI 일체(P2, 대부분 뒤) · PK-20 검증·배포(마지막, CI 부분�
 ## 5. 실제 프로그램 시험(공유 자원 — 순차)
 - 사용자 PC의 Blender·TD·Max·Live·Creative Workstation 실행본은 **총괄만 차례로** 쓴다(agent-desktop). 작업자는 실기기 순서·통과 기준을 자기 보고서에 쓰고 "UNVERIFIED(real-app 대기)"로 둔다.
 - 사용자 PC에 새 실행본·새 다리 스크립트를 까는 일은 사용자 승인 대상(설치·사용자 환경 변경). 승인 전에는 하지 않음.
+- **클라우드 안에서도 공유 자원**: 데스크톱 node 시험·`integrations/tests/run.py`는 고정 포트(7421~7424 등)를 써서 worktree끼리 동시에 돌면 서로 깨진다(2026-11-09 실제로 겪음) → 반드시 `flock /tmp/cw-desktop-tests.lock <명령>`.
 - 순서(승인 뒤): ① PK-01 ZIP 열림 → ② PK-02 Blender 2B → ③ PK-03 Live 3A-PK03(빈 시험 세트) → ④ PK-06/07 선택.
 
 ## 6. 통합 게이트(PR 하나를 통합 브랜치에 넣기 전, 총괄이 독립 확인)

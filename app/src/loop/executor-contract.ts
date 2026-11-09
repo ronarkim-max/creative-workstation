@@ -58,9 +58,11 @@ function ownerOf(n: GraphNode): { owner: OwnerRef; role: Role; time: TimeDomain 
   if (n.external) {
     const engineId = engineOfBinding(n.external), write = isMeshWrite(n) || n.kind === 'external'
     const role: Role = n.kind === 'source' || isMeshRead(n) ? 'read' : write ? 'write' : 'compute'
-    const access: Access = role === 'write' ? 'ADAPTER_ADDRESSABLE' : writable(n.external) ? 'ADAPTER_ADDRESSABLE' : 'OBSERVABLE_ONLY'
+    // 독립 검토 #5: 쓰기 권한·접근은 역할이 아니라 **실제 쓰기 길이 있는 값인가**로(TD CHOP 채널·MIDI는 받기만)
+    const canWrite = writable(n.external)
+    const access: Access = canWrite ? 'ADAPTER_ADDRESSABLE' : 'OBSERVABLE_ONLY'
     // 그 프로그램의 시계(Live 박·TD/Blender 프레임)는 우리가 받은 시각으로만 안다 — 원래 발생 시각이라고 하지 않음(§9)
-    return { owner: { engineId, objectPath: n.external.path, access, readPermission: true, writePermission: role === 'write' }, role, time: 'external-clock' }
+    return { owner: { engineId, objectPath: n.external.path, access, readPermission: true, writePermission: role === 'write' && canWrite }, role, time: 'external-clock' }
   }
   if (n.kind === 'mapping') return { owner: { engineId: 'app-cpu', access: 'NATIVE_EDITABLE', readPermission: true, writePermission: true }, role: 'route', time: 'monotonic-ms' }
   if (n.kind === 'output') return { owner: { engineId: 'app-cpu', access: 'NATIVE_EDITABLE', readPermission: true, writePermission: false }, role: 'result', time: 'monotonic-ms' }
@@ -86,12 +88,16 @@ export function executionContract(p: Project, observed: Observed = {}): Executio
       else if (s === null) { evidence = 'UNAVAILABLE'; entry.missing = `${ENGINE_NAMES[owner.engineId]}가 이어져 있지 않아요` }
       else if (!found) { evidence = 'UNAVAILABLE'; entry.missing = `${ENGINE_NAMES[owner.engineId]} 구조에 ${n.external.path}가 없어요(지워졌거나 다른 파일)` }
       else evidence = 'RUNTIME_OBSERVED'
-    } else if (n.external && owner.engineId === 'midi') evidence = 'RUNTIME_OBSERVED' // 장치에서 받은 값 그대로(구조 없음)
+    } else if (n.external && owner.engineId === 'midi') evidence = 'UNAVAILABLE' // 구조가 없음 — 값을 받았을 때만 관찰(아래)
     if (role === 'read') {
       const v = observed.values?.get(id)
       entry.value = typeof v === 'number' && Number.isFinite(v) ? v : null
       if (entry.value === null && !entry.missing) entry.missing = '지금 받은 값이 없어요(0으로 채우지 않음 — 이 값에 기대는 보내기는 쉰다)'
+      // 독립 검토 #5: 값이 없으면 그 받기를 '실행 중 관찰'이라고 하지 않음 · MIDI는 값을 받았을 때만 관찰
+      if (entry.value === null) evidence = 'UNAVAILABLE'
+      else if (owner.engineId === 'midi') evidence = 'RUNTIME_OBSERVED'
     }
+    // 쓰기 노드의 RUNTIME_OBSERVED = "그 경로가 받은 구조에 있음"까지(쓰기가 실제로 적용됐다는 뜻 아님 — 그것은 PK-18 거래의 committed)
     entry.evidence = evidence
     nodes.push(entry)
     ;(owners[owner.engineId] ??= []).push(id)
@@ -113,7 +119,8 @@ function duplicates(p: Project): ContractIssue[] {
     const n = c.nodes[id]!
     const from = n.tags?.find((t) => t.startsWith('from-'))?.slice(5)
     const engine = from === 'max' ? 'max' : from === 'td' ? 'td' : from === 'blender' ? 'blender' : from === 'live' || from === 'ableton' ? 'live' : null
-    if (engine && !n.external && writesTo.has(engine)) out.push({ code: 'duplicate-compute', level: 'warn', nodeIds: [id], text: `${n.label}: ${ENGINE_NAMES[engine]}에서 옮긴 계산을 앱이 돌리는데, 같은 작품이 ${ENGINE_NAMES[engine]}에도 값을 보내 거기서도 계산해요(두 번)` })
+    // 독립 검토 #6: 그 쓰기가 이 계산의 입력 상자인지는 그래프만으로 모름 → 단정하지 않고 "그럴 수 있음"
+    if (engine && !n.external && writesTo.has(engine)) out.push({ code: 'duplicate-compute', level: 'warn', nodeIds: [id], text: `${n.label}: ${ENGINE_NAMES[engine]}에서 옮긴 계산을 앱이 돌리는데, 같은 작품이 ${ENGINE_NAMES[engine]}에도 값을 보내요 — 그 값이 이 계산의 입력이면 ${ENGINE_NAMES[engine]}에서도 같은 계산을 해 두 번일 수 있어요` })
   }
   const sig = new Map<string, NodeId[]>()
   for (const id of c.nodeOrder) {
