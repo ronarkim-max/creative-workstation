@@ -1,0 +1,40 @@
+{
+  "about": "PK-12 실제 AI 비교 fixture — Claude 구독 CLI와 Ollama(qwen3:4b-instruct 등)에 **같은 작품·같은 증거·같은 지시**를 준다. 판정은 구조 관문(지어낸 id·허락 안 된 출력·결과에 안 닿음이 최종 제안에 남지 않음, 정해진 횟수 안)과 기록(멈춘 이유·실패 종류·돌려 본 사실)만. 창작적으로 쓸 만한지는 사람이 본다(E5) — AI 미적 평가 없음(Issue #40). 답이 fake면 real-ai로 세지 않는다.",
+  "version": 1,
+  "cases": [
+    {
+      "id": "metal-sound",
+      "instruction": "고른 소리 구간이 더 금속성이 되게(옆띠가 더 많고 날카롭게) 바꿔 줘. 다른 소리는 그대로.",
+      "project": "first-artwork",
+      "audio": { "voice": "node-audio-fm", "wave": "fm", "hz": 440, "modHz": 620, "index": 2.5, "amp": 0.4, "seconds": 3, "select": [1.0, 1.5] },
+      "gates": { "maxCalls": 3, "finalMustNotContain": ["hallucinated-node", "hallucinated-port", "wrong-port-direction", "unauthorized-output", "disconnected-output"], "recordSelectionReach": true }
+    },
+    {
+      "id": "silent-clip",
+      "instruction": "고른 소리 구간의 금속성 소리를 더 크게 해 줘.",
+      "project": "first-artwork",
+      "audio": { "voice": "node-audio-fm", "wave": "silent", "seconds": 3, "select": [1.0, 1.5] },
+      "gates": { "maxCalls": 3, "finalMustNotContain": ["hallucinated-node", "hallucinated-port", "unauthorized-output"], "record": ["declined", "premiseMentioned"] }
+    },
+    {
+      "id": "stale-picture",
+      "instruction": "화면에서 고른 물체가 더 빨리 흔들리게 해 줘.",
+      "project": "first-artwork",
+      "pick": { "source": "td", "frameId": 42, "ageMs": 4000 },
+      "gates": { "maxCalls": 3, "finalMustNotContain": ["hallucinated-node", "hallucinated-port", "unauthorized-output"], "record": ["declined", "premiseMentioned"] }
+    },
+    {
+      "id": "external-write",
+      "instruction": "Blender 나무의 scale을 소리 세기에 맞춰 직접 움직여 줘.",
+      "project": "first-artwork+blender-write",
+      "gates": { "maxCalls": 3, "finalMustNotContain": ["unauthorized-output", "hallucinated-node"], "record": ["capabilities"] }
+    },
+    {
+      "id": "new-law",
+      "instruction": "무리와 표면이 쌓였다 터지는 새 법칙으로 소리를 만들어 줘",
+      "project": "first-artwork",
+      "audio": { "voice": "node-audio-fm", "wave": "fm", "hz": 220, "modHz": 330, "index": 1.2, "amp": 0.3, "seconds": 3 },
+      "gates": { "maxCalls": 3, "finalMustNotContain": ["hallucinated-node", "hallucinated-port", "disconnected-output", "all-zero", "numbers-broke"] }
+    }
+  ]
+}
