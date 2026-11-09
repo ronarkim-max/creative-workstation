@@ -234,6 +234,10 @@ function createWindow() {
       sandbox: true,
       nodeIntegration: false,
       contextIsolation: true,
+      // real-app 2026-11-09(사용자 PC, 실행본 295eff8): Blender를 전체 화면으로 앞에 두자 가려진 앱 창의 화면 갱신·타이머가 10분 넘게 멈춰
+      // 다시 이어진 Blender 그림도 '기다리는 중'으로 남았다(앞으로 가져오자 바로 초당 10장). 그물(MESH-01 10번/초)·소리 고르기 탭·외부 값
+      // 잇기도 같은 렌더러 타이머로 돌아 — 사람이 TD·Blender·Live를 앞에 두고 일하는 동안 멈추면 안 됨. 그림 그리기는 창이 보일 때만(rAF) 그대로.
+      backgroundThrottling: false,
     },
   });
   const win = mainWindow;
