@@ -167,3 +167,5 @@
 |---|---|---|---|---|
 | PK-00 SOURCE GATE | IMPLEMENTED (`node app/tools/source-gate.ts`) | unit 23 + 실제 저장소 21패킷·링크 291개 실행 | **UNVERIFIED** (Codex 없음) | 원문 20개 UNREAD 남음 · `pk-reports/PK-00.md` · `where.ts BUILD-SPEC-PK-00` |
 
+| PK-01 Windows CI 복구 | PARTIAL — 원인 2개 확정·수정(포장 누락 mcp-hub.cjs → exe 시작 즉시 죽음 / CSS 절대 경로·data: 글꼴 → 콘솔 오류) | Windows 러너 exe 직접 부팅 OK(c9d77c5, did-finish-load 669ms) · smoke는 다음 실행에서 | **UNVERIFIED** | 같은 SHA 3연속 통과·사용자 PC ZIP 열림 남음 · `pk-reports/PK-01.md` |
+| PK-02 Blender MCP 뒤 그림 복귀 | IMPLEMENTED — 영구 꺼짐 → 쉬었다 다시(Breaker) · 장 번호 · reset/status · 이유 표시 | fake-sdk python 65 · loopback node(picture-health 6) · unit 2 | **UNVERIFIED** | **real-app 안 함**(새 다리를 사용자 Blender에 설치해야 함 — 승인 대기) · `pk-reports/PK-02.md` |

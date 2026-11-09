@@ -43,6 +43,17 @@
 | 2.9 | Blender 3D 화면 창 크기 바꾸기 | from_blender 그림 비율이 따라 바뀜, TD 멈추지 않음(Q-08) | 됨 ✓ (2026-11-07 Claude: 3D 화면을 Ctrl+Space로 크게 → from_blender 비율이 넓게 바뀌고 TD 단계 그림 계속 움직임) |
 | 2.10 | TD → Blender 잇기를 켜고 TD 값을 계속 움직이기 | Blender가 따라오는 느낌이 전보다 빠름 · Blender가 버벅이지 않음(작업 관리자에서 Blender CPU가 잇기 켜기 전과 크게 다르지 않음) · Blender 시스템 콘솔에 오류 없음(Q-15) | |
 
+## 2B. PK-02 Blender MCP 짓기 뒤 그림 복귀 (2026-11-09 추가 — 실행본 367fc09 이후 + 같은 커밋의 `integrations/blender_bridge.py`를 Blender에 다시 설치)
+| # | 할 것 | 통과 기준 |
+|---|---|---|
+| B2-1 | Blender 켜고 앱 결과에 Blender 화면이 보이게 → 외부 연결 "뒤에서 짓기" → 세계수(시험) Blender | 짓기 줄에 "새 그림 들어옴(장 N→M)" · 결과 화면에 새 장면 |
+| B2-2 | 짓기 동안 Blender 콘솔 | "picture paused … trying again" 이 나와도 뒤에 "works again" · 연결 끊김 없음 |
+| B2-3 | 짓기 → 실행 취소 → 짓기 30번(MCP world tree 30회) | 매번 새 장 · 포트 사용 중/메모리 증가 없음(Blender 메모리 처음·끝 적기) |
+| B2-4 | 장면 직접 바꾸기(Blender 위 장면 목록) | 새 장면 그림으로 바뀜 · 구조도 새 장면 |
+| B2-5 | Blender 최소화 / 다른 창으로 가림 | 가림: 그림 계속 · 최소화: 빈 화면이면 "창이 가려지거나 최소화" 이유가 보이고 다시 보이면 돌아옴 |
+| B2-6 | 짓기 중 Blender를 강제로 끄기(포트 끊기) | "연결이 끊겼어요" · Blender 다시 켜면 스스로 이어짐 |
+| B2-7 | 무거운 Geometry Nodes(자람 값 크게) | 초당 장수·앱 안 지연 기록(상한 아님) |
+
 ## 3. 앱만 (TD·Blender 없이도 됨)
 | # | 해 볼 것 | 기대 | 결과 |
 |---|---|---|---|

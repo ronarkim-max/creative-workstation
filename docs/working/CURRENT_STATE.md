@@ -2,6 +2,10 @@
 
 문서 역할은 `README.md`(문서 지도). 항목별 상태는 `STATUS_REGISTRY.md`, 남은 일은 `TASKS.md`, 검사는 `DEV_CHECKS.md`. 2026-11-04 이전 이야기는 `history/CURRENT_STATE_2026-10-31_to_2026-11-04.md`(그대로 옮김).
 
+## 지금 (2026-11-09 09:1x, BUILD_SPEC PK-01·PK-02 — 작업 브랜치 `claude/pk-00-20-build`)
+- **PK-01:** Windows CI의 exe 멈춤 원인 확정 = `desktop-package.ps1`이 `mcp-hub.cjs`를 안 넣음(밤에 `tools/package-windows.sh`만 고쳤던 같은 결함). 고친 뒤 러너에서 exe 직접 부팅 OK. 다음 결함 = CSS `url(/assets/…)`·data: 글꼴(CSP) → 두 포장 스크립트 같은 규칙 + 글꼴 인라인 안 함. `check` 실패 = 시험 목록 낡음 → 갱신. 3연속 통과는 확인 중. `pk-reports/PK-01.md`.
+- **PK-02:** 00:4x 실제 PC에서 본 "짓기 뒤 Blender 화면 안 돌아옴"의 코드 원인 = 그리기 경로가 예외 한 번에 영영 꺼지고 연결·MCP까지 끊음. 쉬었다 다시 + 장 번호 확인 + reset/status 이유로 고침(fake-sdk·loopback). 실제 Blender 확인은 새 다리 설치 승인 대기 — `REAL_APP_CHECKLIST.md` 2B, `pk-reports/PK-02.md`.
+
 ## 지금 (2026-11-09 08:3x, BUILD_SPEC PK-00 — 작업 브랜치 `claude/pk-00-20-build`, 코드 브랜치 `claude/pd-00-02-first-artwork` 위, main 아님)
 - 사용자 지시: `CREATIVE_WORKSTATION_BUILD_SPEC_20261109.md`(계획 브랜치)의 PK-00→PK-20을 순서대로 구현·검증. **PK-00 = `app/tools/source-gate.ts`** 구현(IMPLEMENTED·unit 23). 스펙·코드 사이 불일치 10건과 기준 SHA 표류(+2·+2)를 실제로 찾아 `source-gate/packets.json`에 기록. 보고서 `pk-reports/PK-00.md`. 독립 검토 UNVERIFIED(Codex 없음), 원문 20개 UNREAD가 게이트에 그대로 보임.
 - 상태·등급은 `STATUS_REGISTRY.md` 마지막 절. 다음 PK-01.
