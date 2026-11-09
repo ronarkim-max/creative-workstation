@@ -21,11 +21,13 @@ beforeEach(() => { window.history.replaceState(null, '', '/?start=example') })
 
 describe('PK-12 AI 패널 · 증거 묶음 · 구조화된 실패', () => {
   it('소리 엔진이 알려져 있으면 graph.evidence(실제 탭 PCM)가 요청에 실리고, 사람이 끄면 안 실림', async () => {
-    aiEvidence.setAudioHost(fakeHost())
     const graphs: { evidence?: { audio?: { voices: { nodeId: string; measured: { peaksHz: { hz: number }[] } | null }[] } } }[] = []
     const good = JSON.stringify({ summary: 'x', steps: [{ set: { node: 'node-mapper', param: 'amount', value: 0.6 } }] })
     window.creativeConnections = { askLocalAI: vi.fn(), askLocalAIPlan: vi.fn(async (x: { graph: never }) => { graphs.push(x.graph); return { model: 'fake', content: good } }), sendOsc: vi.fn(), blenderRequest: vi.fn() } as unknown as typeof window.creativeConnections
-    render(<App />); fireEvent.click(screen.getByRole('button', { name: '구조' }))
+    render(<App />)
+    expect(aiEvidence.has()).toBe(true) // App이 스스로 소리 엔진을 알림(requests/PK-12-ai-evidence.md 반영)
+    act(() => aiEvidence.setAudioHost(fakeHost())) // jsdom엔 실제 소리가 없어 탭만 가짜로 바꿈
+    fireEvent.click(screen.getByRole('button', { name: '구조' }))
     expect(screen.getByLabelText('AI에게 증거 함께 보내기')).toBeChecked()
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: '로컬 AI에게 구조 제안 받기' })) })
     const v = graphs[0]!.evidence!.audio!.voices.find((x) => x.nodeId === 'node-audio-fm')!

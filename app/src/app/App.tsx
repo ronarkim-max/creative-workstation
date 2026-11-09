@@ -109,6 +109,7 @@ import { blenderPickAt, blenderPickResult, blenderPickUnknown, type BlenderPickR
 import { replyFromTdPick, tdPickCommand, type TdSelection } from '../loop/td-pick.ts'
 import { midiInputs } from '../loop/midi-input.ts'
 import { installFakeMidi } from './midi-device.ts'
+import { aiEvidence } from './ai-evidence.ts'
 
 installFakeMidi() // PD-12 GAP-025: ?fakeMidi=1에서만 시험용 가짜 MIDI 장치
 export function App() { return <DockWorkspace><WorkspaceApp /></DockWorkspace> }
@@ -149,6 +150,8 @@ function WorkspaceApp() {
   const [voice] = useState(() => new FmVoice())
   // PK-08(요청 PK-08-mount 승인): 앱이 켜질 때부터 목소리별 탭을 기록(소급 고르기 — CAP-01 "잡은 것 안에서 좁히기"). 탭은 소리를 바꾸지 않음
   useEffect(() => { tapStoreFor(voice) }, [voice])
+  // PK-12 요청(requests/PK-12-ai-evidence.md): AI 요청이 최근 실제 소리(탭 PCM)를 근거로 — 사람이 증거 미리 보기에서 끌 수 있음
+  useEffect(() => { aiEvidence.setAudioHost(voice); return () => aiEvidence.setAudioHost(null) }, [voice])
   useBridges() // Ableton·Max 연결 포트 열기(2026-11-07)
   useEffect(() => () => { void voice.stop() }, [voice])
   // FOUR-01: Max 규칙 자리의 입력 숫자 상자(있으면 입자 정렬을 5번/초 넣어 Max가 직접 계산 — Max 소리 · 앱 쪽은 옮긴 같은 식)
@@ -195,6 +198,7 @@ function WorkspaceApp() {
   const onThrough = (t: ThroughFrame) => {
     setThrough(t)
     const r = replyForPick(snapshot.document, emptySelection(), t)
+    aiEvidence.setPick(r) // 오래된 장·빈 테두리 거절(unknown)도 그대로 — AI에게 전제 경고로
     const seq = ++pickSeq.current
     if (r.unknown && !/물체가 없어요/.test(r.unknown)) { notify(`고를 수 없어요 · ${r.unknown}`); setTdPick(null); return }
     const cmd = tdPickCommand(t, tdViewStore.get())
@@ -204,7 +208,8 @@ function WorkspaceApp() {
     const sent = performance.now()
     void ask(cmd).then((res) => {
       if (seq !== pickSeq.current) return // 더 새 누름이 있음
-      setTdPick(replyFromTdPick(r.query, res, { structure: structureStores.td.get()?.structure ?? null, ageMs: cmd.ageMs, roundTripMs: performance.now() - sent }))
+      const td = replyFromTdPick(r.query, res, { structure: structureStores.td.get()?.structure ?? null, ageMs: cmd.ageMs, roundTripMs: performance.now() - sent })
+      setTdPick(td); aiEvidence.setPick(td)
     }, (e: unknown) => { if (seq === pickSeq.current) setTdPick(replyFromTdPick(r.query, { status: 'unknown', detail: e instanceof Error ? e.message : String(e) })) })
   }
   // PK-06 (요청 승인, 총괄 통합): Blender 그림 위 누름 → 그 장의 그 자리 실제 Blender 물체(읽기만)
@@ -215,7 +220,7 @@ function WorkspaceApp() {
     const ask = window.creativeConnections?.blenderPick
     if (!at.request) { setBlenderPick(blenderPickUnknown(at.query, at.unknown ?? '고를 수 없어요')); return }
     if (!ask) { setBlenderPick(blenderPickUnknown(at.query, '이 실행본은 Blender 고르기를 아직 몰라요')); return }
-    void ask(at.request).then((ans) => { if (seq === blenderSeq.current) setBlenderPick(blenderPickResult(at.query, ans, snapshot.document)) },
+    void ask(at.request).then((ans) => { if (seq === blenderSeq.current) { const b = blenderPickResult(at.query, ans, snapshot.document); setBlenderPick(b); aiEvidence.setPick(b.reply) } },
       (e: unknown) => { if (seq === blenderSeq.current) setBlenderPick(blenderPickUnknown(at.query, `묻지 못했어요 · ${e instanceof Error ? e.message : '알 수 없는 오류'}`)) })
   }
   /** TD 답이 "그 점은 Blender 그림(from_blender)에서 옴"이면 그 u,v를 지금 Blender 그림 장에 묻는다 */
@@ -665,7 +670,7 @@ function WorkspaceApp() {
       if (e.key === 'Escape' && merging && !typing) { setMerging(null); return } // 합치기 창: 닫기 = 아무것도 바꾸지 않음
       if (e.key === 'Escape' && libraryOpen && !typing) { setLibraryOpen(false); return }
       if (e.key === 'Escape' && treeOpen && !typing) { setTreeOpen(false); return } // 나무(버전 나무)도 같은 규칙
-      if (e.key === 'Escape' && view !== 'structure') { setObjSel(s => selectionSize(s) ? emptySelection() : s); setTdPick(null); setBlenderPick(null) }
+      if (e.key === 'Escape' && view !== 'structure') { setObjSel(s => selectionSize(s) ? emptySelection() : s); setTdPick(null); setBlenderPick(null); aiEvidence.setPick(null) }
       if (e.target instanceof HTMLElement && (e.target.matches('input,textarea,select') || e.target.isContentEditable)) return
       if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !e.isComposing && view !== 'structure') {
         if (e.key === 'c' || e.key === 'C') { e.preventDefault(); if (started) captureRef.current(); return }
@@ -772,8 +777,8 @@ function WorkspaceApp() {
           ? <PlugPanel store={store} onError={setError}><MotionStreamControl streamer={streamer} /></PlugPanel>
           : streamer.multi && <aside className="plug-panel stream-only" aria-label="TouchDesigner로 보내기" onContextMenu={(e) => e.stopPropagation()}><header><strong>TouchDesigner로 보내기</strong><span className="muted">꽂힌 것 없이도</span></header><MotionStreamControl streamer={streamer} /></aside>)}
         {started && selectionSize(objSel) > 0 && !sideBySide && !libraryOpen && <ObjectPanel key={`${mode}/${generation}`} project={snapshot.document} selection={objSel} through={tdShowing && throughTdPick ? through : null} tdPick={tdShowing && throughTdPick ? tdPick : null} simLive={simLive} onMakeControl={makeControl} recorder={recorder} onTear={tear} onClear={() => setObjSel(emptySelection())} onShowNode={id => { workspace.setSelection([id]); setView('split') }} version={mode === 'b' && activeVersion ? activeVersion : undefined} onBring={bring} {...(mode === 'b' && activeVersion ? { original: original.getSnapshot().document } : {})} />}
-        {started && !sideBySide && !libraryOpen && !selectionSize(objSel) && tdPick && frontPicture === 'td' && <TdPickPanel result={tdPick} onClear={() => setTdPick(null)} onShowStructure={() => { structureTabRequest.open('td'); setView('structure') }} onFollowBlender={followBlender} />}
-        {started && !sideBySide && !libraryOpen && blenderPick && <BlenderPickPanel result={blenderPick} onClear={() => setBlenderPick(null)} onShowPath={() => { structureTabRequest.open('blender'); setView('structure') }} structurePaths={new Set(blenderStructure?.structure.ops.map((o) => o.path) ?? [])} />}
+        {started && !sideBySide && !libraryOpen && !selectionSize(objSel) && tdPick && frontPicture === 'td' && <TdPickPanel result={tdPick} onClear={() => { setTdPick(null); aiEvidence.setPick(null) }} onShowStructure={() => { structureTabRequest.open('td'); setView('structure') }} onFollowBlender={followBlender} />}
+        {started && !sideBySide && !libraryOpen && blenderPick && <BlenderPickPanel result={blenderPick} onClear={() => { setBlenderPick(null); aiEvidence.setPick(null) }} onShowPath={() => { structureTabRequest.open('blender'); setView('structure') }} structurePaths={new Set(blenderStructure?.structure.ops.map((o) => o.path) ?? [])} />}
         {started && startOpen && view === 'result' && !libraryOpen && !selectionSize(objSel) && <StartCard candidate={candidate} workName={snapshot.document.name} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={beginExample} onSimExample={beginSimExample} onFirstArtwork={beginFirstArtwork} onAINew={window.creativeConnections?.askLocalAIPlan ? beginAINew : undefined} aiName={aiNameNow} onFour={window.creativeConnections ? beginMesh : undefined} onTree={window.creativeConnections ? beginTree : undefined} onClose={() => setStartOpen(false)} />}
         {started && (experiment || extCopies.length > 0) && <nav className="version-bar" aria-label="버전 비교" data-side={sideBySide || undefined}><button aria-pressed={mode === 'a' && !sideBySide} onClick={() => chooseVersion(null)}>원래</button><button aria-pressed={mode === 'b' && !sideBySide} onClick={() => { setSideBySide(false); chooseVersion(activeVersion ?? versions[versions.length - 1] ?? null) }} disabled={!versions.length}>다시</button><button aria-pressed={sideBySide} onClick={() => { if (!activeVersion && versions.length) chooseVersion(versions[versions.length - 1]!); setSideBySide(s => !s) }} disabled={!versions.length}>나란히</button><button aria-pressed={treeOpen} aria-expanded={treeOpen} onClick={() => { setTreeOpen(o => !o); setLibraryOpen(false) }} disabled={!versions.length && !extCopies.length}>나무</button><button aria-pressed={sceneOpen} aria-expanded={sceneOpen} title="버전을 장면처럼 넘기기 — 즉시·서서히·다음 박·노브로 섞기" onClick={() => { setSceneOpen(o => { if (o) scenePlayer.stop(); return !o }); chooseVersion(null) }} disabled={!versions.length}>장면</button>{activeVersion && <span className="muted" title={activeVersion.name}>{activeVersion.name}</span>}</nav>}
         {started && sceneOpen && versions.length > 0 && mode === 'a' && !sideBySide && <SceneBar player={scenePlayer} original={original.getSnapshot().document} versions={versions}
