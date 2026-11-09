@@ -1,8 +1,13 @@
 import { useSyncExternalStore } from 'react'
 import { MESH_NAMES, isMeshRead, isMeshWrite, meshLoops, programOf, upstreamReads, type MeshChoice, type MeshProgram } from '../loop/mesh.ts'
-import { meshLive } from './mesh-runner.ts'
+import { keepMeshWrites, liveRefusalWords, meshLive, meshWrites, restoreMeshWrites } from './mesh-runner.ts'
 import type { Project } from '../model/types.ts'
 
+/** AUTOMATION-WRITE-01: 이 보내기(Live)를 다리가 거절한 이유(있으면) */
+function refusal(p: Project, id: string): string | undefined {
+  const b = p.composition.nodes[id]?.external
+  return b?.program === 'ableton' && 'par' in b ? meshWrites.refusal(b.path, b.par) : undefined
+}
 const fmt = (v: number | null | undefined) => v === null || v === undefined ? '—' : Math.abs(v) >= 100 ? v.toFixed(1) : v.toFixed(3)
 const STATUS: Record<string, string> = { sent: '보냄', waiting: '보내는 중', 'not-connected': '안 이어짐', refused: '거절됨', reading: '받는 중', 'no-value': '값 안 옴' }
 
@@ -33,7 +38,8 @@ export function MeshPanel({ title = '네 프로그램 그물 · 서로 움직임
     <ul aria-label="잇기">{rows.map((r) => {
       const rl = meshLive.get(r.read), wl = meshLive.get(r.write)
       return <li key={r.key} data-link={`${r.from}>${r.to}`}><b>{MESH_NAMES[r.from]} → {MESH_NAMES[r.to]}</b>
-        <span>{c.nodes[r.read]!.label.replace(/^.*받기: /, '')} {fmt(rl?.raw)} → {c.nodes[r.write]!.label.replace(/^.*보내기: /, '')} {fmt(wl?.sent)} <small className="muted">{STATUS[wl?.status ?? rl?.status ?? 'waiting']}</small></span>
+        <span>{c.nodes[r.read]!.label.replace(/^.*받기: /, '')} {fmt(rl?.raw)} → {c.nodes[r.write]!.label.replace(/^.*보내기: /, '')} {fmt(wl?.sent)} <small className="muted">{refusal(project, r.write) ? '막힘' : STATUS[wl?.status ?? rl?.status ?? 'waiting']}</small>
+          {refusal(project, r.write) && <small className="mesh-refusal" data-testid="mesh-refusal" role="note">{liveRefusalWords(refusal(project, r.write)!)}</small>}</span>
         <button onClick={() => onOpen(r.to)}>{MESH_NAMES[r.to]} 구조</button></li>
     })}</ul>
     {rows.some((r) => r.from === 'live') && !rows.some((r) => r.to === 'live') && <p className="muted" data-testid="mesh-live-note">Ableton Live는 지금 받기만 해요 — Live 노브를 돌리면 그물이 움직여요. Live로 값을 거듭 보내면 Live가 멈춰서(실제 PC에서 세 번) 원인을 찾을 때까지 보내지 않아요.</p>}
@@ -46,4 +52,22 @@ export function MeshPanel({ title = '네 프로그램 그물 · 서로 움직임
     </div>
     <p className="muted">고르기·뜯기·꽂기: TD·Blender 그림의 단계는 결과 화면 아래 단계 띠·각 구조 탭에서, 잇기·법칙은 우리 구조에서 골라 복제·지우기·식 고치기(실행 취소 됨).</p>
   </aside>
+}
+
+const PROG_NAME = { ableton: 'Ableton Live', max: 'Max' } as const
+/**
+ * MESH-RESTORE-01(사용자 2026-11-09 10:54): 그물이 멈춰도 자동으로 되돌리지 않는다. 대신 이 알림 — 그대로 두기(찾은 상태 남김) /
+ * 원래대로(CAS: 그물이 넣은 값 그대로인 곳만, 사람이 그 뒤에 바꾼 값은 덮지 않음). 어느 작품을 보든 보이게 앱 전체에 한 번.
+ */
+export function MeshRestoreNotice() {
+  useSyncExternalStore(meshLive.subscribe, meshLive.version)
+  const pending = meshWrites.pending(), last = meshWrites.last()
+  const recent = last && Date.now() - last.at < 8000 ? last : null
+  if (!pending.length && !recent) return null
+  return <div className="mesh-restore" role="status" data-testid="mesh-restore">
+    {pending.map((p) => <p key={p} data-program={p}>그물이 멈췄어요 — 그물이 {PROG_NAME[p]}에 넣은 값 {meshWrites.count(p)}곳은 그대로예요.
+      <button onClick={() => keepMeshWrites(p)}>그대로 두기</button>
+      <button onClick={() => { void restoreMeshWrites(p) }} title="그물이 넣은 값 그대로인 곳만 되돌려요. 그 뒤에 사람이 바꾼 값은 덮지 않아요.">원래대로</button></p>)}
+    {recent && !pending.includes(recent.program) && <p className="muted" data-testid="mesh-restore-result">{PROG_NAME[recent.program]}: {recent.text}</p>}
+  </div>
 }

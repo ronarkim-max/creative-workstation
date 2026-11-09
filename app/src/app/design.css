@@ -276,6 +276,9 @@ body, .workstation { background: var(--bg); color: var(--text); }
 .start-card .start-four { display: grid; gap: 4px; margin-top: 10px; border-top: 1px solid var(--line, #333); padding-top: 10px }
 .start-card .start-four .muted { margin: 0; font-size: 12px }
 .four-panel { position: absolute; left: 12px; bottom: 64px; z-index: 4; width: min(420px, calc(100% - 24px)); max-height: 60%; overflow: auto; background: rgba(14,15,19,.92); border: 1px solid var(--line, #333); border-radius: 8px; padding: 8px 10px; display: grid; gap: 6px; font-size: 12px }
+.mesh-restore { position: fixed; left: 50%; top: 56px; transform: translateX(-50%); z-index: 30; max-width: min(560px, calc(100% - 32px)); background: rgba(14,15,19,.95); border: 1px solid var(--line, #333); border-radius: 8px; padding: 6px 10px; font-size: 12px; display: grid; gap: 4px }
+.mesh-restore p { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
+.mesh-refusal { display: block; color: var(--warn, #e0b050); white-space: normal }
 .four-panel header { display: flex; justify-content: space-between; align-items: center; gap: 8px }
 .four-panel ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px }
 .four-panel li { display: grid; grid-template-columns: 7.5em 1fr auto; gap: 6px; align-items: start }

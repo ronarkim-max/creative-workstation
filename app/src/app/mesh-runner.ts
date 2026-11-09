@@ -100,15 +100,62 @@ export function meshStopped(doc: Project | undefined, wrote: { ableton: boolean;
   return (['ableton', 'max'] as const).filter((p) => wrote[p] && !has[p])
 }
 
-/** 사용자 결정 전 기본: 자동으로 되돌리지 않음(MESH-RESTORE-Q 권장안) */
+/** 사용자 결정 MESH-RESTORE-01(2026-11-09 10:54, 권장안 채택): 그물이 멈춰도 자동으로 되돌리지 않음 — 사람이 그대로 두거나 직접 되돌림 */
 export const MESH_AUTO_RESTORE = false
+/**
+ * 사용자 결정 AUTOMATION-WRITE-01(2026-11-09 10:54): Live 자동화가 걸린 파라미터에는 그물 쓰기를 기본으로 막고 이유를 보인다.
+ * 사람이 그 파라미터의 제어권을 명시적으로 넘기는 길은 넓힐 자리만 — 지금은 켜지 않음(이 값을 바꾸는 코드·명령 없음, 켜려면 사용자 승인).
+ */
+export const AUTOMATION_HANDOVER = false
+type MeshProg = 'ableton' | 'max'
 /** 그물이 멈췄고 우리가 값을 넣었던 프로그램(사람이 '원래대로'를 고를 수 있게) */
-export const pendingRestore = new Set<'ableton' | 'max'>()
-/** 사람이 고를 때만: 그물이 넣은 값을 원래대로(CAS — 사람이 바꾼 값은 둠) */
-export async function restoreMeshWrites(program: 'ableton' | 'max'): Promise<unknown> {
+export const pendingRestore = new Set<MeshProg>()
+/** 그물이 이번에 값을 넣은 곳(프로그램마다 'path|par') — "N개" 알림용. 되돌리기·그대로 두기를 고르면 비움 */
+const writtenKeys: Record<MeshProg, Set<string>> = { ableton: new Set(), max: new Set() }
+/** Live 다리가 그물 쓰기를 거절한 곳과 그 이유(cw_live.js refusedBy, 'path|par' → 영어 이유) */
+let liveRefused: Record<string, string> = {}
+let lastRestore: { program: MeshProg; text: string; at: number } | null = null
+export const meshWrites = {
+  pending: (): MeshProg[] => [...pendingRestore],
+  count: (p: MeshProg) => writtenKeys[p].size,
+  refusal: (path: string, par: string): string | undefined => liveRefused[`${path}|${par}`],
+  last: () => lastRestore,
+}
+const bump = () => { version++; subs.forEach((f) => f()) }
+/** 시험용: 안 상태 비우기 */
+export function resetMeshWrites() { pendingRestore.clear(); writtenKeys.ableton.clear(); writtenKeys.max.clear(); liveRefused = {}; lastRestore = null }
+/** Live 다리의 영어 거절 이유 → 사람이 알아볼 말(모르는 이유는 원문 그대로 — 지어내지 않음) */
+export function liveRefusalWords(reason: string): string {
+  if (/has automation in this Set/.test(reason)) return 'Live 세트에서 이 파라미터에 자동화가 있어요 — 그물은 자동화를 덮지 않아요(읽기만). Live에서 자동화를 지우거나 다른 노브를 고르세요.'
+  if (/automation is overridden/.test(reason)) return 'Live에서 이 파라미터의 자동화가 잠시 덮인 상태예요(Re-Enable Automation 켜짐) — Live에서 다시 켤 때까지 그물은 읽기만 해요.'
+  if (/is_enabled|macro|live\.remote/i.test(reason)) return `Live가 이 파라미터를 막아 두었어요(매크로·원격 제어 등) — 읽기만. (${reason})`
+  if (/points at another Live object/.test(reason)) return '트랙·장치가 옮겨져 그 자리가 다른 파라미터가 됐어요 — 쓰지 않았어요.'
+  return reason
+}
+/** 다리에서 받은 쓰기 기록(stats.refusedBy)을 반영 */
+export function noteLiveStats(data: unknown) {
+  const r = (data as { refusedBy?: unknown } | undefined)?.refusedBy
+  const next: Record<string, string> = {}
+  if (r && typeof r === 'object') for (const [k, v] of Object.entries(r as Record<string, unknown>)) if (typeof v === 'string' && k.length < 300) next[k] = v.slice(0, 300)
+  const same = Object.keys(next).length === Object.keys(liveRefused).length && Object.entries(next).every(([k, v]) => liveRefused[k] === v)
+  if (!same) { liveRefused = next; bump() }
+}
+export function noteMeshWrite(program: MeshProg, path: string, par: string) { writtenKeys[program].add(`${path}|${par}`) }
+export function noteMeshStopped(program: MeshProg) { if (writtenKeys[program].size) { pendingRestore.add(program); bump() } }
+/** 사람이 "그대로 두기"를 고름: 알림만 닫음(값은 그 프로그램에 그대로) */
+export function keepMeshWrites(program: MeshProg) { pendingRestore.delete(program); writtenKeys[program].clear(); lastRestore = { program, text: '그대로 두었어요', at: Date.now() }; bump() }
+/** 사람이 고를 때만: 그물이 넣은 값을 원래대로(CAS — 우리 값 그대로인 곳만, 사람이 나중에 바꾼 값은 둠) */
+export async function restoreMeshWrites(program: MeshProg): Promise<unknown> {
   const c = window.creativeConnections
-  pendingRestore.delete(program)
-  return program === 'ableton' ? c?.abletonLiveWrites?.({ action: 'restore' }) : c?.maxBridgeWrites?.({ action: 'restore' })
+  const r = await (program === 'ableton' ? c?.abletonLiveWrites?.({ action: 'restore' }) : c?.maxBridgeWrites?.({ action: 'restore' }))
+  const d = (r?.data ?? {}) as { restored?: unknown; kept?: unknown }
+  const ok = r?.status === 'applied' || r?.status === 'sent'
+  const text = !r ? '다리가 없어 되돌리지 못했어요' : ok
+    ? `${typeof d.restored === 'number' ? d.restored : '?'}개 원래대로${typeof d.kept === 'number' && d.kept > 0 ? ` · ${d.kept}개는 그 뒤에 바뀌어서 두었어요(덮지 않음)` : ''}`
+    : r.status === 'not-connected' ? '연결이 없어 되돌리지 못했어요 — 이어지면 다시 누를 수 있어요' : `되돌리지 못했어요: ${r.detail || r.status}`
+  if (ok) { pendingRestore.delete(program); writtenKeys[program].clear() }
+  lastRestore = { program, text, at: Date.now() }; bump()
+  return r
 }
 
 export function useMeshRunner() {
@@ -130,7 +177,7 @@ export function useMeshRunner() {
     const restore = (program: 'ableton' | 'max') => {
       // 총괄 결정(2026-11-09): 그물이 멈출 때 **자동으로** 되돌리는 것은 새 자동 쓰기 — 사용자 규칙 "PK-18 전 위험한 자동 쓰기 금지"와
       // 부분 채택(그물로 찾은 상태 남기기) 때문에 끔. 되돌리기는 사람이 고를 때만(restoreMeshWrites). 사용자 결정 MESH-RESTORE-Q.
-      if (!MESH_AUTO_RESTORE) { if (program === 'ableton') wroteLive = false; else wroteMax = false; pendingRestore.add(program); return }
+      if (!MESH_AUTO_RESTORE) { if (program === 'ableton') wroteLive = false; else wroteMax = false; noteMeshStopped(program); return }
       if (program === 'ableton') { wroteLive = false; void c.abletonLiveWrites?.({ action: 'restore' }).catch(() => undefined); return }
       // Max: the same CAS restore lives in cw_max_patch.js ('maxWrites'); the app reaches it once requests/PK-03-live-max-writes.md
       // adds maxBridgeWrites to the desktop bridge (owner: 총괄). Until then this does nothing (no new automatic write).
@@ -164,8 +211,8 @@ export function useMeshRunner() {
         if (w.binding.program === 'ableton' && prev && t - prev.at < LIVE_MIN_MS) continue
         if (w.binding.program === 'ableton' && prev && Math.abs(prev.v - v) < 0.01 * Math.max(1e-6, Math.abs(liveSpan(doc, w.nodeId))) && t - prev.at < 1000) continue
         last.set(w.nodeId, { v, at: t })
-        if (w.binding.program === 'ableton') wroteLive = true
-        if (w.binding.program === 'max') wroteMax = true
+        if (w.binding.program === 'ableton') { wroteLive = true; noteMeshWrite('ableton', w.binding.path, 'par' in w.binding ? w.binding.par : '') }
+        if (w.binding.program === 'max') { wroteMax = true; noteMeshWrite('max', w.binding.path, 'par' in w.binding ? w.binding.par : '') }
         // trace id (§16.2-2): kept here with what was sent; the bridges keep their own sequence + what Live/Max did with it
         // (liveWrites/maxWrites stats.trace). The id goes over the wire to Live·Max (requests/PK-03 #1, approved 2026-11-09).
         const tr = meshTrace.add({ nodeId: w.nodeId, key: targetKey(w.binding), program: w.binding.program, path: w.binding.path, par: 'par' in w.binding ? w.binding.par : '', value: v, at: t })
@@ -178,8 +225,15 @@ export function useMeshRunner() {
       publish(next)
     }
     const timer = window.setInterval(tick, 1000 / MESH_HZ)
+    // AUTOMATION-WRITE-01: 그물이 Live에 쓰는 동안 2초마다 다리의 쓰기 기록(읽기만)을 받아 거절 이유를 판에 보임
+    let asking = false
+    const stats = window.setInterval(() => {
+      if (!wroteLive || asking || !c.abletonLiveWrites) return
+      asking = true
+      void c.abletonLiveWrites({ action: 'stats' }).then((r) => { if (r?.data) noteLiveStats(r.data) }).catch(() => undefined).finally(() => { asking = false })
+    }, 2000)
     return () => {
-      window.clearInterval(timer)
+      window.clearInterval(timer); window.clearInterval(stats)
       // app closing (useMeshRunner lives for the whole app): same rule as a stopped mesh
       if (wroteLive) restore('ableton')
       if (wroteMax) restore('max')

@@ -61,3 +61,49 @@ import { MESH_AUTO_RESTORE } from './mesh-runner.ts'
 import { it as it2, expect as expect2 } from 'vitest'
 it2('그물 멈춤 자동 되돌리기는 꺼져 있다(PK-18 전 새 자동 쓰기 금지 · 부분 채택 보호)', () => { expect2(MESH_AUTO_RESTORE).toBe(false) })
 
+
+// 사용자 결정 2026-11-09 10:54 — MESH-RESTORE-01 · AUTOMATION-WRITE-01
+import { AUTOMATION_HANDOVER, keepMeshWrites, liveRefusalWords, meshWrites, noteLiveStats, noteMeshStopped, noteMeshWrite, resetMeshWrites, restoreMeshWrites } from './mesh-runner.ts'
+describe('MESH-RESTORE-01 · AUTOMATION-WRITE-01 (사용자 결정 2026-11-09)', () => {
+  afterEach(() => { resetMeshWrites(); delete (globalThis as { window?: unknown }).window })
+  const withBridge = (answer: unknown) => {
+    const calls: unknown[] = []
+    ;(globalThis as { window?: unknown }).window = { creativeConnections: { abletonLiveWrites: async (i: unknown) => { calls.push(i); return answer } } }
+    return calls
+  }
+  it('그물이 멈추면 되돌리지 않고 "N곳 그대로" 알림만 — 아무것도 보내지 않음', () => {
+    const calls = withBridge({ status: 'applied' })
+    noteMeshWrite('ableton', '/live/t0/d0', 'p1'); noteMeshWrite('ableton', '/live/t0/d0', 'p1'); noteMeshWrite('ableton', '/live/t0/d0', 'p2')
+    noteMeshStopped('ableton')
+    expect(meshWrites.pending()).toEqual(['ableton']); expect(meshWrites.count('ableton')).toBe(2); expect(calls).toEqual([])
+  })
+  it('그물이 아무것도 안 넣었으면 알림도 없음', () => { noteMeshStopped('max'); expect(meshWrites.pending()).toEqual([]) })
+  it('"그대로 두기"는 값을 건드리지 않고 알림만 닫음', () => {
+    const calls = withBridge({ status: 'applied' })
+    noteMeshWrite('ableton', '/live/t0/d0', 'p1'); noteMeshStopped('ableton'); keepMeshWrites('ableton')
+    expect(meshWrites.pending()).toEqual([]); expect(calls).toEqual([]); expect(meshWrites.last()?.text).toBe('그대로 두었어요')
+  })
+  it('"원래대로"는 사람이 누를 때만 다리 CAS 되돌리기 — 그 뒤 사람이 바꾼 곳은 둔다고 알림', async () => {
+    const calls = withBridge({ status: 'applied', detail: '1 restored; …', data: { restored: 1, kept: 1 } })
+    noteMeshWrite('ableton', '/live/t0/d0', 'p1'); noteMeshWrite('ableton', '/live/t0/d0', 'p2'); noteMeshStopped('ableton')
+    await restoreMeshWrites('ableton')
+    expect(calls).toEqual([{ action: 'restore' }])
+    expect(meshWrites.last()?.text).toBe('1개 원래대로 · 1개는 그 뒤에 바뀌어서 두었어요(덮지 않음)')
+    expect(meshWrites.pending()).toEqual([])
+  })
+  it('연결이 없으면 되돌렸다고 하지 않고 알림이 남음(다시 누를 수 있음)', async () => {
+    withBridge({ status: 'not-connected', detail: '' })
+    noteMeshWrite('ableton', '/live/t0/d0', 'p1'); noteMeshStopped('ableton')
+    await restoreMeshWrites('ableton')
+    expect(meshWrites.pending()).toEqual(['ableton']); expect(meshWrites.last()?.text).toMatch(/되돌리지 못했어요/)
+  })
+  it('자동화 걸린 파라미터: 다리 거절 이유를 그 자리에 사람 말로 보임 · 제어권 넘기기는 꺼져 있음', () => {
+    noteLiveStats({ refusedBy: { '/live/t0/d0|p1': 'parameter p1 has automation in this Set — writing would override it; read only (delete the automation in Live or pick another knob)' } })
+    const r = meshWrites.refusal('/live/t0/d0', 'p1')
+    expect(r).toBeDefined(); expect(liveRefusalWords(r!)).toMatch(/자동화가 있어요 — 그물은 자동화를 덮지 않아요/)
+    expect(liveRefusalWords('parameter p1 automation is overridden in Live (Re-Enable Automation is lit); read only until it is re-enabled in Live')).toMatch(/Re-Enable Automation/)
+    expect(liveRefusalWords('something new')).toBe('something new')
+    noteLiveStats({ refusedBy: {} }); expect(meshWrites.refusal('/live/t0/d0', 'p1')).toBeUndefined()
+    expect(AUTOMATION_HANDOVER).toBe(false)
+  })
+})

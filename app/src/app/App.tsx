@@ -3,7 +3,7 @@ import { AudioSelect } from './audio-select.tsx'
 import { tapStoreFor } from '../loop/audio-selection.ts'
 import { replyForPick, type ThroughFrame } from '../loop/result-selection.ts'
 import { FourPanel } from './four-panel.tsx'
-import { MeshPanel } from './mesh-panel.tsx'
+import { MeshPanel, MeshRestoreNotice } from './mesh-panel.tsx'
 import { treeChoice, treeOps } from '../loop/tree-work.ts'
 import { useMeshRunner } from './mesh-runner.ts'
 import { meshChoice, meshOps, type MeshChoice } from '../loop/mesh.ts'
@@ -715,6 +715,7 @@ function WorkspaceApp() {
       </div>
     </div>}
     {safety.warning && <div role="status" className="workspace-error safety-warning">{safety.warning}</div>}
+    <MeshRestoreNotice />
     {error && <div role="alert" className="workspace-error">{error}<button aria-label="오류 닫기" onClick={() => setError('')}>닫기</button></div>}
     <div className={`mode-content mode-${shownView}`} ><div className="result-stage-container" hidden={shownView === 'structure'}>{started && previewQuality.light() && <p className="preview-note" role="note" title="가볍게 보는 동안 결과 값(입자 정렬도·표면 출렁임)도 조금 달라질 수 있어요 · 그 사이 잡은 것은 가벼운 값이에요">{previewQuality.label()}</p>}<ResultStage morph={mainMorph} key={sideBySide && activeVersion ? `a-${activeVersion.id}` : mode === 'b' && activeVersion ? `b-${activeVersion.id}` : 'live'} startTime={(sideBySide || mode === 'b') && activeVersion ? activeVersion.startT : 0} label={sideBySide ? '원래 작품' : '결과 전용 화면'} project={sideBySide ? original.getSnapshot().document : snapshot.document} active={shownView !== 'structure'} blank={!started} external={tdShowing && !sideBySide} pickThrough={throughTdPick && !sideBySide} relay={appInTd && !sideBySide ? relay : null} selection={sideBySide ? undefined : objSel} onPick={sideBySide || (tdShowing && !throughTdPick) ? undefined : pick} onThrough={tdShowing && throughTdPick && !sideBySide ? onThrough : undefined} revision={snapshot.committedRevision} recorder={recorder} onSignals={sideBySide ? undefined : offerSignals} voice={sideBySide ? undefined : voice} simLive={sideBySide ? undefined : simLive} {...(controlDrag && !sideBySide ? { controlDrag } : {})} onContextMenu={e => { e.preventDefault(); if (started) setStageMenu({ x: e.clientX, y: e.clientY }) }}
         onDragOver={e => { if (e.dataTransfer.types.includes(LIBRARY_DRAG_TYPE)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropping(true) } }}
