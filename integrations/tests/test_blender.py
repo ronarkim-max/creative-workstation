@@ -271,7 +271,11 @@ class Picture(Base):
         self.assertIsNot(sender.offscreen, first, '옛 장면의 offscreen을 다시 쓰지 않음')
 
     def test_picture_reset_and_status_commands_answer_with_data(self):
-        sender, _ = self.frames_after_capture('nothing-matches')
+        import types
+        clock = [1000.0]
+        self.bb.time = types.SimpleNamespace(monotonic=lambda: clock[0], sleep=lambda s: None)
+        sender, app = self.frames_after_capture('nothing-matches')
+        app.setblocking(False)
         self.assertTrue(sender.failed)
         for i, what in enumerate(('status', 'reset', 'reset')):
             command = {'v': 1, 'ack': 'p%d' % i, 'picture': what}
@@ -281,9 +285,101 @@ class Picture(Base):
         st = bodies[0]['data']
         self.assertTrue(st['picture']['paused'])
         self.assertIn('unknown form', st['picture']['error'], '정확한 이유')
-        self.assertEqual(set(st) >= {'session', 'connected', 'framesSent', 'framesDrawn', 'scene', 'timer', 'structure'}, True)
+        self.assertEqual(set(st) >= {'session', 'connected', 'framesSent', 'framesDrawn', 'scene', 'timer', 'structure', 'timerIdle', 'fileLoads'}, True)
         self.assertFalse(bodies[1]['data']['picture']['paused'], 'reset 뒤 바로 다시 해 봄')
         self.assertEqual(bodies[1]['data']['picture']['fails'], bodies[2]['data']['picture']['fails'], '여러 번 해도 같음(idempotent)')
+        # 검토 2026-11-09: reset이 실제로 새 장을 내보내는지(쉬는 시간이 아직 남은 같은 순간에 — reset이 없으면 그리지 않음)
+        self.scene.draw_form = 'new'
+        sender.failed = True  # 방금 또 실패해 쉬는 중
+        sender.pending = b''
+        sender.draw()
+        self.assertEqual(sender.frames_sent, 0, 'reset 없이는 쉬는 동안 안 그림')
+        command = {'v': 1, 'ack': 'p9', 'picture': 'reset'}
+        sender.answer(command, *sender.run(command))
+        sender.pending = b''
+        sender.draw()
+        self.assertEqual(sender.frames_sent, 1, 'reset 바로 뒤 같은 순간에 새 장이 나감')
+        command = {'v': 1, 'ack': 'p10', 'picture': 'status'}
+        sender.answer(command, *sender.run(command))
+        self.assertEqual(json.loads(sender.acks[-1][8:])['data']['framesSent'], 1, 'status가 그 새 장을 셈')
+
+    def test_an_offscreen_that_cannot_be_freed_never_stops_the_timer_or_the_pause(self):
+        """검토 2026-11-09: free_timer_offscreen의 .free()에 try가 없었고, reset/status는 attempt()로 감싸지 않았다 — Bridge.tick
+        (bpy.app.timers) 안에서 예외가 나면 Blender가 타이머를 지워 값·그림·명령·구조가 모두 멈춘다."""
+        import socket
+        import types
+        import contextlib
+        import io
+        clock = [1000.0]
+        self.bb.time = types.SimpleNamespace(monotonic=lambda: clock[0], sleep=lambda s: None)
+        bridge = self.bb.Bridge()
+        self.addCleanup(bridge.close)
+        app, theirs = socket.socketpair()
+        self.addCleanup(app.close)
+        theirs.setblocking(False)
+        sender = self.bb.PictureSender()
+        sender.sock, sender.connected = theirs, True
+        bridge.picture = sender
+        sender.draw()  # one good picture: both kinds of offscreen exist after the timer path too
+        sender.timer_offscreen = self.bb.sys.modules['gpu'].types.GPUOffScreen(8, 8)
+        self.scene.free_raises = True
+        body = json.dumps({'v': 1, 'ack': 'r1', 'picture': 'reset'}).encode()
+        app.sendall(b'CWC1' + struct.pack('>I', len(body)) + body)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            interval = bridge.tick()
+        self.assertIsNotNone(interval, '타이머가 계속(None·예외면 Blender가 지움)')
+        app.setblocking(False)
+        data = b''
+        for _ in range(2000):  # the 2 MB picture goes out first (socket buffer is smaller), then the answer
+            sender.ready(clock[0])
+            try:
+                data += app.recv(1 << 22)
+            except BlockingIOError:
+                pass
+            if b'CWK1' in data and not sender.pending:
+                break
+        at = data.index(b'CWK1')
+        size = struct.unpack('>I', data[at + 4:at + 8])[0]
+        self.assertEqual(json.loads(data[at + 8:at + 8 + size])['status'], 'applied')
+        self.assertIsNone(sender.timer_offscreen)
+        # 그리기가 실패하고 offscreen 풀기도 예외일 때: 쉬기는 먼저 걸리고, 쉬는 동안은 다시 그리지 않음
+        self.scene.draw_form = 'nothing-matches'
+        sender.last, sender.pending = 0.0, b''
+        sender.offscreen = self.bb.sys.modules['gpu'].types.GPUOffScreen(8, 8)  # reset freed it; a stale one to free
+        with contextlib.redirect_stdout(out):
+            sender.draw()
+        self.assertTrue(sender.failed, '쉬는 중')
+        draws = self.scene.draws
+        with contextlib.redirect_stdout(out):
+            for _ in range(5):
+                sender.last, sender.pending = 0.0, b''
+                sender.draw()
+        self.assertEqual(self.scene.draws, draws, '쉬는 동안 매번 다시 예외를 내지 않음')
+        self.assertEqual(out.getvalue().count('picture paused'), 1)
+        # 타이머 길도 같음
+        sender2, _ = self._hidden_window_sender()
+        sender2.timer_offscreen = sender2.offscreen = None
+        sender2.capture = lambda **k: (_ for _ in ()).throw(TypeError('boom'))
+        sender2.timer_offscreen = self.bb.sys.modules['gpu'].types.GPUOffScreen(8, 8)
+        with contextlib.redirect_stdout(out):
+            sender2.capture_from_timer(2000.0)
+        self.assertTrue(sender2.timer_breaker.paused(2000.1))
+        self.assertIsNone(sender2.timer_offscreen)
+
+    def test_tick_survives_any_exception_in_the_picture_work(self):
+        import contextlib
+        import io
+        bridge = self.bb.Bridge()
+        self.addCleanup(bridge.close)
+        sender = self.bb.PictureSender()
+        sender.read_commands = lambda: (_ for _ in ()).throw(RuntimeError('unexpected'))
+        bridge.picture = sender
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertIsNotNone(bridge.tick())
+            self.assertIsNotNone(bridge.tick())
+        self.assertEqual(out.getvalue().count('keeps running'), 1, '연달아 실패하는 동안 한 줄')
 
     def _hidden_window_sender(self):
         """덮이거나 최소화된 Blender 창: 그리기 처리기는 안 돌지만 타이머는 돈다. 3D 뷰가 하나 있는 창을 가짜로 만든다."""

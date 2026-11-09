@@ -718,6 +718,14 @@ def apply_blender_unbranch(vid):
     return removed
 
 
+def _free_quietly(offscreen):
+    '''Free a GPU offscreen that may already be invalid (scene removed, context lost): never raises.'''
+    try:
+        offscreen.free()
+    except Exception:  # noqa: BLE001 - already invalid; the next picture makes a new one
+        pass
+
+
 class Breaker:
     """PK-02 / DEF-02: a path (drawing, drawing from the timer, structure) that failed pauses and then tries again.
     Before, one failure switched it off for good — during an MCP build (scene removed and made again, render engine and
@@ -821,12 +829,10 @@ class PictureSender:
         self.handle = bpy.types.SpaceView3D.draw_handler_add(self.draw, (), 'WINDOW', 'POST_PIXEL')
 
     def free_offscreens(self):
-        '''GPU offscreens can be stale after a failure or a scene change: free both; the next picture makes new ones.'''
+        '''GPU offscreens can be stale after a failure or a scene change: free both; the next picture makes new ones.
+        Never raises (an already invalid offscreen must not stop the timer or keep a Breaker from pausing).'''
         if self.offscreen is not None:
-            try:
-                self.offscreen.free()
-            except Exception:  # noqa: BLE001 - already invalid
-                pass
+            _free_quietly(self.offscreen)
             self.offscreen, self.size = None, (0, 0)
         self.free_timer_offscreen()
 
@@ -957,9 +963,11 @@ class PictureSender:
             if self.capture():
                 self.draw_breaker.ok()
         except Exception as error:  # noqa: BLE001 - must never break Blender's own drawing
-            # PK-02: pause and try again — and keep the connection (before: drop() also closed the link and stopped MCP mid-build)
+            # PK-02: pause and try again — and keep the connection (before: drop() also closed the link and stopped MCP mid-build).
+            # Pause FIRST, then free: the pause holds even if freeing a broken offscreen misbehaves.
+            first = self.draw_breaker.trip(error, now)
             self.free_offscreens()
-            if self.draw_breaker.trip(error, now):
+            if first:
                 print('CW bridge: picture paused in this Blender, trying again by itself: ' + repr(error)[:300], flush=True)
 
     def draw_view(self, context, region, view, offscreen=None):
@@ -1009,8 +1017,9 @@ class PictureSender:
             if self.connected:
                 self.timer_idle = 'no 3D view is open in any Blender window'
         except Exception as error:  # noqa: BLE001 - must never break Blender's timer
+            first = self.timer_breaker.trip(error, now)  # pause first (see draw)
             self.free_timer_offscreen()
-            if self.timer_breaker.trip(error, now):
+            if first:
                 print('CW bridge: drawing from the timer paused in this Blender, trying again by itself: ' + repr(error)[:300], flush=True)
 
     def capture(self, timer=False):
@@ -1039,7 +1048,8 @@ class PictureSender:
         size_key = 'timer_size' if timer else 'size'
         if getattr(self, size_key) != (width, height) or getattr(self, key) is None:
             if getattr(self, key) is not None:
-                getattr(self, key).free()
+                _free_quietly(getattr(self, key))
+            setattr(self, key, None)  # if making the new one fails, no freed offscreen is left behind to use
             setattr(self, key, gpu.types.GPUOffScreen(width, height))
             setattr(self, size_key, (width, height))
         offscreen = getattr(self, key)
@@ -1065,7 +1075,7 @@ class PictureSender:
 
     def free_timer_offscreen(self):
         if self.timer_offscreen is not None:
-            self.timer_offscreen.free()
+            _free_quietly(self.timer_offscreen)  # review 2026-11-09: this had no try, unlike free_offscreens
             self.timer_offscreen = None
             self.timer_size = (0, 0)
 
@@ -1197,11 +1207,15 @@ class PictureSender:
             return attempt('start-again removal', unbranch)
         if command.get('picture') in ('status', 'reset'):
             # PK-02: the app asks after a build when no new frame came: 'reset' = idempotent restart of the picture paths,
-            # 'status' = the four facts (runs / connected / frames made / frames sent) and each path's last error
-            now = time.monotonic()
-            if command['picture'] == 'reset':
-                self.reset_picture(now)
-            return (True, '', self.status(now))
+            # 'status' = the four facts (runs / connected / frames made / frames sent) and each path's last error.
+            # Wrapped like every other command: this runs inside Bridge.tick, and an exception there would make Blender
+            # drop the timer (values, pictures, commands and structure would all stop).
+            def picture():
+                now = time.monotonic()
+                if command['picture'] == 'reset':
+                    self.reset_picture(now)
+                return (True, '', self.status(now))
+            return attempt('picture ' + command['picture'], picture)
         if command.get('mcp') in ('start', 'stop'):
             def mcp():
                 done, detail = mcp_server(command['mcp'])
@@ -1285,6 +1299,7 @@ class Bridge:
         self.next_redraw = 0.0  # redraw requests stay at TICK_SECONDS pace
         self.load_handler = None
         self.file_loads = 0
+        self.tick_breaker = Breaker('picture work in the timer')  # only to report once; the timer never stops for it
 
     def attach_probe(self):
         '''CW_Probe for the open file (PK-02): made only in a new unsaved file, reused when ours is there, absent in a saved
@@ -1378,12 +1393,17 @@ class Bridge:
                 return None  # stops this timer
         self.push_if_changed()
         if self.picture is not None:
-            busy = self.picture.read_commands() > 0 or busy
-            self.picture.send_structure(now)
-            self.picture.capture_from_timer(now)
-            if now >= self.next_redraw:
-                self.next_redraw = now + TICK_SECONDS
-                self.picture.keep_drawing()
+            try:
+                busy = self.picture.read_commands() > 0 or busy
+                self.picture.send_structure(now)
+                self.picture.capture_from_timer(now)
+                if now >= self.next_redraw:
+                    self.next_redraw = now + TICK_SECONDS
+                    self.picture.keep_drawing()
+                self.tick_breaker.ok()
+            except Exception as error:  # noqa: BLE001 - last guard: an exception here would make Blender drop this timer
+                if self.tick_breaker.trip(error, now):
+                    print('CW bridge: picture work in the timer failed, the bridge keeps running: ' + repr(error)[:300], flush=True)
         if busy:
             self.fast_until = now + FAST_FOR_SECONDS
         return FAST_TICK_SECONDS if now < self.fast_until else TICK_SECONDS

@@ -219,6 +219,8 @@ class Scene:
                 owner.draws += 1
 
             def free(self):
+                if getattr(owner, 'free_raises', False):  # 이미 무효가 된 offscreen(장면 지움·문맥 잃음)처럼
+                    raise ReferenceError('GPUOffScreen: already freed / invalid context')
                 if not self.freed:
                     self.freed = True
                     owner.offscreens_alive -= 1
