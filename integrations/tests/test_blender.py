@@ -382,6 +382,24 @@ class Picture(Base):
             self.assertIsNotNone(bridge.tick())
         self.assertEqual(out.getvalue().count('keeps running'), 1, '연달아 실패하는 동안 한 줄')
 
+    def test_tick_never_lets_an_error_escape_so_blender_keeps_the_timer(self):
+        """실기기 2026-11-09: 다리 타이머가 몇 시간 전에 죽어 요청이 소켓에 쌓인 채 답이 없었음(앱 "결과 불명", 구조 멈춤).
+        Blender는 타이머 함수가 던지면 그 타이머를 영영 지운다 → tick 전체를 지켜 늘 다음 간격을 돌려줌 + 이유는 한 줄 + 읽을 수 있게."""
+        import contextlib
+        import io
+        bridge = self.bb.Bridge()
+        self.addCleanup(bridge.close)
+        bridge.push_if_changed = lambda: (_ for _ in ()).throw(ValueError('outside the picture guard'))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(bridge.tick(), self.bb.TICK_SECONDS)
+            self.assertEqual(bridge.tick(), self.bb.TICK_SECONDS)
+        self.assertEqual(out.getvalue().count('keeps running'), 1)
+        self.assertIn('outside the picture guard', bridge.serve_breaker.error)
+        bridge.push_if_changed = lambda: None
+        bridge.tick()
+        self.assertEqual(bridge.serve_breaker.fails, 2, '실패 기록은 남음(다음 성공은 _tick 안에서 따로 셈하지 않음)')
+
     def _hidden_window_sender(self):
         """덮이거나 최소화된 Blender 창: 그리기 처리기는 안 돌지만 타이머는 돈다. 3D 뷰가 하나 있는 창을 가짜로 만든다."""
         import socket

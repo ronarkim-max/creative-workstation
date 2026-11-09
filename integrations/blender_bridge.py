@@ -2334,6 +2334,7 @@ class Bridge:
         self.next_redraw = 0.0  # redraw requests stay at TICK_SECONDS pace
         self.load_handler = None
         self.file_loads = 0
+        self.serve_breaker = Breaker('serving requests in the timer')
         self.tick_breaker = Breaker('picture work in the timer')  # only to report once; the timer never stops for it
 
     def attach_probe(self):
@@ -2397,6 +2398,19 @@ class Bridge:
             pass  # app not listening; UDP is best-effort
 
     def tick(self):
+        '''Blender drops a timer for good when its function raises. Real-app 2026-11-09: this bridge's timer had died hours
+        earlier (no traceback reached the app) — requests then sat unanswered in the socket ("result unknown" in the app,
+        structure frozen) while the picture kept flowing from its draw handler. So nothing may escape: the whole tick is
+        guarded, the reason stays readable (status() / tick_breaker), and the timer keeps running.'''
+        try:
+            return self._tick()
+        except Exception as error:  # noqa: BLE001 - last guard for the whole timer
+            now = time.monotonic()
+            if self.serve_breaker.trip(error, now):
+                print('CW bridge: the timer hit an error, the bridge keeps running: ' + repr(error)[:300], flush=True)
+            return TICK_SECONDS
+
+    def _tick(self):
         '''Serve up to 16 queued packets on the main thread; None stops the timer. Returns the next interval.'''
         if self.sock is None:
             return None
