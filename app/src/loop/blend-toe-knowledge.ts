@@ -168,18 +168,52 @@ export function reconstructionAblation(expr: string, cut: 'time' | 'input', at: 
 }
 
 // ---------------------------------------------------------------- 원본 보호: 분석 사본 확인(REAL-APP-INSTALL-01 "시험용 사본")
-export interface IntakeRecord { originalPath: string; originalSha256: string; copyPath: string; copySha256: string; copiedAt: number }
-export type IntakeStatus = 'copy-verified' | 'original-open' | 'unknown-origin' | 'copy-mismatch' | 'original-changed'
+/** 데스크톱 desktop/source-intake.cjs가 만든 기록(원본 옆 사본, PK16-Q2). id·app·size·originalUnchanged는 데스크톱 기록에만 있음 */
+export interface IntakeRecord { originalPath: string; originalSha256: string; copyPath: string; copySha256: string; copiedAt: number; id?: string; app?: SourceApp; size?: number; originalUnchanged?: boolean }
+export type IntakeStatus = 'copy-verified' | 'original-open' | 'unknown-origin' | 'copy-mismatch' | 'original-changed' | 'copy-changed' | 'copy-unsaved-edits'
+export interface IntakeVerdict { status: IntakeStatus; writesAllowed: false; notes: string[]; /** 열린 파일의 디스크 지문을 데스크톱이 다시 재서 사본 지문과 같았나(경로만 맞은 것과 구별) */ fingerprint: boolean }
 const samePath = (a: string, b: string) => a.replace(/\\/g, '/').toLowerCase() === b.replace(/\\/g, '/').toLowerCase()
-/** 열린 파일이 사람이 가져온 원본의 사본인가. originalShaNow = 분석 뒤 데스크톱이 다시 잰 원본 해시(없으면 그 확인은 안 함). */
-export function checkIntake(intake: IntakeRecord | null, openPath: string, originalShaNow?: string | null): { status: IntakeStatus; writesAllowed: false; notes: string[] } {
+/**
+ * 열린 파일이 사람이 가져온 원본의 사본인가. originalShaNow = 분석 뒤 데스크톱이 다시 잰 원본 해시, openSha = 열린 파일(디스크)의 지금 해시
+ * (없으면 그 확인은 안 함 → fingerprint false). unsaved = 그 프로그램이 "저장 안 한 변경 있음"이라고 말함(Blender file.dirty — 디스크 지문이 같아도
+ * 읽은 구조는 바뀐 장면). 'copy-verified' + fingerprint일 때만 원본 지문을 원리 기록에 붙인다(intakeSha).
+ */
+export function checkIntake(intake: IntakeRecord | null, openPath: string, originalShaNow?: string | null, openSha?: string | null, opts: { unsaved?: boolean } = {}): IntakeVerdict {
   const notes: string[] = ['이 분석은 읽기만 — 원본·사본 어느 것도 바꾸지 않음(쓰기는 PK-18 거래 + 사람 승인 뒤, 지금은 꺼 둠)']
-  if (!intake) return { status: 'unknown-origin', writesAllowed: false, notes: [...notes, '어느 원본의 사본인지 기록이 없음 — 원본 해시를 모름(sourceArtifactHash null)'] }
-  if (originalShaNow && originalShaNow !== intake.originalSha256) return { status: 'original-changed', writesAllowed: false, notes: [...notes, '분석하는 사이 원본 파일이 바뀜(누가 고침?) — 이 분석은 옛 원본 기준'] }
-  if (intake.copySha256 !== intake.originalSha256) return { status: 'copy-mismatch', writesAllowed: false, notes: [...notes, '사본 해시가 원본과 다름 — 복사가 잘못됨'] }
-  if (samePath(openPath, intake.originalPath)) return { status: 'original-open', writesAllowed: false, notes: [...notes, '원본 파일이 그대로 열려 있음 — 사본을 열어 주세요(읽기는 됐지만 실험은 사본에서만)'] }
-  if (!samePath(openPath, intake.copyPath)) return { status: 'unknown-origin', writesAllowed: false, notes: [...notes, '열린 파일이 기록한 사본이 아님'] }
-  return { status: 'copy-verified', writesAllowed: false, notes }
+  const no = (status: IntakeStatus, why: string): IntakeVerdict => ({ status, writesAllowed: false, notes: [...notes, why], fingerprint: false })
+  if (!intake) return no('unknown-origin', '어느 원본의 사본인지 기록이 없음 — 원본 해시를 모름(sourceArtifactHash null)')
+  if (intake.originalUnchanged === false) return no('original-changed', '복사하는 사이 원본이 바뀌었음 — 이 사본은 믿을 수 없어요(원본을 다시 골라 새 사본을)')
+  if (originalShaNow && originalShaNow !== intake.originalSha256) return no('original-changed', '사본을 만든 뒤 원본 파일이 바뀜(누가 고침?) — 이 분석은 옛 원본 기준')
+  if (intake.copySha256 !== intake.originalSha256) return no('copy-mismatch', '사본 해시가 원본과 다름 — 복사가 잘못됨')
+  if (samePath(openPath, intake.originalPath)) return no('original-open', '원본 파일이 그대로 열려 있음 — 사본을 열어 주세요(읽기는 됐지만 실험은 사본에서만)')
+  if (!samePath(openPath, intake.copyPath)) return no('unknown-origin', '열린 파일이 기록한 사본이 아님')
+  if (openSha && openSha !== intake.copySha256) return no('copy-changed', '사본이 만든 뒤 바뀜(그 프로그램에서 저장했나?) — 이 분석은 원본 그대로가 아니라서 원본 지문을 붙이지 않음')
+  if (opts.unsaved) return no('copy-unsaved-edits', '열린 사본에 저장 안 한 변경이 있음 — 디스크의 사본은 원본과 같지만 읽은 구조는 바뀐 장면이라 원본 지문을 붙이지 않음')
+  if (!openSha) return { status: 'copy-verified', writesAllowed: false, notes: [...notes, '경로만 맞음 — 열린 파일의 지금 지문은 재지 않아 원본 지문을 붙이지 않음'], fingerprint: false }
+  return { status: 'copy-verified', writesAllowed: false, notes: [...notes, '열린 파일 지문 = 사본 지문 = 원본 지문'], fingerprint: true }
+}
+
+/** 원리 기록에 붙일 원본 지문: 사본임이 **지문으로** 확인됐을 때만(아니면 null — 지어내지 않음) */
+export function intakeSha(intake: IntakeRecord | null, verdict: IntakeVerdict): string | null {
+  return intake && verdict.status === 'copy-verified' && verdict.fingerprint ? intake.originalSha256 : null
+}
+
+/** 데스크톱이 준 기록 목록 확인(믿지 않는 입력과 같게) — 모양이 맞는 것만, 최대 50 */
+export function cleanIntakes(v: unknown): IntakeRecord[] {
+  if (!Array.isArray(v)) return []
+  const hex = (x: unknown): x is string => typeof x === 'string' && /^[0-9a-f]{64}$/.test(x)
+  const str = (x: unknown): x is string => typeof x === 'string' && x.length > 0 && x.length <= 1024
+  return v.filter((r): r is IntakeRecord => typeof r === 'object' && r !== null && str((r as IntakeRecord).originalPath) && str((r as IntakeRecord).copyPath)
+    && hex((r as IntakeRecord).originalSha256) && hex((r as IntakeRecord).copySha256) && Number.isFinite((r as IntakeRecord).copiedAt)
+    && ((r as IntakeRecord).app === undefined || (r as IntakeRecord).app === 'blender' || (r as IntakeRecord).app === 'touchdesigner')
+    && ((r as IntakeRecord).id === undefined || (typeof (r as IntakeRecord).id === 'string' && (r as IntakeRecord).id!.length <= 64))).slice(-50)
+}
+
+/** 열린 파일 경로로 데스크톱 기록 중 그 사본(없으면 그 원본)을 찾음 — 같은 프로그램 것만, 최근 것 먼저. 없으면 null(짐작하지 않음) */
+export function findIntake(intakes: readonly IntakeRecord[], openPath: string | null, app: SourceApp): IntakeRecord | null {
+  if (!openPath) return null
+  const mine = intakes.filter((r) => !r.app || r.app === app).slice().sort((a, b) => b.copiedAt - a.copiedAt)
+  return mine.find((r) => samePath(openPath, r.copyPath)) ?? mine.find((r) => samePath(openPath, r.originalPath)) ?? null
 }
 
 // ---------------------------------------------------------------- 원본 사본에 개입하는 실험: 설계만, 지금은 꺼 둠

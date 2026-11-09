@@ -41,3 +41,11 @@ test('PD-12 GAP-025 권한: MIDI(sysex 없음)만 우리 UI 화면에서 허락,
  for(const p of ['media','midiSysex','geolocation','notifications','display-capture','clipboard-read'])assert.equal(vm.runInContext(`allowPermission(${JSON.stringify(p)},ui)`,context),false,p);
  for(const u of ['https://example.com','file:///outside.html','http://127.0.0.1:1'])assert.equal(vm.runInContext(`allowPermission('midi',${JSON.stringify(u)})`,context),false,u);
 });
+test('PK-16 (b) 분석 사본 IPC: 렌더러는 경로를 정하지 못함(열기 창만) · 기록에 없는 id는 읽지 않음 · 앱이 파일을 운영체제로 열지 않음',async()=>{
+ const {ipc,frame,sender,calls}=shell();const ev={sender,senderFrame:frame};
+ for(const ch of ['cw:source-intake-pick','cw:source-intake-list','cw:source-intake-check'])assert.equal(typeof ipc[ch],'function',ch);
+ assert.equal((await ipc['cw:source-intake-pick'](ev,{path:'/etc/passwd'})).status,'rejected');
+ assert.deepEqual(await ipc['cw:source-intake-list'](ev),{status:'ok',intakes:[]});
+ assert.equal((await ipc['cw:source-intake-check'](ev,{id:'nope',openPath:'/etc/passwd'})).status,'unknown-id');
+ assert.equal(calls.some((c)=>Array.isArray(c)&&c[0]==='openPath'),false,'PK16-Q1: 앱은 사본을 열지 않음');
+});
