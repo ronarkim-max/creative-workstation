@@ -24,6 +24,9 @@ import { isOscNode, oscSettings } from './oscillators.ts'
 import { runOutputs, type OutputSeries } from './ai-observe.ts'
 import { exprNode } from './templates.ts'
 import { buildRulePaste } from './paste.ts'
+import { LIVE_RNG_BUDGET, restoreStateRecord } from './port-state.ts'
+import { mappingNode, type PortMapping } from './port-map.ts'
+import type { StateRecord } from './trajectory.ts'
 
 /** 담은 상태 하나. kind별 data: sim = [x, y, a] · form = [d, v, [angle]] · osc = [phase]. key = 그 노드의 상태 열쇠(바뀌면 못 씀) */
 export interface StateSnapshot { nodeId: NodeId; slot: string; kind: 'sim' | 'form' | 'osc'; key: string; t: number; data: number[][]; rounding: 1e-4 }
@@ -41,8 +44,15 @@ export function snapshotState(book: SimLive, p: Project, nodeId: NodeId): StateS
   return null
 }
 
-/** 스냅샷을 장부의 그 노드 상태에 넣는다(열쇠·크기가 같을 때만 — 다르면 false, 아무것도 안 바꿈) */
-export function applyState(book: SimLive, nodeId: NodeId, s: StateSnapshot): boolean {
+/** PK-10: 반올림 없는 궤적 상태 기록(StateRecord)인가 — 옛 스냅샷은 rounding 1e-4 */
+export const isStateRecord = (s: StateSnapshot | StateRecord): s is StateRecord => s.rounding === 0 && typeof (s as StateRecord).scalars === 'object'
+/**
+ * 스냅샷을 장부의 그 노드 상태에 넣는다(열쇠·크기가 같을 때만 — 다르면 false, 아무것도 안 바꿈).
+ * PK-10: 반올림 없는 궤적 기록(StateRecord)이면 그대로(난수 위치까지 — 결과 화면 한 바퀴가 너무 멈추지 않게 LIVE_RNG_BUDGET 안에서) 넣는다.
+ * 붙이면 노드 ID가 바뀌므로 넣을 곳은 nodeId(기록의 ID가 아님).
+ */
+export function applyState(book: SimLive, nodeId: NodeId, s: StateSnapshot | StateRecord): boolean {
+  if (isStateRecord(s)) return restoreStateRecord(book, s, { left: LIVE_RNG_BUDGET }, nodeId).result !== 'failed'
   const fit = (dst: { length: number }, src: readonly number[] | undefined) => !!src && src.length === dst.length && src.every(Number.isFinite)
   if (s.kind === 'sim') { const e = book.entries.get(nodeId); if (!e || e.key !== s.key || !fit(e.sim.x, s.data[0]) || !fit(e.sim.y, s.data[1]) || !fit(e.sim.a, s.data[2])) return false; e.sim.x.set(s.data[0]!); e.sim.y.set(s.data[1]!); e.sim.a.set(s.data[2]!); return true }
   if (s.kind === 'form') { const e = book.forms.get(nodeId); if (!e || e.key !== s.key || !fit(e.form.d, s.data[0]) || !fit(e.form.v, s.data[1])) return false; e.form.d.set(s.data[0]!); e.form.v.set(s.data[1]!); e.form.angle = s.data[2]?.[0] ?? e.form.angle; return true }
@@ -142,8 +152,19 @@ export function runFragment(ruleJson: string, closure: Pick<Closure, 'sockets'>,
  * PD-05 첫 조각: 작업대에서 고친 조각을 지금 작품에 붙이기(실행 취소 한 번). 붙인 노드 ID는 새로(원래 ID-붙임표시), 고친 값·식을 그 새 노드에 적용.
  * 담은 상태는 붙인 노드의 장부가 생기면 넣도록 돌려준다(stateFor: 새 ID → 스냅샷). 결과·다른 노드에 잇는 것은 사람이(지어서 잇지 않음).
  */
-export function buildFragmentPaste(project: Project, ruleJson: string, edits: FragmentEdits, suffix: string, state: readonly StateSnapshot[]): { ops: Op[]; ids: string[]; idOf: Map<NodeId, NodeId>; stateFor: Map<NodeId, StateSnapshot> } {
+export interface PasteState {
+  /** PK-10 상태 노드마다 담아 시작할지(요소별 — TEAR-SEPARATE-01). 없으면 옛 동작(edits.useState, 담은 스냅샷 전부) */
+  carry?: Record<NodeId, boolean>
+  /** PK-10 담을 때 쓸 반올림 없는 기록(뜯은 순간 — 궤적 end). 없거나 맞지 않으면 옛 스냅샷(반올림) */
+  records?: readonly StateRecord[]
+  /** PK-10 붙인 노드에 출처 태그(원래 작품·노드·조각 지문) — 저장해도 남는 추적 링크(BIND-01 "추적 링크(옵션, 배지)"). 전파는 없음 */
+  lineage?: { projectId: string; fingerprint: string }
+}
+export const LINEAGE_TAG = 'lineage:'
+export const lineageTag = (projectId: string, nodeId: NodeId, fingerprint: string) => `${LINEAGE_TAG}${projectId}:${nodeId}:${fingerprint}`.slice(0, 200)
+export function buildFragmentPaste(project: Project, ruleJson: string, edits: FragmentEdits, suffix: string, state: readonly StateSnapshot[], how: PasteState = {}): { ops: Op[]; ids: string[]; idOf: Map<NodeId, NodeId>; stateFor: Map<NodeId, StateSnapshot | StateRecord> } {
   const plan = buildRulePaste(project, ruleJson, suffix)
+  if (how.lineage) for (const op of plan.ops) if (op.type === 'node.add') { const n = op.args.node as GraphNode, orig = n.id.slice(0, n.id.length - suffix.length - 1); n.tags = [...(n.tags ?? []).filter((t) => !t.startsWith(LINEAGE_TAG)), lineageTag(how.lineage.projectId, orig, how.lineage.fingerprint)] }
   let rule: { nodes: GraphNode[] }
   try { rule = JSON.parse(ruleJson) } catch { throw new Error('조각을 읽을 수 없어요') }
   const idOf = new Map(rule.nodes.map((n, i) => [n.id, plan.ids[i]!] as const))
@@ -152,8 +173,18 @@ export function buildFragmentPaste(project: Project, ruleJson: string, edits: Fr
   for (const [nodeId, src] of Object.entries(edits.code ?? {})) { const id = idOf.get(nodeId); if (id) ops.push({ type: 'node.code.set', args: { nodeId: id, source: src } }) }
   const dry = executeTransaction({ document: project, revision: 0 }, { id: 'frag-paste', label: 'check', origin: 'user', ops })
   if (!dry.ok) throw new Error(`붙일 수 없어요: ${dry.error.message}`)
-  const stateFor = new Map<NodeId, StateSnapshot>()
-  if (edits.useState !== false) for (const s of state) { const id = idOf.get(s.nodeId), n = id ? dry.state.document.composition.nodes[id] : undefined; if (id && n && stateKey(n) === s.key) stateFor.set(id, s) }
+  const stateFor = new Map<NodeId, StateSnapshot | StateRecord>()
+  const fits = (id: NodeId | undefined, key: string) => { const n = id ? dry.state.document.composition.nodes[id] : undefined; return !!n && stateKey(n) === key }
+  if (how.carry) {
+    for (const [orig, on] of Object.entries(how.carry)) {
+      if (!on) continue
+      const id = idOf.get(orig)
+      const rec = how.records?.find((r) => r.nodeId === orig && r.kind !== 'expr' && r.data.length)
+      if (rec && fits(id, rec.key)) { stateFor.set(id!, rec); continue }
+      const snap = state.find((x) => x.nodeId === orig)
+      if (snap && fits(id, snap.key)) stateFor.set(id!, snap)
+    }
+  } else if (edits.useState !== false) for (const s of state) { const id = idOf.get(s.nodeId); if (fits(id, s.key)) stateFor.set(id!, s) }
   return { ops, ids: plan.ids, idOf, stateFor }
 }
 
@@ -185,23 +216,46 @@ export interface AssemblyChoice {
   sockets?: Record<string, { nodeId: NodeId; portId: string }>
   /** 조각의 출력 → 지금 작품의 입력 */
   outlets?: Record<string, { nodeId: NodeId; portId: string }>
+  /** PK-10 연결 위에 끼울 범위·단위 바꾸기(MAP-01/02 · TYPE-01). 열쇠 = 소켓 열쇠(노드.포트) 또는 출력 열쇠. mode 'none'이면 끼우지 않음 */
+  maps?: Record<string, PortMapping>
+  /** PK-10 상태 노드마다 담아 시작할지 · 반올림 없는 기록 · 출처 태그(PasteState) */
+  carry?: Record<NodeId, boolean>
+  records?: readonly StateRecord[]
+  lineage?: { projectId: string; fingerprint: string }
 }
 /** 붙이기 + 잇기를 한 트랜잭션 ops로(실행 취소 한 번). 원래 작품의 노드는 지우지 않음 — single 입력에 이을 때만 그 입력의 원래 연결을 바꿈 */
+/**
+ * PK-10: Mapping(범위 바꾸기)이 있으면 원천 → 식 노드 → 받는 곳으로(연결 위에 보이는 노드 — MAP-01). 한 트랜잭션이라 실행 취소 한 번에 노드·연결·Mapping이 함께 사라진다.
+ * 원래 작품 B의 노드는 지우지 않음(single 입력에 이을 때 그 입력의 원래 연결만 바뀜 — 미리 보기가 말함). mappings = 끼운 식 노드 ID(열쇠별).
+ */
 export function buildAssembly(project: Project, ruleJson: string, edits: FragmentEdits, closure: Pick<Closure, 'sockets'>, choice: AssemblyChoice, suffix: string, state: readonly StateSnapshot[]) {
-  const paste = buildFragmentPaste(project, ruleJson, edits, suffix, state)
+  const paste = buildFragmentPaste(project, ruleJson, edits, suffix, state, { ...(choice.carry ? { carry: choice.carry } : {}), ...(choice.records ? { records: choice.records } : {}), ...(choice.lineage ? { lineage: choice.lineage } : {}) })
   const ops = [...paste.ops]
+  const mappings = new Map<string, NodeId>()
   let k = 0
+  const xs = Object.values(project.layout.nodes).map((p) => p.x), ys = Object.values(project.layout.nodes).map((p) => p.y)
+  const mx = (xs.length ? Math.min(...xs) : 0) - 240, my = (ys.length ? Math.max(...ys) : 0) + 420
+  /** source → (mapping) → target. 돌려준 값 = 마지막 연결의 원천(검사용) */
+  const link = (key: string, source: { nodeId: NodeId; portId: string }, target: { nodeId: NodeId; portId: string }, tag: string, replace: boolean, label: string) => {
+    const m = choice.maps?.[key], id = `asm-${suffix}-m${k}`, node = m ? mappingNode(id, m, label) : null
+    if (node) {
+      ops.push({ type: 'node.add', args: { node, position: { x: mx + mappings.size * 220, y: my } } })
+      ops.push({ type: 'edge.connect', args: { edge: { id: `asm-${suffix}-${tag}${k}-in`, source, target: { nodeId: id, portId: 'in' } } } })
+      ops.push({ type: 'edge.connect', args: { edge: { id: `asm-${suffix}-${tag}${k++}`, source: { nodeId: id, portId: 'out' }, target }, ...(replace ? { replace: true } : {}) } })
+      mappings.set(key, id)
+    } else ops.push({ type: 'edge.connect', args: { edge: { id: `asm-${suffix}-${tag}${k++}`, source, target }, ...(replace ? { replace: true } : {}) } })
+  }
   for (const s of closure.sockets) {
-    const src = choice.sockets?.[socketKey(s.nodeId, s.portId)], to = paste.idOf.get(s.nodeId)
+    const key = socketKey(s.nodeId, s.portId), src = choice.sockets?.[key], to = paste.idOf.get(s.nodeId)
     if (!src || !to) continue
-    ops.push({ type: 'edge.connect', args: { edge: { id: `asm-${suffix}-s${k++}`, source: src, target: { nodeId: to, portId: s.portId } }, replace: true } })
+    link(key, src, { nodeId: to, portId: s.portId }, 's', true, `${project.composition.nodes[src.nodeId]?.label ?? src.nodeId} → ${s.label}`)
   }
   for (const [key, dst] of Object.entries(choice.outlets ?? {})) {
     const i = key.lastIndexOf('.'), from = paste.idOf.get(key.slice(0, i)); if (!from) continue
     const port = project.composition.nodes[dst.nodeId]?.ports.find((p) => p.id === dst.portId)
-    ops.push({ type: 'edge.connect', args: { edge: { id: `asm-${suffix}-o${k++}`, source: { nodeId: from, portId: key.slice(i + 1) }, target: dst }, ...(port?.direction === 'in' && port.accepts === 'single' ? { replace: true } : {}) } })
+    link(key, { nodeId: from, portId: key.slice(i + 1) }, dst, 'o', port?.direction === 'in' && port.accepts === 'single', `${key.slice(i + 1)} → ${project.composition.nodes[dst.nodeId]?.label ?? dst.nodeId}`)
   }
   const dry = executeTransaction({ document: project, revision: 0 }, { id: 'asm-check', label: 'check', origin: 'user', ops })
   if (!dry.ok) throw new Error(`이을 수 없어요: ${dry.error.message}`)
-  return { ops, ids: paste.ids, idOf: paste.idOf, stateFor: paste.stateFor, after: dry.state.document }
+  return { ops, ids: paste.ids, idOf: paste.idOf, stateFor: paste.stateFor, after: dry.state.document, mappings }
 }

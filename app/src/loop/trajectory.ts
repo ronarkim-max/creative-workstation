@@ -34,6 +34,8 @@ import { fnv1a, type Closure, type Socket } from './closure.ts'
 import { extractRule } from './object.ts'
 import { applyState, fragmentProject, socketKey, type FragmentEdits, type StateSnapshot } from './cut.ts'
 import { SimLive, applyStateEvent, type StateEvent, type StepRecorder } from './sim-live.ts'
+import { restoreStateRecord } from './port-state.ts'
+import { probeProject, probeValues, type PortProbe } from './port-run.ts'
 import { isSimNode, simSettings } from './particles.ts'
 import { isFormNode } from './form3d.ts'
 import { isOscNode } from './oscillators.ts'
@@ -107,6 +109,11 @@ export interface FragmentTrajectory {
   invalidations: { t: number; nodeId?: NodeId; why: string }[]
   /** 이 기록이 담지 않는 것(정직) */
   limits: string[]
+  /**
+   * PK-10: 뜯는 **그 순간**의 상태(반올림 없음 · 난수 위치 포함) — 다른 작품에 붙일 때 "뜯은 순간 상태에서 시작"을 고르면 이것을 넣는다(BIND-01 '포착 시점 스냅샷').
+   * 옛 궤적(PK-09)에는 없음. 넣을지는 붙일 때 정함(기본 = port-state.ts PORT_STATE_DEFAULT, STATE-DEFAULT-Q).
+   */
+  end?: { t: number; state: StateRecord[] }
   hash: string
 }
 
@@ -277,7 +284,7 @@ export function buildTrajectory(rec: TrajectoryRecorder, p: Project, frag: Fragm
     clocks, clockMaps, window: { from: startT, to: end.t, requested: want }, ticks: { t: take.map((x) => x.t), dt: take.map((x) => x.dt) },
     sockets, externals, state: startState, outputs, events, effects, audio, unknown, invalidations: rec.invalidations.filter((x) => inside.has(x.nodeId) && x.t >= want[0]).map((x) => ({ t: x.t, nodeId: x.nodeId, why: x.why })), limits, hash: '',
   }
-  fitBudget(t)
+  fitTrajectoryBudget(t)
   t.hash = hashOf(t)
   return t
 }
@@ -322,8 +329,9 @@ const frameAt = (pairs: readonly [number, number][], t: number): number | null =
   return Math.round(a[0] + ((t - a[1]) / (b[1] - a[1])) * (b[0] - a[0]))
 }
 
+const numbersOf = (t: FragmentTrajectory) => t.ticks.t.length * 4 + [...t.state, ...(t.end?.state ?? [])].reduce((n, s) => n + s.data.reduce((m, a) => m + a.length, 0), 0)
 /** 저장 상한: 넘치면 상태 배열을 빼고(숨은 상태로 적음) 그래도 넘치면 원래 출력부터 줄인다 — 줄였다고 적음 */
-function fitBudget(t: FragmentTrajectory) {
+export function fitTrajectoryBudget(t: FragmentTrajectory) {
   const count = () => t.ticks.t.length * (2 + t.sockets.length + t.externals.length + t.outputs.length) + t.state.reduce((n, s) => n + s.data.reduce((m, a) => m + a.length, 0), 0)
   if (count() <= MAX_TRAJECTORY_NUMBERS) return
   for (const s of [...t.state].sort((a, b) => b.data[0]!.length - a.data[0]!.length)) {
@@ -333,14 +341,15 @@ function fitBudget(t: FragmentTrajectory) {
   if (count() > MAX_TRAJECTORY_NUMBERS) {
     const per = 2 + t.sockets.length + t.externals.length + t.outputs.length, keep = Math.max(2, Math.floor(MAX_TRAJECTORY_NUMBERS / per))
     if (t.ticks.t.length > keep) {
-      const cut = t.ticks.t.length - keep, from = t.window.from
-      t.unknown.push({ from, to: t.ticks.t[cut - 1]!, why: '저장 상한 때문에 앞부분을 담지 않음' })
+      // 앞(출발 상태가 있는 쪽)을 남기고 뒤를 버린다 — 출발 상태에서 이어 돌려야 하므로. 버린 것은 뒷부분(PK-10에서 바로잡음: 전에는 "앞부분"이라고 잘못 적었다)
+      const oldTo = t.window.to
+      t.unknown.push({ from: t.ticks.t[keep]!, to: oldTo, why: '저장 상한 때문에 뒷부분을 담지 않음' })
       t.ticks.t = t.ticks.t.slice(0, keep); t.ticks.dt = t.ticks.dt.slice(0, keep)
       t.window.to = t.ticks.t[t.ticks.t.length - 1]!
       for (const s of t.sockets) s.values = s.values.slice(0, keep)
       for (const s of t.externals) s.values = s.values.slice(0, keep)
       for (const s of t.outputs) s.values = s.values.slice(0, keep)
-      t.limits.push('저장 상한으로 구간 뒤쪽만 담음')
+      t.limits.push('저장 상한으로 구간 앞쪽만 담음(뒤쪽은 버림)')
     }
   }
 }
@@ -353,6 +362,15 @@ export function tearTrajectory(book: SimLive, p: Project, frag: FragmentLike, op
   if (!(rec instanceof TrajectoryRecorder)) return null
   const trajectory = buildTrajectory(rec, p, frag, { ...opts, events: opts.events ?? book.events })
   if (!trajectory) return null
+  // PK-10: 뜯는 그 순간 상태(반올림 없음). 장부에 지금 있는 것 = 마지막 바퀴 뒤 상태. 너무 크면 그 노드만 빼고 이유
+  const end = captureState(book, p, trajectory.fragment.nodes)
+  let used = numbersOf(trajectory)
+  for (const s of [...end].sort((a, b) => (b.data[0]?.length ?? 0) - (a.data[0]?.length ?? 0))) {
+    const n = s.data.reduce((m, a) => m + a.length, 0)
+    if (used + n > MAX_TRAJECTORY_NUMBERS * 2 - MAX_TRAJECTORY_NUMBERS / 2) { s.data = []; s.hidden.push('뜯은 순간 상태가 너무 커서 저장하지 않음(상한) — 붙이면 처음부터') } else used += n
+  }
+  trajectory.end = { t: rec.latestT() ?? trajectory.window.to, state: end }
+  trajectory.hash = hashOf(trajectory)
   return { trajectory, closure: annotateClosure(frag.closure, trajectory) }
 }
 export function annotateClosure(c: Closure, t: FragmentTrajectory): Closure {
@@ -388,14 +406,17 @@ export function trajectoryProblems(v: unknown): string[] {
   tracks('소켓 기록', o.sockets, (x) => isStr(x.nodeId) && isStr(x.portId) && ['recorded', 'reconstructed', 'not-available'].includes(x.status as string))
   tracks('바깥 입력 기록', o.externals, (x) => isStr(x.nodeId))
   tracks('원래 출력', o.outputs, (x) => isStr(x.key) && isStr(x.nodeId))
-  if (!Array.isArray(o.state) || !o.state.every((s) => typeof s === 'object' && s !== null && isStr((s as StateRecord).nodeId) && ['sim', 'form', 'osc', 'expr'].includes((s as StateRecord).kind) && isStr((s as StateRecord).key) && Array.isArray((s as StateRecord).data) && (s as StateRecord).data.every((a) => Array.isArray(a) && a.every(isNum)) && typeof (s as StateRecord).scalars === 'object' && Object.values((s as StateRecord).scalars ?? {}).every(isNum) && Array.isArray((s as StateRecord).hidden))) out.push('상태 기록이 깨짐')
+  const stateOk = (arr: unknown) => Array.isArray(arr) && arr.every((s) => typeof s === 'object' && s !== null && isStr((s as StateRecord).nodeId) && ['sim', 'form', 'osc', 'expr'].includes((s as StateRecord).kind) && isStr((s as StateRecord).key) && Array.isArray((s as StateRecord).data) && (s as StateRecord).data.every((a) => Array.isArray(a) && a.every(isNum)) && typeof (s as StateRecord).scalars === 'object' && Object.values((s as StateRecord).scalars ?? {}).every(isNum) && Array.isArray((s as StateRecord).hidden))
+  if (!stateOk(o.state)) out.push('상태 기록이 깨짐')
+  if (o.end !== undefined) { const e = o.end as { t?: unknown; state?: unknown } | null; if (!e || typeof e !== 'object' || !isNum(e.t) || !stateOk(e.state)) out.push('뜯은 순간 상태 기록이 깨짐') }
   const frag = o.fragment as { nodes?: unknown; fingerprint?: unknown } | undefined
   if (!frag || !Array.isArray(frag.nodes) || !frag.nodes.every(isStr) || !isStr(frag.fingerprint)) out.push('조각 정보가 깨짐')
   if (!Array.isArray(o.events) || !Array.isArray(o.effects) || !Array.isArray(o.audio) || !Array.isArray(o.unknown) || !Array.isArray(o.clocks)) out.push('목록이 깨짐')
   const w = o.window as { from?: unknown; to?: unknown } | undefined
   if (!w || !isNum(w.from) || !isNum(w.to)) out.push('구간이 깨짐')
   let size = n * 4
-  for (const s of Array.isArray(o.state) ? o.state as StateRecord[] : []) for (const a of Array.isArray(s?.data) ? s.data : []) size += Array.isArray(a) ? a.length : 0
+  const endState = (o.end as { state?: unknown } | undefined)?.state
+  for (const s of [...(Array.isArray(o.state) ? o.state as StateRecord[] : []), ...(Array.isArray(endState) ? endState as StateRecord[] : [])]) for (const a of Array.isArray(s?.data) ? s.data : []) size += Array.isArray(a) ? a.length : 0
   if (size > MAX_TRAJECTORY_NUMBERS * 2) out.push('너무 큼(상한 넘음)')
   if (!out.length && (!isStr(o.hash) || o.hash !== hashOf(o as unknown as FragmentTrajectory))) out.push('해시가 맞지 않음(파일이 바뀌었거나 깨짐)')
   return out
@@ -420,6 +441,10 @@ export interface ReplayOptions {
   /** 궤적에 상태가 없을 때 옛 담은 상태(1e-4 반올림)로 시작 — 같아 보여도 EXACT 아님 */
   legacyState?: readonly StateSnapshot[]
   rngBudget?: number
+  /** PK-10: 이 상태 노드만 기록된 출발 상태에서 시작(나머지는 처음부터). 없으면 전부(useState와 같음) */
+  stateNodes?: ReadonlySet<NodeId>
+  /** PK-10: 바퀴마다 이 출력 포트의 값도 잰다(조각의 출력 → 다른 작품으로 낼 값의 원래 범위) — 같은 controlAt, 작품은 안 바뀜 */
+  probes?: readonly PortProbe[]
 }
 export interface OutputFidelity { key: string; nodeId: NodeId; label: string; segments: Segment[]; worst: Grade; exactUntil: number | null; divergedAt: number | null }
 export interface TrajectoryReplay {
@@ -432,52 +457,11 @@ export interface TrajectoryReplay {
   warnings: string[]
   problems: string[]
   tolerance: number
+  /** PK-10: 요청한 출력 포트의 바퀴별 값(probes 순서) */
+  probes?: { key: string; values: (number | null)[] }[]
 }
 
-/** 상태 기록 하나를 장부에 넣는다(시간을 흘리지 않음). 숨은 난수 위치는 같은 seed로 다시 뽑아 맞춘다 */
-function restoreRecord(book: SimLive, s: StateRecord, budget: { left: number }): { result: 'restored' | 'partial' | 'failed'; why: string } {
-  const fit = (dst: { length: number }, src: readonly number[] | undefined) => !!src && src.length === dst.length
-  if (!s.data.length && s.kind !== 'expr') return { result: 'failed', why: s.hidden.join(' · ') || '상태 배열이 없음' }
-  if (s.kind === 'sim') {
-    const e = book.entries.get(s.nodeId)
-    if (!e) return { result: 'failed', why: '조각에서 이 입자 노드가 돌지 않음' }
-    if (e.key !== s.key) return { result: 'failed', why: `열쇠가 다름(입자 수·seed ${s.key} → ${e.key}) — 처음부터` }
-    if (!fit(e.sim.x, s.data[0]) || !fit(e.sim.y, s.data[1]) || !fit(e.sim.a, s.data[2])) return { result: 'failed', why: '상태 크기가 다름' }
-    const why: string[] = [...s.hidden]
-    const need = (s.scalars.draws ?? e.draws) - e.draws
-    if (need < 0 || need % e.sim.count) why.push('난수 위치를 맞출 수 없음(뽑은 수가 맞지 않음)')
-    else if (need > budget.left) why.push(`난수 위치를 되살리기엔 너무 김(${need}개 뽑기 > 예산 ${Math.round(budget.left)})`)
-    else { budget.left -= need; const dummy = { speed: 0, coupling: 0, noise: 0 }; for (let k = need / e.sim.count; k > 0; k--) e.sim.step(1e-9, dummy, 0); e.draws += need }
-    e.sim.x.set(s.data[0]!); e.sim.y.set(s.data[1]!); e.sim.a.set(s.data[2]!)
-    if (isNum(s.scalars.t)) e.sim.t = s.scalars.t
-    if (isNum(s.scalars.lastSpeed)) e.sim.lastSpeed = s.scalars.lastSpeed
-    return why.length ? { result: 'partial', why: why.join(' · ') } : { result: 'restored', why: '위치·방향·난수 위치' }
-  }
-  if (s.kind === 'form') {
-    const e = book.forms.get(s.nodeId)
-    if (!e) return { result: 'failed', why: '조각에서 이 3D 형태가 돌지 않음' }
-    if (e.key !== s.key) return { result: 'failed', why: `열쇠가 다름(세밀도·seed ${s.key} → ${e.key}) — 처음부터` }
-    if (!fit(e.form.d, s.data[0]) || !fit(e.form.v, s.data[1])) return { result: 'failed', why: '상태 크기가 다름' }
-    e.form.d.set(s.data[0]!); e.form.v.set(s.data[1]!)
-    if (isNum(s.scalars.angle)) e.form.angle = s.scalars.angle
-    if (isNum(s.scalars.t)) e.form.t = s.scalars.t
-    return { result: 'restored', why: '변위·속도·누르는 방향 시각·각도' }
-  }
-  if (s.kind === 'osc') {
-    const e = book.oscs.get(s.nodeId)
-    if (!e) return { result: 'failed', why: '조각에서 이 발진기가 돌지 않음' }
-    if (e.key !== s.key) return { result: 'failed', why: `열쇠가 다름(${s.key} → ${e.key}) — 처음부터` }
-    if (!fit(e.osc.phase, s.data[0])) return { result: 'failed', why: '상태 크기가 다름' }
-    const why: string[] = []
-    const need = (s.scalars.draws ?? e.draws) - e.draws
-    if (need < 0 || need % e.osc.count) why.push('난수 위치를 맞출 수 없음')
-    else if (need > budget.left) why.push('난수 위치를 되살리기엔 너무 김')
-    else { budget.left -= need; for (let k = need / e.osc.count; k > 0; k--) e.osc.step(1e-12, 0, 0); e.draws += need }
-    e.osc.phase.set(s.data[0]!)
-    return why.length ? { result: 'partial', why: why.join(' · ') } : { result: 'restored', why: '위상·난수 위치' }
-  }
-  return { result: 'failed', why: '모르는 상태' }
-}
+const restoreRecord = (book: SimLive, s: StateRecord, budget: { left: number }) => restoreStateRecord(book, s, budget)
 
 /**
  * 궤적으로 조각을 단독 실행해 원래 출력과 구간별로 비교한다. 같은 시각·같은 간격·같은 경계 입력·같은 출발 상태·같은 상태 사건.
@@ -486,7 +470,8 @@ function restoreRecord(book: SimLive, s: StateRecord, budget: { left: number }):
 export function replayTrajectory(traj: FragmentTrajectory, ruleJson: string, closure: Pick<Closure, 'sockets'>, opts: ReplayOptions = {}): TrajectoryReplay {
   const tol = opts.tolerance ?? DEFAULT_TOLERANCE, problems: string[] = [], warnings: string[] = []
   const edits = opts.edits ?? {}
-  const edited = Object.values(edits.params ?? {}).some((x) => Object.keys(x).length) || Object.keys(edits.code ?? {}).length > 0 || Object.keys(edits.sockets ?? {}).length > 0 || edits.useState === false
+  const partialState = !!opts.stateNodes && traj.state.some((s) => !opts.stateNodes!.has(s.nodeId))
+  const edited = Object.values(edits.params ?? {}).some((x) => Object.keys(x).length) || Object.keys(edits.code ?? {}).length > 0 || Object.keys(edits.sockets ?? {}).length > 0 || edits.useState === false || partialState
   const sameRule = fnv1a(ruleJson) === traj.fragment.fingerprint
   if (!sameRule) warnings.push('이 궤적은 다른 판의 조각에서 기록됨(규칙 지문이 다름) — 재현 검사가 아니라 원래 입력으로 구동한 결과')
   const mode: TrajectoryReplay['mode'] = edited || !sameRule ? 'drive' : 'check'
@@ -511,9 +496,10 @@ export function replayTrajectory(traj: FragmentTrajectory, ruleJson: string, clo
   const budget = { left: opts.rngBudget ?? RNG_BUDGET }
   const stateRes: TrajectoryReplay['state'] = []
   const useState = edits.useState !== false
-  for (const s of useState ? traj.state.filter((x) => x.kind !== 'expr') : []) { const r = restoreRecord(book, s, budget); stateRes.push({ nodeId: s.nodeId, ...r }) }
+  const wanted = (s: { nodeId: NodeId }) => !opts.stateNodes || opts.stateNodes.has(s.nodeId)
+  for (const s of useState ? traj.state.filter((x) => x.kind !== 'expr' && wanted(x)) : []) { const r = restoreRecord(book, s, budget); stateRes.push({ nodeId: s.nodeId, ...r }) }
   // 식 상태(장부는 첫 바퀴에 만들어짐 → 미리 넣어 둠: step이 같은 식 글이면 이어받음)
-  for (const s of useState ? traj.state.filter((x) => x.kind === 'expr') : []) {
+  for (const s of useState ? traj.state.filter((x) => x.kind === 'expr' && wanted(x)) : []) {
     const node = project.composition.nodes[s.nodeId], src = node?.code?.source
     const r = !node || !src ? { result: 'failed' as const, why: '조각에 이 식 노드가 없음' } : fnv1a(src) !== s.key ? { result: 'failed' as const, why: '식 글이 바뀜 — 이름 붙인 상태는 처음부터' } : (book.exprs.set(s.nodeId, { prev: s.scalars.prev ?? 0, px: s.scalars.px ?? 0, finite: s.scalars.finite !== 0, vars: Float64Array.from(s.data[0] ?? []), src }), { result: 'restored' as const, why: '앞 값·앞 입력·이름 붙인 상태' })
     stateRes.push({ nodeId: s.nodeId, ...r })
@@ -522,16 +508,19 @@ export function replayTrajectory(traj: FragmentTrajectory, ruleJson: string, clo
   if (useState) for (const s of opts.legacyState ?? []) if (!traj.state.some((x) => x.nodeId === s.nodeId)) { const ok = applyState(book, s.nodeId, s); rounded ||= ok; stateRes.push({ nodeId: s.nodeId, result: ok ? 'rounded' : 'failed', why: ok ? '옛 담은 상태(0.0001 단위 반올림)에서 시작 — EXACT라고 하지 않음' : '옛 담은 상태를 넣지 못함(열쇠·크기 다름)' }) }
   for (const s of stateRes) if (s.result !== 'restored') warnings.push(`${project.composition.nodes[s.nodeId]?.label ?? s.nodeId}: ${s.why}`)
   const statefulIds = traj.fragment.nodes.filter((id) => statefulKind(project.composition.nodes[id]))
-  for (const id of statefulIds) if (useState && !traj.state.some((s) => s.nodeId === id) && !(opts.legacyState ?? []).some((s) => s.nodeId === id)) warnings.push(`${project.composition.nodes[id]?.label ?? id}: 출발 상태 기록이 없어 처음부터`)
+  for (const id of statefulIds) if (useState && wanted({ nodeId: id }) && !traj.state.some((s) => s.nodeId === id) && !(opts.legacyState ?? []).some((s) => s.nodeId === id)) warnings.push(`${project.composition.nodes[id]?.label ?? id}: 출발 상태 기록이 없어 처음부터`)
   // 상태 사건(한 번의 힘): 그 바퀴 뒤, 다음 바퀴 전에 — 원래와 같은 순서
   const events = [...traj.events].sort((a, b) => a.t - b.t)
   let ev = 0
   const applyUntil = (limit: number) => { while (ev < events.length && events[ev]!.t < limit - 1e-12) { if (!applyStateEvent(book, events[ev]!)) warnings.push(`상태 사건(${events[ev]!.op}, ${events[ev]!.t.toFixed(2)}초)을 넣지 못함 — 열쇠가 다름`); ev++ } }
   applyUntil(t[0] ?? Infinity)
   const rep = new Map<string, (number | null)[]>(traj.outputs.map((o) => [o.key, []]))
+  const probe = opts.probes?.length ? probeProject(project, opts.probes) : null
+  const probed = (opts.probes ?? []).map((q) => ({ key: q.key, values: [] as (number | null)[] }))
   for (k = 0; k < n; k++) {
     const live = book.step(project, t[k]!, dt[k]!)
     for (const [key, arr] of rep) { const v = live.get(key); arr.push(typeof v === 'number' && Number.isFinite(v) ? v : null) }
+    if (probe) probeValues(probe, live, t[k]!).forEach((v, i) => probed[i]!.values.push(v))
     applyUntil(k + 1 < n ? t[k + 1]! : Infinity)
   }
   // 바퀴별 경고: 그 바퀴에 0으로 대체된 경계 입력
@@ -549,7 +538,7 @@ export function replayTrajectory(traj: FragmentTrajectory, ruleJson: string, clo
   const tickWarn = Array.from({ length: n }, (_, i) => zeroAt(i))
   const outputs: OutputFidelity[] = traj.outputs.map((o) => {
     const r = rep.get(o.key)!
-    const segs = segmentsOf(t, dt, o.values, r, tol, tickWarn, mode, rounded, stateRes.some((s) => s.nodeId === o.nodeId && s.result !== 'restored' && s.result !== 'rounded') || (useState && !stateRes.some((s) => s.nodeId === o.nodeId) && statefulIds.includes(o.nodeId)), traj.sockets.some((s) => s.status === 'reconstructed'))
+    const segs = segmentsOf(t, dt, o.values, r, tol, tickWarn, mode, rounded, stateRes.some((s) => s.nodeId === o.nodeId && s.result !== 'restored' && s.result !== 'rounded') || (useState && wanted(o) && !stateRes.some((s) => s.nodeId === o.nodeId) && statefulIds.includes(o.nodeId)), traj.sockets.some((s) => s.status === 'reconstructed'))
     const ex = segs.find((s) => s.grade !== 'EXACT'), dv = segs.find((s) => s.grade === 'DIVERGED')
     const order: Grade[] = ['EXACT', 'BOUNDED', 'UNVERIFIED', 'DIVERGED']
     return { key: o.key, nodeId: o.nodeId, label: o.label, segments: segs, worst: segs.reduce<Grade>((w, s) => (order.indexOf(s.grade) > order.indexOf(w) ? s.grade : w), 'EXACT'),
@@ -557,7 +546,7 @@ export function replayTrajectory(traj: FragmentTrajectory, ruleJson: string, clo
   })
   if (!traj.outputs.length && !traj.audio.length) warnings.push('비교할 원래 출력이 없음(이 조각에 상태 노드 출력이 기록되지 않음) — 미검증')
   if (mode === 'drive' && edited) warnings.push('고친 조각을 원래 입력으로 돌림 — 아래 차이는 고쳐서 생긴 것(재현 검사 아님)')
-  return { mode, t, outputs, series: traj.outputs.map((o) => ({ key: o.key, original: o.values, replay: rep.get(o.key)! })), state: stateRes, warnings: [...new Set(warnings)], problems, tolerance: tol }
+  return { mode, t, outputs, series: traj.outputs.map((o) => ({ key: o.key, original: o.values, replay: rep.get(o.key)! })), state: stateRes, warnings: [...new Set(warnings)], problems, tolerance: tol, ...(opts.probes ? { probes: probed } : {}) }
 }
 
 /** 출력 하나의 바퀴별 비교 → 같은 등급·같은 경고끼리 이은 구간 */
@@ -697,4 +686,51 @@ export function lagOf(heard: Float32Array, sum: Float32Array, maxLag = 512): { l
 export function fidelityLine(o: Pick<OutputFidelity, 'segments' | 'label'>): string {
   const name: Record<Grade, string> = { EXACT: '정확 재현', BOUNDED: '근사(허용치 안)', DIVERGED: '달라짐', UNVERIFIED: '미검증' }
   return `${o.label}: ${o.segments.map((s) => `${name[s.grade]} ${s.from.toFixed(2)}–${s.to.toFixed(2)}초${s.maxAbs !== null && s.grade !== 'EXACT' ? `(최대 차 ${s.maxAbs.toExponential(1)})` : ''}`).join(' · ')}`
+}
+
+// ───────────────────────────── PK-10: 이식 뒤 — ID 대응표로 궤적 열쇠 옮기기 ─────────────────────────────
+
+/** 규칙 둘이 이름(라벨)·출처 태그·연결 ID만 다르고 같은 계산인가(노드 ID는 idOf로 맞춤) */
+function sameRuleUnder(oldRule: string, newRule: string, idOf: ReadonlyMap<NodeId, NodeId>): boolean {
+  try {
+    const a = JSON.parse(oldRule) as { nodes: GraphNode[]; edges: { source: { nodeId: string; portId: string }; target: { nodeId: string; portId: string } }[] }
+    const b = JSON.parse(newRule) as typeof a
+    const norm = (n: GraphNode, id: string) => JSON.stringify({ ...n, id, label: '', tags: (n.tags ?? []).filter((t) => !t.startsWith('lineage:')) })
+    if (a.nodes.length !== b.nodes.length || a.edges.length !== b.edges.length) return false
+    const bn = new Map(b.nodes.map((n) => [n.id, n]))
+    for (const n of a.nodes) { const to = idOf.get(n.id), m = to ? bn.get(to) : undefined; if (!m || norm(n, to!) !== norm(m, to!)) return false }
+    const e = (x: (typeof a.edges)[number], map: (s: string) => string | undefined) => `${map(x.source.nodeId)}.${x.source.portId}>${map(x.target.nodeId)}.${x.target.portId}`
+    const ea = new Set(a.edges.map((x) => e(x, (s) => idOf.get(s)))), eb = b.edges.map((x) => e(x, (s) => s))
+    return eb.every((x) => ea.has(x))
+  } catch { return false }
+}
+
+/**
+ * 붙이면 노드 ID가 바뀐다(원래 ID-붙임표시). 궤적의 열쇠(소켓·바깥 입력·상태·출력·사건·effect·소리)를 대응표로 옮겨, B 안에 붙은 그 조각을 **같은 기록으로** 다시 잴 수 있게 한다.
+ * newRuleJson(B에서 그 노드들로 다시 뽑은 규칙)이 라벨·태그·연결 ID 말고 같은 계산이면 지문도 새 규칙 것으로(→ 재현 검사 'check'), 아니면 옛 지문 그대로(→ 'drive' — 고쳐 붙였음).
+ */
+/** 조각의 잘린 입력(소켓)도 같은 대응표로 — B 안에 붙은 조각을 **원래 인터페이스**(A에서 잘린 그대로)로 다시 잴 때. B에서 실제로 이은 것과는 별개 */
+export const remapSockets = <S extends { nodeId: NodeId }>(sockets: readonly S[], idOf: ReadonlyMap<NodeId, NodeId>): S[] => sockets.map((s) => ({ ...s, nodeId: idOf.get(s.nodeId) ?? s.nodeId }))
+export function remapTrajectory(t: FragmentTrajectory, idOf: ReadonlyMap<NodeId, NodeId>, newRuleJson?: string, oldRuleJson?: string): { trajectory: FragmentTrajectory; sameRule: boolean } {
+  const id = (x: NodeId) => idOf.get(x) ?? x
+  const key = (k: string) => { const i = k.indexOf(':'); return i < 0 ? id(k) : `${id(k.slice(0, i))}${k.slice(i)}` }
+  const sock = (k: string) => { const i = k.lastIndexOf('.'); return `${id(k.slice(0, i))}${k.slice(i)}` }
+  const same = !!newRuleJson && !!oldRuleJson && fnv1a(oldRuleJson) === t.fragment.fingerprint && sameRuleUnder(oldRuleJson, newRuleJson, idOf)
+  const st = (s: StateRecord): StateRecord => ({ ...s, nodeId: id(s.nodeId), data: s.data.map((a) => [...a]), scalars: { ...s.scalars }, hidden: [...s.hidden] })
+  const out: FragmentTrajectory = {
+    ...t,
+    fragment: { nodes: t.fragment.nodes.map(id), fingerprint: same ? fnv1a(newRuleJson!) : t.fragment.fingerprint },
+    sockets: t.sockets.map((s) => ({ ...s, key: sock(s.key), nodeId: id(s.nodeId), values: [...s.values] })),
+    externals: t.externals.map((s) => ({ ...s, nodeId: id(s.nodeId), values: [...s.values] })),
+    state: t.state.map(st),
+    outputs: t.outputs.map((o) => ({ ...o, key: key(o.key), nodeId: id(o.nodeId), values: [...o.values] })),
+    events: t.events.map((e) => ({ ...e, nodeId: id(e.nodeId), indices: [...e.indices] })),
+    effects: t.effects.map((e) => ({ ...e, nodeId: id(e.nodeId) })),
+    audio: t.audio.map((a) => ({ ...a, voiceId: id(a.voiceId) })),
+    invalidations: t.invalidations.map((x) => ({ ...x, ...(x.nodeId ? { nodeId: id(x.nodeId) } : {}) })),
+    ...(t.end ? { end: { t: t.end.t, state: t.end.state.map(st) } } : {}),
+    hash: '',
+  }
+  out.hash = hashOf(out)
+  return { trajectory: out, sameRule: same }
 }
