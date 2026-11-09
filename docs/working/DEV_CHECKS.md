@@ -186,3 +186,14 @@
 - **읽기 기록은 자기 신고**다(읽었다는 증명 아님). 막는 것: 깨진 링크·미수신 ref 항상, UNREAD/STALE는 `--require-read`일 때만. 코드를 고치거나 되돌리지 않는다.
 - 설정은 `docs/working/source-gate/`. 스펙·계획 문서는 계획 브랜치에 있어 도구가 git으로 각 ref에서 읽는다(합치지 않음). 새 PK에 착수하면 `packets.json`에 그 PK의 PD/CW를 채우고 `landmarkCorrections`에 스펙과 코드의 차이를 기록한다.
 
+
+## 16. 로컬 CI — Actions 무료 몫이 없을 때 (2026-11-09, LOCAL-CI-01, 사용자 지시 10:11)
+GitHub Actions 무료 몫($12)을 다 써서 `check` 워크플로가 하던 검사를 **같은 명령·같은 기준으로** 로컬에서 돌린다. 추가 비용·새 내려받기 없음.
+- 실행: `cd app && npm run ci:local` (= `node tools/local-ci.ts`) · 끝나면 결과 `app/.check/local-ci/<sha>-<시각>.{json,log}`.
+  `--status` = GitHub 커밋 상태 `local-ci/check`(작업 트리가 깨끗할 때만) · `--pr <번호>` = PR에 결과 댓글 · `--only typecheck,lint,unit,outside-node,outside-python,e2e,inventory` = 작업자 보조(전체 통과 아님, 상태 안 올림).
+- check.yml과 같은 것: Node 22·`npm ci`·`CI=true`·단계 순서(타입 → 린트 → vitest → 데스크톱·loopback → TD/Blender 스크립트(numpy 2.2.6 venv `~/.cw-ci-venv`) → 화면 시험(vite build → preview) → 시험 목록 지킴 → 통과 표시)·첫 실패에서 멈춤·병렬 수(Playwright·vitest 기본 = check.yml과 같음).
+- 다른 것(결과에 기록): 기계(클라우드 작업 컨테이너 Linux 2코어 7GB ↔ ubuntu-latest), Chromium 판(Playwright 1.64.1이 기대하는 판이 없어 이미 깔린 headless shell 1243을 `CW_PW_CHROMIUM`으로 — `playwright.config.ts`는 이 변수가 있을 때만 씀).
+- 자원: 고정 포트(데스크톱 7421~7424, 화면 4173)와 2코어라 **전체·화면 시험은 한 번에 하나**(`/tmp/cw-desktop-tests.lock`, local-ci가 스스로 잡음). 병렬로 돌리면 시간 민감 시험이 흔들림(§ playwright.config 주석) — 정확도를 위해 병렬 수를 늘리지 않음.
+- 통합 전 전체 검사는 총괄이 **깨끗한 CI 전용 worktree**(`/home/claude/wt/ci`, 그 커밋을 detached로)에서 — 작업 중인 파일이 섞이지 않게.
+- 로컬에서 **못 하는 것 = NOT RUN**(통과로 치지 않음): `windows.yml`(공식 Electron 위 exe 묶기·켜기·실패 주입·Windows 단위/데스크톱/스크립트). Windows PC에서 돌릴 수 있게 되면(PC 쪽 세션) 같은 단계로.
+- Actions 설정은 그대로 두고, 무료 몫이 없는 동안 PR 자동 실행만 `vars.CI_PR_AUTO == 'on'`일 때로(손으로 시작·main push는 그대로, 검사 단계는 하나도 안 뺌). 몫이 돌아오면 저장소 변수 `CI_PR_AUTO=on`.

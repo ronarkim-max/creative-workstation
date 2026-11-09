@@ -15,6 +15,9 @@ permissions:
   contents: read
 jobs:
   app:
+    # LOCAL-CI-01(2026-11-09, 무료 몫 소진): PR 자동 실행은 저장소 변수 CI_PR_AUTO=on일 때만(건너뛴 작업은 시간을 쓰지 않음).
+    # 손으로 시작(workflow_dispatch)·main으로 가는 push는 그대로 — 검사 단계는 하나도 빼지 않음. 그동안 같은 검사는 app/tools/local-ci.ts로.
+    if: github.event_name != 'pull_request' || vars.CI_PR_AUTO == 'on'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:

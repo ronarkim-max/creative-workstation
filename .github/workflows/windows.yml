@@ -2,6 +2,7 @@
 # 사람이 하던 "Windows 실행본 묶기 → 받아서 켜 보기 → Windows에서만 깨지는 것 찾기"를 GitHub Windows 러너가 한다.
 #  1) 공식 Electron 45.2.1 Windows 런타임(지문 고정) + 지금 저장소 앱 → desktop-package.ps1로 묶음
 #  2) 묶은 exe를 실제로 켜서 시험(e2e-electron/smoke.spec.ts — 첫 화면·연결 다리·실제 입자 예제·오류 없음, 화면 사진)
+#  2b) 실패 주입(e2e-electron/fault-inject.cjs — 사본으로 차가운/따뜻한 켜기·중도 종료·UI 없음·모듈 없음·권한 거부)
 #  3) Windows에서 단위·데스크톱·TD/Blender 스크립트(fake-sdk·loopback) 시험 — 경로·소켓 같은 Windows 전용 결함
 #  4) 묶음 ZIP·화면 사진을 3일 보관(릴리스 아님, 코드 서명 없음)
 # 하지 않음: TouchDesigner·Blender·Max·소리 장치(러너에 없음) — real-app 확인은 사용자 PC.
@@ -20,6 +21,9 @@ env:
   ELECTRON_SHA256: 7C342AEE45D5B4CCAFE5DFE9037028796B082735A576E21E2B4E2D8422EBB727
 jobs:
   package-and-launch:
+    # LOCAL-CI-01(2026-11-09, 무료 몫 소진): PR 자동 실행은 저장소 변수 CI_PR_AUTO=on일 때만(건너뛴 작업은 시간을 쓰지 않음).
+    # 손으로 시작(workflow_dispatch)·main으로 가는 push는 그대로 — 검사 단계는 하나도 빼지 않음. 그동안 같은 검사는 app/tools/local-ci.ts로.
+    if: github.event_name != 'pull_request' || vars.CI_PR_AUTO == 'on'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -74,6 +78,11 @@ jobs:
       - name: 묶은 exe를 Windows에서 켜 보기
         run: npx playwright test -c e2e-electron/playwright.electron.config.ts
         working-directory: app
+      # PK-01 실패 주입(스펙 PK-01): 공백 경로 사본으로 차가운/따뜻한 켜기·중도 종료 뒤 다시 켜기·UI 뿌리 없음·모듈 없음·실행 권한 거부.
+      # 각 경우가 멈추지 않고 자기 판정으로 끝나는지만 본다(사본만 바꿈 — ZIP으로 나갈 묶음은 그대로). 결과: app/.check/fault-inject.json
+      - name: 묶은 exe 실패 주입(Windows)
+        working-directory: app
+        run: node e2e-electron/fault-inject.cjs "${{ env.CW_OUT }}" --out .check/fault-inject.json
       - name: 데스크톱·loopback 시험(Windows)
         run: node --test --test-concurrency=1 --test-timeout=30000 "desktop/*.test.cjs"
       - name: TD·Blender 스크립트 시험(Windows, fake-sdk)
@@ -95,4 +104,5 @@ jobs:
           path: |
             app/test-results
             app/.check
-          retention-days: 3
+          # PK-01(스펙 "실패 artifact … 3일 넘게 보관 검토"): 실패한 실행의 기록·화면·trace는 원인을 볼 시간이 필요해 14일, 성공은 3일
+          retention-days: ${{ job.status == 'success' && 3 || 14 }}
