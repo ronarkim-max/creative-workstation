@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { withContract } from '../loop/evidence-observer.ts' // PK-12: 고치기 반복에 실행 계약 근거
+import { evidenceLines, withContract, withEvidence, type EvidenceBundle } from '../loop/evidence-observer.ts' // PK-12: 고치기 반복에 실행 계약 근거 + 실제 증거 묶음
+import { aiEvidence } from './ai-evidence.ts'
 import { localAIError } from './local-ai-error.ts'
 import { structureStores } from '../loop/td-structure.ts'
 import { FreePanel } from './free-panel.tsx'
@@ -14,7 +15,7 @@ import { transaction } from './editing.ts'
 import { resolveAIGroup, type AIGroupId } from './ai-groups.ts'
 import { routeContext, routeProposal } from './ai-routes.ts'
 import { AI_APPLY_SETTINGS, aiApplyMode, type AIApplySetting } from '../loop/ai-apply-policy.ts'
-import { describeGraph, planWithRepair } from '../loop/ai-plan.ts'
+import { describeGraph, planWithRepair, repairSummary } from '../loop/ai-plan.ts'
 import { observerFor } from '../loop/ai-observe.ts'
 import { appNotice } from './app-notice.ts'
 import { aiName, ga, setAIModel, useAIName } from './ai-name.ts'
@@ -64,6 +65,9 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     setContext(null); onCloseAI?.()
   }
   const currentInstruction = context ? contextInstruction : instruction
+  // PK-12: AI가 볼 증거(고른 소리·그림·최근 소리) — 사람에게 같은 것을 보이고, 보내지 않게 끌 수 있음(이 컴퓨터 안에서만 기억 안 함)
+  useSyncExternalStore(aiEvidence.subscribe, aiEvidence.getVersion)
+  const [sendEvidence, setSendEvidence] = useState(true)
   const who = useAIName()
   const proposeReal = async () => {
     const bridge = window.creativeConnections, scope = context, text = scope ? contextInstruction : instruction
@@ -112,12 +116,18 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     busyRef.current = true
     setAiBusy(true); setNotice(`${ga(aiName())} 구조 제안을 만들고 있습니다. 작품은 아직 바뀌지 않습니다.`)
     try {
-      const base = store.getCommittedState(), graph = describeGraph(base.document)
-      const r = await planWithRepair(async (feedback) => (await bridge.askLocalAIPlan!({ instruction: text, graph, feedback })).content, base, 3, undefined, withContract(base, observerFor(base)), localAIError)
+      const base = store.getCommittedState()
+      // PK-12: 실제 증거 묶음(PCM·그림·상태·포트 힌트). 묶음을 못 만들어도 요청은 예전처럼(증거 없이) — 이유를 알림
+      let evidence: EvidenceBundle | null = null, evidenceNote = ''
+      if (sendEvidence) { try { evidence = aiEvidence.bundle(base.document, base.revision) } catch (e) { evidenceNote = `\n(증거 묶음을 못 만들어 빼고 보냄: ${e instanceof Error ? e.message : String(e)})` } }
+      const graph = evidence ? { ...describeGraph(base.document), evidence } : describeGraph(base.document)
+      const r = await planWithRepair(async (feedback) => (await bridge.askLocalAIPlan!({ instruction: text, graph, feedback })).content, base, 3, undefined, withEvidence(base, withContract(base, observerFor(base)), evidence), localAIError)
       if (!mounted.current) return
-      if (!r.outcome.ok) { const m = `AI 구조 제안을 쓸 수 없어요(${r.calls}번 시도): ${r.outcome.problems.slice(0, 4).join(' · ')}`; setNotice(m); onError(m); return }
+      const report = repairSummary(r)
+      if (!r.outcome.ok) { const m = `AI 구조 제안을 쓸 수 없어요(${r.calls}번 시도): ${r.outcome.problems.slice(0, 4).join(' · ')}\n${report.join('\n')}${evidenceNote}`; setNotice(m); onError(m.split('\n')[0]!); return }
       const last = r.attempts[r.attempts.length - 1], seen = last?.observations?.length ? `\n돌려 본 결과(근사): ${last.observations.slice(0, 4).join(' · ')}` : '', left = last?.problems.length ? `\n남은 문제: ${last.problems.join(' · ')}` : ''
-      decide(r.outcome.proposal, `AI 구조 제안 · ${r.outcome.summary}${r.calls > 1 ? ` (고쳐서 ${r.calls}번째에 됨)` : ''}${seen}${left}`)
+      const extra = report.slice(1).filter((x) => /^AI가/.test(x)), sent = evidence ? `\nAI가 본 증거: ${evidenceLines(evidence).join(' · ')}` : ''
+      decide(r.outcome.proposal, `AI 구조 제안 · ${r.outcome.summary}${r.calls > 1 ? ` (고쳐서 ${r.calls}번째에 됨)` : ''}${seen}${left}${extra.length ? `\n${extra.join('\n')}` : ''}${sent}${evidenceNote}`)
     } catch (error) { if (mounted.current) { const message = localAIError(error); setNotice(message); onError(message) } }
     finally { busyRef.current = false; if (mounted.current) setAiBusy(false) }
   }
@@ -184,6 +194,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     <button disabled={!window.creativeConnections || aiBusy || !currentInstruction.trim() || !!pending} onClick={() => { void proposeReal() }}>{aiBusy ? `${who} 응답 중…` : `${who}에게 제안 받기`}</button>
     {canRoute && !context && <button disabled={aiBusy || !currentInstruction.trim() || !!pending} onClick={() => { void proposeRoutes() }} title="TD의 움직이는 값으로 Blender를 움직이는 잇기를 제안받아요(적용 전 검토)">{who}에게 잇기 제안 받기 · TD → Blender</button>}
     {!context && <button disabled={!window.creativeConnections?.askLocalAIPlan || aiBusy || !currentInstruction.trim() || !!pending} onClick={() => { void proposePlan() }} title="노드를 더하고 잇는 구조 제안 — 지어낸 노드·포트는 앱이 거절해요">{who}에게 구조 제안 받기</button>}
+    {!context && aiEvidence.has() && <EvidencePreview send={sendEvidence} onSend={setSendEvidence} project={store.getCommittedState().document} />}
     <label className="ai-apply-setting">AI 적용<select aria-label="AI 적용 방식" value={applySetting} onChange={(e) => { const v = e.target.value as AIApplySetting; setApplySetting(v); writeApplySetting(v) }}>{Object.entries(AI_APPLY_SETTINGS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></label>
     {!window.creativeConnections && <p className="muted">실제 AI 연결은 독립 실행 프로그램에서 사용합니다.</p>}
   </>
@@ -212,6 +223,16 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
         <button type="button" onClick={closeContext}>닫기</button></>}
     </dialog>
   </section>
+}
+
+/** PK-12: AI 구조 제안에 함께 보낼 증거(사람이 열어 볼 때만 계산 — 숨은 계산 없음) */
+function EvidencePreview({ send, onSend, project }: { send: boolean; onSend: (v: boolean) => void; project: import('../model/types.ts').Project }) {
+  const [lines, setLines] = useState<string[] | null>(null)
+  return <details className="ai-evidence" onToggle={(e) => { if ((e.target as HTMLDetailsElement).open) { try { setLines(evidenceLines(aiEvidence.bundle(project))) } catch (err) { setLines([`증거를 못 만듦: ${err instanceof Error ? err.message : String(err)}`]) } } }}>
+    <summary><label onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label="AI에게 증거 함께 보내기" checked={send} onChange={(e) => onSend(e.target.checked)} /> 고른 것·실제 소리 증거 함께 보내기</label></summary>
+    {lines && <ul aria-label="AI가 볼 증거">{lines.map((l, i) => <li key={i}>{l}</li>)}</ul>}
+    <p className="muted">잰 값·근거 등급만(취향 점수 없음) · 구조 제안에만 · 바뀌는 것은 검토 뒤</p>
+  </details>
 }
 
 /** AI 모델 고르기(2026-11-07): 이 컴퓨터에 깔린 구독 CLI(Claude Code·Codex — 종량제 API 아님) + Ollama에 설치된 모델 · 고른 것은 이 컴퓨터에 기억 */
