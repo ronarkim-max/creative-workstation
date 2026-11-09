@@ -23,12 +23,12 @@ var last = '', task = null, n = 0, ready = false;
 // once a second — does not). Now: streaming sets wait in a queue (latest per value, applied in tick), a value write never forces a
 // snapshot, and a structure change (new clip) asks for one at most every SNAP_MIN_MS. No observers are used here, so "changing the
 // Set inside a notification" (Max docs) is not what happened in this file. Real-Live confirmation: REAL_APP_CHECKLIST 3A-PK03.
-var SNAP_MIN_MS = 500, MAX_WRITES_PER_TICK = 8;
+var SNAP_MIN_MS = 500, EDIT_SNAP_MIN_MS = 200, MAX_WRITES_PER_TICK = 8;
 // PK-03 §16(B) touch override: when a value we stream to is changed by someone else (a person's mouse, a MIDI controller,
 // automation …) we stop writing THAT value for HOLD_MS after the last such change (the person wins; the app resumes after).
 // ASSUMPTION(Claude): 2 s — a test setting, not a fixed rule; real-app 3A-PK03 H4 measures it.
 var HOLD_MS = 2000, ECHO_MS = 1500, TRACE_MAX = 64, TICK_RING = 600;
-var pending = {}, pendingKeys = [], structureDue = false, lastSnapAt = 0;
+var pending = {}, pendingKeys = [], structureDue = false, editDue = false, lastSnapAt = 0;
 var orig = {}; // 'path|par' → { before, written, ours (Live's value right after our last write), last (last seen), foreignAt, lastWriteAt, path, par } — first value seen before our streaming writes (restore = CAS)
 var stats = { snapshots: 0, forcedSnapshots: 0, writes: 0, coalesced: 0, refused: 0, lastRefusal: '', maxTickMs: 0, lastTickMs: 0, restored: 0, kept: 0,
   held: 0, foreign: 0, echoReads: 0, otherReads: 0, dropped: 0, maxPending: 0, received: 0 };
@@ -306,7 +306,11 @@ function flushWrites() {
     var tg = target(st.path, st.par, false, true);
     if (typeof tg === 'string') { stats.refused++; stats.lastRefusal = String(tg).slice(0, 200); refusedBy[key] = stats.lastRefusal; e.result = 'refused'; e.at = t; e.reason = stats.lastRefusal; continue; }
     var cur = num(get1(tg[0], tg[1])), o = orig[key];
-    if (!o) o = orig[key] = { before: cur, written: null, ours: null, last: cur, foreignAt: 0, lastWriteAt: 0, path: st.path, par: st.par };
+    var lid = liveId(tg[0]);
+    if (!o) o = orig[key] = { before: cur, written: null, ours: null, last: cur, foreignAt: 0, lastWriteAt: 0, path: st.path, par: st.par, lid: lid };
+    // the path is positional (/live/t0/d1): when tracks/devices were moved, inserted or deleted it now names ANOTHER parameter →
+    // do not write there (the mesh was built for the old one) — say so; the person rebuilds the link (review 2026-11-09 #4)
+    if (o.lid && lid && o.lid !== lid) { stats.refused++; stats.lastRefusal = st.path + '.' + st.par + ' now points at another Live object (tracks/devices moved); not written'; refusedBy[key] = stats.lastRefusal; e.result = 'refused'; e.at = t; e.reason = stats.lastRefusal; continue; }
     // someone else changed it since we last saw it (not our write coming back): hold our writes there (touch override)
     if (o.written !== null && !same(cur, o.last)) { o.foreignAt = t; o.last = cur; stats.foreign++; traceAdd({ seq: 0, id: null, key: key, value: cur, rx: t, at: t, result: 'foreign' }); }
     if (o.foreignAt && t - o.foreignAt < HOLD_MS) { stats.held++; e.result = 'held'; e.at = t; continue; }
@@ -330,6 +334,14 @@ function restoreWrites() {
     if (o.before === null || o.written === null) continue;
     var tg = target(o.path, o.par, false, true);
     if (typeof tg === 'string') { kept.push(o.path + '.' + o.par + ': ' + tg); continue; }
+    // restore the very object we wrote (LiveAPI id), not whatever is at that path now (tracks may have moved)
+    if (o.lid && liveId(tg[0]) !== o.lid) {
+      var byId = api('id ' + o.lid);
+      if (!byId.id || Number(byId.id) === 0) { kept.push(o.path + '.' + o.par + ': the object we wrote is gone; kept'); continue; }
+      var why = tg[1] === 'value' ? notWritable(byId, o.par, true) : '';
+      if (why) { kept.push(o.path + '.' + o.par + ' (moved): ' + why); continue; }
+      tg = [byId, tg[1]];
+    }
     var now = num(get1(tg[0], tg[1]));
     // CAS: only where Live still has exactly our last write and nobody touched it after that write
     if (!same(now, o.ours) || o.foreignAt > o.lastWriteAt) { kept.push(o.path + '.' + o.par + ' changed in Live since (now ' + now + '); kept'); continue; }
@@ -338,6 +350,15 @@ function restoreWrites() {
   orig = {}; awaitRead = {}; stats.restored += done; stats.kept += kept.length;
   return [true, done + ' restored' + (kept.length ? '; ' + kept.join('; ').slice(0, 300) : ''), { restored: done, kept: kept.length }];
 }
+/** remove one waiting streaming value (a confirmed edit of the same value came after it) */
+function supersede(key) {
+  if (!Object.prototype.hasOwnProperty.call(pending, key)) return;
+  var it = pending[key]; delete pending[key];
+  for (var i = 0; i < pendingKeys.length; i++) if (pendingKeys[i] === key) { pendingKeys.splice(i, 1); break; }
+  if (it && it.__e) { it.__e.result = 'dropped'; it.__e.at = Date.now(); it.__e.reason = 'superseded by a confirmed edit'; }
+  stats.dropped++;
+}
+function liveId(a) { var i = a && a.id !== undefined ? String(a.id) : ''; return i && i !== '0' ? i : ''; }
 function dropPending(why) {
   var t = Date.now();
   for (var i = 0; i < pendingKeys.length; i++) { var it = pending[pendingKeys[i]]; if (it && it.__e) { it.__e.result = 'dropped'; it.__e.at = t; it.__e.reason = why; } stats.dropped++; }
@@ -361,6 +382,9 @@ function command(text) {
   if (!cmd || cmd.v !== 1 || !ready) return;
   var own0 = function (k) { return Object.prototype.hasOwnProperty.call(cmd, k); };
   if (own0('set') && !cmd.ack) { queueSet(cmd.set); return; } // streaming value: never applied inside this message, never forces a snapshot
+  // a person's confirmed edit (or the app's Undo) of a value: an OLDER streaming value of the same value still waiting must not
+  // land after it on the next tick (review 2026-11-09 #1: 0.2 queued → confirmed 0.9 applied → next tick 0.2 overwrote it)
+  if (own0('set') && cmd.set) supersede(String(cmd.set.path) + '|' + String(cmd.set.par));
   if (own0('liveWrites')) {
     var lr = cmd.liveWrites === 'restore' ? restoreWrites() : [true, 'stats', statsCopy()];
     if (cmd.liveWrites !== 'restore') lr[2] = statsCopy(); else lr[2].stats = statsCopy();
@@ -372,8 +396,11 @@ function command(text) {
   // always truthy there and audio/arrangement clips fell into applyWatch (real Live 2026-11-08: "watch needs 0..8 targets").
   var own = function (k) { return Object.prototype.hasOwnProperty.call(cmd, k); };
   var r = own('set') ? applySet(cmd.set) : own('clip') ? applyClip(cmd.clip) : own('readClip') ? readClip(cmd.readClip) : own('watch') ? applyWatch(cmd.watch) : own('audioClip') ? applyAudioClip(cmd.audioClip) : own('arrangementClip') ? applyArrangementClip(cmd.arrangementClip) : [false, 'unsupported command'];
-  // a structure change (new clip) is shown soon — at most one extra snapshot per SNAP_MIN_MS; a value change waits for the regular one
+  // a structure change (new clip) is shown soon — at most one extra snapshot per SNAP_MIN_MS. A person's applied value edit too, sooner
+  // (EDIT_SNAP_MIN_MS): the structure inspector sends the structure's value as 'expect', so a second edit within the regular 1 s
+  // would be refused falsely (review 2026-11-09 #2). Streaming values never ask for one.
   if (!own('set') && !own('readClip') && !own('watch')) structureDue = true;
+  if (own('set') && r[0]) editDue = true;
   if (cmd.ack) outlet(0, 'ack', JSON.stringify({ v: 1, ack: String(cmd.ack).slice(0, 64), status: r[0] ? 'applied' : 'rejected', detail: String(r[1]).slice(0, 400), data: r[2] }));
 }
 
@@ -385,9 +412,9 @@ function tick() {
   lastTickAt = t0;
   tellPort();
   flushWrites();
-  var regular = n++ % 10 === 0, forced = !regular && (last === '' || (structureDue && t0 - lastSnapAt >= SNAP_MIN_MS));
+  var regular = n++ % 10 === 0, forced = !regular && (last === '' || (structureDue && t0 - lastSnapAt >= SNAP_MIN_MS) || (editDue && t0 - lastSnapAt >= EDIT_SNAP_MIN_MS));
   if (regular || forced) {
-    structureDue = false; lastSnapAt = t0; stats.snapshots++; if (forced) stats.forcedSnapshots++;
+    structureDue = false; editDue = false; lastSnapAt = t0; stats.snapshots++; if (forced) stats.forcedSnapshots++;
     var s = JSON.stringify(snapshot()); if (s !== last) { last = s; outlet(0, 'structure', s); }
   }
   outlet(0, 'values', JSON.stringify(values()));

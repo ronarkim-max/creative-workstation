@@ -38,5 +38,7 @@ function maxBridgeWrites(input) {
 - `MeshNow.loopback`·`echo`(mesh-runner.ts가 이미 채움): 받기 노드가 우리가 보내는 같은 값을 읽으면 "우리 값이 돌아옴(에코)" 작은 글.
 - `abletonLiveWrites stats`의 `refusedBy`(값마다 거절 이유 — 자동화·매크로·state 2)를 그 보내기 줄에 — 지금은 'refused'만 보임. 사람이 우회할 길(Live에서 자동화 지우기·다른 노브 고르기)이 이유 글에 들어 있음.
 
+- (PENDING-USER 권장안 — PK-03.md 2단계 보완) 그물이 멈출 때 자동으로 되돌리지 않고 판에 "그물이 Live/Max에 넣은 값 N개 — 원래대로" 선택. 사용자가 고르면 mesh-runner의 자동 restore를 끄고 이 버튼이 `abletonLiveWrites({action:'restore'})`(·`maxBridgeWrites`)를 부르게 바꿈(내 몫). 결정 전에는 지금 동작(자동 CAS restore) 유지.
+
 ## 4. 바꾸지 않은 것
 - `LIVE_WRITE_SAFE`(mesh.ts) — false 그대로. CWV1 values 모양(connections.cjs FrameParser가 키를 엄격히 봄 → 다리가 새 키를 넣으면 연결이 끊김) — 그래서 에코 근거는 values가 아니라 `liveWrites stats`에 실음.

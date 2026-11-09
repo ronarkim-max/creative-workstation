@@ -21,9 +21,12 @@ function fakeSet({ tracks = 12, devices = 4, params = 32 } = {}) {
   o['live_set master_track mixer_device volume'] = { value: 0.85, min: 0, max: 1 }; o['live_set master_track mixer_device panning'] = { value: 0, min: -1, max: 1 };
   const meter = { created: 0, gets: 0, sets: 0, setsInsideMessage: 0 };
   const ctx = { inMessage: false };
+  let nextId = 0;
   function LiveAPI(_cb, p) {
     meter.created++;
-    const x = o[p]; this.path = p; this.id = x ? 1 : 0;
+    // Live: every object has an id that stays with it when tracks/devices move ('id N' path finds it again)
+    if (/^id \d+$/.test(p)) p = Object.keys(o).find((k) => String(o[k].__id) === p.slice(3)) ?? p;
+    const x = o[p]; this.path = p; if (x && x.__id === undefined) Object.defineProperty(x, '__id', { value: ++nextId, enumerable: false }); this.id = x ? x.__id : 0;
     this.get = (k) => { meter.gets++; return Array.isArray(x?.[k]) ? x[k] : [x?.[k] ?? 0]; };
     this.set = (k, v) => { meter.sets++; if (ctx.inMessage) meter.setsInsideMessage++; if (x) x[k] = v; };
     this.getcount = (k) => { meter.gets++; return x?.[k] ?? 0; };
@@ -85,15 +88,17 @@ test('쓰기는 메시지 안에서 Live를 바꾸지 않고 다음 틱에서(�
   assert.equal(set.meter.setsInsideMessage, 0);
 });
 
-test('사람이 확인하는 쓰기(ack 있음)는 그대로 바로 적용·답 · 그새 바뀌었으면 거절(덮지 않음)', () => {
-  const set = fakeSet({ tracks: 1 }), L = load(set);
+test('사람이 확인하는 쓰기(ack 있음)는 그대로 바로 적용·답 · 그새 바뀌었으면 거절(덮지 않음) · 적용되면 새 값이 담긴 구조를 곧(0.2초 안) 보냄', () => {
+  const set = fakeSet({ tracks: 1 }), clock = fakeClock(), L = load(set, clock);
   L.tick();
   L.send({ v: 1, ack: 'a1', set: { ...P(0, 0, 2), value: 0.8, expect: 0.5 } });
   assert.equal(JSON.parse(L.out.ack.at(-1)).status, 'applied');
   L.send({ v: 1, ack: 'a2', set: { ...P(0, 0, 2), value: 0.1, expect: 0.5 } });
   const a2 = JSON.parse(L.out.ack.at(-1));
   assert.equal(a2.status, 'rejected'); assert.match(a2.detail, /changed in Ableton/);
-  assert.equal(stats(L).forcedSnapshots, 0);
+  L.tick(); L.tick();
+  assert.equal(stats(L).forcedSnapshots, 1, '적용된 사람 고치기 한 번 = 앞당긴 구조 한 번(거절은 안 앞당김)');
+  assert.equal(JSON.parse(L.out.structure.at(-1)).ops.find((x) => x.path === '/live/t0/d0').pars.find((q) => q.name === 'p2').value, 0.8);
 });
 
 test('새 클립 5개를 잇달아 만들어도 추가 구조 읽기는 0.5초에 한 번까지', async () => {
@@ -324,4 +329,58 @@ test('사람이 한 번 바꾼 뒤 앱이 비킨 채로 그물을 멈추면: 되
   L.send({ v: 1, ack: 'r', liveWrites: 'restore' });
   const r = JSON.parse(L.out.ack.at(-1));
   assert.equal(r.data.restored, 0); assert.equal(r.data.kept, 1); assert.equal(p.value, 0.4);
+});
+
+// ---- 독립 검토(2026-11-09)가 재현한 결함 ----
+test('검토 #1 순서: 기다리던 그물 값(0.2)이 사람이 확인한 고치기(0.9) 뒤에 덮지 않음 · 그 뒤 Undo(expect 0.9)도 됨', () => {
+  const set = fakeSet({ tracks: 1 }), L = load(set), p = PAR(set, 0, 0, 0);
+  L.tick();
+  L.send({ v: 1, set: { ...P(0, 0, 0), value: 0.2 } }); // 그물(대기)
+  L.send({ v: 1, ack: 'h', set: { ...P(0, 0, 0), value: 0.9, expect: 0.5 } }); // 사람 확인(바로)
+  assert.equal(JSON.parse(L.out.ack.at(-1)).status, 'applied');
+  L.tick();
+  assert.equal(p.value, 0.9, '옛 그물 값이 사람 값을 덮지 않음');
+  const st = stats(L); assert.equal(st.writes, 0); assert.ok(st.trace.some((e) => e.reason === 'superseded by a confirmed edit'));
+  L.send({ v: 1, ack: 'u', set: { ...P(0, 0, 0), value: 0.5, expect: 0.9 } }); // 앱 Undo
+  assert.equal(JSON.parse(L.out.ack.at(-1)).status, 'applied'); assert.equal(p.value, 0.5);
+});
+
+test('검토 #2 구조 늦음: 구조 탭에서 1초 안에 두 번 고쳐도(두 번째 expect = 구조에 보인 값) 거짓 거절 없음', () => {
+  const set = fakeSet({ tracks: 1 }), clock = fakeClock(), L = load(set, clock);
+  for (let i = 0; i < 4; i++) L.tick();
+  L.send({ v: 1, ack: 'e1', set: { ...P(0, 0, 1), value: 0.7, expect: 0.5 } });
+  let k = 0; const n0 = L.out.structure.length;
+  while (L.out.structure.length === n0 && k < 20) { L.tick(); k++; }
+  assert.ok(k <= 2, `새 값이 담긴 구조가 ${k}틱 뒤(예전 약 10틱 = 1초)`);
+  const shown = JSON.parse(L.out.structure.at(-1)).ops.find((x) => x.path === '/live/t0/d0').pars.find((q) => q.name === 'p1').value;
+  L.send({ v: 1, ack: 'e2', set: { ...P(0, 0, 1), value: 0.2, expect: shown } });
+  assert.equal(JSON.parse(L.out.ack.at(-1)).status, 'applied');
+});
+
+test('검토 #4 트랙이 옮겨지면: 같은 경로의 다른 파라미터에 쓰지 않음 · 되돌리기는 경로가 아니라 우리가 쓴 그 물체(LiveAPI id)에', () => {
+  const set = fakeSet({ tracks: 2 }), L = load(set);
+  L.tick();
+  L.send({ v: 1, set: { ...P(0, 0, 1), value: 0.9 } }); L.tick();
+  const mine = PAR(set, 0, 0, 1); assert.equal(mine.value, 0.9);
+  // 사람이 Live에서 트랙 0과 1의 순서를 바꿈(물체는 그대로, 경로만 바뀜)
+  const swap = {}; for (const k of Object.keys(set.o)) { const m = /^live_set tracks ([01])(.*)$/.exec(k); if (m) swap[`live_set tracks ${1 - Number(m[1])}${m[2]}`] = set.o[k]; }
+  Object.assign(set.o, swap);
+  L.send({ v: 1, set: { ...P(0, 0, 1), value: 0.1 } }); L.tick();
+  assert.equal(PAR(set, 0, 0, 1).value, 0.5, '지금 t0에 온 다른 트랙의 노브는 그대로');
+  assert.match(stats(L).refusedBy[KEY(0, 0, 1)], /now points at another Live object/);
+  L.send({ v: 1, ack: 'r', liveWrites: 'restore' });
+  assert.equal(JSON.parse(L.out.ack.at(-1)).data.restored, 1);
+  assert.equal(mine.value, 0.5, '옮겨 간 우리 노브(지금 t1)가 원래 값으로'); assert.equal(PAR(set, 1, 0, 1), mine);
+});
+
+test('검토 #1 Max도: 기다리던 그물 값이 사람이 확인한 고치기 뒤에 덮지 않음 · 고친 값이 담긴 구조를 곧 보냄', () => {
+  const m = fakeMax({ boxes: 10, ui: 4 }), clock = fakeClock(), M = loadMax(m, clock), k1 = m.list.find((o) => o.varname === 'knob1');
+  for (let i = 0; i < 4; i++) M.tick();
+  M.send({ v: 1, set: { path: '/max/knob1', par: 'value', value: 0.2 } });
+  M.send({ v: 1, ack: 'h', set: { path: '/max/knob1', par: 'value', value: 0.9, expect: 0.5 } });
+  const n0 = M.out.structure.length;
+  M.tick();
+  assert.equal(k1.v, 0.9);
+  assert.equal(M.out.structure.length, n0 + 1, '다음 틱에 새 값이 담긴 구조');
+  assert.equal(maxStats(M).writes, 0);
 });

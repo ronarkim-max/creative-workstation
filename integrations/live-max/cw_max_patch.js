@@ -86,8 +86,8 @@ function snapshot() {
 // from disk (savedTexts). Now: streaming values wait in a queue (latest per object, applied in tick), a value never forces a
 // snapshot (the value itself is in the 10-a-second values), an MCP start/stop asks for one at most every SNAP_MIN_MS.
 // Touch override: an object we stream to that someone else changed (mouse, MIDI, the patch itself) is left alone for HOLD_MS.
-var SNAP_MIN_MS = 500, MAX_WRITES_PER_TICK = 8, HOLD_MS = 2000, TRACE_MAX = 64, TICK_RING = 600;
-var pending = {}, pendingKeys = [], structureDue = false, lastSnapAt = 0, orig = {}, trace = [], seq = 0, tickMs = [], tickGap = [], lastTickAt = 0;
+var SNAP_MIN_MS = 500, EDIT_SNAP_MIN_MS = 200, MAX_WRITES_PER_TICK = 8, HOLD_MS = 2000, TRACE_MAX = 64, TICK_RING = 600;
+var pending = {}, pendingKeys = [], structureDue = false, editDue = false, lastSnapAt = 0, orig = {}, trace = [], seq = 0, tickMs = [], tickGap = [], lastTickAt = 0;
 var stats = { snapshots: 0, forcedSnapshots: 0, received: 0, writes: 0, coalesced: 0, refused: 0, lastRefusal: '', held: 0, foreign: 0, dropped: 0, restored: 0, kept: 0, maxPending: 0, maxTickMs: 0, fileReads: 0 };
 
 /** 10 times a second: live values; every 10th time (1 s) the structure, only when it changed. */
@@ -98,9 +98,9 @@ function tick() {
   tellPort();
   var list = objects.call(this); // once per tick: the queued writes and the values below use the same object list
   flushWrites.call(this, list);
-  var regular = n++ % 10 === 0, forced = !regular && (last === '' || (structureDue && t0 - lastSnapAt >= SNAP_MIN_MS));
+  var regular = n++ % 10 === 0, forced = !regular && (last === '' || (structureDue && t0 - lastSnapAt >= SNAP_MIN_MS) || (editDue && t0 - lastSnapAt >= EDIT_SNAP_MIN_MS));
   if (regular || forced) {
-    structureDue = false; lastSnapAt = t0; stats.snapshots++; if (forced) stats.forcedSnapshots++;
+    structureDue = false; editDue = false; lastSnapAt = t0; stats.snapshots++; if (forced) stats.forcedSnapshots++;
     var s = JSON.stringify(snapshot.call(this)); if (s !== last) { last = s; outlet(0, 'structure', s); }
   }
   var vals = [level];
@@ -120,6 +120,13 @@ function queueSet(st) {
   else pendingKeys.push(key);
   pending[key] = { st: st, e: e };
   if (pendingKeys.length > stats.maxPending) stats.maxPending = pendingKeys.length;
+}
+/** a confirmed edit of the same object came after a waiting streaming value: the older one must not land after it */
+function supersede(key) {
+  if (!Object.prototype.hasOwnProperty.call(pending, key)) return;
+  var it = pending[key]; delete pending[key];
+  for (var i = 0; i < pendingKeys.length; i++) if (pendingKeys[i] === key) { pendingKeys.splice(i, 1); break; }
+  it.e.result = 'dropped'; it.e.at = Date.now(); it.e.reason = 'superseded by a confirmed edit'; stats.dropped++;
 }
 function dropPending(why) {
   var t = Date.now();
@@ -204,6 +211,7 @@ function command(text) {
   if (!cmd || cmd.v !== 1) return;
   var own = function (k) { return Object.prototype.hasOwnProperty.call(cmd, k); }; // own keys only (see cw_live.js: SpiderMonkey's Object.prototype.watch)
   if (own('set') && !cmd.ack) { queueSet(cmd.set); return; } // streaming value (mesh): never applied inside this message, never forces a snapshot
+  if (own('set') && cmd.set) supersede(String(cmd.set.path)); // a confirmed edit wins over an older waiting streaming value
   if (own('maxWrites')) {
     var wr = cmd.maxWrites === 'restore' ? restoreWrites.call(this) : [true, 'stats', {}];
     if (cmd.maxWrites === 'restore') wr[2].stats = statsCopy(); else wr[2] = statsCopy();
@@ -211,9 +219,10 @@ function command(text) {
     return;
   }
   var r = own('set') ? apply.call(this, cmd) : own('mcp') ? mcp.call(this, cmd.mcp) : [false, 'unsupported command'];
-  // a person's value edit shows in the values right away and in the regular structure within 1 s; an MCP start/stop may change
-  // the patch → one extra structure read, at most every SNAP_MIN_MS (it used to be one after EVERY command)
+  // an MCP start/stop may change the patch → one extra structure read, at most every SNAP_MIN_MS; a person's applied value edit →
+  // one at most every EDIT_SNAP_MIN_MS (it used to be one after EVERY command, streaming values included)
   if (own('mcp')) structureDue = true;
+  if (own('set') && r[0]) editDue = true; // the inspector sends the structure's value as 'expect' — show the edited value soon
   if (cmd.ack) outlet(0, 'ack', JSON.stringify({ v: 1, ack: String(cmd.ack).slice(0, 64), status: r[0] ? 'applied' : 'rejected', detail: String(r[1]).slice(0, 400) }));
 }
 

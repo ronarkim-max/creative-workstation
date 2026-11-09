@@ -3,7 +3,7 @@
  * 값이 돌아온 것(에코)인지. 등급: unit(가짜 작품 — 실제 프로그램 없음). 다리 쪽 근거(liveWrites/maxWrites stats.trace)는 desktop/live-writes.test.cjs.
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import { isEcho, loopbackReads, meshTrace, targetKey, ECHO_MS } from './mesh-runner.ts'
+import { isEcho, loopbackReads, meshStopped, meshTrace, targetKey, ECHO_MS } from './mesh-runner.ts'
 import { readNode, writeNode } from '../loop/mesh.ts'
 import { aiCanvasProject } from '../loop/templates.ts'
 import { createDocumentStore } from '../model/history.ts'
@@ -46,5 +46,12 @@ describe('mesh trace · loopback · echo', () => {
     for (let i = 0; i < 300; i++) meshTrace.add({ nodeId: 'w0', key: 'k', program: 'max', path: '/max/a', par: 'value', value: i, at: i })
     expect(meshTrace.list().length).toBe(256)
     expect(meshTrace.list()[0]!.value).toBe(44)
+  })
+  it('그물 멈춤(검토 #3): 쓴 적 있는 프로그램의 보내기 노드가 작품에서 다 없어지면(지움·실행 취소·다른 작품) 그 프로그램만 멈춘 것', () => {
+    const both = doc([], [live('p1'), { program: 'max', path: '/max/rule_in', par: 'value', label: 'x' }]), onlyMax = doc([], [{ program: 'max', path: '/max/rule_in', par: 'value', label: 'x' }])
+    expect(meshStopped(both, { ableton: true, max: true })).toEqual([])
+    expect(meshStopped(onlyMax, { ableton: true, max: true })).toEqual(['ableton'])
+    expect(meshStopped(onlyMax, { ableton: false, max: true })).toEqual([]) // 쓴 적 없으면 되돌릴 것도 없음
+    expect(meshStopped(undefined, { ableton: true, max: false })).toEqual(['ableton'])
   })
 })

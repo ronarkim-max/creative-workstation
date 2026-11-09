@@ -93,6 +93,13 @@ export function readRaw(b: ExternalBinding, t = Date.now()): number | null {
   return null
 }
 
+/** programs the mesh wrote to (wrote[p]) that the work no longer has any write node for — its mesh to that program has stopped */
+export function meshStopped(doc: Project | undefined, wrote: { ableton: boolean; max: boolean }): ('ableton' | 'max')[] {
+  const has = { ableton: false, max: false }
+  if (doc) for (const id of doc.composition.nodeOrder) { const n = doc.composition.nodes[id]; if (isMeshWrite(n) && (n.external.program === 'ableton' || n.external.program === 'max')) has[n.external.program] = true }
+  return (['ableton', 'max'] as const).filter((p) => wrote[p] && !has[p])
+}
+
 export function useMeshRunner() {
   useEffect(() => {
     const c = window.creativeConnections
@@ -103,8 +110,22 @@ export function useMeshRunner() {
       const x = { path: b.path, par: 'par' in b ? b.par : '', value }
       return b.program === 'td-par' ? c.tdSet?.(x) : b.program === 'max' ? c.maxSet?.(x) : b.program === 'blender' ? c.blenderSet?.(x) : b.program === 'ableton' ? c.abletonSet?.(x) : undefined
     }
+    // PK-03 (review 2026-11-09 #3): the mesh "stops" for a program when the work no longer has any write node to it (the person
+    // deleted it, undid it, opened another work) — not only when the app closes. Then the bridge puts back what WE put there (CAS:
+    // only values still exactly ours; a person's change is kept). PENDING-USER: whether to put back automatically at all (it can
+    // undo a state the person found with the mesh and wanted to keep — partial adoption) — see pk-reports/PK-03.md 2단계 보완.
+    const restore = (program: 'ableton' | 'max') => {
+      if (program === 'ableton') { wroteLive = false; void c.abletonLiveWrites?.({ action: 'restore' }).catch(() => undefined); return }
+      // Max: the same CAS restore lives in cw_max_patch.js ('maxWrites'); the app reaches it once requests/PK-03-live-max-writes.md
+      // adds maxBridgeWrites to the desktop bridge (owner: 총괄). Until then this does nothing (no new automatic write).
+      wroteMax = false
+      const mw = (c as unknown as { maxBridgeWrites?: (i: { action: 'restore' }) => Promise<unknown> }).maxBridgeWrites
+      if (mw) void mw({ action: 'restore' }).catch(() => undefined)
+    }
     const tick = () => {
       const doc: Project | undefined = activeDocument.get()?.getSnapshot().document
+      const stopped = meshStopped(doc, { ableton: wroteLive, max: wroteMax })
+      for (const prog of stopped) restore(prog)
       if (!doc) return
       const raw = new Map<NodeId, number>(), next = new Map(now), t = Date.now(), loops = loopbackReads(doc)
       let any = false
@@ -144,12 +165,9 @@ export function useMeshRunner() {
     const timer = window.setInterval(tick, 1000 / MESH_HZ)
     return () => {
       window.clearInterval(timer)
-      // PK-03: 그물을 멈추면 Live에 우리가 넣은 값을 원래대로(Live가 아직 우리 값 그대로일 때만 — 사람이 돌린 값은 둠)
-      if (wroteLive) void c.abletonLiveWrites?.({ action: 'restore' }).catch(() => undefined)
-      // Max: the same CAS restore lives in cw_max_patch.js ('maxWrites'); the app reaches it once the request above adds
-      // maxBridgeWrites to the desktop bridge (owner: 총괄). Until then this does nothing (no new automatic write).
-      const mw = (c as unknown as { maxBridgeWrites?: (i: { action: 'restore' }) => Promise<unknown> }).maxBridgeWrites
-      if (wroteMax && mw) void mw({ action: 'restore' }).catch(() => undefined)
+      // app closing (useMeshRunner lives for the whole app): same rule as a stopped mesh
+      if (wroteLive) restore('ableton')
+      if (wroteMax) restore('max')
     }
   }, [])
 }
