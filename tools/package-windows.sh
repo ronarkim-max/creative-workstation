@@ -25,6 +25,12 @@ NAME="Creative-Workstation-$TAG-$SHORT-Windows"
 mv "$OUT/extract/$OLD" "$OUT/$NAME"; rmdir "$OUT/extract"
 ROOT="$OUT/$NAME"; APP="$ROOT/resources/app"
 [ -f "$ROOT/Creative Workstation.exe" ] && [ -f "$APP/main.cjs" ] || { echo "기준 패키지에 exe·앱 엔트리가 없습니다" >&2; exit 1; }
+# PK-20 / FUSE-01: 기준 exe의 퓨즈를 읽어 시험용(공식 기본값)인지 배포용(tools/release/bundle.cjs가 끈 것)인지 기록 — 둘 다 아니면 중단(무엇을 묶는지 모름).
+# 이 스크립트는 exe를 바꾸지 않는다(아래 runtime_list 확인). 배포용 ZIP을 기준으로 쓰면 그 RELEASE-MANIFEST.json은 지운다(앱 부분이 바뀌어 더는 그 대조가 아님).
+FUSES=$(node "$REPO/tools/release/fuses.cjs" read "$ROOT/Creative Workstation.exe") || { echo "기준 exe 퓨즈를 못 읽습니다" >&2; exit 1; }
+FUSE_KIND=$(printf '%s' "$FUSES" | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0,"utf8")).kind)')
+[ "$FUSE_KIND" = test ] || [ "$FUSE_KIND" = release ] || { echo "기준 exe 퓨즈가 시험용·배포용 어느 것도 아닙니다: $FUSES" >&2; exit 1; }
+rm -f "$ROOT/RELEASE-MANIFEST.json"
 # 런타임 파일 목록·크기(앱 부분 밖)를 기록해 두고 끝에서 그대로인지 확인
 runtime_list() { (cd "$ROOT" && find . -type f ! -path './resources/app/*' ! -path './integrations/*' ! -name BUILD-INFO.txt ! -name THIRD_PARTY_NOTICES.txt -printf '%p %s\n' | sort | sha256sum); }
 BEFORE=$(runtime_list)
@@ -59,6 +65,7 @@ Creative Workstation — $BRANCH
 Commit: $COMMIT
 Built: $(date -u +%Y-%m-%d)
 Runtime: Electron 45.2.1 (same runtime files as the verified base package; only resources/app and integrations replaced)
+Fuses: $FUSE_KIND bundle (test = official Electron defaults, release = RunAsNode/NODE_OPTIONS/--inspect off; FUSE-01) $FUSES
 Extract the entire ZIP, then run Creative Workstation.exe. Keep the other files beside it.
 실행: ZIP 전체를 압축 해제한 뒤 Creative Workstation.exe를 실행하세요. 다른 파일도 함께 유지하세요.
 TD(한 번만, 그 뒤로는 TD를 켜기만 하면 붙음): 새 TouchDesigner 프로젝트 Textport에
