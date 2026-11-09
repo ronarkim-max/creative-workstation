@@ -634,7 +634,8 @@ test('TouchDesigner 실제 화면: 프레임이 오는 동안 MOCK을 덮고, MO
   await expect(picture).toHaveAttribute('data-frame-size', '640x360')
   await expect(mock).toHaveAttribute('data-external', 'true')
   await expect(stage.getByText('MOCK 시각 미리보기')).toHaveCount(0)
-  await expect(page.getByText('TouchDesigner 화면은 그림 위를 눌러 고를 수 없어요')).toBeVisible()
+  // PK-07(총괄 통합 2026-11-09): TD 화면 위 누름은 이제 TD에 묻는다(읽기만) — 옛 "고를 수 없어요" 문장은 사실이 아니게 됨
+  await expect(page.getByText('TD 화면을 눌러 그 점을 만든 실제 TD 단계 보기(읽기만)', { exact: false })).toBeVisible()
   const red = await picture.evaluate((node) => {
     const el = node as unknown as { width: number; height: number; getContext(k: '2d'): { getImageData(x: number, y: number, w: number, h: number): { data: Uint8ClampedArray } } }
     const d = el.getContext('2d').getImageData(el.width >> 1, el.height >> 1, 1, 1).data; return [d[0]!, d[1]!, d[2]!]

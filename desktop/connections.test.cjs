@@ -549,3 +549,40 @@ test('PK-03 그물 trace id: 답을 기다리지 않는 쓰기에만, m으로 �
   assert.equal(adapters.abletonSet({ path: '/live/t0/d0', par: 'p1', value: 0.5, id: 'm1' }).status, 'not-connected');
   assert.throws(() => adapters.maxBridgeWrites({ action: 'wipe' }), /stats or restore/);
 });
+test('PK-07 tdPick: 모양 검사(u=1·frameId -1·상대 경로 거절) · 연결 없으면 not-connected(묻지 않음)', async () => {
+  const ok = { frameId: 3, u: 0.25, v: 0.5, ageMs: 40, view: null };
+  for (const bad of [{ ...ok, u: 1 }, { ...ok, frameId: -1 }, { ...ok, view: 'cw_probe/look' }, { ...ok, ageMs: 700000 }, { ...ok, extra: 1 }]) assert.throws(() => adapters.tdPick(bad));
+  assert.equal((await adapters.tdPick({ ...ok, view: '/cw_probe/look' })).status, 'not-connected');
+});
+test('PK-06 blenderPick: 모양 검사 · 연결 없으면 not-connected · 앞선 연결의 장은 묻지 않음', async () => {
+  const ok = { frameId: 9, session: 1, u: 0.5, v: 0.5 };
+  for (const bad of [{ ...ok, frameId: 0 }, { ...ok, session: 0 }, { ...ok, u: 1 }, { ...ok, v: -0.1 }, { ...ok, extra: 1 }]) assert.throws(() => adapters.blenderPick(bad));
+  assert.equal((await adapters.blenderPick(ok)).status, 'not-connected');
+  // 진짜 TCP: 다리처럼 붙은 뒤 장 번호가 연결마다 다시 시작 — 다른 session의 장은 묻지 않고 거절
+  const net = require('node:net');
+  await adapters.startBlenderPicture(() => {});
+  try {
+    const sock = net.createConnection({ host: '127.0.0.1', port: 7422 });
+    await new Promise((r) => sock.once('connect', r));
+    await new Promise((r) => setTimeout(r, 100));
+    const r = await adapters.blenderPick({ ...ok, session: 9999 });
+    assert.equal(r.status, 'rejected'); assert.match(r.detail, /앞선 Blender 연결/);
+    sock.destroy();
+  } finally { adapters.stopBlenderPicture(); }
+});
+test('PK-06 (a): CWR1 장마다 onRaw에 seq(그 연결의 순서 = 다리 장 번호)·session — 새 연결이면 1부터 다시', async () => {
+  const net = require('node:net');
+  const port = 17499, pic = adapters.makePictureServer(port, 'Blender'), raws = [];
+  await pic.start({ onRaw: (r) => raws.push([r.seq, r.session]) });
+  const frame = () => { const w = 16, h = 16, body = Buffer.alloc(4 + w * h * 4); body.writeUInt16BE(w, 0); body.writeUInt16BE(h, 2); const head = Buffer.alloc(8); head.write('CWR1'); head.writeUInt32BE(body.length, 4); return Buffer.concat([head, body]); };
+  try {
+    for (const n of [3, 2]) {
+      const c = await new Promise((ok) => { const x = net.connect(port, '127.0.0.1', () => ok(x)); });
+      for (let i = 0; i < n; i++) { c.write(frame()); await new Promise((r) => setTimeout(r, 20)); }
+      await new Promise((r) => setTimeout(r, 50)); c.destroy(); await new Promise((r) => setTimeout(r, 50));
+    }
+    assert.deepEqual(raws.map((r) => r[0]), [1, 2, 3, 1, 2]);
+    assert.equal(new Set(raws.slice(0, 3).map((r) => r[1])).size, 1);
+    assert.notEqual(raws[0][1], raws[3][1]);
+  } finally { pic.stop(); }
+});

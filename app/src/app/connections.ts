@@ -48,7 +48,7 @@ export interface CreativeConnections {
   /** Blender 3D 뷰가 실제로 그린 화면(압축 없는 RGBA, 아래 줄부터, 가장 최근 것만). */
   startBlenderPicture?(): Promise<{ status: 'listening' | 'already-listening'; port: number }>
   stopBlenderPicture?(): Promise<{ status: 'stopped' | 'not-listening' }>
-  onBlenderFrame?(callback: (frame: { width: number; height: number; rgba: Uint8Array }) => void): () => void
+  onBlenderFrame?(callback: (frame: { width: number; height: number; rgba: Uint8Array; /** PK-06: 그 연결의 CWR1 순서(= 다리 장 번호) */ seq?: number; session?: number }) => void): () => void
   /** Blender 장면의 실제 구조 스냅숏(읽기 전용, 바뀔 때만): 물체·부모·모디파이어 순서·드라이버. */
   onBlenderStructure?(callback: (structure: import('../loop/td-structure.ts').TdStructure) => void): () => void
   /** 2026-11-07 로컬 AI: 이 컴퓨터 Ollama에 설치된 모델과 지금 고른 것 · 고르기(설치된 것만) */
@@ -90,6 +90,8 @@ export interface CreativeConnections {
   onTdStructure?(callback: (structure: import('../loop/td-structure.ts').TdStructure) => void): () => void
   /** 결과 화면에 TD 체인의 한 단계를 보이기(null = 원래 out_picture). 우리 /cw_probe 안의 view_src만 바뀐다. */
   tdView?(input: { path: string | null }): Promise<{ status: 'sent' | 'not-connected'; path: string | null }>
+  /** PK-07: TD 그림의 한 점을 무엇이 만들었나(읽기만). 답 data는 loop/td-pick.ts parseTdPickAnswer가 다시 검사 */
+  tdPick?(input: import('../loop/td-pick.ts').TdPickCommand): Promise<import('../loop/td-pick.ts').TdPickResult>
   /** COMBINE-01: TD에 CHOP 채널(최대 8개)의 지금 값을 매 프레임 보내 달라고 함(빈 목록 = 그만). */
   tdWatch?(input: { channels: { path: string; chan: string }[] }): Promise<{ status: 'sent' | 'not-connected'; count: number }>
   /** 지켜보는 채널 값(요청 순서, 없으면 null), 초당 최대 30번 */
@@ -106,6 +108,8 @@ export interface CreativeConnections {
   /** 그 복사본 지우기 */
   tdUnbranch?(input: { id: string }): Promise<ExternalResult>
   /** Blender 값 하나 바꾸기: 물체의 사용자 속성·모디파이어의 숫자/켜기·끄기만, 드라이버가 정하는 값·범위 밖은 Blender가 거절. */
+  /** PK-06 읽기만: 그 장의 그 자리에 있는 실제 Blender 물체와 원인 후보(blender-pick.ts가 해석) */
+  blenderPick?(input: { frameId: number; session: number; u: number; v: number }): Promise<{ status: string; detail?: string; data?: unknown }>
   blenderSet?(input: { path: string; par: string; value: number | boolean; confirm?: true; expect?: number | boolean }): Promise<ExternalResult>
   /** BACKGROUND-BUILD-01: 앱에 들어 있는 짓기 파일을 그 프로그램의 MCP로(이름만 고름 — 코드는 못 보냄) */
   /** PK-18: opId = 거래 id(같은 거래 다시 보내도 다시 짓지 않음) · unknown = 보낸 뒤 끊김/시간 초과(어디까지 됐는지 모름) */

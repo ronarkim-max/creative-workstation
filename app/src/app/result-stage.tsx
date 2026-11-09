@@ -1,5 +1,6 @@
 import { throughTd, type AppToTdRelay } from './app-to-td.ts'
 import { throughFrameFrom, type ThroughFrame } from '../loop/result-selection.ts'
+import { blenderPickAt } from '../loop/blender-pick.ts'
 import { causeProbe } from './cause-probe.ts'
 import { liveClockTarget, nextClock } from './transport-follow.ts'
 import React, { useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
@@ -34,7 +35,7 @@ function sensorParams(project: Project): { seed: number; rate: number } {
  * 보이는 동안 최근 기록을 recorder에 남겨, 이미 지나간 순간도 잡을 수 있게 한다.
  * 실제 소스 미디어 재생이나 최종 실행 엔진이 아니다.
  */
-export function ResultStage({ morph, publishClock = true, project, active, revision = 0, startTime = 0, label = '결과 전용 화면', recorder, blank = false, external = false, pickThrough = false, relay = null, selection, onPick, onThrough, onShapeFactor, onSignals, voice, simLive, controlDrag, onContextMenu, onDragOver, onDrop, onDragLeave, children }: {
+export function ResultStage({ morph, publishClock = true, project, active, revision = 0, startTime = 0, label = '결과 전용 화면', recorder, blank = false, external = false, pickThrough = false, relay = null, selection, onPick, onThrough, onBlenderPick, onShapeFactor, onSignals, voice, simLive, controlDrag, onContextMenu, onDragOver, onDrop, onDragLeave, children }: {
   project: Project
   /** PD-12 장면 전환(SCENE-01): 이 바퀴에 쓸 연주용 문서(두 장면 사이로 섞인 값). 작품 기록은 그대로 — 없으면 project */
   morph?: (p: Project, t: number) => Project
@@ -58,6 +59,8 @@ export function ResultStage({ morph, publishClock = true, project, active, revis
   onPick?: (sel: ObjectSelection, additive: boolean) => void
   /** PK-05: TD 합성 그림 위에서 누를 때마다 그 장의 근거(빈 테두리·오래된 장 판정용) */
   onThrough?: (t: ThroughFrame) => void
+  /** PK-06: 맨 앞이 Blender 그림이면 그 그림의 그 자리를 Blender에 묻는다(읽기만) */
+  onBlenderPick?: (at: ReturnType<typeof blenderPickAt>) => void
   active: boolean
   revision?: number
   /** 결과 시계 시작값(초). "여기서부터 다시"에서 잡은 순간부터 돌릴 때 쓴다. */
@@ -115,6 +118,14 @@ export function ResultStage({ morph, publishClock = true, project, active, revis
   const pointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     // CW-805: 끌기 조작기가 켜져 있으면 끄는 손짓 = 값 바꾸기(고르기 대신)
     if (controlDrag && !blank && !external && e.button === 0) { const [x, y] = local(e)!; drag.current = { x0: x, y0: y, x1: x, y1: y, moved: false }; e.currentTarget.setPointerCapture?.(e.pointerId); controlDrag.begin(); return }
+    // PK-06 / PK-07 (총괄 통합): 외부 그림만 앞이면(앱 그림이 섞이지 않음) 그 그림의 그 자리를 그 프로그램에 묻는다 — 읽기만, 앱 물체 고르기 없음
+    if (external && !pickThrough && !blank && e.button === 0) {
+      const host = canvas.current!.parentElement
+      const bl = onBlenderPick ? host?.querySelector<HTMLCanvasElement>('canvas[data-testid="blender-picture"]') : null
+      if (bl && !bl.hidden) { const r = bl.getBoundingClientRect(); onBlenderPick!(blenderPickAt(bl.dataset, r.width, r.height, e.clientX - r.left, e.clientY - r.top)); return }
+      const td = onThrough ? host?.querySelector<HTMLCanvasElement>('canvas[data-testid="td-picture"]') : null
+      if (td && !td.hidden) { const r = canvas.current!.getBoundingClientRect(), t = throughFrameFrom('TouchDesigner', td.dataset, r.width, r.height, e.clientX - r.left, e.clientY - r.top, performance.now()); if (t) onThrough!(t); return }
+    }
     if (!onPick || blank || !canPick || e.button !== 0) return
     if (external && pickThrough && onThrough) { // PK-05: 이 누름이 TD 그림의 어느 장·어느 자리인지(빈 테두리여도 알림)
       const r = canvas.current!.getBoundingClientRect(), td = canvas.current!.parentElement?.querySelector<HTMLCanvasElement>('canvas[data-testid="td-picture"]')
@@ -362,7 +373,7 @@ export function ResultStage({ morph, publishClock = true, project, active, revis
     return () => { cancelAnimationFrame(raf); observer.disconnect() }
   }, [active, outputs])
   return <section className="result-stage" aria-label={label} tabIndex={0} data-view-canvas="true" data-manual-topic="결과" onContextMenu={onContextMenu} onDragOver={onDragOver} onDrop={onDrop ? (e) => onDrop(e, dropTarget(e)) : undefined} onDragLeave={onDragLeave}>
-    <div className="stage-picture"><canvas ref={canvas} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { if (drag.current && controlDrag) controlDrag.end(); drag.current = null }} data-blank={blank ? 'true' : undefined} data-selected={selection ? `${sel.particles.length}/${sel.shapes.length}${sel.sim?.length ? `/${simCount(sel)}` : ''}` : undefined} className={controlDrag && !blank && !external ? 'pickable control-drag' : onPick && !blank && canPick ? 'pickable' : undefined} data-control-drag={controlDrag ? 'on' : undefined} data-external={external ? 'true' : undefined} data-pick-through={external && pickThrough ? 'true' : undefined} data-testid="clean-result-canvas" data-speed={mock.speed.toFixed(3)} data-count={mock.count} aria-label="시각 결과 미리보기" role="img" /><div ref={audioMeter as React.RefObject<HTMLDivElement>} className="audio-plug-meter" data-testid="audio-plug-meter" role="status" aria-live="off" hidden /><div ref={perfNote} className="stage-perf" data-testid="stage-perf" role="status" hidden /><div ref={errorNote} className="stage-perf stage-error" data-testid="stage-error" role="alert" hidden />{!blank && !external && <small>{resultFormIds(project).length ? `실제 3D 형태(표면 계산 CPU · 그리기 ${formBackend === 'canvas2d' ? 'Canvas 2D' : formBackend === 'webgl2' ? 'WebGL2' : '준비 중'})${resultSimIds(project).length ? ' · 실제 입자' : ''} · 바람 신호 MOCK` : resultSimIds(project).length ? `실제 입자 시뮬레이션(CPU)${simLive ? '' : ' · 이 화면에서 처음부터 돈 상태(다른 화면과 같은 상태 아님)'} · 바람 신호 MOCK` : 'MOCK 시각 미리보기 · 바람 신호 MOCK'} · 소리는 "소리 켜기"로 실제 출력(Web Audio FM)</small>}{children}</div>
+    <div className="stage-picture"><canvas ref={canvas} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { if (drag.current && controlDrag) controlDrag.end(); drag.current = null }} data-blank={blank ? 'true' : undefined} data-selected={selection ? `${sel.particles.length}/${sel.shapes.length}${sel.sim?.length ? `/${simCount(sel)}` : ''}` : undefined} className={controlDrag && !blank && !external ? 'pickable control-drag' : (onPick && !blank && canPick) || (external && !pickThrough && !blank && (onBlenderPick || onThrough)) ? 'pickable' : undefined} data-control-drag={controlDrag ? 'on' : undefined} data-external={external ? 'true' : undefined} data-pick-through={external && pickThrough ? 'true' : undefined} data-external-pick={external && !pickThrough && (onBlenderPick || onThrough) ? 'true' : undefined} data-testid="clean-result-canvas" data-speed={mock.speed.toFixed(3)} data-count={mock.count} aria-label="시각 결과 미리보기" role="img" /><div ref={audioMeter as React.RefObject<HTMLDivElement>} className="audio-plug-meter" data-testid="audio-plug-meter" role="status" aria-live="off" hidden /><div ref={perfNote} className="stage-perf" data-testid="stage-perf" role="status" hidden /><div ref={errorNote} className="stage-perf stage-error" data-testid="stage-error" role="alert" hidden />{!blank && !external && <small>{resultFormIds(project).length ? `실제 3D 형태(표면 계산 CPU · 그리기 ${formBackend === 'canvas2d' ? 'Canvas 2D' : formBackend === 'webgl2' ? 'WebGL2' : '준비 중'})${resultSimIds(project).length ? ' · 실제 입자' : ''} · 바람 신호 MOCK` : resultSimIds(project).length ? `실제 입자 시뮬레이션(CPU)${simLive ? '' : ' · 이 화면에서 처음부터 돈 상태(다른 화면과 같은 상태 아님)'} · 바람 신호 MOCK` : 'MOCK 시각 미리보기 · 바람 신호 MOCK'} · 소리는 "소리 켜기"로 실제 출력(Web Audio FM)</small>}{children}</div>
   </section>
 }
 

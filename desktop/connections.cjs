@@ -959,7 +959,7 @@ function makePictureServer(port, label, role = null) {
         lastStructure = null; // a (re)connecting program sends its structure again
         h.onState('connected');
         const parser = new FrameParser((x) => { countFrame(); h.onFrame(x); }, (x) => { lastStructure = x; h.onStructure(x); }, (x) => h.onThumb(x),
-          kinds.raw ? (x) => { countFrame(); h.onRaw(x); } : null, kinds.values ? (x, w) => h.onValues(x, w) : null, onAck);
+          kinds.raw ? (x) => { countFrame(); h.onRaw({ ...x, seq: frames, session }); /* PK-06 (a): CWR1 순서 = 다리 장 번호 */ } : null, kinds.values ? (x, w) => h.onValues(x, w) : null, onAck);
         // 실앱 2026-11-07(Max가 2초마다 다시 붙음): 모양이 틀린 메시지로 끊을 때 무엇이 틀렸는지 알림(조용히 끊지 않음)
         lastData = 0;
         socket.on('data', (chunk) => { if (client === socket) lastData = Date.now(); if (!parser.push(chunk)) { h.onReject?.(`malformed:${parser.lastError ?? 'unknown'}`); socket.destroy(); } });
@@ -1022,6 +1022,20 @@ const tdPicture = makePictureServer(PICTURE.port, 'TouchDesigner');
  * /cw_probe/view_src Select TOP; TD itself accepts only a TOP path from its own latest snapshot. null = back
  * to out_picture.
  */
+/**
+ * PK-07 (요청 승인, 총괄 2026-11-09): "what made this point of the TD picture?" Read-only in TD (TOP.sample + our own Render Pick
+ * DAT inside /cw_probe). u, v = place in the shown picture (0..1, v from the top), ageMs = how old the clicked picture was,
+ * view = the stage the app asked TD to show (null = out_picture). The answer's data is checked again by app/src/loop/td-pick.ts.
+ */
+function tdPick(input) {
+  exactKeys(input, ['frameId', 'u', 'v', 'ageMs', 'view'], 'TD pick');
+  const { frameId, u, v, ageMs, view } = input;
+  if (!Number.isInteger(frameId) || frameId < 0) throw new TypeError('frameId must be a whole number >= 0');
+  for (const [name, x] of [['u', u], ['v', v]]) if (!isFiniteNumber(x) || x < 0 || x >= 1) throw new RangeError(`${name} must be in [0, 1)`);
+  if (!isFiniteNumber(ageMs) || ageMs < 0 || ageMs > 600000) throw new RangeError('ageMs must be 0..600000');
+  if (view !== null && (typeof view !== 'string' || view.length > STRUCTURE_LIMITS.path || !TD_PATH.test(view))) throw new TypeError('view must be a TD path or null');
+  return tdPicture.request({ v: 1, pick: { frameId, u, v, ageMs: Math.round(ageMs), view } });
+}
 function tdView(input) {
   exactKeys(input, ['path'], 'TD view request');
   const { path } = input;
@@ -1525,6 +1539,22 @@ async function pictureAfterBuild(pic, before, { recover = false, firstMs = PICTU
 }
 
 /** PK-02 요청 승인(§16.1-4/7): 짓기와 상관없이 지금 Blender 그림 상태를 물어 이유 한 줄(연결 없으면 묻지 않음) */
+/**
+ * PK-06 (요청 승인, 총괄 2026-11-09): read-only pick on a frame of THIS Blender connection (the bridge answers from that frame's
+ * own view/projection matrices and object places; nothing in Blender is changed). A frame of an earlier connection is never
+ * asked: frame numbers restart per connection, so the same number would name another picture.
+ */
+function blenderPick(input) {
+  exactKeys(input, ['frameId', 'session', 'u', 'v'], 'Blender pick');
+  const { frameId, session, u, v } = input;
+  if (!Number.isInteger(frameId) || frameId < 1) throw new TypeError('frameId must be a positive integer');
+  if (!Number.isInteger(session) || session < 1) throw new TypeError('session must be a positive integer');
+  if (!isFiniteNumber(u) || !isFiniteNumber(v) || u < 0 || u >= 1 || v < 0 || v >= 1) throw new RangeError('u and v must be in [0, 1)');
+  const h = blenderPicture.health();
+  if (h.state === 'disconnected') return Promise.resolve({ status: 'not-connected', detail: '' });
+  if (h.session !== session) return Promise.resolve({ status: 'rejected', detail: `그 장은 앞선 Blender 연결의 것이에요(지금 연결 ${h.session}) — 새 그림에서 다시 눌러 주세요` });
+  return blenderPicture.request({ v: 1, pick: { frameId, u, v } }, 1500);
+}
 async function blenderPictureStatus() {
   const h = blenderPicture.health();
   if (h.state === 'disconnected') return { health: h, reason: describePictureStatus(null, h, h) };
@@ -1605,12 +1635,12 @@ function stopMcp() {
 
 module.exports = {
   subscriptionOnlyEnv, PAID_API_ENV,
-  mcpBuild, mcpUndo, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, maxBridgeWrites,
+  mcpBuild, mcpUndo, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, maxBridgeWrites,
   localModels, setLocalModel, extractJson, CLI_MODELS,
   startAbleton, stopAbleton, abletonSet, abletonLiveWrites, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, maxNewPatch, setMaxOpener, maxRulePatch, ABLETON_PORT, MAX_BRIDGE_PORT,
   askLocalAI, askLocalAIRoutes, askLocalAIPlan, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
-  startTdPicture, stopTdPicture, tdWatch, tdView, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, appToTd, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd, FrameParser, PICTURE, validateTdStructure,
+  startTdPicture, stopTdPicture, tdWatch, tdView, tdPick, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, appToTd, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd, FrameParser, PICTURE, validateTdStructure,
   setLinkToken, checkHello, makePictureServer,
 };
 

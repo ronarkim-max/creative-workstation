@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
     return () => ipcRenderer.removeListener('cw:td-frame', handler);
   },
   tdView: payload => ipcRenderer.invoke('cw:td-view', payload),
+  tdPick: payload => ipcRenderer.invoke('cw:td-pick', payload),
   tdWatch: payload => ipcRenderer.invoke('cw:td-watch', payload),
   onTdValues: callback => {
     const handler = (_event, values) => callback(values);
@@ -56,6 +57,7 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   tdBranch: payload => ipcRenderer.invoke('cw:td-branch', payload),
   tdUnbranch: payload => ipcRenderer.invoke('cw:td-unbranch', payload),
   blenderSet: payload => ipcRenderer.invoke('cw:blender-set', payload),
+  blenderPick: payload => ipcRenderer.invoke('cw:blender-pick', payload),
   mcpBuild: payload => ipcRenderer.invoke('cw:mcp-build', payload),
   mcpUndo: payload => ipcRenderer.invoke('cw:mcp-undo', payload),
   mcpStatus: () => ipcRenderer.invoke('cw:mcp-status'),

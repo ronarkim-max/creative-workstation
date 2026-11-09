@@ -12,6 +12,7 @@ import { simSelectionValid, type SimLive } from '../loop/sim-live.ts'
 import { formSelectionValid } from '../loop/form3d.ts'
 import { controlAt } from '../loop/control-graph.ts'
 import { KIND_GROUP, type BlenderPickItem, type BlenderPickResult } from '../loop/blender-pick.ts'
+import { mergeTdIntoAppReply, type TdSelection } from '../loop/td-pick.ts'
 
 /**
  * CW-501(CORE 아키텍처 §2-B): 고른 실제 입자에 할 수 있는 두 가지는 **다른 일**이다 — 섞지 않고 나란히 보인다.
@@ -97,10 +98,12 @@ const paramText = (project: Project, id: string) => {
 /**
  * 고른 물체 패널: 실제로 움직인 모습 + 만드는 규칙 + 같이 움직이는 것(사람이 고름) → 뜯기.
  */
-export function ObjectPanel({ project, selection, recorder, onTear, onClear, onShowNode, version, onBring, simLive, onMakeControl, through }: {
+export function ObjectPanel({ project, selection, recorder, onTear, onClear, onShowNode, version, onBring, simLive, onMakeControl, through, tdPick }: {
   project: Project
   /** PK-05: TD 합성 그림 위에서 골랐으면 그 장(앱 쪽 물체는 정확, TD 기여는 추정으로 표시) */
   through?: ThroughFrame | null
+  /** PK-07: 같은 누름에 TD가 답한 실제 TD 후보(있으면 TD 자리표시를 그것으로 바꿈 — '누가 만들었나' 줄 모양은 그대로) */
+  tdPick?: TdSelection | null
   /** CW-805 끌기 조작기 만들기 */
   onMakeControl?: (nodeId: string) => void
   /** P5 CW-501: 실제 입자에 한 번의 힘(상태)을 거는 장부 */
@@ -115,7 +118,7 @@ export function ObjectPanel({ project, selection, recorder, onTear, onClear, onS
   onBring?: (picks: PickedItem[], confirm: boolean) => BringResult
 }) {
   const rules = useMemo(() => rulesFor(project, selection), [project, selection])
-  const whoMade = useMemo(() => replyLines(replyForPick(project, selection, through ?? undefined)), [project, selection, through])
+  const whoMade = useMemo(() => { const app = replyForPick(project, selection, through ?? undefined); return replyLines(tdPick ? mergeTdIntoAppReply(app, tdPick) : app) }, [project, selection, through, tdPick])
   const [included, setIncluded] = useState<string[]>([])
   const [tick, setTick] = useState(0)
   useEffect(() => { const t = setInterval(() => setTick((v) => v + 1), 500); return () => clearInterval(t) }, [])
@@ -203,6 +206,27 @@ export function BlenderPickPanel({ result, onClear, onShowPath, structurePaths }
         })}</ul>
       </section>
     })}
+  </aside>
+}
+
+/**
+ * PK-07: 결과 화면의 TD 그림만 앞일 때(앱 물체 없음) 그 점을 만든 실제 TD 단계들 — '누가 만들었나' 줄은 PK-05 모양 그대로.
+ * 고르기는 읽기만(TD를 바꾸지 않음). 한 점에 여러 단계가 섞이면 하나로 정하지 않는다(td-pick.ts가 ambiguous로).
+ * "구조에서 보기" = TD 구조 탭. "Blender에서 이어 고르기" = 그 점이 Blender 그림(from_blender)에서 왔을 때만, PK-06 고르기로.
+ */
+export function TdPickPanel({ result, onClear, onShowStructure, onFollowBlender }: { result: TdSelection; onClear: () => void; onShowStructure?: () => void; onFollowBlender?: (u: number, v: number) => void }) {
+  const lines = replyLines(result)
+  const bl = result.follow.find((f) => f.engine === 'blender')
+  return <aside className="object-panel td-pick" aria-label="고른 TD 점" data-testid="td-pick" onContextMenu={(e) => e.stopPropagation()}>
+    <header><strong>고른 것 · TouchDesigner 그림의 한 점</strong><button aria-label="고르기 지우기" title="지우기 (Esc)" onClick={onClear}>×</button></header>
+    <p className="muted" data-testid="td-pick-readonly">읽기만 · 고르기는 TD를 바꾸지 않아요{result.answeredLateMs ? ` · 답이 ${Math.round(result.answeredLateMs)}ms 걸림` : ''}</p>
+    <ul className="pick-owners" aria-label="누가 만들었나" data-testid="pick-owners">{lines.map((l) => <li key={l}>{l}</li>)}</ul>
+    {result.chain.length > 0 && <section data-group="chain"><h3>그 점까지의 TD 단계 <span className="muted">실제 연결 순서</span></h3>
+      <ul className="object-rules">{result.chain.map((st, i) => <li key={`${st.path}-${i}`} data-path={st.path} data-role={st.role}><span>{st.path} <span className="muted">· {st.type ?? ''}{st.role ? ` · ${st.role}` : ''}</span></span></li>)}</ul></section>}
+    <div className="four-actions">
+      {onShowStructure && <button className="link" onClick={onShowStructure}>구조에서 보기</button>}
+      {bl && onFollowBlender && <button className="link" onClick={() => onFollowBlender(bl.u, bl.v)} title="이 점이 Blender 그림에서 왔어요 — 그 자리를 Blender에 묻기(읽기만)">Blender에서 이어 고르기</button>}
+    </div>
   </aside>
 }
 

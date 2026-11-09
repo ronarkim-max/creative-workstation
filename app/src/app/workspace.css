@@ -328,6 +328,7 @@ html,body,#root { height:100%; overflow:hidden; }
 .speak-miss { font-size:11px; color:#ffb79a; background:rgba(14,17,23,.9); padding:2px 6px; border-radius:4px; white-space:nowrap; }
 .pick-hint { align-self:center; font-size:11px; color:#aeb7c6; background:rgba(14,17,23,.75); padding:3px 8px; border-radius:5px; white-space:nowrap; }
 .object-panel { position:absolute; top:28px; right:10px; width:min(300px, 60%); max-height:calc(100% - 80px); overflow:auto; background:rgba(14,17,23,.95); color:#e8ecf3; border:1px solid #3a4352; border-radius:10px; padding:10px 12px; z-index:4; font-size:12px; display:flex; flex-direction:column; gap:10px; }
+.object-panel.td-pick ~ .object-panel.blender-pick { right:calc(18px + min(300px, 60%)); } /* PK-07→06 이어 고르기: TD 점 패널 옆에 Blender 물체 패널(겹치지 않게 — 둘 다 근거) */
 .object-panel header { display:flex; align-items:center; gap:8px; }
 .object-panel .pick-owners { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:2px; color:#aeb7c6; font-size:11px; }
 .object-panel header button { margin-left:auto; background:none; border:0; color:inherit; font-size:16px; }
@@ -368,7 +369,8 @@ html,body,#root { height:100%; overflow:hidden; }
 
 /* VISUAL-01: TouchDesigner 실제 화면이 MOCK을 덮는다 */
 .stage-picture > canvas[data-external="true"] { visibility:hidden; }
-.stage-picture > canvas[data-external="true"][data-pick-through="true"] { visibility:visible; opacity:0; } /* FOUR-01: 보이지 않게 두되 누르기는 받음(TD 안에 합쳐진 앱 그림 위 고르기) */
+.stage-picture > canvas[data-external="true"][data-pick-through="true"] { visibility:visible; opacity:0; z-index:3; } /* FOUR-01: 보이지 않게 두되 누르기는 받음(TD 안에 합쳐진 앱 그림 위 고르기) */
+.stage-picture > canvas[data-external="true"][data-external-pick="true"] { visibility:visible; opacity:0; z-index:3; } /* PK-06·07: 외부 그림만 앞일 때도 누르기는 받아 그 프로그램에 묻기(읽기만). z-index 3: 외부 그림 층(picture-mix z ≤ 2)이 위라 누름을 가로챔(FOUR-01 pick-through도 같은 결함이었음 — 총괄 2026-11-09) */
 .stage-picture > canvas.td-picture { background:#000; } /* DOM 순서로 MOCK 위, 다른 패널 아래 */
 .stage-picture > .td-picture-status { top:8px; right:10px; left:auto; max-width:60%; text-align:right; opacity:.8; z-index:1; } /* 그림 위, 패널(3~4) 아래 */
 .stage-picture > .td-picture-status[data-status="showing"] { color:#9fe6b4; }
