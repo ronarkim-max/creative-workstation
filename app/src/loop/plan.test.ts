@@ -5,6 +5,14 @@ import { createDocumentStore } from '../model/history.ts'
 import { externalNodeId } from '../model/links.ts'
 import { MAX_VOICES as MAX_VOICES_FOR_TEST } from './fm.ts'
 import type { LinkRoute } from '../model/types.ts'
+import { parseProject, serializeProject } from '../model/session.ts'
+import { firstArtworkProject } from './artwork.ts'
+import { FORM_NODE_TEMPLATE_ID as FORM } from './form3d.ts'
+import { SIM_NODE_TEMPLATE_ID as SIM, simExampleProject } from './particles.ts'
+import { rulesFor } from './object.ts'
+import { buildAssembly, cutFragment } from './cut.ts'
+import { defaultMapping, observedRange } from './port-map.ts'
+import { liveFormIds } from './sim-live.ts'
 
 const route = (id: string, on = true): LinkRoute => ({ id, from: { path: '/cw_signals/out', chan: 'wind' }, to: { path: '/objects/Cube', par: 'scale', label: 'Cube 크기' }, inMin: 0, inMax: 1, outMin: 0, outMax: 2, round: false, on })
 
@@ -62,5 +70,28 @@ describe('Q-20 한 노드가 무엇을 바꾸나', () => {
     expect(cut.path).toBeNull()
     expect(cut.executors).toEqual(['mock-visual']) // MOCK 그림은 여전히 이름으로 읽음(정직하게 보임)
     expect(influence(plan(doc), 'nope')).toEqual({ executors: [], why: [], path: null, outside: null })
+  })
+})
+
+// PK-10-plan-form-reach(I2 2026-11-09): 뜯은 3D 표면을 다른 작품에 붙여 소리에만 이으면(Energy → FM mod) 표면은 실제로 돈다(SimLive liveFormIds).
+// 그 표면 Push 앞에 끼운 범위 바꾸기 노드가 "결과에 아직 반영 안 됨"으로 보이면 거짓 표시.
+describe('PK-10 소리로만 결과에 닿는 3D 형태 — 그 입력 위쪽도 실행자 form', () => {
+  it('붙인 표면 Push 앞 범위 바꾸기 노드: executors에 form, "결과에 아직 반영 안 됨" 아님 · 표면은 그림에는 안 그림이라고 말함', () => {
+    const A = firstArtworkProject()
+    const r0 = rulesFor(A, { particles: [], shapes: [], form: [{ nodeId: FORM, key: '4|5', vertex: 0 }] })
+    const frag = cutFragment(A, r0.producers, r0.ruleNodes, [], { cutOut: [SIM, 'node-sensor-noise', 'node-mapper', 'node-osc-beat'], carry: [] }, 0)
+    const re = parseProject(serializeProject(simExampleProject()).replaceAll('"node-', '"b-node-').replaceAll('"edge-', '"b-edge-'))
+    if (!re.ok) throw new Error(re.error.message)
+    const B = { ...re.document, id: 'other-b-work' }
+    const key = `${FORM}.push`, m = defaultMapping({ src: observedRange([0, 1], '시험'), dst: observedRange([0, 2], '시험'), srcName: 'B', dstName: 'A' })
+    expect(m.mode).toBe('range')
+    const a = buildAssembly(B, frag.ruleJson, {}, frag.closure, { sockets: { [key]: { nodeId: 'b-node-mapper', portId: 'out' } }, outlets: { [`${FORM}.energy`]: { nodeId: 'b-node-audio-fm', portId: 'mod' } }, maps: { [key]: m } }, 'pf', [])
+    const pasted = a.idOf.get(FORM)!, mid = a.mappings.get(key)!
+    expect(liveFormIds(a.after)).toContain(pasted) // 실제로 돈다(소리로 결과에 닿음)
+    const p = plan(a.after), at = (id: string) => p.nodes.find((n) => n.id === id)!
+    expect(at(mid).executors).toContain('form')
+    expect(at(mid).why.join()).not.toMatch(/아직 반영 안 됨/)
+    expect(at(pasted).executors).toContain('form')
+    expect(at(pasted).why[at(pasted).executors.indexOf('form')]).toMatch(/그림에는 안 그림/)
   })
 })
