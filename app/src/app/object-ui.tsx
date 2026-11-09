@@ -99,7 +99,10 @@ const paramText = (project: Project, id: string) => {
 /**
  * 고른 물체 패널: 실제로 움직인 모습 + 만드는 규칙 + 같이 움직이는 것(사람이 고름) → 뜯기.
  */
-export function ObjectPanel({ project, selection, recorder, onTear, onClear, onShowNode, version, onBring, simLive, onMakeControl, through, tdPick, original }: {
+export function ObjectPanel({ project, selection, recorder, onTear, onClear, onShowNode, version, onBring, simLive, onMakeControl, through, tdPick, original, onCarryState, carried }: {
+  /** STATE-SWITCH-01: BringSection "상태 가져가기"(App StateShelf로) */
+  onCarryState?: (ids: string[]) => void
+  carried?: readonly string[]
   project: Project
   /** PK-05: TD 합성 그림 위에서 골랐으면 그 장(앱 쪽 물체는 정확, TD 기여는 추정으로 표시) */
   through?: ThroughFrame | null
@@ -153,7 +156,7 @@ export function ObjectPanel({ project, selection, recorder, onTear, onClear, onS
     </section>
     {simLive && !!selection.form?.length && <FormEditSection project={project} selection={selection} simLive={simLive} onShowNode={onShowNode} />}
     {simLive && !!selection.sim?.length && <SimEditSection project={project} selection={selection} simLive={simLive} onShowNode={onShowNode} {...(onMakeControl ? { onMakeControl } : {})} />}
-    {version && onBring && <BringSection version={version} producers={rules.producers} included={live} project={project} onBring={onBring} {...(original ? { original } : {})} {...(simLive ? { simLive } : {})} />}
+    {version && onBring && <BringSection version={version} producers={rules.producers} included={live} project={project} onBring={onBring} {...(original ? { original } : {})} {...(simLive ? { simLive } : {})} {...(onCarryState ? { onCarryState } : {})} {...(carried ? { carried } : {})} />}
     <details className="object-cut" aria-label="어디서 자를까">
       <summary>어디서 자를까 · 상태 담기 <span className="muted">{cutOut.length ? `${cutOut.length}개 자름` : '안 자름'}{carry.length ? ` · 상태 ${carry.filter((id) => stateful.includes(id)).length}개 담음` : ''}</span></summary>
       <ul className="object-connected">{rules.ruleNodes.map((id) => {

@@ -13,6 +13,7 @@ import type { StateSnapshot } from './cut.ts'
 import type { SimSelection, StateEvent } from './sim-live.ts'
 import { revisionOk, type Skill } from './skill.ts'
 import { MAX_CONTROLS, type GestureControl } from './gesture-control.ts'
+import { cleanKnowledge, type KnowledgeRecord } from './blend-toe-knowledge.ts'
 
 export const LIBRARY_KEY = 'cw.library.v1'
 export const MAX_ITEMS = 200
@@ -89,6 +90,19 @@ function cleanControls(v: unknown): { controls?: GestureControl[] } {
   return out.length ? { controls: out } : {}
 }
 export const MAX_SKILLS = 50
+/** 원리 기록: 모양 확인은 PK-16 cleanKnowledge 그대로(틀린 기록만 버림) · 같은 원리 id는 마지막 것 · 최근 MAX_PRINCIPLES개 */
+export const MAX_PRINCIPLES = 200
+function cleanPrinciples(v: unknown): { principles?: KnowledgeRecord[] } {
+  if (!Array.isArray(v)) return {}
+  const out = v.map(cleanKnowledge).filter((k): k is KnowledgeRecord => k !== null).slice(-MAX_PRINCIPLES)
+  return out.length ? { principles: out } : {}
+}
+/** 원리 기록 하나를 더함(같은 principleId면 바꿈 — 도구 판 링크는 합침) */
+export function addPrinciple(state: LibraryState, rec: KnowledgeRecord): LibraryState {
+  const old = (state.principles ?? []).find((k) => k.principleId === rec.principleId)
+  const merged = old ? { ...rec, linkedSkillRevisions: [...new Set([...(old.linkedSkillRevisions ?? []), ...(rec.linkedSkillRevisions ?? [])])] } : rec
+  return { ...state, principles: [...(state.principles ?? []).filter((k) => k.principleId !== rec.principleId), merged].slice(-MAX_PRINCIPLES) }
+}
 /** 모양만 확인(실행 전 늘 dry-run이 다시 검사). 등록 상태는 시험 기록이 있어야만 유지 — 손으로 고친 파일이 시험 없이 'registered'가 되지 않게 */
 function cleanSkills(v: unknown): { skills?: Skill[] } {
   if (!Array.isArray(v)) return {}
@@ -127,6 +141,11 @@ export interface LibraryState {
   skills?: Skill[]
   /** CW-805: 끌기 조작기(결과 화면 손짓 → 노드 값). 예전 기록에는 없음 */
   controls?: GestureControl[]
+  /**
+   * PK-17 요청 (3) — 사용자 "코드로"(2026-11-09 18:45): "이 파일의 원리"에서 작품에 넣은 원리 기록(PK-16). 화면에 따로 보이지 않음 —
+   * 도구 카드가 출처·근거 등급을 여기서 그대로 옮기고, 도구로 저장하면 기록에 도구@판을 이음. 뜯은 외부 조각의 knowledge 칸과 같은 모양. 예전 기록에는 없음.
+   */
+  principles?: KnowledgeRecord[]
   version: 1
   items: LibraryItem[]
   /** 외부 프로그램 조각(LIB-EXT, 2026-11-04). 옛 저장본에는 없다 → 빈 목록. 같은 서랍에 함께 보인다. */
@@ -182,6 +201,7 @@ export function readLibrary(storage: Pick<Storage, 'getItem'> | null): LibrarySt
       externals: Array.isArray(externals) ? externals.map(cleanExternal).filter((x): x is ExternalItem => x !== null).slice(0, MAX_ITEMS) : [],
       ...cleanSkills((parsed as { skills?: unknown }).skills),
       ...cleanControls((parsed as { controls?: unknown }).controls),
+      ...cleanPrinciples((parsed as { principles?: unknown }).principles),
     }
   } catch {
     return emptyLibrary()
@@ -201,7 +221,12 @@ export function readLibraryChecked(storage: Pick<Storage, 'getItem'> | null): { 
   try {
     const parsed = JSON.parse(raw) as { version?: unknown; items?: unknown; externals?: unknown }
     if (typeof parsed !== 'object' || parsed === null || parsed.version !== 1) broken = true
-    else total = (Array.isArray(parsed.items) ? parsed.items.length : 0) + (Array.isArray(parsed.externals) ? parsed.externals.length : 0)
+    else {
+      total = (Array.isArray(parsed.items) ? parsed.items.length : 0) + (Array.isArray(parsed.externals) ? parsed.externals.length : 0)
+      // 원리 기록(요청 PK-17 (3))도 모양이 틀려 버린 것이 있으면 알림 — 덮어서 잃지 않게(상한으로 자른 것은 셈하지 않음)
+      const pr = (parsed as { principles?: unknown }).principles
+      if (Array.isArray(pr)) total += Math.min(pr.length, MAX_PRINCIPLES) - (state.principles?.length ?? 0)
+    }
   } catch { broken = true }
   const dropped = broken ? 0 : Math.max(0, total - state.items.length - state.externals.length)
   return { state, problem: broken || dropped > 0 ? { raw, dropped, broken } : null }

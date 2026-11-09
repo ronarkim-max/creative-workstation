@@ -58,6 +58,18 @@ from array import array
 import bpy
 from mathutils import Vector
 
+import builtins as _builtins
+
+
+def print(*args, **kwargs):  # noqa: A001 - shadows print for this module on purpose
+    """Real-app 2026-11-09: a Blender started by the app has no usable console on Windows — print(..., flush=True) raised
+    OSError(22, 'Invalid argument'). The bridge prints from its error paths (Breaker.ok/trip), so the printing itself failed
+    on every tick, the failure count grew for hours, and the bridge timer finally died. A log line must never break the bridge."""
+    try:
+        _builtins.print(*args, **kwargs)
+    except (OSError, ValueError):
+        pass
+
 HOST, PORT = '127.0.0.1', 7402
 MAX_PACKET = 8192
 MAX_PACKETS_PER_TICK = 16
@@ -1679,13 +1691,17 @@ class Breaker:
         self.fails += 1
         self.total += 1
         self.error = error if isinstance(error, str) else repr(error)[:300]
-        self.retry_at = now + (wait if wait is not None else min(self.CAP, self.BASE * 2 ** (self.fails - 1)))
+        # min() on the exponent, not only on the result: after ~1025 failures in a row 2 ** (fails - 1) no longer fits a float
+        # and this line itself raised OverflowError — inside the timer's last guard, so Blender dropped the bridge timer
+        # (real-app 2026-11-09: picture work failed every tick for hours, fails reached 2626, requests went unanswered).
+        self.retry_at = now + (wait if wait is not None else min(self.CAP, self.BASE * 2 ** min(self.fails - 1, 16)))
         return self.fails == 1
 
     def ok(self):
         if self.fails:
             self.recovered += 1
-            print('CW bridge: %s works again after %d failure(s) (%s)' % (self.label, self.fails, self.error[:120]), flush=True)
+            fails, self.fails, self.retry_at = self.fails, 0, 0.0  # reset first: nothing below may keep the streak alive
+            print('CW bridge: %s works again after %d failure(s) (%s)' % (self.label, fails, self.error[:120]), flush=True)
         self.fails, self.retry_at = 0, 0.0
 
     def reset(self):
@@ -2334,6 +2350,7 @@ class Bridge:
         self.next_redraw = 0.0  # redraw requests stay at TICK_SECONDS pace
         self.load_handler = None
         self.file_loads = 0
+        self.serve_breaker = Breaker('serving requests in the timer')
         self.tick_breaker = Breaker('picture work in the timer')  # only to report once; the timer never stops for it
 
     def attach_probe(self):
@@ -2397,6 +2414,19 @@ class Bridge:
             pass  # app not listening; UDP is best-effort
 
     def tick(self):
+        '''Blender drops a timer for good when its function raises. Real-app 2026-11-09: this bridge's timer had died hours
+        earlier (no traceback reached the app) — requests then sat unanswered in the socket ("result unknown" in the app,
+        structure frozen) while the picture kept flowing from its draw handler. So nothing may escape: the whole tick is
+        guarded, the reason stays readable (status() / tick_breaker), and the timer keeps running.'''
+        try:
+            return self._tick()
+        except Exception as error:  # noqa: BLE001 - last guard for the whole timer
+            now = time.monotonic()
+            if self.serve_breaker.trip(error, now):
+                print('CW bridge: the timer hit an error, the bridge keeps running: ' + repr(error)[:300], flush=True)
+            return TICK_SECONDS
+
+    def _tick(self):
         '''Serve up to 16 queued packets on the main thread; None stops the timer. Returns the next interval.'''
         if self.sock is None:
             return None

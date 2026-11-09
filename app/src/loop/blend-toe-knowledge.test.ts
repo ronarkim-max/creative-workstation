@@ -3,7 +3,7 @@ import blendText from './blend-source.fixture.json?raw'
 import toeText from './toe-source.fixture.json?raw'
 import { blendBoundary, blendCandidates, blendStructure, channelTrajectory, driverObservations, meshObservations, parseBlendReply, pythonToExpr, type BlendAnalysis } from './blend-source.ts'
 import { filterFidelity, parseToeReply, toeBoundary, toeCandidates, toeStructure, type ToeAnalysis } from './toe-source.ts'
-import { applyPrinciple, checkIntake, cleanKnowledge, compareObserved, EPL_SOURCE_EXPERIMENTS, planSourceExperiment, reconstructionAblation, recordOf, type SourceMeta } from './blend-toe-knowledge.ts'
+import { applyPrinciple, checkIntake, cleanIntakes, cleanKnowledge, findIntake, intakeSha, principleNode, compareObserved, EPL_SOURCE_EXPERIMENTS, planSourceExperiment, reconstructionAblation, recordOf, type SourceMeta } from './blend-toe-knowledge.ts'
 import { externalClosure, tearExternal } from './external-fragment.ts'
 import { createSeedProject } from '../model/seed.ts'
 import { executeTransaction, type Transaction } from '../model/commands.ts'
@@ -195,5 +195,49 @@ describe('PK-16 능력으로: 두 원본의 서로 다른 원리 → 새 작품 
     expect(EPL_SOURCE_EXPERIMENTS).toBe(false)
     const plan = planSourceExperiment('blender', intake.copyPath, { path: '/Vine/GeometryNodes', par: 'Socket_2', before: 0.02, after: 0 }, 'e1', 5)
     expect(plan).toMatchObject({ enabled: false, tx: { phase: 'prepared', target: { kind: 'copy' } } })
+  })
+
+  it('PK-16 (b) 사본 지문: 디스크 지문까지 맞을 때만 원본 지문을 붙임 — 경로만·저장 안 한 변경·사본 저장됨·원본 바뀜·복사 중 바뀜은 null', () => {
+    const intake = { id: 'i1', app: 'blender' as const, originalPath: 'D:/art/garden.blend', originalSha256: SHA, copyPath: 'D:/art/garden.cw-analysis-20261109-142005.blend', copySha256: SHA, copiedAt: 1 }
+    const open = 'D:\\art\\garden.cw-analysis-20261109-142005.blend'
+    const ok = checkIntake(intake, open, SHA, SHA)
+    expect(ok).toMatchObject({ status: 'copy-verified', fingerprint: true, writesAllowed: false })
+    expect(intakeSha(intake, ok)).toBe(SHA)
+    const pathOnly = checkIntake(intake, open, SHA)
+    expect(pathOnly).toMatchObject({ status: 'copy-verified', fingerprint: false })
+    expect(intakeSha(intake, pathOnly)).toBeNull() // 경로만 맞은 것은 지문 확인이 아님
+    expect(intakeSha(intake, checkIntake(intake, open, SHA, SHA, { unsaved: true }))).toBeNull()
+    expect(checkIntake(intake, open, SHA, SHA, { unsaved: true }).status).toBe('copy-unsaved-edits')
+    expect(checkIntake(intake, open, SHA, 'c'.repeat(64)).status).toBe('copy-changed')
+    expect(checkIntake(intake, open, 'b'.repeat(64), SHA).status).toBe('original-changed')
+    expect(checkIntake({ ...intake, originalUnchanged: false }, open, SHA, SHA).status).toBe('original-changed')
+    expect(intakeSha(intake, checkIntake(intake, 'D:/art/garden.blend', SHA, SHA))).toBeNull() // 원본이 열려 있음
+    expect(intakeSha(null, checkIntake(null, open))).toBeNull()
+  })
+
+  it('PK-16 (b) 기록 찾기·확인: 열린 사본(없으면 원본)의 최근 기록 · 다른 프로그램 기록은 안 봄 · 모양이 틀린 기록은 버림', () => {
+    const r = (id: string, app: 'blender' | 'touchdesigner', copyPath: string, copiedAt: number) => ({ id, app, originalPath: 'D:/art/garden.blend', originalSha256: SHA, copyPath, copySha256: SHA, copiedAt })
+    const xs = [r('old', 'blender', 'D:/art/a.blend', 1), r('new', 'blender', 'D:/art/b.blend', 2), r('td', 'touchdesigner', 'D:/art/a.blend', 3)]
+    expect(findIntake(xs, 'd:\\art\\A.blend', 'blender')?.id).toBe('old')
+    expect(findIntake(xs, 'D:/art/garden.blend', 'blender')?.id).toBe('new') // 원본이 열림 → 최근 기록(→ original-open으로 알림)
+    expect(findIntake(xs, 'D:/art/a.blend', 'touchdesigner')?.id).toBe('td')
+    expect(findIntake(xs, 'D:/art/other.blend', 'blender')).toBeNull()
+    expect(findIntake(xs, null, 'blender')).toBeNull()
+    expect(cleanIntakes([...xs, { ...xs[0], originalSha256: 'nope' }, { ...xs[0], app: 'maya' }, null, 'x', { ...xs[0], copyPath: '' }])).toHaveLength(3)
+    expect(cleanIntakes({ intakes: xs })).toEqual([])
+  })
+
+  it('PK-15 요청 6절: Max에서 온 원리 기록도 같은 검사기·같은 식 노드("Max 원리:") · 출처 프로그램을 모르는 기록은 버림', () => {
+    const base = gnRec()
+    const maxRec = { ...base, principleId: 'max-1', claim: '* 0.5 → mtof', origin: { app: 'max' as const, file: 'A.maxpat', kind: 'maxpat-chain' as const, where: { patcher: 'p voice', boxes: ['obj-3', 'obj-7'] } } }
+    const clean = cleanKnowledge(JSON.parse(JSON.stringify(maxRec)))
+    expect(clean?.origin).toEqual(maxRec.origin)
+    const n = principleNode(clean!, 'n-max')
+    expect('error' in n ? n.error : n.label).toBe('Max 원리: * 0.5 → mtof')
+    expect('error' in n ? [] : n.tags).toContain('from-max')
+    expect(cleanKnowledge({ ...maxRec, origin: { ...maxRec.origin, app: 'maya' } })).toBeNull()
+    expect(cleanKnowledge({ ...maxRec, origin: undefined })).toBeNull()
+    expect(cleanKnowledge({ ...maxRec, origin: { ...maxRec.origin, file: 'x'.repeat(2000) } })).toBeNull()
+    expect(cleanIntakes([{ id: 'm', app: 'max', originalPath: 'D:/a.maxpat', originalSha256: SHA, copyPath: 'D:/a.cw-analysis-1.maxpat', copySha256: SHA, copiedAt: 1 }])).toHaveLength(1)
   })
 })

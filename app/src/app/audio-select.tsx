@@ -12,6 +12,7 @@ import type { Project } from '../model/types.ts'
 import type { FmVoice } from './audio-engine.ts'
 import type { LibraryItem } from '../loop/library.ts'
 import type { AudioWindow } from '../loop/selection-contract.ts'
+import { aiEvidence } from './ai-evidence.ts'
 import { TAP_HEARD, tapStoreFor, tapStoreOf, audioTearItem, hzAtY, overview, sampleAtX, selectAudio, spectrogram, voiceRule, windowLabel, xAtSample, yAtHz, type AudioSelection } from '../loop/audio-selection.ts'
 
 const EVIDENCE: Record<string, string> = { RUNTIME_OBSERVED: '관찰', SOURCE_VERIFIED: '코드 확인', HYPOTHESIS: '가설(추정)', EXPERIMENT_SUPPORTED: '실험 지지', RECONSTRUCTED: '재구성', UNAVAILABLE: '모름' }
@@ -47,8 +48,8 @@ export function AudioSelect({ voice, project, revision, onShowNode, onTorn }: {
     else { pcm = new Float32Array(end - start); for (const id of store.voiceIds()) { const r = store.rings.get(id)!.read(start, end).pcm; for (let i = 0; i < pcm.length; i++) pcm[i] = pcm[i]! + r[i]! } source = '목소리 합(리미터 앞)' }
     setSnap({ from: start, to: end, pcm, source }); setMessage('')
   }
-  const show = () => { const next = !open; setOpen(next); if (next) { take(); setResult(null); setWin(null) } }
-  const run = (w: AudioWindow) => { setWin(w); setResult(selectAudio(store, w, (id) => voiceRule(project, id))) }
+  const show = () => { const next = !open; setOpen(next); if (next) { take(); setResult(null); setWin(null); aiEvidence.setAudioSelection(null) } }
+  const run = (w: AudioWindow) => { setWin(w); const sel = selectAudio(store, w, (id) => voiceRule(project, id)); setResult(sel); aiEvidence.setAudioSelection(sel) } // PK-12: 고른 구간이 AI 증거가 됨(닫아도 남김)
 
   useEffect(() => {
     if (!open) return

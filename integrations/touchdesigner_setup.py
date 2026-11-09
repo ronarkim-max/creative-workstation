@@ -986,7 +986,11 @@ def _analyze(item):
     except Exception:
         folder = ""  # ASSUMPTION A-PK16-TD: project.folder is a global in TD scripts; without it relative files are not checked
     try:
-        return (True, "", mod.analyze(item, op, folder))
+        name = project.name  # PK-16 (b): the open .toe file name, so the app can check it is the analysis copy
+    except Exception:
+        name = ""
+    try:
+        return (True, "", mod.analyze(item, op, folder, name))
     except (BlockingIOError, InterruptedError, ConnectionError):
         raise
     except Exception as error:

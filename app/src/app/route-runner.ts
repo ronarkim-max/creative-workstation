@@ -5,6 +5,7 @@ import { isMeshRead } from '../loop/mesh.ts'
 import { drivenKey, setDrivenPars, structureStores } from '../loop/td-structure.ts'
 import './connections.ts'
 import { externalHistory } from './external-edits.ts'
+import { routeUndo } from './route-undo.ts'
 
 /** 잇기마다 지금 값(화면 표시용): TD에서 온 값, Blender로 보낸 값, 상태. */
 /**
@@ -61,6 +62,8 @@ export function useRouteRunner() {
     let lastWatch = '', lastIds = ''
     const sendWatch = (force = false) => {
       const routes = currentLinks().routes
+      // ROUTE-UNDO-VALUE-01: 같은 작품 안에서 없어진(실행 취소·지우기) 잇기의 받는 자리를 켜기 전 값으로 한 번(CAS) — 작품을 바꿔 열면 아무것도 안 보냄
+      void routeUndo.routesChanged(activeDocument.get(), routes)
       // 지켜볼 채널이 바뀔 때만 TD에 다시 요청. 곡선·범위·부드럽게 같은 설정만 바뀌면 따라가던 상태(부드럽게·마지막 보낸 값)를 이어 간다.
       const base = watchList(routes), extra = [...meshTdChannels(), ...previewChannels].filter((c, i, all) => !base.some((x) => x.path === c.path && x.chan === c.chan)
         && all.findIndex((y) => y.path === c.path && y.chan === c.chan) === i)
@@ -129,6 +132,8 @@ export function useRouteRunner() {
         // 실제 확인(2026-11-06): 값이 변하지 않는 채널은 한 번 보낸 뒤 영영 다시 안 보내서, 첫 값이 못 닿으면 "보내는 중"에서 안 풀렸다.
         const now2 = Date.now(), unseen = prev?.status !== 'seen'
         if (output === null || (lastSent.get(r.id) === output && !(unseen && now2 - (sentAt.get(r.id) ?? 0) >= 2000))) continue
+        routeUndo.driving(r) // 처음 보내기 직전의 Blender 값 = 켜기 전 값(ROUTE-UNDO-VALUE-01)
+        routeUndo.sent(r, output, now2)
         lastSent.set(r.id, output); sentAt.set(r.id, now2)
         const hist = (recentSent.get(r.id) ?? []).filter((h) => now2 - h.t < 3000); hist.push({ v: output, t: now2 }); recentSent.set(r.id, hist.slice(-200))
         externalHistory.touch('blender', Date.now()); void b.blenderSet!({ path: r.to.path, par: r.to.par, value: output })
@@ -145,7 +150,7 @@ export function useRouteRunner() {
         if (!r.on) continue
         const value = lastSent.get(r.id), cur = live.get(r.id)
         if (value === undefined || !cur || cur.status === 'seen' || t - (sentAt.get(r.id) ?? 0) < 2000) continue
-        sentAt.set(r.id, t)
+        sentAt.set(r.id, t); routeUndo.driving(r); routeUndo.sent(r, value, t)
         const hist = (recentSent.get(r.id) ?? []).filter((h) => t - h.t < 3000); hist.push({ v: value, t }); recentSent.set(r.id, hist.slice(-200))
         externalHistory.touch('blender', Date.now()); void b.blenderSet!({ path: r.to.path, par: r.to.par, value })
           .then((res) => { const c = live.get(r.id); if (c && c.status !== 'seen') publish(new Map(live).set(r.id, { ...c, status: res.status === 'sent' ? 'sending' : 'not-connected' })) })

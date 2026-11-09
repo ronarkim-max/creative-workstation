@@ -82,7 +82,7 @@ describe('CW-702 AI 구조 제안(가짜 답)', () => {
     if (r.ok) return
     expect(r.problems.join('\n')).toMatch(/목록에 없는 종류[\s\S]*없는 노드: node-ghost[\s\S]*nope 포트가 없어요[\s\S]*없는 연결[\s\S]*지원 안 하는 단계 compile/)
     expect(planFromAI(JSON.stringify({ steps: [{ set: { node: SIM, param: 'noise', value: 7 } }] }), base(), id)).toMatchObject({ ok: false, problems: [expect.stringContaining('명령 검사에서 거절')] })
-    expect(planFromAI('not json', base(), id)).toEqual({ ok: false, problems: ['답이 JSON이 아니에요'] })
+    expect(planFromAI('not json', base(), id)).toEqual({ ok: false, problems: ['답이 JSON이 아니에요'], failures: [{ code: 'not-json', text: '답이 JSON이 아니에요' }] }) // PK-12: 같은 글 + 실패 종류
   })
 })
 

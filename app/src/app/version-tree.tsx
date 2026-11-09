@@ -7,6 +7,7 @@ import { renderWork } from './render-wav.ts'
 import { mediumOf } from './medium.ts'
 import type { Project } from '../model/types.ts'
 import { canRemoveCopy, describeResult, editExternalValue, externalHistory, removeCopy } from './external-edits.ts'
+import { branchNotes } from './branch-notes.ts'
 
 /**
  * 버전 나무(BRANCH-01 "버전 나무·목록, 평소 숨김"): 원래 작품을 뿌리로, "여기서부터 다시"·실험으로 갈라진 버전을 가지로 그린다.
@@ -100,20 +101,24 @@ function ExternalCopies({ source }: { source: StructureSource }) {
   const all = useSyncExternalStore(tdVersionsStore.subscribe, tdVersionsStore.get)
   const snap = useSyncExternalStore(structureStores[source].subscribe, structureStores[source].get)
   const viewing = useSyncExternalStore(tdViewStore.subscribe, tdViewStore.get)
+  useSyncExternalStore(branchNotes.subscribe, branchNotes.get)
   const copies = all.filter((v) => v.source === source)
   if (!copies.length) return null
   const canView = source === 'td' && !!window.creativeConnections?.tdView
   const moments = structureStores[source].moments()
-  const diff = (at: number) => { const m = moments.find((x) => x.at === at); return m && snap ? structureValueDiff(m.structure, snap.structure) : null }
+  // TIMELINE-EDIT-01: 값을 바꿔 만든 복사본은 그 순간 값이 아니라 복사본이 실제로 받은 값(메모의 구조)과 비교 — 기록이 밀려나도 남음
+  const madeOf = (v: { id: string; momentAt: number }) => branchNotes.of(v.id)?.structure ?? moments.find((x) => x.at === v.momentAt)?.structure
+  const diff = (v: { id: string; momentAt: number }) => { const m = madeOf(v); return m && snap ? structureValueDiff(m, snap.structure) : null }
   return <ul className="version-tree-root" aria-label={`${PROGRAM[source]} 버전`}>
     <li><button className="version-node root" aria-current={(source === 'td' && canView ? viewing === null : true) || undefined} disabled={!canView} onClick={() => tdViewStore.set(null)}><strong>{PROGRAM[source]} 원래 작품</strong><small>{source === 'td' ? '결과 화면에 원래 결과' : 'Blender 장면의 원래 물체'}</small></button>
-      <ul>{copies.map((v) => { const d = diff(v.momentAt); return <li key={v.id}>
+      <ul>{copies.map((v) => { const d = diff(v), note = branchNotes.of(v.id); return <li key={v.id}>
         <button className="version-node" aria-current={(source === 'td' && viewing === v.root) || undefined} disabled={!canView} onClick={() => tdViewStore.set(v.root)} title={source === 'td' ? '결과 화면에서 이 복사본 보기' : 'Blender에서 원래 옆에 나란히 있어요'}>
           <strong>{new Date(v.momentAt).toLocaleTimeString()}부터 다시 · 복사본</strong>
           <small>{source === 'td' ? '우리 /cw_versions 안' : 'Blender CW_Versions · 원래 옆'} · {d === null ? '그 순간 기록이 밀려나 비교 못 함' : d === 0 ? '지금 원래와 같은 값' : `지금 원래와 다른 값 ${d}개`}</small>
+          {note && <small className="version-note">메모: {note.text}</small>}
         </button>
         <RemoveCopy id={v.id} />
-        {snap && d !== null && d > 0 && <AdoptCopy source={source} moment={moments.find((x) => x.at === v.momentAt)!.structure} now={snap.structure} />}
+        {snap && d !== null && d > 0 && <AdoptCopy source={source} moment={madeOf(v)!} now={snap.structure} />}
         </li> })}</ul>
     </li>
   </ul>
