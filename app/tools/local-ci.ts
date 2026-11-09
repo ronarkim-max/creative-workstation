@@ -125,7 +125,7 @@ if (pr) {
     '', `환경: ${environment.machine} · Node ${environment.node} · Python ${environment.python} · numpy ${environment.numpy} · Playwright ${environment.playwright} · Chromium ${environment.chromium}`,
     ...results.filter((r) => r.tail).map((r) => `\n<details><summary>${r.name} 로그 끝</summary>\n\n\`\`\`\n${r.tail}\n\`\`\`\n</details>`)].join('\n')
   writeFileSync(`${base}.pr.md`, body)
-  spawnSync('gh', ['api', '-X', 'POST', `repos/ronarkim-max/creative-workstation/issues/${pr}/comments`, '-F', `body=@${base}.pr.md`], { stdio: 'inherit' })
+  spawnSync('gh', ['api', '-X', 'POST', `repos/ronarkim-max/creative-workstation/issues/${pr}/comments`, '-F', `body=@${base}.pr.md`, '--jq', '.html_url'], { stdio: 'inherit' })
 }
 // 저장소에 남길 한 줄(총괄이 통합 전 전체 검사 때 docs/working/local-ci/RUNS.md에 붙임)
 writeFileSync(`${base}.row.md`, `| ${summary.at.slice(0, 16).replace('T', ' ')} | \`${sha.slice(0, 10)}\` | ${branch}${dirty ? ` (+변경 ${dirty})` : ''} | ${summary.scope.split('(')[0]} | ${results.map((r) => `${r.id} ${r.status === 'passed' ? '✓' : r.status === 'failed' ? '✗' : '—'}`).join(' · ')} · windows NOT RUN | ${allPassed ? '**통과**' : '**실패**'} | ${environment.machine.split(' · ')[1] ?? ''} · Chromium ${environment.chromium.match(/\d{3,4}/g)?.at(-1) ?? '?'} · numpy ${py.numpy} |\n`)

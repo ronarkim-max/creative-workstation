@@ -26,7 +26,7 @@ test('결과에서 3D 표면을 뜯으면 궤적이 함께 담기고 → 작업�
   await bench.getByRole('button', { name: /^돌려 보기/ }).click()
   const fid = bench.getByTestId('bench-fidelity')
   await expect(fid).toBeVisible()
-  const worst = await fid.locator('li[data-worst]').evaluateAll((els) => els.map((e) => [(e as HTMLElement).dataset.key, (e as HTMLElement).dataset.worst]))
+  const worst = await fid.locator('li[data-worst]').evaluateAll((els) => els.map((e) => { const d = (e as unknown as { dataset: Record<string, string> }).dataset; return [d.key, d.worst] }))
   expect(worst.length).toBeGreaterThan(0)
   // 표면은 다시 계산해도 같은 값이어야 함(PK-09: 출발 상태·입력이 같으면 비트 단위로 같음 — 다르면 EXACT라고 하지 않음)
   expect(worst.find(([k]) => k === 'node-form3d')?.[1]).toBe('EXACT')
