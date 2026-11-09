@@ -58,6 +58,9 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   tdUnbranch: payload => ipcRenderer.invoke('cw:td-unbranch', payload),
   blenderSet: payload => ipcRenderer.invoke('cw:blender-set', payload),
   blenderPick: payload => ipcRenderer.invoke('cw:blender-pick', payload),
+  // PK-16: 열린 파일·네트워크의 실제 생성 구조를 읽기만(답은 blend-source.ts·toe-source.ts가 다시 확인)
+  blenderAnalyze: payload => ipcRenderer.invoke('cw:blender-analyze', payload),
+  tdAnalyze: payload => ipcRenderer.invoke('cw:td-analyze', payload),
   mcpBuild: payload => ipcRenderer.invoke('cw:mcp-build', payload),
   mcpUndo: payload => ipcRenderer.invoke('cw:mcp-undo', payload),
   mcpStatus: () => ipcRenderer.invoke('cw:mcp-status'),

@@ -18,6 +18,7 @@ import { MAX_EXPR_VOICES, soundingExprVoiceIds } from './expr-voice.ts'
 import { replayOf, type Replay } from '../model/replay.ts'
 import { resultSimIds } from './particles.ts'
 import { fieldSource, resultFormIds } from './form3d.ts'
+import { liveFormIds } from './sim-live.ts'
 
 export type Executor = 'result' | 'web-audio' | 'sim' | 'form' | 'state' | 'mock-visual' | 'td' | 'blender' | 'relay'
 /** 'graph' = 작품 연결 · 'app-relay' = 앱이 값을 받아 보냄(잇기) · 'td-input' = Blender 화면이 TD 안 우리 단계로 */
@@ -83,8 +84,10 @@ export function plan(project: Project): Plan {
     for (const n of tr.nodes) if (n !== id && !tr.unsupported.has(n)) set(n, 'sim', '실제 입자 시뮬레이션의 force 입력 위쪽(연결대로 계산)')
   }
   // PD-01: 결과 그림 입력에 이어진 실제 3D 형태와, 그 조절 입력(push·pulse·twist) 위쪽 · field에 이어진 입자
-  for (const id of resultFormIds(project)) {
-    set(id, 'form', '결과의 그림 입력에 이어짐 → 실제 3D 형태(표면 상태를 CPU로 계산, WebGL로 그림)')
+  // PK-10-plan-form-reach: 그림에 안 이어도 (소리 등으로) 결과에 닿는 형태는 SimLive가 돌린다(liveFormIds) — 같은 판정으로 표시(거짓 "반영 안 됨" 없앰)
+  const drawnForms = new Set(resultFormIds(project))
+  for (const id of liveFormIds(project)) {
+    set(id, 'form', drawnForms.has(id) ? '결과의 그림 입력에 이어짐 → 실제 3D 형태(표면 상태를 CPU로 계산, WebGL로 그림)' : '결과에 (소리 등으로) 닿음 → 실제 3D 형태가 표면 상태를 계산(그림에는 안 그림)')
     for (const port of ['push', 'pulse', 'twist']) { const tr = traceControl(project, id, port); for (const n of tr.nodes) if (n !== id && !tr.unsupported.has(n)) set(n, 'form', `실제 3D 형태의 ${port} 입력 위쪽(연결대로 계산)`) }
     const src = fieldSource(project, id)
     if (src && nodes[src]) set(src, 'form', '실제 3D 형태의 field 입력 — 입자들이 껍질 위 자기 자리의 표면을 누름')

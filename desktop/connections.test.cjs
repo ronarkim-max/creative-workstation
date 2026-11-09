@@ -586,3 +586,37 @@ test('PK-06 (a): CWR1 장마다 onRaw에 seq(그 연결의 순서 = 다리 장 �
     assert.notEqual(raws[0][1], raws[3][1]);
   } finally { pic.stop(); }
 });
+// PK-16 (요청 PK-16-source-analysis (a), I2 2026-11-09): 분석 묻기 — 모양 검사 · 연결 없으면 not-connected · 진짜 TCP로 가짜 다리가 CWK1 data를 돌려주면 그대로 넘김
+test('PK-16 blenderAnalyze·tdAnalyze: 잘못된 only·samples·root 거절 · 한국어 이름은 받음 · 연결 없으면 not-connected', async () => {
+  for (const bad of [{ extra: 1 }, { only: { objects: 'Cube' } }, { only: { objects: ['a\u0000b'] } }, { only: { objects: Array(65).fill('x') } }, { only: { lights: [] } }, { samples: 0 }, { samples: 257 }, { samples: 1.5 }, null, []]) assert.throws(() => adapters.blenderAnalyze(bad), undefined, JSON.stringify(bad));
+  for (const bad of [{ root: 'project1' }, { root: '/a b' }, { root: 7 }, { root: '/' + 'x'.repeat(300) }, { path: '/project1' }, null]) assert.throws(() => adapters.tdAnalyze(bad), undefined, JSON.stringify(bad));
+  assert.equal((await adapters.blenderAnalyze({ only: { objects: ['나무 줄기', 'Bird.001'] }, samples: 12 })).status, 'not-connected');
+  assert.equal((await adapters.blenderAnalyze({})).status, 'not-connected');
+  assert.equal((await adapters.tdAnalyze({ root: '/project1' })).status, 'not-connected');
+});
+test('PK-16 분석 답(CWK1 data)을 그대로 넘김 — Blender·TD 둘 다 진짜 TCP, 보낸 명령은 analyze 하나(쓰기 명령 없음)', async () => {
+  const net = require('node:net');
+  const bridge = async (port, data) => {
+    const sock = await new Promise((ok) => { const c = net.connect(port, '127.0.0.1', () => ok(c)); });
+    const cmds = []; let buf = Buffer.alloc(0);
+    sock.on('data', (d) => { buf = Buffer.concat([buf, d]); while (buf.length >= 8) { const n = buf.readUInt32BE(4); if (buf.length < 8 + n) break; const j = JSON.parse(buf.toString('utf8', 8, 8 + n)); buf = buf.subarray(8 + n); cmds.push(j);
+      if (j.analyze) { const b = Buffer.from(JSON.stringify({ v: 1, ack: j.ack, status: 'applied', detail: '', data })); const h = Buffer.alloc(8); h.write('CWK1'); h.writeUInt32BE(b.length, 4); sock.write(Buffer.concat([h, b])); } } });
+    await new Promise((r) => setTimeout(r, 100));
+    return { sock, cmds };
+  };
+  const blendData = { v: 1, kind: 'blend', readOnly: true, objects: [{ name: '나무' }] }, toeData = { v: 1, kind: 'toe', readOnly: true, root: '/project1', ops: [] };
+  await adapters.startBlenderPicture(() => {});
+  await adapters.startTdPicture(() => {});
+  let b = null, t = null;
+  try {
+    b = await bridge(7422, blendData); t = await bridge(adapters.PICTURE.port, toeData);
+    const rb = await adapters.blenderAnalyze({ only: { trees: ['Growth'] }, samples: 8 });
+    assert.equal(rb.status, 'applied'); assert.deepEqual(rb.data, blendData);
+    const rt = await adapters.tdAnalyze({ root: '/project1' });
+    assert.equal(rt.status, 'applied'); assert.deepEqual(rt.data, toeData);
+    assert.deepEqual(b.cmds.map((c) => { const { ack, ...rest } = c; return [typeof ack, rest]; }), [['string', { v: 1, analyze: { only: { trees: ['Growth'] }, samples: 8 } }]]);
+    assert.deepEqual(t.cmds.map((c) => { const { ack, ...rest } = c; return [typeof ack, rest]; }), [['string', { v: 1, analyze: { root: '/project1' } }]]);
+    assert.deepEqual((await adapters.tdAnalyze({})).data, toeData); // root 없으면 다리가 /project1(없으면 /)
+    assert.deepEqual(t.cmds.at(-1).analyze, {});
+  } finally { b?.sock.destroy(); t?.sock.destroy(); adapters.stopBlenderPicture(); adapters.stopTdPicture(); }
+});

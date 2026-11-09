@@ -110,6 +110,10 @@ export interface CreativeConnections {
   /** Blender 값 하나 바꾸기: 물체의 사용자 속성·모디파이어의 숫자/켜기·끄기만, 드라이버가 정하는 값·범위 밖은 Blender가 거절. */
   /** PK-06 읽기만: 그 장의 그 자리에 있는 실제 Blender 물체와 원인 후보(blender-pick.ts가 해석) */
   blenderPick?(input: { frameId: number; session: number; u: number; v: number }): Promise<{ status: string; detail?: string; data?: unknown }>
+  /** PK-16 (EPL-01): 지금 Blender에 열린 파일의 실제 생성 구조를 읽기만(쓰기 없음). data는 loop/blend-source.ts parseBlendReply가 다시 확인 */
+  blenderAnalyze?(input: { only?: { objects?: string[]; trees?: string[] }; samples?: number }): Promise<{ status: string; detail?: string; data?: unknown }>
+  /** PK-16 (EPL-01): 지금 TD에 열린 네트워크(root 아래)의 실제 생성 구조를 읽기만. data는 loop/toe-source.ts parseToeReply가 다시 확인 */
+  tdAnalyze?(input: { root?: string }): Promise<{ status: string; detail?: string; data?: unknown }>
   blenderSet?(input: { path: string; par: string; value: number | boolean; confirm?: true; expect?: number | boolean }): Promise<ExternalResult>
   /** BACKGROUND-BUILD-01: 앱에 들어 있는 짓기 파일을 그 프로그램의 MCP로(이름만 고름 — 코드는 못 보냄) */
   /** PK-18: opId = 거래 id(같은 거래 다시 보내도 다시 짓지 않음) · unknown = 보낸 뒤 끊김/시간 초과(어디까지 됐는지 모름) */

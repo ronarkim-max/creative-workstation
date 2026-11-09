@@ -1555,6 +1555,38 @@ function blenderPick(input) {
   if (h.session !== session) return Promise.resolve({ status: 'rejected', detail: `그 장은 앞선 Blender 연결의 것이에요(지금 연결 ${h.session}) — 새 그림에서 다시 눌러 주세요` });
   return blenderPicture.request({ v: 1, pick: { frameId, u, v } }, 1500);
 }
+/**
+ * PK-16 (EPL-01, 요청 PK-16-source-analysis (a) 반영 — I2 2026-11-09): read the real generating structure of the file that is open
+ * in THIS Blender / the network open in THIS TouchDesigner. Read-only on the program side (the bridge never cooks, pulses, writes,
+ * changes the frame or runs a driver); the answer's data is checked again by app/src/loop/{blend,toe}-source.ts.
+ * Only what a person already opened is read — making an analysis copy is not here (PK16-Q1·Q2 open).
+ * 8 s: a large file read inside one Blender timer (measured in real-app 4). No answer in time = 'unknown' like every other request.
+ */
+// Names are only compared by the bridge (never run). Any printable text, so Korean and other names work; no control characters.
+const ANALYZE_NAME = /^[^\u0000-\u001f\u007f]{1,128}$/u;
+const ANALYZE_WAIT_MS = 8000;
+// exactKeys needs every key → for optional keys check only "nothing else"
+function onlyKeys(obj, keys, name) {
+  if (!isPlainObject(obj)) throw new TypeError(`${name} must be an object`);
+  for (const k of Object.keys(obj)) if (!keys.includes(k)) throw new TypeError(`${name} has unexpected field "${k.slice(0, 64)}"`);
+}
+function blenderAnalyze(input) {
+  onlyKeys(input, ['only', 'samples'], 'Blender analyze');
+  const only = input.only ?? null, samples = input.samples ?? null;
+  if (only !== null) {
+    onlyKeys(only, ['objects', 'trees'], 'Blender analyze only');
+    for (const k of ['objects', 'trees']) if (only[k] !== undefined && (!Array.isArray(only[k]) || only[k].length > 64 || !only[k].every((x) => typeof x === 'string' && ANALYZE_NAME.test(x)))) throw new TypeError(`only.${k} must be up to 64 names`);
+  }
+  if (samples !== null && (!Number.isInteger(samples) || samples < 1 || samples > 256)) throw new RangeError('samples must be 1..256');
+  if (blenderPicture.health().state === 'disconnected') return Promise.resolve({ status: 'not-connected', detail: '' });
+  return blenderPicture.request({ v: 1, analyze: { ...(only ? { only } : {}), ...(samples ? { samples } : {}) } }, ANALYZE_WAIT_MS);
+}
+function tdAnalyze(input) {
+  onlyKeys(input, ['root'], 'TD analyze');
+  const root = input.root ?? null;
+  if (root !== null && (typeof root !== 'string' || root.length > STRUCTURE_LIMITS.path || !TD_PATH.test(root))) throw new TypeError('root must be a TD path');
+  return tdPicture.request({ v: 1, analyze: root ? { root } : {} }, ANALYZE_WAIT_MS);
+}
 async function blenderPictureStatus() {
   const h = blenderPicture.health();
   if (h.state === 'disconnected') return { health: h, reason: describePictureStatus(null, h, h) };
@@ -1635,7 +1667,7 @@ function stopMcp() {
 
 module.exports = {
   subscriptionOnlyEnv, PAID_API_ENV,
-  mcpBuild, mcpUndo, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, maxBridgeWrites,
+  mcpBuild, mcpUndo, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze, maxBridgeWrites,
   localModels, setLocalModel, extractJson, CLI_MODELS,
   startAbleton, stopAbleton, abletonSet, abletonLiveWrites, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, maxNewPatch, setMaxOpener, maxRulePatch, ABLETON_PORT, MAX_BRIDGE_PORT,
   askLocalAI, askLocalAIRoutes, askLocalAIPlan, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,

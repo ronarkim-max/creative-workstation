@@ -34,3 +34,5 @@
 
 ## 위험
 없음(읽기만 — 기록기는 결과 바퀴가 이미 쓰는 것, 작업대는 그 배열을 읽기만 함). 작업대를 여는 순간 10초 분량(약 600바퀴) 배열을 복사 → 이 기계 1ms 안팎.
+
+반영(I2, 2026-11-09): `App.tsx` → `LibraryDrawer`(`recorder` prop, `loop-ui.tsx`) → `FragmentBench`로 `simLive.recorder`(TrajectoryRecorder일 때만, 아니면 null) 전달 — 요청 diff 그대로 · 시험: 새 e2e `app/e2e/port-mount.spec.ts`(작업대가 "작품 B의 결과 화면 기록"으로 잼·"B를 앱 안에서 미리 돌림" 아님 — App.tsx 고침을 되돌리면 실패 확인). `port.spec.ts`(D3)는 고치지 않음.

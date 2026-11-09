@@ -187,3 +187,32 @@ describe('BIND-EDIT-01 사람이 고른 채우기', () => {
     expect(externalClosure(f, s).bindings[0]!.filledBy).toBe('원래 자리 /p/src(지금 있음)')
   })
 })
+
+// PK-16 요청 (c) 반영(I2 2026-11-09): 외부 조각에 그 구조에서 찾은 원리(KnowledgeRecord)를 붙이는 선택 칸
+describe('PK-16 외부 조각의 knowledge 칸(선택 · 옛 저장 그대로)', () => {
+  it('저장 → 다시 읽기 왕복 · 손으로 붙인 실험 등급(실험 기록 없음)과 모양이 틀린 기록은 버림 · 옛 항목은 칸이 없음', async () => {
+    const { default: toeText } = await import('./toe-source.fixture.json?raw')
+    const { parseToeReply, toeCandidates } = await import('./toe-source.ts')
+    const { recordOf } = await import('./blend-toe-knowledge.ts')
+    const r = parseToeReply(JSON.parse(toeText)); if (!r.ok) throw new Error(r.unknown)
+    const rec = recordOf(toeCandidates(r.analysis)[0]!, { app: 'touchdesigner', appVersion: null, adapter: r.analysis.adapter, file: r.analysis.folder, sha256: null }, 1000)
+    const forged = { ...rec, principleId: 'forged', evidence: [...rec.evidence, { operation: 'read-structure', environment: 'x', grade: 'EXPERIMENT_SUPPORTED' }] }
+    const mem = new Map<string, string>()
+    const st = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, v) } }
+    const old = tearExternal(snap(), 'td', '/p/turn', [], { id: 'old', now: 1 })
+    expect(old).not.toHaveProperty('knowledge')
+    let s = addExternal(emptyLibrary(), old) as LibraryState
+    s = addExternal(s, { ...tearExternal(snap(), 'td', '/p/look', [], { id: 'k', now: 2 }), knowledge: [rec] }) as LibraryState
+    expect(writeLibrary(st, s).ok).toBe(true)
+    const raw = JSON.parse(mem.get(LIBRARY_KEY)!)
+    const k = raw.externals.find((e: { id: string }) => e.id === 'k')
+    k.knowledge.push(forged, { claim: 'no id' }, 7)
+    mem.set(LIBRARY_KEY, JSON.stringify(raw))
+    const back = readLibrary(st)
+    expect(back.externals.find((e) => e.id === 'old')).not.toHaveProperty('knowledge')
+    const got = back.externals.find((e) => e.id === 'k')!
+    expect(got.knowledge!.map((x) => x.principleId)).toEqual([rec.principleId])
+    expect(got.knowledge![0]).toEqual(rec)
+    expect(cleanExternal({ ...got, knowledge: Array(40).fill(rec) })!.knowledge).toHaveLength(16)
+  })
+})

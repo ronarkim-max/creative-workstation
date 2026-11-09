@@ -27,3 +27,5 @@
 ## 시험(제안)
 `plan.test.ts`에: 작품 1 + 표면만 뜯어 B에 붙이고 Energy → FM mod만 이은 작품(port.test.ts와 같은 준비) → `plan(after)`에서 붙인 표면 Push 위쪽 노드의 executors에 'form'이 있고 why에 "결과에 아직 반영 안 됨"이 없음.
 e2e `port.spec.ts`: `await expect(page.locator('.react-flow__node', { hasText: '범위 바꾸기 · Mapper → Push' }).locator('.coverage-badge')).toHaveCount(0)`.
+
+반영(I2, 2026-11-09): `plan.ts` 형태 실행자 판정을 `resultFormIds` → `liveFormIds`(sim-live.ts, 순환 import 없음 확인)로, 그림에 안 그리는 형태는 "(그림에는 안 그림)"이라고 말함 — 요청 diff 그대로 · 시험: `plan.test.ts` "PK-10 소리로만 결과에 닿는 3D 형태 — 그 입력 위쪽도 실행자 form"(고치기 전 실패 확인) · e2e `app/e2e/port-mount.spec.ts`(붙인 표면과 그 Push 앞 범위 바꾸기 노드에 `.coverage-badge` 0 — plan.ts를 되돌리면 실패 확인).
