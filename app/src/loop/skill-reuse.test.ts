@@ -30,6 +30,10 @@ import { forkExperiment } from '../model/session.ts'
 import { objectDiff, proposalFromPicks, type Version } from './branch.ts'
 import { PORT_STATE_DEFAULT } from './port-state.ts'
 import { applyPrinciple, recordOf, type KnowledgeRecord } from './blend-toe-knowledge.ts'
+import { intakeMaxpat, maxpatKnowledge, tearMaxpat, transplantRuleOps } from './maxpat-capability.ts'
+import { ruleFromMaxpat } from './maxpat-rule.ts'
+import MAX_A from './fixtures/maxpat/A-irregular.maxpat?raw'
+import MAX_VOICE from './fixtures/maxpat/voice.maxpat?raw'
 
 const apply = (p: Project, ops: Op[]) => { const r = executeTransaction({ document: p, revision: 0 }, { id: 'x', label: 'x', origin: 'user', ops }); if (!r.ok) throw new Error(r.error.message); return r.state.document }
 /** 다른 작품: 노드·연결 ID·작품 ID가 모두 다름 */
@@ -243,6 +247,37 @@ describe('들여온 원리(PK-16) 도구: 원리 기록의 근거 등급을 그�
     const d = skillFromOps('x', [t], A, 'tool')
     const e = withEvidence(testSkill(d, exampleBindings(d)), [t])
     expect(skillCard(e).verified.find((v) => v.what.startsWith('원리'))!.grade).toBe('등급 모름')
+  })
+})
+
+// ---------------------------------------------------------------- 들여온 원리(PK-15 .maxpat — 같은 기록 모양)
+describe('들여온 원리(PK-15 .maxpat): Max 패치에서 옮긴 규칙을 도구로 — 같은 KnowledgeRecord 모양 그대로', () => {
+  const a = (() => { const r = intakeMaxpat(MAX_A, 'A-irregular.maxpat', { 'voice.maxpat': MAX_VOICE }); if (!r.ok) throw new Error(r.error); return r.analysis })()
+  const rule = (() => { const r = ruleFromMaxpat(a, '/obj-14', 'exact'); if ('error' in r) throw new Error(r.error); return r })()
+  const f = tearMaxpat(a, '/', ['/obj-11', '/obj-12', '/obj-13'], '/obj-14', { id: 'frag-max', now: 1 })
+  const rec = maxpatKnowledge(a, f, rule, null, 2) as unknown as KnowledgeRecord
+  const A = createSeedProject()
+  const ops = transplantRuleOps(rule, { id: 'node-max-pitch', from: { nodeId: 'node-sensor-noise', portId: 'out' }, to: { nodeId: 'node-audio-fm', portId: 'motion' } })
+  const tx = (o: Op[]): Transaction => ({ id: 'max-in', label: 'Max에서 옮김', origin: 'user', ops: o })
+  it('옮긴 식 노드가 원리 표시(principle:<id>)를 달면 카드 원리 줄 = Max 기록의 등급 그대로 · 출처 max 파일 · 기록에 도구@판 · 다른 작품 C에서도 같은 식', () => {
+    // PK-15 transplantRuleOps는 아직 'from-maxpat'만 단다(요청 PK-17-skill (5)) — 여기서는 그 한 줄을 붙인 모양으로 확인
+    const tagged = structuredClone(ops)
+    for (const o of tagged) if (o.type === 'node.add') o.args.node.tags = [...(o.args.node.tags ?? []), `principle:${rec.principleId}`]
+    const sk = save('Max 소리 높이 규칙 → 소리', [tx(tagged)], A, [rec])
+    const line = skillCard(sk).verified.find((v) => v.what.startsWith('원리'))!
+    expect(line.grade).toBe([...new Set(rec.evidence.map((e) => e.grade))].join('+'))
+    expect(line.grade).not.toMatch(/EXPERIMENT_SUPPORTED/) // 사본 실험 꺼 둠(PK16-Q3) — 도구가 올리지 않음
+    expect(line.detail).toMatch(/max A-irregular\.maxpat/)
+    expect(linkPrinciples([rec], sk)[0]!.linkedSkillRevisions).toEqual([`${sk.id}@${sk.revision}`])
+    const C = otherWork(createSeedProject(), 'c-')
+    const pv = previewSkill(sk, { document: C, revision: 0 }, bindFirst(sk, C), { measure: false })
+    expect(pv.ok).toBe(true)
+    const made = pv.after!.composition.nodes[pv.ops.find((o) => o.type === 'node.add')!.args.node.id as string]!
+    expect(made.code).toEqual({ lang: 'expr', source: rule.source }) // 사람이 고칠 보통 식 노드 그대로
+  })
+  it('표시가 없으면(지금 PK-15 길 그대로) 원리 줄을 만들지 않음 — 등급을 지어내지 않음', () => {
+    const sk = save('표시 없음', [tx(ops)], A, [rec])
+    expect(skillCard(sk).verified.some((v) => v.what.startsWith('원리'))).toBe(false)
   })
 })
 

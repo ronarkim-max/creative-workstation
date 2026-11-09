@@ -1,4 +1,4 @@
-# PK-17-skill — 도구(Skill) 재사용: 총괄 확인·작은 연결 3가지 (작업자 B4, 2026-11-09)
+# PK-17-skill — 도구(Skill) 재사용: 총괄 확인·작은 연결 (작업자 B4, 2026-11-09)
 
 PK-17 코드는 `app/src/loop/skill.ts`·새 `skill-evidence.ts`·새 `skill-apply.ts`(+시험)와 `app/src/app/skill-tools.tsx` 안에 있다.
 아래가 없어도 지금 그대로 동작한다(새 칸은 라이브러리 `cleanSkills`가 이미 남기므로 `library.ts` 변경 없음 · 저장 형식 `model/**` 변경 없음).
@@ -54,6 +54,19 @@ library.commit({ ...library.state, externals: library.state.externals.map((e) =>
 ```
 없으면 지금처럼 처음부터이고 알림이 "조각 상태는 처음부터(앱 연결 대기)"라고 말함. 시험: e2e `skill-reuse.spec.ts`에 쓴 뒤 알림 "뜯은 순간 상태에서" 확인 한 줄(반영되면 내가 넣음).
 
+## (5) PK-15 Max에서 옮긴 식 노드에 원리 표시 — `app/src/loop/maxpat-capability.ts`(C 소유 → 총괄 경유)
+PK-16 `applyPrinciple`은 넣는 식 노드에 `principle:<principleId>` 태그를 달아 도구가 그 원리 기록을 찾는다(`skill-evidence principleIdsOf`).
+PK-15 `transplantRuleOps`·`transplantGenOps`는 `['from-maxpat', 'structure'|'gen']`만 달아 **Max에서 옮긴 규칙을 도구로 저장해도 원리 줄이 생기지 않는다**(등급을 지어내지는 않음 — 빠질 뿐).
+```ts
+// maxpat-capability.ts — 선택 인자 하나(없으면 지금과 같음)
+export function transplantRuleOps(rule: MaxpatRule, o: { id: string; from?: …; to?: …; at?: …; principleId?: string }): Op[] {
+  … n.tags = ['from-maxpat', 'structure', ...(o.principleId ? [`principle:${o.principleId}`.slice(0, 120)] : [])]
+// transplantGenOps도 같은 모양(o.principleId) — 부르는 쪽은 maxpatKnowledge(…).principleId / genKnowledge(…).principleId를 넘김
+```
+그리고 Max 원리 기록이 라이브러리에 남아야(요청 PK-15-maxpat 3절 `maxpats`/외부 조각 칸) 화면 도구가 그 등급을 옮긴다 — 지금 `skill-tools.tsx`는 `externals[].knowledge`를 읽음.
+Max 기록이 다른 칸에 들어가면 그 칸도 읽도록 내가 한 줄 더함(`records = [...externals.knowledge, ...maxpats.knowledge]`).
+시험(이미 있음): `skill-reuse.test.ts` "들여온 원리(PK-15 .maxpat)" 2개 — 표시가 있으면 카드 등급 = Max 기록 그대로(EXPERIMENT_SUPPORTED 없음)·출처 max 파일·기록에 도구@판·C에서 같은 식, 표시가 없으면 원리 줄 없음.
+
 ## 시험 목록(test-inventory.json에 더할 이름)
-- `src/loop/skill-reuse.test.ts` — describe 7 · it 25
+- `src/loop/skill-reuse.test.ts` — describe 8 · it 27
 - `e2e/skill-reuse.spec.ts` — "조각 재조립 방법을 도구로: B에서 저장 · 재현 확인 · 등록 → C에서 미리 보기(범위 다시 맞춤) → 쓰기 → 실행 취소 한 번"
