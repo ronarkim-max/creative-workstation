@@ -171,6 +171,17 @@ describe('PK-18 외부 쓰기 거래', () => {
     expect(externalTx.describe(undoTx.id)).toContain('구조 뿌리가 바뀌었어요(/cw_probe → /project2)')
   })
 
+  it('막지 않는 경우(쓰기를 줄이지 않음): 받은 구조 밖의 경로·구조에 없는 매개변수는 앱이 판단하지 않고 그 프로그램의 expect에 맡김', async () => {
+    const td = fakeProgram(); W.creativeConnections = { tdSet: td.set }
+    structureStores.td.set(op('/cw_probe/known', 1), Date.now() - 5)
+    const r1 = await editExternalValue('td', { path: '/project1/elsewhere', par: 'value0', before: 1, after: 2, label: 'a' }) as { tx?: { id: string } }
+    expect(r1.status).toBe('applied'); expect(externalTx.info(r1.tx!.id)!.cas).toBe('program')
+    td.st.value = 1
+    const r2 = await editExternalValue('td', { path: '/cw_probe/known', par: 'other', before: 1, after: 3, label: 'b' }) as { tx?: { id: string } }
+    expect(r2.status).toBe('applied'); expect(externalTx.describe(r2.tx!.id)).toContain('적용 확인')
+    expect(td.st.calls.map((c) => c.expect)).toEqual([1, 1])
+  })
+
   it('TD·Blender·Max·Live 되돌리기 차이(가짜): 값은 네 프로그램 모두 CAS로(expect=우리가 넣은 값) · 꽂기는 우리 것만 지움 · Max 짓기는 이름 붙은 물체만', async () => {
     const progs = { td: fakeProgram('TouchDesigner'), blender: fakeProgram('Blender'), max: fakeProgram('Max'), ableton: fakeProgram('Ableton') }
     const unplugged: string[] = []
