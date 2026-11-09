@@ -36,6 +36,10 @@ expressions with the objects they read. Nothing in the scene is written.
 Picking (PK-06, 2026-11-09): the app may ask which real object is at a point of a frame it shows ({"pick": …} on
 the same connection). The bridge remembers the last 30 frames' view/projection matrices and object places and answers
 from the evaluated scene, read-only (see the PK-06 block below). Nothing in the scene is written by a pick.
+Source analysis (PK-16, 2026-11-09, EPL-01): {"analyze": {...}} on the same connection answers the open file's real generating
+structure (objects, modifier stacks, Geometry Nodes and shader node trees with links, drivers, keyframed channels sampled with
+FCurve.evaluate, evaluated mesh sizes, libraries and images and whether their files exist) — read-only: no frame change, no
+operator, no file is read or written (only os.path.exists / os.stat on paths the file names). See the PK-16 block below.
 ASSUMPTION (no Blender in the cloud sandbox): gpu.types.Buffer exposes the buffer protocol
 (memoryview); otherwise a slow fallback converts it. draw_view3d follows Blender's own gpu example.
 '''
@@ -1192,6 +1196,463 @@ def pick_in_frame(rec, u, v, scene, depsgraph, paths, edits, shape_rev, now):
     return reply
 
 
+# ---- PK-16: EPL-01 source analysis of the open .blend (read-only — nothing in Blender or on disk is changed) ----
+# The app asks {"analyze": {"only"?: {"objects": [...], "trees": [...]}, "samples"?: n}} on the picture connection and gets,
+# as ack data, the real generating structure of the file that is open in THIS Blender (meant to be an analysis copy the person
+# opened — REAL-APP-INSTALL-01): objects, collections, modifier stacks, Geometry Nodes / shader node trees (nodes, socket values,
+# links, interface, simulation/repeat zones), drivers (expression, variables, targets, values now), keyframed channels (keys,
+# interpolation, values sampled with FCurve.evaluate — Blender's own evaluator, no frame change), evaluated vs original mesh size
+# (depsgraph, this frame only), linked libraries and images with whether their files are found, and what we could not read.
+# Never: a frame change, a depsgraph update request, an operator, a file read or write (only os.path.exists / os.stat on paths the
+# file names), an evaluation of a driver's Python. Hashing the .blend is the desktop's job (it reads the file outside Blender's main
+# thread). Codes, not sentences: the app writes the words (app/src/loop/blend-source.ts). Evidence: structure = SOURCE_VERIFIED
+# (read from the open file's data), evaluated sizes / FCurve samples / values now = RUNTIME_OBSERVED. Nothing here claims a cause.
+ANALYZE_VERSION = 'pk16-blend-1'
+ANALYZE_MAX_BYTES = 200 * 1024   # the desktop takes answers up to 256 KiB (connections.cjs ackMaxBytes)
+ANALYZE_OBJECTS = 150
+ANALYZE_TREES = 48
+ANALYZE_NODES = 160
+ANALYZE_LINKS = 320
+ANALYZE_SAMPLES = 48
+ANALYZE_CHANNELS = 24
+ANALYZE_DRIVERS = 32
+ANALYZE_IDS = 200
+NODE_BASE = {'rna_type', 'type', 'location', 'location_absolute', 'width', 'width_hidden', 'height', 'dimensions', 'name', 'label',
+             'inputs', 'outputs', 'internal_links', 'parent', 'use_custom_color', 'color', 'color_tag', 'select', 'show_options',
+             'show_preview', 'hide', 'mute', 'show_texture', 'bl_idname', 'bl_label', 'bl_description', 'bl_icon', 'bl_static_type',
+             'bl_width_default', 'bl_width_min', 'bl_width_max', 'bl_height_default', 'bl_height_min', 'bl_height_max',
+             'warning_propagation', 'node_tree', 'is_active_output', 'target'}
+NODE_KNOWN = ('GeometryNode', 'ShaderNode', 'FunctionNode', 'NodeGroup', 'NodeReroute', 'NodeFrame', 'NodeEnable', 'NodeClosure',
+              'NodeCombineBundle', 'NodeSeparateBundle', 'NodeEvaluateClosure', 'NodeGizmo', 'NodeWarning', 'NodeIndexSwitch',
+              'NodeMenuSwitch', 'TextureNode', 'CompositorNode')
+STATE_NODES = {'GeometryNodeSimulationInput': 'simulation', 'GeometryNodeSimulationOutput': 'simulation', 'GeometryNodeRepeatInput': 'repeat',
+               'GeometryNodeRepeatOutput': 'repeat', 'GeometryNodeBake': 'bake'}
+PHYSICS = {'CLOTH', 'SOFT_BODY', 'FLUID', 'DYNAMIC_PAINT', 'PARTICLE_SYSTEM', 'COLLISION', 'OCEAN', 'SMOKE'}
+
+
+def _abspath(path):
+    '''A path the file names, made absolute the way Blender does ('//' = next to the .blend). Read-only.'''
+    import os
+    if not isinstance(path, str) or not path:
+        return ''
+    tool = getattr(getattr(bpy, 'path', None), 'abspath', None)
+    if tool is not None:
+        try:
+            return str(tool(path))
+        except Exception:  # noqa: BLE001 - fall back to the rule below
+            pass
+    if path.startswith('//'):
+        base = os.path.dirname(str(getattr(bpy.data, 'filepath', '') or ''))
+        return os.path.normpath(os.path.join(base, path[2:]))
+    return path
+
+
+def _found(path):
+    import os
+    full = _abspath(path)
+    try:
+        return bool(full) and os.path.exists(full)
+    except (OSError, ValueError):
+        return False
+
+
+def _short(v, n=128):
+    return str(v)[:n] if v is not None else None
+
+
+def _rna_props(owner, skip, limit=24):
+    '''Plain RNA properties of a node / modifier (enum, number, flag, short text) — what the person set in its panel.'''
+    out = {}
+    try:
+        props = list(owner.bl_rna.properties)
+    except Exception:  # noqa: BLE001 - not an RNA struct: no panel values
+        return out
+    for prop in props:
+        ident = getattr(prop, 'identifier', '')
+        if ident in skip or getattr(prop, 'type', '') not in ('BOOLEAN', 'INT', 'FLOAT', 'STRING', 'ENUM') or getattr(prop, 'is_array', False):
+            continue
+        try:
+            out[ident[:64]] = _plain(getattr(owner, ident))
+        except Exception:  # noqa: BLE001 - one odd property must not lose the node
+            continue
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _socket(sock, with_value=True):
+    entry = {'name': _short(getattr(sock, 'name', ''), 64), 'id': _short(getattr(sock, 'identifier', ''), 64),
+             'type': _short(getattr(sock, 'type', '') or getattr(sock, 'bl_idname', ''), 32)}
+    if with_value and hasattr(sock, 'default_value'):
+        try:
+            entry['value'] = _plain(sock.default_value)
+        except Exception:  # noqa: BLE001 - geometry sockets have no value
+            pass
+    if getattr(sock, 'is_linked', False):
+        entry['linked'] = True
+    if getattr(sock, 'hide_value', False):
+        entry['hidden'] = True
+    return entry
+
+
+def _interface(tree):
+    items = []
+    interface = getattr(tree, 'interface', None)
+    try:
+        if interface is not None and hasattr(interface, 'items_tree'):
+            items = [{'name': _short(getattr(it, 'name', ''), 64), 'id': _short(getattr(it, 'identifier', ''), 64), 'inOut': str(getattr(it, 'in_out', '')),
+                      'socket': _short(getattr(it, 'socket_type', ''), 48)} for it in interface.items_tree if getattr(it, 'item_type', '') == 'SOCKET']
+        else:
+            for side, key in (('INPUT', 'inputs'), ('OUTPUT', 'outputs')):
+                items += [{'name': _short(getattr(s, 'name', ''), 64), 'id': _short(getattr(s, 'identifier', ''), 64), 'inOut': side,
+                           'socket': _short(getattr(s, 'bl_socket_idname', getattr(s, 'type', '')), 48)} for s in list(getattr(tree, key, []) or [])]
+    except Exception:  # noqa: BLE001 - an unknown Blender: say the tree, not its interface
+        return []
+    return items[:64]
+
+
+def _tree_entry(tree, users):
+    '''One node tree: nodes (type, panel values, input socket values, Value-node outputs), links (by socket identifier — names may repeat).'''
+    nodes, unsupported, zones = [], [], {}
+    all_nodes = list(getattr(tree, 'nodes', []) or [])
+    for node in all_nodes[:ANALYZE_NODES]:
+        idname = str(getattr(node, 'bl_idname', '') or '')
+        entry = {'name': _short(node.name, 64), 'type': idname[:64], 'label': _short(getattr(node, 'label', '') or '', 64)}
+        if getattr(node, 'mute', False):
+            entry['mute'] = True
+        group = getattr(node, 'node_tree', None)
+        if group is not None:
+            entry['group'] = _short(group.name, 64)
+        props = _rna_props(node, NODE_BASE)
+        if props:
+            entry['props'] = props
+        entry['inputs'] = [_socket(s) for s in list(getattr(node, 'inputs', []) or [])[:24]]
+        entry['outputs'] = [_socket(s, with_value=idname in ('ShaderNodeValue', 'FunctionNodeInputInt', 'FunctionNodeInputBool'))
+                            for s in list(getattr(node, 'outputs', []) or [])[:16]]
+        if idname in STATE_NODES:
+            zones[STATE_NODES[idname]] = zones.get(STATE_NODES[idname], 0) + 1
+        if str(getattr(node, 'type', '')) == 'CUSTOM' or not idname.startswith(NODE_KNOWN):
+            unsupported.append({'code': 'custom-node', 'tree': _short(tree.name, 64), 'node': _short(node.name, 64), 'type': idname[:64]})
+        nodes.append(entry)
+    links = []
+    all_links = list(getattr(tree, 'links', []) or [])
+    for link in all_links[:ANALYZE_LINKS]:
+        try:
+            links.append({'from': _short(link.from_node.name, 64), 'fromSocket': _short(link.from_socket.identifier, 64),
+                          'to': _short(link.to_node.name, 64), 'toSocket': _short(link.to_socket.identifier, 64),
+                          **({'muted': True} if getattr(link, 'is_muted', False) else {}),
+                          **({'invalid': True} if getattr(link, 'is_valid', True) is False else {})})
+        except AttributeError:
+            continue
+    out = {'name': _short(tree.name, 64), 'type': _short(getattr(tree, 'bl_idname', '') or getattr(tree, 'type', ''), 48), 'users': users[:16],
+           'interface': _interface(tree), 'nodes': nodes, 'links': links}
+    if zones:
+        out['zones'] = zones
+    if getattr(tree, 'library', None) is not None:
+        out['library'] = _short(tree.library.name, 64)
+    if len(all_nodes) > ANALYZE_NODES or len(all_links) > ANALYZE_LINKS:
+        out['truncated'] = {'nodes': len(all_nodes), 'links': len(all_links)}
+    return out, unsupported
+
+
+def _fcurve_list(animation, attr='action'):
+    '''FCurve objects of an animation's action: old API or slotted actions (Blender 4.4+ / 5). None when not animated.'''
+    action = getattr(animation, attr, None) if animation is not None else None
+    if action is None:
+        return None
+    try:
+        return list(action.fcurves)
+    except AttributeError:
+        pass
+    try:
+        from bpy_extras import anim_utils
+        bag = anim_utils.action_get_channelbag_for_slot(action, animation.action_slot)
+        return list(bag.fcurves) if bag is not None else []
+    except Exception:  # noqa: BLE001 - animated, channels unreadable
+        return []
+
+
+def _resolve(owner, data_path, index=None):
+    '''The current value at owner.data_path (read-only path_resolve), or None.'''
+    try:
+        value = owner.path_resolve(data_path)
+    except Exception:  # noqa: BLE001 - not resolvable (e.g. removed modifier): unknown
+        return None
+    if index is not None and not isinstance(value, (int, float, str, bool)):
+        try:
+            value = value[index]
+        except Exception:  # noqa: BLE001
+            return None
+    value = _plain(value)
+    return value if isinstance(value, (int, float, bool, str)) else None
+
+
+def _drivers(owner):
+    out = []
+    animation = getattr(owner, 'animation_data', None)
+    for fc in (list(getattr(animation, 'drivers', []) or [])[:ANALYZE_DRIVERS] if animation is not None else []):
+        drv = getattr(fc, 'driver', None)
+        index = int(getattr(fc, 'array_index', 0) or 0)
+        entry = {'prop': _short(fc.data_path, 160), 'index': index, 'kind': str(getattr(drv, 'type', 'SCRIPTED') or 'SCRIPTED'),
+                 'expr': _short(getattr(drv, 'expression', '') or '', 256), 'vars': []}
+        if getattr(drv, 'is_valid', True) is False:
+            entry['invalid'] = True
+        if getattr(drv, 'use_self', False):
+            entry['useSelf'] = True
+        if list(getattr(fc, 'modifiers', []) or []) or list(getattr(fc, 'keyframe_points', []) or []):
+            entry['curve'] = True  # the driver's value goes through an F-curve as well (not translated)
+        now = _resolve(owner, fc.data_path, index)
+        if now is not None:
+            entry['valueNow'] = now
+        for var in list(getattr(drv, 'variables', []) or [])[:8]:
+            v = {'name': _short(getattr(var, 'name', 'var'), 64), 'type': str(getattr(var, 'type', 'SINGLE_PROP') or 'SINGLE_PROP'), 'targets': []}
+            for target in list(getattr(var, 'targets', []) or [])[:2]:
+                tid = getattr(target, 'id', None)
+                t = {'id': _short(getattr(tid, 'name', None), 128), 'idType': str(getattr(target, 'id_type', '') or ''),
+                     'dataPath': _short(getattr(target, 'data_path', '') or '', 160)}
+                if v['type'] == 'TRANSFORMS':
+                    t['transform'] = str(getattr(target, 'transform_type', '') or '')
+                    t['space'] = str(getattr(target, 'transform_space', '') or '')
+                if v['type'] == 'SINGLE_PROP' and tid is not None and t['dataPath']:
+                    value = _resolve(tid, target.data_path)
+                    if value is not None:
+                        t['valueNow'] = value
+                v['targets'].append(t)
+            entry['vars'].append(v)
+        out.append(entry)
+    return out
+
+
+def _channels(animation, samples):
+    curves = _fcurve_list(animation)
+    if curves is None:
+        return None
+    out = []
+    for fc in curves[:ANALYZE_CHANNELS]:
+        keys = list(getattr(fc, 'keyframe_points', []) or [])
+        entry = {'prop': _short(fc.data_path, 160), 'index': int(getattr(fc, 'array_index', 0) or 0), 'keys': len(keys),
+                 'interp': sorted({str(getattr(k, 'interpolation', '')) for k in keys})[:6]}
+        if list(getattr(fc, 'modifiers', []) or []):
+            entry['curveModifiers'] = [str(getattr(m, 'type', '')) for m in fc.modifiers][:6]
+        try:
+            start, end = fc.range()
+            start, end = float(start), float(end)
+        except Exception:  # noqa: BLE001 - no keys
+            start = end = None
+        if start is not None:
+            entry['range'] = [_par_value(start), _par_value(end)]
+            n = 1 if end <= start else max(2, samples)
+            frames = [start + (end - start) * i / (n - 1) for i in range(n)] if n > 1 else [start]
+            try:
+                entry['samples'] = [[_par_value(round(f, 4)), _par_value(float(fc.evaluate(f)))] for f in frames]  # FCurve.evaluate: read-only
+            except Exception:  # noqa: BLE001 - say we could not sample, keep the keys
+                entry['samples'] = None
+        out.append(entry)
+    return out
+
+
+def _mesh_size(data):
+    try:
+        return {'verts': len(data.vertices), 'faces': len(data.polygons)}
+    except Exception:  # noqa: BLE001 - not a mesh
+        return None
+
+
+def _modifier_entry(obj, mod, paths, trees):
+    mpath = paths['mod'].get((obj.name, mod.name))
+    entry = {'name': _short(mod.name, 64), 'type': str(mod.type), 'path': mpath,
+             'viewport': bool(getattr(mod, 'show_viewport', True)), 'render': bool(getattr(mod, 'show_render', True))}
+    props = _rna_props(mod, {'rna_type', 'name', 'type', 'show_viewport', 'show_render', 'show_in_editmode', 'show_on_cage', 'show_expanded',
+                             'is_active', 'is_override_data', 'use_apply_on_spline', 'persistent_uid', 'execution_time', 'use_pin_to_last'})
+    if props:
+        entry['props'] = props
+    if mod.type == 'NODES':
+        group, inputs = _gn_inputs(mod)
+        entry['group'] = group
+        # identifier -> which socket of the group's Group Input node it is (the node tree's links use identifiers)
+        sockets = {}
+        for item in _interface(mod.node_group) if getattr(mod, 'node_group', None) is not None else []:
+            if item['inOut'] == 'INPUT':
+                sockets[item['name']] = item['id']
+        entry['inputs'] = [dict(e, id=sockets.get(e['input'])) for e in inputs]
+        if getattr(mod, 'node_group', None) is not None:
+            trees.setdefault(mod.node_group.name, (mod.node_group, []))[1].append('%s/%s' % (obj.name[:60], mod.name[:60]))
+    if mod.type in PHYSICS:
+        cache = getattr(mod, 'point_cache', None)
+        entry['state'] = {'kind': str(mod.type)}
+        if cache is not None:
+            entry['state'].update(baked=bool(getattr(cache, 'is_baked', False)), disk=bool(getattr(cache, 'use_disk_cache', False)))
+    return entry
+
+
+def analyze_blend(data, scene, depsgraph, paths, opts=None):
+    '''The read-only source analysis (module level so it is testable without a connection). data = bpy.data, paths as pick_paths.'''
+    import os
+    opts = opts if isinstance(opts, dict) else {}
+    only = opts.get('only') if isinstance(opts.get('only'), dict) else {}
+    want_objects = set(x for x in only.get('objects', []) if isinstance(x, str)) if isinstance(only.get('objects'), list) else None
+    want_trees = set(x for x in only.get('trees', []) if isinstance(x, str)) if isinstance(only.get('trees'), list) else None
+    samples = opts.get('samples')
+    samples = samples if isinstance(samples, int) and not isinstance(samples, bool) and 1 <= samples <= 256 else ANALYZE_SAMPLES
+    unsupported = []
+    filepath = str(getattr(data, 'filepath', '') or '')
+    file_info = {'path': filepath[:512], 'saved': bool(getattr(data, 'is_saved', bool(filepath))), 'dirty': bool(getattr(data, 'is_dirty', False))}
+    version = getattr(data, 'version', None)
+    if version is not None:
+        try:
+            file_info['version'] = [int(x) for x in version][:3]
+        except (TypeError, ValueError):
+            pass
+    if filepath:
+        try:
+            st = os.stat(filepath)
+            file_info['size'], file_info['mtime'] = int(st.st_size), round(float(st.st_mtime), 3)
+        except OSError:
+            file_info['missing'] = True
+    render = getattr(scene, 'render', None)
+    fps = getattr(render, 'fps', None)
+    base = getattr(render, 'fps_base', 1.0) or 1.0
+    reply = {'v': 1, 'kind': 'blend', 'adapter': ANALYZE_VERSION, 'readOnly': True,
+             'app': {'name': 'blender', 'version': _short(getattr(getattr(bpy, 'app', None), 'version_string', None), 32)},
+             'file': file_info,
+             'scene': {'name': _short(scene.name, 64), 'frame': getattr(scene, 'frame_current', 0), 'start': getattr(scene, 'frame_start', None),
+                       'end': getattr(scene, 'frame_end', None), 'fps': _par_value(float(fps) / float(base)) if isinstance(fps, (int, float)) else None,
+                       'engine': _short(getattr(render, 'engine', None), 32)},
+             'objects': [], 'trees': [], 'materials': [], 'collections': [], 'libraries': [], 'images': [], 'unsupported': unsupported, 'limits': {}}
+    # instances per maker (Geometry Nodes, particles, collection instances), counted once from the evaluated scene
+    instances, seen = {}, 0
+    try:
+        for inst in depsgraph.object_instances:
+            seen += 1
+            if seen > PICK_INSTANCES:
+                reply['limits']['instances'] = PICK_INSTANCES
+                break
+            if getattr(inst, 'is_instance', False):
+                host = getattr(getattr(inst, 'instance_object', None), 'original', None)
+                key = getattr(host, 'name', None)
+                if key:
+                    instances[key] = instances.get(key, 0) + 1
+    except Exception:  # noqa: BLE001 - no evaluated scene: say so, the structure is still read
+        unsupported.append({'code': 'no-depsgraph'})
+    trees, materials = {}, {}
+    objects = list(scene.objects)
+    if len(objects) > ANALYZE_OBJECTS:
+        reply['limits']['objects'] = len(objects)
+    for obj in objects[:ANALYZE_OBJECTS]:
+        if want_objects is not None and obj.name not in want_objects:
+            continue
+        entry = {'name': _short(obj.name, 128), 'path': paths['obj'].get(obj.name), 'type': str(obj.type),
+                 'data': _short(getattr(getattr(obj, 'data', None), 'name', None), 64),
+                 'parent': _short(getattr(getattr(obj, 'parent', None), 'name', None), 128)}
+        lib = getattr(obj, 'library', None) or getattr(getattr(obj, 'data', None), 'library', None)
+        if lib is not None:
+            entry['library'] = _short(getattr(lib, 'name', ''), 64)
+            unsupported.append({'code': 'linked-data', 'object': entry['name'], 'library': entry['library']})
+        if getattr(obj, 'override_library', None) is not None:
+            entry['override'] = True
+        cols = [c.name for c in list(getattr(obj, 'users_collection', []) or [])][:8]
+        if cols:
+            entry['collections'] = [_short(c, 64) for c in cols]
+        ic = getattr(obj, 'instance_collection', None)
+        if ic is not None:
+            entry['instanceCollection'] = _short(ic.name, 64)
+        entry['modifiers'] = [_modifier_entry(obj, m, paths, trees) for m in list(getattr(obj, 'modifiers', []) or [])[:16]]
+        entry['drivers'] = _drivers(obj)
+        channels = _channels(getattr(obj, 'animation_data', None), samples)
+        if channels is not None:
+            entry['channels'] = channels
+        entry['constraints'] = [{'name': _short(c.name, 64), 'type': str(getattr(c, 'type', '')), 'target': _short(getattr(getattr(c, 'target', None), 'name', None), 128)}
+                                for c in list(getattr(obj, 'constraints', []) or [])[:8]]
+        slots = []
+        for slot in list(getattr(obj, 'material_slots', []) or [])[:8]:
+            mat = getattr(slot, 'material', None)
+            if mat is not None:
+                slots.append(_short(mat.name, 64))
+                materials.setdefault(mat.name, (mat, []))[1].append(obj.name[:60])
+        if slots:
+            entry['materials'] = slots
+        if str(obj.type) == 'MESH':
+            original = _mesh_size(getattr(obj, 'data', None))
+            try:
+                evaluated = _mesh_size(obj.evaluated_get(depsgraph).data)
+            except Exception:  # noqa: BLE001 - not evaluated (hidden, no depsgraph)
+                evaluated = None
+            if original or evaluated:
+                entry['mesh'] = {'original': original, 'evaluated': evaluated, 'frame': getattr(scene, 'frame_current', 0)}
+        if obj.name in instances:
+            entry['instances'] = instances[obj.name]
+        reply['objects'].append(entry)
+    # nested groups: a tree used inside a used tree is read as well (bounded)
+    queue = list(trees.items())
+    while queue and len(trees) < ANALYZE_TREES:
+        name, (tree, _users) = queue.pop(0)
+        for node in list(getattr(tree, 'nodes', []) or [])[:ANALYZE_NODES]:
+            inner = getattr(node, 'node_tree', None)
+            if inner is not None and inner.name not in trees and len(trees) < ANALYZE_TREES:
+                trees[inner.name] = (inner, ['group:' + name[:60]])
+                queue.append((inner.name, trees[inner.name]))
+    for name, (mat, users) in list(materials.items())[:ANALYZE_IDS]:
+        tree = getattr(mat, 'node_tree', None) if getattr(mat, 'use_nodes', True) else None
+        reply['materials'].append({'name': _short(name, 64), 'users': users[:16], 'tree': _short(getattr(tree, 'name', None), 64) if tree is not None else None,
+                                   **({'library': _short(mat.library.name, 64)} if getattr(mat, 'library', None) is not None else {})})
+        if tree is not None and len(trees) < ANALYZE_TREES:
+            trees.setdefault('material:' + name, (tree, ['material:' + name[:60]]))
+    for name, (tree, users) in list(trees.items())[:ANALYZE_TREES]:
+        if want_trees is not None and getattr(tree, 'name', name) not in want_trees and name not in want_trees:
+            continue
+        entry, bad = _tree_entry(tree, users)
+        entry['key'] = _short(name, 72)
+        entry['drivers'] = _drivers(tree)
+        reply['trees'].append(entry)
+        unsupported.extend(bad[:16])
+    for col in list(getattr(data, 'collections', {}).values() if hasattr(getattr(data, 'collections', None), 'values') else getattr(data, 'collections', []) or [])[:ANALYZE_IDS]:
+        reply['collections'].append({'name': _short(col.name, 64), 'children': [_short(c.name, 64) for c in list(getattr(col, 'children', []) or [])][:32],
+                                     'objects': [_short(o.name, 64) for o in list(getattr(col, 'objects', []) or [])][:64],
+                                     **({'library': _short(col.library.name, 64)} if getattr(col, 'library', None) is not None else {})})
+    for lib in list(getattr(data, 'libraries', []) or [])[:ANALYZE_IDS]:
+        found = _found(getattr(lib, 'filepath', ''))
+        reply['libraries'].append({'name': _short(lib.name, 64), 'path': _short(getattr(lib, 'filepath', ''), 512), 'found': found})
+        if not found:
+            unsupported.append({'code': 'library-missing', 'library': _short(lib.name, 64)})
+    for img in list(getattr(data, 'images', []) or [])[:ANALYZE_IDS]:
+        source = str(getattr(img, 'source', 'FILE') or 'FILE')
+        packed = getattr(img, 'packed_file', None) is not None
+        entry = {'name': _short(img.name, 64), 'source': source, 'path': _short(getattr(img, 'filepath', '') or '', 512), 'packed': packed}
+        if source in ('FILE', 'SEQUENCE', 'MOVIE', 'TILED') and not packed:
+            entry['found'] = _found(getattr(img, 'filepath', ''))
+            if not entry['found']:
+                unsupported.append({'code': 'image-missing', 'image': entry['name']})
+        if getattr(img, 'library', None) is not None:
+            entry['library'] = _short(img.library.name, 64)
+        reply['images'].append(entry)
+    return _fit_analysis(reply)
+
+
+def _fit_analysis(reply):
+    '''Keep the answer under ANALYZE_MAX_BYTES: drop the least structural parts first and SAY what was dropped (never silently).'''
+    def size():
+        return len(json.dumps(reply, separators=(',', ':')).encode('utf-8'))
+    trimmed = []
+    steps = [
+        ('samples', lambda: [c.__setitem__('samples', None) for o in reply['objects'] for c in o.get('channels') or []]),
+        ('node-props', lambda: [n.pop('props', None) for t in reply['trees'] for n in t['nodes']]),
+        ('unlinked-values', lambda: [s.pop('value', None) for t in reply['trees'] for n in t['nodes'] for s in n['inputs'] if not s.get('linked')]),
+        ('collections', lambda: reply.__setitem__('collections', [])),
+        ('trees', lambda: reply.__setitem__('trees', reply['trees'][:8])),
+        ('objects', lambda: reply.__setitem__('objects', reply['objects'][:30])),
+    ]
+    for name, step in steps:
+        if size() <= ANALYZE_MAX_BYTES:
+            break
+        step()
+        trimmed.append(name)
+    if trimmed:
+        reply['limits']['trimmed'] = trimmed  # the app can ask again with "only" for the parts it needs in full
+    if size() > ANALYZE_MAX_BYTES:
+        return {'v': 1, 'kind': 'blend', 'adapter': ANALYZE_VERSION, 'readOnly': True, 'unknown': {'code': 'too-big', 'bytes': size()}}
+    return reply
+
+
 def _free_quietly(offscreen):
     '''Free a GPU offscreen that may already be invalid (scene removed, context lost): never raises.'''
     try:
@@ -1611,6 +2072,21 @@ class PictureSender:
             reply['notes'].append({'code': 'paths-fresh'})
         return reply
 
+    def analyze(self, request):
+        '''PK-16 read-only source analysis of the file open in this Blender. Returns the ack data.'''
+        scene = getattr(bpy.context, 'scene', None)
+        if scene is None:
+            return {'v': 1, 'kind': 'blend', 'readOnly': True, 'unknown': {'code': 'scene'}}
+        getter = getattr(bpy.context, 'evaluated_depsgraph_get', None)
+        if getter is None:
+            return {'v': 1, 'kind': 'blend', 'readOnly': True, 'unknown': {'code': 'no-depsgraph'}}
+        paths, fresh = self.pick_paths(scene)
+        reply = analyze_blend(bpy.data, scene, getter(), paths, request)
+        reply['fileLoads'] = self.file_loads
+        if fresh:
+            reply.setdefault('notes', []).append({'code': 'paths-fresh'})
+        return reply
+
     def free_timer_offscreen(self):
         if self.timer_offscreen is not None:
             _free_quietly(self.timer_offscreen)  # review 2026-11-09: this had no try, unlike free_offscreens
@@ -1772,6 +2248,9 @@ class PictureSender:
         if isinstance(command.get('pick'), dict):
             # PK-06: read-only — answers which real object (and what made it) is at that point of that frame
             return attempt('pick', lambda: (True, '', self.pick(command['pick'], time.monotonic())))
+        if isinstance(command.get('analyze'), dict):
+            # PK-16: read-only — the open file's real generating structure (see the PK-16 block above)
+            return attempt('analyze', lambda: (True, '', self.analyze(command['analyze'])))
         if command.get('mcp') in ('start', 'stop'):
             def mcp():
                 done, detail = mcp_server(command['mcp'])
