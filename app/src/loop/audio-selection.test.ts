@@ -243,7 +243,7 @@ describe('장치 suspended · 다른 시계 · 지나간 구간', () => {
 })
 
 describe('탭 처리기(TAP_WORKLET 원문, 가짜 AudioWorkletGlobalScope)', () => {
-  type Msg = { frame: number; n: number; data: Float32Array; dropped: number; disconnected: boolean }
+  type Msg = { frame: number; n: number; data: Float32Array | null; dropped: number; disconnected: boolean }
   function tap(opts: { chunk: number; pool: number; on?: boolean }) {
     const scope = { currentFrame: 0 }, posted: Msg[] = []
     let Cls: (new (o: unknown) => { port: { onmessage: (m: { data: unknown }) => void }; process(i: Float32Array[][], o: Float32Array[][]): boolean }) | undefined
@@ -262,7 +262,7 @@ describe('탭 처리기(TAP_WORKLET 원문, 가짜 AudioWorkletGlobalScope)', ()
       const inp = src.subarray(b * 96, b * 96 + 96), out = new Float32Array(96)
       proc.process([[inp]], [[out]])
       expect([...out]).toEqual([...inp]) // 소리는 바뀌지 않음
-      while (posted.length) { const m = posted.shift()!; st.chunk('a', m.frame, m.data, m.n, { dropped: m.dropped }); proc.port.onmessage({ data: { give: m.data } }) }
+      while (posted.length) { const m = posted.shift()!; st.chunk('a', m.frame, m.data!, m.n, { dropped: m.dropped }); proc.port.onmessage({ data: { give: m.data } }) }
     }
     const ring = st.rings.get('a')!
     expect(ring.start).toBe(777); expect(ring.dropped).toBe(0)
@@ -271,17 +271,29 @@ describe('탭 처리기(TAP_WORKLET 원문, 가짜 AudioWorkletGlobalScope)', ()
   it('메인이 덩어리를 안 돌려주면(늦음) 버리고 센다 → 끊김으로 보임(0으로 채워 소리라 하지 않음)', () => {
     const { proc, scope, posted } = tap({ chunk: 128, pool: 2 })
     for (let b = 0; b < 8; b++) { scope.currentFrame = b * 64; proc.process([[gen(64, sine(500))]], [[new Float32Array(64)]]) }
-    expect(posted.length).toBe(2) // 덩어리 2개(=256샘플)만 — 나머지 256샘플 버림
+    // 덩어리 2개(=256샘플) + 덩어리가 떨어진 **그 순간** 버린 수만 알림(64) + 덩어리 하나만큼(128) 쌓였을 때 또 알림 — 덩어리가 끝내 안 돌아와도 버린 수가 0으로 남지 않음
+    expect(posted.map((m) => [m.n, m.dropped])).toEqual([[128, 0], [128, 0], [0, 64], [0, 128]])
+    expect(posted[2]!.data).toBeNull()
     const st = new AudioTapStore(); st.context(CLOCK, SR); st.device('running')
-    for (const m of posted) st.chunk('a', m.frame, m.data, m.n, { dropped: m.dropped })
+    for (const m of posted) st.chunk('a', m.frame, m.data ?? new Float32Array(0), m.n, { dropped: m.dropped })
+    expect(st.rings.get('a')!.dropped).toBe(192) // 덩어리를 하나도 돌려주지 않은 상태에서도 이미 셈
     proc.port.onmessage({ data: { give: posted[0]!.data } })
     scope.currentFrame = 512; proc.process([[gen(64, sine(500))]], [[new Float32Array(64)]])
     scope.currentFrame = 576; proc.process([[gen(64, sine(500))]], [[new Float32Array(64)]])
-    const m = posted[2]!
-    expect(m.frame).toBe(512); expect(m.dropped).toBe(256)
-    st.chunk('a', m.frame, m.data, m.n, { dropped: m.dropped })
+    const m = posted[4]!
+    expect(m.frame).toBe(512); expect(m.dropped).toBe(64) // 아직 안 알린 나머지는 다음 덩어리에 — 합 256 = 실제로 버린 샘플
+    expect(posted.reduce((n, x) => n + x.dropped, 0)).toBe(256)
+    st.chunk('a', m.frame, m.data!, m.n, { dropped: m.dropped })
     const r = selectAudio(st, W(0, 640), rules({}))
     expect(r.gaps.some((g) => g.from === 256 && g.to === 512 && /넘쳐 버린 샘플 256/.test(g.why))).toBe(true)
+  })
+  it('버리는 중에 꺼지면(on:false) 아직 안 알린 버린 수를 알리고 멈춤 — 끝까지 0으로 남지 않음', () => {
+    const { proc, scope, posted } = tap({ chunk: 128, pool: 1 })
+    for (let b = 0; b < 3; b++) { scope.currentFrame = b * 64; proc.process([[gen(64, sine(500))]], [[new Float32Array(64)]]) }
+    expect(posted.reduce((n, x) => n + x.dropped, 0)).toBe(64) // 덩어리 1개 + 버리기 시작 알림 64
+    scope.currentFrame = 192; proc.process([[gen(64, sine(500))]], [[new Float32Array(64)]]) // 64 더 버림(아직 덩어리 하나만큼 안 됨 → 알림 대기)
+    proc.port.onmessage({ data: { on: false } })
+    expect(posted.reduce((n, x) => n + x.dropped, 0)).toBe(128)
   })
   it('블록이 건너뛰면 덩어리를 끊어 보냄 · 입력 연결 없음 = disconnected · 꺼지면 보내지 않음', () => {
     const { proc, scope, posted } = tap({ chunk: 1024, pool: 4 })

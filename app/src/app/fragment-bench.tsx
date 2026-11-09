@@ -6,6 +6,20 @@ import { suggestBindings } from '../loop/bindings.ts'
 import { observeChange } from '../loop/ai-observe.ts'
 import { closureLine } from '../loop/closure.ts'
 import { Sparkline } from './loop-ui.tsx'
+import { replayTrajectory, type AudioSegment, type Grade, type Segment, type TrajectoryReplay } from '../loop/trajectory.ts'
+
+const GRADE_NAME: Record<Grade, string> = { EXACT: '정확 재현', BOUNDED: '근사(허용치 안)', DIVERGED: '달라짐', UNVERIFIED: '미검증' }
+const GRADE_COLOR: Record<Grade, string> = { EXACT: '#3f9f6f', BOUNDED: '#9aae45', DIVERGED: '#d0623a', UNVERIFIED: '#8a8a8a' }
+const num = (v: number | null) => (v === null ? '—' : v === 0 ? '0' : v.toExponential(1))
+/** PK-09 구간 띠: 시간 비율대로 등급 칸(색 + 글 — 색만으로 뜻을 싣지 않음) */
+function GradeStrip({ segs, from, to, label }: { segs: readonly { a: number; b: number; grade: Grade; title: string }[]; from: number; to: number; label: string }) {
+  const span = Math.max(1e-9, to - from)
+  return <span className="bench-strip" role="img" aria-label={label} style={{ display: 'flex', width: 200, height: 10, border: '1px solid var(--line, #555)' }}>
+    {segs.map((s, i) => <span key={i} data-grade={s.grade} title={s.title} style={{ flex: `${Math.max(0.002, (s.b - s.a) / span)} 0 0`, background: GRADE_COLOR[s.grade], backgroundImage: s.grade === 'UNVERIFIED' ? 'repeating-linear-gradient(45deg, transparent 0 3px, rgba(0,0,0,.35) 3px 5px)' : undefined }} />)}
+  </span>
+}
+const segText = (s: Segment) => `${GRADE_NAME[s.grade]} ${s.from.toFixed(2)}–${s.to.toFixed(2)}초${s.grade !== 'EXACT' && s.maxAbs !== null ? ` · 최대 차 ${num(s.maxAbs)}` : ''} · 근거 ${s.evidence}${s.warnings.length ? ` · ${s.warnings.join(' · ')}` : ''}`
+const audioText = (s: AudioSegment, sr: number) => `${GRADE_NAME[s.grade]} 샘플 ${s.fromSample}–${s.toSample}(${((s.toSample - s.fromSample) / sr * 1000).toFixed(0)}ms)${s.grade !== 'EXACT' && s.maxAbs !== null ? ` · 최대 차 ${num(s.maxAbs)}` : ''}${s.warnings.length ? ` · ${s.warnings.join(' · ')}` : ''}`
 
 /**
  * PD-04 조각 작업대: 뜯은 조각을 **펼쳐서** 그 안의 실제 법칙(값·식)·잘린 입력(소켓)·담은 상태를 직접 바꾸고, 조각만 따로 돌려
@@ -20,7 +34,17 @@ export function FragmentBench({ item, onPaste, onClose, project, onAssemble }: {
   const [sockets, setSockets] = useState<Record<string, string>>({}), [useState0, setUseState] = useState(true)
   const [run, setRun] = useState<{ base: ReturnType<typeof runFragment>; edited: ReturnType<typeof runFragment> } | null>(null)
   const edits = (): FragmentEdits => ({ params, code, sockets: Object.fromEntries(Object.entries(sockets).filter(([, v]) => v.trim() !== '').map(([k, v]) => [k, Number(v)])), useState: useState0 })
-  const go = () => setRun({ base: runFragment(obj.ruleJson, closure, obj.state ?? [], { useState: useState0 }), edited: runFragment(obj.ruleJson, closure, obj.state ?? [], edits()) })
+  // PK-09: 뜯을 때 기록한 궤적이 있으면 "원래와 같은가"(고치지 않은 조각) + "고친 조각을 원래 입력으로"(고쳤을 때) — 돌려 볼 때만(평소 화면에 검증을 늘 띄우지 않음)
+  const [fid, setFid] = useState<{ check: TrajectoryReplay; drive: TrajectoryReplay | null } | null>(null)
+  const go = () => {
+    const e = edits()
+    setRun({ base: runFragment(obj.ruleJson, closure, obj.state ?? [], { useState: useState0 }), edited: runFragment(obj.ruleJson, closure, obj.state ?? [], e) })
+    if (obj.trajectory) {
+      const check = replayTrajectory(obj.trajectory, obj.ruleJson, closure, { legacyState: obj.state ?? [] })
+      const touched = Object.values(e.params ?? {}).some((x) => Object.keys(x).length) || Object.keys(e.code ?? {}).length > 0 || Object.keys(e.sockets ?? {}).length > 0 || e.useState === false
+      setFid({ check, drive: touched ? replayTrajectory(obj.trajectory, obj.ruleJson, closure, { edits: e, legacyState: obj.state ?? [] }) : null })
+    } else setFid(null)
+  }
   // PD-05 어디에 다시 이을까: 잘린 입력 ← 지금 작품의 같은 분야 출력 · 조각의 출력 → 지금 작품의 입력. 기본은 안 이음(지어서 잇지 않음)
   const [sockPick, setSockPick] = useState<Record<string, string>>({}), [outPick, setOutPick] = useState<Record<string, string>>({})
   const binds = useMemo(() => project ? suggestBindings(closure, project) : [], [project, closure])
@@ -63,6 +87,34 @@ export function FragmentBench({ item, onPaste, onClose, project, onAssemble }: {
         return <div key={`${o.id}|${o.what}`} className="bench-series" data-what={o.what} data-same={same ? 'true' : 'false'}><span>{o.label} · {o.what}{same ? ' · 안 바뀜' : ''}</span>
           {b && <Sparkline values={b.values} width={200} height={28} label={`원래 ${o.what}`} />}<Sparkline values={o.values} width={200} height={28} label={`고친 ${o.what}`} /></div> })}
       <small className="muted">조각만 따로 {run.edited.startedFromState.length ? '담은 상태에서 ' : '처음부터 '}4초 돌린 근사(1/30초 간격) · 위 = 원래, 아래 = 고친 것</small>
+      {obj.trajectoryBroken && <p className="conflict" role="alert" data-testid="bench-trajectory-broken">원래 입력·상태 기록을 읽지 못했어요({obj.trajectoryBroken}) — 원래와 같은지 확인할 수 없어요(미검증)</p>}
+      {!obj.trajectory && !obj.trajectoryBroken && <p className="muted" data-testid="bench-fidelity-none">이 조각에는 뜯을 때의 원래 입력·상태 기록이 없어 단독 실행이 원래와 같은지 확인할 수 없어요(미검증)</p>}
+      {obj.trajectory && fid && <Fidelity fid={fid} traj={obj.trajectory} />}
+    </div>}
+  </section>
+}
+
+/** PK-09 원래와 같은가: 출력마다 구간 띠 + 수치 + 근거 · 담지 못한 구간 · 소리 같은 샘플 대조 · 고친 조각을 원래 입력으로 돌린 차이 */
+function Fidelity({ fid, traj }: { fid: { check: TrajectoryReplay; drive: TrajectoryReplay | null }; traj: NonNullable<NonNullable<LibraryItem['object']>['trajectory']> }) {
+  const { check, drive } = fid, from = traj.window.from, to = traj.window.to
+  return <section className="bench-fidelity" data-testid="bench-fidelity" aria-label="원래와 같은가" data-mode={check.mode}>
+    <h3>원래와 같은가 <span className="muted">조각만 따로 · 뜯을 때의 시각·간격·입력·상태로 {from.toFixed(2)}–{to.toFixed(2)}초 · 허용치 {check.tolerance}</span></h3>
+    {check.problems.map((p) => <p key={p} className="conflict" role="alert">{p}</p>)}
+    {check.warnings.map((w) => <p key={w} className="conflict">{w}</p>)}
+    <ul className="bench-fidelity-outputs">{check.outputs.map((o) => <li key={o.key} data-key={o.key} data-worst={o.worst}>
+      <span>{o.label} · <b>{o.worst === 'EXACT' ? '전 구간 정확 재현' : o.divergedAt !== null ? `${o.divergedAt.toFixed(2)}초부터 달라짐` : GRADE_NAME[o.worst]}</b></span>
+      <GradeStrip label={`${o.label} 구간별 재현`} from={from} to={to} segs={o.segments.map((s) => ({ a: s.from, b: s.to, grade: s.grade, title: segText(s) }))} />
+      <small className="muted">{o.segments.map(segText).join(' / ')}</small>
+    </li>)}</ul>
+    {traj.unknown.length > 0 && <ul className="bench-fidelity-unknown">{traj.unknown.map((u, i) => <li key={i} className="muted" data-grade="UNVERIFIED">담지 못한 구간 {u.from.toFixed(2)}–{u.to.toFixed(2)}초: {u.why}</li>)}</ul>}
+    {traj.audio.filter((a) => a.fidelity).map((a) => { const f = a.fidelity!; return <div key={a.voiceId} className="bench-fidelity-audio" data-voice={a.voiceId}>
+      <span>소리 {a.voiceId} · 같은 샘플 대조(탭) · 원래 RMS {f.original.rms.toFixed(4)} / 다시 그림 {f.replay.rms.toFixed(4)}{f.gain !== null ? ` · 세기 비 ×${f.gain.toFixed(3)}` : ''}</span>
+      <GradeStrip label={`소리 ${a.voiceId} 구간별 재현`} from={a.window.startSample} to={a.window.endSample} segs={f.segments.map((s) => ({ a: s.fromSample, b: s.toSample, grade: s.grade, title: audioText(s, a.window.sampleRate) }))} />
+      {f.why.map((w) => <small key={w} className="muted">{w}</small>)}
+    </div> })}
+    {traj.limits.length > 0 && <details><summary className="muted">이 기록이 담지 않는 것</summary><ul>{traj.limits.map((l) => <li key={l} className="muted">{l}</li>)}</ul></details>}
+    {drive && <div className="bench-fidelity-drive" data-testid="bench-fidelity-drive"><b>고친 조각을 원래 입력으로 돌림</b> <span className="muted">(재현 검사 아님 — 고쳐서 생긴 차이)</span>
+      <ul>{drive.outputs.map((o) => { const d = o.segments.reduce((m, s) => Math.max(m, s.maxAbs ?? 0), 0); return <li key={o.key} data-key={o.key}>{o.label}: {o.divergedAt !== null ? `${o.divergedAt.toFixed(2)}초부터 달라짐 · 최대 차 ${num(d)}` : d > 0 ? `허용치 안 차이(최대 ${num(d)})` : '원래와 같음'}</li> })}</ul>
     </div>}
   </section>
 }

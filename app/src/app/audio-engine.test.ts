@@ -104,6 +104,19 @@ describe('PK-08 목소리별 탭(가짜 Web Audio + 가짜 AudioWorklet)', () =>
     v.setTaps(null)
     expect(tap.port.sent.at(-1)!.m).toEqual({ on: false })
   })
+  it('PK-09 식 소리 처리기의 상태 보고(0.25초마다)를 탭 듣는 쪽(exprState)으로 넘김 — 보고 칸이 없는 옛 보고는 그대로', async () => {
+    const v = await boot()
+    const states: [string, unknown][] = []
+    const { l } = listener(); v.setTaps({ ...l, exprState: (id: string, st: unknown) => states.push([id, st]) })
+    const { programOf } = await import('../loop/expr-voice.ts')
+    v.update(new Map(), 1, new Map([['e1', { source: 'sin(t)', prog: programOf('sin(t)'), error: null, x: 0.2, level: 0.5 }]]))
+    const node = nodes.find((n) => n.name === 'cw-expr-voice')!
+    const st = { at: 9000, own: 4096, prev: 0.1, px: 0.2, x: 0.2, vars: [] }
+    node.port.onmessage!({ data: { bad: 0, clipped: 0, n: 4096, state: st } })
+    node.port.onmessage!({ data: { bad: 0, clipped: 0, n: 4096 } })
+    expect(states).toEqual([['e1', st]])
+    expect(v.exprReports.get('e1')).toEqual({ bad: 0, clipped: 0, n: 4096 })
+  })
   it('끄면 장치 상태를 알림(off) · 탭 처리기를 못 올리면 이유 + 소리는 탭 없이 그대로', async () => {
     const v = await boot()
     const { got, l } = listener(); v.setTaps(l)

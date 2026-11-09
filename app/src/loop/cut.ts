@@ -75,7 +75,17 @@ export const socketKey = (nodeId: NodeId, portId: string) => `${nodeId}.${portId
  * 조각만으로 된 작은 작품: 조각 노드 + 결과(Result). 조각에서 그림·소리를 내는 노드를 결과에 잇고(그림 = 이어진 형태가 있으면 형태, 없으면 첫 그림 노드),
  * 소켓은 edits.sockets에 값이 있으면 상수 식 노드로 잇는다. 잘못된 값·식은 명령이 거절 → 문제로 돌려줌(작품은 원래 것 그대로).
  */
-export function fragmentProject(ruleJson: string, closure: Pick<Closure, 'sockets'>, edits: FragmentEdits = {}): { project: Project; problems: string[] } {
+/**
+ * PK-09 "원래 입력 기록" 노드: 조각 단독 실행에서 잘린 입력(소켓)을 **기록된 그대로** 구동한다. 바깥 입력과 같은 길(external-read · SimLive.externalInput)로
+ * 값을 받으므로 값이 바뀌지 않고 그대로 들어간다(정규화·보간 없음). 값이 없는 바퀴는 0(그렇다고 궤적 비교가 경고).
+ */
+export const TRAJECTORY_INPUT_TAG = 'trajectory-input'
+export function trajectoryInputNode(id: string, label: string): GraphNode {
+  return { id, kind: 'source', label: `원래 입력 기록 → ${label}`.slice(0, 120), mock: false, effects: ['external-read'], tags: [TRAJECTORY_INPUT_TAG], ports: [{ id: 'value', label: '기록된 값', direction: 'out', domain: 'control' }], params: [], feedthrough: [] }
+}
+
+/** players: 소켓 열쇠 → 그 소켓을 기록으로 구동할 입력 노드 id(PK-09 trajectory.ts). 고정 값(edits.sockets)이 있으면 그것이 먼저(사람이 정한 값) */
+export function fragmentProject(ruleJson: string, closure: Pick<Closure, 'sockets'>, edits: FragmentEdits = {}, players?: ReadonlyMap<string, NodeId>): { project: Project; problems: string[] } {
   const seed = createSeedProject()
   const result = seed.composition.nodes['node-result']!
   const base: Project = { ...seed, id: 'fragment', name: '조각 작업대', composition: { nodes: { [result.id]: result }, nodeOrder: [result.id], edges: {}, edgeOrder: [] }, layout: { ...seed.layout, nodes: { [result.id]: { x: 900, y: 120 } } } }
@@ -93,6 +103,12 @@ export function fragmentProject(ruleJson: string, closure: Pick<Closure, 'socket
   // 소켓 → 상수
   closure.sockets.forEach((s, i) => {
     const v = edits.sockets?.[socketKey(s.nodeId, s.portId)]
+    const player = players?.get(socketKey(s.nodeId, s.portId))
+    if (v === undefined && player && s.domain === 'control') {
+      ops.push({ type: 'node.add', args: { node: trajectoryInputNode(player, s.label), position: { x: -160, y: 80 + i * 120 } } })
+      ops.push({ type: 'edge.connect', args: { edge: { id: `${player}-edge`, source: { nodeId: player, portId: 'value' }, target: { nodeId: s.nodeId, portId: s.portId } } } })
+      return
+    }
     if (v === undefined) return
     if (!Number.isFinite(v)) { problems.push(`${s.label}: 숫자가 아니에요`); return }
     if (s.domain !== 'control') { problems.push(`${s.label}: ${s.domain} 입력에는 고정 숫자를 넣을 수 없어요(조절 입력만) — 이 자리는 다른 ${s.domain === 'image' ? '그림(입자 등)' : s.domain} 노드를 이어야 해요`); return }
