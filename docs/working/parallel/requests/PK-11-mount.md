@@ -24,7 +24,7 @@
 요청 뒤에는 그 노드가 "원래 작품에 없는 노드 — 갈라진 쪽(부모 버전)에서 생겼어요" 더하기 항목(+필수 표시)으로 나와 가져올 수 있다(unit `adopt.test.ts` "다른 parent·child 버전").
 
 ## 시험
-- unit: `adopt.test.ts`(12) — 4번째 인자 길·3-way·자식 버전·실행 취소 1번 = 원래 그대로(serializeProject 같음) PASS.
+- unit: `adopt.test.ts`(13) — 4번째 인자 길·3-way·자식 버전·실행 취소 1번 = 원래 그대로(serializeProject 같음) PASS.
 - jsdom: `adopt-ui.test.tsx`(4) — `original`을 준 화면: 충돌 줄 "원래도 바뀜: 0.300" · 가져오기 전 확인 · 그래도 가져오기 = 고른 그대로 PASS.
 - **이 worktree에서 임시로 붙여 돌림(되돌림):** `adopt.spec.ts` + `loop.spec.ts` "이것만 가져오기" **2 passed**(로컬 Chromium 1243, flock) — 처음엔 3-way로 가져오면 항목이 사라지며 결과 글도 사라져 실패 → adopt-ui.tsx에서 고침.
 - 붙인 뒤(총괄): e2e `loop.spec.ts:1868`(이것만 가져오기 — 원래에서도 바뀐 값 확인)과 `adopt.spec.ts` 다시. `adopt.spec.ts`의 `data-against`가 `original`로 바뀜(지금 시험은 그 값을 보지 않음).
