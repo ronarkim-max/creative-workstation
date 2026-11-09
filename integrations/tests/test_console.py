@@ -68,6 +68,11 @@ class ConsoleRunner(unittest.TestCase):
         ok, _, data = self.c.handle(signed('x * 2', 'c00000002'))
         self.assertEqual(data['value'], '84', '앞 실행의 변수가 남고 식이면 값을 돌려줌')
         self.assertEqual(data['by'], 'person')
+        ok, _, data = self.c.handle(signed('y = 2\ny * 3', 'c0000000e'))
+        self.assertEqual(data['value'], '6', '여러 줄이면 마지막 식의 값(파이썬 콘솔처럼)')
+        ok, _, data = self.c.handle(signed('def f(:\n  pass', 'c0000000f'))
+        self.assertEqual(data['result'], 'error')
+        self.assertIn('SyntaxError', data['err'])
 
     def test_error_is_returned_as_traceback_not_raised(self):
         ok, _, data = self.c.handle(signed('1/0', 'c00000003'))

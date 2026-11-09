@@ -303,9 +303,11 @@ test('loopback Max: 진짜 cw_max_net.js가 기록에 직접 답하고, 서명 �
   assert.equal(err.result, 'error'); assert.match(err.err, /nope/);
   const bad = await pic.request({ v: 1, console: { id: 'c88888888888', code: 'return 1', by: 'ai', limit: 5, mac: 'f'.repeat(64) } }, 3000);
   assert.equal(bad.status, 'rejected'); assert.match(bad.detail, /not signed/);
-  const l = await con.bridgeLog({ program: 'max', since: 0 });
-  assert.equal(l.status, 'ok');
-  const texts = l.lines.filter((x) => x.src === 'bridge').map((x) => x.text).join(' | ');
+  // the bridge says "연결됨" only after the app kept the connection 1 s (MAX-RECONNECT-STORM) — collect until it is there
+  let since = 0; const got = [];
+  await until('Max 다리 기록의 연결 줄', async () => { const a = await con.bridgeLog({ program: 'max', since }); since = a.next; got.push(...a.lines); return a.status === 'ok' && got.some((x) => /앱에 연결됨\(7424\)/.test(x.text)); }, 6000);
+  const l = { facts: (await con.bridgeLog({ program: 'max', since })).facts };
+  const texts = got.filter((x) => x.src === 'bridge').map((x) => x.text).join(' | ');
   assert.match(texts, /앱에 연결됨\(7424\)/); assert.match(texts, /by person: ok/); assert.match(texts, /by person: error/); assert.match(texts, /not signed/);
   assert.equal(l.facts.port, 7424);
 });

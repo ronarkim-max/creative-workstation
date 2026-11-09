@@ -81,7 +81,7 @@ test('다리 기록·스크립트 콘솔: 프로그램별 기록(HTML 안 됨)·
   await page.getByRole('tab', { name: 'Blender' }).click()
   await expect(page.getByRole('note')).toContainText('되돌리기 안 됨')
   await expect(page.getByRole('note')).toContainText('시험 사본')
-  await page.getByLabel('Blender 스크립트').fill('print("hi")')
+  await page.getByRole('textbox', { name: 'Blender 스크립트' }).fill('print("hi")')
   await page.getByRole('button', { name: '실행 (되돌리기 안 됨)' }).click()
   const results = page.getByRole('list', { name: '실행 결과' })
   await expect(results).toContainText('사람 · 실행됨 · ok · 4 ms')
@@ -107,7 +107,7 @@ test('다리 기록·스크립트 콘솔: 프로그램별 기록(HTML 안 됨)·
   expect((await calls('run')).length).toBe(3)
   await page.getByLabel('AI 콘솔 자유 사용').uncheck()
   expect((await calls('free')).at(-1)).toEqual({ on: false })
-  await page.getByRole('button', { name: '복사' }).first().click()
+  await results.getByRole('button', { name: '복사', exact: true }).first().click()
   await expect.poll(async () => page.evaluate(() => (globalThis as unknown as { __copied: string[] }).__copied.at(-1) ?? '')).toMatch(/^Blender · AI\(자유 사용\) · ran · ok/)
 
   expect(await page.evaluate(() => (globalThis as unknown as { __xss?: number }).__xss)).toBeUndefined()

@@ -16,6 +16,7 @@ link-token은 앱이 켤 때마다 새로 만드는 비밀 값(~/Documents/Creat
 끝난 뒤에 끊는다 · 스크립트가 맨 except:로 잡으면 계속 갈 수 있다 · 줄마다 확인하므로 Python 코드가 느려진다.
 되돌리기: 앱은 스크립트가 무엇을 바꾸는지 다 알 수 없다 — 되돌리기 없음(앱 화면이 실행 전에 그렇게 말한다).
 """
+import ast
 import collections
 import hashlib
 import hmac
@@ -161,19 +162,18 @@ class Console:
             return tracer
 
         value, result = None, 'ok'
-        try:
-            compiled, is_expr = compile(code, '<cw console>', 'eval'), True
-        except SyntaxError:
-            compiled, is_expr = None, False
         old_out, old_err, old_trace = sys.stdout, sys.stderr, sys.gettrace()
         sys.stdout, sys.stderr = out, err
         sys.settrace(tracer)
         try:
-            if compiled is None:
-                compiled = compile(code, '<cw console>', 'exec')
-            answer = eval(compiled, self.namespace)  # noqa: S307 - the person's (or a permitted AI's) own script, signed by the app
-            if is_expr and answer is not None:
-                value = repr(answer)
+            # Like Python's own console: when the last statement is an expression, its value is shown (the rest runs first).
+            tree = ast.parse(code, '<cw console>', 'exec')
+            tail = ast.Expression(tree.body.pop().value) if tree.body and isinstance(tree.body[-1], ast.Expr) else None
+            exec(compile(tree, '<cw console>', 'exec'), self.namespace)  # noqa: S102 - the person's (or a permitted AI's) own script, signed by the app
+            if tail is not None:
+                answer = eval(compile(tail, '<cw console>', 'eval'), self.namespace)  # noqa: S307 - same
+                if answer is not None:
+                    value = repr(answer)
         except Stopped as stop:
             result = state['why'] or 'stopped'
             err.write('%s: %s\n' % (result, stop))
