@@ -295,10 +295,14 @@ def _ack(command, result):
     ack = command.get("ack")
     if not isinstance(ack, str) or not 1 <= len(ack) <= 64:
         return
-    # applied may carry a note: (True, "detail")
-    note = result[1] if isinstance(result, tuple) and len(result) == 2 and result[0] is True else None
+    # applied may carry a note: (True, "detail"); a read answer also carries data: (True, "detail", {...}) (PK-07 pick)
+    data = result[2] if isinstance(result, tuple) and len(result) == 3 and result[0] is True and isinstance(result[2], dict) else None
+    note = result[1] if isinstance(result, tuple) and len(result) in (2, 3) and result[0] is True else None
     done = result is True or note is not None
-    body = json.dumps({"v": 1, "ack": ack, "status": "applied" if done else "rejected", "detail": str(note)[:380] if note is not None else "" if done else str(result)[:200]}, separators=(",", ":")).encode("utf-8")
+    answer = {"v": 1, "ack": ack, "status": "applied" if done else "rejected", "detail": str(note)[:380] if note is not None else "" if done else str(result)[:200]}
+    if data is not None:
+        answer["data"] = data
+    body = json.dumps(answer, separators=(",", ":")).encode("utf-8")
     _acks.append(b"CWK1" + struct.pack(">I", len(body)) + body)
 
 def _read_commands():
@@ -360,6 +364,10 @@ def _read_commands():
             _ack(command, _run("versions", _apply_branch, command["branch"]))
         if isinstance(command, dict) and command.get("v") == 1 and "unbranch" in command:
             _ack(command, _run("versions", _apply_unbranch, command["unbranch"]))
+        if isinstance(command, dict) and command.get("v") == 1 and isinstance(command.get("pick"), dict):
+            _guarded_pick(command)  # answered (with data) when every Render Pick is read, usually this same frame
+        if isinstance(command, dict) and command.get("v") == 1 and isinstance(command.get("contrib"), dict):
+            _ack(command, _run("contrib experiment", _contrib, command["contrib"]))
     if newest_picture is not None:
         _optional("blender picture", _apply_blender_picture, newest_picture)
     if newest_app is not None:
@@ -798,6 +806,170 @@ def _apply_view(path):
     elif isinstance(path, str) and (path in _thumb_paths or path in _version_roots()):
         op("view_src").par.top = path
 
+# PK-07 (2026-11-09): "what made this point of the picture?" ({"v":1,"pick":{"frameId","u","v","ageMs","view"},"ack"}).
+# u,v = the place in the shown picture, 0..1, v from the TOP (the app's way); TD's own v runs from the bottom.
+# The work is in our Text DAT pick_code (integrations/td_pick.py): it only READS the person's TOPs (TOP.sample) and
+# picks a Render TOP with our own Render Pick DAT inside /cw_probe. The answer is an ack with data (steps, render picks)
+# or an "unknown" reason (old picture, the network changed after that picture, the app shows another stage).
+_picks = []
+_shape = None        # the network's shape (paths, types, wires, references, expressions -- not values) last seen
+_shape_at = None     # monotonic time it last changed
+_sent_pictures = 0   # pictures sent on this connection
+_last_picture_at = None
+PICK_TRIES = 6       # frames to wait for a Render Pick DAT answer
+
+def _pick_module():
+    code = op("pick_code")
+    try:
+        module = code.module if code is not None else None
+        return module if hasattr(module, "trace") else None
+    except Exception as error:
+        print("Creative Workstation: pick_code does not load: " + repr(error)[:200])
+        return None
+
+def _shape_of(snapshot):
+    return json.dumps([[o["path"], o["type"], o["inputs"], o["refs"], [[p["name"], p["mode"], p.get("expr")] for p in o["pars"] if p["mode"] != "constant"]]
+                       for o in snapshot["ops"]], separators=(",", ":"))
+
+def _note_shape(snapshot, now):
+    global _shape, _shape_at
+    if snapshot is None:
+        return
+    shape = _shape_of(snapshot)
+    if shape != _shape:
+        _shape_at = None if _shape is None else now  # the first shape seen is not a change
+        _shape = shape
+
+def _start_pick(command):
+    item = command["pick"]
+    u, v, frame_id, age, view = item.get("u"), item.get("v"), item.get("frameId"), item.get("ageMs", 0), item.get("view")
+    numbers = (u, v, age)
+    if not all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in numbers) or not (0 <= u < 1 and 0 <= v < 1 and 0 <= age <= 600000):
+        _ack(command, "bad pick request")
+        return
+    if not isinstance(frame_id, int) or isinstance(frame_id, bool) or frame_id < 0 or not (view is None or isinstance(view, str)):
+        _ack(command, "bad pick request")
+        return
+    mod = _pick_module()
+    if mod is None:
+        _ack(command, "pick code is not installed in this TouchDesigner: run touchdesigner_refresh_bridge.py once")
+        return
+    for old in _picks[:]:  # a newer click wins; the older one is answered as superseded
+        _finish_pick(old, "a newer pick replaced this one")
+    now = time.monotonic()
+    _note_shape(_optional("structure", _snapshot, op("out_picture")), now)
+    shown = op("view_src").par.top.eval() if op("view_src") is not None else None
+    shown_path = getattr(shown, "path", None)
+    data = {"v": 1, "frameId": frame_id, "uv": [u, v], "shown": shown_path, "tdFrame": float(getattr(absTime, "frame", 0)),
+            "sentPictures": _sent_pictures, "pictureAgoMs": None if _last_picture_at is None else round((now - _last_picture_at) * 1000),
+            "shapeAgoMs": None if _shape_at is None else round((now - _shape_at) * 1000)}
+    unknown = None
+    if age > 1500:
+        unknown = "the picture that was clicked is %.1f s old: what is there now is not known" % (age / 1000.0)
+    elif _shape_at is not None and (now - _shape_at) * 1000 <= age + 250:
+        unknown = "the TouchDesigner network changed %d ms ago, after (or while) the clicked picture was made" % round((now - _shape_at) * 1000)
+    elif shown_path is None:
+        unknown = "nothing is shown (view_src selects no TOP)"
+    elif view is not None and view != shown_path:
+        unknown = "the app shows " + view[:120] + " but TouchDesigner now shows " + shown_path[:120]
+    elif mod.protected_by(shown) is not None:
+        unknown = "the shown picture is inside a private (protected) component"
+    if unknown is not None:
+        data["unknown"] = unknown
+        _ack(command, (True, "", data))
+        return
+    result = mod.trace(shown, u, 1.0 - v, find=op)
+    data["steps"], data["truncated"] = result["steps"], result["truncated"]
+    renders = []
+    for k, index in enumerate(result["renders"][:4]):
+        step = data["steps"][index]
+        try:
+            skipped = mod.start_render_pick(parent(), k, step["path"], step["uv"][0], step["uv"][1])
+            if skipped:
+                step["note"] = "Render Pick DAT has no " + ", ".join(skipped) + " here"
+            renders.append((k, index))
+        except Exception as error:
+            step["pick"] = {"none": "render pick failed: " + repr(error)[:160]}
+    for index in result["renders"][4:]:
+        data["steps"][index]["pick"] = {"none": "more than 4 Render TOPs: not picked"}
+    _picks.append({"command": command, "data": data, "renders": renders, "tries": 0})
+    _pick_tick()
+
+def _guarded_pick(command):
+    """A pick that breaks answers 'rejected' with the error (never stops the picture); it is not switched off for good,
+    because the next click may be on a different network."""
+    try:
+        if command is None:
+            _pick_tick()
+        else:
+            _start_pick(command)
+    except (BlockingIOError, InterruptedError, ConnectionError):
+        raise
+    except Exception as error:
+        print("Creative Workstation: pick failed: " + repr(error)[:300])
+        answered = False
+        for pending in _picks[:]:
+            _picks.remove(pending)
+            answered = answered or pending["command"] is command
+            _ack(pending["command"], "pick failed: " + repr(error)[:160])
+        if command is not None and not answered:
+            _ack(command, "pick failed: " + repr(error)[:160])
+
+def _finish_pick(pending, reason=None):
+    mod = _pick_module()
+    for k, index in pending["renders"]:
+        pending["data"]["steps"][index]["pick"] = {"none": reason or "the Render Pick DAT gave no answer in %d frames" % PICK_TRIES}
+        if mod is not None:
+            mod.clear_render_pick(parent(), k)
+    pending["renders"] = []
+    if reason is not None and "unknown" not in pending["data"]:
+        pending["data"]["unknown"] = reason
+    if pending in _picks:
+        _picks.remove(pending)
+    _ack(pending["command"], (True, "", pending["data"]))
+
+def _pick_tick():
+    mod = _pick_module()
+    for pending in _picks[:]:
+        pending["tries"] += 1
+        left = []
+        for k, index in pending["renders"]:
+            got = mod.read_render_pick(parent(), k) if mod is not None else None
+            if got is None:
+                left.append((k, index))
+                continue
+            pending["data"]["steps"][index]["pick"] = got
+            mod.clear_render_pick(parent(), k)
+        pending["renders"] = left
+        if not left or pending["tries"] >= PICK_TRIES:
+            _finish_pick(pending)
+
+_lab_seq = 0
+
+def _contrib(item):
+    """PK-07 bypass experiment, ONLY when a person asks (the app never sends it by itself before PK-18): copy the chain
+    into our own /cw_probe/lab_<n>, bypass one step in the copy, compare the copy's picture at (u, v), delete the copy.
+    The person's operators are only read."""
+    global _lab_seq
+    mod = _pick_module()
+    if mod is None:
+        return "pick code is not installed in this TouchDesigner"
+    u, v, target = item.get("u"), item.get("v"), item.get("target")
+    if not all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and 0 <= x < 1 for x in (u, v)) or target not in _snapshot_paths:
+        return "bad experiment request (target must be a step of the latest snapshot)"
+    root = op("view_src").par.top.eval()
+    if getattr(root, "path", None) is None:
+        return "nothing is shown"
+    traced = mod.trace(root, u, 1.0 - v, find=op)
+    chain = [s["path"] for s in traced["steps"] if s["role"] not in ("protected", "other")]
+    if target not in chain:
+        return "that step does not reach this point of the picture"
+    _lab_seq += 1
+    result = mod.experiment(parent(), op, root.path, chain, target, u, 1.0 - v, "lab_" + str(_lab_seq))
+    if isinstance(result, str):
+        return result
+    return (True, "", result)
+
 def _par_mode(par):
     mode = str(getattr(par, "mode", "")).lower()
     for name in ("expression", "export", "bind"):
@@ -876,7 +1048,7 @@ def _thumb_step(now):
     return message
 
 def _drop():
-    global _s, _connected, _pending, _last_structure, _thumb_waiting, _inbuf
+    global _s, _connected, _pending, _last_structure, _thumb_waiting, _inbuf, _sent_pictures
     try:
         _s.close()
     except Exception:
@@ -886,6 +1058,13 @@ def _drop():
     _thumb_waiting = None
     _inbuf = bytearray()
     _watch.clear()  # a new connection asks again
+    _sent_pictures = 0
+    for pending in _picks[:]:  # nobody to answer: let our Render Pick DATs rest
+        try:
+            _finish_pick(pending, "the connection closed")
+        except Exception:
+            _picks.remove(pending)
+    del _acks[:]
     if _mcp_ours:  # the app went away: its MCP server goes off again (BACKGROUND-BUILD-01 "앱이 켤 때만")
         try:
             _apply_mcp("stop")
@@ -920,7 +1099,7 @@ def _connect():
     _connect_at = now
 
 def onFrameEnd(frame=None):
-    global _connected, _pending, _last, _last_structure, _next_structure
+    global _connected, _pending, _last, _last_structure, _next_structure, _sent_pictures, _last_picture_at
     if _pump_token is None:
         _start_pump()
     if _s is None:
@@ -944,6 +1123,8 @@ def onFrameEnd(frame=None):
         if not _read_commands():
             _drop()
             return
+        if _picks:
+            _guarded_pick(None)  # PK-07: a Render Pick DAT answers a cook later
         if _pending:
             sent = _s.send(_pending)
             _pending = _pending[sent:]
@@ -968,6 +1149,7 @@ def onFrameEnd(frame=None):
             _next_structure = now + 1.0
             snapshot = _optional("structure", _snapshot, op("out_picture"))
             if snapshot is not None:
+                _note_shape(snapshot, now)
                 _thumb_paths[:] = [o["path"] for o in snapshot["ops"] if o["family"] == "TOP"]
                 _snapshot_paths.clear()
                 _snapshot_paths.update(o["path"] for o in snapshot["ops"])
@@ -992,6 +1174,8 @@ def onFrameEnd(frame=None):
         data = bytes(op("out_small").saveByteArray(".jpg", quality=QUALITY))
         message = b"CWF1" + struct.pack(">I", len(data)) + data
         _last = now
+        _sent_pictures += 1
+        _last_picture_at = now
         sent = _s.send(message)
         _pending = message[sent:]
     except (BlockingIOError, InterruptedError):
@@ -1059,6 +1243,16 @@ def onProjectPostSave():
 '''
 setp(picture, 'frameend', True)
 setp(picture, 'active', True)
+# PK-07: "what made this point?" -- the read-only pick code (integrations/td_pick.py, next to this script) lives in our
+# Text DAT pick_code; send_picture uses its module. Without the file the rest works and a pick answers why it cannot.
+pick_code = base.create(textDAT, 'pick_code')
+try:
+    import os as _os
+    with open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'td_pick.py'), encoding='utf-8') as _handle:
+        pick_code.text = _handle.read()
+except (NameError, OSError) as _error:
+    print('Creative Workstation: td_pick.py was not found next to this script (' + type(_error).__name__ + '); picking a point of '
+          'the TD picture stays off until touchdesigner_refresh_bridge.py is run from the integrations folder.')
 try:  # TD-PAUSED-SYNC: start the pump now, so a TD that is paused while installing still talks to the app.
     picture.module._start_pump()  # real TD 2026-11-07: .module is the same module the frame callbacks use (same pump token)
 except Exception as error:  # a fake TD in tests, or no run() here: frame callbacks start it instead
@@ -1077,7 +1271,7 @@ for index, child in enumerate([receiver, callbacks, value, motion, speed, color,
 for index, child in enumerate(signal_ops):
     child.nodeX = (index + 1) * 220
     child.nodeY = 260
-for index, child in enumerate([look, turn, from_blender, from_app, combine, out_picture, view_src, out_small, thumb_src, thumb, picture, tone, speaker]):
+for index, child in enumerate([look, turn, from_blender, from_app, combine, out_picture, view_src, out_small, thumb_src, thumb, picture, pick_code, tone, speaker]):
     child.nodeX = index * 220
     child.nodeY = -260
 if skipped:

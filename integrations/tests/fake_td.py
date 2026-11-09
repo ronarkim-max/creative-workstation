@@ -21,7 +21,7 @@ KNOWN = {
     'chopexecuteDAT': {'active', 'executeloc', 'fromop', 'chops', 'channel', 'offtoon', 'whileon', 'ontooff', 'whileoff', 'valuechange', 'freq'},
     'executeDAT': {'active', 'executeloc', 'fromop', 'start', 'create', 'exit', 'framestart', 'frameend', 'playstatechange', 'devicechange'},
     'noiseTOP': {'period', 'mono', 'tx', 'ty', 'tz'} | COMMON_TOP,
-    'transformTOP': {'rotate', 'extend'} | COMMON_TOP,
+    'transformTOP': {'rotate', 'extend', 'tx', 'ty', 'sx', 'sy', 'px', 'py'} | COMMON_TOP,
     'nullTOP': COMMON_TOP,
     'resolutionTOP': COMMON_TOP,
     'selectTOP': {'top'} | COMMON_TOP,
@@ -33,9 +33,19 @@ KNOWN = {
     'baseCOMP': set(),
     'scriptTOP': {'callbacks'} | COMMON_TOP,
     # prefit: ASSUMPTION(2026-11-08) Composite TOP 'Pre-Fit Overlay'의 이름 — 실제 TD에서 확인할 것
-    'compositeTOP': {'operand', 'prefit'} | COMMON_TOP,
+    'compositeTOP': {'operand', 'prefit', 'swaporder', 'size', 'justifyh', 'justifyv', 'extend', 'r', 'tx', 'ty', 'sx', 'sy', 'px', 'py'} | COMMON_TOP,
+    # PK-07(2026-11-09) Derivative 문서에서 이름을 확인한 것만: Render Pick DAT · Feedback TOP · Bloom TOP · Crop TOP · Table DAT
+    'renderpickDAT': {'strategy', 'clearprev', 'responsetime', 'pickradius', 'pickradstep', 'pickcirstep', 'rendertop', 'custompickcameras',
+                      'allowmulticamera', 'usepickableflags', 'includenonpickable', 'mergeinputdat', 'activatecallbacks', 'callbacks',
+                      'position', 'normal', 'referenceobj', 'color', 'uv', 'depth', 'instanceid'},
+    'tableDAT': set(),
+    'feedbackTOP': {'top', 'reset', 'resetpulse', 'npasses'} | COMMON_TOP,
+    'bloomTOP': {'preblacklevel', 'pregamma', 'prebrightness', 'minbloomradius', 'maxbloomradius', 'bloomthreshold', 'bloomscurve',
+                 'bloomfill', 'bloomintensity', 'inputimage0', 'output'} | COMMON_TOP,
+    'cropTOP': {'cropleft', 'cropleftunit', 'cropright', 'croprightunit', 'cropbottom', 'cropbottomunit', 'croptop', 'croptopunit', 'extend'} | COMMON_TOP,
 }
-OP_PARS = {'top', 'chop', 'chops', 'sop'}  # OP를 가리키는 파라미터: eval()은 OP(없으면 '')를 돌려준다(TD와 같다)
+PICK_COLUMNS = ['select', 'u', 'v', 'path', 'tx', 'ty', 'tz', 'nx', 'ny', 'nz', 'mapu', 'mapv', 'mapw', 'depth', 'instance', 'cr', 'cg', 'cb', 'ca']
+OP_PARS = {'top', 'chop', 'chops', 'sop', 'rendertop'}  # OP를 가리키는 파라미터: eval()은 OP(없으면 '')를 돌려준다(TD와 같다)
 FAMILY = re.compile(r'(TOP|CHOP|SOP|DAT|COMP|MAT)$')
 
 
@@ -142,6 +152,9 @@ class Op:
         self.text = ''
         self.alive = True
         self.cooks = 0
+        self.bypass = False
+        self.isPrivate = self.isPrivacyActive = False  # COMP 개인 정보 보호(PK-07 시험이 켬)
+        self._rows = []  # tableDAT
         td.ops[self.path] = self
         if parent is not None:
             parent._kids[name] = self
@@ -206,6 +219,7 @@ class Op:
         for o in originals:
             c = Op(self.td, o.OPType, o.name, self)
             c.nodeX, c.nodeY, c.text = o.nodeX, o.nodeY, o.text
+            c._origin = getattr(o, '_origin', o.path)  # 가짜 그림: 복사본은 원본과 같은 그림을 그린다(같은 파라미터의 생성 TOP)
             for k, par in o._pars.items():
                 q = Par(c, k)
                 q._val, q._expr, q.isDefault, q.mode = par._val, par._expr, par.isDefault, par.mode
@@ -236,7 +250,67 @@ class Op:
         return next((c for c in self.chans() if c.name == name), None)
 
     def __getitem__(self, i):
+        if isinstance(i, tuple):  # DAT 칸: dat[row, col].val
+            return types.SimpleNamespace(val=self._table()[i[0]][i[1]])
         return self.chans()[i]
+
+    # ---- PK-07: 그림 값(가짜 계산 — 진짜 TD의 GPU가 아님), 표, Render Pick ----
+    @property
+    def width(self):
+        return self.td.sizes.get(self.path, (64, 36))[0]
+
+    @property
+    def height(self):
+        return self.td.sizes.get(self.path, (64, 36))[1]
+
+    def sample(self, x=None, y=None, z=None, u=None, v=None, w=None):
+        self.td.samples.append(self.path)
+        return tuple(self.td.pixel(self, u, v))
+
+    def numpyArray(self, delayed=False, writable=False):
+        import numpy
+        self.td.downloads.append(self.path)
+        w, h = self.width, self.height
+        return numpy.array([[self.td.pixel(self, (x + 0.5) / w, (y + 0.5) / h) for x in range(w)] for y in range(h)], dtype=numpy.float32)
+
+    def clear(self):
+        self._rows = []
+
+    def appendRow(self, row):
+        self._rows.append([str(c) for c in row])
+
+    def _table(self):
+        if self.OPType != 'renderpickDAT':
+            return self._rows
+        source = self.inputs[0]._rows if self.inputs else []
+        render = self._pars.get('rendertop')
+        path = render.val if render is not None else ''
+        if not self.td.pick_ready or len(source) < 2:
+            return [list(self.td.pick_columns)] if self.td.pick_ready else []
+        rows = [list(self.td.pick_columns)]
+        for r in source[1:]:
+            u, v = float(r[1]), float(r[2])
+            hit = self.td.scene.get(path, lambda u, v: None)(u, v) or {}
+            cells = {'select': r[0], 'u': r[1], 'v': r[2], 'path': hit.get('path', '')}
+            for k in ('tx', 'ty', 'tz', 'nx', 'ny', 'nz', 'mapu', 'mapv', 'mapw', 'depth', 'instance', 'cr', 'cg', 'cb', 'ca'):
+                cells[k] = str(hit.get(k, 0))
+            rows.append([cells.get(c if c != self.td.path_column else 'path', '') for c in self.td.pick_columns])
+        return rows
+
+    @property
+    def numRows(self):
+        return len(self._table())
+
+    @property
+    def numCols(self):
+        t = self._table()
+        return len(t[0]) if t else 0
+
+    @property
+    def module(self):  # TD: DAT.module = 그 글을 모듈로
+        m = types.ModuleType(self.name)
+        exec(compile(self.text, self.path, 'exec'), m.__dict__)
+        return m
 
     def cook(self, force=False):
         self.cooks += 1
@@ -254,6 +328,79 @@ class FakeTD:
         self.ui = types.SimpleNamespace(status='')
         self.time = types.SimpleNamespace(play=True)
         self.runs = []  # run(...) 예약(가짜는 실행하지 않고 쌓기만, 시험이 꺼내 부른다)
+        # PK-07 가짜 그림: images[path](u, v) -> rgba(소스·Render TOP·Script TOP) · sizes[path] = (w, h) · scene[render path](u, v)
+        # -> Render Pick 한 줄(dict) 또는 None · feedback[path] = 앞 장 그림(u, v) -> rgba
+        self.images, self.sizes, self.scene, self.feedback = {}, {}, {}, {}
+        self.samples, self.downloads = [], []
+        self.pick_ready = True
+        self.pick_columns = list(PICK_COLUMNS)
+        self.path_column = 'path'
+
+    def pixel(self, o, u, v):
+        """가짜 TD 그림 계산(시험용 — 진짜 TD가 아님): 우리 쪽 따라가기 논리가 맞는지 보려고 몇 가지 TOP만 흉내 낸다.
+        Composite/Over 등은 Derivative 문서의 식(over = in1 + in2*(1-in1.a)), Transform 회전·Crop은 td_pick의 ASSUMPTION과 같은 식."""
+        import math as _m
+        if o is None or not o.alive or u is None or v is None:
+            return (0.0, 0.0, 0.0, 0.0)
+        ins = o.inputs
+        if o.bypass:
+            return self.pixel(ins[0], u, v) if ins else (0.0, 0.0, 0.0, 0.0)
+        source = o.path if o.path in self.images else getattr(o, '_origin', None)
+        if source in self.images:
+            return tuple(self.images[source](u, v))
+        t = o.OPType
+        val = lambda name, d=0: (o._pars[name].eval() if name in o._pars else d)
+        if t in ('nullTOP', 'outTOP', 'resolutionTOP', 'levelTOP'):
+            return self.pixel(ins[0], u, v) if ins else (0.0, 0.0, 0.0, 0.0)
+        if t == 'selectTOP':
+            target = val('top', '')
+            return self.pixel(target, u, v) if isinstance(target, Op) else (0.0, 0.0, 0.0, 0.0)
+        if t == 'feedbackTOP':
+            return tuple(self.feedback.get(o.path, lambda u, v: (0.0, 0.0, 0.0, 0.0))(u, v))
+        if t == 'cropTOP':
+            l, r, b, top = val('cropleft', 0.0), val('cropright', 1.0), val('cropbottom', 0.0), val('croptop', 1.0)
+            return self.pixel(ins[0], l + u * (r - l), b + v * (top - b)) if ins else (0.0, 0.0, 0.0, 0.0)
+        if t == 'transformTOP':
+            if not ins:
+                return (0.0, 0.0, 0.0, 0.0)
+            a = _m.radians(float(val('rotate', 0.0) or 0.0))
+            w, h = o.width, o.height
+            x, y = (u - 0.5) * w, (v - 0.5) * h
+            c, s = _m.cos(-a), _m.sin(-a)
+            ui, vi = (c * x - s * y) / w + 0.5, (s * x + c * y) / h + 0.5
+            if not (0 <= ui < 1 and 0 <= vi < 1):
+                return (0.0, 0.0, 0.0, 0.0)
+            return self.pixel(ins[0], ui, vi)
+        if t == 'bloomTOP':
+            if not ins:
+                return (0.0, 0.0, 0.0, 0.0)
+            here = self.pixel(ins[0], u, v)
+            best = here
+            for k in range(-8, 9):  # 가짜 번짐: 가로 ±0.2 안의 가장 밝은 점의 0.8배까지 퍼짐
+                q = self.pixel(ins[0], u + k * 0.025, v) if 0 <= u + k * 0.025 < 1 else (0, 0, 0, 0)
+                if sum(q[:3]) * 0.8 > sum(best[:3]):
+                    best = tuple(c * 0.8 for c in q)
+            return tuple(max(a, b) for a, b in zip(here, best))
+        if t == 'compositeTOP':
+            name = str(val('operand', 'over'))
+            xs = [self.pixel(i, u, v) for i in ins]
+            if not xs:
+                return (0.0, 0.0, 0.0, 0.0)
+            acc = list(xs[0])
+            for x in xs[1:]:
+                a, b = (x, acc) if val('swaporder', False) else (acc, x)
+                if name == 'over':
+                    acc = [a[i] + b[i] * (1 - a[3]) for i in range(4)]
+                elif name == 'add':
+                    acc = [a[i] + b[i] for i in range(4)]
+                elif name == 'screen':
+                    acc = [1 - (1 - a[i]) * (1 - b[i]) for i in range(4)]
+                elif name == 'multiply':
+                    acc = [a[i] * b[i] for i in range(4)]
+                else:
+                    acc = [max(a[i], b[i]) for i in range(4)]
+            return tuple(min(1.0, max(0.0, c)) for c in acc)
+        return (0.0, 0.0, 0.0, 0.0)
 
     def find(self, name, base=None):
         name = str(name)
@@ -285,6 +432,8 @@ class FakeTD:
 
     def run_text(self, source, here, filename):
         g = self.globals_for(here)
+        if filename.endswith('.py'):
+            g['__file__'] = filename  # Textport 실행처럼(exec(open(f).read(), dict(globals(), __file__=f)))
         exec(compile(source, filename, 'exec'), g)
         return g
 
