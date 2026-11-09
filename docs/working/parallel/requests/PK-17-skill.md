@@ -34,11 +34,26 @@ App이 이미 가진 연결 상태(TD·Blender 그림 상태, Live/Max 다리 �
 `skill-tools.tsx` 쪽은 `external?: Partial<Record<Program, ExternalStatus>>` prop을 받아 `externalStatus()` 대신 쓰면 된다(그 한 줄은 승인되면 내가 넣음).
 시험: jsdom에서 prop 'connected'면 TD 노드가 있는 도구의 미리 보기 data-ok=true.
 
-## (3) PK-16 원리 기록을 도구에 잇기 — `requests/PK-16-source-analysis.md` (c) 뒤
-(c)로 외부 조각에 `knowledge: KnowledgeRecord[]`가 생기면, App이 라이브러리의 그 기록들을 `SkillTools`에 넘기고 저장할 때
-`withEvidence(…, txs, { records })`로 근거 등급을 그대로 옮긴다(지금은 기록이 없어 카드에 "등급 모름"으로 정직하게 나옴).
-등록할 때 `linkPrinciples(records, skill)`로 원리 기록의 `linkedSkillRevisions`에 `도구@판`을 더해 같은 칸에 다시 저장(§15.2 — 출처는 하나, 링크만).
+## (3) PK-16 원리 기록을 라이브러리에 남기기 — `app/src/app/td-structure-view.tsx`("이 파일의 원리", PR #78 통합분)
+지금 [작품에 넣기]는 `recordOf`로 만든 `KnowledgeRecord`를 식 노드로만 넣고 **기록은 버린다** → 도구로 저장해도 근거 등급을 옮길 곳이 없어 카드가 "등급 모름"(지어내지 않음).
+`skill-tools.tsx`는 이미 라이브러리 외부 조각의 `knowledge` 칸(PK-16 (c))을 읽어 `withEvidence(…, { records })`로 등급을 그대로 옮기고, 저장할 때
+`linkPrinciples`로 그 기록의 `linkedSkillRevisions`에 `도구@판`을 더해 같은 칸에 다시 쓴다. 남은 것은 넣을 때 기록을 그 칸에 두는 것:
+```ts
+// td-structure-view.tsx — 작품에 넣기 성공 뒤(library를 prop으로 받거나 App이 onKnowledge 콜백으로)
+const ext = library.state.externals.find((e) => e.source === read.meta.app && e.file === read.meta.file) // 같은 원본의 외부 조각
+// 없으면 원리 기록만 담는 외부 조각 하나(구조 스냅숏 없이) — 또는 App이 정한 자리. cleanKnowledge가 다시 확인함
+library.commit({ ...library.state, externals: library.state.externals.map((e) => e === ext ? { ...e, knowledge: [...(e.knowledge ?? []), rec].slice(-16) } : e) })
+```
+시험: 넣기 → 도구로 저장 → 카드 원리 줄 등급 = SOURCE_VERIFIED+RECONSTRUCTED(unit은 이미 `skill-reuse.test.ts` "들여온 원리"가 기록이 있을 때를 확인).
+
+## (4) 붙인 조각의 출발 상태(STATE-DEFAULT-01) — `App.tsx` 한 줄
+도구로 조각을 붙이면 `previewSkill`이 라이브러리의 그 조각 항목(lineage)에서 뜯은 순간 상태를 찾아 `stateFor`(새 노드 → 기록)를 낸다(도구에 상태를 복사하지 않음).
+결과 바퀴 장부에 넣는 길은 App의 `simLive.pendingState`(조각 붙이기 `assembleFragment`와 같은 길)라 prop 하나:
+```tsx
+<SkillTools … onPendingState={(m) => { for (const [id, snap] of m) simLive.pendingState.set(id, { snap, apply: applyState as never }) }} />
+```
+없으면 지금처럼 처음부터이고 알림이 "조각 상태는 처음부터(앱 연결 대기)"라고 말함. 시험: e2e `skill-reuse.spec.ts`에 쓴 뒤 알림 "뜯은 순간 상태에서" 확인 한 줄(반영되면 내가 넣음).
 
 ## 시험 목록(test-inventory.json에 더할 이름)
-- `src/loop/skill-reuse.test.ts` — describe 6 · it 22
+- `src/loop/skill-reuse.test.ts` — describe 7 · it 25
 - `e2e/skill-reuse.spec.ts` — "조각 재조립 방법을 도구로: B에서 저장 · 재현 확인 · 등록 → C에서 미리 보기(범위 다시 맞춤) → 쓰기 → 실행 취소 한 번"

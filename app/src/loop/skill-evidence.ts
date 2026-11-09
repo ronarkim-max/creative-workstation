@@ -182,8 +182,11 @@ export interface SkillEvidence {
   lineage: string[]
   /** 다른 작품에서 사람이 쓴 기록(시험) */
   trials: Trial[]
+  /** PK-14 개입 실험(앱 안 그래프 — 복제본에서 빼 보기·바꿔 보기) 결과 중 이 도구가 닿는 것. 등급은 실험 그대로 */
+  experiments?: ExperimentLink[]
   at: number
 }
+export interface ExperimentLink { target: string; cause: string; grade: EvidenceGrade; verdict: string; slopes: string[]; why: string; baseline: boolean }
 export const MAX_TRIALS = 16
 
 const isRange = (r: unknown): r is RangeObs => typeof r === 'object' && r !== null && ['min', 'max', 'mean', 'n', 'missing'].every((k) => typeof (r as Record<string, unknown>)[k] === 'number' && Number.isFinite((r as Record<string, number>)[k])) && typeof (r as RangeObs).where === 'string'
@@ -201,7 +204,8 @@ export function evidenceOf(s: Skill): SkillEvidence | null {
   const principles = arr(r.principles).filter((p): p is PrincipleLink => typeof p === 'object' && p !== null && typeof (p as PrincipleLink).id === 'string' && Array.isArray((p as PrincipleLink).grades) && (p as PrincipleLink).grades.every((g) => grades.has(g)))
   const lineage = arr(r.lineage).filter((t): t is string => typeof t === 'string' && t.startsWith(LINEAGE_TAG))
   const trials = arr(r.trials).filter((t): t is Trial => typeof t === 'object' && t !== null && typeof (t as Trial).work === 'string' && isNum((t as Trial).at) && typeof (t as Trial).revision === 'string' && Array.isArray((t as Trial).flags) && Array.isArray((t as Trial).changed)).slice(0, MAX_TRIALS)
-  return { observed, reproduction, principles, lineage, trials, at: isNum(r.at) ? r.at : 0 }
+  const experiments = arr(r.experiments).filter((x): x is ExperimentLink => typeof x === 'object' && x !== null && typeof (x as ExperimentLink).cause === 'string' && grades.has((x as ExperimentLink).grade) && typeof (x as ExperimentLink).why === 'string' && Array.isArray((x as ExperimentLink).slopes))
+  return { observed, reproduction, principles, lineage, trials, ...(experiments.length ? { experiments } : {}), at: isNum(r.at) ? r.at : 0 }
 }
 /** 일반화 칸 다시 확인 — 틀린 줄은 버림(판 지문은 library가 이미 확인: 고쳤으면 초안으로 내려감) */
 export function generalizeOf(s: Skill): SkillGeneralize {
@@ -324,6 +328,7 @@ export function skillCard(s: Skill): SkillCard {
   if (ev?.reproduction) verified.push({ what: '시연 재현(일반화한 절차 = 시연과 같은 계산?)', grade: ev.reproduction.grade, detail: ev.reproduction.why })
   else verified.push({ what: '시연 재현', grade: 'UNVERIFIED', detail: '재지 않음' })
   for (const p of ev?.principles ?? []) verified.push({ what: `원리 ${p.claim ?? p.id}`, grade: p.grades.length ? p.grades.join('+') : '등급 모름', detail: p.source ? `원리 기록(${p.source})의 등급 그대로 — 여기서 올리지 않음` : '원리 기록이 연결되지 않음(근거 등급을 모름)' })
+  for (const x of ev?.experiments ?? []) verified.push({ what: `개입 실험: ${x.cause} → ${x.target}`, grade: x.grade, detail: `${x.verdict}${x.slopes.length ? ` · 기울기 ${x.slopes.join(', ')}` : ''}${x.baseline ? '' : ' · 기준 재생이 원래와 같지 않음(등급 그대로 낮음)'} — ${x.why}`.slice(0, 300) })
   for (const l of ev?.lineage ?? []) verified.push({ what: '조각 출처', grade: 'LINEAGE', detail: l.slice(LINEAGE_TAG.length) })
   const trials = ev?.trials ?? []
   verified.push({ what: '다른 작품에서 쓰기', grade: trials.length ? `${trials.length}번` : '0번', detail: trials.length ? trials.slice(0, 3).map((t) => `${t.workName}${t.flags.length ? ` (확인할 것 ${t.flags.length})` : ''}`).join(' · ') : '아직 기록한 작품에서만 확인' })
@@ -337,7 +342,7 @@ export function skillCard(s: Skill): SkillCard {
   })
   for (const m of mapRules(s)) rules.push({ index: m.index, text: `${m.label}: ${mapDefault(s, m) === 'refit' ? '다른 작품에서는 그 작품 쪽 범위를 다시 재서 같은 비율로(MAP-02)' : '숫자 그대로(사람이 정한 범위·단위)'}`, status: generalizeOf(s).maps?.[String(m.index)] ? 'person' : 'hypothesis' })
   const limits = ['관찰·재현은 우리 앱이 그 작품을 고정 간격으로 돌려 잰 값(바깥 입력 0) — 실제 장치·외부 프로그램·사람 귀/눈 확인 아님']
-  if (nodes.some((n) => n.what === 'fragment')) limits.push('붙인 조각은 처음 상태부터 시작(뜯을 때 담은 상태는 도구에 담지 않음)')
+  if (nodes.some((n) => n.what === 'fragment')) limits.push('붙인 조각의 출발 상태는 도구에 복사하지 않고 라이브러리의 그 조각 항목에서 찾음(기본 = 뜯은 순간 상태, STATE-DEFAULT-01) — 항목이 없으면 처음부터')
   if (s.mode === 'macro') limits.push('매크로: 같은 작품의 같은 노드에만')
   return { inputs, cutInputs, makes: { nodes, edges, disconnects, values, code }, verified, rules, limits }
 }

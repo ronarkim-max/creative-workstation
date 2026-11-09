@@ -15,7 +15,7 @@ import { SIM_NODE_TEMPLATE_ID as SIM, simExampleProject } from './particles.ts'
 import { FM_NODE } from './fm.ts'
 import { SimLive } from './sim-live.ts'
 import { rulesFor } from './object.ts'
-import { buildAssembly, cutFragment } from './cut.ts'
+import { applyState, buildAssembly, cutFragment } from './cut.ts'
 import { TrajectoryRecorder, tearTrajectory } from './trajectory.ts'
 import { mappingFor, planPort, type PortPart } from './port-plan.ts'
 import { runProject } from './port-run.ts'
@@ -23,7 +23,12 @@ import { exprNode } from './templates.ts'
 import { readLibrary, writeLibrary } from './library.ts'
 import { editValue, exampleBindings, proposeRevision, registerSkill, revisionOk, roleCandidates, skillAt, skillFromOps, testSkill, withGeneralize, type Skill } from './skill.ts'
 import { demoFrom, generalizeOf, judgeRule, linkPrinciples, mergeDemos, parseLinear, linearSource, recordTrial, skillCard, valueRules } from './skill-evidence.ts'
-import { pinStatus, pinsIn, previewSkill, reproduce, skillTransaction, trialOf, withEvidence, SKILL_TAG } from './skill-apply.ts'
+import { pinStatus, pinsIn, previewSkill, reproduce, skillFromPicks, skillTransaction, trialOf, withEvidence, withExperiments, SKILL_TAG } from './skill-apply.ts'
+import type { LibraryItem } from './library.ts'
+import type { CausalReport } from './causal-intervention.ts'
+import { forkExperiment } from '../model/session.ts'
+import { objectDiff, proposalFromPicks, type Version } from './branch.ts'
+import { PORT_STATE_DEFAULT } from './port-state.ts'
 import { applyPrinciple, recordOf, type KnowledgeRecord } from './blend-toe-knowledge.ts'
 
 const apply = (p: Project, ops: Op[]) => { const r = executeTransaction({ document: p, revision: 0 }, { id: 'x', label: 'x', origin: 'user', ops }); if (!r.ok) throw new Error(r.error.message); return r.state.document }
@@ -271,7 +276,7 @@ describe('종료 조건: A에서 뜯은 조각을 B에 붙인 방법을 도구�
     expect(card.makes.nodes.some((n) => n.what === 'fragment')).toBe(true)
     expect(card.verified.find((v) => v.what.startsWith('시연 재현'))!.grade).toBe('EXACT')
     expect(card.verified.some((v) => v.what === '조각 출처')).toBe(true)
-    expect(card.limits.join()).toMatch(/처음 상태부터/)
+    expect(card.limits.join()).toMatch(/라이브러리의 그 조각 항목에서 찾음/)
   })
   it('C에서: 역할을 모양으로 찾고 · 범위 바꾸기를 C 쪽 범위로 다시 맞춤(MAP-02) · 쓰면 C의 소리 mod가 C에서 받던 범위 안에서 움직임 · 실행 취소 한 칸', () => {
     const b = bindFirst(s, C)
@@ -320,6 +325,38 @@ describe('종료 조건: A에서 뜯은 조각을 B에 붙인 방법을 도구�
     const rm = skillFromOps('빼기', [{ id: 'r', label: 'r', origin: 'user', ops: [...e2.ops] }], e2.beforeDocument, 'tool')
     expect(rm.ops.map((o) => o.type)).toEqual(['node.remove']); expect(rm.edgeRefs).toBeUndefined()
   })
+  it('STATE-DEFAULT-01: 붙인 조각은 라이브러리의 그 조각 항목에서 뜯은 순간 상태로 시작(도구에 복사 안 함) · 사람이 "처음부터"를 고르면 그대로 · 항목이 없으면 처음부터 + 이유', () => {
+    expect(PORT_STATE_DEFAULT).toBe('captured')
+    const item = { id: 'lib-1', name: '표면', object: { ruleJson: part.ruleJson, closure: torn.closure, trajectory: torn.trajectory, ruleNodeIds: [], includedIds: [], particles: [], shapes: [], path: [] } } as unknown as LibraryItem
+    const b = bindFirst(s, C)
+    const pv = previewSkill(s, { document: C, revision: 0 }, b, { measure: false, library: [item] })
+    const form = pv.states.find((x) => x.label.includes('3D 형태'))!
+    expect(form).toMatchObject({ from: 'captured', chosen: 'captured' })
+    const rec = pv.stateFor.get(form.nodeId) as { rounding: number; nodeId: string }
+    expect(rec.rounding).toBe(0); expect(rec.nodeId).toBe(FORM) // 원래 노드의 반올림 없는 기록(궤적 end)
+    expect(JSON.stringify(s)).not.toContain('"scalars"') // 도구는 상태 데이터를 갖지 않음
+    // App이 조각 붙이기와 같은 길(simLive.pendingState + applyState)로 넣으면 결과 바퀴에서 실제로 그 상태가 들어감(모양이 맞아 거절되지 않음)
+    const book = new SimLive()
+    for (const [id, snap] of pv.stateFor) book.pendingState.set(id, { snap, apply: applyState as never })
+    for (let k = 1; k <= 3 && book.pendingState.size; k++) book.step(pv.after!, k / 60, 1 / 60)
+    expect(book.stateResults).toEqual([{ nodeId: form.nodeId, ok: true }])
+    const fresh = previewSkill(s, { document: C, revision: 0 }, b, { measure: false, library: [item], choices: { state: { [form.key]: 'fresh' } } })
+    expect(fresh.stateFor.size).toBe(0); expect(fresh.states[0]!.why).toMatch(/사람이 고름/)
+    const none = previewSkill(s, { document: C, revision: 0 }, b, { measure: false })
+    expect(none.states[0]).toMatchObject({ from: 'fresh' }); expect(none.issues.some((i) => /라이브러리 항목을 못 찾아 처음부터/.test(i.text))).toBe(true)
+  })
+  it('PK-14 개입 실험 결과를 "어디까지 확인됐나"에 — 등급은 실험 그대로(판 그대로)', () => {
+    const report = { target: { label: '표면 energy', key: FORM, nodeId: FORM }, baseline: { reproduced: true, deterministic: true, why: [] }, candidates: [
+      { id: 'c1', kind: 'node', nodeId: FORM, label: '3D 형태 tension', evidence: 'EXPERIMENT_SUPPORTED', verdict: 'contributes', why: '빼 보면 바뀜', controls: [{ nodeId: FORM, paramId: 'tension', label: 'tension', base: 2.5, tried: [2.4, 2.6], slope: 0.12, shape: 'linear' }] },
+      { id: 'c2', kind: 'node', nodeId: 'node-elsewhere', label: '상관없는 것', evidence: 'HYPOTHESIS', verdict: 'untested', why: '', controls: [] },
+      { id: 'law:node-elsewhere', kind: 'law', nodeId: 'node-elsewhere', label: '상관없는 노드 — 자기 법칙(값)', evidence: 'EXPERIMENT_SUPPORTED', verdict: 'contributes', why: '', controls: [] },
+    ] } as unknown as CausalReport
+    const x = withExperiments(s, report, 5)
+    expect(x.revision).toBe(s.revision)
+    const v = skillCard(x).verified.find((r) => r.what.startsWith('개입 실험'))!
+    expect(v.grade).toBe('EXPERIMENT_SUPPORTED'); expect(v.detail).toMatch(/기울기 tension 0\.120/)
+    expect(skillCard(x).verified.filter((r) => r.what.startsWith('개입 실험'))).toHaveLength(1)
+  })
   it('"그대로"를 고르면 B의 범위 숫자 그대로(사람의 선택) — 다시 맞춤과 다른 식', () => {
     const b = bindFirst(s, C)
     const re = previewSkill(s, { document: C, revision: 0 }, b, { measure: false })
@@ -333,3 +370,30 @@ describe('종료 조건: A에서 뜯은 조각을 B에 붙인 방법을 도구�
   })
 })
 const mapCodes = (s: Skill) => s.ops.flatMap((o) => (o.type === 'node.add' && o.args.node.tags?.includes('port-mapping') ? [o.args.node.code!.source] : []))
+
+// ---------------------------------------------------------------- PK-11 부분 채택 묶음 → 도구
+describe('PK-11 부분 채택한 항목 묶음(노드 더함·연결 뺌/더함)을 그대로 도구로 → 다른 작품', () => {
+  it('버전에서 고른 항목 = proposalFromPicks 명령 → 도구 · 뺀 연결은 끝점으로 · ID가 다른 작품에 씀 · 재현 EXACT', () => {
+    const original = createDocumentStore(simExampleProject()), experiment = forkExperiment(original)
+    const v: Version = { id: 'v1', name: '버전', experiment, startT: 0, sourceId: null, parentId: null }
+    const r = experiment.store.dispatch(tx([
+      { type: 'node.add', args: { node: exprNode('node-shape', 'x * 0.5'), position: { x: 1, y: 1 } } },
+      { type: 'edge.disconnect', args: { edgeId: 'edge-mapper-sim' } },
+      { type: 'edge.connect', args: { edge: { id: 'e-m-shape', source: { nodeId: 'node-mapper', portId: 'out' }, target: { nodeId: 'node-shape', portId: 'in' } } } },
+      { type: 'edge.connect', args: { edge: { id: 'e-shape-sim', source: { nodeId: 'node-shape', portId: 'out' }, target: { nodeId: SIM, portId: 'force' } } } },
+    ]))
+    expect(r.ok).toBe(true)
+    const picks = objectDiff(v, [SIM])
+    const d = skillFromPicks('바람 반으로', v, picks, original.getCommittedState())
+    if ('error' in d) throw new Error(d.error)
+    const s = registerSkill(withEvidence(testSkill(d, exampleBindings(d)), [{ id: 'p', label: 'p', origin: 'user', ops: proposalOps(v, picks, original.getCommittedState()) }]), 'user') as Skill
+    expect(s.state).toBe('registered'); expect(s.evidence!.reproduction!.grade).toBe('EXACT')
+    const C = otherWork(simExampleProject(), 'c-')
+    const pv = previewSkill(s, { document: C, revision: 0 }, bindFirst(s, C), { measure: false })
+    expect(pv.ok).toBe(true)
+    expect(pv.after!.composition.edges['c-edge-mapper-sim']).toBeUndefined()
+    const shape = pv.after!.composition.nodeOrder.find((id) => id.startsWith('node-shape-'))!
+    expect(Object.values(pv.after!.composition.edges).some((e) => e.source.nodeId === shape && e.target.nodeId === 'c-node-particles-sim')).toBe(true)
+  })
+})
+const proposalOps = (v: Version, picks: Parameters<typeof proposalFromPicks>[1], on: Parameters<typeof proposalFromPicks>[3]) => { const r = proposalFromPicks(v, picks, 'x', on); if (!r.ok) throw new Error(r.error.message); return [...r.proposal.transaction.ops] }

@@ -16,7 +16,13 @@ import { executeTransaction, type CommandState, type Op, type Transaction } from
 import type { ExternalBinding, GraphNode, Project } from '../model/types.ts'
 import { observedRange, type RangeObs } from './port-map.ts'
 import { diffSeries, elapsedOf, runProject, type PortProbe, type RunGrid } from './port-run.ts'
-import { checkBindings, exampleBindings, instantiate, resolveEdges, skillAt, type Bindings, type Skill } from './skill.ts'
+import { checkBindings, exampleBindings, instantiate, resolveEdges, skillAt, skillFromOps, type Bindings, type Skill } from './skill.ts'
+import { LINEAGE_TAG, stateKey, type StateSnapshot } from './cut.ts'
+import { defaultCarry, PORT_STATE_DEFAULT } from './port-state.ts'
+import type { StateRecord } from './trajectory.ts'
+import type { LibraryItem } from './library.ts'
+import { proposalFromPicks, type PickedItem, type Version } from './branch.ts'
+import type { CausalReport } from './causal-intervention.ts'
 import { evidenceOf, exprOk, findObs, judgeRule, lineageOf, mapDefault, mapRules, OBSERVE_GRID, observeRoles, principleLinks, refit, RULE_TEXT, valueBy, valueRules, VALUE_RULES, type PortObs, type Reproduction, type SkillEvidence, type Trial, type ValueRuleKind } from './skill-evidence.ts'
 import type { KnowledgeRecord } from './blend-toe-knowledge.ts'
 
@@ -79,8 +85,12 @@ export interface ApplyChoices {
   allowMissingExternal?: boolean
   /** 작품이 고정한 옛 판 대신 지금 판으로 */
   useLatest?: boolean
+  /** STATE-DEFAULT-01: 붙인 조각 상태 노드마다 담은 상태에서/처음부터(없으면 기본 — 뜯을 때 고른 것, 아니면 PORT_STATE_DEFAULT) */
+  state?: Record<string, 'captured' | 'fresh'>
 }
-export interface PreviewOptions { choices?: ApplyChoices; external?: Partial<Record<Program, ExternalStatus>>; grid?: RunGrid; salt?: string; measure?: boolean; demoObserved?: readonly PortObs[] }
+export interface PreviewOptions { choices?: ApplyChoices; external?: Partial<Record<Program, ExternalStatus>>; grid?: RunGrid; salt?: string; measure?: boolean; demoObserved?: readonly PortObs[]
+  /** 라이브러리 항목(붙인 조각의 출처 — lineage로 찾아 그 조각의 뜯은 순간 상태를 씀). 없으면 상태는 처음부터(그렇다고 말함) */
+  library?: readonly LibraryItem[] }
 export interface Issue { kind: 'binding' | 'edge' | 'range' | 'external' | 'command' | 'pin' | 'map' | 'rule'; text: string; blocking: boolean }
 export interface ValueView { index: number; role: string; paramId: string; target: string; rule: ValueRuleKind | 'person'; value: number | null; status: ReturnType<typeof judgeRule>['status']; alternatives: { rule: ValueRuleKind; value: number | null; inRange: boolean; holds: boolean }[]; range: [number, number]; before: number }
 export interface MapView { index: number; label: string; mode: 'refit' | 'literal'; source: string; demo: RangeObs | null; target: RangeObs | null; why: string }
@@ -98,7 +108,12 @@ export interface SkillPreview {
   pin: PinStatus
   changes: ChangeView[]
   grid: string
+  /** STATE-DEFAULT-01: 붙인 조각 상태 노드마다 어디서 시작하나 */
+  states: StateView[]
+  /** 쓸 때 결과 바퀴에 넣을 상태(새 노드 ID → 기록) — 화면은 App의 pendingState로(조각 붙이기와 같은 길) */
+  stateFor: Map<string, StateRecord | StateSnapshot>
 }
+export interface StateView { nodeId: string; key: string; label: string; from: 'captured' | 'snapshot' | 'fresh'; chosen: 'captured' | 'fresh'; why: string; person?: true }
 
 const inRange = (v: number | null, min: number, max: number) => v !== null && v >= min && v <= max
 
@@ -113,8 +128,9 @@ export function previewSkill(skill: Skill, state: CommandState, b: Bindings, o: 
     else issues.push({ kind: 'pin', text: `이 작품이 고정한 판 ${pin.pinned.join('·')}이(가) 라이브러리에 없어 지금 판 ${skill.revision}로 써요`, blocking: false })
   }
   const grid = o.grid ?? OBSERVE_GRID()
+  let states: StateView[] = [], stateFor = new Map<string, StateRecord | StateSnapshot>()
   const done = (ops: Op[], after: Project | null, values: ValueView[] = [], maps: MapView[] = [], external: SkillPreview['external'] = [], changes: ChangeView[] = []): SkillPreview =>
-    ({ ok: !issues.some((i) => i.blocking) && !!after, skill: s, revision: s.revision, ops, after, issues, values, maps, external, pin, changes, grid: grid.from })
+    ({ ok: !issues.some((i) => i.blocking) && !!after, skill: s, revision: s.revision, ops, after, issues, values, maps, external, pin, changes, grid: grid.from, states, stateFor })
   // 2. 역할 · 끊을 연결
   for (const why of checkBindings(s, p, b)) issues.push({ kind: 'binding', text: why, blocking: true })
   const edges = resolveEdges(s, p, b)
@@ -181,6 +197,9 @@ export function previewSkill(skill: Skill, state: CommandState, b: Bindings, o: 
   // 시험 실행(작품은 그대로)
   const r = executeTransaction(state, { id: `preview-${s.id}`, label: s.name, origin: 'user', ops })
   if (!r.ok) { issues.push({ kind: 'command', text: r.error.message, blocking: true }); return done(ops, null, values, maps, external) }
+  // 붙인 조각의 출발 상태(STATE-DEFAULT-01) — 결과 바퀴 장부에 넣는 것이라 명령(실행 취소)과 따로, 조각 붙이기와 같은 길
+  ;({ states, stateFor } = skillStates(ops, r.state.document, o.library ?? [], ch.state ?? {}))
+  for (const v of states) if (v.from === 'fresh' && !v.person) issues.push({ kind: 'command', text: `${v.label}: ${v.why}`, blocking: false })
   // 7. 전·후(역할 포트)
   const changes: ChangeView[] = []
   if (o.measure !== false) {
@@ -261,4 +280,59 @@ export function withEvidence(s: Skill, txs: readonly Transaction[], o: { records
   const out: Skill = { ...s, evidence }
   if (reproduction.grade === 'DIVERGED' && out.state !== 'draft') return { ...out, state: 'draft', test: { ok: false, at: now, message: `시연 재현 실패 — ${reproduction.why}` } }
   return out
+}
+
+// ------------------------------------------------------------------ STATE-DEFAULT-01: 붙인 조각의 출발 상태
+/**
+ * 도구가 새로 붙이는 조각 노드(lineage 태그 = 원래 작품·노드·조각 지문)마다, 그 조각이 담긴 라이브러리 항목의 **뜯은 순간 상태**(궤적 end, 반올림 없음)
+ * 또는 옛 담은 스냅샷(0.0001 반올림)을 찾는다. 기본 = 뜯을 때 사람이 고른 것, 아니면 PORT_STATE_DEFAULT('captured' — 사용자 결정 2026-11-09 13:59).
+ * 도구는 상태 데이터를 복사해 갖지 않는다(같은 기록은 라이브러리 한 곳 — 크기·출처 하나). 항목이 없거나 모양(열쇠)이 맞지 않으면 처음부터 + 이유.
+ */
+export function skillStates(ops: readonly Op[], after: Project, library: readonly LibraryItem[], choice: Record<string, 'captured' | 'fresh'> = {}): { states: StateView[]; stateFor: Map<string, StateRecord | StateSnapshot> } {
+  const states: StateView[] = [], stateFor = new Map<string, StateRecord | StateSnapshot>()
+  for (const op of ops) {
+    if (op.type !== 'node.add') continue
+    const id = op.args.node.id, node = after.composition.nodes[id], key = node ? stateKey(node) : null
+    if (!node || key === null) continue // 상태 노드가 아님
+    const tag = (node.tags ?? []).find((t) => t.startsWith(LINEAGE_TAG))
+    if (!tag) continue
+    const [projectId, orig, fp] = tag.slice(LINEAGE_TAG.length).split(':')
+    const item = library.find((it) => it.object?.closure?.lineage.projectId === projectId && it.object?.closure?.lineage.fingerprint === fp)
+    const rec = item?.object?.trajectory?.end?.state.find((x) => x.nodeId === orig && x.kind !== 'expr' && x.data.length && x.key === key)
+    const snap = item?.object?.state?.find((x) => x.nodeId === orig && x.key === key)
+    const def = defaultCarry(rec ? 'exact' : snap ? 'rounded' : 'none', !!item?.object?.state?.some((x) => x.nodeId === orig), PORT_STATE_DEFAULT) ? 'captured' : 'fresh'
+    const generic = id.replace(/-[^-]+$/, '') // 실행마다 붙는 꼬리를 뗀 도구 안 ID(미리 보기·쓰기에서 같음)
+    const person = choice[generic], chosen = person ?? def
+    const from: StateView['from'] = chosen === 'captured' ? (rec ? 'captured' : snap ? 'snapshot' : 'fresh') : 'fresh'
+    const why = from === 'captured' ? '뜯은 순간 상태에서(반올림 없음)' : from === 'snapshot' ? '뜯을 때 담은 상태에서(0.0001 반올림)'
+      : person === 'fresh' ? '처음부터(사람이 고름)' : !item ? '조각이 담긴 라이브러리 항목을 못 찾아 처음부터 — 담은 상태 없음' : '이 노드의 담은 상태가 없거나 모양이 달라 처음부터'
+    if (from === 'captured') stateFor.set(id, rec!); else if (from === 'snapshot') stateFor.set(id, snap!)
+    states.push({ nodeId: id, key: generic, label: node.label, from, chosen, why, ...(person ? { person: true } : {}) })
+  }
+  return { states, stateFor }
+}
+
+// ------------------------------------------------------------------ PK-11 부분 채택 묶음 → 도구
+/** 버전에서 고른 항목(값·식·이름·노드·연결·궤적 구간)을 원래(on)에 넣는 명령 = 그대로 도구 기록(기존 proposalFromPicks — 새 묶음 형식 없음) */
+export function skillFromPicks(name: string, v: Version, picks: readonly PickedItem[], on?: CommandState): Skill | { error: string } {
+  const r = proposalFromPicks(v, picks, name, on)
+  if (!r.ok) return { error: r.error.message }
+  const fixture = on?.document ?? v.experiment.base.document
+  return skillFromOps(name, [{ ...r.proposal.transaction, origin: 'user' }], fixture, 'tool')
+}
+
+// ------------------------------------------------------------------ PK-14 개입 실험 → 도구의 "어디까지 확인됐나"
+/**
+ * 개입 실험(PK-14 causalExperiment)의 결과 중 이 도구가 만드는(붙이는) 조각 노드·값을 바꾸는 역할 노드에 닿는 후보를 옮긴다 — 등급은 실험이 낸 그대로
+ * (EXPERIMENT_SUPPORTED는 실험이 실제로 개입해 다시 돌린 것, 상관만은 올리지 않음). 실행을 바꾸지 않으므로 판 그대로.
+ */
+export function withExperiments(s: Skill, report: CausalReport, now = Date.now()): Skill {
+  const orig = new Set<string>()
+  for (const o of s.ops) if (o.type === 'node.add') for (const t of o.args.node.tags ?? []) if (t.startsWith(LINEAGE_TAG)) orig.add(t.slice(LINEAGE_TAG.length).split(':')[1]!)
+  for (const r of s.roles) orig.add(r.from)
+  // 도구가 닿는 노드의 후보만(그 노드 자신의 법칙 포함) — 다른 노드의 법칙·상관없는 후보는 옮기지 않음(근거를 넓혀 말하지 않음)
+  const hits = report.candidates.filter((c) => !!c.nodeId && orig.has(c.nodeId))
+  const e = evidenceOf(s) ?? { observed: [], reproduction: null, principles: [], lineage: [], trials: [], at: now }
+  const experiments = hits.map((c) => ({ target: report.target.label, cause: c.label, grade: c.evidence, verdict: c.verdict, slopes: c.controls.filter((k) => k.slope !== null).map((k) => `${k.label} ${k.slope!.toPrecision(3)}/단위`), why: c.why, baseline: report.baseline.reproduced && report.baseline.deterministic }))
+  return { ...s, evidence: { ...e, experiments } }
 }

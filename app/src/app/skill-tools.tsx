@@ -12,7 +12,7 @@ import type { DocumentStore } from '../model/history.ts'
 import type { useLibrary } from './library-hooks.ts'
 import { MAX_SKILLS } from '../loop/library.ts'
 import { editValue, exampleBindings, recordedValues, registerSkill, restoreSkill, roleCandidates, skillFromOps, testSkill, trashSkill, withGeneralize, type Bindings, type Skill } from '../loop/skill.ts'
-import { demoFrom, generalizeOf, mergeDemos, RULE_TEXT, skillCard, VALUE_RULES, type ValueRuleKind } from '../loop/skill-evidence.ts'
+import { demoFrom, generalizeOf, linkPrinciples, mergeDemos, RULE_TEXT, skillCard, VALUE_RULES, type ValueRuleKind } from '../loop/skill-evidence.ts'
 import { pinStatus, previewSkill, skillTransaction, trialOf, withEvidence, type ApplyChoices, type Program, type SkillPreview } from '../loop/skill-apply.ts'
 import { rangeText } from '../loop/port-map.ts'
 
@@ -24,7 +24,11 @@ const externalStatus = (): Partial<Record<Program, 'not-connected' | 'unknown'>>
 
 const STATE = { draft: '초안(시험 안 됨)', tested: '시험 통과 · 등록 전', registered: '등록됨' } as const
 
-export function SkillTools({ store, library, selectedId, onError, onNotice }: { store: DocumentStore; library: ReturnType<typeof useLibrary>; selectedId: string | null; onError: (m: string) => void; onNotice: (m: string) => void }) {
+/**
+ * onPendingState(요청 PK-17-skill (4)): 붙인 조각의 출발 상태를 결과 바퀴 장부에 넣는 길(App의 simLive.pendingState — 조각 붙이기와 같은 길).
+ * 없으면 상태는 처음부터이고 미리 보기·알림이 그렇다고 말함.
+ */
+export function SkillTools({ store, library, selectedId, onError, onNotice, onPendingState }: { store: DocumentStore; library: ReturnType<typeof useLibrary>; selectedId: string | null; onError: (m: string) => void; onNotice: (m: string) => void; onPendingState?: (m: SkillPreview['stateFor']) => void }) {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const past = store.getHistory().past
   const [count, setCount] = useState(1), [pick, setPick] = useState(''), [chosen, setChosen] = useState<Bindings>({}), [showTrash, setShowTrash] = useState(false), [query, setQuery] = useState('')
@@ -38,8 +42,12 @@ export function SkillTools({ store, library, selectedId, onError, onNotice }: { 
     const txs = take.map((e) => ({ id: e.transactionId, label: e.label, origin: e.origin, ops: [...e.ops] }))
     const draft = skillFromOps(name, txs, take[0]!.beforeDocument, 'tool')
     // 격리 시험: 기록할 때 작품에서, 기록 때 그 노드를 역할에 넣어 + PK-17 관찰(역할 포트 범위)·시연 재현(일반화한 절차 = 시연?)
-    const tested = withEvidence(testSkill(draft, exampleBindings(draft)), txs)
-    library.commit({ ...library.state, skills: [tested, ...all] })
+    // PK-16 원리 기록(외부 조각 knowledge 칸)이 있으면 근거 등급을 그대로 옮기고, 원리 기록 쪽에 도구 판을 이음(§15.2 — 출처는 하나, 링크만)
+    const records = library.state.externals.flatMap((e) => e.knowledge ?? [])
+    const tested = withEvidence(testSkill(draft, exampleBindings(draft)), txs, { records })
+    const ids = new Set(tested.evidence?.principles.filter((x) => x.source).map((x) => x.id) ?? [])
+    const externals = ids.size ? library.state.externals.map((e) => (e.knowledge?.some((k) => ids.has(k.principleId)) ? { ...e, knowledge: linkPrinciples(e.knowledge, tested) } : e)) : library.state.externals
+    library.commit({ ...library.state, externals, skills: [tested, ...all] })
     onNotice(`도구로 저장했어요 · ${name} — ${tested.test?.message ?? ''}`)
   }
   const setOne = (id: string, f: (s: Skill) => Skill | { error: string }) => {
@@ -47,7 +55,7 @@ export function SkillTools({ store, library, selectedId, onError, onNotice }: { 
     const next = f(s); if ('error' in next) { onError(next.error); return }
     library.commit({ ...library.state, skills: all.map((x) => x.id === id ? next : x) })
   }
-  const previewOf = (s: Skill, measure = true) => previewSkill(s, store.getCommittedState(), bindingsFor(s), { choices, external: externalStatus(), measure })
+  const previewOf = (s: Skill, measure = true, c: ApplyChoices = choices) => previewSkill(s, store.getCommittedState(), bindingsFor(s), { choices: c, external: externalStatus(), measure, library: library.state.items })
   const use = () => {
     const s = skills.find((x) => x.id === pick); if (!s) return
     if (s.state !== 'registered') { onError('등록한 도구만 작품에 쓸 수 있어요(시험 → 등록).'); return }
@@ -60,10 +68,11 @@ export function SkillTools({ store, library, selectedId, onError, onNotice }: { 
     const d = store.dispatch(t)
     if (!d.ok) { onError(d.error.message); return }
     setPreview(null)
+    const states = pv.stateFor.size ? (onPendingState ? (onPendingState(pv.stateFor), ` · 조각 ${pv.stateFor.size}개는 뜯은 순간 상태에서`) : ' · 조각 상태는 처음부터(앱 연결 대기)') : ''
     // 다른 작품에서 쓴 기록(판 그대로 — 실행을 바꾸지 않음)
     const doc = store.getCommittedState().document
     if (doc.id !== s.fixture.id) library.commit({ ...library.state, skills: all.map((x) => x.id === s.id ? { ...x, evidence: recordTrialSafe(x, pv, doc) } : x) })
-    onNotice(`도구를 썼어요 · ${s.name} (판 ${pv.revision}) — 실행 취소 한 번으로 되돌려요`)
+    onNotice(`도구를 썼어요 · ${s.name} (판 ${pv.revision})${states} — 실행 취소 한 번으로 되돌려요`)
   }
   /** 같은 절차를 이 작품에서 다시 한 것 → 이 도구의 시연으로(규칙 확인 → 새 판, 다시 등록) */
   const addDemo = (s: Skill) => {
@@ -101,7 +110,7 @@ export function SkillTools({ store, library, selectedId, onError, onNotice }: { 
           <button onClick={() => addDemo(s)} title="같은 절차를 이 작품에서 다시 했으면 그 변경을 이 도구의 시연으로 — 값이 '그대로'인지 '범위 안 같은 자리'인지 시연끼리 맞춰 봄">시연으로 더하기</button>
           {(() => { const ps = pinStatus(snap.document, s); return ps.text ? <span className="muted" data-testid="skill-pin">{ps.text}{ps.changed && <label><input type="checkbox" checked={!!choices.useLatest} onChange={(e) => setChoices({ ...choices, useLatest: e.target.checked })} />새 판으로</label>}</span> : null })()}
           <SkillCardView s={s} />
-          {preview && preview.skill.id === s.id && <SkillPreviewView pv={preview} choices={choices} setChoices={(c) => { setChoices(c); setPreview(previewSkill(s, store.getCommittedState(), bindingsFor(s), { choices: c, external: externalStatus() })) }} />}
+          {preview && preview.skill.id === s.id && <SkillPreviewView pv={preview} choices={choices} stateWired={!!onPendingState} setChoices={(c) => { setChoices(c); setPreview(previewOf(s, true, c)) }} />}
           {recordedValues(s).map((v) => <label key={v.index} className="skill-value">{v.role}.{v.paramId}<input type="number" step="any" aria-label={`도구 값 ${v.role}.${v.paramId}`} defaultValue={v.base} onBlur={(e) => { const n = Number(e.target.value); if (Number.isFinite(n) && n !== v.base) { setOne(s.id, (x) => testSkill(editValue(x, v.index, n), exampleBindings(x))); onNotice(`도구 값을 고쳤어요 — 새 판(다시 등록해야 써요) · 이미 쓴 작품은 그대로`) } }} /></label>)}
           <button onClick={() => { setOne(s.id, (x) => trashSkill(x)); setPick(''); onNotice(`휴지통으로 · ${s.name} — 되살릴 수 있어요`) }}>휴지통으로</button>
           <small className="muted">판 {s.revision}{s.roles.length ? ` · 필요: ${s.roles.map((r) => `${r.kind}(${[...r.ports, ...r.params].join(',')})`).join(', ')}` : ''}</small>
@@ -135,7 +144,7 @@ function SkillCardView({ s }: { s: Skill }) {
 }
 
 /** PK-17 미리 보기: 작품은 그대로 — 막히는 것(이유)·확인할 것·값 규칙 고르기·범위 다시 맞추기/그대로·외부 프로그램·전후 값 */
-function SkillPreviewView({ pv, choices, setChoices }: { pv: SkillPreview; choices: ApplyChoices; setChoices: (c: ApplyChoices) => void }) {
+function SkillPreviewView({ pv, choices, setChoices, stateWired }: { pv: SkillPreview; choices: ApplyChoices; setChoices: (c: ApplyChoices) => void; stateWired: boolean }) {
   return <div className="skill-preview" data-testid="skill-preview" data-ok={pv.ok} style={{ ...WIDE, display: 'flex', flexDirection: 'column', gap: 4, padding: '4px 0', borderTop: '1px solid var(--border)' }}>
     <b>{pv.ok ? '쓸 수 있어요' : '이대로는 못 써요'}</b> <small className="muted">판 {pv.revision} · {pv.grid}</small>
     {pv.issues.length > 0 && <ul aria-label="미리 보기 확인할 것">{pv.issues.map((i, k) => <li key={k} data-blocking={i.blocking}>{i.blocking ? '막힘: ' : '확인: '}{i.text}</li>)}</ul>}
@@ -145,6 +154,7 @@ function SkillPreviewView({ pv, choices, setChoices }: { pv: SkillPreview; choic
       </select></label>)}
     {pv.maps.map((m) => <label key={m.index} className="skill-map" data-mode={m.mode}>{m.label}: <code>{m.source}</code> <small className="muted">{m.why}</small>
       <select aria-label={`범위 맞추기 ${m.label}`} value={m.mode} onChange={(e) => setChoices({ ...choices, maps: { ...(choices.maps ?? {}), [m.index]: e.target.value as 'refit' | 'literal' } })}><option value="refit">이 작품 범위로 다시 맞춤</option><option value="literal">숫자 그대로</option></select></label>)}
+    {pv.states.map((v) => <label key={v.key} className="skill-state" data-from={v.from}><input type="checkbox" checked={v.chosen === 'captured'} onChange={(e) => setChoices({ ...choices, state: { ...(choices.state ?? {}), [v.key]: e.target.checked ? 'captured' : 'fresh' } })} />{v.label}: {v.why}{v.from !== 'fresh' && !stateWired && <small className="muted"> — 지금 화면은 앱 연결 전이라 실제로는 처음부터 시작해요</small>}</label>)}
     {pv.external.some((x) => x.status !== 'connected') && <label><input type="checkbox" checked={!!choices.allowMissingExternal} onChange={(e) => setChoices({ ...choices, allowMissingExternal: e.target.checked })} />외부 프로그램 없이 더하기(그 부분은 붙기 전까지 계산 안 됨)</label>}
     {pv.changes.length > 0 && <ul aria-label="미리 보기 전후 값">{pv.changes.map((c) => <li key={c.key} data-changed={(c.maxAbs ?? 0) > 1e-9}>{c.key}: 전 {rangeText(c.before)} → 후 {rangeText(c.after)}{c.maxAbs !== null ? ` · 최대 차 ${Math.round(c.maxAbs * 1e4) / 1e4}` : ''}</li>)}</ul>}
   </div>
