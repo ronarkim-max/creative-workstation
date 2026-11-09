@@ -162,3 +162,9 @@ describe('실제 AI(Claude Opus 5.5)가 만든 작품 W3 — 주기 배가 혼�
     expect(at(0.95).periodicity).toBeLessThan(0.8)
   })
 })
+
+import { STATE_LIMIT as _STATE_LIMIT } from '../model/expr.ts'
+import { describe as _d, it as _i, expect as _e } from 'vitest'
+_d('식 소리 처리기 파일(real-app 2026-11-09: blob: 대신 앱 파일)', () => {
+  _i('파일의 LIMIT가 model/expr.ts STATE_LIMIT와 같다', () => { const m = /const LIMIT = ([0-9.e+]+)/.exec(EXPR_VOICE_WORKLET); _e(m && Number(m[1])).toBe(_STATE_LIMIT) })
+})
