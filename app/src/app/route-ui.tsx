@@ -109,8 +109,8 @@ export function RoutePanel({ op }: { op: TdOp }) {
         return <li key={key} data-on={on} data-group={isGroup || undefined} aria-label={isGroup ? `${op.name}.${head.from.chan} 묶음` : undefined}>
           {list.map((x) => { const l = routeLiveStore.get(x.id); return <span key={x.id} className="td-route-flow">{op.name}.{x.from.chan} <b>{fmt(l?.input)}</b> → {x.to.label} <b>{fmt(l?.output)}</b></span> })}
           <small className="muted">{on ? liveText(routeLiveStore.get(head.id), isGroup ? undefined : head.to) : '꺼짐'} · {head.inMin}~{head.inMax}{isGroup ? ` → ${list.length}개 값` : ` → ${head.outMin}~${head.outMax}`}{!isGroup && head.round ? ' · 정수' : ''}</small>
-          <button aria-pressed={on} onClick={() => forAll(list, { on: !on }, `잇기 ${on ? '끄기' : '켜기'}: ${title}`)}>{on ? '끄기' : '켜기'}</button>
-          <button onClick={() => forAll(list, null, `잇기 지우기: ${title}`)}>지우기</button>
+          <button aria-pressed={on} title={on ? '끄기: 보내기를 멈추고 Blender 값은 지금 값 그대로 둬요' : '켜기: 다시 보내요'} onClick={() => forAll(list, { on: !on }, `잇기 ${on ? '끄기' : '켜기'}: ${title}`)}>{on ? '끄기' : '켜기'}</button>
+          <button title="지우기: 받는 Blender 값을 잇기를 켜기 전 값으로 한 번 되돌려요 — 잇기가 마지막에 넣은 값 그대로일 때만(그 뒤 사람이 바꾼 값은 덮지 않음) · 실행 취소하면 다시 이어요" onClick={() => forAll(list, null, `잇기 지우기: ${title}`)}>지우기</button>
           <button aria-expanded={open === key} onClick={() => setOpen(open === key ? null : key)}>{open === key ? '접기' : '펼치기'}</button>
           {open === key && <MappingEditor routes={list} onNote={setNote} />}
         </li>
