@@ -12,6 +12,12 @@
   {"id": 2, "ok": true, "text": "...", "isError": false}
   {"id": 2, "ok": false, "error": "..."}
 서버(MCP)는 처음 쓸 때 연결하고 끊기면 다음 요청에서 다시 연결한다. 허브는 화면을 누르지 않는다.
+
+PK-18 거래(작업자 C2, 2026-11-09): 짓기 하나 = 거래 하나.
+  - 보낸 뒤(도구를 부른 뒤) 답이 끊기거나 시간이 넘으면 {"ok": false, "unknown": true, ...} — 그 프로그램이 어디까지 했는지 모른다.
+    거절(ok false, unknown 없음)과 다르다: 거절은 "안 됨"이 확실할 때만(도구를 부르기 전 실패·그 프로그램이 오류로 답함).
+  - 단계 짓기(Max)가 중간에 끊기면 이 짓기가 더한 물체를 지워 보고, 몇 개를 지웠는지·남았을 수 있는 이름을 정직하게 답한다.
+  - 같은 opId 요청이 또 오면 다시 짓지 않고 앞의 답을 돌려준다(멱등 — 다시 보내기·두 번 누르기). 최근 32개.
 지금 이어 주는 것:
   blender — Blender Lab MCP(Blender 안의 추가 기능이 127.0.0.1:9876에서 받음).
   td      — TDMCP(TD 안 /TDMCP가 127.0.0.1:13316에서 받음, 인증 켠 채). 처음 연결할 때 표준 OAuth: 브라우저가 열리고
@@ -37,6 +43,9 @@ TD_URL = os.environ.get('CW_TDMCP_URL') or 'http://127.0.0.1:13316/mcp'
 TD_REDIRECT_PORT = 13399
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# 앱(external-tx.ts BUILD_UNKNOWN)·데스크톱(mcp-hub.cjs UNKNOWN_TEXT)이 같은 문구로 "됐는지 모름"을 알아본다
+UNKNOWN_TEXT = '보낸 뒤라 그 프로그램에서 어디까지 됐는지 몰라요'
+REPLAY_KEEP = 32
 SERVER_DIRS = {
     'blender': os.environ.get('CW_BLENDER_MCP_DIR') or os.path.join(os.path.expanduser('~'), 'Documents', 'Creative-Workstation', 'mcp', 'blender-lab-server'),
 }
@@ -60,6 +69,7 @@ class Hub:
     def __init__(self):
         self.stacks, self.sessions = {}, {}
         self.td_tokens, self.td_client = None, None  # memory only (never written to disk)
+        self.answers = {}  # PK-18 opId -> answer (idempotent replay, newest REPLAY_KEEP)
 
     async def _td_streams(self, stack):
         from urllib.parse import urlparse, parse_qs
@@ -153,7 +163,14 @@ class Hub:
             tool, args = step.get('tool'), step.get('args') or {}
             if name == 'max' and tool not in MAX_STEP_TOOLS:
                 return {'ok': False, 'error': 'step %d: tool %s is not allowed in a build' % (i, tool), 'done': done}
-            r = await asyncio.wait_for(s.call_tool(tool, args), timeout=timeout)
+            try:
+                r = await asyncio.wait_for(s.call_tool(tool, args), timeout=timeout)
+            except BaseException as error:  # noqa: BLE001 - sent, no answer: this step may or may not have happened
+                maybe = added + ([args.get('varname')] if tool == 'add_max_object' and args.get('varname') else [])
+                undone = await self.roll_back(s, name, maybe, stop_on_error=True)
+                return {'ok': False, 'unknown': True, 'done': done, 'maybe': maybe,
+                        'error': 'step %d (%s %s) 답 없음: %s — %s · 이 짓기가 더했을 수 있는 물체 %d개 중 %d개를 지웠어요' % (
+                            i, tool, args.get('varname') or '', describe(error)[:300], UNKNOWN_TEXT, len(maybe), undone)}
             text = '\n'.join(c.text if getattr(c, 'type', '') == 'text' else '<%s>' % getattr(c, 'type', '?') for c in r.content)
             failed = bool(r.isError) or '"success": false' in text.replace("'success': False", '"success": false')
             if failed:
@@ -167,8 +184,9 @@ class Hub:
                 log.append('%s: %s' % (tool, text[:600]))
         return {'ok': True, 'text': '\n'.join(log), 'done': done, 'isError': False}
 
-    async def roll_back(self, s, name, added):
-        """A build that fails half way removes only the objects THIS build added (newest first) — no half-built patch."""
+    async def roll_back(self, s, name, added, stop_on_error=False):
+        """A build that fails half way removes only the objects THIS build added (newest first) — no half-built patch.
+        stop_on_error: after a lost answer the session is probably dead — stop at the first failure instead of waiting 10 s per name."""
         if name != 'max':
             return 0
         n = 0
@@ -177,11 +195,24 @@ class Hub:
                 await asyncio.wait_for(s.call_tool('remove_max_object', {'varname': v}), timeout=10)
                 n += 1
             except BaseException:  # noqa: BLE001 - keep removing the rest
-                pass
+                if stop_on_error:
+                    break
         return n
 
     async def handle(self, req):
+        op = req.get('opId')
+        if isinstance(op, str) and op in self.answers:  # PK-18: same operation again -> same answer, nothing re-run
+            return {**self.answers[op], 'id': req.get('id'), 'replayed': True}
+        answer = await self._handle(req)
+        if isinstance(op, str) and 1 <= len(op) <= 120 and not req.get('list'):
+            self.answers[op] = answer
+            while len(self.answers) > REPLAY_KEEP:
+                self.answers.pop(next(iter(self.answers)))
+        return answer
+
+    async def _handle(self, req):
         rid, name = req.get('id'), req.get('server')
+        sent = False
         try:
             s = await self.session(name)
             if req.get('list'):
@@ -194,7 +225,11 @@ class Hub:
                 n = await self.roll_back(s, name, names)
                 return {'id': rid, 'ok': True, 'text': 'removed %d of %d objects' % (n, len(names)), 'isError': False}
             if isinstance(req.get('steps'), list):
-                return {'id': rid, **(await self.run_steps(s, name, req['steps'], float(req.get('timeout', 30))))}
+                sent = True
+                res = await self.run_steps(s, name, req['steps'], float(req.get('timeout', 30)))
+                if res.get('unknown'):
+                    await self.forget(name)  # the session lost an answer: connect afresh next time
+                return {'id': rid, **res}
             tool, args = req.get('tool'), req.get('args') or {}
             if not isinstance(tool, str):
                 raise RuntimeError('tool must be a name')
@@ -202,11 +237,14 @@ class Hub:
             if tool not in tools:  # say what this server really offers, so the app's table can be corrected
                 hint = {k: v for k, v in tools.items() if 'exec' in k or 'code' in k or 'script' in k}
                 return {'id': rid, 'ok': False, 'error': 'no tool %s on %s; tools: %s; code tools: %s' % (tool, name, sorted(tools), json.dumps(hint)[:1200])}
+            sent = True
             r = await asyncio.wait_for(s.call_tool(tool, args), timeout=float(req.get('timeout', 120)))
             text = '\n'.join(c.text if getattr(c, 'type', '') == 'text' else '<%s>' % getattr(c, 'type', '?') for c in r.content)
             return {'id': rid, 'ok': True, 'text': text[:200000], 'isError': bool(r.isError)}
         except BaseException as error:  # noqa: BLE001 - every failure goes back to the app as an answer
             await self.forget(name)
+            if sent:  # the code was handed to the program: it may have run part or all of it
+                return {'id': rid, 'ok': False, 'unknown': True, 'error': '%s — %s' % (describe(error)[:1800], UNKNOWN_TEXT)}
             return {'id': rid, 'ok': False, 'error': describe(error)[:2000]}
 
 

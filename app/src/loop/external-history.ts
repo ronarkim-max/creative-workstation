@@ -19,12 +19,14 @@ export type ExternalChange = ExternalAction & {
   source: 'td' | 'blender' | 'ableton' | 'max'; label: string; at: number
   /** EXT-ACK-01: 보냈지만 그 프로그램의 답을 못 받음(됐는지 모름). 다음 구조에서 값이 보이면 확인됨/안 됨으로 정리한다. */
   unconfirmed?: true
+  /** PK-18: 이 기록을 지금 자리에 놓은 거래(하기·다시 하기)의 id — `app/external-tx.ts` 작업 기록에서 단계·이유를 찾는다. */
+  tx?: string
 }
 
 export class ExternalHistory {
   private past: ExternalChange[] = []
   /** 되돌린 것 + 되돌린 시각(다시 실행 순서용). 다시 하면 원래 시각(at) 그대로 past로 돌아간다. */
-  private future: { change: ExternalChange; undoneAt: number; /** CW-206: 되돌리기를 보냈지만 답이 없었음(실제로 되돌렸는지 모름) */ undoUnconfirmed?: true }[] = []
+  private future: { change: ExternalChange; undoneAt: number; /** CW-206: 되돌리기를 보냈지만 답이 없었음(실제로 되돌렸는지 모름) */ undoUnconfirmed?: true; /** PK-18: 되돌리기 거래 id */ undoTx?: string }[] = []
   private listeners = new Set<() => void>()
   private version = 0
   private readonly limit: number
@@ -39,17 +41,18 @@ export class ExternalHistory {
     this.future = []
     this.changed()
   }
-  /** 되돌릴 기록을 꺼내 돌려준다(보낼 값 = before). */
-  undo(undoneAt: number): ExternalChange | undefined {
+  /** 되돌릴 기록을 꺼내 돌려준다(보낼 값 = before). undoTx = 그 되돌리기 거래(PK-18). */
+  undo(undoneAt: number, undoTx?: string): ExternalChange | undefined {
     const c = this.past.pop(); if (!c) return undefined
     this.touch(c.source, undoneAt)
-    this.future.push({ change: c, undoneAt }); this.changed(); return c
+    this.future.push({ change: c, undoneAt, ...(undoTx ? { undoTx } : {}) }); this.changed(); return c
   }
-  /** 다시 할 기록을 꺼내 돌려준다(보낼 값 = after). */
-  redo(): ExternalChange | undefined {
+  /** 다시 할 기록을 꺼내 돌려준다(보낼 값 = after). tx = 그 다시 하기 거래(PK-18) — 기록이 이제 그 거래를 가리킨다. */
+  redo(tx?: string): ExternalChange | undefined {
     const f = this.future.pop(); if (!f) return undefined
     this.touch(f.change.source, Date.now())
-    this.past.push(f.change); this.changed(); return f.change
+    const c = tx ? { ...f.change, tx } : f.change
+    this.past.push(c); this.changed(); return c
   }
   /** 실행 취소 순서: 원래 바꾼 시각 */
   lastPastAt(): number | undefined { return this.past.at(-1)?.at }
@@ -72,6 +75,8 @@ export class ExternalHistory {
   markUndoUnconfirmed(c: ExternalChange): void { const f = this.future.find((x) => x.change === c); if (!f) return; f.undoUnconfirmed = true; this.changed() }
   /** 되돌리기를 확인하지 못한 기록들 */
   undoUnconfirmed(): readonly ExternalChange[] { return this.future.filter((x) => x.undoUnconfirmed).map((x) => x.change) }
+  /** PK-18: 그 기록을 되돌린 거래 id(되돌린 것 목록에 있을 때) */
+  undoTxOf(c: ExternalChange): string | undefined { return this.future.find((x) => x.change === c)?.undoTx }
   /** 정리: 실제로 되돌려졌음(값 = 바꾸기 전) */
   confirmUndo(c: ExternalChange): void { const f = this.future.find((x) => x.change === c); if (!f?.undoUnconfirmed) return; delete f.undoUnconfirmed; this.changed() }
   /**
