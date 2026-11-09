@@ -39,8 +39,8 @@ describe('PK-04 공통 실행 계약', () => {
     const w1Engines = Object.keys(w1.owners)
     expect(w1Engines.every((e) => e.startsWith('app-') || e === 'mock')).toBe(true)
     expect(w1Engines).toEqual(expect.arrayContaining(['app-gpu', 'app-cpu']))
-    // 찾은 것(PK-04): W1의 FM 소리 노드는 실제 Web Audio인데 seed에서 mock:true로 남아 있어 계약이 '가짜'로 정직하게 보고한다 — 플래그 정정은 기록만(별도 결정)
-    expect(w1.nodes.find((n) => n.nodeId === 'node-audio-fm')?.owner.engineId).toBe('mock')
+    // PK-04에서 찾아 고침: W1의 FM 소리 노드는 실제 Web Audio인데 mock:true로 남아 '가짜'로 보고됐음
+    expect(w1.nodes.find((n) => n.nodeId === 'node-audio-fm')?.owner.engineId).toBe('app-audio')
     expect(engines(tree()).filter((e) => !e.startsWith('app-') && e !== 'mock')).toEqual(['blender', 'max', 'td'])
     // 세계수의 계산은 TD·Blender·Max가 함 — 앱은 받은 값을 옮기는 길(법칙 한 개)뿐, 앱 그림·소리 없음
     expect(t.owners['app-audio']).toBeUndefined(); expect(t.owners['app-gpu']).toBeUndefined()

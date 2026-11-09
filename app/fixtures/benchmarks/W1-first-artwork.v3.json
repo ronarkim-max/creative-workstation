@@ -95,7 +95,7 @@
         "id": "node-audio-fm",
         "kind": "audio",
         "label": "Audio FM",
-        "mock": true,
+        "mock": false,
         "effects": [
           "reads-time"
         ],

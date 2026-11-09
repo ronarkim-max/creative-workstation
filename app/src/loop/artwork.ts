@@ -50,7 +50,8 @@ export function firstArtworkProject(): Project {
   c.nodeOrder.splice(c.nodeOrder.indexOf(FORM_NODE_TEMPLATE_ID), 0, FIRST_ARTWORK_OSC)
   p.layout.nodes[FIRST_ARTWORK_OSC] = { x: 380, y: 560 }
   p.layout.nodes[FORM_NODE_TEMPLATE_ID] = { x: 640, y: 470 }
-  const fm = c.nodes['node-audio-fm']; if (fm) fm.label = 'Audio FM' // 예제 노드 이름의 '(Mock)'은 거짓(실제 Web Audio) — 이 작품에서는 고침
+  // 예제 노드 이름의 '(Mock)'은 거짓(실제 Web Audio) — 이 작품에서는 고침. PK-04: 이름만 고치고 mock 표시는 남아 계약이 '가짜'로 보고했음 → 표시도 고침
+  const fm = c.nodes['node-audio-fm']; if (fm) { fm.label = 'Audio FM'; fm.mock = false }
   e('edge-mapper-form', 'node-mapper', 'out', FORM_NODE_TEMPLATE_ID, 'push')
   e('edge-sim-form', SIM_NODE_TEMPLATE_ID, 'out', FORM_NODE_TEMPLATE_ID, 'field')
   e('edge-osc-form', FIRST_ARTWORK_OSC, 'beat', FORM_NODE_TEMPLATE_ID, 'pulse')

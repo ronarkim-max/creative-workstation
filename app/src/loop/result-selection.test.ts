@@ -1,0 +1,39 @@
+/**
+ * PK-05 결과 고르기 → 누가 만들었나·근거. 확인하는 뜻: W1에서 실제 입자·3D 표면을 고르면 앱 그림(WebGL)·앱 계산 노드와 근거가 나옴 ·
+ * MOCK 입자는 가짜라고 · TD 합성 그림 위면 앱 쪽은 정확, TD 기여는 추정(ambiguous) · 빈 테두리·오래된 장은 모름 + 이유. 등급: unit.
+ */
+import { describe, expect, it } from 'vitest'
+import { replyForPick, replyLines } from './result-selection.ts'
+import { replyProblems, type FrameManifest } from './selection-contract.ts'
+import { firstArtworkProject } from './artwork.ts'
+import { SIM_NODE_TEMPLATE_ID } from './particles.ts'
+import { FORM_NODE_TEMPLATE_ID } from './form3d.ts'
+
+const w1 = firstArtworkProject()
+const frame: FrameManifest = { source: 'td', frameId: 3, width: 960, height: 540, view: { x: 0, y: 30, w: 800, h: 450 }, receivedAt: 1000 }
+
+describe('PK-05 결과 고르기 → 선택 답', () => {
+  it('W1 실제 입자·3D 표면 → 앱 계산 노드와 근거(코드 확인), 계약 검사 통과', () => {
+    const r = replyForPick(w1, { particles: [], shapes: [], sim: [{ nodeId: SIM_NODE_TEMPLATE_ID, key: 'k', indices: [1, 2] }], form: [{ nodeId: FORM_NODE_TEMPLATE_ID, key: 'k', vertex: 0 }] })
+    expect(r.candidates.map((c) => c.nodeId)).toEqual([SIM_NODE_TEMPLATE_ID, FORM_NODE_TEMPLATE_ID])
+    expect(r.candidates.every((c) => c.owner.engineId.startsWith('app-') && c.evidence === 'SOURCE_VERIFIED')).toBe(true)
+    expect(r.ambiguous).toMatch(/여러 물체/)
+    expect(replyProblems(r)).toEqual([])
+    expect(replyLines(r)[0]).toMatch(/입자 2개/)
+  })
+  it('없는 노드·고른 것 없음은 지어내지 않음', () => {
+    const gone = replyForPick(w1, { particles: [], shapes: [], sim: [{ nodeId: 'node-deleted', key: 'k', indices: [0] }] })
+    expect(gone.candidates[0]!.evidence).toBe('UNAVAILABLE')
+    const none = replyForPick(w1, { particles: [], shapes: [] })
+    expect(none.unknown).toBeTruthy(); expect(replyProblems(none)).toEqual([])
+  })
+  it('TD 합성 그림 위: 앱 쪽은 정확, TD 기여는 추정 · 빈 테두리 · 오래된 장', () => {
+    const sel = { particles: [], shapes: [], form: [{ nodeId: FORM_NODE_TEMPLATE_ID, key: 'k', vertex: 0 }] }
+    const r = replyForPick(w1, sel, { frame, x: 400, y: 200, now: 1200 })
+    expect(r.candidates[0]!.evidence).toBe('SOURCE_VERIFIED')
+    expect(r.candidates.at(-1)!.owner.engineId).toBe('td'); expect(r.candidates.at(-1)!.evidence).toBe('HYPOTHESIS')
+    expect(r.ambiguous).toMatch(/섞인 합성/); expect(replyProblems(r)).toEqual([])
+    expect(replyForPick(w1, sel, { frame, x: 400, y: 10, now: 1200 }).unknown).toMatch(/빈 테두리/)
+    expect(replyForPick(w1, sel, { frame, x: 400, y: 200, now: 4000 }).unknown).toMatch(/3초 전 장/)
+  })
+})

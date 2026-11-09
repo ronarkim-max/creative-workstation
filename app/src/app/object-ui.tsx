@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { replyForPick, replyLines } from '../loop/result-selection.ts'
 import type { Project } from '../model/types.ts'
 import type { TraceRecorder } from '../loop/trace.ts'
 import { describeSelection, extractRule, objectMotion, rulesFor, type ObjectSelection } from '../loop/object.ts'
@@ -111,6 +112,7 @@ export function ObjectPanel({ project, selection, recorder, onTear, onClear, onS
   onBring?: (picks: PickedItem[], confirm: boolean) => BringResult
 }) {
   const rules = useMemo(() => rulesFor(project, selection), [project, selection])
+  const whoMade = useMemo(() => replyLines(replyForPick(project, selection)), [project, selection])
   const [included, setIncluded] = useState<string[]>([])
   const [tick, setTick] = useState(0)
   useEffect(() => { const t = setInterval(() => setTick((v) => v + 1), 500); return () => clearInterval(t) }, [])
@@ -125,6 +127,8 @@ export function ObjectPanel({ project, selection, recorder, onTear, onClear, onS
   const closureIds = [...kept, ...live], closure = closureOf(project, closureIds, extractRule(project, closureIds), 0, new Set(carry.filter((id) => stateful.includes(id)).map((id) => `${id}/${project.composition.nodes[id]!.state?.[0]?.id ?? ''}`))) // 노드 몇 개 — 매번 계산해도 가벼움
   return <aside className="object-panel" aria-label="고른 물체" onContextMenu={(e) => e.stopPropagation()}>
     <header><strong>고른 것 · {describeSelection(selection)}</strong><button aria-label="고르기 지우기" title="지우기 (Esc)" onClick={onClear}>×</button></header>
+    {/* PK-05: 고른 결과를 실제로 만든 것 · 근거 등급(모르면 모른다고) */}
+    <ul className="pick-owners" aria-label="누가 만들었나" data-testid="pick-owners">{whoMade.map((l) => <li key={l}>{l}</li>)}</ul>
     <section>
       <h3>실제로 움직인 모습 <span className="muted">방금 10초</span></h3>
       {preview.length > 1 ? <Sparkline values={preview} width={240} height={34} label="고른 물체의 빠르기" /> : <p className="muted">아직 기록이 없어요.</p>}

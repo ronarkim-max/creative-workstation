@@ -113,6 +113,8 @@ test('PD-03 결과에서 3D 표면을 직접 고르면 원인(실제 그래프·
     if (await panel.isVisible() && /3D 형태의 한 자리/.test(await panel.innerText())) break
   }
   await expect(panel).toContainText('3D 형태의 한 자리')
+  // PK-05: 누가 만들었나 · 근거(앱 그림이 이 작품의 3D 형태로 실제 계산 — 코드 확인)
+  await expect(panel.getByRole('list', { name: '누가 만들었나' })).toContainText(/앱 그림\(WebGL\) · 코드 확인 · 3D 표면/)
   const causes = panel.getByRole('list', { name: '3D 형태의 원인' })
   await expect(causes.locator('li[data-port="push"]')).toContainText('Mapper')
   await expect(causes.locator('li[data-port="pulse"]')).toContainText('결합 발진기')

@@ -329,6 +329,7 @@ html,body,#root { height:100%; overflow:hidden; }
 .pick-hint { align-self:center; font-size:11px; color:#aeb7c6; background:rgba(14,17,23,.75); padding:3px 8px; border-radius:5px; white-space:nowrap; }
 .object-panel { position:absolute; top:28px; right:10px; width:min(300px, 60%); max-height:calc(100% - 80px); overflow:auto; background:rgba(14,17,23,.95); color:#e8ecf3; border:1px solid #3a4352; border-radius:10px; padding:10px 12px; z-index:4; font-size:12px; display:flex; flex-direction:column; gap:10px; }
 .object-panel header { display:flex; align-items:center; gap:8px; }
+.object-panel .pick-owners { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:2px; color:#aeb7c6; font-size:11px; }
 .object-panel header button { margin-left:auto; background:none; border:0; color:inherit; font-size:16px; }
 .object-panel section { display:flex; flex-direction:column; gap:4px; }
 .object-panel h3 { margin:0; font-size:12px; font-weight:600; display:flex; justify-content:space-between; gap:6px; }
