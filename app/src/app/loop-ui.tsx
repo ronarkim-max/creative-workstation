@@ -77,6 +77,9 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
   const { state, commit, warning, where } = library
   const [invent, setInvent] = useState<{ item: LibraryItem; result: InverseResult } | null>(null)
   const [bench, setBench] = useState<LibraryItem | null>(null)
+  // PK-19: L로 열 때 초점이 있던 곳(고른 물체 패널)이 라이브러리에 가려 사라지면 초점이 body로 떨어졌다 → 그때만 라이브러리 첫 칸으로
+  const drawerRef = useRef<HTMLElement>(null)
+  useEffect(() => { const a = document.activeElement; if (!a || a === document.body) drawerRef.current?.querySelector<HTMLElement>('.library-item, input[type=search], button')?.focus({ preventScroll: true }) }, [])
   const [query, setQuery] = useState(''), [folder, setFolderFilter] = useState<string | null>(null)
   const [hover, setHover] = useState<{ item: LibraryItem; x: number; y: number } | null>(null)
   const [menu, setMenu] = useState<{ item: LibraryItem; x: number; y: number } | null>(null)
@@ -183,7 +186,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
   const editor = useRef<HTMLInputElement>(null)
   const importInput = useRef<HTMLInputElement>(null)
   useEffect(() => { editor.current?.focus(); editor.current?.select() }, [editing?.id, editing?.field])
-  return <aside className="library-drawer" aria-label="라이브러리" onContextMenu={(e) => { e.preventDefault(); e.stopPropagation() }}>
+  return <aside ref={drawerRef} className="library-drawer" aria-label="라이브러리" onContextMenu={(e) => { e.preventDefault(); e.stopPropagation() }}>
     <header><strong>라이브러리</strong><span className="muted">{state.items.length + state.externals.length}개</span><button aria-label="라이브러리 닫기" title="닫기 (L)" onClick={onClose}>×</button></header>
     <div className="library-file">
       <button onClick={exportFile} disabled={!state.items.length && !state.externals.length} title="이 컴퓨터 밖에 백업하거나 다른 컴퓨터로 옮기기">파일로 내보내기</button>
@@ -212,7 +215,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
             onMouseEnter={(e) => { const r = e.currentTarget.getBoundingClientRect(); setHover({ item, x: r.left, y: r.top }) }} onMouseLeave={() => setHover(null)}
             onDoubleClick={() => startEdit(item, 'name')}
             onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setHover(null); setMenu({ item, x: e.clientX, y: e.clientY }) }}
-            onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); pickAll() } else if (e.key === 'F2') { e.preventDefault(); startEdit(item, 'name') } else if (e.key === 'Delete') { e.preventDefault(); remove(item) } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ item, x: r.left + 20, y: r.bottom }) } }}>
+            onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pickItem(item.id, e) } /* PK-19: role=button은 Enter·Space로도 눌림 */ else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); pickAll() } else if (e.key === 'F2') { e.preventDefault(); startEdit(item, 'name') } else if (e.key === 'Delete') { e.preventDefault(); remove(item) } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ item, x: r.left + 20, y: r.bottom }) } }}>
             <Sparkline values={item.preview} />
             <div className="library-item-text">
               {isEditing && editing.field === 'name' ? <input ref={editor} aria-label="이름" maxLength={MAX_NAME} value={editing.value} onChange={(e) => setEditing({ ...editing, value: e.target.value })} onBlur={finishEdit} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') finishEdit(); if (e.key === 'Escape') setEditing(null) }} />
@@ -231,7 +234,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
           <div className="library-item library-external" data-source={item.source} tabIndex={0} role="button" aria-pressed={picked.includes(item.id)} onClick={(e) => pickItem(item.id, e)} aria-label={`${item.name} · ${item.source === 'td' ? 'TouchDesigner' : 'Blender'} 조각 · 단계 ${item.ops.length}개`}
             onDoubleClick={() => startEdit(item, 'name')}
             onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setExtMenu({ item, x: e.clientX, y: e.clientY }) }}
-            onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); pickAll() } else if (e.key === 'F2') { e.preventDefault(); startEdit(item, 'name') } else if (e.key === 'Delete') { e.preventDefault(); remove(item) } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); setExtMenu({ item, x: r.left + 20, y: r.bottom }) } }}>
+            onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pickItem(item.id, e) } /* PK-19: role=button은 Enter·Space로도 눌림 */ else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); pickAll() } else if (e.key === 'F2') { e.preventDefault(); startEdit(item, 'name') } else if (e.key === 'Delete') { e.preventDefault(); remove(item) } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); setExtMenu({ item, x: r.left + 20, y: r.bottom }) } }}>
             {item.thumb ? <img className="library-ext-thumb" src={item.thumb} alt="" /> : <span className="library-ext-thumb" />}
             <div className="library-item-text">
               {isEditing && editing.field === 'name' ? <input ref={editor} aria-label="이름" maxLength={MAX_NAME} value={editing.value} onChange={(e) => setEditing({ ...editing, value: e.target.value })} onBlur={finishEdit} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') finishEdit(); if (e.key === 'Escape') setEditing(null) }} />
