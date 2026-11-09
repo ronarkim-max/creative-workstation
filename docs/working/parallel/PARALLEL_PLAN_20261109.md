@@ -4,6 +4,8 @@
 
 정본: 스펙 `CREATIVE_WORKSTATION_BUILD_SPEC_20261109.md`(계획 브랜치) · 상태는 `STATUS_REGISTRY.md` BUILD_SPEC 절 · 이 문서는 **분배·소유권·게이트·현황판**.
 
+> **2026-11-09 최신 사용자 개발 방향 (CW-ITERATIVE-WHOLE-01, 이전 배정표보다 우선):** [통합 시연 우선·모든 기능군 반복 고도화 계획](../ITERATIVE_WHOLE_PRODUCT_DEMO_PLAN_20261109.md). 이 문서 아래의 날짜/담당/다음 PK 표는 당시 개발 스냅숏이며 **PK 번호별 완성을 강제하는 최신 우선순위가 아님**. R0~R1 실제 창작 흐름을 먼저 이어 붙이고 DEMO-00~04 기능군별로 2~3개 독립 스트림에 동적 배정. **브랜치/공통 파일 단일 소유/실제 앱 순차 시험/PR 통합/보안 규칙은 유지**. 변경된 소유권은 명시적으로 기록. 현황은 최신 SHA와 열린 PR을 항상 재확인.
+
 ## 1. 브랜치와 기준
 - 통합 브랜치(총괄만 씀): `claude/pk-00-20-build`. 모든 작업 브랜치의 기준 SHA = 아래 "기준 SHA"(같은 커밋).
 - 작업 브랜치: `claude/pk-01-windows`(A) · `claude/pk-02-blender`(B) · `claude/pk-03-live`(C) · `claude/pk-08-audio-select`(D). PR은 통합 브랜치로(main 아님).
