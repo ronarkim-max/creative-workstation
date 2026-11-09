@@ -73,18 +73,22 @@ test('판정: 실행 거절은 앱 결함과 따로(ACCESS_DENIED·EXE_MISSING),
 });
 
 // 가짜 묶음: 셸 스크립트를 "Creative Workstation.exe"로 두고 resources/app 파일 유무에 따라 진짜 앱처럼 기록한다.
-function fakePackage() {
+// early: main.cjs가 맨 앞에 'main-start'를 기록하는 형식(독립 검토 #9). 아니면 옛 형식(main-start 없음, 모듈이 빠지면 기록 없이 멈춤).
+function fakePackage({ early = false } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-pkg-'));
   const app = path.join(root, 'resources', 'app');
   fs.mkdirSync(path.join(app, 'ui'), { recursive: true });
   fs.writeFileSync(path.join(app, 'mcp-hub.cjs'), ''); fs.writeFileSync(path.join(app, 'ui', 'index.html'), '');
+  fs.writeFileSync(path.join(app, 'main.cjs'), early ? "bootLog.phase('main-start');\nrequire('./connections.cjs');\nbootLog.phase('main-loaded');\n" : "require('./connections.cjs');\nbootLog.phase('main-loaded');\n");
   const w = (p) => `echo '{"phase":"${p}"}' >> "$CW_BOOT_LOG"`;
+  const phases = early ? ORDER : ORDER.filter((p) => p !== 'main-start');
   fs.writeFileSync(path.join(root, 'Creative Workstation.exe'), [
     '#!/bin/sh', 'D="$(dirname "$0")/resources/app"',
+    ...(early ? [w('main-start')] : []),
     '[ -f "$D/mcp-hub.cjs" ] || { sleep 5; exit 1; }', // 진짜 Windows: main 로딩 중 예외 → 오류 대화상자에서 멈춤
-    ...ORDER.slice(0, 5).map(w),
+    ...phases.slice(early ? 1 : 0, 5 + (early ? 1 : 0)).map(w),
     `[ -f "$D/ui/index.html" ] || { echo '{"phase":"did-fail-load","code":-6,"description":"ERR_FILE_NOT_FOUND","url":"file:///x"}' >> "$CW_BOOT_LOG"; sleep 5; exit 0; }`,
-    ...ORDER.slice(5).map(w), 'sleep 5', '',
+    ...phases.slice(5 + (early ? 1 : 0)).map(w), 'sleep 5', '',
   ].join('\n'), { mode: 0o755 });
   return root;
 }
@@ -116,4 +120,26 @@ test('run: 실행 거절 — 실행 권한 없는 파일은 ACCESS_DENIED, spawn
   assert.equal(r.verdict, 'ACCESS_DENIED'); assert.equal(r.timedOut, false);
   const t = await run('bad\0path', { timeout: 2000 }); // 동기 throw(ERR_INVALID_ARG_VALUE)
   assert.equal(t.verdict, 'SPAWN_FAILED'); assert.equal(t.ms, 0);
+});
+
+test('main-start(모든 require 전)는 있는데 main-loaded가 없으면 MODULE_LOAD_FAILED — stderr에 Cannot find module이 없어도(Windows 대화상자)', () => {
+  const stuck = diagnose(e('main-start'), { timedOut: true });
+  assert.equal(stuck.verdict, 'MODULE_LOAD_FAILED'); assert.match(stuck.detail, /stuck/);
+  const died = diagnose(e('main-start'), { exited: { code: 1 }, stderr: "Error: Cannot find module './mcp-hub.cjs'" });
+  assert.equal(died.verdict, 'MODULE_LOAD_FAILED'); assert.match(died.detail, /mcp-hub/);
+  // 기록 훅이 먼저 달려 예외가 남으면 그 이름이 우선(어느 모듈인지)
+  assert.equal(diagnose([...e('main-start'), { phase: 'uncaughtException', message: "Error: Cannot find module './mcp-hub.cjs'\nRequire stack" }]).verdict, 'MAIN_EXCEPTION');
+  // 옛 main.cjs(main-start 없음)와 새 main.cjs 모두 끝까지 가면 OK
+  assert.equal(diagnose(e(...ORDER.filter((p) => p !== 'main-start'))).verdict, 'OK');
+  assert.equal(diagnose(e('main-start', 'main-loaded'), { timedOut: true }).verdict, 'STUCK_BEFORE_READY');
+});
+test('실패 주입(새 main.cjs 형식): 모듈 없음은 시간 초과가 아니라 MODULE_LOAD_FAILED여야 통과(옛 판정 MAIN_NEVER_LOADED는 실패)', { skip: process.platform === 'win32' }, async () => {
+  const res = await runAll(fakePackage({ early: true }), { hangMs: 800, timeout: 3000 });
+  const mm = res.find((r) => r.name === 'missing-module');
+  assert.equal(mm.verdict, 'MODULE_LOAD_FAILED'); assert.equal(mm.pass, true);
+  assert.ok(res.every((r) => r.pass !== false), JSON.stringify(res));
+  const { scenarios } = require('../app/e2e-electron/fault-inject.cjs');
+  const root = fakePackage({ early: true });
+  const s = scenarios(root, {}).find((x) => x.name === 'missing-module');
+  assert.equal(s.expect({ verdict: 'MAIN_NEVER_LOADED', detail: '' }), false, '새 형식에서 이름 없는 시간 초과는 통과시키지 않음');
 });

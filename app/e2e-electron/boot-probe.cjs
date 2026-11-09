@@ -6,7 +6,8 @@
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), crypto = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
 
-const ORDER = ['main-loaded', 'single-instance-lock', 'app-ready', 'session-hardened', 'window-created', 'ready-to-show', 'did-finish-load'];
+// main-start: main.cjs 맨 앞(모든 require 전) · main-loaded: 모든 require 뒤(독립 검토 #9, 총괄 main.cjs)
+const ORDER = ['main-start', 'main-loaded', 'single-instance-lock', 'app-ready', 'session-hardened', 'window-created', 'ready-to-show', 'did-finish-load'];
 
 // Electron 퓨즈(@electron/fuses src/constants.ts·config.ts와 같은 형식): 실행 파일 안 SENTINEL 바로 뒤 [판 1바이트][길이 1바이트][퓨즈 바이트…]
 // 바이트 '0'=꺼짐 '1'=켜짐 'r'=없앰 0x90=상속. 순서는 FuseV1Options.
@@ -59,7 +60,11 @@ function diagnose(entries, { exited = null, timedOut = false, stderr = '', spawn
   else if (crash) { verdict = 'MAIN_EXCEPTION'; detail = crash.message.split('\n')[0]; }
   else if (failLoad) { verdict = 'LOAD_FAILED'; detail = `${failLoad.description} (${failLoad.code}) ${failLoad.url}`; }
   else if (phases.includes('did-finish-load')) verdict = 'OK';
-  else if (!phases.includes('main-loaded')) {
+  else if (phases.includes('main-start') && !phases.includes('main-loaded')) {
+    // main에 들어왔지만 require들을 못 끝냄 = 모듈 로딩 중 죽음(stderr에 Cannot find module이 없어도 — Windows는 대화상자로만 보여 줌)
+    verdict = 'MODULE_LOAD_FAILED';
+    detail = (stderr.match(/Cannot find module[^\n]*/) ?? [timedOut ? 'stuck (likely error dialog)' : 'exited'])[0];
+  } else if (!phases.includes('main-loaded')) {
     verdict = /Cannot find module/.test(stderr) ? 'MODULE_MISSING' : exited !== null ? 'EXITED_BEFORE_MAIN' : 'MAIN_NEVER_LOADED';
     detail = (stderr.match(/Cannot find module[^\n]*/) ?? [''])[0];
   } else if (!phases.includes('app-ready')) verdict = timedOut ? 'STUCK_BEFORE_READY' : 'EXITED_BEFORE_READY';

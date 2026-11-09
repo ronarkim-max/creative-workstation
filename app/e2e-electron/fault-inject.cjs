@@ -23,10 +23,16 @@ function scenarios(root, profiles, { hangMs = 15000 } = {}) {
     { name: 'after-interrupt', why: '강제 종료된 그 프로필로 다시 켜기(잠금·프로필이 망가지지 않음)', opts: { profile: profiles.b }, expect: (r) => r.verdict === 'OK' },
     { name: 'missing-ui-root', why: 'ui/index.html 없음(잘못된 UI 뿌리)', setup: () => away(path.join('ui', 'index.html')), opts: {}, expect: (r) => r.verdict === 'LOAD_FAILED' && noHang(r) },
     {
-      // 이번 사고(mcp-hub.cjs 빠짐)의 재현. main.cjs가 boot-log보다 connections를 먼저 부르므로 지금은 Windows 오류 대화상자에서 멈춘다 →
-      // 판정은 MAIN_NEVER_LOADED(시간 초과). requests/PK-01-boot-phases.md가 반영되면 MAIN_EXCEPTION(모듈 이름 포함)으로 바로 끝나야 한다.
+      // 이번 사고(mcp-hub.cjs 빠짐)의 재현. main.cjs가 맨 앞에 'main-start'를 기록하면(독립 검토 #9) 이름 있는 판정으로 곧바로 끝나야 한다:
+      // MAIN_EXCEPTION(모듈 이름) 또는 MODULE_LOAD_FAILED. 그 전 main.cjs(boot-log가 connections 뒤)는 Windows 오류 대화상자에서 멈춰
+      // MAIN_NEVER_LOADED(시간 초과)만 가능 — 묶음 안 main.cjs를 읽어 어느 쪽인지 정한다(기대를 느슨하게 두지 않음).
       name: 'missing-module', why: 'resources/app/mcp-hub.cjs 없음(이번 사고 재현)', setup: () => away('mcp-hub.cjs'), opts: { timeout: hangMs },
-      expect: (r) => r.verdict !== 'OK' && (r.verdict === 'MAIN_NEVER_LOADED' || r.verdict === 'MODULE_MISSING' || (r.verdict === 'MAIN_EXCEPTION' && /mcp-hub/.test(r.detail))),
+      expect: (r) => {
+        let early = false;
+        try { early = /phase\(\s*['"]main-start['"]/.test(fs.readFileSync(path.join(app, 'main.cjs'), 'utf8')); } catch { /* main.cjs 없음 = 옛 형식으로 봄 */ }
+        if (early) return (r.verdict === 'MAIN_EXCEPTION' && /mcp-hub/.test(r.detail)) || r.verdict === 'MODULE_LOAD_FAILED';
+        return r.verdict === 'MAIN_NEVER_LOADED' || r.verdict === 'MODULE_MISSING';
+      },
     },
     {
       name: 'exe-access-denied', why: '실행 권한 거부(icacls로 실행 거부 ACE)', win32Only: true,
