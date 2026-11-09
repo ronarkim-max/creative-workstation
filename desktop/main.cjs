@@ -89,7 +89,7 @@ function assertTrustedFrame(event) {
   }
 }
 
-for (const [channel, method] of [['cw:local-ai', 'askLocalAI'], ['cw:app-to-td', 'appToTd'], ['cw:local-ai-routes', 'askLocalAIRoutes'], ['cw:local-ai-plan', 'askLocalAIPlan'], ['cw:osc', 'sendOsc'], ['cw:motion', 'streamMotion'], ['cw:signals', 'streamSignals'], ['cw:blender', 'blenderRequest'], ['cw:td-view', 'tdView'], ['cw:td-watch', 'tdWatch'], ['cw:td-quality', 'tdQuality'], ['cw:td-set', 'tdSet'], ['cw:td-plug', 'tdPlug'], ['cw:td-unplug', 'tdUnplug'], ['cw:td-branch', 'tdBranch'], ['cw:td-unbranch', 'tdUnbranch'], ['cw:blender-set', 'blenderSet'], ['cw:blender-plug', 'blenderPlug'], ['cw:blender-unplug', 'blenderUnplug'], ['cw:blender-branch', 'blenderBranch'], ['cw:blender-unbranch', 'blenderUnbranch'], ['cw:blender-to-td', 'blenderToTd'], ['cw:ableton-set', 'abletonSet'], ['cw:local-models', 'localModels'], ['cw:local-model-set', 'setLocalModel'], ['cw:ableton-clip', 'abletonClip'], ['cw:ableton-read-clip', 'abletonReadClip'], ['cw:ableton-watch', 'abletonWatch'], ['cw:save-render', 'saveRender'], ['cw:ableton-audio-clip', 'abletonAudioClip'], ['cw:ableton-arrangement-clip', 'abletonArrangementClip'], ['cw:ableton-note', 'abletonNote'], ['cw:ableton-live-writes', 'abletonLiveWrites'], ['cw:max-set', 'maxBridgeSet'], ['cw:max-new-patch', 'maxNewPatch'], ['cw:mcp-build', 'mcpBuild'], ['cw:mcp-undo', 'mcpUndo'], ['cw:mcp-status', 'mcpStatus']]) {
+for (const [channel, method] of [['cw:local-ai', 'askLocalAI'], ['cw:app-to-td', 'appToTd'], ['cw:local-ai-routes', 'askLocalAIRoutes'], ['cw:local-ai-plan', 'askLocalAIPlan'], ['cw:osc', 'sendOsc'], ['cw:motion', 'streamMotion'], ['cw:signals', 'streamSignals'], ['cw:blender', 'blenderRequest'], ['cw:td-view', 'tdView'], ['cw:td-watch', 'tdWatch'], ['cw:td-quality', 'tdQuality'], ['cw:td-set', 'tdSet'], ['cw:td-plug', 'tdPlug'], ['cw:td-unplug', 'tdUnplug'], ['cw:td-branch', 'tdBranch'], ['cw:td-unbranch', 'tdUnbranch'], ['cw:blender-set', 'blenderSet'], ['cw:blender-plug', 'blenderPlug'], ['cw:blender-unplug', 'blenderUnplug'], ['cw:blender-branch', 'blenderBranch'], ['cw:blender-unbranch', 'blenderUnbranch'], ['cw:blender-to-td', 'blenderToTd'], ['cw:ableton-set', 'abletonSet'], ['cw:local-models', 'localModels'], ['cw:local-model-set', 'setLocalModel'], ['cw:ableton-clip', 'abletonClip'], ['cw:ableton-read-clip', 'abletonReadClip'], ['cw:ableton-watch', 'abletonWatch'], ['cw:save-render', 'saveRender'], ['cw:ableton-audio-clip', 'abletonAudioClip'], ['cw:ableton-arrangement-clip', 'abletonArrangementClip'], ['cw:ableton-note', 'abletonNote'], ['cw:ableton-live-writes', 'abletonLiveWrites'], ['cw:max-bridge-writes', 'maxBridgeWrites'], ['cw:max-set', 'maxBridgeSet'], ['cw:max-new-patch', 'maxNewPatch'], ['cw:mcp-build', 'mcpBuild'], ['cw:mcp-undo', 'mcpUndo'], ['cw:mcp-status', 'mcpStatus']]) {
   ipcMain.handle(channel, (event, payload) => {
     assertTrustedFrame(event);
     return connections[method](payload);
@@ -196,6 +196,7 @@ ipcMain.handle('cw:blender-picture-start', (event) => {
     (structure) => { if (!sender.isDestroyed()) sender.send('cw:blender-structure', structure); }, // validated, sent only on change
   );
 });
+ipcMain.handle('cw:blender-picture-status', (event) => { assertTrustedFrame(event); return connections.blenderPictureStatus(); }); // PK-02 요청 승인
 ipcMain.handle('cw:blender-picture-stop', (event) => {
   assertTrustedFrame(event);
   stopPictureForwarding('cw:blender-frame');
@@ -239,6 +240,14 @@ function createWindow() {
   win.on('page-title-updated', (event) => event.preventDefault());
   win.once('ready-to-show', () => { bootLog.phase('ready-to-show'); win.show(); });
   win.webContents.on('did-finish-load', () => bootLog.phase('did-finish-load'));
+  // PK-01 요청 승인(§16.3): preload·renderer·다리 단계 — 기록은 CW_BOOT_LOG 있을 때만(사용자 실행본은 동작 같음)
+  win.webContents.on('preload-error', (_e, preloadPath, error) => bootLog.phase('preload-error', { preloadPath, message: String((error && error.message) || error) }));
+  win.webContents.on('render-process-gone', (_e, d) => bootLog.phase('render-process-gone', { reason: d && d.reason, exitCode: d && d.exitCode }));
+  win.on('unresponsive', () => bootLog.phase('unresponsive'));
+  if (bootLog.enabled) win.webContents.on('did-finish-load', () => {
+    win.webContents.executeJavaScript("({ bridge: typeof window.creativeConnections === 'object', root: (document.getElementById('root')?.childElementCount ?? 0) })")
+      .then((r) => bootLog.phase('renderer-check', r), (e) => bootLog.phase('renderer-check', { error: String(e) }));
+  });
   win.on('closed', () => {
     if (mainWindow === win) mainWindow = null;
   });

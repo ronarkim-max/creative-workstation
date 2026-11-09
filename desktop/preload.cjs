@@ -77,6 +77,7 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   },
   // Blender's real viewport picture: raw RGBA frames {width, height, rgba}, newest only.
   startBlenderPicture: () => ipcRenderer.invoke('cw:blender-picture-start'),
+  blenderPictureStatus: () => ipcRenderer.invoke('cw:blender-picture-status'), // PK-02
   stopBlenderPicture: () => ipcRenderer.invoke('cw:blender-picture-stop'),
   onBlenderFrame: callback => {
     const handler = (_event, frame) => callback(frame);
@@ -102,7 +103,7 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
     const cap = name === 'ableton' ? 'Ableton' : 'Max';
     return [[`start${cap}`, () => ipcRenderer.invoke(`cw:${name}-start`)], [`stop${cap}`, () => ipcRenderer.invoke(`cw:${name}-stop`)],
       [`${name}Set`, (payload) => ipcRenderer.invoke(`cw:${name}-set`, payload)],
-      ...(name === 'max' ? [['maxNewPatch', (payload) => ipcRenderer.invoke('cw:max-new-patch', payload)]] : []),
+      ...(name === 'max' ? [['maxNewPatch', (payload) => ipcRenderer.invoke('cw:max-new-patch', payload)], ['maxBridgeWrites', (payload) => ipcRenderer.invoke('cw:max-bridge-writes', payload)]] : []),
       ...(name === 'ableton' ? [['abletonClip', (payload) => ipcRenderer.invoke('cw:ableton-clip', payload)], ['abletonReadClip', (payload) => ipcRenderer.invoke('cw:ableton-read-clip', payload)], ['abletonWatch', (payload) => ipcRenderer.invoke('cw:ableton-watch', payload)], ['saveRender', (payload) => ipcRenderer.invoke('cw:save-render', payload)], ['abletonAudioClip', (payload) => ipcRenderer.invoke('cw:ableton-audio-clip', payload)], ['abletonArrangementClip', (payload) => ipcRenderer.invoke('cw:ableton-arrangement-clip', payload)], ['onAbletonWatch', on('cw:ableton-watched')], ['abletonNote', (payload) => ipcRenderer.invoke('cw:ableton-note', payload)], ['abletonLiveWrites', (payload) => ipcRenderer.invoke('cw:ableton-live-writes', payload)]] : []),
       [`on${cap}Structure`, on(`cw:${name}-structure`)], [`on${cap}Values`, on(`cw:${name}-values`)], [`on${cap}State`, on(`cw:${name}-state`)]];
   })),

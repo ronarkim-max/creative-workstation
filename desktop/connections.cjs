@@ -1269,7 +1269,8 @@ const stopAbleton = () => abletonBridge.stop();
 const stopMaxBridge = () => maxBridge.stop();
 /** Same edit shape and rules as blenderSet (confirm = a person's edit, waits for the answer; expect = Q-01). */
 function bridgeSet(server, label, input) {
-  const keys = Object.hasOwn(input ?? {}, 'confirm') ? ['path', 'par', 'value', 'confirm', ...(Object.hasOwn(input, 'expect') ? ['expect'] : [])] : ['path', 'par', 'value'];
+  // PK-03 요청 승인: 그물의 실시간 쓰기에 trace id(앱 meshTrace m1·m2… ↔ 다리 trace) — 답을 기다리는 쓰기에는 없음
+  const keys = Object.hasOwn(input ?? {}, 'confirm') ? ['path', 'par', 'value', 'confirm', ...(Object.hasOwn(input, 'expect') ? ['expect'] : [])] : ['path', 'par', 'value', ...(Object.hasOwn(input ?? {}, 'id') ? ['id'] : [])];
   exactKeys(input, keys, `${label} value edit`);
   const { path, par, value } = input;
   if (Object.hasOwn(input, 'confirm') && input.confirm !== true) throw new TypeError('confirm must be true when given');
@@ -1277,9 +1278,11 @@ function bridgeSet(server, label, input) {
   if (typeof path !== 'string' || path.length > STRUCTURE_LIMITS.path || !TD_PATH.test(path)) throw new TypeError('path must be a structure path');
   if (typeof par !== 'string' || !/^\w{1,64}$/.test(par)) throw new TypeError('par must be a value name');
   if (!(typeof value === 'boolean' || isFiniteNumber(value))) throw new TypeError('value must be a finite number or true/false');
+  if (Object.hasOwn(input, 'id') && (typeof input.id !== 'string' || !/^m[0-9a-z]{1,12}$/.test(input.id))) throw new TypeError('id must be a mesh trace id');
   const expect = Object.hasOwn(input, 'expect') ? { expect: input.expect } : {};
   if (input.confirm) return server.request({ v: 1, set: { path, par, value, ...expect } }).then((r) => ({ ...r, path, par, value }));
-  return { status: server.command({ v: 1, set: { path, par, value } }) ? 'sent' : 'not-connected', path, par, value };
+  const id = Object.hasOwn(input, 'id') ? { id: input.id } : {};
+  return { status: server.command({ v: 1, set: { path, par, value, ...id } }) ? 'sent' : 'not-connected', path, par, value };
 }
 const abletonSet = (input) => bridgeSet(abletonBridge, 'Ableton', input);
 /**
@@ -1345,6 +1348,12 @@ function abletonReadClip(input) {
  * PD-08A A3: Live 값 몇 개(≤8)를 작품 입력으로 — Live가 10번/초 values와 함께 보냄(읽기만). rev = 앱이 붙인 목록 판(받은 값의 순서 맞추기).
  * 답: 각 값의 범위 [최소, 최대, 켬/끔] 또는 null(그 값을 못 찾음).
  */
+/** PK-03 요청 승인: Max 다리의 쓰기 기록 — 'stats' | 'restore'(우리가 넣은 값 그대로인 곳만 원래 값으로). restore는 사람이 고를 때만(자동 아님 — PK-18 전) */
+function maxBridgeWrites(input) {
+  exactKeys(input, ['action'], 'Max writes');
+  if (input.action !== 'stats' && input.action !== 'restore') throw new TypeError('action must be stats or restore');
+  return maxBridge.request({ v: 1, maxWrites: input.action });
+}
 /** PK-03: Live 다리의 쓰기 기록 — 'stats'(쓰기·합침·구조 읽기 횟수·가장 긴 틱 ms) | 'restore'(우리가 넣은 값 그대로인 곳만 원래 값으로) */
 function abletonLiveWrites(input) {
   exactKeys(input, ['action'], 'Ableton live writes');
@@ -1511,6 +1520,14 @@ async function pictureAfterBuild(pic, before, { recover = false, firstMs = PICTU
   return out('no-frames', { reason, ...(st && st.data ? { bridge: st.data } : {}) });
 }
 
+/** PK-02 요청 승인(§16.1-4/7): 짓기와 상관없이 지금 Blender 그림 상태를 물어 이유 한 줄(연결 없으면 묻지 않음) */
+async function blenderPictureStatus() {
+  const h = blenderPicture.health();
+  if (h.state === 'disconnected') return { health: h, reason: describePictureStatus(null, h, h) };
+  const st = await blenderPicture.request({ v: 1, picture: 'status' }, 3000);
+  const now = blenderPicture.health();
+  return { health: now, reason: describePictureStatus(st, now, h), ...(st && st.data ? { bridge: st.data } : {}) };
+}
 /** 사람에게 보일 정확한 이유 한 줄(뭉뚱그린 '연결됨' 대신 — 실행 중/연결/그려짐/앱에 도착을 나눠서). */
 function describePictureStatus(answer, health, before) {
   if (health.state === 'disconnected') return 'Blender가 앱과 연결이 끊겼어요 — Blender가 꺼졌거나 다리 스크립트가 멈췄어요(Blender에서 다시 켜면 스스로 이어져요)';
@@ -1521,7 +1538,9 @@ function describePictureStatus(answer, health, before) {
   if (answer.status !== 'applied' || !answer.data) return `Blender 다리가 그림 상태 물음을 모르는 명령으로 거절했어요 — 다리 스크립트가 옛것이에요(새 실행본의 integrations로 Blender 시작 파일을 다시 설치)${wasFlowing}`;
   const d = answer.data, pic = d.picture || {}, timer = d.timer || {};
   if (pic.fails > 0) return `Blender에서 3D 화면 그리기가 실패하고 있어요: ${String(pic.error).slice(0, 160)} — ${pic.retry_in}초 뒤 다시 해 봐요${wasFlowing}`;
-  if (timer.fails > 0 && /black|empty/.test(String(timer.error))) return `Blender 창이 가려지거나 최소화되어 빈 화면만 나와요 — Blender 창을 보이게 하면 돌아와요${wasFlowing}`;
+  if (timer.fails > 0 && /black|empty/.test(String(timer.error))) return `Blender 창이 최소화(또는 가려짐)되어 Blender가 빈 화면만 그려요 — 그동안 그림이 멈춰요. Blender 창을 다시 띄우면 돌아와요${wasFlowing}`;
+  if (/minimized/.test(String(d.timerIdle || ''))) return `Blender 창이 최소화되어 3D 화면 크기가 0이에요 — 최소화된 동안은 그림이 멈춰요(창을 다시 띄우면 돌아와요)${wasFlowing}`;
+  if (/no 3D view/.test(String(d.timerIdle || ''))) return `Blender 창에 3D 화면(3D Viewport)이 하나도 없어요 — 3D 뷰를 열면 그림이 와요${wasFlowing}`;
   if (timer.fails > 0) return `Blender 창이 안 보일 때 대신 그리기가 실패하고 있어요: ${String(timer.error).slice(0, 160)}${wasFlowing}`;
   if (!d.framesDrawn) return `Blender가 3D 화면을 그리지 않아요 — 3D 뷰가 열려 있는지, 창이 최소화되지 않았는지 확인해 주세요(장면 ${d.scene || '?'})${wasFlowing}`;
   if (d.framesSent && !health.frames) return `Blender는 그림 ${d.framesSent}장을 보냈는데 앱에 닿지 않았어요(연결 문제) — 다시 이어 볼게요${wasFlowing}`;
@@ -1577,7 +1596,7 @@ function stopMcp() {
 
 module.exports = {
   subscriptionOnlyEnv, PAID_API_ENV,
-  mcpBuild, mcpUndo, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits,
+  mcpBuild, mcpUndo, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, maxBridgeWrites,
   localModels, setLocalModel, extractJson, CLI_MODELS,
   startAbleton, stopAbleton, abletonSet, abletonLiveWrites, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, maxNewPatch, setMaxOpener, maxRulePatch, ABLETON_PORT, MAX_BRIDGE_PORT,
   askLocalAI, askLocalAIRoutes, askLocalAIPlan, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,

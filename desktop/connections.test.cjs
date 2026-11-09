@@ -535,3 +535,17 @@ test('FOUR-01 real-app: a silent newcomer (left-over Node for Max) does not push
     restarted.destroy();
   } finally { clearInterval(tick); live.destroy(); adapters.stopMaxBridge(); }
 });
+
+test('PK-01 포트 점유: TD 화면 받기 포트를 다른 프로그램이 쥐고 있으면 이름 있는 오류로 곧바로 끝난다(멈추지 않음)', async () => {
+  const net = require('node:net');
+  const squatter = net.createServer().listen(adapters.PICTURE.port, '127.0.0.1');
+  await new Promise((r) => squatter.once('listening', r));
+  try { await assert.rejects(adapters.startTdPicture(() => {}), /포트 \d+.*열 수 없습니다/); }
+  finally { squatter.close(); adapters.stopTdPicture(); }
+});
+test('PK-03 그물 trace id: 답을 기다리지 않는 쓰기에만, m으로 시작하는 짧은 id만', () => {
+  assert.throws(() => adapters.abletonSet({ path: '/live/t0/d0', par: 'p1', value: 0.5, id: 'x;rm' }), /trace id/);
+  assert.throws(() => adapters.abletonSet({ path: '/live/t0/d0', par: 'p1', value: 0.5, confirm: true, id: 'm1' }));
+  assert.equal(adapters.abletonSet({ path: '/live/t0/d0', par: 'p1', value: 0.5, id: 'm1' }).status, 'not-connected');
+  assert.throws(() => adapters.maxBridgeWrites({ action: 'wipe' }), /stats or restore/);
+});

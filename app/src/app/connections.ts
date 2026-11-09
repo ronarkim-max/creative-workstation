@@ -40,6 +40,10 @@ export interface CreativeConnections {
   /** PORT-TOKEN: 'refused:old-script'|'refused:bad-token'|'refused:no-hello'|'refused:malformed' = 새 연결을 받지 않음(지금 연결은 그대로) */
   onTdPictureState?(callback: (state: 'connected' | 'waiting' | `refused:${string}`) => void): () => void
   /** PK-02: + 'picture:building' | 'picture:recovering' | 'picture:ready' | `picture:no-frames:<이유>` (짓기 뒤 새 장이 왔나) */
+  /** PK-02: 지금 Blender 그림 상태(다리에 묻고 사람에게 보일 이유 한 줄). 연결 없으면 묻지 않고 이유만. */
+  blenderPictureStatus?(): Promise<{ health: { state: string; session: number; frames: number }; reason: string; bridge?: Record<string, unknown> }>
+  /** PK-03: Max 다리 쓰기 기록('stats') · 우리가 넣은 값 그대로인 곳만 원래 값으로('restore' — 사람이 고를 때만) */
+  maxBridgeWrites?(input: { action: 'stats' | 'restore' }): Promise<ExternalResult & { data?: Record<string, unknown> }>
   onBlenderPictureState?(callback: (state: 'connected' | 'waiting' | `refused:${string}` | `picture:${string}`) => void): () => void
   /** Blender 3D 뷰가 실제로 그린 화면(압축 없는 RGBA, 아래 줄부터, 가장 최근 것만). */
   startBlenderPicture?(): Promise<{ status: 'listening' | 'already-listening'; port: number }>
@@ -53,7 +57,7 @@ export interface CreativeConnections {
   /** 2026-11-07 Ableton Live · Max 9 연결(Blender와 같은 모양, 그림 없음): 실제 구조·실시간 값·연결 상태 · 값 하나 바꾸기(답 기다림) */
   startAbleton?(): Promise<{ status: 'listening' | 'already-listening'; port: number }>
   stopAbleton?(): Promise<{ status: 'stopped' | 'not-listening' }>
-  abletonSet?(input: { path: string; par: string; value: number | boolean; confirm?: true; expect?: number | boolean }): Promise<ExternalResult>
+  abletonSet?(input: { path: string; par: string; value: number | boolean; confirm?: true; expect?: number | boolean; /** PK-03 그물 trace id(m…) — 답을 기다리지 않는 쓰기만 */ id?: string }): Promise<ExternalResult>
   /** PD-08A A2: 빈 칸에 새 MIDI 클립(있는 클립은 덮지 않음, Live 답을 기다림) · 장치 MIDI out으로 노트 하나(답 없음) */
   abletonClip?(input: { path: string; length: number; name: string; notes: { pitch: number; start: number; duration: number; velocity: number }[] }): Promise<ExternalResult>
   /** PD-08A S1: 있는 MIDI 클립의 노트를 읽기만(원본 그대로) */
@@ -77,7 +81,7 @@ export interface CreativeConnections {
   onAbletonState?(callback: (state: 'connected' | 'waiting' | `refused:${string}`) => void): () => void
   startMax?(): Promise<{ status: 'listening' | 'already-listening'; port: number }>
   stopMax?(): Promise<{ status: 'stopped' | 'not-listening' }>
-  maxSet?(input: { path: string; par: string; value: number | boolean; confirm?: true; expect?: number | boolean }): Promise<ExternalResult>
+  maxSet?(input: { path: string; par: string; value: number | boolean; confirm?: true; expect?: number | boolean; id?: string }): Promise<ExternalResult>
   onMaxStructure?(callback: (structure: import('../loop/td-structure.ts').TdStructure) => void): () => void
   /** [소리 세기(peakamp~), 패치 UI 물체 값들…] */
   onMaxValues?(callback: (values: (number | null)[]) => void): () => void

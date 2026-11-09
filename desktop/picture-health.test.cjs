@@ -98,7 +98,7 @@ test('옛 다리(답 없음)면 시작 파일 다시 설치 안내 · 끊겼으�
 test('이유 문장: 창이 가려져 빈 화면 · 3D 화면을 안 그림 · 보냈는데 앱에 안 닿음을 구별', () => {
   const ok = (data) => ({ status: 'applied', detail: '', data });
   const h = { state: 'connected-but-no-frames', frames: 0 };
-  assert.match(describePictureStatus(ok({ picture: { fails: 0 }, timer: { fails: 2, error: 'the timer gives an empty (black) picture' }, framesDrawn: 5, framesSent: 0 }), h, { frames: 3 }), /가려지거나 최소화/);
+  assert.match(describePictureStatus(ok({ picture: { fails: 0 }, timer: { fails: 2, error: 'the timer gives an empty (black) picture' }, framesDrawn: 5, framesSent: 0 }), h, { frames: 3 }), /최소화\(또는 가려짐\)/);
   assert.match(describePictureStatus(ok({ picture: { fails: 0 }, timer: { fails: 0 }, framesDrawn: 0, framesSent: 0, scene: 'S' }), h, { frames: 3 }), /3D 화면을 그리지 않아요/);
   assert.match(describePictureStatus(ok({ picture: { fails: 0 }, timer: { fails: 0 }, framesDrawn: 9, framesSent: 9 }), h, { frames: 3 }), /앱에 닿지 않았어요/);
 });
@@ -180,4 +180,12 @@ test('loopback: 앱 쪽 다시 켜기 6번(포트 다시 열기) — 연결 번�
   assert.deepEqual({ fds: last.fds, handlers: last.handlers, offscreens: last.offscreens, timers: last.timers, load_post: last.load_post },
     { fds: first.fds, handlers: first.handlers, offscreens: first.offscreens, timers: first.timers, load_post: first.load_post }, '열린 파일·그리기 처리기·offscreen·타이머·load_post');
   assert.equal(last.session, 7);
+});
+
+// PK-02 요청 승인(총괄이 B 요청 그대로 반영): timerIdle 이유 문장
+test('이유 문장: 최소화로 3D 화면 0px · 3D 뷰 없음 (timerIdle)', () => {
+  const ok = (data) => ({ status: 'applied', detail: '', data });
+  const h = { state: 'stale', frames: 40 };
+  assert.match(describePictureStatus(ok({ picture: { fails: 0 }, timer: { fails: 0 }, framesDrawn: 40, framesSent: 40, timerIdle: 'the 3D view is 0x0 px - Blender window minimized?' }), h, { frames: 40 }), /최소화된 동안은 그림이 멈춰요/);
+  assert.match(describePictureStatus(ok({ picture: { fails: 0 }, timer: { fails: 0 }, framesDrawn: 40, framesSent: 40, timerIdle: 'no 3D view is open in any Blender window' }), h, { frames: 40 }), /3D 화면\(3D Viewport\)이 하나도 없어요/);
 });
