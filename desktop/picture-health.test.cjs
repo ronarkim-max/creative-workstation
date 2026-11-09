@@ -102,3 +102,82 @@ test('이유 문장: 창이 가려져 빈 화면 · 3D 화면을 안 그림 · �
   assert.match(describePictureStatus(ok({ picture: { fails: 0 }, timer: { fails: 0 }, framesDrawn: 0, framesSent: 0, scene: 'S' }), h, { frames: 3 }), /3D 화면을 그리지 않아요/);
   assert.match(describePictureStatus(ok({ picture: { fails: 0 }, timer: { fails: 0 }, framesDrawn: 9, framesSent: 9 }), h, { frames: 3 }), /앱에 닿지 않았어요/);
 });
+
+// ---- PK-02 loopback(진짜 데스크톱 서버 ↔ 진짜 TCP ↔ 진짜 다리 스크립트가 가짜 Blender 위에서) — 파일 열기 · 다시 연결 ----
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const PEER = path.join(__dirname, '..', 'integrations', 'tests', 'loopback_peer.py');
+const PYTHON = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
+function blenderPeer(port, seconds) {
+  const out = [];
+  const child = spawn(PYTHON, [PEER, 'blender', String(seconds)], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, CW_PICTURE_PORT: String(port) } });
+  child.stdout.on('data', (b) => out.push(String(b)));
+  child.stderr.on('data', (b) => out.push(String(b)));
+  const exited = new Promise((resolve) => child.on('exit', resolve));
+  child.on('error', (e) => out.push(`실행 못 함: ${e.message}`));
+  const lines = () => out.join('').split(/\r?\n/);
+  return { child, lines, exited, log: () => out.join('').slice(-2000), send: (line) => child.stdin.write(`${line}\n`) };
+}
+async function until(what, fn, p, limit = 10000) {
+  const end = Date.now() + limit;
+  for (;;) {
+    const v = fn();
+    if (v) return v;
+    if (Date.now() > end) throw new Error(`${limit / 1000}초 안에 ${what} 안 됨. 상대편 출력:\n${p.log()}`);
+    await wait(25);
+  }
+}
+const objectNames = (s) => s.ops.filter((o) => o.family === 'OBJ').map((o) => o.name);
+
+test('loopback: Blender에서 다른 .blend를 열어도 같은 연결에서 새 파일의 구조·새 장이 오고, 옛 경로 고치기는 거절', async (t) => {
+  const port = nextPort++;
+  const pic = makePictureServer(port, 'Blender');
+  const structures = [];
+  await pic.start({ onRaw: () => {}, onStructure: (s) => structures.push(s) });
+  const p = blenderPeer(port, 25);
+  t.after(async () => { p.child.kill(); await p.exited; pic.stop(); });
+  await until('첫 그림·구조', () => pic.health().frames > 0 && structures.some((s) => objectNames(s).includes('Cube.001')), p);
+  const before = pic.health();
+  p.send('open-file');
+  await until('새 파일(Suzanne)의 구조', () => structures.length && objectNames(structures.at(-1)).join() === 'Suzanne', p);
+  assert.equal(await pic.waitForFrame(pic.health().frames, before.session, 3000), true, '파일을 연 뒤에도 새 장');
+  assert.equal(pic.health().session, before.session, '다시 붙지 않고 같은 연결');
+  const st = await pic.request({ v: 1, picture: 'status' }, 3000);
+  assert.equal(st.status, 'applied');
+  assert.equal(st.data.fileLoads, 1); assert.equal(st.data.file, 'other.blend'); assert.equal(st.data.session, 1);
+  const old = await pic.request({ v: 1, set: { path: '/Cube.001', par: 'cw_amount', value: 0.9, expect: 0.3 } }, 3000);
+  assert.equal(old.status, 'rejected', '옛 파일의 경로는 새 파일에 적용되지 않음');
+});
+
+test('loopback: 앱 쪽 다시 켜기 6번(포트 다시 열기) — 연결 번호 하나씩, 장 번호는 연결마다 새로, 다리 쪽 자원이 늘지 않음', async (t) => {
+  const port = nextPort++;
+  const pic = makePictureServer(port, 'Blender');
+  await pic.start({ onRaw: () => {} });
+  const p = blenderPeer(port, 28);
+  t.after(async () => { p.child.kill(); await p.exited; pic.stop(); });
+  const reports = [];
+  const report = async () => {
+    const n = p.lines().filter((l) => l.startsWith('blender: report ')).length;
+    p.send('report');
+    const line = await until('자원 보고', () => p.lines().filter((l) => l.startsWith('blender: report '))[n], p);
+    reports.push(Object.fromEntries(line.slice('blender: report '.length).split(' ').map((kv) => kv.split('=').map((x, i) => (i ? Number(x) : x)))));
+  };
+  for (let i = 0; i < 6; i++) {
+    await until(`${i + 1}번째 연결의 그림 2장`, () => pic.health().session === i + 1 && pic.health().frames >= 2, p);
+    const a = await pic.request({ v: 1, picture: 'status' }, 3000);
+    await until('장 하나 더', () => pic.health().frames >= 4, p);
+    const b = await pic.request({ v: 1, picture: 'status' }, 3000);
+    assert.equal(a.data.session, i + 1, '다리 쪽 연결 번호도 하나씩');
+    assert.ok(a.data.framesSent < b.data.framesSent, '한 연결 안에서 장 번호는 늘기만');
+    assert.ok(a.data.framesSent <= pic.health().frames + 2, `장 번호가 연결마다 새로 시작(누적 아님): ${a.data.framesSent}`);
+    if (i === 0) await report();
+    pic.stop();
+    await pic.start({ onRaw: () => {} }); // 같은 포트를 바로 다시 엶 — 사용 중이면 여기서 실패
+  }
+  await until('7번째 연결', () => pic.health().session === 7 && pic.health().frames > 0, p);
+  await report();
+  const [first, last] = reports;
+  assert.deepEqual({ fds: last.fds, handlers: last.handlers, offscreens: last.offscreens, timers: last.timers, load_post: last.load_post },
+    { fds: first.fds, handlers: first.handlers, offscreens: first.offscreens, timers: first.timers, load_post: first.load_post }, '열린 파일·그리기 처리기·offscreen·타이머·load_post');
+  assert.equal(last.session, 7);
+});

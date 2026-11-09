@@ -1,6 +1,9 @@
 """loopback 등급의 상대편: 진짜 스크립트를 가짜 TD/Blender 위에서 돌리며 **진짜 TCP**로 데스크톱 서버(7421/7422)에 붙는다.
 desktop/integrations.test.cjs가 띄운다. 혼자 쓰지 않는다.
     python3 integrations/tests/loopback_peer.py td|blender <최대 초>
+Blender 상대편(PK-02): 환경 변수 CW_PICTURE_PORT가 있으면 그 포트로 붙는다(시험마다 다른 포트 — 7422와 안 겹침).
+stdin 줄: "resize"(3D 화면 크기 바꿈) · "open-file"(진짜 Blender처럼 다른 .blend 열기, fake_bpy.Scene.open_file) ·
+"report"(새는 것 세기: 열린 파일 수·그리기 처리기·offscreen·타이머·load_post·연결 번호를 한 줄로).
 """
 import pathlib
 import sys
@@ -38,16 +41,20 @@ def blender_loop(seconds):
     from fake_bpy import Scene, load_bridge
     scene = Scene()
     bb = load_bridge(HERE / 'blender_bridge.py', scene)
+    import os
+    if os.environ.get('CW_PICTURE_PORT'):
+        bb.PICTURE_PORT = int(os.environ['CW_PICTURE_PORT'])
     bridge = bb.Bridge()
+    bridge.watch_files()
     bridge.picture = bb.PictureSender()
     bridge.picture.install()
     # 크기 바꾸기는 시험이 "resize" 줄을 보낼 때(전에는 40번째 그림에서 — Windows 러너에서 TD가 늦게 붙으면 첫 크기 그림을 못 봐 흔들렸음)
     import threading
-    want = {'resize': False}
+    want = {'resize': False, 'open-file': False, 'report': False}
     def _listen():
         for line in sys.stdin:
-            if line.strip() == 'resize':
-                want['resize'] = True
+            if line.strip() in want:
+                want[line.strip()] = True
     threading.Thread(target=_listen, daemon=True).start()
     print('peer ready blender', flush=True)
     end = time.monotonic() + seconds
@@ -69,6 +76,17 @@ def blender_loop(seconds):
                 want['resize'] = False
                 scene.bpy.context.region.width, scene.bpy.context.region.height = 800, 800
                 print('blender: region 800x800', flush=True)
+            if want['open-file']:  # 사람이 File > Open: 같은 시계(이 고리)에서 — 진짜 Blender도 메인 스레드 하나
+                want['open-file'] = False
+                from fake_bpy import Object
+                scene.open_file('C:/work/other.blend', objects=[Object('Suzanne', 'MESH', data='MESHDATA:Suzanne')])
+                print('blender: opened other.blend', flush=True)
+            if want['report']:
+                want['report'] = False
+                fds = len(os.listdir('/proc/self/fd')) if os.path.isdir('/proc/self/fd') else -1
+                print('blender: report fds=%d handlers=%d offscreens=%d timers=%d load_post=%d session=%d' % (
+                    fds, len(scene.handlers), scene.offscreens_alive, len(scene.timers), len(scene.bpy.app.handlers.load_post),
+                    bridge.picture.session), flush=True)
             scene.handlers[0]()  # Blender가 3D 화면을 그릴 때 부르는 것
         time.sleep(0.001)
     bridge.close()
