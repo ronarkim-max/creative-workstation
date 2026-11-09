@@ -16,12 +16,33 @@ function phase(name, extra) {
   }
 }
 
+/**
+ * PK-01 real-app 2026-11-09 (사용자 PC, 실행본 295eff8): 모듈이 빠진 채 켜면 Electron 기본 오류 상자가 뜨지만 "확인"을 눌러도
+ * 프로세스(+gpu·network)가 창 없이 남았다 → 다음에 켜면 단일 실행 잠금 때문에 "안 켜짐"처럼 보임. CW_BOOT_LOG가 있으면 기록만 하고
+ * 상자도 없이 남았다(진단 모드가 멈춤을 만듦). 이제 main이 모듈을 다 읽기 전(startup)의 예외는: 기록 → 이유가 적힌 상자 → 끝냄(코드 1).
+ * 다 읽은 뒤(loaded())는 예전 그대로(Electron 기본 처리 · 진단 모드면 기록).
+ */
+let startupGuard = null;
+function fatalAtStartup(e) {
+  phase('uncaughtException', { message: String(e && e.stack || e), during: 'startup', exiting: true });
+  try {
+    const { app, dialog } = require('electron');
+    dialog.showErrorBox('Creative Workstation could not start', `${String(e && e.message || e)}\n\nThe program files may be incomplete. Unpack the ZIP again into a new folder and start it from there.`);
+    app.exit(1);
+  } catch { /* electron 밖(시험) */ }
+  process.exit(1);
+}
 function installCrashHooks() {
-  if (!file) return;
-  process.on('uncaughtException', (e) => { phase('uncaughtException', { message: String(e && e.stack || e) }); });
-  process.on('unhandledRejection', (e) => { phase('unhandledRejection', { message: String(e && e.stack || e) }); });
+  startupGuard = fatalAtStartup;
+  process.on('uncaughtException', startupGuard);
+  if (file) process.on('unhandledRejection', (e) => { phase('unhandledRejection', { message: String(e && e.stack || e) }); });
+}
+/** main이 모듈을 다 읽었음: 시작 보호를 풀고(그 뒤 예외는 Electron 기본 처리), 진단 모드면 기록만 단다 */
+function loaded() {
+  if (startupGuard) { process.removeListener('uncaughtException', startupGuard); startupGuard = null; }
+  if (file) process.on('uncaughtException', (e) => { phase('uncaughtException', { message: String(e && e.stack || e) }); });
 }
 
 function processInfo() { return { electron: process.versions.electron, node: process.versions.node, argv: process.argv.slice(1), execPath: process.execPath, cwd: process.cwd() }; }
 
-module.exports = { processInfo, phase, installCrashHooks, enabled: Boolean(file) };
+module.exports = { processInfo, phase, installCrashHooks, loaded, enabled: Boolean(file) };

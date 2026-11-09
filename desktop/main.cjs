@@ -12,7 +12,7 @@ const connections = require('./connections.cjs');
 connections.setMaxOpener((file) => shell.openPath(file));
 const { createLibraryStore } = require('./library-store.cjs');
 const { writeLinkToken } = require('./link-token.cjs');
-bootLog.phase('main-loaded');
+bootLog.phase('main-loaded'); bootLog.loaded(); // 시작 보호 끝(모듈을 다 읽음)
 const path = require('node:path');
 const { fileURLToPath, pathToFileURL } = require('node:url');
 
