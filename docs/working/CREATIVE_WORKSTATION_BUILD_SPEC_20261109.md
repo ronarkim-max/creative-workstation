@@ -635,6 +635,8 @@ EXIT GATE: concrete observable success, remaining unknowns
 - **종료:** 새 모델 답이 수정 루프에서 창작 가능한 실제 결과를 제공하고 AI가 관찰 근거를 문서화. fake answer만으로 `real-ai` 판정 금지.
 
 ### PK-13 — 안전한 새 DSP·관계·시각 계산법 [P1/GATED]
+**[U 2026-11-09 EPL-OPEN-CORPUS-01]** 커뮤니티의 실제 공개 프로젝트에서 검증된 원리를 새 계산법 연구·변형의 입력으로 사용하되 출처·권리를 보존하고 무단 코드 복제를 피한다. [상세 수집·검증 계획](COMMUNITY_PROJECT_ACQUISITION_EPL_20261109.md).
+
 - **파일:** `app/src/model/expr.ts`, `app/src/loop/expr-voice.ts`, `app/src/app/audio-engine.ts`, `model/execution.ts`; proposed `runtime/kernel-ir.ts`, `runtime/kernel-sandbox.*`.
 - **구현:** `CODE-NODE-Q` 별 권한 게이트. Type/IR/constraints/AST/test, pure/stateful effect, deterministic seed/state, timeout and memory ceiling; audio callback allocation/loop restriction. WebAudio 실시간과 외부 Max/gen~/Blender/TD executor를 선택 가능하게(하나로 강제하지 않음).
 - **시험:** NaN/∞, growing state, allocation flood, invalid graph, CPU stall, malformed external shader, different sample rates, transient high-frequency input, unauthorized network/file access. real audio xrun/15 min.
@@ -647,18 +649,24 @@ EXIT GATE: concrete observable success, remaining unknowns
 - **종료:** 예: ‘블렌더 나무의 이쪽 잎이 흔들리는 이유’를 사용자에게 소스와 실험 근거로 설명하고, 실제 제어할 법칙이 무엇인지 제공.
 
 ### PK-15 — EPL-01 `.maxpat` 분석→능력 획득 [P1]
+**[U 2026-11-09 EPL-OPEN-CORPUS-01]** 사용자 레퍼런스 제공을 기다리지 말고 커뮤니티 제작 Max/Max for Live 프로젝트(.maxpat/.amxd)를 찾아 합법적으로 확보하고 실제 Max/Live에서 검증한다. 기존 fixture는 보조 시험이다. [상세 수집·검증 계획](COMMUNITY_PROJECT_ACQUISITION_EPL_20261109.md).
+
 - **파일:** `integrations/live-max/*`, `app/src/loop/max-to-expr.ts`, `external-fragment.ts`, `skill.ts`; proposed `integrations/source-intake/max.ts`.
 - **구현:** 단독 .maxpat+subpatch+abstraction/externals 의존성 수집, 런타임/저장본 일치 여부, 경로/parameter/code 구조, 입력 하나 바꿔 출력 차이 측정, 해당 변환을 typed graph/Expr 또는 Max native patch generator로 이식.
 - **시험:** scale→mtof 기존 성공 케이스 + feedback+delay/unknown external 거절 케이스, floating saved/unsaved Max box, sample-vs-control difference.
 - **종료:** 사용자가 제공한 새 patch의 선택한 생성 관계를 A 외부에서 이해·검증하고 B 다른 작품의 소리/시각 모듈에 변형 적용.
 
 ### PK-16 — EPL-01 `.blend`/`.toe` 분석→능력 획득 [P1]
+**[U 2026-11-09 EPL-OPEN-CORPUS-01]** 공식 데모만이 아니라 개인 창작자·공개 저장소의 실제 .blend/.toe/.tox 프로젝트를 직접 확보하고 사본·실앱에서 검증·추출해 다른 작품에 적용한다. [상세 수집·검증 계획](COMMUNITY_PROJECT_ACQUISITION_EPL_20261109.md).
+
 - **파일:** `integrations/blender_bridge.py`, `touchdesigner_setup.py`, `app/src/loop/external-fragment.ts`, `app/src/loop/skill.ts`; proposed `integrations/source-intake/{blender,td}.py`.
 - **구현:** read-only/source copy intake, depsgraph/source mapping, OP/state snapshot, evidence-hashed controlled interventions, `Principle` storage, state/effect/resource boundary. TD `.toe`를 구조화 텍스트라고 오인해 파일 직접 parse 강제 금지.
 - **시험:** Blender Geometry Nodes growth and driver, TD Feedback TOP and CHOP filter, linked external image/asset missing, unsupported protected nodes. 원본 파일 sha 불변.
 - **종료:** 2개의 원본에서 서로 다른 알고리즘을 추출해 실제 새 작품 B에 사용; false positive 원인 단정 0.
 
 ### PK-17 — 제스처→Skill·Knowledge·Generator 연결 [P1]
+**[U 2026-11-09 EPL-OPEN-CORPUS-01]** 외부 창작자 프로젝트에서 추출한 원리를 출처·권리·증거·적용 범위·검증 실패와 함께 재사용 지식/Skill/Generator로 축적한다. 사례 수집만으로 학습 완료 선언하지 않는다. [상세 수집·검증 계획](COMMUNITY_PROJECT_ACQUISITION_EPL_20261109.md).
+
 - **파일:** `app/src/loop/{skill,library,branch}.ts`, `app/src/app/skill-tools.tsx`; proposed `loop/skill-evidence.ts`.
 - **구현:** 이미 기록된 command replay와 generalized roles를 재사용. `demonstration`에서 stable invariant를 가설로 만들고 다른 사례/다른 작품에서 시험해 등록. `Skill`(작업 절차), `Principle`(원리), `Generator`(코드) 구분. Skill Studio에서 권한/조건/분기/테스트/버전/휴지통/복원.
 - **시험:** 한 번만 시연한 나쁜 일반화, 다른 node IDs/ports, conflicting parameter ranges, skill revision pinned in artwork, external app not installed, updated skill after old artwork, AI 무단 UI 교체.
@@ -677,6 +685,8 @@ EXIT GATE: concrete observable success, remaining unknowns
 - **종료:** 표현 능력을 낮추지 않고 핵심 행동에 필요한 클릭·분리된 화면의 왕복 비용 감소. 전후 비디오/사용성 로그 보존.
 
 ### PK-20 — 검증·배포·최종 제품 수용 [P0/P1]
+**[U 2026-11-09 EPL-OPEN-CORPUS-01]** 사용자가 제공하지 않은 공개된 실제 프로젝트 A로 창작 기술을 검증하고, 독립 작품 B로 이식해 결과·원본 보전·권리·복구까지 확인한다. 공식 데모/fixture만 통과하면 미완료다. [상세 수집·검증 계획](COMMUNITY_PROJECT_ACQUISITION_EPL_20261109.md).
+
 - **파일:** `docs/working/{DEV_CHECKS,REAL_APP_CHECKLIST,CURRENT_STATE,STATUS_REGISTRY,TASKS}.md`, GitHub Actions, `tools/package-windows.sh`.
 - **구현:** 의미 있는 사용자 시나리오 golden project 3종(내부 첫 작품, 실제 외부 세계수, 새로 가져온 EPL 프로젝트) 고정. evidence packet(SHA, source assets, captured PCM/frame/scene, logs, tested OS/version, before/after comparison, undo, open/save). CI는 속도 개선하되 시험 의미/범위 축소 금지.
 - **시험:** UAT-A/B/C/D/EPL/F + 오래된 프로젝트 migration, 장애 복구, 외부 앱 재연결 30회, 우회/악의적 입력, no-paid API, 원본 hash, 패키지 라이선스, 긴 작업, GPU/오디오 다른 기기.
