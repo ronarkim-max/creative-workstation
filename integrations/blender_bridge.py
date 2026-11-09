@@ -1111,7 +1111,9 @@ def pick_in_frame(rec, u, v, scene, depsgraph, paths, edits, shape_rev, now):
                 'distance': round(hit['distance'], 6), 'matrix': hit['matrix'], 'basis': basis}
     if hit['instance']:
         host = hit['host']
-        source = obj if host is None or _uid(obj) != _uid(host) else None
+        # A geometry instance (no object of its own) answers original = the object that made it (ASSUMPTION A-PK06-API). If a real
+        # Blender gives some other temporary object carrying the maker's name, it is still not a source object: never invent one.
+        source = obj if host is None or (_uid(obj) != _uid(host) and obj.name != host.name and paths['obj'].get(obj.name)) else None
         hit_info['instance'] = {'host': getattr(host, 'name', None), 'hostPath': obj_path(host) if host is not None else None,
                                 'source': getattr(source, 'name', None), 'sourcePath': obj_path(source) if source is not None else None,
                                 'persistentId': hit['pid'], 'randomId': hit['rid']}

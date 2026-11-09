@@ -175,9 +175,14 @@ function whyOf(kind: BlenderPickKind, name: string, f: Rec): string {
   }
 }
 
+/** 묻지 못했을 때(빈 테두리·장 번호 없음·이 실행본에 고르기 IPC 없음): 이유만 있는 결과 */
+export function blenderPickUnknown(query: SelectionQuery, why: string): BlenderPickResult {
+  return { reply: { query, candidates: [], unknown: why }, items: [], readOnly: true }
+}
+
 /** 데스크톱 답(EXT-ACK: status·detail·data) → 결과. data는 Blender 다리가 보낸 것 — 모양을 하나씩 확인(믿지 않음) */
 export function blenderPickResult(query: SelectionQuery, answer: { status: string; detail?: string; data?: unknown }, project?: Project): BlenderPickResult {
-  const fail = (why: string): BlenderPickResult => ({ reply: { query, candidates: [], unknown: why }, items: [], readOnly: true })
+  const fail = (why: string): BlenderPickResult => blenderPickUnknown(query, why)
   if (answer.status === 'not-connected') return fail('Blender가 이어져 있지 않아요')
   if (answer.status !== 'applied') return fail(answer.detail ? `Blender가 답하지 않았어요 · ${answer.detail.slice(0, 200)}` : `Blender가 답하지 않았어요(${answer.status})`)
   const d = answer.data
