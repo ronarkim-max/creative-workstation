@@ -46,3 +46,6 @@
 - jsdom: `app/src/app/ai-loop-panel.test.tsx`의 첫 시험이 `aiEvidence.setAudioHost`를 직접 부르는 줄을 지우고 `<App />`만으로 graph.evidence가 실리는지.
 - e2e-fake(`app/e2e/ai-loop.spec.ts`에 추가): 소리 켜기 → 소리 고르기에서 구간 고름 → AI 요청 → `asks[0].graph.evidence.audio.source === 'selection'`, `peaksHz`가 있음 · 미리 보기에서 끄면 `evidence` 없음.
 - TD 그림 고르기(가짜 TD 장): 오래된 장을 누른 뒤 AI 요청 → `graph.evidence.premises`에 오래된 장 경고.
+
+## 반영 상태(총괄, 2026-11-09 18:3x)
+a·b 반영(ef2b8c9). 지움: Esc·TD/Blender 고르기 닫기. "다른 작품 열기"에서 지우는 자리는 App에 따로 없어 그대로(고르기 패널도 같은 동작). jsdom 시험은 App이 스스로 알리는지 확인하게 고침. e2e 추가 항목(소리 구간 → 요청에 evidence)은 아직.
