@@ -52,6 +52,8 @@ PK-19 UI 일체(P2, 대부분 뒤) · PK-20 검증·배포(마지막, CI 부분�
 | B PK-02 | `integrations/blender_bridge.py` · `integrations/blender_autostart.py`·`install_blender_autostart.py`·`blender-start.ps1` · `integrations/tree/tree_blender*.py` · `integrations/tests/test_blender.py`·`fake_bpy.py`·`loopback_peer.py` · `desktop/picture-health.test.cjs` · `app/src/app/external-picture.tsx` · `app/src/app/picture-note.test.ts` |
 | C PK-03 | `integrations/live-max/**` · `desktop/live-writes.test.cjs` · `desktop/bridges.test.cjs` · `app/src/app/mesh-runner.ts` · `app/src/loop/live-input.ts`(+시험) |
 | D PK-08 | 새 `app/src/loop/audio-selection.ts`(+시험) · `app/src/app/audio-engine.ts` · `app/src/loop/expr-voice.ts` · `app/src/loop/recording.ts` · `app/src/loop/ai-observe.ts`(소리 증거 부분) · 새 `app/src/app/audio-select*.tsx` · `app/e2e/audio-select*.spec.ts` |
+| B2 PK-06 (2차 배정 09:5x) | B 파일 그대로 + 새 `integrations/blender_pick.py` · `app/src/app/object-ui.tsx`(총괄에게서 넘김 — PK-05 '누가 만들었나' 줄은 지킴) · 새 `app/src/loop/blender-pick*.ts` |
+| C2 PK-18 (2차 배정 09:5x) | C 파일 그대로 + `desktop/mcp-hub.cjs` · `integrations/mcp_hub.py` · `app/src/app/external-edits.ts` · `app/src/loop/external-history.ts`(+시험) · 새 `app/src/app/external-tx*.ts`. 계약 `loop/external-transaction.ts`·`connections.cjs`는 총괄(요청으로) |
 | 모두 | 자기 `docs/working/pk-reports/PK-NN.md` · `docs/working/parallel/requests/PK-NN-*.md` |
 - 다른 작업자 파일을 고쳐야 하면 그 작업자 몫이 아니라 **총괄에게 요청**(requests/).
 - `integrations/tests/run.py`는 총괄(여러 작업자가 시험을 더함 — 파일만 더하면 자동으로 잡히는지 먼저 확인).
