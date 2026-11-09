@@ -109,3 +109,11 @@ test('실패 주입: 공백 경로·따뜻한 켜기·중도 종료 뒤 다시 �
   assert.ok(res.every((r) => r.pass !== false), JSON.stringify(res));
   assert.deepEqual(fs.readdirSync(path.join(src, 'resources', 'app')).sort(), before);
 });
+test('run: 실행 거절 — 실행 권한 없는 파일은 ACCESS_DENIED, spawn이 그 자리에서 던져도(Windows 거부 ACE는 EPERM을 던짐) 판정으로 끝난다', { skip: process.platform === 'win32' }, async () => {
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cw-deny-')), 'noexec.exe');
+  fs.writeFileSync(f, '#!/bin/sh\n', { mode: 0o644 });
+  const r = await run(f, { timeout: 2000 });
+  assert.equal(r.verdict, 'ACCESS_DENIED'); assert.equal(r.timedOut, false);
+  const t = await run('bad\0path', { timeout: 2000 }); // 동기 throw(ERR_INVALID_ARG_VALUE)
+  assert.equal(t.verdict, 'SPAWN_FAILED'); assert.equal(t.ms, 0);
+});

@@ -85,7 +85,15 @@ function run(exe, { timeout = 45000, log, profile, killAt } = {}) {
   const args = [`--user-data-dir=${profile || path.join(dir, 'ud')}`];
   return new Promise((resolve) => {
     let stderr = '', stdout = '', exited = null, done = false, spawnError = null;
-    const child = spawn(exe, args, { env: { ...process.env, CW_BOOT_LOG: logFile }, windowsHide: true });
+    let child;
+    try {
+      child = spawn(exe, args, { env: { ...process.env, CW_BOOT_LOG: logFile }, windowsHide: true });
+    } catch (e) {
+      // Windows CI에서 찾음: 실행 거부 ACE면 spawn이 'error' 이벤트가 아니라 그 자리에서 EPERM을 던진다
+      const code = e.code || 'UNKNOWN';
+      resolve({ ...diagnose([], { spawnError: code, exited: { code: null, sig: 'spawn-error' } }), entries: [], stderr: String(e), stdout: '', ms: 0, command: [exe, ...args] });
+      return;
+    }
     child.stderr?.on('data', (d) => { stderr += d; });
     child.stdout?.on('data', (d) => { stdout += d; });
     child.on('exit', (code, sig) => { exited = { code, sig }; finish(false); });
