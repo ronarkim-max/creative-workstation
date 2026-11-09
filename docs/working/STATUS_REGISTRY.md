@@ -172,3 +172,4 @@
 | PK-03 Live 쓰기 멈춤 | IMPLEMENTED — 쓰기마다 전체 구조 다시 읽던 것 제거 · 쓰기 대기열(틱에서, 최신만) · 끊기면 쓰기 버림 · 멈출 때 CAS 되돌리기 · 기록(stats) | fake-scheduler node 7(+기존 bridges) · 옛/새 LOM 호출 비교 10번/초 48,840→5,021/s | **UNVERIFIED** | **real-app 안 함**(빈 시험 세트에서 10분 — 3A-PK03) · `LIVE_WRITE_SAFE`는 꺼 둔 채 · `pk-reports/PK-03.md` |
 | PK-04 공통 실행 계약 | IMPLEMENTED — `loop/executor-contract.ts`(읽어 내는 계약, 저장 형식 불변) | unit 8 | **UNVERIFIED** | W1 FM 노드 mock 플래그 불일치 발견 → 고침(작품 1에서만, fixture 한 줄) · `pk-reports/PK-04.md` |
 | PK-05 선택 계약 v0 | 계약 `loop/selection-contract.ts` + 결과 화면 연결 1단계 `loop/result-selection.ts`(고른 것 → 누가 만들었나·근거, 고른 물체 패널) | unit 5 · e2e 1줄(artwork PD-03, CI) | **UNVERIFIED** | TD 장 번호·받은 시각(오래된 장 판정)은 B 다음 일 · TD/Blender 물체 고르기는 PK-06·07 |
+| PK-18 외부 쓰기 거래 | 계약 v0만 — `loop/external-transaction.ts`(상태 기계·기록) · 데스크톱·다리 연결 NOT STARTED(C 배정) | unit 5 | **UNVERIFIED** | 이 전까지 새 자동 쓰기 켜지 않음(사용자 규칙 5) |

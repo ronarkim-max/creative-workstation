@@ -39,7 +39,7 @@ PK-19 UI 일체(P2, 대부분 뒤) · PK-20 검증·배포(마지막, CI 부분�
 
 ## 4. 파일 소유권(단일 작성자)
 **총괄만 고침(공통 파일·계약)** — 작업자가 바꿔야 하면 `docs/working/parallel/requests/PK-NN-<짧은이름>.md`에 정확한 변경(diff 또는 함수 시그니처)과 이유를 적어 PR에 넣고, 총괄이 승인해 통합 브랜치에 반영한다:
-- `app/src/model/**` · `app/src/loop/executor-contract.ts` · `app/src/loop/selection-contract.ts`
+- `app/src/model/**` · `app/src/loop/executor-contract.ts` · `app/src/loop/selection-contract.ts` · `app/src/loop/result-selection.ts` · `app/src/loop/external-transaction.ts`(PK-18 거래 계약 v0 — C가 이 상태 기계에 맞춰 구현) · `app/src/app/object-ui.tsx`
 - `desktop/connections.cjs` · `desktop/main.cjs` · `desktop/preload.cjs` · `app/src/app/connections.ts` · `app/src/app/App.tsx` · `app/src/app/result-stage.tsx`
 - `app/test-inventory.json`(통합 때 총괄이 갱신) · `app/package.json`·`package-lock.json`(새 패키지 = 설치 승인 대상)
 - `docs/working/{STATUS_REGISTRY,CURRENT_STATE,TASKS,DECISIONS_CURRENT,DECISION_REQUESTS,README,REAL_APP_CHECKLIST,DEV_CHECKS}.md` · `docs/working/parallel/**`(requests/ 아래 새 파일은 작업자도 만듦) · `docs/working/source-gate/**` · `AGENTS.md`·`CLAUDE.md`
@@ -81,4 +81,6 @@ PK-19 UI 일체(P2, 대부분 뒤) · PK-20 검증·배포(마지막, CI 부분�
 | PK-04 | 총괄 | 통합 | IMPLEMENTED(계약 v0, 저장 형식 불변) | unit 8 | — | — | — | — |
 | PK-05 | 총괄 | 통합 | 계약 v0 + 결과 화면 1단계(고른 물체 패널에 누가 만들었나·근거) | unit 5 · e2e 1줄 | — | 통합 브랜치 CI | — | TD 장 번호·받은 시각 = B에게 요청 |
 | PK-08 | D | claude/pk-08-audio-select | 시작 | — | — | — | — | — |
-| PK-06·07·09~20 | 배정 표 | — | NOT STARTED | — | — | — | — | 의존성(2절) |
+| PK-18 | 총괄(계약)·C(구현 예정) | 통합 | 계약 v0 `external-transaction.ts`(답 없으면 committed 아님·CAS·멱등·원본 파일은 승인+사본 먼저·되돌리기도 CAS) | unit 5 | — | — | — | C가 PK-03 뒤 구현 |
+| 독립 검토 | 검토 에이전트(이 코드를 안 만든) | 통합 | PK-00~05 검토 중 | — | — | — | — | Codex: 사용 한도로 11-10 17:15까지 못 씀 |
+| PK-06·07·09~17·19·20 | 배정 표 | — | NOT STARTED | — | — | — | — | 의존성(2절) |
