@@ -19,6 +19,7 @@ const liveSoak = require('./live-soak.cjs');
 // 우리 식 → 새 Max 패치: 앱이 쓴 .maxpat 파일을 운영체제로 연다(Max가 엶). openPath는 성공이면 '' (connections.cjs maxNewPatch)
 connections.setMaxOpener((file) => shell.openPath(file));
 const { createLibraryStore } = require('./library-store.cjs');
+const { createSourceIntake } = require('./source-intake.cjs');
 const { writeLinkToken } = require('./link-token.cjs');
 bootLog.phase('main-loaded'); bootLog.loaded(); // 시작 보호 끝(모듈을 다 읽음)
 const path = require('node:path');
@@ -116,6 +117,29 @@ ipcMain.handle('cw:library-write', (event, json) => {
   assertTrustedFrame(event);
   try { return getLibraryStore().write(json); } catch (e) { return { ok: false, message: `파일에 쓰지 못했어요: ${String(e && e.message || e)}` }; }
 });
+
+// PK-16 (b) 분석 사본(PK16-Q1·Q2, 2026-11-09 13:59): 사람이 운영체제 열기 창에서 원본 .blend/.toe를 고름 → 원본 옆에 새 이름 사본(원본은 읽기만,
+// 있으면 덮지 않음). 앱은 Blender·TD·Max에서 파일을 열지 않는다 — 사본 경로를 보여 주고 사람이 연다. 렌더러는 경로를 정하지 못함(열기 창만, 필터 종류만 고름).
+// PK-15 요청 1절: .maxpat 사본은 데스크톱이 읽어 줌(readMaxpat — 기록한 사본과 그 폴더의 이름 맞는 이웃만).
+let sourceIntake = null;
+const getSourceIntake = () => (sourceIntake ??= createSourceIntake({
+  storeFile: path.join(app.getPath('userData'), 'source-intakes.json'),
+  pickFile: async (app) => {
+    const all = { blender: { name: 'Blender', extensions: ['blend'] }, touchdesigner: { name: 'TouchDesigner', extensions: ['toe'] }, max: { name: 'Max patch', extensions: ['maxpat', 'maxhelp'] } };
+    const r = await dialog.showOpenDialog(mainWindow, { title: '분석할 원본 고르기(옆에 사본을 만들어요 — 원본은 그대로)', properties: ['openFile'],
+      filters: app && all[app] ? [all[app]] : [{ name: 'Blender · TouchDesigner · Max', extensions: ['blend', 'toe', 'maxpat', 'maxhelp'] }] });
+    return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
+  },
+}));
+// (모양 주의: trust.test.cjs는 `['cw:…', '이름']` 짝을 connections.cjs 함수로 읽는다 — 이것은 source-intake.cjs 함수라 채널→이름 객체로 둔다.
+//  같은 엉뚱한 값 시험은 source-intake.test.cjs "PK-16 신뢰 경계"가 한다.)
+const SOURCE_INTAKE_IPC = { 'cw:source-intake-pick': 'pick', 'cw:source-intake-list': 'list', 'cw:source-intake-check': 'check', 'cw:source-intake-read-maxpat': 'readMaxpat' };
+for (const [channel, method] of Object.entries(SOURCE_INTAKE_IPC)) {
+  ipcMain.handle(channel, (event, payload) => {
+    assertTrustedFrame(event);
+    try { return getSourceIntake()[method](payload); } catch (e) { return { status: 'error', detail: String(e && e.message || e) }; }
+  });
+}
 
 // TD -> us live link: start/stop are request/response IPC; each value then arrives as a push
 // (cw:td-value) rather than a reply, since values keep coming after start() has already resolved.

@@ -713,8 +713,10 @@ def _chans(o):
     return out
 
 
-def analyze(item, find, folder=''):
-    """PK-16 read-only analysis. find = TD's op(); folder = project.folder (for relative file paths)."""
+def analyze(item, find, folder='', name=''):
+    """PK-16 read-only analysis. find = TD's op(); folder = project.folder (for relative file paths); name = project.name (the .toe file
+    name — the app joins folder + name to check that the open project is the analysis copy, PK-16 (b)). ASSUMPTION A-PK16-TD-NAME:
+    project.name is the saved file name with its extension (e.g. 'garden.cw-analysis-20261109-142005.toe')."""
     item = item if isinstance(item, dict) else {}
     root_path = item.get('root')
     if root_path is not None and not (isinstance(root_path, str) and root_path.startswith('/') and len(root_path) <= 256):
@@ -723,7 +725,7 @@ def analyze(item, find, folder=''):
     if root is None:
         return {'v': 1, 'kind': 'toe', 'readOnly': True, 'unknown': {'code': 'no-root', 'root': root_path}}
     only = set(p for p in item.get('only', []) if isinstance(p, str)) if isinstance(item.get('only'), list) else None
-    reply = {'v': 1, 'kind': 'toe', 'adapter': ANALYZE_VERSION, 'readOnly': True, 'root': root.path, 'folder': str(folder or '')[:512],
+    reply = {'v': 1, 'kind': 'toe', 'adapter': ANALYZE_VERSION, 'readOnly': True, 'root': root.path, 'folder': str(folder or '')[:512], 'file': str(name or '')[:256],
              'ops': [], 'protected': [], 'skipped': [], 'unsupported': [], 'limits': {}}
     hidden = root.path if getattr(root, 'isPrivate', False) and getattr(root, 'isPrivacyActive', True) else protected_by(root)
     if hidden is not None:

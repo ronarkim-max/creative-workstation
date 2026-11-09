@@ -23,7 +23,7 @@ export interface ToeOp {
   errors?: string; warnings?: string; chans?: { name: string; n?: number; vals?: (number | null)[] }[]; rate?: number; samples?: number; start?: number
   text?: string; textCut?: number; rows?: number; cols?: number; files?: { par: string; value: string; found: boolean }[]
 }
-export interface ToeAnalysis { v: 1; kind: 'toe'; adapter: string; readOnly: true; root: string; folder: string; ops: ToeOp[]; protected: string[]; skipped: string[]; unsupported: { code: string; [k: string]: unknown }[]; limits: Record<string, unknown> }
+export interface ToeAnalysis { v: 1; kind: 'toe'; adapter: string; readOnly: true; root: string; folder: string; /** PK-16 (b): 열린 .toe 이름(project.name, 옛 다리는 없음) */ file?: string; ops: ToeOp[]; protected: string[]; skipped: string[]; unsupported: { code: string; [k: string]: unknown }[]; limits: Record<string, unknown> }
 export type ToeReply = { ok: true; analysis: ToeAnalysis } | { ok: false; unknown: string }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -162,6 +162,12 @@ export function filterFidelity(a: ToeAnalysis, cand: PrincipleCandidate): Fideli
   if (parVal(o, 'timeslice', false) === true) return null // 시간 조각 CHOP: 표본이 이번 쿡 사이만 — 비교하지 않음
   const rate = finite(o.rate) && o.rate > 0 ? o.rate : ASSUMED_COOK_FPS
   return compareObserved(cand.expr, xs.map((x, i) => ({ t: i / rate, x: x as number, value: ys[i] as number })))
+}
+
+/** 열린 .toe의 전체 경로(project.folder + project.name) — 옛 다리라 이름이 없으면 null(사본 확인을 하지 않음) */
+export function toeOpenPath(a: ToeAnalysis): string | null {
+  if (!a.file || !a.folder) return null
+  return `${a.folder.replace(/[\\/]+$/, '')}/${a.file}`
 }
 
 export function toeCandidates(a: ToeAnalysis): PrincipleCandidate[] { return [...feedbackCandidates(a), ...filterCandidates(a)] }

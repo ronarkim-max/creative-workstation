@@ -114,6 +114,13 @@ export interface CreativeConnections {
   blenderAnalyze?(input: { only?: { objects?: string[]; trees?: string[] }; samples?: number }): Promise<{ status: string; detail?: string; data?: unknown }>
   /** PK-16 (EPL-01): 지금 TD에 열린 네트워크(root 아래)의 실제 생성 구조를 읽기만. data는 loop/toe-source.ts parseToeReply가 다시 확인 */
   tdAnalyze?(input: { root?: string }): Promise<{ status: string; detail?: string; data?: unknown }>
+  /** PK-16 (b) PK16-Q1·Q2: 사람이 열기 창에서 원본을 고름 → 원본 옆에 새 이름 사본(원본은 읽기만·덮지 않음). 앱이 Blender·TD에서 열지 않음 */
+  sourceIntakePick?(input?: { app?: 'blender' | 'touchdesigner' | 'max' }): Promise<{ status: string; detail?: string; record?: import('../loop/blend-toe-knowledge.ts').IntakeRecord }>
+  sourceIntakeList?(): Promise<{ status: string; detail?: string; intakes?: import('../loop/blend-toe-knowledge.ts').IntakeRecord[] }>
+  /** 열린 파일(분석 답이 가리킴)이 그 기록의 사본/원본일 때만 데스크톱이 다시 잼 — 다른 경로는 읽지 않고 other-file */
+  sourceIntakeCheck?(input: { id: string; openPath: string }): Promise<{ status: string; detail?: string; matches?: 'copy' | 'original'; openSha256?: string; originalShaNow?: string | null }>
+  /** PK-15 요청 1절: 기록한 .maxpat 사본(디스크 지문이 기록과 같을 때만)과 그 폴더의 이름 맞는 이웃 파일(want, 이름만)을 읽기만. bundle에 없는 이름 = 없음 */
+  sourceIntakeReadMaxpat?(input: { id: string; want?: string[] }): Promise<{ status: string; detail?: string; name?: string; text?: string; sha256Bytes?: string; record?: import('../loop/blend-toe-knowledge.ts').IntakeRecord; bundle?: Record<string, string>; skipped?: string[] }>
   blenderSet?(input: { path: string; par: string; value: number | boolean; confirm?: true; expect?: number | boolean }): Promise<ExternalResult>
   /** BACKGROUND-BUILD-01: 앱에 들어 있는 짓기 파일을 그 프로그램의 MCP로(이름만 고름 — 코드는 못 보냄) */
   /** PK-18: opId = 거래 id(같은 거래 다시 보내도 다시 짓지 않음) · unknown = 보낸 뒤 끊김/시간 초과(어디까지 됐는지 모름) */

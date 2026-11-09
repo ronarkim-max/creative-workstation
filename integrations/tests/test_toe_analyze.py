@@ -32,7 +32,7 @@ def network(tmp):
     td = FakeTD()
     td.run_text(SETUP.read_text(encoding='utf-8'), td.root, str(SETUP))
     g = td.run_dat('/cw_probe/send_picture')
-    g['project'] = types.SimpleNamespace(folder=tmp)
+    g['project'] = types.SimpleNamespace(folder=tmp, name='garden.cw-analysis-20261109-142005.toe')
     p = td.root.create('baseCOMP', 'project1')
     noise = p.create('noiseTOP', 'noise1')
     noise.par.period = 4.0
@@ -117,6 +117,10 @@ class Analyze(unittest.TestCase):
         self.assertEqual({p['name']: p['value'] for p in ops['/project1/level1']['pars']}['opacity'], 0.92)
         self.assertEqual({p['name']: p['value'] for p in ops['/project1/comp1']['pars']}['operand'], 'add')
         self.assertEqual(ops['/project1/fb1']['cook'], {'total': 10.0})
+
+    def test_open_project_file_name_is_reported(self):
+        data = self.ask()
+        self.assertEqual((data['folder'], data['file']), (self.tmp, 'garden.cw-analysis-20261109-142005.toe'), 'PK-16 (b): 앱이 폴더 + 이름으로 사본인지 확인')
 
     def test_chop_filter_with_its_samples_and_expressions_with_references(self):
         ops = self.ops(self.ask())
