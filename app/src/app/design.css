@@ -156,6 +156,7 @@ body, .workstation { background: var(--bg); color: var(--text); }
 .td-tick { position: absolute; top: 7px; width: 1px; height: 8px; background: var(--faint); }
 .td-mark { position: absolute; top: 50%; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; }
 .td-mark-version { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border: 1.5px solid; background: transparent; }
+.td-mark.unconfirmed { outline: 1px dashed currentColor; outline-offset: 1px; } /* PK-18: 확인 안 된 외부 쓰기 — 모양은 PK-19 몫 */
 /* TIMELINE-HAND: 그 프로그램에서 바뀐 순간(앱이 한 일 아님) — 위아래로 긴 막대로, 앱 사건 점과 구분 */
 .td-mark-hand { width: 3px; height: 18px; margin: -9px 0 0 -1.5px; border-radius: 1px; background: var(--m-3d, #e0a050); z-index: 1; }
 .td-mark-hand-key { display: inline-block; width: 3px !important; height: 10px !important; border-radius: 1px !important; background: var(--m-3d, #e0a050); }

@@ -1466,7 +1466,10 @@ const MCP_TARGETS = Object.freeze({
 });
 /** 앱에 들어 있는 짓기 파일 하나를 그 프로그램의 MCP로 실행. 렌더러는 이름만 고른다(코드를 보내지 못함). */
 async function mcpBuild(input) {
-  exactKeys(input, ['build'], 'MCP build');
+  exactKeys(input, Object.hasOwn(input ?? {}, 'opId') ? ['build', 'opId'] : ['build'], 'MCP build');
+  // PK-18 요청 B 승인: 거래 id(opId) — 같은 거래를 다시 보내도 허브가 다시 짓지 않음
+  if (Object.hasOwn(input, 'opId') && (typeof input.opId !== 'string' || !/^[\w|#:.>\-/ ]{1,200}$/.test(input.opId))) throw new TypeError('opId must be a short id');
+  const op = input.opId ? { opId: input.opId } : {};
   const b = Object.hasOwn(mcpHubModule.BUILDS, input.build) ? mcpHubModule.BUILDS[input.build] : null;
   if (!b) throw new TypeError('unknown build');
   if (b.into !== 'own') return { status: 'rejected', detail: '사용자 작품 파일에 짓는 짓기는 복사본에 짓는 길이 생긴 뒤에(MCP-COPY-01)' };
@@ -1479,10 +1482,10 @@ async function mcpBuild(input) {
   const on = await t.bridge().request({ v: 1, mcp: 'start' }, 8000);
   if (on.status === 'not-connected') return { status: 'rejected', detail: `${t.name}가 앱에 이어져 있지 않아요(${t.name} 켜기)` };
   const started = Date.now();
-  if (t.steps) return mcpBuildSteps(t, code, on, started, input.build);
+  if (t.steps) return mcpBuildSteps(t, code, on, started, input.build, op);
   const pic = t.picture ? t.bridge() : null, before = pic ? pic.health() : null;
   if (pic) pic.notify('picture:building');
-  const r = await theHub().request({ server: t.server, tool: t.tool, args: { [t.arg]: code }, timeout: 300 }, t.server === 'td' ? 960000 : 320000);
+  const r = await theHub().request({ server: t.server, tool: t.tool, args: { [t.arg]: code }, timeout: 300, ...op }, t.server === 'td' ? 960000 : 320000);
   const ms = Date.now() - started;
   // PK-02: the build is not "done" for the result screen until a new frame of the built scene arrived (or we say why not)
   // 기준 장 번호는 짓기가 **끝난 뒤**에 잡는다(독립 검토 PK-02 #1: 짓기 전에 잡으면 짓는 도중 한 장으로 'ready'가 됐음 — 바로 그 결함을 놓침).
@@ -1491,6 +1494,7 @@ async function mcpBuild(input) {
   const picture = pic ? await pictureAfterBuild(pic, pic.health(), ok ? { recover: !!t.recover, prior: before } : { recover: false, prior: before, firstMs: Math.min(1500, PICTURE_WAITS.firstMs) }) : undefined;
   const extra = picture ? { picture } : {};
   if (ok) return { status: 'applied', detail: String(r.text || '').slice(0, 4000), ms, build: input.build, ...extra };
+  if (r.unknown) return { status: 'unknown', detail: String(r.error || '').slice(0, 3000), ms, build: input.build, ...extra }; // 보낸 뒤 끊김·시간 초과: 거절이 아님
   return { status: 'rejected', detail: `${String(r.error || r.text || '').slice(0, 3000)}${on.status !== 'applied' ? ` · MCP 켜기: ${on.status} ${on.detail || ''}` : ''}`, ms, build: input.build, ...extra };
 }
 
@@ -1548,7 +1552,10 @@ function describePictureStatus(answer, health, before) {
 }
 /** MCP-UNDO-01: 그 짓기가 만든 것만 통째로 지운다(Blender·TD = 되돌리기 파일, Max = 짓기 파일의 varnames만). */
 async function mcpUndo(input) {
-  exactKeys(input, ['build'], 'MCP undo');
+  exactKeys(input, Object.hasOwn(input ?? {}, 'opId') ? ['build', 'opId'] : ['build'], 'MCP undo');
+  // PK-18 요청 B 승인: 거래 id(opId) — 같은 거래를 다시 보내도 허브가 다시 짓지 않음
+  if (Object.hasOwn(input, 'opId') && (typeof input.opId !== 'string' || !/^[\w|#:.>\-/ ]{1,200}$/.test(input.opId))) throw new TypeError('opId must be a short id');
+  const op = input.opId ? { opId: input.opId } : {};
   const b = Object.hasOwn(mcpHubModule.BUILDS, input.build) ? mcpHubModule.BUILDS[input.build] : null;
   if (!b) throw new TypeError('unknown build');
   const t = MCP_TARGETS[b.target], dir = mcpHubModule.integrationsDir();
@@ -1560,17 +1567,18 @@ async function mcpUndo(input) {
   let r;
   if (t.steps) {
     let plan; try { plan = JSON.parse(fs.readFileSync(path.join(dir, b.file), 'utf8')); } catch { return { status: 'rejected', detail: '짓기 파일을 못 읽었어요' }; }
-    r = await theHub().request({ server: t.server, remove: plan.varnames, timeout: 30 }, 300000);
+    r = await theHub().request({ server: t.server, remove: plan.varnames, timeout: 30, ...op }, 300000);
   } else {
     if (!b.undo) return { status: 'rejected', detail: '이 짓기에는 되돌리기 파일이 없어요' };
-    r = await theHub().request({ server: t.server, tool: t.tool, args: { [t.arg]: fs.readFileSync(path.join(dir, b.undo), 'utf8') }, timeout: 120 }, 200000);
+    r = await theHub().request({ server: t.server, tool: t.tool, args: { [t.arg]: fs.readFileSync(path.join(dir, b.undo), 'utf8') }, timeout: 120, ...op }, 200000);
   }
   const ms = Date.now() - started;
   if (r.ok && !r.isError) return { status: 'applied', detail: String(r.text || '').slice(0, 2000), ms, build: input.build };
+  if (r.unknown) return { status: 'unknown', detail: String(r.error || '').slice(0, 2000), ms, build: input.build };
   return { status: 'rejected', detail: String(r.error || r.text || '').slice(0, 2000), ms, build: input.build };
 }
 /** Max: 짓기 파일 = 구조 도구 순서. 이미 같은 이름의 물체가 있으면 짓지 않는다(사람이 고친 것을 덮지 않음). */
-async function mcpBuildSteps(t, text, on, started, build) {
+async function mcpBuildSteps(t, text, on, started, build, op = {}) {
   let plan;
   try { plan = JSON.parse(text); } catch { return { status: 'rejected', detail: '짓기 파일을 못 읽었어요', build }; }
   if (!plan || !Array.isArray(plan.steps) || !Array.isArray(plan.varnames)) return { status: 'rejected', detail: '짓기 파일 모양이 달라요', build };
@@ -1580,7 +1588,8 @@ async function mcpBuildSteps(t, text, on, started, build) {
   if (!now.ok || now.isError) return { status: 'rejected', detail: `${t.name} MCP에 못 붙었어요: ${String(now.error || now.text || '').slice(0, 1500)} · MCP 켜기: ${on.status} ${on.detail || ''}`, ms: Date.now() - started, build };
   const there = plan.varnames.filter((v) => new RegExp(`["']varname["']\\s*:\\s*["']${v.replace(/[^\w]/g, '')}["']`).test(String(now.text || '')));
   if (there.length) return { status: 'rejected', detail: `이미 지은 물체가 있어요(${there.slice(0, 6).join(', ')}${there.length > 6 ? ' …' : ''}) — 덮지 않아요. 새 기본 패치에서 다시 짓거나 그 물체를 직접 지운 뒤에`, ms: Date.now() - started, build };
-  const r = await hub.request({ server: t.server, steps: plan.steps, timeout: 30 }, 900000);
+  const r = await hub.request({ server: t.server, steps: plan.steps, timeout: 30, ...op }, 900000);
+  if (!r.ok && r.unknown) return { status: 'unknown', detail: `${r.done ?? 0}단계까지 지음 · 그다음은 됐는지 몰라요 · ${String(r.error || '').slice(0, 3000)}`, ms: Date.now() - started, build };
   const ms = Date.now() - started;
   if (r.ok) return { status: 'applied', detail: `물체·선 ${r.done}단계 지음\n${String(r.text || '').slice(0, 3000)}`, ms, build };
   return { status: 'rejected', detail: `${r.done ?? 0}단계까지 지음 · ${String(r.error || '').slice(0, 3000)}`, ms, build };

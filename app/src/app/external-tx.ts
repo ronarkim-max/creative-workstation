@@ -309,6 +309,7 @@ export function phaseWord(phase: TxPhase, m?: Pick<TxMeta, 'kind' | 'conflict'>)
     case 'compensating': return '되돌리기 답 기다리는 중'
     case 'compensated': return '되돌림 확인'
     case 'compensation-conflict': return '우리가 쓴 뒤 바뀌어 되돌리지 않음'
+    case 'compensation-unconfirmed': return '되돌리기 확인 안 됨(답을 못 받음)' // 계약 v0.1
   }
 }
 

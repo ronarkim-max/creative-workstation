@@ -12,9 +12,10 @@ export const externalHistory = new ExternalHistory()
 
 const notConnected: Promise<ExternalResult> = Promise.resolve({ status: 'not-connected' })
 /** forward = 하기/다시 하기, 아니면 되돌리기. 모두 그 프로그램의 답을 기다린다(EXT-ACK-01). */
-function sendRaw(c: ExternalChange, forward: boolean): Promise<ExternalResult> {
+function sendRaw(c: ExternalChange, forward: boolean, opId?: string): Promise<ExternalResult> {
   const x = window.creativeConnections
-  if (c.kind === 'build') return (forward ? x?.mcpBuild?.({ build: c.build }) : x?.mcpUndo?.({ build: c.build })) ?? notConnected
+  // PK-18 요청 B 승인 뒤: 거래 id를 허브까지(같은 거래를 다시 보내도 다시 짓거나 지우지 않음)
+  if (c.kind === 'build') { const op = opId ? { opId } : {}; return (forward ? x?.mcpBuild?.({ build: c.build, ...op }) : x?.mcpUndo?.({ build: c.build, ...op })) ?? notConnected }
   if (c.kind === 'set') {
     // Q-01 전제 조건: 하기·다시 하기는 바꾸기 전 값(before), 되돌리기는 우리가 넣은 값(after)이 지금 그대로일 때만
     const edit = { path: c.path, par: c.par, value: forward ? c.after : c.before, confirm: true as const, expect: forward ? c.before : c.after }
@@ -29,9 +30,9 @@ function sendRaw(c: ExternalChange, forward: boolean): Promise<ExternalResult> {
   if (c.source === 'blender') return (forward ? x?.blenderBranch?.({ id: c.id, root: c.root, ops: c.ops }) : x?.blenderUnbranch?.({ id: c.id })) ?? notConnected
   return (forward ? x?.tdBranch?.({ id: c.id, root: c.root, ops: c.ops }) : x?.tdUnbranch?.({ id: c.id })) ?? notConnected
 }
-async function send(c: ExternalChange, forward: boolean): Promise<ExternalResult> {
+async function send(c: ExternalChange, forward: boolean, opId?: string): Promise<ExternalResult> {
   let r: ExternalResult
-  try { r = await sendRaw(c, forward) } catch (e) { r = { status: 'rejected', detail: e instanceof Error ? e.message : String(e) } }
+  try { r = await sendRaw(c, forward, opId) } catch (e) { r = { status: 'rejected', detail: e instanceof Error ? e.message : String(e) } }
   // 예전 데스크톱(답을 기다리지 않던 것)이 'sent'를 주면 됐는지 모름으로
   if (r.status === 'sent') r = { status: 'unknown', detail: '이 데스크톱은 적용 확인을 받지 않아요' }
   if ((r.status === 'applied' || r.status === 'unknown') && (c.kind === 'branch' || c.kind === 'remove-copy')) {
@@ -45,7 +46,7 @@ async function send(c: ExternalChange, forward: boolean): Promise<ExternalResult
  * PK-18: 보내기 한 번 = 거래 하나(읽기 → CAS 비교 → 보냄 → 답, `external-tx.ts`). 하기·되돌리기·다시 하기 모두.
  * of = 되돌리기/다시 하기가 가리키는 앞 거래(멱등 열쇠·프로젝트 뿌리 비교에 씀).
  */
-function sendTx(c: ExternalChange, role: TxRole, of?: string, transport: () => Promise<ExternalResult> = () => send(c, role !== 'undo')): Promise<TxResult> {
+function sendTx(c: ExternalChange, role: TxRole, of?: string, transport: (txId: string) => Promise<ExternalResult> = (txId) => send(c, role !== 'undo', c.kind === 'build' ? txId : undefined)): Promise<TxResult> {
   return externalTx.run(c, role, transport, { ...(of ? { of } : {}), ...(c.kind === 'build' ? { classify: classifyBuild } : {}) })
 }
 
@@ -140,7 +141,7 @@ export async function buildExternal(build: string, source: 'td' | 'blender' | 'm
   const x = window.creativeConnections
   if (!x?.mcpBuild) return { status: 'not-connected' }
   const c: ExternalChange = { kind: 'build', build, source, label: `뒤에서 짓기: ${label}`, at: Date.now() }
-  const r = await sendTx(c, 'do', undefined, () => x.mcpBuild!({ build }))
+  const r = await sendTx(c, 'do', undefined, (txId) => x.mcpBuild!({ build, opId: txId }))
   if (r.status === 'unknown') r.detail = `어디까지 지었는지 몰라요 — 보낸 뒤 답이 없었어요(${(r.detail ?? '').slice(0, 300)}) · 성공으로 치지 않고 "확인 안 됨"으로 남겼어요 · 실행 취소 = 그 짓기가 만든 것만 지우기`
   return settle(c, r)
 }

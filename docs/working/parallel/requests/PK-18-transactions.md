@@ -58,3 +58,5 @@
 
 ## D. 시험 목록(`app/test-inventory.json`, 총괄)
 새 시험: vitest `src/app/external-tx.test.ts` 10개 · node `desktop/mcp-hub.test.cjs` 4개 · python `integrations/tests/test_mcp_hub.py` 4개(이름은 PR 본문).
+
+승인(총괄 2026-11-09): A 1~7 계약 v0.1에 반영(+시험 3) · B opId·unknown(connections.cjs mcpBuild/mcpUndo/mcpBuildSteps·connections.ts) + external-edits가 거래 id를 opId로 · C 시간 막대 확인 안 됨 표시(td-structure-view·design.css) · D 시험 목록은 통합 전 전체 검사 때.

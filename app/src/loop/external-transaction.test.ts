@@ -43,3 +43,28 @@ describe('PK-18 외부 쓰기 거래 v0', () => {
     expect(back.get('x')!.phase).toBe('checked'); expect(back.open().map((t) => t.id)).toEqual(['x'])
   })
 })
+
+describe('PK-18 계약 v0.1(작업자 C2 요청)', () => {
+  const committed = () => advance(advance(advance(base(), { type: 'check', now: { [K]: 0.5 }, at: 1 }), { type: 'apply', at: 2 }), { type: 'ack', status: 'applied', at: 3 })
+  it('되돌리기 거절 → committed(쓴 값 그대로) → 다시 되돌리기 가능', () => {
+    const r = advance(advance(committed(), { type: 'compensate', now: { [K]: 0.8 }, at: 4 }), { type: 'compensate-ack', status: 'rejected', at: 5 })
+    expect(r.phase).toBe('committed')
+    expect(advance(r, { type: 'compensate', now: { [K]: 0.8 }, at: 6 }).phase).toBe('compensating')
+  })
+  it('답 없는 되돌리기 → 관찰 before = compensated · after = committed · 그 밖 = compensation-conflict · 열린 거래', () => {
+    const u = advance(advance(committed(), { type: 'compensate', now: { [K]: 0.8 }, at: 4 }), { type: 'compensate-ack', status: 'unknown', at: 5 })
+    expect(u.phase).toBe('compensation-unconfirmed')
+    expect(advance(u, { type: 'observe', now: { [K]: 0.5 }, at: 6 }).phase).toBe('compensated')
+    expect(advance(u, { type: 'observe', now: { [K]: 0.8 }, at: 6 }).phase).toBe('committed')
+    expect(advance(u, { type: 'observe', now: { [K]: 0.1 }, at: 6 }).phase).toBe('compensation-conflict')
+    const j = TxJournal.from([u]); expect(j.open().length).toBe(1)
+  })
+  it('그 프로그램 CAS 거절 = conflict(안 됨과 구별) · delegated는 앱이 비교하지 않음 · abandon · note', () => {
+    const a = advance(advance(base(), { type: 'check', now: {}, at: 1, delegated: [K] }), { type: 'apply', at: 2 })
+    expect(a.log[1]!.detail).toMatch(/그 프로그램 expect 1개/)
+    expect(advance(a, { type: 'ack', status: 'conflict', at: 3 }).phase).toBe('conflict')
+    expect(advance(base(), { type: 'abandon', at: 1 }).phase).toBe('failed')
+    expect(advance(a, { type: 'abandon', at: 3 }).phase).toBe('applying')
+    const j = new TxJournal(); j.begin('n', own, [], [], 0); expect(j.note('n', '메모', 1)!.log.at(-1)!.detail).toBe('메모')
+  })
+})

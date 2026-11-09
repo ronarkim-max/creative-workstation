@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { externalTx } from './external-tx.ts' // PK-18 요청 C: 시간 막대에 거래 상태(확인 안 됨)
 import { transportFollow } from './transport-follow.ts'
 import { ReactFlow, Handle, Position, Controls, BaseEdge, EdgeLabelRenderer, getBezierPath, type Node, type NodeProps, type Edge, type EdgeProps, type ReactFlowInstance } from '@xyflow/react'
 import { tearExternal, type ExternalItem } from '../loop/external-fragment.ts'
@@ -127,7 +128,7 @@ function TimeBar({ source }: { source: StructureSource }) {
       {moments.filter((mo) => inView(mo.at)).map((mo) => <span key={mo.at} className="td-tick" style={{ left: x(mo.at) }} />)}
       {versions.filter((v) => inView(v.momentAt)).map((v) => <span key={`v-${v.id}`} className="td-mark td-mark-version" title={`${new Date(v.momentAt).toLocaleTimeString()} 복사본`} style={{ left: x(v.momentAt), borderColor: EVENT_KIND.branch.color }} />)}
       {hand.filter((h) => inView(h.at)).map((h) => <span key={`h-${h.at}`} className="td-mark td-mark-hand" title={`${new Date(h.at).toLocaleTimeString()} ${SOURCE_TEXT[source].name}에서 바뀜 · ${h.what.slice(0, 4).join(' · ')}${h.what.length > 4 ? ` 외 ${h.what.length - 4}` : ''}`} style={{ left: x(h.at) }} />)}
-      {events.filter((e) => inView(e.at)).map((e, k) => <span key={`e-${k}-${e.at}`} className="td-mark" title={`${new Date(e.at).toLocaleTimeString()} ${EVENT_KIND[e.kind].name} · ${e.label}`} style={{ left: x(e.at), background: EVENT_KIND[e.kind].color }} />)}
+      {events.filter((e) => inView(e.at)).map((e, k) => <span key={`e-${k}-${e.at}`} className={`td-mark${e.unconfirmed ? ' unconfirmed' : ''}`} data-unconfirmed={e.unconfirmed ? 'true' : undefined} title={`${new Date(e.at).toLocaleTimeString()} ${EVENT_KIND[e.kind].name} · ${e.label}${e.tx ? ` · ${externalTx.describe(e.tx)}` : ''}`} style={{ left: x(e.at), background: EVENT_KIND[e.kind].color }} />)}
       {inView(m.at) && <span className="td-now" style={{ left: x(m.at) }} />}
     </div>
     <div className="td-time-zoom" role="group" aria-label="시간 막대 확대">
