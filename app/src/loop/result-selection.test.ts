@@ -44,4 +44,19 @@ describe('PK-05 결과 고르기 → 선택 답', () => {
     expect(noTime.frame.receivedAt).toBe(99999)
     expect(throughFrameFrom('TouchDesigner', {}, 800, 600, 1, 1, 0)).toBeNull()
   })
+  it('PK-05 시험 목록: 크기 바꿈·초광폭·세로 화면에서 같은 그림 자리는 같은 픽셀 · 같은 장 앞뒤는 장 번호로 구별', () => {
+    const px = (W: number, H: number, u: number, v: number) => {
+      const t = throughFrameFrom('TouchDesigner', { frameSize: '1920x1080', frameId: '7', frameAt: '0' }, W, H, 0, 0, 0)!
+      const x = t.frame.view.x + u * t.frame.view.w, y = t.frame.view.y + v * t.frame.view.h
+      return replyForPick(w1, { particles: [], shapes: [], form: [{ nodeId: FORM_NODE_TEMPLATE_ID, key: 'k', vertex: 0 }] }, { ...t, x, y }).query
+    }
+    for (const [W, H] of [[800, 600], [1600, 1200], [3440, 1440], [600, 1000]] as const) {
+      const q = px(W, H, 0.25, 0.75)
+      expect(q.kind).toBe('pixel')
+      if (q.kind === 'pixel') { const f = q.frame, u = (q.x - f.view.x) / f.view.w, v = (q.y - f.view.y) / f.view.h; expect(Math.floor(u * f.width)).toBe(480); expect(Math.floor(v * f.height)).toBe(810) }
+    }
+    const a = throughFrameFrom('TouchDesigner', { frameSize: '1920x1080', frameId: '7', frameAt: '0' }, 800, 450, 1, 1, 0)!, b = throughFrameFrom('TouchDesigner', { frameSize: '1920x1080', frameId: '8', frameAt: '33' }, 800, 450, 1, 1, 40)!
+    expect(a.frame.frameId).not.toBe(b.frame.frameId)
+  })
 })
+
