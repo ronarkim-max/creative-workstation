@@ -162,6 +162,8 @@ const PROC = typeof process === 'undefined' ? { env: {}, platform: 'linux' } : p
 const CLI_MODELS = Object.freeze({ 'cli:claude': { label: 'Claude (구독 · Claude Code CLI)', bin: PROC.env.CW_CLI_CLAUDE || 'claude' }, 'cli:codex': { label: 'GPT (구독 · Codex CLI)', bin: PROC.env.CW_CLI_CODEX || 'codex' } });
 const CLI_TIMEOUT_MS = 240000;
 function cliAvailable(bin) {
+  // 절대 경로(시험의 CW_CLI_*)는 파일이 있는지로 — Windows `where`는 절대 경로를 받지 않음(Windows 러너에서 찾음)
+  if (require('node:path').isAbsolute(bin)) { try { return require('node:fs').statSync(bin).isFile(); } catch { return false; } }
   try { return require('node:child_process').spawnSync(PROC.platform === 'win32' ? 'where' : 'which', [bin], { timeout: 4000, windowsHide: true }).status === 0; } catch { return false; }
 }
 function extractJson(text) {
@@ -188,7 +190,9 @@ function runCli(id, body) {
   const out = pathx.join(dir, 'last.txt');
   const args = id === 'cli:claude' ? ['-p', '--output-format', 'text', '--permission-mode', 'plan'] : ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--output-last-message', out, '-'];
   return new Promise((resolve, reject) => {
-    const child = spawn(CLI_MODELS[id].bin, args, { cwd: dir, shell: PROC.platform === 'win32', windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: subscriptionOnlyEnv(PROC.env) });
+    // Windows는 .cmd(npm이 까는 claude·codex)를 셸로만 실행 — 셸은 인자를 따옴표로 묶지 않으므로 빈칸 있는 경로(사용자 이름에 빈칸)는 묶는다
+    const win = PROC.platform === 'win32', q = (a) => (win && /[\s&()^|<>"]/.test(a) ? `"${a.replace(/"/g, '""')}"` : a);
+    const child = spawn(win ? q(CLI_MODELS[id].bin) : CLI_MODELS[id].bin, win ? args.map(q) : args, { cwd: dir, shell: win, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: subscriptionOnlyEnv(PROC.env) });
     let stdout = '', stderr = '', done = false;
     const finish = (err, v) => { if (done) return; done = true; clearTimeout(timer); try { fsx.rmSync(dir, { recursive: true, force: true }); } catch { /* 임시 폴더 */ } if (err) reject(err); else resolve(v); };
     const timer = setTimeout(() => { child.kill(); finish(new Error(`${CLI_MODELS[id].label}가 ${CLI_TIMEOUT_MS / 1000}초 안에 답하지 않았어요`)); }, CLI_TIMEOUT_MS);
@@ -1341,6 +1345,12 @@ function abletonReadClip(input) {
  * PD-08A A3: Live 값 몇 개(≤8)를 작품 입력으로 — Live가 10번/초 values와 함께 보냄(읽기만). rev = 앱이 붙인 목록 판(받은 값의 순서 맞추기).
  * 답: 각 값의 범위 [최소, 최대, 켬/끔] 또는 null(그 값을 못 찾음).
  */
+/** PK-03: Live 다리의 쓰기 기록 — 'stats'(쓰기·합침·구조 읽기 횟수·가장 긴 틱 ms) | 'restore'(우리가 넣은 값 그대로인 곳만 원래 값으로) */
+function abletonLiveWrites(input) {
+  exactKeys(input, ['action'], 'Ableton live writes');
+  if (input.action !== 'stats' && input.action !== 'restore') throw new TypeError('action must be stats or restore');
+  return abletonBridge.request({ v: 1, liveWrites: input.action });
+}
 function abletonWatch(input) {
   exactKeys(input, ['targets', 'rev'], 'Ableton watch');
   if (!Array.isArray(input.targets) || input.targets.length > 8) throw new RangeError('watch needs 0..8 targets');
@@ -1560,7 +1570,7 @@ module.exports = {
   subscriptionOnlyEnv, PAID_API_ENV,
   mcpBuild, mcpUndo, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus,
   localModels, setLocalModel, extractJson, CLI_MODELS,
-  startAbleton, stopAbleton, abletonSet, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, maxNewPatch, setMaxOpener, maxRulePatch, ABLETON_PORT, MAX_BRIDGE_PORT,
+  startAbleton, stopAbleton, abletonSet, abletonLiveWrites, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, maxNewPatch, setMaxOpener, maxRulePatch, ABLETON_PORT, MAX_BRIDGE_PORT,
   askLocalAI, askLocalAIRoutes, askLocalAIPlan, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
   startTdPicture, stopTdPicture, tdWatch, tdView, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, appToTd, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd, FrameParser, PICTURE, validateTdStructure,

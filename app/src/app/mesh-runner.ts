@@ -60,6 +60,7 @@ export function useMeshRunner() {
     const c = window.creativeConnections
     if (!c) return
     const last = new Map<NodeId, { v: number; at: number }>(), t0 = performance.now()
+    let wroteLive = false
     const send = (b: ExternalBinding, value: number) => {
       const x = { path: b.path, par: 'par' in b ? b.par : '', value }
       return b.program === 'td-par' ? c.tdSet?.(x) : b.program === 'max' ? c.maxSet?.(x) : b.program === 'blender' ? c.blenderSet?.(x) : b.program === 'ableton' ? c.abletonSet?.(x) : undefined
@@ -87,6 +88,7 @@ export function useMeshRunner() {
         if (w.binding.program === 'ableton' && prev && t - prev.at < LIVE_MIN_MS) continue
         if (w.binding.program === 'ableton' && prev && Math.abs(prev.v - v) < 0.01 * Math.max(1e-6, Math.abs(liveSpan(doc, w.nodeId))) && t - prev.at < 1000) continue
         last.set(w.nodeId, { v, at: t })
+        if (w.binding.program === 'ableton') wroteLive = true
         const p = send(w.binding, v)
         if (!p) { next.set(w.nodeId, { raw: null, sent: v, status: 'not-connected', at: t }); continue }
         void p.then((r) => { const e = now.get(w.nodeId); if (e) publish(new Map(now).set(w.nodeId, { ...e, status: r.status === 'sent' || r.status === 'applied' ? 'sent' : r.status === 'not-connected' ? 'not-connected' : 'refused' })) })
@@ -95,6 +97,10 @@ export function useMeshRunner() {
       publish(next)
     }
     const timer = window.setInterval(tick, 1000 / MESH_HZ)
-    return () => window.clearInterval(timer)
+    return () => {
+      window.clearInterval(timer)
+      // PK-03: 그물을 멈추면 Live에 우리가 넣은 값을 원래대로(Live가 아직 우리 값 그대로일 때만 — 사람이 돌린 값은 둠)
+      if (wroteLive) void c.abletonLiveWrites?.({ action: 'restore' }).catch(() => undefined)
+    }
   }, [])
 }

@@ -69,6 +69,8 @@ export interface CreativeConnections {
   /** PD-08A S4: 우리 식(Max expr 글로 바꾼 것) → 새 Max 패치 창(사용자 패치는 그대로) */
   maxNewPatch?(input: { expr: string; name: string }): Promise<{ status: 'opened' | 'saved' | 'rejected'; detail?: string; path?: string }>
   abletonNote?(input: { pitch: number; velocity: number; duration: number }): Promise<{ status: 'sent' | 'not-connected' }>
+  /** PK-03: Live 쓰기 기록('stats') · 우리가 넣은 값 그대로인 곳만 원래 값으로('restore', 사람이 바꾼 값은 둠) */
+  abletonLiveWrites?(input: { action: 'stats' | 'restore' }): Promise<ExternalResult & { data?: Record<string, unknown> }>
   onAbletonStructure?(callback: (structure: import('../loop/td-structure.ts').TdStructure) => void): () => void
   /** [템포, 곡 위치(박), 재생 중 0/1, 마스터 세기, 트랙 1~4 세기] */
   onAbletonValues?(callback: (values: (number | null)[]) => void): () => void

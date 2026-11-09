@@ -212,8 +212,8 @@ test('PD-08A A3 Live 값 → 작품 입력(watch): 고른 값(≤8)의 범위를
 });
 
 test('PD-08A A2 WAV → Live 오디오 클립: 앱 폴더(renders)에만 새 파일(덮지 않음) · 그 id로만 오디오 트랙 빈 칸에 · MIDI 트랙·있는 칸·다른 파일은 거절', async () => {
-  const os = require('node:os'), home = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-home-')), oldHome = process.env.HOME
-  process.env.HOME = home
+  const os = require('node:os'), home = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-home-')), oldHome = process.env.HOME, oldProfile = process.env.USERPROFILE
+  process.env.HOME = home; process.env.USERPROFILE = home // PK-01: Windows의 os.homedir()는 USERPROFILE을 봄(Windows 러너에서 찾음)
   const states = [];
   await c.startAbleton((s) => states.push(s), () => {}, () => {});
   const live = fakeLive(), handlers = new Map(), jsObj = {};
@@ -237,7 +237,7 @@ test('PD-08A A2 WAV → Live 오디오 클립: 앱 폴더(renders)에만 새 파
     assert.equal(live.o['live_set tracks 1 clip_slots 1 clip'].name, 'Old');
     assert.throws(() => c.abletonAudioClip({ path: '/live/t1/c0', render: '../../etc/passwd', name: 'x' }), TypeError);
     assert.equal((await c.abletonAudioClip({ path: '/live/t1/c0', render: 'none.wav', name: 'x' })).status, 'rejected');
-  } finally { tasks.forEach(clearInterval); handlers.get('close')?.(); await c.stopAbleton(); process.env.HOME = oldHome; }
+  } finally { tasks.forEach(clearInterval); handlers.get('close')?.(); await c.stopAbleton(); process.env.HOME = oldHome; if (oldProfile === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = oldProfile; }
 });
 
 test('PD-08A A2 Arrangement 클립: 빈 자리에만 새 MIDI 클립(노트 넣음) · 있는 클립과 겹치면 거절(덮지 않음) · MIDI 트랙만', async () => {
@@ -264,8 +264,8 @@ test('PD-08A A2 Arrangement 클립: 빈 자리에만 새 MIDI 클립(노트 넣�
 });
 
 test('PD-08A S4 우리 식 → 새 Max 패치: 정해진 폴더에 **새 .maxpat 파일**(flonum → expr → flonum, 덮지 않음) → 운영체제로 열기 · 이상한 글은 거절', async () => {
-  const os = require('node:os'), home = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-home-')), oldHome = process.env.HOME
-  process.env.HOME = home
+  const os = require('node:os'), home = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-home-')), oldHome = process.env.HOME, oldProfile = process.env.USERPROFILE
+  process.env.HOME = home; process.env.USERPROFILE = home // PK-01: Windows의 os.homedir()는 USERPROFILE을 봄(Windows 러너에서 찾음)
   const opened = []
   try {
     c.setMaxOpener(null)
@@ -282,5 +282,5 @@ test('PD-08A S4 우리 식 → 새 Max 패치: 정해진 폴더에 **새 .maxpat
     c.setMaxOpener(async () => 'no app for .maxpat')
     assert.equal((await c.maxNewPatch({ expr: '$f1', name: 'x' })).status, 'rejected')
     await assert.rejects(c.maxNewPatch({ expr: 'x; ;pcontrol', name: 'x' }), TypeError);
-  } finally { c.setMaxOpener(null); process.env.HOME = oldHome }
+  } finally { c.setMaxOpener(null); process.env.HOME = oldHome; if (oldProfile === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = oldProfile }
 });

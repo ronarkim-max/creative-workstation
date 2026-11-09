@@ -9,7 +9,9 @@ const LOG = path.join(fake, 'log.json');
 const script = (out) => `#!/usr/bin/env node\nlet s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const a=process.argv.slice(2);require('fs').writeFileSync(${JSON.stringify(LOG)},JSON.stringify({args:a,cwd:process.cwd(),prompt:s.slice(0,4000),paid:['ANTHROPIC_API_KEY','ANTHROPIC_BASE_URL','OPENAI_API_KEY','CODEX_API_KEY'].filter(k=>process.env[k]),sub:!!process.env.CW_SUB_MARK}));${out}});\n`;
 fs.writeFileSync(path.join(fake, 'claude'), script(`process.stdout.write('Here is the plan:\\n'+JSON.stringify({summary:'from claude',steps:[]}))`), { mode: 0o755 });
 fs.writeFileSync(path.join(fake, 'codex'), script(`const i=a.indexOf('--output-last-message');require('fs').writeFileSync(a[i+1],JSON.stringify({summary:'from codex',steps:[]}));process.stdout.write('codex log noise')`), { mode: 0o755 });
-process.env.CW_CLI_CLAUDE = path.join(fake, 'claude'); process.env.CW_CLI_CODEX = path.join(fake, 'codex');
+// PK-01(Windows 러너에서 찾음): Windows는 확장자 없는 스크립트를 못 실행 — 진짜 claude·codex처럼 .cmd 껍데기(npm이 까는 모양)
+const bin = (n) => { if (process.platform !== 'win32') return path.join(fake, n); const cmd = path.join(fake, `${n}.cmd`); fs.writeFileSync(cmd, `@"${process.execPath}" "%~dp0${n}" %*\r\n`); return cmd; };
+process.env.CW_CLI_CLAUDE = bin('claude'); process.env.CW_CLI_CODEX = bin('codex');
 const c = require('./connections.cjs');
 
 test('설치된 모델 목록 → 그중 하나 고르기 → 요청이 그 모델로 · 없는 이름은 거절', async () => {

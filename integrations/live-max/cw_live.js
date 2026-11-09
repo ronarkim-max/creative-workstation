@@ -15,6 +15,16 @@ outlets = 2; // 0 → node.script (structure/values/ack) · 1 → [makenote] (pi
 
 var MAX_TRACKS = 32, MAX_DEVICES = 8, MAX_PARAMS = 32, MAX_SLOTS = 8;
 var last = '', task = null, n = 0, ready = false;
+// PK-03 / LIVE-HANG(DEF-03): every streaming 'set' used to clear `last`, which forced a FULL snapshot on the next 100 ms tick
+// (one new LiveAPI + several get() per track/device/parameter — thousands of Live main-thread calls). At 2..10 writes a second that
+// is 3..11 full snapshots a second on Live's main thread: the found hang pattern (only writes hang; reading — the same snapshot
+// once a second — does not). Now: streaming sets wait in a queue (latest per value, applied in tick), a value write never forces a
+// snapshot, and a structure change (new clip) asks for one at most every SNAP_MIN_MS. No observers are used here, so "changing the
+// Set inside a notification" (Max docs) is not what happened in this file. Real-Live confirmation: REAL_APP_CHECKLIST 3A-PK03.
+var SNAP_MIN_MS = 500, MAX_WRITES_PER_TICK = 8;
+var pending = {}, pendingKeys = [], structureDue = false, lastSnapAt = 0;
+var orig = {}; // 'path|par' → { before, written } — first value seen before our streaming writes (restore = CAS)
+var stats = { snapshots: 0, forcedSnapshots: 0, writes: 0, coalesced: 0, refused: 0, lastRefusal: '', maxTickMs: 0, lastTickMs: 0, restored: 0, kept: 0 };
 
 function api(path) { return new LiveAPI(null, path); }
 function get1(a, prop) { var v = a.get(prop); return v && v.length !== undefined ? v[0] : v; }
@@ -222,26 +232,78 @@ function readClip(c) {
   return [true, notes.length + ' notes read', { clip: { name: name(clip), length: len, tempo: num(get1(api('live_set'), 'tempo')), notes: notes } }];
 }
 
+/** queue one streaming value (no answer wanted): the newest per value wins, applied in tick() */
+function queueSet(st) {
+  var key = String(st && st.path) + '|' + String(st && st.par);
+  if (Object.prototype.hasOwnProperty.call(pending, key)) stats.coalesced++; else pendingKeys.push(key);
+  pending[key] = st;
+}
+function flushWrites() {
+  var k = 0;
+  while (pendingKeys.length && k < MAX_WRITES_PER_TICK) {
+    var key = pendingKeys.shift(), st = pending[key]; delete pending[key]; k++;
+    if (!Object.prototype.hasOwnProperty.call(orig, key)) { var tg = target(st.path, st.par); if (typeof tg !== 'string') orig[key] = { before: num(get1(tg[0], tg[1])), written: null, path: st.path, par: st.par }; }
+    var r = applySet(st);
+    if (r[0]) { stats.writes++; if (orig[key]) orig[key].written = st.value === true ? 1 : st.value === false ? 0 : Number(st.value); }
+    else { stats.refused++; stats.lastRefusal = String(r[1]).slice(0, 200); }
+  }
+}
+/** PK-03: put back the values our streaming writes changed — only where Live still has what we wrote (a person's change is kept) */
+function restoreWrites() {
+  pending = {}; pendingKeys = [];
+  var done = 0, kept = [];
+  for (var key in orig) {
+    if (!Object.prototype.hasOwnProperty.call(orig, key)) continue;
+    var o = orig[key];
+    if (o.before === null || o.written === null) continue;
+    var tg = target(o.path, o.par);
+    if (typeof tg === 'string') { kept.push(o.path + '.' + o.par + ': ' + tg); continue; }
+    var now = num(get1(tg[0], tg[1]));
+    if (now === null || Math.abs(now - o.written) > 1e-4 * Math.max(1, Math.abs(o.written))) { kept.push(o.path + '.' + o.par + ' changed in Live since (now ' + now + '); kept'); continue; }
+    tg[0].set(tg[1], o.before); done++;
+  }
+  orig = {}; stats.restored += done; stats.kept += kept.length;
+  return [true, done + ' restored' + (kept.length ? '; ' + kept.join('; ').slice(0, 300) : ''), { restored: done, kept: kept.length }];
+}
+function statsCopy() { var o = {}; for (var k in stats) if (Object.prototype.hasOwnProperty.call(stats, k)) o[k] = stats[k]; o.pending = pendingKeys.length; return o; }
+
 function command(text) {
   var cmd; try { cmd = JSON.parse(text); } catch (e) { return; }
   if (!cmd || cmd.v !== 1 || !ready) return;
+  var own0 = function (k) { return Object.prototype.hasOwnProperty.call(cmd, k); };
+  if (own0('set') && !cmd.ack) { queueSet(cmd.set); return; } // streaming value: never applied inside this message, never forces a snapshot
+  if (own0('liveWrites')) {
+    var lr = cmd.liveWrites === 'restore' ? restoreWrites() : [true, 'stats', statsCopy()];
+    if (cmd.liveWrites !== 'restore') lr[2] = statsCopy(); else lr[2].stats = statsCopy();
+    if (cmd.ack) outlet(0, 'ack', JSON.stringify({ v: 1, ack: String(cmd.ack).slice(0, 64), status: 'applied', detail: String(lr[1]).slice(0, 400), data: lr[2] }));
+    return;
+  }
   if (cmd.note) { var nt = cmd.note; if (nt.pitch >= 0 && nt.pitch <= 127 && nt.velocity >= 1 && nt.velocity <= 127 && nt.duration > 0 && nt.duration <= 10000) outlet(1, nt.pitch, nt.velocity, nt.duration); return; }
   // own keys only: Max's classic [js] (SpiderMonkey) gives EVERY object a built-in watch() method, so `cmd.watch` was
   // always truthy there and audio/arrangement clips fell into applyWatch (real Live 2026-11-08: "watch needs 0..8 targets").
   var own = function (k) { return Object.prototype.hasOwnProperty.call(cmd, k); };
   var r = own('set') ? applySet(cmd.set) : own('clip') ? applyClip(cmd.clip) : own('readClip') ? readClip(cmd.readClip) : own('watch') ? applyWatch(cmd.watch) : own('audioClip') ? applyAudioClip(cmd.audioClip) : own('arrangementClip') ? applyArrangementClip(cmd.arrangementClip) : [false, 'unsupported command'];
-  last = '';
+  // a structure change (new clip) is shown soon — at most one extra snapshot per SNAP_MIN_MS; a value change waits for the regular one
+  if (!own('set') && !own('readClip') && !own('watch')) structureDue = true;
   if (cmd.ack) outlet(0, 'ack', JSON.stringify({ v: 1, ack: String(cmd.ack).slice(0, 64), status: r[0] ? 'applied' : 'rejected', detail: String(r[1]).slice(0, 400), data: r[2] }));
 }
 
 function tick() {
   if (!ready) return;
+  var t0 = Date.now();
   tellPort();
-  if (n++ % 10 === 0 || last === '') { var s = JSON.stringify(snapshot()); if (s !== last) { last = s; outlet(0, 'structure', s); } }
+  flushWrites();
+  var regular = n++ % 10 === 0, forced = !regular && (last === '' || (structureDue && t0 - lastSnapAt >= SNAP_MIN_MS));
+  if (regular || forced) {
+    structureDue = false; lastSnapAt = t0; stats.snapshots++; if (forced) stats.forcedSnapshots++;
+    var s = JSON.stringify(snapshot()); if (s !== last) { last = s; outlet(0, 'structure', s); }
+  }
   outlet(0, 'values', JSON.stringify(values()));
+  stats.lastTickMs = Date.now() - t0; if (stats.lastTickMs > stats.maxTickMs) stats.maxTickMs = stats.lastTickMs;
 }
 var linked = false;
-function connected(v) { linked = !!v; if (v) last = ''; if (!v) watched = []; } // 다시 붙으면 앱이 목록을 다시 보냄
+// 다시 붙으면 앱이 목록을 다시 보냄 · PK-03: 끊기면 기다리던 쓰기를 버림(쓰기를 안전하게 끔 — 옛 값을 늦게 넣지 않음)
+function connected(v) { linked = !!v; if (v) last = ''; if (!v) { watched = []; pending = {}; pendingKeys = []; } }
 /** node.script가 늦게 켜지면 첫 'port'를 못 받으므로 붙기 전까지 1초마다 다시 알림 */
 function tellPort() { if (n % 10 === 1) outlet(0, 'port', 7423); }
 /** [live.thisdevice] → bang: the Live API is usable only after the device is loaded */
