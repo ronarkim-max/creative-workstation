@@ -575,7 +575,9 @@ function WorkspaceApp() {
         if (activeStore.current !== original) { setError('원래 작품을 볼 때만 상태 가져오기를 되돌릴 수 있어요.'); return }
         const u = stateShelf.undoCarry('original', simLive)
         if (u) document.documentElement.dataset.stateSwitch = JSON.stringify({ ...trail, undone: stateFingerprints(simLive, original.getSnapshot().document) })
-        notify(u ? `가져오기 전 상태로 되돌렸어요 · ${u.length}개${u.some(x => x.result !== 'restored') ? ` · 일부만: ${u.filter(x => x.result !== 'restored').map(x => x.why).join(' · ')}` : ''}`.slice(0, 240) : '되돌릴 상태 가져오기가 없어요(그 뒤 보기를 바꿨어요)')
+        // 알림 단추는 누른 뒤 그 알림을 닫으므로(onAction → onDone) 결과 알림은 다음 차례에 띄움
+        const said = u ? `가져오기 전 상태로 되돌렸어요 · ${u.length}개${u.some(x => x.result !== 'restored') ? ` · 일부만: ${u.filter(x => x.result !== 'restored').map(x => x.why).join(' · ')}` : ''}`.slice(0, 240) : '되돌릴 상태 가져오기가 없어요(그 뒤 보기를 바꿨어요)'
+        window.setTimeout(() => notify(said), 0)
       })
     } else if (off.length) notify((off.every(x => x.from === 'copied') ? `버전은 원래의 지금 상태에서 시작해요 · 일부만 맞춤: ${off.map(x => x.why).join(' · ')}` : `돌아온 보기의 상태 일부를 그대로 되살리지 못했어요: ${off.map(x => x.why).join(' · ')}`).slice(0, 200))
   }

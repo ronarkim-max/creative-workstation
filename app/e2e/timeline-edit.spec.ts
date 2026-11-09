@@ -77,6 +77,8 @@ test('TIMELINE-EDIT-01: 구간을 골라 편집하면 시작 순간 값 + 바꾼
   await td.getByRole('button', { name: '원래로 가져오기…' }).click()
   await expect(td.getByRole('group', { name: '복사본 값을 원래로 가져오기' })).toContainText('지금 10 → 90')
   // 실행 취소 = 복사본 지우기 · 다시 실행 = 바꾼 값 그대로 다시 만듦
+  await page.keyboard.press('Escape') // 버전 나무 닫기
+  await page.getByRole('button', { name: '구조', exact: true }).click()
   const undoBtn = page.getByRole('button', { name: '실행 취소' })
   await expect(undoBtn).toHaveAttribute('title', /부터 다시 · 값 1개 바꿈 · 구간$/)
   await undoBtn.click()
