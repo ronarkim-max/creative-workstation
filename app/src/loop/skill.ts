@@ -75,7 +75,7 @@ function mapIds(op: Op, f: (id: string) => string): Op {
 
 /** 기록한 트랜잭션들 → 초안. mode 'tool'이면 기존 노드를 역할로. fixture = 기록 시작 때 문서 */
 export function skillFromOps(name: string, txs: readonly Transaction[], fixture: Project, mode: Skill['mode'], origin: Skill['origin'] = 'user'): Skill {
-  const ops = txs.flatMap((t) => t.ops.map((o) => structuredClone(o)))
+  const ops = foldImplicit(txs.flatMap((t) => t.ops.map((o) => structuredClone(o))), fixture)
   const created = new Set<string>()
   for (const o of ops) { if (o.type === 'node.add') created.add(o.args.node.id); if (o.type === 'edge.connect') created.add(o.args.edge.id) }
   const roles: RoleSpec[] = [], roleOf = new Map<string, string>()
@@ -103,6 +103,31 @@ export function skillFromOps(name: string, txs: readonly Transaction[], fixture:
   const generic = mode === 'tool' ? ops.map((o) => mapIds(o, (x) => roleOf.get(x) ?? x)) : ops
   const s = { mode, ops: generic, roles, fresh, ...(Object.keys(edgeRefs).length ? { edgeRefs } : {}) }
   return { id: `skill-${fnv1a(name + JSON.stringify(s)).slice(0, 8)}`, name, origin, ...s, state: 'draft', revision: revisionOf(s), fixture: structuredClone(fixture) }
+}
+
+/**
+ * PK-17: 실행 취소 기록의 명령은 "펼친" 모양이다 — 바꿔 잇기(replace)는 그 입력의 원래 연결 끊기 + 잇기, 노드 빼기는 이어진 연결 끊기들 + 빼기로 남는다.
+ * 그 끊기를 그대로 두면 다른 작품에서 "그 특정 연결"을 찾게 돼(그 작품에는 다른 것이 이어져 있음) 엉뚱한 역할이 생긴다. 그래서
+ *  - 기존 연결 끊기 바로 뒤에 같은 입력으로 잇기 → 끊기를 빼고 그 잇기를 replace로(그 작품에서 그 입력에 무엇이 있든 바꿔 잇기)
+ *  - 기존 연결 끊기들 바로 뒤에 그 끝 노드 빼기 → 끊기를 뺌(빼기가 이어진 연결을 함께 뺌)
+ * 그 밖의 끊기(사람이 따로 끊은 것)는 그대로 — 끝점(역할·포트)으로 찾는다(edgeRefs).
+ */
+export function foldImplicit(ops: Op[], fixture: Project): Op[] {
+  const out: Op[] = []
+  for (let i = 0; i < ops.length; i++) {
+    const o = ops[i]!
+    const e = o.type === 'edge.disconnect' ? fixture.composition.edges[o.args.edgeId] : undefined
+    if (e) {
+      const next = ops[i + 1]
+      if (next?.type === 'edge.connect' && next.args.edge.target.nodeId === e.target.nodeId && next.args.edge.target.portId === e.target.portId) { ops[i + 1] = { ...next, args: { ...next.args, replace: true } }; continue }
+      let j = i + 1
+      while (ops[j]?.type === 'edge.disconnect') j++
+      const rm = ops[j]
+      if (rm?.type === 'node.remove' && (rm.args.nodeId === e.source.nodeId || rm.args.nodeId === e.target.nodeId)) continue
+    }
+    out.push(o)
+  }
+  return out
 }
 
 export type Bindings = Record<string, NodeId>

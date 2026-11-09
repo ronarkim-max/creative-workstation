@@ -126,7 +126,7 @@ function SkillCardView({ s }: { s: Skill }) {
   return <details className="skill-card" data-testid="skill-card" style={WIDE}><summary>받는 것 · 만드는 것 · 확인된 정도</summary>
     <ul aria-label="도구가 받는 것">{c.inputs.map((r) => <li key={r.role}>{r.role} {r.kind}(예: {r.example}) — {r.ports.map((p) => `${p.direction === 'in' ? '받는' : '내는'} ${p.id}${p.unit ? `(${p.unit})` : ''}: 시연 범위 ${rangeText(p.observed)}`).join(' · ')}{r.params.length ? ` · 값 ${r.params.map((p) => `${p.id} ${p.min}~${p.max}`).join(', ')}` : ''}</li>)}
       {c.cutInputs.length > 0 && <li>잘린 입력(바깥에서 받음): {c.cutInputs.join(', ')}</li>}</ul>
-    <ul aria-label="도구가 만드는 것">{c.makes.nodes.map((n) => <li key={n.id}>{n.what === 'mapping' ? '범위 바꾸기' : n.what === 'principle' ? '원리' : n.what === 'fragment' ? '조각' : '노드'} · {n.label}{n.expr ? <code> {n.expr}</code> : null}</li>)}
+    <ul aria-label="도구가 만드는 것">{c.makes.nodes.map((n) => <li key={n.id}>{n.what === 'mapping' ? '' : `${n.what === 'principle' ? '원리' : n.what === 'fragment' ? '조각' : '노드'} · `}{n.label}{n.expr ? <code> {n.expr}</code> : null}</li>)}
       <li>연결 {c.makes.edges}{c.makes.disconnects ? ` · 끊기 ${c.makes.disconnects}` : ''}{c.makes.values.length ? ` · 값 ${c.makes.values.map((v) => `${v.role}.${v.paramId}=${v.value}`).join(', ')}` : ''}</li></ul>
     <ul aria-label="도구가 확인된 정도">{c.verified.map((v, i) => <li key={i} data-grade={v.grade}>{v.what}: <b>{v.grade}</b> — {v.detail}</li>)}</ul>
     {c.rules.length > 0 && <ul aria-label="도구 규칙">{c.rules.map((r) => <li key={r.index} data-status={r.status}>{r.text}</li>)}</ul>}

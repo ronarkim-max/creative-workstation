@@ -303,6 +303,23 @@ describe('종료 조건: A에서 뜯은 조각을 B에 붙인 방법을 도구�
     const tr = recordTrial(s, trialOf(pv, C, 9))
     expect(tr.revision).toBe(s.revision); expect(skillCard(tr).verified.find((v) => v.what === '다른 작품에서 쓰기')!.grade).toBe('1번')
   })
+  it('화면 길 그대로: 실행 취소 기록의 펼친 명령(바꿔 잇기 = 끊기 + 잇기)에서 저장해도 B의 원래 연결(입자 정렬도)을 역할로 만들지 않음 → 입자가 없는 C에 씀', () => {
+    const store = createDocumentStore(B)
+    expect(store.dispatch(assembled).ok).toBe(true)
+    const entry = store.getHistory().past.at(-1)!
+    expect(entry.ops.some((o) => o.type === 'edge.disconnect')).toBe(true) // 펼친 기록에는 끊기가 있음
+    const h = save('기록에서', [{ id: entry.transactionId, label: entry.label, origin: entry.origin, ops: [...entry.ops] }], entry.beforeDocument)
+    expect(h.roles.map((r) => r.kind)).toEqual(['mapper', 'audio'])
+    expect(h.edgeRefs).toBeUndefined()
+    expect(h.evidence!.reproduction!.grade).toBe('EXACT')
+    const pv = previewSkill(h, { document: C, revision: 0 }, bindFirst(h, C), { measure: false })
+    expect(pv.ok).toBe(true)
+    // 노드 빼기의 펼친 끊기도 빼기에 맡김
+    const st2 = createDocumentStore(C); st2.dispatch(tx([{ type: 'node.remove', args: { nodeId: 'c-node-particle-motion' } }]))
+    const e2 = st2.getHistory().past.at(-1)!
+    const rm = skillFromOps('빼기', [{ id: 'r', label: 'r', origin: 'user', ops: [...e2.ops] }], e2.beforeDocument, 'tool')
+    expect(rm.ops.map((o) => o.type)).toEqual(['node.remove']); expect(rm.edgeRefs).toBeUndefined()
+  })
   it('"그대로"를 고르면 B의 범위 숫자 그대로(사람의 선택) — 다시 맞춤과 다른 식', () => {
     const b = bindFirst(s, C)
     const re = previewSkill(s, { document: C, revision: 0 }, b, { measure: false })

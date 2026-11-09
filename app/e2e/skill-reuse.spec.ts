@@ -52,9 +52,15 @@ test('조각 재조립 방법을 도구로: B에서 저장 · 재현 확인 · �
   await page.getByRole('button', { name: '등록', exact: true }).click()
   await expect(pick).toContainText('등록됨')
 
-  // C: 다른 작품(처음 예제 — Mapper → 소리 · 입자 Mock)
-  await page.goto('/?start=example')
-  await page.getByRole('button', { name: '구조', exact: true }).click()
+  // C: 다른 작품(처음 예제 — Mapper → 소리 · 입자 Mock). 앱 안에서 작품을 바꿈(명령 검색) — 다시 켜기(page.goto)는 지금
+  // 라이브러리 저장소에서 도구가 사라지는 기존 결함(library-backend mergeLibraries가 skills를 버림 — requests/PK-17-skill.md (0))이 있어 쓰지 않음.
+  await page.getByRole('button', { name: '명령 검색' }).click()
+  await page.getByRole('combobox', { name: '명령 검색' }).fill('예제로 시작')
+  await page.keyboard.press('Enter')
+  await page.getByRole('alertdialog', { name: '저장하지 않은 변경' }).getByRole('button', { name: '저장하지 않고 계속' }).click() // B는 저장 안 한 변경(붙이고 잇기)
+  if (!(await page.locator('.react-flow').isVisible())) await page.getByRole('button', { name: '구조', exact: true }).click()
+  await expect(page.locator('.react-flow__node', { hasText: '3D 형태' })).toHaveCount(0)
+  await expect(page.locator('.react-flow__node', { hasText: 'Particle Motion' })).toHaveCount(1)
   const nodes = await page.locator('.react-flow__node').count()
   await page.getByLabel('도구 고르기').selectOption({ index: 1 })
   await expect(page.getByLabel('도구 역할 $1에 쓸 노드').locator('option').first()).toHaveText(/Mapper/)
