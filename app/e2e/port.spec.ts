@@ -34,7 +34,7 @@ test('A에서 뜯은 3D 표면을 다른 작품 B의 바람·소리에 이식: �
   await asm.getByLabel('Push 받을 곳').selectOption('node-mapper.out')
   await asm.getByLabel('3D 형태 (실제 표면 계산) · Energy 보낼 곳').selectOption('node-audio-fm.mod')
   await expect(asm.getByTestId('bench-map').first()).toHaveAttribute('data-basis', 'MAP-02')
-  await expect(asm.getByRole('checkbox', { name: /3D 형태/ })).not.toBeChecked() // 붙일 때 상태 기본 = 처음부터(STATE-DEFAULT-Q 답 전)
+  await expect(asm.getByRole('checkbox', { name: /3D 형태/ })).toBeChecked() // 붙일 때 상태 기본 = 뜯은 순간 상태(STATE-DEFAULT-01, 사용자 2026-11-09)
   await asm.getByRole('button', { name: '전체 작품에서 미리 돌려 보기' }).click()
   const pv = bench.getByTestId('bench-port-preview')
   await expect(pv).toContainText('기준선: A 기록')

@@ -72,11 +72,11 @@ describe('이식 계획 — ID가 다른 B에서 역할·형태·의미로 후�
     expect(o.targets.some((t) => t.nodeId === 'b-node-audio-fm' && t.portId === 'mod')).toBe(true)
     expect(o.targets.find((t) => t.nodeId === 'b-node-audio-fm' && t.portId === 'mod')!.replaces).toBe('Particles (실제 시뮬레이션)')
   })
-  it('상태: 노드마다 고름 · 뜯은 순간 정확한 기록이 있음 · 기본은 PORT_STATE_DEFAULT 한 곳(지금 처음부터 — STATE-DEFAULT-Q 답 전)', () => {
-    expect(PORT_STATE_DEFAULT).toBe('fresh')
+  it('상태: 노드마다 고름 · 뜯은 순간 정확한 기록이 있음 · 기본은 PORT_STATE_DEFAULT 한 곳(STATE-DEFAULT-01: 뜯은 순간 상태에서)', () => {
+    expect(PORT_STATE_DEFAULT).toBe('captured')
     const s = plan.state.find((x) => x.nodeId === FORM)!
-    expect(s.available).toBe('exact'); expect(s.carry).toBe(false)
-    expect(planPort(part, B, { stateDefault: 'captured' }).state.find((x) => x.nodeId === FORM)!.carry).toBe(true)
+    expect(s.available).toBe('exact'); expect(s.carry).toBe(true) // 기본 = 담음(STATE-DEFAULT-01)
+    expect(planPort(part, B, { stateDefault: 'fresh' }).state.find((x) => x.nodeId === FORM)!.carry).toBe(false) // 처음부터도 한 곳에서 고를 수 있음
   })
   it('역할로 채우기는 사람이 누를 때만 — 후보가 하나뿐인 곳만(push ← B Mapper)', () => {
     const f = fillByRole(plan)
