@@ -40,7 +40,7 @@ TD 값 → `route-runner` 범위 바꿈 → (보내기 직전) `routeUndo.drivin
   - `ROUTE-UNDO-VALUE-01: 잇기를 실행 취소하면 받는 Blender 값을 켜기 전 값으로 한 번(CAS, 답 확인) · 다시 실행하면 다시 잇기 · 끄기는 그대로 · 사람이 바꾼 뒤 지우면 덮지 않음`
 - node `desktop/route-undo-value.test.cjs` 1 — **loopback**(진짜 데스크톱 서버·진짜 TCP 7422·진짜 Blender 다리 스크립트, 가짜 bpy) — PASS
   - `loopback ROUTE-UNDO-VALUE: 잇기 빠른 길 → 없앰 → 켜기 전 값 한 번(CAS, Blender 답) · 다른 쪽이 바꾼 값은 안 덮음 · 다시 잇기 · 끊기면 not-connected`
-- 범위 전체: `npx tsc -b` PASS · `npm run lint` PASS(경고만, 바뀐 파일 경고 없음) · `npx vitest run` 129 파일 1136 PASS · 데스크톱 전체·`integrations/tests/run.py`: 아래 "검사 결과" 줄.
+- 범위 전체: `npx tsc -b` PASS · `npm run lint` PASS(경고만, 바뀐 파일 경고 없음) · `npx vitest run` 129 파일 1136 PASS · 데스크톱 전체 `node --test --test-concurrency=1 --test-timeout=30000 desktop/*.test.cjs`(flock) 163개 중 pass 160 · fail 0 · skipped 3 · `python3 integrations/tests/run.py` 139 OK · 기존 잇기 e2e 회귀(`loop.spec.ts` -g "COMBINE-01|MAP-0|잇기" 9개 + 새 1개) 10 PASS.
 - real-app: **UNVERIFIED**(아래 실기기 순서).
 
 ## Permissions, external changes, compensating steps
