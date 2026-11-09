@@ -71,7 +71,7 @@ describe('조각 작업대 — 원래와 같은가(구간별)', () => {
 /** PK-10 다른 작품 B(모든 ID가 다름)에 이식 — 작업대 안 "어디에 다시 이을까"(새 패널 없음) */
 function otherWork() { const r = parseProject(serializeProject(simExampleProject()).replaceAll('"node-', '"b-node-').replaceAll('"edge-', '"b-edge-')); if (!r.ok) throw new Error(r.error.message); return { ...r.document, id: 'other' } }
 describe('조각 작업대 — 다른 작품에 이식(PK-10)', () => {
-  it('B의 출력을 고르면 기본 Mapping(관찰 범위 → 받던 범위)이 보이고 고칠 수 있음 · 상태 기본 = 처음부터 · 미리 보기 = 기준선 vs B · 붙이기 = 고른 그대로', () => {
+  it('B의 출력을 고르면 기본 Mapping(관찰 범위 → 받던 범위)이 보이고 고칠 수 있음 · 상태 기본 = 뜯은 순간 상태(STATE-DEFAULT-01) · 미리 보기 = 기준선 vs B · 붙이기 = 고른 그대로', () => {
     const onAssemble = vi.fn<(e: unknown, c: AssemblyChoice) => void>()
     render(<FragmentBench item={item([SIM, 'node-sensor-noise', 'node-mapper', 'node-osc-beat'])} onClose={() => {}} project={otherWork()} onAssemble={onAssemble} />)
     const sec = screen.getByTestId('bench-port')
@@ -82,7 +82,7 @@ describe('조각 작업대 — 다른 작품에 이식(PK-10)', () => {
     expect(map.dataset.mode).toBe('range'); expect(map.dataset.basis).toBe('MAP-02')
     fireEvent.change(within(sec).getByLabelText(/Energy 보낼 곳/), { target: { value: 'b-node-audio-fm.mod' } })
     const st = within(sec).getByRole('checkbox', { name: /3D 형태/ }) as HTMLInputElement
-    expect(st.checked).toBe(false) // PORT_STATE_DEFAULT('fresh') — STATE-DEFAULT-Q 답 전 바꾸지 않음
+    expect(st.checked).toBe(true) // PORT_STATE_DEFAULT('captured') — 사용자 결정 STATE-DEFAULT-01(2026-11-09 13:59)
     fireEvent.click(within(sec).getByRole('button', { name: '전체 작품에서 미리 돌려 보기' }))
     const pv = screen.getByTestId('bench-port-preview')
     expect(pv.textContent).toMatch(/기준선: A 기록/)
@@ -95,6 +95,6 @@ describe('조각 작업대 — 다른 작품에 이식(PK-10)', () => {
     expect(c.outlets).toEqual({ 'node-form3d.energy': { nodeId: 'b-node-audio-fm', portId: 'mod' } })
     expect(c.maps!['node-form3d.push']!.mode).toBe('none'); expect(c.maps!['node-form3d.push']!.basis).toBe('person')
     expect(c.maps!['node-form3d.energy']!.basis).toBe('MAP-02')
-    expect(c.carry).toEqual({ 'node-form3d': false }); expect(c.records?.length).toBeGreaterThan(0); expect(c.lineage?.projectId).toBe('artwork-1')
+    expect(c.carry).toEqual({ 'node-form3d': true }); // STATE-DEFAULT-01: 기본으로 뜯은 순간 상태를 담아 붙임 expect(c.records?.length).toBeGreaterThan(0); expect(c.lineage?.projectId).toBe('artwork-1')
   })
 })

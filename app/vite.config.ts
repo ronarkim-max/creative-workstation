@@ -1,14 +1,40 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vitest/config'
+import { defineConfig, type Plugin } from 'vitest/config'
+import { TAP_WORKLET } from './src/worklets/cw-tap.ts'
+import { EXPR_VOICE_WORKLET } from './src/worklets/cw-expr-voice.ts'
+
+/** 소리 처리기를 앱 자신의 파일로 내보낸다(빌드: assets/*-worklet.js · 개발 서버: 같은 주소로 응답). blob:/data: 아님 → 배포본 CSP 'self' 안 */
+function cwWorklets(): Plugin {
+  const files: Record<string, string> = { 'cw-tap-worklet.js': TAP_WORKLET, 'cw-expr-voice-worklet.js': EXPR_VOICE_WORKLET }
+  return {
+    name: 'cw-worklets',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const name = req.url?.split('?')[0]?.split('/assets/')[1]
+        if (name && files[name] !== undefined) { res.setHeader('Content-Type', 'text/javascript'); res.end(files[name]); return }
+        next()
+      })
+    },
+    generateBundle() { for (const [name, source] of Object.entries(files)) this.emitFile({ type: 'asset', fileName: `assets/${name}`, source }) },
+  }
+}
+
+/**
+ * 배포본(Windows 묶음)이 index.html에 넣는 CSP — desktop-package.ps1·tools/package-windows.sh와 같은 글(시험 tools/csp-parity.test.ts가 지킴).
+ * real-app 2026-11-09: 브라우저 화면 시험에는 이 CSP가 없어, 배포본에서만 막히는 것(blob: 처리기 → 소리 고르기·식 소리가 조용히 꺼짐)을 못 잡았다.
+ * 이제 화면 시험이 도는 vite preview도 같은 CSP를 머리글로 보낸다 — "시험한 것 = 나가는 것".
+ */
+export const PACKAGED_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), cwWorklets()],
   build: {
     // PK-01(Windows 실행본 시험에서 찾음): 작은 글꼴 조각을 data: URL로 넣으면 데스크톱 CSP(font-src 'self')가 막는다.
     // CSP를 넓히지 않고 글꼴은 늘 파일로 둔다(다른 작은 파일은 Vite 기본대로).
     assetsInlineLimit: (file: string) => (/\.(woff2?|ttf|otf)$/i.test(file) ? false : undefined),
   },
+  preview: { headers: { 'Content-Security-Policy': PACKAGED_CSP } },
   test: {
     // Keep generated caches in the disposable writable cache overlay during isolated checks.
     fsModuleCachePath: './node_modules/.vite/vitest-modules',

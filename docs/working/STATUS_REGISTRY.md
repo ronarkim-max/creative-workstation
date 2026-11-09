@@ -43,7 +43,8 @@
 | AUTOMATION-WRITE-01 (Live 자동화 파라미터 그물 쓰기 차단) | APPROVED 11-09 10:54 (권장안) | 구현: 다리 거절(PK-03) + 앱이 2초마다 refusedBy를 읽어 그 잇기 줄에 이유(사람 말) · 제어권 넘기기 `AUTOMATION_HANDOVER=false`(켜는 코드 없음) | unit 1 · 다리 fake-scheduler | ee42a67 | 11-09 · real-app UNVERIFIED |
 | FUSE-01 (개발 퓨즈 그대로, PK-20에서 시험/배포 묶음 나눔) | APPROVED 11-09 10:54 (권장안) | 지금 퓨즈 그대로 · PK-20 작업자 A3 배정 | — | — | 11-09 |
 | REAL-APP-INSTALL-01 (실제 PC 설치·검증, 백업·새 폴더·사본/빈 Set) | APPROVED 11-09 10:54 (제한적) · 11:3x 사용자 선택: 옛 CW만 닫고 TD·Blender는 새 창 | 진행 중(총괄) | — | 통합 SHA | 11-09 |
-| STATE-DEFAULT-Q (붙일 때 담은 상태에서 시작이 기본?) | **답 대기**(PK-09 작업자 제기, 권장: 담은 상태에서 시작 — BIND-01 문장) | 지금 기본 그대로("안 담음") | — | — | 11-09 |
+| STATE-DEFAULT-01 (붙일 때 담은 상태에서 시작) | APPROVED 11-09 13:59 "권장하는대로 하자" | 반영 중(PORT_STATE_DEFAULT='captured') | — | 통합 브랜치 | 11-09 |
+| LIVE-RECOVER-01 · MCP-TEST-ADDON-01 · PK16-Q1/Q2/Q3 | APPROVED 11-09 13:59(권장안) | 실기기·PK-16 (b)에 반영 | — | — | 11-09 |
 
 ## Claude 임시 선택 (ASSUMPTION — 승인 아님, 바꿀 수 있음)
 | ID | 내용 | 바꿀 때 | 위치 |

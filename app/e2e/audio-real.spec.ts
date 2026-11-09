@@ -5,6 +5,7 @@
  * 이것만 듣기·잠깐 끄기 = 그 소리 없음, 여러 목소리 1/√n 섞기.
  * 확인 못 함: 실제 스피커·오디오 장치(ASIO/WASAPI)·버퍼 크기·xrun — real-app(사람 귀·장치)에서만.
  */
+import { TAP_WORKLET } from '../src/worklets/cw-tap.ts'
 import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { expect, test } from './fixtures.ts'
@@ -13,6 +14,9 @@ import { EXPR_VOICE_WORKLET, programOf } from '../src/loop/expr-voice.ts'
 
 // 엔진 파일의 import 줄은 빈 페이지에서 못 읽으므로 빼고, 식 소리 처리기 원문(PD-07)은 같은 값을 그대로 넣는다
 const ENGINE = `const EXPR_VOICE_WORKLET = ${JSON.stringify(EXPR_VOICE_WORKLET)}\n` + stripTypeScriptTypes(readFileSync(new URL('../src/app/audio-engine.ts', import.meta.url), 'utf8'), { mode: 'strip' }).replace(/^import .*$/gm, '')
+// real-app 2026-11-09: 화면 시험도 배포본 CSP(script-src 'self') 아래서 돈다 → 인라인 스크립트(addScriptTag) 대신 page.evaluate(CDP)로 싣고,
+// 처리기는 앱이 실제로 쓰는 파일 주소(./assets/cw-*-worklet.js — vite 플러그인이 내보냄)로 올린다(blob:이면 배포본처럼 막힘).
+const ENGINE_SCRIPT = `(() => { const tapWorkletSource = ${JSON.stringify(TAP_WORKLET)}; const workletUrl = (n) => './assets/' + n + '-worklet.js';\n${ENGINE.replace(/^export /gm, '')}\nwindow.FmVoice = FmVoice })()`
 
 type Voice = { active: boolean; carrier: number; ratio: number; modFreq: number; index: number; depth: number }
 interface Render { peak: number; rms: number; bad: number; amp: Record<string, number> }
@@ -57,7 +61,7 @@ const voice = (carrier: number, modFreq: number, index: number, over: Partial<Vo
 
 test.beforeEach(async ({ page }) => {
   await page.setContent('<!doctype html><title>audio check</title>')
-  await page.addScriptTag({ type: 'module', content: `${ENGINE}\nwindow.FmVoice = FmVoice` })
+  await page.evaluate(ENGINE_SCRIPT)
   await page.waitForFunction(() => 'FmVoice' in globalThis)
 })
 
@@ -114,7 +118,7 @@ async function renderExpr(page: import('@playwright/test').Page, source: string,
 test('PD-07 실제 Web Audio: 글로 쓴 식이 소리 스레드(AudioWorklet)에서 샘플마다 계산돼 실제 파형이 되고, 식 한 줄을 고치면 실제 파형이 바뀐다', { tag: '@realtime' }, async ({ page }) => {
   // AudioWorklet은 안전한 출처(https·localhost)에서만 있다 — 빈 페이지(about:blank) 대신 앱 주소의 빈 문서에서
   await page.goto('/'); await page.setContent('<!doctype html><title>audio check</title>')
-  await page.addScriptTag({ type: 'module', content: `${ENGINE}\nwindow.FmVoice = FmVoice` })
+  await page.evaluate(ENGINE_SCRIPT)
   await page.waitForFunction(() => 'FmVoice' in globalThis)
   const a = await renderExpr(page, 'sin(2 * pi * 220 * t + prev * x * 1.5)', 0)
   expect(a.engine).toBe('ready')

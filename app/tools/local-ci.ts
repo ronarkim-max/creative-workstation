@@ -58,6 +58,12 @@ const chrome = chromium(), py = python()
 const env: Record<string, string> = { ...process.env as Record<string, string>, CI: 'true', ...(chrome.path ? { CW_PW_CHROMIUM: chrome.path } : {}) }
 const pyDir = py.exe.includes('/') ? resolve(py.exe, '..') : ''
 if (pyDir) env.PATH = `${pyDir}:${env.PATH}` // check:outside의 python3가 이 Python이 되게(같은 명령 그대로)
+// PK-20 실제 Electron 바이너리 시험(release-*.test.cjs): 공식 45.2.1(win32 SHA-256을 windows.yml 고정값과 대조한 사본)이 ~/.cw-ci-electron에
+// 있으면 넘긴다 — 없으면 그 3개는 건너뛰고(skipped) 시험 목록이 '통과 안 함'으로 잡는다(통과로 치지 않음). 총괄 2026-11-09
+const electronHome = resolve(process.env.HOME ?? '', '.cw-ci-electron')
+const electronWin = resolve(electronHome, 'win', 'electron.exe'), electronLinux = resolve(electronHome, 'linux')
+if (!env.CW_ELECTRON_WIN_EXE && existsSync(electronWin)) env.CW_ELECTRON_WIN_EXE = electronWin
+if (!env.CW_ELECTRON_LINUX_DIR && existsSync(resolve(electronLinux, 'electron'))) env.CW_ELECTRON_LINUX_DIR = electronLinux
 
 interface Step { id: string; name: string; cmd: string[] }
 const STEPS: Step[] = [
@@ -80,6 +86,7 @@ const environment = {
   machine: `${platform()} ${release()} · ${cpus().length} CPU(${cpus()[0]?.model ?? '?'}) · 메모리 ${Math.round(totalmem() / 2 ** 30)}GB`,
   node: process.version, npm: sh('npm', ['--version']), python: `${py.exe} ${sh(py.exe, ['--version'])}`, numpy: py.numpy + (py.numpy === '2.2.6' ? '' : ' (check.yml은 2.2.6 — 다름)'),
   playwright: (() => { try { return JSON.parse(readFileSync(resolve(app, 'node_modules/@playwright/test/package.json'), 'utf8')).version } catch { return '?' } })(),
+  electron: env.CW_ELECTRON_WIN_EXE || env.CW_ELECTRON_LINUX_DIR ? `win ${env.CW_ELECTRON_WIN_EXE ? '있음' : '없음'} · linux ${env.CW_ELECTRON_LINUX_DIR ? '있음' : '없음'}` : '없음(실제 바이너리 시험 3개 건너뜀)',
   chromium: `${chrome.note}${chrome.path ? ` · ${sh(chrome.path.replace(/chrome-headless-shell$/, 'chrome-headless-shell'), ['--version']) || chrome.path}` : ''}`,
   ci: 'CI=true', workers: 'Playwright·vitest 기본(코어 절반 / 스레드) — check.yml과 같음',
 }

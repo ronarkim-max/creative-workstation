@@ -1,7 +1,7 @@
 /**
  * PK-10 붙일 때의 상태 — 뜯은 조각을 다른 작품(B)에 붙일 때 상태 노드가 **어디서 시작하나**를 한 곳에서 정한다.
  *
- * STATE-DEFAULT-Q(사용자 답 대기, 총괄이 묻는 중): BIND-01 원문은 "상태 → 포착 시점 스냅샷"이 기본, 그 뒤 TEAR-SEPARATE-01이
+ * STATE-DEFAULT-Q → 답함(STATE-DEFAULT-01, 2026-11-09 13:59: 'captured'). 배경: BIND-01 원문은 "상태 → 포착 시점 스냅샷"이 기본, 그 뒤 TEAR-SEPARATE-01이
  * "BIND-01 '상태 기본 스냅샷'을 대체: 기본 = 요소별로 나눠 고르기"라고 적었다. 이 대체가 "붙일 때 상태를 담는 기본값"까지 바꿨는지 불분명하다.
  * → 지금 코드 기본("안 담음 = 처음부터")을 **바꾸지 않는다.** 답이 오면 아래 `PORT_STATE_DEFAULT` 한 줄만 바꾼다
  *   ('fresh' = 처음부터 / 'captured' = 뜯은 순간 상태에서). 나머지(작업대 기본 체크·붙이기·미리 보기)는 모두 이 값을 읽는다.
@@ -14,8 +14,8 @@ import type { NodeId } from '../model/types.ts'
 import type { SimLive } from './sim-live.ts'
 import type { StateRecord } from './trajectory.ts'
 
-/** STATE-DEFAULT-Q 답이 오면 이 한 줄만 바꾼다. 지금 = 'fresh'(처음부터 — 현재 코드 기본 "안 담음"과 같음) */
-export const PORT_STATE_DEFAULT: 'fresh' | 'captured' = 'fresh'
+/** 사용자 결정 STATE-DEFAULT-01(2026-11-09 13:59 "권장하는대로 하자" — BIND-01 문장대로): 붙일 때 기본 = 뜯은 그 순간 상태에서 시작 */
+export const PORT_STATE_DEFAULT: 'fresh' | 'captured' = 'captured'
 
 /**
  * 결과 화면(실시간)에서 붙인 조각에 정확한 상태를 넣을 때 난수 위치 되살리기 한도(뽑기 수). 화면 한 바퀴가 너무 오래 멈추지 않게 —
