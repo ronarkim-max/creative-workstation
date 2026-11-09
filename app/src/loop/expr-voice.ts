@@ -72,14 +72,20 @@ export interface Rendered { pcm: Float32Array; bad: number; clipped: number; sam
  * 메인 쪽에서 식 소리를 그린다(AudioWorklet과 같은 뜻). xAt(초) = 그 순간의 조절 입력(관찰은 결과 바퀴 간격으로 계단).
  * 소리 쪽은 x를 부드럽게 따라가지만(딸깍 방지) 여기서는 계단 — 그래서 실제 소리와는 **근사**.
  */
-export function renderExprVoice(source: string, seconds: number, sampleRate: number, xAt: (t: number) => number = () => 0, level = 1): Rendered {
+/**
+ * PK-09: 소리 스레드가 보고한 그 순간 상태(ExprVoiceState)에서 이어 그리기 — own = 그 목소리 자기 시계의 샘플 번호(t = own/샘플률), prev·px·이름 붙인 상태.
+ * 없으면 예전처럼 처음(0)부터.
+ */
+export interface ExprVoiceStart { own: number; prev: number; px: number; vars: readonly number[] }
+export function renderExprVoice(source: string, seconds: number, sampleRate: number, xAt: (t: number) => number = () => 0, level = 1, start?: ExprVoiceStart): Rendered {
   const r = exprParsed(source)
   const n = Math.max(0, Math.round(seconds * sampleRate)), pcm = new Float32Array(n)
   if (!r.ok) return { pcm, bad: n, clipped: 0, sampleRate }
-  let prev = 0, px = 0, bad = 0, clipped = 0
-  const vars = new Float64Array(r.names.length), dt = 1 / sampleRate
+  let prev = start?.prev ?? 0, px = start?.px ?? 0, bad = 0, clipped = 0
+  const vars = new Float64Array(r.names.length), dt = 1 / sampleRate, own = start?.own ?? 0
+  if (start) for (let i = 0; i < vars.length; i++) vars[i] = Number.isFinite(start.vars[i]) ? start.vars[i]! : 0
   for (let i = 0; i < n; i++) {
-    const t = i / sampleRate, x = xAt(t)
+    const t = (own + i) / sampleRate, x = xAt(t)
     const s = stepProgram(r, x, t, prev, px, dt, vars), v = s.value
     if (!s.finite) bad++
     prev = v; px = x
@@ -179,7 +185,8 @@ class CwExprVoice extends AudioWorkletProcessor {
     }
     for (let c = 1; c < outputs[0].length; c++) outputs[0][c].set(out)
     this.frame += out.length; this.n += out.length
-    if (this.n >= this.reportAt) { this.port.postMessage({ bad: this.bad, clipped: this.clipped, n: this.n }); this.bad = 0; this.clipped = 0; this.n = 0 }
+    // PK-09: 보고마다 그 순간 상태(다음 샘플 직전) — at = 소리 장치 샘플 번호(currentFrame, 이 덩어리 뒤) · own = 이 목소리 자기 시계(t = own/샘플률)
+    if (this.n >= this.reportAt) { this.port.postMessage({ bad: this.bad, clipped: this.clipped, n: this.n, state: { at: typeof currentFrame === 'number' ? currentFrame + out.length : -1, own: this.frame, prev: this.prev, px: this.px, x, vars: Array.from(this.vars || []) } }); this.bad = 0; this.clipped = 0; this.n = 0 }
     return true
   }
 }

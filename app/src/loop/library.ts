@@ -8,6 +8,7 @@ import { measureTraits, recordFrames, type CaptureRecord, type MotionTraits } fr
 import { cleanExternal, type ExternalItem } from './external-fragment.ts'
 
 import type { Closure } from './closure.ts'
+import { cleanTrajectory, type FragmentTrajectory } from './trajectory.ts'
 import type { StateSnapshot } from './cut.ts'
 import type { SimSelection, StateEvent } from './sim-live.ts'
 import { revisionOk, type Skill } from './skill.ts'
@@ -58,6 +59,13 @@ export interface ObjectPart {
   /** PD-04: 뜯을 때 바깥으로 자른 규칙 노드(그 자리는 소켓) · 함께 담은 그 순간 상태. 예전 항목에는 없음 */
   cutOut?: string[]
   state?: StateSnapshot[]
+  /**
+   * PK-09: 뜯을 때 기록한 경계 궤적(소켓 원래 입력·상태 슬롯 기록·원래 출력·시계·effect) — Closure와 **따로** 둔 독립 기록(CUT-01, Closure에는 해시 참조만).
+   * 조각 작업대가 "단독으로 돌려도 원래와 같은가"를 구간별로 재고, 고친 조각을 원래 입력으로 구동하는 데 쓴다. 예전 항목에는 없음.
+   */
+  trajectory?: FragmentTrajectory
+  /** 궤적이 있었는데 읽을 수 없었음(깨짐·해시 다름·새 판) — 조용히 버리지 않고 이유를 남김 */
+  trajectoryBroken?: string
 }
 
 /** 모양만 확인하고 그대로(값 의미는 closureOf가 만든 것) — 틀리면 그 칸만 버림(항목은 살림) */
@@ -108,7 +116,10 @@ function cleanObject(v: unknown): ObjectPart | undefined {
   const ints = (a: unknown) => Array.isArray(a) && a.every((x) => Number.isInteger(x) && (x as number) >= 0)
   if (!ints(o.particles) || !isStrArr(o.shapes) || !isNumArr(o.path) || !isStrArr(o.ruleNodeIds) || !isStrArr(o.includedIds) || typeof o.ruleJson !== 'string') return undefined
   const closure = cleanClosure(o.closure), sim = cleanSim(o.sim), state = cleanState(o.state)
-  return { particles: o.particles as number[], shapes: o.shapes, path: o.path, ruleNodeIds: o.ruleNodeIds, includedIds: o.includedIds, ruleJson: o.ruleJson, ...(closure ? { closure } : {}), ...(sim ? { sim } : {}), ...(isStrArr(o.cutOut) && o.cutOut.length ? { cutOut: o.cutOut.slice(0, 64) } : {}), ...(state.length ? { state } : {}) }
+  const traj = o.trajectory === undefined ? null : cleanTrajectory(o.trajectory)
+  const broken = traj && !traj.ok ? traj.problems.join(' · ').slice(0, 300) : typeof o.trajectoryBroken === 'string' ? o.trajectoryBroken.slice(0, 300) : null
+  return { particles: o.particles as number[], shapes: o.shapes, path: o.path, ruleNodeIds: o.ruleNodeIds, includedIds: o.includedIds, ruleJson: o.ruleJson, ...(closure ? { closure } : {}), ...(sim ? { sim } : {}), ...(isStrArr(o.cutOut) && o.cutOut.length ? { cutOut: o.cutOut.slice(0, 64) } : {}), ...(state.length ? { state } : {}),
+    ...(traj?.ok ? { trajectory: traj.trajectory } : {}), ...(broken ? { trajectoryBroken: broken } : {}) }
 }
 
 export interface LibraryState {
