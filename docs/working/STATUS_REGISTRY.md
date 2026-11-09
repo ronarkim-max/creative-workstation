@@ -170,3 +170,5 @@
 | PK-01 Windows CI 복구 | PARTIAL — 원인 2개 확정·수정(포장 누락 mcp-hub.cjs → exe 시작 즉시 죽음 / CSS 절대 경로·data: 글꼴 → 콘솔 오류) | Windows 러너 exe 직접 부팅 OK(c9d77c5, did-finish-load 669ms) · smoke는 다음 실행에서 | **UNVERIFIED** | 같은 SHA 3연속 통과·사용자 PC ZIP 열림 남음 · `pk-reports/PK-01.md` |
 | PK-02 Blender MCP 뒤 그림 복귀 | IMPLEMENTED — 영구 꺼짐 → 쉬었다 다시(Breaker) · 장 번호 · reset/status · 이유 표시 | fake-sdk python 65 · loopback node(picture-health 6) · unit 2 | **UNVERIFIED** | **real-app 안 함**(새 다리를 사용자 Blender에 설치해야 함 — 승인 대기) · `pk-reports/PK-02.md` |
 | PK-03 Live 쓰기 멈춤 | IMPLEMENTED — 쓰기마다 전체 구조 다시 읽던 것 제거 · 쓰기 대기열(틱에서, 최신만) · 끊기면 쓰기 버림 · 멈출 때 CAS 되돌리기 · 기록(stats) | fake-scheduler node 7(+기존 bridges) · 옛/새 LOM 호출 비교 10번/초 48,840→5,021/s | **UNVERIFIED** | **real-app 안 함**(빈 시험 세트에서 10분 — 3A-PK03) · `LIVE_WRITE_SAFE`는 꺼 둔 채 · `pk-reports/PK-03.md` |
+| PK-04 공통 실행 계약 | IMPLEMENTED — `loop/executor-contract.ts`(읽어 내는 계약, 저장 형식 불변) | unit 8 | **UNVERIFIED** | W1 FM 노드 mock 플래그 불일치 발견(기록) · `pk-reports/PK-04.md` |
+| PK-05 선택 계약 v0 | 계약만 — `loop/selection-contract.ts`(병렬 작업자 공통) | unit 2 | **UNVERIFIED** | 결과 화면 연결 NOT STARTED |

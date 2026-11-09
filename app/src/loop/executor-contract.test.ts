@@ -1,0 +1,122 @@
+/**
+ * PK-04 공통 실행 계약: 앱 안 작품(W1)과 외부 프로그램 작품(세계수)이 **같은 계약 모양**으로 설명되고, 계산 주인은 실제로 다르게 보인다.
+ * 확인하는 뜻: 외부 값이 없으면 0이 아니라 null + 이유 · 같은 계산 두 번 · 주인 없는 보내기 · 앱 안 0-지연 고리는 막힘 · 외부 고리는 알림 ·
+ * 저장·열기(v3) 뒤에도 같은 설명. 등급: unit(가짜 구조).
+ */
+import { describe, expect, it } from 'vitest'
+import { executionContract, ownerSummary, type EngineId } from './executor-contract.ts'
+import { firstArtworkProject } from './artwork.ts'
+import { treeChoice, treeOps } from './tree-work.ts'
+import { readNode, writeNode } from './mesh.ts'
+import { aiCanvasProject, exprNode } from './templates.ts'
+import { createDocumentStore } from '../model/history.ts'
+import { parseProject, serializeProject } from '../model/format.ts'
+import type { TdOp, TdStructure } from './td-structure.ts'
+import type { Project } from '../model/types.ts'
+
+const op = (o: Partial<TdOp> & Pick<TdOp, 'path' | 'name' | 'family'>): TdOp => ({ type: 'x', x: 0, y: 0, inputs: [], refs: [], pars: [], ...o })
+const par = (name: string, value: number) => ({ name, label: name, value, mode: 'constant' as const })
+const td: TdStructure = { v: 1, root: '/cw_probe/out_picture', ops: [
+  op({ path: '/cw_probe/tree_out', name: 'tree_out', family: 'CHOP', chans: ['growth', 'sway', 'flutter', 'orbit', 'glow', 'wind'] }),
+  op({ path: '/cw_probe/tree_ctrl', name: 'tree_ctrl', family: 'CHOP', pars: [par('const0value', 80), par('const1value', 1), { name: 'const2name', label: 'Name', value: 'boost' as unknown as number, mode: 'constant' }] }),
+] }
+const blender: TdStructure = { v: 1, root: '/CW_Tree', ops: [op({ path: '/CW_Tree', name: 'CW_Tree', family: 'OBJ', pars: ['growth', 'sway', 'flutter', 'orbit', 'glow'].map((k) => par(k, 0)) })] }
+const max: TdStructure = { v: 1, root: '/max', ops: ['growth', 'sway', 'flutter', 'wind', 'glow'].map((k) => op({ path: `/max/${k}_in`, name: 'flonum', family: 'BOX', pars: [par('value', 0)] }))
+  .concat([op({ path: '/max/level_out', name: 'flonum', family: 'BOX', pars: [par('value', 0)] })]) }
+
+function tree(): Project {
+  const p = aiCanvasProject('세계수'), store = createDocumentStore(p)
+  const r = store.dispatch({ id: 'tree', label: '세계수', origin: 'user', ops: treeOps(p, treeChoice({ td, blender, max }), 't1').ops })
+  if (!r.ok) throw new Error(r.error.message)
+  return store.getSnapshot().document
+}
+const engines = (p: Project, o = {}) => Object.keys(executionContract(p, o).owners).sort() as EngineId[]
+
+describe('PK-04 공통 실행 계약', () => {
+  it('W1(앱 안 작품)과 세계수(외부 작품)는 같은 계약 모양 — 계산 주인은 실제로 다르다', () => {
+    const w1 = executionContract(firstArtworkProject()), t = executionContract(tree(), { structures: { td, blender, max } })
+    for (const k of [w1, t]) for (const n of k.nodes) expect(Object.keys(n).sort()).toEqual(expect.arrayContaining(['effects', 'evidence', 'label', 'nodeId', 'owner', 'role', 'time']))
+    const w1Engines = Object.keys(w1.owners)
+    expect(w1Engines.every((e) => e.startsWith('app-') || e === 'mock')).toBe(true)
+    expect(w1Engines).toEqual(expect.arrayContaining(['app-gpu', 'app-cpu']))
+    // 찾은 것(PK-04): W1의 FM 소리 노드는 실제 Web Audio인데 seed에서 mock:true로 남아 있어 계약이 '가짜'로 정직하게 보고한다 — 플래그 정정은 기록만(별도 결정)
+    expect(w1.nodes.find((n) => n.nodeId === 'node-audio-fm')?.owner.engineId).toBe('mock')
+    expect(engines(tree()).filter((e) => !e.startsWith('app-') && e !== 'mock')).toEqual(['blender', 'max', 'td'])
+    // 세계수의 계산은 TD·Blender·Max가 함 — 앱은 받은 값을 옮기는 길(법칙 한 개)뿐, 앱 그림·소리 없음
+    expect(t.owners['app-audio']).toBeUndefined(); expect(t.owners['app-gpu']).toBeUndefined()
+    expect(ownerSummary(t)).toMatch(/TouchDesigner \d+ · /)
+  })
+
+  it('받은 구조에 있으면 RUNTIME_OBSERVED, 구조가 없으면 UNAVAILABLE + 이유(지어내지 않음)', () => {
+    const p = tree()
+    const seen = executionContract(p, { structures: { td, blender, max } })
+    expect(seen.nodes.filter((n) => n.owner.engineId === 'blender').every((n) => n.evidence === 'RUNTIME_OBSERVED')).toBe(true)
+    const none = executionContract(p, { structures: { td, blender: null, max } })
+    const b = none.nodes.filter((n) => n.owner.engineId === 'blender')
+    expect(b.length).toBeGreaterThan(0)
+    expect(b.every((n) => n.evidence === 'UNAVAILABLE' && /이어져 있지 않아요/.test(n.missing ?? ''))).toBe(true)
+    const gone = executionContract(p, { structures: { td, blender: { v: 1, root: '/x', ops: [] }, max } })
+    expect(gone.nodes.find((n) => n.owner.engineId === 'blender')!.missing).toMatch(/\/CW_Tree가 없어요/)
+  })
+
+  it('외부 값이 지금 없으면 값은 0이 아니라 null + 이유', () => {
+    const p = tree()
+    const reads = executionContract(p, { structures: { td, blender, max } }).nodes.filter((n) => n.role === 'read')
+    const values = new Map(reads.map((n, i) => [n.nodeId, i === 0 ? 0.42 : null]))
+    const k = executionContract(p, { structures: { td, blender, max }, values })
+    const r = k.nodes.filter((n) => n.role === 'read')
+    expect(r[0]!.value).toBe(0.42)
+    expect(r.slice(1).every((n) => n.value === null && /0으로 채우지 않음/.test(n.missing ?? ''))).toBe(true)
+  })
+
+  it('같은 계산 두 번: Max에서 옮긴 식을 앱이 돌리면서 Max에도 보냄 · 같은 식·같은 입력 둘', () => {
+    const p = aiCanvasProject('두 번'), c = p.composition
+    const src = readNode('node-r', { program: 'td', path: '/cw_probe/tree_out', chan: 'growth' }, 'g', 0, 1)
+    const copied = exprNode('node-copied', 'x * 2'); copied.tags = ['from-max', 'structure']
+    const w = writeNode('node-w', { program: 'max', path: '/max/growth_in', par: 'value', label: 'growth_in' }, 'growth_in')
+    const twin = exprNode('node-twin', 'x*2')
+    for (const n of [src, copied, w, twin]) { c.nodes[n.id] = n; c.nodeOrder.push(n.id) }
+    const e = (id: string, s: string, sp: string, t: string, tp: string) => { c.edges[id] = { id, source: { nodeId: s, portId: sp }, target: { nodeId: t, portId: tp } }; c.edgeOrder.push(id) }
+    e('e1', 'node-r', 'value', 'node-copied', 'in'); e('e2', 'node-r', 'value', 'node-w', 'in'); e('e3', 'node-r', 'value', 'node-twin', 'in')
+    const dup = executionContract(p).issues.filter((i) => i.code === 'duplicate-compute')
+    expect(dup.some((i) => i.nodeIds[0] === 'node-copied' && /Max/.test(i.text))).toBe(true)
+    expect(dup.some((i) => i.nodeIds.length === 2 && i.nodeIds.includes('node-twin'))).toBe(true)
+  })
+
+  it('주인 없는 보내기(들어오는 값 없음)는 알림 — 보내지 않음', () => {
+    const p = aiCanvasProject('빈 보내기')
+    const w = writeNode('node-lonely', { program: 'blender', path: '/CW_Tree', par: 'growth', label: 'growth' }, 'growth')
+    p.composition.nodes[w.id] = w; p.composition.nodeOrder.push(w.id)
+    expect(executionContract(p).issues.find((i) => i.code === 'ownerless-write')?.nodeIds).toEqual(['node-lonely'])
+  })
+
+  it('앱 안 0-지연 고리는 막힘(block), 외부 프로그램을 도는 고리는 알림(info)', () => {
+    const p = aiCanvasProject('고리'), c = p.composition
+    const a = exprNode('node-a', 'x + 1'), b = exprNode('node-b', 'x * 0.5')
+    for (const n of [a, b]) { c.nodes[n.id] = n; c.nodeOrder.push(n.id) }
+    c.edges.ab = { id: 'ab', source: { nodeId: 'node-a', portId: 'out' }, target: { nodeId: 'node-b', portId: 'in' } }
+    c.edges.ba = { id: 'ba', source: { nodeId: 'node-b', portId: 'out' }, target: { nodeId: 'node-a', portId: 'in' } }
+    c.edgeOrder.push('ab', 'ba')
+    const z = executionContract(p).issues.find((i) => i.code === 'zero-delay-cycle')
+    expect(z?.level).toBe('block'); expect(z?.nodeIds.sort()).toEqual(['node-a', 'node-b'])
+    const loop = executionContract(tree()).issues.filter((i) => i.code === 'external-loop')
+    expect(loop.length).toBeGreaterThan(0); expect(loop.every((i) => i.level === 'info')).toBe(true)
+  })
+
+  it('저장·열기(v3) 뒤에도 같은 설명 — 저장 형식은 바뀌지 않음', () => {
+    for (const p of [firstArtworkProject(), tree()]) {
+      const text = serializeProject(p)
+      expect(text).not.toMatch(/"owner"|"evidence"/) // 계약은 저장하지 않고 그래프에서 읽어 냄
+      const back = parseProject(text)
+      if (!back.ok) throw new Error(back.error.message)
+      expect(executionContract(back.document, { structures: { td, blender, max } })).toEqual(executionContract(p, { structures: { td, blender, max } }))
+    }
+  })
+
+  it('mock 노드는 가짜로 따로 — 근거 HYPOTHESIS(실제 엔진이라고 하지 않음)', () => {
+    const p = aiCanvasProject('가짜'), n = exprNode('node-fake', 'x'); n.mock = true
+    p.composition.nodes[n.id] = n; p.composition.nodeOrder.push(n.id)
+    const k = executionContract(p).nodes.find((x) => x.nodeId === 'node-fake')!
+    expect(k.owner.engineId).toBe('mock'); expect(k.evidence).toBe('HYPOTHESIS')
+  })
+})
