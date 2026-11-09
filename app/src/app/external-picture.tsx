@@ -2,6 +2,7 @@ import { appNotice } from './app-notice.ts'
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import type { LayerStyle } from '../loop/picture-mix.ts'
 import { PictureMonitor } from '../loop/picture-monitor.ts'
+import { frameMeta, type FrameMeta } from '../loop/blender-pick.ts'
 import { structureStores, tdQualityStore, tdStructureStore, tdThumbStore, tdVersionsStore, tdViewStore } from '../loop/td-structure.ts'
 import { PICTURE_NAMES, type PictureKey } from './picture-names.ts'
 import './connections.ts'
@@ -14,7 +15,7 @@ interface Source {
   start?: () => Promise<unknown>
   stop?: () => Promise<unknown>
   /** 프레임마다 decoded(그림)을, 풀 수 없으면 failed()를 부른다. 구독 해제 함수를 돌려준다. */
-  listen?: (decoded: (bmp: ImageBitmap, receivedAt: number, frameId: number) => void, failed: () => void, busy: () => boolean) => () => void
+  listen?: (decoded: (bmp: ImageBitmap, receivedAt: number, frameId: number, meta?: FrameMeta) => void, failed: () => void, busy: () => boolean) => () => void
   /** 그림 말고 같이 받는 것(TD 구조·단계별 그림). */
   extra?: () => () => void
 }
@@ -147,13 +148,13 @@ function sourceFor(key: PictureKey): Source {
   return {
     key, port: 7422, start: b?.startBlenderPicture, stop: b?.stopBlenderPicture,
     listen: b?.onBlenderFrame ? (decoded, failed, busy) => b.onBlenderFrame!((frame) => {
-      const id = linkFrame('blender')
+      const id = linkFrame('blender'), meta = frameMeta(frame)
       if (busy()) return
       const at = performance.now()
       const { width, height, rgba } = frame
       if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || rgba.byteLength !== width * height * 4) { failed(); return }
       // Blender(GPU)는 아래 줄부터 보내므로 뒤집어서 바로 세운다.
-      createImageBitmap(new ImageData(new Uint8ClampedArray(rgba), width, height), { imageOrientation: 'flipY' }).then((bmp) => decoded(bmp, at, id), failed)
+      createImageBitmap(new ImageData(new Uint8ClampedArray(rgba), width, height), { imageOrientation: 'flipY' }).then((bmp) => decoded(bmp, at, id, meta), failed)
     }) : undefined,
     extra: () => {
       const off = b?.onBlenderStructure?.((structure) => structureStores.blender.set(structure))
@@ -198,7 +199,7 @@ export function ExternalPictureLayer({ which, layer, onShowing, own = '임시 MO
     if (!source.start || !source.listen || !source.stop) return
     let alive = true, decoding = false
     const monitor = new PictureMonitor()
-    const draw = (bmp: ImageBitmap, receivedAt: number, frameId: number) => {
+    const draw = (bmp: ImageBitmap, receivedAt: number, frameId: number, meta?: FrameMeta) => {
       const el = canvas.current; if (!el) return
       const r = el.getBoundingClientRect(), dpr = window.devicePixelRatio || 1
       const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr))
@@ -214,9 +215,11 @@ export function ExternalPictureLayer({ which, layer, onShowing, own = '임시 MO
       el.dataset.frameSession = String(linkOf(which).session)
       el.dataset.frameAt = String(Math.round(receivedAt))
       el.dataset.frameView = [fit.css.x, fit.css.y, fit.css.w, fit.css.h].join(',')
+      // PK-06: 다리 장 번호(고르기용) — 없으면 지워 둔다(옛 장 번호로 묻지 않게)
+      if (meta) { el.dataset.frameBridgeId = String(meta.bridgeId); el.dataset.frameDesktopSession = String(meta.session) } else { delete el.dataset.frameBridgeId; delete el.dataset.frameDesktopSession }
     }
     const off = source.listen(
-      (bmp, at, id) => { decoding = false; if (alive) { draw(bmp, at, id); monitor.frame(at) } bmp.close() },
+      (bmp, at, id, meta) => { decoding = false; if (alive) { draw(bmp, at, id, meta); monitor.frame(at) } bmp.close() },
       () => { decoding = false; monitor.failed() },
       () => { if (decoding) { monitor.dropped(); return true } decoding = true; return false },
     )

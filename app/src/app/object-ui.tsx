@@ -11,6 +11,7 @@ import { objectDiff, type PickedItem, type Version } from '../loop/branch.ts'
 import { simSelectionValid, type SimLive } from '../loop/sim-live.ts'
 import { formSelectionValid } from '../loop/form3d.ts'
 import { controlAt } from '../loop/control-graph.ts'
+import { KIND_GROUP, type BlenderPickItem, type BlenderPickResult } from '../loop/blender-pick.ts'
 
 /**
  * CW-501(CORE 아키텍처 §2-B): 고른 실제 입자에 할 수 있는 두 가지는 **다른 일**이다 — 섞지 않고 나란히 보인다.
@@ -158,6 +159,50 @@ export function ObjectPanel({ project, selection, recorder, onTear, onClear, onS
     </details>
     <p className="muted object-closure" data-testid="object-closure" data-runnable={closure.runnable} data-replay={closure.replay.grade}>뜯으면 · {closureLine(closure)}</p>
     <footer><button className="primary" onClick={() => onTear(live, { cutOut, carry: carry.filter((id) => stateful.includes(id)) })} title="뜯어서 라이브러리에 넣기 (C)">뜯기{live.length ? ` · ${live.length}개 같이` : ''}</button></footer>
+  </aside>
+}
+
+const GRADE: Record<string, string> = { SOURCE_VERIFIED: '코드 확인', RUNTIME_OBSERVED: '실행 중 관찰', EXPERIMENT_SUPPORTED: '실험 근거', RECONSTRUCTED: '재구성', HYPOTHESIS: '추정', UNAVAILABLE: '근거 없음' }
+const GROUPS: { key: 'hit' | 'lineage' | 'cause' | 'behind'; title: string; hint: string }[] = [
+  { key: 'hit', title: '맞은 것', hint: '그 장의 그 자리' },
+  { key: 'lineage', title: '복제의 계보', hint: '누가 만들었고 무엇의 복제인가' },
+  { key: 'cause', title: '이 모양을 만든 것', hint: '실행 중인 Blender에서 읽음' },
+  { key: 'behind', title: '뒤에 가려진 것', hint: '이 픽셀의 주인이라고 하지 않음' },
+]
+const xyz = (v: [number, number, number]) => v.map((x) => (Math.round(x * 1000) / 1000).toString()).join(', ')
+
+/**
+ * PK-06: 결과 화면의 Blender 그림 위에서 고른 실제 Blender 물체 — 맞은 물체·복제의 계보·그 모양을 만든 것(모디파이어·Geometry Nodes 입력·
+ * 드라이버·부모·제약·키프레임·재질)·뒤에 가려진 것을 근거 등급과 함께. 고르기는 읽기만(Blender를 바꾸지 않음) — 그렇게 답했는지 보인다.
+ * "누가 만들었나" 줄은 고른 물체 패널(PK-05)과 같은 모양. 구조에 있는 경로면 "구조에서 보기"(실제 값 고치기는 구조 화면 — 기존 확인·되돌리기 길).
+ */
+export function BlenderPickPanel({ result, onClear, onShowPath, structurePaths }: { result: BlenderPickResult; onClear: () => void; onShowPath?: (path: string) => void; /** 앱이 받은 Blender 구조의 경로들(있으면 그 줄에 "구조에서 보기") */ structurePaths?: ReadonlySet<string> }) {
+  const { reply, items, hit, frame } = result
+  const lines = replyLines(reply)
+  const show = (it: BlenderPickItem) => {
+    if (it.kind === 'material') return null // 재질은 구조 목록에 없음 — 물체로 데려가 재질을 본 것처럼 하지 않음
+    const base = it.path?.split('#')[0] // 인스턴스 계보(…#instance:번호)는 만든 물체로
+    return base && onShowPath && (!structurePaths || structurePaths.has(base)) ? base : null
+  }
+  return <aside className="object-panel blender-pick" aria-label="고른 Blender 물체" data-testid="blender-pick" onContextMenu={(e) => e.stopPropagation()}>
+    <header><strong>고른 것 · Blender {hit ? hit.object : '— 모름'}</strong><button aria-label="고르기 지우기" title="지우기 (Esc)" onClick={onClear}>×</button></header>
+    <p className="muted" data-testid="blender-pick-readonly" data-read-only={result.readOnly}>{result.readOnly ? '읽기만 · 고르기는 Blender를 바꾸지 않았어요' : 'Blender 다리가 읽기만이라고 답하지 않았어요(옛 판일 수 있어요)'}</p>
+    <ul className="pick-owners" aria-label="누가 만들었나" data-testid="pick-owners">{lines.map((l) => <li key={l}>{l}</li>)}</ul>
+    {frame && <p className="muted" data-testid="blender-pick-frame">그 장 · {Math.round(frame.ageMs)}ms 전 · 프레임 {frame.sceneFrame}{frame.nowFrame !== frame.sceneFrame ? `(지금 ${frame.nowFrame})` : ''} · {frame.view === 'CAMERA' ? `카메라 ${frame.camera ?? '?'}${frame.cameraNow && frame.cameraNow !== frame.camera ? `(지금 ${frame.cameraNow})` : ''}` : frame.view === 'ORTHO' ? '직교 보기' : '원근 보기'}{hit ? ` · 맞은 자리 (${xyz(hit.location)})` : ''}</p>}
+    {GROUPS.map((g) => {
+      const rows = items.filter((it) => KIND_GROUP[it.kind] === g.key)
+      if (!rows.length) return null
+      return <section key={g.key} data-group={g.key}>
+        <h3>{g.title} <span className="muted">{g.hint}</span></h3>
+        <ul className="object-rules">{rows.map((it, i) => {
+          const at = show(it)
+          return <li key={`${it.kind}-${it.path ?? ''}-${it.name}-${i}`} data-kind={it.kind} data-evidence={it.candidate.evidence} data-path={it.path ?? ''} data-write={it.candidate.owner.writePermission}>
+            <span>{it.candidate.why} <span className="muted">· {GRADE[it.candidate.evidence] ?? it.candidate.evidence}{it.candidate.owner.writePermission ? '' : ' · 앱에서 못 고침'}</span></span>
+            {at && <button className="link" onClick={() => onShowPath!(at)} title="이 Blender 구조 단계를 구조 화면에서 보기(값 고치기는 거기서 — 확인·되돌리기)">구조에서 보기</button>}
+          </li>
+        })}</ul>
+      </section>
+    })}
   </aside>
 }
 

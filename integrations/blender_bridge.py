@@ -33,6 +33,9 @@ app is not running it retries once a second; if the app is slow, frames are skip
 The same connection also carries a read-only scene snapshot ('CWS1' + length + JSON, once a second when
 changed): objects, parents, modifier stacks in order with their editable properties, and driver
 expressions with the objects they read. Nothing in the scene is written.
+Picking (PK-06, 2026-11-09): the app may ask which real object is at a point of a frame it shows ({"pick": …} on
+the same connection). The bridge remembers the last 30 frames' view/projection matrices and object places and answers
+from the evaluated scene, read-only (see the PK-06 block below). Nothing in the scene is written by a pick.
 ASSUMPTION (no Blender in the cloud sandbox): gpu.types.Buffer exposes the buffer protocol
 (memoryview); otherwise a slow fallback converts it. draw_view3d follows Blender's own gpu example.
 '''
@@ -718,6 +721,477 @@ def apply_blender_unbranch(vid):
     return removed
 
 
+# ---- PK-06: pick a real Blender object in the picture the app shows (read-only — nothing in Blender is changed) ----
+# The app asks {"pick": {"frameId", "u", "v"}} on the picture connection: frameId = the frame of THIS connection that the
+# person clicked (the app's desktop counts every CWR1 frame of the connection, as the bridge does), u/v = 0..1 inside that
+# frame (u from the left, v from the top). The bridge remembers the last PICK_FRAMES frames it sent: the 3D view's real
+# view and projection matrices it drew with, the scene's frame number and every object's world matrix (≤ PICK_OBJECTS).
+# A pick casts the ray of THAT frame, per object in its local space (Object.ray_cast on evaluated geometry, WEB-02/03),
+# using the matrix the object had in that frame — an object that only moved since is still found where it was seen.
+# What changed since that frame is said, never hidden: a shape that may differ now (modifiers, drivers, shape keys, Geometry
+# Nodes, edits) is a hypothesis, not an observation. Instances (Geometry Nodes, particles) are answered with their lineage
+# (which object made them, from which object if any, persistent id); unsupported things (curves, …) are named, not guessed.
+# Answer: ack data {v, frameId, readOnly: true, unknown? | hit, candidates, notes, frame, changed}. Codes, not sentences:
+# the app writes the words (app/src/loop/blender-pick.ts).
+PICK_FRAMES = 30          # ≈ 2 s at 15 pictures a second
+PICK_OBJECTS = 150        # same cap as the structure snapshot
+PICK_INSTANCES = 4096     # bounded pick time on heavy Geometry Nodes scatters (said when reached)
+PICK_BEHIND = 3
+PICK_SURFACES = {'MESH'}
+PICK_SHAPES = {'CURVE', 'SURFACE', 'FONT', 'META', 'CURVES', 'POINTCLOUD', 'VOLUME', 'GPENCIL', 'GREASEPENCIL'}
+PICK_WRITES = ('set', 'plug', 'unplug', 'branch', 'unbranch')
+
+
+def _uid(obj):
+    '''A key that survives a rename in this Blender session (ID.session_uid); the name when that is missing.'''
+    uid = getattr(obj, 'session_uid', None)
+    return uid if isinstance(uid, int) and not isinstance(uid, bool) else 'name:' + str(getattr(obj, 'name', ''))
+
+
+def _scene_pointer(scene):
+    pointer = getattr(scene, 'as_pointer', None)
+    return pointer() if callable(pointer) else id(scene)
+
+
+def _xyz(v):
+    return [round(float(v[0]), 6), round(float(v[1]), 6), round(float(v[2]), 6)]
+
+
+def _matrices_equal(a, b):
+    return a.keys() == b.keys() and all(a[k] == b[k] for k in a)
+
+
+class FrameMemory:
+    '''The last PICK_FRAMES frames sent on this connection (bounded memory). forget() when the frames stop meaning what
+    is in Blender now (another file, another scene); clear() on a new connection (frame numbers start again).'''
+
+    def __init__(self, limit=PICK_FRAMES):
+        from collections import OrderedDict
+        self.limit, self.frames, self.forgot, self.error = limit, OrderedDict(), None, ''
+
+    def remember(self, rec):
+        previous = next(reversed(self.frames.values()), None)
+        if previous is not None and _matrices_equal(previous['objects'], rec['objects']):
+            rec['objects'] = previous['objects']  # nothing moved: share, do not copy (memory stays small while still)
+        self.frames[rec['id']] = rec
+        while len(self.frames) > self.limit:
+            self.frames.popitem(last=False)
+
+    def forget(self, reason, upto):
+        if upto > 0:
+            self.forgot = (upto, reason)
+        self.frames.clear()
+
+    def clear(self):
+        self.frames.clear()
+        self.forgot = None
+
+    def find(self, frame_id):
+        if self.forgot is not None and frame_id <= self.forgot[0]:
+            return None, {'code': self.forgot[1]}
+        if frame_id in self.frames:
+            return self.frames[frame_id], None
+        ids = list(self.frames)
+        if not ids:
+            return None, {'code': 'record-failed', 'error': self.error[:200]} if self.error else {'code': 'not-sent', 'latest': 0}
+        if frame_id > ids[-1]:
+            return None, {'code': 'not-sent', 'latest': ids[-1]}
+        return None, {'code': 'too-old', 'oldest': ids[0], 'latest': ids[-1], 'kept': self.limit}
+
+
+def frame_record(frame_id, context, view, width, height, now, file_loads, edits, shape_rev):
+    '''What a pick on this frame needs later — read only, copied (the RNA objects change after this draw).'''
+    scene = context.scene
+    objects = {}
+    for obj in list(scene.objects)[:PICK_OBJECTS]:
+        objects[_uid(obj)] = obj.matrix_world.copy()
+    space = getattr(context, 'space_data', None)
+    shading = getattr(space, 'shading', None)
+    perspective = str(getattr(view, 'view_perspective', '') or ('PERSP' if getattr(view, 'is_perspective', True) else 'ORTHO'))
+    camera = getattr(scene, 'camera', None)
+    return {'id': frame_id, 'at': now, 'file_loads': file_loads, 'scene': _scene_pointer(scene), 'scene_name': str(getattr(scene, 'name', '')),
+            'frame': (getattr(scene, 'frame_current', 0), float(getattr(scene, 'frame_subframe', 0.0) or 0.0)),
+            'view': view.view_matrix.copy(), 'win': view.window_matrix.copy(), 'perspective': perspective,
+            'camera': getattr(camera, 'name', None) if perspective == 'CAMERA' else None,
+            'shading': str(getattr(shading, 'type', '') or ''), 'xray': bool(getattr(shading, 'show_xray', False)),
+            'size': (width, height), 'objects': objects, 'more_objects': len(scene.objects) > PICK_OBJECTS,
+            'edits': edits, 'shape_rev': shape_rev}
+
+
+def frame_ray(rec, u, v):
+    '''World ray of the pixel (u, v) of that frame: through the same view and projection the picture was drawn with
+    (also a camera view, an orthographic view or a zoomed camera frame). v from the top: the app shows Blender's
+    bottom-up rows flipped. Raises ValueError for a matrix without inverse.'''
+    from mathutils import Vector
+    inv = (rec['win'] @ rec['view']).inverted()
+    x, y = 2.0 * u - 1.0, 1.0 - 2.0 * v
+
+    def unproject(z):
+        p = inv @ Vector((x, y, z, 1.0))
+        if abs(p[3]) < 1e-12:
+            raise ValueError('point at infinity')
+        return Vector((p[0] / p[3], p[1] / p[3], p[2] / p[3]))
+    near, far = unproject(-1.0), unproject(1.0)
+    direction = far - near
+    if direction.length < 1e-12:
+        raise ValueError('empty ray')
+    return near, direction.normalized()
+
+
+def _box_hit(corners, origin, direction):
+    '''Ray (local space) against the object's local bounding box: cheap skip before ray_cast. True when it may hit.'''
+    try:
+        pts = [tuple(c) for c in corners]
+    except TypeError:
+        return True
+    if not pts:
+        return True
+    t0, t1 = -math.inf, math.inf
+    for i in range(3):
+        lo, hi = min(p[i] for p in pts), max(p[i] for p in pts)
+        o, d = origin[i], direction[i]
+        if abs(d) < 1e-15:
+            if o < lo - 1e-9 or o > hi + 1e-9:
+                return False
+            continue
+        a, b = (lo - o) / d, (hi - o) / d
+        t0, t1 = max(t0, min(a, b)), min(t1, max(a, b))
+    return t1 >= max(t0, 0.0) - 1e-9
+
+
+def _box_entry(corners, origin, direction):
+    '''Distance (in local ray units) to where the ray enters the box, or None.'''
+    pts = [tuple(c) for c in corners]
+    t0, t1 = 0.0, math.inf
+    for i in range(3):
+        lo, hi = min(p[i] for p in pts), max(p[i] for p in pts)
+        o, d = origin[i], direction[i]
+        if abs(d) < 1e-15:
+            if o < lo or o > hi:
+                return None
+            continue
+        a, b = (lo - o) / d, (hi - o) / d
+        t0, t1 = max(t0, min(a, b)), min(t1, max(a, b))
+    return t0 if t1 >= t0 else None
+
+
+def _plain(value):
+    '''An RNA / ID property value as JSON (an ID becomes its name and kind).'''
+    if isinstance(value, bool) or value is None:
+        return value
+    if isinstance(value, (int, float)):
+        return _par_value(value)
+    if isinstance(value, str):
+        return value[:128]
+    name = getattr(value, 'name', None)
+    if isinstance(name, str) and hasattr(value, 'rna_type') or isinstance(name, str) and hasattr(value, 'session_uid'):
+        return {'id': name[:128], 'kind': str(getattr(value, 'type', '') or type(value).__name__)[:32]}
+    try:
+        items = list(value)
+    except TypeError:
+        return str(value)[:128]
+    return [_plain(v) for v in items[:16]]
+
+
+def _gn_inputs(mod):
+    '''Geometry Nodes modifier inputs: the node group's input sockets (Blender 4+: interface.items_tree; 3.x: inputs) and the
+    value this modifier gives each (ID properties named by the socket identifier). An input read from an attribute says so.'''
+    group = getattr(mod, 'node_group', None)
+    if group is None:
+        return None, []
+    sockets = []
+    interface = getattr(group, 'interface', None)
+    try:
+        if interface is not None and hasattr(interface, 'items_tree'):
+            sockets = [it for it in interface.items_tree if getattr(it, 'item_type', '') == 'SOCKET' and getattr(it, 'in_out', '') == 'INPUT']
+        elif hasattr(group, 'inputs'):
+            sockets = list(group.inputs)
+    except Exception:  # noqa: BLE001 - an unknown Blender: say the group, not its inputs
+        sockets = []
+    out = []
+    for sock in sockets[:32]:
+        ident = str(getattr(sock, 'identifier', '') or '')
+        entry = {'input': str(getattr(sock, 'name', ident))[:64], 'socket': str(getattr(sock, 'socket_type', getattr(sock, 'bl_socket_idname', '')) or '')[:48]}
+        try:
+            getter = getattr(mod, 'get', None)
+            if getter is not None and ident:
+                value = getter(ident)
+                if value is not None:
+                    entry['value'] = _plain(value)
+                if getter(ident + '_use_attribute'):
+                    entry['attribute'] = str(getter(ident + '_attribute_name') or '')[:64]
+        except Exception:  # noqa: BLE001 - never fail a pick on one odd input
+            pass
+        out.append(entry)
+    return str(getattr(group, 'name', ''))[:64], out
+
+
+def _fcurves_of(animation):
+    '''Keyframed channels of an object's action: old API (action.fcurves) or slotted actions (Blender 4.4+ / 5).'''
+    action = getattr(animation, 'action', None) if animation is not None else None
+    if action is None:
+        return None
+    try:
+        return [fc.data_path for fc in action.fcurves]
+    except AttributeError:
+        pass
+    try:
+        from bpy_extras import anim_utils
+        bag = anim_utils.action_get_channelbag_for_slot(action, animation.action_slot)
+        return [fc.data_path for fc in bag.fcurves] if bag is not None else []
+    except Exception:  # noqa: BLE001 - it IS animated; which channels we could not read
+        return []
+
+
+def shape_may_change(obj):
+    '''Why this object's SHAPE (not only its place) can differ between two moments: reasons, empty when it cannot.'''
+    reasons = []
+    if any(getattr(m, 'show_viewport', True) for m in getattr(obj, 'modifiers', [])):
+        reasons.append('modifiers')
+    animation = getattr(obj, 'animation_data', None)
+    if animation is not None and list(getattr(animation, 'drivers', []) or []):
+        reasons.append('drivers')
+    data = getattr(obj, 'data', None)
+    keys = getattr(data, 'shape_keys', None)
+    if keys is not None:
+        reasons.append('shape-keys')
+    parent = getattr(obj, 'parent', None)
+    if parent is not None and getattr(parent, 'type', '') == 'ARMATURE':
+        reasons.append('armature')
+    return reasons
+
+
+def _object_access(obj):
+    if getattr(obj, 'library', None) is not None or getattr(getattr(obj, 'data', None), 'library', None) is not None:
+        return 'OBSERVABLE_ONLY', False, 'linked'
+    if getattr(obj, 'override_library', None) is not None:
+        return 'ADAPTER_ADDRESSABLE', True, 'override'
+    return 'ADAPTER_ADDRESSABLE', True, None
+
+
+def _cast(depsgraph, rec, origin, direction):
+    '''Every visible instance of the depsgraph, in its local space. Returns (hits nearest first, shapes we cannot pick that
+    the ray passes, truncated). The instance data is copied inside the loop (Blender reuses it while iterating).'''
+    hits, shapes, seen = [], [], 0
+    for inst in depsgraph.object_instances:
+        seen += 1
+        if seen > PICK_INSTANCES:
+            return hits, shapes, True
+        ob = inst.object
+        typ = str(getattr(ob, 'type', ''))
+        if typ not in PICK_SURFACES and typ not in PICK_SHAPES:
+            continue  # cameras, lights, empties: drawn as overlays, not surfaces
+        is_instance = bool(getattr(inst, 'is_instance', False))
+        original = getattr(ob, 'original', ob)
+        if not is_instance:
+            try:
+                if not original.visible_get():
+                    continue
+            except Exception:  # noqa: BLE001 - unknown: keep it (the depsgraph listed it as visible)
+                pass
+        recorded = None if is_instance else rec['objects'].get(_uid(original))
+        matrix = recorded if recorded is not None else inst.matrix_world.copy()
+        try:
+            inverse = matrix.inverted()
+        except ValueError:
+            continue  # zero scale: nothing to see
+        local_origin = inverse @ origin
+        local_direction = (inverse @ (origin + direction)) - local_origin
+        corners = getattr(ob, 'bound_box', None)
+        if corners is not None and not _box_hit(corners, local_origin, local_direction):
+            continue
+        host = getattr(getattr(inst, 'instance_object', None), 'original', None) if is_instance else None
+        try:
+            found, location, normal, face = ob.ray_cast(local_origin, local_direction)
+        except (RuntimeError, TypeError, ValueError, AttributeError):
+            if typ in PICK_SHAPES and corners is not None:
+                t = _box_entry(corners, local_origin, local_direction)
+                if t is not None:
+                    shapes.append({'object': original, 'type': typ, 'distance': ((matrix @ (local_origin + local_direction * t)) - origin).dot(direction), 'host': host})
+            continue
+        if not found:
+            continue
+        world = matrix @ location
+        distance = (world - origin).dot(direction)
+        if distance <= 0:
+            continue
+        try:
+            world_normal = (matrix.to_3x3().inverted().transposed() @ normal).normalized()
+        except (ValueError, AttributeError):
+            world_normal = normal
+        material, nodes = None, None
+        try:
+            index = ob.data.polygons[face].material_index
+            slot = ob.material_slots[index].material if index < len(ob.material_slots) else None
+            if slot is not None:
+                material = str(slot.name)
+                tree = getattr(slot, 'node_tree', None) if getattr(slot, 'use_nodes', False) else None
+                nodes = len(tree.nodes) if tree is not None else None
+        except Exception:  # noqa: BLE001 - no material info: say nothing about it
+            pass
+        pid = getattr(inst, 'persistent_id', None)
+        hits.append({'distance': distance, 'world': world, 'normal': world_normal, 'face': int(face), 'type': typ, 'object': original,
+                     'instance': is_instance, 'host': host, 'pid': [int(x) for x in pid] if pid is not None else None,
+                     'rid': int(getattr(inst, 'random_id', 0) or 0), 'matrix': 'recorded' if recorded is not None else 'now',
+                     'material': material, 'material_nodes': nodes})
+    hits.sort(key=lambda h: h['distance'])
+    shapes.sort(key=lambda s: s['distance'])
+    return hits, shapes, False
+
+
+def changes_since(rec, scene, edits, shape_rev):
+    now = {_uid(o): o for o in list(scene.objects)[:PICK_OBJECTS]}
+    moved = [k for k, m in rec['objects'].items() if k in now and now[k].matrix_world != m]
+    return {'time': rec['frame'] != (getattr(scene, 'frame_current', 0), float(getattr(scene, 'frame_subframe', 0.0) or 0.0)),
+            'moved': len(moved), 'added': [k for k in now if k not in rec['objects']], 'removed': len([k for k in rec['objects'] if k not in now]),
+            'edits': edits - rec['edits'], 'shapes': shape_rev - rec['shape_rev'], 'moved_keys': moved}
+
+
+def pick_in_frame(rec, u, v, scene, depsgraph, paths, edits, shape_rev, now):
+    '''The read-only pick itself (module level so it is testable without a connection). paths = {'obj': name -> structure
+    path, 'mod': (object name, modifier name) -> path} from the snapshot the app has (or a fresh one).'''
+    reply = {'v': 1, 'frameId': rec['id'], 'readOnly': True, 'notes': [], 'candidates': []}
+    reply['frame'] = {'ageMs': int(round((now - rec['at']) * 1000)), 'sceneFrame': rec['frame'][0], 'nowFrame': getattr(scene, 'frame_current', 0),
+                      'view': rec['perspective'], 'camera': rec['camera'], 'cameraNow': getattr(getattr(scene, 'camera', None), 'name', None),
+                      'shading': rec['shading'], 'xray': rec['xray'], 'size': list(rec['size'])}
+    try:
+        origin, direction = frame_ray(rec, u, v)
+    except ValueError:
+        reply['unknown'] = {'code': 'view-matrix'}
+        return reply
+    hits, shapes, truncated = _cast(depsgraph, rec, origin, direction)
+    changed = changes_since(rec, scene, edits, shape_rev)
+    reply['changed'] = {k: (len(v) if isinstance(v, list) else v) for k, v in changed.items() if k != 'moved_keys'}
+    if rec['scene_name'] != str(getattr(scene, 'name', '')):
+        reply['notes'].append({'code': 'scene-renamed', 'then': rec['scene_name'][:64], 'now': str(getattr(scene, 'name', ''))[:64]})
+    if truncated:
+        reply['notes'].append({'code': 'instances-truncated', 'limit': PICK_INSTANCES})
+    if rec['more_objects']:
+        reply['notes'].append({'code': 'objects-truncated', 'limit': PICK_OBJECTS})
+    if rec['xray'] or rec['shading'] == 'WIREFRAME':
+        reply['notes'].append({'code': 'see-through', 'shading': rec['shading'], 'xray': rec['xray']})
+    obj_path = lambda o: paths['obj'].get(getattr(o, 'name', None))
+    if not hits:
+        if shapes:
+            s = shapes[0]
+            reply['unknown'] = {'code': 'unsupported', 'type': s['type'], 'object': s['object'].name[:128], 'path': obj_path(s['object'])}
+        else:
+            reply['unknown'] = {'code': 'nothing-hit'}
+        return reply
+    hit = hits[0]
+    obj = hit['object']
+    blocker = shapes[0] if shapes and shapes[0]['distance'] < hit['distance'] else None
+    # How sure: the same moment, the same shapes moved back to where they were, or the shape as it is now
+    nothing_changed = not (changed['time'] or changed['moved'] or changed['added'] or changed['removed'] or changed['edits'] or changed['shapes'])
+    if nothing_changed:
+        basis, grade = 'same-frame', 'RUNTIME_OBSERVED'
+    elif not hit['instance'] and _uid(obj) in changed['added']:
+        basis, grade = 'new-since', 'HYPOTHESIS'
+    elif hit['instance']:
+        basis, grade = 'now-shape', 'HYPOTHESIS'  # instance places are not recorded per frame
+    elif changed['edits'] or changed['shapes'] or (changed['time'] and shape_may_change(obj)):
+        basis, grade = 'now-shape', 'HYPOTHESIS'
+    else:
+        basis, grade = 'rigid-replay', 'RECONSTRUCTED'  # only places changed: cast with the places of that frame
+    if changed['removed'] and grade != 'HYPOTHESIS':
+        basis, grade = 'removed-since', 'HYPOTHESIS'
+    if blocker is not None:
+        grade = 'HYPOTHESIS'
+        reply['notes'].append({'code': 'unsupported-in-front', 'type': blocker['type'], 'object': blocker['object'].name[:128], 'path': obj_path(blocker['object'])})
+    if basis != 'same-frame':
+        reply['notes'].append({'code': basis, 'time': changed['time'], 'moved': changed['moved'], 'added': len(changed['added']),
+                               'removed': changed['removed'], 'edits': changed['edits'], 'shapes': changed['shapes'],
+                               'why': shape_may_change(obj) if not hit['instance'] else ['instance']})
+    cands = reply['candidates']
+    access, write, readonly = _object_access(obj)
+    shaped_by = hit['host'] if hit['instance'] and hit['host'] is not None else obj
+    has_mods = any(getattr(m, 'show_viewport', True) for m in getattr(shaped_by, 'modifiers', []))
+    hit_info = {'object': obj.name[:128], 'path': obj_path(obj), 'uid': _uid(obj), 'type': hit['type'], 'face': hit['face'],
+                'faceOf': 'evaluated' if (has_mods or hit['instance']) else 'original', 'location': _xyz(hit['world']), 'normal': _xyz(hit['normal']),
+                'distance': round(hit['distance'], 6), 'matrix': hit['matrix'], 'basis': basis}
+    if hit['instance']:
+        host = hit['host']
+        # A geometry instance (no object of its own) answers original = the object that made it (ASSUMPTION A-PK06-API). If a real
+        # Blender gives some other temporary object carrying the maker's name, it is still not a source object: never invent one.
+        source = obj if host is None or (_uid(obj) != _uid(host) and obj.name != host.name and paths['obj'].get(obj.name)) else None
+        hit_info['instance'] = {'host': getattr(host, 'name', None), 'hostPath': obj_path(host) if host is not None else None,
+                                'source': getattr(source, 'name', None), 'sourcePath': obj_path(source) if source is not None else None,
+                                'persistentId': hit['pid'], 'randomId': hit['rid']}
+        lineage = '%s#instance:%s' % (obj_path(host) or getattr(host, 'name', '?'), '.'.join(str(x) for x in (hit['pid'] or [])))
+        cands.append({'kind': 'instance', 'name': (source or host or obj).name[:128], 'path': lineage, 'evidence': grade,
+                      'access': 'OBSERVABLE_ONLY', 'write': False, 'facts': hit_info['instance']})
+        if host is not None:
+            cands.append({'kind': 'instance-host', 'name': host.name[:128], 'path': obj_path(host), 'evidence': 'RUNTIME_OBSERVED',
+                          'access': _object_access(host)[0], 'write': _object_access(host)[1], 'facts': {}})
+        if source is not None:
+            cands.append({'kind': 'instance-source', 'name': source.name[:128], 'path': obj_path(source), 'evidence': 'RUNTIME_OBSERVED',
+                          'access': access, 'write': write, 'facts': {}})
+    else:
+        cands.append({'kind': 'object', 'name': obj.name[:128], 'path': obj_path(obj), 'evidence': grade, 'access': access, 'write': write,
+                      'facts': {'face': hit['face'], 'faceOf': hit_info['faceOf'], 'type': hit['type'], 'readOnly': readonly, 'basis': basis}})
+    if grade == 'RUNTIME_OBSERVED' and blocker is None:
+        cands[0]['weight'] = 1.0
+    reply['hit'] = hit_info
+    # Causes: what made this surface look like this, read from the running Blender (structure, not a guess)
+    mods = list(getattr(shaped_by, 'modifiers', []))[:16]
+    for i, mod in enumerate(mods):
+        enabled = bool(getattr(mod, 'show_viewport', True))
+        cands.append({'kind': 'modifier', 'name': str(mod.name)[:64], 'path': paths['mod'].get((shaped_by.name, mod.name)), 'evidence': 'RUNTIME_OBSERVED',
+                      'access': 'ADAPTER_ADDRESSABLE', 'write': True, 'facts': {'type': str(mod.type), 'index': i + 1, 'of': len(mods), 'enabled': enabled, 'object': shaped_by.name[:128]}})
+        if mod.type == 'NODES':
+            group, inputs = _gn_inputs(mod)
+            mpath = paths['mod'].get((shaped_by.name, mod.name))
+            for entry in inputs:
+                ref = entry.get('value') if isinstance(entry.get('value'), dict) else None
+                cands.append({'kind': 'gn-input', 'name': entry['input'], 'path': mpath, 'evidence': 'RUNTIME_OBSERVED', 'access': 'OBSERVABLE_ONLY', 'write': False,
+                              'facts': dict(entry, modifier=str(mod.name)[:64], group=group)})
+                if ref is not None and paths['obj'].get(ref['id']):
+                    cands.append({'kind': 'gn-object', 'name': ref['id'], 'path': paths['obj'][ref['id']], 'evidence': 'RUNTIME_OBSERVED',
+                                  'access': 'ADAPTER_ADDRESSABLE', 'write': True, 'facts': {'input': entry['input'], 'modifier': str(mod.name)[:64]}})
+            if group is None:
+                cands.append({'kind': 'gn-input', 'name': '', 'path': mpath, 'evidence': 'UNAVAILABLE', 'access': 'OBSERVABLE_ONLY', 'write': False, 'facts': {'modifier': str(mod.name)[:64], 'group': None}})
+    animation = getattr(shaped_by, 'animation_data', None)
+    for fc in (list(getattr(animation, 'drivers', []) or [])[:16] if animation is not None else []):
+        reads = []
+        for var in getattr(fc.driver, 'variables', []):
+            for target in getattr(var, 'targets', []):
+                tid = getattr(target, 'id', None)
+                if tid is not None and getattr(tid, 'name', None) and tid.name not in reads:
+                    reads.append(tid.name)
+        cands.append({'kind': 'driver', 'name': str(fc.data_path)[:128], 'path': obj_path(shaped_by), 'evidence': 'RUNTIME_OBSERVED', 'access': 'OBSERVABLE_ONLY', 'write': False,
+                      'facts': {'expression': str(fc.driver.expression)[:256], 'reads': reads[:8]}})
+        for name in reads[:8]:
+            if paths['obj'].get(name) and name != shaped_by.name:
+                cands.append({'kind': 'driver-reads', 'name': name[:128], 'path': paths['obj'][name], 'evidence': 'RUNTIME_OBSERVED', 'access': 'ADAPTER_ADDRESSABLE', 'write': True,
+                              'facts': {'driver': str(fc.data_path)[:128]}})
+    channels = _fcurves_of(animation)
+    if channels is not None:
+        cands.append({'kind': 'animation', 'name': shaped_by.name[:128], 'path': obj_path(shaped_by), 'evidence': 'RUNTIME_OBSERVED', 'access': 'ADAPTER_ADDRESSABLE', 'write': True,
+                      'facts': {'channels': sorted(set(channels))[:12]}})
+    parent, depth = getattr(shaped_by, 'parent', None), 0
+    while parent is not None and depth < 4:
+        cands.append({'kind': 'parent', 'name': parent.name[:128], 'path': obj_path(parent), 'evidence': 'RUNTIME_OBSERVED', 'access': _object_access(parent)[0], 'write': _object_access(parent)[1],
+                      'facts': {'depth': depth + 1, 'type': str(getattr(parent, 'type', ''))}})
+        parent, depth = getattr(parent, 'parent', None), depth + 1
+    for con in list(getattr(shaped_by, 'constraints', []) or [])[:8]:
+        target = getattr(con, 'target', None)
+        cands.append({'kind': 'constraint', 'name': str(con.name)[:64], 'path': obj_path(shaped_by), 'evidence': 'RUNTIME_OBSERVED', 'access': 'OBSERVABLE_ONLY', 'write': False,
+                      'facts': {'type': str(getattr(con, 'type', '')), 'target': getattr(target, 'name', None), 'targetPath': obj_path(target) if target is not None else None}})
+    keys = getattr(getattr(shaped_by, 'data', None), 'shape_keys', None)
+    if keys is not None:
+        blocks = getattr(keys, 'key_blocks', [])
+        cands.append({'kind': 'shape-keys', 'name': shaped_by.name[:128], 'path': obj_path(shaped_by), 'evidence': 'RUNTIME_OBSERVED', 'access': 'OBSERVABLE_ONLY', 'write': False,
+                      'facts': {'count': len(blocks)}})
+    if hit['material'] is not None:
+        cands.append({'kind': 'material', 'name': hit['material'][:64], 'path': (obj_path(obj) or obj.name) + '#material:' + hit['material'][:64], 'evidence': 'RUNTIME_OBSERVED',
+                      'access': 'OBSERVABLE_ONLY', 'write': False, 'facts': {'nodes': hit['material_nodes'], 'face': hit['face']}})
+    for behind in hits[1:1 + PICK_BEHIND]:
+        b = behind['object']
+        cands.append({'kind': 'behind', 'name': b.name[:128], 'path': obj_path(b), 'evidence': 'HYPOTHESIS', 'access': _object_access(b)[0], 'write': _object_access(b)[1],
+                      'facts': {'distance': round(behind['distance'], 6), 'instance': behind['instance']}})
+    return reply
+
+
 def _free_quietly(offscreen):
     '''Free a GPU offscreen that may already be invalid (scene removed, context lost): never raises.'''
     try:
@@ -803,6 +1277,12 @@ class PictureSender:
         # PK-02 §16.1-7: why the timer path could not draw the last time it tried (e.g. a minimized window has a 0 px
         # 3D view), so the app can say "minimized: the picture pauses" instead of "cause unknown". '' = nothing to say.
         self.timer_idle = ''
+        # PK-06: the frames the app may click on (bounded), writes applied since (a pick says when shapes may differ), and a
+        # counter of changes to the structure other than places (modifier values, custom properties, drivers).
+        self.frame_memory = FrameMemory()
+        self.edit_count = 0
+        self.shape_rev = 0
+        self.last_shape = None
 
     # Old names, kept for readers and tests: True while that path is paused after a failure (it tries again by itself).
     @property
@@ -866,6 +1346,7 @@ class PictureSender:
         for b in (self.draw_breaker, self.timer_breaker, self.structure_breaker):
             b.reset()
         self.index, self.old_file_paths = {}, True
+        self.frame_memory.forget('file', self.frames_sent)  # PK-06: a frame of the old file is not a picture of this one
         self.scene_key, self.next_structure, self.last_structure = None, 0.0, None
         self.timer_black, self.last, self.next_timer_try, self.last_nudge, self.timer_idle = 0, 0.0, 0.0, 0.0, ''
         self.keep_drawing()
@@ -879,6 +1360,8 @@ class PictureSender:
         pointer = getattr(scene, 'as_pointer', None)
         key = (pointer() if callable(pointer) else id(scene), getattr(scene, 'name', ''))
         if self.scene_key is not None and key != self.scene_key:
+            if key[0] != self.scene_key[0]:  # PK-06: another scene (a rename keeps the frames — the pick says it was renamed)
+                self.frame_memory.forget('scene', self.frames_sent)
             self.scene_changes += 1
             self.free_offscreens()
             self.next_structure, self.last_structure = 0.0, None
@@ -892,6 +1375,7 @@ class PictureSender:
             pass
         self.sock, self.connected, self.pending, self.inbuf = None, False, b'', b''
         self.frames_sent, self.frames_drawn, self.last_sent_at = 0, 0, 0.0
+        self.frame_memory.clear()  # PK-06: frame numbers start again on the next connection
         self.last_structure = None  # a new connection gets the structure again
         if getattr(self, 'mcp_started', False):  # BACKGROUND-BUILD-01: MCP는 앱이 켤 때만 — 앱이 떠나면 끔
             mcp_server('stop')
@@ -1071,7 +1555,61 @@ class PictureSender:
             self.timer_black = 0
         self.timer_idle = ''
         self.send_frame(width, height, rgba)
+        self.remember_frame(context, view, width, height, now)
         return True
+
+    def remember_frame(self, context, view, width, height, now):
+        '''PK-06: keep what a later pick on this frame needs. Never stops the picture (a failure is said once, then by pick).'''
+        if not self.connected:
+            return  # the send failed and dropped the connection: there is no frame for the app to click
+        try:
+            self.frame_memory.remember(frame_record(self.frames_sent, context, view, width, height, now, self.file_loads, self.edit_count, self.shape_rev))
+            self.frame_memory.error = ''
+        except Exception as error:  # noqa: BLE001 - picking is optional; the picture goes on
+            if not self.frame_memory.error:
+                print('CW bridge: could not remember the frame for picking: ' + repr(error)[:300], flush=True)
+            self.frame_memory.error = repr(error)[:300]
+
+    def pick_paths(self, scene):
+        '''Structure paths for names, made now from the scene (read-only, the same function as the snapshot, so they are the
+        paths of the structure the app gets). When they differ from the last structure sent (objects added or renamed since,
+        or right after another file was opened — PK-02's gap, when the app still has none), the structure goes out at once
+        and the answer says so — never paths of the old file.'''
+        index = {}
+        blender_snapshot(scene, index)
+        fresh = self.old_file_paths or index != self.index
+        if fresh:
+            self.next_structure = 0.0
+        paths = {'obj': {}, 'mod': {}}
+        for path, where in index.items():
+            if where[0] == 'obj':
+                paths['obj'].setdefault(where[1], path)
+            else:
+                paths['mod'].setdefault((where[1], where[2]), path)
+        return paths, fresh
+
+    def pick(self, request, now):
+        '''PK-06 read-only pick on a frame the app shows. Returns the ack data (see the PK-06 block above).'''
+        frame_id, u, v = request.get('frameId'), request.get('u'), request.get('v')
+        number = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+        if not (isinstance(frame_id, int) and not isinstance(frame_id, bool) and frame_id >= 1 and number(u) and number(v) and 0 <= u < 1 and 0 <= v < 1):
+            return {'v': 1, 'readOnly': True, 'unknown': {'code': 'bad-request'}}
+        rec, why = self.frame_memory.find(frame_id)
+        if rec is None:
+            return {'v': 1, 'frameId': frame_id, 'readOnly': True, 'unknown': why}
+        scene = getattr(bpy.context, 'scene', None)
+        if scene is None or _scene_pointer(scene) != rec['scene']:
+            return {'v': 1, 'frameId': frame_id, 'readOnly': True, 'unknown': {'code': 'scene', 'then': rec['scene_name'][:64], 'now': str(getattr(scene, 'name', ''))[:64]}}
+        if rec['file_loads'] != self.file_loads:
+            return {'v': 1, 'frameId': frame_id, 'readOnly': True, 'unknown': {'code': 'file'}}
+        getter = getattr(bpy.context, 'evaluated_depsgraph_get', None)
+        if getter is None:
+            return {'v': 1, 'frameId': frame_id, 'readOnly': True, 'unknown': {'code': 'no-depsgraph'}}
+        paths, fresh = self.pick_paths(scene)
+        reply = pick_in_frame(rec, float(u), float(v), scene, getter(), paths, self.edit_count, self.shape_rev, now)
+        if fresh:
+            reply['notes'].append({'code': 'paths-fresh'})
+        return reply
 
     def free_timer_offscreen(self):
         if self.timer_offscreen is not None:
@@ -1100,6 +1638,7 @@ class PictureSender:
                 print('CW bridge: structure paused in this Blender, trying again by itself: ' + repr(error)[:300], flush=True)
             return
         self.structure_breaker.ok()
+        self.count_shape_changes(body)
         if body == self.last_structure or len(body) > 2 * 1024 * 1024:
             return
         self.last_structure = body
@@ -1111,6 +1650,18 @@ class PictureSender:
             pass
         except OSError:
             self.drop()
+
+    def count_shape_changes(self, body):
+        '''PK-06: +1 when something other than places changed in the structure (modifier values, custom properties,
+        drivers, objects): a pick on an older frame then says the shape may differ. Places are recorded per frame instead.'''
+        try:
+            ops = json.loads(body.decode('utf-8'))['ops']
+            key = json.dumps([[o['path'], [p for p in o['pars'] if not TRANSFORM_PAR.fullmatch(str(p.get('name')))]] for o in ops], separators=(',', ':'))
+        except (ValueError, KeyError, TypeError):
+            return
+        if self.last_shape is not None and key != self.last_shape:
+            self.shape_rev += 1
+        self.last_shape = key
 
     def read_commands(self):
         '''App -> Blender on the same connection ('CWC1' + uint32 length + JSON). Returns how many commands ran.'''
@@ -1147,6 +1698,8 @@ class PictureSender:
                 continue
             ran += 1
             result = self.run(command)
+            if result is not None and result[0] and any(k in command for k in PICK_WRITES):
+                self.edit_count += 1  # PK-06: a pick on a frame from before this write says the shape may differ
             if result is not None:
                 self.answer(command, *result)
         if self.acks and self.sock is not None:
@@ -1216,6 +1769,9 @@ class PictureSender:
                     self.reset_picture(now)
                 return (True, '', self.status(now))
             return attempt('picture ' + command['picture'], picture)
+        if isinstance(command.get('pick'), dict):
+            # PK-06: read-only — answers which real object (and what made it) is at that point of that frame
+            return attempt('pick', lambda: (True, '', self.pick(command['pick'], time.monotonic())))
         if command.get('mcp') in ('start', 'stop'):
             def mcp():
                 done, detail = mcp_server(command['mcp'])

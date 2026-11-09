@@ -7,6 +7,7 @@ import json
 import pathlib
 import struct
 import unittest
+import types
 
 from fake_bpy import Scene, load_bridge
 
@@ -863,3 +864,402 @@ class Minimized(Base):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+# ---------------- PK-06: 결과 그림 위에서 실제 Blender 물체 고르기(읽기만) ----------------
+
+def _uv(view, win, p):
+    """월드 점 p가 그 장(보기·투영 행렬)의 어디에 그려지나 — 0..1, v는 위에서부터(앱이 보는 대로)."""
+    from fake_bpy import Vector
+    c = (win @ view) @ Vector((p[0], p[1], p[2], 1.0))
+    return ((c[0] / c[3] + 1) / 2, (1 - c[1] / c[3]) / 2)
+
+
+class PickBase(Base):
+    """카메라는 (0,-10,0)에서 원점을 봄(+Y 방향). 물체는 시험마다 world()로 깐다. 다리 연결은 socketpair(고정 포트 없음)."""
+
+    def setUp(self):
+        super().setUp()
+        import socket
+        import types
+        self.fb = __import__('fake_bpy')
+        self.clock = [500.0]
+        self.bb.time = types.SimpleNamespace(monotonic=lambda: self.clock[0], sleep=lambda s: None)
+        self.sender = self.bb.PictureSender()
+        self.app, theirs = socket.socketpair()
+        self.addCleanup(self.app.close)
+        theirs.setblocking(False)
+        self.app.setblocking(False)
+        self.sender.sock, self.sender.connected, self.sender.session = theirs, True, 1
+        self.ctx = self.scene.bpy.context
+
+    def world(self, *objs):
+        bpy = self.scene.bpy
+        objects = self.fb.Objects()
+        for o in objs:
+            dict.__setitem__(objects, o.name, o)
+        self.scene.objects = bpy.data.objects = objects
+        self.ctx.scene.objects = list(objs)
+        return objs
+
+    def mesh_object(self, name, at=(0, 0, 0), h=1.0, mods=(), materials=None):
+        o = self.fb.Object(name, 'MESH', data=self.fb.cube_mesh(name + 'Mesh', h, materials), mods=mods)
+        o.matrix_world = self.fb.Matrix.Translation(at)
+        return o
+
+    def shoot(self, n=1):
+        """다리가 그림 n장을 보낸 것처럼(그 장의 행렬을 기억). 마지막 장 번호를 돌려줌."""
+        for _ in range(n):
+            self.sender.check_scene()  # capture()가 그리기 전에 하는 것
+            self.sender.frames_sent += 1
+            self.sender.remember_frame(self.ctx, self.ctx.region_data, 960, 540, self.clock[0])
+            self.clock[0] += 1 / 15
+        return self.sender.frames_sent
+
+    def uv(self, p):
+        rd = self.ctx.region_data
+        return _uv(rd.view_matrix, rd.window_matrix, p)
+
+    def pick(self, frame_id, u, v):
+        reply = self.sender.pick({'frameId': frame_id, 'u': u, 'v': v}, self.clock[0])
+        json.dumps(reply)  # 그대로 앱으로 보낼 수 있어야 함
+        self.assertTrue(reply['readOnly'])
+        return reply
+
+    def kinds(self, reply):
+        return [c['kind'] for c in reply['candidates']]
+
+
+class Pick(PickBase):
+    def test_two_overlapping_meshes_the_front_one_is_the_answer_and_the_hidden_one_is_only_behind(self):
+        front, back = self.world(self.mesh_object('Front', at=(0, -2, 0)), self.mesh_object('Back', at=(0, 3, 0), h=2))
+        frame = self.shoot()
+        r = self.pick(frame, 0.5, 0.5)
+        self.assertNotIn('unknown', r)
+        self.assertEqual(r['hit']['object'], 'Front')
+        self.assertEqual(r['hit']['path'], '/Front', '앱이 받은 구조의 경로로')
+        self.assertEqual(r['hit']['location'], [0.0, -3.0, 0.0], '앞면(카메라 쪽) 실제 자리')
+        self.assertEqual(r['hit']['normal'], [0.0, -1.0, 0.0])
+        first = r['candidates'][0]
+        self.assertEqual((first['kind'], first['evidence'], first['weight']), ('object', 'RUNTIME_OBSERVED', 1.0))
+        behind = [c for c in r['candidates'] if c['kind'] == 'behind']
+        self.assertEqual([c['name'] for c in behind], ['Back'], '가려진 것은 뒤에 있다고만(이 픽셀의 주인이라고 하지 않음)')
+        self.assertEqual(behind[0]['evidence'], 'HYPOTHESIS')
+        # 앞 물체 옆, 뒤 물체만 보이는 자리
+        u, v = self.uv((1.9, 1.0, 0))
+        self.assertEqual(self.pick(frame, u, v)['hit']['object'], 'Back')
+        self.assertEqual(self.pick(frame, 0.02, 0.02)['unknown'], {'code': 'nothing-hit'})
+
+    def test_a_modifier_deformed_surface_is_picked_where_it_is_drawn_not_where_the_mesh_was(self):
+        disp = self.fb.Modifier('Displace', 'DISPLACE', strength=3.0)
+        self.world(self.mesh_object('Bumped', mods=[disp]))
+        frame = self.shoot()
+        self.assertEqual(self.pick(frame, 0.5, 0.5)['unknown'], {'code': 'nothing-hit'}, '원래 메시 자리(z=0)에는 이제 아무것도 없음')
+        u, v = self.uv((0, -1, 3))
+        r = self.pick(frame, u, v)
+        self.assertEqual(r['hit']['object'], 'Bumped')
+        self.assertEqual(r['hit']['faceOf'], 'evaluated', '모디파이어 뒤 면 번호(원래 면이라고 하지 않음)')
+        mod = [c for c in r['candidates'] if c['kind'] == 'modifier']
+        self.assertEqual([(c['name'], c['path'], c['facts']['type'], c['facts']['enabled']) for c in mod], [('Displace', '/Bumped/Displace', 'DISPLACE', True)])
+        disp.show_viewport = False
+        frame = self.shoot()
+        self.assertEqual(self.pick(frame, 0.5, 0.5)['hit']['object'], 'Bumped', '보기에서 끈 모디파이어는 그림에도 없음')
+
+    def test_geometry_nodes_instances_say_their_lineage_and_an_unnamed_shape_says_the_source_is_unknown(self):
+        rock = self.mesh_object('Rock', h=0.5)
+        rock.hidden = True  # 원본은 숨기고 복제만 보임
+        gn = self.fb.Modifier('GeometryNodes', 'NODES')
+        gn.node_group = types.SimpleNamespace(name='Scatter Rocks', interface=types.SimpleNamespace(items_tree=[
+            types.SimpleNamespace(item_type='SOCKET', in_out='INPUT', identifier='Socket_0', name='Geometry', socket_type='NodeSocketGeometry'),
+            types.SimpleNamespace(item_type='SOCKET', in_out='INPUT', identifier='Socket_1', name='Count', socket_type='NodeSocketInt'),
+            types.SimpleNamespace(item_type='SOCKET', in_out='INPUT', identifier='Socket_2', name='Instance', socket_type='NodeSocketObject'),
+            types.SimpleNamespace(item_type='SOCKET', in_out='INPUT', identifier='Socket_3', name='Scale', socket_type='NodeSocketFloat'),
+            types.SimpleNamespace(item_type='SOCKET', in_out='OUTPUT', identifier='Socket_9', name='Geometry', socket_type='NodeSocketGeometry')]))
+        gn['Socket_1'], gn['Socket_2'], gn['Socket_3_use_attribute'], gn['Socket_3_attribute_name'] = 5, rock, True, 'size'
+        gn.instances = [(self.fb.Matrix(), rock), (self.fb.Matrix.Translation((3, 0, 0)), self.fb.cube_mesh('blob', 0.5))]
+        gn.keep_mesh = False
+        host = self.fb.Object('Scatter', 'MESH', data=self.fb.cube_mesh('ScatterMesh'), mods=[gn])
+        self.world(host, rock)
+        frame = self.shoot()
+        r = self.pick(frame, 0.5, 0.5)
+        inst = r['hit']['instance']
+        self.assertEqual((inst['host'], inst['hostPath'], inst['source'], inst['sourcePath']), ('Scatter', '/Scatter', 'Rock', '/Rock'))
+        self.assertEqual(inst['persistentId'][:2], [1, 0])
+        self.assertEqual(r['candidates'][0]['path'], '/Scatter#instance:1.0.0.0.0.0.0.0', '경로 + 인스턴스 계보(persistent id)')
+        self.assertEqual(r['candidates'][0]['access'], 'OBSERVABLE_ONLY', '복제 하나는 직접 못 고침 — 만든 쪽을 고침')
+        self.assertEqual(self.kinds(r)[:3], ['instance', 'instance-host', 'instance-source'])
+        inputs = {c['name']: c['facts'] for c in r['candidates'] if c['kind'] == 'gn-input'}
+        self.assertEqual(inputs['Count']['value'], 5)
+        self.assertEqual(inputs['Instance']['value'], {'id': 'Rock', 'kind': 'MESH'})
+        self.assertEqual(inputs['Scale']['attribute'], 'size', '속성에서 읽는 입력은 그렇다고')
+        self.assertEqual(inputs['Count']['group'], 'Scatter Rocks')
+        self.assertNotIn('value', inputs['Geometry'], '모양 입력에는 값이 없음(지어내지 않음)')
+        self.assertIn(('gn-object', 'Rock', '/Rock'), [(c['kind'], c['name'], c['path']) for c in r['candidates']])
+        u, v = self.uv((3, -0.5, 0))
+        blob = self.pick(frame, u, v)['hit']['instance']
+        self.assertEqual((blob['host'], blob['source'], blob['sourcePath']), ('Scatter', None, None), '이름 없는 모양: 원래 물체를 지어내지 않음')
+
+    def test_an_object_that_moved_after_the_frame_is_found_where_it_was_seen(self):
+        cube = self.world(self.mesh_object('Mover'))[0]
+        frame = self.shoot()
+        cube.matrix_world = self.fb.Matrix.Translation((5, 0, 0))
+        self.ctx.scene.frame_current = 2
+        r = self.pick(frame, 0.5, 0.5)
+        self.assertEqual(r['hit']['object'], 'Mover', '그 장의 자리(기록한 변환)로 쏨 — 지금은 옆으로 갔어도')
+        self.assertEqual((r['hit']['basis'], r['candidates'][0]['evidence']), ('rigid-replay', 'RECONSTRUCTED'))
+        self.assertNotIn('weight', r['candidates'][0])
+        self.assertEqual(r['changed']['moved'], 1)
+        self.assertEqual(r['hit']['location'], [0.0, -1.0, 0.0], '그 장의 세계 자리')
+        self.assertEqual(self.pick(self.shoot(), 0.5, 0.5)['unknown'], {'code': 'nothing-hit'}, '새 장에서는 지금 자리')
+
+    def test_a_moving_object_whose_shape_can_change_with_time_is_only_a_hypothesis(self):
+        cube = self.world(self.mesh_object('Wobbly', mods=[self.fb.Modifier('Displace', 'DISPLACE', strength=0.0)]))[0]
+        frame = self.shoot()
+        cube.matrix_world = self.fb.Matrix.Translation((5, 0, 0))
+        self.ctx.scene.frame_current = 7
+        r = self.pick(frame, 0.5, 0.5)
+        self.assertEqual((r['hit']['basis'], r['candidates'][0]['evidence']), ('now-shape', 'HYPOTHESIS'))
+        note = [n for n in r['notes'] if n['code'] == 'now-shape'][0]
+        self.assertEqual((note['time'], note['why']), (True, ['modifiers']))
+
+    def test_an_app_edit_after_the_frame_makes_the_shape_a_hypothesis(self):
+        self.world(self.mesh_object('Edited'))
+        frame = self.shoot()
+        self.sender.edit_count += 1  # (통로 시험은 아래 Through)
+        self.assertEqual(self.pick(frame, 0.5, 0.5)['candidates'][0]['evidence'], 'HYPOTHESIS')
+
+    def test_several_cameras_the_pick_uses_the_camera_of_that_frame(self):
+        a, b = self.world(self.mesh_object('SeenByA'), self.mesh_object('SeenByB', at=(20, 0, 0)))
+        rd = self.ctx.region_data
+        cam_a, cam_b = types.SimpleNamespace(name='CamA'), types.SimpleNamespace(name='CamB')
+        rd.view_perspective, self.ctx.scene.camera = 'CAMERA', cam_a
+        frame = self.shoot()
+        rd.view_matrix = self.fb.look_at((20, -10, 0), (20, 0, 0))
+        self.ctx.scene.camera = cam_b
+        later = self.shoot()
+        r = self.pick(frame, 0.5, 0.5)
+        self.assertEqual((r['hit']['object'], r['frame']['camera'], r['frame']['cameraNow'], r['frame']['view']), ('SeenByA', 'CamA', 'CamB', 'CAMERA'))
+        self.assertEqual(r['candidates'][0]['evidence'], 'RUNTIME_OBSERVED', '카메라를 바꿔도 장면은 그대로 — 그 장 기준으로 정확')
+        self.assertEqual(self.pick(later, 0.5, 0.5)['hit']['object'], 'SeenByB')
+
+    def test_orthographic_view(self):
+        self.world(self.mesh_object('Flat', at=(2, 0, 0)))
+        self.ctx.region_data.window_matrix = self.fb.orthographic(8, 4.5)
+        u, v = self.uv((2, 0, 0))
+        self.assertAlmostEqual(u, 0.625)
+        self.assertEqual(self.pick(self.shoot(), u, v)['hit']['object'], 'Flat')
+
+    def test_scene_renamed_still_answers_and_says_so_another_scene_is_unknown(self):
+        self.world(self.mesh_object('Thing'))
+        frame = self.shoot()
+        self.ctx.scene.name = 'Shot A'
+        r = self.pick(frame, 0.5, 0.5)
+        self.assertEqual(r['hit']['object'], 'Thing')
+        self.assertIn({'code': 'scene-renamed', 'then': 'Scene', 'now': 'Shot A'}, r['notes'])
+        other = types.SimpleNamespace(name='Other', objects=self.ctx.scene.objects, frame_current=1, frame_subframe=0.0, camera=None)
+        self.ctx.scene = other
+        self.assertEqual(self.pick(frame, 0.5, 0.5)['unknown'], {'code': 'scene', 'then': 'Scene', 'now': 'Other'}, '다른 장면: 그 장의 물체가 아님')
+        self.sender.check_scene()  # 다음 그림에서 다리도 알아챔
+        self.assertEqual(self.sender.frame_memory.find(frame)[1], {'code': 'scene'})
+
+    def test_curves_are_not_guessed_and_a_curve_in_front_makes_the_mesh_behind_a_hypothesis(self):
+        curve = self.fb.Object('Path', 'CURVE')
+        curve.curve_box = self.fb.cube_mesh('box', 0.5).box()
+        curve.matrix_world = self.fb.Matrix.Translation((0, -5, 0))
+        self.world(curve)
+        frame = self.shoot()
+        self.assertEqual(self.pick(frame, 0.5, 0.5)['unknown'], {'code': 'unsupported', 'type': 'CURVE', 'object': 'Path', 'path': '/Path'})
+        self.world(curve, self.mesh_object('Wall', at=(0, 2, 0), h=2))
+        r = self.pick(self.shoot(), 0.5, 0.5)
+        self.assertEqual(r['hit']['object'], 'Wall')
+        self.assertEqual(r['candidates'][0]['evidence'], 'HYPOTHESIS', '곡선이 가렸을 수 있음 — 벽이라고 단정하지 않음')
+        self.assertIn('unsupported-in-front', [n['code'] for n in r['notes']])
+
+    def test_material_of_that_face_is_named_but_its_shader_is_not_claimed(self):
+        cube = self.mesh_object('Glassy', materials=[0, 0, 1, 1, 0, 0])
+        cube.material_slots = [types.SimpleNamespace(material=types.SimpleNamespace(name='Stone', use_nodes=False)),
+                               types.SimpleNamespace(material=types.SimpleNamespace(name='Glass', use_nodes=True, node_tree=types.SimpleNamespace(nodes=[1, 2, 3])))]
+        self.world(cube)
+        r = self.pick(self.shoot(), 0.5, 0.5)
+        mat = [c for c in r['candidates'] if c['kind'] == 'material'][0]
+        self.assertEqual((mat['name'], mat['facts']['nodes'], mat['access'], mat['path']), ('Glass', 3, 'OBSERVABLE_ONLY', '/Glassy#material:Glass'))
+
+    def test_parent_driver_constraint_and_animation_are_causes(self):
+        empty = self.fb.Object('Control Empty', 'EMPTY')
+        driver = types.SimpleNamespace(data_path='modifiers["Displace"].strength', driver=types.SimpleNamespace(expression='var * 0.5', variables=[types.SimpleNamespace(targets=[types.SimpleNamespace(id=empty)])]))
+        cube = self.fb.Object('Driven', 'MESH', data=self.fb.cube_mesh('m'), parent=empty, mods=[self.fb.Modifier('Displace', 'DISPLACE')], drivers=[driver])
+        cube.animation_data.action = types.SimpleNamespace(fcurves=[types.SimpleNamespace(data_path='location'), types.SimpleNamespace(data_path='location'), types.SimpleNamespace(data_path='rotation_euler')])
+        cube.constraints = [types.SimpleNamespace(name='Track To', type='TRACK_TO', target=empty)]
+        self.world(empty, cube)
+        r = self.pick(self.shoot(), 0.5, 0.5)
+        by = {c['kind']: c for c in r['candidates']}
+        self.assertEqual((by['driver']['name'], by['driver']['facts']['expression'], by['driver']['facts']['reads']), ('modifiers["Displace"].strength', 'var * 0.5', ['Control Empty']))
+        self.assertEqual(by['driver-reads']['path'], '/Control_Empty')
+        self.assertEqual((by['parent']['name'], by['parent']['path']), ('Control Empty', '/Control_Empty'))
+        self.assertEqual((by['constraint']['facts']['type'], by['constraint']['facts']['targetPath']), ('TRACK_TO', '/Control_Empty'))
+        self.assertEqual(by['animation']['facts']['channels'], ['location', 'rotation_euler'])
+
+    def test_a_linked_object_is_shown_read_only(self):
+        cube = self.mesh_object('FromLibrary')
+        cube.library = types.SimpleNamespace(filepath='//lib.blend')
+        self.world(cube)
+        first = self.pick(self.shoot(), 0.5, 0.5)['candidates'][0]
+        self.assertEqual((first['access'], first['write'], first['facts']['readOnly']), ('OBSERVABLE_ONLY', False, 'linked'))
+
+    def test_old_unsent_and_bad_frames_are_unknown_with_the_reason_and_memory_stays_bounded(self):
+        self.world(self.mesh_object('Still'))
+        last = self.shoot(100)
+        self.assertEqual(len(self.sender.frame_memory.frames), self.bb.PICK_FRAMES, '기억은 최근 30장만')
+        records = list(self.sender.frame_memory.frames.values())
+        self.assertTrue(all(r['objects'] is records[0]['objects'] for r in records), '아무것도 안 움직이면 행렬을 장마다 복사하지 않음')
+        self.assertEqual(self.pick(1, 0.5, 0.5)['unknown'], {'code': 'too-old', 'oldest': last - 29, 'latest': last, 'kept': 30})
+        self.assertEqual(self.pick(last + 1, 0.5, 0.5)['unknown'], {'code': 'not-sent', 'latest': last})
+        for bad in ({'frameId': 0, 'u': 0.5, 'v': 0.5}, {'frameId': last, 'u': 1.0, 'v': 0.5}, {'frameId': True, 'u': 0.5, 'v': 0.5}, {'frameId': last, 'u': float('nan'), 'v': 0}, {'frameId': last}):
+            self.assertEqual(self.sender.pick(bad, self.clock[0])['unknown'], {'code': 'bad-request'}, bad)
+        self.sender.drop()
+        self.assertEqual(self.sender.frame_memory.frames, {}, '새 연결이면 장 번호를 처음부터 — 옛 장은 버림')
+
+    def test_an_object_added_after_the_last_structure_gets_its_path_and_the_structure_goes_out_now(self):
+        self.world(self.mesh_object('Early'))
+        self.sender.send_structure(100.0)
+        self.assertEqual(self.pick(self.shoot(), 0.5, 0.5)['notes'], [], '앱이 가진 구조와 같으면 아무 말 없음')
+        self.world(self.mesh_object('Late'))
+        self.sender.next_structure = 99.0
+        r = self.pick(self.shoot(), 0.5, 0.5)
+        self.assertEqual((r['hit']['path'], r['notes']), ('/Late', [{'code': 'paths-fresh'}]))
+        self.assertEqual(self.sender.next_structure, 0.0)
+
+    def test_right_after_opening_another_file_old_frames_are_refused_and_new_ones_get_fresh_paths(self):
+        self.world(self.mesh_object('OldThing'))
+        self.sender.send_structure(100.0)
+        old = self.shoot()
+        self.scene.open_file('C:/work/other.blend', objects=[])
+        self.world(self.mesh_object('NewThing'))
+        self.sender.file_changed()  # (다리의 load_post가 부르는 것)
+        self.assertEqual(self.pick(old, 0.5, 0.5)['unknown'], {'code': 'file'}, '옛 파일의 장 — 같은 자리에 새 파일 물체가 있어도 답하지 않음')
+        self.sender.next_structure = 99.0
+        r = self.pick(self.shoot(), 0.5, 0.5)
+        self.assertEqual((r['hit']['object'], r['hit']['path']), ('NewThing', '/NewThing'), '앱이 곧 받을 새 구조의 경로(옛 파일 경로 아님)')
+        self.assertIn({'code': 'paths-fresh'}, r['notes'])
+        self.assertEqual(self.sender.next_structure, 0.0, '새 구조를 바로 보내게 함')
+
+    def test_picking_changes_nothing_in_blender(self):
+        empty, cube = self.world(self.fb.Object('E', 'EMPTY'), self.mesh_object('C', mods=[self.fb.Modifier('Displace', 'DISPLACE')]))
+        frame = self.shoot()
+        before = json.dumps(self.bb.blender_snapshot(self.ctx.scene))
+        matrices = [o.matrix_world.copy() for o in (empty, cube)]
+        for _ in range(3):
+            self.pick(frame, 0.5, 0.5)
+            self.pick(frame, 0.1, 0.9)
+        self.assertEqual(json.dumps(self.bb.blender_snapshot(self.ctx.scene)), before)
+        self.assertEqual([o.matrix_world for o in (empty, cube)], matrices)
+        self.assertEqual((self.sender.edit_count, sorted(self.scene.bpy.data.objects.keys())), (0, ['C', 'E']))
+
+    def test_a_failure_to_remember_never_stops_the_picture_and_is_said_by_the_pick(self):
+        self.world(self.mesh_object('X'))
+        self.ctx.region_data.view_matrix = 'not a matrix'
+        self.shoot()
+        self.assertIn('AttributeError', self.sender.frame_memory.error)
+        self.assertEqual(self.pick(1, 0.5, 0.5)['unknown']['code'], 'record-failed')
+
+
+class PickThrough(PickBase):
+    """앱 → 같은 그림 연결의 CWC1 {"pick": …} → CWK1 답(data). 그사이 앱이 값을 고치면 그 뒤 고르기는 모양을 추정이라고."""
+
+    def ask(self, command):
+        body = json.dumps(dict(command, v=1)).encode()
+        self.app.sendall(b'CWC1' + struct.pack('>I', len(body)) + body)
+        self.sender.read_commands()
+        buf = b''
+        for _ in range(1000):  # 앞서 보낸 그림(2MB)이 소켓 버퍼보다 커서 다리가 남은 것을 계속 보내게 함
+            try:
+                chunk = self.app.recv(1 << 20)
+            except BlockingIOError:
+                chunk = b''
+            buf += chunk
+            if not chunk and not self.sender.pending:
+                break
+            self.sender.ready(self.clock[0])
+        while len(buf) >= 8:
+            size = struct.unpack('>I', buf[4:8])[0]
+            kind, body = buf[:4], buf[8:8 + size]
+            buf = buf[8 + size:]
+            if kind == b'CWK1':
+                answer = json.loads(body)
+                if answer['ack'] == command['ack']:
+                    return answer
+        self.fail('no answer')
+
+    def test_capture_remembers_the_frame_and_the_app_pick_comes_back_on_the_same_connection(self):
+        self.world(self.mesh_object('Cube'))
+        self.sender.send_structure(100.0)
+        self.assertTrue(self.sender.capture())  # 진짜 그리기 길(가짜 GPU) — 그 장의 행렬을 기억
+        self.assertEqual(list(self.sender.frame_memory.frames), [1])
+        answer = self.ask({'ack': 'p1', 'pick': {'frameId': 1, 'u': 0.5, 'v': 0.5}})
+        self.assertEqual(answer['status'], 'applied')
+        self.assertEqual((answer['data']['hit']['path'], answer['data']['readOnly']), ('/Cube', True))
+        self.assertEqual(self.ask({'ack': 'p2', 'set': {'path': '/Cube', 'par': 'location_x', 'value': 0.0}})['status'], 'applied')
+        self.assertEqual(self.sender.edit_count, 1)
+        again = self.ask({'ack': 'p3', 'pick': {'frameId': 1, 'u': 0.5, 'v': 0.5}})['data']
+        self.assertEqual(again['candidates'][0]['evidence'], 'HYPOTHESIS', '그 장 뒤에 앱이 Blender를 고침')
+        self.assertEqual(self.ask({'ack': 'p4', 'pick': {'frameId': 'x'}})['data']['unknown'], {'code': 'bad-request'})
+
+    def test_a_pick_that_raises_is_refused_and_the_bridge_goes_on(self):
+        self.world(self.mesh_object('Cube'))
+        self.sender.capture()
+        self.sender.pick = lambda request, now: 1 / 0
+        answer = self.ask({'ack': 'p9', 'pick': {'frameId': 1, 'u': 0.5, 'v': 0.5}})
+        self.assertEqual((answer['status'], answer['detail'][:13]), ('rejected', 'pick refused:'))
+
+
+FIXTURE = pathlib.Path(__file__).resolve().parents[2] / 'app' / 'src' / 'loop' / 'blender-pick.fixture.json'
+
+
+class PickFixture(PickBase):
+    """다리 답 모양과 앱 해석(app/src/loop/blender-pick.ts)이 어긋나지 않게: 진짜 다리 코드가 가짜 장면에서 낸 답을 파일로 두고,
+    앱 시험(vitest blender-pick.test.ts)이 같은 파일을 읽는다. 다리를 바꿔 답이 달라지면 이 시험이 실패 → CW_WRITE_PICK_FIXTURE=1로 다시 써서
+    앱 시험도 함께 확인. 장면 시험 내용은 Pick 시험들과 같음."""
+
+    def answers(self):
+        fb = self.fb
+        fb._UIDS[0] = 0
+        out = {}
+        front = self.mesh_object('Front', at=(0, -2, 0), mods=[fb.Modifier('Subdivision', 'SUBSURF', levels=2)])
+        front.material_slots = [types.SimpleNamespace(material=types.SimpleNamespace(name='Clay', use_nodes=True, node_tree=types.SimpleNamespace(nodes=[1, 2])))]
+        back = self.mesh_object('Back', at=(0, 3, 0), h=2)
+        self.world(front, back)
+        self.sender.send_structure(100.0)  # 앱이 이 구조를 이미 받음
+        frame = self.shoot()
+        out['exact'] = self.pick(frame, 0.5, 0.5)
+        front.matrix_world = fb.Matrix.Translation((6, -2, 0))
+        self.ctx.scene.frame_current = 5
+        out['movedWithModifier'] = self.pick(frame, 0.5, 0.5)
+        out['notSent'] = self.sender.pick({'frameId': frame + 5, 'u': 0.5, 'v': 0.5}, self.clock[0])
+        rock = self.mesh_object('Rock', h=0.5)
+        rock.hidden = True
+        gn = fb.Modifier('GeometryNodes', 'NODES')
+        gn.node_group = types.SimpleNamespace(name='Scatter Rocks', interface=types.SimpleNamespace(items_tree=[
+            types.SimpleNamespace(item_type='SOCKET', in_out='INPUT', identifier='Socket_1', name='Count', socket_type='NodeSocketInt'),
+            types.SimpleNamespace(item_type='SOCKET', in_out='INPUT', identifier='Socket_2', name='Instance', socket_type='NodeSocketObject')]))
+        gn['Socket_1'], gn['Socket_2'] = 5, rock
+        gn.instances = [(fb.Matrix(), rock), (fb.Matrix.Translation((3, 0, 0)), fb.cube_mesh('blob', 0.5))]
+        gn.keep_mesh = False
+        self.ctx.scene.frame_current = 1
+        self.world(fb.Object('Scatter', 'MESH', data=fb.cube_mesh('ScatterMesh'), mods=[gn]), rock)
+        frame = self.shoot()
+        out['instance'] = self.pick(frame, 0.5, 0.5)
+        u, v = self.uv((3, -0.5, 0))
+        out['geometryInstance'] = self.pick(frame, u, v)
+        curve = fb.Object('Path', 'CURVE')
+        curve.curve_box = fb.cube_mesh('box', 0.5).box()
+        curve.matrix_world = fb.Matrix.Translation((0, -5, 0))
+        self.world(curve)
+        out['curve'] = self.pick(self.shoot(), 0.5, 0.5)
+        return out
+
+    def test_fixture_is_what_the_bridge_answers(self):
+        import os
+        text = json.dumps(self.answers(), ensure_ascii=False, indent=1, sort_keys=True) + '\n'
+        if os.environ.get('CW_WRITE_PICK_FIXTURE') == '1':
+            FIXTURE.write_text(text, encoding='utf-8')
+        self.assertEqual(FIXTURE.read_text(encoding='utf-8'), text, '다리 답이 바뀜 — CW_WRITE_PICK_FIXTURE=1로 다시 쓰고 vitest blender-pick도 확인')
