@@ -118,17 +118,19 @@ ipcMain.handle('cw:library-write', (event, json) => {
 });
 
 // PK-16 (b) 분석 사본(PK16-Q1·Q2, 2026-11-09 13:59): 사람이 운영체제 열기 창에서 원본 .blend/.toe를 고름 → 원본 옆에 새 이름 사본(원본은 읽기만,
-// 있으면 덮지 않음). 앱은 Blender·TD에서 파일을 열지 않는다 — 사본 경로를 보여 주고 사람이 연다. 렌더러는 경로를 정하지 못함(열기 창만).
+// 있으면 덮지 않음). 앱은 Blender·TD·Max에서 파일을 열지 않는다 — 사본 경로를 보여 주고 사람이 연다. 렌더러는 경로를 정하지 못함(열기 창만, 필터 종류만 고름).
+// PK-15 요청 1절: .maxpat 사본은 데스크톱이 읽어 줌(readMaxpat — 기록한 사본과 그 폴더의 이름 맞는 이웃만).
 let sourceIntake = null;
 const getSourceIntake = () => (sourceIntake ??= createSourceIntake({
   storeFile: path.join(app.getPath('userData'), 'source-intakes.json'),
-  pickFile: async () => {
+  pickFile: async (app) => {
+    const all = { blender: { name: 'Blender', extensions: ['blend'] }, touchdesigner: { name: 'TouchDesigner', extensions: ['toe'] }, max: { name: 'Max patch', extensions: ['maxpat', 'maxhelp'] } };
     const r = await dialog.showOpenDialog(mainWindow, { title: '분석할 원본 고르기(옆에 사본을 만들어요 — 원본은 그대로)', properties: ['openFile'],
-      filters: [{ name: 'Blender · TouchDesigner', extensions: ['blend', 'toe'] }] });
+      filters: app && all[app] ? [all[app]] : [{ name: 'Blender · TouchDesigner · Max', extensions: ['blend', 'toe', 'maxpat', 'maxhelp'] }] });
     return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
   },
 }));
-for (const [channel, method] of [['cw:source-intake-pick', 'pick'], ['cw:source-intake-list', 'list'], ['cw:source-intake-check', 'check']]) {
+for (const [channel, method] of [['cw:source-intake-pick', 'pick'], ['cw:source-intake-list', 'list'], ['cw:source-intake-check', 'check'], ['cw:source-intake-read-maxpat', 'readMaxpat']]) {
   ipcMain.handle(channel, (event, payload) => {
     assertTrustedFrame(event);
     try { return getSourceIntake()[method](payload); } catch (e) { return { status: 'error', detail: String(e && e.message || e) }; }

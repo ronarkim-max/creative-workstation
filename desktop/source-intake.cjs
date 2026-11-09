@@ -10,7 +10,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
-const ALLOWED = new Map([['.blend', 'blender'], ['.toe', 'touchdesigner']]);
+// PK-15 요청 1절(작업자 C3·C4, 총괄 지시 2026-11-09): .maxpat·.maxhelp도 같은 길(원본 옆 사본 · 앱은 Max에서 열지 않음 — 분석은 파일에서).
+const ALLOWED = new Map([['.blend', 'blender'], ['.toe', 'touchdesigner'], ['.maxpat', 'max'], ['.maxhelp', 'max']]);
+const APPS = new Set(['blender', 'touchdesigner', 'max']);
+const MAXPAT_MAX = 4_000_000, NEIGHBOR_MAX = 1_000_000, NEIGHBORS_MAX = 64;
+// 이웃 파일 이름: 경로가 아니라 이름만(구분자·드라이브·제어 문자·'..' 없음). 한국어 이름도 됨(Max 추상화 이름이 한국어일 수 있음).
+const NEIGHBOR_NAME = /^[^\\/:*?"<>|\u0000-\u001f]{1,120}\.(maxpat|gendsp|js|json|txt)$/iu;
 const MAX_RECORDS = 50;
 const MAX_TRIES = 50;
 
@@ -38,10 +43,11 @@ function samePath(a, b, platform = process.platform) {
 function kindOf(file) { return ALLOWED.get(path.extname(String(file)).toLowerCase()) || null; }
 
 /** 원본 옆에 사본 하나. 원본은 읽기만. 실패하면 이유(만든 사본은 지우지 않음 — 우리가 만든 것이라도 사람 폴더에서 몰래 지우지 않음, 경로를 알려 줌). */
-async function makeAnalysisCopy(originalPath, now = Date.now()) {
+async function makeAnalysisCopy(originalPath, now = Date.now(), wantApp = null) {
   if (typeof originalPath !== 'string' || !path.isAbsolute(originalPath)) return { status: 'rejected', detail: '절대 경로가 아니에요' };
   const app = kindOf(originalPath);
-  if (!app) return { status: 'rejected', detail: '.blend 또는 .toe 파일만 사본을 만들어요' };
+  if (!app) return { status: 'rejected', detail: '.blend · .toe · .maxpat 파일만 사본을 만들어요' };
+  if (wantApp && app !== wantApp) return { status: 'rejected', detail: `이 자리는 ${wantApp} 파일만 받아요(고른 것은 ${app} 파일)` };
   let st0;
   try { st0 = await fs.promises.stat(originalPath); } catch (e) { return { status: 'missing', detail: `원본을 못 찾아요: ${e.code || e.message}` }; }
   if (!st0.isFile()) return { status: 'rejected', detail: '파일이 아니에요' };
@@ -90,18 +96,20 @@ function createIntakeStore(file) {
 }
 
 /**
- * IPC 쪽 묶음. pickFile = () => Promise<string|null>(사람이 고른 원본 경로 — 운영체제 열기 창, main.cjs가 줌).
+ * IPC 쪽 묶음. pickFile = (app|null) => Promise<string|null>(사람이 고른 원본 경로 — 운영체제 열기 창, main.cjs가 줌. app = 열기 창 필터).
  * pick(): 사람이 고름 → 사본 · list(): 기록 · check({id, openPath}): 열린 파일이 기록의 사본/원본일 때만 다시 잼.
  */
 function createSourceIntake({ storeFile, pickFile, now = () => Date.now(), platform = process.platform }) {
   const store = createIntakeStore(storeFile);
   const safe = (fn) => async (input) => { try { return await fn(input); } catch (e) { return { status: 'error', detail: String((e && e.message) || e).slice(0, 300) }; } };
   return {
+    // 렌더러는 **어느 프로그램 파일을 고를지**(열기 창 필터)만 말할 수 있고, 경로는 정하지 못함 — 사람이 열기 창에서 고름
     pick: safe(async (input) => {
-      if (input !== undefined && input !== null && (typeof input !== 'object' || Object.keys(input).length)) return { status: 'rejected', detail: '받는 값이 없어요(원본은 사람이 열기 창에서 고름)' };
-      const chosen = await pickFile();
+      if (input !== undefined && input !== null && (typeof input !== 'object' || Object.keys(input).some((k) => k !== 'app') || (input.app !== undefined && !APPS.has(input.app)))) return { status: 'rejected', detail: '받는 값은 {app}뿐이에요(원본은 사람이 열기 창에서 고름)' };
+      const wantApp = (input && input.app) || null;
+      const chosen = await pickFile(wantApp);
       if (!chosen) return { status: 'cancelled' };
-      const r = await makeAnalysisCopy(chosen, now());
+      const r = await makeAnalysisCopy(chosen, now(), wantApp);
       if (r.record) store.add(r.record);
       return r;
     }),
@@ -118,6 +126,30 @@ function createSourceIntake({ storeFile, pickFile, now = () => Date.now(), platf
       try { openSha256 = await sha256File(matches === 'copy' ? r.copyPath : r.originalPath); } catch (e) { return { status: 'missing', detail: `열린 파일을 디스크에서 못 찾아요(${e.code || e.message}) — 저장 안 한 새 파일?` }; }
       try { originalShaNow = await sha256File(r.originalPath); } catch { originalShaNow = null; }
       return { status: 'ok', matches, openSha256, originalShaNow, record: r };
+    }),
+    // PK-15 요청 1절: 기록한 Max 사본만 읽음(원본은 다시 열지 않음) + 그 폴더의 이름 맞는 이웃 파일(추상화·gen·js — Q2: 사본 폴더 = 원본 폴더라 이름이 그대로 찾아짐).
+    readMaxpat: safe(async (input) => {
+      if (!input || typeof input !== 'object' || Object.keys(input).some((k) => k !== 'id' && k !== 'want')) return { status: 'rejected', detail: '{id, want}만' };
+      if (typeof input.id !== 'string' || input.id.length > 64 || (input.want !== undefined && !Array.isArray(input.want))) return { status: 'rejected', detail: 'id·want 모양이 아니에요' };
+      const r = store.get(input.id);
+      if (!r || r.app !== 'max') return { status: 'unknown-id' };
+      let st;
+      try { st = await fs.promises.stat(r.copyPath); } catch (e) { return { status: 'missing', detail: `사본을 못 찾아요(${e.code || e.message}) — 지워졌나요?` }; }
+      if (!st.isFile() || st.size > MAXPAT_MAX) return { status: 'rejected', detail: '파일이 아니거나 4 MB보다 커요' };
+      const bytes = await fs.promises.readFile(r.copyPath);
+      const sha = crypto.createHash('sha256').update(bytes).digest('hex');
+      if (sha !== r.copySha256) return { status: 'copy-changed', detail: '사본이 기록 뒤 바뀜(누가 Max에서 저장?) — 새 사본을 만들어 주세요' };
+      const dir = path.dirname(r.copyPath), bundle = {}, skipped = [];
+      for (const want of (input.want || []).slice(0, NEIGHBORS_MAX)) {
+        if (typeof want !== 'string' || !NEIGHBOR_NAME.test(want) || want.includes('..') || want.startsWith('.') || want.includes('.cw-analysis-')) { skipped.push(String(want).slice(0, 120)); continue; }
+        const p = path.join(dir, want);
+        if (path.dirname(p) !== dir) { skipped.push(want); continue; }
+        try {
+          const s = await fs.promises.lstat(p); // 심볼릭 링크는 따라가지 않음(그 폴더 밖을 읽는 통로가 되지 않게)
+          if (s.isFile() && s.size <= NEIGHBOR_MAX) bundle[want] = await fs.promises.readFile(p, 'utf8'); else skipped.push(want);
+        } catch { /* 없는 이웃 — bundle에 없음 = 앱이 "없음"으로 말함 */ }
+      }
+      return { status: 'read', name: path.basename(r.originalPath), text: bytes.toString('utf8'), sha256Bytes: sha, record: r, bundle, skipped };
     }),
   };
 }

@@ -3,7 +3,7 @@ import blendText from './blend-source.fixture.json?raw'
 import toeText from './toe-source.fixture.json?raw'
 import { blendBoundary, blendCandidates, blendStructure, channelTrajectory, driverObservations, meshObservations, parseBlendReply, pythonToExpr, type BlendAnalysis } from './blend-source.ts'
 import { filterFidelity, parseToeReply, toeBoundary, toeCandidates, toeStructure, type ToeAnalysis } from './toe-source.ts'
-import { applyPrinciple, checkIntake, cleanIntakes, cleanKnowledge, findIntake, intakeSha, compareObserved, EPL_SOURCE_EXPERIMENTS, planSourceExperiment, reconstructionAblation, recordOf, type SourceMeta } from './blend-toe-knowledge.ts'
+import { applyPrinciple, checkIntake, cleanIntakes, cleanKnowledge, findIntake, intakeSha, principleNode, compareObserved, EPL_SOURCE_EXPERIMENTS, planSourceExperiment, reconstructionAblation, recordOf, type SourceMeta } from './blend-toe-knowledge.ts'
 import { externalClosure, tearExternal } from './external-fragment.ts'
 import { createSeedProject } from '../model/seed.ts'
 import { executeTransaction, type Transaction } from '../model/commands.ts'
@@ -223,7 +223,21 @@ describe('PK-16 능력으로: 두 원본의 서로 다른 원리 → 새 작품 
     expect(findIntake(xs, 'D:/art/a.blend', 'touchdesigner')?.id).toBe('td')
     expect(findIntake(xs, 'D:/art/other.blend', 'blender')).toBeNull()
     expect(findIntake(xs, null, 'blender')).toBeNull()
-    expect(cleanIntakes([...xs, { ...xs[0], originalSha256: 'nope' }, { ...xs[0], app: 'max' }, null, 'x', { ...xs[0], copyPath: '' }])).toHaveLength(3)
+    expect(cleanIntakes([...xs, { ...xs[0], originalSha256: 'nope' }, { ...xs[0], app: 'maya' }, null, 'x', { ...xs[0], copyPath: '' }])).toHaveLength(3)
     expect(cleanIntakes({ intakes: xs })).toEqual([])
+  })
+
+  it('PK-15 요청 6절: Max에서 온 원리 기록도 같은 검사기·같은 식 노드("Max 원리:") · 출처 프로그램을 모르는 기록은 버림', () => {
+    const base = gnRec()
+    const maxRec = { ...base, principleId: 'max-1', claim: '* 0.5 → mtof', origin: { app: 'max' as const, file: 'A.maxpat', kind: 'maxpat-chain' as const, where: { patcher: 'p voice', boxes: ['obj-3', 'obj-7'] } } }
+    const clean = cleanKnowledge(JSON.parse(JSON.stringify(maxRec)))
+    expect(clean?.origin).toEqual(maxRec.origin)
+    const n = principleNode(clean!, 'n-max')
+    expect('error' in n ? n.error : n.label).toBe('Max 원리: * 0.5 → mtof')
+    expect('error' in n ? [] : n.tags).toContain('from-max')
+    expect(cleanKnowledge({ ...maxRec, origin: { ...maxRec.origin, app: 'maya' } })).toBeNull()
+    expect(cleanKnowledge({ ...maxRec, origin: undefined })).toBeNull()
+    expect(cleanKnowledge({ ...maxRec, origin: { ...maxRec.origin, file: 'x'.repeat(2000) } })).toBeNull()
+    expect(cleanIntakes([{ id: 'm', app: 'max', originalPath: 'D:/a.maxpat', originalSha256: SHA, copyPath: 'D:/a.cw-analysis-1.maxpat', copySha256: SHA, copiedAt: 1 }])).toHaveLength(1)
   })
 })

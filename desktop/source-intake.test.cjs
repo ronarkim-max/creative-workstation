@@ -114,3 +114,66 @@ test('PK-16 경로 비교: Windows는 대소문자·구분자 무시, 다른 체
   assert.equal(samePath('/art/Garden.blend', '/art/garden.blend', 'linux'), false);
   assert.equal(samePath('/art/./garden.blend', '/art/garden.blend', 'linux'), true);
 });
+
+// PK-15 요청 1절(.maxpat — 같은 길, 기록한 사본과 그 폴더의 이름 맞는 이웃만 읽음)
+test('PK-15 .maxpat 사본: 원본 옆 사본 · readMaxpat은 기록한 Max 사본만 · 이웃은 이름만(../·절대·구분자·우리 사본·링크는 안 읽음)', async () => {
+  const d = tmp(), data = tmp(), outside = tmp();
+  const text = JSON.stringify({ patcher: { boxes: [{ box: { id: 'obj-1', text: 'voice' } }], lines: [] } });
+  const f = original(d, 'A.maxpat', Buffer.from(text)), before = sha(f), mtime = fs.statSync(f).mtimeMs;
+  fs.writeFileSync(path.join(d, 'voice.maxpat'), '{"patcher":{}}');
+  fs.writeFileSync(path.join(d, '목소리.gendsp'), 'gen');
+  fs.writeFileSync(path.join(outside, 'secret.json'), 'secret');
+  let linked = false;
+  try { fs.symlinkSync(path.join(outside, 'secret.json'), path.join(d, 'link.json')); linked = true; } catch { /* 링크를 못 만드는 체제 */ }
+  let chosen = f;
+  const si = createSourceIntake({ storeFile: path.join(data, 's.json'), pickFile: async (app) => { assert.equal(app, 'max'); return chosen; }, now: () => NOW });
+  const r = await si.pick({ app: 'max' });
+  assert.equal(r.status, 'ok');
+  assert.equal(r.record.app, 'max');
+  assert.equal(path.dirname(r.record.copyPath), d);
+  assert.equal(path.basename(r.record.copyPath), 'A.cw-analysis-20261109-142005.maxpat');
+  const got = await si.readMaxpat({ id: r.record.id, want: ['voice.maxpat', '목소리.gendsp', 'nope.maxpat', '../secret.json', path.join(outside, 'secret.json'), 'sub/x.maxpat', 'A.cw-analysis-20261109-142005.maxpat', 'link.json', 'x.wav'] });
+  assert.equal(got.status, 'read');
+  assert.equal(got.text, text);
+  assert.equal(got.sha256Bytes, before);
+  assert.equal(got.name, 'A.maxpat');
+  assert.deepEqual(Object.keys(got.bundle).sort(), ['voice.maxpat', '목소리.gendsp'].sort(), '없는 이웃은 bundle에 없음 = 없음');
+  assert.ok(!Object.values(got.bundle).includes('secret'), '폴더 밖·링크는 읽지 않음');
+  if (linked) assert.ok(got.skipped.includes('link.json'));
+  assert.equal(sha(f), before, '원본 바이트 그대로');
+  assert.equal(fs.statSync(f).mtimeMs, mtime, '원본 시각 그대로');
+  // 다른 프로그램 기록 · 모르는 id · 모양
+  chosen = original(d, 'g.blend');
+  const b = await createSourceIntake({ storeFile: path.join(data, 's.json'), pickFile: async () => chosen, now: () => NOW }).pick();
+  assert.equal((await si.readMaxpat({ id: b.record.id })).status, 'unknown-id', 'Max 기록만');
+  assert.equal((await si.readMaxpat({ id: 'nope' })).status, 'unknown-id');
+  assert.equal((await si.readMaxpat({ id: r.record.id, path: f })).status, 'rejected');
+  assert.equal((await si.readMaxpat({ id: r.record.id, want: 'voice.maxpat' })).status, 'rejected');
+  // 사본이 Max에서 저장돼 바뀌면 읽지 않음
+  fs.appendFileSync(r.record.copyPath, ' ');
+  assert.equal((await si.readMaxpat({ id: r.record.id })).status, 'copy-changed');
+});
+
+test('PK-15 .maxpat: 4 MB 넘는 사본은 읽지 않음 · 사본이 지워졌으면 missing', async () => {
+  const d = tmp(), data = tmp(), f = original(d, 'big.maxpat', Buffer.alloc(4_000_001, 0x20));
+  const si = createSourceIntake({ storeFile: path.join(data, 's.json'), pickFile: async () => f, now: () => NOW });
+  const r = await si.pick({ app: 'max' });
+  assert.equal(r.status, 'ok');
+  assert.equal((await si.readMaxpat({ id: r.record.id })).status, 'rejected');
+  fs.unlinkSync(r.record.copyPath);
+  assert.equal((await si.readMaxpat({ id: r.record.id })).status, 'missing');
+});
+
+test('PK-16 열기 창 필터: 렌더러는 프로그램 종류만 말함 — 다른 종류 파일이 골라지면 사본을 만들지 않음 · 모르는 종류·경로는 거절', async () => {
+  const d = tmp(), data = tmp(), f = original(d, 'net.toe', Buffer.from('TOE'));
+  const asked = [];
+  const si = createSourceIntake({ storeFile: path.join(data, 's.json'), pickFile: async (app) => { asked.push(app); return f; }, now: () => NOW });
+  const n = listing(d).length;
+  assert.equal((await si.pick({ app: 'blender' })).status, 'rejected', '.toe를 Blender 자리에서');
+  assert.equal(listing(d).length, n, '아무것도 안 만듦');
+  assert.equal((await si.pick({ app: 'maya' })).status, 'rejected');
+  assert.equal((await si.pick({ app: 'touchdesigner', path: '/x' })).status, 'rejected');
+  assert.equal((await si.pick({ app: 'touchdesigner' })).status, 'ok');
+  assert.equal((await si.pick()).status, 'ok', '필터 없이(모든 종류)');
+  assert.deepEqual(asked, ['blender', 'touchdesigner', null]);
+});

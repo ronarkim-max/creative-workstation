@@ -18,16 +18,20 @@ import { exprNode } from './templates.ts'
 import { prepare, type Tx, type TxTarget } from './external-transaction.ts'
 
 export type Evidence = 'SOURCE_VERIFIED' | 'RUNTIME_OBSERVED' | 'EXPERIMENT_SUPPORTED' | 'RECONSTRUCTED' | 'HYPOTHESIS' | 'UNAVAILABLE'
-export type SourceApp = 'blender' | 'touchdesigner'
+/** 'max' = PK-15 요청 6절(.maxpat 파일 분석 — 같은 원리 기록·같은 검사기·같은 식 노드) */
+export type SourceApp = 'blender' | 'touchdesigner' | 'max'
+export const SOURCE_APPS: readonly SourceApp[] = ['blender', 'touchdesigner', 'max']
+const APP_LABEL: Record<SourceApp, { name: string; tag: string }> = { blender: { name: 'Blender', tag: 'from-blender' }, touchdesigner: { name: 'TD', tag: 'from-td' }, max: { name: 'Max', tag: 'from-max' } }
 
 /** 구조에서 찾은 원리 후보 하나(아직 저장·적용 안 함). expr이 없으면 옮기지 못한 것 — 이유는 stops. */
 export interface PrincipleCandidate {
   id: string
   app: SourceApp
-  kind: 'driver' | 'gn-chain' | 'feedback' | 'filter'
+  /** 'maxpat-chain' · 'gen' = PK-15(.maxpat 상자 사슬 · gen~ 코드) */
+  kind: 'driver' | 'gn-chain' | 'feedback' | 'filter' | 'maxpat-chain' | 'gen'
   /** 무엇을 계산하나(사람 말) */
   claim: string
-  where: { path?: string | null; tree?: string; node?: string; socket?: string; prop?: string; ops?: string[] }
+  where: { path?: string | null; tree?: string; node?: string; socket?: string; prop?: string; ops?: string[]; /** PK-15: 하위 패치 경로 · 상자 id */ patcher?: string; boxes?: string[] }
   /** 우리 식 언어로 옮긴 계산(없으면 못 옮김) */
   expr?: string
   stops?: string
@@ -110,6 +114,9 @@ export function cleanKnowledge(v: unknown): KnowledgeRecord | null {
   if (!r.evidence.every((e) => typeof e === 'object' && e !== null && str((e as EvidenceEntry).operation, 80) && grades.has((e as EvidenceEntry).grade))) return null
   // 실험 등급은 실험 기록(operation 'experiment:…')이 있을 때만 — 손으로 고친 파일이 등급을 올리지 못하게
   if (r.evidence.some((e) => (e as EvidenceEntry).grade === 'EXPERIMENT_SUPPORTED' && !(e as EvidenceEntry).operation.startsWith('experiment:'))) return null
+  // 출처: 어느 프로그램·어느 파일·어느 종류 — 노드 이름표가 이것으로 정해지므로 모르는 값은 버림
+  const o = r.origin as { app?: unknown; file?: unknown; kind?: unknown; where?: unknown } | undefined
+  if (typeof o !== 'object' || o === null || !SOURCE_APPS.includes(o.app as SourceApp) || !str(o.file, 1024) || !str(o.kind, 40) || typeof o.where !== 'object' || o.where === null) return null
   return JSON.parse(JSON.stringify(r)) as KnowledgeRecord
 }
 
@@ -121,8 +128,10 @@ export function principleNode(rec: KnowledgeRecord, id: string): GraphNode | { e
   const n = exprNode(id, rec.mathOrAlgorithm.source)
   const effects: EffectKind[] = [...(p.usesState ? ['stateful' as const] : []), ...(p.usesTime ? ['reads-time' as const] : [])]
   n.effects = effects.length ? effects : ['pure']
-  n.label = `${rec.origin.app === 'blender' ? 'Blender' : 'TD'} 원리: ${rec.claim}`.slice(0, 120)
-  n.tags = [rec.origin.app === 'blender' ? 'from-blender' : 'from-td', 'principle', `principle:${rec.principleId}`.slice(0, 120)]
+  const app = APP_LABEL[rec.origin.app]
+  if (!app) return { error: '어느 프로그램에서 온 원리인지 모르는 기록이에요' }
+  n.label = `${app.name} 원리: ${rec.claim}`.slice(0, 120)
+  n.tags = [app.tag, 'principle', `principle:${rec.principleId}`.slice(0, 120)]
   return n
 }
 
@@ -205,7 +214,7 @@ export function cleanIntakes(v: unknown): IntakeRecord[] {
   const str = (x: unknown): x is string => typeof x === 'string' && x.length > 0 && x.length <= 1024
   return v.filter((r): r is IntakeRecord => typeof r === 'object' && r !== null && str((r as IntakeRecord).originalPath) && str((r as IntakeRecord).copyPath)
     && hex((r as IntakeRecord).originalSha256) && hex((r as IntakeRecord).copySha256) && Number.isFinite((r as IntakeRecord).copiedAt)
-    && ((r as IntakeRecord).app === undefined || (r as IntakeRecord).app === 'blender' || (r as IntakeRecord).app === 'touchdesigner')
+    && ((r as IntakeRecord).app === undefined || SOURCE_APPS.includes((r as IntakeRecord).app!))
     && ((r as IntakeRecord).id === undefined || (typeof (r as IntakeRecord).id === 'string' && (r as IntakeRecord).id!.length <= 64))).slice(-50)
 }
 

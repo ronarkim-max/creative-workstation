@@ -62,9 +62,10 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   blenderAnalyze: payload => ipcRenderer.invoke('cw:blender-analyze', payload),
   tdAnalyze: payload => ipcRenderer.invoke('cw:td-analyze', payload),
   // PK-16 (b): 원본은 사람이 열기 창에서 고름 → 옆에 사본(원본 읽기만) · 열린 파일이 그 사본인지 지문으로 확인. 앱이 Blender·TD에서 파일을 열지 않음
-  sourceIntakePick: () => ipcRenderer.invoke('cw:source-intake-pick'),
+  sourceIntakePick: payload => ipcRenderer.invoke('cw:source-intake-pick', payload),
   sourceIntakeList: () => ipcRenderer.invoke('cw:source-intake-list'),
   sourceIntakeCheck: payload => ipcRenderer.invoke('cw:source-intake-check', payload),
+  sourceIntakeReadMaxpat: payload => ipcRenderer.invoke('cw:source-intake-read-maxpat', payload), // PK-15 요청 1절
   mcpBuild: payload => ipcRenderer.invoke('cw:mcp-build', payload),
   mcpUndo: payload => ipcRenderer.invoke('cw:mcp-undo', payload),
   mcpStatus: () => ipcRenderer.invoke('cw:mcp-status'),

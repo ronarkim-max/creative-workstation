@@ -554,10 +554,10 @@ function PrincipleTaker({ source, store }: { source: 'td' | 'blender'; store: Do
   const pick = async () => {
     setPicking(true); setIntakeNote('')
     try {
-      const r = await c!.sourceIntakePick!()
+      const r = await c!.sourceIntakePick!({ app }) // 열기 창에 이 프로그램 파일만(경로는 사람이 고름)
       if (r.status !== 'ok') { setIntakeNote(`${PICK_TEXT[r.status] ?? r.status}${r.detail ? ` · ${r.detail}` : ''}`); if (r.record) await loadIntakes(); return }
       await loadIntakes()
-      setIntakeNote(`사본을 만들었어요(원본은 그대로 · 원본 지문 ${short(r.record!.originalSha256)} = 사본 지문). 이제 ${(r.record!.app === 'touchdesigner' ? 'TouchDesigner' : r.record!.app === 'blender' ? 'Blender' : '그 프로그램')}에서 아래 사본을 직접 여세요.`)
+      setIntakeNote(`사본을 만들었어요(원본은 그대로 · 원본 지문 ${short(r.record!.originalSha256)} = 사본 지문). 이제 ${appName}에서 아래 사본을 직접 여세요.`)
     } catch (e) { setIntakeNote(`못 만들었어요: ${e instanceof Error ? e.message : String(e)}`) } finally { setPicking(false) }
   }
   /** 열린 파일이 앱이 만든 사본인지: 기록에서 찾고 → 데스크톱이 그 파일만 다시 잼(기록에 없는 경로는 데스크톱이 읽지 않음) */

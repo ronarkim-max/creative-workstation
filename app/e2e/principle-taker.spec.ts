@@ -101,7 +101,7 @@ test('분석 사본(TD): 원본 고르기 → 원본 옆 사본 경로 보임(�
       askLocalAI: no, sendOsc: no, blenderRequest: no,
       startTdPicture: () => Promise.resolve({ status: 'listening' }), stopTdPicture: () => Promise.resolve({}), onTdFrame: on('tf'), onTdStructure: on('ts'),
       tdAnalyze: () => Promise.resolve({ status: 'applied', detail: '', data: toe }),
-      sourceIntakePick: (...args: unknown[]) => { w.__picks++; if (args.length) return Promise.resolve({ status: 'rejected' }); w.__list = [record]; return Promise.resolve({ status: 'ok', record }) },
+      sourceIntakePick: (x: unknown) => { w.__picks++; if (JSON.stringify(x) !== '{"app":"touchdesigner"}') return Promise.resolve({ status: 'rejected' }); /* 렌더러는 필터 종류만 — 경로 없음 */ w.__list = [record]; return Promise.resolve({ status: 'ok', record }) },
       sourceIntakeList: () => Promise.resolve({ status: 'ok', intakes: w.__list }),
       sourceIntakeCheck: (x: { id: string; openPath: string }) => { w.__checks.push(x); return Promise.resolve({ status: 'ok', matches: 'copy', openSha256: w.__openSha, originalShaNow: SHA, record }) },
     })
