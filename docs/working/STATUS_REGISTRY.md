@@ -173,3 +173,4 @@
 | PK-04 공통 실행 계약 | IMPLEMENTED — `loop/executor-contract.ts`(읽어 내는 계약, 저장 형식 불변) | unit 8 | **UNVERIFIED** | W1 FM 노드 mock 플래그 불일치 발견 → 고침(작품 1에서만, fixture 한 줄) · `pk-reports/PK-04.md` |
 | PK-05 선택 계약 v0 | 계약 `loop/selection-contract.ts` + 결과 화면 연결 1단계 `loop/result-selection.ts`(고른 것 → 누가 만들었나·근거, 고른 물체 패널) | unit 5 · e2e 1줄(artwork PD-03, CI) | **UNVERIFIED** | TD 장 번호·받은 시각(오래된 장 판정)은 B 다음 일 · TD/Blender 물체 고르기는 PK-06·07 |
 | PK-18 외부 쓰기 거래 | 계약 v0만 — `loop/external-transaction.ts`(상태 기계·기록) · 데스크톱·다리 연결 NOT STARTED(C 배정) | unit 5 | **UNVERIFIED** | 이 전까지 새 자동 쓰기 켜지 않음(사용자 규칙 5) |
+| PK-12 AI 관찰 루프 | PARTIAL — 1단계 `loop/evidence-observer.ts`(고치기 반복에 실행 계약 근거, 새로 생긴 문제만) · AI 패널 연결 | unit 3 | **UNVERIFIED** | 실제 AI 두 경로 비교·PCM/선택 증거 묶음 남음 · `pk-reports/PK-12.md` |

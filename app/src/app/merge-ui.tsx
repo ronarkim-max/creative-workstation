@@ -1,4 +1,5 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
+import { withContract } from '../loop/evidence-observer.ts' // PK-12: 고치기 반복에 실행 계약 근거
 import type { DocumentStore } from '../model/history.ts'
 import type { Version } from '../loop/branch.ts'
 import { mergeNeeds, mergeOps, mergePlan, mergeTouches, type MergeItem } from '../loop/merge.ts'
@@ -47,7 +48,7 @@ export function MergePanel({ version, original, onClose, onDone, onAIVersion }: 
     try {
       const base = original.getCommittedState(), graph = describeGraph(base.document)
       const text = aiRepairInstruction(version.name, items.filter((it) => take.has(it.key)), items.filter((it) => it.conflict), needs)
-      const r = await planWithRepair(async (feedback) => (await bridge.askLocalAIPlan!({ instruction: text, graph, feedback })).content, base, 3, undefined, observerFor(base), localAIError)
+      const r = await planWithRepair(async (feedback) => (await bridge.askLocalAIPlan!({ instruction: text, graph, feedback })).content, base, 3, undefined, withContract(base, observerFor(base)), localAIError)
       if (!r.outcome.ok) { setAiNote(`보정안을 쓸 수 없어요(${r.calls}번 시도): ${r.outcome.problems.slice(0, 3).join(' · ')}`); return }
       const applied = executeTransaction(base, r.outcome.proposal.transaction)
       if (!applied.ok) { setAiNote(`보정안을 넣어 보니 안 돼요: ${applied.error.message}`); return }
