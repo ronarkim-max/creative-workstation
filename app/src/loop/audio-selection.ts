@@ -27,6 +27,7 @@ import type { AudioWindow, SelectionCandidate, SelectionReply } from './selectio
 import { isFmNode } from './fm.ts'
 import { isExprVoice } from './expr-voice.ts'
 import { cutFragment } from './cut.ts'
+import { audioTrajectory, lagOf } from './trajectory.ts'
 import { autoName, downsample, measureTraits, recordFrames, type CaptureRecord } from './capture.ts'
 import type { LibraryItem } from './library.ts'
 import { serializeProject } from '../model/format.ts'
@@ -45,12 +46,19 @@ export interface FmNow { active: boolean; carrier: number; modFreq: number; inde
 export interface ExprNow { source: string; x: number; level: number }
 /** 결과 바퀴가 엔진을 부를 때마다: 그 순간 샘플 번호 + 결과 시각 + 그때 실제로 넣은 규칙 값 */
 export interface ControlNow { frame: number; resultT?: number; fm: ReadonlyMap<string, FmNow>; expr: ReadonlyMap<string, ExprNow>; audible: readonly string[]; volume: number }
+/**
+ * PK-09: 식 소리 처리기가 0.25초마다 보고하는 그 순간 상태 — at = 소리 장치 샘플 번호(그 다음 샘플), own = 그 목소리 자기 시계 샘플 번호(t = own/샘플률),
+ * prev·px·이름 붙인 상태(vars)·그 덩어리의 x(32비트 AudioParam 값). 이 상태에서 renderExprVoice로 이어 그리면 같은 샘플을 다시 낼 수 있다(x가 같으면).
+ */
+export interface ExprVoiceState { at: number; own: number; prev: number; px: number; x: number; vars: number[] }
 /** audio-engine.ts가 부르는 모양(엔진은 이 파일을 실행 시점에 불러오지 않는다 — 타입만) */
 export interface TapListener {
   context(clockId: string, sampleRate: number): void
   chunk(id: string, frame: number, data: Float32Array, n: number, info: TapInfo): void
   control(now: ControlNow): void
   device(state: string): void
+  /** PK-09 식 소리 상태 보고(없는 엔진·옛 엔진은 안 부름) */
+  exprState?(id: string, s: ExprVoiceState): void
 }
 
 /** 한 탭의 고리 버퍼: 절대 샘플 번호로 쓰고 읽는다. 쓴 구간·끊긴 구간을 따로 기억(0으로 채운 곳을 소리라고 하지 않음). */
@@ -69,7 +77,9 @@ export class PcmRing {
   get start(): number | null { return this.written.length ? this.written[0]![0] : null }
 
   push(frame: number, data: ArrayLike<number>, n: number, info: TapInfo = {}): void {
-    if (!Number.isInteger(frame) || frame < 0 || !(n > 0)) return
+    // 덩어리 없이 "버린 수"만 온 알림도 센다(처리기가 덩어리가 떨어진 순간 곧바로 알림 — 그 뒤 덩어리가 끝내 안 와도 0으로 남지 않게)
+    if (!(n > 0)) { const d = info.dropped ?? 0; if (Number.isFinite(d) && d > 0) this.dropped += d; return }
+    if (!Number.isInteger(frame) || frame < 0) return
     n = Math.min(n, data.length)
     if (this.firstFrame === null) this.firstFrame = frame
     const cap = this.capacity
@@ -115,6 +125,8 @@ export class AudioTapStore implements TapListener {
   deviceState = 'unknown'
   readonly rings = new Map<string, PcmRing>()
   readonly controls = new Map<string, ControlEntry[]>()
+  /** PK-09: 식 소리마다 처리기가 보고한 상태(샘플 번호 순, 고리 길이만큼) — 그 샘플부터 같은 소리를 다시 그릴 출발점 */
+  readonly exprStates = new Map<string, ExprVoiceState[]>()
   /** (샘플 번호, 결과 시각) 짝 — 잰 대응 */
   readonly clockPairs: { frame: number; resultT: number }[] = []
   private readonly seconds: number
@@ -128,7 +140,7 @@ export class AudioTapStore implements TapListener {
   context(clockId: string, sampleRate: number): void {
     if (clockId === this.clockId && sampleRate === this.sampleRate) return
     this.clockId = clockId; this.sampleRate = sampleRate
-    this.rings.clear(); this.controls.clear(); this.clockPairs.length = 0 // 다른 시계의 샘플 번호는 섞지 않는다
+    this.rings.clear(); this.controls.clear(); this.exprStates.clear(); this.clockPairs.length = 0 // 다른 시계의 샘플 번호는 섞지 않는다
     this.emit()
   }
   chunk(id: string, frame: number, data: Float32Array, n: number, info: TapInfo): void {
@@ -154,6 +166,15 @@ export class AudioTapStore implements TapListener {
     }
   }
   device(state: string): void { if (state !== this.deviceState) { this.deviceState = state; this.emit() } }
+  exprState(id: string, st: ExprVoiceState): void {
+    if (!Number.isInteger(st.at) || st.at < 0 || !Number.isInteger(st.own) || st.own < 0 || !Number.isFinite(st.prev) || !Number.isFinite(st.px) || !Array.isArray(st.vars)) return
+    const a = this.exprStates.get(id) ?? []
+    if (a.length && st.at <= a[a.length - 1]!.at) a.length = 0 // 시계가 되돌아감(새 처리기) — 섞지 않음
+    a.push({ at: st.at, own: st.own, prev: st.prev, px: st.px, x: Number.isFinite(st.x) ? st.x : 0, vars: st.vars.map((v) => (Number.isFinite(v) ? v : 0)) })
+    const keep = st.at - Math.round(this.seconds * (this.sampleRate || 48000))
+    while (a.length && a[0]!.at < keep) a.shift()
+    this.exprStates.set(id, a)
+  }
   /** 화면이 "고르기"를 열 때 부름: 지금까지의 판(바뀐 것 알림) */
   touch() { this.emit() }
 
@@ -338,19 +359,8 @@ const ruleWhy = (r: VoiceRule | null): string => {
   return `소리 노드${up}${gone}`
 }
 
-/** 들린 소리(리미터 뒤)와 리미터 앞 합의 지연·닮음(정규화 교차상관, 0..maxLag 샘플) */
-export function lagOf(heard: Float32Array, sum: Float32Array, maxLag = 512): { lag: number; correlation: number } | null {
-  let best = -2, lag = 0
-  const n = Math.min(heard.length, sum.length) - maxLag
-  if (n < 64) return null
-  for (let l = 0; l <= maxLag; l++) {
-    let c = 0, a2 = 0, b2 = 0
-    for (let i = 0; i < n; i++) { const a = heard[i + l]!, b = sum[i]!; c += a * b; a2 += a * a; b2 += b * b }
-    const r = a2 > 0 && b2 > 0 ? c / Math.sqrt(a2 * b2) : 0
-    if (r > best) { best = r; lag = l }
-  }
-  return best > -2 ? { lag, correlation: best } : null
-}
+/** 들린 소리(리미터 뒤)와 리미터 앞 합의 지연·닮음 — 함수 본문은 trajectory.ts(PK-09가 같은 대조에 씀, import 고리를 만들지 않게 그쪽에 둠) */
+export { lagOf }
 
 /**
  * 고른 구간·대역 → 누가 그 소리를 냈나. rules(id) = 목소리의 그래프 규칙(voiceRule로). 탭이 없으면 들린 소리만으로 가설만.
@@ -579,6 +589,8 @@ export function audioTearItem(p: Project, revision: number, store: AudioTapStore
   const rule = voiceRule(p, voiceId)
   const ruleNodes = [voiceId, ...rule.upstream.map((u) => u.nodeId)]
   const frag = cutFragment(p, [voiceId], ruleNodes, [], { cutOut: [], carry: [] }, revision)
+  // PK-09: 고른 구간을 숫자로(샘플 시계) + 처리기 출발 상태에서 다시 그려 같은 샘플 대조 — 궤적은 Closure 밖 독립 기록(참조만)
+  const traj = audioTrajectory(store, p, frag, voiceId, w, revision, at)
   const t0 = sel.resultTime?.from
   const r4 = (v: number) => Math.round(v * 10000) / 10000
   const t = env.rms.map((_, i) => r4((t0 ?? 0) + (i * env.hop) / store.sampleRate))
@@ -589,13 +601,14 @@ export function audioTearItem(p: Project, revision: number, store: AudioTapStore
   const media = [`소리 ${rule.label}`, `고른 구간 ${windowLabel(w)}`, `시계 ${w.clockId}`, t0 !== undefined ? `결과 시계 ${t0.toFixed(3)}초부터(±${(sel.resultTime!.uncertainty * 1000).toFixed(0)}ms 잰 대응)` : '결과 시계 대응 없음(0부터 초)']
   const item: LibraryItem = {
     id: `aud-${at.getTime()}-${Math.random().toString(36).slice(2, 7)}`, kind: 'capture', name: autoName(traits, seconds, [`소리 ${rule.label} 구간`], at), nameEdited: false, folder: '', tags: ['소리', '소리 구간'], createdAt: at.getTime(), seconds, media, traits, preview: downsample(record.speed, 48), record,
-    object: { particles: [], shapes: [], path: [], ruleNodeIds: frag.nodes, includedIds: [], ruleJson: frag.ruleJson, closure: frag.closure },
+    object: { particles: [], shapes: [], path: [], ruleNodeIds: frag.nodes, includedIds: [], ruleJson: frag.ruleJson, closure: traj ? { ...frag.closure, trajectories: [{ id: traj.id, hash: traj.hash, from: traj.window.from, to: traj.window.to }] } : frag.closure, ...(traj ? { trajectory: traj } : {}) },
   }
   const notes = [
     `움직임 = ${rule.label}가 ${windowLabel(w)}에서 실제로 낸 세기(섞기 전 탭) · ${env.rms.length}칸`,
     `규칙 = ${frag.nodes.map((id) => p.composition.nodes[id]?.label ?? id).join(', ')}`,
-    ...(rule.kind === 'expr' ? ['식 소리의 샘플 상태(prev·이름 붙인 상태)는 담지 않아요 — 꽂아 돌리면 처음부터'] : []),
+    ...(rule.kind === 'expr' ? ['식 소리의 샘플 상태(prev·이름 붙인 상태)는 꽂을 때 담지 않아요 — 꽂아 돌리면 처음부터(재현 대조에 쓴 출발 상태는 궤적에 기록)'] : []),
     '소리 파형 자체(구운 조각)는 아직 담지 않아요',
+    ...(traj?.audio[0]?.fidelity ? [`같은 샘플 대조: ${traj.audio[0].fidelity.segments.map((s) => s.grade).join('·')}${traj.audio[0].fidelity.why.length ? ` — ${traj.audio[0].fidelity.why[0]}` : ''}`] : []),
   ]
   return { item, notes }
 }

@@ -7,10 +7,13 @@ import { closureLine, closureOf } from '../loop/closure.ts'
 import { stateKey, type CutChoice } from '../loop/cut.ts'
 import { downsample } from '../loop/capture.ts'
 import { Sparkline } from './loop-ui.tsx'
-import { objectDiff, type PickedItem, type Version } from '../loop/branch.ts'
+import type { PickedItem, Version } from '../loop/branch.ts'
+import { BringSection, type BringResult } from './adopt-ui.tsx'
 import { simSelectionValid, type SimLive } from '../loop/sim-live.ts'
 import { formSelectionValid } from '../loop/form3d.ts'
 import { controlAt } from '../loop/control-graph.ts'
+import { KIND_GROUP, type BlenderPickItem, type BlenderPickResult } from '../loop/blender-pick.ts'
+import { mergeTdIntoAppReply, type TdSelection } from '../loop/td-pick.ts'
 
 /**
  * CW-501(CORE 아키텍처 §2-B): 고른 실제 입자에 할 수 있는 두 가지는 **다른 일**이다 — 섞지 않고 나란히 보인다.
@@ -84,8 +87,8 @@ function FormEditSection({ project, selection, simLive, onShowNode }: { project:
   </section>
 }
 
-/** 버전에서 고른 것만 원래 작품으로(값만). 원래 작품에서도 그새 바뀐 값이면 확인을 한 번 더 받는다. */
-export type BringResult = { status: 'applied'; message: string } | { status: 'confirm'; message: string } | { status: 'error'; message: string }
+/** PK-11: 이것만 가져오기(부분 채택)는 adopt-ui.tsx — 여기서는 BringResult 모양만 다시 내보냄(App이 이 파일에서 읽음) */
+export type { BringResult } from './adopt-ui.tsx'
 
 const paramText = (project: Project, id: string) => {
   const n = project.composition.nodes[id]
@@ -96,10 +99,12 @@ const paramText = (project: Project, id: string) => {
 /**
  * 고른 물체 패널: 실제로 움직인 모습 + 만드는 규칙 + 같이 움직이는 것(사람이 고름) → 뜯기.
  */
-export function ObjectPanel({ project, selection, recorder, onTear, onClear, onShowNode, version, onBring, simLive, onMakeControl, through }: {
+export function ObjectPanel({ project, selection, recorder, onTear, onClear, onShowNode, version, onBring, simLive, onMakeControl, through, tdPick, original }: {
   project: Project
   /** PK-05: TD 합성 그림 위에서 골랐으면 그 장(앱 쪽 물체는 정확, TD 기여는 추정으로 표시) */
   through?: ThroughFrame | null
+  /** PK-07: 같은 누름에 TD가 답한 실제 TD 후보(있으면 TD 자리표시를 그것으로 바꿈 — '누가 만들었나' 줄 모양은 그대로) */
+  tdPick?: TdSelection | null
   /** CW-805 끌기 조작기 만들기 */
   onMakeControl?: (nodeId: string) => void
   /** P5 CW-501: 실제 입자에 한 번의 힘(상태)을 거는 장부 */
@@ -112,9 +117,11 @@ export function ObjectPanel({ project, selection, recorder, onTear, onClear, onS
   /** 지금 버전을 보고 있으면: 그 버전과 "원래 작품으로 이것만 가져오기" */
   version?: Version
   onBring?: (picks: PickedItem[], confirm: boolean) => BringResult
+  /** PK-11: 지금 원래 작품(있으면 이것만 가져오기가 3-way · 채택 전후 비교의 "채택 전") */
+  original?: Project
 }) {
   const rules = useMemo(() => rulesFor(project, selection), [project, selection])
-  const whoMade = useMemo(() => replyLines(replyForPick(project, selection, through ?? undefined)), [project, selection, through])
+  const whoMade = useMemo(() => { const app = replyForPick(project, selection, through ?? undefined); return replyLines(tdPick ? mergeTdIntoAppReply(app, tdPick) : app) }, [project, selection, through, tdPick])
   const [included, setIncluded] = useState<string[]>([])
   const [tick, setTick] = useState(0)
   useEffect(() => { const t = setInterval(() => setTick((v) => v + 1), 500); return () => clearInterval(t) }, [])
@@ -146,7 +153,7 @@ export function ObjectPanel({ project, selection, recorder, onTear, onClear, onS
     </section>
     {simLive && !!selection.form?.length && <FormEditSection project={project} selection={selection} simLive={simLive} onShowNode={onShowNode} />}
     {simLive && !!selection.sim?.length && <SimEditSection project={project} selection={selection} simLive={simLive} onShowNode={onShowNode} {...(onMakeControl ? { onMakeControl } : {})} />}
-    {version && onBring && <BringSection version={version} producers={rules.producers} included={live} project={project} onBring={onBring} />}
+    {version && onBring && <BringSection version={version} producers={rules.producers} included={live} project={project} onBring={onBring} {...(original ? { original } : {})} {...(simLive ? { simLive } : {})} />}
     <details className="object-cut" aria-label="어디서 자를까">
       <summary>어디서 자를까 · 상태 담기 <span className="muted">{cutOut.length ? `${cutOut.length}개 자름` : '안 자름'}{carry.length ? ` · 상태 ${carry.filter((id) => stateful.includes(id)).length}개 담음` : ''}</span></summary>
       <ul className="object-connected">{rules.ruleNodes.map((id) => {
@@ -161,6 +168,71 @@ export function ObjectPanel({ project, selection, recorder, onTear, onClear, onS
   </aside>
 }
 
+const GRADE: Record<string, string> = { SOURCE_VERIFIED: '코드 확인', RUNTIME_OBSERVED: '실행 중 관찰', EXPERIMENT_SUPPORTED: '실험 근거', RECONSTRUCTED: '재구성', HYPOTHESIS: '추정', UNAVAILABLE: '근거 없음' }
+const GROUPS: { key: 'hit' | 'lineage' | 'cause' | 'behind'; title: string; hint: string }[] = [
+  { key: 'hit', title: '맞은 것', hint: '그 장의 그 자리' },
+  { key: 'lineage', title: '복제의 계보', hint: '누가 만들었고 무엇의 복제인가' },
+  { key: 'cause', title: '이 모양을 만든 것', hint: '실행 중인 Blender에서 읽음' },
+  { key: 'behind', title: '뒤에 가려진 것', hint: '이 픽셀의 주인이라고 하지 않음' },
+]
+const xyz = (v: [number, number, number]) => v.map((x) => (Math.round(x * 1000) / 1000).toString()).join(', ')
+
+/**
+ * PK-06: 결과 화면의 Blender 그림 위에서 고른 실제 Blender 물체 — 맞은 물체·복제의 계보·그 모양을 만든 것(모디파이어·Geometry Nodes 입력·
+ * 드라이버·부모·제약·키프레임·재질)·뒤에 가려진 것을 근거 등급과 함께. 고르기는 읽기만(Blender를 바꾸지 않음) — 그렇게 답했는지 보인다.
+ * "누가 만들었나" 줄은 고른 물체 패널(PK-05)과 같은 모양. 구조에 있는 경로면 "구조에서 보기"(실제 값 고치기는 구조 화면 — 기존 확인·되돌리기 길).
+ */
+export function BlenderPickPanel({ result, onClear, onShowPath, structurePaths }: { result: BlenderPickResult; onClear: () => void; onShowPath?: (path: string) => void; /** 앱이 받은 Blender 구조의 경로들(있으면 그 줄에 "구조에서 보기") */ structurePaths?: ReadonlySet<string> }) {
+  const { reply, items, hit, frame } = result
+  const lines = replyLines(reply)
+  const show = (it: BlenderPickItem) => {
+    if (it.kind === 'material') return null // 재질은 구조 목록에 없음 — 물체로 데려가 재질을 본 것처럼 하지 않음
+    const base = it.path?.split('#')[0] // 인스턴스 계보(…#instance:번호)는 만든 물체로
+    return base && onShowPath && (!structurePaths || structurePaths.has(base)) ? base : null
+  }
+  return <aside className="object-panel blender-pick" aria-label="고른 Blender 물체" data-testid="blender-pick" onContextMenu={(e) => e.stopPropagation()}>
+    <header><strong>고른 것 · Blender {hit ? hit.object : '— 모름'}</strong><button aria-label="고르기 지우기" title="지우기 (Esc)" onClick={onClear}>×</button></header>
+    <p className="muted" data-testid="blender-pick-readonly" data-read-only={result.readOnly}>{result.readOnly ? '읽기만 · 고르기는 Blender를 바꾸지 않았어요' : 'Blender 다리가 읽기만이라고 답하지 않았어요(옛 판일 수 있어요)'}</p>
+    <ul className="pick-owners" aria-label="누가 만들었나" data-testid="pick-owners">{lines.map((l) => <li key={l}>{l}</li>)}</ul>
+    {frame && <p className="muted" data-testid="blender-pick-frame">그 장 · {Math.round(frame.ageMs)}ms 전 · 프레임 {frame.sceneFrame}{frame.nowFrame !== frame.sceneFrame ? `(지금 ${frame.nowFrame})` : ''} · {frame.view === 'CAMERA' ? `카메라 ${frame.camera ?? '?'}${frame.cameraNow && frame.cameraNow !== frame.camera ? `(지금 ${frame.cameraNow})` : ''}` : frame.view === 'ORTHO' ? '직교 보기' : '원근 보기'}{hit ? ` · 맞은 자리 (${xyz(hit.location)})` : ''}</p>}
+    {GROUPS.map((g) => {
+      const rows = items.filter((it) => KIND_GROUP[it.kind] === g.key)
+      if (!rows.length) return null
+      return <section key={g.key} data-group={g.key}>
+        <h3>{g.title} <span className="muted">{g.hint}</span></h3>
+        <ul className="object-rules">{rows.map((it, i) => {
+          const at = show(it)
+          return <li key={`${it.kind}-${it.path ?? ''}-${it.name}-${i}`} data-kind={it.kind} data-evidence={it.candidate.evidence} data-path={it.path ?? ''} data-write={it.candidate.owner.writePermission}>
+            <span>{it.candidate.why} <span className="muted">· {GRADE[it.candidate.evidence] ?? it.candidate.evidence}{it.candidate.owner.writePermission ? '' : ' · 앱에서 못 고침'}</span></span>
+            {at && <button className="link" onClick={() => onShowPath!(at)} title="이 Blender 구조 단계를 구조 화면에서 보기(값 고치기는 거기서 — 확인·되돌리기)">구조에서 보기</button>}
+          </li>
+        })}</ul>
+      </section>
+    })}
+  </aside>
+}
+
+/**
+ * PK-07: 결과 화면의 TD 그림만 앞일 때(앱 물체 없음) 그 점을 만든 실제 TD 단계들 — '누가 만들었나' 줄은 PK-05 모양 그대로.
+ * 고르기는 읽기만(TD를 바꾸지 않음). 한 점에 여러 단계가 섞이면 하나로 정하지 않는다(td-pick.ts가 ambiguous로).
+ * "구조에서 보기" = TD 구조 탭. "Blender에서 이어 고르기" = 그 점이 Blender 그림(from_blender)에서 왔을 때만, PK-06 고르기로.
+ */
+export function TdPickPanel({ result, onClear, onShowStructure, onFollowBlender }: { result: TdSelection; onClear: () => void; onShowStructure?: () => void; onFollowBlender?: (u: number, v: number) => void }) {
+  const lines = replyLines(result)
+  const bl = result.follow.find((f) => f.engine === 'blender')
+  return <aside className="object-panel td-pick" aria-label="고른 TD 점" data-testid="td-pick" onContextMenu={(e) => e.stopPropagation()}>
+    <header><strong>고른 것 · TouchDesigner 그림의 한 점</strong><button aria-label="고르기 지우기" title="지우기 (Esc)" onClick={onClear}>×</button></header>
+    <p className="muted" data-testid="td-pick-readonly">읽기만 · 고르기는 TD를 바꾸지 않아요{result.answeredLateMs ? ` · 답이 ${Math.round(result.answeredLateMs)}ms 걸림` : ''}</p>
+    <ul className="pick-owners" aria-label="누가 만들었나" data-testid="pick-owners">{lines.map((l) => <li key={l}>{l}</li>)}</ul>
+    {result.chain.length > 0 && <section data-group="chain"><h3>그 점까지의 TD 단계 <span className="muted">실제 연결 순서</span></h3>
+      <ul className="object-rules">{result.chain.map((st, i) => <li key={`${st.path}-${i}`} data-path={st.path} data-role={st.role}><span>{st.path} <span className="muted">· {st.type ?? ''}{st.role ? ` · ${st.role}` : ''}</span></span></li>)}</ul></section>}
+    <div className="four-actions">
+      {onShowStructure && <button className="link" onClick={onShowStructure}>구조에서 보기</button>}
+      {bl && onFollowBlender && <button className="link" onClick={() => onFollowBlender(bl.u, bl.v)} title="이 점이 Blender 그림에서 왔어요 — 그 자리를 Blender에 묻기(읽기만)">Blender에서 이어 고르기</button>}
+    </div>
+  </aside>
+}
+
 /** 말로 고르기: 지금은 글로 입력하는 규칙 기반(실제 AI·음성 인식 아님). */
 export function SpeakPick({ onSpeak }: { onSpeak: (text: string) => boolean }) {
   const [text, setText] = useState('')
@@ -171,25 +243,3 @@ export function SpeakPick({ onSpeak }: { onSpeak: (text: string) => boolean }) {
   </form>
 }
 
-const num = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(1) : v.toFixed(3))
-const KIND = { param: '값', 'node-add': '노드 더함', 'node-remove': '노드 뺌', 'edge-add': '연결 더함', 'edge-remove': '연결 뺌' } as const
-function BringSection({ version, producers, included, project, onBring }: { version: Version; producers: string[]; included: string[]; project: Project; onBring: (picks: PickedItem[], confirm: boolean) => BringResult }) {
-  // project가 바뀔 때(이 버전에서 고칠 때) 다시 센다
-  const scope = [...producers, '|', ...included].join('\u0000')
-  const items = useMemo(() => { const [p, i] = scope.split('\u0000|\u0000'); return objectDiff(version, p ? p.split('\u0000').filter(Boolean) : [], i ? i.split('\u0000').filter(Boolean) : []) }, [version, scope, project]) // eslint-disable-line react-hooks/exhaustive-deps
-  const [off, setOff] = useState<string[]>([])
-  const [result, setResult] = useState<BringResult | null>(null)
-  const picked = items.filter((c) => !off.includes(c.key))
-  const bring = (confirm: boolean) => setResult(onBring(picked, confirm))
-  return <section className="object-bring" aria-label="원래 작품으로 이것만 가져오기">
-    <h3>원래 작품으로 이것만 가져오기 <span className="muted">이 버전에서 바꾼 것 중 이 물체를 만드는 것만</span></h3>
-    {items.length === 0 ? <p className="muted">이 물체를 만드는 규칙에서는 이 버전이 바꾼 것이 없어요.</p> : <>
-      <ul className="object-connected">{items.map((c) => <li key={c.key} data-kind={c.kind}><label><input type="checkbox" checked={!off.includes(c.key)} onChange={(e) => { setResult(null); setOff((l) => e.target.checked ? l.filter((x) => x !== c.key) : [...l, c.key]) }} />{c.label}</label>
-        <span className="muted">{c.kind === 'param' ? `${num(c.change.before)} → ${num(c.change.after)}` : KIND[c.kind]}</span></li>)}</ul>
-      <button disabled={!picked.length} onClick={() => bring(false)}>원래 작품으로 가져오기 ({picked.length}개)</button>
-      {result?.status === 'confirm' && <button onClick={() => bring(true)}>그래도 가져오기</button>}
-      {result && <p className="muted" role="status">{result.message}</p>}
-      <small className="muted">값·노드·연결을 고른 것만 한 번에. 원래 작품에서 실행 취소 1번으로 되돌려요.</small>
-    </>}
-  </section>
-}

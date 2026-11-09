@@ -6,6 +6,7 @@
  *       ③ 두 FM 목소리를 대역으로 가름(진짜 Web Audio 옆띠) ④ 리미터 뒤 들린 소리와 목소리 합의 지연·닮음을 잼 ⑤ 덩어리가 모자라면 끊김으로 보임.
  * 확인 못 함: 실제 스피커·장치(WASAPI/ASIO)·실시간 스레드 부하·사람 귀 — real-app/human.
  */
+import { TAP_WORKLET } from '../src/worklets/cw-tap.ts'
 import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { expect, test } from './fixtures.ts'
@@ -13,6 +14,9 @@ import { EXPR_VOICE_WORKLET, programOf } from '../src/loop/expr-voice.ts'
 import { AudioTapStore, TAP_HEARD, lagOf, selectAudio, type VoiceRule } from '../src/loop/audio-selection.ts'
 
 const ENGINE = `const EXPR_VOICE_WORKLET = ${JSON.stringify(EXPR_VOICE_WORKLET)}\n` + stripTypeScriptTypes(readFileSync(new URL('../src/app/audio-engine.ts', import.meta.url), 'utf8'), { mode: 'strip' }).replace(/^import .*$/gm, '')
+// real-app 2026-11-09: 화면 시험도 배포본 CSP(script-src 'self') 아래서 돈다 → 인라인 스크립트(addScriptTag) 대신 page.evaluate(CDP)로 싣고,
+// 처리기는 앱이 실제로 쓰는 파일 주소(./assets/cw-*-worklet.js — vite 플러그인이 내보냄)로 올린다(blob:이면 배포본처럼 막힘).
+const ENGINE_SCRIPT = `(() => { const tapWorkletSource = ${JSON.stringify(TAP_WORKLET)}; const workletUrl = (n) => './assets/' + n + '-worklet.js';\n${ENGINE.replace(/^export /gm, '')}\nwindow.FmVoice = FmVoice })()`
 const SR = 48000
 
 type Voice = { active: boolean; carrier: number; ratio: number; modFreq: number; index: number; depth: number }
@@ -56,7 +60,7 @@ const rules = (id: string): VoiceRule => ({ nodeId: id, label: id, kind: id.star
 test.beforeEach(async ({ page }) => {
   // AudioWorklet은 보안 맥락(secure context)에서만 있다 — about:blank가 아니라 localhost 앱 주소에서 빈 페이지로(audio-real.spec 식 소리와 같은 방법)
   await page.goto('/'); await page.setContent('<!doctype html><title>audio select check</title>')
-  await page.addScriptTag({ type: 'module', content: `${ENGINE}\nwindow.FmVoice = FmVoice` })
+  await page.evaluate(ENGINE_SCRIPT)
   await page.waitForFunction(() => 'FmVoice' in globalThis)
 })
 

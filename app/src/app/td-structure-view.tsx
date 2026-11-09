@@ -21,6 +21,9 @@ import { exprToMax, maxRule } from '../loop/max-to-expr.ts'
 import { exprNode } from '../loop/templates.ts'
 import { LIVE_INPUT_PORT, MAX_LIVE_INPUTS, isLiveInput, liveInputNode, liveInputTargets, liveInputs } from '../loop/live-input.ts'
 import { GROOVE_PORTS, grooveFactText, grooveFacts, grooveNode, isGrooveNode, notesOnGroove, onsetsOf } from '../loop/groove.ts'
+import { blendBoundary, blendCandidates, parseBlendReply, type Boundary } from '../loop/blend-source.ts'
+import { filterFidelity, parseToeReply, toeBoundary, toeCandidates } from '../loop/toe-source.ts'
+import { applyPrinciple, recordOf, type Evidence, type Fidelity, type PrincipleCandidate, type SourceMeta } from '../loop/blend-toe-knowledge.ts'
 
 const SOURCE_TEXT: Record<StructureSource, { name: string; unit: string; refs: string; empty: string }> = {
   td: { name: 'TouchDesigner', unit: 'OP', refs: '식 안의 op() 참조', empty: 'TD에서 설치 스크립트를 실행하면 결과 화면 그림을 만드는 실제 구조가 여기 보여요.' },
@@ -507,6 +510,70 @@ function MaxRuleTaker({ ops, store, project }: { ops: TdOp[]; store: DocumentSto
   </section>
 }
 
+const GRADE_TEXT: Record<Evidence, string> = { SOURCE_VERIFIED: '원본 구조에서 확인', RUNTIME_OBSERVED: '실행 중 관찰', EXPERIMENT_SUPPORTED: '실험으로 뒷받침', RECONSTRUCTED: '재구성(우리가 옮김)', HYPOTHESIS: '가설', UNAVAILABLE: '읽을 수 없음' }
+const TRANSLATION_TEXT: Record<PrincipleCandidate['translation'], string> = { exact: '정확히 옮김', approximate: '근사로 옮김', none: '못 옮김' }
+const ASK_STATUS: Record<string, string> = { 'not-connected': '연결이 없어요(다리 스크립트가 켜져 있는지 확인)', unknown: '답이 없었어요 — 설치된 다리가 옛것이거나 처리 중 멈춤', rejected: '다리가 거절했어요' }
+const UNKNOWN_CODE: Record<string, string> = { scene: '열린 장면이 없어요', 'no-depsgraph': '평가된 장면을 못 읽어요', 'no-root': '그 자리(root)가 없어요', protected: '보호된(개인) COMP — 안을 보지 않아요', 'bad-request': '잘못된 요청', 'bad-shape': '답 모양이 맞지 않아요(다리 판이 다를 수 있음)' }
+
+/**
+ * PK-16 (EPL-01, 요청 PK-16-source-analysis (d) — I2 2026-11-09): "이 파일의 원리". 사람이 **이미 열어 둔** Blender 장면·TD 네트워크의 실제 생성 구조를
+ * 읽기만 해서(쓰기 0 — 다리가 쿡·펄스·프레임 바꾸기를 하지 않음) 원리 후보마다 무엇을 계산하나·근거 등급·정확/근사·주의·같이 보이지만 원인 아닌 것을 보이고,
+ * [작품에 넣기] = 기존 식 노드 한 트랜잭션(실행 취소 한 칸, 원본 그대로). 도구로 남기기는 기존 "도구 → 방금 한 것 → 도구로 저장"(새 저장 길 없음).
+ * 분석 사본 만들기·원본 지문은 아직 없음(PK16-Q1·Q2 답 전) → 원본 지문 칸은 비워 두고 그렇다고 말함(지어내지 않음).
+ */
+function PrincipleTaker({ source, store }: { source: 'td' | 'blender'; store: DocumentStore }) {
+  const c = window.creativeConnections
+  const can = source === 'td' ? !!c?.tdAnalyze : !!c?.blenderAnalyze
+  const [read, setRead] = useState<{ cands: PrincipleCandidate[]; boundary: Boundary; meta: SourceMeta; fid: Record<string, Fidelity | null>; where: string } | null>(null)
+  const [note, setNote] = useState(''), [busy, setBusy] = useState(false)
+  if (!can) return null
+  const ask = async () => {
+    setBusy(true); setNote('')
+    try {
+      const r = source === 'td' ? await c!.tdAnalyze!({}) : await c!.blenderAnalyze!({})
+      if (r.status !== 'applied' || r.data === undefined) { setNote(`못 읽었어요: ${ASK_STATUS[r.status] ?? r.status}${r.detail ? ` · ${r.detail}` : ''}`); return }
+      if (source === 'blender') {
+        const p = parseBlendReply(r.data)
+        if (!p.ok) { setNote(`못 읽었어요: ${UNKNOWN_CODE[p.unknown] ?? p.unknown}`); return }
+        const a = p.analysis
+        setRead({ cands: blendCandidates(a), boundary: blendBoundary(a), meta: { app: 'blender', appVersion: a.app.version, adapter: a.adapter, file: a.file.path, sha256: null }, fid: {}, where: `${a.file.path || '(저장 안 한 파일)'} · 장면 ${a.scene.name} · 프레임 ${a.scene.frame}` })
+      } else {
+        const p = parseToeReply(r.data)
+        if (!p.ok) { setNote(`못 읽었어요: ${UNKNOWN_CODE[p.unknown] ?? p.unknown}`); return }
+        const a = p.analysis, cands = toeCandidates(a)
+        setRead({ cands, boundary: toeBoundary(a), meta: { app: 'touchdesigner', appVersion: null, adapter: a.adapter, file: a.folder, sha256: null }, fid: Object.fromEntries(cands.filter((x) => x.kind === 'filter').map((x) => [x.id, filterFidelity(a, x)])), where: `${a.root}${a.folder ? ` · ${a.folder}` : ''}` })
+      }
+    } catch (e) { setNote(`못 물었어요: ${e instanceof Error ? e.message : String(e)}`) } finally { setBusy(false) }
+  }
+  const put = (cand: PrincipleCandidate) => {
+    if (!read) return
+    const rec = recordOf(cand, read.meta, Date.now(), read.fid[cand.id] ?? null)
+    const tx = applyPrinciple(rec, { nodeId: `node-principle-${Date.now().toString(36)}` })
+    if ('error' in tx) { setNote(`못 넣었어요: ${tx.error}`); return }
+    const res = store.dispatch(tx)
+    setNote(res.ok ? `작품에 넣었어요(원본은 그대로 · 실행 취소 한 번이면 빠짐): ${rec.mathOrAlgorithm?.source ?? ''} — 도구로 남기려면 "도구 → 방금 한 것 → 도구로 저장"` : `못 넣었어요: ${res.error.message}`)
+  }
+  const list = (title: string, xs: string[]) => xs.length > 0 && <li><strong>{title}</strong><ul>{xs.map((x) => <li key={x}>{x}</li>)}</ul></li>
+  return <section className="live-clip" aria-label="이 파일의 원리" data-testid="principle-taker">
+    <strong>이 파일의 원리</strong>
+    <button disabled={busy} onClick={() => { void ask() }} title="지금 열려 있는 파일의 실제 생성 구조를 읽기만 해요(그 프로그램에서 아무것도 바꾸지 않음)">{busy ? '읽는 중…' : read ? '다시 읽기' : `${source === 'td' ? 'TD 네트워크' : 'Blender 장면'}에서 원리 읽기(읽기만)`}</button>
+    <small className="muted">지금 열어 둔 것을 읽어요 · 분석 사본은 아직 앱이 만들지 않아요(사본에서 읽으려면 사본을 직접 열어 두세요) · 원본 지문 없음</small>
+    {read && <>
+      <p className="muted" data-testid="principle-where">읽은 곳: {read.where}</p>
+      {read.cands.length === 0 && <p role="status">옮길 수 있는 원리를 찾지 못했어요 — 아래 경계에 못 읽은 것이 있어요.</p>}
+      <ul className="principle-list">{read.cands.map((x) => { const f = read.fid[x.id]; return <li key={x.id} data-kind={x.kind} data-translation={x.translation} data-grade={x.grade}>
+        <span>{x.claim}</span> <small className="muted">· {GRADE_TEXT[x.grade]} · {TRANSLATION_TEXT[x.translation]}{f ? ` · 실제 출력과 잰 상대 오차 ${Math.round(f.rel * 1000) / 1000}(${f.n}개)` : ''}</small>
+        {x.expr ? <code>{x.expr}</code> : <small className="muted"> 못 옮긴 이유: {x.stops ?? '—'}</small>}
+        {x.notes.length > 0 && <small className="muted"> 주의: {x.notes.join(' / ')}</small>}
+        {x.alternatives.length > 0 && <small className="muted" data-testid="principle-alternatives"> 같이 보이지만 원인이라 하지 않음: {x.alternatives.join(' / ')}</small>}
+        <button disabled={!x.expr} onClick={() => put(x)}>작품에 넣기</button>
+      </li> })}</ul>
+      <details><summary>경계 — 다른 곳에서 돌리려면 필요한 것 · 못 읽은 것</summary><ul>{list('상태', read.boundary.state)}{list('효과', read.boundary.effects)}{list('자원', read.boundary.resources)}{list('못 읽음', read.boundary.unavailable)}</ul></details>
+    </>}
+    {note && <p role="status">{note}</p>}
+  </section>
+}
+
 /** 구조 자리: 우리 구조와 외부 프로그램의 실제 구조를 같은 자리에서 바꿔 본다. 받은 구조가 없으면 탭도 없다. */
 export function StructureArea({ ours, onTear, project, store }: { ours: ReactNode; onTear?: (item: ExternalItem) => string | null; /** PD-08A: 지금 작품(Live 클립 만들기) */ project?: Project; /** PD-08A S1: Live 리듬 노드를 작품에 넣기 */ store?: DocumentStore }) {
   const td = useSyncExternalStore(structureStores.td.subscribe, structureStores.td.get)
@@ -530,7 +597,7 @@ export function StructureArea({ ours, onTear, project, store }: { ours: ReactNod
     </nav>
     <div className="structure-area-body" hidden={tab !== 'ours'}>{ours}</div>
     {tab === 'combined' && td && blender && <div className="structure-area-body"><CombinedView /></div>}
-    {(tab === 'td' || tab === 'blender') && <div className="structure-area-body"><TdStructureView key={tab} source={tab} onTear={onTear} /></div>}
+    {(tab === 'td' || tab === 'blender') && <div className="structure-area-body">{store && <PrincipleTaker key={`principle-${tab}`} source={tab} store={store} />}<TdStructureView key={tab} source={tab} onTear={onTear} /></div>}
     {(tab === 'ableton' || tab === 'max') && <div className="structure-area-body"><BridgeLive k={tab} />{tab === 'ableton' && project && ableton && <LiveClipMaker project={project} ops={ableton.structure.ops} />}{tab === 'ableton' && project && ableton && store && <LiveGrooveTaker project={project} ops={ableton.structure.ops} store={store} />}{tab === 'ableton' && project && ableton && store && <LiveInputTaker project={project} ops={ableton.structure.ops} store={store} />}{tab === 'max' && maxp && store && project && <MaxRuleTaker ops={maxp.structure.ops} store={store} project={project} />}<TdStructureView key={tab} source={tab} /></div>}
   </div>
 }

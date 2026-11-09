@@ -5,9 +5,13 @@
  * 작품에서 소리 노드가 사라지거나 결과에서 끊기면 그 목소리는 부드럽게 닫고 지운다.
  */
 import type { FmSettings } from '../loop/fm.ts'
-import { EXPR_VOICE_WORKLET, type ExprVoiceSettings } from '../loop/expr-voice.ts'
+import { type ExprVoiceSettings } from '../loop/expr-voice.ts'
+// real-app 2026-11-09(사용자 PC, 실행본 295eff8): 처리기를 blob: URL로 올리면 배포본 CSP(script-src 'self')가 막아 소리 고르기 탭·식 소리가
+// 조용히 꺼졌다(브라우저 시험은 CSP가 없어 통과). 이제 앱 자신의 파일(vite 플러그인이 내보냄 — 'self')로 올린다.
+import { TAP_WORKLET as tapWorkletSource } from '../worklets/cw-tap.ts'
+import { workletUrl } from '../worklets/url.ts'
 // PK-08: 탭 듣는 쪽은 **타입만** 불러온다(이 파일은 e2e에서 import 줄을 빼고 빈 페이지에 넣어 돌린다 — 실행 시 의존 없음)
-import type { TapListener } from '../loop/audio-selection.ts'
+import type { ExprVoiceState, TapListener } from '../loop/audio-selection.ts'
 
 export const MAX_VOLUME = 0.5
 const GLIDE = 0.03
@@ -24,7 +28,7 @@ interface ExprChain { node: AudioWorkletNode; gate: GainNode; source: string; ta
 export interface TapOptions { chunk?: number; pool?: number }
 const TAP_HEARD = '@heard' // loop/audio-selection.ts TAP_HEARD와 같은 값(실행 시 불러오지 않으려고 따로 둠)
 let contextSeq = 0
-export interface ExprReport { bad: number; clipped: number; n: number }
+export interface ExprReport { bad: number; clipped: number; n: number; /** PK-09: 그 순간 처리기 상태(새 처리기만) */ state?: ExprVoiceState }
 
 export class FmVoice {
   /**
@@ -59,9 +63,10 @@ export class FmVoice {
     if (this.tapEngine !== 'ready' || !this.ctx) return null
     try {
       const node = new AudioWorkletNode(this.ctx, 'cw-tap', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit', processorOptions: { ...this.tapOptions, on: !!this.tapListener } })
-      node.port.onmessage = (m: MessageEvent<{ frame: number; n: number; data: Float32Array; dropped: number; disconnected: boolean }>) => {
-        const d = m.data
-        this.tapListener?.chunk(id, d.frame, d.data, d.n, { dropped: d.dropped, disconnected: d.disconnected, receivedAt: typeof performance !== 'undefined' ? performance.now() : Date.now() })
+      node.port.onmessage = (m: MessageEvent<{ frame: number; n: number; data: Float32Array | null; dropped: number; disconnected: boolean }>) => {
+        const d = m.data, at = typeof performance !== 'undefined' ? performance.now() : Date.now()
+        if (!d.data) { this.tapListener?.chunk(id, d.frame, new Float32Array(0), 0, { dropped: d.dropped, receivedAt: at }); return } // 버린 수만 온 알림(돌려줄 덩어리 없음)
+        this.tapListener?.chunk(id, d.frame, d.data, d.n, { dropped: d.dropped, disconnected: d.disconnected, receivedAt: at })
         node.port.postMessage({ give: d.data }, [d.data.buffer]) // 덩어리를 돌려준다(소리 스레드가 새로 만들지 않게)
       }
       return node
@@ -112,8 +117,7 @@ export class FmVoice {
       if (this.tapEngine === 'not-started') {
         try {
           if (!ctx.audioWorklet) throw new Error('이 브라우저에는 AudioWorklet이 없어요')
-          const url = URL.createObjectURL(new Blob([TAP_WORKLET], { type: 'text/javascript' }))
-          try { await ctx.audioWorklet.addModule(url) } finally { URL.revokeObjectURL(url) }
+          await ctx.audioWorklet.addModule(workletUrl('cw-tap'))
           this.tapEngine = 'ready'
         } catch (e) { this.tapEngine = `소리 고르기 탭을 못 켬: ${e instanceof Error ? e.message : String(e)}` }
       }
@@ -131,8 +135,7 @@ export class FmVoice {
         // PD-07: 식 소리 처리기 — 이 파일 안의 글(식 트리 해석기)만 올린다(바깥 주소 없음). 안 되면 FM 소리는 그대로, 식 소리만 이유와 함께 조용히
         try {
           if (!ctx.audioWorklet) throw new Error('이 브라우저에는 AudioWorklet이 없어요')
-          const url = URL.createObjectURL(new Blob([EXPR_VOICE_WORKLET], { type: 'text/javascript' }))
-          try { await ctx.audioWorklet.addModule(url) } finally { URL.revokeObjectURL(url) }
+          await ctx.audioWorklet.addModule(workletUrl('cw-expr-voice'))
           this.exprEngine = 'ready'
         } catch (e) { this.exprEngine = `식 소리를 못 켬: ${e instanceof Error ? e.message : String(e)}` }
       }
@@ -239,7 +242,7 @@ export class FmVoice {
         const tap = this.makeTap(id)
         gate.gain.value = 0
         if (tap) node.connect(gate).connect(tap).connect(this.mix!); else node.connect(gate).connect(this.mix!)
-        node.port.onmessage = (m: MessageEvent<ExprReport>) => { this.exprReports.set(id, m.data) }
+        node.port.onmessage = (m: MessageEvent<ExprReport>) => { this.exprReports.set(id, m.data); if (m.data?.state) this.tapListener?.exprState?.(id, m.data.state) }
         c = { node, gate, source: s.source, tap }; this.exprChains.set(id, c)
       }
       if (c.source !== s.source) { c.node.port.postMessage({ prog: s.prog }); c.source = s.source }
@@ -300,35 +303,5 @@ export class FmVoice {
  *  - 입력 연결이 없으면(inputs[0] 채널 0) 0을 내보내고 그 덩어리를 disconnected로 표시.
  *  - 메시지 객체(postMessage)는 덩어리마다 하나 생긴다(2048샘플마다, 48kHz에서 초당 약 23번) — SharedArrayBuffer는 교차 출처 격리가 필요해 쓰지 않음(한계).
  */
-export const TAP_WORKLET = String.raw`
-class CwTap extends AudioWorkletProcessor {
-  constructor(options) {
-    super()
-    const o = (options && options.processorOptions) || {}
-    this.size = o.chunk || 2048; this.pool = []
-    for (let i = 0; i < (o.pool || 8); i++) this.pool.push(new Float32Array(this.size))
-    this.on = !!o.on; this.cur = null; this.fill = 0; this.start = 0; this.dropped = 0; this.disc = false
-    this.port.onmessage = (m) => { const d = m.data || {}; if (d.give && d.give.length === this.size) this.pool.push(d.give); if ('on' in d) { this.on = !!d.on; if (!this.on) this.reset() } }
-  }
-  reset() { if (this.cur) { this.pool.push(this.cur); this.cur = null } this.fill = 0 }
-  flush() { if (!this.cur || !this.fill) return; this.port.postMessage({ frame: this.start, n: this.fill, data: this.cur, dropped: this.dropped, disconnected: this.disc }, [this.cur.buffer]); this.cur = null; this.fill = 0; this.dropped = 0; this.disc = false }
-  process(inputs, outputs) {
-    const out = outputs[0][0], n = out.length, inp = inputs[0], src = inp && inp.length ? inp[0] : null
-    if (src) for (let i = 0; i < n; i++) out[i] = src[i]; else for (let i = 0; i < n; i++) out[i] = 0
-    for (let c = 1; c < outputs[0].length; c++) outputs[0][c].set(out)
-    if (!this.on) return true
-    const frame = currentFrame
-    if (this.cur && frame !== this.start + this.fill) this.flush()
-    let i = 0
-    while (i < n) {
-      if (!this.cur) { const b = this.pool.pop(); if (!b) { this.dropped += n - i; break } this.cur = b; this.start = frame + i; this.fill = 0 }
-      const k = Math.min(n - i, this.size - this.fill), cur = this.cur
-      if (src) for (let j = 0; j < k; j++) cur[this.fill + j] = src[i + j]; else { for (let j = 0; j < k; j++) cur[this.fill + j] = 0; this.disc = true }
-      this.fill += k; i += k
-      if (this.fill === this.size) this.flush()
-    }
-    return true
-  }
-}
-registerProcessor('cw-tap', CwTap)
-`
+/** 탭 처리기 원문 — src/worklets/cw-tap.ts(시험은 이 글을 가짜 AudioWorkletGlobalScope에서 돌림) */
+export const TAP_WORKLET: string = tapWorkletSource

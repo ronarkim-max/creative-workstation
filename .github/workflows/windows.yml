@@ -39,7 +39,8 @@ jobs:
       - run: npm ci
         working-directory: app
       - name: 단위 시험(Windows)
-        run: npx vitest run
+        # PK-20: 결과를 증거 묶음에 남김(로컬 CI와 같은 기록 방식) — 돌리는 시험은 그대로
+        run: npx vitest run --reporter=default --reporter=json --outputFile=.check/unit-windows.json
         working-directory: app
       - name: UI 빌드
         run: npm run build
@@ -83,20 +84,61 @@ jobs:
       - name: 묶은 exe 실패 주입(Windows)
         working-directory: app
         run: node e2e-electron/fault-inject.cjs "${{ env.CW_OUT }}" --out .check/fault-inject.json
+      # PK-20 / FUSE-01(사용자 2026-11-09 10:54 "개발 중 퓨즈는 현재대로 · 테스트용·배포용 구분 · 보안과 실제 배포본 검증 모두 훼손하지 마"):
+      # 위에서 시험한 묶음(퓨즈 = 공식 기본값, 그대로)을 바이트 그대로 복사하고 exe의 퓨즈 3개(RunAsNode·NODE_OPTIONS·--inspect)만 끈 배포용 묶음을 만든다.
+      # 바이트 대조(퓨즈 바이트 말고는 한 바이트도 안 다름) → Playwright 없이 직접 부팅 → 퓨즈가 실제로 막는지(같은 시도가 시험용에선 통함).
+      - name: 배포용 묶음 만들기·바이트 대조(PK-20)
+        working-directory: app
+        shell: pwsh
+        run: |
+          $rel = "$env:CW_OUT-release"
+          node ../tools/release/bundle.cjs make "$env:CW_OUT" $rel --json .check/release/bundle.json
+          if ($LASTEXITCODE -ne 0) { "::error::배포용 묶음 대조 실패 — .check/release/bundle.json"; exit 1 }
+          "CW_REL=$rel" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: 배포용 exe 직접 부팅(Playwright 없이, PK-20)
+        working-directory: app
+        shell: pwsh
+        run: |
+          node e2e-electron/boot-probe.cjs (Join-Path $env:CW_REL 'Creative Workstation.exe') --timeout 45000 --log "$PWD/.check/release/boot.jsonl" 2>&1 | Tee-Object -FilePath .check/release/boot-probe.txt
+          if ($LASTEXITCODE -ne 0) { "::error::배포용 exe 부팅 실패 — .check/release/boot-probe.txt"; exit 1 }
+      - name: 퓨즈가 실제로 막는지(시험용은 통함 · 배포용은 막힘, PK-20)
+        working-directory: app
+        shell: pwsh
+        run: |
+          node ../tools/release/fuse-behavior.cjs (Join-Path $env:CW_OUT 'Creative Workstation.exe') --expect test --gate-remote-debugging --out .check/release/behavior-test.json
+          $t = $LASTEXITCODE
+          node ../tools/release/fuse-behavior.cjs (Join-Path $env:CW_REL 'Creative Workstation.exe') --expect release --gate-remote-debugging --out .check/release/behavior-release.json
+          $r = $LASTEXITCODE
+          if ($t -ne 0 -or $r -ne 0) { "::error::퓨즈 동작 확인 실패(시험용 $t · 배포용 $r) — .check/release/behavior-*.json"; exit 1 }
       - name: 데스크톱·loopback 시험(Windows)
-        run: node --test --test-concurrency=1 --test-timeout=30000 "desktop/*.test.cjs"
+        # PK-20: junit 기록을 증거 묶음에(시험 범위·시간 제한 그대로)
+        run: node --test --test-concurrency=1 --test-timeout=30000 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=app/.check/outside-node-windows.xml "desktop/*.test.cjs"
       - name: TD·Blender 스크립트 시험(Windows, fake-sdk)
         run: |
           python -m pip install "numpy==2.2.6"
           python integrations/tests/run.py app/.check/outside-python.json
       - name: ZIP
         shell: pwsh
-        run: Compress-Archive -Path $env:CW_OUT -DestinationPath "$env:RUNNER_TEMP\$env:CW_NAME.zip"
+        run: |
+          Compress-Archive -Path $env:CW_OUT -DestinationPath "$env:RUNNER_TEMP\$env:CW_NAME.zip"
+          Compress-Archive -Path $env:CW_REL -DestinationPath "$env:RUNNER_TEMP\$env:CW_NAME-release.zip"
+      # 시험용 묶음(퓨즈 기본 — 개발·Playwright로 다시 시험할 때) · 배포용 묶음(퓨즈 끔 — 사람에게 주는 것). 둘 다 같은 커밋, 차이는 RELEASE-MANIFEST.json에
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.CW_NAME }}
           path: ${{ runner.temp }}/${{ env.CW_NAME }}.zip
           retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.CW_NAME }}-release
+          path: ${{ runner.temp }}/${{ env.CW_NAME }}-release.zip
+          retention-days: 3
+      # PK-20 증거 묶음: SHA·환경·검사 결과·기록 사본·퓨즈 상태를 한 폴더에(app/.check/evidence — 아래 결과 업로드에 들어감).
+      # 여기서는 로컬 CI 기록이 없으므로 '자동 문턱'은 미통과로 나오는 것이 맞다 — 총괄이 이 기록을 받아 로컬 CI 기록과 합쳐 판정(보고서 PK-20.md).
+      - name: 증거 묶음(PK-20)
+        if: always()
+        working-directory: app
+        run: node ../tools/release/evidence.cjs --out .check/evidence --sha ${{ github.sha }} --root . --tested "${{ env.CW_OUT }}" --release "${{ env.CW_REL }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -83,14 +83,19 @@ PK-19 UI 일체(P2, 대부분 뒤) · PK-20 검증·배포(마지막, CI 부분�
 | PK-01 | A | claude/pk-01-windows | IMPLEMENTED — **#67 통합** | **windows 같은 SHA 3연속 통과(a8c8c1c)** · 그 뒤 main-start 판정은 Windows UNVERIFIED(Actions 몫 소진) | #67 | 로컬 CI(Linux) | ZIP 열림 UNVERIFIED | REAL-APP-INSTALL-Q · FUSE-Q |
 | PK-02 | B | claude/pk-02-blender | IMPLEMENTED — **#69 통합(d2e0dd4)** | fake-sdk 77·loopback | #69 merged | windows ✓ · check 결제로 안 돎 | 2B UNVERIFIED | REAL-APP-INSTALL-Q |
 | PK-03 | C | claude/pk-03-live | PARTIAL — **#68 통합(c56b40e)** | fake-scheduler·loopback | #68 merged | windows ✓ · check 결제로 안 돎 | 3A-PK03 UNVERIFIED | REAL-APP-INSTALL-Q · MESH-RESTORE-Q · AUTOMATION-WRITE-Q |
-| PK-06 | B2 | claude/pk-06-blender-pick | 시작(546aacf) | — | — | — | — | — |
-| PK-18 | C2 | claude/pk-18-transactions | 시작(546aacf) — 계약 v0는 총괄 | — | — | — | — | — |
+| PK-06 | B2 | claude/pk-06-blender-pick | IMPLEMENTED — **#72 통합(00f4062) + 요청 a~e 반영(c1503b1)** | python 98 · vitest · desktop 3(모양·세션 거절·seq 루프백) · e2e external-pick | #72 merged | 로컬 CI(아래 RUNS) | 실기기 대기(REAL-APP-INSTALL-01 승인) | A-PK06-API 가정 실기기 |
+| PK-18 | C2 | claude/pk-18-transactions | IMPLEMENTED — **#71 통합 + 계약 v0.1·요청 A~C(81e4596)** | vitest 963 · desktop 124 | #71 merged | 로컬 CI | — | 쓰기 켜기는 T1~T6 뒤(사용자 결정) |
 | PK-04 | 총괄 | 통합 | IMPLEMENTED(계약 v0, 저장 형식 불변) | unit 8 | — | — | — | — |
 | PK-05 | 총괄 | 통합 | 계약 v0 + 결과 화면 1단계(고른 물체 패널에 누가 만들었나·근거) | unit 5 · e2e 1줄 | — | 통합 브랜치 CI | — | TD 장 번호·받은 시각 = B에게 요청 |
 | PK-08 | D | claude/pk-08-audio-select | IMPLEMENTED — **#70 통합 + 결과 화면에 붙임** | unit 26·jsdom·e2e(로컬 CI로 확인 중) | #70 | 로컬 CI | 귀로 듣기 UNVERIFIED | — |
-| PK-07 | A2 | claude/pk-07-td-pick | 시작(6968a9d) | — | — | — | — | — |
-| PK-09 | D2 | claude/pk-09-trajectory | 시작(6968a9d) | — | — | — | — | — |
+| PK-07 | A2 | claude/pk-07-td-pick | IMPLEMENTED — **#73 통합(7ea109d) + IPC·결과 화면 반영(c1503b1)** | python Pick 11·Contrib 3·loopback · vitest 11 · e2e external-pick(TD→Blender 이어 고르기) | #73 merged | 로컬 CI | 실기기 대기 | 우회 실험(contrib) 단추는 아직(PK-18 뒤·총괄 판단) |
+| PK-09 | D2 | claude/pk-09-trajectory | IMPLEMENTED — **#74 통합(8158b31) + mount·라이브러리 모양 승인(7aaeb1d)** + PK-08 tap 버린 샘플 결함 고침 | vitest 32 · e2e trajectory-mount(결과에서 뜯은 표면 전 구간 EXACT) | #74 merged | 로컬 CI | 사람 청취 남음 | STATE-DEFAULT-Q(사용자) |
 | PK-18 | 총괄(계약)·C(구현 예정) | 통합 | 계약 v0 `external-transaction.ts`(답 없으면 committed 아님·CAS·멱등·원본 파일은 승인+사본 먼저·되돌리기도 CAS) | unit 5 | — | — | — | C가 PK-03 뒤 구현 |
 | PK-12 | 총괄 | 통합 | 1단계(고치기 반복에 실행 계약 근거) | unit 3 | — | — | 실제 AI 비교 UNVERIFIED | PCM·선택 증거는 PK-08 뒤 |
 | 독립 검토 | 검토 에이전트(이 코드를 안 만든) | 통합 | PK-00~05 1차 완료 — 9건 처리(`reviews/INDEPENDENT_REVIEW_PK00-05_20261109.md`) | — | — | — | — | Codex: 사용 한도로 11-10 17:15까지 못 씀 |
-| PK-06·07·09~17·19·20 | 배정 표 | — | NOT STARTED | — | — | — | — | 의존성(2절) |
+| PK-20 | A3 | claude/pk-20-release | 시작(ee42a67) — 시험용/배포용 묶음 나누기(FUSE-01) | — | — | — | — | 새 패키지 설치는 승인 밖 |
+| PK-15 | C3 | claude/pk-15-maxpat | 시작(ee42a67) | — | — | — | — | — |
+| PK-16 | B3 | claude/pk-16-blend-toe | 시작(c1503b1) | — | — | — | — | — |
+| PK-10 | D3 | claude/pk-10-port | 시작(7aaeb1d) | — | — | — | — | STATE-DEFAULT-Q 답 전엔 기본 안 바꿈 |
+| 실기기 | 총괄 | 통합 SHA | REAL-APP-INSTALL-01 승인(10:54) — 옛 CW만 닫고 새 TD·Blender 창에서(사용자 11:3x 선택) | — | — | — | 진행 중 | — |
+| PK-11·13·14·17·19 | 배정 표 | — | NOT STARTED | — | — | — | — | 의존성(2절) |

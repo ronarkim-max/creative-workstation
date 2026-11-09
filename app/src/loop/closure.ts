@@ -13,8 +13,18 @@
 import type { NodeId, Project } from '../model/types.ts'
 import { replayOf, type ReplayGrade } from '../model/replay.ts'
 
-export interface Socket { nodeId: NodeId; portId: string; label: string; domain: string; unit?: string; from: string }
-export interface Outlet { nodeId: NodeId; portId: string; label: string; to: string }
+/**
+ * PK-09(§12.2 3단계): 뜯을 때 그 소켓의 원래 입력을 기록했나 — recorded(받은 그대로)·reconstructed(기록에서 다시 계산)·not-available(숫자 하나가 아닌 입력 등) +
+ * 담은 구간(결과 시계) + 궤적 해시. 궤적 자체는 Closure 밖 독립 객체(CUT-01) — 여기는 참조만. 옛 조각에는 없음.
+ */
+export interface SocketRecord { status: 'recorded' | 'reconstructed' | 'not-available'; why: string; from: number; to: number; trajectory: string }
+/**
+ * PK-10: fromKind·fromPort·shape·tags = 원래 무엇에서 받았나(노드 종류·포트)와 이 입력의 값 형태·의미 태그 — 다른 작품에 다시 이을 때 ID가 달라도 역할·형태·의미로 후보를 찾는 근거.
+ * 옛 조각에는 없음(그러면 이름·분야·단위로만 찾음).
+ */
+export interface Socket { nodeId: NodeId; portId: string; label: string; domain: string; unit?: string; from: string; fromKind?: string; fromPort?: string; shape?: string; tags?: string[]; record?: SocketRecord }
+/** PK-10: toKind·toPort·unit = 원래 무엇의 어느 입력으로 갔나·내는 값의 단위(옛 조각에는 없음) */
+export interface Outlet { nodeId: NodeId; portId: string; label: string; to: string; toKind?: string; toPort?: string; unit?: string }
 export interface StateNeed { nodeId: NodeId; slot: string; label: string; carried: boolean; why: string }
 export interface Binding { nodeId: NodeId; label: string; effect: string }
 export interface Closure {
@@ -26,6 +36,8 @@ export interface Closure {
   replay: { grade: ReplayGrade; byNode: Record<NodeId, ReplayGrade> }
   lineage: { projectId: string; revision: number; fingerprint: string }
   runnable: 'runnable' | 'needs-inputs' | 'needs-binding'
+  /** PK-09: 이 조각을 위해 기록한 경계 궤적 참조(0..n — 궤적은 밖에 따로, CUT-01). 옛 조각에는 없음 */
+  trajectories?: { id: string; hash: string; from: number; to: number }[]
 }
 
 const ORDER: ReplayGrade[] = ['deterministic', 'needs-state', 'needs-record', 'undeclared']
@@ -42,8 +54,12 @@ export function closureOf(p: Project, ids: readonly NodeId[], ruleJson: string, 
     if (inT && !inS) {
       const port = nodes[e.target.nodeId]!.ports.find((x) => x.id === e.target.portId)
       if (!sockets.some((s) => s.nodeId === e.target.nodeId && s.portId === e.target.portId))
-        sockets.push({ nodeId: e.target.nodeId, portId: e.target.portId, label: port?.label ?? e.target.portId, domain: port?.domain ?? '?', ...(port?.unit ? { unit: port.unit } : {}), from: nodes[e.source.nodeId]?.label ?? e.source.nodeId })
-    } else if (inS && !inT) outlets.push({ nodeId: e.source.nodeId, portId: e.source.portId, label: nodes[e.source.nodeId]!.ports.find((x) => x.id === e.source.portId)?.label ?? e.source.portId, to: nodes[e.target.nodeId]?.label ?? e.target.nodeId })
+        sockets.push({ nodeId: e.target.nodeId, portId: e.target.portId, label: port?.label ?? e.target.portId, domain: port?.domain ?? '?', ...(port?.unit ? { unit: port.unit } : {}), from: nodes[e.source.nodeId]?.label ?? e.source.nodeId,
+          ...(nodes[e.source.nodeId] ? { fromKind: nodes[e.source.nodeId]!.kind, fromPort: e.source.portId } : {}), ...(port?.shape ? { shape: port.shape } : {}), ...(port?.tags?.length ? { tags: [...port.tags] } : {}) })
+    } else if (inS && !inT) {
+      const sp = nodes[e.source.nodeId]!.ports.find((x) => x.id === e.source.portId)
+      outlets.push({ nodeId: e.source.nodeId, portId: e.source.portId, label: sp?.label ?? e.source.portId, to: nodes[e.target.nodeId]?.label ?? e.target.nodeId, ...(nodes[e.target.nodeId] ? { toKind: nodes[e.target.nodeId]!.kind, toPort: e.target.portId } : {}), ...(sp?.unit ? { unit: sp.unit } : {}) })
+    }
   }
   const state: StateNeed[] = [], bindings: Binding[] = [], byNode: Record<NodeId, ReplayGrade> = {}
   for (const id of nodeOrder) {
@@ -72,5 +88,9 @@ export function closureLine(c: Closure): string {
   const lost = c.state.filter((s) => !s.carried)
   if (lost.length) parts.push(`상태(${lost.map((s) => s.label).join(', ')})는 담지 않음 — 꽂으면 처음부터`)
   if (c.bindings.some((b) => b.effect === 'external-read')) parts.push('바깥 입력 장치가 있어야 함')
+  const rec = c.sockets.filter((s) => s.record && s.record.status !== 'not-available')
+  if (rec.length) parts.push(`원래 입력 기록 ${rec.length}개(${(rec[0]!.record!.to - rec[0]!.record!.from).toFixed(1)}초)`)
+  const none = c.sockets.filter((s) => s.record?.status === 'not-available')
+  if (none.length) parts.push(`기록 못 한 입력 ${none.map((s) => s.label).join(', ')}(단독 실행에서 비어 있음)`)
   return parts.join(' · ') || '그대로 돌아감(잘린 입력·상태·장치 없음)'
 }

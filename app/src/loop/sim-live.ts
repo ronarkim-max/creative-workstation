@@ -42,7 +42,19 @@ export const liveFormIds = (p: Project): NodeId[] => p.composition.nodeOrder.fil
 const liveSimIds = (p: Project): NodeId[] => { const base = new Set(resultSimIds(p)); return p.composition.nodeOrder.filter((id) => base.has(id) || (isSimNode(p.composition.nodes[id]) && reachesResult(p, id))) }
 export const simKey = (p: Project, id: NodeId): string => { const n = p.composition.nodes[id]; if (!n) return ''; const s = simSettings(n); return `${s.count}|${s.seed}` }
 
-export interface SimEntry { sim: ParticleSim; key: string }
+/** draws = 그 시뮬레이션의 난수 생성기가 지금까지 뽑은 수(생성 3n + 단계마다 n) — 숨은 상태(난수 위치)를 다시 만들 때 씀(PK-09, trajectory.ts) */
+export interface SimEntry { sim: ParticleSim; key: string; draws: number }
+
+/**
+ * PK-09 경계 궤적 기록기(trajectory.ts의 TrajectoryRecorder가 구현 — 순환 import를 피해 모양만 여기).
+ * 결과 바퀴가 **실제로 계산하면서** 알려 준다(같은 값을 다시 계산하지 않음): 바퀴 시작 · 상태 노드가 받은 조절 입력 · 바깥 입력의 받은 그대로 값(없으면 undefined) · 바퀴 끝.
+ */
+export interface StepRecorder {
+  begin(p: Project, t: number, dt: number): void
+  input(nodeId: NodeId, portId: string, value: number): void
+  external(nodeId: NodeId, raw: number | undefined): void
+  end(book: SimLive, live: ReadonlyMap<NodeId, number>): void
+}
 /** 상태에 한 번 가한 조작(문서 밖). t = 결과 시계, revision = 그때 작품 판 */
 /** op: 입자 — reverse(방향 뒤집기)·turn(돌리기) · 3D 형태(PD-03) — poke(그 자리 표면을 밀기, amount = 속도 충격, 바깥 + / 안 −)·spin(보는 각도 돌리기, 라디안). 모두 문서 밖 상태 */
 export interface StateEvent { t: number; revision: number; nodeId: NodeId; key: string; indices: number[]; op: 'reverse' | 'turn' | 'poke' | 'spin'; amount: number; origin: 'user' | 'ai' }
@@ -65,7 +77,7 @@ export class SimLive {
     for (const id of ids) {
       const st = simSettings(p.composition.nodes[id]!), key = `${st.count}|${st.seed}`
       const e = this.entries.get(id)
-      if (!e || e.key !== key) { if (e) this.counters.released++; this.entries.set(id, { sim: new ParticleSim(st.count, st.seed), key }); this.counters.created++ }
+      if (!e || e.key !== key) { if (e) this.counters.released++; this.entries.set(id, { sim: new ParticleSim(st.count, st.seed), key, draws: 3 * st.count }); this.counters.created++ }
     }
     for (const id of [...this.entries.keys()]) if (!ids.includes(id)) { this.entries.delete(id); this.counters.released++ }
     return ids
@@ -74,7 +86,7 @@ export class SimLive {
   /** CW-800 상태 식 노드의 이어지는 값(prev·px). 노드가 없어지면 지움 */
   /** 상태 식: 앞 출력·앞 입력 + PD-07 이름 붙인 상태(vars — 식 글이 바뀌면 새로) */
   readonly exprs = new Map<NodeId, { prev: number; px: number; finite: boolean; vars?: Float64Array; src?: string }>()
-  readonly oscs = new Map<NodeId, { osc: Oscillators; key: string }>()
+  readonly oscs = new Map<NodeId, { osc: Oscillators; key: string; draws: number }>()
   /** PD-08 관계 잇기 상태(노드 id → 지금 한 일) */
   readonly relations = new Map<NodeId, RelationNow>()
   /**
@@ -95,15 +107,48 @@ export class SimLive {
    * 값이 없으면(끊김·아직 안 옴) undefined → 0.
    */
   externalInput?: (id: NodeId) => number | undefined
+  /** PK-09: 붙어 있으면 바퀴마다 경계 궤적을 기록(trajectory.ts). 없으면 아무 일도 안 함(다시 돌리기·시험 장부는 기록 안 함) */
+  recorder?: StepRecorder
+  /** 그 형태·발진기 장부를 만든다(없거나 열쇠가 바뀌었으면) — step과 prepare가 같은 것을 씀 */
+  private ensureForm(id: NodeId, st: ReturnType<typeof formSettings>) {
+    const key = formKey(st)
+    let e = this.forms.get(id)
+    if (!e || e.key !== key) { if (e) this.counters.released++; e = { form: new SurfaceForm(st.detail, st.seed), key }; this.forms.set(id, e); this.counters.created++ }
+    return e
+  }
+  private ensureOsc(id: NodeId, st: ReturnType<typeof oscSettings>) {
+    const key = `${st.count}|${st.seed}|${st.spread}|${st.center}`
+    let e = this.oscs.get(id)
+    if (!e || e.key !== key) { e = { osc: new Oscillators(st.count, st.seed, st.spread, st.center), key, draws: 2 * st.count }; this.oscs.set(id, e); this.counters.created++ }
+    return e
+  }
+  /**
+   * PK-09: 한 바퀴도 돌리지 않고 상태 장부(입자·3D 형태·발진기)만 만든다 — 담은 상태를 **시간을 흘리지 않고** 넣기 위해
+   * (전에는 1e-6초 한 바퀴를 돌려 장부를 만들어 상태가 조금 흘렀다).
+   */
+  prepare(p: Project): void {
+    this.sync(p)
+    for (const id of liveFormIds(p)) this.ensureForm(id, formSettings(p.composition.nodes[id]!))
+    for (const id of oscIds(p)) this.ensureOsc(id, oscSettings(p.composition.nodes[id]!))
+  }
   step(p: Project, t: number, dt: number, off?: ReadonlySet<NodeId>): Map<NodeId, number> {
-    const live = new Map<NodeId, number>(), o = off && off.size ? off : undefined
-    if (this.externalInput) for (const id of p.composition.nodeOrder) if (isExternalInput(p.composition.nodes[id])) { const v = off?.has(id) ? 0 : this.externalInput(id); live.set(id, typeof v === 'number' && Number.isFinite(v) ? v : 0) }
+    const live = new Map<NodeId, number>(), o = off && off.size ? off : undefined, rec = this.recorder
+    rec?.begin(p, t, dt)
+    // 상태 노드가 받은 조절 입력: 계산한 그 값을 그대로 기록(다시 계산하지 않음)
+    const ctl = (id: NodeId, port: string) => { const v = controlAt(p, id, port, t, o, live); rec?.input(id, port, v); return v }
+    const stepped = dt > 0 && Number.isFinite(dt)
+    if (this.externalInput || rec) for (const id of p.composition.nodeOrder) if (isExternalInput(p.composition.nodes[id])) {
+      const v = off?.has(id) ? 0 : this.externalInput?.(id)
+      rec?.external(id, typeof v === 'number' && Number.isFinite(v) ? v : undefined)
+      if (this.externalInput) live.set(id, typeof v === 'number' && Number.isFinite(v) ? v : 0)
+    }
     for (const [id, e] of this.exprs) live.set(id, off?.has(id) ? 0 : e.prev)
     // 발진기의 앞 바퀴 값(3D 형태가 발진기 박동을 읽을 때 — 같은 순간 서로 기다리는 고리를 만들지 않음, 한 바퀴 늦음. 발진기는 이번 바퀴에 다시 덮어씀)
     for (const [id, e] of this.oscs) { const { r, psi } = e.osc.order(), z = off?.has(id); live.set(`${id}:order`, z ? 0 : r); live.set(`${id}:beat`, z ? 0 : Math.sin(psi)); live.set(id, z ? 0 : r) }
     for (const id of this.sync(p)) {
       const st = simSettings(p.composition.nodes[id]!), e = this.entries.get(id)!
-      e.sim.step(dt, st, off?.has(id) ? 0 : controlAt(p, id, 'force', t, o, live))
+      e.sim.step(dt, st, off?.has(id) ? 0 : ctl(id, 'force'))
+      if (stepped) e.draws += e.sim.count
       // PD-08 끌림: 이어진 발진기의 **앞 바퀴** 위상들 쪽으로(같은 순간 서로 기다리지 않음 — 한 바퀴 늦음, 그렇다고 표시)
       const steer = stateSource(p, id, 'steer'), osc = steer ? this.oscs.get(steer) : undefined
       if (steer) { const k = osc && !off?.has(steer) && !off?.has(id) ? Math.min(1, st.entrain * dt * 4) : 0; if (k) e.sim.entrain(osc!.osc.phase, k); this.relations.set(id, { steerFrom: steer, strength: k }) } else this.relations.delete(id)
@@ -113,22 +158,18 @@ export class SimLive {
     // PD-01 실제 3D 형태: 입자 다음(이어진 입자의 이번 바퀴 자리를 읽음), 발진기 앞. 출력 = energy·ripple(live "id:port", 기본 "id" = energy)
     const formIds = liveFormIds(p)
     for (const id of formIds) {
-      const st = formSettings(nodes[id]!), key = formKey(st)
-      let e = this.forms.get(id)
-      if (!e || e.key !== key) { if (e) this.counters.released++; e = { form: new SurfaceForm(st.detail, st.seed), key }; this.forms.set(id, e); this.counters.created++ }
+      const st = formSettings(nodes[id]!), e = this.ensureForm(id, st)
       const src = fieldSource(p, id), sim = src && !off?.has(src) ? this.entries.get(src)?.sim : undefined
       const zero = off?.has(id)
-      e.form.step(dt, st, { push: zero ? 0 : controlAt(p, id, 'push', t, o, live), pulse: zero ? 0 : controlAt(p, id, 'pulse', t, o, live), twist: zero ? 0 : controlAt(p, id, 'twist', t, o, live), field: sim ? { x: sim.x, y: sim.y, count: sim.count } : null })
+      e.form.step(dt, st, { push: zero ? 0 : ctl(id, 'push'), pulse: zero ? 0 : ctl(id, 'pulse'), twist: zero ? 0 : ctl(id, 'twist'), field: sim ? { x: sim.x, y: sim.y, count: sim.count } : null })
       const en = zero ? 0 : e.form.energy(), rp = zero ? 0 : e.form.ripple()
       live.set(id, en); live.set(`${id}:energy`, en); live.set(`${id}:ripple`, rp)
     }
     for (const id of [...this.forms.keys()]) if (!formIds.includes(id)) { this.forms.delete(id); this.counters.released++ }
     // CW-804 결합 발진기(정렬 법칙 이식): 입자 다음, 상태 식 앞
     for (const id of oscIds(p)) {
-      const st = oscSettings(nodes[id]!), key = `${st.count}|${st.seed}|${st.spread}|${st.center}`
-      let e = this.oscs.get(id)
-      if (!e || e.key !== key) { e = { osc: new Oscillators(st.count, st.seed, st.spread, st.center), key }; this.oscs.set(id, e); this.counters.created++ }
-      const K = Math.max(0, st.coupling + (off?.has(id) ? 0 : controlAt(p, id, 'coupling', t, o, live)))
+      const st = oscSettings(nodes[id]!), e = this.ensureOsc(id, st)
+      const K = Math.max(0, st.coupling + (off?.has(id) ? 0 : ctl(id, 'coupling')))
       // PD-08 결합 그래프를 다른 노드의 실제 상태에서(이번 바퀴 입자 자리 — 입자가 먼저 돎). 이어졌는데 그 상태가 없거나 꺼 보면 이웃 없음(제 빠르기로만)
       const topo = stateSource(p, id, 'topology')
       if (topo) {
@@ -137,6 +178,7 @@ export class SimLive {
         const r = e.osc.stepGraph(dt, K, st.noise, g)
         this.relations.set(id, { topologyFrom: topo, meanDegree: r.meanDegree, isolated: r.isolated })
       } else { e.osc.step(dt, K, st.noise); this.relations.delete(id) }
+      if (stepped) e.draws += e.osc.count
       const { r, psi } = e.osc.order()
       live.set(`${id}:order`, off?.has(id) ? 0 : r); live.set(`${id}:beat`, off?.has(id) ? 0 : Math.sin(psi)); live.set(id, off?.has(id) ? 0 : r)
     }
@@ -146,13 +188,14 @@ export class SimLive {
       if (!isStatefulExpr(n)) continue
       const src = n!.code!.source, pr = exprParsed(src), s = this.exprs.get(id) ?? { prev: 0, px: 0, finite: true }
       const vars = s.src === src && s.vars ? s.vars : new Float64Array(pr.ok ? pr.names.length : 0)
-      const x = off?.has(id) ? 0 : controlAt(p, id, 'in', t, o, live)
+      const x = off?.has(id) ? 0 : ctl(id, 'in')
       const r = runExpr(src, x, t, s.prev, s.px, dt, vars)
       this.exprs.set(id, { prev: r.value, px: x, finite: r.finite, vars, src })
       live.set(id, off?.has(id) ? 0 : r.value)
     }
     for (const id of [...this.exprs.keys()]) if (!isStatefulExpr(nodes[id])) this.exprs.delete(id)
     for (const [id, x] of this.pendingState) if (this.entries.has(id) || this.forms.has(id) || this.oscs.has(id)) { const ok = x.apply(this, id, x.snap as never); this.stateResults.push({ nodeId: id, ok }); this.pendingState.delete(id); this.emit() }
+    rec?.end(this, live)
     return live
   }
 
@@ -197,6 +240,13 @@ export class SimLive {
   private emit() { for (const f of this.listeners) f() }
 }
 
+/** PK-09: 기록된 상태 사건 하나를 이 장부에 다시 넣는다(열쇠가 같을 때만 — 다르면 false). 다시 돌리기(궤적)용 — 사건 기록에 새로 더하지 않음 */
+export function applyStateEvent(book: SimLive, e: StateEvent): boolean {
+  const en = book.entries.get(e.nodeId), fo = book.forms.get(e.nodeId)
+  if (en && en.key === e.key) { applyEvent(en.sim, e.op, e.indices, e.amount); return true }
+  if (fo && fo.key === e.key) { applyFormEvent(fo.form, e.op, e.indices, e.amount); return true }
+  return false
+}
 function applyEvent(sim: ParticleSim, op: StateEvent['op'], idx: readonly number[], amount: number) {
   if (op !== 'reverse' && op !== 'turn') return
   for (const i of idx) sim.a[i] = sim.a[i]! + (op === 'reverse' ? Math.PI : amount)

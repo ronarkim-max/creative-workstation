@@ -6,6 +6,7 @@
  * 자리(Interface, CUT-01). 원본 파일·디컴파일 없음 — 공개 API로 읽은 스냅숏에서만 만든다.
  */
 import { tdUpstream, type TdOp, type TdPar, type TdStructure } from './td-structure.ts'
+import { cleanKnowledge, type KnowledgeRecord } from './blend-toe-knowledge.ts'
 
 export const MAX_EXTERNAL_OPS = 120
 export const MAX_THUMB_CHARS = 64 * 1024
@@ -30,7 +31,13 @@ export interface ExternalItem {
   thumb?: string
   /** CUT-01 Lineage: 뜯은 때의 원본 — 어느 구조의 어떤 단계였고, 그때 내용의 지문. 옛 조각에는 없음. */
   lineage?: ExternalLineage
+  /**
+   * PK-16 EPL-01(요청 PK-16-source-analysis (c)): 이 구조에서 찾은 원리(근거 등급·대안·권리). 선택 칸 — 옛 항목에는 없고 저장 형식은 그대로 읽힘.
+   * 다시 읽을 때 cleanKnowledge로 하나씩 확인(실험 기록 없는 EXPERIMENT_SUPPORTED 등 모양이 틀린 기록은 버림), 최대 MAX_KNOWLEDGE개.
+   */
+  knowledge?: KnowledgeRecord[]
 }
+export const MAX_KNOWLEDGE = 16
 
 /** CUT-01 정밀화의 Lineage(추출 당시 원본 revision·노드 ID·해시). TD·Blender에는 revision 번호가 없어 내용 지문으로 대신한다. */
 export interface ExternalLineage {
@@ -104,6 +111,7 @@ export function cleanExternal(v: unknown): ExternalItem | null {
     tags: Array.isArray(o.tags) ? o.tags.filter((t): t is string => typeof t === 'string').map((t) => t.slice(0, 40)).slice(0, 16) : [],
     createdAt: o.createdAt, rootPath: o.rootPath, ops: ops as TdOp[], sockets, ...(thumb ? { thumb } : {}),
     ...(cleanLineage(o.lineage) ? { lineage: cleanLineage(o.lineage)! } : {}),
+    ...(Array.isArray(o.knowledge) ? { knowledge: o.knowledge.map(cleanKnowledge).filter((k): k is KnowledgeRecord => k !== null).slice(0, MAX_KNOWLEDGE) } : {}),
   }
 }
 
