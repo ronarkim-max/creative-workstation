@@ -15,6 +15,7 @@ if (app.commandLine.hasSwitch('remote-debugging-port') || app.commandLine.hasSwi
   if (!inspecting) { bootLog.phase('refused-remote-debugging'); app.exit(3); }
 }
 const connections = require('./connections.cjs');
+const liveSoak = require('./live-soak.cjs');
 // 우리 식 → 새 Max 패치: 앱이 쓴 .maxpat 파일을 운영체제로 연다(Max가 엶). openPath는 성공이면 '' (connections.cjs maxNewPatch)
 connections.setMaxOpener((file) => shell.openPath(file));
 const { createLibraryStore } = require('./library-store.cjs');
@@ -308,6 +309,9 @@ if (!gotLock) {
     bootLog.phase('session-hardened');
     createWindow();
     bootLog.phase('window-created');
+    // PK-03 3A-PK03 실기기 시험용(CW_LIVE_SOAK가 있을 때만 — 없으면 아무 일도 안 함): live-soak.cjs 머리말
+    const soak = liveSoak.startFromEnv(connections);
+    if (soak) { bootLog.phase('live-soak-started'); app.on('will-quit', () => soak.stop('app-quit')); }
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
