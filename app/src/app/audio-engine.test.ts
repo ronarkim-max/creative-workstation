@@ -55,3 +55,66 @@ describe('Q-16 실제 소리 엔진(가짜 Web Audio)', () => {
     expect(v.volume).toBeLessThanOrEqual(MAX_VOLUME)
   })
 })
+
+describe('PK-08 목소리별 탭(가짜 Web Audio + 가짜 AudioWorklet)', () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); made.osc.length = 0; made.gain.length = 0 })
+  class Port { onmessage: ((m: { data: unknown }) => void) | null = null; sent: { m: unknown; transfer?: unknown[] }[] = []; postMessage(m: unknown, transfer?: unknown[]) { this.sent.push({ m, transfer }) } }
+  const nodes: { name: string; opts: { processorOptions?: Record<string, unknown> }; port: Port; inputs: unknown[] }[] = []
+  class FakeWorkletNode extends Node {
+    port = new Port(); parameters = new Map([['x', new Param()], ['level', new Param()]]); inputs: unknown[] = []
+    readonly name: string; readonly opts: { processorOptions?: Record<string, unknown> }
+    constructor(_ctx: unknown, name: string, opts: { processorOptions?: Record<string, unknown> }) { super(); this.name = name; this.opts = opts; nodes.push(this as never) }
+  }
+  // 이어진 순서를 보려고 connect를 기록한다
+  const links: [unknown, unknown][] = []
+  const boot = async () => {
+    nodes.length = 0; links.length = 0
+    const proto = Node.prototype as unknown as { connect(n: unknown): unknown }
+    vi.spyOn(proto, 'connect').mockImplementation(function (this: unknown, n: unknown) { links.push([this, n]); return n })
+    class Ctx extends FakeCtx { sampleRate = 48000; state = 'running'; audioWorklet = { addModule: () => Promise.resolve() } }
+    vi.stubGlobal('AudioContext', Ctx); vi.stubGlobal('AudioWorkletNode', FakeWorkletNode)
+    vi.stubGlobal('URL', class extends URL { static createObjectURL() { return 'blob:x' } static revokeObjectURL() {} })
+    const { FmVoice } = await import('./audio-engine.ts')
+    const v = new FmVoice(); await v.start()
+    return v
+  }
+  const listener = () => {
+    const got = { chunks: [] as [string, number, number][], controls: [] as { frame: number; resultT?: number; audible: readonly string[] }[], devices: [] as string[], contexts: [] as [string, number][] }
+    return { got, l: { context: (id: string, sr: number) => got.contexts.push([id, sr]), chunk: (id: string, f: number, _d: Float32Array, n: number) => got.chunks.push([id, f, n]), control: (c: { frame: number; resultT?: number; audible: readonly string[] }) => got.controls.push(c), device: (s: string) => got.devices.push(s) } }
+  }
+  it('FM 목소리: 문 → 탭 → 섞기(탭은 섞기 전) · 들린 소리 탭은 리미터 뒤 · 탭 덩어리는 샘플 번호와 함께 듣는 쪽으로, 덩어리는 돌려줌', async () => {
+    const v = await boot()
+    expect(v.tapEngine).toBe('ready')
+    const heard = nodes.find((n) => n.name === 'cw-tap')!
+    expect(links.some(([a, b]) => b === heard && (a as { threshold?: unknown }).threshold)).toBe(true) // 리미터 → 들린 소리 탭
+    const { got, l } = listener(); v.setTaps(l)
+    expect(got.contexts[0]![0]).toMatch(/^app-audio:\d+$/); expect(got.contexts[0]![1]).toBe(48000)
+    expect(heard.port.sent.at(-1)!.m).toEqual({ on: true })
+    v.update(new Map([['a', fm()]]), 2.5)
+    const tap = nodes.filter((n) => n.name === 'cw-tap')[1]!
+    const gate = made.gain.at(-1)!
+    expect(links.some(([a, b]) => a === gate && b === tap)).toBe(true)
+    expect(links.some(([a, b]) => a === tap && b === made.gain[0])).toBe(true) // 탭 → 섞기(mix = 처음 만든 Gain)
+    expect(tap.opts.processorOptions).toMatchObject({ chunk: 2048, pool: 8, on: true })
+    const data = new Float32Array(2048)
+    tap.port.onmessage!({ data: { frame: 4096, n: 2048, data, dropped: 0, disconnected: false } })
+    expect(got.chunks).toEqual([['a', 4096, 2048]])
+    expect(tap.port.sent.at(-1)!.m).toEqual({ give: data })
+    expect(got.controls.at(-1)).toMatchObject({ frame: 48000, resultT: 2.5, audible: ['a'] }) // currentTime 1초 × 48000
+    v.setTaps(null)
+    expect(tap.port.sent.at(-1)!.m).toEqual({ on: false })
+  })
+  it('끄면 장치 상태를 알림(off) · 탭 처리기를 못 올리면 이유 + 소리는 탭 없이 그대로', async () => {
+    const v = await boot()
+    const { got, l } = listener(); v.setTaps(l)
+    await v.stop()
+    expect(got.devices).toContain('off')
+    vi.unstubAllGlobals(); vi.stubGlobal('AudioContext', FakeCtx)
+    vi.resetModules()
+    const { FmVoice } = await import('./audio-engine.ts')
+    const w = new FmVoice(); await w.start()
+    expect(w.tapEngine).toMatch(/못 켬/)
+    expect(() => w.update(new Map([['a', fm()]]), 1)).not.toThrow()
+    expect(w.voices).toBe(1)
+  })
+})
