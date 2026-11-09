@@ -21,7 +21,9 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium-desktop',
-      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
+      // LOCAL-CI-01(2026-11-09, Actions 무료 몫 소진): 로컬에서 이미 깔린 Chromium을 쓸 때만 CW_PW_CHROMIUM=<실행 파일>(새로 내려받지 않음).
+      // 없으면 Playwright 기본 브라우저(CI·평소 그대로).
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, ...(process.env.CW_PW_CHROMIUM ? { launchOptions: { executablePath: process.env.CW_PW_CHROMIUM } } : {}) },
     },
   ],
   // CW_COVERAGE=1: 시험마다 실행된 소스 파일을 재는 측정(e2e/fixtures.ts, DEV_CHECKS.md §7) — 파일 단위로 보려고 개발 서버 위에서.
