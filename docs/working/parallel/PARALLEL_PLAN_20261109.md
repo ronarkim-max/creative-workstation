@@ -54,6 +54,8 @@ PK-19 UI 일체(P2, 대부분 뒤) · PK-20 검증·배포(마지막, CI 부분�
 | D PK-08 | 새 `app/src/loop/audio-selection.ts`(+시험) · `app/src/app/audio-engine.ts` · `app/src/loop/expr-voice.ts` · `app/src/loop/recording.ts` · `app/src/loop/ai-observe.ts`(소리 증거 부분) · 새 `app/src/app/audio-select*.tsx` · `app/e2e/audio-select*.spec.ts` |
 | B2 PK-06 (2차 배정 09:5x) | B 파일 그대로 + 새 `integrations/blender_pick.py` · `app/src/app/object-ui.tsx`(총괄에게서 넘김 — PK-05 '누가 만들었나' 줄은 지킴) · 새 `app/src/loop/blender-pick*.ts` |
 | C2 PK-18 (2차 배정 09:5x) | C 파일 그대로 + `desktop/mcp-hub.cjs` · `integrations/mcp_hub.py` · `app/src/app/external-edits.ts` · `app/src/loop/external-history.ts`(+시험) · 새 `app/src/app/external-tx*.ts`. 계약 `loop/external-transaction.ts`·`connections.cjs`는 총괄(요청으로) |
+| A2 PK-07 (2차 배정 10:2x) | A 파일 그대로 + `integrations/touchdesigner_setup.py`·`touchdesigner_refresh_bridge.py`·`touchdesigner_autostart.py` · 새 `integrations/td_pick.py` · `integrations/tests/test_touchdesigner.py`·`fake_td.py` · `app/src/loop/td-structure.ts`(+시험) · 새 `app/src/loop/td-pick*.ts` |
+| D2 PK-09 (2차 배정 10:2x) | D 파일 그대로 + `app/src/loop/{cut,closure,trace,sim-live,fidelity,recording}.ts`(+시험) · `app/src/app/fragment-bench.tsx` · 새 `app/src/loop/trajectory.ts` · `app/src/loop/library.ts`(PK-08-library-audio 요청 포함 — D2가 정함, 저장 형식 변경은 총괄 승인) |
 | 모두 | 자기 `docs/working/pk-reports/PK-NN.md` · `docs/working/parallel/requests/PK-NN-*.md` |
 - 다른 작업자 파일을 고쳐야 하면 그 작업자 몫이 아니라 **총괄에게 요청**(requests/).
 - `integrations/tests/run.py`는 총괄(여러 작업자가 시험을 더함 — 파일만 더하면 자동으로 잡히는지 먼저 확인).
