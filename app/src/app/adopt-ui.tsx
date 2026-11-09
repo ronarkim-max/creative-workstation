@@ -17,7 +17,7 @@ const VERDICT = { kept: '그대로(고르지 않은 곳)', 'unexpected-change': 
 
 function Band({ segs, total }: { segs: readonly AdoptSegment[]; total: number }) {
   const span = total || 1
-  return <span className="adopt-band" aria-hidden="true" style={{ display: 'flex', width: 120, height: 6, gap: 1 }}>{segs.map((s, i) => <span key={i} data-grade={s.grade} style={{ width: `${Math.max(2, ((s.to - s.from) / span) * 100)}%`, background: BAND[s.grade] }} title={`${s.from.toFixed(2)}~${s.to.toFixed(2)}초 · ${GRADE[s.grade]}${s.maxAbs !== null ? ` · 최대 차 ${s.maxAbs.toExponential(2)}` : ''}${s.why ? ` · ${s.why}` : ''}`} />)}</span>
+  return <span className="adopt-band" aria-hidden="true" style={{ display: 'flex', width: 90, flexShrink: 0, height: 6, gap: 1 }}>{segs.map((s, i) => <span key={i} data-grade={s.grade} style={{ width: `${Math.max(2, ((s.to - s.from) / span) * 100)}%`, background: BAND[s.grade] }} title={`${s.from.toFixed(2)}~${s.to.toFixed(2)}초 · ${GRADE[s.grade]}${s.maxAbs !== null ? ` · 최대 차 ${s.maxAbs.toExponential(2)}` : ''}${s.why ? ` · ${s.why}` : ''}`} />)}</span>
 }
 // 임시 외관(ASSUMPTION) — 색만으로 뜻을 전하지 않음(글자 등급이 옆에 있음)
 const BAND: Record<AdoptGrade, string> = { EXACT: '#3a8f5c', BOUNDED: '#6fae7f', EQUIVALENT: '#b8a24a', DIVERGED: '#c0573f', UNVERIFIED: '#8a8a8a' }
@@ -97,8 +97,9 @@ export function BringSection({ version, producers, included, project, onBring, o
       </div>}
       <button disabled={!picked.length} onClick={() => bring(false)}>원래 작품으로 가져오기 ({picked.length}개)</button>
       {result?.status === 'confirm' && <button onClick={() => bring(true)}>그래도 가져오기</button>}
-      {result && <p className="muted" role="status">{result.message}</p>}
     </>}
+    {/* 가져온 뒤 3-way에서는 항목이 사라질 수 있음(원래가 버전과 같아짐) — 결과 글은 목록 밖에 남김 */}
+    {result && <p className="muted" role="status">{result.message}</p>}
     <details className="adopt-compare" aria-label="채택 전후 비교">
       <summary>채택 전후 비교 <span className="muted">같은 시간축 · 원하는 것만 바뀌었나</span></summary>
       <fieldset className="adopt-modes" aria-label="비교 방식">{ADOPT_MODES.map((m) => <label key={m.mode} title={m.hint}><input type="radio" name={`adopt-mode-${version.id}`} checked={mode === m.mode} onChange={() => setMode(m.mode)} /> {m.label}</label>)}</fieldset>
@@ -114,14 +115,13 @@ export function BringSection({ version, producers, included, project, onBring, o
         <p className="muted">{cmp.grid}{cmp.equivalent !== null ? ` · 같다고 본 최대 차 ${cmp.equivalent}` : ''} · 점수·순위 없음</p>
         {cmp.problems.map((p) => <p key={p} className="muted" data-testid="adopt-problem">{p}</p>)}
         {cmp.unexpected.length > 0 && <p role="alert" data-testid="adopt-unexpected">고르지 않았는데 바뀐 것: {cmp.unexpected.join(', ')}</p>}
-        {cmp.rows.length > 0 && <table className="adopt-table"><thead><tr><th>출력</th><th>채택 전과</th><th>버전과</th><th>판정</th></tr></thead>
-          <tbody>{cmp.rows.map((r) => <tr key={r.key} data-key={r.key} data-expected={r.expected} data-verdict={r.verdict} data-vs-before={r.worstBefore} data-vs-version={r.worstVersion}>
-            <th scope="row">{r.label}<br /><small>{r.what} · {r.expected === 'change' ? '바뀌기로 한 곳' : '고르지 않은 곳'}</small></th>
-            <td><Band segs={r.vsBefore} total={cmp.seconds} /><small>{GRADE[r.worstBefore]}{firstDiff(r.vsBefore) ? ` · ${firstDiff(r.vsBefore)!.from.toFixed(2)}초부터` : ''}</small></td>
-            <td><Band segs={r.vsVersion} total={cmp.seconds} /><small>{GRADE[r.worstVersion]}{firstDiff(r.vsVersion) ? ` · ${firstDiff(r.vsVersion)!.from.toFixed(2)}초부터` : ''}</small></td>
-            <td><small>{VERDICT[r.verdict]} — {r.why}</small><br /><button className="link" onClick={() => addSegment(r)} title="버전이 이 구간에 실제로 낸 값을 기록 재료 노드로 원래 작품에 더해요(계산이 아니라 결과 값 · 이어 쓰는 것은 구조에서)">버전의 이 구간을 기록으로 넣기</button></td>
-          </tr>)}</tbody></table>}
-        {cmp.rows.length > 0 && <p className="muted">구간 <input aria-label="구간 시작(초)" value={from} onChange={(e) => setFrom(e.target.value)} size={4} />~<input aria-label="구간 끝(초)" value={to} onChange={(e) => setTo(e.target.value)} size={4} />초 — "기록으로 넣기"에 씀</p>}
+        {cmp.rows.length > 0 && <p className="muted">구간 <input aria-label="구간 시작(초)" value={from} onChange={(e) => setFrom(e.target.value)} size={4} />~<input aria-label="구간 끝(초)" value={to} onChange={(e) => setTo(e.target.value)} size={4} />초 — 아래 "기록으로 넣기"에 씀</p>}
+        {cmp.rows.length > 0 && <ul className="adopt-rows" aria-label="출력 비교" style={{ listStyle: 'none', padding: 0, margin: 0 }}>{cmp.rows.map((r) => <li key={r.key} data-key={r.key} data-expected={r.expected} data-verdict={r.verdict} data-vs-before={r.worstBefore} data-vs-version={r.worstVersion} style={{ marginBottom: 6, overflowWrap: 'anywhere' }}>
+          <strong>{r.label}</strong> <small className="muted">{r.what} · {r.expected === 'change' ? '바뀌기로 한 곳' : '고르지 않은 곳'}</small>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><small style={{ minWidth: 56 }}>채택 전과</small><Band segs={r.vsBefore} total={cmp.seconds} /><small>{GRADE[r.worstBefore]}{firstDiff(r.vsBefore) ? ` · ${firstDiff(r.vsBefore)!.from.toFixed(2)}초부터` : ''}</small></div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><small style={{ minWidth: 56 }}>버전과</small><Band segs={r.vsVersion} total={cmp.seconds} /><small>{GRADE[r.worstVersion]}{firstDiff(r.vsVersion) ? ` · ${firstDiff(r.vsVersion)!.from.toFixed(2)}초부터` : ''}</small></div>
+          <small>{VERDICT[r.verdict]}{r.why !== VERDICT[r.verdict] ? ` — ${r.why}` : ''}</small> <button className="link" onClick={() => addSegment(r)} title="버전이 이 구간에 실제로 낸 값을 기록 재료 노드로 원래 작품에 더해요(계산이 아니라 결과 값 · 이어 쓰는 것은 구조에서)">버전의 이 구간을 기록으로 넣기</button>
+        </li>)}</ul>}
         {cmp.audio.length > 0 && <ul className="adopt-audio" aria-label="소리 비교">{cmp.audio.map((a) => <li key={a.voiceId} data-voice={a.voiceId} data-kind={a.kind} data-vs-before={a.worstBefore} data-vs-version={a.worstVersion}>{a.label} · 소리: 채택 전과 {GRADE[a.worstBefore]} · 버전과 {GRADE[a.worstVersion]} <small className="muted">{a.why}</small></li>)}</ul>}
         {cmp.state.length > 0 && <ul className="adopt-state" aria-label="상태 비교">{cmp.state.map((s) => <li key={s.nodeId} data-node={s.nodeId} data-vs-before={s.vsBefore} data-vs-version={s.vsVersion}>{s.label} 상태({s.expected === 'change' ? '바뀌기로 한 곳' : '고르지 않은 곳'}): 채택 전과 {GRADE[s.vsBefore]} · 버전과 {GRADE[s.vsVersion]} <small className="muted">{s.why}</small></li>)}</ul>}
         {cmp.missing.length > 0 && <ul className="muted" aria-label="버전과 다른 곳">{cmp.missing.map((m) => <li key={m}>{m}</li>)}</ul>}

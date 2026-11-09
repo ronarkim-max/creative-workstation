@@ -46,7 +46,7 @@ describe('이것만 가져오기 — 부분 채택 화면', () => {
     const res = within(box).getByTestId('adopt-result')
     expect(res.dataset.mode).toBe('same-seed')
     expect(res.dataset.unexpected).toBe('0')
-    const row = res.querySelector(`tr[data-key="${SIM}"]`) as HTMLElement
+    const row = res.querySelector(`li[data-key="${SIM}"]`) as HTMLElement
     expect(row.dataset.verdict).toBe('like-version'); expect(row.dataset.vsVersion).toBe('EXACT'); expect(row.dataset.vsBefore).toBe('DIVERGED')
     expect(res.textContent).toMatch(/점수·순위 없음/)
     expect(res.querySelector('[data-kind="fm"]')!.getAttribute('data-vs-version')).toBe('UNVERIFIED')

@@ -13,7 +13,7 @@ async function dragPick(page: import('@playwright/test').Page, from = [40, 40], 
 }
 
 test('부분 채택: 버전의 값 하나 + 그 버전이 낸 궤적 구간만 원래로 · 채택 전후를 같은 시간축으로 비교(고르지 않은 것은 안 바뀜) · 실행 취소 1번', async ({ page }) => {
-  await page.goto('/?start=example')
+  await page.goto('/?start=sim') // 실제 입자 시뮬레이션 예제(?start=example은 MOCK 입자)
   const stage = page.getByRole('region', { name: '결과 전용 화면' })
   await recordedAtLeast(page, 2.5)
   await dragPick(page)
@@ -44,7 +44,7 @@ test('부분 채택: 버전의 값 하나 + 그 버전이 낸 궤적 구간만 �
   const res = bringBox.getByTestId('adopt-result')
   await expect(res).toHaveAttribute('data-mode', 'same-seed')
   await expect(res).toHaveAttribute('data-unexpected', '0')
-  const simRow = res.locator('tr[data-key="node-particles-sim"]')
+  const simRow = res.locator('li[data-key="node-particles-sim"]')
   await expect(simRow).toHaveAttribute('data-verdict', 'like-version')
   await expect(simRow).toHaveAttribute('data-vs-before', 'DIVERGED')
   await expect(res.locator('[data-kind="fm"]')).toHaveAttribute('data-vs-version', 'UNVERIFIED')

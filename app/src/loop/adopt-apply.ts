@@ -59,17 +59,24 @@ export function measureContribution(v: Version, plan: AdoptPlan, focus: readonly
  * 이은 곳은 없다 — 사람이 구조에서 잇는다(결과에 몰래 잇지 않음).
  */
 export function segmentPick(o: { versionId: string; versionName: string; key: string; label: string; elapsed: readonly number[]; values: readonly (number | null)[]; from: number; to: number; position: { x: number; y: number } }): { ok: true; item: PickedItem } | { ok: false; message: string } {
+  // 결과 화면 기록은 간격 0인 바퀴(멈춤·같은 시각)가 있을 수 있다 — 기록 재료는 시각이 늘어나야 하므로 같은 시각의 뒤 값은 빼고 센다(숨기지 않음)
   const idx: number[] = []
-  for (let i = 0; i < o.elapsed.length; i++) if (o.elapsed[i]! >= o.from - 1e-9 && o.elapsed[i]! <= o.to + 1e-9 && o.values[i] !== null && o.values[i] !== undefined) idx.push(i)
+  let sameTime = 0
+  for (let i = 0; i < o.elapsed.length; i++) {
+    if (!(o.elapsed[i]! >= o.from - 1e-9 && o.elapsed[i]! <= o.to + 1e-9 && o.values[i] !== null && o.values[i] !== undefined)) continue
+    const last = idx[idx.length - 1]
+    if (last !== undefined && Math.round(o.elapsed[i]! * 1e6) <= Math.round(o.elapsed[last]! * 1e6)) { sameTime++; continue }
+    idx.push(i)
+  }
   if (idx.length < 2) return { ok: false, message: '그 구간에 값이 두 개 이상 있어야 해요' }
   const t0 = o.elapsed[idx[0]!]!, vals = idx.map((i) => o.values[i] as number)
   let lo = Math.min(0, ...vals), hi = Math.max(1, ...vals); if (hi === lo) hi = lo + 1
   const dts = idx.slice(1).map((i, j) => o.elapsed[i]! - o.elapsed[idx[j]!]!), gapAfter = Math.max(...dts) * 1000 * 2.5
   const material: RecordingMaterial = {
     kind: 'recording',
-    rec: { spec: { id: o.key, label: `${o.label} (버전 ${o.versionName})`.slice(0, 120), min: lo, max: hi, gapAfter }, samples: idx.map((i, j) => ({ device: { clock: 'monotonic' as const, value: (o.elapsed[i]! - t0) * 1000, epoch: 0 }, receivedMs: (o.elapsed[i]! - t0) * 1000, value: vals[j]! })), gaps: [], dropped: 0 },
+    rec: { spec: { id: o.key, label: `${o.label} (버전 ${o.versionName})`.slice(0, 120), min: lo, max: hi, gapAfter }, samples: idx.map((i, j) => ({ device: { clock: 'monotonic' as const, value: Math.round((o.elapsed[i]! - t0) * 1e9) / 1e6, epoch: 0 }, receivedMs: Math.round((o.elapsed[i]! - t0) * 1e9) / 1e6, value: vals[j]! })), gaps: [], dropped: 0 },
     sourceId: `version:${o.versionId}:${o.key}:${o.from.toFixed(3)}-${o.to.toFixed(3)}`,
-    sourceName: `${o.label} · 버전 "${o.versionName}" ${o.from.toFixed(2)}~${o.to.toFixed(2)}초`.slice(0, 100),
+    sourceName: `${o.label} · 버전 "${o.versionName}" ${o.from.toFixed(2)}~${o.to.toFixed(2)}초${sameTime ? ` · 같은 시각 값 ${sameTime}개 뺌` : ''}`.slice(0, 100),
   }
   const id = `rec-adopt-${fnv1a(material.sourceId + JSON.stringify(vals)).slice(0, 10)}`
   const node = recordingNode(id, material)

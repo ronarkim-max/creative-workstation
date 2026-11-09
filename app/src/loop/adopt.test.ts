@@ -258,6 +258,17 @@ describe('기여 재기 · 궤적 구간 · 두 흐름 동등', () => {
     original.undo()
     expect(serializeProject(original.getCommittedState().document)).toBe(was)
   })
+  it('궤적 구간: 간격 0인 바퀴(같은 시각)가 있어도 시각이 늘어나는 기록으로 — 뺀 수를 이름에 말하고, 원래 작품 검사를 통과', () => {
+    const { v, original } = setup()
+    const elapsed = [0.1, 0.2, 0.2, 0.3, 0.3, 0.4], values = [0.1, 0.2, 0.25, 0.3, 0.35, 0.4]
+    const s = segmentPick({ versionId: v.id, versionName: v.name, key: SIM, label: '입자', elapsed, values, from: 0, to: 1, position: { x: 0, y: 0 } })
+    if (!s.ok || s.item.kind !== 'segment') throw new Error('구간 없음')
+    const m = (s.item.node as Parameters<typeof recordingAt>[0]).material
+    expect(m.rec.samples.map((x) => x.value)).toEqual([0.1, 0.2, 0.3, 0.4])
+    expect(m.sourceName).toMatch(/같은 시각 값 2개 뺌/)
+    const made = proposalFromPicks(v, [s.item], '구간', original.getCommittedState())
+    expect(made.ok && applyProposal(original, made.proposal).status).toBe('applied')
+  })
   it('무목적 실험(앱·AI가 만든 별표 없는 후보)과 사람이 만든 버전을 똑같이 다룸 — 같은 항목·같은 비교', () => {
     const mk = (opts: Partial<Version>) => { const s = setup(work(), opts); s.edit([{ type: 'param.set', args: { nodeId: 'node-mapper', paramId: 'amount', base: 0.3 } }]); return s }
     const a = mk({}), b = mk({ candidate: true, starred: false, name: '막 해 봐 후보' })
