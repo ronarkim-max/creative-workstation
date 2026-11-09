@@ -5,6 +5,7 @@ import { EXTERNAL_MOMENT_FIDELITY } from '../loop/fidelity.ts'
 import { structureStores } from '../loop/td-structure.ts'
 import type { ExternalItem } from '../loop/external-fragment.ts'
 import { tdVersionsStore, tdViewStore, versionRoot, type StructureMoment, type StructureSource } from '../loop/td-structure.ts'
+import { classifyBuild, externalTx, type TxResult, type TxRole } from './external-tx.ts'
 
 /** 이 실행 동안의 외부 값 바꾸기 기록(TD-WRITE). 앱의 실행 취소/다시 실행과 시간 순서로 섞인다. */
 export const externalHistory = new ExternalHistory()
@@ -40,15 +41,24 @@ async function send(c: ExternalChange, forward: boolean): Promise<ExternalResult
   }
   return r
 }
+/**
+ * PK-18: 보내기 한 번 = 거래 하나(읽기 → CAS 비교 → 보냄 → 답, `external-tx.ts`). 하기·되돌리기·다시 하기 모두.
+ * of = 되돌리기/다시 하기가 가리키는 앞 거래(멱등 열쇠·프로젝트 뿌리 비교에 씀).
+ */
+function sendTx(c: ExternalChange, role: TxRole, of?: string, transport: () => Promise<ExternalResult> = () => send(c, role !== 'undo')): Promise<TxResult> {
+  return externalTx.run(c, role, transport, { ...(of ? { of } : {}), ...(c.kind === 'build' ? { classify: classifyBuild } : {}) })
+}
 
 const NAME = { td: 'TouchDesigner', blender: 'Blender', ableton: 'Ableton', max: 'Max' } as const
 /**
  * EXT-ACK-01 기록 규칙: 적용됨 → 기록(실행 취소 가능). 결과 불명 → "확인 안 됨"으로 기록(다음 구조에서 정리).
  * 거절·연결 안 됨 → 기록하지 않음. 사람에게 보일 결과 한 줄도 같이.
  */
-function settle(c: ExternalChange, r: ExternalResult): ExternalResult {
-  if (r.status === 'applied') externalHistory.record(c)
-  else if (r.status === 'unknown') externalHistory.record({ ...c, unconfirmed: true })
+function settle<R extends TxResult>(c: ExternalChange, r: R): R {
+  const tx = r.tx?.id ? { tx: r.tx.id } : {}
+  if (r.tx?.duplicate) return r // 두 번 누르기: 첫 번째가 이미 기록함
+  if (r.status === 'applied') externalHistory.record({ ...c, ...tx })
+  else if (r.status === 'unknown') externalHistory.record({ ...c, ...tx, unconfirmed: true })
   return r
 }
 /**
@@ -67,8 +77,10 @@ function frozenNote(r: ExternalResult, kind: 'plug' | 'branch' | undefined): str
     : ` · 식 ${names.length}개(${names.join(', ')})는 안전 목록 밖이라 실행하지 않고 그때 값으로 넣었어요 — 원래 식은 라이브러리 조각에 그대로`
 }
 /** 결과를 사람 말로(앞에 무엇을 했는지 붙여 쓴다) */
-export function describeResult(source: StructureSource, r: ExternalResult, done: string, kind?: 'plug' | 'branch', back = '실행 취소로 되돌리기'): string {
+export function describeResult(source: StructureSource, r: TxResult, done: string, kind?: 'plug' | 'branch', back = '실행 취소로 되돌리기'): string {
   const name = NAME[source]
+  // PK-18: 앱이 받은 구조로 비교해 보내기 전에 멈춘 것(그 프로그램이 거절한 것이 아님)
+  if (r.tx?.phase === 'conflict') return r.detail ?? '그새 바뀌어 보내지 않았어요'
   if (r.status === 'applied') return `${done} · ${name}가 적용했다고 답했어요 · ${back}${frozenNote(r, kind)}`
   if (r.status === 'rejected') return `${name}가 거절했어요: ${r.detail ?? ''}`
   if (r.status === 'unknown') return `결과 불명: ${r.detail ?? '답을 받지 못했어요'} · 성공으로 치지 않고 "확인 안 됨"으로 남겼어요(구조를 다시 받으면 정리)`
@@ -79,7 +91,7 @@ type SetChange = Extract<ExternalChange, { kind: 'set' }>
 /** 외부 프로그램(TD·Blender) 값 하나를 바꾸고(바꾸기 전 값을 기록) 그 프로그램의 답을 돌려준다. */
 export async function editExternalValue(source: StructureSource, change: Omit<SetChange, 'at' | 'source' | 'kind'>): Promise<ExternalResult> {
   const c: ExternalChange = { ...change, kind: 'set', source, at: Date.now() }
-  return settle(c, await send(c, true))
+  return settle(c, await sendTx(c, 'do'))
 }
 
 /**
@@ -87,20 +99,26 @@ export async function editExternalValue(source: StructureSource, change: Omit<Se
  * 꽂기·복사본은 구조만으로 판단하지 않는다(확인 안 됨으로 남김).
  */
 export function reconcile(source: StructureSource, ops: readonly { path: string; pars: readonly { name: string; value: unknown }[] }[]): void {
+  // PK-18: 판단은 거래 하나에서(같은 비교를 두 번 하지 않음) — 쓴 값이 보이면 committed, 쓰기 전 값이면 failed.
+  // 되돌리기 거래는 쓰기를 뒤집은 것이라 committed = 실제로 되돌려짐, failed = 안 됐음.
+  const done = externalTx.observe(source, ops)
+  const legacy = (c: Extract<ExternalChange, { kind: 'set' }>, forward: boolean): 'committed' | 'failed' | undefined => {
+    const v = ops.find((o) => o.path === c.path)?.pars.find((p) => p.name === c.par)?.value
+    return v === undefined ? undefined : v === (forward ? c.after : c.before) ? 'committed' : v === (forward ? c.before : c.after) ? 'failed' : undefined
+  }
   for (const c of externalHistory.unconfirmed()) {
     if (c.source !== source || c.kind !== 'set') continue
-    const v = ops.find((o) => o.path === c.path)?.pars.find((p) => p.name === c.par)?.value
-    if (v === undefined) continue
-    if (v === c.after) externalHistory.confirm(c)
-    else if (v === c.before) externalHistory.discard(c)
+    const phase = c.tx ? done.get(c.tx) : legacy(c, true)
+    if (phase === 'committed') externalHistory.confirm(c)
+    else if (phase === 'failed') externalHistory.discard(c)
   }
   // CW-206: 답이 없던 실행 취소도 정리 — 값이 바꾸기 전이면 되돌려졌음, 바꾼 값 그대로면 안 됐음(다시 실행 취소할 수 있게)
   for (const c of externalHistory.undoUnconfirmed()) {
     if (c.source !== source || c.kind !== 'set') continue
-    const v = ops.find((o) => o.path === c.path)?.pars.find((p) => p.name === c.par)?.value
-    if (v === undefined) continue
-    if (v === c.before) externalHistory.confirmUndo(c)
-    else if (v === c.after) externalHistory.revertUndo(c)
+    const undoTx = externalHistory.undoTxOf(c)
+    const phase = undoTx ? done.get(undoTx) : legacy(c, false)
+    if (phase === 'committed') externalHistory.confirmUndo(c)
+    else if (phase === 'failed') externalHistory.revertUndo(c)
   }
 }
 for (const src of ['td', 'blender', 'ableton', 'max'] as const) structureStores[src].subscribe(() => { const snap = structureStores[src].get(); if (snap) reconcile(src, snap.structure.ops) })
@@ -113,13 +131,18 @@ let plugCount = 0
  * 돌려주는 것: 사람에게 보일 한 줄.
  */
 /** MCP-UNDO-01: MCP로 뒤에서 짓고, 됐으면 앱의 실행 취소에 한 칸으로 남긴다(작품 Undo와 시간 순서로 섞임). */
-export async function buildExternal(build: string, source: 'td' | 'blender' | 'max', label: string): Promise<ExternalResult & { ms?: number; picture?: BuildPicture }> {
+/**
+ * PK-18: 짓기 하나 = 거래 하나(시작·끝·되돌리기 파일이 기록에). 보낸 뒤 끊기거나 시간 안에 답이 없으면 성공도 실패도 아닌
+ * "어디까지 지었는지 모름"(확인 안 됨)으로 남기고, 실행 취소 = 그 짓기가 만든 것만 지우기(되돌리기 파일·이름 붙은 물체)로 정리할 수 있다.
+ * 사용자 작품 파일에 짓는 짓기는 없다(데스크톱이 into:'own'만 받음 — MCP-COPY-01 사본 길이 생기기 전).
+ */
+export async function buildExternal(build: string, source: 'td' | 'blender' | 'max', label: string): Promise<TxResult & { ms?: number; picture?: BuildPicture }> {
   const x = window.creativeConnections
   if (!x?.mcpBuild) return { status: 'not-connected' }
-  let r: ExternalResult & { ms?: number; picture?: BuildPicture }
-  try { r = await x.mcpBuild({ build }) } catch (e) { r = { status: 'rejected', detail: e instanceof Error ? e.message : String(e) } }
-  if (r.status === 'applied') externalHistory.record({ kind: 'build', build, source, label: `뒤에서 짓기: ${label}`, at: Date.now() })
-  return r
+  const c: ExternalChange = { kind: 'build', build, source, label: `뒤에서 짓기: ${label}`, at: Date.now() }
+  const r = await sendTx(c, 'do', undefined, () => x.mcpBuild!({ build }))
+  if (r.status === 'unknown') r.detail = `어디까지 지었는지 몰라요 — 보낸 뒤 답이 없었어요(${(r.detail ?? '').slice(0, 300)}) · 성공으로 치지 않고 "확인 안 됨"으로 남겼어요 · 실행 취소 = 그 짓기가 만든 것만 지우기`
+  return settle(c, r)
 }
 
 export async function plugExternal(item: ExternalItem, target?: string, bind?: Record<string, string>): Promise<string> {
@@ -132,7 +155,7 @@ export async function plugExternal(item: ExternalItem, target?: string, bind?: R
   const id = `${item.id.replace(/[^\w-]/g, '_').slice(0, 48)}-${(++plugCount).toString(36)}${Date.now().toString(36).slice(-4)}`
   const chosen = bind && Object.keys(bind).length ? { bind: { ...bind } } : {}
   const c: ExternalChange = { kind: 'plug', id, root: item.rootPath, ops: item.ops, source: 'td', label: `${item.name} 꽂기`, at: Date.now(), ...chosen }
-  return describeResult('td', settle(c, await send(c, true)), `${item.name}을(를) TouchDesigner 결과 앞에 끼웠어요(우리 /cw_plugged 안에만)`, 'plug')
+  return describeResult('td', settle(c, await sendTx(c, 'do')), `${item.name}을(를) TouchDesigner 결과 앞에 끼웠어요(우리 /cw_plugged 안에만)`, 'plug')
 }
 
 /**
@@ -149,14 +172,18 @@ export function makeUnifiedUndo(onError: (m: string) => void, onNote: (m: string
   const listeners = new Set<() => void>()
   const setBusy = (b: boolean) => { busy = b; listeners.forEach((f) => f()) }
   const sync = (store: DocumentStore) => { const n = store.getHistory().future.length; if (docUndone.length > n) docUndone.splice(0, docUndone.length - n) }
+  // PK-18: 지난 실행에서 정리되지 않은 외부 쓰기를 앱을 켠 뒤 한 번 알린다(기존 알림 자리 — 새 패널 없음)
+  setTimeout(() => { const n = externalTx.previousRunNotice(); if (n) onError(n) }, 0)
   const external = async (c: ExternalChange, forward: boolean) => {
     setBusy(true)
     externalHistory.touch(c.source, Date.now()) // TIMELINE-HAND: 보내는 때를 남긴다(기록은 답을 받은 뒤 옮겨지므로)
     try {
-      const r = await send(c, forward)
+      // PK-18: 되돌리기·다시 하기도 거래 하나(CAS: 되돌리기는 우리가 넣은 값 그대로일 때만)
+      const r = await sendTx(c, forward ? 'redo' : 'undo', forward ? externalHistory.undoTxOf(c) : c.tx)
       const what = `${forward ? '다시 실행' : '실행 취소'}: ${c.label}`
+      if (r.tx?.duplicate) return
       if (r.status === 'applied' || r.status === 'unknown') {
-        const moved = forward ? externalHistory.redo() : externalHistory.undo(Date.now())
+        const moved = forward ? externalHistory.redo(r.tx?.id) : externalHistory.undo(Date.now(), r.tx?.id)
         if (moved && r.status === 'unknown' && forward) externalHistory.markUnconfirmed(moved)
         if (moved && r.status === 'unknown' && !forward) externalHistory.markUndoUnconfirmed(moved) // CW-206
         if (r.status === 'unknown') onError(`${what} · ${describeResult(c.source, r, '')}`)
@@ -187,7 +214,7 @@ export function makeUnifiedUndo(onError: (m: string) => void, onNote: (m: string
     undoLabel(store: DocumentStore): string | undefined {
       const which = pickUndo(store.getHistory().past.at(-1)?.timestamp, externalHistory.lastPastAt())
       const c = externalHistory.peekUndo()
-      return which === 'ext' ? `${NAME[c!.source]} ${c!.label}${c!.unconfirmed ? ' (적용 확인 안 됨)' : ''}` : which === 'doc' ? store.getSnapshot().undoLabels[0] : undefined
+      return which === 'ext' ? `${NAME[c!.source]} ${c!.label}${c!.unconfirmed ? (c!.kind === 'build' ? ' (확인 안 됨 — 어디까지 지었는지 몰라요 · 실행 취소 = 그 짓기가 만든 것만 지우기)' : ' (적용 확인 안 됨)') : ''}` : which === 'doc' ? store.getSnapshot().undoLabels[0] : undefined
     },
   }
 }
@@ -200,7 +227,7 @@ let branchCount = 0
 export async function branchFrom(moment: StructureMoment, source: 'td' | 'blender' = 'td'): Promise<string> {
   const id = `v${(++branchCount).toString(36)}${Date.now().toString(36)}`
   const c: ExternalChange = { kind: 'branch', id, root: moment.structure.root, ops: moment.structure.ops, momentAt: moment.at, source, label: `${new Date(moment.at).toLocaleTimeString()}부터 다시`, at: Date.now() }
-  return describeResult(source, settle(c, await send(c, true)), source === 'blender'
+  return describeResult(source, settle(c, await sendTx(c, 'do')), source === 'blender'
     ? `${new Date(moment.at).toLocaleTimeString()}의 값으로 물체 복사본을 원래 옆에 만들었어요(Blender CW_Versions 컬렉션에만, 원래 물체는 그대로) · ${EXTERNAL_MOMENT_FIDELITY}`
     : `${new Date(moment.at).toLocaleTimeString()}의 값으로 복사본을 만들었어요(우리 /cw_versions 안에만, 원래 작품은 그대로) · ${EXTERNAL_MOMENT_FIDELITY}`, 'branch')
 }
@@ -215,7 +242,7 @@ async function plugBlender(item: ExternalItem, target?: string): Promise<string>
   if (item.ops.some((o) => o.family !== 'OBJ' && o.family !== 'MOD')) return '이 조각에는 물체·모디파이어가 아닌 단계가 있어 꽂을 수 없어요.'
   const id = `${item.id.replace(/[^\w-]/g, '_').slice(0, 48)}-${(++plugCount).toString(36)}${Date.now().toString(36).slice(-4)}`
   const c: ExternalChange = { kind: 'plug', id, root: item.rootPath, ops: item.ops, target, source: 'blender', label: `${item.name} → ${target} 꽂기`, at: Date.now() }
-  return describeResult('blender', settle(c, await send(c, true)), `${item.name}을(를) ${target}의 모양에 새 물체로 꽂았어요(Blender CW_Plugged 컬렉션에만, 원래 물체는 그대로)`)
+  return describeResult('blender', settle(c, await sendTx(c, 'do')), `${item.name}을(를) ${target}의 모양에 새 물체로 꽂았어요(Blender CW_Plugged 컬렉션에만, 원래 물체는 그대로)`)
 }
 
 /**
@@ -230,5 +257,5 @@ export async function removeCopy(id: string): Promise<string> {
   const made = externalHistory.entries().find((e): e is Extract<ExternalChange, { kind: 'branch' }> => e.kind === 'branch' && e.id === id)
   if (!made) return '이 복사본은 이번 실행에서 만든 것이 아니라(되살릴 기록이 없어) 앱에서 지우지 않아요 · TD·Blender에서 직접 지울 수 있어요'
   const c: ExternalChange = { kind: 'remove-copy', id, root: made.root, ops: made.ops, momentAt: made.momentAt, source: made.source, label: `${new Date(made.momentAt).toLocaleTimeString()} 복사본 지우기`, at: Date.now() }
-  return describeResult(made.source, settle(c, await send(c, true)), `${new Date(made.momentAt).toLocaleTimeString()} 복사본을 지웠어요(우리 ${made.source === 'td' ? '/cw_versions' : 'CW_Versions'} 안만)`)
+  return describeResult(made.source, settle(c, await sendTx(c, 'do')), `${new Date(made.momentAt).toLocaleTimeString()} 복사본을 지웠어요(우리 ${made.source === 'td' ? '/cw_versions' : 'CW_Versions'} 안만)`)
 }

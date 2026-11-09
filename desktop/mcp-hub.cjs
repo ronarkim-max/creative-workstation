@@ -40,10 +40,20 @@ function findUv() {
   return null;
 }
 
+/**
+ * PK-18: 보낸 뒤의 실패(시간 초과·허브가 멈춤)는 "안 됨"이 아니라 "됐는지 모름" — 그 프로그램은 이미 짓기 일부를 했을 수 있다.
+ * 답에 unknown:true와 이 문구를 넣는다(앱 external-tx.ts BUILD_UNKNOWN이 이 문구로 알아봄 — 바꾸면 거기도).
+ * 보내기 전 실패(허브를 못 띄움)는 unknown이 아니다(아무것도 보내지 않음).
+ */
+const UNKNOWN_TEXT = '보낸 뒤라 그 프로그램에서 어디까지 됐는지 몰라요';
+const LATE_KEEP = 20;
+
 function createHub({ spawnImpl = spawn } = {}) {
   let child = null, buf = '', nextId = 1, hello = null, lastError = '', notice = '';
   const waiting = new Map();
-  const failAll = (why) => { for (const [, w] of waiting) { clearTimeout(w.timer); w.resolve({ ok: false, error: why }); } waiting.clear(); };
+  /** 시간 초과로 포기한 뒤에 온 답(최근 LATE_KEEP개) — 정말 끝났는지 나중에 알 수 있게(작업 기록·상태에 보임) */
+  const gaveUp = new Map(), late = [];
+  const failAll = (why) => { for (const [id, w] of waiting) { clearTimeout(w.timer); w.resolve({ ok: false, unknown: true, error: `${why} — ${UNKNOWN_TEXT}`, id }); } waiting.clear(); gaveUp.clear(); };
   function start() {
     if (child) return true;
     const dir = integrationsDir(), uv = findUv(), server = blenderServerDir();
@@ -62,6 +72,11 @@ function createHub({ spawnImpl = spawn } = {}) {
         if (msg && typeof msg.notice === 'string') { notice = String(msg.text || msg.notice).slice(0, 200); continue; }
         const w = msg && waiting.get(msg.id);
         if (w) { waiting.delete(msg.id); clearTimeout(w.timer); w.resolve(msg); }
+        else if (msg && gaveUp.has(msg.id)) {
+          const body = gaveUp.get(msg.id); gaveUp.delete(msg.id);
+          late.push({ id: msg.id, at: Date.now(), ok: !!msg.ok && !msg.isError, ...(body.opId ? { opId: body.opId } : {}), server: body.server, text: String(msg.error || msg.text || '').slice(0, 300) });
+          if (late.length > LATE_KEEP) late.splice(0, late.length - LATE_KEEP);
+        }
       }
     });
     child.stderr.setEncoding('utf8');
@@ -74,13 +89,22 @@ function createHub({ spawnImpl = spawn } = {}) {
     if (!start()) return Promise.resolve({ ok: false, error: lastError });
     const id = nextId++;
     return new Promise((resolve) => {
-      const timer = setTimeout(() => { waiting.delete(id); resolve({ ok: false, error: '시간 안에 답이 없어요' }); }, timeoutMs);
+      const timer = setTimeout(() => {
+        waiting.delete(id); gaveUp.set(id, { server: body.server, opId: body.opId });
+        if (gaveUp.size > LATE_KEEP) gaveUp.delete(gaveUp.keys().next().value);
+        resolve({ ok: false, unknown: true, error: `시간 안에 답이 없어요(${Math.round(timeoutMs / 1000)}초) — ${UNKNOWN_TEXT}`, id });
+      }, timeoutMs);
       waiting.set(id, { resolve, timer });
       child.stdin.write(JSON.stringify({ id, ...body }) + '\n');
     });
   }
   function stop() { if (child) { try { child.stdin.end(); child.kill(); } catch { /* already gone */ } child = null; } }
-  return { request, stop, status: () => ({ running: !!child, ready: !!hello, lastError, notice }) };
+  return { request, stop, status: () => ({ running: !!child, ready: !!hello, lastError, notice, late: late.slice() }) };
 }
 
-module.exports = { BUILDS, TD_CODE_TOOL, createHub, integrationsDir, blenderServerDir, findUv };
+/** PK-18 안전 확인: 들어 있는 짓기는 모두 앱이 만든 시험 장면(into:'own') — 사용자 작품 파일 짓기는 MCP-COPY-01 사본 길 전에는 없다. */
+function ownOnly(builds = BUILDS) {
+  return Object.entries(builds).filter(([, b]) => b.into !== 'own').map(([id]) => id);
+}
+
+module.exports = { BUILDS, TD_CODE_TOOL, UNKNOWN_TEXT, createHub, ownOnly, integrationsDir, blenderServerDir, findUv };
