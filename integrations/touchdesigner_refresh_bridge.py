@@ -5,6 +5,7 @@ TD Textport에서 한 번:  f = r'<integrations 폴더>\\touchdesigner_refresh_b
   (다른 연산자·사용자 네트워크·값은 그대로). 연결은 한 번 끊겼다가 저절로 다시 붙는다.
 - PK-07(2026-11-09): 결과 고르기 코드(td_pick.py)를 /cw_probe/pick_code Text DAT에 넣는다(없으면 /cw_probe 안에 그 Text DAT
   하나만 새로 만든다 — 우리 COMP 안, 사람 네트워크는 그대로).
+- SCRIPT-CONSOLE-01(2026-11-09): 앱 스크립트 콘솔의 실행기(cw_console.py)를 /cw_probe/console_code Text DAT에 넣는다(없으면 그것 하나만 새로).
 - 시작 파일(CW_Start_*.toe)은 바꾸지 않는다 — 다음에 TD를 새로 켜면 옛 다리로 시작할 수 있다. 시작 파일은 깨끗한 새 프로젝트에서
   touchdesigner_autostart.py를 다시 실행해 바꾼다.
 """
@@ -29,7 +30,13 @@ if _dat is None:
 with open(os.path.join(_here, 'td_pick.py'), encoding='utf-8') as _h:
     _pick_text = _h.read()
 compile(_pick_text, 'td_pick.py', 'exec')  # a broken file is refused before anything in TD changes
+with open(os.path.join(_here, 'cw_console.py'), encoding='utf-8') as _h:
+    _console_text = _h.read()
+compile(_console_text, 'cw_console.py', 'exec')
 _code = op('/cw_probe/pick_code') or op('/cw_probe').create(textDAT, 'pick_code')
 _code.text = _pick_text
+_console_code = op('/cw_probe/console_code') or op('/cw_probe').create(textDAT, 'console_code')
+_console_code.text = _console_text
 _dat.text = _text
-print('Creative Workstation: bridge code refreshed (' + str(len(_text)) + ' chars) and pick code (' + str(len(_pick_text)) + ' chars) from ' + _here)
+print('Creative Workstation: bridge code refreshed (' + str(len(_text)) + ' chars), pick code (' + str(len(_pick_text)) + ' chars) and console ('
+      + str(len(_console_text)) + ' chars) from ' + _here)

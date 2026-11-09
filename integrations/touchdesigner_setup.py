@@ -259,6 +259,84 @@ _next_thumb = 0.0
 # cloud. If one fails in this TD, it is switched off and reported ONCE; the main picture keeps going.
 _off = set()
 
+# SCRIPT-CONSOLE-01 stage 1 (2026-11-09): every line this bridge says also goes to a small log the app reads
+# ({"v":1,"log":{"since":n}} -> CWK1 data), so a TD without an open Textport still shows its errors in the app.
+_log_lines = []
+_log_seq = 0
+_LOG_LINES, _LOG_TEXT = 300, 400
+_CONTROL = re.compile("[\\x00-\\x08\\x0b-\\x1f\\x7f]")
+
+def _log_add(text, level=None):
+    global _log_seq
+    text = _CONTROL.sub("", str(text))[:_LOG_TEXT]
+    if level is None:
+        low = text.lower()
+        level = "warn" if ("switched off" in low or "refused" in low or "paused" in low) else "error" if ("error" in low or "failed" in low or "traceback" in low or "does not load" in low) else "info"
+    _log_seq += 1
+    _log_lines.append({"seq": _log_seq, "t": round(time.time(), 3), "level": level, "text": text})
+    del _log_lines[:-_LOG_LINES]
+
+def _log_since(seq):
+    seq = seq if isinstance(seq, int) and not isinstance(seq, bool) and seq >= 0 else 0
+    first = _log_lines[0]["seq"] if _log_lines else _log_seq + 1
+    return {"lines": [l for l in _log_lines if l["seq"] > seq][-200:], "next": _log_seq, "dropped": max(0, first - seq - 1) if seq < first else 0}
+
+_print = print
+
+def print(*args, **kwargs):
+    try:
+        _log_add(kwargs.get("sep", " ").join(str(a) for a in args))
+    except Exception:
+        pass
+    try:
+        _print(*args, **kwargs)
+    except (OSError, ValueError):
+        pass
+
+# SCRIPT-CONSOLE-01 stage 2: a script the app signed with this session's link token runs here, on TD's main thread
+# (our Text DAT console_code = integrations/cw_console.py: signature check, output capture, time limit, stop).
+_console = None
+_console_tried = False
+
+def _console_namespace():
+    ns = {}
+    for name in ("op", "ops", "project", "ui", "tdu", "absTime", "app", "td", "run", "parent", "mod"):
+        try:
+            ns[name] = eval(name)
+        except Exception:
+            pass
+    return ns
+
+def _console_run(request):
+    global _console, _console_tried
+    if not _console_tried:
+        _console_tried = True
+        code = op("console_code")
+        try:
+            module = code.module if code is not None else None
+            if module is not None and hasattr(module, "Console"):
+                _console = module.Console(_console_namespace, log=lambda level, text: _log_add("CW console: " + text, level))
+        except Exception as error:
+            print("Creative Workstation: console_code does not load: " + repr(error)[:200])
+    if _console is None:
+        return "the script console is off in this TouchDesigner (no console_code - run touchdesigner_refresh_bridge.py)"
+    done, detail, data = _console.handle(request)
+    return (True, "", data) if done else detail
+
+def _console_guarded(request):
+    try:
+        return _console_run(request)
+    except (BlockingIOError, InterruptedError, ConnectionError):
+        raise
+    except Exception as error:
+        print("Creative Workstation: console request failed: " + repr(error)[:200])
+        return "console error: " + repr(error)[:200]
+
+def _log_answer(item):
+    return (True, "", dict(_log_since(item.get("since")), facts={
+        "connected": bool(_connected), "switchedOff": sorted(_off), "sentPictures": _sent_pictures,
+        "picksWaiting": len(_picks), "console": "on" if _console is not None else "off" if _console_tried else "not loaded yet"}))
+
 def _optional(feature, fn, *args):
     if feature in _off:
         return None
@@ -373,6 +451,10 @@ def _read_commands():
             _ack(command, _run("contrib experiment", _contrib, command["contrib"]))
         if isinstance(command, dict) and command.get("v") == 1 and isinstance(command.get("analyze"), dict):
             _ack(command, _analyze(command["analyze"]))  # PK-16: read-only source analysis (answered with data)
+        if isinstance(command, dict) and command.get("v") == 1 and isinstance(command.get("log"), dict):
+            _ack(command, _log_answer(command["log"]))  # SCRIPT-CONSOLE-01: read-only, never switched off
+        if isinstance(command, dict) and command.get("v") == 1 and isinstance(command.get("console"), dict):
+            _ack(command, _console_guarded(command["console"]))  # never switched off: each request stands alone
     if newest_picture is not None:
         _optional("blender picture", _apply_blender_picture, newest_picture)
     if newest_app is not None:
@@ -1072,6 +1154,8 @@ def _thumb_step(now):
 
 def _drop():
     global _s, _connected, _pending, _last_structure, _thumb_waiting, _inbuf, _sent_pictures
+    if _connected:
+        _log_add("connection to the app closed (trying again every second)", "warn")
     try:
         _s.close()
     except Exception:
@@ -1141,6 +1225,7 @@ def onFrameEnd(frame=None):
             _drop()
             return
         _connected = True
+        _log_add("connected to the app", "info")
         _pending = _cw_hello() + bytes(_pending)  # 연결 인사가 맨 먼저(앱이 맞는 비밀 값일 때만 받음)
     try:
         if not _read_commands():
@@ -1276,6 +1361,16 @@ try:
 except (NameError, OSError) as _error:
     print('Creative Workstation: td_pick.py was not found next to this script (' + type(_error).__name__ + '); picking a point of '
           'the TD picture stays off until touchdesigner_refresh_bridge.py is run from the integrations folder.')
+# SCRIPT-CONSOLE-01: the script console runner (integrations/cw_console.py, next to this script) in our Text DAT console_code.
+# Without the file the rest works and a console request answers why it cannot run.
+console_code = base.create(textDAT, 'console_code')
+try:
+    import os as _os
+    with open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'cw_console.py'), encoding='utf-8') as _handle:
+        console_code.text = _handle.read()
+except (NameError, OSError) as _error:
+    print('Creative Workstation: cw_console.py was not found next to this script (' + type(_error).__name__ + '); the app script '
+          'console stays off in this TouchDesigner until touchdesigner_refresh_bridge.py is run from the integrations folder.')
 try:  # TD-PAUSED-SYNC: start the pump now, so a TD that is paused while installing still talks to the app.
     picture.module._start_pump()  # real TD 2026-11-07: .module is the same module the frame callbacks use (same pump token)
 except Exception as error:  # a fake TD in tests, or no run() here: frame callbacks start it instead
@@ -1294,7 +1389,7 @@ for index, child in enumerate([receiver, callbacks, value, motion, speed, color,
 for index, child in enumerate(signal_ops):
     child.nodeX = (index + 1) * 220
     child.nodeY = 260
-for index, child in enumerate([look, turn, from_blender, from_app, combine, out_picture, view_src, out_small, thumb_src, thumb, picture, pick_code, tone, speaker]):
+for index, child in enumerate([look, turn, from_blender, from_app, combine, out_picture, view_src, out_small, thumb_src, thumb, picture, pick_code, console_code, tone, speaker]):
     child.nodeX = index * 220
     child.nodeY = -260
 if skipped:

@@ -45,8 +45,10 @@ ASSUMPTION (no Blender in the cloud sandbox): gpu.types.Buffer exposes the buffe
 '''
 import argparse
 import atexit
+import collections
 import json
 import math
+import os
 import re
 import select
 import socket
@@ -54,6 +56,7 @@ import struct
 import sys
 import time
 from array import array
+from time import time as _wall_clock  # the log's time of day (tests replace the module 'time' with a fake clock)
 
 import bpy
 from mathutils import Vector
@@ -64,13 +67,78 @@ import builtins as _builtins
 def print(*args, **kwargs):  # noqa: A001 - shadows print for this module on purpose
     """Real-app 2026-11-09: a Blender started by the app has no usable console on Windows — print(..., flush=True) raised
     OSError(22, 'Invalid argument'). The bridge prints from its error paths (Breaker.ok/trip), so the printing itself failed
-    on every tick, the failure count grew for hours, and the bridge timer finally died. A log line must never break the bridge."""
+    on every tick, the failure count grew for hours, and the bridge timer finally died. A log line must never break the bridge.
+    SCRIPT-CONSOLE-01 stage 1: every line ALSO goes to the bridge log the app reads ({"v":1,"log":{"since":n}}), so a Blender
+    without a console still shows its errors in the app."""
+    try:
+        target = kwargs.get('file')
+        if target is None or target is sys.stdout or target is sys.stderr:
+            BRIDGE_LOG.add(kwargs.get('sep', ' ').join(str(a) for a in args), 'error' if target is sys.stderr else None)
+    except Exception:  # noqa: BLE001 - the log must never break the bridge either
+        pass
     try:
         _builtins.print(*args, **kwargs)
     except (OSError, ValueError):
         pass
 
+
+class BridgeLog:
+    '''SCRIPT-CONSOLE-01 stage 1: the last lines this bridge said (ring of LOG_LINES, each cut to LOG_TEXT characters, control
+    characters removed). Kept in bpy.app.driver_namespace so a restarted bridge (another exec in the same Blender) still shows
+    why the one before stopped. The app reads it with {"v":1,"log":{"since":seq}} on the picture connection.'''
+    LINES, TEXT = 300, 400
+
+    def __init__(self):
+        self.lines, self.seq = collections.deque(maxlen=self.LINES), 0
+
+    def add(self, text, level=None):
+        text = re.sub(r'[\x00-\x08\x0b-\x1f\x7f]', '', str(text))[:self.TEXT]
+        if level is None:
+            low = text.lower()
+            # warn first: a path that paused/was refused and tries again is not the same as a failure (ASSUMPTION: word match)
+            level = 'info' if ('works again' in low or 'runs again' in low) else 'warn' if ('paused' in low or 'refused' in low or 'stopped' in low or 'busy' in low or 'switched off' in low) else 'error' if (
+                'error' in low or 'failed' in low or 'traceback' in low) else 'info'
+        self.seq += 1
+        self.lines.append({'seq': self.seq, 't': round(_wall_clock(), 3), 'level': level, 'text': text})
+
+    def since(self, seq, limit=200):
+        seq = seq if isinstance(seq, int) and not isinstance(seq, bool) and seq >= 0 else 0
+        lines = [line for line in self.lines if line['seq'] > seq][-limit:]
+        first = self.lines[0]['seq'] if self.lines else self.seq + 1
+        return {'lines': lines, 'next': self.seq, 'dropped': max(0, first - seq - 1) if seq < first else 0}
+
+
+def _bridge_log():
+    try:
+        log = bpy.app.driver_namespace.get('cw_bridge_log')
+        if isinstance(log, BridgeLog) or (log is not None and type(log).__name__ == 'BridgeLog' and hasattr(log, 'since')):
+            return log
+        log = BridgeLog()
+        bpy.app.driver_namespace['cw_bridge_log'] = log
+        return log
+    except Exception:  # noqa: BLE001 - no driver namespace (odd build): a log for this run only
+        return BridgeLog()
+
+
+BRIDGE_LOG = _bridge_log()
+
+
+def _load_console():
+    '''SCRIPT-CONSOLE-01 stage 2: the console runner (integrations/cw_console.py) next to this file. Missing = console off,
+    everything else works (the installer copies it next to the bridge).'''
+    try:
+        import importlib.util
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cw_console.py')
+        spec = importlib.util.spec_from_file_location('cw_console', path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except Exception as error:  # noqa: BLE001 - NameError (__file__), OSError (missing), SyntaxError
+        print('CW bridge: the script console is off in this Blender (cw_console.py not loaded: ' + type(error).__name__ + ')', flush=True)
+        return None
+
 HOST, PORT = '127.0.0.1', 7402
+TIMER_STALE = 3.0  # s without a bridge timer tick: the draw handler answers the app's log requests (SCRIPT-CONSOLE-01)
 MAX_PACKET = 8192
 MAX_PACKETS_PER_TICK = 16
 TICK_SECONDS = 0.05
@@ -1760,6 +1828,13 @@ class PictureSender:
         self.edit_count = 0
         self.shape_rev = 0
         self.last_shape = None
+        # SCRIPT-CONSOLE-01: when the bridge timer stops (real-app 2026-11-09: it died silently for hours), the draw handler
+        # still runs while the 3D view redraws - it then answers the app's log requests (only those) so the reason shows up.
+        self.last_tick = 0.0
+        self.timer_stale = False
+        self.next_stale_serve = 0.0
+        self.console = None
+        self.console_tried = False
 
     # Old names, kept for readers and tests: True while that path is paused after a failure (it tries again by itself).
     @property
@@ -1803,6 +1878,41 @@ class PictureSender:
         self.last_nudge = 0.0
         self.keep_drawing()
 
+    def console_run(self, request):
+        '''SCRIPT-CONSOLE-01 stage 2: run one signed script on Blender's main thread (this is called from the timer).'''
+        if not self.console_tried:
+            self.console_tried = True
+            module = _load_console()
+            if module is not None:
+                self.console = module.Console(lambda: {'bpy': bpy, 'C': bpy.context, 'D': bpy.data, 'Vector': Vector},
+                                              log=lambda level, text: BRIDGE_LOG.add('CW console: ' + text, level))
+        if self.console is None:
+            return (False, 'the script console is off in this Blender (cw_console.py is not next to the bridge - run install_blender_autostart.py again)')
+        done, detail, data = self.console.handle(request)
+        if done:
+            self.next_structure = 0.0  # a script may have changed the scene: show the new structure right away
+        return (True, '', data) if done else (False, detail)
+
+    def serve_if_timer_stopped(self, now):
+        '''Called from the draw handler. Never raises.'''
+        try:
+            if not self.last_tick or now - self.last_tick <= TIMER_STALE or now < self.next_stale_serve:
+                return
+            self.next_stale_serve = now + 0.25
+            if not self.timer_stale:
+                self.timer_stale = True
+                print('CW bridge: the bridge timer has not run for %.0f s - Blender may have dropped it; only the app log is answered '
+                      'now (from the 3D view drawing). Restart the bridge to get values, edits and the structure back.' % (now - self.last_tick), flush=True)
+            self.read_commands()
+        except Exception:  # noqa: BLE001 - must never break Blender's own drawing
+            pass
+
+    def timer_ran(self, now):
+        self.last_tick = now
+        if self.timer_stale:
+            self.timer_stale = False
+            print('CW bridge: the bridge timer runs again', flush=True)
+
     def status(self, now):
         scene = getattr(bpy.context, 'scene', None)
         return {'session': self.session, 'connected': bool(self.connected), 'framesSent': self.frames_sent, 'framesDrawn': self.frames_drawn,
@@ -1811,7 +1921,8 @@ class PictureSender:
                 'scene': str(getattr(scene, 'name', ''))[:64], 'sceneChanges': self.scene_changes,
                 'picture': self.draw_breaker.report(now), 'timer': self.timer_breaker.report(now), 'structure': self.structure_breaker.report(now),
                 'timerIdle': self.timer_idle, 'fileLoads': self.file_loads, 'file': _file_label(),
-                'mcp': bool(getattr(self, 'mcp_started', False))}
+                'mcp': bool(getattr(self, 'mcp_started', False)), 'timerStale': bool(self.timer_stale),
+                'console': 'on' if self.console is not None else 'off' if self.console_tried else 'not loaded yet'}
 
     def file_changed(self):
         '''PK-02: another .blend was opened (or File > New). Everything that pointed into the old file is dropped —
@@ -1918,6 +2029,7 @@ class PictureSender:
         '''Draw handler: a failure switches the picture off and is reported once (never every redraw).'''
         now = time.monotonic()
         self.last_handler = now  # Blender itself is drawing: the timer path stays quiet
+        self.serve_if_timer_stopped(now)
         if self.draw_breaker.paused(now):
             return
         try:
@@ -2215,6 +2327,16 @@ class PictureSender:
             except Exception as error:  # noqa: BLE001 - an odd request must not stop the bridge
                 print('CW bridge: ' + label + ' refused: ' + repr(error)[:300], flush=True)
                 return (False, label + ' refused: ' + str(error)[:180])
+        if isinstance(command.get('log'), dict):
+            # SCRIPT-CONSOLE-01 stage 1: read-only - this bridge's last lines and the same facts as {"picture":"status"}
+            return attempt('log', lambda: (True, '', dict(BRIDGE_LOG.since(command['log'].get('since')), facts=self.status(time.monotonic()))))
+        if self.timer_stale and command.get('picture') != 'status':
+            # The timer is gone and this runs from the draw handler: answer the log only, never apply a change from here
+            return (False, 'the Blender bridge timer has stopped (only the log is answered now) - nothing was run; '
+                           'restart the bridge (open Blender again or run blender_bridge.py)')
+        if isinstance(command.get('console'), dict):
+            # SCRIPT-CONSOLE-01 stage 2: a script the app signed (person, or AI the person allowed) - see cw_console.py
+            return attempt('console', lambda: self.console_run(command['console']))
         if self.old_file_paths and any(k in command for k in ('plug', 'unplug', 'branch', 'unbranch', 'set')):
             # PK-02: the app's paths and names come from the file that was open before; never apply them to the new one
             return (False, 'Blender opened another file; the app has not received its structure yet - nothing was changed, try again')
@@ -2431,6 +2553,8 @@ class Bridge:
         if self.sock is None:
             return None
         now = time.monotonic()
+        if self.picture is not None:
+            self.picture.timer_ran(now)
         busy = False
         for _ in range(MAX_PACKETS_PER_TICK):
             try:
