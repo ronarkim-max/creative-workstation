@@ -31,3 +31,5 @@ Closure.trajectories?: { id: string; hash: string; from: number; to: number }[] 
 
 ## 5. 시험
 `trajectory.test.ts` "라이브러리에 저장 → 다시 읽기"(EXACT 유지 · 깨진 궤적은 항목 살리고 이유 · 두 번 저장해도 이유 유지) · "깨진 파일" 6종 · `library.test.ts` 기존 그대로 통과.
+
+승인(총괄 2026-11-09): 추가형 모양 그대로 승인 — 옛 라이브러리 그대로 열림, 작품 형식 v3 불변. PK-08 audio 칸을 따로 두지 않는 결정도 승인(중복 기록 체계 금지). 구운 PCM·라이브러리 저장소 옮기기는 별도 결정(LIB-STORE-Q 후보, 사용자에게 아직 묻지 않음).

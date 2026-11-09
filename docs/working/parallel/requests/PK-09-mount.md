@@ -34,3 +34,5 @@
 
 ## 시험
 `app/src/loop/trajectory.test.ts`(tearTrajectory 경로 그대로) · 붙인 뒤 e2e(총괄): 결과에서 표면 고르기 → 뜯기 → 라이브러리에서 펼치기 → 돌려 보기 → `[data-testid=bench-fidelity] li[data-worst]`가 보임.
+
+승인(총괄 2026-11-09): mount 반영(App.tsx: SimLive.recorder · tear에서 tearTrajectory · 라이브러리 trajectory 칸) + e2e `trajectory-mount.spec.ts`(결과에서 뜯은 3D 표면이 작업대에서 전 구간 EXACT).

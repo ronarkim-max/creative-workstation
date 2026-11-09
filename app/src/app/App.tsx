@@ -1,6 +1,7 @@
 import { AppToTdRelay } from './app-to-td.ts'
 import { AudioSelect } from './audio-select.tsx'
-import { tapStoreFor } from '../loop/audio-selection.ts'
+import { tapStoreFor, tapStoreOf } from '../loop/audio-selection.ts'
+import { TrajectoryRecorder, tearTrajectory } from '../loop/trajectory.ts'
 import { replyForPick, type ThroughFrame } from '../loop/result-selection.ts'
 import { FourPanel } from './four-panel.tsx'
 import { MeshPanel, MeshRestoreNotice } from './mesh-panel.tsx'
@@ -180,7 +181,7 @@ function WorkspaceApp() {
   // CW-805 끌기 조작기: 켜져 있으면 결과 화면 끌기 = 묶은 값 바꾸기(gesture → 실행 취소 한 칸)
   const [control, setControl] = useState<GestureControl | null>(null)
   const controlStart = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
-  const [simLive] = useState(() => new SimLive()) // P5: 결과 화면의 실제 입자 장부 — 고른 물체 패널이 같은 것에 상태 조작을 건다
+  const [simLive] = useState(() => { const sl = new SimLive(); sl.recorder = new TrajectoryRecorder(); return sl }) // P5: 결과 화면의 실제 입자 장부 — 고른 물체 패널이 같은 것에 상태 조작을 건다 · PK-09(요청 mount 승인): 바퀴가 이미 한 계산을 기록(다시 계산 안 함)
   // PD-08A A3: Live 값 입력 노드 — 결과 바퀴가 지금 받은 값을 읽음(작품이 바뀌어도 같은 장부)
   const inputDoc = useRef(snapshot.document)
   useEffect(() => { inputDoc.current = snapshot.document; simLive.externalInput = (id) => liveInputs.valueFor(inputDoc.current, id) ?? midiInputs.valueFor(inputDoc.current, id) }, [snapshot.document, simLive])
@@ -294,13 +295,15 @@ function WorkspaceApp() {
     const rules = rulesFor(doc, objSel), included = includedIds.filter(id => rules.connected.some(c => c.nodeId === id))
     // PD-04: 자른 것은 조각에서 빼고(소켓), 고른 상태는 지금 장부에서 담는다
     const frag = cutFragment(doc, rules.producers, rules.ruleNodes, included, choice, committed.revision, simLive)
+    // PK-09: 경계 궤적(소켓 원래 입력·상태 슬롯·원래 출력·시계) — Closure 밖 독립 기록, Closure 소켓에는 참조(해시)만
+    const traj = tearTrajectory(simLive, doc, frag, { seconds: 10, revision: committed.revision, store: tapStoreOf(voice) })
     const ruleJson = frag.ruleJson
     const frames = recordFrames(record), traits = measureTraits(frames), seconds = frames[frames.length - 1]!.t - frames[0]!.t
     const media = [describeSelection(objSel), ...included.map(id => doc.composition.nodes[id]?.label ?? id)]
     const at = new Date()
     const item: LibraryItem = { id: `obj-${at.getTime()}-${Math.random().toString(36).slice(2, 7)}`, kind: 'capture', name: autoName(traits, seconds, media, at), nameEdited: false, folder: '', tags: [], createdAt: at.getTime(), seconds, media, traits, preview: downsample(record.speed, 48), record,
       object: { particles: objSel.particles.slice(0, 2000), shapes: objSel.shapes, path: motion.path, ruleNodeIds: frag.nodes.filter((id) => !included.includes(id)), includedIds: included, ruleJson,
-        closure: frag.closure, ...(choice.cutOut.length ? { cutOut: [...choice.cutOut] } : {}), ...(frag.state.length ? { state: frag.state } : {}),
+        closure: traj?.closure ?? frag.closure, ...(traj ? { trajectory: traj.trajectory } : {}), ...(choice.cutOut.length ? { cutOut: [...choice.cutOut] } : {}), ...(frag.state.length ? { state: frag.state } : {}),
         ...(objSel.sim?.length ? { sim: { picks: objSel.sim, stateEvents: simLive.eventsBetween(win.frames[0]!.t, win.frames[win.frames.length - 1]!.t) } } : {}) } }
     const error = library.add(item)
     notify(error ?? `뜯었어요 · ${item.name}`)
