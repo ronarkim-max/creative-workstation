@@ -222,22 +222,24 @@ export function genFromBox(a: MaxpatAnalysis, genPath: string, state: 'fresh' | 
   return genToExpr(code.code, state === 'captured' ? genCapturedParams(b) : {})
 }
 
+/** PK-17 요청 (5): 원리 기록(maxpatKnowledge/genKnowledge의 principleId)을 넘기면 도구가 그 기록의 등급을 그대로 옮길 수 있게 표시 — 없으면 예전과 같음 */
+const principleTag = (id?: string): string[] => (id ? [`principle:${id}`.slice(0, 120)] : [])
 /** 옮긴 식 → 다른 작품 B의 노드(기존 exprNode). from/to를 주면 연결까지. 넣기(거래)는 부르는 쪽. */
-export function transplantRuleOps(rule: MaxpatRule, o: { id: string; from?: { nodeId: string; portId: string }; to?: { nodeId: string; portId: string }; at?: { x: number; y: number } }): Op[] {
+export function transplantRuleOps(rule: MaxpatRule, o: { id: string; from?: { nodeId: string; portId: string }; to?: { nodeId: string; portId: string }; at?: { x: number; y: number }; principleId?: string }): Op[] {
   const n = exprNode(o.id, rule.source)
-  n.label = `Max 계산: ${rule.steps.map((s) => s.text).join(' → ')}`.slice(0, 120); n.tags = ['from-maxpat', 'structure']
+  n.label = `Max 계산: ${rule.steps.map((s) => s.text).join(' → ')}`.slice(0, 120); n.tags = ['from-maxpat', 'structure', ...principleTag(o.principleId)]
   const ops: Op[] = [{ type: 'node.add', args: { node: n, position: o.at ?? { x: 40, y: 1000 } } }]
   if (o.from) ops.push({ type: 'edge.connect', args: { edge: { id: `edge-${o.id}-in`, source: o.from, target: { nodeId: o.id, portId: 'in' } } } })
   if (o.to) ops.push({ type: 'edge.connect', args: { edge: { id: `edge-${o.id}-out`, source: { nodeId: o.id, portId: 'out' }, target: o.to } } })
   return ops
 }
 /** gen 코드 → B의 우리 식 소리(샘플마다)를 결과 소리 입력에 */
-export function transplantGenOps(p: Project, gen: GenTranslation, o: { id: string; label: string }): Op[] {
+export function transplantGenOps(p: Project, gen: GenTranslation, o: { id: string; label: string; principleId?: string }): Op[] {
   const out = Object.values(p.composition.nodes).find((n) => n.kind === 'output' && n.ports.some((q) => q.domain === 'audio' && q.direction === 'in'))
   if (!out) throw new Error('이 작품에 소리를 받는 결과(Result)가 없어요')
   const port = out.ports.find((q) => q.domain === 'audio' && q.direction === 'in')!
   const n = exprVoiceNode(o.id, gen.source)
-  n.label = `gen~에서: ${o.label}`.slice(0, 120); n.tags = ['from-maxpat', 'gen']
+  n.label = `gen~에서: ${o.label}`.slice(0, 120); n.tags = ['from-maxpat', 'gen', ...principleTag(o.principleId)]
   return [{ type: 'node.add', args: { node: n, position: { x: 40, y: 1100 } } }, { type: 'edge.connect', args: { edge: { id: `edge-${o.id}-result`, source: { nodeId: o.id, portId: 'out' }, target: { nodeId: out.id, portId: port.id } } } }]
 }
 

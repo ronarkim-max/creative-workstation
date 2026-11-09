@@ -260,9 +260,9 @@ describe('들여온 원리(PK-15 .maxpat): Max 패치에서 옮긴 규칙을 도
   const ops = transplantRuleOps(rule, { id: 'node-max-pitch', from: { nodeId: 'node-sensor-noise', portId: 'out' }, to: { nodeId: 'node-audio-fm', portId: 'motion' } })
   const tx = (o: Op[]): Transaction => ({ id: 'max-in', label: 'Max에서 옮김', origin: 'user', ops: o })
   it('옮긴 식 노드가 원리 표시(principle:<id>)를 달면 카드 원리 줄 = Max 기록의 등급 그대로 · 출처 max 파일 · 기록에 도구@판 · 다른 작품 C에서도 같은 식', () => {
-    // PK-15 transplantRuleOps는 아직 'from-maxpat'만 단다(요청 PK-17-skill (5)) — 여기서는 그 한 줄을 붙인 모양으로 확인
-    const tagged = structuredClone(ops)
-    for (const o of tagged) if (o.type === 'node.add') o.args.node.tags = [...(o.args.node.tags ?? []), `principle:${rec.principleId}`]
+    // 요청 PK-17-skill (5) 반영: transplantRuleOps가 principleId 인자로 원리 표시를 직접 단다
+    const tagged = transplantRuleOps(rule, { id: 'node-max-pitch', from: { nodeId: 'node-sensor-noise', portId: 'out' }, to: { nodeId: 'node-audio-fm', portId: 'motion' }, principleId: rec.principleId })
+    expect((tagged[0] as { args: { node: { tags: string[] } } }).args.node.tags).toEqual(['from-maxpat', 'structure', `principle:${rec.principleId}`])
     const sk = save('Max 소리 높이 규칙 → 소리', [tx(tagged)], A, [rec])
     const line = skillCard(sk).verified.find((v) => v.what.startsWith('원리'))!
     expect(line.grade).toBe([...new Set(rec.evidence.map((e) => e.grade))].join('+'))
