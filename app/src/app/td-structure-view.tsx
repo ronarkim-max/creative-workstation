@@ -4,11 +4,12 @@ import { transportFollow } from './transport-follow.ts'
 import { ReactFlow, Handle, Position, Controls, BaseEdge, EdgeLabelRenderer, getBezierPath, type Node, type NodeProps, type Edge, type EdgeProps, type ReactFlowInstance } from '@xyflow/react'
 import { tearExternal, type ExternalItem } from '../loop/external-fragment.ts'
 import { branchFrom, describeResult, editExternalValue, externalHistory } from './external-edits.ts'
+import { branchNotes, branchNoteText, editablePar, editedMoment, type MomentEdit } from './branch-notes.ts'
 import { MappingEditor, RoutePanel } from './route-ui.tsx'
 import { useLinks } from './links-doc.ts'
 import { applyCurve } from '../model/links.ts'
 import { bundles, type Route } from '../loop/routes.ts'
-import type { TdPar } from '../loop/td-structure.ts'
+import type { StructureMoment, TdPar } from '../loop/td-structure.ts'
 import { MAX_MOMENTS, momentChanges, structureStores, structureTabRequest, tdGraph, tdThumbStore, tdUpstream, tdVersionsStore, tdViewStore, type StructureSource, type TdOp } from '../loop/td-structure.ts'
 import { watchPaneRefit } from './pane-refit'
 import { bridgeValues, type BridgeKey } from './bridges.ts'
@@ -59,6 +60,50 @@ function ParRow({ source, path, p, editable, onNote }: { source: StructureSource
 const EVENT_KIND = { set: { name: '값 바꿈', color: 'var(--m-control)' }, plug: { name: '꽂기', color: 'var(--m-image)' }, branch: { name: '복사본', color: 'var(--m-event)' }, 'remove-copy': { name: '복사본 지움', color: 'var(--m-event)' }, build: { name: '뒤에서 짓기', color: 'var(--m-geometry, var(--m-image))' } } as const
 
 /**
+ * TIMELINE-EDIT-01(사용자 2026-11-09 14:3x "새 분기로"): 고른 순간(구간이면 그 시작 순간)의 **기록된 값**을 보여 주고, 사람이 바꾼 값을 그 순간 값 위에 얹어
+ * "이 순간부터 다시"(branchFrom)와 같은 길로 새 복사본을 만든다. 기록·원래 작품은 그대로, 앱 실행 취소 = 복사본 지우기(값까지 함께 — 한 번).
+ * 고정 값만 바꿀 수 있고(식·드라이버는 잠금 — 복사본도 그 순간 식 그대로), 기록에 없는 값(기본값이던 것)은 목록에 없다.
+ */
+function MomentEditor({ source, range, onDone }: { source: 'td' | 'blender'; range: readonly StructureMoment[]; onDone: (note: string) => void }) {
+  const start = range[0]!
+  const ops = start.structure.ops.filter((o) => o.pars.length > 0)
+  const [opPath, setOpPath] = useState(() => (ops.find((o) => o.path === start.structure.root && o.pars.some(editablePar)) ?? ops.find((o) => o.pars.some(editablePar)) ?? ops[0])?.path ?? '')
+  const [edits, setEdits] = useState<Map<string, MomentEdit>>(new Map())
+  const [busy, setBusy] = useState(false)
+  const op = ops.find((o) => o.path === opPath)
+  const k = (path: string, par: string) => `${path}\u0000${par}`
+  const put = (path: string, par: string, value: TdPar['value'] | null) => setEdits((m) => { const n = new Map(m); if (value === null) n.delete(k(path, par)); else n.set(k(path, par), { path, par, value }); return n })
+  const plan = editedMoment(start, [...edits.values()])
+  const make = async () => {
+    setBusy(true)
+    const note = branchNoteText(range, plan.changed)
+    const label = `${new Date(start.at).toLocaleTimeString()}부터 다시 · ${plan.changed.length ? `값 ${plan.changed.length}개 바꿈` : '그 순간 값'}${range.length > 1 ? ' · 구간' : ''}`
+    const msg = await branchFrom(plan.moment, source, { label, onMade: (id) => branchNotes.add({ id, text: note, structure: plan.moment.structure }) })
+    setBusy(false); onDone(msg)
+  }
+  return <div className="td-moment-edit" role="group" aria-label="이 순간 값으로 새 분기">
+    <p className="muted">{range.length > 1 ? `구간 ${new Date(start.at).toLocaleTimeString()}–${new Date(range.at(-1)!.at).toLocaleTimeString()}의 시작 순간` : `${new Date(start.at).toLocaleTimeString()} 순간`} 기록된 값 · 바꾼 값은 새 복사본에만 들어가요(기록·원래 작품은 그대로)</p>
+    <label>단계 <select aria-label="고칠 단계" value={opPath} onChange={(e) => setOpPath(e.target.value)}>
+      {ops.map((o) => <option key={o.path} value={o.path}>{o.name} · {o.type}{o.pars.some(editablePar) ? '' : ' (고칠 값 없음)'}</option>)}
+    </select></label>
+    {op && <table className="td-pars"><tbody>{op.pars.map((p) => {
+      const e = edits.get(k(op.path, p.name)), v = e ? e.value : p.value
+      const can = editablePar(p)
+      return <tr key={p.name} data-mode={p.mode} data-edited={e ? 'true' : undefined}>
+        <th scope="row" title={p.name}>{p.label}</th>
+        <td>{!can ? <span title="식·드라이버는 복사본에서도 그 순간 것 그대로(잠금)">{p.mode === 'constant' ? String(p.value) : <><code>{p.expr}</code> 🔒</>}</span>
+          : typeof p.value === 'boolean' ? <input type="checkbox" aria-label={`${p.label} 새 값`} checked={v as boolean} onChange={(ev) => put(op.path, p.name, ev.target.checked === p.value ? null : ev.target.checked)} />
+          : typeof p.value === 'number' ? <input type="number" step="any" aria-label={`${p.label} 새 값`} value={String(v)} onChange={(ev) => { const n = Number(ev.target.value); put(op.path, p.name, ev.target.value.trim() === '' || !Number.isFinite(n) || n === p.value ? null : n) }} />
+          : <input type="text" aria-label={`${p.label} 새 값`} value={String(v)} onChange={(ev) => put(op.path, p.name, ev.target.value === p.value ? null : ev.target.value)} />}</td>
+        <td>{e ? <small className="muted">기록 {String(p.value)}</small> : ''}</td>
+      </tr>
+    })}</tbody></table>}
+    <p className="muted">{plan.changed.length ? `바꿀 값 ${plan.changed.length}개: ${plan.changed.map((c) => `${c.op}.${c.label}`).join(', ')}` : '바꾼 값 없음 — 그 순간 값 그대로 복사본'}</p>
+    <button className="primary" disabled={busy} onClick={() => { void make() }}>새 분기 만들기{plan.changed.length ? ` (값 ${plan.changed.length}개 바꿔서)` : ''}</button> <button onClick={() => onDone('')}>닫기</button>
+  </div>
+}
+
+/**
  * 여기서부터 다시(A5, TD·Blender) + 사건 타임라인(레퍼런스 174418·174423): 받은 구조의 순간(옅은 눈금), 앱에서 한 외부 쓰기(매체 색 점),
  * 고른 순간(흰 점)을 같은 시간 축에. 고른 순간의 값으로 TD 복사본을 만들고, 복사본을 결과 화면에서 번갈아 비교한다.
  */
@@ -72,6 +117,9 @@ function TimeBar({ source }: { source: StructureSource }) {
   const events = externalHistory.entries().filter((e) => e.source === source)
   const [index, setIndex] = useState<number | null>(null)
   const [note, setNote] = useState('')
+  // TIMELINE-EDIT-01: 구간 = 고른 순간과 다른 한 끝(Shift+누르기·Shift+화살표). null = 한 순간. 편집은 구간 시작 순간에서 분기.
+  const [other, setOther] = useState<number | null>(null), [editing, setEditing] = useState(false)
+  useSyncExternalStore(branchNotes.subscribe, branchNotes.get)
   // TIMELINE-UP(사용자 2026-11-06 "확대·축소, 특정 지점을 집어 지정"): 보이는 구간(전체의 0..1 비율). null = 전체.
   // 결과 화면에는 시간 UI를 두지 않는다(승인된 원칙) — 구조 화면의 이 막대에만.
   const [win, setWin] = useState<{ a: number; b: number } | null>(null)
@@ -101,23 +149,36 @@ function TimeBar({ source }: { source: StructureSource }) {
   })
   const ago = Math.max(0, Math.round((snap.at - m.at) / 1000))
   const canView = source === 'td' && !!window.creativeConnections?.tdView
-  const pickAt = (clientX: number, el: HTMLElement) => {
+  const pickAt = (clientX: number, el: HTMLElement, extend = false) => {
     const r = el.getBoundingClientRect(), t = t0 + (va + ((clientX - r.left) / Math.max(1, r.width)) * (vb - va)) * (t1 - t0)
     let best = 0
     for (let k = 1; k < moments.length; k++) if (Math.abs(moments[k]!.at - t) < Math.abs(moments[best]!.at - t)) best = k
-    setIndex(best === last ? null : best)
+    if (extend) { setOther(best === i ? null : best); return }
+    setOther(null); setIndex(best === last ? null : best)
   }
-  const step = (to: number) => { const k = Math.max(0, Math.min(last, to)); setIndex(k === last ? null : k) }
+  const step = (to: number, extend = false) => {
+    const k = Math.max(0, Math.min(last, to))
+    if (extend) { setOther(k === i ? null : k); return }
+    setOther(null); setIndex(k === last ? null : k)
+  }
+  const o = other === null ? null : Math.min(other, last)
+  const lo = o === null ? i : Math.min(i, o), hi = o === null ? i : Math.max(i, o)
+  const range = moments.slice(lo, hi + 1)
+  const canBranch = source === 'td' || source === 'blender'
   return <div className="td-time" aria-label={`${SOURCE_TEXT[source].name} 시간 기록`}>
     <div className="td-time-head">
       <span className="td-time-label">여기서부터 다시</span>
       <span className="td-time-value">{new Date(m.at).toLocaleTimeString()} <small>{i === last ? '지금' : `${ago}초 전`} · 기록 {moments.length}개(바뀔 때만, 최근 {MAX_MOMENTS}개)</small></span>
-      {(source === 'td' || source === 'blender') ? <button onClick={() => { void branchFrom(m, source).then(setNote) }}>이 순간부터 다시 · 복사본으로</button> : <small className="muted">복사본 만들기는 아직 TD·Blender만 — 고른 순간의 값은 아래 "가져오기"로</small>}
+      {canBranch ? <>
+        <button onClick={() => { void branchFrom(m, source).then(setNote) }}>이 순간부터 다시 · 복사본으로</button>
+        <button aria-pressed={editing} onClick={() => setEditing(!editing)} title="고른 순간(구간이면 시작 순간)의 값으로 새 분기를 만들고 거기서 값을 바꿔요 — 기록·원래 작품은 그대로 · 구간은 Shift+누르기·Shift+화살표">{range.length > 1 ? '이 구간 편집 · 새 분기로' : '이 순간 편집 · 새 분기로'}</button>
+      </> : <small className="muted">복사본 만들기는 아직 TD·Blender만 — 고른 순간의 값은 아래 "가져오기"로</small>}
     </div>
+    {range.length > 1 && <small className="muted" aria-live="polite">구간 {new Date(range[0]!.at).toLocaleTimeString()}–{new Date(range.at(-1)!.at).toLocaleTimeString()} · 기록 {range.length}개 · 편집하면 시작 순간에서 갈라져요</small>}
     <div className="td-track" role="slider" tabIndex={0} aria-label="기록된 순간" aria-valuemin={0} aria-valuemax={last} aria-valuenow={i}
       aria-valuetext={`${new Date(m.at).toLocaleTimeString()} · ${i === last ? '지금' : `${ago}초 전`}`}
-      onPointerDown={(e) => { e.currentTarget.setPointerCapture?.(e.pointerId); pickAt(e.clientX, e.currentTarget) }}
-      onPointerMove={(e) => { if (e.buttons & 1) pickAt(e.clientX, e.currentTarget) }}
+      onPointerDown={(e) => { e.currentTarget.setPointerCapture?.(e.pointerId); pickAt(e.clientX, e.currentTarget, e.shiftKey) }}
+      onPointerMove={(e) => { if (e.buttons & 1) pickAt(e.clientX, e.currentTarget, e.shiftKey) }}
       onWheel={(e) => { const r = e.currentTarget.getBoundingClientRect(); if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) pan(Math.sign(e.deltaX || e.deltaY) * 0.2); else zoom(e.deltaY < 0 ? 1.5 : 1 / 1.5, Math.min(1, Math.max(0, (e.clientX - r.left) / Math.max(1, r.width)))) }}
       onDoubleClick={() => setWin(null)}
       onKeyDown={(e) => {
@@ -125,9 +186,13 @@ function TimeBar({ source }: { source: StructureSource }) {
         if (e.key === '-') { e.preventDefault(); zoom(1 / 1.5, frac(m.at)); return }
         if (e.key === '0') { e.preventDefault(); setWin(null); return }
         const map: Record<string, number> = { ArrowLeft: i - 1, ArrowDown: i - 1, ArrowRight: i + 1, ArrowUp: i + 1, Home: 0, End: last, PageDown: i - 10, PageUp: i + 10 }
-        if (e.key in map) { e.preventDefault(); step(map[e.key]!) }
+        if (e.key in map) {
+          e.preventDefault()
+          if (e.shiftKey && e.key !== 'Home' && e.key !== 'End') { const from = o ?? i; step(from + (map[e.key]! - i), true) } else step(map[e.key]!, e.shiftKey)
+        }
       }}>
       <span className="td-track-line" />
+      {range.length > 1 && <span className="td-range" data-testid="td-range" style={{ left: x(range[0]!.at), width: `calc(${x(range.at(-1)!.at)} - ${x(range[0]!.at)})` }} />}
       {moments.filter((mo) => inView(mo.at)).map((mo) => <span key={mo.at} className="td-tick" style={{ left: x(mo.at) }} />)}
       {versions.filter((v) => inView(v.momentAt)).map((v) => <span key={`v-${v.id}`} className="td-mark td-mark-version" title={`${new Date(v.momentAt).toLocaleTimeString()} 복사본`} style={{ left: x(v.momentAt), borderColor: EVENT_KIND.branch.color }} />)}
       {hand.filter((h) => inView(h.at)).map((h) => <span key={`h-${h.at}`} className="td-mark td-mark-hand" title={`${new Date(h.at).toLocaleTimeString()} ${SOURCE_TEXT[source].name}에서 바뀜 · ${h.what.slice(0, 4).join(' · ')}${h.what.length > 4 ? ` 외 ${h.what.length - 4}` : ''}`} style={{ left: x(h.at) }} />)}
@@ -148,9 +213,11 @@ function TimeBar({ source }: { source: StructureSource }) {
       <span><i className="td-mark-hand-key" />{SOURCE_TEXT[source].name}에서 바뀜</span>
       <span>{new Date(t0 + vb * (t1 - t0)).toLocaleTimeString()}</span>
     </div>
+    {editing && canBranch && <MomentEditor key={`${range[0]!.at}-${range.length}`} source={source} range={range} onDone={(n) => { setEditing(false); if (n) setNote(n) }} />}
     {versions.length > 0 && <ul className="td-versions" aria-label={source === 'td' ? 'TD 복사본' : 'Blender 복사본'}>
       {versions.map((v) => <li key={v.id}>
         <span>{new Date(v.momentAt).toLocaleTimeString()} 복사본{source === 'blender' ? ' · Blender 화면에서 원래 오른쪽에 나란히' : ''}</span>
+        {branchNotes.of(v.id) && <small className="muted td-version-note">메모: {branchNotes.of(v.id)!.text}</small>}
         {canView && (viewing === v.root
           ? <button aria-pressed="true" onClick={() => tdViewStore.set(null)}>원래 결과 보기</button>
           : <button onClick={() => tdViewStore.set(v.root)}>결과 화면에서 이 복사본 보기</button>)}

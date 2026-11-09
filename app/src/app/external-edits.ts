@@ -225,10 +225,17 @@ let branchCount = 0
  * 여기서부터 다시(A5, TD-WRITE 승인 안전장치): 기록된 한 순간의 값을 TD 복사본(/cw_versions/v_<id>)에만 넣는다.
  * 원래 작품은 그대로, 장치·네트워크 OP는 복사하지 않고 읽기만. 앱 실행 취소 = 복사본 지우기.
  */
-export async function branchFrom(moment: StructureMoment, source: 'td' | 'blender' = 'td'): Promise<string> {
+export async function branchFrom(moment: StructureMoment, source: 'td' | 'blender' = 'td', opts: {
+  /** TIMELINE-EDIT-01: 실행 취소 단추·시간 막대에 보일 이름(없으면 "…부터 다시") */
+  label?: string
+  /** 복사본이 실제로 생겼을 때(적용됨·확인 안 됨) 그 id — 버전 메모를 붙이는 데 씀 */
+  onMade?: (id: string) => void
+} = {}): Promise<string> {
   const id = `v${(++branchCount).toString(36)}${Date.now().toString(36)}`
-  const c: ExternalChange = { kind: 'branch', id, root: moment.structure.root, ops: moment.structure.ops, momentAt: moment.at, source, label: `${new Date(moment.at).toLocaleTimeString()}부터 다시`, at: Date.now() }
-  return describeResult(source, settle(c, await sendTx(c, 'do')), source === 'blender'
+  const c: ExternalChange = { kind: 'branch', id, root: moment.structure.root, ops: moment.structure.ops, momentAt: moment.at, source, label: opts.label ?? `${new Date(moment.at).toLocaleTimeString()}부터 다시`, at: Date.now() }
+  const r = settle(c, await sendTx(c, 'do'))
+  if (opts.onMade && tdVersionsStore.get().some((v) => v.id === id)) opts.onMade(id)
+  return describeResult(source, r, source === 'blender'
     ? `${new Date(moment.at).toLocaleTimeString()}의 값으로 물체 복사본을 원래 옆에 만들었어요(Blender CW_Versions 컬렉션에만, 원래 물체는 그대로) · ${EXTERNAL_MOMENT_FIDELITY}`
     : `${new Date(moment.at).toLocaleTimeString()}의 값으로 복사본을 만들었어요(우리 /cw_versions 안에만, 원래 작품은 그대로) · ${EXTERNAL_MOMENT_FIDELITY}`, 'branch')
 }

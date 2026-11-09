@@ -96,6 +96,7 @@ import { MergePanel } from './merge-ui.tsx'
 import { readCaptureLength, useLibrary, writeCaptureLength } from './library-hooks.ts'
 import { ContextMenu } from './context-menu.tsx'
 import { SimLive } from '../loop/sim-live.ts'
+import { StateShelf, stateFingerprints } from '../loop/adopt-state.ts'
 import { candidateOps } from '../loop/invent.ts'
 import { lawVariants } from '../loop/law-variants.ts'
 import type { Op } from '../model/commands.ts'
@@ -184,6 +185,8 @@ function WorkspaceApp() {
   // CW-805 끌기 조작기: 켜져 있으면 결과 화면 끌기 = 묶은 값 바꾸기(gesture → 실행 취소 한 칸)
   const [control, setControl] = useState<GestureControl | null>(null)
   const controlStart = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
+  const [stateShelf] = useState(() => new StateShelf()) // STATE-SWITCH-01: 보기(원래/버전)마다 결과 화면 상태를 적어 둠
+  const carryState = useRef<Set<string>>(new Set()), [carried, setCarried] = useState<string[]>([]) // "상태 가져가기"로 고른 노드(다음에 원래로 갈 때)
   const [simLive] = useState(() => { const sl = new SimLive(); sl.recorder = new TrajectoryRecorder(); return sl }) // P5: 결과 화면의 실제 입자 장부 — 고른 물체 패널이 같은 것에 상태 조작을 건다 · PK-09(요청 mount 승인): 바퀴가 이미 한 계산을 기록(다시 계산 안 함)
   // PD-08A A3: Live 값 입력 노드 — 결과 바퀴가 지금 받은 값을 읽음(작품이 바뀌어도 같은 장부)
   const inputDoc = useRef(snapshot.document)
@@ -552,8 +555,40 @@ function WorkspaceApp() {
   useEffect(() => {
     for (const i of library.state.items) if (!seenItems.has(i.id)) { seenItems.add(i.id); captureOrigin.current.set(i.id, originNow) }
   }, [library.state.items, seenItems, originNow])
+  /**
+   * STATE-SWITCH-01(사용자 2026-11-09 14:3x "떠날 때 상태", 요청 PK-11-state): 결과 화면 상태 장부는 하나라, 보기를 바꿀 때 떠나는 보기의 상태를 적어 두고
+   * 돌아오는 보기의 상태를 되살린다 — 원래로 돌아오면 원래는 떠나던 순간 상태에서 이어감. "상태 가져가기"로 고른 노드만 버전 상태를 원래로(되돌리기 = 알림 단추).
+   * 버전에 처음 들어가면 적어 둔 것이 없어 지금 상태 그대로(같은 순간에서 다른 법칙 — 들어갈 때 동작은 그대로).
+   */
+  const switchState = (toId: string, toDoc: Project) => {
+    const fromId = mode === 'b' && activeVersion ? activeVersion.id : 'original'
+    if (fromId === toId) return
+    const fromDoc = store.getSnapshot().document
+    stateShelf.leave(fromId, simLive, fromDoc)
+    const left = stateFingerprints(simLive, fromDoc)
+    const carry = toId === 'original' ? carryState.current : new Set<string>()
+    carryState.current = new Set(); setCarried([])
+    const r = stateShelf.arrive(toId, simLive, toDoc, carry)
+    // 확인용(읽기만): 떠날 때·돌아온 직후 상태 지문 — 화면 시험이 "돌아온 상태 = 떠날 때 상태"를 반올림 없이 본다(장부는 다음 바퀴부터 다시 흐름)
+    const trail = { from: fromId, to: toId, carried: [...carry], left, arrived: stateFingerprints(simLive, toDoc) }
+    document.documentElement.dataset.stateSwitch = JSON.stringify(trail)
+    const off = r.filter(x => x.result === 'partial' || (x.from === 'fresh' && x.why !== '식 상태는 다시 넣지 않음(첫 바퀴에 생김)'))
+    const took = r.filter(x => x.from === 'carried')
+    if (took.length) {
+      const names = took.map(x => toDoc.composition.nodes[x.nodeId]?.label ?? x.nodeId).join(', ')
+      notify(`원래로 돌아왔어요 · 버전의 상태를 가져옴: ${names}${off.length ? ` · 일부는 그대로 되살리지 못함: ${off.map(x => x.why).join(' · ')}` : ''}`.slice(0, 240), () => {
+        if (activeStore.current !== original) { setError('원래 작품을 볼 때만 상태 가져오기를 되돌릴 수 있어요.'); return }
+        const u = stateShelf.undoCarry('original', simLive)
+        if (u) document.documentElement.dataset.stateSwitch = JSON.stringify({ ...trail, undone: stateFingerprints(simLive, original.getSnapshot().document) })
+        // 알림 단추는 누른 뒤 그 알림을 닫으므로(onAction → onDone) 결과 알림은 다음 차례에 띄움
+        const said = u ? `가져오기 전 상태로 되돌렸어요 · ${u.length}개${u.some(x => x.result !== 'restored') ? ` · 일부만: ${u.filter(x => x.result !== 'restored').map(x => x.why).join(' · ')}` : ''}`.slice(0, 240) : '되돌릴 상태 가져오기가 없어요(그 뒤 보기를 바꿨어요)'
+        window.setTimeout(() => notify(said), 0)
+      })
+    } else if (off.length) notify((off.every(x => x.from === 'copied') ? `버전은 원래의 지금 상태에서 시작해요 · 일부만 맞춤: ${off.map(x => x.why).join(' · ')}` : `돌아온 보기의 상태 일부를 그대로 되살리지 못했어요: ${off.map(x => x.why).join(' · ')}`).slice(0, 200))
+  }
   const chooseVersion = (v: Version | null) => {
     if (store.getSnapshot().gesture) { setError('조절을 끝낸 뒤 버전을 바꿔 주세요.'); return }
+    switchState(v ? v.id : 'original', v ? v.experiment.store.getSnapshot().document : original.getSnapshot().document)
     if (!v) { setMode('a'); setSideBySide(false); return }
     setVersionId(v.id); setExperiment(v.experiment); setMode('b'); setObjSel(emptySelection())
   }
@@ -563,6 +598,7 @@ function WorkspaceApp() {
     if ('error' in made) { setError(made.error); return }
     const origin = captureOrigin.current.get(item.id)
     const v: Version = { ...made, parentId: origin === undefined ? 'unknown' : versions.some(x => x.id === origin) || origin === null ? origin : 'unknown' }
+    switchState(v.id, v.experiment.store.getSnapshot().document)
     setVersions(list => [...list, v]); setVersionId(v.id); setExperiment(v.experiment); setMode('b'); setSideBySide(true); setLibraryOpen(false)
     notify(`새 버전을 잡은 순간부터 돌려요 · ${v.fidelity?.short ?? '근사 재생'}${v.fidelity?.level === 'approximate' ? '(잡은 모습과 다를 수 있어요)' : ''} · 외부 프로그램·실제 소리 상태는 복원 안 함 · 원래 작품은 그대로예요`)
   }
@@ -776,7 +812,7 @@ function WorkspaceApp() {
         {started && (plugCount > 0
           ? <PlugPanel store={store} onError={setError}><MotionStreamControl streamer={streamer} /></PlugPanel>
           : streamer.multi && <aside className="plug-panel stream-only" aria-label="TouchDesigner로 보내기" onContextMenu={(e) => e.stopPropagation()}><header><strong>TouchDesigner로 보내기</strong><span className="muted">꽂힌 것 없이도</span></header><MotionStreamControl streamer={streamer} /></aside>)}
-        {started && selectionSize(objSel) > 0 && !sideBySide && !libraryOpen && <ObjectPanel key={`${mode}/${generation}`} project={snapshot.document} selection={objSel} through={tdShowing && throughTdPick ? through : null} tdPick={tdShowing && throughTdPick ? tdPick : null} simLive={simLive} onMakeControl={makeControl} recorder={recorder} onTear={tear} onClear={() => setObjSel(emptySelection())} onShowNode={id => { workspace.setSelection([id]); setView('split') }} version={mode === 'b' && activeVersion ? activeVersion : undefined} onBring={bring} {...(mode === 'b' && activeVersion ? { original: original.getSnapshot().document } : {})} />}
+        {started && selectionSize(objSel) > 0 && !sideBySide && !libraryOpen && <ObjectPanel key={`${mode}/${generation}`} project={snapshot.document} selection={objSel} through={tdShowing && throughTdPick ? through : null} tdPick={tdShowing && throughTdPick ? tdPick : null} simLive={simLive} onMakeControl={makeControl} recorder={recorder} onTear={tear} onClear={() => setObjSel(emptySelection())} onShowNode={id => { workspace.setSelection([id]); setView('split') }} version={mode === 'b' && activeVersion ? activeVersion : undefined} onBring={bring} {...(mode === 'b' && activeVersion ? { original: original.getSnapshot().document, onCarryState: (ids: string[]) => { carryState.current = new Set(ids); setCarried(ids) }, carried } : {})} />}
         {started && !sideBySide && !libraryOpen && !selectionSize(objSel) && tdPick && frontPicture === 'td' && <TdPickPanel result={tdPick} onClear={() => { setTdPick(null); aiEvidence.setPick(null) }} onShowStructure={() => { structureTabRequest.open('td'); setView('structure') }} onFollowBlender={followBlender} />}
         {started && !sideBySide && !libraryOpen && blenderPick && <BlenderPickPanel result={blenderPick} onClear={() => { setBlenderPick(null); aiEvidence.setPick(null) }} onShowPath={() => { structureTabRequest.open('blender'); setView('structure') }} structurePaths={new Set(blenderStructure?.structure.ops.map((o) => o.path) ?? [])} />}
         {started && startOpen && view === 'result' && !libraryOpen && !selectionSize(objSel) && <StartCard candidate={candidate} workName={snapshot.document.name} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={beginExample} onSimExample={beginSimExample} onFirstArtwork={beginFirstArtwork} onAINew={window.creativeConnections?.askLocalAIPlan ? beginAINew : undefined} aiName={aiNameNow} onFour={window.creativeConnections ? beginMesh : undefined} onTree={window.creativeConnections ? beginTree : undefined} onClose={() => setStartOpen(false)} />}
@@ -793,17 +829,17 @@ function WorkspaceApp() {
         {started && fourReport && !!snapshot.document.composition.nodes['node-four-swarm'] && view === 'result' && !libraryOpen && !selectionSize(objSel) && !sideBySide && !startOpen && <FourPanel report={fourReport} relay={relay} appInTd={appInTd} onAppInTd={setAppInTd} onRebuild={beginFour} onClose={() => setFourReport(null)}
           onOpen={(pr) => { setView('structure'); if (pr !== 'app') structureTabRequest.open(pr === 'live' ? 'ableton' : pr) }} />}
         {previewItem && !sideBySide && <PreviewPicker key={previewItem.id} item={previewItem} onPick={(v) => plugVariant(previewItem, v)} onClose={() => setPreviewItem(null)} />}
-      </ResultStage>{sideBySide && activeVersion && <ResultStage publishClock={false} morph={preview.d3 === 'light' || preview.particles === 'light' ? (p: Project) => previewProject(p, preview) : undefined} key={`b-${activeVersion.id}`} label="다시 돌린 버전" project={activeVersion.experiment.store.getSnapshot().document} active={view !== 'structure'} startTime={activeVersion.startT}><span className="side-label">다시 · 잡은 순간부터</span></ResultStage>}{started && view === 'result' && <ResultTools />}{started && shownView !== 'structure' && !sideBySide && <WorkTimeline />}</div><div className="editor-workspace" hidden={shownView === 'result'}><div className="editor-toolbar"><div className="branch-tabs" aria-label="원본과 실험"><button disabled={!!snapshot.gesture} aria-pressed={mode === 'a'} onClick={() => setMode('a')}>A 원본</button><button disabled={!experiment || !!snapshot.gesture} aria-pressed={mode === 'b'} onClick={() => setMode('b')}>B 실험</button><span className="muted">파일을 열면 해당 문서의 Undo가 초기화됩니다.</span></div>
+      </ResultStage>{sideBySide && activeVersion && <ResultStage publishClock={false} morph={preview.d3 === 'light' || preview.particles === 'light' ? (p: Project) => previewProject(p, preview) : undefined} key={`b-${activeVersion.id}`} label="다시 돌린 버전" project={activeVersion.experiment.store.getSnapshot().document} active={view !== 'structure'} startTime={activeVersion.startT}><span className="side-label">다시 · 잡은 순간부터</span></ResultStage>}{started && view === 'result' && <ResultTools />}{started && shownView !== 'structure' && !sideBySide && <WorkTimeline />}</div><div className="editor-workspace" hidden={shownView === 'result'}><div className="editor-toolbar"><div className="branch-tabs" aria-label="원본과 실험"><button disabled={!!snapshot.gesture} aria-pressed={mode === 'a'} onClick={() => { switchState('original', original.getSnapshot().document); setMode('a') }}>A 원본</button><button disabled={!experiment || !!snapshot.gesture} aria-pressed={mode === 'b'} onClick={() => { if (activeVersion) switchState(activeVersion.id, activeVersion.experiment.store.getSnapshot().document); setMode('b') }}>B 실험</button><span className="muted">파일을 열면 해당 문서의 Undo가 초기화됩니다.</span></div>
     <NodeTools store={store} selectedId={selected} onSelect={id => { workspace.setSelection(id ? [id] : []); if (id && view === 'result') setView('structure') }} onError={setError} /><SkillTools store={store} library={library} selectedId={selected} onError={setError} onNotice={notify} onPendingState={(m) => { for (const [id, snap] of m) simLive.pendingState.set(id, { snap, apply: applyState as never }) }} /></div>
     <div className="workspace-body"><FreePanel id="outline" title="작품 목록"><aside className="node-outline" aria-label="작품 구성" title="클릭 · Shift+클릭 범위 · Ctrl+클릭 더하기/빼기 · Ctrl+A 전부" onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); const all = selectAll(snapshot.document.composition.nodeOrder); anchor.current = all.anchor; workspace.setSelection(all.selection) } }}><h2>작품 구성</h2>{snapshot.document.composition.nodeOrder.map(id => <button key={id} aria-pressed={selectedIds.includes(id)} onClick={e => pickInList(id, modsOf(e))}>{snapshot.document.composition.nodes[id]?.label}</button>)}{selectedIds.length > 1 && <small className="muted">{selectedIds.length}개 고름 · Delete로 함께 지우기</small>}</aside></FreePanel>
       <div className="workspace-canvas structure-only" tabIndex={0} role="region" aria-label="작품 보기 영역" data-view-canvas="true"><div className="structure-container"><FreePanel id="structure" title="구조 편집"><StructureArea project={snapshot.document} store={store} onPrinciple={(rec) => library.commit(addPrinciple(library.state, rec))} onTear={(item) => { const e = library.addExternal(item); if (!e) notify(`뜯었어요 · ${item.name} (라이브러리)`); return e }} ours={<StructureView project={snapshot.document} store={store} selectedId={selected} selectedIds={selectedIds} onSelect={select} onError={setError} viewKey={shownView} />} /></FreePanel></div></div>
       <FreePanel id="inspector" title="속성"><Inspector project={snapshot.document} store={store} selectedId={selected} onError={setError} /></FreePanel></div>
     <div className="context-ai-actions"><button onClick={() => requestAI('particle-behavior')}>생성과 움직임 AI 조정</button><button onClick={() => requestAI('audio-timbre')}>FM 음색 AI 조정</button></div>
     {view === 'split' && <nav className="editor-tool-tabs" aria-label="편집 도구 선택">{[['outline','작품 목록'],['inspector','속성'],['ai','AI 요청'],['experiment','실험 비교'],['review','변경 검토'],['external','외부 연결']].map(([id,label]) => <button key={id} aria-pressed={editTab===id} onClick={()=>setEditTab(id as PanelId)}>{label}</button>)}</nav>}
-    <div className="workspace-bottom" data-edit-tab={editTab}>{view === 'split' && <div className="compact-tool-target"><ToolTarget key={editTab} id={editTab}/></div>}<WorkPanels key={`${mode}/${generation}`} aiRequest={aiRequest?.documentKey === `${mode}/${generation}` ? aiRequest : null} autoPlan={autoPlan} onAutoPlanTaken={() => setAutoPlan(null)} onCloseAI={() => setAIRequest(null)} store={store} original={original} experiment={experiment} selectedId={selected} onExperiment={value => { const v: Version = { id: `ver-${crypto.randomUUID()}`, name: '실험', experiment: value, startT: 0, sourceId: null, parentId: null, createdAt: Date.now() }; setVersions(list => [...list, v]); setVersionId(v.id); setExperiment(value); setMode('b') }} onLawVariants={() => {
+    <div className="workspace-bottom" data-edit-tab={editTab}>{view === 'split' && <div className="compact-tool-target"><ToolTarget key={editTab} id={editTab}/></div>}<WorkPanels key={`${mode}/${generation}`} aiRequest={aiRequest?.documentKey === `${mode}/${generation}` ? aiRequest : null} autoPlan={autoPlan} onAutoPlanTaken={() => setAutoPlan(null)} onCloseAI={() => setAIRequest(null)} store={store} original={original} experiment={experiment} selectedId={selected} onExperiment={value => { const v: Version = { id: `ver-${crypto.randomUUID()}`, name: '실험', experiment: value, startT: 0, sourceId: null, parentId: null, createdAt: Date.now() }; switchState(v.id, value.store.getSnapshot().document); setVersions(list => [...list, v]); setVersionId(v.id); setExperiment(value); setMode('b') }} onLawVariants={() => {
       const doc = original.getCommittedState(), vs = lawVariants(doc.document, Date.now() % 997)
       const made: Version[] = vs.filter((x) => x.ok).map((x) => { const base = Object.freeze({ document: structuredClone(doc.document), revision: doc.revision }); return { id: `ver-${crypto.randomUUID()}`, name: `${x.kind === 'law' ? '법칙' : '값만'} · ${x.name}`, experiment: Object.freeze({ base, store: createDocumentStore(x.document!) }), startT: 0, sourceId: null, parentId: null, createdAt: Date.now(), candidate: true } })
-      if (made.length) { setVersions(list => [...list, ...made]); setVersionId(made[0]!.id); setExperiment(made[0]!.experiment); setMode('b') }
+      if (made.length) { switchState(made[0]!.id, made[0]!.experiment.store.getSnapshot().document); setVersions(list => [...list, ...made]); setVersionId(made[0]!.id); setExperiment(made[0]!.experiment); setMode('b') }
       const failed = vs.filter((x) => !x.ok)
       notify(`후보 ${made.length}개를 버전으로 만들었어요(원래 작품 그대로)${failed.length ? ` · 안 된 후보 ${failed.length}개: ${failed.map((x) => `${x.name} — ${x.problem}`).join(' / ')}` : ''}`)
     }} onError={setError} />

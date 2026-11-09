@@ -12,7 +12,7 @@ import { objectDiff, proposalFromPicks, type Version } from './branch.ts'
 import { adoptNeeds, adoptPlan, touchedBy } from './adopt-plan.ts'
 import { compareAdoption } from './adopt-compare.ts'
 import { adoptedDoc, measureContribution, segmentPick } from './adopt-apply.ts'
-import { StateShelf } from './adopt-state.ts'
+import { StateShelf, stateFingerprints } from './adopt-state.ts'
 import { simExampleProject, SIM_NODE_TEMPLATE_ID as SIM } from './particles.ts'
 import { oscNode } from './oscillators.ts'
 import { exprVoiceNode, EXPR_VOICE_PORT } from './expr-voice.ts'
@@ -308,5 +308,57 @@ describe('상태 단위 — 보기마다 상태(결과 화면 장부 하나 문�
     shelf.undoCarry('original', book)
     expect(captureState(book, A).find((s) => s.nodeId === SIM)!.data[0]).toEqual(left.data[0])
     expect(paramOf(A, 'node-mapper', 'amount')).toBe(0.6) // 작품 문서는 안 바뀜
+  })
+  it('STATE-SWITCH-01 지문: 같은 상태 = 같은 글 · 한 바퀴만 돌아도 다름 · 떠날 때 지문 = 돌아온 지문(화면 시험이 쓰는 값)', () => {
+    const { v, original } = setup()
+    const A = original.getCommittedState().document, B = now(v)
+    const book = new SimLive(), shelf = new StateShelf()
+    let t = 0; const run = (p: Project, k: number) => { for (let i = 0; i < k; i++) { t += 1 / 60; book.step(p, t, 1 / 60); book.lastT = t } }
+    run(A, 30)
+    const left = stateFingerprints(book, A)
+    expect(Object.keys(left)).toContain(SIM)
+    expect(stateFingerprints(book, A)).toEqual(left)
+    shelf.leave('original', book, A); shelf.arrive('v1', book, B); run(B, 1)
+    expect(stateFingerprints(book, B)[SIM]).not.toBe(left[SIM])
+    shelf.leave('v1', book, B)
+    const back = shelf.arrive('original', book, A)
+    expect(stateFingerprints(book, A)).toEqual(left) // 난수 위치(뽑은 수)까지 — 버전이 장부 난수를 더 뽑았어도 되감아 맞춤
+    expect(back.filter((x) => x.result === 'partial' || x.result === 'failed')).toEqual([])
+    // 가져가기: 그 노드만 버전 지문 · 다른 상태 노드는 원래 것 · 되돌리기 = 원래 지문
+    shelf.leave('original', book, A); shelf.arrive('v1', book, B); run(B, 5)
+    const ver = stateFingerprints(book, B)
+    shelf.leave('v1', book, B)
+    shelf.arrive('original', book, A, new Set([SIM]))
+    const got = stateFingerprints(book, A)
+    expect(got[SIM]).toBe(ver[SIM])
+    for (const id of Object.keys(left).filter((k) => k !== SIM)) expect(got[id]).toBe(left[id])
+    shelf.undoCarry('original', book)
+    expect(stateFingerprints(book, A)).toEqual(left)
+  })
+  it('STATE-SWITCH-01 오래 돌아도(난수 되감기 예산 17초 분량을 넘어도) 원래 ↔ 버전 ↔ 원래 ↔ 버전 모두 떠날 때 그대로 · 버전은 원래의 그 순간에서 시작', () => {
+    const { v, original } = setup()
+    const A = original.getCommittedState().document, B = now(v)
+    const book = new SimLive(), shelf = new StateShelf()
+    let t = 0; const run = (p: Project, k: number) => { for (let i = 0; i < k; i++) { t += 1 / 60; book.step(p, t, 1 / 60); book.lastT = t } }
+    run(A, 60 * 20) // 20초 — 처음부터 다시 뽑아 맞추면 예산을 넘는 길이
+    const a1 = stateFingerprints(book, A)
+    shelf.leave('original', book, A)
+    const into = shelf.arrive('v1', book, B)
+    expect(stateFingerprints(book, B)[SIM]).toBeDefined()
+    expect(into.find((x) => x.nodeId === SIM)?.from).toBe('copied') // 버전은 원래의 지금 상태 사본에서(예산을 넘으면 일부만 — 숨기지 않음)
+    run(B, 180)
+    const b1 = stateFingerprints(book, B)
+    shelf.leave('v1', book, B)
+    const back = shelf.arrive('original', book, A)
+    expect(stateFingerprints(book, A)).toEqual(a1)
+    expect(back.filter((x) => x.result !== 'restored' && x.why !== '식 상태는 다시 넣지 않음(첫 바퀴에 생김)')).toEqual([])
+    run(A, 120)
+    const a2 = stateFingerprints(book, A)
+    shelf.leave('original', book, A)
+    shelf.arrive('v1', book, B)
+    expect(stateFingerprints(book, B)).toEqual(b1) // 버전도 자기 떠날 때 그대로(원래가 그새 2초 더 돌았어도)
+    run(B, 30)
+    shelf.leave('v1', book, B); shelf.arrive('original', book, A)
+    expect(stateFingerprints(book, A)).toEqual(a2)
   })
 })
