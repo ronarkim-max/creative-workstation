@@ -6,6 +6,8 @@
  */
 import type { FmSettings } from '../loop/fm.ts'
 import { EXPR_VOICE_WORKLET, type ExprVoiceSettings } from '../loop/expr-voice.ts'
+// PK-08: 탭 듣는 쪽은 **타입만** 불러온다(이 파일은 e2e에서 import 줄을 빼고 빈 페이지에 넣어 돌린다 — 실행 시 의존 없음)
+import type { TapListener } from '../loop/audio-selection.ts'
 
 export const MAX_VOLUME = 0.5
 const GLIDE = 0.03
@@ -15,9 +17,13 @@ const safe = (v: number, lo: number, hi: number): number | null => (Number.isFin
 
 export type AudioState = 'off' | 'on' | 'unavailable' | 'failed'
 export const HISTORY_SECONDS = 12
-interface Chain { carrier: OscillatorNode; modulator: OscillatorNode; depth: GainNode; gate: GainNode }
-/** PD-07 식 소리 한 목소리: AudioWorklet(식 트리 해석기) → 문 → 섞기 */
-interface ExprChain { node: AudioWorkletNode; gate: GainNode; source: string }
+interface Chain { carrier: OscillatorNode; modulator: OscillatorNode; depth: GainNode; gate: GainNode; tap: AudioWorkletNode | null }
+/** PD-07 식 소리 한 목소리: AudioWorklet(식 트리 해석기) → 문 → (탭) → 섞기 */
+interface ExprChain { node: AudioWorkletNode; gate: GainNode; source: string; tap: AudioWorkletNode | null }
+/** PK-08 탭: 덩어리 크기(샘플)·미리 만들어 두는 덩어리 수(소리 스레드에서 새로 만들지 않음 — 모자라면 버리고 센다) */
+export interface TapOptions { chunk?: number; pool?: number }
+const TAP_HEARD = '@heard' // loop/audio-selection.ts TAP_HEARD와 같은 값(실행 시 불러오지 않으려고 따로 둠)
+let contextSeq = 0
 export interface ExprReport { bad: number; clipped: number; n: number }
 
 export class FmVoice {
@@ -26,7 +32,41 @@ export class FmVoice {
    * **진짜 브라우저 Web Audio**로 같은 코드가 만든 소리를 그려 보고 파형을 잰다(Q-16, e2e/audio-real.spec.ts).
    */
   private readonly makeContext: () => BaseAudioContext
-  constructor(makeContext: () => BaseAudioContext = () => new AudioContext()) { this.makeContext = makeContext }
+  private readonly tapOptions: Required<TapOptions>
+  constructor(makeContext: () => BaseAudioContext = () => new AudioContext(), tapOptions: TapOptions = {}) {
+    this.makeContext = makeContext
+    this.tapOptions = { chunk: Math.max(32, Math.floor(tapOptions.chunk ?? 2048)), pool: Math.max(2, Math.floor(tapOptions.pool ?? 8)) }
+  }
+  /**
+   * PK-08 목소리별 탭(섞기 전) + 들린 소리 탭(리미터 뒤): 소리 스레드의 샘플 번호(currentFrame)를 붙여 덩어리로 보낸다.
+   * 'ready' | 이유. 안 되면 소리는 그대로(탭 없이 바로 섞기) — 고르기만 "기록 없음"이 된다.
+   */
+  tapEngine: 'not-started' | 'ready' | string = 'not-started'
+  private tapListener: TapListener | null = null
+  private heardTap: AudioWorkletNode | null = null
+  private clockId = ''
+  /** 탭을 받을 곳을 붙이거나(고르기 화면) 떼기(null — 탭은 지나가기만 하고 보내지 않음) */
+  setTaps(l: TapListener | null) {
+    this.tapListener = l
+    for (const n of this.tapNodes()) n.port.postMessage({ on: !!l })
+    if (l && this.ctx) { l.context(this.clockId, this.ctx.sampleRate); l.device(this.deviceState()) }
+  }
+  getTaps(): TapListener | null { return this.tapListener }
+  private tapNodes(): AudioWorkletNode[] { return [...[...this.chains.values()].map((c) => c.tap), ...[...this.exprChains.values()].map((c) => c.tap), this.heardTap].filter((x): x is AudioWorkletNode => !!x) }
+  /** 소리 장치 상태: AudioContext.state('running'·'suspended'·'closed'·'interrupted') · 꺼짐 = 'off' */
+  deviceState(): string { const st = (this.ctx as AudioContext | null)?.state; return this.state !== 'on' ? (st && st !== 'running' ? st : 'off') : st ?? 'unknown' }
+  private makeTap(id: string): AudioWorkletNode | null {
+    if (this.tapEngine !== 'ready' || !this.ctx) return null
+    try {
+      const node = new AudioWorkletNode(this.ctx, 'cw-tap', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit', processorOptions: { ...this.tapOptions, on: !!this.tapListener } })
+      node.port.onmessage = (m: MessageEvent<{ frame: number; n: number; data: Float32Array; dropped: number; disconnected: boolean }>) => {
+        const d = m.data
+        this.tapListener?.chunk(id, d.frame, d.data, d.n, { dropped: d.dropped, disconnected: d.disconnected, receivedAt: typeof performance !== 'undefined' ? performance.now() : Date.now() })
+        node.port.postMessage({ give: d.data }, [d.data.buffer]) // 덩어리를 돌려준다(소리 스레드가 새로 만들지 않게)
+      }
+      return node
+    } catch { return null }
+  }
   private ctx: BaseAudioContext | null = null
   private mix: GainNode | null = null
   private volumeNode: GainNode | null = null
@@ -62,14 +102,29 @@ export class FmVoice {
   async start(): Promise<void> {
     if (this.state === 'unavailable' || this.state === 'on') return
     try {
+      const fresh = !this.ctx
       const ctx = this.ctx ?? this.makeContext()
       this.ctx = ctx
+      if (fresh) {
+        this.clockId = `app-audio:${++contextSeq}`
+        ;(ctx as AudioContext).onstatechange = () => this.tapListener?.device(this.deviceState())
+      }
+      if (this.tapEngine === 'not-started') {
+        try {
+          if (!ctx.audioWorklet) throw new Error('이 브라우저에는 AudioWorklet이 없어요')
+          const url = URL.createObjectURL(new Blob([TAP_WORKLET], { type: 'text/javascript' }))
+          try { await ctx.audioWorklet.addModule(url) } finally { URL.revokeObjectURL(url) }
+          this.tapEngine = 'ready'
+        } catch (e) { this.tapEngine = `소리 고르기 탭을 못 켬: ${e instanceof Error ? e.message : String(e)}` }
+      }
       if (!this.mix) {
         const mix = ctx.createGain(), volumeNode = ctx.createGain(), limiter = ctx.createDynamicsCompressor(), analyser = ctx.createAnalyser()
         volumeNode.gain.value = this.volume
         limiter.threshold.value = -12; limiter.ratio.value = 12
         analyser.fftSize = 1024
-        mix.connect(volumeNode).connect(limiter).connect(analyser).connect(ctx.destination)
+        this.heardTap = this.makeTap(TAP_HEARD)
+        const afterLimiter: AudioNode = this.heardTap ? limiter.connect(this.heardTap) : limiter
+        mix.connect(volumeNode).connect(limiter); afterLimiter.connect(analyser).connect(ctx.destination)
         Object.assign(this, { mix, volumeNode, analyser, buf: new Float32Array(analyser.fftSize) })
       }
       if (this.exprEngine === 'not-started') {
@@ -83,6 +138,7 @@ export class FmVoice {
       }
       if (!('startRendering' in ctx)) await (ctx as AudioContext).resume() // 오프라인(시험)은 그릴 때 시작
       this.state = 'on'; this.error = ''
+      this.tapListener?.context(this.clockId, ctx.sampleRate); this.tapListener?.device(this.deviceState())
     } catch (e) {
       this.state = 'failed'; this.error = e instanceof Error ? e.message : String(e)
     }
@@ -96,8 +152,10 @@ export class FmVoice {
     for (const c of this.exprChains.values()) c.gate.gain.setTargetAtTime(0, t, GLIDE)
     this.state = 'off'
     this.emit()
+    this.tapListener?.device(this.deviceState())
     await new Promise((r) => setTimeout(r, 150))
     if (this.state === 'off' && 'suspend' in this.ctx && !('startRendering' in this.ctx)) await (this.ctx as AudioContext).suspend().catch(() => undefined)
+    this.tapListener?.device(this.deviceState())
   }
 
   setVolume(v: number) {
@@ -112,9 +170,11 @@ export class FmVoice {
     const ctx = this.ctx!, carrier = ctx.createOscillator(), modulator = ctx.createOscillator(), depth = ctx.createGain(), gate = ctx.createGain()
     depth.gain.value = 0; gate.gain.value = 0
     modulator.connect(depth).connect(carrier.frequency)
-    carrier.connect(gate).connect(this.mix!)
+    const tap = this.makeTap(id)
+    if (tap) carrier.connect(gate).connect(tap).connect(this.mix!) // 탭은 그대로 지나가게(소리는 같음) — 섞기 전 이 목소리만의 소리를 기록
+    else carrier.connect(gate).connect(this.mix!)
     carrier.start(); modulator.start()
-    const c = { carrier, modulator, depth, gate }
+    const c = { carrier, modulator, depth, gate, tap }
     this.chains.set(id, c)
     return c
   }
@@ -124,6 +184,15 @@ export class FmVoice {
    * 없어진 목소리는 문을 닫고 잠시 뒤 지운다. 여러 목소리는 1/√n로 줄여 섞는다(합쳐도 갑자기 커지지 않게).
    */
   update(voices: ReadonlyMap<string, FmSettings>, clock?: number, exprs: ReadonlyMap<string, ExprVoiceSettings> = new Map()) {
+    if (this.tapListener && this.state === 'on' && this.ctx) {
+      // PK-08: 이 순간 샘플 번호 ↔ 결과 시각 짝 + 실제로 넣은 규칙 값(메인 스레드 — 소리 스레드와 무관)
+      const fm = new Map<string, { active: boolean; carrier: number; modFreq: number; index: number; depth: number }>()
+      for (const [id, s] of voices) fm.set(id, { active: s.active, carrier: s.carrier, modFreq: s.modFreq, index: s.index, depth: s.depth })
+      const expr = new Map<string, { source: string; x: number; level: number }>()
+      for (const [id, s] of exprs) expr.set(id, { source: s.source, x: s.x, level: s.level })
+      const audible = [...voices.keys(), ...exprs.keys()].filter((id) => this.audible(id))
+      this.tapListener.control({ frame: Math.round(this.ctx.currentTime * this.ctx.sampleRate), ...(clock !== undefined && Number.isFinite(clock) ? { resultT: clock } : {}), fm, expr, audible, volume: this.volume })
+    }
     if (clock !== undefined && Number.isFinite(clock)) {
       for (const [id, s] of voices) {
         const h = this.history.get(id) ?? { t: [], index: [] }
@@ -156,7 +225,7 @@ export class FmVoice {
       if (voices.has(id)) continue
       this.chains.delete(id)
       c.gate.gain.setTargetAtTime(0, t, GLIDE)
-      setTimeout(() => { try { c.carrier.stop(); c.modulator.stop(); c.gate.disconnect() } catch { /* 이미 멈춤 */ } }, 200)
+      setTimeout(() => { try { c.carrier.stop(); c.modulator.stop(); c.gate.disconnect(); c.tap?.disconnect() } catch { /* 이미 멈춤 */ } }, 200)
     }
     this.exprUpdate(exprs, t, share)
   }
@@ -167,9 +236,11 @@ export class FmVoice {
       let c = this.exprChains.get(id)
       if (!c) {
         const node = new AudioWorkletNode(ctx, 'cw-expr-voice', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { prog: s.prog } }), gate = ctx.createGain()
-        gate.gain.value = 0; node.connect(gate).connect(this.mix!)
+        const tap = this.makeTap(id)
+        gate.gain.value = 0
+        if (tap) node.connect(gate).connect(tap).connect(this.mix!); else node.connect(gate).connect(this.mix!)
         node.port.onmessage = (m: MessageEvent<ExprReport>) => { this.exprReports.set(id, m.data) }
-        c = { node, gate, source: s.source }; this.exprChains.set(id, c)
+        c = { node, gate, source: s.source, tap }; this.exprChains.set(id, c)
       }
       if (c.source !== s.source) { c.node.port.postMessage({ prog: s.prog }); c.source = s.source }
       const x = safe(s.x, -STATE_X, STATE_X), level = safe(s.level, 0, 1)
@@ -181,7 +252,7 @@ export class FmVoice {
       if (exprs.has(id) && this.exprEngine === 'ready') continue
       this.exprChains.delete(id); this.exprReports.delete(id)
       c.gate.gain.setTargetAtTime(0, t, GLIDE)
-      setTimeout(() => { try { c.node.disconnect(); c.gate.disconnect() } catch { /* 이미 끊김 */ } }, 200)
+      setTimeout(() => { try { c.node.disconnect(); c.gate.disconnect(); c.tap?.disconnect() } catch { /* 이미 끊김 */ } }, 200)
     }
   }
 
@@ -219,3 +290,45 @@ export class FmVoice {
     return Math.sqrt(sum / this.buf.length)
   }
 }
+
+/**
+ * PK-08 탭 처리기 원문(소리 스레드). 들어온 소리를 **그대로** 내보내고(소리 바뀌지 않음), 켜져 있으면 덩어리에 모아 메인으로 보낸다.
+ *  - 샘플 번호 = AudioWorkletGlobalScope의 currentFrame(이 블록 첫 샘플) — 받은 시각이 아님(§9).
+ *  - 블록 길이는 실제 출력 길이(out.length) — 128을 가정하지 않음(WEB-06).
+ *  - process() 안에서 배열을 새로 만들지 않는다: 덩어리는 생성자에서 pool개 미리 만들고, 메인이 돌려주면(give) 다시 쓴다.
+ *    모자라면 그 샘플은 버리고 센다(dropped — 메인이 끊김으로 보여 줌, 0으로 채워 소리라고 하지 않음). 블록이 이어지지 않으면(currentFrame 건너뜀) 덩어리를 끊어 보낸다.
+ *  - 입력 연결이 없으면(inputs[0] 채널 0) 0을 내보내고 그 덩어리를 disconnected로 표시.
+ *  - 메시지 객체(postMessage)는 덩어리마다 하나 생긴다(2048샘플마다, 48kHz에서 초당 약 23번) — SharedArrayBuffer는 교차 출처 격리가 필요해 쓰지 않음(한계).
+ */
+export const TAP_WORKLET = String.raw`
+class CwTap extends AudioWorkletProcessor {
+  constructor(options) {
+    super()
+    const o = (options && options.processorOptions) || {}
+    this.size = o.chunk || 2048; this.pool = []
+    for (let i = 0; i < (o.pool || 8); i++) this.pool.push(new Float32Array(this.size))
+    this.on = !!o.on; this.cur = null; this.fill = 0; this.start = 0; this.dropped = 0; this.disc = false
+    this.port.onmessage = (m) => { const d = m.data || {}; if (d.give && d.give.length === this.size) this.pool.push(d.give); if ('on' in d) { this.on = !!d.on; if (!this.on) this.reset() } }
+  }
+  reset() { if (this.cur) { this.pool.push(this.cur); this.cur = null } this.fill = 0 }
+  flush() { if (!this.cur || !this.fill) return; this.port.postMessage({ frame: this.start, n: this.fill, data: this.cur, dropped: this.dropped, disconnected: this.disc }, [this.cur.buffer]); this.cur = null; this.fill = 0; this.dropped = 0; this.disc = false }
+  process(inputs, outputs) {
+    const out = outputs[0][0], n = out.length, inp = inputs[0], src = inp && inp.length ? inp[0] : null
+    if (src) for (let i = 0; i < n; i++) out[i] = src[i]; else for (let i = 0; i < n; i++) out[i] = 0
+    for (let c = 1; c < outputs[0].length; c++) outputs[0][c].set(out)
+    if (!this.on) return true
+    const frame = currentFrame
+    if (this.cur && frame !== this.start + this.fill) this.flush()
+    let i = 0
+    while (i < n) {
+      if (!this.cur) { const b = this.pool.pop(); if (!b) { this.dropped += n - i; break } this.cur = b; this.start = frame + i; this.fill = 0 }
+      const k = Math.min(n - i, this.size - this.fill), cur = this.cur
+      if (src) for (let j = 0; j < k; j++) cur[this.fill + j] = src[i + j]; else { for (let j = 0; j < k; j++) cur[this.fill + j] = 0; this.disc = true }
+      this.fill += k; i += k
+      if (this.fill === this.size) this.flush()
+    }
+    return true
+  }
+}
+registerProcessor('cw-tap', CwTap)
+`
