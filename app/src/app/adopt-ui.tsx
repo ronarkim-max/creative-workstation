@@ -29,14 +29,25 @@ const firstDiff = (segs: readonly AdoptSegment[]) => segs.find((s) => s.grade ==
  * "채택 전후 비교"는 누를 때만(무거움): 채택 전 원래 · 채택 뒤(사본) · 버전을 같은 바퀴로 — 원하는 것만 바뀌었나. 점수·순위 없음.
  * 넣는 것은 원래 작품 실행 취소 1번(App의 onBring — 기존 길).
  */
-export function BringSection({ version, producers, included, project, onBring, original, simLive }: {
+export function BringSection({ version, producers, included, project, onBring, original, simLive, onCarryState, carried = [] }: {
   version: Version; producers: string[]; included: string[]; project: Project
   onBring: (picks: PickedItem[], confirm: boolean) => BringResult
   /** 지금 원래 작품(있으면 3-way · 채택 전 = 지금 원래) */
   original?: Project
   /** 결과 화면 장부(기록 → "결과 화면 기록으로" 비교) */
   simLive?: SimLive
+  /**
+   * STATE-SWITCH-01(사용자 2026-11-09 14:3x "떠날 때 상태"): 원래로 돌아가면 원래는 떠나던 순간 상태에서 이어감 —
+   * 여기서 사람이 고른 노드만 이 버전의 지금 상태를 원래로 가져감(App의 StateShelf · 되돌리기는 돌아간 뒤 알림의 "되돌리기").
+   */
+  onCarryState?: (ids: string[]) => void
+  /** 지금 가져가기로 고른 노드(App이 기억 — 패널을 다시 열어도 보이게) */
+  carried?: readonly string[]
 }) {
+  // 이 물체를 만드는 노드 중 결과 화면 장부에 상태가 있는 것(입자·3D 형태·발진기) — 작품 문서가 아닌 "돌면서 생긴 상태"
+  const stateful = [...new Set([...producers, ...included])].filter((id) => !!simLive && (simLive.entries.has(id) || simLive.forms.has(id) || simLive.oscs.has(id)))
+  const [carry, setCarry] = useState<string[]>(() => carried.filter((id) => stateful.includes(id)))
+  const toggleCarry = (id: string, on: boolean) => { const next = on ? [...carry.filter((x) => x !== id), id] : carry.filter((x) => x !== id); setCarry(next); onCarryState?.(next) }
   // project가 바뀔 때(이 버전에서 고칠 때)·원래가 바뀔 때 다시 센다
   const scope = [...producers, '|', ...included].join('\u0000')
   const plan = useMemo(() => { const [p, i] = scope.split('\u0000|\u0000'); return adoptPlan(version, p ? p.split('\u0000').filter(Boolean) : [], i ? i.split('\u0000').filter(Boolean) : [], original) }, [version, scope, project, original]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -98,6 +109,11 @@ export function BringSection({ version, producers, included, project, onBring, o
       <button disabled={!picked.length} onClick={() => bring(false)}>원래 작품으로 가져오기 ({picked.length}개)</button>
       {result?.status === 'confirm' && <button onClick={() => bring(true)}>그래도 가져오기</button>}
     </>}
+    {onCarryState && stateful.length > 0 && <fieldset className="adopt-carry" aria-label="상태 가져가기">
+      <legend>상태 가져가기 <span className="muted">원래로 돌아갈 때 이 버전의 지금 상태도 함께(고르지 않으면 원래는 떠날 때 상태에서 이어감)</span></legend>
+      {stateful.map((id) => <label key={id}><input type="checkbox" checked={carry.includes(id)} onChange={(e) => toggleCarry(id, e.target.checked)} />{project.composition.nodes[id]?.label ?? id}의 지금 상태</label>)}
+      <small className="muted">상태는 작품 문서가 아니라 실행 취소 대신 돌아간 뒤 알림의 "되돌리기"로 되돌려요. 떠나 있던 동안 원래의 상태(입자 자리·위상)는 멈춰 있던 셈이고, 시계로 정해지는 입력(바람 등)은 돌아온 지금 시각을 따라요.</small>
+    </fieldset>}
     {/* 가져온 뒤 3-way에서는 항목이 사라질 수 있음(원래가 버전과 같아짐) — 결과 글은 목록 밖에 남김 */}
     {result && <p className="muted" role="status">{result.message}</p>}
     <details className="adopt-compare" aria-label="채택 전후 비교">
@@ -109,7 +125,7 @@ export function BringSection({ version, producers, included, project, onBring, o
         <button onClick={() => { const c = measureContribution(version, plan, [...producers, ...included], on); setContrib(new Map(c.map((x) => [x.key, x]))) }} disabled={!plan.items.length} title="항목마다 그것만(+필수) 넣어 같은 seed로 3초 돌려, 고른 물체 출력이 실제로 바뀌는지 재요 — 순위 없음">기여 재기</button>
       </div>
       {!original && <p className="muted">"채택 전" = 갈라질 때 원래(지금 원래 작품 연결 대기)</p>}
-      <p className="muted">상태(입자 자리·표면·위상)는 작품 문서가 아니라서 가져오기·실행 취소에 들지 않아요 — 결과 화면은 상태 장부가 하나라 원래로 돌아가면 지금 상태에서 이어져요(상태만 따로 고르기는 연결 대기).</p>
+      <p className="muted">상태(입자 자리·표면·위상)는 작품 문서가 아니라서 가져오기·실행 취소에 들지 않아요 — 원래로 돌아가면 원래는 떠날 때 상태에서 이어가요. 이 버전의 상태를 쓰려면 위 "상태 가져가기"에서 고르세요.</p>
       {cmpError && <p role="alert" className="muted">{cmpError}</p>}
       {cmp && <div className="adopt-result" data-testid="adopt-result" data-mode={cmp.mode} data-unexpected={cmp.unexpected.length}>
         <p className="muted">{cmp.grid}{cmp.equivalent !== null ? ` · 같다고 본 최대 차 ${cmp.equivalent}` : ''} · 점수·순위 없음</p>
