@@ -1,9 +1,13 @@
 import { useMemo, useState } from 'react'
 import type { GraphNode, Project } from '../model/types.ts'
 import type { LibraryItem } from '../loop/library.ts'
-import { assemblyTargets, buildAssembly, fragmentOutlets, runFragment, socketKey, type AssemblyChoice, type FragmentEdits } from '../loop/cut.ts'
-import { suggestBindings } from '../loop/bindings.ts'
+import { runFragment, socketKey, type AssemblyChoice, type FragmentEdits } from '../loop/cut.ts'
 import { observeChange } from '../loop/ai-observe.ts'
+import { conflictsOf, fillByRole, mappingFor, planPort, type PortPlan } from '../loop/port-plan.ts'
+import { comparePort, type ComparedSeries, type PortComparison } from '../loop/port-compare.ts'
+import { mapNumber, rangeText, type MapMode, type PortMapping, type RangeObs } from '../loop/port-map.ts'
+import { environmentOf } from '../loop/port-run.ts'
+import type { TrajectoryRecorder } from '../loop/trajectory.ts'
 import { closureLine } from '../loop/closure.ts'
 import { Sparkline } from './loop-ui.tsx'
 import { replayTrajectory, type AudioSegment, type Grade, type Segment, type TrajectoryReplay } from '../loop/trajectory.ts'
@@ -26,7 +30,8 @@ const audioText = (s: AudioSegment, sr: number) => `${GRADE_NAME[s.grade]} 샘�
  * 원래 조각과 실제 출력을 나란히 본다(같은 결과 바퀴 함수, 근사). 고친 대로 지금 작품에 붙일 수 있다(실행 취소 한 번).
  * 점수·추천 없음 — 무엇이 바뀌었는지만.
  */
-export function FragmentBench({ item, onPaste, onClose, project, onAssemble }: { item: LibraryItem; onPaste?: (edits: FragmentEdits) => void; onClose: () => void; /** PD-05: 지금 작품(이을 곳 찾기·전체 미리 돌려 보기) */ project?: Project; onAssemble?: (edits: FragmentEdits, choice: AssemblyChoice) => void }) {
+export function FragmentBench({ item, onPaste, onClose, project, onAssemble, recorder }: { item: LibraryItem; onPaste?: (edits: FragmentEdits) => void; onClose: () => void; /** PD-05: 지금 작품(이을 곳 찾기·전체 미리 돌려 보기) */ project?: Project; onAssemble?: (edits: FragmentEdits, choice: AssemblyChoice) => void
+  /** PK-10: 지금 작품(B) 결과 화면의 궤적 기록기 — 있으면 B의 실제 바퀴·바깥 입력으로 관찰·미리 보기(없으면 앱 안에서 미리 돌림 — 그렇다고 표시) */ recorder?: TrajectoryRecorder | null }) {
   const obj = item.object!
   const nodes = useMemo(() => { try { return (JSON.parse(obj.ruleJson) as { nodes: GraphNode[] }).nodes } catch { return [] } }, [obj.ruleJson])
   const closure = useMemo(() => obj.closure ?? { sockets: [], outlets: [], state: [], bindings: [] } as unknown as NonNullable<typeof obj.closure>, [obj.closure])
@@ -45,18 +50,40 @@ export function FragmentBench({ item, onPaste, onClose, project, onAssemble }: {
       setFid({ check, drive: touched ? replayTrajectory(obj.trajectory, obj.ruleJson, closure, { edits: e, legacyState: obj.state ?? [] }) : null })
     } else setFid(null)
   }
-  // PD-05 어디에 다시 이을까: 잘린 입력 ← 지금 작품의 같은 분야 출력 · 조각의 출력 → 지금 작품의 입력. 기본은 안 이음(지어서 잇지 않음)
+  // PD-05·PK-10 어디에 다시 이을까(다른 작품 B로 이식): 잘린 입력 ← B의 출력 · 조각의 출력 → B의 입력. 기본은 안 이음(지어서 잇지 않음).
+  // 후보는 분야·단위·형태가 맞는 것만, 역할·이름·의미 태그로 순서만 · 고르면 기본 Mapping(MAP-02 관찰 범위 → 받던 범위, 관찰 부족이면 그대로 + 확인 필요)을 보여 주고 고칠 수 있음
   const [sockPick, setSockPick] = useState<Record<string, string>>({}), [outPick, setOutPick] = useState<Record<string, string>>({})
-  const binds = useMemo(() => project ? suggestBindings(closure, project) : [], [project, closure])
-  const outlets = useMemo(() => fragmentOutlets(obj.ruleJson), [obj.ruleJson]), targets = useMemo(() => project ? assemblyTargets(project) : [], [project])
+  const [maps, setMaps] = useState<Record<string, PortMapping>>({})
+  const env = useMemo(() => (project && recorder ? environmentOf(recorder, project) : null), [project, recorder])
+  const plan = useMemo<PortPlan | null>(() => (project && onAssemble ? planPort(obj, project, { env }) : null), [project, onAssemble, obj, env])
+  const [carry, setCarry] = useState<Record<string, boolean>>(() => Object.fromEntries((plan?.state ?? []).map((s) => [s.nodeId, s.carry])))
   const [whole, setWhole] = useState<{ facts: string[]; problems: string[] } | null>(null)
+  const [cmp, setCmp] = useState<PortComparison | null>(null)
   const parse = (v: string | undefined) => { if (!v) return undefined; const i = v.lastIndexOf('.'); return { nodeId: v.slice(0, i), portId: v.slice(i + 1) } }
-  const choice = (): AssemblyChoice => ({ sockets: Object.fromEntries(Object.entries(sockPick).filter(([, v]) => v).map(([k, v]) => [k, parse(v)!])), outlets: Object.fromEntries(Object.entries(outPick).filter(([, v]) => v).map(([k, v]) => [k, parse(v)!])) })
-  const previewWhole = () => {
-    if (!project) return
-    try { const a = buildAssembly(project, obj.ruleJson, edits(), closure, choice(), 'preview', obj.state ?? []); const seen = observeChange(project, a.after, 4); setWhole({ facts: seen.facts, problems: seen.problems }) }
-    catch (e) { setWhole({ facts: [], problems: [e instanceof Error ? e.message : String(e)] }) }
+  const pick = (kind: 's' | 'o', key: string, v: string) => {
+    (kind === 's' ? setSockPick : setOutPick)((x) => ({ ...x, [key]: v }))
+    const m = plan && v ? mappingFor(plan, key, parse(v)!) : null
+    setMaps((x) => { const n = { ...x }; if (m) n[key] = m; else delete n[key]; return n })
+    setCmp(null); setWhole(null)
   }
+  const choice = (): AssemblyChoice => ({
+    sockets: Object.fromEntries(Object.entries(sockPick).filter(([, v]) => v).map(([k, v]) => [k, parse(v)!])),
+    outlets: Object.fromEntries(Object.entries(outPick).filter(([, v]) => v).map(([k, v]) => [k, parse(v)!])),
+    maps: Object.fromEntries(Object.entries(maps).filter(([k]) => sockPick[k] || outPick[k])),
+    carry, ...(obj.trajectory?.end ? { records: obj.trajectory.end.state } : {}), ...(plan ? { lineage: plan.lineage } : {}),
+  })
+  const previewWhole = () => {
+    if (!project || !plan) return
+    try {
+      const c = comparePort(project, obj, plan, edits(), choice(), { env }); setCmp(c)
+      if (!c.after) { setWhole({ facts: [], problems: c.problems }); return }
+      const seen = observeChange(project, c.after, 4); setWhole({ facts: seen.facts, problems: [...c.problems, ...seen.problems] })
+    } catch (e) { setCmp(null); setWhole({ facts: [], problems: [e instanceof Error ? e.message : String(e)] }) }
+  }
+  const fill = plan ? fillByRole(plan) : null
+  const doFill = () => { if (!fill) return; for (const [k, v] of Object.entries(fill.sockets ?? {})) pick('s', k, `${v.nodeId}.${v.portId}`); for (const [k, v] of Object.entries(fill.outlets ?? {})) pick('o', k, `${v.nodeId}.${v.portId}`) }
+  const conflicts = plan ? conflictsOf(plan, choice()) : null
+  const blocked = (cmp?.conflicts.blocked.length ?? 0) > 0
   const linked = Object.values(sockPick).filter(Boolean).length + Object.values(outPick).filter(Boolean).length
   const changed = Object.values(params).reduce((n, p) => n + Object.keys(p).length, 0) + Object.keys(code).length
   return <section className="fragment-bench" aria-label="조각 작업대" data-testid="fragment-bench" onContextMenu={(e) => e.stopPropagation()}>
@@ -73,11 +100,24 @@ export function FragmentBench({ item, onPaste, onClose, project, onAssemble }: {
     </>}
     {!!obj.state?.length && <label><input type="checkbox" checked={useState0} onChange={(e) => setUseState(e.target.checked)} />담은 그 순간 상태에서 시작({obj.state.map((s) => s.slot).join(', ')})</label>}
     <div className="start-actions"><button className="primary" onClick={go}>돌려 보기 {changed ? `· 고친 것 ${changed}개` : ''}</button>{onPaste && <button onClick={() => onPaste(edits())} title="고친 대로 지금 작품 구조에 새 노드로 붙여요(실행 취소 한 번). 결과·다른 매체에 잇는 건 구조에서">고친 대로 작품에 붙이기</button>}</div>
-    {project && onAssemble && <section className="bench-assemble" aria-label="어디에 다시 이을까">
-      <h3>어디에 다시 이을까 <span className="muted">지금 작품의 다른 대상·매체 · 비우면 안 이음</span></h3>
-      {binds.filter((b) => b.socket.domain === 'control').map((b) => { const k = socketKey(b.socket.nodeId, b.socket.portId); return <label key={k}>{b.socket.label} ← <select aria-label={`${b.socket.label} 받을 곳`} value={sockPick[k] ?? ''} onChange={(e) => setSockPick((x) => ({ ...x, [k]: e.target.value }))}><option value="">안 이음(0)</option>{b.candidates.map((c) => <option key={`${c.nodeId}.${c.portId}`} value={`${c.nodeId}.${c.portId}`}>{c.label}{c.unit === 'convert' ? ` (×${c.factor})` : ''}</option>)}</select></label> })}
-      {outlets.map((o) => { const k = `${o.nodeId}.${o.portId}`; return <label key={k}>{o.label} → <select aria-label={`${o.label} 보낼 곳`} value={outPick[k] ?? ''} onChange={(e) => setOutPick((x) => ({ ...x, [k]: e.target.value }))}><option value="">안 보냄</option>{targets.map((t) => <option key={`${t.nodeId}.${t.portId}`} value={`${t.nodeId}.${t.portId}`}>{t.label}{t.replaces ? ` (지금 ${t.replaces} 대신)` : ''}</option>)}</select></label> })}
-      <div className="start-actions"><button disabled={!linked} onClick={previewWhole}>전체 작품에서 미리 돌려 보기</button><button className="primary" disabled={!linked} onClick={() => onAssemble(edits(), choice())} title="고친 조각을 붙이고 고른 곳에 이어요 — 실행 취소 한 번">이렇게 붙이고 잇기</button></div>
+    {project && onAssemble && plan && <section className="bench-assemble" aria-label="어디에 다시 이을까" data-testid="bench-port">
+      <h3>어디에 다시 이을까 <span className="muted">지금 작품의 다른 대상·매체 · 비우면 안 이음 · 범위는 {plan.gridB.from}로 잼</span></h3>
+      {plan.warnings.map((w) => <p key={w} className="muted">{w}</p>)}
+      {fill && fill.filled.length > 0 && <button onClick={doFill} title={fill.filled.join(' · ')}>역할·이름이 같은 곳으로 채우기 ({fill.filled.length})</button>}
+      {plan.sockets.map((s) => <div key={s.key} className="bench-port-row" data-key={s.key}>
+        <label>{s.socket.label} ← <select aria-label={`${s.socket.label} 받을 곳`} value={sockPick[s.key] ?? ''} onChange={(e) => pick('s', s.key, e.target.value)}><option value="">안 이음{s.need === 'optional' ? '(0)' : '(비어 있음)'}</option>{s.candidates.map((c) => <option key={`${c.nodeId}.${c.portId}`} value={`${c.nodeId}.${c.portId}`} title={[...c.match, ...(c.external ? ['바깥 입력(장치)'] : [])].join(' · ') || undefined}>{c.label}{c.unit === 'convert' ? ` (×${c.factor})` : ''}</option>)}</select></label>
+        <small className="muted"> A에서 받던 범위 {rangeText(s.a)}{s.need === 'required' ? ` · ${s.needWhy}` : ''}{(() => { const c = s.candidates.find((x) => `${x.nodeId}.${x.portId}` === sockPick[s.key]) ?? (!sockPick[s.key] ? s.candidates.find((x) => x.match.length) : undefined); return c?.match.length ? ` · ${sockPick[s.key] ? '고른 곳' : '후보'} ${c.label}: ${c.match.join(', ')}` : '' })()}{!s.candidates.length ? ` · B에 이을 곳 없음${s.excluded.length ? `(${s.excluded.map((x) => `${x.label}: ${x.why}`).join(' · ')})` : ''}` : ''}</small>
+        {maps[s.key] && <MapEditor m={maps[s.key]!} src={s.candidates.find((c) => `${c.nodeId}.${c.portId}` === sockPick[s.key])?.observed ?? null} dst={s.a} onChange={(m) => { setMaps((x) => ({ ...x, [s.key]: m })); setCmp(null) }} label={s.socket.label} />}
+      </div>)}
+      {plan.outlets.map((o) => <div key={o.key} className="bench-port-row" data-key={o.key}>
+        <label>{o.label} → <select aria-label={`${o.label} 보낼 곳`} value={outPick[o.key] ?? ''} onChange={(e) => pick('o', o.key, e.target.value)}><option value="">안 보냄</option>{o.targets.map((t) => <option key={`${t.nodeId}.${t.portId}`} value={`${t.nodeId}.${t.portId}`} title={t.match.join(' · ') || undefined}>{t.label}{t.replaces ? ` (지금 ${t.replaces} 대신)` : ''}</option>)}</select></label>
+        <small className="muted"> A에서 낸 범위 {rangeText(o.a)}{o.originalTo ? ` · 원래 ${o.originalTo}(으)로` : ''}{(() => { const t = o.targets.find((x) => `${x.nodeId}.${x.portId}` === outPick[o.key]); return t?.match.length ? ` · 고른 곳: ${t.match.join(', ')}` : '' })()}{o.excluded.length ? ` · 뺀 곳 ${o.excluded.length}개(${o.excluded[0]!.why})` : ''}</small>
+        {maps[o.key] && <MapEditor m={maps[o.key]!} src={o.a} dst={o.targets.find((t) => `${t.nodeId}.${t.portId}` === outPick[o.key])?.observed ?? null} onChange={(m) => { setMaps((x) => ({ ...x, [o.key]: m })); setCmp(null) }} label={o.label} />}
+      </div>)}
+      {plan.state.length > 0 && <fieldset className="bench-port-state"><legend className="muted">붙일 때 상태(요소마다 따로)</legend>{plan.state.map((s) => <label key={s.nodeId} title={s.why}><input type="checkbox" disabled={s.available === 'none'} checked={!!carry[s.nodeId]} onChange={(e) => { setCarry((x) => ({ ...x, [s.nodeId]: e.target.checked })); setCmp(null) }} />{s.label}: {carry[s.nodeId] ? (s.available === 'exact' ? '뜯은 순간 상태에서(반올림 없음)' : '뜯을 때 담은 상태에서(0.0001 반올림)') : '처음부터'} <small className="muted">{s.why}</small></label>)}</fieldset>}
+      {conflicts && (conflicts.required.length > 0 || conflicts.missing.length > 0) && <ul className="bench-port-conflicts" data-testid="bench-port-conflicts">{conflicts.required.map((c) => <li key={c.key} className="conflict">꼭 있어야 함: {c.label} — {c.why}</li>)}{conflicts.missing.map((c) => <li key={`m-${c.key}`} className="muted">{c.label}: {c.why}</li>)}</ul>}
+      <div className="start-actions"><button disabled={!linked} onClick={previewWhole} title="붙이기 전에(작품은 그대로): 조각을 A의 원래 입력으로 돌린 기준선과 이 작품에 이었을 때를 나란히 + 작품 전체가 어떻게 바뀌나">전체 작품에서 미리 돌려 보기</button><button className="primary" disabled={!linked || blocked} onClick={() => onAssemble(edits(), choice())} title="고친 조각을 붙이고 고른 곳에 이어요(범위 바꾸기는 연결 위 식 노드로 보임) — 실행 취소 한 번">이렇게 붙이고 잇기</button></div>
+      {cmp && <PortPreview c={cmp} />}
       {whole && <ul className="bench-whole" data-testid="bench-whole">{whole.problems.map((p) => <li key={p} className="conflict">{p}</li>)}{whole.facts.map((f) => <li key={f} className="muted">{f}</li>)}</ul>}
     </section>}
     {run && <div className="bench-run" data-testid="bench-run">
@@ -116,5 +156,36 @@ function Fidelity({ fid, traj }: { fid: { check: TrajectoryReplay; drive: Trajec
     {drive && <div className="bench-fidelity-drive" data-testid="bench-fidelity-drive"><b>고친 조각을 원래 입력으로 돌림</b> <span className="muted">(재현 검사 아님 — 고쳐서 생긴 차이)</span>
       <ul>{drive.outputs.map((o) => { const d = o.segments.reduce((m, s) => Math.max(m, s.maxAbs ?? 0), 0); return <li key={o.key} data-key={o.key}>{o.label}: {o.divergedAt !== null ? `${o.divergedAt.toFixed(2)}초부터 달라짐 · 최대 차 ${num(d)}` : d > 0 ? `허용치 안 차이(최대 ${num(d)})` : '원래와 같음'}</li> })}</ul>
     </div>}
+  </section>
+}
+
+const MODE_NAME: Record<MapMode, string> = { range: '범위 바꾸기', units: '단위만 바꾸기', none: '그대로' }
+/** PK-10 연결 위 Mapping 펼치기(MAP-01): 기본이 왜 그런지 + 사람이 바로 고침. 붙이면 이 값 그대로 식 노드가 됨(구조에서 다시 고칠 수 있음) */
+function MapEditor({ m, src, dst, onChange, label }: { m: PortMapping; src: RangeObs | null; dst: RangeObs | null; onChange: (m: PortMapping) => void; label: string }) {
+  const set = (patch: Partial<PortMapping>) => onChange({ ...m, ...patch, basis: 'person', why: '사람이 고침' })
+  const numIn = (k: 'inMin' | 'inMax' | 'outMin' | 'outMax' | 'factor', name: string) => <label>{name}<input type="number" step="any" aria-label={`${label} ${name}`} value={m[k]} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) set({ [k]: v }) }} /></label>
+  return <div className="bench-map" data-testid="bench-map" data-mode={m.mode} data-basis={m.basis}>
+    <small className="muted">보내는 쪽 {rangeText(src)} → 받는 쪽 {rangeText(dst)} · {m.why}</small>
+    {m.flags.filter((f) => /확인 필요|차원/.test(f)).map((f) => <small key={f} className="conflict"> {f}</small>)}
+    <label>바꾸기<select aria-label={`${label} 바꾸기`} value={m.mode} onChange={(e) => set({ mode: e.target.value as MapMode, ...(e.target.value === 'range' && src && dst ? { inMin: src.min, inMax: src.max, outMin: dst.min, outMax: dst.max } : {}) })}>{(['range', 'units', 'none'] as const).map((x) => <option key={x} value={x}>{MODE_NAME[x]}</option>)}</select></label>
+    {m.mode === 'range' && <>{numIn('inMin', '들어오는 최소')}{numIn('inMax', '들어오는 최대')}{numIn('outMin', '내보낼 최소')}{numIn('outMax', '내보낼 최대')}<small className="muted"> 예: {src ? `${rangeText(src)} 중간 → ${mapNumber(m, (src.min + src.max) / 2).toPrecision(3)}` : ''}</small></>}
+    {m.mode === 'units' && numIn('factor', '배율')}
+  </div>
+}
+const vals = (xs: readonly (number | null)[]) => xs.map((v) => v ?? 0)
+/** PK-10 미리 보기: 기준선(A 원래 입력) vs B — 출력마다 두 곡선 + 원시 수치(점수 없음). B가 받는 값의 전·후도 같은 방식 */
+function PortPreview({ c }: { c: PortComparison }) {
+  const row = (x: ComparedSeries, aName: string, bName: string) => <li key={x.key} data-key={x.key} data-ran={x.ran ? 'true' : 'false'} data-diverged={x.diff.divergedAt === null ? 'false' : 'true'}>
+    <span>{x.label} · {x.note ?? (x.diff.compared === 0 ? '비교할 값 없음' : x.diff.divergedAt === null ? '같음' : `${x.diff.divergedAt.toFixed(2)}초부터 달라짐 · 최대 차 ${num(x.diff.maxAbs)} · RMS ${num(x.diff.rms)}`)}</span>
+    <Sparkline values={vals(x.a)} width={200} height={24} label={`${aName} ${x.label}`} /><Sparkline values={vals(x.b)} width={200} height={24} label={`${bName} ${x.label}`} />
+    <small className="muted">{aName} {rangeText(x.aRange)} · {bName} {rangeText(x.bRange)}</small>
+  </li>
+  return <section className="bench-port-preview" data-testid="bench-port-preview" aria-label="이식 미리 보기">
+    <p className="muted">기준선: {c.baseline.grid}{c.baseline.reproducesA === true ? ' · A에서 난 것과 전 구간 같음(재현 검사)' : c.baseline.reproducesA === false ? ' · A에서 난 것과 다른 구간이 있음' : ''} · B: {c.bGrid} · 출발 상태는 양쪽 같게({c.start.map((s) => `${s.nodeId}: ${s.from === 'fresh' ? '처음부터' : s.from === 'rounded' ? '반올림 상태' : 'A 기록 시작 상태'}`).join(', ') || '상태 없음'}) — 붙이면 고른 대로(뜯은 순간 상태/처음부터) 시작</p>
+    {c.conflicts.blocked.map((b) => <p key={b} className="conflict" role="alert">{b}</p>)}
+    {c.warnings.map((w) => <p key={w} className="muted">{w}</p>)}
+    <h4>조각의 출력 <span className="muted">위 = A의 원래 입력으로 · 아래 = B에 이었을 때</span></h4>
+    <ul className="bench-port-outputs">{c.outputs.map((x) => row(x, '기준선', 'B에서'))}</ul>
+    {c.targets.length > 0 && <><h4>B가 받는 값 <span className="muted">위 = 이식 전 · 아래 = 이식 후</span></h4><ul className="bench-port-targets">{c.targets.map((x) => row(x, '이식 전', '이식 후'))}</ul></>}
   </section>
 }

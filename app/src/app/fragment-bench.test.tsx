@@ -3,7 +3,10 @@
  * 고치면 "고친 조각을 원래 입력으로" 차이, 기록이 없거나 깨졌으면 미검증이라고 말한다. 새 패널 없이 기존 작업대 안.
  */
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { parseProject, serializeProject } from '../model/session.ts'
+import { simExampleProject } from '../loop/particles.ts'
+import type { AssemblyChoice } from '../loop/cut.ts'
 import { FragmentBench } from './fragment-bench.tsx'
 import type { LibraryItem } from '../loop/library.ts'
 import { firstArtworkProject } from '../loop/artwork.ts'
@@ -62,5 +65,36 @@ describe('조각 작업대 — 원래와 같은가(구간별)', () => {
     render(<FragmentBench item={broken} onClose={() => {}} />)
     fireEvent.click(screen.getByRole('button', { name: /돌려 보기/ }))
     expect(screen.getByTestId('bench-trajectory-broken').textContent).toMatch(/해시가 맞지 않음/)
+  })
+})
+
+/** PK-10 다른 작품 B(모든 ID가 다름)에 이식 — 작업대 안 "어디에 다시 이을까"(새 패널 없음) */
+function otherWork() { const r = parseProject(serializeProject(simExampleProject()).replaceAll('"node-', '"b-node-').replaceAll('"edge-', '"b-edge-')); if (!r.ok) throw new Error(r.error.message); return { ...r.document, id: 'other' } }
+describe('조각 작업대 — 다른 작품에 이식(PK-10)', () => {
+  it('B의 출력을 고르면 기본 Mapping(관찰 범위 → 받던 범위)이 보이고 고칠 수 있음 · 상태 기본 = 처음부터 · 미리 보기 = 기준선 vs B · 붙이기 = 고른 그대로', () => {
+    const onAssemble = vi.fn<(e: unknown, c: AssemblyChoice) => void>()
+    render(<FragmentBench item={item([SIM, 'node-sensor-noise', 'node-mapper', 'node-osc-beat'])} onClose={() => {}} project={otherWork()} onAssemble={onAssemble} />)
+    const sec = screen.getByTestId('bench-port')
+    expect(sec.textContent).toMatch(/A에서 받던 범위 -?\d/)
+    expect(within(sec).getByRole('button', { name: /역할·이름이 같은 곳으로 채우기/ })).toBeTruthy()
+    fireEvent.change(within(sec).getByLabelText('Push 받을 곳'), { target: { value: 'b-node-mapper.out' } })
+    const map = within(sec).getAllByTestId('bench-map')[0]!
+    expect(map.dataset.mode).toBe('range'); expect(map.dataset.basis).toBe('MAP-02')
+    fireEvent.change(within(sec).getByLabelText(/Energy 보낼 곳/), { target: { value: 'b-node-audio-fm.mod' } })
+    const st = within(sec).getByRole('checkbox', { name: /3D 형태/ }) as HTMLInputElement
+    expect(st.checked).toBe(false) // PORT_STATE_DEFAULT('fresh') — STATE-DEFAULT-Q 답 전 바꾸지 않음
+    fireEvent.click(within(sec).getByRole('button', { name: '전체 작품에서 미리 돌려 보기' }))
+    const pv = screen.getByTestId('bench-port-preview')
+    expect(pv.textContent).toMatch(/기준선: A 기록/)
+    expect(pv.querySelector('.bench-port-targets li')!.getAttribute('data-diverged')).toBe('true')
+    // 사람이 고침: push는 그대로 이음
+    fireEvent.change(within(sec).getByLabelText('Push 바꾸기'), { target: { value: 'none' } })
+    fireEvent.click(within(sec).getByRole('button', { name: '이렇게 붙이고 잇기' }))
+    const c = onAssemble.mock.calls[0]![1]
+    expect(c.sockets).toEqual({ 'node-form3d.push': { nodeId: 'b-node-mapper', portId: 'out' } })
+    expect(c.outlets).toEqual({ 'node-form3d.energy': { nodeId: 'b-node-audio-fm', portId: 'mod' } })
+    expect(c.maps!['node-form3d.push']!.mode).toBe('none'); expect(c.maps!['node-form3d.push']!.basis).toBe('person')
+    expect(c.maps!['node-form3d.energy']!.basis).toBe('MAP-02')
+    expect(c.carry).toEqual({ 'node-form3d': false }); expect(c.records?.length).toBeGreaterThan(0); expect(c.lineage?.projectId).toBe('artwork-1')
   })
 })
