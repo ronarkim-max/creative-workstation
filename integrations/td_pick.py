@@ -570,3 +570,270 @@ def experiment(base, find, root, chain, target, u, v, name):
 def _abs(folder, name):
     import posixpath
     return posixpath.normpath(name if name.startswith('/') else folder + '/' + name)
+
+
+# ---------------------------------------------------------------- PK-16: EPL-01 source analysis of the open .toe (read-only)
+# The app asks (CWC1 {"v":1,"analyze":{"root"?: "/project1", "only"?: [paths]},"ack":id}) for the real generating structure of the
+# network open in THIS TouchDesigner (meant to be an analysis copy of the person's .toe, opened in TD — REAL-APP-INSTALL-01; the .toe
+# file itself is never parsed: BUILD_SPEC §15 "실제 TD에서 열고 API로 조사"). Read with the documented OP / Par / CHOP / DAT members only:
+# every operator under root (COMPs walked through .children), its type, wires in connector order, flags (bypass, lock), parameters
+# (mode, value, expression, bind expression; default values only for the parameters that define an algorithm), operators read by
+# reference (op('…') in expressions, OP-valued parameters such as the Feedback TOP's Target TOP), cook counters, errors/warnings,
+# CHOP channels with their current samples (Channel.vals), DAT text, and files the network names with whether they exist.
+# Never: a cook, a pulse, a parameter write, an expression evaluated by us (par.eval() is TD's own value), a look inside a private
+# COMP (only that it is there), our own /cw_* components. Codes, not sentences: the app writes the words (app/src/loop/toe-source.ts).
+# ASSUMPTION A-PK16-TD (real-app): Par.bindExpr and Channel.vals exist under these names; OPType == opType; TD's own system COMPs
+# (/sys /ui /local /perform) are not the person's work and are skipped unless asked for as root.
+ANALYZE_VERSION = 'pk16-toe-1'
+ANALYZE_OPS = 400
+ANALYZE_PARS = 120
+ANALYZE_TEXT = 4000
+ANALYZE_SAMPLES = 256
+ANALYZE_CHANS = 16
+ANALYZE_MAX_BYTES = 200 * 1024
+OWN_COMPS = ('/cw_probe', '/cw_plugged', '/cw_versions')
+SYSTEM_COMPS = ('/sys', '/ui', '/local', '/perform')
+# parameters that define what an operator computes: sent even when they are at their default (the app needs the real width of a
+# Filter CHOP, the operand of a Composite TOP … — a default value is still the value)
+KEY_PARS = {'type', 'width', 'widthunit', 'effect', 'passes', 'timeslice', 'top', 'reset', 'operand', 'swaporder', 'opacity',
+            'brightness1', 'blacklevel', 'gamma1', 'contrast', 'lag1', 'lag2', 'method', 'overshoot1', 'overshoot2', 'cutoff',
+            'speedcoeff', 'slopecutoff', 'filterpersample', 'npasses', 'chop', 'sop', 'dat', 'callbacks', 'externaltox', 'file'}
+FILE_PAR = re.compile(r'^(file|filepath|externaltox|folder|moviefile|audiofile|imagefile)', re.I)
+_REF_RE = re.compile(r"op\(\s*['\"]([^'\"]+)['\"]\s*\)")
+
+
+def _json_value(v):
+    if isinstance(v, bool) or v is None:
+        return v
+    if isinstance(v, (int, float)):
+        return v if math.isfinite(v) else str(v)
+    path = getattr(v, 'path', None)
+    if isinstance(path, str):
+        return {'op': path[:256]}
+    return str(v)[:256]
+
+
+def _mode(par):
+    mode = str(getattr(par, 'mode', '')).lower()
+    for name in ('expression', 'export', 'bind'):
+        if name in mode:
+            return name
+    return 'constant'
+
+
+def _call_text(o, name):
+    fn = getattr(o, name, None)
+    try:
+        text = fn() if callable(fn) else ''
+    except Exception:
+        return ''
+    return str(text or '')[:300]
+
+
+def _op_type(o):
+    return str(getattr(o, 'OPType', None) or getattr(o, 'opType', '') or '')
+
+
+def _par_entries(o, refs):
+    out, n = [], 0
+    try:
+        pars = list(o.pars())
+    except Exception:
+        return out, False
+    for par in pars:
+        mode = _mode(par)
+        try:
+            default = bool(par.isDefault)
+        except Exception:
+            default = False
+        name = str(getattr(par, 'name', ''))
+        if mode == 'constant' and default and name not in KEY_PARS:
+            continue
+        try:
+            value = _json_value(par.eval())
+        except Exception:
+            value = None
+        entry = {'name': name[:64], 'label': str(getattr(par, 'label', '') or name)[:128], 'mode': mode, 'value': value}
+        if default:
+            entry['default'] = True
+        if mode == 'expression':
+            entry['expr'] = str(getattr(par, 'expr', '') or '')[:512]
+            for target in _REF_RE.findall(entry['expr']):
+                try:
+                    ref = o.parent().op(target)
+                except Exception:
+                    ref = None
+                if ref is not None and ref.path not in refs and len(refs) < 32:
+                    refs.append(ref.path)
+        elif mode == 'bind':
+            entry['bind'] = str(getattr(par, 'bindExpr', '') or '')[:512]
+        if isinstance(value, dict) and value.get('op') and value['op'] not in refs and len(refs) < 32:
+            refs.append(value['op'])
+        out.append(entry)
+        n += 1
+        if n >= ANALYZE_PARS:
+            return out, True
+    return out, False
+
+
+def _file_entries(pars, folder):
+    import os
+    out = []
+    for p in pars:
+        v = p.get('value')
+        if not FILE_PAR.match(p['name']) or not isinstance(v, str) or not v:
+            continue
+        full = v if os.path.isabs(v) or not folder else os.path.join(folder, v)
+        try:
+            found = os.path.exists(full)
+        except (OSError, ValueError):
+            found = False
+        out.append({'par': p['name'], 'value': v[:256], 'found': bool(found)})
+    return out
+
+
+def _chans(o):
+    out = []
+    try:
+        chans = list(o.chans())[:ANALYZE_CHANS]
+    except Exception:
+        return None
+    for c in chans:
+        entry = {'name': str(getattr(c, 'name', ''))[:64]}
+        try:
+            vals = list(getattr(c, 'vals'))
+            entry['n'] = len(vals)
+            entry['vals'] = [round(float(x), 6) if math.isfinite(float(x)) else None for x in vals[:ANALYZE_SAMPLES]]
+        except Exception:
+            try:
+                entry['vals'], entry['n'] = [round(float(c.eval()), 6)], 1
+            except Exception:
+                pass
+        out.append(entry)
+    return out
+
+
+def analyze(item, find, folder=''):
+    """PK-16 read-only analysis. find = TD's op(); folder = project.folder (for relative file paths)."""
+    item = item if isinstance(item, dict) else {}
+    root_path = item.get('root')
+    if root_path is not None and not (isinstance(root_path, str) and root_path.startswith('/') and len(root_path) <= 256):
+        return {'v': 1, 'kind': 'toe', 'readOnly': True, 'unknown': {'code': 'bad-request'}}
+    root = find(root_path) if root_path else (find('/project1') or find('/'))
+    if root is None:
+        return {'v': 1, 'kind': 'toe', 'readOnly': True, 'unknown': {'code': 'no-root', 'root': root_path}}
+    only = set(p for p in item.get('only', []) if isinstance(p, str)) if isinstance(item.get('only'), list) else None
+    reply = {'v': 1, 'kind': 'toe', 'adapter': ANALYZE_VERSION, 'readOnly': True, 'root': root.path, 'folder': str(folder or '')[:512],
+             'ops': [], 'protected': [], 'skipped': [], 'unsupported': [], 'limits': {}}
+    hidden = root.path if getattr(root, 'isPrivate', False) and getattr(root, 'isPrivacyActive', True) else protected_by(root)
+    if hidden is not None:
+        reply['unknown'] = {'code': 'protected', 'path': hidden}
+        reply['protected'].append(hidden)
+        return reply
+    queue, seen = [root], set()
+    while queue:
+        o = queue.pop(0)
+        path = getattr(o, 'path', None)
+        if path is None or path in seen:
+            continue
+        seen.add(path)
+        if o is not root and (path.startswith(OWN_COMPS) or (path.startswith(SYSTEM_COMPS) and not root.path.startswith(SYSTEM_COMPS))):
+            if path in OWN_COMPS or path in SYSTEM_COMPS:
+                reply['skipped'].append(path)
+            continue
+        if len(reply['ops']) >= ANALYZE_OPS:
+            reply['limits']['ops'] = ANALYZE_OPS
+            break
+        private = bool(getattr(o, 'isPrivate', False) and getattr(o, 'isPrivacyActive', True))
+        family = str(getattr(o, 'family', ''))
+        if only is not None and path not in only and family != 'COMP':
+            continue
+        entry = {'path': path[:256], 'name': str(o.name)[:128], 'type': _op_type(o)[:64], 'family': family[:8]}
+        try:
+            entry['x'], entry['y'] = float(getattr(o, 'nodeX', 0)), float(getattr(o, 'nodeY', 0))
+        except (TypeError, ValueError):
+            entry['x'] = entry['y'] = 0.0
+        if private:
+            entry['private'] = True  # never looked into: only that it is there
+            reply['protected'].append(path)
+            reply['ops'].append(entry)
+            continue
+        try:
+            entry['inputs'] = [i.path for i in (getattr(o, 'inputs', None) or []) if i is not None][:32]
+        except Exception:
+            entry['inputs'] = []
+        refs = []
+        entry['pars'], cut = _par_entries(o, refs)
+        if cut:
+            entry['parsCut'] = ANALYZE_PARS
+        entry['refs'] = refs
+        flags = {k: bool(getattr(o, k)) for k in ('bypass', 'lock') if isinstance(getattr(o, k, None), bool) and getattr(o, k)}
+        if flags:
+            entry['flags'] = flags
+        cook = {}
+        for key, name in (('total', 'totalCooks'), ('cpuMs', 'cpuCookTime'), ('frame', 'cookFrame')):
+            v = getattr(o, name, None)
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
+                cook[key] = round(float(v), 4)
+        if cook:
+            entry['cook'] = cook
+        for key in ('errors', 'warnings'):
+            text = _call_text(o, key)
+            if text:
+                entry[key] = text
+        if family == 'CHOP':
+            chans = _chans(o)
+            if chans is not None:
+                entry['chans'] = chans
+            for key, name in (('rate', 'rate'), ('samples', 'numSamples'), ('start', 'start')):
+                v = getattr(o, name, None)
+                if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
+                    entry[key] = v
+        if family == 'DAT':
+            text = getattr(o, 'text', None)
+            if isinstance(text, str) and text:
+                entry['text'] = text[:ANALYZE_TEXT]
+                if len(text) > ANALYZE_TEXT:
+                    entry['textCut'] = len(text)
+            for key, name in (('rows', 'numRows'), ('cols', 'numCols')):
+                v = getattr(o, name, None)
+                if isinstance(v, int) and not isinstance(v, bool):
+                    entry[key] = v
+        files = _file_entries(entry['pars'], folder)
+        if files:
+            entry['files'] = files
+            for f in files:
+                if not f['found']:
+                    reply['unsupported'].append({'code': 'file-missing', 'path': path[:256], 'par': f['par'], 'value': f['value']})
+        reply['ops'].append(entry)
+        if family == 'COMP':
+            try:
+                queue.extend(sorted(o.children, key=lambda c: c.path))
+            except Exception:
+                reply['unsupported'].append({'code': 'children-unreadable', 'path': path[:256]})
+    limit = item.get('maxBytes')
+    limit = limit if isinstance(limit, int) and not isinstance(limit, bool) and 1024 <= limit <= ANALYZE_MAX_BYTES else ANALYZE_MAX_BYTES
+    return _fit(reply, limit)
+
+
+def _fit(reply, limit):
+    """Keep the answer under limit (≤ ANALYZE_MAX_BYTES; the app may ask for less): drop the least structural parts first, say what."""
+    import json
+
+    def size():
+        return len(json.dumps(reply, separators=(',', ':')).encode('utf-8'))
+    trimmed = []
+    steps = [('samples', lambda: [c.__setitem__('vals', c.get('vals', [])[:16]) for o in reply['ops'] for c in o.get('chans') or []]),
+             ('text', lambda: [o.__setitem__('text', o['text'][:400]) for o in reply['ops'] if 'text' in o]),
+             ('defaults', lambda: [o.__setitem__('pars', [p for p in o.get('pars', []) if not p.get('default')]) for o in reply['ops']]),
+             ('ops', lambda: reply.__setitem__('ops', reply['ops'][:120]))]
+    for name, step in steps:
+        if size() <= limit:
+            break
+        step()
+        trimmed.append(name)
+    if trimmed:
+        reply['limits']['trimmed'] = trimmed
+    if size() > limit:
+        return {'v': 1, 'kind': 'toe', 'adapter': ANALYZE_VERSION, 'readOnly': True, 'unknown': {'code': 'too-big', 'bytes': size()}}
+    return reply

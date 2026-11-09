@@ -47,6 +47,9 @@ Shows TouchDesigner's REAL picture inside the app (VISUAL-01, 2026-11-04):
   number or on/off only; expressions are never overwritten; the app keeps the old value for undo).
   It may also choose the picture quality ({"v":1,"quality":"low"|"mid"|"high"} = 320x180@15 / 640x360@30 /
   1280x720@30): only our sender and our 'out_small' change.
+  PK-16 (EPL-01): {"v":1,"analyze":{"root"?: path},"ack":id} answers (CWK1 data) the real generating structure of the
+  network open in this TD -- operators, wires, parameters with expressions, CHOP samples, DAT text, files and whether they
+  exist -- READ-ONLY (pick_code.analyze): nothing is cooked, pulsed or written, private COMPs are not looked into.
 """
 if op('/cw_probe') is not None:
     raise RuntimeError('Existing /cw_probe protected; open a new project for this example.')
@@ -368,6 +371,8 @@ def _read_commands():
             _guarded_pick(command)  # answered (with data) when every Render Pick is read, usually this same frame
         if isinstance(command, dict) and command.get("v") == 1 and isinstance(command.get("contrib"), dict):
             _ack(command, _run("contrib experiment", _contrib, command["contrib"]))
+        if isinstance(command, dict) and command.get("v") == 1 and isinstance(command.get("analyze"), dict):
+            _ack(command, _analyze(command["analyze"]))  # PK-16: read-only source analysis (answered with data)
     if newest_picture is not None:
         _optional("blender picture", _apply_blender_picture, newest_picture)
     if newest_app is not None:
@@ -969,6 +974,24 @@ def _contrib(item):
     if isinstance(result, str):
         return result
     return (True, "", result)
+
+def _analyze(item):
+    """PK-16 (EPL-01) read-only analysis of the network open in this TD (pick_code.analyze). A failure answers 'rejected' with the
+    error and is NOT switched off for good (the next request may be on another root)."""
+    mod = _pick_module()
+    if mod is None or not hasattr(mod, "analyze"):
+        return "analysis code is not installed in this TouchDesigner: run touchdesigner_refresh_bridge.py once"
+    try:
+        folder = project.folder
+    except Exception:
+        folder = ""  # ASSUMPTION A-PK16-TD: project.folder is a global in TD scripts; without it relative files are not checked
+    try:
+        return (True, "", mod.analyze(item, op, folder))
+    except (BlockingIOError, InterruptedError, ConnectionError):
+        raise
+    except Exception as error:
+        print("Creative Workstation: analyze failed: " + repr(error)[:300])
+        return "analyze failed: " + repr(error)[:160]
 
 def _par_mode(par):
     mode = str(getattr(par, "mode", "")).lower()
