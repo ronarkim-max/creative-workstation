@@ -6,7 +6,7 @@
 1. **[통합 사용자 매뉴얼](CREATIVE_WORKSTATION_COMPLETE_MANUAL_20261110.md)** — 프로그램의 존재 목적과 작품 만들기·화면·노드·시간·AI·외부 앱·결과 선택·추출·이식·분기·Skill·안전·배포까지 처음부터 설명
 2. **[요구사항/원문 전수 추적 색인](REQUIREMENTS_AND_SOURCES_INDEX_20261110.md)** — 17 PD(08A 포함), 101 CW, 104 제품 요구, 90 인터뷰 문장, 44 GAP, 73 결정, 29 Archive, 22 디자인 원본을 정확한 ID로 개별 보존
 3. **[충돌·미결정·사용자 질문](OPEN_QUESTIONS_AND_CONFLICTS_20261110.md)** — 이미 답한 역사적 충돌과 진짜 열린 게이트를 구분하고 결정이 필요한 질문만 분리
-4. **[GitHub 브랜치·PR·이슈 검색 색인](GITHUB_RESOURCE_INDEX_20261110.md)** — 2026-11-10 검색 기준 브랜치 68, PR 58, Issue 32. 제목 인덱스는 전체 댓글·diff 개별 독서의 대체물이 아님
+4. **[GitHub 브랜치·PR·이슈 검색 색인](GITHUB_RESOURCE_INDEX_20261110.md)** — 2026-11-10 검색 기준 브랜치 68, PR 59(기존 검색 58 + 본 문서 PR #91), Issue 32. 제목 인덱스는 전체 댓글·diff 개별 독서의 대체물이 아님
 
 ## 빠른 안내와 기술 검산용 보조자료
 - [빠른 안내·요약판](CREATIVE_WORKSTATION_UNIFIED_USER_MANUAL_20261110.md) — 통합 제품의 창작 흐름을 간단하게 읽는 설명
