@@ -8,6 +8,13 @@
 3. **[충돌·미결정·사용자 질문](OPEN_QUESTIONS_AND_CONFLICTS_20261110.md)** — 이미 답한 역사적 충돌과 진짜 열린 게이트를 구분하고 결정이 필요한 질문만 분리
 4. **[GitHub 브랜치·PR·이슈 검색 색인](GITHUB_RESOURCE_INDEX_20261110.md)** — 2026-11-10 검색 기준 브랜치 68, PR 58, Issue 32. 제목 인덱스는 전체 댓글·diff 개별 독서의 대체물이 아님
 
+## 빠른 안내와 기술 검산용 보조자료
+- [빠른 안내·요약판](CREATIVE_WORKSTATION_UNIFIED_USER_MANUAL_20261110.md) — 통합 제품의 창작 흐름을 간단하게 읽는 설명
+- [확장 통합 색인](COMPLETE_REQUIREMENT_AND_SOURCE_INDEX_20261110.md) — 요구와 함께 현재 검색 가능한 이슈·PR·브랜치 목록을 하나의 파일에서 재확인
+- [기술 결정·충돌 보조 분석](UNRESOLVED_DECISIONS_AND_CONFLICTS_20261110.md) — 코드 노드, 동기화, 외부 Undo 등 후속 설계 게이트
+
+**정본 규칙:** 첫 섹션의 상세 매뉴얼·요구 원장·질문 문서가 우선이며, 세 보조 문서는 이의 복제 정본이 아니라 용도가 다른 참조 자료다.
+
 ## 정확한 상태를 확인할 때
 - **작품/제품 설계:** [마스터플랜](../working/MASTER_EXECUTION_PLAN_20261106.md) / [제품 개발 명세](../working/CREATIVE_WORKSTATION_BUILD_SPEC_20261109.md)
 - **현재 실제 코드:** [통합 코드 브랜치](https://github.com/ronarkim-max/creative-workstation/tree/claude/pk-00-20-build) (main에 없는 파일/미병합 코드 있음)
