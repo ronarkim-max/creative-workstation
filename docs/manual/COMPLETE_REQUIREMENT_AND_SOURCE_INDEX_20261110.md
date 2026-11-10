@@ -600,6 +600,8 @@
 
 ## 11. 모든 최신 GitHub PR 목록 (조회일 2026-11-10)
 
+- [PR #91 — 본 매뉴얼 Draft PR](https://github.com/ronarkim-max/creative-workstation/pull/91) — 최초 검색 58개 이후 생성됨
+
 - [PK-13 [GATED·설계] ADR-02 코드 노드 후보 비교 (미완성)](https://github.com/ronarkim-max/creative-workstation/pull/90)
 - [PK-19 (부분) 키보드·고대비 접근성 고침 + 화면 크기/왕복 기준선 + 접근성 토글 조사](https://github.com/ronarkim-max/creative-workstation/pull/89)
 - [SCRIPT-CONSOLE-01: 다리 기록 창 + 스크립트 콘솔(Blender·TD·Max)](https://github.com/ronarkim-max/creative-workstation/pull/88)
@@ -751,7 +753,7 @@
 | Archive 개별 링크 | 29 | 29개, 누락 시 상위 인벤토리 참조 |
 | UI 이미지 경로 | 22 | 22장, 중복 가능·기존 Atlas 참조 |
 | 현재 검색 Issue | 32 | 검색 결과에 한정 |
-| 현재 검색 PR | 58 | 검색 결과에 한정 |
+| 현재 검색 PR | 59 (초기 58 + PR #91) | 검색 결과에 한정 |
 | 현재 조회 branch | 68 | API 인덱스, 서버 변경 가능 |
 
 **정직한 한계:** GitHub 내 다른 브랜치의 모든 코드/댓글/이미지를 이번 작성자가 하나씩 다시 읽고 의미 해석을 끝냈다고 주장하지 않는다. 기존 상세 전수 목록과 현재 검색 결과를 결합했고, 본문에 빠뜨리기 쉬운 항목을 빠짐없이 거슬러 찾는 출처 경로를 마련했다. 로컬 PC에만 있고 GitHub에 푸시되지 않은 파일·비공개 작업 대화 원문·누락된 댓글은 이 인덱스로 확인되지 않는다. 0누락은 증거 없이 선언하지 않는다.
