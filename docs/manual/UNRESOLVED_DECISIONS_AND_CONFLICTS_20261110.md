@@ -1,4 +1,6 @@
-# Creative Workstation — 충돌·미결정·사용자 확인 질문
+# Creative Workstation — 상세 기술 게이트·충돌 근거 (보조)
+
+> **실제로 지금 사용자에게 우선 확인할 질문의 정본:** [미결정·사용자 질문](OPEN_QUESTIONS_AND_CONFLICTS_20261110.md). 이 문서는 ADR-02·지연·Undo·권리 등 기술 게이트를 더 길게 분석한 **보조 레지스터**이며, 질문을 다시 중복 요청하는 것으로 해석하지 않는다.
 
 > 2026-11-10 매뉴얼 감사 기록. 실제로 답한 질문을 재차 묻지 않는다.
 > [통합 매뉴얼](CREATIVE_WORKSTATION_UNIFIED_USER_MANUAL_20261110.md) · [요구 출처 색인](COMPLETE_REQUIREMENT_AND_SOURCE_INDEX_20261110.md) · [최신 결정](../working/DECISIONS_CURRENT.md) · [최신 구현 명세 §26](../working/CREATIVE_WORKSTATION_BUILD_SPEC_20261109.md)
@@ -102,7 +104,7 @@
 
 [44개 누락/보완 요구 원본](../working/MASTER_FOUND_REQUIREMENT_GAPS_20261107.md)에는 2026-11-07 당시 OPEN이었던 것도 일부 있고, 11월 9일 새 결정으로 해결됐을 수 있다. 질문 전에 최신 결정 및 PR을 확인해야 한다.
 
-## D. 이번에 사용자에게 확인할 우선 질문 (이 외에는 구현 중 필요한 시점에)
+## D. 후속 코드·외부 소스 설계 시 검토할 질문 (현재 사용자 우선 질문과 별개)
 
 **질문 1 (코드 실행 자유):** 안전한 Sandboxed Code 노드를 실험용으로 열고, 위험한 파일·네트워크·장치 접근에는 별도 허락을 받는 방향이 맞는가?
 
