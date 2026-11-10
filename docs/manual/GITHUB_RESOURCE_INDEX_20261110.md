@@ -73,7 +73,9 @@
 67. `packaging/loop-c-3d1ccd8` — https://github.com/ronarkim-max/creative-workstation/tree/packaging/loop-c-3d1ccd8
 68. `setup/claude-codex-loop` — https://github.com/ronarkim-max/creative-workstation/tree/setup/claude-codex-loop
 
-## PR — 58개 (검색 결과)
+## PR — 59개 (기존 조회 58개 + 이 통합 매뉴얼 PR #91)
+
+- [PR #91 — Creative Workstation 통합 매뉴얼·요구/충돌 색인 (Draft)](https://github.com/ronarkim-max/creative-workstation/pull/91) — 이번 매뉴얼 작성 후 생성, 기준 브랜치는 docs/master-execution-plan-20261106
 
 | 번호 | 제목·원문 |
 |---|---|
