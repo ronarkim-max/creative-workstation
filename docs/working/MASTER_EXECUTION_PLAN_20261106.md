@@ -1,5 +1,7 @@
 # Creative Workstation — Claude 실행·ChatGPT 독립 검증 마스터 플랜
 
+> **2026-11-10 ORCA-AUTONOMY-01 사용자 운영 결정:** [Codex 총괄 → Claude 개발 → Codex 독립 검증, 고정 Acceptance Criteria, 사용자 개입 요청 큐 및 명시 무인 모드 규약](https://github.com/ronarkim-max/creative-workstation/blob/claude/pk-00-20-build/docs/working/ORCA_AUTONOMOUS_DEVELOPMENT_PROTOCOL_20261110.md)과 [단일 사용자 요청 대기열](https://github.com/ronarkim-max/creative-workstation/blob/claude/pk-00-20-build/docs/working/USER_ACTION_QUEUE.md)을 참조. 레퍼런스 파일·사용자 판단 등이 필요하면 큐에 모으고 해당 종속 작업만 보류; 사용자가 무인 모드를 명시한 경우 나머지 안전한 R0~R4 작업은 계속. 원본/권한/비용/미승인 코드 실행/main 병합은 건너뛰지 않으며 구현·검증 없는 PASS 금지. **이 운영 문서 갱신만으로 Orca Run이 자동 설정되거나 실행된 것은 아님.**
+
 **문서 ID:** CW-MASTER-EXEC-20261106  
 **작성:** 2026-11-06 KST  
 **상태:** AI 작성 실행 계획 초안 / 사용자 작업 지시용. 이 계획이 신규 비용·설치·코드 실행 권한·main 병합 또는 미승인 기능을 자동 승인하지 않음.  
