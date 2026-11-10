@@ -6,6 +6,8 @@
 **유형:** 살아 있는 **실행 순서와 검증 게이트** 문서. 개별 결정·현재 상태의 단일 원본(SSOT)을 대체하지 않음.  
 **관리 브랜치:** docs/master-execution-plan-20261106; main에 자동 병합하지 않음.
 
+> **2026-11-10 사용자 요청 — 프로그램 전체 통합 매뉴얼:** [현재 구현·예정 기능·미확정 구상을 모두 포괄하는 제품 사용 매뉴얼](../manual/CREATIVE_WORKSTATION_UNIFIED_USER_MANUAL_20261110.md) · [PD/CW/제품 요구·인터뷰·결정·Issue/PR/브랜치 전수 출처 색인](../manual/COMPLETE_REQUIREMENT_AND_SOURCE_INDEX_20261110.md) · [기존 충돌의 해소/미결정과 사용자 질문](../manual/UNRESOLVED_DECISIONS_AND_CONFLICTS_20261110.md). 구현과 구상·승인·실기기 검증은 구별. **매뉴얼은 사용자 설명/길잡이이며 결정 SSOT·최신 코드·마스터 구현 계획을 대체하지 않는다.** 원본과 기존 계획 보존, main 자동 병합 없음.
+
 > **2026-11-10 통합 사용자 매뉴얼(구현/미구현/연구 전 범위):** [전체 매뉴얼 입구](../manual/README.md) · [사용자용 전체 설명](../manual/CREATIVE_WORKSTATION_COMPLETE_MANUAL_20261110.md) · [PD/CW/요구/인터뷰/결정 원문 추적](../manual/REQUIREMENTS_AND_SOURCES_INDEX_20261110.md) · [충돌·미결정 질문](../manual/OPEN_QUESTIONS_AND_CONFLICTS_20261110.md). 이것은 기존 마스터 실행 계획/원문/승인 상태를 대체하지 않는 별도 사용·설계 문서다. 본 링크는 문서 브랜치 `docs/complete-manual-20261110`에만 추가되며 main/기존 계획 브랜치에 자동 병합하지 않음.
 
 > **2026-11-10 노드 창작 자율성·실험 확장 연구 (USER-REQUESTED-DOCUMENTATION / PROPOSED):** [열린 노드 창작 실험실 — 관계 자체의 편집, 구조 이식, 자기 변형 그래프, 다매체 피드백, 결과에서 원리 추출, AI·진화 실험](OPEN_ENDED_GRAPH_CREATIVE_EXPERIMENTS_20261110.md). 사용자 핵심 요구는 기존 노드/매체의 기능 목록 안에 갇히지 않고, "이게 연결이 된다고?" 싶은 이종 관계와 예상 밖의 작품을 직접·AI 협업으로 실험하는 것. 상세 문서에 **6개 방향·12개 작품 사례·제약·기존 모듈 매핑·첫 실험 인수 조건**을 기록했다. 그래프/Mapping/Fragment·Closure/Result↔Structure/Branch/Skill/Adapter를 우선 재사용하고, **새 독립 엔진·전용 모드·무제한 자동 그래프 변경을 기본으로 강제하지 않는다.** 현재 CW-ITERATIVE-WHOLE-01의 통합 시연/실행 순서와 모든 기존 승인·보류·기각·안전 게이트를 유지한다. 문서 기록 요청은 기술 명세·코드 변경·비용/설치·main 병합 자동 승인 아님.
