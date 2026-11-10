@@ -18,7 +18,7 @@ import { MAX_EXPR_VOICES, soundingExprVoiceIds } from './expr-voice.ts'
 import { replayOf, type Replay } from '../model/replay.ts'
 import { resultSimIds } from './particles.ts'
 import { fieldSource, resultFormIds } from './form3d.ts'
-import { liveFormIds } from './sim-live.ts'
+import { liveFormIds, liveSimIds } from './sim-live.ts'
 
 export type Executor = 'result' | 'web-audio' | 'sim' | 'form' | 'state' | 'mock-visual' | 'td' | 'blender' | 'relay'
 /** 'graph' = 작품 연결 · 'app-relay' = 앱이 값을 받아 보냄(잇기) · 'td-input' = Blender 화면이 TD 안 우리 단계로 */
@@ -78,8 +78,10 @@ export function plan(project: Project): Plan {
   }
   for (const id of exprVoiced.slice(MAX_EXPR_VOICES)) cannot.set(id, `식 소리 목소리 상한 ${MAX_EXPR_VOICES}개를 넘어 소리 안 냄(결과에 아직 반영 안 됨)`)
   // CW-305/306: 결과 그림 입력에 이어진 실제 입자 시뮬레이션과, 그 force 입력 위쪽(연결대로 계산)
-  for (const id of resultSimIds(project)) {
-    set(id, 'sim', '결과의 그림 입력에 이어짐 → 실제 입자 시뮬레이션(CPU, 상태 있음)')
+  // R0-SIMREACH-01: 그림에 안 이어도 (정렬도가 소리로) 결과에 닿으면 입자는 실제로 돈다 — SimLive.sync와 같은 판정(liveSimIds)을 그대로 쓴다
+  const drawnSims = new Set(resultSimIds(project))
+  for (const id of liveSimIds(project)) {
+    set(id, 'sim', drawnSims.has(id) ? '결과의 그림 입력에 이어짐 → 실제 입자 시뮬레이션(CPU, 상태 있음)' : '결과에 (소리 등으로) 닿음 → 실제 입자 시뮬레이션이 상태를 계산(그림에는 안 그림)')
     const tr = traceControl(project, id, 'force')
     for (const n of tr.nodes) if (n !== id && !tr.unsupported.has(n)) set(n, 'sim', '실제 입자 시뮬레이션의 force 입력 위쪽(연결대로 계산)')
   }

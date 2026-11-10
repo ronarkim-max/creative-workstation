@@ -102,3 +102,71 @@ test('CW-805 끌기 조작기: 실제 입자 고름 → "끌어서 조절하기 
   await bar.getByRole('button', { name: '끄기(고르기로)' }).click()
   await expect(canvas).not.toHaveAttribute('data-control-drag', 'on')
 })
+
+// R0-SIMREACH-01: 그림 연결만 끊고 정렬도 → 소리는 남기면 입자는 계속 돈다 — 구조·Inspector가 그것을 그대로 말한다("결과에 아직 반영 안 됨" 아님).
+// 소리 증거는 브라우저 Web Audio가 낸 값(변조 지수)이고, 스피커에서 실제로 들린다는 증거가 아니다.
+test('R0-SIMREACH-01 입자 그림 연결만 끊으면 입자·Mapper·Sensor/Noise는 여전히 실제 계산(그림에는 안 그림) → 소리 연결도 끊으면 반영 안 됨 → 실행 취소로 돌아옴', { tag: '@realtime' }, async ({ page }) => {
+  await page.goto('/?start=sim')
+  await recordedAtLeast(page, 0.5)
+  await page.getByRole('region', { name: '결과 전용 화면' }).hover(); await page.getByRole('button', { name: '소리 켜기' }).click()
+  const meter = page.getByTestId('audio-plug-meter'), canvas = page.getByTestId('clean-result-canvas')
+  await expect(meter).toHaveAttribute('data-audio-state', 'sounding')
+  const card = (id: string) => page.locator(`.react-flow__node[data-id="${id}"]`)
+  const chain = ['node-particles-sim', 'node-mapper', 'node-sensor-noise']
+  const support = { 'node-mapper': 'mapper · 실제 입자 시뮬레이션 조절에 쓰임', 'node-sensor-noise': 'source · Mock 신호 → 실제 입자 시뮬레이션' }
+  const computed = async (particle: string) => {
+    for (const id of chain) {
+      await expect(card(id).locator('.coverage-badge')).toHaveCount(0)
+      await expect(card(id).locator('.module-node')).not.toHaveAttribute('data-coverage', 'none')
+    }
+    await expect(card('node-particles-sim').locator('.module-support')).toHaveText(particle)
+    for (const [id, text] of Object.entries(support)) await expect(card(id).locator('.module-support')).toHaveText(text)
+  }
+  const reach = page.getByLabel('Inspector').locator('.inspector-reach')
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByText('연결 편집 · 키보드 대안').click()
+  await computed('visual · 실제 입자 시뮬레이션 · 정렬도가 실제 소리 조절')
+
+  // 1) 그림 연결만 끊음 — 소리 연결은 그대로
+  await page.getByRole('button', { name: 'edge-sim-result 연결 해제' }).click()
+  await computed('visual · 실제 입자 시뮬레이션 · 정렬도가 실제 소리 조절')
+  await page.getByRole('button', { name: 'Particles (실제 시뮬레이션)', exact: true }).first().click()
+  await expect(reach).toHaveAttribute('data-reach', 'web-audio sim')
+  await expect(reach).toContainText('실제 입자 시뮬레이션 — 결과에 (소리 등으로) 닿음 → 실제 입자 시뮬레이션이 상태를 계산(그림에는 안 그림)')
+  await expect(reach).not.toContainText('아직 반영 안 됨')
+  await page.screenshot({ path: 'test-results/r0-simreach-1-picture-cut-1440x900.png' })
+  await page.setViewportSize({ width: 900, height: 700 })
+  await computed('visual · 실제 입자 시뮬레이션 · 정렬도가 실제 소리 조절')
+  await expect(reach).toContainText('그림에는 안 그림')
+  await page.screenshot({ path: 'test-results/r0-simreach-1-picture-cut-900x700.png' })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  // 표시가 사실과 같은지: 그림에는 입자가 없고(안 그림), 정렬도는 여전히 소리 변조 지수를 움직인다(계산함)
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await appRuns(page, 0.5)
+  await expect.poll(() => canvas.getAttribute('data-sim')).toBe('')
+  await expect.poll(async () => Number(await meter.getAttribute('data-audio-index')), { timeout: 5000 }).toBeGreaterThan(0)
+
+  // 2) 남은 소리 연결도 끊음 — 이제 입자와 그 입력 위쪽은 결과에 닿지 않는다
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByRole('button', { name: 'edge-sim-fm 연결 해제' }).click()
+  for (const id of chain) {
+    await expect(card(id).locator('.coverage-badge')).toHaveText('결과에 아직 반영 안 됨')
+    await expect(card(id).locator('.module-node')).toHaveAttribute('data-coverage', 'none')
+  }
+  await expect(reach).toHaveAttribute('data-reach', 'none')
+  await expect(reach).toContainText('없음 — 결과가 이 노드를 읽지 않음(결과에 아직 반영 안 됨)')
+  await page.screenshot({ path: 'test-results/r0-simreach-2-sound-cut-1440x900.png' })
+  await page.setViewportSize({ width: 900, height: 700 })
+  for (const id of chain) await expect(card(id).locator('.coverage-badge')).toHaveCount(1)
+  await page.screenshot({ path: 'test-results/r0-simreach-2-sound-cut-900x700.png' })
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  // 3) 실행 취소 한 칸 → 소리 연결이 돌아오고 표시도 1)로 · 한 칸 더 → 처음(그림에 이어짐)
+  await page.getByRole('button', { name: '실행 취소', exact: true }).click()
+  await computed('visual · 실제 입자 시뮬레이션 · 정렬도가 실제 소리 조절')
+  await expect(reach).toContainText('그림에는 안 그림')
+  await page.screenshot({ path: 'test-results/r0-simreach-3-undo-1440x900.png' })
+  await page.getByRole('button', { name: '실행 취소', exact: true }).click()
+  await computed('visual · 실제 입자 시뮬레이션 · 정렬도가 실제 소리 조절')
+  await expect(reach).toContainText('실제 입자 시뮬레이션 — 결과의 그림 입력에 이어짐 → 실제 입자 시뮬레이션(CPU, 상태 있음)')
+})

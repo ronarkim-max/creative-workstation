@@ -37,8 +37,13 @@ describe('CW-301 편집 → 실행 계획', () => {
   it('그래프를 고치면 계획이 바로 바뀐다(입자 → 결과 끊기 → sim 실행자 사라짐)', () => {
     const p = simExampleProject()
     expect(plan(p).nodes.find((n) => n.id === SIM)!.executors).toContain('sim')
+    // R0-SIMREACH-01: 입자가 결과에 닿는 길은 둘(그림 edge-sim-result · 정렬도 → 소리 edge-sim-fm).
+    // 그림 길만 끊으면 정렬도가 아직 소리로 결과에 닿아 입자는 실제로 돈다(SimLive) → sim 실행자는 남는다(그림에는 안 그림).
     const cut = apply(p, [{ type: 'edge.disconnect', args: { edgeId: 'edge-sim-result' } }])
-    expect(plan(cut).nodes.find((n) => n.id === SIM)!.executors).not.toContain('sim')
+    expect(plan(cut).nodes.find((n) => n.id === SIM)!.executors).toContain('sim')
+    // 소리 길까지 끊어 결과로 가는 길이 하나도 없을 때 sim 실행자가 사라진다
+    const off = apply(cut, [{ type: 'edge.disconnect', args: { edgeId: 'edge-sim-fm' } }])
+    expect(plan(off).nodes.find((n) => n.id === SIM)!.executors).not.toContain('sim')
   })
 })
 

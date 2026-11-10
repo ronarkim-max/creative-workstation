@@ -2,6 +2,9 @@
 
 문서 역할은 `README.md`(문서 지도). 항목별 상태는 `STATUS_REGISTRY.md`, 남은 일은 `TASKS.md`, 검사는 `DEV_CHECKS.md`. 2026-11-04 이전 이야기는 `history/CURRENT_STATE_2026-10-31_to_2026-11-04.md`(그대로 옮김).
 
+## 지금 (2026-11-11 08:0x, R0-SIMREACH-01 — worktree `r0-first-fable52`, **Codex 독립 판정 PASS(이 좁은 고침만)**, 로컬 커밋 하나 · push·병합 전)
+- **R0-SIMREACH-01(있던 거짓 표시 하나 고침):** 입자 예제에서 그림 연결만 끊고 "정렬도 → 소리"는 남기면 입자는 계속 도는데, 구조 화면이 Sensor/Noise·Mapper에 "결과에 아직 반영 안 됨"을 붙이고 입자를 실제 입자 계산으로 안 보였다. `plan`이 `SimLive.sync`와 같은 판정(`liveSimIds`)을 쓰게 함 — 그림에 안 이은 입자는 "계산함(그림에는 안 그림)"이라고 말함. 실행·저장·화면 부품은 안 바꿈. 시험: unit 6 + 브라우저 1(설치된 Chrome headless — 계약 명령은 첫 빌드가 느려 한 번 서버 시간 초과, 마지막에 같은 명령으로 6개 통과). 옛 동작을 기대하던 기존 시험 `ucr-slice.test.ts` 한 개는 총괄이 그 본문만 소유를 넓혀 줘서 고침(제목 그대로: 그림만 끊으면 sim 남음 → 소리까지 끊으면 사라짐). **Codex가 따로 확인:** unit 7개 파일 62/62 · typecheck · lint · 계약 그대로의 브라우저 명령 6/6 · 화면 두 크기 · 고치기 전후 덤프 비교. **R0 전체·PK 완료·전체 CI 통과가 아니다.** **남은 것:** 전체 unit에서 `tools/notices.test.ts` 하나 실패(이 PC에 `npm.cmd` 없음 — Codex도 재현, 전부터 있던 문제, 범위 밖이라 안 고침) · 새 시험 7개 시험 목록 파일에 미등록 · 전체 검사·전체 e2e·Electron·실제 스피커·사람 확인 안 함. 보고서 `pk-reports/R0-SIMREACH-01.md`.
+
 ## 지금 (2026-11-09 09:1x, BUILD_SPEC PK-01·PK-02 — 작업 브랜치 `claude/pk-00-20-build`)
 - **PK-01:** Windows CI의 exe 멈춤 원인(정황 확정 — 고친 뒤 통과, 고치기 전 판 부팅 기록은 없음) = `desktop-package.ps1`이 `mcp-hub.cjs`를 안 넣음(밤에 `tools/package-windows.sh`만 고쳤던 같은 결함). 고친 뒤 러너에서 exe 직접 부팅 OK. 다음 결함 = CSS `url(/assets/…)`·data: 글꼴(CSP) → 두 포장 스크립트 같은 규칙 + 글꼴 인라인 안 함. `check` 실패 = 시험 목록 낡음 → 갱신. 3연속 통과는 확인 중. `pk-reports/PK-01.md`.
 - **PK-02:** 00:4x 실제 PC에서 본 "짓기 뒤 Blender 화면 안 돌아옴"의 코드 원인 = 그리기 경로가 예외 한 번에 영영 꺼지고 연결·MCP까지 끊음. 쉬었다 다시 + 장 번호 확인 + reset/status 이유로 고침(fake-sdk·loopback). 실제 Blender 확인은 새 다리 설치 승인 대기 — `REAL_APP_CHECKLIST.md` 2B, `pk-reports/PK-02.md`.

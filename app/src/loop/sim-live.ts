@@ -39,7 +39,7 @@ export function stateSource(p: Project, nodeId: NodeId, portId: string): NodeId 
 /** PD-08 관계 잇기가 지금 실제로 한 일(결과 바퀴마다): 발진기 결합 그래프의 출처·평균 이웃 수·이웃 없는 발진기 수 · 입자 끌림의 출처 */
 export interface RelationNow { topologyFrom?: NodeId; meanDegree?: number; isolated?: number; steerFrom?: NodeId; strength?: number }
 export const liveFormIds = (p: Project): NodeId[] => p.composition.nodeOrder.filter((id) => isForm(p.composition.nodes[id]) && reachesResult(p, id))
-const liveSimIds = (p: Project): NodeId[] => { const base = new Set(resultSimIds(p)); return p.composition.nodeOrder.filter((id) => base.has(id) || (isSimNode(p.composition.nodes[id]) && reachesResult(p, id))) }
+export const liveSimIds = (p: Project): NodeId[] => { const base = new Set(resultSimIds(p)); return p.composition.nodeOrder.filter((id) => base.has(id) || (isSimNode(p.composition.nodes[id]) && reachesResult(p, id))) }
 export const simKey = (p: Project, id: NodeId): string => { const n = p.composition.nodes[id]; if (!n) return ''; const s = simSettings(n); return `${s.count}|${s.seed}` }
 
 /** draws = 그 시뮬레이션의 난수 생성기가 지금까지 뽑은 수(생성 3n + 단계마다 n) — 숨은 상태(난수 위치)를 다시 만들 때 씀(PK-09, trajectory.ts) */
