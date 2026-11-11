@@ -185,7 +185,10 @@ const xyz = (v: [number, number, number]) => v.map((x) => (Math.round(x * 1000) 
  * 드라이버·부모·제약·키프레임·재질)·뒤에 가려진 것을 근거 등급과 함께. 고르기는 읽기만(Blender를 바꾸지 않음) — 그렇게 답했는지 보인다.
  * "누가 만들었나" 줄은 고른 물체 패널(PK-05)과 같은 모양. 구조에 있는 경로면 "구조에서 보기"(실제 값 고치기는 구조 화면 — 기존 확인·되돌리기 길).
  */
-export function BlenderPickPanel({ result, onClear, onShowPath, structurePaths }: { result: BlenderPickResult; onClear: () => void; onShowPath?: (path: string) => void; /** 앱이 받은 Blender 구조의 경로들(있으면 그 줄에 "구조에서 보기") */ structurePaths?: ReadonlySet<string> }) {
+export function BlenderPickPanel({ result, onClear, onShowPath, structurePaths, onTearPath }: { result: BlenderPickResult; onClear: () => void; onShowPath?: (path: string) => void; /** 앱이 받은 Blender 구조의 경로들(있으면 그 줄에 "구조에서 보기") */ structurePaths?: ReadonlySet<string>; /** R0-PICK-TEAR-01: 그 구조 단계를 결과 화면에서 바로 라이브러리로(읽기만 — Blender를 바꾸지 않음). 돌려주는 글 = 한 일 또는 못 한 이유 */ onTearPath?: (path: string) => string }) {
+  // TORN-NOTE-STALE(독립 검토 11-12): 뜯었다는 줄은 그 고르기의 것 — 다른 것을 고르면 따라가지 않는다
+  const [torn, setTorn] = useState<{ of: unknown; note: string } | null>(null)
+  const tornNote = torn?.of === result ? torn.note : null, setTornNote = (note: string) => setTorn({ of: result, note })
   const { reply, items, hit, frame } = result
   const lines = replyLines(reply)
   const show = (it: BlenderPickItem) => {
@@ -197,6 +200,7 @@ export function BlenderPickPanel({ result, onClear, onShowPath, structurePaths }
     <header><strong>고른 것 · Blender {hit ? hit.object : '— 모름'}</strong><button aria-label="고르기 지우기" title="지우기 (Esc)" onClick={onClear}>×</button></header>
     <p className="muted" data-testid="blender-pick-readonly" data-read-only={result.readOnly}>{result.readOnly ? '읽기만 · 고르기는 Blender를 바꾸지 않았어요' : 'Blender 다리가 읽기만이라고 답하지 않았어요(옛 판일 수 있어요)'}</p>
     <ul className="pick-owners" aria-label="누가 만들었나" data-testid="pick-owners">{lines.map((l) => <li key={l}>{l}</li>)}</ul>
+    {tornNote && <p aria-live="polite" className="muted" data-testid="blender-pick-torn">{tornNote}</p>}
     {frame && <p className="muted" data-testid="blender-pick-frame">그 장 · {Math.round(frame.ageMs)}ms 전 · 프레임 {frame.sceneFrame}{frame.nowFrame !== frame.sceneFrame ? `(지금 ${frame.nowFrame})` : ''} · {frame.view === 'CAMERA' ? `카메라 ${frame.camera ?? '?'}${frame.cameraNow && frame.cameraNow !== frame.camera ? `(지금 ${frame.cameraNow})` : ''}` : frame.view === 'ORTHO' ? '직교 보기' : '원근 보기'}{hit ? ` · 맞은 자리 (${xyz(hit.location)})` : ''}</p>}
     {GROUPS.map((g) => {
       const rows = items.filter((it) => KIND_GROUP[it.kind] === g.key)
@@ -208,6 +212,7 @@ export function BlenderPickPanel({ result, onClear, onShowPath, structurePaths }
           return <li key={`${it.kind}-${it.path ?? ''}-${it.name}-${i}`} data-kind={it.kind} data-evidence={it.candidate.evidence} data-path={it.path ?? ''} data-write={it.candidate.owner.writePermission}>
             <span>{it.candidate.why} <span className="muted">· {GRADE[it.candidate.evidence] ?? it.candidate.evidence}{it.candidate.owner.writePermission ? '' : ' · 앱에서 못 고침'}</span></span>
             {at && <button className="link" onClick={() => onShowPath!(at)} title="이 Blender 구조 단계를 구조 화면에서 보기(값 고치기는 거기서 — 확인·되돌리기)">구조에서 보기</button>}
+            {at && onTearPath && <button className="link" onClick={() => setTornNote(onTearPath(at))} title="이 Blender 구조 단계 하나를 지금 값 그대로 라이브러리로(위쪽 단계를 함께 넣으려면 구조 화면의 뜯기에서 고르기) — 읽기만, Blender를 바꾸지 않아요">라이브러리로 뜯기</button>}
           </li>
         })}</ul>
       </section>
@@ -220,7 +225,10 @@ export function BlenderPickPanel({ result, onClear, onShowPath, structurePaths }
  * 고르기는 읽기만(TD를 바꾸지 않음). 한 점에 여러 단계가 섞이면 하나로 정하지 않는다(td-pick.ts가 ambiguous로).
  * "구조에서 보기" = TD 구조 탭. "Blender에서 이어 고르기" = 그 점이 Blender 그림(from_blender)에서 왔을 때만, PK-06 고르기로.
  */
-export function TdPickPanel({ result, onClear, onShowStructure, onFollowBlender }: { result: TdSelection; onClear: () => void; onShowStructure?: () => void; onFollowBlender?: (u: number, v: number) => void }) {
+export function TdPickPanel({ result, onClear, onShowStructure, onFollowBlender, onShowPath, structurePaths, onTearPath }: { result: TdSelection; onClear: () => void; onShowStructure?: () => void; onFollowBlender?: (u: number, v: number) => void; /** R0-PICK-TRACE-02: 그 단계를 구조 화면에서 골라 보임(Blender 고르기와 같은 길) */ onShowPath?: (path: string) => void; /** 앱이 받은 TD 구조의 경로들 — 거기 있는 단계에만 단추(없는 것을 있는 척하지 않음) */ structurePaths?: ReadonlySet<string>; /** R0-PICK-TEAR-01: 그 TD 단계 하나를 그 자리에서 라이브러리로(읽기만) */ onTearPath?: (path: string) => string }) {
+  // TORN-NOTE-STALE(독립 검토 11-12): 뜯었다는 줄은 그 고르기의 것 — 다른 것을 고르면 따라가지 않는다
+  const [torn, setTorn] = useState<{ of: unknown; note: string } | null>(null)
+  const tornNote = torn?.of === result ? torn.note : null, setTornNote = (note: string) => setTorn({ of: result, note })
   const lines = replyLines(result)
   const bl = result.follow.find((f) => f.engine === 'blender')
   return <aside className="object-panel td-pick" aria-label="고른 TD 점" data-testid="td-pick" onContextMenu={(e) => e.stopPropagation()}>
@@ -228,7 +236,10 @@ export function TdPickPanel({ result, onClear, onShowStructure, onFollowBlender 
     <p className="muted" data-testid="td-pick-readonly">읽기만 · 고르기는 TD를 바꾸지 않아요{result.answeredLateMs ? ` · 답이 ${Math.round(result.answeredLateMs)}ms 걸림` : ''}</p>
     <ul className="pick-owners" aria-label="누가 만들었나" data-testid="pick-owners">{lines.map((l) => <li key={l}>{l}</li>)}</ul>
     {result.chain.length > 0 && <section data-group="chain"><h3>그 점까지의 TD 단계 <span className="muted">실제 연결 순서</span></h3>
-      <ul className="object-rules">{result.chain.map((st, i) => <li key={`${st.path}-${i}`} data-path={st.path} data-role={st.role}><span>{st.path} <span className="muted">· {st.type ?? ''}{st.role ? ` · ${st.role}` : ''}</span></span></li>)}</ul></section>}
+      <ul className="object-rules">{result.chain.map((st, i) => <li key={`${st.path}-${i}`} data-path={st.path} data-role={st.role}><span>{st.path} <span className="muted">· {st.type ?? ''}{st.role ? ` · ${st.role}` : ''}</span></span>
+        {onShowPath && structurePaths?.has(st.path) && <button className="link" onClick={() => onShowPath(st.path)} title="이 TD 단계를 구조 화면에서 보기(값 고치기는 거기서 — 확인·되돌리기)">구조에서 보기</button>}
+        {onTearPath && structurePaths?.has(st.path) && <button className="link" onClick={() => setTornNote(onTearPath(st.path))} title="이 TD 단계 하나를 지금 값 그대로 라이브러리로(위쪽 단계를 함께 넣으려면 구조 화면의 뜯기에서 고르기) — 읽기만, TD를 바꾸지 않아요">라이브러리로 뜯기</button>}</li>)}</ul></section>}
+    {tornNote && <p aria-live="polite" className="muted" data-testid="td-pick-torn">{tornNote}</p>}
     <div className="four-actions">
       {onShowStructure && <button className="link" onClick={onShowStructure}>구조에서 보기</button>}
       {bl && onFollowBlender && <button className="link" onClick={() => onFollowBlender(bl.u, bl.v)} title="이 점이 Blender 그림에서 왔어요 — 그 자리를 Blender에 묻기(읽기만)">Blender에서 이어 고르기</button>}

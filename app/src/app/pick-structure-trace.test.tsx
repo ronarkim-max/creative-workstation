@@ -168,3 +168,29 @@ describe('R0-PICK-TRACE-01 결과에서 고른 Blender 물체 → 구조에서 �
     expect(structureStores.blender.moments().length).toBe(moments)
   })
 })
+
+describe('R0-PICK-TEAR-01 결과에서 고른 Blender 물체 → 그 자리에서 라이브러리로 뜯기', () => {
+  const tearButton = (panel: HTMLElement, path: string) => within(panel.querySelector<HTMLElement>(`li[data-path="${path}"]`)!).queryByRole('button', { name: '라이브러리로 뜯기' })
+
+  it('고른 물체 줄의 "라이브러리로 뜯기"가 그 구조 단계를 지금 값 그대로 외부 조각으로 넣는다 — 결과 화면을 떠나지 않고, 다리 쓰기 0번', async () => {
+    structureStores.blender.set(scene(FRONT, BACK))
+    const panel = await pickFront()
+    fireEvent.click(tearButton(panel, '/Front')!)
+    expect(await screen.findByTestId('blender-pick-torn')).toHaveTextContent('뜯었어요 · Front (MESH) · 단계 1개 · 바깥 연결 0곳')
+    expect(screen.getByTestId('blender-pick')).toBeInTheDocument() // 고른 것 패널이 그대로(구조 화면으로 가지 않음)
+    const saved = JSON.stringify(Object.fromEntries(Object.keys(window.localStorage).map((k) => [k, window.localStorage.getItem(k)])))
+    expect(saved).toContain('location_x') // 그 단계의 실제 값이 라이브러리에 남음
+    expect(saved).toContain('1.25')
+    expect(saved).not.toContain('-7.5') // 고르지 않은 물체(Back)의 값은 안 들어감
+    Object.values(writes).forEach((f) => expect(f).not.toHaveBeenCalled())
+    expect(blenderPick).toHaveBeenCalledTimes(1) // 뜯기가 Blender에 다시 묻지 않음
+  })
+
+  it('받은 구조에 그 물체가 없으면 뜯기 단추가 없다(없는 것을 뜯은 척하지 않음)', async () => {
+    structureStores.blender.set(scene(BACK))
+    const panel = await pickFront()
+    expect(tearButton(panel, '/Front')).toBeNull()
+    expect(screen.queryByTestId('blender-pick-torn')).toBeNull()
+  })
+})
+

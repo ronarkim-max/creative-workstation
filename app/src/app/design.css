@@ -120,6 +120,7 @@ body, .workstation { background: var(--bg); color: var(--text); }
 .library-external[data-source="blender"] { border-left-color: var(--m-3d); }
 .library-externals li { position: relative; }
 .library-externals li:has(.library-ext-plug) .library-external { padding-right: 58px; }
+.library-ext-noplug { display: block; margin: -4px 0 10px 16px; font-size: 11px; } /* PLUG-HONEST: 그 조각의 '담긴 것' 줄 바로 아래, 같은 들여쓰기 */
 .library-ext-plug { position: absolute; right: 8px; top: 18px; font-size: 11px; padding: 2px 8px; opacity: .55; } /* 조각 줄 가운데(아래 '담긴 것'을 열어도 그대로) */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .inspector-reach { font-size: 11px; color: var(--muted); margin: 4px 0 8px; }
@@ -184,7 +185,7 @@ body, .workstation { background: var(--bg); color: var(--text); }
 .workstation[data-view=result] > .workspace-toolbar { grid-row: 1; grid-column: 1; z-index: 30; border-bottom: 0; background: linear-gradient(rgba(7,9,13,.92), rgba(7,9,13,.55)); }
 .workstation[data-view=result] > .workspace-viewbar { grid-row: 2; grid-column: 1; z-index: 30; border: 0; background: linear-gradient(rgba(7,9,13,.55), rgba(7,9,13,0)); }
 .workstation[data-view=result] > .mode-content { grid-row: 1 / 4; grid-column: 1; }
-.workstation[data-view=result] > .workspace-error { grid-row: 3; grid-column: 1; align-self: start; z-index: 31; }
+.workstation[data-view=result] > .workspace-error { grid-row: 3; grid-column: 1; align-self: start; z-index: 31; background: #2b1a1c; } /* BANNER-OPAQUE(real-app 2026-11-12): 결과 화면에서는 그림 위에 겹쳐 뜨므로 비치지 않게 — 뒤의 화면 상태 글과 섞여 못 읽던 것 */
 .workstation[data-view=result] > .manual-panel { grid-row: 4; grid-column: 1; }
 .workstation[data-view=result] :is(.workspace-toolbar, .workspace-viewbar) { pointer-events: none; }
 .workstation[data-view=result] :is(.workspace-toolbar, .workspace-viewbar) :is(button, a, input, label, select, nav, [role=status]) { pointer-events: auto; }

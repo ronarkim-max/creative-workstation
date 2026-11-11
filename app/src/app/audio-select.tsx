@@ -18,6 +18,9 @@ import { TAP_HEARD, tapStoreFor, tapStoreOf, audioTearItem, hzAtY, overview, sam
 const EVIDENCE: Record<string, string> = { RUNTIME_OBSERVED: '관찰', SOURCE_VERIFIED: '코드 확인', HYPOTHESIS: '가설(추정)', EXPERIMENT_SUPPORTED: '실험 지지', RECONSTRUCTED: '재구성', UNAVAILABLE: '모름' }
 const WIDTH = 720, WAVE_H = 56, SPEC_H = 150, COLS = 240, ROWS = 64
 
+/** TAP-HONEST: 탭(기록기)이 못 켜졌으면 "소리 노드가 이어져 있나요?"라고 엉뚱하게 묻지 않고 그 이유를 말한다 */
+const tapFailed = (t: string | undefined) => typeof t === 'string' && t !== 'ready' && t !== 'not-started'
+
 interface Snap { from: number; to: number; pcm: Float32Array; source: string }
 
 export function AudioSelect({ voice, project, revision, onShowNode, onTorn }: {
@@ -41,7 +44,7 @@ export function AudioSelect({ voice, project, revision, onShowNode, onTorn }: {
 
   const take = () => {
     const end = store.latestFrame(), start = store.earliestFrame()
-    if (end === null || start === null || !store.sampleRate) { setSnap(null); setMessage(audioState === 'on' ? '아직 기록된 소리가 없어요 — 결과의 소리 입력에 소리 노드가 이어져 있나요?' : '소리를 켜고 흐른 소리만 고를 수 있어요(소리 켜기)'); return }
+    if (end === null || start === null || !store.sampleRate) { setSnap(null); setMessage(audioState !== 'on' ? '소리를 켜고 흐른 소리만 고를 수 있어요(소리 켜기)' : tapFailed(voice.tapEngine) ? `소리를 기록하지 못하고 있어요 — ${voice.tapEngine}` : '아직 기록된 소리가 없어요 — 결과의 소리 입력에 소리 노드가 이어져 있나요?'); return }
     const heard = store.rings.get(TAP_HEARD)
     let pcm: Float32Array, source: string
     if (heard && heard.end !== null) { pcm = heard.read(start, end).pcm; source = '들린 소리(리미터 뒤)' }

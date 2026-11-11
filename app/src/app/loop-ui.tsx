@@ -24,13 +24,14 @@ export function Sparkline({ values, width = 120, height = 28, label }: { values:
   return <svg className="sparkline" width={width} height={height} viewBox={`0 0 ${width} ${height}`} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}><path d={d} fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>
 }
 
-export function Toast({ text, action, onAction, onDone }: { text: string; action?: string; onAction?: () => void; onDone: () => void }) {
+export function Toast({ text, action, onAction, onDone, leaving = false }: { text: string; action?: string; onAction?: () => void; onDone: () => void; leaving?: boolean }) {
   // TOAST-STUCK(real-app 2026-11-07): onDone은 부모가 그릴 때마다 새 함수라, 그것을 기다림 조건에 넣으면 TD 그림·구조가 올 때마다
   // 시계가 처음부터 다시 돌아 알림이 영영 안 닫혔다. 최신 onDone은 ref로 보고, 시계는 글·단추가 바뀔 때만 다시 건다.
   const done = useRef(onDone)
   useEffect(() => { done.current = onDone })
   useEffect(() => { const t = setTimeout(() => done.current(), action ? 6000 : 2600); return () => clearTimeout(t) }, [text, action])
-  return <div className="loop-toast" role="status">{text}{action && <button onClick={() => { onAction?.(); onDone() }}>{action}</button>}</div>
+  // NOTICE-ONE-STATUS(2026-11-11): 새 알림에 자리를 내주고 사라지는 중(약 0.2초)인 알림은 더 이상 "지금 알림"이 아니다 — role=status는 늘 하나(예전 그대로).
+  return <div className="loop-toast" role={leaving ? undefined : 'status'} aria-hidden={leaving || undefined}>{text}{action && <button tabIndex={leaving ? -1 : undefined} onClick={() => { onAction?.(); onDone() }}>{action}</button>}</div>
 }
 
 interface Editing { id: string; field: 'name' | 'tags' | 'folder'; value: string }
@@ -88,7 +89,9 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
   const sceneObjects = blenderScene ? blenderScene.structure.ops.filter((o) => o.family === 'OBJ').map((o) => ({ path: o.path, name: o.name })) : []
   const [plugFor, setPlugFor] = useState<{ id: string; target: string } | null>(null)
   const [binds, setBinds] = useState<Record<string, PlugBind>>({})
-  const canPlug = (item: ExternalItem) => !!onPlugExternal && (item.source === 'td' ? !!window.creativeConnections?.tdPlug : !!window.creativeConnections?.blenderPlug && sceneObjects.length > 0)
+  /** PLUG-HONEST(real-app 2026-11-12): 물체만 뜯은 Blender 조각은 꽂을 모디파이어가 없다 — 고른 뒤에야 거절하지 않고 처음부터 단추 대신 이유를 보인다 */
+  const bareObject = (item: ExternalItem) => item.source === 'blender' && !item.ops.some((o) => o.family === 'MOD')
+  const canPlug = (item: ExternalItem) => !!onPlugExternal && (item.source === 'td' ? !!window.creativeConnections?.tdPlug : !!window.creativeConnections?.blenderPlug && sceneObjects.length > 0 && !bareObject(item))
   const startPlug = (item: ExternalItem) => {
     if (item.source === 'td') { onPlugExternal?.(item, undefined, binds[item.id]); return }
     const own = item.ops.find((o) => o.family === 'OBJ')?.name ?? sceneObjects.find((o) => item.sockets.some((k) => k.from === o.path))?.name
@@ -172,7 +175,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
     { id: 'delete', label: '지우기', hint: 'Del', danger: true, onSelect: () => remove(item) },
   ]
   const extMenuEntries = (item: ExternalItem): MenuEntry[] => [
-    { id: 'plug-ext', label: item.source === 'td' ? 'TouchDesigner에 꽂기' : 'Blender에 꽂기', disabled: !canPlug(item), hint: canPlug(item) ? undefined : item.source === 'td' ? 'TD 연결 필요' : 'Blender 장면을 받으면', onSelect: () => startPlug(item) },
+    { id: 'plug-ext', label: item.source === 'td' ? 'TouchDesigner에 꽂기' : 'Blender에 꽂기', disabled: !canPlug(item), hint: canPlug(item) ? undefined : item.source === 'td' ? 'TD 연결 필요' : bareObject(item) ? '물체만 뜯은 조각 — 모디파이어 없음' : 'Blender 장면을 받으면', onSelect: () => startPlug(item) },
     { separator: true, id: 'e0' },
     { id: 'rename', label: '이름 바꾸기', hint: 'F2', onSelect: () => startEdit(item, 'name') },
     { id: 'tags', label: '태그 붙이기', onSelect: () => startEdit(item, 'tags') },
@@ -241,6 +244,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
             </div>
           </div>
           <FragmentFidelityNote item={item} bind={binds[item.id]} onBind={(b) => setBinds((all) => ({ ...all, [item.id]: b }))} />
+          {bareObject(item) && <small className="muted library-ext-noplug" data-testid="library-ext-noplug" title="꽂기는 조각의 모디파이어 줄을 다른 물체 모양에 새 물체로 얹는 일이에요. 이 조각은 물체만 담겨 얹을 것이 없어요 — 결과에서 모디파이어 줄(이 모양을 만든 것)을 뜯으면 꽂을 수 있어요">물체만 · 꽂을 모디파이어 없음</small>}
           {canPlug(item) && plugFor?.id !== item.id && <button className="library-ext-plug" title={item.source === 'td' ? 'TouchDesigner 결과 앞에 끼우기(우리 /cw_plugged 안에만 만들어요, 실행 취소로 빼기)' : 'Blender 물체를 골라 그 모양에 이 모디파이어 줄을 새 물체로 꽂기(우리 CW_Plugged 컬렉션에만, 원래 물체는 그대로, 실행 취소로 빼기)'} aria-label={`${item.name} ${item.source === 'td' ? 'TouchDesigner' : 'Blender'}에 꽂기`} onClick={() => startPlug(item)}>꽂기</button>}
           {plugFor?.id === item.id && <div className="library-plug-target" role="group" aria-label={`${item.name} 꽂을 물체`}>
             <select aria-label="꽂을 물체" value={plugFor.target} onChange={(e) => setPlugFor({ id: item.id, target: e.target.value })}>{sceneObjects.map((o) => <option key={o.path} value={o.name}>{o.name}</option>)}</select>
