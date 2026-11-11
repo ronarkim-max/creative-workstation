@@ -303,7 +303,10 @@ test('PD-07 AI가 쓴 새 소리 계산 법칙(W3 — 샘플마다 계산하는 
   await voices.locator('span', { hasText: '주기 배가 혼돈 소리(AI)' }).getByRole('button', { name: '이것만' }).click()
   const meter = page.getByTestId('audio-plug-meter')
   await expect(meter).toHaveAttribute('data-audio-heard', /^[^,]+$/)
-  const pitch = async () => { const xs: number[] = []; for (let i = 0; i < 15; i++) { await page.waitForTimeout(80); xs.push(Number(await meter.getAttribute('data-audio-zc'))) } xs.sort((a, b) => a - b); return xs[7]! }
+  // FLAKY-CAUSES-01(2026-11-11, 재서 확인): 표본 15개를 시험 쪽에서 하나씩 읽으면(기다림 80ms + 읽기 한 번씩 = 왕복 30번) 결과 화면 + 소리가 도는 동안 이 2코어 기계에서
+  // 왕복 한 번이 130~240ms라(화면은 약 20fps) 높이 한 번 재는 데 4.8~8.6초, 가끔 10초를 넘었다 → 아래 poll(10초)이 **한 번도 다 재지 못하고** 시간 초과
+  // (실행 취소·식·소리는 정상: 108 → 323 → 108Hz). 같은 표본(80ms 간격 15개의 가운데 값)을 페이지 안에서 한 번에 잰다(실측 약 2초) — 문턱·제한 시간은 그대로.
+  const pitch = () => meter.evaluate(async (node) => { const el = node as unknown as { dataset: Record<string, string | undefined> }; const xs: number[] = []; for (let i = 0; i < 15; i++) { await new Promise((r) => setTimeout(r, 80)); xs.push(Number(el.dataset.audioZc ?? 0)) } xs.sort((a, b) => a - b); return xs[7]! })
   await expect.poll(async () => Number(await meter.getAttribute('data-audio-level'))).toBeGreaterThan(0.005)
   const before = await pitch()
   // 구조에서 그 노드의 식 한 줄: 110 → 330
