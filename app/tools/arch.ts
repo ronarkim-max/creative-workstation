@@ -2,7 +2,8 @@
  * 구조 지킴(STRUCT-WIRING-01, 2026-11-11) — 기능이 늘 때 배선이 엉키지 않게 기계로 지키는 세 가지.
  *   1. 층: model → (아무것도 안 봄) · loop → model · app → loop·model. 거꾸로 가는 import는 실패.
  *   2. 순환: 실행되는 import(값)의 순환은 0. 형식만(import type) 순환은 지금 크기보다 커지지 않게.
- *   3. 크기: 한 파일이 SOFT_LIMIT를 넘으면 실패. 이미 넘는 파일은 arch-budget.json의 상한까지만(줄면 상한도 내린다).
+ *   3. 크기: 한 파일이 arch-budget.json의 softLimit(바이트 — 한 번에 읽고 한 가지 책임으로 설명할 수 있는 크기, 약 400~500줄)를 넘으면 실패.
+ *      이미 넘는 파일은 같은 파일의 files 상한까지만(줄면 상한도 내린다). 수는 그 JSON 한 곳에만 둔다.
  * 왜: 큰 파일 하나에 모든 기능이 지나가면 (a) 고칠 때마다 AI·사람이 그 파일 전체를 읽고 (b) 작업자끼리 같은 줄에서 부딪힌다.
  * 상한을 넘겼을 때: 새 기능은 자기 파일(훅·모듈)로 빼는 것이 기본. 정말 그 파일에 있어야 하면 arch-budget.json을 고치고 이유를 커밋에 적는다
  * (test-inventory.json과 같은 방식 — 검사를 끄는 것이 아니라 일부러 바꾼 것을 남긴다).
@@ -14,7 +15,6 @@ import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 
 export const APP = resolve(new URL('..', import.meta.url).pathname)
-export const SOFT_LIMIT = 40_000 // 바이트. 한 번에 읽고 한 가지 책임으로 설명할 수 있는 크기(약 400~500줄)
 /** 층 순서: 앞의 것은 뒤의 것을 import하지 않는다 */
 export const LAYERS = ['model', 'loop', 'app'] as const
 
@@ -133,12 +133,14 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.
   const top = (m: [string, number][], k: number) => m.sort((a, b) => b[1] - a[1]).slice(0, k).map(([f, c]) => `${f}(${c})`).join(' ')
   const sizes = sizedFiles(), budget = readBudget()
   console.log(`제품 파일 ${g.files.length}개 · 층 사이 연결: ${Object.entries(edges).map(([k, c]) => `${k} ${c}`).join(' · ')}`)
-  console.log(`층 위반 ${layerViolations(g).length} · 값 순환 ${cycles(g.files, (f) => g.value.get(f)!).length} · 형식 포함 순환 묶음 크기 ${cycles(g.files, all).map((c) => c.length).join(',') || 0}`)
+  const valueCycles = cycles(g.files, (f) => g.value.get(f)!), typeCycles = cycles(g.files, all)
+  console.log(`층 위반 ${layerViolations(g).length} · 값 순환 ${valueCycles.length} · 형식 포함 순환 묶음 크기 ${typeCycles.map((c) => c.length).join(',') || 0}`)
   console.log(`가장 많이 읽히는 파일: ${top([...fanIn], 10)}`)
   console.log(`가장 많이 읽는 파일: ${top(g.files.map((f) => [f, all(f).length]), 8)}`)
   console.log(`큰 파일(상한 ${budget.softLimit}바이트 넘음 — 괄호는 상한까지 남은 바이트):`)
   for (const [f, size] of [...sizes].filter(([, s]) => s > budget.softLimit).sort((a, b) => b[1] - a[1])) console.log(`  ${size} ${f} (${budget.files[f] === undefined ? '상한 없음!' : budget.files[f]! - size})`)
-  const bad = [...layerViolations(g), ...sizeViolations(sizes, budget)]
+  // 순환도 끝 코드에 넣는다(머리말 2번 — 시험과 같은 기준): 값 순환은 0, 형식 포함 순환 묶음은 typeCycleMax까지
+  const bad = [...layerViolations(g), ...valueCycles.map((c) => `값 순환: ${c.join(' ')}`), ...typeCycles.filter((c) => c.length > budget.typeCycleMax).map((c) => `형식 포함 순환 묶음 ${c.length}개 > 상한 ${budget.typeCycleMax}(arch-budget.json typeCycleMax): ${c.join(' ')}`), ...sizeViolations(sizes, budget)]
   for (const b of bad) console.log(`  ✗ ${b}`)
   process.exit(bad.length ? 1 : 0)
 }

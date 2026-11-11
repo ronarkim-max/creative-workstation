@@ -21,11 +21,17 @@ test('IPC rejects other windows, subframes, navigated frames and null frames',()
  const {ipc,frame,sender,calls}=shell();
  const quiet=[]; // 믿는 화면에서 불렀을 때 connections.cjs를 부르지 않은 채널
  for(const [channel,handle] of Object.entries(ipc)){
+  const untouched=calls.length; // 믿지 못할 화면의 네 시도 앞 — 거절은 connections.cjs에 닿기 **전에** 나야 한다
   for(const event of [{sender:{},senderFrame:frame},{sender,senderFrame:{...frame}},{sender,senderFrame:null}])assert.throws(()=>handle(event,{}),channel);
   frame.url='file:///outside.html';assert.throws(()=>handle({sender,senderFrame:frame},{}),channel);
+  assert.equal(calls.length,untouched,`${channel}: 거절된 화면인데 assertTrustedFrame 앞에서 connections.cjs를 부름`);
   frame.url=pathToFileURL(path.join(__dirname,'ui/index.html')).href;
   const before=calls.length;handle({sender,senderFrame:frame},{test:true});
-  if(calls.length===before)quiet.push(channel);
+  // 믿는 화면의 한 번 부름 = connections.cjs 정확히 1번(QUIET_CHANNELS는 0번). 지금 예외는 없다 — 정말 여러 번 불러야 하는 채널이 생기면
+  // 이 검사를 느슨하게 하지 말고 채널별 정확한 수를 이유와 함께 표로 적는다.
+  const added=calls.length-before,want=QUIET_CHANNELS.includes(channel)?0:1;
+  if(added===0)quiet.push(channel);
+  assert.equal(added,want,`${channel}: 믿는 화면에서 connections.cjs 호출 ${added}번(기대 ${want}번)`);
  }
  // IPC-PARITY-01: 손으로 세던 수(58) 대신 — 모든 채널은 믿는 화면에서만 connections.cjs에 닿고, 닿지 않는 채널은 아래 것뿐
  // (라이브러리 파일 · 분석 사본은 제 모듈이 처리 — library-store.test · source-intake.test가 따로 시험). 새 IPC는 이 목록을 고칠 필요가 없다;
