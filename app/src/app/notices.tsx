@@ -3,12 +3,27 @@
  * 안의 내용은 예전 Toast 그대로(role=status · 같은 글 · 같은 닫힘 시간 2.6초/단추 있으면 6초) — 시험·사람이 읽는 것이 같다.
  * 한 번에 하나(새 알림이 앞 알림을 바꿈) = 예전 동작. 바꾼 것: 오른쪽 아래 재질 카드, 움직임 줄이기 설정이면 움직임 없음.
  */
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { Toaster, toast as sonner } from 'sonner'
 import { Toast } from './loop-ui.tsx'
 
 const NOTICE_ID = 'cw-app-notice'
 export interface Notice { text: string; undo?: () => void; id: number }
+
+/**
+ * NOTICE-ONE-STATUS(2026-11-11, 재현으로 확인): 알림마다 제 칸을 쓰게 된 뒤(아래 R0-NOTICE-SWALLOW-01) 새 알림이 오면 앞 알림의 칸이
+ * 사라지는 움직임(약 0.2초 — 잰 값 218ms) 동안 화면 구조에 남아 role=status가 **둘**이 됐다(서로 다른 정상 알림 둘 — 중복 발생 아님).
+ * 예전에는 늘 하나였다(화면 읽기 프로그램·시험이 "지금 알림"을 하나로 읽음). 지금 알림의 id를 여기 두고, 제 id가 아닌 칸은
+ * 같은 모양으로 사라지기만 하고 status가 아니다. 칸을 따로 쓰는 것(삼킴 고침)은 그대로.
+ */
+let currentSid: string | null = null
+const sidListeners = new Set<() => void>()
+const setCurrentSid = (sid: string | null) => { if (sid === currentSid) return; currentSid = sid; for (const l of sidListeners) l() }
+const subscribeSid = (l: () => void) => { sidListeners.add(l); return () => { sidListeners.delete(l) } }
+function NoticeBody({ sid, text, undo, onDone }: { sid: string; text: string; undo?: () => void; onDone: () => void }) {
+  const current = useSyncExternalStore(subscribeSid, () => currentSid)
+  return <Toast text={text} action={undo ? '되돌리기' : undefined} onAction={undo} onDone={onDone} leaving={current !== sid} />
+}
 
 /**
  * R0-NOTICE-SWALLOW-01(2026-11-11, 재현으로 확인): 전에는 모든 알림이 같은 sonner id 하나를 썼다. 앞 알림이 닫히기 시작한 뒤 약 240ms
@@ -21,11 +36,12 @@ export function NoticeHost({ notice, onDone }: { notice: Notice | null; onDone: 
   const shown = useRef<string | null>(null)
   useEffect(() => {
     const prev = shown.current
-    if (!notice) { if (prev) sonner.dismiss(prev); shown.current = null; return }
+    if (!notice) { if (prev) sonner.dismiss(prev); shown.current = null; setCurrentSid(null); return }
     const sid = `${NOTICE_ID}-${notice.id}`, nid = notice.id
     if (prev && prev !== sid) sonner.dismiss(prev)
     shown.current = sid
-    sonner.custom(() => <Toast key={nid} text={notice.text} action={notice.undo ? '되돌리기' : undefined} onAction={notice.undo} onDone={() => onDone(nid)} />,
+    setCurrentSid(sid) // 앞 알림은 이 순간부터 status가 아님(사라지는 움직임만)
+    sonner.custom(() => <NoticeBody key={nid} sid={sid} text={notice.text} undo={notice.undo} onDone={() => onDone(nid)} />,
       { id: sid, duration: Infinity, unstyled: true, className: 'cw-sonner' })
   }, [notice, onDone])
   return <Toaster position="bottom-right" offset={{ bottom: 44, right: 56 }} gap={8} visibleToasts={1} toastOptions={{ unstyled: true }} />

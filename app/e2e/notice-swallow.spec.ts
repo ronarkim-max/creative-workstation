@@ -37,3 +37,30 @@ test('앞 알림이 닫히는 바로 그 무렵(-20 ~ +260ms)에 온 새 알림�
     expect(shownMs, `+${d}ms: 닫힘 시계가 제때 닫음`).toBeLessThan(3300)
   }
 })
+
+// NOTICE-ONE-STATUS(2026-11-11): 앞 알림이 아직 떠 있을 때 새 알림이 오면(예: 연달아 두 번 뜯기) role=status는 늘 하나 —
+// 고치기 전(a1707d1): 앞 알림의 칸이 사라지는 움직임 약 0.2초 동안 status가 둘이었고, "알림 하나"를 찾는 시험·화면 읽기가 둘에 걸렸다.
+test('앞 알림이 떠 있는 동안 온 새 알림: 지금 알림(role=status)은 늘 하나이고, 새 알림은 제 시간 동안 보인다', { tag: '@realtime' }, async ({ page }) => {
+  await page.goto('/?start=example')
+  await expect(page.getByRole('button', { name: '명령 검색' })).toBeVisible()
+  const res = await page.evaluate(`new Promise((resolve) => {
+    const seen = { max: 0, a: 0, c: 0, cFirst: null, cLast: null }
+    const t0 = performance.now()
+    const tick = () => {
+      const now = performance.now() - t0
+      const els = [...document.querySelectorAll('[role=status]')].filter((e) => /앞 알림 하나|새 알림 하나/.test(e.textContent || '') && e.getClientRects().length > 0)
+      seen.max = Math.max(seen.max, els.length)
+      if (els.some((e) => e.textContent.includes('앞 알림 하나'))) seen.a++
+      if (els.some((e) => e.textContent.includes('새 알림 하나'))) { seen.c++; if (seen.cFirst === null) seen.cFirst = now; seen.cLast = now }
+      if (now > 600 + 3400) { resolve(seen); return }
+      requestAnimationFrame(tick)
+    }
+    dispatchEvent(new CustomEvent('cw-app-notice', { detail: '앞 알림 하나' }))
+    requestAnimationFrame(tick)
+    setTimeout(() => dispatchEvent(new CustomEvent('cw-app-notice', { detail: '새 알림 하나' })), 600)
+  })`) as { max: number; a: number; c: number; cFirst: number | null; cLast: number | null }
+  expect(res.a, '앞 알림이 보였다').toBeGreaterThan(5)
+  expect(res.c, '새 알림이 보였다').toBeGreaterThan(5)
+  expect(res.max, '같은 순간 status 알림 수').toBe(1)
+  expect(res.cLast! - res.cFirst!, '새 알림이 보인 시간(정상 약 2600ms)').toBeGreaterThan(2200)
+})
