@@ -3,7 +3,7 @@
  "softLimit": 40000,
  "typeCycleMax": 12,
  "files": {
-  "desktop/connections.cjs": 125000,
+  "desktop/connections.cjs": 31000,
   "app/src/app/App.tsx": 92000,
   "app/src/app/td-structure-view.tsx": 48000,
   "app/src/loop/trajectory.ts": 64000,
