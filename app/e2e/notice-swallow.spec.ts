@@ -5,6 +5,7 @@
  * 시각은 페이지 안에서 잰다(프레임마다) — 시험 쪽 대기 시간에 기대지 않음.
  */
 import { expect, test } from './fixtures.ts'
+import { expectNoNotice } from './wait.ts'
 
 const measure = (d: number, tag: string) => ({ d, tag })
 test('앞 알림이 닫히는 바로 그 무렵(-20 ~ +260ms)에 온 새 알림도 제 시간(약 2.6초) 동안 보인다', { tag: '@realtime' }, async ({ page }) => {
@@ -94,16 +95,32 @@ test('같은 순간에 온 서로 다른 알림 셋: 온 순서대로 같은 자
   expect(res.runs[2]![1], '마지막 알림은 제 시간(약 2600ms)').toBeGreaterThan(2200)
 })
 
-test('중복·오래된 알림: 같은 글이 연달아 오면 한 번만, 줄이 넘치면 가장 오래 기다린 것부터 버리고 최신 것은 남는다', { tag: '@realtime' }, async ({ page }) => {
-  test.setTimeout(40_000)
+test('같은 글·넘침: 같은 글이 연달아 와도 온 만큼 차례로 보이고(서로 다른 일), 줄이 넘치면 가장 오래 기다린 것부터 버리고 최신 것은 남는다', { tag: '@realtime' }, async ({ page }) => {
+  test.setTimeout(60_000)
   await page.goto('/?start=example')
   await expect(page.getByRole('button', { name: '명령 검색' })).toBeVisible()
-  const dup = await sentAtOnce(page, ['같은 일이 됐어요', '같은 일이 됐어요', '같은 일이 됐어요'], 3400)
-  expect(dup.runs.map((r) => r[0])).toEqual(['같은 일이 됐어요'])
-  expect(dup.runs[0]![1], '한 번만, 제 시간만큼(세 번 이어 붙지 않음)').toBeLessThan(3200)
+  // 같은 글 셋 = 1초 + 1초 + 제 시간 2.6초(합쳐서 한 번만 보이면 약 2.6초에 끝난다 — NOTICE-QUEUE-02 전의 동작)
+  const same = await sentAtOnce(page, ['같은 일이 됐어요', '같은 일이 됐어요', '같은 일이 됐어요'], 5600)
+  expect(same.runs.map((r) => r[0])).toEqual(['같은 일이 됐어요'])
+  expect(same.runs[0]![1], '세 번이 이어 보인 시간(약 4600ms)').toBeGreaterThan(3900)
+  expect(same.max).toBe(1)
   await expect(page.locator('.loop-toast')).toHaveCount(0)
   // 열 개가 한꺼번에: 지금 알림 1 + 기다리는 줄 6 = 일곱 개가 보이고, 가장 오래 기다린 2~4번이 빠진다(1번은 이미 보이는 중)
   const many = await sentAtOnce(page, Array.from({ length: 10 }, (_, i) => `일 ${i + 1}번`), 13_000)
   expect(many.runs.map((r) => r[0])).toEqual(['일 1번', '일 5번', '일 6번', '일 7번', '일 8번', '일 9번', '일 10번'])
   expect(many.max).toBe(1)
 })
+
+test('줄에 서 있는 알림도 "없다" 확인에 걸린다: 앞 알림 뒤에서 기다리는 글이 <html data-notice-line>에 보인다', { tag: '@realtime' }, async ({ page }) => {
+  await page.goto('/?start=example')
+  await expect(page.getByRole('button', { name: '명령 검색' })).toBeVisible()
+  await expectNoNotice(page, '나오면 안 되는 글')
+  await page.evaluate(`dispatchEvent(new CustomEvent('cw-app-notice', { detail: '앞 알림' })); dispatchEvent(new CustomEvent('cw-app-notice', { detail: '나오면 안 되는 글' }))`)
+  // 이 순간 화면에는 '앞 알림'만 보인다 — 보이는 것만 보던 확인은 여기서 "없음"으로 지나쳤다
+  await expect.poll(async () => page.locator('html').getAttribute('data-notice-line')).toBe(JSON.stringify(['앞 알림', '나오면 안 되는 글']))
+  expect(await page.getByRole('status').filter({ hasText: '나오면 안 되는 글' }).count()).toBe(0)
+  await expect(expectNoNotice(page, '나오면 안 되는 글')).rejects.toThrow(/알림 줄/)
+  // 다 지나가면 값도 비워진다
+  await expect(page.locator('html')).not.toHaveAttribute('data-notice-line', /.+/, { timeout: 8000 })
+})
+

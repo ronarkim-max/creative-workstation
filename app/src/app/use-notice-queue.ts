@@ -16,5 +16,7 @@ export function useNoticeQueue(): { notice: Notice | null; notify: (text: string
     const t = setTimeout(() => setQueue((q) => advanceNotice(q, Math.max(performance.now(), from + wait) + 1)), wait)
     return () => clearTimeout(t)
   }, [queue])
+  // 진단 값(읽기 전용, 화면에 안 보임): 지금 알림 + 기다리는 줄의 글 — "이 알림은 나오면 안 된다"를 보는 시험이 줄에 서 있는 것까지 한 번에 볼 수 있게(NOTICE-QUEUE-02).
+  useEffect(() => { const el = document.documentElement, line = [...(queue.current ? [queue.current] : []), ...queue.pending].map((p) => p.text); if (line.length) el.dataset.noticeLine = JSON.stringify(line); else delete el.dataset.noticeLine }, [queue])
   return { notice: queue.current, notify, close }
 }

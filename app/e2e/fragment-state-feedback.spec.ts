@@ -7,7 +7,7 @@
  */
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
-import { recordedAtLeast } from './wait.ts'
+import { expectNoNotice, recordedAtLeast } from './wait.ts'
 
 const SURFACE = '3D 형태 (실제 표면 계산)'
 const PASTED = `${SURFACE} · 붙임`
@@ -70,14 +70,14 @@ async function scenario(page: Page, size: string) {
   await expect(pasted(page)).toHaveCount(1)
   // 아직 잇지 않음: 기다리는 것은 실패가 아니다
   await page.waitForTimeout(400)
-  await expect(status(page, '담은 상태를 넣지 못했어요')).toHaveCount(0)
+  await expectNoNotice(page, '담은 상태를 넣지 못했어요')
 
   // 붙인 노드를 직접 고친다: Inspector의 Detail 4 → 3(다른 메시 = 담은 상태와 크기가 다름)
   const detail = page.getByRole('spinbutton', { name: 'Detail 값' })
   await expect(detail).toHaveValue('4')
   await detail.fill('3'); await detail.press('Enter')
   await expect(detail).toHaveValue('3')
-  await expect(status(page, '담은 상태를 넣지 못했어요')).toHaveCount(0) // 고치기만으로는 시도가 아님
+  await expectNoNotice(page, '담은 상태를 넣지 못했어요') // 고치기만으로는 시도가 아님
 
   await connectEnergyToMod(page)
   // 실제 시도가 실패 → 기존 알림 칸에 한 번: 어느 노드가 처음부터 시작했는지
@@ -154,7 +154,7 @@ async function countScenario(page: Page, size: string) {
   const node = page.locator('.react-flow__node', { hasText: PASTED_P })
   await expect(node).toHaveCount(1)
   await page.waitForTimeout(400)
-  await expect(status(page, '담은 상태를 넣지 못했어요')).toHaveCount(0) // 잇기 전 기다림은 실패가 아님
+  await expectNoNotice(page, '담은 상태를 넣지 못했어요') // 잇기 전 기다림은 실패가 아님
 
   // 붙인 입자 노드를 Inspector에서 직접 고친다: Count 300 → 200(담은 상태의 열쇠 300|11과 달라짐)
   // 붙인 조각은 노드 3개(Sensor/Noise · Mapper · 입자)라 구조에서 붙인 입자 노드를 눌러 고른다
@@ -163,7 +163,7 @@ async function countScenario(page: Page, size: string) {
   await expect(count).toHaveValue('300')
   await count.fill('200'); await count.press('Enter')
   await expect(count).toHaveValue('200')
-  await expect(status(page, '담은 상태를 넣지 못했어요')).toHaveCount(0) // 고치기만으로는 시도가 아님
+  await expectNoNotice(page, '담은 상태를 넣지 못했어요') // 고치기만으로는 시도가 아님
 
   // 구조의 기존 연결 편집으로 붙인 입자의 Coherence → 소리 Mod(기존 연결 교체) — 실제 edge.connect 명령
   const id = await node.first().getAttribute('data-id')
@@ -189,7 +189,7 @@ async function countScenario(page: Page, size: string) {
   await count.fill('150'); await count.press('Enter')
   await expect(count).toHaveValue('150')
   await page.waitForTimeout(800)
-  await expect(status(page, '담은 상태를 넣지 못했어요')).toHaveCount(0)
+  await expectNoNotice(page, '담은 상태를 넣지 못했어요')
   const undo = page.getByRole('button', { name: '실행 취소', exact: true })
   await undo.click()
   await expect(count).toHaveValue('200')

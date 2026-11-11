@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.ts'
-import { recordedAtLeast } from './wait.ts'
+import { expectNoNotice, recordedAtLeast } from './wait.ts'
 import { dragPick, storedLibrary, tearSomething } from './loop-helpers.ts'
 
 // 잡기·물체 고르기·뜯기·꽂기·여기서부터 다시·시작 카드·미리 보기 — 예전 loop.spec.ts(2776줄)를 주제별로 나눈 것 중 하나(시험 내용·이름 그대로, STRUCT-WIRING-01)
@@ -142,13 +142,13 @@ test('구조 화면이나 입력 중에는 C가 뜯기로 동작하지 않고, �
   await dragPick(page)
   await page.getByRole('button', { name: '구조', exact: true }).click()
   await page.keyboard.press('c')
-  await expect(page.getByRole('status').filter({ hasText: '뜯었어요' })).toHaveCount(0)
+  await expectNoNotice(page, '뜯었어요')
   await page.getByRole('button', { name: '결과', exact: true }).click()
   await page.getByRole('button', { name: '라이브러리', exact: true }).click()
   const search = page.getByRole('searchbox', { name: '라이브러리 검색' })
   await search.fill('c')
   await expect(search).toHaveValue('c')
-  await expect(page.getByRole('status').filter({ hasText: '뜯었어요' })).toHaveCount(0)
+  await expectNoNotice(page, '뜯었어요')
 })
 
 test('잡은 것의 움직이는 방식을 끌어다 놓으면 3D 물체가 그렇게 움직이고, 세기·새롭게·끄기·빼기·Undo가 된다', { tag: '@core' }, async ({ page }) => {
