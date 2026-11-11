@@ -181,3 +181,30 @@
 | PK-18 외부 쓰기 거래 | 계약 v0만 — `loop/external-transaction.ts`(상태 기계·기록) · 데스크톱·다리 연결 NOT STARTED(C 배정) | unit 5 | **UNVERIFIED** | 이 전까지 새 자동 쓰기 켜지 않음(사용자 규칙 5) |
 | PK-12 AI 관찰 루프 | PARTIAL — 1단계 `loop/evidence-observer.ts`(고치기 반복에 실행 계약 근거, 새로 생긴 문제만) · AI 패널 연결 | unit 3 | **UNVERIFIED** | 실제 AI 두 경로 비교·PCM/선택 증거 묶음 남음 · `pk-reports/PK-12.md` |
 | PK-08 소리 구간 선택 | IMPLEMENTED(PR #70 통합 + 결과 화면 '소리 고르기') — 목소리별 탭·STFT 대역 몫·이유·규칙 열기·뜯기·다른 소리에 잇기 | unit 26 · jsdom · e2e 3(로컬 CI) | UNVERIFIED | 귀로 듣기·외부 소리(Max·Live) 범위 밖 · `pk-reports/PK-08.md` |
+| PK-06 Blender 물체 선택 | IMPLEMENTED(다리·해석·패널 + 앱 연결 통합) · R0-PICK-TRACE-01: "구조에서 보기"가 고른 물체를 구조에서 골라 줌(코드·unit·브라우저, **네이티브 UNVERIFIED**) | real-app(295eff8 B-b·B-c, 11-11 EXTERNAL-PATH Cube 면 4) · 구조 추적 고침은 unit + e2e-fake | **UNVERIFIED** | `pk-reports/PK-06.md` · `pk-reports/R0-PICK-TRACE-01.md` |
+| PK-07 TD 합성 선택 | IMPLEMENTED(TD 다리·앱 어댑터·결과 화면 연결) | real-app(295eff8 T-a~T-c) | **UNVERIFIED** | 몫은 "재구성" 등급 · `pk-reports/PK-07.md` |
+| PK-09 조각 상태·궤적 | IMPLEMENTED(구간별 EXACT/BOUNDED/DIVERGED/UNVERIFIED) | unit · e2e(브라우저) | **UNVERIFIED** | `pk-reports/PK-09.md` |
+| PK-10 다른 작품에 이식 | IMPLEMENTED(mount·plan-form-reach 반영) | unit · e2e(브라우저) — 한 세션 한 바퀴 `e2e/r0-one-lap.spec.ts` | **UNVERIFIED** | `pk-reports/PK-10.md` |
+| PK-11 분기·부분 채택·충실도 | IMPLEMENTED(STATE-SWITCH-01·TIMELINE-EDIT-01 포함) | unit · e2e(브라우저) | **UNVERIFIED** | `pk-reports/PK-11.md` |
+| PK-13 새 계산법 | **GATED**(ADR-02 결정 전) — 설계 비교만, 제품 코드 없음 | — | — | PR #90(미병합, 비교 보고 미완성) |
+| PK-14 기여·인과 검증 | IMPLEMENTED(앱 안 개입 실험) · 외부 개입은 설계만(꺼 둠) | unit · e2e(기록 궤적 위) | **UNVERIFIED** | `pk-reports/PK-14.md` |
+| PK-15 .maxpat 분석 | IMPLEMENTED(읽기만) · `MAXPAT_WRITE_ENABLED=false` | unit · fixture | **UNVERIFIED** | real-app 없음 · `pk-reports/PK-15.md` |
+| PK-16 .blend/.toe 분석 | IMPLEMENTED(읽기만 · 분석 사본 (b) 반영) · `EPL_SOURCE_EXPERIMENTS=false` | fake-sdk · unit · e2e-fake | **UNVERIFIED** | 권한 있는 실제 파일로 real-app 없음 · `pk-reports/PK-16.md` |
+| PK-17 도구(Skill) 재사용 | IMPLEMENTED · 요청 (2)(3) 보류 | unit · e2e(브라우저) | **UNVERIFIED** | `pk-reports/PK-17.md` |
+| PK-19 UI/DX | PARTIAL(키보드·고대비 고침) — **미병합 PR #89** | PR 안 시험만(통합 브랜치에서 안 돎) | **UNVERIFIED** | 사용자 지시로 중단된 부분 작업 |
+| PK-20 검증·배포 | IMPLEMENTED 1단계(시험용·배포용 묶음 분리) | Linux에서 실제 Electron 바이너리(E3) | **UNVERIFIED** | Windows 실행·사용자 PC real-app UNVERIFIED · `pk-reports/PK-20.md` |
+
+> 위 12줄은 2026-11-11 R0 인벤토리에서 보고서 머리말·요청 반영 기록·`REAL_APP_CHECKLIST.md` 2C를 옮긴 것(등급을 올리지 않음, 보고서 본문 전체를 다시 검토한 것은 아님). 앞의 PK-12·PK-18·PK-08 줄은 통합 전 상태로 적혀 있어 낡았을 수 있다 — 고치지 않고 둠(보고서가 정본).
+
+## R0 순환 작업 (CW-ITERATIVE-WHOLE-01 · ORCA-AUTONOMY-01) — 계약·검토 기록은 `orca-handoff-20261111/`
+| 작업 | 상태 | 최고 시험 등급 | 독립 검토 | 비고 |
+|---|---|---|---|---|
+| R0-SIMREACH-01 | IMPLEMENTED | unit · 브라우저 | Codex PASS(좁은 계약만) | `pk-reports/R0-SIMREACH-01.md` |
+| R0-STATE-REDO-01 | IMPLEMENTED | unit · 브라우저 | Codex PASS(고침 1/3, 좁은 계약만) | `pk-reports/R0-STATE-REDO-01.md` |
+| R0-STATE-FEEDBACK-01 | WIP 보존 — **고침 3/3 소진 · UNVERIFIED**(가끔 알림이 안 보이는 원인 미확정) | unit · 브라우저 · 네이티브 일부 | 미통과 | 네 번째 고침은 사용자 재승인 뒤에만 · `orca-handoff-20261111/R0-STATE-FEEDBACK-01-FINAL-STOP.md` |
+| R0-EXTERNAL-PATH-01 | 진단(제품 변경 없음) — Blender 실기기 관찰 확보 · 원문 게이트 미완(BLOCKED) | real-app(Blender, 11-11) | 대기 | `pk-reports/R0-EXTERNAL-PATH-01.md` |
+| R0-PICK-TRACE-01 | 코드·시험 제출 · **PT05 네이티브 UNVERIFIED**(완료 아님) | unit · e2e-fake | 대기 | `pk-reports/R0-PICK-TRACE-01.md` |
+| R0-BENCH-CLIP | 고침(라이브러리 서랍 안 조각 작업대 글·닫기 단추가 오른쪽으로 잘림) | 브라우저 화면 재기·사진 | 없음 | `R0_DEMO00_INVENTORY_20261111.md` F-2 |
+| R0 한 바퀴(한 세션) | 시험 추가 `e2e/r0-one-lap.spec.ts` | e2e(브라우저) | 없음 | 외부 프로그램·실제 AI·Windows 없음 |
+| OPS-COST-01 | IMPLEMENTED(`tools/orca-pipeline/`) | 파이프라인 시험 17 | Codex PASS(고침 2/3) | 제품 기능 아님 · `pk-reports/OPS-COST-01.md` |
+| R0-NOTICE-SWALLOW-01 | 고침(앞 알림이 닫히는 순간에 온 새 알림이 삼켜짐 — FEEDBACK "가끔 안 보임"의 재현된 원인) | e2e(브라우저, 고치기 전 빨강) | 없음 | 고친 뒤 전체 검사 안 돌림 · `pk-reports/R0-NOTICE-SWALLOW-01.md` |

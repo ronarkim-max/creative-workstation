@@ -4,6 +4,13 @@
 문서 역할은 `README.md`(문서 지도). 항목별 상태는 `STATUS_REGISTRY.md`, 남은 일은 `TASKS.md`, 검사는 `DEV_CHECKS.md`. 2026-11-04 이전 이야기는 `history/CURRENT_STATE_2026-10-31_to_2026-11-04.md`(그대로 옮김).
 
 - **2026-11-11 OPS-COST-01(Codex 검토 대기, PASS 아님):** `tools/orca-pipeline/` 실행 파이프라인 + 루트 `runtime/ACTIVE.json` 활성화. R0-STATE-FEEDBACK-01은 고침 3/3 소진 — 대기열에 exhausted로 남음(제품 diff 보존). 자세히 `pk-reports/OPS-COST-01.md`.
+## 지금 (2026-11-11 13:xx KST, 클라우드 세션 — 브랜치 `claude/r0-pick-trace`(기준 `ronarkim-max/r0-first-fable52` 3ffd90b), Draft PR · 병합 안 함 · **R0 전체 완료 아님**)
+- **R0-PICK-TRACE-01(코드 쪽 제출 · PT05 네이티브 UNVERIFIED — 완료 아님):** 결과에서 고른 Blender 물체의 "구조에서 보기"가 탭만 열고 그 물체를 고르지 않던 것(App이 경로 인자를 버림)을 이음 — 요청에 경로를 실어 그 출처 구조 화면이 그 단계를 한 번 골라 줌. 구조에 없는 경로는 다른 것을 대신 고르지 않고 없다고 말함, 사람이 손으로 고르거나 탭을 바꾸면 그 요청은 끝. 화면 선택만(다리·작품·실행 취소 안 건드림). 시험: 고치기 전 7 빨강 → unit 30 통과(진짜 App 경계) · 브라우저 화면 시험 1(가짜 데스크톱 — 보조, 계약 소유 밖 새 파일). **진짜 Windows·Blender 확인은 이 세션이 PC에 닿지 않아 못 함** → `USER_ACTION_QUEUE.md` UA-20261111-001. Codex 독립 검토 대기. `pk-reports/R0-PICK-TRACE-01.md` 아래 절.
+- **R0 인벤토리(DEMO-00):** A~H 지도 · 끊긴 연결 목록 · R0 진입 기준 판정 = `R0_DEMO00_INVENTORY_20261111.md`. 한 세션에서 이어서 하는 한 바퀴 시험 `e2e/r0-one-lap.spec.ts` 추가(앱 안 계산만). **R0-BENCH-CLIP** 고침(라이브러리 서랍 안 조각 작업대가 오른쪽으로 잘려 이식 단계 글·닫기 단추가 안 보이던 것 — `design.css`). `STATUS_REGISTRY.md`에 빠져 있던 PK 12줄 + R0 작업 표.
+- **전체 검사:** 이 브랜치에서 `npm run check`를 처음부터 끝까지 한 번 돌림 — 결과는 인벤토리 문서 1절(숫자 그대로). 인계 README의 "full npm run check·full e2e NOT passed"는 그 실행으로 갱신.
+- **R0-NOTICE-SWALLOW-01(13:4x):** FEEDBACK의 "실패 알림이 가끔 안 보임" 원인을 재현 — 앞 알림이 닫힌 뒤 0~240ms 안에 온 새 알림이 같은 알림 칸에 합쳐져 같이 사라짐(FEEDBACK 코드가 아니라 앱 전체 알림 칸 결함). 알림마다 제 칸 + 닫힘 시계는 제 알림만 닫게 고침. 고치기 전 빨강 → 초록, focused 통과. **고친 뒤 전체 검사는 안 돌림 · FEEDBACK 판정은 그대로 UNVERIFIED.** `pk-reports/R0-NOTICE-SWALLOW-01.md`
+- **사용자 대기열 2건**(PC 연결 · 실제 프로젝트 파일 — 둘 다 사용자가 집에서 PC로 하기로 함). 원리 기록 자리(UA-003)는 이미 11-09에 정해져 구현된 일이라 취소. 독립 검토(Codex) 없음 — 이 절의 판정은 모두 구현자 자체 확인.
+
 ## 지금 (2026-11-11 11:4x, R0-EXTERNAL-PATH-01 — 진단만, 제품 소스 안 바꿈 · Codex 검토 대기)
 - 실행 중 CW(7801266-dirty) + 새 공장 Blender 5.2(다리 작업용 사본)로 네이티브 확인: 실제 Blender 화면 초당 9~10장 · 실제 구조(물체 5개) · 결과에서 Cube 면 4 선택·좌표 대응 = 됨. **끊김:** 고른 패널 "구조에서 보기"가 Cube를 선택하지 않음(App.tsx:826이 경로 인자를 버림, 소스 확인). TD 경로는 이번에 안 켬. 다음 제안 R0-PICK-TRACE-01. `pk-reports/R0-EXTERNAL-PATH-01.md`
 

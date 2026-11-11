@@ -248,7 +248,7 @@ const nodeTypes = { tdop: TdOpNode }
  * 새로 만드는 것은 우리 COMP 안에만. 우리 구조와 따로, 같은 자리에서 본다.
  * TD: OP·연결·op() 참조, 단계별 그림·단계 보기. Blender: 물체·부모·모디파이어 순서·드라이버 참조.
  */
-export function TdStructureView({ source = 'td', onTear }: { source?: StructureSource; onTear?: (item: ExternalItem) => string | null }) {
+export function TdStructureView({ source = 'td', onTear, want = null }: { source?: StructureSource; onTear?: (item: ExternalItem) => string | null; /** R0-PICK-TRACE-01: 결과에서 고른 실제 물체의 경로를 골라 달라는 요청(이 출처의 것만 넘어옴) */ want?: { n: number; path: string } | null }) {
   const store = structureStores[source], text = SOURCE_TEXT[source]
   const snap = useSyncExternalStore(store.subscribe, store.get)
   const container = useRef<HTMLDivElement>(null), [ready, setReady] = useState(false)
@@ -257,7 +257,17 @@ export function TdStructureView({ source = 'td', onTear }: { source?: StructureS
   const [include, setInclude] = useState<string[]>([])
   const [tearNote, setTearNote] = useState('')
   const [editNote, setEditNote] = useState('')
-  const pick = (id: string | null) => { setSelected(id); setInclude([]); setTearNote(''); setEditNote('') }
+  const show = (id: string | null) => { setSelected(id); setInclude([]); setTearNote(''); setEditNote('') }
+  // R0-PICK-TRACE-01: 요청받은 경로가 받은 구조에 있으면 그 단계를 고르고 요청을 끝낸다(한 번만). 없으면 아무것도 고르지 않고 — 앞서 보던
+  // 다른 물체의 값을 그 물체인 것처럼 남기지 않음 — 구조가 올 때까지 기다린다(고르기 직후 다리가 새 구조를 바로 보냄). 지어내지 않는다.
+  const wantN = want?.n, wantPath = want?.path
+  const wantFound = !!(snap && wantPath !== undefined && snap.structure.ops.some((o) => o.path === wantPath))
+  useEffect(() => {
+    if (wantN === undefined || wantPath === undefined) return
+    if (wantFound) { show(wantPath); structureTabRequest.settle(wantN) } else show(null)
+  }, [wantN, wantPath, wantFound])
+  /** 사람이 직접 고름(빈 곳 누르기 포함) — 기다리던 요청은 버린다(나중에 구조가 와도 선택을 빼앗지 않음) */
+  const pick = (id: string | null) => { if (wantN !== undefined) structureTabRequest.settle(wantN); show(id) }
   /** UX-MULTISELECT(TD·Blender 구조): Ctrl/Shift+클릭 = 함께 뜯을 단계 더하기/빼기. 한 조각은 한 결과 단계와 그 위쪽만 담을 수 있어서
    *  위쪽이 아닌 단계는 더하지 않고 이유를 말한다(조각 모양을 바꾸지 않음). 아래쪽 단계를 누르면 그 단계가 새 기준이 된다. */
   const addPick = (id: string) => {
@@ -319,7 +329,7 @@ export function TdStructureView({ source = 'td', onTear }: { source?: StructureS
         }}>라이브러리로 뜯기</button>
         {tearNote && <p aria-live="polite" className="muted">{tearNote}</p>}
       </details>}
-    </div> : <div className="td-params muted">{text.unit}를 고르면 값과 식, 그것을 만드는 구조가 보여요.</div>}
+    </div> : <div className="td-params muted">{want && !wantFound && <p role="status" data-testid="structure-want-missing">고른 {want.path} — 받은 {text.name} 구조에 아직 없어요(다른 것을 대신 고르지 않았어요 · 구조가 오면 골라요).</p>}{text.unit}를 고르면 값과 식, 그것을 만드는 구조가 보여요.</div>}
     </div>
     {(source === 'td' ? window.creativeConnections?.tdBranch : window.creativeConnections?.blenderBranch) && <TimeBar source={source} />}
     <p className="structure-report">{text.name} 실제 구조 · 값만 바꿈(식·드라이버는 잠금, 새로 만드는 건 우리 것 안에만) · {text.unit} {nodes.length}개 · 실선=연결, 움직이는 점선={text.refs} · 받은 시각 {new Date(snap.at).toLocaleTimeString()}</p>
@@ -710,20 +720,23 @@ export function StructureArea({ ours, onTear, project, store, onPrinciple }: { o
   const request = useSyncExternalStore(structureTabRequest.subscribe, structureTabRequest.get)
   const [seen, setSeen] = useState(0)
   if (request && request.n !== seen) { setSeen(request.n); setTab(request.source) }
+  // R0-PICK-TRACE-01: 요청이 실은 경로는 그 출처의 구조 화면에만 넘긴다. 사람이 탭을 손으로 바꾸면 그 요청은 끝(되살아나지 않음).
+  const want = request && request.path !== undefined && request.source === tab ? { n: request.n, path: request.path } : null
+  const choose = (t: typeof tab) => { if (request) structureTabRequest.settle(request.n); setTab(t) }
   if (!td && !blender && !ableton && !maxp) return <>{ours}</>
   return <div className="structure-area">
     <nav className="structure-tabs" aria-label="구조 고르기">
-      <button aria-pressed={tab === 'ours'} onClick={() => setTab('ours')}>우리 구조</button>
-      {td && <button aria-pressed={tab === 'td'} onClick={() => setTab('td')}>TouchDesigner 실제 구조</button>}
-      {blender && <button aria-pressed={tab === 'blender'} onClick={() => setTab('blender')}>Blender 실제 구조</button>}
-      {ableton && <button aria-pressed={tab === 'ableton'} onClick={() => setTab('ableton')}>Ableton 실제 구조</button>}
-      {maxp && <button aria-pressed={tab === 'max'} onClick={() => setTab('max')}>Max 실제 구조</button>}
-      {td && blender && <button aria-pressed={tab === 'combined'} onClick={() => setTab('combined')}>결합 · TD ⇄ Blender</button>}
+      <button aria-pressed={tab === 'ours'} onClick={() => choose('ours')}>우리 구조</button>
+      {td && <button aria-pressed={tab === 'td'} onClick={() => choose('td')}>TouchDesigner 실제 구조</button>}
+      {blender && <button aria-pressed={tab === 'blender'} onClick={() => choose('blender')}>Blender 실제 구조</button>}
+      {ableton && <button aria-pressed={tab === 'ableton'} onClick={() => choose('ableton')}>Ableton 실제 구조</button>}
+      {maxp && <button aria-pressed={tab === 'max'} onClick={() => choose('max')}>Max 실제 구조</button>}
+      {td && blender && <button aria-pressed={tab === 'combined'} onClick={() => choose('combined')}>결합 · TD ⇄ Blender</button>}
     </nav>
     <div className="structure-area-body" hidden={tab !== 'ours'}>{ours}</div>
     {tab === 'combined' && td && blender && <div className="structure-area-body"><CombinedView /></div>}
-    {(tab === 'td' || tab === 'blender') && <div className="structure-area-body">{store && <PrincipleTaker key={`principle-${tab}`} source={tab} store={store} onPrinciple={onPrinciple} />}<TdStructureView key={tab} source={tab} onTear={onTear} /></div>}
-    {(tab === 'ableton' || tab === 'max') && <div className="structure-area-body"><BridgeLive k={tab} />{tab === 'ableton' && project && ableton && <LiveClipMaker project={project} ops={ableton.structure.ops} />}{tab === 'ableton' && project && ableton && store && <LiveGrooveTaker project={project} ops={ableton.structure.ops} store={store} />}{tab === 'ableton' && project && ableton && store && <LiveInputTaker project={project} ops={ableton.structure.ops} store={store} />}{tab === 'max' && maxp && store && project && <MaxRuleTaker ops={maxp.structure.ops} store={store} project={project} />}<TdStructureView key={tab} source={tab} /></div>}
+    {(tab === 'td' || tab === 'blender') && <div className="structure-area-body">{store && <PrincipleTaker key={`principle-${tab}`} source={tab} store={store} onPrinciple={onPrinciple} />}<TdStructureView key={tab} source={tab} onTear={onTear} want={want} /></div>}
+    {(tab === 'ableton' || tab === 'max') && <div className="structure-area-body"><BridgeLive k={tab} />{tab === 'ableton' && project && ableton && <LiveClipMaker project={project} ops={ableton.structure.ops} />}{tab === 'ableton' && project && ableton && store && <LiveGrooveTaker project={project} ops={ableton.structure.ops} store={store} />}{tab === 'ableton' && project && ableton && store && <LiveInputTaker project={project} ops={ableton.structure.ops} store={store} />}{tab === 'max' && maxp && store && project && <MaxRuleTaker ops={maxp.structure.ops} store={store} project={project} />}<TdStructureView key={tab} source={tab} want={want} /></div>}
   </div>
 }
 

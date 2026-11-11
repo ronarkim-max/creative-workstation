@@ -130,12 +130,19 @@ export const tdViewStore = {
   subscribe(f: () => void) { viewListeners.add(f); return () => { viewListeners.delete(f) } },
 }
 
-/** "이 화면을 만드는 실제 구조 보기": 구조 자리에 어느 출처의 탭을 열지 요청한다(요청마다 번호가 바뀐다). */
-let tabRequest: { source: StructureSource; n: number } | null = null
+/**
+ * "이 화면을 만드는 실제 구조 보기": 구조 자리에 어느 출처의 탭을 열지 요청한다(요청마다 번호가 바뀐다).
+ * R0-PICK-TRACE-01: 경로를 함께 실으면(결과에서 고른 실제 물체의 "구조에서 보기") 그 출처의 구조 화면이 그 경로를 골라 준다.
+ * 경로는 **한 번만** 쓴다 — 골랐거나, 사람이 다른 것을 고르거나 탭을 바꾸면 `settle`로 지워 지난 요청이 되살아나 선택을 덮지 않게 한다
+ * (탭은 요청 번호로 한 번 열릴 뿐 그대로). 화면 선택만 다룬다: 구조 보관소·다리·작품·실행 취소 기록은 건드리지 않는다.
+ */
+let tabRequest: { source: StructureSource; n: number; path?: string } | null = null
 const tabListeners = new Set<() => void>()
 export const structureTabRequest = {
   get: () => tabRequest,
-  open(source: StructureSource) { tabRequest = { source, n: (tabRequest?.n ?? 0) + 1 }; tabListeners.forEach((f) => f()) },
+  open(source: StructureSource, path?: string) { tabRequest = { source, n: (tabRequest?.n ?? 0) + 1, ...(path ? { path } : {}) }; tabListeners.forEach((f) => f()) },
+  /** 그 번호의 요청이 실은 경로를 다 썼다(또는 버린다). 다른 번호(새 요청)는 건드리지 않는다. */
+  settle(n: number) { if (!tabRequest || tabRequest.n !== n || tabRequest.path === undefined) return; tabRequest = { source: tabRequest.source, n }; tabListeners.forEach((f) => f()) },
   subscribe(f: () => void) { tabListeners.add(f); return () => { tabListeners.delete(f) } },
 }
 
