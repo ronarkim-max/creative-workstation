@@ -4,6 +4,16 @@
 문서 역할은 `README.md`(문서 지도). 항목별 상태는 `STATUS_REGISTRY.md`, 남은 일은 `TASKS.md`, 검사는 `DEV_CHECKS.md`. 2026-11-04 이전 이야기는 `history/CURRENT_STATE_2026-10-31_to_2026-11-04.md`(그대로 옮김).
 
 - **2026-11-11 OPS-COST-01(Codex 검토 대기, PASS 아님):** `tools/orca-pipeline/` 실행 파이프라인 + 루트 `runtime/ACTIVE.json` 활성화. R0-STATE-FEEDBACK-01은 고침 3/3 소진 — 대기열에 exhausted로 남음(제품 diff 보존). 자세히 `pk-reports/OPS-COST-01.md`.
+## 지금 (2026-11-12 08:1x, R1 시작 — 브랜치 `claude/r1-loop`(기준 `claude/r0-loop` deb48bb · R0는 Draft PR #93) · 병합 안 함)
+- 사용자 11-12 08:03 "R1 가자 그리고 깃허브에 저장해놔". 읽은 원문: `ITERATIVE_WHOLE_PRODUCT_DEMO_PLAN_20261109.md` 3절 R1 줄 · 5절 DEMO 패킷 · 6절 평가(전문), `R0_DEMO00_INVENTORY_20261111.md` 3절(가장 낮은 곳 = F 실제 파일 · A 지금 판의 실제 AI).
+- **R1 반복 1 — 가장 낮던 두 기능군을 실제 Windows에서(실행본: a7cd4a8 묶음 + UI deb48bb 사본 `cw-verify-r0\Creative-Workstation-R1-deb48bb-Windows\`, 전체 묶음 ZIP은 클라우드 `/home/claude/winpkg/out3/` SHA-256 6ff2db20…35aa):**
+  - **F 외부 원본 → 원리 → 작품 → 도구(DEMO-03, real-app 처음):** 시험용 원본 `cw-verify-r0\r1-source.blend`(이 세션이 Blender로 만든 파일 — 기본 Cube에 드라이버 `sin(frame/10)` + Subdivision. 사용자 작품 아님) → 앱 "원본 고르기 → 옆에 분석 사본 만들기"(Windows 열기 창) → `r1-source.cw-analysis-20261112-080949.blend`, "원본은 그대로 · 원본 지문 b6c451b8b5ca… = 사본 지문" → 그 사본을 새 Blender에서 엶 → "Blender 장면에서 원리 읽기" → "사본 확인: 분석 사본이 맞아요 · 원본 지문 붙임 · 열린 파일 지문 = 사본 지문 = 원본 지문" · 후보 "Cube의 location[2]를 정하는 드라이버 · 원본 구조에서 확인 · 근사로 옮김 `sin(((1 + t * 24) / 10))`" → "작품에 넣기" → 작품에 "Blender 원리: …" 노드, "실행 취소 한 번이면 빠짐" → "도구로 저장" → "도구로 저장했어요 · 원리 들여오기 … 기록한 작품에서 시험 통과(명령 1개)".
+  - **A 지금 판에서 실제 AI:** AI 요청 "Mapper의 Amount를 0.8로 바꿔 줘" → Claude(구독 · Claude Code CLI) 답 → "바로 적용했어요 — 값만 1개 … Mapper / Amount: 0.6 → 0.8"(약 40초 안).
+  - 안 한 것: 저장한 도구를 **다른 작품**에 쓰기(네이티브 — 화면 시험에는 있음) · 사용자 자신의 실제 프로젝트 파일(UA-004 그대로) · `.toe`/`.maxpat` · AI에게 빈 작품을 통째로 짓게 하기.
+  - 끝난 뒤: 실행본·내가 띄운 Blender 닫음(사용자 Blender 그대로). PC에 남은 것: 위 실행본 사본 폴더 · `r1-source.blend` · 분석 사본 1개 · 사용자 도구 목록에 "원리 들여오기" 도구 1개.
+- R1 기능군 지금(네이티브 Windows에서 이 세션이 본 것만): A ✓(값 제안 1건) · B ✓(소리 고르기·뜯기) · C ✓(Blender 그림·구조 — TD ✗) · D ✓(Blender 고르기·원인) · E 부분(외부 조각 꽂기·실행 취소 — 작품 간 이식·A/B 분기는 화면 시험만) · F ✓(위) · G ✗(식 기반 새 규칙 — 화면 시험만) · H 부분(실행본 켜기·실행 취소 — 저장/열기 왕복 안 봄).
+- 다음(R1): G 식 규칙을 네이티브에서 소리·그림에 작용시키기 → E 작품 간 이식·A/B → H 저장·다시 열기 → 한 번에 이어서 하는 연속 시연 기록. TD는 전용 프로젝트가 열리면.
+
 ## 지금 (2026-11-11 23:xx, R0 이어 하기 — 브랜치 `claude/r0-loop`(기준 `claude/r0-pick-trace` a1707d1) · 병합 안 함 · 반복 기록)
 - 반복 1 — **R0-PICK-TRACE-02**(인벤토리 5절 후보 3): 결과에서 고른 TouchDesigner 점의 "그 점까지의 TD 단계" 줄마다 "구조에서 보기" → 구조 화면이 그 단계를 고름(Blender 고르기와 같은 `structureTabRequest` 길, 받은 구조에 있는 단계에만 단추). 시험: unit 2개 새로 + 기존 Blender 추적·App 시험 17 통과 · 타입 ✓ · 린트 경고 36 그대로. **실제 TouchDesigner에서는 UNVERIFIED.** 함께 넣은 것: 알림 회귀 고침 NOTICE-ONE-STATUS(R0 브랜치 끝에서 `UX-MULTISELECT` 화면 시험이 3/3 실패하던 것 — 구조 개선 브랜치에서 가져온 커밋 하나, 구조 개선 자체는 가져오지 않음).
 - 반복 2 — **R0-PICK-TEAR-01**(인벤토리 "가장 큰 창작 병목" D↔E의 앱 쪽 한 걸음): 결과에서 고른 Blender 물체·TD 단계 줄에 "라이브러리로 뜯기" — 결과 화면을 떠나지 않고 그 구조 단계 하나를 지금 값 그대로 외부 조각으로(구조 화면 뜯기와 같은 `tearExternal`, 읽기만 · 다리 쓰기 0 · 받은 구조에 있는 단계에만). 시험: unit 7개 새로(`pick-tear.test.ts` 4 · Blender 추적 2 · TD 패널 1) + 관련 24 통과 · 화면 시험 `r0-one-lap`·`pick-structure-trace` 3 통과 · 타입 ✓ · 린트 36 그대로. **실제 Blender·TD에서는 UNVERIFIED.**
