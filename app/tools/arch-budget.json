@@ -9,6 +9,7 @@
   "app/src/loop/trajectory.ts": 64000,
   "desktop/connections.test.cjs": 53000,
   "app/src/loop/audio-selection.ts": 49000,
+  "app/src/loop/skill-reuse.test.ts": 42000,
   "app/src/loop/causal-intervention.ts": 48000,
   "app/src/app/fragment-state-history.test.ts": 45000
  }
