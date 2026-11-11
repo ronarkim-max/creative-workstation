@@ -34,9 +34,11 @@ class Autostart(unittest.TestCase):
         return installer.install(str(HERE))
 
     def test_install_writes_only_the_two_files(self):
+        # + SCRIPT-CONSOLE-01: the console runner next to the bridge (same cw/ folder, nothing else)
         startup, cw = self.install()
         self.assertEqual(sorted(p.name for p in pathlib.Path(startup).iterdir()), ['cw_autostart.py'])
-        self.assertEqual(sorted(p.name for p in pathlib.Path(cw).iterdir()), ['blender_bridge.py'])
+        self.assertEqual(sorted(p.name for p in pathlib.Path(cw).iterdir()), ['blender_bridge.py', 'cw_console.py'])
+        self.assertEqual((pathlib.Path(cw) / 'cw_console.py').read_text(encoding='utf-8'), (HERE / 'cw_console.py').read_text(encoding='utf-8'))
         self.assertEqual((pathlib.Path(cw) / 'blender_bridge.py').read_text(encoding='utf-8'), (HERE / 'blender_bridge.py').read_text(encoding='utf-8'))
 
     def test_install_refuses_when_files_are_missing(self):

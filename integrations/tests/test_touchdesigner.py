@@ -47,7 +47,8 @@ class Setup(unittest.TestCase):
 
     def test_every_text_the_setup_writes_is_valid_python(self):
         texts = {o.path: o.text for o in build().created if o.text}
-        self.assertEqual(set(texts), {'/cw_probe/receive_callbacks', '/cw_probe/send_from_td', '/cw_probe/from_blender_callbacks', '/cw_probe/send_picture', '/cw_probe/pick_code'})
+        self.assertEqual(set(texts), {'/cw_probe/receive_callbacks', '/cw_probe/send_from_td', '/cw_probe/from_blender_callbacks', '/cw_probe/send_picture', '/cw_probe/pick_code', '/cw_probe/console_code'})
+        self.assertEqual(texts['/cw_probe/console_code'], (SETUP.parent / 'cw_console.py').read_text(encoding='utf-8'), 'SCRIPT-CONSOLE-01 실행기는 cw_console.py 그대로')
         self.assertEqual(texts['/cw_probe/pick_code'], (SETUP.parent / 'td_pick.py').read_text(encoding='utf-8'), 'PK-07 고르기 코드는 td_pick.py 그대로')
         for path, text in texts.items():
             compile(text, path, 'exec')  # 문법만(from_blender_callbacks는 TD 안의 numpy가 필요해 실행하지 않음)
@@ -831,10 +832,12 @@ class Refresh(unittest.TestCase):
     def test_refresh_puts_the_pick_code_in_and_creates_only_that_text_dat(self):
         td = build()
         td.find('/cw_probe/pick_code').destroy()
+        td.find('/cw_probe/console_code').destroy()
         before = set(td.ops)
         path = SETUP.parent / 'touchdesigner_refresh_bridge.py'
         td.run_text(path.read_text(encoding='utf-8'), td.root, str(path))
-        self.assertEqual(set(td.ops) - before, {'/cw_probe/pick_code'})
+        self.assertEqual(set(td.ops) - before, {'/cw_probe/pick_code', '/cw_probe/console_code'})
+        self.assertTrue(hasattr(td.find('/cw_probe/console_code').module, 'Console'))
         self.assertEqual(td.find('/cw_probe/pick_code').text, (SETUP.parent / 'td_pick.py').read_text(encoding='utf-8'))
         self.assertTrue(hasattr(td.find('/cw_probe/pick_code').module, 'trace'))
 
