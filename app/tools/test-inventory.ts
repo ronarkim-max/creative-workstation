@@ -1,18 +1,21 @@
 /**
  * 시험 목록 지킴(2026-11-05 검사 최적화 — "시험을 지우거나 범위를 줄여 빨라진 것처럼 보이지 않게").
- * 전체 검사(`npm run check`)가 실제로 돌린 시험의 이름을 모아 저장소의 `test-inventory.json`과 비교한다.
- *   - 목록에 있던 시험이 이번에 안 돌았으면(지워짐·이름 바뀜·건너뜀) **실패** — 일부러 바꾼 것이면 `--update`로 목록을 고치고 그 이유를 커밋에 적는다.
- *   - 통과하지 않은 시험·건너뛴 시험이 있으면 실패.
- *   - 새로 생긴 시험은 알리기만 하고 `--update`로 목록에 더한다.
- *   node tools/test-inventory.ts [--update]
+ * 실제로 돈 시험의 이름을 모아 저장소의 `test-inventory.json`과 비교한다. 두 가지를 **따로** 본다(2026-11-11 INVENTORY-SYNC-01):
+ *   (1) 이름 정합: 목록 = 실제. 목록에 있는데 없어진 시험(지워짐·이름 바뀜·파일 옮김)도, 목록에 없는 새 시험도 **실패**
+ *       — 새 시험이 목록에 안 들어가면 나중에 지워져도 모른다(2026-11-11에 424개가 그렇게 빠져 있었다).
+ *   (2) 통과: 통과하지 않은 시험·건너뛴 시험이 있으면 실패.
+ *   node tools/test-inventory.ts            (1)+(2) — `npm run check` 끝
+ *   node tools/test-inventory.ts --names    (1)만 — 시험이 실패 중이어도 목록이 맞는지는 따로 확인(`npm run check:inventory`)
+ *   node tools/test-inventory.ts --update   목록을 실제 이름과 같게 고침. 통과 여부와 무관(목록은 이름만 담는다) — 이유는 커밋에.
  * 입력: .check/unit.json(Vitest JSON) · .check/e2e.json(Playwright JSON) · .check/outside-node.xml(node --test JUnit)
- *       · .check/outside-python.json(integrations/tests/run.py) — `npm run check`가 만든다.
+ *       · .check/outside-python.json(integrations/tests/run.py) — `npm run check`(중간에 실패해도 돈 단계까지)가 만든다.
+ *       네 파일은 지금 코드로 돌린 것이어야 한다(옛 결과면 옛 이름과 비교하게 됨).
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { relative, resolve } from 'node:path'
 
 const app = resolve(new URL('..', import.meta.url).pathname)
-const update = process.argv.includes('--update')
+const update = process.argv.includes('--update'), namesOnly = process.argv.includes('--names')
 const read = (p: string) => { const f = resolve(app, p); if (!existsSync(f)) { console.error(`${p}가 없어요 — npm run check로 만드세요`); process.exit(2) } return JSON.parse(readFileSync(f, 'utf8')) as unknown }
 
 type Row = { id: string; status: string }
@@ -48,12 +51,14 @@ const count = (k: string) => rows.filter((r) => r.id.startsWith(k + ' ')).length
 console.log(`시험 목록: 단위 ${count('unit')} · 화면 ${count('e2e')} · 데스크톱·loopback ${count('node')} · TD/Blender 스크립트 ${count('python')} · 통과 안 함 ${notPassed.length} · 목록에서 빠짐 ${missing.length} · 새로 생김 ${added.length}`)
 for (const r of notPassed) console.log(`  통과 안 함(${r.status}): ${r.id}`)
 for (const id of missing) console.log(`  목록에 있는데 안 돌았음: ${id}`)
-for (const id of added.slice(0, 20)) console.log(`  새 시험: ${id}`)
+for (const id of added.slice(0, 40)) console.log(`  목록에 없는 새 시험: ${id}`)
+if (added.length > 40) console.log(`  … 외 ${added.length - 40}개`)
 if (update) {
-  if (notPassed.length) { console.error('통과하지 않은 시험이 있으면 목록을 고치지 않아요'); process.exit(1) }
-  writeFileSync(invPath, JSON.stringify({ note: 'npm run check가 실제로 돌려야 하는 시험. 빠지면 검사 실패 — 일부러 바꿀 때만 node tools/test-inventory.ts --update, 이유는 커밋에.', tests: [...ran.keys()].sort() }, null, 1) + '\n')
-  console.log(`목록 갱신: ${ran.size}개`)
+  writeFileSync(invPath, JSON.stringify({ note: 'npm run check가 실제로 돌려야 하는 시험(이름). 실제와 다르면(빠짐·새로 생김) 검사 실패 — 일부러 바꿀 때 node tools/test-inventory.ts --update, 이유는 커밋에.', tests: [...ran.keys()].sort() }, null, 1) + '\n')
+  console.log(`목록 갱신: ${ran.size}개(없어진 ${missing.length} · 새로 넣은 ${added.length})${notPassed.length ? ` — 통과하지 않은 시험 ${notPassed.length}개는 목록과 별개로 남아 있어요` : ''}`)
   process.exit(0)
 }
-if (notPassed.length || missing.length) process.exit(1)
-if (added.length) console.log('새 시험을 목록에 넣으려면: node tools/test-inventory.ts --update')
+const namesBad = missing.length + added.length
+if (namesBad) console.log('목록이 실제와 달라요 — 일부러 바꾼 것이면: node tools/test-inventory.ts --update (이유는 커밋에)')
+if (namesOnly) process.exit(namesBad ? 1 : 0)
+if (notPassed.length || namesBad) process.exit(1)

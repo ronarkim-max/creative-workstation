@@ -16,6 +16,7 @@
     "check:changed": "node tools/check-changed.ts",
     "check:outside": "node --test --test-concurrency=1 --test-timeout=30000 --test-reporter=dot --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=.check/outside-node.xml ../desktop/*.test.cjs && python3 ../integrations/tests/run.py .check/outside-python.json",
     "check:passed": "node tools/passed.ts",
+    "check:inventory": "node tools/test-inventory.ts --names",
     "ci:local": "node tools/local-ci.ts",
     "arch": "node tools/arch.ts"
   },

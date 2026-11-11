@@ -5,7 +5,7 @@
  *     돌리기 전에 알 수 있는 것은 먼저 알린다. 끝의 목록 지킴은 그대로 돈다(이것은 대신이 아니라 앞당긴 신호).
  *   node tools/inventory-early.ts e2e    화면 시험: 돌리지 않고 이름만 모아(playwright --list, 약 1초) 목록과 비교
  *   node tools/inventory-early.ts unit   단위 시험: 방금 돈 .check/unit.json과 비교(화면 시험을 시작하기 전에)
- * 실패: 목록에 있는 시험이 없어졌을 때만(지워짐·이름 바뀜·파일 옮김). 새 시험은 알리기만 — 끝의 목록 지킴과 같다.
+ * 실패: 목록 ≠ 실제(없어진 시험 · 목록에 없는 새 시험) — 끝의 목록 지킴 (1) 이름 정합과 같다(INVENTORY-SYNC-01).
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
@@ -36,4 +36,6 @@ const inventory = (JSON.parse(readFileSync(resolve(app, 'test-inventory.json'), 
 const listed = new Set(inventory), missing = inventory.filter((id) => !have.has(id)), added = [...have].filter((id) => !listed.has(id))
 console.log(`시험 목록 미리 확인(${kind}): 지금 ${have.size}개 · 목록 ${inventory.length}개 · 목록에서 없어짐 ${missing.length} · 목록에 아직 없는 새 시험 ${added.length}`)
 for (const id of missing) console.log(`  목록에 있는데 없어졌어요: ${id}`)
-if (missing.length) { console.error('일부러 바꾼 것이면 전체 검사 통과 뒤 node tools/test-inventory.ts --update(이유는 커밋에). 아니면 시험을 되살리세요 — 긴 검사를 돌리기 전에 멈춥니다.'); process.exit(1) }
+for (const id of added.slice(0, 40)) console.log(`  목록에 없는 새 시험: ${id}`)
+if (added.length > 40) console.log(`  … 외 ${added.length - 40}개`)
+if (missing.length || added.length) { console.error('일부러 바꾼 것이면 node tools/test-inventory.ts --update(시험을 한 번 돌린 뒤 — 통과 여부와 무관, 이유는 커밋에). 긴 검사를 돌리기 전에 멈춥니다.'); process.exit(1) }
