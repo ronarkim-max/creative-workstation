@@ -101,6 +101,15 @@ describe('알림 줄 세우기(NOTICE-QUEUE-01)', () => {
     expect(q.dropped).toBe(0)
   })
 
+  it('줄이 되돌리기 알림으로 가득해도 방금 온 보통 알림은 버려지지 않는다(한 번도 안 보이고 사라지지 않음)', () => {
+    let q = pushNotice(emptyNoticeQueue, n(1), 0)
+    for (let id = 2; id <= MAX_PENDING + 1; id++) q = pushNotice(q, n(id, `되돌릴 일 ${id}`, () => {}), 0)
+    q = pushNotice(q, n(99, '방금 온 일'), 0)
+    expect(q.pending[q.pending.length - 1]!.id).toBe(99)
+    expect(q.pending.length).toBe(MAX_PENDING + 1)
+    expect(q.dropped).toBe(0)
+  })
+
   it('닫기: 제 id일 때만 닫히고(옛 알림의 시계가 새 알림을 지우지 않음), 기다리는 것이 있으면 바로 다음 것', () => {
     let q = pushNotice(emptyNoticeQueue, n(1), 0)
     q = pushNotice(q, n(2), 0)

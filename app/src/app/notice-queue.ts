@@ -24,7 +24,7 @@ export function pushNotice(q: NoticeQueue, n: Notice, now: number): NoticeQueue 
   const pending = [...q.pending, n]
   let dropped = q.dropped
   while (pending.length > MAX_PENDING) {
-    const at = pending.findIndex((p) => !p.undo) // 가장 오래 기다린, 되돌리기 없는 것
+    const at = pending.slice(0, -1).findIndex((p) => !p.undo) // 가장 오래 기다린, 되돌리기 없는 것 — 방금 온 것은 빼고(온 알림이 한 번도 안 보이고 버려지지 않게)
     if (at < 0) break
     pending.splice(at, 1); dropped++
   }
