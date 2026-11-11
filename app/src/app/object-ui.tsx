@@ -220,7 +220,7 @@ export function BlenderPickPanel({ result, onClear, onShowPath, structurePaths }
  * 고르기는 읽기만(TD를 바꾸지 않음). 한 점에 여러 단계가 섞이면 하나로 정하지 않는다(td-pick.ts가 ambiguous로).
  * "구조에서 보기" = TD 구조 탭. "Blender에서 이어 고르기" = 그 점이 Blender 그림(from_blender)에서 왔을 때만, PK-06 고르기로.
  */
-export function TdPickPanel({ result, onClear, onShowStructure, onFollowBlender }: { result: TdSelection; onClear: () => void; onShowStructure?: () => void; onFollowBlender?: (u: number, v: number) => void }) {
+export function TdPickPanel({ result, onClear, onShowStructure, onFollowBlender, onShowPath, structurePaths }: { result: TdSelection; onClear: () => void; onShowStructure?: () => void; onFollowBlender?: (u: number, v: number) => void; /** R0-PICK-TRACE-02: 그 단계를 구조 화면에서 골라 보임(Blender 고르기와 같은 길) */ onShowPath?: (path: string) => void; /** 앱이 받은 TD 구조의 경로들 — 거기 있는 단계에만 단추(없는 것을 있는 척하지 않음) */ structurePaths?: ReadonlySet<string> }) {
   const lines = replyLines(result)
   const bl = result.follow.find((f) => f.engine === 'blender')
   return <aside className="object-panel td-pick" aria-label="고른 TD 점" data-testid="td-pick" onContextMenu={(e) => e.stopPropagation()}>
@@ -228,7 +228,8 @@ export function TdPickPanel({ result, onClear, onShowStructure, onFollowBlender 
     <p className="muted" data-testid="td-pick-readonly">읽기만 · 고르기는 TD를 바꾸지 않아요{result.answeredLateMs ? ` · 답이 ${Math.round(result.answeredLateMs)}ms 걸림` : ''}</p>
     <ul className="pick-owners" aria-label="누가 만들었나" data-testid="pick-owners">{lines.map((l) => <li key={l}>{l}</li>)}</ul>
     {result.chain.length > 0 && <section data-group="chain"><h3>그 점까지의 TD 단계 <span className="muted">실제 연결 순서</span></h3>
-      <ul className="object-rules">{result.chain.map((st, i) => <li key={`${st.path}-${i}`} data-path={st.path} data-role={st.role}><span>{st.path} <span className="muted">· {st.type ?? ''}{st.role ? ` · ${st.role}` : ''}</span></span></li>)}</ul></section>}
+      <ul className="object-rules">{result.chain.map((st, i) => <li key={`${st.path}-${i}`} data-path={st.path} data-role={st.role}><span>{st.path} <span className="muted">· {st.type ?? ''}{st.role ? ` · ${st.role}` : ''}</span></span>
+        {onShowPath && structurePaths?.has(st.path) && <button className="link" onClick={() => onShowPath(st.path)} title="이 TD 단계를 구조 화면에서 보기(값 고치기는 거기서 — 확인·되돌리기)">구조에서 보기</button>}</li>)}</ul></section>}
     <div className="four-actions">
       {onShowStructure && <button className="link" onClick={onShowStructure}>구조에서 보기</button>}
       {bl && onFollowBlender && <button className="link" onClick={() => onFollowBlender(bl.u, bl.v)} title="이 점이 Blender 그림에서 왔어요 — 그 자리를 Blender에 묻기(읽기만)">Blender에서 이어 고르기</button>}

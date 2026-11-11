@@ -4,6 +4,11 @@
 문서 역할은 `README.md`(문서 지도). 항목별 상태는 `STATUS_REGISTRY.md`, 남은 일은 `TASKS.md`, 검사는 `DEV_CHECKS.md`. 2026-11-04 이전 이야기는 `history/CURRENT_STATE_2026-10-31_to_2026-11-04.md`(그대로 옮김).
 
 - **2026-11-11 OPS-COST-01(Codex 검토 대기, PASS 아님):** `tools/orca-pipeline/` 실행 파이프라인 + 루트 `runtime/ACTIVE.json` 활성화. R0-STATE-FEEDBACK-01은 고침 3/3 소진 — 대기열에 exhausted로 남음(제품 diff 보존). 자세히 `pk-reports/OPS-COST-01.md`.
+## 지금 (2026-11-11 23:xx, R0 이어 하기 — 브랜치 `claude/r0-loop`(기준 `claude/r0-pick-trace` a1707d1) · 병합 안 함 · 반복 기록)
+- 반복 1 — **R0-PICK-TRACE-02**(인벤토리 5절 후보 3): 결과에서 고른 TouchDesigner 점의 "그 점까지의 TD 단계" 줄마다 "구조에서 보기" → 구조 화면이 그 단계를 고름(Blender 고르기와 같은 `structureTabRequest` 길, 받은 구조에 있는 단계에만 단추). 시험: unit 2개 새로 + 기존 Blender 추적·App 시험 17 통과 · 타입 ✓ · 린트 경고 36 그대로. **실제 TouchDesigner에서는 UNVERIFIED.** 함께 넣은 것: 알림 회귀 고침 NOTICE-ONE-STATUS(R0 브랜치 끝에서 `UX-MULTISELECT` 화면 시험이 3/3 실패하던 것 — 구조 개선 브랜치에서 가져온 커밋 하나, 구조 개선 자체는 가져오지 않음).
+- 다음: 인벤토리 5절 후보 4(TEAR-SEPARATE-01 앱 쪽 — 외부 고르기 결과를 외부 조각 뜯기에 잇는 길이 어디서 끊기는지 가짜 데스크톱으로 재현) → F-7(도구 줄 내부 이름).
+- R0 완료 아님: 실제 Windows·Blender·TD에서의 한 바퀴(PT05 · UA-20261111-001)가 그대로 남음.
+
 ## 지금 (2026-11-11 13:xx KST, 클라우드 세션 — 브랜치 `claude/r0-pick-trace`(기준 `ronarkim-max/r0-first-fable52` 3ffd90b), Draft PR · 병합 안 함 · **R0 전체 완료 아님**)
 - **R0-PICK-TRACE-01(코드 쪽 제출 · PT05 네이티브 UNVERIFIED — 완료 아님):** 결과에서 고른 Blender 물체의 "구조에서 보기"가 탭만 열고 그 물체를 고르지 않던 것(App이 경로 인자를 버림)을 이음 — 요청에 경로를 실어 그 출처 구조 화면이 그 단계를 한 번 골라 줌. 구조에 없는 경로는 다른 것을 대신 고르지 않고 없다고 말함, 사람이 손으로 고르거나 탭을 바꾸면 그 요청은 끝. 화면 선택만(다리·작품·실행 취소 안 건드림). 시험: 고치기 전 7 빨강 → unit 30 통과(진짜 App 경계) · 브라우저 화면 시험 1(가짜 데스크톱 — 보조, 계약 소유 밖 새 파일). **진짜 Windows·Blender 확인은 이 세션이 PC에 닿지 않아 못 함** → `USER_ACTION_QUEUE.md` UA-20261111-001. Codex 독립 검토 대기. `pk-reports/R0-PICK-TRACE-01.md` 아래 절.
 - **R0 인벤토리(DEMO-00):** A~H 지도 · 끊긴 연결 목록 · R0 진입 기준 판정 = `R0_DEMO00_INVENTORY_20261111.md`. 한 세션에서 이어서 하는 한 바퀴 시험 `e2e/r0-one-lap.spec.ts` 추가(앱 안 계산만). **R0-BENCH-CLIP** 고침(라이브러리 서랍 안 조각 작업대가 오른쪽으로 잘려 이식 단계 글·닫기 단추가 안 보이던 것 — `design.css`). `STATUS_REGISTRY.md`에 빠져 있던 PK 12줄 + R0 작업 표.
