@@ -10,11 +10,12 @@ import { useMeshRunner } from './mesh-runner.ts'
 import { meshChoice, meshOps, type MeshChoice } from '../loop/mesh.ts'
 import { chooseFour, fourProgramOps, type FourChoice } from '../loop/four-program.ts'
 import { causeProbe } from './cause-probe.ts'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { MotionConfig, motion } from 'motion/react'
 import { Columns2, Eye, FolderOpen, LayoutGrid, Library, LoaderCircle, Network, PanelRight, Play, Plus, Redo2, RotateCcw, Save, Search, SlidersHorizontal, Sparkles, Undo2 } from 'lucide-react'
 import { CommandPalette, type PaletteCommand } from './command-palette.tsx'
 import { NoticeHost } from './notices.tsx'
+import { useNoticeQueue } from './use-notice-queue.ts'
 import { Hint } from './hint.tsx'
 import { knobStyle, KNOB_STYLE_LABEL } from './knob-style.ts'
 import { CATALOG } from '../loop/templates.ts'
@@ -175,10 +176,9 @@ function WorkspaceApp() {
   const [libraryOpen, setLibraryOpen] = useState(false)
   const [stageMenu, setStageMenu] = useState<{ x: number; y: number } | null>(null)
   const [paletteOpen, setPaletteOpen] = useState(false) // PD-11 명령 검색
-  const [toast, setToast] = useState<{ text: string; undo?: () => void; id: number } | null>(null)
-  const notify = (text: string, undo?: () => void) => setToast({ text, undo, id: Date.now() })
+  const { notice: toast, notify, close: clearToast } = useNoticeQueue() // NOTICE-QUEUE-01: 알림 자리는 하나, 겹쳐 오면 그 자리에서 차례로
   // COPY-DELETE: 지운 복사본은 목록에서 사라져(마지막이면 버전 나무 칸도) 그 자리의 글이 함께 사라진다 → 결과는 앱 알림으로.
-  useEffect(() => { const on = (e: Event) => { const t = (e as CustomEvent<string>).detail; if (typeof t === 'string' && t) setToast({ text: t, id: Date.now() }) }; window.addEventListener(APP_NOTICE_EVENT, on); return () => window.removeEventListener(APP_NOTICE_EVENT, on) }, [])
+  useEffect(() => { const on = (e: Event) => { const t = (e as CustomEvent<string>).detail; if (typeof t === 'string' && t) notify(t) }; window.addEventListener(APP_NOTICE_EVENT, on); return () => window.removeEventListener(APP_NOTICE_EVENT, on) }, [notify])
   const chooseLength = (v: CaptureLength) => { setCaptureLength(v); writeCaptureLength(v) }
   /** 처음 켜면 아무것도 돌지 않는다. 시작을 고르거나 파일을 열면 시작된다(사용자 요청 2026-11-03). */
   // ?start=example: 예제로 바로 시작(시험·바로가기용). 기본은 아무것도 돌지 않는 빈 시작.
@@ -325,7 +325,7 @@ function WorkspaceApp() {
     workspace.setSelection(mods.ctrl && next.selection.includes(id) ? [id, ...next.selection.filter((x) => x !== id)] : next.selection)
   }
   // 실행 취소/다시 실행: 작품 기록과 외부 프로그램 값 바꾸기(TD-WRITE)를 시간 순서로 함께
-  const [unified] = useState(() => makeUnifiedUndo((m) => setError(m), (m) => setToast({ text: m, id: Date.now() })))
+  const [unified] = useState(() => makeUnifiedUndo((m) => setError(m), (m) => notify(m)))
   useSyncExternalStore(externalHistory.subscribe, externalHistory.getVersion)
   // EXT-UNDO-01: 외부 프로그램의 답을 기다리는 동안 실행 취소·다시 실행을 잠근다(앞지르지 않음)
   const undoBusy = useSyncExternalStore(unified.subscribe, unified.busy)
@@ -469,7 +469,7 @@ function WorkspaceApp() {
   useLayoutEffect(() => { fragmentStates.keep([original, ...(experiment ? [experiment.store] : []), ...versions.map(v => v.experiment.store)]) }, [fragmentStates, original, experiment, versions])
   useEffect(() => () => fragmentStates.dispose(), [fragmentStates])
   // R0-STATE-FEEDBACK-01: 결과 바퀴가 담은 상태를 실제로 넣어 보다 못 넣으면 기존 알림으로(어느 노드가 처음부터 시작했는지) — 화면에 있는 작품의 것만, 작품이 바뀌면 남은 결과는 버림
-  useLayoutEffect(() => { const f = createFragmentStateFeedback(simLive, { labelOf: (id) => store.getSnapshot().document.composition.nodes[id]?.label, notify: (text) => setToast({ text, id: Date.now() }) }); return () => f.dispose() }, [simLive, store])
+  useLayoutEffect(() => { const f = createFragmentStateFeedback(simLive, { labelOf: (id) => store.getSnapshot().document.composition.nodes[id]?.label, notify: (text) => notify(text) }); return () => f.dispose() }, [simLive, store, notify])
   const [treeOpen, setTreeOpen] = useState(false)
   // PD-12 GAP-023 장면(SCENE-01): 버전 = 장면. 연주 값만 섞고 작품 기록은 그대로
   const [scenePlayer] = useState(() => new ScenePlayer())
@@ -638,7 +638,6 @@ function WorkspaceApp() {
   const ownPicture = resultFormIds(snapshot.document).length ? '앱 안 실제 3D·입자 계산 그림' : realSimIds(snapshot.document).length ? '앱 안 실제 입자 계산 그림' : '임시 MOCK'
   const chromeShown = useAutoHide(shownView === 'result' && !keepChrome, libraryOpen || !!stageMenu || selectionSize(objSel) > 0 || !!previewItem || startOpen || !started || sideBySide || !!error)
   // PD-11 명령 검색: 앱에 실제로 있는 명령만(각 명령은 같은 동작을 하는 기존 단추·단축키와 같은 함수를 부름)
-  const clearToast = useCallback((id: number) => setToast(t => (t && t.id === id ? null : t)), []) // R0-NOTICE-SWALLOW-01: 제 알림만 닫음(옛 알림의 시계가 새 알림을 지우지 않게)
   const knobNow = useSyncExternalStore(knobStyle.subscribe, knobStyle.get)
   const fileInput = useRef<HTMLInputElement>(null)
   const notStarted = started ? undefined : '먼저 작품을 시작하세요'

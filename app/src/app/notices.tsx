@@ -4,11 +4,12 @@
  * 한 번에 하나(새 알림이 앞 알림을 바꿈) = 예전 동작. 바꾼 것: 오른쪽 아래 재질 카드, 움직임 줄이기 설정이면 움직임 없음.
  */
 import { useEffect, useRef, useSyncExternalStore } from 'react'
+import type { Notice } from './notice-queue.ts'
 import { Toaster, toast as sonner } from 'sonner'
 import { Toast } from './loop-ui.tsx'
 
 const NOTICE_ID = 'cw-app-notice'
-export interface Notice { text: string; undo?: () => void; id: number }
+export type { Notice } from './notice-queue.ts'
 
 /**
  * NOTICE-ONE-STATUS(2026-11-11, 재현으로 확인): 알림마다 제 칸을 쓰게 된 뒤(아래 R0-NOTICE-SWALLOW-01) 새 알림이 오면 앞 알림의 칸이
