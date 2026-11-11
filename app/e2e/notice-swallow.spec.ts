@@ -89,8 +89,8 @@ test('같은 순간에 온 서로 다른 알림 셋: 온 순서대로 같은 자
   const res = await sentAtOnce(page, ['첫째 일이 됐어요', '둘째 일이 됐어요', '셋째 일이 됐어요'], 5600)
   expect(res.runs.map((r) => r[0])).toEqual(['첫째 일이 됐어요', '둘째 일이 됐어요', '셋째 일이 됐어요'])
   expect(res.max, '같은 순간 status 알림 수').toBe(1)
-  expect(res.runs[0]![1], '첫째가 보인 시간(약 1000ms)').toBeGreaterThan(800)
-  expect(res.runs[1]![1], '둘째가 보인 시간(약 1000ms)').toBeGreaterThan(800)
+  expect(res.runs[0]![1], '첫째가 보인 시간(약 1000ms — 뜨는 움직임만큼 덜 잡힘)').toBeGreaterThan(650)
+  expect(res.runs[1]![1], '둘째가 보인 시간(약 1000ms)').toBeGreaterThan(650)
   expect(res.runs[2]![1], '마지막 알림은 제 시간(약 2600ms)').toBeGreaterThan(2200)
 })
 
