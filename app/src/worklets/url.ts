@@ -1,4 +1,4 @@
-/** 처리기 파일 주소: vite 플러그인(vite.config cwWorklets)이 빌드·개발 서버에서 내보내는 앱 자신의 파일(base 기준 — 배포본 file://·preview 모두 'self') */
+/** 처리기 파일 주소: vite 플러그인(vite.config cwWorklets)이 빌드·개발 서버에서 내보내는 앱 자신의 파일(문서 옆 assets/ — 배포본 file://·preview 모두 'self', 아래 WORKLET-FILE-BASE) */
 export type WorkletName = 'cw-tap' | 'cw-expr-voice'
 export function workletUrl(name: WorkletName): string {
   // WORKLET-FILE-BASE(real-app 2026-11-12, 실행본 a7cd4a8): 기본 빌드의 BASE_URL은 '/'라 file://로 여는 배포본에서

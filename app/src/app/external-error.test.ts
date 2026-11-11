@@ -11,7 +11,12 @@ describe('EXT-ERR-TEXT 외부 연결 실패 글', () => {
   it('다른 실패는 머리말만 떼고 그대로 보인다', () => {
     expect(externalError(new Error("Error invoking remote method 'cw:osc': Error: value out of range"), 'Max')).toBe('연결 실패 · value out of range')
   })
-  it('글이 없으면 기본 문장', () => {
+  it('글이 없거나 Error·글이 아니면 기본 문장([object Object]를 보이지 않음)', () => {
     expect(externalError(undefined, 'Max')).toBe('연결 실패 · 응답을 받지 못했습니다.')
+    expect(externalError({ code: 1 }, 'Max')).toBe('연결 실패 · 응답을 받지 못했습니다.')
+  })
+  it('OSC 보내기 시간 초과는 "대답 없음"이 아니라 보내지 못함(OSC는 답을 기다리지 않음)', () => {
+    const m = externalError(new Error("Error invoking remote method 'cw:osc': Error: OSC send to max timed out"), 'Max')
+    expect(m).toContain('보내지 못했어요'); expect(m).not.toContain('대답하지 않았어요'); expect(m).toContain('OSC send to max timed out')
   })
 })

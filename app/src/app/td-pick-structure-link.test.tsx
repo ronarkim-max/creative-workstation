@@ -37,10 +37,13 @@ describe('고른 TD 점 → 그 단계를 구조에서 보기(R0-PICK-TRACE-02)'
 
   it('R0-PICK-TEAR-01: 구조에 있는 단계 줄의 "라이브러리로 뜯기"는 그 경로를 넘기고, 돌아온 글(한 일·못 한 이유)을 그대로 보인다', () => {
     const onTearPath = vi.fn((path: string) => `뜯었어요 · ${path}`)
-    render(<TdPickPanel result={result} onClear={() => {}} onTearPath={onTearPath} structurePaths={new Set(['/project1/out1'])} />)
+    const view = render(<TdPickPanel result={result} onClear={() => {}} onTearPath={onTearPath} structurePaths={new Set(['/project1/out1'])} />)
     expect(within(row('/project1/level1')).queryByRole('button', { name: '라이브러리로 뜯기' })).toBeNull()
     fireEvent.click(within(row('/project1/out1')).getByRole('button', { name: '라이브러리로 뜯기' }))
     expect(onTearPath).toHaveBeenCalledWith('/project1/out1')
     expect(screen.getByTestId('td-pick-torn')).toHaveTextContent('뜯었어요 · /project1/out1')
+    // TORN-NOTE-STALE: 다른 점을 고르면(새 결과) 앞 고르기의 "뜯었어요" 줄이 따라오지 않는다
+    view.rerender(<TdPickPanel result={{ ...result }} onClear={() => {}} onTearPath={onTearPath} structurePaths={new Set(['/project1/out1'])} />)
+    expect(screen.queryByTestId('td-pick-torn')).toBeNull()
   })
 })

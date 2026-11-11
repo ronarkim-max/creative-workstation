@@ -186,7 +186,9 @@ const xyz = (v: [number, number, number]) => v.map((x) => (Math.round(x * 1000) 
  * "누가 만들었나" 줄은 고른 물체 패널(PK-05)과 같은 모양. 구조에 있는 경로면 "구조에서 보기"(실제 값 고치기는 구조 화면 — 기존 확인·되돌리기 길).
  */
 export function BlenderPickPanel({ result, onClear, onShowPath, structurePaths, onTearPath }: { result: BlenderPickResult; onClear: () => void; onShowPath?: (path: string) => void; /** 앱이 받은 Blender 구조의 경로들(있으면 그 줄에 "구조에서 보기") */ structurePaths?: ReadonlySet<string>; /** R0-PICK-TEAR-01: 그 구조 단계를 결과 화면에서 바로 라이브러리로(읽기만 — Blender를 바꾸지 않음). 돌려주는 글 = 한 일 또는 못 한 이유 */ onTearPath?: (path: string) => string }) {
-  const [tornNote, setTornNote] = useState<string | null>(null)
+  // TORN-NOTE-STALE(독립 검토 11-12): 뜯었다는 줄은 그 고르기의 것 — 다른 것을 고르면 따라가지 않는다
+  const [torn, setTorn] = useState<{ of: unknown; note: string } | null>(null)
+  const tornNote = torn?.of === result ? torn.note : null, setTornNote = (note: string) => setTorn({ of: result, note })
   const { reply, items, hit, frame } = result
   const lines = replyLines(reply)
   const show = (it: BlenderPickItem) => {
@@ -224,7 +226,9 @@ export function BlenderPickPanel({ result, onClear, onShowPath, structurePaths, 
  * "구조에서 보기" = TD 구조 탭. "Blender에서 이어 고르기" = 그 점이 Blender 그림(from_blender)에서 왔을 때만, PK-06 고르기로.
  */
 export function TdPickPanel({ result, onClear, onShowStructure, onFollowBlender, onShowPath, structurePaths, onTearPath }: { result: TdSelection; onClear: () => void; onShowStructure?: () => void; onFollowBlender?: (u: number, v: number) => void; /** R0-PICK-TRACE-02: 그 단계를 구조 화면에서 골라 보임(Blender 고르기와 같은 길) */ onShowPath?: (path: string) => void; /** 앱이 받은 TD 구조의 경로들 — 거기 있는 단계에만 단추(없는 것을 있는 척하지 않음) */ structurePaths?: ReadonlySet<string>; /** R0-PICK-TEAR-01: 그 TD 단계 하나를 그 자리에서 라이브러리로(읽기만) */ onTearPath?: (path: string) => string }) {
-  const [tornNote, setTornNote] = useState<string | null>(null)
+  // TORN-NOTE-STALE(독립 검토 11-12): 뜯었다는 줄은 그 고르기의 것 — 다른 것을 고르면 따라가지 않는다
+  const [torn, setTorn] = useState<{ of: unknown; note: string } | null>(null)
+  const tornNote = torn?.of === result ? torn.note : null, setTornNote = (note: string) => setTorn({ of: result, note })
   const lines = replyLines(result)
   const bl = result.follow.find((f) => f.engine === 'blender')
   return <aside className="object-panel td-pick" aria-label="고른 TD 점" data-testid="td-pick" onContextMenu={(e) => e.stopPropagation()}>
