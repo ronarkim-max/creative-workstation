@@ -42,3 +42,10 @@
 ## 6. 아직 구현 검증이 필요한 것
 - 기존 Orca 통신 파일럿은 **Codex 지시 → Claude 워커 → Orca 완료 알림 → Codex 재개**만 PASS했다. 실제 제품 수정 루프, 여러 작업 연속 자동 진행, 사용자 요청 큐의 자동 갱신, 무인 모드/재개/알림은 별도 실행 검증이 필요하다.
 - 이 프로토콜은 다음 Codex 코디네이터 세션에 읽히고 실제 Run 계약·작업 지시에 반영돼야 동작한다.
+
+## 7. 실행 가능한 파이프라인(OPS-COST-01, 2026-11-11 — Codex 검토 대기)
+- 위 규칙 중 기계로 판정할 수 있는 것은 `tools/orca-pipeline/`(Node 내장만)이 맡는다: 작업 계약·AC 해시·소유 범위·상태·고침 횟수·대기열·의존성(`runtime/state.json`, 잠금 + 원자적 쓰기), 범위·해시 봉인(`submit`), 계약이 정한 argv 검사만 실행(셸 없음, 허용 실행 파일·읽기 전용 git·`npm exec --no`만)하고 전체 로그 + 잘린 줄 수를 남긴 꼬리(`verify`), 짧은 인계(`prepare`), Orca 공식 CLI 한 번 부르기(`dispatch --exec`, 확인 안 되면 DISPATCH_AMBIGUOUS — 다시 보내지 않고 `reconcile`).
+- **기계 판정은 의미 판정이 아니다.** `verify`는 Codex가 봉인된 제출물에 한 번 부르는 독립 검사이고(제출한 작업자가 부르면 거부), Claude의 `selftest`와 따로 저장된다. PASS는 `decide --by codex`만 기록하고, 최신 봉인 제출물의 독립 기계 PASS가 없으면 PASS를 기록할 수 없다(override 없음 — 고침 1/3). 판정이 난 뒤 늦게 끝난 검사 결과는 버린다(닫힌 작업은 다시 열리지 않음 — 고침 2/3).
+- 보내기 전 관문(고침 2/3): `dispatch`는 예약·실행 **전에** 범위·baseline 해시·계약·원문·마지막 봉인 뒤 바뀜·`prepare`가 만든 인계 파일이 지금 상태와 같은지를 잠금 안에서 확인하고, 하나라도 어긋나면 예약도 실행도 하지 않는다. 그래서 순서는 `prepare` → `dispatch`(먼저 `--exec` 없이 미리 보기).
+- 고침은 작업마다 3회(ID·모델이 바뀌어도 같이 셈). 3회를 쓴 뒤 FAIL이면 exhausted → 대기열에 남고 **그 작업에 기대는 작업만** 기다리며, 독립 작업은 계속 고를 수 있다. 전체 멈춤은 사용자 멈춤·쿼터 98% 이상·쿼터 모름뿐.
+- 활성화: `outputs/orca-supervision-20261110/runtime/ACTIVE.json` → `pipeline.json`. 지우면 꺼진다. 옛 `tools/claude-runner`는 check-only 그대로.

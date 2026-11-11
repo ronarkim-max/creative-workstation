@@ -70,13 +70,15 @@ test('조각 재조립 방법을 도구로: B에서 저장 · 재현 확인 · �
   await expect(pv).toHaveAttribute('data-ok', 'true')
   await expect(pv.locator('label.skill-map[data-mode="refit"]').filter({ hasText: '다시 맞춤(MAP-02)' })).toHaveCount(1) // 소리 쪽 받던 범위가 B와 달라 다시 맞춤
   await expect(pv.getByRole('list', { name: '미리 보기 전후 값' }).locator('li[data-changed="true"]').first()).toBeVisible()
-  // STATE-DEFAULT-01: 붙일 조각은 기본 = 뜯은 순간 상태(라이브러리 항목에서 찾음) — 다만 결과 바퀴에 넣는 App 연결(요청 (4)) 전이라 화면이 그렇다고 말함
+  // STATE-DEFAULT-01: 붙일 조각은 기본 = 뜯은 순간 상태(라이브러리 항목에서 찾음) — 결과 바퀴에 넣는 App 연결이 있으므로 "앱 연결 전"이라고 말하지 않는다(R0-STATE-FEEDBACK-01)
   await expect(pv.locator('label.skill-state[data-from="captured"]').filter({ hasText: '뜯은 순간 상태에서' })).toHaveCount(1)
-  await expect(pv.locator('label.skill-state')).toContainText('앱 연결 전이라 실제로는 처음부터')
+  await expect(pv.locator('label.skill-state')).not.toContainText('앱 연결 전')
   await pv.scrollIntoViewIfNeeded(); await page.screenshot({ path: 'test-results/pk17-skill-preview.png' })
   await page.getByRole('button', { name: '이 작품에 쓰기' }).click()
   await expect(page.getByRole('status').filter({ hasText: '도구를 썼어요' })).toBeVisible()
-  await expect(page.getByRole('status').filter({ hasText: '조각 상태는 처음부터(앱 연결 대기)' })).toBeVisible()
+  // 쓸 때 알림: 아직 넣지 않았다 — 돌기 시작할 때 넣어 보고 안 맞으면 처음부터(단정하지 않음), "앱 연결 대기"가 아님
+  await expect(page.getByRole('status').filter({ hasText: '조각 1개는 돌기 시작할 때 뜯은 순간 상태를 넣어 봐요(안 맞으면 처음부터 시작' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: '앱 연결 대기' })).toHaveCount(0)
   await expect(page.locator('.react-flow__node', { hasText: '3D 형태 (실제 표면 계산)' })).toHaveCount(1)
   await expect(page.locator('.react-flow__node', { hasText: '범위 바꾸기' })).toHaveCount(2) // 보통 식 노드 — 사람이 직접 고침
   await expect(page.getByTestId('skill-pin')).toContainText('지금 판')

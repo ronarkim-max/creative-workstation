@@ -70,7 +70,7 @@ export function SkillTools({ store, library, selectedId, onError, onNotice, onPe
     const d = store.dispatch(t)
     if (!d.ok) { onError(d.error.message); return }
     setPreview(null)
-    const states = pv.stateFor.size ? (onPendingState ? (onPendingState(pv.stateFor, d.entry), ` · 조각 ${pv.stateFor.size}개는 뜯은 순간 상태에서`) : ' · 조각 상태는 처음부터(앱 연결 대기)') : ''
+    const states = pv.stateFor.size ? (onPendingState ? (onPendingState(pv.stateFor, d.entry), ` · 조각 ${pv.stateFor.size}개는 돌기 시작할 때 뜯은 순간 상태를 넣어 봐요(안 맞으면 처음부터 시작 — 그때 알려요)`) : ' · 조각 상태는 처음부터(앱 연결 대기)') : ''
     // 다른 작품에서 쓴 기록(판 그대로 — 실행을 바꾸지 않음)
     const doc = store.getCommittedState().document
     if (doc.id !== s.fixture.id) library.commit({ ...library.state, skills: all.map((x) => x.id === s.id ? { ...x, evidence: recordTrialSafe(x, pv, doc) } : x) })

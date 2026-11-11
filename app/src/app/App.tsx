@@ -73,6 +73,7 @@ import { aiCanvasProject } from '../loop/templates.ts'
 import { useAIName } from './ai-name.ts'
 import { buildAssembly, buildFragmentPaste, cutFragment, type AssemblyChoice, type CutChoice, type FragmentEdits } from '../loop/cut.ts'
 import { createFragmentStateHistory } from './fragment-state-history.ts'
+import { createFragmentStateFeedback, pendingStateNote } from './fragment-state-feedback.ts'
 import { resultFormIds } from '../loop/form3d.ts'
 import { resultSimIds as realSimIds } from '../loop/particles.ts'
 import { createSeedProject as exampleProject } from '../model/seed.ts'
@@ -512,6 +513,8 @@ function WorkspaceApp() {
   useLayoutEffect(() => { fragmentStates.setActive(store) }, [fragmentStates, store])
   useLayoutEffect(() => { fragmentStates.keep([original, ...(experiment ? [experiment.store] : []), ...versions.map(v => v.experiment.store)]) }, [fragmentStates, original, experiment, versions])
   useEffect(() => () => fragmentStates.dispose(), [fragmentStates])
+  // R0-STATE-FEEDBACK-01: 결과 바퀴가 담은 상태를 실제로 넣어 보다 못 넣으면 기존 알림으로(어느 노드가 처음부터 시작했는지) — 화면에 있는 작품의 것만, 작품이 바뀌면 남은 결과는 버림
+  useLayoutEffect(() => { const f = createFragmentStateFeedback(simLive, { labelOf: (id) => store.getSnapshot().document.composition.nodes[id]?.label, notify: (text) => setToast({ text, id: Date.now() }) }); return () => f.dispose() }, [simLive, store])
   const [treeOpen, setTreeOpen] = useState(false)
   // PD-12 GAP-023 장면(SCENE-01): 버전 = 장면. 연주 값만 섞고 작품 기록은 그대로
   const [scenePlayer] = useState(() => new ScenePlayer())
@@ -655,7 +658,7 @@ function WorkspaceApp() {
       if (!r.ok) throw Error(`붙일 수 없어요: ${r.error.message}`)
       fragmentStates.insert(store, r.entry, plan.stateFor)
       workspace.setSelection(plan.ids.slice(0, 1))
-      notify(`고친 조각을 붙였어요 · 노드 ${plan.ids.length}개${plan.stateFor.size ? ` · 담은 상태 ${plan.stateFor.size}개는 결과에 이으면 그 상태에서 시작` : ''} · 결과·다른 매체에 이으려면 구조에서 연결하세요 (Ctrl+Z로 되돌리기)`)
+      notify(`고친 조각을 붙였어요 · 노드 ${plan.ids.length}개${plan.stateFor.size ? ` · ${pendingStateNote(plan.stateFor.size)}` : ''} · 결과·다른 매체에 이으려면 구조에서 연결하세요 (Ctrl+Z로 되돌리기)`)
       setView('split')
     } catch (e) { setError(e instanceof Error ? e.message : '붙일 수 없어요.') }
   }
@@ -669,7 +672,7 @@ function WorkspaceApp() {
       if (!r.ok) throw Error(`이을 수 없어요: ${r.error.message}`)
       fragmentStates.insert(store, r.entry, a.stateFor)
       workspace.setSelection(a.ids.slice(0, 1))
-      notify(`조각을 붙이고 이었어요 · 노드 ${a.ids.length}개 · 연결 ${Object.keys(choice.sockets ?? {}).length + Object.keys(choice.outlets ?? {}).length}개 (Ctrl+Z로 되돌리기)`)
+      notify(`조각을 붙이고 이었어요 · 노드 ${a.ids.length}개 · 연결 ${Object.keys(choice.sockets ?? {}).length + Object.keys(choice.outlets ?? {}).length}개${a.stateFor.size ? ` · ${pendingStateNote(a.stateFor.size)}` : ''} (Ctrl+Z로 되돌리기)`)
     } catch (e) { setError(e instanceof Error ? e.message : '이을 수 없어요.') }
   }
   /** 장면 그대로 붙이기: 잡은 순간 작품 전체(결과 출력 노드 빼고)를 자리·연결 그대로 새 노드로(실행 취소 1번). 결과에 잇는 건 사람이. */

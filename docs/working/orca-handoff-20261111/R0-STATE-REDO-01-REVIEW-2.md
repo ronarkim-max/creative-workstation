@@ -1,0 +1,28 @@
+# Independent review of correction 1 — PASS
+
+Codex verdict at 2026-11-11T00:24Z: PASS for frozen SR01–SR06 only. Initial submission failed SR03; correction_count remains 1/3. Contract SHA256 remains 634277BCFBA9BF5AA3DC1EE5DDC6E492854C764AD96EE1E2E4951981B77849FC. No acceptance condition added, weakened or reopened. Baseline HEAD 77ca303daee28977b232a23c0f67974df4a09900; submitted changes uncommitted at review.
+
+Implemented by Claude Fable5.2/high through Orca. Independently reviewed and verified by Codex; Codex did not edit product source or tests. Relevant source/diff and all of corrected helper were inspected. Only the eight contract-owned source/test/report paths changed; no config/lock/inventory/history core/simulation algorithm changes. git diff --check passed.
+
+SR01 PASS: real DocumentStore transactions, SimLive and applyState tests exercise captured paste/assembly snapshots and remapped IDs including particle arrays and 3D forms. Actual browser App assembly handlers show chosen starting output returning after Undo/Redo. Worker preserved red original-product and mutation evidence; exact internal state comparison is unit evidence, browser output comparison is runtime evidence.
+
+SR02 PASS: reviewed tests cover fresh/carry-off, incompatible keys, removed nodes, unrelated graph edits, repeated cycles and continued evolution. Independent browser run observed first .479, redo .479, second redo .478; subsequent frames vary, fresh .013 and fresh redo .013. This is installed Chrome Web Audio value evidence, not physical speaker confirmation.
+
+SR03 PASS after correction: Codex reran the previously failing product-function interleaving with actual DocumentStore/SimLive/helper. Retain A and B with identical inserted node IDs, switch before A's first application: pendingInB=0, appliedInB=[]; return A: appliedInA=[{nodeId:'inserted-sim',ok:true}], captured x=.12300000339746475. Exit0. The first submission applied A's snapshot in B and exited1. Corrected code parks only unconsumed, identity-matching queue items under the owning insertion, returns those items only to its displayed store, preserves already-applied STATE-SWITCH behavior, and drops discarded stores/futures. Worker added eight real-product regression cases; original sixteen remain. Branch/file switching is unit plus source evidence; the App branch/file UI was not manipulated by this browser run.
+
+SR04 PASS: source review, original/library/payload immutability assertions and existing history/adoption/port/plan tests cover the fixed scope. One history transaction identity is retained. Closed SIMREACH behavior remains tested and simulation core untouched. No new feature or schema promise.
+
+SR05 PASS: Codex inspected worker desktop1440x900 and narrow900x700 screenshots and independently ran the exact four-spec browser command on the settled correction. All10 passed, including actual captured insertion/Undo/Redo at both sizes and existing port/trajectory/SIMREACH flows. No extra mandatory controls or production debug API introduced. These screenshots and tests do not certify Electron, full UI accessibility or human UAT.
+
+SR06 PASS: independent focused Vitest command covered fragment-state-history, App, history, adopt, port and plan: 6files105tests passed. Independent npm run typecheck passed. Independent exact command with installed Chrome: npm exec --no -- playwright test e2e/fragment-state-redo.spec.ts e2e/port-mount.spec.ts e2e/trajectory-mount.spec.ts e2e/sim.spec.ts — 10passed, exit0. Worker correction logs24–30 show typecheck/lint/build exit0, focused16files203passed and exact browser10passed. Lint warnings and build chunk warning remain disclosed. These are scoped checks, not all-CI acceptance.
+
+Nonblocking existing evidence limits: supplementary skill-reuse.spec.ts:75 expects the 'app not connected' label before use. Codex inspected baseline HEAD: App already provided onPendingState and SkillPreviewView already suppressed that label when wired, so the stale assertion precedes the changed use callback. Baseline browser reproduction was NOT performed; record source reasoning, not executed-baseline proof. The separate tools/notices.test.ts npm.cmd environment failure remains. Whole npm run check/full e2e not run; 26 new task tests not yet in test-inventory.json. App branch switching/file replacement/skill redo have source and unit coverage, not browser manipulation. Offscreen history replay and pending-state inheritance by newly cloned branches remain separately scoped questions, not new acceptance conditions here. Task state is memory-only. Never claim full R0/PK/PD/CW completion.
+
+Reviewed product/test SHA256 before final docs-only closure:
+- app/src/app/App.tsx: 1A259CDCB47ECA640162E497F58A48CD50C058D252F0191102487522FD482D38
+- app/src/app/skill-tools.tsx: F3552F567ED1C26C3728FA5AC5A00B7AB229E29D08CAFCB75593025F883A6AD2
+- app/src/app/fragment-state-history.ts: 76701F0C78C26EDC8B3E5400139A231245F835F807E32DCA81687D39C71AE4CF
+- app/src/app/fragment-state-history.test.ts: 41F969180331C3A22DC8571ADE8F7840D2E92CE8CD765C3F60E98A5122137DDD
+- app/e2e/fragment-state-redo.spec.ts: 641014C466A74BC02616DBE5F82AFE0925727CA9E3B3ACD17E037EE48C9A5D0F
+
+Next authorized action: Claude records this exact scoped verdict/limits in the three owned working docs and creates one local commit containing exactly the eight reviewed paths; verify five hashes unchanged. No push/merge. After closure, bounded read-only next-bottleneck investigation is allowed; no next product implementation before Codex freezes a new contract. Batch deadline01:08:56Z and counters persist. User action: none.
