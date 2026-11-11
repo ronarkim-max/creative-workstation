@@ -6,7 +6,7 @@ import { describeSelection, extractRule, objectMotion, rulesFor, type ObjectSele
 import { closureLine, closureOf } from '../loop/closure.ts'
 import { stateKey, type CutChoice } from '../loop/cut.ts'
 import { downsample } from '../loop/capture.ts'
-import { Sparkline } from './loop-ui.tsx'
+import { Sparkline } from './sparkline.tsx'
 import type { PickedItem, Version } from '../loop/branch.ts'
 import { BringSection, type BringResult } from './adopt-ui.tsx'
 import { simSelectionValid, type SimLive } from '../loop/sim-live.ts'

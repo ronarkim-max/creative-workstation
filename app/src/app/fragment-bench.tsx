@@ -9,7 +9,7 @@ import { mapNumber, rangeText, type MapMode, type PortMapping, type RangeObs } f
 import { environmentOf } from '../loop/port-run.ts'
 import type { TrajectoryRecorder } from '../loop/trajectory.ts'
 import { closureLine } from '../loop/closure.ts'
-import { Sparkline } from './loop-ui.tsx'
+import { Sparkline } from './sparkline.tsx'
 import { replayTrajectory, type AudioSegment, type Grade, type Segment, type TrajectoryReplay } from '../loop/trajectory.ts'
 
 const GRADE_NAME: Record<Grade, string> = { EXACT: '정확 재현', BOUNDED: '근사(허용치 안)', DIVERGED: '달라짐', UNVERIFIED: '미검증' }

@@ -1,8 +1,9 @@
 import type { Project } from '../model/types.ts'
+import { Sparkline } from './sparkline.tsx'
 import { FragmentBench } from './fragment-bench.tsx'
 import type { AssemblyChoice, FragmentEdits } from '../loop/cut.ts'
 import { FEATURES, inverseCandidates, type Candidate, type InverseResult } from '../loop/inverse.ts'
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { captureFidelity } from '../loop/fidelity.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { isShape, listPlugs, type PlugTarget } from '../loop/fragment.ts'
@@ -14,15 +15,6 @@ import type { useLibrary } from './library-hooks.ts'
 import type { TrajectoryRecorder } from '../loop/trajectory.ts'
 import { ContextMenu, type MenuEntry } from './context-menu.tsx'
 import { modsOf, nextSelection, selectAll } from './list-selection.ts'
-
-export function Sparkline({ values, width = 120, height = 28, label }: { values: readonly number[]; width?: number; height?: number; label?: string }) {
-  const d = useMemo(() => {
-    if (values.length < 2) return ''
-    const max = Math.max(...values, 1e-6)
-    return values.map((v, i) => `${i ? 'L' : 'M'}${((i / (values.length - 1)) * width).toFixed(1)},${(height - 2 - (v / max) * (height - 4)).toFixed(1)}`).join(' ')
-  }, [values, width, height])
-  return <svg className="sparkline" width={width} height={height} viewBox={`0 0 ${width} ${height}`} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}><path d={d} fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>
-}
 
 export function Toast({ text, action, onAction, onDone }: { text: string; action?: string; onAction?: () => void; onDone: () => void }) {
   // TOAST-STUCK(real-app 2026-11-07): onDone은 부모가 그릴 때마다 새 함수라, 그것을 기다림 조건에 넣으면 TD 그림·구조가 올 때마다
