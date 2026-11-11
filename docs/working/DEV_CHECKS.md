@@ -216,12 +216,18 @@ GitHub Actions 무료 몫($12)을 다 써서 `check` 워크플로가 하던 검�
 - `tools/arch.test.ts`(단위 시험에 포함): ① 층 위반 0 ② 값 순환 0 ③ 형식만 순환 묶음은 지금 크기(12) 이하 ④ 새 파일은 40KB 이하, 이미 큰 8개는 `tools/arch-budget.json`의 상한 이하(상한은 실제 크기 + 6KB 안쪽으로만).
 - 상한에 걸리면: 새 기능을 자기 파일(모듈·훅)로 빼는 것이 기본. 꼭 그 파일이어야 하면 `arch-budget.json`의 숫자를 올리고 이유를 커밋에(시험 목록 `--update`와 같은 방식 — 끄지 않고 남긴다).
 
-**찾았지만 이번에 고치지 않은 것**(이유와 함께 — 다음 후보)
-- `test-inventory.json`이 실제보다 뒤처져 있음: 목록 단위 918·화면 137 / 실제 단위 1,311·화면 168. 새 시험 424개는 지워져도 목록 지킴이 모른다. `--update`는 전체 검사가 통과해야 하는데 이 브랜치 끝(a1707d1)의 화면 시험 1개가 실패 중(아래)이라 못 함 — 통과시키고 `--update`.
-- a1707d1에서 화면 시험 `UX-MULTISELECT 라이브러리`가 늘 실패(고치기 전 기준선에서도 3/3 실패, 바로 앞 커밋 3/3 통과): `뜯었어요` 알림이 두 개 함께 보여 `tearSomething`의 찾기가 둘에 걸림(strict mode). R0-NOTICE-SWALLOW-01에서 생김 — 알림 둘이 함께 보이는 것이 맞는 동작인지(시험을 고침) 아닌지(제품을 고침)는 그 작업의 판단.
-- 화면 시험 `PD-12 박자에 맞춰 적용`은 이 2코어 기계에서 전체를 돌릴 때 한 번 실패, 따로 4/4 통과(기준선도 4/4) — 느린 순간에 흔들리는 시험.
-- IPC 하나를 더하면 다섯 파일을 함께 고침(`desktop/preload.cjs` · `main.cjs` · `connections.cjs` · `app/src/app/connections.ts` · `shell.test.cjs`의 손으로 센 개수 58) — 2026-11-07 뒤 각각 16~26번 바뀜. 채널 표 하나로 모으는 길이 있으나 신뢰 경계(preload·assertTrustedFrame)를 건드리므로 승인 뒤에.
-- `App.tsx`의 나머지(시작 흐름 · 버전·상태 바꾸기 · 그림 고르기)와 `td-structure-view.tsx`(85KB) · `desktop/connections.cjs`(122KB): 같은 방식으로 한 덩어리씩. 그림 고르기 쪽은 R0-PICK-TRACE가 지금 고치는 곳이라 건드리지 않음.
+**2차(같은 날, 사용자 결정 14:31 뒤) — 위 "고치지 않은 것" 가운데 푼 것**
+- NOTICE-ONE-STATUS(고침 1/3): `UX-MULTISELECT` 실패의 원인을 재현으로 확인 — 연달아 뜯은 두 알림은 서로 다른 정상 알림(중복 아님), R0-NOTICE-SWALLOW-01 뒤 앞 알림의 칸이 사라지는 약 0.2초(잰 값 218ms) 동안 role=status가 둘. 지금 알림만 status가 되게 고침(글·시간·모양·칸 분리는 그대로). 새 화면 시험은 a1707d1에서 빨강(2) → 초록(1).
+- INVENTORY-SYNC-01: 목록 1,243 → 1,802(559 더함 · 0 뺌). 이름 정합(빠짐·새로 생김 둘 다 실패)과 통과 여부를 따로 본다 — `npm run check:inventory`(= `test-inventory.ts --names`)는 시험이 실패 중이어도 돈다. `--update`는 통과 여부와 무관하지만 목록에서 빼는 것은 `--allow-removed`가 있어야 하고, 화면 시험 파일이 읽히지 않았으면 거절.
+- IPC-PARITY-01: `desktop/ipc-parity.test.cjs`가 실제 preload·main을 가짜 electron으로 돌려 표를 뽑아 대조(부르기 채널 = 처리기 양쪽, 듣기 채널은 실제로 보냄, 여는 이름 = 화면 형식, preload는 함수만 열고 electron만 require). `shell.test.cjs`의 손으로 센 58은 채널별 검사로(믿지 않는 화면 4가지는 connections에 닿지 않음 · 믿는 화면은 정확히 1번 · connections를 거치지 않는 6개는 목록). 실행 코드(preload·main)는 그대로 — preload가 sandbox라 표를 실행 코드로 합치려면 preload를 묶는 빌드 단계가 필요(승인 대상, 아래).
+- STRUCT-WIRING-02·03: `td-structure-view.tsx` 85KB → 45KB(`structure-live-takers.tsx` · `principle-taker.tsx`), `desktop/connections.cjs` 122KB → 28KB(`connections-shared/osc/picture/td/blender/live-max/mcp.cjs` — 줄 그대로 옮김, 내보내는 이름 81개 같음, 로컬 AI 부분은 시험이 그 파일 글을 vm으로 돌려 남김). Windows 묶음은 `desktop/*.cjs`를 통째로 복사하고 `package-files.test.cjs`가 require를 확인. `tools/package-mac.sh`의 손 목록에는 새 파일을 더함.
+
+**찾았지만 고치지 않은 것**(이유와 함께 — 다음 후보)
+- `tools/package-mac.sh`의 복사 목록에 `boot-log.cjs` · `live-soak.cjs` · `mcp-hub.cjs` · `source-intake.cjs`가 전부터 빠져 있음(mac 묶음은 이 변경과 무관하게 맞는지 확인 안 됨).
+- `App.tsx` 네 프로그램 시작 흐름 분리(`wt/appflows` f2adc5a, 89.5KB → 84.9KB)는 만들었지만 넣지 않음 — 린트 경고가 하나 늘어서(react(refs) 36 → 37).
+- 화면 시험 `STATE-SWITCH-01` · `PD-12 박자에 맞춰 적용`은 이 2코어 기계가 바쁠 때 한 번씩 실패, 따로 돌리면 통과 — 시간에 민감한 시험.
+- IPC 하나를 더하면 여전히 네 곳(preload · main · connections · 화면 형식)을 고침 — 이제 어긋나면 시험이 어디인지 말함. 한 표에서 preload를 만들어 내려면 preload 묶는 빌드 단계가 필요(배포 묶음·퓨즈 시험에 닿음) → 별도 승인 뒤에.
+- `App.tsx`의 나머지(시작 흐름 · 버전·상태 바꾸기 · 그림 고르기): 같은 방식으로 한 덩어리씩. 그림 고르기 쪽은 R0-PICK-TRACE가 지금 고치는 곳이라 건드리지 않음.
 - 한 줄이 200자를 넘는 줄이 src에 1,853개(바이트의 15%, 가장 긴 줄 1,614자): 줄 단위로 합치는 git에서 작업자끼리 부딪히기 쉽고 고칠 때 한 줄 전체를 다시 써야 함. 한꺼번에 줄바꿈하면 열린 브랜치 전부와 부딪히므로 하지 않음 — 통합 시점에 한 번 하는 것을 권함(결정 필요).
 - 화면 시험 약 15분(168개, 1 worker): 고르기 없이 조각으로 나눠 동시에(§7 "더 나은 다른 길")는 코어가 더 있는 기계에서 다시 재 볼 것.
 
