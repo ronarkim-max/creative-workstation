@@ -16,13 +16,14 @@ import type { TrajectoryRecorder } from '../loop/trajectory.ts'
 import { ContextMenu, type MenuEntry } from './context-menu.tsx'
 import { modsOf, nextSelection, selectAll } from './list-selection.ts'
 
-export function Toast({ text, action, onAction, onDone }: { text: string; action?: string; onAction?: () => void; onDone: () => void }) {
+export function Toast({ text, action, onAction, onDone, leaving = false }: { text: string; action?: string; onAction?: () => void; onDone: () => void; leaving?: boolean }) {
   // TOAST-STUCK(real-app 2026-11-07): onDone은 부모가 그릴 때마다 새 함수라, 그것을 기다림 조건에 넣으면 TD 그림·구조가 올 때마다
   // 시계가 처음부터 다시 돌아 알림이 영영 안 닫혔다. 최신 onDone은 ref로 보고, 시계는 글·단추가 바뀔 때만 다시 건다.
   const done = useRef(onDone)
   useEffect(() => { done.current = onDone })
   useEffect(() => { const t = setTimeout(() => done.current(), action ? 6000 : 2600); return () => clearTimeout(t) }, [text, action])
-  return <div className="loop-toast" role="status">{text}{action && <button onClick={() => { onAction?.(); onDone() }}>{action}</button>}</div>
+  // NOTICE-ONE-STATUS(2026-11-11): 새 알림에 자리를 내주고 사라지는 중(약 0.2초)인 알림은 더 이상 "지금 알림"이 아니다 — role=status는 늘 하나(예전 그대로).
+  return <div className="loop-toast" role={leaving ? undefined : 'status'} aria-hidden={leaving || undefined}>{text}{action && <button tabIndex={leaving ? -1 : undefined} onClick={() => { onAction?.(); onDone() }}>{action}</button>}</div>
 }
 
 interface Editing { id: string; field: 'name' | 'tags' | 'folder'; value: string }
