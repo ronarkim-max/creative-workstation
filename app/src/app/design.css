@@ -242,7 +242,13 @@ body, .workstation { background: var(--bg); color: var(--text); }
 .library-invent li button { margin-left: auto; }
 .library-invent p, .library-invent small { margin: 0; }
 /* PD-04 조각 작업대 — 라이브러리 서랍 안(구조 쪽 밀도: 고정폭 숫자) */
-.fragment-bench { border-top: 1px solid var(--line, #2a2d36); padding: 10px 12px; display: grid; gap: 8px; max-height: 60vh; overflow: auto; }
+.fragment-bench { border-top: 1px solid var(--line, #2a2d36); padding: 10px 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; max-height: 60vh; overflow: auto; overflow-wrap: anywhere; }
+/* R0-BENCH-CLIP(2026-11-11): 서랍(320px) 안에서 작업대가 가장 긴 줄 너비(371px)로 늘어나 글·닫기 단추가 오른쪽으로 잘리던 것 — 칸을 서랍 너비에 묶고 안쪽은 줄바꿈 */
+.fragment-bench ul, .fragment-bench .bench-assemble, .fragment-bench .bench-port-row { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.fragment-bench header > :first-child { min-width: 0; }
+.fragment-bench header button { flex: none; }
+.fragment-bench .bench-port-row { display: grid; gap: 2px; }
+.fragment-bench .bench-port-row input[type="number"] { max-width: 100%; }
 .fragment-bench header { display: flex; justify-content: space-between; gap: 8px; align-items: start; }
 .fragment-bench h3 { margin: 4px 0 0; font-size: 12px; }
 .fragment-bench ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
