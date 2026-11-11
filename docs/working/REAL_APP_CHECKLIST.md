@@ -79,7 +79,7 @@
 | T-c (PK-07→06) | "Blender에서 이어 고르기" | ✅ | TD 점 → Blender Cube 면 4 — 최종 합성의 한 점에서 그것을 만든 Blender 물체까지 |
 | L·M | Live·Max(PK-03 H1~H6) | 진행 중 | 테스트 장치 사본 `User Library\…\Creative Workstation\CW Bridge test 295eff8\`(옛 장치·js는 그대로, 백업 있음) |
 | B2-1 | MCP 짓기(세계수 시험) — 실패 경로 | ✅ | "못 지었어요 · Blender MCP add-on is not enabled in this Blender" · 그 뒤에도 새 그림 들어옴(장 14112→14113) — 실패해도 그림 안 깨짐. 성공 경로는 공장 장면에 MCP 애드온이 꺼져 있어 **UNVERIFIED**(켜도 되는지 사용자에게 물음) |
-| S-a (PK-08) | 소리 켜기 → 소리 고르기 | ❌ → 고침 | 소리는 남("실제 소리 · Audio FM · Carrier 220Hz · 변조 지수 1.37")인데 "아직 기록된 소리가 없어요". 원인: 탭·식 소리 처리기를 blob: URL로 올림 → 배포본 CSP(script-src 'self')가 막음(브라우저 시험은 CSP 없이 돌아 통과). 고침 5e7f06c(처리기를 앱 파일로 + 화면 시험도 같은 CSP) · 실기기 재확인은 다음 실행본 |
+| S-a (PK-08) | 소리 켜기 → 소리 고르기 | ❌ → 고침 | 소리는 남("실제 소리 · Audio FM · Carrier 220Hz · 변조 지수 1.37")인데 "아직 기록된 소리가 없어요". 원인: 탭·식 소리 처리기를 blob: URL로 올림 → 배포본 CSP(script-src 'self')가 막음(브라우저 시험은 CSP 없이 돌아 통과). 고침 5e7f06c(처리기를 앱 파일로 + 화면 시험도 같은 CSP) · 실기기 재확인은 다음 실행본 → **11-12 실행본 a7cd4a8에서 다시 실패**(원인이 하나 더: 처리기 주소가 file:///assets/… — WORKLET-FILE-BASE) → 고침 b644026 → **실제 Windows에서 됨 ✓**(11-12 07:36, UI만 바꾼 사본: 파형·스펙트로그램 · 구간 고르기 · 원인 · 뜯기) |
 | S-b | 소리 고르기 실제 출력·신호 분석·사람 청취 | 못 해 봄 | S-a 고친 실행본에서 |
 | PK18-T1 | TD /cw_probe/amount 값 앱에서 0.55→0.7 → Ctrl+Z → Ctrl+Shift+Z (PK18-REAL-01 승인 14:3x) | ✅ | 셋 다 TD 구조에 그대로 반영(0.7→0.55→0.7) · "TouchDesigner가 적용했다고 답했어요". 작업 기록의 거래 3개 committed는 화면 글로만 봄(기록 파일 직접 확인 안 함) |
 | PK18-T2 | 앱 0.8 → TD Textport에서 사람이 0.3 → 앱 Ctrl+Z | ✅ | TD 0.3 그대로(덮지 않음) · 앱 "그새 바뀌어 보내지 않았어요 … 앱이 본 0.8 → 지금 0.3 · 기록은 그대로예요" |
