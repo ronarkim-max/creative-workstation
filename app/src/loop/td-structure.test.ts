@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { tdGraph, tdStructureStore, tdUpstream, type TdStructure } from './td-structure.ts'
+import { structureTabRequest, tdGraph, tdStructureStore, tdUpstream, type TdStructure } from './td-structure.ts'
 
 const op = (name: string, family: string, inputs: string[] = [], refs: string[] = [], y = 0) =>
   ({ path: `/p/${name}`, name, type: `x${family}`, family, x: 0, y, inputs: inputs.map((n) => `/p/${n}`), refs: refs.map((n) => `/p/${n}`), pars: [] })
@@ -130,5 +130,36 @@ describe('TIMELINE-DRIVEN(잇기): 켜진 잇기가 보내는 자리', () => {
     setDrivenPars('blender', () => new Set())
     store.set(s(0.4, 2), 1005)
     expect(ats().at(-1)).toBe(1005) // 잇기를 끄면 다시 새 순간
+  })
+})
+
+describe('R0-PICK-TRACE-01 구조 탭 요청에 경로 싣기', () => {
+  it('출처만 여는 기존 요청은 경로가 없다 · 경로를 실으면 그대로 · 요청마다 번호가 바뀐다(같은 경로를 다시 요청해도)', () => {
+    structureTabRequest.open('td')
+    const a = structureTabRequest.get()!
+    expect(a.source).toBe('td'); expect('path' in a).toBe(false)
+    structureTabRequest.open('blender', '/Cube')
+    const b = structureTabRequest.get()!
+    expect(b).toEqual({ source: 'blender', n: a.n + 1, path: '/Cube' })
+    structureTabRequest.open('blender', '/Cube')
+    expect(structureTabRequest.get()).toEqual({ source: 'blender', n: a.n + 2, path: '/Cube' })
+  })
+  it('settle은 그 번호의 경로만 지운다(출처·번호는 그대로 — 탭이 다시 열리지 않음) · 다른 번호·이미 끝난 요청에는 아무 일도 없다', () => {
+    let notified = 0
+    const off = structureTabRequest.subscribe(() => { notified++ })
+    structureTabRequest.open('blender', '/Cube')
+    const r = structureTabRequest.get()!
+    structureTabRequest.settle(r.n - 1) // 옛 번호 — 새 요청을 건드리지 않음
+    expect(structureTabRequest.get()).toBe(r)
+    structureTabRequest.settle(r.n)
+    expect(structureTabRequest.get()).toEqual({ source: 'blender', n: r.n })
+    const after = notified
+    structureTabRequest.settle(r.n) // 두 번째는 아무 일도 없음(알림도 없음)
+    expect(notified).toBe(after)
+    off()
+  })
+  it('빈 경로는 싣지 않는다(없는 물체를 고르라는 요청을 만들지 않음)', () => {
+    structureTabRequest.open('blender', '')
+    expect('path' in structureTabRequest.get()!).toBe(false)
   })
 })
