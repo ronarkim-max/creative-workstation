@@ -320,3 +320,15 @@ test('UCR-FORMAT-Q: 옛 v2 파일(잇기가 links 칸)을 열면 잇기가 구�
   expect(out.links).toBeUndefined()
   expect(out.composition.nodes['route-wave']!.kind).toBe('mapping')
 })
+
+test('BANNER-OPAQUE: 결과 화면 위에 겹쳐 뜨는 오류 띠는 비치지 않는다(뒤 글과 섞이지 않음)', async ({ page }) => {
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+  const amount = page.getByRole('spinbutton', { name: 'Amount 값' })
+  await amount.fill('2'); await amount.press('Enter')
+  const banner = page.getByRole('alert'); await expect(banner).toBeVisible()
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await expect(banner).toBeVisible()
+  const bg = await banner.evaluate((el) => el.ownerDocument.defaultView!.getComputedStyle(el).backgroundColor)
+  expect(bg).toMatch(/^rgb\(/) // rgba(...)면 비친다
+})

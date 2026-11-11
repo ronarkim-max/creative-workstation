@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { externalError } from './external-error.ts'
 import { tdQualityStore, type TdQuality } from '../loop/td-structure.ts'
 import { editLinks, useLinks } from './links-doc.ts'
 import type { DocumentStore } from '../model/history.ts'
@@ -34,7 +35,7 @@ export function ExternalPanel({ store }: { store: DocumentStore }) {
         await bridge.sendOsc({ target, value: amount! })
         setMessage(`${target === 'max' ? 'Max' : 'TouchDesigner'}에 ${amount} 전송 · 상대 수신은 미확인`)
       }
-    } catch (error) { setMessage(`연결 실패 · ${error instanceof Error ? error.message : '응답을 받지 못했습니다.'}`) }
+    } catch (error) { setMessage(externalError(error, target === 'blender' ? 'Blender' : target === 'max' ? 'Max' : 'TouchDesigner')) }
     finally { setBusy(false) }
   }
 
