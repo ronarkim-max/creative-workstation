@@ -89,7 +89,9 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
   const sceneObjects = blenderScene ? blenderScene.structure.ops.filter((o) => o.family === 'OBJ').map((o) => ({ path: o.path, name: o.name })) : []
   const [plugFor, setPlugFor] = useState<{ id: string; target: string } | null>(null)
   const [binds, setBinds] = useState<Record<string, PlugBind>>({})
-  const canPlug = (item: ExternalItem) => !!onPlugExternal && (item.source === 'td' ? !!window.creativeConnections?.tdPlug : !!window.creativeConnections?.blenderPlug && sceneObjects.length > 0)
+  /** PLUG-HONEST(real-app 2026-11-12): 물체만 뜯은 Blender 조각은 꽂을 모디파이어가 없다 — 고른 뒤에야 거절하지 않고 처음부터 단추 대신 이유를 보인다 */
+  const bareObject = (item: ExternalItem) => item.source === 'blender' && !item.ops.some((o) => o.family === 'MOD')
+  const canPlug = (item: ExternalItem) => !!onPlugExternal && (item.source === 'td' ? !!window.creativeConnections?.tdPlug : !!window.creativeConnections?.blenderPlug && sceneObjects.length > 0 && !bareObject(item))
   const startPlug = (item: ExternalItem) => {
     if (item.source === 'td') { onPlugExternal?.(item, undefined, binds[item.id]); return }
     const own = item.ops.find((o) => o.family === 'OBJ')?.name ?? sceneObjects.find((o) => item.sockets.some((k) => k.from === o.path))?.name
@@ -173,7 +175,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
     { id: 'delete', label: '지우기', hint: 'Del', danger: true, onSelect: () => remove(item) },
   ]
   const extMenuEntries = (item: ExternalItem): MenuEntry[] => [
-    { id: 'plug-ext', label: item.source === 'td' ? 'TouchDesigner에 꽂기' : 'Blender에 꽂기', disabled: !canPlug(item), hint: canPlug(item) ? undefined : item.source === 'td' ? 'TD 연결 필요' : 'Blender 장면을 받으면', onSelect: () => startPlug(item) },
+    { id: 'plug-ext', label: item.source === 'td' ? 'TouchDesigner에 꽂기' : 'Blender에 꽂기', disabled: !canPlug(item), hint: canPlug(item) ? undefined : item.source === 'td' ? 'TD 연결 필요' : bareObject(item) ? '물체만 뜯은 조각 — 모디파이어 없음' : 'Blender 장면을 받으면', onSelect: () => startPlug(item) },
     { separator: true, id: 'e0' },
     { id: 'rename', label: '이름 바꾸기', hint: 'F2', onSelect: () => startEdit(item, 'name') },
     { id: 'tags', label: '태그 붙이기', onSelect: () => startEdit(item, 'tags') },
@@ -242,6 +244,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
             </div>
           </div>
           <FragmentFidelityNote item={item} bind={binds[item.id]} onBind={(b) => setBinds((all) => ({ ...all, [item.id]: b }))} />
+          {bareObject(item) && <small className="muted library-ext-noplug" data-testid="library-ext-noplug" title="꽂기는 조각의 모디파이어 줄을 다른 물체 모양에 새 물체로 얹는 일이에요. 이 조각은 물체만 담겨 얹을 것이 없어요 — 결과에서 모디파이어 줄(이 모양을 만든 것)을 뜯으면 꽂을 수 있어요">물체만 · 꽂을 모디파이어 없음</small>}
           {canPlug(item) && plugFor?.id !== item.id && <button className="library-ext-plug" title={item.source === 'td' ? 'TouchDesigner 결과 앞에 끼우기(우리 /cw_plugged 안에만 만들어요, 실행 취소로 빼기)' : 'Blender 물체를 골라 그 모양에 이 모디파이어 줄을 새 물체로 꽂기(우리 CW_Plugged 컬렉션에만, 원래 물체는 그대로, 실행 취소로 빼기)'} aria-label={`${item.name} ${item.source === 'td' ? 'TouchDesigner' : 'Blender'}에 꽂기`} onClick={() => startPlug(item)}>꽂기</button>}
           {plugFor?.id === item.id && <div className="library-plug-target" role="group" aria-label={`${item.name} 꽂을 물체`}>
             <select aria-label="꽂을 물체" value={plugFor.target} onChange={(e) => setPlugFor({ id: item.id, target: e.target.value })}>{sceneObjects.map((o) => <option key={o.path} value={o.name}>{o.name}</option>)}</select>
