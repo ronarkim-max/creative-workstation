@@ -2,10 +2,14 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const opener={fn:null}; // 우리 식 → 새 Max 패치: main이 운영체제 열기(shell.openPath)를 넣는지
+const QUIET_CHANNELS=['cw:library-read','cw:library-write','cw:source-intake-check','cw:source-intake-list','cw:source-intake-pick','cw:source-intake-read-maxpat'];
 function shell(){
  const handlers={},ipc={},calls=[];
  const app={commandLine:{hasSwitch:()=>false},on:(name,fn)=>handlers[name]=fn,requestSingleInstanceLock:()=>true,whenReady:()=>({then:()=>{}}),getPath:()=>fs.mkdtempSync(path.join(require('node:os').tmpdir(),'cw-shell-'))}; // LIB-STORE: 라이브러리 IPC가 문서 폴더를 물음
- const connections={blenderPick:x=>calls.push(x),blenderAnalyze:x=>calls.push(x),tdAnalyze:x=>calls.push(x),tdPick:x=>calls.push(x),askLocalAI:x=>calls.push(x),askLocalAIRoutes:x=>calls.push(x),askLocalAIPlan:x=>calls.push(x),sendOsc:x=>calls.push(x),streamMotion:x=>calls.push(x),streamSignals:x=>calls.push(x),closeMotionStream:()=>{},startTdLink:x=>calls.push(x),stopTdLink:()=>calls.push('stop'),startMaxLink:x=>calls.push(x),stopMaxLink:()=>calls.push('stop'),startBlenderLink:x=>calls.push(x),stopBlenderLink:()=>calls.push('stop'),startTdPicture:x=>calls.push(x),stopTdPicture:()=>calls.push('stop'),startBlenderPicture:x=>calls.push(x),stopBlenderPicture:()=>calls.push('stop'),blenderRequest:x=>calls.push(x),tdView:x=>calls.push(x),tdWatch:x=>calls.push(x),tdQuality:x=>calls.push(x),tdSet:x=>calls.push(x),tdPlug:x=>calls.push(x),tdUnplug:x=>calls.push(x),tdBranch:x=>calls.push(x),tdUnbranch:x=>calls.push(x),blenderSet:x=>calls.push(x),blenderPlug:x=>calls.push(x),blenderUnplug:x=>calls.push(x),blenderBranch:x=>calls.push(x),blenderUnbranch:x=>calls.push(x),blenderToTd:x=>calls.push(x),appToTd:x=>calls.push(x),abletonSet:x=>calls.push(x),localModels:x=>calls.push(x),setLocalModel:x=>calls.push(x),abletonClip:x=>calls.push(x),abletonReadClip:x=>calls.push(x),abletonWatch:x=>calls.push(x),saveRender:x=>calls.push(x),abletonAudioClip:x=>calls.push(x),abletonArrangementClip:x=>calls.push(x),abletonNote:x=>calls.push(x),abletonLiveWrites:x=>calls.push(x),maxBridgeWrites:x=>calls.push(x),blenderPictureStatus:x=>calls.push(x),maxBridgeSet:x=>calls.push(x),maxNewPatch:x=>calls.push(x),setMaxOpener:f=>{opener.fn=f},startAbleton:x=>calls.push(x),stopAbleton:()=>calls.push('stop'),startMaxBridge:x=>calls.push(x),stopMaxBridge:()=>calls.push('stop'),mcpBuild:x=>calls.push(x),mcpUndo:x=>calls.push(x),mcpStatus:x=>calls.push(x),stopMcp:()=>{}};
+ // IPC-PARITY-01(2026-11-11): 가짜 connections는 **진짜 connections.cjs가 내보내는 이름만** 받는다(손으로 적은 목록 대신) —
+ // main.cjs가 없는 이름을 부르면 여기서 TypeError로 드러나고, 새 IPC를 더할 때 이 줄을 고칠 필요가 없다.
+ const real=require('./connections.cjs'),special={closeMotionStream:()=>{},stopMcp:()=>{},setMaxOpener:f=>{opener.fn=f}};
+ const connections=new Proxy({},{get:(_t,name)=>{if(typeof name!=='string')return undefined;if(special[name])return special[name];if(typeof real[name]!=='function')throw new TypeError(`connections.cjs에 없는 이름: ${name}`);return x=>calls.push(x===undefined?'stop':x);}});
  const electron={app,ipcMain:{handle:(name,fn)=>ipc[name]=fn},shell:{openPath:(f)=>{calls.push(['openPath',f]);return Promise.resolve('')}}};
  const context=vm.createContext({setTimeout,clearTimeout,Date,require:n=>n==='electron'?electron:n==='./connections.cjs'?connections:require(n),__dirname,URL,process:{platform:'win32'}});
  vm.runInContext(fs.readFileSync(path.join(__dirname,'main.cjs'),'utf8'),context);
@@ -15,13 +19,19 @@ function shell(){
 }
 test('IPC rejects other windows, subframes, navigated frames and null frames',()=>{
  const {ipc,frame,sender,calls}=shell();
- for(const handle of Object.values(ipc)){
-  for(const event of [{sender:{},senderFrame:frame},{sender,senderFrame:{...frame}},{sender,senderFrame:null}])assert.throws(()=>handle(event,{}));
-  frame.url='file:///outside.html';assert.throws(()=>handle({sender,senderFrame:frame},{}));
+ const quiet=[]; // 믿는 화면에서 불렀을 때 connections.cjs를 부르지 않은 채널
+ for(const [channel,handle] of Object.entries(ipc)){
+  for(const event of [{sender:{},senderFrame:frame},{sender,senderFrame:{...frame}},{sender,senderFrame:null}])assert.throws(()=>handle(event,{}),channel);
+  frame.url='file:///outside.html';assert.throws(()=>handle({sender,senderFrame:frame},{}),channel);
   frame.url=pathToFileURL(path.join(__dirname,'ui/index.html')).href;
-  handle({sender,senderFrame:frame},{test:true});
+  const before=calls.length;handle({sender,senderFrame:frame},{test:true});
+  if(calls.length===before)quiet.push(channel);
  }
- assert.equal(calls.length,58); // + PK-16 blenderAnalyze·tdAnalyze(읽기만) + PK-06 blenderPick · PK-07 tdPick · PK-03 abletonLiveWrites·maxBridgeWrites · PK-02 blenderPictureStatus // + BACKGROUND-BUILD-01 mcpBuild·mcpStatus · + Ableton·Max(2026-11-07): set 2 · clip · note · start 2 · stop 2 · PD-08A S1 readClip · FOUR-01 appToTd
+ // IPC-PARITY-01: 손으로 세던 수(58) 대신 — 모든 채널은 믿는 화면에서만 connections.cjs에 닿고, 닿지 않는 채널은 아래 것뿐
+ // (라이브러리 파일 · 분석 사본은 제 모듈이 처리 — library-store.test · source-intake.test가 따로 시험). 새 IPC는 이 목록을 고칠 필요가 없다;
+ // connections.cjs를 거치지 않는 새 채널을 만들 때만 여기에 이유와 함께 더한다.
+ assert.deepEqual(quiet.sort(),QUIET_CHANNELS);
+ assert.ok(Object.keys(ipc).length>=60,`IPC 채널을 못 읽음: ${Object.keys(ipc).length}`);
 });
 test('renderer cannot fetch external, localhost or outside UI files',()=>{
  const {context}=shell();
