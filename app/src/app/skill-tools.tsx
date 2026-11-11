@@ -8,7 +8,7 @@
  * 다른 작품에서 같은 절차를 다시 했으면 **시연으로 더하기**(규칙 확인 → 새 판). 쓰기는 미리 본 그대로 한 트랜잭션(실행 취소 한 칸).
  */
 import { useState, useSyncExternalStore } from 'react'
-import type { DocumentStore } from '../model/history.ts'
+import type { DocumentStore, HistoryEntry } from '../model/history.ts'
 import type { useLibrary } from './library-hooks.ts'
 import { MAX_SKILLS } from '../loop/library.ts'
 import { editValue, exampleBindings, recordedValues, registerSkill, restoreSkill, roleCandidates, skillFromOps, testSkill, trashSkill, withGeneralize, type Bindings, type Skill } from '../loop/skill.ts'
@@ -26,9 +26,9 @@ const STATE = { draft: '초안(시험 안 됨)', tested: '시험 통과 · 등�
 
 /**
  * onPendingState(요청 PK-17-skill (4)): 붙인 조각의 출발 상태를 결과 바퀴 장부에 넣는 길(App의 simLive.pendingState — 조각 붙이기와 같은 길).
- * 없으면 상태는 처음부터이고 미리 보기·알림이 그렇다고 말함.
+ * 없으면 상태는 처음부터이고 미리 보기·알림이 그렇다고 말함. 쓰기의 기록 칸(entry)을 함께 넘김 — 그 쓰기를 다시 실행하면 같은 상태에서(R0-STATE-REDO-01, 조각 붙이기와 같은 묶음).
  */
-export function SkillTools({ store, library, selectedId, onError, onNotice, onPendingState }: { store: DocumentStore; library: ReturnType<typeof useLibrary>; selectedId: string | null; onError: (m: string) => void; onNotice: (m: string) => void; onPendingState?: (m: SkillPreview['stateFor']) => void }) {
+export function SkillTools({ store, library, selectedId, onError, onNotice, onPendingState }: { store: DocumentStore; library: ReturnType<typeof useLibrary>; selectedId: string | null; onError: (m: string) => void; onNotice: (m: string) => void; onPendingState?: (m: SkillPreview['stateFor'], entry: HistoryEntry) => void }) {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const past = store.getHistory().past
   const [count, setCount] = useState(1), [pick, setPick] = useState(''), [chosen, setChosen] = useState<Bindings>({}), [showTrash, setShowTrash] = useState(false), [query, setQuery] = useState('')
@@ -70,7 +70,7 @@ export function SkillTools({ store, library, selectedId, onError, onNotice, onPe
     const d = store.dispatch(t)
     if (!d.ok) { onError(d.error.message); return }
     setPreview(null)
-    const states = pv.stateFor.size ? (onPendingState ? (onPendingState(pv.stateFor), ` · 조각 ${pv.stateFor.size}개는 뜯은 순간 상태에서`) : ' · 조각 상태는 처음부터(앱 연결 대기)') : ''
+    const states = pv.stateFor.size ? (onPendingState ? (onPendingState(pv.stateFor, d.entry), ` · 조각 ${pv.stateFor.size}개는 뜯은 순간 상태에서`) : ' · 조각 상태는 처음부터(앱 연결 대기)') : ''
     // 다른 작품에서 쓴 기록(판 그대로 — 실행을 바꾸지 않음)
     const doc = store.getCommittedState().document
     if (doc.id !== s.fixture.id) library.commit({ ...library.state, skills: all.map((x) => x.id === s.id ? { ...x, evidence: recordTrialSafe(x, pv, doc) } : x) })

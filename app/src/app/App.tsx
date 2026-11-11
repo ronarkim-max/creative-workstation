@@ -71,7 +71,8 @@ import { simExampleProject } from '../loop/particles.ts'
 import { firstArtworkProject } from '../loop/artwork.ts'
 import { aiCanvasProject } from '../loop/templates.ts'
 import { useAIName } from './ai-name.ts'
-import { applyState, buildAssembly, buildFragmentPaste, cutFragment, type AssemblyChoice, type CutChoice, type FragmentEdits } from '../loop/cut.ts'
+import { buildAssembly, buildFragmentPaste, cutFragment, type AssemblyChoice, type CutChoice, type FragmentEdits } from '../loop/cut.ts'
+import { createFragmentStateHistory } from './fragment-state-history.ts'
 import { resultFormIds } from '../loop/form3d.ts'
 import { resultSimIds as realSimIds } from '../loop/particles.ts'
 import { createSeedProject as exampleProject } from '../model/seed.ts'
@@ -188,6 +189,7 @@ function WorkspaceApp() {
   const [stateShelf] = useState(() => new StateShelf()) // STATE-SWITCH-01: 보기(원래/버전)마다 결과 화면 상태를 적어 둠
   const carryState = useRef<Set<string>>(new Set()), [carried, setCarried] = useState<string[]>([]) // "상태 가져가기"로 고른 노드(다음에 원래로 갈 때)
   const [simLive] = useState(() => { const sl = new SimLive(); sl.recorder = new TrajectoryRecorder(); return sl }) // P5: 결과 화면의 실제 입자 장부 — 고른 물체 패널이 같은 것에 상태 조작을 건다 · PK-09(요청 mount 승인): 바퀴가 이미 한 계산을 기록(다시 계산 안 함)
+  const [fragmentStates] = useState(() => createFragmentStateHistory(simLive)) // R0-STATE-REDO-01: 조각 붙이기의 출발 상태 ↔ 그 붙이기의 실행 취소 기록 칸(다시 실행하면 같은 상태에서)
   // PD-08A A3: Live 값 입력 노드 — 결과 바퀴가 지금 받은 값을 읽음(작품이 바뀌어도 같은 장부)
   const inputDoc = useRef(snapshot.document)
   useEffect(() => { inputDoc.current = snapshot.document; simLive.externalInput = (id) => liveInputs.valueFor(inputDoc.current, id) ?? midiInputs.valueFor(inputDoc.current, id) }, [snapshot.document, simLive])
@@ -506,6 +508,10 @@ function WorkspaceApp() {
   const beginSimExample = () => safety.guard('입자 → 소리 예제로 시작', () => { if (replaceWork(simExampleProject())) setCandidate(null) })
   const [versions, setVersions] = useState<Version[]>([])
   const [versionId, setVersionId] = useState<string | null>(null)
+  // R0-STATE-REDO-01: 붙이기가 고른 출발 상태는 그 붙이기의 기록 칸과 함께 — 화면에 있는 작품의 다시 실행만 장부에 넣고, 버린 작품(다른 파일·새 작품)의 것은 버림
+  useLayoutEffect(() => { fragmentStates.setActive(store) }, [fragmentStates, store])
+  useLayoutEffect(() => { fragmentStates.keep([original, ...(experiment ? [experiment.store] : []), ...versions.map(v => v.experiment.store)]) }, [fragmentStates, original, experiment, versions])
+  useEffect(() => () => fragmentStates.dispose(), [fragmentStates])
   const [treeOpen, setTreeOpen] = useState(false)
   // PD-12 GAP-023 장면(SCENE-01): 버전 = 장면. 연주 값만 섞고 작품 기록은 그대로
   const [scenePlayer] = useState(() => new ScenePlayer())
@@ -647,7 +653,7 @@ function WorkspaceApp() {
       const plan = buildFragmentPaste(store.getSnapshot().document, item.object.ruleJson, edits, crypto.randomUUID().slice(0, 8), item.object.state ?? [])
       const r = store.dispatch(transaction(plan.ops, `조각 붙이기(고친 대로): ${item.name}`.slice(0, 120)))
       if (!r.ok) throw Error(`붙일 수 없어요: ${r.error.message}`)
-      for (const [id, snap] of plan.stateFor) simLive.pendingState.set(id, { snap, apply: applyState as never })
+      fragmentStates.insert(store, r.entry, plan.stateFor)
       workspace.setSelection(plan.ids.slice(0, 1))
       notify(`고친 조각을 붙였어요 · 노드 ${plan.ids.length}개${plan.stateFor.size ? ` · 담은 상태 ${plan.stateFor.size}개는 결과에 이으면 그 상태에서 시작` : ''} · 결과·다른 매체에 이으려면 구조에서 연결하세요 (Ctrl+Z로 되돌리기)`)
       setView('split')
@@ -661,7 +667,7 @@ function WorkspaceApp() {
       const a = buildAssembly(store.getSnapshot().document, item.object.ruleJson, edits, item.object.closure ?? { sockets: [] }, choice, crypto.randomUUID().slice(0, 8), item.object.state ?? [])
       const r = store.dispatch(transaction(a.ops, `조각 다시 잇기: ${item.name}`.slice(0, 120)))
       if (!r.ok) throw Error(`이을 수 없어요: ${r.error.message}`)
-      for (const [id, snap] of a.stateFor) simLive.pendingState.set(id, { snap, apply: applyState as never })
+      fragmentStates.insert(store, r.entry, a.stateFor)
       workspace.setSelection(a.ids.slice(0, 1))
       notify(`조각을 붙이고 이었어요 · 노드 ${a.ids.length}개 · 연결 ${Object.keys(choice.sockets ?? {}).length + Object.keys(choice.outlets ?? {}).length}개 (Ctrl+Z로 되돌리기)`)
     } catch (e) { setError(e instanceof Error ? e.message : '이을 수 없어요.') }
@@ -830,7 +836,7 @@ function WorkspaceApp() {
           onOpen={(pr) => { setView('structure'); if (pr !== 'app') structureTabRequest.open(pr === 'live' ? 'ableton' : pr) }} />}
         {previewItem && !sideBySide && <PreviewPicker key={previewItem.id} item={previewItem} onPick={(v) => plugVariant(previewItem, v)} onClose={() => setPreviewItem(null)} />}
       </ResultStage>{sideBySide && activeVersion && <ResultStage publishClock={false} morph={preview.d3 === 'light' || preview.particles === 'light' ? (p: Project) => previewProject(p, preview) : undefined} key={`b-${activeVersion.id}`} label="다시 돌린 버전" project={activeVersion.experiment.store.getSnapshot().document} active={view !== 'structure'} startTime={activeVersion.startT}><span className="side-label">다시 · 잡은 순간부터</span></ResultStage>}{started && view === 'result' && <ResultTools />}{started && shownView !== 'structure' && !sideBySide && <WorkTimeline />}</div><div className="editor-workspace" hidden={shownView === 'result'}><div className="editor-toolbar"><div className="branch-tabs" aria-label="원본과 실험"><button disabled={!!snapshot.gesture} aria-pressed={mode === 'a'} onClick={() => { switchState('original', original.getSnapshot().document); setMode('a') }}>A 원본</button><button disabled={!experiment || !!snapshot.gesture} aria-pressed={mode === 'b'} onClick={() => { if (activeVersion) switchState(activeVersion.id, activeVersion.experiment.store.getSnapshot().document); setMode('b') }}>B 실험</button><span className="muted">파일을 열면 해당 문서의 Undo가 초기화됩니다.</span></div>
-    <NodeTools store={store} selectedId={selected} onSelect={id => { workspace.setSelection(id ? [id] : []); if (id && view === 'result') setView('structure') }} onError={setError} /><SkillTools store={store} library={library} selectedId={selected} onError={setError} onNotice={notify} onPendingState={(m) => { for (const [id, snap] of m) simLive.pendingState.set(id, { snap, apply: applyState as never }) }} /></div>
+    <NodeTools store={store} selectedId={selected} onSelect={id => { workspace.setSelection(id ? [id] : []); if (id && view === 'result') setView('structure') }} onError={setError} /><SkillTools store={store} library={library} selectedId={selected} onError={setError} onNotice={notify} onPendingState={(m, entry) => fragmentStates.insert(store, entry, m)} /></div>
     <div className="workspace-body"><FreePanel id="outline" title="작품 목록"><aside className="node-outline" aria-label="작품 구성" title="클릭 · Shift+클릭 범위 · Ctrl+클릭 더하기/빼기 · Ctrl+A 전부" onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); const all = selectAll(snapshot.document.composition.nodeOrder); anchor.current = all.anchor; workspace.setSelection(all.selection) } }}><h2>작품 구성</h2>{snapshot.document.composition.nodeOrder.map(id => <button key={id} aria-pressed={selectedIds.includes(id)} onClick={e => pickInList(id, modsOf(e))}>{snapshot.document.composition.nodes[id]?.label}</button>)}{selectedIds.length > 1 && <small className="muted">{selectedIds.length}개 고름 · Delete로 함께 지우기</small>}</aside></FreePanel>
       <div className="workspace-canvas structure-only" tabIndex={0} role="region" aria-label="작품 보기 영역" data-view-canvas="true"><div className="structure-container"><FreePanel id="structure" title="구조 편집"><StructureArea project={snapshot.document} store={store} onPrinciple={(rec) => library.commit(addPrinciple(library.state, rec))} onTear={(item) => { const e = library.addExternal(item); if (!e) notify(`뜯었어요 · ${item.name} (라이브러리)`); return e }} ours={<StructureView project={snapshot.document} store={store} selectedId={selected} selectedIds={selectedIds} onSelect={select} onError={setError} viewKey={shownView} />} /></FreePanel></div></div>
       <FreePanel id="inspector" title="속성"><Inspector project={snapshot.document} store={store} selectedId={selected} onError={setError} /></FreePanel></div>
