@@ -8,6 +8,7 @@
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures.ts'
 import { recordedAtLeast } from './wait.ts'
+import { readFile } from 'node:fs/promises'
 
 const palette = async (page: Page, command: string) => {
   await page.getByRole('button', { name: '명령 검색' }).click()
@@ -117,4 +118,56 @@ test('R0 한 바퀴: 한 세션에서 고르기 → 원인 → 뜯기 → 고치
   await page.getByRole('button', { name: '라이브러리', exact: true }).click()
   await expect(page.getByRole('complementary', { name: '라이브러리' }).locator('.library-item').first()).toBeVisible()
   await shot('6-after-reload')
+})
+
+/**
+ * R0 외부 쪽 한 걸음(e2e-fake — 진짜 Chromium의 앱 화면 · **가짜 데스크톱, 진짜 Blender 아님**): 결과의 Blender 그림에서 고른 물체가
+ * 다시 찾아 누르는 일 없이 구조 → 뜯기 → 라이브러리 "외부 조각"까지 이어지는가(D → E). R0-PICK-TRACE-01 전에는 "구조에서 보기" 뒤에
+ * 사람이 그래프에서 그 물체를 다시 찾아야 했다. 실제 Blender에서의 같은 길은 UNVERIFIED(USER_ACTION_QUEUE UA-20261111-001).
+ */
+test('R0 외부 한 걸음(가짜 데스크톱): Blender 그림에서 고르기 → 구조에서 보기(그 물체가 골라짐) → 라이브러리로 뜯기 → 외부 조각으로 남음', async ({ page }) => {
+  test.setTimeout(60_000)
+  const exact = (JSON.parse(await readFile(new URL('../src/loop/blender-pick.fixture.json', import.meta.url), 'utf8')) as Record<string, unknown>).exact
+  await page.addInitScript((exact) => {
+    const w = globalThis as unknown as { __bl?: (f: unknown) => void; __bs?: (s: unknown) => void; __writes: string[]; creativeConnections: unknown }
+    w.__writes = []
+    const no = () => Promise.reject(new Error('not in this test'))
+    const write = (name: string) => (...a: unknown[]) => { w.__writes.push(`${name} ${JSON.stringify(a)}`); return Promise.resolve({ status: 'applied', detail: '' }) }
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startBlenderPicture: () => Promise.resolve({ status: 'listening', port: 7422 }), stopBlenderPicture: () => Promise.resolve({ status: 'stopped' }),
+      onBlenderFrame: (cb: (f: unknown) => void) => { w.__bl = cb; return () => { w.__bl = undefined } },
+      onBlenderStructure: (cb: (s: unknown) => void) => { w.__bs = cb; return () => { w.__bs = undefined } },
+      blenderPick: () => Promise.resolve({ status: 'applied', detail: '', data: exact }),
+      blenderSet: write('blenderSet'), // 있어야 값 칸이 고칠 수 있는 칸으로 보임(실기기와 같은 모양) — 이 시험에서 불리면 안 됨
+    })
+  }, exact)
+  await page.goto('/?start=example'); await recordedAtLeast(page, 0.6)
+  const obj = (name: string, x: number, y: number, v: number) => ({ path: `/${name}`, name, type: 'MESH', family: 'OBJ', x, y, inputs: [], refs: [], pars: [{ name: 'location_x', label: 'Location X', value: v, mode: 'constant' }] })
+  const structure = { v: 1, root: '/Scene', ops: [obj('Front', 0, 0, 1.25), obj('Back', 0, -200, -7.5), { path: '/Scene', name: 'Scene', type: 'SCENE', family: 'COMP', x: 320, y: -100, inputs: ['/Front', '/Back'], refs: [], pars: [] }] }
+  await page.evaluate((s) => { (globalThis as unknown as { __bs?: (s: unknown) => void }).__bs?.(s) }, structure)
+  void page.evaluate(async () => {
+    const W = 64, H = 36, rgba = new Uint8Array(W * H * 4).fill(200); let seq = 0
+    const end = performance.now() + 50000
+    while (performance.now() < end) { seq++; (globalThis as unknown as { __bl?: (f: unknown) => void }).__bl?.({ width: W, height: H, rgba, seq, session: 1 }); await new Promise((r) => setTimeout(r, 66)) }
+  }).catch(() => undefined) // 시험이 끝나면 페이지가 닫혀 끊김
+  const blender = page.getByTestId('blender-picture')
+  await expect(blender).toBeVisible()
+  await expect(blender).toHaveAttribute('data-frame-bridge-id', /^\d+$/)
+  const box = (await blender.boundingBox())!
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  const panel = page.getByTestId('blender-pick')
+  await expect(panel.locator('header')).toContainText('Front')
+  await panel.locator('li[data-path="/Front"]').getByRole('button', { name: '구조에서 보기' }).click()
+  const params = page.getByLabel('Front 매개변수')
+  await expect(params.locator('strong').first()).toHaveText('/Front') // 다시 찾아 누르지 않음
+  await params.getByRole('button', { name: '라이브러리로 뜯기' }).click()
+  await expect(params).toContainText('뜯었어요 · Front')
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await page.keyboard.press('Escape') // 고른 물체 패널을 닫아야 라이브러리 서랍이 보임
+  await page.getByRole('button', { name: '라이브러리', exact: true }).click()
+  const ext = page.getByRole('complementary', { name: '라이브러리' }).getByRole('region', { name: '외부 조각' })
+  await expect(ext.getByRole('button', { name: /Front .*Blender 조각/ })).toBeVisible()
+  await page.screenshot({ path: 'test-results/r0-ext-fragment.png' })
+  expect(await page.evaluate(() => (globalThis as unknown as { __writes: string[] }).__writes)).toEqual([]) // 고르기·보기·뜯기는 Blender에 아무것도 쓰지 않음
 })
