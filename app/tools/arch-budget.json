@@ -1,0 +1,15 @@
+{
+ "note": "구조 지킴(tools/arch.ts)의 상한. softLimit = 새 파일의 기본 상한(바이트). files = 이미 그보다 큰 파일의 상한 — 줄이면 같이 내리고, 올릴 때는 이유를 커밋에(새 기능은 자기 파일로 빼는 것이 기본). typeCycleMax = 형식만 순환 묶음의 최대 크기(줄이는 방향만).",
+ "softLimit": 40000,
+ "typeCycleMax": 12,
+ "files": {
+  "desktop/connections.cjs": 125000,
+  "app/src/app/App.tsx": 92000,
+  "app/src/app/td-structure-view.tsx": 87000,
+  "app/src/loop/trajectory.ts": 64000,
+  "desktop/connections.test.cjs": 53000,
+  "app/src/loop/audio-selection.ts": 49000,
+  "app/src/loop/causal-intervention.ts": 48000,
+  "app/src/app/fragment-state-history.test.ts": 45000
+ }
+}
