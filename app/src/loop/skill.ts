@@ -258,6 +258,26 @@ export function roleCandidates(s: Skill, p: Project, selected: NodeId | null = n
 export function recordedValues(s: Skill): { index: number; role: string; paramId: string; base: number }[] {
   return s.ops.flatMap((o, index) => (o.type === 'param.set' && typeof o.args.base === 'number' ? [{ index, role: o.args.nodeId, paramId: o.args.paramId, base: o.args.base }] : []))
 }
+/**
+ * F-7(R0 인벤토리): 도구의 기록된 값 줄에 보일 이름 — 내부 이름(`node-form3d-99688686.tension`) 대신 노드 이름·값 이름.
+ * 찾는 순서: ① 이 작품에서 그 역할에 고른 노드 ② 도구가 스스로 만드는 노드(기록된 node.add — 뒤의 이름 바꾸기까지) ③ 못 찾으면 기록된 글 그대로(지어내지 않음).
+ * 정확한 내부 이름은 화면의 풀이(title)에 남긴다 — 숨기지 않고 한 겹 뒤로.
+ */
+export function recordedValueName(s: Skill, v: { role: string; paramId: string }, nodeInWork?: { label: string; params: readonly { id: string; label: string }[] } | null): { text: string; exact: string } {
+  const exact = `${v.role}.${v.paramId}`
+  type Named = { label: string; params: readonly { id: string; label: string }[] }
+  const made = (): Named | null => {
+    let label: string | null = null, params: Named['params'] = []
+    for (const o of s.ops) {
+      if (o.type === 'node.add' && o.args.node.id === v.role) { label = o.args.node.label; params = o.args.node.params }
+      else if (o.type === 'node.rename' && o.args.nodeId === v.role && label !== null) label = o.args.label
+    }
+    return label === null ? null : { label, params }
+  }
+  const node: Named | null = nodeInWork ?? made()
+  if (!node) return { text: exact, exact }
+  return { text: `${node.label} · ${node.params.find((x) => x.id === v.paramId)?.label ?? v.paramId}`, exact }
+}
 export function editValue(s: Skill, index: number, base: number): Skill {
   const ops = s.ops.map((o, i) => (i === index && o.type === 'param.set' ? { ...o, args: { ...o.args, base } } : o))
   return editSkill(s, ops)

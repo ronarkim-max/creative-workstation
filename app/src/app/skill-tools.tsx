@@ -11,7 +11,7 @@ import { useState, useSyncExternalStore } from 'react'
 import type { DocumentStore, HistoryEntry } from '../model/history.ts'
 import type { useLibrary } from './library-hooks.ts'
 import { MAX_SKILLS } from '../loop/library.ts'
-import { editValue, exampleBindings, recordedValues, registerSkill, restoreSkill, roleCandidates, skillFromOps, testSkill, trashSkill, withGeneralize, type Bindings, type Skill } from '../loop/skill.ts'
+import { editValue, exampleBindings, recordedValueName, recordedValues, registerSkill, restoreSkill, roleCandidates, skillFromOps, testSkill, trashSkill, withGeneralize, type Bindings, type Skill } from '../loop/skill.ts'
 import { demoFrom, generalizeOf, linkPrinciples, mergeDemos, RULE_TEXT, skillCard, VALUE_RULES, type ValueRuleKind } from '../loop/skill-evidence.ts'
 import { pinStatus, previewSkill, skillTransaction, trialOf, withEvidence, type ApplyChoices, type Program, type SkillPreview } from '../loop/skill-apply.ts'
 import { rangeText } from '../loop/port-map.ts'
@@ -113,7 +113,7 @@ export function SkillTools({ store, library, selectedId, onError, onNotice, onPe
           {(() => { const ps = pinStatus(snap.document, s); return ps.text ? <span className="muted" data-testid="skill-pin">{ps.text}{ps.changed && <label><input type="checkbox" checked={!!choices.useLatest} onChange={(e) => setChoices({ ...choices, useLatest: e.target.checked })} />새 판으로</label>}</span> : null })()}
           <SkillCardView s={s} />
           {preview && preview.skill.id === s.id && <SkillPreviewView pv={preview} choices={choices} stateWired={!!onPendingState} setChoices={(c) => { setChoices(c); setPreview(previewOf(s, true, c)) }} />}
-          {recordedValues(s).map((v) => <label key={v.index} className="skill-value">{v.role}.{v.paramId}<input type="number" step="any" aria-label={`도구 값 ${v.role}.${v.paramId}`} defaultValue={v.base} onBlur={(e) => { const n = Number(e.target.value); if (Number.isFinite(n) && n !== v.base) { setOne(s.id, (x) => testSkill(editValue(x, v.index, n), exampleBindings(x))); onNotice(`도구 값을 고쳤어요 — 새 판(다시 등록해야 써요) · 이미 쓴 작품은 그대로`) } }} /></label>)}
+          {recordedValues(s).map((v) => { const name = recordedValueName(s, v, snap.document.composition.nodes[bindingsFor(s)[v.role] ?? '']); return <label key={v.index} className="skill-value" title={name.text === name.exact ? undefined : `기록된 이름: ${name.exact}`}>{name.text}<input type="number" step="any" aria-label={`도구 값 ${v.role}.${v.paramId}`} defaultValue={v.base} onBlur={(e) => { const n = Number(e.target.value); if (Number.isFinite(n) && n !== v.base) { setOne(s.id, (x) => testSkill(editValue(x, v.index, n), exampleBindings(x))); onNotice(`도구 값을 고쳤어요 — 새 판(다시 등록해야 써요) · 이미 쓴 작품은 그대로`) } }} /></label> })}
           <button onClick={() => { setOne(s.id, (x) => trashSkill(x)); setPick(''); onNotice(`휴지통으로 · ${s.name} — 되살릴 수 있어요`) }}>휴지통으로</button>
           <small className="muted">판 {s.revision}{s.roles.length ? ` · 필요: ${s.roles.map((r) => `${r.kind}(${[...r.ports, ...r.params].join(',')})`).join(', ')}` : ''}</small>
         </> })()}
