@@ -6,7 +6,9 @@
 - **2026-11-11 OPS-COST-01(Codex 검토 대기, PASS 아님):** `tools/orca-pipeline/` 실행 파이프라인 + 루트 `runtime/ACTIVE.json` 활성화. R0-STATE-FEEDBACK-01은 고침 3/3 소진 — 대기열에 exhausted로 남음(제품 diff 보존). 자세히 `pk-reports/OPS-COST-01.md`.
 ## 지금 (2026-11-11 23:xx, R0 이어 하기 — 브랜치 `claude/r0-loop`(기준 `claude/r0-pick-trace` a1707d1) · 병합 안 함 · 반복 기록)
 - 반복 1 — **R0-PICK-TRACE-02**(인벤토리 5절 후보 3): 결과에서 고른 TouchDesigner 점의 "그 점까지의 TD 단계" 줄마다 "구조에서 보기" → 구조 화면이 그 단계를 고름(Blender 고르기와 같은 `structureTabRequest` 길, 받은 구조에 있는 단계에만 단추). 시험: unit 2개 새로 + 기존 Blender 추적·App 시험 17 통과 · 타입 ✓ · 린트 경고 36 그대로. **실제 TouchDesigner에서는 UNVERIFIED.** 함께 넣은 것: 알림 회귀 고침 NOTICE-ONE-STATUS(R0 브랜치 끝에서 `UX-MULTISELECT` 화면 시험이 3/3 실패하던 것 — 구조 개선 브랜치에서 가져온 커밋 하나, 구조 개선 자체는 가져오지 않음).
-- 다음: 인벤토리 5절 후보 4(TEAR-SEPARATE-01 앱 쪽 — 외부 고르기 결과를 외부 조각 뜯기에 잇는 길이 어디서 끊기는지 가짜 데스크톱으로 재현) → F-7(도구 줄 내부 이름).
+- 반복 2 — **R0-PICK-TEAR-01**(인벤토리 "가장 큰 창작 병목" D↔E의 앱 쪽 한 걸음): 결과에서 고른 Blender 물체·TD 단계 줄에 "라이브러리로 뜯기" — 결과 화면을 떠나지 않고 그 구조 단계 하나를 지금 값 그대로 외부 조각으로(구조 화면 뜯기와 같은 `tearExternal`, 읽기만 · 다리 쓰기 0 · 받은 구조에 있는 단계에만). 시험: unit 7개 새로(`pick-tear.test.ts` 4 · Blender 추적 2 · TD 패널 1) + 관련 24 통과 · 화면 시험 `r0-one-lap`·`pick-structure-trace` 3 통과 · 타입 ✓ · 린트 36 그대로. **실제 Blender·TD에서는 UNVERIFIED.**
+  - 하지 않은 것(정직하게): TEAR-SEPARATE-01의 본뜻 "움직임 따로 · 물체 따로 · 빛 따로"는 아직 아님 — 지금 뜯기는 **구조 단계(물체·연산자) 단위**다. Blender 다리가 주는 구조에서 키프레임·드라이버·모디파이어가 물체 단계의 값으로 들어와 있어, 요소별로 나누려면 다리가 그것들을 따로 내보내야 한다(실제 Blender에서 확인이 필요한 설계 — 다음 후보로 남김).
+- 다음: F-7(도구 줄에 내부 이름 `node-form3d-….tension`이 그대로 보임 → 노드·값 이름으로) → F-6 배치 안 비교(사용자 결정용).
 - R0 완료 아님: 실제 Windows·Blender·TD에서의 한 바퀴(PT05 · UA-20261111-001)가 그대로 남음.
 
 ## 지금 (2026-11-11 13:xx KST, 클라우드 세션 — 브랜치 `claude/r0-pick-trace`(기준 `ronarkim-max/r0-first-fable52` 3ffd90b), Draft PR · 병합 안 함 · **R0 전체 완료 아님**)
