@@ -20,6 +20,7 @@
 - [ ] 확인에서 안 된 칸 고치기
 
 ## Claude — 지금 (승인 범위)
+- [ ] R0-NOTICE-SWALLOW-01 뒤 전체 `npm run check` 한 번(고친 뒤에는 focused만 돌림) · Codex가 R0-STATE-FEEDBACK-01 판정을 재현 근거로 다시 볼지 결정
 - [ ] **R0-PICK-TRACE-01 PT05**(PC에서 도는 세션): 이 커밋으로 네이티브 묶음 다시 만들기 → 공장 Blender에서 Cube 고르기 → "구조에서 보기" → /Cube가 골라져 값이 바로 보이는지 전후 사진 → 손 고르기 → 다시 요청. 순서 `pk-reports/R0-PICK-TRACE-01.md` "PT05 재개 순서". 코드·unit·브라우저는 제출됨(Codex 검토 대기)
 - [ ] R0 다음 후보(클라우드에서 가능): TD 고르기 패널의 "구조에서 보기"도 고른 단계로(같은 `open(source, path)` 길 — 새 계약 필요) · 도구 줄의 내부 이름(`node-…tension`)을 노드·값 이름으로 · 외부 그림에서 고른 것을 외부 조각 뜯기(A2)로 잇는 길이 어디서 끊기는지 가짜 데스크톱으로 재현(TEAR-SEPARATE-01 준비)
 - [ ] 미병합 PR #88(SCRIPT-CONSOLE-01 — 실기기 확인 먼저)·#89(PK-19 부분)·#90(PK-13 설계, GATED) 처리 순서 정하기(총괄)

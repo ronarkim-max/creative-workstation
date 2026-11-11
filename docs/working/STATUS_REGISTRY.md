@@ -207,3 +207,4 @@
 | R0-BENCH-CLIP | 고침(라이브러리 서랍 안 조각 작업대 글·닫기 단추가 오른쪽으로 잘림) | 브라우저 화면 재기·사진 | 없음 | `R0_DEMO00_INVENTORY_20261111.md` F-2 |
 | R0 한 바퀴(한 세션) | 시험 추가 `e2e/r0-one-lap.spec.ts` | e2e(브라우저) | 없음 | 외부 프로그램·실제 AI·Windows 없음 |
 | OPS-COST-01 | IMPLEMENTED(`tools/orca-pipeline/`) | 파이프라인 시험 17 | Codex PASS(고침 2/3) | 제품 기능 아님 · `pk-reports/OPS-COST-01.md` |
+| R0-NOTICE-SWALLOW-01 | 고침(앞 알림이 닫히는 순간에 온 새 알림이 삼켜짐 — FEEDBACK "가끔 안 보임"의 재현된 원인) | e2e(브라우저, 고치기 전 빨강) | 없음 | 고친 뒤 전체 검사 안 돌림 · `pk-reports/R0-NOTICE-SWALLOW-01.md` |

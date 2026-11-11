@@ -742,7 +742,7 @@ function WorkspaceApp() {
   const ownPicture = resultFormIds(snapshot.document).length ? '앱 안 실제 3D·입자 계산 그림' : realSimIds(snapshot.document).length ? '앱 안 실제 입자 계산 그림' : '임시 MOCK'
   const chromeShown = useAutoHide(shownView === 'result' && !keepChrome, libraryOpen || !!stageMenu || selectionSize(objSel) > 0 || !!previewItem || startOpen || !started || sideBySide || !!error)
   // PD-11 명령 검색: 앱에 실제로 있는 명령만(각 명령은 같은 동작을 하는 기존 단추·단축키와 같은 함수를 부름)
-  const clearToast = useCallback(() => setToast(null), [])
+  const clearToast = useCallback((id: number) => setToast(t => (t && t.id === id ? null : t)), []) // R0-NOTICE-SWALLOW-01: 제 알림만 닫음(옛 알림의 시계가 새 알림을 지우지 않게)
   const knobNow = useSyncExternalStore(knobStyle.subscribe, knobStyle.get)
   const fileInput = useRef<HTMLInputElement>(null)
   const notStarted = started ? undefined : '먼저 작품을 시작하세요'
