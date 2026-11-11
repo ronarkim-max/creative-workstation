@@ -68,6 +68,13 @@ describe('소리 고르기 화면', () => {
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
   })
+  it('TAP-HONEST: 기록기(탭)가 못 켜졌으면 "소리 노드가 이어져 있나요?"가 아니라 그 이유를 말함', () => {
+    const voice = Object.assign(fakeVoice('on'), { tapEngine: '소리 고르기 탭을 못 켬: Failed to load worklet module script' })
+    render(<AudioSelect voice={voice as unknown as FmVoice} project={createSeedProject()} revision={0} />)
+    fireEvent.click(screen.getByRole('button', { name: '소리 고르기' }))
+    expect(screen.getByRole('status')).toHaveTextContent(/소리를 기록하지 못하고 있어요 — 소리 고르기 탭을 못 켬: Failed to load worklet module script/)
+    expect(screen.getByRole('status')).not.toHaveTextContent(/이어져 있나요/)
+  })
   it('기록이 없으면 이유를 말함(가짜 결과를 그리지 않음) · 장치가 멈춘 뒤 구간은 모름', () => {
     const voice = fakeVoice('on')
     render(<AudioSelect voice={voice as unknown as FmVoice} project={createSeedProject()} revision={0} />)
