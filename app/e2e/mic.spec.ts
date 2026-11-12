@@ -14,7 +14,7 @@ test('MIC-INPUT-01: 조절 입력 우클릭 → 마이크 세기로 움직이기
   await expect(nodes.first()).toBeVisible()
   const n0 = await nodes.count()
   await expect(page.getByTestId('mic-status')).toHaveAttribute('data-mic', 'fake')
-  await expect(page.getByTestId('mic-status')).toContainText('소리는 저장·전송하지 않고 세기·음높이 숫자만 써요')
+  await expect(page.getByTestId('mic-status')).toContainText('소리는 파일로 저장하거나 전송하지 않고, 메모리에서 세기·음높이 숫자만 뽑아 써요')
   await nodes.filter({ hasText: 'Audio FM' }).locator('.port-row', { hasText: 'Mod' }).click({ button: 'right' })
   const menu = page.getByRole('menu', { name: '단자 메뉴' })
   await expect(menu.getByRole('menuitem', { name: /마이크 켜기|마이크 끄기/ })).toHaveCount(0) // 가짜 마이크에서는 진짜 장치 단추가 없다

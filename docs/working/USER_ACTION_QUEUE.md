@@ -29,3 +29,8 @@
 **상태:** OPEN / BLOCKED / IN_PROGRESS_BY_USER / RESOLVED / CANCELLED.
 **차단 분류:** USER_MATERIAL / USER_DECISION / ACCOUNT_AUTH / PERMISSION_COST / REAL_APP_TEST / LICENSE_RIGHTS / OTHER.
 **주의:** 외부 계정 자격증명은 큐 파일에 기록하지 않는다. 비공개 다운로드 URL·토큰·사용자 로컬 절대 경로도 불필요하게 게시하지 않는다. 요청 내용만 기록한다.
+
+## 2026-11-12 R3 추가(사용자만 할 수 있는 것)
+- **UA-20261112-R3-1 ADR-02 결정(R3-Q2):** 권장안 ①(식을 닫힘 함수로 — 권한 변화 없음)을 시작해도 되는가. 보고: `pk-reports/ADR-02-comparison-R3.md`.
+- **UA-20261112-R3-2 마이크 실장치:** 실행본에서 구조 화면 → 조절 입력 우클릭 → "마이크 켜기" → 말하거나 소리 내 보기. 켜지는지 · 세기/음높이 숫자가 움직이는지 · 끄기가 되는지. (사용자 없이 마이크를 켜지 않았음.)
+- **UA-20261112-R3-3 GitHub 릴리즈:** `cw-verify-r0\Creative-Workstation-R3-5460a3a-Windows.zip`을 Releases에 올리기(이 세션은 권한 없음). 설명 글은 같은 폴더의 `RELEASE-NOTES-r3-5460a3a.md`.
