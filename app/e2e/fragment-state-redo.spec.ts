@@ -19,8 +19,14 @@ const index = async (page: Page) => Number(await meterOf(page).getAttribute('dat
 const pause = async (page: Page) => page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 250))
 /** 멈춘 시계를 여섯 바퀴 감고 그 바퀴의 소리 변조 지수를 읽는다 */
 const after6 = async (page: Page) => { await page.clock.runFor(96); return index(page) }
-/** 멈춘 시계를 160ms씩 다섯 번 감으며 읽는다 — "평소대로 흐르는가"는 한 순간이 아니라 이 흐름으로 본다(출렁이는 값은 어느 한 순간에 우연히 처음 값 가까이 올 수 있음) */
-const flow = async (page: Page) => { const s: number[] = []; for (let i = 0; i < 5; i++) { await page.clock.runFor(160); s.push(await index(page)) } return s }
+/**
+ * 멈춘 시계를 160ms씩 감으며 읽는다 — "평소대로 흐르는가"는 한 순간이 아니라 이 흐름으로 본다(출렁이는 값은 어느 한 순간에 우연히 처음 값 가까이 올 수 있음).
+ * STATE-REDO-FLOW-WAIT(2026-11-12 R4-0): 예전엔 딱 다섯 번(0.8초)만 읽었다. 담긴 표면 상태와 B의 입자 상태는 실행마다 다른데(뜯는 순간·붙이는 순간이 벽시계에 달림),
+ * 잔잔한 상태가 담기면 0.8초 동안 처음 값에서 0.007~0.009만 벗어나 기준(0.01)에 못 미쳐 8번에 1번 실패했다(제품은 맞게 흐름 — 3초 뒤 값은 늘 0.019 넘게 벗어나 있었음).
+ * 기준(처음 값에서 0.01 넘게 · 서로 다른 값 3개 넘게)은 그대로 두고, 기다림만 조건으로: 다섯 번은 꼭 읽고, 아직 0.01을 못 넘었으면 최대 25번(앱 시간 4초)까지 더 읽는다.
+ * 매 바퀴 담은 상태로 되돌아가는 결함이면 값이 그대로라 25번을 다 읽어도 0.01을 못 넘어 실패한다.
+ */
+const flow = async (page: Page, from: number) => { const s: number[] = []; for (let i = 0; i < 25; i++) { await page.clock.runFor(160); s.push(await index(page)); if (i >= 4 && moved(s, from) > 0.01) break } return s }
 const moved = (s: number[], from: number) => Math.max(...s.map((v) => Math.abs(v - from)))
 const distinct = (s: number[]) => new Set(s.map((v) => v.toFixed(3))).size
 
@@ -78,7 +84,7 @@ test('담은 상태에서 붙이기 → 실행 취소 → 다시 실행: 같은 
   await asm.getByRole('button', { name: '이렇게 붙이고 잇기' }).click()
   const first = await after6(page)
   await expect(page.getByRole('status').filter({ hasText: '조각을 붙이고 이었어요' })).toBeVisible()
-  const flowFirst = await flow(page) // 붙인 뒤 0.8초: 담은 순간에서 흘러감
+  const flowFirst = await flow(page, first) // 붙인 뒤 0.8초~: 담은 순간에서 흘러감
   await page.clock.runFor(2200)
   const later = await index(page) // 3초 뒤(적어 두기만)
 
@@ -86,14 +92,14 @@ test('담은 상태에서 붙이기 → 실행 취소 → 다시 실행: 같은 
   const undone = await after6(page)
   await redo.click()
   const redone = await after6(page) // 다시 실행 → 같은 담은 상태에서 여섯 바퀴
-  const flowRedone = await flow(page)
+  const flowRedone = await flow(page, redone)
   await page.clock.runFor(2200)
   const laterAgain = await index(page)
 
   await undo.click(); await after6(page)
   await redo.click()
   const redoneTwice = await after6(page)
-  const steps = await flow(page) // 그 뒤 바퀴: 매번 되돌아가지 않고 흐른다
+  const steps = await flow(page, redoneTwice) // 그 뒤 바퀴: 매번 되돌아가지 않고 흐른다
 
   // 견줄 것: 같은 조각을 "처음부터"로 붙이면(앞의 붙이기는 실행 취소 → 새 붙이기가 다시 실행 목록을 지움)
   await undo.click(); await after6(page)
@@ -151,7 +157,7 @@ test('좁은 창(900×700): 같은 흐름이 그대로 — 담은 상태에서 �
   await asm.getByRole('button', { name: '이렇게 붙이고 잇기' }).click()
   const first = await after6(page)
   await expect(page.getByRole('status').filter({ hasText: '조각을 붙이고 이었어요' })).toBeVisible()
-  const flowFirst = await flow(page)
+  const flowFirst = await flow(page, first)
   await page.clock.runFor(2200)
   // 여기서는 실제 도구 막대 단추로: 나란히 보기에서 '실행 취소' · '다시 실행'
   await page.getByRole('button', { name: '나란히', exact: true }).click()

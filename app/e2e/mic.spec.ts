@@ -14,6 +14,10 @@ test('MIC-INPUT-01: 조절 입력 우클릭 → 마이크 세기로 움직이기
   await expect(nodes.first()).toBeVisible()
   const n0 = await nodes.count()
   await expect(page.getByTestId('mic-status')).toHaveAttribute('data-mic', 'fake')
+  // MIC-LINE-OVERLAP: 계속 보이는 마이크 줄은 제 줄을 차지한다 — 구조 그림·탭 위에 떠서 덮지 않는다(실제 Windows에서 'Max 실제 구조' 탭을 덮었던 결함)
+  const line = (await page.getByTestId('mic-status').boundingBox())!, canvasBox = (await page.getByTestId('structure-canvas').boundingBox())!
+  expect(line.y + line.height).toBeLessThanOrEqual(canvasBox.y + 1)
+  expect(await page.getByTestId('mic-status').evaluate((el) => getComputedStyle(el).position)).toBe('static')
   await expect(page.getByTestId('mic-status')).toContainText('소리는 파일로 저장하거나 전송하지 않고, 메모리에서 세기·음높이 숫자만 뽑아 써요')
   await nodes.filter({ hasText: 'Audio FM' }).locator('.port-row', { hasText: 'Mod' }).click({ button: 'right' })
   const menu = page.getByRole('menu', { name: '단자 메뉴' })
