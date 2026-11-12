@@ -52,7 +52,11 @@ test('STATE-SWITCH-01: 원래 10초 → 버전 3초(값 바꿈) → 원래 = 떠
   expect(toVersion.arrived[SIM]).toBe(back.left[SIM])
   await appRuns(page, 1.2)
   // 버전 화면에서 물체 고르기 → "상태 가져가기"에서 입자만 고름
-  await dragPick(page)
+  // PICK-RECT-FLAKE(2026-11-11, 재서 확인): 입자 자리는 실행마다 다르다(상태 지문이 매번 다름). 고정 사각형(40,40 → 260,220)은 150번 중 5번 비어 있었고
+  // (끌기 이벤트는 150번 모두 down 1 · move 8+ · up 1로 정상 — 끌기 처리 문제 아님), 그때 화면 전체를 끌면 입자가 잡혔다. 이 시험이 보려는 것은
+  // "고른 것의 상태 가져가기"이지 자리가 아니므로 화면 전체를 끌어 고른다.
+  const stage = (await page.getByTestId('clean-result-canvas').boundingBox())!
+  await dragPick(page, [12, 12], [Math.floor(stage.width) - 12, Math.floor(stage.height) - 12])
   const panel = page.getByRole('complementary', { name: '고른 물체' })
   const carry = panel.getByRole('group', { name: '상태 가져가기' })
   await expect(carry).toBeVisible()

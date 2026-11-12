@@ -3,13 +3,51 @@
  * CW_COVERAGE=1일 때만(개발 서버 위에서) 시험마다 실제로 실행된 앱 소스 파일을 모아 .check/e2e-coverage/에 남긴다
  * — "바뀐 파일에 닿는 화면 시험만" 고르는 것이 가능한지 재 보기 위한 측정(DEV_CHECKS.md §6).
  */
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { test as base, expect } from '@playwright/test'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { _electron, test as base, expect } from '@playwright/test'
 
 const on = !!process.env.CW_COVERAGE
 export const virtualClock = !process.env.CW_REAL_TIME
 
+/**
+ * PACKAGED-E2E(R1 2026-11-12): CW_PACKAGED_APP=<묶음의 resources/app> + CW_ELECTRON_LINUX_DIR=<공식 Electron을 푼 폴더>이면
+ * 같은 화면 시험을 **묶인 실제 앱**(Electron 껍데기 · preload 다리 · file:// · 배포본 CSP)에서 돌린다 — `playwright.packaged.config.ts`.
+ * 시험마다 새 앱 + 새 HOME(사용자 라이브러리·기록을 건드리지 않음). 가짜 다리(creativeConnections)를 까는 시험은 여기서 못 돈다(preload가 진짜를 넣음).
+ */
+const PACKAGED = process.env.CW_PACKAGED_APP, ELECTRON_DIR = process.env.CW_ELECTRON_LINUX_DIR
+const packagedPage: Parameters<typeof base.extend>[0] = !PACKAGED ? {} : {
+  page: async ({}, provide) => { // eslint-disable-line no-empty-pattern
+    if (!ELECTRON_DIR) throw new Error('CW_PACKAGED_APP에는 CW_ELECTRON_LINUX_DIR도 필요해요')
+    const home = mkdtempSync(join(tmpdir(), 'cw-packaged-'))
+    const app = await _electron.launch({ executablePath: join(ELECTRON_DIR, 'electron'), args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', PACKAGED] /* 화면 없는 기계에서도 WebGL2(소프트웨어) — 없으면 3D가 점 그림(canvas2d)으로 떨어져 그림 시험의 뜻이 달라짐 */, env: { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, '.config'), NODE_OPTIONS: '' } as Record<string, string> })
+    const page = await app.firstWindow()
+    await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w?.setContentSize(1440, 900) })
+    const index = page.url().split('?')[0]!.split('#')[0]!
+    await page.addInitScript(() => { try { localStorage.setItem('cw.keepTools.v1', '1') } catch { /* 저장소 없음 */ } })
+    const goto = page.goto.bind(page)
+    // 묶인 앱의 다리는 주소가 정확히 index.html일 때만 답한다(main.cjs assertTrustedFrame — 약하게 하지 않음) → `?start=`을 주소에 붙이지 않고
+    // 사람이 하듯 시작 화면에서 그 카드를 누른다(예제 · 입자→소리 예제 · 작품 1).
+    const CARD: Record<string, string> = { example: '예제로', sim: '입자 → 소리 예제', work1: '작품 1' }
+    page.goto = async (url, options) => {
+      if (!url.startsWith('/')) return goto(url, options)
+      const start = new URLSearchParams(url.split('?')[1] ?? '').get('start')
+      const r = await goto(index, options)
+      if (start && CARD[start]) {
+        await page.getByRole('button', { name: CARD[start]!, exact: true }).click()
+        const go = page.getByRole('button', { name: '이걸로 시작', exact: true })
+        if (await go.isVisible().catch(() => false)) await go.click()
+      }
+      return r
+    }
+    await provide(page)
+    await app.close().catch(() => undefined)
+  },
+}
+
 export const test = base.extend<{ coverage: void }>({
+  ...packagedPage,
   coverage: [async ({ page }, use, info) => {
     // VCLOCK-01(DEV_CHECKS §10): 시험마다 제어 가능한 시계를 깐다 — 시간은 평소처럼 흐르고, "앱 시간 N초 쌓기"만 빨리 감는다(e2e/wait.ts).
     // CW_REAL_TIME=1이면 깔지 않는다(전부 현실 시간 — 비교·의심될 때).

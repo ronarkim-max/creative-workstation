@@ -44,6 +44,7 @@ test('노드 생성·독립 복제·삭제를 Undo와 파일 왕복으로 보존
 test('구조 화면: 선을 눌러 고르고 Backspace로 끊으면 실행 취소로 돌아오고, 노드는 같이 지워지지 않는다', async ({ page }) => {
   await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
   const edges = page.locator('.react-flow__edge'), nodes = page.locator('.react-flow__node')
+  await expect(edges.first()).toBeAttached() // 그래프가 그려진 뒤에 센다(느린 기계에서 0으로 세던 경쟁)
   const e0 = await edges.count(), n0 = await nodes.count()
   expect(e0).toBeGreaterThan(0)
   // 눌리는 범위가 굵은지: 투명 눌림 선이 32px
@@ -87,9 +88,9 @@ test('EDGE-VCV 선 색: 선은 보내는 단자의 종류 색을 따른다(단�
 test('EDGE-VCV: 꽂힌 선의 끝을 집어 빈 곳에 놓으면 빠지고(실행 취소로 돌아옴), 다른 입력에 꽂으면 옮겨진다', async ({ page }) => {
   await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
   const edges = page.locator('.react-flow__edge')
-  const e0 = await edges.count()
   const edge = page.locator('.react-flow__edge[data-id="edge-sensor-mapper"]')
-  await expect(edge).toHaveCount(1)
+  await expect(edge).toHaveCount(1) // 그래프가 그려진 뒤에 센다(느린 기계에서 0으로 세던 경쟁 — 묶인 앱 시험에서 드러남)
+  const e0 = await edges.count()
   const plugAt = async () => {
     const b = await edge.locator('.react-flow__edgeupdater-target').boundingBox()
     expect(b).not.toBeNull()
@@ -180,6 +181,7 @@ test('UX-MULTISELECT: 작품 목록에서 Shift+클릭 범위·Ctrl+클릭 더�
 test('NODE-ADD-OVERLAP·NODE-REVEAL(real-app): 노드 추가는 다른 노드를 덮지 않고, 화면 밖이면 그 노드로 옮겨 보여 준다', async ({ page }) => {
   await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
   const canvas = page.getByTestId('structure-canvas'), nodes = canvas.locator('.react-flow__node')
+  await expect(nodes.first()).toBeVisible() // 그래프가 그려진 뒤에 센다
   const n0 = await nodes.count()
   await page.getByRole('button', { name: '노드 추가' }).click()
   await expect(nodes).toHaveCount(n0 + 1)
