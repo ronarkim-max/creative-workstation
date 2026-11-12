@@ -213,7 +213,7 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
   const menuNode = portMenu ? project.composition.nodes[portMenu.nodeId] : undefined, menuPort = menuNode?.ports.find((q) => q.id === portMenu?.portId)
   return <section className="structure-view" aria-label="작품 구조">
     {learning && <p className="midi-learn" role="status">MIDI 노브를 돌려 주세요 → {learning.label}{midiDevice.fake ? ' · 가짜 MIDI(시험) 켜짐' : midiDevice.connected ? '' : ' · MIDI 장치가 아직 안 켜졌어요(우클릭 메뉴에서 켜기)'} · Esc 취소</p>}
-    {(micOn || micDevice.fake || hasMicNode) && <p className="midi-learn" role="status" data-testid="mic-status" data-mic={micOn ? 'on' : micDevice.fake ? 'fake' : 'off'}>
+    {(micOn || micDevice.fake || hasMicNode) && <p className="midi-learn mic-line" role="status" data-testid="mic-status" data-mic={micOn ? 'on' : micDevice.fake ? 'fake' : 'off'}>
       {micOn ? '마이크 켜짐' : micDevice.fake ? '가짜 마이크(시험)' : '마이크 꺼짐 — 마이크 노드는 값이 없어요(0으로 채우지 않음)'}
       {(micOn || micDevice.fake) && <> · 세기 {micInputs.rawOf('level')?.value.toFixed(2) ?? '—'} · 음높이 {micInputs.rawOf('pitch') ? `${micInputs.rawOf('pitch')!.value.toFixed(0)}Hz(못 잡는 동안은 마지막 값)` : '아직 못 잡음'}</>}
       {' '}· 소리는 파일로 저장하거나 전송하지 않고, 메모리에서 세기·음높이 숫자만 뽑아 써요 {!micDevice.fake && <button onClick={micToggle} disabled={!micDevice.supported}>{micOn ? '마이크 끄기' : '마이크 켜기'}</button>}
