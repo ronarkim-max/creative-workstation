@@ -42,6 +42,8 @@ describe('고른 TD 점 → 그 단계를 구조에서 보기(R0-PICK-TRACE-02)'
     fireEvent.click(within(row('/project1/out1')).getByRole('button', { name: '라이브러리로 뜯기' }))
     expect(onTearPath).toHaveBeenCalledWith('/project1/out1')
     expect(screen.getByTestId('td-pick-torn')).toHaveTextContent('뜯었어요 · /project1/out1')
+    // TD-TORN-VISIBLE: 결과 글은 긴 단계 목록보다 앞(위)에 — 목록 아래로 밀려 화면 밖에 있지 않게
+    expect(screen.getByTestId('td-pick-torn').compareDocumentPosition(row('/project1/out1')) & 4).toBe(4)
     // TORN-NOTE-STALE: 다른 점을 고르면(새 결과) 앞 고르기의 "뜯었어요" 줄이 따라오지 않는다
     view.rerender(<TdPickPanel result={{ ...result }} onClear={() => {}} onTearPath={onTearPath} structurePaths={new Set(['/project1/out1'])} />)
     expect(screen.queryByTestId('td-pick-torn')).toBeNull()

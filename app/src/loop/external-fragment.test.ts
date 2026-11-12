@@ -20,6 +20,19 @@ describe('외부 조각 뜯기 (A2)', () => {
     expect(f.ops.map((o) => o.name).sort()).toEqual(['look', 'spin', 'turn'])
     expect(f.sockets).toEqual([{ kind: 'ref', from: '/p/amount', to: '/p/look' }, { kind: 'input', from: '/p/motion', to: '/p/spin' }])
   })
+  it('TEAR-SEPARATE-01: 움직임 단계만 뜯으면 곡선 표본이 조각에 남고(저장 뒤에도), 표본이 다르면 지문이 다르고, 틀린 표본은 버린다', () => {
+    const keys: [number, number][] = [[1, 0], [13, 2], [25, 4]]
+    const motion = { ...op('motion', 'ANIM'), pars: [{ name: 'location_z', label: 'z', value: 0, mode: 'constant' as const, keys }] }
+    const s: TdStructure = { v: 1, root: '/p/cube', ops: [{ ...op('cube', 'OBJ', [], ['motion']) }, motion] }
+    const f = tearExternal(s, 'blender', '/p/motion', [], { id: 'm', now: 1 })
+    expect(f.ops.map((o) => o.family)).toEqual(['ANIM']) // 물체는 함께 오지 않는다
+    expect(f.ops[0]!.pars[0]!.keys).toEqual(keys)
+    expect(cleanExternal(JSON.parse(JSON.stringify(f)))).toEqual(f)
+    const other = tearExternal({ ...s, ops: [s.ops[0]!, { ...motion, pars: [{ ...motion.pars[0]!, keys: [[1, 0], [25, 9]] }] }] }, 'blender', '/p/motion', [], { id: 'm', now: 1 })
+    expect(other.lineage!.hash).not.toBe(f.lineage!.hash)
+    for (const bad of [[[1, 0]], [[5, 0], [1, 1]], [[1, 0], [2, Number.NaN]], 'x'])
+      expect(cleanExternal(JSON.parse(JSON.stringify({ ...f, ops: [{ ...f.ops[0]!, pars: [{ ...f.ops[0]!.pars[0]!, keys: bad }] }] })))!.ops[0]!.pars[0]!.keys).toBeUndefined()
+  })
   it('원본 스냅숏을 바꾸지 않는다(복사본)', () => {
     const s = snap(); const f = tearExternal(s, 'td', '/p/turn', [], { id: 'x', now: 1 })
     f.ops[0]!.pars[0]!.value = 99

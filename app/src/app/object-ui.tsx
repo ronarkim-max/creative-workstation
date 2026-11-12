@@ -235,11 +235,12 @@ export function TdPickPanel({ result, onClear, onShowStructure, onFollowBlender,
     <header><strong>고른 것 · TouchDesigner 그림의 한 점</strong><button aria-label="고르기 지우기" title="지우기 (Esc)" onClick={onClear}>×</button></header>
     <p className="muted" data-testid="td-pick-readonly">읽기만 · 고르기는 TD를 바꾸지 않아요{result.answeredLateMs ? ` · 답이 ${Math.round(result.answeredLateMs)}ms 걸림` : ''}</p>
     <ul className="pick-owners" aria-label="누가 만들었나" data-testid="pick-owners">{lines.map((l) => <li key={l}>{l}</li>)}</ul>
+    {/* TD-TORN-VISIBLE(실제 TD 11-12): 뜯은 결과 글이 긴 단계 목록 아래(화면 밖)에 있어 눌러도 아무 일 없어 보였다 — 단계 목록 위로 */}
+    {tornNote && <p aria-live="polite" className="muted" data-testid="td-pick-torn">{tornNote}</p>}
     {result.chain.length > 0 && <section data-group="chain"><h3>그 점까지의 TD 단계 <span className="muted">실제 연결 순서</span></h3>
       <ul className="object-rules">{result.chain.map((st, i) => <li key={`${st.path}-${i}`} data-path={st.path} data-role={st.role}><span>{st.path} <span className="muted">· {st.type ?? ''}{st.role ? ` · ${st.role}` : ''}</span></span>
         {onShowPath && structurePaths?.has(st.path) && <button className="link" onClick={() => onShowPath(st.path)} title="이 TD 단계를 구조 화면에서 보기(값 고치기는 거기서 — 확인·되돌리기)">구조에서 보기</button>}
         {onTearPath && structurePaths?.has(st.path) && <button className="link" onClick={() => setTornNote(onTearPath(st.path))} title="이 TD 단계 하나를 지금 값 그대로 라이브러리로(위쪽 단계를 함께 넣으려면 구조 화면의 뜯기에서 고르기) — 읽기만, TD를 바꾸지 않아요">라이브러리로 뜯기</button>}</li>)}</ul></section>}
-    {tornNote && <p aria-live="polite" className="muted" data-testid="td-pick-torn">{tornNote}</p>}
     <div className="four-actions">
       {onShowStructure && <button className="link" onClick={onShowStructure}>구조에서 보기</button>}
       {bl && onFollowBlender && <button className="link" onClick={() => onFollowBlender(bl.u, bl.v)} title="이 점이 Blender 그림에서 왔어요 — 그 자리를 Blender에 묻기(읽기만)">Blender에서 이어 고르기</button>}

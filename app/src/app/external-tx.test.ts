@@ -203,6 +203,14 @@ describe('PK-18 외부 쓰기 거래', () => {
     expect(await plugExternal(item, 'Sphere')).toContain('CW_Plugged')
     u.undo(store); await flush(); await flush()
     expect(unplugged).toHaveLength(1); expect(unplugged[0]).toMatch(/^frag-/)
+    // TEAR-SEPARATE-01(2안): 움직임만 담긴 조각도 꽂고(무엇을 다시 만드는지 말함) 실행 취소로 뺀다 · 물체뿐이거나 표본 없는 움직임은 보내기 전에 거절
+    const anim = (pars: unknown[]) => ({ id: 'mot', name: '움직임', source: 'blender', rootPath: '/obj/Cube/cw_motion', ops: [{ path: '/obj/Cube/cw_motion', name: 'Cube motion', type: 'ACTION', family: 'ANIM', x: 0, y: 0, inputs: [], refs: [], pars }] }) as unknown as Parameters<typeof plugExternal>[0]
+    const said = await plugExternal(anim([{ name: 'location_z', label: 'z', value: 0, mode: 'constant', keys: [[1, 0], [25, 4]] }]), 'Sphere')
+    expect(said).toContain('CW_Plugged'); expect(said).toContain('위치·회전·크기 곡선만')
+    u.undo(store); await flush(); await flush()
+    expect(unplugged).toHaveLength(2); expect(unplugged[1]).toMatch(/^mot-/)
+    expect(await plugExternal(anim([{ name: 'fps', label: 'fps', value: 24, mode: 'constant' }]), 'Sphere')).toContain('모디파이어나 움직임이나 빛이 있는')
+    expect(unplugged).toHaveLength(2)
     // 되돌리는 방법은 프로그램·종류마다 다르고 화면에 그대로 말한다(그 프로그램 자체 실행 취소와 같다고 하지 않음)
     expect(undoHow({ kind: 'set', source: 'td' })).toContain('CAS')
     expect(undoHow({ kind: 'set', source: 'ableton' })).toContain('실기기로 확인 전')

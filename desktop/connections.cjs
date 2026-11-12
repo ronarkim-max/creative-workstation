@@ -715,7 +715,9 @@ const TD_PATH = /^\/[\w./-]*$/;
 const STRUCTURE_LIMITS = Object.freeze({ ops: 400, inputs: 32, refs: 32, pars: 80, path: 256, name: 128, type: 64, parName: 64, label: 128, value: 256, expr: 512 });
 // TD families, plus 'MOD' for Blender modifiers (the Blender snapshot uses OBJ / MOD / COMP for the scene).
 // + Ableton (SONG / TRACK / DEVICE) and Max (BOX) snapshots in the same shape (2026-11-07, 사용자 "TD·Blender 연결하듯이").
-const TD_FAMILIES = new Set(['TOP', 'CHOP', 'SOP', 'DAT', 'COMP', 'MAT', 'POP', 'OBJ', 'MOD', 'SONG', 'TRACK', 'DEVICE', 'CLIP', 'BOX']);
+// + 'ANIM' (TEAR-SEPARATE-01, 2026-11-12): a Blender object's keyframed motion as its own read-only step; only its pars may carry `keys`.
+const TD_FAMILIES = new Set(['TOP', 'CHOP', 'SOP', 'DAT', 'COMP', 'MAT', 'POP', 'OBJ', 'MOD', 'SONG', 'TRACK', 'DEVICE', 'CLIP', 'BOX', 'ANIM', 'LIGHT']);
+const MOTION_KEYS_MAX = 32;
 const PAR_MODES = new Set(['constant', 'expression', 'export', 'bind']);
 
 /** Strict check of a TD structure snapshot: exact keys, bounded strings/arrays, finite numbers. Throws on anything else. */
@@ -740,7 +742,7 @@ function validateTdStructure(input) {
       inputs: list(o.inputs, STRUCTURE_LIMITS.inputs, `op ${i} inputs`).map((p) => path(p, `op ${i} input`)),
       refs: list(o.refs, STRUCTURE_LIMITS.refs, `op ${i} refs`).map((p) => path(p, `op ${i} ref`)),
       pars: list(o.pars, STRUCTURE_LIMITS.pars, `op ${i} pars`).map((p, j) => {
-        const keys = ['name', 'label', 'value', 'mode', ...(Object.hasOwn(p ?? {}, 'expr') ? ['expr'] : []), ...(Object.hasOwn(p ?? {}, 'range') ? ['range'] : [])];
+        const keys = ['name', 'label', 'value', 'mode', ...(Object.hasOwn(p ?? {}, 'expr') ? ['expr'] : []), ...(Object.hasOwn(p ?? {}, 'range') ? ['range'] : []), ...(Object.hasOwn(p ?? {}, 'keys') ? ['keys'] : [])];
         exactKeys(p, keys, `op ${i} par ${j}`);
         const v = p.value;
         if (!(typeof v === 'boolean' || isFiniteNumber(v) || (typeof v === 'string' && v.length <= STRUCTURE_LIMITS.value))) throw new TypeError(`op ${i} par ${j} value is not allowed`);
@@ -751,6 +753,13 @@ function validateTdStructure(input) {
           const g = p.range;
           if (!Array.isArray(g) || g.length !== 2 || !isFiniteNumber(g[0]) || !isFiniteNumber(g[1]) || !(g[0] < g[1])) throw new TypeError(`op ${i} par ${j} range is not allowed`);
           out.range = [g[0], g[1]];
+        }
+        // TEAR-SEPARATE-01: sampled keyframe curve [[frame, value], …] — ANIM steps only, 2..MOTION_KEYS_MAX finite pairs, frames strictly ascending
+        if (keys.includes('keys')) {
+          const k = p.keys;
+          if (o.family !== 'ANIM' || !Array.isArray(k) || k.length < 2 || k.length > MOTION_KEYS_MAX
+            || !k.every((q, n) => Array.isArray(q) && q.length === 2 && isFiniteNumber(q[0]) && isFiniteNumber(q[1]) && (n === 0 || q[0] > k[n - 1][0]))) throw new TypeError(`op ${i} par ${j} keys are not allowed`);
+          out.keys = k.map((q) => [q[0], q[1]]);
         }
         if (keys.includes('expr')) out.expr = typeof p.expr === 'string' && p.expr.length <= STRUCTURE_LIMITS.expr ? p.expr : (() => { throw new TypeError(`op ${i} par ${j} expr is not allowed`); })();
         return out;
@@ -1221,8 +1230,10 @@ function blenderPlug(input) {
   if (typeof input.target !== 'string' || input.target.length < 1 || input.target.length > 128) throw new TypeError('target must be an object name');
   if (!Array.isArray(input.ops) || input.ops.length < 1 || input.ops.length > 120) throw new RangeError('a fragment has 1 to 120 steps');
   const s = validateTdStructure({ v: 1, root: input.root, ops: input.ops });
-  if (s.ops.some((o) => o.family !== 'OBJ' && o.family !== 'MOD')) throw new TypeError('a Blender fragment has only objects and modifiers');
-  if (!s.ops.some((o) => o.family === 'MOD')) throw new TypeError('a Blender fragment needs at least one modifier');
+  // TEAR-SEPARATE-01(사용자 2026-11-12 2안): 움직임 단계(ANIM)는 혼자서도 꽂을 수 있다 — 표본 곡선이 하나는 있어야 한다
+  if (s.ops.some((o) => o.family !== 'OBJ' && o.family !== 'MOD' && o.family !== 'ANIM' && o.family !== 'LIGHT')) throw new TypeError('a Blender fragment has only objects, modifiers, motion and lights');
+  if (!s.ops.some((o) => o.family === 'MOD' || o.family === 'LIGHT' || (o.family === 'ANIM' && o.pars.some((p) => Array.isArray(p.keys))))) throw new TypeError('a Blender fragment needs at least one modifier, one keyframed motion or one light');
+  if (s.ops.some((o) => o.family === 'MOD') && s.ops.some((o) => o.family === 'LIGHT')) throw new TypeError('a light and modifiers cannot be rebuilt on one new object');
   return blenderPicture.request({ v: 1, plug: { id: input.id, target: input.target, root: s.root, ops: s.ops } }).then((r) => ({ ...r, id: input.id }));
 }
 /** Remove our plugged object again (app undo). */

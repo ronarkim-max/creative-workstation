@@ -83,7 +83,10 @@ function cleanPar(v: unknown): TdPar | null {
   if (!(typeof p.value === 'boolean' || isFiniteNum(p.value) || (typeof p.value === 'string' && p.value.length <= 256))) return null
   if (p.mode !== 'constant' && p.mode !== 'expression' && p.mode !== 'export' && p.mode !== 'bind') return null
   const range = Array.isArray(p.range) && p.range.length === 2 && isFiniteNum(p.range[0]) && isFiniteNum(p.range[1]) && p.range[0] < p.range[1] ? { range: [p.range[0], p.range[1]] as [number, number] } : {}
-  return { name: p.name, label: p.label, value: p.value, mode: p.mode, ...(typeof p.expr === 'string' && p.expr.length <= 512 ? { expr: p.expr } : {}), ...range }
+  // TEAR-SEPARATE-01: 움직임 곡선 표본은 조각과 함께 남는다(저장·다시 열기 뒤에도) — 모양이 틀리면 표본만 버린다
+  const keys = Array.isArray(p.keys) && p.keys.length >= 2 && p.keys.length <= 32 && p.keys.every((k, i, all) => Array.isArray(k) && k.length === 2 && isFiniteNum(k[0]) && isFiniteNum(k[1]) && (i === 0 || (all[i - 1] as number[])[0]! < k[0]))
+    ? { keys: p.keys.map((k) => [k[0], k[1]] as [number, number]) } : {}
+  return { name: p.name, label: p.label, value: p.value, mode: p.mode, ...(typeof p.expr === 'string' && p.expr.length <= 512 ? { expr: p.expr } : {}), ...range, ...keys }
 }
 
 function cleanOp(v: unknown): TdOp | null {
@@ -124,7 +127,7 @@ function cleanLineage(v: unknown): ExternalLineage | null {
 
 /** 단계들의 내용 지문(FNV-1a 32비트) — 종류·값·모드·식·연결. 화면 위치(x·y)는 작품 의미가 아니라서 뺀다. */
 export function contentHash(ops: readonly TdOp[]): string {
-  const text = JSON.stringify([...ops].sort((a, b) => (a.path < b.path ? -1 : 1)).map((o) => [o.path, o.type, o.family, o.inputs, o.refs, o.pars.map((p) => [p.name, p.mode, p.value, p.expr ?? null])]))
+  const text = JSON.stringify([...ops].sort((a, b) => (a.path < b.path ? -1 : 1)).map((o) => [o.path, o.type, o.family, o.inputs, o.refs, o.pars.map((p) => p.keys ? [p.name, p.mode, p.value, p.expr ?? null, p.keys] : [p.name, p.mode, p.value, p.expr ?? null])]))
   let h = 0x811c9dc5
   for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0 }
   return h.toString(16).padStart(8, '0')
@@ -249,7 +252,7 @@ export function externalClosure(item: ExternalItem, now?: TdStructure | null, bi
     if (!root || root.family !== 'TOP') runReasons.push('그림(TOP)으로 끝나지 않아 결과 화면에 꽂을 수 없음')
     for (const o of item.ops) if (!PLUG_FAMILIES_TD.has(o.family)) runReasons.push(`${o.name}(${o.family})는 다시 만들지 못함 — TOP·CHOP·SOP만`)
     if (new Set(item.ops.map((o) => o.name)).size !== item.ops.length) runReasons.push('이름이 같은 단계가 있음')
-  } else if (!item.ops.some((o) => o.family === 'MOD')) runReasons.push('모디파이어가 없어 꽂을 것이 없음')
+  } else if (!item.ops.some((o) => o.family === 'MOD' || o.family === 'LIGHT' || (o.family === 'ANIM' && o.pars.some((p) => p.keys)))) runReasons.push('모디파이어도 움직임도 빛도 없어 꽂을 것이 없음')
   for (const b of bindings) if (!b.ok) runReasons.push(b.filledBy)
   const runnable: Validity = runReasons.length ? { ok: false, reasons: runReasons } : { ok: now ? true : 'unverified', reasons: now ? [] : ['지금 구조를 받지 않아 바깥 자리를 확인 못 함'] }
 

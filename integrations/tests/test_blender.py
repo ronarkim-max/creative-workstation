@@ -26,7 +26,7 @@ class Base(unittest.TestCase):
 
 class Snapshot(Base):
     def test_objects_modifiers_and_drivers(self):
-        self.assertEqual(set(self.snap), {'/Control_Empty', '/Cube.001', '/Cube.001/Subdivision', '/Cube.001/Wave_1', '/Point_Light', '/Scene'})
+        self.assertEqual(set(self.snap), {'/Control_Empty', '/Cube.001', '/Cube.001/Subdivision', '/Cube.001/Wave_1', '/Point_Light', '/Point_Light/cw_light', '/Scene'})
         cube = self.snap['/Cube.001']
         self.assertEqual(cube['inputs'], ['/Control_Empty'], '부모가 입력')
         self.assertEqual(cube['refs'], ['/Control_Empty'], '드라이버가 읽는 물체')
@@ -88,6 +88,38 @@ class ValueEdit(Base):
         self.assertEqual(shown, 7.3588915)
         self.assertIs(self.apply(path='/Cube.001', par='location_x', value=7.5, expect=shown), True)
 
+    def test_keyframed_motion_is_its_own_read_only_step(self):
+        """TEAR-SEPARATE-01(2안): 키프레임 움직임이 물체 옆의 별도 단계(ANIM)로 — 곡선 표본·fps, 물체는 그대로, 쓰기는 거절."""
+        import types
+
+        class Curve:
+            def __init__(self, data_path, index, lo, hi, fn):
+                self.data_path, self.array_index, self._lo, self._hi, self._fn = data_path, index, lo, hi, fn
+
+            def range(self):
+                return (self._lo, self._hi)
+
+            def evaluate(self, frame):
+                return self._fn(frame)
+
+        curves = [Curve('location', 2, 1.0, 47.0, lambda f: (f - 1.0) / 46.0 * 4.0), Curve('rotation_euler', 0, 10.0, 10.0, lambda f: 1.0),
+                  Curve('scale', 1, 1.0, 24.0, lambda f: float('nan'))]
+        drivers = list(self.scene.cube.animation_data.drivers) if self.scene.cube.animation_data else []
+        self.scene.cube.animation_data = types.SimpleNamespace(drivers=drivers, action=types.SimpleNamespace(fcurves=curves))
+        before = {k: v for k, v in self.scene.cube.items()}
+        snap = {o['path']: o for o in self.bb.blender_snapshot(self.scene.bpy.context.scene, self.index)['ops']}
+        motion = snap['/Cube.001/cw_motion']
+        self.assertEqual((motion['family'], motion['type'], motion['inputs']), ('ANIM', 'ACTION', []))
+        pars = {p['name']: p for p in motion['pars']}
+        self.assertEqual(sorted(pars), ['fps', 'location_z'], '길이 0 곡선·숫자가 아닌 곡선은 빼고 읽힌 것만')
+        keys = pars['location_z']['keys']
+        self.assertEqual((len(keys), keys[0], keys[-1]), (24, [1.0, 0.0], [47.0, 4.0]))
+        self.assertTrue(all(a[0] < b[0] for a, b in zip(keys, keys[1:])), '프레임 오름차순')
+        self.assertIn('/Cube.001/cw_motion', snap['/Cube.001']['refs'], '물체가 그 움직임을 읽는다고 표시')
+        self.assertNotIn('keys', {k for p in snap['/Cube.001']['pars'] for k in p}, '물체 값 칸은 그대로')
+        self.assertIs(self.apply(path='/Cube.001/cw_motion', par='location_z', value=1.0), False, '움직임 단계는 읽기만')
+        self.assertEqual({k: v for k, v in self.scene.cube.items()}, before)
+
     def test_refusals(self):
         self.assertIs(self.apply(path='/Cube.001/Wave_1', par='height', value=0.2), False, '드라이버가 정하는 값은 안 고친다')
         self.assertIs(self.apply(path='/Cube.001/Subdivision', par='show_viewport', value=1), False, '켜고 끄기에 숫자 거절')
@@ -105,6 +137,71 @@ class Plug(Base):
              'pars': [{'name': 'levels', 'mode': 'constant', 'value': 4}, {'name': 'subdivision_type', 'mode': 'constant', 'value': 'SIMPLE'},
                       {'name': 'levels', 'mode': 'expression', 'expr': 'var'}, {'name': 'nope', 'mode': 'constant', 'value': 1}]},
         ]}
+
+    def motion(self, pars=None):
+        keys = [[1.0, 0.0], [13.0, 2.0], [25.0, 4.0]]
+        return {'path': '/lib/Cube/cw_motion', 'name': 'Cube motion', 'type': 'ACTION', 'family': 'ANIM', 'x': -220, 'pars': pars or [
+            {'name': 'fps', 'mode': 'constant', 'value': 24},
+            {'name': 'location_z', 'mode': 'constant', 'value': 0.0, 'keys': keys},
+            {'name': 'scale_x', 'mode': 'constant', 'value': 1.0, 'keys': [[1.0, 1.0], [25.0, 2.0]]},
+            {'name': 'pass_index_x', 'mode': 'constant', 'value': 0.0, 'keys': keys},
+            {'name': 'location_z', 'mode': 'constant', 'value': 0.0, 'keys': keys}]}
+
+    def test_motion_alone_plugs_as_keyframes_on_a_new_object(self):
+        """TEAR-SEPARATE-01(2안): 움직임만 뜯은 조각을 다른 물체 모양에 — 새 물체에만 키를 넣고, 원래 물체·모양은 그대로, 실행 취소로 뺀다."""
+        cube = self.scene.cube
+        before = (cube.location, cube.rotation_euler, cube.scale, [m.name for m in cube.modifiers])
+        report = self.bb.apply_blender_plug({'id': 'frag-m', 'target': 'Cube.001', 'ops': [self.motion()]})
+        self.assertIn('2 motion channel(s) keyed, 2 not rebuilt', report)
+        new = next(o for o in self.scene.objects if o.get('cw_plug_id') == 'frag-m')
+        self.assertIs(new.data, cube.data, '물체는 함께 오지 않는다 — 고른 물체의 모양을 같이 씀')
+        self.assertEqual(list(new.modifiers), [])
+        self.assertEqual(new.keyed, [('location', 2, 1.0, 0.0), ('location', 2, 13.0, 2.0), ('location', 2, 25.0, 4.0), ('scale', 0, 1.0, 1.0), ('scale', 0, 25.0, 2.0)])
+        self.assertEqual((cube.location, cube.rotation_euler, cube.scale, [m.name for m in cube.modifiers]), before)
+        self.assertFalse(getattr(cube, 'keyed', None), '원래 물체에는 키를 넣지 않는다')
+        self.assertIs(self.bb.apply_blender_unplug('frag-m'), True)
+        self.assertFalse([o for o in self.scene.objects if o.get('cw_plug_id')])
+
+    def test_motion_that_cannot_be_rebuilt_leaves_nothing_behind(self):
+        count = len(list(self.scene.objects))
+        bad = self.motion([{'name': 'pass_index_x', 'mode': 'constant', 'value': 0.0, 'keys': [[1.0, 0.0], [2.0, 1.0]]},
+                           {'name': 'location_x', 'mode': 'constant', 'value': 0.0, 'keys': [[1.0, float('nan')], [2.0, 1.0]]}])
+        with self.assertRaisesRegex(ValueError, 'none of the motion channels'):
+            self.bb.apply_blender_plug({'id': 'frag-x', 'target': 'Cube.001', 'ops': [bad]})
+        self.assertEqual(len(list(self.scene.objects)), count)
+        with self.assertRaisesRegex(ValueError, 'modifier step, one keyframed motion or one light'):
+            self.bb.apply_blender_plug({'id': 'frag-y', 'target': 'Cube.001', 'ops': [self.fragment()['ops'][0]]})
+
+    def test_light_is_its_own_step_and_plugs_as_a_new_light_of_ours(self):
+        """TEAR-SEPARATE-01(2안) "빛 따로": 빛 자체(종류·세기·색)가 물체 옆의 별도 단계 — 꽂으면 우리 새 빛, 원래 빛은 그대로, 실행 취소로 빛 자료까지 뺀다."""
+        snap = {o['path']: o for o in self.bb.blender_snapshot(self.scene.bpy.context.scene, self.index)['ops']}
+        step = snap['/Point_Light/cw_light']
+        self.assertEqual((step['family'], step['type'], step['inputs']), ('LIGHT', 'POINT', []))
+        self.assertEqual({p['name']: p['value'] for p in step['pars']}, {'energy': 1000.0, 'color_r': 1.0, 'color_g': 0.5, 'color_b': 0.25, 'shadow_soft_size': 0.25})
+        self.assertIn('/Point_Light/cw_light', snap['/Point_Light']['refs'])
+        self.assertNotIn('/Cube.001/cw_light', snap)
+        self.assertNotIn('/Point_Light/cw_light', self.index, '빛 단계는 읽기만(쓰기 색인에 없음)')
+        original = self.scene.light.data
+        step = dict(step, pars=step['pars'] + [{'name': 'nope', 'mode': 'constant', 'value': 1}])
+        report = self.bb.apply_blender_plug({'id': 'frag-l', 'target': 'Cube.001', 'ops': [step, self.motion()]})
+        self.assertIn('as a new light', report)
+        self.assertIn('1 light value(s) not rebuilt; 2 motion channel(s) keyed', report)
+        new = next(o for o in self.scene.objects if o.get('cw_plug_id') == 'frag-l')
+        self.assertIsNot(new.data, original)
+        self.assertEqual((new.data.type, new.data.energy, new.data.color, new.data.get('cw_plug_id')), ('POINT', 1000.0, (1.0, 0.5, 0.25), 'frag-l'))
+        self.assertEqual((original.energy, original.color), (1000.0, (1.0, 0.5, 0.25)))
+        self.assertEqual(len(new.keyed), 5, '빛 + 움직임을 함께 꽂으면 그 새 빛이 움직인다')
+        self.assertIs(self.bb.apply_blender_unplug('frag-l'), True)
+        self.assertEqual(list(self.scene.lights), [], '우리가 만든 빛 자료만 지운다')
+        with self.assertRaisesRegex(ValueError, 'cannot be rebuilt on one new object'):
+            self.bb.apply_blender_plug({'id': 'frag-z', 'target': 'Cube.001', 'ops': self.fragment()['ops'] + [step]})
+
+    def test_motion_and_modifiers_plug_together(self):
+        frag = self.fragment()
+        frag['ops'].append(self.motion())
+        self.assertIn('2 motion channel(s) keyed', self.bb.apply_blender_plug(frag))
+        new = next(o for o in self.scene.objects if o.get('cw_plug_id') == 'frag-1')
+        self.assertEqual(([m.name for m in new.modifiers], len(new.keyed)), (['Smooth'], 5))
 
     def test_plug_makes_a_new_object_sharing_data_and_unplug_removes_it(self):
         report = self.bb.apply_blender_plug(self.fragment())

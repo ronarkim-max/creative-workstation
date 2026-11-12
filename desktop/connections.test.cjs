@@ -396,7 +396,16 @@ test('Blender plug: objects/modifiers only, at least one modifier, a target name
   await adapters.startBlenderPicture(()=>{});
   const s=await program(7422);
   assert.equal((await adapters.blenderPlug(good)).status,'applied');assert.equal((await adapters.blenderUnplug({id:'b-1'})).status,'applied');
-  assert.deepEqual(s.cmds.map(strip),[{v:1,plug:good},{v:1,unplug:'b-1'}]);
+  // TEAR-SEPARATE-01(2안): 움직임 단계만 담긴 조각도 꽂는다 — 표본 곡선이 없는 움직임·물체뿐인 조각은 거절
+  const anim=(pars)=>({...op('/Cube/cw_motion','Cube motion','ACTION','ANIM'),pars});
+  const keyed=[{name:'fps',label:'fps',value:24,mode:'constant'},{name:'location_z',label:'location[2]',value:0,mode:'constant',keys:[[1,0],[25,4]]}];
+  assert.equal((await adapters.blenderPlug({id:'b-2',target:'Cube',root:'/Cube/cw_motion',ops:[anim(keyed)]})).status,'applied');
+  assert.throws(()=>adapters.blenderPlug({id:'b-3',target:'Cube',root:'/Cube/cw_motion',ops:[anim([keyed[0]])]}),/one keyframed motion or one light/);
+  const lamp={...op('/Lamp/cw_light','Lamp light','POINT','LIGHT'),pars:[{name:'energy',label:'Power',value:1000,mode:'constant'}]};
+  assert.throws(()=>adapters.blenderPlug({id:'b-4',target:'Cube',root:'/Lamp/cw_light',ops:[lamp,ops[0]]}),/cannot be rebuilt on one new object/);
+  assert.equal((await adapters.blenderPlug({id:'b-5',target:'Cube',root:'/Lamp/cw_light',ops:[lamp]})).status,'applied');
+  assert.deepEqual(s.cmds.map(strip).slice(0,2),[{v:1,plug:good},{v:1,unplug:'b-1'}]);
+  assert.equal(s.cmds.length,4);assert.deepEqual(strip(s.cmds[2]).plug.ops[0].pars[1].keys,[[1,0],[25,4]],'표본 곡선이 그대로 Blender까지 간다');
   const closed=new Promise(r=>s.on('close',r));adapters.stopBlenderPicture();await closed;
 });
 test('Blender branch: a recorded moment with objects, framed on 7422; unbranch by id',async()=>{
@@ -444,6 +453,15 @@ test('FOUR-01: the app picture goes to TD as CWA1 (same layout), wrong sizes are
   const b=Buffer.concat(got);
   assert.equal(b.toString('ascii',0,4),'CWA1');assert.equal(b.readUInt32BE(4),4+32*18*4);assert.equal(b.readUInt16BE(8),32);assert.equal(b.readUInt16BE(10),18);assert.equal(b[b.length-1],5);
   const c1=new Promise(r=>td.on('close',r));adapters.stopTdPicture();await c1;
+});
+test('TEAR-SEPARATE-01 motion step: ANIM family with sampled keys — bounded, finite, ascending, ANIM only',()=>{
+  const op=(name,family,pars)=>({path:`/p/${name}`,name,type:'ACTION',family,x:0,y:0,inputs:[],refs:[],pars});
+  const par=(keys)=>({name:'location_z',label:'location[2]',value:0,mode:'constant',keys});
+  const ok=adapters.validateTdStructure({v:1,root:'/p/m',ops:[op('m','ANIM',[par([[1,0],[24,2.5],[47,4]])])]});
+  assert.deepEqual(ok.ops[0].pars[0].keys,[[1,0],[24,2.5],[47,4]]);
+  const bad=[[[1,0]],[[1,0],[1,2]],[[5,0],[1,2]],[[1,0],[2,NaN]],[[1,0],[2,'x']],[[1,0,3],[2,1]],'x',Array.from({length:33},(_,i)=>[i,0])];
+  for(const k of bad)assert.throws(()=>adapters.validateTdStructure({v:1,root:'/p/m',ops:[op('m','ANIM',[par(k)])]}),undefined,JSON.stringify(k).slice(0,40));
+  assert.throws(()=>adapters.validateTdStructure({v:1,root:'/p/m',ops:[op('m','OBJ',[par([[1,0],[2,1]])])]}),/keys/,'keys는 ANIM 단계에만');
 });
 test('COMBINE-01 TD values: CHOP channel names in the structure (CHOP only), CWV1 values (<=8 numbers or null), watch request',async()=>{
   const net=require('node:net');

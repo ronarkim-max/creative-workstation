@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { motionCandidates } from '../loop/blender-motion.ts'
 import { externalTx } from './external-tx.ts' // PK-18 요청 C: 시간 막대에 거래 상태(확인 안 됨)
 import { transportFollow } from './transport-follow.ts'
 import { ReactFlow, Handle, Position, Controls, BaseEdge, EdgeLabelRenderer, getBezierPath, type Node, type NodeProps, type Edge, type EdgeProps, type ReactFlowInstance } from '@xyflow/react'
@@ -33,6 +34,10 @@ const SOURCE_TEXT: Record<StructureSource, { name: string; unit: string; refs: s
   max: { name: 'Max', unit: '물체', refs: '참조', empty: 'Max에서 creative_workstation_bridge.maxpat를 열면 그 패치의 실제 물체·연결·값이 여기 보여요.' },
 }
 
+/** READ-ONLY-HONEST(실제 Blender 2026-11-12): 다리가 쓰기를 받지 않는 단계(움직임·빛)는 고칠 수 있는 칸처럼 보이지 않게 — 글자로만 */
+const READ_ONLY_FAMILIES = new Set(['ANIM', 'LIGHT'])
+/** EXPR-SHORT(실제 Blender 2026-11-12): 표본 24개짜리 움직임 식은 화면을 덮는다 — 앞부분만 보이고 전체는 마우스를 올리면(title) */
+const shortExpr = (e: string, max = 140) => e.length <= max ? e : `${e.slice(0, max)}… (전체 ${e.length}자)`
 /** TD 값 한 줄: 일반 숫자·켜기/끄기는 바로 바꾸기(TD-WRITE, 바꾸기 전 값 기록 → 실행 취소), 식은 잠금, 글은 읽기만. */
 function ParRow({ source, path, p, editable, onNote }: { source: StructureSource; path: string; p: TdPar; editable: boolean; onNote: (m: string) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
@@ -303,8 +308,8 @@ export function TdStructureView({ source = 'td', onTear, want = null }: { source
         onNodeClick={(e, n) => (e.ctrlKey || e.metaKey || e.shiftKey ? addPick(n.id) : pick(n.id))} multiSelectionKeyCode={null} onPaneClick={() => pick(null)} onInit={(i) => { flow.current = i }} onMoveStart={(e) => { if (e) userMoved.current = true }}><Controls showInteractive={false} onZoomIn={() => { userMoved.current = true }} onZoomOut={() => { userMoved.current = true }} onFitView={() => { userMoved.current = false }} /></ReactFlow>}
     </div>
     {op ? <div className="td-params" aria-label={`${op.name} 매개변수`}>
-      <strong>{op.path}</strong> <small>{op.family} · {op.type}{source === 'td' ? ' · 기본값에서 바뀐 것만 · 숫자·켜기/끄기는 바로 바꿀 수 있어요' : source === 'blender' ? ' · 사용자 속성·모디파이어의 숫자·켜기/끄기는 바로 바꿀 수 있어요' : source === 'ableton' ? ' · 파라미터·볼륨·팬·뮤트·템포를 바로 바꿀 수 있어요(그 파라미터 범위 안에서만)' : ' · 숫자 상자·슬라이더 같은 UI 물체 값을 바로 바꿀 수 있어요'}</small>
-      <table><tbody>{op.pars.map((p) => <ParRow key={`${op.path}/${p.name}/${String(p.value)}`} source={source} path={op.path} p={p} editable={!!(source === 'td' ? window.creativeConnections?.tdSet : source === 'blender' ? window.creativeConnections?.blenderSet : source === 'ableton' ? window.creativeConnections?.abletonSet : window.creativeConnections?.maxSet)} onNote={setEditNote} />)}</tbody></table>
+      <strong>{op.path}</strong> <small>{op.family} · {op.type}{source === 'td' ? ' · 기본값에서 바뀐 것만 · 숫자·켜기/끄기는 바로 바꿀 수 있어요' : source === 'blender' ? (op.family === 'ANIM' ? ' · 읽기만 — 움직임 곡선의 표본(값 칸은 첫 키의 값). 뜯어서 다른 물체에 꽂거나, 원리 읽기로 작품에 넣어요' : op.family === 'LIGHT' ? ' · 읽기만 — 빛 자체(종류·세기·색). 뜯어서 다른 자리에 새 빛으로 꽂아요' : ' · 사용자 속성·모디파이어의 숫자·켜기/끄기는 바로 바꿀 수 있어요') : source === 'ableton' ? ' · 파라미터·볼륨·팬·뮤트·템포를 바로 바꿀 수 있어요(그 파라미터 범위 안에서만)' : ' · 숫자 상자·슬라이더 같은 UI 물체 값을 바로 바꿀 수 있어요'}</small>
+      <table><tbody>{op.pars.map((p) => <ParRow key={`${op.path}/${p.name}/${String(p.value)}`} source={source} path={op.path} p={p} editable={!READ_ONLY_FAMILIES.has(op.family) && !!(source === 'td' ? window.creativeConnections?.tdSet : source === 'blender' ? window.creativeConnections?.blenderSet : source === 'ableton' ? window.creativeConnections?.abletonSet : window.creativeConnections?.maxSet)} onNote={setEditNote} />)}</tbody></table>
       {editNote && <p aria-live="polite" className="muted">{editNote}</p>}
       {!op.pars.length && <p className="muted">{source === 'td' ? '기본값에서 바뀐 매개변수가 없어요.' : '보여 줄 값이 없어요.'}</p>}
       {op.family === 'TOP' && canView && (viewing === op.path || (op.path === snap.structure.root && !viewing)
@@ -662,7 +667,7 @@ function PrincipleTaker({ source, store, onPrinciple }: { source: 'td' | 'blende
         const p = parseBlendReply(r.data)
         if (!p.ok) { setNote(`못 읽었어요: ${UNKNOWN_CODE[p.unknown] ?? p.unknown}`); return }
         const a = p.analysis, intake = await verify(a.file.path || null, a.file.dirty)
-        setRead({ cands: blendCandidates(a), boundary: blendBoundary(a), meta: { app: 'blender', appVersion: a.app.version, adapter: a.adapter, file: a.file.path, sha256: intake ? intakeSha(intake.record, intake.verdict) : null }, fid: {}, where: `${a.file.path || '(저장 안 한 파일)'} · 장면 ${a.scene.name} · 프레임 ${a.scene.frame}`, intake })
+        setRead({ cands: [...blendCandidates(a), ...motionCandidates(structureStores.blender.get()?.structure)] /* TEAR-SEPARATE-01: 움직임 단계(키프레임)도 후보로 — 움직임만 */, boundary: blendBoundary(a), meta: { app: 'blender', appVersion: a.app.version, adapter: a.adapter, file: a.file.path, sha256: intake ? intakeSha(intake.record, intake.verdict) : null }, fid: {}, where: `${a.file.path || '(저장 안 한 파일)'} · 장면 ${a.scene.name} · 프레임 ${a.scene.frame}`, intake })
       } else {
         const p = parseToeReply(r.data)
         if (!p.ok) { setNote(`못 읽었어요: ${UNKNOWN_CODE[p.unknown] ?? p.unknown}`); return }
@@ -679,7 +684,7 @@ function PrincipleTaker({ source, store, onPrinciple }: { source: 'td' | 'blende
     if ('error' in tx) { setNote(`못 넣었어요: ${tx.error}`); return }
     const res = store.dispatch(tx)
     if (res.ok) onPrinciple?.(rec)
-    setNote(res.ok ? `작품에 넣었어요(원본은 그대로 · 실행 취소 한 번이면 빠짐 · ${rec.sourceArtifactHash ? `원본 지문 ${short(rec.sourceArtifactHash)}` : '원본 지문 없음'}): ${rec.mathOrAlgorithm?.source ?? ''} — 도구로 남기려면 "도구 → 방금 한 것 → 도구로 저장"` : `못 넣었어요: ${res.error.message}`)
+    setNote(res.ok ? `작품에 넣었어요(원본은 그대로 · 실행 취소 한 번이면 빠짐 · ${rec.sourceArtifactHash ? `원본 지문 ${short(rec.sourceArtifactHash)}` : '원본 지문 없음'}): ${shortExpr(rec.mathOrAlgorithm?.source ?? '')} — 도구로 남기려면 "도구 → 방금 한 것 → 도구로 저장"` : `못 넣었어요: ${res.error.message}`)
   }
   const list = (title: string, xs: string[]) => xs.length > 0 && <li><strong>{title}</strong><ul>{xs.map((x) => <li key={x}>{x}</li>)}</ul></li>
   return <section className="live-clip" aria-label="이 파일의 원리" data-testid="principle-taker">
@@ -691,6 +696,8 @@ function PrincipleTaker({ source, store, onPrinciple }: { source: 'td' | 'blende
     </div>}
     <button disabled={busy} onClick={() => { void ask() }} title="지금 열려 있는 파일의 실제 생성 구조를 읽기만 해요(그 프로그램에서 아무것도 바꾸지 않음)">{busy ? '읽는 중…' : read ? '다시 읽기' : `${source === 'td' ? 'TD 네트워크' : 'Blender 장면'}에서 원리 읽기(읽기만)`}</button>
     <small className="muted">지금 열어 둔 것을 읽어요 · {canIntake ? '앱이 만든 사본이면 읽은 뒤 지문으로 확인해 원본 지문을 붙여요' : '이 실행본에는 분석 사본 만들기가 없어요 · 원본 지문 없음'}</small>
+    {/* PRINCIPLE-NOTE-TOP(실제 TD 11-12): "작품에 넣었어요"·못 읽은 이유가 긴 후보 목록 아래(칸 안 스크롤 밖)에 있어 안 보였다 — 단추 바로 아래로 */}
+    {note && <p role="status">{note}</p>}
     {read && <>
       <p className="muted" data-testid="principle-where">읽은 곳: {read.where}</p>
       {read.intake && <p className="muted" data-testid="principle-intake" data-status={read.intake.verdict.status} data-fingerprint={read.intake.verdict.fingerprint ? 'yes' : 'no'}>
@@ -698,14 +705,13 @@ function PrincipleTaker({ source, store, onPrinciple }: { source: 'td' | 'blende
       {read.cands.length === 0 && <p role="status">옮길 수 있는 원리를 찾지 못했어요 — 아래 경계에 못 읽은 것이 있어요.</p>}
       <ul className="principle-list">{read.cands.map((x) => { const f = read.fid[x.id]; return <li key={x.id} data-kind={x.kind} data-translation={x.translation} data-grade={x.grade}>
         <span>{x.claim}</span> <small className="muted">· {GRADE_TEXT[x.grade]} · {TRANSLATION_TEXT[x.translation]}{f ? ` · 실제 출력과 잰 상대 오차 ${Math.round(f.rel * 1000) / 1000}(${f.n}개)` : ''}</small>
-        {x.expr ? <code>{x.expr}</code> : <small className="muted"> 못 옮긴 이유: {x.stops ?? '—'}</small>}
+        {x.expr ? <code title={x.expr.length > 140 ? x.expr : undefined}>{shortExpr(x.expr)}</code> : <small className="muted"> 못 옮긴 이유: {x.stops ?? '—'}</small>}
         {x.notes.length > 0 && <small className="muted"> 주의: {x.notes.join(' / ')}</small>}
         {x.alternatives.length > 0 && <small className="muted" data-testid="principle-alternatives"> 같이 보이지만 원인이라 하지 않음: {x.alternatives.join(' / ')}</small>}
-        <button disabled={!x.expr} onClick={() => put(x)}>작품에 넣기</button>
+        <button disabled={!x.expr} onClick={() => put(x)} aria-label={`${x.claim} — 작품에 넣기`}>작품에 넣기</button>
       </li> })}</ul>
       <details><summary>경계 — 다른 곳에서 돌리려면 필요한 것 · 못 읽은 것</summary><ul>{list('상태', read.boundary.state)}{list('효과', read.boundary.effects)}{list('자원', read.boundary.resources)}{list('못 읽음', read.boundary.unavailable)}</ul></details>
     </>}
-    {note && <p role="status">{note}</p>}
   </section>
 }
 

@@ -90,6 +90,7 @@ body, .workstation { background: var(--bg); color: var(--text); }
 .td-op small.td-op-count { font-family: Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif; text-transform: none; letter-spacing: 0; font-size: 11px; }
 .td-op strong { font-family: var(--mono); font-size: 14px; }
 .td-params th { color: var(--muted); font-weight: 500; }
+.td-params td:first-of-type { min-width: 3.5em; } /* VALUE-NOWRAP(실제 Windows 11-12): 좁은 칸에서 "24"가 두 줄로 꺾였다 */
 .td-params code { color: #e9d9a6; }
 .td-ref-edge .react-flow__edge-path { stroke: #8fa3c2 !important; stroke-opacity: .8; }
 

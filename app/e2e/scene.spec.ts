@@ -48,6 +48,13 @@ test('PD-12 장면: 후보 버전 → 장면 → 서서히 넘어가기(%가 오
   await bar.getByLabel('템포(BPM)').fill('30') // 마디 = 8초 → 기다림이 보일 만큼 김
   await bar.getByRole('group', { name: '언제' }).getByRole('button', { name: '다음 마디' }).click()
   await bar.getByRole('group', { name: '전환' }).getByRole('button', { name: '즉시' }).click()
+  // FLAKY-CAUSES-01(2026-11-11, 재서 확인): 기다림 글은 누른 자리가 마디 경계에서 얼마나 먼가에 달려 있다 — 경계 약 0.25초 안쪽에서 누르면(8초 마디의 약 3%)
+  // 상태 글이 0.1초마다 다시 그려지는 사이에 기다림이 끝나 곧바로 "지금 장면"이 된다(경계 30~250ms 전에 맞춰 누른 7번 중 6번 이 줄에서 실패, 0.37초 이상 전은 6번 모두 통과).
+  // 그래서 먼저 마디 경계에 맞춘다: 한 번 넘겨 도착(= 경계, 마디 8초 + 여유)을 본 뒤 원래로 돌리고, 경계 직후(남은 기다림 5초 이상)에 다시 넘긴다.
+  await bar.getByRole('button', { name: '넘어가기' }).click()
+  await expect(status).toContainText(`지금 장면: ${pick}`, { timeout: 12_000 })
+  await bar.getByRole('button', { name: '원래 값으로' }).click()
+  await expect(status).toContainText('원래 작품')
   await bar.getByRole('button', { name: '넘어가기' }).click()
   await expect(status).toContainText('다음 마디 기다리는 중')
   await bar.getByRole('button', { name: '원래 값으로' }).click()

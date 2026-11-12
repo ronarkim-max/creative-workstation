@@ -90,7 +90,9 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
   const [plugFor, setPlugFor] = useState<{ id: string; target: string } | null>(null)
   const [binds, setBinds] = useState<Record<string, PlugBind>>({})
   /** PLUG-HONEST(real-app 2026-11-12): 물체만 뜯은 Blender 조각은 꽂을 모디파이어가 없다 — 고른 뒤에야 거절하지 않고 처음부터 단추 대신 이유를 보인다 */
-  const bareObject = (item: ExternalItem) => item.source === 'blender' && !item.ops.some((o) => o.family === 'MOD')
+  const motionOnly = (item: ExternalItem) => item.source === 'blender' && !item.ops.some((o) => o.family === 'MOD') && item.ops.some((o) => o.family === 'ANIM' && o.pars.some((p) => p.keys))
+  const lightOnly = (item: ExternalItem) => item.source === 'blender' && !item.ops.some((o) => o.family === 'MOD') && item.ops.some((o) => o.family === 'LIGHT')
+  const bareObject = (item: ExternalItem) => item.source === 'blender' && !item.ops.some((o) => o.family === 'MOD') && !motionOnly(item) && !lightOnly(item)
   const canPlug = (item: ExternalItem) => !!onPlugExternal && (item.source === 'td' ? !!window.creativeConnections?.tdPlug : !!window.creativeConnections?.blenderPlug && sceneObjects.length > 0 && !bareObject(item))
   const startPlug = (item: ExternalItem) => {
     if (item.source === 'td') { onPlugExternal?.(item, undefined, binds[item.id]); return }
@@ -245,12 +247,14 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
           </div>
           <FragmentFidelityNote item={item} bind={binds[item.id]} onBind={(b) => setBinds((all) => ({ ...all, [item.id]: b }))} />
           {bareObject(item) && <small className="muted library-ext-noplug" data-testid="library-ext-noplug" title="꽂기는 조각의 모디파이어 줄을 다른 물체 모양에 새 물체로 얹는 일이에요. 이 조각은 물체만 담겨 얹을 것이 없어요 — 결과에서 모디파이어 줄(이 모양을 만든 것)을 뜯으면 꽂을 수 있어요">물체만 · 꽂을 모디파이어 없음</small>}
+          {lightOnly(item) && <small className="muted library-ext-noplug" data-testid="library-ext-light" title="빛 자체(종류·세기·색)만 담긴 조각이에요. 꽂으면 고른 물체가 선 자리에 우리 새 빛을 만들어요 — 원래 빛은 그대로">빛만 · 자리는 함께 오지 않음 — 놓을 자리의 물체를 골라요</small>}
+          {motionOnly(item) && !lightOnly(item) && <small className="muted library-ext-noplug" data-testid="library-ext-motion" title="움직임만 담긴 조각이에요. 꽂으면 고른 물체의 모양을 같이 쓰는 새 물체에 표본마다 키를 넣어요(위치·회전·크기 곡선만 — 그 밖의 곡선은 다시 만들지 못하고 몇 개인지 알려요). 원래 물체는 그대로">움직임만 · 물체는 함께 오지 않음 — 꽂을 물체를 골라요</small>}
           {canPlug(item) && plugFor?.id !== item.id && <button className="library-ext-plug" title={item.source === 'td' ? 'TouchDesigner 결과 앞에 끼우기(우리 /cw_plugged 안에만 만들어요, 실행 취소로 빼기)' : 'Blender 물체를 골라 그 모양에 이 모디파이어 줄을 새 물체로 꽂기(우리 CW_Plugged 컬렉션에만, 원래 물체는 그대로, 실행 취소로 빼기)'} aria-label={`${item.name} ${item.source === 'td' ? 'TouchDesigner' : 'Blender'}에 꽂기`} onClick={() => startPlug(item)}>꽂기</button>}
           {plugFor?.id === item.id && <div className="library-plug-target" role="group" aria-label={`${item.name} 꽂을 물체`}>
             <select aria-label="꽂을 물체" value={plugFor.target} onChange={(e) => setPlugFor({ id: item.id, target: e.target.value })}>{sceneObjects.map((o) => <option key={o.path} value={o.name}>{o.name}</option>)}</select>
             <button onClick={() => { onPlugExternal?.(item, plugFor.target); setPlugFor(null) }}>이 물체에 꽂기</button>
             <button onClick={() => setPlugFor(null)}>취소</button>
-            <small className="muted">새 물체로 만들어요 · 원래 물체는 그대로</small>
+            <small className="muted">{lightOnly(item) ? '이 물체가 선 자리에 새 빛을 만들어요 · 원래 물체·빛은 그대로' : motionOnly(item) ? '이 물체 모양의 새 물체에 움직임을 키로 넣어요 · 원래 물체는 그대로' : '새 물체로 만들어요 · 원래 물체는 그대로'}</small>
           </div>}
         </li>
       })}</ul>

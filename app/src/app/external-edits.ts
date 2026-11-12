@@ -246,11 +246,14 @@ export async function branchFrom(moment: StructureMoment, source: 'td' | 'blende
  */
 async function plugBlender(item: ExternalItem, target?: string): Promise<string> {
   if (!target) return '꽂을 물체를 골라 주세요.'
-  if (!item.ops.some((o) => o.family === 'MOD')) return '모디파이어가 있는 Blender 조각만 꽂을 수 있어요(물체만 뜯은 조각은 모양 데이터가 없어요).'
-  if (item.ops.some((o) => o.family !== 'OBJ' && o.family !== 'MOD')) return '이 조각에는 물체·모디파이어가 아닌 단계가 있어 꽂을 수 없어요.'
+  const motion = item.ops.some((o) => o.family === 'ANIM' && o.pars.some((p) => p.keys))
+  const light = item.ops.some((o) => o.family === 'LIGHT'), mods = item.ops.some((o) => o.family === 'MOD')
+  if (!mods && !motion && !light) return '모디파이어나 움직임이나 빛이 있는 Blender 조각만 꽂을 수 있어요(물체만 뜯은 조각은 모양 데이터가 없어요).'
+  if (item.ops.some((o) => o.family !== 'OBJ' && o.family !== 'MOD' && o.family !== 'ANIM' && o.family !== 'LIGHT')) return '이 조각에는 물체·모디파이어·움직임·빛이 아닌 단계가 있어 꽂을 수 없어요.'
+  if (mods && light) return '빛과 모디파이어는 한 새 물체에 함께 만들 수 없어요 — 따로 뜯어서 꽂아 주세요.'
   const id = `${item.id.replace(/[^\w-]/g, '_').slice(0, 48)}-${(++plugCount).toString(36)}${Date.now().toString(36).slice(-4)}`
   const c: ExternalChange = { kind: 'plug', id, root: item.rootPath, ops: item.ops, target, source: 'blender', label: `${item.name} → ${target} 꽂기`, at: Date.now() }
-  return describeResult('blender', settle(c, await sendTx(c, 'do')), `${item.name}을(를) ${target}의 모양에 새 물체로 꽂았어요(Blender CW_Plugged 컬렉션에만, 원래 물체는 그대로)`)
+  return describeResult('blender', settle(c, await sendTx(c, 'do')), `${item.name}을(를) ${light ? `${target}의 자리에 새 빛으로` : `${target}의 모양에 새 물체로`} 꽂았어요(Blender CW_Plugged 컬렉션에만, 원래 물체는 그대로)${light ? ' · 빛은 종류·세기·색과 몇 가지 모양 값만' : ''}${motion ? ' · 움직임은 표본마다 키로 — 위치·회전·크기 곡선만, 표본 사이는 Blender 기본 보간' : ''}`)
 }
 
 /**

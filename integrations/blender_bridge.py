@@ -355,6 +355,22 @@ def blender_snapshot(scene, index=None):
                     if ref and ref not in refs and ref != path and len(refs) < 32:
                         refs.append(ref)
         inputs = [obj_paths[obj.parent.name]] if obj.parent is not None and obj.parent.name in obj_paths else []
+        # TEAR-SEPARATE-01: the keyframed motion is its own step next to the object (read-only), so it can be torn without the object
+        motion = _motion_pars(animation, getattr(getattr(scene, 'render', None), 'fps', 24) or 24)
+        if motion:
+            motion_path = path_for(obj.name, MOTION_SEGMENT)
+            ops.append({'path': motion_path, 'name': ('%s motion' % obj.name)[:128], 'type': 'ACTION', 'family': 'ANIM',
+                        'x': -220.0, 'y': -260.0 * row, 'inputs': [], 'refs': [], 'pars': motion})
+            if len(refs) < 32:
+                refs.append(motion_path)
+        # TEAR-SEPARATE-01: the light itself (strength, colour) is its own step too, so it can be torn without where it stands
+        light = _light_pars(obj)
+        if light:
+            light_path = path_for(obj.name, LIGHT_SEGMENT)
+            ops.append({'path': light_path, 'name': ('%s light' % obj.name)[:128], 'type': re.sub(r'\W', '_', str(obj.data.type))[:64] or 'LIGHT', 'family': 'LIGHT',
+                        'x': -220.0, 'y': -260.0 * row - 110.0, 'inputs': [], 'refs': [], 'pars': light})
+            if len(refs) < 32:
+                refs.append(light_path)
         ops.append({'path': path, 'name': obj.name[:128], 'type': re.sub(r'\W', '_', obj.type) or 'OBJECT', 'family': 'OBJ',
                     'x': 0.0, 'y': -260.0 * row, 'inputs': inputs, 'refs': refs, 'pars': pars[:80]})
         previous = path
@@ -536,13 +552,19 @@ def apply_blender_plug(item):
     target = bpy.data.objects.get(target_name) if isinstance(target_name, str) else None
     if target is None:
         raise ValueError('target object is not in this file: %r' % target_name)
-    if getattr(target, 'data', None) is None:
+    mods = sorted((o for o in ops if isinstance(o, dict) and o.get('family') == 'MOD'), key=lambda o: o.get('x', 0))
+    # TEAR-SEPARATE-01 (user 2026-11-12 option 2): a motion step can be plugged on its own — the motion without its object.
+    motions = [o for o in ops if isinstance(o, dict) and o.get('family') == 'ANIM']
+    channels = [(m, p) for m in motions for p in (m.get('pars') or []) if isinstance(p, dict) and isinstance(p.get('keys'), list)]
+    lights = [o for o in ops if isinstance(o, dict) and o.get('family') == 'LIGHT' and o.get('type') in LIGHT_TYPES]
+    if lights and mods:
+        raise ValueError('a light step and modifier steps cannot be rebuilt on one new object')
+    if mods and getattr(target, 'data', None) is None:
         raise ValueError('target object has no shape data to carry modifiers (e.g. an Empty): %r' % target.name)
     if any(o.get(PLUG_KEY) == pid for o in bpy.data.objects):
         return 'already plugged'
-    mods = sorted((o for o in ops if isinstance(o, dict) and o.get('family') == 'MOD'), key=lambda o: o.get('x', 0))
-    if not mods:
-        raise ValueError('a Blender fragment needs at least one modifier step')
+    if not mods and not channels and not lights:
+        raise ValueError('a Blender fragment needs at least one modifier step, one keyframed motion or one light')
     known = _modifier_types()
     for o in mods:
         if o.get('type') not in known:
@@ -551,7 +573,12 @@ def apply_blender_plug(item):
     if collection is None:
         collection = bpy.data.collections.new(PLUG_COLLECTION)
         bpy.context.scene.collection.children.link(collection)
-    obj = bpy.data.objects.new((target.name + ' + ' + mods[-1].get('name', 'plug'))[:60], target.data)
+    label = mods[-1].get('name', 'plug') if mods else lights[0].get('name', 'light') if lights else motions[0].get('name', 'motion')
+    made_light, light_skipped = (None, 0)
+    if lights:
+        # "빛 따로": a NEW light of our own (same kind, power, colour) standing where the chosen object stands — nothing is shared
+        made_light, light_skipped = _plug_light(lights[0], pid)
+    obj = bpy.data.objects.new((target.name + ' + ' + str(label))[:60], made_light if lights else target.data)
     collection.objects.link(obj)
     obj.matrix_world = target.matrix_world.copy()
     obj[PLUG_KEY] = pid
@@ -580,10 +607,70 @@ def apply_blender_plug(item):
                         skipped += 1
                 except (TypeError, ValueError, AttributeError):
                     skipped += 1
+        keyed = _plug_motion(obj, channels)
+        if not mods and not lights and not keyed[0]:
+            raise ValueError('none of the motion channels can be rebuilt (only location, rotation and scale curves are)')
     except Exception:
         bpy.data.objects.remove(obj, do_unlink=True)
+        if made_light is not None:
+            bpy.data.lights.remove(made_light)
         raise
+    if lights:
+        return 'plugged %s as a new light in %s (%d light value(s) not rebuilt; %d motion channel(s) keyed, %d not rebuilt)' % (
+            obj.name, PLUG_COLLECTION, light_skipped, keyed[0], keyed[1])
+    if channels:
+        return 'plugged %s on a new object in %s (%d motion channel(s) keyed, %d not rebuilt; %d value(s) not rebuilt)' % (
+            obj.name, PLUG_COLLECTION, keyed[0], keyed[1], skipped)
     return 'plugged %s on a new object in %s (%d value(s) not rebuilt)' % (obj.name, PLUG_COLLECTION, skipped)
+
+
+def _plug_light(op, pid):
+    '''A new light datablock of ours (tagged with the plug id so unplug removes it). Returns (light, values not rebuilt).'''
+    light = bpy.data.lights.new(('CW ' + str(op.get('name') or 'light'))[:60], op['type'])
+    light[PLUG_KEY] = pid
+    skipped = 0
+    color = {}
+    numbers = dict(LIGHT_NUMBERS)
+    for p in op.get('pars') or []:
+        name, value = (p.get('name'), p.get('value')) if isinstance(p, dict) else (None, None)
+        ok = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and p.get('mode') == 'constant'
+        if ok and name in ('color_r', 'color_g', 'color_b') and 0.0 <= value <= 1e6:
+            color[name[-1]] = float(value)
+        elif ok and name in numbers and hasattr(light, name) and value >= 0.0:
+            try:
+                setattr(light, name, float(value))
+            except (TypeError, ValueError, AttributeError):
+                skipped += 1
+        else:
+            skipped += 1
+    if len(color) == 3:
+        light.color = (color['r'], color['g'], color['b'])
+    else:
+        skipped += len(color)
+    return light, skipped
+
+
+def _plug_motion(obj, channels):
+    '''Key the sampled motion onto OUR new object only: one keyframe per exported sample on location/rotation_euler/scale.
+    Other channels (custom properties, modifier values, shape keys) are not rebuilt and are counted. Returns (keyed, skipped).'''
+    keyed = skipped = 0
+    seen = set()
+    for _, par in channels[:MOTION_CHANNELS]:
+        match = TRANSFORM_PAR.fullmatch(str(par.get('name')))
+        keys = par.get('keys')
+        good = match is not None and par.get('name') not in seen and 2 <= len(keys) <= 32 and all(
+            isinstance(k, (list, tuple)) and len(k) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in k)
+            for k in keys)
+        if not good:
+            skipped += 1
+            continue
+        seen.add(par.get('name'))
+        path, axis = match.group(1), AXES.index(match.group(2))
+        for frame, value in keys:
+            getattr(obj, path)[axis] = float(value)
+            obj.keyframe_insert(data_path=path, index=axis, frame=float(frame))
+        keyed += 1
+    return keyed, skipped
 
 
 def apply_blender_unplug(pid):
@@ -592,7 +679,16 @@ def apply_blender_unplug(pid):
         return False
     for obj in list(bpy.data.objects):
         if obj.get(PLUG_KEY) == pid:
+            data = getattr(obj, 'data', None)
             bpy.data.objects.remove(obj, do_unlink=True)
+            lights = getattr(bpy.data, 'lights', None)
+            # only a light WE made for this plug (tagged) — never data shared with the user's objects
+            if lights is not None and hasattr(data, 'get') and getattr(data, 'type', None) in LIGHT_TYPES:
+                try:
+                    if data.get(PLUG_KEY) == pid:
+                        lights.remove(data)
+                except Exception:  # noqa: BLE001 - the object is gone; an orphan light is harmless and purged by Blender
+                    pass
             return True
     return False
 
@@ -940,6 +1036,90 @@ def _gn_inputs(mod):
             pass
         out.append(entry)
     return str(getattr(group, 'name', ''))[:64], out
+
+
+MOTION_SEGMENT, MOTION_CHANNELS, MOTION_SAMPLES = 'cw_motion', 12, 24
+LIGHT_SEGMENT = 'cw_light'
+LIGHT_TYPES = ('POINT', 'SUN', 'SPOT', 'AREA')
+LIGHT_NUMBERS = (('energy', 'Power'), ('shadow_soft_size', 'Radius'), ('spot_size', 'Spot size (rad)'), ('spot_blend', 'Spot blend'), ('size', 'Area size'), ('angle', 'Sun angle (rad)'))
+
+
+def _light_pars(obj):
+    '''"빛 따로": what the light itself is (kind via the step type, power, colour, a few shape numbers) — read from obj.data, read-only.'''
+    data = getattr(obj, 'data', None)
+    if getattr(obj, 'type', None) != 'LIGHT' or getattr(data, 'type', None) not in LIGHT_TYPES:
+        return []
+    pars = []
+    try:
+        color = [float(c) for c in data.color][:3]
+    except Exception:  # noqa: BLE001
+        color = []
+    for name, label in LIGHT_NUMBERS[:1]:
+        value = getattr(data, name, None)
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+            pars.append({'name': name, 'label': label, 'value': _par_value(float(value)), 'mode': 'constant'})
+    if len(color) == 3 and all(math.isfinite(c) for c in color):
+        pars += [{'name': 'color_' + ch, 'label': 'Color ' + ch.upper(), 'value': _par_value(color[i]), 'mode': 'constant'} for i, ch in enumerate('rgb')]
+    for name, label in LIGHT_NUMBERS[1:]:
+        value = getattr(data, name, None)
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+            pars.append({'name': name, 'label': label, 'value': _par_value(float(value)), 'mode': 'constant'})
+    return pars
+
+
+def _fcurve_objects(animation):
+    '''The keyframed F-curves themselves (old API or slotted actions); [] when unreadable, None when not keyframed.'''
+    action = getattr(animation, 'action', None) if animation is not None else None
+    if action is None:
+        return None
+    try:
+        return list(action.fcurves)
+    except AttributeError:
+        pass
+    try:
+        from bpy_extras import anim_utils
+        bag = anim_utils.action_get_channelbag_for_slot(action, animation.action_slot)
+        return list(bag.fcurves) if bag is not None else []
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _motion_pars(animation, fps):
+    '''TEAR-SEPARATE-01 (user 2026-11-12 "2안으로 하자"): the keyframed motion of one object as its own step, read-only.
+    One par per channel: value = the curve at its first key, keys = up to MOTION_SAMPLES [frame, value] samples of the evaluated
+    curve from its first to its last key (exact at the sampled frames; between them the app interpolates linearly and says so).'''
+    curves = _fcurve_objects(animation)
+    if not curves:
+        return []
+    pars = [{'name': 'fps', 'label': 'frames per second', 'value': _par_value(float(fps)), 'mode': 'constant'}]
+    seen = set()
+    for fc in curves[:MOTION_CHANNELS * 2]:
+        try:
+            index = int(getattr(fc, 'array_index', 0))
+            lo, hi = (float(v) for v in fc.range())
+            base = re.sub(r'\W', '_', str(fc.data_path))[:56] or 'channel'
+            name = '%s_%s' % (base, AXES[index] if 0 <= index < len(AXES) else index)
+            if name in seen or not (hi > lo) or not all(map(lambda v: v == v and abs(v) != float('inf'), (lo, hi))):
+                continue
+            count = MOTION_SAMPLES
+            keys = []
+            for k in range(count):
+                frame = lo + (hi - lo) * k / (count - 1)
+                value = float(fc.evaluate(frame))
+                if value != value or abs(value) == float('inf'):
+                    keys = []
+                    break
+                keys.append([round(frame, 4), _par_value(value)])
+            if len(keys) < 2:
+                continue
+            seen.add(name)
+            pars.append({'name': name[:64], 'label': ('%s[%d] keyframes %g-%g' % (fc.data_path, index, lo, hi))[:128],
+                         'value': keys[0][1], 'mode': 'constant', 'keys': keys})
+        except Exception:  # noqa: BLE001 - one unreadable curve must not hide the others
+            continue
+        if len(pars) > MOTION_CHANNELS:
+            break
+    return pars if len(pars) > 1 else []
 
 
 def _fcurves_of(animation):
