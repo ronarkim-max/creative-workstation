@@ -13,6 +13,7 @@
   - 꽂기: 라이브러리의 TD 조각 "turn (transformTOP)" 꽂기 → 식 확인 창("turn.rotate = op('spin')[0] * 36", Q-18) → 확인 → 단계 띠에 turn이 둘 → Ctrl+Z → 하나로.
   - 함께 본 것: PLUG-HONEST가 실행본에서 보임(Cube (MESH) 줄 "물체만 · 꽂을 모디파이어 없음") · EXT-GRAPH-ROOM이 듣는 것(원리 칸은 제 안에서 스크롤, 그래프 보임).
   - 여기서 찾아 고친 것: **PRINCIPLE-NOTE-TOP** — EXT-GRAPH-ROOM 뒤로 "작품에 넣었어요" 글이 원리 칸의 스크롤 아래에 숨음 → 단추 바로 아래로 · **작품에 넣기 단추 이름** — 후보마다 같은 이름이라 보조 기술이 구별 못 함(agent-desktop이 "같은 것이 둘"이라 거절) → 후보 이름을 붙임. 고친 판은 Windows에서 다시 안 봄.
+  - 전체 `npm run check` 초록(이 고침 커밋): unit 1323 · 스크립트 143 · 화면 171/171(14.7분) · 데스크톱 175/175(root 건너뜀 1 → 일반 사용자로 다시) · 목록 1,812.
   - 못 본 것: 원리 식 값과 실제 TD 출력의 정량 대조(Filter 오차 숫자가 이번 화면에는 없었음) · 사용자의 실제 TD 작품. 끝난 뒤 실행본·시험용 TD 닫음(저장 안 함).
 - **R2 반복 2 — 실제 TouchDesigner 한 바퀴(11-12 11:5x, 사용자 11:50 "1번은 허용할게" · 실행본 `R1-final-b89d25d` 사본 · 사용자 PC):** 새 TD 세션을 따로 띄워(사용자가 열어 둔 TD는 그대로) Textport에서 `touchdesigner_refresh_bridge.py` 실행 → "bridge code refreshed (51773 chars) and pick code (40767 chars)" → 앱 머리 표시 "TouchDesigner 실제 화면 · 초당 21장", 결과에 TD 그림(noise + Blender 그림이 합쳐진 것)과 단계 그림 띠(combine · from_blender · look · turn · out_picture).
   - 고르기: 그림의 한 점을 누름 → "고른 것 · TouchDesigner 그림의 한 점 · 읽기만 · 답이 61ms" · 누가 만들었나(noiseTOP `/cw_probe/look` 몫 82% · Blender 그림 18% · compositeTOP `combine` — "식이 관찰 값과 맞음 → 입력 몫 재구성", 하나로 못 정함이라고 말함) · "그 점까지의 TD 단계" 5줄.
