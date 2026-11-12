@@ -325,3 +325,7 @@ body, .workstation { background: var(--bg); color: var(--text); }
 .object-panel footer { position: sticky; bottom: -1px; margin: 0 -2px; padding: 8px 2px 6px; background: #12151b; box-shadow: 0 -8px 10px -6px rgba(0, 0, 0, .7); z-index: 1; }
 /* F-7 나머지(R1 마무리): 도구 줄 끝의 "이 작품은 지금 판 …" 글이 오른쪽에서 잘리던 것 — 제 줄로 내려 끝까지 읽히게 */
 .skill-tools [data-testid="skill-pin"] { flex: 1 1 100%; white-space: normal; }
+/* EXT-GRAPH-ROOM(R1 마무리, 실제 Windows에서 봄): 외부 구조 탭에서 "이 파일의 원리" 칸이 길어지면(원리를 읽은 뒤) 구조 그래프가 한 줄 높이로 눌려 고르기 어려웠다 —
+   원리 칸은 제 안에서 스크롤, 그래프 줄은 최소 높이 */
+[data-testid="principle-taker"] { max-height: min(30vh, 280px); overflow: auto; align-content: flex-start; }
+.td-structure-row { min-height: 180px; }
