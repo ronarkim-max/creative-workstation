@@ -44,6 +44,7 @@ test('노드 생성·독립 복제·삭제를 Undo와 파일 왕복으로 보존
 test('구조 화면: 선을 눌러 고르고 Backspace로 끊으면 실행 취소로 돌아오고, 노드는 같이 지워지지 않는다', async ({ page }) => {
   await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
   const edges = page.locator('.react-flow__edge'), nodes = page.locator('.react-flow__node')
+  await expect(edges.first()).toBeAttached() // 그래프가 그려진 뒤에 센다(느린 기계에서 0으로 세던 경쟁)
   const e0 = await edges.count(), n0 = await nodes.count()
   expect(e0).toBeGreaterThan(0)
   // 눌리는 범위가 굵은지: 투명 눌림 선이 32px
