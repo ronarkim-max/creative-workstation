@@ -186,19 +186,27 @@ test('움직임 따로: Blender 구조의 키프레임 움직임 단계 → 원�
       askLocalAI: no, sendOsc: no, blenderRequest: no,
       startBlenderPicture: () => Promise.resolve({ status: 'listening' }), stopBlenderPicture: () => Promise.resolve({}), onBlenderFrame: on('bf'), onBlenderStructure: on('bs'),
       blenderAnalyze: () => Promise.resolve({ status: 'applied', detail: '', data: blend }),
+      blenderSet: () => Promise.resolve({ status: 'applied' }),
     })
   }, blend)
   await page.goto('/?start=example')
   const keys = Array.from({ length: 24 }, (_, k) => [1 + 2 * k, Math.round(Math.sin(k / 3) * 1000) / 1000])
   await page.evaluate((s) => (globalThis as unknown as { __cb: Record<string, (x: unknown) => void> }).__cb.bs!(s), { v: 1, root: '/Leaf', ops: [
     { path: '/Leaf/cw_motion', name: 'Leaf motion', type: 'ACTION', family: 'ANIM', x: -220, y: 0, inputs: [], refs: [], pars: [{ name: 'fps', label: 'frames per second', value: 24, mode: 'constant' }, { name: 'location_z', label: 'location[2] keyframes 1-47', value: 0, mode: 'constant', keys }] },
-    { path: '/Leaf', name: 'Leaf', type: 'MESH', family: 'OBJ', x: 0, y: 0, inputs: [], refs: ['/Leaf/cw_motion'], pars: [] },
+    { path: '/Leaf', name: 'Leaf', type: 'MESH', family: 'OBJ', x: 0, y: 0, inputs: [], refs: ['/Leaf/cw_motion'], pars: [{ name: 'location_x', label: 'Location X', value: 1, mode: 'constant' }] },
   ] })
   await page.getByRole('button', { name: '구조', exact: true }).click()
   const nodes = page.getByTestId('structure-canvas').locator('.react-flow__node'); await expect(nodes.first()).toBeVisible()
   const n0 = await nodes.count()
   await page.getByRole('button', { name: 'Blender 실제 구조' }).click()
   await expect(page.getByTestId('blender-structure-canvas').locator('.react-flow__node', { hasText: 'Leaf motion' })).toHaveCount(1) // 구조에 따로 보임
+  // READ-ONLY-HONEST(실제 Blender 11-12): 움직임 단계는 읽기만 — 고칠 수 있는 칸처럼 보이지 않는다(물체 값 칸은 그대로 고칠 수 있음)
+  const canvas = page.getByTestId('blender-structure-canvas')
+  await canvas.locator('.react-flow__node', { hasText: 'Leaf motion' }).click()
+  const pars = page.getByLabel('Leaf motion 매개변수')
+  await expect(pars).toContainText('읽기만'); await expect(pars.getByRole('spinbutton')).toHaveCount(0)
+  await canvas.locator('.react-flow__node', { hasText: /^OBJ/ }).click()
+  await expect(page.getByLabel('Leaf 매개변수', { exact: true }).getByRole('spinbutton')).toHaveCount(1)
   const box = page.getByTestId('principle-taker')
   await box.getByRole('button', { name: /원리 읽기\(읽기만\)/ }).click()
   const motion = box.locator('li[data-kind="keyframes"]')
@@ -206,8 +214,12 @@ test('움직임 따로: Blender 구조의 키프레임 움직임 단계 → 원�
   await expect(motion).toHaveAttribute('data-translation', 'approximate')
   await expect(motion).toContainText('움직임만'); await expect(motion).toContainText('표본 24개')
   await expect(motion.locator('code')).toContainText('clamp(((t % 1.91667)')
+  // EXPR-SHORT(실제 Blender 11-12): 긴 식은 앞부분만 — 전체는 title에
+  await expect(motion.locator('code')).toContainText(/… \(전체 \d+자\)$/)
+  expect(((await motion.locator('code').getAttribute('title')) ?? '').length).toBeGreaterThan(300)
   await motion.getByRole('button', { name: /작품에 넣기/ }).click()
   await expect(box.getByRole('status')).toContainText('작품에 넣었어요')
+  expect(((await box.getByRole('status').textContent()) ?? '').length).toBeLessThan(420)
   await page.getByRole('button', { name: '우리 구조' }).click()
   await expect(nodes).toHaveCount(n0 + 1)
   await page.getByRole('button', { name: '실행 취소', exact: true }).click()
