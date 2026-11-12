@@ -86,6 +86,79 @@ test('Blender 장면에서 원리 읽기: 성장 값 사슬 · 애드온 노드�
   await page.screenshot({ path: 'test-results/pk16-principle-blender.png' })
 })
 
+// R2-PRINCIPLE-REUSE(2026-11-12): 외부 파일에서 읽은 원리가 한 작품에 갇히지 않는다 — 넣기 → 도구로 저장 → 등록 → **다른 작품**에서 쓰기 → 그 식 노드가 생기고 출처가 남음 → 실행 취소
+test('R2 원리 재사용: Blender 드라이버 원리를 작품에 넣고 도구로 저장 → 다른 작품(입자 → 소리)에 쓰기 → 같은 식 노드 · 실행 취소 한 번', async ({ page }) => {
+  const blend = (await fixture('blend-source.fixture.json')).frame30
+  await page.addInitScript((blend) => {
+    const w = globalThis as unknown as { __cb: Record<string, (x: unknown) => void>; creativeConnections: unknown }
+    w.__cb = {}
+    const no = () => Promise.reject(new Error('not in this test'))
+    const on = (k: string) => (cb: (x: unknown) => void) => { w.__cb[k] = cb; return () => undefined }
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startBlenderPicture: () => Promise.resolve({ status: 'listening' }), stopBlenderPicture: () => Promise.resolve({}), onBlenderFrame: on('bf'), onBlenderStructure: on('bs'),
+      blenderAnalyze: () => Promise.resolve({ status: 'applied', detail: '', data: blend }),
+    })
+  }, blend)
+  await page.goto('/?start=example')
+  const send = (k: string, x: unknown) => page.evaluate(([k, x]) => (globalThis as unknown as { __cb: Record<string, (x: unknown) => void> }).__cb[k as string]!(x), [k, x] as const)
+  await send('bs', { v: 1, root: '/Leaf', ops: [{ path: '/Leaf', name: 'Leaf', type: 'MESH', family: 'OBJ', x: 0, y: 0, inputs: [], refs: [], pars: [] }] })
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByRole('button', { name: 'Blender 실제 구조' }).click()
+  const box = page.getByTestId('principle-taker')
+  await box.getByRole('button', { name: /원리 읽기\(읽기만\)/ }).click()
+  await box.locator('li[data-kind="driver"]').getByRole('button', { name: '작품에 넣기' }).click()
+  await expect(box.getByRole('status')).toContainText('작품에 넣었어요')
+  // 도구로 저장 → 사람이 등록
+  await page.getByRole('button', { name: '도구로 저장' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '도구로 저장했어요' })).toBeVisible()
+  const pick = page.getByLabel('도구 고르기')
+  await pick.selectOption({ index: 1 })
+  await page.getByRole('button', { name: '등록', exact: true }).click()
+  await expect(pick).toContainText('등록됨')
+  // 다른 작품으로(앱 안에서) → 도구 쓰기
+  await page.getByRole('button', { name: '명령 검색' }).click()
+  await page.getByRole('combobox', { name: '명령 검색' }).fill('입자 → 소리 예제로 시작')
+  await page.keyboard.press('Enter')
+  const dlg = page.getByRole('alertdialog', { name: '저장하지 않은 변경' })
+  if (await dlg.isVisible().catch(() => false)) await dlg.getByRole('button', { name: '저장하지 않고 계속' }).click()
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByRole('button', { name: '우리 구조' }).click()
+  const nodes = page.getByTestId('structure-canvas').locator('.react-flow__node')
+  await expect(nodes.first()).toBeVisible()
+  const n0 = await nodes.count()
+  await page.getByLabel('도구 고르기').selectOption({ index: 1 })
+  await page.getByRole('button', { name: '미리 보기', exact: true }).click()
+  await expect(page.getByTestId('skill-preview')).toHaveAttribute('data-ok', 'true')
+  await page.getByRole('button', { name: '이 작품에 쓰기' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '도구를 썼어요' })).toBeVisible()
+  await expect(nodes).toHaveCount(n0 + 1)
+  await expect(nodes.filter({ hasText: 'Blender 원리' })).toHaveCount(1)
+  await page.screenshot({ path: 'test-results/r2-principle-reuse.png' })
+  // 다른 매체로: 그 원리 노드의 출력을 이 작품의 소리(FM 변조 입력)에 잇는다 — 실제 edge.connect, 그러면 실제 소리의 변조 지수가 그 식을 따라 움직인다
+  const id = await nodes.filter({ hasText: 'Blender 원리' }).getAttribute('data-id')
+  const editor = page.locator('details.connection-editor')
+  await editor.locator('summary').click()
+  const out = await editor.getByLabel('출력 포트').locator('option').evaluateAll((os, id) => os.map((o) => (o as unknown as { value: string }).value).find((v) => v.startsWith(`${id}/`)), id)
+  expect(out, '원리 노드에 이을 수 있는 출력이 있어야 함').toBeTruthy()
+  await editor.getByLabel('출력 포트').selectOption(out!)
+  await editor.getByLabel('입력 포트').selectOption('node-audio-fm/mod')
+  await editor.getByRole('checkbox', { name: '기존 연결 교체' }).check()
+  await editor.getByRole('button', { name: '연결', exact: true }).click()
+  await expect(page.locator('.edge-list')).toContainText(/Blender 원리.*→ Audio FM \(Mock\)/) // 소리의 변조 입력이 이제 그 원리에서 옴(전의 연결은 교체)
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await page.getByRole('region', { name: '결과 전용 화면' }).hover(); await page.getByRole('button', { name: '소리 켜기' }).click()
+  const meter = page.getByTestId('audio-plug-meter')
+  await expect(meter).toHaveAttribute('data-audio-state', 'sounding')
+  const seen = new Set<string>()
+  await expect.poll(async () => { const v = Number(await meter.getAttribute('data-audio-index')); if (Number.isFinite(v)) seen.add(v.toFixed(2)); return seen.size }, { timeout: 15_000 }).toBeGreaterThan(3)
+  await page.getByRole('button', { name: '소리 끄기' }).click()
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByRole('button', { name: '실행 취소', exact: true }).click() // 잇기
+  await page.getByRole('button', { name: '실행 취소', exact: true }).click() // 도구 쓰기
+  await expect(nodes).toHaveCount(n0)
+})
+
 const SHA = 'a'.repeat(64)
 const TD_COPY = 'C:/cw-analysis/garden_copy/garden.cw-analysis-20261109-142005.toe'
 
