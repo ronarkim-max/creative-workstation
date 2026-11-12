@@ -115,9 +115,12 @@ import { blenderPickAt, blenderPickResult, blenderPickUnknown, type BlenderPickR
 import { replyFromTdPick, tdPickCommand, type TdSelection } from '../loop/td-pick.ts'
 import { midiInputs } from '../loop/midi-input.ts'
 import { installFakeMidi } from './midi-device.ts'
+import { installFakeMic } from './mic-device.ts'
+import { micInputs } from '../loop/mic-input.ts'
 import { aiEvidence } from './ai-evidence.ts'
 
 installFakeMidi() // PD-12 GAP-025: ?fakeMidi=1에서만 시험용 가짜 MIDI 장치
+installFakeMic() // MIC-INPUT-01: ?fakeMic=1에서만 시험용 가짜 마이크
 export function App() { return <DockWorkspace><WorkspaceApp /></DockWorkspace> }
 function WorkspaceApp() {
 
@@ -196,7 +199,7 @@ function WorkspaceApp() {
   const [fragmentStates] = useState(() => createFragmentStateHistory(simLive)) // R0-STATE-REDO-01: 조각 붙이기의 출발 상태 ↔ 그 붙이기의 실행 취소 기록 칸(다시 실행하면 같은 상태에서)
   // PD-08A A3: Live 값 입력 노드 — 결과 바퀴가 지금 받은 값을 읽음(작품이 바뀌어도 같은 장부)
   const inputDoc = useRef(snapshot.document)
-  useEffect(() => { inputDoc.current = snapshot.document; simLive.externalInput = (id) => liveInputs.valueFor(inputDoc.current, id) ?? midiInputs.valueFor(inputDoc.current, id) }, [snapshot.document, simLive])
+  useEffect(() => { inputDoc.current = snapshot.document; simLive.externalInput = (id) => liveInputs.valueFor(inputDoc.current, id) ?? midiInputs.valueFor(inputDoc.current, id) ?? micInputs.valueFor(inputDoc.current, id) }, [snapshot.document, simLive])
   useLiveInputSync(snapshot.document)
   const pick = (next: ObjectSelection, additive: boolean) => setObjSel(s => mergeSelection(s, next, additive))
   // PK-05: TD 합성 그림 위 고르기의 그 장 — 빈 테두리·오래된 장이면 고르지 않고 이유를 알림(지어내지 않음)

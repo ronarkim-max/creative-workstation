@@ -40,6 +40,11 @@ test('PD-12 GAP-025 권한: MIDI(sysex 없음)만 우리 UI 화면에서 허락,
  assert.equal(vm.runInContext("allowPermission('midi',ui)",context),true);
  for(const p of ['media','midiSysex','geolocation','notifications','display-capture','clipboard-read'])assert.equal(vm.runInContext(`allowPermission(${JSON.stringify(p)},ui)`,context),false,p);
  for(const u of ['https://example.com','file:///outside.html','http://127.0.0.1:1'])assert.equal(vm.runInContext(`allowPermission('midi',${JSON.stringify(u)})`,context),false,u);
+ // MIC-INPUT-01: 소리만(마이크) 허락 — 카메라가 섞이거나 화면 밖이면 거절
+ const media=(d,u='ui')=>vm.runInContext(`allowPermission('media',${u},${JSON.stringify(d)})`,context);
+ assert.equal(media({mediaTypes:['audio']}),true);assert.equal(media({mediaType:'audio'}),true);
+ for(const d of [{mediaTypes:['video']},{mediaTypes:['audio','video']},{mediaTypes:[]},{mediaType:'video'},{mediaType:'unknown'},{}])assert.equal(media(d),false,JSON.stringify(d));
+ for(const u of ['https://example.com','file:///outside.html'])assert.equal(media({mediaTypes:['audio']},JSON.stringify(u)),false,u);
 });
 test('PK-16 (b) 분석 사본 IPC: 렌더러는 경로를 정하지 못함(열기 창만) · 기록에 없는 id는 읽지 않음 · 앱이 파일을 운영체제로 열지 않음',async()=>{
  const {ipc,frame,sender,calls}=shell();const ev={sender,senderFrame:frame};

@@ -56,14 +56,23 @@ function isAllowedUrl(url) {
 }
 
 // PD-12 GAP-025: 권한은 전부 거절하고 **MIDI(sysex 없음)만** 우리 UI 화면에서 허락한다 — 사람이 "MIDI 장치 켜기"를 누를 때만 요청됨.
-// 마이크·카메라·화면·위치·알림·sysex는 그대로 거절(NIGHT-SENSOR-01: 마이크·카메라 안 씀).
-function allowPermission(permission, url) {
-  return permission === 'midi' && typeof url === 'string' && isAllowedUrl(url) && url.startsWith('file:');
+// 카메라·화면·위치·알림·sysex는 그대로 거절(마이크는 아래 MIC-INPUT-01 범위만).
+// MIC-INPUT-01(사용자 2026-11-12 17:44 "마이크부터 구현해. 사용자가 켤 때만 … 원본 오디오는 저장·전송하지 않도록" — NIGHT-SENSOR-01의 "마이크 안 씀"을 이 범위만큼 바꿈):
+// **소리(마이크)만** 우리 UI 화면에서 허락한다. 화면이 "마이크 켜기"를 누를 때만 요청하고, 소리는 화면 안에서 세기·음높이 숫자로만 쓰인다
+// (이 다리·IPC로는 소리가 오지 않는다). 카메라가 하나라도 섞인 요청·화면 캡처·그 밖의 권한은 그대로 거절.
+function allowPermission(permission, url, details) {
+  if (typeof url !== 'string' || !isAllowedUrl(url) || !url.startsWith('file:')) return false;
+  if (permission === 'midi') return true;
+  if (permission !== 'media') return false;
+  const d = details || {};
+  // 요청(request handler): mediaTypes 배열 — 정확히 ['audio']만. 확인(check handler): mediaType 글자 — 'audio'만.
+  if (Array.isArray(d.mediaTypes)) return d.mediaTypes.length === 1 && d.mediaTypes[0] === 'audio';
+  return d.mediaType === 'audio';
 }
 
 function hardenSession(ses) {
-  ses.setPermissionRequestHandler((wc, permission, callback, details) => callback(allowPermission(permission, (details && details.requestingUrl) || (wc && wc.getURL && wc.getURL()))));
-  ses.setPermissionCheckHandler((wc, permission, origin, details) => allowPermission(permission, (details && details.requestingUrl) || (wc && wc.getURL && wc.getURL())));
+  ses.setPermissionRequestHandler((wc, permission, callback, details) => callback(allowPermission(permission, (details && details.requestingUrl) || (wc && wc.getURL && wc.getURL()), details)));
+  ses.setPermissionCheckHandler((wc, permission, origin, details) => allowPermission(permission, (details && details.requestingUrl) || (wc && wc.getURL && wc.getURL()), details));
   ses.webRequest.onBeforeRequest((details, callback) => {
     callback({ cancel: !isAllowedUrl(details.url) });
   });

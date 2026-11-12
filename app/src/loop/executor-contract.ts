@@ -14,9 +14,9 @@ import type { TdStructure } from './td-structure.ts'
 import { zeroDelayCycleEdges } from './control-graph.ts'
 import { isMeshRead, isMeshWrite, meshLoops, upstreamReads } from './mesh.ts'
 
-export type EngineId = 'app-audio' | 'app-gpu' | 'app-cpu' | 'td' | 'blender' | 'max' | 'live' | 'midi' | 'mock'
+export type EngineId = 'app-audio' | 'app-gpu' | 'app-cpu' | 'td' | 'blender' | 'max' | 'live' | 'midi' | 'mic' | 'mock'
 export const ENGINE_NAMES: Record<EngineId, string> = {
-  'app-audio': '앱 소리(AudioWorklet)', 'app-gpu': '앱 그림(WebGL)', 'app-cpu': '앱 계산', td: 'TouchDesigner', blender: 'Blender', max: 'Max', live: 'Ableton Live', midi: 'MIDI 장치', mock: '가짜(Mock)',
+  'app-audio': '앱 소리(AudioWorklet)', 'app-gpu': '앱 그림(WebGL)', 'app-cpu': '앱 계산', td: 'TouchDesigner', blender: 'Blender', max: 'Max', live: 'Ableton Live', midi: 'MIDI 장치', mic: '마이크', mock: '가짜(Mock)',
 }
 export type EvidenceGrade = 'SOURCE_VERIFIED' | 'RUNTIME_OBSERVED' | 'EXPERIMENT_SUPPORTED' | 'RECONSTRUCTED' | 'HYPOTHESIS' | 'UNAVAILABLE'
 export type Access = 'NATIVE_EDITABLE' | 'ADAPTER_ADDRESSABLE' | 'OBSERVABLE_ONLY' | 'BAKED_ONLY'
@@ -88,14 +88,14 @@ export function executionContract(p: Project, observed: Observed = {}): Executio
       else if (s === null) { evidence = 'UNAVAILABLE'; entry.missing = `${ENGINE_NAMES[owner.engineId]}가 이어져 있지 않아요` }
       else if (!found) { evidence = 'UNAVAILABLE'; entry.missing = `${ENGINE_NAMES[owner.engineId]} 구조에 ${n.external.path}가 없어요(지워졌거나 다른 파일)` }
       else evidence = 'RUNTIME_OBSERVED'
-    } else if (n.external && owner.engineId === 'midi') evidence = 'UNAVAILABLE' // 구조가 없음 — 값을 받았을 때만 관찰(아래)
+    } else if (n.external && (owner.engineId === 'midi' || owner.engineId === 'mic')) evidence = 'UNAVAILABLE' // 구조가 없음 — 값을 받았을 때만 관찰(아래)
     if (role === 'read') {
       const v = observed.values?.get(id)
       entry.value = typeof v === 'number' && Number.isFinite(v) ? v : null
       if (entry.value === null && !entry.missing) entry.missing = '지금 받은 값이 없어요(0으로 채우지 않음 — 이 값에 기대는 보내기는 쉰다)'
       // 독립 검토 #5: 값이 없으면 그 받기를 '실행 중 관찰'이라고 하지 않음 · MIDI는 값을 받았을 때만 관찰
       if (entry.value === null) evidence = 'UNAVAILABLE'
-      else if (owner.engineId === 'midi') evidence = 'RUNTIME_OBSERVED'
+      else if (owner.engineId === 'midi' || owner.engineId === 'mic') evidence = 'RUNTIME_OBSERVED'
     }
     // 쓰기 노드의 RUNTIME_OBSERVED = "그 경로가 받은 구조에 있음"까지(쓰기가 실제로 적용됐다는 뜻 아님 — 그것은 PK-18 거래의 committed)
     entry.evidence = evidence

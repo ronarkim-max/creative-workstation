@@ -239,9 +239,10 @@ export function validateProject(project: Project): ValidationIssue[] {
       // PD-12 GAP-025: MIDI 장치 이름은 사람이 정한 글(빈칸·한글 가능, 128자까지, 제어 문자 없음) · par = cc:<채널 1..16>:<번호 0..127>
       const midiOk = b.program === 'midi' && typeof b.path === 'string' && b.path.length > 0 && b.path.length <= 128 && !/[\u0000-\u001f]/.test(b.path)
         && /^cc:(?:[1-9]|1[0-6]):(?:\d|[1-9]\d|1[01]\d|12[0-7])$/.test(b.par) && typeof b.label === 'string' && b.label.length > 0 && b.label.length <= 128
-      const ok = b.program === 'midi' ? midiOk : b.program === 'td' ? typeof b.path === 'string' && typeof b.chan === 'string' && b.chan.length > 0 && b.chan.length <= 64
+      const micOk = b.program === 'mic' && b.path === 'mic' && (b.par === 'level' || b.par === 'pitch') && typeof b.label === 'string' && b.label.length > 0 && b.label.length <= 128
+      const ok = b.program === 'midi' ? midiOk : b.program === 'mic' ? micOk : b.program === 'td' ? typeof b.path === 'string' && typeof b.chan === 'string' && b.chan.length > 0 && b.chan.length <= 64
         : b.program === 'blender' || b.program === 'ableton' || b.program === 'max' || b.program === 'td-par' ? typeof b.path === 'string' && /^\w{1,64}$/.test(b.par) && typeof b.label === 'string' && b.label.length > 0 && b.label.length <= 128 : false
-      if (!ok || (b.program !== 'midi' && (!/^\/[\w./-]*$/.test(b.path) || b.path.length > 256))) issues.push({ code: 'invalid-links', message: `${id}: 외부 값의 경로·이름이 규칙에 맞지 않아요` })
+      if (!ok || (b.program !== 'midi' && b.program !== 'mic' && (!/^\/[\w./-]*$/.test(b.path) || b.path.length > 256))) issues.push({ code: 'invalid-links', message: `${id}: 외부 값의 경로·이름이 규칙에 맞지 않아요` })
     }
   }
   for (const message of linksProblems(linksOf(project))) issues.push({ code: 'invalid-links', message: `외부 잇기·합성: ${message}` })

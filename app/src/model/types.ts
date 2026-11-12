@@ -186,6 +186,8 @@ export type ExternalBinding =
   | { program: 'td-par'; path: string; par: string; label: string }
   /** PD-12 GAP-025: MIDI 노브(CC) 하나를 작품 **입력**으로(kind 'source' · effect external-read) — path = 장치 이름, par = 'cc:<채널>:<번호>' */
   | { program: 'midi'; path: string; par: string; label: string }
+  /** MIC-INPUT-01(사용자 2026-11-12): 마이크에서 뽑은 숫자 하나를 작품 **입력**으로 — path = 'mic', par = 'level'(세기) | 'pitch'(음높이). 소리 자체는 문서에 없다 */
+  | { program: 'mic'; path: string; par: string; label: string }
 /** 잇기 설정(LinkRoute에서 id·from·to를 뺀 것 — from·to는 연결된 외부 노드가 말한다) */
 export type MappingSpec = Omit<LinkRoute, 'id' | 'from' | 'to'>
 

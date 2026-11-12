@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ReactFlow, Handle, Position, Controls, useConnection, type Node, type NodeProps, type NodeChange, type Connection, type ReactFlowInstance } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import type { GraphNode, Project } from '../model/types.ts'
@@ -13,6 +13,8 @@ import { watchPaneRefit } from './pane-refit'
 import { ContextMenu } from './context-menu.tsx'
 import { learnOps, midiInputs } from '../loop/midi-input.ts'
 import { midiDevice } from './midi-device.ts'
+import { micConnectOps, micInputs, MIC_PARS, type MicPar } from '../loop/mic-input.ts'
+import { micDevice } from './mic-device.ts'
 type PortLookup = (nodeId: string, portId: string) => GraphNode['ports'][number] | undefined
 type ModuleNode = Node<{ module: GraphNode; coverage?: 'fixed' | 'wired'; executors: readonly Executor[]; connected: ReadonlySet<string>; lookup: PortLookup; onPortMenu?: (nodeId: string, portId: string, x: number, y: number) => void }, 'module'>
 /** 디자인 시스템의 매체 색: 노드 종류 → 매체. */
@@ -193,14 +195,37 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
     if (!reconnected.current && !onHandle && !cloning.current) dispatch([{ type: 'edge.disconnect', args: { edgeId: edge.id } }], '연결 끊기(선을 빈 곳에 놓음)')
     reconnected.current = true; cloning.current = false
   }
+  // MIC-INPUT-01: 마이크 값(세기·음높이)을 그 조절 입력에 잇기 — 노드 더하기 + 잇기 = 실행 취소 한 칸. 마이크는 사람이 켤 때만 켜진다
+  const micOn = useSyncExternalStore(micDevice.subscribe, () => micDevice.on)
+  useSyncExternalStore(micInputs.subscribe, () => `${micInputs.rawOf('level')?.value.toFixed(2) ?? ''}/${micInputs.rawOf('pitch')?.value.toFixed(0) ?? ''}`)
+  const micToggle = () => { if (micDevice.on) { micDevice.stop(); return } void micDevice.connect().then((r) => { if (!r.ok) onError(r.reason) }) }
+  const connectMic = (nodeId: string, portId: string, par: MicPar) => {
+    const n = project.composition.nodes[nodeId], port = n?.ports.find((q) => q.id === portId)
+    if (!n || !port) return
+    const at = project.layout.nodes[nodeId] ?? { x: 0, y: 0 }
+    const ops = micConnectOps(project, par, micDevice.fake ? 'fake' : 'device', { nodeId, portId }, `node-mic-${par}-${Date.now().toString(36)}`, { x: at.x - 260, y: at.y + (par === 'pitch' ? 110 : 0) })
+    if (!ops.length) { onError(`이미 이어져 있어요: 마이크 ${MIC_PARS[par].label} → ${n.label} · ${port.label}`); return }
+    const r = store.dispatch(transaction(ops, `마이크 ${MIC_PARS[par].label} → ${n.label} · ${port.label}`))
+    if (!r.ok) onError(r.error.message)
+  }
+  const hasMicNode = project.composition.nodeOrder.some((id) => project.composition.nodes[id]?.external?.program === 'mic')
   const endpoints = (direction: 'in' | 'out') => project.composition.nodeOrder.flatMap(id => project.composition.nodes[id]?.ports.filter(p => p.direction === direction).map(p => <option key={`${id}/${p.id}`} value={`${id}/${p.id}`}>{project.composition.nodes[id]?.label} · {p.label}</option>) ?? [])
   const menuNode = portMenu ? project.composition.nodes[portMenu.nodeId] : undefined, menuPort = menuNode?.ports.find((q) => q.id === portMenu?.portId)
   return <section className="structure-view" aria-label="작품 구조">
     {learning && <p className="midi-learn" role="status">MIDI 노브를 돌려 주세요 → {learning.label}{midiDevice.fake ? ' · 가짜 MIDI(시험) 켜짐' : midiDevice.connected ? '' : ' · MIDI 장치가 아직 안 켜졌어요(우클릭 메뉴에서 켜기)'} · Esc 취소</p>}
+    {(micOn || micDevice.fake || hasMicNode) && <p className="midi-learn" role="status" data-testid="mic-status" data-mic={micOn ? 'on' : micDevice.fake ? 'fake' : 'off'}>
+      {micOn ? '마이크 켜짐' : micDevice.fake ? '가짜 마이크(시험)' : '마이크 꺼짐 — 마이크 노드는 값이 없어요(0으로 채우지 않음)'}
+      {(micOn || micDevice.fake) && <> · 세기 {micInputs.rawOf('level')?.value.toFixed(2) ?? '—'} · 음높이 {micInputs.rawOf('pitch') ? `${micInputs.rawOf('pitch')!.value.toFixed(0)}Hz(못 잡는 동안은 마지막 값)` : '아직 못 잡음'}</>}
+      {' '}· 소리는 저장·전송하지 않고 세기·음높이 숫자만 써요 {!micDevice.fake && <button onClick={micToggle} disabled={!micDevice.supported}>{micOn ? '마이크 끄기' : '마이크 켜기'}</button>}
+    </p>}
     {portMenu && menuNode && menuPort && <ContextMenu x={portMenu.x} y={portMenu.y} label="단자 메뉴" onClose={() => setPortMenu(null)} entries={[
       { heading: `${menuNode.label} · ${menuPort.label}`, id: 'h' },
       { id: 'midi-learn', label: 'MIDI 노브로 움직이기(배우기)', onSelect: () => startLearn(portMenu.nodeId, portMenu.portId) },
       ...(!midiDevice.connected && !midiDevice.fake ? [{ id: 'midi-connect', label: midiDevice.supported ? 'MIDI 장치 켜기' : 'MIDI 장치 켜기(이 화면은 지원 안 함)', disabled: !midiDevice.supported, onSelect: () => { void midiDevice.connect().then((r) => { if (!r.ok) onError(r.reason); else onError(r.ports.length ? `MIDI 장치 켬: ${r.ports.join(', ')}` : 'MIDI를 켰지만 꽂힌 장치가 없어요') }) } }] : []),
+      { separator: true, id: 'mic-sep' },
+      { id: 'mic-level', label: '마이크 세기로 움직이기', onSelect: () => connectMic(portMenu.nodeId, portMenu.portId, 'level') },
+      { id: 'mic-pitch', label: '마이크 음높이로 움직이기', onSelect: () => connectMic(portMenu.nodeId, portMenu.portId, 'pitch') },
+      ...(!micDevice.fake ? [{ id: 'mic-toggle', label: micOn ? '마이크 끄기' : micDevice.supported ? '마이크 켜기(소리는 저장·전송 안 함)' : '마이크 켜기(이 화면은 지원 안 함)', disabled: !micDevice.supported, onSelect: micToggle }] : []),
     ]} />}<div ref={container} className="structure-canvas" data-testid="structure-canvas" onPointerCancel={() => { if (store.getSnapshot().gesture) store.cancelGesture() }}>
     {ready && <ReactFlow<ModuleNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.2} maxZoom={2.5} colorMode="dark" deleteKeyCode={null} onNodesChange={onNodesChange} onConnect={connect} onReconnectStart={(e) => { reconnected.current = false; cloning.current = 'ctrlKey' in e && (e.ctrlKey || e.metaKey) }} onReconnect={reconnect} onReconnectEnd={(_, e, _type, state) => reconnectEnd(e, !!state.toHandle)} onNodeClick={(_, n) => { setSelectedEdge(null); onSelect(n.id) }} onEdgeClick={(_, e) => setSelectedEdge(e.id)} onPaneClick={() => setSelectedEdge(null)} onInit={(f) => { flow.current = f }} onMoveStart={(e) => { if (e) userMoved.current = true }} onMoveEnd={(e, vp) => { if (e) viewportsOf(store).set(shownKey.current, vp) }}
       onNodeDragStart={(_, n) => { onSelect(n.id); const r = store.beginGesture(`move-${n.id}`, '노드 이동'); if (!r.ok) onError(r.error.message) }}
