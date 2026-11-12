@@ -105,6 +105,23 @@ describe('이것으로 쓸 수 있게 된 것(전에는 식으로 못 쓰던 알
     const v2 = new Float64Array(0); let c2 = 0; stepProgram(q, 0, 0, 0, 0, 0, v2); stepProgram(q, 0, 0, 0, 0, Number.NaN, v2)
     for (let i = 0; i < 120; i++) { c2 += 1 / 60; const y = stepProgram(q, c2, c2, 0, 0, 1 / 60, v2).value; if (c2 > 0.2) expect(Math.abs(y - (c2 - 0.1))).toBeLessThan(1e-9) }
   })
+  it('기억을 늘릴 때 2초 전을 사이에 낀 앞 기록을 버리지 않는다(Codex 2차 재현: 걸음 1,1,1,1,1.5,0.1,0.1,0.1 — 전에는 5.8초에 3.8이 아니라 4)', () => {
+    const p = parseExpr('delay(x, 2)'); if (!p.ok) throw new Error(p.error)
+    const vars = new Float64Array(0); let clock = 0; const got: [number, number][] = []
+    for (const dt of [1, 1, 1, 1, 1.5, 0.1, 0.1, 0.1, 0.1, 0.1, 0.7, 0.03, 0.03, 1.2, 0.5, 0.5, 0.01]) { clock += dt; got.push([clock, stepProgram(p, clock, clock, 0, 0, dt, vars).value]) }
+    for (const [at, y] of got) if (at > 3) expect(Math.abs(y - (at - 2)), `${at}초`).toBeLessThan(1e-9)
+    // 무작위 걸음 4,000번(0.001~0.4초): 늘 2초 전
+    let seed = 7; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32 }
+    const v2 = new Float64Array(0); let c2 = 0
+    for (let i = 0; i < 4000; i++) { const dt = 0.001 + rnd() * rnd() * 0.4; c2 += dt; const y = stepProgram(p, c2, c2, 0, 0, dt, v2).value; if (c2 > 3) expect(Math.abs(y - (c2 - 2))).toBeLessThan(1e-9) }
+  })
+  it('시작 부분: 걸음 간격이 살짝 바뀌어도 첫 값이 나타나는 모양이 고른 걸음과 같다(0에서 첫 값으로 곧게)', () => {
+    const p = parseExpr('delay(x, 0.0105)'); if (!p.ok) throw new Error(p.error)
+    const run = (jitter: number) => { const vars = new Float64Array(0), out: number[] = []; for (let i = 0; i < 8; i++) out.push(stepProgram(p, 1, i * 0.01, 0, 0, i === 3 ? 0.01 + jitter : 0.01, vars).value); return out }
+    const even = run(0), uneven = run(1e-9)
+    expect(even[0]).toBe(0); expect(even[1]).toBeCloseTo(0.95, 9); expect(even[2]).toBe(1) // 1.05칸 지연: 둘째 걸음에 0과 첫 값 사이
+    for (let i = 0; i < 8; i++) expect(Math.abs(even[i]! - uneven[i]!)).toBeLessThan(1e-6)
+  })
   it('조건식의 안 고른 쪽 delay는 그동안 멈춰 있다(계산된 걸음의 기억 — 흐른 시간이 아님)', () => {
     const y = render(`x > 0 ? delay(t, ${2 * DT}) : -1`, 12, (i) => (i >= 4 && i < 8 ? 0 : 1))
     // 0~3번째 걸음: 계산됨(t = 0, DT, 2DT, 3DT) · 4~7: 멈춤 · 8번째: 두 걸음 전에 적은 값 = 2DT(멈춘 동안은 세지 않음)

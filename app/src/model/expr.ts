@@ -189,10 +189,17 @@ function delayTimed(s: DelaySite, v: number, seconds: number, dt: number): numbe
         if (T[older]! <= target) { const span = T[newer]! - T[older]!; out = b[newer]! + (b[older]! - b[newer]!) * (span > 0 ? (T[newer]! - target) / span : 0); found = true; break }
         newer = older
       }
-      if (!found) out = s.n < len ? 0 : b[newer]! // 기록보다 앞: 아직 없던 때면 0, 기억이 꽉 차 밀려난 때면 가장 오래된 값
+      if (!found) {
+        // 기록보다 앞. 기억이 꽉 차 밀려난 때면 가장 오래된 값. 아직 없던 때면 0 — 다만 첫 기록 바로 앞 한 걸음(dt0)은 0에서 첫 값으로 곧게 이음
+        // (고른 걸음 쪽이 빈 칸 0과 첫 값을 잇는 것과 같은 모양 — 걸음 간격이 살짝 바뀌는 순간 시작 부분이 툭 끊기지 않게)
+        if (s.n === len) out = b[newer]!
+        else { const first = T[newer]!, zero = first - s.dt0; out = s.dt0 > 0 && target > zero ? b[newer]! * ((target - zero) / s.dt0) : 0 }
+      }
     }
   }
-  if (s.n === len && len < MAX_DELAY_SAMPLES && now - T[s.w]! < MAX_DELAY_SECONDS) { // 꽉 찼는데 가장 오래된 기록이 아직 2초 안 — 덮어쓰면 2초를 못 지킴 → 늘림
+  // 꽉 찼을 때 가장 오래된 기록(s.w)을 덮어써도 되는 것은 **그다음으로 오래된 기록이 이미 2초보다 오래됐을 때만** — 2초 전을 읽으려면 그때를 사이에 낀 두 기록이 다 있어야 한다
+  // (Codex 2차가 잡은 결함: 가장 오래된 것의 나이만 보면 사이에 낀 앞 기록을 먼저 버림). 아니면 늘림
+  if (s.n === len && len < MAX_DELAY_SAMPLES && now - T[(s.w + 1) % len]! < MAX_DELAY_SECONDS) {
     const nl = Math.min(MAX_DELAY_SAMPLES, len * 2), nb = new Float64Array(nl), nT = new Float64Array(nl)
     for (let j = 0; j < len; j++) { const at = (s.w + j) % len; nb[j] = b[at]!; nT[j] = T[at]! }
     s.b = b = nb; s.T = T = nT; s.w = len; len = nl
