@@ -14,10 +14,15 @@ export const MAX_THUMB_CHARS = 64 * 1024
 /** 조각 밖과 이어지던 자리: 꽂을 때 무엇에 이어 줄지 정하는 곳. */
 export interface ExternalSocket { kind: 'input' | 'ref'; from: string; to: string }
 
+export type ExternalSource = 'td' | 'blender' | 'max' | 'ableton'
+export const EXTERNAL_SOURCE_NAME: Record<ExternalSource, string> = { td: 'TouchDesigner', blender: 'Blender', max: 'Max', ableton: 'Ableton Live' }
+/** 꽂을 수 있는 프로그램(다시 만드는 다리가 있는 것). Max·Live 조각은 보관·비교·값 읽기까지 */
+export const PLUGGABLE_SOURCE = (s: ExternalSource): s is 'td' | 'blender' => s === 'td' || s === 'blender'
 export interface ExternalItem {
   id: string
   kind: 'external'
-  source: 'td' | 'blender'
+  /** EXT-TEAR-ANY(R3): Max 상자·Live 장치/트랙/클립 단계도 뜯어 보관한다 — 꽂기는 TD·Blender만(그 밖은 이유를 말함) */
+  source: ExternalSource
   name: string
   nameEdited: boolean
   folder: string
@@ -51,7 +56,7 @@ export interface ExternalLineage {
 }
 
 /** 고른 단계 + 함께 넣을 위쪽 단계(고른 단계를 만드는 것만 허용)로 조각을 만든다. */
-export function tearExternal(s: TdStructure, source: 'td' | 'blender', rootPath: string, include: readonly string[], opts: { id: string; now: number; thumb?: string }): ExternalItem {
+export function tearExternal(s: TdStructure, source: ExternalSource, rootPath: string, include: readonly string[], opts: { id: string; now: number; thumb?: string }): ExternalItem {
   const root = s.ops.find((o) => o.path === rootPath)
   if (!root) throw new Error('고른 단계가 지금 구조에 없어요. 구조가 바뀌었으면 다시 골라 주세요.')
   const upstream = tdUpstream(s, rootPath)
@@ -67,7 +72,7 @@ export function tearExternal(s: TdStructure, source: 'td' | 'blender', rootPath:
   const lineage: ExternalLineage = { structureRoot: isPath(s.root) ? s.root : '', paths: ops.map((o) => o.path), hash: contentHash(ops), tornAt: opts.now }
   return {
     id: opts.id, kind: 'external', source, name: `${root.name} (${root.type})`.slice(0, 120), nameEdited: false, folder: '',
-    tags: [source === 'td' ? 'TouchDesigner' : 'Blender'], createdAt: opts.now, rootPath, ops, sockets, ...(thumb ? { thumb } : {}), lineage,
+    tags: [EXTERNAL_SOURCE_NAME[source]], createdAt: opts.now, rootPath, ops, sockets, ...(thumb ? { thumb } : {}), lineage,
   }
 }
 
@@ -102,7 +107,7 @@ function cleanOp(v: unknown): TdOp | null {
 export function cleanExternal(v: unknown): ExternalItem | null {
   if (typeof v !== 'object' || v === null) return null
   const o = v as Record<string, unknown>
-  if (o.kind !== 'external' || !isStr(o.id, 128) || (o.source !== 'td' && o.source !== 'blender') || !isStr(o.name, 120) || !isFiniteNum(o.createdAt) || !isPath(o.rootPath)) return null
+  if (o.kind !== 'external' || !isStr(o.id, 128) || (o.source !== 'td' && o.source !== 'blender' && o.source !== 'max' && o.source !== 'ableton') || !isStr(o.name, 120) || !isFiniteNum(o.createdAt) || !isPath(o.rootPath)) return null
   if (!Array.isArray(o.ops) || o.ops.length < 1 || o.ops.length > MAX_EXTERNAL_OPS || !Array.isArray(o.sockets)) return null
   const ops = o.ops.map(cleanOp)
   if (ops.some((x) => x === null) || !ops.some((x) => x!.path === o.rootPath)) return null
@@ -160,16 +165,25 @@ export function fragmentFidelity(item: ExternalItem): FragmentFidelity {
     missing.push('실행 중 상태(피드백·누적·시뮬레이션의 지금 값) — 꽂으면 처음부터 다시 계산')
     missing.push('기본값과 같은 값 — 꽂는 TD의 기본값을 씀')
     if (item.ops.some((o) => o.family === 'DAT')) missing.push('DAT 안의 글(스크립트·표 내용)')
-  } else {
+  } else if (item.source === 'blender') {
     missing.push('메시 모양 자체 — 꽂을 때 고른 물체의 모양을 같이 씀')
     missing.push('재질·애니메이션 키(드라이버 식만 담김)')
+  } else if (item.source === 'max') {
+    missing.push('상자 안의 계산 자체(Max 물체의 코드) — 종류·인자·지금 값만 담김')
+    missing.push('실행 중 상태(지연선·버퍼·누적) · 하위 패치 안 · 소리 파일')
+    missing.push('다시 만드는 길 — Max에 꽂기는 아직 없음(보관·비교만)')
+  } else {
+    missing.push('장치 안의 소리 처리(플러그인·Max for Live 장치의 속) — 이름·파라미터 값만 담김')
+    missing.push('클립의 음표·오디오 · 자동화 곡선 · 라우팅')
+    missing.push('다시 만드는 길 — Live에 꽂기는 아직 없음(보관·비교만)')
   }
   if (!item.thumb) missing.push(`작은 그림(받지 못했거나 ${MAX_THUMB_CHARS / 1024}KiB 넘어 뺌)`)
   if (item.ops.some((o) => o.pars.length >= SNAPSHOT_PAR_CAP)) missing.push(`값이 ${SNAPSHOT_PAR_CAP}개 넘는 단계는 앞 ${SNAPSHOT_PAR_CAP}개만`)
   if (item.ops.some((o) => o.pars.some((p) => (p.expr?.length ?? 0) >= SNAPSHOT_EXPR_CAP))) missing.push(`${SNAPSHOT_EXPR_CAP}자 넘는 식은 잘렸을 수 있음`)
   const inputs = item.sockets.filter((s) => s.kind === 'input'), refs = item.sockets.filter((s) => s.kind === 'ref')
   const outside: string[] = []
-  if (inputs.length) outside.push(item.source === 'td' ? `밖에서 들어오던 입력 ${inputs.length}곳 — 꽂으면 첫 그림 입력은 지금 결과, 나머지는 원래 자리의 단계를 그대로 읽음(그 단계가 없어지면 비어 있음)` : `부모 물체 ${inputs.length}개 — 꽂은 새 물체에는 이어지지 않음`)
+  if (inputs.length && !PLUGGABLE_SOURCE(item.source)) outside.push(`밖에서 이어지던 자리 ${inputs.length}곳(기억만 함)`)
+  else if (inputs.length) outside.push(item.source === 'td' ? `밖에서 들어오던 입력 ${inputs.length}곳 — 꽂으면 첫 그림 입력은 지금 결과, 나머지는 원래 자리의 단계를 그대로 읽음(그 단계가 없어지면 비어 있음)` : `부모 물체 ${inputs.length}개 — 꽂은 새 물체에는 이어지지 않음`)
   if (refs.length) outside.push(`식이 가리키던 밖의 단계 ${refs.length}곳 — 원래 자리를 그대로 가리킴`)
   return { captured, missing, outside }
 }
@@ -247,7 +261,8 @@ export function externalClosure(item: ExternalItem, now?: TdStructure | null, bi
     : { known: true, changedSince, note: `${new Date(l.tornAt).toLocaleString('ko-KR')}에 ${l.structureRoot || '(뿌리 모름)'}에서 뜯음 · 지문 ${l.hash}${changedSince === true ? ' · 원본이 그 뒤 바뀜' : changedSince === false ? ' · 원본 그대로' : now ? ' · 원본 단계 일부가 지금 구조에 없음' : ''}` }
 
   const runReasons: string[] = []
-  if (item.source === 'td') {
+  if (!PLUGGABLE_SOURCE(item.source)) runReasons.push(`${EXTERNAL_SOURCE_NAME[item.source]} 조각은 아직 꽂지 못함 — 다시 만드는 다리가 없음(보관·비교·값 읽기까지)`)
+  else if (item.source === 'td') {
     const root = item.ops.find((o) => o.path === item.rootPath)
     if (!root || root.family !== 'TOP') runReasons.push('그림(TOP)으로 끝나지 않아 결과 화면에 꽂을 수 없음')
     for (const o of item.ops) if (!PLUG_FAMILIES_TD.has(o.family)) runReasons.push(`${o.name}(${o.family})는 다시 만들지 못함 — TOP·CHOP·SOP만`)
@@ -259,7 +274,7 @@ export function externalClosure(item: ExternalItem, now?: TdStructure | null, bi
   const repro = [
     ...needs.filter((n) => n.what === 'state').map((n) => n.detail),
     ...(item.sockets.length ? [`바깥 ${item.sockets.length}곳에 기대어, 바깥이 달라지면 결과도 달라짐`] : []),
-    ...(item.source === 'td' ? ['기본값과 같은 값은 담지 않아 꽂는 TD 판의 기본값을 씀'] : ['메시 모양·재질은 꽂는 물체 것을 씀']),
+    ...(item.source === 'td' ? ['기본값과 같은 값은 담지 않아 꽂는 TD 판의 기본값을 씀'] : item.source === 'blender' ? ['메시 모양·재질은 꽂는 물체 것을 씀'] : ['다시 만드는 길이 없어 재현은 원본 파일에 기댐']),
     '같은지 재 본 적 없음(재현 여부는 측정으로만 정함 — TRAJ-01)',
   ]
   return {

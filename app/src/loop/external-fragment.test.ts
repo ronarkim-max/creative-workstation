@@ -33,6 +33,19 @@ describe('외부 조각 뜯기 (A2)', () => {
     for (const bad of [[[1, 0]], [[5, 0], [1, 1]], [[1, 0], [2, Number.NaN]], 'x'])
       expect(cleanExternal(JSON.parse(JSON.stringify({ ...f, ops: [{ ...f.ops[0]!, pars: [{ ...f.ops[0]!.pars[0]!, keys: bad }] }] })))!.ops[0]!.pars[0]!.keys).toBeUndefined()
   })
+  it('EXT-TEAR-ANY(R3): Max 상자·Live 장치 단계도 뜯어 보관(값·계보 그대로, 저장 왕복) — 꽂을 수 없다고 이유와 함께 말함', async () => {
+    const { externalClosure, fragmentFidelity } = await import('./external-fragment.ts')
+    const s: TdStructure = { v: 1, root: '/max', ops: [{ ...op('freq', 'BOX'), pars: [{ name: 'value', label: '값', value: 220, mode: 'constant' as const }] }, op('osc', 'BOX', ['freq'])] }
+    const f = tearExternal(s, 'max', '/p/osc', ['/p/freq'], { id: 'mx', now: 1 })
+    expect(f.source).toBe('max'); expect(f.tags).toEqual(['Max']); expect(f.ops.map((o) => o.name).sort()).toEqual(['freq', 'osc'])
+    expect(cleanExternal(JSON.parse(JSON.stringify(f)))).toEqual(f)
+    expect(externalClosure(f).runnable).toEqual({ ok: false, reasons: [expect.stringContaining('Max 조각은 아직 꽂지 못함')] })
+    expect(fragmentFidelity(f).missing.join(' ')).toContain('Max에 꽂기는 아직 없음')
+    const live = tearExternal({ v: 1, root: '/live', ops: [op('dev', 'DEVICE')] }, 'ableton', '/p/dev', [], { id: 'lv', now: 1 })
+    expect(live.tags).toEqual(['Ableton Live'])
+    expect(fragmentFidelity(live).missing.join(' ')).toContain('클립의 음표')
+    expect(cleanExternal({ ...JSON.parse(JSON.stringify(f)), source: 'photoshop' })).toBeNull()
+  })
   it('원본 스냅숏을 바꾸지 않는다(복사본)', () => {
     const s = snap(); const f = tearExternal(s, 'td', '/p/turn', [], { id: 'x', now: 1 })
     f.ops[0]!.pars[0]!.value = 99

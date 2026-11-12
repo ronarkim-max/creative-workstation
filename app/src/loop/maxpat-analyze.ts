@@ -27,7 +27,8 @@ export type DepKind = 'subpatcher' | 'abstraction' | 'poly-voice' | 'bpatcher' |
 export interface Dependency { kind: DepKind; name: string; at: string; status: 'embedded' | 'provided' | 'missing' | 'unknown'; grade: Grade; detail: string }
 export interface Bus { name: string; domain: 'control' | 'signal' | 'value'; senders: string[]; receivers: string[]; grade: Grade; detail: string }
 export interface StateNeed { at: string; cls: string; why: string; grade: Grade }
-export interface Loop { boxes: string[]; domain: 'signal' | 'control'; delayed: boolean; grade: Grade; detail: string }
+/** setGate(OPEN-CORPUS 1번에서 배움): 지연 없는 제어 고리 안에서 `set`으로 값만 넣는 자리(그 상자 → 값을 받는 UI 상자) — Max에서 set은 내보내지 않으므로 고리가 보통 여기서 끊긴다 */
+export interface Loop { boxes: string[]; domain: 'signal' | 'control'; delayed: boolean; grade: Grade; detail: string; setGate?: { from: string; to: string }[] }
 /** raw: preset이면 preset_data의 그 묶음 그대로([n, id, 종류, 형, 값…]) — 조각을 새 패치로 낼 때 담은 상태를 지어내지 않고 옮기려고(STATE-DEFAULT-01) */
 export interface StoredValue { box: string; cls: string; value: number | string; raw?: (number | string)[] }
 export interface StoredState { kind: 'preset' | 'parameter-initial' | 'pattrstorage' | 'autopattr'; at: string; slot?: number; values: StoredValue[]; grade: Grade; detail: string }
@@ -49,7 +50,7 @@ export interface MaxpatAnalysis {
 /** 값 하나를 가진 UI 상자(cw_max_patch.js UI와 같은 뜻 — x가 되는 곳) */
 export const MAX_UI_VALUE = new Set(['number', 'flonum', 'slider', 'dial', 'toggle', 'live.dial', 'live.numbox', 'live.slider', 'live.toggle', 'kslider', 'rslider', 'multislider', 'umenu'])
 /** 글이 없는 상자(보이기·꾸미기) */
-const DISPLAY = new Set(['comment', 'panel', 'button', 'ezdac~', 'ezadc~', 'meter~', 'scope~', 'number~', 'gain~', 'live.gain~', 'spectroscope~', 'fpic', 'jweb', 'textedit', 'live.text', 'live.menu', 'live.tab', 'message', 'preset', 'bpatcher', 'codebox', 'swatch', 'pictslider', 'nslider', 'matrixctrl', 'function', 'waveform~', 'live.comment', 'attrui', 'jit.pwindow', 'led', 'ubutton', 'tab', 'radiogroup', 'incdec', 'pictctrl', 'live.scope~', 'live.meter~', 'live.button'])
+const DISPLAY = new Set(['comment', 'panel', 'button', 'textbutton', 'ezdac~', 'ezadc~', 'meter~', 'scope~', 'number~', 'gain~', 'live.gain~', 'spectroscope~', 'fpic', 'jweb', 'textedit', 'live.text', 'live.menu', 'live.tab', 'message', 'preset', 'bpatcher', 'codebox', 'swatch', 'pictslider', 'nslider', 'matrixctrl', 'function', 'waveform~', 'live.comment', 'attrui', 'jit.pwindow', 'led', 'ubutton', 'tab', 'radiogroup', 'incdec', 'pictctrl', 'live.scope~', 'live.meter~', 'live.button'])
 /**
  * 우리가 아는 Max/MSP 기본 물체(ASSUMPTION — Max 전체 목록이 아님: 이 목록에 없으면 "모름"으로 두지 지어내지 않음).
  * jit.* · mc.* · zl.* · live.* 앞머리는 그 무리로만 알아봄(안의 뜻은 해석하지 않음).
@@ -268,10 +269,29 @@ export function findLoops(root: MaxPatcher, buses: readonly Bus[]): Loop[] {
         const bs = comp.map((p) => boxes.get(p)).filter((b): b is MaxBox => !!b)
         const signal = bs.some(isSignal)
         const delayed = bs.some((b) => (signal ? SIGNAL_DELAY : CONTROL_DELAY).has(b.cls))
+        // `set …`을 내보내는 상자(prepend set · "set …"으로 시작하는 메시지 상자) → 값을 받는 UI 상자(숫자·슬라이더·메시지 상자): 받는 쪽은 값만 바뀌고 내보내지 않는다(Max 문서의 set 규칙)
+        const inComp = new Set(comp)
+        const sends = (b: MaxBox) => (b.cls === 'prepend' && b.args[0] === 'set') || (b.maxclass === 'message' && /^set(\s|$)/.test(b.text ?? ''))
+        const setGate = signal || delayed ? [] : bs.filter(sends).flatMap((b) => [...(edges.get(b.path) ?? [])].filter((to) => inComp.has(to) && (MAX_UI_VALUE.has(boxes.get(to)?.maxclass ?? '') || boxes.get(to)?.maxclass === 'message')).map((to) => ({ from: b.path, to })))
+        // 그 자리들을 끊고도 고리가 남는가(다른 길로 도는 고리면 여전히 위험)
+        const cut = new Set(setGate.map((g) => `${g.from}\u0000${g.to}`))
+        const stillLoops = (() => {
+          if (!setGate.length) return true
+          const seen = new Set<string>(), path = new Set<string>()
+          const dfs = (v: string): boolean => {
+            if (path.has(v)) return true
+            if (seen.has(v)) return false
+            seen.add(v); path.add(v)
+            for (const w of edges.get(v) ?? []) if (inComp.has(w) && !cut.has(`${v}\u0000${w}`) && dfs(w)) return true
+            path.delete(v); return false
+          }
+          return comp.some((v) => dfs(v))
+        })()
         comp.sort()
-        out.push({ boxes: comp, domain: signal ? 'signal' : 'control', delayed, grade: 'RECONSTRUCTED',
+        out.push({ boxes: comp, domain: signal ? 'signal' : 'control', delayed, grade: 'RECONSTRUCTED', ...(setGate.length ? { setGate } : {}),
           detail: signal ? (delayed ? `신호 되먹임(${bs.map((b) => b.cls).join(' · ')}) — tapin~/tapout~·send~/receive~로 지연이 있어 Max가 돌림(지연 = 신호 벡터 이상)` : `지연 없는 신호 고리(${bs.map((b) => b.cls).join(' · ')}) — Max는 이 신호 사슬을 돌리지 않음(소리 안 남)`)
-            : (delayed ? `시계가 낀 제어 되먹임(${bs.map((b) => b.cls).join(' · ')})` : `지연 없는 제어 고리(${bs.map((b) => b.cls).join(' · ')}) — 값이 들어오면 끝없이 돌 수 있음(stack overflow)`) })
+            : (delayed ? `시계가 낀 제어 되먹임(${bs.map((b) => b.cls).join(' · ')})` : setGate.length && !stillLoops ? `제어 고리(${bs.map((b) => b.cls).join(' · ')}) — \`set\`으로 값만 넣는 자리(${setGate.map((g) => `${boxes.get(g.from)?.cls} → ${boxes.get(g.to)?.maxclass}`).join(', ')})를 지남: Max에서 set은 받는 상자의 값만 바꾸고 내보내지 않아 보통 거기서 끊김(Max 문서 규칙 — 실제 Max에서 대조 전)`
+              : `지연 없는 제어 고리(${bs.map((b) => b.cls).join(' · ')}) — 값이 들어오면 끝없이 돌 수 있음(stack overflow)${setGate.length ? ' · set 자리가 있지만 다른 길로도 돎' : ''}`) })
       }
     }
   }

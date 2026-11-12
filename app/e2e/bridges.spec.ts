@@ -71,6 +71,19 @@ test('Ableton·Max 실제 구조 탭: 트랙·장치·파라미터 / 패치 물�
   const f = page.getByLabel('값 값'); await f.fill('330'); await f.press('Enter')
   await expect.poll(calls).toContainEqual(['max', { path: '/max/freq', par: 'value', value: 330, confirm: true, expect: 220 }])
   await page.screenshot({ path: 'test-results/bridges-max.png' })
+  // EXT-TEAR-ANY(R3): Max 상자·Live 장치 단계도 라이브러리로 뜯어 보관한다(전에는 "뜯기는 아직 TD·Blender만") — 꽂기는 아직이라고 말함
+  await page.getByRole('button', { name: '라이브러리로 뜯기' }).click()
+  await expect(page.getByText(/뜯었어요 · .*flonum.* · 보관·비교만\(꽂기는 아직\)/)).toBeVisible()
+  await tabs.getByRole('button', { name: 'Ableton 실제 구조' }).click()
+  await page.locator('.react-flow__node', { hasText: 'Operator' }).click()
+  await page.getByRole('button', { name: '라이브러리로 뜯기' }).click()
+  await expect(page.getByText(/뜯었어요 · .*Operator.* · 보관·비교만/)).toBeVisible()
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await page.getByRole('button', { name: '라이브러리', exact: true }).click()
+  const drawer = page.getByRole('complementary', { name: '라이브러리' })
+  await expect(drawer.getByTestId('library-ext-keep')).toHaveCount(2)
+  await expect(drawer.getByTestId('library-ext-keep').first()).toContainText('보관·비교만 — 꽂기는 아직')
+  await expect(drawer.getByRole('button', { name: /에 꽂기$/ })).toHaveCount(0) // 꽂기 단추를 보였다가 거절하지 않는다
 })
 
 test('PD-08A S1 Live 클립 → 작품 리듬: 클립을 읽기만 해서 "Live 리듬" 노드 · 측정/해석/모름을 나눠 보여 주고 · 3D Push에 잇고 · 같은 리듬으로 새 Live 클립 · 실행 취소', async ({ page }) => {

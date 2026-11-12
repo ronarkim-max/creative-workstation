@@ -147,6 +147,7 @@ export async function buildExternal(build: string, source: 'td' | 'blender' | 'm
 }
 
 export async function plugExternal(item: ExternalItem, target?: string, bind?: Record<string, string>): Promise<string> {
+  if (item.source !== 'td' && item.source !== 'blender') return `${item.source === 'max' ? 'Max' : 'Ableton Live'} 조각은 아직 꽂지 못해요 — 다시 만드는 다리가 없어 보관·비교만 돼요.`
   if (item.source === 'blender') return plugBlender(item, target)
   const root = item.ops.find((o) => o.path === item.rootPath)
   if (!root || root.family !== 'TOP') return '지금은 그림(TOP)으로 끝나는 조각만 결과 화면에 꽂을 수 있어요.'
