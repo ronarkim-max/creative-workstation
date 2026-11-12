@@ -312,3 +312,16 @@ body, .workstation { background: var(--bg); color: var(--text); }
 .work-timeline-stage { position: absolute; top: 0; font-size: 10px; color: var(--muted, #9aa4b2); transform: translateX(-2px); white-space: nowrap; pointer-events: none; }
 .work-timeline output { font-family: var(--mono); font-size: 12px; min-width: 128px; text-align: right; }
 .work-timeline-note { position: absolute; left: 12px; bottom: calc(100% + 4px); color: var(--warn, #e0a050); }
+/* BENCH-ROOM(R1 마무리 2026-11-12, 묶인 앱 화면에서 봄): 조각 작업대(고치기·이식)가 열리면 서랍을 넓히고 목록은 내용만큼만 — 전에는 항목 하나뿐인 목록이
+   빈 자리를 차지하고 작업대가 좁은 320px·60vh 안에서 길게 스크롤됐다. 작업대가 닫히면 원래대로. */
+.library-drawer:has(.fragment-bench) { width: min(460px, 80%); }
+.library-drawer:has(.fragment-bench) .library-list { flex: 0 1 auto; max-height: 22%; }
+.library-drawer:has(.fragment-bench) .fragment-bench { flex: 1 1 0; max-height: none; min-height: 0; }
+/* BENCH-MAP-ROW(R1 마무리): 범위 바꾸기 숫자 칸 — 이름과 칸이 줄 끝에서 갈라져 어느 칸이 무엇인지 헷갈리던 것. 이름+칸을 한 덩어리로 묶어 줄바꿈 */
+.fragment-bench .bench-map { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.fragment-bench .bench-map > small { flex: 1 1 100%; }
+.fragment-bench .bench-map > label { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; font-size: 11px; }
+/* PICK-TEAR-REACH(R1 마무리): 고른 것 패널이 길어(규칙·원인 목록) 다음 걸음인 "뜯기"가 화면 아래로 밀려 스크롤해야 보였다 — 단추 줄을 패널 바닥에 붙여 늘 보이게 */
+.object-panel footer { position: sticky; bottom: -1px; margin: 0 -2px; padding: 8px 2px 6px; background: #12151b; box-shadow: 0 -8px 10px -6px rgba(0, 0, 0, .7); z-index: 1; }
+/* F-7 나머지(R1 마무리): 도구 줄 끝의 "이 작품은 지금 판 …" 글이 오른쪽에서 잘리던 것 — 제 줄로 내려 끝까지 읽히게 */
+.skill-tools [data-testid="skill-pin"] { flex: 1 1 100%; white-space: normal; }
