@@ -40,6 +40,7 @@ import { isSimNode, simSettings } from './particles.ts'
 import { isFormNode } from './form3d.ts'
 import { isOscNode } from './oscillators.ts'
 import { isExprVoice, renderExprVoice } from './expr-voice.ts'
+import { exprParsed } from '../model/expr.ts'
 import type { AudioTapStore, ExprVoiceState } from './audio-selection.ts'
 
 export const TRAJECTORY_KIND = 'cw-fragment-trajectory'
@@ -637,6 +638,9 @@ export function audioFidelity(store: AudioTapStore, tr: AudioTrack, node?: Graph
     const r = renderExprVoice(node.code!.source, len / sr, sr, (tt) => xAtFrame(Math.round(tt * sr) + offset), 1, { own: st.own, prev: st.prev, px: st.px, vars: st.vars })
     replay = r.pcm.subarray(w.startSample - st.at, w.startSample - st.at + pcm.length)
     if (replay.length !== pcm.length) { why.push('다시 그린 길이가 맞지 않음'); replay = null }
+    // EXPR-MEMORY-01: 처리기 상태 보고에는 지연 기억(delay 버퍼)이 없다 → 다시 그리기는 빈 기억에서 시작해 원래와 다를 수 있음(재서 등급을 매기고 이유를 말함)
+    const pr = exprParsed(node.code!.source)
+    if (pr.ok && pr.delays > 0) why.push(`delay 기억 ${pr.delays}자리는 출발 상태에 담기지 않음 — 다시 그리기는 빈 기억에서 시작해 원래와 다를 수 있음`)
     if (ctl.some((c) => c.x !== undefined && c.x !== st.x)) why.push('x가 구간 안에서 바뀜 — 처리기는 부드럽게 따라가고(GLIDE) 여기는 계단이라 그 동안 다를 수 있음')
   }
   const segments = compareAudio(pcm, gaps, replay, w.startSample, DEFAULT_TOLERANCE, AUDIO_BLOCK, why)

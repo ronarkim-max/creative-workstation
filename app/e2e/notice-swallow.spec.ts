@@ -44,13 +44,13 @@ test('앞 알림이 떠 있는 동안 온 새 알림: 지금 알림(role=status)
   await page.goto('/?start=example')
   await expect(page.getByRole('button', { name: '명령 검색' })).toBeVisible()
   const res = await page.evaluate(`new Promise((resolve) => {
-    const seen = { max: 0, a: 0, c: 0, cFirst: null, cLast: null }
+    const seen = { max: 0, a: 0, aFirst: null, aLast: null, c: 0, cFirst: null, cLast: null }
     const t0 = performance.now()
     const tick = () => {
       const now = performance.now() - t0
       const els = [...document.querySelectorAll('[role=status]')].filter((e) => /앞 알림 하나|새 알림 하나/.test(e.textContent || '') && e.getClientRects().length > 0)
       seen.max = Math.max(seen.max, els.length)
-      if (els.some((e) => e.textContent.includes('앞 알림 하나'))) seen.a++
+      if (els.some((e) => e.textContent.includes('앞 알림 하나'))) { seen.a++; if (seen.aFirst === null) seen.aFirst = now; seen.aLast = now }
       if (els.some((e) => e.textContent.includes('새 알림 하나'))) { seen.c++; if (seen.cFirst === null) seen.cFirst = now; seen.cLast = now }
       if (now > 600 + 3400) { resolve(seen); return }
       requestAnimationFrame(tick)
@@ -58,8 +58,11 @@ test('앞 알림이 떠 있는 동안 온 새 알림: 지금 알림(role=status)
     dispatchEvent(new CustomEvent('cw-app-notice', { detail: '앞 알림 하나' }))
     requestAnimationFrame(tick)
     setTimeout(() => dispatchEvent(new CustomEvent('cw-app-notice', { detail: '새 알림 하나' })), 600)
-  })`) as { max: number; a: number; c: number; cFirst: number | null; cLast: number | null }
-  expect(res.a, '앞 알림이 보였다').toBeGreaterThan(5)
+  })`) as { max: number; a: number; aFirst: number | null; aLast: number | null; c: number; cFirst: number | null; cLast: number | null }
+  // NOTICE-FRAMES(2026-11-13): 예전 기준 "앞 알림이 5장 넘게 보임"은 장 수라서 그림이 느린 곳(묶인 앱의 소프트웨어 렌더링 — 600ms에 3~6장)에서 6번에 2번 실패했다(알림은 제대로 보임).
+  // 같은 뜻을 장 수가 아니라 **보인 시간**으로: 앞 알림이 두 장 넘게, 150ms 넘게 이어 보였다(60장/초에서 예전 기준 6장 ≈ 83ms보다 엄함)
+  expect(res.a, '앞 알림이 보였다').toBeGreaterThanOrEqual(2)
+  expect(res.aLast! - res.aFirst!, '앞 알림이 보인 시간(정상 약 600ms)').toBeGreaterThan(150)
   expect(res.c, '새 알림이 보였다').toBeGreaterThan(5)
   expect(res.max, '같은 순간 status 알림 수').toBe(1)
   expect(res.cLast! - res.cFirst!, '새 알림이 보인 시간(정상 약 2600ms)').toBeGreaterThan(2200)

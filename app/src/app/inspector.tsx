@@ -98,7 +98,7 @@ function CodeEditor({ nodeId, source, store, onError }: { nodeId: string; source
   const parsed = parseExpr(text)
   const apply = () => { const r = store.dispatch(transaction([{ type: 'node.code.set', args: { nodeId, source: text } }], '식 바꾸기')); if (!r.ok) onError(r.error.message) }
   return <div className="inspector-code">
-    <label>식 <span className="muted">x = 들어온 값 · t = 초 · dt = 한 바퀴(식 소리는 한 샘플) · prev = 앞 출력 · px = 앞 입력 · <code>이름 = 식;</code> 줄 = 이어지는 상태 · sin cos abs min max clamp mix step …</span>
+    <label>식 <span className="muted">x = 들어온 값 · t = 초 · dt = 한 바퀴(식 소리는 한 샘플) · prev = 앞 출력 · px = 앞 입력 · <code>이름 = 식;</code> 줄 = 이어지는 상태 · <code>delay(값, 초)</code> = 그만큼 전의 값(메아리·튕기는 현) · sin cos abs min max clamp mix step …</span>
       <textarea aria-label="식" value={text} rows={3} spellCheck={false} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); if (parsed.ok && text !== source) apply() } }} /></label>
     {!parsed.ok && <p className="muted" role="status" data-testid="code-problem">읽을 수 없어요 — {parsed.error}</p>}
     <button disabled={!parsed.ok || text === source} onClick={apply} title="실행 취소 한 칸으로 되돌릴 수 있어요 (Ctrl+Enter)">식 적용</button>

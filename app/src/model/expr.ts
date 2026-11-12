@@ -8,6 +8,11 @@
  * 그 줄보다 앞에서 읽으면 앞 바퀴 값(처음 0), 뒤에서 읽으면 이번에 정한 값. 반복·바깥 접근은 여전히 없음(줄 수·크기 상한). dt = 한 바퀴 시간(초).
  * 예) `ph = (ph + 220 * dt) % 1; sin(2 * pi * ph)` — 위상을 스스로 쌓는 발진기.
  * 정직: 이것은 "임의 코드 노드"(JS·GLSL·WASM·DSP 컴파일)가 아니다. 그것은 새 보안 경계라 사용자 승인 대기(CODE-NODE-Q, OPEN_ISSUES).
+ * EXPR-MEMORY-01(ADR-02 ②의 첫 조각 — 언어만 넓힘, 권한·CSP 변화 없음): `delay(값, 초)` = 그 값이 그만큼 전에 가졌던 값(아직 없으면 0).
+ *   자리마다 자기 기억(둥근 버퍼)이 있고 그 자리가 계산될 때마다 한 칸씩 나아간다. 가장 짧은 지연은 한 바퀴(샘플) — 그래서 `y = x + 0.5 * delay(y, 0.01); y` 같은 되먹임이 된다.
+ *   (그 되먹임은 한 바퀴 더 늦다 — 줄 머리 이름을 그 줄 안에서 읽으면 앞 바퀴 값이라서. 정확한 길이가 중요하면 초에서 dt를 빼서 쓴다.)
+ *   메아리·빗살 필터·튕기는 현(Karplus–Strong)·플랜저·늦게 따라오는 움직임을 식으로 쓸 수 있다. 상한: 자리 MAX_DELAYS개 · MAX_DELAY_SECONDS초(또는 MAX_DELAY_SAMPLES칸). 칸 사이는 곧은 선으로 이음.
+ *   차용: Max gen~ [delay]·Faust `@`·Karplus & Strong 1983. 반복문·버퍼 직접 쓰기는 아직 없음(끝없이 돌 수 없게).
  * 기법 차용: Pratt 연산자 우선순위 파싱(Pratt 1973) · Max [expr]·TouchDesigner 식처럼 "작은 식 언어"를 노드 안에 두는 방식.
  */
 
@@ -19,6 +24,7 @@ export type Expr =
   | { k: 'bin'; op: '+' | '-' | '*' | '/' | '%' | '^' | '<' | '>' | '<=' | '>=' | '==' | '!=' | '&&' | '||'; a: Expr; b: Expr }
   | { k: 'if'; c: Expr; a: Expr; b: Expr }
   | { k: 'call'; fn: keyof typeof FUNCS; args: Expr[] }
+  | { k: 'delay'; i: number; a: Expr; s: Expr }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 export const FUNCS = {
@@ -32,10 +38,14 @@ export const MAX_SOURCE = 2000
 export const MAX_NODES = 400
 /** 이름 붙인 상태 수 상한(ASSUMPTION — 소리 스레드에서 샘플마다 도는 비용) */
 export const MAX_NAMES = 8
-const RESERVED = new Set(['x', 't', 'pi', 'prev', 'px', 'dt'])
+/** 지연 자리 수·길이 상한(ASSUMPTION — 목소리 하나가 쥐는 기억: 자리 4 × 131,072칸 × 8바이트 ≈ 4MB까지) */
+export const MAX_DELAYS = 4
+export const MAX_DELAY_SECONDS = 2
+export const MAX_DELAY_SAMPLES = 131072
+const RESERVED = new Set(['x', 't', 'pi', 'prev', 'px', 'dt', 'delay'])
 export interface StateSet { i: number; e: Expr }
 
-export type ParseResult = { ok: true; ast: Expr; usesTime: boolean; usesInput: boolean; usesState: boolean; sets: StateSet[]; names: string[] } | { ok: false; error: string; at: number }
+export type ParseResult = { ok: true; ast: Expr; usesTime: boolean; usesInput: boolean; usesState: boolean; sets: StateSet[]; names: string[]; /** delay 자리 수(0이면 지연 기억 없음) */ delays: number } | { ok: false; error: string; at: number }
 
 export function parseExpr(src: string): ParseResult {
   if (typeof src !== 'string') return { ok: false, error: '식이 글이 아니에요', at: 0 }
@@ -48,7 +58,7 @@ export function parseExpr(src: string): ParseResult {
     if (!(m = re.exec(src))) { if (/^\s*$/.test(src.slice(pos))) break; return { ok: false, error: `알 수 없는 글자 "${src.slice(pos).trim()[0]}"`, at: pos } }
     toks.push({ t: m[1]!, at: pos }); pos = re.lastIndex
   }
-  let i = 0, count = 0, usesTime = false, usesInput = false, usesState = false
+  let i = 0, count = 0, usesTime = false, usesInput = false, usesState = false, delays = 0
   // 이름 붙인 상태: 줄 머리의 `이름 =`를 먼저 모아 번호를 정한다(앞에서 읽어도 앞 바퀴 값)
   const names: string[] = []
   for (let k = 0; k + 1 < toks.length; k++) if ((k === 0 || toks[k - 1]!.t === ';') && /^[A-Za-z_]/.test(toks[k]!.t) && toks[k + 1]!.t === '=') {
@@ -76,7 +86,13 @@ export function parseExpr(src: string): ParseResult {
       // CW-800 상태: prev = 이 노드의 바로 앞 출력, px = 바로 앞 입력(결과 바퀴마다 이어짐 — 처음엔 0)
       if (t === 'prev' || t === 'px' || t === 'dt') { usesState = true; return mk({ k: 'var', name: t }) }
       if (names.includes(t)) { usesState = true; return mk({ k: 'name', i: names.indexOf(t) }) }
-      if (!Object.hasOwn(FUNCS, t)) return fail(`모르는 이름 "${t}" (쓸 수 있는 것: x, t, pi, prev, px, dt, ${names.length ? `${names.join(', ')}, ` : ''}${Object.keys(FUNCS).join(', ')})`)
+      if (t === 'delay') {
+        if (delays >= MAX_DELAYS) fail(`delay는 ${MAX_DELAYS}자리까지예요`)
+        const site = delays++; usesState = true
+        eat('('); const a = expr(0); eat(','); const sec = expr(0); eat(')')
+        return mk({ k: 'delay', i: site, a, s: sec })
+      }
+      if (!Object.hasOwn(FUNCS, t)) return fail(`모르는 이름 "${t}" (쓸 수 있는 것: x, t, pi, prev, px, dt, ${names.length ? `${names.join(', ')}, ` : ''}${Object.keys(FUNCS).join(', ')}, delay)`)
       const fn = t as keyof typeof FUNCS, args: Expr[] = []
       eat('(')
       if (peek() !== ')') { args.push(expr(0)); while (peek() === ',') { i++; args.push(expr(0)) } }
@@ -106,15 +122,97 @@ export function parseExpr(src: string): ParseResult {
     if (peek() === '=') fail('"="는 줄 머리의 상태 이름 뒤에만 써요(같은지 볼 때는 ==)')
     if (i < toks.length) fail(`남은 글이 있어요: "${toks[i]!.t}"`)
     if (names.length) usesState = true
-    return { ok: true, ast, usesTime, usesInput, usesState, sets, names }
+    return { ok: true, ast, usesTime, usesInput, usesState, sets, names, delays }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e), at: (e as { at?: number }).at ?? 0 }
   }
 }
 
+/**
+ * 지연 기억: 자리마다 둥근 버퍼. 두 가지로 돈다 —
+ *  · 고른 걸음(소리: dt가 늘 같음): 칸 번호로 바로 읽는다(빠름 · 소리 스레드 처리기와 같은 셈).
+ *  · 고르지 않은 걸음(조절 식: 결과 바퀴 간격이 들쭉날쭉): 적을 때마다 그 자리의 시계(걸음마다 dt를 더한 값)를 함께 적고, "지금 − 초"가 놓인 두 기록 사이를 곧은 선으로 읽는다.
+ *    처음 본 dt와 다른 dt가 오는 순간 이쪽으로 넘어가고(그때까지의 기록은 처음 dt 간격으로 적힌 것으로 친다) 다시 돌아가지 않는다. 기억이 2초를 못 담으면 늘린다(상한까지).
+ * 시계는 **그 자리가 계산된 걸음**만 센다 — 조건식의 안 고른 쪽에 있는 delay는 그동안 멈춰 있다(흐른 시간이 아니라 계산된 걸음의 기억).
+ */
+interface DelaySite { b: Float64Array; w: number; /** 적힌 칸 수(길이까지) */ n: number; /** 기록을 실제로 덮어써 버린 적이 있나(꽉 찬 것과 다름 — 꽉 찼어도 아직 아무것도 안 버렸을 수 있음) */ dropped: boolean; dt0: number; /** 고르지 않은 걸음일 때만: 칸마다 적힌 때 */ T: Float64Array | null; clock: number }
+export interface DelayMem { s: (DelaySite | undefined)[] }
+const mems = new WeakMap<object, DelayMem>()
+/** 이 노드의 상태 배열(vars)에 딸린 지연 기억 — 상태 배열이 버려지면 함께 사라지고, 식이 바뀌어 새 상태 배열이 생기면 빈 기억에서 시작 */
+export function delayMemOf(vars: object): DelayMem {
+  let m = mems.get(vars)
+  if (!m) { m = { s: [] }; mems.set(vars, m) }
+  return m
+}
+const fin = (v: number) => (Number.isFinite(v) ? v : 0)
+/**
+ * 지연 한 걸음: 이 자리가 `초`만큼 전에 받았던 값을 돌려주고(사이는 곧은 선), 이번 값을 적고, 한 걸음 나아간다.
+ * 가장 짧게는 한 걸음 전(되먹임이 그 바퀴 안에서 돌지 않게) · 길게는 MAX_DELAY_SECONDS초(넘는 초는 그만큼으로) · 숫자가 아닌 값은 0으로 적고, 숫자가 아닌 초·음수는 한 걸음.
+ * 아직 없던 때를 읽으면 0. 기억이 없으면(상태 없이 부름 — runExpr에 상태 배열을 안 준 경우) 늘 0: 기억을 지어내지 않는다.
+ */
+export function delayStep(m: DelayMem | undefined, i: number, v: number, seconds: number, dt: number): number {
+  if (!m || !Number.isInteger(i) || i < 0 || i >= MAX_DELAYS) return 0
+  if (seconds > MAX_DELAY_SECONDS) seconds = MAX_DELAY_SECONDS
+  const ok = dt > 0 && Number.isFinite(dt)
+  let s = m.s[i]
+  if (!s) s = m.s[i] = { b: new Float64Array(ok ? Math.min(MAX_DELAY_SAMPLES, Math.max(4, Math.ceil(MAX_DELAY_SECONDS / dt) + 2)) : 256), w: 0, n: 0, dropped: false, dt0: ok ? dt : 0, T: null, clock: 0 }
+  if (s.T === null && ok && dt === s.dt0) {
+    const b = s.b, len = b.length
+    let n = seconds / dt
+    if (!(n >= 1)) n = 1
+    if (n > len - 2) n = len - 2
+    const k = Math.floor(n), f = n - k, w = s.w
+    const a0 = b[(w - k + len) % len]!, a1 = b[(w - k - 1 + len) % len]!
+    b[w] = fin(v); s.w = (w + 1) % len; if (s.n < len) s.n++; else s.dropped = true
+    return a0 + (a1 - a0) * f
+  }
+  return delayTimed(s, v, seconds, ok ? dt : 0)
+}
+function delayTimed(s: DelaySite, v: number, seconds: number, dt: number): number {
+  let b = s.b, len = b.length
+  if (!s.T) { // 고른 걸음에서 넘어옴: 지금까지의 기록은 처음 dt 간격으로 적힌 것. 가장 새 기록의 때를 0으로
+    s.T = new Float64Array(len)
+    for (let j = 0; j < s.n; j++) s.T[(s.w - 1 - j + len * 2) % len] = -j * s.dt0
+    s.clock = 0
+  }
+  let T = s.T
+  const now = s.clock + dt
+  let out = 0
+  if (s.n > 0) {
+    const target = now - (seconds > 0 ? seconds : 0)
+    let newer = (s.w - 1 + len) % len
+    if (!(target < T[newer]!)) out = b[newer]! // 가장 짧게는 한 걸음 전
+    else {
+      let found = false
+      for (let c = 1; c < s.n; c++) {
+        const older = (newer - 1 + len) % len
+        if (T[older]! <= target) { const span = T[newer]! - T[older]!; out = b[newer]! + (b[older]! - b[newer]!) * (span > 0 ? (T[newer]! - target) / span : 0); found = true; break }
+        newer = older
+      }
+      if (!found) {
+        // 기록보다 앞. 기록을 버린 적이 있으면(밀려난 때) 가장 오래된 값. 아직 없던 때면 0 — 다만 첫 기록 바로 앞 한 걸음(dt0)은 0에서 첫 값으로 곧게 이음
+        // (고른 걸음 쪽이 빈 칸 0과 첫 값을 잇는 것과 같은 모양 — 걸음 간격이 살짝 바뀌는 순간 시작 부분이 툭 끊기지 않게)
+        if (s.dropped) out = b[newer]! // Codex 3차: "꽉 참"이 아니라 "버린 적 있음"으로 가름(꽉 찼어도 버린 게 없으면 그 앞은 아직 없던 때)
+        else { const first = T[newer]!, zero = first - s.dt0; out = s.dt0 > 0 && target > zero ? b[newer]! * ((target - zero) / s.dt0) : 0 }
+      }
+    }
+  }
+  // 꽉 찼을 때 가장 오래된 기록(s.w)을 덮어써도 되는 것은 **그다음으로 오래된 기록이 이미 2초보다 오래됐을 때만** — 2초 전을 읽으려면 그때를 사이에 낀 두 기록이 다 있어야 한다
+  // (Codex 2차가 잡은 결함: 가장 오래된 것의 나이만 보면 사이에 낀 앞 기록을 먼저 버림). 아니면 늘림
+  if (s.n === len && len < MAX_DELAY_SAMPLES && now - T[(s.w + 1) % len]! < MAX_DELAY_SECONDS) {
+    const nl = Math.min(MAX_DELAY_SAMPLES, len * 2), nb = new Float64Array(nl), nT = new Float64Array(nl)
+    for (let j = 0; j < len; j++) { const at = (s.w + j) % len; nb[j] = b[at]!; nT[j] = T[at]! }
+    s.b = b = nb; s.T = T = nT; s.w = len; len = nl
+  }
+  b[s.w] = fin(v); T[s.w] = now; s.w = (s.w + 1) % len; if (s.n < len) s.n++; else s.dropped = true
+  s.clock = now
+  return out
+}
+
 export function evalExpr(e: Expr, x: number, t: number, prev = 0, px = 0, dt = 0, vars?: ArrayLike<number>): number {
   const ev = (a: Expr) => evalExpr(a, x, t, prev, px, dt, vars)
   switch (e.k) {
+    case 'delay': { const v = ev(e.a), sec = ev(e.s); return delayStep(vars ? delayMemOf(vars) : undefined, e.i, v, sec, dt) }
     case 'num': return e.v
     case 'name': return vars?.[e.i] ?? 0
     case 'var': return e.name === 'x' ? x : e.name === 't' ? t : e.name === 'prev' ? prev : e.name === 'px' ? px : e.name === 'dt' ? dt : Math.PI
@@ -142,13 +240,14 @@ export function evalExpr(e: Expr, x: number, t: number, prev = 0, px = 0, dt = 0
  */
 export const EXPR_COMPILED = { on: true }
 /** 한 바퀴의 값들(닫힘 함수가 읽는 곳 — 바퀴마다 새로 만들지 않고 값만 바꿔 씀) */
-export interface ExprCtx { x: number; t: number; prev: number; px: number; dt: number; v: ArrayLike<number> }
+export interface ExprCtx { x: number; t: number; prev: number; px: number; dt: number; v: ArrayLike<number>; /** 지연 기억(없으면 delay는 0) */ m?: DelayMem | undefined }
 export type ExprFn = (c: ExprCtx) => number
 const NO_VARS: ArrayLike<number> = new Float64Array(0)
 export function compileExpr(e: Expr): ExprFn {
   switch (e.k) {
     case 'num': { const v = e.v; return () => v }
     case 'name': { const i = e.i; return (c) => c.v[i] ?? 0 }
+    case 'delay': { const i = e.i, a = compileExpr(e.a), sec = compileExpr(e.s); return (c) => { const v = a(c), q = sec(c); return delayStep(c.m, i, v, q, c.dt) } }
     case 'var': switch (e.name) { case 'x': return (c) => c.x; case 't': return (c) => c.t; case 'prev': return (c) => c.prev; case 'px': return (c) => c.px; case 'dt': return (c) => c.dt; default: return () => Math.PI }
     case 'un': { const a = compileExpr(e.a); return e.op === '-' ? (c) => -a(c) : (c) => (a(c) ? 0 : 1) }
     case 'if': { const q = compileExpr(e.c), a = compileExpr(e.a), b = compileExpr(e.b); return (c) => (q(c) ? a(c) : b(c)) }
@@ -172,12 +271,12 @@ export function compileExpr(e: Expr): ExprFn {
     }
   }
 }
-interface CompiledProgram { out: ExprFn; sets: { i: number; f: ExprFn }[]; ctx: ExprCtx }
+interface CompiledProgram { out: ExprFn; sets: { i: number; f: ExprFn }[]; ctx: ExprCtx; delays: number }
 const compiled = new WeakMap<object, CompiledProgram>()
 /** 해석된 식마다 한 번만 묶는다(해석 결과 객체에 붙여 둠 — 식이 버려지면 함께 사라짐) */
 function compiledOf(p: Extract<ParseResult, { ok: true }>): CompiledProgram {
   let c = compiled.get(p)
-  if (!c) { c = { out: compileExpr(p.ast), sets: p.sets.map((s) => ({ i: s.i, f: compileExpr(s.e) })), ctx: { x: 0, t: 0, prev: 0, px: 0, dt: 0, v: NO_VARS } }; compiled.set(p, c) }
+  if (!c) { c = { out: compileExpr(p.ast), sets: p.sets.map((s) => ({ i: s.i, f: compileExpr(s.e) })), ctx: { x: 0, t: 0, prev: 0, px: 0, dt: 0, v: NO_VARS, m: undefined }, delays: p.delays }; compiled.set(p, c) }
   return c
 }
 
@@ -195,14 +294,14 @@ export function stepProgram(p: Extract<ParseResult, { ok: true }>, x: number, t:
   let finite = true
   if (EXPR_COMPILED.on) {
     const k = compiledOf(p), c = k.ctx
-    c.x = x; c.t = t; c.prev = prev; c.px = px; c.dt = dt; c.v = vars
+    c.x = x; c.t = t; c.prev = prev; c.px = px; c.dt = dt; c.v = vars; c.m = k.delays ? delayMemOf(vars) : undefined
     for (const q of k.sets) {
       let v = q.f(c)
       if (!Number.isFinite(v)) { v = 0; finite = false } else if (Math.abs(v) > STATE_LIMIT) { v = Math.sign(v) * STATE_LIMIT; finite = false }
       vars[q.i] = v
     }
     const v = k.out(c)
-    c.v = NO_VARS // 남의 상태 배열을 붙들고 있지 않게(식 함수는 숫자 계산뿐이라 던지지 않음 — 던져도 다음 부름이 모든 칸을 다시 채움)
+    c.v = NO_VARS; c.m = undefined // 남의 상태 배열·기억을 붙들고 있지 않게(식 함수는 숫자 계산뿐이라 던지지 않음 — 던져도 다음 부름이 모든 칸을 다시 채움)
     if (!Number.isFinite(v)) return { value: 0, finite: false }
     if (Math.abs(v) > STATE_LIMIT) return { value: Math.sign(v) * STATE_LIMIT, finite: false }
     return { value: v, finite }
@@ -217,12 +316,13 @@ export function stepProgram(p: Extract<ParseResult, { ok: true }>, x: number, t:
   if (Math.abs(v) > STATE_LIMIT) return { value: Math.sign(v) * STATE_LIMIT, finite: false }
   return { value: v, finite }
 }
+/** 주의(EXPR-MEMORY-01): `vars`(이 노드의 상태 배열)를 안 주면 부를 때마다 빈 상태에서 계산한다 — 이름 상태는 0, delay는 0. 이어지는 계산은 같은 `vars`를 계속 줘야 한다 */
 export function runExpr(src: string, x: number, t: number, prev = 0, px = 0, dt = 0, vars?: { [i: number]: number; length: number }): { value: number; finite: boolean } {
   const p = exprParsed(src)
   if (!p.ok) return { value: 0, finite: false }
-  if (p.sets.length || vars) return stepProgram(p, x, t, prev, px, dt, vars ?? new Float64Array(p.names.length))
+  if (p.sets.length || vars || p.delays) return stepProgram(p, x, t, prev, px, dt, vars ?? new Float64Array(p.names.length))
   let v: number
-  if (EXPR_COMPILED.on) { const k = compiledOf(p), c = k.ctx; c.x = x; c.t = t; c.prev = prev; c.px = px; c.dt = dt; c.v = NO_VARS; v = k.out(c) } else v = evalExpr(p.ast, x, t, prev, px, dt)
+  if (EXPR_COMPILED.on) { const k = compiledOf(p), c = k.ctx; c.x = x; c.t = t; c.prev = prev; c.px = px; c.dt = dt; c.v = NO_VARS; c.m = undefined; v = k.out(c) } else v = evalExpr(p.ast, x, t, prev, px, dt)
   if (!Number.isFinite(v)) return { value: 0, finite: false }
   if (Math.abs(v) > STATE_LIMIT) return { value: Math.sign(v) * STATE_LIMIT, finite: false }
   return { value: v, finite: true }

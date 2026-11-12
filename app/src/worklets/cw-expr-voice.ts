@@ -4,10 +4,32 @@ const F = { sin: Math.sin, cos: Math.cos, tan: Math.tan, abs: Math.abs, floor: M
   min: Math.min, max: Math.max, pow: Math.pow, atan2: Math.atan2, step: (e, v) => (v >= e ? 1 : 0), clamp: (v, lo, hi) => Math.min(hi, Math.max(lo, v)), mix: (a, b, f) => a + (b - a) * f }
 const LIMIT = 1e6
 let V = new Float64Array(0) // 지금 계산 중인 목소리의 이름 붙인 상태(ev가 읽음)
+// EXPR-MEMORY-01: delay(값, 초) — model/expr.ts delayStep과 같은 뜻(자리마다 둥근 버퍼, 가장 짧게 1샘플, 칸 사이 곧은 선). 상한도 같아야 함(expr-voice.test가 지킴).
+const MAX_DELAYS = 4, MAX_DELAY_SECONDS = 2, MAX_DELAY_SAMPLES = 131072
+let D = null // 지금 계산 중인 목소리의 지연 기억 { buf: [], w: Int32Array }
+const DT = 1 / sampleRate // 메인 쪽과 **같은 식**으로 칸 수를 센다(초 ÷ dt) — 초 × 샘플률로 세면 끝자리가 달라질 수 있음
+const DELAY_LEN = Math.min(MAX_DELAY_SAMPLES, Math.max(4, Math.ceil(MAX_DELAY_SECONDS / DT) + 2))
+function dl(i, v, seconds) {
+  const m = D
+  if (!m || !Number.isInteger(i) || i < 0 || i >= MAX_DELAYS) return 0
+  if (seconds > MAX_DELAY_SECONDS) seconds = MAX_DELAY_SECONDS
+  let b = m.buf[i]
+  if (!b) b = m.buf[i] = new Float64Array(DELAY_LEN) // 보통은 식을 받을 때 미리 잡혀 있다(set) — 자리 수가 안 온 옛 모양일 때만 여기서
+  const len = b.length
+  let n = seconds / DT
+  if (!(n >= 1)) n = 1
+  if (n > len - 2) n = len - 2
+  const k = Math.floor(n), f = n - k, w = m.w[i]
+  const a0 = b[(w - k + len) % len], a1 = b[(w - k - 1 + len) % len]
+  b[w] = Number.isFinite(v) ? v : 0
+  m.w[i] = (w + 1) % len
+  return a0 + (a1 - a0) * f
+}
 function ev(e, x, t, prev, px) {
   switch (e.k) {
     case 'num': return e.v
     case 'name': return V[e.i] || 0
+    case 'delay': { const v = ev(e.a, x, t, prev, px), q = ev(e.s, x, t, prev, px); return dl(e.i, v, q) }
     case 'var': return e.name === 'x' ? x : e.name === 't' ? t : e.name === 'prev' ? prev : e.name === 'px' ? px : e.name === 'dt' ? 1 / sampleRate : Math.PI
     case 'un': { const a = ev(e.a, x, t, prev, px); return e.op === '-' ? -a : a ? 0 : 1 }
     case 'if': return ev(e.c, x, t, prev, px) ? ev(e.a, x, t, prev, px) : ev(e.b, x, t, prev, px)
@@ -30,6 +52,7 @@ function comp(e) {
   switch (e.k) {
     case 'num': { const v = e.v; return () => v }
     case 'name': { const i = e.i; return () => V[i] || 0 }
+    case 'delay': { const i = e.i, a = comp(e.a), q = comp(e.s); return (c) => { const v = a(c), sec = q(c); return dl(i, v, sec) } }
     case 'var': switch (e.name) { case 'x': return (c) => c.x; case 't': return (c) => c.t; case 'prev': return (c) => c.prev; case 'px': return (c) => c.px; case 'dt': return (c) => c.dt; default: return () => Math.PI }
     case 'un': { const a = comp(e.a); return e.op === '-' ? (c) => -a(c) : (c) => (a(c) ? 0 : 1) }
     case 'if': { const q = comp(e.c), a = comp(e.a), b = comp(e.b); return (c) => (q(c) ? a(c) : b(c)) }
@@ -67,13 +90,15 @@ class CwExprVoice extends AudioWorkletProcessor {
   }
   set(prog) {
     this.prog = prog; this.vars = new Float64Array(prog ? prog.n : 0); this.prev = 0; this.px = 0
+    this.mem = { buf: [], w: new Int32Array(MAX_DELAYS) } // 식이 바뀌면 지연 기억도 처음부터
+    for (let i = 0; prog && i < Math.min(MAX_DELAYS, prog.d | 0); i++) this.mem.buf[i] = new Float64Array(DELAY_LEN) // 소리 계산 고리 밖(식을 받는 순간)에서 미리 잡음
     // 묶기는 식이 바뀔 때 한 번(샘플마다가 아님). 묶다가 실패하면 해석기로 돈다(소리를 끊지 않음)
     this.out = null; this.sets = null
     if (prog && !this.interp) try { this.out = comp(prog.ast); this.sets = (prog.sets || []).map((q) => ({ i: q.i, f: comp(q.e) })) } catch (_) { this.out = null; this.sets = null }
   }
   process(_in, outputs, params) {
     const out = outputs[0][0], x = params.x[0], level = params.level[0], prog = this.prog
-    V = this.vars
+    V = this.vars; D = this.mem
     const t0 = NOW()
     if (prog && this.out && !this.interp) {
       const c = this.c, f = this.out, sets = this.sets
