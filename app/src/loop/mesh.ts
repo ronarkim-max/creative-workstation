@@ -23,7 +23,7 @@ import { maxRule } from './max-to-expr.ts'
 export type MeshProgram = 'live' | 'td' | 'max' | 'blender'
 export const MESH_NAMES: Record<MeshProgram, string> = { live: 'Ableton Live', td: 'TouchDesigner', max: 'Max', blender: 'Blender' }
 /** MIDI 장치(PD-12 GAP-025)는 프로그램이 아니라 그물(mesh)에 들지 않는다 — mesh 읽기·쓰기 노드에는 오지 않음(isMeshRead가 mesh 태그만) */
-export const programOf = (b: ExternalBinding): MeshProgram => b.program === 'ableton' ? 'live' : b.program === 'td' || b.program === 'td-par' ? 'td' : b.program === 'midi' ? 'live' : b.program
+export const programOf = (b: ExternalBinding): MeshProgram => b.program === 'ableton' ? 'live' : b.program === 'td' || b.program === 'td-par' ? 'td' : b.program === 'midi' || b.program === 'mic' ? 'live' : b.program
 export const MESH_TAG = 'mesh'
 export const VALUE_PORT = 'value'
 

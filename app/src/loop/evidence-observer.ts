@@ -164,7 +164,7 @@ export function pictureEvidence(reply: SelectionReply, now: number, staleMs = PI
 function capabilityTable(p: Project): EvidenceBundle['capabilities'] {
   const k = executionContract(p)
   return (Object.entries(k.owners) as [EngineId, NodeId[]][]).map(([e, ids]) => {
-    const external = e === 'td' || e === 'blender' || e === 'max' || e === 'live' || e === 'midi'
+    const external = e === 'td' || e === 'blender' || e === 'max' || e === 'live' || e === 'midi' || e === 'mic'
     return { engine: ENGINE_NAMES[e], nodes: ids.length, aiMayChange: !external && e !== 'mock', why: external ? '바깥 프로그램 — AI는 읽은 값을 쓸 수 있지만 그쪽으로 보내는 길을 만들거나 바꾸지 않음(외부 쓰기는 사람이, PK-18 거래 뒤). 필요하면 capability 단계로 제안' : e === 'mock' ? '가짜(Mock) 계산 — 바꿀 수는 있지만 실제 생성 구조가 아님' : '앱 노드 — 제안(검토·실행 취소 한 칸)으로 바꿈' }
   })
 }

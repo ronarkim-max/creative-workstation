@@ -233,6 +233,8 @@
 
 /* PD-12 MIDI 배우기 안내(구조 위, 기다리는 동안만) */
 :root .midi-learn { position: absolute; z-index: 6; left: 50%; top: 8px; transform: translateX(-50%); margin: 0; padding: 4px 10px; background: #15161b; box-shadow: var(--shadow-float), inset 3px 0 0 var(--m-control); font-size: 12px; white-space: nowrap; }
+/* MIC-LINE-OVERLAP(실기기 2026-11-12): 마이크 줄은 노드가 있는 동안 계속 보이므로 떠 있지 않고 제 줄을 차지한다 — 떠 있으면 구조 탭(Max 실제 구조 등)을 덮음. MIDI 배우기 알림은 잠깐이라 그대로 뜸. */
+:root .midi-learn.mic-line { position: static; transform: none; flex: none; align-self: flex-start; max-width: 100%; margin: 0 0 4px; white-space: normal; box-shadow: inset 3px 0 0 var(--m-control); }
 
 /* PD-12 장면 막대(SCENE-01): 결과 위, 버전 막대 바로 위에 한 줄(좁으면 줄바꿈) */
 :root .scene-bar { position: absolute; z-index: 7; left: 50%; bottom: 88px; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: min(1100px, calc(100% - 96px)); padding: 5px 8px; background: #111216; box-shadow: var(--shadow-float), inset 0 2px 0 var(--m-event); font-size: 12px; }

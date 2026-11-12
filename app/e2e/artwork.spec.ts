@@ -305,6 +305,10 @@ test('PD-07 AI가 쓴 새 소리 계산 법칙(W3 — 샘플마다 계산하는 
   await expect(meter).toHaveAttribute('data-audio-heard', /^[^,]+$/)
   const pitch = async () => { const xs: number[] = []; for (let i = 0; i < 15; i++) { await page.waitForTimeout(80); xs.push(Number(await meter.getAttribute('data-audio-zc'))) } xs.sort((a, b) => a - b); return xs[7]! }
   await expect.poll(async () => Number(await meter.getAttribute('data-audio-level'))).toBeGreaterThan(0.005)
+  // PD07-POLL-BUDGET(2026-11-12 R4-0): 높이 한 번 재기(15표본의 중앙값)는 한가하면 1.2초지만 이 2코어 기계에서는 4.5~9.6초 걸린다(14회 측정 — 소리는 매번 108 → 323 → 108로 맞게 바뀜).
+  // 예전 `expect.poll(pitch, { timeout: 10_000 })`는 벽시계 10초 안에 재기가 한 번밖에 못 끝나, 그 한 번이 바뀌는 순간에 걸치면 다시 잴 틈 없이 실패했다(따로 돌려 1/8).
+  // 기준(1.8배 넘게 · 0.7배 밑)은 그대로 두고, 기다림만 벽시계가 아니라 "끝까지 잰 횟수"로 센다(최대 4번 — 그래도 안 바뀌면 실패, 전체 한도 90초도 그대로).
+  const pitchUntil = async (ok: (hz: number) => boolean) => { let hz = Number.NaN; for (let k = 0; k < 4; k++) { hz = await pitch(); if (ok(hz)) break } return hz }
   const before = await pitch()
   // 구조에서 그 노드의 식 한 줄: 110 → 330
   await page.getByRole('button', { name: '구조', exact: true }).click()
@@ -314,11 +318,11 @@ test('PD-07 AI가 쓴 새 소리 계산 법칙(W3 — 샘플마다 계산하는 
   await code.fill((await code.inputValue()).replace('110 * dt', '330 * dt'))
   await page.getByLabel('Inspector').getByRole('button', { name: '식 적용' }).click()
   await page.getByRole('button', { name: '결과', exact: true }).click()
-  await expect.poll(pitch, { timeout: 10_000 }).toBeGreaterThan(before * 1.8)
-  const after = await pitch()
+  const after = await pitchUntil((hz) => hz > before * 1.8)
+  expect(after).toBeGreaterThan(before * 1.8)
   test.info().annotations.push({ type: 'zero-cross-Hz', description: `before ${before} → after ${after}` })
   await page.keyboard.press('Control+z')
-  await expect.poll(pitch, { timeout: 10_000 }).toBeLessThan(after * 0.7)
+  expect(await pitchUntil((hz) => hz < after * 0.7)).toBeLessThan(after * 0.7)
   await page.screenshot({ path: 'test-results/pd07-w3-sound.png' })
 })
 

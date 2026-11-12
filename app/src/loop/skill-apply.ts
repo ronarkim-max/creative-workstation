@@ -58,7 +58,7 @@ export function pinStatus(p: Project, s: Skill): PinStatus {
 // ------------------------------------------------------------------ 외부 프로그램
 export type Program = ExternalBinding['program']
 export type ExternalStatus = 'connected' | 'not-connected' | 'unknown'
-const PROGRAM_TEXT: Record<Program, string> = { td: 'TouchDesigner', 'td-par': 'TouchDesigner', blender: 'Blender', ableton: 'Ableton Live', max: 'Max', midi: 'MIDI 장치' }
+const PROGRAM_TEXT: Record<Program, string> = { td: 'TouchDesigner', 'td-par': 'TouchDesigner', blender: 'Blender', ableton: 'Ableton Live', max: 'Max', midi: 'MIDI 장치', mic: '마이크' }
 /** 이 명령들이 필요로 하는 외부 프로그램(노드·잇기) · 쓰는 것인지 */
 export function externalNeeds(ops: readonly Op[]): { program: Program; why: string; writes: boolean }[] {
   const out: { program: Program; why: string; writes: boolean }[] = []

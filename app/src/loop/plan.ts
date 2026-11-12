@@ -174,7 +174,7 @@ export const EXECUTOR_LABEL: Record<Executor, string> = { result: '결과 출력
  * 같은 노드라도 소리는 실제·그림은 MOCK일 수 있어 둘 다 말한다.
  */
 export function supportLine(m: Pick<GraphNode, 'kind' | 'mock' | 'external'>, executors: readonly Executor[]): string {
-  if (m.kind === 'external') return `${({ td: 'TouchDesigner', 'td-par': 'TouchDesigner', blender: 'Blender', ableton: 'Ableton Live', max: 'Max', midi: 'MIDI 장치' } as const)[m.external?.program ?? 'blender']} · 실제 프로그램 값`
+  if (m.kind === 'external') return `${({ td: 'TouchDesigner', 'td-par': 'TouchDesigner', blender: 'Blender', ableton: 'Ableton Live', max: 'Max', midi: 'MIDI 장치', mic: '마이크' } as const)[m.external?.program ?? 'blender']} · 실제 프로그램 값`
   if (m.kind === 'mapping') return '잇기 · 앱 중계'
   if (m.kind === 'output' && executors.includes('result')) return `${m.kind} · 결과 출력` // 무엇이 실제인지는 들어오는 노드가 말함(소리는 실제, 그림은 MOCK일 수 있음)
   const sound = executors.includes('web-audio'), picture = executors.includes('mock-visual')

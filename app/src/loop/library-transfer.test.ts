@@ -37,7 +37,7 @@ describe('CW-205 변조된 파일', () => {
   })
   it('모르는 종류·뿌리가 단계에 없음·경로 모양이 틀림 → 그 항목만 버리고 센다', () => {
     const good = ext('ok')
-    const bad = [{ ...ext('k1'), kind: 'script' }, { ...ext('k2'), rootPath: '/elsewhere' }, { ...ext('k3'), rootPath: 'C:\\Windows\\x' }, { ...ext('k4'), source: 'max' }]
+    const bad = [{ ...ext('k1'), kind: 'script' }, { ...ext('k2'), rootPath: '/elsewhere' }, { ...ext('k3'), rootPath: 'C:\\Windows\\x' }, { ...ext('k4'), source: 'photoshop' }] // EXT-TEAR-ANY(R3): max·ableton은 이제 아는 출처 — 정말 모르는 출처로 시험
     const r = importLibrary(emptyLibrary(), file([good, ...bad]))
     if ('error' in r) throw new Error(r.error)
     expect(r).toMatchObject({ added: 1, dropped: 4 })

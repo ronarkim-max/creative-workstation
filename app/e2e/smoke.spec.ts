@@ -173,6 +173,30 @@ test('기능 묶음 AI는 해당 값만 함께 제안하고, 작은 값 변경�
   await expect(page.getByRole('spinbutton',{name:'FM Index 값'})).toHaveValue('2.5')
 })
 
+test('AI-GROUP-ANY(R3): 고른 노드 아무거나 AI에게 맡긴다(Mapper) — 그 노드 값만 범위, 바로 적용 · 실행 취소 · 정해 둔 노드가 없는 작품에는 그 단추가 없다', async ({ page }) => {
+  await page.addInitScript(() => { (globalThis as any).__asked = []; (globalThis as any).creativeConnections = { askLocalAI: async (q: any) => { (globalThis as any).__asked.push(q.parameters.map((p: any) => `${p.nodeId}/${p.paramId}`)); return { model: 'test', summary: '세게', changes: [{ nodeId: 'node-mapper', paramId: 'amount', value: 0.9 }] } } } })
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
+  await expect(page.getByRole('button', { name: /AI 조정$/ })).toHaveCount(2)
+  await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+  const trigger = page.getByRole('button', { name: 'Mapper AI 조정', exact: true })
+  await trigger.click()
+  const dialog = page.getByRole('dialog', { name: '문맥 AI 제안' })
+  await expect(dialog).toContainText('Mapper · 이 노드의 값')
+  await dialog.getByLabel('AI에게 요청할 변경').fill('더 세게')
+  await dialog.getByRole('button', { name: '로컬 AI에게 제안 받기' }).click()
+  await expect(dialog).toContainText('바로 적용했어요')
+  const asked: string[][] = await page.evaluate(() => (globalThis as any).__asked)
+  expect(asked[0]!.every((k) => k.startsWith('node-mapper/'))).toBe(true) // AI에게 보인 범위 = 그 노드 값만
+  await dialog.getByRole('button', { name: '닫기', exact: true }).click()
+  await expect(page.getByRole('spinbutton', { name: 'Amount 값' })).toHaveValue('0.9')
+  await page.getByRole('button', { name: '실행 취소', exact: true }).click()
+  await expect(page.getByRole('spinbutton', { name: 'Amount 값' })).toHaveValue('0.6')
+  // FM 노드를 지우면 "FM 음색" 단추가 사라진다(전에는 남아 있다가 눌러야 오류)
+  await page.getByRole('button', { name: 'Audio FM (Mock)', exact: true }).click(); await page.keyboard.press('Delete')
+  await expect(page.getByRole('button', { name: 'FM 음색 AI 조정' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '생성과 움직임 AI 조정' })).toHaveCount(1)
+})
+
 test('기능 묶음 밖 AI 변경 거부와 좁은 화면 대화상자', async ({ page }) => {
   await page.addInitScript(() => { (globalThis as any).creativeConnections = { askLocalAI: async () => ({model:'test', summary:'잘못된 범위', changes:[{nodeId:'node-mapper',paramId:'amount',value:0.9}]}) } })
   await page.setViewportSize({width:390,height:844}); await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
