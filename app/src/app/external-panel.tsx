@@ -45,7 +45,8 @@ export function ExternalPanel({ store }: { store: DocumentStore }) {
   /** 잇기를 시작했을 때의 값 열쇠(잇는 동안만). 그 값이 없어져 고른 값이 바뀌면 그 순간부터 아무것도 내보내지 않는다(아래 효과가 잇기를 멈춤) */
   const linkedKey = useRef<string | null>(null)
   const stopping = useRef(false)
-  const out = linkedKey.current !== null && linkedKey.current !== chosenKey ? undefined : amount
+  const lost = linkedKey.current !== null && linkedKey.current !== chosenKey
+  const out = lost ? undefined : amount
   const send = async (target: 'max' | 'touchdesigner' | 'blender', inspect = false) => {
     if (!bridge || (!inspect && !valid)) return
     setBusy(true)
@@ -63,17 +64,17 @@ export function ExternalPanel({ store }: { store: DocumentStore }) {
 
   const quality = useSyncExternalStore(tdQualityStore.subscribe, tdQualityStore.get)
   const td = useExternalLink({
-    store, param: TD_PARAM, value: out, fromWire, name: 'TouchDesigner',
+    store, param: TD_PARAM, value: out, fromWire, paused: lost, name: 'TouchDesigner',
     start: bridge?.startTdLink, stop: bridge?.stopTdLink, subscribe: bridge?.onTdValue,
     sendOut: bridge?.sendOsc ? (value) => bridge.sendOsc({ target: 'touchdesigner', value }).then(() => ({ confirmed: false })) : undefined,
   })
   const max = useExternalLink({
-    store, param: TD_PARAM, value: out, fromWire, name: 'Max',
+    store, param: TD_PARAM, value: out, fromWire, paused: lost, name: 'Max',
     start: bridge?.startMaxLink, stop: bridge?.stopMaxLink, subscribe: bridge?.onMaxValue,
     sendOut: bridge?.sendOsc ? (value) => bridge.sendOsc({ target: 'max', value }).then(() => ({ confirmed: false })) : undefined,
   })
   const blender = useExternalLink({
-    store, param: TD_PARAM, value: out, fromWire, name: 'Blender',
+    store, param: TD_PARAM, value: out, fromWire, paused: lost, name: 'Blender',
     start: bridge?.startBlenderLink, stop: bridge?.stopBlenderLink, subscribe: bridge?.onBlenderValue,
     sendOut: bridge?.blenderRequest ? (value) => bridge.blenderRequest({ action: 'set', value }).then(() => ({ confirmed: true })) : undefined,
   })

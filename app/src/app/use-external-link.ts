@@ -23,10 +23,12 @@ export function useExternalLink(opts: {
   sendOut: ((value: number) => Promise<{ confirmed: boolean }>) | undefined
   /** EXT-LINK-ANY(R3): 선에서 오가는 0..1 값을 그 매개변수의 실제 범위 값으로(없으면 그대로 — 0..1 매개변수) */
   fromWire?: (wire: number) => number
+  /** 독립 검토 2차 #3: 잇던 대상이 없어져 멈추는 중 — 그 사이에 들어온 값도 넣지 않는다 */
+  paused?: boolean
 }) {
   const { store, param, value, name, start, stop, subscribe, sendOut } = opts
-  const wire = useRef(opts.fromWire)
-  useEffect(() => { wire.current = opts.fromWire })
+  const wire = useRef(opts.fromWire), paused = useRef(!!opts.paused)
+  useEffect(() => { wire.current = opts.fromWire; paused.current = !!opts.paused })
   const [linked, setLinked] = useState(false)
   const [message, setMessage] = useState('')
   const [linkState] = useState(() => new TdLinkState())
@@ -40,6 +42,7 @@ export function useExternalLink(opts: {
   useEffect(() => {
     if (!linked || !subscribe) return
     const unsubscribe = subscribe((incoming) => {
+      if (paused.current) return
       // 독립 검토(Codex 2026-11-12) #3: 숫자가 아닌 것이 오면 작품에 넣지 않는다(다리 쪽 검사에 기대지 않음)
       if (typeof incoming !== 'number' || !Number.isFinite(incoming)) { setMessage(`${name}에서 숫자가 아닌 값이 와서 버렸어요`); return }
       // 받은 값은 "이미 상대와 맞춰진 값"으로 기억한다 → 아래 나가는 쪽이 같은 값을 다시 보내지 않는다(고리 방지).

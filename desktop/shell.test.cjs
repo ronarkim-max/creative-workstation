@@ -49,6 +49,18 @@ test('PD-12 GAP-025 · MIC-INPUT-01 권한: MIDI(sysex 없음)와 소리만(마�
  // 독립 검토 #1: 요청한 주소가 없거나 다른 곳·안에 든 프레임·다른 출처면 맨 위 창이 우리 화면이어도 거절
  for(const d of [{mediaTypes:['audio']},{mediaTypes:['audio'],isMainFrame:true},{requestingUrl:uiUrl,mediaTypes:['audio']},{...ok,isMainFrame:false,mediaTypes:['audio']},{requestingUrl:'https://example.com/',isMainFrame:true,mediaTypes:['audio']},{requestingUrl:'file:///outside.html',isMainFrame:true,mediaTypes:['audio']},{...ok,mediaType:'audio',securityOrigin:'https://example.com'},{...ok,mediaType:'audio',embeddingOrigin:'https://example.com'},{...ok,mediaType:'audio',securityOrigin:null}])assert.equal(media(d),false,JSON.stringify(d));
  for(const u of ['https://example.com','file:///outside.html'])assert.equal(media({...ok,mediaTypes:['audio']},JSON.stringify(u)),false,u);
+ // 처리기째로(독립 검토 2차 #1): 확인 처리기는 출처 칸이 없을 때만 origin으로 채운다 — null·빈 글자·다른 출처는 거절
+ context.h={};vm.runInContext("hardenSession(new Proxy({},{get:(_,k)=>k==='setPermissionRequestHandler'?(f)=>{h.req=f}:k==='setPermissionCheckHandler'?(f)=>{h.chk=f}:new Proxy(function(){},{get:()=>()=>undefined,apply:()=>undefined})}))",context);
+ const chk=(origin,d)=>context.h.chk({getURL:()=>uiUrl},'media',origin,d);
+ assert.equal(chk('file://',{...ok,mediaType:'audio'}),true);
+ assert.equal(chk('https://example.com',{...ok,mediaType:'audio'}),false);
+ assert.equal(chk('file://',{...ok,mediaType:'audio',securityOrigin:null}),false);
+ assert.equal(chk('file://',{...ok,mediaType:'audio',securityOrigin:''}),false);
+ assert.equal(chk('file://',{isMainFrame:true,mediaType:'audio'}),false,'요청한 주소가 없으면 창 주소로 채우지 않는다');
+ assert.equal(chk('file://',{...ok,mediaType:'video'}),false);
+ let got=null;context.h.req({getURL:()=>uiUrl},'media',(v)=>{got=v},{...ok,mediaTypes:['audio']});assert.equal(got,true);
+ context.h.req({getURL:()=>uiUrl},'media',(v)=>{got=v},{mediaTypes:['audio']});assert.equal(got,false);
+ context.h.req({getURL:()=>uiUrl},'media',(v)=>{got=v},{...ok,mediaTypes:['audio','video']});assert.equal(got,false);
 });
 test('PK-16 (b) 분석 사본 IPC: 렌더러는 경로를 정하지 못함(열기 창만) · 기록에 없는 id는 읽지 않음 · 앱이 파일을 운영체제로 열지 않음',async()=>{
  const {ipc,frame,sender,calls}=shell();const ev={sender,senderFrame:frame};

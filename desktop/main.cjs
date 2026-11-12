@@ -81,7 +81,7 @@ function allowPermission(permission, url, details) {
 
 function hardenSession(ses) {
   ses.setPermissionRequestHandler((wc, permission, callback, details) => callback(allowPermission(permission, (details && details.requestingUrl) || (wc && wc.getURL && wc.getURL()), details)));
-  ses.setPermissionCheckHandler((wc, permission, origin, details) => allowPermission(permission, (details && details.requestingUrl) || (wc && wc.getURL && wc.getURL()), permission === 'media' ? { ...(details || {}), ...(typeof origin === 'string' && origin ? { securityOrigin: (details && details.securityOrigin) || origin } : {}) } : details));
+  ses.setPermissionCheckHandler((wc, permission, origin, details) => allowPermission(permission, (details && details.requestingUrl) || (wc && wc.getURL && wc.getURL()), permission === 'media' ? { ...(details || {}), ...((!details || details.securityOrigin === undefined) && typeof origin === 'string' && origin ? { securityOrigin: origin } : {}) } : details)); // 독립 검토 2차: 출처 칸이 **없을 때만** origin으로 채운다(null·빈 글자는 그대로 두어 거절되게)
   ses.webRequest.onBeforeRequest((details, callback) => {
     callback({ cancel: !isAllowedUrl(details.url) });
   });
