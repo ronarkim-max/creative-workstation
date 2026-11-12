@@ -222,7 +222,7 @@
 | PK-15 .maxpat 분석 | 읽기만 · real-app 없음 | 읽기만(쓰기 꺼 둠) · 공개 패치 1건 · 제어 고리 추정 표시(R3) | unit · real-app(M1·M2, 11-08) | 부분 완료 | 사용자가 준 새 패치 · `.amxd` |
 | PK-16 .blend/.toe 분석 | real-app 없음 | 읽기만 · 실제 .blend → 분석 사본 → 원리 → 도구(R1) · TD 장면 원리(R2, 시험 네트워크) | real-app(Windows, 내가 만든 파일) | 부분 완료 | 창작자 원본 2개(UA-004) |
 | PK-17 도구 재사용 | 요청 (2)(3) 보류 | 구현 · 재사용(R2)·조합(R3) | unit · e2e · 묶인 앱 · real-app(도구 저장) | 완료(개별 시험 대조 전) | 보류분 · Windows에서 B/C 작품에 손으로 |
-| PK-18 외부 쓰기 거래 | 계약만 · 다리 NOT STARTED | **구현** — 데스크톱·다리 연결 · 실기기 T1·T2·T3·T6 ✅ | real-app(TD) | 부분 완료 | T4 고친 뒤 미검증 · T5 · 다시 열기 |
+| PK-18 외부 쓰기 거래 | 계약만 · 다리 NOT STARTED | **구현** — 데스크톱·다리 연결 · 실기기 T1·T2·T3·T6 ✅ · **T4 ✅(11-13, Blender 복사본 → 실행 취소)** | real-app(TD · Blender) | 부분 완료 | T5(짓기 중 끊김) · 다시 열기 · 실행 취소 뒤 안내 글 남음 |
 | PK-19 UI/DX | PARTIAL · PR #89 미병합 | 그대로 + R1~R3 사용성 고침 | PR 안 시험 | 부분 완료 | 디자인 승인 |
 | PK-20 검증·배포 | 1단계 · Windows UNVERIFIED | 묶음 분리 · **묶인 앱 검사 `check:packaged`** · Windows ZIP 실행 확인 | 묶인 앱(Linux Electron) · real-app(Windows 실행) | 부분 완료 | golden 증거 패킷 · 다른 기기 · 30회 재연결 |
 | WIN-BUILD-Q | 대기 | 구현(`.github/workflows/windows.yml` · `tools/package-windows.sh`) — 릴리즈 올리기는 사용자 | Windows CI(a8c8c1c 3연속) | — | 지금 브랜치의 Windows CI는 안 돌림 |
