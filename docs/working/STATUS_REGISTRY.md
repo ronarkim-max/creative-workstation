@@ -37,7 +37,7 @@
 | LICENSE-BLENDER-Q (bpy 스크립트 라이선스) | APPROVED 11-05: 스크립트만 GPL | SPDX 표시(배포 때 전문 동봉) | — | `loop-c` | 11-05 |
 | EXT-ADOPT-Q (복사본 값 → 원래 OP) | APPROVED 11-05: 값만 | 구현 4eda39f | — | `loop-c` | 11-05 |
 | PHILOSOPHY-OPS-01 (철학을 모든 작업의 판단 기준으로, 모든 에이전트) | USER_STATED 11-05 | 운영 규칙 반영(`AGENTS.md`) | — | `loop-c` · `where.ts PHILOSOPHY-OPS-01` | 11-05 |
-| WIN-BUILD-Q (Windows 묶기·켜 보기 작업) | **대기**(권장: 손으로 시작하는 작업만) | NOT STARTED — 검토만 `DEV_CHECKS.md` §8 | — | — | 11-05 |
+| WIN-BUILD-Q (Windows 묶기·켜 보기 작업) **[낡음 → 맨 아래 "2026-11-12 R4-0 갱신" 표가 이김]** | **대기**(권장: 손으로 시작하는 작업만) | NOT STARTED — 검토만 `DEV_CHECKS.md` §8 | — | — | 11-05 |
 | Laya 채택·설치 | **미승인**(후보일 뿐) | NOT STARTED | — | — | 11-05 |
 | MESH-RESTORE-01 (그물 멈춤 → 자동 되돌리지 않음) | APPROVED 11-09 10:54 (권장안) | 구현: `MESH_AUTO_RESTORE=false` + 앱 전체 알림 "그대로 두기 / 원래대로(CAS)" · 결과 문장(되돌림 N · 사람이 바꾼 M은 둠) | unit 5 | `claude/pk-00-20-build` ee42a67 | 11-09 |
 | AUTOMATION-WRITE-01 (Live 자동화 파라미터 그물 쓰기 차단) | APPROVED 11-09 10:54 (권장안) | 구현: 다리 거절(PK-03) + 앱이 2초마다 refusedBy를 읽어 그 잇기 줄에 이유(사람 말) · 제어권 넘기기 `AUTOMATION_HANDOVER=false`(켜는 코드 없음) | unit 1 · 다리 fake-scheduler | ee42a67 | 11-09 · real-app UNVERIFIED |
@@ -115,7 +115,7 @@
 | CW-201 화면 조작 방식 = CLI | 시험 | unit/CLI | `tools/equivalence-ui.test.ts` |
 | CW-202 v2 → v3 겹침 이유 | 고침(전에도 몰래 잃지는 않음) | unit + fuzz 400 | `where.ts CW-202` |
 | CW-203 복구 경계 | 시험(형식 변경 없음) | unit | `recovery-bounds.test.ts` |
-| CW-204 라이브러리 저장소 | **설계만** — LIB-STORE-Q 승인 대기 | 측정 | `LIBRARY_STORE_CW204.md` |
+| CW-204 라이브러리 저장소 **[낡음 → 맨 아래 "2026-11-12 R4-0 갱신" 표가 이김]** | **설계만** — LIB-STORE-Q 승인 대기 | 측정 | `LIBRARY_STORE_CW204.md` |
 | CW-205 가져오기: 같은 ID 다른 내용 | 고침 | unit + e2e-fake | `where.ts CW-205` |
 | CW-206 답 없는 외부 실행 취소 정리 | 결함 고침 | unit(가짜 다리) — real-app 아님 | `where.ts CW-206` |
 | CW-207 신뢰 경계 | 시험 + 표 · 포트 가로채기 열린 위험 — PORT-TOKEN-Q 대기 | node(desktop) | `TRUST_BOUNDARY_CW207.md` |
@@ -129,10 +129,10 @@
 | CW-309 자원 수명 | PARTIAL(50회 계수기 없음) | e2e-fake | `P3_UCR_SLICE_CW300.md` |
 | CW-400 시계 이름·바꾸기 계약 | 구현 | unit + e2e | `P4_TIME_LATENCY_CW400.md` |
 | CW-401 Fast Path | 시험(앱 안) | unit | `fast-path.test.ts` |
-| CW-402 Shadow 준비·arm·commit | PARTIAL(모델만, UI·스레드·xrun 없음) | unit | `shadow.test.ts` |
+| CW-402 Shadow 준비·arm·commit **[낡음 → 맨 아래 "2026-11-12 R4-0 갱신" 표가 이김]** | PARTIAL(모델만, UI·스레드·xrun 없음) | unit | `shadow.test.ts` |
 | CW-403·404 지연·오디오 실측 | CONDITIONAL(사용자 PC) | — | `P4_TIME_LATENCY_CW400.md` |
 | CW-405 바퀴 비용 모델 | 첫 조각(CPU만) | unit | `perf-model.test.ts` |
-| CW-406·407 바깥 입력·원본 기록 | PARTIAL(장치·UI·포착 연결 없음) | unit | `sensor-input.test.ts` |
+| CW-406·407 바깥 입력·원본 기록 **[낡음 → 맨 아래 "2026-11-12 R4-0 갱신" 표가 이김]** | PARTIAL(장치·UI·포착 연결 없음) | unit | `sensor-input.test.ts` |
 | CW-408 입자 최적화 | 실측 병목 1개 고침(7.7→1.2ms, 비트 동일) | unit | `perf-model.test.ts` |
 | CW-500 결과의 실제 입자 → 만든 노드 | 구현 | unit + e2e + 화면 확인 | `P5_CAPTURE_CLOSURE_CW500.md` |
 | CW-501 한 번의 힘(상태) ≠ 규칙 바꾸기 | PARTIAL(입자만) · REQUIREMENT-GAP 닫음 | unit + e2e | `sim-live.ts` |
@@ -147,12 +147,12 @@
 | CW-602 나란히 보기 상태 설명 | PARTIAL(G2/G3) | 화면 글 | `result-stage.tsx` |
 | CW-603 실제 입자에서 이것만 가져오기 | 구현(입자) | unit | `p6.test.ts` |
 | CW-604 이을 곳 후보 | PARTIAL(화면 없음) | unit | `bindings.ts` |
-| CW-605·606 매크로 vs 도구 · 스킬 생명주기·판 고정 | PARTIAL(G5, 저장소·화면 없음) | unit | `skill.ts` |
+| CW-605·606 매크로 vs 도구 · 스킬 생명주기·판 고정 **[낡음 → 맨 아래 "2026-11-12 R4-0 갱신" 표가 이김]** | PARTIAL(G5, 저장소·화면 없음) | unit | `skill.ts` |
 | CW-607 시험 B 전체 | CONDITIONAL(G3/G5) | — | `P6_BRANCH_SKILL_CW600.md` |
 | CW-700 능력 목록(한 출처) · AI 파티클 묶음 고정 이름 고침 | 구현 | unit(CLI) | `P7_AI_MAKING_CW700.md` |
-| CW-701 AI 작업 계약 | PARTIAL(화면 연결·Shadow·작은 건 바로 없음) | unit | `P7_AI_MAKING_CW700.md` |
+| CW-701 AI 작업 계약 **[낡음 → 맨 아래 "2026-11-12 R4-0 갱신" 표가 이김]** | PARTIAL(화면 연결·Shadow·작은 건 바로 없음) | unit | `P7_AI_MAKING_CW700.md` |
 | CW-702 AI 구조 제안 계약 | PARTIAL(가짜 답, 화면 없음) | unit | `ai-plan.ts` |
-| CW-703 식 노드(자바스크립트 아님) | 첫 조각 + PD-07 이름 붙인 상태·dt · 식 소리(샘플마다, AudioWorklet) · 임의 코드는 CODE-NODE-Q 대기 | unit + e2e(진짜 AudioWorklet) + 화면 확인 | `model/expr.ts` · `loop/expr-voice.ts` · `PD07_SOUND_LAW.md` |
+| CW-703 식 노드(자바스크립트 아님) **[낡음 → 맨 아래 "2026-11-12 R4-0 갱신" 표가 이김]** | 첫 조각 + PD-07 이름 붙인 상태·dt · 식 소리(샘플마다, AudioWorklet) · 임의 코드는 CODE-NODE-Q 대기 | unit + e2e(진짜 AudioWorklet) + 화면 확인 | `model/expr.ts` · `loop/expr-voice.ts` · `PD07_SOUND_LAW.md` |
 | CW-704 제한된 고치기 반복 | PARTIAL(가짜 답) | unit | `ai-plan.ts` |
 | CW-705 차용 기법 기록 | 문서 | — | `P7_AI_MAKING_CW700.md` |
 | CW-706·707 AI 과제 비교·다중 모델 | CONDITIONAL(실제 모델·앱·비용) | — | `P7_AI_MAKING_CW700.md` |
@@ -175,24 +175,24 @@
 
 | PK-01 Windows CI 복구 | IMPLEMENTED(PR #67 통합) — 같은 SHA windows 3연속 통과(a8c8c1c), 실패 주입 7종, 퓨즈 실측 · 이전: 원인 2개 고침(포장 누락 mcp-hub.cjs / CSS 절대 경로·data: 글꼴). **원인은 정황 확정**: 고친 뒤 부팅·smoke 통과, 고치기 전 판을 부팅 확인으로 돌린 기록은 없음(독립 검토) | de20838 windows 전체 통과 1/3 · check 통과 | **UNVERIFIED** | 같은 SHA 3연속 통과·사용자 PC ZIP 열림 남음 · `pk-reports/PK-01.md` |
 | PK-02 Blender MCP 뒤 그림 복귀 | IMPLEMENTED — 영구 꺼짐 → 쉬었다 다시(Breaker) · 장 번호(짓기 끝난 뒤 기준) · reset/status · 파일 열기에도 이어짐 · 재연결 30번 누수 없음 · 네 상태 따로 · 최소화 이유(PR #69 통합) | fake-sdk python 77 · loopback node · unit | 독립 검토 반영(1차) | **real-app 안 함**(새 다리를 사용자 Blender에 설치해야 함 — 승인 대기) · `pk-reports/PK-02.md` |
-| PK-03 Live 쓰기 멈춤 | PARTIAL(PR #68 통합: Max 같은 꼴 고침·재연결 소란·trace·쓰기 가능 판정·사람 우선·검토 반영 · 그물 멈춤 자동 되돌리기는 끔 MESH-RESTORE-Q) — 1차: 쓰기마다 전체 구조 다시 읽던 것 제거 · 쓰기 대기열(틱에서, 최신만) · 끊기면 쓰기 버림 · 멈출 때 CAS 되돌리기 · 기록(stats) | fake-scheduler node 7(+기존 bridges) · 옛/새 LOM 호출 비교 10번/초 48,840→5,021/s | **UNVERIFIED** | **real-app 안 함**(빈 시험 세트에서 10분 — 3A-PK03) · `LIVE_WRITE_SAFE`는 꺼 둔 채 · `pk-reports/PK-03.md` |
+| PK-03 Live 쓰기 멈춤 **[낡음 → 맨 아래 "2026-11-12 R4-0 갱신" 표가 이김]** | PARTIAL(PR #68 통합: Max 같은 꼴 고침·재연결 소란·trace·쓰기 가능 판정·사람 우선·검토 반영 · 그물 멈춤 자동 되돌리기는 끔 MESH-RESTORE-Q) — 1차: 쓰기마다 전체 구조 다시 읽던 것 제거 · 쓰기 대기열(틱에서, 최신만) · 끊기면 쓰기 버림 · 멈출 때 CAS 되돌리기 · 기록(stats) | fake-scheduler node 7(+기존 bridges) · 옛/새 LOM 호출 비교 10번/초 48,840→5,021/s | **UNVERIFIED** | **real-app 안 함**(빈 시험 세트에서 10분 — 3A-PK03) · `LIVE_WRITE_SAFE`는 꺼 둔 채 · `pk-reports/PK-03.md` |
 | PK-04 공통 실행 계약 | IMPLEMENTED — `loop/executor-contract.ts`(읽어 내는 계약, 저장 형식 불변) | unit 8 | **UNVERIFIED** | W1 FM 노드 mock 플래그 불일치 발견 → 고침(작품 1에서만, fixture 한 줄) · `pk-reports/PK-04.md` |
 | PK-05 선택 계약 v0 | 계약 `loop/selection-contract.ts` + 결과 화면 연결(앱 그림·TD 합성 위 장 근거·오래된 장) · `pk-reports/PK-05.md` `loop/result-selection.ts`(고른 것 → 누가 만들었나·근거, 고른 물체 패널) | unit 5 · e2e 1줄(artwork PD-03, CI) | **UNVERIFIED** | TD 장 번호·받은 시각(오래된 장 판정)은 B 다음 일 · TD/Blender 물체 고르기는 PK-06·07 |
-| PK-18 외부 쓰기 거래 | 계약 v0만 — `loop/external-transaction.ts`(상태 기계·기록) · 데스크톱·다리 연결 NOT STARTED(C 배정) | unit 5 | **UNVERIFIED** | 이 전까지 새 자동 쓰기 켜지 않음(사용자 규칙 5) |
-| PK-12 AI 관찰 루프 | PARTIAL — 1단계 `loop/evidence-observer.ts`(고치기 반복에 실행 계약 근거, 새로 생긴 문제만) · AI 패널 연결 | unit 3 | **UNVERIFIED** | 실제 AI 두 경로 비교·PCM/선택 증거 묶음 남음 · `pk-reports/PK-12.md` |
+| PK-18 외부 쓰기 거래 **[낡음 → 맨 아래 "2026-11-12 R4-0 갱신" 표가 이김]** | 계약 v0만 — `loop/external-transaction.ts`(상태 기계·기록) · 데스크톱·다리 연결 NOT STARTED(C 배정) | unit 5 | **UNVERIFIED** | 이 전까지 새 자동 쓰기 켜지 않음(사용자 규칙 5) |
+| PK-12 AI 관찰 루프 **[낡음 → 맨 아래 "2026-11-12 R4-0 갱신" 표가 이김]** | PARTIAL — 1단계 `loop/evidence-observer.ts`(고치기 반복에 실행 계약 근거, 새로 생긴 문제만) · AI 패널 연결 | unit 3 | **UNVERIFIED** | 실제 AI 두 경로 비교·PCM/선택 증거 묶음 남음 · `pk-reports/PK-12.md` |
 | PK-08 소리 구간 선택 | IMPLEMENTED(PR #70 통합 + 결과 화면 '소리 고르기') — 목소리별 탭·STFT 대역 몫·이유·규칙 열기·뜯기·다른 소리에 잇기 | unit 26 · jsdom · e2e 3(로컬 CI) | UNVERIFIED | 귀로 듣기·외부 소리(Max·Live) 범위 밖 · `pk-reports/PK-08.md` |
-| PK-06 Blender 물체 선택 | IMPLEMENTED(다리·해석·패널 + 앱 연결 통합) · R0-PICK-TRACE-01: "구조에서 보기"가 고른 물체를 구조에서 골라 줌(코드·unit·브라우저, **네이티브 UNVERIFIED**) | real-app(295eff8 B-b·B-c, 11-11 EXTERNAL-PATH Cube 면 4) · 구조 추적 고침은 unit + e2e-fake | **UNVERIFIED** | `pk-reports/PK-06.md` · `pk-reports/R0-PICK-TRACE-01.md` |
+| PK-06 Blender 물체 선택 **[낡음 → 맨 아래 "2026-11-12 R4-0 갱신" 표가 이김]** | IMPLEMENTED(다리·해석·패널 + 앱 연결 통합) · R0-PICK-TRACE-01: "구조에서 보기"가 고른 물체를 구조에서 골라 줌(코드·unit·브라우저, **네이티브 UNVERIFIED**) | real-app(295eff8 B-b·B-c, 11-11 EXTERNAL-PATH Cube 면 4) · 구조 추적 고침은 unit + e2e-fake | **UNVERIFIED** | `pk-reports/PK-06.md` · `pk-reports/R0-PICK-TRACE-01.md` |
 | PK-07 TD 합성 선택 | IMPLEMENTED(TD 다리·앱 어댑터·결과 화면 연결) | real-app(295eff8 T-a~T-c) | **UNVERIFIED** | 몫은 "재구성" 등급 · `pk-reports/PK-07.md` |
 | PK-09 조각 상태·궤적 | IMPLEMENTED(구간별 EXACT/BOUNDED/DIVERGED/UNVERIFIED) | unit · e2e(브라우저) | **UNVERIFIED** | `pk-reports/PK-09.md` |
 | PK-10 다른 작품에 이식 | IMPLEMENTED(mount·plan-form-reach 반영) | unit · e2e(브라우저) — 한 세션 한 바퀴 `e2e/r0-one-lap.spec.ts` | **UNVERIFIED** | `pk-reports/PK-10.md` |
 | PK-11 분기·부분 채택·충실도 | IMPLEMENTED(STATE-SWITCH-01·TIMELINE-EDIT-01 포함) | unit · e2e(브라우저) | **UNVERIFIED** | `pk-reports/PK-11.md` |
-| PK-13 새 계산법 | **GATED**(ADR-02 결정 전) — 설계 비교만, 제품 코드 없음 | — | — | PR #90(미병합, 비교 보고 미완성) |
+| PK-13 새 계산법 **[낡음 → 맨 아래 "2026-11-12 R4-0 갱신" 표가 이김]** | **GATED**(ADR-02 결정 전) — 설계 비교만, 제품 코드 없음 | — | — | PR #90(미병합, 비교 보고 미완성) |
 | PK-14 기여·인과 검증 | IMPLEMENTED(앱 안 개입 실험) · 외부 개입은 설계만(꺼 둠) | unit · e2e(기록 궤적 위) | **UNVERIFIED** | `pk-reports/PK-14.md` |
-| PK-15 .maxpat 분석 | IMPLEMENTED(읽기만) · `MAXPAT_WRITE_ENABLED=false` | unit · fixture | **UNVERIFIED** | real-app 없음 · `pk-reports/PK-15.md` |
-| PK-16 .blend/.toe 분석 | IMPLEMENTED(읽기만 · 분석 사본 (b) 반영) · `EPL_SOURCE_EXPERIMENTS=false` | fake-sdk · unit · e2e-fake | **UNVERIFIED** | 권한 있는 실제 파일로 real-app 없음 · `pk-reports/PK-16.md` |
-| PK-17 도구(Skill) 재사용 | IMPLEMENTED · 요청 (2)(3) 보류 | unit · e2e(브라우저) | **UNVERIFIED** | `pk-reports/PK-17.md` |
+| PK-15 .maxpat 분석 **[낡음 → 맨 아래 "2026-11-12 R4-0 갱신" 표가 이김]** | IMPLEMENTED(읽기만) · `MAXPAT_WRITE_ENABLED=false` | unit · fixture | **UNVERIFIED** | real-app 없음 · `pk-reports/PK-15.md` |
+| PK-16 .blend/.toe 분석 **[낡음 → 맨 아래 "2026-11-12 R4-0 갱신" 표가 이김]** | IMPLEMENTED(읽기만 · 분석 사본 (b) 반영) · `EPL_SOURCE_EXPERIMENTS=false` | fake-sdk · unit · e2e-fake | **UNVERIFIED** | 권한 있는 실제 파일로 real-app 없음 · `pk-reports/PK-16.md` |
+| PK-17 도구(Skill) 재사용 **[낡음 → 맨 아래 "2026-11-12 R4-0 갱신" 표가 이김]** | IMPLEMENTED · 요청 (2)(3) 보류 | unit · e2e(브라우저) | **UNVERIFIED** | `pk-reports/PK-17.md` |
 | PK-19 UI/DX | PARTIAL(키보드·고대비 고침) — **미병합 PR #89** | PR 안 시험만(통합 브랜치에서 안 돎) | **UNVERIFIED** | 사용자 지시로 중단된 부분 작업 |
-| PK-20 검증·배포 | IMPLEMENTED 1단계(시험용·배포용 묶음 분리) | Linux에서 실제 Electron 바이너리(E3) | **UNVERIFIED** | Windows 실행·사용자 PC real-app UNVERIFIED · `pk-reports/PK-20.md` |
+| PK-20 검증·배포 **[낡음 → 맨 아래 "2026-11-12 R4-0 갱신" 표가 이김]** | IMPLEMENTED 1단계(시험용·배포용 묶음 분리) | Linux에서 실제 Electron 바이너리(E3) | **UNVERIFIED** | Windows 실행·사용자 PC real-app UNVERIFIED · `pk-reports/PK-20.md` |
 
 > 위 12줄은 2026-11-11 R0 인벤토리에서 보고서 머리말·요청 반영 기록·`REAL_APP_CHECKLIST.md` 2C를 옮긴 것(등급을 올리지 않음, 보고서 본문 전체를 다시 검토한 것은 아님). 앞의 PK-12·PK-18·PK-08 줄은 통합 전 상태로 적혀 있어 낡았을 수 있다 — 고치지 않고 둠(보고서가 정본).
 
@@ -203,8 +203,48 @@
 | R0-STATE-REDO-01 | IMPLEMENTED | unit · 브라우저 | Codex PASS(고침 1/3, 좁은 계약만) | `pk-reports/R0-STATE-REDO-01.md` |
 | R0-STATE-FEEDBACK-01 | WIP 보존 — **고침 3/3 소진 · UNVERIFIED**(가끔 알림이 안 보이는 원인 미확정) | unit · 브라우저 · 네이티브 일부 | 미통과 | 네 번째 고침은 사용자 재승인 뒤에만 · `orca-handoff-20261111/R0-STATE-FEEDBACK-01-FINAL-STOP.md` |
 | R0-EXTERNAL-PATH-01 | 진단(제품 변경 없음) — Blender 실기기 관찰 확보 · 원문 게이트 미완(BLOCKED) | real-app(Blender, 11-11) | 대기 | `pk-reports/R0-EXTERNAL-PATH-01.md` |
-| R0-PICK-TRACE-01 | 코드·시험 제출 · **PT05 네이티브 UNVERIFIED**(완료 아님) | unit · e2e-fake | 대기 | `pk-reports/R0-PICK-TRACE-01.md` |
+| R0-PICK-TRACE-01 **[낡음 → 맨 아래 "2026-11-12 R4-0 갱신" 표가 이김]** | 코드·시험 제출 · **PT05 네이티브 UNVERIFIED**(완료 아님) | unit · e2e-fake | 대기 | `pk-reports/R0-PICK-TRACE-01.md` |
 | R0-BENCH-CLIP | 고침(라이브러리 서랍 안 조각 작업대 글·닫기 단추가 오른쪽으로 잘림) | 브라우저 화면 재기·사진 | 없음 | `R0_DEMO00_INVENTORY_20261111.md` F-2 |
 | R0 한 바퀴(한 세션) | 시험 추가 `e2e/r0-one-lap.spec.ts` | e2e(브라우저) | 없음 | 외부 프로그램·실제 AI·Windows 없음 |
 | OPS-COST-01 | IMPLEMENTED(`tools/orca-pipeline/`) | 파이프라인 시험 17 | Codex PASS(고침 2/3) | 제품 기능 아님 · `pk-reports/OPS-COST-01.md` |
 | R0-NOTICE-SWALLOW-01 | 고침(앞 알림이 닫히는 순간에 온 새 알림이 삼켜짐 — FEEDBACK "가끔 안 보임"의 재현된 원인) | e2e(브라우저, 고치기 전 빨강) | 없음 | 고친 뒤 전체 검사 안 돌림 · `pk-reports/R0-NOTICE-SWALLOW-01.md` |
+
+## 2026-11-12 R4-0 갱신 — 낡은 줄 바로잡기 + R1~R3 (근거: `R4_PRECHECK_AUDIT_20261112.md` · `CURRENT_STATE.md` R1~R3 · `REAL_APP_CHECKLIST.md`)
+- 위 표들과 다르면 **이 표가 이긴다**(옛 줄은 지우지 않고 표시만 함). 등급은 올리지 않았다 — 실기기 칸은 `REAL_APP_CHECKLIST.md`에 줄이 있는 것만.
+- **한계:** 이 갱신은 구현자(Claude) 자체 감사에 기댄다(독립 검토 아님). 감사는 조건 139개를 읽고 증거를 이었지만, 원문 "시험" 줄의 **개별 수용 시험을 하나씩 대조하지는 않았다** — 그러므로 아래 "감사 판정"의 **완료도 "전수 검증 완료"가 아니다**. 개별 대조가 끝난 항목만 따로 "대조함"이라고 적는다(지금 0개).
+
+| ID | 예전 등록부 | 지금 상태(11-12) | 최고 시험 등급 | 감사 판정 | 남은 것 |
+|---|---|---|---|---|---|
+| PK-03 Live 쓰기 멈춤 | PARTIAL | PARTIAL 그대로 — H1~H6 끝난 기록 없음 | fake-sdk · real-app 일부(L1~L6) | 부분 완료 | hang 0을 10분·2중 고리로 · Live 세트 필요 |
+| PK-06 Blender 물체 선택 | 네이티브 UNVERIFIED | 구현 · "구조에서 보기" 실기기 확인(R1 PT05) | real-app(Windows Blender 5.2) | 부분 완료 | GN 인스턴스·가려진 물체·여러 카메라 |
+| PK-12 AI 관찰 루프 | PARTIAL 1단계 | PARTIAL — 실제 Claude 값 제안은 실기기에서 됨(R1·R3) | unit · real-app(값 제안만) | 부분 완료 | PCM/영상 증거 묶음을 실제 모델에 · 두 경로 비교 |
+| PK-13 새 계산법 | GATED(비교 미완성, PR #90) | **GATED 그대로 · 제품 코드 0** — 비교·측정 보고는 끝남(`pk-reports/ADR-02-comparison-R3.md`, PR #96) | 측정 스크립트만 | 미구현 | **ADR-02 결정(R3-Q2)** |
+| PK-15 .maxpat 분석 | 읽기만 · real-app 없음 | 읽기만(쓰기 꺼 둠) · 공개 패치 1건 · 제어 고리 추정 표시(R3) | unit · real-app(M1·M2, 11-08) | 부분 완료 | 사용자가 준 새 패치 · `.amxd` |
+| PK-16 .blend/.toe 분석 | real-app 없음 | 읽기만 · 실제 .blend → 분석 사본 → 원리 → 도구(R1) · TD 장면 원리(R2, 시험 네트워크) | real-app(Windows, 내가 만든 파일) | 부분 완료 | 창작자 원본 2개(UA-004) |
+| PK-17 도구 재사용 | 요청 (2)(3) 보류 | 구현 · 재사용(R2)·조합(R3) | unit · e2e · 묶인 앱 · real-app(도구 저장) | 완료(개별 시험 대조 전) | 보류분 · Windows에서 B/C 작품에 손으로 |
+| PK-18 외부 쓰기 거래 | 계약만 · 다리 NOT STARTED | **구현** — 데스크톱·다리 연결 · 실기기 T1·T2·T3·T6 ✅ | real-app(TD) | 부분 완료 | T4 고친 뒤 미검증 · T5 · 다시 열기 |
+| PK-19 UI/DX | PARTIAL · PR #89 미병합 | 그대로 + R1~R3 사용성 고침 | PR 안 시험 | 부분 완료 | 디자인 승인 |
+| PK-20 검증·배포 | 1단계 · Windows UNVERIFIED | 묶음 분리 · **묶인 앱 검사 `check:packaged`** · Windows ZIP 실행 확인 | 묶인 앱(Linux Electron) · real-app(Windows 실행) | 부분 완료 | golden 증거 패킷 · 다른 기기 · 30회 재연결 |
+| WIN-BUILD-Q | 대기 | 구현(`.github/workflows/windows.yml` · `tools/package-windows.sh`) — 릴리즈 올리기는 사용자 | Windows CI(a8c8c1c 3연속) | — | 지금 브랜치의 Windows CI는 안 돌림 |
+| CW-204 라이브러리 저장소 | 설계만 | 파일 저장소 구현(`desktop/library-store.cjs`) · Windows에서 파일로 남음 | unit · node · real-app | 부분 완료 | 대량 캡처·손상·부분 쓰기 측정 |
+| CW-402 Shadow | 모델만 | 모델 + e2e shadow-apply·scene | unit · e2e | 부분 완료 | UI 전체·스레드·xrun · GAP-008 결정 |
+| CW-406·407 바깥 입력 | 장치·UI 없음 | MIDI·마이크 입력 노드(가짜 장치 e2e) · Live 노브 실기기(L5) | unit · e2e · real-app(L5만) | 부분 완료 | **실제 MIDI·마이크 장치** |
+| CW-605 도구 고치기·새 판 | PARTIAL(화면 없음) | 구현(저장·고치기·새 판·휴지통) | unit · e2e · real-app(저장) | 완료(개별 시험 대조 전) | — |
+| CW-606 스킬 생명주기 | PARTIAL | 시험 통과/등록 분리 · 판 고정 | unit · e2e | 부분 완료 | 권한 · AI 초안 |
+| CW-701 AI 작업 계약 | 화면 연결 없음 | 화면 연결 · 범위 = 고른 노드 아무거나(R3) · 바로/검토 | unit · e2e · real-app(Claude) | 부분 완료 | 비용·권한 경계 표시 |
+| CW-703 식 노드 | 첫 조각 | 식 노드·식 소리(진짜 AudioWorklet) · 묶인 앱 통과 | unit · e2e · 묶인 앱 | 완료(개별 시험 대조 전) | 임의 코드는 ADR-02 |
+| R0-PICK-TRACE-01 | PT05 UNVERIFIED | PT05 실기기 확인(11-12 07:1x, 새 공장 Blender) | real-app | — | TD 쪽(PICK-TRACE-02)은 전용 TD 프로젝트 필요 |
+
+### R1~R3에서 생긴 것
+| 작업 | 상태 | 최고 시험 등급 | 독립 검토 | 비고 |
+|---|---|---|---|---|
+| PACKAGED-E2E(R1) 묶인 앱 화면 시험 | 구현 — 11-12 R3-034cf7d: 58 중 56 통과 → 제외 목록·시간 한도 고친 뒤 다시(결과는 `CURRENT_STATE.md`) | 묶인 앱 | 없음 | `where.ts PACKAGED-E2E` |
+| TEAR-SEPARATE-01(R2) 움직임·빛 따로 뜯기 | 구현 | real-app(Blender 5.2) | 없음 | PR #95 |
+| AI-GROUP-ANY · EXT-LINK-ANY(R3) | 구현 | e2e · real-app(R3-c1067e6) | Codex 2차: 차단 결함 없음 | 양방향 잇기 실기기 안 함 |
+| MIC-INPUT-01(R3) 마이크 입력 | 구현 — **실장치 미검증** | unit · e2e(가짜) · 묶인 앱 권한 | Codex 2차: 차단 결함 없음 | 사용자 없이 안 켬 |
+| EXT-TEAR-ANY(R3) Max·Live 단계 뜯기(보관만) | 구현 — Max 실기기 ✅(11-12) · **Live 미검증** | real-app(Max 9) | 없음 | 꽂기는 없음(그렇게 말함) |
+| ADR-02 비교·측정(R3) | 보고만(제품 코드 0) | 측정 스크립트 | Codex: PASS-WITH-NOTES | R3-Q2 대기 |
+| MIC-LINE-OVERLAP(11-12 실기기에서 찾음) | 고침 | e2e | 없음 | Windows 재확인 안 함 |
+| 흔들리던 시험 3개(PD07-POLL-BUDGET · STATE-REDO-FLOW-WAIT · PACKAGED-TIMEOUT) | 원인 확정 · 기다림만 조건 기반으로(기준 그대로) | 고친 뒤 18/18 반복 | 없음 | `where.ts <ID>` |
+| R0-STATE-FEEDBACK-01 | 그대로 — 고침 3/3 소진 · UNVERIFIED | — | 미통과 | 네 번째는 사용자 재승인 뒤 |
+
