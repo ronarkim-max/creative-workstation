@@ -283,7 +283,7 @@ export function ResultStage({ morph, publishClock = true, project, active, revis
         const voiceText = [...ev.voices].map(([id, s]) => { const r = v?.exprReports.get(id); return `${id}:${s.x.toFixed(3)}${s.prog ? '' : '?'}${r ? `:${r.bad}/${r.clipped}/${r.n}` : ''}` }).join(',')
         if (el.dataset.exprVoices !== voiceText) el.dataset.exprVoices = voiceText
         // EXPR-CLOSURE-01: 소리 스레드가 잰 식 계산 부하(예산의 %)와 돈 길 — 잰 값이 있을 때만
-        const loadText = [...ev.voices.keys()].map((id) => { const l = v?.exprLoad(id), r = v?.exprReports.get(id); return l === null || l === undefined ? '' : `${id}:${r?.mode ?? '?'}:${l.toFixed(1)}` }).filter(Boolean).join(',')
+        const loadText = [...ev.voices.keys()].map((id) => { const l = v?.exprLoad(id), r = v?.exprReports.get(id); return l === null || l === undefined ? '' : `${id}:${r?.mode ?? '?'}:${l.toFixed(1)}:${r?.clock ?? '?'}` }).filter(Boolean).join(',')
         if (el.dataset.exprLoad !== loadText) el.dataset.exprLoad = loadText
         if (v && el.dataset.exprEngine !== v.exprEngine) el.dataset.exprEngine = v.exprEngine
         const sounding = v?.state === 'on'

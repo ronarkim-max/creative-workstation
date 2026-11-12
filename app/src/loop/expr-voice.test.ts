@@ -61,6 +61,14 @@ describe('소리 스레드 처리기 = 메인 쪽 계산(같은 뜻)', () => {
     proc.port.onmessage!({ data: { prog: { ast: { k: 'call', fn: 'constructor', args: [{ k: 'num', v: 1 }] }, sets: [{ i: 0, e: { k: 'nope' } }], n: 1 } } })
     const out = new Float32Array(4096); for (let i = 0; i < 4096; i += 128) { const blk = new Float32Array(128); proc.process([], [[blk]], { x: new Float32Array([0]), level: new Float32Array([1]) }); out.set(blk, i) }
     expect(out.every((v) => v === 0)).toBe(true)
+    expect((reports[0] as { mode: string }).mode).toBe('closure')
+    // 해석기 길도 같은 거절(물려받은 이름 constructor를 함수로 부르지 않음) · 해석기 길에서는 묶지 않는다(끄는 스위치가 묶기까지 건너뜀)
+    const w2 = worklet(16000); w2.proc.port.onmessage!({ data: { interp: true, prog: { ast: { k: 'call', fn: 'constructor', args: [{ k: 'num', v: 1 }] }, sets: [], n: 0 } } })
+    const blk2 = new Float32Array(128); for (let i = 0; i < 4096; i += 128) w2.proc.process([], [[blk2]], { x: new Float32Array([0]), level: new Float32Array([1]) })
+    expect(blk2.every((v) => v === 0)).toBe(true)
+    expect((w2.reports[0] as { mode: string; bad: number; clock: string }).mode).toBe('interp'); expect((w2.reports[0] as { bad: number }).bad).toBe(4096)
+    expect((w2.proc as unknown as { out: unknown }).out).toBeNull()
+    expect(['performance', 'date']).toContain((w2.reports[0] as { clock: string }).clock)
     expect((reports[0] as { bad: number }).bad).toBe(4096) // 첫 보고(4000샘플을 넘긴 덩어리 끝 = 4096)까지 전부 깨진 샘플로 셈
   })
   it('깨진 샘플(log 음수)은 0으로 내고 세어서 알린다 · 식이 없으면 조용', () => {

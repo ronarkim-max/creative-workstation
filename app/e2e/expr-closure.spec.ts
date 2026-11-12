@@ -11,7 +11,7 @@ import { recordedAtLeast } from './wait.ts'
 const BIG = Array.from({ length: 30 }, (_, k) => `sin(2 * pi * ${110 + k * 7} * t) / ${k + 1}`).join(' + ')
 const VOICE = '주기 배가 혼돈 소리(AI)'
 
-async function loadOf(page: Page, query: string): Promise<{ mode: string; median: number; text: string | null }> {
+async function loadOf(page: Page, query: string): Promise<{ mode: string; median: number; text: string | null; clock: string; all: number[] }> {
   await page.goto(`/?start=work1${query}`)
   await recordedAtLeast(page, 0.5)
   await page.getByLabel('작품 파일 열기').setInputFiles({ name: 'W3-ai-chaos-voice.v3.json', mimeType: 'application/json', buffer: readFileSync(new URL('../fixtures/benchmarks/W3-ai-chaos-voice.v3.json', import.meta.url)) })
@@ -26,16 +26,16 @@ async function loadOf(page: Page, query: string): Promise<{ mode: string; median
   const canvas = page.getByTestId('clean-result-canvas')
   await expect(canvas).toHaveAttribute('data-expr-engine', 'ready')
   await expect(canvas).toHaveAttribute('data-expr-load', /:(closure|interp):[\d.]+/, { timeout: 15_000 })
-  const xs: number[] = []; let mode = ''
+  const xs: number[] = []; let mode = '', clock = ''
   for (let i = 0; i < 16; i++) { // 보고는 0.25초마다 — 16번(약 4초) 읽어 중앙값
     await page.waitForTimeout(260)
-    const m = /:(closure|interp):([\d.]+)/.exec((await canvas.getAttribute('data-expr-load')) ?? '')
-    if (m) { mode = m[1]!; xs.push(Number(m[2])) }
+    const m = /:(closure|interp):([\d.]+):(\w+)/.exec((await canvas.getAttribute('data-expr-load')) ?? '')
+    if (m) { mode = m[1]!; xs.push(Number(m[2])); clock = m[3]! }
   }
   xs.sort((a, b) => a - b)
   const text = await page.getByTestId('expr-load').first().textContent().catch(() => null)
   await expect(canvas).toHaveAttribute('data-expr-voices', /:0\/\d+\/\d+/) // 깨진 샘플 0(큰 식이 제대로 돎)
-  return { mode, median: xs[Math.floor(xs.length / 2)] ?? Number.NaN, text }
+  return { mode, median: xs[Math.floor(xs.length / 2)] ?? Number.NaN, text, clock, all: xs }
 }
 
 test('EXPR-CLOSURE-01: 큰 식 소리가 실제 소리 스레드에서 묶은 길로 돌고(보고가 그렇게 말함), 같은 식의 해석기보다 계산 부하가 낮다 · 화면에 "계산 N%"가 보인다 @realtime', async ({ page }) => {
@@ -43,7 +43,7 @@ test('EXPR-CLOSURE-01: 큰 식 소리가 실제 소리 스레드에서 묶은 �
   const interp = await loadOf(page, '&exprInterp=1')
   const closure = await loadOf(page, '')
   test.info().annotations.push({ type: 'expr-load-percent', description: `해석기 ${interp.median} → 묶음 ${closure.median}` })
-  console.log(`[expr-closure] 소리 스레드 부하(예산의 %): 해석기 ${interp.median} → 묶음 ${closure.median}`)
+  console.log(`[expr-closure] 소리 스레드 식 계산 고리(예산의 %, 시계 ${closure.clock}): 해석기 중앙 ${interp.median} [${interp.all[0]}~${interp.all.at(-1)}] → 묶음 중앙 ${closure.median} [${closure.all[0]}~${closure.all.at(-1)}]`)
   expect(interp.mode).toBe('interp')
   expect(closure.mode).toBe('closure')
   expect(closure.text ?? '').toMatch(/^계산 /)

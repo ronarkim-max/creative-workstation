@@ -135,7 +135,8 @@ export function evalExpr(e: Expr, x: number, t: number, prev = 0, px = 0, dt = 0
 /**
  * ADR-02 ① 닫힘 함수 묶기(EXPR-CLOSURE-01, 사용자 위임 2026-11-12 22:19) — 식 트리를 **한 번** 훑어 작은 함수들의 사슬로 만든다.
  * 자바스크립트 글을 만들어 실행하지 않는다(eval·new Function·WASM 없음 — 배포본 CSP 그대로, 새 권한 없음). 언어·뜻은 그대로이고 빠르기만 달라진다.
- * 뜻의 기준은 여전히 위 `evalExpr`(해석기): 계산 순서·쓰는 수학 함수가 같아 값이 **비트까지 같아야** 한다(expr-compile.test.ts가 고정 식 + 무작위 식으로 지킴).
+ * 뜻의 기준은 여전히 위 `evalExpr`(해석기): 계산 순서·쓰는 수학 함수가 같아 값이 **비트까지 같아야** 한다(expr-compile.test.ts가 고정 식 + 무작위 식으로 지킴 — 시험한 식에서 확인한 것이지 모든 식의 증명은 아님).
+ * 같은 식 글을 여러 노드가 쓰면 묶은 것과 값 칸(ctx)을 함께 쓴다 — 부를 때마다 모든 칸을 다시 채우므로 차례로 부르는 한 안전(식 안에서 같은 식을 다시 부르는 길은 언어에 없음).
  * 되돌리기: `EXPR_COMPILED.on = false`면 모든 길이 해석기로 돈다(시험·비교·문제 때).
  * 차용: 닫힘 함수 사슬("closure compilation" — Feeley & Lapalme 1987, 해석기를 미리 풀어 두는 고전 기법). 잰 근거: pk-reports/ADR-02-comparison-R3.md B열.
  */
@@ -155,7 +156,8 @@ export function compileExpr(e: Expr): ExprFn {
       const f = FUNCS[e.fn][1] as (...a: number[]) => number, as = e.args.map(compileExpr)
       if (as.length === 1) { const a = as[0]!; return (c) => f(a(c)) }
       if (as.length === 2) { const a = as[0]!, b = as[1]!; return (c) => f(a(c), b(c)) }
-      const a = as[0]!, b = as[1]!, d = as[2]!; return (c) => f(a(c), b(c), d(c))
+      if (as.length === 3) { const a = as[0]!, b = as[1]!, d = as[2]!; return (c) => f(a(c), b(c), d(c)) }
+      return (c) => f(...as.map((q) => q(c))) // 파서는 값 1~3개만 내지만, 다른 개수의 트리가 와도 해석기와 같은 뜻으로
     }
     case 'bin': {
       const a = compileExpr(e.a), b = compileExpr(e.b)
@@ -200,7 +202,7 @@ export function stepProgram(p: Extract<ParseResult, { ok: true }>, x: number, t:
       vars[q.i] = v
     }
     const v = k.out(c)
-    c.v = NO_VARS // 남의 상태 배열을 붙들고 있지 않게
+    c.v = NO_VARS // 남의 상태 배열을 붙들고 있지 않게(식 함수는 숫자 계산뿐이라 던지지 않음 — 던져도 다음 부름이 모든 칸을 다시 채움)
     if (!Number.isFinite(v)) return { value: 0, finite: false }
     if (Math.abs(v) > STATE_LIMIT) return { value: Math.sign(v) * STATE_LIMIT, finite: false }
     return { value: v, finite }
