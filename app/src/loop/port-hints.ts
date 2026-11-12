@@ -25,7 +25,7 @@ const isHidden = (p: Project, id: NodeId) => { const n = p.composition.nodes[id]
 function lawOf(source: string, xConnected: boolean): NonNullable<NodeHint['law']> {
   const r = parseExpr(source)
   const words = new Set(source.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? [])
-  const functions = [...words].filter((w) => Object.hasOwn(FUNCS, w)), variables = [...words].filter((w) => ['x', 't', 'pi', 'prev', 'px', 'dt'].includes(w))
+  const functions = [...words].filter((w) => Object.hasOwn(FUNCS, w) || w === 'delay'), variables = [...words].filter((w) => ['x', 't', 'pi', 'prev', 'px', 'dt'].includes(w))
   return { functions, variables, xConnected, stateful: r.ok ? r.usesState || r.sets.length > 0 : /prev|px/.test(source), ...(r.ok ? {} : { parseError: `${r.at}번째 글자: ${r.error}` }) }
 }
 

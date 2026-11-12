@@ -9,7 +9,7 @@ import { firstArtworkProject } from './artwork.ts'
 import { EXPR_VOICE_WORKLET, programOf, repetition, exprVoiceNode, exprVoices, pcmStats, renderExprVoice, soundingExprVoiceIds } from './expr-voice.ts'
 import { observeChange } from './ai-observe.ts'
 import { planFromAI } from './ai-plan.ts'
-import { parseExpr } from '../model/expr.ts'
+import { parseExpr, MAX_DELAYS as _MAX_DELAYS, MAX_DELAY_SECONDS as _MAX_DELAY_SECONDS, MAX_DELAY_SAMPLES as _MAX_DELAY_SAMPLES } from '../model/expr.ts'
 import { SimLive } from './sim-live.ts'
 import { exprNode } from './templates.ts'
 import { controlAt } from './control-graph.ts'
@@ -55,6 +55,20 @@ describe('소리 스레드 처리기 = 메인 쪽 계산(같은 뜻)', () => {
       expect(ra[0]!.mode).toBe('closure'); expect(rb[0]!.mode).toBe('interp')
       expect(ra[0]!.ms).toBeGreaterThanOrEqual(0)
     })
+  // EXPR-MEMORY-01: delay — 처리기(두 길) = 메인 쪽, 샘플마다. 상한 숫자도 같아야 함
+  for (const src of ['s = (t < 0.01 ? sin(t * 9000) : 0) + 0.498 * (delay(s, 1 / 110) + delay(s, 1 / 110 + dt)); s', 'y = sin(2 * pi * 330 * t) * (t < 0.05) + 0.6 * delay(y, 0.031 + 0.004 * sin(t * 3)); y * 0.5', 'delay(sin(t * 700), 0.01 * x) + delay(prev, 5)'])
+    it(`delay: 처리기 묶은 길 = 해석기 길 = 메인 쪽 · ${src}`, () => {
+      const sr = 16000, a = runWorklet(src, 0.6, sr, 0.7, 1, false).out, b = runWorklet(src, 0.6, sr, 0.7, 1, true).out, m = renderExprVoice(src, 0.6, sr, () => Math.fround(0.7)).pcm
+      for (let i = 0; i < a.length; i++) { if (!Object.is(a[i], b[i])) throw new Error(`샘플 ${i}: 묶음 ${a[i]} ≠ 해석기 ${b[i]}`); if (!Object.is(a[i], m[i])) throw new Error(`샘플 ${i}: 처리기 ${a[i]} ≠ 메인 ${m[i]}`) }
+      expect(pcmStats({ pcm: m, bad: 0, clipped: 0, sampleRate: sr }).peak).toBeGreaterThan(0.05)
+    })
+  it('delay 상한 숫자가 처리기와 model/expr.ts에서 같다 · 식이 바뀌면 처리기의 지연 기억도 처음부터', () => {
+    const m = /const MAX_DELAYS = (\d+), MAX_DELAY_SECONDS = (\d+), MAX_DELAY_SAMPLES = (\d+)/.exec(EXPR_VOICE_WORKLET)!
+    expect([Number(m[1]), Number(m[2]), Number(m[3])]).toEqual([_MAX_DELAYS, _MAX_DELAY_SECONDS, _MAX_DELAY_SAMPLES])
+    const { proc } = worklet(16000), blk = () => { const b = new Float32Array(128); proc.process([], [[b]], { x: new Float32Array([1]), level: new Float32Array([1]) }); return b }
+    proc.port.onmessage!({ data: { prog: programOf('delay(x, 0.001)') } }); blk(); expect(blk()[0]).toBe(1)
+    proc.port.onmessage!({ data: { prog: programOf('delay(x, 0.001) * 1') } }); expect(blk()[0]).toBe(0) // 새 식 = 빈 기억
+  })
   it('처리기 원문에도 eval·new Function·WebAssembly가 없다(권한 그대로) · 모르는 함수 이름·깨진 트리는 NaN → 0으로 내고 셈', () => {
     expect(EXPR_VOICE_WORKLET.replace(/\/\/.*$/gm, '')).not.toMatch(/\beval\s*\(|new\s+Function|WebAssembly|importScripts/)
     const { proc, reports } = worklet(16000)

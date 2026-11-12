@@ -51,9 +51,9 @@ export function soundingExprVoiceIds(p: Project): string[] {
 }
 
 /** 소리 스레드로 보내는 식(JSON으로 옮길 수 있는 모양) */
-export interface ExprProgram { ast: Expr; sets: StateSet[]; n: number }
+export interface ExprProgram { ast: Expr; sets: StateSet[]; n: number; /** EXPR-MEMORY-01: delay 자리 수(처리기가 식을 받을 때 기억을 미리 잡음 — 소리 계산 도중에 잡지 않게) */ d: number }
 export interface ExprVoiceSettings { source: string; prog: ExprProgram | null; error: string | null; x: number; level: number }
-export const programOf = (source: string): ExprProgram | null => { const r = exprParsed(source); return r.ok ? { ast: r.ast, sets: r.sets, n: r.names.length } : null }
+export const programOf = (source: string): ExprProgram | null => { const r = exprParsed(source); return r.ok ? { ast: r.ast, sets: r.sets, n: r.names.length, d: r.delays } : null }
 
 /** 지금 소리를 내는 식 소리들(최대 MAX_EXPR_VOICES) — x는 연결대로(control-graph), 식이 틀리면 ast=null(그 목소리는 조용히, 이유 error) */
 export function exprVoices(p: Project, t: number, off?: ReadonlySet<string>, live?: LiveValues): { voices: Map<string, ExprVoiceSettings>; over: number } {
@@ -61,7 +61,7 @@ export function exprVoices(p: Project, t: number, off?: ReadonlySet<string>, liv
   for (const id of ids.slice(0, MAX_EXPR_VOICES)) {
     const n = p.composition.nodes[id]!, r = exprParsed(n.code!.source)
     const x = controlAt(p, id, EXPR_VOICE_PORT, t, off, live)
-    voices.set(id, { source: n.code!.source, prog: r.ok ? { ast: r.ast, sets: r.sets, n: r.names.length } : null, error: r.ok ? null : r.error, x: Number.isFinite(x) ? x : 0, level: levelOf(n) })
+    voices.set(id, { source: n.code!.source, prog: r.ok ? { ast: r.ast, sets: r.sets, n: r.names.length, d: r.delays } : null, error: r.ok ? null : r.error, x: Number.isFinite(x) ? x : 0, level: levelOf(n) })
   }
   return { voices, over: Math.max(0, ids.length - MAX_EXPR_VOICES) }
 }

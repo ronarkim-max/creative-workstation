@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import exprSource from './expr.ts?raw'
-import { EXPR_COMPILED, FUNCS, compileExpr, evalExpr, parseExpr, runExpr, stepProgram, type Expr, type ExprCtx } from './expr.ts'
+import { EXPR_COMPILED, FUNCS, MAX_DELAYS, delayMemOf, compileExpr, evalExpr, parseExpr, runExpr, stepProgram, type Expr, type ExprCtx } from './expr.ts'
 
 const FIXED = [
   '1', 'x', 't', 'pi', '-x^2', '!x', 'x > 0.5 ? 1 : 0', 'sin(2 * pi * 220 * t)', 'sin(2 * pi * 220 * t + prev * x * 1.5)',
@@ -40,25 +40,30 @@ describe('묶은 식 = 해석기(비트까지)', () => {
     const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32 }
     const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)]!
     const OPS = ['+', '-', '*', '/', '%', '^', '<', '>', '<=', '>=', '==', '!=', '&&', '||'] as const, VARS = ['x', 't', 'pi', 'prev', 'px', 'dt'] as const, FN = Object.keys(FUNCS) as (keyof typeof FUNCS)[]
+    let sites = 0
     const gen = (d: number): Expr => {
       const r = rnd()
+      if (d > 0 && sites < MAX_DELAYS && r > 0.93) return { k: 'delay', i: sites++, a: gen(d - 1), s: rnd() < 0.5 ? { k: 'num', v: pick([0, 1 / 48000, 0.0003, 0.001, 5]) } : gen(d - 1) } // EXPR-MEMORY-01: 지연 자리도 섞음
       if (d <= 0 || r < 0.18) return rnd() < 0.5 ? { k: 'num', v: pick([0, 1, -1, 0.5, 2, 3.25, 1e-9, 1e9, 220]) } : rnd() < 0.85 ? { k: 'var', name: pick(VARS) } : { k: 'name', i: Math.floor(rnd() * 3) }
       if (r < 0.28) return { k: 'un', op: pick(['-', '!'] as const), a: gen(d - 1) }
       if (r < 0.38) return { k: 'if', c: gen(d - 1), a: gen(d - 1), b: gen(d - 1) }
       if (r < 0.6) { const fn = pick(FN); return { k: 'call', fn, args: Array.from({ length: FUNCS[fn][0] }, () => gen(d - 1)) } }
       return { k: 'bin', op: pick(OPS), a: gen(d - 1), b: gen(d - 1) }
     }
-    let nonFinite = 0, total = 0
+    let nonFinite = 0, total = 0, withDelay = 0
     for (let n = 0; n < 1500; n++) {
-      const e = gen(6), f = compileExpr(e), vars = new Float64Array([rnd() * 4 - 2, rnd(), -0])
+      sites = 0
+      const e = gen(6), f = compileExpr(e), vars = new Float64Array([rnd() * 4 - 2, rnd(), -0]), vars2 = Float64Array.from(vars) // 지연 기억은 상태 배열마다 따로 — 두 길이 각자 자기 기억을 씀
+      if (sites) withDelay++
       for (let i = 0; i < 12; i++) {
-        const c: ExprCtx = { x: pick([0, 1, -1, rnd() * 4 - 2, 1e7]), t: rnd() * 10, prev: rnd() * 2 - 1, px: rnd(), dt: 1 / 48000, v: vars }
+        const c: ExprCtx = { x: pick([0, 1, -1, rnd() * 4 - 2, 1e7]), t: rnd() * 10, prev: rnd() * 2 - 1, px: rnd(), dt: 1 / 48000, v: vars2, m: delayMemOf(vars2) }
         const a = evalExpr(e, c.x, c.t, c.prev, c.px, c.dt, vars), b = f(c)
         total++; if (!Number.isFinite(a)) nonFinite++
         if (!same(a, b)) throw new Error(`식 ${n} 입력 ${i}: 해석기 ${a} ≠ 묶음 ${b} · ${JSON.stringify(e).slice(0, 300)}`)
       }
     }
     expect(total).toBe(18000)
+    expect(withDelay).toBeGreaterThan(100) // 지연이 든 식도 실제로 많이 비교됨
     expect(nonFinite).toBeGreaterThan(200) // 깨지는 값도 실제로 비교에 들어 있었음(비교가 쉬운 값만 본 것이 아님)
   })
 
