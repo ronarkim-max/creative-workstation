@@ -76,7 +76,9 @@ export function ExternalPanel({ store }: { store: DocumentStore }) {
     <p>전용 수신 예제를 먼저 열고 고른 값을 전송하세요. 외부 변경은 문서 Undo로 복원되지 않습니다.</p>
     <div className="control-row"><label>주고받을 값 <select aria-label="외부 프로그램과 주고받을 값" value={chosenKey} disabled={!choices.length || td.linked || max.linked || blender.linked} title={td.linked || max.linked || blender.linked ? '잇는 중에는 바꿀 수 없어요 — 잇기를 멈춘 뒤 고르세요' : '이 작품의 숫자 값 아무거나 — 선에는 0..1로 맞춰 실어요'} onChange={(e) => setPicked(e.target.value)}>
       {choices.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
-    </select></label>{scaled && chosen && <small className="muted" data-testid="ext-link-scale">범위 {chosen.min}~{chosen.max}을 0..1로 맞춰 보내고, 받은 0..1을 그 범위로 되돌려요</small>}</div>
+    </select></label></div>
+    {/* 실제 Windows 11-12: 줄 오른쪽 끝에 붙으면 고르는 칸과 멀어 안 읽힌다 — 바로 아래 줄로 */}
+    {scaled && chosen && <p className="muted" data-testid="ext-link-scale">범위 {chosen.min}~{chosen.max}을 0..1로 맞춰 보내고, 받은 0..1을 그 범위로 되돌려요</p>}
     {!bridge && <p>독립 실행 프로그램에서 사용할 수 있습니다.</p>}
     <div className="control-row"><span>전송할 값: {valid ? amount : '이 작품에 보낼 숫자 값이 없어요'}</span>
       <button disabled={!bridge || busy || !valid} onClick={() => { void send('max') }}>Max로 전송</button>

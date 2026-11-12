@@ -82,9 +82,13 @@ test('안 뜨는 exe는 판단 못 함(null) — 시험용·배포용 어느 기
 });
 
 const LINUX = process.env.CW_ELECTRON_LINUX_DIR;
-test('실제 Electron 45.2.1 linux-x64: 시험용(기본)은 통함 · 퓨즈 바꾼 사본은 막힘 — 같은 시도로', { skip: (!LINUX || process.platform !== 'linux') && 'CW_ELECTRON_LINUX_DIR 없음(공식 electron-v45.2.1-linux-x64.zip을 푼 폴더)' }, async () => {
+test('실제 Electron 45.2.1 linux-x64: 시험용(기본)은 통함 · 퓨즈 바꾼 사본은 막힘 — 같은 시도로', { skip: (!LINUX || process.platform !== 'linux') && 'CW_ELECTRON_LINUX_DIR 없음(공식 electron-v45.2.1-linux-x64.zip을 푼 폴더)' }, async (ctx) => {
+  // TEMP-LEAK(2026-11-12): 런타임 사본(약 270MB)을 시험이 끝나도 남겨 디스크가 찼다(전체 검사가 ENOSPC로 죽음) — 이 시험이 만든 폴더만 끝날 때 지운다
+  const made = [];
+  ctx.after(() => { for (const d of made) fs.rmSync(d, { recursive: true, force: true }); });
   const mk = (name) => {
-    const root = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cw-real-')), name);
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-real-')); made.push(tmp);
+    const root = path.join(tmp, name);
     fs.cpSync(LINUX, root, { recursive: true, preserveTimestamps: true });
     const app = path.join(root, 'resources', 'app'); fs.mkdirSync(app, { recursive: true });
     fs.writeFileSync(path.join(app, 'package.json'), '{"name":"cw-fuse-fixture","main":"main.cjs"}');
