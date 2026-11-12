@@ -7,6 +7,13 @@
 ## 지금 (2026-11-12 11:xx, R2 시작 — 브랜치 `claude/r2-loop`(기준 `claude/r1-loop` 597b258) · 병합 안 함)
 - 사용자 11-12 11:03 "R2 가자". 읽은 원문: `ITERATIVE_WHOLE_PRODUCT_DEMO_PLAN_20261109.md` 3절 R2 줄("R1에서 가장 약한 기능과 기능 사이 경계를 우선 넓힘 … 다른 작품·다른 매체·다른 입력에서 같은 원리를 변형 적용 … 각 기능군이 단일 예제에만 고정되지 않고 새 작업에서도 작동; 실패와 미지원 사유가 명확") · 4절 5번(외부 파일 → 원리 → Skill).
 - R2에서 볼 순서(R1 마무리 절의 "R2로 넘어갈 준비"와 같음): ① TD 쪽(UA-20261112-001 대기) ② 사용자 자신의 프로젝트 파일(UA-004 대기) ③ **원리·도구가 다른 작품·다른 매체에서도 도는가** ④ 요소별 뜯기(설계 필요) ⑤ 공개 프로젝트 소싱(권리·안전 설계 먼저 — 임의로 내려받지 않음).
+- **R2 반복 3 — 실제 TouchDesigner: 원리 읽기 · 값 쓰기 · 꽂기(11-12 12:5x, 실행본 `R1-final-b89d25d` · 새로 띄운 시험용 TD 세션 — 사용자 TD는 그대로):**
+  - 원리 읽기: 빈 `/project1`에서는 "옮길 수 있는 원리를 찾지 못했어요"(정직) → Textport로 시험 네트워크(noise → feedback 고리 0.92 · Filter CHOP)를 그 세션의 `/project1`에 만들고 다시 읽음 → "fb1의 되먹임 … 원본 구조에서 확인 · **정확히 옮김** `clamp((x + (prev * 0.92)), 0, 1)`"(주의: 8비트 잘림 · 화소 관계를 한 값의 시간 관계로 · "out1도 이 고리의 결과를 받아 바꿈 — 원인이라 하지 않음") + "filter1(Filter CHOP 'gauss') … **근사로 옮김**"(시간 상수 0.125초) · "사본 확인: 앱이 만든 사본이 아니에요 · 원본 지문 없음(붙이지 않음)" → fb1 "작품에 넣기" → 작품에 "TD 원리: fb1의 되먹임 …" 노드.
+  - 값 쓰기·실행 취소: TD 구조에서 `/cw_probe/look` 고름 → Monochrome 켜기 → 단계 그림이 흑백 → Ctrl+Z → 색으로 돌아옴.
+  - 꽂기: 라이브러리의 TD 조각 "turn (transformTOP)" 꽂기 → 식 확인 창("turn.rotate = op('spin')[0] * 36", Q-18) → 확인 → 단계 띠에 turn이 둘 → Ctrl+Z → 하나로.
+  - 함께 본 것: PLUG-HONEST가 실행본에서 보임(Cube (MESH) 줄 "물체만 · 꽂을 모디파이어 없음") · EXT-GRAPH-ROOM이 듣는 것(원리 칸은 제 안에서 스크롤, 그래프 보임).
+  - 여기서 찾아 고친 것: **PRINCIPLE-NOTE-TOP** — EXT-GRAPH-ROOM 뒤로 "작품에 넣었어요" 글이 원리 칸의 스크롤 아래에 숨음 → 단추 바로 아래로 · **작품에 넣기 단추 이름** — 후보마다 같은 이름이라 보조 기술이 구별 못 함(agent-desktop이 "같은 것이 둘"이라 거절) → 후보 이름을 붙임. 고친 판은 Windows에서 다시 안 봄.
+  - 못 본 것: 원리 식 값과 실제 TD 출력의 정량 대조(Filter 오차 숫자가 이번 화면에는 없었음) · 사용자의 실제 TD 작품. 끝난 뒤 실행본·시험용 TD 닫음(저장 안 함).
 - **R2 반복 2 — 실제 TouchDesigner 한 바퀴(11-12 11:5x, 사용자 11:50 "1번은 허용할게" · 실행본 `R1-final-b89d25d` 사본 · 사용자 PC):** 새 TD 세션을 따로 띄워(사용자가 열어 둔 TD는 그대로) Textport에서 `touchdesigner_refresh_bridge.py` 실행 → "bridge code refreshed (51773 chars) and pick code (40767 chars)" → 앱 머리 표시 "TouchDesigner 실제 화면 · 초당 21장", 결과에 TD 그림(noise + Blender 그림이 합쳐진 것)과 단계 그림 띠(combine · from_blender · look · turn · out_picture).
   - 고르기: 그림의 한 점을 누름 → "고른 것 · TouchDesigner 그림의 한 점 · 읽기만 · 답이 61ms" · 누가 만들었나(noiseTOP `/cw_probe/look` 몫 82% · Blender 그림 18% · compositeTOP `combine` — "식이 관찰 값과 맞음 → 입력 몫 재구성", 하나로 못 정함이라고 말함) · "그 점까지의 TD 단계" 5줄.
   - 뜯기(TD 단계, 네이티브 처음): `/cw_probe/turn` 줄 "라이브러리로 뜯기" → "뜯었어요 · turn (transformTOP) · 단계 1개 · 바깥 연결 2곳".

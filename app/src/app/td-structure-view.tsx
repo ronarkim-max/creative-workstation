@@ -691,6 +691,8 @@ function PrincipleTaker({ source, store, onPrinciple }: { source: 'td' | 'blende
     </div>}
     <button disabled={busy} onClick={() => { void ask() }} title="지금 열려 있는 파일의 실제 생성 구조를 읽기만 해요(그 프로그램에서 아무것도 바꾸지 않음)">{busy ? '읽는 중…' : read ? '다시 읽기' : `${source === 'td' ? 'TD 네트워크' : 'Blender 장면'}에서 원리 읽기(읽기만)`}</button>
     <small className="muted">지금 열어 둔 것을 읽어요 · {canIntake ? '앱이 만든 사본이면 읽은 뒤 지문으로 확인해 원본 지문을 붙여요' : '이 실행본에는 분석 사본 만들기가 없어요 · 원본 지문 없음'}</small>
+    {/* PRINCIPLE-NOTE-TOP(실제 TD 11-12): "작품에 넣었어요"·못 읽은 이유가 긴 후보 목록 아래(칸 안 스크롤 밖)에 있어 안 보였다 — 단추 바로 아래로 */}
+    {note && <p role="status">{note}</p>}
     {read && <>
       <p className="muted" data-testid="principle-where">읽은 곳: {read.where}</p>
       {read.intake && <p className="muted" data-testid="principle-intake" data-status={read.intake.verdict.status} data-fingerprint={read.intake.verdict.fingerprint ? 'yes' : 'no'}>
@@ -701,11 +703,10 @@ function PrincipleTaker({ source, store, onPrinciple }: { source: 'td' | 'blende
         {x.expr ? <code>{x.expr}</code> : <small className="muted"> 못 옮긴 이유: {x.stops ?? '—'}</small>}
         {x.notes.length > 0 && <small className="muted"> 주의: {x.notes.join(' / ')}</small>}
         {x.alternatives.length > 0 && <small className="muted" data-testid="principle-alternatives"> 같이 보이지만 원인이라 하지 않음: {x.alternatives.join(' / ')}</small>}
-        <button disabled={!x.expr} onClick={() => put(x)}>작품에 넣기</button>
+        <button disabled={!x.expr} onClick={() => put(x)} aria-label={`${x.claim} — 작품에 넣기`}>작품에 넣기</button>
       </li> })}</ul>
       <details><summary>경계 — 다른 곳에서 돌리려면 필요한 것 · 못 읽은 것</summary><ul>{list('상태', read.boundary.state)}{list('효과', read.boundary.effects)}{list('자원', read.boundary.resources)}{list('못 읽음', read.boundary.unavailable)}</ul></details>
     </>}
-    {note && <p role="status">{note}</p>}
   </section>
 }
 
