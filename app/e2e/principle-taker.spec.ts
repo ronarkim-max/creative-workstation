@@ -150,8 +150,23 @@ test('R2 원리 재사용: Blender 드라이버 원리를 작품에 넣고 도�
   await page.getByRole('region', { name: '결과 전용 화면' }).hover(); await page.getByRole('button', { name: '소리 켜기' }).click()
   const meter = page.getByTestId('audio-plug-meter')
   await expect(meter).toHaveAttribute('data-audio-state', 'sounding')
-  const seen = new Set<string>()
-  await expect.poll(async () => { const v = Number(await meter.getAttribute('data-audio-index')); if (Number.isFinite(v)) seen.add(v.toFixed(2)); return seen.size }, { timeout: 15_000 }).toBeGreaterThan(3)
+  // 정량 대조(R2 반복 4): 그 원리는 ((sin(((1 + t*24)/12))*0.5)+1) = sin(2t + 1/12) — 주기 π초(≈3.14). 실제 소리의 변조 지수가 **그 주기로** 오르내리는지
+  // 앱 시간(결과 바퀴가 쌓은 초)과 함께 재서 평균을 위로 지나는 간격으로 확인한다(전의 입자 구동 소리에는 이 주기가 없다).
+  const canvas = page.getByTestId('clean-result-canvas')
+  const series: [number, number][] = []
+  const t0 = Number(await canvas.getAttribute('data-recorded'))
+  await expect.poll(async () => {
+    const t = Number(await canvas.getAttribute('data-recorded')), v = Number(await meter.getAttribute('data-audio-index'))
+    if (Number.isFinite(t) && Number.isFinite(v) && (!series.length || t > series.at(-1)![0])) series.push([t, v])
+    return t - t0
+  }, { timeout: 30_000, intervals: [80] }).toBeGreaterThan(9)
+  const mean = series.reduce((a, [, v]) => a + v, 0) / series.length
+  const ups: number[] = []
+  for (let i = 1; i < series.length; i++) { const [ta, a] = series[i - 1]!, [tb, b] = series[i]!; if (a < mean && b >= mean) ups.push(ta + (tb - ta) * ((mean - a) / (b - a))) }
+  expect(ups.length, `평균을 위로 지난 횟수(표본 ${series.length}개)`).toBeGreaterThanOrEqual(2)
+  const period = (ups.at(-1)! - ups[0]!) / (ups.length - 1)
+  expect(period, '소리 변조 지수의 주기(초) — 원리 식의 π초').toBeGreaterThan(Math.PI * 0.85)
+  expect(period).toBeLessThan(Math.PI * 1.15)
   await page.getByRole('button', { name: '소리 끄기' }).click()
   await page.getByRole('button', { name: '구조', exact: true }).click()
   await page.getByRole('button', { name: '실행 취소', exact: true }).click() // 잇기
