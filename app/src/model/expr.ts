@@ -135,7 +135,7 @@ export function parseExpr(src: string): ParseResult {
  *    처음 본 dt와 다른 dt가 오는 순간 이쪽으로 넘어가고(그때까지의 기록은 처음 dt 간격으로 적힌 것으로 친다) 다시 돌아가지 않는다. 기억이 2초를 못 담으면 늘린다(상한까지).
  * 시계는 **그 자리가 계산된 걸음**만 센다 — 조건식의 안 고른 쪽에 있는 delay는 그동안 멈춰 있다(흐른 시간이 아니라 계산된 걸음의 기억).
  */
-interface DelaySite { b: Float64Array; w: number; /** 적힌 칸 수(길이까지) */ n: number; dt0: number; /** 고르지 않은 걸음일 때만: 칸마다 적힌 때 */ T: Float64Array | null; clock: number }
+interface DelaySite { b: Float64Array; w: number; /** 적힌 칸 수(길이까지) */ n: number; /** 기록을 실제로 덮어써 버린 적이 있나(꽉 찬 것과 다름 — 꽉 찼어도 아직 아무것도 안 버렸을 수 있음) */ dropped: boolean; dt0: number; /** 고르지 않은 걸음일 때만: 칸마다 적힌 때 */ T: Float64Array | null; clock: number }
 export interface DelayMem { s: (DelaySite | undefined)[] }
 const mems = new WeakMap<object, DelayMem>()
 /** 이 노드의 상태 배열(vars)에 딸린 지연 기억 — 상태 배열이 버려지면 함께 사라지고, 식이 바뀌어 새 상태 배열이 생기면 빈 기억에서 시작 */
@@ -155,7 +155,7 @@ export function delayStep(m: DelayMem | undefined, i: number, v: number, seconds
   if (seconds > MAX_DELAY_SECONDS) seconds = MAX_DELAY_SECONDS
   const ok = dt > 0 && Number.isFinite(dt)
   let s = m.s[i]
-  if (!s) s = m.s[i] = { b: new Float64Array(ok ? Math.min(MAX_DELAY_SAMPLES, Math.max(4, Math.ceil(MAX_DELAY_SECONDS / dt) + 2)) : 256), w: 0, n: 0, dt0: ok ? dt : 0, T: null, clock: 0 }
+  if (!s) s = m.s[i] = { b: new Float64Array(ok ? Math.min(MAX_DELAY_SAMPLES, Math.max(4, Math.ceil(MAX_DELAY_SECONDS / dt) + 2)) : 256), w: 0, n: 0, dropped: false, dt0: ok ? dt : 0, T: null, clock: 0 }
   if (s.T === null && ok && dt === s.dt0) {
     const b = s.b, len = b.length
     let n = seconds / dt
@@ -163,7 +163,7 @@ export function delayStep(m: DelayMem | undefined, i: number, v: number, seconds
     if (n > len - 2) n = len - 2
     const k = Math.floor(n), f = n - k, w = s.w
     const a0 = b[(w - k + len) % len]!, a1 = b[(w - k - 1 + len) % len]!
-    b[w] = fin(v); s.w = (w + 1) % len; if (s.n < len) s.n++
+    b[w] = fin(v); s.w = (w + 1) % len; if (s.n < len) s.n++; else s.dropped = true
     return a0 + (a1 - a0) * f
   }
   return delayTimed(s, v, seconds, ok ? dt : 0)
@@ -190,9 +190,9 @@ function delayTimed(s: DelaySite, v: number, seconds: number, dt: number): numbe
         newer = older
       }
       if (!found) {
-        // 기록보다 앞. 기억이 꽉 차 밀려난 때면 가장 오래된 값. 아직 없던 때면 0 — 다만 첫 기록 바로 앞 한 걸음(dt0)은 0에서 첫 값으로 곧게 이음
+        // 기록보다 앞. 기록을 버린 적이 있으면(밀려난 때) 가장 오래된 값. 아직 없던 때면 0 — 다만 첫 기록 바로 앞 한 걸음(dt0)은 0에서 첫 값으로 곧게 이음
         // (고른 걸음 쪽이 빈 칸 0과 첫 값을 잇는 것과 같은 모양 — 걸음 간격이 살짝 바뀌는 순간 시작 부분이 툭 끊기지 않게)
-        if (s.n === len) out = b[newer]!
+        if (s.dropped) out = b[newer]! // Codex 3차: "꽉 참"이 아니라 "버린 적 있음"으로 가름(꽉 찼어도 버린 게 없으면 그 앞은 아직 없던 때)
         else { const first = T[newer]!, zero = first - s.dt0; out = s.dt0 > 0 && target > zero ? b[newer]! * ((target - zero) / s.dt0) : 0 }
       }
     }
@@ -204,7 +204,7 @@ function delayTimed(s: DelaySite, v: number, seconds: number, dt: number): numbe
     for (let j = 0; j < len; j++) { const at = (s.w + j) % len; nb[j] = b[at]!; nT[j] = T[at]! }
     s.b = b = nb; s.T = T = nT; s.w = len; len = nl
   }
-  b[s.w] = fin(v); T[s.w] = now; s.w = (s.w + 1) % len; if (s.n < len) s.n++
+  b[s.w] = fin(v); T[s.w] = now; s.w = (s.w + 1) % len; if (s.n < len) s.n++; else s.dropped = true
   s.clock = now
   return out
 }

@@ -115,6 +115,48 @@ describe('이것으로 쓸 수 있게 된 것(전에는 식으로 못 쓰던 알
     const v2 = new Float64Array(0); let c2 = 0
     for (let i = 0; i < 4000; i++) { const dt = 0.001 + rnd() * rnd() * 0.4; c2 += dt; const y = stepProgram(p, c2, c2, 0, 0, dt, v2).value; if (c2 > 3) expect(Math.abs(y - (c2 - 2))).toBeLessThan(1e-9) }
   })
+  it('꽉 찼지만 아직 아무것도 안 버린 기억: 그 앞은 "아직 없던 때" = 0(Codex 3차 재현: 걸음 1,0.01,0.01,0.01,0.01 — 전에는 다섯째에 0이 아니라 1)', () => {
+    const p = parseExpr('delay(x, 2)'); if (!p.ok) throw new Error(p.error)
+    const vars = new Float64Array(0); let clock = 0; const out: number[] = []
+    for (const dt of [1, 0.01, 0.01, 0.01, 0.01, 0.01, 0.5, 0.5, 0.2]) { clock += dt; out.push(stepProgram(p, clock, clock, 0, 0, dt, vars).value) }
+    expect(out.slice(0, 7)).toEqual([0, 0, 0, 0, 0, 0, 0]) // 1.55초까지: 2초 전은 아직 없던 때
+    expect(out[7]).toBeCloseTo(0.05, 9) // 2.05초: 첫 기록(1초) 바로 앞 한 걸음(0→1)을 곧게 이은 자리
+    expect(out[8]).toBeCloseTo(0.25, 9) // 2.25초 → 0.25초 때
+  })
+  it('견줄 기준(기록을 하나도 안 버리는 느린 구현)과 같다: 무작위 걸음 300가지 × 400걸음 — 0·NaN 걸음, 아주 긴·아주 짧은 걸음, 고르다가 흐트러짐, 바뀌는 지연 시간, 아무 값', () => {
+    let seed = 99; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32 }
+    const p = parseExpr('delay(x, px)'); if (!p.ok) throw new Error(p.error) // 지연 시간도 걸음마다 바뀜(px로 넣음)
+    let compared = 0, zeros = 0
+    for (let run = 0; run < 300; run++) {
+      const vars = new Float64Array(0), R: { T: number; v: number }[] = []
+      let clock = 0, dt0 = -1
+      const base = [1 / 60, 0.5, 0.004, 1, 0.1][run % 5]!, evenFor = Math.floor(rnd() * 12)
+      for (let i = 0; i < 400; i++) {
+        const r = rnd()
+        const dt = i < evenFor ? base : r < 0.06 ? 0 : r < 0.09 ? Number.NaN : r < 0.5 ? base * (0.2 + rnd() * 2) : rnd() * rnd() * 1.7
+        const x = rnd() * 2 - 1, seconds = [0.3, 2, 5, 0.0001, -1, rnd() * 2.2][Math.floor(rnd() * 6)]!
+        const ok = dt > 0 && Number.isFinite(dt), step = ok ? dt : 0
+        if (dt0 < 0) dt0 = step
+        // 기준: 지금 = 시계 + 걸음, 읽을 때 = 지금 − 초(0~2초로), 가장 짧게는 가장 새 기록, 기록 앞은 첫 기록 한 걸음(dt0) 전의 0에서 곧게
+        const now = clock + step, sec = Math.min(2, seconds > 0 ? seconds : 0), target = now - sec
+        let want = 0
+        if (R.length) {
+          const last = R[R.length - 1]!
+          if (!(target < last.T)) want = last.v
+          else {
+            let j = -1; for (let q = R.length - 2; q >= 0; q--) if (R[q]!.T <= target) { j = q; break }
+            if (j >= 0) { const a = R[j]!, b = R[j + 1]!, span = b.T - a.T; want = b.v + (a.v - b.v) * (span > 0 ? (b.T - target) / span : 0) }
+            else { const zero = R[0]!.T - dt0; want = dt0 > 0 && target > zero ? R[0]!.v * ((target - zero) / dt0) : 0 }
+          }
+        }
+        const got = stepProgram(p, x, 0, 0, seconds, dt, vars).value
+        if (Math.abs(got - want) > 1e-9) throw new Error(`묶음 ${run} 걸음 ${i}: 기준 ${want} ≠ 실제 ${got} (dt ${dt}, 초 ${seconds}, 지금 ${now})`)
+        compared++; if (want === 0) zeros++
+        R.push({ T: now, v: x }); clock = now
+      }
+    }
+    expect(compared).toBe(120000); expect(zeros).toBeLessThan(compared / 2) // 0만 견준 것이 아님
+  })
   it('시작 부분: 걸음 간격이 살짝 바뀌어도 첫 값이 나타나는 모양이 고른 걸음과 같다(0에서 첫 값으로 곧게)', () => {
     const p = parseExpr('delay(x, 0.0105)'); if (!p.ok) throw new Error(p.error)
     const run = (jitter: number) => { const vars = new Float64Array(0), out: number[] = []; for (let i = 0; i < 8; i++) out.push(stepProgram(p, 1, i * 0.01, 0, 0, i === 3 ? 0.01 + jitter : 0.01, vars).value); return out }
