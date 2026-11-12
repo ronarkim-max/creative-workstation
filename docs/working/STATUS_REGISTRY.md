@@ -250,4 +250,5 @@
 | EXPR-CLOSURE-01 (ADR-02 ① · PK-13의 첫 단, 11-12 위임) | 구현 — **사용자 PC 미검증** · PK-13 전체는 미완(②·③ 승인 전) | unit · e2e(실제 Chromium 소리 스레드) · 묶인 앱 | PR 본문 | `pk-reports/EXPR-CLOSURE-01.md` |
 | EXPR-MEMORY-01 `delay(값, 초)` (ADR-02 ②의 언어 조각, 11-13 · **ASSUMPTION — 사용자 확인 대기**) | 구현 — 귀·사용자 PC 미검증 | unit · e2e(실제 Chromium 소리 스레드) · 묶인 앱 | PR 본문 | `pk-reports/EXPR-MEMORY-01.md` |
 | 구조 개선 브랜치 통합(STRUCT-WIRING-01~03 · NOTICE-QUEUE · IPC-PARITY · 구조 지킴) — **USER_APPROVED 11-13** | 작업 브랜치에 합침(main 아님) · Windows 묶음에서는 안 켜 봄 | unit · e2e · 데스크톱 | 그 브랜치의 검토 기록 + PR 본문 | 통합 뒤 흔들리는 시험 1(`fragment-state-feedback` 좁은 창) 열림 |
+| EXPR-WASM-01 식을 우리가 짠 WebAssembly로(ADR-02 ② 소리 쪽 · CSP 한 낱말 — **USER_APPROVED 11-13**) | 구현 — 귀·사용자 PC 미검증 · 그림(GLSL) 쪽 안 함 | unit(해석기와 비트까지) · e2e(실제 Chromium 소리 스레드) · 묶인 앱 · Codex PASS-WITH-NOTES | PR #100 본문 | `pk-reports/EXPR-WASM-01.md` |
 

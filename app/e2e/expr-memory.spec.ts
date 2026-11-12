@@ -30,7 +30,7 @@ test('EXPR-MEMORY-01: 식에 쓴 튕기는 현(delay 되먹임)이 실제 소리
   const canvas = page.getByTestId('clean-result-canvas'), meter = page.getByTestId('audio-plug-meter')
   await expect(canvas).toHaveAttribute('data-expr-engine', 'ready')
   await page.getByRole('group', { name: '지금 나는 소리' }).locator('span', { hasText: '주기 배가 혼돈 소리(AI)' }).getByRole('button', { name: '이것만' }).click()
-  await expect(canvas).toHaveAttribute('data-expr-load', /:closure:/, { timeout: 15_000 })
+  await expect(canvas).toHaveAttribute('data-expr-load', /:wasm:/, { timeout: 15_000 }) // delay 되먹임도 WebAssembly 길로(지연 한 걸음은 처리기의 같은 함수를 부름)
   await expect.poll(async () => Number(await meter.getAttribute('data-audio-level')), { timeout: 15_000 }).toBeGreaterThan(0.003)
   // 높이 한 번 재기 = 0 지나기 빈도 15표본의 중앙값(PD-07과 같은 방식 · 끝까지 잰 횟수로 기다림)
   const pitch = async () => { const xs: number[] = []; for (let i = 0; i < 15; i++) { await page.waitForTimeout(80); xs.push(Number(await meter.getAttribute('data-audio-zc'))) } xs.sort((a, b) => a - b); return xs[7]! }

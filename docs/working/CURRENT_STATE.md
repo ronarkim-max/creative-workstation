@@ -4,6 +4,12 @@
 문서 역할은 `README.md`(문서 지도). 항목별 상태는 `STATUS_REGISTRY.md`, 남은 일은 `TASKS.md`, 검사는 `DEV_CHECKS.md`. 2026-11-04 이전 이야기는 `history/CURRENT_STATE_2026-10-31_to_2026-11-04.md`(그대로 옮김). 2026-11-05 ~ 2026-11-09 00:0x(PD-11·12 밤샘까지) 이야기는 `history/CURRENT_STATE_2026-11-05_to_2026-11-09.md`(그대로 옮김, 2026-11-11).
 
 - **2026-11-11 OPS-COST-01(Codex 검토 대기, PASS 아님):** `tools/orca-pipeline/` 실행 파이프라인 + 루트 `runtime/ACTIVE.json` 활성화. R0-STATE-FEEDBACK-01은 고침 3/3 소진 — 대기열에 exhausted로 남음(제품 diff 보존). 자세히 `pk-reports/OPS-COST-01.md`.
+## EXPR-WASM-01 (2026-11-13 · 브랜치 `claude/r4-approved-streams` · Draft PR #100 · 병합 안 함)
+- 승인된 "보안 설정 한 줄"(`script-src`에 `'wasm-unsafe-eval'` 한 낱말, 세 곳 같은 글)로 **식을 앱이 직접 짠 WebAssembly로 소리 스레드에서 돌림.** 해석기와 비트까지 같음(unit) · 사인 30개 합이 예산 약 48% → 18% → 1%(실제 Chromium, 한 번 잰 값). 끄는 길 `?exprWasm=0`·`?exprInterp=1`, 못 올리면 닫힘 함수로 물러남.
+- 받는 것은 여전히 식 글뿐(바이트 안 받음) · eval/new Function 없음 · 모듈에 반복·메모리 없음. Codex 보안 검토: 막는 결함 없음(PASS-WITH-NOTES). 한계·남긴 것은 `pk-reports/EXPR-WASM-01.md`.
+- 미검증: 귀로 듣기 · Windows 실행본. 안 한 것: 그림(GLSL) 쪽 · 조절 식.
+- Philosophy fit: 같은 열린 언어로 쓸 수 있는 알고리즘 크기를 넓힘 · 직접 편집/실행 취소/해석기 기준 그대로 · 범용 코드 실행 권한은 안 엶.
+
 ## R4 착수 전 전수조사 (2026-11-12 19:xx · 브랜치 `claude/r4-precheck-audit` · 제품 변경 없음)
 - 사용자 18:55 요청. 결과: [`R4_PRECHECK_AUDIT_20261112.md`](R4_PRECHECK_AUDIT_20261112.md) — PD 17 · PK 21 · CW 101 = 139개 수용 조건을 완료 51 / 부분 완료 63 / 미검증 11 / 미구현 7 / 보류(선택) 7로 나누고 코드·시험·실기기 증거 연결. 빠진 요구(내보내기 등) · 남은 작업 약 45~65세션(작업일 20~30일, ±50%) · R4 순서 제안 · R3 미완료 목록(8절). 읽은 원문: 마스터 플랜의 PD·CW 수용 조건 전부 · 빌드 스펙 20절 PK-00~20 · GAP-001~044 표. 구현자 자체 감사 — 독립 검토 아님.
 

@@ -36,7 +36,7 @@ import re, sys
 p = sys.argv[1]; html = open(p, encoding='utf-8').read()
 html = html.replace('"/assets/', '"./assets/').replace('"/favicon.svg"', '"./favicon.svg"')
 if re.search(r'(src|href)="/', html): sys.exit('Unexpected absolute resource URL in bundled UI')
-csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+csp = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
 html = html.replace('<head>', '<head><meta http-equiv="Content-Security-Policy" content="' + csp + '">', 1)
 open(p, 'w', encoding='utf-8').write(html)
 PY

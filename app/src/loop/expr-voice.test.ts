@@ -9,6 +9,8 @@ import { firstArtworkProject } from './artwork.ts'
 import { EXPR_VOICE_WORKLET, programOf, repetition, exprVoiceNode, exprVoices, pcmStats, renderExprVoice, soundingExprVoiceIds } from './expr-voice.ts'
 import { observeChange } from './ai-observe.ts'
 import { planFromAI } from './ai-plan.ts'
+import { emitExprWasm as _emit } from '../model/expr-wasm.ts'
+import { parseExpr as _parse } from '../model/expr.ts'
 import { parseExpr, MAX_DELAYS as _MAX_DELAYS, MAX_DELAY_SECONDS as _MAX_DELAY_SECONDS, MAX_DELAY_SAMPLES as _MAX_DELAY_SAMPLES } from '../model/expr.ts'
 import { SimLive } from './sim-live.ts'
 import { exprNode } from './templates.ts'
@@ -28,9 +30,9 @@ function worklet(sampleRate: number) {
   new Function('sampleRate', 'registerProcessor', 'AudioWorkletProcessor', EXPR_VOICE_WORKLET)(sampleRate, (_: string, c: new () => Proc) => { Cls = c }, Base)
   return { proc: new Cls!(), reports }
 }
-function runWorklet(source: string, seconds: number, sr: number, x: number, level = 1, interp = false) {
+function runWorklet(source: string, seconds: number, sr: number, x: number, level = 1, interp = false, wasm: Uint8Array | null = null) {
   const { proc, reports } = worklet(sr)
-  proc.port.onmessage!({ data: { prog: programOf(source), interp } })
+  proc.port.onmessage!({ data: { prog: programOf(source), interp, wasm } })
   const n = Math.round(seconds * sr), out = new Float32Array(n)
   for (let i = 0; i < n; i += 128) { const b = new Float32Array(Math.min(128, n - i)); proc.process([], [[b]], { x: new Float32Array([x]), level: new Float32Array([level]) }); out.set(b, i) }
   return { out, reports }
@@ -62,6 +64,22 @@ describe('소리 스레드 처리기 = 메인 쪽 계산(같은 뜻)', () => {
       for (let i = 0; i < a.length; i++) { if (!Object.is(a[i], b[i])) throw new Error(`샘플 ${i}: 묶음 ${a[i]} ≠ 해석기 ${b[i]}`); if (!Object.is(a[i], m[i])) throw new Error(`샘플 ${i}: 처리기 ${a[i]} ≠ 메인 ${m[i]}`) }
       expect(pcmStats({ pcm: m, bad: 0, clipped: 0, sampleRate: sr }).peak).toBeGreaterThan(0.05)
     })
+  // EXPR-WASM-01: 처리기의 WebAssembly 길 = 닫힘 함수 길, 샘플마다 비트까지 · 보고(깨진·잘린 수, 상태)도 같고 mode가 'wasm' · 못 올리면 닫힘 함수로 물러남
+  for (const src of ['sin(2 * pi * 220 * t + prev * x * 1.5)', 'prev * (3.5 + x * 0.49) * (1 - prev) + (t < 0.0001 ? 0.3 : 0)', 'ph = (ph + 220 * dt) % 1; u = u == 0 ? 0.4 : u * (3.6 + x * 0.39) * (1 - u); sin(2 * pi * ph) * (0.6 + 0.4 * u)', 'log(sin(t * 900) - 0.2)', 'boom = boom * 3 + 1; boom * 1e-5 % 1', 's = (t < 0.01 ? sin(t * 9000) : 0) + 0.498 * (delay(s, 1 / 110) + delay(s, 1 / 110 + dt)); s', 'delay(sin(t * 700), 0.01 * x) + delay(prev, 5)'])
+    it(`처리기 안: WebAssembly 길 = 닫힘 함수 길 · ${src}`, () => {
+      const p = _parse(src); if (!p.ok) throw new Error(p.error)
+      const a = runWorklet(src, 0.5, 16000, 0.7, 1, false, _emit(p)), b = runWorklet(src, 0.5, 16000, 0.7)
+      for (let i = 0; i < a.out.length; i++) if (!Object.is(a.out[i], b.out[i])) throw new Error(`샘플 ${i}: WASM ${a.out[i]} ≠ 닫힘 ${b.out[i]}`)
+      const ra = a.reports as { bad: number; clipped: number; mode: string; state: { prev: number; vars: number[] } }[], rb = b.reports as typeof ra
+      expect(ra.map((r) => [r.bad, r.clipped, r.state.prev, ...r.state.vars])).toEqual(rb.map((r) => [r.bad, r.clipped, r.state.prev, ...r.state.vars]))
+      expect(ra[0]!.mode).toBe('wasm'); expect(rb[0]!.mode).toBe('closure')
+    })
+  it('WebAssembly를 못 올리면(잘못된 바이트 = CSP가 막은 것과 같은 길) 닫힘 함수로 돌고 그렇게 보고 · 해석기 스위치가 켜져 있으면 WASM도 안 씀', () => {
+    const src = 'sin(2 * pi * 220 * t)', p = _parse(src); if (!p.ok) throw new Error(p.error)
+    const broken = runWorklet(src, 0.5, 16000, 0, 1, false, new Uint8Array([0, 1, 2, 3])), plain = runWorklet(src, 0.5, 16000, 0)
+    expect((broken.reports[0] as { mode: string }).mode).toBe('closure'); expect([...broken.out]).toEqual([...plain.out])
+    expect((runWorklet(src, 0.5, 16000, 0, 1, true, _emit(p)).reports[0] as { mode: string }).mode).toBe('interp')
+  })
   it('delay 상한 숫자가 처리기와 model/expr.ts에서 같다 · 식이 바뀌면 처리기의 지연 기억도 처음부터', () => {
     const m = /const MAX_DELAYS = (\d+), MAX_DELAY_SECONDS = (\d+), MAX_DELAY_SAMPLES = (\d+)/.exec(EXPR_VOICE_WORKLET)!
     expect([Number(m[1]), Number(m[2]), Number(m[3])]).toEqual([_MAX_DELAYS, _MAX_DELAY_SECONDS, _MAX_DELAY_SAMPLES])
@@ -69,8 +87,10 @@ describe('소리 스레드 처리기 = 메인 쪽 계산(같은 뜻)', () => {
     proc.port.onmessage!({ data: { prog: programOf('delay(x, 0.001)') } }); blk(); expect(blk()[0]).toBe(1)
     proc.port.onmessage!({ data: { prog: programOf('delay(x, 0.001) * 1') } }); expect(blk()[0]).toBe(0) // 새 식 = 빈 기억
   })
-  it('처리기 원문에도 eval·new Function·WebAssembly가 없다(권한 그대로) · 모르는 함수 이름·깨진 트리는 NaN → 0으로 내고 셈', () => {
-    expect(EXPR_VOICE_WORKLET.replace(/\/\/.*$/gm, '')).not.toMatch(/\beval\s*\(|new\s+Function|WebAssembly|importScripts/)
+  it('처리기 원문에 eval·new Function·importScripts·fetch가 없다 · WebAssembly는 메인이 준 바이트를 올리는 한 곳뿐(EXPR-WASM-01, 사용자 승인 11-13) · 모르는 함수 이름·깨진 트리는 NaN → 0으로 내고 셈', () => {
+    const code = EXPR_VOICE_WORKLET.replace(/\/\/.*$/gm, '')
+    expect(code).not.toMatch(/\beval\s*\(|new\s+Function|importScripts|\bfetch\s*\(|compileStreaming|instantiateStreaming/)
+    expect(code.match(/new WebAssembly\.\w+/g)).toEqual(['new WebAssembly.Instance', 'new WebAssembly.Module'])
     const { proc, reports } = worklet(16000)
     proc.port.onmessage!({ data: { prog: { ast: { k: 'call', fn: 'constructor', args: [{ k: 'num', v: 1 }] }, sets: [{ i: 0, e: { k: 'nope' } }], n: 1 } } })
     const out = new Float32Array(4096); for (let i = 0; i < 4096; i += 128) { const blk = new Float32Array(128); proc.process([], [[blk]], { x: new Float32Array([0]), level: new Float32Array([1]) }); out.set(blk, i) }

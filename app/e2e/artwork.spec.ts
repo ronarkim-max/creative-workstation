@@ -299,7 +299,7 @@ test('PD-07 AI가 쓴 새 소리 계산 법칙(W3 — 샘플마다 계산하는 
   await stage.hover(); await page.getByRole('button', { name: '소리 켜기' }).click()
   await expect(canvas(page)).toHaveAttribute('data-expr-engine', 'ready') // AudioWorklet 처리기가 올라감
   await expect(canvas(page)).toHaveAttribute('data-expr-voices', /:[\d.]+:\d+\/\d+\/\d+/) // 소리 스레드가 보고함(깨진/잘린/샘플 수)
-  await expect(canvas(page)).toHaveAttribute('data-expr-load', /:closure:[\d.]+:(performance|date)/) // EXPR-CLOSURE-01: 소리 스레드가 "묶은 길로 돌았다"고 스스로 보고(묶기에 실패해 해석기로 물러났으면 interp라고 나옴) — 묶인 앱(배포본 CSP)에서도 이 줄이 돈다
+  await expect(canvas(page)).toHaveAttribute('data-expr-load', /:wasm:[\d.]+:(performance|date)/) // EXPR-WASM-01: 소리 스레드가 "우리 WebAssembly로 돌았다"고 스스로 보고(CSP가 막거나 못 올리면 closure, 해석기면 interp) — 묶인 앱(배포본 CSP)에서도 이 줄이 돈다
   const voices = page.getByRole('group', { name: '지금 나는 소리' })
   await voices.locator('span', { hasText: '주기 배가 혼돈 소리(AI)' }).getByRole('button', { name: '이것만' }).click()
   const meter = page.getByTestId('audio-plug-meter')

@@ -28,7 +28,7 @@ interface ExprChain { node: AudioWorkletNode; gate: GainNode; source: string; ta
 export interface TapOptions { chunk?: number; pool?: number }
 const TAP_HEARD = '@heard' // loop/audio-selection.ts TAP_HEARD와 같은 값(실행 시 불러오지 않으려고 따로 둠)
 let contextSeq = 0
-export interface ExprReport { bad: number; clipped: number; n: number; /** EXPR-CLOSURE-01: 이 보고 구간(n샘플) 동안 식 계산에 든 시간(ms, 소리 스레드가 잼) · 돈 길 */ ms?: number; mode?: 'closure' | 'interp'; /** 그 시간을 잰 시계 — 'date'는 1ms 눈금이라 낮은 부하에서 거칠다 */ clock?: 'performance' | 'date'; /** PK-09: 그 순간 처리기 상태(새 처리기만) */ state?: ExprVoiceState }
+export interface ExprReport { bad: number; clipped: number; n: number; /** EXPR-CLOSURE-01: 이 보고 구간(n샘플) 동안 식 계산에 든 시간(ms, 소리 스레드가 잼) · 돈 길 */ ms?: number; mode?: 'wasm' | 'closure' | 'interp'; /** 그 시간을 잰 시계 — 'date'는 1ms 눈금이라 낮은 부하에서 거칠다 */ clock?: 'performance' | 'date'; /** PK-09: 그 순간 처리기 상태(새 처리기만) */ state?: ExprVoiceState }
 /** 식 계산이 소리 예산(그 샘플들이 차지하는 실제 시간)의 몇 %를 썼나 — 100에 가까우면 끊김. 잰 값이 없으면 null(지어내지 않음) */
 export const exprLoadPercent = (r: ExprReport | undefined, sampleRate: number): number | null => r && typeof r.ms === 'number' && Number.isFinite(r.ms) && r.n > 0 && sampleRate > 0 ? (r.ms / ((r.n / sampleRate) * 1000)) * 100 : null
 
@@ -242,7 +242,7 @@ export class FmVoice {
     if (this.exprEngine === 'ready') for (const [id, s] of exprs) {
       let c = this.exprChains.get(id)
       if (!c) {
-        const node = new AudioWorkletNode(ctx, 'cw-expr-voice', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { prog: s.prog, interp: this.exprInterp } }), gate = ctx.createGain()
+        const node = new AudioWorkletNode(ctx, 'cw-expr-voice', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { prog: s.prog, interp: this.exprInterp, wasm: s.wasm ?? null } }), gate = ctx.createGain()
         const tap = this.makeTap(id)
         gate.gain.value = 0
         if (tap) node.connect(gate).connect(tap).connect(this.mix!); else node.connect(gate).connect(this.mix!)
@@ -254,7 +254,7 @@ export class FmVoice {
         }
         c = { node, gate, source: s.source, tap }; this.exprChains.set(id, c)
       }
-      if (c.source !== s.source) { c.node.port.postMessage({ prog: s.prog }); c.source = s.source }
+      if (c.source !== s.source) { c.node.port.postMessage({ prog: s.prog, wasm: s.wasm ?? null }); c.source = s.source }
       const x = safe(s.x, -STATE_X, STATE_X), level = safe(s.level, 0, 1)
       c.node.parameters.get('x')!.setTargetAtTime(x ?? 0, t, GLIDE)
       c.node.parameters.get('level')!.setTargetAtTime(level ?? 0, t, GLIDE)
