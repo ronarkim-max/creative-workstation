@@ -33,18 +33,22 @@ test('우리 식 → 새 Max 패치: main이 앱이 쓴 .maxpat을 운영체제�
  assert.equal(await opener.fn('C:/x/rule.maxpat'),'');
  assert.deepEqual(calls.at(-1),['openPath','C:/x/rule.maxpat']);
 });
-test('PD-12 GAP-025 권한: MIDI(sysex 없음)만 우리 UI 화면에서 허락, 마이크·카메라·sysex·바깥 화면은 거절',()=>{
+test('PD-12 GAP-025 · MIC-INPUT-01 권한: MIDI(sysex 없음)와 소리만(마이크 — 요청한 맨 위 프레임이 우리 UI일 때)만 허락, 카메라·화면 캡처·sysex·바깥 화면·안에 든 프레임은 거절',()=>{
  const {context}=shell();
  const ui=pathToFileURL(path.join(__dirname,'ui/index.html')).href;
  context.ui=ui;
  assert.equal(vm.runInContext("allowPermission('midi',ui)",context),true);
  for(const p of ['media','midiSysex','geolocation','notifications','display-capture','clipboard-read'])assert.equal(vm.runInContext(`allowPermission(${JSON.stringify(p)},ui)`,context),false,p);
  for(const u of ['https://example.com','file:///outside.html','http://127.0.0.1:1'])assert.equal(vm.runInContext(`allowPermission('midi',${JSON.stringify(u)})`,context),false,u);
- // MIC-INPUT-01: 소리만(마이크) 허락 — 카메라가 섞이거나 화면 밖이면 거절
- const media=(d,u='ui')=>vm.runInContext(`allowPermission('media',${u},${JSON.stringify(d)})`,context);
- assert.equal(media({mediaTypes:['audio']}),true);assert.equal(media({mediaType:'audio'}),true);
- for(const d of [{mediaTypes:['video']},{mediaTypes:['audio','video']},{mediaTypes:[]},{mediaType:'video'},{mediaType:'unknown'},{}])assert.equal(media(d),false,JSON.stringify(d));
- for(const u of ['https://example.com','file:///outside.html'])assert.equal(media({mediaTypes:['audio']},JSON.stringify(u)),false,u);
+ // MIC-INPUT-01: 소리만(마이크) 허락 — 요청한 쪽을 직접 확인(주소·맨 위 프레임·출처), 카메라가 섞이거나 화면 밖이면 거절
+ const uiUrl=vm.runInContext('ui',context);
+ const media=(d,top='ui')=>vm.runInContext(`allowPermission('media',${top},${JSON.stringify(d)})`,context);
+ const ok={requestingUrl:uiUrl,isMainFrame:true};
+ assert.equal(media({...ok,mediaTypes:['audio']}),true);assert.equal(media({...ok,mediaType:'audio',securityOrigin:'file:///'}),true);
+ for(const d of [{...ok,mediaTypes:['video']},{...ok,mediaTypes:['audio','video']},{...ok,mediaTypes:[]},{...ok,mediaType:'video'},{...ok,mediaType:'unknown'},{...ok},{...ok,mediaTypes:['audio'],mediaType:'video'}])assert.equal(media(d),false,JSON.stringify(d));
+ // 독립 검토 #1: 요청한 주소가 없거나 다른 곳·안에 든 프레임·다른 출처면 맨 위 창이 우리 화면이어도 거절
+ for(const d of [{mediaTypes:['audio']},{mediaTypes:['audio'],isMainFrame:true},{requestingUrl:uiUrl,mediaTypes:['audio']},{...ok,isMainFrame:false,mediaTypes:['audio']},{requestingUrl:'https://example.com/',isMainFrame:true,mediaTypes:['audio']},{requestingUrl:'file:///outside.html',isMainFrame:true,mediaTypes:['audio']},{...ok,mediaType:'audio',securityOrigin:'https://example.com'},{...ok,mediaType:'audio',embeddingOrigin:'https://example.com'},{...ok,mediaType:'audio',securityOrigin:null}])assert.equal(media(d),false,JSON.stringify(d));
+ for(const u of ['https://example.com','file:///outside.html'])assert.equal(media({...ok,mediaTypes:['audio']},JSON.stringify(u)),false,u);
 });
 test('PK-16 (b) 분석 사본 IPC: 렌더러는 경로를 정하지 못함(열기 창만) · 기록에 없는 id는 읽지 않음 · 앱이 파일을 운영체제로 열지 않음',async()=>{
  const {ipc,frame,sender,calls}=shell();const ev={sender,senderFrame:frame};

@@ -65,14 +65,23 @@ function allowPermission(permission, url, details) {
   if (permission === 'midi') return true;
   if (permission !== 'media') return false;
   const d = details || {};
-  // 요청(request handler): mediaTypes 배열 — 정확히 ['audio']만. 확인(check handler): mediaType 글자 — 'audio'만.
-  if (Array.isArray(d.mediaTypes)) return d.mediaTypes.length === 1 && d.mediaTypes[0] === 'audio';
-  return d.mediaType === 'audio';
+  // 독립 검토(Codex 2026-11-12) #1: 마이크는 **요청한 쪽을 직접** 확인한다 — 맨 위 창 주소로 대신하지 않는다.
+  //  · 요청한 주소(details.requestingUrl)가 있어야 하고 그것이 우리 UI 화면이어야 한다(없으면 거절 — 창 주소로 채우지 않음)
+  //  · 맨 위 프레임만(isMainFrame === true) — 안에 든 프레임(다른 출처든 아니든)은 거절
+  //  · 확인 처리기가 주는 출처(securityOrigin·embeddingOrigin)가 있으면 file: 이어야 한다
+  if (typeof d.requestingUrl !== 'string' || !isAllowedUrl(d.requestingUrl) || !d.requestingUrl.startsWith('file:')) return false;
+  if (d.isMainFrame !== true) return false;
+  for (const o of [d.securityOrigin, d.embeddingOrigin]) if (o !== undefined && !(typeof o === 'string' && o.startsWith('file:'))) return false;
+  // 요청(request handler): mediaTypes 배열 — 정확히 ['audio']만. 확인(check handler): mediaType 글자 — 'audio'만. 둘이 함께 오면 둘 다 맞아야 한다.
+  const byList = Array.isArray(d.mediaTypes) ? d.mediaTypes.length === 1 && d.mediaTypes[0] === 'audio' : null;
+  const byType = d.mediaType !== undefined ? d.mediaType === 'audio' : null;
+  if (byList === null && byType === null) return false;
+  return byList !== false && byType !== false;
 }
 
 function hardenSession(ses) {
   ses.setPermissionRequestHandler((wc, permission, callback, details) => callback(allowPermission(permission, (details && details.requestingUrl) || (wc && wc.getURL && wc.getURL()), details)));
-  ses.setPermissionCheckHandler((wc, permission, origin, details) => allowPermission(permission, (details && details.requestingUrl) || (wc && wc.getURL && wc.getURL()), details));
+  ses.setPermissionCheckHandler((wc, permission, origin, details) => allowPermission(permission, (details && details.requestingUrl) || (wc && wc.getURL && wc.getURL()), permission === 'media' ? { ...(details || {}), ...(typeof origin === 'string' && origin ? { securityOrigin: (details && details.securityOrigin) || origin } : {}) } : details));
   ses.webRequest.onBeforeRequest((details, callback) => {
     callback({ cancel: !isAllowedUrl(details.url) });
   });

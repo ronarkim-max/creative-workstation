@@ -138,6 +138,7 @@ const EXPRS: [string, string][] = [
 ]
 const fmt = (ms: number) => `${ms.toFixed(4)}ms(${((ms / BUDGET) * 100).toFixed(1)}%)`
 const rows: string[] = []
+const perSample: string[] = []
 for (const [name, src] of EXPRS) {
   const p = parseExpr(src)
   if (!p.ok) throw new Error(`${name}: ${p.error}`)
@@ -146,6 +147,10 @@ for (const [name, src] of EXPRS) {
   const B = closure(ast)
   const C = new Function('F', `return (x,t)=>${js(ast)}`)(Object.fromEntries(Object.entries(FUNCS).map(([k, v]) => [k, v[1]]))) as Fn // 참고용(제품에서 안 씀)
   const D = wasm(ast)
+  // 독립 검토(Codex 2026-11-12) #6: "합이 같음"은 샘플마다 같다는 증명이 아니다 → 앞 2만 샘플을 하나씩 비교(비트까지)
+  let diff = 0
+  for (let n = 0; n < 20000; n++) { const t = n / RATE, x = (n % 97) / 97, a = A(x, t); for (const f of [B, C, D.fn]) if (!Object.is(f(x, t), a)) diff++ }
+  perSample.push(`${name}: 샘플별 다른 값 ${diff}개 / ${20000 * 3}`)
   const r = { A: timeBlocks(A), B: timeBlocks(B), C: timeBlocks(C), D: timeBlocks(D.fn) }
   const same = (v: number) => (v === r.A.sum ? '비트 같음' : `다름(차이 ${Math.abs(v - r.A.sum).toExponential(2)})`)
   rows.push(`| ${name}(${src.length}자) | ${fmt(r.A.p50)} · p99 ${r.A.p99.toFixed(3)} | ${fmt(r.B.p50)} · p99 ${r.B.p99.toFixed(3)} · ${same(r.B.sum)} | ${fmt(r.C.p50)} · ${same(r.C.sum)} | ${fmt(r.D.p50)} · p99 ${r.D.p99.toFixed(3)} · ${same(r.D.sum)} · ${D.bytes}바이트 |`)
@@ -153,6 +158,7 @@ for (const [name, src] of EXPRS) {
 console.log(`블록 = ${BLOCK}샘플 @ ${RATE}Hz, 예산 ${BUDGET.toFixed(3)}ms · Node ${process.version} · p50(예산 대비 %)`)
 console.log('| 식 | A 트리 해석(지금) | B 닫힘 함수(CSP 그대로) | C JS 글+new Function(참고) | D 우리가 만든 WASM |\n|---|---|---|---|---|')
 console.log(rows.join('\n'))
+console.log('샘플별 비교(B·C·D 대 A, x도 바꿔 가며): ' + perSample.join(' · '))
 
 // ── E: QuickJS(자유 JS 후보) ────────────────────────────────────────────────
 if (process.env.ADR02_QUICKJS) {

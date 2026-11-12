@@ -575,12 +575,24 @@ test('EXT-LINK-ANY(R3): 외부와 주고받을 값을 Mapper가 아닌 아무 �
   await index.fill('4'); await index.press('Enter')
   await expect.poll(osc).toContainEqual({ target: 'touchdesigner', value: 0.4 })
   await expect.poll(async () => (await osc()).some((x) => x.value === 0.6 || x.value === 0.8)).toBe(false) // Mapper Amount는 이제 안 나감
+  // 독립 검토 #3: 숫자가 아닌 값이 오면 작품에 넣지 않는다
+  await page.evaluate(() => (globalThis as unknown as { __tdValue: (v: number) => void }).__tdValue(Number.NaN))
+  await expect(page.getByText('TouchDesigner에서 숫자가 아닌 값이 와서 버렸어요')).toBeVisible()
+  await expect(index).toHaveValue('4')
   await page.getByRole('button', { name: 'TouchDesigner 잇기 멈추기' }).click()
   await expect(pick).toBeEnabled()
   // Mapper가 없는 작품: 전에는 "Mapper Amount 없음"으로 아무것도 못 보냈다 — 이제 남은 값 가운데 하나가 골라져 있다
   await pick.selectOption('node-mapper/amount')
+  // 독립 검토 #3: 잇는 중에 그 값이 없어지면 다른 값으로 말없이 옮겨 잇지 않고 멈춘다
+  await page.getByRole('button', { name: 'TouchDesigner 잇기 시작' }).click()
+  await expect(page.getByRole('button', { name: 'TouchDesigner 잇기 멈추기' })).toBeVisible()
+  await expect.poll(osc).toContainEqual({ target: 'touchdesigner', value: 0.6 })
+  const beforeLoss = (await osc()).length
   await page.getByRole('button', { name: 'Mapper', exact: true }).click()
   await page.keyboard.press('Delete')
+  await expect(page.getByText(/잇던 값이 작품에서 없어져 잇기를 멈췄어요/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'TouchDesigner 잇기 시작' })).toHaveAttribute('aria-pressed', 'false')
+  expect(await osc()).toHaveLength(beforeLoss) // 새로 골라진 다른 값이 TD로 나가지 않았다
   await expect(pick.locator('option[value="node-mapper/amount"]')).toHaveCount(0)
   await expect(pick).not.toHaveValue('')
   await expect(page.getByText(/^전송할 값: [0-9.]+$/)).toBeVisible()

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { externalError } from './external-error.ts'
 import { tdQualityStore, type TdQuality } from '../loop/td-structure.ts'
 import { editLinks, useLinks } from './links-doc.ts'
@@ -13,7 +13,7 @@ const DEFAULT_LINK = 'node-mapper/amount'
 /** EXT-LINK-ANY(R3 — "특정 노드 가정 제거"): 외부 프로그램과 주고받을 값을 이 작품의 아무 숫자 값으로. 선에는 늘 0..1(그 값의 범위로 맞춤). */
 export function linkChoices(project: { composition: { nodeOrder: string[]; nodes: Record<string, { label: string; params: { id: string; label: string; base: number; min: number; max: number }[] } | undefined> } }) {
   return project.composition.nodeOrder.flatMap((nodeId) => (project.composition.nodes[nodeId]?.params ?? [])
-    .filter((p) => Number.isFinite(p.min) && Number.isFinite(p.max) && p.max > p.min)
+    .filter((p) => Number.isFinite(p.min) && Number.isFinite(p.max) && p.max > p.min && Number.isFinite(p.max - p.min) && Number.isFinite(p.base))
     .map((p) => ({ key: `${nodeId}/${p.id}`, nodeId, paramId: p.id, label: `${project.composition.nodes[nodeId]!.label} · ${p.label}`, base: p.base, min: p.min, max: p.max })))
 }
 
@@ -34,12 +34,18 @@ export function ExternalPanel({ store }: { store: DocumentStore }) {
   // 고른 값이 이 작품에 없으면(다른 작품으로 바뀜·노드 지움) Mapper Amount → 첫 값 순서로 — 없는 값을 붙잡고 있지 않는다
   const chosen = choices.find((c) => c.key === picked) ?? choices.find((c) => c.key === DEFAULT_LINK) ?? choices[0]
   const chosenKey = chosen?.key ?? '', span = chosen ? chosen.max - chosen.min : 1, lo = chosen?.min ?? 0
-  const TD_PARAM = useMemo(() => ({ nodeId: chosenKey.split('/')[0] ?? '', paramId: chosenKey.split('/').slice(1).join('/') }), [chosenKey])
+  // 독립 검토 #3: 열쇠 글자를 '/'로 쪼개지 않는다(노드 id에 '/'가 있어도 틀리지 않게) — 고른 항목의 id를 그대로 쓴다
+  const chosenNode = chosen?.nodeId ?? '', chosenParam = chosen?.paramId ?? ''
+  const TD_PARAM = useMemo(() => ({ nodeId: chosenNode, paramId: chosenParam }), [chosenNode, chosenParam])
   /** 선에 싣는 값(0..1) — 그 값의 범위 안에서의 자리. 0..1 값(Mapper Amount)은 그대로 */
   const amount = !chosen ? undefined : chosen.min === 0 && chosen.max === 1 ? chosen.base : Math.round(Math.min(1, Math.max(0, (chosen.base - lo) / span)) * 1e6) / 1e6
   const valid = amount !== undefined && Number.isFinite(amount) && amount >= 0 && amount <= 1
   const fromWire = useCallback((w: number) => lo + Math.min(1, Math.max(0, w)) * span, [lo, span])
   const scaled = !!chosen && (chosen.min !== 0 || chosen.max !== 1)
+  /** 잇기를 시작했을 때의 값 열쇠(잇는 동안만). 그 값이 없어져 고른 값이 바뀌면 그 순간부터 아무것도 내보내지 않는다(아래 효과가 잇기를 멈춤) */
+  const linkedKey = useRef<string | null>(null)
+  const stopping = useRef(false)
+  const out = linkedKey.current !== null && linkedKey.current !== chosenKey ? undefined : amount
   const send = async (target: 'max' | 'touchdesigner' | 'blender', inspect = false) => {
     if (!bridge || (!inspect && !valid)) return
     setBusy(true)
@@ -57,20 +63,33 @@ export function ExternalPanel({ store }: { store: DocumentStore }) {
 
   const quality = useSyncExternalStore(tdQualityStore.subscribe, tdQualityStore.get)
   const td = useExternalLink({
-    store, param: TD_PARAM, value: amount, fromWire, name: 'TouchDesigner',
+    store, param: TD_PARAM, value: out, fromWire, name: 'TouchDesigner',
     start: bridge?.startTdLink, stop: bridge?.stopTdLink, subscribe: bridge?.onTdValue,
     sendOut: bridge?.sendOsc ? (value) => bridge.sendOsc({ target: 'touchdesigner', value }).then(() => ({ confirmed: false })) : undefined,
   })
   const max = useExternalLink({
-    store, param: TD_PARAM, value: amount, fromWire, name: 'Max',
+    store, param: TD_PARAM, value: out, fromWire, name: 'Max',
     start: bridge?.startMaxLink, stop: bridge?.stopMaxLink, subscribe: bridge?.onMaxValue,
     sendOut: bridge?.sendOsc ? (value) => bridge.sendOsc({ target: 'max', value }).then(() => ({ confirmed: false })) : undefined,
   })
   const blender = useExternalLink({
-    store, param: TD_PARAM, value: amount, fromWire, name: 'Blender',
+    store, param: TD_PARAM, value: out, fromWire, name: 'Blender',
     start: bridge?.startBlenderLink, stop: bridge?.stopBlenderLink, subscribe: bridge?.onBlenderValue,
     sendOut: bridge?.blenderRequest ? (value) => bridge.blenderRequest({ action: 'set', value }).then(() => ({ confirmed: true })) : undefined,
   })
+
+  // 독립 검토 #3: 잇는 중에 그 값(노드)이 없어지면 다른 값으로 **말없이 옮겨 잇지 않는다** — 잇기를 멈추고 알린다
+  const anyLinked = td.linked || max.linked || blender.linked
+  useEffect(() => {
+    if (!anyLinked) { linkedKey.current = null; stopping.current = false; return }
+    if (linkedKey.current === null) { linkedKey.current = chosenKey; return }
+    if (linkedKey.current === chosenKey || stopping.current) return
+    stopping.current = true // 열쇠는 잇기가 실제로 꺼질 때까지 그대로 둔다 — 그 사이 다시 그려져도 새 값이 나가지 않게
+    if (td.linked) void td.toggle()
+    if (max.linked) void max.toggle()
+    if (blender.linked) void blender.toggle()
+    setMessage('잇던 값이 작품에서 없어져 잇기를 멈췄어요 — 다른 값으로 옮겨 잇지 않았어요(다시 고른 뒤 잇기 시작)')
+  }, [anyLinked, chosenKey, td, max, blender])
 
   return <details className="external-panel"><summary>외부 프로그램 연결 · Max / TouchDesigner / Blender</summary>
     <p>전용 수신 예제를 먼저 열고 고른 값을 전송하세요. 외부 변경은 문서 Undo로 복원되지 않습니다.</p>

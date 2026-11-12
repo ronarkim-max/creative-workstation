@@ -16,7 +16,7 @@ export function resolveAIGroup(project: Project, id: AIGroupId) {
   if (id.startsWith('node:')) {
     const key = id.slice(5), node = Object.hasOwn(project.composition.nodes, key) ? project.composition.nodes[key] : undefined
     if (!node || !node.params.length) return null
-    return { label: `${node.label} · 이 노드의 값 ${Math.min(node.params.length, AI_GROUP_MAX)}개`, targets: node.params.slice(0, AI_GROUP_MAX).map((p) => ({ nodeId: node.id, paramId: p.id })) }
+    return { label: `${node.label} · 이 노드의 값 ${Math.min(node.params.length, AI_GROUP_MAX)}개`, targets: node.params.slice(0, AI_GROUP_MAX).map((p) => ({ nodeId: key, paramId: p.id })) } // 독립 검토 #5: 찾은 열쇠 그대로(노드 안의 id 글자를 믿지 않음)
   }
   if (!Object.hasOwn(groups, id)) return null
   const group = groups[id as keyof typeof groups]
@@ -48,7 +48,7 @@ export function availableAIGroups(project: Project, selectedId: string | null): 
     if (new Set(g.targets.map((t) => t.nodeId)).size === 1 && g.targets.length === project.composition.nodes[g.targets[0]!.nodeId]?.params.length) covered.add(g.targets[0]!.nodeId)
   }
   const node = selectedId && Object.hasOwn(project.composition.nodes, selectedId) ? project.composition.nodes[selectedId] : undefined
-  if (node && node.params.length && !covered.has(node.id)) out.push({ id: `node:${node.id}`, button: `${node.label} AI 조정` })
+  if (node && node.params.length && !covered.has(selectedId!)) out.push({ id: `node:${selectedId!}`, button: `${node.label} AI 조정` })
   return out
 }
 

@@ -5,7 +5,7 @@ import { defineConfig } from '@playwright/test'
 // 가짜 다리(window.creativeConnections)를 까는 시험은 뺀다 — preload가 진짜 다리를 넣으므로 뜻이 달라진다.
 export default defineConfig({
   testDir: './e2e',
-  testMatch: ['r0-one-lap.spec.ts', 'smoke.spec.ts', 'skill-reuse.spec.ts', 'adopt.spec.ts', 'audio-select-mounted.spec.ts', 'node-tools.spec.ts', 'views.spec.ts', 'sim.spec.ts', 'scene.spec.ts', 'artwork.spec.ts', 'port.spec.ts', 'port-mount.spec.ts', 'trajectory-mount.spec.ts', 'preview.spec.ts', 'midi.spec.ts', 'fit.spec.ts', 'dock.spec.ts', 'causal-recorded.spec.ts', 'fragment-state-feedback.spec.ts', 'fragment-state-redo.spec.ts', 'shadow-apply.spec.ts', 'state-switch.spec.ts', 'notice-swallow.spec.ts'],
+  testMatch: ['mic-permission.spec.ts', 'r0-one-lap.spec.ts', 'smoke.spec.ts', 'skill-reuse.spec.ts', 'adopt.spec.ts', 'audio-select-mounted.spec.ts', 'node-tools.spec.ts', 'views.spec.ts', 'sim.spec.ts', 'scene.spec.ts', 'artwork.spec.ts', 'port.spec.ts', 'port-mount.spec.ts', 'trajectory-mount.spec.ts', 'preview.spec.ts', 'midi.spec.ts', 'fit.spec.ts', 'dock.spec.ts', 'causal-recorded.spec.ts', 'fragment-state-feedback.spec.ts', 'fragment-state-redo.spec.ts', 'shadow-apply.spec.ts', 'state-switch.spec.ts', 'notice-swallow.spec.ts'],
   // 묶인 앱에서는 뜻이 달라지거나 Playwright가 닿지 못해 빼는 것(제품 결함이 아님 — 2026-11-12 하나씩 확인):
   //  · 가짜 데스크톱 다리를 까는 시험(preload가 진짜 다리를 넣음) · 가짜 로컬 AI 답을 기대하는 시험(진짜 다리는 실제 AI를 부름)
   //  · 저장·열기(실행본은 운영체제 저장/열기 창 — Playwright가 못 누름. 사람이 실기기에서 확인: REAL_APP_CHECKLIST)

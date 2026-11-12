@@ -216,7 +216,7 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
     {(micOn || micDevice.fake || hasMicNode) && <p className="midi-learn" role="status" data-testid="mic-status" data-mic={micOn ? 'on' : micDevice.fake ? 'fake' : 'off'}>
       {micOn ? '마이크 켜짐' : micDevice.fake ? '가짜 마이크(시험)' : '마이크 꺼짐 — 마이크 노드는 값이 없어요(0으로 채우지 않음)'}
       {(micOn || micDevice.fake) && <> · 세기 {micInputs.rawOf('level')?.value.toFixed(2) ?? '—'} · 음높이 {micInputs.rawOf('pitch') ? `${micInputs.rawOf('pitch')!.value.toFixed(0)}Hz(못 잡는 동안은 마지막 값)` : '아직 못 잡음'}</>}
-      {' '}· 소리는 저장·전송하지 않고 세기·음높이 숫자만 써요 {!micDevice.fake && <button onClick={micToggle} disabled={!micDevice.supported}>{micOn ? '마이크 끄기' : '마이크 켜기'}</button>}
+      {' '}· 소리는 파일로 저장하거나 전송하지 않고, 메모리에서 세기·음높이 숫자만 뽑아 써요 {!micDevice.fake && <button onClick={micToggle} disabled={!micDevice.supported}>{micOn ? '마이크 끄기' : '마이크 켜기'}</button>}
     </p>}
     {portMenu && menuNode && menuPort && <ContextMenu x={portMenu.x} y={portMenu.y} label="단자 메뉴" onClose={() => setPortMenu(null)} entries={[
       { heading: `${menuNode.label} · ${menuPort.label}`, id: 'h' },
@@ -225,7 +225,7 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
       { separator: true, id: 'mic-sep' },
       { id: 'mic-level', label: '마이크 세기로 움직이기', onSelect: () => connectMic(portMenu.nodeId, portMenu.portId, 'level') },
       { id: 'mic-pitch', label: '마이크 음높이로 움직이기', onSelect: () => connectMic(portMenu.nodeId, portMenu.portId, 'pitch') },
-      ...(!micDevice.fake ? [{ id: 'mic-toggle', label: micOn ? '마이크 끄기' : micDevice.supported ? '마이크 켜기(소리는 저장·전송 안 함)' : '마이크 켜기(이 화면은 지원 안 함)', disabled: !micDevice.supported, onSelect: micToggle }] : []),
+      ...(!micDevice.fake ? [{ id: 'mic-toggle', label: micOn ? '마이크 끄기' : micDevice.supported ? '마이크 켜기(소리는 파일 저장·전송 안 함)' : '마이크 켜기(이 화면은 지원 안 함)', disabled: !micDevice.supported, onSelect: micToggle }] : []),
     ]} />}<div ref={container} className="structure-canvas" data-testid="structure-canvas" onPointerCancel={() => { if (store.getSnapshot().gesture) store.cancelGesture() }}>
     {ready && <ReactFlow<ModuleNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.2} maxZoom={2.5} colorMode="dark" deleteKeyCode={null} onNodesChange={onNodesChange} onConnect={connect} onReconnectStart={(e) => { reconnected.current = false; cloning.current = 'ctrlKey' in e && (e.ctrlKey || e.metaKey) }} onReconnect={reconnect} onReconnectEnd={(_, e, _type, state) => reconnectEnd(e, !!state.toHandle)} onNodeClick={(_, n) => { setSelectedEdge(null); onSelect(n.id) }} onEdgeClick={(_, e) => setSelectedEdge(e.id)} onPaneClick={() => setSelectedEdge(null)} onInit={(f) => { flow.current = f }} onMoveStart={(e) => { if (e) userMoved.current = true }} onMoveEnd={(e, vp) => { if (e) viewportsOf(store).set(shownKey.current, vp) }}
       onNodeDragStart={(_, n) => { onSelect(n.id); const r = store.beginGesture(`move-${n.id}`, '노드 이동'); if (!r.ok) onError(r.error.message) }}

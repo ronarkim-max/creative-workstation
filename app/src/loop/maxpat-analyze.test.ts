@@ -45,12 +45,12 @@ describe('OPEN-CORPUS 1번에서 배운 것(R3): textbutton · set으로 끊기�
   const line = (a: string, b: string) => ({ patchline: { source: [a, 0], destination: [b, 0] } })
   const patch = (boxes: unknown[], lines: unknown[]) => JSON.stringify({ patcher: { fileversion: 1, appversion: { major: 8, minor: 6, revision: 0 }, classnamespace: 'box', boxes, lines } })
   const ring = [box('obj-1', 'flonum'), box('obj-2', 'newobj', 'prepend set'), box('obj-3', 'flonum'), box('obj-4', 'newobj', '+ 1.')]
-  it('prepend set → 숫자 상자를 지나는 고리는 "보통 거기서 끊김"이라고 말하고(실제 Max 대조 전이라고도), 다른 길로도 돌면 여전히 위험', () => {
+  it('prepend set → 숫자 상자를 지나는 고리: 경고는 낮추지 않고(독립 검토 #4) "끊길 수도 있음"을 추정으로만 덧붙임 · 다른 길로도 돌면 그렇게 말함', () => {
     const cutting = analyze(patch(ring, [line('obj-1', 'obj-2'), line('obj-2', 'obj-3'), line('obj-3', 'obj-4'), line('obj-4', 'obj-1')]), {})
     expect(cutting.loops).toHaveLength(1)
     expect(cutting.loops[0]!.setGate).toEqual([{ from: '/obj-2', to: '/obj-3' }])
-    expect(cutting.loops[0]!.detail).toContain('보통 거기서 끊김'); expect(cutting.loops[0]!.detail).toContain('실제 Max에서 대조 전')
-    expect(cutting.loops[0]!.detail).not.toContain('stack overflow')
+    expect(cutting.loops[0]!.detail).toContain('stack overflow') // 경고 그대로
+    expect(cutting.loops[0]!.detail).toContain('추정:'); expect(cutting.loops[0]!.detail).toContain('끊길 수도 있음'); expect(cutting.loops[0]!.detail).toContain('실제 Max에서 확인 전')
     const other = analyze(patch(ring, [line('obj-1', 'obj-2'), line('obj-2', 'obj-3'), line('obj-3', 'obj-4'), line('obj-4', 'obj-1'), line('obj-1', 'obj-4')]), {})
     expect(other.loops[0]!.detail).toContain('stack overflow'); expect(other.loops[0]!.detail).toContain('다른 길로도 돎')
     // set이 UI 상자가 아닌 계산 상자로 가면 끊는다고 하지 않는다(그 상자가 set을 어떻게 받는지 모름)
