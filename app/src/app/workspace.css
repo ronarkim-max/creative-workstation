@@ -475,6 +475,7 @@ html,body,#root { height:100%; overflow:hidden; }
 .sound-voice{display:inline-flex;align-items:center;gap:3px;background:rgba(20,24,32,.82);border:1px solid #3a4352;border-radius:6px;padding:2px 4px;opacity:.55}
 .sound-voice[data-heard]{opacity:1}
 .sound-voice button{font-size:11px;padding:1px 6px}
+.sound-load{font-size:10px;white-space:nowrap}.sound-load.heavy{color:#ffb86b}
 /* PROJECT-RECOVERY-01: 저장 안 된 변경 확인·복구 */
 .safety-dialog{position:fixed;left:50%;top:84px;transform:translateX(-50%);z-index:50;width:min(560px,calc(100% - 24px));background:#151a23;border:1px solid #c98a3a;border-radius:8px;padding:12px 14px;color:#e8ecf3;box-shadow:0 8px 30px rgba(0,0,0,.5);font-size:13px}
 .safety-dialog.recovery{border-color:#5b8fd6}

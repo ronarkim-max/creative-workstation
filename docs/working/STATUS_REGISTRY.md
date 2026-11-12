@@ -247,4 +247,5 @@
 | MIC-LINE-OVERLAP(11-12 실기기에서 찾음) | 고침 | e2e | 없음 | Windows 재확인 안 함 |
 | 흔들리던 시험 3개(PD07-POLL-BUDGET · STATE-REDO-FLOW-WAIT · PACKAGED-TIMEOUT) | 원인 확정 · 기다림만 조건 기반으로(기준 그대로) | 고친 뒤 18/18 반복 | 없음 | `where.ts <ID>` |
 | R0-STATE-FEEDBACK-01 | 그대로 — 고침 3/3 소진 · UNVERIFIED | — | 미통과 | 네 번째는 사용자 재승인 뒤 |
+| EXPR-CLOSURE-01 (ADR-02 ① · PK-13의 첫 단, 11-12 위임) | 구현 — **사용자 PC 미검증** · PK-13 전체는 미완(②·③ 승인 전) | unit · e2e(실제 Chromium 소리 스레드) · 묶인 앱 | PR 본문 | `pk-reports/EXPR-CLOSURE-01.md` |
 

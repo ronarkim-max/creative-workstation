@@ -117,11 +117,14 @@ import { replyFromTdPick, tdPickCommand, type TdSelection } from '../loop/td-pic
 import { midiInputs } from '../loop/midi-input.ts'
 import { installFakeMidi } from './midi-device.ts'
 import { installFakeMic } from './mic-device.ts'
+import { EXPR_COMPILED } from '../model/expr.ts'
 import { micInputs } from '../loop/mic-input.ts'
 import { aiEvidence } from './ai-evidence.ts'
 
 installFakeMidi() // PD-12 GAP-025: ?fakeMidi=1에서만 시험용 가짜 MIDI 장치
 installFakeMic() // MIC-INPUT-01: ?fakeMic=1에서만 시험용 가짜 마이크
+// EXPR-CLOSURE-01: ?exprInterp=1이면 식을 예전 해석기로 돌린다(두 길을 실제 소리 스레드에서 견줄 때 · 묶인 앱 주소에는 질의를 붙일 수 없어 개발·시험에서만)
+if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('exprInterp') === '1') EXPR_COMPILED.on = false
 export function App() { return <DockWorkspace><WorkspaceApp /></DockWorkspace> }
 function WorkspaceApp() {
 

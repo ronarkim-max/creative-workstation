@@ -132,6 +132,53 @@ export function evalExpr(e: Expr, x: number, t: number, prev = 0, px = 0, dt = 0
   }
 }
 
+/**
+ * ADR-02 ① 닫힘 함수 묶기(EXPR-CLOSURE-01, 사용자 위임 2026-11-12 22:19) — 식 트리를 **한 번** 훑어 작은 함수들의 사슬로 만든다.
+ * 자바스크립트 글을 만들어 실행하지 않는다(eval·new Function·WASM 없음 — 배포본 CSP 그대로, 새 권한 없음). 언어·뜻은 그대로이고 빠르기만 달라진다.
+ * 뜻의 기준은 여전히 위 `evalExpr`(해석기): 계산 순서·쓰는 수학 함수가 같아 값이 **비트까지 같아야** 한다(expr-compile.test.ts가 고정 식 + 무작위 식으로 지킴).
+ * 되돌리기: `EXPR_COMPILED.on = false`면 모든 길이 해석기로 돈다(시험·비교·문제 때).
+ * 차용: 닫힘 함수 사슬("closure compilation" — Feeley & Lapalme 1987, 해석기를 미리 풀어 두는 고전 기법). 잰 근거: pk-reports/ADR-02-comparison-R3.md B열.
+ */
+export const EXPR_COMPILED = { on: true }
+/** 한 바퀴의 값들(닫힘 함수가 읽는 곳 — 바퀴마다 새로 만들지 않고 값만 바꿔 씀) */
+export interface ExprCtx { x: number; t: number; prev: number; px: number; dt: number; v: ArrayLike<number> }
+export type ExprFn = (c: ExprCtx) => number
+const NO_VARS: ArrayLike<number> = new Float64Array(0)
+export function compileExpr(e: Expr): ExprFn {
+  switch (e.k) {
+    case 'num': { const v = e.v; return () => v }
+    case 'name': { const i = e.i; return (c) => c.v[i] ?? 0 }
+    case 'var': switch (e.name) { case 'x': return (c) => c.x; case 't': return (c) => c.t; case 'prev': return (c) => c.prev; case 'px': return (c) => c.px; case 'dt': return (c) => c.dt; default: return () => Math.PI }
+    case 'un': { const a = compileExpr(e.a); return e.op === '-' ? (c) => -a(c) : (c) => (a(c) ? 0 : 1) }
+    case 'if': { const q = compileExpr(e.c), a = compileExpr(e.a), b = compileExpr(e.b); return (c) => (q(c) ? a(c) : b(c)) }
+    case 'call': {
+      const f = FUNCS[e.fn][1] as (...a: number[]) => number, as = e.args.map(compileExpr)
+      if (as.length === 1) { const a = as[0]!; return (c) => f(a(c)) }
+      if (as.length === 2) { const a = as[0]!, b = as[1]!; return (c) => f(a(c), b(c)) }
+      const a = as[0]!, b = as[1]!, d = as[2]!; return (c) => f(a(c), b(c), d(c))
+    }
+    case 'bin': {
+      const a = compileExpr(e.a), b = compileExpr(e.b)
+      // 해석기와 같은 순서: a 먼저, b 다음(둘 다 늘 계산 — && · ||도 건너뛰지 않음. 부작용이 없어 값은 같지만 순서를 맞춰 둠)
+      switch (e.op) {
+        case '+': return (c) => a(c) + b(c); case '-': return (c) => a(c) - b(c); case '*': return (c) => a(c) * b(c); case '/': return (c) => a(c) / b(c)
+        case '%': return (c) => a(c) % b(c); case '^': return (c) => a(c) ** b(c)
+        case '<': return (c) => +(a(c) < b(c)); case '>': return (c) => +(a(c) > b(c)); case '<=': return (c) => +(a(c) <= b(c)); case '>=': return (c) => +(a(c) >= b(c))
+        case '==': return (c) => +(a(c) === b(c)); case '!=': return (c) => +(a(c) !== b(c))
+        case '&&': return (c) => { const p = a(c), q = b(c); return p && q ? 1 : 0 }; case '||': return (c) => { const p = a(c), q = b(c); return p || q ? 1 : 0 }
+      }
+    }
+  }
+}
+interface CompiledProgram { out: ExprFn; sets: { i: number; f: ExprFn }[]; ctx: ExprCtx }
+const compiled = new WeakMap<object, CompiledProgram>()
+/** 해석된 식마다 한 번만 묶는다(해석 결과 객체에 붙여 둠 — 식이 버려지면 함께 사라짐) */
+function compiledOf(p: Extract<ParseResult, { ok: true }>): CompiledProgram {
+  let c = compiled.get(p)
+  if (!c) { c = { out: compileExpr(p.ast), sets: p.sets.map((s) => ({ i: s.i, f: compileExpr(s.e) })), ctx: { x: 0, t: 0, prev: 0, px: 0, dt: 0, v: NO_VARS } }; compiled.set(p, c) }
+  return c
+}
+
 /** 노드의 식을 x·t에서 계산. 해석 안 되거나 숫자가 아니면 0(그 이유는 exprProblem) */
 const cache = new Map<string, ParseResult>()
 /** 상태 식이 끝없이 커지지 않게(되먹임 prev) — 넘으면 이 값으로 자르고 finite=false로 알림 */
@@ -144,6 +191,20 @@ export function exprParsed(src: string): ParseResult {
 /** 한 바퀴: 상태 줄을 차례로 정하고(깨진 값은 0, 상한으로 자름 — 그렇다고 finite=false) 내보낼 값을 계산. vars는 이 노드의 상태(바뀜) */
 export function stepProgram(p: Extract<ParseResult, { ok: true }>, x: number, t: number, prev: number, px: number, dt: number, vars: { [i: number]: number; length: number }): { value: number; finite: boolean } {
   let finite = true
+  if (EXPR_COMPILED.on) {
+    const k = compiledOf(p), c = k.ctx
+    c.x = x; c.t = t; c.prev = prev; c.px = px; c.dt = dt; c.v = vars
+    for (const q of k.sets) {
+      let v = q.f(c)
+      if (!Number.isFinite(v)) { v = 0; finite = false } else if (Math.abs(v) > STATE_LIMIT) { v = Math.sign(v) * STATE_LIMIT; finite = false }
+      vars[q.i] = v
+    }
+    const v = k.out(c)
+    c.v = NO_VARS // 남의 상태 배열을 붙들고 있지 않게
+    if (!Number.isFinite(v)) return { value: 0, finite: false }
+    if (Math.abs(v) > STATE_LIMIT) return { value: Math.sign(v) * STATE_LIMIT, finite: false }
+    return { value: v, finite }
+  }
   for (const s of p.sets) {
     let v = evalExpr(s.e, x, t, prev, px, dt, vars)
     if (!Number.isFinite(v)) { v = 0; finite = false } else if (Math.abs(v) > STATE_LIMIT) { v = Math.sign(v) * STATE_LIMIT; finite = false }
@@ -158,7 +219,8 @@ export function runExpr(src: string, x: number, t: number, prev = 0, px = 0, dt 
   const p = exprParsed(src)
   if (!p.ok) return { value: 0, finite: false }
   if (p.sets.length || vars) return stepProgram(p, x, t, prev, px, dt, vars ?? new Float64Array(p.names.length))
-  const v = evalExpr(p.ast, x, t, prev, px, dt)
+  let v: number
+  if (EXPR_COMPILED.on) { const k = compiledOf(p), c = k.ctx; c.x = x; c.t = t; c.prev = prev; c.px = px; c.dt = dt; c.v = NO_VARS; v = k.out(c) } else v = evalExpr(p.ast, x, t, prev, px, dt)
   if (!Number.isFinite(v)) return { value: 0, finite: false }
   if (Math.abs(v) > STATE_LIMIT) return { value: Math.sign(v) * STATE_LIMIT, finite: false }
   return { value: v, finite: true }

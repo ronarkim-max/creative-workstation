@@ -28,9 +28,9 @@ function worklet(sampleRate: number) {
   new Function('sampleRate', 'registerProcessor', 'AudioWorkletProcessor', EXPR_VOICE_WORKLET)(sampleRate, (_: string, c: new () => Proc) => { Cls = c }, Base)
   return { proc: new Cls!(), reports }
 }
-function runWorklet(source: string, seconds: number, sr: number, x: number, level = 1) {
+function runWorklet(source: string, seconds: number, sr: number, x: number, level = 1, interp = false) {
   const { proc, reports } = worklet(sr)
-  proc.port.onmessage!({ data: { prog: programOf(source) } })
+  proc.port.onmessage!({ data: { prog: programOf(source), interp } })
   const n = Math.round(seconds * sr), out = new Float32Array(n)
   for (let i = 0; i < n; i += 128) { const b = new Float32Array(Math.min(128, n - i)); proc.process([], [[b]], { x: new Float32Array([x]), level: new Float32Array([level]) }); out.set(b, i) }
   return { out, reports }
@@ -45,6 +45,24 @@ describe('소리 스레드 처리기 = 메인 쪽 계산(같은 뜻)', () => {
       expect(worst).toBeLessThan(1e-6)
       expect(pcmStats({ pcm: b, bad: 0, clipped: 0, sampleRate: sr }).peak).toBeGreaterThan(0.05)
     })
+  // EXPR-CLOSURE-01(ADR-02 ①): 처리기의 묶은 길과 해석기 길이 샘플마다 **비트까지** 같고(같은 32비트 x), 보고가 어느 길로 돌았는지 말한다
+  for (const src of ['sin(2 * pi * 220 * t + prev * x * 1.5)', 'prev * (3.5 + x * 0.49) * (1 - prev) + (t < 0.0001 ? 0.3 : 0)', 'ph = (ph + 220 * dt) % 1; u = u == 0 ? 0.4 : u * (3.6 + x * 0.39) * (1 - u); sin(2 * pi * ph) * (0.6 + 0.4 * u)', 'log(sin(t * 900) - 0.2)', 'boom = boom * 3 + 1; boom * 1e-5 % 1'])
+    it(`처리기 안: 묶은 길 = 해석기 길 · ${src}`, () => {
+      const a = runWorklet(src, 0.5, 16000, 0.7, 1, false), b = runWorklet(src, 0.5, 16000, 0.7, 1, true)
+      for (let i = 0; i < a.out.length; i++) if (!Object.is(a.out[i], b.out[i])) throw new Error(`샘플 ${i}: 묶음 ${a.out[i]} ≠ 해석기 ${b.out[i]}`)
+      const ra = a.reports as { bad: number; clipped: number; mode: string; ms: number; state: { prev: number; vars: number[] } }[], rb = b.reports as typeof ra
+      expect(ra.map((r) => [r.bad, r.clipped, r.state.prev, ...r.state.vars])).toEqual(rb.map((r) => [r.bad, r.clipped, r.state.prev, ...r.state.vars]))
+      expect(ra[0]!.mode).toBe('closure'); expect(rb[0]!.mode).toBe('interp')
+      expect(ra[0]!.ms).toBeGreaterThanOrEqual(0)
+    })
+  it('처리기 원문에도 eval·new Function·WebAssembly가 없다(권한 그대로) · 모르는 함수 이름·깨진 트리는 NaN → 0으로 내고 셈', () => {
+    expect(EXPR_VOICE_WORKLET.replace(/\/\/.*$/gm, '')).not.toMatch(/\beval\s*\(|new\s+Function|WebAssembly|importScripts/)
+    const { proc, reports } = worklet(16000)
+    proc.port.onmessage!({ data: { prog: { ast: { k: 'call', fn: 'constructor', args: [{ k: 'num', v: 1 }] }, sets: [{ i: 0, e: { k: 'nope' } }], n: 1 } } })
+    const out = new Float32Array(4096); for (let i = 0; i < 4096; i += 128) { const blk = new Float32Array(128); proc.process([], [[blk]], { x: new Float32Array([0]), level: new Float32Array([1]) }); out.set(blk, i) }
+    expect(out.every((v) => v === 0)).toBe(true)
+    expect((reports[0] as { bad: number }).bad).toBe(4096) // 첫 보고(4000샘플을 넘긴 덩어리 끝 = 4096)까지 전부 깨진 샘플로 셈
+  })
   it('깨진 샘플(log 음수)은 0으로 내고 세어서 알린다 · 식이 없으면 조용', () => {
     const { out, reports } = runWorklet('log(-1 - x)', 0.5, 16000, 0)
     expect(out.every((v) => v === 0)).toBe(true)

@@ -12,6 +12,7 @@ import { TAP_WORKLET as tapWorkletSource } from '../worklets/cw-tap.ts'
 import { workletUrl } from '../worklets/url.ts'
 // PK-08: 탭 듣는 쪽은 **타입만** 불러온다(이 파일은 e2e에서 import 줄을 빼고 빈 페이지에 넣어 돌린다 — 실행 시 의존 없음)
 import type { ExprVoiceState, TapListener } from '../loop/audio-selection.ts'
+import { EXPR_COMPILED } from '../model/expr.ts'
 
 export const MAX_VOLUME = 0.5
 const GLIDE = 0.03
@@ -28,7 +29,9 @@ interface ExprChain { node: AudioWorkletNode; gate: GainNode; source: string; ta
 export interface TapOptions { chunk?: number; pool?: number }
 const TAP_HEARD = '@heard' // loop/audio-selection.ts TAP_HEARD와 같은 값(실행 시 불러오지 않으려고 따로 둠)
 let contextSeq = 0
-export interface ExprReport { bad: number; clipped: number; n: number; /** PK-09: 그 순간 처리기 상태(새 처리기만) */ state?: ExprVoiceState }
+export interface ExprReport { bad: number; clipped: number; n: number; /** EXPR-CLOSURE-01: 이 보고 구간(n샘플) 동안 식 계산에 든 시간(ms, 소리 스레드가 잼) · 돈 길 */ ms?: number; mode?: 'closure' | 'interp'; /** PK-09: 그 순간 처리기 상태(새 처리기만) */ state?: ExprVoiceState }
+/** 식 계산이 소리 예산(그 샘플들이 차지하는 실제 시간)의 몇 %를 썼나 — 100에 가까우면 끊김. 잰 값이 없으면 null(지어내지 않음) */
+export const exprLoadPercent = (r: ExprReport | undefined, sampleRate: number): number | null => r && typeof r.ms === 'number' && Number.isFinite(r.ms) && r.n > 0 && sampleRate > 0 ? (r.ms / ((r.n / sampleRate) * 1000)) * 100 : null
 
 export class FmVoice {
   /**
@@ -238,11 +241,16 @@ export class FmVoice {
     if (this.exprEngine === 'ready') for (const [id, s] of exprs) {
       let c = this.exprChains.get(id)
       if (!c) {
-        const node = new AudioWorkletNode(ctx, 'cw-expr-voice', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { prog: s.prog } }), gate = ctx.createGain()
+        const node = new AudioWorkletNode(ctx, 'cw-expr-voice', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { prog: s.prog, interp: !EXPR_COMPILED.on } }), gate = ctx.createGain()
         const tap = this.makeTap(id)
         gate.gain.value = 0
         if (tap) node.connect(gate).connect(tap).connect(this.mix!); else node.connect(gate).connect(this.mix!)
-        node.port.onmessage = (m: MessageEvent<ExprReport>) => { this.exprReports.set(id, m.data); if (m.data?.state) this.tapListener?.exprState?.(id, m.data.state) }
+        node.port.onmessage = (m: MessageEvent<ExprReport>) => {
+          // 화면의 "계산 N%"는 10% 칸이 바뀔 때만 다시 그린다(0.25초마다 오는 보고로 화면을 흔들지 않음)
+          const before = this.exprLoad(id), bucket = (v: number | null) => (v === null ? -1 : Math.floor(v / 10))
+          this.exprReports.set(id, m.data); if (m.data?.state) this.tapListener?.exprState?.(id, m.data.state)
+          if (bucket(before) !== bucket(this.exprLoad(id))) this.emit()
+        }
         c = { node, gate, source: s.source, tap }; this.exprChains.set(id, c)
       }
       if (c.source !== s.source) { c.node.port.postMessage({ prog: s.prog }); c.source = s.source }
@@ -258,6 +266,9 @@ export class FmVoice {
       setTimeout(() => { try { c.node.disconnect(); c.gate.disconnect(); c.tap?.disconnect() } catch { /* 이미 끊김 */ } }, 200)
     }
   }
+
+  /** EXPR-CLOSURE-01: 이 식 소리의 계산 부하(%) — 소리 스레드가 잰 마지막 0.25초. 식 소리가 아니거나 아직 잰 값이 없으면 null */
+  exprLoad(id: string): number | null { return exprLoadPercent(this.exprReports.get(id), this.ctx?.sampleRate ?? 0) }
 
   /** 이 소리 노드의 최근 seconds초 변조 지수 기록(소리가 꺼져 있어도 결과가 도는 동안 쌓임) */
   historyOf(id: string, seconds: number): { t: number[]; index: number[] } {
