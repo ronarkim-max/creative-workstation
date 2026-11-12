@@ -69,7 +69,9 @@ interface Step { id: string; name: string; cmd: string[] }
 const STEPS: Step[] = [
   { id: 'typecheck', name: '타입 검사', cmd: ['npm', 'run', 'typecheck'] },
   { id: 'lint', name: '린트', cmd: ['npm', 'run', 'lint'] },
+  { id: 'inventory-early-e2e', name: '시험 목록 미리 확인(화면 시험 이름)', cmd: ['node', 'tools/inventory-early.ts', 'e2e'] },
   { id: 'unit', name: '단위 시험(vitest)', cmd: ['npx', 'vitest', 'run', '--reporter=default', '--reporter=json', '--outputFile=.check/unit.json'] },
+  { id: 'inventory-early-unit', name: '시험 목록 미리 확인(단위 시험)', cmd: ['node', 'tools/inventory-early.ts', 'unit'] },
   { id: 'outside-node', name: '데스크톱·loopback(node --test)', cmd: ['node', '--test', '--test-concurrency=1', '--test-timeout=30000', '--test-reporter=dot', '--test-reporter-destination=stdout', '--test-reporter=junit', '--test-reporter-destination=.check/outside-node.xml', ...sh('sh', ['-c', `ls ${repo}/desktop/*.test.cjs`]).split('\n').filter(Boolean)] },
   { id: 'outside-python', name: 'TD/Blender 스크립트(python fake-sdk·loopback)', cmd: ['python3', '../integrations/tests/run.py', '.check/outside-python.json'] },
   { id: 'e2e', name: '화면 시험(Playwright, 새 빌드)', cmd: ['npx', 'playwright', 'test'] },

@@ -1,7 +1,7 @@
 import { AppToTdRelay } from './app-to-td.ts'
 import { AudioSelect } from './audio-select.tsx'
-import { tapStoreFor, tapStoreOf } from '../loop/audio-selection.ts'
-import { TrajectoryRecorder, tearTrajectory } from '../loop/trajectory.ts'
+import { tapStoreFor } from '../loop/audio-selection.ts'
+import { TrajectoryRecorder } from '../loop/trajectory.ts'
 import { replyForPick, type ThroughFrame } from '../loop/result-selection.ts'
 import { FourPanel } from './four-panel.tsx'
 import { MeshPanel, MeshRestoreNotice } from './mesh-panel.tsx'
@@ -10,11 +10,12 @@ import { useMeshRunner } from './mesh-runner.ts'
 import { meshChoice, meshOps, type MeshChoice } from '../loop/mesh.ts'
 import { chooseFour, fourProgramOps, type FourChoice } from '../loop/four-program.ts'
 import { causeProbe } from './cause-probe.ts'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { MotionConfig, motion } from 'motion/react'
 import { Columns2, Eye, FolderOpen, LayoutGrid, Library, LoaderCircle, Network, PanelRight, Play, Plus, Redo2, RotateCcw, Save, Search, SlidersHorizontal, Sparkles, Undo2 } from 'lucide-react'
 import { CommandPalette, type PaletteCommand } from './command-palette.tsx'
 import { NoticeHost } from './notices.tsx'
+import { useNoticeQueue } from './use-notice-queue.ts'
 import { Hint } from './hint.tsx'
 import { knobStyle, KNOB_STYLE_LABEL } from './knob-style.ts'
 import { CATALOG } from '../loop/templates.ts'
@@ -35,7 +36,6 @@ import { WorkPanels, type AIContextRequest } from './panels.tsx'
 import type { AIGroupId } from './ai-groups.ts'
 import { ContextAIActions } from './context-ai-actions.tsx'
 import { MicBadge } from './mic-badge.tsx'
-import { captureMedia } from './ai-groups.ts'
 import { ExternalPanel } from './external-panel.tsx'
 import { modsOf, nextSelection, selectAll, type Mods } from './list-selection.ts'
 import { APP_NOTICE_EVENT } from './app-notice.ts'
@@ -65,7 +65,7 @@ import { ManualPanel } from './manual-panel.tsx'
 import { ResultTools, FloatingTools, ToolTarget, OPEN_TOOL_EVENT } from './result-tools.tsx'
 import type { PanelId } from './dock-model.ts'
 import { TraceRecorder } from '../loop/trace.ts'
-import { CAPTURE_LENGTHS, autoName, downsample, measureTraits, recordFrames, recordFromWindow, type CaptureLength } from '../loop/capture.ts'
+import { CAPTURE_LENGTHS, type CaptureLength } from '../loop/capture.ts'
 import { addPrinciple, type LibraryItem } from '../loop/library.ts'
 import type { ExternalItem } from '../loop/external-fragment.ts'
 import { tearStepToLibrary } from './pick-tear.ts'
@@ -75,14 +75,15 @@ import { simExampleProject } from '../loop/particles.ts'
 import { firstArtworkProject } from '../loop/artwork.ts'
 import { aiCanvasProject } from '../loop/templates.ts'
 import { useAIName } from './ai-name.ts'
-import { buildAssembly, buildFragmentPaste, cutFragment, type AssemblyChoice, type CutChoice, type FragmentEdits } from '../loop/cut.ts'
+import { captureWindow, tearObject, tearSoundItem } from './library-capture.ts'
+import { libraryPaste } from './library-paste.ts'
+import { type CutChoice } from '../loop/cut.ts'
 import { createFragmentStateHistory } from './fragment-state-history.ts'
-import { createFragmentStateFeedback, pendingStateNote } from './fragment-state-feedback.ts'
+import { createFragmentStateFeedback } from './fragment-state-feedback.ts'
 import { resultFormIds } from '../loop/form3d.ts'
 import { resultSimIds as realSimIds } from '../loop/particles.ts'
 import { createSeedProject as exampleProject } from '../model/seed.ts'
-import { buildMotionPlug, listPlugs, plugTargets, type PlugSettings } from '../loop/fragment.ts'
-import { buildRulePaste, buildScenePaste } from '../loop/paste.ts'
+import { buildMotionPlug, listPlugs, plugTargets } from '../loop/fragment.ts'
 import type { PreviewVariant } from '../loop/preview.ts'
 import { PreviewPicker } from './preview-ui.tsx'
 import { HesitationDetector, MotionStreamer } from '../loop/stream.ts'
@@ -109,8 +110,8 @@ import type { Op } from '../model/commands.ts'
 import { MAX_CONTROLS, controlValue, rebind, type GestureControl } from '../loop/gesture-control.ts'
 import { ControlBar } from './control-bar.tsx'
 import { SkillTools } from './skill-tools.tsx'
-import { describeSelection, emptySelection, extractRule, mergeSelection, objectMotion, parseSpokenSelection, rulesFor, selectionSize, type ObjectSelection } from '../loop/object.ts'
-import { deriveMock, upstream } from './view.ts'
+import { describeSelection, emptySelection, mergeSelection, parseSpokenSelection, selectionSize, type ObjectSelection } from '../loop/object.ts'
+import { deriveMock } from './view.ts'
 import { BlenderPickPanel, ObjectPanel, SpeakPick, TdPickPanel } from './object-ui.tsx'
 import { blenderPickAt, blenderPickResult, blenderPickUnknown, type BlenderPickResult } from '../loop/blender-pick.ts'
 import { replyFromTdPick, tdPickCommand, type TdSelection } from '../loop/td-pick.ts'
@@ -184,10 +185,9 @@ function WorkspaceApp() {
   const [libraryOpen, setLibraryOpen] = useState(false)
   const [stageMenu, setStageMenu] = useState<{ x: number; y: number } | null>(null)
   const [paletteOpen, setPaletteOpen] = useState(false) // PD-11 명령 검색
-  const [toast, setToast] = useState<{ text: string; undo?: () => void; id: number } | null>(null)
-  const notify = (text: string, undo?: () => void) => setToast({ text, undo, id: Date.now() })
+  const { notice: toast, notify, close: clearToast } = useNoticeQueue() // NOTICE-QUEUE-01: 알림 자리는 하나, 겹쳐 오면 그 자리에서 차례로
   // COPY-DELETE: 지운 복사본은 목록에서 사라져(마지막이면 버전 나무 칸도) 그 자리의 글이 함께 사라진다 → 결과는 앱 알림으로.
-  useEffect(() => { const on = (e: Event) => { const t = (e as CustomEvent<string>).detail; if (typeof t === 'string' && t) setToast({ text: t, id: Date.now() }) }; window.addEventListener(APP_NOTICE_EVENT, on); return () => window.removeEventListener(APP_NOTICE_EVENT, on) }, [])
+  useEffect(() => { const on = (e: Event) => { const t = (e as CustomEvent<string>).detail; if (typeof t === 'string' && t) notify(t) }; window.addEventListener(APP_NOTICE_EVENT, on); return () => window.removeEventListener(APP_NOTICE_EVENT, on) }, [notify])
   const chooseLength = (v: CaptureLength) => { setCaptureLength(v); writeCaptureLength(v) }
   /** 처음 켜면 아무것도 돌지 않는다. 시작을 고르거나 파일을 열면 시작된다(사용자 요청 2026-11-03). */
   // ?start=example: 예제로 바로 시작(시험·바로가기용). 기본은 아무것도 돌지 않는 빈 시작.
@@ -301,67 +301,22 @@ function WorkspaceApp() {
     if (!sel || !selectionSize(sel)) return false
     setObjSel(sel); notify(`골랐어요 · ${describeSelection(sel)} (규칙 기반 · 실제 AI 아님)`); return true
   }
-  /**
-   * 고른 물체를 뜯어 라이브러리에 넣는다(사용자 정정 2026-11-03, CAP-01 정정).
-   * 실제로 움직인 모습(방금 10초) + 만드는 규칙(실제 구조) + 사람이 고른 같이 움직이는 것.
-   */
+  // 뜯기·잡기: 항목 만들기는 library-capture.ts(화면 상태 없음), 여기서는 라이브러리에 넣고 알린다
   const tear = (includedIds: string[] = [], choice: CutChoice = { cutOut: [], carry: [] }) => {
-    if (!selectionSize(objSel)) { notify('먼저 결과에서 마음에 드는 물체를 클릭하거나 끌어서 고르세요.'); return }
-    const win = recorder.window(10)
-    if (win.frames.length < 2) { notify('아직 기록이 없어요. 결과가 움직이는 동안 뜯어 주세요.'); return }
-    const committed = store.getCommittedState(), doc = committed.document
-    const base = recordFromWindow(win, serializeProject(doc), committed.revision)
-    const motion = objectMotion(win.frames, objSel, doc)
-    const record = { ...base, speed: motion.speed.length === base.t.length ? motion.speed : base.speed }
-    const rules = rulesFor(doc, objSel), included = includedIds.filter(id => rules.connected.some(c => c.nodeId === id))
-    // PD-04: 자른 것은 조각에서 빼고(소켓), 고른 상태는 지금 장부에서 담는다
-    const frag = cutFragment(doc, rules.producers, rules.ruleNodes, included, choice, committed.revision, simLive)
-    // PK-09: 경계 궤적(소켓 원래 입력·상태 슬롯·원래 출력·시계) — Closure 밖 독립 기록, Closure 소켓에는 참조(해시)만
-    const traj = tearTrajectory(simLive, doc, frag, { seconds: 10, revision: committed.revision, store: tapStoreOf(voice) })
-    const ruleJson = frag.ruleJson
-    const frames = recordFrames(record), traits = measureTraits(frames), seconds = frames[frames.length - 1]!.t - frames[0]!.t
-    const media = [describeSelection(objSel), ...included.map(id => doc.composition.nodes[id]?.label ?? id)]
-    const at = new Date()
-    const item: LibraryItem = { id: `obj-${at.getTime()}-${Math.random().toString(36).slice(2, 7)}`, kind: 'capture', name: autoName(traits, seconds, media, at), nameEdited: false, folder: '', tags: [], createdAt: at.getTime(), seconds, media, traits, preview: downsample(record.speed, 48), record,
-      object: { particles: objSel.particles.slice(0, 2000), shapes: objSel.shapes, path: motion.path, ruleNodeIds: frag.nodes.filter((id) => !included.includes(id)), includedIds: included, ruleJson,
-        closure: traj?.closure ?? frag.closure, ...(traj ? { trajectory: traj.trajectory } : {}), ...(choice.cutOut.length ? { cutOut: [...choice.cutOut] } : {}), ...(frag.state.length ? { state: frag.state } : {}),
-        ...(objSel.sim?.length ? { sim: { picks: objSel.sim, stateEvents: simLive.eventsBetween(win.frames[0]!.t, win.frames[win.frames.length - 1]!.t) } } : {}) } }
-    const error = library.add(item)
-    notify(error ?? `뜯었어요 · ${item.name}`)
+    const made = tearObject({ objSel, recorder, committed: store.getCommittedState(), simLive, voice, includedIds, choice })
+    if ('notice' in made) { notify(made.notice); return }
+    notify(library.add(made.item) ?? `뜯었어요 · ${made.item.name}`)
   }
-  /**
-   * 소리에서 움직임 뜯기(매체 동등성): 그 소리 노드가 방금 10초 동안 밝아지고 어두워진 움직임(실시간 변조 지수)을
-   * 움직임 재료로, 만드는 규칙(그 소리 노드를 거슬러 찾은 실제 구조)과 함께 라이브러리로. 바람은 같은 시각의 기록에서.
-   */
   const tearSound = (nodeId: string) => {
-    const h = voice.historyOf(nodeId, 10)
-    if (h.t.length < 2) { notify('아직 이 소리의 기록이 없어요. 결과가 흐르는 동안 뜯어 주세요.'); return }
-    const committed = store.getCommittedState(), doc = committed.document, frames = recorder.window(12).frames
-    const windAt = (t: number) => { let best = frames[0]; for (const f of frames) if (Math.abs(f.t - t) < Math.abs((best?.t ?? Infinity) - t)) best = f; return best?.wind ?? 1 }
-    const r4 = (v: number) => Math.round(v * 10000) / 10000
-    const startRev = frames.find((f) => f.t >= h.t[0]!)?.revision
-    const record = { t: h.t.map(r4), wind: h.t.map((t) => r4(windAt(t))), speed: h.index.map(r4), gaps: [], truncated: false, projectJson: serializeProject(doc), revision: committed.revision, ...(startRev !== undefined ? { firstRevision: startRev } : {}) }
-    const recFrames = recordFrames(record), traits = measureTraits(recFrames), seconds = recFrames[recFrames.length - 1]!.t - recFrames[0]!.t
-    const label = doc.composition.nodes[nodeId]?.label ?? nodeId, rule = upstream(doc, nodeId).nodeIds
-    const at = new Date()
-    const item: LibraryItem = { id: `snd-${at.getTime()}-${Math.random().toString(36).slice(2, 7)}`, kind: 'capture', name: autoName(traits, seconds, [`소리 ${label}`], at), nameEdited: false, folder: '', tags: ['소리'], createdAt: at.getTime(), seconds, media: [`소리 ${label}`], traits, preview: downsample(record.speed, 48), record,
-      object: { particles: [], shapes: [], path: [], ruleNodeIds: rule, includedIds: [], ruleJson: extractRule(doc, rule) } }
-    const error = library.add(item)
-    notify(error ?? `소리에서 뜯었어요 · ${item.name} · 다른 물체·입자에 꽂으면 이 소리가 밝아지고 어두워진 대로 움직여요`)
+    const made = tearSoundItem({ nodeId, recorder, committed: store.getCommittedState(), voice })
+    if ('notice' in made) { notify(made.notice); return }
+    notify(library.add(made.item) ?? `소리에서 뜯었어요 · ${made.item.name} · 다른 물체·입자에 꽂으면 이 소리가 밝아지고 어두워진 대로 움직여요`)
   }
   /** 보조: 방금 지나간 captureLength초를 통째로 잡는다(우클릭 메뉴에서만). */
   const capture = () => {
-    const win = recorder.window(captureLength)
-    if (win.frames.length < 2) { notify('아직 잡을 기록이 없어요. 결과가 흐르는 동안 잡아 주세요.'); return }
-    const committed = store.getCommittedState()
-    const record = recordFromWindow(win, serializeProject(committed.document), committed.revision)
-    const frames = recordFrames(record), traits = measureTraits(frames)
-    const seconds = frames[frames.length - 1]!.t - frames[0]!.t
-    const media = captureMedia(committed.document) // MEDIA-ANY(R3): 노드 이름이 아니라 이 작품에 실제로 있는 것으로
-    const at = new Date()
-    const item: LibraryItem = { id: `cap-${at.getTime()}-${Math.random().toString(36).slice(2, 7)}`, kind: 'capture', name: autoName(traits, seconds, media, at), nameEdited: false, folder: '', tags: [], createdAt: at.getTime(), seconds, media, traits, preview: downsample(record.speed, 48), record }
-    const error = library.add(item)
-    notify(error ?? `잡았어요 · ${item.name}${win.truncated ? ' (기록이 짧아 있는 만큼만)' : ''}`)
+    const made = captureWindow({ recorder, committed: store.getCommittedState(), captureLength })
+    if ('notice' in made) { notify(made.notice); return }
+    notify(library.add(made.item) ?? `잡았어요 · ${made.item.name}${made.truncated ? ' (기록이 짧아 있는 만큼만)' : ''}`)
   }
   useEffect(() => {
     try { writeViewPreferences(window.localStorage, { version: 1, view, splitRatio }) }
@@ -379,7 +334,7 @@ function WorkspaceApp() {
     workspace.setSelection(mods.ctrl && next.selection.includes(id) ? [id, ...next.selection.filter((x) => x !== id)] : next.selection)
   }
   // 실행 취소/다시 실행: 작품 기록과 외부 프로그램 값 바꾸기(TD-WRITE)를 시간 순서로 함께
-  const [unified] = useState(() => makeUnifiedUndo((m) => setError(m), (m) => setToast({ text: m, id: Date.now() })))
+  const [unified] = useState(() => makeUnifiedUndo((m) => setError(m), (m) => notify(m)))
   useSyncExternalStore(externalHistory.subscribe, externalHistory.getVersion)
   // EXT-UNDO-01: 외부 프로그램의 답을 기다리는 동안 실행 취소·다시 실행을 잠근다(앞지르지 않음)
   const undoBusy = useSyncExternalStore(unified.subscribe, unified.busy)
@@ -523,7 +478,7 @@ function WorkspaceApp() {
   useLayoutEffect(() => { fragmentStates.keep([original, ...(experiment ? [experiment.store] : []), ...versions.map(v => v.experiment.store)]) }, [fragmentStates, original, experiment, versions])
   useEffect(() => () => fragmentStates.dispose(), [fragmentStates])
   // R0-STATE-FEEDBACK-01: 결과 바퀴가 담은 상태를 실제로 넣어 보다 못 넣으면 기존 알림으로(어느 노드가 처음부터 시작했는지) — 화면에 있는 작품의 것만, 작품이 바뀌면 남은 결과는 버림
-  useLayoutEffect(() => { const f = createFragmentStateFeedback(simLive, { labelOf: (id) => store.getSnapshot().document.composition.nodes[id]?.label, notify: (text) => setToast({ text, id: Date.now() }) }); return () => f.dispose() }, [simLive, store])
+  useLayoutEffect(() => { const f = createFragmentStateFeedback(simLive, { labelOf: (id) => store.getSnapshot().document.composition.nodes[id]?.label, notify: (text) => notify(text) }); return () => f.dispose() }, [simLive, store, notify])
   const [treeOpen, setTreeOpen] = useState(false)
   // PD-12 GAP-023 장면(SCENE-01): 버전 = 장면. 연주 값만 섞고 작품 기록은 그대로
   const [scenePlayer] = useState(() => new ScenePlayer())
@@ -634,67 +589,8 @@ function WorkspaceApp() {
     if (r.status === 'needs-confirmation') return { status: 'confirm', message: moved.length ? `원래 작품에서도 그새 바뀐 값이 있어요: ${moved.map(c => c.label).join(', ')}. 덮어쓸까요?` : '원래 작품이 그새 바뀌었어요. 그래도 가져올까요?' }
     return { status: 'error', message: r.status === 'failed' ? r.error.message : r.message }
   }
-  /** 라이브러리 항목의 움직이는 방식을 3D 물체에 꽂는다 (없으면 만든다). 한 번 = Undo 1단계. */
-  const plug = (item: LibraryItem, settings?: Partial<PlugSettings>, how = '', targetId?: string) => {
-    try {
-      if (store.getSnapshot().gesture) throw Error('조절을 끝낸 뒤 꽂아 주세요.')
-      const plan = buildMotionPlug(store.getSnapshot().document, item, { fragment: `frag-${crypto.randomUUID()}`, shape: `shape-${crypto.randomUUID()}`, edge: `edge-${crypto.randomUUID()}` }, targetId, settings)
-      const target = targetId ? plugTargets(store.getSnapshot().document).find(t => t.id === targetId) : undefined
-      const r = store.dispatch(transaction(plan.ops, target ? `움직임 꽂기 → ${target.label}` : '움직임 꽂기'))
-      if (!r.ok) throw Error(r.error.message)
-      notify(`꽂았어요${how} · ${target?.kind === 'particles' ? `입자 빠르기가` : target?.kind === 'sound' ? '소리 FM 세기가("소리 켜기"로 실제로 들어 볼 수 있어요)' : '3D 물체가'} "${item.name}"처럼 움직여요 (Ctrl+Z로 되돌리기)`)
-    } catch (e) { setError(e instanceof Error ? e.message : '꽂을 수 없습니다.') }
-  }
-  /** 뜯은 규칙 붙이기: 그 물체를 만들던 실제 그래프 부분을 지금 작품에 새 노드·연결로(한 번 = 실행 취소 1번). 결과에 잇는 건 사람이. */
-  const pasteRule = (item: LibraryItem) => {
-    try {
-      if (!item.object) throw Error('이 항목에는 뜯은 규칙이 없어요(시간 통째로 잡은 것).')
-      if (store.getSnapshot().gesture) throw Error('조절을 끝낸 뒤 붙여 주세요.')
-      const plan = buildRulePaste(store.getSnapshot().document, item.object.ruleJson, crypto.randomUUID().slice(0, 8))
-      const r = store.dispatch(transaction(plan.ops, `규칙 붙이기: ${item.name}`.slice(0, 120)))
-      if (!r.ok) throw Error(`붙일 수 없어요: ${r.error.message}`)
-      workspace.setSelection(plan.ids.slice(0, 1))
-      notify(`규칙을 붙였어요 · 노드 ${plan.ids.length}개 · 결과에 이으려면 구조에서 연결하세요 (Ctrl+Z로 되돌리기)`)
-    } catch (e) { setError(e instanceof Error ? e.message : '붙일 수 없어요.') }
-  }
-  /** PD-04/05: 작업대에서 고친 조각을 지금 작품에 붙이기(실행 취소 한 번) + 담은 상태는 붙인 노드가 돌기 시작하면 넣음 */
-  const pasteFragment = (item: LibraryItem, edits: FragmentEdits) => {
-    try {
-      if (!item.object) throw Error('이 항목에는 뜯은 조각이 없어요.')
-      if (store.getSnapshot().gesture) throw Error('조절을 끝낸 뒤 붙여 주세요.')
-      const plan = buildFragmentPaste(store.getSnapshot().document, item.object.ruleJson, edits, crypto.randomUUID().slice(0, 8), item.object.state ?? [])
-      const r = store.dispatch(transaction(plan.ops, `조각 붙이기(고친 대로): ${item.name}`.slice(0, 120)))
-      if (!r.ok) throw Error(`붙일 수 없어요: ${r.error.message}`)
-      fragmentStates.insert(store, r.entry, plan.stateFor)
-      workspace.setSelection(plan.ids.slice(0, 1))
-      notify(`고친 조각을 붙였어요 · 노드 ${plan.ids.length}개${plan.stateFor.size ? ` · ${pendingStateNote(plan.stateFor.size)}` : ''} · 결과·다른 매체에 이으려면 구조에서 연결하세요 (Ctrl+Z로 되돌리기)`)
-      setView('split')
-    } catch (e) { setError(e instanceof Error ? e.message : '붙일 수 없어요.') }
-  }
-  /** PD-05: 고친 조각을 붙이고 지금 작품의 다른 대상·매체에 바로 잇기(실행 취소 한 번) */
-  const assembleFragment = (item: LibraryItem, edits: FragmentEdits, choice: AssemblyChoice) => {
-    try {
-      if (!item.object) throw Error('이 항목에는 뜯은 조각이 없어요.')
-      if (store.getSnapshot().gesture) throw Error('조절을 끝낸 뒤 이어 주세요.')
-      const a = buildAssembly(store.getSnapshot().document, item.object.ruleJson, edits, item.object.closure ?? { sockets: [] }, choice, crypto.randomUUID().slice(0, 8), item.object.state ?? [])
-      const r = store.dispatch(transaction(a.ops, `조각 다시 잇기: ${item.name}`.slice(0, 120)))
-      if (!r.ok) throw Error(`이을 수 없어요: ${r.error.message}`)
-      fragmentStates.insert(store, r.entry, a.stateFor)
-      workspace.setSelection(a.ids.slice(0, 1))
-      notify(`조각을 붙이고 이었어요 · 노드 ${a.ids.length}개 · 연결 ${Object.keys(choice.sockets ?? {}).length + Object.keys(choice.outlets ?? {}).length}개${a.stateFor.size ? ` · ${pendingStateNote(a.stateFor.size)}` : ''} (Ctrl+Z로 되돌리기)`)
-    } catch (e) { setError(e instanceof Error ? e.message : '이을 수 없어요.') }
-  }
-  /** 장면 그대로 붙이기: 잡은 순간 작품 전체(결과 출력 노드 빼고)를 자리·연결 그대로 새 노드로(실행 취소 1번). 결과에 잇는 건 사람이. */
-  const pasteScene = (item: LibraryItem) => {
-    try {
-      if (store.getSnapshot().gesture) throw Error('조절을 끝낸 뒤 붙여 주세요.')
-      const plan = buildScenePaste(store.getSnapshot().document, item.record.projectJson, crypto.randomUUID().slice(0, 8))
-      const r = store.dispatch(transaction(plan.ops, `장면 붙이기: ${item.name}`.slice(0, 120)))
-      if (!r.ok) throw Error(`붙일 수 없어요: ${r.error.message}`)
-      workspace.setSelection(plan.ids.slice(0, 1))
-      notify(`잡은 순간의 장면을 붙였어요 · 노드 ${plan.ids.length}개(결과 출력은 지금 작품 것 하나) · 결과에 이으려면 구조에서 연결하세요 (Ctrl+Z로 되돌리기)`)
-    } catch (e) { setError(e instanceof Error ? e.message : '붙일 수 없어요.') }
-  }
+  // 라이브러리 → 작품(꽂기·붙이기·잇기): library-paste.ts
+  const { plug, pasteRule, pasteFragment, assembleFragment, pasteScene } = libraryPaste({ store, workspace, fragmentStates, notify, setError, showSplit: () => setView('split') })
   /**
    * Q-18: 외부 조각을 꽂으면 그 안의 식이 TD에서 실행된다(Python 식). 라이브러리는 이 컴퓨터 저장소에서 읽은 것이라
    * 식이 들어 있으면 먼저 그 식을 보여 주고 사람이 확인한 뒤에만 보낸다(데스크톱도 위험한 모양은 따로 거절).
@@ -751,7 +647,6 @@ function WorkspaceApp() {
   const ownPicture = resultFormIds(snapshot.document).length ? '앱 안 실제 3D·입자 계산 그림' : realSimIds(snapshot.document).length ? '앱 안 실제 입자 계산 그림' : '임시 MOCK'
   const chromeShown = useAutoHide(shownView === 'result' && !keepChrome, libraryOpen || !!stageMenu || selectionSize(objSel) > 0 || !!previewItem || startOpen || !started || sideBySide || !!error)
   // PD-11 명령 검색: 앱에 실제로 있는 명령만(각 명령은 같은 동작을 하는 기존 단추·단축키와 같은 함수를 부름)
-  const clearToast = useCallback((id: number) => setToast(t => (t && t.id === id ? null : t)), []) // R0-NOTICE-SWALLOW-01: 제 알림만 닫음(옛 알림의 시계가 새 알림을 지우지 않게)
   const knobNow = useSyncExternalStore(knobStyle.subscribe, knobStyle.get)
   const fileInput = useRef<HTMLInputElement>(null)
   const notStarted = started ? undefined : '먼저 작품을 시작하세요'

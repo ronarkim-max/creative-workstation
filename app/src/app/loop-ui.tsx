@@ -1,28 +1,20 @@
 import type { Project } from '../model/types.ts'
+import { Sparkline } from './sparkline.tsx'
 import { FragmentBench } from './fragment-bench.tsx'
 import type { AssemblyChoice, FragmentEdits } from '../loop/cut.ts'
 import { FEATURES, inverseCandidates, type Candidate, type InverseResult } from '../loop/inverse.ts'
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { captureFidelity } from '../loop/fidelity.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { isShape, listPlugs, type PlugTarget } from '../loop/fragment.ts'
 import { transaction } from './editing.ts'
 import { MAX_ITEMS, MAX_NAME, MAX_TAG, MAX_TAGS, exportLibrary, folders, importLibrary, removeItem, renameItem, searchExternals, searchItems, setFolder, setTags, type LibraryItem } from '../loop/library.ts'
-import { bindKey, externalClosure, EXTERNAL_SOURCE_NAME, fragmentFidelity, isOwnChain, PLUGGABLE_SOURCE, type ExternalItem, type PlugBind, type Validity } from '../loop/external-fragment.ts'
+import { bareObject, bindKey, externalClosure, EXTERNAL_SOURCE_NAME, fragmentFidelity, isOwnChain, lightOnly, motionOnly, PLUGGABLE_SOURCE, type ExternalItem, type PlugBind, type Validity } from '../loop/external-fragment.ts'
 import { structureStores } from '../loop/td-structure.ts'
 import type { useLibrary } from './library-hooks.ts'
 import type { TrajectoryRecorder } from '../loop/trajectory.ts'
 import { ContextMenu, type MenuEntry } from './context-menu.tsx'
 import { modsOf, nextSelection, selectAll } from './list-selection.ts'
-
-export function Sparkline({ values, width = 120, height = 28, label }: { values: readonly number[]; width?: number; height?: number; label?: string }) {
-  const d = useMemo(() => {
-    if (values.length < 2) return ''
-    const max = Math.max(...values, 1e-6)
-    return values.map((v, i) => `${i ? 'L' : 'M'}${((i / (values.length - 1)) * width).toFixed(1)},${(height - 2 - (v / max) * (height - 4)).toFixed(1)}`).join(' ')
-  }, [values, width, height])
-  return <svg className="sparkline" width={width} height={height} viewBox={`0 0 ${width} ${height}`} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}><path d={d} fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>
-}
 
 export function Toast({ text, action, onAction, onDone, leaving = false }: { text: string; action?: string; onAction?: () => void; onDone: () => void; leaving?: boolean }) {
   // TOAST-STUCK(real-app 2026-11-07): onDone은 부모가 그릴 때마다 새 함수라, 그것을 기다림 조건에 넣으면 TD 그림·구조가 올 때마다
@@ -89,10 +81,6 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
   const sceneObjects = blenderScene ? blenderScene.structure.ops.filter((o) => o.family === 'OBJ').map((o) => ({ path: o.path, name: o.name })) : []
   const [plugFor, setPlugFor] = useState<{ id: string; target: string } | null>(null)
   const [binds, setBinds] = useState<Record<string, PlugBind>>({})
-  /** PLUG-HONEST(real-app 2026-11-12): 물체만 뜯은 Blender 조각은 꽂을 모디파이어가 없다 — 고른 뒤에야 거절하지 않고 처음부터 단추 대신 이유를 보인다 */
-  const motionOnly = (item: ExternalItem) => item.source === 'blender' && !item.ops.some((o) => o.family === 'MOD') && item.ops.some((o) => o.family === 'ANIM' && o.pars.some((p) => p.keys))
-  const lightOnly = (item: ExternalItem) => item.source === 'blender' && !item.ops.some((o) => o.family === 'MOD') && item.ops.some((o) => o.family === 'LIGHT')
-  const bareObject = (item: ExternalItem) => item.source === 'blender' && !item.ops.some((o) => o.family === 'MOD') && !motionOnly(item) && !lightOnly(item)
   const canPlug = (item: ExternalItem) => !!onPlugExternal && PLUGGABLE_SOURCE(item.source) && (item.source === 'td' ? !!window.creativeConnections?.tdPlug : !!window.creativeConnections?.blenderPlug && sceneObjects.length > 0 && !bareObject(item))
   const startPlug = (item: ExternalItem) => {
     if (item.source === 'td') { onPlugExternal?.(item, undefined, binds[item.id]); return }

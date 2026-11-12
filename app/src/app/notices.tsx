@@ -4,17 +4,19 @@
  * 한 번에 하나(새 알림이 앞 알림을 바꿈) = 예전 동작. 바꾼 것: 오른쪽 아래 재질 카드, 움직임 줄이기 설정이면 움직임 없음.
  */
 import { useEffect, useRef, useSyncExternalStore } from 'react'
+import type { Notice } from './notice-queue.ts'
 import { Toaster, toast as sonner } from 'sonner'
 import { Toast } from './loop-ui.tsx'
 
 const NOTICE_ID = 'cw-app-notice'
-export interface Notice { text: string; undo?: () => void; id: number }
+export type { Notice } from './notice-queue.ts'
 
 /**
  * NOTICE-ONE-STATUS(2026-11-11, 재현으로 확인): 알림마다 제 칸을 쓰게 된 뒤(아래 R0-NOTICE-SWALLOW-01) 새 알림이 오면 앞 알림의 칸이
  * 사라지는 움직임(약 0.2초 — 잰 값 218ms) 동안 화면 구조에 남아 role=status가 **둘**이 됐다(서로 다른 정상 알림 둘 — 중복 발생 아님).
  * 예전에는 늘 하나였다(화면 읽기 프로그램·시험이 "지금 알림"을 하나로 읽음). 지금 알림의 id를 여기 두고, 제 id가 아닌 칸은
- * 같은 모양으로 사라지기만 하고 status가 아니다. 칸을 따로 쓰는 것(삼킴 고침)은 그대로.
+ * 같은 모양으로 사라지기만 하고 status가 아니다. 제 id가 아니게 되는 경우는 둘: (1) 새 알림이 와서 자리를 넘겨줌,
+ * (2) 새 알림 없이 그냥 닫힘(setCurrentSid(null) — 지금 알림이 없음). 칸을 따로 쓰는 것(삼킴 고침)은 그대로.
  */
 let currentSid: string | null = null
 const sidListeners = new Set<() => void>()
