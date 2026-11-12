@@ -538,6 +538,55 @@ test('TouchDesigner와 실시간으로 잇기: 우리 쪽 값이 바뀌면 보�
   expect(await osc()).toHaveLength(afterStop)
 })
 
+test('EXT-LINK-ANY(R3): 외부와 주고받을 값을 Mapper가 아닌 아무 값(FM Index 0~10)으로 — 0..1로 맞춰 보내고, 받은 0..1을 그 범위로 되돌리며, 되돌려 보내지 않는다 · Mapper 없는 작품에서도 고를 값이 있다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = globalThis as unknown as { __osc: { target: string; value: number }[]; __tdValue?: (v: number) => void; creativeConnections: unknown }
+    w.__osc = []
+    const no = () => Promise.reject(new Error('not in this test'))
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, blenderRequest: no,
+      sendOsc: (x: { target: string; value: number }) => { w.__osc.push(x); return Promise.resolve({ status: 'sent-unconfirmed', ...x }) },
+      startTdLink: () => Promise.resolve({ status: 'listening', port: 7411 }),
+      stopTdLink: () => Promise.resolve({ status: 'stopped' }),
+      onTdValue: (cb: (v: number) => void) => { w.__tdValue = cb; return () => { w.__tdValue = undefined } },
+    })
+  })
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByText('외부 프로그램 연결 · Max / TouchDesigner / Blender').click()
+  const pick = page.getByLabel('외부 프로그램과 주고받을 값')
+  await expect(pick).toHaveValue('node-mapper/amount') // 전부터의 기본은 그대로
+  await expect(page.getByTestId('ext-link-scale')).toHaveCount(0) // 0..1 값은 맞출 것이 없음
+  await pick.selectOption('node-audio-fm/index')
+  await expect(page.getByTestId('ext-link-scale')).toHaveText('범위 0~10을 0..1로 맞춰 보내고, 받은 0..1을 그 범위로 되돌려요')
+  const osc = () => page.evaluate(() => (globalThis as unknown as { __osc: { target: string; value: number }[] }).__osc)
+  await page.getByRole('button', { name: 'TouchDesigner 잇기 시작' }).click()
+  await expect(page.getByRole('button', { name: 'TouchDesigner 잇기 멈추기' })).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(osc).toContainEqual({ target: 'touchdesigner', value: 0.25 }) // FM Index 2.5 → 0.25
+  await expect(pick).toBeDisabled() // 잇는 중에는 대상을 못 바꿈
+  const sent = (await osc()).length
+  await page.evaluate(() => (globalThis as unknown as { __tdValue: (v: number) => void }).__tdValue(0.7))
+  await page.getByRole('button', { name: 'Audio FM (Mock)', exact: true }).click()
+  await page.getByText('상세 매개변수').click()
+  await expect(page.getByRole('spinbutton', { name: 'FM Index 값' })).toHaveValue('7') // 0.7 → 0~10 범위의 7
+  await expect(page.getByText(/TouchDesigner에서 받음 · 0\.70/)).toBeVisible()
+  expect(await osc()).toHaveLength(sent) // 받은 값을 되돌려 보내지 않음
+  const index = page.getByRole('spinbutton', { name: 'FM Index 값' })
+  await index.fill('4'); await index.press('Enter')
+  await expect.poll(osc).toContainEqual({ target: 'touchdesigner', value: 0.4 })
+  await expect.poll(async () => (await osc()).some((x) => x.value === 0.6 || x.value === 0.8)).toBe(false) // Mapper Amount는 이제 안 나감
+  await page.getByRole('button', { name: 'TouchDesigner 잇기 멈추기' }).click()
+  await expect(pick).toBeEnabled()
+  // Mapper가 없는 작품: 전에는 "Mapper Amount 없음"으로 아무것도 못 보냈다 — 이제 남은 값 가운데 하나가 골라져 있다
+  await pick.selectOption('node-mapper/amount')
+  await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+  await page.keyboard.press('Delete')
+  await expect(pick.locator('option[value="node-mapper/amount"]')).toHaveCount(0)
+  await expect(pick).not.toHaveValue('')
+  await expect(page.getByText(/^전송할 값: [0-9.]+$/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'TouchDesigner로 전송' })).toBeEnabled()
+})
+
 test('Blender와 실시간으로 잇기: 우리 값은 set으로 보내 확인받고, Blender에서 바꾼 값은 적용만 하며 되돌려 보내지 않는다', async ({ page }) => {
   await page.goto('/?start=example')
   await page.getByRole('button', { name: '구조', exact: true }).click()

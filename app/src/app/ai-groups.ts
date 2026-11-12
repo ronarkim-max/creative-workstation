@@ -1,7 +1,10 @@
 import type { Project } from '../model/types.ts'
 import { resultSimIds } from '../loop/particles.ts'
 
-export type AIGroupId = 'particle-behavior' | 'audio-timbre'
+/** AI-GROUP-ANY(R3): 정해 둔 두 묶음 말고도 **고른 노드 아무거나**(`node:<id>`) — 특정 노드 이름을 가정하지 않는다 */
+export type AIGroupId = 'particle-behavior' | 'audio-timbre' | `node:${string}`
+/** AI 한 번에 맡기는 값 수 상한(panels의 전체 요청 상한과 같음) */
+export const AI_GROUP_MAX = 32
 // Prototype functional groups, not a universal node/parameter-button policy.
 const groups = {
   'particle-behavior': { label: '파티클 · 생성과 움직임', nodeId: 'node-particle-motion', kind: 'visual', params: ['count', 'speed'] },
@@ -9,8 +12,13 @@ const groups = {
 } as const
 
 export function resolveAIGroup(project: Project, id: AIGroupId) {
+  if (id.startsWith('node:')) {
+    const key = id.slice(5), node = Object.hasOwn(project.composition.nodes, key) ? project.composition.nodes[key] : undefined
+    if (!node || !node.params.length) return null
+    return { label: `${node.label} · 이 노드의 값 ${Math.min(node.params.length, AI_GROUP_MAX)}개`, targets: node.params.slice(0, AI_GROUP_MAX).map((p) => ({ nodeId: node.id, paramId: p.id })) }
+  }
   if (!Object.hasOwn(groups, id)) return null
-  const group = groups[id]
+  const group = groups[id as keyof typeof groups]
   if (!group) return null
   // CW-700/702: MOCK 입자 노드가 없고 결과에 실제 입자 시뮬레이션이 이어져 있으면 그것(결합·잡음)을 조절 대상으로 — 고정 이름만 보던 것 고침
   if (id === 'particle-behavior' && !project.composition.nodes[group.nodeId]) {
@@ -23,4 +31,22 @@ export function resolveAIGroup(project: Project, id: AIGroupId) {
   const targets = group.params.map(paramId => ({ nodeId: node.id, paramId }))
   if (targets.some(t => !node.params.some(p => p.id === t.paramId))) return null
   return { label: group.label, targets }
+}
+
+/**
+ * 지금 이 작품에서 실제로 쓸 수 있는 AI 묶음만(눌러야 "대상을 찾을 수 없습니다"가 나오던 것 — 처음부터 있는 것만 보인다).
+ * 고른 노드에 값이 있으면 그 노드 묶음을 더한다(정해 둔 묶음과 대상이 같으면 한 번만).
+ */
+export function availableAIGroups(project: Project, selectedId: string | null): { id: AIGroupId; button: string }[] {
+  const out: { id: AIGroupId; button: string }[] = []
+  const covered = new Set<string>()
+  for (const [id, button] of [['particle-behavior', '생성과 움직임 AI 조정'], ['audio-timbre', 'FM 음색 AI 조정']] as const) {
+    const g = resolveAIGroup(project, id)
+    if (!g) continue
+    out.push({ id, button })
+    if (new Set(g.targets.map((t) => t.nodeId)).size === 1 && g.targets.length === project.composition.nodes[g.targets[0]!.nodeId]?.params.length) covered.add(g.targets[0]!.nodeId)
+  }
+  const node = selectedId && Object.hasOwn(project.composition.nodes, selectedId) ? project.composition.nodes[selectedId] : undefined
+  if (node && node.params.length && !covered.has(node.id)) out.push({ id: `node:${node.id}`, button: `${node.label} AI 조정` })
+  return out
 }
