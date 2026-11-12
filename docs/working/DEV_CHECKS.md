@@ -197,3 +197,10 @@ GitHub Actions 무료 몫($12)을 다 써서 `check` 워크플로가 하던 검�
 - 통합 전 전체 검사는 총괄이 **깨끗한 CI 전용 worktree**(`/home/claude/wt/ci`, 그 커밋을 detached로)에서 — 작업 중인 파일이 섞이지 않게.
 - 로컬에서 **못 하는 것 = NOT RUN**(통과로 치지 않음): `windows.yml`(공식 Electron 위 exe 묶기·켜기·실패 주입·Windows 단위/데스크톱/스크립트). Windows PC에서 돌릴 수 있게 되면(PC 쪽 세션) 같은 단계로.
 - Actions 설정은 그대로 두고, 무료 몫이 없는 동안 PR 자동 실행만 `vars.CI_PR_AUTO == 'on'`일 때로(손으로 시작·main push는 그대로, 검사 단계는 하나도 안 뺌). 몫이 돌아오면 저장소 변수 `CI_PR_AUTO=on`.
+
+## 18. 묶인 앱에서 도는 화면 시험 (PACKAGED-E2E, 2026-11-12)
+- 무엇: `e2e/` 화면 시험 중 가짜 다리 없이 도는 것들을 **묶음의 `resources/app`**(Electron · preload · file:// · 배포본 CSP)에서 돌린다. 브라우저 시험이 못 보는 것(예: WORKLET-FILE-BASE — file://에서만 깨지던 소리 처리기 주소)을 잡는다.
+- 어떻게: 묶음 만들기(`tools/package-windows.sh`) → `cd app && CW_PACKAGED_APP=<묶음>/resources/app CW_ELECTRON_LINUX_DIR=<공식 electron-v45.2.1-linux-x64를 푼 폴더> xvfb-run -a -s "-screen 0 1920x1200x24" npm run check:packaged`(약 13분). 결과 `.check/e2e-packaged.json`.
+- 평소 `npm run check`에는 안 들어간다(Electron 런타임이 있어야 함 — 새로 내려받지 않음). 실행본을 사용자에게 넘기기 전에 돌린다.
+- 뺀 시험과 이유는 `playwright.packaged.config.ts`의 `grepInvert` 주석이 단일 원본. Windows 자체·실제 외부 프로그램·운영체제 저장/열기 창은 여전히 사람이 본다(`REAL_APP_CHECKLIST.md`).
+

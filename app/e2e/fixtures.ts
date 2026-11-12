@@ -18,10 +18,10 @@ export const virtualClock = !process.env.CW_REAL_TIME
  */
 const PACKAGED = process.env.CW_PACKAGED_APP, ELECTRON_DIR = process.env.CW_ELECTRON_LINUX_DIR
 const packagedPage: Parameters<typeof base.extend>[0] = !PACKAGED ? {} : {
-  page: async ({}, use) => { // eslint-disable-line no-empty-pattern
+  page: async ({}, provide) => { // eslint-disable-line no-empty-pattern
     if (!ELECTRON_DIR) throw new Error('CW_PACKAGED_APP에는 CW_ELECTRON_LINUX_DIR도 필요해요')
     const home = mkdtempSync(join(tmpdir(), 'cw-packaged-'))
-    const app = await _electron.launch({ executablePath: join(ELECTRON_DIR, 'electron'), args: ['--no-sandbox', PACKAGED], env: { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, '.config'), NODE_OPTIONS: '' } as Record<string, string> })
+    const app = await _electron.launch({ executablePath: join(ELECTRON_DIR, 'electron'), args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', PACKAGED] /* 화면 없는 기계에서도 WebGL2(소프트웨어) — 없으면 3D가 점 그림(canvas2d)으로 떨어져 그림 시험의 뜻이 달라짐 */, env: { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, '.config'), NODE_OPTIONS: '' } as Record<string, string> })
     const page = await app.firstWindow()
     await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w?.setContentSize(1440, 900) })
     const index = page.url().split('?')[0]!.split('#')[0]!
@@ -41,7 +41,7 @@ const packagedPage: Parameters<typeof base.extend>[0] = !PACKAGED ? {} : {
       }
       return r
     }
-    await use(page)
+    await provide(page)
     await app.close().catch(() => undefined)
   },
 }
