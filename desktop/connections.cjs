@@ -716,7 +716,7 @@ const STRUCTURE_LIMITS = Object.freeze({ ops: 400, inputs: 32, refs: 32, pars: 8
 // TD families, plus 'MOD' for Blender modifiers (the Blender snapshot uses OBJ / MOD / COMP for the scene).
 // + Ableton (SONG / TRACK / DEVICE) and Max (BOX) snapshots in the same shape (2026-11-07, 사용자 "TD·Blender 연결하듯이").
 // + 'ANIM' (TEAR-SEPARATE-01, 2026-11-12): a Blender object's keyframed motion as its own read-only step; only its pars may carry `keys`.
-const TD_FAMILIES = new Set(['TOP', 'CHOP', 'SOP', 'DAT', 'COMP', 'MAT', 'POP', 'OBJ', 'MOD', 'SONG', 'TRACK', 'DEVICE', 'CLIP', 'BOX', 'ANIM']);
+const TD_FAMILIES = new Set(['TOP', 'CHOP', 'SOP', 'DAT', 'COMP', 'MAT', 'POP', 'OBJ', 'MOD', 'SONG', 'TRACK', 'DEVICE', 'CLIP', 'BOX', 'ANIM', 'LIGHT']);
 const MOTION_KEYS_MAX = 32;
 const PAR_MODES = new Set(['constant', 'expression', 'export', 'bind']);
 
@@ -1230,8 +1230,10 @@ function blenderPlug(input) {
   if (typeof input.target !== 'string' || input.target.length < 1 || input.target.length > 128) throw new TypeError('target must be an object name');
   if (!Array.isArray(input.ops) || input.ops.length < 1 || input.ops.length > 120) throw new RangeError('a fragment has 1 to 120 steps');
   const s = validateTdStructure({ v: 1, root: input.root, ops: input.ops });
-  if (s.ops.some((o) => o.family !== 'OBJ' && o.family !== 'MOD')) throw new TypeError('a Blender fragment has only objects and modifiers');
-  if (!s.ops.some((o) => o.family === 'MOD')) throw new TypeError('a Blender fragment needs at least one modifier');
+  // TEAR-SEPARATE-01(사용자 2026-11-12 2안): 움직임 단계(ANIM)는 혼자서도 꽂을 수 있다 — 표본 곡선이 하나는 있어야 한다
+  if (s.ops.some((o) => o.family !== 'OBJ' && o.family !== 'MOD' && o.family !== 'ANIM' && o.family !== 'LIGHT')) throw new TypeError('a Blender fragment has only objects, modifiers, motion and lights');
+  if (!s.ops.some((o) => o.family === 'MOD' || o.family === 'LIGHT' || (o.family === 'ANIM' && o.pars.some((p) => Array.isArray(p.keys))))) throw new TypeError('a Blender fragment needs at least one modifier, one keyframed motion or one light');
+  if (s.ops.some((o) => o.family === 'MOD') && s.ops.some((o) => o.family === 'LIGHT')) throw new TypeError('a light and modifiers cannot be rebuilt on one new object');
   return blenderPicture.request({ v: 1, plug: { id: input.id, target: input.target, root: s.root, ops: s.ops } }).then((r) => ({ ...r, id: input.id }));
 }
 /** Remove our plugged object again (app undo). */

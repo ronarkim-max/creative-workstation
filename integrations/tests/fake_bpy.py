@@ -307,6 +307,11 @@ class Object(dict):
         self.curve_box = None  # 메시 아닌 모양(곡선 등)의 로컬 상자 8 꼭짓점
         self.original = self
 
+    def keyframe_insert(self, data_path, index=-1, frame=None):
+        """진짜 Blender: 지금 값으로 그 프레임에 키를 넣는다. 가짜는 (칸, 축, 프레임, 값)을 적어 둔다."""
+        self.__dict__.setdefault('keyed', []).append((data_path, index, frame, getattr(self, data_path)[index]))
+        return True
+
     def visible_get(self, *args):
         return not self.hidden
 
@@ -395,12 +400,30 @@ class Objects(dict):
         return iter(list(self.values()))
 
     def new(self, name, data):
-        o = Object(name, 'MESH' if data is not None else 'EMPTY', data)
+        o = Object(name, 'LIGHT' if isinstance(data, LightData) else 'MESH' if data is not None else 'EMPTY', data)
+        o.location, o.rotation_euler, o.scale = [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]  # 진짜 Blender처럼 칸마다 쓸 수 있게
         dict.__setitem__(self, name, o)
         return o
 
     def remove(self, obj, do_unlink=True):
         dict.pop(self, obj.name)
+
+
+class LightData(dict):
+    """빛 자료(bpy.types.Light): 종류·세기·색. dict 부분 = 사용자 속성(우리 꽂기 표시)."""
+
+    def __init__(self, name, typ, energy=10.0, color=(1.0, 1.0, 1.0)):
+        super().__init__()
+        self.name, self.type, self.energy, self.color, self.shadow_soft_size = name, typ, energy, color, 0.25
+
+
+class Lights(list):
+    def new(self, name, type):  # noqa: A002 - 진짜 bpy 인자 이름
+        if type not in ('POINT', 'SUN', 'SPOT', 'AREA'):
+            raise TypeError('unknown light type ' + type)
+        light = LightData(name, type)
+        self.append(light)
+        return light
 
 
 class Collections(dict):
@@ -426,7 +449,7 @@ class Scene:
         self.cube = Object('Cube.001', 'MESH', data='MESHDATA:Cube', parent=empty, mods=[self.sub, self.wave], drivers=[driver])
         self.cube['cw_amount'] = 0.3
         self.cube['_hidden'] = 1
-        self.empty, self.light = empty, Object('Point Light', 'LIGHT', data='LIGHTDATA')
+        self.empty, self.light = empty, Object('Point Light', 'LIGHT', data=LightData('Point Light', 'POINT', energy=1000.0, color=(1.0, 0.5, 0.25)))
         self.linked_collections = []
         self.handlers = []
         self.objects = Objects()
@@ -437,7 +460,8 @@ class Scene:
                                                                        objects=types.SimpleNamespace(link=lambda o: None)))
         self.collections = Collections()
         bpy = types.ModuleType('bpy')
-        bpy.data = types.SimpleNamespace(objects=self.objects, collections=self.collections, scenes=[scene],
+        self.lights = Lights()
+        bpy.data = types.SimpleNamespace(objects=self.objects, collections=self.collections, scenes=[scene], lights=self.lights,
                                          meshes=types.SimpleNamespace(new=lambda n: types.SimpleNamespace(name=n, from_pydata=lambda *a: None, update=lambda: None)))
         bpy.context = types.SimpleNamespace(scene=scene, region=types.SimpleNamespace(width=960, height=540),
                                             region_data=types.SimpleNamespace(view_matrix=look_at((0, -10, 0), (0, 0, 0)), window_matrix=perspective(0.8, 960 / 540),

@@ -396,7 +396,16 @@ test('Blender plug: objects/modifiers only, at least one modifier, a target name
   await adapters.startBlenderPicture(()=>{});
   const s=await program(7422);
   assert.equal((await adapters.blenderPlug(good)).status,'applied');assert.equal((await adapters.blenderUnplug({id:'b-1'})).status,'applied');
-  assert.deepEqual(s.cmds.map(strip),[{v:1,plug:good},{v:1,unplug:'b-1'}]);
+  // TEAR-SEPARATE-01(2안): 움직임 단계만 담긴 조각도 꽂는다 — 표본 곡선이 없는 움직임·물체뿐인 조각은 거절
+  const anim=(pars)=>({...op('/Cube/cw_motion','Cube motion','ACTION','ANIM'),pars});
+  const keyed=[{name:'fps',label:'fps',value:24,mode:'constant'},{name:'location_z',label:'location[2]',value:0,mode:'constant',keys:[[1,0],[25,4]]}];
+  assert.equal((await adapters.blenderPlug({id:'b-2',target:'Cube',root:'/Cube/cw_motion',ops:[anim(keyed)]})).status,'applied');
+  assert.throws(()=>adapters.blenderPlug({id:'b-3',target:'Cube',root:'/Cube/cw_motion',ops:[anim([keyed[0]])]}),/one keyframed motion or one light/);
+  const lamp={...op('/Lamp/cw_light','Lamp light','POINT','LIGHT'),pars:[{name:'energy',label:'Power',value:1000,mode:'constant'}]};
+  assert.throws(()=>adapters.blenderPlug({id:'b-4',target:'Cube',root:'/Lamp/cw_light',ops:[lamp,ops[0]]}),/cannot be rebuilt on one new object/);
+  assert.equal((await adapters.blenderPlug({id:'b-5',target:'Cube',root:'/Lamp/cw_light',ops:[lamp]})).status,'applied');
+  assert.deepEqual(s.cmds.map(strip).slice(0,2),[{v:1,plug:good},{v:1,unplug:'b-1'}]);
+  assert.equal(s.cmds.length,4);assert.deepEqual(strip(s.cmds[2]).plug.ops[0].pars[1].keys,[[1,0],[25,4]],'표본 곡선이 그대로 Blender까지 간다');
   const closed=new Promise(r=>s.on('close',r));adapters.stopBlenderPicture();await closed;
 });
 test('Blender branch: a recorded moment with objects, framed on 7422; unbranch by id',async()=>{
