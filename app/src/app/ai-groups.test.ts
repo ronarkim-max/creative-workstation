@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createSeedProject } from '../model/seed.ts'
-import { availableAIGroups, resolveAIGroup, type AIGroupId } from './ai-groups.ts'
+import { availableAIGroups, captureMedia, resolveAIGroup, type AIGroupId } from './ai-groups.ts'
 
 describe('functional AI scope', () => {
   it('groups related controls and excludes shared Mapper and other media', () => {
@@ -40,5 +40,14 @@ describe('functional AI scope', () => {
     delete project.composition.nodes['node-audio-fm']; delete project.composition.nodes['node-particle-motion']
     expect(availableAIGroups(project, null)).toEqual([])
     expect(availableAIGroups(project, 'node-mapper').map((g) => g.id)).toEqual(['node:node-mapper'])
+  })
+  it('MEDIA-ANY(R3): 포착의 매체 낱말은 노드 이름이 아니라 실제로 있는 것 — 실제 입자 예제·작품 1(3D)·소리 없는 작품', async () => {
+    const { simExampleProject } = await import('../loop/particles.ts')
+    const { firstArtworkProject } = await import('../loop/artwork.ts')
+    expect(captureMedia(createSeedProject())).toEqual(['입자', '소리'])
+    expect(captureMedia(simExampleProject())).toEqual(['입자', '소리']) // 전에는 ['소리']뿐(MOCK 입자 노드가 없어서)
+    expect(captureMedia(firstArtworkProject())).toContain('3D')
+    const mute = createSeedProject(); delete mute.composition.nodes['node-audio-fm']
+    expect(captureMedia(mute)).toEqual(['입자'])
   })
 })

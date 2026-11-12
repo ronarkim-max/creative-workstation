@@ -159,7 +159,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
   }
   const review = pending ? dryRun(pending.target, pending.proposal) : null
   const propose = () => {
-    const base = store.getCommittedState(), id = selectedId ?? 'node-mapper', node = base.document.composition.nodes[id], param = node?.params[0]
+    const base = store.getCommittedState(), id = selectedId ?? base.document.composition.nodeOrder.find((n) => n === 'node-mapper') ?? base.document.composition.nodeOrder.find((n) => base.document.composition.nodes[n]?.params.length) ?? '', node = base.document.composition.nodes[id], param = node?.params[0]
     if (!param) { onError('선택한 대상에는 제안할 수 있는 기본값이 없습니다.'); return }
     const step = (param.max - param.min) / 10, next = param.base + step > param.max ? param.base - step : param.base + step
     const key = resourceKey(['param.value', id, param.id])

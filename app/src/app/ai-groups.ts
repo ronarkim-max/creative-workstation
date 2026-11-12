@@ -1,5 +1,6 @@
 import type { Project } from '../model/types.ts'
 import { resultSimIds } from '../loop/particles.ts'
+import { resultFormIds } from '../loop/form3d.ts'
 
 /** AI-GROUP-ANY(R3): 정해 둔 두 묶음 말고도 **고른 노드 아무거나**(`node:<id>`) — 특정 노드 이름을 가정하지 않는다 */
 export type AIGroupId = 'particle-behavior' | 'audio-timbre' | `node:${string}`
@@ -49,4 +50,14 @@ export function availableAIGroups(project: Project, selectedId: string | null): 
   const node = selectedId && Object.hasOwn(project.composition.nodes, selectedId) ? project.composition.nodes[selectedId] : undefined
   if (node && node.params.length && !covered.has(node.id)) out.push({ id: `node:${node.id}`, button: `${node.label} AI 조정` })
   return out
+}
+
+/**
+ * MEDIA-ANY(R3): 포착 이름에 붙는 매체 낱말 — 전에는 두 노드 이름(node-particle-motion·node-audio-fm)이 있을 때만 붙어서
+ * 실제 입자 시뮬레이션·3D 형태·식 소리로 만든 작품의 포착은 매체가 비어 있었다. 이 작품에 실제로 있는 것으로 정한다.
+ */
+export function captureMedia(project: Project): string[] {
+  const nodes = Object.values(project.composition.nodes)
+  const particles = Object.hasOwn(project.composition.nodes, 'node-particle-motion') || resultSimIds(project).length > 0
+  return [particles && '입자', resultFormIds(project).length > 0 && '3D', nodes.some((n) => n.kind === 'audio') && '소리'].filter((m): m is string => !!m)
 }

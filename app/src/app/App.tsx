@@ -34,6 +34,7 @@ import { previewProject, previewQuality } from './preview-quality.ts'
 import { WorkPanels, type AIContextRequest } from './panels.tsx'
 import type { AIGroupId } from './ai-groups.ts'
 import { ContextAIActions } from './context-ai-actions.tsx'
+import { captureMedia } from './ai-groups.ts'
 import { ExternalPanel } from './external-panel.tsx'
 import { modsOf, nextSelection, selectAll, type Mods } from './list-selection.ts'
 import { APP_NOTICE_EVENT } from './app-notice.ts'
@@ -349,8 +350,7 @@ function WorkspaceApp() {
     const record = recordFromWindow(win, serializeProject(committed.document), committed.revision)
     const frames = recordFrames(record), traits = measureTraits(frames)
     const seconds = frames[frames.length - 1]!.t - frames[0]!.t
-    const nodes = committed.document.composition.nodes
-    const media = [nodes['node-particle-motion'] && '입자', nodes['node-audio-fm'] && '소리'].filter((m): m is string => !!m)
+    const media = captureMedia(committed.document) // MEDIA-ANY(R3): 노드 이름이 아니라 이 작품에 실제로 있는 것으로
     const at = new Date()
     const item: LibraryItem = { id: `cap-${at.getTime()}-${Math.random().toString(36).slice(2, 7)}`, kind: 'capture', name: autoName(traits, seconds, media, at), nameEdited: false, folder: '', tags: [], createdAt: at.getTime(), seconds, media, traits, preview: downsample(record.speed, 48), record }
     const error = library.add(item)

@@ -175,6 +175,83 @@ test('R2 원리 재사용: Blender 드라이버 원리를 작품에 넣고 도�
 })
 
 // TEAR-SEPARATE-01(2안, 2026-11-12): 다리가 따로 내보낸 움직임 단계(키프레임 표본)가 "움직임만" 후보로 뜨고, 물체 없이 작품에 들어간다
+test('R3 도구 조합: 값 도구(Mapper Amount) + 원리 도구(Blender 드라이버)를 따로 저장·등록 → 다른 작품(입자 → 소리)에 둘 다 쓰기 → 두 효과가 함께 · 실행 취소 두 번으로 차례로 빠짐', async ({ page }) => {
+  const blend = (await fixture('blend-source.fixture.json')).frame30
+  await page.addInitScript((blend) => {
+    const w = globalThis as unknown as { __cb: Record<string, (x: unknown) => void>; creativeConnections: unknown }
+    w.__cb = {}
+    const no = () => Promise.reject(new Error('not in this test'))
+    const on = (k: string) => (cb: (x: unknown) => void) => { w.__cb[k] = cb; return () => undefined }
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startBlenderPicture: () => Promise.resolve({ status: 'listening' }), stopBlenderPicture: () => Promise.resolve({}), onBlenderFrame: on('bf'), onBlenderStructure: on('bs'),
+      blenderAnalyze: () => Promise.resolve({ status: 'applied', detail: '', data: blend }),
+    })
+  }, blend)
+  await page.goto('/?start=example')
+  await page.evaluate((x) => (globalThis as unknown as { __cb: Record<string, (x: unknown) => void> }).__cb.bs!(x), { v: 1, root: '/Leaf', ops: [{ path: '/Leaf', name: 'Leaf', type: 'MESH', family: 'OBJ', x: 0, y: 0, inputs: [], refs: [], pars: [] }] })
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  const pick = page.getByLabel('도구 고르기')
+  // 도구 목록은 새것이 위 — 순서가 아니라 이름으로 고른다
+  const choose = async (name: string) => {
+    const opt = page.getByLabel('도구 고르기').locator('option', { hasText: name })
+    await expect(opt).toHaveCount(1)
+    await page.getByLabel('도구 고르기').selectOption((await opt.getAttribute('value'))!)
+    return opt
+  }
+  const register = async (n: number, name: string) => {
+    await page.getByRole('button', { name: '도구로 저장' }).click()
+    await expect(pick.locator('option')).toHaveCount(n + 1)
+    const opt = await choose(name)
+    await page.getByRole('button', { name: '등록', exact: true }).click()
+    await expect(opt).toContainText('등록됨')
+  }
+  // 도구 1: 값 바꾸기
+  await page.getByRole('button', { name: 'Mapper', exact: true }).first().click()
+  const amount = page.getByRole('spinbutton', { name: 'Amount 값' })
+  await amount.fill('0.9'); await amount.press('Enter')
+  await register(1, 'Amount 변경')
+  // 도구 2: 외부 파일에서 읽은 원리 넣기
+  await page.getByRole('button', { name: 'Blender 실제 구조' }).click()
+  const box = page.getByTestId('principle-taker')
+  await box.getByRole('button', { name: /원리 읽기\(읽기만\)/ }).click()
+  await box.locator('li[data-kind="driver"]').getByRole('button', { name: /작품에 넣기/ }).click()
+  await expect(box.getByRole('status')).toContainText('작품에 넣었어요')
+  await register(2, '원리 들여오기')
+  // 다른 작품으로
+  await page.getByRole('button', { name: '명령 검색' }).click()
+  await page.getByRole('combobox', { name: '명령 검색' }).fill('입자 → 소리 예제로 시작')
+  await page.keyboard.press('Enter')
+  const dlg = page.getByRole('alertdialog', { name: '저장하지 않은 변경' })
+  if (await dlg.isVisible().catch(() => false)) await dlg.getByRole('button', { name: '저장하지 않고 계속' }).click()
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByRole('button', { name: '우리 구조' }).click()
+  const nodes = page.getByTestId('structure-canvas').locator('.react-flow__node')
+  await expect(nodes.first()).toBeVisible()
+  const n0 = await nodes.count()
+  await page.getByRole('button', { name: 'Mapper', exact: true }).first().click()
+  const before = await amount.inputValue()
+  expect(before).not.toBe('0.9')
+  const use = async (name: string) => {
+    await choose(name)
+    await page.getByRole('button', { name: '미리 보기', exact: true }).click()
+    await expect(page.getByTestId('skill-preview')).toHaveAttribute('data-ok', 'true')
+    await page.getByRole('button', { name: '이 작품에 쓰기' }).click()
+  }
+  await use('Amount 변경')
+  await expect(amount).toHaveValue('0.9')
+  await use('원리 들여오기')
+  await expect(nodes).toHaveCount(n0 + 1)
+  await expect(nodes.filter({ hasText: 'Blender 원리' })).toHaveCount(1)
+  await page.getByRole('button', { name: 'Mapper', exact: true }).first().click()
+  await expect(amount).toHaveValue('0.9') // 두 도구의 효과가 함께 남아 있음
+  const undo = page.getByRole('button', { name: '실행 취소', exact: true })
+  await undo.click()
+  await expect(nodes).toHaveCount(n0); await expect(amount).toHaveValue('0.9') // 나중 도구만 빠짐
+  await undo.click()
+  await expect(amount).toHaveValue(before)
+})
+
 test('움직임 따로: Blender 구조의 키프레임 움직임 단계 → 원리 후보(근사 · 움직임만) → 작품에 넣기 → 실행 취소', async ({ page }) => {
   const blend = (await fixture('blend-source.fixture.json')).frame30
   await page.addInitScript((blend) => {
