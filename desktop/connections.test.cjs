@@ -445,6 +445,15 @@ test('FOUR-01: the app picture goes to TD as CWA1 (same layout), wrong sizes are
   assert.equal(b.toString('ascii',0,4),'CWA1');assert.equal(b.readUInt32BE(4),4+32*18*4);assert.equal(b.readUInt16BE(8),32);assert.equal(b.readUInt16BE(10),18);assert.equal(b[b.length-1],5);
   const c1=new Promise(r=>td.on('close',r));adapters.stopTdPicture();await c1;
 });
+test('TEAR-SEPARATE-01 motion step: ANIM family with sampled keys — bounded, finite, ascending, ANIM only',()=>{
+  const op=(name,family,pars)=>({path:`/p/${name}`,name,type:'ACTION',family,x:0,y:0,inputs:[],refs:[],pars});
+  const par=(keys)=>({name:'location_z',label:'location[2]',value:0,mode:'constant',keys});
+  const ok=adapters.validateTdStructure({v:1,root:'/p/m',ops:[op('m','ANIM',[par([[1,0],[24,2.5],[47,4]])])]});
+  assert.deepEqual(ok.ops[0].pars[0].keys,[[1,0],[24,2.5],[47,4]]);
+  const bad=[[[1,0]],[[1,0],[1,2]],[[5,0],[1,2]],[[1,0],[2,NaN]],[[1,0],[2,'x']],[[1,0,3],[2,1]],'x',Array.from({length:33},(_,i)=>[i,0])];
+  for(const k of bad)assert.throws(()=>adapters.validateTdStructure({v:1,root:'/p/m',ops:[op('m','ANIM',[par(k)])]}),undefined,JSON.stringify(k).slice(0,40));
+  assert.throws(()=>adapters.validateTdStructure({v:1,root:'/p/m',ops:[op('m','OBJ',[par([[1,0],[2,1]])])]}),/keys/,'keys는 ANIM 단계에만');
+});
 test('COMBINE-01 TD values: CHOP channel names in the structure (CHOP only), CWV1 values (<=8 numbers or null), watch request',async()=>{
   const net=require('node:net');
   const op=(name,family,extra={})=>({path:`/p/${name}`,name,type:'x'+family,family,x:0,y:0,inputs:[],refs:[],pars:[],...extra});

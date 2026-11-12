@@ -174,6 +174,46 @@ test('R2 원리 재사용: Blender 드라이버 원리를 작품에 넣고 도�
   await expect(nodes).toHaveCount(n0)
 })
 
+// TEAR-SEPARATE-01(2안, 2026-11-12): 다리가 따로 내보낸 움직임 단계(키프레임 표본)가 "움직임만" 후보로 뜨고, 물체 없이 작품에 들어간다
+test('움직임 따로: Blender 구조의 키프레임 움직임 단계 → 원리 후보(근사 · 움직임만) → 작품에 넣기 → 실행 취소', async ({ page }) => {
+  const blend = (await fixture('blend-source.fixture.json')).frame30
+  await page.addInitScript((blend) => {
+    const w = globalThis as unknown as { __cb: Record<string, (x: unknown) => void>; creativeConnections: unknown }
+    w.__cb = {}
+    const no = () => Promise.reject(new Error('not in this test'))
+    const on = (k: string) => (cb: (x: unknown) => void) => { w.__cb[k] = cb; return () => undefined }
+    w.creativeConnections = Object.freeze({
+      askLocalAI: no, sendOsc: no, blenderRequest: no,
+      startBlenderPicture: () => Promise.resolve({ status: 'listening' }), stopBlenderPicture: () => Promise.resolve({}), onBlenderFrame: on('bf'), onBlenderStructure: on('bs'),
+      blenderAnalyze: () => Promise.resolve({ status: 'applied', detail: '', data: blend }),
+    })
+  }, blend)
+  await page.goto('/?start=example')
+  const keys = Array.from({ length: 24 }, (_, k) => [1 + 2 * k, Math.round(Math.sin(k / 3) * 1000) / 1000])
+  await page.evaluate((s) => (globalThis as unknown as { __cb: Record<string, (x: unknown) => void> }).__cb.bs!(s), { v: 1, root: '/Leaf', ops: [
+    { path: '/Leaf/cw_motion', name: 'Leaf motion', type: 'ACTION', family: 'ANIM', x: -220, y: 0, inputs: [], refs: [], pars: [{ name: 'fps', label: 'frames per second', value: 24, mode: 'constant' }, { name: 'location_z', label: 'location[2] keyframes 1-47', value: 0, mode: 'constant', keys }] },
+    { path: '/Leaf', name: 'Leaf', type: 'MESH', family: 'OBJ', x: 0, y: 0, inputs: [], refs: ['/Leaf/cw_motion'], pars: [] },
+  ] })
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  const nodes = page.getByTestId('structure-canvas').locator('.react-flow__node'); await expect(nodes.first()).toBeVisible()
+  const n0 = await nodes.count()
+  await page.getByRole('button', { name: 'Blender 실제 구조' }).click()
+  await expect(page.getByTestId('blender-structure-canvas').locator('.react-flow__node', { hasText: 'Leaf motion' })).toHaveCount(1) // 구조에 따로 보임
+  const box = page.getByTestId('principle-taker')
+  await box.getByRole('button', { name: /원리 읽기\(읽기만\)/ }).click()
+  const motion = box.locator('li[data-kind="keyframes"]')
+  await expect(motion).toHaveCount(1)
+  await expect(motion).toHaveAttribute('data-translation', 'approximate')
+  await expect(motion).toContainText('움직임만'); await expect(motion).toContainText('표본 24개')
+  await expect(motion.locator('code')).toContainText('clamp(((t % 1.91667)')
+  await motion.getByRole('button', { name: /작품에 넣기/ }).click()
+  await expect(box.getByRole('status')).toContainText('작품에 넣었어요')
+  await page.getByRole('button', { name: '우리 구조' }).click()
+  await expect(nodes).toHaveCount(n0 + 1)
+  await page.getByRole('button', { name: '실행 취소', exact: true }).click()
+  await expect(nodes).toHaveCount(n0)
+})
+
 const SHA = 'a'.repeat(64)
 const TD_COPY = 'C:/cw-analysis/garden_copy/garden.cw-analysis-20261109-142005.toe'
 

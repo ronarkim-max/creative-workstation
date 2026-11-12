@@ -88,6 +88,38 @@ class ValueEdit(Base):
         self.assertEqual(shown, 7.3588915)
         self.assertIs(self.apply(path='/Cube.001', par='location_x', value=7.5, expect=shown), True)
 
+    def test_keyframed_motion_is_its_own_read_only_step(self):
+        """TEAR-SEPARATE-01(2안): 키프레임 움직임이 물체 옆의 별도 단계(ANIM)로 — 곡선 표본·fps, 물체는 그대로, 쓰기는 거절."""
+        import types
+
+        class Curve:
+            def __init__(self, data_path, index, lo, hi, fn):
+                self.data_path, self.array_index, self._lo, self._hi, self._fn = data_path, index, lo, hi, fn
+
+            def range(self):
+                return (self._lo, self._hi)
+
+            def evaluate(self, frame):
+                return self._fn(frame)
+
+        curves = [Curve('location', 2, 1.0, 47.0, lambda f: (f - 1.0) / 46.0 * 4.0), Curve('rotation_euler', 0, 10.0, 10.0, lambda f: 1.0),
+                  Curve('scale', 1, 1.0, 24.0, lambda f: float('nan'))]
+        drivers = list(self.scene.cube.animation_data.drivers) if self.scene.cube.animation_data else []
+        self.scene.cube.animation_data = types.SimpleNamespace(drivers=drivers, action=types.SimpleNamespace(fcurves=curves))
+        before = {k: v for k, v in self.scene.cube.items()}
+        snap = {o['path']: o for o in self.bb.blender_snapshot(self.scene.bpy.context.scene, self.index)['ops']}
+        motion = snap['/Cube.001/cw_motion']
+        self.assertEqual((motion['family'], motion['type'], motion['inputs']), ('ANIM', 'ACTION', []))
+        pars = {p['name']: p for p in motion['pars']}
+        self.assertEqual(sorted(pars), ['fps', 'location_z'], '길이 0 곡선·숫자가 아닌 곡선은 빼고 읽힌 것만')
+        keys = pars['location_z']['keys']
+        self.assertEqual((len(keys), keys[0], keys[-1]), (24, [1.0, 0.0], [47.0, 4.0]))
+        self.assertTrue(all(a[0] < b[0] for a, b in zip(keys, keys[1:])), '프레임 오름차순')
+        self.assertIn('/Cube.001/cw_motion', snap['/Cube.001']['refs'], '물체가 그 움직임을 읽는다고 표시')
+        self.assertNotIn('keys', {k for p in snap['/Cube.001']['pars'] for k in p}, '물체 값 칸은 그대로')
+        self.assertIs(self.apply(path='/Cube.001/cw_motion', par='location_z', value=1.0), False, '움직임 단계는 읽기만')
+        self.assertEqual({k: v for k, v in self.scene.cube.items()}, before)
+
     def test_refusals(self):
         self.assertIs(self.apply(path='/Cube.001/Wave_1', par='height', value=0.2), False, '드라이버가 정하는 값은 안 고친다')
         self.assertIs(self.apply(path='/Cube.001/Subdivision', par='show_viewport', value=1), False, '켜고 끄기에 숫자 거절')

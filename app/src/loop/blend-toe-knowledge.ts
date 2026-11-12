@@ -28,7 +28,7 @@ export interface PrincipleCandidate {
   id: string
   app: SourceApp
   /** 'maxpat-chain' · 'gen' = PK-15(.maxpat 상자 사슬 · gen~ 코드) */
-  kind: 'driver' | 'gn-chain' | 'feedback' | 'filter' | 'maxpat-chain' | 'gen'
+  kind: 'driver' | 'gn-chain' | 'feedback' | 'filter' | 'maxpat-chain' | 'gen' | 'keyframes'
   /** 무엇을 계산하나(사람 말) */
   claim: string
   where: { path?: string | null; tree?: string; node?: string; socket?: string; prop?: string; ops?: string[]; /** PK-15: 하위 패치 경로 · 상자 id */ patcher?: string; boxes?: string[] }

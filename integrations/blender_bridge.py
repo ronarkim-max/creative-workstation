@@ -355,6 +355,14 @@ def blender_snapshot(scene, index=None):
                     if ref and ref not in refs and ref != path and len(refs) < 32:
                         refs.append(ref)
         inputs = [obj_paths[obj.parent.name]] if obj.parent is not None and obj.parent.name in obj_paths else []
+        # TEAR-SEPARATE-01: the keyframed motion is its own step next to the object (read-only), so it can be torn without the object
+        motion = _motion_pars(animation, getattr(getattr(scene, 'render', None), 'fps', 24) or 24)
+        if motion:
+            motion_path = path_for(obj.name, MOTION_SEGMENT)
+            ops.append({'path': motion_path, 'name': ('%s motion' % obj.name)[:128], 'type': 'ACTION', 'family': 'ANIM',
+                        'x': -220.0, 'y': -260.0 * row, 'inputs': [], 'refs': [], 'pars': motion})
+            if len(refs) < 32:
+                refs.append(motion_path)
         ops.append({'path': path, 'name': obj.name[:128], 'type': re.sub(r'\W', '_', obj.type) or 'OBJECT', 'family': 'OBJ',
                     'x': 0.0, 'y': -260.0 * row, 'inputs': inputs, 'refs': refs, 'pars': pars[:80]})
         previous = path
@@ -940,6 +948,64 @@ def _gn_inputs(mod):
             pass
         out.append(entry)
     return str(getattr(group, 'name', ''))[:64], out
+
+
+MOTION_SEGMENT, MOTION_CHANNELS, MOTION_SAMPLES = 'cw_motion', 12, 24
+
+
+def _fcurve_objects(animation):
+    '''The keyframed F-curves themselves (old API or slotted actions); [] when unreadable, None when not keyframed.'''
+    action = getattr(animation, 'action', None) if animation is not None else None
+    if action is None:
+        return None
+    try:
+        return list(action.fcurves)
+    except AttributeError:
+        pass
+    try:
+        from bpy_extras import anim_utils
+        bag = anim_utils.action_get_channelbag_for_slot(action, animation.action_slot)
+        return list(bag.fcurves) if bag is not None else []
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _motion_pars(animation, fps):
+    '''TEAR-SEPARATE-01 (user 2026-11-12 "2안으로 하자"): the keyframed motion of one object as its own step, read-only.
+    One par per channel: value = the curve at its first key, keys = up to MOTION_SAMPLES [frame, value] samples of the evaluated
+    curve from its first to its last key (exact at the sampled frames; between them the app interpolates linearly and says so).'''
+    curves = _fcurve_objects(animation)
+    if not curves:
+        return []
+    pars = [{'name': 'fps', 'label': 'frames per second', 'value': _par_value(float(fps)), 'mode': 'constant'}]
+    seen = set()
+    for fc in curves[:MOTION_CHANNELS * 2]:
+        try:
+            index = int(getattr(fc, 'array_index', 0))
+            lo, hi = (float(v) for v in fc.range())
+            base = re.sub(r'\W', '_', str(fc.data_path))[:56] or 'channel'
+            name = '%s_%s' % (base, AXES[index] if 0 <= index < len(AXES) else index)
+            if name in seen or not (hi > lo) or not all(map(lambda v: v == v and abs(v) != float('inf'), (lo, hi))):
+                continue
+            count = MOTION_SAMPLES
+            keys = []
+            for k in range(count):
+                frame = lo + (hi - lo) * k / (count - 1)
+                value = float(fc.evaluate(frame))
+                if value != value or abs(value) == float('inf'):
+                    keys = []
+                    break
+                keys.append([round(frame, 4), _par_value(value)])
+            if len(keys) < 2:
+                continue
+            seen.add(name)
+            pars.append({'name': name[:64], 'label': ('%s[%d] keyframes %g-%g' % (fc.data_path, index, lo, hi))[:128],
+                         'value': keys[0][1], 'mode': 'constant', 'keys': keys})
+        except Exception:  # noqa: BLE001 - one unreadable curve must not hide the others
+            continue
+        if len(pars) > MOTION_CHANNELS:
+            break
+    return pars if len(pars) > 1 else []
 
 
 def _fcurves_of(animation):

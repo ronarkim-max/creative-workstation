@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { motionCandidates } from '../loop/blender-motion.ts'
 import { externalTx } from './external-tx.ts' // PK-18 요청 C: 시간 막대에 거래 상태(확인 안 됨)
 import { transportFollow } from './transport-follow.ts'
 import { ReactFlow, Handle, Position, Controls, BaseEdge, EdgeLabelRenderer, getBezierPath, type Node, type NodeProps, type Edge, type EdgeProps, type ReactFlowInstance } from '@xyflow/react'
@@ -662,7 +663,7 @@ function PrincipleTaker({ source, store, onPrinciple }: { source: 'td' | 'blende
         const p = parseBlendReply(r.data)
         if (!p.ok) { setNote(`못 읽었어요: ${UNKNOWN_CODE[p.unknown] ?? p.unknown}`); return }
         const a = p.analysis, intake = await verify(a.file.path || null, a.file.dirty)
-        setRead({ cands: blendCandidates(a), boundary: blendBoundary(a), meta: { app: 'blender', appVersion: a.app.version, adapter: a.adapter, file: a.file.path, sha256: intake ? intakeSha(intake.record, intake.verdict) : null }, fid: {}, where: `${a.file.path || '(저장 안 한 파일)'} · 장면 ${a.scene.name} · 프레임 ${a.scene.frame}`, intake })
+        setRead({ cands: [...blendCandidates(a), ...motionCandidates(structureStores.blender.get()?.structure)] /* TEAR-SEPARATE-01: 움직임 단계(키프레임)도 후보로 — 움직임만 */, boundary: blendBoundary(a), meta: { app: 'blender', appVersion: a.app.version, adapter: a.adapter, file: a.file.path, sha256: intake ? intakeSha(intake.record, intake.verdict) : null }, fid: {}, where: `${a.file.path || '(저장 안 한 파일)'} · 장면 ${a.scene.name} · 프레임 ${a.scene.frame}`, intake })
       } else {
         const p = parseToeReply(r.data)
         if (!p.ok) { setNote(`못 읽었어요: ${UNKNOWN_CODE[p.unknown] ?? p.unknown}`); return }
