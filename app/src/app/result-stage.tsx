@@ -282,6 +282,9 @@ export function ResultStage({ morph, publishClock = true, project, active, revis
         // PD-07 식 소리: 몇 개가 소리를 내는지 · 처리기 상태 · 소리 스레드가 알려 준 깨진/잘린 샘플(마지막 0.25초)
         const voiceText = [...ev.voices].map(([id, s]) => { const r = v?.exprReports.get(id); return `${id}:${s.x.toFixed(3)}${s.prog ? '' : '?'}${r ? `:${r.bad}/${r.clipped}/${r.n}` : ''}` }).join(',')
         if (el.dataset.exprVoices !== voiceText) el.dataset.exprVoices = voiceText
+        // EXPR-CLOSURE-01: 소리 스레드가 잰 식 계산 부하(예산의 %)와 돈 길 — 잰 값이 있을 때만
+        const loadText = [...ev.voices.keys()].map((id) => { const l = v?.exprLoad(id), r = v?.exprReports.get(id); return l === null || l === undefined ? '' : `${id}:${r?.mode ?? '?'}:${l.toFixed(1)}:${r?.clock ?? '?'}` }).filter(Boolean).join(',')
+        if (el.dataset.exprLoad !== loadText) el.dataset.exprLoad = loadText
         if (v && el.dataset.exprEngine !== v.exprEngine) el.dataset.exprEngine = v.exprEngine
         const sounding = v?.state === 'on'
         const pluggedIds = new Set(listPlugs(proj).map((x) => x.targetId)), pluggedFm = [...voices.keys()].find((id) => pluggedIds.has(id)) ?? (pluggedIds.has('node-audio-fm') ? 'node-audio-fm' : undefined)

@@ -117,11 +117,14 @@ import { replyFromTdPick, tdPickCommand, type TdSelection } from '../loop/td-pic
 import { midiInputs } from '../loop/midi-input.ts'
 import { installFakeMidi } from './midi-device.ts'
 import { installFakeMic } from './mic-device.ts'
+import { EXPR_COMPILED } from '../model/expr.ts'
 import { micInputs } from '../loop/mic-input.ts'
 import { aiEvidence } from './ai-evidence.ts'
 
 installFakeMidi() // PD-12 GAP-025: ?fakeMidi=1에서만 시험용 가짜 MIDI 장치
 installFakeMic() // MIC-INPUT-01: ?fakeMic=1에서만 시험용 가짜 마이크
+// EXPR-CLOSURE-01: ?exprInterp=1이면 식을 예전 해석기로 돌린다(두 길을 실제 소리 스레드에서 견줄 때 · 묶인 앱 주소에는 질의를 붙일 수 없어 개발·시험에서만)
+if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('exprInterp') === '1') EXPR_COMPILED.on = false
 export function App() { return <DockWorkspace><WorkspaceApp /></DockWorkspace> }
 function WorkspaceApp() {
 
@@ -157,7 +160,7 @@ function WorkspaceApp() {
   const [relay] = useState(() => { const b = window.creativeConnections; return new AppToTdRelay(b?.appToTd ? (x) => b.appToTd!(x) : undefined) })
   const [appInTd, setAppInTd] = useState(false)
   // 실제 소리(C7): 처음엔 꺼짐, 사람이 켤 때만
-  const [voice] = useState(() => new FmVoice())
+  const [voice] = useState(() => { const v = new FmVoice(); v.exprInterp = !EXPR_COMPILED.on; return v })
   // PK-08(요청 PK-08-mount 승인): 앱이 켜질 때부터 목소리별 탭을 기록(소급 고르기 — CAP-01 "잡은 것 안에서 좁히기"). 탭은 소리를 바꾸지 않음
   useEffect(() => { tapStoreFor(voice) }, [voice])
   // PK-12 요청(requests/PK-12-ai-evidence.md): AI 요청이 최근 실제 소리(탭 PCM)를 근거로 — 사람이 증거 미리 보기에서 끌 수 있음
