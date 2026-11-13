@@ -228,6 +228,40 @@ describe('내보내기용 상자(JS-BOX-WAV-01) = 화면의 상자와 같은 값
     expect(off.report()).toEqual({ used: [JS], blocked: [], failed: [] })
     live.dispose(); off.dispose()
   })
+  it('검토가 찾은 것: 내보내는 도중에 다시 막으면 그 바퀴부터 0(걸음도 더 안 보냄) · 답을 기다리는 사이 막혀도 그 답은 안 씀 · 닫으면 기다리던 것이 풀림 · 겹쳐 불러도 차례로 · 답에 없는 노드·던진 걸음은 0이고 적힘', async () => {
+    const p = project(); let ok = true, w!: ReturnType<typeof fakeWorker>
+    const off = new JsBoxOffline(() => (w = fakeWorker()), () => ok, 300), book = new SimLive(); book.jsBox = off
+    const lapOff = async (k: number) => { const v = book.step(p, (k + 1) / 30, 1 / 30).get(JS)!; await off.settle(); return v }
+    let moved = 0; for (let k = 0; k < 8; k++) moved = Math.max(moved, Math.abs(await lapOff(k))); expect(moved).toBeGreaterThan(0)
+    const steps = () => w.sent.filter((m) => (m as { type: string }).type === 'step').length, before = steps()
+    ok = false; expect(off.read(JS, CODE)).toBe(0) // 막은 그 자리에서
+    for (let k = 8; k < 12; k++) expect(await lapOff(k)).toBe(0)
+    expect(steps()).toBe(before); expect(off.report()).toMatchObject({ used: [], blocked: [JS] })
+    off.dispose()
+    // 올리는 답을 기다리는 사이 막힘 → 그 글은 안 씀
+    const hold: unknown[] = []; let ok2 = true, w2!: ReturnType<typeof fakeWorker>
+    const off2 = new JsBoxOffline(() => (w2 = fakeWorker({ hold })), () => ok2, 2000)
+    off2.send('n', CODE, 1, 0, 1 / 30); const s1 = off2.settle(); await turn(); ok2 = false; for (const m of hold.splice(0)) w2.onmessage?.({ data: m }); await s1
+    expect(off2.read('n', CODE)).toBe(0); expect(off2.report()).toMatchObject({ used: [], blocked: ['n'] }); off2.dispose()
+    // 닫으면 기다리던 settle이 끝난다(영영 멈추지 않음)
+    const off3 = new JsBoxOffline(() => fakeWorker({ dead: () => true }), () => true, 60_000)
+    off3.send('n', CODE, 1, 0, 1 / 30); const s3 = off3.settle(); await turn(); off3.dispose(); await s3; expect(off3.read('n', CODE)).toBe(0)
+    // 겹쳐 불러도 차례로(답이 뒤섞이지 않음)
+    const off4 = new JsBoxOffline(() => fakeWorker(), () => true, 2000), src4 = 'let n = 0\nfunction step(){ return ++n }'
+    off4.send('n', src4, 0, 0, 1 / 30); const a4 = off4.settle(); off4.send('n', src4, 0, 0, 1 / 30); const b4 = off4.settle(); off4.send('n', src4, 0, 0, 1 / 30); await Promise.all([a4, b4, off4.settle()])
+    expect(off4.read('n', src4)).toBe(0) // 겹친 셋은 차례로 돌되 입력은 가장 최근 것 하나로 모임 → 첫 차례가 올리기만 함(걸음 없음)
+    for (let k = 0; k < 2; k++) { off4.send('n', src4, 0, 0, 1 / 30); await off4.settle() }
+    expect(off4.read('n', src4)).toBe(2); off4.dispose()
+    // 던진 걸음은 0이고 적힘(다음 걸음은 다시 돎) · 답에 그 노드가 없으면 앞 값을 남기지 않음
+    const thr = 'let n = 0\nfunction step(){ n++; if (n === 2) throw new Error("둘째"); return n }', off5 = new JsBoxOffline(() => fakeWorker(), () => true, 2000), seen: number[] = []
+    for (let k = 0; k < 5; k++) { seen.push(off5.read('n', thr)); off5.send('n', thr, 0, 0, 1 / 30); await off5.settle() }
+    expect(seen).toEqual([0, 0, 1, 0, 3]); expect(off5.report()).toMatchObject({ used: [], failed: [{ id: 'n', why: expect.stringContaining('둘째') }] }); off5.dispose()
+    const hold6: unknown[] = []; let w6!: ReturnType<typeof fakeWorker>
+    const off6 = new JsBoxOffline(() => (w6 = fakeWorker({ hold: hold6 })), () => true, 2000), flush6 = (edit?: (m: { type: string; items?: unknown[] }) => void) => { for (const m of hold6.splice(0)) { edit?.(m as never); w6.onmessage?.({ data: m }) } }
+    const lap6 = async (edit?: (m: { type: string; items?: unknown[] }) => void) => { off6.send('n', 'function step(){ return 5 }', 0, 0, 1 / 30); const s = off6.settle(); await turn(); await turn(); flush6(edit); await s }
+    await lap6(); await lap6(); expect(off6.read('n', 'function step(){ return 5 }')).toBe(5)
+    await lap6((m) => { if (m.type === 'values') m.items = [] }); expect(off6.read('n', 'function step(){ return 5 }')).toBe(0); expect(off6.report().failed).toHaveLength(1); off6.dispose()
+  })
   it('안 본 글은 내보내기에서도 0이고 그렇게 적힌다(확인 절차 그대로) · 끝없는 반복은 세워 0 · 틀린 글 0 · 스레드를 못 띄워도 내보내기는 끝남', async () => {
     const run = async (src: string, ok: boolean, make: () => ReturnType<typeof fakeWorker> = () => fakeWorker(), stall = 300) => {
       const p = project(src), off = new JsBoxOffline(make, () => ok, stall), book = new SimLive(), out: number[] = []; book.jsBox = off
