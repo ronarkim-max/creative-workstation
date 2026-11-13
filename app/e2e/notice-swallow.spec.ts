@@ -134,14 +134,14 @@ test('NOTICE-INLINE: 알림(짧은 것 · 되돌리기 단추 있는 아주 긴 
   for (const [w, h] of [[1100, 700], [1440, 900]] as const) {
     await page.setViewportSize({ width: w, height: h }); await page.goto('/?start=example')
     await expect(page.getByRole('button', { name: '명령 검색' })).toBeVisible()
-    const size = () => page.evaluate(() => { const r = (q: string) => { const b = document.querySelector(q)!.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map((v) => Math.round(v * 100) / 100).join(',') }; return [r('[data-testid=clean-result-canvas]'), r('.manual-panel'), r('.manual-heading button:last-child')].join(' | ') })
+    const size = () => page.evaluate(`(() => { const r = (q) => { const b = document.querySelector(q).getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map((v) => Math.round(v * 100) / 100).join(',') }; return [r('[data-testid=clean-result-canvas]'), r('.manual-panel'), r('.manual-heading button:last-child')].join(' | ') })()`) as Promise<string>
     const before = await size()
     for (const text of ['짧은 알림', `undo:${'아주 긴 알림 '.repeat(40)}`]) {
-      await page.evaluate((t) => dispatchEvent(new CustomEvent('cw-app-notice', { detail: t })), text)
+      await page.evaluate(`dispatchEvent(new CustomEvent('cw-app-notice', { detail: ${JSON.stringify(text)} }))`)
       const toast = page.locator('.loop-toast[role=status]', { hasText: text.replace('undo:', '').slice(0, 5) })
       await expect(toast).toBeVisible()
       expect(await size(), `${w}×${h} 알림이 뜬 동안`).toBe(before)
-      const inside = await toast.evaluate((el) => { const t = el.getBoundingClientRect(), m = document.querySelector('.manual-heading')!.getBoundingClientRect(), last = document.querySelector('.manual-heading button:last-child')!.getBoundingClientRect(); return t.top >= m.top - 0.5 && t.bottom <= m.bottom + 0.5 && t.right <= last.left + 0.5 && t.left >= m.left })
+      const inside = await page.evaluate(`(() => { const t = document.querySelector('.loop-toast[role=status]').getBoundingClientRect(), m = document.querySelector('.manual-heading').getBoundingClientRect(), last = document.querySelector('.manual-heading button:last-child').getBoundingClientRect(); return t.top >= m.top - 0.5 && t.bottom <= m.bottom + 0.5 && t.right <= last.left + 0.5 && t.left >= m.left })()`)
       expect(inside, `${w}×${h} 알림이 설명 줄 안`).toBe(true)
     }
   }
