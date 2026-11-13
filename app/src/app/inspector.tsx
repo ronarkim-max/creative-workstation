@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { isJsBox } from '../loop/js-box.ts'
+import { isExprPicture, pictureProblem } from '../loop/expr-picture.ts'
 import { JsBoxEditor } from './js-box-editor.tsx'
 import { BarKnob, RingKnob, useValueDrag } from './param-controls.tsx'
 import { knobStyle } from './knob-style.ts'
@@ -95,14 +96,16 @@ function Cause({ project, nodeId }: { project: Project; nodeId: string }) {
  * CW-703 식 노드: 글로 쓴 규칙을 직접 고침(x = 들어온 값, t = 결과 시계 초). 적용 = 실행 취소 한 칸. 읽을 수 없는 식은 적용하지 않고 어디가 틀렸는지.
  * 자바스크립트가 아니라 작은 식 언어(model/expr.ts) — 바깥에 닿을 수 없음.
  */
-function CodeEditor({ nodeId, source, store, onError }: { nodeId: string; source: string; store: DocumentStore; onError: (message: string) => void }) {
+function CodeEditor({ nodeId, source, store, onError, picture = false }: { nodeId: string; source: string; store: DocumentStore; onError: (message: string) => void; /** EXPR-PICTURE-01: 식 그림 노드 — u·v가 위치, 그릴 수 없는 식은 이유를 보임 */ picture?: boolean }) {
   const [text, setText] = useState(source)
-  const parsed = parseExpr(text)
+  const parsed = parseExpr(text, { picture })
+  const cannotDraw = picture && parsed.ok ? pictureProblem(text) : null
   const apply = () => { const r = store.dispatch(transaction([{ type: 'node.code.set', args: { nodeId, source: text } }], '식 바꾸기')); if (!r.ok) onError(r.error.message) }
   return <div className="inspector-code">
-    <label>식 <span className="muted">x = 들어온 값 · t = 초 · dt = 한 바퀴(식 소리는 한 샘플) · prev = 앞 출력 · px = 앞 입력 · <code>이름 = 식;</code> 줄 = 이어지는 상태 · <code>delay(값, 초)</code> = 그만큼 전의 값(메아리·튕기는 현) · sin cos abs min max clamp mix step …</span>
+    <label>식 <span className="muted">{picture ? <><strong>u = 가로 위치 · v = 세로 위치</strong>(0~1, 왼쪽 위가 0·0, v는 아래로 커짐) · 값 0 = 바탕, +1 = 파랑, −1 = 주황 · prev·px·이름 줄·delay는 그림에서 쓸 수 없어요 · </> : null}x = 들어온 값 · t = 초 · dt = 한 바퀴(식 소리는 한 샘플) · prev = 앞 출력 · px = 앞 입력 · <code>이름 = 식;</code> 줄 = 이어지는 상태 · <code>delay(값, 초)</code> = 그만큼 전의 값(메아리·튕기는 현) · sin cos abs min max clamp mix step …</span>
       <textarea aria-label="식" value={text} rows={3} spellCheck={false} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); if (parsed.ok && text !== source) apply() } }} /></label>
     {!parsed.ok && <p className="muted" role="status" data-testid="code-problem">읽을 수 없어요 — {parsed.error}</p>}
+    {cannotDraw && <p className="muted" role="status" data-testid="picture-problem">그림으로 그릴 수 없어요 — {cannotDraw}</p>}
     <button disabled={!parsed.ok || text === source} onClick={apply} title="실행 취소 한 칸으로 되돌릴 수 있어요 (Ctrl+Enter)">식 적용</button>
   </div>
 }
@@ -122,7 +125,7 @@ export function Inspector({ project, store, selectedId, onError }: Props) {
       <Cause project={project} nodeId={node.id} />
       <label>이름<input key={`${node.id}/${node.label}`} aria-label="노드 이름" defaultValue={node.label} onBlur={e => { if (e.target.value === node.label) return; const r = store.dispatch(transaction([{ type: 'node.rename', args: { nodeId: node.id, label: e.target.value } }], '노드 이름 변경')); if (!r.ok) onError(r.error.message) }} /></label>
       {isJsBox(node) && <JsBoxEditor key={`${node.id}/${node.js.source}`} nodeId={node.id} source={node.js.source} store={store} onError={onError} />}
-      {node.code && <CodeEditor key={`${node.id}/${node.code.source}`} nodeId={node.id} source={node.code.source} store={store} onError={onError} />}
+      {node.code && <CodeEditor key={`${node.id}/${node.code.source}`} nodeId={node.id} source={node.code.source} store={store} onError={onError} picture={isExprPicture(node)} />}
       {node.params.slice(0, 1).map(param => <Parameter key={`${node.id}/${param.id}`} node={node} param={param} store={store} onError={onError} />)}
       <details><summary>상세 매개변수</summary>{node.params.slice(1).map(param => <Parameter key={`${node.id}/${param.id}`} node={node} param={param} store={store} onError={onError} />)}
         {node.kind === 'mapper' && !node.code && !node.js && <p>Curve: 선형 · 모의 고정값<br /><small>곡선 편집은 아직 미구현입니다.</small></p>}

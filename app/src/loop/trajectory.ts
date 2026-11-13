@@ -497,7 +497,12 @@ export function replayTrajectory(traj: FragmentTrajectory, ruleJson: string, clo
   book.externalInput = (id) => { const s = playerTrack.get(id); if (s) return s.values[k] ?? undefined; const e = extTrack.get(id); return e ? (e.values[k] ?? undefined) : undefined }
   const jsOk = (id: NodeId, src: string) => extTrack.get(id)?.js === fnv1a(src)
   book.jsBox = { read: (id, src) => (jsOk(id, src) ? extTrack.get(id)!.values[k] ?? 0 : 0), send: () => {} }
-  for (const e of traj.externals) if (e.js) { const n = project.composition.nodes[e.nodeId]; warnings.push(n?.js && jsOk(e.nodeId, n.js.source) ? `${e.label}: 자유 코드는 다시 실행하지 않고 그때 실제로 나간 값(기록)으로 돌림` : `${e.label}: 자유 코드 글이 바뀌어(또는 없어) 기록된 값을 쓸 수 없음 — 0으로`) }
+  for (const e of traj.externals) if (e.js) {
+    const n = project.composition.nodes[e.nodeId], nonzero = e.values.filter((v) => v !== 0).length
+    // 기록의 모습도 말한다: 안 본 글이었으면 0뿐 — "재현됐다"가 "값이 있었다"로 읽히지 않게
+    const shape = `기록 ${e.values.length}바퀴 중 0이 아닌 값 ${nonzero}개${nonzero === 0 ? '(그때 안 본 글이라 모두 0 — 읽고 승인한 뒤 다시 뜯으면 값이 담겨요)' : ''}`
+    warnings.push(n?.js && jsOk(e.nodeId, n.js.source) ? `${e.label}: 자유 코드는 다시 실행하지 않고 그때 실제로 나간 값(기록)으로 돌림 — ${shape}` : `${e.label}: 자유 코드 글이 바뀌어(또는 없어) 기록된 값을 쓸 수 없음 — 0으로(다시 계산하지 않음 · ${shape})`)
+  }
   book.prepare(project)
   const budget = { left: opts.rngBudget ?? RNG_BUDGET }
   const stateRes: TrajectoryReplay['state'] = []

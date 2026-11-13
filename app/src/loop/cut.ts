@@ -127,7 +127,7 @@ export function fragmentProject(ruleJson: string, closure: Pick<Closure, 'socket
     ops.push({ type: 'edge.connect', args: { edge: { id: `${id}-edge`, source: { nodeId: id, portId: 'out' }, target: { nodeId: s.nodeId, portId: s.portId } } } })
   })
   for (const [nodeId, ps] of Object.entries(edits.params ?? {})) for (const [paramId, v] of Object.entries(ps)) ops.push({ type: 'param.set', args: { nodeId, paramId, base: v } })
-  for (const [nodeId, src] of Object.entries(edits.code ?? {})) { const r = parseExpr(src); if (!r.ok) { problems.push(`식 ${r.at}번째 글자: ${r.error}`); continue } ops.push({ type: 'node.code.set', args: { nodeId, source: src } }) }
+  for (const [nodeId, src] of Object.entries(edits.code ?? {})) { const r = parseExpr(src, { picture: base.composition.nodes[nodeId]?.kind === 'visual' }); if (!r.ok) { problems.push(`식 ${r.at}번째 글자: ${r.error}`); continue } ops.push({ type: 'node.code.set', args: { nodeId, source: src } }) }
   const r = executeTransaction({ document: base, revision: 0 }, { id: 'fragment', label: '조각 작업대', origin: 'user', ops })
   if (!r.ok) return { project: base, problems: [...problems, r.error.message] }
   return { project: r.state.document, problems }

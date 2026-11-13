@@ -28,7 +28,7 @@ import { exprParsed, runExpr } from '../model/expr.ts'
 import type { GraphNode } from '../model/types.ts'
 
 /** CW-800 상태 식: prev·px를 쓰는 식 노드 — 결과 바퀴가 이어서 계산(sim-live step), 그래프는 지금 값(live)을 읽음 */
-export const isStatefulExpr = (n: GraphNode | undefined): boolean => !!n?.code && n.code.lang === 'expr' && n.kind !== 'audio' /* PD-07 식 소리는 샘플마다 소리 쪽에서 */ && (() => { const r = exprParsed(n.code!.source); return r.ok && r.usesState })()
+export const isStatefulExpr = (n: GraphNode | undefined): boolean => !!n?.code && n.code.lang === 'expr' && n.kind !== 'audio' /* PD-07 식 소리는 샘플마다 소리 쪽에서 */ && n.kind !== 'visual' /* EXPR-PICTURE-01 식 그림은 픽셀마다 그림 쪽에서 */ && (() => { const r = exprParsed(n.code!.source); return r.ok && r.usesState })()
 /** 바깥에서 값을 읽는 입력 노드(effect 선언 external-read인 source). 이름 고정 아님. */
 export const isExternalInput = (n: GraphNode | undefined): boolean => !!n && n.kind === 'source' && !!n.effects?.includes('external-read')
 import { analyzeExecution } from '../model/execution.ts'

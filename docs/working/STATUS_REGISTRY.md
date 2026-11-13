@@ -253,4 +253,6 @@
 | R4 이어 하기(11-13 12:34 결정): NOTICE-INLINE · PK-19(PR #89) 통합 · SEG-THUMB-CLICK · JS-BOX-WAV-01 · SPIN-UNDER-PARTICLE | 구현 — 귀·사용자 PC 미검증 | unit · e2e · 묶인 앱(PD-03 24/24 · WAV 3/3) | PR #100 본문 | `CURRENT_STATE.md` "R4 이어 하기" |
 | JS-BOX-01 자유 JS 상자(ADR-02 ③ 첫 조각 · QuickJS 격리 · 조절값용 · 두 단계 — 새 패키지 **USER_APPROVED 11-13**) | 구현 — 실제 AI 코드·사용자 PC 미검증 · 임시 선택(ASSUMPTION) 있음 | unit(진짜 QuickJS) · e2e(실제 Chromium Worker · 배포본 CSP) · 묶인 앱 · Codex 1차 FAIL → 고침 → 2차 PASS-WITH-NOTES | PR #100 본문 | `pk-reports/JS-BOX-01.md` |
 | EXPR-WASM-01 식을 우리가 짠 WebAssembly로(ADR-02 ② 소리 쪽 · CSP 한 낱말 — **USER_APPROVED 11-13**) | 구현 — 귀·사용자 PC 미검증 · 그림(GLSL) 쪽 안 함 | unit(해석기와 비트까지) · e2e(실제 Chromium 소리 스레드) · 묶인 앱 · Codex PASS-WITH-NOTES | PR #100 본문 | `pk-reports/EXPR-WASM-01.md` |
+| EXPR-PICTURE-01 식 그림(ADR-02 ② 그림 쪽 · 사용자 21번 (가) 확정 11-13 20:13 — `u`·`v` 그림 식에서만) | 구현 — 사용자 PC GPU·눈으로 보기 미검증 · 한 화면 한 장(결과 그림 입력이 하나만 받음) | unit(좌표·거절·저장) · e2e(진짜 Chromium · 소프트웨어 GL 픽셀 색 · CPU 대체 · 이유 줄) · 큰 비교 도구 따로 | `CURRENT_STATE.md` EXPR-PICTURE-01 |
+| JS-BOX-REPLAY-01 화면 검증(자유 JS 다시 돌려 견주기) | (A) 기록 재현 구현·화면 검증 · **(B) 고친 코드로 다시 계산 없음(남은 범위)** | e2e(조각 작업대 단추 · 난수 글 EXACT · 승인 전 0 · 새로 연 앱) | `CURRENT_STATE.md` JS-BOX-REPLAY-01 |
 

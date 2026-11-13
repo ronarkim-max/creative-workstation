@@ -407,7 +407,7 @@ function setCode(ctx: Ctx, op: OpOf<'node.code.set'>): void {
   const { nodeId, source } = op.args
   const node = requireNode(ctx, nodeId)
   if (!node.code) fail('invalid-op', `node ${show(nodeId)} has no code`)
-  const parsed = parseExpr(source)
+  const parsed = parseExpr(source, { picture: node.kind === 'visual' }) // EXPR-PICTURE-01: 영상 노드의 식만 u·v를 읽음
   if (!parsed.ok) fail('invalid-op', `식을 읽을 수 없어요(${parsed.at}번째 글자 근처): ${parsed.error}`)
   node.code!.source = source
   const keep = (node.effects ?? []).filter((e) => e !== 'pure' && e !== 'reads-time' && e !== 'stateful')

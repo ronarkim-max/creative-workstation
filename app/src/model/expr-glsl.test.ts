@@ -8,10 +8,10 @@ import { EXPR_GLSL, EXPR_GLSL_HELPERS, emitExprGlsl } from './expr-glsl.ts'
 
 const emit = (src: string) => emitExprGlsl(parseExpr(src))
 describe('식 → 앱이 만든 GLSL(모양과 거절)', () => {
-  it('상태 없는 식은 cwExpr(x, t, dt) 하나로 옮겨진다 · 같은 글이면 같은 셰이더 · 쓰는 입력을 알려 줌', () => {
+  it('상태 없는 식은 cwExpr(x, t, dt, u, v) 하나로 옮겨진다 · 같은 글이면 같은 셰이더 · 쓰는 입력을 알려 줌', () => {
     const a = emit('sin(2 * pi * x * 3 + t) * 0.5 + (x > 0.5 ? 1 : 0)'); if (!a.ok) throw new Error(a.why)
-    expect(a.body).toContain('float cwExpr(float x, float t, float dt) { return cwGuard(')
-    expect(a.uses).toEqual({ x: true, t: true, dt: false })
+    expect(a.body).toContain('float cwExpr(float x, float t, float dt, float u, float v) { return cwGuard(')
+    expect(a.uses).toEqual({ x: true, t: true, dt: false, u: false, v: false })
     expect(emit('sin(2 * pi * x * 3 + t) * 0.5 + (x > 0.5 ? 1 : 0)')).toEqual(a)
     const b = emit('5 % 3 + 2 ^ 3 + round(x) + step(0.5, x) + clamp(x, 0, 1) + mix(0, 1, x) + atan2(x, 1) + (!x) + (x && 1) + (x || 0) + min(x, 1) + max(x, 0) + pow(x, 2) + dt'); if (!b.ok) throw new Error(b.why)
     for (const part of ['cwMod(', 'cwPow(', 'floor(', 'cwB(', 'cwT(', 'atan(', 'min(', 'max(']) expect(b.body).toContain(part)
@@ -26,7 +26,7 @@ describe('식 → 앱이 만든 GLSL(모양과 거절)', () => {
     for (const src of big) {
       const r = emit(src); if (!r.ok) throw new Error(r.why)
       const words = new Set(r.body.replace(/\b\d+(\.\d+)?(e[+-]?\d+)?\b/g, ' ').match(/[A-Za-z_][A-Za-z0-9_]*/g))
-      const allowed = new Set(['bool', 'float', 'return', 'if', 'cwT', 'cwB', 'cwNaN', 'cwMod', 'cwPow', 'cwGuard', 'cwExpr', 'isnan', 'isinf', 'intBitsToFloat', 'x7fc00000', 'trunc', 'fract', 'pow', 'mod', 'abs', 'clamp', 'v', 'a', 'b', 'p', 'x', 't', 'dt', 'e', 'sin', 'cos', 'tan', 'floor', 'ceil', 'sqrt', 'exp', 'log', 'tanh', 'sign', 'min', 'max', 'atan'])
+      const allowed = new Set(['bool', 'float', 'return', 'if', 'cwT', 'cwB', 'cwNaN', 'cwMod', 'cwPow', 'cwGuard', 'cwExpr', 'isnan', 'isinf', 'intBitsToFloat', 'x7fc00000', 'trunc', 'fract', 'pow', 'mod', 'abs', 'clamp', 'v', 'a', 'b', 'p', 'x', 't', 'dt', 'u', 'e', 'sin', 'cos', 'tan', 'floor', 'ceil', 'sqrt', 'exp', 'log', 'tanh', 'sign', 'min', 'max', 'atan'])
       expect([...words].filter((w) => !allowed.has(w))).toEqual([])
       expect(r.body.length).toBeLessThan(40_000)
     }

@@ -91,6 +91,7 @@ export function FragmentBench({ item, onPaste, onClose, project, onAssemble, rec
     <p className="muted">{closureLine(closure)}{obj.cutOut?.length ? ` · 뜯을 때 자른 것 ${obj.cutOut.length}개` : ''}</p>
     <h3>안의 법칙 <span className="muted">값·식을 고쳐 보세요(원래 조각은 그대로)</span></h3>
     <ul className="bench-nodes">{nodes.map((n) => <li key={n.id}><b>{n.label}</b>
+      {n.js && <span className="muted" data-testid="bench-js-node" title="자유 코드는 격리 상자에서만 돌고 승인 뒤에만 값이 나가요 — 이 작업대는 다시 실행하지 않아요">자유 코드(JS) · 여기서는 고치지도 다시 실행하지도 않아요(뜯을 때 나간 값을 기록으로 씀)</span>}
       {n.code?.lang === 'expr' && <label className="bench-code">식<input aria-label={`${n.label} 식`} value={code[n.id] ?? n.code.source} onChange={(e) => setCode((c) => ({ ...c, [n.id]: e.target.value }))} spellCheck={false} /></label>}
       <span className="bench-params">{n.params.filter((q) => q.id !== 'seed').map((q) => <label key={q.id}>{q.label}<input type="number" aria-label={`${n.label} ${q.label}`} step="any" min={q.min} max={q.max} value={params[n.id]?.[q.id] ?? q.base} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) setParams((p) => ({ ...p, [n.id]: { ...p[n.id], [q.id]: v } })) }} /></label>)}</span></li>)}</ul>
     {closure.sockets.length > 0 && <>
@@ -127,6 +128,7 @@ export function FragmentBench({ item, onPaste, onClose, project, onAssemble, rec
         return <div key={`${o.id}|${o.what}`} className="bench-series" data-what={o.what} data-same={same ? 'true' : 'false'}><span>{o.label} · {o.what}{same ? ' · 안 바뀜' : ''}</span>
           {b && <Sparkline values={b.values} width={200} height={28} label={`원래 ${o.what}`} />}<Sparkline values={o.values} width={200} height={28} label={`고친 ${o.what}`} /></div> })}
       <small className="muted">조각만 따로 {run.edited.startedFromState.length ? '담은 상태에서 ' : '처음부터 '}4초 돌린 근사(1/30초 간격) · 위 = 원래, 아래 = 고친 것</small>
+      {nodes.some((n) => n.js) && <p className="muted" data-testid="bench-js-note">자유 코드가 든 조각이에요. 조각만 따로 돌리는 위 칸에서는 자유 코드를 돌리지 않아 그 값이 0으로 나와요. 아래 "원래와 같은가"는 뜯을 때 실제로 나간 값(기록)으로 돌려요. 글을 고쳐 다시 계산해 보는 것은 아직 안 돼요 — 작품에서 고쳐 승인한 뒤 다시 뜯으면 고친 글의 기록이 담겨요.</p>}
       {obj.trajectoryBroken && <p className="conflict" role="alert" data-testid="bench-trajectory-broken">원래 입력·상태 기록을 읽지 못했어요({obj.trajectoryBroken}) — 원래와 같은지 확인할 수 없어요(미검증)</p>}
       {!obj.trajectory && !obj.trajectoryBroken && <p className="muted" data-testid="bench-fidelity-none">이 조각에는 뜯을 때의 원래 입력·상태 기록이 없어 단독 실행이 원래와 같은지 확인할 수 없어요(미검증)</p>}
       {obj.trajectory && fid && <Fidelity fid={fid} traj={obj.trajectory} />}

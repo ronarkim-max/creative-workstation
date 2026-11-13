@@ -22,10 +22,10 @@ export interface NodeHint {
 const isHidden = (p: Project, id: NodeId) => { const n = p.composition.nodes[id]; return !n || n.kind === 'external' || n.kind === 'mapping' || !!n.effects?.includes('external-write') }
 
 /** 식이 쓰는 함수·변수(글에서 — 해석기 FUNCS 목록과 대조) */
-function lawOf(source: string, xConnected: boolean): NonNullable<NodeHint['law']> {
-  const r = parseExpr(source)
+function lawOf(source: string, xConnected: boolean, picture = false): NonNullable<NodeHint['law']> {
+  const r = parseExpr(source, { picture })
   const words = new Set(source.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? [])
-  const functions = [...words].filter((w) => Object.hasOwn(FUNCS, w) || w === 'delay'), variables = [...words].filter((w) => ['x', 't', 'pi', 'prev', 'px', 'dt'].includes(w))
+  const functions = [...words].filter((w) => Object.hasOwn(FUNCS, w) || w === 'delay'), variables = [...words].filter((w) => ['x', 't', 'pi', 'prev', 'px', 'dt', ...(picture ? ['u', 'v'] : [])].includes(w))
   return { functions, variables, xConnected, stateful: r.ok ? r.usesState || r.sets.length > 0 : /prev|px/.test(source), ...(r.ok ? {} : { parseError: `${r.at}번째 글자: ${r.error}` }) }
 }
 
@@ -39,7 +39,7 @@ export function nodeHints(p: Project, pl: Plan = plan(p)): NodeHint[] {
       return { port: x.id, domain: x.domain, ...(x.unit ? { unit: x.unit } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}) }
     })
     const xConnected = edges.some((e) => e.target.nodeId === id && e.target.portId === 'in')
-    return { id, in: ports('in'), out: ports('out'), reachesResult: !!inf.path, ...(inf.path ? { steps: inf.path.length - 1 } : {}), ...(n.code?.lang === 'expr' ? { law: lawOf(n.code.source, xConnected) } : {}) }
+    return { id, in: ports('in'), out: ports('out'), reachesResult: !!inf.path, ...(inf.path ? { steps: inf.path.length - 1 } : {}), ...(n.code?.lang === 'expr' ? { law: lawOf(n.code.source, xConnected, n.kind === 'visual') } : {}) }
   })
 }
 

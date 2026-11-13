@@ -9,9 +9,9 @@
 import { STATE_LIMIT, type Expr, type ParseResult } from './expr.ts'
 
 export const EXPR_GLSL = { on: true }
-export type ExprGlsl = { ok: true; body: string; uses: { x: boolean; t: boolean; dt: boolean } } | { ok: false; why: string }
+export type ExprGlsl = { ok: true; body: string; uses: { x: boolean; t: boolean; dt: boolean; u: boolean; v: boolean } } | { ok: false; why: string }
 
-/** 식 값 함수 `float cwExpr(float x, float t, float dt)`와 도우미들(셰이더 조각 — #version·main은 쓰는 쪽이 붙임) */
+/** 식 값 함수 `float cwExpr(float x, float t, float dt, float u, float v)`(u·v = 그림 식의 위치, 왼쪽 위가 0·0)와 도우미들(셰이더 조각 — #version·main은 쓰는 쪽이 붙임) */
 export const EXPR_GLSL_HELPERS = `
 bool cwT(float v) { return v != 0.0 && !isnan(v); }
 float cwB(bool b) { return b ? 1.0 : 0.0; }
@@ -29,18 +29,40 @@ float cwGuard(float v) { if (isnan(v) || isinf(v)) return 0.0; return clamp(v, -
 const lit = (v: number): string => { if (!Number.isFinite(v)) return 'cwNaN()'; const s = Math.fround(v) === v && Number.isInteger(v) && Math.abs(v) < 1e9 ? v.toFixed(1) : v.toExponential(9); return v < 0 ? `(${s})` : s }
 const ONE: Record<string, string> = { sin: 'sin', cos: 'cos', tan: 'tan', abs: 'abs', floor: 'floor', ceil: 'ceil', sqrt: 'sqrt', exp: 'exp', log: 'log', tanh: 'tanh', sign: 'sign' }
 
+/**
+ * 픽셀(또는 꼭짓점)마다 따로 계산하는 쪽에 **없는 것**을 쓰는 식의 이유(없으면 null) — 이름 붙인 상태 · prev · px · delay.
+ * 셰이더 변환과 CPU 그림이 같은 기준을 쓴다(EXPR-PICTURE-01: 한쪽만 그리고 다른 쪽은 거절하는 일이 없게).
+ */
+export function stateRefusal(p: Extract<ParseResult, { ok: true }>): string | null {
+  if (p.sets.length || p.names.length) return '이름 붙인 상태가 있는 식은 셰이더로 옮길 수 없어요(픽셀마다 따로 계산 — 앞 걸음이 없음)'
+  if (p.delays) return 'delay가 있는 식은 셰이더로 옮길 수 없어요(기억이 없음)'
+  let name: string | null = null
+  const walk = (e: Expr): void => {
+    switch (e.k) {
+      case 'var': if (e.name === 'prev' || e.name === 'px') name ??= e.name; return
+      case 'un': walk(e.a); return
+      case 'if': walk(e.c); walk(e.a); walk(e.b); return
+      case 'call': e.args.forEach(walk); return
+      case 'bin': walk(e.a); walk(e.b); return
+      case 'delay': walk(e.a); walk(e.s); return
+      default: return
+    }
+  }
+  walk(p.ast)
+  return name ? `${name}(앞 걸음 값)을 쓰는 식은 셰이더로 옮길 수 없어요` : null
+}
+
 export function emitExprGlsl(p: ParseResult): ExprGlsl {
   if (!EXPR_GLSL.on) return { ok: false, why: '셰이더 길이 꺼져 있음' }
   if (!p.ok) return { ok: false, why: p.error }
-  if (p.sets.length || p.names.length) return { ok: false, why: '이름 붙인 상태가 있는 식은 셰이더로 옮길 수 없어요(픽셀마다 따로 계산 — 앞 걸음이 없음)' }
-  if (p.delays) return { ok: false, why: 'delay가 있는 식은 셰이더로 옮길 수 없어요(기억이 없음)' }
-  const uses = { x: false, t: false, dt: false }
+  const why = stateRefusal(p); if (why) return { ok: false, why }
+  const uses = { x: false, t: false, dt: false, u: false, v: false }
   let bad: string | null = null
   const g = (e: Expr): string => {
     switch (e.k) {
       case 'num': return lit(e.v)
       case 'var':
-        if (e.name === 'prev' || e.name === 'px') { bad = `${e.name}(앞 걸음 값)을 쓰는 식은 셰이더로 옮길 수 없어요`; return '0.0' }
+        if (e.name === 'prev' || e.name === 'px') { bad = `${e.name}(앞 걸음 값)을 쓰는 식은 셰이더로 옮길 수 없어요`; return '0.0' } // stateRefusal이 먼저 거르지만 한 번 더
         if (e.name === 'pi') return '3.141592653589793'
         uses[e.name] = true; return e.name
       case 'name': case 'delay': bad = '상태·기억이 있는 식은 셰이더로 옮길 수 없어요'; return '0.0'
@@ -72,5 +94,5 @@ export function emitExprGlsl(p: ParseResult): ExprGlsl {
   }
   const body = g(p.ast)
   if (bad) return { ok: false, why: bad }
-  return { ok: true, body: `${EXPR_GLSL_HELPERS}\nfloat cwExpr(float x, float t, float dt) { return cwGuard(${body}); }\n`, uses }
+  return { ok: true, body: `${EXPR_GLSL_HELPERS}\nfloat cwExpr(float x, float t, float dt, float u, float v) { return cwGuard(${body}); }\n`, uses }
 }

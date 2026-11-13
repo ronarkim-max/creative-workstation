@@ -67,7 +67,7 @@ describe('우리가 짠 WebAssembly = 해석기(비트까지 · 상태 · 깨진
     for (let n = 0; n < 800; n++) {
       sites = 0; names = Math.floor(rnd() * 3)
       const sets = Array.from({ length: names }, (_, i) => ({ i, e: gen(4) })), ast = gen(5)
-      const p: Ok = { ok: true, ast, sets, names: Array.from({ length: names }, (_, i) => `n${i}`), usesTime: true, usesInput: true, usesState: true, delays: sites }
+      const p: Ok = { ok: true, ast, sets, names: Array.from({ length: names }, (_, i) => `n${i}`), usesTime: true, usesInput: true, usesState: true, usesPixel: false, delays: sites }
       if (sites) withDelay++; if (names) withState++
       broke += compare(p, 40, () => pick([0, 1, -1, rnd() * 4 - 2, 1e7]), 1 / 48000, `식 ${n}`)
     }

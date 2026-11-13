@@ -38,7 +38,7 @@ const PAGE = String.raw`(body, N, TS) => {
   const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : { log: gl.getShaderInfoLog(s) } }
   const vs = sh(gl.VERTEX_SHADER, '#version 300 es\nvoid main(){ vec2 p = vec2((gl_VertexID == 1) ? 3.0 : -1.0, (gl_VertexID == 2) ? 3.0 : -1.0); gl_Position = vec4(p, 0.0, 1.0); }')
   const t0 = performance.now()
-  const fs = sh(gl.FRAGMENT_SHADER, '#version 300 es\nprecision highp float;\nuniform float uT; uniform float uDt; out vec4 o;\n' + body + '\nvoid main(){ float x = gl_FragCoord.x / ' + N + '.0; o = vec4(cwExpr(x, uT, uDt), 0.0, 0.0, 1.0); }')
+  const fs = sh(gl.FRAGMENT_SHADER, '#version 300 es\nprecision highp float;\nuniform float uT; uniform float uDt; out vec4 o;\n' + body + '\nvoid main(){ float x = gl_FragCoord.x / ' + N + '.0; o = vec4(cwExpr(x, uT, uDt, 0.0, 0.0), 0.0, 0.0, 1.0); }')
   if (fs.log !== undefined) return { error: fs.log }
   const pr = gl.createProgram(); gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.linkProgram(pr)
   if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return { error: gl.getProgramInfoLog(pr) }

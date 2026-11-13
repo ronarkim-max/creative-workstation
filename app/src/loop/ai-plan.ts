@@ -20,6 +20,7 @@ import { executeTransaction, type CommandState, type Op } from '../model/command
 import { createProposal, type Proposal } from '../model/session.ts'
 import { catalogSummary, isCatalogKind, template } from './templates.ts'
 import { FUNCS, MAX_DELAYS, MAX_DELAY_SECONDS, parseExpr } from '../model/expr.ts'
+import { pictureProblem } from './expr-picture.ts'
 import type { Project } from '../model/types.ts'
 
 /**
@@ -114,8 +115,10 @@ export function planFromAI(raw: string, base: CommandState, makeId: () => string
     const isExpr = added ? ops.some((o) => o.type === 'node.add' && o.args.node.id === id && o.args.node.code?.lang === 'expr') : target?.code?.lang === 'expr'
     if (!isExpr) { fail('not-expr-node', `${k + 1}번째: ${String(ref)}는 식 노드가 아니라 code를 쓸 수 없어요(식 노드는 "add": "expr")`, { step: k + 1, node: id }); return }
     if (typeof source !== 'string' || !source.trim()) { fail('invalid-expr', `${k + 1}번째: code.source가 비었어요`, { step: k + 1, node: id }); return }
-    const r = parseExpr(source)
-    if (!r.ok) { fail('invalid-expr', `${k + 1}번째 식 "${source.slice(0, 80)}" ${r.at}번째 글자: ${r.error}`, { step: k + 1, node: id }, `쓸 수 있는 함수: ${Object.keys(FUNCS).join(', ')} · 변수: x, t, pi, prev, px, dt`); return }
+    const addOp = ops.find((o) => o.type === 'node.add' && o.args.node.id === id), kind = added ? (addOp?.type === 'node.add' ? addOp.args.node.kind : undefined) : target?.kind
+    const r = parseExpr(source, { picture: kind === 'visual' })
+    if (!r.ok) { fail('invalid-expr', `${k + 1}번째 식 "${source.slice(0, 80)}" ${r.at}번째 글자: ${r.error}`, { step: k + 1, node: id }, `쓸 수 있는 함수: ${Object.keys(FUNCS).join(', ')} · 변수: x, t, pi, prev, px, dt${kind === 'visual' ? ', u(가로 0~1), v(세로 0~1, 위가 0)' : ''}`); return }
+    if (kind === 'visual') { const why = pictureProblem(source); if (why) { fail('invalid-expr', `${k + 1}번째 식 그림: ${why}`, { step: k + 1, node: id }); return } } // 그릴 수 없는 식은 AI가 고치게
     ops.push({ type: 'node.code.set', args: { nodeId: id, source } })
   }
   const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim() && v.length <= max ? v.trim() : null)

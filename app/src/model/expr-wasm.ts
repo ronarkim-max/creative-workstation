@@ -36,7 +36,8 @@ function body(e: Expr): number[] {
   switch (e.k) {
     case 'num': return f64c(e.v)
     case 'name': return [0x23, ...leb(e.i)]
-    case 'var': return e.name === 'x' ? [0x20, 0] : e.name === 't' ? [0x20, 1] : e.name === 'prev' ? [0x20, 2] : e.name === 'px' ? [0x20, 3] : e.name === 'dt' ? [0x20, 4] : f64c(Math.PI)
+    case 'var': if (e.name === 'u' || e.name === 'v') throw new Error('그림 식의 위치(u·v)는 소리 계산에 없어요') // 조용히 π로 두지 않음
+      return e.name === 'x' ? [0x20, 0] : e.name === 't' ? [0x20, 1] : e.name === 'prev' ? [0x20, 2] : e.name === 'px' ? [0x20, 3] : e.name === 'dt' ? [0x20, 4] : f64c(Math.PI)
     case 'delay': return [0x41, ...leb(e.i) /* i32.const은 부호 있는 LEB — 자리 0~3은 한 바이트라 같음 */, ...body(e.a), ...body(e.s), 0x10, ...leb(DL)]
     case 'un': return e.op === '-' ? [...body(e.a), 0x9a] : [...truthy(body(e.a)), 0x45, 0xb7]
     case 'if': return [...truthy(body(e.c)), 0x04, 0x7c, ...body(e.a), 0x05, ...body(e.b), 0x0b]

@@ -52,6 +52,14 @@ describe('자유 코드가 든 조각을 다시 돌려 견주기(JS-BOX-REPLAY-0
     for (const o of r.outputs) expect(o.segments.map((s) => s.grade), o.key).toEqual(['EXACT'])
     expect(r.warnings.some((w) => w.includes('자유 코드는 다시 실행하지 않고'))).toBe(true) // 어떻게 돌렸는지 말함
   })
+  it('기록의 모습도 말한다: 값이 있으면 0이 아닌 바퀴 수 · 안 본 글이라 모두 0이면 그렇다고(재현됐다 = 값이 있었다로 읽히지 않게)', () => {
+    const r = replayTrajectory(a.trajectory, a.frag.ruleJson, a.closure), line = r.warnings.find((w) => w.includes('자유 코드는 다시 실행하지 않고'))!
+    const nonzero = track.values.filter((v) => v !== 0).length
+    expect(line).toContain(`기록 ${track.values.length}바퀴 중 0이 아닌 값 ${nonzero}개`); expect(line).not.toContain('안 본 글이라 모두 0')
+    const z = runLive(4, () => 0), zr = replayTrajectory(z.trajectory, z.frag.ruleJson, z.closure), zl = zr.warnings.find((w) => w.includes('자유 코드는 다시 실행하지 않고'))!
+    expect(zl).toContain('0이 아닌 값 0개'); expect(zl).toContain('안 본 글이라 모두 0')
+    for (const o of zr.outputs) expect(o.segments.map((s) => s.grade), o.key).toEqual(['EXACT']) // 0을 기록했고 0으로 돌려 같음
+  })
   it('재현: 두 번 다시 돌려도, 파일로 저장했다 읽어 다시 돌려도 값 하나하나 같다', () => {
     const r1 = replayTrajectory(a.trajectory, a.frag.ruleJson, a.closure), r2 = replayTrajectory(a.trajectory, a.frag.ruleJson, a.closure)
     expect(r2.series).toEqual(r1.series); expect(r2.t).toEqual(r1.t)

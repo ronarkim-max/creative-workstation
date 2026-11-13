@@ -8,11 +8,12 @@ import { simNode } from './particles.ts'
 import { oscNode } from './oscillators.ts'
 import { exprVoiceNode } from './expr-voice.ts'
 import { formNode } from './form3d.ts'
+import { exprPictureNode } from './expr-picture.ts'
 import { jsBoxNode } from './js-box.ts'
 
 export const CATALOG = [
   ['source', '입력 · Sensor/Noise'], ['mapper', '변환 · Mapper'],
-  ['audio', '오디오 · FM'], ['visual', '영상 · Particle Motion'], ['sim', '영상 · 입자 시뮬레이션(실제)'], ['expr', '변환 · 식(글로 쓴 규칙)'], ['js-box', '변환 · 자유 코드(JS · 격리 상자 · 조절값)'], ['osc', '입력 · 결합 발진기(정렬 법칙 이식)'], ['expr-voice', '오디오 · 식 소리(샘플마다 글로 쓴 계산)'], ['form3d', '3D · 형태(실제 표면 계산 — 입자 장·밀기·맥박을 받음)'], ['output', '결과 · Result'],
+  ['audio', '오디오 · FM'], ['visual', '영상 · Particle Motion'], ['sim', '영상 · 입자 시뮬레이션(실제)'], ['expr', '변환 · 식(글로 쓴 규칙)'], ['js-box', '변환 · 자유 코드(JS · 격리 상자 · 조절값)'], ['osc', '입력 · 결합 발진기(정렬 법칙 이식)'], ['expr-voice', '오디오 · 식 소리(샘플마다 글로 쓴 계산)'], ['form3d', '3D · 형태(실제 표면 계산 — 입자 장·밀기·맥박을 받음)'], ['expr-picture', '영상 · 식 그림(픽셀마다 글로 쓴 계산 — u·v = 위치)'], ['output', '결과 · Result'],
 ] as const
 export type CatalogKind = typeof CATALOG[number][0]
 export const isCatalogKind = (k: unknown): k is CatalogKind => typeof k === 'string' && CATALOG.some(([v]) => v === k)
@@ -32,6 +33,7 @@ export function template(kind: CatalogKind): GraphNode {
   if (kind === 'osc') return oscNode()
   if (kind === 'expr-voice') return exprVoiceNode()
   if (kind === 'form3d') return formNode()
+  if (kind === 'expr-picture') return exprPictureNode()
   return structuredClone(Object.values(createSeedProject().composition.nodes).find((n) => n.kind === kind)!)
 }
 
