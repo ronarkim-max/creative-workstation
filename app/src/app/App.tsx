@@ -189,7 +189,7 @@ function WorkspaceApp() {
   const [libraryOpen, setLibraryOpen] = useState(false)
   const [stageMenu, setStageMenu] = useState<{ x: number; y: number } | null>(null)
   const [paletteOpen, setPaletteOpen] = useState(false) // PD-11 명령 검색
-  const { notice: toast, notify, close: clearToast } = useNoticeQueue() // NOTICE-QUEUE-01: 알림 자리는 하나, 겹쳐 오면 그 자리에서 차례로
+  const { notice: toast, notify, close: clearToast, painted: toastPainted } = useNoticeQueue() // NOTICE-QUEUE-01: 알림 자리는 하나, 겹쳐 오면 그 자리에서 차례로
   // COPY-DELETE: 지운 복사본은 목록에서 사라져(마지막이면 버전 나무 칸도) 그 자리의 글이 함께 사라진다 → 결과는 앱 알림으로.
   useEffect(() => { const on = (e: Event) => { const t = (e as CustomEvent<string>).detail; if (typeof t === 'string' && t) notify(t) }; window.addEventListener(APP_NOTICE_EVENT, on); return () => window.removeEventListener(APP_NOTICE_EVENT, on) }, [notify])
   const chooseLength = (v: CaptureLength) => { setCaptureLength(v); writeCaptureLength(v) }
@@ -776,7 +776,7 @@ function WorkspaceApp() {
         ...versions.map(v => ({ id: v.id, label: v.name, checked: mode === 'b' && v.id === versionId, onSelect: () => chooseVersion(v) })),
         { id: 'side', label: sideBySide ? '나란히 비교 끄기' : '나란히 비교', onSelect: () => setSideBySide(s => !s) }] : []),
     ]} />}
-    <NoticeHost notice={toast} onDone={clearToast} />
+    <NoticeHost notice={toast} onDone={clearToast} onShown={toastPainted} />
     <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} commands={commands} />
   </main></MotionConfig>
 }

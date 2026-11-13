@@ -22,9 +22,9 @@ let currentSid: string | null = null
 const sidListeners = new Set<() => void>()
 const setCurrentSid = (sid: string | null) => { if (sid === currentSid) return; currentSid = sid; for (const l of sidListeners) l() }
 const subscribeSid = (l: () => void) => { sidListeners.add(l); return () => { sidListeners.delete(l) } }
-function NoticeBody({ sid, text, undo, onDone }: { sid: string; text: string; undo?: () => void; onDone: () => void }) {
+function NoticeBody({ sid, text, undo, onDone, onShown }: { sid: string; text: string; undo?: () => void; onDone: () => void; onShown?: (at: number) => void }) {
   const current = useSyncExternalStore(subscribeSid, () => currentSid)
-  return <Toast text={text} action={undo ? '되돌리기' : undefined} onAction={undo} onDone={onDone} leaving={current !== sid} />
+  return <Toast text={text} action={undo ? '되돌리기' : undefined} onAction={undo} onDone={onDone} onShown={onShown} leaving={current !== sid} />
 }
 
 /**
@@ -34,7 +34,7 @@ function NoticeBody({ sid, text, undo, onDone }: { sid: string; text: string; un
  * 이제 알림마다 제 id를 쓴다: 새 알림은 늘 새 칸으로 들어가고 앞 알림은 따로 닫힌다(한 번에 하나는 그대로 — visibleToasts 1).
  * 닫힘 시계도 **제 알림만** 닫는다(onDone에 id) — 바뀌어 나가는 옛 알림의 시계가 새 알림을 지우지 않게.
  */
-export function NoticeHost({ notice, onDone }: { notice: Notice | null; onDone: (id: number) => void }) {
+export function NoticeHost({ notice, onDone, onShown }: { notice: Notice | null; onDone: (id: number) => void; onShown?: (id: number, at: number) => void }) {
   const shown = useRef<string | null>(null)
   useEffect(() => {
     const prev = shown.current
@@ -43,9 +43,9 @@ export function NoticeHost({ notice, onDone }: { notice: Notice | null; onDone: 
     if (prev && prev !== sid) sonner.dismiss(prev)
     shown.current = sid
     setCurrentSid(sid) // 앞 알림은 이 순간부터 status가 아님(사라지는 움직임만)
-    sonner.custom(() => <NoticeBody key={nid} sid={sid} text={notice.text} undo={notice.undo} onDone={() => onDone(nid)} />,
+    sonner.custom(() => <NoticeBody key={nid} sid={sid} text={notice.text} undo={notice.undo} onDone={() => onDone(nid)} onShown={onShown ? (at) => onShown(nid, at) : undefined} />,
       { id: sid, duration: Infinity, unstyled: true, className: 'cw-sonner' })
-  }, [notice, onDone])
+  }, [notice, onDone, onShown])
   // PK-19 키보드 갇힘: sonner 목록은 초점이 들어올 때 "직전 칸"을 기억하고, 초점이 나가면 그 칸으로 되돌린다(단축키로 알림에 갔다 오는 용도).
   // 그래서 Tab으로 마지막 칸 → 알림 → (다음 Tab) → 다시 마지막 칸 … 끝없이 돌았다(실측: 알림이 떠 있는 동안 앞으로 가는 Tab이 갇힘).
   // 알림 안으로 들어오는 focusin만 sonner에 닿지 않게 막는다(창 capture 단계 — React 뿌리보다 먼저). 알림 글·되돌리기 단추는 그대로 Tab으로 닿음.
