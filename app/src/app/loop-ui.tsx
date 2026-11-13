@@ -1,4 +1,5 @@
 import type { Project } from '../model/types.ts'
+import { createPortal } from 'react-dom'
 import { Sparkline } from './sparkline.tsx'
 import { FragmentBench } from './fragment-bench.tsx'
 import type { AssemblyChoice, FragmentEdits } from '../loop/cut.ts'
@@ -23,7 +24,22 @@ export function Toast({ text, action, onAction, onDone, leaving = false }: { tex
   useEffect(() => { done.current = onDone })
   useEffect(() => { const t = setTimeout(() => done.current(), action ? 6000 : 2600); return () => clearTimeout(t) }, [text, action])
   // NOTICE-ONE-STATUS(2026-11-11): 새 알림에 자리를 내주고 사라지는 중(약 0.2초)인 알림은 더 이상 "지금 알림"이 아니다 — role=status는 늘 하나(예전 그대로).
-  return <div className="loop-toast" role={leaving ? undefined : 'status'} aria-hidden={leaving || undefined}>{text}{action && <button tabIndex={leaving ? -1 : undefined} onClick={() => { onAction?.(); onDone() }}>{action}</button>}</div>
+  // NOTICE-INLINE(사용자 결정 2026-11-13 "기존 코드 수정으로"): 알림은 화면 위에 떠서 조작 칸을 덮지 않고, 아래 설명 줄 안의 자기 자리에 들어간다(좁은 창에서 조각 작업대의 고르기 칸을 가리던 것).
+  // 설명 줄이 없거나 숨겨져 있을 때(시작 화면 · 결과만 보는 중)는 예전처럼 아래 가운데에 뜬다 — 그때는 가릴 조작이 없다.
+  const slot = useNoticeSlot()
+  const node = <div className={`loop-toast${slot ? ' in-line' : ''}`} role={leaving ? undefined : 'status'} aria-hidden={leaving || undefined} title={slot ? text : undefined}>{text}{action && <button tabIndex={leaving ? -1 : undefined} onClick={() => { onAction?.(); onDone() }}>{action}</button>}</div>
+  return slot ? createPortal(node, slot) : node
+}
+/** 아래 설명 줄의 알림 자리 — 그 줄이 보일 때만(결과 화면에서 도구가 숨으면 null) */
+function useNoticeSlot(): HTMLElement | null {
+  const find = () => { const s = document.querySelector<HTMLElement>('[data-notice-slot]'), w = s?.closest('.workstation'); return s && w && w.getAttribute('data-chrome') !== 'off' ? s : null }
+  const [slot, setSlot] = useState<HTMLElement | null>(find)
+  useEffect(() => {
+    const w = document.querySelector('.workstation'); if (!w) return
+    const o = new MutationObserver(() => setSlot(find())); o.observe(w, { attributes: true, attributeFilter: ['data-chrome', 'data-started', 'data-view'] })
+    return () => o.disconnect()
+  }, [])
+  return slot
 }
 
 interface Editing { id: string; field: 'name' | 'tags' | 'folder'; value: string }
@@ -70,6 +86,9 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
   const { state, commit, warning, where } = library
   const [invent, setInvent] = useState<{ item: LibraryItem; result: InverseResult } | null>(null)
   const [bench, setBench] = useState<LibraryItem | null>(null)
+  // PK-19: L로 열 때 초점이 있던 곳(고른 물체 패널)이 라이브러리에 가려 사라지면 초점이 body로 떨어졌다 → 그때만 라이브러리 첫 칸으로
+  const drawerRef = useRef<HTMLElement>(null)
+  useEffect(() => { const a = document.activeElement; if (!a || a === document.body) drawerRef.current?.querySelector<HTMLElement>('.library-item, input[type=search], button')?.focus({ preventScroll: true }) }, [])
   const [query, setQuery] = useState(''), [folder, setFolderFilter] = useState<string | null>(null)
   const [hover, setHover] = useState<{ item: LibraryItem; x: number; y: number } | null>(null)
   const [menu, setMenu] = useState<{ item: LibraryItem; x: number; y: number } | null>(null)
@@ -176,7 +195,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
   const editor = useRef<HTMLInputElement>(null)
   const importInput = useRef<HTMLInputElement>(null)
   useEffect(() => { editor.current?.focus(); editor.current?.select() }, [editing?.id, editing?.field])
-  return <aside className="library-drawer" aria-label="라이브러리" onContextMenu={(e) => { e.preventDefault(); e.stopPropagation() }}>
+  return <aside ref={drawerRef} className="library-drawer" aria-label="라이브러리" onContextMenu={(e) => { e.preventDefault(); e.stopPropagation() }}>
     <header><strong>라이브러리</strong><span className="muted">{state.items.length + state.externals.length}개</span><button aria-label="라이브러리 닫기" title="닫기 (L)" onClick={onClose}>×</button></header>
     <div className="library-file">
       <button onClick={exportFile} disabled={!state.items.length && !state.externals.length} title="이 컴퓨터 밖에 백업하거나 다른 컴퓨터로 옮기기">파일로 내보내기</button>
@@ -205,7 +224,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
             onMouseEnter={(e) => { const r = e.currentTarget.getBoundingClientRect(); setHover({ item, x: r.left, y: r.top }) }} onMouseLeave={() => setHover(null)}
             onDoubleClick={() => startEdit(item, 'name')}
             onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setHover(null); setMenu({ item, x: e.clientX, y: e.clientY }) }}
-            onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); pickAll() } else if (e.key === 'F2') { e.preventDefault(); startEdit(item, 'name') } else if (e.key === 'Delete') { e.preventDefault(); remove(item) } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ item, x: r.left + 20, y: r.bottom }) } }}>
+            onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pickItem(item.id, e) } /* PK-19: role=button은 Enter·Space로도 눌림 */ else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); pickAll() } else if (e.key === 'F2') { e.preventDefault(); startEdit(item, 'name') } else if (e.key === 'Delete') { e.preventDefault(); remove(item) } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ item, x: r.left + 20, y: r.bottom }) } }}>
             <Sparkline values={item.preview} />
             <div className="library-item-text">
               {isEditing && editing.field === 'name' ? <input ref={editor} aria-label="이름" maxLength={MAX_NAME} value={editing.value} onChange={(e) => setEditing({ ...editing, value: e.target.value })} onBlur={finishEdit} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') finishEdit(); if (e.key === 'Escape') setEditing(null) }} />
@@ -224,7 +243,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
           <div className="library-item library-external" data-source={item.source} tabIndex={0} role="button" aria-pressed={picked.includes(item.id)} onClick={(e) => pickItem(item.id, e)} aria-label={`${item.name} · ${item.source === 'td' ? 'TouchDesigner' : 'Blender'} 조각 · 단계 ${item.ops.length}개`}
             onDoubleClick={() => startEdit(item, 'name')}
             onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setExtMenu({ item, x: e.clientX, y: e.clientY }) }}
-            onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); pickAll() } else if (e.key === 'F2') { e.preventDefault(); startEdit(item, 'name') } else if (e.key === 'Delete') { e.preventDefault(); remove(item) } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); setExtMenu({ item, x: r.left + 20, y: r.bottom }) } }}>
+            onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pickItem(item.id, e) } /* PK-19: role=button은 Enter·Space로도 눌림 */ else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); pickAll() } else if (e.key === 'F2') { e.preventDefault(); startEdit(item, 'name') } else if (e.key === 'Delete') { e.preventDefault(); remove(item) } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); setExtMenu({ item, x: r.left + 20, y: r.bottom }) } }}>
             {item.thumb ? <img className="library-ext-thumb" src={item.thumb} alt="" /> : <span className="library-ext-thumb" />}
             <div className="library-item-text">
               {isEditing && editing.field === 'name' ? <input ref={editor} aria-label="이름" maxLength={MAX_NAME} value={editing.value} onChange={(e) => setEditing({ ...editing, value: e.target.value })} onBlur={finishEdit} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') finishEdit(); if (e.key === 'Escape') setEditing(null) }} />

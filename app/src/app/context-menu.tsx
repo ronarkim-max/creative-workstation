@@ -14,6 +14,12 @@ export type MenuEntry = MenuItem | { separator: true; id: string } | { heading: 
 /** 우클릭 메뉴. 바깥 클릭·Esc로 닫히고 화살표·Enter로 조작한다. */
 export function ContextMenu({ x, y, entries, label, onClose }: { x: number; y: number; entries: MenuEntry[]; label: string; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
+  // PK-19: 메뉴를 닫으면(Esc·고르기) 초점이 body로 떨어져 키보드로는 제자리를 잃었다 — 열 때 초점이 있던 곳으로 되돌린다.
+  // 고른 항목이 다른 곳(새 창·입력 칸)으로 초점을 옮겼으면 그대로 둔다. 연 순간 한 번만 기억(아래 효과는 그릴 때마다 다시 돎).
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null
+    return () => { requestAnimationFrame(() => { const a = document.activeElement; if (opener?.isConnected && (!a || a === document.body)) opener.focus({ preventScroll: true }) }) }
+  }, [])
   useEffect(() => {
     const el = ref.current
     el?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()

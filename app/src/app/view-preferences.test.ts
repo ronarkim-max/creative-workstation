@@ -4,6 +4,8 @@ import {
   STORAGE_KEY,
   readViewPreferences,
   shortcutView,
+  TabArrival,
+  refocusShownView,
   writeViewPreferences,
   type ViewPreferences,
 } from './view-preferences.ts';
@@ -176,5 +178,58 @@ describe('shortcutView', () => {
     vi.stubGlobal('Element', undefined);
     expect(shortcutView(alt1, 'split', null)).toBe('result');
     expect(shortcutView(tab, 'result', {} as EventTarget)).toBeNull();
+  });
+});
+
+describe('PK-19 TabArrival — Tab으로 들어온 보기 영역에서는 Tab이 안쪽으로', () => {
+  function setup() {
+    document.body.innerHTML = '<button id="before">앞</button><section id="stage" data-view-canvas="true" tabindex="0"><button id="inside">안</button></section>';
+    const t = new TabArrival(), detach = t.attach(window);
+    const stage = document.getElementById('stage')!, before = document.getElementById('before')!;
+    return { t, detach, stage, before };
+  }
+  const press = (k: string) => window.dispatchEvent(new KeyboardEvent('keydown', { key: k }));
+
+  it('Tab 키로 초점이 옮겨 오면 그 대상은 "Tab으로 들어옴"', () => {
+    const { t, detach, stage, before } = setup();
+    before.focus(); press('Tab'); stage.focus();
+    expect(t.cameByTab(stage)).toBe(true);
+    detach();
+  });
+  it('눌러서(포인터)·다른 키 뒤·스크립트로 초점을 받으면 아님 → Tab은 전처럼 전환', () => {
+    const { t, detach, stage, before } = setup();
+    before.focus(); window.dispatchEvent(new Event('pointerdown')); stage.focus();
+    expect(t.cameByTab(stage)).toBe(false);
+    before.focus(); press('a'); stage.focus();
+    expect(t.cameByTab(stage)).toBe(false);
+    before.focus(); stage.focus();
+    expect(t.cameByTab(stage)).toBe(false);
+    detach();
+  });
+  it('Tab을 전환으로 쓴 뒤(consumed) 옮겨 준 초점은 "Tab으로 들어옴"이 아님 — 다시 Tab = 다시 전환(왕복)', () => {
+    const { t, detach, stage, before } = setup();
+    before.focus(); press('Tab'); stage.focus();
+    press('Tab'); t.consumed(); before.blur(); stage.blur(); stage.focus();
+    expect(t.cameByTab(stage)).toBe(false);
+    detach();
+  });
+  it('detach 뒤에는 듣지 않음', () => {
+    const { t, detach, stage, before } = setup();
+    detach(); before.focus(); press('Tab'); stage.focus();
+    expect(t.cameByTab(stage)).toBe(false);
+  });
+});
+
+describe('PK-19 refocusShownView — 보기를 바꾸면 초점을 보이는 보기 영역으로', () => {
+  it('초점이 body거나 숨은 곳에 있으면 보이는 보기 영역으로 옮긴다', () => {
+    document.body.innerHTML = '<div hidden><section id="r" data-view-canvas="true" tabindex="0"></section></div><div><div id="s" data-view-canvas="true" tabindex="0"></div></div>';
+    expect(refocusShownView()?.id).toBe('s');
+    expect(document.activeElement?.id).toBe('s');
+  });
+  it('초점이 보이는 곳에 그대로 있으면 건드리지 않는다', () => {
+    document.body.innerHTML = '<button id="b">b</button><div data-view-canvas="true" tabindex="0"></div>';
+    document.getElementById('b')!.focus();
+    expect(refocusShownView()).toBeNull();
+    expect(document.activeElement?.id).toBe('b');
   });
 });

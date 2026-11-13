@@ -100,3 +100,41 @@ export function shortcutView(
   }
   return null;
 }
+
+/**
+ * PK-19 키보드(2026-11-09): 보기 영역에서 Tab = 결과↔구조 전환(DL-031 사용자 발의 "Ableton의 Tab 전환처럼")은 그대로 두되,
+ * Tab으로 보기 영역에 **들어온** 경우에는 그 다음 Tab도 보통처럼 안쪽 도구(고른 물체 패널·말로 고르기·라이브러리…)로 간다.
+ * 전에는 Tab으로 들어온 사람도 Tab이 전환으로 잡혀 결과 화면 안의 도구에 앞으로는 영영 못 들어갔다(실측 — 키보드만 쓰는 사람의 길이 막힘).
+ * 영역을 눌러(마우스·펜) 초점을 준 뒤의 Tab, 그리고 Tab 전환 뒤 다시 누른 Tab은 전과 같이 전환(왕복). 키보드로는 Alt+1/2/3이 늘 전환.
+ * ASSUMPTION(Claude): "어떻게 들어왔나"로 나눔 — 사용자 결정 DL-031의 "실제 단축키" 미결정 범위 안.
+ */
+export class TabArrival {
+  private pending = false;
+  private arrived: EventTarget | null = null;
+  /** 이 대상이 바로 앞 Tab 이동으로 초점을 받았나(그렇다면 Tab은 전환이 아니라 보통 이동) */
+  cameByTab(target: EventTarget | null): boolean { return target !== null && target === this.arrived; }
+  /** Tab을 전환으로 썼다 — 그 뒤 옮겨 줄 초점은 "Tab으로 들어온 것"이 아님(다시 Tab = 다시 전환) */
+  consumed(): void { this.pending = false; this.arrived = null; }
+  attach(win: Window): () => void {
+    const key = (e: KeyboardEvent) => { this.pending = e.key === 'Tab'; };
+    const focus = (e: FocusEvent) => { this.arrived = this.pending ? e.target : null; this.pending = false; };
+    const pointer = () => { this.pending = false; this.arrived = null; };
+    win.addEventListener('keydown', key, true); win.addEventListener('focusin', focus, true); win.addEventListener('pointerdown', pointer, true);
+    return () => { win.removeEventListener('keydown', key, true); win.removeEventListener('focusin', focus, true); win.removeEventListener('pointerdown', pointer, true); };
+  }
+}
+
+/**
+ * PK-19: 단축키(Tab·Alt+1/2/3)로 보기를 바꾸면 초점이 있던 보기 영역이 숨어 초점이 body로 떨어졌다(다음 Tab은 맨 위부터).
+ * 바뀐 뒤 초점이 숨은 곳·body에 있으면 지금 보이는 보기 영역으로 옮긴다 — Tab을 또 누르면 다시 전환(왕복).
+ */
+export function refocusShownView(doc: Document = document): HTMLElement | null {
+  const active = doc.activeElement;
+  if (active && active !== doc.body && active.closest('[hidden]') === null) return null;
+  const shown = [...doc.querySelectorAll<HTMLElement>('[data-view-canvas="true"]')].find((el) => el.closest('[hidden]') === null) ?? null;
+  shown?.focus({ preventScroll: true });
+  return shown;
+}
+
+/** 보기 영역(결과·구조)에 붙는 키 설명 — 화면 읽기 프로그램이 읽음(보이는 글은 그대로) */
+export const VIEW_CANVAS_KEYS = 'Alt+1/2/3: 결과·구조·나란히 보기 · 이 영역을 누른 뒤 Tab: 결과와 구조 전환 · Tab으로 들어왔으면 Tab은 안쪽 도구로';

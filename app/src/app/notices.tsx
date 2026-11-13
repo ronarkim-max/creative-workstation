@@ -46,5 +46,13 @@ export function NoticeHost({ notice, onDone }: { notice: Notice | null; onDone: 
     sonner.custom(() => <NoticeBody key={nid} sid={sid} text={notice.text} undo={notice.undo} onDone={() => onDone(nid)} />,
       { id: sid, duration: Infinity, unstyled: true, className: 'cw-sonner' })
   }, [notice, onDone])
+  // PK-19 키보드 갇힘: sonner 목록은 초점이 들어올 때 "직전 칸"을 기억하고, 초점이 나가면 그 칸으로 되돌린다(단축키로 알림에 갔다 오는 용도).
+  // 그래서 Tab으로 마지막 칸 → 알림 → (다음 Tab) → 다시 마지막 칸 … 끝없이 돌았다(실측: 알림이 떠 있는 동안 앞으로 가는 Tab이 갇힘).
+  // 알림 안으로 들어오는 focusin만 sonner에 닿지 않게 막는다(창 capture 단계 — React 뿌리보다 먼저). 알림 글·되돌리기 단추는 그대로 Tab으로 닿음.
+  useEffect(() => {
+    const stop = (e: FocusEvent) => { if (e.target instanceof Element && e.target.closest('[data-sonner-toaster]')) e.stopPropagation() }
+    window.addEventListener('focusin', stop, true)
+    return () => window.removeEventListener('focusin', stop, true)
+  }, [])
   return <Toaster position="bottom-right" offset={{ bottom: 44, right: 56 }} gap={8} visibleToasts={1} toastOptions={{ unstyled: true }} />
 }
