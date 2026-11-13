@@ -7,6 +7,12 @@
 ## R4 이어 하기 4 — 사용자 결정 11-13 20:13 (21번 (가) · 식 그림 노드 · 자유 JS 화면 검증 · 통합 재검사)
 사용자 원문: "요청 표 21번은 (가)로 확정해. 그림 식에 가로 위치 u와 세로 위치 v를 0~1 범위로 추가하고, x와 t의 기존 의미는 유지해. 좌표 원점과 축 방향은 기존 그림 좌표계에 맞추고 시험으로 확인해. …"
 - 읽은 원문: 위 지시 · `model/expr.ts`·`expr-glsl.ts`·`loop/expr-voice.ts`(본뜬 틀) · `app/result-stage.tsx`(좌표 y·height) · `app/fragment-bench.tsx`·`loop/trajectory.ts` 재현부 · 요청 표 20·21번.
+### 통합 검사 기록(11-13 밤) — `claude/r4-main-integration`
+- 작업 커밋 `50559f2`(`claude/r4-approved-streams`) + 최신 main(`c9d75bc`) 병합 = 통합 `02f98b6`(원격 통합 브랜치 이력과 합친 `4e272d2`, 트리 같음). 이 사이 main 변화는 `.claude/skills/codex-verify`·`.gitignore`뿐(앱 코드 무관).
+- 전체 `npm run check` 구성: 단위 1,531/1,531 · 화면 196/196(작업 브랜치에서 한 번 전부 통과) · 통합 브랜치에서 195/196 — 1개(state-switch)는 디스크 꽉 참(ENOSPC)으로 실패, 공간 비운 뒤 단독 통과 · 데스크톱 180/180(비루트) · 스크립트 148 · 목록 2,055(옛 이름 시험 1개는 u·v 인자 변경으로 이름이 바뀌어 --allow-removed).
+- 묶인 앱 검사(`check:packaged`, 번들 R4-02f98b6): 64 통과 · 1개(shadow-apply, 박자 적용 타이밍)는 전체 실행 중 부하로 실패, 단독 재실행 통과. 새 시험(expr-picture·js-box-replay)은 `?start=`·저장 내려받기에 기대 묶인 앱 목록에는 안 넣음.
+- GPU: 앱 연결 작은 사례는 화면 시험(SwiftShader, backend gpu)로 확인 · 큰 비교는 `tools/expr-glsl-gpu-check.ts`로 따로. 사용자 PC GPU는 미확인.
+- 남은 범위: (B) 고친 코드로 다시 계산은 없음(안내만) · 한 화면에 그림 1장 · 글 바뀜 경고는 단위 시험만.
 ### EXPR-PICTURE-01 — 식 그림 노드(영상 · 식 그림)
 - **언어:** `u`(가로)·`v`(세로) 0~1, 칸 가운데 기준 — **그림 식에서만**(`parseExpr(src, { picture: true })` · 영상 노드의 식). 다른 식(조절·소리)에서는 그대로 모르는 이름이고, 거기서 `u`·`v`를 상태 이름으로 써 온 작품은 달라지지 않음(시험이 고정). `x`·`t`·`dt`·`pi` 뜻 그대로.
 - **좌표:** 원점 = 왼쪽 위, v는 아래로 커짐 — 결과 화면의 입자(`x·width, y·height`)와 같다. 셰이더는 `gl_FragCoord`의 세로를 뒤집어 맞춤. 값→색: 0 = 바탕, +1 = 파랑, −1 = 주황(ASSUMPTION).
