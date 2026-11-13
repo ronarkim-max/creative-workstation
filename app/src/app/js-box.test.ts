@@ -7,7 +7,12 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { newQuickJSWASMModuleFromVariant, type QuickJSWASMModule } from 'quickjs-emscripten-core'
 import variant from '@jitl/quickjs-singlefile-browser-release-sync'
 import { createBox, handleBoxMessage } from './js-box-core.ts'
-import { JsBoxClient } from './js-box-client.ts'
+import { JsBoxClient, JsBoxOffline } from './js-box-client.ts'
+import { SimLive } from '../loop/sim-live.ts'
+import { executeTransaction, type Op } from '../model/commands.ts'
+import { firstArtworkProject } from '../loop/artwork.ts'
+import { jsBoxNode } from '../loop/js-box.ts'
+import { exprNode } from '../loop/templates.ts'
 import { JS_BOX, JS_BOX_START } from '../model/js-box.ts'
 
 let Q: QuickJSWASMModule
@@ -197,5 +202,42 @@ describe('메인 쪽 손잡이(두 단계 · 한 바퀴 늦게 · 값의 주인 
     await lap(d, 'n', JS_BOX_START); await lap(d, 'n', JS_BOX_START); expect(d.read('n', JS_BOX_START)).toBeGreaterThan(0)
     w.onerror?.(new Error('boom')); expect(w.terminated).toBe(true); expect(d.read('n', JS_BOX_START)).toBe(0); expect(d.state('n')).toMatchObject({ status: 'unavailable' })
     await lap(d, 'n', JS_BOX_START); expect(d.state('n')).toMatchObject({ status: 'unavailable' }) // 다시 띄우려 들지 않음(되풀이 없음)
+  })
+})
+
+describe('내보내기용 상자(JS-BOX-WAV-01) = 화면의 상자와 같은 값', () => {
+  // 상태가 있고 입력·시간·dt를 다 쓰는 글(난수·Date 없음): 한 극 저역 필터 + 넘으면 접기 + 걸음 수
+  const CODE = 'let y = 0, n = 0\nfunction step(x, t, dt) { n++; y += (x * 3 + Math.sin(t * 5) - y) * Math.min(1, dt * 12); if (y > 0.6) y -= 0.9; return y + (n % 7 === 0 ? 0.01 : 0) }'
+  const JS = 'node-js-w', PROBE = 'node-probe-w'
+  const project = (src = CODE) => { const r = executeTransaction({ document: firstArtworkProject(), revision: 0 }, { id: 'x', label: 't', origin: 'user', ops: [
+    { type: 'node.add', args: { node: jsBoxNode(JS, src), position: { x: 0, y: 700 } } }, { type: 'node.add', args: { node: exprNode(PROBE, 'p = p * 0.5 + x; p'), position: { x: 200, y: 700 } } },
+    { type: 'edge.connect', args: { edge: { id: 'e-in', source: { nodeId: 'node-mapper', portId: 'out' }, target: { nodeId: JS, portId: 'in' } } } },
+    { type: 'edge.connect', args: { edge: { id: 'e-out', source: { nodeId: JS, portId: 'out' }, target: { nodeId: PROBE, portId: 'in' } } } }] as Op[] }); if (!r.ok) throw new Error(r.error.message); return r.state.document }
+  it('같은 작품·같은 바퀴 간격이면, 화면용 손잡이(답이 제때 올 때)와 내보내기용 상자가 바퀴마다 같은 값을 낸다 — 자유 코드 값도 그 아래 상태 식도(120바퀴, 비트까지)', async () => {
+    const p = project(), dt = 1 / 30
+    const live = new JsBoxClient(() => fakeWorker()), bookA = new SimLive(); live.approve(CODE); bookA.jsBox = live
+    const off = new JsBoxOffline(() => fakeWorker(), (s) => s === CODE), bookB = new SimLive(); bookB.jsBox = off
+    const a: number[][] = [], b: number[][] = []
+    for (let k = 0; k < 120; k++) {
+      const t = (k + 1) * dt
+      const la = bookA.step(p, t, dt); a.push([la.get(JS)!, la.get(PROBE)!]); await turn(); await turn() // 화면: 답이 다음 바퀴 전에 옴
+      const lb = bookB.step(p, t, dt); b.push([lb.get(JS)!, lb.get(PROBE)!]); await off.settle()
+    }
+    expect(b).toEqual(a)
+    expect(new Set(b.map((v) => v[0])).size).toBeGreaterThan(60); expect(Math.max(...b.map((v) => Math.abs(v[0]!)))).toBeGreaterThan(0.2) // 진짜로 움직이는 값(0이 아님)
+    expect(off.report()).toEqual({ used: [JS], blocked: [], failed: [] })
+    live.dispose(); off.dispose()
+  })
+  it('안 본 글은 내보내기에서도 0이고 그렇게 적힌다(확인 절차 그대로) · 끝없는 반복은 세워 0 · 틀린 글 0 · 스레드를 못 띄워도 내보내기는 끝남', async () => {
+    const run = async (src: string, ok: boolean, make: () => ReturnType<typeof fakeWorker> = () => fakeWorker(), stall = 300) => {
+      const p = project(src), off = new JsBoxOffline(make, () => ok, stall), book = new SimLive(), out: number[] = []; book.jsBox = off
+      for (let k = 0; k < 6; k++) { out.push(book.step(p, (k + 1) / 30, 1 / 30).get(JS)!); await off.settle() }
+      const rep = off.report(); off.dispose(); return { out, rep }
+    }
+    const blocked = await run(CODE, false); expect(blocked.out.every((v) => v === 0)).toBe(true); expect(blocked.rep).toEqual({ used: [], blocked: [JS], failed: [] })
+    const spin = await run('function step(){ for(;;){} }', true); expect(spin.out.every((v) => v === 0)).toBe(true); expect(spin.rep.failed.map((f) => f.id)).toEqual([JS]); expect(spin.rep.used).toEqual([])
+    const bad = await run('function step( {', true); expect(bad.out.every((v) => v === 0)).toBe(true); expect(bad.rep.failed).toHaveLength(1)
+    const none = await run(CODE, true, () => { throw new Error('no worker') }); expect(none.out.every((v) => v === 0)).toBe(true)
+    const mute = await run(CODE, true, () => fakeWorker({ dead: () => true }), 60); expect(mute.out.every((v) => v === 0)).toBe(true); expect(mute.rep.failed.map((f) => f.id)).toEqual([JS]) // 답 없는 상자: 기다리다 세우고 0
   })
 })

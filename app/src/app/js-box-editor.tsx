@@ -17,7 +17,7 @@ export function JsBoxEditor({ nodeId, source, store, onError }: { nodeId: string
   // 적용이 된 뒤에만 "본 글"로 적는다(실패한 적용이 다른 노드의 확인을 건드리지 않게)
   const apply = () => { const r = store.dispatch(transaction([{ type: 'node.js.set', args: { nodeId, source: text } }], '자유 코드 바꾸기')); if (r.ok) jsBox.approve(text); else onError(r.error.message) }
   return <div className="inspector-code inspector-js" data-testid="js-box" data-js-status={st?.status ?? 'idle'} data-js-approved={approved} data-js-value={st ? st.value : 0} data-js-raw={st ? st.raw : 0}>
-    <label>자유 코드(자바스크립트) <span className="muted"><code>step(x, t, dt)</code>가 숫자 하나를 돌려줌 · x = 들어온 값 · t = 초 · dt = 한 바퀴 · 상태는 글 안의 변수에. 격리 상자 안에서만 돌아요(인터넷·파일·다른 프로그램에 못 닿음 · 한 걸음 {JS_BOX.stepMs}ms · 기억 {JS_BOX.memory >> 20}MB까지). 조절값용이에요 — 소리 샘플마다는 못 쓰고, 값은 한 바퀴 늦게 와요. WAV 내보내기·다시 돌려 견주기에는 0으로 들어가요.</span>
+    <label>자유 코드(자바스크립트) <span className="muted"><code>step(x, t, dt)</code>가 숫자 하나를 돌려줌 · x = 들어온 값 · t = 초 · dt = 한 바퀴 · 상태는 글 안의 변수에. 격리 상자 안에서만 돌아요(인터넷·파일·다른 프로그램에 못 닿음 · 한 걸음 {JS_BOX.stepMs}ms · 기억 {JS_BOX.memory >> 20}MB까지). 조절값용이에요 — 소리 샘플마다는 못 쓰고, 값은 한 바퀴 늦게 와요. 소리를 파일로 그릴 때(WAV·버전 듣기)는 같은 약속으로 들어가요(글은 처음부터 다시 돌고, 안 본 글은 0). 다시 돌려 견주기·미리 계산에는 0으로 들어가요.</span>
       <textarea aria-label="자유 코드" value={text} rows={7} spellCheck={false} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); if (!tooLong && text !== source) apply() } }} /></label>
     {tooLong && <p className="muted" role="status">너무 길어요 — {JS_BOX.maxSource}자까지</p>}
     <button disabled={tooLong || text === source} onClick={apply} title="내가 쓴 글로 바꾸고 바로 씀 · 실행 취소 한 칸 (Ctrl+Enter)">코드 적용</button>

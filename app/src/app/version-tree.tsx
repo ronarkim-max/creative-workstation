@@ -3,6 +3,7 @@ import { appNotice } from './app-notice.ts'
 import { versionChanges, versionTree, type Version, type VersionTreeNode } from '../loop/branch.ts'
 import { adoptableChanges, structureStores, structureValueDiff, tdVersionsStore, tdViewStore, type StructureSource, type TdStructure } from '../loop/td-structure.ts'
 import { compareVersions, type Comparison } from '../loop/branch-compare.ts'
+import { offlineJsBox, jsRenderNote } from './js-box.ts'
 import { renderWork } from './render-wav.ts'
 import { mediumOf } from './medium.ts'
 import type { Project } from '../model/types.ts'
@@ -23,16 +24,19 @@ function Spark({ values, lo, hi }: { values: number[] | null; lo: number; hi: nu
 }
 /** PD-09 소리 A/B(DL-062 매체별 집중 비교): 그 버전의 소리를 화면과 같은 소리 엔진으로 처음부터 그려 들려줌 — 하나씩(다른 것을 누르면 멈추고 바꿈) */
 let abCtx: AudioContext | null = null, abSrc: AudioBufferSourceNode | null = null
+/** 방금 그린 소리의 사실(시험·확인용 — 화면 글과 같은 출처) */
+let lastRender = ''
 async function playVersion(doc: Project, seconds: number, onEnd: () => void): Promise<string> {
   abCtx ??= new AudioContext(); void abCtx.resume() // 누른 순간(사용자 동작)에 소리 장치를 깨움 — 그리는 동안 기다리면 브라우저가 막음
-  const r = await renderWork(doc, seconds)
+  const r = await renderWork(doc, seconds, undefined, offlineJsBox())
   if (!r) return '이 버전에는 소리 노드가 이어져 있지 않아요'
+  lastRender = `zc=${r.zc.toFixed(1)};peak=${r.peak.toFixed(3)};js=${r.js ? `${r.js.used.length}/${r.js.blocked.length}/${r.js.failed.length}` : '-'}`
   abSrc?.stop()
   const buf = abCtx.createBuffer(1, r.pcm.length, r.sampleRate); buf.copyToChannel(r.pcm as Float32Array<ArrayBuffer>, 0)
   const src = abCtx.createBufferSource(), g = abCtx.createGain(); g.gain.value = 0.3
   src.buffer = buf; src.connect(g).connect(abCtx.destination); src.onended = () => { if (abSrc === src) { abSrc = null; onEnd() } }
   abSrc = src; src.start()
-  return `재생 중(${r.seconds}초 · 최대 ${r.peak.toFixed(2)})`
+  return `재생 중(${r.seconds}초 · 최대 ${r.peak.toFixed(2)}${jsRenderNote(r.js)})`
 }
 export function BranchCompare({ original, versions, onMerge }: { original: Project; versions: readonly Version[]; onMerge?: (v: Version) => void }) {
   const [c, setC] = useState<Comparison | null>(null), [playing, setPlaying] = useState<string | null>(null), [abNote, setAbNote] = useState('')
@@ -42,7 +46,7 @@ export function BranchCompare({ original, versions, onMerge }: { original: Proje
   return <section className="branch-compare" aria-label="버전 나란히 재기">
     <button onClick={run}>{c ? '다시 재기' : '버전 나란히 재기(같은 시계로)'}</button>
     {c && <>
-      <p className="muted">{c.note} · {c.seconds}초 · 소리 듣기는 같은 소리 엔진으로 처음 6초를 그려 들려줌(하나씩 번갈아){abNote && <> · <span role="status">{abNote}</span></>}</p>
+      <p className="muted">{c.note} · {c.seconds}초 · 소리 듣기는 같은 소리 엔진으로 처음 6초를 그려 들려줌(하나씩 번갈아){abNote && <> · <span role="status" data-render={lastRender}>{abNote}</span></>}</p>
       <div className="branch-compare-scroll"><table>
         <thead><tr><th>출력</th>{c.columns.map((col) => { const v = versions.find((x) => x.id === col.id); return <th key={col.id} data-executable={col.executable}>
           <strong>{col.name}</strong>

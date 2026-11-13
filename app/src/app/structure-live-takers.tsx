@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { transportFollow } from './transport-follow.ts'
 import { type TdOp } from '../loop/td-structure.ts'
 import { bridgeValues, type BridgeKey } from './bridges.ts'
+import { offlineJsBox, jsRenderNote } from './js-box.ts'
 import { renderWork, wavBytes } from './render-wav.ts'
 import { CLIP_SOURCES, emptySlots, emptyMidiSlots, notesFrom, sampleAt, sampleWork, type ClipSource } from '../loop/live-clip.ts'
 import type { NoteMaterial, Project } from '../model/types.ts'
@@ -59,12 +60,12 @@ export function LiveClipMaker({ project, ops }: { project: Project; ops: TdOp[] 
     if (!apick || !c?.saveRender || !c.abletonAudioClip || rendering) return
     setRendering(true)
     try {
-      const r = await renderWork(project, (16 * 60) / tempo)
+      const r = await renderWork(project, (16 * 60) / tempo, undefined, offlineJsBox())
       if (!r) { setNote('이 작품에는 소리 노드(FM·식 소리)가 이어져 있지 않아요'); return }
       const { bytes, clipped } = wavBytes(r.pcm, r.sampleRate)
       const saved = await c.saveRender({ name: 'CW 작품 소리', wav: bytes })
       const res = await c.abletonAudioClip({ path: apick.slot, render: saved.id, name: 'CW · 작품 소리' })
-      setNote(res.status === 'applied' ? `${apick.name}에 새 오디오 클립(4마디 · ${r.seconds.toFixed(2)}초 · 소리 ${r.voices}개 · 최대 ${r.peak.toFixed(2)}${clipped ? ` · 잘린 샘플 ${clipped}` : ''}) — 파일: ${saved.path}` : `파일은 남겼지만(${saved.path}) Live에 못 넣었어요: ${res.detail ?? res.status}`)
+      setNote(res.status === 'applied' ? `${apick.name}에 새 오디오 클립(4마디 · ${r.seconds.toFixed(2)}초 · 소리 ${r.voices}개 · 최대 ${r.peak.toFixed(2)}${clipped ? ` · 잘린 샘플 ${clipped}` : ''}${jsRenderNote(r.js)}) — 파일: ${saved.path}` : `파일은 남겼지만(${saved.path}) Live에 못 넣었어요: ${res.detail ?? res.status}`)
     } catch (e) { setNote(`소리를 그리지 못했어요: ${e instanceof Error ? e.message : String(e)}`) } finally { setRendering(false) }
   }
   return <section className="live-clip" aria-label="작품 → Live 클립">

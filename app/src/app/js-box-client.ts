@@ -140,3 +140,73 @@ export class JsBoxClient {
   }
   dispose() { try { this.worker?.terminate() } catch { /* 이미 죽음 */ } this.worker = null; this.slots.clear(); this.pending.clear(); this.loading.clear(); this.waiting = null }
 }
+
+/**
+ * JS-BOX-WAV-01(사용자 2026-11-13 "자유 JS가 WAV 내보내기에서 0으로 처리되는 문제를 우선 개선 · 실시간 결과와 내보낸 결과의 일치성"):
+ * 내보내기(파일로 굳히기)용 상자 — 화면의 상자와 **같은 약속**으로 돈다: 바퀴 처음에 읽는 값 = 앞 바퀴에 보낸 입력의 답(한 바퀴 늦음), 확인된 글만(안 본 글은 0 — 격리·확인 절차 그대로).
+ * 다른 점은 둘: 답을 **기다렸다가** 다음 바퀴로 간다(화면은 답이 늦으면 앞 값을 한 번 더 씀) · 자기 스레드를 새로 띄워 글을 처음부터 돌린다(내보내기의 다른 상태 노드도 처음부터 시작).
+ * 그래서 Date·Math.random을 안 쓰는 글이면 같은 입력 줄에 같은 값 줄이 나온다(시험이 화면용 손잡이와 값 하나하나 견줌).
+ */
+export interface JsOfflineReport { used: string[]; blocked: string[]; failed: { id: string; why: string }[] }
+export class JsBoxOffline {
+  private worker: WorkerLike | null = null; private dead: string | null = null
+  private gen = 0; private seq = 0
+  private slots = new Map<string, { source: string; gen: number; ok: boolean; halted: boolean }>()
+  private last = new Map<string, number>(); private inputs = new Map<string, { source: string; x: number; t: number; dt: number }>()
+  private blocked = new Set<string>(); private failed = new Map<string, string>(); private used = new Set<string>()
+  private wait: { match: (d: { type?: unknown; id?: unknown; gen?: unknown; seq?: unknown }) => boolean; done: (d: unknown) => void } | null = null
+  private make: () => WorkerLike; private isApproved: (source: string) => boolean; private stallMs: number
+  constructor(make: () => WorkerLike, isApproved: (source: string) => boolean, stallMs = JS_BOX_STALL_MS) { this.make = make; this.isApproved = isApproved; this.stallMs = stallMs }
+  read(id: string, source: string): number { const s = this.slots.get(id); return s && s.source === source && s.ok && !s.halted ? this.last.get(id) ?? 0 : 0 }
+  send(id: string, source: string, x: number, t: number, dt: number): void { this.inputs.set(id, { source, x, t, dt }) }
+  private ask(m: unknown, match: (d: { type?: unknown; id?: unknown; gen?: unknown; seq?: unknown }) => boolean): Promise<unknown> {
+    return new Promise((resolve) => {
+      if (!this.worker) { resolve(null); return }
+      const timer = setTimeout(() => { if (this.wait?.done === done) { this.wait = null; resolve(null) } }, this.stallMs)
+      const done = (d: unknown) => { clearTimeout(timer); resolve(d) }
+      this.wait = { match, done }
+      try { this.worker.postMessage(m) } catch { this.wait = null; clearTimeout(timer); resolve(null) }
+    })
+  }
+  private kill(why: string) { this.dead = why; try { this.worker?.terminate() } catch { /* 이미 죽음 */ } this.worker = null; for (const [id, s] of this.slots) if (s.ok && !s.halted) { s.halted = true; this.failed.set(id, why) } this.last.clear() }
+  /** 한 바퀴의 끝: 이번 바퀴에 보낸 입력을 상자에 넘기고 답을 기다린다(다음 바퀴의 read가 그 답) */
+  async settle(): Promise<void> {
+    const inputs = this.inputs; this.inputs = new Map()
+    if (this.dead) return
+    const fresh = new Set<string>() // 이번 바퀴에 올린 글 — 화면과 같이 올린 바퀴에는 걸음을 보내지 않는다(첫 걸음은 다음 바퀴의 입력으로)
+    for (const [id, v] of inputs) {
+      const s = this.slots.get(id)
+      if (s && s.source === v.source) continue
+      fresh.add(id)
+      this.last.delete(id); this.failed.delete(id)
+      if (!this.isApproved(v.source)) { this.blocked.add(id); this.slots.set(id, { source: v.source, gen: 0, ok: false, halted: false }); continue }
+      this.blocked.delete(id)
+      if (!s && [...this.slots.values()].filter((x) => x.ok).length >= JS_BOX.maxNodes) { this.failed.set(id, `자유 코드 노드는 한 번에 ${JS_BOX.maxNodes}개까지`); this.slots.set(id, { source: v.source, gen: 0, ok: false, halted: false }); continue }
+      if (!this.worker) {
+        try { const w = this.make(); this.worker = w; w.onmessage = (e) => { const d = e.data as { type?: unknown } | null; if (this.worker !== w || !d || typeof d !== 'object') return; if (d.type === 'failed') { this.wait?.done(null); this.wait = null; this.kill('상자를 올리지 못했어요'); return } if (this.wait?.match(d)) { const w2 = this.wait; this.wait = null; w2.done(d) } }; w.onerror = () => { if (this.worker === w) { this.wait?.done(null); this.wait = null; this.kill('상자 스레드를 띄우지 못했어요') } } } catch { this.kill('상자 스레드를 띄우지 못했어요'); return }
+      }
+      const gen = ++this.gen, slot = { source: v.source, gen, ok: false, halted: false }; this.slots.set(id, slot)
+      const r = await this.ask({ type: 'load', id, gen, source: v.source }, (d) => d.type === 'loaded' && d.id === id && d.gen === gen) as { ok?: unknown; error?: unknown } | null
+      if (this.dead) return
+      if (!r) { this.failed.set(id, '답이 없어서 세웠어요'); this.kill('상자가 답이 없어요'); return }
+      slot.ok = r.ok === true; if (!slot.ok) this.failed.set(id, typeof r.error === 'string' ? r.error.slice(0, 200) : '읽을 수 없어요'); else this.used.add(id)
+    }
+    const items: { id: string; gen: number; x: number; t: number; dt: number }[] = []
+    for (const [id, v] of inputs) { const s = this.slots.get(id); if (s && s.ok && !s.halted && !fresh.has(id) && s.source === v.source && items.length < JS_BOX.maxNodes) items.push({ id, gen: s.gen, x: v.x, t: v.t, dt: v.dt }) }
+    if (!items.length || !this.worker) return
+    const seq = ++this.seq
+    const r = await this.ask({ type: 'step', seq, items }, (d) => d.type === 'values' && d.seq === seq) as { items?: unknown } | null
+    if (this.dead) return
+    if (!r || !Array.isArray(r.items)) { for (const it of items) this.failed.set(it.id, '답이 없어서 세웠어요'); this.kill('상자가 답이 없어요'); return }
+    const asked = new Map(items.map((i) => [i.id, i.gen]))
+    for (const it of (r.items as { id?: unknown; gen?: unknown; value?: unknown; error?: unknown; halted?: unknown }[]).slice(0, JS_BOX.maxNodes)) {
+      if (!it || typeof it.id !== 'string' || asked.get(it.id) !== it.gen) continue
+      asked.delete(it.id)
+      const s = this.slots.get(it.id)!
+      if (typeof it.value === 'number' && Number.isFinite(it.value)) this.last.set(it.id, Math.max(-JS_BOX.limit, Math.min(JS_BOX.limit, it.value)))
+      else { this.last.set(it.id, 0); if (it.halted === true) { s.halted = true; this.failed.set(it.id, typeof it.error === 'string' ? it.error.slice(0, 200) : '세웠어요') } } // 던진 걸음은 그 걸음만 0(화면과 같음)
+    }
+  }
+  report(): JsOfflineReport { return { used: [...this.used].filter((id) => !this.failed.has(id)), blocked: [...this.blocked], failed: [...this.failed].map(([id, why]) => ({ id, why })) } }
+  dispose() { try { this.worker?.terminate() } catch { /* 이미 죽음 */ } this.worker = null; this.wait = null }
+}
