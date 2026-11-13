@@ -137,7 +137,9 @@ export function ResultStage({ morph, publishClock = true, project, active, revis
     const [x, y] = at; drag.current = { x0: x, y0: y, x1: x, y1: y, moved: false }
     // PD-03 잡아 돌리기(인터뷰 14라운드): 이미 고른 3D 형태 위에서 시작한 끌기 = 그 형태를 돌림(상태 — 작품 문서 그대로, 끌기 한 번 = 상태 기록 하나)
     const scenes = simBook.formScenes(live.current.project), { width, height } = size.current
-    const hit = scenes.length ? pickInForms(scenes, x, y, width, height) : null
+    // SPIN-UNDER-PARTICLE(2026-11-13): 표면만 본다 — 전에는 누른 자리 9px 안에 껍질 입자가 지나가고 있으면 "입자를 눌렀다"가 되어 돌리기 대신 상자 고르기가 됐고, 고른 형태가 풀렸다
+    // (입자는 계속 움직이므로 같은 손짓이 될 때도 안 될 때도 있었음 — 묶인 앱 PD-03 시험이 10번에 1~2번 실패하던 원인). 끌지 않고 누르기만 하면 전처럼 그 입자를 고른다.
+    const hit = scenes.length ? pickInForms(scenes, x, y, width, height, undefined, true) : null
     const chosen = hit?.kind === 'surface' ? live.current.sel.form?.find((f) => f.nodeId === hit.sel.nodeId) : undefined
     if (chosen && hit?.kind === 'surface') spinDrag.current = { sel: hit.sel, lastX: x, total: 0 }
     e.currentTarget.setPointerCapture?.(e.pointerId)

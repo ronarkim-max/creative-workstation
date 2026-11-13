@@ -226,10 +226,11 @@ export interface FormSceneView { id: NodeId; form: SurfaceForm; key: string; rad
 export type FormPick = { kind: 'particle'; simId: NodeId; simKey: string; index: number } | { kind: 'surface'; sel: FormSelection } | null
 
 /** 화면 좌표(x,y — width·height와 같은 단위)에서 가장 가까운 것: 앞쪽 입자(반경 안) → 형태 표면(앞쪽 꼭짓점) */
-export function pickInForms(scenes: readonly FormSceneView[], x: number, y: number, width: number, height: number, radiusPx = 9): FormPick {
+export function pickInForms(scenes: readonly FormSceneView[], x: number, y: number, width: number, height: number, radiusPx = 9, surfaceOnly = false): FormPick {
   const lay = formLayout(scenes.length, width, height)
   let best: FormPick = null, bestD = radiusPx * radiusPx
-  scenes.forEach((s, i) => {
+  // surfaceOnly: 껍질 위 입자를 건너뛰고 그 아래 표면만 본다(잡아 돌리기의 "고른 형태 위에서 시작했나" — 입자는 계속 움직여서 같은 자리에도 있다가 없다가 함)
+  if (!surfaceOnly) scenes.forEach((s, i) => {
     const l = lay[i]!, f = s.field; if (!f) return
     for (let k = 0; k < f.count; k++) {
       const d = shellDir(f.x[k]!, f.y[k]!), R = s.radius * SHELL, [px, py, pz] = project3d(d[0] * R, d[1] * R, d[2] * R, s.form.angle, l.cx, l.cy, l.scale)

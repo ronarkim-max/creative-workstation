@@ -33,6 +33,15 @@ describe('같은 투영으로 고르기', () => {
     expect(hit).toMatchObject({ kind: 'particle', simId: SIM })
     if (hit?.kind === 'particle') { const s2 = shellParticleScreen(scenes[0]!, l, hit.index)!; expect(Math.hypot(s2[0] - at![0], s2[1] - at![1])).toBeLessThanOrEqual(3) }
   })
+  it('SPIN-UNDER-PARTICLE: 껍질 입자가 지나가는 자리에서도 "표면만 보기"는 그 아래 표면을 준다(잡아 돌리기가 입자가 있고 없고에 따라 달라지지 않게) — 보통 고르기는 전처럼 입자', () => {
+    const { p, book } = warm(), scenes = book.formScenes(p), l = formLayout(1, W, H)[0]!
+    let at: [number, number, number] | null = null
+    for (let i = 0; i < scenes[0]!.field!.count && !at; i++) { const s = shellParticleScreen(scenes[0]!, l, i)!; if (s[2] < -0.2) at = s }
+    if (!at) throw new Error('앞쪽 입자 없음')
+    expect(pickInForms(scenes, at[0], at[1], W, H)?.kind).toBe('particle')
+    const under = pickInForms(scenes, at[0], at[1], W, H, undefined, true)
+    expect(under?.kind).toBe('surface'); expect(under?.kind === 'surface' && under.sel.nodeId).toBe(FORM)
+  })
   it('영역으로 끌면 앞쪽 입자들 + 가운데가 들어간 형태', () => {
     const { p, book } = warm(), r = formsInRect(book.formScenes(p), 0, 0, W, H, W, H)
     expect(r.forms).toEqual([FORM])
