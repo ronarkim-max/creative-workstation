@@ -8,7 +8,7 @@
 같은 식 언어 그대로, **훨씬 무거운 식이 실제 소리로 돈다.** 사인 30개를 더한 식이 소리 스레드 예산의 약 48%(해석기) → 18%(닫힘 함수) → **약 1%(WebAssembly)**. 즉 덧셈 합성·필터 뱅크·여러 현을 한 식에 쓸 여유가 생김. 사람이 쓰는 글·AI가 쓰는 글·직접 편집·실행 취소는 하나도 안 바뀜(편의가 아니라 쓸 수 있는 알고리즘의 크기를 넓힘).
 
 ## 2. 무엇을 열었고 무엇을 안 열었나
-- 바꾼 보안 설정: `script-src 'self'` → `script-src 'self' 'wasm-unsafe-eval'` **한 낱말**(개발 서버·Windows 묶음·mac 묶음 세 곳 같은 글 · `app/tools/csp.test.ts`가 세 곳이 같고 이 낱말뿐임을 고정). `unsafe-eval`·`unsafe-inline`(스크립트)·`connect-src`는 그대로.
+- 바꾼 보안 설정: `script-src 'self'` → `script-src 'self' 'wasm-unsafe-eval'` **한 낱말**(개발 서버·Windows 묶음·mac 묶음 네 곳 같은 글 · `app/tools/csp.test.ts`가 세 곳이 같고 이 낱말뿐임을 고정). `unsafe-eval`·`unsafe-inline`(스크립트)·`connect-src`는 그대로.
 - 올리는 것: **앱이 식 글에서 직접 짠 모듈만.** 사람·AI·파일에서 들어오는 것은 여전히 식 글(2000자·400마디·이름 8·지연 4)뿐이고, 바이트는 받지 않는다. `eval`/`new Function` 없음(시험이 처리기 원문에서 확인).
 - 모듈 모양(시험이 고정): 들여오는 것 = 수학 함수 표 + `fmod`·`powop`·`dl`(지연)뿐 · 내보내는 것 = `step`·`bad`·이름 상태 · **반복·분기 뛰기·메모리 명령 없음**(끝없이 돌 수 없고 걸음마다 일의 양이 식 크기로 묶임) · 가장 큰 식들도 16KB 아래.
 - **정직한 한계:** 이 낱말은 "앱 안에서 WebAssembly 컴파일을 허용"하는 것이라, 이미 화면 쪽 스크립트 실행을 빼앗은 공격자라면 아무 wasm이나 컴파일할 수 있다(그 공격자는 이미 JS를 돌릴 수 있으므로 새 권한은 아니지만 방어 한 겹이 얇아짐). 우리 주장은 "앱이 만든 모듈만 올린다"까지.
@@ -24,7 +24,7 @@
 | 정해 둔 식 35 × 입력 6 × 600걸음 · 무작위 식 800 × 40걸음: 값·상태·깨진 수 | unit `expr-wasm.test.ts` | 해석기와 비트까지 같음 |
 | 들여오기·내보내기 목록 고정 · 짜는 코드에 반복/뛰기/메모리 명령 없음 · 크기 16KB 아래 · 숫자 상수 작은 끝 바이트 · 끄면 안 만듦 | unit | 통과 |
 | 처리기: wasm 길 = 닫힘 함수 길 = 해석기 길(샘플마다, 지연 포함) · 처리기 원문에 `eval`/`Function` 없음(`WebAssembly.Module/Instance`만) | unit `expr-voice.test.ts` | 통과 |
-| CSP 세 곳 같은 글 · script-src는 정확히 `'self' 'wasm-unsafe-eval'` | unit `tools/csp.test.ts` | 통과 |
+| CSP 네 곳 같은 글 · script-src는 정확히 `'self' 'wasm-unsafe-eval'` | unit `tools/csp.test.ts`·`csp-parity.test.ts` | 통과 |
 | **실제 Chromium 소리 스레드**(클라우드 · 장치 없음), 사인 30개 합 | e2e `expr-closure.spec.ts` | 한 번 잰 값: 해석기 48.3% → 닫힘 17.8% → wasm 1.2%(거친 시계 · 한 기계 · 한 번 — 순서와 크기 정도만 믿을 것) |
 | 사람이 쓴 현(`delay`) 식이 wasm 길로 실제 소리 | e2e `expr-memory.spec.ts` · PD-07 | 108Hz → 215Hz → 실행 취소 · 길 이름 `wasm` |
 | 전체 검사 · 묶인 앱(배포본 CSP 그대로) | — | PR #100 본문 |

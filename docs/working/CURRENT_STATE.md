@@ -5,7 +5,7 @@
 
 - **2026-11-11 OPS-COST-01(Codex 검토 대기, PASS 아님):** `tools/orca-pipeline/` 실행 파이프라인 + 루트 `runtime/ACTIVE.json` 활성화. R0-STATE-FEEDBACK-01은 고침 3/3 소진 — 대기열에 exhausted로 남음(제품 diff 보존). 자세히 `pk-reports/OPS-COST-01.md`.
 ## EXPR-WASM-01 (2026-11-13 · 브랜치 `claude/r4-approved-streams` · Draft PR #100 · 병합 안 함)
-- 승인된 "보안 설정 한 줄"(`script-src`에 `'wasm-unsafe-eval'` 한 낱말, 세 곳 같은 글)로 **식을 앱이 직접 짠 WebAssembly로 소리 스레드에서 돌림.** 해석기와 비트까지 같음(unit) · 사인 30개 합이 예산 약 48% → 18% → 1%(실제 Chromium, 한 번 잰 값). 끄는 길 `?exprWasm=0`·`?exprInterp=1`, 못 올리면 닫힘 함수로 물러남.
+- 승인된 "보안 설정 한 줄"(`script-src`에 `'wasm-unsafe-eval'` 한 낱말, 네 곳 같은 글)로 **식을 앱이 직접 짠 WebAssembly로 소리 스레드에서 돌림.** 해석기와 비트까지 같음(unit) · 사인 30개 합이 예산 약 48% → 18% → 1%(실제 Chromium, 한 번 잰 값). 끄는 길 `?exprWasm=0`·`?exprInterp=1`, 못 올리면 닫힘 함수로 물러남.
 - 받는 것은 여전히 식 글뿐(바이트 안 받음) · eval/new Function 없음 · 모듈에 반복·메모리 없음. Codex 보안 검토: 막는 결함 없음(PASS-WITH-NOTES). 한계·남긴 것은 `pk-reports/EXPR-WASM-01.md`.
 - 미검증: 귀로 듣기 · Windows 실행본. 안 한 것: 그림(GLSL) 쪽 · 조절 식.
 - Philosophy fit: 같은 열린 언어로 쓸 수 있는 알고리즘 크기를 넓힘 · 직접 편집/실행 취소/해석기 기준 그대로 · 범용 코드 실행 권한은 안 엶.
