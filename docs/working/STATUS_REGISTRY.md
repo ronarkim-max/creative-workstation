@@ -248,8 +248,9 @@
 | 흔들리던 시험 3개(PD07-POLL-BUDGET · STATE-REDO-FLOW-WAIT · PACKAGED-TIMEOUT) | 원인 확정 · 기다림만 조건 기반으로(기준 그대로) | 고친 뒤 18/18 반복 | 없음 | `where.ts <ID>` |
 | R0-STATE-FEEDBACK-01 | 그대로 — 고침 3/3 소진 · UNVERIFIED | — | 미통과 | 네 번째는 사용자 재승인 뒤 |
 | EXPR-CLOSURE-01 (ADR-02 ① · PK-13의 첫 단, 11-12 위임) | 구현 — **사용자 PC 미검증** · PK-13 전체는 미완(②·③ 승인 전) | unit · e2e(실제 Chromium 소리 스레드) · 묶인 앱 | PR 본문 | `pk-reports/EXPR-CLOSURE-01.md` |
-| EXPR-MEMORY-01 `delay(값, 초)` (ADR-02 ②의 언어 조각, 11-13 · **ASSUMPTION — 사용자 확인 대기**) | 구현 — 귀·사용자 PC 미검증 | unit · e2e(실제 Chromium 소리 스레드) · 묶인 앱 | PR 본문 | `pk-reports/EXPR-MEMORY-01.md` |
+| EXPR-MEMORY-01 `delay(값, 초)` (ADR-02 ②의 언어 조각, 11-13 · **USER_APPROVED 11-13 12:34 유지** — 전: 사용자 확인 대기**) | 구현 — 귀·사용자 PC 미검증 | unit · e2e(실제 Chromium 소리 스레드) · 묶인 앱 | PR 본문 | `pk-reports/EXPR-MEMORY-01.md` |
 | 구조 개선 브랜치 통합(STRUCT-WIRING-01~03 · NOTICE-QUEUE · IPC-PARITY · 구조 지킴) — **USER_APPROVED 11-13** | 작업 브랜치에 합침(main 아님) · Windows 묶음에서는 안 켜 봄 | unit · e2e · 데스크톱 | 그 브랜치의 검토 기록 + PR 본문 | 통합 뒤 흔들리는 시험 1(`fragment-state-feedback` 좁은 창) 열림 |
+| R4 이어 하기(11-13 12:34 결정): NOTICE-INLINE · PK-19(PR #89) 통합 · SEG-THUMB-CLICK · JS-BOX-WAV-01 · SPIN-UNDER-PARTICLE | 구현 — 귀·사용자 PC 미검증 | unit · e2e · 묶인 앱(PD-03 24/24 · WAV 3/3) | PR #100 본문 | `CURRENT_STATE.md` "R4 이어 하기" |
 | JS-BOX-01 자유 JS 상자(ADR-02 ③ 첫 조각 · QuickJS 격리 · 조절값용 · 두 단계 — 새 패키지 **USER_APPROVED 11-13**) | 구현 — 실제 AI 코드·사용자 PC 미검증 · 임시 선택(ASSUMPTION) 있음 | unit(진짜 QuickJS) · e2e(실제 Chromium Worker · 배포본 CSP) · 묶인 앱 · Codex 1차 FAIL → 고침 → 2차 PASS-WITH-NOTES | PR #100 본문 | `pk-reports/JS-BOX-01.md` |
 | EXPR-WASM-01 식을 우리가 짠 WebAssembly로(ADR-02 ② 소리 쪽 · CSP 한 낱말 — **USER_APPROVED 11-13**) | 구현 — 귀·사용자 PC 미검증 · 그림(GLSL) 쪽 안 함 | unit(해석기와 비트까지) · e2e(실제 Chromium 소리 스레드) · 묶인 앱 · Codex PASS-WITH-NOTES | PR #100 본문 | `pk-reports/EXPR-WASM-01.md` |
 
