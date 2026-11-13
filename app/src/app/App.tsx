@@ -26,6 +26,7 @@ import { createSeedProject } from '../model/seed.ts'
 import { createDocumentStore, createWorkspaceStore } from '../model/history.ts'
 import { StructureView } from './structure.tsx'
 import { Inspector } from './inspector.tsx'
+import { attachJsBox } from './js-box.ts'
 import { transaction } from './editing.ts'
 import { DEFAULT_HISTORY_LIMIT } from '../model/history.ts'
 import { ScenePlayer } from '../loop/scene.ts'
@@ -202,7 +203,7 @@ function WorkspaceApp() {
   const controlStart = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
   const [stateShelf] = useState(() => new StateShelf()) // STATE-SWITCH-01: 보기(원래/버전)마다 결과 화면 상태를 적어 둠
   const carryState = useRef<Set<string>>(new Set()), [carried, setCarried] = useState<string[]>([]) // "상태 가져가기"로 고른 노드(다음에 원래로 갈 때)
-  const [simLive] = useState(() => { const sl = new SimLive(); sl.recorder = new TrajectoryRecorder(); return sl }) // P5: 결과 화면의 실제 입자 장부 — 고른 물체 패널이 같은 것에 상태 조작을 건다 · PK-09(요청 mount 승인): 바퀴가 이미 한 계산을 기록(다시 계산 안 함)
+  const [simLive] = useState(() => { const sl = attachJsBox(new SimLive()); sl.recorder = new TrajectoryRecorder(); return sl }) // P5: 결과 화면의 실제 입자 장부 — 고른 물체 패널이 같은 것에 상태 조작을 건다 · PK-09(요청 mount 승인): 바퀴가 이미 한 계산을 기록(다시 계산 안 함)
   const [fragmentStates] = useState(() => createFragmentStateHistory(simLive)) // R0-STATE-REDO-01: 조각 붙이기의 출발 상태 ↔ 그 붙이기의 실행 취소 기록 칸(다시 실행하면 같은 상태에서)
   // PD-08A A3: Live 값 입력 노드 — 결과 바퀴가 지금 받은 값을 읽음(작품이 바뀌어도 같은 장부)
   const inputDoc = useRef(snapshot.document)

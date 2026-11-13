@@ -4,6 +4,7 @@ import type { Edge, EdgeId, Endpoint, GraphNode, LinkRoute, NodeId, ParamId, Pic
 import { MAX_LINK_ROUTES, curveProblem, defaultPictures, linksOf, mixProblem, routeGraph, routeProblem } from './links.ts'
 import { validateProject } from './validate.ts'
 import { parseExpr } from './expr.ts'
+import { JS_BOX } from './js-box.ts'
 import { missingRelationPort } from './relation-ports.ts'
 import { MAX_PROJECT_BYTES, ProjectFormatException, serializeProject } from './format.ts'
 
@@ -24,6 +25,7 @@ export type Op =
   | { type: 'node.rename'; args: { nodeId: NodeId; label: string } }
   // CW-703: 식 노드의 식 바꾸기(식 언어만 — 자바스크립트 아님). 해석 안 되는 식은 거절(작품 그대로). effect(pure/reads-time)는 식에서 다시 계산
   | { type: 'node.code.set'; args: { nodeId: NodeId; source: string } }
+  | { type: 'node.js.set'; args: { nodeId: NodeId; source: string } }
   | { type: 'edge.connect'; args: { edge: Edge; replace?: boolean } }
   | { type: 'edge.disconnect'; args: { edgeId: EdgeId } }
   | { type: 'param.set'; args: { nodeId: NodeId; paramId: ParamId; base: number } }
@@ -50,6 +52,7 @@ export const OP_HELP: Record<OpType, { args: string; does: string }> = {
   'node.move': { args: '{ nodeId, x, y }', does: '배치 위치 바꾸기(작품 의미는 안 바뀜)' },
   'node.rename': { args: '{ nodeId, label }', does: '노드 이름 바꾸기' },
   'node.code.set': { args: '{ nodeId, source }', does: '식 노드의 식 바꾸기(x·t·pi·sin 등, 자바스크립트 아님 — 틀린 식은 거절)' },
+  'node.js.set': { args: '{ nodeId, source }', does: '자유 코드 노드의 자바스크립트 바꾸기(step(x, t, dt)가 숫자 하나를 돌려줌 · 격리 상자 안에서만 돎 · 사람이 본 뒤에야 값이 나감)' },
   'edge.connect': { args: '{ edge: {id, source:{nodeId,portId}, target:{nodeId,portId}}, replace?: boolean }', does: '연결(single 입력에 두 번째는 replace일 때만 교체)' },
   'edge.disconnect': { args: '{ edgeId }', does: '연결 끊기' },
   'param.set': { args: '{ nodeId, paramId, base: number }', does: '값 바꾸기(min~max 밖은 거절)' },
@@ -268,6 +271,8 @@ function applyOp(ctx: Ctx, op: Op): void {
       return renameNode(ctx, op)
     case 'node.code.set':
       return setCode(ctx, op)
+    case 'node.js.set':
+      return setJs(ctx, op)
     case 'edge.connect':
       return connect(ctx, op)
     case 'edge.disconnect':
@@ -408,6 +413,17 @@ function setCode(ctx: Ctx, op: OpOf<'node.code.set'>): void {
   const keep = (node.effects ?? []).filter((e) => e !== 'pure' && e !== 'reads-time' && e !== 'stateful')
   const ok = parsed.ok ? parsed : null
   node.effects = [...keep, ...(ok?.usesState ? ['stateful' as const] : []), ...(ok?.usesTime ? ['reads-time' as const] : []), ...(!ok?.usesState && !ok?.usesTime ? ['pure' as const] : [])]
+  write(ctx, ['node.code', nodeId])
+  ctx.expanded.push(op)
+}
+
+/** JS-BOX-01: 글만 바꾼다(여기서 돌려 보지 않음 — 모델은 자바스크립트를 실행하지 않는다). 틀린 글은 상자가 이유를 말함 */
+function setJs(ctx: Ctx, op: OpOf<'node.js.set'>): void {
+  const { nodeId, source } = op.args
+  const node = requireNode(ctx, nodeId)
+  if (!node.js) fail('invalid-op', `node ${show(nodeId)} has no js`)
+  if (source.length > JS_BOX.maxSource) fail('invalid-op', `코드가 너무 길어요(${JS_BOX.maxSource}자까지)`)
+  node.js!.source = source
   write(ctx, ['node.code', nodeId])
   ctx.expanded.push(op)
 }
@@ -567,6 +583,11 @@ function parseOp(raw: unknown, at: string): Op {
       const source = arg('source')
       if (typeof source !== 'string') fail('invalid-op', `${at}.args.source must be a string`)
       return { type: 'node.code.set', args: { nodeId: id('nodeId'), source } }
+    }
+    case 'node.js.set': {
+      const source = arg('source')
+      if (typeof source !== 'string') fail('invalid-op', `${at}.args.source must be a string`)
+      return { type: 'node.js.set', args: { nodeId: id('nodeId'), source } }
     }
     case 'node.rename': {
       const label = arg('label')

@@ -21,6 +21,7 @@ import type { Composition, EdgeId, NodeId, Project } from '../model/types.ts'
 import { isSimNode } from './particles.ts'
 import { isOscNode } from './oscillators.ts'
 import { isFormNode } from './form3d.ts'
+import { isJsBox } from './js-box.ts'
 import { grooveAt, isGrooveNode } from './groove.ts'
 import { isRecordingNode, recordingAt } from './recording.ts'
 import { exprParsed, runExpr } from '../model/expr.ts'
@@ -114,7 +115,7 @@ export function traceControl(p: Project, nodeId: NodeId, portId: string, through
       // 결합 발진기는 종류가 source지만 조절 입력(coupling)이 있다 — source 검사보다 먼저(전에는 source에서 멈춰 발진기 위쪽 원인이 안 보였음, PD-01에서 찾음)
       if (isOscNode(sn)) { if (throughState) walk(src, 'coupling'); continue }
       if (sn.kind === 'source') continue
-      if (isStatefulExpr(sn)) { if (throughState) walk(src, 'in'); continue }
+      if (isStatefulExpr(sn) || isJsBox(sn)) { if (throughState) walk(src, 'in'); continue }
       if (isSimNode(sn)) { if (throughState) for (const port of sn.ports) if (port.direction === 'in' && port.domain === 'control') walk(src, port.id); continue }
       // PD-01 3D 형태: 조절 입력(push·pulse·twist) + field(이어진 입자 — 입자의 force 위쪽까지)
       if (isFormNode(sn)) { if (throughState) for (const port of sn.ports) if (port.direction === 'in' && (port.domain === 'control' || port.id === 'field')) walk(src, port.id); continue }
@@ -145,7 +146,7 @@ export function controlAt(p: Project, nodeId: NodeId, portId: string, t: number,
   }
   const compute = (id: NodeId, at: number, depth: number): number => {
     const n = p.composition.nodes[id]!
-    if (isSimNode(n) || isExternalInput(n) || isStatefulExpr(n)) { const v = live?.get(id); return typeof v === 'number' && Number.isFinite(v) ? v : 0 }
+    if (isSimNode(n) || isExternalInput(n) || isStatefulExpr(n) || isJsBox(n)) { const v = live?.get(id); return typeof v === 'number' && Number.isFinite(v) ? v : 0 }
     if (n.kind === 'source') {
       const seed = num(p, id, 'seed', 7)
       let shape = shapes.get(seed); if (!shape) { shape = windShape(seed); shapes.set(seed, shape) }
@@ -184,7 +185,7 @@ export const EFFECT_TIMES: readonly number[] = Array.from({ length: 31 }, (_, i)
 export function soundEffectOf(p: Project, nodeId: NodeId, voices: readonly NodeId[]): SoundEffect {
   const reaching = voices.filter((v) => traceControl(p, v, 'mod', true).nodes.includes(nodeId))
   if (!reaching.length) return { reaches: false, voices: [], change: 0, silentWithout: false }
-  if (reaching.some((v) => traceControl(p, v, 'mod', true).nodes.some((n) => isSimNode(p.composition.nodes[n]) || isExternalInput(p.composition.nodes[n]) || isStatefulExpr(p.composition.nodes[n]) || isOscNode(p.composition.nodes[n])))) return { reaches: true, voices: reaching, change: 0, silentWithout: false, viaState: true }
+  if (reaching.some((v) => traceControl(p, v, 'mod', true).nodes.some((n) => isSimNode(p.composition.nodes[n]) || isExternalInput(p.composition.nodes[n]) || isStatefulExpr(p.composition.nodes[n]) || isJsBox(p.composition.nodes[n]) || isOscNode(p.composition.nodes[n])))) return { reaches: true, voices: reaching, change: 0, silentWithout: false, viaState: true }
   const off = new Set([nodeId])
   let base = 0, diff = 0, without = 0
   for (const v of reaching) for (const t of EFFECT_TIMES) {

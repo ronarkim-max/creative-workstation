@@ -15,6 +15,7 @@ import { ParticleSim, isSimNode, resultSimIds, simSettings } from './particles.t
 import { isFormNode as isForm } from './form3d.ts'
 import { EFFECT_TIMES, controlAt, isExternalInput, isStatefulExpr, traceControl } from './control-graph.ts'
 import { exprParsed, runExpr } from '../model/expr.ts'
+import { isJsBox } from './js-box.ts'
 import { Oscillators, isOscNode, oscIds, oscSettings } from './oscillators.ts'
 import { SurfaceForm, fieldSource, formKey, formSettings, resultFormIds, vertexRing, type FormSceneView, type FormSelection } from './form3d.ts'
 
@@ -107,6 +108,9 @@ export class SimLive {
    * 값이 없으면(끊김·아직 안 옴) undefined → 0.
    */
   externalInput?: (id: NodeId) => number | undefined
+  /** JS-BOX-01: 자유 코드 노드의 값(격리 상자가 다른 스레드에서 계산 — 이번 입력을 보내고 가장 최근에 받은 값을 돌려줌). 화면이 꽂는다 */
+  jsBox?: (id: NodeId, source: string, x: number, t: number, dt: number) => number | undefined
+  private jsLast = new Map<NodeId, number>()
   /** PK-09: 붙어 있으면 바퀴마다 경계 궤적을 기록(trajectory.ts). 없으면 아무 일도 안 함(다시 돌리기·시험 장부는 기록 안 함) */
   recorder?: StepRecorder
   /** 그 형태·발진기 장부를 만든다(없거나 열쇠가 바뀌었으면) — step과 prepare가 같은 것을 씀 */
@@ -137,6 +141,8 @@ export class SimLive {
     // 상태 노드가 받은 조절 입력: 계산한 그 값을 그대로 기록(다시 계산하지 않음)
     const ctl = (id: NodeId, port: string) => { const v = controlAt(p, id, port, t, o, live); rec?.input(id, port, v); return v }
     const stepped = dt > 0 && Number.isFinite(dt)
+    // JS-BOX-01: 자유 코드의 값은 한 바퀴 늦게 온다 — 바퀴 처음에 가장 최근 값을 깔아 두어, 이번 바퀴의 다른 노드(입자·식)가 그것을 읽게 한다
+    for (const [id, v] of this.jsLast) if (isJsBox(p.composition.nodes[id])) live.set(id, off?.has(id) ? 0 : v)
     if (this.externalInput || rec) for (const id of p.composition.nodeOrder) if (isExternalInput(p.composition.nodes[id])) {
       const v = off?.has(id) ? 0 : this.externalInput?.(id)
       rec?.external(id, typeof v === 'number' && Number.isFinite(v) ? v : undefined)
@@ -194,6 +200,9 @@ export class SimLive {
       live.set(id, off?.has(id) ? 0 : r.value)
     }
     for (const id of [...this.exprs.keys()]) if (!isStatefulExpr(nodes[id])) this.exprs.delete(id)
+    // JS-BOX-01: 자유 코드 노드 — 입력은 그래프대로(다른 상태 노드가 다 계산된 지금), 값은 격리 상자가 준 것(한 바퀴 늦음 · 사람이 아직 안 본 글이면 0). 상자가 없으면(시험·내보내기) 0
+    if (this.jsBox || rec || this.jsLast.size) for (const id of nodeOrder) { const n = nodes[id]; if (!isJsBox(n)) continue; const x = off?.has(id) ? 0 : ctl(id, 'in'), v = stepped ? this.jsBox?.(id, n.js.source, x, t, dt) : this.jsLast.get(id), ok = !off?.has(id) && typeof v === 'number' && Number.isFinite(v) ? v : 0; this.jsLast.set(id, ok); live.set(id, ok) }
+    for (const id of [...this.jsLast.keys()]) if (!isJsBox(nodes[id])) this.jsLast.delete(id)
     for (const [id, x] of this.pendingState) if (this.entries.has(id) || this.forms.has(id) || this.oscs.has(id)) { const ok = x.apply(this, id, x.snap as never); this.stateResults.push({ nodeId: id, ok }); this.pendingState.delete(id); this.emit() }
     rec?.end(this, live)
     return live
