@@ -1,7 +1,7 @@
 import { act, render } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Toast } from './loop-ui.tsx'
+import { Toast } from './notice-toast.tsx'
 
 afterEach(() => { vi.useRealTimers() })
 

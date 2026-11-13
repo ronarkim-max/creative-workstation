@@ -127,3 +127,22 @@ test('줄에 서 있는 알림도 "없다" 확인에 걸린다: 앞 알림 뒤�
   await expect(page.locator('html')).not.toHaveAttribute('data-notice-line', /.+/, { timeout: 8000 })
 })
 
+
+// NOTICE-INLINE(사용자 결정 2026-11-13 "기존 코드 수정으로"): 알림은 아래 설명 줄 안의 자기 자리에 들어가 조작 칸을 덮지 않고, 뜨고 사라질 때 화면 배치를 1px도 밀지 않는다
+// (처음 고쳤을 때 줄 높이가 4px 늘어 결과 화면이 줄었고, 끌어서 조절하기의 값이 0.7 → 0.7005로 어긋났다 — sim.spec CW-805가 잡음).
+test('NOTICE-INLINE: 알림(짧은 것 · 되돌리기 단추 있는 아주 긴 것)이 떠도 결과 화면·설명 줄 크기가 그대로이고, 알림은 설명 줄 안에 있으며 양옆 단추를 밀어내지 않는다', async ({ page }) => {
+  for (const [w, h] of [[1100, 700], [1440, 900]] as const) {
+    await page.setViewportSize({ width: w, height: h }); await page.goto('/?start=example')
+    await expect(page.getByRole('button', { name: '명령 검색' })).toBeVisible()
+    const size = () => page.evaluate(() => { const r = (q: string) => { const b = document.querySelector(q)!.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map((v) => Math.round(v * 100) / 100).join(',') }; return [r('[data-testid=clean-result-canvas]'), r('.manual-panel'), r('.manual-heading button:last-child')].join(' | ') })
+    const before = await size()
+    for (const text of ['짧은 알림', `undo:${'아주 긴 알림 '.repeat(40)}`]) {
+      await page.evaluate((t) => dispatchEvent(new CustomEvent('cw-app-notice', { detail: t })), text)
+      const toast = page.locator('.loop-toast[role=status]', { hasText: text.replace('undo:', '').slice(0, 5) })
+      await expect(toast).toBeVisible()
+      expect(await size(), `${w}×${h} 알림이 뜬 동안`).toBe(before)
+      const inside = await toast.evaluate((el) => { const t = el.getBoundingClientRect(), m = document.querySelector('.manual-heading')!.getBoundingClientRect(), last = document.querySelector('.manual-heading button:last-child')!.getBoundingClientRect(); return t.top >= m.top - 0.5 && t.bottom <= m.bottom + 0.5 && t.right <= last.left + 0.5 && t.left >= m.left })
+      expect(inside, `${w}×${h} 알림이 설명 줄 안`).toBe(true)
+    }
+  }
+})

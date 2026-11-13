@@ -36,7 +36,8 @@ test('JS-BOX-WAV-01: 자유 코드가 정한 소리 높이가 실제 소리와 �
   await page.getByRole('region', { name: '결과 전용 화면' }).hover(); await page.getByRole('button', { name: '소리 켜기' }).click()
   const canvas = page.getByTestId('clean-result-canvas'), meter = page.getByTestId('audio-plug-meter')
   await expect(canvas).toHaveAttribute('data-expr-engine', 'ready')
-  await expect.poll(async () => Number(await meter.getAttribute('data-audio-level')), { timeout: 15_000 }).toBeGreaterThan(0.003)
+  // 세기는 보지 않는다: "법칙이 다른 후보 만들기"가 값만 흔든 후보(버전)를 화면에 올리는데 그 후보의 소리 크기(Level)는 만들 때마다 다르다(0.01~0.9). 이 시험이 보는 것은 높이(자유 코드가 정함)
+  await expect(meter).toHaveAttribute('data-audio-state', 'sounding', { timeout: 15_000 })
   // 실제 소리의 높이 = 0 지나기 빈도 15표본의 중앙값(PD-07·EXPR-MEMORY-01과 같은 방식)
   const pitch = async () => { const xs: number[] = []; for (let i = 0; i < 15; i++) { await page.waitForTimeout(80); xs.push(Number(await meter.getAttribute('data-audio-zc'))) } xs.sort((a, b) => a - b); return xs[7]! }
   const pitchUntil = async (ok: (hz: number) => boolean) => { let hz = Number.NaN; for (let k = 0; k < 4; k++) { hz = await pitch(); if (ok(hz)) break } return hz }

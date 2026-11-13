@@ -6,7 +6,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import type { Notice } from './notice-queue.ts'
 import { Toaster, toast as sonner } from 'sonner'
-import { Toast } from './loop-ui.tsx'
+import { Toast } from './notice-toast.tsx'
 
 const NOTICE_ID = 'cw-app-notice'
 export type { Notice } from './notice-queue.ts'
