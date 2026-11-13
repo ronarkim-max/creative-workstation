@@ -142,7 +142,7 @@ export class SimLive {
     const stepped = dt > 0 && Number.isFinite(dt)
     // JS-BOX-01: 자유 코드의 값은 한 바퀴 늦게 온다 — 바퀴 처음에 상자에게 "지금 내보낼 값"을 물어 깔아 둔다(이번 바퀴의 다른 노드가 읽음). 여기에 따로 기억해 두지 않는다:
     // 글이 바뀌었거나 사람이 다시 막았으면 상자가 바로 0을 준다. 상자가 없으면(시험·내보내기·다시 돌리기) 0
-    if (this.jsBox || rec) for (const id of p.composition.nodeOrder) { const n = p.composition.nodes[id]; if (!isJsBox(n)) continue; const v = off?.has(id) ? 0 : this.jsBox?.read(id, n.js.source); live.set(id, typeof v === 'number' && Number.isFinite(v) ? v : 0) }
+    if (this.jsBox || rec) for (const id of p.composition.nodeOrder) { const n = p.composition.nodes[id]; if (!isJsBox(n)) continue; const v = off?.has(id) ? 0 : this.jsBox?.read(id, n.js.source), out = typeof v === 'number' && Number.isFinite(v) ? v : 0; live.set(id, out); rec?.external(id, out) /* JS-BOX-REPLAY-01: 그 바퀴에 실제로 나간 값(안 본 글이면 0)을 기록 — 다시 돌릴 때 이 값을 씀 */ }
     if (this.externalInput || rec) for (const id of p.composition.nodeOrder) if (isExternalInput(p.composition.nodes[id])) {
       const v = off?.has(id) ? 0 : this.externalInput?.(id)
       rec?.external(id, typeof v === 'number' && Number.isFinite(v) ? v : undefined)

@@ -30,6 +30,7 @@ import { replayOf, type ReplayGrade } from '../model/replay.ts'
 import type { EvidenceGrade } from './executor-contract.ts'
 import type { AudioWindow } from './selection-contract.ts'
 import { controlAt, isExternalInput, isStatefulExpr } from './control-graph.ts'
+import { isJsBox } from './js-box.ts'
 import { fnv1a, type Closure, type Socket } from './closure.ts'
 import { extractRule } from './object.ts'
 import { applyState, fragmentProject, socketKey, type FragmentEdits, type StateSnapshot } from './cut.ts'
@@ -62,7 +63,8 @@ export type SocketStatus = 'recorded' | 'reconstructed' | 'not-available'
 /** 경계 입력 하나(소켓)의 바퀴별 값. values[i] = ticks.t[i] 바퀴에 그 입력으로 들어온 값(null = 그 바퀴에 없음) */
 export interface SocketTrack { key: string; nodeId: NodeId; portId: string; label: string; domain: string; from: string; status: SocketStatus; why: string; values: (number | null)[] }
 /** 조각 안의 바깥 입력 노드(센서·Live·MIDI)가 받은 그대로 값 — null = 그 바퀴에 값 없음(원래도 0으로 계산됨) */
-export interface ExternalTrack { nodeId: NodeId; label: string; values: (number | null)[] }
+/** js = 자유 코드 노드의 기록(JS-BOX-REPLAY-01): 그 글의 지문. 다시 돌릴 때 코드를 다시 실행하지 않고 그때 실제로 나간 값을 쓴다 — 글이 바뀌었으면 안 씀(0) */
+export interface ExternalTrack { nodeId: NodeId; label: string; values: (number | null)[]; js?: string }
 /** 상태 슬롯 하나의 그 순간 기록(STATE-01 슬롯 판 · 열쇠 · 숨은 상태) — 반올림 없음 */
 export interface StateRecord {
   nodeId: NodeId; slot: string; kind: 'sim' | 'form' | 'osc' | 'expr'
@@ -250,7 +252,7 @@ export function buildTrajectory(rec: TrajectoryRecorder, p: Project, frag: Fragm
   if (startT > want[0] + 1e-9 && !unknown.some((u) => u.from <= want[0])) unknown.push({ from: want[0], to: startT, why: '기록이 그보다 짧음(그 앞 체크포인트 없음)' })
   // 4) 소켓 값
   const sockets: SocketTrack[] = frag.closure.sockets.map((s) => socketTrack(s, take, inside))
-  const externals: ExternalTrack[] = nodes.filter((id) => isExternalInput(p.composition.nodes[id])).map((id) => ({ nodeId: id, label: p.composition.nodes[id]!.label, values: take.map((tk) => (tk.ext.has(id) ? tk.ext.get(id)! : null)) }))
+  const externals: ExternalTrack[] = nodes.filter((id) => isExternalInput(p.composition.nodes[id]) || isJsBox(p.composition.nodes[id])).map((id) => ({ nodeId: id, label: p.composition.nodes[id]!.label, ...(isJsBox(p.composition.nodes[id]) ? { js: fnv1a(p.composition.nodes[id]!.js!.source) } : {}), values: take.map((tk) => (tk.ext.has(id) ? tk.ext.get(id)! : null)) }))
   // 5) 원래 출력(조각 안 상태 노드의 live 값)
   const keys: string[] = []
   for (const tk of take) for (const k of tk.live.keys()) { const id = k.includes(':') ? k.slice(0, k.indexOf(':')) : k; if (inside.has(id) && statefulKind(p.composition.nodes[id]) && !keys.includes(k)) keys.push(k) }
@@ -493,6 +495,9 @@ export function replayTrajectory(traj: FragmentTrajectory, ruleJson: string, clo
   let k = 0
   const book = new SimLive()
   book.externalInput = (id) => { const s = playerTrack.get(id); if (s) return s.values[k] ?? undefined; const e = extTrack.get(id); return e ? (e.values[k] ?? undefined) : undefined }
+  const jsOk = (id: NodeId, src: string) => extTrack.get(id)?.js === fnv1a(src)
+  book.jsBox = { read: (id, src) => (jsOk(id, src) ? extTrack.get(id)!.values[k] ?? 0 : 0), send: () => {} }
+  for (const e of traj.externals) if (e.js) { const n = project.composition.nodes[e.nodeId]; warnings.push(n?.js && jsOk(e.nodeId, n.js.source) ? `${e.label}: 자유 코드는 다시 실행하지 않고 그때 실제로 나간 값(기록)으로 돌림` : `${e.label}: 자유 코드 글이 바뀌어(또는 없어) 기록된 값을 쓸 수 없음 — 0으로`) }
   book.prepare(project)
   const budget = { left: opts.rngBudget ?? RNG_BUDGET }
   const stateRes: TrajectoryReplay['state'] = []
