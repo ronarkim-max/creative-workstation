@@ -27,7 +27,8 @@
 | CSP 네 곳 같은 글 · script-src는 정확히 `'self' 'wasm-unsafe-eval'` | unit `tools/csp.test.ts`·`csp-parity.test.ts` | 통과 |
 | **실제 Chromium 소리 스레드**(클라우드 · 장치 없음), 사인 30개 합 | e2e `expr-closure.spec.ts` | 한 번 잰 값: 해석기 48.3% → 닫힘 17.8% → wasm 1.2%(거친 시계 · 한 기계 · 한 번 — 순서와 크기 정도만 믿을 것) |
 | 사람이 쓴 현(`delay`) 식이 wasm 길로 실제 소리 | e2e `expr-memory.spec.ts` · PD-07 | 108Hz → 215Hz → 실행 취소 · 길 이름 `wasm` |
-| 전체 검사 · 묶인 앱(배포본 CSP 그대로) | — | PR #100 본문 |
+| 전체 검사(83febe6 · 다시 5bdc1e1) | — | 통과 |
+| 묶인 앱(Linux Electron · 배포본 CSP 그대로): 현(`delay`)·PD-07이 `wasm` 길로 | 묶인 앱 | 83febe6: 61개 중 59 + 흔들림 2(앞 커밋에서도 재현되는 PD-03 · 느린 순간의 PD-12 — WASM과 무관) · 5bdc1e1: 62/62 |
 | 독립 검토(Codex, 보안 중심) | 검토 | 막는 결함 없음 · PASS-WITH-NOTES — 아래 5절에 적음 |
 
 ## 5. 검토가 남긴 것 · 한계
