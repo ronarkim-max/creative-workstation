@@ -11,5 +11,3 @@ function step(x, t, dt) {
   return y
 }
 `
-/** 같은 글인지 가리는 짧은 지문(사람이 "이 글을 봤다"고 한 것을 글에 묶음 — 글이 한 글자라도 바뀌면 다시 물음) */
-export function jsSourceKey(source: string): string { let h = 0x811c9dc5; for (let i = 0; i < source.length; i++) { h ^= source.charCodeAt(i); h = Math.imul(h, 0x01000193) } return `${source.length}:${(h >>> 0).toString(16)}` }

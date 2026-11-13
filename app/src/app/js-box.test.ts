@@ -8,7 +8,7 @@ import { newQuickJSWASMModuleFromVariant, type QuickJSWASMModule } from 'quickjs
 import variant from '@jitl/quickjs-singlefile-browser-release-sync'
 import { createBox, handleBoxMessage } from './js-box-core.ts'
 import { JsBoxClient } from './js-box-client.ts'
-import { JS_BOX, JS_BOX_START, jsSourceKey } from '../model/js-box.ts'
+import { JS_BOX, JS_BOX_START } from '../model/js-box.ts'
 
 let Q: QuickJSWASMModule
 beforeAll(async () => { Q = await newQuickJSWASMModuleFromVariant(variant) })
@@ -56,6 +56,10 @@ describe('상자 알맹이(QuickJS)', () => {
     b.load('thr', 'function step(x){ if (x > 1) throw new Error("커요"); return x }')
     expect(b.step('thr', 2, 0, 0)).toEqual({ ok: false, error: '커요', halted: false }); expect(b.step('thr', 0.5, 0, 0)).toMatchObject({ ok: true, value: 0.5 })
     b.load('fine', 'function step(){ return 3 }'); expect(b.step('fine', 0, 0, 0)).toMatchObject({ value: 3 })
+    // 던진 것이 크거나 이상해도 짧은 글만 꺼낸다(통째로 옮기지 않음)
+    b.load('big', 'function step(x){ if (x === 1) throw "가".repeat(100000); if (x === 2) throw { message: { toString(){ for(;;){} } } }; if (x === 3) throw new Proxy({}, { get(){ throw 1 } }); if (x === 4) throw 7; return 0 }')
+    const e1 = b.step('big', 1, 0, 0); expect(e1.ok).toBe(false); expect(!e1.ok && e1.error.length).toBeLessThanOrEqual(200)
+    expect(b.step('big', 2, 0, 0)).toMatchObject({ ok: false, error: '던진 값(글이 아님)' }); expect(b.step('big', 3, 0, 0).ok).toBe(false); expect(b.step('big', 4, 0, 0)).toMatchObject({ ok: false, error: '7' }); expect(b.step('big', 0, 0, 0)).toMatchObject({ ok: true, value: 0 })
     b.dispose()
   })
   it('나오는 것은 숫자뿐: 글자·객체·NaN·무한은 0(bad) · 큰 값은 ±1e6으로 · 들어가는 값이 숫자가 아니면 0으로 넣음', () => {
@@ -74,69 +78,124 @@ describe('상자 알맹이(QuickJS)', () => {
   })
   it('말 모양이 틀리면 버린다(답 없음) · 맞는 말은 답', () => {
     const b = createBox(Q), got: unknown[] = [], post = (m: unknown) => got.push(m)
-    for (const m of [null, 1, {}, { type: 'load', id: 1, source: 'x' }, { type: 'load', id: 'a', source: 5 }, { type: 'step', seq: 'x', items: [] }, { type: 'step', seq: 1, items: new Array(JS_BOX.maxNodes + 1).fill({ id: 'a', x: 0, t: 0, dt: 0 }) }, { type: 'eval', code: '1' }]) handleBoxMessage(b, m, post)
+    for (const m of [null, 1, {}, { type: 'load', id: 1, gen: 1, source: 'x' }, { type: 'load', id: 'a', gen: 1, source: 5 }, { type: 'load', id: 'a', source: 'function step(){ return 1 }' }, { type: 'load', id: 'a', gen: -1, source: 'function step(){ return 1 }' }, { type: 'step', seq: 'x', items: [] }, { type: 'step', seq: 1, items: new Array(JS_BOX.maxNodes + 1).fill({ id: 'a', x: 0, t: 0, dt: 0 }) }, { type: 'eval', code: '1' }]) handleBoxMessage(b, m, post)
     expect(got).toEqual([])
-    handleBoxMessage(b, { type: 'load', id: 'a', source: 'function step(x){ return x }' }, post); handleBoxMessage(b, { type: 'step', seq: 7, items: [{ id: 'a', x: 2, t: 0, dt: 0 }, { id: 'a', x: 'no', t: 0, dt: 0 }] }, post)
-    expect(got[0]).toEqual({ type: 'loaded', id: 'a', ok: true }); expect(got[1]).toMatchObject({ type: 'values', seq: 7, items: [{ id: 'a', value: 2, bad: false }] })
+    handleBoxMessage(b, { type: 'load', id: 'a', gen: 3, source: 'function step(x){ return x }' }, post); handleBoxMessage(b, { type: 'step', seq: 7, items: [{ id: 'a', gen: 3, x: 2, t: 0, dt: 0 }, { id: 'a', gen: 3, x: 'no', t: 0, dt: 0 }, { id: 'a', gen: 2, x: 5, t: 0, dt: 0 }] }, post)
+    expect(got[0]).toEqual({ type: 'loaded', id: 'a', gen: 3, ok: true }); expect(got[1]).toMatchObject({ type: 'values', seq: 7, items: [{ id: 'a', gen: 3, value: 2, bad: false }] }); expect((got[1] as { items: unknown[] }).items).toHaveLength(1) // 앞 글(gen 2)에 보낸 걸음은 답하지 않음
     b.dispose()
   })
 })
 
-/** 가짜 스레드: 진짜 알맹이를 같은 말로 부르되 답은 다음 틱에(메인 쪽 손잡이의 "한 바퀴 늦게"를 그대로) */
-function fakeWorker(opts: { dead?: () => boolean } = {}) {
+/** 가짜 스레드: 진짜 알맹이를 같은 말로 부르되 답은 다음 틱에(메인 쪽 손잡이의 "한 바퀴 늦게"를 그대로). hold = 답을 붙잡아 두었다가 시험이 원하는 때 풂 */
+function fakeWorker(opts: { dead?: () => boolean; hold?: unknown[] } = {}) {
   const box = createBox(Q)
-  const w = { onmessage: null as ((e: { data: unknown }) => void) | null, onerror: null as ((e: unknown) => void) | null, terminated: false,
-    postMessage(m: unknown) { if (w.terminated || opts.dead?.()) return; queueMicrotask(() => handleBoxMessage(box, structuredClone(m), (o) => { if (!w.terminated) w.onmessage?.({ data: structuredClone(o) }) })) },
+  const w = { onmessage: null as ((e: { data: unknown }) => void) | null, onerror: null as ((e: unknown) => void) | null, terminated: false, sent: [] as unknown[],
+    postMessage(m: unknown) { w.sent.push(structuredClone(m)); if (w.terminated || opts.dead?.()) return; queueMicrotask(() => handleBoxMessage(box, structuredClone(m), (o) => { if (w.terminated) return; if (opts.hold) opts.hold.push(structuredClone(o)); else w.onmessage?.({ data: structuredClone(o) }) })) },
     terminate() { w.terminated = true; box.dispose() } }
   return w
 }
 const turn = () => new Promise<void>((r) => setTimeout(r, 0))
+/** 한 바퀴: 처음에 읽고 끝에 보냄(sim-live가 하는 순서) */
+const lap = async (c: JsBoxClient, id: string, src: string, x = 1) => { const v = c.read(id, src); c.send(id, src, x, 0, 0.016); await turn(); return v }
 
-describe('메인 쪽 손잡이(두 단계 · 한 바퀴 늦게 · 갈아 끼우기)', () => {
-  it('검증 전(사람이 안 본 글): 상자 안에서는 돌아 raw가 보이지만 나가는 값은 0 → 사람이 누르면 나감 → 글이 바뀌면 다시 0', async () => {
+describe('메인 쪽 손잡이(두 단계 · 한 바퀴 늦게 · 값의 주인 · 갈아 끼우기)', () => {
+  it('검증 전(사람이 안 본 글): 상자 안에서는 돌아 raw가 보이지만 나가는 값은 0 → 사람이 누르면 나감 → 글이 바뀌면 다시 0 · 다시 막으면 그 자리에서 0', async () => {
     const c = new JsBoxClient(() => fakeWorker()), src = 'function step(x){ return x + 0.25 }'
-    expect(c.value('n', src, 1, 0, 0.016)).toBe(0); await turn()
-    expect(c.value('n', src, 1, 0.016, 0.016)).toBe(0); await turn()
+    expect(await lap(c, 'n', src)).toBe(0); expect(await lap(c, 'n', src)).toBe(0)
     expect(c.state('n')).toMatchObject({ status: 'running', approved: false, raw: 1.25, value: 0 })
-    c.approve(src); c.value('n', src, 2, 0.032, 0.016); await turn()
-    expect(c.value('n', src, 2, 0.048, 0.016)).toBe(2.25); expect(c.state('n')).toMatchObject({ approved: true, value: 2.25 })
-    const other = 'function step(x){ return 9 }'
-    expect(c.value('n', other, 2, 0.064, 0.016)).toBe(0); await turn(); c.value('n', other, 2, 0.08, 0.016); await turn()
-    expect(c.value('n', other, 2, 0.1, 0.016)).toBe(0); expect(c.state('n')).toMatchObject({ approved: false, raw: 9, value: 0 })
-    c.revoke(src); expect(c.isApproved(src)).toBe(false)
+    c.approve(src); expect(c.read('n', src)).toBe(1.25) // 누른 그 자리에서(같은 글의 답이므로)
+    await lap(c, 'n', src, 2); expect(await lap(c, 'n', src, 2)).toBe(2.25); expect(c.state('n')).toMatchObject({ approved: true, value: 2.25 })
+    c.revoke(src); expect(c.read('n', src)).toBe(0); expect(c.state('n')).toMatchObject({ approved: false, value: 0, raw: 2.25 }) // 다시 막기: 기억해 둔 값이 새지 않음
+    c.approve(src); const other = 'function step(x){ return 9 }'
+    expect(c.read('n', other)).toBe(0); await lap(c, 'n', other); await lap(c, 'n', other)
+    expect(c.read('n', other)).toBe(0); expect(c.state('n')).toMatchObject({ approved: false, raw: 9, value: 0 })
+    expect(c.read('n', src)).toBe(0) // 그 노드의 지금 글이 아니면 본 글이어도 0
     c.dispose()
   })
-  it('새 노드의 처음 글은 앱 자신의 글이라 바로 나간다 · 지문은 글이 한 글자만 달라도 다르다', async () => {
+  it('새 노드의 처음 글은 앱 자신의 글이라 바로 나간다 · 한 글자만 달라도 본 글이 아니다(글 전체를 견줌 — 지문 아님)', async () => {
     const c = new JsBoxClient(() => fakeWorker())
-    c.value('n', JS_BOX_START, 1, 0, 0.016); await turn(); c.value('n', JS_BOX_START, 1, 0.016, 0.016); await turn()
-    expect(c.value('n', JS_BOX_START, 1, 0.032, 0.016)).toBeGreaterThan(0)
-    expect(jsSourceKey(JS_BOX_START)).not.toBe(jsSourceKey(`${JS_BOX_START} `)); expect(c.isApproved(`${JS_BOX_START} `)).toBe(false)
+    await lap(c, 'n', JS_BOX_START); await lap(c, 'n', JS_BOX_START)
+    expect(c.read('n', JS_BOX_START)).toBeGreaterThan(0)
+    expect(c.isApproved(JS_BOX_START)).toBe(true); expect(c.isApproved(`${JS_BOX_START} `)).toBe(false)
     c.dispose()
   })
-  it('틀린 글은 오류 상태(값 0) · 끝없는 반복은 세움(halted) · 그래프에서 빠진 노드는 상자에서 내림', async () => {
+  it('값의 주인(검토가 찾은 것): 안 본 글 A의 늦은 답이, 그 사이 바뀐 본 글 B의 값으로 나가지 않는다 · 꾸민 답(번호·순번이 틀림)도 버림', async () => {
+    const hold: unknown[] = []; let w!: ReturnType<typeof fakeWorker>
+    const c = new JsBoxClient(() => (w = fakeWorker({ hold }))), A = 'function step(){ return 666 }', B = 'function step(){ return 1 }'
+    const release = () => { for (const m of hold.splice(0)) w.onmessage?.({ data: m }) }
+    c.approve(B)
+    c.send('n', A, 0, 0, 0.016); await turn(); release()                 // A 올라감
+    c.send('n', A, 0, 0, 0.016); await turn()                             // A에 걸음을 보냄 — 답(666)은 붙잡혀 있음
+    c.send('n', B, 0, 0, 0.016); await turn()                             // 글이 본 글 B로 바뀜 — B 올리기 답도 붙잡혀 있음
+    expect(hold.length).toBeGreaterThanOrEqual(2)
+    const lateA = hold.find((m) => (m as { type: string }).type === 'values')!
+    w.onmessage?.({ data: lateA }); expect(c.read('n', B)).toBe(0); expect(c.state('n')).toMatchObject({ raw: 0 }) // A의 답만 먼저 옴 — B는 아직 안 올라감
+    release(); expect(c.read('n', B)).toBe(0); expect(c.state('n')).toMatchObject({ status: 'running', raw: 0 }) // B 올라감 · A의 666은 어디에도 없음
+    w.onmessage?.({ data: lateA }); w.onmessage?.({ data: { ...(lateA as object), seq: 999 } })
+    w.onmessage?.({ data: { type: 'values', seq: 999, items: [{ id: 'n', gen: 999, value: 666 }] } }); w.onmessage?.({ data: { type: 'loaded', id: 'n', gen: 1, ok: true } })
+    expect(c.read('n', B)).toBe(0)
+    c.send('n', B, 0, 0, 0.016); await turn(); release(); expect(c.read('n', B)).toBe(1)
+    // 기다리는 순번이라도 다른 글 번호의 값·묻지 않은 노드의 값은 버림
+    c.send('n', B, 0, 0, 0.016); await turn(); const real = hold.splice(0).find((m) => (m as { type: string }).type === 'values') as { seq: number; items: { gen: number }[] }
+    w.onmessage?.({ data: { type: 'values', seq: real.seq, items: [{ id: 'n', gen: real.items[0]!.gen - 1, value: 666 }, { id: 'zz', gen: 1, value: 666 }] } })
+    expect(c.read('n', B)).toBe(1)
+    c.dispose()
+  })
+  it('틀린 글은 오류 상태(값 0) · 끝없는 반복은 세움(halted) · 그래프에서 빠진 노드는 상자에서 내림 · 9번째 노드는 맡지 않음(0)', async () => {
     const c = new JsBoxClient(() => fakeWorker()), bad = 'function step( {', spin = 'function step(){ for(;;){} }'
     c.approve(bad); c.approve(spin)
-    c.value('a', bad, 0, 0, 0.016); await turn(); expect(c.state('a')).toMatchObject({ status: 'error', value: 0 })
-    c.value('b', spin, 0, 0, 0.016); await turn(); c.value('b', spin, 0, 0.016, 0.016); await turn(); await turn()
-    expect(c.state('b')).toMatchObject({ status: 'halted', value: 0 }); expect(c.value('b', spin, 0, 0.03, 0.016)).toBe(0)
-    await turn(); expect(c.state('a')).toBeUndefined() // 'a'는 지난 바퀴에 안 불림 → 내려감
+    await lap(c, 'a', bad); expect(c.state('a')).toMatchObject({ status: 'error', value: 0 })
+    await lap(c, 'b', spin); await lap(c, 'b', spin); await turn()
+    expect(c.state('b')).toMatchObject({ status: 'halted', value: 0 }); expect(c.read('b', spin)).toBe(0)
+    expect(c.state('a')).toBeUndefined() // 'a'는 지난 바퀴에 안 불림 → 내려감
+    const many = new JsBoxClient(() => fakeWorker()), ok = 'function step(){ return 2 }'; many.approve(ok)
+    for (let k = 0; k < 3; k++) { for (let i = 0; i < JS_BOX.maxNodes + 1; i++) many.send(`n${i}`, ok, 0, 0, 0.016); await turn() }
+    expect(many.read('n0', ok)).toBe(2); expect(many.read(`n${JS_BOX.maxNodes}`, ok)).toBe(0); expect(many.state(`n${JS_BOX.maxNodes}`)).toBeUndefined()
+    c.dispose(); many.dispose()
+  })
+  it('상자가 답이 없으면(끊을 수 없는 긴 일) 스레드를 갈아 끼우고 그 코드는 세운다 — 바퀴가 안 돌아도 시계가 따로 봄 · 옛 스레드의 늦은 말은 버림 · "다시 돌리기"', async () => {
+    let made = 0, clock = 0; const timers: (() => void)[] = [], ws: ReturnType<typeof fakeWorker>[] = []
+    const c = new JsBoxClient(() => { const w = fakeWorker({ dead: () => made === 1 && dead }); made++; ws.push(w); return w }, () => clock, (f) => { timers.push(f) }), src = 'function step(x){ return x }'
+    let dead = false
+    c.approve(src); await lap(c, 'n', src); await lap(c, 'n', src); expect(c.read('n', src)).toBe(1)
+    dead = true; await lap(c, 'n', src) // 보냈지만 답이 안 옴 · 그 뒤로 바퀴가 멈춤(send를 더 부르지 않음)
+    clock += 500; for (const f of timers.splice(0)) f(); expect(made).toBe(1) // 아직 기다림
+    clock += 2000; for (const f of timers.splice(0)) f(); expect(made).toBe(2); expect(ws[0]!.terminated).toBe(true)
+    expect(c.state('n')).toMatchObject({ status: 'halted', value: 0 }); expect(c.read('n', src)).toBe(0)
+    ws[0]!.onmessage?.({ data: { type: 'values', seq: 3, items: [{ id: 'n', gen: 1, value: 5 }] } }); expect(c.read('n', src)).toBe(0) // 옛 스레드의 말
+    c.retry('n'); await lap(c, 'n', src); await lap(c, 'n', src); expect(c.read('n', src)).toBe(1)
     c.dispose()
   })
-  it('상자가 답이 없으면(끊을 수 없는 긴 일) 스레드를 갈아 끼우고 그 코드는 세운다 — 다른 글은 새 상자에서 다시 돎', async () => {
-    let dead = false, made = 0, clock = 0
-    const c = new JsBoxClient(() => { made++; return fakeWorker({ dead: () => dead && made === 1 }) }, () => clock), src = 'function step(x){ return x }'
-    c.approve(src); c.value('n', src, 1, 0, 0.016); await turn(); c.value('n', src, 1, 0, 0.016); await turn()
-    dead = true; c.value('n', src, 1, 0, 0.016); await turn() // 보냈지만 답이 안 옴
-    clock += 500; c.value('n', src, 1, 0, 0.016); await turn(); expect(made).toBe(1) // 아직 기다림
-    clock += 2000; c.value('n', src, 1, 0, 0.016); await turn(); expect(made).toBe(2)
-    expect(c.state('n')).toMatchObject({ status: 'halted', value: 0 })
-    const fixed = 'function step(x){ return x * 3 }'; c.approve(fixed)
-    c.value('n', fixed, 1, 0, 0.016); await turn(); c.value('n', fixed, 1, 0, 0.016); await turn()
-    expect(c.value('n', fixed, 1, 0, 0.016)).toBe(3)
+  it('검토 2차: 멈춘 걸음 뒤에 고친 글은 세우지 않고 새 상자에 다시 올린다 · 글을 계속 바꿔도 답 없는 올리기의 시계는 처음부터 다시 세지 않는다 · 말을 못 보내면 "쓸 수 없음"', async () => {
+    let made = 0, clock = 0, dead = false
+    const c = new JsBoxClient(() => { made++; return fakeWorker({ dead: () => made === 1 && dead }) }, () => clock, () => {}), A = 'function step(){ return 1 }', B = 'function step(){ return 2 }'
+    c.approve(A); c.approve(B); await lap(c, 'n', A); await lap(c, 'n', A); expect(c.read('n', A)).toBe(1)
+    dead = true; await lap(c, 'n', A)        // A의 걸음이 멈춤
+    await lap(c, 'n', B)                      // 그 사이 사람이 글을 B로 고침(올리기도 답 없음)
+    clock += 2000; await lap(c, 'n', B); expect(made).toBe(2)
+    expect(c.state('n')!.status).not.toBe('halted'); await lap(c, 'n', B); await lap(c, 'n', B); expect(c.read('n', B)).toBe(2)
+    // 답 없는 올리기: 1초마다 글을 바꿔도 처음 올린 때부터 1.5초가 지나면 갈아 끼움
+    let made2 = 0, clock2 = 0; const d = new JsBoxClient(() => { made2++; return fakeWorker({ dead: () => made2 === 1 }) }, () => clock2, () => {})
+    for (let k = 0; k < 3; k++) { d.send('n', `function step(){ return ${k} }`, 0, 0, 0.016); await turn(); clock2 += 1000 }
+    expect(made2).toBe(2)
+    const bad = new JsBoxClient(() => ({ onmessage: null, onerror: null, terminate() {}, postMessage() { throw new Error('clone') } }))
+    bad.send('n', A, 0, 0, 0.016); expect(bad.state('n')).toMatchObject({ status: 'unavailable' }); expect(bad.read('n', A)).toBe(0)
+    c.dispose(); d.dispose()
+  })
+  it('올리기에서 답이 없어도(처음 돌릴 때 끊을 수 없는 긴 일) 갈아 끼우고 세운다', async () => {
+    let made = 0, clock = 0
+    const c = new JsBoxClient(() => { made++; return fakeWorker({ dead: () => made === 1 }) }, () => clock, () => {}), src = 'function step(x){ return x + 1 }'
+    c.approve(src); await lap(c, 'n', src); expect(c.state('n')).toMatchObject({ status: 'loading' })
+    clock += 2000; await lap(c, 'n', src); expect(made).toBe(2); expect(c.state('n')).toMatchObject({ status: 'halted', value: 0 })
+    c.retry('n'); await lap(c, 'n', src); await lap(c, 'n', src); expect(c.read('n', src)).toBe(2)
     c.dispose()
   })
-  it('스레드를 못 띄우면 "쓸 수 없음"(값 0) — 앱은 계속 돈다', () => {
+  it('스레드를 못 띄우면 "쓸 수 없음"(값 0) · 돌다가 스레드가 죽어도(onerror) 끝내고 장부를 비움 — 앱은 계속 돈다', async () => {
     const c = new JsBoxClient(() => { throw new Error('no worker') })
-    expect(c.value('n', JS_BOX_START, 1, 0, 0.016)).toBe(0); expect(c.state('n')).toMatchObject({ status: 'unavailable', value: 0 })
+    c.send('n', JS_BOX_START, 1, 0, 0.016); expect(c.read('n', JS_BOX_START)).toBe(0); expect(c.state('n')).toMatchObject({ status: 'unavailable', value: 0 })
+    let w!: ReturnType<typeof fakeWorker>; const d = new JsBoxClient(() => (w = fakeWorker()))
+    await lap(d, 'n', JS_BOX_START); await lap(d, 'n', JS_BOX_START); expect(d.read('n', JS_BOX_START)).toBeGreaterThan(0)
+    w.onerror?.(new Error('boom')); expect(w.terminated).toBe(true); expect(d.read('n', JS_BOX_START)).toBe(0); expect(d.state('n')).toMatchObject({ status: 'unavailable' })
+    await lap(d, 'n', JS_BOX_START); expect(d.state('n')).toMatchObject({ status: 'unavailable' }) // 다시 띄우려 들지 않음(되풀이 없음)
   })
 })

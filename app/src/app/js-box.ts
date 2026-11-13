@@ -7,4 +7,4 @@ export const boxWorkerUrl = (url: string): string => (url.startsWith('/assets/')
 const dev = !!(import.meta as { env?: { DEV?: boolean } }).env?.DEV
 export const jsBox = new JsBoxClient(() => new Worker(boxWorkerUrl(workerFile), { name: 'cw-js-box', type: dev ? 'module' : 'classic' }) as never)
 /** 결과 화면의 실제 계산 장부에 상자를 꽂는다(다시 돌리기·WAV 내보내기 같은 다른 장부에는 없음 — 거기서는 0) */
-export function attachJsBox<T extends { jsBox?: (id: string, source: string, x: number, t: number, dt: number) => number | undefined }>(book: T): T { book.jsBox = (id, source, x, t, dt) => jsBox.value(id, source, x, t, dt); return book }
+export function attachJsBox<T extends { jsBox?: { read(id: string, source: string): number; send(id: string, source: string, x: number, t: number, dt: number): void } }>(book: T): T { book.jsBox = { read: (id, source) => jsBox.read(id, source), send: (id, source, x, t, dt) => jsBox.send(id, source, x, t, dt) }; return book }

@@ -4,6 +4,13 @@
 문서 역할은 `README.md`(문서 지도). 항목별 상태는 `STATUS_REGISTRY.md`, 남은 일은 `TASKS.md`, 검사는 `DEV_CHECKS.md`. 2026-11-04 이전 이야기는 `history/CURRENT_STATE_2026-10-31_to_2026-11-04.md`(그대로 옮김). 2026-11-05 ~ 2026-11-09 00:0x(PD-11·12 밤샘까지) 이야기는 `history/CURRENT_STATE_2026-11-05_to_2026-11-09.md`(그대로 옮김, 2026-11-11).
 
 - **2026-11-11 OPS-COST-01(Codex 검토 대기, PASS 아님):** `tools/orca-pipeline/` 실행 파이프라인 + 루트 `runtime/ACTIVE.json` 활성화. R0-STATE-FEEDBACK-01은 고침 3/3 소진 — 대기열에 exhausted로 남음(제품 diff 보존). 자세히 `pk-reports/OPS-COST-01.md`.
+## JS-BOX-01 (2026-11-13 · 브랜치 `claude/r4-approved-streams` · Draft PR #100 · 병합 안 함)
+- 승인된 "새 패키지(자유 JS 상자)": 노드 목록에 **자유 코드(JS · 격리 상자 · 조절값)**. 글은 QuickJS(WebAssembly 안의 따로 된 엔진) + 따로 된 스레드에서만 돈다 — 앱의 자바스크립트로는 안 돌림(eval 없음), 보안 설정은 더 안 넓힘. 새 패키지 둘(MIT, 0.32.0 고정, 고지문에 들어감).
+- 두 단계: 받은 파일·AI·붙여 넣은 글은 **검증 전**(상자 안에서만 돌고 작품에는 0) → 사람이 읽고 누르거나 직접 적용한 글만 나감. 확인은 세션에만(파일에 "검증됨" 칸 없음).
+- 한계: 조절값용(샘플마다 아님 · 한 바퀴 늦음) · WAV 내보내기/다시 돌리기/미리 계산에는 0 · Date·Math.random 있음 · 실제 AI가 쓴 코드·Windows 실행본 미검증. 자세한 것·임시 선택(ASSUMPTION)은 `pk-reports/JS-BOX-01.md`.
+- 독립 검토(Codex): 1차 FAIL(막는 결함 둘 — 값의 주인 · 다시 막아도 남는 값) → 고침 → 2차 PASS-WITH-NOTES. 자동 수정 2회 씀(남은 메모는 보고서 6절).
+- Philosophy fit: 식 언어에 없는 알고리즘을 글로 직접 쓰는 길을 엶(닫힌 목록으로 굳히지 않음) · 이 노드를 지나는 값은 다시 계산·원인 분해가 약해지는 것을 화면·기록에 적음 · 범용 코드 실행 권한은 안 엶.
+
 ## EXPR-WASM-01 (2026-11-13 · 브랜치 `claude/r4-approved-streams` · Draft PR #100 · 병합 안 함)
 - 승인된 "보안 설정 한 줄"(`script-src`에 `'wasm-unsafe-eval'` 한 낱말, 네 곳 같은 글)로 **식을 앱이 직접 짠 WebAssembly로 소리 스레드에서 돌림.** 해석기와 비트까지 같음(unit) · 사인 30개 합이 예산 약 48% → 18% → 1%(실제 Chromium, 한 번 잰 값). 끄는 길 `?exprWasm=0`·`?exprInterp=1`, 못 올리면 닫힘 함수로 물러남.
 - 받는 것은 여전히 식 글뿐(바이트 안 받음) · eval/new Function 없음 · 모듈에 반복·메모리 없음. Codex 보안 검토: 막는 결함 없음(PASS-WITH-NOTES). 한계·남긴 것은 `pk-reports/EXPR-WASM-01.md`.

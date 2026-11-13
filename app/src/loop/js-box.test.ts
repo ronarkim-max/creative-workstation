@@ -49,16 +49,19 @@ describe('자유 코드 노드(모델·그래프)', () => {
     bad((n) => { n[JS]!.js = { source: 'x', reviewed: true } }) // "검증됨"을 파일이 스스로 말할 수 없다(그런 칸이 없음)
     bad((n) => { n[JS]!.js = { source: 5 } })
   })
-  it('살아 있는 계산: 상자가 준 값이 아래로 흐른다(입력은 그래프대로 받음) · 상자가 없으면 0 · 잠깐 끄면 0', () => {
-    const p = wired(), book = new SimLive(), seen: number[] = []
-    book.jsBox = (_id, source, x) => { expect(source).toBe(JS_BOX_START); seen.push(x); return 0.25 }
-    let live = book.step(p, 1, 1 / 60); live = book.step(p, 1 + 1 / 60, 1 / 60)
-    expect(live.get(JS)).toBe(0.25); expect(live.get(PROBE)).toBe(0.25)
-    expect(seen.at(-1)).toBeCloseTo(controlAt(p, JS, 'in', 1 + 1 / 60, undefined, live), 12)
-    expect(controlAt(p, FM_NODE, 'mod', 1 + 1 / 60, undefined, live)).toBeCloseTo(0.25, 12)
-    expect(book.step(p, 1.1, 1 / 60, new Set([JS])).get(JS)).toBe(0)
+  it('살아 있는 계산: 바퀴 처음에 상자의 "지금 값"을 읽어 아래로 흘리고, 바퀴 끝에 입력을 그래프대로 보낸다 · 상자가 없으면 0 · 잠깐 끄면 0', () => {
+    const p = wired(), book = new SimLive(), sent: number[] = []; let now = 0.25
+    book.jsBox = { read: (_id, source) => { expect(source).toBe(JS_BOX_START); return now }, send: (_id, _s, x) => { sent.push(x) } }
+    const live = book.step(p, 1, 1 / 60)
+    expect(live.get(JS)).toBe(0.25); expect(live.get(PROBE)).toBe(0.25) // 같은 바퀴의 다른 노드가 읽음
+    expect(sent.at(-1)).toBeCloseTo(controlAt(p, JS, 'in', 1, undefined, live), 12)
+    expect(controlAt(p, FM_NODE, 'mod', 1, undefined, live)).toBeCloseTo(0.25, 12)
+    expect(book.step(p, 1.1, 1 / 60, new Set([JS])).get(JS)).toBe(0); expect(sent.at(-1)).toBe(0)
+    // 검토가 찾은 것: 사람이 다시 막거나 글이 바뀌면(상자가 0을 줌) 바로 다음 바퀴부터 0 — 여기에 남아 있는 값이 없다. 걸음이 아닌 바퀴(dt 0)도 같음
+    now = 0; expect(book.step(p, 1.2, 1 / 60).get(JS)).toBe(0); expect(book.step(p, 1.2, 0).get(JS)).toBe(0); expect(book.step(p, 1.3, 1 / 60).get(PROBE)).toBe(0)
+    const n = sent.length; now = 0.5; expect(book.step(p, 1.3, 0).get(JS)).toBe(0.5); expect(sent.length).toBe(n) // 걸음이 아니면 읽기만(보내지 않음)
+    now = Number.NaN; expect(book.step(p, 1.4, 1 / 60).get(JS)).toBe(0) // 숫자가 아닌 것은 0
     const none = new SimLive(); none.step(p, 1, 1 / 60); expect(none.step(p, 1.02, 1 / 60).get(JS) ?? 0).toBe(0)
-    book.jsBox = () => Number.NaN; expect(book.step(p, 1.2, 1 / 60).get(JS)).toBe(0) // 숫자가 아닌 것은 0
     expect(controlAt(p, FM_NODE, 'mod', 1)).toBe(0) // 살아 있는 값 없이(미리 계산·내보내기)는 0 — 자바스크립트를 여기서 돌리지 않음
   })
   it('원인 따라가기: 자유 코드를 거쳐 위쪽(Mapper·바람)까지 닿고, 영향 계산은 "다시 계산할 수 없음(상태·바깥을 거침)"으로 정직하게', () => {
