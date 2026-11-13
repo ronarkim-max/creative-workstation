@@ -34,7 +34,7 @@ async function render(p: Project, seconds: number, sampleRate: number, js: Rende
   const book = new SimLive(), dt = 1 / 30
   const hasJs = !!js && p.composition.nodeOrder.some((id) => isJsBox(p.composition.nodes[id]))
   if (hasJs) book.jsBox = js
-  let heard = 0
+  let heard = 0, failure: unknown = null
   const tick = (k: number) => {
     const t = (k + 1) * dt, live = book.step(p, t, dt)
     const { voices } = fmVoices(p, t, (id) => plugFactor(p, id, t), undefined, live), ev = exprVoices(p, t, undefined, live)
@@ -48,9 +48,11 @@ async function render(p: Project, seconds: number, sampleRate: number, js: Rende
   for (let k = 0; k < steps; k++) {
     const at = (k + 1) * dt
     if (at >= secs) break
-    void ctx.suspend(at).then(async () => { tick(k); if (hasJs) await js!.settle(); return ctx.resume() })
+    // 이 안에서 무엇이 던져져도 그리기는 다시 이어 간다(멈춘 채 영영 안 끝나지 않게) — 던져진 것은 끝난 뒤 알린다
+    void ctx.suspend(at).then(async () => { try { tick(k); if (hasJs) await js!.settle() } catch (e) { failure ??= e } finally { await ctx.resume() } }).catch((e: unknown) => { failure ??= e })
   }
   const pcm = (await ctx.startRendering()).getChannelData(0)
+  if (failure) throw failure instanceof Error ? failure : new Error(String(failure))
   let peak = 0, sum = 0
   for (const v of pcm) { const a = Math.abs(v); if (a > peak) peak = a; sum += v * v }
   let cross = 0; const from = Math.min(pcm.length, Math.round(0.5 * sampleRate))
