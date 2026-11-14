@@ -97,11 +97,27 @@ function cleanPrinciples(v: unknown): { principles?: KnowledgeRecord[] } {
   const out = v.map(cleanKnowledge).filter((k): k is KnowledgeRecord => k !== null).slice(-MAX_PRINCIPLES)
   return out.length ? { principles: out } : {}
 }
-/** 원리 기록 하나를 더함(같은 principleId면 바꿈 — 도구 판 링크는 합침) */
+/**
+ * 원리 기록 하나를 더함(같은 principleId면 바꿈 — 도구 판 링크는 합침).
+ * CW-1002(상한이 창작 기록을 말없이 지우지 않게): 가득 찼으면 **도구가 가리키지 않는** 가장 오래된 기록 하나만 비킨다. 모두 도구가 가리키는 기록이면
+ * 옛 것을 지우지 않고 새 기록을 넣지 않는다(작품에 넣은 식 노드는 그대로). 어느 쪽이든 `principleCapNote`가 사람에게 할 말을 준다.
+ */
 export function addPrinciple(state: LibraryState, rec: KnowledgeRecord): LibraryState {
-  const old = (state.principles ?? []).find((k) => k.principleId === rec.principleId)
+  const all = state.principles ?? []
+  const old = all.find((k) => k.principleId === rec.principleId)
   const merged = old ? { ...rec, linkedSkillRevisions: [...new Set([...(old.linkedSkillRevisions ?? []), ...(rec.linkedSkillRevisions ?? [])])] } : rec
-  return { ...state, principles: [...(state.principles ?? []).filter((k) => k.principleId !== rec.principleId), merged].slice(-MAX_PRINCIPLES) }
+  const rest = all.filter((k) => k.principleId !== rec.principleId)
+  if (rest.length < MAX_PRINCIPLES) return { ...state, principles: [...rest, merged] }
+  const free = rest.findIndex((k) => !(k.linkedSkillRevisions ?? []).length)
+  if (free < 0) return state // 모두 도구가 쓰는 기록 — 지우지 않음(새 기록은 안 들어감)
+  return { ...state, principles: [...rest.slice(0, free), ...rest.slice(free + 1), merged] }
+}
+/** addPrinciple 전·후를 보고 상한 때문에 생긴 일을 사람 말로(없으면 null) */
+export function principleCapNote(before: LibraryState, after: LibraryState, rec: KnowledgeRecord): string | null {
+  const b = before.principles ?? [], a = after.principles ?? []
+  if (!a.some((k) => k.principleId === rec.principleId)) return `원리 기록이 ${MAX_PRINCIPLES}개로 가득 차 있고 모두 도구가 쓰고 있어 이번 원리는 기록에 넣지 못했어요(작품에 넣은 것은 그대로) — 안 쓰는 도구를 지우면 자리가 나요`
+  const gone = b.find((k) => !a.some((x) => x.principleId === k.principleId))
+  return gone ? `원리 기록이 ${MAX_PRINCIPLES}개로 가득 차 도구가 쓰지 않는 가장 오래된 기록 하나를 비웠어요: ${gone.claim.slice(0, 60)}` : null
 }
 /** 모양만 확인(실행 전 늘 dry-run이 다시 검사). 등록 상태는 시험 기록이 있어야만 유지 — 손으로 고친 파일이 시험 없이 'registered'가 되지 않게 */
 function cleanSkills(v: unknown): { skills?: Skill[] } {
