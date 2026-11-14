@@ -28,11 +28,22 @@ describe('자유 코드 다시 계산 — 결과 귀속', () => {
   })
 })
 
+describe('자유 코드 다시 계산 — 어느 글로 낸 결과인가(3차)', () => {
+  it('결과에는 그 실행의 표시(tag)가 붙고, 늦게 끝난 옛 실행의 표시로 바뀌지 않음', async () => {
+    const states: RunState<string>[] = [], run = latestRunner<string>((s) => states.push(s))
+    const a = deferred<string>(), b = deferred<string>()
+    run.start(() => a.p, 'A글'); run.start(() => b.p, 'B글'); b.res('B'); await tick(); a.res('A'); await tick()
+    expect(states.at(-1)).toEqual({ r: 'B', busy: false, error: null, tag: 'B글' })
+  })
+})
+
 describe('자유 코드 다시 계산 — 기록과 견주기', () => {
   it('기록이 없는 바퀴(null)는 다시 계산이 0이어도 "같음"으로 세지 않고 따로 셈 · 바퀴 수 차이도 따로', () => {
-    expect(compareJs([1, null, 0, 2], [1, 0, 0, 3, 9])).toEqual({ pairs: 3, same: 2, max: 1, noRecord: 1, extra: 1 })
-    expect(compareJs([], [0, 0])).toEqual({ pairs: 0, same: 0, max: 0, noRecord: 0, extra: 2 })
-    expect(compareJs([Number.NaN], [Number.NaN])).toMatchObject({ pairs: 0, noRecord: 1 })
+    expect(compareJs([1, null, 0, 2], [1, 0, 0, 3, 9])).toEqual({ pairs: 3, same: 2, max: 1, noRecord: 1, badResult: 0, extra: 1 })
+    expect(compareJs([], [0, 0])).toEqual({ pairs: 0, same: 0, max: 0, noRecord: 0, badResult: 0, extra: 2 })
+    expect(compareJs([Number.NaN], [Number.NaN])).toMatchObject({ pairs: 0, noRecord: 1, badResult: 0 })
+    // 3차: 기록은 있는데 다시 계산한 값이 수가 아니면 "기록 없음"이 아니라 따로
+    expect(compareJs([1, 2], [Number.NaN, 2])).toEqual({ pairs: 1, same: 1, max: 0, noRecord: 0, badResult: 1, extra: 0 })
   })
 })
 

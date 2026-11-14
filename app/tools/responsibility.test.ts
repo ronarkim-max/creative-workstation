@@ -32,6 +32,17 @@ const EXECUTORS: Record<string, string> = {
   'AudioWorklet:cw-tap': '소리 듣기 탭(들린 소리 기록)', 'AudioWorklet:cw-expr-voice': '식 소리(WebAssembly) 한 목소리 처리기',
 }
 const INDEXED_DB = ['라이브러리 파일 저장소(library-backend) — 라이브러리와 같은 내용의 저장 자리']
+/** 결과 계산 한 바퀴 = SimLive 하나(책임 지도 "결과 계산 한 바퀴"). 그것을 새로 만드는 곳 = 같은 엔진을 다른 목적으로 돌리는 곳 */
+const SIMLIVE_USERS: Record<string, string> = {
+  'app/App.tsx': '화면의 결과 바퀴', 'app/result-stage.tsx': '버전 나란히 화면의 결과 바퀴', 'app/render-wav.ts': '소리 내보내기(WAV)',
+  'loop/trajectory.ts': '기록으로 다시 돌리기(재현 검사·자유 코드 다시 계산)', 'loop/adopt-compare.ts': '버전 비교·부분 채택 재기', 'loop/port-run.ts': '이식 미리 돌리기',
+  'loop/ai-observe.ts': 'AI·사람 변경 관찰', 'loop/live-clip.ts': 'Live 클립 만들기', 'loop/sim-live.ts': '원인 실험(빼 보고 다시 돌리기)',
+}
+/** 데스크톱 껍데기가 디스크에 쓰는 곳(책임 지도 3절) — 새로 생기면 지도에 적고 더한다 */
+const DESKTOP_WRITES: Record<string, string> = {
+  'boot-log.cjs': '켤 때 기록(진단)', 'connections-live-max.cjs': 'Live로 보낼 소리 파일·Max 규칙 패치(있는 파일은 덮지 않음)', 'library-store.cjs': '라이브러리 파일 저장소(작품 데이터)',
+  'link-token.cjs': '연결 비밀 값(PORT-TOKEN)', 'live-soak.cjs': 'Live 장시간 시험 기록(시험용)', 'source-intake.cjs': '외부 파일 받아들인 기록',
+}
 const PANELS: Record<string, string> = { outline: '작품 목록', structure: '구조 편집', inspector: '속성', ai: 'AI 요청', experiment: '실험 비교', review: '변경 검토', external: '외부 연결' }
 
 describe('CW-006 책임 지도 ↔ 코드', () => {
@@ -54,5 +65,16 @@ describe('CW-006 책임 지도 ↔ 코드', () => {
   })
   it('전역 패널(FreePanel)은 이 일곱 개뿐 — 새 기능은 기존 패널 안 자리로(새 전역 탭을 만들지 않음)', () => {
     expect(found(/FreePanel id="([\w-]+)"/g)).toEqual(Object.keys(PANELS).sort())
+  })
+  it('결과 계산은 엔진 하나(SimLive) — 그것을 만드는 곳은 이 목록뿐이고, 다른 곳에 project를 한 바퀴 계산하는 클래스가 없다', () => {
+    expect(all.filter(({ s }) => /new SimLive\(/.test(s)).map(({ p }) => p).sort()).toEqual(Object.keys(SIMLIVE_USERS).sort())
+    const stepper = all.filter(({ p, s }) => p !== 'loop/sim-live.ts' && /class \w+[^{]*\{[\s\S]*?\n\s+step\((?:p|project)\s*:\s*Project/.test(s)).map(({ p }) => p)
+    expect(stepper, '작품 전체를 한 바퀴 계산하는 다른 클래스').toEqual([])
+  })
+  it('데스크톱이 디스크에 쓰는 파일은 이 목록뿐(작품 데이터는 라이브러리 저장소 하나)', () => {
+    const DESK = new URL('../../desktop/', import.meta.url).pathname
+    const writers = readdirSync(DESK).filter((f) => f.endsWith('.cjs') && !f.includes('.test.')).filter((f) => /\b(writeFileSync|appendFileSync|renameSync|createWriteStream|writeFile|copyFileSync|copyFile|cpSync)\(/.test(readFileSync(join(DESK, f), 'utf8'))).sort()
+    expect(writers).toEqual(Object.keys(DESKTOP_WRITES).sort())
+    expect(Object.values(DESKTOP_WRITES).filter((v) => v.includes('작품 데이터'))).toHaveLength(1)
   })
 })

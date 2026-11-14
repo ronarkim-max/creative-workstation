@@ -1,11 +1,11 @@
 # 파일 색인 (CW-001) — 기계가 만든 목록
 
-기준: 커밋 `f47b8bc` 위의 작업 트리 · git이 따라가는 파일 1008개(이 색인 파일 자신은 뺌) · 만든 도구 `app/tools/file-index.ts`(`--check`로 지금 트리와 견줌).
+기준: 커밋 `b41ff83` 위의 작업 트리 · git이 따라가는 파일 1017개(이 색인 파일 자신은 뺌) · 만든 도구 `app/tools/file-index.ts`(`--check`로 지금 트리와 견줌).
 
 **읽는 법(혼동하지 않게):** "종류"는 도구가 바이트를 읽어 잰 것이다 — text(앞 8KB에 0 바이트 없음) · binary · unread(읽기 오류, 이유를 적음).
 **이 색인은 "내용을 누가 검토·검증했다"는 뜻이 아니다.** 검증된 내용은 시험 목록(`app/test-inventory.json`)과 `STATUS_REGISTRY.md`가 따로 말한다. 무시된 파일·빌드 산출물·외부 자료는 여기 없다(미조회).
 
-합계: text 923 · binary 85 · unread 0
+합계: text 932 · binary 85 · unread 0
 
 | 폴더(둘째 단계까지) | 파일 수 |
 |---|---|
@@ -15,7 +15,7 @@
 | app/.gitignore | 1 |
 | app/.oxlintrc.json | 1 |
 | app/README.md | 1 |
-| app/e2e | 67 |
+| app/e2e | 69 |
 | app/e2e-electron | 4 |
 | app/fixtures | 10 |
 | app/index.html | 1 |
@@ -25,9 +25,9 @@
 | app/playwright.packaged.config.ts | 1 |
 | app/public | 1 |
 | app/pw-cw004.config.ts | 1 |
-| app/src | 401 |
+| app/src | 405 |
 | app/test-inventory.json | 1 |
-| app/tools | 38 |
+| app/tools | 39 |
 | app/tsconfig.app.json | 1 |
 | app/tsconfig.json | 1 |
 | app/tsconfig.node.json | 1 |
@@ -78,7 +78,7 @@
 | docs/archive | 29 |
 | docs/guides | 2 |
 | docs/research | 3 |
-| docs/working | 300 |
+| docs/working | 302 |
 | integrations/.gitignore | 1 |
 | integrations/README.md | 1 |
 | integrations/blender-start.ps1 | 1 |
@@ -109,7 +109,7 @@
 
 | 경로 | 종류 | 바이트 |
 |---|---|---|
-| `.claude/ralph-loop.local.md` | text | 1631 |
+| `.claude/ralph-loop.local.md` | text | 859 |
 | `.gitattributes` | text | 354 |
 | `.github/workflows/check.yml` | text | 3287 |
 | `.github/workflows/windows.yml` | text | 10400 |
@@ -137,6 +137,7 @@
 | `app/e2e/cw309-resources.spec.ts` | text | 4900 |
 | `app/e2e/cw506-cut.spec.ts` | text | 5030 |
 | `app/e2e/cw604-tool-missing.spec.ts` | text | 4571 |
+| `app/e2e/cw903-number-fields.spec.ts` | text | 3191 |
 | `app/e2e/cw906-curve-keys.spec.ts` | text | 4949 |
 | `app/e2e/cw906-typing.spec.ts` | text | 3263 |
 | `app/e2e/dock.spec.ts` | text | 4054 |
@@ -172,6 +173,7 @@
 | `app/e2e/node-tools.spec.ts` | text | 18176 |
 | `app/e2e/notice-swallow.spec.ts` | text | 13189 |
 | `app/e2e/pick-structure-trace.spec.ts` | text | 6572 |
+| `app/e2e/pk05-dpr.spec.ts` | text | 1955 |
 | `app/e2e/pk19-access.spec.ts` | text | 22830 |
 | `app/e2e/port-mount.spec.ts` | text | 4469 |
 | `app/e2e/port.spec.ts` | text | 4691 |
@@ -230,8 +232,8 @@
 | `app/src/app/audio-select.tsx` | text | 17145 |
 | `app/src/app/auto-hide.test.ts` | text | 2580 |
 | `app/src/app/auto-hide.ts` | text | 2273 |
-| `app/src/app/bench-js.test.ts` | text | 4486 |
-| `app/src/app/bench-js.tsx` | text | 9675 |
+| `app/src/app/bench-js.test.ts` | text | 5336 |
+| `app/src/app/bench-js.tsx` | text | 11470 |
 | `app/src/app/branch-notes.test.ts` | text | 3201 |
 | `app/src/app/branch-notes.ts` | text | 5060 |
 | `app/src/app/bridges.ts` | text | 5103 |
@@ -243,6 +245,7 @@
 | `app/src/app/context-menu.tsx` | text | 3030 |
 | `app/src/app/control-bar.tsx` | text | 1440 |
 | `app/src/app/cube.ts` | text | 1065 |
+| `app/src/app/cw407-coverage.test.ts` | text | 3524 |
 | `app/src/app/design.css` | text | 31263 |
 | `app/src/app/dock-model.test.ts` | text | 8231 |
 | `app/src/app/dock-model.ts` | text | 4294 |
@@ -263,8 +266,8 @@
 | `app/src/app/fit-workspace.tsx` | text | 8388 |
 | `app/src/app/form-render.ts` | text | 9764 |
 | `app/src/app/four-panel.tsx` | text | 3654 |
-| `app/src/app/fragment-bench.test.tsx` | text | 7971 |
-| `app/src/app/fragment-bench.tsx` | text | 27796 |
+| `app/src/app/fragment-bench.test.tsx` | text | 10290 |
+| `app/src/app/fragment-bench.tsx` | text | 30440 |
 | `app/src/app/fragment-state-feedback.test.ts` | text | 11517 |
 | `app/src/app/fragment-state-feedback.ts` | text | 3272 |
 | `app/src/app/fragment-state-history.test.ts` | text | 42580 |
@@ -282,7 +285,7 @@
 | `app/src/app/knob-style.ts` | text | 1141 |
 | `app/src/app/library-backend.test.ts` | text | 5011 |
 | `app/src/app/library-backend.ts` | text | 6424 |
-| `app/src/app/library-capture.ts` | text | 7429 |
+| `app/src/app/library-capture.ts` | text | 8568 |
 | `app/src/app/library-hooks.ts` | text | 4465 |
 | `app/src/app/library-paste.ts` | text | 7349 |
 | `app/src/app/links-doc.ts` | text | 2088 |
@@ -290,14 +293,14 @@
 | `app/src/app/list-selection.ts` | text | 1694 |
 | `app/src/app/local-ai-error.test.ts` | text | 905 |
 | `app/src/app/local-ai-error.ts` | text | 806 |
-| `app/src/app/loop-ui.tsx` | text | 39344 |
+| `app/src/app/loop-ui.tsx` | text | 39743 |
 | `app/src/app/manual-data.test.ts` | text | 4396 |
 | `app/src/app/manual-data.ts` | text | 14191 |
 | `app/src/app/manual-panel.tsx` | text | 2394 |
 | `app/src/app/manual-truth.test.ts` | text | 4175 |
 | `app/src/app/maxpat-file-taker.tsx` | text | 16372 |
 | `app/src/app/medium.ts` | text | 418 |
-| `app/src/app/merge-ui.tsx` | text | 11398 |
+| `app/src/app/merge-ui.tsx` | text | 11549 |
 | `app/src/app/mesh-panel.tsx` | text | 6360 |
 | `app/src/app/mesh-runner.test.ts` | text | 8521 |
 | `app/src/app/mesh-runner.ts` | text | 18819 |
@@ -311,6 +314,7 @@
 | `app/src/app/notice-queue.ts` | text | 5233 |
 | `app/src/app/notice-toast.tsx` | text | 3429 |
 | `app/src/app/notices.tsx` | text | 5036 |
+| `app/src/app/number-field.tsx` | text | 2704 |
 | `app/src/app/object-ui.tsx` | text | 26600 |
 | `app/src/app/pane-refit.test.ts` | text | 731 |
 | `app/src/app/pane-refit.ts` | text | 1704 |
@@ -345,14 +349,14 @@
 | `app/src/app/route-ui.tsx` | text | 20777 |
 | `app/src/app/route-undo.test.ts` | text | 14159 |
 | `app/src/app/route-undo.ts` | text | 16769 |
-| `app/src/app/scene-bar.tsx` | text | 7805 |
+| `app/src/app/scene-bar.tsx` | text | 7597 |
 | `app/src/app/shadow-apply.test.ts` | text | 5382 |
 | `app/src/app/shadow-apply.ts` | text | 3803 |
 | `app/src/app/skill-tools.tsx` | text | 20471 |
 | `app/src/app/sound-ui.tsx` | text | 2999 |
 | `app/src/app/sparkline.tsx` | text | 935 |
 | `app/src/app/stream-ui.tsx` | text | 2664 |
-| `app/src/app/structure-live-takers.tsx` | text | 26228 |
+| `app/src/app/structure-live-takers.tsx` | text | 26236 |
 | `app/src/app/structure.tsx` | text | 28809 |
 | `app/src/app/td-filmstrip.tsx` | text | 1645 |
 | `app/src/app/td-pick-structure-link.test.tsx` | text | 4228 |
@@ -420,12 +424,13 @@
 | `app/src/loop/cw309-resources.test.ts` | text | 3699 |
 | `app/src/loop/cw504-open-kinds.test.ts` | text | 3541 |
 | `app/src/loop/cw506-cut.test.ts` | text | 3834 |
-| `app/src/loop/cw601-port.test.ts` | text | 6248 |
+| `app/src/loop/cw601-port.test.ts` | text | 8901 |
 | `app/src/loop/cw603-media.test.ts` | text | 4980 |
+| `app/src/loop/cw607-generation.test.ts` | text | 2732 |
 | `app/src/loop/evidence-observer.test.ts` | text | 2649 |
 | `app/src/loop/evidence-observer.ts` | text | 22030 |
-| `app/src/loop/executor-contract.test.ts` | text | 11457 |
-| `app/src/loop/executor-contract.ts` | text | 13521 |
+| `app/src/loop/executor-contract.test.ts` | text | 15998 |
+| `app/src/loop/executor-contract.ts` | text | 18556 |
 | `app/src/loop/expr-picture.test.ts` | text | 10081 |
 | `app/src/loop/expr-picture.ts` | text | 7328 |
 | `app/src/loop/expr-voice.test.ts` | text | 19837 |
@@ -452,6 +457,7 @@
 | `app/src/loop/fragment.test.ts` | text | 9255 |
 | `app/src/loop/fragment.ts` | text | 9040 |
 | `app/src/loop/frame-times.ts` | text | 885 |
+| `app/src/loop/generation-proof.ts` | text | 4153 |
 | `app/src/loop/gesture-control.ts` | text | 2101 |
 | `app/src/loop/groove.test.ts` | text | 8203 |
 | `app/src/loop/groove.ts` | text | 9322 |
@@ -483,7 +489,7 @@
 | `app/src/loop/maxpat-source.test.ts` | text | 4938 |
 | `app/src/loop/maxpat-source.ts` | text | 13914 |
 | `app/src/loop/merge.test.ts` | text | 8228 |
-| `app/src/loop/merge.ts` | text | 17940 |
+| `app/src/loop/merge.ts` | text | 19431 |
 | `app/src/loop/mesh.test.ts` | text | 7548 |
 | `app/src/loop/mesh.ts` | text | 17087 |
 | `app/src/loop/mic-input.test.ts` | text | 4414 |
@@ -610,7 +616,7 @@
 | `app/src/worklets/cw-tap.ts` | text | 3041 |
 | `app/src/worklets/url.test.ts` | text | 683 |
 | `app/src/worklets/url.ts` | text | 1114 |
-| `app/test-inventory.json` | text | 373430 |
+| `app/test-inventory.json` | text | 378180 |
 | `app/tools/ai-loop-compare.test.ts` | text | 8008 |
 | `app/tools/ai-loop-compare.ts` | text | 12623 |
 | `app/tools/arch-budget.json` | text | 794 |
@@ -620,8 +626,8 @@
 | `app/tools/check-changed.ts` | text | 7054 |
 | `app/tools/csp-parity.test.ts` | text | 997 |
 | `app/tools/csp.test.ts` | text | 1415 |
-| `app/tools/cw.test.ts` | text | 6935 |
-| `app/tools/cw.ts` | text | 9610 |
+| `app/tools/cw.test.ts` | text | 7342 |
+| `app/tools/cw.ts` | text | 10085 |
 | `app/tools/cw906-pointer.test.ts` | text | 3803 |
 | `app/tools/docs-rules.test.ts` | text | 1633 |
 | `app/tools/e2e-impact.ts` | text | 2536 |
@@ -640,7 +646,8 @@
 | `app/tools/passed.ts` | text | 2662 |
 | `app/tools/pd11-shots.ts` | text | 2511 |
 | `app/tools/pk19-a11y-action.mjs` | text | 5084 |
-| `app/tools/responsibility.test.ts` | text | 5287 |
+| `app/tools/registry-tally.test.ts` | text | 2461 |
+| `app/tools/responsibility.test.ts` | text | 7832 |
 | `app/tools/since.ts` | text | 3264 |
 | `app/tools/soak.mjs` | text | 4479 |
 | `app/tools/source-gate-core.ts` | text | 16915 |
@@ -732,7 +739,7 @@
 | `docs/research/R-UI001-T01-stack.md` | text | 4758 |
 | `docs/research/R-UI001-T03-command-undo.md` | text | 9441 |
 | `docs/working/ARCH_T03_MODEL_COMMAND.md` | text | 16577 |
-| `docs/working/BASELINE_AND_RESPONSIBILITY_20261114.md` | text | 5913 |
+| `docs/working/BASELINE_AND_RESPONSIBILITY_20261114.md` | text | 7004 |
 | `docs/working/BENCHMARK_WORKS_CW007.md` | text | 3898 |
 | `docs/working/BORROWING_LEDGER.md` | text | 12883 |
 | `docs/working/BUGFIX_PLAN_20261106.md` | text | 14996 |
@@ -742,7 +749,8 @@
 | `docs/working/CONTINUOUS_CREATIVE_DESIGN_CHARTER_20261105.md` | text | 12880 |
 | `docs/working/CONTINUOUS_CREATIVE_DESIGN_INDEX_20261105.md` | text | 5492 |
 | `docs/working/CREATIVE_TECHNOLOGY_RESEARCH_PHILOSOPHY.md` | text | 15963 |
-| `docs/working/CURRENT_STATE.md` | text | 154269 |
+| `docs/working/CURRENT_STATE.md` | text | 157941 |
+| `docs/working/CW607_THIRD_PARTY_CHECK_20261114.md` | text | 3475 |
 | `docs/working/DECISIONS_CURRENT.md` | text | 46496 |
 | `docs/working/DECISION_REQUESTS.md` | text | 36744 |
 | `docs/working/DESIGN_CLAUDE_20261103.md` | text | 20036 |
@@ -791,15 +799,16 @@
 | `docs/working/PR8_REVIEW_FOLLOWUP.md` | text | 3769 |
 | `docs/working/PROJECT_VISION.md` | text | 3730 |
 | `docs/working/PROTOTYPE_REVIEW.md` | text | 2602 |
+| `docs/working/Q01_Q30_CROSSWALK_20261114.md` | text | 10518 |
 | `docs/working/R0_DEMO00_INVENTORY_20261111.md` | text | 18340 |
-| `docs/working/R4_LOOP_PROGRESS_20261114.md` | text | 14742 |
-| `docs/working/R4_PRECHECK_AUDIT_20261112.md` | text | 64875 |
-| `docs/working/R4_REVIEW_CODEX_20261114.md` | text | 5161 |
-| `docs/working/R4_TALLY_20261114.md` | text | 13645 |
+| `docs/working/R4_LOOP_PROGRESS_20261114.md` | text | 14880 |
+| `docs/working/R4_PRECHECK_AUDIT_20261112.md` | text | 66836 |
+| `docs/working/R4_REVIEW_CODEX_20261114.md` | text | 9233 |
+| `docs/working/R4_TALLY_20261114.md` | text | 15318 |
 | `docs/working/README.md` | text | 6380 |
 | `docs/working/REAL_APP_CHECKLIST.md` | text | 30273 |
 | `docs/working/ROADMAP_UI.md` | text | 12167 |
-| `docs/working/STATUS_REGISTRY.md` | text | 47771 |
+| `docs/working/STATUS_REGISTRY.md` | text | 48333 |
 | `docs/working/T03_1_IMPLEMENTATION.md` | text | 3024 |
 | `docs/working/TASKS.md` | text | 47226 |
 | `docs/working/TRUST_BOUNDARY_CW207.md` | text | 2836 |
@@ -809,7 +818,7 @@
 | `docs/working/UI003_DOCK_SLOTS.md` | text | 3136 |
 | `docs/working/UI003_FIT_RESIZE.md` | text | 3066 |
 | `docs/working/UI003_MANUAL_VIEWS.md` | text | 2950 |
-| `docs/working/USER_ACTION_QUEUE.md` | text | 24408 |
+| `docs/working/USER_ACTION_QUEUE.md` | text | 25562 |
 | `docs/working/USER_REQUIREMENTS_INTERVIEW.md` | text | 12636 |
 | `docs/working/UX_V0_SPEC.md` | text | 2929 |
 | `docs/working/VISUAL01_A_DESIGN.md` | text | 6722 |

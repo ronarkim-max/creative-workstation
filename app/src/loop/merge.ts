@@ -147,8 +147,17 @@ export const mergeTouches = touches
  * 고른 항목(take)을 지금 원래 작품(ours)에 넣는 작업 목록. 보호한 노드(protect)에 닿는 것은 뺀다.
  * 충돌 항목은 take에 있을 때만(사람이 "버전 것으로"를 고른 것). 원래 작품에 먼저 넣어 보고 안 되면 이유를 돌려준다.
  */
-export function mergeOps(ours: CommandState, theirs: Project, items: readonly MergeItem[], take: ReadonlySet<string>, protect: ReadonlySet<string>): { ok: true; ops: Op[]; skipped: number; applied: string[] } | { ok: false; message: string } {
-  const pick = items.filter((it) => take.has(it.key) && !((it.kind === 'node-add' || (it.kind === 'link' && it.op.type === 'link.route.add')) && it.conflict) && !touches(it).some((id) => protect.has(id)))
+/** 골랐지만 넣지 않은 까닭(독립 검토 Codex 11-14 3차: 보호 말고도 빠지는 까닭이 있음 — 기록·안내가 까닭을 틀리게 말하지 않게) */
+export type MergeExcluded = { key: string; why: 'protected' | 'conflict-node-add' | 'conflict-route-add' }
+export function mergeOps(ours: CommandState, theirs: Project, items: readonly MergeItem[], take: ReadonlySet<string>, protect: ReadonlySet<string>): { ok: true; ops: Op[]; skipped: number; applied: string[]; excluded: MergeExcluded[] } | { ok: false; message: string } {
+  const excluded: MergeExcluded[] = []
+  const pick = items.filter((it) => {
+    if (!take.has(it.key)) return false
+    if (it.kind === 'node-add' && it.conflict) { excluded.push({ key: it.key, why: 'conflict-node-add' }); return false }
+    if (it.kind === 'link' && it.op.type === 'link.route.add' && it.conflict) { excluded.push({ key: it.key, why: 'conflict-route-add' }); return false }
+    if (touches(it).some((id) => protect.has(id))) { excluded.push({ key: it.key, why: 'protected' }); return false }
+    return true
+  })
   const skipped = items.filter((it) => take.has(it.key)).length - pick.length
   const removing = new Set(pick.flatMap((it) => (it.kind === 'node-remove' ? [it.nodeId] : [])))
   const adding = new Set(pick.flatMap((it) => (it.kind === 'node-add' ? [it.nodeId] : [])))
@@ -170,7 +179,7 @@ export function mergeOps(ours: CommandState, theirs: Project, items: readonly Me
   if (!ops.length) return { ok: false, message: '합칠 것이 없어요(모두 빼거나 보호했어요).' }
   const dry = executeTransaction(ours, { id: 'merge-check', label: 'check', origin: 'user', ops })
   if (!dry.ok) return { ok: false, message: `원래 작품에 넣어 보니 안 돼요: ${dry.error.message}` }
-  return { ok: true, ops, skipped, applied: pick.map((it) => it.key) }
+  return { ok: true, ops, skipped, applied: pick.map((it) => it.key), excluded }
 }
 
 /**
@@ -196,18 +205,25 @@ export function mergeNeeds(ours: Project, items: readonly MergeItem[], take: Rea
  * 버전 것을 골랐어도 보호한 노드라 빠진 충돌은 "골랐지만 보호로 뺌"으로 따로. "왜" = 사람이 골랐다는 것까지(이유를 지어내지 않음).
  * 120자를 넘으면 라벨 목록을 줄이고 "외 n개"를 남긴다(숫자는 자르지 않음).
  */
-export function mergeRecord(versionName: string, items: readonly MergeItem[], take: ReadonlySet<string>, applied: ReadonlySet<string> = take): string {
+export const EXCLUDED_TEXT: Record<MergeExcluded['why'], string> = { protected: '보호한 노드라 뺌', 'conflict-node-add': '원래에도 같은 ID의 노드가 새로 생겨 넣지 않음', 'conflict-route-add': '원래에도 같은 ID의 잇기가 새로 생겨 넣지 않음' }
+export function mergeRecord(versionName: string, items: readonly MergeItem[], take: ReadonlySet<string>, applied: ReadonlySet<string> = take, excluded: readonly MergeExcluded[] = []): string {
   const conflicts = items.filter((it) => it.conflict)
   if (!conflicts.length) return `합치기: ${versionName}`.slice(0, 120)
   const inn = conflicts.filter((it) => applied.has(it.key)), dropped = conflicts.filter((it) => take.has(it.key) && !applied.has(it.key))
   const kept = conflicts.length - inn.length - dropped.length
-  const name = versionName.slice(0, 40)
-  const head = `합치기: ${name} · 충돌 ${conflicts.length}개 사람이 고름 — 버전 것 ${inn.length} · 원래 유지 ${kept}${dropped.length ? ` · 버전 것을 골랐지만 보호로 뺌 ${dropped.length}` : ''}`
-  if (!inn.length) return head.slice(0, 120)
+  // 빠진 까닭별 수(까닭을 모르면 "넣지 못함" — 지어내지 않음)
+  const why = new Map<string, number>()
+  for (const it of dropped) { const w = excluded.find((x) => x.key === it.key)?.why; const t = w ? EXCLUDED_TEXT[w] : '넣지 못함'; why.set(t, (why.get(t) ?? 0) + 1) }
+  const tail = `충돌 ${conflicts.length}개 사람이 고름 — 버전 것 ${inn.length} · 원래 유지 ${kept}${[...why].map(([t, n]) => ` · 버전 것을 골랐지만 ${t} ${n}`).join('')}`
+  // 숫자가 든 꼬리는 자르지 않는다: 버전 이름을 먼저 줄인다
+  const room = 120 - `합치기:  · ${tail}`.length
+  const name = room >= versionName.length ? versionName : room > 1 ? `${versionName.slice(0, room - 1)}…` : ''
+  const head = `합치기: ${name} · ${tail}`
+  if (!inn.length || head.length > 120) return head
   for (let n = inn.length; n >= 0; n--) {
     const more = inn.length - n, list = inn.slice(0, n).map((it) => it.label).join(', ')
     const s = `${head} (버전 것: ${list}${more ? `${n ? ' ' : ''}외 ${more}개` : ''})`
     if (s.length <= 120) return s
   }
-  return head.slice(0, 120)
+  return head
 }

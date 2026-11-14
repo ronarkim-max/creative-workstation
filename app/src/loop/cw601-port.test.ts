@@ -7,7 +7,7 @@ import { createDocumentStore } from '../model/history.ts'
 import type { Op } from '../model/commands.ts'
 import { simExampleProject, SIM_NODE_TEMPLATE_ID as SIM } from './particles.ts'
 import { exprNode } from './templates.ts'
-import { mergeOps, mergePlan, mergeRecord } from './merge.ts'
+import { mergeOps, mergePlan, mergeRecord, type MergeExcluded } from './merge.ts'
 
 let n = 0
 const tx = (ops: Op[]) => ({ id: `t${++n}`, label: 'x', origin: 'user' as const, ops })
@@ -56,9 +56,35 @@ describe('CW-601 채택 기록(독립 검토 Codex 11-14)', () => {
     expect(mergeRecord('실험', [] as never, new Set())).toBe('합치기: 실험')
     expect(mergeRecord('긴 이름'.repeat(40), items, new Set(['a'])).length).toBeLessThanOrEqual(120)
     // 독립 검토 2차: 기록은 실제로 들어간 것 기준 — 버전 것을 골랐지만 보호로 빠진 충돌은 따로 · 길면 라벨을 줄이고 "외 n개"(숫자는 안 자름)
-    expect(mergeRecord('실험', items, new Set(['a', 'b']), new Set(['b']))).toBe('합치기: 실험 · 충돌 2개 사람이 고름 — 버전 것 1 · 원래 유지 0 · 버전 것을 골랐지만 보호로 뺌 1 (버전 것: Rate)')
+    expect(mergeRecord('실험', items, new Set(['a', 'b']), new Set(['b']), [{ key: 'a', why: 'protected' }])).toBe('합치기: 실험 · 충돌 2개 사람이 고름 — 버전 것 1 · 원래 유지 0 · 버전 것을 골랐지만 보호한 노드라 뺌 1 (버전 것: Rate)')
     const many = Array.from({ length: 12 }, (_, i) => ({ kind: 'param', key: `k${i}`, label: `아주 긴 파라미터 이름 ${i}`, conflict: true })) as never
     const keys = new Set(Array.from({ length: 12 }, (_, i) => `k${i}`)), long = mergeRecord('실험', many, keys)
     expect(long.length).toBeLessThanOrEqual(120); expect(long).toContain('버전 것 12'); expect(long).toMatch(/외 \d+개\)$/)
   })
 })
+describe('CW-601 빠진 까닭(독립 검토 Codex 11-14 3차)', () => {
+  it('보호가 아닌 까닭으로 빠진 충돌을 "보호로 뺌"이라 적지 않음 · 까닭을 모르면 "넣지 못함" · 머리글이 길어도 숫자는 자르지 않고 버전 이름을 줄임', () => {
+    const items = [{ kind: 'node-add', key: 'n', label: '새 노드', conflict: true }, { kind: 'param', key: 'p', label: 'Rate', conflict: true }, { kind: 'param', key: 'q', label: 'Seed', conflict: true }] as never
+    const ex: MergeExcluded[] = [{ key: 'n', why: 'conflict-node-add' }]
+    const r = mergeRecord('실험', items, new Set(['n', 'p', 'q']), new Set(['p']), ex)
+    expect(r).toContain('버전 것 1'); expect(r).toContain('원래에도 같은 ID의 노드가 새로 생겨 넣지 않음 1'); expect(r).not.toContain('보호'); expect(r).toContain('넣지 못함 1')
+    const long = mergeRecord('아주 긴 버전 이름'.repeat(12), items, new Set(['n', 'p', 'q']), new Set(['p']), ex)
+    expect(long.length).toBeLessThanOrEqual(120); expect(long).toContain('충돌 3개'); expect(long).toContain('버전 것 1'); expect(long).toContain('넣지 못함 1'); expect(long).toContain('…')
+  })
+  it('mergeOps가 빠진 까닭을 돌려준다: 충돌인 노드 더하기 · 보호한 노드', () => {
+    const base = simExampleProject(), ours = structuredClone(base), theirs = structuredClone(base)
+    const n = { ...structuredClone(base.composition.nodes['node-mapper']!), id: 'dup', label: '버전 노드' }
+    ;(theirs.composition.nodes as Record<string, unknown>).dup = n; theirs.composition.nodeOrder.push('dup'); theirs.layout.nodes.dup = { x: 0, y: 0 }
+    ;(ours.composition.nodes as Record<string, unknown>).dup = { ...n, label: '원래 노드' }; ours.composition.nodeOrder.push('dup'); ours.layout.nodes.dup = { x: 0, y: 0 }
+    theirs.composition.nodes['node-mapper']!.params[0]!.base = 0.33
+    const items = mergePlan(base, ours, theirs), store = createDocumentStore(ours)
+    const add = items.find((it) => it.kind === 'node-add')!, par = items.find((it) => it.kind === 'param')!
+    expect(add.conflict).toBe(true)
+    const r = mergeOps(store.getCommittedState(), theirs, items, new Set([add.key, par.key]), new Set())
+    if (!r.ok) throw new Error(r.message)
+    expect(r.excluded).toEqual([{ key: add.key, why: 'conflict-node-add' }]); expect(r.applied).toEqual([par.key])
+    const p2 = mergeOps(store.getCommittedState(), theirs, items, new Set([par.key]), new Set(['node-mapper']))
+    expect(p2.ok).toBe(false) // 보호해서 넣을 것이 없음
+  })
+})
+
