@@ -1,0 +1,49 @@
+/**
+ * CW-601 "서로 다른 편집을 자동 합칠 수 있지만 같은 리소스/port/실제 외부 오브젝트 충돌은 사용자에게 보여주며 어떤 버전을 왜 채택했는지 남는다" — **같은 포트**.
+ * 등급: unit(진짜 문서 기록·명령·병합 계획). 값·식·이름·외부 잇기의 충돌은 merge.test.ts에 있음 — 여기는 하나만 받는 입력을 양쪽이 다른 곳에 이은 경우.
+ */
+import { describe, expect, it } from 'vitest'
+import { createDocumentStore } from '../model/history.ts'
+import type { Op } from '../model/commands.ts'
+import { simExampleProject, SIM_NODE_TEMPLATE_ID as SIM } from './particles.ts'
+import { exprNode } from './templates.ts'
+import { mergeOps, mergePlan } from './merge.ts'
+
+let n = 0
+const tx = (ops: Op[]) => ({ id: `t${++n}`, label: 'x', origin: 'user' as const, ops })
+const add = (id: string, src: string): Op => ({ type: 'node.add', args: { node: exprNode(id, src), position: { x: 0, y: 900 } } })
+const into = (edgeId: string, from: string): Op => ({ type: 'edge.connect', args: { edge: { id: edgeId, source: { nodeId: from, portId: 'out' }, target: { nodeId: 'node-audio-fm', portId: 'mod' } }, replace: true } })
+const modSource = (s: ReturnType<typeof createDocumentStore>) => Object.values(s.getSnapshot().document.composition.edges).filter((e) => e.target.nodeId === 'node-audio-fm' && e.target.portId === 'mod').map((e) => e.source.nodeId)
+
+describe('CW-601 같은 포트 충돌', () => {
+  const base = simExampleProject() // 정렬도(입자) → FM mod 가 이미 이어져 있음(하나만 받는 입력)
+  it('양쪽이 같은 입력을 다른 곳에 이었으면 충돌로 보이고(무엇과 부딪혔는지), 기본으로는 원래 것이 남는다 · 버전 것을 고르면 바꿔 끼우고 실행 취소 1번', () => {
+    const ours = createDocumentStore(structuredClone(base)), theirs = createDocumentStore(structuredClone(base))
+    expect(ours.dispatch(tx([add('n-ours', '0.2'), into('e-ours', 'n-ours')])).ok).toBe(true)
+    expect(theirs.dispatch(tx([add('n-theirs', '0.8'), into('e-theirs', 'n-theirs')])).ok).toBe(true)
+    const items = mergePlan(base, ours.getSnapshot().document, theirs.getSnapshot().document)
+    const edge = items.find((i) => i.key === 'e+:e-theirs')!
+    expect(edge.conflict).toBe(true); expect(edge.note).toContain('원래에서도 이 입력을 다른 곳에 이었어요'); expect(edge.note).toContain('바꿔 끼워요')
+    // 기본(충돌 아닌 것만): 새 노드는 들어오지만 소리 입력은 원래 것 그대로
+    const auto = new Set(items.filter((i) => !i.conflict).map((i) => i.key))
+    const r1 = mergeOps(ours.getCommittedState(), theirs.getSnapshot().document, items, auto, new Set()); if (!r1.ok) throw new Error(r1.message)
+    const keep = createDocumentStore(structuredClone(ours.getSnapshot().document)); expect(keep.dispatch(tx(r1.ops)).ok).toBe(true)
+    expect(modSource(keep)).toEqual(['n-ours'])
+    // 사람이 버전 것을 고름: 바꿔 끼움(둘 다 남거나 통째로 막히지 않음)
+    const all = new Set(items.map((i) => i.key))
+    const r2 = mergeOps(ours.getCommittedState(), theirs.getSnapshot().document, items, all, new Set()); if (!r2.ok) throw new Error(r2.message)
+    const before = ours.getHistory().past.length
+    expect(ours.dispatch({ ...tx(r2.ops), label: '버전에서 가져오기' }).ok).toBe(true)
+    expect(modSource(ours)).toEqual(['n-theirs']); expect(ours.getHistory().past.length).toBe(before + 1)
+    ours.undo(); expect(modSource(ours)).toEqual(['n-ours'])
+  })
+  it('버전만 바꿔 끼운 것(원래는 갈라질 때 그대로)은 충돌이 아니다 — 빼기 + 더하기가 함께 들어간다', () => {
+    const ours = createDocumentStore(structuredClone(base)), theirs = createDocumentStore(structuredClone(base))
+    expect(theirs.dispatch(tx([add('n-theirs', '0.8'), into('e-theirs', 'n-theirs')])).ok).toBe(true)
+    const items = mergePlan(base, ours.getSnapshot().document, theirs.getSnapshot().document)
+    expect(items.find((i) => i.key === 'e+:e-theirs')!.conflict).toBe(false)
+    const r = mergeOps(ours.getCommittedState(), theirs.getSnapshot().document, items, new Set(items.map((i) => i.key)), new Set()); if (!r.ok) throw new Error(r.message)
+    expect(ours.dispatch(tx(r.ops)).ok).toBe(true)
+    expect(modSource(ours)).toEqual(['n-theirs']); expect(modSource(ours)).not.toContain(SIM)
+  })
+})
