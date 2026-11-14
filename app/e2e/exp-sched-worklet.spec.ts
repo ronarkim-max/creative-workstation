@@ -13,7 +13,7 @@ import { renderSchedFm } from '../src/worklets/cw-sched-fm.ts'
 import { checkResult, type ScheduleRequest } from '../src/loop/sched-msg.ts'
 
 const SR = 48000, INIT = { carrier: 220, modRatio: 1, index: 2.5 }
-const bench = (name: string, data: unknown) => writeFileSync(new URL(`../../experiments/sample-sched/bench/${name}`, import.meta.url), JSON.stringify({ when: new Date().toISOString(), grade: 'e2e 실험(Chromium · 이 기계)', ...(data as object) }, null, 1))
+const bench = (name: string, data: unknown) => writeFileSync(new URL(`../../experiments/sample-sched/bench/${process.env.CW_PACKAGED_APP ? 'packaged-' : ''}${name}`, import.meta.url), JSON.stringify({ when: new Date().toISOString(), grade: process.env.CW_PACKAGED_APP ? 'packaged e2e 실험(묶인 앱 Electron · file:// · 배포본 CSP · 이 기계)' : 'e2e 실험(Chromium · 이 기계)', ...(data as object) }, null, 1))
 const req = (id: string, targetFrame: number, value: number, more: Partial<ScheduleRequest> & Record<string, unknown> = {}) => ({ v: 1, kind: 'schedule', requestId: id, graphVersion: 1, clockEpoch: 0, targetFrame, nodeId: 'fm', change: { param: 'modRatio', value }, late: 'defer', boundaryFrames: SR / 2, ...more })
 
 /** 오프라인 한 번: steps = [보낼 샘플(그 렌더 단위에서 멈추고 보냄, 0 = 시작 전), 보낼 것]. 돌려줌 = 그린 소리 + 결과 메시지 */

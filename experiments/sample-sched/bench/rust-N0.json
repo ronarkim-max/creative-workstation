@@ -14,12 +14,12 @@
       "process": {
         "blockBudgetNs": 2666666,
         "blocks": 11250,
-        "maxNs": 97228167,
-        "meanNs": 21019,
-        "overBudgetBlocks": 13,
-        "p50Ns": 2770,
-        "p999Ns": 3442054,
-        "p99Ns": 7298
+        "maxNs": 76347,
+        "meanNs": 2760,
+        "overBudgetBlocks": 0,
+        "p50Ns": 2692,
+        "p999Ns": 16691,
+        "p99Ns": 3626
       },
       "resultOverflow": 0,
       "sent": 59,
@@ -36,12 +36,12 @@
       "process": {
         "blockBudgetNs": 2666666,
         "blocks": 11250,
-        "maxNs": 5727940,
-        "meanNs": 5342,
-        "overBudgetBlocks": 5,
-        "p50Ns": 2662,
-        "p999Ns": 122895,
-        "p99Ns": 4026
+        "maxNs": 75046,
+        "meanNs": 2780,
+        "overBudgetBlocks": 0,
+        "p50Ns": 2664,
+        "p999Ns": 21122,
+        "p99Ns": 3878
       },
       "resultOverflow": 0,
       "sent": 59,
@@ -58,12 +58,12 @@
       "process": {
         "blockBudgetNs": 2666666,
         "blocks": 11250,
-        "maxNs": 6268334,
-        "meanNs": 6298,
-        "overBudgetBlocks": 7,
-        "p50Ns": 2740,
-        "p999Ns": 270878,
-        "p99Ns": 4036
+        "maxNs": 63236,
+        "meanNs": 2889,
+        "overBudgetBlocks": 0,
+        "p50Ns": 2746,
+        "p999Ns": 21827,
+        "p99Ns": 4180
       },
       "resultOverflow": 0,
       "sent": 59,
@@ -74,8 +74,8 @@
   ],
   "machine": {
     "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
-    "loadavgAfter": "8.49 6.66 3.26 6/473 6000",
-    "loadavgBefore": "8.36 6.61 3.22 5/473 6000",
+    "loadavgAfter": "1.95 2.85 3.52 1/110 13161",
+    "loadavgBefore": "1.95 2.85 3.52 2/110 13161",
     "note": "클라우드 컨테이너(공유 CPU, 다른 작업과 함께) — 실제 오디오 장치·xrun 측정 아님. 시간은 같은 스레드에서 process() 앞뒤 Instant. 실시간 우선순위·코어 고정 없음 → max/p99는 다른 프로세스에 밀린 시간이 섞임.",
     "threads": 2
   },
@@ -91,12 +91,12 @@
     "process": {
       "blockBudgetNs": 2666666,
       "blocks": 11250,
-      "maxNs": 18399252,
-      "meanNs": 9886,
-      "overBudgetBlocks": 9,
-      "p50Ns": 2703,
-      "p999Ns": 917100,
-      "p99Ns": 3740
+      "maxNs": 285490,
+      "meanNs": 2810,
+      "overBudgetBlocks": 0,
+      "p50Ns": 2697,
+      "p999Ns": 21454,
+      "p99Ns": 3775
     },
     "resultOverflow": 0,
     "results": 60,

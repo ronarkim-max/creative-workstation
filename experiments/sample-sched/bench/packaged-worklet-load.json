@@ -1,0 +1,34 @@
+{
+ "when": "2026-11-14T13:37:37.531Z",
+ "grade": "packaged e2e 실험(묶인 앱 Electron · file:// · 배포본 CSP · 이 기계)",
+ "note": "오프라인 렌더 = 실시간보다 빠르게 그림 · 블록당 시간 = 전체/블록 수(평균만 — p99·최대는 이 방식으로 못 잼)",
+ "rows": [
+  {
+   "N": 0,
+   "sent": 59,
+   "results": 59,
+   "exact": 59,
+   "renderMs": 381,
+   "perBlockUs": 33.86666666666667,
+   "budgetUs": 2666.6666666666665
+  },
+  {
+   "N": 16,
+   "sent": 59,
+   "results": 59,
+   "exact": 59,
+   "renderMs": 4607,
+   "perBlockUs": 409.5111111111111,
+   "budgetUs": 2666.6666666666665
+  },
+  {
+   "N": 64,
+   "sent": 59,
+   "results": 59,
+   "exact": 59,
+   "renderMs": 17675,
+   "perBlockUs": 1571.111111111111,
+   "budgetUs": 2666.6666666666665
+  }
+ ]
+}

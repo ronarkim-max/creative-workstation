@@ -1,5 +1,5 @@
 {
- "when": "2026-11-14T13:31:25.853Z",
+ "when": "2026-11-14T13:38:47.997Z",
  "grade": "e2e 실험(Chromium · 이 기계)",
  "note": "오프라인 렌더 = 실시간보다 빠르게 그림 · 블록당 시간 = 전체/블록 수(평균만 — p99·최대는 이 방식으로 못 잼)",
  "rows": [
@@ -8,8 +8,8 @@
    "sent": 59,
    "results": 59,
    "exact": 59,
-   "renderMs": 504,
-   "perBlockUs": 44.8,
+   "renderMs": 398,
+   "perBlockUs": 35.37777777777778,
    "budgetUs": 2666.6666666666665
   },
   {
@@ -17,8 +17,8 @@
    "sent": 59,
    "results": 59,
    "exact": 59,
-   "renderMs": 10898,
-   "perBlockUs": 968.7111111111111,
+   "renderMs": 5049,
+   "perBlockUs": 448.8,
    "budgetUs": 2666.6666666666665
   },
   {
@@ -26,8 +26,8 @@
    "sent": 59,
    "results": 59,
    "exact": 59,
-   "renderMs": 46538,
-   "perBlockUs": 4136.711111111111,
+   "renderMs": 18922,
+   "perBlockUs": 1681.9555555555555,
    "budgetUs": 2666.6666666666665
   }
  ]

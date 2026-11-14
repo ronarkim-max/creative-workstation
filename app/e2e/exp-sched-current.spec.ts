@@ -96,7 +96,7 @@ test('EXP ① 지금 길: "다음 박에 변조 비 바꾸기"가 박 경계에�
   for (let i = 0; i < 5; i++) await once('버벅임(100ms마다 70ms 막음)')
   await page.evaluate(() => (globalThis as unknown as { __cwStutter: (a: number, b: number) => void }).__cwStutter(0, 0))
   mkdirSync(new URL('../../experiments/sample-sched/bench/', import.meta.url), { recursive: true })
-  writeFileSync(new URL('../../experiments/sample-sched/bench/current-path.json', import.meta.url), JSON.stringify({ when: new Date().toISOString(), grade: 'e2e 실험(Chromium 가짜 출력 장치 · 이 기계)', carrier: CARRIER, rows }, null, 1))
+  writeFileSync(new URL(`../../experiments/sample-sched/bench/${process.env.CW_PACKAGED_APP ? 'packaged-' : ''}current-path.json`, import.meta.url), JSON.stringify({ when: new Date().toISOString(), grade: 'e2e 실험(Chromium 가짜 출력 장치 · 이 기계)', carrier: CARRIER, rows }, null, 1))
   console.log(JSON.stringify(rows.map((r) => [r.label, r.state, r.startErrSamples, r.commitToWebAudioMs, r.lateByResultMs, r.audioPerResult])))
   // 이 시험은 재현(측정)이다 — 지금 길이 샘플 정확하지 않다는 것을 기록. 적용은 됐어야 함(정시 판정은 하지 않음)
   for (const r of rows) expect(r.changeStart, `${String(r.label)}: 새 변조 비가 Web Audio에 들어가야 함`).not.toBeNull()
