@@ -1,0 +1,11 @@
+{
+ "v": 1,
+ "requestId": "r-3",
+ "graphVersion": 12,
+ "clockEpoch": 0,
+ "status": "deferred-applied",
+ "targetFrame": 48000,
+ "actualFrame": 72000,
+ "deferred": 1,
+ "reason": "late: 도착 48130 > 목표 48000 — 다음 경계로"
+}

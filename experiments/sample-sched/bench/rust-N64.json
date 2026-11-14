@@ -1,0 +1,116 @@
+{
+  "beatFrames": 24000,
+  "block": 128,
+  "bpm": 120,
+  "change": "modRatio every beat (1.0, 2.0, 1.5, 3.0 반복)",
+  "engine": "rust cw_sched (cw-sched-bench, --release)",
+  "experiment": "EXP-SAMPLE-SCHED-01",
+  "late": [
+    {
+      "boundaryFrames": 24000,
+      "lateArrivals": 40,
+      "mismatchVsIndependentExpectation": 0,
+      "policy": "defer",
+      "process": {
+        "blockBudgetNs": 2666666,
+        "blocks": 11250,
+        "maxNs": 3282587,
+        "meanNs": 190620,
+        "overBudgetBlocks": 1,
+        "p50Ns": 179662,
+        "p999Ns": 593588,
+        "p99Ns": 290527
+      },
+      "resultOverflow": 0,
+      "sent": 59,
+      "statusCounts": {
+        "applied": 19,
+        "deferred-applied": 39
+      }
+    },
+    {
+      "boundaryFrames": 24000,
+      "lateArrivals": 40,
+      "mismatchVsIndependentExpectation": 0,
+      "policy": "cancel",
+      "process": {
+        "blockBudgetNs": 2666666,
+        "blocks": 11250,
+        "maxNs": 2485895,
+        "meanNs": 189563,
+        "overBudgetBlocks": 0,
+        "p50Ns": 179598,
+        "p999Ns": 764467,
+        "p99Ns": 281769
+      },
+      "resultOverflow": 0,
+      "sent": 59,
+      "statusCounts": {
+        "applied": 19,
+        "late-cancelled": 40
+      }
+    },
+    {
+      "boundaryFrames": 24000,
+      "lateArrivals": 40,
+      "mismatchVsIndependentExpectation": 0,
+      "policy": "asap",
+      "process": {
+        "blockBudgetNs": 2666666,
+        "blocks": 11250,
+        "maxNs": 2761105,
+        "meanNs": 194668,
+        "overBudgetBlocks": 1,
+        "p50Ns": 179616,
+        "p999Ns": 647517,
+        "p99Ns": 317712
+      },
+      "resultOverflow": 0,
+      "sent": 59,
+      "statusCounts": {
+        "applied": 59
+      }
+    }
+  ],
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "loadavgAfter": "1.81 2.79 3.49 1/110 13162",
+    "loadavgBefore": "1.95 2.85 3.52 3/109 13161",
+    "note": "클라우드 컨테이너(공유 CPU, 다른 작업과 함께) — 실제 오디오 장치·xrun 측정 아님. 시간은 같은 스레드에서 process() 앞뒤 Instant. 실시간 우선순위·코어 고정 없음 → max/p99는 다른 프로세스에 밀린 시간이 섞임.",
+    "threads": 2
+  },
+  "onTime": {
+    "appliedExactlyOnce": 60,
+    "appliedMoreThanOnce": 0,
+    "firstMismatchSample": null,
+    "offsetFrames": {
+      "max": 0,
+      "min": 0,
+      "nonZero": 0
+    },
+    "process": {
+      "blockBudgetNs": 2666666,
+      "blocks": 11250,
+      "maxNs": 3494504,
+      "meanNs": 189435,
+      "overBudgetBlocks": 1,
+      "p50Ns": 179634,
+      "p999Ns": 390983,
+      "p99Ns": 282291
+    },
+    "resultOverflow": 0,
+    "results": 60,
+    "samplesMatchReference": true,
+    "scheduled": 60,
+    "statusCounts": {
+      "applied": 60
+    }
+  },
+  "sampleRate": 48000.0,
+  "seconds": 30.0,
+  "voices": {
+    "load": 64,
+    "target": 1,
+    "total": 65
+  }
+}

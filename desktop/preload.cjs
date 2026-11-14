@@ -3,6 +3,124 @@ const {contextBridge, ipcRenderer} = require('electron');
 // One bounded capability per method. Never expose IPC, shell, or filesystem access.
 contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   askLocalAI: payload => ipcRenderer.invoke('cw:local-ai', payload),
+  // LIB-STORE-Q: 라이브러리 글 읽기·쓰기(위치는 앱이 정함 — 렌더러는 경로를 못 고름)
+  libraryRead: () => ipcRenderer.invoke('cw:library-read'),
+  libraryWrite: json => ipcRenderer.invoke('cw:library-write', json),
+  askLocalAIRoutes: payload => ipcRenderer.invoke('cw:local-ai-routes', payload),
+  askLocalAIPlan: payload => ipcRenderer.invoke('cw:local-ai-plan', payload),
   sendOsc: payload => ipcRenderer.invoke('cw:osc', payload),
+  streamMotion: payload => ipcRenderer.invoke('cw:motion', payload),
+  streamSignals: payload => ipcRenderer.invoke('cw:signals', payload),
+  startTdLink: () => ipcRenderer.invoke('cw:td-link-start'),
+  stopTdLink: () => ipcRenderer.invoke('cw:td-link-stop'),
+  // Push channel: TD keeps sending after start() already resolved, so values arrive as events, not replies.
+  onTdValue: callback => {
+    const handler = (_event, value) => callback(value);
+    ipcRenderer.on('cw:td-value', handler);
+    return () => ipcRenderer.removeListener('cw:td-value', handler);
+  },
+  startMaxLink: () => ipcRenderer.invoke('cw:max-link-start'),
+  stopMaxLink: () => ipcRenderer.invoke('cw:max-link-stop'),
+  onMaxValue: callback => {
+    const handler = (_event, value) => callback(value);
+    ipcRenderer.on('cw:max-value', handler);
+    return () => ipcRenderer.removeListener('cw:max-value', handler);
+  },
   blenderRequest: payload => ipcRenderer.invoke('cw:blender', payload),
+  startBlenderLink: () => ipcRenderer.invoke('cw:blender-link-start'),
+  stopBlenderLink: () => ipcRenderer.invoke('cw:blender-link-stop'),
+  onBlenderValue: callback => {
+    const handler = (_event, value) => callback(value);
+    ipcRenderer.on('cw:blender-value', handler);
+    return () => ipcRenderer.removeListener('cw:blender-value', handler);
+  },
+  // TD's real picture (VISUAL-01): JPEG bytes pushed by main, newest only.
+  startTdPicture: () => ipcRenderer.invoke('cw:td-picture-start'),
+  stopTdPicture: () => ipcRenderer.invoke('cw:td-picture-stop'),
+  onTdFrame: callback => {
+    const handler = (_event, jpeg) => callback(jpeg);
+    ipcRenderer.on('cw:td-frame', handler);
+    return () => ipcRenderer.removeListener('cw:td-frame', handler);
+  },
+  tdView: payload => ipcRenderer.invoke('cw:td-view', payload),
+  tdPick: payload => ipcRenderer.invoke('cw:td-pick', payload),
+  tdWatch: payload => ipcRenderer.invoke('cw:td-watch', payload),
+  onTdValues: callback => {
+    const handler = (_event, values) => callback(values);
+    ipcRenderer.on('cw:td-values', handler);
+    return () => ipcRenderer.removeListener('cw:td-values', handler);
+  },
+  tdQuality: payload => ipcRenderer.invoke('cw:td-quality', payload),
+  tdSet: payload => ipcRenderer.invoke('cw:td-set', payload),
+  tdPlug: payload => ipcRenderer.invoke('cw:td-plug', payload),
+  tdUnplug: payload => ipcRenderer.invoke('cw:td-unplug', payload),
+  tdBranch: payload => ipcRenderer.invoke('cw:td-branch', payload),
+  tdUnbranch: payload => ipcRenderer.invoke('cw:td-unbranch', payload),
+  blenderSet: payload => ipcRenderer.invoke('cw:blender-set', payload),
+  blenderPick: payload => ipcRenderer.invoke('cw:blender-pick', payload),
+  // PK-16: 열린 파일·네트워크의 실제 생성 구조를 읽기만(답은 blend-source.ts·toe-source.ts가 다시 확인)
+  blenderAnalyze: payload => ipcRenderer.invoke('cw:blender-analyze', payload),
+  tdAnalyze: payload => ipcRenderer.invoke('cw:td-analyze', payload),
+  // PK-16 (b): 원본은 사람이 열기 창에서 고름 → 옆에 사본(원본 읽기만) · 열린 파일이 그 사본인지 지문으로 확인. 앱이 Blender·TD에서 파일을 열지 않음
+  sourceIntakePick: payload => ipcRenderer.invoke('cw:source-intake-pick', payload),
+  sourceIntakeList: () => ipcRenderer.invoke('cw:source-intake-list'),
+  sourceIntakeCheck: payload => ipcRenderer.invoke('cw:source-intake-check', payload),
+  sourceIntakeReadMaxpat: payload => ipcRenderer.invoke('cw:source-intake-read-maxpat', payload), // PK-15 요청 1절
+  mcpBuild: payload => ipcRenderer.invoke('cw:mcp-build', payload),
+  mcpUndo: payload => ipcRenderer.invoke('cw:mcp-undo', payload),
+  mcpStatus: () => ipcRenderer.invoke('cw:mcp-status'),
+  blenderPlug: payload => ipcRenderer.invoke('cw:blender-plug', payload),
+  blenderUnplug: payload => ipcRenderer.invoke('cw:blender-unplug', payload),
+  blenderBranch: payload => ipcRenderer.invoke('cw:blender-branch', payload),
+  blenderUnbranch: payload => ipcRenderer.invoke('cw:blender-unbranch', payload),
+  blenderToTd: payload => ipcRenderer.invoke('cw:blender-to-td', payload),
+  appToTd: payload => ipcRenderer.invoke('cw:app-to-td', payload),
+  onTdStructure: callback => {
+    const handler = (_event, structure) => callback(structure);
+    ipcRenderer.on('cw:td-structure', handler);
+    return () => ipcRenderer.removeListener('cw:td-structure', handler);
+  },
+  onTdThumb: callback => {
+    const handler = (_event, thumb) => callback(thumb);
+    ipcRenderer.on('cw:td-thumb', handler);
+    return () => ipcRenderer.removeListener('cw:td-thumb', handler);
+  },
+  // Blender's real viewport picture: raw RGBA frames {width, height, rgba}, newest only.
+  startBlenderPicture: () => ipcRenderer.invoke('cw:blender-picture-start'),
+  blenderPictureStatus: () => ipcRenderer.invoke('cw:blender-picture-status'), // PK-02
+  stopBlenderPicture: () => ipcRenderer.invoke('cw:blender-picture-stop'),
+  onBlenderFrame: callback => {
+    const handler = (_event, frame) => callback(frame);
+    ipcRenderer.on('cw:blender-frame', handler);
+    return () => ipcRenderer.removeListener('cw:blender-frame', handler);
+  },
+  onBlenderStructure: callback => {
+    const handler = (_event, structure) => callback(structure);
+    ipcRenderer.on('cw:blender-structure', handler);
+    return () => ipcRenderer.removeListener('cw:blender-structure', handler);
+  },
+  onTdPictureState: callback => {
+    const handler = (_event, state) => callback(state);
+    ipcRenderer.on('cw:td-picture-state', handler);
+    return () => ipcRenderer.removeListener('cw:td-picture-state', handler);
+  },
+  // 로컬 AI 모델 고르기(2026-11-07): 이 컴퓨터 Ollama에 설치된 것 중에서
+  localModels: () => ipcRenderer.invoke('cw:local-models', {}),
+  setLocalModel: (payload) => ipcRenderer.invoke('cw:local-model-set', payload),
+  // Ableton Live · Max 9 (2026-11-07): same as Blender — structure, live values, connection state; edits wait for the answer.
+  ...Object.fromEntries(['ableton', 'max'].flatMap((name) => {
+    const on = (channel) => (callback) => { const handler = (_event, x) => callback(x); ipcRenderer.on(channel, handler); return () => ipcRenderer.removeListener(channel, handler); };
+    const cap = name === 'ableton' ? 'Ableton' : 'Max';
+    return [[`start${cap}`, () => ipcRenderer.invoke(`cw:${name}-start`)], [`stop${cap}`, () => ipcRenderer.invoke(`cw:${name}-stop`)],
+      [`${name}Set`, (payload) => ipcRenderer.invoke(`cw:${name}-set`, payload)],
+      ...(name === 'max' ? [['maxNewPatch', (payload) => ipcRenderer.invoke('cw:max-new-patch', payload)], ['maxBridgeWrites', (payload) => ipcRenderer.invoke('cw:max-bridge-writes', payload)]] : []),
+      ...(name === 'ableton' ? [['abletonClip', (payload) => ipcRenderer.invoke('cw:ableton-clip', payload)], ['abletonReadClip', (payload) => ipcRenderer.invoke('cw:ableton-read-clip', payload)], ['abletonWatch', (payload) => ipcRenderer.invoke('cw:ableton-watch', payload)], ['saveRender', (payload) => ipcRenderer.invoke('cw:save-render', payload)], ['abletonAudioClip', (payload) => ipcRenderer.invoke('cw:ableton-audio-clip', payload)], ['abletonArrangementClip', (payload) => ipcRenderer.invoke('cw:ableton-arrangement-clip', payload)], ['onAbletonWatch', on('cw:ableton-watched')], ['abletonNote', (payload) => ipcRenderer.invoke('cw:ableton-note', payload)], ['abletonLiveWrites', (payload) => ipcRenderer.invoke('cw:ableton-live-writes', payload)]] : []),
+      [`on${cap}Structure`, on(`cw:${name}-structure`)], [`on${cap}Values`, on(`cw:${name}-values`)], [`on${cap}State`, on(`cw:${name}-state`)]];
+  })),
+  // Q-22: Blender 연결이 새로 이어지면 잇기가 마지막 값을 다시 보낸다
+  onBlenderPictureState: callback => {
+    const handler = (_event, state) => callback(state);
+    ipcRenderer.on('cw:blender-picture-state', handler);
+    return () => ipcRenderer.removeListener('cw:blender-picture-state', handler);
+  },
 }));

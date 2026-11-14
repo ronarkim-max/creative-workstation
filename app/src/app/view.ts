@@ -1,4 +1,6 @@
 import type { EdgeId, NodeId, Project } from '../model/types.ts'
+import { MOCK_FIXED_NODES, plan } from '../loop/plan.ts'
+import { mapperGain } from '../loop/control-graph.ts'
 
 export interface MockResult {
   amount: number
@@ -16,17 +18,11 @@ const base = (project: Project, nodeId: NodeId, paramId: string, fallback: numbe
   return typeof v === 'number' && Number.isFinite(v) ? v : fallback
 }
 
-export function resultProducer(kind: 'particles' | 'audio'): string {
-  return kind === 'particles' ? 'node-particle-motion' : 'node-audio-fm'
-}
-
 /** MOCK 시각화 값만 계산한다. 실제 오디오/DSP가 아니다. */
 export function deriveMock(project: Project): MockResult {
-  const amount = clamp(base(project, 'node-mapper', 'amount', 0), 0, 1)
-  const offset = clamp(base(project, 'node-mapper', 'offset', 0), -1, 1)
-  const smoothing = clamp(base(project, 'node-mapper', 'smoothing', 0), 0, 1)
-  // mock math: control = clamp(amount + offset, 0, 1) * (1 - 0.5*smoothing); speed = baseSpeed*(0.25 + 1.5*control); audioLevel = control
-  const control = clamp(amount + offset, 0, 1) * (1 - 0.5 * smoothing)
+  // mock math: control = Mapper 세기(control-graph의 mapperGain, 실제 소리와 같은 식); speed = baseSpeed*(0.25 + 1.5*control); audioLevel = control
+  // MOCK 그림은 연결을 따르지 않고 고정 이름 node-mapper를 읽는다(plan에 'MOCK, 이름으로 읽음'으로 보임, A6에서 제거)
+  const control = project.composition.nodes['node-mapper'] ? mapperGain(project, 'node-mapper') : 0
   const baseSpeed = clamp(base(project, 'node-particle-motion', 'speed', 1), 0, 5)
   return {
     amount: control,
@@ -60,4 +56,20 @@ export function upstream(project: Project, nodeId: string): { nodeIds: string[];
     nodeIds: [nodeId, ...nodeOrder.filter((id) => id !== nodeId && seen.has(id))],
     edgeIds: edgeOrder.filter((id) => usedEdges.has(id)),
   }
+}
+
+/**
+ * Q-06 (품질 감사 P1): 결과 화면이 실제로 읽는 노드와 그 방식. 여기 없는 노드는 구조에 있어도 결과에 반영되지 않는다
+ * (지어서 반영하지 않음 — 구조 화면에 "결과에 아직 반영 안 됨"으로 보인다). 계산은 UCR-DESIGN-01의 `plan`(GUI·CLI 공통) 하나.
+ *  - 'fixed': MOCK 결과가 고정된 노드 이름으로만 값을 읽음(연결과 상관없이)
+ *  - 'wired': 연결대로 읽음(결과에 이어진 FM 소리 노드와 그 조절 Mapper, 3D 물체, 꽂은 움직임)
+ */
+export function resultCoverage(project: Project): Map<NodeId, 'fixed' | 'wired'> {
+  const out = new Map<NodeId, 'fixed' | 'wired'>()
+  for (const n of plan(project).nodes) {
+    if (n.origin !== 'graph' || n.executors.length === 0) continue
+    const onlyMock = n.executors.length === 1 && n.executors[0] === 'mock-visual'
+    out.set(n.id, onlyMock && (MOCK_FIXED_NODES as readonly string[]).includes(n.id) ? 'fixed' : 'wired')
+  }
+  return out
 }

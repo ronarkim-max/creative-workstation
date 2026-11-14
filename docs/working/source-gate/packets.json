@@ -1,0 +1,130 @@
+{
+  "note": "SOURCE GATE 설정(PK-00). 스펙·크로스워크·라우팅표는 계획 브랜치(planRef)에 있고 코드는 codeRef에 있다 — 둘을 합치지 않고 git으로 각자의 ref에서 읽는다. packets의 pd/cw 연결은 ASSUMPTION(스펙은 PK→PD/CW 대응을 명시하지 않음) — 패킷 착수 때 그 패킷이 맡는 PD/CW를 채우고 DECISIONS가 아니라 이 파일에 근거를 남긴다.",
+  "planRef": "docs/master-execution-plan-20261106",
+  "specPath": "docs/working/CREATIVE_WORKSTATION_BUILD_SPEC_20261109.md",
+  "crosswalkPath": "docs/working/MASTER_SOURCE_CROSSWALK_20261107.md",
+  "matrixPath": "docs/working/CW_SOURCE_ROUTING_MATRIX_20261107.md",
+  "codeRef": "claude/pd-00-02-first-artwork",
+  "baselines": [
+    {
+      "name": "제품 코드 PR #65",
+      "ref": "claude/pd-00-02-first-artwork",
+      "pinned": "a54467e3a2e97a2bc2b95d02e192b7a29bff8b7e",
+      "where": "스펙 §4"
+    },
+    {
+      "name": "계획 PR #61",
+      "ref": "docs/master-execution-plan-20261106",
+      "pinned": "4b41159a552537e002f61a730e33134730d23f92",
+      "where": "스펙 §4"
+    }
+  ],
+  "knownBranches": [
+    "claude/docs-sync-issue40",
+    "claude/issue-3-20261031-144148",
+    "claude/loop-b",
+    "claude/loop-c",
+    "claude/loop-d",
+    "claude/pd-00-02-first-artwork",
+    "claude/pd-11-merged",
+    "claude/pd-11-pilot",
+    "claude/pd-11-pilot-b",
+    "codex/approved-undo-dependencies",
+    "codex/issue-14-source-smoke",
+    "codex/issue-17-t03-model",
+    "codex/issue-19-execution",
+    "codex/issue-22-command",
+    "codex/issue-25-history",
+    "codex/one-shot-e2e-issue-11",
+    "codex/runner-check-isolation",
+    "codex/streamed-opus",
+    "codex/t03-command-foundation",
+    "codex/ui-detail-references-2026-11-03",
+    "codex/ui28-prototype-demo",
+    "codex/work-active-bridge",
+    "cw/p0-p2-from-loopd-9ed4b23",
+    "cw/p3-p7",
+    "docs/ai-pro-01-complete-record-20261104",
+    "docs/comprehensive-audit-20261105",
+    "docs/continuous-concept-design-20261105",
+    "docs/creative-capabilities-six-20261106",
+    "docs/decision-timing-evidence-20261106",
+    "docs/domino-004-005-inverse-design-20261106",
+    "docs/domino-006-possibility-navigation-20261106",
+    "docs/domino-007-transformations-as-instrument-20261106",
+    "docs/domino-008-creative-temporal-multiplicity-20261106",
+    "docs/domino-009-temporal-branch-weaving-20261106",
+    "docs/external-project-knowledge-20261108",
+    "docs/master-execution-plan-20261106",
+    "docs/session-start-prompt-20261107",
+    "docs/technique-foundry-philosophy-20261104",
+    "infra/claude-runner",
+    "main",
+    "packaging/loop-c-3d1ccd8",
+    "setup/claude-codex-loop"
+  ],
+  "packets": {
+    "PK-00": {
+      "title": "최신 소스/결정 진실성 자동 검사",
+      "pd": [
+        "PD-00"
+      ],
+      "cw": [
+        "CW-000",
+        "CW-001"
+      ]
+    }
+  },
+  "landmarkCorrections": {
+    "app/src/loop/assembly.ts": {
+      "actual": "app/src/loop/cut.ts",
+      "why": "buildAssembly는 cut.ts에 있다(스펙 PK-10이 '실제 위치는 git 재확인'이라 적음)",
+      "checkedOn": "b108761"
+    },
+    "app/src/loop/pd02-ai.ts": {
+      "actual": "app/src/loop/pd02-ai.test.ts",
+      "why": "pd02-ai는 시험 파일만 있고 구현은 ai-plan.ts/ai-observe.ts에 있다 — PK-12 착수 때 구현 위치 재확인",
+      "checkedOn": "b108761"
+    },
+    "app/src/app/ai-routes.tsx": {
+      "actual": "app/src/app/ai-routes.ts",
+      "why": "확장자가 .ts",
+      "checkedOn": "b108761"
+    },
+    "app/src/app/App.css": {
+      "actual": "app/src/app/workspace.css",
+      "why": "컴포넌트별 css 파일은 없다. 스타일은 workspace.css·design.css·theme-crisp.css·theme-v2.css·index.css에 모여 있음 — 어느 규칙이 어느 파일인지는 PK-19 착수 때 확인(대표 파일로만 기록)",
+      "checkedOn": "b108761"
+    },
+    "app/src/app/panels.css": {
+      "actual": "app/src/app/workspace.css",
+      "why": "컴포넌트별 css 파일은 없다. 스타일은 workspace.css·design.css·theme-crisp.css·theme-v2.css·index.css에 모여 있음 — 어느 규칙이 어느 파일인지는 PK-19 착수 때 확인(대표 파일로만 기록)",
+      "checkedOn": "b108761"
+    },
+    "app/src/app/result-stage.css": {
+      "actual": "app/src/app/workspace.css",
+      "why": "컴포넌트별 css 파일은 없다. 스타일은 workspace.css·design.css·theme-crisp.css·theme-v2.css·index.css에 모여 있음 — 어느 규칙이 어느 파일인지는 PK-19 착수 때 확인(대표 파일로만 기록)",
+      "checkedOn": "b108761"
+    },
+    "app/src/app/structure.css": {
+      "actual": "app/src/app/workspace.css",
+      "why": "컴포넌트별 css 파일은 없다. 스타일은 workspace.css·design.css·theme-crisp.css·theme-v2.css·index.css에 모여 있음 — 어느 규칙이 어느 파일인지는 PK-19 착수 때 확인(대표 파일로만 기록)",
+      "checkedOn": "b108761"
+    },
+    "app/src/app/inspector.css": {
+      "actual": "app/src/app/workspace.css",
+      "why": "컴포넌트별 css 파일은 없다. 스타일은 workspace.css·design.css·theme-crisp.css·theme-v2.css·index.css에 모여 있음 — 어느 규칙이 어느 파일인지는 PK-19 착수 때 확인(대표 파일로만 기록)",
+      "checkedOn": "b108761"
+    },
+    "app/src/app/fragment-bench.css": {
+      "actual": "app/src/app/workspace.css",
+      "why": "컴포넌트별 css 파일은 없다. 스타일은 workspace.css·design.css·theme-crisp.css·theme-v2.css·index.css에 모여 있음 — 어느 규칙이 어느 파일인지는 PK-19 착수 때 확인(대표 파일로만 기록)",
+      "checkedOn": "b108761"
+    },
+    "app/src/app/design.tsx": {
+      "actual": "app/src/app/design.css",
+      "why": "design.tsx 없음, design.css만 있음 — PK-19 착수 때 확인",
+      "checkedOn": "b108761"
+    }
+  }
+}

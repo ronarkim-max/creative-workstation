@@ -1,9 +1,27 @@
 'use strict';
+// PK-01(독립 검토 #9): 부팅 기록은 **맨 먼저** — 다른 모듈 require가 죽어도(모듈 없음) 그 예외가 기록에 남게
+const bootLog = require('./boot-log.cjs');
+bootLog.installCrashHooks();
+bootLog.phase('main-start', bootLog.processInfo());
 // Creative Workstation desktop prototype shell. Loads the prebuilt Vite UI (built with base './')
 // from resources/app/ui via file:, with no UI server or renderer Node/network access.
 // Validated IPC delegates only fixed localhost connections to the main process.
-const { app, BrowserWindow, dialog, session, ipcMain } = require('electron');
+const { app, BrowserWindow, dialog, session, ipcMain, shell } = require('electron');
+// PK-20(FUSE-01 후속, 요청 PK-20-release-guards §1 승인 — 총괄 2026-11-09): Chromium 원격 디버깅 스위치는 퓨즈로 막히지 않는다 →
+// Node 검사기가 안 켜져 있으면(=Playwright 시험이 아니면) 거절. 배포용 묶음은 검사기 퓨즈가 꺼져 늘 거절 · 시험용은 Playwright(--inspect + --remote-debugging-port)만 통과.
+if (app.commandLine.hasSwitch('remote-debugging-port') || app.commandLine.hasSwitch('remote-debugging-pipe')) {
+  let inspecting = false;
+  try { inspecting = Boolean(require('node:inspector').url()); } catch { /* 검사기 없음 */ }
+  if (!inspecting) { bootLog.phase('refused-remote-debugging'); app.exit(3); }
+}
 const connections = require('./connections.cjs');
+const liveSoak = require('./live-soak.cjs');
+// 우리 식 → 새 Max 패치: 앱이 쓴 .maxpat 파일을 운영체제로 연다(Max가 엶). openPath는 성공이면 '' (connections.cjs maxNewPatch)
+connections.setMaxOpener((file) => shell.openPath(file));
+const { createLibraryStore } = require('./library-store.cjs');
+const { createSourceIntake } = require('./source-intake.cjs');
+const { writeLinkToken } = require('./link-token.cjs');
+bootLog.phase('main-loaded'); bootLog.loaded(); // 시작 보호 끝(모듈을 다 읽음)
 const path = require('node:path');
 const { fileURLToPath, pathToFileURL } = require('node:url');
 
@@ -37,9 +55,33 @@ function isAllowedUrl(url) {
   return protocol === 'file:' && isInsideUi(url);
 }
 
+// PD-12 GAP-025: 권한은 전부 거절하고 **MIDI(sysex 없음)만** 우리 UI 화면에서 허락한다 — 사람이 "MIDI 장치 켜기"를 누를 때만 요청됨.
+// 카메라·화면·위치·알림·sysex는 그대로 거절(마이크는 아래 MIC-INPUT-01 범위만).
+// MIC-INPUT-01(사용자 2026-11-12 17:44 "마이크부터 구현해. 사용자가 켤 때만 … 원본 오디오는 저장·전송하지 않도록" — NIGHT-SENSOR-01의 "마이크 안 씀"을 이 범위만큼 바꿈):
+// **소리(마이크)만** 우리 UI 화면에서 허락한다. 화면이 "마이크 켜기"를 누를 때만 요청하고, 소리는 화면 안에서 세기·음높이 숫자로만 쓰인다
+// (이 다리·IPC로는 소리가 오지 않는다). 카메라가 하나라도 섞인 요청·화면 캡처·그 밖의 권한은 그대로 거절.
+function allowPermission(permission, url, details) {
+  if (typeof url !== 'string' || !isAllowedUrl(url) || !url.startsWith('file:')) return false;
+  if (permission === 'midi') return true;
+  if (permission !== 'media') return false;
+  const d = details || {};
+  // 독립 검토(Codex 2026-11-12) #1: 마이크는 **요청한 쪽을 직접** 확인한다 — 맨 위 창 주소로 대신하지 않는다.
+  //  · 요청한 주소(details.requestingUrl)가 있어야 하고 그것이 우리 UI 화면이어야 한다(없으면 거절 — 창 주소로 채우지 않음)
+  //  · 맨 위 프레임만(isMainFrame === true) — 안에 든 프레임(다른 출처든 아니든)은 거절
+  //  · 확인 처리기가 주는 출처(securityOrigin·embeddingOrigin)가 있으면 file: 이어야 한다
+  if (typeof d.requestingUrl !== 'string' || !isAllowedUrl(d.requestingUrl) || !d.requestingUrl.startsWith('file:')) return false;
+  if (d.isMainFrame !== true) return false;
+  for (const o of [d.securityOrigin, d.embeddingOrigin]) if (o !== undefined && !(typeof o === 'string' && o.startsWith('file:'))) return false;
+  // 요청(request handler): mediaTypes 배열 — 정확히 ['audio']만. 확인(check handler): mediaType 글자 — 'audio'만. 둘이 함께 오면 둘 다 맞아야 한다.
+  const byList = Array.isArray(d.mediaTypes) ? d.mediaTypes.length === 1 && d.mediaTypes[0] === 'audio' : null;
+  const byType = d.mediaType !== undefined ? d.mediaType === 'audio' : null;
+  if (byList === null && byType === null) return false;
+  return byList !== false && byType !== false;
+}
+
 function hardenSession(ses) {
-  ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
-  ses.setPermissionCheckHandler(() => false);
+  ses.setPermissionRequestHandler((wc, permission, callback, details) => callback(allowPermission(permission, (details && details.requestingUrl) || (wc && wc.getURL && wc.getURL()), details)));
+  ses.setPermissionCheckHandler((wc, permission, origin, details) => allowPermission(permission, (details && details.requestingUrl) || (wc && wc.getURL && wc.getURL()), permission === 'media' ? { ...(details || {}), ...((!details || details.securityOrigin === undefined) && typeof origin === 'string' && origin ? { securityOrigin: origin } : {}) } : details)); // 독립 검토 2차: 출처 칸이 **없을 때만** origin으로 채운다(null·빈 글자는 그대로 두어 거절되게)
   ses.webRequest.onBeforeRequest((details, callback) => {
     callback({ cancel: !isAllowedUrl(details.url) });
   });
@@ -67,14 +109,168 @@ app.on('web-contents-created', (_event, contents) => {
 let mainWindow = null;
 
 // file: origins are opaque, so require this exact window, its top frame, and entry file.
-for (const [channel, method] of [['cw:local-ai', 'askLocalAI'], ['cw:osc', 'sendOsc'], ['cw:blender', 'blenderRequest']]) {
+function assertTrustedFrame(event) {
+  if (!mainWindow || event.sender !== mainWindow.webContents || !event.senderFrame ||
+      event.senderFrame !== event.sender.mainFrame || event.senderFrame.url !== pathToFileURL(INDEX).href) {
+    throw new Error('허용되지 않은 연결 요청입니다.');
+  }
+}
+
+for (const [channel, method] of [['cw:local-ai', 'askLocalAI'], ['cw:app-to-td', 'appToTd'], ['cw:local-ai-routes', 'askLocalAIRoutes'], ['cw:local-ai-plan', 'askLocalAIPlan'], ['cw:osc', 'sendOsc'], ['cw:motion', 'streamMotion'], ['cw:signals', 'streamSignals'], ['cw:blender', 'blenderRequest'], ['cw:td-view', 'tdView'], ['cw:td-watch', 'tdWatch'], ['cw:td-quality', 'tdQuality'], ['cw:td-set', 'tdSet'], ['cw:td-plug', 'tdPlug'], ['cw:td-unplug', 'tdUnplug'], ['cw:td-branch', 'tdBranch'], ['cw:td-unbranch', 'tdUnbranch'], ['cw:blender-set', 'blenderSet'], ['cw:blender-pick', 'blenderPick'], ['cw:td-pick', 'tdPick'], ['cw:blender-analyze', 'blenderAnalyze'], ['cw:td-analyze', 'tdAnalyze'], ['cw:blender-plug', 'blenderPlug'], ['cw:blender-unplug', 'blenderUnplug'], ['cw:blender-branch', 'blenderBranch'], ['cw:blender-unbranch', 'blenderUnbranch'], ['cw:blender-to-td', 'blenderToTd'], ['cw:ableton-set', 'abletonSet'], ['cw:local-models', 'localModels'], ['cw:local-model-set', 'setLocalModel'], ['cw:ableton-clip', 'abletonClip'], ['cw:ableton-read-clip', 'abletonReadClip'], ['cw:ableton-watch', 'abletonWatch'], ['cw:save-render', 'saveRender'], ['cw:ableton-audio-clip', 'abletonAudioClip'], ['cw:ableton-arrangement-clip', 'abletonArrangementClip'], ['cw:ableton-note', 'abletonNote'], ['cw:ableton-live-writes', 'abletonLiveWrites'], ['cw:max-bridge-writes', 'maxBridgeWrites'], ['cw:max-set', 'maxBridgeSet'], ['cw:max-new-patch', 'maxNewPatch'], ['cw:mcp-build', 'mcpBuild'], ['cw:mcp-undo', 'mcpUndo'], ['cw:mcp-status', 'mcpStatus']]) {
   ipcMain.handle(channel, (event, payload) => {
-    if (!mainWindow || event.sender !== mainWindow.webContents || !event.senderFrame ||
-        event.senderFrame !== event.sender.mainFrame || event.senderFrame.url !== pathToFileURL(INDEX).href) {
-      throw new Error('허용되지 않은 연결 요청입니다.');
-    }
+    assertTrustedFrame(event);
     return connections[method](payload);
   });
+}
+
+// LIB-STORE-Q: 라이브러리 파일 저장소(문서/Creative-Workstation/Library). 렌더러는 글만 넘기고 경로는 정하지 못한다.
+let libraryStore = null;
+const libraryDir = () => path.join(app.getPath('documents'), 'Creative-Workstation', 'Library');
+const getLibraryStore = () => (libraryStore ??= createLibraryStore(libraryDir()));
+ipcMain.handle('cw:library-read', (event) => {
+  assertTrustedFrame(event);
+  try { return { ...getLibraryStore().read(), where: libraryDir() }; } catch (e) { return { error: String(e && e.message || e), where: libraryDir() }; }
+});
+ipcMain.handle('cw:library-write', (event, json) => {
+  assertTrustedFrame(event);
+  try { return getLibraryStore().write(json); } catch (e) { return { ok: false, message: `파일에 쓰지 못했어요: ${String(e && e.message || e)}` }; }
+});
+
+// PK-16 (b) 분석 사본(PK16-Q1·Q2, 2026-11-09 13:59): 사람이 운영체제 열기 창에서 원본 .blend/.toe를 고름 → 원본 옆에 새 이름 사본(원본은 읽기만,
+// 있으면 덮지 않음). 앱은 Blender·TD·Max에서 파일을 열지 않는다 — 사본 경로를 보여 주고 사람이 연다. 렌더러는 경로를 정하지 못함(열기 창만, 필터 종류만 고름).
+// PK-15 요청 1절: .maxpat 사본은 데스크톱이 읽어 줌(readMaxpat — 기록한 사본과 그 폴더의 이름 맞는 이웃만).
+let sourceIntake = null;
+const getSourceIntake = () => (sourceIntake ??= createSourceIntake({
+  storeFile: path.join(app.getPath('userData'), 'source-intakes.json'),
+  pickFile: async (app) => {
+    const all = { blender: { name: 'Blender', extensions: ['blend'] }, touchdesigner: { name: 'TouchDesigner', extensions: ['toe'] }, max: { name: 'Max patch', extensions: ['maxpat', 'maxhelp'] } };
+    const r = await dialog.showOpenDialog(mainWindow, { title: '분석할 원본 고르기(옆에 사본을 만들어요 — 원본은 그대로)', properties: ['openFile'],
+      filters: app && all[app] ? [all[app]] : [{ name: 'Blender · TouchDesigner · Max', extensions: ['blend', 'toe', 'maxpat', 'maxhelp'] }] });
+    return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
+  },
+}));
+// (모양 주의: trust.test.cjs는 `['cw:…', '이름']` 짝을 connections.cjs 함수로 읽는다 — 이것은 source-intake.cjs 함수라 채널→이름 객체로 둔다.
+//  같은 엉뚱한 값 시험은 source-intake.test.cjs "PK-16 신뢰 경계"가 한다.)
+const SOURCE_INTAKE_IPC = { 'cw:source-intake-pick': 'pick', 'cw:source-intake-list': 'list', 'cw:source-intake-check': 'check', 'cw:source-intake-read-maxpat': 'readMaxpat' };
+for (const [channel, method] of Object.entries(SOURCE_INTAKE_IPC)) {
+  ipcMain.handle(channel, (event, payload) => {
+    assertTrustedFrame(event);
+    try { return getSourceIntake()[method](payload); } catch (e) { return { status: 'error', detail: String(e && e.message || e) }; }
+  });
+}
+
+// TD -> us live link: start/stop are request/response IPC; each value then arrives as a push
+// (cw:td-value) rather than a reply, since values keep coming after start() has already resolved.
+ipcMain.handle('cw:td-link-start', (event) => {
+  assertTrustedFrame(event);
+  const sender = event.sender;
+  return connections.startTdLink((value) => { if (!sender.isDestroyed()) sender.send('cw:td-value', value); });
+});
+ipcMain.handle('cw:td-link-stop', (event) => {
+  assertTrustedFrame(event);
+  return connections.stopTdLink();
+});
+
+// Max -> us live link: same shape (cw:max-value push channel).
+ipcMain.handle('cw:max-link-start', (event) => {
+  assertTrustedFrame(event);
+  const sender = event.sender;
+  return connections.startMaxLink((value) => { if (!sender.isDestroyed()) sender.send('cw:max-value', value); });
+});
+ipcMain.handle('cw:max-link-stop', (event) => {
+  assertTrustedFrame(event);
+  return connections.stopMaxLink();
+});
+
+// Blender -> us live link: same shape as the TD link above (cw:blender-value push channel).
+ipcMain.handle('cw:blender-link-start', (event) => {
+  assertTrustedFrame(event);
+  const sender = event.sender;
+  return connections.startBlenderLink((value) => { if (!sender.isDestroyed()) sender.send('cw:blender-value', value); });
+});
+ipcMain.handle('cw:blender-link-stop', (event) => {
+  assertTrustedFrame(event);
+  return connections.stopBlenderLink();
+});
+
+// External pictures (VISUAL-01): forward only the newest frame, at most `perSecond`, so a fast program can
+// never flood the renderer; older undelivered frames are simply replaced.
+function latestOnly(sender, channel, perSecond) {
+  const minGap = 1000 / perSecond;
+  let latest = null, lastSent = 0, timer = null;
+  const flush = () => {
+    timer = null;
+    if (latest === null || sender.isDestroyed()) return;
+    sender.send(channel, latest);
+    latest = null; lastSent = Date.now();
+  };
+  return {
+    offer(payload) { latest = payload; if (!timer) timer = setTimeout(flush, Math.max(0, minGap - (Date.now() - lastSent))); },
+    stop() { if (timer) { clearTimeout(timer); timer = null; } latest = null; },
+  };
+}
+const forwarders = new Map(); // channel -> latestOnly
+function stopPictureForwarding(channel) {
+  for (const [key, f] of forwarders) if (!channel || key === channel) { f.stop(); forwarders.delete(key); }
+}
+ipcMain.handle('cw:td-picture-start', (event) => {
+  assertTrustedFrame(event);
+  const sender = event.sender;
+  stopPictureForwarding('cw:td-frame'); stopPictureForwarding('cw:td-values');
+  const frames = latestOnly(sender, 'cw:td-frame', 30);
+  forwarders.set('cw:td-frame', frames);
+  const values = latestOnly(sender, 'cw:td-values', 30); // COMBINE-01: watched CHOP values, newest only
+  forwarders.set('cw:td-values', values);
+  return connections.startTdPicture(
+    (jpeg) => frames.offer(new Uint8Array(jpeg.buffer, jpeg.byteOffset, jpeg.byteLength)),
+    (state) => { if (!sender.isDestroyed()) sender.send('cw:td-picture-state', state); },
+    (structure) => { if (!sender.isDestroyed()) sender.send('cw:td-structure', structure); }, // already validated; TD sends only on change
+    (thumb) => { if (!sender.isDestroyed()) sender.send('cw:td-thumb', { path: thumb.path, jpeg: new Uint8Array(thumb.jpeg.buffer, thumb.jpeg.byteOffset, thumb.jpeg.byteLength) }); }, // TD caps these at 8/s
+    (list) => values.offer(list),
+  );
+});
+ipcMain.handle('cw:td-picture-stop', (event) => {
+  assertTrustedFrame(event);
+  stopPictureForwarding('cw:td-frame'); stopPictureForwarding('cw:td-values');
+  return connections.stopTdPicture();
+});
+ipcMain.handle('cw:blender-picture-start', (event) => {
+  assertTrustedFrame(event);
+  const sender = event.sender;
+  stopPictureForwarding('cw:blender-frame');
+  const frames = latestOnly(sender, 'cw:blender-frame', 15); // raw RGBA is heavier than JPEG
+  forwarders.set('cw:blender-frame', frames);
+  return connections.startBlenderPicture(
+    (raw) => frames.offer({ width: raw.width, height: raw.height, rgba: new Uint8Array(raw.rgba.buffer, raw.rgba.byteOffset, raw.rgba.byteLength), seq: raw.seq, session: raw.session }), // PK-06 (a)
+    (state) => { if (!sender.isDestroyed()) sender.send('cw:blender-picture-state', state); },
+    (structure) => { if (!sender.isDestroyed()) sender.send('cw:blender-structure', structure); }, // validated, sent only on change
+  );
+});
+ipcMain.handle('cw:blender-picture-status', (event) => { assertTrustedFrame(event); return connections.blenderPictureStatus(); }); // PK-02 요청 승인
+ipcMain.handle('cw:blender-picture-stop', (event) => {
+  assertTrustedFrame(event);
+  stopPictureForwarding('cw:blender-frame');
+  return connections.stopBlenderPicture();
+});
+
+// Ableton Live · Max 9 (2026-11-07): structure + live values + answers, same as Blender (no picture).
+for (const [name, start, stop] of [['ableton', 'startAbleton', 'stopAbleton'], ['max', 'startMaxBridge', 'stopMaxBridge']]) {
+  ipcMain.handle(`cw:${name}-start`, (event) => {
+    assertTrustedFrame(event);
+    const sender = event.sender;
+    stopPictureForwarding(`cw:${name}-values`);
+    const values = latestOnly(sender, `cw:${name}-values`, 15);
+    forwarders.set(`cw:${name}-values`, values);
+    stopPictureForwarding(`cw:${name}-watched`);
+    const watched = latestOnly(sender, `cw:${name}-watched`, 15); // PD-08A A3: 앱이 고른 Live 값들
+    forwarders.set(`cw:${name}-watched`, watched);
+    return connections[start](
+      (state) => { if (!sender.isDestroyed()) sender.send(`cw:${name}-state`, state); },
+      (structure) => { if (!sender.isDestroyed()) sender.send(`cw:${name}-structure`, structure); },
+      (list, watch) => { values.offer(list); if (watch && name === 'ableton') watched.offer(watch); },
+    );
+  });
+  ipcMain.handle(`cw:${name}-stop`, (event) => { assertTrustedFrame(event); stopPictureForwarding(`cw:${name}-values`); return connections[stop](); });
 }
 
 function createWindow() {
@@ -88,15 +284,29 @@ function createWindow() {
       sandbox: true,
       nodeIntegration: false,
       contextIsolation: true,
+      // real-app 2026-11-09(사용자 PC, 실행본 295eff8): Blender를 전체 화면으로 앞에 두자 가려진 앱 창의 화면 갱신·타이머가 10분 넘게 멈춰
+      // 다시 이어진 Blender 그림도 '기다리는 중'으로 남았다(앞으로 가져오자 바로 초당 10장). 그물(MESH-01 10번/초)·소리 고르기 탭·외부 값
+      // 잇기도 같은 렌더러 타이머로 돌아 — 사람이 TD·Blender·Live를 앞에 두고 일하는 동안 멈추면 안 됨. 그림 그리기는 창이 보일 때만(rAF) 그대로.
+      backgroundThrottling: false,
     },
   });
   const win = mainWindow;
   win.on('page-title-updated', (event) => event.preventDefault());
-  win.once('ready-to-show', () => win.show());
+  win.once('ready-to-show', () => { bootLog.phase('ready-to-show'); win.show(); });
+  win.webContents.on('did-finish-load', () => bootLog.phase('did-finish-load'));
+  // PK-01 요청 승인(§16.3): preload·renderer·다리 단계 — 기록은 CW_BOOT_LOG 있을 때만(사용자 실행본은 동작 같음)
+  win.webContents.on('preload-error', (_e, preloadPath, error) => bootLog.phase('preload-error', { preloadPath, message: String((error && error.message) || error) }));
+  win.webContents.on('render-process-gone', (_e, d) => bootLog.phase('render-process-gone', { reason: d && d.reason, exitCode: d && d.exitCode }));
+  win.on('unresponsive', () => bootLog.phase('unresponsive'));
+  if (bootLog.enabled) win.webContents.on('did-finish-load', () => {
+    win.webContents.executeJavaScript("({ bridge: typeof window.creativeConnections === 'object', root: (document.getElementById('root')?.childElementCount ?? 0) })")
+      .then((r) => bootLog.phase('renderer-check', r), (e) => bootLog.phase('renderer-check', { error: String(e) }));
+  });
   win.on('closed', () => {
     if (mainWindow === win) mainWindow = null;
   });
   win.webContents.on('did-fail-load', (_event, code, description, url, isMainFrame) => {
+    bootLog.phase('did-fail-load', { code, description, url });
     if (!isMainFrame || code === -3) return; // -3 = ERR_ABORTED (superseded navigation)
     // Local-only message; the window may still be hidden, so quit rather than leave it invisible.
     dialog.showErrorBox(
@@ -110,7 +320,9 @@ function createWindow() {
   win.loadFile(INDEX).catch(() => {});
 }
 
-if (!app.requestSingleInstanceLock()) {
+const gotLock = app.requestSingleInstanceLock();
+bootLog.phase('single-instance-lock', { gotLock });
+if (!gotLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
@@ -120,13 +332,28 @@ if (!app.requestSingleInstanceLock()) {
     mainWindow.focus();
   });
 
+  app.on('will-quit', () => { connections.closeMotionStream(); connections.stopTdLink(); connections.stopMaxLink(); connections.stopBlenderLink(); stopPictureForwarding(); connections.stopTdPicture(); connections.stopBlenderPicture(); connections.stopMcp(); });
+
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
   });
 
   app.whenReady().then(() => {
+    bootLog.phase('app-ready');
     hardenSession(session.defaultSession);
+    // PORT-TOKEN-Q: 이번 실행의 연결 비밀 값(TD·Blender가 인사로 보냄). 파일을 못 쓰면 예전처럼(비밀 값 없이) — 연결이 아예 안 되는 것보다 낫다고 봄
+    try { connections.setLinkToken(writeLinkToken().token); } catch (e) { console.error('link token not written; links accept any local program', e); }
+    // 자동 저장(이 컴퓨터 저장소 localStorage)은 Chromium이 디스크에 최대 약 5초 늦게 쓴다 — 그 사이 앱이 강제로 꺼지면
+    // "이어서 하기" 기록이 사라진다(real-app 3.1에서 "웬만하면 안 뜸"). 2초마다 디스크로 내려 늦어도 2초 안에 남게 한다.
+    const flushStorage = () => { try { session.defaultSession.flushStorageData(); } catch { /* 이미 닫히는 중 */ } };
+    setInterval(flushStorage, 2000).unref();
+    app.on('before-quit', flushStorage);
+    bootLog.phase('session-hardened');
     createWindow();
+    bootLog.phase('window-created');
+    // PK-03 3A-PK03 실기기 시험용(CW_LIVE_SOAK가 있을 때만 — 없으면 아무 일도 안 함): live-soak.cjs 머리말
+    const soak = liveSoak.startFromEnv(connections);
+    if (soak) { bootLog.phase('live-soak-started'); app.on('will-quit', () => soak.stop('app-quit')); }
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });

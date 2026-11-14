@@ -1,7 +1,12 @@
 import { enablePatches, freeze, produceWithPatches, type Patch } from 'immer'
 import { analyzeExecution } from './execution.ts'
-import type { Edge, EdgeId, Endpoint, GraphNode, NodeId, ParamId, Port, PortId, Project } from './types.ts'
+import type { Edge, EdgeId, Endpoint, GraphNode, LinkRoute, NodeId, ParamId, PictureMixSpec, Port, PortId, Project, Timing } from './types.ts'
+import { MAX_LINK_ROUTES, curveProblem, defaultPictures, linksOf, mixProblem, routeGraph, routeProblem } from './links.ts'
 import { validateProject } from './validate.ts'
+import { parseExpr } from './expr.ts'
+import { JS_BOX } from './js-box.ts'
+import { missingRelationPort } from './relation-ports.ts'
+import { MAX_PROJECT_BYTES, ProjectFormatException, serializeProject } from './format.ts'
 
 enablePatches()
 
@@ -18,11 +23,46 @@ export type Op =
   | { type: 'node.remove'; args: { nodeId: NodeId } }
   | { type: 'node.move'; args: { nodeId: NodeId; x: number; y: number } }
   | { type: 'node.rename'; args: { nodeId: NodeId; label: string } }
+  // CW-703: 식 노드의 식 바꾸기(식 언어만 — 자바스크립트 아님). 해석 안 되는 식은 거절(작품 그대로). effect(pure/reads-time)는 식에서 다시 계산
+  | { type: 'node.code.set'; args: { nodeId: NodeId; source: string } }
+  | { type: 'node.js.set'; args: { nodeId: NodeId; source: string } }
   | { type: 'edge.connect'; args: { edge: Edge; replace?: boolean } }
   | { type: 'edge.disconnect'; args: { edgeId: EdgeId } }
   | { type: 'param.set'; args: { nodeId: NodeId; paramId: ParamId; base: number } }
+  // COMBINE-01: 외부 프로그램 사이 잇기·합성(작품 안)
+  | { type: 'link.route.add'; args: { route: LinkRoute } }
+  | { type: 'link.route.remove'; args: { routeId: string } }
+  | { type: 'link.route.update'; args: { routeId: string; changes: RouteChanges } }
+  | { type: 'link.mix.set'; args: { mix: PictureMixSpec } }
+  | { type: 'link.blenderToTd.set'; args: { on: boolean } }
+  // PD-12 GAP-023: 작품의 박자(켜고 끔·BPM·마디당 박) — 장면을 다음 박·마디에 넘길 때 씀
+  | { type: 'timing.set'; args: { timing: Timing } }
 
+/** 잇기에서 바꿀 수 있는 것(경로·대상은 바꾸지 않음: 다른 잇기가 된다 — 지우고 새로). */
+export type RouteChanges = Partial<Pick<LinkRoute, 'on' | 'round' | 'inMin' | 'inMax' | 'outMin' | 'outMax' | 'curve' | 'smooth' | 'novelty'>>
 export type OpType = Op['type']
+
+/**
+ * 명령 설명(품질 감사 Q-13·Q-14 capability discovery): AI·CLI가 "무엇을 할 수 있는지"를 앱과 같은 출처에서 읽는다.
+ * Record<OpType, …>라서 새 명령을 더하고 설명을 빠뜨리면 빌드가 실패한다(설명과 실제가 어긋나지 않게).
+ */
+export const OP_HELP: Record<OpType, { args: string; does: string }> = {
+  'node.add': { args: '{ node: GraphNode, position: {x,y} }', does: '노드 더하기(ID는 새것, 포트·값 범위 검사)' },
+  'node.remove': { args: '{ nodeId }', does: '노드 빼기(이어진 연결도 함께 빠짐, 펼친 목록에 보임)' },
+  'node.move': { args: '{ nodeId, x, y }', does: '배치 위치 바꾸기(작품 의미는 안 바뀜)' },
+  'node.rename': { args: '{ nodeId, label }', does: '노드 이름 바꾸기' },
+  'node.code.set': { args: '{ nodeId, source }', does: '식 노드의 식 바꾸기(x·t·pi·sin 등, 자바스크립트 아님 — 틀린 식은 거절)' },
+  'node.js.set': { args: '{ nodeId, source }', does: '자유 코드 노드의 자바스크립트 바꾸기(step(x, t, dt)가 숫자 하나를 돌려줌 · 격리 상자 안에서만 돎 · 사람이 본 뒤에야 값이 나감)' },
+  'edge.connect': { args: '{ edge: {id, source:{nodeId,portId}, target:{nodeId,portId}}, replace?: boolean }', does: '연결(single 입력에 두 번째는 replace일 때만 교체)' },
+  'edge.disconnect': { args: '{ edgeId }', does: '연결 끊기' },
+  'param.set': { args: '{ nodeId, paramId, base: number }', does: '값 바꾸기(min~max 밖은 거절)' },
+  'link.route.add': { args: '{ route: LinkRoute }', does: 'TD 채널 → Blender 값 잇기 더하기(최대 개수 있음)' },
+  'link.route.remove': { args: '{ routeId }', does: '잇기 빼기' },
+  'link.route.update': { args: '{ routeId, changes: { on?, round?, inMin?, inMax?, outMin?, outMax?, curve?, smooth?, novelty? } }', does: '잇기 범위·곡선·켜기 바꾸기(경로는 못 바꿈 — 빼고 새로)' },
+  'link.mix.set': { args: '{ mix: PictureMixSpec }', does: '우리 화면에서 겹쳐 보기 방식(보기 설정, 인과 아님)' },
+  'link.blenderToTd.set': { args: '{ on: boolean }', does: 'Blender 화면을 TD 안 우리 단계로 보내기 켜기/끄기' },
+  'timing.set': { args: '{ timing: { on: boolean, bpm: 20..400, beatsPerBar: 1..32 } }', does: '작품의 박자 켜기/끄기·템포(장면을 다음 박·마디에 넘기는 기준, 앱 안 시계)' },
+}
 type OpOf<T extends OpType> = Extract<Op, { type: T }>
 
 export type TransactionOrigin = 'user' | 'ai' | 'system'
@@ -77,6 +117,7 @@ export type ExecutionAnalysis = ReturnType<typeof analyzeExecution>
 export type ResourceKey =
   | readonly ['node', NodeId]
   | readonly ['node.label', NodeId]
+  | readonly ['node.code', NodeId]
   | readonly ['layout', NodeId]
   | readonly ['incidence', NodeId]
   | readonly ['port', NodeId, PortId]
@@ -84,6 +125,10 @@ export type ResourceKey =
   | readonly ['edge', EdgeId]
   | readonly ['param.def', NodeId, ParamId]
   | readonly ['param.value', NodeId, ParamId]
+  | readonly ['link.route', string]
+  | readonly ['link.mix', 'mix']
+  | readonly ['link.blenderToTd', 'on']
+  | readonly ['timing', 'timing']
 
 export const resourceKey = (key: ResourceKey): string => JSON.stringify(key)
 
@@ -158,6 +203,7 @@ function commit(state: CommandState, tx: Transaction): CommandSuccess {
   if (!execution.ok) {
     fail('invalid-document', 'transaction would produce an invalid graph structure', execution.structureIssues)
   }
+  if (!ops.every((op) => SAFE_FOR_FILE.has(op.type))) checkSaveable(after)
 
   const revisionAfter = state.revision + 1
   const entry: CommandEntry = Object.freeze({
@@ -175,6 +221,30 @@ function commit(state: CommandState, tx: Transaction): CommandSuccess {
     writeKeys: [...writes],
   })
   return { ok: true, state: { document: after, revision: revisionAfter }, entry, execution }
+}
+
+/** 작품 파일 한도(바이트). 파일 형식(format.ts)과 같은 값 — 한 곳. */
+export const MAX_DOCUMENT_BYTES = MAX_PROJECT_BYTES
+
+/**
+ * 저장 가능한 작품을 저장 불가능하게 만들 수 없는 명령: 이미 검사한 유한한 숫자만 바꾸거나(-0·NaN은 parseTransaction이 거절) 지우기만 한다.
+ * 이것들만 있는 거래는 파일 검사를 건너뛴다 — 손잡이를 끄는 동안(한 번 움직일 때마다 거래) 큰 작품에서도 느려지지 않게
+ * (측정 2026-11-07: 1.9MB 작품에서 전체 검사 약 9ms/거래). 시작 문서가 저장 가능하면 귀납적으로 늘 저장 가능 — contract.test가 확인.
+ */
+const SAFE_FOR_FILE: ReadonlySet<OpType> = new Set<OpType>(['param.set', 'node.move', 'node.remove', 'edge.disconnect', 'link.route.remove', 'link.blenderToTd.set'])
+
+/**
+ * CW-200: 명령이 만든 작품은 반드시 저장·다시 열 수 있어야 한다. 파일 형식과 같은 검사(format.ts)를 거친다.
+ * 전에는 명령이 받아들인 뒤 저장·자동 저장·잡기에서야 실패했다(예: 한도를 넘는 이름, 파일 형식에 없는 노드 종류).
+ */
+function checkSaveable(after: Project): void {
+  try {
+    serializeProject(after)
+  } catch (error) {
+    if (!(error instanceof ProjectFormatException)) throw error
+    if (error.code === 'too-large') fail('out-of-range', `the project would exceed ${MAX_DOCUMENT_BYTES} bytes and could not be saved`)
+    fail('invalid-document', `the project could not be saved: ${error.message}`)
+  }
 }
 
 // ------------------------------------------------------------------ op application
@@ -199,13 +269,95 @@ function applyOp(ctx: Ctx, op: Op): void {
       return moveNode(ctx, op)
     case 'node.rename':
       return renameNode(ctx, op)
+    case 'node.code.set':
+      return setCode(ctx, op)
+    case 'node.js.set':
+      return setJs(ctx, op)
     case 'edge.connect':
       return connect(ctx, op)
     case 'edge.disconnect':
       return disconnect(ctx, op)
     case 'param.set':
       return setParam(ctx, op)
+    case 'link.route.add':
+    case 'link.route.remove':
+    case 'link.route.update':
+    case 'link.mix.set':
+    case 'link.blenderToTd.set':
+      return applyLink(ctx, op)
+    case 'timing.set': {
+      const t = op.args.timing
+      const problem = timingProblem(t)
+      if (problem) fail('out-of-range', `timing: ${problem}`)
+      read(ctx, ['timing', 'timing'])
+      ctx.draft.timing = { on: t.on, bpm: t.bpm, beatsPerBar: t.beatsPerBar }
+      write(ctx, ['timing', 'timing'])
+      ctx.expanded.push(op)
+      return
+    }
   }
+}
+
+/**
+ * 외부 잇기 명령(UCR-FORMAT-Q v3): 이름과 뜻은 그대로, 바꾸는 곳은 그래프 — 잇기 = TD 채널 노드 → 잇기 노드 → Blender 값 노드.
+ * 노드·연결 기본 명령(addNode·connect·removeNode)을 그대로 거쳐 같은 검사·실행 취소·펼친 목록을 얻는다.
+ */
+function applyLink(ctx: Ctx, op: Extract<Op, { type: `link.${string}` }>): void {
+  const pictures = (ctx.draft.pictures ??= defaultPictures())
+  switch (op.type) {
+    case 'link.route.add': {
+      const { route } = op.args
+      read(ctx, ['link.route', route.id])
+      const links = linksOf(ctx.draft)
+      if (links.routes.some((r) => r.id === route.id) || hasOwn(ctx.draft.composition.nodes, route.id)) fail('duplicate-id', `route ${show(route.id)} already exists`)
+      if (links.routes.length >= MAX_LINK_ROUTES) fail('out-of-range', `at most ${MAX_LINK_ROUTES} routes`)
+      const problem = routeProblem(route)
+      if (problem) fail('out-of-range', `route ${show(route.id)}: ${problem}`)
+      const g = routeGraph(route, ctx.draft.composition.nodes, links.routes.length)
+      for (const { node, position } of g.nodes) addNode(ctx, { type: 'node.add', args: { node, position } })
+      for (const edge of g.edges) connect(ctx, { type: 'edge.connect', args: { edge } })
+      write(ctx, ['link.route', route.id])
+      return
+    }
+    case 'link.route.remove': {
+      read(ctx, ['link.route', op.args.routeId])
+      const n = ctx.draft.composition.nodes[op.args.routeId]
+      if (n?.kind !== 'mapping') fail('not-found', `route ${show(op.args.routeId)} does not exist`)
+      const ends = edgesWhere(ctx, (e) => e.source.nodeId === op.args.routeId || e.target.nodeId === op.args.routeId)
+        .map((id) => ctx.draft.composition.edges[id]!).map((e) => (e.source.nodeId === op.args.routeId ? e.target.nodeId : e.source.nodeId))
+      removeNode(ctx, { type: 'node.remove', args: { nodeId: op.args.routeId } })
+      // 이 잇기만 쓰던 외부 노드도 지운다(다른 잇기가 같은 TD 채널·Blender 값을 쓰면 남김)
+      for (const id of ends) {
+        const end = ctx.draft.composition.nodes[id]
+        if (end?.kind === 'external' && edgesWhere(ctx, (e) => e.source.nodeId === id || e.target.nodeId === id).length === 0) removeNode(ctx, { type: 'node.remove', args: { nodeId: id } })
+      }
+      write(ctx, ['link.route', op.args.routeId])
+      return
+    }
+    case 'link.route.update': {
+      read(ctx, ['link.route', op.args.routeId])
+      const n = ctx.draft.composition.nodes[op.args.routeId]
+      if (n?.kind !== 'mapping' || !n.mapping) fail('not-found', `route ${show(op.args.routeId)} does not exist`)
+      Object.assign(n.mapping!, op.args.changes)
+      const route = linksOf(ctx.draft).routes.find((r) => r.id === op.args.routeId)
+      if (!route) fail('not-found', `route ${show(op.args.routeId)} is not connected to a TD channel and a Blender value`)
+      const problem = routeProblem(route!)
+      if (problem) fail('out-of-range', `route ${show(op.args.routeId)}: ${problem}`)
+      write(ctx, ['link.route', op.args.routeId], ['node', op.args.routeId])
+      break
+    }
+    case 'link.mix.set':
+      read(ctx, ['link.mix', 'mix'])
+      pictures.mix = op.args.mix
+      write(ctx, ['link.mix', 'mix'])
+      break
+    case 'link.blenderToTd.set':
+      read(ctx, ['link.blenderToTd', 'on'])
+      pictures.blenderToTd = op.args.on
+      write(ctx, ['link.blenderToTd', 'on'])
+      break
+  }
+  ctx.expanded.push(op)
 }
 
 function addNode(ctx: Ctx, op: OpOf<'node.add'>): void {
@@ -251,11 +403,41 @@ function renameNode(ctx: Ctx, op: OpOf<'node.rename'>): void {
   ctx.expanded.push(op)
 }
 
+function setCode(ctx: Ctx, op: OpOf<'node.code.set'>): void {
+  const { nodeId, source } = op.args
+  const node = requireNode(ctx, nodeId)
+  if (!node.code) fail('invalid-op', `node ${show(nodeId)} has no code`)
+  const parsed = parseExpr(source, { picture: node.kind === 'visual' }) // EXPR-PICTURE-01: 영상 노드의 식만 u·v를 읽음
+  if (!parsed.ok) fail('invalid-op', `식을 읽을 수 없어요(${parsed.at}번째 글자 근처): ${parsed.error}`)
+  node.code!.source = source
+  const keep = (node.effects ?? []).filter((e) => e !== 'pure' && e !== 'reads-time' && e !== 'stateful')
+  const ok = parsed.ok ? parsed : null
+  node.effects = [...keep, ...(ok?.usesState ? ['stateful' as const] : []), ...(ok?.usesTime ? ['reads-time' as const] : []), ...(!ok?.usesState && !ok?.usesTime ? ['pure' as const] : [])]
+  write(ctx, ['node.code', nodeId])
+  ctx.expanded.push(op)
+}
+
+/** JS-BOX-01: 글만 바꾼다(여기서 돌려 보지 않음 — 모델은 자바스크립트를 실행하지 않는다). 틀린 글은 상자가 이유를 말함 */
+function setJs(ctx: Ctx, op: OpOf<'node.js.set'>): void {
+  const { nodeId, source } = op.args
+  const node = requireNode(ctx, nodeId)
+  if (!node.js) fail('invalid-op', `node ${show(nodeId)} has no js`)
+  if (source.length > JS_BOX.maxSource) fail('invalid-op', `코드가 너무 길어요(${JS_BOX.maxSource}자까지)`)
+  node.js!.source = source
+  write(ctx, ['node.code', nodeId])
+  ctx.expanded.push(op)
+}
+
 function connect(ctx: Ctx, op: OpOf<'edge.connect'>): void {
   const { edge, replace } = op.args
   const { composition } = ctx.draft
   read(ctx, ['edge', edge.id])
   if (hasOwn(composition.edges, edge.id)) fail('duplicate-id', `edge ${show(edge.id)} already exists`)
+  // PD-08: 이 단자가 생기기 전에 저장한 같은 종류 노드면 관계 단자를 이 연결과 함께 더한다(같은 실행 취소 한 칸)
+  for (const end of [edge.source, edge.target]) {
+    const n = composition.nodes[end.nodeId], add = n ? missingRelationPort(n, end.portId) : undefined
+    if (add) { n!.ports.push(cloneJson(add)); write(ctx, ['port', end.nodeId, end.portId]) }
+  }
   requirePort(ctx, edge.source, 'out')
   const input = requirePort(ctx, edge.target, 'in')
   const { nodeId, portId } = edge.target
@@ -338,6 +520,7 @@ function nodeFootprint(node: GraphNode): ResourceKey[] {
   return [
     ['node', id],
     ['node.label', id],
+    ...(node.code ? [['node.code', id] as ResourceKey] : []),
     ['layout', id],
     ['incidence', id],
     ...node.ports.flatMap((port): ResourceKey[] =>
@@ -396,6 +579,16 @@ function parseOp(raw: unknown, at: string): Op {
       return { type: 'node.remove', args: { nodeId: id('nodeId') } }
     case 'node.move':
       return { type: 'node.move', args: { nodeId: id('nodeId'), x: num('x'), y: num('y') } }
+    case 'node.code.set': {
+      const source = arg('source')
+      if (typeof source !== 'string') fail('invalid-op', `${at}.args.source must be a string`)
+      return { type: 'node.code.set', args: { nodeId: id('nodeId'), source } }
+    }
+    case 'node.js.set': {
+      const source = arg('source')
+      if (typeof source !== 'string') fail('invalid-op', `${at}.args.source must be a string`)
+      return { type: 'node.js.set', args: { nodeId: id('nodeId'), source } }
+    }
     case 'node.rename': {
       const label = arg('label')
       if (typeof label !== 'string') fail('invalid-op', `${at}.args.label must be a string`)
@@ -412,6 +605,51 @@ function parseOp(raw: unknown, at: string): Op {
       return { type: 'edge.disconnect', args: { edgeId: id('edgeId') } }
     case 'param.set':
       return { type: 'param.set', args: { nodeId: id('nodeId'), paramId: id('paramId'), base: num('base') } }
+    case 'link.route.add': {
+      const route = arg('route') as LinkRoute
+      if (!isRecord(route)) fail('invalid-op', `${at}.args.route must be an object`)
+      const keys = ['id', 'from', 'to', 'inMin', 'inMax', 'outMin', 'outMax', 'round', 'on']
+      if (Object.keys(route).some((k) => !keys.includes(k) && k !== 'curve' && k !== 'smooth' && k !== 'novelty' && k !== 'group') || keys.some((k) => !Object.hasOwn(route, k))) fail('invalid-op', `${at}.args.route has missing or unknown fields`)
+      if (!isRecord(route.from) || Object.keys(route.from).sort().join() !== 'chan,path' || !isRecord(route.to) || Object.keys(route.to).sort().join() !== 'label,par,path') fail('invalid-op', `${at}.args.route from/to have missing or unknown fields`)
+      const problem = routeProblem(route)
+      if (problem) fail('invalid-op', `${at}.args.route: ${problem}`)
+      return { type: 'link.route.add', args: { route } }
+    }
+    case 'link.route.remove':
+      return { type: 'link.route.remove', args: { routeId: id('routeId') } }
+    case 'link.route.update': {
+      const changes = arg('changes')
+      if (!isRecord(changes) || Object.keys(changes).length === 0) fail('invalid-op', `${at}.args.changes must be a non-empty object`)
+      const out: RouteChanges = {}
+      for (const [k, v] of Object.entries(changes)) {
+        if (k === 'on' || k === 'round') { if (typeof v !== 'boolean') fail('invalid-op', `${at}.args.changes.${k} must be true or false`); out[k] = v }
+        else if (k === 'inMin' || k === 'inMax' || k === 'outMin' || k === 'outMax') out[k] = requireNumber(v, `${at}.args.changes.${k}`)
+        else if (k === 'smooth') out.smooth = requireNumber(v, `${at}.args.changes.smooth`)
+        else if (k === 'novelty') out.novelty = requireNumber(v, `${at}.args.changes.novelty`)
+        else if (k === 'curve') { const p = curveProblem(v); if (p) fail('invalid-op', `${at}.args.changes.curve: ${p}`); out.curve = (v as [number, number][]).map(([x, y]) => [x, y] as [number, number]) }
+        else fail('invalid-op', `${at}.args.changes.${k} cannot be changed`)
+      }
+      return { type: 'link.route.update', args: { routeId: id('routeId'), changes: out } }
+    }
+    case 'link.mix.set': {
+      const mix = arg('mix') as PictureMixSpec
+      if (!isRecord(mix) || Object.keys(mix).sort().join() !== 'blend,front,mode,opacity,top') fail('invalid-op', `${at}.args.mix has missing or unknown fields`)
+      const problem = mixProblem(mix)
+      if (problem) fail('invalid-op', `${at}.args.mix: ${problem}`)
+      return { type: 'link.mix.set', args: { mix } }
+    }
+    case 'link.blenderToTd.set': {
+      const on = arg('on')
+      if (typeof on !== 'boolean') fail('invalid-op', `${at}.args.on must be true or false`)
+      return { type: 'link.blenderToTd.set', args: { on } }
+    }
+    case 'timing.set': {
+      const timing = arg('timing')
+      if (!isRecord(timing) || Object.keys(timing).sort().join() !== 'beatsPerBar,bpm,on') fail('invalid-op', `${at}.args.timing has missing or unknown fields`)
+      const problem = timingProblem(timing as unknown as Timing)
+      if (problem) fail('invalid-op', `${at}.args.timing: ${problem}`)
+      return { type: 'timing.set', args: { timing: timing as unknown as Timing } }
+    }
     default:
       return fail('invalid-op', `${at}.type ${show(type)} is not a known op`)
   }
@@ -555,4 +793,12 @@ function show(value: unknown): string {
   if (typeof value === 'string') return JSON.stringify(value)
   if (typeof value === 'number' || typeof value === 'boolean') return String(value)
   return value === null ? 'null' : typeof value
+}
+
+/** 박자 값 검사(저장 형식 format.ts와 같은 범위) */
+export function timingProblem(t: Timing): string | null {
+  if (typeof t.on !== 'boolean') return 'on must be true or false'
+  if (typeof t.bpm !== 'number' || !Number.isFinite(t.bpm) || t.bpm < 20 || t.bpm > 400) return 'bpm must be 20..400'
+  if (typeof t.beatsPerBar !== 'number' || !Number.isInteger(t.beatsPerBar) || t.beatsPerBar < 1 || t.beatsPerBar > 32) return 'beatsPerBar must be an integer 1..32'
+  return null
 }

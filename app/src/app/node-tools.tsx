@@ -2,14 +2,10 @@ import { useState, useSyncExternalStore } from 'react'
 import type { Project } from '../model/types.ts'
 import type { Op } from '../model/commands.ts'
 import type { DocumentStore } from '../model/history.ts'
-import { createSeedProject } from '../model/seed.ts'
 import { transaction } from './editing.ts'
 
-const catalog = [
-  ['source', '입력 · Sensor/Noise'], ['mapper', '변환 · Mapper'],
-  ['audio', '오디오 · FM'], ['visual', '영상 · Particle Motion'], ['output', '결과 · Result'],
-] as const
-export type CatalogKind = typeof catalog[number][0]
+import { CATALOG as catalog, template, type CatalogKind } from '../loop/templates.ts'
+export type { CatalogKind }
 type Add = Extract<Op, { type: 'node.add' }>
 function checkId(project: Project, id: string) {
   if (!/^[a-zA-Z0-9_-]{1,128}$/.test(id) || ['__proto__', 'constructor', 'prototype'].includes(id) || Object.hasOwn(project.composition.nodes, id)) {
@@ -19,11 +15,13 @@ function checkId(project: Project, id: string) {
 export function buildNodeAdd(project: Project, kind: CatalogKind, newId: string): Add {
   checkId(project, newId)
   if (!catalog.some(([value]) => value === kind)) throw Error('지원하지 않는 노드 종류입니다.')
-  const seed = createSeedProject()
-  const template = Object.values(seed.composition.nodes).find(node => node.kind === kind)!
-  const node = structuredClone(template); node.id = newId
-  const index = project.composition.nodeOrder.length % 24
-  return { type: 'node.add', args: { node, position: { x: 80 + (index % 6) * 40, y: 80 + Math.floor(index / 6) * 80 } } }
+  const node = template(kind); node.id = newId
+  // NODE-ADD-OVERLAP(real-app 2026-11-07): 새 노드가 늘 왼쪽 위 근처에 놓여 Mapper 같은 기존 노드를 덮었다.
+  // 이제 지금 노드들 아래 빈 줄(가장 아래 노드 + 160)의 왼쪽 끝에 놓는다. 노드가 없으면 예전 자리.
+  const placed = project.composition.nodeOrder.map((id) => project.layout.nodes[id]).filter((p): p is { x: number; y: number } => !!p && Number.isFinite(p.x) && Number.isFinite(p.y))
+  if (!placed.length) return { type: 'node.add', args: { node, position: { x: 80, y: 80 } } }
+  const clamp = (v: number) => Math.max(-100000, Math.min(100000, v))
+  return { type: 'node.add', args: { node, position: { x: clamp(Math.min(...placed.map((p) => p.x))), y: clamp(Math.max(...placed.map((p) => p.y)) + 160) } } }
 }
 export function buildNodeClone(project: Project, sourceId: string, newId: string): Add {
   checkId(project, newId)
@@ -31,8 +29,14 @@ export function buildNodeClone(project: Project, sourceId: string, newId: string
   const node = structuredClone(project.composition.nodes[sourceId]!)
   node.id = newId; node.label = node.label.slice(0, 125) + ' 복사'
   const original = project.layout.nodes[sourceId]
-  const offset = (value: number | undefined) => Number.isFinite(value) ? Math.max(-100000, Math.min(100000, value! + 40)) : 80
-  return { type: 'node.add', args: { node, position: { x: offset(original?.x), y: offset(original?.y) } } }
+  if (!original || !Number.isFinite(original.x) || !Number.isFinite(original.y)) return { type: 'node.add', args: { node, position: { x: 80, y: 80 } } }
+  // NODE-ADD-OVERLAP: 복제본은 원래 노드 바로 아래, 다른 노드와 겹치면 빈 자리가 나올 때까지 더 아래로(원래 노드를 덮지 않게)
+  const others = project.composition.nodeOrder.map((id) => project.layout.nodes[id]).filter((p): p is { x: number; y: number } => !!p)
+  const hit = (x: number, y: number) => others.some((p) => Math.abs(p.x - x) < 220 && Math.abs(p.y - y) < 130)
+  let y = original.y + 140
+  for (let i = 0; i < 50 && hit(original.x, y); i++) y += 140
+  const clamp = (v: number) => Math.max(-100000, Math.min(100000, v))
+  return { type: 'node.add', args: { node, position: { x: clamp(original.x), y: clamp(y) } } }
 }
 export function NodeTools({ store, selectedId, onSelect, onError }: {
   store: DocumentStore; selectedId: string | null; onSelect: (id: string | null) => void; onError: (message: string) => void

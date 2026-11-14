@@ -1,0 +1,154 @@
+# Preserved requirement inventory
+
+This is an ID/title index, not a replacement acceptance specification and not a claim of full source reading. Every implementation contract must resolve original sections and later user corrections. No product acceptance is certified in this preparation.
+
+Pinned plan: https://github.com/ronarkim-max/creative-workstation/tree/bd1ee4d332d539c58967dda2d1dceb306f062649/docs/working
+Original files: CREATIVE_WORKSTATION_BUILD_SPEC_20261109.md; MASTER_EXECUTION_PLAN_20261106.md; MASTER_SOURCE_CROSSWALK_20261107.md; ITERATIVE_WHOLE_PRODUCT_DEMO_PLAN_20261109.md.
+Latest integration AGENTS/decisions: https://github.com/ronarkim-max/creative-workstation/tree/bfbb53f9d5d99abe8bb5a9de15e96c631ef3cd16
+Open review state: #88 script console, #89 partial PK19 UI/accessibility, #90 PK13 design GATED, #91 complete manual; not assumed integrated or accepted.
+
+R0 integrate existing real paths; R1 A–H usable demonstration; R2 widen/deepen; R3 free cross-media creation; R4 product quality and final PK/PD/CW evidence. These are product rounds, not the master's separate R0–R5 per-task research procedure.
+
+A AI/direct creation; B audio/time/input; C 3D/video/executors; D capture/causality/precision; E extraction/transplant/branches; F project learning/skills; G new computation; H UI/preservation/release.
+
+Preserve source crosswalk's 90 interview items, 73 decisions/22 rounds, 168-comment source inventory and newer source changes. READ-STAGE-01 remains a pre-implementation gate. Large master/crosswalk files were inspected for structure/operating requirements and packet mapping; all individual source paragraphs/images were not read or validated during this readiness-only task.
+
+- PK-00 — 최신 소스/결정 진실성 자동 검사
+- PK-01 — Windows CLI capabilities regression과 exe 자동 실행 문제 해결 [P0]
+- PK-02 — Blender MCP 후 영상 복귀/재연결 [P0]
+- PK-03 — Live read/write hang 원인 규명 [P0]
+- PK-04 — 공통 엔진·상태 owner 및 증거 계약 [P0]
+- PK-05 — 결과 선택용 Frame/Selection Manifest [P0]
+- PK-06 — Blender 실제 물체 선택과 원본 경로 [P0]
+- PK-07 — TouchDesigner 합성 결과의 대상 및 원인 선택 [P0]
+- PK-08 — 실제 소리/시점·구간 선택 [P0]
+- PK-09 — Fragment 상태와 input trajectory 완전성 [P0]
+- PK-10 — 다른 작품/매체에 실질적 이식 [P0]
+- PK-11 — 분기·부분 채택·충실도 검증 [P1]
+- PK-12 — AI 관찰·계획·수정·검증 루프 확장 [P1]
+- PK-13 — 안전한 새 DSP·관계·시각 계산법 [P1/GATED]
+- PK-14 — 자동 기여/인과 검증 도구 [P1]
+- PK-15 — EPL-01 `.maxpat` 분석→능력 획득 [P1]
+- PK-16 — EPL-01 `.blend`/`.toe` 분석→능력 획득 [P1]
+- PK-17 — 제스처→Skill·Knowledge·Generator 연결 [P1]
+- PK-18 — 외부 쓰기 트랜잭션·되돌리기 [P0]
+- PK-19 — UI/DX 일체형 편집·성능 [P2]
+- PK-20 — 검증·배포·최종 제품 수용 [P0/P1]
+- [ ] PD-00 — 실제 코드 기준선과 첫 작품 시나리오 확정
+- [ ] PD-01 — Result에 하나의 실제 완성된 생성 작품 구현
+- [ ] PD-02 — 실제 AI가 작품 생성·수정
+- [ ] PD-03 — Result에서 구성요소·관계 직접 선택 및 제어
+- [ ] PD-04 — 완성품의 실제 생성 부분 뜯기/해체
+- [ ] PD-05 — 뜯은 조각을 다른 부분과 실제 재조립
+- [ ] PD-06 — 실제 제품 핵심 한 바퀴 사용자 통합 시연
+- [ ] PD-07 — 새 계산 원리·코드·도구를 AI가 실제 발명/실행
+- [ ] PD-08 — 진짜 생성 관계의 매체 간 변환
+- [ ] PD-08A — 긴급 Ableton Live·Max 양방향 창작 연동 (PD-08 직후, PD-09 이전)
+- [ ] PD-09 — 급진 실험·분기·A/B·부분 채택
+- [ ] PD-10 — 개인 창작 도구·Skill Studio·AI UI 생성
+- [ ] PD-11 — 전면 시각 디자인과 실제 창작 UX
+- [ ] PD-12 — UCR·실행기·실시간·센서/자연 데이터 확장
+- [ ] PD-13 — 외부 전문 프로그램·호환성·AI 기술자
+- [ ] PD-14 — 제품화·저장·복구·성능·배포·비교
+- [ ] PD-15 — 선택적 확장 — 당장 본체 완료 요건 아님
+- [ ] CW-000 — 현재 저장소 기준선 재획득
+- [ ] CW-001 — 모든 파일 유형과 소스 근거 인덱싱
+- [ ] CW-002 — READ-STAGE-01 실제 준수 검증
+- [ ] CW-003 — 설계 상태와 구현 상태 재분류
+- [ ] CW-004 — 자동·수동 검사 기준선 실제 실행
+- [ ] CW-005 — TEST-INVENTORY와 CI 커버리지 무결성
+- [ ] CW-006 — 중복 구현·상태 저장소 책임 지도
+- [ ] CW-007 — 두 가지 종단간 창작 기준 작품 고정
+- [ ] CW-008 — 문서 진실성 및 오래된 안내 정리
+- [ ] CW-009 — Claude→ChatGPT 검증 인계 자동 형식 확립
+- [ ] CW-100 — Windows 빌드 경로와 승인 게이트 판단
+- [ ] CW-101 — 깨끗한 Windows 시제품 실행
+- [ ] CW-102 — TouchDesigner 설치 및 영상 수신
+- [ ] CW-103 — TouchDesigner 쓰기·Undo·신호 왕복·식 안전
+- [ ] CW-104 — Blender 실제 구조·값·실시간 화면
+- [ ] CW-105 — Blender 영상→TD 합성과 이미지 계약
+- [ ] CW-106 — Max 9 양방향 연동
+- [ ] CW-107 — 작품 저장·라이브러리·버전 Windows 복구
+- [ ] CW-108 — Windows 장치 기반 오디오·부하 확인
+- [ ] CW-109 — 실앱 결함 수정 패킷과 본류 병합 후보
+- [ ] CW-110 — 시각 MOCK 제거의 기능 보존 게이트
+- [ ] CW-200 — 통합 명령 계약과 타입 보호
+- [ ] CW-201 — GUI·CLI·AI 변경 의미 동등성 확장
+- [ ] CW-202 — 데이터 형식·v2→v3 호환성
+- [ ] CW-203 — 안전한 작업 복구의 범위 확장
+- [ ] CW-204 — 라이브러리 자산 저장 기반
+- [ ] CW-205 — 라이브러리 파일 import/export와 전송
+- [ ] CW-206 — 외부 ACK·Undo와 작품 트랜잭션 일관성
+- [ ] CW-207 — 외부 코드와 파일 접근 신뢰 경계
+- [ ] CW-208 — 실행 지원 여부의 정확한 표시
+- [ ] CW-209 — 기본 품질·안전 회귀 세트 강화
+- [ ] CW-300 — UCR typed 작품/상태/effect 계약 보완
+- [ ] CW-301 — 편집 그래프→실행 계획 수직 일치
+- [ ] CW-302 — 분야별 실행기의 공통 계약
+- [ ] CW-303 — 실제 제어 실행기와 데이터 원천
+- [ ] CW-304 — FM 이후 확장 가능한 실제 오디오 그래프
+- [ ] CW-305 — 실제 GPU 입자/비주얼 첫 조각
+- [ ] CW-306 — 하나의 바람→입자→FM 실제 상호작용
+- [ ] CW-307 — 타입·단위·레이트 변환/명시적 피드백
+- [ ] CW-308 — 구조 수정→실제 출력 일치 회귀
+- [ ] CW-309 — RT·GPU 실행 자원 수명 안전
+- [ ] CW-400 — 공통 시간·타임스탬프 계약
+- [ ] CW-401 — Fast Path 사용자 조작 및 RT 안전
+- [ ] CW-402 — Shadow Runtime 준비·arm·commit
+- [ ] CW-403 — 외부 영상·오디오 레이턴시 계측
+- [ ] CW-404 — 오디오 전문성의 검증 경계
+- [ ] CW-405 — 실제 시각 실행 자원/퍼포먼스 모델
+- [ ] CW-406 — 센서·MIDI·외부 IO 첫 실제 입력
+- [ ] CW-407 — 샘플·프레임·이벤트 기록 계약(TRAJ)
+- [ ] CW-408 — 실행 계획 성능 최적화의 선택적 적용
+- [ ] CW-500 — 결과 화면의 실제 대상 선택/참조
+- [ ] CW-501 — 다중 입구와 Selection Expression
+- [ ] CW-502 — Capture와 실시간 타임 윈도우 연결
+- [ ] CW-503 — 원인 Trace: 실제 구조와 AI 추정 분리
+- [ ] CW-504 — Fragment의 열린 편집 단위
+- [ ] CW-505 — Closure: Interface/Bindings/Lineage/state/effect
+- [ ] CW-506 — Extraction Cut Inspector의 최소 상호작용
+- [ ] CW-507 — 실제 원리 추출의 충실도 검증
+- [ ] CW-508 — 재구성·역발명 후보의 정직한 출발점
+- [ ] CW-600 — 분기 스냅샷과 버전 트리
+- [ ] CW-601 — 3-way 병합의 의존성·효과 경계
+- [ ] CW-602 — 원본과 실험의 A/B 결과 동기 비교
+- [ ] CW-603 — 결과 일부 선택→구조까지 가져오기
+- [ ] CW-604 — 조각 재사용의 외부 독립성
+- [ ] CW-605 — 시연 행동의 Skill 후보 도출
+- [ ] CW-606 — Skill Studio 버전/테스트/권한
+- [ ] CW-607 — 시험 B 전체 포착→이식→도구화 검증
+- [ ] CW-700 — 전문 창작 도구 capability discovery
+- [ ] CW-701 — 단일 AI 작업 계약과 안전한 계획 제안
+- [ ] CW-702 — AI가 실제 구조를 만들 수 있는 명령 확장
+- [ ] CW-703 — 안전한 사용자 정의 코드 노드 첫 수직 슬라이스
+- [ ] CW-704 — 새 알고리즘 제안→검증→수정 반복
+- [ ] CW-705 — 기술 선례 조사·차용·변형 체계
+- [ ] CW-706 — AI 전문 과제 A/B/C 정당 비교
+- [ ] CW-707 — 필요할 때만 전문 모델 협업
+- [ ] CW-800 — 미지원 생성 법칙 요구를 실제 코드로
+- [ ] CW-801 — 개체 간 생성 관계 직접 수정
+- [ ] CW-802 — 원리 수준의 자유 실험
+- [ ] CW-803 — 결과에서 원리 재발명
+- [ ] CW-804 — 매체 사이 값 복사 아닌 관계 이전
+- [ ] CW-805 — 사용자 조작 행동에서 컨트롤 생성
+- [ ] CW-806 — 단일 작품에서 여섯 능력 결합 시험
+- [ ] CW-900 — 사용자 원본 22장 직접 관찰과 기록 대조
+- [ ] CW-901 — 결과·구조·Inspector 시각 기반 교체
+- [ ] CW-902 — 새 디자인의 한 화면 파일럿
+- [ ] CW-903 — 전체 공통 컴포넌트 정밀화
+- [ ] CW-904 — 보기별 독립 시점·확대 위치
+- [ ] CW-905 — 특수 컨트롤·모듈 관계 조작 UX 실험
+- [ ] CW-906 — 접근성·키보드·국제화·고DPI
+- [ ] CW-1000 — 기존 도구와 같은 예술 과제 비교 프로토콜
+- [ ] CW-1001 — 세 분야 창작 수용 시나리오
+- [ ] CW-1002 — 지속 실행·복구·자원 스트레스
+- [ ] CW-1003 — 실제 릴리스 파일과 서드파티 고지
+- [ ] CW-1004 — 문서·매뉴얼·샘플 작품 제품 진실성
+- [ ] CW-1005 — 결과로 다음 마일스톤 다시 선택
+- [ ] CW-1100 — 구조 변형을 연주하는 공연 실험
+- [ ] CW-1101 — 전시 무인 운영·센서·원격 복구
+- [ ] CW-1102 — 동시 공동 편집과 퍼블리싱
+- [ ] CW-1103 — 플러그인·전문 엔진 확장성
+- [ ] CW-1104 — 제품이 만든 개인 기술의 장기 보존
+- [ ] CW-1105 — 후속 연구 주제의 진입 기준

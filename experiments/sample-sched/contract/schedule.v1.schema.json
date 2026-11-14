@@ -1,0 +1,189 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "cw-schedule.v1",
+ "title": "EXP-SAMPLE-SCHED-01 메시지 v1",
+ "$defs": {
+  "ScheduleRequest": {
+   "oneOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "v",
+      "kind",
+      "requestId",
+      "graphVersion",
+      "clockEpoch",
+      "targetFrame",
+      "nodeId",
+      "change",
+      "late"
+     ],
+     "properties": {
+      "v": {
+       "const": 1
+      },
+      "kind": {
+       "const": "schedule"
+      },
+      "requestId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 64
+      },
+      "graphVersion": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "clockEpoch": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "targetFrame": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "nodeId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 64
+      },
+      "change": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "param",
+        "value"
+       ],
+       "properties": {
+        "param": {
+         "enum": [
+          "modRatio",
+          "index"
+         ]
+        },
+        "value": {
+         "type": "number"
+        }
+       }
+      },
+      "late": {
+       "enum": [
+        "defer",
+        "cancel",
+        "asap"
+       ]
+      },
+      "boundaryFrames": {
+       "type": "integer",
+       "minimum": 1
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "v",
+      "kind",
+      "requestId",
+      "graphVersion",
+      "clockEpoch"
+     ],
+     "properties": {
+      "v": {
+       "const": 1
+      },
+      "kind": {
+       "const": "cancel"
+      },
+      "requestId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 64
+      },
+      "graphVersion": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "clockEpoch": {
+       "type": "integer",
+       "minimum": 0
+      }
+     }
+    }
+   ]
+  },
+  "ScheduleResult": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "v",
+    "requestId",
+    "graphVersion",
+    "clockEpoch",
+    "status",
+    "targetFrame",
+    "actualFrame",
+    "deferred",
+    "reason"
+   ],
+   "properties": {
+    "v": {
+     "const": 1
+    },
+    "requestId": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 64
+    },
+    "graphVersion": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "clockEpoch": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "status": {
+     "enum": [
+      "applied",
+      "deferred-applied",
+      "cancelled",
+      "late-cancelled",
+      "duplicate",
+      "stale-epoch",
+      "stale-graph",
+      "rejected"
+     ]
+    },
+    "targetFrame": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "actualFrame": {
+     "oneOf": [
+      {
+       "type": "integer",
+       "minimum": 0
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "deferred": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "reason": {
+     "type": [
+      "string",
+      "null"
+     ]
+    }
+   },
+   "description": "적용(applied·deferred-applied)이면 actualFrame이 정수, 아니면 null — 이 관계는 JSON Schema if/then 대신 검사기(app/src/loop/sched-msg.ts · Rust validate)가 지킴"
+  }
+ }
+}

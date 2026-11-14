@@ -1,0 +1,268 @@
+{
+ "when": "2026-11-14T13:37:11.269Z",
+ "grade": "packaged e2e 실험(묶인 앱 Electron · file:// · 배포본 CSP · 이 기계)",
+ "sampleRate": 48000,
+ "note": "실시간 = Chromium 가짜 출력 장치(이 기계). 버벅임 = 100ms마다 70ms 메인 스레드 막기",
+ "calm": [
+  {
+   "id": "calm-0",
+   "target": 24000,
+   "status": "applied",
+   "actual": 24000,
+   "deferred": 0
+  },
+  {
+   "id": "calm-1",
+   "target": 48000,
+   "status": "applied",
+   "actual": 48000,
+   "deferred": 0
+  },
+  {
+   "id": "calm-2",
+   "target": 72000,
+   "status": "applied",
+   "actual": 72000,
+   "deferred": 0
+  },
+  {
+   "id": "calm-3",
+   "target": 96000,
+   "status": "applied",
+   "actual": 96000,
+   "deferred": 0
+  },
+  {
+   "id": "calm-4",
+   "target": 120000,
+   "status": "applied",
+   "actual": 120000,
+   "deferred": 0
+  },
+  {
+   "id": "calm-5",
+   "target": 144000,
+   "status": "applied",
+   "actual": 144000,
+   "deferred": 0
+  }
+ ],
+ "stutter300": [
+  {
+   "id": "st300-0",
+   "target": 192000,
+   "status": "applied",
+   "actual": 192000,
+   "deferred": 0
+  },
+  {
+   "id": "st300-1",
+   "target": 216000,
+   "status": "applied",
+   "actual": 216000,
+   "deferred": 0
+  },
+  {
+   "id": "st300-2",
+   "target": 240000,
+   "status": "applied",
+   "actual": 240000,
+   "deferred": 0
+  },
+  {
+   "id": "st300-3",
+   "target": 264000,
+   "status": "applied",
+   "actual": 264000,
+   "deferred": 0
+  },
+  {
+   "id": "st300-4",
+   "target": 288000,
+   "status": "applied",
+   "actual": 288000,
+   "deferred": 0
+  },
+  {
+   "id": "st300-5",
+   "target": 312000,
+   "status": "applied",
+   "actual": 312000,
+   "deferred": 0
+  }
+ ],
+ "stutter5defer": [
+  {
+   "id": "st5d-0",
+   "target": 336496,
+   "status": "deferred-applied",
+   "actual": 360496,
+   "deferred": 1
+  },
+  {
+   "id": "st5d-1",
+   "target": 363888,
+   "status": "deferred-applied",
+   "actual": 387888,
+   "deferred": 1
+  },
+  {
+   "id": "st5d-2",
+   "target": 392816,
+   "status": "deferred-applied",
+   "actual": 416816,
+   "deferred": 1
+  },
+  {
+   "id": "st5d-3",
+   "target": 421616,
+   "status": "deferred-applied",
+   "actual": 445616,
+   "deferred": 1
+  },
+  {
+   "id": "st5d-4",
+   "target": 450544,
+   "status": "deferred-applied",
+   "actual": 474544,
+   "deferred": 1
+  },
+  {
+   "id": "st5d-5",
+   "target": 479344,
+   "status": "deferred-applied",
+   "actual": 503344,
+   "deferred": 1
+  },
+  {
+   "id": "st5d-6",
+   "target": 511600,
+   "status": "deferred-applied",
+   "actual": 535600,
+   "deferred": 1
+  },
+  {
+   "id": "st5d-7",
+   "target": 541424,
+   "status": "deferred-applied",
+   "actual": 565424,
+   "deferred": 1
+  }
+ ],
+ "stutter5cancel": [
+  {
+   "id": "st5c-0",
+   "target": 586224,
+   "status": "late-cancelled",
+   "actual": null,
+   "deferred": 0
+  },
+  {
+   "id": "st5c-1",
+   "target": 589040,
+   "status": "late-cancelled",
+   "actual": null,
+   "deferred": 0
+  },
+  {
+   "id": "st5c-2",
+   "target": 594800,
+   "status": "late-cancelled",
+   "actual": null,
+   "deferred": 0
+  },
+  {
+   "id": "st5c-3",
+   "target": 600048,
+   "status": "late-cancelled",
+   "actual": null,
+   "deferred": 0
+  },
+  {
+   "id": "st5c-4",
+   "target": 605936,
+   "status": "late-cancelled",
+   "actual": null,
+   "deferred": 0
+  },
+  {
+   "id": "st5c-5",
+   "target": 611184,
+   "status": "late-cancelled",
+   "actual": null,
+   "deferred": 0
+  },
+  {
+   "id": "st5c-6",
+   "target": 616944,
+   "status": "late-cancelled",
+   "actual": null,
+   "deferred": 0
+  },
+  {
+   "id": "st5c-7",
+   "target": 622192,
+   "status": "late-cancelled",
+   "actual": null,
+   "deferred": 0
+  }
+ ],
+ "stutter5asap": [
+  {
+   "id": "st5a-0",
+   "target": 645360,
+   "status": "applied",
+   "actual": 647040,
+   "deferred": 0
+  },
+  {
+   "id": "st5a-1",
+   "target": 648176,
+   "status": "applied",
+   "actual": 649856,
+   "deferred": 0
+  },
+  {
+   "id": "st5a-2",
+   "target": 653552,
+   "status": "applied",
+   "actual": 655232,
+   "deferred": 0
+  },
+  {
+   "id": "st5a-3",
+   "target": 659312,
+   "status": "applied",
+   "actual": 660992,
+   "deferred": 0
+  },
+  {
+   "id": "st5a-4",
+   "target": 665072,
+   "status": "applied",
+   "actual": 666240,
+   "deferred": 0
+  },
+  {
+   "id": "st5a-5",
+   "target": 670320,
+   "status": "applied",
+   "actual": 672000,
+   "deferred": 0
+  },
+  {
+   "id": "st5a-6",
+   "target": 675568,
+   "status": "applied",
+   "actual": 677248,
+   "deferred": 0
+  },
+  {
+   "id": "st5a-7",
+   "target": 680944,
+   "status": "applied",
+   "actual": 682624,
+   "deferred": 0
+  }
+ ]
+}

@@ -4,11 +4,13 @@ import { PanelIcon } from './panel-icon.tsx'
 import { readViewPreferences } from './view-preferences.ts'
 type Groups = { root: number[]; result: number[]; bottom: number[]; center: number[]; rows: number[]; detail: number[]; graph: number[] }
 type Group = keyof Groups
-const defaults = (): Groups => ({ root: [16, 64, 20], result: [50, 50], bottom: [28, 24, 24, 24], center: [50, 50], rows: [66, 34], detail:[40,60], graph:[60,40] })
+const defaults = (): Groups => ({ root: [16, 64, 20], result: [50, 50], bottom: [28, 24, 24, 24], center: [50, 50], rows: [86, 14], detail:[40,60], graph:[60,40] })
 const KEY = 'cw.fit.v1'
 function read(): Groups {
   try { const raw = localStorage.getItem(KEY); if (!raw || raw.length > 2048) { const value = defaults(), ratio = readViewPreferences(localStorage).splitRatio; value.center = [ratio, 100-ratio]; return value } const data = JSON.parse(raw) as Groups
     const result = defaults(); for (const key of Object.keys(result) as Group[]) { const list = data?.[key]; if (Array.isArray(list) && list.length === result[key].length && list.every(n => typeof n === 'number' && Number.isFinite(n) && n > 0 && n < 100000)) result[key] = list }
+    // E4-LAYOUT-Q 2안(사용자 선택 2026-11-04): 옛 기본 높이(66:34) 그대로였다면 새 기본(구조 넓게)으로. 사람이 직접 바꾼 높이는 그대로 둔다.
+    if (result.rows[0] === 66 && result.rows[1] === 34) result.rows = defaults().rows
     return result
   } catch { return defaults() }
 }

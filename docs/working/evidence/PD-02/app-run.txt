@@ -1,0 +1,5 @@
+앱에서 W2 열기(브라우저 Chromium 1243 headless, SwiftShader WebGL2, Web Audio — 스피커 없음), 2026-11-07 15:2x KST, 개발 서버 5191.
+결과 캔버스: form=node-form3d:0.509 · sim=node-particles-sim:0.436 · stateExpr=<이완 발화 법칙 id>:0.705 · render=webgl2
+소리 미터: sounding · 목소리 1(node-audio-fm) · 변조 지수 1.828 · 세기(RMS) 0.1837 · "실제 소리 · Audio FM · Carrier 220Hz · 변조 지수 1.83 · 세기 18.4"
+변조 지수 0.15초마다 12번: 2.295 0.788 1.685 2.245 2.470 0.475 1.390 2.207 0.713 1.867 0.147 1.279  ← 쌓였다 터지는(톱니) 법칙이 실제 소리 엔진에 들어감
+페이지 오류 0

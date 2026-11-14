@@ -1,0 +1,22 @@
+{
+  "note": "사용자가 기각한 안의 체크리스트(Issue #40 §3 '기각 / 옵션으로 흡수'를 옮김). 자동 위반 판정이 아니라, 패킷 본문에 관련 키워드가 나오면 '되살리지 말 것' 목록으로 띄운다 — 부정문(~하지 않는다)까지 기계가 구별할 수 없기 때문. 기각안의 최종 판단 원문은 Issue #40 §3과 DECISIONS_CURRENT. 항목을 늘릴 때는 원문 출처를 source에 적는다.",
+  "entries": [
+    { "id": "REJ-DETERMINIZE-DEFAULT", "text": "결정화(비결정 노드를 몰래 결정적으로)를 기본값으로 두기", "why": "사용자가 본 거동을 몰래 바꿈 — 결정화는 명시적 편집(새 revision)으로만", "source": "Issue #40 §3 · TRAJ-02", "triggers": ["결정화", "determinis(?:m|tic) default", "seed 고정(?:을)? 기본"] },
+    { "id": "REJ-LOCKSTEP", "text": "락스텝(매체 간 주기 통일)", "why": "오디오 실시간에서 GPU 대기 금지 위반 — LOOP-01은 고정 지연 기본", "source": "Issue #40 §3 · LOOP-01", "triggers": ["락스텝", "lock-?step", "zero-delay loop"] },
+    { "id": "REJ-BIND-ASK-EVERY-TIME", "text": "분리(뜯기) 때마다 바인딩·상태를 사용자가 고르게 하기", "why": "UX-SIMPLE-01 위반 — BIND-01은 자동 설정 후 펼쳐 수정", "source": "Issue #40 §3 · BIND-01", "triggers": ["바인딩[^\\n]{0,12}(?:강요|매번|선택)", "매번 바인딩"] },
+    { "id": "REJ-MAP-ASK-EVERY-TIME", "text": "결합 때마다 Mapping을 사용자가 설정하게 하기", "why": "UX-SIMPLE-01 위반 — MAP-01은 기본 Mapping 자동 생성", "source": "Issue #40 §3 · MAP-01", "triggers": ["Mapping[^\\n]{0,12}(?:매번|강요)", "매핑[^\\n]{0,12}(?:매번|강요)"] },
+    { "id": "REJ-HIDDEN-AUTO-CONVERT", "text": "숨은 자동 변환·자동 정상화", "why": "임의 정상화·숨김 금지 위반", "source": "Issue #40 §3 · TYPE-01", "triggers": ["silent conversion", "숨은 자동", "조용히 (?:0|영)으로 대체", "silent 0"] },
+    { "id": "REJ-AI-DEFAULT-MAPPING", "text": "AI가 '보기 좋은' 기본 Mapping을 정하기", "why": "예측 불가·취향 수렴 — AI 제안은 요청 시에만, 순위 없이", "source": "Issue #40 §3 · MAP-02", "triggers": ["보기 좋은", "취향 점수", "미학 점수", "aesthetic scor"] },
+    { "id": "REJ-AI-ALWAYS-NOTIFY", "text": "AI 제안 상시 알림", "why": "화면 소음·유도", "source": "Issue #40 §3 · MAP-02", "triggers": ["상시 알림", "항상 제안"] },
+    { "id": "REJ-FIDELITY-SCORE", "text": "재현도 '점수'로 검증하기", "why": "차이를 실패로 만듦 — 라벨(Exact/Equivalent/Diverged/미검증)과 원시 비교", "source": "Issue #40 §3 · CUT-02", "triggers": ["재현도 점수", "fidelity scor"] },
+    { "id": "REJ-VALIDATION-ALWAYS-ON-SCREEN", "text": "기술 검증을 화면에 상시 표시", "why": "화면 소음 — 문제 있을 때만", "source": "Issue #40 §3 · CUT-02", "triggers": ["검증[^\\n]{0,8}상시 표시"] },
+    { "id": "REJ-AI-AUTO-SEGMENT", "text": "AI가 자동으로 구간을 잘라주기 / 먼저 고르고 잡기", "why": "소급 포착 원칙·취향 수렴 — 요청 시 후보만", "source": "Issue #40 §3 · CAP-01", "triggers": ["자동 구간", "AI[^\\n]{0,10}흥미로운 순간"] },
+    { "id": "REJ-FULL-COPY-BRANCH", "text": "프로젝트 통째 복사로 분기하기", "why": "부분 병합 불가 — 분기는 revision 그래프의 갈래", "source": "Issue #40 §3 · BRANCH-01", "triggers": ["통째(?:로)? 복사", "프로젝트 복사 분기"] },
+    { "id": "REJ-AI-EXISTING-NODES-ONLY", "text": "AI는 기존 노드 조합만 허용", "why": "능력 확장 차단 — 읽을 수 있는 소스 코드 노드 허용(AI-MOD-01)", "source": "Issue #40 §3 · AI-MOD-01", "triggers": ["기존 노드 조합만", "NodeKind만"] },
+    { "id": "REJ-OPAQUE-COMPILED", "text": "불투명 컴파일 모듈(AI만 아는 구조)", "why": "읽을 수 있는 소스·Interface 동반이 조건", "source": "Issue #40 §3 · AI-MOD-01", "triggers": ["불투명 컴파일", "opaque (?:compiled )?module"] },
+    { "id": "REJ-FULL-STATE-RINGBUFFER", "text": "전체 상태 링버퍼로 궤적 확보", "why": "GPU 버퍼 메모리 폭발 — TRAJ-01은 이벤트·명령 기록 + 포착 후 재생 계측", "source": "Issue #40 §3 · TRAJ-01", "triggers": ["전체 상태 링버퍼", "full[- ]state ring"] },
+    { "id": "REJ-AUTHORED-REPLAY-CONTRACT", "text": "노드 작성자가 따로 쓰는 Replay Contract", "why": "effect 선언과 이중 진실 — 플래너가 계산하는 보고서", "source": "Issue #40 §3", "triggers": ["Replay Contract[^\\n]{0,10}작성"] },
+    { "id": "REJ-CAPTURE-INSIDE-CLOSURE", "text": "Capture·Evidence를 Closure 내부에 넣기", "why": "다대다 · 수명/크기/사생활 차이 — 독립 객체로 0..n 참조", "source": "Issue #40 §3 · CUT-01", "triggers": ["Capture[^\\n]{0,12}Closure 내부", "Evidence[^\\n]{0,12}Closure 내부"] },
+    { "id": "REJ-AUTO-MIN-DEPENDENCY", "text": "자동 최소 의존성 추출(A안) / 전부 수동 경계(B안)", "why": "인과 단정 오류·숨은 상태 무시 / 탐색 비용", "source": "Issue #40 §3 · CUT-01", "triggers": ["자동 최소 의존성", "최소 의존성 추출"] }
+  ]
+}

@@ -314,6 +314,8 @@ describe('도메인과 다중 입력 결합 정책', () => {
     ['event에 control-sum', 'event', 'control-sum', 2, ['combine-policy-incompatible']],
     ['audio 2개, 정책 없음', 'audio', undefined, 2, ['combine-policy-required']],
     ['audio에 control-sum (오디오 결합 미정의)', 'audio', 'control-sum', 2, ['combine-policy-incompatible']],
+    ['audio 3개 + audio-sum', 'audio', 'audio-sum', 3, []],
+    ['control에 audio-sum', 'control', 'audio-sum', 2, ['combine-policy-incompatible']],
     ['image에 event-merge (영상 합성 미정의)', 'image', 'event-merge', 2, ['combine-policy-incompatible']],
     ['multi 입력에 엣지 1개는 정책 없이 통과', 'audio', undefined, 1, []],
   ]

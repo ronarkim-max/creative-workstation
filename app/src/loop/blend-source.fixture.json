@@ -1,0 +1,1826 @@
+{
+ "frame1": {
+  "v": 1,
+  "kind": "blend",
+  "adapter": "pk16-blend-1",
+  "readOnly": true,
+  "app": {
+   "name": "blender",
+   "version": "4.5.0"
+  },
+  "file": {
+   "path": "C:/cw-analysis/garden_copy.blend",
+   "saved": true,
+   "dirty": false,
+   "version": [
+    4,
+    5,
+    0
+   ],
+   "size": 268
+  },
+  "scene": {
+   "name": "Scene",
+   "frame": 1,
+   "start": 1,
+   "end": 120,
+   "fps": 24.0,
+   "engine": "BLENDER_EEVEE_NEXT"
+  },
+  "objects": [
+   {
+    "name": "Vine",
+    "path": "/Vine",
+    "type": "MESH",
+    "data": "VineMesh",
+    "parent": null,
+    "collections": [
+     "Plants"
+    ],
+    "modifiers": [
+     {
+      "name": "GeometryNodes",
+      "type": "NODES",
+      "path": "/Vine/GeometryNodes",
+      "viewport": true,
+      "render": true,
+      "group": "Growth",
+      "inputs": [
+       {
+        "input": "Geometry",
+        "socket": "NodeSocketGeometry",
+        "id": "Socket_0"
+       },
+       {
+        "input": "Speed",
+        "socket": "NodeSocketFloat",
+        "value": 0.02,
+        "id": "Socket_2"
+       }
+      ]
+     }
+    ],
+    "drivers": [],
+    "constraints": [],
+    "materials": [
+     "Bark"
+    ],
+    "mesh": {
+     "original": {
+      "verts": 2,
+      "faces": 0
+     },
+     "evaluated": {
+      "verts": 10,
+      "faces": 8
+     },
+     "frame": 1
+    }
+   },
+   {
+    "name": "Leaf",
+    "path": "/Leaf",
+    "type": "MESH",
+    "data": "LeafMesh",
+    "parent": "Vine",
+    "collections": [
+     "Plants"
+    ],
+    "modifiers": [],
+    "drivers": [
+     {
+      "prop": "scale",
+      "index": 0,
+      "kind": "SCRIPTED",
+      "expr": "sin(frame / 12) * 0.5 + 1",
+      "vars": [],
+      "valueNow": 1.041618458100155
+     }
+    ],
+    "constraints": [],
+    "mesh": {
+     "original": {
+      "verts": 4,
+      "faces": 1
+     },
+     "evaluated": {
+      "verts": 4,
+      "faces": 1
+     },
+     "frame": 1
+    }
+   },
+   {
+    "name": "Bird",
+    "path": "/Bird",
+    "type": "EMPTY",
+    "data": null,
+    "parent": null,
+    "collections": [
+     "Animals"
+    ],
+    "modifiers": [],
+    "drivers": [],
+    "channels": [
+     {
+      "prop": "location",
+      "index": 2,
+      "keys": 2,
+      "interp": [
+       "LINEAR"
+      ],
+      "range": [
+       1.0,
+       50.0
+      ],
+      "samples": [
+       [
+        1.0,
+        0.0
+       ],
+       [
+        8.0,
+        0.14285714285714285
+       ],
+       [
+        15.0,
+        0.2857142857142857
+       ],
+       [
+        22.0,
+        0.42857142857142855
+       ],
+       [
+        29.0,
+        0.5714285714285714
+       ],
+       [
+        36.0,
+        0.7142857142857143
+       ],
+       [
+        43.0,
+        0.8571428571428571
+       ],
+       [
+        50.0,
+        1.0
+       ]
+      ]
+     }
+    ],
+    "constraints": []
+   },
+   {
+    "name": "Rock",
+    "path": "/Rock",
+    "type": "MESH",
+    "data": "RockMesh",
+    "parent": null,
+    "library": "rocks.blend",
+    "collections": [
+     "Rocks"
+    ],
+    "modifiers": [],
+    "drivers": [],
+    "constraints": [],
+    "mesh": {
+     "original": {
+      "verts": 8,
+      "faces": 6
+     },
+     "evaluated": {
+      "verts": 8,
+      "faces": 6
+     },
+     "frame": 1
+    }
+   }
+  ],
+  "trees": [
+   {
+    "name": "Growth",
+    "type": "GeometryNodeTree",
+    "users": [
+     "Vine/GeometryNodes"
+    ],
+    "interface": [
+     {
+      "name": "Geometry",
+      "id": "Socket_0",
+      "inOut": "INPUT",
+      "socket": "NodeSocketGeometry"
+     },
+     {
+      "name": "Speed",
+      "id": "Socket_2",
+      "inOut": "INPUT",
+      "socket": "NodeSocketFloat"
+     },
+     {
+      "name": "Geometry",
+      "id": "Socket_1",
+      "inOut": "OUTPUT",
+      "socket": "NodeSocketGeometry"
+     }
+    ],
+    "nodes": [
+     {
+      "name": "Group Input",
+      "type": "NodeGroupInput",
+      "label": "",
+      "inputs": [],
+      "outputs": [
+       {
+        "name": "Geometry",
+        "id": "Socket_0",
+        "type": "GEOMETRY"
+       },
+       {
+        "name": "Speed",
+        "id": "Socket_2",
+        "type": "VALUE"
+       }
+      ]
+     },
+     {
+      "name": "Scene Time",
+      "type": "GeometryNodeInputSceneTime",
+      "label": "",
+      "inputs": [],
+      "outputs": [
+       {
+        "name": "Seconds",
+        "id": "Seconds",
+        "type": "VALUE"
+       },
+       {
+        "name": "Frame",
+        "id": "Frame",
+        "type": "VALUE"
+       }
+      ]
+     },
+     {
+      "name": "Math",
+      "type": "ShaderNodeMath",
+      "label": "",
+      "props": {
+       "operation": "MULTIPLY",
+       "use_clamp": false
+      },
+      "inputs": [
+       {
+        "name": "Value",
+        "id": "Value",
+        "type": "VALUE",
+        "linked": true
+       },
+       {
+        "name": "Value",
+        "id": "Value_001",
+        "type": "VALUE",
+        "linked": true
+       },
+       {
+        "name": "Value",
+        "id": "Value_002",
+        "type": "VALUE",
+        "value": 0.5
+       }
+      ],
+      "outputs": [
+       {
+        "name": "Value",
+        "id": "Value",
+        "type": "VALUE"
+       }
+      ]
+     },
+     {
+      "name": "Math.001",
+      "type": "ShaderNodeMath",
+      "label": "",
+      "props": {
+       "operation": "MINIMUM",
+       "use_clamp": false
+      },
+      "inputs": [
+       {
+        "name": "Value",
+        "id": "Value",
+        "type": "VALUE",
+        "linked": true
+       },
+       {
+        "name": "Value",
+        "id": "Value_001",
+        "type": "VALUE",
+        "value": 1.0
+       },
+       {
+        "name": "Value",
+        "id": "Value_002",
+        "type": "VALUE",
+        "value": 0.5
+       }
+      ],
+      "outputs": [
+       {
+        "name": "Value",
+        "id": "Value",
+        "type": "VALUE"
+       }
+      ]
+     },
+     {
+      "name": "Curve Line",
+      "type": "GeometryNodeCurvePrimitiveLine",
+      "label": "",
+      "props": {
+       "mode": "POINTS"
+      },
+      "inputs": [
+       {
+        "name": "Start",
+        "id": "Start",
+        "type": "VECTOR",
+        "value": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       {
+        "name": "End",
+        "id": "End",
+        "type": "VECTOR",
+        "value": [
+         0.0,
+         0.0,
+         4.0
+        ]
+       }
+      ],
+      "outputs": [
+       {
+        "name": "Curve",
+        "id": "Curve",
+        "type": "GEOMETRY"
+       }
+      ]
+     },
+     {
+      "name": "Trim Curve",
+      "type": "GeometryNodeTrimCurve",
+      "label": "",
+      "props": {
+       "mode": "FACTOR"
+      },
+      "inputs": [
+       {
+        "name": "Curve",
+        "id": "Curve",
+        "type": "GEOMETRY",
+        "linked": true
+       },
+       {
+        "name": "Start",
+        "id": "Start",
+        "type": "VALUE",
+        "value": 0.0
+       },
+       {
+        "name": "End",
+        "id": "End",
+        "type": "VALUE",
+        "value": 1.0,
+        "linked": true
+       }
+      ],
+      "outputs": [
+       {
+        "name": "Curve",
+        "id": "Curve",
+        "type": "GEOMETRY"
+       }
+      ]
+     },
+     {
+      "name": "Sverchok Twist",
+      "type": "SvTwistNode",
+      "label": "",
+      "inputs": [
+       {
+        "name": "Geometry",
+        "id": "Geometry",
+        "type": "GEOMETRY",
+        "linked": true
+       }
+      ],
+      "outputs": [
+       {
+        "name": "Geometry",
+        "id": "Geometry",
+        "type": "GEOMETRY"
+       }
+      ]
+     },
+     {
+      "name": "Group Output",
+      "type": "NodeGroupOutput",
+      "label": "",
+      "inputs": [
+       {
+        "name": "Geometry",
+        "id": "Socket_1",
+        "type": "GEOMETRY",
+        "linked": true
+       }
+      ],
+      "outputs": []
+     }
+    ],
+    "links": [
+     {
+      "from": "Scene Time",
+      "fromSocket": "Frame",
+      "to": "Math",
+      "toSocket": "Value"
+     },
+     {
+      "from": "Group Input",
+      "fromSocket": "Socket_2",
+      "to": "Math",
+      "toSocket": "Value_001"
+     },
+     {
+      "from": "Math",
+      "fromSocket": "Value",
+      "to": "Math.001",
+      "toSocket": "Value"
+     },
+     {
+      "from": "Curve Line",
+      "fromSocket": "Curve",
+      "to": "Trim Curve",
+      "toSocket": "Curve"
+     },
+     {
+      "from": "Math.001",
+      "fromSocket": "Value",
+      "to": "Trim Curve",
+      "toSocket": "End"
+     },
+     {
+      "from": "Trim Curve",
+      "fromSocket": "Curve",
+      "to": "Sverchok Twist",
+      "toSocket": "Geometry"
+     },
+     {
+      "from": "Sverchok Twist",
+      "fromSocket": "Geometry",
+      "to": "Group Output",
+      "toSocket": "Socket_1"
+     }
+    ],
+    "key": "Growth",
+    "drivers": []
+   },
+   {
+    "name": "Shader Nodetree",
+    "type": "ShaderNodeTree",
+    "users": [
+     "material:Bark"
+    ],
+    "interface": [],
+    "nodes": [
+     {
+      "name": "Principled BSDF",
+      "type": "ShaderNodeBsdfPrincipled",
+      "label": "",
+      "inputs": [
+       {
+        "name": "Roughness",
+        "id": "Roughness",
+        "type": "VALUE",
+        "value": 0.7
+       }
+      ],
+      "outputs": [
+       {
+        "name": "BSDF",
+        "id": "BSDF",
+        "type": "SHADER"
+       }
+      ]
+     }
+    ],
+    "links": [],
+    "key": "material:Bark",
+    "drivers": []
+   }
+  ],
+  "materials": [
+   {
+    "name": "Bark",
+    "users": [
+     "Vine"
+    ],
+    "tree": "Shader Nodetree"
+   }
+  ],
+  "collections": [
+   {
+    "name": "Plants",
+    "children": [],
+    "objects": [
+     "Vine",
+     "Leaf"
+    ]
+   },
+   {
+    "name": "Rocks",
+    "children": [],
+    "objects": [
+     "Rock"
+    ],
+    "library": "rocks.blend"
+   }
+  ],
+  "libraries": [
+   {
+    "name": "rocks.blend",
+    "path": "//lib/rocks.blend",
+    "found": false
+   }
+  ],
+  "images": [
+   {
+    "name": "bark.png",
+    "source": "FILE",
+    "path": "//tex/bark.png",
+    "packed": false,
+    "found": false
+   },
+   {
+    "name": "leaf.png",
+    "source": "FILE",
+    "path": "//tex/leaf.png",
+    "packed": false,
+    "found": true
+   },
+   {
+    "name": "moss.png",
+    "source": "FILE",
+    "path": "//tex/moss.png",
+    "packed": true
+   },
+   {
+    "name": "Render Result",
+    "source": "VIEWER",
+    "path": "",
+    "packed": false
+   }
+  ],
+  "unsupported": [
+   {
+    "code": "linked-data",
+    "object": "Rock",
+    "library": "rocks.blend"
+   },
+   {
+    "code": "custom-node",
+    "tree": "Growth",
+    "node": "Sverchok Twist",
+    "type": "SvTwistNode"
+   },
+   {
+    "code": "library-missing",
+    "library": "rocks.blend"
+   },
+   {
+    "code": "image-missing",
+    "image": "bark.png"
+   }
+  ],
+  "limits": {}
+ },
+ "frame30": {
+  "v": 1,
+  "kind": "blend",
+  "adapter": "pk16-blend-1",
+  "readOnly": true,
+  "app": {
+   "name": "blender",
+   "version": "4.5.0"
+  },
+  "file": {
+   "path": "C:/cw-analysis/garden_copy.blend",
+   "saved": true,
+   "dirty": false,
+   "version": [
+    4,
+    5,
+    0
+   ],
+   "size": 268
+  },
+  "scene": {
+   "name": "Scene",
+   "frame": 30,
+   "start": 1,
+   "end": 120,
+   "fps": 24.0,
+   "engine": "BLENDER_EEVEE_NEXT"
+  },
+  "objects": [
+   {
+    "name": "Vine",
+    "path": "/Vine",
+    "type": "MESH",
+    "data": "VineMesh",
+    "parent": null,
+    "collections": [
+     "Plants"
+    ],
+    "modifiers": [
+     {
+      "name": "GeometryNodes",
+      "type": "NODES",
+      "path": "/Vine/GeometryNodes",
+      "viewport": true,
+      "render": true,
+      "group": "Growth",
+      "inputs": [
+       {
+        "input": "Geometry",
+        "socket": "NodeSocketGeometry",
+        "id": "Socket_0"
+       },
+       {
+        "input": "Speed",
+        "socket": "NodeSocketFloat",
+        "value": 0.02,
+        "id": "Socket_2"
+       }
+      ]
+     }
+    ],
+    "drivers": [],
+    "constraints": [],
+    "materials": [
+     "Bark"
+    ],
+    "mesh": {
+     "original": {
+      "verts": 2,
+      "faces": 0
+     },
+     "evaluated": {
+      "verts": 306,
+      "faces": 304
+     },
+     "frame": 30
+    }
+   },
+   {
+    "name": "Leaf",
+    "path": "/Leaf",
+    "type": "MESH",
+    "data": "LeafMesh",
+    "parent": "Vine",
+    "collections": [
+     "Plants"
+    ],
+    "modifiers": [],
+    "drivers": [
+     {
+      "prop": "scale",
+      "index": 0,
+      "kind": "SCRIPTED",
+      "expr": "sin(frame / 12) * 0.5 + 1",
+      "vars": [],
+      "valueNow": 1.2992360720519782
+     }
+    ],
+    "constraints": [],
+    "mesh": {
+     "original": {
+      "verts": 4,
+      "faces": 1
+     },
+     "evaluated": {
+      "verts": 4,
+      "faces": 1
+     },
+     "frame": 30
+    }
+   },
+   {
+    "name": "Bird",
+    "path": "/Bird",
+    "type": "EMPTY",
+    "data": null,
+    "parent": null,
+    "collections": [
+     "Animals"
+    ],
+    "modifiers": [],
+    "drivers": [],
+    "channels": [
+     {
+      "prop": "location",
+      "index": 2,
+      "keys": 2,
+      "interp": [
+       "LINEAR"
+      ],
+      "range": [
+       1.0,
+       50.0
+      ],
+      "samples": [
+       [
+        1.0,
+        0.0
+       ],
+       [
+        8.0,
+        0.14285714285714285
+       ],
+       [
+        15.0,
+        0.2857142857142857
+       ],
+       [
+        22.0,
+        0.42857142857142855
+       ],
+       [
+        29.0,
+        0.5714285714285714
+       ],
+       [
+        36.0,
+        0.7142857142857143
+       ],
+       [
+        43.0,
+        0.8571428571428571
+       ],
+       [
+        50.0,
+        1.0
+       ]
+      ]
+     }
+    ],
+    "constraints": []
+   },
+   {
+    "name": "Rock",
+    "path": "/Rock",
+    "type": "MESH",
+    "data": "RockMesh",
+    "parent": null,
+    "library": "rocks.blend",
+    "collections": [
+     "Rocks"
+    ],
+    "modifiers": [],
+    "drivers": [],
+    "constraints": [],
+    "mesh": {
+     "original": {
+      "verts": 8,
+      "faces": 6
+     },
+     "evaluated": {
+      "verts": 8,
+      "faces": 6
+     },
+     "frame": 30
+    }
+   }
+  ],
+  "trees": [
+   {
+    "name": "Growth",
+    "type": "GeometryNodeTree",
+    "users": [
+     "Vine/GeometryNodes"
+    ],
+    "interface": [
+     {
+      "name": "Geometry",
+      "id": "Socket_0",
+      "inOut": "INPUT",
+      "socket": "NodeSocketGeometry"
+     },
+     {
+      "name": "Speed",
+      "id": "Socket_2",
+      "inOut": "INPUT",
+      "socket": "NodeSocketFloat"
+     },
+     {
+      "name": "Geometry",
+      "id": "Socket_1",
+      "inOut": "OUTPUT",
+      "socket": "NodeSocketGeometry"
+     }
+    ],
+    "nodes": [
+     {
+      "name": "Group Input",
+      "type": "NodeGroupInput",
+      "label": "",
+      "inputs": [],
+      "outputs": [
+       {
+        "name": "Geometry",
+        "id": "Socket_0",
+        "type": "GEOMETRY"
+       },
+       {
+        "name": "Speed",
+        "id": "Socket_2",
+        "type": "VALUE"
+       }
+      ]
+     },
+     {
+      "name": "Scene Time",
+      "type": "GeometryNodeInputSceneTime",
+      "label": "",
+      "inputs": [],
+      "outputs": [
+       {
+        "name": "Seconds",
+        "id": "Seconds",
+        "type": "VALUE"
+       },
+       {
+        "name": "Frame",
+        "id": "Frame",
+        "type": "VALUE"
+       }
+      ]
+     },
+     {
+      "name": "Math",
+      "type": "ShaderNodeMath",
+      "label": "",
+      "props": {
+       "operation": "MULTIPLY",
+       "use_clamp": false
+      },
+      "inputs": [
+       {
+        "name": "Value",
+        "id": "Value",
+        "type": "VALUE",
+        "linked": true
+       },
+       {
+        "name": "Value",
+        "id": "Value_001",
+        "type": "VALUE",
+        "linked": true
+       },
+       {
+        "name": "Value",
+        "id": "Value_002",
+        "type": "VALUE",
+        "value": 0.5
+       }
+      ],
+      "outputs": [
+       {
+        "name": "Value",
+        "id": "Value",
+        "type": "VALUE"
+       }
+      ]
+     },
+     {
+      "name": "Math.001",
+      "type": "ShaderNodeMath",
+      "label": "",
+      "props": {
+       "operation": "MINIMUM",
+       "use_clamp": false
+      },
+      "inputs": [
+       {
+        "name": "Value",
+        "id": "Value",
+        "type": "VALUE",
+        "linked": true
+       },
+       {
+        "name": "Value",
+        "id": "Value_001",
+        "type": "VALUE",
+        "value": 1.0
+       },
+       {
+        "name": "Value",
+        "id": "Value_002",
+        "type": "VALUE",
+        "value": 0.5
+       }
+      ],
+      "outputs": [
+       {
+        "name": "Value",
+        "id": "Value",
+        "type": "VALUE"
+       }
+      ]
+     },
+     {
+      "name": "Curve Line",
+      "type": "GeometryNodeCurvePrimitiveLine",
+      "label": "",
+      "props": {
+       "mode": "POINTS"
+      },
+      "inputs": [
+       {
+        "name": "Start",
+        "id": "Start",
+        "type": "VECTOR",
+        "value": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       {
+        "name": "End",
+        "id": "End",
+        "type": "VECTOR",
+        "value": [
+         0.0,
+         0.0,
+         4.0
+        ]
+       }
+      ],
+      "outputs": [
+       {
+        "name": "Curve",
+        "id": "Curve",
+        "type": "GEOMETRY"
+       }
+      ]
+     },
+     {
+      "name": "Trim Curve",
+      "type": "GeometryNodeTrimCurve",
+      "label": "",
+      "props": {
+       "mode": "FACTOR"
+      },
+      "inputs": [
+       {
+        "name": "Curve",
+        "id": "Curve",
+        "type": "GEOMETRY",
+        "linked": true
+       },
+       {
+        "name": "Start",
+        "id": "Start",
+        "type": "VALUE",
+        "value": 0.0
+       },
+       {
+        "name": "End",
+        "id": "End",
+        "type": "VALUE",
+        "value": 1.0,
+        "linked": true
+       }
+      ],
+      "outputs": [
+       {
+        "name": "Curve",
+        "id": "Curve",
+        "type": "GEOMETRY"
+       }
+      ]
+     },
+     {
+      "name": "Sverchok Twist",
+      "type": "SvTwistNode",
+      "label": "",
+      "inputs": [
+       {
+        "name": "Geometry",
+        "id": "Geometry",
+        "type": "GEOMETRY",
+        "linked": true
+       }
+      ],
+      "outputs": [
+       {
+        "name": "Geometry",
+        "id": "Geometry",
+        "type": "GEOMETRY"
+       }
+      ]
+     },
+     {
+      "name": "Group Output",
+      "type": "NodeGroupOutput",
+      "label": "",
+      "inputs": [
+       {
+        "name": "Geometry",
+        "id": "Socket_1",
+        "type": "GEOMETRY",
+        "linked": true
+       }
+      ],
+      "outputs": []
+     }
+    ],
+    "links": [
+     {
+      "from": "Scene Time",
+      "fromSocket": "Frame",
+      "to": "Math",
+      "toSocket": "Value"
+     },
+     {
+      "from": "Group Input",
+      "fromSocket": "Socket_2",
+      "to": "Math",
+      "toSocket": "Value_001"
+     },
+     {
+      "from": "Math",
+      "fromSocket": "Value",
+      "to": "Math.001",
+      "toSocket": "Value"
+     },
+     {
+      "from": "Curve Line",
+      "fromSocket": "Curve",
+      "to": "Trim Curve",
+      "toSocket": "Curve"
+     },
+     {
+      "from": "Math.001",
+      "fromSocket": "Value",
+      "to": "Trim Curve",
+      "toSocket": "End"
+     },
+     {
+      "from": "Trim Curve",
+      "fromSocket": "Curve",
+      "to": "Sverchok Twist",
+      "toSocket": "Geometry"
+     },
+     {
+      "from": "Sverchok Twist",
+      "fromSocket": "Geometry",
+      "to": "Group Output",
+      "toSocket": "Socket_1"
+     }
+    ],
+    "key": "Growth",
+    "drivers": []
+   },
+   {
+    "name": "Shader Nodetree",
+    "type": "ShaderNodeTree",
+    "users": [
+     "material:Bark"
+    ],
+    "interface": [],
+    "nodes": [
+     {
+      "name": "Principled BSDF",
+      "type": "ShaderNodeBsdfPrincipled",
+      "label": "",
+      "inputs": [
+       {
+        "name": "Roughness",
+        "id": "Roughness",
+        "type": "VALUE",
+        "value": 0.7
+       }
+      ],
+      "outputs": [
+       {
+        "name": "BSDF",
+        "id": "BSDF",
+        "type": "SHADER"
+       }
+      ]
+     }
+    ],
+    "links": [],
+    "key": "material:Bark",
+    "drivers": []
+   }
+  ],
+  "materials": [
+   {
+    "name": "Bark",
+    "users": [
+     "Vine"
+    ],
+    "tree": "Shader Nodetree"
+   }
+  ],
+  "collections": [
+   {
+    "name": "Plants",
+    "children": [],
+    "objects": [
+     "Vine",
+     "Leaf"
+    ]
+   },
+   {
+    "name": "Rocks",
+    "children": [],
+    "objects": [
+     "Rock"
+    ],
+    "library": "rocks.blend"
+   }
+  ],
+  "libraries": [
+   {
+    "name": "rocks.blend",
+    "path": "//lib/rocks.blend",
+    "found": false
+   }
+  ],
+  "images": [
+   {
+    "name": "bark.png",
+    "source": "FILE",
+    "path": "//tex/bark.png",
+    "packed": false,
+    "found": false
+   },
+   {
+    "name": "leaf.png",
+    "source": "FILE",
+    "path": "//tex/leaf.png",
+    "packed": false,
+    "found": true
+   },
+   {
+    "name": "moss.png",
+    "source": "FILE",
+    "path": "//tex/moss.png",
+    "packed": true
+   },
+   {
+    "name": "Render Result",
+    "source": "VIEWER",
+    "path": "",
+    "packed": false
+   }
+  ],
+  "unsupported": [
+   {
+    "code": "linked-data",
+    "object": "Rock",
+    "library": "rocks.blend"
+   },
+   {
+    "code": "custom-node",
+    "tree": "Growth",
+    "node": "Sverchok Twist",
+    "type": "SvTwistNode"
+   },
+   {
+    "code": "library-missing",
+    "library": "rocks.blend"
+   },
+   {
+    "code": "image-missing",
+    "image": "bark.png"
+   }
+  ],
+  "limits": {}
+ },
+ "frame60": {
+  "v": 1,
+  "kind": "blend",
+  "adapter": "pk16-blend-1",
+  "readOnly": true,
+  "app": {
+   "name": "blender",
+   "version": "4.5.0"
+  },
+  "file": {
+   "path": "C:/cw-analysis/garden_copy.blend",
+   "saved": true,
+   "dirty": false,
+   "version": [
+    4,
+    5,
+    0
+   ],
+   "size": 268
+  },
+  "scene": {
+   "name": "Scene",
+   "frame": 60,
+   "start": 1,
+   "end": 120,
+   "fps": 24.0,
+   "engine": "BLENDER_EEVEE_NEXT"
+  },
+  "objects": [
+   {
+    "name": "Vine",
+    "path": "/Vine",
+    "type": "MESH",
+    "data": "VineMesh",
+    "parent": null,
+    "collections": [
+     "Plants"
+    ],
+    "modifiers": [
+     {
+      "name": "GeometryNodes",
+      "type": "NODES",
+      "path": "/Vine/GeometryNodes",
+      "viewport": true,
+      "render": true,
+      "group": "Growth",
+      "inputs": [
+       {
+        "input": "Geometry",
+        "socket": "NodeSocketGeometry",
+        "id": "Socket_0"
+       },
+       {
+        "input": "Speed",
+        "socket": "NodeSocketFloat",
+        "value": 0.02,
+        "id": "Socket_2"
+       }
+      ]
+     }
+    ],
+    "drivers": [],
+    "constraints": [],
+    "materials": [
+     "Bark"
+    ],
+    "mesh": {
+     "original": {
+      "verts": 2,
+      "faces": 0
+     },
+     "evaluated": {
+      "verts": 514,
+      "faces": 512
+     },
+     "frame": 60
+    }
+   },
+   {
+    "name": "Leaf",
+    "path": "/Leaf",
+    "type": "MESH",
+    "data": "LeafMesh",
+    "parent": "Vine",
+    "collections": [
+     "Plants"
+    ],
+    "modifiers": [],
+    "drivers": [
+     {
+      "prop": "scale",
+      "index": 0,
+      "kind": "SCRIPTED",
+      "expr": "sin(frame / 12) * 0.5 + 1",
+      "vars": [],
+      "valueNow": 0.5205378626684307
+     }
+    ],
+    "constraints": [],
+    "mesh": {
+     "original": {
+      "verts": 4,
+      "faces": 1
+     },
+     "evaluated": {
+      "verts": 4,
+      "faces": 1
+     },
+     "frame": 60
+    }
+   },
+   {
+    "name": "Bird",
+    "path": "/Bird",
+    "type": "EMPTY",
+    "data": null,
+    "parent": null,
+    "collections": [
+     "Animals"
+    ],
+    "modifiers": [],
+    "drivers": [],
+    "channels": [
+     {
+      "prop": "location",
+      "index": 2,
+      "keys": 2,
+      "interp": [
+       "LINEAR"
+      ],
+      "range": [
+       1.0,
+       50.0
+      ],
+      "samples": [
+       [
+        1.0,
+        0.0
+       ],
+       [
+        8.0,
+        0.14285714285714285
+       ],
+       [
+        15.0,
+        0.2857142857142857
+       ],
+       [
+        22.0,
+        0.42857142857142855
+       ],
+       [
+        29.0,
+        0.5714285714285714
+       ],
+       [
+        36.0,
+        0.7142857142857143
+       ],
+       [
+        43.0,
+        0.8571428571428571
+       ],
+       [
+        50.0,
+        1.0
+       ]
+      ]
+     }
+    ],
+    "constraints": []
+   },
+   {
+    "name": "Rock",
+    "path": "/Rock",
+    "type": "MESH",
+    "data": "RockMesh",
+    "parent": null,
+    "library": "rocks.blend",
+    "collections": [
+     "Rocks"
+    ],
+    "modifiers": [],
+    "drivers": [],
+    "constraints": [],
+    "mesh": {
+     "original": {
+      "verts": 8,
+      "faces": 6
+     },
+     "evaluated": {
+      "verts": 8,
+      "faces": 6
+     },
+     "frame": 60
+    }
+   }
+  ],
+  "trees": [
+   {
+    "name": "Growth",
+    "type": "GeometryNodeTree",
+    "users": [
+     "Vine/GeometryNodes"
+    ],
+    "interface": [
+     {
+      "name": "Geometry",
+      "id": "Socket_0",
+      "inOut": "INPUT",
+      "socket": "NodeSocketGeometry"
+     },
+     {
+      "name": "Speed",
+      "id": "Socket_2",
+      "inOut": "INPUT",
+      "socket": "NodeSocketFloat"
+     },
+     {
+      "name": "Geometry",
+      "id": "Socket_1",
+      "inOut": "OUTPUT",
+      "socket": "NodeSocketGeometry"
+     }
+    ],
+    "nodes": [
+     {
+      "name": "Group Input",
+      "type": "NodeGroupInput",
+      "label": "",
+      "inputs": [],
+      "outputs": [
+       {
+        "name": "Geometry",
+        "id": "Socket_0",
+        "type": "GEOMETRY"
+       },
+       {
+        "name": "Speed",
+        "id": "Socket_2",
+        "type": "VALUE"
+       }
+      ]
+     },
+     {
+      "name": "Scene Time",
+      "type": "GeometryNodeInputSceneTime",
+      "label": "",
+      "inputs": [],
+      "outputs": [
+       {
+        "name": "Seconds",
+        "id": "Seconds",
+        "type": "VALUE"
+       },
+       {
+        "name": "Frame",
+        "id": "Frame",
+        "type": "VALUE"
+       }
+      ]
+     },
+     {
+      "name": "Math",
+      "type": "ShaderNodeMath",
+      "label": "",
+      "props": {
+       "operation": "MULTIPLY",
+       "use_clamp": false
+      },
+      "inputs": [
+       {
+        "name": "Value",
+        "id": "Value",
+        "type": "VALUE",
+        "linked": true
+       },
+       {
+        "name": "Value",
+        "id": "Value_001",
+        "type": "VALUE",
+        "linked": true
+       },
+       {
+        "name": "Value",
+        "id": "Value_002",
+        "type": "VALUE",
+        "value": 0.5
+       }
+      ],
+      "outputs": [
+       {
+        "name": "Value",
+        "id": "Value",
+        "type": "VALUE"
+       }
+      ]
+     },
+     {
+      "name": "Math.001",
+      "type": "ShaderNodeMath",
+      "label": "",
+      "props": {
+       "operation": "MINIMUM",
+       "use_clamp": false
+      },
+      "inputs": [
+       {
+        "name": "Value",
+        "id": "Value",
+        "type": "VALUE",
+        "linked": true
+       },
+       {
+        "name": "Value",
+        "id": "Value_001",
+        "type": "VALUE",
+        "value": 1.0
+       },
+       {
+        "name": "Value",
+        "id": "Value_002",
+        "type": "VALUE",
+        "value": 0.5
+       }
+      ],
+      "outputs": [
+       {
+        "name": "Value",
+        "id": "Value",
+        "type": "VALUE"
+       }
+      ]
+     },
+     {
+      "name": "Curve Line",
+      "type": "GeometryNodeCurvePrimitiveLine",
+      "label": "",
+      "props": {
+       "mode": "POINTS"
+      },
+      "inputs": [
+       {
+        "name": "Start",
+        "id": "Start",
+        "type": "VECTOR",
+        "value": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       {
+        "name": "End",
+        "id": "End",
+        "type": "VECTOR",
+        "value": [
+         0.0,
+         0.0,
+         4.0
+        ]
+       }
+      ],
+      "outputs": [
+       {
+        "name": "Curve",
+        "id": "Curve",
+        "type": "GEOMETRY"
+       }
+      ]
+     },
+     {
+      "name": "Trim Curve",
+      "type": "GeometryNodeTrimCurve",
+      "label": "",
+      "props": {
+       "mode": "FACTOR"
+      },
+      "inputs": [
+       {
+        "name": "Curve",
+        "id": "Curve",
+        "type": "GEOMETRY",
+        "linked": true
+       },
+       {
+        "name": "Start",
+        "id": "Start",
+        "type": "VALUE",
+        "value": 0.0
+       },
+       {
+        "name": "End",
+        "id": "End",
+        "type": "VALUE",
+        "value": 1.0,
+        "linked": true
+       }
+      ],
+      "outputs": [
+       {
+        "name": "Curve",
+        "id": "Curve",
+        "type": "GEOMETRY"
+       }
+      ]
+     },
+     {
+      "name": "Sverchok Twist",
+      "type": "SvTwistNode",
+      "label": "",
+      "inputs": [
+       {
+        "name": "Geometry",
+        "id": "Geometry",
+        "type": "GEOMETRY",
+        "linked": true
+       }
+      ],
+      "outputs": [
+       {
+        "name": "Geometry",
+        "id": "Geometry",
+        "type": "GEOMETRY"
+       }
+      ]
+     },
+     {
+      "name": "Group Output",
+      "type": "NodeGroupOutput",
+      "label": "",
+      "inputs": [
+       {
+        "name": "Geometry",
+        "id": "Socket_1",
+        "type": "GEOMETRY",
+        "linked": true
+       }
+      ],
+      "outputs": []
+     }
+    ],
+    "links": [
+     {
+      "from": "Scene Time",
+      "fromSocket": "Frame",
+      "to": "Math",
+      "toSocket": "Value"
+     },
+     {
+      "from": "Group Input",
+      "fromSocket": "Socket_2",
+      "to": "Math",
+      "toSocket": "Value_001"
+     },
+     {
+      "from": "Math",
+      "fromSocket": "Value",
+      "to": "Math.001",
+      "toSocket": "Value"
+     },
+     {
+      "from": "Curve Line",
+      "fromSocket": "Curve",
+      "to": "Trim Curve",
+      "toSocket": "Curve"
+     },
+     {
+      "from": "Math.001",
+      "fromSocket": "Value",
+      "to": "Trim Curve",
+      "toSocket": "End"
+     },
+     {
+      "from": "Trim Curve",
+      "fromSocket": "Curve",
+      "to": "Sverchok Twist",
+      "toSocket": "Geometry"
+     },
+     {
+      "from": "Sverchok Twist",
+      "fromSocket": "Geometry",
+      "to": "Group Output",
+      "toSocket": "Socket_1"
+     }
+    ],
+    "key": "Growth",
+    "drivers": []
+   },
+   {
+    "name": "Shader Nodetree",
+    "type": "ShaderNodeTree",
+    "users": [
+     "material:Bark"
+    ],
+    "interface": [],
+    "nodes": [
+     {
+      "name": "Principled BSDF",
+      "type": "ShaderNodeBsdfPrincipled",
+      "label": "",
+      "inputs": [
+       {
+        "name": "Roughness",
+        "id": "Roughness",
+        "type": "VALUE",
+        "value": 0.7
+       }
+      ],
+      "outputs": [
+       {
+        "name": "BSDF",
+        "id": "BSDF",
+        "type": "SHADER"
+       }
+      ]
+     }
+    ],
+    "links": [],
+    "key": "material:Bark",
+    "drivers": []
+   }
+  ],
+  "materials": [
+   {
+    "name": "Bark",
+    "users": [
+     "Vine"
+    ],
+    "tree": "Shader Nodetree"
+   }
+  ],
+  "collections": [
+   {
+    "name": "Plants",
+    "children": [],
+    "objects": [
+     "Vine",
+     "Leaf"
+    ]
+   },
+   {
+    "name": "Rocks",
+    "children": [],
+    "objects": [
+     "Rock"
+    ],
+    "library": "rocks.blend"
+   }
+  ],
+  "libraries": [
+   {
+    "name": "rocks.blend",
+    "path": "//lib/rocks.blend",
+    "found": false
+   }
+  ],
+  "images": [
+   {
+    "name": "bark.png",
+    "source": "FILE",
+    "path": "//tex/bark.png",
+    "packed": false,
+    "found": false
+   },
+   {
+    "name": "leaf.png",
+    "source": "FILE",
+    "path": "//tex/leaf.png",
+    "packed": false,
+    "found": true
+   },
+   {
+    "name": "moss.png",
+    "source": "FILE",
+    "path": "//tex/moss.png",
+    "packed": true
+   },
+   {
+    "name": "Render Result",
+    "source": "VIEWER",
+    "path": "",
+    "packed": false
+   }
+  ],
+  "unsupported": [
+   {
+    "code": "linked-data",
+    "object": "Rock",
+    "library": "rocks.blend"
+   },
+   {
+    "code": "custom-node",
+    "tree": "Growth",
+    "node": "Sverchok Twist",
+    "type": "SvTwistNode"
+   },
+   {
+    "code": "library-missing",
+    "library": "rocks.blend"
+   },
+   {
+    "code": "image-missing",
+    "image": "bark.png"
+   }
+  ],
+  "limits": {}
+ }
+}

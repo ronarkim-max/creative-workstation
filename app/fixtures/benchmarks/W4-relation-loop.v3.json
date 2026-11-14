@@ -1,0 +1,893 @@
+{
+  "schemaVersion": 3,
+  "id": "work-4-relation-loop",
+  "name": "작품 4 · 관계 고리(입자 이웃 ⇄ 발진기 위상)",
+  "composition": {
+    "nodes": {
+      "node-sensor-noise": {
+        "id": "node-sensor-noise",
+        "kind": "source",
+        "label": "Sensor/Noise",
+        "mock": true,
+        "effects": [
+          "reads-time"
+        ],
+        "ports": [
+          {
+            "id": "out",
+            "label": "Signal",
+            "direction": "out",
+            "domain": "control"
+          }
+        ],
+        "params": [
+          {
+            "id": "rate",
+            "label": "Rate",
+            "base": 0.5,
+            "min": 0,
+            "max": 1
+          },
+          {
+            "id": "seed",
+            "label": "Seed",
+            "base": 7,
+            "min": 0,
+            "max": 999
+          }
+        ],
+        "feedthrough": []
+      },
+      "node-mapper": {
+        "id": "node-mapper",
+        "kind": "mapper",
+        "label": "Mapper",
+        "mock": true,
+        "effects": [
+          "pure"
+        ],
+        "ports": [
+          {
+            "id": "in",
+            "label": "Signal",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "single"
+          },
+          {
+            "id": "out",
+            "label": "Control",
+            "direction": "out",
+            "domain": "control"
+          }
+        ],
+        "params": [
+          {
+            "id": "amount",
+            "label": "Amount",
+            "base": 0.6,
+            "min": 0,
+            "max": 1
+          },
+          {
+            "id": "offset",
+            "label": "Offset",
+            "base": 0,
+            "min": -1,
+            "max": 1
+          },
+          {
+            "id": "smoothing",
+            "label": "Smoothing",
+            "base": 0.2,
+            "min": 0,
+            "max": 1
+          }
+        ],
+        "feedthrough": [
+          [
+            "in",
+            "out"
+          ]
+        ]
+      },
+      "node-audio-fm": {
+        "id": "node-audio-fm",
+        "kind": "audio",
+        "label": "Audio FM",
+        "mock": true,
+        "effects": [
+          "reads-time"
+        ],
+        "ports": [
+          {
+            "id": "mod",
+            "label": "Mod",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "single"
+          },
+          {
+            "id": "motion",
+            "label": "Motion",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "out",
+            "label": "Audio",
+            "direction": "out",
+            "domain": "audio"
+          }
+        ],
+        "params": [
+          {
+            "id": "carrier",
+            "label": "Carrier",
+            "base": 220,
+            "min": 20,
+            "max": 2000,
+            "unit": "Hz"
+          },
+          {
+            "id": "index",
+            "label": "FM Index",
+            "base": 2.5,
+            "min": 0,
+            "max": 10
+          }
+        ],
+        "feedthrough": [
+          [
+            "mod",
+            "out"
+          ],
+          [
+            "motion",
+            "out"
+          ]
+        ]
+      },
+      "node-result": {
+        "id": "node-result",
+        "kind": "output",
+        "label": "Result",
+        "mock": true,
+        "effects": [
+          "device-output"
+        ],
+        "ports": [
+          {
+            "id": "audio",
+            "label": "Audio",
+            "direction": "in",
+            "domain": "audio",
+            "accepts": "multi",
+            "combine": "audio-sum"
+          },
+          {
+            "id": "image",
+            "label": "Image",
+            "direction": "in",
+            "domain": "image",
+            "accepts": "single"
+          }
+        ],
+        "params": [],
+        "feedthrough": []
+      },
+      "node-particles-sim": {
+        "id": "node-particles-sim",
+        "kind": "visual",
+        "label": "Particles (실제 시뮬레이션)",
+        "mock": false,
+        "effects": [
+          "stateful",
+          "reads-time"
+        ],
+        "state": [
+          {
+            "id": "particles",
+            "label": "입자 위치·방향",
+            "shape": "buffer",
+            "version": 1
+          }
+        ],
+        "ports": [
+          {
+            "id": "force",
+            "label": "Force",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "out",
+            "label": "Image",
+            "direction": "out",
+            "domain": "image"
+          },
+          {
+            "id": "coherence",
+            "label": "Coherence",
+            "direction": "out",
+            "domain": "control",
+            "unit": "ratio",
+            "tags": [
+              "입자 정렬도"
+            ]
+          },
+          {
+            "id": "neighbors",
+            "label": "Neighbors (관계)",
+            "direction": "out",
+            "domain": "state",
+            "tags": [
+              "이웃 그래프"
+            ]
+          },
+          {
+            "id": "steer",
+            "label": "Steer ← 위상들",
+            "direction": "in",
+            "domain": "state",
+            "accepts": "single"
+          }
+        ],
+        "params": [
+          {
+            "id": "count",
+            "label": "Count",
+            "base": 300,
+            "min": 10,
+            "max": 2000
+          },
+          {
+            "id": "speed",
+            "label": "Speed",
+            "base": 1,
+            "min": 0,
+            "max": 5
+          },
+          {
+            "id": "coupling",
+            "label": "Coupling",
+            "base": 0.1,
+            "min": 0,
+            "max": 1
+          },
+          {
+            "id": "noise",
+            "label": "Noise",
+            "base": 0.5,
+            "min": 0,
+            "max": 1
+          },
+          {
+            "id": "seed",
+            "label": "Seed",
+            "base": 11,
+            "min": 0,
+            "max": 999
+          },
+          {
+            "id": "attract",
+            "label": "Attract",
+            "base": 0,
+            "min": -1,
+            "max": 1
+          },
+          {
+            "id": "lag",
+            "label": "Lag",
+            "base": 0,
+            "min": 0,
+            "max": 8
+          },
+          {
+            "id": "radius",
+            "label": "Radius",
+            "base": 1,
+            "min": 1,
+            "max": 3
+          }
+        ],
+        "feedthrough": []
+      },
+      "node-form3d": {
+        "id": "node-form3d",
+        "kind": "visual",
+        "label": "3D 형태 (실제 표면 계산)",
+        "mock": false,
+        "effects": [
+          "stateful",
+          "reads-time"
+        ],
+        "state": [
+          {
+            "id": "surface",
+            "label": "표면 변위·속도(꼭짓점마다)",
+            "shape": "buffer",
+            "version": 1
+          }
+        ],
+        "tags": [
+          "3D",
+          "표면 파동"
+        ],
+        "ports": [
+          {
+            "id": "push",
+            "label": "Push",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "pulse",
+            "label": "Pulse",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "twist",
+            "label": "Twist",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "field",
+            "label": "Swarm field",
+            "direction": "in",
+            "domain": "image",
+            "accepts": "single",
+            "shape": "buffer",
+            "tags": [
+              "입자 자리"
+            ]
+          },
+          {
+            "id": "out",
+            "label": "Image",
+            "direction": "out",
+            "domain": "image"
+          },
+          {
+            "id": "energy",
+            "label": "Energy",
+            "direction": "out",
+            "domain": "control",
+            "unit": "ratio",
+            "tags": [
+              "표면 출렁임"
+            ]
+          },
+          {
+            "id": "ripple",
+            "label": "Ripple",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "표면 빠르기"
+            ]
+          }
+        ],
+        "params": [
+          {
+            "id": "detail",
+            "label": "Detail",
+            "base": 4,
+            "min": 1,
+            "max": 5
+          },
+          {
+            "id": "radius",
+            "label": "Radius",
+            "base": 0.62,
+            "min": 0.2,
+            "max": 1
+          },
+          {
+            "id": "tension",
+            "label": "Tension",
+            "base": 2.5,
+            "min": 0,
+            "max": 40
+          },
+          {
+            "id": "stiffness",
+            "label": "Stiffness",
+            "base": 3,
+            "min": 0,
+            "max": 40
+          },
+          {
+            "id": "damping",
+            "label": "Damping",
+            "base": 1.2,
+            "min": 0,
+            "max": 20
+          },
+          {
+            "id": "pushGain",
+            "label": "Push gain",
+            "base": 1.2,
+            "min": 0,
+            "max": 8
+          },
+          {
+            "id": "swarmGain",
+            "label": "Swarm gain",
+            "base": 1.8,
+            "min": 0,
+            "max": 8
+          },
+          {
+            "id": "spin",
+            "label": "Spin",
+            "base": 0.06,
+            "min": -2,
+            "max": 2,
+            "unit": "Hz"
+          },
+          {
+            "id": "seed",
+            "label": "Seed",
+            "base": 5,
+            "min": 0,
+            "max": 999
+          }
+        ],
+        "feedthrough": []
+      },
+      "node-osc-beat": {
+        "id": "node-osc-beat",
+        "kind": "source",
+        "label": "결합 발진기(박동)",
+        "mock": false,
+        "effects": [
+          "stateful",
+          "reads-time"
+        ],
+        "state": [
+          {
+            "id": "phases",
+            "label": "발진기 위상",
+            "shape": "buffer",
+            "version": 1
+          }
+        ],
+        "tags": [
+          "관계 이식: Vicsek 정렬 → Kuramoto 결합"
+        ],
+        "ports": [
+          {
+            "id": "coupling",
+            "label": "Coupling +",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "order",
+            "label": "Order r",
+            "direction": "out",
+            "domain": "control",
+            "unit": "ratio",
+            "tags": [
+              "질서도"
+            ]
+          },
+          {
+            "id": "beat",
+            "label": "Beat",
+            "direction": "out",
+            "domain": "control"
+          },
+          {
+            "id": "topology",
+            "label": "Topology ← 이웃 그래프",
+            "direction": "in",
+            "domain": "state",
+            "accepts": "single"
+          },
+          {
+            "id": "phases",
+            "label": "Phases (상태)",
+            "direction": "out",
+            "domain": "state"
+          }
+        ],
+        "params": [
+          {
+            "id": "count",
+            "label": "Count",
+            "base": 48,
+            "min": 2,
+            "max": 512
+          },
+          {
+            "id": "coupling",
+            "label": "Coupling K",
+            "base": 0.5,
+            "min": 0,
+            "max": 6
+          },
+          {
+            "id": "spread",
+            "label": "Spread(Hz)",
+            "base": 0.25,
+            "min": 0,
+            "max": 4
+          },
+          {
+            "id": "center",
+            "label": "Center(Hz)",
+            "base": 0.35,
+            "min": 0,
+            "max": 20
+          },
+          {
+            "id": "noise",
+            "label": "Noise",
+            "base": 0.05,
+            "min": 0,
+            "max": 1
+          },
+          {
+            "id": "seed",
+            "label": "Seed",
+            "base": 3,
+            "min": 0,
+            "max": 999
+          }
+        ],
+        "feedthrough": []
+      },
+      "92c93fc4-41b7-470c-8c52-cc026adceb6b": {
+        "id": "92c93fc4-41b7-470c-8c52-cc026adceb6b",
+        "kind": "mapper",
+        "label": "이완 발화 법칙(AI)",
+        "mock": false,
+        "effects": [
+          "stateful"
+        ],
+        "code": {
+          "lang": "expr",
+          "source": "prev >= 1 ? 0 : min(1.2, prev * 0.97 + x * 0.05)"
+        },
+        "ports": [
+          {
+            "id": "in",
+            "label": "x",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "out",
+            "label": "Value",
+            "direction": "out",
+            "domain": "control"
+          }
+        ],
+        "params": [],
+        "feedthrough": [
+          [
+            "in",
+            "out"
+          ]
+        ]
+      },
+      "1fa2e8ac-4fae-42a4-a322-7d8f230a758e": {
+        "id": "1fa2e8ac-4fae-42a4-a322-7d8f230a758e",
+        "kind": "audio",
+        "label": "주기 배가 혼돈 소리(AI)",
+        "mock": false,
+        "effects": [
+          "device-output",
+          "stateful"
+        ],
+        "code": {
+          "lang": "expr",
+          "source": "nx = ph + 110 * dt; u = u == 0 ? 0.5 : (nx >= 1 ? u * (2.6 + clamp(x, 0, 1) * 1.4) * (1 - u) : u); ph = nx % 1; sin(2 * pi * ph + u * 3) * 0.8"
+        },
+        "ports": [
+          {
+            "id": "in",
+            "label": "x",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "out",
+            "label": "Audio",
+            "direction": "out",
+            "domain": "audio"
+          }
+        ],
+        "params": [
+          {
+            "id": "level",
+            "label": "Level",
+            "base": 0.3,
+            "min": 0,
+            "max": 1,
+            "unit": "amplitude"
+          }
+        ]
+      }
+    },
+    "nodeOrder": [
+      "node-sensor-noise",
+      "node-mapper",
+      "node-particles-sim",
+      "node-audio-fm",
+      "node-osc-beat",
+      "node-form3d",
+      "node-result",
+      "92c93fc4-41b7-470c-8c52-cc026adceb6b",
+      "1fa2e8ac-4fae-42a4-a322-7d8f230a758e"
+    ],
+    "edges": {
+      "edge-sensor-mapper": {
+        "id": "edge-sensor-mapper",
+        "source": {
+          "nodeId": "node-sensor-noise",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-mapper",
+          "portId": "in"
+        }
+      },
+      "edge-audio-result": {
+        "id": "edge-audio-result",
+        "source": {
+          "nodeId": "node-audio-fm",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-result",
+          "portId": "audio"
+        }
+      },
+      "edge-mapper-sim": {
+        "id": "edge-mapper-sim",
+        "source": {
+          "nodeId": "node-mapper",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-particles-sim",
+          "portId": "force"
+        }
+      },
+      "edge-mapper-form": {
+        "id": "edge-mapper-form",
+        "source": {
+          "nodeId": "node-mapper",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-form3d",
+          "portId": "push"
+        }
+      },
+      "edge-sim-form": {
+        "id": "edge-sim-form",
+        "source": {
+          "nodeId": "node-particles-sim",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-form3d",
+          "portId": "field"
+        }
+      },
+      "edge-osc-form": {
+        "id": "edge-osc-form",
+        "source": {
+          "nodeId": "node-osc-beat",
+          "portId": "beat"
+        },
+        "target": {
+          "nodeId": "node-form3d",
+          "portId": "pulse"
+        }
+      },
+      "edge-form-osc": {
+        "id": "edge-form-osc",
+        "source": {
+          "nodeId": "node-form3d",
+          "portId": "energy"
+        },
+        "target": {
+          "nodeId": "node-osc-beat",
+          "portId": "coupling"
+        }
+      },
+      "edge-form-result": {
+        "id": "edge-form-result",
+        "source": {
+          "nodeId": "node-form3d",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-result",
+          "portId": "image"
+        }
+      },
+      "2cca4c90-70ff-48e4-be9d-ced09e8cc1f6": {
+        "id": "2cca4c90-70ff-48e4-be9d-ced09e8cc1f6",
+        "source": {
+          "nodeId": "node-particles-sim",
+          "portId": "coherence"
+        },
+        "target": {
+          "nodeId": "92c93fc4-41b7-470c-8c52-cc026adceb6b",
+          "portId": "in"
+        }
+      },
+      "61df1be1-a496-40c8-8abd-e08e779e68ea": {
+        "id": "61df1be1-a496-40c8-8abd-e08e779e68ea",
+        "source": {
+          "nodeId": "node-form3d",
+          "portId": "energy"
+        },
+        "target": {
+          "nodeId": "92c93fc4-41b7-470c-8c52-cc026adceb6b",
+          "portId": "in"
+        }
+      },
+      "52fe2e56-2bd4-441e-abe8-b92aedf57a3b": {
+        "id": "52fe2e56-2bd4-441e-abe8-b92aedf57a3b",
+        "source": {
+          "nodeId": "92c93fc4-41b7-470c-8c52-cc026adceb6b",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-audio-fm",
+          "portId": "mod"
+        }
+      },
+      "bf965423-89b4-4c12-90a0-5ca0df05482e": {
+        "id": "bf965423-89b4-4c12-90a0-5ca0df05482e",
+        "source": {
+          "nodeId": "92c93fc4-41b7-470c-8c52-cc026adceb6b",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-form3d",
+          "portId": "twist"
+        }
+      },
+      "dbe3558c-831f-403e-8a23-758cb285c336": {
+        "id": "dbe3558c-831f-403e-8a23-758cb285c336",
+        "source": {
+          "nodeId": "92c93fc4-41b7-470c-8c52-cc026adceb6b",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-form3d",
+          "portId": "pulse"
+        }
+      },
+      "c6a3d919-8276-4164-8c2b-9fb822977442": {
+        "id": "c6a3d919-8276-4164-8c2b-9fb822977442",
+        "source": {
+          "nodeId": "node-form3d",
+          "portId": "energy"
+        },
+        "target": {
+          "nodeId": "1fa2e8ac-4fae-42a4-a322-7d8f230a758e",
+          "portId": "in"
+        }
+      },
+      "747ddd8a-6766-4aae-bf3f-a416a099d0e6": {
+        "id": "747ddd8a-6766-4aae-bf3f-a416a099d0e6",
+        "source": {
+          "nodeId": "1fa2e8ac-4fae-42a4-a322-7d8f230a758e",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-result",
+          "portId": "audio"
+        }
+      },
+      "rel-topo": {
+        "id": "rel-topo",
+        "source": {
+          "nodeId": "node-particles-sim",
+          "portId": "neighbors"
+        },
+        "target": {
+          "nodeId": "node-osc-beat",
+          "portId": "topology"
+        }
+      },
+      "rel-steer": {
+        "id": "rel-steer",
+        "source": {
+          "nodeId": "node-osc-beat",
+          "portId": "phases"
+        },
+        "target": {
+          "nodeId": "node-particles-sim",
+          "portId": "steer"
+        }
+      }
+    },
+    "edgeOrder": [
+      "edge-sensor-mapper",
+      "edge-audio-result",
+      "edge-mapper-sim",
+      "edge-mapper-form",
+      "edge-sim-form",
+      "edge-osc-form",
+      "edge-form-osc",
+      "edge-form-result",
+      "2cca4c90-70ff-48e4-be9d-ced09e8cc1f6",
+      "61df1be1-a496-40c8-8abd-e08e779e68ea",
+      "52fe2e56-2bd4-441e-abe8-b92aedf57a3b",
+      "bf965423-89b4-4c12-90a0-5ca0df05482e",
+      "dbe3558c-831f-403e-8a23-758cb285c336",
+      "c6a3d919-8276-4164-8c2b-9fb822977442",
+      "747ddd8a-6766-4aae-bf3f-a416a099d0e6",
+      "rel-topo",
+      "rel-steer"
+    ]
+  },
+  "layout": {
+    "nodes": {
+      "node-sensor-noise": {
+        "x": 0,
+        "y": 120
+      },
+      "node-mapper": {
+        "x": 260,
+        "y": 120
+      },
+      "node-audio-fm": {
+        "x": 540,
+        "y": 20
+      },
+      "node-result": {
+        "x": 820,
+        "y": 120
+      },
+      "node-particles-sim": {
+        "x": 540,
+        "y": 220
+      },
+      "node-osc-beat": {
+        "x": 380,
+        "y": 560
+      },
+      "node-form3d": {
+        "x": 640,
+        "y": 470
+      },
+      "92c93fc4-41b7-470c-8c52-cc026adceb6b": {
+        "x": 60,
+        "y": 900
+      },
+      "1fa2e8ac-4fae-42a4-a322-7d8f230a758e": {
+        "x": 60,
+        "y": 900
+      }
+    }
+  }
+}

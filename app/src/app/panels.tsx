@@ -1,21 +1,43 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { evidenceLines, withContract, withEvidence, type EvidenceBundle } from '../loop/evidence-observer.ts' // PK-12: 고치기 반복에 실행 계약 근거 + 실제 증거 묶음
+import { aiEvidence } from './ai-evidence.ts'
+import { localAIError } from './local-ai-error.ts'
+import { structureStores } from '../loop/td-structure.ts'
 import { FreePanel } from './free-panel.tsx'
 import { validateAIAnswer } from './connections.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { resourceKey } from '../model/commands.ts'
 import { createProposal, dryRun, applyProposal, forkExperiment, proposalFromExperiment, type Experiment, type Proposal } from '../model/session.ts'
+import { LATE_LABEL, scheduleAt, type ApplyWhen } from './shadow-apply.ts'
+import type { LatePolicy } from '../loop/shadow.ts'
+import { timingOf } from '../loop/scene.ts'
 import { transaction } from './editing.ts'
 import { resolveAIGroup, type AIGroupId } from './ai-groups.ts'
+import { routeContext, routeProposal } from './ai-routes.ts'
+import { AI_APPLY_SETTINGS, aiApplyMode, type AIApplySetting } from '../loop/ai-apply-policy.ts'
+import { describeGraph, planWithRepair, repairSummary } from '../loop/ai-plan.ts'
+import { observerFor } from '../loop/ai-observe.ts'
+import { appNotice } from './app-notice.ts'
+import { aiName, ga, setAIModel, useAIName } from './ai-name.ts'
+
+const APPLY_KEY = 'cw.ai-apply.v1'
+const readApplySetting = (): AIApplySetting => { try { const v = localStorage.getItem(APPLY_KEY); return v === 'always-review' || v === 'always-apply' ? v : 'situational' } catch { return 'situational' } }
+const writeApplySetting = (v: AIApplySetting) => { try { localStorage.setItem(APPLY_KEY, v) } catch { /* 기억 못 해도 이번 실행엔 그대로 */ } }
 export interface AIContextRequest { id: number; groupId: AIGroupId }
 interface Props {
   store: DocumentStore; original: DocumentStore; experiment: Experiment | null; selectedId: string | null
   onExperiment: (value: Experiment) => void; onError: (message: string) => void
   aiRequest?: AIContextRequest | null; onCloseAI?: () => void
+  /** CW-802: 법칙이 다른 후보 버전 만들기 */
+  onLawVariants?: () => void
+  /** 빈 작품에서 AI가 짓기 — 한 번만 쓰고 onAutoPlanTaken */
+  autoPlan?: { id: number; text: string } | null; onAutoPlanTaken?: () => void
 }
-export function WorkPanels({ store, original, experiment, selectedId, onExperiment, onError, aiRequest = null, onCloseAI }: Props) {
+export function WorkPanels({ store, original, experiment, selectedId, onExperiment, onError, aiRequest = null, onCloseAI, onLawVariants, autoPlan = null, onAutoPlanTaken }: Props) {
   const [pending, setPending] = useState<{ proposal: Proposal; target: DocumentStore; description: string } | null>(null)
   const [checked, setChecked] = useState<string[]>([]), [notice, setNotice] = useState('')
   const [instruction, setInstruction] = useState('Mapper의 Amount를 0.8로 바꿔 줘'), [aiBusy, setAiBusy] = useState(false)
+  const [applySetting, setApplySetting] = useState<AIApplySetting>(readApplySetting)
   // Scope is snapshotted when the dialog opens; it never follows later selection changes.
   const [context, setContext] = useState<NonNullable<ReturnType<typeof resolveAIGroup>> | null>(null)
   const [contextInstruction, setContextInstruction] = useState('')
@@ -43,6 +65,10 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     setContext(null); onCloseAI?.()
   }
   const currentInstruction = context ? contextInstruction : instruction
+  // PK-12: AI가 볼 증거(고른 소리·그림·최근 소리) — 사람에게 같은 것을 보이고, 보내지 않게 끌 수 있음(이 컴퓨터 안에서만 기억 안 함)
+  useSyncExternalStore(aiEvidence.subscribe, aiEvidence.getVersion)
+  const [sendEvidence, setSendEvidence] = useState(true)
+  const who = useAIName()
   const proposeReal = async () => {
     const bridge = window.creativeConnections, scope = context, text = scope ? contextInstruction : instruction
     if (!bridge || aiBusy || busyRef.current || pending || !text.trim()) return
@@ -54,14 +80,14 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
         .map(p => ({ nodeId, paramId: p.id, label: `${node.label} / ${p.label}`, base: p.base, min: p.min, max: p.max })) ?? []
     })
     if (!parameters.length) { onError('AI가 바꿀 수 있는 매개변수가 없습니다.'); return }
-    if (parameters.length > 32) { onError('현재 로컬 AI는 32개 이하의 매개변수 작품을 지원합니다.'); return }
+    if (parameters.length > 32) { onError(`현재 ${aiName()}는 32개 이하의 매개변수 작품을 지원합니다.`); return }
     busyRef.current = true
-    setAiBusy(true); setNotice('로컬 AI가 변경 제안을 만들고 있습니다. 작품은 아직 바뀌지 않습니다.')
+    setAiBusy(true); setNotice(`${ga(aiName())} 변경 제안을 만들고 있습니다. 작품은 아직 바뀌지 않습니다.`)
     try {
       const answer = await bridge.askLocalAI({ instruction: text, parameters })
       if (!mounted.current) return
       validateAIAnswer(answer, parameters)
-      const tx = { ...transaction(answer.changes.map(c => ({ type: 'param.set', args: { nodeId: c.nodeId, paramId: c.paramId, base: c.value } })), '로컬 AI 제안'), origin: 'ai' as const }
+      const tx = { ...transaction(answer.changes.map(c => ({ type: 'param.set', args: { nodeId: c.nodeId, paramId: c.paramId, base: c.value } })), `${aiName()} 제안`), origin: 'ai' as const }
       const result = createProposal(base, tx, {
         readKeys: parameters.map(p => resourceKey(['param.value', p.nodeId, p.paramId])),
         scope: answer.changes.map(c => resourceKey(['param.value', c.nodeId, c.paramId])),
@@ -71,13 +97,69 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
         const p = parameters.find(p => p.nodeId === c.nodeId && p.paramId === c.paramId)!
         return `${p.label}: ${p.base} → ${c.value}`
       }).join('\n')
-      setPending({ proposal: result.proposal, target: store, description: `${answer.summary}\n${changes}` }); setNotice('')
-    } catch (error) { if (mounted.current) { const message = `로컬 AI: ${error instanceof Error ? error.message : '응답 실패'}`; setNotice(message); onError(message) } }
+      decide(result.proposal, `${answer.summary}\n${changes}`)
+    } catch (error) { if (mounted.current) { const message = localAIError(error); setNotice(message); onError(message) } }
+    finally { busyRef.current = false; if (mounted.current) setAiBusy(false) }
+  }
+  /** 인터뷰 7라운드: 작은 변경은 바로 · 구조는 검토 · 실험 중엔 바로 · 설정. 바로도 같은 제안 경로(기준 판·충돌 검사) + 실행 취소 한 칸 */
+  const decide = (proposal: Proposal, description: string) => {
+    const m = aiApplyMode(proposal.transaction.ops, { inExperiment: store !== original, setting: applySetting })
+    if (m.mode === 'review') { setPending({ proposal, target: store, description: `${description}\n(${m.why})` }); setNotice(''); return }
+    const r = applyProposal(store, proposal)
+    if (r.status === 'applied') { setNotice(`바로 적용했어요 — ${m.why}. 실행 취소 한 번으로 되돌려요.\n${description}`); appNotice(`AI 제안을 바로 적용했어요(${m.why}) — 실행 취소로 되돌려요`) }
+    else setPending({ proposal, target: store, description: `${description}\n(바로 적용하려 했지만 ${r.status === 'failed' ? r.error.message : r.message} — 검토해 주세요)` })
+  }
+  // CW-702: 구조 제안(노드 더하기·잇기·값). 답은 믿지 않는 입력 — ai-plan.ts가 검사·ID 생성, 틀리면 문제를 다시 주고 한 번 더(상한 2)
+  const proposePlan = async (override?: string) => {
+    const bridge = window.creativeConnections, text = override ?? (context ? contextInstruction : instruction)
+    if (!bridge?.askLocalAIPlan || aiBusy || busyRef.current || pending || !text.trim()) return
+    busyRef.current = true
+    setAiBusy(true); setNotice(`${ga(aiName())} 구조 제안을 만들고 있습니다. 작품은 아직 바뀌지 않습니다.`)
+    try {
+      const base = store.getCommittedState()
+      // PK-12: 실제 증거 묶음(PCM·그림·상태·포트 힌트). 묶음을 못 만들어도 요청은 예전처럼(증거 없이) — 이유를 알림
+      let evidence: EvidenceBundle | null = null, evidenceNote = ''
+      if (sendEvidence) { try { evidence = aiEvidence.bundle(base.document, base.revision) } catch (e) { evidenceNote = `\n(증거 묶음을 못 만들어 빼고 보냄: ${e instanceof Error ? e.message : String(e)})` } }
+      const graph = evidence ? { ...describeGraph(base.document), evidence } : describeGraph(base.document)
+      const r = await planWithRepair(async (feedback) => (await bridge.askLocalAIPlan!({ instruction: text, graph, feedback })).content, base, 3, undefined, withEvidence(base, withContract(base, observerFor(base)), evidence), localAIError)
+      if (!mounted.current) return
+      const report = repairSummary(r)
+      if (!r.outcome.ok) { const m = `AI 구조 제안을 쓸 수 없어요(${r.calls}번 시도): ${r.outcome.problems.slice(0, 4).join(' · ')}\n${report.join('\n')}${evidenceNote}`; setNotice(m); onError(m.split('\n')[0]!); return }
+      const last = r.attempts[r.attempts.length - 1], seen = last?.observations?.length ? `\n돌려 본 결과(근사): ${last.observations.slice(0, 4).join(' · ')}` : '', left = last?.problems.length ? `\n남은 문제: ${last.problems.join(' · ')}` : ''
+      const extra = report.slice(1).filter((x) => /^AI가/.test(x)), sent = evidence ? `\nAI가 본 증거: ${evidenceLines(evidence).join(' · ')}` : ''
+      decide(r.outcome.proposal, `AI 구조 제안 · ${r.outcome.summary}${r.calls > 1 ? ` (고쳐서 ${r.calls}번째에 됨)` : ''}${seen}${left}${extra.length ? `\n${extra.join('\n')}` : ''}${sent}${evidenceNote}`)
+    } catch (error) { if (mounted.current) { const message = localAIError(error); setNotice(message); onError(message) } }
+    finally { busyRef.current = false; if (mounted.current) setAiBusy(false) }
+  }
+  // 빈 작품에서 AI가 짓기(App의 시작 카드) — 새 작품으로 바뀐 뒤 한 번만. 같은 구조 제안 경로(검사·돌려 봄·검토)
+  const tookPlan = useRef<number | null>(null)
+  useEffect(() => {
+    if (!autoPlan || tookPlan.current === autoPlan.id) return
+    tookPlan.current = autoPlan.id; onAutoPlanTaken?.()
+    void proposePlan(autoPlan.text)
+  })
+  // COMBINE-01: 로컬 AI가 TD 채널 → Blender 값 잇기를 제안(번호로만 답함, 검토 후 적용·실행 취소)
+  useSyncExternalStore(structureStores.td.subscribe, structureStores.td.get)
+  useSyncExternalStore(structureStores.blender.subscribe, structureStores.blender.get)
+  const routeCtx = routeContext()
+  const canRoute = !!window.creativeConnections?.askLocalAIRoutes && routeCtx.channels.length > 0 && routeCtx.targets.length > 0
+  const proposeRoutes = async () => {
+    const bridge = window.creativeConnections, text = context ? contextInstruction : instruction
+    if (!bridge?.askLocalAIRoutes || aiBusy || busyRef.current || pending || !text.trim()) return
+    busyRef.current = true
+    setAiBusy(true); setNotice(`${ga(aiName())} 잇기 제안을 만들고 있습니다. 작품은 아직 바뀌지 않습니다.`)
+    try {
+      const answer = await bridge.askLocalAIRoutes({ instruction: text, ...routeContext() })
+      if (!mounted.current) return
+      const r = routeProposal(store, answer)
+      if ('error' in r) { setNotice(r.error); onError(r.error); return }
+      setPending({ proposal: r.proposal, target: store, description: r.description }); setNotice('')
+    } catch (error) { if (mounted.current) { const message = localAIError(error); setNotice(message); onError(message) } }
     finally { busyRef.current = false; if (mounted.current) setAiBusy(false) }
   }
   const review = pending ? dryRun(pending.target, pending.proposal) : null
   const propose = () => {
-    const base = store.getCommittedState(), id = selectedId ?? 'node-mapper', node = base.document.composition.nodes[id], param = node?.params[0]
+    const base = store.getCommittedState(), id = selectedId ?? base.document.composition.nodeOrder.find((n) => n === 'node-mapper') ?? base.document.composition.nodeOrder.find((n) => base.document.composition.nodes[n]?.params.length) ?? '', node = base.document.composition.nodes[id], param = node?.params[0]
     if (!param) { onError('선택한 대상에는 제안할 수 있는 기본값이 없습니다.'); return }
     const step = (param.max - param.min) / 10, next = param.base + step > param.max ? param.base - step : param.base + step
     const key = resourceKey(['param.value', id, param.id])
@@ -109,21 +191,27 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
   const aiControls = <>
     {context && <p className="context-target">대상: {context.label}</p>}
     <label className="ai-instruction">원하는 변경<input aria-label="AI에게 요청할 변경" maxLength={2000} value={currentInstruction} onChange={e => context ? setContextInstruction(e.target.value) : setInstruction(e.target.value)} /></label>
-    <button disabled={!window.creativeConnections || aiBusy || !currentInstruction.trim() || !!pending} onClick={() => { void proposeReal() }}>{aiBusy ? '로컬 AI 응답 중…' : '로컬 AI에게 제안 받기'}</button>
+    <button disabled={!window.creativeConnections || aiBusy || !currentInstruction.trim() || !!pending} onClick={() => { void proposeReal() }}>{aiBusy ? `${who} 응답 중…` : `${who}에게 제안 받기`}</button>
+    {canRoute && !context && <button disabled={aiBusy || !currentInstruction.trim() || !!pending} onClick={() => { void proposeRoutes() }} title="TD의 움직이는 값으로 Blender를 움직이는 잇기를 제안받아요(적용 전 검토)">{who}에게 잇기 제안 받기 · TD → Blender</button>}
+    {!context && <button disabled={!window.creativeConnections?.askLocalAIPlan || aiBusy || !currentInstruction.trim() || !!pending} onClick={() => { void proposePlan() }} title="노드를 더하고 잇는 구조 제안 — 지어낸 노드·포트는 앱이 거절해요">{who}에게 구조 제안 받기</button>}
+    {!context && aiEvidence.has() && <EvidencePreview send={sendEvidence} onSend={setSendEvidence} project={store.getCommittedState().document} />}
+    <label className="ai-apply-setting">AI 적용<select aria-label="AI 적용 방식" value={applySetting} onChange={(e) => { const v = e.target.value as AIApplySetting; setApplySetting(v); writeApplySetting(v) }}>{Object.entries(AI_APPLY_SETTINGS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></label>
     {!window.creativeConnections && <p className="muted">실제 AI 연결은 독립 실행 프로그램에서 사용합니다.</p>}
   </>
   const reviewBody = !pending ? <p>{notice || '제안을 만들면 변경 내용을 여기서 검토할 수 있습니다.'}</p> : <>
     <p>{pending.description}</p><small>기준 수정 {pending.proposal.baseRevision} · 쓰기 범위 {pending.proposal.scope.length}개</small>
     {review?.status === 'ready' && <button onClick={() => apply()}>적용</button>}
+    {review?.status === 'ready' && <ScheduleApply pending={pending} onScheduled={(text) => { setPending(null); setNotice(text) }} onDone={(text) => { setNotice(text); appNotice(text) }} onError={onError} />}
     {review?.status === 'needs-confirmation' && <><p className="conflict">현재 문서와 충돌하거나 새 실행 차단이 생겼습니다.</p><pre>{[...review.conflicts, ...review.newBlocked].join('\n')}</pre><button onClick={() => apply(review.revision)}>현재 변경을 확인하고 적용</button></>}
     {review?.status === 'failed' && <p className="conflict">{review.error.message}</p>}
     {review?.status === 'deferred' && <p>조절이 끝난 뒤 적용할 수 있습니다.</p>}
     <button onClick={() => { setPending(null); setNotice('제안을 거부했습니다. 문서는 바뀌지 않았습니다.') }}>거부</button></>
   return <section className="work-panels" aria-label="모의 AI와 실험">
-    <FreePanel id="ai" title="AI 요청"><div><h2>AI 제안</h2><p className="muted">로컬 qwen3:4b-instruct · 적용 전 검토 · 초기 연결 모델</p>
+    <FreePanel id="ai" title="AI 요청"><div><h2>AI 제안</h2><LocalModelPicker />
       {context ? <p className="muted">문맥 AI 대화상자가 열려 있습니다. 요청과 검토는 대화상자에서 진행합니다.</p> : aiControls}
       <details><summary>모의 제안 시험</summary><button disabled={aiBusy || !!pending} onClick={propose}>선택 대상에 제안 만들기</button><p className="muted">실제 AI 아님 · 선택이 없으면 Mapper를 사용합니다.</p></details></div></FreePanel>
     <FreePanel id="experiment" title="실험 비교"><div><h2>실험 · 선택적 채택</h2><button disabled={!!experiment} onClick={() => onExperiment(forkExperiment(original))}>원본 보호 실험 만들기</button>
+      {onLawVariants && <button onClick={onLawVariants} title="값만 흔든 후보 1개 + 계산 법칙이 다른 후보 3개를 원래 작품의 복사본(버전)으로 — 점수로 거르지 않고, 안 되는 후보도 이유와 남겨요">법칙이 다른 후보 만들기</button>}
       {experiment && <><p className="muted">B에서 바꾼 값만 선택해 A에 가져옵니다. 배치는 제외됩니다.</p>
         {changed.length ? changed.map(item => <label className="experiment-change" key={item.key}><input type="checkbox" checked={checked.includes(item.key)} onChange={e => setChecked(e.target.checked ? [...checked, item.key] : checked.filter(k => k !== item.key))} /><span>{item.label}: {item.before} → {item.after}</span></label>) : <p>아직 바뀐 매개변수가 없습니다.</p>}
         <button disabled={aiBusy || !!pending || !checked.some(key => changed.some(c => c.key === key))} onClick={adopt}>선택한 값 채택 검토</button></>}
@@ -135,4 +223,57 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
         <button type="button" onClick={closeContext}>닫기</button></>}
     </dialog>
   </section>
+}
+
+/** PK-12: AI 구조 제안에 함께 보낼 증거(사람이 열어 볼 때만 계산 — 숨은 계산 없음) */
+function EvidencePreview({ send, onSend, project }: { send: boolean; onSend: (v: boolean) => void; project: import('../model/types.ts').Project }) {
+  const [lines, setLines] = useState<string[] | null>(null)
+  return <details className="ai-evidence" onToggle={(e) => { if ((e.target as HTMLDetailsElement).open) { try { setLines(evidenceLines(aiEvidence.bundle(project))) } catch (err) { setLines([`증거를 못 만듦: ${err instanceof Error ? err.message : String(err)}`]) } } }}>
+    <summary><label onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label="AI에게 증거 함께 보내기" checked={send} onChange={(e) => onSend(e.target.checked)} /> 고른 것·실제 소리 증거 함께 보내기</label></summary>
+    {lines && <ul aria-label="AI가 볼 증거">{lines.map((l, i) => <li key={i}>{l}</li>)}</ul>}
+    <p className="muted">잰 값·근거 등급만(취향 점수 없음) · 구조 제안에만 · 바뀌는 것은 검토 뒤</p>
+  </details>
+}
+
+/** AI 모델 고르기(2026-11-07): 이 컴퓨터에 깔린 구독 CLI(Claude Code·Codex — 종량제 API 아님) + Ollama에 설치된 모델 · 고른 것은 이 컴퓨터에 기억 */
+export function LocalModelPicker() {
+  const c = window.creativeConnections
+  const [list, setList] = useState<{ name: string; size: number | null; family: string | null }[] | null>(null)
+  const [chosen, setChosen] = useState(''), [note, setNote] = useState('')
+  useEffect(() => {
+    if (!c?.localModels) return
+    let alive = true
+    c.localModels().then(async (r) => {
+      if (!alive) return
+      setList(r.models); setChosen(r.chosen); setAIModel(r.chosen); if (r.note) setNote(r.note)
+      let want: string | null = null
+      try { want = localStorage.getItem('cw.localModel') } catch { /* 저장소 없음 */ }
+      if (want && want !== r.chosen && r.models.some((m) => m.name === want) && c.setLocalModel) { const s = await c.setLocalModel({ model: want }); if (alive) { setChosen(s.chosen); setAIModel(s.chosen) } }
+    }).catch((e: unknown) => { if (alive) setNote(`AI 목록을 못 읽음: ${e instanceof Error ? e.message : String(e)}`) })
+    return () => { alive = false }
+  }, [c])
+  if (!c?.localModels) return <p className="muted">로컬 qwen3:4b-instruct · 적용 전 검토 · 초기 연결 모델</p>
+  const gb = (n: number | null) => (n ? ` · ${(n / 1e9).toFixed(1)}GB` : '')
+  return <p className="muted local-model">AI <select aria-label="로컬 AI 모델" value={chosen} onChange={(e) => {
+    const model = e.target.value
+    void c.setLocalModel?.({ model }).then((r) => { setChosen(r.chosen); setAIModel(r.chosen); setNote(''); try { localStorage.setItem('cw.localModel', r.chosen) } catch { /* 저장소 없음 */ } }, (err: unknown) => setNote(err instanceof Error ? err.message : String(err)))
+  }}>{(list ?? []).some((m) => m.name === chosen) ? null : <option value={chosen}>{chosen} (설치 안 됨)</option>}{(list ?? []).map((m) => <option key={m.name} value={m.name}>{m.name.startsWith('cli:') ? m.family : `로컬 ${m.name}${m.family ? ` · ${m.family}` : ''}${gb(m.size)}`}</option>)}</select> · 적용 전 검토{note && <span role="status"> · {note}</span>}</p>
+}
+
+/** PD-12 CW-402·GAP-008: 검토한 변경을 다음 박·마디에 적용 예약(Shadow 준비→arm→commit). 늦으면 기본 = 다음 경계로(SHADOW-LATE-01) */
+function ScheduleApply({ pending, onScheduled, onDone, onError }: { pending: { proposal: Proposal; target: DocumentStore }; onScheduled: (text: string) => void; onDone: (text: string) => void; onError: (m: string) => void }) {
+  const [when, setWhen] = useState<ApplyWhen>('bar')
+  const [late, setLate] = useState<LatePolicy>('defer')
+  const timing = timingOf(pending.target.getSnapshot().document)
+  return <div className="schedule-apply" role="group" aria-label="박자에 맞춰 적용">
+    <select aria-label="적용 시점" value={when} onChange={(e) => setWhen(e.target.value as ApplyWhen)} disabled={!timing.on}>
+      <option value="beat">다음 박에</option><option value="bar">다음 마디에</option>
+    </select>
+    <select aria-label="늦으면" value={late} onChange={(e) => setLate(e.target.value as LatePolicy)} disabled={!timing.on}>
+      {(Object.keys(LATE_LABEL) as LatePolicy[]).map((k) => <option key={k} value={k}>{LATE_LABEL[k]}</option>)}
+    </select>
+    {!timing.on && <button onClick={() => { const r = pending.target.dispatch(transaction([{ type: 'timing.set', args: { timing: { ...timing, on: true } } }], `박자: ${timing.bpm} BPM · ${timing.beatsPerBar}박`)); if (!r.ok) onError(r.error.message) }}>박자 켜기({timing.bpm} BPM)</button>}
+    <button disabled={!timing.on} title={timing.on ? `작품 박자 ${timing.bpm} BPM · ${timing.beatsPerBar}박(앱 안 시계)` : '작품의 박자를 켜면 쓸 수 있어요(결과 → 버전 막대 → 장면)'}
+      onClick={() => { const r = scheduleAt(pending.target, pending.proposal.transaction, when, timing, late, (_t, text) => onDone(text)); if (r.ok) onScheduled(r.text); else onError(r.reason) }}>박자에 맞춰 적용</button>
+  </div>
 }

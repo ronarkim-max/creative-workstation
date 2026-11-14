@@ -1,7 +1,7 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures.ts'
 
 test('공유 경계는 이웃을 줄이고 앱 밖으로 나가지 않으며 취소·복원된다', async ({ page }) => {
-  await page.goto('/'); await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
   const outline = page.locator('[data-slot="outline"]'), audio = page.locator('.workspace-canvas')
   const beforeP = (await outline.boundingBox())!, beforeA = (await audio.boundingBox())!
   const edge = page.getByRole('button', { name: '작품 목록 칸 오른쪽 크기 조절', exact: true })
@@ -26,7 +26,7 @@ test('공유 경계는 이웃을 줄이고 앱 밖으로 나가지 않으며 취
 })
 
 test('드래그 중 패널이 포인터를 따르고 고정 라벨은 선택되지 않는다', async ({page}) => {
-  await page.goto('/'); await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
   const panel=page.locator('[data-panel-id="outline"]'), title=page.getByRole('button',{name:'작품 목록',exact:true})
   const before=(await panel.boundingBox())!, handle=(await title.boundingBox())!
   await page.mouse.move(handle.x+15,handle.y+12); await page.mouse.down(); await page.mouse.move(handle.x+75,handle.y+62,{steps:5})

@@ -1,0 +1,5 @@
+{"summary":"주기 배가로 혼돈에 가는 소리: 110Hz 위상을 샘플마다 쌓고, 한 주기가 끝날 때마다 logistic 지도를 한 번 밀어 그 값으로 위상을 비튼다. r = 2.9 + 표면 에너지×1.1 → 고요할 땐 2주기(아래 옥타브 섞임), 출렁이면 4·8주기를 지나 혼돈.","steps":[
+ {"add":"expr-voice","as":"chaos","label":"주기 배가 혼돈 소리(AI)","code":"nx = ph + 110 * dt; u = u == 0 ? 0.5 : (nx >= 1 ? u * (2.9 + clamp(x, 0, 1) * 1.1) * (1 - u) : u); ph = nx % 1; sin(2 * pi * ph + u * 3) * 0.8"},
+ {"connect":{"from":"node-form3d.energy","to":"$chaos.in"}},
+ {"connect":{"from":"$chaos.out","to":"node-result.audio"}}
+]}

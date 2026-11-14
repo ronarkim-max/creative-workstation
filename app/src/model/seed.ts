@@ -16,6 +16,9 @@ const input = (id: string, label: string, domain: PortDomain): InputPort => ({
   accepts: 'single',
 })
 
+/** 뜯은 움직임을 꽂는 자리(여러 개, 합). 3D 물체와 같은 모양(FRAG-01 꽂기 대상 확장: 입자·소리). */
+const motionIn = (): InputPort => ({ id: 'motion', label: 'Motion', direction: 'in', domain: 'control', accepts: 'multi', combine: 'control-sum' })
+
 const output = (id: string, label: string, domain: PortDomain): OutputPort => ({
   id,
   label,
@@ -45,6 +48,7 @@ export function createSeedProject(): Project {
       kind: 'source',
       label: 'Sensor/Noise',
       mock: true,
+      effects: ['reads-time'],
       ports: [output('out', 'Signal', 'control')],
       params: [param('rate', 'Rate', 0.5, 0, 1), param('seed', 'Seed', 7, 0, 999)],
       feedthrough: [],
@@ -54,6 +58,7 @@ export function createSeedProject(): Project {
       kind: 'mapper',
       label: 'Mapper',
       mock: true,
+      effects: ['pure'],
       ports: [input('in', 'Signal', 'control'), output('out', 'Control', 'control')],
       params: [
         param('amount', 'Amount', 0.6, 0, 1),
@@ -67,25 +72,29 @@ export function createSeedProject(): Project {
       kind: 'audio',
       label: 'Audio FM (Mock)',
       mock: true,
-      ports: [input('mod', 'Mod', 'control'), output('out', 'Audio', 'audio')],
+      effects: ['reads-time'],
+      ports: [input('mod', 'Mod', 'control'), motionIn(), output('out', 'Audio', 'audio')],
       params: [param('carrier', 'Carrier', 220, 20, 2000, 'Hz'), param('index', 'FM Index', 2.5, 0, 10)],
-      feedthrough: [['mod', 'out']],
+      feedthrough: [['mod', 'out'], ['motion', 'out']],
     },
     {
       id: 'node-particle-motion',
       kind: 'visual',
       label: 'Particle Motion (Mock)',
       mock: true,
-      ports: [input('force', 'Force', 'control'), output('out', 'Image', 'image')],
+      effects: ['reads-time'],
+      ports: [input('force', 'Force', 'control'), motionIn(), output('out', 'Image', 'image')],
       params: [param('count', 'Count', 400, 10, 2000), param('speed', 'Speed', 1, 0, 5)],
-      feedthrough: [['force', 'out']],
+      feedthrough: [['force', 'out'], ['motion', 'out']],
     },
     {
       id: 'node-result',
       kind: 'output',
       label: 'Result',
       mock: true,
-      ports: [input('audio', 'Audio', 'audio'), input('image', 'Image', 'image')],
+      effects: ['device-output'],
+      // 소리는 여러 개를 섞어 받는다(AUDIO-MIX-Q 승인 2026-11-05, audio-sum). 그림은 아직 하나만.
+      ports: [{ ...input('audio', 'Audio', 'audio'), accepts: 'multi', combine: 'audio-sum' }, input('image', 'Image', 'image')],
       params: [],
       feedthrough: [],
     },
@@ -99,7 +108,7 @@ export function createSeedProject(): Project {
   ]
 
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     id: 'seed-sensor-mapper-two-media',
     name: 'Seed: Sensor → Mapper → Audio + Particles (MOCK)',
     composition: {

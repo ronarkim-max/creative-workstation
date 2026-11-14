@@ -1,0 +1,4 @@
+열린 요청(마스터 플랜 인수 시험 A 문장 그대로의 취지, 사람 → AI):
+"바람(자연 신호)과 입자 무리의 상호작용으로 새로운 시청각 작품을 만들어 줘. 노드 목록에 있는 것만으로 안 되면 새 계산 법칙을 직접 만들어서, 소리와 3D가 같은 법칙에서 나오게 해."
+대상 작품: app/fixtures/benchmarks/W1-first-artwork.v3.json (작품 1)
+AI: Claude Opus 5.5(claude-opus-5-5), 이 Claude Code 세션 — 앱 CLI(tools/cw.ts capabilities/describe/propose)만으로 봄·제안·관찰. 앱 안 AI와 같은 계약(ai-plan.ts planFromAI)·같은 관찰(ai-observe.ts).
