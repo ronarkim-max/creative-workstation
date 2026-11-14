@@ -374,6 +374,12 @@ test('PD-09 작품 1 → 법칙이 다른 후보(소리·3D·관계) → 버전 
   await expect(box.locator('thead th', { hasText: '관계: 입자 이웃 → 발진기 결합 구조' })).toContainText('연결 1')
   await expect(box.locator('tbody tr', { hasText: '3D 표면 출렁임' }).locator('td[data-differs]').first()).toBeVisible()
   await expect(box.getByText('1위')).toHaveCount(0) // 순위·점수 없음
+  // CW-602: 버전마다 어느 매체의 출력이 달라졌는지(다시 돌린 실제 출력에서) — 기준 칸에는 없음, 값은 다섯 가지 중 하나, 3D 후보는 그림 쪽을 바꿈
+  const affects = box.getByTestId('compare-affects')
+  await expect(affects.first()).toBeVisible()
+  for (const a of await affects.all()) expect(['sound', 'picture', 'both', 'control', 'none']).toContain(await a.getAttribute('data-affects'))
+  await expect(box.locator('thead th', { hasText: '3D: 문턱 넘을 때만 밀기' }).getByTestId('compare-affects')).toHaveAttribute('data-affects', /^(picture|both)$/)
+  await expect(box.locator('thead th', { hasText: '원래 작품' }).getByTestId('compare-affects')).toHaveCount(0)
   await box.getByRole('button', { name: /소리 듣기: 법칙 · 놀람/ }).click()
   await expect(box.getByRole('status')).toContainText('재생 중(6초', { timeout: 30000 })
   await page.screenshot({ path: 'test-results/pd09-compare.png', fullPage: false })

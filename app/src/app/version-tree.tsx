@@ -2,7 +2,7 @@ import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { appNotice } from './app-notice.ts'
 import { versionChanges, versionTree, type Version, type VersionTreeNode } from '../loop/branch.ts'
 import { adoptableChanges, structureStores, structureValueDiff, tdVersionsStore, tdViewStore, type StructureSource, type TdStructure } from '../loop/td-structure.ts'
-import { compareVersions, type Comparison } from '../loop/branch-compare.ts'
+import { AFFECTS_TEXT, compareVersions, type Comparison } from '../loop/branch-compare.ts'
 import { offlineJsBox, jsRenderNote } from './js-box.ts'
 import { renderWork } from './render-wav.ts'
 import { mediumOf } from './medium.ts'
@@ -51,6 +51,7 @@ export function BranchCompare({ original, versions, onMerge }: { original: Proje
         <thead><tr><th>출력</th>{c.columns.map((col) => { const v = versions.find((x) => x.id === col.id); return <th key={col.id} data-executable={col.executable}>
           <strong>{col.name}</strong>
           <small>{col.id === 'original' ? '기준' : `값 ${col.changes.params} · 노드 ${col.changes.nodes} · 연결 ${col.changes.edges}${col.changes.other ? ` · 기타 ${col.changes.other}` : ''}`}</small>
+          {col.affects && <small data-testid="compare-affects" data-affects={col.affects}>{AFFECTS_TEXT[col.affects]}</small>}
           {!col.executable && <small role="note" title={col.blocked.join('\n')}>실행 안 됨 — {col.blocked.slice(0, 2).join(' / ')} · 구조에서 그 연결을 고치면 다시 재요(버전은 그대로 남음)</small>}
           {col.executable && <button aria-pressed={playing === col.id} onClick={() => listen(col.id)} aria-label={`소리 듣기: ${col.name}`}>{playing === col.id ? '멈춤' : '소리 듣기'}</button>}
           {v && onMerge && <button onClick={() => onMerge(v)} aria-label={`이 버전에서 고른 것만 원래로: ${col.name}`}>고른 것만 원래로</button>}
