@@ -122,11 +122,11 @@
 | CW-208 노드 머리 한 줄 = plan | 고침 | unit + e2e-fake + 화면 확인 | `where.ts CW-208` |
 | CW-209 회귀 묶음 | 시험 | unit | `regression-cw209.test.ts` |
 | CW-300 타입·상태·effect 계약 | 구현(ASSUMPTION: effect 7항목) | unit | `P3_UCR_SLICE_CW300.md` |
-| CW-301·303·307·308 계획·제어·단위·출력 일치 | 시험(301·303·308 DONE, 307 PARTIAL) | unit | `ucr-slice.test.ts` |
+| CW-301·303·307·308 계획·제어·단위·출력 일치 | **11-14 집계: 원문 충족**(`R4_TALLY_20261114.md`) · 옛 판정: 시험(301·303·308 DONE, 307 PARTIAL) | unit | `ucr-slice.test.ts` |
 | CW-302 실행기 계약 | PARTIAL(공통 인터페이스 없음) | unit | `P3_UCR_SLICE_CW300.md` |
 | CW-304 오디오 그래프 확장 | CONDITIONAL(G3, 코드 노드 뒤) | — | `P3_UCR_SLICE_CW300.md` |
 | CW-305·306 실제 입자 시뮬레이션 · 바람→입자→소리 | 구현 · 거짓 표시 2개 고침 | unit + e2e(진짜 Web Audio, 장치 없음) + 화면 확인 | `where.ts CW-306` |
-| CW-309 자원 수명 | PARTIAL(50회 계수기 없음) | e2e-fake | `P3_UCR_SLICE_CW300.md` |
+| CW-309 자원 수명 | **11-14 집계: 완료(자동 검증 범위)**(`R4_TALLY_20261114.md`) · 옛 판정: PARTIAL(50회 계수기 없음) | e2e-fake | `P3_UCR_SLICE_CW300.md` |
 | CW-400 시계 이름·바꾸기 계약 | 구현 | unit + e2e | `P4_TIME_LATENCY_CW400.md` |
 | CW-401 Fast Path | 시험(앱 안) | unit | `fast-path.test.ts` |
 | CW-402 Shadow 준비·arm·commit **[낡음 → 맨 아래 "2026-11-12 R4-0 갱신" 표가 이김]** | PARTIAL(모델만, UI·스레드·xrun 없음) | unit | `shadow.test.ts` |
@@ -136,18 +136,18 @@
 | CW-408 입자 최적화 | 실측 병목 1개 고침(7.7→1.2ms, 비트 동일) | unit | `perf-model.test.ts` |
 | CW-500 결과의 실제 입자 → 만든 노드 | 구현 | unit + e2e + 화면 확인 | `P5_CAPTURE_CLOSURE_CW500.md` |
 | CW-501 한 번의 힘(상태) ≠ 규칙 바꾸기 | PARTIAL(입자만) · REQUIREMENT-GAP 닫음 | unit + e2e | `sim-live.ts` |
-| CW-502 기록 ↔ 실제 입자 | PARTIAL(궤적 미기록) | unit | `P5_CAPTURE_CLOSURE_CW500.md` |
+| CW-502 기록 ↔ 실제 입자 | **11-14 집계: 완료(자동 검증 범위)**(`R4_TALLY_20261114.md`) · 옛 판정: PARTIAL(궤적 미기록) | unit | `P5_CAPTURE_CLOSURE_CW500.md` |
 | CW-503 상태 경로 원인 다시 돌려 비교 | 구현(근사 표시) · 결함 1개 고침 | unit | `p5-capture.test.ts` |
-| CW-504·505 Closure 계산·저장 | 504 PARTIAL · 505 구현 | unit | `closure.ts` |
-| CW-506 뜯기 한 줄 | PARTIAL(G2) | e2e + 화면 확인 | `object-ui.tsx` |
+| CW-504·505 Closure 계산·저장 | **11-14 집계: 완료(자동 검증 범위)**(`R4_TALLY_20261114.md`) · 옛 판정: 504 PARTIAL · 505 구현 | unit | `closure.ts` |
+| CW-506 뜯기 한 줄 | **11-14 집계: 완료(자동 검증 범위)**(`R4_TALLY_20261114.md`) · 옛 판정: PARTIAL(G2) | e2e + 화면 확인 | `object-ui.tsx` |
 | CW-507 보증 정직 표시(상태 있으면 근사) | 고침 | unit | `fidelity.ts` |
-| CW-508 역발명 후보(실제로 돌림, 구별 불가 표시) | PARTIAL(화면 없음) | unit | `inverse.ts` |
+| CW-508 역발명 후보(실제로 돌림, 구별 불가 표시) | **11-14 집계: 완료(자동 검증 범위)**(`R4_TALLY_20261114.md`) · 옛 판정: PARTIAL(화면 없음) | unit | `inverse.ts` |
 | CW-600 분기 나무·저장 왕복 | 기존 + 시험 | unit | `P6_BRANCH_SKILL_CW600.md` |
-| CW-601 병합 상태 경계 알림 | PARTIAL | unit | `merge.ts` |
-| CW-602 나란히 보기 상태 설명 | PARTIAL(G2/G3) | 화면 글 | `result-stage.tsx` |
+| CW-601 병합 상태 경계 알림 | **11-14 집계: 완료(자동 검증 범위)**(`R4_TALLY_20261114.md`) · 옛 판정: PARTIAL | unit | `merge.ts` |
+| CW-602 나란히 보기 상태 설명 | **11-14 집계: 완료(자동 검증 범위)**(`R4_TALLY_20261114.md`) · 옛 판정: PARTIAL(G2/G3) | 화면 글 | `result-stage.tsx` |
 | CW-603 실제 입자에서 이것만 가져오기 | 구현(입자) | unit | `p6.test.ts` |
-| CW-604 이을 곳 후보 | PARTIAL(화면 없음) | unit | `bindings.ts` |
-| CW-605·606 매크로 vs 도구 · 스킬 생명주기·판 고정 **[낡음 → 맨 아래 "2026-11-12 R4-0 갱신" 표가 이김]** | PARTIAL(G5, 저장소·화면 없음) | unit | `skill.ts` |
+| CW-604 이을 곳 후보 | **11-14 집계: 완료(자동 검증 범위)**(`R4_TALLY_20261114.md`) · 옛 판정: PARTIAL(화면 없음) | unit | `bindings.ts` |
+| CW-605·606 매크로 vs 도구 · 스킬 생명주기·판 고정 **[낡음 → 맨 아래 "2026-11-12 R4-0 갱신" 표가 이김]** | **11-14 집계: 원문 충족**(`R4_TALLY_20261114.md`) · 옛 판정: PARTIAL(G5, 저장소·화면 없음) | unit | `skill.ts` |
 | CW-607 시험 B 전체 | CONDITIONAL(G3/G5) | — | `P6_BRANCH_SKILL_CW600.md` |
 | CW-700 능력 목록(한 출처) · AI 파티클 묶음 고정 이름 고침 | 구현 | unit(CLI) | `P7_AI_MAKING_CW700.md` |
 | CW-701 AI 작업 계약 **[낡음 → 맨 아래 "2026-11-12 R4-0 갱신" 표가 이김]** | PARTIAL(화면 연결·Shadow·작은 건 바로 없음) | unit | `P7_AI_MAKING_CW700.md` |
@@ -229,7 +229,7 @@
 | CW-204 라이브러리 저장소 | 설계만 | 파일 저장소 구현(`desktop/library-store.cjs`) · Windows에서 파일로 남음 | unit · node · real-app | 부분 완료 | 대량 캡처·손상·부분 쓰기 측정 |
 | CW-402 Shadow | 모델만 | 모델 + e2e shadow-apply·scene | unit · e2e | 부분 완료 | UI 전체·스레드·xrun · GAP-008 결정 |
 | CW-406·407 바깥 입력 | 장치·UI 없음 | MIDI·마이크 입력 노드(가짜 장치 e2e) · Live 노브 실기기(L5) | unit · e2e · real-app(L5만) | 부분 완료 | **실제 MIDI·마이크 장치** |
-| CW-605 도구 고치기·새 판 | PARTIAL(화면 없음) | 구현(저장·고치기·새 판·휴지통) | unit · e2e · real-app(저장) | 완료(개별 시험 대조 전) | — |
+| CW-605 도구 고치기·새 판 | **11-14 집계: 원문 충족**(`R4_TALLY_20261114.md`) · 옛 판정: PARTIAL(화면 없음) | 구현(저장·고치기·새 판·휴지통) | unit · e2e · real-app(저장) | 완료(개별 시험 대조 전) | — |
 | CW-606 스킬 생명주기 | PARTIAL | 시험 통과/등록 분리 · 판 고정 | unit · e2e | 부분 완료 | 권한 · AI 초안 |
 | CW-701 AI 작업 계약 | 화면 연결 없음 | 화면 연결 · 범위 = 고른 노드 아무거나(R3) · 바로/검토 | unit · e2e · real-app(Claude) | 부분 완료 | 비용·권한 경계 표시 |
 | CW-703 식 노드 | 첫 조각 | 식 노드·식 소리(진짜 AudioWorklet) · 묶인 앱 통과 | unit · e2e · 묶인 앱 | 완료(개별 시험 대조 전) | 임의 코드는 ADR-02 |
