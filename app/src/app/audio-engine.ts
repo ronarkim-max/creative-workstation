@@ -143,13 +143,14 @@ export class FmVoice {
   /** 그 소리 노드의 샘플 정확 처리기에 보냄(목소리가 없거나 지금 길이면 false) */
   sendSched(nodeId: string, msg: unknown): boolean { const c = this.chains.get(nodeId); if (!c?.sched) return false; c.node.port.postMessage(msg); return true }
   /** 작품에 적용한 값을 처리기 AudioParam에 바로 넣음(서서히 아님 — 소리는 이미 그 값) → 처리기가 덮어쓰기를 놓고 다시 AudioParam을 따름 */
-  schedHandoff(nodeId: string, param: 'modRatio' | 'index', value: number) {
+  schedHandoff(nodeId: string, requestId: string, param: 'modRatio' | 'index', value: number) {
     const c = this.chains.get(nodeId); if (!c?.sched || !this.ctx) return
     const p = c.node.parameters.get(param === 'modRatio' ? 'ratio' : 'indexBase')!, t = this.ctx.currentTime
     p.cancelScheduledValues(t); p.setValueAtTime(value, t)
+    c.node.port.postMessage({ kind: 'handoff', requestId }) // 그 예약이 주인일 때만 처리기가 놓음
   }
-  /** 작품에 적용하지 못한 덮어쓰기를 놓음 → AudioParam(작품 값)을 다시 따름 */
-  schedRelease(nodeId: string, param: 'modRatio' | 'index') { this.sendSched(nodeId, { kind: 'release', param }) }
+  /** 작품에 적용하지 못한 덮어쓰기를 놓음 → AudioParam(작품의 지금 값)을 다시 따름. 처리기가 { kind:'released', released } 로 답함(주인이 아니면 false) */
+  schedRelease(nodeId: string, requestId: string): boolean { return this.sendSched(nodeId, { kind: 'release', requestId }) }
   /** 소리 장치가 닫힘(장치를 바꾸거나 잃음) — 다음 켜기는 새 장치·새 세대. 기다리던 샘플 번호 예약은 뜻을 잃음(sched-audio가 stale-epoch로) */
   private lostContext(ctx: BaseAudioContext) {
     if (this.ctx !== ctx) return
@@ -170,7 +171,7 @@ export class FmVoice {
       if (fresh) {
         this.clockId = `app-audio:${++contextSeq}`
         this.clockEpoch = this.contexts++
-        ;(ctx as AudioContext).onstatechange = () => { this.tapListener?.device(this.deviceState()); if ((ctx as AudioContext).state === 'closed') this.lostContext(ctx) }
+        ;(ctx as AudioContext).onstatechange = () => { this.tapListener?.device(this.deviceState()); if ((ctx as AudioContext).state === 'closed' && !('startRendering' in ctx)) this.lostContext(ctx) } // 오프라인(시험·WAV 내보내기)은 다 그리면 'closed'가 됨 — 장치를 잃은 것이 아님(전체 검사가 찾음: audio-select 탭이 'not-started'로 돌아가던 것)
       }
       if (this.tapEngine === 'not-started') {
         try {

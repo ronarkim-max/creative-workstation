@@ -79,48 +79,72 @@ export function scheduleOnAudio(store: DocumentStore, tx: Transaction, when: App
   const bad = checkRequest(request)
   if (!bad.ok) { rt.cancel(t.id); return { ok: false, reason: `예약 요청이 v1 규칙에 맞지 않아요(${bad.reason})` } }
   t.times.target = { clock: 'result', value: targetR, epoch: 0 }
-  let done = false, committing = false // committing: 우리 적용이 일으킨 문서 변경을 "그사이 같은 곳이 바뀜"으로 보지 않게(시험이 찾음)
-  const finish = (text: string, result: ScheduleResult | null) => { if (done) return; done = true; offMsg(); offEngine(); offStore(); onDone(t, text, result) }
+  // 단계(Codex 6차): waiting(처리기 결과 기다림) → done · cancelling(취소를 보냄 — 처리기가 그 전에 이미 바꿨으면 되돌림) · releasing(되돌리기를 보냄 — 처리기 확인을 기다림)
+  let phase: 'waiting' | 'cancelling' | 'releasing' | 'done' = 'waiting', committing = false // committing: 우리 적용이 일으킨 문서 변경을 "그사이 같은 곳이 바뀜"으로 보지 않게(시험이 찾음)
+  let why = '', timer: ReturnType<typeof setTimeout> | null = null
+  const cancelMsg = { v: 1, kind: 'cancel', requestId: request.requestId, graphVersion: request.graphVersion, clockEpoch: epoch }
+  /** 화면에 알리고 끝냄. guard = 처리기 답을 못 받은 채 끝낼 때 — 뒤늦게 "적용"이 오면 작품에 넣지 않고 소리만 되돌림(세대가 바뀌면 그만 들음) */
+  const finish = (text: string, result: ScheduleResult | null, guard = false) => {
+    if (phase === 'done') return
+    phase = 'done'; if (timer) clearTimeout(timer); offEngine(); offStore()
+    if (guard) { const offLate = e.onSched((nodeId, m) => { const x = m as { requestId?: unknown; status?: unknown }; if (nodeId !== el.nodeId || x.requestId !== request.requestId) return; if (x.status === 'applied' || x.status === 'deferred-applied') e.schedRelease(el.nodeId, request.requestId); if (x.status) offLate() }); const offEp = e.subscribe(() => { if (e.clockEpoch !== epoch) { offLate(); offEp() } }) }
+    offMsg(); onDone(t, text, result)
+  }
   const where = (r: ScheduleResult) => `오디오 샘플 ${r.actualFrame}${r.actualFrame === r.targetFrame ? '(= 목표)' : `(목표 ${r.targetFrame} · +${(r.actualFrame! - r.targetFrame)}샘플 = ${(((r.actualFrame! - r.targetFrame)) / sr * 1000).toFixed(1)}ms)`}`
+  /** 소리를 작품의 지금 값으로 되돌림 — 처리기가 놓았다고 답해야 완료(주인이 아니면 "다른 예약이 이미 덮어씀") */
+  const release = (text: string, r: ScheduleResult | null) => {
+    phase = 'releasing'; why = text
+    if (!e.schedRelease(el.nodeId, request.requestId)) return finish(`${text} — 처리기가 없어 소리를 확인하지 못했어요`, r)
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(() => finish(`${why} — 처리기 답이 없어 소리를 되돌렸는지 확인하지 못했어요`, r, true), 3000)
+  }
+  /** 취소: 처리기에 보내고 답을 기다림 — 그 사이 처리기가 이미 바꿨다는 결과가 오면 작품에 넣지 않고 소리를 되돌림 */
+  const startCancel = (text: string, wait = true) => {
+    if (phase !== 'waiting') return
+    phase = 'cancelling'; why = text; rt.cancel(t.id)
+    if (!e.sendSched(el.nodeId, cancelMsg) || !wait) return finish(text, null, true)
+    timer = setTimeout(() => finish(`${why} — 처리기 답이 없어 확인하지 못했어요(뒤늦게 적용되면 소리만 되돌림)`, null, true), 3000)
+  }
   const offMsg = e.onSched((nodeId, m) => {
-    if (nodeId !== el.nodeId || (m as { requestId?: unknown }).requestId !== request.requestId) return
+    const x = m as { requestId?: unknown; kind?: unknown; released?: unknown }
+    if (nodeId !== el.nodeId || x.requestId !== request.requestId) return
+    if (x.kind === 'released') { if (phase === 'releasing') finish(x.released ? `${why} — 소리를 작품의 지금 값으로 되돌렸어요(처리기 확인)` : `${why} — 그 값은 다른 예약이 이미 덮어써 이 예약이 되돌릴 것이 없었어요(처리기 확인)`, null); return }
+    if (x.kind === 'handoff' || x.kind === 'state') return
     const c = checkResult(m)
-    if (!c.ok) { finish(`처리기 결과가 v1 규칙에 맞지 않아 적용하지 않았어요(${c.reason})`, null); e.schedRelease(el.nodeId, el.param); rt.cancel(t.id); return }
-    const r = c.value
-    if (r.status === 'applied' || r.status === 'deferred-applied') {
+    // 받은 결과가 이 요청과 같은 세대·판·목표인지(겉모양 v1 검사 + 뜻 대조)
+    const bad = !c.ok ? c.reason : c.value.clockEpoch !== epoch || c.value.graphVersion !== request.graphVersion || c.value.targetFrame !== request.targetFrame ? '세대·판·목표가 요청과 다름' : null
+    if (bad || !c.ok) { rt.cancel(t.id); return release(`처리기 결과가 v1 규칙에 맞지 않아 적용하지 않았어요(${bad})`, null) }
+    const r = c.value, applied = r.status === 'applied' || r.status === 'deferred-applied'
+    if (phase === 'cancelling') {
+      if (applied) return release(`소리는 ${where(r)}에 이미 바뀌었지만 ${why} — 작품은 그대로`, r)
+      return finish(r.status === 'cancelled' ? `${why}(원본 그대로)` : `${why} — 처리기: ${r.reason ?? r.status}`, r)
+    }
+    if (phase !== 'waiting') return
+    if (applied) {
       committing = true
-      const x = rt.approve(t.id, resultClock.now ?? rNow)
+      const y = rt.approve(t.id, resultClock.now ?? rNow)
       committing = false
-      if (x?.state === 'committed') {
-        e.schedHandoff(el.nodeId, el.param, el.value)
-        finish(`적용했어요 — ${where(r)}${r.deferred ? ` · ${r.deferred}번 미룬 뒤(늦게 닿음)` : ''}${r.status === 'applied' && r.actualFrame !== r.targetFrame ? ' · 늦게 닿아 가능한 즉시' : ''} · 실행 취소 한 칸`, r)
-      } else {
-        e.schedRelease(el.nodeId, el.param) // 작품에 못 넣었으니 소리도 작품 값으로
-        finish(`소리는 ${where(r)}에 바뀌었지만 작품에 적용하지 못해 되돌렸어요(${x?.problem ?? x?.state ?? '?'})`, r)
+      if (y?.state === 'committed') {
+        e.schedHandoff(el.nodeId, request.requestId, el.param, el.value)
+        return finish(`적용했어요 — ${where(r)}${r.deferred ? ` · ${r.deferred}번 미룬 뒤(늦게 닿음)` : ''}${r.status === 'applied' && r.actualFrame !== r.targetFrame ? ' · 늦게 닿아 가능한 즉시' : ''} · 실행 취소 한 칸`, r)
       }
-      return
+      return release(`소리는 ${where(r)}에 바뀌었지만 작품에 적용하지 못했어요(${y?.problem ?? y?.state ?? '?'})`, r)
     }
     rt.cancel(t.id)
     finish(`${STATUS_TEXT[r.status] ?? r.status}${r.reason ? ` — ${r.reason}` : ''}`, r)
   })
-  // 소리를 끄거나 장치가 바뀌면(세대가 바뀜) 기다리던 예약은 무효 — 처리기에서도 지움(꺼진 소리 스레드는 켜질 때 처리)
+  // 소리 장치가 바뀌면(세대가 바뀜) 처리기째 사라짐 → 바로 무효 · 스위치를 끄면 목소리째 바뀜 → 바로 취소 · 소리를 끄면 처리기가 멈춰 답을 못 함 → 취소를 보내고 끝냄(뒤늦은 적용은 소리만 되돌림)
   const offEngine = e.subscribe(() => {
-    if (done) return
-    if (e.clockEpoch !== epoch || e.schedFrame() === null || !e.schedOn()) {
-      e.sendSched(el.nodeId, { v: 1, kind: 'cancel', requestId: request.requestId, graphVersion: request.graphVersion, clockEpoch: epoch })
-      rt.cancel(t.id)
-      finish(e.clockEpoch !== epoch ? `${STATUS_TEXT['stale-epoch']} — stale-epoch: 세대 ${epoch} → ${e.clockEpoch}` : !e.schedOn() ? '샘플 정확 스위치를 꺼서 예약을 취소했어요(원본 그대로)' : '소리를 꺼서 예약을 취소했어요(원본 그대로)', null)
-    }
+    if (phase !== 'waiting' && phase !== 'cancelling') return
+    if (e.clockEpoch !== epoch) { rt.cancel(t.id); return finish(`${STATUS_TEXT['stale-epoch']} — stale-epoch: 세대 ${epoch} → ${e.clockEpoch}`, null) }
+    if (!e.schedOn()) { rt.cancel(t.id); return finish('샘플 정확 스위치를 꺼서 예약을 취소했어요(원본 그대로)', null) }
+    if (e.schedFrame() === null && phase === 'waiting') startCancel('소리를 꺼서 예약을 취소했어요', false)
   })
-  // 준비 뒤 사람이 같은 곳을 바꾸면 그 자리에서 취소(손 조작을 덮어쓰지 않음 — 적용 시 검사와 같은 규칙을 미리)
+  // 준비 뒤 사람이 같은 곳을 바꾸면 취소(손 조작을 덮어쓰지 않음 — 적용 시 검사와 같은 규칙을 미리)
   const offStore = store.subscribe(() => {
-    if (done || committing) return
+    if (phase !== 'waiting' || committing) return
     const since = store.getChangesSince(t.baseRevision), touched = new Set([...(t.prepared?.readKeys ?? []), ...(t.prepared?.writeKeys ?? [])])
-    if (since === null || since.some((k) => touched.has(k))) {
-      e.sendSched(el.nodeId, { v: 1, kind: 'cancel', requestId: request.requestId, graphVersion: request.graphVersion, clockEpoch: epoch })
-      rt.cancel(t.id)
-      finish('그사이 같은 곳이 바뀌어 예약을 취소했어요 — 손 조작을 덮어쓰지 않음', null)
-    }
+    if (since === null || since.some((k) => touched.has(k))) startCancel('그사이 같은 곳이 바뀌어 예약을 취소했어요 — 손 조작을 덮어쓰지 않음')
   })
   if (!e.sendSched(el.nodeId, request)) { finish('그 소리 노드의 샘플 정확 처리기가 없어요', null); rt.cancel(t.id); return { ok: false, reason: '그 소리 노드의 샘플 정확 처리기가 없어요' } }
   const ms = ((targetFrame - aNow) / sr) * 1000
@@ -129,7 +153,7 @@ export function scheduleOnAudio(store: DocumentStore, tx: Transaction, when: App
     schedule: {
       ticket: t, request,
       text: `${when === 'bar' ? '다음 마디' : '다음 박'}에 적용 예약 — 오디오 샘플 ${targetFrame}(지금부터 ${ms.toFixed(0)}ms · 세대 ${epoch}) · 샘플 정확(실험)`,
-      cancel() { if (!done) e.sendSched(el.nodeId, { v: 1, kind: 'cancel', requestId: request.requestId, graphVersion: request.graphVersion, clockEpoch: epoch }) },
+      cancel() { startCancel('예약을 취소했어요') },
     },
   }
 }

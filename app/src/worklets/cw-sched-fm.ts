@@ -7,7 +7,8 @@
  * 값 두 갈래:
  *  - **AudioParam**(carrier · ratio · indexBase · indexMul): 화면 바퀴가 지금처럼 매 바퀴 setTargetAtTime으로 서서히 넣는다(손 조작·조절 입력).
  *  - **예약 덮어쓰기**: 목표 샘플부터 ratio 또는 indexBase를 그 값으로 덮어쓴다(계단 — 바뀌는 순간이 뜻). AudioParam이 그 값에 닿으면(앱이 작품에
- *    적용한 뒤 그 값을 넣으면) 덮어쓰기를 놓고 다시 AudioParam을 따른다. 작품에 적용하지 못해 AudioParam이 옛 값으로 남으면 { kind:'release' }로 놓는다.
+ *    적용한 뒤 그 값을 넣고 { kind:'handoff', requestId }를 보내면) 덮어쓰기를 놓고 다시 AudioParam을 따른다. 작품에 적용하지 못하면 { kind:'release', requestId }로 바로 놓고
+ *    { kind:'released' }로 답한다. 덮어쓰기에는 주인(requestId)이 있어 다른 예약의 handoff·release는 무시(Codex 6차).
  * 실시간 안전: 소리 고리 안에서 배열을 새로 만들지 않음(예약 칸은 고정 개수). 결과 보내기(postMessage)만 객체를 만든다(결과가 있을 때만).
  * 시계 세대(clockEpoch): 처리기를 만들 때 정함 — 소리 장치(AudioContext)를 새로 만들면 앱이 새 세대로 새 처리기를 만들고, 옛 세대 요청은 stale-epoch.
  * 가져오는 것 없음 — 배포본은 assets/cw-sched-fm-worklet.js 파일로(vite.config cwWorklets).
@@ -28,6 +29,8 @@ class CwSchedFm extends AudioWorkletProcessor {
     this.epoch = o.clockEpoch | 0; this.graph = o.graphVersion | 0; this.amp = typeof o.amp === 'number' ? o.amp : 1
     this.rLo = o.ratioMin ?? 0.01; this.rHi = o.ratioMax ?? 16; this.bLo = o.indexMin ?? 0; this.bHi = o.indexMax ?? 10; this.iHi = o.maxIndex ?? 1e9; this.dHi = o.maxDepth ?? 1e9
     this.ovR = NaN; this.ovB = NaN // 덮어쓰기(NaN = 없음)
+    // 덮어쓰기의 주인(그 덮어쓰기를 만든 requestId)과 넘겨주기 표시 — Codex 6차: 값이 우연히 같아져도 놓지 않고(넘겨주기를 받은 뒤에만), 주인이 아닌 release·handoff는 무시
+    this.ownR = ''; this.ownB = ''; this.hoR = false; this.hoB = false
     this.pc = 0; this.pm = 0
     this.used = new Uint8Array(CAP); this.ids = new Array(CAP).fill(''); this.tf = new Float64Array(CAP); this.pk = new Uint8Array(CAP); this.val = new Float64Array(CAP)
     this.def = new Int32Array(CAP); this.orig = new Float64Array(CAP); this.gv = new Float64Array(CAP); this.lateAt = new Float64Array(CAP)
@@ -42,8 +45,15 @@ class CwSchedFm extends AudioWorkletProcessor {
   take(q, now) {
     if (!q) return
     if (q.kind === 'graph') { if (Number.isInteger(q.graphVersion)) this.graph = Math.max(this.graph, q.graphVersion); return }
-    if (q.kind === 'release') { if (q.param !== 'index') this.ovR = NaN; if (q.param !== 'modRatio') this.ovB = NaN; return }
-    if (q.kind === 'state') { this.port.postMessage({ kind: 'state', ovRatio: Number.isNaN(this.ovR) ? null : this.ovR, ovIndex: Number.isNaN(this.ovB) ? null : this.ovB, applied: this.applied, frame: now, tag: q.tag ?? null }); return }
+    if (q.kind === 'release' || q.kind === 'handoff') {
+      // 주인만: release = 지금 바로 놓고 AudioParam(작품 값)을 따름 · handoff = AudioParam이 그 값에 닿으면 놓음(앱이 같은 값을 넣은 뒤)
+      let hit = false
+      if (this.ownR && this.ownR === q.requestId) { hit = true; if (q.kind === 'release') { this.ovR = NaN; this.ownR = '' } else this.hoR = true }
+      if (this.ownB && this.ownB === q.requestId) { hit = true; if (q.kind === 'release') { this.ovB = NaN; this.ownB = '' } else this.hoB = true }
+      if (q.kind === 'release') this.port.postMessage({ kind: 'released', requestId: q.requestId, released: hit, frame: now })
+      return
+    }
+    if (q.kind === 'state') { this.port.postMessage({ kind: 'state', ovRatio: Number.isNaN(this.ovR) ? null : this.ovR, ovIndex: Number.isNaN(this.ovB) ? null : this.ovB, ownRatio: this.ownR || null, ownIndex: this.ownB || null, applied: this.applied, frame: now, tag: q.tag ?? null }); return }
     if (q.v !== 1) return this.out({ requestId: String(q.requestId || '?').slice(0, 64), graphVersion: 0, clockEpoch: 0, targetFrame: 0, status: 'rejected', reason: 'schema-version: 모르는 판 ' + q.v })
     if (q.clockEpoch !== this.epoch) return this.out(Object.assign(this.base(q), { status: 'stale-epoch', reason: 'stale-epoch: 이 처리기 세대 ' + this.epoch }))
     if (q.kind === 'cancel') {
@@ -72,15 +82,15 @@ class CwSchedFm extends AudioWorkletProcessor {
     for (let i = 0; i < n; i++) {
       const f = start + i
       for (let s = 0; s < CAP; s++) if (this.used[s] && this.tf[s] === f) { // 이 샘플이 목표인 예약 — 정확히 한 번
-        if (this.pk[s] === 0) this.ovR = this.val[s]; else this.ovB = this.val[s]
+        if (this.pk[s] === 0) { this.ovR = this.val[s]; this.ownR = this.ids[s]; this.hoR = false } else { this.ovB = this.val[s]; this.ownB = this.ids[s]; this.hoB = false } // 같은 값에 새 예약이면 주인이 바뀜(옛 주인의 release·handoff는 무시)
         this.used[s] = 0; this.remember(this.ids[s]); this.applied++
         const late = this.lateAt[s] >= 0
         this.out({ requestId: this.ids[s], graphVersion: this.gv[s], clockEpoch: this.epoch, targetFrame: this.orig[s], actualFrame: f, deferred: this.def[s], status: this.def[s] > 0 ? 'deferred-applied' : 'applied', reason: late ? (this.def[s] > 0 ? 'late: 닿은 샘플 ' + this.lateAt[s] + ' > 목표 ' + this.orig[s] + ' — 다음 경계로' : 'late: 닿은 샘플 ' + this.lateAt[s] + ' > 목표 ' + this.orig[s] + ' — 가능한 즉시') : null })
       }
       const car = C.length > 1 ? C[i] : C[0], pr = R.length > 1 ? R[i] : R[0], pb = B.length > 1 ? B[i] : B[0], mul = M.length > 1 ? M[i] : M[0]
-      // 덮어쓰기를 놓는 때: AudioParam이 그 값에 닿음(앱이 작품에 적용한 값을 넣음 — float32라 상대 1e-6)
-      if (this.ovR === this.ovR && Math.abs(pr - this.ovR) <= 1e-6 * Math.max(1, Math.abs(this.ovR))) this.ovR = NaN
-      if (this.ovB === this.ovB && Math.abs(pb - this.ovB) <= 1e-6 * Math.max(1, Math.abs(this.ovB))) this.ovB = NaN
+      // 덮어쓰기를 놓는 때: 주인의 넘겨주기를 받았고 AudioParam이 그 값에 닿음(앱이 작품에 적용한 값을 넣음 — float32라 상대 1e-6)
+      if (this.hoR && Math.abs(pr - this.ovR) <= 1e-6 * Math.max(1, Math.abs(this.ovR))) { this.ovR = NaN; this.ownR = ''; this.hoR = false }
+      if (this.hoB && Math.abs(pb - this.ovB) <= 1e-6 * Math.max(1, Math.abs(this.ovB))) { this.ovB = NaN; this.ownB = ''; this.hoB = false }
       const ratio = Math.min(this.rHi, Math.max(this.rLo, this.ovR === this.ovR ? this.ovR : pr))
       const base = Math.min(this.bHi, Math.max(this.bLo, this.ovB === this.ovB ? this.ovB : pb))
       const fm = car * ratio, idx = Math.min(this.iHi, base * mul), depth = Math.min(this.dHi, idx * fm)

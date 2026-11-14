@@ -58,3 +58,15 @@ Philosophy fit: 정직한 추출(계약이 실제 계산과 같은 말을 하게
 - 시험: unit `tools/adapter-caps.test.ts` 7 · `src/loop/adapter-caps.test.ts` 5 · executor-contract 5차 3 · `npx vitest run src/loop tools` 948 통과 · tsc · lint 0 오류.
 - 읽은 원문: AGENTS.md 전문 · 이 문서 전문(3·4차 PK-04) · 감사표·집계표 PK-04 줄 · `loop/executor-contract.ts`·시험 전문 · `loop/mesh.ts` · `app/mesh-runner.ts` · desktop `preload.cjs`·`main.cjs`·`connections-td/blender/live-max.cjs`의 set 처리 · `touchdesigner_setup.py _apply_set` · `blender_bridge.py apply_blender_set`·구조 읽기 · `cw_max_patch.js apply/applyTo/UI` · `cw_live.js lom/target/notWritable/applySet`.
 - Philosophy fit: 정직한 추출(계약이 실제 어댑터가 하는 일과 같은 말 · 모르는 것은 모른다고)·직접 편집(쓸 수 있는 값을 어댑터 규칙대로 정확히 알림)을 넓힘 — 줄인 것 없음(그물 보내기 동작은 그대로, 판정만 정확해짐). MOCK 뜻은 건드리지 않음(요청 표 30 대기).
+
+## 6차(11-15 아침, 같은 상담 · 새 주제: 31번 AudioWorklet 길을 앱에 연결 — 브랜치 `claude/r4-sched-worklet`, 커밋 69c708a를 넘김)
+| 항목 | Codex 6차 | 그 뒤 고친 것(코드 · `claude/r4-sched-fix`) | 남은 것 |
+|---|---|---|---|
+| 목표 샘플에 한 번 | PASS-조건부 — 예약 순간 짝으로 고정한 목표에는 맞음 · 같은 노드 여러 예약 보장 부족 | 덮어쓰기에 주인(requestId) · 다른 예약의 release·넘겨주기 무시 · 같은 값 두 예약 시험 | 예약 뒤 박자·시계 어긋남, 실제 출력 시각(요청 표 32) |
+| 늦음·취소·Undo·세대 | FAIL — 취소를 보내자마자 끝내서, 처리기가 이미 바꿨는데 결과가 아직 안 온 순간을 처리 못 함 | 취소 = "취소 중" 단계로 처리기 답을 기다림 · 그 사이 "적용" 답이 오면 작품에 넣지 않고 소리를 되돌림(처리기 확인 뒤 완료) · 소리 끔처럼 답이 못 오는 경우는 끝내되 뒤늦은 적용은 소리만 되돌림 | 장치 분리·절전 복귀가 AudioContext 'closed'로 오는지(실기기) |
+| 넘겨주기·되돌리기 | FAIL — 값이 같아지기만 하면 놓음(우연히 지나가도) · release에 주인 없음 | 넘겨주기 = 앱이 같은 값을 넣고 {handoff, requestId}를 보낸 뒤에만 놓음 · release는 주인만, {released} 로 답 · 값이 서서히 지나가도 놓지 않는 시험 | — |
+| 거짓 완료 문구 | "되돌렸어요"를 확인 전에 말함 | 처리기 {released}를 받은 뒤에만 "되돌렸어요(처리기 확인)" · 주인이 아니면 "다른 예약이 이미 덮어써" · 답이 없으면 "확인하지 못했어요" | — |
+| (Codex: 기다리는 칸의 같은 id 중복 검사 없음) | — | 받아들이지 않음: 처리기 `seen()`은 끝난 id 256개와 **기다리는 칸**을 함께 봄(발췌에 주석만 남아 그렇게 보였음) · 오프라인 시험 "겹친 요청 한 번"이 확인 | — |
+| 결과 뜻 대조 | (불확실 — checkResult가 요청과 대조하나) | 받은 결과의 세대·판·목표가 요청과 다르면 적용하지 않음(시험) | — |
+읽은 원문: Codex 6차 답 원문 · 사용자 원문 11-15 07:34 · TIME-01·DL-069 원문.
+Philosophy fit: 원본·되돌리기(손 조작이 이기고, 작품에 못 넣은 소리는 되돌림)·정직(확인한 것만 완료라 말함)을 넓힘 — 줄인 것 없음.

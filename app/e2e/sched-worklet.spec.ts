@@ -19,14 +19,14 @@ const ENGINE = `const EXPR_VOICE_WORKLET = ${JSON.stringify(EXPR_VOICE_WORKLET)}
 const ENGINE_SCRIPT = `(() => { const tapWorkletSource = ${JSON.stringify(TAP_WORKLET)}; const workletUrl = (n) => './assets/' + n + '-worklet.js';\n${ENGINE.replace(/^export /gm, '')}\nwindow.FmVoice = FmVoice })()`
 
 const SR = 48000
-type Step = [number, unknown] // [그 샘플에서 렌더를 멈추고(0 = 시작 전) 보낼 것] — 보낼 것: v1 요청 · { handoff: [param, value] } · { release: param } · { kind: 'state' }
+type Step = [number, unknown] // [그 샘플에서 렌더를 멈추고(0 = 시작 전) 보낼 것] — 보낼 것: v1 요청 · { handoff: [requestId, param, value] } · { release: requestId } · { ratio: n }(앱이 작품 값을 바꿔 서서히 넣음) · { kind: 'state' }
 interface Out { sig: number[]; msgs: Record<string, unknown>[] }
 
 /** 우리 엔진(FmVoice)으로 1초를 오프라인으로 그리고, 목소리 'v'의 탭 소리(섞기 전 · 샘플 번호로 맞춤)와 처리기 메시지를 돌려줌 */
 async function render(page: import('@playwright/test').Page, steps: Step[], frames = SR): Promise<Out> {
   return page.evaluate(async ({ steps, frames, SR }) => {
     type Ctx = { suspend(t: number): Promise<void>; resume(): Promise<void>; startRendering(): Promise<unknown> }
-    type Eng = { start(): Promise<void>; setSampleSched(on: boolean): void; schedOn(): boolean; schedEngine: string; update(v: Map<string, unknown>): void; setTaps(l: unknown): void; onSched(f: (id: string, m: Record<string, unknown>) => void): () => void; sendSched(id: string, m: unknown): boolean; schedHandoff(id: string, p: string, v: number): void; schedRelease(id: string, p: string): void }
+    type Eng = { start(): Promise<void>; setSampleSched(on: boolean): void; schedOn(): boolean; schedEngine: string; update(v: Map<string, unknown>): void; setTaps(l: unknown): void; onSched(f: (id: string, m: Record<string, unknown>) => void): () => void; sendSched(id: string, m: unknown): boolean; schedHandoff(id: string, req: string, p: string, v: number): void; schedRelease(id: string, req: string): boolean }
     const g = globalThis as unknown as { FmVoice: new (make: () => Ctx) => Eng; OfflineAudioContext: new (c: number, n: number, sr: number) => Ctx; setTimeout(f: () => void, ms: number): void }
     const ctx = new g.OfflineAudioContext(1, frames, SR), e = new (g.FmVoice as unknown as new (make: () => Ctx, o: unknown) => Eng)(() => ctx, { chunk: 4096, pool: 64 }) // 오프라인은 빨리 그려 덩어리를 돌려받기 전에 다 씀 — 넉넉히
     const sig = new Array<number>(frames).fill(NaN), msgs: Record<string, unknown>[] = []
@@ -35,12 +35,13 @@ async function render(page: import('@playwright/test').Page, steps: Step[], fram
     await e.start()
     if (!e.schedOn()) throw new Error('처리기 준비 안 됨: ' + e.schedEngine)
     e.onSched((_id, m) => msgs.push(m))
-    e.update(new Map([['v', { active: true, carrier: 220, ratio: 1, modFreq: 220, index: 2.5, indexBase: 2.5, indexMul: 1, depth: 550 }]]))
     const wait = (ms: number) => new Promise<void>((r) => g.setTimeout(r, ms))
+    const voice = (ratio: number) => new Map([['v', { active: true, carrier: 220, ratio, modFreq: 220 * ratio, index: 2.5, indexBase: 2.5, indexMul: 1, depth: 550 * ratio }]])
     const send = (m: unknown) => {
-      const x = m as { handoff?: [string, number]; release?: string }
-      if (x.handoff) e.schedHandoff('v', x.handoff[0], x.handoff[1]); else if (x.release) e.schedRelease('v', x.release); else e.sendSched('v', m)
+      const x = m as { handoff?: [string, string, number]; release?: string; ratio?: number }
+      if (x.handoff) e.schedHandoff('v', x.handoff[0], x.handoff[1], x.handoff[2]); else if (x.release) e.schedRelease('v', x.release); else if (x.ratio !== undefined) e.update(voice(x.ratio)); else e.sendSched('v', m)
     }
+    e.update(voice(1))
     for (const [at, m] of steps) {
       if (at === 0) { send(m); continue }
       void ctx.suspend(at / SR).then(async () => { send(m); await wait(80); await ctx.resume() })
@@ -91,17 +92,25 @@ test.describe('A 엔진 코드 + 오프라인: 샘플 단위', () => {
     expect(results(old)).toEqual([expect.objectContaining({ status: 'stale-epoch' })]); expect(firstDiff(old.sig, base.sig)).toBe(-1)
   })
 
-  test('넘겨주기: 적용 뒤 앱이 같은 값을 AudioParam에 넣으면 덮어쓰기를 놓아도 소리가 이어짐(넘겨주지 않은 것과 같은 소리) · 되돌리기(release)는 작품 값으로 돌아감', async ({ page }) => {
+  test('넘겨주기: 적용 뒤 앱이 같은 값을 넣고 넘겨주면 덮어쓰기를 놓아도 소리가 이어짐 · 되돌리기(release)는 작품 값으로 · 주인 아닌 release는 무시 · 값이 우연히 지나가도 놓지 않음(Codex 6차)', async ({ page }) => {
     test.setTimeout(120_000)
     const keep = await render(page, [[0, req('k', 24000)], [36000, { kind: 'state', tag: 'before' }]])
-    const hand = await render(page, [[0, req('k', 24000)], [33280, { handoff: ['modRatio', 2.5] }], [36000, { kind: 'state', tag: 'after' }]])
+    const hand = await render(page, [[0, req('k', 24000)], [33280, { handoff: ['k', 'modRatio', 2.5] }], [36000, { kind: 'state', tag: 'after' }]])
     expect(firstDiff(hand.sig, keep.sig), '넘겨준 뒤에도 소리는 덮어쓰기 그대로와 같음(float32 값이 같으면)').toBe(-1)
-    expect(hand.msgs.find((m) => m.kind === 'state')).toMatchObject({ ovRatio: null, applied: 1 })
-    expect(keep.msgs.find((m) => m.kind === 'state')).toMatchObject({ ovRatio: 2.5 })
-    const rel = await render(page, [[0, req('k', 24000)], [33280, { release: 'modRatio' }], [36000, { kind: 'state' }]])
+    expect(hand.msgs.find((m) => m.kind === 'state')).toMatchObject({ ovRatio: null, ownRatio: null, applied: 1 })
+    expect(keep.msgs.find((m) => m.kind === 'state')).toMatchObject({ ovRatio: 2.5, ownRatio: 'k' })
+    const rel = await render(page, [[0, req('k', 24000)], [33280, { release: 'k' }], [36000, { kind: 'state' }]])
+    expect(rel.msgs.find((m) => m.kind === 'released')).toMatchObject({ requestId: 'k', released: true })
     expect(rel.msgs.find((m) => m.kind === 'state')).toMatchObject({ ovRatio: null })
     const at = firstDiff(rel.sig, keep.sig, 24000)
     expect(at, '되돌리면 놓은 블록부터 덮어쓰기 소리와 달라짐').toBeGreaterThanOrEqual(33280); expect(at).toBeLessThan(33280 + 256)
+    // 같은 값에 두 예약: A(24000 → 2.5) 뒤 B(30000 → 3)가 주인 — A의 늦은 release는 무시(released false), B의 덮어쓰기 그대로
+    const two = await render(page, [[0, req('A', 24000)], [0, req('B', 30000, { change: { param: 'modRatio', value: 3 } })], [33280, { release: 'A' }], [36000, { kind: 'state' }]])
+    expect(two.msgs.find((m) => m.kind === 'released')).toMatchObject({ requestId: 'A', released: false })
+    expect(two.msgs.find((m) => m.kind === 'state')).toMatchObject({ ovRatio: 3, ownRatio: 'B' })
+    // 앱이 작품 값을 1 → 4로 서서히 옮겨 2.5를 지나가도(넘겨주기 없음) 덮어쓰기를 놓지 않음
+    const pass = await render(page, [[0, req('P', 24000)], [25600, { ratio: 4 }], [40960, { kind: 'state' }]])
+    expect(pass.msgs.find((m) => m.kind === 'state')).toMatchObject({ ovRatio: 2.5, ownRatio: 'P' })
   })
 })
 
