@@ -4,10 +4,10 @@
  * prev 같은 못 그리는 식은 Inspector와 결과 화면에 이유 → WebGL2가 없으면 CPU로 같은 색(그렇다고 표시).
  * 작은 사례만 본다(수십 점). 큰 비교는 tools/expr-glsl-gpu-check.ts가 따로.
  */
-import { readFile } from 'node:fs/promises'
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures.ts'
 import { recordedAtLeast } from './wait.ts'
+import { savedProjectBytes } from './save.ts'
 import { pictureColor } from '../src/loop/expr-picture.ts'
 import { pictureParsed, runPixel } from '../src/model/expr.ts'
 
@@ -81,9 +81,7 @@ test('EXPR-PICTURE-01: 노드 추가 → 결과에 연결 → u·v 식이 실제
   await page.getByRole('button', { name: '구조', exact: true }).click(); await setLaw(page, LAW); await showResult(page)
   const before = await sample(page, GRID)
   await page.getByRole('button', { name: '구조', exact: true }).click()
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /^저장( •)?$/ }).click()])
-  const path = await download.path(); if (!path) throw Error('저장 파일이 없어요')
-  const bytes = await readFile(path)
+  const bytes = await savedProjectBytes(page)
   expect(bytes.toString('utf8')).toContain(LAW) // 파일에는 식 글만(셰이더 글·결과 픽셀 없음)
   expect(bytes.toString('utf8')).not.toMatch(/#version|gl_FragCoord/)
   await page.getByLabel('작품 파일 열기').setInputFiles({ name: 'picture.json', mimeType: 'application/json', buffer: bytes })

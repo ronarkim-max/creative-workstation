@@ -8,10 +8,10 @@
  * 저장했다 다시 열기(승인은 파일에 없음 · 기록은 그대로 재현) → 글을 고치면 옛 조각은 옛 기록 그대로 · 새로 뜯으면 고친 글의 기록.
  * 난수를 쓰는 글이라 다시 실행하면 값이 달라진다 → EXACT 재현은 기록을 썼다는 증거다.
  */
-import { readFile } from 'node:fs/promises'
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures.ts'
 import { recordedAtLeast } from './wait.ts'
+import { savedProjectBytes } from './save.ts'
 import { executeTransaction, type Op } from '../src/model/commands.ts'
 import { serializeProject } from '../src/model/format.ts'
 import type { Project } from '../src/model/types.ts'
@@ -104,9 +104,7 @@ test('JS-BOX-REPLAY-01(화면): 안 본 글은 기록이 0 → 승인 뒤 다시
   expect(again.text).toBe(texts[approvedIdx]); expect(again.grades.every((g) => g === 'EXACT')).toBe(true)
   // 4) 저장 → 다시 열기: 승인은 파일에 없다(다시 0) · 기록한 조각은 그대로 재현
   await page.getByRole('button', { name: '구조', exact: true }).click()
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /^저장( •)?$/ }).click()])
-  const path = await download.path(); if (!path) throw Error('저장 파일이 없어요')
-  const bytes = await readFile(path); expect(bytes.toString('utf8')).toContain(SRC_A.slice(0, 30))
+  const bytes = await savedProjectBytes(page); expect(bytes.toString('utf8')).toContain(SRC_A.slice(0, 30))
   // 같은 앱 안에서 다시 열면 읽어 둔 같은 글은 그대로 승인 상태(앱 세션 동안 유지 — 기존 약속). "새로 연 앱"은 페이지를 새로 불러서 본다.
   await page.goto('/?start=work1'); await recordedAtLeast(page, 0.5)
   await page.getByLabel('작품 파일 열기').setInputFiles({ name: 'js-replay-saved.json', mimeType: 'application/json', buffer: bytes })
