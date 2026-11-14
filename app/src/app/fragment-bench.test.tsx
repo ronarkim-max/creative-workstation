@@ -121,3 +121,18 @@ describe('조각 작업대 — 값 칸의 뜻(CW-903)', () => {
   })
 })
 
+describe('조각 작업대 — 값 칸 Esc·빈칸(CW-903 4차)', () => {
+  it('맞는 값을 친 뒤 Esc = 고치기 시작 전 값으로 되돌림(붙일 값에도) · 빈칸은 "비우면 바뀌지 않아요"', () => {
+    const onPaste = vi.fn()
+    render(<FragmentBench item={item([])} onPaste={onPaste} onClose={() => {}} />)
+    const f = screen.getAllByLabelText(/Tension/)[0]! as HTMLInputElement
+    fireEvent.change(f, { target: { value: '7' } })
+    fireEvent.keyDown(f, { key: 'Escape' })
+    expect(f.value).toBe('2.5')
+    fireEvent.click(screen.getByRole('button', { name: /고친 대로 작품에 붙이기/ }))
+    expect(JSON.stringify(onPaste.mock.calls[0]![0].params ?? {})).not.toMatch(/:7\b/)
+    fireEvent.change(f, { target: { value: '' } })
+    expect(screen.getByTestId('number-field-why').textContent).toMatch(/비우면 바뀌지 않아요 — 그대로 2\.5/)
+  })
+})
+

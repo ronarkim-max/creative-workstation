@@ -52,11 +52,14 @@ export function tearObject({ objSel, recorder, committed, simLive, voice, includ
  * 움직임 재료로, 만드는 규칙(그 소리 노드를 거슬러 찾은 실제 구조)과 함께 라이브러리로. 바람은 같은 시각의 기록에서.
  */
 /** CW-407(11-14): 소리 기록에서 끊긴 구간·달라고 한 길이보다 짧은지 — 전에는 늘 "끊김 없음·안 잘림"으로 적었음(짧은 기록을 숨김) */
-export function soundCoverage(t: readonly number[], asked: number): { gaps: [number, number][]; truncated: boolean } {
-  const gaps: [number, number][] = []
-  for (let i = 1; i < t.length; i++) if (t[i]! - t[i - 1]! > GAP_SECONDS) gaps.push([Math.round(t[i - 1]! * 1e4) / 1e4, Math.round(t[i]! * 1e4) / 1e4])
-  const span = t.length > 1 ? t[t.length - 1]! - t[0]! : 0
-  return { gaps, truncated: span < asked - SAMPLE_INTERVAL * 2 }
+/** 4차(Codex): now = 지금 시각(결과 기록의 마지막 장) — 소리 기록의 끝이 지금보다 오래 전이면(그 뒤 기록이 멈춤) 끝의 빈 곳도 끊김·잘림으로(옛 10초를 최근 10초로 보이지 않게) */
+export function soundCoverage(t: readonly number[], asked: number, now?: number): { gaps: [number, number][]; truncated: boolean } {
+  const gaps: [number, number][] = [], r = (x: number) => Math.round(x * 1e4) / 1e4
+  for (let i = 1; i < t.length; i++) if (t[i]! - t[i - 1]! > GAP_SECONDS) gaps.push([r(t[i - 1]!), r(t[i]!)])
+  const last = t.length ? t[t.length - 1]! : 0, stale = now !== undefined && t.length > 0 && now - last > GAP_SECONDS
+  if (stale) gaps.push([r(last), r(now)])
+  const span = t.length > 1 ? last - t[0]! : 0
+  return { gaps, truncated: stale || span < asked - SAMPLE_INTERVAL * 2 }
 }
 export function tearSoundItem({ nodeId, recorder, committed, voice }: { nodeId: string; recorder: TraceRecorder; committed: Committed; voice: Pick<FmVoice, 'historyOf'> }): Made {
   const h = voice.historyOf(nodeId, 10)
@@ -65,7 +68,7 @@ export function tearSoundItem({ nodeId, recorder, committed, voice }: { nodeId: 
   const windAt = (t: number) => { let best = frames[0]; for (const f of frames) if (Math.abs(f.t - t) < Math.abs((best?.t ?? Infinity) - t)) best = f; return best?.wind ?? 1 }
   const r4 = (v: number) => Math.round(v * 10000) / 10000
   const startRev = frames.find((f) => f.t >= h.t[0]!)?.revision
-  const record = { t: h.t.map(r4), wind: h.t.map((t) => r4(windAt(t))), speed: h.index.map(r4), ...soundCoverage(h.t, 10), projectJson: serializeProject(doc), revision: committed.revision, ...(startRev !== undefined ? { firstRevision: startRev } : {}) }
+  const record = { t: h.t.map(r4), wind: h.t.map((t) => r4(windAt(t))), speed: h.index.map(r4), ...soundCoverage(h.t, 10, frames.length ? frames[frames.length - 1]!.t : undefined), projectJson: serializeProject(doc), revision: committed.revision, ...(startRev !== undefined ? { firstRevision: startRev } : {}) }
   const recFrames = recordFrames(record), traits = measureTraits(recFrames), seconds = recFrames[recFrames.length - 1]!.t - recFrames[0]!.t
   const label = doc.composition.nodes[nodeId]?.label ?? nodeId, rule = upstream(doc, nodeId).nodeIds
   const at = new Date()

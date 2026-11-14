@@ -16,6 +16,11 @@ describe('CW-407 소급 포착이 한계를 숨기지 않음', () => {
     expect(c.truncated).toBe(false); expect(c.gaps).toHaveLength(1); expect(c.gaps[0]![1]! - c.gaps[0]![0]!).toBeGreaterThan(GAP_SECONDS)
     expect(soundCoverage(ticks(0, 10), 10)).toEqual({ gaps: [], truncated: false })
     expect(soundCoverage([], 10).truncated).toBe(true)
+    // 4차(Codex): 기록이 3초 전에 멈췄으면(지금 = 13초) 끝의 빈 곳도 끊김 · 잘림 — 옛 10초를 최근 10초로 보이지 않게
+    const stale = soundCoverage(ticks(0, 10), 10, 13)
+    expect(stale.truncated).toBe(true)
+    expect(stale.gaps.at(-1)![1]).toBe(13)
+    expect(soundCoverage(ticks(0, 10), 10, 10.05)).toEqual({ gaps: [], truncated: false })
   })
   it('결과 기록: 기억하는 길이(TRACE_SECONDS)는 고를 수 있는 가장 긴 포착보다 길다 · 앱이 덜 돌았으면 잘림 · 화면이 멈췄던 곳은 끊긴 구간', () => {
     expect(TRACE_SECONDS).toBeGreaterThan(Math.max(...CAPTURE_LENGTHS))

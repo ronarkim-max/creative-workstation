@@ -13,6 +13,11 @@ import { createDocumentStore } from '../model/history.ts'
 import { parseProject, serializeProject } from '../model/format.ts'
 import type { TdOp, TdStructure } from './td-structure.ts'
 import type { Project } from '../model/types.ts'
+import { SimLive } from './sim-live.ts'
+import { isOscNode, oscNode } from './oscillators.ts'
+import { isSimNode } from './particles.ts'
+import { isFormNode } from './form3d.ts'
+import { isStatefulExpr } from './control-graph.ts'
 
 const op = (o: Partial<TdOp> & Pick<TdOp, 'path' | 'name' | 'family'>): TdOp => ({ type: 'x', x: 0, y: 0, inputs: [], refs: [], pars: [], ...o })
 const par = (name: string, value: number) => ({ name, label: name, value, mode: 'constant' as const })
@@ -164,6 +169,28 @@ describe('PK-04 공통 실행 계약', () => {
     // 작품 1의 Mapper는 MOCK 표시지만 결과 바퀴가 실제로 계산하고 결과에 닿음 → 숨기지 않고 알림(주인·근거는 그대로)
     expect(at('node-mapper')).toMatchObject({ evidence: 'HYPOTHESIS', canRun: true, runs: true })
     expect(k.issues.some((i) => i.code === 'mock-but-runs' && i.nodeIds.includes('node-mapper'))).toBe(true)
+  })
+  it('4차(Codex "실제 실행의 활성화 조건과 BFS가 같은가"): 상태 노드의 runs = SimLive.step이 그 바퀴에 실제로 계산한 것 · 안 닿아도 도는 노드(발진기·상태 식)는 "계산은 돎, 값은 안 쓰임"', () => {
+    const p = structuredClone(firstArtworkProject()), c = p.composition
+    const sim = Object.values(c.nodes).find((n) => isSimNode(n))!
+    const loneSim = { ...structuredClone(sim), id: 'lone-sim', label: '외딴 입자' }; c.nodes['lone-sim'] = loneSim; c.nodeOrder.push('lone-sim')
+    const osc = oscNode('lone-osc'); c.nodes['lone-osc'] = osc; c.nodeOrder.push('lone-osc')
+    const st = exprNode('lone-state', 'prev * 0.9 + x'); c.nodes['lone-state'] = st; c.nodeOrder.push('lone-state')
+    expect(isStatefulExpr(st)).toBe(true)
+    const k = executionContract(p), book = new SimLive(), live = book.step(p, 1 / 60, 1 / 60)
+    let checked = 0
+    for (const n of k.nodes) {
+      const g = c.nodes[n.nodeId]!
+      if (!(isSimNode(g) || isFormNode(g) || isOscNode(g) || isStatefulExpr(g)) || n.runs === undefined) continue
+      expect(n.runs, `${g.label}: 계약의 runs와 SimLive가 실제로 계산한 것`).toBe(live.has(n.nodeId)); checked++
+    }
+    expect(checked).toBeGreaterThanOrEqual(5)
+    const at = (id: string) => k.nodes.find((n) => n.nodeId === id)!
+    expect(at('lone-sim')).toMatchObject({ runs: false, used: false })
+    expect(at('lone-osc')).toMatchObject({ runs: true, used: false })
+    expect(at('lone-state')).toMatchObject({ runs: true, used: false })
+    expect(k.issues.find((i) => i.code === 'app-not-running' && i.nodeIds.includes('lone-osc'))!.text).toMatch(/바퀴마다 계산은 돎/)
+    expect(k.issues.find((i) => i.code === 'app-not-running' && i.nodeIds.includes('lone-sim'))!.text).toMatch(/지금은 계산되지 않아요/)
   })
   it('3차 불변식: 예제·세계수에서 한 노드가 받기와 보내기를 함께 하지 않음 · 쓰기 권한은 쓰기 길이 있는 프로그램만', () => {
     for (const p of [firstArtworkProject(), tree()]) {

@@ -16,14 +16,18 @@ export interface JsRecompute { replay: TrajectoryReplay; report: { used: string[
  */
 export async function recomputeJs(traj: FragmentTrajectory, ruleJson: string, closure: Pick<Closure, 'sockets'>, edits: FragmentEdits, legacyState: Parameters<typeof replayTrajectoryLive>[3]['legacyState'], signal?: AbortSignal): Promise<JsRecompute> {
   const box = offlineJsBox()
+  let cleanup = () => {}
   try {
     // 독립 검토(Codex 11-14): 작업대를 닫거나 새로 돌리면 바퀴 사이에서 멈추고 상자를 치운다(옛 실행이 계속 돌지 않게)
     // 3차: 기다리는 중에 멈추라고 하면 그 기다림도 바로 놓는다(상자의 settle은 어떤 경우에도 JS_BOX_STALL_MS 안에 끝나고, 놓은 뒤 finally가 상자 스레드를 끝냄)
-    const stopped = new Promise<never>((_, rej) => signal?.addEventListener('abort', () => rej(new DOMException('그만둠', 'AbortError')), { once: true }))
+    // 4차: 끝나면 듣던 것을 떼어 냄(끝난 실행의 듣기가 남지 않게)
+    let onAbort: (() => void) | null = null
+    const stopped = new Promise<never>((_, rej) => { onAbort = () => rej(new DOMException('그만둠', 'AbortError')); signal?.addEventListener('abort', onAbort, { once: true }) })
     stopped.catch(() => {})
+    cleanup = () => { if (onAbort) signal?.removeEventListener('abort', onAbort) }
     const replay = await replayTrajectoryLive(traj, ruleJson, closure, { edits, legacyState, jsLive: box }, async () => { if (signal?.aborted) throw new DOMException('그만둠', 'AbortError'); await Promise.race([box.settle(), stopped]) })
     return { replay, report: box.report() }
-  } finally { box.dispose() }
+  } finally { cleanup(); box.dispose() }
 }
 
 /**
