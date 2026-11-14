@@ -1,6 +1,6 @@
 # 파일 색인 (CW-001) — 기계가 만든 목록
 
-기준: 커밋 `9781dc9` 위의 작업 트리 · git이 따라가는 파일 996개(이 색인 파일 자신은 뺌) · 만든 도구 `app/tools/file-index.ts`(`--check`로 지금 트리와 견줌).
+기준: 커밋 `27acf34` 위의 작업 트리 · git이 따라가는 파일 996개(이 색인 파일 자신은 뺌) · 만든 도구 `app/tools/file-index.ts`(`--check`로 지금 트리와 견줌).
 
 **읽는 법(혼동하지 않게):** "종류"는 도구가 바이트를 읽어 잰 것이다 — text(앞 8KB에 0 바이트 없음) · binary · unread(읽기 오류, 이유를 적음).
 **이 색인은 "내용을 누가 검토·검증했다"는 뜻이 아니다.** 검증된 내용은 시험 목록(`app/test-inventory.json`)과 `STATUS_REGISTRY.md`가 따로 말한다. 무시된 파일·빌드 산출물·외부 자료는 여기 없다(미조회).
@@ -732,7 +732,7 @@
 | `docs/working/CONTINUOUS_CREATIVE_DESIGN_CHARTER_20261105.md` | text | 12880 |
 | `docs/working/CONTINUOUS_CREATIVE_DESIGN_INDEX_20261105.md` | text | 5492 |
 | `docs/working/CREATIVE_TECHNOLOGY_RESEARCH_PHILOSOPHY.md` | text | 15963 |
-| `docs/working/CURRENT_STATE.md` | text | 147505 |
+| `docs/working/CURRENT_STATE.md` | text | 149973 |
 | `docs/working/DECISIONS_CURRENT.md` | text | 46496 |
 | `docs/working/DECISION_REQUESTS.md` | text | 36744 |
 | `docs/working/DESIGN_CLAUDE_20261103.md` | text | 20036 |
@@ -782,12 +782,12 @@
 | `docs/working/PROJECT_VISION.md` | text | 3730 |
 | `docs/working/PROTOTYPE_REVIEW.md` | text | 2602 |
 | `docs/working/R0_DEMO00_INVENTORY_20261111.md` | text | 18340 |
-| `docs/working/R4_LOOP_PROGRESS_20261114.md` | text | 9148 |
-| `docs/working/R4_PRECHECK_AUDIT_20261112.md` | text | 61514 |
+| `docs/working/R4_LOOP_PROGRESS_20261114.md` | text | 14009 |
+| `docs/working/R4_PRECHECK_AUDIT_20261112.md` | text | 63152 |
 | `docs/working/README.md` | text | 6380 |
 | `docs/working/REAL_APP_CHECKLIST.md` | text | 30273 |
 | `docs/working/ROADMAP_UI.md` | text | 12167 |
-| `docs/working/STATUS_REGISTRY.md` | text | 46193 |
+| `docs/working/STATUS_REGISTRY.md` | text | 46517 |
 | `docs/working/T03_1_IMPLEMENTATION.md` | text | 3024 |
 | `docs/working/TASKS.md` | text | 47226 |
 | `docs/working/TRUST_BOUNDARY_CW207.md` | text | 2836 |
@@ -797,7 +797,7 @@
 | `docs/working/UI003_DOCK_SLOTS.md` | text | 3136 |
 | `docs/working/UI003_FIT_RESIZE.md` | text | 3066 |
 | `docs/working/UI003_MANUAL_VIEWS.md` | text | 2950 |
-| `docs/working/USER_ACTION_QUEUE.md` | text | 20941 |
+| `docs/working/USER_ACTION_QUEUE.md` | text | 23189 |
 | `docs/working/USER_REQUIREMENTS_INTERVIEW.md` | text | 12636 |
 | `docs/working/UX_V0_SPEC.md` | text | 2929 |
 | `docs/working/VISUAL01_A_DESIGN.md` | text | 6722 |
