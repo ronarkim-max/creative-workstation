@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { loadViewports, saveViewports } from './viewport-memory.ts'
 import { ReactFlow, Handle, Position, Controls, useConnection, type Node, type NodeProps, type NodeChange, type Connection, type ReactFlowInstance } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import type { GraphNode, Project } from '../model/types.ts'
@@ -46,9 +47,10 @@ const nodeTypes = { module: Module }
 interface Props { project: Project; store: DocumentStore; selectedId: string | null; selectedIds?: readonly string[]; onSelect: (id: string) => void; onError: (message: string) => void
   /** VIEW-POS-01(Issue #45 · 사용자 2026-11-08 "바꿔야지"): 어느 보기에서 쓰나 — 보기마다 마지막 화면 위치·확대를 따로 기억 */
   viewKey?: string }
-/** 보기 이름 → 그 보기에서 마지막으로 본 화면(같은 작품 기록 동안). 작품을 바꾸면 비움. */
+/** 보기 이름 → 그 보기에서 마지막으로 본 화면. CW-904: 처음엔 이 컴퓨터에 기억해 둔 그 작품의 화면에서 시작(앱을 다시 열어도 그대로 — viewport-memory.ts). */
 const savedViewports = new WeakMap<DocumentStore, Map<string, { x: number; y: number; zoom: number }>>()
-export const viewportsOf = (store: DocumentStore) => { let m = savedViewports.get(store); if (!m) { m = new Map(); savedViewports.set(store, m) } return m }
+export const viewportsOf = (store: DocumentStore) => { let m = savedViewports.get(store); if (!m) { m = loadViewports(store.getCommittedState().document.id); savedViewports.set(store, m) } return m }
+const keepViewport = (store: DocumentStore, key: string, vp: { x: number; y: number; zoom: number }) => { const m = viewportsOf(store); m.set(key, vp); saveViewports(store.getCommittedState().document.id, m) }
 /** EDGE-LIST-TEXT(real-app 2026-11-07): 연결 목록이 "edge-sensor-mapper"·"edge-<긴 무작위 id>" 같은 내부 id만 보여 줬다 → 사람이 읽는 이름으로. */
 function edgeText(project: Project, id: string): string {
   const e = project.composition.edges[id]
@@ -82,13 +84,13 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
   }, [selectedEdge, store, onError])
   // 다른 작품을 열면(새 작품 기록 = 새 store) 새 구조 전체가 보이게 다시 맞춤(전에는 처음 그린 작품 기준이라 새로 연 작품의 노드가 화면 밖에 있을 수 있었음)
   const flow = useRef<ReactFlowInstance<ModuleNode> | null>(null)
-  useEffect(() => { const f = flow.current; if (f) window.requestAnimationFrame(() => { void f.fitView({ padding: 0.1 }) }) }, [store])
+  useEffect(() => { const f = flow.current; if (f) window.requestAnimationFrame(() => { const want = viewportsOf(store).get(shownKey.current); if (want) { userMoved.current = true; void f.setViewport(want) } else void f.fitView({ padding: 0.1 }) }) }, [store])
   // VIEW-POS-01: 보기를 바꾸면 그 보기에서 마지막으로 본 위치·확대로(처음 가는 보기면 지금 화면 그대로 시작). 사람이 옮긴 화면은 그 보기 것으로 저장.
   const shownKey = useRef(viewKey)
   useEffect(() => {
     const f = flow.current; if (!f) { shownKey.current = viewKey; return }
     const saved = viewportsOf(store)
-    if (shownKey.current !== viewKey) saved.set(shownKey.current, f.getViewport())
+    if (shownKey.current !== viewKey) keepViewport(store, shownKey.current, f.getViewport())
     shownKey.current = viewKey
     const want = saved.get(viewKey)
     userMoved.current = !!want // 처음 가는 보기는 그 칸 크기에 맞춰 다시 맞춤(PANE-REFIT), 다녀온 보기는 그때 화면 그대로
@@ -227,7 +229,7 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
       { id: 'mic-pitch', label: '마이크 음높이로 움직이기', onSelect: () => connectMic(portMenu.nodeId, portMenu.portId, 'pitch') },
       ...(!micDevice.fake ? [{ id: 'mic-toggle', label: micOn ? '마이크 끄기' : micDevice.supported ? '마이크 켜기(소리는 파일 저장·전송 안 함)' : '마이크 켜기(이 화면은 지원 안 함)', disabled: !micDevice.supported, onSelect: micToggle }] : []),
     ]} />}<div ref={container} className="structure-canvas" data-testid="structure-canvas" onPointerCancel={() => { if (store.getSnapshot().gesture) store.cancelGesture() }}>
-    {ready && <ReactFlow<ModuleNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.2} maxZoom={2.5} colorMode="dark" deleteKeyCode={null} onNodesChange={onNodesChange} onConnect={connect} onReconnectStart={(e) => { reconnected.current = false; cloning.current = 'ctrlKey' in e && (e.ctrlKey || e.metaKey) }} onReconnect={reconnect} onReconnectEnd={(_, e, _type, state) => reconnectEnd(e, !!state.toHandle)} onNodeClick={(_, n) => { setSelectedEdge(null); onSelect(n.id) }} onEdgeClick={(_, e) => setSelectedEdge(e.id)} onPaneClick={() => setSelectedEdge(null)} onInit={(f) => { flow.current = f }} onMoveStart={(e) => { if (e) userMoved.current = true }} onMoveEnd={(e, vp) => { if (e) viewportsOf(store).set(shownKey.current, vp) }}
+    {ready && <ReactFlow<ModuleNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.2} maxZoom={2.5} colorMode="dark" deleteKeyCode={null} onNodesChange={onNodesChange} onConnect={connect} onReconnectStart={(e) => { reconnected.current = false; cloning.current = 'ctrlKey' in e && (e.ctrlKey || e.metaKey) }} onReconnect={reconnect} onReconnectEnd={(_, e, _type, state) => reconnectEnd(e, !!state.toHandle)} onNodeClick={(_, n) => { setSelectedEdge(null); onSelect(n.id) }} onEdgeClick={(_, e) => setSelectedEdge(e.id)} onPaneClick={() => setSelectedEdge(null)} onInit={(f) => { flow.current = f; const want = viewportsOf(store).get(shownKey.current); if (want) { userMoved.current = true; void f.setViewport(want) } }} onMoveStart={(e) => { if (e) userMoved.current = true }} onMoveEnd={(e, vp) => { if (e || userMoved.current) keepViewport(store, shownKey.current, vp) }}
       onNodeDragStart={(_, n) => { onSelect(n.id); const r = store.beginGesture(`move-${n.id}`, '노드 이동'); if (!r.ok) onError(r.error.message) }}
       onNodeDrag={(_, n) => { const r = store.updateGesture(transaction([{ type: 'node.move', args: { nodeId: n.id, ...n.position } }], '노드 이동')); if (!r.ok) onError(r.error.message) }}
       onNodeDragStop={(_, n) => { const r = store.updateGesture(transaction([{ type: 'node.move', args: { nodeId: n.id, ...n.position } }], '노드 이동')); if (r.ok) store.commitGesture(); else onError(r.error.message) }}
