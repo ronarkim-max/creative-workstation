@@ -87,6 +87,8 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
   useEffect(() => { const f = flow.current; if (f) window.requestAnimationFrame(() => { const want = viewportsOf(store).get(shownKey.current); if (want) { userMoved.current = true; void f.setViewport(want) } else void f.fitView({ padding: 0.1 }) }) }, [store])
   // VIEW-POS-01: 보기를 바꾸면 그 보기에서 마지막으로 본 위치·확대로(처음 가는 보기면 지금 화면 그대로 시작). 사람이 옮긴 화면은 그 보기 것으로 저장.
   const shownKey = useRef(viewKey)
+  // CW-904: 처음 그릴 때 기억해 둔 화면이 있으면 맞춤(fitView) 대신 그 화면에서 시작 · 단추로 확대한 것도 남김(zoomed) — 프로그램이 맞춘 화면은 남기지 않음
+  const initial = useRef(viewportsOf(store).get(viewKey ?? '')), zoomed = useRef(false)
   useEffect(() => {
     const f = flow.current; if (!f) { shownKey.current = viewKey; return }
     const saved = viewportsOf(store)
@@ -234,7 +236,7 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
       { id: 'mic-pitch', label: '마이크 음높이로 움직이기', onSelect: () => connectMic(portMenu.nodeId, portMenu.portId, 'pitch') },
       ...(!micDevice.fake ? [{ id: 'mic-toggle', label: micOn ? '마이크 끄기' : micDevice.supported ? '마이크 켜기(소리는 파일 저장·전송 안 함)' : '마이크 켜기(이 화면은 지원 안 함)', disabled: !micDevice.supported, onSelect: micToggle }] : []),
     ]} />}<div ref={container} className="structure-canvas" data-testid="structure-canvas" onPointerCancel={() => { if (store.getSnapshot().gesture) store.cancelGesture() }}>
-    {ready && <ReactFlow<ModuleNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.2} maxZoom={2.5} colorMode="dark" deleteKeyCode={null} onNodesChange={onNodesChange} onConnect={connect} onReconnectStart={(e) => { reconnected.current = false; cloning.current = 'ctrlKey' in e && (e.ctrlKey || e.metaKey) }} onReconnect={reconnect} onReconnectEnd={(_, e, _type, state) => reconnectEnd(e, !!state.toHandle)} onNodeClick={(_, n) => { setSelectedEdge(null); onSelect(n.id) }} onEdgeClick={(_, e) => setSelectedEdge(e.id)} onPaneClick={() => setSelectedEdge(null)} onInit={(f) => { flow.current = f; const want = viewportsOf(store).get(shownKey.current); if (want) { userMoved.current = true; void f.setViewport(want) } }} onMoveStart={(e) => { if (e) userMoved.current = true }} onMoveEnd={(e, vp) => { if (e || userMoved.current) keepViewport(store, shownKey.current, vp) }}
+    {ready && <ReactFlow<ModuleNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView={!initial.current} defaultViewport={initial.current} minZoom={0.2} maxZoom={2.5} colorMode="dark" deleteKeyCode={null} onNodesChange={onNodesChange} onConnect={connect} onReconnectStart={(e) => { reconnected.current = false; cloning.current = 'ctrlKey' in e && (e.ctrlKey || e.metaKey) }} onReconnect={reconnect} onReconnectEnd={(_, e, _type, state) => reconnectEnd(e, !!state.toHandle)} onNodeClick={(_, n) => { setSelectedEdge(null); onSelect(n.id) }} onEdgeClick={(_, e) => setSelectedEdge(e.id)} onPaneClick={() => setSelectedEdge(null)} onInit={(f) => { flow.current = f; if (initial.current) userMoved.current = true }} onMoveStart={(e) => { if (e) userMoved.current = true }} onMoveEnd={(e, vp) => { if (e || zoomed.current) keepViewport(store, shownKey.current, vp); zoomed.current = false }}
       onNodeDragStart={(_, n) => { onSelect(n.id); const r = store.beginGesture(`move-${n.id}`, '노드 이동'); if (!r.ok) onError(r.error.message) }}
       onNodeDrag={(_, n) => { const r = store.updateGesture(transaction([{ type: 'node.move', args: { nodeId: n.id, ...n.position } }], '노드 이동')); if (!r.ok) onError(r.error.message) }}
       onNodeDragStop={(_, n) => { const r = store.updateGesture(transaction([{ type: 'node.move', args: { nodeId: n.id, ...n.position } }], '노드 이동')); if (r.ok) store.commitGesture(); else onError(r.error.message) }}
@@ -243,7 +245,7 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
         // to preserve the viewport; report sizing errors only for a visible structure panel.
         if (code === '004' && container.current?.closest('[hidden]') && !container.current.closest('.floating')) return
         onError(message)
-      }}><Controls showInteractive={false} onZoomIn={() => { userMoved.current = true }} onZoomOut={() => { userMoved.current = true }} onFitView={() => { userMoved.current = false }} /></ReactFlow>}
+      }}><Controls showInteractive={false} onZoomIn={() => { userMoved.current = true; zoomed.current = true }} onZoomOut={() => { userMoved.current = true; zoomed.current = true }} onFitView={() => { userMoved.current = false }} /></ReactFlow>}
     </div><details className="connection-editor"><summary>연결 편집 · 키보드 대안</summary><div className="control-row">
       <label>출력<select aria-label="출력 포트" value={from} onChange={e => setFrom(e.target.value)}><option value="">선택</option>{endpoints('out')}</select></label>
       <label>입력<select aria-label="입력 포트" value={to} onChange={e => setTo(e.target.value)}><option value="">선택</option>{endpoints('in')}</select></label>
