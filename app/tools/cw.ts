@@ -2,6 +2,7 @@
  * 작품 파일 CLI (품질 감사 Q-14): GUI와 **같은 함수**로 작품을 읽고 검사하고 바꾼다. 원래 파일은 절대 덮지 않는다.
  *   node tools/cw.ts check <작품.json>                      — 열기 검사(앱의 "열기"와 같은 parseProject)
  *   node tools/cw.ts plan  <작품.json>                      — 무엇이 실제로 무엇을 움직이는지(구조 화면 표시와 같은 plan)
+ *   node tools/cw.ts origin <작품.json>                     — CW-607: 노드마다 규칙(코드·식·매개변수)인지 뜯은 기록의 재생인지 · 옮겨 온 것(꼬리표) · 바퀴마다 계산·결과에 닿음(실행 계약)
  *   node tools/cw.ts apply <작품.json> <바꿀것.json>         — 미리 해 보기(dry run): 쓰지 않고 결과만
  *   node tools/cw.ts apply <작품.json> <바꿀것.json> --out <새.json> — 새 파일로 저장(있는 파일·원래 파일에는 안 씀)
  *   node tools/cw.ts capabilities                          — 할 수 있는 명령·실행자·상한(AI가 먼저 읽기)
@@ -26,8 +27,9 @@ import { EFFECT_KINDS } from '../src/model/types.ts'
 import { UNITS } from '../src/model/units.ts'
 import { describeGraph, planFromAI } from '../src/loop/ai-plan.ts'
 import { observeChange, runOutputs } from '../src/loop/ai-observe.ts'
+import { generationProof, generationText } from '../src/loop/generation-proof.ts'
 
-const USAGE = '사용법: node tools/cw.ts check|plan|describe <작품.json> [--json] · apply <작품.json> <바꿀것.json> [--out <새.json>] [--json] · propose <작품.json> <AI답.json> [--out <새.json>] [--json] · capabilities [--json]'
+const USAGE = '사용법: node tools/cw.ts check|plan|describe|origin <작품.json> [--json] · apply <작품.json> <바꿀것.json> [--out <새.json>] [--json] · propose <작품.json> <AI답.json> [--out <새.json>] [--json] · capabilities [--json]'
 const argv = process.argv.slice(2)
 const json = argv.includes('--json')
 const outAt = argv.indexOf('--out')
@@ -51,7 +53,7 @@ if (cmd === 'capabilities') {
   console.log(json ? JSON.stringify(caps, null, 2) : [`명령 ${Object.keys(OP_HELP).length}개:`, ...Object.entries(OP_HELP).map(([k, v]) => `  ${k} ${v.args} — ${v.does}`), `실행자: ${Object.values(EXECUTOR_LABEL).join(' · ')}`, `상한: 잇기 ${MAX_LINK_ROUTES} · 소리 목소리 ${MAX_VOICES}`, `더할 수 있는 노드: ${caps.nodeKinds.map((k) => `${k.kind}(${k.label})`).join(' · ')} (실제로 무엇이 계산하는지는 작품마다 plan이 정함)`, `외부 프로그램: ${caps.external.why}`, caps.transaction, caps.safety, caps.undo].join('\n'))
   process.exit(0)
 }
-if (!['check', 'plan', 'apply', 'describe', 'propose'].includes(cmd ?? '') || !file || ((cmd === 'apply' || cmd === 'propose') && !txFile) || (outAt >= 0 && (!out || (cmd !== 'apply' && cmd !== 'propose')))) fail(2, USAGE)
+if (!['check', 'plan', 'origin', 'apply', 'describe', 'propose'].includes(cmd ?? '') || !file || ((cmd === 'apply' || cmd === 'propose') && !txFile) || (outAt >= 0 && (!out || (cmd !== 'apply' && cmd !== 'propose')))) fail(2, USAGE)
 const parsed = parseProject(read(file!))
 if (!parsed.ok) fail(1, `열 수 없는 작품: ${parsed.error.message}`, { error: parsed.error })
 const doc = (parsed as Extract<typeof parsed, { ok: true }>).document
@@ -81,6 +83,9 @@ if (cmd === 'check') {
   }
   console.log(json ? JSON.stringify(result, null, 2) : [`AI 답: ${ok.summary}`, '돌려 본 결과(근사):', ...seen.facts.map((f) => `  ${f}`), ...(seen.problems.length ? ['문제(고쳐서 다시):', ...seen.problems.map((p) => `  ${p}`)] : []), out ? (seen.problems.length ? '문제가 있어 쓰지 않음' : `새 파일로 저장: ${out}`) : '미리 해 보기(쓰지 않음)'].join('\n'))
   if (seen.problems.length) process.exit(1)
+} else if (cmd === 'origin') {
+  const g = generationProof(doc)
+  console.log(json ? JSON.stringify(g, null, 2) : generationText(g))
 } else if (cmd === 'plan') {
   const p = plan(doc)
   console.log(json ? JSON.stringify(p, null, 2) : planText(p))

@@ -8,6 +8,7 @@ import { createSeedProject } from '../src/model/seed.ts'
 import { parseProject, serializeProject } from '../src/model/session.ts'
 import { executeTransaction } from '../src/model/commands.ts'
 import { plan } from '../src/loop/plan.ts'
+import { generationProof } from '../src/loop/generation-proof.ts'
 import { firstArtworkProject } from '../src/loop/artwork.ts'
 import { describeGraph } from '../src/loop/ai-plan.ts'
 
@@ -17,6 +18,10 @@ describe('Q-14 작품 CLI: GUI와 같은 함수', () => {
   writeFileSync(good, serializeProject(createSeedProject())); writeFileSync(bad, '{bad')
   const run = (...args: string[]) => spawnSync(process.execPath, ['tools/cw.ts', ...args], { encoding: 'utf8' })
 
+  it('origin --json은 앱의 generationProof와 똑같다(CW-607 — 제3자가 저장 파일만으로 가림)', () => {
+    const out = execFileSync(process.execPath, ['tools/cw.ts', 'origin', good, '--json'], { encoding: 'utf8' })
+    expect(JSON.parse(out)).toEqual(JSON.parse(JSON.stringify(generationProof(createSeedProject()))))
+  })
   it('plan --json은 앱 안의 plan()과 똑같다', () => {
     const out = execFileSync(process.execPath, ['tools/cw.ts', 'plan', good, '--json'], { encoding: 'utf8' })
     expect(JSON.parse(out)).toEqual(plan(createSeedProject()))
