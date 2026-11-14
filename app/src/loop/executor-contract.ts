@@ -99,11 +99,12 @@ export function executionContract(p: Project, observed: Observed = {}): Executio
       else if (owner.engineId === 'midi' || owner.engineId === 'mic') evidence = 'RUNTIME_OBSERVED'
     }
     // 쓰기 노드의 RUNTIME_OBSERVED = "그 경로가 받은 구조에 있음"까지(쓰기가 실제로 적용됐다는 뜻 아님 — 그것은 PK-18 거래의 committed)
+    if (n.mock) evidence = 'HYPOTHESIS' // 독립 검토(Codex 11-14 2차): 가짜 표시가 있으면 어느 길로도 관찰·확인 등급으로 올라가지 않음(값을 받아도)
     entry.evidence = evidence
     nodes.push(entry)
     ;(owners[owner.engineId] ??= []).push(id)
     if (entry.missing && n.external) issues.push({ code: 'external-missing', level: 'warn', nodeIds: [id], text: `${n.label}: ${entry.missing}` })
-    if (entry.effects === null && role === 'compute' && owner.engineId !== 'mock') issues.push({ code: 'undeclared-effects', level: 'info', nodeIds: [id], text: `${n.label}: 무엇을 하는지(effects) 선언이 없어 다시 돌려도 같은지 몰라요` })
+    if (entry.effects === null && role === 'compute' && owner.engineId !== 'mock' && !n.mock) issues.push({ code: 'undeclared-effects', level: 'info', nodeIds: [id], text: `${n.label}: 무엇을 하는지(effects) 선언이 없어 다시 돌려도 같은지 몰라요` })
   }
   issues.push(...duplicates(p), ...ownerless(p), ...cycles(p))
   return { nodes, owners, issues }

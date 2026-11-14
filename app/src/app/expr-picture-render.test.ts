@@ -44,7 +44,7 @@ describe('CW-309 식 그림 GPU 자원', () => {
     r.dispose()
     expect(f.live.programs.size).toBe(0); expect(r.counters.created).toBe(r.counters.released)
   })
-  it('독립 검토(Codex 11-14): 문맥을 잃은 뒤 치우면 지웠다고 세지 않음(lost) · 지우기가 실패해도 lost — released는 GPU에 실제로 지우라고 보낸 것만', () => {
+  it('독립 검토(Codex 11-14): 문맥을 잃은 뒤 치우면 지웠다고 세지 않음(unconfirmed) · 지우기가 실패해도 unconfirmed — released는 GPU에 실제로 지우라고 보낸 것만', () => {
     const f = fakeGl()
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((id: string) => (id === 'webgl2' ? f.gl : null)) as never)
     const r = new ExprPictureRenderer()
@@ -52,13 +52,13 @@ describe('CW-309 식 그림 GPU 자원', () => {
     expect(r.counters.created).toBe(3)
     f.gl.isContextLost = () => true
     r.dispose()
-    expect(r.counters).toMatchObject({ created: 3, released: 0, lost: 3 }); expect(f.calls.deleteProgram).toBe(0)
+    expect(r.counters).toMatchObject({ created: 3, released: 0, unconfirmed: 3 }); expect(f.calls.deleteProgram).toBe(0)
     const g = fakeGl()
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((id: string) => (id === 'webgl2' ? g.gl : null)) as never)
     const q = new ExprPictureRenderer()
     q.draw(ctx2d, [layer('u')], 0, 0.016, 320, 180, 1)
     g.gl.deleteProgram = () => { throw new Error('gone') }
     q.dispose()
-    expect(q.counters).toMatchObject({ created: 1, released: 0, lost: 1 })
+    expect(q.counters).toMatchObject({ created: 1, released: 0, unconfirmed: 1 })
   })
 })

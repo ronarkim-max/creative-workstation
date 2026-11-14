@@ -29,12 +29,15 @@ export class ExprPictureRenderer {
   /** 식 글 → 이 앱이 만든 셰이더 프로그램(만들 수 없었으면 null — 이유는 note) */
   private programs = new Map<string, GpuProgram | null>()
   /** CW-309 자원 계수기: 만든·지운 셰이더 프로그램 수(식을 여러 번 고쳐도 GPU에 쌓이지 않는지 시험용) */
-  /** released = GPU에 지우라고 실제로 보낸 것 · lost = 문맥과 함께 사라져 지울 수 없던 것(새 문맥·지우기 실패) — 독립 검토(Codex 11-14): 둘을 섞어 세지 않음 */
-  readonly counters = { created: 0, released: 0, lost: 0 }
+  /**
+   * released = GPU에 지우라고 실제로 보낸 것(호출이 예외 없이 끝남) · unconfirmed = 지웠는지 확인 못 한 것(문맥을 잃음·새 문맥으로 바뀜·지우기 예외) —
+   * 독립 검토(Codex 11-14): 둘을 섞어 세지 않고, unconfirmed를 "사라짐"이라고 부르지 않음(문맥이 버려졌다는 증거는 없음).
+   */
+  readonly counters = { created: 0, released: 0, unconfirmed: 0 }
   private dropPrograms(gl: WebGL2RenderingContext | null) {
     for (const p of this.programs.values()) if (p) {
-      if (!gl || gl.isContextLost()) { this.counters.lost++; continue }
-      try { gl.deleteProgram(p.program); this.counters.released++ } catch { this.counters.lost++ }
+      if (!gl || gl.isContextLost()) { this.counters.unconfirmed++; continue }
+      try { gl.deleteProgram(p.program); this.counters.released++ } catch { this.counters.unconfirmed++ }
     }
     this.programs.clear()
   }

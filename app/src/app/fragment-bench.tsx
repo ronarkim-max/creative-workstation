@@ -11,7 +11,7 @@ import type { TrajectoryRecorder } from '../loop/trajectory.ts'
 import { closureLine } from '../loop/closure.ts'
 import { Sparkline } from './sparkline.tsx'
 import { isJsBox } from '../loop/js-box.ts'
-import { BenchJsEditor, BenchJsRecompute, recomputeJs, type JsRecompute } from './bench-js.tsx'
+import { BenchJsEditor, BenchJsRecompute, recomputeJs, useJsRecompute } from './bench-js.tsx'
 import { replayTrajectory, type AudioSegment, type Grade, type Segment, type TrajectoryReplay } from '../loop/trajectory.ts'
 
 const GRADE_NAME: Record<Grade, string> = { EXACT: '정확 재현', BOUNDED: '근사(허용치 안)', DIVERGED: '달라짐', UNVERIFIED: '미검증' }
@@ -40,7 +40,7 @@ export function FragmentBench({ item, onPaste, onClose, project, onAssemble, rec
   const [params, setParams] = useState<Record<string, Record<string, number>>>({}), [code, setCode] = useState<Record<string, string>>({})
   const [sockets, setSockets] = useState<Record<string, string>>({}), [useState0, setUseState] = useState(true)
   const [run, setRun] = useState<{ base: ReturnType<typeof runFragment>; edited: ReturnType<typeof runFragment> } | null>(null)
-  const [js, setJs] = useState<Record<string, string>>({}), [jsRun, setJsRun] = useState<JsRecompute | null>(null), [jsBusy, setJsBusy] = useState(false)
+  const [js, setJs] = useState<Record<string, string>>({}), jsRun = useJsRecompute()
   const jsEdits = () => Object.fromEntries(Object.entries(js).filter(([id, t]) => t !== nodes.find((n) => n.id === id)?.js?.source))
   const edits = (): FragmentEdits => ({ params, code, ...(Object.keys(jsEdits()).length ? { js: jsEdits() } : {}), sockets: Object.fromEntries(Object.entries(sockets).filter(([, v]) => v.trim() !== '').map(([k, v]) => [k, Number(v)])), useState: useState0 })
   // PK-09: 뜯을 때 기록한 궤적이 있으면 "원래와 같은가"(고치지 않은 조각) + "고친 조각을 원래 입력으로"(고쳤을 때) — 돌려 볼 때만(평소 화면에 검증을 늘 띄우지 않음)
@@ -55,10 +55,10 @@ export function FragmentBench({ item, onPaste, onClose, project, onAssemble, rec
       setFid({ check, drive: touched ? replayTrajectory(obj.trajectory, obj.ruleJson, closure, { edits: e, legacyState: obj.state ?? [] }) : null })
       // JS-BOX-REPLAY-02: 자유 코드가 든 조각이면 지금 글(고쳤으면 고친 글)을 상자에서 다시 계산 — 같은 입력·시각·출발 상태. 승인 안 한 글은 0(상자가 막음)
       if (nodes.some((n) => isJsBox(n))) {
-        const traj = obj.trajectory; setJsBusy(true); setJsRun(null)
-        void recomputeJs(traj, obj.ruleJson, closure, e, obj.state ?? []).then((r) => setJsRun(r), () => setJsRun(null)).finally(() => setJsBusy(false))
+        const traj = obj.trajectory
+        jsRun.start((signal) => recomputeJs(traj, obj.ruleJson, closure, e, obj.state ?? [], signal))
       }
-    } else { setFid(null); setJsRun(null) }
+    } else { setFid(null); jsRun.clear() }
   }
   // PD-05·PK-10 어디에 다시 이을까(다른 작품 B로 이식): 잘린 입력 ← B의 출력 · 조각의 출력 → B의 입력. 기본은 안 이음(지어서 잇지 않음).
   // 후보는 분야·단위·형태가 맞는 것만, 역할·이름·의미 태그로 순서만 · 고르면 기본 Mapping(MAP-02 관찰 범위 → 받던 범위, 관찰 부족이면 그대로 + 확인 필요)을 보여 주고 고칠 수 있음
@@ -142,7 +142,7 @@ export function FragmentBench({ item, onPaste, onClose, project, onAssemble, rec
       {obj.trajectoryBroken && <p className="conflict" role="alert" data-testid="bench-trajectory-broken">원래 입력·상태 기록을 읽지 못했어요({obj.trajectoryBroken}) — 원래와 같은지 확인할 수 없어요(미검증)</p>}
       {!obj.trajectory && !obj.trajectoryBroken && <p className="muted" data-testid="bench-fidelity-none">이 조각에는 뜯을 때의 원래 입력·상태 기록이 없어 단독 실행이 원래와 같은지 확인할 수 없어요(미검증)</p>}
       {obj.trajectory && fid && <Fidelity fid={fid} traj={obj.trajectory} />}
-      {obj.trajectory && <BenchJsRecompute r={jsRun} busy={jsBusy} nodes={nodes} />}
+      {obj.trajectory && <BenchJsRecompute r={jsRun.r} busy={jsRun.busy} error={jsRun.error} nodes={nodes} />}
     </div>}
   </section>
 }

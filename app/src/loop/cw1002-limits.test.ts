@@ -46,7 +46,13 @@ describe('CW-1002 상한에 닿을 때', () => {
     const refused = addPrinciple(full, rec(2000))
     expect(refused.principles).toEqual(full.principles) // 하나도 안 지움
     expect(principleCapNote(full, refused, rec(2000))).toContain('기록에 넣지 못했어요')
-    expect(principleCapNote(full, refused, rec(2000))).toContain('휴지통에서 완전히 지우면')
+    expect(principleCapNote(full, refused, rec(2000))).toContain('도구 "도구"을(를) 휴지통에서 완전히 지우면')
+    // 독립 검토 2차: 기록마다 도구가 둘이면 도구 하나를 지워서는 자리가 안 난다고 말함(지킬 수 없는 안내를 하지 않음)
+    const two = { ...full, skills: [{ id: 's', name: '도구' }, { id: 't', name: '도구2' }], principles: full.principles!.map((k) => ({ ...k, linkedSkillRevisions: ['s@1', 't@1'] })) } as unknown as LibraryState
+    expect(principleCapNote(two, addPrinciple(two, rec(2001)), rec(2001))).toContain('도구 하나를 지워서는 자리가 나지 않아요')
+    // 링크 빼기는 그 도구만: id가 'a'와 'a@b'인 도구가 있어도 'a'를 지우면 'a@b@3'은 그대로
+    const ab = unlinkSkill({ ...empty, principles: [{ ...rec(1), linkedSkillRevisions: ['a@2', 'a@b@3'] }] } as unknown as LibraryState, 'a')
+    expect(ab.principles![0]!.linkedSkillRevisions).toEqual(['a@b@3'])
     // 안내대로 하면 실제로 자리가 난다(전에는 도구를 지워도 링크가 남아 영원히 막혔음 — 독립 검토 11-14에서 찾음)
     const purged = unlinkSkill({ ...full, skills: [] } as LibraryState, 's')
     expect(purged.principles!.every((k) => !linkedToLiveSkill(purged, k))).toBe(true)

@@ -113,22 +113,30 @@ export function addPrinciple(state: LibraryState, rec: KnowledgeRecord): Library
   if (free < 0) return state // 모두 도구가 쓰는 기록 — 지우지 않음(새 기록은 안 들어감)
   return { ...state, principles: [...rest.slice(0, free), ...rest.slice(free + 1), merged] }
 }
-/** 이 원리 기록을 지금 있는 도구(휴지통 포함)가 쓰나 — 링크 글은 `도구id@판` */
-export function linkedToLiveSkill(state: LibraryState, k: KnowledgeRecord): boolean {
+/** 링크 글 `도구id@판`의 도구 id — 판(숫자)은 마지막 @ 뒤라 id에 @가 있어도 같은 규칙(만들기·찾기·빼기 모두 이것 하나) */
+export const linkSkillId = (t: string) => { const i = t.lastIndexOf('@'); return i < 0 ? t : t.slice(0, i) }
+/** 이 원리 기록을 쓰는 지금 있는 도구(휴지통 포함 — 되살릴 수 있음) id들 */
+export function liveSkillsOf(state: LibraryState, k: KnowledgeRecord): Set<string> {
   const live = new Set((state.skills ?? []).map((s) => s.id))
-  return (k.linkedSkillRevisions ?? []).some((t) => live.has(t.slice(0, t.lastIndexOf('@') < 0 ? t.length : t.lastIndexOf('@'))))
+  return new Set((k.linkedSkillRevisions ?? []).map(linkSkillId).filter((id) => live.has(id)))
 }
-/** 도구를 완전히 지울 때: 원리 기록에서 그 도구의 링크를 뺀다(원리 기록 자체는 그대로) */
+export const linkedToLiveSkill = (state: LibraryState, k: KnowledgeRecord): boolean => liveSkillsOf(state, k).size > 0
+/** 도구를 완전히 지울 때: 원리 기록에서 **그 도구**의 링크만 뺀다(id가 겹치는 다른 도구는 그대로 · 원리 기록 자체는 그대로) */
 export function unlinkSkill(state: LibraryState, skillId: string): LibraryState {
   if (!state.principles?.length) return state
-  return { ...state, principles: state.principles.map((k) => ({ ...k, linkedSkillRevisions: (k.linkedSkillRevisions ?? []).filter((t) => !t.startsWith(`${skillId}@`)) })) }
+  return { ...state, principles: state.principles.map((k) => ({ ...k, linkedSkillRevisions: (k.linkedSkillRevisions ?? []).filter((t) => linkSkillId(t) !== skillId) })) }
 }
 /** addPrinciple 전·후를 보고 상한 때문에 생긴 일을 사람 말로(없으면 null) */
 export function principleCapNote(before: LibraryState, after: LibraryState, rec: KnowledgeRecord): string | null {
   const b = before.principles ?? [], a = after.principles ?? []
-  if (!a.some((k) => k.principleId === rec.principleId)) return `원리 기록이 ${MAX_PRINCIPLES}개로 가득 차 있고 모두 지금 있는 도구가 쓰고 있어 이번 원리는 기록에 넣지 못했어요(작품에 넣은 것은 그대로) — 그 도구 하나를 휴지통에서 완전히 지우면 그 도구만 쓰던 기록의 자리가 나요`
+  if (!a.some((k) => k.principleId === rec.principleId)) {
+    // 독립 검토(Codex 11-14 2차): 안내는 실제로 자리가 나는 길만 — 도구 하나만 쓰는 기록이 있으면 그 도구 이름, 없으면 그렇다고
+    const only = b.map((k) => liveSkillsOf(before, k)).find((s) => s.size === 1), id = only ? [...only][0]! : null
+    const name = id ? (before.skills ?? []).find((s) => s.id === id)?.name ?? id : null
+    return `원리 기록이 ${MAX_PRINCIPLES}개로 가득 차 있고 모두 지금 있는 도구가 쓰고 있어 이번 원리는 기록에 넣지 못했어요(작품에 넣은 것은 그대로) — ${name ? `도구 "${name}"을(를) 휴지통에서 완전히 지우면 그 도구만 쓰던 기록의 자리가 나요` : '기록마다 도구가 둘 이상 쓰고 있어 도구 하나를 지워서는 자리가 나지 않아요'}`
+  }
   const gone = b.find((k) => !a.some((x) => x.principleId === k.principleId))
-  return gone ? `원리 기록이 ${MAX_PRINCIPLES}개로 가득 차 도구가 쓰지 않는 기록 중 가장 오래 손대지 않은 하나를 비웠어요(되살리기 없음 — 같은 원본 파일을 다시 읽으면 다시 만들어져요): ${gone.claim.slice(0, 60)}` : null
+  return gone ? `원리 기록이 ${MAX_PRINCIPLES}개로 가득 차 도구가 쓰지 않는 기록 중 가장 오래 손대지 않은 하나를 비웠어요(되살리기 없음): ${gone.claim.slice(0, 60)}` : null
 }
 /** 모양만 확인(실행 전 늘 dry-run이 다시 검사). 등록 상태는 시험 기록이 있어야만 유지 — 손으로 고친 파일이 시험 없이 'registered'가 되지 않게 */
 function cleanSkills(v: unknown): { skills?: Skill[] } {
