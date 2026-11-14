@@ -76,7 +76,12 @@ export function mergePlan(base: Project, ours: Project, theirs: Project): MergeI
     const e = T.edges[id]!, b = B.edges[id]
     if (b && sameEnds(b, e)) continue
     if (Object.values(O.edges).some((x) => sameEnds(x, e))) continue // 원래에 이미 같은 연결
-    out.push({ kind: 'edge-add', key: `e+:${id}`, edge: e, label: edgeText(theirs, e), conflict: false })
+    // CW-601 같은 포트 충돌: 하나만 받는 입력을 원래에서도 **다른 곳에 새로 이었으면** 충돌로 보인다(전에는 넣어 보다가 통째로 막혔음 — 무엇이 부딪혔는지 안 보임).
+    // 원래의 그 연결이 갈라질 때부터 있던 것이고 버전이 그것을 뺀 경우(바꿔 끼움)는 충돌이 아님(빼기 + 더하기로 같이 들어감).
+    const port = O.nodes[e.target.nodeId]?.ports.find((q) => q.id === e.target.portId)
+    const held = port && port.accepts !== 'multi' ? Object.values(O.edges).find((x) => x.target.nodeId === e.target.nodeId && x.target.portId === e.target.portId) : undefined
+    const oursNew = held && !Object.values(B.edges).some((x) => sameEnds(x, held))
+    out.push({ kind: 'edge-add', key: `e+:${id}`, edge: e, label: edgeText(theirs, e), conflict: !!oursNew, ...(oursNew ? { note: `원래에서도 이 입력을 다른 곳에 이었어요(지금: ${edgeText(ours, held)}) — 버전 것을 고르면 그 연결을 바꿔 끼워요` } : {}) })
   }
   for (const id of B.edgeOrder) {
     const e = B.edges[id]!, t = T.edges[id]
@@ -156,7 +161,7 @@ export function mergeOps(ours: CommandState, theirs: Project, items: readonly Me
   for (const it of pick) if (it.kind === 'edge-remove' && !removing.has(it.edge.source.nodeId) && !removing.has(it.edge.target.nodeId)) ops.push({ type: 'edge.disconnect', args: { edgeId: it.edge.id } })
   for (const it of pick) if (it.kind === 'node-remove') ops.push({ type: 'node.remove', args: { nodeId: it.nodeId } })
   for (const it of pick) if (it.kind === 'node-add') ops.push({ type: 'node.add', args: { node: structuredClone(theirs.composition.nodes[it.nodeId]!), position: structuredClone(theirs.layout.nodes[it.nodeId] ?? { x: 0, y: 0 }) } })
-  for (const it of pick) if (it.kind === 'edge-add') ops.push({ type: 'edge.connect', args: { edge: structuredClone(it.edge) } })
+  for (const it of pick) if (it.kind === 'edge-add') ops.push({ type: 'edge.connect', args: { edge: structuredClone(it.edge), ...(it.conflict ? { replace: true } : {}) } }) // 충돌을 사람이 버전 쪽으로 골랐을 때만 바꿔 끼움
   for (const it of pick) if (it.kind === 'param') ops.push({ type: 'param.set', args: { nodeId: it.nodeId, paramId: it.paramId, base: it.theirs } })
   for (const it of pick) if (it.kind === 'code' && !removing.has(it.nodeId)) ops.push({ type: 'node.code.set', args: { nodeId: it.nodeId, source: it.theirs } })
   for (const it of pick) if (it.kind === 'rename' && !removing.has(it.nodeId)) ops.push({ type: 'node.rename', args: { nodeId: it.nodeId, label: it.to } })
