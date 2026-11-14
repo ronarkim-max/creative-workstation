@@ -98,3 +98,26 @@ describe('조각 작업대 — 다른 작품에 이식(PK-10)', () => {
     expect(c.carry).toEqual({ 'node-form3d': true }); // STATE-DEFAULT-01: 기본으로 뜯은 순간 상태를 담아 붙임 expect(c.records?.length).toBeGreaterThan(0); expect(c.lineage?.projectId).toBe('artwork-1')
   })
 })
+
+describe('조각 작업대 — 값 칸의 뜻(CW-903)', () => {
+  it('범위 밖·숫자 아님은 붙일 값에 들어가지 않고 이유를 보임(칸을 떠나도 남음) · 맞는 값은 바로 들어감 · Esc는 이유를 지움', () => {
+    const onPaste = vi.fn()
+    render(<FragmentBench item={item([])} onPaste={onPaste} onClose={() => {}} />)
+    const f = screen.getAllByLabelText(/Tension/)[0]! as HTMLInputElement
+    fireEvent.change(f, { target: { value: '99' } })
+    expect(screen.getByTestId('number-field-why').textContent).toMatch(/Tension: 0~40 사이여야 해요 — 그대로 2\.5/)
+    expect(f.getAttribute('aria-invalid')).toBe('true')
+    fireEvent.blur(f)
+    expect(f.value).toBe('2.5')
+    expect(screen.getByTestId('number-field-why')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /고친 대로 작품에 붙이기/ }))
+    expect(JSON.stringify(onPaste.mock.calls[0]![0].params ?? {})).not.toMatch(/99/)
+    fireEvent.keyDown(f, { key: 'Escape' })
+    expect(screen.queryByTestId('number-field-why')).toBeNull()
+    fireEvent.change(f, { target: { value: '7' } })
+    expect(screen.queryByTestId('number-field-why')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /고친 대로 작품에 붙이기/ }))
+    expect(Object.values(onPaste.mock.calls[1]![0].params ?? {}).map((o) => Object.values(o as object)).flat()).toContain(7)
+  })
+})
+

@@ -25,7 +25,7 @@ for (const [name, viewport, deviceScaleFactor] of [['retina 2배(1440×900)', { 
       await expect(panel).toContainText('3D 형태의 한 자리')
       await expect(panel).toContainText('앱 그림(WebGL)')
       await expect(panel).toContainText('3D 형태 (실제 표면 계산)')
-      expect(await page.evaluate(() => devicePixelRatio)).toBe(deviceScaleFactor)
+      expect(await page.evaluate(() => (globalThis as unknown as { devicePixelRatio: number }).devicePixelRatio)).toBe(deviceScaleFactor)
     })
   })
 }

@@ -105,7 +105,7 @@ export function FragmentBench({ item, onPaste, onClose, project, onAssemble, rec
     <ul className="bench-nodes">{nodes.map((n) => <li key={n.id}><b>{n.label}</b>
       {isJsBox(n) && <BenchJsEditor node={n} text={js[n.id] ?? n.js.source} onText={(t) => setJs((x) => ({ ...x, [n.id]: t }))} />}
       {n.code?.lang === 'expr' && <label className="bench-code">식<input aria-label={`${n.label} 식`} value={code[n.id] ?? n.code.source} onChange={(e) => setCode((c) => ({ ...c, [n.id]: e.target.value }))} spellCheck={false} /></label>}
-      <span className="bench-params">{n.params.filter((q) => q.id !== 'seed').map((q) => <label key={q.id}>{q.label}<input type="number" aria-label={`${n.label} ${q.label}`} step="any" min={q.min} max={q.max} value={params[n.id]?.[q.id] ?? q.base} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) setParams((p) => ({ ...p, [n.id]: { ...p[n.id], [q.id]: v } })) }} /></label>)}</span></li>)}</ul>
+      <span className="bench-params">{n.params.filter((q) => q.id !== 'seed').map((q) => <BenchParam key={q.id} label={`${n.label} ${q.label}`} name={q.label} min={q.min} max={q.max} value={params[n.id]?.[q.id] ?? q.base} onValue={(v) => setParams((p) => ({ ...p, [n.id]: { ...p[n.id], [q.id]: v } }))} />)}</span></li>)}</ul>
     {closure.sockets.length > 0 && <>
       <h3>잘린 입력 <span className="muted">비우면 0(안 이음) · 조절 입력만 숫자로 구동</span></h3>
       <ul className="bench-sockets">{closure.sockets.map((s) => <li key={socketKey(s.nodeId, s.portId)}><span>{s.label} <span className="muted">원래 {s.from}에서 · {s.domain}</span></span>
@@ -150,6 +150,17 @@ export function FragmentBench({ item, onPaste, onClose, project, onAssemble, rec
 }
 
 /** PK-09 원래와 같은가: 출력마다 구간 띠 + 수치 + 근거 · 담지 못한 구간 · 소리 같은 샘플 대조 · 고친 조각을 원래 입력으로 돌린 차이 */
+/** CW-903(11-14): 작업대 값 칸도 Inspector·NumberField와 같은 뜻 — 범위 밖·숫자 아님은 반영하지 않고 이유를 보임(원래 값 그대로).
+ * 전에는 범위 밖 값이 그대로 담겨, 붙일 때 명령 층이 'out-of-range'로 붙이기 전체를 거절했음(어느 칸 때문인지 작업대에서 안 보임). 치는 대로 바로 반영(작업대는 붙이기 전 초안이라 Undo는 붙인 한 번). */
+function BenchParam({ label, name, min, max, value, onValue }: { label: string; name: string; min: number; max: number; value: number; onValue: (v: number) => void }) {
+  const [text, setText] = useState<string | null>(null), [left, setLeft] = useState<string | null>(null)
+  const v = text === null ? value : Number(text), now = text === null || text.trim() === '' ? null : !Number.isFinite(v) ? '숫자가 아니에요' : v < min || v > max ? `${min}~${max} 사이여야 해요` : null, bad = now ?? left
+  return <label>{name}<input type="number" aria-label={label} step="any" min={min} max={max} aria-invalid={bad ? true : undefined} value={text ?? value}
+    onChange={(e) => { const t = e.target.value, n = Number(t); setText(t); setLeft(null); if (t.trim() !== '' && Number.isFinite(n) && n >= min && n <= max) onValue(n) }}
+    onBlur={() => { setLeft(now); setText(null) }} onKeyDown={(e) => { if (e.key === 'Escape' && (text !== null || left)) { e.stopPropagation(); setText(null); setLeft(null) } }} />
+    {bad && <small className="conflict" role="status" data-testid="number-field-why">{name}: {bad} — 그대로 {value}</small>}</label>
+}
+
 function Fidelity({ fid, traj }: { fid: { check: TrajectoryReplay; drive: TrajectoryReplay | null }; traj: NonNullable<NonNullable<LibraryItem['object']>['trajectory']> }) {
   const { check, drive } = fid, from = traj.window.from, to = traj.window.to
   return <section className="bench-fidelity" data-testid="bench-fidelity" aria-label="원래와 같은가" data-mode={check.mode}>
