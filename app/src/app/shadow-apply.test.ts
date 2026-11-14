@@ -58,4 +58,20 @@ describe('다음 마디에 적용 예약', () => {
     resultClock.tick(2.9)
     expect(d2).toContain('취소')
   })
+  it('SHADOW-TICK-01: 느린 화면(바퀴 0.1초)이 마디 경계 4.00초를 4.05초에 처음 닿아도 그 바퀴에서 적용 — 알림에 목표·실제·지연량 · 6.00초로 밀리지 않음', () => {
+    const { p, n, q } = first(), store = createDocumentStore(p)
+    const next = Math.min(q.max ?? q.base + 1, q.base + ((q.max ?? q.base + 1) - (q.min ?? q.base)) * 0.3)
+    resultClock.tick(2.45)
+    let done = '', times = 0
+    const r = scheduleAt(store, transaction([{ type: 'param.set', args: { nodeId: n.id, paramId: q.id, base: next } }], '예약'), 'bar', on, 'defer', (_t, text) => { done = text; times++ })
+    expect(r.ok && r.ticket.target).toBeCloseTo(4, 9)
+    const val = () => store.getCommittedState().document.composition.nodes[n.id]!.params.find((x) => x.id === q.id)!.base
+    for (let k = 1; k <= 15; k++) resultClock.tick(2.45 + 0.1 * k) // … 3.95
+    expect(val()).toBe(q.base); expect(done).toBe('')
+    resultClock.tick(4.05)
+    expect(val()).toBeCloseTo(next, 9)
+    expect(done).toContain('목표 4.00초'); expect(done).toContain('실제 4.05초(+0.05초'); expect(done).not.toContain('미룬')
+    for (let k = 1; k <= 25; k++) resultClock.tick(4.05 + 0.1 * k) // 6초를 지나도 다시 적용·알림 없음
+    expect(times).toBe(1); expect(store.getHistory().past).toHaveLength(1)
+  })
 })
