@@ -254,5 +254,8 @@
 | JS-BOX-01 자유 JS 상자(ADR-02 ③ 첫 조각 · QuickJS 격리 · 조절값용 · 두 단계 — 새 패키지 **USER_APPROVED 11-13**) | 구현 — 실제 AI 코드·사용자 PC 미검증 · 임시 선택(ASSUMPTION) 있음 | unit(진짜 QuickJS) · e2e(실제 Chromium Worker · 배포본 CSP) · 묶인 앱 · Codex 1차 FAIL → 고침 → 2차 PASS-WITH-NOTES | PR #100 본문 | `pk-reports/JS-BOX-01.md` |
 | EXPR-WASM-01 식을 우리가 짠 WebAssembly로(ADR-02 ② 소리 쪽 · CSP 한 낱말 — **USER_APPROVED 11-13**) | 구현 — 귀·사용자 PC 미검증 · 그림(GLSL) 쪽 안 함 | unit(해석기와 비트까지) · e2e(실제 Chromium 소리 스레드) · 묶인 앱 · Codex PASS-WITH-NOTES | PR #100 본문 | `pk-reports/EXPR-WASM-01.md` |
 | EXPR-PICTURE-01 식 그림(ADR-02 ② 그림 쪽 · 사용자 21번 (가) 확정 11-13 20:13 — `u`·`v` 그림 식에서만) | 구현 — 사용자 PC GPU·눈으로 보기 미검증 · 한 화면 한 장(결과 그림 입력이 하나만 받음) | unit(좌표·거절·저장) · e2e(진짜 Chromium · 소프트웨어 GL 픽셀 색 · CPU 대체 · 이유 줄) · 큰 비교 도구 따로 | `CURRENT_STATE.md` EXPR-PICTURE-01 |
+| MAXPAT-FILE-ENTRY-01 Max 파일의 원리(PK-15 요청 4절 화면 입구 · 11-14) | 구현 — 파일 읽기(실행본은 원본 옆 사본) → 원리 후보 → 작품에 넣기 → 도구 → 다른 작품. 조각 라이브러리·새 패치 내보내기·실행 중 비교는 아직 | unit 6 · e2e 3(fixture 패치 · 가짜 데스크톱) | 실제 Max 패치·Windows 실행본 미검증(요청 표 23번) | 부분 완료 | 사용자 패치 · 실제 Max 값 비교 |
+| PACKAGED-NEW-01 묶인 앱 검사에 식 그림·자유 JS 재현(11-14) | `e2e/save.ts` · 묶인 앱 목록에 두 시험 | 묶인 앱(Linux Electron) 4/4 | 운영체제 저장 창·디스크 쓰기는 안 봄 | 완료(그 범위) | Windows 실행본에서 저장 창 |
+| JS-BOX-REPLAY-02 조각 작업대에서 고친 자유 코드로 다시 계산 | 미구현(남은 작업 — 수용 조건 확인 11-14: 필수로 판단) | — | — | 미구현 | — |
 | JS-BOX-REPLAY-01 화면 검증(자유 JS 다시 돌려 견주기) | (A) 기록 재현 구현·화면 검증 · **(B) 고친 코드로 다시 계산 없음(남은 범위)** | e2e(조각 작업대 단추 · 난수 글 EXACT · 승인 전 0 · 새로 연 앱) | `CURRENT_STATE.md` JS-BOX-REPLAY-01 |
 

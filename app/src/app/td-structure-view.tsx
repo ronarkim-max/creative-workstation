@@ -16,6 +16,7 @@ import type { DocumentStore } from '../model/history.ts'
 import { type KnowledgeRecord } from '../loop/blend-toe-knowledge.ts'
 import { BridgeLive, LiveClipMaker, LiveGrooveTaker, LiveInputTaker, MaxRuleTaker } from './structure-live-takers.tsx'
 import { PrincipleTaker } from './principle-taker.tsx'
+import { MaxpatFileTaker } from './maxpat-file-taker.tsx'
 
 const SOURCE_TEXT: Record<StructureSource, { name: string; unit: string; refs: string; empty: string }> = {
   td: { name: 'TouchDesigner', unit: 'OP', refs: '식 안의 op() 참조', empty: 'TD에서 설치 스크립트를 실행하면 결과 화면 그림을 만드는 실제 구조가 여기 보여요.' },
@@ -336,7 +337,7 @@ export function StructureArea({ ours, onTear, project, store, onPrinciple }: { o
   const blender = useSyncExternalStore(structureStores.blender.subscribe, structureStores.blender.get)
   const ableton = useSyncExternalStore(structureStores.ableton.subscribe, structureStores.ableton.get)
   const maxp = useSyncExternalStore(structureStores.max.subscribe, structureStores.max.get)
-  const [tab, setTab] = useState<'ours' | 'combined' | StructureSource>('ours')
+  const [tab, setTab] = useState<'ours' | 'combined' | 'maxfile' | StructureSource>('ours')
   // 결과 화면의 "이 화면을 만드는 실제 구조 보기" 요청이 오면 그 탭으로
   const request = useSyncExternalStore(structureTabRequest.subscribe, structureTabRequest.get)
   const [seen, setSeen] = useState(0)
@@ -344,7 +345,8 @@ export function StructureArea({ ours, onTear, project, store, onPrinciple }: { o
   // R0-PICK-TRACE-01: 요청이 실은 경로는 그 출처의 구조 화면에만 넘긴다. 사람이 탭을 손으로 바꾸면 그 요청은 끝(되살아나지 않음).
   const want = request && request.path !== undefined && request.source === tab ? { n: request.n, path: request.path } : null
   const choose = (t: typeof tab) => { if (request) structureTabRequest.settle(request.n); setTab(t) }
-  if (!td && !blender && !ableton && !maxp) return <>{ours}</>
+  // MAXPAT-FILE-ENTRY-01: "Max 파일"은 연결 없이도 쓰므로(파일에서 읽음) 탭 줄은 늘 보인다(ASSUMPTION — 자리·모양은 디자인 단계에서 다시)
+  if (!store && !td && !blender && !ableton && !maxp) return <>{ours}</>
   return <div className="structure-area">
     <nav className="structure-tabs" aria-label="구조 고르기">
       <button aria-pressed={tab === 'ours'} onClick={() => choose('ours')}>우리 구조</button>
@@ -352,9 +354,11 @@ export function StructureArea({ ours, onTear, project, store, onPrinciple }: { o
       {blender && <button aria-pressed={tab === 'blender'} onClick={() => choose('blender')}>Blender 실제 구조</button>}
       {ableton && <button aria-pressed={tab === 'ableton'} onClick={() => choose('ableton')}>Ableton 실제 구조</button>}
       {maxp && <button aria-pressed={tab === 'max'} onClick={() => choose('max')}>Max 실제 구조</button>}
+      {store && <button aria-pressed={tab === 'maxfile'} onClick={() => choose('maxfile')} title="Max 패치 파일(.maxpat)에서 생성 관계를 읽어 작품에 넣기 — Max가 켜져 있지 않아도 돼요">Max 파일</button>}
       {td && blender && <button aria-pressed={tab === 'combined'} onClick={() => choose('combined')}>결합 · TD ⇄ Blender</button>}
     </nav>
     <div className="structure-area-body" hidden={tab !== 'ours'}>{ours}</div>
+    {tab === 'maxfile' && store && <div className="structure-area-body"><MaxpatFileTaker store={store} onPrinciple={onPrinciple} /></div>}
     {tab === 'combined' && td && blender && <div className="structure-area-body"><CombinedView /></div>}
     {(tab === 'td' || tab === 'blender') && <div className="structure-area-body">{store && <PrincipleTaker key={`principle-${tab}`} source={tab} store={store} onPrinciple={onPrinciple} />}<TdStructureView key={tab} source={tab} onTear={onTear} want={want} /></div>}
     {(tab === 'ableton' || tab === 'max') && <div className="structure-area-body"><BridgeLive k={tab} />{tab === 'ableton' && project && ableton && <LiveClipMaker project={project} ops={ableton.structure.ops} />}{tab === 'ableton' && project && ableton && store && <LiveGrooveTaker project={project} ops={ableton.structure.ops} store={store} />}{tab === 'ableton' && project && ableton && store && <LiveInputTaker project={project} ops={ableton.structure.ops} store={store} />}{tab === 'max' && maxp && store && project && <MaxRuleTaker ops={maxp.structure.ops} store={store} project={project} />}<TdStructureView key={tab} source={tab} onTear={onTear} want={want} /></div>}
