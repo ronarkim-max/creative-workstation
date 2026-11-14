@@ -2,7 +2,8 @@
  * PD-12 CW-402 Shadow 준비→arm→commit을 **앱에서 실제로** 쓰는 곳(GAP-008 SHADOW-LATE-01: 늦으면 기본 'defer'(다음 경계로) · 취소·가능한 즉시는 직접 고름).
  * 검토 중인 변경(AI 제안 등)을 "다음 박/다음 마디"에 적용하도록 예약한다. 시계 = 결과 화면 바퀴의 결과 시계(result-clock).
  * 적용은 그 문서의 진짜 기록(store.dispatch, 실행 취소 한 칸) — 그사이 사람이 같은 곳을 바꿨으면 적용하지 않고 'conflict'(덮어쓰지 않음).
- * 정직: 적용 단위는 결과 바퀴(약 16ms), 샘플 정확 아님 · 박자는 작품의 앱 안 템포(Ableton Link·MIDI clock 아님).
+ * SHADOW-TICK-01(2026-11-14): 준비가 제때 끝났으면 바퀴가 경계를 조금 지나 닿아도 그 바퀴에서 한 번 적용하고 지연량을 알림에 적는다(다음 마디로 밀지 않음).
+ * 정직: 적용 단위는 결과 바퀴(약 16ms, 느린 화면에서는 더 큼), 샘플 정확 아님 · 박자는 작품의 앱 안 템포(Ableton Link·MIDI clock 아님).
  */
 import type { DocumentStore } from '../model/history.ts'
 import type { Transaction } from '../model/commands.ts'
@@ -33,7 +34,8 @@ export function scheduleAt(store: DocumentStore, tx: Transaction, when: ApplyWhe
       if (x.id !== t.id) continue
       off()
       const at = (s?: { value: number }) => (s ? `${s.value.toFixed(2)}초` : '?')
-      onDone(x, x.state === 'committed' ? `적용했어요 — 목표 ${at(x.times.target)} · 실제 ${at(x.times.committed)} · 실행 취소 한 칸`
+      const late = x.times.lateBy ?? 0, moved = x.times.deferred ? ` · ${x.times.deferred}번 미룬 뒤` : ''
+      onDone(x, x.state === 'committed' ? `적용했어요 — 목표 ${at(x.times.target)} · 실제 ${at(x.times.committed)}${late >= 0.005 ? `(+${late.toFixed(2)}초 — 화면 바퀴가 그때 닿음)` : ''}${moved} · 실행 취소 한 칸`
         : x.state === 'conflict' ? `적용하지 않았어요 — 그사이 같은 곳이 바뀌었어요(${(x.conflictKeys ?? []).length}곳), 손 조작을 덮어쓰지 않음`
         : x.state === 'late-cancelled' ? '늦어서 취소했어요(원본 그대로)' : `적용하지 않았어요(${x.state})`)
     }
