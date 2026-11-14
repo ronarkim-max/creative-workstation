@@ -99,6 +99,15 @@ pub struct ScheduleResult {
 }
 
 impl ScheduleResult {
+    /// 받는 쪽 검사(serde가 못 막는 관계): 적용이면 actualFrame 있음 · 아니면 null · deferred-applied면 미룬 수 ≥ 1 · 판 = 1 (TS checkResult와 같은 규칙)
+    pub fn validate(&self) -> Result<(), String> {
+        if self.v != SCHEMA_VERSION { return Err(format!("schema-version: {}", self.v)) }
+        let applied = matches!(self.status, Status::Applied | Status::DeferredApplied);
+        if applied != self.actual_frame.is_some() { return Err("적용했으면 actualFrame이 있고, 적용 안 했으면 null".into()) }
+        if self.status == Status::DeferredApplied && self.deferred == 0 { return Err("deferred-applied면 미룬 수 ≥ 1".into()) }
+        if self.request_id.is_empty() || self.request_id.len() > MAX_REQUEST_ID { return Err("requestId".into()) }
+        Ok(())
+    }
     pub fn reason_code(&self) -> Option<&str> {
         self.reason.as_deref().map(|r| r.split(':').next().unwrap_or(r))
     }

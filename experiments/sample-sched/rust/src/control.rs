@@ -64,6 +64,8 @@ impl SchedControl {
         let id = val.get("requestId").and_then(|x| x.as_str()).unwrap_or("").to_string();
         let v = val.get("v").and_then(|x| x.as_u64());
         if v != Some(SCHEMA_VERSION as u64) { return Some(reject(&id, None, None, None, format!("schema-version: v={} 모름(아는 판 {})", val.get("v").map(|x| x.to_string()).unwrap_or("없음".into()), SCHEMA_VERSION))) }
+        // 같은 견본 시험(fixtures/bad-req-missing-late)이 찾음: serde 기본값으로 late가 빠져도 defer로 받던 것 — TIME-01은 늦음 정책을 명시적으로(빠지면 거절)
+        if val.get("kind").and_then(|x| x.as_str()) == Some("schedule") && val.get("late").is_none() { return Some(reject(&id, None, None, None, "missing-field: late(defer|cancel|asap) — TIME-01 늦음 정책은 명시적으로".into())) }
         match serde_json::from_value::<ScheduleRequest>(val) { Ok(r) => self.submit(&r), Err(e) => Some(reject(&id, None, None, None, format!("parse: {e}"))) }
     }
 
