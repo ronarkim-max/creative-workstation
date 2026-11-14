@@ -1,0 +1,217 @@
+{
+ "when": "2026-11-14T13:34:43.743Z",
+ "grade": "node:test 실험(진짜 Rust 실행기 · 실시간 흉내 · 장치 없음 · 이 기계)",
+ "clockRttMs": {
+  "min": 0.137864,
+  "p50": 0.256822,
+  "max": 6.506179
+ },
+ "rows": [
+  {
+   "case": "앞 100ms",
+   "id": "on-0",
+   "target": 4800,
+   "status": "applied",
+   "actual": 4800
+  },
+  {
+   "case": "앞 100ms",
+   "id": "on-1",
+   "target": 9920,
+   "status": "applied",
+   "actual": 9920
+  },
+  {
+   "case": "앞 100ms",
+   "id": "on-2",
+   "target": 14912,
+   "status": "applied",
+   "actual": 14912
+  },
+  {
+   "case": "앞 100ms",
+   "id": "on-3",
+   "target": 19904,
+   "status": "applied",
+   "actual": 19904
+  },
+  {
+   "case": "앞 100ms",
+   "id": "on-4",
+   "target": 24768,
+   "status": "applied",
+   "actual": 24768
+  },
+  {
+   "case": "앞 100ms",
+   "id": "on-5",
+   "target": 29760,
+   "status": "applied",
+   "actual": 29760
+  },
+  {
+   "case": "앞 100ms",
+   "id": "on-6",
+   "target": 34752,
+   "status": "applied",
+   "actual": 34752
+  },
+  {
+   "case": "앞 100ms",
+   "id": "on-7",
+   "target": 39744,
+   "status": "applied",
+   "actual": 39744
+  },
+  {
+   "case": "앞 100ms",
+   "id": "on-8",
+   "target": 44736,
+   "status": "applied",
+   "actual": 44736
+  },
+  {
+   "case": "앞 100ms",
+   "id": "on-9",
+   "target": 49600,
+   "status": "applied",
+   "actual": 49600
+  },
+  {
+   "case": "앞 100ms",
+   "id": "on-10",
+   "target": 54592,
+   "status": "applied",
+   "actual": 54592
+  },
+  {
+   "case": "앞 100ms",
+   "id": "on-11",
+   "target": 59712,
+   "status": "applied",
+   "actual": 59712
+  },
+  {
+   "case": "앞 100ms",
+   "id": "on-12",
+   "target": 64704,
+   "status": "applied",
+   "actual": 64704
+  },
+  {
+   "case": "앞 100ms",
+   "id": "on-13",
+   "target": 69824,
+   "status": "applied",
+   "actual": 69824
+  },
+  {
+   "case": "앞 100ms",
+   "id": "on-14",
+   "target": 74816,
+   "status": "applied",
+   "actual": 74816
+  },
+  {
+   "case": "40ms 막힘 · defer",
+   "id": "late-defer-0",
+   "target": 75376,
+   "status": "deferred-applied",
+   "actual": 99376,
+   "deferred": 1
+  },
+  {
+   "case": "40ms 막힘 · defer",
+   "id": "late-defer-1",
+   "target": 99824,
+   "status": "deferred-applied",
+   "actual": 123824,
+   "deferred": 1
+  },
+  {
+   "case": "40ms 막힘 · defer",
+   "id": "late-defer-2",
+   "target": 124272,
+   "status": "deferred-applied",
+   "actual": 148272,
+   "deferred": 1
+  },
+  {
+   "case": "40ms 막힘 · defer",
+   "id": "late-defer-3",
+   "target": 148720,
+   "status": "deferred-applied",
+   "actual": 172720,
+   "deferred": 1
+  },
+  {
+   "case": "40ms 막힘 · cancel",
+   "id": "late-cancel-0",
+   "target": 173040,
+   "status": "late-cancelled",
+   "actual": null,
+   "deferred": 0
+  },
+  {
+   "case": "40ms 막힘 · cancel",
+   "id": "late-cancel-1",
+   "target": 175216,
+   "status": "late-cancelled",
+   "actual": null,
+   "deferred": 0
+  },
+  {
+   "case": "40ms 막힘 · cancel",
+   "id": "late-cancel-2",
+   "target": 177392,
+   "status": "late-cancelled",
+   "actual": null,
+   "deferred": 0
+  },
+  {
+   "case": "40ms 막힘 · cancel",
+   "id": "late-cancel-3",
+   "target": 179568,
+   "status": "late-cancelled",
+   "actual": null,
+   "deferred": 0
+  },
+  {
+   "case": "40ms 막힘 · asap",
+   "id": "late-asap-0",
+   "target": 181744,
+   "status": "applied",
+   "actual": 183424,
+   "deferred": 0
+  },
+  {
+   "case": "40ms 막힘 · asap",
+   "id": "late-asap-1",
+   "target": 183920,
+   "status": "applied",
+   "actual": 185600,
+   "deferred": 0
+  },
+  {
+   "case": "40ms 막힘 · asap",
+   "id": "late-asap-2",
+   "target": 186096,
+   "status": "applied",
+   "actual": 187776,
+   "deferred": 0
+  },
+  {
+   "case": "40ms 막힘 · asap",
+   "id": "late-asap-3",
+   "target": 188272,
+   "status": "applied",
+   "actual": 189952,
+   "deferred": 0
+  },
+  {
+   "case": "재시작 전 예약",
+   "id": "far",
+   "status": "stale-epoch"
+  }
+ ]
+}
