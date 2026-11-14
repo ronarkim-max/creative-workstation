@@ -96,6 +96,11 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
     userMoved.current = !!want // 처음 가는 보기는 그 칸 크기에 맞춰 다시 맞춤(PANE-REFIT), 다녀온 보기는 그때 화면 그대로
     if (want) window.requestAnimationFrame(() => { void f.setViewport(want) })
   }, [viewKey, store])
+  // CW-904: 앱을 닫거나 새로 고칠 때 지금 화면을 한 번 더 남긴다(옮긴 직후에 닫아도 — 옮김 끝 알림은 한 박자 늦게 옴)
+  useEffect(() => {
+    const save = () => { const f = flow.current; if (f && userMoved.current) keepViewport(store, shownKey.current, f.getViewport()) }
+    window.addEventListener('pagehide', save); return () => window.removeEventListener('pagehide', save)
+  }, [store])
   // NODE-REVEAL(real-app 2026-11-07): 고른 노드가 화면 밖이면(새로 추가한 노드, 작품 목록에서 고른 노드) 그 노드로 옮겨 보여 준다 — 확대는 그대로.
   useEffect(() => {
     if (!selectedId) return
