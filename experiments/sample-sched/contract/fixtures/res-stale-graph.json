@@ -1,0 +1,11 @@
+{
+ "v": 1,
+ "requestId": "r-6",
+ "graphVersion": 11,
+ "clockEpoch": 0,
+ "status": "stale-graph",
+ "targetFrame": 96000,
+ "actualFrame": null,
+ "deferred": 0,
+ "reason": "stale-graph: 지금 판 12 > 예약 판 11"
+}

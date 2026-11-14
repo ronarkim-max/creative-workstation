@@ -1,0 +1,11 @@
+{
+ "v": 1,
+ "requestId": "r-5",
+ "graphVersion": 12,
+ "clockEpoch": 0,
+ "status": "stale-epoch",
+ "targetFrame": 96000,
+ "actualFrame": null,
+ "deferred": 0,
+ "reason": "stale-epoch: 장치 다시 시작(세대 0 → 1)"
+}

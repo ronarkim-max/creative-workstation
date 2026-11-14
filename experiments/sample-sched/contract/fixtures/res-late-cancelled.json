@@ -1,0 +1,11 @@
+{
+ "v": 1,
+ "requestId": "r-4",
+ "graphVersion": 12,
+ "clockEpoch": 0,
+ "status": "late-cancelled",
+ "targetFrame": 48000,
+ "actualFrame": null,
+ "deferred": 0,
+ "reason": "late: 도착 48130 > 목표 48000 — 취소(원본 유지)"
+}

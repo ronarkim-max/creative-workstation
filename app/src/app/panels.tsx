@@ -9,6 +9,7 @@ import type { DocumentStore } from '../model/history.ts'
 import { resourceKey } from '../model/commands.ts'
 import { createProposal, dryRun, applyProposal, forkExperiment, proposalFromExperiment, type Experiment, type Proposal } from '../model/session.ts'
 import { LATE_LABEL, scheduleAt, type ApplyWhen } from './shadow-apply.ts'
+import { readSampleSched, scheduleOnAudio, schedEngine, writeSampleSched } from './sched-audio.ts'
 import type { LatePolicy } from '../loop/shadow.ts'
 import { timingOf } from '../loop/scene.ts'
 import { transaction } from './editing.ts'
@@ -35,6 +36,8 @@ interface Props {
 }
 export function WorkPanels({ store, original, experiment, selectedId, onExperiment, onError, aiRequest = null, onCloseAI, onLawVariants, autoPlan = null, onAutoPlanTaken }: Props) {
   const [pending, setPending] = useState<{ proposal: Proposal; target: DocumentStore; description: string } | null>(null)
+  /** 31번: 샘플 정확 예약이 기다리는 동안만 — 예약 취소 단추 */
+  const [waiting, setWaiting] = useState<{ id: string; cancel: () => void } | null>(null)
   const [checked, setChecked] = useState<string[]>([]), [notice, setNotice] = useState('')
   const [instruction, setInstruction] = useState('Mapper의 Amount를 0.8로 바꿔 줘'), [aiBusy, setAiBusy] = useState(false)
   const [applySetting, setApplySetting] = useState<AIApplySetting>(readApplySetting)
@@ -198,10 +201,10 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     <label className="ai-apply-setting">AI 적용<select aria-label="AI 적용 방식" value={applySetting} onChange={(e) => { const v = e.target.value as AIApplySetting; setApplySetting(v); writeApplySetting(v) }}>{Object.entries(AI_APPLY_SETTINGS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></label>
     {!window.creativeConnections && <p className="muted">실제 AI 연결은 독립 실행 프로그램에서 사용합니다.</p>}
   </>
-  const reviewBody = !pending ? <p>{notice || '제안을 만들면 변경 내용을 여기서 검토할 수 있습니다.'}</p> : <>
+  const reviewBody = !pending ? <><p>{notice || '제안을 만들면 변경 내용을 여기서 검토할 수 있습니다.'}</p>{waiting && <button onClick={() => waiting.cancel()}>예약 취소</button>}</> : <>
     <p>{pending.description}</p><small>기준 수정 {pending.proposal.baseRevision} · 쓰기 범위 {pending.proposal.scope.length}개</small>
     {review?.status === 'ready' && <button onClick={() => apply()}>적용</button>}
-    {review?.status === 'ready' && <ScheduleApply pending={pending} onScheduled={(text) => { setPending(null); setNotice(text) }} onDone={(text) => { setNotice(text); appNotice(text) }} onError={onError} />}
+    {review?.status === 'ready' && <ScheduleApply pending={pending} onScheduled={(text, w) => { setPending(null); setNotice(text); setWaiting(w ?? null) }} onDone={(text, id) => { setWaiting((x) => (x && x.id === id ? null : x)); setNotice(text); appNotice(text) }} onError={onError} />}
     {review?.status === 'needs-confirmation' && <><p className="conflict">현재 문서와 충돌하거나 새 실행 차단이 생겼습니다.</p><pre>{[...review.conflicts, ...review.newBlocked].join('\n')}</pre><button onClick={() => apply(review.revision)}>현재 변경을 확인하고 적용</button></>}
     {review?.status === 'failed' && <p className="conflict">{review.error.message}</p>}
     {review?.status === 'deferred' && <p>조절이 끝난 뒤 적용할 수 있습니다.</p>}
@@ -261,10 +264,21 @@ export function LocalModelPicker() {
 }
 
 /** PD-12 CW-402·GAP-008: 검토한 변경을 다음 박·마디에 적용 예약(Shadow 준비→arm→commit). 늦으면 기본 = 다음 경계로(SHADOW-LATE-01) */
-function ScheduleApply({ pending, onScheduled, onDone, onError }: { pending: { proposal: Proposal; target: DocumentStore }; onScheduled: (text: string) => void; onDone: (text: string) => void; onError: (m: string) => void }) {
+function ScheduleApply({ pending, onScheduled, onDone, onError }: { pending: { proposal: Proposal; target: DocumentStore }; onScheduled: (text: string, waiting?: { id: string; cancel: () => void }) => void; onDone: (text: string, id?: string) => void; onError: (m: string) => void }) {
   const [when, setWhen] = useState<ApplyWhen>('bar')
   const [late, setLate] = useState<LatePolicy>('defer')
+  // 31번(11-15): 샘플 정확 스위치 — 기본 꺼짐 · Windows 실기기 확인(요청 표 32) 전 실험. 켜면 소리 목소리를 샘플 정확 처리기로 바꿈
+  const [exact, setExact] = useState(() => schedEngine()?.getSampleSched() ?? readSampleSched())
   const timing = timingOf(pending.target.getSnapshot().document)
+  const go = () => {
+    const legacy = (prefix = '') => { const r = scheduleAt(pending.target, pending.proposal.transaction, when, timing, late, (_t, text) => onDone(text)); if (r.ok) onScheduled(prefix + r.text); else onError(r.reason) }
+    if (!exact) return legacy()
+    // 예약 취소 단추는 그 예약의 것 — 먼저 걸어 둔 다른 예약이 끝나도 이 예약의 단추를 지우지 않게(시험이 찾음)
+    let id = ''
+    const a = scheduleOnAudio(pending.target, pending.proposal.transaction, when, timing, late, (_t, text) => onDone(text, id))
+    if (a.ok) { id = a.schedule.request.requestId; return onScheduled(a.schedule.text, { id, cancel: () => a.schedule.cancel() }) }
+    legacy(`샘플 정확 길을 못 써서 지금 길(화면 바퀴)로 — ${a.reason} · `) // 몰래 바꾸지 않음: 왜 지금 길인지 알림에
+  }
   return <div className="schedule-apply" role="group" aria-label="박자에 맞춰 적용">
     <select aria-label="적용 시점" value={when} onChange={(e) => setWhen(e.target.value as ApplyWhen)} disabled={!timing.on}>
       <option value="beat">다음 박에</option><option value="bar">다음 마디에</option>
@@ -272,8 +286,10 @@ function ScheduleApply({ pending, onScheduled, onDone, onError }: { pending: { p
     <select aria-label="늦으면" value={late} onChange={(e) => setLate(e.target.value as LatePolicy)} disabled={!timing.on}>
       {(Object.keys(LATE_LABEL) as LatePolicy[]).map((k) => <option key={k} value={k}>{LATE_LABEL[k]}</option>)}
     </select>
+    <label title="FM 변조 비·변조 지수 바꾸기를 오디오 시계의 샘플 번호로 예약해 그 샘플에서 한 번 바꿔요(AudioWorklet). Windows 실기기 확인 전 실험 — 끄면 지금 길(화면 바퀴)">
+      <input type="checkbox" checked={exact} onChange={(e) => { const on = e.target.checked; setExact(on); writeSampleSched(on); schedEngine()?.setSampleSched(on) }} /> 샘플 정확(실험)</label>
     {!timing.on && <button onClick={() => { const r = pending.target.dispatch(transaction([{ type: 'timing.set', args: { timing: { ...timing, on: true } } }], `박자: ${timing.bpm} BPM · ${timing.beatsPerBar}박`)); if (!r.ok) onError(r.error.message) }}>박자 켜기({timing.bpm} BPM)</button>}
     <button disabled={!timing.on} title={timing.on ? `작품 박자 ${timing.bpm} BPM · ${timing.beatsPerBar}박(앱 안 시계)` : '작품의 박자를 켜면 쓸 수 있어요(결과 → 버전 막대 → 장면)'}
-      onClick={() => { const r = scheduleAt(pending.target, pending.proposal.transaction, when, timing, late, (_t, text) => onDone(text)); if (r.ok) onScheduled(r.text); else onError(r.reason) }}>박자에 맞춰 적용</button>
+      onClick={go}>박자에 맞춰 적용</button>
   </div>
 }

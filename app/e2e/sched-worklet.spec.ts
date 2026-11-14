@@ -1,0 +1,212 @@
+/**
+ * 31번(11-15) 샘플 정확 "다음 박에 FM 변조 바꾸기" — 진짜 Chromium · 진짜 Web Audio · 앱이 실제로 쓰는 처리기 파일(./assets/cw-sched-fm-worklet.js).
+ * A. 엔진 코드 그대로(audio-engine.ts — audio-real.spec과 같은 방식으로 빈 페이지에 실음) + OfflineAudioContext: 그 목소리만의 소리(탭 — 섞기 전)를 샘플 번호와 함께 받아
+ *    "예약한 소리 vs 예약 안 한 소리"가 **처음 달라지는 샘플 = 목표 샘플**인지(한 샘플 뒤로 예약한 것과도 그 샘플에서 다름) · 늦음 defer/cancel/asap · 겹침 · 취소 · 넘겨주기·되돌리기.
+ * B. 진짜 앱 화면(빌드본): 스위치를 켜고 모의 제안(변조 비 한 칸)을 "다음 박에" — 화면이 버벅여도 처리기 결과 = 목표 샘플 · 그때 작품에 적용 · 실행 취소 ·
+ *    "다음 마디에" 예약 뒤 예약 취소 · 소리 장치가 닫히면(장치 재시작) 기다리던 예약 무효 → 다시 켜면 새 세대로 적용 · 스위치를 끄면 지금 길.
+ * 확인 못 함: 실제 장치(WASAPI)의 출력 위치·xrun · 귀로 듣기 — 요청 표 32.
+ */
+import { TAP_WORKLET } from '../src/worklets/cw-tap.ts'
+import { readFileSync } from 'node:fs'
+import { stripTypeScriptTypes } from 'node:module'
+import { expect, test } from './fixtures.ts'
+import { EXPR_VOICE_WORKLET } from '../src/loop/expr-voice.ts'
+import { checkResult } from '../src/loop/sched-msg.ts'
+import { firstArtworkProject } from '../src/loop/artwork.ts'
+import { serializeProject } from '../src/model/format.ts'
+
+const ENGINE = `const EXPR_VOICE_WORKLET = ${JSON.stringify(EXPR_VOICE_WORKLET)}\n` + stripTypeScriptTypes(readFileSync(new URL('../src/app/audio-engine.ts', import.meta.url), 'utf8'), { mode: 'strip' }).replace(/^import .*$/gm, '')
+const ENGINE_SCRIPT = `(() => { const tapWorkletSource = ${JSON.stringify(TAP_WORKLET)}; const workletUrl = (n) => './assets/' + n + '-worklet.js';\n${ENGINE.replace(/^export /gm, '')}\nwindow.FmVoice = FmVoice })()`
+
+const SR = 48000
+type Step = [number, unknown] // [그 샘플에서 렌더를 멈추고(0 = 시작 전) 보낼 것] — 보낼 것: v1 요청 · { handoff: [param, value] } · { release: param } · { kind: 'state' }
+interface Out { sig: number[]; msgs: Record<string, unknown>[] }
+
+/** 우리 엔진(FmVoice)으로 1초를 오프라인으로 그리고, 목소리 'v'의 탭 소리(섞기 전 · 샘플 번호로 맞춤)와 처리기 메시지를 돌려줌 */
+async function render(page: import('@playwright/test').Page, steps: Step[], frames = SR): Promise<Out> {
+  return page.evaluate(async ({ steps, frames, SR }) => {
+    type Ctx = { suspend(t: number): Promise<void>; resume(): Promise<void>; startRendering(): Promise<unknown> }
+    type Eng = { start(): Promise<void>; setSampleSched(on: boolean): void; schedOn(): boolean; schedEngine: string; update(v: Map<string, unknown>): void; setTaps(l: unknown): void; onSched(f: (id: string, m: Record<string, unknown>) => void): () => void; sendSched(id: string, m: unknown): boolean; schedHandoff(id: string, p: string, v: number): void; schedRelease(id: string, p: string): void }
+    const g = globalThis as unknown as { FmVoice: new (make: () => Ctx) => Eng; OfflineAudioContext: new (c: number, n: number, sr: number) => Ctx; setTimeout(f: () => void, ms: number): void }
+    const ctx = new g.OfflineAudioContext(1, frames, SR), e = new (g.FmVoice as unknown as new (make: () => Ctx, o: unknown) => Eng)(() => ctx, { chunk: 4096, pool: 64 }) // 오프라인은 빨리 그려 덩어리를 돌려받기 전에 다 씀 — 넉넉히
+    const sig = new Array<number>(frames).fill(NaN), msgs: Record<string, unknown>[] = []
+    e.setTaps({ context() {}, device() {}, control() {}, chunk(id: string, frame: number, data: Float32Array, n: number) { if (id !== 'v') return; for (let i = 0; i < n; i++) if (frame + i < frames) sig[frame + i] = data[i]! } })
+    e.setSampleSched(true)
+    await e.start()
+    if (!e.schedOn()) throw new Error('처리기 준비 안 됨: ' + e.schedEngine)
+    e.onSched((_id, m) => msgs.push(m))
+    e.update(new Map([['v', { active: true, carrier: 220, ratio: 1, modFreq: 220, index: 2.5, indexBase: 2.5, indexMul: 1, depth: 550 }]]))
+    const wait = (ms: number) => new Promise<void>((r) => g.setTimeout(r, ms))
+    const send = (m: unknown) => {
+      const x = m as { handoff?: [string, number]; release?: string }
+      if (x.handoff) e.schedHandoff('v', x.handoff[0], x.handoff[1]); else if (x.release) e.schedRelease('v', x.release); else e.sendSched('v', m)
+    }
+    for (const [at, m] of steps) {
+      if (at === 0) { send(m); continue }
+      void ctx.suspend(at / SR).then(async () => { send(m); await wait(80); await ctx.resume() })
+    }
+    await wait(80)
+    await ctx.startRendering()
+    await wait(400)
+    return { sig, msgs }
+  }, { steps, frames, SR })
+}
+const req = (id: string, targetFrame: number, more: Record<string, unknown> = {}) => ({ v: 1, kind: 'schedule', requestId: id, graphVersion: 0, clockEpoch: 0, targetFrame, nodeId: 'v', change: { param: 'modRatio', value: 2.5 }, late: 'defer', boundaryFrames: SR / 2, ...more })
+const firstDiff = (a: number[], b: number[], from = 0) => { for (let i = from; i < a.length; i++) if (Number.isFinite(a[i]) && Number.isFinite(b[i]) && a[i] !== b[i]) return i; return -1 }
+const results = (o: Out) => o.msgs.filter((m) => m.kind !== 'state')
+
+test.describe('A 엔진 코드 + 오프라인: 샘플 단위', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/'); await page.setContent('<!doctype html><title>sched check</title>')
+    await page.evaluate(ENGINE_SCRIPT); await page.waitForFunction(() => 'FmVoice' in globalThis)
+  })
+
+  test('정시: 예약한 소리와 안 한 소리가 처음 달라지는 샘플 = 목표(블록 가운데 24000 · 블록 경계 25600) · 한 샘플 뒤 예약과도 그 샘플에서 다름 · 변조 지수도', async ({ page }) => {
+    test.setTimeout(120_000)
+    const base = await render(page, [])
+    expect(base.sig.filter((x) => Number.isFinite(x)).length, '탭이 거의 모든 샘플을 받아야 함').toBeGreaterThan(SR * 0.9)
+    for (const [T, change] of [[24000, { param: 'modRatio', value: 2.5 }], [25600, { param: 'modRatio', value: 3 }], [30000, { param: 'index', value: 6 }]] as const) {
+      const a = await render(page, [[0, req(`a${T}`, T, { change })]]), c = await render(page, [[0, req(`c${T}`, T + 1, { change })]])
+      expect(firstDiff(a.sig, base.sig), `${T}: 예약 안 한 소리와 처음 다른 샘플`).toBe(T)
+      expect(firstDiff(a.sig, c.sig), `${T}: 한 샘플 뒤 예약과 처음 다른 샘플`).toBe(T)
+      const r = results(a); expect(r).toEqual([expect.objectContaining({ status: 'applied', targetFrame: T, actualFrame: T })])
+      for (const m of r) expect(checkResult(m).ok).toBe(true)
+    }
+  })
+
+  test('늦음(렌더를 28800에서 멈추고 목표 24000을 보냄): defer → 다음 박 48000(1번 미룸) · cancel → 소리 그대로 · asap → 닿은 첫 샘플 28800 · 겹친 요청 한 번 · 적용 전 취소', async ({ page }) => {
+    test.setTimeout(120_000)
+    const base = await render(page, [], SR * 1.5)
+    const d = await render(page, [[28800, req('d', 24000)]], SR * 1.5)
+    expect(results(d)).toEqual([expect.objectContaining({ status: 'deferred-applied', actualFrame: 48000, deferred: 1 })]); expect(firstDiff(d.sig, base.sig)).toBe(48000)
+    const c = await render(page, [[28800, req('c', 24000, { late: 'cancel' })]])
+    expect(results(c)).toEqual([expect.objectContaining({ status: 'late-cancelled', actualFrame: null })]); expect(firstDiff(c.sig, base.sig)).toBe(-1)
+    const a = await render(page, [[28800, req('a', 24000, { late: 'asap' })]])
+    expect(results(a)).toEqual([expect.objectContaining({ status: 'applied', targetFrame: 24000, actualFrame: 28800 })]); expect(firstDiff(a.sig, base.sig)).toBe(28800)
+    const dup = await render(page, [[0, req('h', 30000)], [0, req('h', 31000, { change: { param: 'modRatio', value: 9 } })]])
+    expect(results(dup).map((m) => m.status)).toEqual(['duplicate', 'applied']); expect(firstDiff(dup.sig, base.sig)).toBe(30000)
+    const x = await render(page, [[0, req('x', 40000)], [12800, { v: 1, kind: 'cancel', requestId: 'x', graphVersion: 0, clockEpoch: 0 }]])
+    expect(results(x)).toEqual([expect.objectContaining({ status: 'cancelled' })]); expect(firstDiff(x.sig, base.sig)).toBe(-1)
+    const old = await render(page, [[0, req('o', 30000, { clockEpoch: 7 })]])
+    expect(results(old)).toEqual([expect.objectContaining({ status: 'stale-epoch' })]); expect(firstDiff(old.sig, base.sig)).toBe(-1)
+  })
+
+  test('넘겨주기: 적용 뒤 앱이 같은 값을 AudioParam에 넣으면 덮어쓰기를 놓아도 소리가 이어짐(넘겨주지 않은 것과 같은 소리) · 되돌리기(release)는 작품 값으로 돌아감', async ({ page }) => {
+    test.setTimeout(120_000)
+    const keep = await render(page, [[0, req('k', 24000)], [36000, { kind: 'state', tag: 'before' }]])
+    const hand = await render(page, [[0, req('k', 24000)], [33280, { handoff: ['modRatio', 2.5] }], [36000, { kind: 'state', tag: 'after' }]])
+    expect(firstDiff(hand.sig, keep.sig), '넘겨준 뒤에도 소리는 덮어쓰기 그대로와 같음(float32 값이 같으면)').toBe(-1)
+    expect(hand.msgs.find((m) => m.kind === 'state')).toMatchObject({ ovRatio: null, applied: 1 })
+    expect(keep.msgs.find((m) => m.kind === 'state')).toMatchObject({ ovRatio: 2.5 })
+    const rel = await render(page, [[0, req('k', 24000)], [33280, { release: 'modRatio' }], [36000, { kind: 'state' }]])
+    expect(rel.msgs.find((m) => m.kind === 'state')).toMatchObject({ ovRatio: null })
+    const at = firstDiff(rel.sig, keep.sig, 24000)
+    expect(at, '되돌리면 놓은 블록부터 덮어쓰기 소리와 달라짐').toBeGreaterThanOrEqual(33280); expect(at).toBeLessThan(33280 + 256)
+  })
+})
+
+// ── B 진짜 앱 화면 ─────────────────────────────────────────────
+/** 작품 1 그대로(바람 → Mapper → FM 지수가 움직임) + FM에 '변조 비' 값을 첫 값으로(모의 제안이 고른 노드의 첫 값을 한 칸 올림) */
+function workWithRatio(): Buffer {
+  const p = structuredClone(firstArtworkProject()), fm = p.composition.nodes['node-audio-fm']!
+  fm.params = [{ id: 'ratio', label: '변조 비', base: 1, min: 0.01, max: 16 } as never, ...fm.params]
+  return Buffer.from(serializeProject(p), 'utf8')
+}
+const PROBE = () => {
+  type Node = { port: { addEventListener(t: string, f: (m: { data: Record<string, unknown> }) => void): void; postMessage(x: unknown): void } }
+  const g = globalThis as unknown as Record<string, unknown> & { AudioWorkletNode: new (c: unknown, n: string, o?: unknown) => Node; AudioContext: new (o?: unknown) => object; performance: { now(): number } }
+  const nodes: Node[] = [], msgs: Record<string, unknown>[] = [], ctxs: { close(): Promise<void> }[] = []
+  g.__schedNodes = nodes; g.__schedMsgs = msgs; g.__ctxs = ctxs
+  const OrigN = g.AudioWorkletNode
+  g.AudioWorkletNode = class extends (OrigN as unknown as new (c: unknown, n: string, o?: unknown) => Node) { constructor(c: unknown, n: string, o?: unknown) { super(c, n, o); if (n === 'cw-sched-fm') { nodes.push(this as unknown as Node); (this as unknown as Node).port.addEventListener('message', (m) => msgs.push(m.data)) } } } as unknown as typeof OrigN
+  const OrigC = g.AudioContext
+  g.AudioContext = class extends (OrigC as unknown as new (o?: unknown) => object) { constructor(o?: unknown) { super(o); ctxs.push(this as unknown as { close(): Promise<void> }) } } as unknown as typeof OrigC
+  let timer: ReturnType<typeof setInterval> | null = null
+  g.__stutter = (on: boolean) => { if (timer) clearInterval(timer); timer = null; if (on) timer = setInterval(() => { const t = g.performance.now(); while (g.performance.now() - t < 70) { /* 메인 막힘 = 화면 버벅임 */ } }, 100) }
+}
+
+test('B 진짜 앱: 스위치 켜고 버벅여도 "다음 박에 변조 비"가 처리기 결과 = 목표 샘플 · 그때 작품 적용 · 실행 취소 · 다음 마디 예약 취소 · 장치가 닫히면 무효 → 새 세대로 적용 · 스위치 끄면 지금 길', async ({ page }) => {
+  test.setTimeout(240_000)
+  await page.addInitScript(PROBE)
+  await page.goto('/?start=example')
+  await page.getByLabel('작품 파일 열기').setInputFiles({ name: 'sched-fm.v3.json', mimeType: 'application/json', buffer: workWithRatio() })
+  const dlg = page.getByRole('alertdialog', { name: '저장하지 않은 변경' }); if (await dlg.isVisible().catch(() => false)) await dlg.getByRole('button', { name: '저장하지 않고 계속' }).click()
+  const stage = page.getByRole('region', { name: '결과 전용 화면' })
+  await stage.hover(); await page.getByRole('button', { name: '소리 켜기' }).click()
+  await expect(page.getByTestId('audio-plug-meter')).toHaveAttribute('data-audio-state', 'sounding')
+  await page.getByRole('button', { name: '나란히', exact: true }).click()
+  await page.locator('.react-flow__node', { hasText: 'Audio FM' }).first().click() // 모의 제안이 이 노드의 첫 값(변조 비)을 고르게
+  const ai = page.getByRole('region', { name: 'AI 요청' }), review = () => page.getByRole('region', { name: '변경 검토' })
+  const openAi = async () => { if (!(await ai.isVisible())) await page.getByRole('switch', { name: 'AI 요청' }).or(page.getByRole('button', { name: 'AI 요청', exact: true })).first().click() }
+  const propose = async () => {
+    await openAi()
+    if (!(await ai.getByRole('button', { name: '선택 대상에 제안 만들기' }).isVisible())) await ai.locator('summary', { hasText: '모의 제안 시험' }).click()
+    await ai.getByRole('button', { name: '선택 대상에 제안 만들기' }).click()
+    if (!(await review().isVisible())) await page.getByRole('switch', { name: '변경 검토' }).or(page.getByRole('button', { name: '변경 검토', exact: true })).first().click()
+  }
+  const sched = () => page.getByRole('group', { name: '박자에 맞춰 적용' })
+  /** 다음 마디에 예약 — 그 마디가 600ms 안이면(곧 적용됨) 적용을 기다렸다 다시: 취소·장치 닫기를 그 전에 할 여유가 있게 */
+  const scheduleFarBar = async () => {
+    for (let k = 0; k < 6; k++) {
+      await propose(); await sched().getByLabel('적용 시점').selectOption('bar')
+      await sched().getByRole('button', { name: '박자에 맞춰 적용' }).click()
+      const t = await review().innerText(), ms = Number(/지금부터 (\d+)ms/.exec(t)?.[1] ?? 0)
+      if (/다음 마디에 적용 예약/.test(t) && ms >= 600) return
+      await expect(review().getByRole('paragraph')).toContainText(/적용했어요 —|예약을 취소했어요|늦게 닿아/, { timeout: 15_000 }) // 단추 글('예약 취소')과 섞이지 않게 알림 글만
+    }
+    throw new Error('600ms 넘게 남은 마디로 예약하지 못함')
+  }
+  await propose()
+  if (await sched().getByRole('button', { name: /박자 켜기/ }).isVisible()) await sched().getByRole('button', { name: /박자 켜기/ }).click()
+  // 스위치 켜기(기본 꺼짐) → 소리 목소리가 샘플 정확 처리기로 바뀜
+  await expect(sched().getByLabel(/샘플 정확/)).not.toBeChecked()
+  await sched().getByLabel(/샘플 정확/).check()
+  await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __schedNodes: unknown[] }).__schedNodes.length)).toBeGreaterThan(0)
+  const notice = () => page.locator('body')
+  // 1) 버벅임 속 다음 박에 3번
+  await page.evaluate(() => (globalThis as unknown as { __stutter: (on: boolean) => void }).__stutter(true))
+  for (let k = 0; k < 3; k++) {
+    if (k > 0) await propose()
+    await sched().getByLabel('적용 시점').selectOption('beat')
+    const before = await page.evaluate(() => (globalThis as unknown as { __schedMsgs: unknown[] }).__schedMsgs.length)
+    await sched().getByRole('button', { name: '박자에 맞춰 적용' }).click()
+    // 다음 박은 0.5초 안 — 예약 알림은 곧 적용 알림으로 바뀜(처리기 결과가 오면). 결과 = 목표 샘플
+    await expect.poll(() => page.evaluate((b) => (globalThis as unknown as { __schedMsgs: Record<string, unknown>[] }).__schedMsgs.slice(b).find((m) => m.status)?.status ?? null, before), { timeout: 15_000 }).toBe('applied')
+    await expect(review()).toContainText(/적용했어요 — 오디오 샘플 \d+\(= 목표\)/)
+  }
+  await page.evaluate(() => (globalThis as unknown as { __stutter: (on: boolean) => void }).__stutter(false))
+  const applied = await page.evaluate(() => (globalThis as unknown as { __schedMsgs: Record<string, unknown>[] }).__schedMsgs.filter((m) => m.status === 'applied'))
+  expect(applied.length).toBeGreaterThanOrEqual(3)
+  for (const m of applied) { expect(m.actualFrame, JSON.stringify(m)).toBe(m.targetFrame); expect(checkResult(m).ok).toBe(true) }
+  await expect(page.getByRole('button', { name: '실행 취소' }).first()).toBeEnabled()
+  // 2) 실행 취소 한 칸 = 마지막 적용만 되돌림 → 처리기 덮어쓰기는 이미 놓여 있음(작품 값 = AudioParam)
+  await page.getByRole('button', { name: '실행 취소' }).first().click()
+  await page.waitForTimeout(400)
+  const st = await page.evaluate(() => new Promise<Record<string, unknown>>((res) => { const g = globalThis as unknown as { __schedNodes: { port: { postMessage(x: unknown): void } }[]; __schedMsgs: Record<string, unknown>[] }; const n = g.__schedNodes.at(-1)!, before = g.__schedMsgs.length; n.port.postMessage({ kind: 'state', tag: 'undo' }); const t = setInterval(() => { const m = g.__schedMsgs.slice(before).find((x) => x.kind === 'state'); if (m) { clearInterval(t); res(m) } }, 20) }))
+  expect(st).toMatchObject({ kind: 'state', ovRatio: null })
+  // 3) 다음 마디에 예약 → 예약 취소 → 작품 그대로 · 처리기는 cancelled
+  await scheduleFarBar()
+  await page.getByRole('button', { name: '예약 취소' }).click()
+  await expect(notice()).toContainText('예약을 취소했어요(원본 그대로)', { timeout: 10_000 })
+  expect(await page.evaluate(() => (globalThis as unknown as { __schedMsgs: Record<string, unknown>[] }).__schedMsgs.filter((m) => m.status === 'cancelled').length)).toBe(1)
+  // 4) 다음 마디 예약 중 소리 장치가 닫힘(장치 재시작) → 무효 · 다시 켜면 새 세대(1)로 적용
+  await scheduleFarBar()
+  await expect(review()).toContainText(/세대 0/)
+  await page.evaluate(() => (globalThis as unknown as { __ctxs: { close(): Promise<void> }[] }).__ctxs.at(-1)!.close())
+  await expect(notice()).toContainText(/stale-epoch: 세대 0 → 1/, { timeout: 10_000 })
+  await stage.hover(); await page.getByRole('button', { name: '소리 켜기' }).click()
+  await expect(page.getByTestId('audio-plug-meter')).toHaveAttribute('data-audio-state', 'sounding')
+  await propose()
+  await sched().getByLabel('적용 시점').selectOption('beat')
+  await sched().getByRole('button', { name: '박자에 맞춰 적용' }).click()
+  await expect(review()).toContainText(/적용했어요 — 오디오 샘플 \d+\(= 목표\)/, { timeout: 15_000 })
+  expect((await page.evaluate(() => (globalThis as unknown as { __schedMsgs: Record<string, unknown>[] }).__schedMsgs.filter((m) => m.status === 'applied'))).at(-1)).toMatchObject({ clockEpoch: 1 })
+  // 5) 스위치 끄면 지금 길(화면 바퀴) — 알림에 "샘플 정확"이 없음
+  await propose()
+  await sched().getByLabel(/샘플 정확/).uncheck()
+  await sched().getByLabel('적용 시점').selectOption('beat')
+  await sched().getByRole('button', { name: '박자에 맞춰 적용' }).click()
+  // 지금 길의 알림 = 결과 시계 초("목표 x초 · 실제 y초") — 샘플 번호가 아님
+  await expect(review()).toContainText(/적용했어요 — 목표 [\d.]+초 · 실제 [\d.]+초/, { timeout: 15_000 })
+  await expect(review()).not.toContainText('오디오 샘플')
+})

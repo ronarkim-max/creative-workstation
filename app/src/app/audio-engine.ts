@@ -21,7 +21,13 @@ const safe = (v: number, lo: number, hi: number): number | null => (Number.isFin
 
 export type AudioState = 'off' | 'on' | 'unavailable' | 'failed'
 export const HISTORY_SECONDS = 12
-interface Chain { carrier: OscillatorNode; modulator: OscillatorNode; depth: GainNode; gate: GainNode; tap: AudioWorkletNode | null }
+interface Chain { carrier: OscillatorNode; modulator: OscillatorNode; depth: GainNode; gate: GainNode; tap: AudioWorkletNode | null; sched?: undefined }
+/** 31번(11-15): 샘플 정확 FM 목소리 — 스위치가 켜졌을 때만(cw-sched-fm 처리기 하나 = 목소리 하나) */
+interface SchedChain { node: AudioWorkletNode; gate: GainNode; tap: AudioWorkletNode | null; sched: true }
+/** 샘플 정확 목소리가 쓰는 범위·상한 — loop/fm.ts의 범위·MAX_INDEX·MAX_DEPTH_HZ와 같은 값(실행 시 불러오지 않으려고 따로 둠 · 같은지 시험 sched-audio.test) */
+export const SCHED_FM_LIMITS = { ratioMin: 0.01, ratioMax: 16, indexMin: 0, indexMax: 10, maxIndex: 20, maxDepth: 8000 } as const
+/** 처리기가 보낸 실행 결과(v1) 또는 상태 답 — 받는 쪽(sched-audio.ts)이 checkResult로 검사 */
+export type SchedMessage = Record<string, unknown>
 /** PD-07 식 소리 한 목소리: AudioWorklet(식 트리 해석기) → 문 → (탭) → 섞기 */
 interface ExprChain { node: AudioWorkletNode; gate: GainNode; source: string; tap: AudioWorkletNode | null }
 /** PK-08 탭: 덩어리 크기(샘플)·미리 만들어 두는 덩어리 수(소리 스레드에서 새로 만들지 않음 — 모자라면 버리고 센다) */
@@ -79,7 +85,7 @@ export class FmVoice {
   private volumeNode: GainNode | null = null
   private analyser: AnalyserNode | null = null
   private buf: Float32Array<ArrayBuffer> | null = null
-  private chains = new Map<string, Chain>()
+  private chains = new Map<string, Chain | SchedChain>()
   private exprChains = new Map<string, ExprChain>()
   /** PD-07: 식 소리 처리기(AudioWorklet) 준비 — 'ready' | 이유 글 */
   exprEngine: 'not-started' | 'ready' | string = 'not-started'
@@ -108,6 +114,53 @@ export class FmVoice {
   /** 지금 소리를 내는 목소리 수 */
   get voices(): number { return this.chains.size }
 
+  // ── 31번(11-15) 샘플 정확 FM 예약 — 스위치(기본 꺼짐 · Windows 실기기 확인 전 실험). 예약·결과의 뜻은 sched-audio.ts가 맡음
+  /** 'ready' | 이유 */
+  schedEngine: 'not-started' | 'ready' | string = 'not-started'
+  /** 오디오 시계 세대: 소리 장치(AudioContext)를 새로 만들 때마다 +1 — 그 전 세대의 샘플 번호 예약은 뜻이 없음(stale-epoch) */
+  clockEpoch = 0
+  private contexts = 0
+  private sampleSched = false
+  private readonly schedListeners = new Set<(nodeId: string, m: SchedMessage) => void>()
+  /** 스위치를 바꾸면 소리 목소리를 새로 만든다(다음 바퀴부터 새 길) — 기다리던 예약은 sched-audio가 먼저 정리 */
+  setSampleSched(on: boolean) {
+    if (on === this.sampleSched) return
+    this.sampleSched = on
+    const t = this.ctx?.currentTime ?? 0
+    for (const [id, c] of this.chains) {
+      this.chains.delete(id); c.gate.gain.setTargetAtTime(0, t, GLIDE)
+      setTimeout(() => { try { if (c.sched) c.node.disconnect(); else { c.carrier.stop(); c.modulator.stop() } c.gate.disconnect(); c.tap?.disconnect() } catch { /* 이미 멈춤 */ } }, 200)
+    }
+    this.emit()
+  }
+  getSampleSched(): boolean { return this.sampleSched }
+  /** 지금 실제로 샘플 정확 목소리를 쓰나(스위치 + 처리기 준비) */
+  schedOn(): boolean { return this.sampleSched && this.schedEngine === 'ready' }
+  onSched(f: (nodeId: string, m: SchedMessage) => void): () => void { this.schedListeners.add(f); return () => { this.schedListeners.delete(f) } }
+  /** 지금 오디오 시계의 샘플 번호(켜져 있을 때만) */
+  schedFrame(): number | null { return this.state === 'on' && this.ctx ? Math.round(this.ctx.currentTime * this.ctx.sampleRate) : null }
+  sampleRate(): number | null { return this.ctx ? this.ctx.sampleRate : null }
+  /** 그 소리 노드의 샘플 정확 처리기에 보냄(목소리가 없거나 지금 길이면 false) */
+  sendSched(nodeId: string, msg: unknown): boolean { const c = this.chains.get(nodeId); if (!c?.sched) return false; c.node.port.postMessage(msg); return true }
+  /** 작품에 적용한 값을 처리기 AudioParam에 바로 넣음(서서히 아님 — 소리는 이미 그 값) → 처리기가 덮어쓰기를 놓고 다시 AudioParam을 따름 */
+  schedHandoff(nodeId: string, param: 'modRatio' | 'index', value: number) {
+    const c = this.chains.get(nodeId); if (!c?.sched || !this.ctx) return
+    const p = c.node.parameters.get(param === 'modRatio' ? 'ratio' : 'indexBase')!, t = this.ctx.currentTime
+    p.cancelScheduledValues(t); p.setValueAtTime(value, t)
+  }
+  /** 작품에 적용하지 못한 덮어쓰기를 놓음 → AudioParam(작품 값)을 다시 따름 */
+  schedRelease(nodeId: string, param: 'modRatio' | 'index') { this.sendSched(nodeId, { kind: 'release', param }) }
+  /** 소리 장치가 닫힘(장치를 바꾸거나 잃음) — 다음 켜기는 새 장치·새 세대. 기다리던 샘플 번호 예약은 뜻을 잃음(sched-audio가 stale-epoch로) */
+  private lostContext(ctx: BaseAudioContext) {
+    if (this.ctx !== ctx) return
+    this.ctx = null; this.mix = null; this.volumeNode = null; this.analyser = null; this.buf = null; this.heardTap = null
+    this.chains.clear(); this.exprChains.clear()
+    this.tapEngine = 'not-started'; this.exprEngine = 'not-started'; this.schedEngine = 'not-started'
+    this.clockEpoch = this.contexts // 다음 장치의 세대 — 기다리던 예약은 지금 바로 stale-epoch(sched-audio)
+    if (this.state === 'on') this.state = 'off'
+    this.emit()
+  }
+
   async start(): Promise<void> {
     if (this.state === 'unavailable' || this.state === 'on') return
     try {
@@ -116,7 +169,8 @@ export class FmVoice {
       this.ctx = ctx
       if (fresh) {
         this.clockId = `app-audio:${++contextSeq}`
-        ;(ctx as AudioContext).onstatechange = () => this.tapListener?.device(this.deviceState())
+        this.clockEpoch = this.contexts++
+        ;(ctx as AudioContext).onstatechange = () => { this.tapListener?.device(this.deviceState()); if ((ctx as AudioContext).state === 'closed') this.lostContext(ctx) }
       }
       if (this.tapEngine === 'not-started') {
         try {
@@ -142,6 +196,14 @@ export class FmVoice {
           await ctx.audioWorklet.addModule(workletUrl('cw-expr-voice'))
           this.exprEngine = 'ready'
         } catch (e) { this.exprEngine = `식 소리를 못 켬: ${e instanceof Error ? e.message : String(e)}` }
+      }
+      if (this.schedEngine === 'not-started') {
+        // 31번: 샘플 정확 FM 처리기 — 스위치와 상관없이 올려 둔다(켜면 바로 쓰게). 안 되면 스위치를 켜도 지금 길(발진기) 그대로, 이유와 함께
+        try {
+          if (!ctx.audioWorklet) throw new Error('이 브라우저에는 AudioWorklet이 없어요')
+          await ctx.audioWorklet.addModule(workletUrl('cw-sched-fm'))
+          this.schedEngine = 'ready'
+        } catch (e) { this.schedEngine = `샘플 정확 소리를 못 켬: ${e instanceof Error ? e.message : String(e)}` }
       }
       if (!('startRendering' in ctx)) await (ctx as AudioContext).resume() // 오프라인(시험)은 그릴 때 시작
       this.state = 'on'; this.error = ''
@@ -171,10 +233,21 @@ export class FmVoice {
     this.emit()
   }
 
-  private chain(id: string): Chain {
+  private chain(id: string): Chain | SchedChain {
     const have = this.chains.get(id)
     if (have) return have
-    const ctx = this.ctx!, carrier = ctx.createOscillator(), modulator = ctx.createOscillator(), depth = ctx.createGain(), gate = ctx.createGain()
+    const ctx = this.ctx!
+    if (this.schedOn()) {
+      const node = new AudioWorkletNode(ctx, 'cw-sched-fm', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { clockEpoch: this.clockEpoch, amp: 1, ...SCHED_FM_LIMITS } }), gate = ctx.createGain()
+      gate.gain.value = 0
+      node.port.onmessage = (m: MessageEvent<SchedMessage>) => { for (const f of this.schedListeners) f(id, m.data) }
+      const tap = this.makeTap(id)
+      if (tap) node.connect(gate).connect(tap).connect(this.mix!); else node.connect(gate).connect(this.mix!)
+      const c: SchedChain = { node, gate, tap, sched: true }
+      this.chains.set(id, c)
+      return c
+    }
+    const carrier = ctx.createOscillator(), modulator = ctx.createOscillator(), depth = ctx.createGain(), gate = ctx.createGain()
     depth.gain.value = 0; gate.gain.value = 0
     modulator.connect(depth).connect(carrier.frequency)
     const tap = this.makeTap(id)
@@ -224,6 +297,16 @@ export class FmVoice {
       const c = this.chain(id)
       const carrier = safe(s.carrier, 20, 2000), modFreq = safe(s.modFreq, 0, 32000), depth = safe(s.depth, 0, 8000)
       const bad = carrier === null || modFreq === null || depth === null
+      if (c.sched) {
+        // 샘플 정확 목소리: 같은 값을 처리기의 AudioParam으로(서서히 — 지금 길과 같은 GLIDE). 예약 덮어쓰기는 처리기 안에서 목표 샘플에
+        const P = c.node.parameters, ratio = safe(s.ratio, 0.01, 16), base = safe(s.indexBase ?? s.index, 0, 64), mul = safe(s.indexMul ?? 1, 0, 64)
+        if (!bad && ratio !== null && base !== null && mul !== null) {
+          P.get('carrier')!.setTargetAtTime(carrier, t, GLIDE); P.get('ratio')!.setTargetAtTime(ratio, t, GLIDE)
+          P.get('indexBase')!.setTargetAtTime(base, t, GLIDE); P.get('indexMul')!.setTargetAtTime(s.active ? mul : 0, t, GLIDE)
+        }
+        c.gate.gain.setTargetAtTime(s.active && !bad && this.audible(id) ? share : 0, t, GLIDE)
+        continue
+      }
       if (!bad) { c.carrier.frequency.setTargetAtTime(carrier, t, GLIDE); c.modulator.frequency.setTargetAtTime(modFreq, t, GLIDE) }
       c.depth.gain.setTargetAtTime(s.active && !bad ? depth! : 0, t, GLIDE)
       c.gate.gain.setTargetAtTime(s.active && !bad && this.audible(id) ? share : 0, t, GLIDE)
@@ -232,7 +315,7 @@ export class FmVoice {
       if (voices.has(id)) continue
       this.chains.delete(id)
       c.gate.gain.setTargetAtTime(0, t, GLIDE)
-      setTimeout(() => { try { c.carrier.stop(); c.modulator.stop(); c.gate.disconnect(); c.tap?.disconnect() } catch { /* 이미 멈춤 */ } }, 200)
+      setTimeout(() => { try { if (c.sched) c.node.disconnect(); else { c.carrier.stop(); c.modulator.stop() } c.gate.disconnect(); c.tap?.disconnect() } catch { /* 이미 멈춤 */ } }, 200)
     }
     this.exprUpdate(exprs, t, share)
   }

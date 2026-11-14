@@ -26,6 +26,9 @@ export interface FmSettings {
   modFreq: number
   /** 실시간 변조 지수 */
   index: number
+  /** 지수의 두 몫(샘플 정확 목소리가 따로 받음): 작품의 기본 지수(FM Index 값) × 조절 입력 곱 — index = min(MAX_INDEX, indexBase × indexMul) */
+  indexBase?: number
+  indexMul?: number
   /** 변조 깊이(Hz) = index × modFreq, 안전 상한 MAX_DEPTH_HZ */
   depth: number
 }
@@ -55,7 +58,8 @@ export function fmSettingsFor(p: Project, nodeId: string, mod: number, plug: num
   const base = clamp(num(p, nodeId, 'index', 2.5), 0, 10)
   const m = clamp(Number.isFinite(mod) ? mod : 0, 0, 2)
   const index = clamp(base * m * clamp(Number.isFinite(plug) ? plug : 1, 0, 16), 0, MAX_INDEX)
-  return { active: true, carrier, ratio, modFreq, index, depth: Math.min(MAX_DEPTH_HZ, index * modFreq) }
+  const mul = m * clamp(Number.isFinite(plug) ? plug : 1, 0, 16)
+  return { active: true, carrier, ratio, modFreq, index, indexBase: base, indexMul: mul, depth: Math.min(MAX_DEPTH_HZ, index * modFreq) }
 }
 
 /** 결과(Result)의 소리 입력에 바로 이어진 FM 노드(작품 순서, 상한 전) — 실제 소리를 내는 후보 */

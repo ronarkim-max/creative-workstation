@@ -21,7 +21,7 @@ const STORAGE: Record<string, string> = {
   'cw.autosave.versions.v1': '작품 데이터 — 복구(버전)', 'cw.autosave.previous.versions.v1': '작품 데이터 — 복구(버전 한 칸 전)',
   'cw.library.v1': '작품 데이터 — 라이브러리(파일 저장소가 없을 때)', 'cw.library.v1.unreadable': '작품 데이터 — 읽지 못한 라이브러리 보관(지우지 않음)',
   'cw.externalTx.v1': '작품 데이터 — 외부 프로그램 쓰기 거래 기록(되돌리기)',
-  'cw.ai-apply.v1': '설정 — AI 적용 방식', 'cw.localModel': '설정 — 쓸 로컬 모델',
+  'cw.ai-apply.v1': '설정 — AI 적용 방식', 'cw.localModel': '설정 — 쓸 로컬 모델', 'cw.sampleSched.v1': '설정 — 샘플 정확 박 적용 스위치(31번 · 실험)',
   'cw.capture-length.v1': '보기 선호', 'cw.dock.v1': '보기 선호', 'cw.fit.v1': '보기 선호', 'cw.keepTools.v1': '보기 선호', 'cw.knobStyle.v1': '보기 선호',
   'cw.manualOpen.v1': '보기 선호', 'cw.panel.v1.': '보기 선호(패널마다)', 'cw.preview.v1': '보기 선호', 'cw.tdQuality.v1': '보기 선호',
   'cw.view-preferences.v1': '보기 선호', 'cw.viewports.v1': '보기 선호(CW-904)',
@@ -29,7 +29,7 @@ const STORAGE: Record<string, string> = {
 /** 실행기: 결과 계산은 결과 바퀴 하나(sim-live — 함수라 여기 안 잡힘), 따로 도는 것은 이것뿐 */
 const EXECUTORS: Record<string, string> = {
   "Worker:js-box": '자유 코드 격리 상자 하나(화면·내보내기·다시 계산이 같은 상자 파일)',
-  'AudioWorklet:cw-tap': '소리 듣기 탭(들린 소리 기록)', 'AudioWorklet:cw-expr-voice': '식 소리(WebAssembly) 한 목소리 처리기',
+  'AudioWorklet:cw-tap': '소리 듣기 탭(들린 소리 기록)', 'AudioWorklet:cw-expr-voice': '식 소리(WebAssembly) 한 목소리 처리기', 'AudioWorklet:cw-sched-fm': 'FM 소리 한 목소리 + 샘플 번호 예약(31번 사용자 결정 11-15 · 스위치 켤 때만 — 기존 FM 목소리를 대신하는 것이지 새 기능 엔진이 아님)',
 }
 const INDEXED_DB = ['라이브러리 파일 저장소(library-backend) — 라이브러리와 같은 내용의 저장 자리']
 /** 결과 계산 한 바퀴 = SimLive 하나(책임 지도 "결과 계산 한 바퀴"). 그것을 새로 만드는 곳 = 같은 엔진을 다른 목적으로 돌리는 곳 */

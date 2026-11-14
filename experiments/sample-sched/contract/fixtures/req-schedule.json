@@ -1,0 +1,15 @@
+{
+ "v": 1,
+ "kind": "schedule",
+ "requestId": "r-1",
+ "graphVersion": 12,
+ "clockEpoch": 0,
+ "targetFrame": 48000,
+ "nodeId": "node-audio-fm",
+ "change": {
+  "param": "modRatio",
+  "value": 2.5
+ },
+ "late": "defer",
+ "boundaryFrames": 24000
+}
