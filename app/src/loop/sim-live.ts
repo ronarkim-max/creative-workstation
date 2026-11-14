@@ -15,6 +15,7 @@ import { ParticleSim, isSimNode, resultSimIds, simSettings } from './particles.t
 import { isFormNode as isForm } from './form3d.ts'
 import { EFFECT_TIMES, controlAt, isExternalInput, isStatefulExpr, traceControl } from './control-graph.ts'
 import { exprParsed, runExpr } from '../model/expr.ts'
+import { isJsBox } from './js-box.ts'
 import { Oscillators, isOscNode, oscIds, oscSettings } from './oscillators.ts'
 import { SurfaceForm, fieldSource, formKey, formSettings, resultFormIds, vertexRing, type FormSceneView, type FormSelection } from './form3d.ts'
 
@@ -107,6 +108,8 @@ export class SimLive {
    * 값이 없으면(끊김·아직 안 옴) undefined → 0.
    */
   externalInput?: (id: NodeId) => number | undefined
+  /** JS-BOX-01: 자유 코드 노드의 값(격리 상자가 다른 스레드에서 계산). read = 지금 내보낼 값(확인 안 된 글이면 0), send = 이번 입력 보내기. 화면이 꽂는다 */
+  jsBox?: { read(id: NodeId, source: string): number; send(id: NodeId, source: string, x: number, t: number, dt: number): void }
   /** PK-09: 붙어 있으면 바퀴마다 경계 궤적을 기록(trajectory.ts). 없으면 아무 일도 안 함(다시 돌리기·시험 장부는 기록 안 함) */
   recorder?: StepRecorder
   /** 그 형태·발진기 장부를 만든다(없거나 열쇠가 바뀌었으면) — step과 prepare가 같은 것을 씀 */
@@ -137,6 +140,9 @@ export class SimLive {
     // 상태 노드가 받은 조절 입력: 계산한 그 값을 그대로 기록(다시 계산하지 않음)
     const ctl = (id: NodeId, port: string) => { const v = controlAt(p, id, port, t, o, live); rec?.input(id, port, v); return v }
     const stepped = dt > 0 && Number.isFinite(dt)
+    // JS-BOX-01: 자유 코드의 값은 한 바퀴 늦게 온다 — 바퀴 처음에 상자에게 "지금 내보낼 값"을 물어 깔아 둔다(이번 바퀴의 다른 노드가 읽음). 여기에 따로 기억해 두지 않는다:
+    // 글이 바뀌었거나 사람이 다시 막았으면 상자가 바로 0을 준다. 상자가 없으면(시험·내보내기·다시 돌리기) 0
+    if (this.jsBox || rec) for (const id of p.composition.nodeOrder) { const n = p.composition.nodes[id]; if (!isJsBox(n)) continue; const v = off?.has(id) ? 0 : this.jsBox?.read(id, n.js.source), out = typeof v === 'number' && Number.isFinite(v) ? v : 0; live.set(id, out); rec?.external(id, out) /* JS-BOX-REPLAY-01: 그 바퀴에 실제로 나간 값(안 본 글이면 0)을 기록 — 다시 돌릴 때 이 값을 씀 */ }
     if (this.externalInput || rec) for (const id of p.composition.nodeOrder) if (isExternalInput(p.composition.nodes[id])) {
       const v = off?.has(id) ? 0 : this.externalInput?.(id)
       rec?.external(id, typeof v === 'number' && Number.isFinite(v) ? v : undefined)
@@ -194,6 +200,8 @@ export class SimLive {
       live.set(id, off?.has(id) ? 0 : r.value)
     }
     for (const id of [...this.exprs.keys()]) if (!isStatefulExpr(nodes[id])) this.exprs.delete(id)
+    // JS-BOX-01: 바퀴 끝 — 입력은 그래프대로(다른 상태 노드가 다 계산된 지금) 상자에 보냄. 답은 다음 바퀴에 읽힌다
+    if (this.jsBox && stepped) for (const id of nodeOrder) { const n = nodes[id]; if (isJsBox(n)) this.jsBox.send(id, n.js.source, off?.has(id) ? 0 : ctl(id, 'in'), t, dt) }
     for (const [id, x] of this.pendingState) if (this.entries.has(id) || this.forms.has(id) || this.oscs.has(id)) { const ok = x.apply(this, id, x.snap as never); this.stateResults.push({ nodeId: id, ok }); this.pendingState.delete(id); this.emit() }
     rec?.end(this, live)
     return live

@@ -299,12 +299,15 @@ test('PD-07 AI가 쓴 새 소리 계산 법칙(W3 — 샘플마다 계산하는 
   await stage.hover(); await page.getByRole('button', { name: '소리 켜기' }).click()
   await expect(canvas(page)).toHaveAttribute('data-expr-engine', 'ready') // AudioWorklet 처리기가 올라감
   await expect(canvas(page)).toHaveAttribute('data-expr-voices', /:[\d.]+:\d+\/\d+\/\d+/) // 소리 스레드가 보고함(깨진/잘린/샘플 수)
-  await expect(canvas(page)).toHaveAttribute('data-expr-load', /:closure:[\d.]+:(performance|date)/) // EXPR-CLOSURE-01: 소리 스레드가 "묶은 길로 돌았다"고 스스로 보고(묶기에 실패해 해석기로 물러났으면 interp라고 나옴) — 묶인 앱(배포본 CSP)에서도 이 줄이 돈다
+  await expect(canvas(page)).toHaveAttribute('data-expr-load', /:wasm:[\d.]+:(performance|date)/) // EXPR-WASM-01: 소리 스레드가 "우리 WebAssembly로 돌았다"고 스스로 보고(CSP가 막거나 못 올리면 closure, 해석기면 interp) — 묶인 앱(배포본 CSP)에서도 이 줄이 돈다
   const voices = page.getByRole('group', { name: '지금 나는 소리' })
   await voices.locator('span', { hasText: '주기 배가 혼돈 소리(AI)' }).getByRole('button', { name: '이것만' }).click()
   const meter = page.getByTestId('audio-plug-meter')
   await expect(meter).toHaveAttribute('data-audio-heard', /^[^,]+$/)
-  const pitch = async () => { const xs: number[] = []; for (let i = 0; i < 15; i++) { await page.waitForTimeout(80); xs.push(Number(await meter.getAttribute('data-audio-zc'))) } xs.sort((a, b) => a - b); return xs[7]! }
+  // FLAKY-CAUSES-01(2026-11-11, 재서 확인): 표본 15개를 시험 쪽에서 하나씩 읽으면(기다림 80ms + 읽기 한 번씩 = 왕복 30번) 결과 화면 + 소리가 도는 동안 이 2코어 기계에서
+  // 왕복 한 번이 130~240ms라(화면은 약 20fps) 높이 한 번 재는 데 4.8~8.6초, 가끔 10초를 넘었다 → 아래 poll(10초)이 **한 번도 다 재지 못하고** 시간 초과
+  // (실행 취소·식·소리는 정상: 108 → 323 → 108Hz). 같은 표본(80ms 간격 15개의 가운데 값)을 페이지 안에서 한 번에 잰다(실측 약 2초) — 문턱·제한 시간은 그대로.
+  const pitch = () => meter.evaluate(async (node) => { const el = node as unknown as { dataset: Record<string, string | undefined> }; const xs: number[] = []; for (let i = 0; i < 15; i++) { await new Promise((r) => setTimeout(r, 80)); xs.push(Number(el.dataset.audioZc ?? 0)) } xs.sort((a, b) => a - b); return xs[7]! })
   await expect.poll(async () => Number(await meter.getAttribute('data-audio-level'))).toBeGreaterThan(0.005)
   // PD07-POLL-BUDGET(2026-11-12 R4-0): 높이 한 번 재기(15표본의 중앙값)는 한가하면 1.2초지만 이 2코어 기계에서는 4.5~9.6초 걸린다(14회 측정 — 소리는 매번 108 → 323 → 108로 맞게 바뀜).
   // 예전 `expect.poll(pitch, { timeout: 10_000 })`는 벽시계 10초 안에 재기가 한 번밖에 못 끝나, 그 한 번이 바뀌는 순간에 걸치면 다시 잴 틈 없이 실패했다(따로 돌려 1/8).
@@ -371,6 +374,12 @@ test('PD-09 작품 1 → 법칙이 다른 후보(소리·3D·관계) → 버전 
   await expect(box.locator('thead th', { hasText: '관계: 입자 이웃 → 발진기 결합 구조' })).toContainText('연결 1')
   await expect(box.locator('tbody tr', { hasText: '3D 표면 출렁임' }).locator('td[data-differs]').first()).toBeVisible()
   await expect(box.getByText('1위')).toHaveCount(0) // 순위·점수 없음
+  // CW-602: 버전마다 어느 매체의 출력이 달라졌는지(다시 돌린 실제 출력에서) — 기준 칸에는 없음, 값은 다섯 가지 중 하나, 3D 후보는 그림 쪽을 바꿈
+  const affects = box.getByTestId('compare-affects')
+  await expect(affects.first()).toBeVisible()
+  for (const a of await affects.all()) expect(['sound', 'picture', 'both', 'control', 'none']).toContain(await a.getAttribute('data-affects'))
+  await expect(box.locator('thead th', { hasText: '3D: 문턱 넘을 때만 밀기' }).getByTestId('compare-affects')).toHaveAttribute('data-affects', /^(picture|both)$/)
+  await expect(box.locator('thead th', { hasText: '원래 작품' }).getByTestId('compare-affects')).toHaveCount(0)
   await box.getByRole('button', { name: /소리 듣기: 법칙 · 놀람/ }).click()
   await expect(box.getByRole('status')).toContainText('재생 중(6초', { timeout: 30000 })
   await page.screenshot({ path: 'test-results/pd09-compare.png', fullPage: false })

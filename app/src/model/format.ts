@@ -8,6 +8,7 @@ import { externalNodeId, migrateLinksIntoGraph, routeEdgeIds } from './links.ts'
 import { EFFECT_KINDS, VALUE_SHAPES, type ExternalLinks, type Project } from './types.ts'
 import { validateProject } from './validate.ts'
 import { MAX_SOURCE } from './expr.ts'
+import { JS_BOX } from './js-box.ts'
 
 export type ProjectFormatErrorCode =
   | 'invalid-input'
@@ -137,7 +138,7 @@ function checkPort(value: unknown, path: string): void {
 }
 
 function checkNode(value: unknown, path: string): void {
-  const node = fields(value, path, ['id', 'kind', 'label', 'mock', 'ports', 'params'], ['feedthrough', 'delay', 'material', 'external', 'mapping', 'state', 'effects', 'tags', 'code'])
+  const node = fields(value, path, ['id', 'kind', 'label', 'mock', 'ports', 'params'], ['feedthrough', 'delay', 'material', 'external', 'mapping', 'state', 'effects', 'tags', 'code', 'js'])
   if (node.tags !== undefined) list(node.tags, `${path}.tags`).forEach((t, i) => text(t, `${path}.tags[${i}]`))
   if (node.code !== undefined) {
     const c = fields(node.code, `${path}.code`, ['lang', 'source'], [])
@@ -145,6 +146,12 @@ function checkNode(value: unknown, path: string): void {
     const src = text(c.source, `${path}.code.source`)
     if (src.length > MAX_SOURCE) shapeError(`${path}.code.source`, `longer than ${MAX_SOURCE}`)
     // 식이 틀려도 저장은 막지 않는다(TYPE-01 "저장은 막지 않음") — 계산할 때 0 + 이유
+  }
+  if (node.js !== undefined) {
+    const j = fields(node.js, `${path}.js`, ['source'], [])
+    const src = text(j.source, `${path}.js.source`)
+    if (src.length > JS_BOX.maxSource) shapeError(`${path}.js.source`, `longer than ${JS_BOX.maxSource}`)
+    if (node.kind !== 'mapper' || node.code !== undefined) shapeError(`${path}.js`, 'only on a mapper node without code')
   }
   if (node.effects !== undefined) list(node.effects, `${path}.effects`).forEach((e, i) => oneOf(e, `${path}.effects[${i}]`, EFFECT_KINDS))
   if (node.state !== undefined) list(node.state, `${path}.state`).forEach((item, i) => {

@@ -18,7 +18,7 @@
 
 export type Expr =
   | { k: 'num'; v: number }
-  | { k: 'var'; name: 'x' | 't' | 'pi' | 'prev' | 'px' | 'dt' }
+  | { k: 'var'; name: 'x' | 't' | 'pi' | 'prev' | 'px' | 'dt' | 'u' | 'v' }
   | { k: 'name'; i: number }
   | { k: 'un'; op: '-' | '!'; a: Expr }
   | { k: 'bin'; op: '+' | '-' | '*' | '/' | '%' | '^' | '<' | '>' | '<=' | '>=' | '==' | '!=' | '&&' | '||'; a: Expr; b: Expr }
@@ -43,11 +43,19 @@ export const MAX_DELAYS = 4
 export const MAX_DELAY_SECONDS = 2
 export const MAX_DELAY_SAMPLES = 131072
 const RESERVED = new Set(['x', 't', 'pi', 'prev', 'px', 'dt', 'delay'])
+/**
+ * EXPR-PICTURE-01(사용자 2026-11-13 20:13 "21번은 (가)"): **그림 식**에서만 켜지는 두 이름 — u = 가로 위치, v = 세로 위치(둘 다 0~1, 칸의 가운데 기준).
+ * 좌표는 기존 결과 그림(입자·시뮬레이션)과 같다: 원점 = 왼쪽 위, u는 오른쪽으로, v는 **아래로** 커진다. x·t의 뜻은 그대로.
+ * 다른 식(조절·소리)에서는 켜지지 않는다 — 그쪽에서 u·v를 상태 이름으로 써 온 작품이 달라지지 않게(parseExpr의 picture 옵션).
+ */
+export const PICTURE_NAMES = ['u', 'v'] as const
+export interface ParseOptions { /** true면 u·v가 위치 이름(그림 식) */ picture?: boolean }
 export interface StateSet { i: number; e: Expr }
 
-export type ParseResult = { ok: true; ast: Expr; usesTime: boolean; usesInput: boolean; usesState: boolean; sets: StateSet[]; names: string[]; /** delay 자리 수(0이면 지연 기억 없음) */ delays: number } | { ok: false; error: string; at: number }
+export type ParseResult = { ok: true; ast: Expr; usesTime: boolean; usesInput: boolean; usesState: boolean; /** 그림 식에서 u 또는 v를 씀 */ usesPixel: boolean; sets: StateSet[]; names: string[]; /** delay 자리 수(0이면 지연 기억 없음) */ delays: number } | { ok: false; error: string; at: number }
 
-export function parseExpr(src: string): ParseResult {
+export function parseExpr(src: string, opts?: ParseOptions): ParseResult {
+  const picture = !!opts?.picture
   if (typeof src !== 'string') return { ok: false, error: '식이 글이 아니에요', at: 0 }
   if (src.length > MAX_SOURCE) return { ok: false, error: `식이 ${MAX_SOURCE}자보다 길어요`, at: MAX_SOURCE }
   const toks: { t: string; at: number }[] = []
@@ -58,12 +66,12 @@ export function parseExpr(src: string): ParseResult {
     if (!(m = re.exec(src))) { if (/^\s*$/.test(src.slice(pos))) break; return { ok: false, error: `알 수 없는 글자 "${src.slice(pos).trim()[0]}"`, at: pos } }
     toks.push({ t: m[1]!, at: pos }); pos = re.lastIndex
   }
-  let i = 0, count = 0, usesTime = false, usesInput = false, usesState = false, delays = 0
+  let i = 0, count = 0, usesTime = false, usesInput = false, usesState = false, usesPixel = false, delays = 0
   // 이름 붙인 상태: 줄 머리의 `이름 =`를 먼저 모아 번호를 정한다(앞에서 읽어도 앞 바퀴 값)
   const names: string[] = []
   for (let k = 0; k + 1 < toks.length; k++) if ((k === 0 || toks[k - 1]!.t === ';') && /^[A-Za-z_]/.test(toks[k]!.t) && toks[k + 1]!.t === '=') {
     const nm = toks[k]!.t
-    if (RESERVED.has(nm) || Object.hasOwn(FUNCS, nm)) return { ok: false, error: `"${nm}"는 정해진 이름이라 상태 이름으로 못 써요`, at: toks[k]!.at }
+    if (RESERVED.has(nm) || (picture && (PICTURE_NAMES as readonly string[]).includes(nm)) || Object.hasOwn(FUNCS, nm)) return { ok: false, error: `"${nm}"는 정해진 이름이라 상태 이름으로 못 써요`, at: toks[k]!.at }
     if (!names.includes(nm)) names.push(nm)
     if (names.length > MAX_NAMES) return { ok: false, error: `상태 이름은 ${MAX_NAMES}개까지예요`, at: toks[k]!.at }
   }
@@ -83,6 +91,7 @@ export function parseExpr(src: string): ParseResult {
       if (t === 'x') { usesInput = true; return mk({ k: 'var', name: 'x' }) }
       if (t === 't') { usesTime = true; return mk({ k: 'var', name: 't' }) }
       if (t === 'pi') return mk({ k: 'var', name: 'pi' })
+      if (picture && (t === 'u' || t === 'v')) { usesPixel = true; return mk({ k: 'var', name: t }) }
       // CW-800 상태: prev = 이 노드의 바로 앞 출력, px = 바로 앞 입력(결과 바퀴마다 이어짐 — 처음엔 0)
       if (t === 'prev' || t === 'px' || t === 'dt') { usesState = true; return mk({ k: 'var', name: t }) }
       if (names.includes(t)) { usesState = true; return mk({ k: 'name', i: names.indexOf(t) }) }
@@ -92,7 +101,7 @@ export function parseExpr(src: string): ParseResult {
         eat('('); const a = expr(0); eat(','); const sec = expr(0); eat(')')
         return mk({ k: 'delay', i: site, a, s: sec })
       }
-      if (!Object.hasOwn(FUNCS, t)) return fail(`모르는 이름 "${t}" (쓸 수 있는 것: x, t, pi, prev, px, dt, ${names.length ? `${names.join(', ')}, ` : ''}${Object.keys(FUNCS).join(', ')}, delay)`)
+      if (!Object.hasOwn(FUNCS, t)) return fail(`모르는 이름 "${t}" (쓸 수 있는 것: x, t, pi, ${picture ? 'u, v, ' : ''}prev, px, dt, ${names.length ? `${names.join(', ')}, ` : ''}${Object.keys(FUNCS).join(', ')}, delay)`)
       const fn = t as keyof typeof FUNCS, args: Expr[] = []
       eat('(')
       if (peek() !== ')') { args.push(expr(0)); while (peek() === ',') { i++; args.push(expr(0)) } }
@@ -122,7 +131,7 @@ export function parseExpr(src: string): ParseResult {
     if (peek() === '=') fail('"="는 줄 머리의 상태 이름 뒤에만 써요(같은지 볼 때는 ==)')
     if (i < toks.length) fail(`남은 글이 있어요: "${toks[i]!.t}"`)
     if (names.length) usesState = true
-    return { ok: true, ast, usesTime, usesInput, usesState, sets, names, delays }
+    return { ok: true, ast, usesTime, usesInput, usesState, usesPixel, sets, names, delays }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e), at: (e as { at?: number }).at ?? 0 }
   }
@@ -209,13 +218,13 @@ function delayTimed(s: DelaySite, v: number, seconds: number, dt: number): numbe
   return out
 }
 
-export function evalExpr(e: Expr, x: number, t: number, prev = 0, px = 0, dt = 0, vars?: ArrayLike<number>): number {
-  const ev = (a: Expr) => evalExpr(a, x, t, prev, px, dt, vars)
+export function evalExpr(e: Expr, x: number, t: number, prev = 0, px = 0, dt = 0, vars?: ArrayLike<number>, u = 0, v = 0): number {
+  const ev = (a: Expr) => evalExpr(a, x, t, prev, px, dt, vars, u, v)
   switch (e.k) {
     case 'delay': { const v = ev(e.a), sec = ev(e.s); return delayStep(vars ? delayMemOf(vars) : undefined, e.i, v, sec, dt) }
     case 'num': return e.v
     case 'name': return vars?.[e.i] ?? 0
-    case 'var': return e.name === 'x' ? x : e.name === 't' ? t : e.name === 'prev' ? prev : e.name === 'px' ? px : e.name === 'dt' ? dt : Math.PI
+    case 'var': return e.name === 'x' ? x : e.name === 't' ? t : e.name === 'prev' ? prev : e.name === 'px' ? px : e.name === 'dt' ? dt : e.name === 'u' ? u : e.name === 'v' ? v : Math.PI
     case 'un': { const a = ev(e.a); return e.op === '-' ? -a : a ? 0 : 1 }
     case 'if': return ev(e.c) ? ev(e.a) : ev(e.b)
     case 'call': { const [, f] = FUNCS[e.fn]; return (f as (...a: number[]) => number)(...e.args.map(ev)) }
@@ -240,7 +249,7 @@ export function evalExpr(e: Expr, x: number, t: number, prev = 0, px = 0, dt = 0
  */
 export const EXPR_COMPILED = { on: true }
 /** 한 바퀴의 값들(닫힘 함수가 읽는 곳 — 바퀴마다 새로 만들지 않고 값만 바꿔 씀) */
-export interface ExprCtx { x: number; t: number; prev: number; px: number; dt: number; v: ArrayLike<number>; /** 지연 기억(없으면 delay는 0) */ m?: DelayMem | undefined }
+export interface ExprCtx { x: number; t: number; prev: number; px: number; dt: number; /** 그림 식의 위치(없으면 0) */ u?: number; pv?: number; v: ArrayLike<number>; /** 지연 기억(없으면 delay는 0) */ m?: DelayMem | undefined }
 export type ExprFn = (c: ExprCtx) => number
 const NO_VARS: ArrayLike<number> = new Float64Array(0)
 export function compileExpr(e: Expr): ExprFn {
@@ -248,7 +257,7 @@ export function compileExpr(e: Expr): ExprFn {
     case 'num': { const v = e.v; return () => v }
     case 'name': { const i = e.i; return (c) => c.v[i] ?? 0 }
     case 'delay': { const i = e.i, a = compileExpr(e.a), sec = compileExpr(e.s); return (c) => { const v = a(c), q = sec(c); return delayStep(c.m, i, v, q, c.dt) } }
-    case 'var': switch (e.name) { case 'x': return (c) => c.x; case 't': return (c) => c.t; case 'prev': return (c) => c.prev; case 'px': return (c) => c.px; case 'dt': return (c) => c.dt; default: return () => Math.PI }
+    case 'var': switch (e.name) { case 'x': return (c) => c.x; case 't': return (c) => c.t; case 'prev': return (c) => c.prev; case 'px': return (c) => c.px; case 'dt': return (c) => c.dt; case 'u': return (c) => c.u ?? 0; case 'v': return (c) => c.pv ?? 0; default: return () => Math.PI }
     case 'un': { const a = compileExpr(e.a); return e.op === '-' ? (c) => -a(c) : (c) => (a(c) ? 0 : 1) }
     case 'if': { const q = compileExpr(e.c), a = compileExpr(e.a), b = compileExpr(e.b); return (c) => (q(c) ? a(c) : b(c)) }
     case 'call': {
@@ -288,6 +297,24 @@ export function exprParsed(src: string): ParseResult {
   let p = cache.get(src)
   if (!p) { p = parseExpr(src); if (cache.size > 200) cache.clear(); cache.set(src, p) }
   return p
+}
+/** 그림 식으로 읽기(u·v 켜짐) — 같은 글도 다른 식과 따로 캐시 */
+const pictureCache = new Map<string, ParseResult>()
+export function pictureParsed(src: string): ParseResult {
+  let p = pictureCache.get(src)
+  if (!p) { p = parseExpr(src, { picture: true }); if (pictureCache.size > 200) pictureCache.clear(); pictureCache.set(src, p) }
+  return p
+}
+/**
+ * 그림 식의 한 점 값(EXPR-PICTURE-01) — 해석기/닫힘 함수 기준. GPU(expr-glsl.ts)가 이 값과 견주어진다.
+ * 상태(prev·px·이름·delay)는 점마다 따로라 없다: 그런 식은 앞 걸음 0으로 계산되지만 그림은 이를 그리지 않는다(loop/expr-picture.ts가 거절 이유를 말함).
+ * 숫자가 아니면 0, 상한(±STATE_LIMIT)으로 자름 — GPU 쪽 cwGuard와 같은 마지막 지킴.
+ */
+export function runPixel(p: Extract<ParseResult, { ok: true }>, x: number, t: number, dt: number, u: number, v: number): number {
+  let r: number
+  if (EXPR_COMPILED.on) { const k = compiledOf(p), c = k.ctx; c.x = x; c.t = t; c.prev = 0; c.px = 0; c.dt = dt; c.u = u; c.pv = v; c.v = NO_VARS; c.m = undefined; r = k.out(c); c.u = 0; c.pv = 0 } else r = evalExpr(p.ast, x, t, 0, 0, dt, undefined, u, v)
+  if (!Number.isFinite(r)) return 0
+  return Math.abs(r) > STATE_LIMIT ? Math.sign(r) * STATE_LIMIT : r
 }
 /** 한 바퀴: 상태 줄을 차례로 정하고(깨진 값은 0, 상한으로 자름 — 그렇다고 finite=false) 내보낼 값을 계산. vars는 이 노드의 상태(바뀜) */
 export function stepProgram(p: Extract<ParseResult, { ok: true }>, x: number, t: number, prev: number, px: number, dt: number, vars: { [i: number]: number; length: number }): { value: number; finite: boolean } {

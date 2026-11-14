@@ -1,40 +1,25 @@
 import type { Project } from '../model/types.ts'
+import { Sparkline } from './sparkline.tsx'
 import { FragmentBench } from './fragment-bench.tsx'
 import type { AssemblyChoice, FragmentEdits } from '../loop/cut.ts'
 import { FEATURES, inverseCandidates, type Candidate, type InverseResult } from '../loop/inverse.ts'
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { captureFidelity } from '../loop/fidelity.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { isShape, listPlugs, type PlugTarget } from '../loop/fragment.ts'
 import { transaction } from './editing.ts'
 import { MAX_ITEMS, MAX_NAME, MAX_TAG, MAX_TAGS, exportLibrary, folders, importLibrary, removeItem, renameItem, searchExternals, searchItems, setFolder, setTags, type LibraryItem } from '../loop/library.ts'
-import { bindKey, externalClosure, EXTERNAL_SOURCE_NAME, fragmentFidelity, isOwnChain, PLUGGABLE_SOURCE, type ExternalItem, type PlugBind, type Validity } from '../loop/external-fragment.ts'
+import { bareObject, bindKey, externalClosure, EXTERNAL_SOURCE_NAME, fragmentFidelity, isOwnChain, lightOnly, motionOnly, PLUGGABLE_SOURCE, type ExternalItem, type PlugBind, type Validity } from '../loop/external-fragment.ts'
 import { structureStores } from '../loop/td-structure.ts'
 import type { useLibrary } from './library-hooks.ts'
 import type { TrajectoryRecorder } from '../loop/trajectory.ts'
 import { ContextMenu, type MenuEntry } from './context-menu.tsx'
 import { modsOf, nextSelection, selectAll } from './list-selection.ts'
 
-export function Sparkline({ values, width = 120, height = 28, label }: { values: readonly number[]; width?: number; height?: number; label?: string }) {
-  const d = useMemo(() => {
-    if (values.length < 2) return ''
-    const max = Math.max(...values, 1e-6)
-    return values.map((v, i) => `${i ? 'L' : 'M'}${((i / (values.length - 1)) * width).toFixed(1)},${(height - 2 - (v / max) * (height - 4)).toFixed(1)}`).join(' ')
-  }, [values, width, height])
-  return <svg className="sparkline" width={width} height={height} viewBox={`0 0 ${width} ${height}`} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}><path d={d} fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>
-}
-
-export function Toast({ text, action, onAction, onDone, leaving = false }: { text: string; action?: string; onAction?: () => void; onDone: () => void; leaving?: boolean }) {
-  // TOAST-STUCK(real-app 2026-11-07): onDone은 부모가 그릴 때마다 새 함수라, 그것을 기다림 조건에 넣으면 TD 그림·구조가 올 때마다
-  // 시계가 처음부터 다시 돌아 알림이 영영 안 닫혔다. 최신 onDone은 ref로 보고, 시계는 글·단추가 바뀔 때만 다시 건다.
-  const done = useRef(onDone)
-  useEffect(() => { done.current = onDone })
-  useEffect(() => { const t = setTimeout(() => done.current(), action ? 6000 : 2600); return () => clearTimeout(t) }, [text, action])
-  // NOTICE-ONE-STATUS(2026-11-11): 새 알림에 자리를 내주고 사라지는 중(약 0.2초)인 알림은 더 이상 "지금 알림"이 아니다 — role=status는 늘 하나(예전 그대로).
-  return <div className="loop-toast" role={leaving ? undefined : 'status'} aria-hidden={leaving || undefined}>{text}{action && <button tabIndex={leaving ? -1 : undefined} onClick={() => { onAction?.(); onDone() }}>{action}</button>}</div>
-}
-
 interface Editing { id: string; field: 'name' | 'tags' | 'folder'; value: string }
+
+/** CW-407(11-14): 저장한 끊긴 구간을 숨기지 않음 — 그 사이 값은 기록이 없어 다시 돌리면 이어 붙인 근사 */
+const gapText = (gaps: readonly [number, number][] | undefined) => gaps?.length ? ` · 끊긴 구간 ${gaps.length}곳(합 ${gaps.reduce((s, [a, b]) => s + (b - a), 0).toFixed(1)}초 — 그 사이는 기록 없음)` : ''
 
 export const LIBRARY_DRAG_TYPE = 'application/x-cw-library-item'
 
@@ -78,6 +63,9 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
   const { state, commit, warning, where } = library
   const [invent, setInvent] = useState<{ item: LibraryItem; result: InverseResult } | null>(null)
   const [bench, setBench] = useState<LibraryItem | null>(null)
+  // PK-19: L로 열 때 초점이 있던 곳(고른 물체 패널)이 라이브러리에 가려 사라지면 초점이 body로 떨어졌다 → 그때만 라이브러리 첫 칸으로
+  const drawerRef = useRef<HTMLElement>(null)
+  useEffect(() => { const a = document.activeElement; if (!a || a === document.body) drawerRef.current?.querySelector<HTMLElement>('.library-item, input[type=search], button')?.focus({ preventScroll: true }) }, [])
   const [query, setQuery] = useState(''), [folder, setFolderFilter] = useState<string | null>(null)
   const [hover, setHover] = useState<{ item: LibraryItem; x: number; y: number } | null>(null)
   const [menu, setMenu] = useState<{ item: LibraryItem; x: number; y: number } | null>(null)
@@ -89,10 +77,6 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
   const sceneObjects = blenderScene ? blenderScene.structure.ops.filter((o) => o.family === 'OBJ').map((o) => ({ path: o.path, name: o.name })) : []
   const [plugFor, setPlugFor] = useState<{ id: string; target: string } | null>(null)
   const [binds, setBinds] = useState<Record<string, PlugBind>>({})
-  /** PLUG-HONEST(real-app 2026-11-12): 물체만 뜯은 Blender 조각은 꽂을 모디파이어가 없다 — 고른 뒤에야 거절하지 않고 처음부터 단추 대신 이유를 보인다 */
-  const motionOnly = (item: ExternalItem) => item.source === 'blender' && !item.ops.some((o) => o.family === 'MOD') && item.ops.some((o) => o.family === 'ANIM' && o.pars.some((p) => p.keys))
-  const lightOnly = (item: ExternalItem) => item.source === 'blender' && !item.ops.some((o) => o.family === 'MOD') && item.ops.some((o) => o.family === 'LIGHT')
-  const bareObject = (item: ExternalItem) => item.source === 'blender' && !item.ops.some((o) => o.family === 'MOD') && !motionOnly(item) && !lightOnly(item)
   const canPlug = (item: ExternalItem) => !!onPlugExternal && PLUGGABLE_SOURCE(item.source) && (item.source === 'td' ? !!window.creativeConnections?.tdPlug : !!window.creativeConnections?.blenderPlug && sceneObjects.length > 0 && !bareObject(item))
   const startPlug = (item: ExternalItem) => {
     if (item.source === 'td') { onPlugExternal?.(item, undefined, binds[item.id]); return }
@@ -188,7 +172,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
   const editor = useRef<HTMLInputElement>(null)
   const importInput = useRef<HTMLInputElement>(null)
   useEffect(() => { editor.current?.focus(); editor.current?.select() }, [editing?.id, editing?.field])
-  return <aside className="library-drawer" aria-label="라이브러리" onContextMenu={(e) => { e.preventDefault(); e.stopPropagation() }}>
+  return <aside ref={drawerRef} className="library-drawer" aria-label="라이브러리" onContextMenu={(e) => { e.preventDefault(); e.stopPropagation() }}>
     <header><strong>라이브러리</strong><span className="muted">{state.items.length + state.externals.length}개</span><button aria-label="라이브러리 닫기" title="닫기 (L)" onClick={onClose}>×</button></header>
     <div className="library-file">
       <button onClick={exportFile} disabled={!state.items.length && !state.externals.length} title="이 컴퓨터 밖에 백업하거나 다른 컴퓨터로 옮기기">파일로 내보내기</button>
@@ -217,7 +201,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
             onMouseEnter={(e) => { const r = e.currentTarget.getBoundingClientRect(); setHover({ item, x: r.left, y: r.top }) }} onMouseLeave={() => setHover(null)}
             onDoubleClick={() => startEdit(item, 'name')}
             onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setHover(null); setMenu({ item, x: e.clientX, y: e.clientY }) }}
-            onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); pickAll() } else if (e.key === 'F2') { e.preventDefault(); startEdit(item, 'name') } else if (e.key === 'Delete') { e.preventDefault(); remove(item) } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ item, x: r.left + 20, y: r.bottom }) } }}>
+            onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pickItem(item.id, e) } /* PK-19: role=button은 Enter·Space로도 눌림 */ else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); pickAll() } else if (e.key === 'F2') { e.preventDefault(); startEdit(item, 'name') } else if (e.key === 'Delete') { e.preventDefault(); remove(item) } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ item, x: r.left + 20, y: r.bottom }) } }}>
             <Sparkline values={item.preview} />
             <div className="library-item-text">
               {isEditing && editing.field === 'name' ? <input ref={editor} aria-label="이름" maxLength={MAX_NAME} value={editing.value} onChange={(e) => setEditing({ ...editing, value: e.target.value })} onBlur={finishEdit} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') finishEdit(); if (e.key === 'Escape') setEditing(null) }} />
@@ -236,7 +220,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
           <div className="library-item library-external" data-source={item.source} tabIndex={0} role="button" aria-pressed={picked.includes(item.id)} onClick={(e) => pickItem(item.id, e)} aria-label={`${item.name} · ${item.source === 'td' ? 'TouchDesigner' : 'Blender'} 조각 · 단계 ${item.ops.length}개`}
             onDoubleClick={() => startEdit(item, 'name')}
             onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setExtMenu({ item, x: e.clientX, y: e.clientY }) }}
-            onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); pickAll() } else if (e.key === 'F2') { e.preventDefault(); startEdit(item, 'name') } else if (e.key === 'Delete') { e.preventDefault(); remove(item) } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); setExtMenu({ item, x: r.left + 20, y: r.bottom }) } }}>
+            onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pickItem(item.id, e) } /* PK-19: role=button은 Enter·Space로도 눌림 */ else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); pickAll() } else if (e.key === 'F2') { e.preventDefault(); startEdit(item, 'name') } else if (e.key === 'Delete') { e.preventDefault(); remove(item) } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); setExtMenu({ item, x: r.left + 20, y: r.bottom }) } }}>
             {item.thumb ? <img className="library-ext-thumb" src={item.thumb} alt="" /> : <span className="library-ext-thumb" />}
             <div className="library-item-text">
               {isEditing && editing.field === 'name' ? <input ref={editor} aria-label="이름" maxLength={MAX_NAME} value={editing.value} onChange={(e) => setEditing({ ...editing, value: e.target.value })} onBlur={finishEdit} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') finishEdit(); if (e.key === 'Escape') setEditing(null) }} />
@@ -264,7 +248,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
     {hover && !menu && <div className="library-hover" role="tooltip" style={{ left: Math.max(8, hover.x - 268), top: Math.max(8, Math.min(hover.y, window.innerHeight - 170)) }}>
       <strong>{hover.item.name}</strong>
       <Sparkline values={hover.item.preview} width={240} height={64} label="잡은 구간의 움직임 속도" />
-      <dl><dt>길이</dt><dd>{hover.item.seconds.toFixed(1)}초{hover.item.record.truncated ? ' (기록이 짧아 일부만)' : ''}</dd><dt>멈칫</dt><dd>{hover.item.traits.hesitations}회</dd><dt>불규칙성</dt><dd>{hover.item.traits.irregularity.toFixed(2)}</dd><dt>매체</dt><dd>{hover.item.media.join(', ')}</dd>{hover.item.record.gaps.length > 0 && <><dt>기록 손실</dt><dd>{hover.item.record.gaps.length}곳</dd></>}</dl>
+      <dl><dt>길이</dt><dd>{hover.item.seconds.toFixed(1)}초{hover.item.record.truncated ? ' (기록이 짧아 일부만)' : ''}{gapText(hover.item.record.gaps)}</dd><dt>멈칫</dt><dd>{hover.item.traits.hesitations}회</dd><dt>불규칙성</dt><dd>{hover.item.traits.irregularity.toFixed(2)}</dd><dt>매체</dt><dd>{hover.item.media.join(', ')}</dd>{hover.item.record.gaps.length > 0 && <><dt>기록 손실</dt><dd>{hover.item.record.gaps.length}곳</dd></>}</dl>
       <ul className="fidelity-lines" aria-label="이 기록이 얼마나 정확한지">{captureFidelity(hover.item.record).lines.map((l) => <li key={l}>{l}</li>)}</ul>
       <small className="muted">그때 구조 포함 · MOCK 기록</small>
     </div>}

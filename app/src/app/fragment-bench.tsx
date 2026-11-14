@@ -9,7 +9,9 @@ import { mapNumber, rangeText, type MapMode, type PortMapping, type RangeObs } f
 import { environmentOf } from '../loop/port-run.ts'
 import type { TrajectoryRecorder } from '../loop/trajectory.ts'
 import { closureLine } from '../loop/closure.ts'
-import { Sparkline } from './loop-ui.tsx'
+import { Sparkline } from './sparkline.tsx'
+import { isJsBox } from '../loop/js-box.ts'
+import { BenchJsEditor, BenchJsRecompute, recomputeJs, useJsRecompute } from './bench-js.tsx'
 import { replayTrajectory, type AudioSegment, type Grade, type Segment, type TrajectoryReplay } from '../loop/trajectory.ts'
 
 const GRADE_NAME: Record<Grade, string> = { EXACT: '정확 재현', BOUNDED: '근사(허용치 안)', DIVERGED: '달라짐', UNVERIFIED: '미검증' }
@@ -38,7 +40,12 @@ export function FragmentBench({ item, onPaste, onClose, project, onAssemble, rec
   const [params, setParams] = useState<Record<string, Record<string, number>>>({}), [code, setCode] = useState<Record<string, string>>({})
   const [sockets, setSockets] = useState<Record<string, string>>({}), [useState0, setUseState] = useState(true)
   const [run, setRun] = useState<{ base: ReturnType<typeof runFragment>; edited: ReturnType<typeof runFragment> } | null>(null)
-  const edits = (): FragmentEdits => ({ params, code, sockets: Object.fromEntries(Object.entries(sockets).filter(([, v]) => v.trim() !== '').map(([k, v]) => [k, Number(v)])), useState: useState0 })
+  const [js, setJs] = useState<Record<string, string>>({}), jsRun = useJsRecompute()
+  const jsEdits = () => Object.fromEntries(Object.entries(js).filter(([id, t]) => t !== nodes.find((n) => n.id === id)?.js?.source))
+  /** 다시 계산 결과가 어느 글·값으로 낸 것인지 표시(같으면 같은 글) */
+  /** 4차: 어느 조각(item)인지도 넣음 — 다른 조각의 결과를 지금 조각 것으로 보이지 않게 · 고정 값 이름은 그 실행 때 것을 이 표시에서 읽음 */
+  const runTag = (e: FragmentEdits) => JSON.stringify([e.params ?? {}, e.code ?? {}, e.js ?? {}, e.sockets ?? {}, e.useState ?? true, item.id])
+  const edits = (): FragmentEdits => ({ params, code, ...(Object.keys(jsEdits()).length ? { js: jsEdits() } : {}), sockets: Object.fromEntries(Object.entries(sockets).filter(([, v]) => v.trim() !== '').map(([k, v]) => [k, Number(v)])), useState: useState0 })
   // PK-09: 뜯을 때 기록한 궤적이 있으면 "원래와 같은가"(고치지 않은 조각) + "고친 조각을 원래 입력으로"(고쳤을 때) — 돌려 볼 때만(평소 화면에 검증을 늘 띄우지 않음)
   const [fid, setFid] = useState<{ check: TrajectoryReplay; drive: TrajectoryReplay | null } | null>(null)
   const go = () => {
@@ -47,8 +54,14 @@ export function FragmentBench({ item, onPaste, onClose, project, onAssemble, rec
     if (obj.trajectory) {
       const check = replayTrajectory(obj.trajectory, obj.ruleJson, closure, { legacyState: obj.state ?? [] })
       const touched = Object.values(e.params ?? {}).some((x) => Object.keys(x).length) || Object.keys(e.code ?? {}).length > 0 || Object.keys(e.sockets ?? {}).length > 0 || e.useState === false
+      // 자유 코드만 고친 경우의 "고친 조각을 원래 입력으로"는 아래 "자유 코드로 다시 계산"이 맡는다(기록으로는 고친 글의 값을 알 수 없음)
       setFid({ check, drive: touched ? replayTrajectory(obj.trajectory, obj.ruleJson, closure, { edits: e, legacyState: obj.state ?? [] }) : null })
-    } else setFid(null)
+      // JS-BOX-REPLAY-02: 자유 코드가 든 조각이면 지금 글(고쳤으면 고친 글)을 상자에서 다시 계산 — 같은 입력·시각·출발 상태. 승인 안 한 글은 0(상자가 막음)
+      if (nodes.some((n) => isJsBox(n))) {
+        const traj = obj.trajectory
+        jsRun.start((signal) => recomputeJs(traj, obj.ruleJson, closure, e, obj.state ?? [], signal), runTag(e))
+      }
+    } else { setFid(null); jsRun.clear() }
   }
   // PD-05·PK-10 어디에 다시 이을까(다른 작품 B로 이식): 잘린 입력 ← B의 출력 · 조각의 출력 → B의 입력. 기본은 안 이음(지어서 잇지 않음).
   // 후보는 분야·단위·형태가 맞는 것만, 역할·이름·의미 태그로 순서만 · 고르면 기본 Mapping(MAP-02 관찰 범위 → 받던 범위, 관찰 부족이면 그대로 + 확인 필요)을 보여 주고 고칠 수 있음
@@ -85,14 +98,15 @@ export function FragmentBench({ item, onPaste, onClose, project, onAssemble, rec
   const conflicts = plan ? conflictsOf(plan, choice()) : null
   const blocked = (cmp?.conflicts.blocked.length ?? 0) > 0
   const linked = Object.values(sockPick).filter(Boolean).length + Object.values(outPick).filter(Boolean).length
-  const changed = Object.values(params).reduce((n, p) => n + Object.keys(p).length, 0) + Object.keys(code).length
+  const changed = Object.values(params).reduce((n, p) => n + Object.keys(p).length, 0) + Object.keys(code).length + Object.keys(jsEdits()).length
   return <section className="fragment-bench" aria-label="조각 작업대" data-testid="fragment-bench" onContextMenu={(e) => e.stopPropagation()}>
     <header><strong>조각 펼치기 · {item.name}</strong><button aria-label="작업대 닫기" onClick={onClose}>×</button></header>
     <p className="muted">{closureLine(closure)}{obj.cutOut?.length ? ` · 뜯을 때 자른 것 ${obj.cutOut.length}개` : ''}</p>
     <h3>안의 법칙 <span className="muted">값·식을 고쳐 보세요(원래 조각은 그대로)</span></h3>
     <ul className="bench-nodes">{nodes.map((n) => <li key={n.id}><b>{n.label}</b>
+      {isJsBox(n) && <BenchJsEditor node={n} text={js[n.id] ?? n.js.source} onText={(t) => setJs((x) => ({ ...x, [n.id]: t }))} />}
       {n.code?.lang === 'expr' && <label className="bench-code">식<input aria-label={`${n.label} 식`} value={code[n.id] ?? n.code.source} onChange={(e) => setCode((c) => ({ ...c, [n.id]: e.target.value }))} spellCheck={false} /></label>}
-      <span className="bench-params">{n.params.filter((q) => q.id !== 'seed').map((q) => <label key={q.id}>{q.label}<input type="number" aria-label={`${n.label} ${q.label}`} step="any" min={q.min} max={q.max} value={params[n.id]?.[q.id] ?? q.base} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) setParams((p) => ({ ...p, [n.id]: { ...p[n.id], [q.id]: v } })) }} /></label>)}</span></li>)}</ul>
+      <span className="bench-params">{n.params.filter((q) => q.id !== 'seed').map((q) => <BenchParam key={q.id} label={`${n.label} ${q.label}`} name={q.label} min={q.min} max={q.max} value={params[n.id]?.[q.id] ?? q.base} onValue={(v) => setParams((p) => ({ ...p, [n.id]: { ...p[n.id], [q.id]: v } }))} />)}</span></li>)}</ul>
     {closure.sockets.length > 0 && <>
       <h3>잘린 입력 <span className="muted">비우면 0(안 이음) · 조절 입력만 숫자로 구동</span></h3>
       <ul className="bench-sockets">{closure.sockets.map((s) => <li key={socketKey(s.nodeId, s.portId)}><span>{s.label} <span className="muted">원래 {s.from}에서 · {s.domain}</span></span>
@@ -127,14 +141,28 @@ export function FragmentBench({ item, onPaste, onClose, project, onAssemble, rec
         return <div key={`${o.id}|${o.what}`} className="bench-series" data-what={o.what} data-same={same ? 'true' : 'false'}><span>{o.label} · {o.what}{same ? ' · 안 바뀜' : ''}</span>
           {b && <Sparkline values={b.values} width={200} height={28} label={`원래 ${o.what}`} />}<Sparkline values={o.values} width={200} height={28} label={`고친 ${o.what}`} /></div> })}
       <small className="muted">조각만 따로 {run.edited.startedFromState.length ? '담은 상태에서 ' : '처음부터 '}4초 돌린 근사(1/30초 간격) · 위 = 원래, 아래 = 고친 것</small>
+      {nodes.some((n) => n.js) && <p className="muted" data-testid="bench-js-note">자유 코드가 든 조각이에요. 조각만 따로 4초 돌리는 위 칸에서는 자유 코드를 돌리지 않아 그 값이 0으로 나와요. 아래 "원래와 같은가"는 뜯을 때 실제로 나간 값(기록)으로 돌리고, "자유 코드로 다시 계산"은 지금 글을 상자에서 다시 돌려요{obj.trajectory ? '' : ' — 이 조각에는 뜯을 때의 기록이 없어 다시 계산도 할 수 없어요'}.</p>}
       {obj.trajectoryBroken && <p className="conflict" role="alert" data-testid="bench-trajectory-broken">원래 입력·상태 기록을 읽지 못했어요({obj.trajectoryBroken}) — 원래와 같은지 확인할 수 없어요(미검증)</p>}
       {!obj.trajectory && !obj.trajectoryBroken && <p className="muted" data-testid="bench-fidelity-none">이 조각에는 뜯을 때의 원래 입력·상태 기록이 없어 단독 실행이 원래와 같은지 확인할 수 없어요(미검증)</p>}
       {obj.trajectory && fid && <Fidelity fid={fid} traj={obj.trajectory} />}
+      {obj.trajectory && <BenchJsRecompute r={jsRun.r} busy={jsRun.busy} error={jsRun.error} nodes={nodes} stale={!!jsRun.r && jsRun.tag !== runTag(edits())} fixedSockets={((): string[] => { const ran = jsRun.tag ? (JSON.parse(jsRun.tag) as [unknown, unknown, unknown, Record<string, number>])[3] : {}; return closure.sockets.filter((s) => ran[socketKey(s.nodeId, s.portId)] !== undefined).map((s) => s.label) })()} />}
     </div>}
   </section>
 }
 
 /** PK-09 원래와 같은가: 출력마다 구간 띠 + 수치 + 근거 · 담지 못한 구간 · 소리 같은 샘플 대조 · 고친 조각을 원래 입력으로 돌린 차이 */
+/** CW-903(11-14): 작업대 값 칸도 Inspector·NumberField와 같은 뜻 — 범위 밖·숫자 아님은 반영하지 않고 이유를 보임(원래 값 그대로).
+ * 전에는 범위 밖 값이 그대로 담겨, 붙일 때 명령 층이 'out-of-range'로 붙이기 전체를 거절했음(어느 칸 때문인지 작업대에서 안 보임). 치는 대로 바로 반영(작업대는 붙이기 전 초안이라 Undo는 붙인 한 번). */
+function BenchParam({ label, name, min, max, value, onValue }: { label: string; name: string; min: number; max: number; value: number; onValue: (v: number) => void }) {
+  const [text, setText] = useState<string | null>(null), [left, setLeft] = useState<string | null>(null), [start, setStart] = useState<number | null>(null)
+  // 4차(Codex): 빈칸도 이유를 말함(잘린 입력 고정 값의 "비우면 0"과 다름 — 여기 빈칸은 그대로) · Esc = 고치기 시작 전 값으로 되돌림
+  const v = text === null ? value : Number(text), now = text === null ? null : text.trim() === '' ? '비우면 바뀌지 않아요' : !Number.isFinite(v) ? '숫자가 아니에요' : v < min || v > max ? `${min}~${max} 사이여야 해요` : null, bad = now ?? left
+  return <label>{name}<input type="number" aria-label={label} step="any" min={min} max={max} aria-invalid={bad ? true : undefined} value={text ?? value}
+    onChange={(e) => { const t = e.target.value, n = Number(t); if (start === null) setStart(value); setText(t); setLeft(null); if (t.trim() !== '' && Number.isFinite(n) && n >= min && n <= max) onValue(n) }}
+    onBlur={() => { setLeft(now); setText(null); setStart(null) }} onKeyDown={(e) => { if (e.key === 'Escape' && (text !== null || left)) { e.stopPropagation(); if (start !== null && start !== value) onValue(start); setText(null); setLeft(null); setStart(null) } }} />
+    {bad && <small className="conflict" role="status" data-testid="number-field-why">{name}: {bad} — 그대로 {value}</small>}</label>
+}
+
 function Fidelity({ fid, traj }: { fid: { check: TrajectoryReplay; drive: TrajectoryReplay | null }; traj: NonNullable<NonNullable<LibraryItem['object']>['trajectory']> }) {
   const { check, drive } = fid, from = traj.window.from, to = traj.window.to
   return <section className="bench-fidelity" data-testid="bench-fidelity" aria-label="원래와 같은가" data-mode={check.mode}>

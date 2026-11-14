@@ -7,12 +7,17 @@ import { describe, expect, it } from 'vitest'
 import { executionContract, ownerSummary, type EngineId } from './executor-contract.ts'
 import { firstArtworkProject } from './artwork.ts'
 import { treeChoice, treeOps } from './tree-work.ts'
-import { readNode, writeNode } from './mesh.ts'
+import { isMeshRead, isMeshWrite, readNode, writeNode } from './mesh.ts'
 import { aiCanvasProject, exprNode } from './templates.ts'
 import { createDocumentStore } from '../model/history.ts'
 import { parseProject, serializeProject } from '../model/format.ts'
 import type { TdOp, TdStructure } from './td-structure.ts'
 import type { Project } from '../model/types.ts'
+import { SimLive } from './sim-live.ts'
+import { isOscNode, oscNode } from './oscillators.ts'
+import { isSimNode } from './particles.ts'
+import { isFormNode } from './form3d.ts'
+import { isStatefulExpr } from './control-graph.ts'
 
 const op = (o: Partial<TdOp> & Pick<TdOp, 'path' | 'name' | 'family'>): TdOp => ({ type: 'x', x: 0, y: 0, inputs: [], refs: [], pars: [], ...o })
 const par = (name: string, value: number) => ({ name, label: name, value, mode: 'constant' as const })
@@ -57,6 +62,22 @@ describe('PK-04 공통 실행 계약', () => {
     expect(b.every((n) => n.evidence === 'UNAVAILABLE' && /이어져 있지 않아요/.test(n.missing ?? ''))).toBe(true)
     const gone = executionContract(p, { structures: { td, blender: { v: 1, root: '/x', ops: [] }, max } })
     expect(gone.nodes.find((n) => n.owner.engineId === 'blender')!.missing).toMatch(/\/CW_Tree가 없어요/)
+  })
+
+  it('독립 검토(Codex 11-14): 외부에 잇힌 노드에 mock 표시가 붙어도 주인은 그 프로그램(가려지지 않음) — 근거는 구조에 있어도 HYPOTHESIS', () => {
+    const p = structuredClone(tree()), c = p.composition
+    const id = c.nodeOrder.find((i) => c.nodes[i]!.external?.program === 'blender')!
+    c.nodes[id]!.mock = true
+    const k = executionContract(p, { structures: { td, blender, max } }), n = k.nodes.find((x) => x.nodeId === id)!
+    expect(n.owner.engineId).toBe('blender'); expect(n.owner.objectPath).toBe('/CW_Tree')
+    expect(n.evidence).toBe('HYPOTHESIS')
+    expect(k.owners.mock ?? []).not.toContain(id)
+    // 2차: 가짜 표시가 있는 받기에 값이 들어와도 관찰로 올라가지 않음 · 가짜 계산에 effects 알림을 내지 않음
+    const rid = c.nodeOrder.find((i) => executionContract(p).nodes.find((x) => x.nodeId === i)?.role === 'read')!
+    c.nodes[rid]!.mock = true
+    const k2 = executionContract(p, { structures: { td, blender, max }, values: new Map([[rid, 0.5]]) })
+    expect(k2.nodes.find((x) => x.nodeId === rid)!.evidence).toBe('HYPOTHESIS')
+    expect(k2.issues.some((i) => i.code === 'undeclared-effects' && i.nodeIds.includes(id))).toBe(false)
   })
 
   it('외부 값이 지금 없으면 값은 0이 아니라 null + 이유', () => {
@@ -130,5 +151,99 @@ describe('PK-04 공통 실행 계약', () => {
     expect(executionContract(p, { structures: { td }, values: new Map([['node-midi', 0.3]]) }).nodes.find((n) => n.nodeId === 'node-midi')!.evidence).toBe('RUNTIME_OBSERVED')
     const w = k.nodes.find((n) => n.nodeId === 'node-chop')!
     expect(w.owner.writePermission).toBe(false); expect(w.owner.access).toBe('OBSERVABLE_ONLY')
+  })
+
+  it('3차(Codex 11-14): 앱 노드의 근거를 실제 실행 길과 대조 — 계산 못 하는 종류는 SOURCE_VERIFIED가 아님 · 결과에 안 닿으면 "지금 계산 안 됨" · MOCK인데 실제로 계산되면 알림', () => {
+    const p = structuredClone(firstArtworkProject()), c = p.composition
+    // 앱이 계산하지 않는 소리 종류(FM·식 소리 아님)
+    const odd = { ...structuredClone(c.nodes['node-audio-fm']!), id: 'odd-audio', label: '모르는 소리', params: [], code: undefined, mock: false } as never
+    c.nodes['odd-audio'] = odd; c.nodeOrder.push('odd-audio')
+    // 결과에 안 닿는 식 노드
+    const lone = exprNode('lone', 'x * 2'); c.nodes.lone = lone; c.nodeOrder.push('lone')
+    const k = executionContract(p), at = (id: string) => k.nodes.find((n) => n.nodeId === id)!
+    expect(at('odd-audio')).toMatchObject({ canRun: false, runs: false, evidence: 'UNAVAILABLE' })
+    expect(k.issues.some((i) => i.code === 'app-cannot-run' && i.nodeIds.includes('odd-audio'))).toBe(true)
+    expect(at('lone')).toMatchObject({ canRun: true, runs: false, evidence: 'SOURCE_VERIFIED' })
+    expect(k.issues.some((i) => i.code === 'app-not-running' && i.nodeIds.includes('lone'))).toBe(true)
+    expect(at('node-audio-fm')).toMatchObject({ canRun: true, runs: true })
+    // 작품 1의 Mapper는 MOCK 표시지만 결과 바퀴가 실제로 계산하고 결과에 닿음 → 숨기지 않고 알림(주인·근거는 그대로)
+    expect(at('node-mapper')).toMatchObject({ evidence: 'HYPOTHESIS', canRun: true, runs: true })
+    expect(k.issues.some((i) => i.code === 'mock-but-runs' && i.nodeIds.includes('node-mapper'))).toBe(true)
+  })
+  it('4차(Codex "실제 실행의 활성화 조건과 BFS가 같은가"): 상태 노드의 runs = SimLive.step이 그 바퀴에 실제로 계산한 것 · 안 닿아도 도는 노드(발진기·상태 식)는 "계산은 돎, 값은 안 쓰임"', () => {
+    const p = structuredClone(firstArtworkProject()), c = p.composition
+    const sim = Object.values(c.nodes).find((n) => isSimNode(n))!
+    const loneSim = { ...structuredClone(sim), id: 'lone-sim', label: '외딴 입자' }; c.nodes['lone-sim'] = loneSim; c.nodeOrder.push('lone-sim')
+    const osc = oscNode('lone-osc'); c.nodes['lone-osc'] = osc; c.nodeOrder.push('lone-osc')
+    const st = exprNode('lone-state', 'prev * 0.9 + x'); c.nodes['lone-state'] = st; c.nodeOrder.push('lone-state')
+    expect(isStatefulExpr(st)).toBe(true)
+    const k = executionContract(p), book = new SimLive(), live = book.step(p, 1 / 60, 1 / 60)
+    let checked = 0
+    for (const n of k.nodes) {
+      const g = c.nodes[n.nodeId]!
+      if (!(isSimNode(g) || isFormNode(g) || isOscNode(g) || isStatefulExpr(g)) || n.runs === undefined) continue
+      expect(n.runs, `${g.label}: 계약의 runs와 SimLive가 실제로 계산한 것`).toBe(live.has(n.nodeId)); checked++
+    }
+    expect(checked).toBeGreaterThanOrEqual(5)
+    const at = (id: string) => k.nodes.find((n) => n.nodeId === id)!
+    expect(at('lone-sim')).toMatchObject({ runs: false, used: false })
+    expect(at('lone-osc')).toMatchObject({ runs: true, used: false })
+    expect(at('lone-state')).toMatchObject({ runs: true, used: false })
+    expect(k.issues.find((i) => i.code === 'app-not-running' && i.nodeIds.includes('lone-osc'))!.text).toMatch(/바퀴마다 계산은 돎/)
+    expect(k.issues.find((i) => i.code === 'app-not-running' && i.nodeIds.includes('lone-sim'))!.text).toMatch(/지금은 계산되지 않아요/)
+  })
+  it('3차 불변식: 예제·세계수에서 한 노드가 받기와 보내기를 함께 하지 않음 · 쓰기 권한은 쓰기 길이 있는 프로그램만', () => {
+    for (const p of [firstArtworkProject(), tree()]) {
+      const k = executionContract(p, { structures: { td, blender, max } })
+      for (const id of p.composition.nodeOrder) { const n = p.composition.nodes[id]!; expect(isMeshRead(n) && isMeshWrite(n), n.label).toBe(false) }
+      for (const n of k.nodes) if (n.owner.writePermission && n.owner.engineId !== 'mock' && !n.owner.engineId.startsWith('app-')) expect(['blender', 'max', 'live', 'td']).toContain(n.owner.engineId)
+      for (const n of k.nodes) if (n.role === 'read') expect(n.owner.writePermission).toBe(false)
+    }
+  })
+  it('5차(Codex 4차 "권한을 프로그램 종류로"): 같은 프로그램이라도 값마다 어댑터 규칙대로 — 계산 주인(owner)과 앱의 묶음 책임(binding)을 따로 적음', () => {
+    const p = aiCanvasProject('값마다'), c = p.composition
+    const src = readNode('node-src', { program: 'td', path: '/cw_probe/tree_out', chan: 'growth' }, 'g', 0, 1)
+    const ui = writeNode('node-ui', { program: 'max', path: '/max/growth_in', par: 'value', label: 'growth_in' }, 'growth_in')
+    const notUi = writeNode('node-notui', { program: 'max', path: '/max/expr1', par: 'value', label: 'expr' }, 'expr')
+    const clip = writeNode('node-clip', { program: 'ableton', path: '/live/t0/c1', par: 'is_playing', label: 'clip' }, 'clip')
+    const knob = writeNode('node-knob', { program: 'ableton', path: '/live/t0/d0', par: 'p2', label: 'knob' }, 'knob')
+    for (const n of [src, ui, notUi, clip, knob]) { c.nodes[n.id] = n; c.nodeOrder.push(n.id) }
+    for (const t of ['node-ui', 'node-notui', 'node-clip', 'node-knob']) { const id = `e-${t}`; c.edges[id] = { id, source: { nodeId: 'node-src', portId: 'value' }, target: { nodeId: t, portId: 'in' } }; c.edgeOrder.push(id) }
+    const mx: TdStructure = { v: 1, root: '/max', ops: [op({ path: '/max/growth_in', name: 'flonum', family: 'BOX', pars: [par('value', 0)] }), op({ path: '/max/expr1', name: 'expr', family: 'BOX' })] }
+    const k = executionContract(p, { structures: { td, max: mx } }), at = (id: string) => k.nodes.find((n) => n.nodeId === id)!
+    expect(at('node-ui').owner).toMatchObject({ engineId: 'max', access: 'ADAPTER_ADDRESSABLE', writePermission: true })
+    expect(at('node-ui').binding).toMatchObject({ write: 'maxSet', writable: true, basis: 'structure' })
+    expect(at('node-notui').owner).toMatchObject({ engineId: 'max', access: 'OBSERVABLE_ONLY', writePermission: false })
+    expect(at('node-clip').owner.writePermission).toBe(false)
+    expect(at('node-knob').owner.writePermission).toBe(true)
+    expect(at('node-knob').binding!.runtimeRefusals.join(' ')).toMatch(/자동화/) // 실행 때만 아는 거절은 숨기지 않고 적음
+    expect(at('node-src').binding).toMatchObject({ write: null, writable: false })
+    const bad = k.issues.filter((i) => i.code === 'write-unsupported').flatMap((i) => i.nodeIds).sort()
+    expect(bad).toEqual(['node-clip', 'node-notui'])
+    // 앱 노드에는 묶음이 없음(앱이 계산) · 외부 노드는 늘 있음
+    for (const n of executionContract(firstArtworkProject()).nodes) expect(n.binding).toBeUndefined()
+  })
+  it('5차 불변식: 예제·세계수에서 외부 노드의 쓰기 권한 = 어댑터 표의 판정 · 세계수의 보내기는 모두 실제 쓰기 길이 있음', () => {
+    const t = tree(), k = executionContract(t, { structures: { td, blender, max } })
+    for (const n of k.nodes) {
+      const g = t.composition.nodes[n.nodeId]!
+      if (!g.external) continue
+      expect(n.binding, n.label).toBeDefined()
+      expect(n.owner.writePermission, n.label).toBe(n.role === 'write' && n.binding!.writable)
+    }
+    expect(k.issues.filter((i) => i.code === 'write-unsupported')).toEqual([])
+  })
+  it('5차 중복 계산 오탐(세계수에 입력 없이 들인 Max 규칙·Blender 원리): 같은 값에서 나온 보내기가 없으면 "두 번"이라 하지 않음 · 이으면 알림', () => {
+    const p = structuredClone(tree()), c = p.composition
+    const rule = exprNode('node-max-rule', 'x * 2 + 1'); rule.tags = ['from-max', 'structure']
+    const principle = exprNode('node-principle', 'sin(x)'); principle.tags = ['from-blender', 'principle', 'principle:p1']
+    for (const n of [rule, principle]) { c.nodes[n.id] = n; c.nodeOrder.push(n.id) }
+    const dup = (q: Project) => executionContract(q).issues.filter((i) => i.code === 'duplicate-compute').flatMap((i) => i.nodeIds)
+    // 전에는 세계수가 Max·Blender로 보낸다는 것만으로 둘 다 잡혔음(AI 고치기 반복에서 '문제'로 셈 — evidence-observer)
+    expect(dup(p)).toEqual([])
+    // 세계수의 TD 받기 하나를 Max 규칙에 이으면, 같은 받기가 Max 보내기에도 가므로 알림
+    const read = c.nodeOrder.find((id) => isMeshRead(c.nodes[id]) && c.nodes[id]!.external!.program === 'td')!
+    c.edges['e-rule'] = { id: 'e-rule', source: { nodeId: read, portId: 'value' }, target: { nodeId: 'node-max-rule', portId: 'in' } }; c.edgeOrder.push('e-rule')
+    expect(dup(p)).toEqual(['node-max-rule'])
   })
 })

@@ -29,14 +29,14 @@ ROOT="$OUT/$NAME"; APP="$ROOT/Creative Workstation.app/Contents/Resources/app"
 
 # 앱 부분 바꾸기
 rm -rf "${APP:?}/ui"
-cp "$REPO/desktop/main.cjs" "$REPO/desktop/package.json" "$REPO/desktop/preload.cjs" "$REPO/desktop/connections.cjs" "$REPO/desktop/library-store.cjs" "$REPO/desktop/link-token.cjs" "$APP/"
+cp "$REPO/desktop/main.cjs" "$REPO/desktop/package.json" "$REPO/desktop/preload.cjs" "$REPO/desktop/connections.cjs" "$REPO/desktop/connections-shared.cjs" "$REPO/desktop/connections-osc.cjs" "$REPO/desktop/connections-picture.cjs" "$REPO/desktop/connections-td.cjs" "$REPO/desktop/connections-blender.cjs" "$REPO/desktop/connections-live-max.cjs" "$REPO/desktop/connections-mcp.cjs" "$REPO/desktop/library-store.cjs" "$REPO/desktop/link-token.cjs" "$APP/"
 cp -R "$UI_DIST" "$APP/ui"
 python3 - "$APP/ui/index.html" <<'PY'
 import re, sys
 p = sys.argv[1]; html = open(p, encoding='utf-8').read()
 html = html.replace('"/assets/', '"./assets/').replace('"/favicon.svg"', '"./favicon.svg"')
 if re.search(r'(src|href)="/', html): sys.exit('Unexpected absolute resource URL in bundled UI')
-csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+csp = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
 html = html.replace('<head>', '<head><meta http-equiv="Content-Security-Policy" content="' + csp + '">', 1)
 open(p, 'w', encoding='utf-8').write(html)
 PY
@@ -100,7 +100,7 @@ LINKS=$(unzip -Z "$ZIP" | grep -c '^l' || true)
 BASE_LINKS=$(unzip -Z "$BASE_ZIP" | grep -c '^l' || true)
 [ "$LINKS" = "$BASE_LINKS" ] || { echo "심볼릭 링크 수가 다릅니다: $LINKS vs $BASE_LINKS" >&2; exit 1; }
 unzip -Z "$ZIP" "$NAME/Creative Workstation.app/Contents/MacOS/Electron" | grep -q '^-rwx' || { echo "실행 권한이 없습니다" >&2; exit 1; }
-for f in main.cjs preload.cjs connections.cjs library-store.cjs link-token.cjs package.json; do cmp -s "$REPO/desktop/$f" "$APP/$f" || { echo "$f 가 저장소와 다릅니다" >&2; exit 1; }; done
+for f in main.cjs preload.cjs connections.cjs connections-shared.cjs connections-osc.cjs connections-picture.cjs connections-td.cjs connections-blender.cjs connections-live-max.cjs connections-mcp.cjs library-store.cjs link-token.cjs package.json; do cmp -s "$REPO/desktop/$f" "$APP/$f" || { echo "$f 가 저장소와 다릅니다" >&2; exit 1; }; done
 # 앱 부분·integrations·안내·Info.plist를 뺀 나머지(런타임)는 기준과 파일마다 크기·CRC·권한까지 같아야 한다
 python3 - "$BASE_ZIP" "$OLD" "$ZIP" "$NAME" <<'PY'
 import sys, zipfile

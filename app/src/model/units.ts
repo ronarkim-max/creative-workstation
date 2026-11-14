@@ -26,3 +26,16 @@ export function unitRelation(from: string | undefined, to: string | undefined): 
   if (a.dim !== b.dim) return { kind: 'mismatch', from: a.dim, to: b.dim }
   return from === to ? { kind: 'same' } : { kind: 'convert', factor: a.toBase / b.toBase }
 }
+
+/**
+ * CW-307(연결이 값을 보존/변환하는 범위를 정확히 · 침묵 속에서 정상화하지 않음): 연결 한 줄의 단위 사정을 사람 말로.
+ * 이 앱의 결과 바퀴는 연결에서 값을 **그대로 넘긴다**(단위 배율을 몰래 곱하지 않음). 그래서 같은 차원의 다른 단위(ms → s)는
+ * "값은 그대로 넘어감 · 맞추려면 ×배율"이라고 말해야 한다(조용히 맞는 척하지 않음). 같은 단위·모르는 단위는 할 말 없음(null),
+ * 차원이 다른 것은 실행 판정이 막는다(unit-mismatch — 여기서는 이유만).
+ */
+export function edgeUnitNote(from: string | undefined, to: string | undefined): { kind: 'convert' | 'mismatch'; text: string; factor?: number } | null {
+  const r = unitRelation(from, to)
+  if (r.kind === 'convert') { const f = Number(r.factor.toPrecision(6)); return { kind: 'convert', factor: r.factor, text: `단위가 달라요(${from} → ${to}): 값은 그대로 넘어가요(자동으로 바꾸지 않음) — 맞추려면 사이에 식 노드 x * ${f}` } }
+  if (r.kind === 'mismatch') return { kind: 'mismatch', text: `단위의 차원이 달라요(${from} → ${to}) — 이 연결은 실행되지 않아요(사이에 Mapping으로 뜻을 정해 주세요)` }
+  return null
+}

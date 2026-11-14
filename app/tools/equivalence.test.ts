@@ -13,6 +13,7 @@ import { createSeedProject } from '../src/model/seed.ts'
 import { applyProposal, createProposal, parseProject, serializeProject } from '../src/model/session.ts'
 import type { Edge, GraphNode, LinkRoute } from '../src/model/types.ts'
 import { exprNode } from '../src/loop/templates.ts'
+import { jsBoxNode } from '../src/loop/js-box.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'cw-equiv-'))
 const startFile = join(dir, 'seed.json')
@@ -41,6 +42,10 @@ const VALID: Record<OpType, Op[]> = {
   'node.code.set': [
     { type: 'node.add', args: { node: exprNode('node-expr-eq'), position: { x: 0, y: 500 } } },
     { type: 'node.code.set', args: { nodeId: 'node-expr-eq', source: 'x * (1 + sin(t * 3))' } },
+  ],
+  'node.js.set': [
+    { type: 'node.add', args: { node: jsBoxNode('node-js-eq'), position: { x: 0, y: 560 } } },
+    { type: 'node.js.set', args: { nodeId: 'node-js-eq', source: 'const step = (x) => x * 2' } },
   ],
   'edge.connect': [
     { type: 'node.add', args: { node: lfo(), position: { x: 0, y: 300 } } },

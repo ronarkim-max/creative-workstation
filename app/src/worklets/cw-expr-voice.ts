@@ -85,21 +85,46 @@ class CwExprVoice extends AudioWorkletProcessor {
   static get parameterDescriptors() { return [{ name: 'x', defaultValue: 0, automationRate: 'k-rate' }, { name: 'level', defaultValue: 0, minValue: 0, maxValue: 1, automationRate: 'k-rate' }] }
   constructor(options) {
     super(); const po = (options && options.processorOptions) || {}; this.interp = !!po.interp; this.c = { x: 0, t: 0, prev: 0, px: 0, dt: 1 / sampleRate }
-    this.set(po.prog || null); this.prev = 0; this.px = 0; this.bad = 0; this.clipped = 0; this.n = 0; this.ms = 0; this.reportAt = sampleRate / 4; this.frame = 0
-    this.port.onmessage = (m) => { if (!m.data) return; if ('interp' in m.data) this.interp = !!m.data.interp; if ('prog' in m.data) this.set(m.data.prog) } // 길(interp)은 식과 함께 보낼 때만 바뀐다 — 해석기 길에서는 묶지도 않음
+    this.set(po.prog || null, po.wasm); this.prev = 0; this.px = 0; this.bad = 0; this.clipped = 0; this.n = 0; this.ms = 0; this.reportAt = sampleRate / 4; this.frame = 0
+    this.port.onmessage = (m) => { if (!m.data) return; if ('interp' in m.data) this.interp = !!m.data.interp; if ('prog' in m.data) this.set(m.data.prog, m.data.wasm) } // 길(interp)은 식과 함께 보낼 때만 바뀐다 — 해석기 길에서는 묶지도 않음
   }
-  set(prog) {
+  // EXPR-WASM-01: 메인 쪽이 식 트리에서 짠 WebAssembly 바이트(wasm)가 함께 오면 그것으로 돈다 — 가져오기는 아래 정해 둔 수학 함수와 delay 한 걸음뿐.
+  // 못 올리면(배포본 CSP에 'wasm-unsafe-eval'이 없거나 바이트가 잘못됨) 닫힘 함수 길로 물러나고, 보고의 mode가 그렇게 말한다.
+  set(prog, wasm) {
+    this.w = null
+    if (prog && wasm && !this.interp && typeof WebAssembly === 'object') try {
+      const m = { fmod: (a, b) => a % b, powop: (a, b) => a ** b, dl: (i, v, s) => dl(i, v, s) }
+      for (const k in F) if (Object.prototype.hasOwnProperty.call(F, k)) m[k] = F[k]
+      const inst = new WebAssembly.Instance(new WebAssembly.Module(wasm), { m })
+      if (typeof inst.exports.step === 'function' && inst.exports.bad) this.w = inst.exports
+    } catch (_) { this.w = null }
+    this.setRest(prog)
+  }
+  setRest(prog) {
     this.prog = prog; this.vars = new Float64Array(prog ? prog.n : 0); this.prev = 0; this.px = 0
     this.mem = { buf: [], w: new Int32Array(MAX_DELAYS) } // 식이 바뀌면 지연 기억도 처음부터
     for (let i = 0; prog && i < Math.min(MAX_DELAYS, prog.d | 0); i++) this.mem.buf[i] = new Float64Array(DELAY_LEN) // 소리 계산 고리 밖(식을 받는 순간)에서 미리 잡음
     // 묶기는 식이 바뀔 때 한 번(샘플마다가 아님). 묶다가 실패하면 해석기로 돈다(소리를 끊지 않음)
     this.out = null; this.sets = null
-    if (prog && !this.interp) try { this.out = comp(prog.ast); this.sets = (prog.sets || []).map((q) => ({ i: q.i, f: comp(q.e) })) } catch (_) { this.out = null; this.sets = null }
+    if (prog && !this.interp && !this.w) try { this.out = comp(prog.ast); this.sets = (prog.sets || []).map((q) => ({ i: q.i, f: comp(q.e) })) } catch (_) { this.out = null; this.sets = null }
   }
   process(_in, outputs, params) {
     const out = outputs[0][0], x = params.x[0], level = params.level[0], prog = this.prog
     V = this.vars; D = this.mem
     const t0 = NOW()
+    if (prog && this.w && !this.interp) {
+      // 우리가 짠 모듈은 멈출(trap) 명령이 없지만, 그래도 던지면 이 덩어리는 조용히 두고 닫힘 함수 길로 물러난다(소리 스레드를 죽이지 않음)
+      try {
+        const step = this.w.step
+        for (let i = 0; i < out.length; i++) {
+          const v = step(x, (this.frame + i) / sampleRate, this.prev, this.px, DT)
+          this.prev = v; this.px = x
+          if (v > 1 || v < -1) this.clipped++
+          out[i] = Math.max(-1, Math.min(1, v)) * level
+        }
+        const b = this.w.bad.value; if (b) { this.bad += b; this.w.bad.value = 0 }
+      } catch (_) { this.w = null; this.setRest(prog); out.fill(0) }
+    } else
     if (prog && this.out && !this.interp) {
       const c = this.c, f = this.out, sets = this.sets
       c.x = x
@@ -131,7 +156,7 @@ class CwExprVoice extends AudioWorkletProcessor {
     for (let c = 1; c < outputs[0].length; c++) outputs[0][c].set(out)
     this.frame += out.length; this.n += out.length
     // PK-09: 보고마다 그 순간 상태(다음 샘플 직전) — at = 소리 장치 샘플 번호(currentFrame, 이 덩어리 뒤) · own = 이 목소리 자기 시계(t = own/샘플률)
-    if (this.n >= this.reportAt) { this.port.postMessage({ bad: this.bad, clipped: this.clipped, n: this.n, ms: this.ms, clock: CLOCK, mode: prog && this.out && !this.interp ? 'closure' : 'interp', state: { at: typeof currentFrame === 'number' ? currentFrame + out.length : -1, own: this.frame, prev: this.prev, px: this.px, x, vars: Array.from(this.vars || []) } }); this.bad = 0; this.clipped = 0; this.n = 0; this.ms = 0 }
+    if (this.n >= this.reportAt) { this.port.postMessage({ bad: this.bad, clipped: this.clipped, n: this.n, ms: this.ms, clock: CLOCK, mode: prog && this.w && !this.interp ? 'wasm' : prog && this.out && !this.interp ? 'closure' : 'interp', state: { at: typeof currentFrame === 'number' ? currentFrame + out.length : -1, own: this.frame, prev: this.prev, px: this.px, x, vars: this.w ? Array.from(this.vars || [], (_, k) => (this.w['g' + k] ? this.w['g' + k].value : 0)) : Array.from(this.vars || []) } }); this.bad = 0; this.clipped = 0; this.n = 0; this.ms = 0 }
     return true
   }
 }

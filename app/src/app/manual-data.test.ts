@@ -19,8 +19,12 @@ describe('MANUAL', () => {
       'experiment',
       'inspector',
       'layout',
+      'code',
       'real',
+      'maxfile',
       'library',
+      'bench',
+      'tools',
       'external',
     ]);
     expect(new Set(ids).size).toBe(ids.length);

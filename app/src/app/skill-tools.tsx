@@ -10,7 +10,7 @@
 import { useState, useSyncExternalStore } from 'react'
 import type { DocumentStore, HistoryEntry } from '../model/history.ts'
 import type { useLibrary } from './library-hooks.ts'
-import { MAX_SKILLS } from '../loop/library.ts'
+import { MAX_SKILLS, unlinkSkill } from '../loop/library.ts'
 import { editValue, exampleBindings, recordedValueName, recordedValues, registerSkill, restoreSkill, roleCandidates, skillFromOps, testSkill, trashSkill, withGeneralize, type Bindings, type Skill } from '../loop/skill.ts'
 import { demoFrom, generalizeOf, linkPrinciples, mergeDemos, RULE_TEXT, skillCard, VALUE_RULES, type ValueRuleKind } from '../loop/skill-evidence.ts'
 import { pinStatus, previewSkill, skillTransaction, trialOf, withEvidence, type ApplyChoices, type Program, type SkillPreview } from '../loop/skill-apply.ts'
@@ -63,7 +63,7 @@ export function SkillTools({ store, library, selectedId, onError, onNotice, onPe
     if (s.state !== 'registered') { onError('등록한 도구만 작품에 쓸 수 있어요(시험 → 등록).'); return }
     const b = bindingsFor(s)
     const missing = s.roles.filter((r) => !b[r.role])
-    if (missing.length) { onError(`이 작품에 맞는 노드가 없는 역할: ${missing.map((r) => `${r.role}(${r.kind}, 예: ${r.example})`).join(', ')}`); return }
+    if (missing.length) { onError(`이 작품에 맞는 노드가 없어 못 썼어요(작품은 그대로): ${missing.map((r) => `${r.role}(${r.kind} 종류${[...r.ports, ...r.params].length ? `에 ${[...r.ports, ...r.params].join('·')}` : ''}, 시연 때는 ${r.example})`).join(', ')} — 그런 노드를 더한 뒤 다시 쓰세요`); return }
     const pv = previewOf(s)
     const t = skillTransaction(pv, 'user')
     if ('error' in t) { setPreview(pv); onError(`이 노드에는 쓸 수 없어요: ${t.error}`); return }
@@ -119,7 +119,7 @@ export function SkillTools({ store, library, selectedId, onError, onNotice, onPe
         </> })()}
     </>}
     {trash.length > 0 && <><button aria-expanded={showTrash} onClick={() => setShowTrash((x) => !x)}>휴지통 {trash.length}</button>
-      {showTrash && <ul aria-label="도구 휴지통">{trash.map((s) => <li key={s.id}>{s.name} <button onClick={() => setOne(s.id, restoreSkill)}>되살리기</button><button onClick={() => { library.commit({ ...library.state, skills: all.filter((x) => x.id !== s.id) }); onNotice(`완전히 지웠어요 · ${s.name}`) }}>완전히 지우기</button></li>)}</ul>}</>}
+      {showTrash && <ul aria-label="도구 휴지통">{trash.map((s) => <li key={s.id}>{s.name} <button onClick={() => setOne(s.id, restoreSkill)}>되살리기</button><button onClick={() => { library.commit(unlinkSkill({ ...library.state, skills: all.filter((x) => x.id !== s.id) }, s.id)); onNotice(`완전히 지웠어요 · ${s.name}`) }}>완전히 지우기</button></li>)}</ul>}</>}
   </section>
 }
 

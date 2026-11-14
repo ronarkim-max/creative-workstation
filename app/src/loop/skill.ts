@@ -136,7 +136,8 @@ export function checkBindings(s: Skill, p: Project, b: Bindings): string[] {
   const why: string[] = []
   for (const r of s.roles) {
     const n = p.composition.nodes[b[r.role] ?? '']
-    if (!n) { why.push(`${r.role}(예: ${r.example}): 노드를 정하지 않았거나 없는 노드`); continue }
+    // CW-604: 원래 작품의 노드가 여기 없을 때 — 무엇이 필요한지와 고칠 길을 함께 말한다(도구는 노드 id가 아니라 역할의 모양으로 찾음)
+    if (!n) { const need = [...r.ports.map((x) => `${x} 포트`), ...r.params.map((x) => `${x} 값`)].join('·'); why.push(`${r.role}: 이 작품에 맞는 노드가 없어요(또는 고르지 않음) — 필요한 것: ${r.kind} 종류${need ? `에 ${need}` : ''} · 시연 때는 ${r.example}. 그런 노드를 더하거나 역할 칸에서 직접 고르면 쓸 수 있어요`); continue }
     if (n.kind !== r.kind) why.push(`${r.role}: ${r.kind} 종류가 필요한데 ${n.label}은 ${n.kind}`)
     for (const port of r.ports) if (!n.ports.some((x) => x.id === port)) why.push(`${r.role}: ${n.label}에 ${port} 포트가 없음`)
     for (const par of r.params) if (!n.params.some((x) => x.id === par)) why.push(`${r.role}: ${n.label}에 ${par} 값이 없음`)

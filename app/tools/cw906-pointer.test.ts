@@ -1,0 +1,50 @@
+/**
+ * CW-906 "모든 주요 조작에 키보드/수치 접근이 있고 …" — 단추·입력이 아닌 요소에 포인터로만 하는 조작을 붙이면 실패하는 장치(2026-11-14).
+ * 화면 코드(.tsx)를 구문 트리로 읽어, 소문자 태그(button·a·input·select·textarea·summary·option·label 제외)에 onClick·onDoubleClick·onPointerDown·onMouseDown이 있고
+ * tabIndex+onKeyDown이 없는 곳을 찾는다. 있으면 아래 목록에 **키보드·숫자 대안이 어디 있는지** 적어야 통과한다(대안 없이 더하지 못하게).
+ * 11-14 이 검사로 찾은 것: Mapping 곡선 점 더하기·빼기가 더블클릭으로만 됨 → 점에서 + / Insert / Delete로 고침(e2e cw906-curve-keys).
+ */
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { parseSync } from 'rolldown/experimental'
+import { describe, expect, it } from 'vitest'
+
+const SRC = new URL('../src/', import.meta.url).pathname
+const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : /\.tsx$/.test(f) && !/\.test\./.test(f) ? [p] : [] })
+const INTERACTIVE = new Set(['button', 'a', 'input', 'select', 'textarea', 'summary', 'option', 'label'])
+/** 파일:태그:이벤트 → 키보드·숫자 대안 */
+const ALLOWED: Record<string, string> = {
+  'app/audio-select.tsx:canvas:onPointerDown': '파형·스펙트로그램 끌어 고르기 — 같은 창 아래 "숫자로 정확히 고치기"(샘플·Hz 칸, WindowFields)',
+  'app/inspector.tsx:span:onPointerDown': '노브 끌기 — 안에 든 range 입력(화살표 키) + 옆 숫자 칸',
+  'app/result-stage.tsx:canvas:onPointerDown': '결과에서 고르기 — 작품 목록·구조에서 키보드로 같은 노드 고르기(PK-19 키보드 한 바퀴 e2e)',
+  'app/route-ui.tsx:path:onDoubleClick': 'Mapping 곡선 위 더블클릭으로 점 더하기 — 점에서 + / Insert(11-14)',
+}
+type N = { type?: string; name?: { type?: string; name?: string }; attributes?: { type: string; name?: { name?: string } }[]; start?: number; [k: string]: unknown }
+function scan(): { key: string; where: string }[] {
+  const out: { key: string; where: string }[] = []
+  for (const f of files(SRC)) {
+    const text = readFileSync(f, 'utf8'), rel = f.slice(SRC.length)
+    const walk = (n: unknown): void => {
+      if (!n || typeof n !== 'object') return
+      if (Array.isArray(n)) { n.forEach(walk); return }
+      const x = n as N
+      if (x.type === 'JSXOpeningElement' && x.name?.type === 'JSXIdentifier' && /^[a-z]/.test(x.name.name ?? '') && !INTERACTIVE.has(x.name.name!)) {
+        const names = (x.attributes ?? []).filter((a) => a.type === 'JSXAttribute').map((a) => a.name?.name ?? '')
+        const keyboard = names.includes('tabIndex') && names.includes('onKeyDown')
+        for (const ev of names.filter((k) => /^on(Click|DoubleClick|PointerDown|MouseDown)$/.test(k))) if (!keyboard) out.push({ key: `${rel}:${x.name.name}:${ev}`, where: `${rel}:${text.slice(0, x.start).split('\n').length}` })
+      }
+      for (const k in x) if (k !== 'parent') walk(x[k])
+    }
+    walk(parseSync(f, text, { lang: 'tsx' }).program)
+  }
+  return out
+}
+
+describe('CW-906 포인터로만 하는 조작', () => {
+  it('단추·입력이 아닌 요소의 포인터 조작은 키보드·숫자 대안이 적힌 것뿐', () => {
+    const found = scan()
+    expect(found.length).toBeGreaterThan(0) // 검사가 헛돌지 않음
+    expect(found.filter((f) => !ALLOWED[f.key]).map((f) => f.where), '대안 없이 새로 생긴 포인터 전용 조작').toEqual([])
+    expect(Object.keys(ALLOWED).filter((k) => !found.some((f) => f.key === k)), '없어진 것은 목록에서도 빼기').toEqual([])
+  })
+})

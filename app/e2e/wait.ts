@@ -48,3 +48,15 @@ export async function timersPass(page: Page, ms: number): Promise<void> {
   if (virtualClock && clockOn(page)) await page.clock.runFor(ms)
   else await page.waitForTimeout(ms)
 }
+
+/**
+ * "이 글의 알림은 없다"(NOTICE-QUEUE-02): 화면에 보이는 것만이 아니라 **줄에 서 있는 것까지** 본다.
+ * 알림 줄 세우기 뒤에는 잘못 나온 알림이 앞 알림 뒤에서 최대 1초(되돌리기 알림 뒤면 2.5초) 기다릴 수 있어, 보이는 것만 보면 "없음"으로 지나칠 수 있었다.
+ * <html data-notice-line>(지금 알림 + 기다리는 줄의 글, 앱이 적는 읽기 전용 값)을 한 번에 읽는다.
+ */
+export async function expectNoNotice(page: Page, text: string): Promise<void> {
+  const line = JSON.parse((await page.locator('html').getAttribute('data-notice-line')) ?? '[]') as string[]
+  expect(line.filter((t) => t.includes(text)), `알림 줄(지금 + 기다림)에 "${text}"가 있음`).toEqual([])
+  await expect(page.getByRole('status').filter({ hasText: text })).toHaveCount(0)
+}
+

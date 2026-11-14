@@ -515,3 +515,6 @@ html,body,#root { height:100%; overflow:hidden; }
 .control-bar label { display:flex; gap:4px; align-items:center; }
 canvas.control-drag { cursor: move; }
 .stage-picture:has(> canvas[data-pick-through]) > canvas.td-picture { pointer-events: none; } /* FOUR-01: 합친 TD 그림 위 누르기 → 아래 앱 그림이 받아 같은 자리로 고름 */
+/* EXPR-PICTURE-01: 식 그림을 못 그리는 이유 줄(다른 안내 줄 아래) */
+.stage-picture-note{color:#9ecbff;border-color:#2d4a6a;top:102px}
+.workstation[data-view=result] .stage-picture-note{top:192px}

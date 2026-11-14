@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { edgeUnitNote } from '../model/units.ts'
+import { loadViewports, saveViewports } from './viewport-memory.ts'
 import { ReactFlow, Handle, Position, Controls, useConnection, type Node, type NodeProps, type NodeChange, type Connection, type ReactFlowInstance } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import type { GraphNode, Project } from '../model/types.ts'
@@ -46,9 +48,10 @@ const nodeTypes = { module: Module }
 interface Props { project: Project; store: DocumentStore; selectedId: string | null; selectedIds?: readonly string[]; onSelect: (id: string) => void; onError: (message: string) => void
   /** VIEW-POS-01(Issue #45 · 사용자 2026-11-08 "바꿔야지"): 어느 보기에서 쓰나 — 보기마다 마지막 화면 위치·확대를 따로 기억 */
   viewKey?: string }
-/** 보기 이름 → 그 보기에서 마지막으로 본 화면(같은 작품 기록 동안). 작품을 바꾸면 비움. */
+/** 보기 이름 → 그 보기에서 마지막으로 본 화면. CW-904: 처음엔 이 컴퓨터에 기억해 둔 그 작품의 화면에서 시작(앱을 다시 열어도 그대로 — viewport-memory.ts). */
 const savedViewports = new WeakMap<DocumentStore, Map<string, { x: number; y: number; zoom: number }>>()
-export const viewportsOf = (store: DocumentStore) => { let m = savedViewports.get(store); if (!m) { m = new Map(); savedViewports.set(store, m) } return m }
+export const viewportsOf = (store: DocumentStore) => { let m = savedViewports.get(store); if (!m) { m = loadViewports(store.getCommittedState().document.id); savedViewports.set(store, m) } return m }
+const keepViewport = (store: DocumentStore, key: string, vp: { x: number; y: number; zoom: number }) => { const m = viewportsOf(store); m.set(key, vp); saveViewports(store.getCommittedState().document.id, m) }
 /** EDGE-LIST-TEXT(real-app 2026-11-07): 연결 목록이 "edge-sensor-mapper"·"edge-<긴 무작위 id>" 같은 내부 id만 보여 줬다 → 사람이 읽는 이름으로. */
 function edgeText(project: Project, id: string): string {
   const e = project.composition.edges[id]
@@ -82,18 +85,26 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
   }, [selectedEdge, store, onError])
   // 다른 작품을 열면(새 작품 기록 = 새 store) 새 구조 전체가 보이게 다시 맞춤(전에는 처음 그린 작품 기준이라 새로 연 작품의 노드가 화면 밖에 있을 수 있었음)
   const flow = useRef<ReactFlowInstance<ModuleNode> | null>(null)
-  useEffect(() => { const f = flow.current; if (f) window.requestAnimationFrame(() => { void f.fitView({ padding: 0.1 }) }) }, [store])
+  useEffect(() => { const f = flow.current; if (f) window.requestAnimationFrame(() => { const want = viewportsOf(store).get(shownKey.current); if (want) { userMoved.current = true; void f.setViewport(want) } else void f.fitView({ padding: 0.1 }) }) }, [store])
   // VIEW-POS-01: 보기를 바꾸면 그 보기에서 마지막으로 본 위치·확대로(처음 가는 보기면 지금 화면 그대로 시작). 사람이 옮긴 화면은 그 보기 것으로 저장.
   const shownKey = useRef(viewKey)
+  // CW-904: 기억해 둔 화면이 있으면 맞춤(fitView) 대신 그 화면에서 시작 · 단추로 확대한 것도 남김(zoomed) — 프로그램이 맞춘 화면은 남기지 않음
+  // (ReactFlow는 칸 크기가 정해진 뒤에야 뜬다 — 그때의 작품·보기로 봐야 해서 그릴 때마다 읽는다: 시작 화면에서 작품을 고르면 store가 바뀜)
+  const remembered = viewportsOf(store).get(viewKey), zoomed = useRef(false)
   useEffect(() => {
     const f = flow.current; if (!f) { shownKey.current = viewKey; return }
     const saved = viewportsOf(store)
-    if (shownKey.current !== viewKey) saved.set(shownKey.current, f.getViewport())
+    if (shownKey.current !== viewKey) keepViewport(store, shownKey.current, f.getViewport())
     shownKey.current = viewKey
     const want = saved.get(viewKey)
     userMoved.current = !!want // 처음 가는 보기는 그 칸 크기에 맞춰 다시 맞춤(PANE-REFIT), 다녀온 보기는 그때 화면 그대로
     if (want) window.requestAnimationFrame(() => { void f.setViewport(want) })
   }, [viewKey, store])
+  // CW-904: 앱을 닫거나 새로 고칠 때 지금 화면을 한 번 더 남긴다(옮긴 직후에 닫아도 — 옮김 끝 알림은 한 박자 늦게 옴)
+  useEffect(() => {
+    const save = () => { const f = flow.current; if (f && userMoved.current) keepViewport(store, shownKey.current, f.getViewport()) }
+    window.addEventListener('pagehide', save); return () => window.removeEventListener('pagehide', save)
+  }, [store])
   // NODE-REVEAL(real-app 2026-11-07): 고른 노드가 화면 밖이면(새로 추가한 노드, 작품 목록에서 고른 노드) 그 노드로 옮겨 보여 준다 — 확대는 그대로.
   useEffect(() => {
     if (!selectedId) return
@@ -227,7 +238,7 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
       { id: 'mic-pitch', label: '마이크 음높이로 움직이기', onSelect: () => connectMic(portMenu.nodeId, portMenu.portId, 'pitch') },
       ...(!micDevice.fake ? [{ id: 'mic-toggle', label: micOn ? '마이크 끄기' : micDevice.supported ? '마이크 켜기(소리는 파일 저장·전송 안 함)' : '마이크 켜기(이 화면은 지원 안 함)', disabled: !micDevice.supported, onSelect: micToggle }] : []),
     ]} />}<div ref={container} className="structure-canvas" data-testid="structure-canvas" onPointerCancel={() => { if (store.getSnapshot().gesture) store.cancelGesture() }}>
-    {ready && <ReactFlow<ModuleNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.2} maxZoom={2.5} colorMode="dark" deleteKeyCode={null} onNodesChange={onNodesChange} onConnect={connect} onReconnectStart={(e) => { reconnected.current = false; cloning.current = 'ctrlKey' in e && (e.ctrlKey || e.metaKey) }} onReconnect={reconnect} onReconnectEnd={(_, e, _type, state) => reconnectEnd(e, !!state.toHandle)} onNodeClick={(_, n) => { setSelectedEdge(null); onSelect(n.id) }} onEdgeClick={(_, e) => setSelectedEdge(e.id)} onPaneClick={() => setSelectedEdge(null)} onInit={(f) => { flow.current = f }} onMoveStart={(e) => { if (e) userMoved.current = true }} onMoveEnd={(e, vp) => { if (e) viewportsOf(store).set(shownKey.current, vp) }}
+    {ready && <ReactFlow<ModuleNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView={!remembered} defaultViewport={remembered} minZoom={0.2} maxZoom={2.5} colorMode="dark" deleteKeyCode={null} onNodesChange={onNodesChange} onConnect={connect} onReconnectStart={(e) => { reconnected.current = false; cloning.current = 'ctrlKey' in e && (e.ctrlKey || e.metaKey) }} onReconnect={reconnect} onReconnectEnd={(_, e, _type, state) => reconnectEnd(e, !!state.toHandle)} onNodeClick={(_, n) => { setSelectedEdge(null); onSelect(n.id) }} onEdgeClick={(_, e) => setSelectedEdge(e.id)} onPaneClick={() => setSelectedEdge(null)} onInit={(f) => { flow.current = f; const want = viewportsOf(store).get(shownKey.current); if (want) { userMoved.current = true; window.requestAnimationFrame(() => { void f.setViewport(want) }) } }} onMoveStart={(e) => { if (e) userMoved.current = true }} onMoveEnd={(e, vp) => { if (e || zoomed.current) keepViewport(store, shownKey.current, vp); zoomed.current = false }}
       onNodeDragStart={(_, n) => { onSelect(n.id); const r = store.beginGesture(`move-${n.id}`, '노드 이동'); if (!r.ok) onError(r.error.message) }}
       onNodeDrag={(_, n) => { const r = store.updateGesture(transaction([{ type: 'node.move', args: { nodeId: n.id, ...n.position } }], '노드 이동')); if (!r.ok) onError(r.error.message) }}
       onNodeDragStop={(_, n) => { const r = store.updateGesture(transaction([{ type: 'node.move', args: { nodeId: n.id, ...n.position } }], '노드 이동')); if (r.ok) store.commitGesture(); else onError(r.error.message) }}
@@ -236,13 +247,13 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
         // to preserve the viewport; report sizing errors only for a visible structure panel.
         if (code === '004' && container.current?.closest('[hidden]') && !container.current.closest('.floating')) return
         onError(message)
-      }}><Controls showInteractive={false} onZoomIn={() => { userMoved.current = true }} onZoomOut={() => { userMoved.current = true }} onFitView={() => { userMoved.current = false }} /></ReactFlow>}
+      }}><Controls showInteractive={false} onZoomIn={() => { userMoved.current = true; zoomed.current = true }} onZoomOut={() => { userMoved.current = true; zoomed.current = true }} onFitView={() => { userMoved.current = false }} /></ReactFlow>}
     </div><details className="connection-editor"><summary>연결 편집 · 키보드 대안</summary><div className="control-row">
       <label>출력<select aria-label="출력 포트" value={from} onChange={e => setFrom(e.target.value)}><option value="">선택</option>{endpoints('out')}</select></label>
       <label>입력<select aria-label="입력 포트" value={to} onChange={e => setTo(e.target.value)}><option value="">선택</option>{endpoints('in')}</select></label>
       <label className="check"><input type="checkbox" checked={replace} onChange={e => setReplace(e.target.checked)} />기존 연결 교체</label>
       <button disabled={!from || !to} onClick={() => { const [source, sourceHandle] = from.split('/'), [target, targetHandle] = to.split('/'); if (source && sourceHandle && target && targetHandle) connect({ source, sourceHandle, target, targetHandle }) }}>연결</button>
-    </div><ul className="edge-list">{project.composition.edgeOrder.map(id => { const t = edgeText(project, id); return <li key={id} data-edge-id={id}><span title={id}>{t}</span><button aria-label={`${t} — ${id} 연결 해제`} onClick={() => dispatch([{ type: 'edge.disconnect', args: { edgeId: id } }], '연결 해제')}>해제</button></li> })}</ul></details>
+    </div><ul className="edge-list">{project.composition.edgeOrder.map(id => { const t = edgeText(project, id), e = project.composition.edges[id], u = e ? edgeUnitNote(project.composition.nodes[e.source.nodeId]?.ports.find((p) => p.id === e.source.portId)?.unit, project.composition.nodes[e.target.nodeId]?.ports.find((p) => p.id === e.target.portId)?.unit) : null; return <li key={id} data-edge-id={id} data-unit={u?.kind}><span title={id}>{t}</span>{u && <small className="muted" data-testid="edge-unit-note"> {u.text}</small>}<button aria-label={`${t} — ${id} 연결 해제`} onClick={() => dispatch([{ type: 'edge.disconnect', args: { edgeId: id } }], '연결 해제')}>해제</button></li> })}</ul></details>
     <div className="structure-report" data-testid="structure-report"><p>구조 판정(Mock): {report.ok ? report.executable ? '실행 가능한 구조' : '실행 차단 있음 — 막힌 연결은 그대로 두고(지우지 않음) 그 연결만 계산하지 않아요' : '문서 구조 오류'}</p>
       {report.ok && !report.executable && <ul aria-label="막힌 연결">{report.edges.filter(e => e.status === 'blocked').map(e => {
         const edge = project.composition.edges[e.edgeId], name = (id?: string) => (id && project.composition.nodes[id]?.label) || id || '?'

@@ -11,7 +11,9 @@ import { bridgeValues } from './bridges.ts'
 import { structureStores } from '../loop/td-structure.ts'
 import { liveInputs } from '../loop/live-input.ts'
 import { isMeshRead, isMeshWrite, meshStep } from '../loop/mesh.ts'
+import { ADAPTER_CAPS } from '../loop/adapter-caps.ts'
 import type { ExternalBinding, NodeId, Project } from '../model/types.ts'
+import type { ExternalResult } from './connections.ts'
 import './connections.ts'
 
 export const MESH_HZ = 10
@@ -168,7 +170,11 @@ export function useMeshRunner() {
       const x = { path: b.path, par: 'par' in b ? b.par : '', value }
       // 총괄(요청 PK-03 #1 승인): Live·Max 다리에는 trace id를 실어 앱 meshTrace와 다리 trace를 그대로 잇는다
       const xi = id ? { ...x, id } : x
-      return b.program === 'td-par' ? c.tdSet?.(x) : b.program === 'max' ? c.maxSet?.(xi) : b.program === 'blender' ? c.blenderSet?.(x) : b.program === 'ableton' ? c.abletonSet?.(xi) : undefined
+      // PK-04 5차: 보내는 길은 실행 계약과 같은 표 하나(adapter-caps — 어댑터 원본과 대조 시험). 쓰는 길이 없는 값(TD 채널·MIDI·마이크)은 보내지 않음
+      const w = ADAPTER_CAPS[b.program].write
+      if (!w) return undefined
+      const fn = c[w.connection] as ((i: typeof xi) => Promise<ExternalResult>) | undefined
+      return fn?.call(c, w.traceId ? xi : x)
     }
     // PK-03 (review 2026-11-09 #3): the mesh "stops" for a program when the work no longer has any write node to it (the person
     // deleted it, undid it, opened another work) — not only when the app closes. Then the bridge puts back what WE put there (CAS:

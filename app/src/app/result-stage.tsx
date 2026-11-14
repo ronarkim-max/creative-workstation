@@ -1,3 +1,4 @@
+import { VIEW_CANVAS_KEYS } from './view-preferences.ts'
 import { throughTd, type AppToTdRelay } from './app-to-td.ts'
 import { throughFrameFrom, type ThroughFrame } from '../loop/result-selection.ts'
 import { blenderPickAt } from '../loop/blender-pick.ts'
@@ -11,6 +12,8 @@ import type { TraceRecorder } from '../loop/trace.ts'
 import { isShape, listPlugs, plugFactor } from '../loop/fragment.ts'
 import { fmVoices } from '../loop/fm.ts'
 import { exprVoices } from '../loop/expr-voice.ts'
+import { resultPictureIds } from '../loop/expr-picture.ts'
+import { StagePicture, type PictureBackend } from './expr-picture-render.ts'
 import { directResultSimIds, resultSimIds } from '../loop/particles.ts'
 import { formLayout, formsInRect, pickInForms, resultFormIds, shellParticleScreen, surfaceScreen } from '../loop/form3d.ts'
 import { FormRenderer, drawForms2D, type FormBackend } from './form-render.ts'
@@ -136,7 +139,9 @@ export function ResultStage({ morph, publishClock = true, project, active, revis
     const [x, y] = at; drag.current = { x0: x, y0: y, x1: x, y1: y, moved: false }
     // PD-03 잡아 돌리기(인터뷰 14라운드): 이미 고른 3D 형태 위에서 시작한 끌기 = 그 형태를 돌림(상태 — 작품 문서 그대로, 끌기 한 번 = 상태 기록 하나)
     const scenes = simBook.formScenes(live.current.project), { width, height } = size.current
-    const hit = scenes.length ? pickInForms(scenes, x, y, width, height) : null
+    // SPIN-UNDER-PARTICLE(2026-11-13): 표면만 본다 — 전에는 누른 자리 9px 안에 껍질 입자가 지나가고 있으면 "입자를 눌렀다"가 되어 돌리기 대신 상자 고르기가 됐고, 고른 형태가 풀렸다
+    // (입자는 계속 움직이므로 같은 손짓이 될 때도 안 될 때도 있었음 — 묶인 앱 PD-03 시험이 10번에 1~2번 실패하던 원인). 끌지 않고 누르기만 하면 전처럼 그 입자를 고른다.
+    const hit = scenes.length ? pickInForms(scenes, x, y, width, height, undefined, true) : null
     const chosen = hit?.kind === 'surface' ? live.current.sel.form?.find((f) => f.nodeId === hit.sel.nodeId) : undefined
     if (chosen && hit?.kind === 'surface') spinDrag.current = { sel: hit.sel, lastX: x, total: 0 }
     e.currentTarget.setPointerCapture?.(e.pointerId)
@@ -194,14 +199,19 @@ export function ResultStage({ morph, publishClock = true, project, active, revis
   const spinDrag = useRef<{ sel: { nodeId: string; key: string; vertex: number }; lastX: number; total: number } | null>(null)
   const formRenderer = useRef<FormRenderer | null>(null), [formBackend, setFormBackend] = useState<FormBackend | null>(null)
   const frames = useRef(new FrameTimes()), frameTick = useRef(0), perfNote = useRef<HTMLDivElement>(null), errorNote = useRef<HTMLDivElement>(null)
+  // EXPR-PICTURE-01: 식 그림(그리는 묶음은 expr-picture-render.ts) — 안내 줄 · 어느 길로 그렸는지
+  const stagePicture = useRef(new StagePicture()), pictureNote = useRef<HTMLDivElement>(null), [pictureBackend, setPictureBackend] = useState<PictureBackend | null>(null)
   useEffect(() => {
     const el = canvas.current; if (!el) return
     const ctx = el.getContext('2d'); if (!ctx) return
+    const pic = stagePicture.current
     let raf = 0, last = 0, width = 1, height = 1
     const render = () => {
       const m = live.current.mock, p = phase.current
       ctx.fillStyle = '#08090c'; ctx.fillRect(0, 0, width, height)
       if (live.current.blank) return
+      // EXPR-PICTURE-01 식 그림: 입자·형태보다 아래(바탕 위)에 먼저 — 픽셀마다 계산한 그림 위에 나머지가 얹힘
+      { setPictureBackend(stagePicture.current.paint(ctx, el, pictureNote.current, width, height, window.devicePixelRatio || 1)) }
       const hasParticles = !!live.current.project.composition.nodes['node-particle-motion']
       ctx.fillStyle = `rgba(108,182,255,${.4 + m.amount * .55})`
       if (hasParticles) for (let i = 0; i < m.count; i++) {
@@ -266,6 +276,7 @@ export function ResultStage({ morph, publishClock = true, project, active, revis
         // CW-305/306: 실제 입자 시뮬레이션 한 단계 — force는 그래프대로(바람·Mapper·Delay), 정렬도는 소리 조절이 읽는 지금 값(live)
         // CW-800: 입자와 상태 식을 같은 함수로 한 바퀴(다시 돌리기·원인 비교와 같은 계산)
         const simBook = live.current.simBook, liveVals = simBook.step(proj, clock.current, dt, probeOff), simIds = resultSimIds(proj)
+        stagePicture.current.update(proj, clock.current, dt, probeOff.size ? probeOff : undefined, liveVals)
         simBook.lastT = clock.current; simBook.lastRevision = rev
         const exprText = [...simBook.exprs].map(([id, e]) => `${id}:${e.prev.toFixed(3)}${e.finite ? '' : '!'}`).join(',')
         if (el.dataset.stateExpr !== exprText) el.dataset.stateExpr = exprText
@@ -373,10 +384,10 @@ export function ResultStage({ morph, publishClock = true, project, active, revis
     }
     // 실제 출력(소리·TD로 보내기)이 이어지는 결과 화면은 구조 화면을 보는 동안에도 계속 돈다 — 구조를 고치면 듣는 소리와 TD 값이 바로 바뀌게(Q-06·UCR-SLICE-01). 그림은 보일 때만 그린다.
     if (active || outputs) raf=requestAnimationFrame(step)
-    return () => { cancelAnimationFrame(raf); observer.disconnect() }
+    return () => { cancelAnimationFrame(raf); observer.disconnect(); pic.dispose() }
   }, [active, outputs])
-  return <section className="result-stage" aria-label={label} tabIndex={0} data-view-canvas="true" data-manual-topic="결과" onContextMenu={onContextMenu} onDragOver={onDragOver} onDrop={onDrop ? (e) => onDrop(e, dropTarget(e)) : undefined} onDragLeave={onDragLeave}>
-    <div className="stage-picture"><canvas ref={canvas} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { if (drag.current && controlDrag) controlDrag.end(); drag.current = null }} data-blank={blank ? 'true' : undefined} data-selected={selection ? `${sel.particles.length}/${sel.shapes.length}${sel.sim?.length ? `/${simCount(sel)}` : ''}` : undefined} className={controlDrag && !blank && !external ? 'pickable control-drag' : (onPick && !blank && canPick) || (external && !pickThrough && !blank && (onBlenderPick || onThrough)) ? 'pickable' : undefined} data-control-drag={controlDrag ? 'on' : undefined} data-external={external ? 'true' : undefined} data-pick-through={external && pickThrough ? 'true' : undefined} data-external-pick={external && !pickThrough && (onBlenderPick || onThrough) ? 'true' : undefined} data-testid="clean-result-canvas" data-speed={mock.speed.toFixed(3)} data-count={mock.count} aria-label="시각 결과 미리보기" role="img" /><div ref={audioMeter as React.RefObject<HTMLDivElement>} className="audio-plug-meter" data-testid="audio-plug-meter" role="status" aria-live="off" hidden /><div ref={perfNote} className="stage-perf" data-testid="stage-perf" role="status" hidden /><div ref={errorNote} className="stage-perf stage-error" data-testid="stage-error" role="alert" hidden />{!blank && !external && <small>{resultFormIds(project).length ? `실제 3D 형태(표면 계산 CPU · 그리기 ${formBackend === 'canvas2d' ? 'Canvas 2D' : formBackend === 'webgl2' ? 'WebGL2' : '준비 중'})${resultSimIds(project).length ? ' · 실제 입자' : ''} · 바람 신호 MOCK` : resultSimIds(project).length ? `실제 입자 시뮬레이션(CPU)${simLive ? '' : ' · 이 화면에서 처음부터 돈 상태(다른 화면과 같은 상태 아님)'} · 바람 신호 MOCK` : 'MOCK 시각 미리보기 · 바람 신호 MOCK'} · 소리는 "소리 켜기"로 실제 출력(Web Audio FM)</small>}{children}</div>
+  return <section className="result-stage" aria-label={label} tabIndex={0} data-view-canvas="true" aria-description={VIEW_CANVAS_KEYS} data-manual-topic="결과" onContextMenu={onContextMenu} onDragOver={onDragOver} onDrop={onDrop ? (e) => onDrop(e, dropTarget(e)) : undefined} onDragLeave={onDragLeave}>
+    <div className="stage-picture"><canvas ref={canvas} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { if (drag.current && controlDrag) controlDrag.end(); drag.current = null }} data-blank={blank ? 'true' : undefined} data-selected={selection ? `${sel.particles.length}/${sel.shapes.length}${sel.sim?.length ? `/${simCount(sel)}` : ''}` : undefined} className={controlDrag && !blank && !external ? 'pickable control-drag' : (onPick && !blank && canPick) || (external && !pickThrough && !blank && (onBlenderPick || onThrough)) ? 'pickable' : undefined} data-control-drag={controlDrag ? 'on' : undefined} data-external={external ? 'true' : undefined} data-pick-through={external && pickThrough ? 'true' : undefined} data-external-pick={external && !pickThrough && (onBlenderPick || onThrough) ? 'true' : undefined} data-testid="clean-result-canvas" data-speed={mock.speed.toFixed(3)} data-count={mock.count} aria-label="시각 결과 미리보기" role="img" /><div ref={audioMeter as React.RefObject<HTMLDivElement>} className="audio-plug-meter" data-testid="audio-plug-meter" role="status" aria-live="off" hidden /><div ref={perfNote} className="stage-perf" data-testid="stage-perf" role="status" hidden /><div ref={errorNote} className="stage-perf stage-error" data-testid="stage-error" role="alert" hidden /><div ref={pictureNote} className="stage-perf stage-picture-note" data-testid="stage-picture-note" role="status" hidden />{!blank && !external && <small>{resultPictureIds(project).length ? `식 그림 ${resultPictureIds(project).length}장(픽셀마다 계산 · ${pictureBackend === 'gpu' ? 'GPU WebGL2' : pictureBackend === 'cpu' ? 'CPU 낮은 해상도' : '준비 중'}) · ` : ''}{resultFormIds(project).length ? `실제 3D 형태(표면 계산 CPU · 그리기 ${formBackend === 'canvas2d' ? 'Canvas 2D' : formBackend === 'webgl2' ? 'WebGL2' : '준비 중'})${resultSimIds(project).length ? ' · 실제 입자' : ''} · 바람 신호 MOCK` : resultSimIds(project).length ? `실제 입자 시뮬레이션(CPU)${simLive ? '' : ' · 이 화면에서 처음부터 돈 상태(다른 화면과 같은 상태 아님)'} · 바람 신호 MOCK` : 'MOCK 시각 미리보기 · 바람 신호 MOCK'} · 소리는 "소리 켜기"로 실제 출력(Web Audio FM)</small>}{children}</div>
   </section>
 }
 

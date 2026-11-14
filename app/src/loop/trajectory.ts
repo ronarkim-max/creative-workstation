@@ -30,6 +30,7 @@ import { replayOf, type ReplayGrade } from '../model/replay.ts'
 import type { EvidenceGrade } from './executor-contract.ts'
 import type { AudioWindow } from './selection-contract.ts'
 import { controlAt, isExternalInput, isStatefulExpr } from './control-graph.ts'
+import { isJsBox } from './js-box.ts'
 import { fnv1a, type Closure, type Socket } from './closure.ts'
 import { extractRule } from './object.ts'
 import { applyState, fragmentProject, socketKey, type FragmentEdits, type StateSnapshot } from './cut.ts'
@@ -62,7 +63,8 @@ export type SocketStatus = 'recorded' | 'reconstructed' | 'not-available'
 /** 경계 입력 하나(소켓)의 바퀴별 값. values[i] = ticks.t[i] 바퀴에 그 입력으로 들어온 값(null = 그 바퀴에 없음) */
 export interface SocketTrack { key: string; nodeId: NodeId; portId: string; label: string; domain: string; from: string; status: SocketStatus; why: string; values: (number | null)[] }
 /** 조각 안의 바깥 입력 노드(센서·Live·MIDI)가 받은 그대로 값 — null = 그 바퀴에 값 없음(원래도 0으로 계산됨) */
-export interface ExternalTrack { nodeId: NodeId; label: string; values: (number | null)[] }
+/** js = 자유 코드 노드의 기록(JS-BOX-REPLAY-01): 그 글의 지문. 다시 돌릴 때 코드를 다시 실행하지 않고 그때 실제로 나간 값을 쓴다 — 글이 바뀌었으면 안 씀(0) */
+export interface ExternalTrack { nodeId: NodeId; label: string; values: (number | null)[]; js?: string }
 /** 상태 슬롯 하나의 그 순간 기록(STATE-01 슬롯 판 · 열쇠 · 숨은 상태) — 반올림 없음 */
 export interface StateRecord {
   nodeId: NodeId; slot: string; kind: 'sim' | 'form' | 'osc' | 'expr'
@@ -250,7 +252,7 @@ export function buildTrajectory(rec: TrajectoryRecorder, p: Project, frag: Fragm
   if (startT > want[0] + 1e-9 && !unknown.some((u) => u.from <= want[0])) unknown.push({ from: want[0], to: startT, why: '기록이 그보다 짧음(그 앞 체크포인트 없음)' })
   // 4) 소켓 값
   const sockets: SocketTrack[] = frag.closure.sockets.map((s) => socketTrack(s, take, inside))
-  const externals: ExternalTrack[] = nodes.filter((id) => isExternalInput(p.composition.nodes[id])).map((id) => ({ nodeId: id, label: p.composition.nodes[id]!.label, values: take.map((tk) => (tk.ext.has(id) ? tk.ext.get(id)! : null)) }))
+  const externals: ExternalTrack[] = nodes.filter((id) => isExternalInput(p.composition.nodes[id]) || isJsBox(p.composition.nodes[id])).map((id) => ({ nodeId: id, label: p.composition.nodes[id]!.label, ...(isJsBox(p.composition.nodes[id]) ? { js: fnv1a(p.composition.nodes[id]!.js!.source) } : {}), values: take.map((tk) => (tk.ext.has(id) ? tk.ext.get(id)! : null)) }))
   // 5) 원래 출력(조각 안 상태 노드의 live 값)
   const keys: string[] = []
   for (const tk of take) for (const k of tk.live.keys()) { const id = k.includes(':') ? k.slice(0, k.indexOf(':')) : k; if (inside.has(id) && statefulKind(p.composition.nodes[id]) && !keys.includes(k)) keys.push(k) }
@@ -444,13 +446,21 @@ export interface ReplayOptions {
   rngBudget?: number
   /** PK-10: 이 상태 노드만 기록된 출발 상태에서 시작(나머지는 처음부터). 없으면 전부(useState와 같음) */
   stateNodes?: ReadonlySet<NodeId>
+  /**
+   * JS-BOX-REPLAY-02: 자유 코드를 기록 대신 **이 상자에서 다시 계산**(고친 글 포함). read = 그 바퀴 처음에 읽는 값(앞 바퀴 입력의 답 — 화면과 같은 한 바퀴 늦음),
+   * send = 이번 바퀴의 입력. 승인 규칙은 상자 쪽(안 본 글은 0). 바퀴 사이에 답을 기다려야 하므로 `replayTrajectoryLive`로만 쓴다.
+   */
+  jsLive?: { read(id: NodeId, source: string): number; send(id: NodeId, source: string, x: number, t: number, dt: number): void }
   /** PK-10: 바퀴마다 이 출력 포트의 값도 잰다(조각의 출력 → 다른 작품으로 낼 값의 원래 범위) — 같은 controlAt, 작품은 안 바뀜 */
   probes?: readonly PortProbe[]
 }
 export interface OutputFidelity { key: string; nodeId: NodeId; label: string; segments: Segment[]; worst: Grade; exactUntil: number | null; divergedAt: number | null }
+/** JS-BOX-REPLAY-02: 자유 코드 노드의 바퀴별 값 — 뜯을 때의 기록(recorded)과 이번에 쓴 값(used: 기록 재현이면 같은 값, 다시 계산이면 상자가 낸 값) */
+export interface JsSeries { nodeId: NodeId; label: string; recorded: (number | null)[]; used: number[]; recomputed: boolean }
 export interface TrajectoryReplay {
   /** check = 고치지 않은 같은 조각의 재현 검사 · drive = 고친 조각(또는 다른 판)을 원래 입력으로 구동 — 이때 차이는 "고쳐서 달라진 것"이지 재현 실패가 아님 */
   mode: 'check' | 'drive'
+  js?: JsSeries[]
   t: number[]
   outputs: OutputFidelity[]
   series: { key: string; original: (number | null)[]; replay: (number | null)[] }[]
@@ -469,13 +479,28 @@ const restoreRecord = (book: SimLive, s: StateRecord, budget: { left: number }) 
  * 고치지 않았고 같은 판이면 'check'(재현 검사) — 다르면 'drive'(원래 입력으로 구동, 등급 대신 차이).
  */
 export function replayTrajectory(traj: FragmentTrajectory, ruleJson: string, closure: Pick<Closure, 'sockets'>, opts: ReplayOptions = {}): TrajectoryReplay {
+  if (opts.jsLive) throw new Error('jsLive는 replayTrajectoryLive로(바퀴 사이에 상자의 답을 기다려야 함)')
+  const g = replaySteps(traj, ruleJson, closure, opts)
+  for (;;) { const r = g.next(); if (r.done) return r.value }
+}
+/**
+ * JS-BOX-REPLAY-02: 같은 다시 돌리기를 **자유 코드를 상자에서 다시 계산하며**. 바퀴마다 settle()로 상자의 답을 기다린다(내보내기와 같은 약속 — JsBoxOffline).
+ * 같은 시각·같은 간격·같은 경계 입력·같은 출발 상태. 다른 것은 자유 코드의 값뿐: 기록이 아니라 지금 글(고쳤으면 고친 글)을 다시 돌린 값.
+ * 정직: 글 안의 속 상태(변수)·Math.random·Date는 기록에 없어 처음부터 · 첫 바퀴는 앞 바퀴의 입력이 없어 0 → 고치지 않은 글이어도 원래와 다를 수 있다(그래서 mode는 늘 'drive').
+ */
+export async function replayTrajectoryLive(traj: FragmentTrajectory, ruleJson: string, closure: Pick<Closure, 'sockets'>, opts: ReplayOptions & { jsLive: NonNullable<ReplayOptions['jsLive']> }, settle: () => Promise<void>): Promise<TrajectoryReplay> {
+  const g = replaySteps(traj, ruleJson, closure, opts)
+  for (;;) { const r = g.next(); if (r.done) return r.value; await settle() }
+}
+/** 바퀴마다 한 번 멈추는 본체(첫 멈춤은 첫 바퀴 전 — 상자에 글을 올릴 틈). */
+function* replaySteps(traj: FragmentTrajectory, ruleJson: string, closure: Pick<Closure, 'sockets'>, opts: ReplayOptions): Generator<void, TrajectoryReplay, void> {
   const tol = opts.tolerance ?? DEFAULT_TOLERANCE, problems: string[] = [], warnings: string[] = []
   const edits = opts.edits ?? {}
   const partialState = !!opts.stateNodes && traj.state.some((s) => !opts.stateNodes!.has(s.nodeId))
-  const edited = Object.values(edits.params ?? {}).some((x) => Object.keys(x).length) || Object.keys(edits.code ?? {}).length > 0 || Object.keys(edits.sockets ?? {}).length > 0 || edits.useState === false || partialState
+  const edited = Object.values(edits.params ?? {}).some((x) => Object.keys(x).length) || Object.keys(edits.code ?? {}).length > 0 || Object.keys(edits.js ?? {}).length > 0 || Object.keys(edits.sockets ?? {}).length > 0 || edits.useState === false || partialState
   const sameRule = fnv1a(ruleJson) === traj.fragment.fingerprint
   if (!sameRule) warnings.push('이 궤적은 다른 판의 조각에서 기록됨(규칙 지문이 다름) — 재현 검사가 아니라 원래 입력으로 구동한 결과')
-  const mode: TrajectoryReplay['mode'] = edited || !sameRule ? 'drive' : 'check'
+  const mode: TrajectoryReplay['mode'] = edited || !sameRule || opts.jsLive ? 'drive' : 'check'
   const players = new Map<string, NodeId>(), playerTrack = new Map<NodeId, SocketTrack>()
   traj.sockets.forEach((s, i) => { if (s.status !== 'not-available' && closure.sockets.some((x) => x.nodeId === s.nodeId && x.portId === s.portId)) { const id = `traj-in-${i}`; players.set(s.key, id); playerTrack.set(id, s) } })
   const { project, problems: pp } = fragmentProject(ruleJson, closure, edits, players)
@@ -493,6 +518,20 @@ export function replayTrajectory(traj: FragmentTrajectory, ruleJson: string, clo
   let k = 0
   const book = new SimLive()
   book.externalInput = (id) => { const s = playerTrack.get(id); if (s) return s.values[k] ?? undefined; const e = extTrack.get(id); return e ? (e.values[k] ?? undefined) : undefined }
+  const jsOk = (id: NodeId, src: string) => extTrack.get(id)?.js === fnv1a(src)
+  const jsLive = opts.jsLive, jsNodes = Object.values(project.composition.nodes).filter((x) => isJsBox(x))
+  const jsUsed = new Map<NodeId, number[]>(jsNodes.map((x) => [x.id, []]))
+  const note = (id: NodeId, v: number) => { const a = jsUsed.get(id); if (a && a.length === k) a.push(v); return v }
+  book.jsBox = jsLive
+    ? { read: (id, src) => note(id, jsLive.read(id, src)), send: (id, src, x, tt, d) => jsLive.send(id, src, x, tt, d) }
+    : { read: (id, src) => note(id, jsOk(id, src) ? extTrack.get(id)!.values[k] ?? 0 : 0), send: () => {} }
+  if (jsLive) for (const x of jsNodes) warnings.push(`${x.label}: 자유 코드를 격리 상자에서 다시 계산함(기록을 쓰지 않음 · 읽고 승인한 글만 값이 나옴) — 글 안의 속 상태·Math.random·Date는 기록에 없어 처음부터 · 첫 바퀴는 앞 바퀴의 입력이 없어 0`)
+  else for (const e of traj.externals) if (e.js) {
+    const n = project.composition.nodes[e.nodeId], nonzero = e.values.filter((v) => v !== 0).length
+    // 기록의 모습도 말한다: 안 본 글이었으면 0뿐 — "재현됐다"가 "값이 있었다"로 읽히지 않게
+    const shape = `기록 ${e.values.length}바퀴 중 0이 아닌 값 ${nonzero}개${nonzero === 0 ? '(그때 안 본 글이라 모두 0 — 읽고 승인한 뒤 다시 뜯으면 값이 담겨요)' : ''}`
+    warnings.push(n?.js && jsOk(e.nodeId, n.js.source) ? `${e.label}: 자유 코드는 다시 실행하지 않고 그때 실제로 나간 값(기록)으로 돌림 — ${shape}` : `${e.label}: 자유 코드 글이 바뀌어(또는 없어) 기록된 값을 쓸 수 없음 — 0으로(다시 계산하지 않음 · ${shape})`)
+  }
   book.prepare(project)
   const budget = { left: opts.rngBudget ?? RNG_BUDGET }
   const stateRes: TrajectoryReplay['state'] = []
@@ -518,11 +557,15 @@ export function replayTrajectory(traj: FragmentTrajectory, ruleJson: string, clo
   const rep = new Map<string, (number | null)[]>(traj.outputs.map((o) => [o.key, []]))
   const probe = opts.probes?.length ? probeProject(project, opts.probes) : null
   const probed = (opts.probes ?? []).map((q) => ({ key: q.key, values: [] as (number | null)[] }))
+  // 상자에 글을 미리 올린다(첫 바퀴가 걸음으로 쓰이게): 올린 바퀴에는 걸음이 없다는 상자의 약속 때문 — 입력 값은 쓰이지 않음
+  if (jsLive && n > 0) { for (const x of jsNodes) jsLive.send(x.id, x.js.source, 0, t[0]!, dt[0]!); yield }
   for (k = 0; k < n; k++) {
     const live = book.step(project, t[k]!, dt[k]!)
     for (const [key, arr] of rep) { const v = live.get(key); arr.push(typeof v === 'number' && Number.isFinite(v) ? v : null) }
     if (probe) probeValues(probe, live, t[k]!).forEach((v, i) => probed[i]!.values.push(v))
     applyUntil(k + 1 < n ? t[k + 1]! : Infinity)
+    for (const [, a] of jsUsed) if (a.length === k) a.push(0) // 이 바퀴에 읽히지 않은 자유 코드(꺼짐 등)
+    yield
   }
   // 바퀴별 경고: 그 바퀴에 0으로 대체된 경계 입력
   const zeroAt = (i: number): string[] => {
@@ -547,7 +590,8 @@ export function replayTrajectory(traj: FragmentTrajectory, ruleJson: string, clo
   })
   if (!traj.outputs.length && !traj.audio.length) warnings.push('비교할 원래 출력이 없음(이 조각에 상태 노드 출력이 기록되지 않음) — 미검증')
   if (mode === 'drive' && edited) warnings.push('고친 조각을 원래 입력으로 돌림 — 아래 차이는 고쳐서 생긴 것(재현 검사 아님)')
-  return { mode, t, outputs, series: traj.outputs.map((o) => ({ key: o.key, original: o.values, replay: rep.get(o.key)! })), state: stateRes, warnings: [...new Set(warnings)], problems, tolerance: tol, ...(opts.probes ? { probes: probed } : {}) }
+  const js: JsSeries[] = jsNodes.map((x) => ({ nodeId: x.id, label: x.label, recorded: extTrack.get(x.id)?.values ?? [], used: jsUsed.get(x.id) ?? [], recomputed: !!opts.jsLive }))
+  return { mode, t, outputs, series: traj.outputs.map((o) => ({ key: o.key, original: o.values, replay: rep.get(o.key)! })), state: stateRes, warnings: [...new Set(warnings)], problems, tolerance: tol, ...(opts.probes ? { probes: probed } : {}), ...(js.length ? { js } : {}) }
 }
 
 /** 출력 하나의 바퀴별 비교 → 같은 등급·같은 경고끼리 이은 구간 */
@@ -690,51 +734,4 @@ export function lagOf(heard: Float32Array, sum: Float32Array, maxLag = 512): { l
 export function fidelityLine(o: Pick<OutputFidelity, 'segments' | 'label'>): string {
   const name: Record<Grade, string> = { EXACT: '정확 재현', BOUNDED: '근사(허용치 안)', DIVERGED: '달라짐', UNVERIFIED: '미검증' }
   return `${o.label}: ${o.segments.map((s) => `${name[s.grade]} ${s.from.toFixed(2)}–${s.to.toFixed(2)}초${s.maxAbs !== null && s.grade !== 'EXACT' ? `(최대 차 ${s.maxAbs.toExponential(1)})` : ''}`).join(' · ')}`
-}
-
-// ───────────────────────────── PK-10: 이식 뒤 — ID 대응표로 궤적 열쇠 옮기기 ─────────────────────────────
-
-/** 규칙 둘이 이름(라벨)·출처 태그·연결 ID만 다르고 같은 계산인가(노드 ID는 idOf로 맞춤) */
-function sameRuleUnder(oldRule: string, newRule: string, idOf: ReadonlyMap<NodeId, NodeId>): boolean {
-  try {
-    const a = JSON.parse(oldRule) as { nodes: GraphNode[]; edges: { source: { nodeId: string; portId: string }; target: { nodeId: string; portId: string } }[] }
-    const b = JSON.parse(newRule) as typeof a
-    const norm = (n: GraphNode, id: string) => JSON.stringify({ ...n, id, label: '', tags: (n.tags ?? []).filter((t) => !t.startsWith('lineage:')) })
-    if (a.nodes.length !== b.nodes.length || a.edges.length !== b.edges.length) return false
-    const bn = new Map(b.nodes.map((n) => [n.id, n]))
-    for (const n of a.nodes) { const to = idOf.get(n.id), m = to ? bn.get(to) : undefined; if (!m || norm(n, to!) !== norm(m, to!)) return false }
-    const e = (x: (typeof a.edges)[number], map: (s: string) => string | undefined) => `${map(x.source.nodeId)}.${x.source.portId}>${map(x.target.nodeId)}.${x.target.portId}`
-    const ea = new Set(a.edges.map((x) => e(x, (s) => idOf.get(s)))), eb = b.edges.map((x) => e(x, (s) => s))
-    return eb.every((x) => ea.has(x))
-  } catch { return false }
-}
-
-/**
- * 붙이면 노드 ID가 바뀐다(원래 ID-붙임표시). 궤적의 열쇠(소켓·바깥 입력·상태·출력·사건·effect·소리)를 대응표로 옮겨, B 안에 붙은 그 조각을 **같은 기록으로** 다시 잴 수 있게 한다.
- * newRuleJson(B에서 그 노드들로 다시 뽑은 규칙)이 라벨·태그·연결 ID 말고 같은 계산이면 지문도 새 규칙 것으로(→ 재현 검사 'check'), 아니면 옛 지문 그대로(→ 'drive' — 고쳐 붙였음).
- */
-/** 조각의 잘린 입력(소켓)도 같은 대응표로 — B 안에 붙은 조각을 **원래 인터페이스**(A에서 잘린 그대로)로 다시 잴 때. B에서 실제로 이은 것과는 별개 */
-export const remapSockets = <S extends { nodeId: NodeId }>(sockets: readonly S[], idOf: ReadonlyMap<NodeId, NodeId>): S[] => sockets.map((s) => ({ ...s, nodeId: idOf.get(s.nodeId) ?? s.nodeId }))
-export function remapTrajectory(t: FragmentTrajectory, idOf: ReadonlyMap<NodeId, NodeId>, newRuleJson?: string, oldRuleJson?: string): { trajectory: FragmentTrajectory; sameRule: boolean } {
-  const id = (x: NodeId) => idOf.get(x) ?? x
-  const key = (k: string) => { const i = k.indexOf(':'); return i < 0 ? id(k) : `${id(k.slice(0, i))}${k.slice(i)}` }
-  const sock = (k: string) => { const i = k.lastIndexOf('.'); return `${id(k.slice(0, i))}${k.slice(i)}` }
-  const same = !!newRuleJson && !!oldRuleJson && fnv1a(oldRuleJson) === t.fragment.fingerprint && sameRuleUnder(oldRuleJson, newRuleJson, idOf)
-  const st = (s: StateRecord): StateRecord => ({ ...s, nodeId: id(s.nodeId), data: s.data.map((a) => [...a]), scalars: { ...s.scalars }, hidden: [...s.hidden] })
-  const out: FragmentTrajectory = {
-    ...t,
-    fragment: { nodes: t.fragment.nodes.map(id), fingerprint: same ? fnv1a(newRuleJson!) : t.fragment.fingerprint },
-    sockets: t.sockets.map((s) => ({ ...s, key: sock(s.key), nodeId: id(s.nodeId), values: [...s.values] })),
-    externals: t.externals.map((s) => ({ ...s, nodeId: id(s.nodeId), values: [...s.values] })),
-    state: t.state.map(st),
-    outputs: t.outputs.map((o) => ({ ...o, key: key(o.key), nodeId: id(o.nodeId), values: [...o.values] })),
-    events: t.events.map((e) => ({ ...e, nodeId: id(e.nodeId), indices: [...e.indices] })),
-    effects: t.effects.map((e) => ({ ...e, nodeId: id(e.nodeId) })),
-    audio: t.audio.map((a) => ({ ...a, voiceId: id(a.voiceId) })),
-    invalidations: t.invalidations.map((x) => ({ ...x, ...(x.nodeId ? { nodeId: id(x.nodeId) } : {}) })),
-    ...(t.end ? { end: { t: t.end.t, state: t.end.state.map(st) } } : {}),
-    hash: '',
-  }
-  out.hash = hashOf(out)
-  return { trajectory: out, sameRule: same }
 }

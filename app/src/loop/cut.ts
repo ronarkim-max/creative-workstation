@@ -78,7 +78,7 @@ export function cutFragment(p: Project, producers: readonly NodeId[], ruleNodes:
 }
 
 /** 조각 작업대에서 사람이 고친 것: 값 · 식 · 소켓의 고정 값(없으면 0 = 안 이음) */
-export interface FragmentEdits { params?: Record<NodeId, Record<string, number>>; code?: Record<NodeId, string>; sockets?: Record<string, number>; useState?: boolean }
+export interface FragmentEdits { params?: Record<NodeId, Record<string, number>>; code?: Record<NodeId, string>; /** JS-BOX-REPLAY-02: 자유 코드 노드의 고친 글(격리 상자·읽고 승인 규칙은 그대로 — 여기서는 글만 바꿈) */ js?: Record<NodeId, string>; sockets?: Record<string, number>; useState?: boolean }
 export const socketKey = (nodeId: NodeId, portId: string) => `${nodeId}.${portId}`
 
 /**
@@ -127,7 +127,8 @@ export function fragmentProject(ruleJson: string, closure: Pick<Closure, 'socket
     ops.push({ type: 'edge.connect', args: { edge: { id: `${id}-edge`, source: { nodeId: id, portId: 'out' }, target: { nodeId: s.nodeId, portId: s.portId } } } })
   })
   for (const [nodeId, ps] of Object.entries(edits.params ?? {})) for (const [paramId, v] of Object.entries(ps)) ops.push({ type: 'param.set', args: { nodeId, paramId, base: v } })
-  for (const [nodeId, src] of Object.entries(edits.code ?? {})) { const r = parseExpr(src); if (!r.ok) { problems.push(`식 ${r.at}번째 글자: ${r.error}`); continue } ops.push({ type: 'node.code.set', args: { nodeId, source: src } }) }
+  for (const [nodeId, src] of Object.entries(edits.code ?? {})) { const r = parseExpr(src, { picture: base.composition.nodes[nodeId]?.kind === 'visual' }); if (!r.ok) { problems.push(`식 ${r.at}번째 글자: ${r.error}`); continue } ops.push({ type: 'node.code.set', args: { nodeId, source: src } }) }
+  for (const [nodeId, src] of Object.entries(edits.js ?? {})) if (rule.nodes.some((n) => n.id === nodeId && n.js)) ops.push({ type: 'node.js.set', args: { nodeId, source: src } })
   const r = executeTransaction({ document: base, revision: 0 }, { id: 'fragment', label: '조각 작업대', origin: 'user', ops })
   if (!r.ok) return { project: base, problems: [...problems, r.error.message] }
   return { project: r.state.document, problems }
@@ -153,6 +154,10 @@ export function runFragment(ruleJson: string, closure: Pick<Closure, 'sockets'>,
  * 담은 상태는 붙인 노드의 장부가 생기면 넣도록 돌려준다(stateFor: 새 ID → 스냅샷). 결과·다른 노드에 잇는 것은 사람이(지어서 잇지 않음).
  */
 export interface PasteState {
+  /** CW-506: 작업대에서 잘린 조절 입력에 넣은 고정 값(edits.sockets)을 붙일 때도 같은 "고정 값" 식 노드로 넣으려면 그 조각의 잘린 입력 목록. 없으면 넣지 않음(옛 호출) */
+  closure?: Pick<Closure, 'sockets'>
+  /** CW-506: 이 소켓은 다른 곳에 이을 것이라 고정 값을 넣지 않음(buildAssembly — 고른 연결이 이김) */
+  linked?: ReadonlySet<string>
   /** PK-10 상태 노드마다 담아 시작할지(요소별 — TEAR-SEPARATE-01). 없으면 옛 동작(edits.useState, 담은 스냅샷 전부) */
   carry?: Record<NodeId, boolean>
   /** PK-10 담을 때 쓸 반올림 없는 기록(뜯은 순간 — 궤적 end). 없거나 맞지 않으면 옛 스냅샷(반올림) */
@@ -162,7 +167,7 @@ export interface PasteState {
 }
 export const LINEAGE_TAG = 'lineage:'
 export const lineageTag = (projectId: string, nodeId: NodeId, fingerprint: string) => `${LINEAGE_TAG}${projectId}:${nodeId}:${fingerprint}`.slice(0, 200)
-export function buildFragmentPaste(project: Project, ruleJson: string, edits: FragmentEdits, suffix: string, state: readonly StateSnapshot[], how: PasteState = {}): { ops: Op[]; ids: string[]; idOf: Map<NodeId, NodeId>; stateFor: Map<NodeId, StateSnapshot | StateRecord> } {
+export function buildFragmentPaste(project: Project, ruleJson: string, edits: FragmentEdits, suffix: string, state: readonly StateSnapshot[], how: PasteState = {}): { ops: Op[]; ids: string[]; idOf: Map<NodeId, NodeId>; stateFor: Map<NodeId, StateSnapshot | StateRecord>; fixed: string[] } {
   const plan = buildRulePaste(project, ruleJson, suffix)
   if (how.lineage) for (const op of plan.ops) if (op.type === 'node.add') { const n = op.args.node as GraphNode, orig = n.id.slice(0, n.id.length - suffix.length - 1); n.tags = [...(n.tags ?? []).filter((t) => !t.startsWith(LINEAGE_TAG)), lineageTag(how.lineage.projectId, orig, how.lineage.fingerprint)] }
   let rule: { nodes: GraphNode[] }
@@ -171,6 +176,20 @@ export function buildFragmentPaste(project: Project, ruleJson: string, edits: Fr
   const ops = [...plan.ops]
   for (const [nodeId, ps] of Object.entries(edits.params ?? {})) { const id = idOf.get(nodeId); if (id) for (const [paramId, v] of Object.entries(ps)) ops.push({ type: 'param.set', args: { nodeId: id, paramId, base: v } }) }
   for (const [nodeId, src] of Object.entries(edits.code ?? {})) { const id = idOf.get(nodeId); if (id) ops.push({ type: 'node.code.set', args: { nodeId: id, source: src } }) }
+  for (const [nodeId, src] of Object.entries(edits.js ?? {})) { const id = idOf.get(nodeId); if (id) ops.push({ type: 'node.js.set', args: { nodeId: id, source: src } }) }
+  // CW-506 대체 값: 작업대에서 돌려 본 고정 값을 붙인 것에도 그대로(미리 본 것과 붙인 것이 같게). 조절 입력만 — 다른 분야는 거절(작업대와 같은 말)
+  const xs = Object.values(project.layout.nodes).map((p) => p.x), ys = Object.values(project.layout.nodes).map((p) => p.y)
+  const fixed: string[] = []
+  ;(how.closure?.sockets ?? []).forEach((sk, i) => {
+    const key = socketKey(sk.nodeId, sk.portId), v = edits.sockets?.[key], to = idOf.get(sk.nodeId)
+    if (v === undefined || !to || how.linked?.has(key)) return
+    if (!Number.isFinite(v)) throw new Error(`${sk.label}: 숫자가 아니에요`)
+    if (sk.domain !== 'control') throw new Error(`${sk.label}: ${sk.domain} 입력에는 고정 숫자를 넣을 수 없어요(조절 입력만)`)
+    const id = `frag-const-${suffix}-${i}`, n = exprNode(id, String(Math.round(v * 1e6) / 1e6)); n.label = `고정 값 → ${sk.label}`
+    ops.push({ type: 'node.add', args: { node: n, position: { x: (xs.length ? Math.min(...xs) : 0) - 200, y: (ys.length ? Math.max(...ys) : 0) + 160 + i * 120 } } })
+    ops.push({ type: 'edge.connect', args: { edge: { id: `${id}-edge`, source: { nodeId: id, portId: 'out' }, target: { nodeId: to, portId: sk.portId } }, replace: true } })
+    fixed.push(sk.label)
+  })
   const dry = executeTransaction({ document: project, revision: 0 }, { id: 'frag-paste', label: 'check', origin: 'user', ops })
   if (!dry.ok) throw new Error(`붙일 수 없어요: ${dry.error.message}`)
   const stateFor = new Map<NodeId, StateSnapshot | StateRecord>()
@@ -185,7 +204,7 @@ export function buildFragmentPaste(project: Project, ruleJson: string, edits: Fr
       if (snap && fits(id, snap.key)) stateFor.set(id!, snap)
     }
   } else if (edits.useState !== false) for (const s of state) { const id = idOf.get(s.nodeId); if (fits(id, s.key)) stateFor.set(id!, s) }
-  return { ops, ids: plan.ids, idOf, stateFor }
+  return { ops, ids: plan.ids, idOf, stateFor, fixed }
 }
 
 // ---------- PD-05: 붙인 조각을 지금 작품의 다른 대상·매체에 다시 잇기 ----------
@@ -229,7 +248,7 @@ export interface AssemblyChoice {
  * 원래 작품 B의 노드는 지우지 않음(single 입력에 이을 때 그 입력의 원래 연결만 바뀜 — 미리 보기가 말함). mappings = 끼운 식 노드 ID(열쇠별).
  */
 export function buildAssembly(project: Project, ruleJson: string, edits: FragmentEdits, closure: Pick<Closure, 'sockets'>, choice: AssemblyChoice, suffix: string, state: readonly StateSnapshot[]) {
-  const paste = buildFragmentPaste(project, ruleJson, edits, suffix, state, { ...(choice.carry ? { carry: choice.carry } : {}), ...(choice.records ? { records: choice.records } : {}), ...(choice.lineage ? { lineage: choice.lineage } : {}) })
+  const paste = buildFragmentPaste(project, ruleJson, edits, suffix, state, { closure, linked: new Set(Object.keys(choice.sockets ?? {})), ...(choice.carry ? { carry: choice.carry } : {}), ...(choice.records ? { records: choice.records } : {}), ...(choice.lineage ? { lineage: choice.lineage } : {}) })
   const ops = [...paste.ops]
   const mappings = new Map<string, NodeId>()
   let k = 0

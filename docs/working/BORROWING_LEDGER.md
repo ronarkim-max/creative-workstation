@@ -11,6 +11,7 @@
 | immer | MIT | 같음 |
 | d3-color · d3-dispatch · d3-drag · d3-interpolate · d3-selection · d3-timer · d3-transition · d3-zoom | ISC | 같음 |
 | d3-ease | BSD-3-Clause | 같음 + 이름을 홍보에 쓰지 않음 |
+| quickjs-emscripten-core 0.32.0 · @jitl/quickjs-singlefile-browser-release-sync 0.32.0 (QuickJS — Bellard·Gordon, 감싼 것 Jake Teton-Landis) | MIT | 같음. **쓴 곳**: 자유 코드 격리 상자(`app/src/app/js-box-*.ts`, JS-BOX-01 — ADR-02 ③ 사용자 승인). **바꾼 것**: 우리 쪽은 상자 규칙(바깥 기능 없음·걸음/기억 상한·읽고 승인한 글만 값이 나감)만 — 엔진은 그대로(새로 만들었다고 하지 않음). 11-14 CW-705 검사에서 이 표에 빠져 있던 것을 찾아 더함(고지 파일에는 `tools/notices.ts`가 이미 넣고 있었음) |
 | **PD-11 화면 교체(2026-11-08, UI-OSS-01)** — 아래 6개 + 글꼴 2개 | | |
 | react-aria-components 1.22.1 (Adobe) | Apache-2.0 | 고지 + 라이선스 글. **쓴 곳**: `app/src/app/hint.tsx` 툴팁(TooltipTrigger·Tooltip·Focusable). **바꾼 것**: 재질 배경·12px·450ms 지연, 안의 단추는 우리 native 단추 그대로(접근성 이름 유지). 메뉴·분절 버튼은 기존 시험의 역할(menuitemradio·aria-pressed)이 바뀌어 이번엔 안 씀 |
 | cmdk 1.1.1 (+ @radix-ui 몇 개 끌려옴) | MIT | 같음. **쓴 곳**: `command-palette.tsx` 목록·걸러내기·화살표 이동만. 창·움직임·모양은 우리 것(cmdk의 Radix Dialog 안 씀) · 명령은 앱에 실제로 있는 것만 |
@@ -33,6 +34,25 @@
 | mulberry32 난수 | 공개(퍼블릭 도메인으로 널리 쓰임) | 결정적 바람 신호 | `app/src/loop/signal.ts` |
 | 3-way 병합 | diff3 생각(공통 조상 기준) | 노드·값 단위로 새로 구현 | `app/src/loop/merge.ts` |
 | OSC 1.0 | opensoundcontrol.org 규격 | 최소 인코딩(float 하나) | `desktop/connections.cjs` |
+
+## 2b. 코드에 쓴 알려진 알고리즘·기법 (CW-705, 2026-11-14 — 코드 주석에만 있던 것을 모음)
+CW-705 "같은 유명 알고리즘을 새 발명이라 포장하지 않고, 활용 결과가 사용자가 실제로 조작할 수 있는 구조인지 확인한다". 마지막 칸 = 사람이 그 결과를 실제로 고치는 자리(노드·값·식). 시험 `app/tools/ledger.test.ts`가 위치 파일이 있는지, 코드에서 출처를 밝힌 이름이 이 표에 다 있는지 본다.
+
+| 무엇 | 출처 | 우리가 바꾼 것(새 발명이라 하지 않음) | 사람이 고칠 자리 | 위치 |
+|---|---|---|---|---|
+| 국소 정렬 입자 무리 | Vicsek et al., PRL 75, 1995 | 이웃 평균 방향으로 coupling만큼 · 바깥 힘(force)이 빠르기를 바꿈 · 정렬도를 출력으로 | Particles 노드의 Count·Speed·Coupling·Noise · force 입력 · 정렬도 출력 | `app/src/loop/particles.ts` |
+| 결합 발진기 | Kuramoto 1975(네트워크 형태) | 입자 무리의 정렬 법칙을 소리·박동으로 옮김(관계 이식) · 이웃 그래프로 결합 | 결합 발진기 노드의 Count·Coupling K·Spread·Center·Noise | `app/src/loop/oscillators.ts` |
+| 구면 메시 분할 | icosphere(널리 쓰이는 정이십면체 분할) | 꼭짓점 균일 구 — 변위 상태를 얹는 바탕 | 3D 형태 노드의 Detail·Radius | `app/src/loop/form3d.ts` |
+| 메시 위 파동 | 그래프 라플라시안(Taubin 1995) · 질량-용수철(Provot 1995) | 매끈하게 하는 대신 진동하게 · 반-암시 오일러 · 하위 단계 | 3D 형태 노드의 Tension·Stiffness·Damping·Push gain·Swarm gain·Spin · push·pulse·twist·field 입력 | `app/src/loop/form3d.ts` |
+| 작은 식 언어 파싱 | Pratt 1973 연산자 우선순위 · Max [expr]·TD 식 | 노드 안의 식 글(우리 문법·상한) | 식 노드·식 소리·식 그림의 식 글 | `app/src/model/expr.ts` |
+| 이름 붙인 상태 · 지연 | Max gen~ History·[delay] · Faust `@` · Karplus & Strong 1983 | 식 안에서 `이름 = 식;`·`delay(…)` · 상한 있음 | 식 글 | `app/src/model/expr.ts` |
+| 해석기 미리 풀기 | 닫힘 함수 사슬(Feeley & Lapalme 1987) | 식 → 함수 사슬(같은 결과 — 시험이 견줌) | (식 글 그대로) | `app/src/model/expr.ts` |
+| 샘플 단위 식 합성 | bytebeat(Viznut 2011) · gen~/codebox · SuperCollider 한 줄 합성 | 우리 식 언어로 · 소리 스레드에서 | 식 소리 노드의 식 글 | `app/src/loop/expr-voice.ts` |
+| 되풀이 감지 | 자기상관 음높이 추정(Rabiner 1977) | "되풀이되는가"만 봄 | (판단 표시용) | `app/src/loop/expr-voice.ts` |
+| 식 → WebAssembly | WebAssembly 1.0 바이너리 형식(W3C) · 후위 순회 | 손으로 짠 최소 모듈(식만 · 바깥 기능 없음) | 식 소리 노드의 식 글 | `app/src/model/expr-wasm.ts` |
+| 소리 구간 몫 | BSS Eval 사영 분해(Vincent·Gribonval·Févotte 2006) | 실제 각 목소리 신호가 있으니 그대로 사영 | (고른 구간 — 판단 표시용) | `app/src/loop/audio-selection.ts` |
+| 시계 사이 관계 | GStreamer clock/base-time · Media Foundation · TD Time Slicing · NTP/PTP offset+skew | 결과·소리·화면·외부 시계를 나눠 기록 | 적용 시점(다음 박·마디) 고르기 | `app/src/loop/time.ts` |
+| 내용 지문 | FNV-1a 32비트 | 같은 원본인지 견주는 데만(암호학적 보증 아님이라고 적음) | — | `app/src/loop/closure.ts` |
 
 ## 3. 외부 프로그램과 잇는 스크립트 (사용자 컴퓨터의 그 프로그램 안에서 돎)
 | 스크립트 | 쓰는 API | 라이선스 위험 | 상태 |

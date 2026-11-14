@@ -25,11 +25,11 @@ async function loadOf(page: Page, query: string): Promise<{ mode: string; median
   await page.getByRole('region', { name: '결과 전용 화면' }).hover(); await page.getByRole('button', { name: '소리 켜기' }).click()
   const canvas = page.getByTestId('clean-result-canvas')
   await expect(canvas).toHaveAttribute('data-expr-engine', 'ready')
-  await expect(canvas).toHaveAttribute('data-expr-load', /:(closure|interp):[\d.]+/, { timeout: 15_000 })
+  await expect(canvas).toHaveAttribute('data-expr-load', /:(wasm|closure|interp):[\d.]+/, { timeout: 15_000 })
   const xs: number[] = []; let mode = '', clock = ''
   for (let i = 0; i < 16; i++) { // 보고는 0.25초마다 — 16번(약 4초) 읽어 중앙값
     await page.waitForTimeout(260)
-    const m = /:(closure|interp):([\d.]+):(\w+)/.exec((await canvas.getAttribute('data-expr-load')) ?? '')
+    const m = /:(wasm|closure|interp):([\d.]+):(\w+)/.exec((await canvas.getAttribute('data-expr-load')) ?? '')
     if (m) { mode = m[1]!; xs.push(Number(m[2])); clock = m[3]! }
   }
   xs.sort((a, b) => a - b)
@@ -38,16 +38,20 @@ async function loadOf(page: Page, query: string): Promise<{ mode: string; median
   return { mode, median: xs[Math.floor(xs.length / 2)] ?? Number.NaN, text, clock, all: xs }
 }
 
-test('EXPR-CLOSURE-01: 큰 식 소리가 실제 소리 스레드에서 묶은 길로 돌고(보고가 그렇게 말함), 같은 식의 해석기보다 계산 부하가 낮다 · 화면에 "계산 N%"가 보인다 @realtime', async ({ page }) => {
-  test.setTimeout(120_000)
+test('EXPR-CLOSURE-01 · EXPR-WASM-01: 큰 식 소리가 실제 소리 스레드에서 WebAssembly 길로 돌고(보고가 그렇게 말함), 끄면 닫힘 함수 길, 더 끄면 해석기 — 두 빠른 길 모두 해석기보다 계산 부하가 낮다 · 화면에 "계산 N%" @realtime', async ({ page }) => {
+  test.setTimeout(180_000)
   const interp = await loadOf(page, '&exprInterp=1')
-  const closure = await loadOf(page, '')
-  test.info().annotations.push({ type: 'expr-load-percent', description: `해석기 ${interp.median} → 묶음 ${closure.median}` })
-  console.log(`[expr-closure] 소리 스레드 식 계산 고리(예산의 %, 시계 ${closure.clock}): 해석기 중앙 ${interp.median} [${interp.all[0]}~${interp.all.at(-1)}] → 묶음 중앙 ${closure.median} [${closure.all[0]}~${closure.all.at(-1)}]`)
+  const closure = await loadOf(page, '&exprWasm=0')
+  const wasm = await loadOf(page, '')
+  const line = `해석기 중앙 ${interp.median} [${interp.all[0]}~${interp.all.at(-1)}] → 닫힘 함수 ${closure.median} [${closure.all[0]}~${closure.all.at(-1)}] → WebAssembly ${wasm.median} [${wasm.all[0]}~${wasm.all.at(-1)}]`
+  test.info().annotations.push({ type: 'expr-load-percent', description: line })
+  console.log(`[expr-closure] 소리 스레드 식 계산 고리(예산의 %, 시계 ${wasm.clock}): ${line}`)
   expect(interp.mode).toBe('interp')
   expect(closure.mode).toBe('closure')
-  expect(closure.text ?? '').toMatch(/^계산 /)
-  // 잰 값(Node 22, 보고서): 4~7배. 여기서는 기계 사정에 덜 흔들리게 "3분의 2 아래"만 요구한다(같거나 더 들면 실패)
+  expect(wasm.mode).toBe('wasm') // 배포본과 같은 CSP('wasm-unsafe-eval' 한 줄) 아래서 실제로 올라감 — 못 올리면 closure로 나옴
+  expect(wasm.text ?? '').toMatch(/^계산 /)
+  // 기계 사정에 덜 흔들리게 "해석기의 3분의 2 아래"만 요구한다(같거나 더 들면 실패). 두 빠른 길 사이의 차이는 적어만 둔다(재는 시계가 1ms 눈금이라 낮은 값은 거칠다)
   expect(interp.median).toBeGreaterThan(0)
   expect(closure.median).toBeLessThan(interp.median * 0.67)
+  expect(wasm.median).toBeLessThan(interp.median * 0.67)
 })

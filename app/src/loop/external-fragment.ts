@@ -284,3 +284,8 @@ export function externalClosure(item: ExternalItem, now?: TdStructure | null, bi
     reproducible: { ok: 'unverified', reasons: repro },
   }
 }
+
+/** PLUG-HONEST(real-app 2026-11-12): 물체만 뜯은 Blender 조각은 꽂을 모디파이어가 없다 — 고른 뒤에야 거절하지 않고 처음부터 단추 대신 이유를 보인다(loop-ui.tsx에서 옮김 — 조각만 보는 순수 판정) */
+export const motionOnly = (item: ExternalItem) => item.source === 'blender' && !item.ops.some((o) => o.family === 'MOD') && item.ops.some((o) => o.family === 'ANIM' && o.pars.some((p) => p.keys))
+export const lightOnly = (item: ExternalItem) => item.source === 'blender' && !item.ops.some((o) => o.family === 'MOD') && item.ops.some((o) => o.family === 'LIGHT')
+export const bareObject = (item: ExternalItem) => item.source === 'blender' && !item.ops.some((o) => o.family === 'MOD') && !motionOnly(item) && !lightOnly(item)

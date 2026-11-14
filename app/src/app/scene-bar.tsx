@@ -5,6 +5,7 @@
  * - "이 값을 작품에 남기기": 지금 섞인 숫자 값을 원래 작품에 한 번에(실행 취소 한 칸). 구조는 바꾸지 않음(구조까지는 버전 합치기로).
  * 작품 기록은 연주 중에 바뀌지 않는다(원본 보호). 템포 켜기·BPM은 작품 파일에 남는 값이라 실행 취소 한 칸.
  */
+import { NumberField } from './number-field.tsx'
 import { useEffect, useState } from 'react'
 import type { Project, Timing } from '../model/types.ts'
 import type { Op } from '../model/commands.ts'
@@ -83,7 +84,7 @@ export function SceneBar({ player, original, versions, onTiming, onKeep, onNote 
       <button aria-pressed={!fade} onClick={() => setFade(false)}>즉시</button>
       <button aria-pressed={fade} onClick={() => setFade(true)}>서서히</button>
     </div>
-    {fade && <label className="scene-seconds"><input aria-label="서서히 걸리는 초" type="number" min={0.1} max={120} step={0.1} value={seconds} onChange={(e) => setSeconds(Math.min(120, Math.max(0.1, Number(e.target.value) || 0.1)))} />초</label>}
+    {fade && <label className="scene-seconds"><NumberField label="서서히 걸리는 초" min={0.1} max={120} step={0.1} value={seconds} onCommit={setSeconds} />초</label>}
     <div className="segmented" role="group" aria-label="언제">
       <button aria-pressed={when === 'now'} onClick={() => setWhen('now')}>지금</button>
       <button aria-pressed={when === 'beat'} disabled={!timing.on} title={timing.on ? '' : '박자를 켜면 쓸 수 있어요'} onClick={() => setWhen('beat')}>다음 박</button>
@@ -95,8 +96,8 @@ export function SceneBar({ player, original, versions, onTiming, onKeep, onNote 
     </label>
     <label className="scene-timing" title="작품마다 켜고 끔(작품 파일에 남음) · 앱 안 시계 — Ableton Link·MIDI clock 맞추기는 아직">
       <input type="checkbox" aria-label="박자 켜기" checked={timing.on} onChange={(e) => onTiming({ ...timing, on: e.target.checked })} />박자
-      <input aria-label="템포(BPM)" type="number" min={20} max={400} step={1} value={timing.bpm} disabled={!timing.on} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 20 && v <= 400) onTiming({ ...timing, bpm: v }) }} />BPM
-      <input aria-label="마디당 박" type="number" min={1} max={32} step={1} value={timing.beatsPerBar} disabled={!timing.on} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= 32) onTiming({ ...timing, beatsPerBar: v }) }} />박
+      <NumberField label="템포(BPM)" min={20} max={400} integer value={timing.bpm} disabled={!timing.on} onCommit={(v) => onTiming({ ...timing, bpm: v })} />BPM
+      <NumberField label="마디당 박" min={1} max={32} integer value={timing.beatsPerBar} disabled={!timing.on} onCommit={(v) => onTiming({ ...timing, beatsPerBar: v })} />박
     </label>
     <span className="scene-status" role="status">{status}{structural ? ' · 구조가 달라 노드·연결은 한 번에 바뀜' : ''}</span>
     <button disabled={!s} onClick={() => { const ops = keepOps(original, performedNow()); if (ops.length) { onKeep(ops, `장면 값 남기기: ${s ? name(s.toId) : ''}`); player.stop(); setMix(0) } else onNote(structural ? '남길 숫자 값이 없어요 — 이 장면은 구조(노드·연결·법칙)가 달라요. 구조까지 가져오려면 버전 나무에서 고른 것만 원래로' : '남길 숫자 값이 없어요(원래 작품과 같아요)') }}>이 값을 작품에 남기기</button>

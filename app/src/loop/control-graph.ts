@@ -21,13 +21,14 @@ import type { Composition, EdgeId, NodeId, Project } from '../model/types.ts'
 import { isSimNode } from './particles.ts'
 import { isOscNode } from './oscillators.ts'
 import { isFormNode } from './form3d.ts'
+import { isJsBox } from './js-box.ts'
 import { grooveAt, isGrooveNode } from './groove.ts'
 import { isRecordingNode, recordingAt } from './recording.ts'
 import { exprParsed, runExpr } from '../model/expr.ts'
 import type { GraphNode } from '../model/types.ts'
 
 /** CW-800 상태 식: prev·px를 쓰는 식 노드 — 결과 바퀴가 이어서 계산(sim-live step), 그래프는 지금 값(live)을 읽음 */
-export const isStatefulExpr = (n: GraphNode | undefined): boolean => !!n?.code && n.code.lang === 'expr' && n.kind !== 'audio' /* PD-07 식 소리는 샘플마다 소리 쪽에서 */ && (() => { const r = exprParsed(n.code!.source); return r.ok && r.usesState })()
+export const isStatefulExpr = (n: GraphNode | undefined): boolean => !!n?.code && n.code.lang === 'expr' && n.kind !== 'audio' /* PD-07 식 소리는 샘플마다 소리 쪽에서 */ && n.kind !== 'visual' /* EXPR-PICTURE-01 식 그림은 픽셀마다 그림 쪽에서 */ && (() => { const r = exprParsed(n.code!.source); return r.ok && r.usesState })()
 /** 바깥에서 값을 읽는 입력 노드(effect 선언 external-read인 source). 이름 고정 아님. */
 export const isExternalInput = (n: GraphNode | undefined): boolean => !!n && n.kind === 'source' && !!n.effects?.includes('external-read')
 import { analyzeExecution } from '../model/execution.ts'
@@ -114,7 +115,7 @@ export function traceControl(p: Project, nodeId: NodeId, portId: string, through
       // 결합 발진기는 종류가 source지만 조절 입력(coupling)이 있다 — source 검사보다 먼저(전에는 source에서 멈춰 발진기 위쪽 원인이 안 보였음, PD-01에서 찾음)
       if (isOscNode(sn)) { if (throughState) walk(src, 'coupling'); continue }
       if (sn.kind === 'source') continue
-      if (isStatefulExpr(sn)) { if (throughState) walk(src, 'in'); continue }
+      if (isStatefulExpr(sn) || isJsBox(sn)) { if (throughState) walk(src, 'in'); continue }
       if (isSimNode(sn)) { if (throughState) for (const port of sn.ports) if (port.direction === 'in' && port.domain === 'control') walk(src, port.id); continue }
       // PD-01 3D 형태: 조절 입력(push·pulse·twist) + field(이어진 입자 — 입자의 force 위쪽까지)
       if (isFormNode(sn)) { if (throughState) for (const port of sn.ports) if (port.direction === 'in' && (port.domain === 'control' || port.id === 'field')) walk(src, port.id); continue }
@@ -145,7 +146,7 @@ export function controlAt(p: Project, nodeId: NodeId, portId: string, t: number,
   }
   const compute = (id: NodeId, at: number, depth: number): number => {
     const n = p.composition.nodes[id]!
-    if (isSimNode(n) || isExternalInput(n) || isStatefulExpr(n)) { const v = live?.get(id); return typeof v === 'number' && Number.isFinite(v) ? v : 0 }
+    if (isSimNode(n) || isExternalInput(n) || isStatefulExpr(n) || isJsBox(n)) { const v = live?.get(id); return typeof v === 'number' && Number.isFinite(v) ? v : 0 }
     if (n.kind === 'source') {
       const seed = num(p, id, 'seed', 7)
       let shape = shapes.get(seed); if (!shape) { shape = windShape(seed); shapes.set(seed, shape) }
@@ -184,7 +185,7 @@ export const EFFECT_TIMES: readonly number[] = Array.from({ length: 31 }, (_, i)
 export function soundEffectOf(p: Project, nodeId: NodeId, voices: readonly NodeId[]): SoundEffect {
   const reaching = voices.filter((v) => traceControl(p, v, 'mod', true).nodes.includes(nodeId))
   if (!reaching.length) return { reaches: false, voices: [], change: 0, silentWithout: false }
-  if (reaching.some((v) => traceControl(p, v, 'mod', true).nodes.some((n) => isSimNode(p.composition.nodes[n]) || isExternalInput(p.composition.nodes[n]) || isStatefulExpr(p.composition.nodes[n]) || isOscNode(p.composition.nodes[n])))) return { reaches: true, voices: reaching, change: 0, silentWithout: false, viaState: true }
+  if (reaching.some((v) => traceControl(p, v, 'mod', true).nodes.some((n) => isSimNode(p.composition.nodes[n]) || isExternalInput(p.composition.nodes[n]) || isStatefulExpr(p.composition.nodes[n]) || isJsBox(p.composition.nodes[n]) || isOscNode(p.composition.nodes[n])))) return { reaches: true, voices: reaching, change: 0, silentWithout: false, viaState: true }
   const off = new Set([nodeId])
   let base = 0, diff = 0, without = 0
   for (const v of reaching) for (const t of EFFECT_TIMES) {

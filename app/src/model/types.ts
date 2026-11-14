@@ -173,6 +173,8 @@ export interface GraphNode {
   tags?: string[]
   /** CW-703: 글로 쓴 계산 규칙(식 언어 — 자바스크립트 아님, model/expr.ts). 있으면 Mapper 대신 이 식으로 계산 */
   code?: { lang: 'expr'; source: string }
+  /** JS-BOX-01: 자유 자바스크립트(격리 상자 QuickJS 안에서만 · 조절값용 · model/js-box.ts). kind 'mapper'에서만. 사람이 본 뒤에야 값이 그래프로 나감(그 확인은 작품 파일이 아니라 이 앱 세션에 있음) */
+  js?: { source: string }
 }
 
 export type ExternalBinding =

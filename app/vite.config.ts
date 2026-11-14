@@ -24,7 +24,9 @@ function cwWorklets(): Plugin {
  * real-app 2026-11-09: 브라우저 화면 시험에는 이 CSP가 없어, 배포본에서만 막히는 것(blob: 처리기 → 소리 고르기·식 소리가 조용히 꺼짐)을 못 잡았다.
  * 이제 화면 시험이 도는 vite preview도 같은 CSP를 머리글로 보낸다 — "시험한 것 = 나가는 것".
  */
-export const PACKAGED_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+// EXPR-WASM-01(사용자 승인 2026-11-13 "보안 설정 한 줄"): script-src에 'wasm-unsafe-eval' 하나만 더함 — 식 트리에서 우리가 짠 WebAssembly 바이트를 소리 스레드에 올리기 위해.
+// 'unsafe-eval'(eval·new Function)은 여전히 없다. 묶는 스크립트(tools/package-*.sh)의 CSP와 글자까지 같아야 한다(tools/csp.test.ts).
+export const PACKAGED_CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
 
 // https://vite.dev/config/
 export default defineConfig({

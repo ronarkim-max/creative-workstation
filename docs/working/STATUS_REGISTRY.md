@@ -122,11 +122,11 @@
 | CW-208 노드 머리 한 줄 = plan | 고침 | unit + e2e-fake + 화면 확인 | `where.ts CW-208` |
 | CW-209 회귀 묶음 | 시험 | unit | `regression-cw209.test.ts` |
 | CW-300 타입·상태·effect 계약 | 구현(ASSUMPTION: effect 7항목) | unit | `P3_UCR_SLICE_CW300.md` |
-| CW-301·303·307·308 계획·제어·단위·출력 일치 | 시험(301·303·308 DONE, 307 PARTIAL) | unit | `ucr-slice.test.ts` |
+| CW-301·303·307·308 계획·제어·단위·출력 일치 | **11-14 집계: 원문 충족**(`R4_TALLY_20261114.md`) · 옛 판정: 시험(301·303·308 DONE, 307 PARTIAL) | unit | `ucr-slice.test.ts` |
 | CW-302 실행기 계약 | PARTIAL(공통 인터페이스 없음) | unit | `P3_UCR_SLICE_CW300.md` |
 | CW-304 오디오 그래프 확장 | CONDITIONAL(G3, 코드 노드 뒤) | — | `P3_UCR_SLICE_CW300.md` |
 | CW-305·306 실제 입자 시뮬레이션 · 바람→입자→소리 | 구현 · 거짓 표시 2개 고침 | unit + e2e(진짜 Web Audio, 장치 없음) + 화면 확인 | `where.ts CW-306` |
-| CW-309 자원 수명 | PARTIAL(50회 계수기 없음) | e2e-fake | `P3_UCR_SLICE_CW300.md` |
+| CW-309 자원 수명 | **11-14 집계: 완료(자동 검증 범위)**(`R4_TALLY_20261114.md`) · 옛 판정: PARTIAL(50회 계수기 없음) | e2e-fake | `P3_UCR_SLICE_CW300.md` |
 | CW-400 시계 이름·바꾸기 계약 | 구현 | unit + e2e | `P4_TIME_LATENCY_CW400.md` |
 | CW-401 Fast Path | 시험(앱 안) | unit | `fast-path.test.ts` |
 | CW-402 Shadow 준비·arm·commit **[낡음 → 맨 아래 "2026-11-12 R4-0 갱신" 표가 이김]** | PARTIAL(모델만, UI·스레드·xrun 없음) | unit | `shadow.test.ts` |
@@ -136,18 +136,18 @@
 | CW-408 입자 최적화 | 실측 병목 1개 고침(7.7→1.2ms, 비트 동일) | unit | `perf-model.test.ts` |
 | CW-500 결과의 실제 입자 → 만든 노드 | 구현 | unit + e2e + 화면 확인 | `P5_CAPTURE_CLOSURE_CW500.md` |
 | CW-501 한 번의 힘(상태) ≠ 규칙 바꾸기 | PARTIAL(입자만) · REQUIREMENT-GAP 닫음 | unit + e2e | `sim-live.ts` |
-| CW-502 기록 ↔ 실제 입자 | PARTIAL(궤적 미기록) | unit | `P5_CAPTURE_CLOSURE_CW500.md` |
+| CW-502 기록 ↔ 실제 입자 | **11-14 집계: 완료(자동 검증 범위)**(`R4_TALLY_20261114.md`) · 옛 판정: PARTIAL(궤적 미기록) | unit | `P5_CAPTURE_CLOSURE_CW500.md` |
 | CW-503 상태 경로 원인 다시 돌려 비교 | 구현(근사 표시) · 결함 1개 고침 | unit | `p5-capture.test.ts` |
-| CW-504·505 Closure 계산·저장 | 504 PARTIAL · 505 구현 | unit | `closure.ts` |
-| CW-506 뜯기 한 줄 | PARTIAL(G2) | e2e + 화면 확인 | `object-ui.tsx` |
+| CW-504·505 Closure 계산·저장 | **11-14 집계: 완료(자동 검증 범위)**(`R4_TALLY_20261114.md`) · 옛 판정: 504 PARTIAL · 505 구현 | unit | `closure.ts` |
+| CW-506 뜯기 한 줄 | **11-14 집계: 완료(자동 검증 범위)**(`R4_TALLY_20261114.md`) · 옛 판정: PARTIAL(G2) | e2e + 화면 확인 | `object-ui.tsx` |
 | CW-507 보증 정직 표시(상태 있으면 근사) | 고침 | unit | `fidelity.ts` |
-| CW-508 역발명 후보(실제로 돌림, 구별 불가 표시) | PARTIAL(화면 없음) | unit | `inverse.ts` |
+| CW-508 역발명 후보(실제로 돌림, 구별 불가 표시) | **11-14 집계: 완료(자동 검증 범위)**(`R4_TALLY_20261114.md`) · 옛 판정: PARTIAL(화면 없음) | unit | `inverse.ts` |
 | CW-600 분기 나무·저장 왕복 | 기존 + 시험 | unit | `P6_BRANCH_SKILL_CW600.md` |
-| CW-601 병합 상태 경계 알림 | PARTIAL | unit | `merge.ts` |
-| CW-602 나란히 보기 상태 설명 | PARTIAL(G2/G3) | 화면 글 | `result-stage.tsx` |
+| CW-601 병합 상태 경계 알림 | **11-14 집계: 완료(자동 검증 범위)**(`R4_TALLY_20261114.md`) · 옛 판정: PARTIAL | unit | `merge.ts` |
+| CW-602 나란히 보기 상태 설명 | **11-14 집계: 완료(자동 검증 범위)**(`R4_TALLY_20261114.md`) · 옛 판정: PARTIAL(G2/G3) | 화면 글 | `result-stage.tsx` |
 | CW-603 실제 입자에서 이것만 가져오기 | 구현(입자) | unit | `p6.test.ts` |
-| CW-604 이을 곳 후보 | PARTIAL(화면 없음) | unit | `bindings.ts` |
-| CW-605·606 매크로 vs 도구 · 스킬 생명주기·판 고정 **[낡음 → 맨 아래 "2026-11-12 R4-0 갱신" 표가 이김]** | PARTIAL(G5, 저장소·화면 없음) | unit | `skill.ts` |
+| CW-604 이을 곳 후보 | **11-14 집계: 완료(자동 검증 범위)**(`R4_TALLY_20261114.md`) · 옛 판정: PARTIAL(화면 없음) | unit | `bindings.ts` |
+| CW-605·606 매크로 vs 도구 · 스킬 생명주기·판 고정 **[낡음 → 맨 아래 "2026-11-12 R4-0 갱신" 표가 이김]** | **11-14 집계: 원문 충족**(`R4_TALLY_20261114.md`) · 옛 판정: PARTIAL(G5, 저장소·화면 없음) | unit | `skill.ts` |
 | CW-607 시험 B 전체 | CONDITIONAL(G3/G5) | — | `P6_BRANCH_SKILL_CW600.md` |
 | CW-700 능력 목록(한 출처) · AI 파티클 묶음 고정 이름 고침 | 구현 | unit(CLI) | `P7_AI_MAKING_CW700.md` |
 | CW-701 AI 작업 계약 **[낡음 → 맨 아래 "2026-11-12 R4-0 갱신" 표가 이김]** | PARTIAL(화면 연결·Shadow·작은 건 바로 없음) | unit | `P7_AI_MAKING_CW700.md` |
@@ -229,7 +229,7 @@
 | CW-204 라이브러리 저장소 | 설계만 | 파일 저장소 구현(`desktop/library-store.cjs`) · Windows에서 파일로 남음 | unit · node · real-app | 부분 완료 | 대량 캡처·손상·부분 쓰기 측정 |
 | CW-402 Shadow | 모델만 | 모델 + e2e shadow-apply·scene | unit · e2e | 부분 완료 | UI 전체·스레드·xrun · GAP-008 결정 |
 | CW-406·407 바깥 입력 | 장치·UI 없음 | MIDI·마이크 입력 노드(가짜 장치 e2e) · Live 노브 실기기(L5) | unit · e2e · real-app(L5만) | 부분 완료 | **실제 MIDI·마이크 장치** |
-| CW-605 도구 고치기·새 판 | PARTIAL(화면 없음) | 구현(저장·고치기·새 판·휴지통) | unit · e2e · real-app(저장) | 완료(개별 시험 대조 전) | — |
+| CW-605 도구 고치기·새 판 | **11-14 집계: 원문 충족**(`R4_TALLY_20261114.md`) · 옛 판정: PARTIAL(화면 없음) | 구현(저장·고치기·새 판·휴지통) | unit · e2e · real-app(저장) | 완료(개별 시험 대조 전) | — |
 | CW-606 스킬 생명주기 | PARTIAL | 시험 통과/등록 분리 · 판 고정 | unit · e2e | 부분 완료 | 권한 · AI 초안 |
 | CW-701 AI 작업 계약 | 화면 연결 없음 | 화면 연결 · 범위 = 고른 노드 아무거나(R3) · 바로/검토 | unit · e2e · real-app(Claude) | 부분 완료 | 비용·권한 경계 표시 |
 | CW-703 식 노드 | 첫 조각 | 식 노드·식 소리(진짜 AudioWorklet) · 묶인 앱 통과 | unit · e2e · 묶인 앱 | 완료(개별 시험 대조 전) | 임의 코드는 ADR-02 |
@@ -248,5 +248,19 @@
 | 흔들리던 시험 3개(PD07-POLL-BUDGET · STATE-REDO-FLOW-WAIT · PACKAGED-TIMEOUT) | 원인 확정 · 기다림만 조건 기반으로(기준 그대로) | 고친 뒤 18/18 반복 | 없음 | `where.ts <ID>` |
 | R0-STATE-FEEDBACK-01 | 그대로 — 고침 3/3 소진 · UNVERIFIED | — | 미통과 | 네 번째는 사용자 재승인 뒤 |
 | EXPR-CLOSURE-01 (ADR-02 ① · PK-13의 첫 단, 11-12 위임) | 구현 — **사용자 PC 미검증** · PK-13 전체는 미완(②·③ 승인 전) | unit · e2e(실제 Chromium 소리 스레드) · 묶인 앱 | PR 본문 | `pk-reports/EXPR-CLOSURE-01.md` |
-| EXPR-MEMORY-01 `delay(값, 초)` (ADR-02 ②의 언어 조각, 11-13 · **ASSUMPTION — 사용자 확인 대기**) | 구현 — 귀·사용자 PC 미검증 | unit · e2e(실제 Chromium 소리 스레드) · 묶인 앱 | PR 본문 | `pk-reports/EXPR-MEMORY-01.md` |
+| EXPR-MEMORY-01 `delay(값, 초)` (ADR-02 ②의 언어 조각, 11-13 · **USER_APPROVED 11-13 12:34 유지** — 전: 사용자 확인 대기**) | 구현 — 귀·사용자 PC 미검증 | unit · e2e(실제 Chromium 소리 스레드) · 묶인 앱 | PR 본문 | `pk-reports/EXPR-MEMORY-01.md` |
+| 구조 개선 브랜치 통합(STRUCT-WIRING-01~03 · NOTICE-QUEUE · IPC-PARITY · 구조 지킴) — **USER_APPROVED 11-13** | 작업 브랜치에 합침(main 아님) · Windows 묶음에서는 안 켜 봄 | unit · e2e · 데스크톱 | 그 브랜치의 검토 기록 + PR 본문 | 통합 뒤 흔들리는 시험 1(`fragment-state-feedback` 좁은 창) 열림 |
+| R4 이어 하기(11-13 12:34 결정): NOTICE-INLINE · PK-19(PR #89) 통합 · SEG-THUMB-CLICK · JS-BOX-WAV-01 · SPIN-UNDER-PARTICLE | 구현 — 귀·사용자 PC 미검증 | unit · e2e · 묶인 앱(PD-03 24/24 · WAV 3/3) | PR #100 본문 | `CURRENT_STATE.md` "R4 이어 하기" |
+| JS-BOX-01 자유 JS 상자(ADR-02 ③ 첫 조각 · QuickJS 격리 · 조절값용 · 두 단계 — 새 패키지 **USER_APPROVED 11-13**) | 구현 — 실제 AI 코드·사용자 PC 미검증 · 임시 선택(ASSUMPTION) 있음 | unit(진짜 QuickJS) · e2e(실제 Chromium Worker · 배포본 CSP) · 묶인 앱 · Codex 1차 FAIL → 고침 → 2차 PASS-WITH-NOTES | PR #100 본문 | `pk-reports/JS-BOX-01.md` |
+| EXPR-WASM-01 식을 우리가 짠 WebAssembly로(ADR-02 ② 소리 쪽 · CSP 한 낱말 — **USER_APPROVED 11-13**) | 구현 — 귀·사용자 PC 미검증 · 그림(GLSL) 쪽 안 함 | unit(해석기와 비트까지) · e2e(실제 Chromium 소리 스레드) · 묶인 앱 · Codex PASS-WITH-NOTES | PR #100 본문 | `pk-reports/EXPR-WASM-01.md` |
+| EXPR-PICTURE-01 식 그림(ADR-02 ② 그림 쪽 · 사용자 21번 (가) 확정 11-13 20:13 — `u`·`v` 그림 식에서만) | 구현 — 사용자 PC GPU·눈으로 보기 미검증 · 한 화면 한 장(결과 그림 입력이 하나만 받음) | unit(좌표·거절·저장) · e2e(진짜 Chromium · 소프트웨어 GL 픽셀 색 · CPU 대체 · 이유 줄) · 큰 비교 도구 따로 | `CURRENT_STATE.md` EXPR-PICTURE-01 |
+| MAXPAT-FILE-ENTRY-01 Max 파일의 원리(PK-15 요청 4절 화면 입구 · 11-14) | 구현 — 파일 읽기(실행본은 원본 옆 사본) → 원리 후보 → 작품에 넣기 → 도구 → 다른 작품. 조각 라이브러리·새 패치 내보내기·실행 중 비교는 아직 | unit 6 · e2e 3(fixture 패치 · 가짜 데스크톱) | 실제 Max 패치·Windows 실행본 미검증(요청 표 23번) | 부분 완료 | 사용자 패치 · 실제 Max 값 비교 |
+| PACKAGED-NEW-01 묶인 앱 검사에 식 그림·자유 JS 재현(11-14) | `e2e/save.ts` · 묶인 앱 목록에 두 시험 | 묶인 앱(Linux Electron) 4/4 | 운영체제 저장 창·디스크 쓰기는 안 봄 | 완료(그 범위) | Windows 실행본에서 저장 창 |
+| JS-BOX-REPLAY-02 조각 작업대에서 고친 자유 코드로 다시 계산(11-14) | 구현 — 같은 입력·시각·출발 상태로 상자에서 다시 계산 · 승인 규칙 그대로 · 기록 재현과 따로 보임 | unit 3(진짜 QuickJS) · e2e(확장) · 묶인 앱 | 속 상태·난수는 처음부터(화면이 말함) · Windows 실행본 미확인 | 완료(그 범위) | — |
+| SHADOW-TICK-01 다음 마디에 적용 — 준비 끝 ≠ 처리한 바퀴(요청 표 22번 "코드로" · 11-14) | 구현 — 제때 준비면 처음 닿은 바퀴에서 한 번 적용·지연량 기록 · 늦은 준비·긴 정지는 TIME-01 정책 그대로 | unit +5 · shadow-apply 브라우저 3/3 · 묶인 앱 8/8 | 실제 느린 PC에서는 미확인 | 완료 | — |
+| R4 반복 1차(11-14): CW-904 · CW-309 · CW-1002 · CW-604 · CW-008 · CW-603(다른 매체) | 구현·검증(혼자 할 수 있는 범위) — 항목별 증거·남은 것은 `R4_LOOP_PROGRESS_20261114.md` | unit +20 · e2e +3 | 실기기·사용자 확인은 요청 표 | 부분 완료(사용자 몫 남음) | 요청 표 10~15·20·23 |
+| R4 반복 2차(11-14): CW-307 · CW-601 · CW-504 · CW-906(글 쓰기) · CW-001 · CW-002 | 구현·검증(혼자 할 수 있는 범위) — `R4_LOOP_PROGRESS_20261114.md` 10~10k | unit +9 · e2e +1 | 기능 결정·독립 검토는 요청 표 24~27 | 부분 완료(사용자 몫 남음) | 요청 표 10~15·20·23~27 |
+| R4 반복 3차(11-14 밤): CW-506 · CW-307 화면 · Codex 독립 검토 1·2차 반영(PK-04·CW-006·CW-309·CW-601·CW-1002·JS-BOX-REPLAY-02) · 139개 집계 | 구현·검증 — `R4_TALLY_20261114.md` · `R4_REVIEW_CODEX_20261114.md` | unit +17 · e2e +3 | 요청 표 27~29 | 부분 완료(사용자 몫 남음) | 요청 표 10~15·20·23~29 |
+| R4 반복 4차(11-14 밤, 사용자 19:53): Codex 3·4차 재검토 · CW-003 대조·어긋남 시험 · CW-903 숫자 칸 뜻(템포·작업대 결함 고침) · CW-407 소리 포착 끊김·잘림 · PK-04 실제 계산 목록 · PK-05 화면 흉내 · CW-607 생성 구조 판정 도구 | 구현·검증 — `R4_TALLY_20261114.md`(70/139) · `R4_REVIEW_CODEX_20261114.md` 3·4차 · `Q01_Q30_CROSSWALK_20261114.md` · `CW607_THIRD_PARTY_CHECK_20261114.md` | unit +16 · e2e +4 | 요청 표 27~30 | 부분 완료(자동 범위 +3: CW-003·CW-006·CW-606) |
+| JS-BOX-REPLAY-01 화면 검증(자유 JS 다시 돌려 견주기) | (A) 기록 재현 구현·화면 검증 · **(B) 고친 코드로 다시 계산 없음(남은 범위)** | e2e(조각 작업대 단추 · 난수 글 EXACT · 승인 전 0 · 새로 연 앱) | `CURRENT_STATE.md` JS-BOX-REPLAY-01 |
 
