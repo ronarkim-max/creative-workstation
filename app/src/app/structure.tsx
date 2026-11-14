@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { edgeUnitNote } from '../model/units.ts'
 import { loadViewports, saveViewports } from './viewport-memory.ts'
 import { ReactFlow, Handle, Position, Controls, useConnection, type Node, type NodeProps, type NodeChange, type Connection, type ReactFlowInstance } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
@@ -252,7 +253,7 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
       <label>입력<select aria-label="입력 포트" value={to} onChange={e => setTo(e.target.value)}><option value="">선택</option>{endpoints('in')}</select></label>
       <label className="check"><input type="checkbox" checked={replace} onChange={e => setReplace(e.target.checked)} />기존 연결 교체</label>
       <button disabled={!from || !to} onClick={() => { const [source, sourceHandle] = from.split('/'), [target, targetHandle] = to.split('/'); if (source && sourceHandle && target && targetHandle) connect({ source, sourceHandle, target, targetHandle }) }}>연결</button>
-    </div><ul className="edge-list">{project.composition.edgeOrder.map(id => { const t = edgeText(project, id); return <li key={id} data-edge-id={id}><span title={id}>{t}</span><button aria-label={`${t} — ${id} 연결 해제`} onClick={() => dispatch([{ type: 'edge.disconnect', args: { edgeId: id } }], '연결 해제')}>해제</button></li> })}</ul></details>
+    </div><ul className="edge-list">{project.composition.edgeOrder.map(id => { const t = edgeText(project, id), e = project.composition.edges[id], u = e ? edgeUnitNote(project.composition.nodes[e.source.nodeId]?.ports.find((p) => p.id === e.source.portId)?.unit, project.composition.nodes[e.target.nodeId]?.ports.find((p) => p.id === e.target.portId)?.unit) : null; return <li key={id} data-edge-id={id} data-unit={u?.kind}><span title={id}>{t}</span>{u && <small className="muted" data-testid="edge-unit-note"> {u.text}</small>}<button aria-label={`${t} — ${id} 연결 해제`} onClick={() => dispatch([{ type: 'edge.disconnect', args: { edgeId: id } }], '연결 해제')}>해제</button></li> })}</ul></details>
     <div className="structure-report" data-testid="structure-report"><p>구조 판정(Mock): {report.ok ? report.executable ? '실행 가능한 구조' : '실행 차단 있음 — 막힌 연결은 그대로 두고(지우지 않음) 그 연결만 계산하지 않아요' : '문서 구조 오류'}</p>
       {report.ok && !report.executable && <ul aria-label="막힌 연결">{report.edges.filter(e => e.status === 'blocked').map(e => {
         const edge = project.composition.edges[e.edgeId], name = (id?: string) => (id && project.composition.nodes[id]?.label) || id || '?'
