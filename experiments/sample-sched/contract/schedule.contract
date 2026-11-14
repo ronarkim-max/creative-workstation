@@ -1,0 +1,44 @@
+// EXP-SAMPLE-SCHED-01 메시지 v1을 .contract 문법(README·examples/schema.contract 읽고 씀)으로 적은 것.
+// 이 환경에서 `contract check`/`generate`를 돌리지 못함(REPORT.md) — 문법 검사를 거치지 않은 글이다.
+// 이 문법으로 담지 못한 뜻(REPORT.md 2절): v = 1 고정 · 정수 범위(≥0) · 상태 값의 실제 글자("deferred-applied")
+// · kind에 따라 필드가 달라지는 갈래(schedule/cancel) · null과 "빠뜨림"의 구분 · 적용이면 actualFrame 있음 같은 관계.
+contract CwSchedule {
+    version: "1.0.0"
+    description: "Electron ↔ 오디오 실행기: 다음 박자에 변조 관계 바꾸기 예약 / 결과"
+}
+
+enum SchedKind { schedule, cancel }
+enum SchedParam { modRatio, index }
+enum SchedLate { defer, cancel, asap }
+// 실제 글자 "deferred-applied" 등은 식별자로 못 씀 → 밑줄로 바꿔야 함(뜻이 바뀜)
+enum SchedStatus { applied, deferred_applied, cancelled, late_cancelled, duplicate, stale_epoch, stale_graph, rejected }
+
+model SchedChange {
+    param: SchedParam
+    value: Float64
+}
+
+model ScheduleRequest {
+    v: Int32
+    kind: SchedKind
+    requestId: String
+    graphVersion: Int64
+    clockEpoch: Int64
+    targetFrame: Int64?
+    nodeId: String?
+    change: SchedChange?
+    late: SchedLate?
+    boundaryFrames: Int64?
+}
+
+model ScheduleResult {
+    v: Int32
+    requestId: String
+    graphVersion: Int64
+    clockEpoch: Int64
+    status: SchedStatus
+    targetFrame: Int64
+    actualFrame: Int64?
+    deferred: Int32
+    reason: String?
+}
