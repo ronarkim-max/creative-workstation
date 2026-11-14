@@ -35,3 +35,26 @@ describe('자유 코드 다시 계산 — 기록과 견주기', () => {
     expect(compareJs([Number.NaN], [Number.NaN])).toMatchObject({ pairs: 0, noRecord: 1 })
   })
 })
+
+import { executeTransaction } from '../model/commands.ts'
+import { simExampleProject } from '../loop/particles.ts'
+import { extractRule } from '../loop/object.ts'
+import { buildFragmentPaste } from '../loop/cut.ts'
+import { jsBoxNode } from '../loop/js-box.ts'
+import { JsBoxClient } from './js-box-client.ts'
+describe('자유 코드 다시 계산 — 붙이기 길의 승인(독립 검토 Codex 11-14)', () => {
+  it('작업대에서 고친 글을 붙이면 작품의 그 노드는 고친 글 그대로 · 그 글은 승인 전(값 0 — 상자가 글 전체로 판정) · 같은 글을 승인하면 작품에서도 승인된 글', () => {
+    const base = simExampleProject(), A = 'function step(x) { return 0.5 }', B = 'function step(x) { return 0.9 }'
+    const r = executeTransaction({ document: base, revision: 0 }, { id: 'j', label: 'j', origin: 'user', ops: [{ type: 'node.add', args: { node: jsBoxNode('jj', A), position: { x: 0, y: 0 } } }] })
+    if (!r.ok) throw new Error(r.error.message)
+    const p = r.state.document, json = extractRule(p, ['jj'])
+    const paste = buildFragmentPaste(p, json, { js: { jj: B } }, 'x', [])
+    const done = executeTransaction({ document: p, revision: 0 }, { id: 'p', label: 'p', origin: 'user', ops: paste.ops })
+    if (!done.ok) throw new Error(done.error.message)
+    const pasted = done.state.document.composition.nodes[paste.idOf.get('jj')!]!
+    expect(pasted.js?.source).toBe(B); expect(p.composition.nodes.jj!.js?.source).toBe(A) // 원래 노드는 그대로
+    const box = new JsBoxClient(() => { throw new Error('시험에서는 스레드 없음') })
+    expect(box.isApproved(B)).toBe(false); expect(box.isApproved(A)).toBe(false)
+    box.approve(B); expect(box.isApproved(B)).toBe(true); expect(box.isApproved(A)).toBe(false) // 글 전체 단위 — 고친 글을 승인해도 옛 글은 별개
+  })
+})
