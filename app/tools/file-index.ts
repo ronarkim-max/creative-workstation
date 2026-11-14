@@ -40,7 +40,7 @@ const text = [
   '',
   `합계: text ${count('text')} · binary ${count('binary')} · unread ${count('unread')}`,
   '',
-  '| 폴더(둘째 단계까지) | 파일 수 |', '|---|---|', ...[...byTop].sort().map(([k, n]) => `| \`${k}\` | ${n} |`),
+  '| 폴더(둘째 단계까지) | 파일 수 |', '|---|---|', ...[...byTop].sort().map(([k, n]) => `| ${k} | ${n} |`),
   '',
   '| 경로 | 종류 | 바이트 |', '|---|---|---|', ...rows.map((r) => `| \`${r.path}\` | ${r.kind}${r.why ? ` — ${r.why}` : ''} | ${r.bytes ?? '—'} |`),
   '',
