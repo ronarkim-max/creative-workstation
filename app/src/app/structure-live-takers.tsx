@@ -1,4 +1,5 @@
 // 구조 화면의 Ableton·Max 탭 도구(실시간 값 · Live 클립 만들기 · Live 값·그루브 가져오기 · Max 규칙 가져오기) — td-structure-view.tsx에서 옮김(STRUCT-WIRING-02, 동작 그대로)
+import { NumberField } from './number-field.tsx'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { transportFollow } from './transport-follow.ts'
 import { type TdOp } from '../loop/td-structure.ts'
@@ -74,7 +75,7 @@ export function LiveClipMaker({ project, ops }: { project: Project; ops: TdOp[] 
     <label>어디에 <select aria-label="클립 넣을 곳" value={pick?.slot ?? ''} onChange={(e) => setSlot(e.target.value)}>{slots.length ? slots.map((s) => <option key={s.slot} value={s.slot}>{s.name} · 빈 칸 {Number(s.slot.split('/c')[1]) + 1}</option>) : <option value="">MIDI 트랙의 빈 칸 없음</option>}</select></label>
     <button disabled={!pick || !c?.abletonClip} onClick={() => { void make() }}>지금 작품 4마디 → 새 MIDI 클립</button>
     <button disabled={!c?.abletonNote} onClick={() => { void c?.abletonNote?.({ pitch: 60, velocity: 100, duration: 300 }).then((r) => setNote(r.status === 'sent' ? 'CW Bridge 장치에서 C4 한 음을 보냈어요(그 트랙 악기로)' : 'Live에 연결 안 됨')) }}>노트 하나 들어 보기</button>
-    <label>Arrangement 마디 <input type="number" min={1} max={9999} aria-label="Arrangement 시작 마디" value={bar} onChange={(e) => setBar(Number(e.target.value) || 1)} style={{ width: '5em' }} /></label>
+    <label>Arrangement 마디 <NumberField label="Arrangement 시작 마디" min={1} max={9999} integer value={bar} onCommit={setBar} style={{ width: '5em' }} /></label>
     <button disabled={!midiTracks.length || !c?.abletonArrangementClip} onClick={() => { void toArrangement() }}>4마디 → Arrangement(빈 자리만)</button>
     <label>소리 넣을 곳 <select aria-label="소리 파일(오디오) 넣을 곳" value={apick?.slot ?? ''} onChange={(e) => setAslot(e.target.value)}>{audioSlots.length ? audioSlots.map((s) => <option key={s.slot} value={s.slot}>{s.name} · 빈 칸 {Number(s.slot.split('/c')[1]) + 1}</option>) : <option value="">오디오 트랙의 빈 칸 없음</option>}</select></label>
     <button disabled={!apick || !c?.saveRender || !c?.abletonAudioClip || rendering} onClick={() => { void makeAudio() }}>{rendering ? '그리는 중…' : '지금 작품 소리 4마디 → 새 오디오 클립'}</button>
