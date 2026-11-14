@@ -18,6 +18,9 @@ import { modsOf, nextSelection, selectAll } from './list-selection.ts'
 
 interface Editing { id: string; field: 'name' | 'tags' | 'folder'; value: string }
 
+/** CW-407(11-14): 저장한 끊긴 구간을 숨기지 않음 — 그 사이 값은 기록이 없어 다시 돌리면 이어 붙인 근사 */
+const gapText = (gaps: readonly [number, number][] | undefined) => gaps?.length ? ` · 끊긴 구간 ${gaps.length}곳(합 ${gaps.reduce((s, [a, b]) => s + (b - a), 0).toFixed(1)}초 — 그 사이는 기록 없음)` : ''
+
 export const LIBRARY_DRAG_TYPE = 'application/x-cw-library-item'
 
 const validityText = (v: Validity, yes: string) => (v.ok === true ? yes : v.ok === 'unverified' ? `확인 안 됨 — ${v.reasons[0] ?? ''}` : `못 함 — ${v.reasons.join(' · ')}`)
@@ -245,7 +248,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
     {hover && !menu && <div className="library-hover" role="tooltip" style={{ left: Math.max(8, hover.x - 268), top: Math.max(8, Math.min(hover.y, window.innerHeight - 170)) }}>
       <strong>{hover.item.name}</strong>
       <Sparkline values={hover.item.preview} width={240} height={64} label="잡은 구간의 움직임 속도" />
-      <dl><dt>길이</dt><dd>{hover.item.seconds.toFixed(1)}초{hover.item.record.truncated ? ' (기록이 짧아 일부만)' : ''}</dd><dt>멈칫</dt><dd>{hover.item.traits.hesitations}회</dd><dt>불규칙성</dt><dd>{hover.item.traits.irregularity.toFixed(2)}</dd><dt>매체</dt><dd>{hover.item.media.join(', ')}</dd>{hover.item.record.gaps.length > 0 && <><dt>기록 손실</dt><dd>{hover.item.record.gaps.length}곳</dd></>}</dl>
+      <dl><dt>길이</dt><dd>{hover.item.seconds.toFixed(1)}초{hover.item.record.truncated ? ' (기록이 짧아 일부만)' : ''}{gapText(hover.item.record.gaps)}</dd><dt>멈칫</dt><dd>{hover.item.traits.hesitations}회</dd><dt>불규칙성</dt><dd>{hover.item.traits.irregularity.toFixed(2)}</dd><dt>매체</dt><dd>{hover.item.media.join(', ')}</dd>{hover.item.record.gaps.length > 0 && <><dt>기록 손실</dt><dd>{hover.item.record.gaps.length}곳</dd></>}</dl>
       <ul className="fidelity-lines" aria-label="이 기록이 얼마나 정확한지">{captureFidelity(hover.item.record).lines.map((l) => <li key={l}>{l}</li>)}</ul>
       <small className="muted">그때 구조 포함 · MOCK 기록</small>
     </div>}
