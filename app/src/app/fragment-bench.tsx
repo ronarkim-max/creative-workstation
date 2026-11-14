@@ -42,6 +42,8 @@ export function FragmentBench({ item, onPaste, onClose, project, onAssemble, rec
   const [run, setRun] = useState<{ base: ReturnType<typeof runFragment>; edited: ReturnType<typeof runFragment> } | null>(null)
   const [js, setJs] = useState<Record<string, string>>({}), jsRun = useJsRecompute()
   const jsEdits = () => Object.fromEntries(Object.entries(js).filter(([id, t]) => t !== nodes.find((n) => n.id === id)?.js?.source))
+  /** 다시 계산 결과가 어느 글·값으로 낸 것인지 표시(같으면 같은 글) */
+  const runTag = (e: FragmentEdits) => JSON.stringify([e.params ?? {}, e.code ?? {}, e.js ?? {}, e.sockets ?? {}, e.useState ?? true])
   const edits = (): FragmentEdits => ({ params, code, ...(Object.keys(jsEdits()).length ? { js: jsEdits() } : {}), sockets: Object.fromEntries(Object.entries(sockets).filter(([, v]) => v.trim() !== '').map(([k, v]) => [k, Number(v)])), useState: useState0 })
   // PK-09: 뜯을 때 기록한 궤적이 있으면 "원래와 같은가"(고치지 않은 조각) + "고친 조각을 원래 입력으로"(고쳤을 때) — 돌려 볼 때만(평소 화면에 검증을 늘 띄우지 않음)
   const [fid, setFid] = useState<{ check: TrajectoryReplay; drive: TrajectoryReplay | null } | null>(null)
@@ -56,7 +58,7 @@ export function FragmentBench({ item, onPaste, onClose, project, onAssemble, rec
       // JS-BOX-REPLAY-02: 자유 코드가 든 조각이면 지금 글(고쳤으면 고친 글)을 상자에서 다시 계산 — 같은 입력·시각·출발 상태. 승인 안 한 글은 0(상자가 막음)
       if (nodes.some((n) => isJsBox(n))) {
         const traj = obj.trajectory
-        jsRun.start((signal) => recomputeJs(traj, obj.ruleJson, closure, e, obj.state ?? [], signal))
+        jsRun.start((signal) => recomputeJs(traj, obj.ruleJson, closure, e, obj.state ?? [], signal), runTag(e))
       }
     } else { setFid(null); jsRun.clear() }
   }
@@ -142,7 +144,7 @@ export function FragmentBench({ item, onPaste, onClose, project, onAssemble, rec
       {obj.trajectoryBroken && <p className="conflict" role="alert" data-testid="bench-trajectory-broken">원래 입력·상태 기록을 읽지 못했어요({obj.trajectoryBroken}) — 원래와 같은지 확인할 수 없어요(미검증)</p>}
       {!obj.trajectory && !obj.trajectoryBroken && <p className="muted" data-testid="bench-fidelity-none">이 조각에는 뜯을 때의 원래 입력·상태 기록이 없어 단독 실행이 원래와 같은지 확인할 수 없어요(미검증)</p>}
       {obj.trajectory && fid && <Fidelity fid={fid} traj={obj.trajectory} />}
-      {obj.trajectory && <BenchJsRecompute r={jsRun.r} busy={jsRun.busy} error={jsRun.error} nodes={nodes} />}
+      {obj.trajectory && <BenchJsRecompute r={jsRun.r} busy={jsRun.busy} error={jsRun.error} nodes={nodes} stale={!!jsRun.r && jsRun.tag !== runTag(edits())} fixedSockets={closure.sockets.filter((s) => edits().sockets?.[socketKey(s.nodeId, s.portId)] !== undefined).map((s) => s.label)} />}
     </div>}
   </section>
 }

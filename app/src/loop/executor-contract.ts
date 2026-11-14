@@ -11,7 +11,12 @@
  */
 import type { EffectKind, ExternalBinding, GraphNode, NodeId, Project } from '../model/types.ts'
 import type { TdStructure } from './td-structure.ts'
-import { zeroDelayCycleEdges } from './control-graph.ts'
+import { controlSupport, zeroDelayCycleEdges } from './control-graph.ts'
+import { isSimNode } from './particles.ts'
+import { isFormNode } from './form3d.ts'
+import { isExprPicture } from './expr-picture.ts'
+import { isExprVoice } from './expr-voice.ts'
+import { isFmNode } from './fm.ts'
 import { isMeshRead, isMeshWrite, meshLoops, upstreamReads } from './mesh.ts'
 
 export type EngineId = 'app-audio' | 'app-gpu' | 'app-cpu' | 'td' | 'blender' | 'max' | 'live' | 'midi' | 'mic' | 'mock'
@@ -33,11 +38,17 @@ export interface NodeContract {
   /** 선언된 effects. 없으면 null(= "비결정일 수 있음" — 지어내지 않음) */
   effects: EffectKind[] | null
   time: TimeDomain
+  /**
+   * PK-04 3차(Codex 11-14 "SOURCE_VERIFIED가 실행 경로와 대조 안 됨"): 앱 노드만 — 앱의 결과 바퀴가 이 종류를 실제로 계산하는 길이 있나(canRun)와
+   * 지금 그 길에 놓였나(runs = 결과·바깥 보내기로 닿음). 이 둘이 아니면 근거를 SOURCE_VERIFIED로 두지 않는다. 판정은 결과 바퀴가 쓰는 같은 함수(controlSupport 등).
+   */
+  canRun?: boolean
+  runs?: boolean
   /** 외부 값이 지금 없을 때: 값 null + 이유(0으로 채우지 않음) */
   value?: number | null
   missing?: string
 }
-export type IssueCode = 'duplicate-compute' | 'ownerless-write' | 'external-missing' | 'undeclared-effects' | 'zero-delay-cycle' | 'external-loop'
+export type IssueCode = 'duplicate-compute' | 'ownerless-write' | 'external-missing' | 'undeclared-effects' | 'zero-delay-cycle' | 'external-loop' | 'app-cannot-run' | 'app-not-running' | 'mock-but-runs'
 export interface ContractIssue { code: IssueCode; level: 'block' | 'warn' | 'info'; nodeIds: NodeId[]; text: string }
 export interface ExecutionContract { nodes: NodeContract[]; owners: Partial<Record<EngineId, NodeId[]>>; issues: ContractIssue[] }
 
@@ -71,6 +82,26 @@ function ownerOf(n: GraphNode): { owner: OwnerRef; role: Role; time: TimeDomain 
   return { owner: { engineId, access: 'NATIVE_EDITABLE', readPermission: true, writePermission: true }, role: 'compute', time: n.kind === 'audio' ? 'audio-samples' : n.kind === 'visual' ? 'video-frames' : 'monotonic-ms' }
 }
 
+/** 앱 결과 바퀴가 이 노드를 계산하는 길(결과 바퀴·소리 엔진·그림이 쓰는 같은 판정) — 없으면 이유 */
+function appRunPath(p: Project, id: NodeId, n: GraphNode): { ok: true } | { ok: false; why: string } {
+  if (n.kind === 'output' || n.kind === 'mapping') return { ok: true }
+  if (n.kind === 'audio') return isFmNode(n) || isExprVoice(n) ? { ok: true } : { ok: false, why: '이 소리 노드는 앱 소리 엔진이 계산하는 종류(FM·식 소리)가 아니에요' }
+  if (n.kind === 'visual') return isSimNode(n) || isFormNode(n) || isExprPicture(n) ? { ok: true } : { ok: false, why: '이 그림 노드는 앱 결과 화면이 계산하는 종류(입자·3D 형태·식 그림)가 아니에요' }
+  const c = controlSupport(p, id)
+  return c.ok ? { ok: true } : { ok: false, why: c.reason }
+}
+/** 결과·바깥 보내기(외부 쓰기)로 닿나 — 닿지 않는 앱 노드는 지금 아무도 그 값을 쓰지 않는다 */
+function reachesSink(p: Project, id: NodeId): boolean {
+  const { nodes, edges, edgeOrder } = p.composition, seen = new Set([id]), queue = [id]
+  const sink = (x: GraphNode | undefined) => !!x && (x.kind === 'output' || isMeshWrite(x) || (!!x.external && x.kind === 'external'))
+  if (sink(nodes[id])) return true
+  while (queue.length) {
+    const cur = queue.shift()!
+    for (const eid of edgeOrder) { const e = edges[eid]; if (!e || e.source.nodeId !== cur || seen.has(e.target.nodeId)) continue; if (sink(nodes[e.target.nodeId])) return true; seen.add(e.target.nodeId); queue.push(e.target.nodeId) }
+  }
+  return false
+}
+
 const structureKey = (e: EngineId): 'td' | 'blender' | 'max' | 'live' | null => (e === 'td' || e === 'blender' || e === 'max' || e === 'live' ? e : null)
 
 export function executionContract(p: Project, observed: Observed = {}): ExecutionContract {
@@ -99,6 +130,18 @@ export function executionContract(p: Project, observed: Observed = {}): Executio
       else if (owner.engineId === 'midi' || owner.engineId === 'mic') evidence = 'RUNTIME_OBSERVED'
     }
     // 쓰기 노드의 RUNTIME_OBSERVED = "그 경로가 받은 구조에 있음"까지(쓰기가 실제로 적용됐다는 뜻 아님 — 그것은 PK-18 거래의 committed)
+    if (n.mock && !n.external) {
+      // 3차: MOCK 표시가 있어도 앱 결과 바퀴가 실제로 계산하는 종류이고 결과에 닿으면 숨기지 않고 알림(주인·근거는 바꾸지 않음 — MOCK 뜻 바꾸기는 사용자 결정 CW-110)
+      const path = appRunPath(p, id, n)
+      entry.canRun = path.ok; entry.runs = path.ok && reachesSink(p, id)
+      if (entry.runs) issues.push({ code: 'mock-but-runs', level: 'info', nodeIds: [id], text: `${n.label}: MOCK 표시가 있지만 앱 결과 바퀴가 실제로 계산하는 종류이고 결과에 닿아요 — "가짜"라는 근거 등급은 표시 기준이지 계산 안 함이 아님` })
+    }
+    if (!n.mock && !n.external) {
+      const path = appRunPath(p, id, n)
+      entry.canRun = path.ok; entry.runs = path.ok && reachesSink(p, id)
+      if (!path.ok) { evidence = 'UNAVAILABLE'; entry.missing = path.why; issues.push({ code: 'app-cannot-run', level: 'warn', nodeIds: [id], text: `${n.label}: ${path.why} — 앱이 계산한다고 하지 않아요` }) }
+      else if (!entry.runs) issues.push({ code: 'app-not-running', level: 'info', nodeIds: [id], text: `${n.label}: 결과·바깥 보내기로 닿지 않아 지금은 계산되지 않아요(이으면 계산)` })
+    }
     if (n.mock) evidence = 'HYPOTHESIS' // 독립 검토(Codex 11-14 2차): 가짜 표시가 있으면 어느 길로도 관찰·확인 등급으로 올라가지 않음(값을 받아도)
     entry.evidence = evidence
     nodes.push(entry)

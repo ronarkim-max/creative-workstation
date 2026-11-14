@@ -18,7 +18,10 @@ export async function recomputeJs(traj: FragmentTrajectory, ruleJson: string, cl
   const box = offlineJsBox()
   try {
     // 독립 검토(Codex 11-14): 작업대를 닫거나 새로 돌리면 바퀴 사이에서 멈추고 상자를 치운다(옛 실행이 계속 돌지 않게)
-    const replay = await replayTrajectoryLive(traj, ruleJson, closure, { edits, legacyState, jsLive: box }, async () => { if (signal?.aborted) throw new DOMException('그만둠', 'AbortError'); await box.settle() })
+    // 3차: 기다리는 중에 멈추라고 하면 그 기다림도 바로 놓는다(상자의 settle은 어떤 경우에도 JS_BOX_STALL_MS 안에 끝나고, 놓은 뒤 finally가 상자 스레드를 끝냄)
+    const stopped = new Promise<never>((_, rej) => signal?.addEventListener('abort', () => rej(new DOMException('그만둠', 'AbortError')), { once: true }))
+    stopped.catch(() => {})
+    const replay = await replayTrajectoryLive(traj, ruleJson, closure, { edits, legacyState, jsLive: box }, async () => { if (signal?.aborted) throw new DOMException('그만둠', 'AbortError'); await Promise.race([box.settle(), stopped]) })
     return { replay, report: box.report() }
   } finally { box.dispose() }
 }
@@ -27,17 +30,19 @@ export async function recomputeJs(traj: FragmentTrajectory, ruleJson: string, cl
  * 독립 검토(Codex 11-14) — 다시 계산의 결과 귀속: 마지막으로 시작한 실행의 결과만 보인다(늦게 끝난 옛 실행이 덮지 않음) ·
  * 새로 돌리거나 작업대를 닫으면 앞 실행을 멈춘다 · 실패는 지우지 않고 이유를 보인다.
  */
-export interface RunState<T> { r: T | null; busy: boolean; error: string | null }
+/** tag = 이 결과를 낸 실행의 입력 표시(작업대의 그때 글·값) — 지금 화면과 다르면 "그 뒤 고쳤어요"라고 말하려고 */
+export interface RunState<T> { r: T | null; busy: boolean; error: string | null; tag?: string }
 /** 화면과 떨어진 본체(시험용): 마지막 실행만 결과를 낸다 · 새 실행·치우기는 앞 실행을 멈춘다 */
 export function latestRunner<T>(set: (s: RunState<T>) => void) {
   let cur: AbortController | null = null
   return {
-    start(job: (signal: AbortSignal) => Promise<T>) {
+    start(job: (signal: AbortSignal) => Promise<T>, tag?: string) {
       cur?.abort()
       const me = new AbortController(); cur = me
-      set({ r: null, busy: true, error: null })
-      job(me.signal).then((x) => { if (cur === me) set({ r: x, busy: false, error: null }) },
-        (e: unknown) => { if (cur === me) set({ r: null, busy: false, error: e instanceof DOMException && e.name === 'AbortError' ? null : e instanceof Error ? e.message : String(e) }) })
+      const t = tag === undefined ? {} : { tag }
+      set({ r: null, busy: true, error: null, ...t })
+      job(me.signal).then((x) => { if (cur === me) set({ r: x, busy: false, error: null, ...t }) },
+        (e: unknown) => { if (cur === me) set({ r: null, busy: false, error: e instanceof DOMException && e.name === 'AbortError' ? null : e instanceof Error ? e.message : String(e), ...t }) })
     },
     clear() { cur?.abort(); cur = null; set({ r: null, busy: false, error: null }) },
   }
@@ -47,19 +52,21 @@ export function useJsRecompute() {
   const run = useRef<ReturnType<typeof latestRunner<JsRecompute>> | null>(null)
   run.current ??= latestRunner<JsRecompute>(setS)
   useEffect(() => () => run.current?.clear(), [])
-  return { ...s, start: (job: (signal: AbortSignal) => Promise<JsRecompute>) => run.current!.start(job), clear: () => run.current!.clear() }
+  return { ...s, start: (job: (signal: AbortSignal) => Promise<JsRecompute>, tag?: string) => run.current!.start(job, tag), clear: () => run.current!.clear() }
 }
 
 /** 기록과 다시 계산을 바퀴마다 견줌 — 비교할 수 있는 바퀴(기록이 숫자인 바퀴)만 센다. 기록 없음·바퀴 수 차이는 따로(같음으로 세지 않음) */
-export function compareJs(recorded: readonly (number | null)[], used: readonly number[]): { pairs: number; same: number; max: number; noRecord: number; extra: number } {
+export function compareJs(recorded: readonly (number | null)[], used: readonly number[]): { pairs: number; same: number; max: number; noRecord: number; badResult: number; extra: number } {
   const n = Math.min(recorded.length, used.length)
-  let pairs = 0, same = 0, max = 0, noRecord = 0
+  let pairs = 0, same = 0, max = 0, noRecord = 0, badResult = 0
   for (let k = 0; k < n; k++) {
     const a = recorded[k], b = used[k]!
-    if (typeof a !== 'number' || !Number.isFinite(a) || !Number.isFinite(b)) { noRecord++; continue }
+    // 3차: 비교 못 하는 까닭을 나눔 — 기록이 없음 / 다시 계산한 값이 수가 아님(기록은 있음)
+    if (typeof a !== 'number' || !Number.isFinite(a)) { noRecord++; continue }
+    if (!Number.isFinite(b)) { badResult++; continue }
     pairs++; const d = Math.abs(a - b); if (d === 0) same++; if (d > max) max = d
   }
-  return { pairs, same, max, noRecord, extra: Math.abs(recorded.length - used.length) }
+  return { pairs, same, max, noRecord, badResult, extra: Math.abs(recorded.length - used.length) }
 }
 
 /** 조각 안 자유 코드 한 칸: 글(고칠 수 있음) + 지금 글이 읽고 승인된 글인지 + 승인/다시 막기 */
@@ -79,19 +86,20 @@ export function BenchJsEditor({ node, text, onText }: { node: GraphNode & { js: 
 
 const num = (v: number) => (v === 0 ? '0' : Math.abs(v) >= 100 || Math.abs(v) < 0.001 ? v.toExponential(1) : v.toFixed(3))
 /** 다시 계산 결과: 자유 코드마다 기록 대 다시 계산(같은 바퀴 수·가장 큰 차) + 조각 출력이 원래와 얼마나 다른가. 재현 등급과 섞지 않는다. */
-export function BenchJsRecompute({ r, busy, nodes, error }: { r: JsRecompute | null; busy: boolean; nodes: readonly GraphNode[]; error?: string | null }) {
+export function BenchJsRecompute({ r, busy, nodes, error, stale, fixedSockets }: { r: JsRecompute | null; busy: boolean; nodes: readonly GraphNode[]; error?: string | null; /** 결과를 낸 뒤 작업대의 글·값을 고쳤나 */ stale?: boolean; /** 고정 값으로 바꾼 잘린 입력 이름들(그 실행 때) */ fixedSockets?: readonly string[] }) {
   if (busy) return <p className="muted" role="status" data-testid="bench-js-recompute" data-state="busy">자유 코드를 상자에서 다시 계산하는 중…</p>
   if (error) return <p className="conflict" role="alert" data-testid="bench-js-recompute" data-state="failed">자유 코드로 다시 계산하지 못했어요: {error}</p>
   if (!r) return null
   const name = (id: string) => nodes.find((n) => n.id === id)?.label ?? id
   return <section className="bench-fidelity-drive" data-testid="bench-js-recompute" data-state="done" aria-label="자유 코드로 다시 계산">
-    <b>자유 코드로 다시 계산</b> <span className="muted">(재현 검사 아님 — 뜯을 때 기록한 경계 입력·같은 시각·같은 간격으로, 지금 글(과 고친 값·식)을 상자에서 다시 돌린 것. 글 안의 속 상태·난수·시각과 첫 바퀴의 앞 답은 기록에 없어 원래와 다를 수 있어요)</span>
+    <b>자유 코드로 다시 계산</b> <span className="muted">(재현 검사 아님 — 뜯을 때 기록한 경계 입력{fixedSockets?.length ? `(고정 값으로 바꾼 ${fixedSockets.join(', ')}은 그 값)` : ''}·같은 시각·같은 간격으로, 돌려 볼 때의 글(과 고친 값·식)을 상자에서 다시 돌린 것. 글 안의 속 상태·난수·시각과 첫 바퀴의 앞 답은 기록에 없어 원래와 다를 수 있어요)</span>
+    {stale && <p className="conflict" data-testid="bench-js-stale">이 결과는 돌려 볼 때의 글·값 기준이에요 — 그 뒤 고쳤어요(다시 돌려 보세요)</p>}
     {r.report.blocked.length > 0 && <p className="conflict" data-testid="bench-js-blocked">안 본 글이라 값이 0으로 계산됨: {r.report.blocked.map(name).join(', ')} — 위에서 글을 읽고 승인한 뒤 다시 돌려 보세요</p>}
     {r.report.failed.map((f) => <p key={f.id} className="conflict" role="alert">{name(f.id)}: {f.why}</p>)}
     <ul>{(r.replay.js ?? []).map((j) => {
       const c = compareJs(j.recorded, j.used), blocked = r.report.blocked.includes(j.nodeId)
-      return <li key={j.nodeId} data-testid="bench-js-series" data-node={j.nodeId} data-laps={c.pairs} data-same={c.same} data-max={c.max} data-no-record={c.noRecord} data-blocked={blocked}>
-        <span>{j.label}: 비교한 {c.pairs}바퀴 중 {c.same}바퀴가 기록과 같은 값 · 가장 큰 차 {num(c.max)}{c.noRecord ? ` · 기록 없는 ${c.noRecord}바퀴는 비교 안 함` : ''}{c.extra ? ` · 바퀴 수가 ${c.extra}만큼 달라 비교 안 함` : ''}{blocked ? ' · 안 본 글이라 다시 계산한 값은 0(글을 돌린 결과가 아님)' : ''}{j.used.length ? ` · 다시 계산한 값 범위 ${num(Math.min(...j.used))}~${num(Math.max(...j.used))}` : ''}</span>
+      return <li key={j.nodeId} data-testid="bench-js-series" data-node={j.nodeId} data-laps={c.pairs} data-same={c.same} data-max={c.max} data-no-record={c.noRecord} data-bad-result={c.badResult} data-blocked={blocked}>
+        <span>{j.label}: 비교한 {c.pairs}바퀴 중 {c.same}바퀴가 기록과 같은 값 · 가장 큰 차 {num(c.max)}{c.noRecord ? ` · 기록 없는 ${c.noRecord}바퀴는 비교 안 함` : ''}{c.badResult ? ` · 다시 계산한 값이 수가 아닌 ${c.badResult}바퀴는 비교 안 함` : ''}{c.extra ? ` · 바퀴 수가 ${c.extra}만큼 달라 비교 안 함` : ''}{blocked ? ' · 안 본 글이라 다시 계산한 값은 0(글을 돌린 결과가 아님)' : ''}{j.used.length ? ` · 다시 계산한 값 범위 ${num(Math.min(...j.used))}~${num(Math.max(...j.used))}` : ''}</span>
         <Sparkline values={j.recorded.map((v) => v ?? 0)} width={200} height={24} label={`${j.label} 기록`} /><Sparkline values={j.used} width={200} height={24} label={`${j.label} 다시 계산`} />
         <small className="muted">위 = 뜯을 때 실제로 나간 값(기록) · 아래 = 다시 계산</small>
       </li> })}</ul>

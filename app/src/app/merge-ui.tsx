@@ -2,7 +2,7 @@ import { useMemo, useState, useSyncExternalStore } from 'react'
 import { withContract } from '../loop/evidence-observer.ts' // PK-12: 고치기 반복에 실행 계약 근거
 import type { DocumentStore } from '../model/history.ts'
 import type { Version } from '../loop/branch.ts'
-import { mergeNeeds, mergeOps, mergeRecord, mergePlan, mergeTouches, type MergeItem } from '../loop/merge.ts'
+import { EXCLUDED_TEXT, mergeNeeds, mergeOps, mergeRecord, mergePlan, mergeTouches, type MergeItem } from '../loop/merge.ts'
 import { observerFor, runOutputs } from '../loop/ai-observe.ts'
 import { describeGraph, planWithRepair } from '../loop/ai-plan.ts'
 import { localAIError } from './local-ai-error.ts'
@@ -71,9 +71,10 @@ export function MergePanel({ version, original, onClose, onDone, onAIVersion }: 
     if (original.getSnapshot().gesture) { setError('원래 작품에서 조절을 끝낸 뒤 합쳐 주세요.'); return }
     const r = mergeOps(ours, theirs.document, items, take, new Set(protect))
     if (!r.ok) { setError(r.message); return }
-    const d = original.dispatch(transaction(r.ops, mergeRecord(version.name, items, take, new Set(r.applied))))
+    const d = original.dispatch(transaction(r.ops, mergeRecord(version.name, items, take, new Set(r.applied), r.excluded)))
     if (!d.ok) { setError(`합치지 못했어요: ${d.error.message}`); return }
-    onDone(`원래 작품으로 합쳤어요 · ${take.size - r.skipped}개${r.skipped ? ` (보호한 노드라 ${r.skipped}개 뺌)` : ''} · "원래"로 가서 실행 취소하면 되돌려요`)
+    const why = [...new Set(r.excluded.map((x) => x.why))].map((w) => `${EXCLUDED_TEXT[w]} ${r.excluded.filter((x) => x.why === w).length}개`).join(' · ')
+    onDone(`원래 작품으로 합쳤어요 · ${take.size - r.skipped}개${r.skipped ? ` (${why})` : ''} · "원래"로 가서 실행 취소하면 되돌려요`)
   }
   return <section className="merge-panel" role="dialog" aria-label="원래 작품으로 합치기">
     <header><strong>원래 작품으로 합치기 · {version.name}</strong><button onClick={onClose} aria-label="합치기 닫기">닫기</button></header>
