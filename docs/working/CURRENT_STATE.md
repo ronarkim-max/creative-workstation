@@ -4,6 +4,15 @@
 문서 역할은 `README.md`(문서 지도). 항목별 상태는 `STATUS_REGISTRY.md`, 남은 일은 `TASKS.md`, 검사는 `DEV_CHECKS.md`. 2026-11-04 이전 이야기는 `history/CURRENT_STATE_2026-10-31_to_2026-11-04.md`(그대로 옮김). 2026-11-05 ~ 2026-11-09 00:0x(PD-11·12 밤샘까지) 이야기는 `history/CURRENT_STATE_2026-11-05_to_2026-11-09.md`(그대로 옮김, 2026-11-11).
 
 - **2026-11-11 OPS-COST-01(Codex 검토 대기, PASS 아님):** `tools/orca-pipeline/` 실행 파이프라인 + 루트 `runtime/ACTIVE.json` 활성화. R0-STATE-FEEDBACK-01은 고침 3/3 소진 — 대기열에 exhausted로 남음(제품 diff 보존). 자세히 `pk-reports/OPS-COST-01.md`.
+## 실험 EXP-SAMPLE-SCHED-01 — 사용자 지시 11-14 21:58 (실험 브랜치 `claude/exp-sample-sched` · Draft PR #101 · R4 기준점 `8aac5af`)
+사용자 원문: "첫 과제는 화면이 버벅여도 '다음 박자에 소리의 변조 관계 바꾸기'가 지정한 오디오 샘플에서 정확히 한 번 실행되게 하는 거야. … 기존 TIME-01 정책을 따라가고, 제품 기본 경로 전환은 비교 결과를 본 뒤 결정할 수 있게 해." · 22:01 "서브에이전트 이용해서 다른 r4 작업도 병렬로 이어가. 최대 5개 … 병렬로 작업할때 이득인것만"
+- 읽은 원문: AGENTS.md 전문 · 감사표 PK-04·CW-302·PD-12·CW-401·CW-405 줄 · archive 03 RT-01·DL-068·TIME-01·DL-069·LAT-01·DL-070 전문 · `shadow.ts`·`shadow-apply.ts`·`cw-expr-voice.ts` 전문 · `audio-engine.ts` FM 부분 · .contract 생성기 README·코드 생성부.
+- 한 것·수치: `docs/working/EXP_SAMPLE_SCHED_20261114.md` "결과" — 지금 길은 박보다 4~178ms 늦게(묶인 앱 10~109ms) 서서히 · AudioWorklet 샘플 번호 예약과 Rust 실행기는 앞서 보낸 예약을 모두 목표 샘플에서 한 번 · 늦게 닿으면 TIME-01 정책대로만 · 부하 블록당 Rust 2.8/50/189µs vs Worklet 35/449/1,682µs(목소리 0/16/64).
+- 병렬 서브 작업(이득 있는 것만 3개 + 주 작업): Rust 처리기(`claude/exp-sample-sched-rust` → 이 브랜치에 합침) · R4 PK-04 어댑터 능력 표(`claude/r4-pk04-adapter-caps`) · R4 자유 JS 상자 종료 e2e(`claude/r4-jsbox-dispose`) → 두 R4 줄기는 `claude/r4-approved-streams`에 합침. .contract 시도는 서브 작업·주 작업 모두 자동 안전 검사에 막힘(실행 안 함 — 요청 표 33).
+- 확인된 원인 / 짐작: 지금 길의 늦음 = 결과 바퀴 처리 + 다음 바퀴의 소리 갱신 + 결과 시계와 오디오 시계 어긋남(측정으로 확인) · 오프라인 대조의 2e-15 차 = Chrome과 Node의 Math.sin 끝자리(값 확인, 원인은 엔진 차로 짐작 — 한 샘플 옮긴 기준과는 1e-6 넘게 달라 판정에는 영향 없음).
+- 요청 표: 31(기본 경로 결정 — 권장 Worklet 1단계) · 32(Windows 실장치·청취) · 33(.contract 실행 권한) — 지금 요청 아님.
+- Philosophy fit: 정밀도(사람이 정한 순간)를 넓힘 · 늦음은 명시적 정책대로만 · 작품 판 보호. 줄인 것 없음 — 제품 기본 경로는 그대로.
+
 ## R4 이어 하기 10 — 사용자 지시 11-14 19:53 (Codex 재검토 먼저 · CW-003·CW-903·CW-407 · 남은 표에서 할 수 있는 것)
 사용자 원문: "PR #100 최신 작업 브랜치에서 랄프 루프 계속 돌려. PR은 Draft로 유지하고 main 병합은 보류해. 1. 수정 후 최신 SHA를 기준으로 Codex 재검토부터 받아. PK-04, CW-1002, CW-601, 자유 JS 재계산의 FAIL 지적과 CW-006의 판정 불가부터 확인해. … 2. 이어서 CW-003의 Q01~Q30 대조, CW-903의 패널별 조절·정밀 입력·Undo 검증, CW-407의 장치 없이 검증 가능한 부분을 진행해. … 3. 진행률은 원문 충족과 자동 검증 범위 완료를 구분해서 갱신해. 실제 기기·내 파일·내 결정이 필요한 단계만 요청 표에 남겨."
 - 읽은 원문: 감사표 PK-04·CW-006·CW-407·CW-601·CW-903·CW-1002·CW-003·CW-606·CW-607 줄 전문 · PR #50 감사 문서 Q-01~Q-30(3절 표 + 4~6절) · MASTER_EXECUTION_PLAN CW-903·CW-407·CW-606 절 · `loop/sim-live.ts` step 전문 · Codex 3·4차 답 원문.
