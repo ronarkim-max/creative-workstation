@@ -200,4 +200,50 @@ describe('PK-04 공통 실행 계약', () => {
       for (const n of k.nodes) if (n.role === 'read') expect(n.owner.writePermission).toBe(false)
     }
   })
+  it('5차(Codex 4차 "권한을 프로그램 종류로"): 같은 프로그램이라도 값마다 어댑터 규칙대로 — 계산 주인(owner)과 앱의 묶음 책임(binding)을 따로 적음', () => {
+    const p = aiCanvasProject('값마다'), c = p.composition
+    const src = readNode('node-src', { program: 'td', path: '/cw_probe/tree_out', chan: 'growth' }, 'g', 0, 1)
+    const ui = writeNode('node-ui', { program: 'max', path: '/max/growth_in', par: 'value', label: 'growth_in' }, 'growth_in')
+    const notUi = writeNode('node-notui', { program: 'max', path: '/max/expr1', par: 'value', label: 'expr' }, 'expr')
+    const clip = writeNode('node-clip', { program: 'ableton', path: '/live/t0/c1', par: 'is_playing', label: 'clip' }, 'clip')
+    const knob = writeNode('node-knob', { program: 'ableton', path: '/live/t0/d0', par: 'p2', label: 'knob' }, 'knob')
+    for (const n of [src, ui, notUi, clip, knob]) { c.nodes[n.id] = n; c.nodeOrder.push(n.id) }
+    for (const t of ['node-ui', 'node-notui', 'node-clip', 'node-knob']) { const id = `e-${t}`; c.edges[id] = { id, source: { nodeId: 'node-src', portId: 'value' }, target: { nodeId: t, portId: 'in' } }; c.edgeOrder.push(id) }
+    const mx: TdStructure = { v: 1, root: '/max', ops: [op({ path: '/max/growth_in', name: 'flonum', family: 'BOX', pars: [par('value', 0)] }), op({ path: '/max/expr1', name: 'expr', family: 'BOX' })] }
+    const k = executionContract(p, { structures: { td, max: mx } }), at = (id: string) => k.nodes.find((n) => n.nodeId === id)!
+    expect(at('node-ui').owner).toMatchObject({ engineId: 'max', access: 'ADAPTER_ADDRESSABLE', writePermission: true })
+    expect(at('node-ui').binding).toMatchObject({ write: 'maxSet', writable: true, basis: 'structure' })
+    expect(at('node-notui').owner).toMatchObject({ engineId: 'max', access: 'OBSERVABLE_ONLY', writePermission: false })
+    expect(at('node-clip').owner.writePermission).toBe(false)
+    expect(at('node-knob').owner.writePermission).toBe(true)
+    expect(at('node-knob').binding!.runtimeRefusals.join(' ')).toMatch(/자동화/) // 실행 때만 아는 거절은 숨기지 않고 적음
+    expect(at('node-src').binding).toMatchObject({ write: null, writable: false })
+    const bad = k.issues.filter((i) => i.code === 'write-unsupported').flatMap((i) => i.nodeIds).sort()
+    expect(bad).toEqual(['node-clip', 'node-notui'])
+    // 앱 노드에는 묶음이 없음(앱이 계산) · 외부 노드는 늘 있음
+    for (const n of executionContract(firstArtworkProject()).nodes) expect(n.binding).toBeUndefined()
+  })
+  it('5차 불변식: 예제·세계수에서 외부 노드의 쓰기 권한 = 어댑터 표의 판정 · 세계수의 보내기는 모두 실제 쓰기 길이 있음', () => {
+    const t = tree(), k = executionContract(t, { structures: { td, blender, max } })
+    for (const n of k.nodes) {
+      const g = t.composition.nodes[n.nodeId]!
+      if (!g.external) continue
+      expect(n.binding, n.label).toBeDefined()
+      expect(n.owner.writePermission, n.label).toBe(n.role === 'write' && n.binding!.writable)
+    }
+    expect(k.issues.filter((i) => i.code === 'write-unsupported')).toEqual([])
+  })
+  it('5차 중복 계산 오탐(세계수에 입력 없이 들인 Max 규칙·Blender 원리): 같은 값에서 나온 보내기가 없으면 "두 번"이라 하지 않음 · 이으면 알림', () => {
+    const p = structuredClone(tree()), c = p.composition
+    const rule = exprNode('node-max-rule', 'x * 2 + 1'); rule.tags = ['from-max', 'structure']
+    const principle = exprNode('node-principle', 'sin(x)'); principle.tags = ['from-blender', 'principle', 'principle:p1']
+    for (const n of [rule, principle]) { c.nodes[n.id] = n; c.nodeOrder.push(n.id) }
+    const dup = (q: Project) => executionContract(q).issues.filter((i) => i.code === 'duplicate-compute').flatMap((i) => i.nodeIds)
+    // 전에는 세계수가 Max·Blender로 보낸다는 것만으로 둘 다 잡혔음(AI 고치기 반복에서 '문제'로 셈 — evidence-observer)
+    expect(dup(p)).toEqual([])
+    // 세계수의 TD 받기 하나를 Max 규칙에 이으면, 같은 받기가 Max 보내기에도 가므로 알림
+    const read = c.nodeOrder.find((id) => isMeshRead(c.nodes[id]) && c.nodes[id]!.external!.program === 'td')!
+    c.edges['e-rule'] = { id: 'e-rule', source: { nodeId: read, portId: 'value' }, target: { nodeId: 'node-max-rule', portId: 'in' } }; c.edgeOrder.push('e-rule')
+    expect(dup(p)).toEqual(['node-max-rule'])
+  })
 })

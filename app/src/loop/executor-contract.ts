@@ -22,6 +22,7 @@ import { liveFormIds, liveSimIds } from './sim-live.ts'
 import { isOscNode } from './oscillators.ts'
 import { isJsBox } from './js-box.ts'
 import { isStatefulExpr } from './control-graph.ts'
+import { ADAPTER_CAPS, writeAccess, type WriteConnection } from './adapter-caps.ts'
 
 export type EngineId = 'app-audio' | 'app-gpu' | 'app-cpu' | 'td' | 'blender' | 'max' | 'live' | 'midi' | 'mic' | 'mock'
 export const ENGINE_NAMES: Record<EngineId, string> = {
@@ -32,6 +33,11 @@ export type Access = 'NATIVE_EDITABLE' | 'ADAPTER_ADDRESSABLE' | 'OBSERVABLE_ONL
 export type TimeDomain = 'audio-samples' | 'project-beats' | 'video-frames' | 'monotonic-ms' | 'external-clock'
 
 export interface OwnerRef { engineId: EngineId; objectPath?: string; access: Access; readPermission: boolean; writePermission: boolean }
+/**
+ * PK-04 5차: 외부 노드만 — **앱의 책임(묶음: 받기·보내기 길)**을 계산 주인(owner = 그 프로그램)과 따로 적는다.
+ * 값은 adapter-caps의 표 하나에서(어댑터 원본과 대조 시험). basis 'shape' = 받은 구조 없이 묶음 모양까지만 판정 · 'structure' = 마지막 구조로 판정.
+ */
+export interface BindingDuty { read: string; write: WriteConnection | null; writable: boolean; basis: 'shape' | 'structure'; why?: string; runtimeRefusals: string[] }
 export type Role = 'compute' | 'read' | 'write' | 'route' | 'result'
 export interface NodeContract {
   nodeId: NodeId
@@ -42,6 +48,8 @@ export interface NodeContract {
   /** 선언된 effects. 없으면 null(= "비결정일 수 있음" — 지어내지 않음) */
   effects: EffectKind[] | null
   time: TimeDomain
+  /** 외부 노드만: 앱이 맡는 묶음(받기·보내기)의 실제 길 — 계산은 owner가 함 */
+  binding?: BindingDuty
   /**
    * PK-04 3차(Codex 11-14 "SOURCE_VERIFIED가 실행 경로와 대조 안 됨"): 앱 노드만 — 앱의 결과 바퀴가 이 종류를 실제로 계산하는 길이 있나(canRun)와
    * 지금 그 길에 놓였나(runs = 결과·바깥 보내기로 닿음). 이 둘이 아니면 근거를 SOURCE_VERIFIED로 두지 않는다. 판정은 결과 바퀴가 쓰는 같은 함수(controlSupport 등).
@@ -55,7 +63,7 @@ export interface NodeContract {
   value?: number | null
   missing?: string
 }
-export type IssueCode = 'duplicate-compute' | 'ownerless-write' | 'external-missing' | 'undeclared-effects' | 'zero-delay-cycle' | 'external-loop' | 'app-cannot-run' | 'app-not-running' | 'mock-but-runs'
+export type IssueCode = 'duplicate-compute' | 'ownerless-write' | 'external-missing' | 'undeclared-effects' | 'zero-delay-cycle' | 'external-loop' | 'app-cannot-run' | 'app-not-running' | 'mock-but-runs' | 'write-unsupported'
 export interface ContractIssue { code: IssueCode; level: 'block' | 'warn' | 'info'; nodeIds: NodeId[]; text: string }
 export interface ExecutionContract { nodes: NodeContract[]; owners: Partial<Record<EngineId, NodeId[]>>; issues: ContractIssue[] }
 
@@ -68,20 +76,19 @@ export interface Observed {
 export function engineOfBinding(b: ExternalBinding): EngineId {
   return b.program === 'td' || b.program === 'td-par' ? 'td' : b.program === 'ableton' ? 'live' : b.program
 }
-/** 그 외부 값을 앱이 바꿀 수 있나(어댑터의 실제 쓰기 길이 있는 것만) */
-const writable = (b: ExternalBinding) => b.program === 'td-par' || b.program === 'blender' || b.program === 'max' || b.program === 'ableton'
-
-function ownerOf(n: GraphNode): { owner: OwnerRef; role: Role; time: TimeDomain } {
+function ownerOf(n: GraphNode, structure?: TdStructure | null): { owner: OwnerRef; role: Role; time: TimeDomain; binding?: BindingDuty } {
   // 독립 검토(Codex 11-14): 외부에 잇힌 노드는 mock 표시가 있어도 주인은 그 외부 프로그램(가려지지 않게) — 근거는 아래에서 HYPOTHESIS로 낮춤
   if (n.mock && !n.external) return { owner: { engineId: 'mock', access: 'NATIVE_EDITABLE', readPermission: true, writePermission: true }, role: n.kind === 'output' ? 'result' : 'compute', time: 'monotonic-ms' }
   if (n.external) {
     const engineId = engineOfBinding(n.external), write = isMeshWrite(n) || n.kind === 'external'
     const role: Role = n.kind === 'source' || isMeshRead(n) ? 'read' : write ? 'write' : 'compute'
-    // 독립 검토 #5: 쓰기 권한·접근은 역할이 아니라 **실제 쓰기 길이 있는 값인가**로(TD CHOP 채널·MIDI는 받기만)
-    const canWrite = writable(n.external)
-    const access: Access = canWrite ? 'ADAPTER_ADDRESSABLE' : 'OBSERVABLE_ONLY'
+    // 5차(Codex 4차 "권한을 프로그램 종류로 정함"): 쓰기 권한·접근은 프로그램 종류가 아니라 **그 값에 대한 어댑터의 실제 쓰기 규칙**(adapter-caps 표 —
+    // TD _apply_set · Blender apply_blender_set · Max applyTo · Live target/applySet)으로. 받은 구조가 있으면 그 구조로(식·드라이버 값·빛 단계·UI 아닌 상자는 쓰기 아님)
+    const w = writeAccess(n.external, structure), cap = ADAPTER_CAPS[n.external.program]
+    const access: Access = w.ok ? 'ADAPTER_ADDRESSABLE' : 'OBSERVABLE_ONLY'
+    const binding: BindingDuty = { read: cap.read, write: w.via, writable: w.ok, basis: w.basis, ...(w.why ? { why: w.why } : {}), runtimeRefusals: w.ok ? [...(cap.write?.runtimeRefusals ?? [])] : [] }
     // 그 프로그램의 시계(Live 박·TD/Blender 프레임)는 우리가 받은 시각으로만 안다 — 원래 발생 시각이라고 하지 않음(§9)
-    return { owner: { engineId, objectPath: n.external.path, access, readPermission: true, writePermission: role === 'write' && canWrite }, role, time: 'external-clock' }
+    return { owner: { engineId, objectPath: n.external.path, access, readPermission: true, writePermission: role === 'write' && w.ok }, role, time: 'external-clock', binding }
   }
   if (n.kind === 'mapping') return { owner: { engineId: 'app-cpu', access: 'NATIVE_EDITABLE', readPermission: true, writePermission: true }, role: 'route', time: 'monotonic-ms' }
   if (n.kind === 'output') return { owner: { engineId: 'app-cpu', access: 'NATIVE_EDITABLE', readPermission: true, writePermission: false }, role: 'result', time: 'monotonic-ms' }
@@ -123,10 +130,10 @@ export function executionContract(p: Project, observed: Observed = {}): Executio
   for (const id of c.nodeOrder) {
     const n = c.nodes[id]
     if (!n) continue
-    const { owner, role, time } = ownerOf(n)
+    const key = n.external ? structureKey(engineOfBinding(n.external)) : null
+    const { owner, role, time, binding } = ownerOf(n, key ? observed.structures?.[key] : undefined)
     let evidence: EvidenceGrade = owner.engineId === 'mock' || n.mock ? 'HYPOTHESIS' : 'SOURCE_VERIFIED'
-    const entry: NodeContract = { nodeId: id, label: n.label, role, owner, evidence, effects: n.effects ? [...n.effects] : null, time }
-    const key = structureKey(owner.engineId)
+    const entry: NodeContract = { nodeId: id, label: n.label, role, owner, evidence, effects: n.effects ? [...n.effects] : null, time, ...(binding ? { binding } : {}) }
     if (n.external && key) {
       const s = observed.structures?.[key]
       const found = s?.ops.some((o) => o.path === n.external!.path)
@@ -160,6 +167,7 @@ export function executionContract(p: Project, observed: Observed = {}): Executio
     entry.evidence = evidence
     nodes.push(entry)
     ;(owners[owner.engineId] ??= []).push(id)
+    if (role === 'write' && binding && !binding.writable) issues.push({ code: 'write-unsupported', level: 'warn', nodeIds: [id], text: `${n.label}: 보내기인데 어댑터가 이 값을 바꾸지 않아요 — ${binding.why ?? '쓰는 길이 없어요'}` })
     if (entry.missing && n.external) issues.push({ code: 'external-missing', level: 'warn', nodeIds: [id], text: `${n.label}: ${entry.missing}` })
     if (entry.effects === null && role === 'compute' && owner.engineId !== 'mock' && !n.mock) issues.push({ code: 'undeclared-effects', level: 'info', nodeIds: [id], text: `${n.label}: 무엇을 하는지(effects) 선언이 없어 다시 돌려도 같은지 몰라요` })
   }
@@ -170,16 +178,29 @@ export function executionContract(p: Project, observed: Observed = {}): Executio
 /**
  * 같은 계산 두 번(DEDUP, CW-EXT-ROLE-DEDUP 승인): ① 앱 노드가 'from-<프로그램>'(그 프로그램 계산을 옮김)인데 같은 작품이 그 프로그램에도
  * 값을 보내 그 프로그램이 직접 계산하게 함 ② 같은 식·같은 입력의 앱 노드가 둘.
+ * ①은 5차(Codex 4차 "중복 계산 판정 오탐")에서 **그래프로 확인할 수 있는 만큼** 좁힘: 그 보내기가 옮긴 계산과 같은 값에서 나올 때만 —
+ * 보내기가 옮긴 계산의 뒤에 있거나(앱이 계산한 것을 그 프로그램에 다시 보냄) 둘이 같은 앞 노드를 거슬러 공유할 때. 전에는 그 프로그램으로 가는
+ * 보내기가 **하나라도** 있으면 알렸다 — 세계수(Max·Blender로 보냄)에 입력 없이 들인 Max 규칙·Blender 원리 노드도 "두 번"으로 잡혔다(오탐).
+ * 그 보내기가 실제로 그 프로그램 안의 같은 계산의 입력 상자인지는 그래프만으로 모름 → 여전히 단정하지 않고 "그럴 수 있음".
  */
 function duplicates(p: Project): ContractIssue[] {
   const c = p.composition, out: ContractIssue[] = []
-  const writesTo = new Set(c.nodeOrder.map((id) => c.nodes[id]).filter(isMeshWrite).map((n) => engineOfBinding(n.external)))
+  const up = new Map<NodeId, Set<NodeId>>()
+  const ancestors = (id: NodeId): Set<NodeId> => {
+    const hit = up.get(id); if (hit) return hit
+    const seen = new Set<NodeId>(), queue = [id]
+    while (queue.length) { const cur = queue.shift()!; for (const eid of c.edgeOrder) { const e = c.edges[eid]; if (!e || e.target.nodeId !== cur || seen.has(e.source.nodeId)) continue; seen.add(e.source.nodeId); queue.push(e.source.nodeId) } }
+    up.set(id, seen); return seen
+  }
+  const writes = c.nodeOrder.map((id) => c.nodes[id]).filter(isMeshWrite)
   for (const id of c.nodeOrder) {
     const n = c.nodes[id]!
     const from = n.tags?.find((t) => t.startsWith('from-'))?.slice(5)
     const engine = from === 'max' ? 'max' : from === 'td' ? 'td' : from === 'blender' ? 'blender' : from === 'live' || from === 'ableton' ? 'live' : null
-    // 독립 검토 #6: 그 쓰기가 이 계산의 입력 상자인지는 그래프만으로 모름 → 단정하지 않고 "그럴 수 있음"
-    if (engine && !n.external && writesTo.has(engine)) out.push({ code: 'duplicate-compute', level: 'warn', nodeIds: [id], text: `${n.label}: ${ENGINE_NAMES[engine]}에서 옮긴 계산을 앱이 돌리는데, 같은 작품이 ${ENGINE_NAMES[engine]}에도 값을 보내요 — 그 값이 이 계산의 입력이면 ${ENGINE_NAMES[engine]}에서도 같은 계산을 해 두 번일 수 있어요` })
+    if (!engine || n.external) continue
+    const mine = ancestors(id)
+    const same = writes.filter((w) => engineOfBinding(w.external) === engine).filter((w) => { const a = ancestors(w.id); return a.has(id) || [...mine].some((x) => a.has(x)) })
+    if (same.length) out.push({ code: 'duplicate-compute', level: 'warn', nodeIds: [id], text: `${n.label}: ${ENGINE_NAMES[engine]}에서 옮긴 계산을 앱이 돌리는데, 같은 값에서 나온 보내기가 ${ENGINE_NAMES[engine]}에도 가요(${same.map((w) => w.label).join(', ')}) — 그 값이 이 계산의 입력이면 ${ENGINE_NAMES[engine]}에서도 같은 계산을 해 두 번일 수 있어요` })
   }
   const sig = new Map<string, NodeId[]>()
   for (const id of c.nodeOrder) {

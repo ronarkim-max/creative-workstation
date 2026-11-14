@@ -48,3 +48,13 @@ unit: cw1002(도구 있는/없는/휴지통 · 두 도구 공유 · id에 @) · 
 시험(4차 반영): unit executor-contract(SimLive 실제 계산과 runs 대조 · 안 닿아도 도는 노드 문구) · fragment-bench(Esc 되돌림·빈칸) · cw407-coverage(일찍 멈춘 기록) · cw607-generation 2 · cw.test origin 1 · 전체 unit 1,609 → 아래 통합 검사.
 읽은 원문: 감사표 PK-04·CW-006·CW-407·CW-601·CW-903·CW-1002·CW-607 줄 전문 · `loop/sim-live.ts` step 전문(실제 계산 목록 확인).
 Philosophy fit: 정직한 추출(계약이 실제 계산과 같은 말을 하게)·직접 편집(값 칸 Esc 되돌림)을 넓힘 — 줄인 것 없음.
+
+## PK-04 5차(서브 작업, 11-14 — Codex 4차 FAIL 중 코드로 확인할 수 있는 것)
+- **권한을 실제 연결로**: 외부 값의 쓰기 권한·접근을 프로그램 종류가 아니라 어댑터 능력 표 하나(`app/src/loop/adapter-caps.ts`)로 정함 — TD 채널은 받기만(tdSet은 값 이름만 받음) · TD 값은 `_apply_set` 규칙(마지막 구조에 있는 연산자 · constant 값) · Blender는 `apply_blender_set`(물체 위치·돌기·크기 한 축·사용자 값 · 모디파이어 INT/FLOAT/BOOLEAN · 드라이버 값 제외 · 빛·움직임 단계 아님) · Max는 `applyTo`(UI 상자의 value만) · Live는 `target`/`applySet`(곡 tempo·재생·메트로놈 · 트랙 볼륨·팬·뮤트(마스터 뮤트 없음) · 장치 pN · 클립 값 아님) · MIDI·마이크 받기만. 받은 구조가 있으면 구조로 판정, 구조에 안 실린 값(TD는 기본값을 안 실음)은 거절이라 하지 않고 모양 판정에 머묾(basis 'shape' + 까닭). 실행 때만 아는 거절(Live 자동화·범위 밖·그 사이 바뀜)은 `runtimeRefusals`로 적음.
+- **묶음 책임 분리**: 외부 노드마다 `binding`(앱이 맡는 받기·보내기 길 · 쓸 수 있나 · 판정 근거)을 계산 주인(owner = 그 프로그램)과 따로 · 보내기인데 어댑터가 받지 않는 값은 `write-unsupported` 알림. 그물 중계기(`app/mesh-runner.ts`)도 같은 표로 보냄(따로 고른 길 없음).
+- **표가 어긋나지 않게**: `app/tools/adapter-caps.test.ts`가 preload(연결 → IPC) · main(IPC → 처리 함수) · desktop 처리 함수 · TD/Blender Python · Max/Live JS 원본 글을 읽어 표의 상수(UI 상자 목록·Blender 변환 이름·index 종류·Live 경로·값 이름)와 대조.
+- **중복 계산 오탐(실제로 찾음)**: 전에는 'from-<프로그램>' 노드가 있고 그 프로그램으로 가는 보내기가 하나라도 있으면 "두 번"이라 했음 — 세계수(Max·Blender로 보냄)에 구조 화면에서 Max 규칙을 들이거나 Blender 원리 노드를 넣기만 해도(입력 없음) 잡혔고, AI 고치기 반복(evidence-observer)에서는 문제로 셈. 이제 그 보내기가 옮긴 계산과 같은 값에서 나올 때만(보내기가 그 뒤에 있거나 같은 앞 노드를 공유) — 시험으로 고정. 그 보내기가 프로그램 안의 같은 계산의 입력 상자인지는 그래프로 모름 → 여전히 "그럴 수 있음".
+- 남은 것: MOCK 표시와 계산 주인(요청 표 30) · 실제 프로그램이 표대로 받아 주는지(요청 표 29 Windows) · 재판정(Codex).
+- 시험: unit `tools/adapter-caps.test.ts` 7 · `src/loop/adapter-caps.test.ts` 5 · executor-contract 5차 3 · `npx vitest run src/loop tools` 948 통과 · tsc · lint 0 오류.
+- 읽은 원문: AGENTS.md 전문 · 이 문서 전문(3·4차 PK-04) · 감사표·집계표 PK-04 줄 · `loop/executor-contract.ts`·시험 전문 · `loop/mesh.ts` · `app/mesh-runner.ts` · desktop `preload.cjs`·`main.cjs`·`connections-td/blender/live-max.cjs`의 set 처리 · `touchdesigner_setup.py _apply_set` · `blender_bridge.py apply_blender_set`·구조 읽기 · `cw_max_patch.js apply/applyTo/UI` · `cw_live.js lom/target/notWritable/applySet`.
+- Philosophy fit: 정직한 추출(계약이 실제 어댑터가 하는 일과 같은 말 · 모르는 것은 모른다고)·직접 편집(쓸 수 있는 값을 어댑터 규칙대로 정확히 알림)을 넓힘 — 줄인 것 없음(그물 보내기 동작은 그대로, 판정만 정확해짐). MOCK 뜻은 건드리지 않음(요청 표 30 대기).
