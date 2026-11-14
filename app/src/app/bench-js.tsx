@@ -1,5 +1,5 @@
 // 조각 작업대의 자유 코드(JS-BOX-REPLAY-02): 글 고치기 · 읽고 승인(작품과 같은 세션 승인) · 고친 글로 같은 입력·같은 시간에 다시 계산해 원래 기록과 견주기.
-import { useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { GraphNode } from '../model/types.ts'
 import { JS_BOX } from '../model/js-box.ts'
 import type { Closure } from '../loop/closure.ts'
@@ -14,12 +14,52 @@ export interface JsRecompute { replay: TrajectoryReplay; report: { used: string[
  * 고친(또는 그대로인) 자유 코드를 격리 상자에서 다시 돌려 조각을 원래 입력·시각·출발 상태로 구동한다. 승인 규칙은 작품과 같다:
  * 이 앱을 켠 동안 사람이 읽고 누른 글만 값이 나온다(안 본 글은 0 — 상자가 막음). 새 스레드에서 글을 처음부터 돌린다(내보내기와 같은 상자).
  */
-export async function recomputeJs(traj: FragmentTrajectory, ruleJson: string, closure: Pick<Closure, 'sockets'>, edits: FragmentEdits, legacyState: Parameters<typeof replayTrajectoryLive>[3]['legacyState']): Promise<JsRecompute> {
+export async function recomputeJs(traj: FragmentTrajectory, ruleJson: string, closure: Pick<Closure, 'sockets'>, edits: FragmentEdits, legacyState: Parameters<typeof replayTrajectoryLive>[3]['legacyState'], signal?: AbortSignal): Promise<JsRecompute> {
   const box = offlineJsBox()
   try {
-    const replay = await replayTrajectoryLive(traj, ruleJson, closure, { edits, legacyState, jsLive: box }, () => box.settle())
+    // 독립 검토(Codex 11-14): 작업대를 닫거나 새로 돌리면 바퀴 사이에서 멈추고 상자를 치운다(옛 실행이 계속 돌지 않게)
+    const replay = await replayTrajectoryLive(traj, ruleJson, closure, { edits, legacyState, jsLive: box }, async () => { if (signal?.aborted) throw new DOMException('그만둠', 'AbortError'); await box.settle() })
     return { replay, report: box.report() }
   } finally { box.dispose() }
+}
+
+/**
+ * 독립 검토(Codex 11-14) — 다시 계산의 결과 귀속: 마지막으로 시작한 실행의 결과만 보인다(늦게 끝난 옛 실행이 덮지 않음) ·
+ * 새로 돌리거나 작업대를 닫으면 앞 실행을 멈춘다 · 실패는 지우지 않고 이유를 보인다.
+ */
+export interface RunState<T> { r: T | null; busy: boolean; error: string | null }
+/** 화면과 떨어진 본체(시험용): 마지막 실행만 결과를 낸다 · 새 실행·치우기는 앞 실행을 멈춘다 */
+export function latestRunner<T>(set: (s: RunState<T>) => void) {
+  let cur: AbortController | null = null
+  return {
+    start(job: (signal: AbortSignal) => Promise<T>) {
+      cur?.abort()
+      const me = new AbortController(); cur = me
+      set({ r: null, busy: true, error: null })
+      job(me.signal).then((x) => { if (cur === me) set({ r: x, busy: false, error: null }) },
+        (e: unknown) => { if (cur === me) set({ r: null, busy: false, error: e instanceof DOMException && e.name === 'AbortError' ? null : e instanceof Error ? e.message : String(e) }) })
+    },
+    clear() { cur?.abort(); cur = null; set({ r: null, busy: false, error: null }) },
+  }
+}
+export function useJsRecompute() {
+  const [s, setS] = useState<RunState<JsRecompute>>({ r: null, busy: false, error: null })
+  const run = useRef<ReturnType<typeof latestRunner<JsRecompute>> | null>(null)
+  run.current ??= latestRunner<JsRecompute>(setS)
+  useEffect(() => () => run.current?.clear(), [])
+  return { ...s, start: (job: (signal: AbortSignal) => Promise<JsRecompute>) => run.current!.start(job), clear: () => run.current!.clear() }
+}
+
+/** 기록과 다시 계산을 바퀴마다 견줌 — 비교할 수 있는 바퀴(기록이 숫자인 바퀴)만 센다. 기록 없음·바퀴 수 차이는 따로(같음으로 세지 않음) */
+export function compareJs(recorded: readonly (number | null)[], used: readonly number[]): { pairs: number; same: number; max: number; noRecord: number; extra: number } {
+  const n = Math.min(recorded.length, used.length)
+  let pairs = 0, same = 0, max = 0, noRecord = 0
+  for (let k = 0; k < n; k++) {
+    const a = recorded[k], b = used[k]!
+    if (typeof a !== 'number' || !Number.isFinite(a) || !Number.isFinite(b)) { noRecord++; continue }
+    pairs++; const d = Math.abs(a - b); if (d === 0) same++; if (d > max) max = d
+  }
+  return { pairs, same, max, noRecord, extra: Math.abs(recorded.length - used.length) }
 }
 
 /** 조각 안 자유 코드 한 칸: 글(고칠 수 있음) + 지금 글이 읽고 승인된 글인지 + 승인/다시 막기 */
@@ -39,20 +79,19 @@ export function BenchJsEditor({ node, text, onText }: { node: GraphNode & { js: 
 
 const num = (v: number) => (v === 0 ? '0' : Math.abs(v) >= 100 || Math.abs(v) < 0.001 ? v.toExponential(1) : v.toFixed(3))
 /** 다시 계산 결과: 자유 코드마다 기록 대 다시 계산(같은 바퀴 수·가장 큰 차) + 조각 출력이 원래와 얼마나 다른가. 재현 등급과 섞지 않는다. */
-export function BenchJsRecompute({ r, busy, nodes }: { r: JsRecompute | null; busy: boolean; nodes: readonly GraphNode[] }) {
+export function BenchJsRecompute({ r, busy, nodes, error }: { r: JsRecompute | null; busy: boolean; nodes: readonly GraphNode[]; error?: string | null }) {
   if (busy) return <p className="muted" role="status" data-testid="bench-js-recompute" data-state="busy">자유 코드를 상자에서 다시 계산하는 중…</p>
+  if (error) return <p className="conflict" role="alert" data-testid="bench-js-recompute" data-state="failed">자유 코드로 다시 계산하지 못했어요: {error}</p>
   if (!r) return null
   const name = (id: string) => nodes.find((n) => n.id === id)?.label ?? id
   return <section className="bench-fidelity-drive" data-testid="bench-js-recompute" data-state="done" aria-label="자유 코드로 다시 계산">
-    <b>자유 코드로 다시 계산</b> <span className="muted">(재현 검사 아님 — 같은 입력·같은 시각·같은 출발 상태에서 지금 글을 상자에서 다시 돌린 것)</span>
+    <b>자유 코드로 다시 계산</b> <span className="muted">(재현 검사 아님 — 뜯을 때 기록한 경계 입력·같은 시각·같은 간격으로, 지금 글(과 고친 값·식)을 상자에서 다시 돌린 것. 글 안의 속 상태·난수·시각과 첫 바퀴의 앞 답은 기록에 없어 원래와 다를 수 있어요)</span>
     {r.report.blocked.length > 0 && <p className="conflict" data-testid="bench-js-blocked">안 본 글이라 값이 0으로 계산됨: {r.report.blocked.map(name).join(', ')} — 위에서 글을 읽고 승인한 뒤 다시 돌려 보세요</p>}
     {r.report.failed.map((f) => <p key={f.id} className="conflict" role="alert">{name(f.id)}: {f.why}</p>)}
     <ul>{(r.replay.js ?? []).map((j) => {
-      const n = Math.min(j.recorded.length, j.used.length)
-      let same = 0, max = 0
-      for (let k = 0; k < n; k++) { const d = Math.abs((j.recorded[k] ?? 0) - j.used[k]!); if (d === 0) same++; max = Math.max(max, d) }
-      return <li key={j.nodeId} data-testid="bench-js-series" data-node={j.nodeId} data-laps={n} data-same={same} data-max={max}>
-        <span>{j.label}: {n}바퀴 중 {same}바퀴가 기록과 같은 값 · 가장 큰 차 {num(max)} · 다시 계산한 값 범위 {num(Math.min(...j.used))}~{num(Math.max(...j.used))}</span>
+      const c = compareJs(j.recorded, j.used), blocked = r.report.blocked.includes(j.nodeId)
+      return <li key={j.nodeId} data-testid="bench-js-series" data-node={j.nodeId} data-laps={c.pairs} data-same={c.same} data-max={c.max} data-no-record={c.noRecord} data-blocked={blocked}>
+        <span>{j.label}: 비교한 {c.pairs}바퀴 중 {c.same}바퀴가 기록과 같은 값 · 가장 큰 차 {num(c.max)}{c.noRecord ? ` · 기록 없는 ${c.noRecord}바퀴는 비교 안 함` : ''}{c.extra ? ` · 바퀴 수가 ${c.extra}만큼 달라 비교 안 함` : ''}{blocked ? ' · 안 본 글이라 다시 계산한 값은 0(글을 돌린 결과가 아님)' : ''}{j.used.length ? ` · 다시 계산한 값 범위 ${num(Math.min(...j.used))}~${num(Math.max(...j.used))}` : ''}</span>
         <Sparkline values={j.recorded.map((v) => v ?? 0)} width={200} height={24} label={`${j.label} 기록`} /><Sparkline values={j.used} width={200} height={24} label={`${j.label} 다시 계산`} />
         <small className="muted">위 = 뜯을 때 실제로 나간 값(기록) · 아래 = 다시 계산</small>
       </li> })}</ul>

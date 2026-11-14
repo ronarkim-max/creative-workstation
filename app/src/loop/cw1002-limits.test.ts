@@ -9,7 +9,7 @@ import { parseExpr } from '../model/expr.ts'
 import { MAX_PROJECT_BYTES, serializeProject } from '../model/format.ts'
 import { firstArtworkProject } from './artwork.ts'
 import { simExampleProject, SIM_NODE_TEMPLATE_ID as SIM } from './particles.ts'
-import { MAX_ITEMS, MAX_PRINCIPLES, addItem, addPrinciple, principleCapNote, removeItem, type LibraryItem, type LibraryState } from './library.ts'
+import { MAX_ITEMS, MAX_PRINCIPLES, addItem, addPrinciple, linkedToLiveSkill, principleCapNote, removeItem, unlinkSkill, type LibraryItem, type LibraryState } from './library.ts'
 import type { KnowledgeRecord } from './blend-toe-knowledge.ts'
 import { SimLive } from './sim-live.ts'
 import { TrajectoryRecorder } from './trajectory.ts'
@@ -17,6 +17,8 @@ import { TrajectoryRecorder } from './trajectory.ts'
 const item = (i: number) => ({ id: `it-${i}`, kind: 'capture', name: `조각 ${i}`, nameEdited: false, folder: '', tags: [], createdAt: i, seconds: 1 } as unknown as LibraryItem)
 const rec = (i: number, linked = false) => ({ principleId: `p-${i}`, claim: `원리 ${i}`, linkedSkillRevisions: linked ? [`s@${i}`] : [] } as unknown as KnowledgeRecord)
 const empty: LibraryState = { version: 1, items: [], externals: [] } as unknown as LibraryState
+/** 링크 글 `s@i`의 도구 's'가 실제로 있는 라이브러리(독립 검토 11-14: 링크는 도구가 남아 있을 때만 자리를 지킴) */
+const withTool: LibraryState = { ...empty, skills: [{ id: 's', name: '도구' }] } as unknown as LibraryState
 
 describe('CW-1002 상한에 닿을 때', () => {
   it('라이브러리 200개: 201번째는 넣지 않고 이유를 말한다 — 있던 200개는 그대로 · 하나 지우면 다시 들어간다', () => {
@@ -29,21 +31,38 @@ describe('CW-1002 상한에 닿을 때', () => {
     expect('error' in again).toBe(false)
   })
   it('원리 기록 200개: 도구가 쓰지 않는 가장 오래된 것 하나만 비키고 그렇다고 말한다 · 도구가 쓰는 기록은 지우지 않는다(모두 쓰이면 새 것을 안 넣고 이유)', () => {
-    let s = empty
+    let s = withTool
     for (let i = 0; i < MAX_PRINCIPLES; i++) s = addPrinciple(s, rec(i, i < 5)) // 처음 5개는 도구가 가리킴
     expect(s.principles).toHaveLength(MAX_PRINCIPLES); expect(principleCapNote(empty, s, rec(0))).toBeNull()
     const next = addPrinciple(s, rec(1000)), note = principleCapNote(s, next, rec(1000))
     expect(next.principles).toHaveLength(MAX_PRINCIPLES)
     expect(next.principles!.slice(0, 5).map((k) => k.principleId)).toEqual(['p-0', 'p-1', 'p-2', 'p-3', 'p-4']) // 도구가 쓰는 오래된 기록은 남음
     expect(next.principles!.some((k) => k.principleId === 'p-5')).toBe(false); expect(next.principles!.at(-1)!.principleId).toBe('p-1000')
-    expect(note).toContain('가장 오래된 기록 하나를 비웠어요'); expect(note).toContain('원리 5')
+    expect(note).toContain('가장 오래 손대지 않은 하나를 비웠어요'); expect(note).toContain('되살리기 없음'); expect(note).toContain('원리 5')
     // 같은 id를 다시 넣는 것은 자리가 필요 없다(바꾸기) — 아무것도 안 비킴
     expect(principleCapNote(next, addPrinciple(next, rec(1000)), rec(1000))).toBeNull()
-    let full = empty
+    let full = withTool
     for (let i = 0; i < MAX_PRINCIPLES; i++) full = addPrinciple(full, rec(i, true))
     const refused = addPrinciple(full, rec(2000))
     expect(refused.principles).toEqual(full.principles) // 하나도 안 지움
     expect(principleCapNote(full, refused, rec(2000))).toContain('기록에 넣지 못했어요')
+    expect(principleCapNote(full, refused, rec(2000))).toContain('도구 "도구"을(를) 휴지통에서 완전히 지우면')
+    // 독립 검토 2차: 기록마다 도구가 둘이면 도구 하나를 지워서는 자리가 안 난다고 말함(지킬 수 없는 안내를 하지 않음)
+    const two = { ...full, skills: [{ id: 's', name: '도구' }, { id: 't', name: '도구2' }], principles: full.principles!.map((k) => ({ ...k, linkedSkillRevisions: ['s@1', 't@1'] })) } as unknown as LibraryState
+    expect(principleCapNote(two, addPrinciple(two, rec(2001)), rec(2001))).toContain('도구 하나를 지워서는 자리가 나지 않아요')
+    // 링크 빼기는 그 도구만: id가 'a'와 'a@b'인 도구가 있어도 'a'를 지우면 'a@b@3'은 그대로
+    const ab = unlinkSkill({ ...empty, principles: [{ ...rec(1), linkedSkillRevisions: ['a@2', 'a@b@3'] }] } as unknown as LibraryState, 'a')
+    expect(ab.principles![0]!.linkedSkillRevisions).toEqual(['a@b@3'])
+    // 안내대로 하면 실제로 자리가 난다(전에는 도구를 지워도 링크가 남아 영원히 막혔음 — 독립 검토 11-14에서 찾음)
+    const purged = unlinkSkill({ ...full, skills: [] } as LibraryState, 's')
+    expect(purged.principles!.every((k) => !linkedToLiveSkill(purged, k))).toBe(true)
+    const after = addPrinciple(purged, rec(2000))
+    expect(after.principles!.at(-1)!.principleId).toBe('p-2000'); expect(after.principles).toHaveLength(MAX_PRINCIPLES)
+    // 옛 데이터: 이미 지워진 도구의 링크만 남은 기록도 자리를 막지 않음(unlink 없이도)
+    expect(addPrinciple({ ...full, skills: [] } as LibraryState, rec(3000)).principles!.at(-1)!.principleId).toBe('p-3000')
+    // 휴지통의 도구(되살릴 수 있음)는 아직 있는 도구로 셈 — 그 기록은 지키고 새 것을 안 넣음
+    const trashed = { ...full, skills: [{ id: 's', name: '도구', trashed: true }] } as unknown as LibraryState
+    expect(addPrinciple(trashed, rec(4000)).principles).toEqual(full.principles)
   })
   it('실행 취소 200칸: 250번 고쳐도 지금 작품은 마지막 그대로이고, 되돌릴 수 있는 것은 최근 200칸(그보다 옛 칸만 사라짐 — 화면이 "최근 200"이라고 말함)', () => {
     const store = createDocumentStore(simExampleProject())

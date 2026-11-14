@@ -54,7 +54,8 @@ export function engineOfBinding(b: ExternalBinding): EngineId {
 const writable = (b: ExternalBinding) => b.program === 'td-par' || b.program === 'blender' || b.program === 'max' || b.program === 'ableton'
 
 function ownerOf(n: GraphNode): { owner: OwnerRef; role: Role; time: TimeDomain } {
-  if (n.mock) return { owner: { engineId: 'mock', access: 'NATIVE_EDITABLE', readPermission: true, writePermission: true }, role: n.kind === 'output' ? 'result' : 'compute', time: 'monotonic-ms' }
+  // 독립 검토(Codex 11-14): 외부에 잇힌 노드는 mock 표시가 있어도 주인은 그 외부 프로그램(가려지지 않게) — 근거는 아래에서 HYPOTHESIS로 낮춤
+  if (n.mock && !n.external) return { owner: { engineId: 'mock', access: 'NATIVE_EDITABLE', readPermission: true, writePermission: true }, role: n.kind === 'output' ? 'result' : 'compute', time: 'monotonic-ms' }
   if (n.external) {
     const engineId = engineOfBinding(n.external), write = isMeshWrite(n) || n.kind === 'external'
     const role: Role = n.kind === 'source' || isMeshRead(n) ? 'read' : write ? 'write' : 'compute'
@@ -78,7 +79,7 @@ export function executionContract(p: Project, observed: Observed = {}): Executio
     const n = c.nodes[id]
     if (!n) continue
     const { owner, role, time } = ownerOf(n)
-    let evidence: EvidenceGrade = owner.engineId === 'mock' ? 'HYPOTHESIS' : 'SOURCE_VERIFIED'
+    let evidence: EvidenceGrade = owner.engineId === 'mock' || n.mock ? 'HYPOTHESIS' : 'SOURCE_VERIFIED'
     const entry: NodeContract = { nodeId: id, label: n.label, role, owner, evidence, effects: n.effects ? [...n.effects] : null, time }
     const key = structureKey(owner.engineId)
     if (n.external && key) {
@@ -87,7 +88,7 @@ export function executionContract(p: Project, observed: Observed = {}): Executio
       if (s === undefined) { evidence = 'UNAVAILABLE'; entry.missing = `${ENGINE_NAMES[owner.engineId]}의 구조를 아직 받지 않았어요` }
       else if (s === null) { evidence = 'UNAVAILABLE'; entry.missing = `${ENGINE_NAMES[owner.engineId]}가 이어져 있지 않아요` }
       else if (!found) { evidence = 'UNAVAILABLE'; entry.missing = `${ENGINE_NAMES[owner.engineId]} 구조에 ${n.external.path}가 없어요(지워졌거나 다른 파일)` }
-      else evidence = 'RUNTIME_OBSERVED'
+      else evidence = n.mock ? 'HYPOTHESIS' : 'RUNTIME_OBSERVED' // 가짜 표시가 붙은 외부 노드는 구조에 있어도 관찰이라 하지 않음
     } else if (n.external && (owner.engineId === 'midi' || owner.engineId === 'mic')) evidence = 'UNAVAILABLE' // 구조가 없음 — 값을 받았을 때만 관찰(아래)
     if (role === 'read') {
       const v = observed.values?.get(id)
@@ -98,11 +99,12 @@ export function executionContract(p: Project, observed: Observed = {}): Executio
       else if (owner.engineId === 'midi' || owner.engineId === 'mic') evidence = 'RUNTIME_OBSERVED'
     }
     // 쓰기 노드의 RUNTIME_OBSERVED = "그 경로가 받은 구조에 있음"까지(쓰기가 실제로 적용됐다는 뜻 아님 — 그것은 PK-18 거래의 committed)
+    if (n.mock) evidence = 'HYPOTHESIS' // 독립 검토(Codex 11-14 2차): 가짜 표시가 있으면 어느 길로도 관찰·확인 등급으로 올라가지 않음(값을 받아도)
     entry.evidence = evidence
     nodes.push(entry)
     ;(owners[owner.engineId] ??= []).push(id)
     if (entry.missing && n.external) issues.push({ code: 'external-missing', level: 'warn', nodeIds: [id], text: `${n.label}: ${entry.missing}` })
-    if (entry.effects === null && role === 'compute' && owner.engineId !== 'mock') issues.push({ code: 'undeclared-effects', level: 'info', nodeIds: [id], text: `${n.label}: 무엇을 하는지(effects) 선언이 없어 다시 돌려도 같은지 몰라요` })
+    if (entry.effects === null && role === 'compute' && owner.engineId !== 'mock' && !n.mock) issues.push({ code: 'undeclared-effects', level: 'info', nodeIds: [id], text: `${n.label}: 무엇을 하는지(effects) 선언이 없어 다시 돌려도 같은지 몰라요` })
   }
   issues.push(...duplicates(p), ...ownerless(p), ...cycles(p))
   return { nodes, owners, issues }

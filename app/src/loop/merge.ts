@@ -147,7 +147,7 @@ export const mergeTouches = touches
  * 고른 항목(take)을 지금 원래 작품(ours)에 넣는 작업 목록. 보호한 노드(protect)에 닿는 것은 뺀다.
  * 충돌 항목은 take에 있을 때만(사람이 "버전 것으로"를 고른 것). 원래 작품에 먼저 넣어 보고 안 되면 이유를 돌려준다.
  */
-export function mergeOps(ours: CommandState, theirs: Project, items: readonly MergeItem[], take: ReadonlySet<string>, protect: ReadonlySet<string>): { ok: true; ops: Op[]; skipped: number } | { ok: false; message: string } {
+export function mergeOps(ours: CommandState, theirs: Project, items: readonly MergeItem[], take: ReadonlySet<string>, protect: ReadonlySet<string>): { ok: true; ops: Op[]; skipped: number; applied: string[] } | { ok: false; message: string } {
   const pick = items.filter((it) => take.has(it.key) && !((it.kind === 'node-add' || (it.kind === 'link' && it.op.type === 'link.route.add')) && it.conflict) && !touches(it).some((id) => protect.has(id)))
   const skipped = items.filter((it) => take.has(it.key)).length - pick.length
   const removing = new Set(pick.flatMap((it) => (it.kind === 'node-remove' ? [it.nodeId] : [])))
@@ -170,7 +170,7 @@ export function mergeOps(ours: CommandState, theirs: Project, items: readonly Me
   if (!ops.length) return { ok: false, message: '합칠 것이 없어요(모두 빼거나 보호했어요).' }
   const dry = executeTransaction(ours, { id: 'merge-check', label: 'check', origin: 'user', ops })
   if (!dry.ok) return { ok: false, message: `원래 작품에 넣어 보니 안 돼요: ${dry.error.message}` }
-  return { ok: true, ops, skipped }
+  return { ok: true, ops, skipped, applied: pick.map((it) => it.key) }
 }
 
 /**
@@ -188,4 +188,26 @@ export function mergeNeeds(ours: Project, items: readonly MergeItem[], take: Rea
     }
   }
   return out
+}
+
+/**
+ * CW-601 "어떤 버전을 왜 채택했는지 남는다" — 실행 취소 기록에 남는 거래 이름.
+ * 독립 검토(Codex 11-14) 두 번: ① 충돌을 어느 쪽으로 골랐는지 ② 고른 것이 아니라 **실제로 들어간 것**(applied = mergeOps가 넣은 항목)으로 —
+ * 버전 것을 골랐어도 보호한 노드라 빠진 충돌은 "골랐지만 보호로 뺌"으로 따로. "왜" = 사람이 골랐다는 것까지(이유를 지어내지 않음).
+ * 120자를 넘으면 라벨 목록을 줄이고 "외 n개"를 남긴다(숫자는 자르지 않음).
+ */
+export function mergeRecord(versionName: string, items: readonly MergeItem[], take: ReadonlySet<string>, applied: ReadonlySet<string> = take): string {
+  const conflicts = items.filter((it) => it.conflict)
+  if (!conflicts.length) return `합치기: ${versionName}`.slice(0, 120)
+  const inn = conflicts.filter((it) => applied.has(it.key)), dropped = conflicts.filter((it) => take.has(it.key) && !applied.has(it.key))
+  const kept = conflicts.length - inn.length - dropped.length
+  const name = versionName.slice(0, 40)
+  const head = `합치기: ${name} · 충돌 ${conflicts.length}개 사람이 고름 — 버전 것 ${inn.length} · 원래 유지 ${kept}${dropped.length ? ` · 버전 것을 골랐지만 보호로 뺌 ${dropped.length}` : ''}`
+  if (!inn.length) return head.slice(0, 120)
+  for (let n = inn.length; n >= 0; n--) {
+    const more = inn.length - n, list = inn.slice(0, n).map((it) => it.label).join(', ')
+    const s = `${head} (버전 것: ${list}${more ? `${n ? ' ' : ''}외 ${more}개` : ''})`
+    if (s.length <= 120) return s
+  }
+  return head.slice(0, 120)
 }

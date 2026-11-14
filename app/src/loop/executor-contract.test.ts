@@ -59,6 +59,22 @@ describe('PK-04 공통 실행 계약', () => {
     expect(gone.nodes.find((n) => n.owner.engineId === 'blender')!.missing).toMatch(/\/CW_Tree가 없어요/)
   })
 
+  it('독립 검토(Codex 11-14): 외부에 잇힌 노드에 mock 표시가 붙어도 주인은 그 프로그램(가려지지 않음) — 근거는 구조에 있어도 HYPOTHESIS', () => {
+    const p = structuredClone(tree()), c = p.composition
+    const id = c.nodeOrder.find((i) => c.nodes[i]!.external?.program === 'blender')!
+    c.nodes[id]!.mock = true
+    const k = executionContract(p, { structures: { td, blender, max } }), n = k.nodes.find((x) => x.nodeId === id)!
+    expect(n.owner.engineId).toBe('blender'); expect(n.owner.objectPath).toBe('/CW_Tree')
+    expect(n.evidence).toBe('HYPOTHESIS')
+    expect(k.owners.mock ?? []).not.toContain(id)
+    // 2차: 가짜 표시가 있는 받기에 값이 들어와도 관찰로 올라가지 않음 · 가짜 계산에 effects 알림을 내지 않음
+    const rid = c.nodeOrder.find((i) => executionContract(p).nodes.find((x) => x.nodeId === i)?.role === 'read')!
+    c.nodes[rid]!.mock = true
+    const k2 = executionContract(p, { structures: { td, blender, max }, values: new Map([[rid, 0.5]]) })
+    expect(k2.nodes.find((x) => x.nodeId === rid)!.evidence).toBe('HYPOTHESIS')
+    expect(k2.issues.some((i) => i.code === 'undeclared-effects' && i.nodeIds.includes(id))).toBe(false)
+  })
+
   it('외부 값이 지금 없으면 값은 0이 아니라 null + 이유', () => {
     const p = tree()
     const reads = executionContract(p, { structures: { td, blender, max } }).nodes.filter((n) => n.role === 'read')

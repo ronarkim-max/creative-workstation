@@ -44,12 +44,13 @@ export function libraryPaste({ store, workspace, fragmentStates, notify, setErro
     try {
       if (!item.object) throw Error('이 항목에는 뜯은 조각이 없어요.')
       if (store.getSnapshot().gesture) throw Error('조절을 끝낸 뒤 붙여 주세요.')
-      const plan = buildFragmentPaste(store.getSnapshot().document, item.object.ruleJson, edits, crypto.randomUUID().slice(0, 8), item.object.state ?? [])
+      const plan = buildFragmentPaste(store.getSnapshot().document, item.object.ruleJson, edits, crypto.randomUUID().slice(0, 8), item.object.state ?? [], { closure: item.object.closure ?? { sockets: [] } })
       const r = store.dispatch(transaction(plan.ops, `조각 붙이기(고친 대로): ${item.name}`.slice(0, 120)))
       if (!r.ok) throw Error(`붙일 수 없어요: ${r.error.message}`)
       fragmentStates.insert(store, r.entry, plan.stateFor)
       workspace.setSelection(plan.ids.slice(0, 1))
-      notify(`고친 조각을 붙였어요 · 노드 ${plan.ids.length}개${plan.stateFor.size ? ` · ${pendingStateNote(plan.stateFor.size)}` : ''} · 결과·다른 매체에 이으려면 구조에서 연결하세요 (Ctrl+Z로 되돌리기)`)
+      const fixed = plan.fixed.length
+      notify(`고친 조각을 붙였어요 · 노드 ${plan.ids.length}개${fixed ? ` · 잘린 입력 ${fixed}개(${plan.fixed.join(', ')})는 작업대에서 넣은 고정 값으로` : ''}${plan.stateFor.size ? ` · ${pendingStateNote(plan.stateFor.size)}` : ''} · 결과·다른 매체에 이으려면 구조에서 연결하세요 (Ctrl+Z로 되돌리기)`)
       showSplit()
     } catch (e) { setError(e instanceof Error ? e.message : '붙일 수 없어요.') }
   }

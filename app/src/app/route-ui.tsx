@@ -177,7 +177,17 @@ export function MappingEditor({ routes, onNote }: { routes: Route[]; onNote: (m:
         aria-label={`${label} 점 ${i + 1}`} aria-valuemin={0} aria-valuemax={1} aria-valuenow={Number(y.toFixed(2))} aria-valuetext={`입력 ${x.toFixed(2)} → 출력 ${y.toFixed(2)}`}
         onPointerDown={(e) => { (e.currentTarget as Element).closest('svg')!.setPointerCapture?.(e.pointerId); setDrag(i) }}
         onDoubleClick={() => { if (i > 0 && i < pts.length - 1) commitCurve(pts.filter((_, k) => k !== i), '점 빼기') }}
+        aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Delete + Insert"
         onKeyDown={(e) => {
+          // CW-906(11-14): 점 더하기·빼기는 더블클릭으로만 됐음 → 같은 일을 키보드로(초점 있는 점 기준 · 끝점 둘은 빼지 않음 · 개수 상한 같음)
+          if ((e.key === 'Delete' || e.key === 'Backspace') && !e.repeat) { e.preventDefault(); if (i > 0 && i < pts.length - 1) commitCurve(pts.filter((_, k) => k !== i), '점 빼기'); else onNote('양 끝 점은 뺄 수 없어요.'); return }
+          if ((e.key === '+' || e.key === 'Insert') && !e.repeat) {
+            e.preventDefault()
+            if (pts.length >= MAX_CURVE_POINTS) { onNote(`곡선 점은 ${MAX_CURVE_POINTS}개까지예요.`); return }
+            const j = i < pts.length - 1 ? i + 1 : i - 1, mx = (x + pts[j]![0]) / 2
+            if (pts.some((p) => Math.abs(p[0] - mx) < 0.02)) { onNote('점 사이가 너무 좁아 더할 수 없어요.'); return }
+            commitCurve([...pts, [mx, applyCurve(pts, mx)] as [number, number]].sort((a, b) => a[0] - b[0]), '점 더하기'); return
+          }
           const step = e.shiftKey ? 0.1 : 0.01, d: Record<string, [number, number]> = { ArrowUp: [0, step], ArrowDown: [0, -step], ArrowRight: [step, 0], ArrowLeft: [-step, 0] }
           if (!(e.key in d)) return
           e.preventDefault(); const [dx, dy] = d[e.key]!
