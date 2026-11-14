@@ -143,3 +143,33 @@ test('VIEW-POS-01: 보기마다 구조 화면의 위치·확대를 따로 기억
   await page.getByRole('button',{name:'구조',exact:true}).click()
   await expect.poll(() => viewport.getAttribute('style')).toBe(moved) // 구조로 돌아오면 옮겨 둔 그대로
 })
+
+test('CW-904: 구조·나란히의 화면 위치·확대가 따로 남고, 앱을 다시 열어도(새로 고침) 섞이지 않고 그대로 · 실행 취소 기록은 늘지 않음 · 다른 작품에는 안 따라감', async ({ page }) => {
+  await page.goto('/?start=example')
+  const viewport = page.locator('.react-flow__viewport'), pane = page.locator('.react-flow__pane')
+  const drag = async (dx: number, dy: number) => { const box = (await pane.boundingBox())!; await page.mouse.move(box.x + 60, box.y + box.height - 60); await page.mouse.down(); await page.mouse.move(box.x + 60 + dx, box.y + box.height - 60 + dy, { steps: 8 }); await page.mouse.up() }
+  await page.getByRole('button',{name:'구조',exact:true}).click()
+  await expect.poll(() => viewport.getAttribute('style')).toContain('translate')
+  await drag(180, -90)
+  const structure = await viewport.getAttribute('style')
+  await page.getByRole('button',{name:'나란히',exact:true}).click()
+  await expect.poll(() => viewport.getAttribute('style')).not.toBe(structure)
+  await drag(-70, -40)
+  const split = await viewport.getAttribute('style')
+  expect(split).not.toBe(structure)
+  await expect(page.getByRole('button', { name: '실행 취소', exact: true })).toBeDisabled() // 화면을 옮긴 것은 작품 기록이 아님
+  // 앱을 다시 엶(같은 작품)
+  await page.goto('/?start=example')
+  await page.getByRole('button',{name:'구조',exact:true}).click()
+  await expect.poll(() => viewport.getAttribute('style')).toBe(structure)
+  await page.getByRole('button',{name:'나란히',exact:true}).click()
+  await expect.poll(() => viewport.getAttribute('style')).toBe(split)
+  await page.getByRole('button',{name:'구조',exact:true}).click()
+  await expect.poll(() => viewport.getAttribute('style')).toBe(structure) // 다녀와도 섞이지 않음
+  await expect(page.getByRole('button', { name: '실행 취소', exact: true })).toBeDisabled()
+  // 다른 작품은 자기 화면(처음이면 칸에 맞춤) — 앞 작품의 자리를 물려받지 않음
+  await page.goto('/?start=sim')
+  await page.getByRole('button',{name:'구조',exact:true}).click()
+  await expect.poll(() => viewport.getAttribute('style')).toContain('translate')
+  expect(await viewport.getAttribute('style')).not.toBe(structure)
+})

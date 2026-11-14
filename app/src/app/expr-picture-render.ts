@@ -28,6 +28,9 @@ export class ExprPictureRenderer {
   note = ''
   /** 식 글 → 이 앱이 만든 셰이더 프로그램(만들 수 없었으면 null — 이유는 note) */
   private programs = new Map<string, GpuProgram | null>()
+  /** CW-309 자원 계수기: 만든·지운 셰이더 프로그램 수(식을 여러 번 고쳐도 GPU에 쌓이지 않는지 시험용) */
+  readonly counters = { created: 0, released: 0 }
+  private dropPrograms(gl: WebGL2RenderingContext | null) { for (const p of this.programs.values()) if (p) { try { gl?.deleteProgram(p.program) } catch { /* 문맥을 잃음 */ } this.counters.released++ } this.programs.clear() }
   private canvas: HTMLCanvasElement | null = null
   private gl: WebGL2RenderingContext | null = null
   private cpu: HTMLCanvasElement | null = null
@@ -39,21 +42,24 @@ export class ExprPictureRenderer {
     if (!this.canvas) this.canvas = document.createElement('canvas')
     const gl = this.canvas.getContext('webgl2', { alpha: false, antialias: false, preserveDrawingBuffer: true })
     if (!gl) { this.glFailed = true; this.note = 'WebGL2를 쓸 수 없어 CPU로 그렸어요(낮은 해상도)'; return null }
-    this.gl = gl; this.programs.clear()
+    this.gl = gl; this.dropPrograms(null) // 새 문맥(옛 문맥의 프로그램은 문맥과 함께 사라짐 — 장부만 비움)
     return gl
   }
 
   private program(gl: WebGL2RenderingContext, source: string): GpuProgram | null {
     if (this.programs.has(source)) return this.programs.get(source) ?? null
-    if (this.programs.size > 32) this.programs.clear()
+    if (this.programs.size > 32) this.dropPrograms(gl) // 식을 계속 고치면 옛 프로그램이 쌓인다 → GPU에서 실제로 지움(CW-309)
     const made = (() => {
       const frag = pictureFragment(source)
       if (!frag.ok) { this.note = frag.why; return null }
-      const sh = (type: number, text: string) => { const s = gl.createShader(type)!; gl.shaderSource(s, text); gl.compileShader(s); return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : (this.note = `셰이더 컴파일 실패: ${String(gl.getShaderInfoLog(s)).slice(0, 160)}`, null) }
+      const sh = (type: number, text: string) => { const s = gl.createShader(type)!; gl.shaderSource(s, text); gl.compileShader(s); if (gl.getShaderParameter(s, gl.COMPILE_STATUS)) return s; this.note = `셰이더 컴파일 실패: ${String(gl.getShaderInfoLog(s)).slice(0, 160)}`; gl.deleteShader(s); return null }
       const vs = sh(gl.VERTEX_SHADER, VERTEX), fs = sh(gl.FRAGMENT_SHADER, frag.fragment)
-      if (!vs || !fs) return null
+      if (!vs || !fs) { if (vs) gl.deleteShader(vs); if (fs) gl.deleteShader(fs); return null }
       const pr = gl.createProgram()!; gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.linkProgram(pr)
-      if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { this.note = `셰이더 연결 실패: ${String(gl.getProgramInfoLog(pr)).slice(0, 160)}`; return null }
+      const linked = !!gl.getProgramParameter(pr, gl.LINK_STATUS)
+      gl.deleteShader(vs); gl.deleteShader(fs) // 연결이 끝나면 셰이더 물체는 필요 없음(프로그램이 쥐고 있는 동안만 살아 있음)
+      if (!linked) { this.note = `셰이더 연결 실패: ${String(gl.getProgramInfoLog(pr)).slice(0, 160)}`; gl.deleteProgram(pr); return null }
+      this.counters.created++
       return { program: pr, state: gl.getUniformLocation(pr, 'uState'), res: gl.getUniformLocation(pr, 'uRes') }
     })()
     this.programs.set(source, made)
@@ -100,7 +106,7 @@ export class ExprPictureRenderer {
     return drawn
   }
 
-  dispose() { this.gl?.getExtension('WEBGL_lose_context')?.loseContext(); this.programs.clear(); this.gl = null; this.canvas = null }
+  dispose() { this.dropPrograms(this.gl); this.gl?.getExtension('WEBGL_lose_context')?.loseContext(); this.gl = null; this.canvas = null }
 }
 
 /**
