@@ -14,6 +14,18 @@ const short = (sha: string) => `${sha.slice(0, 12)}…`
 const shortExpr = (e: string, max = 140) => e.length <= max ? e : `${e.slice(0, max)}… (전체 ${e.length}자)`
 const num = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 1 ? v.toFixed(2) : v.toPrecision(2))
 
+/**
+ * "Max 파일" 탭을 여는 신호. 외부 구조가 하나도 없을 때는 구조 화면에 탭 줄이 없다(기존 배치 그대로) — 사람이 이 신호를 낸 뒤에만 탭이 생긴다.
+ * 입구: 명령 검색 "Max 파일에서 원리 읽기" · 외부 연결 패널의 같은 이름 단추. 외부 구조가 하나라도 있으면 탭 줄에 늘 보인다.
+ */
+let maxFileN = 0
+const maxFileListeners = new Set<() => void>()
+export const maxFileTab = {
+  get: () => maxFileN,
+  open() { maxFileN++; maxFileListeners.forEach((f) => f()) },
+  subscribe(f: () => void) { maxFileListeners.add(f); return () => { maxFileListeners.delete(f) } },
+}
+
 interface Read {
   analysis: MaxpatAnalysis; found: MaxpatCandidates
   /** 어디서 읽었나: 'copy' = 데스크톱이 원본 옆에 만든 분석 사본(디스크 바이트 지문 있음) · 'picked' = 이 창에서 고른 파일의 글(읽기만 — 디스크 지문 없음) */

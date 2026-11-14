@@ -16,7 +16,7 @@ import type { DocumentStore } from '../model/history.ts'
 import { type KnowledgeRecord } from '../loop/blend-toe-knowledge.ts'
 import { BridgeLive, LiveClipMaker, LiveGrooveTaker, LiveInputTaker, MaxRuleTaker } from './structure-live-takers.tsx'
 import { PrincipleTaker } from './principle-taker.tsx'
-import { MaxpatFileTaker } from './maxpat-file-taker.tsx'
+import { MaxpatFileTaker, maxFileTab } from './maxpat-file-taker.tsx'
 
 const SOURCE_TEXT: Record<StructureSource, { name: string; unit: string; refs: string; empty: string }> = {
   td: { name: 'TouchDesigner', unit: 'OP', refs: '식 안의 op() 참조', empty: 'TD에서 설치 스크립트를 실행하면 결과 화면 그림을 만드는 실제 구조가 여기 보여요.' },
@@ -345,8 +345,11 @@ export function StructureArea({ ours, onTear, project, store, onPrinciple }: { o
   // R0-PICK-TRACE-01: 요청이 실은 경로는 그 출처의 구조 화면에만 넘긴다. 사람이 탭을 손으로 바꾸면 그 요청은 끝(되살아나지 않음).
   const want = request && request.path !== undefined && request.source === tab ? { n: request.n, path: request.path } : null
   const choose = (t: typeof tab) => { if (request) structureTabRequest.settle(request.n); setTab(t) }
-  // MAXPAT-FILE-ENTRY-01: "Max 파일"은 연결 없이도 쓰므로(파일에서 읽음) 탭 줄은 늘 보인다(ASSUMPTION — 자리·모양은 디자인 단계에서 다시)
-  if (!store && !td && !blender && !ableton && !maxp) return <>{ours}</>
+  // MAXPAT-FILE-ENTRY-01: "Max 파일"은 연결 없이도 쓴다(파일에서 읽음). 외부 구조가 없을 때의 배치는 그대로(탭 줄 없음) — 사람이 "Max 파일에서 원리 읽기"를 고른 뒤에만 탭이 생김
+  const maxFileAsked = useSyncExternalStore(maxFileTab.subscribe, maxFileTab.get)
+  const [maxFileSeen, setMaxFileSeen] = useState(0)
+  if (store && maxFileAsked !== maxFileSeen) { setMaxFileSeen(maxFileAsked); setTab('maxfile') }
+  if (!td && !blender && !ableton && !maxp && !(store && maxFileAsked > 0)) return <>{ours}</>
   return <div className="structure-area">
     <nav className="structure-tabs" aria-label="구조 고르기">
       <button aria-pressed={tab === 'ours'} onClick={() => choose('ours')}>우리 구조</button>
