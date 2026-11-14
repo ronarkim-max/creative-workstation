@@ -29,8 +29,15 @@ export class ExprPictureRenderer {
   /** 식 글 → 이 앱이 만든 셰이더 프로그램(만들 수 없었으면 null — 이유는 note) */
   private programs = new Map<string, GpuProgram | null>()
   /** CW-309 자원 계수기: 만든·지운 셰이더 프로그램 수(식을 여러 번 고쳐도 GPU에 쌓이지 않는지 시험용) */
-  readonly counters = { created: 0, released: 0 }
-  private dropPrograms(gl: WebGL2RenderingContext | null) { for (const p of this.programs.values()) if (p) { try { gl?.deleteProgram(p.program) } catch { /* 문맥을 잃음 */ } this.counters.released++ } this.programs.clear() }
+  /** released = GPU에 지우라고 실제로 보낸 것 · lost = 문맥과 함께 사라져 지울 수 없던 것(새 문맥·지우기 실패) — 독립 검토(Codex 11-14): 둘을 섞어 세지 않음 */
+  readonly counters = { created: 0, released: 0, lost: 0 }
+  private dropPrograms(gl: WebGL2RenderingContext | null) {
+    for (const p of this.programs.values()) if (p) {
+      if (!gl || gl.isContextLost()) { this.counters.lost++; continue }
+      try { gl.deleteProgram(p.program); this.counters.released++ } catch { this.counters.lost++ }
+    }
+    this.programs.clear()
+  }
   private canvas: HTMLCanvasElement | null = null
   private gl: WebGL2RenderingContext | null = null
   private cpu: HTMLCanvasElement | null = null
@@ -48,7 +55,7 @@ export class ExprPictureRenderer {
 
   private program(gl: WebGL2RenderingContext, source: string): GpuProgram | null {
     if (this.programs.has(source)) return this.programs.get(source) ?? null
-    if (this.programs.size > 32) this.dropPrograms(gl) // 식을 계속 고치면 옛 프로그램이 쌓인다 → GPU에서 실제로 지움(CW-309)
+    if (this.programs.size >= 32) this.dropPrograms(gl) // 식을 계속 고치면 옛 프로그램이 쌓인다 → GPU에서 실제로 지움(CW-309)
     const made = (() => {
       const frag = pictureFragment(source)
       if (!frag.ok) { this.note = frag.why; return null }

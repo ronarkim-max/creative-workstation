@@ -43,7 +43,7 @@ test('CW-506 과제 1 대체: 작업대에서 잘린 Push에 넣은 고정 값�
   await bench.getByRole('button', { name: /^돌려 보기/ }).click()
   await expect(bench.locator('.bench-series').first()).toBeVisible()
   await bench.getByRole('button', { name: '고친 대로 작품에 붙이기' }).click()
-  await expect(page.getByRole('status').filter({ hasText: '잘린 입력 1개는 작업대에서 넣은 고정 값으로' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: '잘린 입력 1개(Push)는 작업대에서 넣은 고정 값으로' })).toBeVisible()
   await expect(pasted(page)).toHaveCount(1); await expect(fixedNode(page)).toHaveCount(1)
   await expect(page.locator('.react-flow__edge')).not.toHaveCount(0)
   await page.keyboard.press('Control+z')

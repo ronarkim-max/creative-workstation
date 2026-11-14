@@ -49,8 +49,8 @@ export function libraryPaste({ store, workspace, fragmentStates, notify, setErro
       if (!r.ok) throw Error(`붙일 수 없어요: ${r.error.message}`)
       fragmentStates.insert(store, r.entry, plan.stateFor)
       workspace.setSelection(plan.ids.slice(0, 1))
-      const fixed = plan.ops.filter((o) => o.type === 'node.add' && String((o.args.node as { id: string }).id).startsWith('frag-const-')).length
-      notify(`고친 조각을 붙였어요 · 노드 ${plan.ids.length}개${fixed ? ` · 잘린 입력 ${fixed}개는 작업대에서 넣은 고정 값으로` : ''}${plan.stateFor.size ? ` · ${pendingStateNote(plan.stateFor.size)}` : ''} · 결과·다른 매체에 이으려면 구조에서 연결하세요 (Ctrl+Z로 되돌리기)`)
+      const fixed = plan.fixed.length
+      notify(`고친 조각을 붙였어요 · 노드 ${plan.ids.length}개${fixed ? ` · 잘린 입력 ${fixed}개(${plan.fixed.join(', ')})는 작업대에서 넣은 고정 값으로` : ''}${plan.stateFor.size ? ` · ${pendingStateNote(plan.stateFor.size)}` : ''} · 결과·다른 매체에 이으려면 구조에서 연결하세요 (Ctrl+Z로 되돌리기)`)
       showSplit()
     } catch (e) { setError(e instanceof Error ? e.message : '붙일 수 없어요.') }
   }

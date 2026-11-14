@@ -167,7 +167,7 @@ export interface PasteState {
 }
 export const LINEAGE_TAG = 'lineage:'
 export const lineageTag = (projectId: string, nodeId: NodeId, fingerprint: string) => `${LINEAGE_TAG}${projectId}:${nodeId}:${fingerprint}`.slice(0, 200)
-export function buildFragmentPaste(project: Project, ruleJson: string, edits: FragmentEdits, suffix: string, state: readonly StateSnapshot[], how: PasteState = {}): { ops: Op[]; ids: string[]; idOf: Map<NodeId, NodeId>; stateFor: Map<NodeId, StateSnapshot | StateRecord> } {
+export function buildFragmentPaste(project: Project, ruleJson: string, edits: FragmentEdits, suffix: string, state: readonly StateSnapshot[], how: PasteState = {}): { ops: Op[]; ids: string[]; idOf: Map<NodeId, NodeId>; stateFor: Map<NodeId, StateSnapshot | StateRecord>; fixed: string[] } {
   const plan = buildRulePaste(project, ruleJson, suffix)
   if (how.lineage) for (const op of plan.ops) if (op.type === 'node.add') { const n = op.args.node as GraphNode, orig = n.id.slice(0, n.id.length - suffix.length - 1); n.tags = [...(n.tags ?? []).filter((t) => !t.startsWith(LINEAGE_TAG)), lineageTag(how.lineage.projectId, orig, how.lineage.fingerprint)] }
   let rule: { nodes: GraphNode[] }
@@ -179,6 +179,7 @@ export function buildFragmentPaste(project: Project, ruleJson: string, edits: Fr
   for (const [nodeId, src] of Object.entries(edits.js ?? {})) { const id = idOf.get(nodeId); if (id) ops.push({ type: 'node.js.set', args: { nodeId: id, source: src } }) }
   // CW-506 대체 값: 작업대에서 돌려 본 고정 값을 붙인 것에도 그대로(미리 본 것과 붙인 것이 같게). 조절 입력만 — 다른 분야는 거절(작업대와 같은 말)
   const xs = Object.values(project.layout.nodes).map((p) => p.x), ys = Object.values(project.layout.nodes).map((p) => p.y)
+  const fixed: string[] = []
   ;(how.closure?.sockets ?? []).forEach((sk, i) => {
     const key = socketKey(sk.nodeId, sk.portId), v = edits.sockets?.[key], to = idOf.get(sk.nodeId)
     if (v === undefined || !to || how.linked?.has(key)) return
@@ -187,6 +188,7 @@ export function buildFragmentPaste(project: Project, ruleJson: string, edits: Fr
     const id = `frag-const-${suffix}-${i}`, n = exprNode(id, String(Math.round(v * 1e6) / 1e6)); n.label = `고정 값 → ${sk.label}`
     ops.push({ type: 'node.add', args: { node: n, position: { x: (xs.length ? Math.min(...xs) : 0) - 200, y: (ys.length ? Math.max(...ys) : 0) + 160 + i * 120 } } })
     ops.push({ type: 'edge.connect', args: { edge: { id: `${id}-edge`, source: { nodeId: id, portId: 'out' }, target: { nodeId: to, portId: sk.portId } }, replace: true } })
+    fixed.push(sk.label)
   })
   const dry = executeTransaction({ document: project, revision: 0 }, { id: 'frag-paste', label: 'check', origin: 'user', ops })
   if (!dry.ok) throw new Error(`붙일 수 없어요: ${dry.error.message}`)
@@ -202,7 +204,7 @@ export function buildFragmentPaste(project: Project, ruleJson: string, edits: Fr
       if (snap && fits(id, snap.key)) stateFor.set(id!, snap)
     }
   } else if (edits.useState !== false) for (const s of state) { const id = idOf.get(s.nodeId); if (fits(id, s.key)) stateFor.set(id!, s) }
-  return { ops, ids: plan.ids, idOf, stateFor }
+  return { ops, ids: plan.ids, idOf, stateFor, fixed }
 }
 
 // ---------- PD-05: 붙인 조각을 지금 작품의 다른 대상·매체에 다시 잇기 ----------

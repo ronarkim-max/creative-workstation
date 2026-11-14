@@ -59,6 +59,16 @@ describe('PK-04 공통 실행 계약', () => {
     expect(gone.nodes.find((n) => n.owner.engineId === 'blender')!.missing).toMatch(/\/CW_Tree가 없어요/)
   })
 
+  it('독립 검토(Codex 11-14): 외부에 잇힌 노드에 mock 표시가 붙어도 주인은 그 프로그램(가려지지 않음) — 근거는 구조에 있어도 HYPOTHESIS', () => {
+    const p = structuredClone(tree()), c = p.composition
+    const id = c.nodeOrder.find((i) => c.nodes[i]!.external?.program === 'blender')!
+    c.nodes[id]!.mock = true
+    const k = executionContract(p, { structures: { td, blender, max } }), n = k.nodes.find((x) => x.nodeId === id)!
+    expect(n.owner.engineId).toBe('blender'); expect(n.owner.objectPath).toBe('/CW_Tree')
+    expect(n.evidence).toBe('HYPOTHESIS')
+    expect(k.owners.mock ?? []).not.toContain(id)
+  })
+
   it('외부 값이 지금 없으면 값은 0이 아니라 null + 이유', () => {
     const p = tree()
     const reads = executionContract(p, { structures: { td, blender, max } }).nodes.filter((n) => n.role === 'read')

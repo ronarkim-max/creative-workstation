@@ -189,3 +189,15 @@ export function mergeNeeds(ours: Project, items: readonly MergeItem[], take: Rea
   }
   return out
 }
+
+/**
+ * CW-601 "어떤 버전을 왜 채택했는지 남는다"(독립 검토 Codex 11-14: 전에는 거래 이름이 "합치기: 이름"뿐 — 충돌을 어느 쪽으로 골랐는지 안 남음).
+ * 실행 취소 기록에 남는 거래 이름: 충돌마다 사람이 고른 쪽. "왜" = 사람이 골랐다는 것까지(이유를 지어내지 않음). 길면 자름(글자 120).
+ */
+export function mergeRecord(versionName: string, items: readonly MergeItem[], take: ReadonlySet<string>): string {
+  const conflicts = items.filter((it) => it.conflict)
+  if (!conflicts.length) return `합치기: ${versionName}`.slice(0, 120)
+  const theirs = conflicts.filter((it) => take.has(it.key)), kept = conflicts.length - theirs.length
+  const head = `합치기: ${versionName} · 충돌 ${conflicts.length}개 사람이 고름 — 버전 것 ${theirs.length} · 원래 유지 ${kept}`
+  return (theirs.length ? `${head} (버전 것: ${theirs.map((it) => it.label).join(', ')})` : head).slice(0, 120)
+}

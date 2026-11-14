@@ -10,7 +10,7 @@
 import { useState, useSyncExternalStore } from 'react'
 import type { DocumentStore, HistoryEntry } from '../model/history.ts'
 import type { useLibrary } from './library-hooks.ts'
-import { MAX_SKILLS } from '../loop/library.ts'
+import { MAX_SKILLS, unlinkSkill } from '../loop/library.ts'
 import { editValue, exampleBindings, recordedValueName, recordedValues, registerSkill, restoreSkill, roleCandidates, skillFromOps, testSkill, trashSkill, withGeneralize, type Bindings, type Skill } from '../loop/skill.ts'
 import { demoFrom, generalizeOf, linkPrinciples, mergeDemos, RULE_TEXT, skillCard, VALUE_RULES, type ValueRuleKind } from '../loop/skill-evidence.ts'
 import { pinStatus, previewSkill, skillTransaction, trialOf, withEvidence, type ApplyChoices, type Program, type SkillPreview } from '../loop/skill-apply.ts'
@@ -119,7 +119,7 @@ export function SkillTools({ store, library, selectedId, onError, onNotice, onPe
         </> })()}
     </>}
     {trash.length > 0 && <><button aria-expanded={showTrash} onClick={() => setShowTrash((x) => !x)}>휴지통 {trash.length}</button>
-      {showTrash && <ul aria-label="도구 휴지통">{trash.map((s) => <li key={s.id}>{s.name} <button onClick={() => setOne(s.id, restoreSkill)}>되살리기</button><button onClick={() => { library.commit({ ...library.state, skills: all.filter((x) => x.id !== s.id) }); onNotice(`완전히 지웠어요 · ${s.name}`) }}>완전히 지우기</button></li>)}</ul>}</>}
+      {showTrash && <ul aria-label="도구 휴지통">{trash.map((s) => <li key={s.id}>{s.name} <button onClick={() => setOne(s.id, restoreSkill)}>되살리기</button><button onClick={() => { library.commit(unlinkSkill({ ...library.state, skills: all.filter((x) => x.id !== s.id) }, s.id)); onNotice(`완전히 지웠어요 · ${s.name}`) }}>완전히 지우기</button></li>)}</ul>}</>}
   </section>
 }
 

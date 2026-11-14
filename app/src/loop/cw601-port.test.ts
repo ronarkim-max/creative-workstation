@@ -7,7 +7,7 @@ import { createDocumentStore } from '../model/history.ts'
 import type { Op } from '../model/commands.ts'
 import { simExampleProject, SIM_NODE_TEMPLATE_ID as SIM } from './particles.ts'
 import { exprNode } from './templates.ts'
-import { mergeOps, mergePlan } from './merge.ts'
+import { mergeOps, mergePlan, mergeRecord } from './merge.ts'
 
 let n = 0
 const tx = (ops: Op[]) => ({ id: `t${++n}`, label: 'x', origin: 'user' as const, ops })
@@ -45,5 +45,15 @@ describe('CW-601 같은 포트 충돌', () => {
     const r = mergeOps(ours.getCommittedState(), theirs.getSnapshot().document, items, new Set(items.map((i) => i.key)), new Set()); if (!r.ok) throw new Error(r.message)
     expect(ours.dispatch(tx(r.ops)).ok).toBe(true)
     expect(modSource(ours)).toEqual(['n-theirs']); expect(modSource(ours)).not.toContain(SIM)
+  })
+})
+
+describe('CW-601 채택 기록(독립 검토 Codex 11-14)', () => {
+  it('합치기 거래 이름에 충돌마다 사람이 고른 쪽이 남는다 — 충돌 없으면 예전 이름 그대로', () => {
+    const items = [{ kind: 'param', key: 'a', label: 'Mapper Amount', conflict: true }, { kind: 'param', key: 'b', label: 'Rate', conflict: true }, { kind: 'param', key: 'c', label: 'Seed', conflict: false }] as never
+    expect(mergeRecord('실험', items, new Set(['a', 'c']))).toBe('합치기: 실험 · 충돌 2개 사람이 고름 — 버전 것 1 · 원래 유지 1 (버전 것: Mapper Amount)')
+    expect(mergeRecord('실험', items, new Set(['c']))).toBe('합치기: 실험 · 충돌 2개 사람이 고름 — 버전 것 0 · 원래 유지 2')
+    expect(mergeRecord('실험', [] as never, new Set())).toBe('합치기: 실험')
+    expect(mergeRecord('긴 이름'.repeat(40), items, new Set(['a'])).length).toBeLessThanOrEqual(120)
   })
 })
