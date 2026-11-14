@@ -50,6 +50,7 @@ import { linksOf } from '../model/links.ts'
 import { useRouteRunner } from './route-runner.ts'
 import { layerStyles, mainPicture, type PictureMix } from '../loop/picture-mix.ts'
 import { externalHistory, makeUnifiedUndo, plugExternal } from './external-edits.ts'
+import { maxFileTab } from './maxpat-file-taker.tsx'
 import { structureStores, structureTabRequest, tdVersionsStore, tdViewStore } from '../loop/td-structure.ts'
 import { readViewPreferences, writeViewPreferences, shortcutView, TabArrival, refocusShownView, VIEW_CANVAS_KEYS, type View } from './view-preferences.ts'
 import { applyProposal, parseProject, serializeProject, type Experiment } from '../model/session.ts'
@@ -679,6 +680,7 @@ function WorkspaceApp() {
     { id: 'open', group: '파일', label: '작품 파일 열기', icon: icon(FolderOpen), keywords: ['open', 'json'], run: () => fileInput.current?.click() },
     ...(safety.hasPrevious ? [{ id: 'previous', group: '파일', label: '직전 작업 다시 열기', icon: icon(RotateCcw), run: safety.restorePrevious }] : []),
     ...CATALOG.map(([kind, label]) => ({ id: `add-${kind}`, group: '노드 추가', label, icon: icon(Plus), keywords: ['노드', '추가', 'add', kind], disabledWhy: notStarted ?? gestureWhy, run: () => addNode(kind) })),
+    { id: 'max-file', group: '외부', label: 'Max 파일에서 원리 읽기', icon: icon(FolderOpen), run: () => { setView('structure'); maxFileTab.open() } },
     { id: 'start-example', group: '작품 시작', label: '예제로 시작', icon: icon(Play), run: beginExample },
     { id: 'start-work1', group: '작품 시작', label: '작품 1로 시작', icon: icon(Play), run: beginFirstArtwork },
     { id: 'start-sim', group: '작품 시작', label: '입자 → 소리 예제로 시작', icon: icon(Play), run: beginSimExample },

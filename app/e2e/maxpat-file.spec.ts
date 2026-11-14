@@ -13,9 +13,15 @@ import { recordedAtLeast } from './wait.ts'
 const FIX = new URL('../src/loop/fixtures/maxpat/', import.meta.url)
 const file = (name: string) => ({ name, mimeType: 'application/json', buffer: readFileSync(new URL(name, FIX)) })
 
+/** 입구 1: 명령 검색 "Max 파일에서 원리 읽기"(구조 화면으로 옮기고 탭을 엶). 외부 구조가 없을 때는 그 전까지 탭 줄이 없다(기존 배치 그대로). */
 async function openMaxFileTab(page: Page) {
   await page.getByRole('button', { name: '구조', exact: true }).click()
-  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: 'Max 파일', exact: true }).click()
+  await expect(page.getByRole('navigation', { name: '구조 고르기' })).toHaveCount(0)
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await page.getByRole('button', { name: '명령 검색' }).click()
+  await page.getByRole('combobox', { name: '명령 검색' }).fill('Max 파일에서 원리 읽기')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: 'Max 파일', exact: true })).toHaveAttribute('aria-pressed', 'true')
   return page.getByTestId('maxpat-file-taker')
 }
 async function otherWork(page: Page) {
@@ -103,7 +109,12 @@ test('MAXPAT-FILE-ENTRY-01: Max 파일 읽기 → 원리 후보(100개 견줌·�
 
 test('MAXPAT-FILE-ENTRY-01: gen~ 목소리를 식 소리로 넣으면 결과 소리에 이어진다 · 깨진 파일은 읽지 않고 이유를 말한다', async ({ page }) => {
   await page.goto('/?start=example')
-  const box = await openMaxFileTab(page)
+  // 입구 2: 외부 연결 패널의 단추
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  const ext = page.getByRole('region', { name: '외부 연결' })
+  if (!await ext.getByRole('button', { name: 'Max 파일에서 원리 읽기' }).isVisible().catch(() => false)) await ext.locator('summary').first().click()
+  await ext.getByRole('button', { name: 'Max 파일에서 원리 읽기' }).click()
+  const box = page.getByTestId('maxpat-file-taker')
   await box.getByLabel('Max 파일 읽기').setInputFiles([file('broken.maxpat')])
   await expect(box.getByTestId('maxpat-note')).toContainText('못 읽었어요'); await expect(box.getByTestId('maxpat-candidates')).toHaveCount(0)
   // 이웃 파일을 함께 고르면 같이 읽는다(poly~ 목소리)
