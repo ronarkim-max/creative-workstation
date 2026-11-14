@@ -78,7 +78,7 @@ export function cutFragment(p: Project, producers: readonly NodeId[], ruleNodes:
 }
 
 /** 조각 작업대에서 사람이 고친 것: 값 · 식 · 소켓의 고정 값(없으면 0 = 안 이음) */
-export interface FragmentEdits { params?: Record<NodeId, Record<string, number>>; code?: Record<NodeId, string>; sockets?: Record<string, number>; useState?: boolean }
+export interface FragmentEdits { params?: Record<NodeId, Record<string, number>>; code?: Record<NodeId, string>; /** JS-BOX-REPLAY-02: 자유 코드 노드의 고친 글(격리 상자·읽고 승인 규칙은 그대로 — 여기서는 글만 바꿈) */ js?: Record<NodeId, string>; sockets?: Record<string, number>; useState?: boolean }
 export const socketKey = (nodeId: NodeId, portId: string) => `${nodeId}.${portId}`
 
 /**
@@ -128,6 +128,7 @@ export function fragmentProject(ruleJson: string, closure: Pick<Closure, 'socket
   })
   for (const [nodeId, ps] of Object.entries(edits.params ?? {})) for (const [paramId, v] of Object.entries(ps)) ops.push({ type: 'param.set', args: { nodeId, paramId, base: v } })
   for (const [nodeId, src] of Object.entries(edits.code ?? {})) { const r = parseExpr(src, { picture: base.composition.nodes[nodeId]?.kind === 'visual' }); if (!r.ok) { problems.push(`식 ${r.at}번째 글자: ${r.error}`); continue } ops.push({ type: 'node.code.set', args: { nodeId, source: src } }) }
+  for (const [nodeId, src] of Object.entries(edits.js ?? {})) if (rule.nodes.some((n) => n.id === nodeId && n.js)) ops.push({ type: 'node.js.set', args: { nodeId, source: src } })
   const r = executeTransaction({ document: base, revision: 0 }, { id: 'fragment', label: '조각 작업대', origin: 'user', ops })
   if (!r.ok) return { project: base, problems: [...problems, r.error.message] }
   return { project: r.state.document, problems }
@@ -171,6 +172,7 @@ export function buildFragmentPaste(project: Project, ruleJson: string, edits: Fr
   const ops = [...plan.ops]
   for (const [nodeId, ps] of Object.entries(edits.params ?? {})) { const id = idOf.get(nodeId); if (id) for (const [paramId, v] of Object.entries(ps)) ops.push({ type: 'param.set', args: { nodeId: id, paramId, base: v } }) }
   for (const [nodeId, src] of Object.entries(edits.code ?? {})) { const id = idOf.get(nodeId); if (id) ops.push({ type: 'node.code.set', args: { nodeId: id, source: src } }) }
+  for (const [nodeId, src] of Object.entries(edits.js ?? {})) { const id = idOf.get(nodeId); if (id) ops.push({ type: 'node.js.set', args: { nodeId: id, source: src } }) }
   const dry = executeTransaction({ document: project, revision: 0 }, { id: 'frag-paste', label: 'check', origin: 'user', ops })
   if (!dry.ok) throw new Error(`붙일 수 없어요: ${dry.error.message}`)
   const stateFor = new Map<NodeId, StateSnapshot | StateRecord>()
