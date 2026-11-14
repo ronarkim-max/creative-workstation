@@ -12,6 +12,8 @@ import { ShadowRuntime, type LatePolicy, type Ticket } from '../loop/shadow.ts'
 import { resultClock } from './result-clock.ts'
 
 export type ApplyWhen = 'beat' | 'bar'
+/** EXP-SAMPLE-SCHED-01(실험 브랜치): 시험이 심어 둔 관찰 함수가 있으면 예약·적용 순간을 알림(결과 시계 값) — 없으면 아무 일 없음 */
+const probe = (e: { kind: 'armed' | 'committed' | 'other'; id: string; resultNow: number; target?: number }) => { try { (globalThis as unknown as { __cwExpProbe?: (x: typeof e) => void }).__cwExpProbe?.(e) } catch { /* 관찰은 앱을 막지 않음 */ } }
 const runtimes = new WeakMap<DocumentStore, ShadowRuntime>()
 const runtimeOf = (store: DocumentStore) => { let r = runtimes.get(store); if (!r) { r = new ShadowRuntime(store); runtimes.set(store, r) } return r }
 
@@ -29,10 +31,12 @@ export function scheduleAt(store: DocumentStore, tx: Transaction, when: ApplyWhe
   if (t.state === 'failed') return { ok: false, reason: t.problem ?? '준비하지 못했어요(작품 그대로)' }
   const armed = rt.arm(t.id, { kind: 'boundary', every }, now, late)
   if (!armed) return { ok: false, reason: '예약하지 못했어요' }
+  probe({ kind: 'armed', id: t.id, resultNow: now, ...(armed.target !== undefined ? { target: armed.target } : {}) })
   const off = resultClock.on((tt) => {
     for (const x of rt.tick(tt)) {
       if (x.id !== t.id) continue
       off()
+      probe({ kind: x.state === 'committed' ? 'committed' : 'other', id: x.id, resultNow: tt })
       const at = (s?: { value: number }) => (s ? `${s.value.toFixed(2)}초` : '?')
       const late = x.times.lateBy ?? 0, moved = x.times.deferred ? ` · ${x.times.deferred}번 미룬 뒤` : ''
       onDone(x, x.state === 'committed' ? `적용했어요 — 목표 ${at(x.times.target)} · 실제 ${at(x.times.committed)}${late >= 0.005 ? `(+${late.toFixed(2)}초 — 화면 바퀴가 그때 닿음)` : ''}${moved} · 실행 취소 한 칸`

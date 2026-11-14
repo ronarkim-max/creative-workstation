@@ -2,9 +2,9 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { checkRequest, checkResult } from './sched-msg.ts'
+import { checkRequest, checkResult } from '../src/loop/sched-msg.ts'
 
-const DIR = join(new URL('../../../', import.meta.url).pathname, 'experiments/sample-sched/contract/fixtures')
+const DIR = join(new URL('../../', import.meta.url).pathname, 'experiments/sample-sched/contract/fixtures')
 const files = readdirSync(DIR).filter((f) => f.endsWith('.json'))
 const load = (f: string) => JSON.parse(readFileSync(join(DIR, f), 'utf8')) as unknown
 const check = (f: string, x: unknown) => (f.includes('req-') ? checkRequest(x) : checkResult(x))

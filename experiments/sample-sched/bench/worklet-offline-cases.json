@@ -1,0 +1,233 @@
+{
+ "when": "2026-11-14T13:30:08.529Z",
+ "grade": "e2e 실험(Chromium · 이 기계)",
+ "sampleRate": 48000,
+ "frames": 96000,
+ "cases": [
+  {
+   "name": "정시 블록 가운데",
+   "results": [
+    {
+     "v": 1,
+     "actualFrame": 24000,
+     "deferred": 0,
+     "reason": null,
+     "requestId": "a",
+     "graphVersion": 1,
+     "clockEpoch": 0,
+     "targetFrame": 24000,
+     "status": "applied"
+    }
+   ]
+  },
+  {
+   "name": "정시 블록 경계 + 같은 샘플 index",
+   "results": [
+    {
+     "v": 1,
+     "actualFrame": 25600,
+     "deferred": 0,
+     "reason": null,
+     "requestId": "b",
+     "graphVersion": 1,
+     "clockEpoch": 0,
+     "targetFrame": 25600,
+     "status": "applied"
+    },
+    {
+     "v": 1,
+     "actualFrame": 25600,
+     "deferred": 0,
+     "reason": null,
+     "requestId": "c",
+     "graphVersion": 1,
+     "clockEpoch": 0,
+     "targetFrame": 25600,
+     "status": "applied"
+    }
+   ]
+  },
+  {
+   "name": "늦음 defer → 다음 경계 48000",
+   "results": [
+    {
+     "v": 1,
+     "actualFrame": 48000,
+     "deferred": 1,
+     "reason": "late: 닿은 샘플 28800 > 목표 24000 — 다음 경계로",
+     "requestId": "d",
+     "graphVersion": 1,
+     "clockEpoch": 0,
+     "targetFrame": 24000,
+     "status": "deferred-applied"
+    }
+   ]
+  },
+  {
+   "name": "늦음 cancel → 원본 그대로",
+   "results": [
+    {
+     "v": 1,
+     "actualFrame": null,
+     "deferred": 0,
+     "reason": "late: 닿은 샘플 28800 > 목표 24000 — 취소(원본 유지)",
+     "requestId": "e",
+     "graphVersion": 1,
+     "clockEpoch": 0,
+     "targetFrame": 24000,
+     "status": "late-cancelled"
+    }
+   ]
+  },
+  {
+   "name": "늦음 asap → 닿은 첫 샘플",
+   "results": [
+    {
+     "v": 1,
+     "actualFrame": 28800,
+     "deferred": 0,
+     "reason": "late: 닿은 샘플 28800 > 목표 24000 — 가능한 즉시",
+     "requestId": "f",
+     "graphVersion": 1,
+     "clockEpoch": 0,
+     "targetFrame": 24000,
+     "status": "applied"
+    }
+   ]
+  },
+  {
+   "name": "늦음 defer인데 경계 없음 → 취소",
+   "results": [
+    {
+     "v": 1,
+     "actualFrame": null,
+     "deferred": 0,
+     "reason": "late: 닿은 샘플 28800 > 목표 24000 — 취소(원본 유지)",
+     "requestId": "g",
+     "graphVersion": 1,
+     "clockEpoch": 0,
+     "targetFrame": 24000,
+     "status": "late-cancelled"
+    }
+   ]
+  },
+  {
+   "name": "겹친 요청 → 한 번만",
+   "results": [
+    {
+     "v": 1,
+     "actualFrame": null,
+     "deferred": 0,
+     "reason": "duplicate: 같은 requestId가 이미 있음",
+     "requestId": "h",
+     "graphVersion": 1,
+     "clockEpoch": 0,
+     "targetFrame": 31000,
+     "status": "duplicate"
+    },
+    {
+     "v": 1,
+     "actualFrame": 30000,
+     "deferred": 0,
+     "reason": null,
+     "requestId": "h",
+     "graphVersion": 1,
+     "clockEpoch": 0,
+     "targetFrame": 30000,
+     "status": "applied"
+    }
+   ]
+  },
+  {
+   "name": "적용 전 취소",
+   "results": [
+    {
+     "v": 1,
+     "actualFrame": null,
+     "deferred": 0,
+     "reason": null,
+     "requestId": "i",
+     "graphVersion": 1,
+     "clockEpoch": 0,
+     "targetFrame": 60000,
+     "status": "cancelled"
+    }
+   ]
+  },
+  {
+   "name": "적용 뒤 취소 → 거절(이미 적용)",
+   "results": [
+    {
+     "v": 1,
+     "actualFrame": 12800,
+     "deferred": 0,
+     "reason": null,
+     "requestId": "j",
+     "graphVersion": 1,
+     "clockEpoch": 0,
+     "targetFrame": 12800,
+     "status": "applied"
+    },
+    {
+     "v": 1,
+     "actualFrame": null,
+     "deferred": 0,
+     "reason": "already-applied: 이미 끝난 예약",
+     "requestId": "j",
+     "graphVersion": 1,
+     "clockEpoch": 0,
+     "targetFrame": 0,
+     "status": "rejected"
+    }
+   ]
+  },
+  {
+   "name": "옛 세대(장치 다시 시작 뒤 처리기 세대 1)",
+   "results": [
+    {
+     "v": 1,
+     "actualFrame": null,
+     "deferred": 0,
+     "reason": "stale-epoch: 이 처리기 세대 1",
+     "requestId": "k",
+     "graphVersion": 1,
+     "clockEpoch": 0,
+     "targetFrame": 30000,
+     "status": "stale-epoch"
+    }
+   ]
+  },
+  {
+   "name": "옛 판(지금 판 5 > 예약 판 1)",
+   "results": [
+    {
+     "v": 1,
+     "actualFrame": null,
+     "deferred": 0,
+     "reason": "stale-graph: 지금 판 5 > 예약 판 1",
+     "requestId": "l",
+     "graphVersion": 1,
+     "clockEpoch": 0,
+     "targetFrame": 30000,
+     "status": "stale-graph"
+    }
+   ]
+  },
+  {
+   "name": "모르는 판 v2 → 거절",
+   "results": [
+    {
+     "v": 1,
+     "actualFrame": null,
+     "deferred": 0,
+     "reason": "schema-version: 모르는 판 2",
+     "requestId": "m",
+     "graphVersion": 0,
+     "clockEpoch": 0,
+     "targetFrame": 0,
+     "status": "rejected"
+    }
+   ]
+  }
+ ]
+}

@@ -2,10 +2,11 @@ import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vitest/config'
 import { TAP_WORKLET } from './src/worklets/cw-tap.ts'
 import { EXPR_VOICE_WORKLET } from './src/worklets/cw-expr-voice.ts'
+import { SCHED_FM_WORKLET } from './src/worklets/cw-sched-fm.ts'
 
 /** 소리 처리기를 앱 자신의 파일로 내보낸다(빌드: assets/*-worklet.js · 개발 서버: 같은 주소로 응답). blob:/data: 아님 → 배포본 CSP 'self' 안 */
 function cwWorklets(): Plugin {
-  const files: Record<string, string> = { 'cw-tap-worklet.js': TAP_WORKLET, 'cw-expr-voice-worklet.js': EXPR_VOICE_WORKLET }
+  const files: Record<string, string> = { 'cw-tap-worklet.js': TAP_WORKLET, 'cw-expr-voice-worklet.js': EXPR_VOICE_WORKLET, 'cw-sched-fm-worklet.js': SCHED_FM_WORKLET /* EXP-SAMPLE-SCHED-01 실험 */ }
   return {
     name: 'cw-worklets',
     configureServer(server) {
