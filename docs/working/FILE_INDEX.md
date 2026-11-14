@@ -1,11 +1,11 @@
 # 파일 색인 (CW-001) — 기계가 만든 목록
 
-기준: 커밋 `27acf34` 위의 작업 트리 · git이 따라가는 파일 996개(이 색인 파일 자신은 뺌) · 만든 도구 `app/tools/file-index.ts`(`--check`로 지금 트리와 견줌).
+기준: 커밋 `b17c0cc` 위의 작업 트리 · git이 따라가는 파일 998개(이 색인 파일 자신은 뺌) · 만든 도구 `app/tools/file-index.ts`(`--check`로 지금 트리와 견줌).
 
 **읽는 법(혼동하지 않게):** "종류"는 도구가 바이트를 읽어 잰 것이다 — text(앞 8KB에 0 바이트 없음) · binary · unread(읽기 오류, 이유를 적음).
 **이 색인은 "내용을 누가 검토·검증했다"는 뜻이 아니다.** 검증된 내용은 시험 목록(`app/test-inventory.json`)과 `STATUS_REGISTRY.md`가 따로 말한다. 무시된 파일·빌드 산출물·외부 자료는 여기 없다(미조회).
 
-합계: text 911 · binary 85 · unread 0
+합계: text 913 · binary 85 · unread 0
 
 | 폴더(둘째 단계까지) | 파일 수 |
 |---|---|
@@ -15,7 +15,7 @@
 | app/.gitignore | 1 |
 | app/.oxlintrc.json | 1 |
 | app/README.md | 1 |
-| app/e2e | 63 |
+| app/e2e | 64 |
 | app/e2e-electron | 4 |
 | app/fixtures | 10 |
 | app/index.html | 1 |
@@ -25,7 +25,7 @@
 | app/playwright.packaged.config.ts | 1 |
 | app/public | 1 |
 | app/pw-cw004.config.ts | 1 |
-| app/src | 398 |
+| app/src | 399 |
 | app/test-inventory.json | 1 |
 | app/tools | 35 |
 | app/tsconfig.app.json | 1 |
@@ -135,6 +135,7 @@
 | `app/e2e/causal-recorded.spec.ts` | text | 4895 |
 | `app/e2e/cw309-resources.spec.ts` | text | 4900 |
 | `app/e2e/cw604-tool-missing.spec.ts` | text | 4571 |
+| `app/e2e/cw906-typing.spec.ts` | text | 3263 |
 | `app/e2e/dock.spec.ts` | text | 4054 |
 | `app/e2e/expr-closure.spec.ts` | text | 4708 |
 | `app/e2e/expr-memory.spec.ts` | text | 4713 |
@@ -413,6 +414,7 @@
 | `app/src/loop/cw1002-limits.test.ts` | text | 7611 |
 | `app/src/loop/cw307-units.test.ts` | text | 4019 |
 | `app/src/loop/cw309-resources.test.ts` | text | 3699 |
+| `app/src/loop/cw504-open-kinds.test.ts` | text | 3541 |
 | `app/src/loop/cw601-port.test.ts` | text | 4446 |
 | `app/src/loop/cw603-media.test.ts` | text | 4980 |
 | `app/src/loop/evidence-observer.test.ts` | text | 2649 |
