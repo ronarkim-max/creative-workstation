@@ -40,7 +40,9 @@ test('@realtime 빈 작품 → 트랙 추가 → 스텝 → FM·원샷 실제 �
   expect(p.missed).toBe(0)
   for (const a of p.applied) expect(a.actual).toBe(a.target)
   // 두 트랙 모두 실제로 소리를 냄(엔진 미터 — 섞기 전 트랙 피크)
-  await expect.poll(async () => { const r = (await probe(page)).report; return r ? r.meters.filter(([, v]) => v > 0.01).length : 0 }, { timeout: 5000 }).toBe(2)
+  // 보고마다 미터는 그 구간(약 85ms)의 피크 — 두 트랙이 같은 구간에 울리지 않을 수 있어(첫 전체 검사에서 한 번 흔들림), 보고를 모아 트랙마다 한 번이라도 소리가 났는지
+  const sounded = new Set<string>()
+  await expect.poll(async () => { const r = (await probe(page)).report; for (const [id, v] of r?.meters ?? []) if (v > 0.01) sounded.add(id); return sounded.size }, { timeout: 5000, intervals: [50] }).toBe(2)
   await page.getByRole('button', { name: '정지' }).click()
   await expect.poll(async () => (await probe(page)).report?.voices ?? -1, { timeout: 5000 }).toBe(0)
 
