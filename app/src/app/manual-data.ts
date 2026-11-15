@@ -92,7 +92,7 @@ const ENTRIES: Readonly<Record<ManualId, Readonly<ManualEntry>>> = Object.freeze
   real: Object.freeze({
     id: 'real',
     title: '실제 구조(TouchDesigner·Blender)',
-    body: '구조 보기의 "TouchDesigner 실제 구조"·"Blender 실제 구조" 탭은 결과를 만드는 실제 OP·물체·모디파이어와 값·식을 보여 주고, 고정 값은 바로 바꿀 수 있습니다(식·드라이버는 잠금). 단계를 골라 라이브러리로 뜯고(Ctrl·Shift+클릭으로 위쪽 단계를 함께), 아래 시간 막대(확대·옮기기 · 앱이 한 일과 그 프로그램에서 직접 바뀐 순간을 따로 표시)에서 지난 순간을 골라 "이 순간부터 다시"로 복사본을 만들 수 있습니다. "이 파일의 원리"는 열어 둔 장면·네트워크의 생성 관계를 읽기만 해서 원리 후보로 보여 주고 작품에 식 노드로 넣습니다. Max·Ableton Live는 전용 다리 패치·장치를 열어 두면 "Max 실제 구조"·"Ableton 실제 구조" 탭이 생깁니다.',
+    body: 'TouchDesigner·Blender·Max는 뒤에서 실행·연결이 유지되고(외부 연결 패널 "뒤에서 켜기"), 편집 탭은 결과 요소나 구조 보기의 "세부 수정"을 누를 때만 열리고(닫아도 실행·연결은 그대로), "TouchDesigner 실제 구조"·"Blender 실제 구조" 탭은 결과를 만드는 실제 OP·물체·모디파이어와 값·식을 보여 주고, 고정 값은 바로 바꿀 수 있습니다(식·드라이버는 잠금). 단계를 골라 라이브러리로 뜯고(Ctrl·Shift+클릭으로 위쪽 단계를 함께), 아래 시간 막대(확대·옮기기 · 앱이 한 일과 그 프로그램에서 직접 바뀐 순간을 따로 표시)에서 지난 순간을 골라 "이 순간부터 다시"로 복사본을 만들 수 있습니다. "이 파일의 원리"는 열어 둔 장면·네트워크의 생성 관계를 읽기만 해서 원리 후보로 보여 주고 작품에 식 노드로 넣습니다. Max·Ableton Live는 전용 다리 패치·장치를 열어 두면 "Max 실제 구조"·"Ableton 실제 구조" 탭이 생깁니다.',
   }),
   library: Object.freeze({
     id: 'library',

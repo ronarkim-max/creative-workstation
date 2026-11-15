@@ -8,6 +8,7 @@ import { structureStores } from '../loop/td-structure.ts'
 import { appNotice } from './app-notice.ts'
 import type { CreativeConnections } from './connections.ts'
 import { liveInputs, liveInputTargets } from '../loop/live-input.ts'
+import { appRunStore } from '../loop/app-run.ts'
 import type { Project } from '../model/types.ts'
 
 export type BridgeKey = 'ableton' | 'max'
@@ -35,13 +36,17 @@ export function useBridges(): void {
       offs.push(onStructure?.((s) => structureStores[k].set(s)) ?? (() => {}))
       offs.push(onValues?.((v) => { now[k] = { ...now[k], values: v, at: Date.now() }; emit() }) ?? (() => {}))
       offs.push(onState?.((st) => {
-        if (st === 'connected' || st === 'waiting') { now[k] = { ...now[k], state: st, connects: now[k].connects + (st === 'connected' ? 1 : 0) }; emit(); if (st === 'connected') appNotice(`${NAME[k]}에 연결됐어요 — 구조 화면에 ${NAME[k]} 실제 구조 탭`) }
+        if (st === 'connected' || st === 'waiting') { now[k] = { ...now[k], state: st, connects: now[k].connects + (st === 'connected' ? 1 : 0) }; emit(); if (st === 'connected') appNotice(`${NAME[k]}에 연결됐어요 — 뒤에서 연결 유지 · 편집은 구조 화면의 "${NAME[k]} 실제 구조 · 세부 수정"`) }
         else appNotice(st.startsWith('refused:wrong-program') ? `${NAME[k]} 포트로 다른 프로그램(${st.slice(22)})이 붙으려 해서 받지 않았어요 — Live에서 지운 옛 CW Bridge 장치가 아직 살아 있으면 Live 세트를 새로 열면 사라져요` : st.startsWith('refused:malformed') ? `${NAME[k]}에서 온 메시지 모양이 틀려 그 연결을 끊었어요(${st.slice(18)}) — 다시 붙으면 이어져요` : `${NAME[k]} 포트로 받지 않은 연결이 왔어요(${st.slice(8)}) — ${NAME[k]} 쪽 연결 파일이 옛것이거나 다른 프로그램`)
       }) ?? (() => {}))
       now[k] = { ...now[k], state: 'waiting' }; emit()
       start().catch((e: unknown) => appNotice(`${NAME[k]} 연결 포트를 열 수 없어요: ${e instanceof Error ? e.message : String(e)}`))
     }
     if (c?.onAbletonWatch) offs.push(c.onAbletonWatch((w) => liveInputs.values(w)))
+    // APP-RUN-01: 외부 앱 실행·연결 상태(편집 탭과 무관하게 앱이 켜져 있는 동안 계속) — 끊기면 알림(앱의 다리가 스스로 다시 붙음, 우리 포트는 켜질 때부터 계속 기다림)
+    if (c?.onAppRunState) offs.push(c.onAppRunState((l) => appRunStore.set(l)))
+    if (c?.onAppRunReconnect) offs.push(c.onAppRunReconnect((a) => appNotice(`${appRunStore.of(a)?.label ?? a} 연결이 끊겨 다시 잇는 중이에요 — 앱 쪽 다리가 스스로 다시 붙어요(오래 안 되면 앱을 다시 켜요)`)))
+    void c?.appRunStatus?.().then((l) => appRunStore.set(l)).catch(() => undefined)
     if (c) {
       wire('ableton', c.startAbleton?.bind(c), c.onAbletonStructure?.bind(c), c.onAbletonValues?.bind(c), c.onAbletonState?.bind(c))
       wire('max', c.startMax?.bind(c), c.onMaxStructure?.bind(c), c.onMaxValues?.bind(c), c.onMaxState?.bind(c))

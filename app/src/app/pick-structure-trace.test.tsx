@@ -54,7 +54,7 @@ const pickFront = async () => {
 const showInStructure = (panel: HTMLElement, path: string) => {
   const row = panel.querySelector<HTMLElement>(`li[data-path="${path}"]`)
   expect(row).not.toBeNull()
-  fireEvent.click(within(row!).getByRole('button', { name: '구조에서 보기' }))
+  fireEvent.click(within(row!).getByRole('button', { name: '세부 수정' }))
 }
 const params = () => document.querySelector<HTMLElement>('.td-params:not(.muted)')
 const structure = () => screen.getByRole('region', { name: 'Blender 구조' })

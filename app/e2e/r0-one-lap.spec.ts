@@ -158,7 +158,7 @@ test('R0 외부 한 걸음(가짜 데스크톱): Blender 그림에서 고르기 
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
   const panel = page.getByTestId('blender-pick')
   await expect(panel.locator('header')).toContainText('Front')
-  await panel.locator('li[data-path="/Front"]').getByRole('button', { name: '구조에서 보기' }).click()
+  await panel.locator('li[data-path="/Front"]').getByRole('button', { name: '세부 수정' }).click()
   const params = page.getByLabel('Front 매개변수')
   await expect(params.locator('strong').first()).toHaveText('/Front') // 다시 찾아 누르지 않음
   await params.getByRole('button', { name: '라이브러리로 뜯기' }).click()
