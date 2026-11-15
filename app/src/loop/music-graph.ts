@@ -39,9 +39,11 @@ export function engineGraph(music: MusicSection, seg?: { tick: number; frame: nu
 
 export interface EngineRack {
   policy: string
-  mods: { id: string; type: string; bypass: boolean; p: number[]; names: string[]; nin: number; nout: number; con: boolean[]; outCon: boolean[]; bus: number[]; stIn: boolean[]; stOut: boolean[]; inIx: Record<string, number>; outIx: Record<string, number>; sample?: string }[]
+  mods: { id: string; type: string; bypass: boolean; p: number[]; names: string[]; nin: number; nout: number; con: boolean[]; outCon: boolean[]; bus: number[]; stIn: boolean[]; stOut: boolean[]; inIx: Record<string, number>; outIx: Record<string, number>; sample?: string; members?: number }[]
   cables: { id: string; fm: number; fo: number; tm: number; ti: number; atten: number; offset: number; slew: number; shape: number; back: boolean }[]
   order: number[]
+  /** qmap 슬롯 → 대상 모듈 값(q = qmap 모듈 순번, slot 0..15, tm = 대상 모듈 순번, tp = 값 순번, 범위·로그·정수) */
+  maps: { q: number; slot: number; tm: number; tp: number; lo: number; hi: number; log: boolean; int: boolean }[]
 }
 const BUS_CODE: Record<string, number> = { pitch: 1, gate: 2, vel: 3, trig: 4, clock: 5 }
 
@@ -57,9 +59,17 @@ export function engineRack(r: MusicRack): EngineRack {
     if (fo < 0 || tp < 0) return []
     return [{ id: c.id, fm: fi, fo, tm: ti, ti: tp, atten: c.atten ?? 1, offset: c.offset ?? 0, slew: c.slew ?? 0, shape: c.shape ?? 0, back: false }]
   })
+  // qmap 가리킴(MUSIC-RACK 묶음 E): 안정 ID로 풀어 순번으로 · 대상이 qmap 뒤에 계산되게 실행 순서에 넣음
+  const maps = mods.flatMap((m, q) => m.type !== 'qmap' ? [] : (m.map ?? []).flatMap((e) => {
+    const tm = mi.get(e.m); if (tm === undefined || tm === q) return []
+    const td = rackDef(mods[tm]!.type)!, tp = td.params.findIndex((x) => x.id === e.p); if (tp < 0) return []
+    const pd = td.params[tp]!
+    return [{ q, slot: e.slot - 1, tm, tp, lo: pd.min, hi: pd.max, log: !!pd.log, int: !!(pd.int || pd.choices) }]
+  }))
   const rank = (i: number) => { const m = mods[i]!; return m.row * 1000 + m.x }
   const indeg = mods.map(() => 0), adj = mods.map(() => [] as number[])
   for (const c of cables) if (c.fm !== c.tm) { indeg[c.tm]!++; adj[c.fm]!.push(c.tm) }
+  for (const e of maps) { indeg[e.tm]!++; adj[e.q]!.push(e.tm) }
   const order: number[] = [], done = new Set<number>()
   const ready = mods.map((_, i) => i).filter((i) => indeg[i] === 0)
   while (order.length < mods.length) {
@@ -73,7 +83,7 @@ export function engineRack(r: MusicRack): EngineRack {
   const pos = new Map(order.map((i, k) => [i, k]))
   for (const c of cables) c.back = pos.get(c.fm)! >= pos.get(c.tm)!
   return {
-    policy: r.policy, order, cables,
+    policy: r.policy, order, cables, maps,
     mods: mods.map((m, i) => {
       const d = rackDef(m.type)!
       const hasIn = d.ins.map((p) => cables.some((c) => c.tm === i && c.ti === d.ins.indexOf(p)))
@@ -83,6 +93,7 @@ export function engineRack(r: MusicRack): EngineRack {
         con: d.ins.map((_, k) => hasIn[k]! || bus[k]! > 0), outCon: d.outs.map((_, k) => cables.some((c) => c.fm === i && c.fo === k)), bus,
         stIn: d.ins.map((p) => !!p.stereo), stOut: d.outs.map((p) => !!p.stereo), inIx: Object.fromEntries(d.ins.map((p, k) => [p.id, k])), outIx: Object.fromEntries(d.outs.map((p, k) => [p.id, k])),
         ...(m.sample ? { sample: m.sample } : {}),
+        ...(m.type === 'liasse' ? { members: (m.map ?? []).length } : {}),
       }
     }),
   }

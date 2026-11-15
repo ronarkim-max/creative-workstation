@@ -6,6 +6,7 @@
  * 모든 바꿈은 음악 칸 명령 하나(실행 취소 한 칸). 값 막대 끌기 하나 = 실행 취소 한 칸(손잡이 gesture).
  * 디자인 마감(패널 그래픽·케이블 애니메이션)은 후속 — 지금은 조작·신호가 먼저.
  */
+import { RackLinks } from './music-rack-links.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { DocumentStore } from '../model/history.ts'
 import type { MusicSection, MusicTrack } from '../model/music.ts'
@@ -279,6 +280,7 @@ function Panel({ m, d, rack, track, api, jacks, onJackDown, onJackKey, onJackHov
     </div>
     {d.type === 'coupe' && <CoupeView m={m} music={api.music} />}
     {d.type === 'tresse' && <TresseField m={m} d={d} gestureSet={gestureSet} />}
+    {(d.type === 'qmap' || d.type === 'liasse') && <RackLinks m={m} d={d} rack={rack} applyRack={applyRack} />}
     <div className="rack-params">
       {d.params.map((p) => <Knob key={p.id} d={d} p={p} value={m.params[p.id] ?? p.def} set={(v, live) => (live ? gestureSet((r) => setRackParam(r, m.id, p.id, v), `${d.label} ${p.label}`) : applyRack((r) => setRackParam(r, m.id, p.id, v), `${d.label} ${p.label}`))} />)}
     </div>

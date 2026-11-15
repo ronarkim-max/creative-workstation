@@ -10,7 +10,9 @@
  */
 import { rackDef, rackParam, rackPort, RACK_MODULES, type RackRow } from './music-rack-defs.ts'
 
-export interface RackModule { id: string; type: string; row: RackRow; /** 줄 안 순서(작을수록 왼쪽) */ x: number; bypass: boolean; params: Record<string, number>; sample?: string; /** 버스를 따르지 않게 끊은 입력(체인 표시를 누름) */ unbus?: string[] }
+/** qmap 슬롯 → 대상 값(m = 모듈 안정 ID, p = 값 이름) · liasse 멤버(p = '*' 모듈 전체). 저장은 안정 ID로 — 순번이 아님 */
+export interface RackMap { slot: number; m: string; p: string }
+export interface RackModule { id: string; type: string; row: RackRow; /** 줄 안 순서(작을수록 왼쪽) */ x: number; bypass: boolean; params: Record<string, number>; sample?: string; /** 버스를 따르지 않게 끊은 입력(체인 표시를 누름) */ unbus?: string[]; /** qmap·liasse만: 다른 모듈을 가리킴 */ map?: RackMap[] }
 export interface CableEnd { m: string; p: string }
 export interface RackCable { id: string; from: CableEnd; to: CableEnd; atten?: number; offset?: number; slew?: number; shape?: number }
 export interface MusicRack { policy: 'chassis' | 'grid'; modules: RackModule[]; cables: RackCable[] }
@@ -69,7 +71,7 @@ export function rackProblems(value: unknown, at: string, assetIds: Set<string>):
   value.modules.forEach((m: unknown, i: number) => {
     const a = `${at}.modules[${i}]`
     if (!isRec(m)) { out.push(`${a}: 객체가 아님`); return }
-    for (const k of Object.keys(m)) if (!['id', 'type', 'row', 'x', 'bypass', 'params', 'sample', 'unbus'].includes(k)) out.push(`${a}: 모르는 칸 ${JSON.stringify(k).slice(0, 40)}`)
+    for (const k of Object.keys(m)) if (!['id', 'type', 'row', 'x', 'bypass', 'params', 'sample', 'unbus', 'map'].includes(k)) out.push(`${a}: 모르는 칸 ${JSON.stringify(k).slice(0, 40)}`)
     if (!isId(m.id) || mods.has(m.id as string)) { out.push(`${a}.id: 안정 ID(겹치지 않음)`); return }
     const d = typeof m.type === 'string' ? rackDef(m.type) : undefined
     if (!d) { out.push(`${a}.type: 모르는 랙 모듈`); return }
@@ -82,6 +84,23 @@ export function rackProblems(value: unknown, at: string, assetIds: Set<string>):
     else for (const [k, v] of Object.entries(m.params)) { const p = rackParam(d, k); if (!p) out.push(`${a}.params: 모르는 값 ${k.slice(0, 40)}`); else if (!isNum(v) || v < p.min || v > p.max) out.push(`${a}.params.${k}: ${p.min}..${p.max}`) }
     if (m.sample !== undefined && (!d.sample || !isId(m.sample) || !assetIds.has(m.sample as string))) out.push(`${a}.sample: 이 작품의 자산 ID(샘플을 쓰는 모듈만)`)
     if (m.unbus !== undefined && (!Array.isArray(m.unbus) || m.unbus.some((p) => typeof p !== 'string' || !rackPort(d, 'in', p)?.bus))) out.push(`${a}.unbus: 버스를 따르는 입력 이름들`)
+  })
+  // qmap·liasse 가리킴: 있는 모듈(자기 말고) · qmap은 그 모듈의 값 이름 · liasse는 '*' · 슬롯 겹침 없음
+  value.modules.forEach((m: unknown, i: number) => {
+    if (!isRec(m) || m.map === undefined) return
+    const a = `${at}.modules[${i}].map`, t = mods.get(m.id as string)
+    const lim = t === 'qmap' ? 16 : t === 'liasse' ? 8 : 0
+    if (!lim) { out.push(`${a}: qmap·liasse만 가리킴을 가짐`); return }
+    if (!Array.isArray(m.map) || m.map.length > lim) { out.push(`${a}: ${lim}개까지`); return }
+    const slots = new Set<number>()
+    m.map.forEach((e: unknown, k: number) => {
+      const b = `${a}[${k}]`
+      if (!isRec(e) || !Number.isInteger(e.slot) || (e.slot as number) < 1 || (e.slot as number) > lim || slots.has(e.slot as number)) { out.push(`${b}.slot: 1..${lim}, 겹치지 않음`); return }
+      slots.add(e.slot as number)
+      if (typeof e.m !== 'string' || e.m === m.id || !mods.has(e.m)) { out.push(`${b}.m: 이 랙에 없는 모듈(${String(e.m).slice(0, 40)}) — 가리키던 모듈이 빠짐`); return }
+      const td = rackDef(mods.get(e.m)!)!
+      if (t === 'liasse' ? e.p !== '*' : typeof e.p !== 'string' || !rackParam(td, e.p)) out.push(`${b}.p: ${t === 'liasse' ? "'*'" : `${td.label}의 값 이름`}`)
+    })
   })
   const pairs = new Set<string>(), inUse = new Map<string, number>(), cids = new Set<string>()
   value.cables.forEach((c: unknown, i: number) => {
@@ -119,9 +138,87 @@ export function addRackModule(r: MusicRack, type: string, newId: Ids, row?: Rack
   const rr = row ?? d.row, id = newId('rm')
   return { rack: { ...r, modules: [...r.modules, { id, type, row: rr, x: nextX(r, rr), bypass: false, params: rackDefaults(type) }] }, id }
 }
-export function removeRackModule(r: MusicRack, id: string): MusicRack {
-  return { ...r, modules: r.modules.filter((m) => m.id !== id), cables: r.cables.filter((c) => c.from.m !== id && c.to.m !== id) }
+/** 모듈 빼기 — 그 모듈로 가는 케이블과 qmap·liasse 가리킴도 함께 정리(몇 개를 정리했는지 돌려줌 — 화면이 알림) */
+export function removeRackModuleReport(r: MusicRack, id: string): { rack: MusicRack; droppedCables: number; droppedMaps: number } {
+  let droppedMaps = 0
+  const modules = r.modules.filter((m) => m.id !== id).map((m) => {
+    if (!m.map) return m
+    const keep = m.map.filter((e) => e.m !== id); droppedMaps += m.map.length - keep.length
+    if (keep.length === m.map.length) return m
+    const { map: _m, ...rest } = m; return keep.length ? { ...rest, map: keep } : rest
+  })
+  const cables = r.cables.filter((c) => c.from.m !== id && c.to.m !== id)
+  return { rack: { ...r, modules, cables }, droppedCables: r.cables.length - cables.length, droppedMaps }
 }
+export function removeRackModule(r: MusicRack, id: string): MusicRack { return removeRackModuleReport(r, id).rack }
+
+// ---------------------------------------------------------------- qmap · liasse (가리킴과 묶음 — 모두 편집 명령, 실행 취소 한 칸)
+function setMap(r: MusicRack, ownerId: string, slot: number, target: { m: string; p: string } | null): MusicRack {
+  return { ...r, modules: r.modules.map((m) => {
+    if (m.id !== ownerId) return m
+    const rest = (m.map ?? []).filter((e) => e.slot !== slot)
+    const next = target ? [...rest, { slot, m: target.m, p: target.p }].sort((a, b) => a.slot - b.slot) : rest
+    const { map: _m, ...base } = m; return next.length ? { ...base, map: next } : base
+  }) }
+}
+/** qmap 학습·지정: 슬롯(1..16) → 대상 모듈 값. null이면 지움(오른쪽 클릭 지우기) */
+export function setQmapTarget(r: MusicRack, qmapId: string, slot: number, target: { m: string; p: string } | null): MusicRack {
+  const q = r.modules.find((m) => m.id === qmapId)
+  if (!q || q.type !== 'qmap') throw new Error('qmap이 아님')
+  if (!Number.isInteger(slot) || slot < 1 || slot > 16) throw new Error('슬롯은 1..16')
+  if (target) { const tm = r.modules.find((m) => m.id === target.m), td = tm && rackDef(tm.type); if (!td || tm!.id === qmapId || !rackParam(td, target.p)) throw new Error('대상 값이 없음') }
+  return setMap(r, qmapId, slot, target)
+}
+/** qmap 전부 지우기(설정은 남김 — 매뉴얼 clear all) */
+export function clearQmap(r: MusicRack, qmapId: string): MusicRack { return { ...r, modules: r.modules.map((m) => { if (m.id !== qmapId) return m; const { map: _m, ...rest } = m; return rest }) } }
+/** liasse 멤버(1..8) 지정·지우기 */
+export function setLiasseMember(r: MusicRack, liasseId: string, slot: number, moduleId: string | null): MusicRack {
+  const l = r.modules.find((m) => m.id === liasseId)
+  if (!l || l.type !== 'liasse') throw new Error('liasse가 아님')
+  if (!Number.isInteger(slot) || slot < 1 || slot > 8) throw new Error('멤버는 1..8')
+  if (moduleId && (moduleId === liasseId || !r.modules.some((m) => m.id === moduleId))) throw new Error('멤버 모듈이 없음')
+  return setMap(r, liasseId, slot, moduleId ? { m: moduleId, p: '*' } : null)
+}
+const liasseOf = (r: MusicRack, id: string) => { const l = r.modules.find((m) => m.id === id); if (!l || l.type !== 'liasse') throw new Error('liasse가 아님'); return l }
+const unitOf = (v: number, lo: number, hi: number, log?: boolean) => (log && lo > 0 ? Math.log(v / lo) / Math.log(hi / lo) : (v - lo) / (hi - lo))
+const fromUnitV = (u: number, lo: number, hi: number, log?: boolean) => { const x = Math.min(1, Math.max(0, u)); return log && lo > 0 ? lo * Math.pow(hi / lo, x) : lo + x * (hi - lo) }
+/** 한 멤버의 연속 값을 무작위로(양만큼 지금 값에서 무작위 쪽으로). 고르는 값·정수 값은 그대로. rand(): 0..1 */
+function shake(m: RackModule, amount: number, rand: () => number): RackModule {
+  const d = rackDef(m.type); if (!d || amount <= 0) return m
+  const params = { ...m.params }
+  for (const pd of d.params) {
+    if (pd.choices || pd.int || pd.max === pd.min) continue
+    const cur = params[pd.id] ?? pd.def, u = unitOf(cur, pd.min, pd.max, pd.log)
+    params[pd.id] = fromUnitV(u + amount * (rand() - u), pd.min, pd.max, pd.log)
+  }
+  return { ...m, params }
+}
+/** fire: 묶인 멤버(hold 아닌 것) 전부 무작위 — 나머지 모듈·값은 그대로. 같은 seed = 같은 결과 */
+export function liasseFire(r: MusicRack, liasseId: string, seed: number): MusicRack {
+  const l = liasseOf(r, liasseId), rand = seededRand(seed)
+  const pick = new Map<string, number>()
+  for (const e of l.map ?? []) if ((l.params[`ho${e.slot}`] ?? 0) < 0.5) pick.set(e.m, l.params[`am${e.slot}`] ?? 1)
+  return { ...r, modules: r.modules.map((m) => (pick.has(m.id) ? shake(m, pick.get(m.id)!, rand) : m)) }
+}
+/** walk: 방향 순서로 다음 멤버 하나만 무작위, 걷기 위치(pos)를 다음으로 */
+export function liasseWalk(r: MusicRack, liasseId: string, seed: number): MusicRack {
+  const l = liasseOf(r, liasseId), members = [...(l.map ?? [])].sort((a, b) => a.slot - b.slot)
+  if (!members.length) return r
+  const n = members.length, pos0 = Math.round(l.params.pos ?? 0), dir0 = Math.round(l.params.dir ?? 0), pos = pos0 % (dir0 === 2 && n > 1 ? 2 * n - 2 : n), dir = Math.round(l.params.dir ?? 0), rand = seededRand(seed)
+  const idx = dir === 1 ? n - 1 - pos : dir === 2 ? (n === 1 ? 0 : [...Array(n).keys(), ...Array.from({ length: n - 2 }, (_, i) => n - 2 - i)][pos % (2 * n - 2)]!) : dir === 3 ? Math.floor(rand() * n) : pos
+  const e = members[idx]!, hold = (l.params[`ho${e.slot}`] ?? 0) >= 0.5
+  const span = dir === 2 && n > 1 ? 2 * n - 2 : n
+  return { ...r, modules: r.modules.map((m) => {
+    if (m.id === liasseId) return { ...m, params: { ...m.params, pos: (pos + 1) % span } }
+    return m.id === e.m && !hold ? shake(m, l.params[`am${e.slot}`] ?? 1, rand) : m
+  }) }
+}
+/** 바이패스: 멤버 전부를 같은 상태로 */
+export function liasseBypass(r: MusicRack, liasseId: string, bypass: boolean): MusicRack {
+  const l = liasseOf(r, liasseId), ids = new Set((l.map ?? []).map((e) => e.m))
+  return { ...r, modules: r.modules.map((m) => (ids.has(m.id) ? { ...m, bypass } : m)) }
+}
+function seededRand(seed: number): () => number { let x = (seed >>> 0) || 0x9e3779b9; return () => { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; return (x >>> 0) / 4294967296 } }
 export function moveRackModule(r: MusicRack, id: string, row: RackRow, x: number): MusicRack {
   return { ...r, modules: r.modules.map((m) => (m.id === id ? { ...m, row, x } : m)) }
 }

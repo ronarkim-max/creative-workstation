@@ -22,7 +22,7 @@ export function rackKernel(SR: number, IMPLS: Record<string, (k: any) => (spec: 
   type Sig = { n: number; L: Float32Array[]; R: Float32Array[]; st: boolean }
   const sig = (): Sig => ({ n: 1, L: Array.from({ length: MAXCH }, () => new Float32Array(MAXN)), R: Array.from({ length: MAXCH }, () => new Float32Array(MAXN)), st: false })
   type Cab = { fm: number; fo: number; tm: number; ti: number; atten: number; offset: number; slew: number; shape: number; back: boolean; sl: Float64Array; id: string }
-  type M = { id: string; type: string; bypass: boolean; p: number[]; names: string[]; ins: Sig[]; outs: Sig[]; con: boolean[]; bus: number[]; cabIn: Cab[][]; run: ((io: any, n: number) => void) | null; io: any; sample: string; lastN: number }
+  type M = { id: string; type: string; bypass: boolean; p: number[]; base: number[]; maps: any[]; names: string[]; ins: Sig[]; outs: Sig[]; con: boolean[]; bus: number[]; cabIn: Cab[][]; run: ((io: any, n: number) => void) | null; io: any; sample: string; lastN: number }
   type Voice = { on: boolean; id: number; pitch: number; vel: number; gate: boolean; trig: boolean; age: number }
   type Rack = { hw: number; mods: M[]; order: number[]; cables: Cab[]; voices: Voice[]; outMod: number; probe: { m: number; side: number; port: number } | null; probeBuf: Float32Array; probeW: number; frame0: number }
   // 버스 번호: 1 pitch · 2 gate · 3 vel · 4 trig · 5 clock (music-graph와 같은 약속)
@@ -33,14 +33,14 @@ export function rackKernel(SR: number, IMPLS: Record<string, (k: any) => (spec: 
     const mods: M[] = g.mods.map((s: any) => {
       const o = old.get(s.id), same = !!o && o.type === s.type && o.ins.length === s.nin && o.outs.length === s.nout
       const m: M = {
-        id: s.id, type: s.type, bypass: !!s.bypass, p: s.p.slice(), names: s.names, ins: same ? o!.ins : Array.from({ length: s.nin }, sig), outs: same ? o!.outs : Array.from({ length: s.nout }, sig),
+        id: s.id, type: s.type, bypass: !!s.bypass, p: s.p.slice(), base: s.p.slice(), maps: [], names: s.names, ins: same ? o!.ins : Array.from({ length: s.nin }, sig), outs: same ? o!.outs : Array.from({ length: s.nout }, sig),
         con: s.con.slice(), bus: s.bus.slice(), cabIn: Array.from({ length: s.nin }, () => []), run: null, io: null, sample: s.sample || '', lastN: same ? o!.lastN : 0,
       }
       // 같은 모듈 ID·종류면 구현 상태(위상·엔벨로프·지연선)를 이어 씀 — 값만 바뀌어도 소리가 끊기지 않게
-      if (same && o!.run) { m.run = o!.run; m.io = o!.io; m.io.p = m.p; m.io.ins = m.ins; m.io.outs = m.outs; m.io.con = m.con; m.io.outCon = s.outCon; m.io.bypass = m.bypass; m.io.sample = sampleOf(m.sample) }
+      if (same && o!.run) { m.run = o!.run; m.io = o!.io; m.io.p = m.p; m.io.ins = m.ins; m.io.outs = m.outs; m.io.con = m.con; m.io.outCon = s.outCon; m.io.members = s.members | 0; m.io.bypass = m.bypass; m.io.sample = sampleOf(m.sample) }
       else {
         const f = built[s.type]
-        m.io = { p: m.p, ix: Object.fromEntries(s.names.map((nm: string, i: number) => [nm, i])), ins: m.ins, outs: m.outs, con: m.con, outCon: s.outCon, stereoIn: s.stIn, stereoOut: s.stOut, inIx: s.inIx, outIx: s.outIx, bus: null, id: s.id, bypass: m.bypass, sample: sampleOf(m.sample), seed: hash(s.id) }
+        m.io = { p: m.p, ix: Object.fromEntries(s.names.map((nm: string, i: number) => [nm, i])), ins: m.ins, outs: m.outs, con: m.con, outCon: s.outCon, members: s.members | 0, stereoIn: s.stIn, stereoOut: s.stOut, inIx: s.inIx, outIx: s.outIx, bus: null, id: s.id, bypass: m.bypass, sample: sampleOf(m.sample), seed: hash(s.id) }
         m.run = f ? f(m.io) : null
       }
       return m
@@ -51,6 +51,8 @@ export function rackKernel(SR: number, IMPLS: Record<string, (k: any) => (spec: 
       mods[c.tm]!.cabIn[c.ti]!.push(cab)
       return cab
     })
+    // qmap 가리킴: 대상 모듈이 돌기 직전에 기준값 + qmap 슬롯 값(막대 몫)을 씀 — 기준값(base)은 그대로 보관
+    for (const e of (g.maps || [])) { const t = mods[e.tm]; if (t && mods[e.q]) t.maps.push({ q: mods[e.q], slot: e.slot, tp: e.tp, lo: e.lo, hi: e.hi, log: e.log, int: e.int }) }
     const voices = prev ? prev.voices : Array.from({ length: MAXCH }, () => ({ on: false, id: -1, pitch: 60, vel: 1, gate: false, trig: false, age: 0 }))
     const r: Rack = { hw: prev ? prev.hw : 0, mods, order: g.order.slice(), cables, voices, outMod: mods.findIndex((m) => m.type === 'out'), probe: prev ? prev.probe : null, probeBuf: prev ? prev.probeBuf : new Float32Array(1024), probeW: prev ? prev.probeW : 0, frame0: 0 }
     return r
@@ -119,11 +121,25 @@ export function rackKernel(SR: number, IMPLS: Record<string, (k: any) => (spec: 
     if (!st) for (let k = 0; k < ch; k++) dst.R[k]!.set(dst.L[k]!.subarray(0, n))
   }
 
+  function applyMaps(m: M) {
+    for (let i = 0; i < m.p.length; i++) m.p[i] = m.base[i]!
+    for (const e of m.maps) {
+      const mo = e.q.io && e.q.io.mapOut; if (!mo) continue
+      const add = mo[e.slot]; if (!(add === add) || add === 0) continue // NaN(꽂히지 않음)·0은 그대로
+      const v = m.p[e.tp]!, lo = e.lo, hi = e.hi
+      const u = e.log && lo > 0 ? Math.log(v / lo) / Math.log(hi / lo) : (v - lo) / (hi - lo)
+      const x = clamp(u + add, 0, 1)
+      let y = e.log && lo > 0 ? lo * Math.pow(hi / lo, x) : lo + x * (hi - lo)
+      if (e.int) y = Math.round(y)
+      m.p[e.tp] = y
+    }
+  }
   /** 랙 한 구간: 트랙 L/R의 o..o+n에 씀(더함 아님 — 덮어씀) */
   function process(r: Rack, outL: Float32Array, outR: Float32Array, o: number, n: number, tr: any) {
     for (const mi of r.order) {
       const m = r.mods[mi]!
       for (let ii = 0; ii < m.ins.length; ii++) gather(r, m, ii, n, tr)
+      if (m.maps.length) applyMaps(m)
       m.io.bus = tr; m.io.voices = r.voices; m.io.nv = busCh(r)
       if (m.run && !m.bypass) m.run(m.io, n)
       else { for (const s of m.outs) { s.n = 1; s.st = false; s.L[0]!.fill(0, 0, n); s.R[0]!.fill(0, 0, n) } if (m.run && m.bypass && m.ins.length && m.outs.length) { const a = m.ins[0]!, b = m.outs[0]!; b.n = a.n; b.st = a.st; for (let k = 0; k < a.n; k++) { b.L[k]!.set(a.L[k]!.subarray(0, n)); b.R[k]!.set(a.R[k]!.subarray(0, n)) } } }

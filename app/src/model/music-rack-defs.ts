@@ -10,6 +10,8 @@
  */
 import { DEFS_B } from './music-rack-defs-b.ts'
 import { DEFS_C } from './music-rack-defs-c.ts'
+import { DEFS_D } from './music-rack-defs-d.ts'
+import { DEFS_E } from './music-rack-defs-e.ts'
 
 export type PortKind = 'audio' | 'cv' | 'pitch' | 'gate' | 'clock'
 /** 단자가 케이블이 없을 때 받는 버스(Chassis "The Buses" — 케이블이 꽂히면 언제나 케이블이 이김) */
@@ -177,7 +179,7 @@ const CORE_DEFS: readonly RackModuleDef[] = [
   },
 ]
 
-export const RACK_MODULES: readonly RackModuleDef[] = [...CORE_DEFS, ...DEFS_B, ...DEFS_C]
+export const RACK_MODULES: readonly RackModuleDef[] = [...CORE_DEFS, ...DEFS_B, ...DEFS_C, ...DEFS_D, ...DEFS_E]
 
 /** 34개 공식 모듈 대응표의 이름(구현 전 행 포함 — 상태는 RACK_PARITY) */
 export const CHASSIS_34 = ['corde', 'fracas', 'frappe', 'scie', 'ton', 'coupe', 'bac', 'clavier', 'grille', 'volet', 'xtrack', 'xarrange', 'biais', 'crible', 'essaim', 'foudre', 'nef', 'pli', 'presse', 'ruban', 'trame', 'brin', 'envoi', 'sortie', 'tresse', 'atelier', 'gamme', 'liasse', 'qmap', 'qmod', 'qmod+', 'quatre', 'sillage', 'vanne'] as const

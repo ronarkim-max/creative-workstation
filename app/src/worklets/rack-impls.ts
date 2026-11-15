@@ -10,9 +10,11 @@ import { tonImpl, vanneImpl } from './rack/ton-vanne.ts'
 import { tresseImpl } from './rack/tresse.ts'
 import { IMPLS_B } from './rack-impls-b.ts'
 import { IMPLS_C } from './rack-impls-c.ts'
+import { IMPLS_D } from './rack-impls-d.ts'
+import { IMPLS_E } from './rack-impls-e.ts'
 
 // oxlint-disable-next-line no-explicit-any
 export const RACK_IMPLS: Record<string, (k: any) => (spec: any) => (io: any, n: number) => void> = {
-  keys: keysImpl, out: outImpl, adsr: adsrImpl, svf: svfImpl, mixer: mixerImpl, ton: tonImpl, vanne: vanneImpl, fracas: fracasImpl, coupe: coupeImpl, qmod: qmodImpl, tresse: tresseImpl, ...IMPLS_B, ...IMPLS_C,
+  keys: keysImpl, out: outImpl, adsr: adsrImpl, svf: svfImpl, mixer: mixerImpl, ton: tonImpl, vanne: vanneImpl, fracas: fracasImpl, coupe: coupeImpl, qmod: qmodImpl, tresse: tresseImpl, ...IMPLS_B, ...IMPLS_C, ...IMPLS_D, ...IMPLS_E,
 }
 export const RACK_IMPLS_SRC = `{ ${Object.entries(RACK_IMPLS).map(([k, f]) => `${JSON.stringify(k)}: ${f.toString()}`).join(', ')} }`
