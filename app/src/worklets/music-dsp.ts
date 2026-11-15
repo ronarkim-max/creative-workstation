@@ -7,7 +7,12 @@
  *  - events(list): 목표 프레임이 붙은 이벤트(off 0 · unlock 1 · lock 2 · on 3). 같은 프레임은 이 순서로, 그다음 넣은 순서.
  *    프레임이 지난 on은 내지 않고 놓침(missed)으로 센다 — 한꺼번에 몰아 치지 않음. 지난 off·unlock·lock은 바로 적용(걸린 음이 남지 않게).
  *  - cancel(groups): 아직 안 한 셀 묶음 취소(편집 경계 — 이미 시작한 음의 끄기는 남김). stop(): 큐 비움 · 모든 음 10ms 안에 놓음 · 락 풀기.
- * 블록 안에서 이벤트 프레임마다 나누어 그림(샘플 정확). 조절 신호(LFO·엔벨로프·S&H·팔로워)는 블록(보통 128프레임)마다 한 번 — 블록 rate.
+ * 블록 안에서 이벤트 프레임마다 나누어 그림(샘플 정확). 조절 신호(LFO·엔벨로프·S&H·팔로워)는 절대 프레임 32칸 격자(SUB)마다 — 서브블록 rate,
+ *   블록 크기(128·256·이상한 값)와 무관하게 같은 프레임에서 갱신(MUSIC-PRO 4 · VST3 ProcessDataSlicer 방식).
+ * 값의 층(CLAP PARAM_VALUE + PARAM_MOD 원칙): 목표 = 락 ?? 기본값(base) · 들리는 값 eff = 목표(짧은 램프) + 조절 합(modSum).
+ *   조절은 기본값을 덮지 않음 → 조절을 빼면 eff = 기본값 정확. 목표가 바뀌면(그래프 교체·락 켬/끔·정지) 정규화 눈금에서 한 극 램프(τ 5ms) —
+ *   램프는 바뀐 프레임에서 바로 시작(샘플 정확), 수렴하면 근사 없이 목표 값 그대로. 고르는 값·정수 값은 즉시.
+ *   음이 시작하는 프레임에는 그 트랙의 모든 값이 목표로 바로 맞춰짐(트리그 락 = 즉시, Elektron p-lock) — 음 시작에 읽는 값(샘플 시작 등)이 정확.
  * 실시간 안전: process 안에서 배열·객체를 새로 만들지 않는다(보고 묶음만 report()에서). 보이스·지연선은 graph()에서 미리 만든다.
  * 출력 보호: 마스터 뒤 부드러운 한계(0.8부터 1.0으로 접힘) — 넘친 샘플 수를 보고. 앱 듣기 보호(볼륨 상한·리미터)는 실시간 길에서 따로 지난다.
  */
@@ -17,6 +22,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
   const RK = makeRack ? makeRack(sampleRate) : null
   const SR = sampleRate, TAU = Math.PI * 2, PPQ = 3840
   const QCAP = 8192
+  const SUB = 32, RAMP_T = 0.005 // 조절 격자(프레임) · 값 램프 시간 상수(초)
   // ------------------------------------------------------------ 큐(고정 크기 · 프레임 순)
   type Ev = { f: number; k: number; tr: number; id: number; g: number; p: number; v: number; m: number; pi: number; val: number; own: number; rnd: number; seq: number }
   const q: Ev[] = []
@@ -58,7 +64,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
   // ------------------------------------------------------------ 모듈 상태
   type Mod = {
     id: string; type: string; bypass: boolean; base: number[]; lo: number[]; hi: number[]; log: number[]; en: number[]; names: string[]
-    eff: number[]; lock: number[]; lockOwn: number[]; modSum: number[]; sample: string; targets: { mi: number; pi: number; amount: number }[]; source: number
+    eff: number[]; lock: number[]; lockOwn: number[]; modSum: number[]; it: number[]; smU: number[]; ramp: number[]; tgt: number[]; sample: string; targets: { mi: number; pi: number; amount: number }[]; source: number
     voices: any[]; st: any; out: number; outPrev: number
   }
   type Track = { id: string; slot: number; mods: Mod[]; inst: Mod | null; rack: any; gain: number; gainCur: number; pan: number; send: number; audible: boolean; L: Float32Array; R: Float32Array; peak: number; peakPrev: number; held: number }
@@ -92,10 +98,15 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
     const m: Mod = {
       id: src.id, type: src.type, bypass: !!src.bypass, base: src.p.slice(), lo: src.lo, hi: src.hi, log: src.log, en: src.en, names: src.names,
       eff: src.p.slice(), lock: same ? prev!.lock : src.p.map(() => NaN), lockOwn: same ? prev!.lockOwn : src.p.map(() => -1), modSum: src.p.map(() => 0),
+      it: src.it || src.en, smU: [], ramp: [], tgt: [],
       sample: src.sample || '', targets: src.targets || [], source: src.source ?? -1,
       voices: same ? prev!.voices : [], st: same ? prev!.st : fxState(src.type), out: same ? prev!.out : 0, outPrev: same ? prev!.outPrev : 0,
     }
     if (m.lock.length !== m.base.length) { m.lock = m.base.map(() => NaN); m.lockOwn = m.base.map(() => -1) }
+    if (same && prev!.smU.length === m.base.length) {
+      // 이어 쓰는 모듈: 들리던 값·조절 합·램프 상태를 이어받음 → 새 기본값으로는 램프(계단 없음)
+      m.smU = prev!.smU; m.ramp = prev!.ramp; m.tgt = prev!.tgt; m.eff = prev!.eff.slice(); m.modSum = prev!.modSum.slice()
+    } else snap(m)
     if (src.role === 'inst') {
       const want = Math.round(src.p[src.names.indexOf('voices')] ?? 8)
       while (m.voices.length < want) m.voices.push(newVoice(src.type))
@@ -118,6 +129,8 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
       return tr
     })
     ret = g.ret.chain.map((x: any) => buildMod(x, old)); retLevel = g.ret.level; master = g.master; bpm = g.bpm
+    for (const t of tracks) for (const m of t.mods) { if (smooth(m, 0)) gridLive = true; computeEff(m) } // 고르는 값·정수는 바로 · 연속 값은 램프 시작(아직 움직이지 않음)
+    for (const m of ret) { if (smooth(m, 0)) gridLive = true; computeEff(m) }
     if (g.seg) seg = g.seg
     // 지워진 트랙 슬롯을 가리키던 이벤트는 버림(트랙 ID → 새 슬롯)
     const slotOf = new Map<string, number>(tracks.map((t) => [t.id, t.slot]))
@@ -155,6 +168,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
   }
 
   function noteOn(t: Track, e: Ev, at: number) {
+    for (const m of t.mods) { snap(m); computeEff(m) } // 트리그 = 그 프레임의 목표 값 그대로(락 포함)
     // 엔벨로프·S&H·LFO 다시: 이 트랙의 조절 모듈
     for (const m of t.mods) {
       if (m.bypass) continue
@@ -217,11 +231,38 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
     if (!m || e.pi < 0 || e.pi >= m.lock.length) return
     if (on) { m.lock[e.pi] = e.val; m.lockOwn[e.pi] = e.own }
     else if (m.lockOwn[e.pi] === e.own) { m.lock[e.pi] = NaN; m.lockOwn[e.pi] = -1 } // 주인이 아니면 놓지 않음(새 락이 이김)
+    if (smooth(m, spanLeft)) gridLive = true // 램프가 이 프레임에서 시작
     computeEff(m)
+  }
+  /** 목표 = 락이 있으면 락, 없으면 기본값 */
+  function target(m: Mod, i: number) { return Number.isNaN(m.lock[i]!) ? m.base[i]! : m.lock[i]! }
+  /** 목표 값으로 바로(램프 없음) */
+  function snap(m: Mod) {
+    for (let i = 0; i < m.base.length; i++) { const t = target(m, i); m.tgt[i] = t; m.ramp[i] = 0; m.smU[i] = toUnit(t, m.lo[i]!, m.hi[i]!, m.log[i]!) }
+  }
+  /** 목표를 향해 len 프레임만큼 한 극 램프(정규화 눈금) · 고르는 값·정수는 즉시 · 충분히 가까우면 목표 그대로(근사 없음) */
+  function smooth(m: Mod, len: number) {
+    const k = Math.exp(-len / (RAMP_T * SR))
+    let live = false
+    for (let i = 0; i < m.base.length; i++) {
+      const t = target(m, i)
+      if (m.it[i]) { m.tgt[i] = t; m.ramp[i] = 0; continue }
+      if (t !== m.tgt[i]) { m.tgt[i] = t; m.ramp[i] = 1 } // smU는 지금 들리는 값에서 출발
+      if (!m.ramp[i]) continue
+      const tu = toUnit(t, m.lo[i]!, m.hi[i]!, m.log[i]!)
+      const u = tu + (m.smU[i]! - tu) * k
+      if (Math.abs(u - tu) < 1e-6) { m.smU[i] = tu; m.ramp[i] = 0 } else { m.smU[i] = u; live = true }
+    }
+    return live
   }
   function computeEff(m: Mod) {
     for (let i = 0; i < m.base.length; i++) {
-      let v = Number.isNaN(m.lock[i]!) ? m.base[i]! : m.lock[i]!
+      if (m.ramp[i]) { // 램프 중: 정규화 눈금에서 목표(램프) + 조절
+        const u = m.en[i] ? m.smU[i]! : m.smU[i]! + m.modSum[i]!
+        m.eff[i] = clamp(fromUnit(u, m.lo[i]!, m.hi[i]!, m.log[i]!), m.lo[i]!, m.hi[i]!)
+        continue
+      }
+      let v = target(m, i)
       if (m.modSum[i] !== 0 && !m.en[i]) v = fromUnit(toUnit(v, m.lo[i]!, m.hi[i]!, m.log[i]!) + m.modSum[i]!, m.lo[i]!, m.hi[i]!, m.log[i]!)
       m.eff[i] = clamp(v, m.lo[i]!, m.hi[i]!)
     }
@@ -238,16 +279,19 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
     else if (e.k === 1) applyLock(t, e, false)
     if (late && e.k !== 3) stats.late++
   }
-  let curFrame = 0
+  let curFrame = 0, spanLeft = SUB, modNext = 0, gridLive = false // gridLive: 조절원·램프가 있을 때만 격자에서 그림을 나눔(없으면 값이 그대로라 나눌 까닭 없음)
 
-  // ------------------------------------------------------------ 조절 신호(블록마다)
-  function modBlock(n: number) {
-    const beat = seg.tick / PPQ + ((frame - seg.frame) * bpm) / (60 * SR)
+  // ------------------------------------------------------------ 조절 신호(서브블록마다 · 절대 프레임 격자)
+  /** at = 이 조각이 시작하는 절대 프레임 · n = 조각 길이(다음 격자까지) */
+  function modBlock(at: number, n: number) {
+    gridLive = false
+    const beat = seg.tick / PPQ + ((at - seg.frame) * bpm) / (60 * SR)
     for (const t of tracks) for (const m of t.mods) for (let i = 0; i < m.modSum.length; i++) m.modSum[i] = 0
     for (const t of tracks) {
       for (const m of t.mods) {
         if (m.type !== 'lfo' && m.type !== 'env' && m.type !== 'sh' && m.type !== 'follower') continue
         let val = 0
+        gridLive = true // 조절원이 있음(대상이 없어도 S&H가 LFO 출력을 읽음)
         if (!m.bypass) {
           const slewT = m.names.includes('slew') ? P(m, 'slew') : 0
           if (m.type === 'lfo') {
@@ -277,8 +321,8 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
         for (const tg of m.targets) { const dst = t.mods[tg.mi]; if (dst && tg.pi >= 0 && tg.pi < dst.modSum.length) dst.modSum[tg.pi] = dst.modSum[tg.pi]! + tg.amount * val }
       }
     }
-    for (const t of tracks) for (const m of t.mods) computeEff(m)
-    for (const m of ret) computeEff(m)
+    for (const t of tracks) for (const m of t.mods) { if (smooth(m, n)) gridLive = true; computeEff(m) }
+    for (const m of ret) { if (smooth(m, n)) gridLive = true; computeEff(m) }
   }
 
   // ------------------------------------------------------------ 음원
@@ -467,13 +511,16 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
   function process(outL: Float32Array, outR: Float32Array, n: number, nowFrame?: number) {
     if (typeof nowFrame === 'number') frame = nowFrame
     ensure(Math.max(n, 8))
-    modBlock(n)
     let o = 0
     while (o < n) {
-      // 이 블록 안에서 다음 이벤트까지 그리기
-      let until = n
-      while (q.length && q[0]!.f < frame + o + 1) { const e = q.shift()!; curFrame = frame + o; apply(e, e.f < frame) }
-      if (q.length) { const nf = q[0]!.f - frame; if (nf < n) until = Math.max(o + 1, nf) }
+      const abs = frame + o
+      // 조절 격자: 절대 프레임 SUB칸마다(블록 경계와 무관) · 프레임이 뒤로 뛰면 다시 맞춤
+      if (abs >= modNext || abs < modNext - SUB) { const len = SUB - (abs % SUB); modBlock(abs, len); modNext = abs + len }
+      spanLeft = modNext - abs
+      // 다음 이벤트 또는 다음 격자까지 그리기
+      while (q.length && q[0]!.f < abs + 1) { const e = q.shift()!; curFrame = abs; apply(e, e.f < frame) }
+      let until = gridLive ? Math.min(n, modNext - frame) : n
+      if (q.length) { const nf = q[0]!.f - frame; if (nf < until) until = Math.max(o + 1, nf) }
       renderSpan(o, until - o)
       o = until
     }
