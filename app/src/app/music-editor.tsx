@@ -14,7 +14,7 @@ import { moduleDef } from '../model/music-modules.ts'
 import { MUSIC_EXAMPLES, musicExample, type MusicExampleId } from '../model/music-examples.ts'
 import { stepTicks } from '../loop/music-plan.ts'
 import { renderMusic } from '../loop/music-render.ts'
-import { stereoWav } from '../loop/music-wav.ts'
+import { stereoWav, WAV_DITHER_SEED, WAV_FORMATS } from '../loop/music-wav.ts'
 import { transaction } from './editing.ts'
 import { sessionSamples } from './music-transport.ts'
 import { musicTransport, newMusicId, type MusicApi } from './music-shared.ts'
@@ -39,6 +39,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
   const [preset, setPreset] = useState<TrackPreset>('kick')
   const [example, setExample] = useState<MusicExampleId>('basic')
   const [fromBar, setFromBar] = useState(1) // 재생·내보내기 시작 마디(보기 상태 — 작품에 저장 안 함)
+  const [wavFormat, setWavFormat] = useState(WAV_FORMATS[0]!.id) // WAV 내보내기 형식(내보내기 설정 — 작품에 저장 안 함)
   const [clip, setClip] = useState<StepClip | null>(null)
   const [rackOf, setRackOf] = useState<string | null>(null) // 랙을 연 트랙(보기 상태)
   const [attrs, setAttrs] = useState<StepAttr[]>(['offset', 'velocity'])
@@ -144,10 +145,11 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
 
   const exportWav = () => {
     const r = renderMusic(music, { sampleRate: 48000, tail: 0, fromBar: fromBar - 1 })
-    const w = stereoWav(r.L, r.R, r.sampleRate)
+    const fmt = WAV_FORMATS.find((f) => f.id === wavFormat) ?? WAV_FORMATS[0]!
+    const w = stereoWav(r.L, r.R, r.sampleRate, fmt.format)
     download(new Blob([w.bytes as unknown as BlobPart], { type: 'audio/wav' }), `${snap.document.name || '음악'}.wav`)
-    download(new Blob([JSON.stringify({ bpm: music.bpm, sampleRate: r.sampleRate, frames: r.frames, plan: r.plan, applied: r.applied, stats: r.stats }, null, 1)], { type: 'application/json' }), `${snap.document.name || '음악'}.events.json`)
-    notify(`WAV 내보냄 · ${fromBar}마디부터 ${music.bars}마디 ${(r.frames / r.sampleRate).toFixed(2)}초 · 음 ${r.applied.length}개${w.clipped ? ` · 넘친 샘플 ${w.clipped}` : ''}${r.missingSamples.length ? ` · 없는 샘플 ${r.missingSamples.length}개(소리 없음)` : ''}`)
+    download(new Blob([JSON.stringify({ bpm: music.bpm, sampleRate: r.sampleRate, frames: r.frames, wav: { ...fmt.format, seed: fmt.format.dither ? (fmt.format.seed ?? WAV_DITHER_SEED) : undefined }, plan: r.plan, applied: r.applied, stats: r.stats }, null, 1)], { type: 'application/json' }), `${snap.document.name || '음악'}.events.json`)
+    notify(`WAV 내보냄 · ${fmt.label} · ${fromBar}마디부터 ${music.bars}마디 ${(r.frames / r.sampleRate).toFixed(2)}초 · 음 ${r.applied.length}개${w.clipped ? ` · 넘친 샘플 ${w.clipped}` : ''}${r.missingSamples.length ? ` · 없는 샘플 ${r.missingSamples.length}개(소리 없음)` : ''}`)
   }
   const play = async () => { if (!music.tracks.length) { notify('트랙을 먼저 더하세요'); return } await musicTransport.play(music, (fromBar - 1) * TICKS_PER_BAR); if (musicTransport.state === 'failed') notify(musicTransport.error) }
 
@@ -187,6 +189,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
         <button onClick={() => apply(() => musicExample(example, newMusicId), `예시 ${music.tracks.length ? '로 바꾸기' : '넣기'} · ${MUSIC_EXAMPLES.find((x) => x.id === example)!.label}`)} title="지금 음악을 이 예시로 바꿈(실행 취소로 되돌림)">{music.tracks.length ? '예시로 바꾸기' : '예시 넣기'}</button>
         <span className="music-sep" />
         <button onClick={exportWav} disabled={!music.tracks.length} aria-label="WAV 내보내기">WAV 내보내기</button>
+        <select aria-label="WAV 형식" title="내보내기 형식(작품에 저장 안 됨). 정수로 줄일 때만 마지막에 한 번 TPDF 디더(시드 고정 — 같은 작품은 같은 파일)" value={wavFormat} onChange={(e) => setWavFormat(e.target.value)}>{WAV_FORMATS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</select>
         <label title="듣기 볼륨(작품에 저장 안 됨)">볼륨 <input type="range" aria-label="음악 볼륨" min={0} max={0.5} step={0.01} value={musicTransport.vol} onChange={(e) => musicTransport.setVolume(Number(e.target.value))} /></label>
         <span className="music-status" aria-live="polite">{transport === 'playing' ? '재생 중' : transport === 'failed' ? '소리를 못 켬' : '멈춤'}{report ? ` · 보이스 ${report.voices} · 놓침 ${report.missed}${report.clipped ? ` · 한계 ${report.clipped}` : ''}` : ''}</span>
         <button className="music-close" onClick={onClose} aria-label="음악 편집 닫기">닫기</button>
