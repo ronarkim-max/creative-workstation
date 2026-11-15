@@ -6,6 +6,8 @@
 
 [DSP 심화 명세와 MOD-01~06](MUSIC_MODULE_DSP_ACCEPTANCE_20261115.md)의 기능 검증을 적용한다. 모듈별 프리셋 확장·블라인드/정밀 청취·성능 튜닝은 후속이다.
 
+[The Grid·Chassis 동작 재현 명세](MUSIC_GRID_CHASSIS_PARITY_20261115.md)가 케이블·입출력·버스·보이스 동작을 정의한다. 순서형 체인용 v1 카탈로그의 모듈 수와 패칭 동등성은 별도로 판정한다.
+
 ## 1. 타입과 기본 운용
 
 - **N = 음표 이벤트**. pitch, velocity, id, start/end를 처리한다. 변형 모듈은 출력 음의 ID를 원본과 충돌하지 않게 파생하고 note-off도 책임진다.
