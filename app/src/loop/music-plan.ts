@@ -260,11 +260,13 @@ function restored(music: MusicSection, t: MusicTrack, at: number, opts: PlanOpti
     for (const off of events.filter((e) => e.kind === 'off')) {
       const on = ons.get(off.note!)
       if (on && on.tick < at && off.tick > at) out.push({ ...on, tick: at, restored: true, note: `${on.note}@${at}` }, { ...off, note: `${on.note}@${at}` })
+      else if (on && on.tick >= at) out.push(on, off) // 시작점 앞 셀의 뒤 타격(연타·노트 반복)은 그대로
     }
     const locks = new Map(events.filter((e) => e.kind === 'lock').map((e) => [`${e.module}.${e.param}`, e]))
     for (const u of events.filter((e) => e.kind === 'unlock')) {
       const l = locks.get(`${u.module}.${u.param}`)
       if (l && l.tick < at && u.tick > at) out.push({ ...l, tick: at, restored: true }, u)
+      else if (l && l.tick >= at) out.push(l, u)
     }
   }
   return out

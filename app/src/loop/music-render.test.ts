@@ -83,6 +83,14 @@ describe('소리 — WAV와 이벤트 로그', () => {
     for (let f2 = 0; f2 < cell * 3; f2 += 128) { dsp.process(L, R, 128, f2); if (f2 <= cell * 0.5 && cell * 0.5 < f2 + 128) cut.push(dsp.paramOf(t.id, f.id, 'cutoff')); if (f2 <= cell * 1.5 && cell * 1.5 < f2 + 128) cut.push(dsp.paramOf(t.id, f.id, 'cutoff')); if (f2 <= cell * 2.5 && cell * 2.5 < f2 + 128) cut.push(dsp.paramOf(t.id, f.id, 'cutoff')) }
     expect(cut).toEqual([2000, 300, 2000])
   })
+  it('시작 마디부터 내보내기: 길이는 그대로, 첫 음은 그 마디 기준 프레임', () => {
+    let m = addTrack(emptyMusic(), 'bass', id).music
+    const t = m.tracks[0]!
+    m = paintSteps(m, t.id, [2], 'on')
+    const r = renderMusic(m, { fromBar: 3, bars: 1 })
+    expect(r.frames).toBe(96000)
+    expect(r.applied[0]!.target).toBe(tickToFrame(960 * 2, 120, 48000))
+  })
   it('스테레오 WAV 쓰기 → 읽기 왕복', () => {
     const L = new Float32Array([0, 0.5, -0.5, 1.2]), R = new Float32Array([0.25, -0.25, 0, -2])
     const w = stereoWav(L, R, 44100)

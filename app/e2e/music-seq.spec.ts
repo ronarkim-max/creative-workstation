@@ -173,3 +173,20 @@ test('SEQ-08·CMP-05 화음 이음: 4음 → 다음 셀 공통 2음은 다시 �
   await page.keyboard.press('ArrowLeft')
   await expect(page.getByRole('heading', { name: 'FM 베이스 2번 스텝' })).toBeVisible()
 })
+
+test('@realtime 시작 마디: 2마디부터 재생 — 계획은 그 마디부터, 앞 마디에서 이어지는 Gate 음은 시작점에서 다시', async ({ page }) => {
+  await start(page)
+  await addTrack(page, 'FM 베이스')
+  await page.getByLabel('FM 베이스 발음 방식').selectOption('gate')
+  await page.getByLabel('FM 베이스 길이').fill('32') // 2마디 길이 트랙: 모두 켠 Gate = 0틱부터 2마디 내내 한 음
+  for (let i = 1; i <= 32; i++) await cell(page, 'FM 베이스', i).click()
+  await page.getByLabel('시작 마디').fill('2')
+  await page.getByRole('button', { name: '재생' }).click()
+  await expect.poll(async () => (await probe(page)).applied.length, { timeout: 10_000 }).toBeGreaterThan(2)
+  const p = await probe(page)
+  const ons = p.sent.filter((e) => e.kind === 'on')
+  expect(ons[0]!.tick).toBe(15360) // 2마디 시작(4/4 · 3840 PPQ)
+  expect((ons[0] as unknown as { restored?: boolean }).restored).toBe(true) // 0틱에서 시작한 음을 시작점에서 다시
+  for (const a of p.applied) expect(a.actual).toBe(a.target)
+  await page.getByRole('button', { name: '정지' }).click()
+})

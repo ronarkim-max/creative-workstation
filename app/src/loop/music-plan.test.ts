@@ -157,4 +157,12 @@ describe('계획기', () => {
     const r = p.filter((e) => e.kind === 'on' && e.restored)
     expect(r.map((e) => e.tick)).toEqual([1920])
   })
+  it('시작점 앞 셀의 뒤 타격(앞당긴 연타의 뒤쪽)은 시작점 뒤에서 그대로 울림', () => {
+    let m = addTrack(emptyMusic(), 'hat', id).music
+    const t = m.tracks[0]!
+    m = setStepFields(m, t.id, [4], { state: 'on', offset: -0.4, ratchet: { n: 4, at: [0, 0.25, 0.5, 0.75] } })
+    const start = 960 * 4 // 셀 4의 첫 타격(3840 − 384)은 시작점 앞
+    const p = planRange(m, start, start + 3840, { restoreAt: start }).filter((e) => e.kind === 'on').map((e) => e.tick)
+    expect(p).toEqual([start - 384 + 480, start - 384 + 720]) // 3456·3696 타격은 시작점 앞에서 끝남(울리지 않음)
+  })
 })

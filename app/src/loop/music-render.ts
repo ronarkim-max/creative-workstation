@@ -12,6 +12,8 @@ import type { Pcm } from './music-samples.ts'
 export interface MusicRenderOptions {
   sampleRate?: number
   bars?: number
+  /** 시작점(마디, 0부터). 그 앞에서 시작해 시작점을 덮는 지속음·락은 시작점에서 다시(계획기 restoreAt) — FX 꼬리는 프리롤 없이 보장 안 함 */
+  fromBar?: number
   tail?: number
   /** Fill을 켠 회차(트랙 ID → 회차 목록) */
   fillCycles?: Record<string, number[]>
@@ -30,10 +32,10 @@ export interface MusicRender {
 
 export function renderMusic(music: MusicSection, o: MusicRenderOptions = {}): MusicRender {
   const sr = o.sampleRate ?? 48000, bars = o.bars ?? music.bars, block = o.block ?? 128
-  const endTick = bars * TICKS_PER_BAR, seg = { tick: 0, frame: 0 }
-  const frames = tickToFrame(endTick, music.bpm, sr) + Math.round((o.tail ?? 0) * sr)
+  const startTick = Math.max(0, Math.round(o.fromBar ?? 0)) * TICKS_PER_BAR, endTick = startTick + bars * TICKS_PER_BAR, seg = { tick: startTick, frame: 0 }
+  const frames = tickToFrame(endTick, music.bpm, sr, seg) + Math.round((o.tail ?? 0) * sr)
   const fill = o.fillCycles ? (t: string, c: number) => !!o.fillCycles![t]?.includes(c) : undefined
-  const plan = planRange(music, 0, endTick, fill ? { fill } : {})
+  const plan = planRange(music, startTick, endTick, { ...(fill ? { fill } : {}), ...(startTick > 0 ? { restoreAt: startTick } : {}) })
   const ids = new EventIds(), ev: EngineEvent[] = toEngineEvents(music, plan, sr, seg, ids)
   const dsp = musicDsp(sr, 0)
   const { pcm, missing } = samplesFor(music, o.files ?? (() => null))

@@ -36,6 +36,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
   const [focusTrack, setFocusTrack] = useState<string | null>(null)
   const [preset, setPreset] = useState<TrackPreset>('kick')
   const [example, setExample] = useState<MusicExampleId>('basic')
+  const [fromBar, setFromBar] = useState(1) // 재생·내보내기 시작 마디(보기 상태 — 작품에 저장 안 함)
   const [clip, setClip] = useState<StepClip | null>(null)
   const [attrs, setAttrs] = useState<StepAttr[]>(['offset', 'velocity'])
   const transport = useSyncExternalStore((f) => musicTransport.subscribe(f), () => musicTransport.state)
@@ -139,13 +140,13 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
   }
 
   const exportWav = () => {
-    const r = renderMusic(music, { sampleRate: 48000, tail: 0 })
+    const r = renderMusic(music, { sampleRate: 48000, tail: 0, fromBar: fromBar - 1 })
     const w = stereoWav(r.L, r.R, r.sampleRate)
     download(new Blob([w.bytes as unknown as BlobPart], { type: 'audio/wav' }), `${snap.document.name || '음악'}.wav`)
     download(new Blob([JSON.stringify({ bpm: music.bpm, sampleRate: r.sampleRate, frames: r.frames, plan: r.plan, applied: r.applied, stats: r.stats }, null, 1)], { type: 'application/json' }), `${snap.document.name || '음악'}.events.json`)
-    notify(`WAV 내보냄 · ${music.bars}마디 ${(r.frames / r.sampleRate).toFixed(2)}초 · 음 ${r.applied.length}개${w.clipped ? ` · 넘친 샘플 ${w.clipped}` : ''}${r.missingSamples.length ? ` · 없는 샘플 ${r.missingSamples.length}개(소리 없음)` : ''}`)
+    notify(`WAV 내보냄 · ${fromBar}마디부터 ${music.bars}마디 ${(r.frames / r.sampleRate).toFixed(2)}초 · 음 ${r.applied.length}개${w.clipped ? ` · 넘친 샘플 ${w.clipped}` : ''}${r.missingSamples.length ? ` · 없는 샘플 ${r.missingSamples.length}개(소리 없음)` : ''}`)
   }
-  const play = async () => { if (!music.tracks.length) { notify('트랙을 먼저 더하세요'); return } await musicTransport.play(music); if (musicTransport.state === 'failed') notify(musicTransport.error) }
+  const play = async () => { if (!music.tracks.length) { notify('트랙을 먼저 더하세요'); return } await musicTransport.play(music, (fromBar - 1) * TICKS_PER_BAR); if (musicTransport.state === 'failed') notify(musicTransport.error) }
 
   const trackProblems = (t: MusicTrack): string[] => {
     const out: string[] = []
@@ -171,6 +172,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
         {transport === 'playing' ? <button onClick={() => musicTransport.stop()} aria-label="정지">■ 정지</button> : <button onClick={() => void play()} aria-label="재생" disabled={transport === 'starting'}>▶ 재생</button>}
         <label>BPM <input type="number" aria-label="BPM" min={20} max={400} step={1} value={music.bpm} onChange={(e) => { const v = Number(e.target.value); if (v >= 20 && v <= 400) apply((m) => ({ ...m, bpm: v }), `BPM ${v}`) }} /></label>
         <label>루프·내보내기 <input type="number" aria-label="마디 수" min={1} max={64} value={music.bars} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= 64) apply((m) => ({ ...m, bars: v }), `마디 ${v}`) }} />마디</label>
+        <label title="재생·내보내기를 시작할 마디(그 앞에서 시작해 이어지는 음·락은 이 위치에서 다시 — 딜레이·리버브 꼬리는 없음)">시작 <input type="number" aria-label="시작 마디" min={1} max={999} value={fromBar} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= 999) setFromBar(v) }} />마디</label>
         <label title="조건이 Fill인 스텝을 켬(연주 상태 — 작품에 저장 안 됨). 다음 회차부터 적용"><input type="checkbox" aria-label="Fill" checked={musicTransport.fill} onChange={(e) => musicTransport.setFill(e.target.checked)} />Fill</label>
         <button onClick={() => store.undo()} disabled={!snap.canUndo || busy} aria-label="음악 실행 취소" title={snap.undoLabels[0] ?? ''}>실행 취소</button>
         <button onClick={() => store.redo()} disabled={!snap.canRedo || busy} aria-label="음악 다시 실행">다시</button>
