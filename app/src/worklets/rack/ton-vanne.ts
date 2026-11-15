@@ -8,7 +8,7 @@
 export function tonImpl(K: any) {
   return (io: any) => {
     const ph = new Float64Array(K.MAXCH * 4), tri = new Float64Array(K.MAXCH), dc = new Float64Array(K.MAXCH)
-    const T = [io.ix.t1, io.ix.t2, io.ix.t3, io.ix.t4], PW = io.ix.pw
+    const T = [io.ix.t1, io.ix.t2, io.ix.t3, io.ix.t4], PW = io.ix.pw, AA = io.ix.aa
     const src = new Int32Array(4), MIXW = [1.6, 1.2, 0.8, 0.4] // 블록마다 새로 만들지 않음(실시간 안전)
     return (io2: any, n: number) => {
       const p = io2.p, o = io2.outs, sum = o[4]
@@ -18,7 +18,7 @@ export function tonImpl(K: any) {
       let ch = 1
       for (let s = 0; s < 4; s++) if (src[s] >= 0 && io2.ins[src[s]].n > ch) ch = io2.ins[src[s]].n
       for (let s = 0; s < 5; s++) { o[s].n = ch; o[s].st = false }
-      const pw = p[PW]
+      const pw = p[PW], aa = AA === undefined ? 0 : Math.round(p[AA]) // 1 = 4차 B-spline BLEP + 삼각 BLAMP(새는 적분 없음) · 0 = 예전
       for (let c = 0; c < ch; c++) {
         const sl = o[0].L[c], tl = o[1].L[c], wl = o[2].L[c], ql = o[3].L[c], ml = sum.L[c]
         for (let i = 0; i < n; i++) {
@@ -31,7 +31,11 @@ export function tonImpl(K: any) {
             let t = ph[k] + dt; if (t >= 1) t -= Math.floor(t); ph[k] = t
             let y = 0
             if (s === 0) y = Math.sin(K.TAU * t)
-            else if (s === 1) {
+            else if (aa) {
+              if (s === 1) { const t2 = t + 0.5 - Math.floor(t + 0.5); y = 1 - 4 * Math.abs(t - 0.5) + 8 * dt * (K.blamp(t, dt) - K.blamp(t2, dt)) }
+              else if (s === 2) y = 2 * t - 1 - K.blep4(t, dt)
+              else { let q = t < pw ? 1 : -1; q += K.blep4(t, dt); const t2 = t + (1 - pw) - Math.floor(t + (1 - pw)); q -= K.blep4(t2, dt); y = q }
+            } else if (s === 1) {
               // 삼각 = 띠 제한 사각의 적분(새는 적분 + 직류 제거 서보)
               let sq = t < 0.5 ? 1 : -1; sq += K.blep(t, dt); const t2 = t + 0.5 - Math.floor(t + 0.5); sq -= K.blep(t2, dt)
               tri[c] = tri[c] * (1 - dt * 0.01) + sq * dt * 4

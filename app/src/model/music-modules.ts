@@ -88,12 +88,13 @@ export const MODULES: readonly ModuleDef[] = [
       ...gainVoices(0.9),
     ] },
   { type: 'osc', label: '기본 신스', role: 'inst', tier: 'v1A', ref: 'Chassis ton · Bitwig Polymer',
-    does: '사인·삼각·톱니·펄스(톱니·펄스는 PolyBLEP 대역 제한). 바이패스하면 소리를 멈춤',
+    does: '사인·삼각·톱니·펄스. 앨리어싱 보정 기본 = 4차 B-spline PolyBLEP(톱니·펄스 모서리) + BLAMP(삼각 꼭짓점) — Välimäki 2012·Esqueda 2016. 예전 2차 PolyBLEP(삼각 보정 없음)로 되돌릴 수 있음. 바이패스하면 소리를 멈춤',
     params: [
       { id: 'wave', label: '파형', def: 2, min: 0, max: 3, choices: ['사인', '삼각', '톱니', '펄스'] },
       { id: 'pw', label: '펄스 폭', def: 0.5, min: 0.05, max: 0.95 },
       { id: 'tune', label: '음정', def: 0, min: -24, max: 24, unit: 'st' },
       { id: 'fine', label: '미세 음정', def: 0, min: -100, max: 100, unit: 'cent' },
+      { id: 'aa', label: '앨리어싱 보정', def: 1, min: 0, max: 1, choices: ['2차 PolyBLEP(예전)', '4차 B-spline + BLAMP'] },
       ...adsr(0.005, 0.3, 0.6, 0.2), ...gainVoices(0.5),
     ] },
   // ---------------- 음원 v1B
@@ -116,6 +117,7 @@ export const MODULES: readonly ModuleDef[] = [
       { id: 'count', label: '발진 수', def: 5, min: 1, max: 8, int: true },
       { id: 'detune', label: '디튠', def: 18, min: 0, max: 100, unit: 'cent' },
       { id: 'width', label: '폭', def: 0.7, min: 0, max: 1 },
+      { id: 'aa', label: '앨리어싱 보정', def: 1, min: 0, max: 1, choices: ['2차 PolyBLEP(예전)', '4차 B-spline + BLAMP'] },
       ...adsr(0.01, 0.4, 0.7, 0.3), ...gainVoices(0.45, 6),
     ] },
   // ---------------- 음표 v1A
