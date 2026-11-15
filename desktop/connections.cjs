@@ -391,10 +391,11 @@ const { PICTURE, validateTdStructure, FrameParser, setLinkToken, checkHello, mak
 const { startTdPicture, stopTdPicture, tdWatch, tdView, tdPick, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch } = require('./connections-td.cjs');
 const { startBlenderPicture, stopBlenderPicture, appToTd, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd } = require('./connections-blender.cjs');
 const { startAbleton, stopAbleton, abletonSet, abletonLiveWrites, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, maxBridgeWrites, maxNewPatch, setMaxOpener, maxRulePatch, ABLETON_PORT, MAX_BRIDGE_PORT } = require('./connections-live-max.cjs');
+const { layaClassify } = require('./connections-laya.cjs');
 const { mcpBuild, mcpUndo, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze } = require('./connections-mcp.cjs');
 
 module.exports = {
-  subscriptionOnlyEnv, PAID_API_ENV,
+  subscriptionOnlyEnv, PAID_API_ENV, layaClassify, postLocalAI,
   mcpBuild, mcpUndo, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze, maxBridgeWrites,
   localModels, setLocalModel, extractJson, CLI_MODELS,
   startAbleton, stopAbleton, abletonSet, abletonLiveWrites, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, maxNewPatch, setMaxOpener, maxRulePatch, ABLETON_PORT, MAX_BRIDGE_PORT,

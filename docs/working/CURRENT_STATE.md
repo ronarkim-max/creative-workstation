@@ -1,6 +1,14 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## AI-MODELS — Laya 라우팅 → MAP-Elites → DDSP → 재료 모델 (사용자 지시 11-16 07:41 · 브랜치 `claude/ai-models`)
+- 정본: `AI_MODELS_IMPLEMENTATION_20261116.md`(무엇이 실제·자리표시인지 · 이득 측정 표 · CW-706·707 판정).
+- 읽은 원문: DECISIONS_CURRENT 11-08 절(AI-STRUCT-CORE·LAYA-01·NO-PAID-API-01 등) · DECISION_REQUESTS AI-MODELS-20261108 · P7_AI_MAKING_CW700 전체 · R4 감사 CW-706·707 줄 · archive 28 · desktop/connections.cjs AI 다리 · panels.tsx AI 경로.
+- 한 것: 규칙 라우터(Laya 아님 표시 — 열린 창작·코드는 기존 LLM 구조·식 도구로) + Laya 다리(사용자 PC 127.0.0.1에 띄웠을 때만, 가짜 실행기 계약 시험) · MAP-Elites(실제 렌더 성질 격자, 후보 → 제안 → 실행 취소) · 학습 없는 DDSP(f0·하모닉·잡음 구조 뜯기·고치기·재합성) · 재료 모델 목록(설치 전) · AI 제안 칸에 "라우터로 도구 고르기".
+- 이득(이 세션 측정): 라우터 dev 96.3%·held 95.0%(같은 사람이 쓴 묶음 — 성능 증거 아님) · 0.06 ms · LLM 0번 / MAP-Elites 음악 96번 평균 20.1칸 vs 무작위 18.7칸(+8%, 작음) · 가운데 몰리는 공간 70 vs 35 / DDSP 12/12 트랙에서 사인 기준선보다 원래에 가까움. **단일 LLM 쪽·실제 Laya: 측정 못 함**(Ollama 없음 · 종량제 위험으로 CLI 안 부름) → 요청표.
+- 시험: 새 단위 24(router 7 · map-elites 5 · ddsp 8 · 화면 4) + 앱 밖 Laya 다리 4 · tsc·lint 통과.
+- Philosophy fit: LLM 없이도 점수 없는 탐색·소리 구조 뜯기가 열림, 라우터는 제안일 뿐(도구 바꾸기), 적용은 언제나 검토·실행 취소. 줄인 것 없음.
+
 ## MUSIC-PRO — 음악 엔진 전문가 품질 1~9 (사용자 지시 11-15 22:36 · 브랜치 `claude/music-pro` · PR #105 위)
 사용자 원문: "모든걸 다 적용해 랄프루프로 돌리고 9번까지 다 적용되면 보고해 자러갈게" · "그냥 아홉개 다 병렬로 돌리자 빨리 끝나게".
 - 정본: `MUSIC_PRO_IMPLEMENTATION_20261115.md`(항목별 바뀐 곳·시험·측정·ASSUMPTION·남은 것).
