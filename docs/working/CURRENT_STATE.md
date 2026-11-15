@@ -6,7 +6,9 @@
 - 이름: 화면·창·오류 창·HTML 제목·Max 출처 주석·Windows 묶음/exe(`Renat Table.exe`)·CI 묶기 스크립트. 저장 위치·형식·내부 ID는 그대로(ASSUMPTION, 호환).
 - 마무리 고침: SEQ-05 시험 판정(부하에서 6번 중 3번 실패 재현 → "편집 뒤 계획"을 편집 기록의 보낸 일련번호 기준으로 → 같은 부하 8/8). 운반기에 `sent[].n`·`edits` 진단 기록 추가.
 - 전체 검사: 1회차(e9c0726) 단위 1,697/1,697 · 화면 230/232(SEQ-05 = 위 판정 결함, CW-306 = 단독·부하 5/5 재현 안 됨) → 2회차(f90014d) 단위 1,697/1,697 · 앱 밖 시험 통과 · 화면 231/232(PD-06 한 바퀴 시험이 90초 한도 초과 — 단독 3/3 통과, 한 번 ≈68초로 한도에 가까움. 제품 변경과 무관해 보이나 확인 못 함, 한도는 그대로 둠).
-- 릴리즈: GitHub 프리릴리즈(Windows 묶음 — 시험용·배포용). **Windows에서 켜 보지 않음**(리눅스에서 검증된 기준 런타임 위에 묶음). GitHub Actions 경로(변수·실행 목록)는 이 세션 프록시가 막아 Windows 러너 부팅 확인을 못 돌림. macOS 기준 런타임 없음 → macOS 묶음 없음.
+- 묶음: `Renat-Table-Prototype-54bea1b-Windows-release.zip`(SHA-256 102bac1e…a1a7e, 퓨즈 3개 끔 · `bundle.cjs verify` 통과) · 시험용 `…-test.zip`(995d6826…6bcf). 묶인 앱(리눅스 Electron) 화면 시험 86/86(첫 실행).
+- **실제 Windows 짧은 확인(agent-desktop, 사용자 PC `orca/workspaces/renat-table-release`):** 배포용 exe가 켜짐 · 창 제목 "Renat Table — prototype" · 이전 판 자동 저장 복구 안내가 그대로 뜸(저장 위치 호환) · 음악 편집 열림. 복구 안내는 누르지 않음(사용자 작업). 소리 재생·청취·저장 창은 안 함 → 요청 표 34 그대로.
+- **릴리즈 올리기는 못 함:** 이 세션의 GitHub 프록시가 릴리즈 만들기(HTTP 403 "not permitted for this session type")와 태그 push를 막음. GitHub Actions 경로도 막힘. 묶음·설명글은 사용자 PC 같은 폴더에 둠 → 사용자가 GitHub 웹에서 릴리즈를 만들고 ZIP을 올림(요청 표 37). macOS 기준 런타임 없음 → macOS 묶음 없음.
 
 
 문서 역할은 `README.md`(문서 지도). 항목별 상태는 `STATUS_REGISTRY.md`, 남은 일은 `TASKS.md`, 검사는 `DEV_CHECKS.md`. 2026-11-04 이전 이야기는 `history/CURRENT_STATE_2026-10-31_to_2026-11-04.md`(그대로 옮김). 2026-11-05 ~ 2026-11-09 00:0x(PD-11·12 밤샘까지) 이야기는 `history/CURRENT_STATE_2026-11-05_to_2026-11-09.md`(그대로 옮김, 2026-11-11).
