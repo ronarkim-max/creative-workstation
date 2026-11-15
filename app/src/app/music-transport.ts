@@ -128,6 +128,16 @@ export class MusicTransport {
   get segment(): { tick: number; frame: number } { return this.seg }
   get sampleRate(): number { return this.ctx?.sampleRate ?? 48000 }
   /** 지금 들리는 위치(틱) — 화면 재생 표시 */
+  /**
+   * 지금 **들리는** 위치(틱) — 화면 재생 표시용(MUSIC-SEQ-DESIGN). positionTick은 소리 스레드가 그리는 프레임(오디오 시계)이고,
+   * 귀에 닿는 것은 그보다 출력 지연(장치 outputLatency, 없으면 baseLatency)과 마스터 리미터 지연(report.master.latency)만큼 늦다.
+   */
+  heardTick(): number {
+    if (this.state !== 'playing' || !this.music || !this.ctx) return 0
+    const c = this.ctx as AudioContext & { outputLatency?: number }
+    const lat = Math.round(((c.outputLatency || c.baseLatency || 0) as number) * this.sampleRate) + (this.report?.master?.latency ?? 0)
+    return Math.max(0, frameToTick(this.nowFrame() - lat, this.music.bpm, this.sampleRate, this.seg))
+  }
   positionTick(): number { return this.state === 'playing' && this.music ? Math.max(0, frameToTick(this.nowFrame(), this.music.bpm, this.sampleRate, this.seg)) : 0 }
 
   private sendSamples(music: MusicSection): string[] {

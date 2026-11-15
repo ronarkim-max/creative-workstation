@@ -5,14 +5,13 @@
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { DocumentStore } from '../model/history.ts'
-import { DIV_TICKS, TRACK_DIVS, TICKS_PER_BAR, emptyMusic, type MusicSection, type MusicTrack, type StepState, type TrackDiv } from '../model/music.ts'
+import { TRACK_DIVS, TICKS_PER_BAR, emptyMusic, type MusicSection, type MusicTrack, type StepState, type TrackDiv } from '../model/music.ts'
 import {
   TRACK_PRESETS, addTrack, clearSteps, copyAttrs, cycleAccent, duplicateTrack, invertSteps, moveTrack, paintSteps, pasteAttrs, removeTrack, rotateSteps,
   setDiv, setLength, toggleStep, updateTrack, type StepAttr, type StepClip, type TrackPreset,
 } from '../model/music-edit.ts'
 import { moduleDef } from '../model/music-modules.ts'
 import { MUSIC_EXAMPLES, musicExample, type MusicExampleId } from '../model/music-examples.ts'
-import { stepTicks } from '../loop/music-plan.ts'
 import { renderMusic } from '../loop/music-render.ts'
 import { stereoWav, WAV_DITHER_SEED, WAV_FORMATS } from '../loop/music-wav.ts'
 import { transaction } from './editing.ts'
@@ -22,12 +21,12 @@ import { musicTransport, newMusicId, type MusicApi } from './music-shared.ts'
 import { StepDetail } from './music-detail.tsx'
 import { ChainPanel } from './music-chain.tsx'
 import { RackView } from './music-rack.tsx'
+import { SeqRow } from './music-seq.tsx'
+import { paintPlayheads } from './music-seq-view.ts'
 import { defaultRack } from '../model/music-rack.ts'
 import './music.css'
 
 export interface Sel { track: string; idx: number[]; anchor: number }
-
-const STATE_LABEL: Record<StepState, string> = { off: '끔', on: '켬', accent: '강세' }
 
 export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose: () => void }) {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot)
@@ -61,23 +60,13 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
   // 작품이 바뀌면(편집·실행 취소·파일 열기) 재생 계획을 경계 뒤에서 다시
   useEffect(() => { musicTransport.update(music) }, [music]) // 없는 샘플은 트랙 머리에 표시(trackProblems)
 
-  // 재생 위치 표시: 다시 그리지 않고 속성만(화면이 느려도 소리는 오디오 시계)
+  // 재생 위치 표시: 다시 그리지 않고 속성만(화면이 느려도 소리는 오디오 시계) — 트랙마다 들리는 스텝(music-seq.tsx)
   const gridRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     let raf = 0
     const tick = () => {
       const g = gridRef.current
-      if (g) {
-        const playing = musicTransport.state === 'playing', pos = musicTransport.positionTick()
-        for (const row of g.querySelectorAll<HTMLElement>('[data-track]')) {
-          const t = music.tracks.find((x) => x.id === row.dataset.track)
-          const at = playing && t ? Math.floor(pos / stepTicks(t)) % t.length : -1
-          if (row.dataset.at !== String(at)) {
-            row.dataset.at = String(at)
-            row.querySelectorAll<HTMLElement>('[data-step]').forEach((c) => { if (Number(c.dataset.step) === at) c.dataset.now = '1'; else delete c.dataset.now })
-          }
-        }
-      }
+      if (g) paintPlayheads(g, music.tracks, musicTransport.state === 'playing' ? musicTransport.heardTick() : null)
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
@@ -201,17 +190,24 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
       {rackOf && music.tracks.find((t) => t.id === rackOf)?.rack ? <RackView api={api} store={store} track={music.tracks.find((t) => t.id === rackOf)!} onClose={() => setRackOf(null)} /> :
       <div className="music-body">
         <div className="music-grid" ref={gridRef} aria-label="스텝 그리드">
+          {music.tracks.length > 0 && <p className="seq-legend" aria-label="스텝 기호 설명"><span><b className="lg-on" />켬</span><span><b className="lg-acc" />강세</span><span>◆ 락 · ◇ 락만</span><span>1st·F·2:4 조건</span><span><b className="lg-prob" />확률</span><span>┃┃ 연타</span><span>▴ 미세 타이밍</span><span><b className="lg-now" />재생 중</span><span><b className="lg-sel" />선택</span></p>}
           {!music.tracks.length && <p className="music-empty">빈 음악이에요. 위에서 트랙 종류를 고르고 "+ 트랙"을 누르세요(또는 예시를 고르고 예시 넣기).</p>}
           {music.tracks.map((t, ti) => {
             const probs = trackProblems(t)
-            return <div key={t.id} className="music-row" data-track={t.id} data-color={t.color} data-focus={chainTrack?.id === t.id || undefined}>
-              <div className="music-head" onFocus={() => setFocusTrack(t.id)}>
+            const instLabel = t.rack ? '랙 패치' : moduleDef(t.chain.find((m) => moduleDef(m.type)?.role === 'inst')?.type ?? '')?.label ?? '음원 없음'
+            const head = <div className="music-head seq-head" onFocus={() => setFocusTrack(t.id)}>
+              <div className="seq-head-main">
+                <span className="seq-swatch" aria-hidden="true" />
                 <input className="music-name" aria-label={`트랙 ${ti + 1} 이름`} value={t.name} maxLength={80} onChange={(e) => apply((m) => updateTrack(m, t.id, { name: e.target.value }), '트랙 이름')} />
-                <span className="music-inst">{t.rack ? '랙 패치' : moduleDef(t.chain.find((m) => moduleDef(m.type)?.role === 'inst')?.type ?? '')?.label ?? '음원 없음'}</span>
-                <label>길이<input type="number" aria-label={`${t.name} 길이`} min={1} max={64} value={t.length} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= 64) apply((m) => setLength(m, t.id, v, newMusicId), `길이 ${v} · ${t.name}`) }} /></label>
+                <button className="seq-ms" aria-pressed={t.mute} aria-label={`${t.name} 뮤트`} onClick={() => apply((m) => updateTrack(m, t.id, { mute: !t.mute }), `뮤트 · ${t.name}`)}>M</button>
+                <button className="seq-ms" data-kind="solo" aria-pressed={t.solo} aria-label={`${t.name} 솔로`} onClick={() => apply((m) => updateTrack(m, t.id, { solo: !t.solo }), `솔로 · ${t.name}`)}>S</button>
+              </div>
+              <div className="seq-head-meta">
+                <span className="music-inst" title="음원(체인의 첫 음원 모듈 또는 랙)">{instLabel}</span>
+                <label title="스텝 수(트랙마다 달라도 됨 — 폴리미터)">길이<input type="number" aria-label={`${t.name} 길이`} min={1} max={64} value={t.length} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= 64) apply((m) => setLength(m, t.id, v, newMusicId), `길이 ${v} · ${t.name}`) }} /></label>
                 <select aria-label={`${t.name} 분할`} value={t.div} onChange={(e) => apply((m) => setDiv(m, t.id, e.target.value as TrackDiv), `분할 ${e.target.value} · ${t.name}`)}>{TRACK_DIVS.map((d) => <option key={d} value={d}>{d}</option>)}</select>
-                <button aria-pressed={t.mute} aria-label={`${t.name} 뮤트`} onClick={() => apply((m) => updateTrack(m, t.id, { mute: !t.mute }), `뮤트 · ${t.name}`)}>M</button>
-                <button aria-pressed={t.solo} aria-label={`${t.name} 솔로`} onClick={() => apply((m) => updateTrack(m, t.id, { solo: !t.solo }), `솔로 · ${t.name}`)}>S</button>
+              </div>
+              <div className="seq-head-tools">
                 <button aria-label={`${t.name} 위로`} disabled={ti === 0} onClick={() => apply((m) => moveTrack(m, t.id, -1), `순서 · ${t.name}`)}>↑</button>
                 <button aria-label={`${t.name} 아래로`} disabled={ti === music.tracks.length - 1} onClick={() => apply((m) => moveTrack(m, t.id, 1), `순서 · ${t.name}`)}>↓</button>
                 <button aria-label={`${t.name} 복제`} onClick={() => apply((m) => duplicateTrack(m, t.id, newMusicId).music, `복제 · ${t.name}`)}>복제</button>
@@ -219,20 +215,12 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
                 <button aria-label={t.rack ? `${t.name} 랙` : `${t.name} 랙 만들기`} title={t.rack ? '이 트랙의 랙 열기(소리는 랙 패치가 냄)' : '기본 소리 패치로 랙을 만들어 열기(체인은 그대로 남음)'}
                   onClick={() => { if (t.rack || apply((m) => ({ ...m, tracks: m.tracks.map((x) => (x.id === t.id ? { ...x, rack: defaultRack(newMusicId) } : x)) }), `랙 만들기 · ${t.name}`)) setRackOf(t.id) }}>{t.rack ? '랙' : '랙 만들기'}</button>
                 <button aria-label={`${t.name} 트랙 삭제`} onClick={() => { if (apply((m) => removeTrack(m, t.id), `트랙 삭제 · ${t.name}`)) { if (sel?.track === t.id) setSel(null); notify(`트랙 삭제 · ${t.name} — 실행 취소로 되돌릴 수 있어요`) } }}>삭제</button>
-                {probs.length > 0 && <span className="music-warn" role="note">{probs.join(' · ')}</span>}
               </div>
-              <div className="music-steps" style={{ gridTemplateColumns: `repeat(${t.length}, minmax(22px, 1fr))` }}>
-                {t.steps.slice(0, t.length).map((s, i) => {
-                  const selected = sel?.track === t.id && sel.idx.includes(i)
-                  const extra = [s.pitches && s.pitches.length > 1 ? `화음 ${s.pitches.length}` : '', s.ratchet ? `연타 ${s.ratchet.n}` : '', s.prob !== undefined && s.prob < 1 ? `확률 ${Math.round(s.prob * 100)}%` : '', s.offset ? `시점 ${s.offset > 0 ? '+' : ''}${Math.round(s.offset * 100)}%` : '', s.cond ? '조건' : '', s.locks?.length ? `락 ${s.locks.length}` : '', s.tie ? '이음' : ''].filter(Boolean)
-                  return <button key={s.id} data-step={i} data-state={s.state} data-bar={(i * DIV_TICKS[t.div]) % TICKS_PER_BAR === 0 || undefined} aria-pressed={s.state !== 'off'} data-sel={selected || undefined}
-                    aria-label={`${t.name} ${i + 1}번 스텝: ${STATE_LABEL[s.state]}${extra.length ? ` · ${extra.join(' · ')}` : ''}`} className="music-cell" tabIndex={selected || (!sel && i === 0 && ti === 0) ? 0 : -1}
-                    onPointerDown={(e) => onCellDown(e, t, i)} onPointerEnter={() => onCellEnter(t, i)} onKeyDown={(e) => onCellKey(e, t, i)}>
-                    {extra.length ? <span className="music-mark" aria-hidden="true">•</span> : null}
-                  </button>
-                })}
-              </div>
+              {probs.length > 0 && <span className="music-warn" role="note">{probs.join(' · ')}</span>}
             </div>
+            return <SeqRow key={t.id} track={t} index={ti} selIdx={sel?.track === t.id ? sel.idx : null} chainHere={chainTrack?.id === t.id} head={head}
+              focusable={(i) => (sel?.track === t.id && sel.idx.includes(i)) || (!sel && i === 0 && ti === 0)}
+              onDown={(e, i) => onCellDown(e, t, i)} onEnter={(i) => onCellEnter(t, i)} onKey={(e, i) => onCellKey(e, t, i)} />
           })}
         </div>
         <aside className="music-side">
