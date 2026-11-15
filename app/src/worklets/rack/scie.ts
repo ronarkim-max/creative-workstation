@@ -13,6 +13,7 @@ export function scieImpl(K: any) {
       const p = io2.p, vo = io2.ins[0], vcv = io2.ins[1], out = io2.outs[0]
       const ch = io2.con[0] ? vo.n : 1
       out.n = ch; out.st = true
+      const bl = X.aa !== undefined && Math.round(p[X.aa]) ? K.blep4 : K.blep // 'aa' 1 = 4차 B-spline · 0 = 예전 2차
       const width = p[X.width], blend = p[X.blend], sub = p[X.sub], det = p[X.detune], drift = DRIFT[Math.round(p[X.drift])] || 0
       const extra = io2.con[1] ? Math.round(K.clamp(vcv.L[0][0], 0, 10) * 1.5) : 0 // 10V가 15개 더함
       const nv = K.clamp(Math.round(p[X.voices]) + extra, 1, MAXV)
@@ -30,7 +31,7 @@ export function scieImpl(K: any) {
             if (drift) { drPh[v] += (0.07 + v * 0.013) / K.SR; cents += drift * Math.sin(K.TAU * drPh[v]) }
             const f = Math.min(base * Math.pow(2, cents / 1200), K.SR * 0.45), dt = f / K.SR, k = c * MAXV + v
             let t = ph[k] + dt; if (t >= 1) t -= 1; ph[k] = t
-            const y = 2 * t - 1 - K.blep(t, dt)
+            const y = 2 * t - 1 - bl(t, dt)
             const centre = nv % 2 === 1 && v === mid
             const g = centre ? 1 - blend * 0.5 : 0.5 + blend * 0.5
             const pan = off * width // −1..1
@@ -38,7 +39,7 @@ export function scieImpl(K: any) {
             r += y * g * Math.sin((pan + 1) * Math.PI / 4) * Math.SQRT2
           }
           let s = 0
-          if (sub > 0) { const dt = Math.min(base / 2, K.SR * 0.45) / K.SR; let t = subPh[c] + dt; if (t >= 1) t -= 1; subPh[c] = t; const raw = 2 * t - 1 - K.blep(t, dt); subLp[c] += (raw - subLp[c]) * Math.min(1, dt * 8); s = subLp[c] * sub * 1.4 } // 둥근 톱니(저역 통과) 모노
+          if (sub > 0) { const dt = Math.min(base / 2, K.SR * 0.45) / K.SR; let t = subPh[c] + dt; if (t >= 1) t -= 1; subPh[c] = t; const raw = 2 * t - 1 - bl(t, dt); subLp[c] += (raw - subLp[c]) * Math.min(1, dt * 8); s = subLp[c] * sub * 1.4 } // 둥근 톱니(저역 통과) 모노
           L[i] = 5 * Math.tanh((l * norm + s) * 0.9); R[i] = 5 * Math.tanh((r * norm + s) * 0.9)
         }
       }

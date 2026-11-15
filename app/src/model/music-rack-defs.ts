@@ -92,7 +92,7 @@ const CORE_DEFS: readonly RackModuleDef[] = [
     type: 'ton', ref: 'ton', label: '네 파형', group: '음원·샘플', row: 1, hp: 3, status: 'implemented',
     does: '발진기 넷(사인·삼각·톱니·펄스) — 부분마다 따로 튜닝, 파형마다 단자. 피치 입력 넷은 아래로 이어짐(마지막에 꽂힌 단자가 그 아래 전부를). 합계 = 고정 비율 섞음 ÷4 후 부드럽게 자름. 보이스 수 = 피치 케이블의 채널 수.',
     src: '매뉴얼 ton: tune −120..+24반음(0 = 한 음 · 아래 약 0.25Hz · 위 1046Hz → 0반음 = C4 261.6Hz), 피치 단자 4개 아래로 노멀, 출력 sine·tri·saw·pulse·sum, 펄스만 폭 슬라이더. 합계 비율 수치는 추정(사인 > 삼각 > 톱니 > 펄스)',
-    params: [...per(4, (k) => [{ id: `t${k}`, label: ['sine', 'tri', 'saw', 'pulse'][k - 1]! + ' tune', def: 0, min: -120, max: 24, unit: 'st' }]), { id: 'pw', label: 'width', def: 0.5, min: 0.02, max: 0.98 }],
+    params: [...per(4, (k) => [{ id: `t${k}`, label: ['sine', 'tri', 'saw', 'pulse'][k - 1]! + ' tune', def: 0, min: -120, max: 24, unit: 'st' }]), { id: 'pw', label: 'width', def: 0.5, min: 0.02, max: 0.98 }, { id: 'aa', label: 'anti-alias', def: 1, min: 0, max: 1, int: true, choices: ['2nd (old)', '4th B-spline'] }],
     ins: per(4, (k) => [{ id: `p${k}`, label: `v/o ${k}`, kind: 'pitch' as const, ...(k === 1 ? { bus: 'pitch' as const } : {}) }]),
     outs: [{ id: 'sine', label: 'sine', kind: 'audio' }, { id: 'tri', label: 'tri', kind: 'audio' }, { id: 'saw', label: 'saw', kind: 'audio' }, { id: 'pulse', label: 'pulse', kind: 'audio' }, { id: 'sum', label: 'sum', kind: 'audio' }],
   },

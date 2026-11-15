@@ -14,6 +14,7 @@ export const DEFS_B: RackModuleDef[] = [
       { id: 'blend', label: 'blend', def: 0.5, min: 0, max: 1 },
       { id: 'sub', label: 'sub', def: 0, min: 0, max: 1 },
       { id: 'drift', label: 'drift', def: 0, min: 0, max: 4, int: true, choices: ['off', 'a', 'b', 'c', 'd'] },
+      { id: 'aa', label: 'anti-alias', def: 1, min: 0, max: 1, int: true, choices: ['2nd (old)', '4th B-spline'] },
     ],
     ins: [{ id: 'vo', label: 'v/o', kind: 'pitch', bus: 'pitch' }, { id: 'vcv', label: 'voices', kind: 'cv' }],
     outs: [{ id: 'out', label: 'out', kind: 'audio', stereo: true }],

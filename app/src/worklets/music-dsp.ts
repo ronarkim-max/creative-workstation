@@ -33,6 +33,16 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
   const toUnit = (v: number, lo: number, hi: number, log: number) => (hi === lo ? 0 : log && lo > 0 ? Math.log(v / lo) / Math.log(hi / lo) : (v - lo) / (hi - lo))
   const fromUnit = (u: number, lo: number, hi: number, log: number) => { const x = clamp(u, 0, 1); return log && lo > 0 ? lo * Math.pow(hi / lo, x) : lo + x * (hi - lo) }
   const blep = (t: number, dt: number) => { if (t < dt) { const x = t / dt; return x + x - x * x - 1 } if (t > 1 - dt) { const x = (t - 1) / dt; return x * x + x + x + 1 } return 0 }
+  // 4차 B-spline PolyBLEP·BLAMP(4샘플 폭 — 불연속 앞뒤 2샘플). 식: 3차(4차 = 차수+1) B-spline B(x)를 적분한 띠 제한 계단 − 이상 계단의 잔차.
+  // B(x) = 2/3 − x² + |x|³/2 (|x|<1), (2−|x|)³/6 (1≤|x|<2). 잔차 R(x) = ∫B − H(x)는 홀함수, R(−x) = g(x) (x∈[0,2)):
+  // g(x) = 1/2 − 2x/3 + x³/3 − x⁴/8 (x<1), (2−x)⁴/24. 이를 한 번 더 적분한 BLAMP 잔차 Q(x)는 짝함수:
+  // h(x) = 7/30 − x/2 + x²/3 − x⁴/12 + x⁵/40 (x<1), (2−x)⁵/120. 근거: Välimäki·Pekonen·Nam, JASA 131(1) 2012(B-spline PolyBLEP NI=4) ·
+  // Esqueda·Välimäki·Bilbao, DAFx 2016(BLAMP). 식은 직접 유도 — 개발 때 수치로 검산(g′ = −B, h′ = −g, x=1에서 g=1/24·h=1/120로 이어짐, x=2에서 0). 출력 성질은 loop/music-osc-aa.test.ts.
+  // blep4는 예전 blep와 같은 부호·배율(= 2R: 톱니의 −2 계단을 빼는 꼴)이라 그대로 바꿔 끼움.
+  const g4 = (x: number) => (x < 1 ? 0.5 - (2 * x) / 3 + (x * x * x) / 3 - (x * x * x * x) / 8 : ((2 - x) * (2 - x) * (2 - x) * (2 - x)) / 24)
+  const h4 = (x: number) => { if (x < 1) { const x2 = x * x; return 7 / 30 - x / 2 + x2 / 3 - (x2 * x2) / 12 + (x2 * x2 * x) / 40 } const u = 2 - x; return (u * u * u * u * u) / 120 }
+  const blep4 = (t: number, dt: number) => { let r = 0; const w = dt + dt; if (t < w) r -= 2 * g4(t / dt); if (t > 1 - w) r += 2 * g4((1 - t) / dt); return r }
+  const blamp4 = (t: number, dt: number) => { let r = 0; const w = dt + dt; if (t < w) r += h4(t / dt); if (t > 1 - w) r += h4((1 - t) / dt); return r }
   let rngState = 0x9e3779b9
   const rng = () => { rngState ^= rngState << 13; rngState ^= rngState >>> 17; rngState ^= rngState << 5; return ((rngState >>> 0) / 4294967296) * 2 - 1 }
 
@@ -328,6 +338,8 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
       const sup = m.type === 'supersaw'
       const wave = sup ? 2 : Math.round(P(m, 'wave')), pw = sup ? 0.5 : P(m, 'pw'), tune = sup ? 0 : P(m, 'tune') + P(m, 'fine') / 100
       const count = sup ? Math.round(P(m, 'count')) : 1, det = sup ? P(m, 'detune') : 0, width = sup ? P(m, 'width') : 0, norm = 1 / Math.sqrt(count)
+      // 'aa': 0 = 예전 2차 PolyBLEP(삼각은 보정 없음) · 1 = 4차 B-spline BLEP + 삼각 꼭짓점 BLAMP. 값이 없는 그래프(손으로 만든)는 0 = 예전
+      const aa = Math.round(P(m, 'aa'))
       for (const v of m.voices) {
         if (!v.on) continue
         const f0 = mtof(v.pitch + tune)
@@ -341,6 +353,12 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
             let ph = sup ? v.phases[k] : v.pc
             let y: number
             if (wave === 0) y = Math.sin(TAU * ph)
+            else if (aa) {
+              // 삼각: 0에서 기울기 +8/주기, 0.5에서 −8/주기 → 샘플당 ±8·dt만큼 BLAMP. 상태 없음(적분 표류 없음)
+              if (wave === 1) { const t2 = ph + 0.5 - Math.floor(ph + 0.5); y = 1 - 4 * Math.abs(ph - 0.5) + 8 * dt * (blamp4(ph, dt) - blamp4(t2, dt)) }
+              else if (wave === 2) y = 2 * ph - 1 - blep4(ph, dt)
+              else { y = (ph < pw ? 1 : -1) + blep4(ph, dt) - blep4((ph - pw + 1) % 1, dt) } // 두 모서리 각자(오름 +2 · 내림 −2)
+            }
             else if (wave === 1) y = 1 - 4 * Math.abs(ph - 0.5)
             else if (wave === 2) y = 2 * ph - 1 - blep(ph, dt)
             else { y = (ph < pw ? 1 : -1) + blep(ph, dt) - blep((ph - pw + 1) % 1, dt) }
