@@ -1,5 +1,6 @@
 /**
- * 음악 WAV 내보내기(MUSIC-V1): 실시간과 **같은 계획기·같은 엔진 함수**로 그린다(오디오 장치 없음 — 계산만).
+ * 음악 WAV 내보내기(MUSIC-V1): 실시간과 **같은 재생기(MusicPlayer — 블록마다 스스로 계획)·같은 엔진 함수**로 그린다(오디오 장치 없음 — 계산만).
+ * MUSIC-PRO 3: 예전에는 범위 전체를 한 번에 계획해 넣었다 — 이제 실시간 처리기와 같은 길(같은 계획 창·같은 넣는 순서)이라 둘의 차이가 구조로 생기지 않는다.
  * 길이 = 시작점부터 bars 마디(4/4) + 꼬리(tail초, 기본 0 — 루프 길이 그대로라 이어 붙이면 이어짐. 꼬리를 주면 딜레이·리버브·릴리즈가 그 안에서 끝남).
  * 돌려주는 것: 스테레오 PCM, 계획 이벤트(틱·프레임), 엔진이 실제 적용한 음 켜기(id·목표·실제 프레임), 통계(놓침·넘침·한계). 바깥 Fill 입력은 fillCycles로만(지어내지 않음).
  */
@@ -7,8 +8,9 @@ import { TICKS_PER_BAR, type MusicSection } from '../model/music.ts'
 import { rackKernel } from '../worklets/rack-dsp.ts'
 import { RACK_IMPLS } from '../worklets/rack-impls.ts'
 import { musicDsp } from '../worklets/music-dsp.ts'
-import { EventIds, engineGraph, samplesFor, toEngineEvents, type EngineEvent } from './music-graph.ts'
-import { planRange, tickToFrame, type PlanEvent } from './music-plan.ts'
+import { samplesFor } from './music-graph.ts'
+import { MusicPlayer, type SentEvent } from './music-player.ts'
+import { sortEvents, tickToFrame, type PlanEvent } from './music-plan.ts'
 import type { Pcm } from './music-samples.ts'
 
 export interface MusicRenderOptions {
@@ -37,13 +39,12 @@ export function renderMusic(music: MusicSection, o: MusicRenderOptions = {}): Mu
   const startTick = Math.max(0, Math.round(o.fromBar ?? 0)) * TICKS_PER_BAR, endTick = startTick + bars * TICKS_PER_BAR, seg = { tick: startTick, frame: 0 }
   const frames = tickToFrame(endTick, music.bpm, sr, seg) + Math.round((o.tail ?? 0) * sr)
   const fill = o.fillCycles ? (t: string, c: number) => !!o.fillCycles![t]?.includes(c) : undefined
-  const plan = planRange(music, startTick, endTick, { ...(fill ? { fill } : {}), ...(startTick > 0 ? { restoreAt: startTick } : {}) })
-  const ids = new EventIds(), ev: EngineEvent[] = toEngineEvents(music, plan, sr, seg, ids)
-  const dsp = musicDsp(sr, 0, (r: number) => rackKernel(r, RACK_IMPLS))
+  const sent: SentEvent[] = []
+  const player = new MusicPlayer(sr, () => musicDsp(sr, 0, (r: number) => rackKernel(r, RACK_IMPLS)), { ...(fill ? { fill } : {}), onSent: (e) => sent.push(e), endTick })
+  const dsp = player.dsp
   const { pcm, missing } = samplesFor(music, o.files ?? (() => null))
   for (const [id, p] of pcm) dsp.setSample(id, p.rate, p.ch)
-  dsp.graph(engineGraph(music, seg))
-  dsp.events(ev)
+  player.play(music, startTick, 0)
   const L = new Float32Array(frames), R = new Float32Array(frames)
   const applied: MusicRender['applied'] = []
   let missed = 0, late = 0, overflow = 0, clipped = 0, nApplied = 0
@@ -51,11 +52,11 @@ export function renderMusic(music: MusicSection, o: MusicRenderOptions = {}): Mu
   for (let f = 0; f < frames; f += block) {
     const n = Math.min(block, frames - f)
     const sl = n === block ? bl : bl.subarray(0, n), sr2 = n === block ? br : br.subarray(0, n)
-    dsp.process(sl, sr2, n, f)
+    player.process(sl, sr2, n, f)
     L.set(sl, f); R.set(sr2, f)
     if (((f / block) | 0) % 64 === 63 || f + n >= frames) {
       const r = dsp.report() as { missed: number; late: number; overflow: number; clipped: number; applied: number[] }
-      for (let i = 0; i < r.applied.length; i += 3) applied.push({ note: ids.noteText.get(r.applied[i]!) ?? String(r.applied[i]), target: r.applied[i + 1]!, actual: r.applied[i + 2]! })
+      for (let i = 0; i < r.applied.length; i += 3) applied.push({ note: player.noteText(r.applied[i]!) ?? String(r.applied[i]), target: r.applied[i + 1]!, actual: r.applied[i + 2]! })
       ;({ missed, late, overflow, clipped } = r); nApplied = r.applied.length ? nApplied + r.applied.length / 3 : nApplied
     }
   }
@@ -63,7 +64,7 @@ export function renderMusic(music: MusicSection, o: MusicRenderOptions = {}): Mu
   for (let i = 0; i < frames; i++) { const a = Math.max(Math.abs(L[i]!), Math.abs(R[i]!)); if (a > peak) peak = a; sum += (L[i]! * L[i]! + R[i]! * R[i]!) / 2 }
   return {
     L, R, sampleRate: sr, frames,
-    plan: plan.map((e) => ({ ...e, frame: tickToFrame(e.tick, music.bpm, sr, seg) })),
+    plan: sortEvents(sent.map(({ n: _n, id: _id, frame: _f, ...e }) => e as PlanEvent)).map((e) => ({ ...e, frame: tickToFrame(e.tick, music.bpm, sr, seg) })),
     applied, stats: { missed, late, overflow, clipped, applied: nApplied, voicesLeft: dsp.activeVoices() },
     missingSamples: missing, peak, rms: Math.sqrt(sum / Math.max(1, frames)),
   }
