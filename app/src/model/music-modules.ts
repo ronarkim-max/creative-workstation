@@ -60,7 +60,7 @@ const gainVoices = (g = 0.7, voices = 8): ModuleParamDef[] => [
 export const MODULES: readonly ModuleDef[] = [
   // ---------------- 음원 v1A
   { type: 'fm', label: 'FM 음원(2-오퍼레이터)', role: 'inst', tier: 'v1A', ref: '앱 FM(audio-engine) · Bitwig FM-4 · Chassis fracas',
-    does: '주파수 변조(앱 FM과 같은 식: 운반파 주파수 = f0 + sin(변조 위상)·지수·변조 주파수). 화음은 서로 독립 보이스. 바이패스하면 소리를 멈추고 걸린 음을 놓음',
+    does: '주파수 변조(앱 FM과 같은 식: 운반파 주파수 = f0 + sin(변조 위상)·지수·변조 주파수). 변조기 자기 피드백은 위상 변조로 직전 두 출력 평균을 씀(DX7식 떨림 방지). 높은 음 지수 줄임(kscale)은 C4 위에서 지수를 (C4/f0)^값 배로 줄임(추론 식). 화음은 서로 독립 보이스. 바이패스하면 소리를 멈추고 걸린 음을 놓음',
     params: [
       { id: 'ratio', label: '변조 비', def: 2, min: 0.25, max: 16 },
       { id: 'offsetHz', label: '변조 주파수 더하기', def: 0, min: -1000, max: 1000, unit: 'Hz' },
@@ -68,6 +68,7 @@ export const MODULES: readonly ModuleDef[] = [
       { id: 'idxDecay', label: '지수 감쇠', def: 0.4, min: 0.001, max: 8, unit: 's', log: true },
       { id: 'idxSustain', label: '지수 남김', def: 0.3, min: 0, max: 1 },
       { id: 'feedback', label: '피드백', def: 0, min: 0, max: 1 },
+      { id: 'kscale', label: '높은 음 지수 줄임', def: 0, min: 0, max: 1 },
       ...adsr(), ...gainVoices(0.6),
     ] },
   { type: 'sampler', label: '샘플러(원샷·슬라이스)', role: 'inst', tier: 'v1A', ref: 'Bitwig Sampler · Chassis coupe', sample: true,
