@@ -16,6 +16,8 @@
 export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: number) => any) {
   const RK = makeRack ? makeRack(sampleRate) : null
   const SR = sampleRate, TAU = Math.PI * 2, PPQ = 3840
+  /** 조절 신호(LFO·엔벨로프·S&H·팔로워)·믹서 덩어리 길이(프레임) — 절대 프레임 격자. 처리기 블록과 무관(MUSIC-PRO 1) */
+  const MOD_GRID = 32
   const QCAP = 8192
   // ------------------------------------------------------------ 큐(고정 크기 · 프레임 순)
   type Ev = { f: number; k: number; tr: number; id: number; g: number; p: number; v: number; m: number; pi: number; val: number; own: number; rnd: number; seq: number }
@@ -61,7 +63,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
     eff: number[]; lock: number[]; lockOwn: number[]; modSum: number[]; sample: string; targets: { mi: number; pi: number; amount: number }[]; source: number
     voices: any[]; st: any; out: number; outPrev: number
   }
-  type Track = { id: string; slot: number; mods: Mod[]; inst: Mod | null; rack: any; gain: number; gainCur: number; pan: number; send: number; audible: boolean; L: Float32Array; R: Float32Array; peak: number; peakPrev: number; held: number }
+  type Track = { id: string; slot: number; mods: Mod[]; inst: Mod | null; rack: any; gain: number; gainCur: number; pan: number; send: number; audible: boolean; L: Float32Array; R: Float32Array; peak: number; peakPrev: number; pkGrid: number; held: number }
   let tracks: Track[] = [], ret: Mod[] = [], retLevel = 1, master = 1, bpm = 120, seg = { tick: 0, frame: 0 }
   let busL = new Float32Array(128), busR = new Float32Array(128), sendL = new Float32Array(128), sendR = new Float32Array(128), tmpL = new Float32Array(128), bypL = new Float32Array(128), bypR = new Float32Array(128)
   const ensure = (n: number) => { if (busL.length < n) { busL = new Float32Array(n); busR = new Float32Array(n); sendL = new Float32Array(n); sendR = new Float32Array(n); tmpL = new Float32Array(n); bypL = new Float32Array(n); bypR = new Float32Array(n); for (const t of tracks) { t.L = new Float32Array(n); t.R = new Float32Array(n) } } }
@@ -111,7 +113,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
     tracks = g.tracks.map((t: any, slot: number) => {
       const p = oldT.get(t.id)
       const mods = t.chain.map((x: any) => buildMod(x, old))
-      const tr: Track = { id: t.id, slot, mods, inst: null, rack: t.rack && RK ? RK.build(t.rack, p ? p.rack : null, (id: string) => samples.get(id) ?? null) : null, gain: t.gain, gainCur: p ? p.gainCur : t.audible ? t.gain : 0, pan: t.pan, send: t.send, audible: !!t.audible, L: p ? p.L : new Float32Array(n), R: p ? p.R : new Float32Array(n), peak: 0, peakPrev: p ? p.peakPrev : 0, held: p ? p.held : 0 }
+      const tr: Track = { id: t.id, slot, mods, inst: null, rack: t.rack && RK ? RK.build(t.rack, p ? p.rack : null, (id: string) => samples.get(id) ?? null) : null, gain: t.gain, gainCur: p ? p.gainCur : t.audible ? t.gain : 0, pan: t.pan, send: t.send, audible: !!t.audible, L: p ? p.L : new Float32Array(n), R: p ? p.R : new Float32Array(n), peak: 0, peakPrev: p ? p.peakPrev : 0, pkGrid: p ? p.pkGrid : 0, held: p ? p.held : 0 }
       tr.inst = mods.find((m: Mod, i: number) => t.chain[i].role === 'inst' && !m.bypass) ?? null
       // 바이패스된 음원 · 들리지 않게 된 트랙: 걸린 음을 놓음
       for (const m of mods) if ((m.bypass || !tr.audible) && m.voices.length) for (const v of m.voices) if (v.on) v.env.stage = 5
@@ -241,8 +243,8 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
   let curFrame = 0
 
   // ------------------------------------------------------------ 조절 신호(블록마다)
-  function modBlock(n: number) {
-    const beat = seg.tick / PPQ + ((frame - seg.frame) * bpm) / (60 * SR)
+  function modBlock(n: number, at: number) {
+    const beat = seg.tick / PPQ + ((at - seg.frame) * bpm) / (60 * SR)
     for (const t of tracks) for (const m of t.mods) for (let i = 0; i < m.modSum.length; i++) m.modSum[i] = 0
     for (const t of tracks) {
       for (const m of t.mods) {
@@ -464,45 +466,60 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
       }
     }
   }
+  /**
+   * 조절 신호·믹서·리턴·마스터는 **절대 프레임 격자(MOD_GRID)** 덩어리로 돈다(MUSIC-PRO 1): 처리기 블록 크기(64·128·256·renderQuantumSize)나
+   * 오프라인 블록이 달라도 같은 프레임에서 같은 계산 → 실시간 = WAV가 비트 같음. 음 켜기·락은 그 안에서 샘플 정확(구간 쪼개기).
+   */
   function process(outL: Float32Array, outR: Float32Array, n: number, nowFrame?: number) {
     if (typeof nowFrame === 'number') frame = nowFrame
     ensure(Math.max(n, 8))
-    modBlock(n)
-    let o = 0
-    while (o < n) {
-      // 이 블록 안에서 다음 이벤트까지 그리기
-      let until = n
+    let c = 0
+    while (c < n) {
+      let ph = (frame + c) % MOD_GRID; if (ph < 0) ph += MOD_GRID
+      const k = Math.min(n - c, MOD_GRID - ph)
+      chunk(outL, outR, c, k, ph === 0, ph + k === MOD_GRID)
+      c += k
+    }
+    frame += n
+  }
+  /** gridStart: 이 덩어리가 격자 칸 처음(여기서만 조절 신호를 한 칸만큼 갱신) · gridEnd: 칸 끝(트랙 피크를 팔로워에 넘김) — 처리기 블록 경계로 칸이 쪼개져도 같은 계산 */
+  function chunk(outL: Float32Array, outR: Float32Array, c: number, k: number, gridStart: boolean, gridEnd: boolean) {
+    const end = c + k
+    if (gridStart) modBlock(MOD_GRID, frame + c)
+    let o = c
+    while (o < end) {
+      // 이 덩어리 안에서 다음 이벤트까지 그리기
+      let until = end
       while (q.length && q[0]!.f < frame + o + 1) { const e = q.shift()!; curFrame = frame + o; apply(e, e.f < frame) }
-      if (q.length) { const nf = q[0]!.f - frame; if (nf < n) until = Math.max(o + 1, nf) }
+      if (q.length) { const nf = q[0]!.f - frame; if (nf < end) until = Math.max(o + 1, nf) }
       renderSpan(o, until - o)
       o = until
     }
     // 믹서 → 센드 → 리턴 → 마스터
-    for (let i = 0; i < n; i++) { busL[i] = 0; busR[i] = 0; sendL[i] = 0; sendR[i] = 0 }
+    for (let i = c; i < end; i++) { busL[i] = 0; busR[i] = 0; sendL[i] = 0; sendR[i] = 0 }
     for (const t of tracks) {
       const target = t.audible ? t.gain : 0, gl = Math.min(1, 1 - t.pan), gr = Math.min(1, 1 + t.pan), sc = 1 - Math.exp(-1 / (0.005 * SR))
-      let pk = 0
-      for (let i = 0; i < n; i++) {
+      let pk = gridStart ? 0 : t.pkGrid
+      for (let i = c; i < end; i++) {
         t.gainCur += (target - t.gainCur) * sc
         const l = t.L[i]! * t.gainCur * gl, r = t.R[i]! * t.gainCur * gr
         busL[i] = busL[i]! + l; busR[i] = busR[i]! + r
         sendL[i] = sendL[i]! + l * t.send; sendR[i] = sendR[i]! + r * t.send
         const a = Math.abs(l) > Math.abs(r) ? Math.abs(l) : Math.abs(r); if (a > pk) pk = a
       }
-      t.peakPrev = pk; if (pk > t.peak) t.peak = pk
+      t.pkGrid = pk; if (gridEnd) t.peakPrev = pk; if (pk > t.peak) t.peak = pk
     }
     for (const m of ret) {
-      if (!m.bypass) renderFx(m, sendL, sendR, 0, n)
-      else if (m.type === 'delay' || m.type === 'reverb') tailOnly(m, sendL, sendR, 0, n)
+      if (!m.bypass) renderFx(m, sendL, sendR, c, k)
+      else if (m.type === 'delay' || m.type === 'reverb') tailOnly(m, sendL, sendR, c, k)
     }
-    for (let i = 0; i < n; i++) {
+    for (let i = c; i < end; i++) {
       let l = (busL[i]! + (ret.length ? sendL[i]! * retLevel : 0)) * master, r = (busR[i]! + (ret.length ? sendR[i]! * retLevel : 0)) * master
       if (!Number.isFinite(l)) l = 0; if (!Number.isFinite(r)) r = 0
-      const lim = (x: number) => { const a = Math.abs(x); if (a <= 0.8) return x; stats.clipped++; return Math.sign(x) * (0.8 + 0.2 * Math.tanh((a - 0.8) / 0.2)) }
       outL[i] = lim(l); outR[i] = lim(r)
     }
-    frame += n
   }
+  function lim(x: number) { const a = Math.abs(x); if (a <= 0.8) return x; stats.clipped++; return Math.sign(x) * (0.8 + 0.2 * Math.tanh((a - 0.8) / 0.2)) }
   function setSample(id: string, rate: number, ch: Float32Array[]) { const s = { rate, ch, len: ch[0]?.length ?? 0 }; samples.set(id, s); if (RK) for (const t of tracks) if (t.rack) RK.refreshSample(t.rack, id, s) }
   function dropSample(id: string) { samples.delete(id) }
   function report() {

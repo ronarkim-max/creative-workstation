@@ -1,0 +1,141 @@
+/**
+ * MUSIC-PRO 1 — 실시간 = WAV 동일성(보고서 「음악 워크스테이션 품질 설계」 적용 계획 1).
+ * 같은 작품이면 (a) 오프라인 렌더 두 번이 비트 같고, (b) 실시간처럼 블록마다 앞으로 조금씩만 이벤트를 넣으며(lookahead)
+ * 블록 크기를 바꿔 돌려도(64·96·128·256·333) 오프라인과 같은 PCM이 나와야 한다. 허용치는 0(최대차 0 · 해시 같음).
+ * (c) 소리를 만드는 코드에는 시드 없는 난수·벽시계가 없어야 한다(같은 입력 → 같은 출력의 전제).
+ */
+import { describe, expect, it } from 'vitest'
+import { MUSIC_EXAMPLES, musicExample } from '../model/music-examples.ts'
+import { TICKS_PER_BAR, emptyMusic, type MusicSection } from '../model/music.ts'
+import { addTrack, toggleStep } from '../model/music-edit.ts'
+import { addRackModule, connectRack, defaultRack, type MusicRack } from '../model/music-rack.ts'
+import { rackKernel } from '../worklets/rack-dsp.ts'
+import { RACK_IMPLS } from '../worklets/rack-impls.ts'
+import { musicDsp } from '../worklets/music-dsp.ts'
+import { EventIds, engineGraph, samplesFor, toEngineEvents } from './music-graph.ts'
+import { planRange, tickToFrame } from './music-plan.ts'
+import { renderMusic } from './music-render.ts'
+
+let n = 0
+const id = (p: string) => `${p}-${++n}`
+
+function hash(a: Float32Array, b: Float32Array) {
+  // FNV-1a 32비트를 float 비트 그대로(부호 있는 0·NaN도 구별)
+  let h = 0x811c9dc5
+  for (const x of [a, b]) { const u = new Uint8Array(x.buffer, x.byteOffset, x.byteLength); for (let i = 0; i < u.length; i++) { h ^= u[i]!; h = Math.imul(h, 0x01000193) } }
+  return (h >>> 0).toString(16)
+}
+function maxDiff(a: Float32Array, b: Float32Array) { let d = a.length === b.length ? 0 : Infinity; for (let i = 0; i < Math.min(a.length, b.length); i++) { const x = Math.abs(a[i]! - b[i]!); if (!(x <= d)) d = x } return d }
+
+function rackSong(f: (r: MusicRack) => MusicRack): MusicSection {
+  let m = emptyMusic(2)
+  m = addTrack(m, 'bass', id).music
+  const t = m.tracks[0]!
+  for (const s of [0, 3, 6, 8, 11, 14]) m = toggleStep(m, t.id, s)
+  return { ...m, tracks: m.tracks.map((x) => ({ ...x, rack: f(defaultRack(id)) })) }
+}
+/** 대표 패치: 기본 패치 + fracas(스텝 trig·v/o) → pli → vanne 2번 · qmod LFO → 필터 fm · 출력 합산 */
+function representative(r: MusicRack): MusicRack {
+  const find = (t: string) => r.modules.find((m) => m.type === t)!
+  const keys = find('keys'), svf = find('svf'), van = find('vanne'), out = find('out')
+  let x = addRackModule(r, 'fracas', id); const fr = x.id; r = x.rack
+  x = addRackModule(r, 'pli', id); const pli = x.id; r = x.rack
+  x = addRackModule(r, 'qmod', id); const qm = x.id; r = x.rack
+  const wires: [string, string, string, string][] = [
+    [keys.id, 'trig', fr, 'tr1'], [keys.id, 'vo', fr, 'vo1'], [fr, 'o1', pli, 'in'], [pli, 'out', van.id, 'in2'], [van.id, 'out2', out.id, 'in'],
+    [keys.id, 'trig', qm, 'trig'], [qm, 'a1', svf.id, 'fm'],
+  ]
+  for (const [fm, fp, tm, tp] of wires) { const c = connectRack(r, { m: fm, p: fp }, { m: tm, p: tp }, id); if (!c.ok) throw new Error(`${fp}→${tp}: ${c.why}`); r = c.rack }
+  return r
+}
+
+const SONGS: [string, () => MusicSection][] = [
+  ...MUSIC_EXAMPLES.map((e) => [`예시 ${e.id}`, () => musicExample(e.id, id)] as [string, () => MusicSection]),
+  ['랙 기본 패치', () => rackSong((r) => r)],
+  ['랙 대표 패치(fracas·pli·qmod·vanne)', () => rackSong(representative)],
+]
+
+/**
+ * 실시간 흉내: music-transport처럼 "지금 + lookahead"까지의 이벤트만 블록 경계마다 넣고, 블록 크기 bl로 process(now) 호출,
+ * report는 4096프레임마다(실제 처리기와 같음 — 보고가 소리에 영향을 주면 안 됨).
+ */
+function realtime(music: MusicSection, sr: number, bl: number, frames: number, lookahead = Math.round(0.2 * sr)) {
+  const seg = { tick: 0, frame: 0 }
+  const plan = planRange(music, 0, music.bars * TICKS_PER_BAR)
+  const ev = toEngineEvents(music, plan, sr, seg, new EventIds()).sort((a, b) => a.f - b.f)
+  const dsp = musicDsp(sr, 0, (r: number) => rackKernel(r, RACK_IMPLS))
+  for (const [k, p] of samplesFor(music, () => null).pcm) dsp.setSample(k, p.rate, p.ch)
+  dsp.graph(engineGraph(music, seg))
+  const L = new Float32Array(frames), R = new Float32Array(frames), bL = new Float32Array(bl), bR = new Float32Array(bl)
+  let next = 0, lastReport = 0
+  for (let f = 0; f < frames; f += bl) {
+    const k = Math.min(bl, frames - f)
+    const chunk: typeof ev = []
+    while (next < ev.length && ev[next]!.f < f + lookahead) chunk.push(ev[next++]!)
+    if (chunk.length) dsp.events(chunk)
+    const l = k === bl ? bL : bL.subarray(0, k), r = k === bl ? bR : bR.subarray(0, k)
+    dsp.process(l, r, k, f)
+    L.set(l, f); R.set(r, f)
+    if (f + k - lastReport >= 4096) { dsp.report(); lastReport = f + k }
+  }
+  return { L, R }
+}
+
+describe('MUSIC-PRO 1 실시간 = WAV 동일성', () => {
+  for (const [name, mk] of SONGS) {
+    it(`${name}: 오프라인 두 번 비트 같음 · 실시간 흉내(블록 64·96·128·256·333, lookahead 200ms·12ms)도 같음`, () => {
+      const m = mk()
+      for (const sr of [48000, 44100]) {
+        const a = renderMusic(m, { sampleRate: sr }), b = renderMusic(m, { sampleRate: sr })
+        expect(a.frames).toBe(tickToFrame(m.bars * TICKS_PER_BAR, m.bpm, sr, { tick: 0, frame: 0 }))
+        expect(a.peak).toBeGreaterThan(0.001) // 조용한 작품끼리 같다는 빈 시험이 아님
+        expect(hash(a.L, a.R)).toBe(hash(b.L, b.R))
+        expect(a.stats.missed).toBe(0)
+        for (const bl of [64, 96, 128, 256, 333]) {
+          const o = renderMusic(m, { sampleRate: sr, block: bl })
+          expect(maxDiff(o.L, a.L), `오프라인 블록 ${bl} @${sr}`).toBe(0)
+          for (const la of [Math.round(0.2 * sr), Math.round(0.012 * sr)]) {
+            const rt = realtime(m, sr, bl, a.frames, la)
+            expect(maxDiff(rt.L, a.L), `실시간 L 블록 ${bl} lookahead ${la} @${sr}`).toBe(0)
+            expect(maxDiff(rt.R, a.R), `실시간 R 블록 ${bl} lookahead ${la} @${sr}`).toBe(0)
+          }
+        }
+      }
+    }, 120_000)
+  }
+})
+
+// ------------------------------------------------------------ 소스 감시
+// 소스 글(Vite ?raw): 처리기(worklets/**)와 음악 계획·그래프·렌더(loop/music-*.ts, 시험 제외)
+const RAW = {
+  ...import.meta.glob<string>('../worklets/**/*.ts', { query: '?raw', import: 'default', eager: true }),
+  ...import.meta.glob<string>(['./music-*.ts', '!./music-*.test.ts'], { query: '?raw', import: 'default', eager: true }),
+}
+/**
+ * 허용 목록(이유 필수): 소리를 만들지 않고 계산 시간만 재는 곳. 출력 PCM에 닿지 않음.
+ * - worklets/cw-expr-voice.ts: 식 음성 처리기의 CPU 부하 측정(performance.now/Date.now) — 결과는 보고에만, 소리 계산에는 안 쓰임.
+ */
+const ALLOW: Record<string, RegExp> = { '../worklets/cw-expr-voice.ts': /^(\/\/.*|const CLOCK = .*|const NOW = .*)$/ }
+describe('MUSIC-PRO 1 소스 감시: 시드 없는 난수·벽시계 금지', () => {
+  it('worklets/**·loop/music-*.ts에 Math.random·Date.now·performance.now 없음(허용 목록은 시간 측정 줄만)', () => {
+    const list = Object.keys(RAW).filter((k) => !/\.test\.ts$/.test(k))
+    expect(list.length).toBeGreaterThan(10)
+    expect(list).toContain('../worklets/music-dsp.ts')
+    expect(list).toContain('./music-render.ts')
+    const bad: string[] = []
+    for (const rel of list) {
+      RAW[rel]!.split('\n').forEach((line, i) => {
+        if (!/Math\.random|Date\.now|performance\.now/.test(line)) return
+        if (ALLOW[rel]?.test(line.trim())) return
+        bad.push(`${rel}:${i + 1}: ${line.trim()}`)
+      })
+    }
+    expect(bad).toEqual([])
+  })
+  it('cw-expr-voice의 시간 측정이 소리 계산에 쓰이지 않음(NOW는 부하 측정에만)', () => {
+    const s = RAW['../worklets/cw-expr-voice.ts']!
+    const uses = s.split('\n').filter((l) => /\bNOW\(\)/.test(l))
+    expect(uses.length).toBeGreaterThan(0)
+    for (const l of uses) expect(l, l).toMatch(/(t0|t1|start|took|dt|ms|cpu|load|busy|spent|elapsed)/i)
+  })
+})
