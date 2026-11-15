@@ -164,7 +164,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
   const chainTrack = music.tracks.find((t) => t.id === (focusTrack ?? sel?.track)) ?? music.tracks[0] ?? null
 
   return (
-    <div className="music-shell" role="region" aria-label="음악 편집" onKeyDown={(e) => { if (e.key === 'Escape' && !(e.target instanceof HTMLElement && e.target.matches('input,select,textarea'))) { e.stopPropagation(); onClose() } }}>
+    <div className="music-shell" role="region" aria-label="음악 편집" onKeyDown={(e) => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement && (e.target.type === 'number' || e.target.type === 'text')) { e.target.blur(); return } if (e.key === 'Escape' && !(e.target instanceof HTMLElement && e.target.matches('input,select,textarea'))) { e.stopPropagation(); onClose() } }}>
       <div className="music-bar" role="toolbar" aria-label="음악 재생">
         {transport === 'playing' ? <button onClick={() => musicTransport.stop()} aria-label="정지">■ 정지</button> : <button onClick={() => void play()} aria-label="재생" disabled={transport === 'starting'}>▶ 재생</button>}
         <label>BPM <input type="number" aria-label="BPM" min={20} max={400} step={1} value={music.bpm} onChange={(e) => { const v = Number(e.target.value); if (v >= 20 && v <= 400) apply((m) => ({ ...m, bpm: v }), `BPM ${v}`) }} /></label>

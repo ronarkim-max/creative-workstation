@@ -106,6 +106,9 @@ export class MusicTransport {
   }
   private post(msg: Record<string, unknown>, transfer: Transferable[] = []) { this.node?.port.postMessage({ ...msg, epoch: this.epoch }, transfer) }
   private nowFrame(): number { return this.ctx ? Math.round(this.ctx.currentTime * this.ctx.sampleRate) : 0 }
+  /** 지금 재생기가 아는 작품 음악(시험·화면 읽기) */
+  get current(): MusicSection | null { return this.music }
+  get segment(): { tick: number; frame: number } { return this.seg }
   get sampleRate(): number { return this.ctx?.sampleRate ?? 48000 }
   /** 지금 들리는 위치(틱) — 화면 재생 표시 */
   positionTick(): number { return this.state === 'playing' && this.music ? Math.max(0, frameToTick(this.nowFrame(), this.music.bpm, this.sampleRate, this.seg)) : 0 }
