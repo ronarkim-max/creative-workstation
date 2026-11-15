@@ -60,7 +60,7 @@ const gainVoices = (g = 0.7, voices = 8): ModuleParamDef[] => [
 export const MODULES: readonly ModuleDef[] = [
   // ---------------- 음원 v1A
   { type: 'fm', label: 'FM 음원(2-오퍼레이터)', role: 'inst', tier: 'v1A', ref: '앱 FM(audio-engine) · Bitwig FM-4 · Chassis fracas',
-    does: '주파수 변조(앱 FM과 같은 식: 운반파 주파수 = f0 + sin(변조 위상)·지수·변조 주파수). 화음은 서로 독립 보이스. 바이패스하면 소리를 멈추고 걸린 음을 놓음',
+    does: '주파수 변조(앱 FM과 같은 식: 운반파 주파수 = f0 + sin(변조 위상)·지수·변조 주파수). 변조기 자기 피드백은 위상 변조로 직전 두 출력 평균을 씀(DX7식 떨림 방지). 높은 음 지수 줄임(kscale)은 C4 위에서 지수를 (C4/f0)^값 배로 줄임(추론 식). 화음은 서로 독립 보이스. 바이패스하면 소리를 멈추고 걸린 음을 놓음',
     params: [
       { id: 'ratio', label: '변조 비', def: 2, min: 0.25, max: 16 },
       { id: 'offsetHz', label: '변조 주파수 더하기', def: 0, min: -1000, max: 1000, unit: 'Hz' },
@@ -68,6 +68,7 @@ export const MODULES: readonly ModuleDef[] = [
       { id: 'idxDecay', label: '지수 감쇠', def: 0.4, min: 0.001, max: 8, unit: 's', log: true },
       { id: 'idxSustain', label: '지수 남김', def: 0.3, min: 0, max: 1 },
       { id: 'feedback', label: '피드백', def: 0, min: 0, max: 1 },
+      { id: 'kscale', label: '높은 음 지수 줄임', def: 0, min: 0, max: 1 },
       ...adsr(), ...gainVoices(0.6),
     ] },
   { type: 'sampler', label: '샘플러(원샷·슬라이스)', role: 'inst', tier: 'v1A', ref: 'Bitwig Sampler · Chassis coupe', sample: true,
@@ -88,12 +89,13 @@ export const MODULES: readonly ModuleDef[] = [
       ...gainVoices(0.9),
     ] },
   { type: 'osc', label: '기본 신스', role: 'inst', tier: 'v1A', ref: 'Chassis ton · Bitwig Polymer',
-    does: '사인·삼각·톱니·펄스(톱니·펄스는 PolyBLEP 대역 제한). 바이패스하면 소리를 멈춤',
+    does: '사인·삼각·톱니·펄스. 앨리어싱 보정 기본 = 4차 B-spline PolyBLEP(톱니·펄스 모서리) + BLAMP(삼각 꼭짓점) — Välimäki 2012·Esqueda 2016. 예전 2차 PolyBLEP(삼각 보정 없음)로 되돌릴 수 있음. 바이패스하면 소리를 멈춤',
     params: [
       { id: 'wave', label: '파형', def: 2, min: 0, max: 3, choices: ['사인', '삼각', '톱니', '펄스'] },
       { id: 'pw', label: '펄스 폭', def: 0.5, min: 0.05, max: 0.95 },
       { id: 'tune', label: '음정', def: 0, min: -24, max: 24, unit: 'st' },
       { id: 'fine', label: '미세 음정', def: 0, min: -100, max: 100, unit: 'cent' },
+      { id: 'aa', label: '앨리어싱 보정', def: 1, min: 0, max: 1, choices: ['2차 PolyBLEP(예전)', '4차 B-spline + BLAMP'] },
       ...adsr(0.005, 0.3, 0.6, 0.2), ...gainVoices(0.5),
     ] },
   // ---------------- 음원 v1B
@@ -116,6 +118,7 @@ export const MODULES: readonly ModuleDef[] = [
       { id: 'count', label: '발진 수', def: 5, min: 1, max: 8, int: true },
       { id: 'detune', label: '디튠', def: 18, min: 0, max: 100, unit: 'cent' },
       { id: 'width', label: '폭', def: 0.7, min: 0, max: 1 },
+      { id: 'aa', label: '앨리어싱 보정', def: 1, min: 0, max: 1, choices: ['2차 PolyBLEP(예전)', '4차 B-spline + BLAMP'] },
       ...adsr(0.01, 0.4, 0.7, 0.3), ...gainVoices(0.45, 6),
     ] },
   // ---------------- 음표 v1A
@@ -216,10 +219,11 @@ export const MODULES: readonly ModuleDef[] = [
     does: '레벨 곱하기(조절 신호를 받아 덕킹·트레몰로). 바이패스하면 입력 통과',
     params: [{ id: 'level', label: '레벨', def: 1, min: 0, max: 2 }, { id: 'slew', label: '부드럽게', def: 0.005, min: 0, max: 0.5, unit: 's' }] },
   { type: 'drive', label: '드라이브·클리퍼', role: 'fx', tier: 'v1B', ref: 'Chassis pli · Bitwig distortion 계열',
-    does: 'tanh 부드러운 포화 또는 단단한 클립. 오버샘플링 없음(높은 드라이브에서 에일리어싱 있음). 바이패스하면 입력 통과',
+    does: 'tanh 부드러운 포화 또는 단단한 클립. 앨리어싱 줄이기: 1차 ADAA(원시함수 방식, 약 0.5샘플 지연) + 오버샘플링 1×·2×·4×(다상 반대역 IIR — 룩어헤드 0, 낮은 주파수 군지연 ADAA 포함 1×0.5·2×≈3.3·4×≈4.4샘플; 섞기의 건조 신호도 같은 필터 사슬을 지나 위상이 맞음). 알려진 한계: ADAA는 작은 신호의 높은 음을 조금 줄임(2× 15kHz −1.1dB). "예전 방식" = ADAA 끔·1×(바뀌기 전 소리 비트 그대로). 바이패스하면 입력 통과',
     params: [
       { id: 'drive', label: '드라이브', def: 12, min: 0, max: 48, unit: 'dB' }, { id: 'mode', label: '방식', def: 0, min: 0, max: 1, choices: ['부드럽게', '단단하게'] },
       { id: 'mix', label: '섞기', def: 1, min: 0, max: 1 }, { id: 'out', label: '출력', def: -6, min: -24, max: 6, unit: 'dB' },
+      { id: 'aa', label: 'ADAA', def: 1, min: 0, max: 1, choices: ['끔(예전)', '켬'] }, { id: 'os', label: '오버샘플링', def: 1, min: 0, max: 2, choices: ['1×', '2×', '4×'] },
     ] },
   { type: 'delay', label: '딜레이', role: 'fx', tier: 'v1B', ref: 'Bitwig Delay+ · Chassis ruban(타이밍·톤 역할)',
     does: '박 분할 또는 ms. 피드백(0.95 상한)·반복 필터·핑퐁. 시간을 바꾸면 크로스페이드. 바이패스하면 입력 통과(꼬리는 그대로 끝까지 — 뮤트와 다름)',

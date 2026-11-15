@@ -12,18 +12,19 @@ export function gammeImpl(K: any) {
     const SC = [[0,1,2,3,4,5,6,7,8,9,10,11],[0,2,4,5,7,9,11],[0,2,3,5,7,9,10],[0,1,3,5,7,8,10],[0,2,4,6,7,9,11],[0,2,4,5,7,9,10],[0,2,3,5,7,8,10],[0,1,3,5,6,8,10],[0,2,3,5,7,8,11],[0,2,3,5,7,9,11],[0,2,4,7,9],[0,3,5,7,10],[0,3,5,6,7,10],[0,2,4,6,8,10],[0,2,3,5,6,8,9,11]].map((a) => a.reduce((m, x) => m | (1 << x), 0))
     const C = K.MAXCH
     const tgt = new Float64Array(8 * C), cur = new Float64Array(8 * C), arm = new Uint8Array(8 * C).fill(1), init = new Uint8Array(8 * C)
+    const q = (s: number, mask: number, root: number) => { // 만드는 범위에 둠(블록마다 클로저를 만들지 않음)
+      if (!mask) return Math.round(s)
+      const r0 = Math.round(s)
+      let best = r0, bd = 1e9
+      for (let d = -12; d <= 12; d++) { const k = r0 + d; if ((mask >> ((((k - root) % 12) + 12) % 12)) & 1) { const dist = Math.abs(k - s); if (dist < bd - 1e-5 || (Math.abs(dist - bd) <= 1e-5 && k < best)) { bd = dist; best = k } } }
+      return best
+    }
+    const IX_an = Array.from({ length: 8 }, (_, i) => io.ix['an' + (i + 1)]), IX_of = Array.from({ length: 8 }, (_, i) => io.ix['of' + (i + 1)]), IX_oc = Array.from({ length: 8 }, (_, i) => io.ix['oc' + (i + 1)]), IX_sl = Array.from({ length: 8 }, (_, i) => io.ix['sl' + (i + 1)]) // 이름 → 번호를 미리(블록마다 글을 잇지 않음)
     return (io2: any, n: number) => {
       const p = io2.p, root = Math.round(p[io.ix.root]), sc = Math.round(p[io.ix.sc]), mask = sc >= 15 ? Math.round(p[io.ix.mask]) & 4095 : SC[sc]
-      const q = (s: number) => {
-        if (!mask) return Math.round(s)
-        const r0 = Math.round(s)
-        let best = r0, bd = 1e9
-        for (let d = -12; d <= 12; d++) { const k = r0 + d; if ((mask >> ((((k - root) % 12) + 12) % 12)) & 1) { const dist = Math.abs(k - s); if (dist < bd - 1e-5 || (Math.abs(dist - bd) <= 1e-5 && k < best)) { bd = dist; best = k } } }
-        return best
-      }
       for (let l = 0; l < 8; l++) {
         const inp = io2.ins[l * 2], trg = io2.ins[l * 2 + 1], hasT = io2.con[l * 2 + 1], o = io2.outs[l]
-        const atn = p[io.ix['an' + (l + 1)]], off = p[io.ix['of' + (l + 1)]], oct = Math.round(p[io.ix['oc' + (l + 1)]]), slw = p[io.ix['sl' + (l + 1)]]
+        const atn = p[IX_an[l]], off = p[IX_of[l]], oct = Math.round(p[IX_oc[l]]), slw = p[IX_sl[l]]
         const kS = slw > 0.0005 ? 1 - Math.exp(-1 / (slw * K.SR)) : 1
         o.n = inp.n; o.st = false
         for (let c = 0; c < inp.n; c++) {
@@ -31,7 +32,7 @@ export function gammeImpl(K: any) {
           for (let i = 0; i < n; i++) {
             let take = !hasT
             if (hasT) { const x = tl[i]; if (arm[s] && x > 1) { arm[s] = 0; take = true } else if (!arm[s] && x < 0.1) arm[s] = 1 }
-            if (take) tgt[s] = (q(il[i] * 12 * atn + off) + oct * 12) / 12
+            if (take) tgt[s] = (q(il[i] * 12 * atn + off, mask, root) + oct * 12) / 12
             if (!init[s]) { cur[s] = tgt[s]; init[s] = 1 }
             cur[s] += (tgt[s] - cur[s]) * kS
             ol[i] = cur[s]

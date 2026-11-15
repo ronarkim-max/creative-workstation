@@ -99,15 +99,30 @@ export interface MusicSection {
   tracks: MusicTrack[]
   /** 공유 센드 리턴(딜레이·리버브 등 fx 모듈 체인) */
   ret: { chain: MusicModule[]; level: number }
-  master: { gain: number }
+  /**
+   * 마스터(MUSIC-PRO 5). clip·limiter가 **없으면 옛 작품**: 예전 엔진 소리 그대로(클립 0.8 켬 · 리미터 끔) — 연 작품의 소리가 바뀌지 않게.
+   * clip: 부드러운 클리퍼(문턱 at 0.5..0.99, 그 위를 1.0으로 접음 — 파형을 바꾸는 질감, 리미터 아님).
+   * limiter: 룩어헤드 트루피크 리미터(천장 ceiling dBTP −12..0 · 놓기 release 0.01..1초 · 지연 약 1.5 ms, 4배 보간 피크 기준).
+   */
+  master: MusicMaster
   assets: MusicAsset[]
+}
+
+export interface MusicMaster { gain: number; clip?: { on: boolean; at: number }; limiter?: { on: boolean; ceiling: number; release: number } }
+/** 새 작품 기본: 리미터 켬(−1 dBTP · 0.1초) · 클립 끔 */
+export const MASTER_DEFAULT_LIMITER = { on: true, ceiling: -1, release: 0.1 } as const
+export const MASTER_DEFAULT_CLIP = { on: false, at: 0.8 } as const
+/** 엔진이 쓰는 마스터 설정(옛 작품 규칙 포함) */
+export function masterSettings(m: MusicMaster): { clipOn: boolean; clipAt: number; limOn: boolean; ceiling: number; release: number } {
+  const clip = m.clip ?? { on: true, at: 0.8 }, lim = m.limiter ?? { on: false, ceiling: -1, release: 0.1 }
+  return { clipOn: clip.on, clipAt: clip.at, limOn: lim.on, ceiling: lim.ceiling, release: lim.release }
 }
 
 export const TICKS_PER_BAR = MUSIC_PPQ * 4
 export const ACCENT_ADD = 24
 
 export function emptyMusic(seed = 1): MusicSection {
-  return { v: 1, bpm: 120, seed, bars: 1, tracks: [], ret: { chain: [], level: 1 }, master: { gain: -6 }, assets: [] }
+  return { v: 1, bpm: 120, seed, bars: 1, tracks: [], ret: { chain: [], level: 1 }, master: { gain: -6, clip: { ...MASTER_DEFAULT_CLIP }, limiter: { ...MASTER_DEFAULT_LIMITER } }, assets: [] }
 }
 export function newStep(id: string): Step { return { id, state: 'off' } }
 export function defaultParams(def: ModuleDef): Record<string, number> {
@@ -144,6 +159,18 @@ export function musicProblems(value: unknown): string[] {
   if (!isInt(value.seed) || (value.seed as number) < 0 || (value.seed as number) > 0xffffffff) out.push('music.seed: 0..2^32-1 정수')
   if (!isInt(value.bars) || !between(value.bars, 1, 64)) out.push('music.bars: 1..64 정수')
   if (!isRec(value.master) || !between(value.master.gain, -60, 12)) out.push('music.master.gain: -60..12 dB')
+  if (isRec(value.master)) {
+    const ms = value.master
+    unknownKeys(ms, ['gain', 'clip', 'limiter'], 'music.master', out)
+    if (ms.clip !== undefined) {
+      if (!isRec(ms.clip)) out.push('music.master.clip: 객체가 아님')
+      else { unknownKeys(ms.clip, ['on', 'at'], 'music.master.clip', out); if (typeof ms.clip.on !== 'boolean') out.push('music.master.clip.on: 참/거짓'); if (!between(ms.clip.at, 0.5, 0.99)) out.push('music.master.clip.at: 0.5..0.99') }
+    }
+    if (ms.limiter !== undefined) {
+      if (!isRec(ms.limiter)) out.push('music.master.limiter: 객체가 아님')
+      else { unknownKeys(ms.limiter, ['on', 'ceiling', 'release'], 'music.master.limiter', out); if (typeof ms.limiter.on !== 'boolean') out.push('music.master.limiter.on: 참/거짓'); if (!between(ms.limiter.ceiling, -12, 0)) out.push('music.master.limiter.ceiling: -12..0 dBTP'); if (!between(ms.limiter.release, 0.01, 1)) out.push('music.master.limiter.release: 0.01..1초') }
+    }
+  }
   const ids = new Set<string>()
   const claim = (id: unknown, at: string) => { if (!isId(id)) out.push(`${at}.id: 글자·숫자·_.:- 1~80자`); else if (ids.has(id)) out.push(`${at}.id: 겹침 ${id}`); else ids.add(id) }
   const assets = Array.isArray(value.assets) ? value.assets : (out.push('music.assets: 목록이 아님'), [])

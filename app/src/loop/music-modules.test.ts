@@ -9,7 +9,6 @@ import { renderMusic } from './music-render.ts'
 import { planRange, tickToFrame } from './music-plan.ts'
 import { EventIds, engineGraph, toEngineEvents } from './music-graph.ts'
 import { musicDsp } from '../worklets/music-dsp.ts'
-import { MUSIC_WORKLET } from '../worklets/cw-music.ts'
 import { builtinPcm, type Pcm } from './music-samples.ts'
 
 let n = 0
@@ -283,19 +282,5 @@ describe('실시간 엔진 계약', () => {
     const target = tickToFrame(Math.round(0.1234 * 960), 120, 48000)
     for (const block of [128, 256, 77]) { const r = renderMusic(m, { block }); expect(r.applied[0]!.actual).toBe(target); let i = 0; while (Math.abs(r.L[i]!) < 1e-12) i++; expect(i).toBe(target) }
   })
-  it('처리기 글: 다른 세대(epoch) 메시지는 버림 · 같은 세대만 적용', () => {
-    const posted: unknown[] = []
-    class AWP { port = { postMessage: (x: unknown) => posted.push(x), onmessage: null as null | ((m: { data: unknown }) => void) } }
-    let Proc: new (o: unknown) => { port: AWP['port']; process(i: unknown, o: Float32Array[][]): boolean; stale: number; e: { activeVoices(): number } } = null!
-    new Function('AudioWorkletProcessor', 'registerProcessor', 'sampleRate', 'currentFrame', MUSIC_WORKLET)(AWP, (_n: string, c: typeof Proc) => { Proc = c }, 48000, 0)
-    const p = new Proc({ processorOptions: { epoch: 3 } })
-    const { m } = setup(), seg = { tick: 0, frame: 0 }, ids = new EventIds(), ev = toEngineEvents(m, planRange(m, 0, 3840), 48000, seg, ids)
-    p.port.onmessage!({ data: { kind: 'graph', epoch: 3, graph: engineGraph(m, seg) } })
-    p.port.onmessage!({ data: { kind: 'events', epoch: 2, events: ev } })
-    p.process([], [[new Float32Array(128), new Float32Array(128)]])
-    expect(p.stale).toBe(1); expect(p.e.activeVoices()).toBe(0)
-    p.port.onmessage!({ data: { kind: 'events', epoch: 3, events: ev } })
-    p.process([], [[new Float32Array(128), new Float32Array(128)]])
-    expect(p.e.activeVoices()).toBe(1)
-  })
+  // '처리기 글: 다른 세대…' 시험은 MUSIC-PRO 3에서 tools/music-worklet.test.ts로 옮김(처리기 글이 이제 rolldown 묶음 — 같은 묶음 함수로 만든 글을 시험)
 })

@@ -3,9 +3,9 @@
  * 모듈 넣기·위아래·빼기·바이패스·초기화, 값(막대 + 숫자 — 같은 값·같은 명령), 샘플 고르기/가져오기/다시 연결, 조절 대상, 팔로워 원본 트랙.
  */
 import { useState } from 'react'
-import { BUILTIN_LABEL, BUILTIN_SAMPLES, addFileAsset, pruneAssets, insertModule, moveModule, removeModule, resetModule, setBypass, setModuleFields, setModuleParam, updateTrack, takeBuiltin, type BuiltinSample } from '../model/music-edit.ts'
+import { BUILTIN_LABEL, BUILTIN_SAMPLES, addFileAsset, pruneAssets, insertModule, moveModule, removeModule, resetModule, setBypass, setModuleFields, setMaster, setModuleParam, updateTrack, takeBuiltin, type BuiltinSample } from '../model/music-edit.ts'
 import { MODULES, fromUnit, moduleDef, toUnit, type ModuleParamDef } from '../model/music-modules.ts'
-import type { MusicModule, MusicTrack } from '../model/music.ts'
+import { masterSettings, type MusicModule, type MusicTrack } from '../model/music.ts'
 import { readWav, sha256Hex } from '../loop/music-wav.ts'
 import { sessionSamples } from './music-transport.ts'
 import { newMusicId, type MusicApi } from './music-shared.ts'
@@ -93,7 +93,20 @@ export function ChainPanel({ api, track: t }: { api: MusicApi; track: MusicTrack
         <button onClick={() => apply((m) => { const r = insertModule(m, 'ret', addRet, newMusicId); return setModuleParam(r.music, 'ret', r.moduleId, 'mix', 1) }, `리턴에 넣기 · ${addRet}`)}>리턴에 넣기(섞기 100%)</button></div>
       {music.ret.chain.map((m) => <ModuleCard key={m.id} api={api} owner="ret" m={m} chain={music.ret.chain} tracks={music.tracks} />)}
       <label>리턴 레벨<input type="range" aria-label="리턴 레벨" min={0} max={2} step={0.05} value={music.ret.level} onChange={(e) => apply((m) => ({ ...m, ret: { ...m.ret, level: Number(e.target.value) } }), '리턴 레벨')} /></label>
-      <label>마스터 dB<input type="number" aria-label="마스터 음량" min={-60} max={12} step={0.5} key={music.master.gain} defaultValue={music.master.gain} onBlur={(e) => { const v = Number(e.target.value); if (v >= -60 && v <= 12) apply((m) => ({ ...m, master: { gain: v } }), '마스터 음량') }} /></label>
+      <label>마스터 dB<input type="number" aria-label="마스터 음량" min={-60} max={12} step={0.5} key={music.master.gain} defaultValue={music.master.gain} onBlur={(e) => { const v = Number(e.target.value); if (v >= -60 && v <= 12) apply((m) => setMaster(m, { gain: v }), '마스터 음량') }} /></label>
+      <MasterStages api={api} />
     </section>
   </section>
+}
+
+/** 마스터 끝 단계(MUSIC-PRO 5): 클립 질감(파형을 바꿈 — 리미터 아님) → 룩어헤드 트루피크 리미터. 칸이 없는 옛 작품은 예전 소리(클립 0.8 켬 · 리미터 끔)로 보임 */
+function MasterStages({ api }: { api: MusicApi }) {
+  const { music, apply } = api, s = masterSettings(music.master)
+  return <div className="music-master" role="group" aria-label="마스터 끝 단계">
+    <label><input type="checkbox" aria-label="클립 질감" checked={s.clipOn} onChange={(e) => apply((m) => setMaster(m, { clip: { on: e.target.checked } }), '클립 질감')} />클립 질감</label>
+    <label>문턱<input type="number" aria-label="클립 문턱" min={0.5} max={0.99} step={0.01} key={`c${s.clipAt}`} defaultValue={s.clipAt} onBlur={(e) => { const v = Number(e.target.value); if (v >= 0.5 && v <= 0.99) apply((m) => setMaster(m, { clip: { at: v } }), '클립 문턱') }} /></label>
+    <label><input type="checkbox" aria-label="리미터" checked={s.limOn} onChange={(e) => apply((m) => setMaster(m, { limiter: { on: e.target.checked } }), '리미터')} />리미터(트루피크 · 1.5 ms 미리 봄)</label>
+    <label>천장 dBTP<input type="number" aria-label="리미터 천장" min={-12} max={0} step={0.1} key={`l${s.ceiling}`} defaultValue={s.ceiling} onBlur={(e) => { const v = Number(e.target.value); if (v >= -12 && v <= 0) apply((m) => setMaster(m, { limiter: { ceiling: v } }), '리미터 천장') }} /></label>
+    <label>놓기 초<input type="number" aria-label="리미터 놓기" min={0.01} max={1} step={0.01} key={`r${s.release}`} defaultValue={s.release} onBlur={(e) => { const v = Number(e.target.value); if (v >= 0.01 && v <= 1) apply((m) => setMaster(m, { limiter: { release: v } }), '리미터 놓기') }} /></label>
+  </div>
 }

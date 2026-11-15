@@ -5,12 +5,12 @@
 import { moduleDef } from '../model/music-modules.ts'
 import { rackDef } from '../model/music-rack-defs.ts'
 import type { MusicRack } from '../model/music-rack.ts'
-import type { MusicSection } from '../model/music.ts'
+import { masterSettings, type MusicSection } from '../model/music.ts'
 import { audibleTracks, seeded, tickToFrame, type PlanEvent } from './music-plan.ts'
 import { builtinPcm, type Pcm } from './music-samples.ts'
 
-export interface EngineModule { id: string; type: string; role: string; bypass: boolean; p: number[]; lo: number[]; hi: number[]; log: number[]; en: number[]; names: string[]; sample?: string; targets?: { mi: number; pi: number; amount: number }[]; source?: number }
-export interface EngineGraph { bpm: number; seg?: { tick: number; frame: number }; tracks: { id: string; gain: number; pan: number; send: number; audible: boolean; chain: EngineModule[]; rack?: EngineRack }[]; ret: { chain: EngineModule[]; level: number }; master: number; prevIds?: string[] }
+export interface EngineModule { id: string; type: string; role: string; bypass: boolean; p: number[]; lo: number[]; hi: number[]; log: number[]; en: number[]; it: number[]; names: string[]; sample?: string; targets?: { mi: number; pi: number; amount: number }[]; source?: number }
+export interface EngineGraph { bpm: number; seg?: { tick: number; frame: number }; tracks: { id: string; gain: number; pan: number; send: number; audible: boolean; chain: EngineModule[]; rack?: EngineRack }[]; ret: { chain: EngineModule[]; level: number }; master: number; masterCfg: { clipOn: boolean; clipAt: number; clipW: number; limOn: boolean; ceiling: number; release: number }; prevIds?: string[] }
 
 const dbLin = (db: number) => (db <= -60 ? 0 : Math.pow(10, db / 20))
 
@@ -19,12 +19,18 @@ function engineModule(m: MusicSection['tracks'][number]['chain'][number], chain:
   if (!def) return null
   const out: EngineModule = {
     id: m.id, type: m.type, role: def.role, bypass: m.bypass, names: def.params.map((p) => p.id), p: def.params.map((p) => m.params[p.id] ?? p.def),
-    lo: def.params.map((p) => p.min), hi: def.params.map((p) => p.max), log: def.params.map((p) => (p.log ? 1 : 0)), en: def.params.map((p) => (p.choices ? 1 : 0)),
+    lo: def.params.map((p) => p.min), hi: def.params.map((p) => p.max), log: def.params.map((p) => (p.log ? 1 : 0)), en: def.params.map((p) => (p.choices ? 1 : 0)), it: def.params.map((p) => (p.choices || p.int ? 1 : 0)),
   }
   if (m.sample) out.sample = m.sample
   if (m.targets) out.targets = m.targets.flatMap((t) => { const mi = chain.findIndex((x) => x.id === t.module); const d = mi >= 0 ? moduleDef(chain[mi]!.type) : undefined; const pi = d ? d.params.findIndex((p) => p.id === t.param) : -1; return mi >= 0 && pi >= 0 ? [{ mi, pi, amount: t.amount }] : [] })
   if (m.source) out.source = trackIndex.get(m.source) ?? -1
   return out
+}
+
+/** 마스터 설정 → 엔진(master-dsp). clipW = 1 − at 을 6자리로 반올림 — at 0.8이면 w가 정확히 0.2(예전 한계와 비트까지 같게) */
+export function masterCfg(music: MusicSection): EngineGraph['masterCfg'] {
+  const s = masterSettings(music.master)
+  return { ...s, clipW: Math.round((1 - s.clipAt) * 1e6) / 1e6 }
 }
 
 export function engineGraph(music: MusicSection, seg?: { tick: number; frame: number }, prevIds?: string[]): EngineGraph {
@@ -34,6 +40,7 @@ export function engineGraph(music: MusicSection, seg?: { tick: number; frame: nu
     tracks: music.tracks.map((t) => ({ id: t.id, gain: dbLin(t.mix.gain), pan: t.mix.pan, send: t.mix.send, audible: audible.has(t.id), chain: t.chain.flatMap((m) => engineModule(m, t.chain, idx) ?? []), ...(t.rack ? { rack: engineRack(t.rack) } : {}) })),
     ret: { chain: music.ret.chain.flatMap((m) => engineModule(m, music.ret.chain, idx) ?? []), level: music.ret.level },
     master: dbLin(music.master.gain),
+    masterCfg: masterCfg(music),
   }
 }
 

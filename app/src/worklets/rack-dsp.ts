@@ -15,7 +15,12 @@ export function rackKernel(SR: number, IMPLS: Record<string, (k: any) => (spec: 
   const blep = (t: number, dt: number) => { if (t < dt) { const x = t / dt; return x + x - x * x - 1 } if (t > 1 - dt) { const x = (t - 1) / dt; return x * x + x + x + 1 } return 0 }
   const seeded = (s: number) => { let x = (s >>> 0) || 0x9e3779b9; return () => { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; return (x >>> 0) / 4294967296 } }
   const hash = (str: string) => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) } return h >>> 0 }
-  const K = { SR, clamp, blep, seeded, hash, TAU: Math.PI * 2, MAXCH }
+  // 4차 B-spline PolyBLEP·BLAMP — 식·근거는 music-dsp.ts의 같은 이름(처리기에 글로 따로 실리므로 같은 식을 둠)
+  const g4 = (x: number) => (x < 1 ? 0.5 - (2 * x) / 3 + (x * x * x) / 3 - (x * x * x * x) / 8 : ((2 - x) * (2 - x) * (2 - x) * (2 - x)) / 24)
+  const h4 = (x: number) => { if (x < 1) { const x2 = x * x; return 7 / 30 - x / 2 + x2 / 3 - (x2 * x2) / 12 + (x2 * x2 * x) / 40 } const u = 2 - x; return (u * u * u * u * u) / 120 }
+  const blep4 = (t: number, dt: number) => { let r = 0; const w = dt + dt; if (t < w) r -= 2 * g4(t / dt); if (t > 1 - w) r += 2 * g4((1 - t) / dt); return r }
+  const blamp = (t: number, dt: number) => { let r = 0; const w = dt + dt; if (t < w) r += h4(t / dt); if (t > 1 - w) r += h4((1 - t) / dt); return r }
+  const K = { SR, clamp, blep, blep4, blamp, seeded, hash, TAU: Math.PI * 2, MAXCH }
   const built: Record<string, (spec: any) => (io: any, n: number) => void> = {}
   for (const k of Object.keys(IMPLS)) built[k] = IMPLS[k]!(K)
 

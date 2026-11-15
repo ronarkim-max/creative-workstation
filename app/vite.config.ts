@@ -3,21 +3,30 @@ import { defineConfig, type Plugin } from 'vitest/config'
 import { TAP_WORKLET } from './src/worklets/cw-tap.ts'
 import { EXPR_VOICE_WORKLET } from './src/worklets/cw-expr-voice.ts'
 import { SCHED_FM_WORKLET } from './src/worklets/cw-sched-fm.ts'
-import { MUSIC_WORKLET } from './src/worklets/cw-music.ts'
+import { buildMusicWorklet } from './tools/music-worklet-bundle.ts'
 
-/** 소리 처리기를 앱 자신의 파일로 내보낸다(빌드: assets/*-worklet.js · 개발 서버: 같은 주소로 응답). blob:/data: 아님 → 배포본 CSP 'self' 안 */
+/** 소리 처리기를 앱 자신의 파일로 내보낸다(빌드: assets/*-worklet.js · 개발 서버: 같은 주소로 응답). blob:/data: 아님 → 배포본 CSP 'self' 안.
+ * 음악 처리기(cw-music)는 MUSIC-PRO 3부터 rolldown 묶음(tools/music-worklet-bundle.ts) — 빌드 때 한 번, 개발 서버는 첫 요청 때 묶고 src가 바뀌면 다시 묶음 */
 function cwWorklets(): Plugin {
-  const files: Record<string, string> = { 'cw-tap-worklet.js': TAP_WORKLET, 'cw-expr-voice-worklet.js': EXPR_VOICE_WORKLET, 'cw-sched-fm-worklet.js': SCHED_FM_WORKLET /* EXP-SAMPLE-SCHED-01 실험 */, 'cw-music-worklet.js': MUSIC_WORKLET /* MUSIC-V1 */ }
+  const files: Record<string, string> = { 'cw-tap-worklet.js': TAP_WORKLET, 'cw-expr-voice-worklet.js': EXPR_VOICE_WORKLET, 'cw-sched-fm-worklet.js': SCHED_FM_WORKLET /* EXP-SAMPLE-SCHED-01 실험 */ }
+  const bundled: Record<string, () => Promise<string>> = { 'cw-music-worklet.js': buildMusicWorklet /* MUSIC-V1 · MUSIC-PRO 3 */ }
+  const cache = new Map<string, Promise<string>>()
+  const get = (name: string) => { let p = cache.get(name); if (!p) { p = bundled[name]!(); cache.set(name, p); p.catch(() => cache.delete(name)) } return p }
   return {
     name: 'cw-worklets',
     configureServer(server) {
+      server.watcher.on('change', (f) => { if (f.includes('/src/')) cache.clear() })
       server.middlewares.use((req, res, next) => {
         const name = req.url?.split('?')[0]?.split('/assets/')[1]
         if (name && files[name] !== undefined) { res.setHeader('Content-Type', 'text/javascript'); res.end(files[name]); return }
+        if (name && bundled[name]) { get(name).then((code) => { res.setHeader('Content-Type', 'text/javascript'); res.end(code) }, (e: unknown) => { res.statusCode = 500; res.end(String(e)) }); return }
         next()
       })
     },
-    generateBundle() { for (const [name, source] of Object.entries(files)) this.emitFile({ type: 'asset', fileName: `assets/${name}`, source }) },
+    async generateBundle() {
+      for (const [name, source] of Object.entries(files)) this.emitFile({ type: 'asset', fileName: `assets/${name}`, source })
+      for (const name of Object.keys(bundled)) this.emitFile({ type: 'asset', fileName: `assets/${name}`, source: await get(name) })
+    },
   }
 }
 

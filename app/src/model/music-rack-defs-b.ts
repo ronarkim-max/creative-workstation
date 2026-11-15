@@ -14,6 +14,7 @@ export const DEFS_B: RackModuleDef[] = [
       { id: 'blend', label: 'blend', def: 0.5, min: 0, max: 1 },
       { id: 'sub', label: 'sub', def: 0, min: 0, max: 1 },
       { id: 'drift', label: 'drift', def: 0, min: 0, max: 4, int: true, choices: ['off', 'a', 'b', 'c', 'd'] },
+      { id: 'aa', label: 'anti-alias', def: 1, min: 0, max: 1, int: true, choices: ['2nd (old)', '4th B-spline'] },
     ],
     ins: [{ id: 'vo', label: 'v/o', kind: 'pitch', bus: 'pitch' }, { id: 'vcv', label: 'voices', kind: 'cv' }],
     outs: [{ id: 'out', label: 'out', kind: 'audio', stereo: true }],
@@ -58,7 +59,7 @@ export const DEFS_B: RackModuleDef[] = [
   {
     type: 'pli', ref: 'pli', label: '접힘', group: '오디오 효과', row: 1, hp: 6, status: 'implemented',
     does: '비대칭 웨이브셰이핑: 드라이브(1..40dB) → 곡선을 1..16번 이어 거침(연속) → bias가 곡선을 한쪽으로 밀어 짝수 고조파(bias 0이면 대칭 = 홀수만) · spread는 채널마다 반대 bias · 잡음 · 5V 천장 클리퍼 · 섞기.',
-    src: '매뉴얼 pli: drive 0% = 1dB · 100% = 40dB · stages 1..16 연속 · bias −1..+1 천장의 60%까지 · spread 0..100% 채널마다 반대 bias · noise 기본 0 제곱 곡선 100% = −12dB · mix 기본 100% · 5V 천장. 곡선 = tanh, 직류 제거 방식, 잡음은 백색만(분홍·갈색·따라가기 미구현)은 추정',
+    src: '매뉴얼 pli: drive 0% = 1dB · 100% = 40dB · stages 1..16 연속 · bias −1..+1 천장의 60%까지 · spread 0..100% 채널마다 반대 bias · noise 기본 0 제곱 곡선 100% = −12dB · mix 기본 100% · 5V 천장. 곡선 = tanh, 직류 제거 방식, 잡음은 백색만(분홍·갈색·따라가기 미구현)은 추정 · 앨리어싱 줄이기 = 단계마다 1차 ADAA(우리 선택 — 매뉴얼에 방식 없음)',
     params: [
       { id: 'drive', label: 'drive', def: 0.3, min: 0, max: 1 },
       { id: 'stages', label: 'stages', def: 1, min: 1, max: 16 },

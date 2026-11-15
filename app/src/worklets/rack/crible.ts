@@ -22,13 +22,13 @@ export function cribleImpl(K: any) {
       if (last[0] === cur0 && last[1] === cur1 && last[2] === cur2 && last[3] === cur3 && last[4] === cur4 && last[5] === cur5 && last[6] === cur6 && last[7] === cur7 && last[8] === cur8 && last[9] === keyV && last[10] === wcv && last[11] === fcv) return
       last[0] = cur0; last[1] = cur1; last[2] = cur2; last[3] = cur3; last[4] = cur4; last[5] = cur5; last[6] = cur6; last[7] = cur7; last[8] = cur8; last[9] = keyV; last[10] = wcv; last[11] = fcv
       const want = Math.round(p[X.bands]), lo = p[X.lo], hi = Math.max(lo * 1.01, p[X.hi])
-      const fs = fsBuf; fs.length = 0
-      if (p[X.place] < 0.5) { for (let k = 0; k < want; k++) fs.push(want === 1 ? Math.sqrt(lo * hi) : lo * Math.pow(hi / lo, k / (want - 1))) }
+      const fs = fsBuf; let fn = 0 // 미리 만든 칸(MB개 — 쓰는 것은 앞 nb = min(MB, 개수)개뿐이라 MB에서 멈춰도 같음)
+      if (p[X.place] < 0.5) { for (let k = 0; k < want && fn < MB; k++) fs[fn++] = want === 1 ? Math.sqrt(lo * hi) : lo * Math.pow(hi / lo, k / (want - 1)) }
       else {
         const sc = SC[Math.round(p[X.scale])] || SC[0], root = Math.round(p[X.root]) + keyV * 12
-        for (let m = 0; m < 140 && fs.length < want; m++) { const f = 440 * Math.pow(2, (m - 69) / 12); const pc = (((m - root) % 12) + 12) % 12; if (f >= lo && f <= hi && sc.indexOf(Math.round(pc) % 12) >= 0) fs.push(f) }
+        for (let m = 0; m < 140 && fn < want && fn < MB; m++) { const f = 440 * Math.pow(2, (m - 69) / 12); const pc = (((m - root) % 12) + 12) % 12; if (f >= lo && f <= hi && sc.indexOf(Math.round(pc) % 12) >= 0) fs[fn++] = f }
       }
-      nb = Math.min(MB, fs.length)
+      nb = Math.min(MB, fn)
       const w = Math.min(4, Math.max(0.25, p[X.width] + wcv)) / (1 + 3 * p[X.ring]), fo = Math.pow(2, Math.max(-2, Math.min(2, p[X.formant] + fcv)))
       const bwr = Math.pow(2, w / 24) - Math.pow(2, -w / 24), Q = 1 / bwr
       for (let k = 0; k < nb; k++) {
@@ -37,7 +37,7 @@ export function cribleImpl(K: any) {
         gc[k] = Math.tan(Math.PI * Math.min(fs[k] * fo, K.SR * 0.45) / K.SR)
       }
     }
-    const fsBuf: number[] = []
+    const fsBuf = new Float64Array(MB)
     const bp = (z: any, zi: number, g: number, k: number, x: number) => {
       const a1 = 1 / (1 + g * (g + k)), a2 = g * a1, a3 = g * a2
       let s1 = z[zi], s2 = z[zi + 1]

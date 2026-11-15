@@ -82,13 +82,13 @@ export function trameImpl(K: any) {
       const g = 1 / (N * 0.375 * ov)
       for (let j = 0; j < N; j++) { const w = (rd + j) % (NM * 2); s.acc[w] += re[j] * win[j] * g }
     }
+    const cv = (io2: any, k: number) => (io2.con[k] ? io2.ins[k].L[0][0] / 10 : 0) // 블록마다 클로저를 만들지 않음
     return (io2: any, n: number) => {
       const p = io2.p, x = io2.ins[0], out = io2.outs[0]
       const want = SIZES[Math.round(p[X.size])] || 1024, wo = OVL[Math.round(p[X.ovl])] || 4
       if (want !== N || wo !== ov) setup(want, wo)
       const mode = Math.round(p[X.mode]), mix = p[X.mix]
-      const cv = (k: number) => (io2.con[k] ? io2.ins[k].L[0][0] / 10 : 0)
-      const r1 = Math.min(1, Math.max(0, p[X.r1] + cv(1))), r2 = Math.min(1, Math.max(0, p[X.r2] + cv(2)))
+      const r1 = Math.min(1, Math.max(0, p[X.r1] + cv(io2, 1))), r2 = Math.min(1, Math.max(0, p[X.r2] + cv(io2, 2)))
       const fz = io2.con[4] && io2.ins[4].L[0][0] > 1
       out.n = 1; out.st = true
       for (let i = 0; i < n; i++) {

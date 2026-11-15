@@ -6,7 +6,8 @@
 import { moduleDef, clampParam } from './music-modules.ts'
 import {
   ACCENT_ADD, DIV_TICKS, MUSIC_MAX_STEPS, MUSIC_MAX_TRACKS, defaultParams, emptyMusic, newStep,
-  type MusicAsset, type MusicModule, type MusicSection, type MusicTrack, type Step, type StepCond, type TrackDiv,
+  MASTER_DEFAULT_CLIP, MASTER_DEFAULT_LIMITER,
+  type MusicAsset, type MusicMaster, type MusicModule, type MusicSection, type MusicTrack, type Step, type StepCond, type TrackDiv,
 } from './music.ts'
 
 export type NewId = (prefix: string) => string
@@ -313,4 +314,25 @@ export function templateMusic(newId: NewId): MusicSection {
   }
   put('kick', [0, 4, 8, 12]); put('hat', [2, 6, 10, 14]); put('bass', [0, 3, 6, 10, 13], [36, 36, 43, 41, 39])
   return m
+}
+
+/**
+ * 마스터 바꾸기(MUSIC-PRO 5). 바꾸는 쪽 칸만 채움 — 옛 작품(칸 없음)에서 클립이나 리미터를 처음 만지면 그 칸을 **옛 소리 규칙**(클립 0.8 켬 · 리미터 끔)에서 출발해 만듦
+ * → 만진 것만 바뀌고 나머지 소리는 그대로. 범위는 형식 검사와 같음(벗어나면 오류).
+ */
+export function setMaster(music: MusicSection, patch: { gain?: number; clip?: Partial<NonNullable<MusicMaster['clip']>>; limiter?: Partial<NonNullable<MusicMaster['limiter']>> }): MusicSection {
+  const m: MusicMaster = { ...music.master }
+  if (patch.gain !== undefined) { if (!(patch.gain >= -60 && patch.gain <= 12)) throw new Error('마스터 음량: -60..12 dB'); m.gain = patch.gain }
+  if (patch.clip) {
+    const c = { ...(m.clip ?? { on: true, at: MASTER_DEFAULT_CLIP.at }), ...patch.clip }
+    if (!(c.at >= 0.5 && c.at <= 0.99)) throw new Error('클립 문턱: 0.5..0.99')
+    m.clip = c
+  }
+  if (patch.limiter) {
+    const l = { ...(m.limiter ?? { ...MASTER_DEFAULT_LIMITER, on: false }), ...patch.limiter }
+    if (!(l.ceiling >= -12 && l.ceiling <= 0)) throw new Error('리미터 천장: -12..0 dBTP')
+    if (!(l.release >= 0.01 && l.release <= 1)) throw new Error('리미터 놓기: 0.01..1초')
+    m.limiter = l
+  }
+  return { ...music, master: m }
 }
