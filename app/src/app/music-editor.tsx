@@ -17,6 +17,7 @@ import { renderMusic } from '../loop/music-render.ts'
 import { stereoWav } from '../loop/music-wav.ts'
 import { transaction } from './editing.ts'
 import { sessionSamples } from './music-transport.ts'
+import { fmtDb, measureLoudness } from '../loop/loudness.ts'
 import { musicTransport, newMusicId, type MusicApi } from './music-shared.ts'
 import { StepDetail } from './music-detail.tsx'
 import { ChainPanel } from './music-chain.tsx'
@@ -147,7 +148,8 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
     const w = stereoWav(r.L, r.R, r.sampleRate)
     download(new Blob([w.bytes as unknown as BlobPart], { type: 'audio/wav' }), `${snap.document.name || '음악'}.wav`)
     download(new Blob([JSON.stringify({ bpm: music.bpm, sampleRate: r.sampleRate, frames: r.frames, plan: r.plan, applied: r.applied, stats: r.stats }, null, 1)], { type: 'application/json' }), `${snap.document.name || '음악'}.events.json`)
-    notify(`WAV 내보냄 · ${fromBar}마디부터 ${music.bars}마디 ${(r.frames / r.sampleRate).toFixed(2)}초 · 음 ${r.applied.length}개${w.clipped ? ` · 넘친 샘플 ${w.clipped}` : ''}${r.missingSamples.length ? ` · 없는 샘플 ${r.missingSamples.length}개(소리 없음)` : ''}`)
+    const lu = measureLoudness([r.L, r.R], r.sampleRate)
+    notify(`WAV 내보냄 · ${fromBar}마디부터 ${music.bars}마디 ${(r.frames / r.sampleRate).toFixed(2)}초 · 음 ${r.applied.length}개 · 통합 ${fmtDb(lu.integrated)} LUFS · 트루피크 ${fmtDb(lu.truePeakDb)} dBTP(근사)${r.stats.clipped ? ` · 클립 ${r.stats.clipped}` : ''}${w.clipped ? ` · 넘친 샘플 ${w.clipped}` : ''}${r.missingSamples.length ? ` · 없는 샘플 ${r.missingSamples.length}개(소리 없음)` : ''}`)
   }
   const play = async () => { if (!music.tracks.length) { notify('트랙을 먼저 더하세요'); return } await musicTransport.play(music, (fromBar - 1) * TICKS_PER_BAR); if (musicTransport.state === 'failed') notify(musicTransport.error) }
 
@@ -188,7 +190,8 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
         <span className="music-sep" />
         <button onClick={exportWav} disabled={!music.tracks.length} aria-label="WAV 내보내기">WAV 내보내기</button>
         <label title="듣기 볼륨(작품에 저장 안 됨)">볼륨 <input type="range" aria-label="음악 볼륨" min={0} max={0.5} step={0.01} value={musicTransport.vol} onChange={(e) => musicTransport.setVolume(Number(e.target.value))} /></label>
-        <span className="music-status" aria-live="polite">{transport === 'playing' ? '재생 중' : transport === 'failed' ? '소리를 못 켬' : '멈춤'}{report ? ` · 보이스 ${report.voices} · 놓침 ${report.missed}${report.clipped ? ` · 한계 ${report.clipped}` : ''}` : ''}</span>
+        <span className="music-status" aria-live="polite">{transport === 'playing' ? '재생 중' : transport === 'failed' ? '소리를 못 켬' : '멈춤'}{report ? ` · 보이스 ${report.voices} · 놓침 ${report.missed}${report.clipped ? ` · 클립 ${report.clipped}` : ''}` : ''}</span>
+        {report?.master && <span className="music-meter" aria-label="마스터 계량" title="단기 LUFS(3초) · 최근 트루피크(4배 보간) · 리미터 이득 — BS.1770 원문 대조 전 근사">LUFS {fmtDb(report.master.lufsS)} · TP {fmtDb(report.master.tpDb)}{report.master.grDb < -0.05 ? ` · GR ${fmtDb(report.master.grDb)}` : ''}</span>}
         <button className="music-close" onClick={onClose} aria-label="음악 편집 닫기">닫기</button>
       </div>
       {note && <div className="music-note" role="status">{note}</div>}

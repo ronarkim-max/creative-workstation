@@ -19,7 +19,9 @@ export const TICK_MS = 25
 export const EDIT_GUARD_S = 0.03
 export const START_LEAD_S = 0.08
 
-export interface MusicReport { frame: number; missed: number; late: number; overflow: number; clipped: number; applied: number; voices: number; queued: number; staleMessages?: number; meters: [string, number][] }
+export interface MusicReport { frame: number; missed: number; late: number; overflow: number; clipped: number; applied: number; voices: number; queued: number; staleMessages?: number; meters: [string, number][]
+  /** 마스터 계량(MUSIC-PRO 5): 단기·순간 LUFS(근사), 보고 사이 최대 트루피크 dBTP, 리미터 최소 이득 dB, 리미터 지연 프레임 */
+  master?: { lufsM: number; lufsS: number; tpDb: number; grDb: number; latency: number } }
 export interface AppliedNote { note: string; target: number; actual: number; epoch: number }
 export type TransportState = 'off' | 'starting' | 'playing' | 'failed'
 

@@ -9,12 +9,16 @@
  *  - cancel(groups): 아직 안 한 셀 묶음 취소(편집 경계 — 이미 시작한 음의 끄기는 남김). stop(): 큐 비움 · 모든 음 10ms 안에 놓음 · 락 풀기.
  * 블록 안에서 이벤트 프레임마다 나누어 그림(샘플 정확). 조절 신호(LFO·엔벨로프·S&H·팔로워)는 블록(보통 128프레임)마다 한 번 — 블록 rate.
  * 실시간 안전: process 안에서 배열·객체를 새로 만들지 않는다(보고 묶음만 report()에서). 보이스·지연선은 graph()에서 미리 만든다.
- * 출력 보호: 마스터 뒤 부드러운 한계(0.8부터 1.0으로 접힘) — 넘친 샘플 수를 보고. 앱 듣기 보호(볼륨 상한·리미터)는 실시간 길에서 따로 지난다.
+ * 출력 단계(MUSIC-PRO 5): makeMaster(master-dsp.ts의 masterDsp)를 주면 마스터 음량 뒤 ① 클립 질감(선택) ② 룩어헤드 트루피크 리미터(선택) ③ 계량(LUFS·트루피크)을 지남 —
+ *  설정은 graph(g).masterCfg. 주지 않으면(옛 호출) 예전처럼 늘 부드러운 한계(0.8부터 1.0으로 접힘 — 리미터가 아니라 클리퍼). 넘친 샘플 수를 보고.
+ *  앱 듣기 보호(볼륨 상한·리미터)는 실시간 길에서 따로 지난다.
  */
 // oxlint-disable-next-line max-lines-per-function
 // oxlint-disable-next-line no-explicit-any
-export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: number) => any) {
+// oxlint-disable-next-line no-explicit-any
+export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: number) => any) | null, makeMaster?: (sr: number) => any) {
   const RK = makeRack ? makeRack(sampleRate) : null
+  const MS = makeMaster ? makeMaster(sampleRate) : null
   const SR = sampleRate, TAU = Math.PI * 2, PPQ = 3840
   const QCAP = 8192
   // ------------------------------------------------------------ 큐(고정 크기 · 프레임 순)
@@ -118,6 +122,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
       return tr
     })
     ret = g.ret.chain.map((x: any) => buildMod(x, old)); retLevel = g.ret.level; master = g.master; bpm = g.bpm
+    if (MS) MS.set(g.masterCfg ?? { clipOn: true, clipAt: 0.8, clipW: 0.2, limOn: false })
     if (g.seg) seg = g.seg
     // 지워진 트랙 슬롯을 가리키던 이벤트는 버림(트랙 ID → 새 슬롯)
     const slotOf = new Map<string, number>(tracks.map((t) => [t.id, t.slot]))
@@ -498,6 +503,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
     for (let i = 0; i < n; i++) {
       let l = (busL[i]! + (ret.length ? sendL[i]! * retLevel : 0)) * master, r = (busR[i]! + (ret.length ? sendR[i]! * retLevel : 0)) * master
       if (!Number.isFinite(l)) l = 0; if (!Number.isFinite(r)) r = 0
+      if (MS) { MS.step(l, r); outL[i] = MS.io.l; outR[i] = MS.io.r; continue }
       const lim = (x: number) => { const a = Math.abs(x); if (a <= 0.8) return x; stats.clipped++; return Math.sign(x) * (0.8 + 0.2 * Math.tanh((a - 0.8) / 0.2)) }
       outL[i] = lim(l); outR[i] = lim(r)
     }
@@ -511,6 +517,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
     for (const t of tracks) { for (const m of t.mods) for (const v of m.voices) if (v.on) voices++; if (t.rack) voices += RK.active(t.rack) }
     r.voices = voices
     if (probeT >= 0 && tracks[probeT] && tracks[probeT]!.rack) (r as any).probe = RK.readProbe(tracks[probeT]!.rack)
+    if (MS) { const m = MS.read(); (r as any).clipped = m.clipped; (r as any).master = m }
     appliedLog = []; missedLog = []
     return r
   }
@@ -521,6 +528,6 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
   function activeVoices(trackId?: string) { let c = 0; for (const t of tracks) if (!trackId || t.id === trackId) { for (const m of t.mods) for (const v of m.voices) if (v.on) c++; if (t.rack) c += RK.active(t.rack) } return c }
   function paramOf(trackId: string, moduleId: string, name: string) { const t = tracks.find((x) => x.id === trackId); const m = t?.mods.find((x) => x.id === moduleId); return m ? P(m, name) : NaN }
   void rng
-  return { graph, events, cancel, stop, process, setSample, dropSample, report, activeVoices, paramOf, setProbe, probeOf, rackParam, epoch, get frame() { return frame }, set frame(f: number) { frame = f } }
+  return { graph, events, cancel, stop, process, get latency() { return MS ? MS.latency : 0 }, get truePeakAll() { return MS ? MS.truePeakAll : 0 }, setSample, dropSample, report, activeVoices, paramOf, setProbe, probeOf, rackParam, epoch, get frame() { return frame }, set frame(f: number) { frame = f } }
 }
 export type MusicDsp = ReturnType<typeof musicDsp>
