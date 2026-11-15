@@ -6,12 +6,12 @@
 import { expect, test } from './fixtures.ts'
 import type { Page } from '@playwright/test'
 
-interface Sent { tick: number; kind: string; track: string; note?: string; step: string; cycle: number; hit: number; pitch?: number; frame: number; epoch: number; value?: number; param?: string }
+interface Sent { n: number; tick: number; kind: string; track: string; note?: string; step: string; cycle: number; hit: number; pitch?: number; frame: number; epoch: number; value?: number; param?: string }
 interface Applied { note: string; target: number; actual: number; epoch: number }
 interface Music { bpm: number; tracks: { id: string; name: string; length: number; div: string; steps: { id: string; state: string; offset?: number; velocity?: number; pitches?: number[] }[]; chain: { id: string; type: string; params: Record<string, number> }[] }[] }
 const probe = (page: Page) => page.evaluate(() => {
-  const t = (globalThis as unknown as { __cwMusic: { transport: { applied: Applied[]; missed: unknown[]; sent: Sent[]; report: { voices: number; missed: number } | null; epoch: number; state: string; current: Music | null } } }).__cwMusic.transport
-  return { applied: t.applied.slice(), missed: t.missed.length, sent: t.sent.slice(), report: t.report, epoch: t.epoch, state: t.state, music: t.current }
+  const t = (globalThis as unknown as { __cwMusic: { transport: { applied: Applied[]; missed: unknown[]; sent: Sent[]; edits: { cutTick: number; sentFrom: number }[]; report: { voices: number; missed: number } | null; epoch: number; state: string; current: Music | null } } }).__cwMusic.transport
+  return { applied: t.applied.slice(), missed: t.missed.length, sent: t.sent.slice(), edits: t.edits.slice(), report: t.report, epoch: t.epoch, state: t.state, music: t.current }
 })
 const doc = (page: Page) => probe(page).then((p) => p.music!)
 async function start(page: Page) { await page.goto('/?start=example'); await page.getByRole('button', { name: '음악', exact: true }).click(); await expect(page.getByRole('region', { name: '음악 편집' })).toBeVisible() }
@@ -68,11 +68,15 @@ test('@realtime SEQ-05 연주 중: 예약 여유보다 긴 정지(300ms)는 놓�
   // 놓친 음은 다시 울리지 않음: 같은 음 ID가 적용 목록에 없음 · 적용된 것은 모두 목표 프레임
   for (const a of p1.applied) expect(a.actual).toBe(a.target)
   // 연주 중 편집: 2번 스텝을 끄면 그 뒤 계획에 그 셀이 없음
-  const beforeMax = Math.max(...(await probe(page)).sent.map((e) => e.tick))
+  // 판정 기준(2026-11-15 고침): 편집이 소리 스레드 쪽에 닿은 순간(편집 기록의 sentFrom) 뒤에 보낸 것만 "바꾼 뒤 계획"이다.
+  // 예전에는 클릭 전에 잰 최대 tick을 기준으로 했는데, 부하가 크면 클릭이 닿기 전에도 계획이 더 나가 편집 전에 보낸 2번 스텝이 섞였다(제품 결함 아님 — 편집 전 계획).
+  const editsBefore = (await probe(page)).edits.length
   await cell(page, '햇', 2).click()
   await page.waitForTimeout(800)
-  const m = (await probe(page)).music!, s2 = m.tracks[0]!.steps[1]!.id
-  const later = (await probe(page)).sent.filter((e) => e.kind === 'on' && e.tick > beforeMax) // 바꾼 뒤 새로 계획한 것
+  const p2 = await probe(page), m = p2.music!, s2 = m.tracks[0]!.steps[1]!.id
+  expect(p2.edits.length).toBeGreaterThan(editsBefore)
+  const edit = p2.edits[p2.edits.length - 1]!
+  const later = p2.sent.filter((e) => e.kind === 'on' && e.n >= edit.sentFrom) // 바꾼 뒤 새로 계획한 것
   expect(later.length).toBeGreaterThan(3); expect(later.some((e) => e.step === s2)).toBe(false)
   // 뮤트: 그 뒤 음 없음
   await page.getByRole('button', { name: '햇 뮤트' }).click()

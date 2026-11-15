@@ -49,7 +49,10 @@ export class MusicTransport {
   /** 실제 적용(최근 2000개) · 보낸 계획(최근 4000개) — 화면의 "예정/적용/놓침"과 시험 */
   applied: AppliedNote[] = []
   missed: { note: string; target: number; at: number }[] = []
-  sent: (PlanEvent & { frame: number; epoch: number })[] = []
+  sent: (PlanEvent & { frame: number; epoch: number; n: number })[] = []
+  /** 보낸 이벤트 일련번호(n)와 편집 기록 — 편집 뒤에 새로 계획한 것을 편집 전에 보낸 것과 가려 보기 위해(시험·진단) */
+  private sentCount = 0
+  edits: { cutTick: number; sentFrom: number }[] = []
   vol = 0.3
 
   private makeContext: () => AudioContext
@@ -168,7 +171,7 @@ export class MusicTransport {
       const e = ev[i]!, p = plan[i]!
       const g = this.groups.get(e.g)
       if (g === undefined || p.tick < g) this.groups.set(e.g, p.tick)
-      this.sent.push({ ...p, frame: e.f, epoch: this.epoch })
+      this.sent.push({ ...p, frame: e.f, epoch: this.epoch, n: this.sentCount++ })
     }
     if (this.sent.length > 4000) this.sent.splice(0, this.sent.length - 4000)
     this.post({ kind: 'events', events: ev })
@@ -183,6 +186,7 @@ export class MusicTransport {
     const cutFrame = this.nowFrame() + Math.round(EDIT_GUARD_S * this.sampleRate)
     const cutTick = Math.ceil(frameToTick(cutFrame, prev.bpm, this.sampleRate, this.seg))
     if (music.bpm !== prev.bpm) this.seg = { tick: cutTick, frame: tickToFrame(cutTick, prev.bpm, this.sampleRate, this.seg) }
+    this.edits.push({ cutTick, sentFrom: this.sentCount }); if (this.edits.length > 200) this.edits.shift()
     const drop: number[] = []
     for (const [g, tick] of this.groups) if (tick >= cutTick) { drop.push(g); this.groups.delete(g) }
     this.post({ kind: 'cancel', groups: drop })
