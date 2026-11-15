@@ -1,6 +1,14 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## RELEASE-PROTO-01 — 이름 변경 + 프로토타입 릴리즈 (사용자 지시 11-15 16:12)
+사용자 원문: "권한 허가 할테니까 지금까지 작업한거 정리해서 릴리즈에 올려. 프로토타입이야. 근데 마무리작업 필요하면 마무리해서 올리고. 이름도 바꿔놔. 르네상스 테이블 줄여서 르네트 테이블이야. 영어로" → 철자 후보 중 사용자 선택 **Renat Table**(DECISIONS_CURRENT NAME-RENAT-01).
+- 이름: 화면·창·오류 창·HTML 제목·Max 출처 주석·Windows 묶음/exe(`Renat Table.exe`)·CI 묶기 스크립트. 저장 위치·형식·내부 ID는 그대로(ASSUMPTION, 호환).
+- 마무리 고침: SEQ-05 시험 판정(부하에서 6번 중 3번 실패 재현 → "편집 뒤 계획"을 편집 기록의 보낸 일련번호 기준으로 → 같은 부하 8/8). 운반기에 `sent[].n`·`edits` 진단 기록 추가.
+- 전체 검사: 1회차(e9c0726) 단위 1,697/1,697 · 화면 230/232(SEQ-05 = 위 판정 결함, CW-306 = 단독·부하 5/5 재현 안 됨) → 2회차(f90014d) 단위 1,697/1,697 · 앱 밖 시험 통과 · 화면 231/232(PD-06 한 바퀴 시험이 90초 한도 초과 — 단독 3/3 통과, 한 번 ≈68초로 한도에 가까움. 제품 변경과 무관해 보이나 확인 못 함, 한도는 그대로 둠).
+- 릴리즈: GitHub 프리릴리즈(Windows 묶음 — 시험용·배포용). **Windows에서 켜 보지 않음**(리눅스에서 검증된 기준 런타임 위에 묶음). GitHub Actions 경로(변수·실행 목록)는 이 세션 프록시가 막아 Windows 러너 부팅 확인을 못 돌림. macOS 기준 런타임 없음 → macOS 묶음 없음.
+
+
 문서 역할은 `README.md`(문서 지도). 항목별 상태는 `STATUS_REGISTRY.md`, 남은 일은 `TASKS.md`, 검사는 `DEV_CHECKS.md`. 2026-11-04 이전 이야기는 `history/CURRENT_STATE_2026-10-31_to_2026-11-04.md`(그대로 옮김). 2026-11-05 ~ 2026-11-09 00:0x(PD-11·12 밤샘까지) 이야기는 `history/CURRENT_STATE_2026-11-05_to_2026-11-09.md`(그대로 옮김, 2026-11-11).
 
 - **2026-11-11 OPS-COST-01(Codex 검토 대기, PASS 아님):** `tools/orca-pipeline/` 실행 파이프라인 + 루트 `runtime/ACTIVE.json` 활성화. R0-STATE-FEEDBACK-01은 고침 3/3 소진 — 대기열에 exhausted로 남음(제품 diff 보존). 자세히 `pk-reports/OPS-COST-01.md`.
