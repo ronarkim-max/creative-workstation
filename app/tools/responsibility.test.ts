@@ -43,6 +43,7 @@ const SIMLIVE_USERS: Record<string, string> = {
 const DESKTOP_WRITES: Record<string, string> = {
   'boot-log.cjs': '켤 때 기록(진단)', 'connections-live-max.cjs': 'Live로 보낼 소리 파일·Max 규칙 패치(있는 파일은 덮지 않음)', 'library-store.cjs': '라이브러리 파일 저장소(작품 데이터)',
   'link-token.cjs': '연결 비밀 값(PORT-TOKEN)', 'live-soak.cjs': 'Live 장시간 시험 기록(시험용)', 'source-intake.cjs': '외부 파일 받아들인 기록',
+  'main.cjs': '음악 WAV 내보내기의 이벤트 로그를 임시 폴더에서 사람이 고른 WAV 옆으로 옮김(같은 이름이 있으면 묻고, WAV를 취소하면 지움 — MUSIC-EXPORT-ONE-DIALOG)',
 }
 const PANELS: Record<string, string> = { outline: '작품 목록', structure: '구조 편집', inspector: '속성', ai: 'AI 요청', experiment: '실험 비교', review: '변경 검토', external: '외부 연결' }
 
