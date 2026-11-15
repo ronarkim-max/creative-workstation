@@ -111,3 +111,28 @@ test('키보드: 방향키 이동 · Space 켜기 · A 강세 · Shift 범위 ·
   await page.getByRole('textbox', { name: '트랙 1 이름' }).fill('스네어a')
   await expect(page.getByRole('textbox', { name: '트랙 1 이름' })).toHaveValue('스네어a')
 })
+
+test('WAV 내보내기: 루프 길이 그대로의 스테레오 WAV + 이벤트 로그(계획 = 실제 적용 프레임) · 배포본에서도', async ({ page }) => {
+  await page.goto('/?start=example')
+  await openMusic(page)
+  await page.getByLabel('예시', { exact: true }).selectOption({ label: '원샷 드럼 + FM 베이스' })
+  await page.getByRole('button', { name: '예시 넣기' }).click()
+  await page.getByLabel('마디 수').fill('2')
+  // 내려받기를 가로채 그 내용(Blob)을 읽음 — 브라우저·묶인 앱 같은 방식(저장 창은 건너뜀)
+  await page.evaluate(`(() => { globalThis.__cwBlobs = []; const make = URL.createObjectURL.bind(URL); URL.createObjectURL = (b) => { globalThis.__cwBlobs.push(b); return make(b) }
+    const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) return; return click.call(this) } })()`)
+  await page.getByRole('button', { name: 'WAV 내보내기' }).click()
+  await page.waitForFunction('globalThis.__cwBlobs.length >= 2')
+  const out = await page.evaluate(`(async () => { const [w, j] = globalThis.__cwBlobs; return { wav: Array.from(new Uint8Array(await w.arrayBuffer())), json: await j.text(), type: w.type } })()`) as { wav: number[]; json: string; type: string }
+  const b = Buffer.from(out.wav)
+  expect(out.type).toBe('audio/wav')
+  expect(b.toString('ascii', 0, 4)).toBe('RIFF'); expect(b.readUInt16LE(22)).toBe(2); expect(b.readUInt32LE(24)).toBe(48000)
+  const frames = b.readUInt32LE(40) / 4
+  expect(frames).toBe(48000 * 4) // 120 BPM 2마디 = 4초
+  const ev = JSON.parse(out.json) as { applied: { target: number; actual: number }[]; stats: { missed: number }; plan: unknown[] }
+  expect(ev.stats.missed).toBe(0); expect(ev.applied.length).toBeGreaterThan(20)
+  for (const a of ev.applied) expect(a.actual).toBe(a.target)
+  let peak = 0; for (let i = 44; i < b.length; i += 2) peak = Math.max(peak, Math.abs(b.readInt16LE(i)))
+  expect(peak).toBeGreaterThan(1000)
+  await expect(page.getByRole('status').filter({ hasText: 'WAV 내보냄' })).toContainText('2마디 4.00초')
+})
