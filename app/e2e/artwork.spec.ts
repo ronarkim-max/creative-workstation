@@ -34,7 +34,10 @@ test('PD-01 작품 1: 결과에 실제 3D 표면 + 입자 무리, 표면 출렁�
   await expect.poll(async () => { const e = await formEnergy(page); if (e !== null) seen.add(e.toFixed(2)); return seen.size }, { timeout: 8000 }).toBeGreaterThan(3)
   // 소리: 실제 Web Audio, 변조 지수 = 기본 2.5 × 입자 정렬도
   const stage = page.getByRole('region', { name: '결과 전용 화면' })
-  await stage.hover(); await page.getByRole('button', { name: '소리 켜기' }).click()
+  // 도구 깨우기: 같은 자리에 hover하면 마우스가 안 움직여(움직임 사건 없음) 숨은 도구가 안 나옴 — 매번 다른 자리로 실제로 움직임
+  let wakeN = 0
+  const wake = async () => { wakeN++; await stage.hover({ position: { x: 40 + (wakeN % 2) * 60, y: 40 + (wakeN % 3) * 30 } }) }
+  await wake(); await page.getByRole('button', { name: '소리 켜기' }).click()
   const meter = page.getByTestId('audio-plug-meter')
   await expect(meter).toHaveAttribute('data-audio-state', 'sounding')
   await expect.poll(() => soundGap(page), { timeout: 5000 }).toBeLessThan(0.02)
@@ -197,7 +200,10 @@ test('PD-05 뜯은 3D 표면 법칙을 같은 작품의 소리에 다시 잇는�
   await page.getByRole('button', { name: '라이브러리 닫기' }).or(page.getByRole('button', { name: '라이브러리', exact: true })).first().click()
   await page.getByRole('button', { name: '결과', exact: true }).click()
   const stage = page.getByRole('region', { name: '결과 전용 화면' })
-  await stage.hover(); await page.getByRole('button', { name: '소리 켜기' }).click()
+  // 도구 깨우기: 같은 자리에 hover하면 마우스가 안 움직여(움직임 사건 없음) 숨은 도구가 안 나옴 — 매번 다른 자리로 실제로 움직임
+  let wakeN = 0
+  const wake = async () => { wakeN++; await stage.hover({ position: { x: 40 + (wakeN % 2) * 60, y: 40 + (wakeN % 3) * 30 } }) }
+  await wake(); await page.getByRole('button', { name: '소리 켜기' }).click()
   const meter = page.getByTestId('audio-plug-meter')
   await expect(meter).toHaveAttribute('data-audio-state', 'sounding')
   const gap = () => soundGap(page)
@@ -258,13 +264,16 @@ test('PD-06 한 작품 한 바퀴: AI가 만든 작품(W2)을 열고 → 결과�
   // 5) A와 B의 실제 소리(Web Audio 변조 지수 · 실제 출력 세기)를 같은 길이로 잰다
   await page.getByRole('button', { name: '결과', exact: true }).click()
   const stage = page.getByRole('region', { name: '결과 전용 화면' })
-  await stage.hover(); await page.getByRole('button', { name: '소리 켜기' }).click()
+  // 도구 깨우기: 같은 자리에 hover하면 마우스가 안 움직여(움직임 사건 없음) 숨은 도구가 안 나옴 — 매번 다른 자리로 실제로 움직임
+  let wakeN = 0
+  const wake = async () => { wakeN++; await stage.hover({ position: { x: 40 + (wakeN % 2) * 60, y: 40 + (wakeN % 3) * 30 } }) }
+  await wake(); await page.getByRole('button', { name: '소리 켜기' }).click()
   const meter = page.getByTestId('audio-plug-meter')
   await expect(meter).toHaveAttribute('data-audio-state', 'sounding')
   const sample = async () => { const xs: number[] = []; for (let i = 0; i < 20; i++) { xs.push(Number(await meter.getAttribute('data-audio-index'))); await page.waitForTimeout(100) } return xs }
   const b = await sample()
   await shot('4-b-result')
-  await stage.hover() // 같은 까닭(도구 숨김) — 아래 둘째 표본 뒤와 같게
+  await wake() // 같은 까닭(도구 숨김) — 아래 둘째 표본 뒤와 같게
   await page.getByRole('button', { name: '구조', exact: true }).click()
   await expect(page.locator('.react-flow__node', { hasText: '3D 형태 (실제 표면 계산) · 붙임' })).toHaveCount(1)
   await page.getByRole('button', { name: 'A 원본', exact: true }).click()
@@ -275,7 +284,7 @@ test('PD-06 한 작품 한 바퀴: AI가 만든 작품(W2)을 열고 → 결과�
   test.info().annotations.push({ type: 'sound-index-A', description: a.join(' ') }, { type: 'sound-index-B', description: b.join(' ') })
   // 다시 이은 조각이 B의 실제 소리 원인인가 — 앱이 다시 돌려 비교한 값(같은 결과 바퀴 함수, 근사)으로 확인(짧은 소리 표본 두 개의 평균은 우연히 비슷할 수 있음)
   // 결과 화면은 가만히 있으면 도구를 숨긴다(제품 동작) — 2초 표본 동안 마우스가 안 움직여 '구조' 단추가 숨어 90초를 기다리던 것(2026-11-15 원인 확인). 사람처럼 한 번 움직여 도구를 다시 부름
-  await stage.hover()
+  await wake()
   await page.getByRole('button', { name: '구조', exact: true }).click()
   await page.getByRole('button', { name: 'B 실험', exact: true }).click()
   await page.getByRole('complementary', { name: '작품 구성' }).getByRole('button', { name: '3D 형태 (실제 표면 계산) · 붙임', exact: true }).click()
@@ -299,7 +308,10 @@ test('PD-07 AI가 쓴 새 소리 계산 법칙(W3 — 샘플마다 계산하는 
   const dlg = page.getByRole('alertdialog', { name: '저장하지 않은 변경' }); if (await dlg.isVisible().catch(() => false)) await dlg.getByRole('button', { name: '저장하지 않고 계속' }).click()
   await page.getByRole('button', { name: '결과', exact: true }).click()
   const stage = page.getByRole('region', { name: '결과 전용 화면' })
-  await stage.hover(); await page.getByRole('button', { name: '소리 켜기' }).click()
+  // 도구 깨우기: 같은 자리에 hover하면 마우스가 안 움직여(움직임 사건 없음) 숨은 도구가 안 나옴 — 매번 다른 자리로 실제로 움직임
+  let wakeN = 0
+  const wake = async () => { wakeN++; await stage.hover({ position: { x: 40 + (wakeN % 2) * 60, y: 40 + (wakeN % 3) * 30 } }) }
+  await wake(); await page.getByRole('button', { name: '소리 켜기' }).click()
   await expect(canvas(page)).toHaveAttribute('data-expr-engine', 'ready') // AudioWorklet 처리기가 올라감
   await expect(canvas(page)).toHaveAttribute('data-expr-voices', /:[\d.]+:\d+\/\d+\/\d+/) // 소리 스레드가 보고함(깨진/잘린/샘플 수)
   await expect(canvas(page)).toHaveAttribute('data-expr-load', /:wasm:[\d.]+:(performance|date)/) // EXPR-WASM-01: 소리 스레드가 "우리 WebAssembly로 돌았다"고 스스로 보고(CSP가 막거나 못 올리면 closure, 해석기면 interp) — 묶인 앱(배포본 CSP)에서도 이 줄이 돈다
