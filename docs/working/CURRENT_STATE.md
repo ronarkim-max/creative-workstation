@@ -15,6 +15,13 @@
 - 시험: 새 e2e `music-seq-design.spec.ts` 2(폴리미터 16·7·5 같은 순간 햇 = 킥 mod 7·베이스 = 킥 mod 5, 회차 글, 멈추면 사라짐 · 선택/체인/기호) · 새 단위 `music-seq-view.test.ts` 3 · 음악 e2e 전부 21/21.
 - 남은 것: 실제 화면 크기(작은 노트북)에서 긴 트랙(64스텝)은 가로 스크롤 — 확대/축소 없음 · 시각 마감(디자인 과정)은 후속 · Windows 손 확인(요청 표).
 - Philosophy fit: 보기만 바뀜(작품 데이터·소리 경로 그대로) — 직접 편집 상태(락·조건·확률·미세 타이밍)가 메뉴를 열지 않아도 보여 정밀 편집이 쉬워짐, 줄인 기능 없음.
+## AI-MODELS — Laya 라우팅 → MAP-Elites → DDSP → 재료 모델 (사용자 지시 11-16 07:41 · 브랜치 `claude/ai-models`)
+- 정본: `AI_MODELS_IMPLEMENTATION_20261116.md`(무엇이 실제·자리표시인지 · 이득 측정 표 · CW-706·707 판정).
+- 읽은 원문: DECISIONS_CURRENT 11-08 절(AI-STRUCT-CORE·LAYA-01·NO-PAID-API-01 등) · DECISION_REQUESTS AI-MODELS-20261108 · P7_AI_MAKING_CW700 전체 · R4 감사 CW-706·707 줄 · archive 28 · desktop/connections.cjs AI 다리 · panels.tsx AI 경로.
+- 한 것: 규칙 라우터(Laya 아님 표시 — 열린 창작·코드는 기존 LLM 구조·식 도구로) + Laya 다리(사용자 PC 127.0.0.1에 띄웠을 때만, 가짜 실행기 계약 시험) · MAP-Elites(실제 렌더 성질 격자, 후보 → 제안 → 실행 취소) · 학습 없는 DDSP(f0·하모닉·잡음 구조 뜯기·고치기·재합성) · 재료 모델 목록(설치 전) · AI 제안 칸에 "라우터로 도구 고르기".
+- 이득(이 세션 측정): 라우터 dev 96.3%·held 95.0%(같은 사람이 쓴 묶음 — 성능 증거 아님) · 0.06 ms · LLM 0번 / MAP-Elites 음악 96번 평균 20.1칸 vs 무작위 18.7칸(+8%, 작음) · 가운데 몰리는 공간 70 vs 35 / DDSP 12/12 트랙에서 사인 기준선보다 원래에 가까움. **단일 LLM 쪽·실제 Laya: 측정 못 함**(Ollama 없음 · 종량제 위험으로 CLI 안 부름) → 요청표.
+- 시험: 새 단위 24(router 7 · map-elites 5 · ddsp 8 · 화면 4) + 앱 밖 Laya 다리 4 · tsc·lint 통과.
+- Philosophy fit: LLM 없이도 점수 없는 탐색·소리 구조 뜯기가 열림, 라우터는 제안일 뿐(도구 바꾸기), 적용은 언제나 검토·실행 취소. 줄인 것 없음.
 
 ## MUSIC-PRO — 음악 엔진 전문가 품질 1~9 (사용자 지시 11-15 22:36 · 브랜치 `claude/music-pro` · PR #105 위)
 사용자 원문: "모든걸 다 적용해 랄프루프로 돌리고 9번까지 다 적용되면 보고해 자러갈게" · "그냥 아홉개 다 병렬로 돌리자 빨리 끝나게".
