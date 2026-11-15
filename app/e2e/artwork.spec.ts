@@ -2,7 +2,7 @@
  * PD-00/PD-01 첫 작품: 결과 화면에 **실제 계산된 하나의 작품**(입자 무리 + 3D 표면 + 발진기 + 실제 소리)이 보이고,
  * 구조를 바꾸면 그림·소리가 실제로 바뀌며 실행 취소로 돌아온다. 등급: e2e(진짜 브라우저·WebGL2/SwiftShader·Web Audio, 장치 없음).
  */
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import { test } from './fixtures.ts'
 import { appRuns, recordedAtLeast } from './wait.ts'
 import { readFileSync } from 'node:fs'
@@ -22,6 +22,9 @@ const centerPixels = (page: Page) => canvas(page).evaluate((node) => {
   return { lit: lit / (d.length / 4), sum }
 })
 
+/** 결과 화면 도구 깨우기: 같은 자리에 hover하면 마우스가 안 움직여(움직임 사건 없음) 숨은 도구가 안 나옴 — 매번 다른 자리로 실제로 움직임 */
+function waker(stage: Locator) { let n = 0; return async () => { n++; await stage.hover({ position: { x: 40 + (n % 2) * 60, y: 40 + (n % 3) * 30 } }) } }
+
 test('PD-01 작품 1: 결과에 실제 3D 표면 + 입자 무리, 표면 출렁임이 실제로 변하고 소리는 무리의 정렬도를 따른다', async ({ page }) => {
   await page.goto('/?start=work1')
   await recordedAtLeast(page, 1.5)
@@ -34,9 +37,7 @@ test('PD-01 작품 1: 결과에 실제 3D 표면 + 입자 무리, 표면 출렁�
   await expect.poll(async () => { const e = await formEnergy(page); if (e !== null) seen.add(e.toFixed(2)); return seen.size }, { timeout: 8000 }).toBeGreaterThan(3)
   // 소리: 실제 Web Audio, 변조 지수 = 기본 2.5 × 입자 정렬도
   const stage = page.getByRole('region', { name: '결과 전용 화면' })
-  // 도구 깨우기: 같은 자리에 hover하면 마우스가 안 움직여(움직임 사건 없음) 숨은 도구가 안 나옴 — 매번 다른 자리로 실제로 움직임
-  let wakeN = 0
-  const wake = async () => { wakeN++; await stage.hover({ position: { x: 40 + (wakeN % 2) * 60, y: 40 + (wakeN % 3) * 30 } }) }
+  const wake = waker(stage)
   await wake(); await page.getByRole('button', { name: '소리 켜기' }).click()
   const meter = page.getByTestId('audio-plug-meter')
   await expect(meter).toHaveAttribute('data-audio-state', 'sounding')
@@ -200,9 +201,7 @@ test('PD-05 뜯은 3D 표면 법칙을 같은 작품의 소리에 다시 잇는�
   await page.getByRole('button', { name: '라이브러리 닫기' }).or(page.getByRole('button', { name: '라이브러리', exact: true })).first().click()
   await page.getByRole('button', { name: '결과', exact: true }).click()
   const stage = page.getByRole('region', { name: '결과 전용 화면' })
-  // 도구 깨우기: 같은 자리에 hover하면 마우스가 안 움직여(움직임 사건 없음) 숨은 도구가 안 나옴 — 매번 다른 자리로 실제로 움직임
-  let wakeN = 0
-  const wake = async () => { wakeN++; await stage.hover({ position: { x: 40 + (wakeN % 2) * 60, y: 40 + (wakeN % 3) * 30 } }) }
+  const wake = waker(stage)
   await wake(); await page.getByRole('button', { name: '소리 켜기' }).click()
   const meter = page.getByTestId('audio-plug-meter')
   await expect(meter).toHaveAttribute('data-audio-state', 'sounding')
@@ -264,9 +263,7 @@ test('PD-06 한 작품 한 바퀴: AI가 만든 작품(W2)을 열고 → 결과�
   // 5) A와 B의 실제 소리(Web Audio 변조 지수 · 실제 출력 세기)를 같은 길이로 잰다
   await page.getByRole('button', { name: '결과', exact: true }).click()
   const stage = page.getByRole('region', { name: '결과 전용 화면' })
-  // 도구 깨우기: 같은 자리에 hover하면 마우스가 안 움직여(움직임 사건 없음) 숨은 도구가 안 나옴 — 매번 다른 자리로 실제로 움직임
-  let wakeN = 0
-  const wake = async () => { wakeN++; await stage.hover({ position: { x: 40 + (wakeN % 2) * 60, y: 40 + (wakeN % 3) * 30 } }) }
+  const wake = waker(stage)
   await wake(); await page.getByRole('button', { name: '소리 켜기' }).click()
   const meter = page.getByTestId('audio-plug-meter')
   await expect(meter).toHaveAttribute('data-audio-state', 'sounding')
@@ -308,9 +305,7 @@ test('PD-07 AI가 쓴 새 소리 계산 법칙(W3 — 샘플마다 계산하는 
   const dlg = page.getByRole('alertdialog', { name: '저장하지 않은 변경' }); if (await dlg.isVisible().catch(() => false)) await dlg.getByRole('button', { name: '저장하지 않고 계속' }).click()
   await page.getByRole('button', { name: '결과', exact: true }).click()
   const stage = page.getByRole('region', { name: '결과 전용 화면' })
-  // 도구 깨우기: 같은 자리에 hover하면 마우스가 안 움직여(움직임 사건 없음) 숨은 도구가 안 나옴 — 매번 다른 자리로 실제로 움직임
-  let wakeN = 0
-  const wake = async () => { wakeN++; await stage.hover({ position: { x: 40 + (wakeN % 2) * 60, y: 40 + (wakeN % 3) * 30 } }) }
+  const wake = waker(stage)
   await wake(); await page.getByRole('button', { name: '소리 켜기' }).click()
   await expect(canvas(page)).toHaveAttribute('data-expr-engine', 'ready') // AudioWorklet 처리기가 올라감
   await expect(canvas(page)).toHaveAttribute('data-expr-voices', /:[\d.]+:\d+\/\d+\/\d+/) // 소리 스레드가 보고함(깨진/잘린/샘플 수)

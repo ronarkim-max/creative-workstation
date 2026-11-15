@@ -13,6 +13,7 @@ import { samplesFor } from '../loop/music-graph.ts'
 import { frameToTick } from '../loop/music-plan.ts'
 import type { SentEvent } from '../loop/music-player.ts'
 import type { Pcm } from '../loop/music-samples.ts'
+import { budget, musicLatencyParts, type ClockMap, type LatencyBudget } from '../loop/latency.ts'
 import { MAX_VOLUME } from './audio-engine.ts'
 import { workletUrl } from '../worklets/url.ts'
 
@@ -29,6 +30,16 @@ export type TransportState = 'off' | 'starting' | 'playing' | 'failed'
 export const sessionSamples = new Map<string, Pcm>()
 
 type Sent = Omit<SentEvent, 'id'> & { epoch: number }
+
+export interface MusicHealth {
+  policy: 'off' | 'running' | 'suspended' | 'closed'
+  failure: string
+  load: { missed: number; late: number; overflow: number; jumps: number }
+  loudness: { tpDb: number; grDb: number; lufsS: number } | null
+  memory: { sampleBytes: number }
+  latency: LatencyBudget
+  clocks: ClockMap[]
+}
 
 export class MusicTransport {
   ctx: AudioContext | null = null
@@ -70,8 +81,8 @@ export class MusicTransport {
       node.connect(volume).connect(limiter).connect(ctx.destination)
       const epoch = this.epoch
       node.port.onmessage = (m) => this.onMessage(m.data as Record<string, unknown>, epoch)
-      ctx.onstatechange = () => { if (ctx.state === 'closed' && this.ctx === ctx) this.lost() }
-      this.ctx = ctx; this.node = node; this.volume = volume; this.sentSamples.clear()
+      ctx.onstatechange = () => { if (this.ctx !== ctx) return; if (ctx.state === 'closed') this.lost(); else this.emit() } // 멈춤(정책·장치)도 화면에 바로(CW-404 정직한 상태)
+      this.ctx = ctx; this.node = node; this.volume = volume; this.sentSamples.clear(); this.sampleBytes = 0
       if (ctx.state === 'suspended') await ctx.resume()
       return true
     } catch (e) {
@@ -137,6 +148,7 @@ export class MusicTransport {
       if (this.sentSamples.has(key)) continue
       this.sentSamples.add(key)
       this.post({ kind: 'sample', id, rate: p.rate, ch: p.ch.map((c) => c.slice()) })
+      this.sampleBytes += p.ch.reduce((b, c) => b + c.byteLength, 0)
     }
     return missing
   }
@@ -169,5 +181,30 @@ export class MusicTransport {
   }
   setVolume(v: number) { this.vol = Math.min(MAX_VOLUME, Math.max(0, v)); if (this.volume && this.ctx) this.volume.gain.setTargetAtTime(this.vol, this.ctx.currentTime, 0.02); this.emit() }
   setFill(on: boolean) { this.fill = on; this.post({ kind: 'fill', on }); this.emit() }
+  /** 오디오 장치 상태(화면이 바뀜을 알게 — 보고가 끊겨도) */
+  get audioState(): string { return this.ctx?.state ?? 'off' }
+  /** 소리 스레드에 보낸 샘플 PCM(바이트) — 처리기 쪽 메모리 몫(CW-108: 메모리 문제를 다른 문제와 나눠 보임) */
+  sampleBytes = 0
+  /**
+   * CW-108·CW-403·CW-404(자동 범위): 엔진 상태를 문제 종류별로 나눠 정직하게 — 브라우저 정책(소리 켜기 막힘) · 실패 · 부하(놓침·늦음·넘침·건너뜀) ·
+   * 음량 안전(리미터·트루피크) · 메모리(샘플) · 지연(부품별 — loop/latency.ts, 브라우저 보고값은 "보고", 장치 실측은 "모름").
+   * 장치에서 실제로 잰 값은 여기 없다(실기기 — 요청 표).
+   */
+  health(): MusicHealth {
+    const ctx = this.ctx, r = this.report as (MusicReport & { jumps?: number }) | null, sr = this.sampleRate
+    const ctxAny = ctx as (AudioContext & { renderQuantumSize?: number }) | null
+    const parts = musicLatencyParts({ sampleRate: sr, quantum: ctxAny?.renderQuantumSize ?? 128, limiterFrames: r?.master?.latency ?? 0, baseLatency: ctx?.baseLatency, outputLatency: ctx?.outputLatency })
+    let clocks: ClockMap[] = []
+    try { const ts = ctx?.getOutputTimestamp?.(); if (ts && typeof ts.contextTime === 'number' && typeof ts.performanceTime === 'number' && ts.performanceTime > 0) clocks = [{ a: 'audio', b: 'app', at: [ts.contextTime, ts.performanceTime / 1000] }] } catch { clocks = [] }
+    return {
+      policy: !ctx ? 'off' : ctx.state === 'suspended' ? 'suspended' : ctx.state === 'closed' ? 'closed' : 'running',
+      failure: this.state === 'failed' ? this.error : '',
+      load: { missed: r?.missed ?? 0, late: r?.late ?? 0, overflow: r?.overflow ?? 0, jumps: r?.jumps ?? 0 },
+      loudness: r?.master ? { tpDb: r.master.tpDb, grDb: r.master.grDb, lufsS: r.master.lufsS } : null,
+      memory: { sampleBytes: this.sampleBytes },
+      latency: budget(parts),
+      clocks,
+    }
+  }
   async dispose() { this.stop(); await this.ctx?.close().catch(() => undefined); this.ctx = null; this.node = null }
 }

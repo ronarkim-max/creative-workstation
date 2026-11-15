@@ -8,6 +8,7 @@ import { MODULES, fromUnit, moduleDef, toUnit, type ModuleParamDef } from '../mo
 import { masterSettings, type MusicModule, type MusicTrack } from '../model/music.ts'
 import { readWav, sha256Hex } from '../loop/music-wav.ts'
 import { sessionSamples } from './music-transport.ts'
+import { MusicHealthLine } from './music-health.tsx'
 import { newMusicId, type MusicApi } from './music-shared.ts'
 
 const ROLE_LABEL: Record<string, string> = { note: '음표', inst: '음원', fx: '효과', mod: '조절' }
@@ -108,5 +109,6 @@ function MasterStages({ api }: { api: MusicApi }) {
     <label><input type="checkbox" aria-label="리미터" checked={s.limOn} onChange={(e) => apply((m) => setMaster(m, { limiter: { on: e.target.checked } }), '리미터')} />리미터(트루피크 · 1.5 ms 미리 봄)</label>
     <label>천장 dBTP<input type="number" aria-label="리미터 천장" min={-12} max={0} step={0.1} key={`l${s.ceiling}`} defaultValue={s.ceiling} onBlur={(e) => { const v = Number(e.target.value); if (v >= -12 && v <= 0) apply((m) => setMaster(m, { limiter: { ceiling: v } }), '리미터 천장') }} /></label>
     <label>놓기 초<input type="number" aria-label="리미터 놓기" min={0.01} max={1} step={0.01} key={`r${s.release}`} defaultValue={s.release} onBlur={(e) => { const v = Number(e.target.value); if (v >= 0.01 && v <= 1) apply((m) => setMaster(m, { limiter: { release: v } }), '리미터 놓기') }} /></label>
+    <MusicHealthLine />
   </div>
 }

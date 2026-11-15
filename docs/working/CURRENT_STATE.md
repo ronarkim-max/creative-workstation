@@ -1,6 +1,14 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## R4-REMAINING 11-16 — 남은 R4 중 지금 할 수 있는 것(사용자 07:41 · 브랜치 `claude/r4-remaining`)
+사용자 원문: "남은 R4 — 최신 감사표에서 지금 구현·검증할 수 있는 것부터 끝내. 내 PC·장치·파일·결정이 필요한 건 요청표에 모으고 다른 작업을 계속해."
+- 읽은 원문: `R4_TALLY_20261114.md` 4·5절 · `R4_PRECHECK_AUDIT_20261112.md` CW-108·207·402·403·404·407·903 줄 · `R4_REVIEW_CODEX_20261114.md` CW-407 줄 · `TRUST_BOUNDARY_CW207.md`.
+- 결과(정본 `R4_TALLY_20261114.md` 6절): 남은 69 중 혼자 닫을 수 있는 것 0 그대로 — 자동 범위만 넓힘: **CW-403** 지연 계측 체계(`loop/latency.ts` — 시계 이름 붙은 시각·같은 시계만 빼기·부품별 근거·지각 지연 추정/하한) · **CW-108·CW-404** 음악 엔진 상태 줄(`app/music-health.tsx` — 정책·실패·부하·음량 안전·메모리·지연을 따로, 장치 실측 없음을 말함 · 소리가 멈추면 보고가 끊겨도 바로 알림 — 결함 고침, 시험이 고치기 전 실패).
+- 시험: `loop/latency.test.ts` 5 · e2e `music-health.spec.ts` 1 · 기존 `music.spec`·`music-seq.spec` 12/12 · `tools/arch.test.ts` 9/9(artwork.spec 크기 상한 넘던 것 고침).
+- 요청 표: 새 행 없음 — 실기기 몫은 기존 13번(마이크·MIDI·귀 — CW-108·403·404)·32번(샘플 정확 길 실측)에 이미 있음.
+- Philosophy fit: 늘린 것 = 정직한 표시(보고값/추정/모름 구분, 다른 시계 시각을 빼지 않음). 줄인 창작 가능성·편집 자유 없음 · 새 조작 없음(읽기 전용 상태 줄).
+
 ## MUSIC-PRO — 음악 엔진 전문가 품질 1~9 (사용자 지시 11-15 22:36 · 브랜치 `claude/music-pro` · PR #105 위)
 사용자 원문: "모든걸 다 적용해 랄프루프로 돌리고 9번까지 다 적용되면 보고해 자러갈게" · "그냥 아홉개 다 병렬로 돌리자 빨리 끝나게".
 - 정본: `MUSIC_PRO_IMPLEMENTATION_20261115.md`(항목별 바뀐 곳·시험·측정·ASSUMPTION·남은 것).
