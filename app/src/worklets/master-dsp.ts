@@ -120,38 +120,36 @@ export function masterDsp(sampleRate) {
   /** 표본 하나(float64 그대로 — 예전 한계와 비트까지 같게): 클립 → 리미터 → 계량. 결과는 io.l·io.r(할당 없음). */
   const io = { l: 0, r: 0 }
   function step(l, r) {
-    {
-      if (clipOn) { l = clip(l); r = clip(r) }
-      if (limOn) {
-        hL[hw] = l; hL[hw + T] = l; hR[hw] = r; hR[hw + T] = r; hw = (hw + 1) % T
-        // 피크: 보간 구간 양 끝 표본 + 사이 세 값(두 채널)
-        const c0 = (hw + T / 2 - 1) % T, c1 = (hw + T / 2) % T
-        let p = Math.max(Math.abs(hL[c0]), Math.abs(hL[c1]), Math.abs(hR[c0]), Math.abs(hR[c1]))
-        const il = interpMax(hL, hw), ir = interpMax(hR, hw)
-        if (il > p) p = il; if (ir > p) p = ir
-        const t = p > ceil ? ceil / p : 1
-        // 최소 유지(창 W): 단조 덱
-        while (dqN > 0 && dqV[(dqH + dqN - 1) % (W + 1)] >= t) dqN--
-        dqV[(dqH + dqN) % (W + 1)] = t; dqI[(dqH + dqN) % (W + 1)] = ti; dqN++
-        while (dqI[dqH] <= ti - W) { dqH = (dqH + 1) % (W + 1); dqN-- }
-        const hmin = dqV[dqH]
-        ti++
-        // 놓기(오를 때만 느리게): rel ≤ hmin 이 늘 성립
-        rel = hmin < rel ? hmin : hmin + (rel - hmin) * relC
-        // 상자 평균(B)
-        bsum += rel - box[bw]; box[bw] = rel; bw = (bw + 1) % B
-        if (bw === 0) { let s = 0; for (let j = 0; j < B; j++) s += box[j]; bsum = s } // 합의 떠돎 바로잡기
-        const g = bsum / B
-        if (g < grMin) grMin = g
-        if (g < 0.99999) stats.limited++
-        // 오디오 지연(L = W − 1)
-        const ol = dL[dw], or = dR[dw]
-        dL[dw] = l; dR[dw] = r; dw = (dw + 1) % LAT
-        l = ol * g; r = or * g
-      }
-      io.l = l; io.r = r
-      meter(Math.fround(l), Math.fround(r))
+    if (clipOn) { l = clip(l); r = clip(r) }
+    if (limOn) {
+      hL[hw] = l; hL[hw + T] = l; hR[hw] = r; hR[hw + T] = r; hw = (hw + 1) % T
+      // 피크: 보간 구간 양 끝 표본 + 사이 세 값(두 채널)
+      const c0 = (hw + T / 2 - 1) % T, c1 = (hw + T / 2) % T
+      let p = Math.max(Math.abs(hL[c0]), Math.abs(hL[c1]), Math.abs(hR[c0]), Math.abs(hR[c1]))
+      const il = interpMax(hL, hw), ir = interpMax(hR, hw)
+      if (il > p) p = il; if (ir > p) p = ir
+      const t = p > ceil ? ceil / p : 1
+      // 최소 유지(창 W): 단조 덱
+      while (dqN > 0 && dqV[(dqH + dqN - 1) % (W + 1)] >= t) dqN--
+      dqV[(dqH + dqN) % (W + 1)] = t; dqI[(dqH + dqN) % (W + 1)] = ti; dqN++
+      while (dqI[dqH] <= ti - W) { dqH = (dqH + 1) % (W + 1); dqN-- }
+      const hmin = dqV[dqH]
+      ti++
+      // 놓기(오를 때만 느리게): rel ≤ hmin 이 늘 성립
+      rel = hmin < rel ? hmin : hmin + (rel - hmin) * relC
+      // 상자 평균(B)
+      bsum += rel - box[bw]; box[bw] = rel; bw = (bw + 1) % B
+      if (bw === 0) { let s = 0; for (let j = 0; j < B; j++) s += box[j]; bsum = s } // 합의 떠돎 바로잡기
+      const g = bsum / B
+      if (g < grMin) grMin = g
+      if (g < 0.99999) stats.limited++
+      // 오디오 지연(L = W − 1)
+      const ol = dL[dw], or = dR[dw]
+      dL[dw] = l; dR[dw] = r; dw = (dw + 1) % LAT
+      l = ol * g; r = or * g
     }
+    io.l = l; io.r = r
+    meter(Math.fround(l), Math.fround(r))
   }
   /** 블록(제자리, 시험·도구용) */
   function process(L, R, n) { for (let i = 0; i < n; i++) { step(L[i], R[i]); L[i] = io.l; R[i] = io.r } }

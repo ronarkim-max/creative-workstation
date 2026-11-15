@@ -15,6 +15,7 @@ import { musicDsp } from '../worklets/music-dsp.ts'
 import { EventIds, engineGraph, samplesFor, toEngineEvents } from './music-graph.ts'
 import { planRange, tickToFrame } from './music-plan.ts'
 import { renderMusic } from './music-render.ts'
+import { MusicPlayer } from './music-player.ts'
 import { masterDsp } from '../worklets/master-dsp.ts'
 import { driveDsp } from '../worklets/drive-dsp.ts'
 
@@ -88,6 +89,27 @@ function realtime(music: MusicSection, sr: number, bl: number, frames: number, l
   return { L: L.subarray(lat), R: R.subarray(lat) }
 }
 
+/**
+ * 처리기와 같은 길(MUSIC-PRO 3): cw-music처럼 MusicPlayer가 소리 스레드 안에서 스스로 계획하고 블록 크기 bl로 돈다. 리미터 지연은 위와 같이 맞춤.
+ */
+function realtimePlayer(music: MusicSection, sr: number, bl: number, frames: number) {
+  const p = new MusicPlayer(sr, () => musicDsp(sr, 0, (r: number) => rackKernel(r, RACK_IMPLS), masterDsp, driveDsp))
+  p.dsp.prepare(bl)
+  for (const [k, x] of samplesFor(music, () => null).pcm) p.dsp.setSample(k, x.rate, x.ch)
+  p.play(music, 0, 0)
+  const lat = p.dsp.latency, total = frames + lat
+  const L = new Float32Array(total), R = new Float32Array(total), bL = new Float32Array(bl), bR = new Float32Array(bl)
+  let lastReport = 0
+  for (let f = 0; f < total; f += bl) {
+    const k = Math.min(bl, total - f)
+    const l = k === bl ? bL : bL.subarray(0, k), r = k === bl ? bR : bR.subarray(0, k)
+    p.process(l, r, k, f)
+    L.set(l, f); R.set(r, f)
+    if (f + k - lastReport >= 4096) { p.report(); lastReport = f + k }
+  }
+  return { L: L.subarray(lat), R: R.subarray(lat) }
+}
+
 describe('MUSIC-PRO 1 실시간 = WAV 동일성', () => {
   for (const [name, mk] of SONGS) {
     it(`${name}: 오프라인 두 번 비트 같음 · 실시간 흉내(블록 64·96·128·256·333, lookahead 200ms·12ms)도 같음`, () => {
@@ -106,6 +128,9 @@ describe('MUSIC-PRO 1 실시간 = WAV 동일성', () => {
             expect(maxDiff(rt.L, a.L), `실시간 L 블록 ${bl} lookahead ${la} @${sr}`).toBe(0)
             expect(maxDiff(rt.R, a.R), `실시간 R 블록 ${bl} lookahead ${la} @${sr}`).toBe(0)
           }
+          const pl = realtimePlayer(m, sr, bl, a.frames)
+          expect(maxDiff(pl.L, a.L), `처리기 길(MusicPlayer) L 블록 ${bl} @${sr}`).toBe(0)
+          expect(maxDiff(pl.R, a.R), `처리기 길(MusicPlayer) R 블록 ${bl} @${sr}`).toBe(0)
         }
       }
     }, 120_000)

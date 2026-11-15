@@ -8,7 +8,6 @@ import { driveDsp } from '../worklets/drive-dsp.ts'
 import { addTrack, insertModule, paintSteps, setBypass, setModuleParam } from '../model/music-edit.ts'
 import { emptyMusic, musicProblems } from '../model/music.ts'
 import { renderMusic } from './music-render.ts'
-import { MUSIC_WORKLET } from '../worklets/cw-music.ts'
 import { rackDef } from '../model/music-rack-defs.ts'
 import { rackKernel } from '../worklets/rack-dsp.ts'
 import { RACK_IMPLS } from '../worklets/rack-impls.ts'
@@ -148,11 +147,7 @@ describe('드라이브 — 엔진 안(같은 엔진 = 실시간·WAV)', () => {
     const a = renderMusic(r.music), b = renderMusic(r.music)
     expect(a.L.every((v, i) => v === b.L[i])).toBe(true)
   })
-  it('처리기 글에 드라이브 커널이 실림(실시간 길 = WAV 길)', () => {
-    expect(MUSIC_WORKLET).toContain('const driveDsp = ')
-    expect(MUSIC_WORKLET).toContain('(r) => rackKernel(r, RACK_IMPLS), masterDsp, driveDsp)') // 처리기가 커널을 넘김
-    expect(MUSIC_WORKLET).not.toMatch(/__vite_ssr_import|drive_dsp/) // 엔진 글 안에서 바깥 이름을 부르지 않음
-  })
+  // '처리기 글에 드라이브 커널이 실림'은 처리기가 rolldown 묶음이 된 뒤(MUSIC-PRO 3) tools/music-worklet.test.ts로 옮김(Node 묶음 함수 필요)
 })
 
 describe('랙 pli — 단계마다 ADAA', () => {

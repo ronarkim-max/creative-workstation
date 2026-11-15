@@ -55,18 +55,28 @@ test('@realtime SEQ-02·CMP-02 폴리미터: 16스텝 킥 · 7스텝 햇 · 5스
   expect(after.tracks.map((t) => [t.name, t.length, t.div])).toEqual([['킥', 16, '1/16'], ['햇', 7, '1/16'], ['FM 베이스', 5, '1/16']])
 })
 
-test('@realtime SEQ-05 연주 중: 예약 여유보다 긴 정지(300ms)는 놓침으로 기록되고 몰아 치지 않음 · 편집은 경계 뒤 반영 · 뮤트 · 장치 재시작은 새 세대 · 정지하면 보이스 0', async ({ page }) => {
+// MUSIC-PRO 3(2026-11-15): 시퀀서 시계가 소리 스레드 안으로 옮겨 감 → 화면(메인 스레드)이 600ms 멈춰도 계획은 처리기가 하므로 놓침이 생기지 않아야 한다(예전 판정 "놓침 > 0"은
+// 메인이 200ms 앞까지만 계획하던 구조의 성질이었고, 이제는 틀린 기대). "소리 스레드가 늦으면 놓침으로 세고 몰아 치지 않음"은 소리 스레드 쪽에서만 생기므로
+// 단위 시험(src/loop/music-player.test.ts '소리 스레드가 늦으면…' · music-modules.test.ts '늦게 온 음 켜기는 놓침…')이 지킨다 — 약화가 아니라 옮김.
+test('@realtime SEQ-05 연주 중: 화면이 600ms 멈춰도 놓침 0 · 모든 적용 = 목표 프레임(시계는 소리 스레드) · 편집은 경계 뒤 반영 · 뮤트 · 장치 재시작은 새 세대 · 정지하면 보이스 0', async ({ page }) => {
   await start(page)
   await addTrack(page, '햇(원샷)')
   for (let i = 1; i <= 16; i++) await cell(page, '햇', i).click()
   await bpm(page, 240)
   await page.getByRole('button', { name: '재생' }).click()
   await expect.poll(async () => (await probe(page)).applied.length, { timeout: 10_000 }).toBeGreaterThan(8)
-  await page.evaluate(() => { const t = performance.now(); while (performance.now() - t < 600) { /* 예약 여유(200ms)를 넘는 정지 */ } })
-  await expect.poll(async () => (await probe(page)).missed, { timeout: 10_000 }).toBeGreaterThan(0)
+  const n0Stall = (await probe(page)).applied.length
+  await page.evaluate(() => { const t = performance.now(); while (performance.now() - t < 600) { /* 예전 예약 여유(200ms)를 넘는 메인 스레드 정지 */ } })
+  // 멈춘 600ms 동안(240 BPM 16분 = 62.5ms 간격 → 약 9음)도 소리 스레드가 계획·적용했고 놓친 것이 없음
+  await expect.poll(async () => (await probe(page)).applied.length - n0Stall, { timeout: 10_000 }).toBeGreaterThan(9)
   const p1 = await probe(page)
-  // 놓친 음은 다시 울리지 않음: 같은 음 ID가 적용 목록에 없음 · 적용된 것은 모두 목표 프레임
+  expect(p1.missed).toBe(0)
+  expect(p1.report?.missed ?? 0).toBe(0)
   for (const a of p1.applied) expect(a.actual).toBe(a.target)
+  // 적용된 음 사이 간격이 일정(멈춤 구간에 빈 곳·몰아 치기 없음): 장치 rate로 16분 = sr·60/(240·4) — 44.1k에서는 2756.25라 반올림한 절대 프레임 사이가 2756·2757
+  const sr = await page.evaluate(() => (globalThis as unknown as { __cwMusic: { transport: { sampleRate: number } } }).__cwMusic.transport.sampleRate)
+  const fr = p1.applied.map((a) => a.actual), gap = (960 * sr * 60) / (3840 * 240)
+  for (let i = 1; i < fr.length; i++) expect(Math.abs(fr[i]! - fr[i - 1]! - gap)).toBeLessThan(1)
   // 연주 중 편집: 2번 스텝을 끄면 그 뒤 계획에 그 셀이 없음
   // 판정 기준(2026-11-15 고침): 편집이 소리 스레드 쪽에 닿은 순간(편집 기록의 sentFrom) 뒤에 보낸 것만 "바꾼 뒤 계획"이다.
   // 예전에는 클릭 전에 잰 최대 tick을 기준으로 했는데, 부하가 크면 클릭이 닿기 전에도 계획이 더 나가 편집 전에 보낸 2번 스텝이 섞였다(제품 결함 아님 — 편집 전 계획).

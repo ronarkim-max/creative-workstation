@@ -18,8 +18,9 @@
  *  설정은 graph(g).masterCfg. 주지 않으면(옛 호출) 예전처럼 늘 부드러운 한계(0.8부터 1.0으로 접힘 — 리미터가 아니라 클리퍼). 넘친 샘플 수를 보고.
  *  앱 듣기 보호(볼륨 상한·리미터)는 실시간 길에서 따로 지난다.
  */
+import { musicFx } from './music-fx.ts'
+
 // oxlint-disable-next-line max-lines-per-function
-// oxlint-disable-next-line no-explicit-any
 // oxlint-disable-next-line no-explicit-any
 export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: number) => any) | null, makeMaster?: ((sr: number) => any) | null, makeDrive?: () => any) {
   const RK = makeRack ? makeRack(sampleRate) : null
@@ -34,8 +35,16 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
   const SUB = 32, RAMP_T = 0.005 // 조절 격자(프레임) · 값 램프 시간 상수(초)
   /** 박자 나눔(LFO 동기·딜레이 박자) — 블록마다 배열을 새로 만들지 않게 한 번만 */
   const DIVS = [4, 2, 1, 0.5, 0.25, 0.125, 2 / 3, 1 / 3, 1 / 6, 1.5, 0.75]
-  /** 리버브 초기 반사 탭(초) */
-  const REV_TAPS = [0.0043, 0.0215, 0.0225, 0.0268, 0.0270, 0.0298, 0.0458, 0.0485, 0.0572, 0.0587, 0.0595, 0.0612, 0.0707, 0.0708, 0.0726, 0.0741, 0.0753, 0.0797]
+  const FX = musicFx(SR, DR) // 체인 효과(필터·VCA·드라이브·딜레이·리버브) — music-fx.ts(파일 크기 상한 · 책임별 나눔)
+  /** 모듈 상태: 조절원(LFO·엔벨로프·S&H·팔로워)은 여기, 체인 효과는 music-fx */
+  const fxState = (type: string) => {
+    if (type === 'lfo') return { ph: 0, val: 0, sm: 0 }
+    if (type === 'env') return { e: envNew(), gates: 0, sm: 0 }
+    if (type === 'sh') return { val: 0, sm: 0 }
+    if (type === 'follower') return { env: 0, val: 0 }
+    return FX.fxState(type)
+  }
+  const renderFx = (m: Mod, L: Float32Array, R: Float32Array, o: number, n: number) => FX.renderFx(m, L, R, o, n, bpm)
   // ------------------------------------------------------------ 큐(고정 크기 · 프레임 순)
   type Ev = { f: number; k: number; tr: number; id: number; g: number; p: number; v: number; m: number; pi: number; val: number; own: number; rnd: number; seq: number }
   const q: Ev[] = []
@@ -50,7 +59,6 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
   // ------------------------------------------------------------ 작은 도구
   const clamp = (x: number, lo: number, hi: number) => (x < lo ? lo : x > hi ? hi : x)
   const mtof = (p: number) => 440 * Math.pow(2, (p - 69) / 12)
-  const dbToLin = (db: number) => Math.pow(10, db / 20)
   const toUnit = (v: number, lo: number, hi: number, log: number) => (hi === lo ? 0 : log && lo > 0 ? Math.log(v / lo) / Math.log(hi / lo) : (v - lo) / (hi - lo))
   const fromUnit = (u: number, lo: number, hi: number, log: number) => { const x = clamp(u, 0, 1); return log && lo > 0 ? lo * Math.pow(hi / lo, x) : lo + x * (hi - lo) }
   const blep = (t: number, dt: number) => { if (t < dt) { const x = t / dt; return x + x - x * x - 1 } if (t > 1 - dt) { const x = (t - 1) / dt; return x * x + x + x + 1 } return 0 }
@@ -94,29 +102,14 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
   }
   type Track = { id: string; slot: number; mods: Mod[]; inst: Mod | null; rack: any; gain: number; gainCur: number; pan: number; send: number; audible: boolean; L: Float32Array; R: Float32Array; peak: number; peakPrev: number; pkGrid: number; held: number }
   let tracks: Track[] = [], ret: Mod[] = [], retLevel = 1, master = 1, bpm = 120, seg = { tick: 0, frame: 0 }
-  let busL = new Float32Array(128), busR = new Float32Array(128), sendL = new Float32Array(128), sendR = new Float32Array(128), tmpL = new Float32Array(128), bypL = new Float32Array(128), bypR = new Float32Array(128)
+  let busL = new Float32Array(128), busR = new Float32Array(128), sendL = new Float32Array(128), sendR = new Float32Array(128), bypL = new Float32Array(128), bypR = new Float32Array(128)
   let bufferGrows = 0
   /** 내부 블록 버퍼를 n 이상으로(커질 때만 새로 — 그 횟수를 셈). 처리기는 시작할 때 renderQuantumSize로 미리 부름 */
-  const ensure = (n: number) => { if (busL.length < n) { bufferGrows++; busL = new Float32Array(n); busR = new Float32Array(n); sendL = new Float32Array(n); sendR = new Float32Array(n); tmpL = new Float32Array(n); bypL = new Float32Array(n); bypR = new Float32Array(n); for (const t of tracks) { t.L = new Float32Array(n); t.R = new Float32Array(n) } } }
+  const ensure = (n: number) => { if (busL.length < n) { bufferGrows++; busL = new Float32Array(n); busR = new Float32Array(n); sendL = new Float32Array(n); sendR = new Float32Array(n); bypL = new Float32Array(n); bypR = new Float32Array(n); for (const t of tracks) { t.L = new Float32Array(n); t.R = new Float32Array(n) } } }
   const P = (m: Mod, name: string) => { const i = m.names.indexOf(name); return i < 0 ? 0 : m.eff[i]! }
 
   function newVoice(type: string) {
     return { on: false, id: -1, pitch: 60, vel: 1, age: 0, env: envNew(), env2: envNew(), pc: 0, pm: 0, fb: 0, fb2: 0, t: 0, pos: 0, inc: 0, rev: false, a: 0, b: 0, noise: 0x1234567, phases: type === 'supersaw' ? new Float64Array(8) : null, gate: false, gain: 1, choke: 0 }
-  }
-  function fxState(type: string) {
-    if (type === 'filter') return { l1: 0, l2: 0, r1: 0, r2: 0 }
-    if (type === 'vca') return { g: 1 }
-    if (type === 'drive') return DR ? DR.make() : {}
-    if (type === 'delay') { const n = Math.ceil(SR * 2.1) + 4; return { bl: new Float32Array(n), br: new Float32Array(n), w: 0, cur: -1, prev: -1, x: 1, lpL: 0, lpR: 0 } }
-    if (type === 'reverb') {
-      const lens = [1031, 1327, 1523, 1733, 1951, 2179, 2393, 2617].map((x) => Math.round((x * SR) / 44100))
-      return { pre: new Float32Array(Math.ceil(SR * 0.21) + 2), pw: 0, lines: lens.map((n) => new Float32Array(n)), lens, idx: new Int32Array(8), lp: new Float64Array(8), er: new Float32Array(Math.ceil(SR * 0.09) + 2), ew: 0, gains: new Float64Array(8), tapOff: Int32Array.from(REV_TAPS, (t) => Math.round(t * SR)) }
-    }
-    if (type === 'lfo') return { ph: 0, val: 0, sm: 0 }
-    if (type === 'env') return { e: envNew(), gates: 0, sm: 0 }
-    if (type === 'sh') return { val: 0, sm: 0 }
-    if (type === 'follower') return { env: 0, val: 0 }
-    return {}
   }
 
   // ------------------------------------------------------------ 그래프
@@ -460,73 +453,6 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
   }
 
   // ------------------------------------------------------------ 소리 효과(제자리)
-  function renderFx(m: Mod, L: Float32Array, R: Float32Array, o: number, n: number) {
-    const st = m.st
-    if (m.type === 'filter') {
-      const mode = Math.round(P(m, 'mode')), fc = clamp(P(m, 'cutoff'), 10, SR * 0.49), Q = P(m, 'q')
-      const g = Math.tan((Math.PI * fc) / SR), k = 1 / Q, a1 = 1 / (1 + g * (g + k)), a2 = g * a1, a3 = g * a2
-      for (let i = o; i < o + n; i++) {
-        for (let c = 0; c < 2; c++) {
-          const x = c ? R[i]! : L[i]!
-          const s1 = c ? st.r1 : st.l1, s2 = c ? st.r2 : st.l2
-          const v3 = x - s2, v1 = a1 * s1 + a2 * v3, v2 = s2 + a2 * s1 + a3 * v3
-          const n1 = 2 * v1 - s1, n2 = 2 * v2 - s2
-          if (c) { st.r1 = n1; st.r2 = n2 } else { st.l1 = n1; st.l2 = n2 }
-          const y = mode === 0 ? v2 : mode === 1 ? x - k * v1 - v2 : v1
-          if (c) R[i] = y; else L[i] = y
-        }
-      }
-    } else if (m.type === 'vca') {
-      const lvl = P(m, 'level'), sl = P(m, 'slew'), c = sl > 0 ? 1 - Math.exp(-1 / (sl * SR)) : 1
-      for (let i = o; i < o + n; i++) { st.g += (lvl - st.g) * c; L[i] = L[i]! * st.g; R[i] = R[i]! * st.g }
-    } else if (m.type === 'drive') {
-      const pre = dbToLin(P(m, 'drive')), hard = P(m, 'mode') > 0.5, mix = P(m, 'mix'), out = dbToLin(P(m, 'out'))
-      const aa = P(m, 'aa') > 0.5, os = Math.round(P(m, 'os'))
-      if (!DR || (!aa && os === 0)) {
-        // 예전 방식(ADAA 끔 · 1×) — 바뀌기 전 식 그대로(비트 같음)
-        for (let i = o; i < o + n; i++) {
-          const l = L[i]! * pre, r = R[i]! * pre
-          const yl = hard ? clamp(l, -1, 1) : Math.tanh(l), yr = hard ? clamp(r, -1, 1) : Math.tanh(r)
-          L[i] = (L[i]! * (1 - mix) + yl * mix) * out; R[i] = (R[i]! * (1 - mix) + yr * mix) * out
-        }
-      } else DR.process(st, L, R, o, n, pre, hard, mix, out, aa, os)
-    } else if (m.type === 'delay') {
-      const secs = P(m, 'useMs') > 0.5 ? P(m, 'ms') / 1000 : (DIVS[Math.round(P(m, 'rate'))]! * 60) / bpm
-      const want = clamp(Math.round(secs * SR), 1, st.bl.length - 2)
-      if (st.cur < 0) { st.cur = want; st.prev = want; st.x = 1 }
-      if (want !== st.cur && st.x >= 1) { st.prev = st.cur; st.cur = want; st.x = 0 } // 시간 바꿈: 50ms 크로스페이드
-      const fb = P(m, 'feedback'), mix = P(m, 'mix'), pp = P(m, 'pingpong') > 0.5, lc = 1 - Math.exp((-TAU * P(m, 'tone')) / SR), N = st.bl.length, xs = 1 / (0.05 * SR)
-      for (let i = o; i < o + n; i++) {
-        const w = st.x, dl = st.bl[(st.w - st.cur + N) % N]! * w + st.bl[(st.w - st.prev + N) % N]! * (1 - w), dr = st.br[(st.w - st.cur + N) % N]! * w + st.br[(st.w - st.prev + N) % N]! * (1 - w)
-        if (st.x < 1) st.x = Math.min(1, st.x + xs)
-        st.lpL += (dl - st.lpL) * lc; st.lpR += (dr - st.lpR) * lc
-        const inL = L[i]!, inR = R[i]!
-        if (pp) { st.bl[st.w] = (inL + inR) * 0.5 + st.lpR * fb; st.br[st.w] = st.lpL * fb }
-        else { st.bl[st.w] = inL + st.lpL * fb; st.br[st.w] = inR + st.lpR * fb }
-        st.w = (st.w + 1) % N
-        L[i] = inL * (1 - mix) + dl * mix; R[i] = inR * (1 - mix) + dr * mix
-      }
-    } else if (m.type === 'reverb') {
-      const pd = Math.round(P(m, 'predelay') * SR), dec = P(m, 'decay'), damp = P(m, 'damping'), mix = P(m, 'mix'), PN = st.pre.length, EN = st.er.length
-      const gains = st.gains, taps = st.tapOff // 미리 만든 칸(그래프 때) — 감쇠 이득은 값이 바뀔 수 있어 블록마다 다시 셈
-      for (let k = 0; k < 8; k++) gains[k] = Math.pow(10, (-3 * st.lens[k]) / (dec * SR))
-      for (let i = o; i < o + n; i++) {
-        const x = (L[i]! + R[i]!) * 0.5
-        st.pre[st.pw] = x; const px = st.pre[(st.pw - pd + PN) % PN]!; st.pw = (st.pw + 1) % PN
-        st.er[st.ew] = px; let el = 0, er = 0
-        for (let k = 0; k < taps.length; k++) { const s = st.er[(st.ew - taps[k]! + EN) % EN]! * (0.85 - k * 0.035); if (k & 1) er += s; else el += s }
-        st.ew = (st.ew + 1) % EN
-        let sum = 0
-        const outs = tmpL // 8개만 씀(블록 버퍼를 잠깐 빌림 — 블록 길이 ≥ 8)
-        for (let k = 0; k < 8; k++) { const line = st.lines[k], y = line[st.idx[k]]!; st.lp[k] = y * (1 - damp) + st.lp[k] * damp; outs[k] = st.lp[k] * gains[k]; sum += outs[k]! }
-        const h = (2 / 8) * sum
-        let wl = 0, wr = 0
-        for (let k = 0; k < 8; k++) { const line = st.lines[k]; line[st.idx[k]] = outs[k]! - h + px * 0.35; st.idx[k] = (st.idx[k] + 1) % st.lens[k]; if (k & 1) wr += outs[k]!; else wl += outs[k]! }
-        const wetL = el * 0.3 + wl * 0.5, wetR = er * 0.3 + wr * 0.5
-        L[i] = L[i]! * (1 - mix) + wetL * mix; R[i] = R[i]! * (1 - mix) + wetR * mix
-      }
-    }
-  }
 
   // ------------------------------------------------------------ 그리기
   /** 바이패스한 딜레이·리버브: 새 입력은 넣지 않고(0) 남은 꼬리(wet × mix)만 원래 소리에 더함 */

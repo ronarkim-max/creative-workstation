@@ -6,10 +6,14 @@
  * (c) 큰 블록을 한 번 받은 뒤에는 내부 버퍼를 다시 만들지 않음(노출 카운터) · 처리기는 renderQuantumSize로 미리 준비.
  */
 import { describe, expect, it } from 'vitest'
+import { musicFx } from '../worklets/music-fx.ts'
+import { masterDsp } from '../worklets/master-dsp.ts'
+import { driveDsp } from '../worklets/drive-dsp.ts'
 import { musicDsp } from '../worklets/music-dsp.ts'
 import { rackKernel } from '../worklets/rack-dsp.ts'
 import { RACK_IMPLS } from '../worklets/rack-impls.ts'
-import { MUSIC_WORKLET } from '../worklets/cw-music.ts'
+// 처리기 입구 원문(MUSIC-PRO 3부터 rolldown 묶음의 입구 — 묶음 안 process 본문은 이 글 그대로 옮겨짐)
+import CW_MUSIC_SRC from '../worklets/cw-music.ts?raw'
 import { MUSIC_EXAMPLES, musicExample } from '../model/music-examples.ts'
 import { emptyMusic, type MusicSection } from '../model/music.ts'
 import { addTrack, toggleStep } from '../model/music-edit.ts'
@@ -72,10 +76,17 @@ const DSP_HOT = ['process', 'modBlock', 'renderSpan', 'renderInst', 'renderFx', 
 const RACK_HOT = ['process', 'gather', 'fillBus', 'applyMaps', 'noteOn', 'noteOff']
 
 describe('MUSIC-PRO 2 (a) 소스 감시 — 블록마다 도는 글에 할당 없음', () => {
-  it('소리 엔진(music-dsp) 블록 경로', () => {
-    const src = musicDsp.toString()
+  it('소리 엔진(music-dsp · 나눈 체인 효과 music-fx) 블록 경로', () => {
+    const src = musicDsp.toString() + '\n' + musicFx.toString()
     const bad: string[] = []
     for (const f of DSP_HOT) for (const v of violations(fnBody(src, f))) bad.push(`${f} — ${v}`)
+    expect(bad).toEqual([])
+  })
+  it('마스터(master-dsp)·드라이브(drive-dsp) 샘플 경로(MUSIC-PRO 5·7)', () => {
+    const bad: string[] = []
+    const ms = masterDsp.toString(), dr = driveDsp.toString()
+    for (const f of ['step', 'meter', 'interpMax', 'biq', 'process']) for (const v of violations(fnBody(ms, f))) bad.push(`master.${f} — ${v}`)
+    for (const f of ['process', 'up', 'down', 'shape', 'wet', 'dry']) for (const v of violations(fnBody(dr, f))) bad.push(`drive.${f} — ${v}`)
     expect(bad).toEqual([])
   })
   it('랙 실행기(rack-dsp) 블록 경로', () => {
@@ -102,10 +113,11 @@ describe('MUSIC-PRO 2 (a) 소스 감시 — 블록마다 도는 글에 할당 �
     for (const s of ['a[i] = b[c[i]]', 'for (let i = 0; i < n; i++) { L[i] = 0 }', 'if (x) { y = 1 }', 'const v = c ? a[i] : b[i]']) expect(violations(s), s).toEqual([])
   })
   it('처리기(cw-music)는 블록 크기를 출력 버퍼 길이로 · renderQuantumSize로 미리 준비(128 가정 없음)', () => {
-    const proc = braceBody(MUSIC_WORKLET, MUSIC_WORKLET.indexOf('{', MUSIC_WORKLET.indexOf('process(inputs, outputs)')))
+    const proc = braceBody(CW_MUSIC_SRC, CW_MUSIC_SRC.indexOf('{', CW_MUSIC_SRC.indexOf('process(_inputs')))
     expect(proc).toMatch(/L\.length/)
     expect(proc).not.toMatch(/\b128\b/)
-    expect(MUSIC_WORKLET).toMatch(/renderQuantumSize/)
+    expect(CW_MUSIC_SRC).toMatch(/this\.e\.prepare\(rq\)/)
+    expect(CW_MUSIC_SRC).toMatch(/renderQuantumSize/)
   })
 })
 
