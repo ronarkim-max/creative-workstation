@@ -264,6 +264,7 @@ test('PD-06 한 작품 한 바퀴: AI가 만든 작품(W2)을 열고 → 결과�
   const sample = async () => { const xs: number[] = []; for (let i = 0; i < 20; i++) { xs.push(Number(await meter.getAttribute('data-audio-index'))); await page.waitForTimeout(100) } return xs }
   const b = await sample()
   await shot('4-b-result')
+  await stage.hover() // 같은 까닭(도구 숨김) — 아래 둘째 표본 뒤와 같게
   await page.getByRole('button', { name: '구조', exact: true }).click()
   await expect(page.locator('.react-flow__node', { hasText: '3D 형태 (실제 표면 계산) · 붙임' })).toHaveCount(1)
   await page.getByRole('button', { name: 'A 원본', exact: true }).click()
@@ -273,6 +274,8 @@ test('PD-06 한 작품 한 바퀴: AI가 만든 작품(W2)을 열고 → 결과�
   expect(a.every(Number.isFinite) && b.every(Number.isFinite)).toBe(true)
   test.info().annotations.push({ type: 'sound-index-A', description: a.join(' ') }, { type: 'sound-index-B', description: b.join(' ') })
   // 다시 이은 조각이 B의 실제 소리 원인인가 — 앱이 다시 돌려 비교한 값(같은 결과 바퀴 함수, 근사)으로 확인(짧은 소리 표본 두 개의 평균은 우연히 비슷할 수 있음)
+  // 결과 화면은 가만히 있으면 도구를 숨긴다(제품 동작) — 2초 표본 동안 마우스가 안 움직여 '구조' 단추가 숨어 90초를 기다리던 것(2026-11-15 원인 확인). 사람처럼 한 번 움직여 도구를 다시 부름
+  await stage.hover()
   await page.getByRole('button', { name: '구조', exact: true }).click()
   await page.getByRole('button', { name: 'B 실험', exact: true }).click()
   await page.getByRole('complementary', { name: '작품 구성' }).getByRole('button', { name: '3D 형태 (실제 표면 계산) · 붙임', exact: true }).click()
