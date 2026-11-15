@@ -80,7 +80,7 @@ test('v1A·v1B 모듈 전부: 화면에서 넣고 → 소리/음표가 바이패
     if (c.label === '엔벨로프 팔로워') await page.getByRole('button', { name: 'VCA·레벨 빼기' }).click()
     seen.add(c.label)
   }
-  const catalog = await page.evaluate(() => [...document.querySelectorAll('select[aria-label="넣을 모듈"] option')].map((o) => o.textContent!.replace(/ \(v1[AB]\)$/, '')))
+  const catalog = (await page.getByLabel('넣을 모듈').locator('option').allTextContents()).map((t) => t.replace(/ \(v1[AB]\)$/, ''))
   expect([...seen].sort()).toEqual([...catalog].sort()) // 목록의 모든 모듈을 시험함
 })
 

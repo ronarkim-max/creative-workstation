@@ -61,8 +61,8 @@ export function musicDsp(sampleRate: number, epoch: number) {
   }
   type Track = { id: string; slot: number; mods: Mod[]; inst: Mod | null; gain: number; gainCur: number; pan: number; send: number; audible: boolean; L: Float32Array; R: Float32Array; peak: number; peakPrev: number; held: number }
   let tracks: Track[] = [], ret: Mod[] = [], retLevel = 1, master = 1, bpm = 120, seg = { tick: 0, frame: 0 }
-  let busL = new Float32Array(128), busR = new Float32Array(128), sendL = new Float32Array(128), sendR = new Float32Array(128), tmpL = new Float32Array(128)
-  const ensure = (n: number) => { if (busL.length < n) { busL = new Float32Array(n); busR = new Float32Array(n); sendL = new Float32Array(n); sendR = new Float32Array(n); tmpL = new Float32Array(n); for (const t of tracks) { t.L = new Float32Array(n); t.R = new Float32Array(n) } } }
+  let busL = new Float32Array(128), busR = new Float32Array(128), sendL = new Float32Array(128), sendR = new Float32Array(128), tmpL = new Float32Array(128), bypL = new Float32Array(128), bypR = new Float32Array(128)
+  const ensure = (n: number) => { if (busL.length < n) { busL = new Float32Array(n); busR = new Float32Array(n); sendL = new Float32Array(n); sendR = new Float32Array(n); tmpL = new Float32Array(n); bypL = new Float32Array(n); bypR = new Float32Array(n); for (const t of tracks) { t.L = new Float32Array(n); t.R = new Float32Array(n) } } }
   const P = (m: Mod, name: string) => { const i = m.names.indexOf(name); return i < 0 ? 0 : m.eff[i]! }
 
   function newVoice(type: string) {
@@ -439,12 +439,22 @@ export function musicDsp(sampleRate: number, epoch: number) {
   }
 
   // ------------------------------------------------------------ 그리기
+  /** 바이패스한 딜레이·리버브: 새 입력은 넣지 않고(0) 남은 꼬리(wet × mix)만 원래 소리에 더함 */
+  function tailOnly(m: Mod, L: Float32Array, R: Float32Array, o: number, n: number) {
+    for (let i = o; i < o + n; i++) { bypL[i] = L[i]!; bypR[i] = R[i]!; L[i] = 0; R[i] = 0 }
+    renderFx(m, L, R, o, n)
+    for (let i = o; i < o + n; i++) { L[i] = L[i]! + bypL[i]!; R[i] = R[i]! + bypR[i]! }
+  }
   function renderSpan(o: number, n: number) {
     for (const t of tracks) {
       const L = t.L, R = t.R
       for (let i = o; i < o + n; i++) { L[i] = 0; R[i] = 0 }
       if (t.inst) renderInst(t.inst, L, R, o, n)
-      for (const m of t.mods) if (!m.bypass && (m.type === 'filter' || m.type === 'vca' || m.type === 'drive' || m.type === 'delay' || m.type === 'reverb')) renderFx(m, L, R, o, n)
+      for (const m of t.mods) {
+        if (m.type !== 'filter' && m.type !== 'vca' && m.type !== 'drive' && m.type !== 'delay' && m.type !== 'reverb') continue
+        if (!m.bypass) { renderFx(m, L, R, o, n); continue }
+        if (m.type === 'delay' || m.type === 'reverb') tailOnly(m, L, R, o, n) // 바이패스: 입력은 그대로 지나고, 이미 들어간 꼬리는 끝까지(뮤트와 다름)
+      }
     }
   }
   function process(outL: Float32Array, outR: Float32Array, n: number, nowFrame?: number) {
@@ -474,7 +484,10 @@ export function musicDsp(sampleRate: number, epoch: number) {
       }
       t.peakPrev = pk; if (pk > t.peak) t.peak = pk
     }
-    for (const m of ret) if (!m.bypass) renderFx(m, sendL, sendR, 0, n)
+    for (const m of ret) {
+      if (!m.bypass) renderFx(m, sendL, sendR, 0, n)
+      else if (m.type === 'delay' || m.type === 'reverb') tailOnly(m, sendL, sendR, 0, n)
+    }
     for (let i = 0; i < n; i++) {
       let l = (busL[i]! + (ret.length ? sendL[i]! * retLevel : 0)) * master, r = (busR[i]! + (ret.length ? sendR[i]! * retLevel : 0)) * master
       if (!Number.isFinite(l)) l = 0; if (!Number.isFinite(r)) r = 0

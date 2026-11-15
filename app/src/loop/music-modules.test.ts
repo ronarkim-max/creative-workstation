@@ -10,7 +10,7 @@ import { planRange, tickToFrame } from './music-plan.ts'
 import { EventIds, engineGraph, toEngineEvents } from './music-graph.ts'
 import { musicDsp } from '../worklets/music-dsp.ts'
 import { MUSIC_WORKLET } from '../worklets/cw-music.ts'
-import type { Pcm } from './music-samples.ts'
+import { builtinPcm, type Pcm } from './music-samples.ts'
 
 let n = 0
 const id = (p: string) => `${p}${++n}`
@@ -196,6 +196,21 @@ describe('v1B 음원·효과', () => {
     expect(rms(out.L, 2 * d, 2 * d + 2000)).toBeLessThan(rms(out.L, d, d + 2000))
     const by = renderMusic(setBypass(m, t, r.moduleId, true), { tail: 1 })
     expect(rms(by.L, d, d + 2000)).toBeLessThan(1e-4)
+  })
+  it('딜레이 바이패스 = 새 입력은 안 넣고 이미 들어간 꼬리는 끝까지(뮤트와 다름)', () => {
+    let [m, t] = one('hat')
+    const r = insertModule(m, t, 'delay', id); m = r.music
+    m = setModuleParam(setModuleParam(setModuleParam(m, t, r.moduleId, 'useMs', 1), t, r.moduleId, 'ms', 100), t, r.moduleId, 'mix', 0.5)
+    const sr = 48000, run = (bypassAt: number | null) => {
+      const dsp = musicDsp(sr, 0), seg = { tick: 0, frame: 0 }
+      for (const a of m.assets) { const p = builtinPcm(a.builtin!)!; dsp.setSample(a.id, p.rate, p.ch) }
+      dsp.graph(engineGraph(m, seg)); dsp.events(toEngineEvents(m, planRange(m, 0, 960), sr, seg, new EventIds()))
+      const L = new Float32Array(128), R = new Float32Array(128), out = new Float32Array(sr)
+      for (let f = 0; f < sr; f += 128) { if (bypassAt !== null && f === bypassAt) dsp.graph(engineGraph(setBypass(m, t, r.moduleId, true), seg)); dsp.process(L, R, 128, f); out.set(L.subarray(0, Math.min(128, sr - f)), f) }
+      return out
+    }
+    const d = Math.round(0.1 * sr), byp = run(128 * 30), keep = run(null)
+    expect(rms(byp, 2 * d, 2 * d + 2000)).toBeGreaterThan(rms(keep, 2 * d, 2 * d + 2000) * 0.5) // 바이패스 뒤에도 두 번째 반복이 들림
   })
   it('드라이브: 극단값에서도 유한 · 단단한 클립은 ±1 안', () => {
     let [m, t] = one('bass')
