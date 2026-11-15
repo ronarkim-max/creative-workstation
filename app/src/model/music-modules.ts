@@ -233,7 +233,7 @@ export const MODULES: readonly ModuleDef[] = [
       { id: 'mix', label: '섞기', def: 0.35, min: 0, max: 1 },
     ] },
   { type: 'reverb', label: '리버브', role: 'fx', tier: 'v1B', ref: 'Chassis nef(초기 반사/잔향 분리) · FDN(일반 기법)',
-    does: '초기 반사 탭 + 8선 피드백 지연망(하우스홀더 행렬, 이득 < 1이라 수렴). 바이패스하면 입력 통과',
+    does: '초기 반사 탭 + 8선 피드백 지연망(하우스홀더 행렬, 이득 < 1이라 수렴). 바이패스하면 입력 통과(이미 들어간 꼬리는 끝까지 — 뮤트와 다름)',
     params: [
       { id: 'predelay', label: '프리딜레이', def: 0.02, min: 0, max: 0.2, unit: 's' }, { id: 'decay', label: '잔향 시간', def: 1.8, min: 0.1, max: 20, unit: 's', log: true },
       { id: 'damping', label: '고역 감쇠', def: 0.4, min: 0, max: 1 }, { id: 'mix', label: '섞기', def: 0.3, min: 0, max: 1 },
