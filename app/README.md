@@ -1,4 +1,4 @@
-# Creative Workstation — 앱 (`claude/loop-d` 기준)
+# Renat Table(르네트 테이블, 옛 이름 Creative Workstation) — 앱
 
 > 2026-11-07 갱신(CW-008). 예전 제목 "UI Prototype v0 (MOCK)"와 "실제 DSP·GPU 엔진과 AI 모델은 연결되어 있지 않습니다"는 2026-10-31 기준이라 지금과 다릅니다. 무엇이 실제고 무엇이 MOCK인지의 단일 원본은 `../docs/working/STATUS_REGISTRY.md`(시험 등급 포함)입니다.
 

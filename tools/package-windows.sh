@@ -21,7 +21,7 @@ COMMIT=$(git -C "$REPO" rev-parse HEAD); SHORT=${COMMIT:0:7}; BRANCH=$(git -C "$
 mkdir -p "$OUT/extract"
 unzip -q "$BASE_ZIP" -d "$OUT/extract"
 OLD=$(ls "$OUT/extract"); [ "$(echo "$OLD" | wc -l)" = 1 ] || { echo "기준 ZIP 맨 위 폴더가 하나가 아닙니다" >&2; exit 1; }
-NAME="Creative-Workstation-$TAG-$SHORT-Windows"
+NAME="Renat-Table-$TAG-$SHORT-Windows"  # 2026-11-15 이름 변경: 르네트 테이블 = Renat Table
 mv "$OUT/extract/$OLD" "$OUT/$NAME"; rmdir "$OUT/extract"
 ROOT="$OUT/$NAME"; APP="$ROOT/resources/app"
 [ -f "$ROOT/Creative Workstation.exe" ] && [ -f "$APP/main.cjs" ] || { echo "기준 패키지에 exe·앱 엔트리가 없습니다" >&2; exit 1; }
@@ -61,13 +61,13 @@ git -C "$REPO" archive HEAD integrations ':(exclude)integrations/tests' | tar -x
 (cd "$REPO/app" && node tools/notices.ts) > "$ROOT/THIRD_PARTY_NOTICES.txt"
 
 cat > "$ROOT/BUILD-INFO.txt" <<TXT
-Creative Workstation — $BRANCH
+Renat Table (르네트 테이블, formerly Creative Workstation) — $BRANCH
 Commit: $COMMIT
 Built: $(date -u +%Y-%m-%d)
 Runtime: Electron 45.2.1 (same runtime files as the verified base package; only resources/app and integrations replaced)
 Fuses: $FUSE_KIND bundle (test = official Electron defaults, release = RunAsNode/NODE_OPTIONS/--inspect off; FUSE-01) $FUSES
-Extract the entire ZIP, then run Creative Workstation.exe. Keep the other files beside it.
-실행: ZIP 전체를 압축 해제한 뒤 Creative Workstation.exe를 실행하세요. 다른 파일도 함께 유지하세요.
+Extract the entire ZIP, then run Renat Table.exe. Keep the other files beside it.
+실행: ZIP 전체를 압축 해제한 뒤 Renat Table.exe를 실행하세요. 다른 파일도 함께 유지하세요.
 TD(한 번만, 그 뒤로는 TD를 켜기만 하면 붙음): 새 TouchDesigner 프로젝트 Textport에
   f = r'<이 폴더>\integrations\touchdesigner_autostart.py'; exec(open(f, encoding='utf-8').read(), dict(globals(), __file__=f))
   (되돌리기: ui.preferences['general.startupfilemode'] = 0; ui.preferences.save())
@@ -76,7 +76,7 @@ Blender(한 번만, 그 뒤로는 Blender를 켜기만 하면 붙음): Blender P
   (blender_bridge.py만 GPL-3.0-or-later)
 확인 목록: 저장소 docs/working/REAL_APP_CHECKLIST.md
 Source checks: ${CW_CHECKS:-기록 없음}
-Not verified here: native Windows launch, real TouchDesigner/Blender/Max round trips (packaged on Linux from the verified base; static checks only). Not code-signed.
+Not verified here: native Windows launch, real TouchDesigner/Blender/Max round trips (packaged on Linux from the verified base; static checks only). Not code-signed. The exe file was renamed only; its embedded Windows file description still reads the base runtime name.
 TXT
 
 [ "$(runtime_list)" = "$BEFORE" ] || { echo "런타임 파일이 바뀌었습니다(중단)" >&2; exit 1; }
@@ -85,6 +85,8 @@ for f in $DESKTOP_FILES package.json; do cmp -s "$REPO/desktop/$f" "$APP/$f" || 
 ! grep -l 'url(data:font' "$APP"/ui/assets/*.css >/dev/null 2>&1 || { echo "CSS에 data: 글꼴이 있음(CSP font-src 'self'가 막음)" >&2; exit 1; }
 grep -q 'Content-Security-Policy' "$APP/ui/index.html" || { echo "CSP 없음" >&2; exit 1; }
 
+# 이름 변경(2026-11-15): 런타임 대조가 끝난 뒤 exe 파일 이름만 바꾼다(바이트는 그대로). 실행 파일 안 Windows 설명 문자열은 기준 런타임 그대로.
+mv "$ROOT/Creative Workstation.exe" "$ROOT/Renat Table.exe"
 find "$ROOT" -exec touch -h -d '1980-01-01 00:00:00' {} +
 (cd "$OUT" && zip -q -r -X "$NAME.zip" "$NAME")
 echo "$OUT/$NAME.zip"

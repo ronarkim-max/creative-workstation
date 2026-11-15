@@ -3,7 +3,7 @@
 const bootLog = require('./boot-log.cjs');
 bootLog.installCrashHooks();
 bootLog.phase('main-start', bootLog.processInfo());
-// Creative Workstation desktop prototype shell. Loads the prebuilt Vite UI (built with base './')
+// Renat Table (formerly Creative Workstation) desktop prototype shell. Loads the prebuilt Vite UI (built with base './')
 // from resources/app/ui via file:, with no UI server or renderer Node/network access.
 // Validated IPC delegates only fixed localhost connections to the main process.
 const { app, BrowserWindow, dialog, session, ipcMain, shell } = require('electron');
@@ -277,7 +277,7 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 900,
-    title: 'Creative Workstation prototype',
+    title: 'Renat Table — prototype',
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -310,7 +310,7 @@ function createWindow() {
     if (!isMainFrame || code === -3) return; // -3 = ERR_ABORTED (superseded navigation)
     // Local-only message; the window may still be hidden, so quit rather than leave it invisible.
     dialog.showErrorBox(
-      'Creative Workstation could not load',
+      'Renat Table could not load',
       'The interface failed to load (' + description + ', code ' + code + ').\n' + url +
         '\n\nCheck that resources/app/ui/index.html exists and was built with a relative base.'
     );

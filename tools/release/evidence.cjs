@@ -152,7 +152,7 @@ function fuseSummary({ root, tested, release }) {
   if (rb && rb.fuses) out.releaseFromBootProbe = { exeSha256: rb.exeSha256, fuses: rb.fuses };
   try {
     const F = require('./fuses.cjs');
-    for (const [k, d] of [['tested', tested], ['release', release]]) if (d) { const p = path.join(d, 'Creative Workstation.exe'); if (fs.existsSync(p)) out[k] = F.readFuses(fs.readFileSync(p)).states; }
+    for (const [k, d] of [['tested', tested], ['release', release]]) if (d) { const p = path.join(d, require('./bundle.cjs').EXE_NAME); if (fs.existsSync(p)) out[k] = F.readFuses(fs.readFileSync(p)).states; }
   } catch (e) { out.error = e.message; }
   return out;
 }

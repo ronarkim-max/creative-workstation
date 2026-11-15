@@ -279,7 +279,7 @@ export function fragmentToMaxpat(f: MaxpatFragment, appversion: { major: number;
     boxes.push({ box: { id, maxclass: 'outlet', numinlets: 1, numoutlets: 0, patching_rect: [r[0] + o.port * 20, r[1] + r[3] + 30, 30, 30], comment: `${o.otherText}로 가던 값` } })
     lines.push({ patchline: { destination: [id, 0], disabled: 0, hidden: 0, source: [idOf(o.box), o.port] } })
   })
-  boxes.push({ box: { id: 'cw-provenance', maxclass: 'comment', numinlets: 1, numoutlets: 0, patching_rect: [10, 4, 600, 20], text: `Creative Workstation 조각 — ${f.originProject} (sha256 ${f.originHash.slice(0, 12)}) ${f.selection.patcher} 상자 ${f.provenance[0]?.boxIds.length ?? 0}개 · 원본은 그대로 · 상태: ${state === 'captured' ? '담은 상태(저장된 값)에서' : '처음부터'}` } })
+  boxes.push({ box: { id: 'cw-provenance', maxclass: 'comment', numinlets: 1, numoutlets: 0, patching_rect: [10, 4, 600, 20], text: `Renat Table 조각 — ${f.originProject} (sha256 ${f.originHash.slice(0, 12)}) ${f.selection.patcher} 상자 ${f.provenance[0]?.boxIds.length ?? 0}개 · 원본은 그대로 · 상태: ${state === 'captured' ? '담은 상태(저장된 값)에서' : '처음부터'}` } })
   const av = appversion ?? { major: 9, minor: 0, revision: 0 }
   return JSON.stringify({ patcher: { fileversion: 1, appversion: { ...av, architecture: 'x64', modernui: 1 }, classnamespace: 'box', rect: [80, 80, 800, 600], boxes, lines } }, null, '\t') + '\n'
 }

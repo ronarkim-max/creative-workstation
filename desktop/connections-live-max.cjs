@@ -182,7 +182,7 @@ function maxRulePatch(expr, name) {
   const box = (id, maxclass, rect, extra = {}) => ({ box: { id, maxclass, numinlets: 1, numoutlets: 1, outlettype: [''], patching_rect: rect, ...extra } });
   return { patcher: { fileversion: 1, appversion: { major: 9, minor: 0, revision: 0, architecture: 'x64', modernui: 1 }, classnamespace: 'box', rect: [80, 80, 560, 300],
     boxes: [
-      box('cw-c', 'comment', [20, 10, 440, 20], { text: `Creative Workstation에서 옮긴 식 — ${name}`, numinlets: 1, numoutlets: 0, outlettype: undefined }),
+      box('cw-c', 'comment', [20, 10, 440, 20], { text: `Renat Table에서 옮긴 식 — ${name}`, numinlets: 1, numoutlets: 0, outlettype: undefined }),
       box('cw-in', 'flonum', [20, 40, 60, 22], { numoutlets: 2, outlettype: ['', 'bang'], parameter_enable: 0 }),
       box('cw-expr', 'newobj', [20, 80, Math.min(440, 40 + 7 * expr.length), 22], { text: `expr ${expr}` }),
       box('cw-out', 'flonum', [20, 120, 60, 22], { numoutlets: 2, outlettype: ['', 'bang'], parameter_enable: 0 }),

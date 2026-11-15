@@ -9,7 +9,7 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
 const { spawnSync } = require('node:child_process');
 const { run } = require('./boot-probe.cjs');
 
-const EXE = 'Creative Workstation.exe';
+const EXE = 'Renat Table.exe';
 
 /** 경우 목록. expect(r) → true면 통과. 순서 중요(따뜻한 켜기는 차가운 켜기의 프로필을 다시 씀) */
 function scenarios(root, profiles, { hangMs = 15000 } = {}) {
@@ -50,7 +50,7 @@ function scenarios(root, profiles, { hangMs = 15000 } = {}) {
 /** 묶음 폴더를 공백 경로로 복사해 모든 경우를 돌린다. 원본 묶음은 바꾸지 않음 */
 async function runAll(src, { hangMs, timeout = 45000, log = () => {} } = {}) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'cw fault '));
-  const root = path.join(base, 'Creative Workstation copy');
+  const root = path.join(base, 'Renat Table copy');
   fs.cpSync(src, root, { recursive: true });
   const profiles = { a: path.join(base, 'profile a'), b: path.join(base, 'profile b') };
   const exe = path.join(root, EXE);
@@ -78,7 +78,7 @@ async function main() {
   const src = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--out');
   const outIdx = args.indexOf('--out');
   const out = outIdx >= 0 ? args[outIdx + 1] : null;
-  if (!src || !fs.existsSync(path.join(src, EXE))) { console.error('usage: fault-inject.cjs <묶음 폴더(Creative Workstation.exe가 있는)> [--out file]'); process.exit(2); }
+  if (!src || !fs.existsSync(path.join(src, EXE))) { console.error('usage: fault-inject.cjs <묶음 폴더(Renat Table.exe가 있는)> [--out file]'); process.exit(2); }
   const results = await runAll(src, { log: (m) => console.log(m) });
   if (out) fs.writeFileSync(out, JSON.stringify(results, null, 1));
   const failed = results.filter((r) => r.pass === false);
