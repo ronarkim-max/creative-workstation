@@ -4,7 +4,7 @@ test('결과 편집과 Undo/Redo가 같은 문서를 반영한다', { tag: '@cor
   const errors: string[] = []
   page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
   await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Creative Workstation' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Renat Table' })).toBeVisible()
   await expect(page.locator('.mock-badge')).toContainText('MOCK')
   const canvas = page.getByTestId('clean-result-canvas'); await page.getByRole('button',{name:'나란히',exact:true}).click()
   await expect(canvas).toBeVisible(); await page.getByRole('button',{name:'구조',exact:true}).click()

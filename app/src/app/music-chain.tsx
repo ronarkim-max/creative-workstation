@@ -1,0 +1,99 @@
+/**
+ * 트랙 체인·믹서·센드 리턴(MUSIC-V1 · 기본 명세 3절 "모듈 체인"). 음표 효과 → 음원 → 소리 효과 → 믹서(조절 신호는 끝에 — 신호가 아니라 값 보내기).
+ * 모듈 넣기·위아래·빼기·바이패스·초기화, 값(막대 + 숫자 — 같은 값·같은 명령), 샘플 고르기/가져오기/다시 연결, 조절 대상, 팔로워 원본 트랙.
+ */
+import { useState } from 'react'
+import { BUILTIN_LABEL, BUILTIN_SAMPLES, addFileAsset, pruneAssets, insertModule, moveModule, removeModule, resetModule, setBypass, setModuleFields, setModuleParam, updateTrack, takeBuiltin, type BuiltinSample } from '../model/music-edit.ts'
+import { MODULES, fromUnit, moduleDef, toUnit, type ModuleParamDef } from '../model/music-modules.ts'
+import type { MusicModule, MusicTrack } from '../model/music.ts'
+import { readWav, sha256Hex } from '../loop/music-wav.ts'
+import { sessionSamples } from './music-transport.ts'
+import { newMusicId, type MusicApi } from './music-shared.ts'
+
+const ROLE_LABEL: Record<string, string> = { note: '음표', inst: '음원', fx: '효과', mod: '조절' }
+
+function ParamRow({ p, value, onChange, label }: { p: ModuleParamDef; value: number; onChange: (v: number) => void; label: string }) {
+  if (p.choices) return <label className="music-param">{p.label}<select aria-label={label} value={value} onChange={(e) => onChange(Number(e.target.value))}>{p.choices.map((c, i) => <option key={i} value={i}>{c}</option>)}</select></label>
+  return <label className="music-param">{p.label}
+    <input type="range" aria-label={`${label} 막대`} min={0} max={1} step={0.001} value={toUnit(p, value)} onChange={(e) => onChange(fromUnit(p, Number(e.target.value)))} />
+    <input type="number" aria-label={label} key={value} defaultValue={Math.round(value * 1000) / 1000} step="any" min={p.min} max={p.max}
+      onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} onBlur={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v !== value) onChange(v) }} />{p.unit ?? ''}</label>
+}
+
+function ModuleCard({ api, owner, m, chain, tracks }: { api: MusicApi; owner: MusicTrack | 'ret'; m: MusicModule; chain: MusicModule[]; tracks: MusicTrack[] }) {
+  const def = moduleDef(m.type)!
+  const tid = owner === 'ret' ? 'ret' : owner.id, tname = owner === 'ret' ? '리턴' : owner.name
+  const [tgt, setTgt] = useState('')
+  const { music, apply } = api
+  const asset = m.sample ? music.assets.find((a) => a.id === m.sample) : undefined
+  const missing = asset?.kind === 'file' && !sessionSamples.has(asset.file!.sha256)
+  const importWav = async (file: File | undefined, reconnect: boolean) => {
+    if (!file) return
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer()), pcm = readWav(bytes), sha = await sha256Hex(bytes)
+      if (reconnect && asset?.file && asset.file.sha256 !== sha) api.notify(`다른 파일이에요(지문이 다름) — 이 파일로 바꿔 연결했어요: ${file.name}`)
+      sessionSamples.set(sha, pcm)
+      apply((mm) => { const r = addFileAsset(mm, { name: file.name, bytes: bytes.byteLength, sha256: sha }, newMusicId); return pruneAssets(setModuleFields(r.music, tid, m.id, { sample: r.assetId })) }, `샘플 가져오기 · ${file.name}`)
+    } catch (e) { api.notify(`WAV를 못 읽었어요: ${e instanceof Error ? e.message : String(e)} — 작품은 그대로예요`) }
+  }
+  const targetables = chain.flatMap((x) => { const d = moduleDef(x.type); return d && x.id !== m.id && d.role !== 'note' ? d.params.filter((p) => !p.choices).map((p) => ({ x, p, d })) : [] })
+  return <div className="music-module" data-role={def.role} data-bypass={m.bypass || undefined} aria-label={`${tname} 모듈 ${def.label}`} role="group">
+    <div className="music-module-head">
+      <span className="music-role">{ROLE_LABEL[def.role]}</span><strong title={`${def.does}\n참고: ${def.ref}`}>{def.label}</strong>
+      <label><input type="checkbox" aria-label={`${def.label} 바이패스`} checked={m.bypass} onChange={(e) => apply((mm) => setBypass(mm, tid, m.id, e.target.checked), `바이패스 · ${def.label}`)} />바이패스</label>
+      <button className="music-mini" aria-label={`${def.label} 위로`} onClick={() => apply((mm) => moveModule(mm, tid, m.id, -1), `모듈 순서 · ${def.label}`)}>↑</button>
+      <button className="music-mini" aria-label={`${def.label} 아래로`} onClick={() => apply((mm) => moveModule(mm, tid, m.id, 1), `모듈 순서 · ${def.label}`)}>↓</button>
+      <button className="music-mini" aria-label={`${def.label} 초기화`} onClick={() => apply((mm) => resetModule(mm, tid, m.id), `값 초기화 · ${def.label}`)}>초기화</button>
+      <button className="music-mini" aria-label={`${def.label} 빼기`} onClick={() => apply((mm) => removeModule(mm, tid, m.id), `모듈 빼기 · ${def.label}`)}>×</button>
+    </div>
+    <p className="music-does">{def.does}</p>
+    {def.sample && <div className="music-sample">
+      <label>샘플<select aria-label={`${def.label} 샘플`} value={asset?.kind === 'builtin' ? `b:${asset.builtin}` : asset ? `a:${asset.id}` : ''} onChange={(e) => { const v = e.target.value; if (v.startsWith('b:')) apply((mm) => { const r = takeBuiltin(mm, v.slice(2) as BuiltinSample, newMusicId); return pruneAssets(setModuleFields(r.music, tid, m.id, { sample: r.assetId })) }, '생성음 고르기'); else if (v.startsWith('a:')) apply((mm) => setModuleFields(mm, tid, m.id, { sample: v.slice(2) }), '샘플 고르기') }}>
+        {!asset && <option value="">없음</option>}
+        {BUILTIN_SAMPLES.map((b) => <option key={b} value={`b:${b}`}>{BUILTIN_LABEL[b]}</option>)}
+        {music.assets.filter((a) => a.kind === 'file').map((a) => <option key={a.id} value={`a:${a.id}`}>{a.name}{sessionSamples.has(a.file!.sha256) ? '' : ' (없음)'}</option>)}
+      </select></label>
+      <label className="music-file">WAV 가져오기<input type="file" accept=".wav,audio/wav,audio/x-wav" aria-label={`${def.label} WAV 가져오기`} onChange={(e) => { void importWav(e.target.files?.[0], false); e.target.value = '' }} /></label>
+      {missing && <span className="music-warn" role="note">파일이 이 세션에 없어요: {asset!.file!.name} <label className="music-file">다시 연결<input type="file" accept=".wav,audio/wav" aria-label={`${asset!.file!.name} 다시 연결`} onChange={(e) => { void importWav(e.target.files?.[0], true); e.target.value = '' }} /></label></span>}
+    </div>}
+    {def.source && <label>읽을 트랙<select aria-label={`${def.label} 원본 트랙`} value={m.source ?? ''} onChange={(e) => apply((mm) => setModuleFields(mm, tid, m.id, { source: e.target.value || undefined }), '팔로워 원본')}><option value="">없음</option>{tracks.filter((t) => owner === 'ret' || t.id !== owner.id).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>}
+    <div className="music-params">{def.params.map((p) => <ParamRow key={p.id} p={p} label={`${tname} ${def.label} ${p.label}`} value={m.params[p.id] ?? p.def} onChange={(v) => apply((mm) => setModuleParam(mm, tid, m.id, p.id, v), `${def.label} ${p.label}`)} />)}</div>
+    {def.targets && <div className="music-targets"><span>보낼 곳</span>
+      {(m.targets ?? []).map((x, k) => { const d = moduleDef(chain.find((c) => c.id === x.module)?.type ?? ''), p = d?.params.find((q) => q.id === x.param)
+        return <div key={k} className="music-target">{d ? `${d.label} · ${p?.label ?? x.param}` : '대상 없음'}
+          <input type="number" aria-label={`보낼 양 ${p?.label ?? x.param}`} min={-1} max={1} step={0.05} key={x.amount} defaultValue={x.amount} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} onBlur={(e) => { const a = Number(e.target.value); if (a >= -1 && a <= 1) apply((mm) => setModuleFields(mm, tid, m.id, { targets: (m.targets ?? []).map((y, j) => (j === k ? { ...y, amount: a } : y)) }), '조절 양') }} />
+          <button className="music-mini" aria-label={`보낼 곳 빼기 ${p?.label ?? x.param}`} onClick={() => apply((mm) => setModuleFields(mm, tid, m.id, { targets: (m.targets ?? []).filter((_, j) => j !== k) }), '보낼 곳 빼기')}>×</button></div> })}
+      <select aria-label={`${def.label} 보낼 값`} value={tgt} onChange={(e) => setTgt(e.target.value)}><option value="">값 고르기…</option>{targetables.map(({ x, p, d }) => <option key={`${x.id}.${p.id}`} value={`${x.id}|${p.id}`}>{d.label} · {p.label}</option>)}</select>
+      <button disabled={!tgt || (m.targets?.length ?? 0) >= 8} onClick={() => { const [mid, pid] = tgt.split('|'); apply((mm) => setModuleFields(mm, tid, m.id, { targets: [...(m.targets ?? []), { module: mid!, param: pid!, amount: 0.5 }] }), '보낼 곳 더하기') }}>잇기(양 0.5)</button>
+    </div>}
+  </div>
+}
+
+export function ChainPanel({ api, track: t }: { api: MusicApi; track: MusicTrack }) {
+  const { music, apply } = api
+  const [add, setAdd] = useState('fm')
+  const [addRet, setAddRet] = useState('delay')
+  return <section className="music-chain" aria-label={`${t.name} 체인`}>
+    <h3>{t.name} · 체인</h3>
+    <div className="music-add"><select aria-label="넣을 모듈" value={add} onChange={(e) => setAdd(e.target.value)}>{(['note', 'inst', 'fx', 'mod'] as const).map((r) => <optgroup key={r} label={ROLE_LABEL[r]}>{MODULES.filter((d) => d.role === r).map((d) => <option key={d.type} value={d.type}>{d.label} ({d.tier})</option>)}</optgroup>)}</select>
+      <button onClick={() => apply((m) => insertModule(m, t.id, add, newMusicId).music, `모듈 넣기 · ${moduleDef(add)?.label}`)}>모듈 넣기</button></div>
+    {t.chain.map((m) => <ModuleCard key={m.id} api={api} owner={t} m={m} chain={t.chain} tracks={music.tracks} />)}
+    <div className="music-mixer" role="group" aria-label={`${t.name} 믹서`}><strong>믹서</strong>
+      <label>음량 dB<input type="number" aria-label={`${t.name} 음량`} min={-60} max={12} step={0.5} key={t.mix.gain} defaultValue={t.mix.gain} onBlur={(e) => { const v = Number(e.target.value); if (v >= -60 && v <= 12) apply((m) => updateTrack(m, t.id, { mix: { ...t.mix, gain: v } }), `음량 · ${t.name}`) }} /></label>
+      <label>팬<input type="range" aria-label={`${t.name} 팬`} min={-1} max={1} step={0.05} value={t.mix.pan} onChange={(e) => apply((m) => updateTrack(m, t.id, { mix: { ...t.mix, pan: Number(e.target.value) } }), `팬 · ${t.name}`)} /></label>
+      <label>센드<input type="range" aria-label={`${t.name} 센드`} min={0} max={1} step={0.05} value={t.mix.send} onChange={(e) => apply((m) => updateTrack(m, t.id, { mix: { ...t.mix, send: Number(e.target.value) } }), `센드 · ${t.name}`)} /></label>
+      <label>기본 음정<input type="number" aria-label={`${t.name} 기본 음정`} min={0} max={127} key={t.pitch} defaultValue={t.pitch} onBlur={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 0 && v <= 127) apply((m) => updateTrack(m, t.id, { pitch: v }), `기본 음정 · ${t.name}`) }} /></label>
+      <label>기본 세기<input type="number" aria-label={`${t.name} 기본 세기`} min={1} max={127} key={`v${t.velocity}`} defaultValue={t.velocity} onBlur={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= 127) apply((m) => updateTrack(m, t.id, { velocity: v }), `기본 세기 · ${t.name}`) }} /></label>
+      <label>기본 게이트 %<input type="number" aria-label={`${t.name} 기본 게이트`} min={1} max={100} key={`g${t.gate}`} defaultValue={Math.round(t.gate * 100)} onBlur={(e) => { const v = Number(e.target.value) / 100; if (v >= 0.01 && v <= 1) apply((m) => updateTrack(m, t.id, { gate: v }), `기본 게이트 · ${t.name}`) }} /></label>
+      <label>트랙 미세 타이밍 %<input type="number" aria-label={`${t.name} 트랙 오프셋`} min={-49} max={49} key={`o${t.offset}`} defaultValue={Math.round(t.offset * 100)} onBlur={(e) => { const v = Number(e.target.value) / 100; if (v >= -0.49 && v <= 0.49) apply((m) => updateTrack(m, t.id, { offset: v }), `트랙 오프셋 · ${t.name}`) }} /></label>
+      <label>방식<select aria-label={`${t.name} 발음 방식`} value={t.mode} onChange={(e) => apply((m) => updateTrack(m, t.id, { mode: e.target.value as 'pulse' | 'gate' }), `방식 · ${t.name}`)}><option value="pulse">Pulse(셀마다 따로)</option><option value="gate">Gate(같은 음 이어감)</option></select></label>
+    </div>
+    <section className="music-return" aria-label="센드 리턴과 마스터"><h3>센드 리턴 · 마스터</h3>
+      <div className="music-add"><select aria-label="리턴에 넣을 효과" value={addRet} onChange={(e) => setAddRet(e.target.value)}>{MODULES.filter((d) => d.role === 'fx').map((d) => <option key={d.type} value={d.type}>{d.label}</option>)}</select>
+        <button onClick={() => apply((m) => { const r = insertModule(m, 'ret', addRet, newMusicId); return setModuleParam(r.music, 'ret', r.moduleId, 'mix', 1) }, `리턴에 넣기 · ${addRet}`)}>리턴에 넣기(섞기 100%)</button></div>
+      {music.ret.chain.map((m) => <ModuleCard key={m.id} api={api} owner="ret" m={m} chain={music.ret.chain} tracks={music.tracks} />)}
+      <label>리턴 레벨<input type="range" aria-label="리턴 레벨" min={0} max={2} step={0.05} value={music.ret.level} onChange={(e) => apply((m) => ({ ...m, ret: { ...m.ret, level: Number(e.target.value) } }), '리턴 레벨')} /></label>
+      <label>마스터 dB<input type="number" aria-label="마스터 음량" min={-60} max={12} step={0.5} key={music.master.gain} defaultValue={music.master.gain} onBlur={(e) => { const v = Number(e.target.value); if (v >= -60 && v <= 12) apply((m) => ({ ...m, master: { gain: v } }), '마스터 음량') }} /></label>
+    </section>
+  </section>
+}

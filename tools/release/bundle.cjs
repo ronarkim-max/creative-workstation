@@ -15,7 +15,7 @@
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 const F = require('./fuses.cjs');
 
-const EXE_NAME = 'Creative Workstation.exe';
+const EXE_NAME = 'Renat Table.exe'; // 2026-11-15 이름 변경(사용자: 르네트 테이블 = Renat Table). 기준 런타임 묶음 안의 옛 이름은 package-windows.sh가 바꿈
 const MANIFEST = 'RELEASE-MANIFEST.json';
 const SCHEMA = 'cw-release-manifest/1';
 

@@ -1,0 +1,52 @@
+/* 음악 편집(MUSIC-V1) — 임시 외관(기능 우선, 시각 마감은 후속). 상태는 색만이 아니라 글자·모양(테두리·점)으로도 보임 */
+.music-open { position: fixed; right: 40px; bottom: 40px; z-index: 40; padding: 6px 14px; border-radius: var(--r-ctl, 8px); border: 1px solid var(--line-strong, #555); background: var(--raised, #222); color: var(--text, #eee); font: inherit; cursor: pointer; }
+.music-shell { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--bg, #111); color: var(--text, #eee); font-family: var(--ui, system-ui); font-size: 13px; }
+.music-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line, #333); background: var(--surface, #181818); }
+.music-bar input[type=number] { width: 64px; }
+.music-bar button, .music-shell button { font: inherit; color: inherit; background: var(--raised, #262626); border: 1px solid var(--line-strong, #444); border-radius: 6px; padding: 3px 9px; cursor: pointer; }
+.music-shell button[aria-pressed=true] { background: var(--accent-soft, #2c4a6e); border-color: var(--accent, #4b8fd6); }
+.music-shell button:disabled { opacity: .45; cursor: default; }
+.music-shell input, .music-shell select { font: inherit; color: inherit; background: var(--fill-1, #1d1d1d); border: 1px solid var(--line, #3a3a3a); border-radius: 5px; padding: 2px 5px; }
+.music-sep { width: 1px; height: 22px; background: var(--line, #333); }
+.music-status { color: var(--text-muted, #aaa); margin-left: auto; }
+.music-close { margin-left: 4px; }
+.music-note { padding: 4px 12px; background: var(--fill-2, #202a33); color: var(--text, #eee); border-bottom: 1px solid var(--line, #333); }
+.music-body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 380px; min-height: 0; }
+.music-grid { overflow: auto; padding: 10px 12px; }
+.music-empty { color: var(--text-muted, #aaa); }
+.music-row { margin-bottom: 10px; padding: 6px; border: 1px solid var(--line, #2c2c2c); border-radius: 8px; }
+.music-row[data-focus] { border-color: var(--accent, #4b8fd6); }
+.music-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+.music-head input[type=number] { width: 48px; }
+.music-name { width: 120px; font-weight: 600; }
+.music-inst { color: var(--text-muted, #aaa); }
+.music-warn { color: var(--danger, #e8836b); }
+.music-steps { display: grid; gap: 3px; }
+.music-cell { position: relative; height: 30px; padding: 0 !important; border-radius: 5px !important; background: var(--fill-1, #1c1c1c) !important; }
+.music-cell[data-bar] { border-left: 3px solid var(--line-loud, #777) !important; }
+.music-cell[data-state=on] { background: #3a78c2 !important; }
+.music-cell[data-state=accent] { background: #f0a73a !important; box-shadow: inset 0 0 0 2px var(--text, #fff); }
+.music-cell[data-state=accent]::after { content: '!'; position: absolute; left: 4px; top: 2px; font-weight: 700; color: #111; }
+.music-cell[data-sel] { outline: 2px dashed var(--focus, #f2c94c); outline-offset: 1px; }
+.music-cell[data-now] { box-shadow: inset 0 -4px 0 var(--ok, #6fcf97); }
+.music-cell:focus-visible { outline: 2px solid var(--focus, #f2c94c); }
+.music-mark { position: absolute; top: 1px; right: 4px; font-size: 14px; line-height: 1; }
+.music-side { overflow: auto; border-left: 1px solid var(--line, #333); padding: 10px; display: flex; flex-direction: column; gap: 12px; }
+.music-side h3 { margin: 0 0 6px; font-size: 13px; }
+.music-fields, .music-params { display: grid; gap: 4px; }
+.music-fields label, .music-param { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.music-fields input[type=number] { width: 70px; }
+.music-param input[type=range] { flex: 1; min-width: 80px; }
+.music-param input[type=number] { width: 72px; }
+.music-mini { padding: 0 6px !important; }
+.music-ratchet, .music-locks, .music-copy { border: 1px solid var(--line, #333); border-radius: 6px; padding: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.music-preview ul { margin: 4px 0; padding-left: 18px; }
+.music-module { border: 1px solid var(--line, #333); border-radius: 6px; padding: 6px; margin-bottom: 8px; }
+.music-module[data-bypass] { opacity: .6; border-style: dashed; }
+.music-module-head { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.music-role { font-size: 11px; padding: 0 5px; border: 1px solid var(--line-strong, #555); border-radius: 4px; }
+.music-does { color: var(--text-muted, #aaa); font-size: 12px; margin: 4px 0; }
+.music-file input[type=file] { width: 180px; }
+.music-mixer, .music-add, .music-targets, .music-sample { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+.music-mixer input[type=number] { width: 56px; }
+.muted { color: var(--text-muted, #aaa); }

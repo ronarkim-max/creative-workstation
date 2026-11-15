@@ -1,0 +1,239 @@
+/**
+ * 음악 편집(MUSIC-V1 · 기본 명세 3절). 한 종류의 스텝 그리드: 트랙 추가 → 악기 → 스텝 클릭 → 재생. 같은 작품·같은 실행 취소.
+ * 그리드: 클릭/Space 켬↔끔 · Alt+클릭 또는 A 강세 · 드래그 칠하기(실행 취소 한 칸) · Shift+클릭/Shift+방향키 범위 · 방향키 이동 · Delete 지우기 · [ ] 밀기 · Ctrl+C/V 고른 속성만.
+ * 입력 칸에 포커스가 있으면 전역 단축키가 가로채지 않는다(입력이 먼저). Ctrl+Z는 앱의 실행 취소(같은 저장소)로 간다.
+ */
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import type { DocumentStore } from '../model/history.ts'
+import { DIV_TICKS, TRACK_DIVS, TICKS_PER_BAR, emptyMusic, type MusicSection, type MusicTrack, type StepState, type TrackDiv } from '../model/music.ts'
+import {
+  TRACK_PRESETS, addTrack, clearSteps, copyAttrs, cycleAccent, duplicateTrack, invertSteps, moveTrack, paintSteps, pasteAttrs, removeTrack, rotateSteps,
+  setDiv, setLength, toggleStep, updateTrack, type StepAttr, type StepClip, type TrackPreset,
+} from '../model/music-edit.ts'
+import { moduleDef } from '../model/music-modules.ts'
+import { MUSIC_EXAMPLES, musicExample, type MusicExampleId } from '../model/music-examples.ts'
+import { stepTicks } from '../loop/music-plan.ts'
+import { renderMusic } from '../loop/music-render.ts'
+import { stereoWav } from '../loop/music-wav.ts'
+import { transaction } from './editing.ts'
+import { sessionSamples } from './music-transport.ts'
+import { musicTransport, newMusicId, type MusicApi } from './music-shared.ts'
+import { StepDetail } from './music-detail.tsx'
+import { ChainPanel } from './music-chain.tsx'
+import './music.css'
+
+export interface Sel { track: string; idx: number[]; anchor: number }
+
+const STATE_LABEL: Record<StepState, string> = { off: '끔', on: '켬', accent: '강세' }
+
+export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose: () => void }) {
+  const snap = useSyncExternalStore(store.subscribe, store.getSnapshot)
+  const stored = snap.document.music
+  const music = useMemo(() => stored ?? emptyMusic(), [stored])
+  const busy = !!snap.gesture
+  const [note, setNote] = useState('')
+  const [sel, setSel] = useState<Sel | null>(null)
+  const [focusTrack, setFocusTrack] = useState<string | null>(null)
+  const [preset, setPreset] = useState<TrackPreset>('kick')
+  const [example, setExample] = useState<MusicExampleId>('basic')
+  const [fromBar, setFromBar] = useState(1) // 재생·내보내기 시작 마디(보기 상태 — 작품에 저장 안 함)
+  const [clip, setClip] = useState<StepClip | null>(null)
+  const [attrs, setAttrs] = useState<StepAttr[]>(['offset', 'velocity'])
+  const transport = useSyncExternalStore((f) => musicTransport.subscribe(f), () => musicTransport.state)
+  const report = useSyncExternalStore((f) => musicTransport.subscribe(f), () => musicTransport.report)
+  const notify = (t: string) => setNote(t)
+
+  const apply = (f: (m: MusicSection) => MusicSection, label: string): boolean => {
+    if (store.getSnapshot().gesture) return false
+    let next: MusicSection
+    try { next = f(store.getSnapshot().document.music ?? emptyMusic()) } catch (e) { notify(e instanceof Error ? e.message : String(e)); return false }
+    const r = store.dispatch(transaction([{ type: 'music.set', args: { music: next } }], label))
+    if (!r.ok) { notify(r.error.message); return false }
+    return true
+  }
+  const api: MusicApi = { music, apply, notify, busy }
+
+  // 작품이 바뀌면(편집·실행 취소·파일 열기) 재생 계획을 경계 뒤에서 다시
+  useEffect(() => { musicTransport.update(music) }, [music]) // 없는 샘플은 트랙 머리에 표시(trackProblems)
+
+  // 재생 위치 표시: 다시 그리지 않고 속성만(화면이 느려도 소리는 오디오 시계)
+  const gridRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    let raf = 0
+    const tick = () => {
+      const g = gridRef.current
+      if (g) {
+        const playing = musicTransport.state === 'playing', pos = musicTransport.positionTick()
+        for (const row of g.querySelectorAll<HTMLElement>('[data-track]')) {
+          const t = music.tracks.find((x) => x.id === row.dataset.track)
+          const at = playing && t ? Math.floor(pos / stepTicks(t)) % t.length : -1
+          if (row.dataset.at !== String(at)) {
+            row.dataset.at = String(at)
+            row.querySelectorAll<HTMLElement>('[data-step]').forEach((c) => { if (Number(c.dataset.step) === at) c.dataset.now = '1'; else delete c.dataset.now })
+          }
+        }
+      }
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [music])
+
+  // ---------------------------------------------------- 칠하기(몸짓 하나 = 실행 취소 한 칸)
+  const paint = useRef<{ track: string; state: StepState; cells: Set<number>; base: MusicSection } | null>(null)
+  const onCellDown = (e: ReactPointerEvent, t: MusicTrack, i: number) => {
+    if (busy || e.button !== 0) return
+    if (e.shiftKey && sel?.track === t.id) { const a = sel.anchor, lo = Math.min(a, i), hi = Math.max(a, i); setSel({ track: t.id, idx: range(lo, hi), anchor: a }); return }
+    setSel({ track: t.id, idx: [i], anchor: i }); setFocusTrack(t.id)
+    const s = t.steps[i]!
+    const state: StepState = e.altKey ? (s.state === 'accent' ? 'on' : 'accent') : s.state === 'off' ? 'on' : 'off'
+    const base = store.getSnapshot().document.music ?? emptyMusic()
+    if (!store.beginGesture('music-paint', `스텝 칠하기 · ${t.name}`).ok) return
+    paint.current = { track: t.id, state, cells: new Set([i]), base }
+    store.updateGesture(transaction([{ type: 'music.set', args: { music: paintSteps(base, t.id, [i], state) } }], `스텝 칠하기 · ${t.name}`))
+    ;(e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId)
+  }
+  const onCellEnter = (t: MusicTrack, i: number) => {
+    const p = paint.current
+    if (!p || p.track !== t.id || p.cells.has(i)) return
+    p.cells.add(i)
+    store.updateGesture(transaction([{ type: 'music.set', args: { music: paintSteps(p.base, p.track, [...p.cells], p.state) } }], '스텝 칠하기'))
+    setSel({ track: t.id, idx: [...p.cells].sort((a, b) => a - b), anchor: [...p.cells][0]! })
+  }
+  useEffect(() => {
+    const up = () => { if (paint.current) { paint.current = null; store.commitGesture() } }
+    window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up)
+    return () => { window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up) }
+  }, [store])
+
+  // ---------------------------------------------------- 키보드
+  const focusCell = (track: string, i: number) => gridRef.current?.querySelector<HTMLElement>(`[data-track="${CSS.escape(track)}"] [data-step="${i}"]`)?.focus()
+  const onCellKey = (e: ReactKeyboardEvent, t: MusicTrack, i: number) => {
+    const ti = music.tracks.findIndex((x) => x.id === t.id)
+    const move = (track: MusicTrack, j: number, extend: boolean) => {
+      const k = Math.max(0, Math.min(track.length - 1, j))
+      if (extend && sel?.track === track.id) setSel({ track: track.id, idx: range(Math.min(sel.anchor, k), Math.max(sel.anchor, k)), anchor: sel.anchor })
+      else setSel({ track: track.id, idx: [k], anchor: k })
+      setFocusTrack(track.id); focusCell(track.id, k)
+    }
+    const handled = () => { e.preventDefault(); e.stopPropagation() }
+    const idx = sel?.track === t.id ? sel.idx : [i]
+    if (e.key === 'ArrowRight') { handled(); move(t, i + 1, e.shiftKey) }
+    else if (e.key === 'ArrowLeft') { handled(); move(t, i - 1, e.shiftKey) }
+    else if (e.key === 'ArrowDown' && ti + 1 < music.tracks.length) { handled(); move(music.tracks[ti + 1]!, i, false) }
+    else if (e.key === 'ArrowUp' && ti > 0) { handled(); move(music.tracks[ti - 1]!, i, false) }
+    else if (e.key === ' ' || e.key === 'Enter') { handled(); apply((m) => toggleStep(m, t.id, i), `스텝 ${i + 1} 켜기/끄기 · ${t.name}`) }
+    else if (!e.ctrlKey && !e.metaKey && (e.key === 'a' || e.key === 'A')) { handled(); apply((m) => cycleAccent(m, t.id, i), `강세 · ${t.name} ${i + 1}`) }
+    else if (e.key === 'Delete' || e.key === 'Backspace') { handled(); apply((m) => clearSteps(m, t.id, idx), `스텝 지우기 · ${t.name}`) }
+    else if (e.key === '[' || e.key === ']') { handled(); apply((m) => rotateSteps(m, t.id, e.key === ']' ? 1 : -1), `밀기 · ${t.name}`) }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') { handled(); doCopy(t.id, idx) }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') { handled(); doPaste(t.id, Math.min(...idx)) }
+    else if (e.key === 'Escape') { handled(); setSel(null) }
+    else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.length === 1) e.preventDefault() // 앱 단축키(C 잡기·L 라이브러리)가 음악 편집 안에서 일어나지 않게
+  }
+  const doCopy = (track: string, idx: number[]) => { try { const c = copyAttrs(music, track, idx, attrs); setClip(c); notify(`복사 · ${idx.length}칸 · ${attrs.length}가지 속성`) } catch (e) { notify(String(e)) } }
+  const doPaste = (track: string, at: number) => {
+    if (!clip) { notify('먼저 복사하세요'); return }
+    let info = { applied: 0, dropped: 0, locksDropped: 0 }
+    const ok = apply((m) => { const r = pasteAttrs(m, clip, track, at); info = r; return r.music }, `속성 붙여넣기 · ${clip.attrs.join(',')}`)
+    if (ok) notify(`붙여넣음 ${info.applied}칸${info.dropped ? ` · 길이 밖 ${info.dropped}칸 버림` : ''}${info.locksDropped ? ` · 같은 모듈이 없어 락 ${info.locksDropped}개 빠짐` : ''}`)
+  }
+
+  const exportWav = () => {
+    const r = renderMusic(music, { sampleRate: 48000, tail: 0, fromBar: fromBar - 1 })
+    const w = stereoWav(r.L, r.R, r.sampleRate)
+    download(new Blob([w.bytes as unknown as BlobPart], { type: 'audio/wav' }), `${snap.document.name || '음악'}.wav`)
+    download(new Blob([JSON.stringify({ bpm: music.bpm, sampleRate: r.sampleRate, frames: r.frames, plan: r.plan, applied: r.applied, stats: r.stats }, null, 1)], { type: 'application/json' }), `${snap.document.name || '음악'}.events.json`)
+    notify(`WAV 내보냄 · ${fromBar}마디부터 ${music.bars}마디 ${(r.frames / r.sampleRate).toFixed(2)}초 · 음 ${r.applied.length}개${w.clipped ? ` · 넘친 샘플 ${w.clipped}` : ''}${r.missingSamples.length ? ` · 없는 샘플 ${r.missingSamples.length}개(소리 없음)` : ''}`)
+  }
+  const play = async () => { if (!music.tracks.length) { notify('트랙을 먼저 더하세요'); return } await musicTransport.play(music, (fromBar - 1) * TICKS_PER_BAR); if (musicTransport.state === 'failed') notify(musicTransport.error) }
+
+  const trackProblems = (t: MusicTrack): string[] => {
+    const out: string[] = []
+    const inst = t.chain.find((m) => moduleDef(m.type)?.role === 'inst')
+    if (!inst) out.push('음원이 없어 소리가 나지 않아요')
+    else if (inst.bypass) out.push('음원이 바이패스되어 소리가 나지 않아요')
+    if (inst?.type === 'sampler') {
+      const a = music.assets.find((x) => x.id === inst.sample)
+      if (!a) out.push('샘플이 비었어요')
+      else if (a.kind === 'file' && !sessionSamples.has(a.file!.sha256)) out.push(`샘플 파일 없음: ${a.file!.name} — 체인에서 다시 연결`)
+      if ((inst.params.end ?? 1) <= (inst.params.start ?? 0)) out.push('샘플 시작이 끝보다 뒤라 소리가 없어요')
+    }
+    for (const s of t.steps) for (const l of s.locks ?? []) if (!t.chain.some((m) => m.id === l.module)) { out.push('락의 대상 모듈이 없어요(지워짐) — 그 락은 쉬어요'); return out }
+    return out
+  }
+
+  const selTrack = sel ? music.tracks.find((t) => t.id === sel.track) ?? null : null
+  const chainTrack = music.tracks.find((t) => t.id === (focusTrack ?? sel?.track)) ?? music.tracks[0] ?? null
+
+  return (
+    <div className="music-shell" role="region" aria-label="음악 편집" onKeyDown={(e) => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement && (e.target.type === 'number' || e.target.type === 'text')) { e.target.blur(); return } if (e.key === 'Escape' && !(e.target instanceof HTMLElement && e.target.matches('input,select,textarea'))) { e.stopPropagation(); onClose() } }}>
+      <div className="music-bar" role="toolbar" aria-label="음악 재생">
+        {transport === 'playing' ? <button onClick={() => musicTransport.stop()} aria-label="정지">■ 정지</button> : <button onClick={() => void play()} aria-label="재생" disabled={transport === 'starting'}>▶ 재생</button>}
+        <label>BPM <input type="number" aria-label="BPM" min={20} max={400} step={1} value={music.bpm} onChange={(e) => { const v = Number(e.target.value); if (v >= 20 && v <= 400) apply((m) => ({ ...m, bpm: v }), `BPM ${v}`) }} /></label>
+        <label>루프·내보내기 <input type="number" aria-label="마디 수" min={1} max={64} value={music.bars} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= 64) apply((m) => ({ ...m, bars: v }), `마디 ${v}`) }} />마디</label>
+        <label title="재생·내보내기를 시작할 마디(그 앞에서 시작해 이어지는 음·락은 이 위치에서 다시 — 딜레이·리버브 꼬리는 없음)">시작 <input type="number" aria-label="시작 마디" min={1} max={999} value={fromBar} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= 999) setFromBar(v) }} />마디</label>
+        <label title="조건이 Fill인 스텝을 켬(연주 상태 — 작품에 저장 안 됨). 다음 회차부터 적용"><input type="checkbox" aria-label="Fill" checked={musicTransport.fill} onChange={(e) => musicTransport.setFill(e.target.checked)} />Fill</label>
+        <button onClick={() => store.undo()} disabled={!snap.canUndo || busy} aria-label="음악 실행 취소" title={snap.undoLabels[0] ?? ''}>실행 취소</button>
+        <button onClick={() => store.redo()} disabled={!snap.canRedo || busy} aria-label="음악 다시 실행">다시</button>
+        <span className="music-sep" />
+        <select aria-label="새 트랙 종류" value={preset} onChange={(e) => setPreset(e.target.value as TrackPreset)}>{TRACK_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
+        <button onClick={() => { let id = ''; if (apply((m) => { const r = addTrack(m, preset, newMusicId); id = r.trackId; return r.music }, `트랙 더하기 · ${preset}`)) { setFocusTrack(id); setSel(null) } }} aria-label="트랙 추가">+ 트랙</button>
+        <select aria-label="예시" value={example} onChange={(e) => setExample(e.target.value as MusicExampleId)}>{MUSIC_EXAMPLES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
+        <button onClick={() => apply(() => musicExample(example, newMusicId), `예시 ${music.tracks.length ? '로 바꾸기' : '넣기'} · ${MUSIC_EXAMPLES.find((x) => x.id === example)!.label}`)} title="지금 음악을 이 예시로 바꿈(실행 취소로 되돌림)">{music.tracks.length ? '예시로 바꾸기' : '예시 넣기'}</button>
+        <span className="music-sep" />
+        <button onClick={exportWav} disabled={!music.tracks.length} aria-label="WAV 내보내기">WAV 내보내기</button>
+        <label title="듣기 볼륨(작품에 저장 안 됨)">볼륨 <input type="range" aria-label="음악 볼륨" min={0} max={0.5} step={0.01} value={musicTransport.vol} onChange={(e) => musicTransport.setVolume(Number(e.target.value))} /></label>
+        <span className="music-status" aria-live="polite">{transport === 'playing' ? '재생 중' : transport === 'failed' ? '소리를 못 켬' : '멈춤'}{report ? ` · 보이스 ${report.voices} · 놓침 ${report.missed}${report.clipped ? ` · 한계 ${report.clipped}` : ''}` : ''}</span>
+        <button className="music-close" onClick={onClose} aria-label="음악 편집 닫기">닫기</button>
+      </div>
+      {note && <div className="music-note" role="status">{note}</div>}
+      <div className="music-body">
+        <div className="music-grid" ref={gridRef} aria-label="스텝 그리드">
+          {!music.tracks.length && <p className="music-empty">빈 음악이에요. 위에서 트랙 종류를 고르고 "+ 트랙"을 누르세요(또는 예시를 고르고 예시 넣기).</p>}
+          {music.tracks.map((t, ti) => {
+            const probs = trackProblems(t)
+            return <div key={t.id} className="music-row" data-track={t.id} data-color={t.color} data-focus={chainTrack?.id === t.id || undefined}>
+              <div className="music-head" onFocus={() => setFocusTrack(t.id)}>
+                <input className="music-name" aria-label={`트랙 ${ti + 1} 이름`} value={t.name} maxLength={80} onChange={(e) => apply((m) => updateTrack(m, t.id, { name: e.target.value }), '트랙 이름')} />
+                <span className="music-inst">{moduleDef(t.chain.find((m) => moduleDef(m.type)?.role === 'inst')?.type ?? '')?.label ?? '음원 없음'}</span>
+                <label>길이<input type="number" aria-label={`${t.name} 길이`} min={1} max={64} value={t.length} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= 64) apply((m) => setLength(m, t.id, v, newMusicId), `길이 ${v} · ${t.name}`) }} /></label>
+                <select aria-label={`${t.name} 분할`} value={t.div} onChange={(e) => apply((m) => setDiv(m, t.id, e.target.value as TrackDiv), `분할 ${e.target.value} · ${t.name}`)}>{TRACK_DIVS.map((d) => <option key={d} value={d}>{d}</option>)}</select>
+                <button aria-pressed={t.mute} aria-label={`${t.name} 뮤트`} onClick={() => apply((m) => updateTrack(m, t.id, { mute: !t.mute }), `뮤트 · ${t.name}`)}>M</button>
+                <button aria-pressed={t.solo} aria-label={`${t.name} 솔로`} onClick={() => apply((m) => updateTrack(m, t.id, { solo: !t.solo }), `솔로 · ${t.name}`)}>S</button>
+                <button aria-label={`${t.name} 위로`} disabled={ti === 0} onClick={() => apply((m) => moveTrack(m, t.id, -1), `순서 · ${t.name}`)}>↑</button>
+                <button aria-label={`${t.name} 아래로`} disabled={ti === music.tracks.length - 1} onClick={() => apply((m) => moveTrack(m, t.id, 1), `순서 · ${t.name}`)}>↓</button>
+                <button aria-label={`${t.name} 복제`} onClick={() => apply((m) => duplicateTrack(m, t.id, newMusicId).music, `복제 · ${t.name}`)}>복제</button>
+                <button aria-label={`${t.name} 반전`} onClick={() => apply((m) => invertSteps(m, t.id), `반전 · ${t.name}`)}>반전</button>
+                <button aria-label={`${t.name} 트랙 삭제`} onClick={() => { if (apply((m) => removeTrack(m, t.id), `트랙 삭제 · ${t.name}`)) { if (sel?.track === t.id) setSel(null); notify(`트랙 삭제 · ${t.name} — 실행 취소로 되돌릴 수 있어요`) } }}>삭제</button>
+                {probs.length > 0 && <span className="music-warn" role="note">{probs.join(' · ')}</span>}
+              </div>
+              <div className="music-steps" style={{ gridTemplateColumns: `repeat(${t.length}, minmax(22px, 1fr))` }}>
+                {t.steps.slice(0, t.length).map((s, i) => {
+                  const selected = sel?.track === t.id && sel.idx.includes(i)
+                  const extra = [s.pitches && s.pitches.length > 1 ? `화음 ${s.pitches.length}` : '', s.ratchet ? `연타 ${s.ratchet.n}` : '', s.prob !== undefined && s.prob < 1 ? `확률 ${Math.round(s.prob * 100)}%` : '', s.offset ? `시점 ${s.offset > 0 ? '+' : ''}${Math.round(s.offset * 100)}%` : '', s.cond ? '조건' : '', s.locks?.length ? `락 ${s.locks.length}` : '', s.tie ? '이음' : ''].filter(Boolean)
+                  return <button key={s.id} data-step={i} data-state={s.state} data-bar={(i * DIV_TICKS[t.div]) % TICKS_PER_BAR === 0 || undefined} aria-pressed={s.state !== 'off'} data-sel={selected || undefined}
+                    aria-label={`${t.name} ${i + 1}번 스텝: ${STATE_LABEL[s.state]}${extra.length ? ` · ${extra.join(' · ')}` : ''}`} className="music-cell" tabIndex={selected || (!sel && i === 0 && ti === 0) ? 0 : -1}
+                    onPointerDown={(e) => onCellDown(e, t, i)} onPointerEnter={() => onCellEnter(t, i)} onKeyDown={(e) => onCellKey(e, t, i)}>
+                    {extra.length ? <span className="music-mark" aria-hidden="true">•</span> : null}
+                  </button>
+                })}
+              </div>
+            </div>
+          })}
+        </div>
+        <aside className="music-side">
+          {selTrack && sel && <StepDetail api={api} track={selTrack} idx={sel.idx} attrs={attrs} setAttrs={setAttrs} clip={clip} onCopy={() => doCopy(selTrack.id, sel.idx)} onPaste={() => doPaste(selTrack.id, Math.min(...sel.idx))} />}
+          {chainTrack && <ChainPanel api={api} track={chainTrack} />}
+        </aside>
+      </div>
+    </div>
+  )
+}
+
+const range = (a: number, b: number): number[] => Array.from({ length: b - a + 1 }, (_, i) => a + i)
+function download(blob: Blob, name: string) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove()
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+}

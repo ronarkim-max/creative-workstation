@@ -1,5 +1,6 @@
 import type { Composition, EditorLayout, Endpoint, GraphNode, GraphNode as Node, Project } from './types.ts'
 import { linksOf, linksProblems } from './links.ts'
+import { musicProblems } from './music.ts'
 
 export type IssueCode =
   | 'duplicate-node-id'
@@ -23,6 +24,7 @@ export type IssueCode =
   | 'non-finite-number'
   | 'invalid-feedthrough'
   | 'invalid-links'
+  | 'invalid-music'
 
 export interface ValidationIssue {
   code: IssueCode
@@ -225,6 +227,7 @@ export function validateProject(project: Project): ValidationIssue[] {
   }
   issues.push(...validateStructure(project.composition))
   validateLayout(project.composition, project.layout, issues)
+  if (project.music !== undefined) for (const m of musicProblems(project.music)) issues.push({ code: 'invalid-music', message: m })
   // UCR-FORMAT-Q(v3): 외부 노드·잇기 노드의 짝 맞춤, 그래프에서 읽어 낸 잇기에 기존 규칙
   for (const id of project.composition.nodeOrder) {
     const n = project.composition.nodes[id]

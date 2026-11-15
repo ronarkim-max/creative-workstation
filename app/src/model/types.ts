@@ -6,6 +6,8 @@
  * 도메인 불일치·0-지연 순환·결합 정책·지연 경계의 실행 의미 분석은 execution.ts(T03-2)가 담당한다.
  */
 
+import type { MusicSection } from './music.ts'
+
 export type NodeId = string
 export type PortId = string
 export type EdgeId = string
@@ -273,6 +275,8 @@ export interface Project {
   pictures?: PictureSettings
   /** 선택: 이 작품의 박자(PD-12 GAP-023 "박자·템포: 그때그때 선택(작품마다 켜고 끔)"). 없으면 꺼짐 */
   timing?: Timing
+  /** 선택: 작품 안의 음악(MUSIC-V1 — 트랙 추가형 스텝 시퀀서와 모듈, model/music.ts). 없으면 음악 없음(옛 파일 그대로) */
+  music?: MusicSection
 }
 
 /** 작품의 템포: on일 때만 장면 전환을 다음 박·마디에 맞출 수 있다(앱 안 시계 — Ableton Link·MIDI clock은 아직) */

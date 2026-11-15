@@ -1,4 +1,5 @@
-import { enablePatches, freeze, produceWithPatches, type Patch } from 'immer'
+import { current, enablePatches, freeze, produceWithPatches, type Patch } from 'immer'
+import { musicChangedKeys, musicProblems, type MusicSection } from './music.ts'
 import { analyzeExecution } from './execution.ts'
 import type { Edge, EdgeId, Endpoint, GraphNode, LinkRoute, NodeId, ParamId, PictureMixSpec, Port, PortId, Project, Timing } from './types.ts'
 import { MAX_LINK_ROUTES, curveProblem, defaultPictures, linksOf, mixProblem, routeGraph, routeProblem } from './links.ts'
@@ -37,6 +38,8 @@ export type Op =
   | { type: 'link.blenderToTd.set'; args: { on: boolean } }
   // PD-12 GAP-023: 작품의 박자(켜고 끔·BPM·마디당 박) — 장면을 다음 박·마디에 넘길 때 씀
   | { type: 'timing.set'; args: { timing: Timing } }
+  // MUSIC-V1: 작품 안 음악 칸 통째로 바꾸기(편집 함수 model/music-edit.ts가 새 값을 만든다 — 한 번의 실행 취소). null이면 음악 칸을 뺌
+  | { type: 'music.set'; args: { music: MusicSection | null } }
 
 /** 잇기에서 바꿀 수 있는 것(경로·대상은 바꾸지 않음: 다른 잇기가 된다 — 지우고 새로). */
 export type RouteChanges = Partial<Pick<LinkRoute, 'on' | 'round' | 'inMin' | 'inMax' | 'outMin' | 'outMax' | 'curve' | 'smooth' | 'novelty'>>
@@ -61,6 +64,7 @@ export const OP_HELP: Record<OpType, { args: string; does: string }> = {
   'link.route.update': { args: '{ routeId, changes: { on?, round?, inMin?, inMax?, outMin?, outMax?, curve?, smooth?, novelty? } }', does: '잇기 범위·곡선·켜기 바꾸기(경로는 못 바꿈 — 빼고 새로)' },
   'link.mix.set': { args: '{ mix: PictureMixSpec }', does: '우리 화면에서 겹쳐 보기 방식(보기 설정, 인과 아님)' },
   'link.blenderToTd.set': { args: '{ on: boolean }', does: 'Blender 화면을 TD 안 우리 단계로 보내기 켜기/끄기' },
+  'music.set': { args: '{ music: MusicSection | null }', does: '작품 안 음악(트랙·스텝·모듈·믹서) 바꾸기 — 검사(model/music.ts musicProblems)를 지나야 함. null이면 음악을 뺌' },
   'timing.set': { args: '{ timing: { on: boolean, bpm: 20..400, beatsPerBar: 1..32 } }', does: '작품의 박자 켜기/끄기·템포(장면을 다음 박·마디에 넘기는 기준, 앱 안 시계)' },
 }
 type OpOf<T extends OpType> = Extract<Op, { type: T }>
@@ -129,6 +133,7 @@ export type ResourceKey =
   | readonly ['link.mix', 'mix']
   | readonly ['link.blenderToTd', 'on']
   | readonly ['timing', 'timing']
+  | readonly ['music', string]
 
 export const resourceKey = (key: ResourceKey): string => JSON.stringify(key)
 
@@ -292,6 +297,18 @@ function applyOp(ctx: Ctx, op: Op): void {
       read(ctx, ['timing', 'timing'])
       ctx.draft.timing = { on: t.on, bpm: t.bpm, beatsPerBar: t.beatsPerBar }
       write(ctx, ['timing', 'timing'])
+      ctx.expanded.push(op)
+      return
+    }
+    case 'music.set': {
+      const m = op.args.music
+      if (m !== null) { const problems = musicProblems(m); if (problems.length) fail('out-of-range', `music: ${problems.slice(0, 3).join(' · ')}`) }
+      const before = ctx.draft.music
+      read(ctx, ['music', 'section'])
+      for (const k of musicChangedKeys(before ? current(before) : undefined, m ?? undefined)) write(ctx, ['music', k])
+      write(ctx, ['music', 'section'])
+      if (m === null) delete ctx.draft.music
+      else ctx.draft.music = cloneJson(m)
       ctx.expanded.push(op)
       return
     }
@@ -649,6 +666,11 @@ function parseOp(raw: unknown, at: string): Op {
       const problem = timingProblem(timing as unknown as Timing)
       if (problem) fail('invalid-op', `${at}.args.timing: ${problem}`)
       return { type: 'timing.set', args: { timing: timing as unknown as Timing } }
+    }
+    case 'music.set': {
+      const music = arg('music')
+      if (music !== null) { const problems = musicProblems(music); if (problems.length) fail('invalid-op', `${at}.args.music: ${problems.slice(0, 3).join(' · ')}`) }
+      return { type: 'music.set', args: { music: music as MusicSection | null } }
     }
     default:
       return fail('invalid-op', `${at}.type ${show(type)} is not a known op`)

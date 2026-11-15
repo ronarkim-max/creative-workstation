@@ -1,3 +1,4 @@
+import { openErrorMessage } from './open-error.ts'
 import { readSampleSched, setSchedEngine } from './sched-audio.ts'
 import { AppToTdRelay } from './app-to-td.ts'
 import { AudioSelect } from './audio-select.tsx'
@@ -67,6 +68,7 @@ import { ResultStage } from './result-stage.tsx'
 import { ManualPanel } from './manual-panel.tsx'
 import { ResultTools, FloatingTools, ToolTarget, OPEN_TOOL_EVENT } from './result-tools.tsx'
 import type { PanelId } from './dock-model.ts'
+import { setMusicStore } from './music-store.ts'
 import { TraceRecorder } from '../loop/trace.ts'
 import { CAPTURE_LENGTHS, type CaptureLength } from '../loop/capture.ts'
 import { addPrinciple, principleCapNote, type LibraryItem } from '../loop/library.ts'
@@ -144,7 +146,7 @@ function WorkspaceApp() {
   const [original, setOriginal] = useState(() => { const s = (() => { try { return new URLSearchParams(window.location.search).get('start') } catch { return null } })(); return createDocumentStore(s === 'sim' ? simExampleProject() : s === 'work1' ? firstArtworkProject() : createSeedProject()) })
   const [experiment, setExperiment] = useState<Experiment | null>(null)
   const [mode, setMode] = useState<'a' | 'b'>('a'), [generation, setGeneration] = useState(0)
-  const store = mode === 'b' && experiment ? experiment.store : original
+  const store = mode === 'b' && experiment ? experiment.store : original; setMusicStore(store)
   // 잡은 것이 이번 실행에서 어느 버전에서 잡혔는지(버전 나무의 부모). 이전 실행에서 잡은 것은 모름.
   const captureOrigin = useRef(new Map<string, string | null>())
   const loadRequest = useRef(0), activeStore = useRef(store)
@@ -371,7 +373,7 @@ function WorkspaceApp() {
       if (store.getSnapshot().gesture || store.getCommittedState().revision !== revision) {
         setError('파일을 읽는 동안 작품이 변경됐습니다. 변경을 보존했습니다. 필요하면 파일을 다시 여세요.'); return
       }
-      const result = parseProject(text); if (!result.ok) { setError(result.error.message); return }
+      const result = parseProject(text); if (!result.ok) { setError(openErrorMessage(result.error)); return }
       const replacement = createDocumentStore(result.document)
       if (mode === 'b' && experiment) setExperiment({ ...experiment, store: replacement })
       else { setOriginal(replacement); setExperiment(null); setMode('a') }
@@ -699,7 +701,7 @@ function WorkspaceApp() {
   const viewHint = 'Alt+1/2/3 보기 · 보기 영역에서 Tab 전환 · Undo는 작품만 복원'
   const truthBadge = `${mixing ? `${PICTURE_NAMES[mix.top === 'td' ? 'blender' : 'td']} + ${PICTURE_NAMES[mix.top]} 겹친 실제 화면` : frontPicture ? `${PICTURE_NAMES[frontPicture]} 실제 화면${tdHasBlender ? '(Blender 화면이 TD 안에서 합쳐짐)' : ''}` : ownPicture === '임시 MOCK' ? 'MOCK 미리보기' : ownPicture} · ${window.creativeConnections ? '로컬 AI·외부 연결 사용 가능' : '브라우저 조작 시험'}`
   return <MotionConfig reducedMotion="user"><main className="workstation" data-view={shownView} data-started={started ? 'true' : 'false'} data-chrome={chromeShown ? 'on' : 'off'}><MicBadge /><header className="workspace-toolbar">
-    <div className="toolbar-left"><div className="brand"><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span><div className="brand-text"><h1>Creative Workstation</h1><span className="muted">다매체 창작 · 첫 작업 공간</span></div></div>
+    <div className="toolbar-left"><div className="brand"><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span><div className="brand-text"><h1>Renat Table</h1><span className="muted">르네트 테이블 · 다매체 창작 프로토타입</span></div></div>
     <div className="toolbar-status">{shownView === 'result' && started && <button className="keep-tools" aria-pressed={keepChrome} onClick={() => setKeepChrome(!keepChrome)} title="결과 화면에서 가만히 있으면 도구가 사라져요. 켜면 계속 보여요.">도구 계속 보이기</button>}
     <span role="status" className="mock-badge" data-external={tdShowing ? 'true' : undefined} title={truthBadge /* PK-19: 좁으면 …로 줄고 전체는 올려 보기로 */}><span className="mock-badge-text">{truthBadge}</span></span></div></div>
     {started && <div className="workspace-viewbar"><nav aria-label="보기 방식" className="segmented" title={viewHint}>{([['result', '결과', 'Alt+1'], ['structure', '구조', 'Alt+2'], ['split', '나란히', 'Alt+3']] as const).map(([value, label, key]) => <button key={value} aria-pressed={view === value} onClick={() => setView(value)} title={`${label} 보기 · ${key}`}>{view === value && <motion.span className="segmented-thumb" layoutId="view-thumb" transition={{ type: 'spring', stiffness: 600, damping: 42, mass: 0.6 }} aria-hidden="true" />}<span className="segmented-label">{label}</span></button>)}</nav><button className="icon-button" aria-label="패널 배치 초기화" title="패널 배치 초기화" onClick={() => window.dispatchEvent(new Event('cw-reset-panels'))}><PanelIcon kind="reset" /></button></div>}

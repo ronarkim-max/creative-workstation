@@ -27,7 +27,7 @@ function fatalAtStartup(e) {
   phase('uncaughtException', { message: String(e && e.stack || e), during: 'startup', exiting: true });
   try {
     const { app, dialog } = require('electron');
-    dialog.showErrorBox('Creative Workstation could not start', `${String(e && e.message || e)}\n\nThe program files may be incomplete. Unpack the ZIP again into a new folder and start it from there.`);
+    dialog.showErrorBox('Renat Table could not start', `${String(e && e.message || e)}\n\nThe program files may be incomplete. Unpack the ZIP again into a new folder and start it from there.`);
     app.exit(1);
   } catch { /* electron 밖(시험) */ }
   process.exit(1);

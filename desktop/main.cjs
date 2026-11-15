@@ -3,7 +3,7 @@
 const bootLog = require('./boot-log.cjs');
 bootLog.installCrashHooks();
 bootLog.phase('main-start', bootLog.processInfo());
-// Creative Workstation desktop prototype shell. Loads the prebuilt Vite UI (built with base './')
+// Renat Table (formerly Creative Workstation) desktop prototype shell. Loads the prebuilt Vite UI (built with base './')
 // from resources/app/ui via file:, with no UI server or renderer Node/network access.
 // Validated IPC delegates only fixed localhost connections to the main process.
 const { app, BrowserWindow, dialog, session, ipcMain, shell } = require('electron');
@@ -21,8 +21,10 @@ connections.setMaxOpener((file) => shell.openPath(file));
 const { createLibraryStore } = require('./library-store.cjs');
 const { createSourceIntake } = require('./source-intake.cjs');
 const { writeLinkToken } = require('./link-token.cjs');
+const { createCompanion } = require('./download-companion.cjs');
 bootLog.phase('main-loaded'); bootLog.loaded(); // 시작 보호 끝(모듈을 다 읽음)
 const path = require('node:path');
+const fs = require('node:fs');
 const { fileURLToPath, pathToFileURL } = require('node:url');
 
 const UI_DIR = path.join(__dirname, 'ui');
@@ -87,10 +89,21 @@ function hardenSession(ses) {
   });
   // Existing renderer Blob JSON download: always ask where to save (no savePath is set, so
   // nothing is written silently). The Windows native Save dialog asks before overwriting.
+  // MUSIC-EXPORT-ONE-DIALOG(실제 Windows 2026-11-15, 사용자 "코드로 해결"): WAV 내보내기의 이벤트 로그는 WAV 옆으로 — 저장 창은 한 번(download-companion.cjs).
+  const companion = createCompanion({
+    now: () => Date.now(), tempDir: app.getPath('temp'), exists: (p) => fs.existsSync(p),
+    move: (from, to) => { try { fs.renameSync(from, to); } catch { fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL); fs.rmSync(from, { force: true }); } },
+    remove: (p) => fs.rmSync(p, { force: true }),
+    ask: async (defaultPath) => { const r = await dialog.showSaveDialog(mainWindow, { title: 'Save file', defaultPath }); return r.canceled ? null : r.filePath || null; },
+  });
   ses.on('will-download', (_event, item) => {
+    const name = item.getFilename();
+    const temp = companion.tempFor(name);
+    if (temp) { item.setSavePath(temp); item.once('done', (_e, state) => { companion.logDone(state).catch(() => {}); }); return; }
+    if (/\.wav$/i.test(name)) { companion.wavStarted(name); item.once('done', (_e, state) => { companion.wavDone(state, item.getSavePath()).catch(() => {}); }); }
     item.setSaveDialogOptions({
       title: 'Save file',
-      defaultPath: path.join(app.getPath('downloads'), item.getFilename()),
+      defaultPath: path.join(app.getPath('downloads'), name),
     });
   });
 }
@@ -277,7 +290,7 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 900,
-    title: 'Creative Workstation prototype',
+    title: 'Renat Table — prototype',
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -310,7 +323,7 @@ function createWindow() {
     if (!isMainFrame || code === -3) return; // -3 = ERR_ABORTED (superseded navigation)
     // Local-only message; the window may still be hidden, so quit rather than leave it invisible.
     dialog.showErrorBox(
-      'Creative Workstation could not load',
+      'Renat Table could not load',
       'The interface failed to load (' + description + ', code ' + code + ').\n' + url +
         '\n\nCheck that resources/app/ui/index.html exists and was built with a relative base.'
     );

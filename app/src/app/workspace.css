@@ -511,6 +511,10 @@ html,body,#root { height:100%; overflow:hidden; }
 }
 /* AI-ERR-TEXT(real-app 2026-11-07): 패널을 최대화(고정 위치·높은 쌓임)하면 위쪽 오류 띠가 그 밑에 가려 아무 일도 없는 것처럼 보였다. 오류 띠는 패널 위로. */
 .workstation > .workspace-error[role=alert] { position: relative; z-index: 200001; }
+/* DIALOG-OVER-MUSIC(실제 Windows 2026-11-15): 음악 편집(고정 덮개 z 60)을 연 채 파일을 열면 '저장하지 않은 변경' 확인이 그 아래 깔려 안 보이고 못 눌렀음 → 덮개 위로 */
+.safety-dialog { z-index: 70; }
+/* BANNER-OVER-MUSIC(실제 Windows 2026-11-15): 위로 올라온 오류 띠는 음악 편집(고정 덮개) 위에도 겹치므로 비치지 않게 — 볼륨 줄이 글 위에 보이던 것 */
+.workstation > .workspace-error[role=alert], .workstation[data-view] > .workspace-error[role=alert] { z-index: 200001; background: #2b1a1c; } /* 결과 보기 규칙(z 31)보다 우선 — 그 값이면 음악 편집(z 60) 아래에 깔림 */
 .control-bar { position:absolute; left:12px; bottom:56px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:6px 10px; background:var(--panel, #12141a); border:1px solid var(--border, #2a2d36); border-radius:8px; font-size:12px; max-width:calc(100% - 24px); z-index:5; }
 .control-bar label { display:flex; gap:4px; align-items:center; }
 canvas.control-drag { cursor: move; }

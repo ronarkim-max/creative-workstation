@@ -4,6 +4,7 @@
  * "명령은 받아들였는데 저장·다시 열기는 안 되는 작품"이 생기지 않게 한다. session.ts는 같은 이름을 다시 내보낸다.
  */
 import { freeze } from 'immer'
+import { musicProblems } from './music.ts'
 import { externalNodeId, migrateLinksIntoGraph, routeEdgeIds } from './links.ts'
 import { EFFECT_KINDS, VALUE_SHAPES, type ExternalLinks, type Project } from './types.ts'
 import { validateProject } from './validate.ts'
@@ -294,7 +295,7 @@ function checkShape(data: unknown): Project {
     throw formatError('unsupported-schema', `Unsupported schemaVersion ${String(JSON.stringify(data.schemaVersion))}; expected 3 (or 2, migrated).`)
   }
   const v2 = data.schemaVersion === 2
-  const root = fields(data, '$', ['schemaVersion', 'id', 'name', 'composition', 'layout'], v2 ? ['links'] : ['pictures', 'timing'])
+  const root = fields(data, '$', ['schemaVersion', 'id', 'name', 'composition', 'layout'], v2 ? ['links'] : ['pictures', 'timing', 'music'])
   text(root.id, '$.id')
   text(root.name, '$.name')
   const comp = fields(root.composition, '$.composition', ['nodes', 'nodeOrder', 'edges', 'edgeOrder'])
@@ -334,6 +335,10 @@ function checkShape(data: unknown): Project {
     if (typeof t.on !== 'boolean') shapeError('$.timing.on', 'expected true or false')
     if (typeof t.bpm !== 'number' || !Number.isFinite(t.bpm) || t.bpm < 20 || t.bpm > 400) shapeError('$.timing.bpm', 'expected 20..400')
     if (typeof t.beatsPerBar !== 'number' || !Number.isInteger(t.beatsPerBar) || t.beatsPerBar < 1 || t.beatsPerBar > 32) shapeError('$.timing.beatsPerBar', 'expected an integer 1..32')
+  }
+  if (!v2 && root.music !== undefined) {
+    const problems = musicProblems(root.music)
+    if (problems.length) shapeError('$.music', problems.slice(0, 5).join(' · '))
   }
   if (!v2) return data as unknown as Project
   // v2 → v3: 같은 내용, 잇기만 그래프로(새 객체)

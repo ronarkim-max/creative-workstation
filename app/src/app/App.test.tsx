@@ -11,7 +11,7 @@ beforeEach(() => { window.history.replaceState(null, '', '/?start=example') })
 describe('integrated editing shell', () => {
   it('labels the mock boundary and starts in Result view', () => {
     render(<App />)
-    expect(screen.getByRole('heading', { name: 'Creative Workstation' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Renat Table' })).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('MOCK')
     expect(screen.getByRole('button', { name: '결과' })).toHaveAttribute('aria-pressed', 'true')
   })

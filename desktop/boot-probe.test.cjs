@@ -72,7 +72,7 @@ test('판정: 실행 거절은 앱 결함과 따로(ACCESS_DENIED·EXE_MISSING),
   assert.equal(diagnose(e('main-loaded'), { timedOut: true }).verdict, 'STUCK_BEFORE_READY');
 });
 
-// 가짜 묶음: 셸 스크립트를 "Creative Workstation.exe"로 두고 resources/app 파일 유무에 따라 진짜 앱처럼 기록한다.
+// 가짜 묶음: 셸 스크립트를 "Renat Table.exe"로 두고 resources/app 파일 유무에 따라 진짜 앱처럼 기록한다.
 // early: main.cjs가 맨 앞에 'main-start'를 기록하는 형식(독립 검토 #9). 아니면 옛 형식(main-start 없음, 모듈이 빠지면 기록 없이 멈춤).
 function fakePackage({ early = false } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-pkg-'));
@@ -82,7 +82,7 @@ function fakePackage({ early = false } = {}) {
   fs.writeFileSync(path.join(app, 'main.cjs'), early ? "bootLog.phase('main-start');\nrequire('./connections.cjs');\nbootLog.phase('main-loaded');\n" : "require('./connections.cjs');\nbootLog.phase('main-loaded');\n");
   const w = (p) => `echo '{"phase":"${p}"}' >> "$CW_BOOT_LOG"`;
   const phases = early ? ORDER : ORDER.filter((p) => p !== 'main-start');
-  fs.writeFileSync(path.join(root, 'Creative Workstation.exe'), [
+  fs.writeFileSync(path.join(root, 'Renat Table.exe'), [
     '#!/bin/sh', 'D="$(dirname "$0")/resources/app"',
     ...(early ? [w('main-start')] : []),
     '[ -f "$D/mcp-hub.cjs" ] || { sleep 5; exit 1; }', // 진짜 Windows: main 로딩 중 예외 → 오류 대화상자에서 멈춤
@@ -96,7 +96,7 @@ function fakePackage({ early = false } = {}) {
 test('run: --profile을 그대로 넘기고, kill-at 단계에서 끈다', { skip: process.platform === 'win32' }, async () => {
   const root = fakePackage();
   const prof = path.join(root, 'p r o f');
-  const r = await run(path.join(root, 'Creative Workstation.exe'), { timeout: 3000, profile: prof, killAt: 'window-created' });
+  const r = await run(path.join(root, 'Renat Table.exe'), { timeout: 3000, profile: prof, killAt: 'window-created' });
   assert.equal(r.verdict, 'KILLED_AT_window-created');
   assert.deepEqual(r.command.slice(1), [`--user-data-dir=${prof}`]);
 });

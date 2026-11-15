@@ -30,6 +30,7 @@ const STORAGE: Record<string, string> = {
 const EXECUTORS: Record<string, string> = {
   "Worker:js-box": '자유 코드 격리 상자 하나(화면·내보내기·다시 계산이 같은 상자 파일)',
   'AudioWorklet:cw-tap': '소리 듣기 탭(들린 소리 기록)', 'AudioWorklet:cw-expr-voice': '식 소리(WebAssembly) 한 목소리 처리기', 'AudioWorklet:cw-sched-fm': 'FM 소리 한 목소리 + 샘플 번호 예약(31번 사용자 결정 11-15 · 스위치 켤 때만 — 기존 FM 목소리를 대신하는 것이지 새 기능 엔진이 아님)',
+  'AudioWorklet:cw-music': '작품 안 음악(MUSIC-V1 사용자 확정 11-15 · PR #103): 스텝 시퀀서 트랙들의 음원·효과·믹서를 목표 프레임에 — WAV 내보내기와 같은 엔진 함수(music-dsp.ts). 앱 FM 목소리와 섞지 않음',
 }
 const INDEXED_DB = ['라이브러리 파일 저장소(library-backend) — 라이브러리와 같은 내용의 저장 자리']
 /** 결과 계산 한 바퀴 = SimLive 하나(책임 지도 "결과 계산 한 바퀴"). 그것을 새로 만드는 곳 = 같은 엔진을 다른 목적으로 돌리는 곳 */
@@ -42,6 +43,7 @@ const SIMLIVE_USERS: Record<string, string> = {
 const DESKTOP_WRITES: Record<string, string> = {
   'boot-log.cjs': '켤 때 기록(진단)', 'connections-live-max.cjs': 'Live로 보낼 소리 파일·Max 규칙 패치(있는 파일은 덮지 않음)', 'library-store.cjs': '라이브러리 파일 저장소(작품 데이터)',
   'link-token.cjs': '연결 비밀 값(PORT-TOKEN)', 'live-soak.cjs': 'Live 장시간 시험 기록(시험용)', 'source-intake.cjs': '외부 파일 받아들인 기록',
+  'main.cjs': '음악 WAV 내보내기의 이벤트 로그를 임시 폴더에서 사람이 고른 WAV 옆으로 옮김(같은 이름이 있으면 묻고, WAV를 취소하면 지움 — MUSIC-EXPORT-ONE-DIALOG)',
 }
 const PANELS: Record<string, string> = { outline: '작품 목록', structure: '구조 편집', inspector: '속성', ai: 'AI 요청', experiment: '실험 비교', review: '변경 검토', external: '외부 연결' }
 

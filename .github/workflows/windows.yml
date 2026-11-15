@@ -54,19 +54,19 @@ jobs:
         shell: pwsh
         run: |
           $short = "${{ github.sha }}".Substring(0, 7)
-          $name = "Creative-Workstation-$short-Windows"
+          $name = "Renat-Table-$short-Windows"
           $out = Join-Path $env:RUNNER_TEMP $name
           ./desktop-package.ps1 -RuntimeZip "$env:RUNNER_TEMP\electron.zip" -ExpectedSha256 $env:ELECTRON_SHA256 -UiDist app/dist -OutputDirectory $out
           Remove-Item -Recurse -Force (Join-Path $out 'integrations/tests')  # 시험은 사용자 묶음에 넣지 않음
           Push-Location app; node tools/notices.ts | Out-File -Encoding utf8 (Join-Path $out 'THIRD_PARTY_NOTICES.txt'); Pop-Location
           @"
-          Creative Workstation — ${{ github.head_ref || github.ref_name }}
+          Renat Table (formerly Creative Workstation) — ${{ github.head_ref || github.ref_name }}
           Commit: ${{ github.sha }}
           Built: $(Get-Date -AsUTC -Format yyyy-MM-dd) on GitHub windows-latest (run ${{ github.run_id }})
           Runtime: official Electron $env:ELECTRON_VERSION win32-x64 (SHA-256 $env:ELECTRON_SHA256)
           Launched on Windows by e2e-electron/smoke.spec.ts in the same run (no TouchDesigner/Blender/Max/audio device there). Not code-signed.
           "@ | Out-File -Encoding utf8 (Join-Path $out 'BUILD-INFO.txt')
-          "CW_EXE=$(Join-Path $out 'Creative Workstation.exe')" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "CW_EXE=$(Join-Path $out 'Renat Table.exe')" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           "CW_OUT=$out" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           "CW_NAME=$name" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: 묶은 exe 부팅 단계 직접 확인(PK-01 — 검사기 없이 띄워 어디서 멈추는지)
@@ -99,15 +99,15 @@ jobs:
         working-directory: app
         shell: pwsh
         run: |
-          node e2e-electron/boot-probe.cjs (Join-Path $env:CW_REL 'Creative Workstation.exe') --timeout 45000 --log "$PWD/.check/release/boot.jsonl" 2>&1 | Tee-Object -FilePath .check/release/boot-probe.txt
+          node e2e-electron/boot-probe.cjs (Join-Path $env:CW_REL 'Renat Table.exe') --timeout 45000 --log "$PWD/.check/release/boot.jsonl" 2>&1 | Tee-Object -FilePath .check/release/boot-probe.txt
           if ($LASTEXITCODE -ne 0) { "::error::배포용 exe 부팅 실패 — .check/release/boot-probe.txt"; exit 1 }
       - name: 퓨즈가 실제로 막는지(시험용은 통함 · 배포용은 막힘, PK-20)
         working-directory: app
         shell: pwsh
         run: |
-          node ../tools/release/fuse-behavior.cjs (Join-Path $env:CW_OUT 'Creative Workstation.exe') --expect test --gate-remote-debugging --out .check/release/behavior-test.json
+          node ../tools/release/fuse-behavior.cjs (Join-Path $env:CW_OUT 'Renat Table.exe') --expect test --gate-remote-debugging --out .check/release/behavior-test.json
           $t = $LASTEXITCODE
-          node ../tools/release/fuse-behavior.cjs (Join-Path $env:CW_REL 'Creative Workstation.exe') --expect release --gate-remote-debugging --out .check/release/behavior-release.json
+          node ../tools/release/fuse-behavior.cjs (Join-Path $env:CW_REL 'Renat Table.exe') --expect release --gate-remote-debugging --out .check/release/behavior-release.json
           $r = $LASTEXITCODE
           if ($t -ne 0 -or $r -ne 0) { "::error::퓨즈 동작 확인 실패(시험용 $t · 배포용 $r) — .check/release/behavior-*.json"; exit 1 }
       - name: 데스크톱·loopback 시험(Windows)

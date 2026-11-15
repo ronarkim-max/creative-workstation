@@ -6,6 +6,7 @@ import '@fontsource/jetbrains-mono/400.css'
 import '@fontsource/jetbrains-mono/500.css'
 import './index.css'
 import { App } from './app/App.tsx'
+import { MusicHost } from './app/music-host.tsx'
 
 const rootElement = document.getElementById('root')
 if (!rootElement) {
@@ -15,5 +16,6 @@ if (!rootElement) {
 createRoot(rootElement).render(
   <StrictMode>
     <App />
+    <MusicHost />
   </StrictMode>,
 )

@@ -35,7 +35,7 @@ test('드래그 중 패널이 포인터를 따르고 고정 라벨은 선택되�
   await page.screenshot({path:'test-results/fit-drag.png'})
   await page.keyboard.press('Escape');await page.mouse.up();await expect(panel).not.toHaveClass(/dragging/)
   expect((await panel.boundingBox())!.x).toBeCloseTo(before.x,0)
-  await expect(page.getByRole('heading',{name:'Creative Workstation'})).toHaveCSS('user-select','none')
+  await expect(page.getByRole('heading',{name:'Renat Table'})).toHaveCSS('user-select','none')
   await expect(page.getByLabel('AI에게 요청할 변경')).toHaveCSS('user-select','text')
   await page.getByLabel('AI에게 요청할 변경').fill('편집 가능'); await page.getByLabel('AI에게 요청할 변경').press('Control+a');await page.getByLabel('AI에게 요청할 변경').press('Backspace');await expect(page.getByLabel('AI에게 요청할 변경')).toHaveValue('')
   await expect(page.getByLabel('매뉴얼',{exact:true})).toBeVisible()
