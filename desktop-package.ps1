@@ -34,5 +34,5 @@ foreach($css in Get-ChildItem -LiteralPath (Join-Path $appDir 'ui/assets') -Filt
   if($t -match 'url\(/'){throw "Unexpected absolute url( in $($css.Name)"}
   if($t -match 'url\(data:font'){throw "Inlined data: font in $($css.Name) is blocked by the CSP font-src 'self'"}
 }
-Rename-Item -LiteralPath (Join-Path $OutputDirectory 'electron.exe') -NewName 'Creative Workstation.exe'
-Write-Output (Join-Path $OutputDirectory 'Creative Workstation.exe')
+Rename-Item -LiteralPath (Join-Path $OutputDirectory 'electron.exe') -NewName 'Renat Table.exe'
+Write-Output (Join-Path $OutputDirectory 'Renat Table.exe')
