@@ -216,10 +216,11 @@ export const MODULES: readonly ModuleDef[] = [
     does: '레벨 곱하기(조절 신호를 받아 덕킹·트레몰로). 바이패스하면 입력 통과',
     params: [{ id: 'level', label: '레벨', def: 1, min: 0, max: 2 }, { id: 'slew', label: '부드럽게', def: 0.005, min: 0, max: 0.5, unit: 's' }] },
   { type: 'drive', label: '드라이브·클리퍼', role: 'fx', tier: 'v1B', ref: 'Chassis pli · Bitwig distortion 계열',
-    does: 'tanh 부드러운 포화 또는 단단한 클립. 오버샘플링 없음(높은 드라이브에서 에일리어싱 있음). 바이패스하면 입력 통과',
+    does: 'tanh 부드러운 포화 또는 단단한 클립. 앨리어싱 줄이기: 1차 ADAA(원시함수 방식, 약 0.5샘플 지연) + 오버샘플링 1×·2×·4×(다상 반대역 IIR — 룩어헤드 0, 낮은 주파수 군지연 ADAA 포함 1×0.5·2×≈3.3·4×≈4.4샘플; 섞기의 건조 신호도 같은 필터 사슬을 지나 위상이 맞음). 알려진 한계: ADAA는 작은 신호의 높은 음을 조금 줄임(2× 15kHz −1.1dB). "예전 방식" = ADAA 끔·1×(바뀌기 전 소리 비트 그대로). 바이패스하면 입력 통과',
     params: [
       { id: 'drive', label: '드라이브', def: 12, min: 0, max: 48, unit: 'dB' }, { id: 'mode', label: '방식', def: 0, min: 0, max: 1, choices: ['부드럽게', '단단하게'] },
       { id: 'mix', label: '섞기', def: 1, min: 0, max: 1 }, { id: 'out', label: '출력', def: -6, min: -24, max: 6, unit: 'dB' },
+      { id: 'aa', label: 'ADAA', def: 1, min: 0, max: 1, choices: ['끔(예전)', '켬'] }, { id: 'os', label: '오버샘플링', def: 1, min: 0, max: 2, choices: ['1×', '2×', '4×'] },
     ] },
   { type: 'delay', label: '딜레이', role: 'fx', tier: 'v1B', ref: 'Bitwig Delay+ · Chassis ruban(타이밍·톤 역할)',
     does: '박 분할 또는 ms. 피드백(0.95 상한)·반복 필터·핑퐁. 시간을 바꾸면 크로스페이드. 바이패스하면 입력 통과(꼬리는 그대로 끝까지 — 뮤트와 다름)',

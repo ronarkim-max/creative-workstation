@@ -8,6 +8,7 @@ import { rackKernel } from '../worklets/rack-dsp.ts'
 import { RACK_IMPLS } from '../worklets/rack-impls.ts'
 import { masterDsp } from '../worklets/master-dsp.ts'
 import { musicDsp } from '../worklets/music-dsp.ts'
+import { driveDsp } from '../worklets/drive-dsp.ts'
 import { EventIds, engineGraph, samplesFor, toEngineEvents, type EngineEvent } from './music-graph.ts'
 import { planRange, tickToFrame, type PlanEvent } from './music-plan.ts'
 import type { Pcm } from './music-samples.ts'
@@ -42,7 +43,7 @@ export function renderMusic(music: MusicSection, o: MusicRenderOptions = {}): Mu
   const fill = o.fillCycles ? (t: string, c: number) => !!o.fillCycles![t]?.includes(c) : undefined
   const plan = planRange(music, startTick, endTick, { ...(fill ? { fill } : {}), ...(startTick > 0 ? { restoreAt: startTick } : {}) })
   const ids = new EventIds(), ev: EngineEvent[] = toEngineEvents(music, plan, sr, seg, ids)
-  const dsp = musicDsp(sr, 0, (r: number) => rackKernel(r, RACK_IMPLS), masterDsp)
+  const dsp = musicDsp(sr, 0, (r: number) => rackKernel(r, RACK_IMPLS), masterDsp, driveDsp)
   const { pcm, missing } = samplesFor(music, o.files ?? (() => null))
   for (const [id, p] of pcm) dsp.setSample(id, p.rate, p.ch)
   dsp.graph(engineGraph(music, seg))

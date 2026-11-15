@@ -16,6 +16,7 @@ import { EventIds, engineGraph, samplesFor, toEngineEvents } from './music-graph
 import { planRange, tickToFrame } from './music-plan.ts'
 import { renderMusic } from './music-render.ts'
 import { masterDsp } from '../worklets/master-dsp.ts'
+import { driveDsp } from '../worklets/drive-dsp.ts'
 
 let n = 0
 const id = (p: string) => `${p}-${++n}`
@@ -66,7 +67,7 @@ function realtime(music: MusicSection, sr: number, bl: number, frames: number, l
   const seg = { tick: 0, frame: 0 }
   const plan = planRange(music, 0, music.bars * TICKS_PER_BAR)
   const ev = toEngineEvents(music, plan, sr, seg, new EventIds()).sort((a, b) => a.f - b.f)
-  const dsp = musicDsp(sr, 0, (r: number) => rackKernel(r, RACK_IMPLS), masterDsp) // 처리기(cw-music)와 같은 조립
+  const dsp = musicDsp(sr, 0, (r: number) => rackKernel(r, RACK_IMPLS), masterDsp, driveDsp) // 처리기(cw-music)와 같은 조립
   for (const [k, p] of samplesFor(music, () => null).pcm) dsp.setSample(k, p.rate, p.ch)
   dsp.graph(engineGraph(music, seg))
   // 마스터 리미터 지연(MUSIC-PRO 5): 실시간은 lat만큼 늦게 들리고 WAV는 그만큼 앞을 잘라 계획 프레임에 맞춘다 → 실시간 출력의 lat 뒤부터 비교

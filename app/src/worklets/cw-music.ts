@@ -7,17 +7,19 @@
  */
 import { masterDsp } from './master-dsp.ts'
 import { musicDsp } from './music-dsp.ts'
+import { driveDsp } from './drive-dsp.ts'
 import { rackKernel } from './rack-dsp.ts'
 import { RACK_IMPLS_SRC } from './rack-impls.ts'
 
-export const MUSIC_WORKLET = `const musicDsp = ${musicDsp.toString()};
+export const MUSIC_WORKLET = `const driveDsp = ${driveDsp.toString()};
+const musicDsp = ${musicDsp.toString()};
 const masterDsp = ${masterDsp.toString()};
 const rackKernel = ${rackKernel.toString()};
 const RACK_IMPLS = ${RACK_IMPLS_SRC};
 class CwMusic extends AudioWorkletProcessor {
   constructor(options) {
     super(); const o = (options && options.processorOptions) || {}
-    this.epoch = o.epoch | 0; this.e = musicDsp(sampleRate, this.epoch, (r) => rackKernel(r, RACK_IMPLS), masterDsp); this.e.frame = currentFrame; this.stale = 0; this.last = currentFrame
+    this.epoch = o.epoch | 0; this.e = musicDsp(sampleRate, this.epoch, (r) => rackKernel(r, RACK_IMPLS), masterDsp, driveDsp); this.e.frame = currentFrame; this.stale = 0; this.last = currentFrame
     // 블록 크기는 고정이라 가정하지 않음: 전역 renderQuantumSize(Chrome 153 renderSizeHint) → processorOptions → 없으면 Web Audio 기본 블록. 처음 한 번 버퍼를 맞춰 두고, process는 받은 출력 길이를 씀
     const rq = typeof renderQuantumSize === 'number' && renderQuantumSize > 0 ? renderQuantumSize : (o.renderQuantumSize | 0) > 0 ? o.renderQuantumSize | 0 : 128
     this.e.prepare(rq)

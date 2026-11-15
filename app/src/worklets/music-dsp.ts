@@ -21,9 +21,12 @@
 // oxlint-disable-next-line max-lines-per-function
 // oxlint-disable-next-line no-explicit-any
 // oxlint-disable-next-line no-explicit-any
-export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: number) => any) | null, makeMaster?: (sr: number) => any) {
+export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: number) => any) | null, makeMaster?: ((sr: number) => any) | null, makeDrive?: () => any) {
   const RK = makeRack ? makeRack(sampleRate) : null
   const MS = makeMaster ? makeMaster(sampleRate) : null
+  // 드라이브 커널(ADAA·반대역 오버샘플링 — drive-dsp.ts의 driveDsp). 랙처럼 밖에서 넘겨받음(이 함수는 바깥을 가져오지 않음).
+  // 실시간(cw-music)·WAV(renderMusic) 두 길은 반드시 넘김(시험이 확인). 넘기지 않고 부르면(일부 단위 시험) 드라이브는 예전 식(ADAA 끔·1×)으로만 돎.
+  const DR = makeDrive ? makeDrive() : null
   const SR = sampleRate, TAU = Math.PI * 2, PPQ = 3840
   /** 조절 신호(LFO·엔벨로프·S&H·팔로워)·믹서 덩어리 길이(프레임) — 절대 프레임 격자. 처리기 블록과 무관(MUSIC-PRO 1) */
   const MOD_GRID = 32 // = SUB(항목 4 램프 격자)와 같은 값
@@ -93,6 +96,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
   function fxState(type: string) {
     if (type === 'filter') return { l1: 0, l2: 0, r1: 0, r2: 0 }
     if (type === 'vca') return { g: 1 }
+    if (type === 'drive') return DR ? DR.make() : {}
     if (type === 'delay') { const n = Math.ceil(SR * 2.1) + 4; return { bl: new Float32Array(n), br: new Float32Array(n), w: 0, cur: -1, prev: -1, x: 1, lpL: 0, lpR: 0 } }
     if (type === 'reverb') {
       const lens = [1031, 1327, 1523, 1733, 1951, 2179, 2393, 2617].map((x) => Math.round((x * SR) / 44100))
@@ -455,11 +459,15 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
       for (let i = o; i < o + n; i++) { st.g += (lvl - st.g) * c; L[i] = L[i]! * st.g; R[i] = R[i]! * st.g }
     } else if (m.type === 'drive') {
       const pre = dbToLin(P(m, 'drive')), hard = P(m, 'mode') > 0.5, mix = P(m, 'mix'), out = dbToLin(P(m, 'out'))
-      for (let i = o; i < o + n; i++) {
-        const l = L[i]! * pre, r = R[i]! * pre
-        const yl = hard ? clamp(l, -1, 1) : Math.tanh(l), yr = hard ? clamp(r, -1, 1) : Math.tanh(r)
-        L[i] = (L[i]! * (1 - mix) + yl * mix) * out; R[i] = (R[i]! * (1 - mix) + yr * mix) * out
-      }
+      const aa = P(m, 'aa') > 0.5, os = Math.round(P(m, 'os'))
+      if (!DR || (!aa && os === 0)) {
+        // 예전 방식(ADAA 끔 · 1×) — 바뀌기 전 식 그대로(비트 같음)
+        for (let i = o; i < o + n; i++) {
+          const l = L[i]! * pre, r = R[i]! * pre
+          const yl = hard ? clamp(l, -1, 1) : Math.tanh(l), yr = hard ? clamp(r, -1, 1) : Math.tanh(r)
+          L[i] = (L[i]! * (1 - mix) + yl * mix) * out; R[i] = (R[i]! * (1 - mix) + yr * mix) * out
+        }
+      } else DR.process(st, L, R, o, n, pre, hard, mix, out, aa, os)
     } else if (m.type === 'delay') {
       const secs = P(m, 'useMs') > 0.5 ? P(m, 'ms') / 1000 : (DIVS[Math.round(P(m, 'rate'))]! * 60) / bpm
       const want = clamp(Math.round(secs * SR), 1, st.bl.length - 2)

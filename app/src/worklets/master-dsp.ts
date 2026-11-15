@@ -1,7 +1,7 @@
 // @ts-nocheck
 /**
  * 마스터 출력 단계(MUSIC-PRO 5 — 마스터 정직화). **바깥을 가져오지 않는 함수 하나** — 처리기(cw-music)는 이 글을 그대로 싣고,
- * WAV 내보내기·시험은 그대로 부른다(music-dsp와 같은 규칙). musicDsp(sr, epoch, makeRack, makeMaster)가 받아 쓴다.
+ * WAV 내보내기·시험은 그대로 부른다(music-dsp와 같은 규칙). musicDsp(sr, epoch, makeRack, makeMaster, makeDrive)가 받아 쓴다.
  *
  * 순서: (마스터 음량 뒤) ① 클립 질감(선택) → ② 룩어헤드 트루피크 리미터(선택) → 출력 → ③ 계량(늘 — 소리를 바꾸지 않음).
  *  ① 클립: |x| ≤ at 그대로, 넘으면 at + w·tanh((|x|−at)/w), w = 1−at(1.0으로 부드럽게 접힘). at = 0.8이 예전 엔진의 "부드러운 한계"와 비트까지 같다.
