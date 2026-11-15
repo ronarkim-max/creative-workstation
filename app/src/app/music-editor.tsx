@@ -8,9 +8,10 @@ import type { DocumentStore } from '../model/history.ts'
 import { DIV_TICKS, TRACK_DIVS, TICKS_PER_BAR, emptyMusic, type MusicSection, type MusicTrack, type StepState, type TrackDiv } from '../model/music.ts'
 import {
   TRACK_PRESETS, addTrack, clearSteps, copyAttrs, cycleAccent, duplicateTrack, invertSteps, moveTrack, paintSteps, pasteAttrs, removeTrack, rotateSteps,
-  setDiv, setLength, templateMusic, toggleStep, updateTrack, type StepAttr, type StepClip, type TrackPreset,
+  setDiv, setLength, toggleStep, updateTrack, type StepAttr, type StepClip, type TrackPreset,
 } from '../model/music-edit.ts'
 import { moduleDef } from '../model/music-modules.ts'
+import { MUSIC_EXAMPLES, musicExample, type MusicExampleId } from '../model/music-examples.ts'
 import { stepTicks } from '../loop/music-plan.ts'
 import { renderMusic } from '../loop/music-render.ts'
 import { stereoWav } from '../loop/music-wav.ts'
@@ -34,6 +35,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
   const [sel, setSel] = useState<Sel | null>(null)
   const [focusTrack, setFocusTrack] = useState<string | null>(null)
   const [preset, setPreset] = useState<TrackPreset>('kick')
+  const [example, setExample] = useState<MusicExampleId>('basic')
   const [clip, setClip] = useState<StepClip | null>(null)
   const [attrs, setAttrs] = useState<StepAttr[]>(['offset', 'velocity'])
   const transport = useSyncExternalStore((f) => musicTransport.subscribe(f), () => musicTransport.state)
@@ -175,7 +177,8 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
         <span className="music-sep" />
         <select aria-label="새 트랙 종류" value={preset} onChange={(e) => setPreset(e.target.value as TrackPreset)}>{TRACK_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
         <button onClick={() => { let id = ''; if (apply((m) => { const r = addTrack(m, preset, newMusicId); id = r.trackId; return r.music }, `트랙 더하기 · ${preset}`)) { setFocusTrack(id); setSel(null) } }} aria-label="트랙 추가">+ 트랙</button>
-        {!music.tracks.length && <button onClick={() => apply(() => ({ ...templateMusic(newMusicId) }), '예시 넣기(킥·햇·FM 베이스)')}>예시 넣기</button>}
+        <select aria-label="예시" value={example} onChange={(e) => setExample(e.target.value as MusicExampleId)}>{MUSIC_EXAMPLES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
+        <button onClick={() => apply(() => musicExample(example, newMusicId), `예시 ${music.tracks.length ? '로 바꾸기' : '넣기'} · ${MUSIC_EXAMPLES.find((x) => x.id === example)!.label}`)} title="지금 음악을 이 예시로 바꿈(실행 취소로 되돌림)">{music.tracks.length ? '예시로 바꾸기' : '예시 넣기'}</button>
         <span className="music-sep" />
         <button onClick={exportWav} disabled={!music.tracks.length} aria-label="WAV 내보내기">WAV 내보내기</button>
         <label title="듣기 볼륨(작품에 저장 안 됨)">볼륨 <input type="range" aria-label="음악 볼륨" min={0} max={0.5} step={0.01} value={musicTransport.vol} onChange={(e) => musicTransport.setVolume(Number(e.target.value))} /></label>
@@ -185,7 +188,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
       {note && <div className="music-note" role="status">{note}</div>}
       <div className="music-body">
         <div className="music-grid" ref={gridRef} aria-label="스텝 그리드">
-          {!music.tracks.length && <p className="music-empty">빈 음악이에요. 위에서 트랙 종류를 고르고 "+ 트랙"을 누르세요(또는 예시 넣기).</p>}
+          {!music.tracks.length && <p className="music-empty">빈 음악이에요. 위에서 트랙 종류를 고르고 "+ 트랙"을 누르세요(또는 예시를 고르고 예시 넣기).</p>}
           {music.tracks.map((t, ti) => {
             const probs = trackProblems(t)
             return <div key={t.id} className="music-row" data-track={t.id} data-color={t.color} data-focus={chainTrack?.id === t.id || undefined}>

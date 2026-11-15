@@ -17,7 +17,6 @@ const id = (p: string) => `${p}${++n}`
 const rms = (x: Float32Array, a = 0, b = x.length) => { let s = 0; for (let i = a; i < b; i++) s += x[i]! * x[i]!; return Math.sqrt(s / Math.max(1, b - a)) }
 /** 주파수 f의 크기(간단 DFT) */
 const mag = (x: Float32Array, f: number, sr: number, a: number, b: number) => { let re = 0, im = 0; for (let i = a; i < b; i++) { const w = (2 * Math.PI * f * i) / sr; re += x[i]! * Math.cos(w); im -= x[i]! * Math.sin(w) } return Math.hypot(re, im) / (b - a) }
-const mtof = (p: number) => 440 * Math.pow(2, (p - 69) / 12)
 const one = (preset: Parameters<typeof addTrack>[1], cells: number[] = [0]): [MusicSection, string] => { let m = addTrack(emptyMusic(), preset, id).music; const t = m.tracks[0]!.id; m = paintSteps(m, t, cells, 'on'); return [m, t] }
 const inst = (m: MusicSection, t: string) => m.tracks.find((x) => x.id === t)!.chain.find((c) => ['fm', 'sampler', 'osc', 'fmperc', 'supersaw'].includes(c.type))!
 const ok = (m: MusicSection) => { expect(musicProblems(m)).toEqual([]); return m }
