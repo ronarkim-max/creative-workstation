@@ -119,6 +119,8 @@ test.describe('A 엔진 코드 + 오프라인: 샘플 단위', () => {
 function workWithRatio(): Buffer {
   const p = structuredClone(firstArtworkProject()), fm = p.composition.nodes['node-audio-fm']!
   fm.params = [{ id: 'ratio', label: '변조 비', base: 1, min: 0.01, max: 16 } as never, ...fm.params]
+  // 느린 템포(60 BPM · 4박 = 마디 4초): 예약 취소·장치 닫기를 마디가 오기 전에 할 여유(120 BPM 마디 2초는 화면 조작 시간과 맞물려 자주 놓침 — 시험이 찾음). 박 = 1초
+  p.timing = { on: true, bpm: 60, beatsPerBar: 4 } as never
   return Buffer.from(serializeProject(p), 'utf8')
 }
 const PROBE = () => {
@@ -154,16 +156,20 @@ test('B 진짜 앱: 스위치 켜고 버벅여도 "다음 박에 변조 비"가 
     if (!(await review().isVisible())) await page.getByRole('switch', { name: '변경 검토' }).or(page.getByRole('button', { name: '변경 검토', exact: true })).first().click()
   }
   const sched = () => page.getByRole('group', { name: '박자에 맞춰 적용' })
-  /** 다음 마디에 예약 — 그 마디가 600ms 안이면(곧 적용됨) 적용을 기다렸다 다시: 취소·장치 닫기를 그 전에 할 여유가 있게 */
+  /** 다음 마디에 예약 — 그 마디가 1.2초 안이면(곧 적용됨) 적용을 기다렸다 다시: 취소·장치 닫기를 그 전에 할 여유가 있게. 돌려줌 = 그 예약 알림 글 */
   const scheduleFarBar = async () => {
     for (let k = 0; k < 6; k++) {
       await propose(); await sched().getByLabel('적용 시점').selectOption('bar')
+      const results = () => page.evaluate(() => (globalThis as unknown as { __schedMsgs: Record<string, unknown>[] }).__schedMsgs.filter((m) => m.status).length)
+      const before = await results()
       await sched().getByRole('button', { name: '박자에 맞춰 적용' }).click()
-      const t = await review().innerText(), ms = Number(/지금부터 (\d+)ms/.exec(t)?.[1] ?? 0)
-      if (/다음 마디에 적용 예약/.test(t) && ms >= 600) return
-      await expect(review().getByRole('paragraph')).toContainText(/적용했어요 —|예약을 취소했어요|늦게 닿아/, { timeout: 15_000 }) // 단추 글('예약 취소')과 섞이지 않게 알림 글만
+      // 이번 예약의 알림(지금부터 Nms)이 뜨거나, 마디가 너무 가까워 벌써 결과가 왔거나 — 앞 단계의 글을 읽지 않게
+      await expect.poll(async () => /지금부터 \d+ms/.test(await review().innerText()) || (await results()) > before, { timeout: 10_000 }).toBe(true)
+      const text = await review().innerText(), ms = Number(/지금부터 (\d+)ms/.exec(text)?.[1] ?? 0)
+      if (ms >= 1200) return text
+      await expect(review()).not.toContainText('지금부터', { timeout: 15_000 }) // 곧 올 마디 — 이 예약이 끝나기를 기다렸다 다시
     }
-    throw new Error('600ms 넘게 남은 마디로 예약하지 못함')
+    throw new Error('1.2초 넘게 남은 마디로 예약하지 못함')
   }
   await propose()
   if (await sched().getByRole('button', { name: /박자 켜기/ }).isVisible()) await sched().getByRole('button', { name: /박자 켜기/ }).click()
@@ -195,12 +201,12 @@ test('B 진짜 앱: 스위치 켜고 버벅여도 "다음 박에 변조 비"가 
   expect(st).toMatchObject({ kind: 'state', ovRatio: null })
   // 3) 다음 마디에 예약 → 예약 취소 → 작품 그대로 · 처리기는 cancelled
   await scheduleFarBar()
-  await page.getByRole('button', { name: '예약 취소' }).click()
+  // 예약 뒤 검토 칸 크기가 바뀌며 단추가 잠시 움직임 — 움직임이 멎기를 기다리면 마디가 먼저 올 수 있어 바로 누름(처리기의 cancelled 답으로 확인)
+  await page.getByRole('button', { name: '예약 취소' }).dispatchEvent('click')
   await expect(notice()).toContainText('예약을 취소했어요(원본 그대로)', { timeout: 10_000 })
   expect(await page.evaluate(() => (globalThis as unknown as { __schedMsgs: Record<string, unknown>[] }).__schedMsgs.filter((m) => m.status === 'cancelled').length)).toBe(1)
   // 4) 다음 마디 예약 중 소리 장치가 닫힘(장치 재시작) → 무효 · 다시 켜면 새 세대(1)로 적용
-  await scheduleFarBar()
-  await expect(review()).toContainText(/세대 0/)
+  expect(await scheduleFarBar()).toMatch(/세대 0/)
   await page.evaluate(() => (globalThis as unknown as { __ctxs: { close(): Promise<void> }[] }).__ctxs.at(-1)!.close())
   await expect(notice()).toContainText(/stale-epoch: 세대 0 → 1/, { timeout: 10_000 })
   await stage.hover(); await page.getByRole('button', { name: '소리 켜기' }).click()
