@@ -12,6 +12,7 @@ export function quatreImpl(K: any) {
     const PI = []
     for (let m = 1; m <= 4; m++) for (let l = 1; l <= 4; l++) for (let j = 1; j <= 8; j++) PI.push(io.ix['p' + m + l + '_' + j])
     const WS = [1, 3, 5, 7, 9, 11]
+    const IX_m = Array.from({ length: 4 }, (_, i) => io.ix['m' + (i + 1)]) // 이름 → 번호를 미리(블록마다 글을 잇지 않음)
     return (io2: any, n: number) => {
       const p = io2.p, outs = io2.outs, w = WS[Math.round(p[io.ix.sm])], h = (w - 1) >> 1, bip = p[io.ix.rng] > 0.5
       for (let cv = 0; cv < 16; cv++) {
@@ -20,7 +21,7 @@ export function quatreImpl(K: any) {
       }
       for (const o of outs) { o.n = 1; o.st = false }
       for (let m = 0; m < 4; m++) {
-        const base = p[io.ix['m' + (m + 1)]], cvIn = io2.ins[m], has = io2.con[m]
+        const base = p[IX_m[m]], cvIn = io2.ins[m], has = io2.con[m]
         for (let i = 0; i < n; i++) {
           const pos = K.clamp(base + (has ? cvIn.L[0][i] / 10 : 0), 0, 1), cell = Math.min(49, Math.floor(pos * 50))
           for (let l = 0; l < 4; l++) { const v = sm[(m * 4 + l) * 50 + cell]; outs[m * 4 + l].L[0][i] = bip ? v * 10 - 5 : v * 10 }

@@ -23,19 +23,20 @@ export function grilleImpl(K: any) {
     const X = io.ix.x, Y = io.ix.y, CH = io.ix.chaos, FL = io.ix.fill, EV = io.ix.evry, TU = io.ix.turing
     let cnt = -1, lastIdx = -1e9, bar = -1, seed = 0, armC = 1, armR = 1, since = 0, period = 6000
     const trigLeft = new Int32Array(4), vel = new Float64Array(4), played = new Uint8Array(4), prevVel = new Float64Array(4), pend = new Int32Array(4).fill(-1), pendVel = new Float64Array(4)
+    const IX_ln = Array.from({ length: 4 }, (_, i) => io.ix['ln' + (i + 1)]), IX_bk = Array.from({ length: 4 }, (_, i) => io.ix['bk' + (i + 1)]), IX_dn = Array.from({ length: 4 }, (_, i) => io.ix['dn' + (i + 1)]), IX_rt = Array.from({ length: 4 }, (_, i) => io.ix['rt' + (i + 1)]) // 이름 → 번호를 미리(블록마다 글을 잇지 않음)
     const step = (p: any, fillOn: boolean) => {
       cnt++
       const b = Math.floor(cnt / 16), sib = cnt - b * 16
       if (b !== bar) { seed = b > 0 && bar >= 0 && H(io.seed, b, 7, 0) < p[TU] ? seed : mix32(io.seed ^ Math.imul(b + 1, 0x27d4eb2d)); bar = b }
       const x = p[X], y = p[Y]
       for (let l = 0; l < 4; l++) {
-        const len = Math.round(p[io.ix['ln' + (l + 1)]]), pos = cnt % len, c = pos % 16, t = T[l]
+        const len = Math.round(p[IX_ln[l]]), pos = cnt % len, c = pos % 16, t = T[l]
         let v = (t[0][c] * (1 - x) + t[1][c] * x) * (1 - y) + (t[2][c] * (1 - x) + t[3][c] * x) * y
-        if (H(seed, l, 1, b) < p[io.ix['bk' + (l + 1)]] && H(seed, l, 2, sib) < 0.3) v = H(seed, l, 3, sib) < 0.5 ? 0.3 + 0.7 * H(seed, l, 4, sib) : 0
+        if (H(seed, l, 1, b) < p[IX_bk[l]] && H(seed, l, 2, sib) < 0.3) v = H(seed, l, 3, sib) < 0.5 ? 0.3 + 0.7 * H(seed, l, 4, sib) : 0
         if (H(seed, l, 5, sib) < p[CH] * 0.2) v = v > 0 ? 0 : 0.4 + 0.6 * H(seed, l, 6, sib)
         const fills = fillOn || (p[EV] > 0.5 && p[FL] > 0 && b % 4 === 3)
         if (fills && v === 0 && H(seed, l, 8, sib) < p[FL]) v = 0.5
-        const dn = p[io.ix['dn' + (l + 1)]], rt = p[io.ix['rt' + (l + 1)]]
+        const dn = p[IX_dn[l]], rt = p[IX_rt[l]]
         let hit = v > 0 && v >= 1 - dn - 1e-9
         let hv = v
         if (!hit && rt > 0 && rt < 0.5 && played[l] && H(seed, l, 9, sib) < rt * 2) { hit = true; hv = prevVel[l] * 0.5 }

@@ -9,6 +9,7 @@ export function rubanImpl(K: any) {
     const lp = new Float64Array(8)
     const X = io.ix, N = 4096
     const read = (b: Float32Array, d: number) => { const pos = w - d; const i0 = Math.floor(pos); const f = pos - i0; const a = b[(i0 + len * 4) % len], c = b[(i0 + 1 + len * 4) % len]; return a + (c - a) * f }
+    const sat = (v: number, drive: number) => (drive > 0 ? 5 * Math.tanh(v * (1 + drive * 2) / 5) / (1 + drive * 2) * (1 + drive) : v) // 블록마다 클로저를 만들지 않음
     return (io2: any, n: number) => {
       const p = io2.p, x = io2.ins[0], clk = io2.ins[1], out = io2.outs[0]
       out.n = 1; out.st = true
@@ -36,9 +37,8 @@ export function rubanImpl(K: any) {
         }
         // 대역 제한(BBD 앞 저역 통과 2단)은 줄에 들어갈 때 — 반복마다 다시 걸러 어두워짐
         const endL = read(buf[0], dS), endR = read(buf[1], dS)
-        const sat = (v: number) => (drive > 0 ? 5 * Math.tanh(v * (1 + drive * 2) / 5) / (1 + drive * 2) * (1 + drive) : v)
         // 핑퐁: 입력은 (L+R)로 왼쪽 줄에 들어가고 되먹임이 좌우를 엇갈림(추정)
-        const inL = (pp ? xl + xr : xl) + sat((pp ? endR : endL) * fb), inR = (pp ? 0 : xr) + sat((pp ? endL : endR) * fb)
+        const inL = (pp ? xl + xr : xl) + sat((pp ? endR : endL) * fb, drive), inR = (pp ? 0 : xr) + sat((pp ? endL : endR) * fb, drive)
         lp[0] += (inL - lp[0]) * k; lp[1] += (lp[0] - lp[1]) * k; lp[2] += (inR - lp[2]) * k; lp[3] += (lp[2] - lp[3]) * k
         buf[0][w] = lp[1]; buf[1][w] = lp[3]
         out.L[0][i] = xl * (1 - mix) + wl * mix; out.R[0][i] = xr * (1 - mix) + wr * mix

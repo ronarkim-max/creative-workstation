@@ -25,13 +25,19 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
   const MOD_GRID = 32 // = SUB(항목 4 램프 격자)와 같은 값
   const QCAP = 8192
   const SUB = 32, RAMP_T = 0.005 // 조절 격자(프레임) · 값 램프 시간 상수(초)
+  /** 박자 나눔(LFO 동기·딜레이 박자) — 블록마다 배열을 새로 만들지 않게 한 번만 */
+  const DIVS = [4, 2, 1, 0.5, 0.25, 0.125, 2 / 3, 1 / 3, 1 / 6, 1.5, 0.75]
+  /** 리버브 초기 반사 탭(초) */
+  const REV_TAPS = [0.0043, 0.0215, 0.0225, 0.0268, 0.0270, 0.0298, 0.0458, 0.0485, 0.0572, 0.0587, 0.0595, 0.0612, 0.0707, 0.0708, 0.0726, 0.0741, 0.0753, 0.0797]
   // ------------------------------------------------------------ 큐(고정 크기 · 프레임 순)
   type Ev = { f: number; k: number; tr: number; id: number; g: number; p: number; v: number; m: number; pi: number; val: number; own: number; rnd: number; seq: number }
   const q: Ev[] = []
   let seq = 0, frame = 0
   const stats = { missed: 0, late: 0, overflow: 0, stale: 0, clipped: 0, applied: 0 }
-  let appliedLog: number[] = [], missedLog: number[] = []
   const LOG_MAX = 4096
+  // 적용·놓침 기록: 미리 만든 칸에 쓰고(오디오 스레드에서 배열을 키우지 않음) report()에서만 보통 배열로 옮김
+  const appliedBuf = new Float64Array(LOG_MAX * 3 + 3), missedBuf = new Float64Array(LOG_MAX + 3)
+  let appliedN = 0, missedN = 0
   const ord = (a: Ev, b: Ev) => a.f - b.f || a.k - b.k || a.seq - b.seq
 
   // ------------------------------------------------------------ 작은 도구
@@ -72,7 +78,9 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
   type Track = { id: string; slot: number; mods: Mod[]; inst: Mod | null; rack: any; gain: number; gainCur: number; pan: number; send: number; audible: boolean; L: Float32Array; R: Float32Array; peak: number; peakPrev: number; pkGrid: number; held: number }
   let tracks: Track[] = [], ret: Mod[] = [], retLevel = 1, master = 1, bpm = 120, seg = { tick: 0, frame: 0 }
   let busL = new Float32Array(128), busR = new Float32Array(128), sendL = new Float32Array(128), sendR = new Float32Array(128), tmpL = new Float32Array(128), bypL = new Float32Array(128), bypR = new Float32Array(128)
-  const ensure = (n: number) => { if (busL.length < n) { busL = new Float32Array(n); busR = new Float32Array(n); sendL = new Float32Array(n); sendR = new Float32Array(n); tmpL = new Float32Array(n); bypL = new Float32Array(n); bypR = new Float32Array(n); for (const t of tracks) { t.L = new Float32Array(n); t.R = new Float32Array(n) } } }
+  let bufferGrows = 0
+  /** 내부 블록 버퍼를 n 이상으로(커질 때만 새로 — 그 횟수를 셈). 처리기는 시작할 때 renderQuantumSize로 미리 부름 */
+  const ensure = (n: number) => { if (busL.length < n) { bufferGrows++; busL = new Float32Array(n); busR = new Float32Array(n); sendL = new Float32Array(n); sendR = new Float32Array(n); tmpL = new Float32Array(n); bypL = new Float32Array(n); bypR = new Float32Array(n); for (const t of tracks) { t.L = new Float32Array(n); t.R = new Float32Array(n) } } }
   const P = (m: Mod, name: string) => { const i = m.names.indexOf(name); return i < 0 ? 0 : m.eff[i]! }
 
   function newVoice(type: string) {
@@ -84,7 +92,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
     if (type === 'delay') { const n = Math.ceil(SR * 2.1) + 4; return { bl: new Float32Array(n), br: new Float32Array(n), w: 0, cur: -1, prev: -1, x: 1, lpL: 0, lpR: 0 } }
     if (type === 'reverb') {
       const lens = [1031, 1327, 1523, 1733, 1951, 2179, 2393, 2617].map((x) => Math.round((x * SR) / 44100))
-      return { pre: new Float32Array(Math.ceil(SR * 0.21) + 2), pw: 0, lines: lens.map((n) => new Float32Array(n)), lens, idx: new Int32Array(8), lp: new Float64Array(8), er: new Float32Array(Math.ceil(SR * 0.09) + 2), ew: 0 }
+      return { pre: new Float32Array(Math.ceil(SR * 0.21) + 2), pw: 0, lines: lens.map((n) => new Float32Array(n)), lens, idx: new Int32Array(8), lp: new Float64Array(8), er: new Float32Array(Math.ceil(SR * 0.09) + 2), ew: 0, gains: new Float64Array(8), tapOff: Int32Array.from(REV_TAPS, (t) => Math.round(t * SR)) }
     }
     if (type === 'lfo') return { ph: 0, val: 0, sm: 0 }
     if (type === 'env') return { e: envNew(), gates: 0, sm: 0 }
@@ -175,7 +183,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
     for (const m of t.mods) {
       if (m.bypass) continue
       if (m.type === 'env') { m.st.e.stage = 1; m.st.gates++ }
-      else if (m.type === 'sh') { if (P(m, 'mode') < 0.5) m.st.val = P(m, 'lo') + e.rnd * (P(m, 'hi') - P(m, 'lo')); else { const l = t.mods.find((x) => x.type === 'lfo'); m.st.val = l ? l.out : 0 } }
+      else if (m.type === 'sh') { if (P(m, 'mode') < 0.5) m.st.val = P(m, 'lo') + e.rnd * (P(m, 'hi') - P(m, 'lo')); else { let l: Mod | null = null; for (let j = 0; j < t.mods.length; j++) if (t.mods[j]!.type === 'lfo') { l = t.mods[j]!; break } m.st.val = l ? l.out : 0 } }
       else if (m.type === 'lfo' && P(m, 'reset') > 0.5) m.st.ph = P(m, 'phase')
     }
     t.held++
@@ -273,9 +281,9 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
     const t = tracks[e.tr]
     if (!t) return
     if (e.k === 3) {
-      if (late) { stats.missed++; if (missedLog.length < LOG_MAX) missedLog.push(e.id, e.f, frame); return }
+      if (late) { stats.missed++; if (missedN < LOG_MAX) { missedBuf[missedN++] = e.id; missedBuf[missedN++] = e.f; missedBuf[missedN++] = frame } return }
       noteOn(t, e, frame)
-      stats.applied++; if (appliedLog.length < LOG_MAX * 3) appliedLog.push(e.id, e.f, curFrame)
+      stats.applied++; if (appliedN < LOG_MAX * 3) { appliedBuf[appliedN++] = e.id; appliedBuf[appliedN++] = e.f; appliedBuf[appliedN++] = curFrame }
     } else if (e.k === 0) noteOff(t, e.id)
     else if (e.k === 2) applyLock(t, e, true)
     else if (e.k === 1) applyLock(t, e, false)
@@ -296,7 +304,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
           const slewT = m.names.includes('slew') ? P(m, 'slew') : 0
           if (m.type === 'lfo') {
             let ph: number
-            if (P(m, 'sync') > 0.5) { const divs = [4, 2, 1, 0.5, 0.25, 0.125, 2 / 3, 1 / 3, 1 / 6, 1.5, 0.75]; ph = beat / divs[Math.round(P(m, 'rate'))]! + P(m, 'phase') }
+            if (P(m, 'sync') > 0.5) ph = beat / DIVS[Math.round(P(m, 'rate'))]! + P(m, 'phase')
             else { m.st.ph += (P(m, 'hz') * n) / SR; ph = m.st.ph + P(m, 'phase') }
             ph -= Math.floor(ph)
             const sh = Math.round(P(m, 'shape'))
@@ -448,15 +456,13 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
         L[i] = (L[i]! * (1 - mix) + yl * mix) * out; R[i] = (R[i]! * (1 - mix) + yr * mix) * out
       }
     } else if (m.type === 'delay') {
-      const divs = [4, 2, 1, 0.5, 0.25, 0.125, 2 / 3, 1 / 3, 1 / 6, 1.5, 0.75]
-      const secs = P(m, 'useMs') > 0.5 ? P(m, 'ms') / 1000 : (divs[Math.round(P(m, 'rate'))]! * 60) / bpm
+      const secs = P(m, 'useMs') > 0.5 ? P(m, 'ms') / 1000 : (DIVS[Math.round(P(m, 'rate'))]! * 60) / bpm
       const want = clamp(Math.round(secs * SR), 1, st.bl.length - 2)
       if (st.cur < 0) { st.cur = want; st.prev = want; st.x = 1 }
       if (want !== st.cur && st.x >= 1) { st.prev = st.cur; st.cur = want; st.x = 0 } // 시간 바꿈: 50ms 크로스페이드
       const fb = P(m, 'feedback'), mix = P(m, 'mix'), pp = P(m, 'pingpong') > 0.5, lc = 1 - Math.exp((-TAU * P(m, 'tone')) / SR), N = st.bl.length, xs = 1 / (0.05 * SR)
       for (let i = o; i < o + n; i++) {
-        const rd = (buf: Float32Array, d: number) => buf[(st.w - d + N) % N]!
-        const w = st.x, dl = rd(st.bl, st.cur) * w + rd(st.bl, st.prev) * (1 - w), dr = rd(st.br, st.cur) * w + rd(st.br, st.prev) * (1 - w)
+        const w = st.x, dl = st.bl[(st.w - st.cur + N) % N]! * w + st.bl[(st.w - st.prev + N) % N]! * (1 - w), dr = st.br[(st.w - st.cur + N) % N]! * w + st.br[(st.w - st.prev + N) % N]! * (1 - w)
         if (st.x < 1) st.x = Math.min(1, st.x + xs)
         st.lpL += (dl - st.lpL) * lc; st.lpR += (dr - st.lpR) * lc
         const inL = L[i]!, inR = R[i]!
@@ -467,13 +473,13 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
       }
     } else if (m.type === 'reverb') {
       const pd = Math.round(P(m, 'predelay') * SR), dec = P(m, 'decay'), damp = P(m, 'damping'), mix = P(m, 'mix'), PN = st.pre.length, EN = st.er.length
-      const gains = st.lens.map((len: number) => Math.pow(10, (-3 * len) / (dec * SR)))
-      const taps = [0.0043, 0.0215, 0.0225, 0.0268, 0.0270, 0.0298, 0.0458, 0.0485, 0.0572, 0.0587, 0.0595, 0.0612, 0.0707, 0.0708, 0.0726, 0.0741, 0.0753, 0.0797]
+      const gains = st.gains, taps = st.tapOff // 미리 만든 칸(그래프 때) — 감쇠 이득은 값이 바뀔 수 있어 블록마다 다시 셈
+      for (let k = 0; k < 8; k++) gains[k] = Math.pow(10, (-3 * st.lens[k]) / (dec * SR))
       for (let i = o; i < o + n; i++) {
         const x = (L[i]! + R[i]!) * 0.5
         st.pre[st.pw] = x; const px = st.pre[(st.pw - pd + PN) % PN]!; st.pw = (st.pw + 1) % PN
         st.er[st.ew] = px; let el = 0, er = 0
-        for (let k = 0; k < taps.length; k++) { const s = st.er[(st.ew - Math.round(taps[k]! * SR) + EN) % EN]! * (0.85 - k * 0.035); if (k & 1) er += s; else el += s }
+        for (let k = 0; k < taps.length; k++) { const s = st.er[(st.ew - taps[k]! + EN) % EN]! * (0.85 - k * 0.035); if (k & 1) er += s; else el += s }
         st.ew = (st.ew + 1) % EN
         let sum = 0
         const outs = tmpL // 8개만 씀(블록 버퍼를 잠깐 빌림 — 블록 길이 ≥ 8)
@@ -528,16 +534,18 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
   function chunk(outL: Float32Array, outR: Float32Array, c: number, k: number, gridStart: boolean, gridEnd: boolean) {
     const end = c + k
     if (gridStart) modBlock(frame + c, MOD_GRID)
-    let o = c
+    let o = c, qh = 0
     while (o < end) {
       // 이 덩어리 안에서 다음 이벤트까지 그리기
       let until = end
       spanLeft = MOD_GRID - (((frame + o) % MOD_GRID) + MOD_GRID) % MOD_GRID // 락 램프가 이 프레임부터 칸 끝까지
-      while (q.length && q[0]!.f < frame + o + 1) { const e = q.shift()!; curFrame = frame + o; apply(e, e.f < frame) }
-      if (q.length) { const nf = q[0]!.f - frame; if (nf < end) until = Math.max(o + 1, nf) }
+      while (qh < q.length && q[qh]!.f < frame + o + 1) { const e = q[qh++]!; curFrame = frame + o; apply(e, e.f < frame) }
+      if (qh < q.length) { const nf = q[qh]!.f - frame; if (nf < end) until = Math.max(o + 1, nf) }
       renderSpan(o, until - o)
       o = until
     }
+    // 꺼낸 이벤트를 한 번에 앞으로 당김(shift를 이벤트마다 하지 않음 — 배열 크기만 줄어듦, 새로 만들지 않음)
+    if (qh > 0) { q.copyWithin(0, qh); q.length -= qh; qh = 0 }
     // 믹서 → 센드 → 리턴 → 마스터
     for (let i = c; i < end; i++) { busL[i] = 0; busR[i] = 0; sendL[i] = 0; sendR[i] = 0 }
     for (const t of tracks) {
@@ -562,16 +570,17 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
       outL[i] = lim(l); outR[i] = lim(r)
     }
   }
+  /** 마스터 뒤 부드러운 한계(0.8부터 1.0으로 접힘) — 넘친 샘플 수를 셈. 샘플마다 클로저를 만들지 않게 밖에 둠 */
   function lim(x: number) { const a = Math.abs(x); if (a <= 0.8) return x; stats.clipped++; return Math.sign(x) * (0.8 + 0.2 * Math.tanh((a - 0.8) / 0.2)) }
   function setSample(id: string, rate: number, ch: Float32Array[]) { const s = { rate, ch, len: ch[0]?.length ?? 0 }; samples.set(id, s); if (RK) for (const t of tracks) if (t.rack) RK.refreshSample(t.rack, id, s) }
   function dropSample(id: string) { samples.delete(id) }
   function report() {
-    const r = { kind: 'report', epoch, frame, ...stats, queued: q.length, voices: 0, meters: tracks.map((t) => { const p = t.peak; t.peak = 0; return [t.id, p] }), applied: appliedLog, missedLog }
+    const r = { kind: 'report', epoch, frame, ...stats, queued: q.length, voices: 0, meters: tracks.map((t) => { const p = t.peak; t.peak = 0; return [t.id, p] }), applied: Array.from(appliedBuf.subarray(0, appliedN)), missedLog: Array.from(missedBuf.subarray(0, missedN)) }
     let voices = 0
     for (const t of tracks) { for (const m of t.mods) for (const v of m.voices) if (v.on) voices++; if (t.rack) voices += RK.active(t.rack) }
     r.voices = voices
     if (probeT >= 0 && tracks[probeT] && tracks[probeT]!.rack) (r as any).probe = RK.readProbe(tracks[probeT]!.rack)
-    appliedLog = []; missedLog = []
+    appliedN = 0; missedN = 0
     return r
   }
   let probeT = -1
@@ -581,6 +590,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
   function activeVoices(trackId?: string) { let c = 0; for (const t of tracks) if (!trackId || t.id === trackId) { for (const m of t.mods) for (const v of m.voices) if (v.on) c++; if (t.rack) c += RK.active(t.rack) } return c }
   function paramOf(trackId: string, moduleId: string, name: string) { const t = tracks.find((x) => x.id === trackId); const m = t?.mods.find((x) => x.id === moduleId); return m ? P(m, name) : NaN }
   void rng
-  return { graph, events, cancel, stop, process, setSample, dropSample, report, activeVoices, paramOf, setProbe, probeOf, rackParam, epoch, get frame() { return frame }, set frame(f: number) { frame = f } }
+  function prepare(n: number) { ensure(Math.max(n | 0, 8)) }
+  return { graph, events, cancel, stop, process, prepare, get bufferGrows() { return bufferGrows }, setSample, dropSample, report, activeVoices, paramOf, setProbe, probeOf, rackParam, epoch, get frame() { return frame }, set frame(f: number) { frame = f } }
 }
 export type MusicDsp = ReturnType<typeof musicDsp>

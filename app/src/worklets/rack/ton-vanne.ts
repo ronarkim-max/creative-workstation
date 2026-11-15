@@ -9,10 +9,10 @@ export function tonImpl(K: any) {
   return (io: any) => {
     const ph = new Float64Array(K.MAXCH * 4), tri = new Float64Array(K.MAXCH), dc = new Float64Array(K.MAXCH)
     const T = [io.ix.t1, io.ix.t2, io.ix.t3, io.ix.t4], PW = io.ix.pw
+    const src = new Int32Array(4), MIXW = [1.6, 1.2, 0.8, 0.4] // 블록마다 새로 만들지 않음(실시간 안전)
     return (io2: any, n: number) => {
       const p = io2.p, o = io2.outs, sum = o[4]
       // 피치 입력 넷: 아래로 노멀 — 부분 s는 s 이하에서 마지막으로 꽂힌 단자를 읽음
-      const src: number[] = [-1, -1, -1, -1]
       let last = -1
       for (let s = 0; s < 4; s++) { if (io2.con[s]) last = s; src[s] = last }
       let ch = 1
@@ -41,7 +41,7 @@ export function tonImpl(K: any) {
             else { let q = t < pw ? 1 : -1; q += K.blep(t, dt); const t2 = t + (1 - pw) - Math.floor(t + (1 - pw)); q -= K.blep(t2, dt); y = q }
             const vv = y * 5
             if (s === 0) sl[i] = vv; else if (s === 1) tl[i] = vv; else if (s === 2) wl[i] = vv; else ql[i] = vv
-            mix += vv * [1.6, 1.2, 0.8, 0.4][s]
+            mix += vv * MIXW[s]
           }
           const m = mix / 4
           ml[i] = 5 * Math.tanh(m / 5)
@@ -57,11 +57,11 @@ export function vanneImpl(K: any) {
     const MD: number[] = [], AM: number[] = []
     for (let k = 1; k <= 8; k++) { MD.push(io.ix['md' + k]); AM.push(io.ix['am' + k]) }
     const CVN = io.ix.cvn
+    const cvOf = new Int32Array(8) // 블록마다 새로 만들지 않음(실시간 안전)
     const slew = new Float64Array(8 * K.MAXCH * 2), hold = new Float64Array(8 * K.MAXCH * 2), prevCv = new Float64Array(8 * K.MAXCH).fill(0)
     return (io2: any, n: number) => {
       const p = io2.p, ins = io2.ins, outs = io2.outs, sum = outs[8]
       let sumCh = 1
-      const cvOf: number[] = []
       let lastCv = -1
       for (let r = 0; r < 8; r++) { const ci = r * 2 + 1; if (io2.con[ci]) lastCv = ci; cvOf[r] = io2.con[ci] ? ci : p[CVN] > 0.5 ? lastCv : -1 }
       for (let r = 0; r < 8; r++) {
