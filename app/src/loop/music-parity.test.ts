@@ -15,6 +15,7 @@ import { musicDsp } from '../worklets/music-dsp.ts'
 import { EventIds, engineGraph, samplesFor, toEngineEvents } from './music-graph.ts'
 import { planRange, tickToFrame } from './music-plan.ts'
 import { renderMusic } from './music-render.ts'
+import { masterDsp } from '../worklets/master-dsp.ts'
 
 let n = 0
 const id = (p: string) => `${p}-${++n}`
@@ -53,6 +54,8 @@ const SONGS: [string, () => MusicSection][] = [
   ...MUSIC_EXAMPLES.map((e) => [`예시 ${e.id}`, () => musicExample(e.id, id)] as [string, () => MusicSection]),
   ['랙 기본 패치', () => rackSong((r) => r)],
   ['랙 대표 패치(fracas·pli·qmod·vanne)', () => rackSong(representative)],
+  // 새 작품 기본(리미터 켬·클립 끔) — 리미터 지연이 실시간·WAV에서 같게 처리되는지
+  ['예시 첫째 + 트루피크 리미터(지연 있음)', () => { const m = musicExample(MUSIC_EXAMPLES[0]!.id, id); return { ...m, master: { gain: m.master.gain + 12, clip: { on: false, at: 0.8 }, limiter: { on: true, ceiling: -1, release: 0.1 } } } }],
 ]
 
 /**
@@ -63,9 +66,12 @@ function realtime(music: MusicSection, sr: number, bl: number, frames: number, l
   const seg = { tick: 0, frame: 0 }
   const plan = planRange(music, 0, music.bars * TICKS_PER_BAR)
   const ev = toEngineEvents(music, plan, sr, seg, new EventIds()).sort((a, b) => a.f - b.f)
-  const dsp = musicDsp(sr, 0, (r: number) => rackKernel(r, RACK_IMPLS))
+  const dsp = musicDsp(sr, 0, (r: number) => rackKernel(r, RACK_IMPLS), masterDsp) // 처리기(cw-music)와 같은 조립
   for (const [k, p] of samplesFor(music, () => null).pcm) dsp.setSample(k, p.rate, p.ch)
   dsp.graph(engineGraph(music, seg))
+  // 마스터 리미터 지연(MUSIC-PRO 5): 실시간은 lat만큼 늦게 들리고 WAV는 그만큼 앞을 잘라 계획 프레임에 맞춘다 → 실시간 출력의 lat 뒤부터 비교
+  const lat = dsp.latency
+  frames += lat
   const L = new Float32Array(frames), R = new Float32Array(frames), bL = new Float32Array(bl), bR = new Float32Array(bl)
   let next = 0, lastReport = 0
   for (let f = 0; f < frames; f += bl) {
@@ -78,7 +84,7 @@ function realtime(music: MusicSection, sr: number, bl: number, frames: number, l
     L.set(l, f); R.set(r, f)
     if (f + k - lastReport >= 4096) { dsp.report(); lastReport = f + k }
   }
-  return { L, R }
+  return { L: L.subarray(lat), R: R.subarray(lat) }
 }
 
 describe('MUSIC-PRO 1 실시간 = WAV 동일성', () => {
