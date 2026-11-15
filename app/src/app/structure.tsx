@@ -17,6 +17,7 @@ import { learnOps, midiInputs } from '../loop/midi-input.ts'
 import { midiDevice } from './midi-device.ts'
 import { micConnectOps, micInputs, MIC_PARS, type MicPar } from '../loop/mic-input.ts'
 import { micDevice } from './mic-device.ts'
+import { MusicStructurePanel } from './music-structure-panel.tsx'
 type PortLookup = (nodeId: string, portId: string) => GraphNode['ports'][number] | undefined
 type ModuleNode = Node<{ module: GraphNode; coverage?: 'fixed' | 'wired'; executors: readonly Executor[]; connected: ReadonlySet<string>; lookup: PortLookup; onPortMenu?: (nodeId: string, portId: string, x: number, y: number) => void }, 'module'>
 /** 디자인 시스템의 매체 색: 노드 종류 → 매체. */
@@ -223,6 +224,7 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
   const endpoints = (direction: 'in' | 'out') => project.composition.nodeOrder.flatMap(id => project.composition.nodes[id]?.ports.filter(p => p.direction === direction).map(p => <option key={`${id}/${p.id}`} value={`${id}/${p.id}`}>{project.composition.nodes[id]?.label} · {p.label}</option>) ?? [])
   const menuNode = portMenu ? project.composition.nodes[portMenu.nodeId] : undefined, menuPort = menuNode?.ports.find((q) => q.id === portMenu?.portId)
   return <section className="structure-view" aria-label="작품 구조">
+    <MusicStructurePanel store={store} />
     {learning && <p className="midi-learn" role="status">MIDI 노브를 돌려 주세요 → {learning.label}{midiDevice.fake ? ' · 가짜 MIDI(시험) 켜짐' : midiDevice.connected ? '' : ' · MIDI 장치가 아직 안 켜졌어요(우클릭 메뉴에서 켜기)'} · Esc 취소</p>}
     {(micOn || micDevice.fake || hasMicNode) && <p className="midi-learn mic-line" role="status" data-testid="mic-status" data-mic={micOn ? 'on' : micDevice.fake ? 'fake' : 'off'}>
       {micOn ? '마이크 켜짐' : micDevice.fake ? '가짜 마이크(시험)' : '마이크 꺼짐 — 마이크 노드는 값이 없어요(0으로 채우지 않음)'}
