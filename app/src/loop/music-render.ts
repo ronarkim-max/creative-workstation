@@ -4,6 +4,8 @@
  * 돌려주는 것: 스테레오 PCM, 계획 이벤트(틱·프레임), 엔진이 실제 적용한 음 켜기(id·목표·실제 프레임), 통계(놓침·넘침·한계). 바깥 Fill 입력은 fillCycles로만(지어내지 않음).
  */
 import { TICKS_PER_BAR, type MusicSection } from '../model/music.ts'
+import { rackKernel } from '../worklets/rack-dsp.ts'
+import { RACK_IMPLS } from '../worklets/rack-impls.ts'
 import { musicDsp } from '../worklets/music-dsp.ts'
 import { EventIds, engineGraph, samplesFor, toEngineEvents, type EngineEvent } from './music-graph.ts'
 import { planRange, tickToFrame, type PlanEvent } from './music-plan.ts'
@@ -37,7 +39,7 @@ export function renderMusic(music: MusicSection, o: MusicRenderOptions = {}): Mu
   const fill = o.fillCycles ? (t: string, c: number) => !!o.fillCycles![t]?.includes(c) : undefined
   const plan = planRange(music, startTick, endTick, { ...(fill ? { fill } : {}), ...(startTick > 0 ? { restoreAt: startTick } : {}) })
   const ids = new EventIds(), ev: EngineEvent[] = toEngineEvents(music, plan, sr, seg, ids)
-  const dsp = musicDsp(sr, 0)
+  const dsp = musicDsp(sr, 0, (r: number) => rackKernel(r, RACK_IMPLS))
   const { pcm, missing } = samplesFor(music, o.files ?? (() => null))
   for (const [id, p] of pcm) dsp.setSample(id, p.rate, p.ch)
   dsp.graph(engineGraph(music, seg))

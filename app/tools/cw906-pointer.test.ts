@@ -17,6 +17,9 @@ const ALLOWED: Record<string, string> = {
   'app/audio-select.tsx:canvas:onPointerDown': '파형·스펙트로그램 끌어 고르기 — 같은 창 아래 "숫자로 정확히 고치기"(샘플·Hz 칸, WindowFields)',
   'app/inspector.tsx:span:onPointerDown': '노브 끌기 — 안에 든 range 입력(화살표 키) + 옆 숫자 칸',
   'app/result-stage.tsx:canvas:onPointerDown': '결과에서 고르기 — 작품 목록·구조에서 키보드로 같은 노드 고르기(PK-19 키보드 한 바퀴 e2e)',
+  'app/music-rack.tsx:path:onPointerDown': '랙 케이블 눌러 고르기(Delete로 빼기) — 단자에 초점을 두고 m = 그 단자의 케이블 메뉴(감쇠·오프셋·slew·모양·빼기), q = 단자 검색으로 잇기',
+  'app/music-rack.tsx:svg:onPointerDown': '방 믹서 마당에서 점·듣는 사람 끌기 — 같은 패널의 x·y·listener 숫자 칸(값 막대 + 숫자)',
+  'app/music-rack.tsx:li:onClick': '단자 검색 후보 누르기 — 검색 칸에서 ↑↓로 고르고 Enter(Ctrl/⌘+Enter 잇고 닫기)',
   'app/route-ui.tsx:path:onDoubleClick': 'Mapping 곡선 위 더블클릭으로 점 더하기 — 점에서 + / Insert(11-14)',
 }
 type N = { type?: string; name?: { type?: string; name?: string }; attributes?: { type: string; name?: { name?: string } }[]; start?: number; [k: string]: unknown }
