@@ -68,7 +68,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
   const P = (m: Mod, name: string) => { const i = m.names.indexOf(name); return i < 0 ? 0 : m.eff[i]! }
 
   function newVoice(type: string) {
-    return { on: false, id: -1, pitch: 60, vel: 1, age: 0, env: envNew(), env2: envNew(), pc: 0, pm: 0, fb: 0, t: 0, pos: 0, inc: 0, rev: false, a: 0, b: 0, noise: 0x1234567, phases: type === 'supersaw' ? new Float64Array(8) : null, gate: false, gain: 1, choke: 0 }
+    return { on: false, id: -1, pitch: 60, vel: 1, age: 0, env: envNew(), env2: envNew(), pc: 0, pm: 0, fb: 0, fb2: 0, t: 0, pos: 0, inc: 0, rev: false, a: 0, b: 0, noise: 0x1234567, phases: type === 'supersaw' ? new Float64Array(8) : null, gate: false, gain: 1, choke: 0 }
   }
   function fxState(type: string) {
     if (type === 'filter') return { l1: 0, l2: 0, r1: 0, r2: 0 }
@@ -182,7 +182,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
     v.env.stage = 1; if (v.env.v > 0.2) v.env.v *= 0.5 // 훔친 보이스: 이어 오르되 튀지 않게 반만
     v.env2.stage = 1; v.env2.v = 0
     v.noise = ((e.id * 2654435761) >>> 0) || 1
-    if (inst.type === 'fm' || inst.type === 'fmperc') { v.pc = 0; v.pm = 0; v.fb = 0 }
+    if (inst.type === 'fm' || inst.type === 'fmperc') { v.pc = 0; v.pm = 0; v.fb = 0; v.fb2 = 0 }
     if (inst.type === 'supersaw') for (let i = 0; i < 8; i++) v.phases[i] = (((e.id + 1) * (i + 1) * 0.618034) % 1)
     if (inst.type === 'sampler') {
       const s = samples.get(inst.sample)
@@ -285,17 +285,21 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: (sr: numb
   function renderInst(m: Mod, L: Float32Array, R: Float32Array, o: number, n: number) {
     const gain = P(m, 'gain')
     if (m.type === 'fm') {
-      const ratio = P(m, 'ratio'), off = P(m, 'offsetHz'), idx = P(m, 'index'), idec = P(m, 'idxDecay'), isus = P(m, 'idxSustain'), fbk = P(m, 'feedback')
+      const ratio = P(m, 'ratio'), off = P(m, 'offsetHz'), idx = P(m, 'index'), idec = P(m, 'idxDecay'), isus = P(m, 'idxSustain'), fbk = P(m, 'feedback'), ks = P(m, 'kscale')
       const a = P(m, 'attack'), d = P(m, 'decay'), s = P(m, 'sustain'), r = P(m, 'release'), ik = Math.exp(-1 / Math.max(1, idec * SR))
       for (const v of m.voices) {
         if (!v.on) continue
         const f0 = mtof(v.pitch), fm = f0 * ratio + off
+        // 높은 음 지수 줄이기(kscale, 0 = 끔): C4(261.63Hz) 위에서 지수 × (C4/f0)^kscale — DX7류 키 스케일링을 본뜬 〔추론〕 식(원 곡선 아님)
+        const kI = ks > 0 && f0 > 261.6255653 ? Math.pow(261.6255653 / f0, ks) : 1
         for (let i = o; i < o + n; i++) {
           const env = envStep(v.env, a, d, s, r)
           if (v.env.stage === 0) { v.on = false; break }
           v.t = isus + (v.t === 0 && v.age === 0 ? 1 - isus : v.t - isus) * ik; v.age++
-          const I = idx * v.t
-          const mod = Math.sin(TAU * v.pm + fbk * Math.PI * v.fb); v.fb = mod
+          const I = idx * v.t * kI
+          // 변조기 자기 피드백(위상 변조): 직전 두 출력 평균 × fb·π — DX7 역공학의 'anti-hunting'(한 표본만 쓰면 fb가 클 때 표본마다 부호가 뒤집히는 주기 2 사냥).
+          // 배율: (y[n−1]+y[n−2])/2 라서 느린 신호에서는 예전 식(fb·π·y[n−1])과 같은 세기. 운반파는 주파수 변조(아래 v.pc).
+          const mod = Math.sin(TAU * v.pm + fbk * Math.PI * 0.5 * (v.fb + v.fb2)); v.fb2 = v.fb; v.fb = mod
           v.pm += fm / SR; if (v.pm >= 1) v.pm -= Math.floor(v.pm)
           v.pc += (f0 + mod * I * fm) / SR; v.pc -= Math.floor(v.pc)
           const y = Math.sin(TAU * v.pc) * env * v.gain * gain
