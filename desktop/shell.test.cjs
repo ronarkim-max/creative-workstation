@@ -2,7 +2,8 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const opener={fn:null}; // 우리 식 → 새 Max 패치: main이 운영체제 열기(shell.openPath)를 넣는지
-const QUIET_CHANNELS=['cw:library-read','cw:library-write','cw:source-intake-check','cw:source-intake-list','cw:source-intake-pick','cw:source-intake-read-maxpat'];
+// APP-RUN-01: cw:app-run-* 은 app-runner.cjs가 처리(외부 앱 실행·연결 지키기 — app-runner.test.cjs가 따로 시험)
+const QUIET_CHANNELS=['cw:app-run-start','cw:app-run-status','cw:app-run-stop','cw:library-read','cw:library-write','cw:source-intake-check','cw:source-intake-list','cw:source-intake-pick','cw:source-intake-read-maxpat'];
 function shell(){
  const handlers={},ipc={},calls=[];
  const app={commandLine:{hasSwitch:()=>false},on:(name,fn)=>handlers[name]=fn,requestSingleInstanceLock:()=>true,whenReady:()=>({then:()=>{}}),getPath:()=>fs.mkdtempSync(path.join(require('node:os').tmpdir(),'cw-shell-'))}; // LIB-STORE: 라이브러리 IPC가 문서 폴더를 물음

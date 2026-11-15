@@ -380,6 +380,14 @@ html,body,#root { height:100%; overflow:hidden; }
 .structure-area-body { flex:1; min-height:0; display:flex; flex-direction:column; }
 .structure-area-body[hidden] { display:none; }
 .structure-tabs { display:flex; gap:4px; padding:0 0 4px; }
+/* APP-RUN-01: 열린 편집 탭(+닫기) · 안 연 앱의 세부 수정 · 연결 유지 띠 */
+.structure-tab-open { display:inline-flex; align-items:stretch; }
+.structure-tab-open .structure-tab-close { padding:0 6px; margin-left:-2px; opacity:.7; }
+.structure-tab-open .structure-tab-close:hover, .structure-tab-open .structure-tab-close:focus-visible { opacity:1; }
+.structure-tabs .structure-tab-closed { opacity:.65; border-style:dashed; }
+.edit-strip { display:flex; flex-wrap:wrap; gap:8px; padding:0 0 4px; font-size:11px; color:var(--muted, #8a8f98); }
+.edit-strip-live { white-space:nowrap; }
+.app-run ul { list-style:none; padding:0; margin:4px 0; display:grid; gap:4px; }
 .structure-tabs button { font-size:11px; min-height:24px; padding:2px 8px; }
 .td-op.family-CHOP { border-color:#5b8f6a; } .td-op.family-TOP { border-color:#6a7fb0; } .td-op.family-DAT { border-color:#9a7d4e; }
 .td-op.td-root { box-shadow:0 0 0 2px #9fe6b4; }

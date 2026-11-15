@@ -1,3 +1,4 @@
+import type { AppRunStatus, RunApp, RunState } from '../loop/app-run.ts'
 /** PK-02: 짓기 뒤 결과 화면에 그 짓기의 새 장이 들어왔나(앞뒤 장 번호) — 안 왔으면 정확한 이유 */
 export interface BuildPicture { state: 'ready' | 'recovered' | 'no-frames' | 'disconnected'; framesBefore: number; framesAfter: number; session: number; sessionBefore: number; reason?: string }
 
@@ -6,6 +7,7 @@ export interface AIRouteChannel { path: string; chan: string; label: string }
 export interface AIRouteTarget { path: string; par: string; label: string; value: number }
 export interface AIRouteAnswer { model: string; summary: string; routes: { from: AIRouteChannel; to: AIRouteTarget; inMin: number; inMax: number; outMin: number; outMax: number }[] }
 export interface AIAnswer { model: string; summary: string; changes: { nodeId: string; paramId: string; value: number }[] }
+export type { AppRunStatus, RunApp, RunState }
 export interface CreativeConnections {
   askLocalAI(input: { instruction: string; parameters: AIParameter[] }): Promise<AIAnswer>
   /** COMBINE-01: 로컬 AI가 TD 채널 → Blender 값 잇기를 번호로만 제안(사람이 검토 후 적용). */
@@ -26,6 +28,13 @@ export interface CreativeConnections {
   startMaxLink?(): Promise<{ status: 'listening' | 'already-listening'; port: number }>
   stopMaxLink?(): Promise<{ status: 'stopped' | 'not-listening' }>
   onMaxValue?(callback: (value: number) => void): () => void
+  /** APP-RUN-01: 외부 앱을 최소화 창으로 켜 두고 연결을 지킴(편집 탭과 무관) — desktop/app-runner.cjs */
+  appRunStart?(input: { app: RunApp }): Promise<{ status: 'launching' | 'attached' | 'already' | 'not-installed' | 'failed'; state: RunState }>
+  appRunStop?(input: { app: RunApp }): Promise<{ status: 'stopped-watching' | 'off'; detail?: string }>
+  appRunStatus?(): Promise<AppRunStatus[]>
+  onAppRunState?(callback: (list: AppRunStatus[]) => void): () => void
+  /** 연결이 끊겨 화면이 그 앱의 서버(그림·다리)를 다시 듣게 할 때 */
+  onAppRunReconnect?(callback: (app: RunApp) => void): () => void
   blenderRequest(input: { action: 'inspect' | 'set'; value?: number }): Promise<{ status: 'confirmed'; object: string; value: number }>
   /** Blender와 실시간으로 잇기(2026-11-03). 옛 실행본에는 없을 수 있다. */
   startBlenderLink?(): Promise<{ status: 'listening' | 'already-listening'; port: number }>

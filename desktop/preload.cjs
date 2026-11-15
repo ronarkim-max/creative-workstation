@@ -26,6 +26,20 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
     ipcRenderer.on('cw:max-value', handler);
     return () => ipcRenderer.removeListener('cw:max-value', handler);
   },
+  // APP-RUN-01: 외부 앱 뒤에서 켜 두기·연결 지키기(탭 열고 닫기와 무관)
+  appRunStart: payload => ipcRenderer.invoke('cw:app-run-start', payload),
+  appRunStop: payload => ipcRenderer.invoke('cw:app-run-stop', payload),
+  appRunStatus: () => ipcRenderer.invoke('cw:app-run-status'),
+  onAppRunState: callback => {
+    const handler = (_event, list) => callback(list);
+    ipcRenderer.on('cw:app-run-state', handler);
+    return () => ipcRenderer.removeListener('cw:app-run-state', handler);
+  },
+  onAppRunReconnect: callback => {
+    const handler = (_event, app) => callback(app);
+    ipcRenderer.on('cw:app-run-reconnect', handler);
+    return () => ipcRenderer.removeListener('cw:app-run-reconnect', handler);
+  },
   blenderRequest: payload => ipcRenderer.invoke('cw:blender', payload),
   startBlenderLink: () => ipcRenderer.invoke('cw:blender-link-start'),
   stopBlenderLink: () => ipcRenderer.invoke('cw:blender-link-stop'),

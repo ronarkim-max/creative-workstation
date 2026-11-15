@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { externalTx } from './external-tx.ts' // PK-18 요청 C: 시간 막대에 거래 상태(확인 안 됨)
 import { ReactFlow, Handle, Position, Controls, BaseEdge, EdgeLabelRenderer, getBezierPath, type Node, type NodeProps, type Edge, type EdgeProps, type ReactFlowInstance } from '@xyflow/react'
 import { tearExternal, type ExternalItem } from '../loop/external-fragment.ts'
@@ -11,12 +11,6 @@ import { bundles, type Route } from '../loop/routes.ts'
 import type { StructureMoment, TdPar } from '../loop/td-structure.ts'
 import { MAX_MOMENTS, momentChanges, structureStores, structureTabRequest, tdGraph, tdThumbStore, tdUpstream, tdVersionsStore, tdViewStore, type StructureSource, type TdOp } from '../loop/td-structure.ts'
 import { watchPaneRefit } from './pane-refit'
-import type { Project } from '../model/types.ts'
-import type { DocumentStore } from '../model/history.ts'
-import { type KnowledgeRecord } from '../loop/blend-toe-knowledge.ts'
-import { BridgeLive, LiveClipMaker, LiveGrooveTaker, LiveInputTaker, MaxRuleTaker } from './structure-live-takers.tsx'
-import { PrincipleTaker } from './principle-taker.tsx'
-import { MaxpatFileTaker, maxFileTab } from './maxpat-file-taker.tsx'
 
 const SOURCE_TEXT: Record<StructureSource, { name: string; unit: string; refs: string; empty: string }> = {
   td: { name: 'TouchDesigner', unit: 'OP', refs: '식 안의 op() 참조', empty: 'TD에서 설치 스크립트를 실행하면 결과 화면 그림을 만드는 실제 구조가 여기 보여요.' },
@@ -330,43 +324,6 @@ export function TdStructureView({ source = 'td', onTear, want = null }: { source
 }
 
 
-
-/** 구조 자리: 우리 구조와 외부 프로그램의 실제 구조를 같은 자리에서 바꿔 본다. 받은 구조가 없으면 탭도 없다. */
-export function StructureArea({ ours, onTear, project, store, onPrinciple }: { ours: ReactNode; onTear?: (item: ExternalItem) => string | null; onPrinciple?: (rec: KnowledgeRecord) => void; /** PD-08A: 지금 작품(Live 클립 만들기) */ project?: Project; /** PD-08A S1: Live 리듬 노드를 작품에 넣기 */ store?: DocumentStore }) {
-  const td = useSyncExternalStore(structureStores.td.subscribe, structureStores.td.get)
-  const blender = useSyncExternalStore(structureStores.blender.subscribe, structureStores.blender.get)
-  const ableton = useSyncExternalStore(structureStores.ableton.subscribe, structureStores.ableton.get)
-  const maxp = useSyncExternalStore(structureStores.max.subscribe, structureStores.max.get)
-  const [tab, setTab] = useState<'ours' | 'combined' | 'maxfile' | StructureSource>('ours')
-  // 결과 화면의 "이 화면을 만드는 실제 구조 보기" 요청이 오면 그 탭으로
-  const request = useSyncExternalStore(structureTabRequest.subscribe, structureTabRequest.get)
-  const [seen, setSeen] = useState(0)
-  if (request && request.n !== seen) { setSeen(request.n); setTab(request.source) }
-  // R0-PICK-TRACE-01: 요청이 실은 경로는 그 출처의 구조 화면에만 넘긴다. 사람이 탭을 손으로 바꾸면 그 요청은 끝(되살아나지 않음).
-  const want = request && request.path !== undefined && request.source === tab ? { n: request.n, path: request.path } : null
-  const choose = (t: typeof tab) => { if (request) structureTabRequest.settle(request.n); setTab(t) }
-  // MAXPAT-FILE-ENTRY-01: "Max 파일"은 연결 없이도 쓴다(파일에서 읽음). 외부 구조가 없을 때의 배치는 그대로(탭 줄 없음) — 사람이 "Max 파일에서 원리 읽기"를 고른 뒤에만 탭이 생김
-  const maxFileAsked = useSyncExternalStore(maxFileTab.subscribe, maxFileTab.get)
-  const [maxFileSeen, setMaxFileSeen] = useState(0)
-  if (store && maxFileAsked !== maxFileSeen) { setMaxFileSeen(maxFileAsked); setTab('maxfile') }
-  if (!td && !blender && !ableton && !maxp && !(store && maxFileAsked > 0)) return <>{ours}</>
-  return <div className="structure-area">
-    <nav className="structure-tabs" aria-label="구조 고르기">
-      <button aria-pressed={tab === 'ours'} onClick={() => choose('ours')}>우리 구조</button>
-      {td && <button aria-pressed={tab === 'td'} onClick={() => choose('td')}>TouchDesigner 실제 구조</button>}
-      {blender && <button aria-pressed={tab === 'blender'} onClick={() => choose('blender')}>Blender 실제 구조</button>}
-      {ableton && <button aria-pressed={tab === 'ableton'} onClick={() => choose('ableton')}>Ableton 실제 구조</button>}
-      {maxp && <button aria-pressed={tab === 'max'} onClick={() => choose('max')}>Max 실제 구조</button>}
-      {store && <button aria-pressed={tab === 'maxfile'} onClick={() => choose('maxfile')} title="Max 패치 파일(.maxpat)에서 생성 관계를 읽어 작품에 넣기 — Max가 켜져 있지 않아도 돼요">Max 파일</button>}
-      {td && blender && <button aria-pressed={tab === 'combined'} onClick={() => choose('combined')}>결합 · TD ⇄ Blender</button>}
-    </nav>
-    <div className="structure-area-body" hidden={tab !== 'ours'}>{ours}</div>
-    {tab === 'maxfile' && store && <div className="structure-area-body"><MaxpatFileTaker store={store} onPrinciple={onPrinciple} /></div>}
-    {tab === 'combined' && td && blender && <div className="structure-area-body"><CombinedView /></div>}
-    {(tab === 'td' || tab === 'blender') && <div className="structure-area-body">{store && <PrincipleTaker key={`principle-${tab}`} source={tab} store={store} onPrinciple={onPrinciple} />}<TdStructureView key={tab} source={tab} onTear={onTear} want={want} /></div>}
-    {(tab === 'ableton' || tab === 'max') && <div className="structure-area-body"><BridgeLive k={tab} />{tab === 'ableton' && project && ableton && <LiveClipMaker project={project} ops={ableton.structure.ops} />}{tab === 'ableton' && project && ableton && store && <LiveGrooveTaker project={project} ops={ableton.structure.ops} store={store} />}{tab === 'ableton' && project && ableton && store && <LiveInputTaker project={project} ops={ableton.structure.ops} store={store} />}{tab === 'max' && maxp && store && project && <MaxRuleTaker ops={maxp.structure.ops} store={store} project={project} />}<TdStructureView key={tab} source={tab} onTear={onTear} want={want} /></div>}
-  </div>
-}
 
 /** 잇기 선 위의 작은 곡선 그림(누르면 Mapping 편집기가 옆에 펼쳐짐). */
 function MiniCurve({ route }: { route: Route }) {

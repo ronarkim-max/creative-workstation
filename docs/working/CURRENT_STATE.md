@@ -1,6 +1,18 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## APP-RUN-01 — Max·TD·Blender 뒤에서 실행·연결 유지 · '세부 수정'일 때만 편집 탭 (사용자 11-16 07:41 · 브랜치 `claude/app-tabs`)
+사용자 원문: "Max·TouchDesigner·Blender 탭 — 앱은 백그라운드에서 실행·연결을 유지해. 평소에는 결과만 보여주고, 해당 요소에서 '세부 수정'을 눌렀을 때만 관련 편집 탭을 열어. 탭을 닫아도 실행과 연결은 유지해."
+- 읽은 원문: DECISIONS_CURRENT의 BACKGROUND-BUILD-01·FOUR-01·COMBINE-01·E4-RESULT-Q 줄 · integrations/README(Max·TD 절)·blender-start.ps1·touchdesigner_autostart.py·blender_autostart.py 머리말(ZERO-TOUCH-CONNECT) · desktop/main.cjs IPC·picture/bridge 서버(connections-*.cjs) · StructureArea·pick 패널·bridges.ts · PK-16 주석("앱은 Blender·TD·Max에서 파일을 열지 않는다").
+- 데스크톱 `desktop/app-runner.cjs`: 사람이 누르면 앱을 **최소화 창**으로 켬(Windows `cmd /c start "" /min`, 창 숨김·떼어 냄) → 2초마다 그 앱 다리가 우리 서버에 붙어 있나 검사 → launching → connected ↔ reconnecting(화면에 알림 — 우리 포트는 앱이 켜질 때부터 계속 기다리고 앱 다리가 스스로 다시 붙음) → 오래 끊기면 다시 켜기(최대 3번, 켜기 기다림 45초·다시 잇기 10초) → failed(이유). 이미 켜져 있으면 이어 붙음(attach). 파일 인자 없음(TD·Blender는 자동 시작 다리로 붙음, Max만 저장소 다리 패치) — 사람 작품 원본을 열지 않음(PK-16과 같은 경계). '지키기 멈춤'도 앱을 끄지 않음(저장 안 된 작업 보호). IPC `cw:app-run-start|stop|status` + 알림 `cw:app-run-state|reconnect`.
+- 앱별 뒤에서 켜기 조사(기록, 실기기 미확인): 세 앱 모두 일반판에 "창 없는 실행"이 없거나 쓸 수 없음 — TD(TouchPlayer·무인 실행은 상용판) · Blender `-b`는 3D 화면이 없어 그림 다리가 못 그림(최소화 동안 다리의 '대신 그리기'에 기댐 — 안 되면 기존 describePictureStatus가 '최소화되어 그림이 멈춰요'라고 말함) · Max는 창 없는 실행 없음. → 최소화 창.
+- 화면: 구조 화면의 외부 앱 편집 탭은 **'세부 수정'을 누른 것만** 열림(`app/src/loop/edit-tabs.ts` — 화면 상태, 작품·Undo 아님). 결과 요소의 단추(고른 TD 점·Blender 물체의 "세부 수정", 결과 화면 "이 화면 세부 수정") → 그 앱 탭 열고 그 단계에 초점. 이어졌지만 안 연 앱은 탭 자리에 "<앱> 실제 구조 · 세부 수정". 열린 탭에는 × (`닫기 · <앱> 편집`) — 탭만 닫히고, 탭 줄 아래 "● <앱>" 연결 유지 띠는 그대로(받는 구조·값도 계속). 외부 연결 패널에 "뒤에서 켜기/지키기 멈춤" + 상태(`app-run-panel.tsx`). StructureArea는 크기 상한 때문에 `structure-area.tsx`로 나눔(td-structure-view 상한 48000 → 43000으로 내림).
+- 시험: desktop `app-runner.test.cjs` 13(켜기·이어 붙기·Max 다리 패치만·끊김 → 다시 잇기 · 오래 끊기면 다시 켜기 최대 3·기다리는 동안 안 켬·설치 안 됨·지키기 멈춰도 앱 안 끔·모르는 앱 거절·두 번 켜기·상태 알림·Windows start /min·앱별 기록) · shell.test 조용한 채널에 app-run 셋 추가(이유 주석) · ipc-parity(화면 형식 추가) · 단위 `structure-area.test.tsx` 5 · `app-run-panel.test.tsx` 3 · `edit-tabs.test.ts` 2 · e2e `app-run-tabs.spec.ts`(가짜 다리: 결과 화면엔 구조 탭 없음 → 구조에서도 편집 탭 없음·연결 유지 → 세부 수정 → 값 흐름 → 닫기 → 연결 유지·값 계속 → 다시 열면 새 값 · 실행/연결 함수는 켜질 때 startMax 한 번뿐).
+- 바꾼 시험(이름만): "구조에서 보기" → "세부 수정"(pick 패널 단추 이름이 바뀜 — 단위 3·e2e 2), "이 화면을 만드는 실제 구조 보기" → "이 화면 세부 수정"(e2e 1, 시험 제목은 그대로). 기존 탭을 누르던 시험은 그대로 통과(이어졌지만 안 연 앱 자리의 "… 실제 구조 · 세부 수정"을 같은 이름 앞부분으로 찾아 누름 → 탭이 열림).
+- 검사(이 브랜치): tsc 0 · 바꾼 파일 oxlint 경고만(예전 것) · 앱 밖(desktop·integrations) 통과 · 단위 1,884/1,886 — 실패 1 = arch 파일 크기 `e2e/artwork.spec.ts` 40,721 > 40,000(**기반 3b6ec04에서 이미 넘음** — PD-06 시험 고침에서 생김, 이 브랜치 아님) · 관련 화면 14파일 47/47.
+- 실기기: 요청 표 끝 행(뒤에서 실행·최소화 그림·다시 켜기·경로).
+- Philosophy fit: 결과 중심 기본 화면(편의)을 늘리면서 직접 편집 길(세부 수정 → 실제 구조 값 고치기)은 줄이지 않음 · 앱·연결이 탭과 독립이라 편집을 닫아도 결과·값 흐름이 끊기지 않음 · 사람 원본 파일은 열지 않음. 줄인 것: 이어진 앱 탭이 저절로 보이던 것 → 한 번 누름(사용자 요청 그대로).
+
 ## MUSIC-PRO — 음악 엔진 전문가 품질 1~9 (사용자 지시 11-15 22:36 · 브랜치 `claude/music-pro` · PR #105 위)
 사용자 원문: "모든걸 다 적용해 랄프루프로 돌리고 9번까지 다 적용되면 보고해 자러갈게" · "그냥 아홉개 다 병렬로 돌리자 빨리 끝나게".
 - 정본: `MUSIC_PRO_IMPLEMENTATION_20261115.md`(항목별 바뀐 곳·시험·측정·ASSUMPTION·남은 것).

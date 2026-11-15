@@ -1,0 +1,144 @@
+// APP-RUN-01 시험 — 외부 앱 뒤에서 켜 두기·연결 지키기 관리자(desktop/app-runner.cjs).
+// 등급: 상태 기계 단위(가짜 실행·가짜 검사·가짜 시계). 실제 TD·Blender·Max가 최소화 창으로 켜져 그림을 계속 보내는지는 실기기(USER_ACTION_QUEUE).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createAppRunner, windowsMinimizedLaunch, APPS, LAUNCH_GRACE_MS, RECONNECT_GRACE_MS, MAX_RELAUNCH } = require('./app-runner.cjs');
+
+function rig({ up = {}, installed = true } = {}) {
+  let t = 1000;
+  const launches = [], reconnects = [];
+  const r = createAppRunner({
+    now: () => t,
+    env: {},
+    integrations: 'C:\\cw\\integrations',
+    exists: () => installed,
+    launch: (app, exe, args) => { launches.push({ app, exe, args }); },
+    probe: async (app) => !!up[app],
+    reconnect: (app) => { reconnects.push(app); },
+  });
+  return { r, launches, reconnects, up, advance: (ms) => { t += ms; } };
+}
+
+test('켜기: 붙어 있지 않으면 최소화 창으로 켜고(launching) → 붙으면 connected', async () => {
+  const k = rig();
+  const res = await k.r.start({ app: 'blender' });
+  assert.equal(res.status, 'launching');
+  assert.equal(k.launches.length, 1);
+  assert.equal(k.launches[0].app, 'blender');
+  assert.deepEqual(k.launches[0].args, [], '원본 작품 파일을 열지 않음(자동 시작 다리로 붙음)');
+  k.up.blender = true; k.advance(2000); await k.r.tick();
+  const s = k.r.status().find((x) => x.app === 'blender');
+  assert.equal(s.state, 'connected');
+  assert.ok(s.lastOk);
+});
+
+test('이미 켜져 붙어 있으면 새로 켜지 않고 이어 붙음(attach)', async () => {
+  const k = rig({ up: { touchdesigner: true } });
+  const res = await k.r.start({ app: 'touchdesigner' });
+  assert.equal(res.status, 'attached');
+  assert.equal(k.launches.length, 0);
+});
+
+test('Max는 저장소 다리 패치만 엶', async () => {
+  const k = rig();
+  await k.r.start({ app: 'max' });
+  assert.equal(k.launches.length, 1);
+  assert.match(k.launches[0].args[0], /creative_workstation_bridge\.maxpat$/);
+});
+
+test('끊김 → reconnecting(우리 서버 다시 듣기) → 다시 붙으면 connected · 다시 켜지 않음', async () => {
+  const k = rig({ up: { max: true } });
+  await k.r.start({ app: 'max' });
+  k.up.max = false; k.advance(2000); await k.r.tick();
+  assert.equal(k.r.status().find((x) => x.app === 'max').state, 'reconnecting');
+  assert.deepEqual(k.reconnects, ['max']);
+  k.up.max = true; k.advance(2000); await k.r.tick();
+  const s = k.r.status().find((x) => x.app === 'max');
+  assert.equal(s.state, 'connected');
+  assert.equal(s.detail, '다시 이어짐');
+  assert.equal(k.launches.length, 0);
+});
+
+test('오래 끊기면 다시 켬(앱이 꺼졌을 수 있음) · 최대 횟수 넘으면 failed(이유)', async () => {
+  const k = rig({ up: { blender: true } });
+  await k.r.start({ app: 'blender' });
+  k.up.blender = false; k.advance(2000); await k.r.tick(); // reconnecting
+  k.advance(RECONNECT_GRACE_MS + 1); await k.r.tick(); // 다시 켜기 1
+  assert.equal(k.launches.length, 1);
+  assert.equal(k.r.status().find((x) => x.app === 'blender').state, 'launching');
+  for (let i = 1; i < MAX_RELAUNCH; i++) { k.advance(LAUNCH_GRACE_MS + 1); await k.r.tick(); }
+  assert.equal(k.launches.length, MAX_RELAUNCH, '켜기 기다림마다 한 번씩만(틱마다 켜지 않음)');
+  k.advance(LAUNCH_GRACE_MS + 1); await k.r.tick();
+  const s = k.r.status().find((x) => x.app === 'blender');
+  assert.equal(s.state, 'failed');
+  assert.match(s.detail, /다리/);
+});
+
+test('켜기 기다리는 동안(grace)에는 다시 켜지 않음', async () => {
+  const k = rig();
+  await k.r.start({ app: 'touchdesigner' });
+  for (let i = 0; i < 10; i++) { k.advance(2000); await k.r.tick(); }
+  assert.equal(k.launches.length, 1);
+});
+
+test('설치 안 됨 → failed(설치하지 않음, 경로 환경 변수 안내)', async () => {
+  const k = rig({ installed: false });
+  const res = await k.r.start({ app: 'max' });
+  assert.equal(res.status, 'not-installed');
+  assert.equal(k.launches.length, 0);
+  assert.match(k.r.status().find((x) => x.app === 'max').detail, /CW_MAX_EXE/);
+});
+
+test('지키기 멈춤(사람이 앱 끄기)도 앱 프로세스는 끄지 않음 — 저장 안 된 작업 보호', async () => {
+  const k = rig({ up: { blender: true } });
+  await k.r.start({ app: 'blender' });
+  const res = k.r.stop({ app: 'blender' });
+  assert.equal(res.status, 'stopped-watching');
+  assert.equal(k.r.status().find((x) => x.app === 'blender').state, 'off');
+  k.up.blender = false; k.advance(60_000); await k.r.tick();
+  assert.equal(k.launches.length, 0, '지키기를 멈춘 앱은 다시 켜지 않음');
+});
+
+test('모르는 앱은 거절', async () => {
+  const k = rig();
+  assert.equal((await k.r.start({ app: 'photoshop' })).status, 'rejected');
+  assert.equal((await k.r.start({ app: '__proto__' })).status, 'rejected');
+  assert.equal((await k.r.start(null)).status, 'rejected');
+  assert.equal(k.r.stop({ app: 'constructor' }).status, 'rejected');
+  assert.equal(k.launches.length, 0);
+});
+
+test('같은 앱 두 번 켜기 → 이미 지키는 중', async () => {
+  const k = rig();
+  await k.r.start({ app: 'max' });
+  const res = await k.r.start({ app: 'max' });
+  assert.equal(res.status, 'already');
+  assert.equal(k.launches.length, 1);
+});
+
+test('상태 알림(onStatus)이 바뀔 때마다 옴', async () => {
+  const k = rig();
+  const seen = [];
+  k.r.onStatus((s) => seen.push(s.find((x) => x.app === 'max').state));
+  await k.r.start({ app: 'max' });
+  k.up.max = true; k.advance(2000); await k.r.tick();
+  assert.deepEqual(seen.slice(-2), ['launching', 'connected']);
+});
+
+test('Windows 최소화 켜기: cmd start /min · 창 숨김 · 떼어 냄 · 다른 운영체제는 켜지 않음', () => {
+  const calls = [];
+  const fakeSpawn = (cmd, args, opts) => { calls.push({ cmd, args, opts }); return { unref() { calls.at(-1).unref = true; } }; };
+  windowsMinimizedLaunch(fakeSpawn, 'win32')('blender', 'C:\\B\\blender.exe', []);
+  assert.equal(calls[0].cmd, 'cmd.exe');
+  assert.deepEqual(calls[0].args.slice(0, 5), ['/d', '/c', 'start', '""', '/min']);
+  assert.equal(calls[0].args[5], 'C:\\B\\blender.exe');
+  assert.equal(calls[0].opts.detached, true);
+  assert.equal(calls[0].opts.shell, false);
+  assert.ok(calls[0].unref);
+  assert.throws(() => windowsMinimizedLaunch(fakeSpawn, 'linux')('max', '/x', []), /Windows/);
+});
+
+test('앱마다 뒤에서 켜는 방법이 적혀 있음(최소화 · 창 없는 실행을 쓰지 않는 까닭)', () => {
+  for (const a of Object.values(APPS)) assert.match(a.background, /최소화/);
+  assert.match(APPS.blender.background, /-b/);
+});

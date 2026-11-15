@@ -17,11 +17,11 @@ describe('고른 TD 점 → 그 단계를 구조에서 보기(R0-PICK-TRACE-02)'
   it('받은 구조에 있는 단계 줄에만 단추가 있고, 누르면 그 단계의 경로가 넘어간다', () => {
     const onShowPath = vi.fn()
     render(<TdPickPanel result={result} onClear={() => {}} onShowPath={onShowPath} structurePaths={new Set(['/project1/noise1', '/project1/out1'])} />)
-    expect(within(row('/project1/level1')).queryByRole('button', { name: '구조에서 보기' })).toBeNull() // 구조에 아직 없는 단계
-    fireEvent.click(within(row('/project1/out1')).getByRole('button', { name: '구조에서 보기' }))
+    expect(within(row('/project1/level1')).queryByRole('button', { name: '세부 수정' })).toBeNull() // 구조에 아직 없는 단계
+    fireEvent.click(within(row('/project1/out1')).getByRole('button', { name: '세부 수정' }))
     expect(onShowPath).toHaveBeenCalledTimes(1)
     expect(onShowPath).toHaveBeenCalledWith('/project1/out1')
-    fireEvent.click(within(row('/project1/noise1')).getByRole('button', { name: '구조에서 보기' }))
+    fireEvent.click(within(row('/project1/noise1')).getByRole('button', { name: '세부 수정' }))
     expect(onShowPath).toHaveBeenLastCalledWith('/project1/noise1')
   })
 
@@ -31,7 +31,7 @@ describe('고른 TD 점 → 그 단계를 구조에서 보기(R0-PICK-TRACE-02)'
     expect(document.querySelectorAll('li[data-path] button').length).toBe(0)
     expect(screen.getByTestId('td-pick-readonly')).toHaveTextContent('읽기만')
     expect(document.querySelectorAll('li[data-path]').length).toBe(3)
-    fireEvent.click(screen.getByRole('button', { name: '구조에서 보기' }))
+    fireEvent.click(screen.getByRole('button', { name: '세부 수정' }))
     expect(onShowStructure).toHaveBeenCalledTimes(1)
   })
 

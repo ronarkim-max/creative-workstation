@@ -5,6 +5,7 @@
  * 검증해 넘겨 준다. 여기서는 그것을 보관하고(가장 최근 하나), 화면에 그릴 노드·연결로 바꾼다.
  * 우리 쪽에서 TD에 무엇도 쓰지 않는다.
  */
+import { editTabs } from './edit-tabs.ts'
 export interface TdPar { name: string; label: string; value: string | number | boolean; mode: 'constant' | 'expression' | 'export' | 'bind'; expr?: string; /** TEAR-SEPARATE-01: 키프레임 곡선 표본 [프레임, 값][] — Blender 움직임 단계(ANIM)에만 */ keys?: [number, number][]; /** MAP-02: 그 프로그램이 선언한 조절 범위(있을 때만) */ range?: [number, number] }
 export interface TdOp { path: string; name: string; type: string; family: string; x: number; y: number; inputs: string[]; refs: string[]; pars: TdPar[]; /** CHOP 채널 이름(COMBINE-01, 있을 때만) */ chans?: string[] }
 /** TD 스냅숏과 Blender 스냅숏이 같은 모양(Blender: family OBJ·MOD·COMP). */
@@ -140,7 +141,8 @@ let tabRequest: { source: StructureSource; n: number; path?: string } | null = n
 const tabListeners = new Set<() => void>()
 export const structureTabRequest = {
   get: () => tabRequest,
-  open(source: StructureSource, path?: string) { tabRequest = { source, n: (tabRequest?.n ?? 0) + 1, ...(path ? { path } : {}) }; tabListeners.forEach((f) => f()) },
+  /** 결과 요소의 '세부 수정'(APP-RUN-01): 그 앱 편집 탭을 열고(editTabs) 그 탭으로 — 경로가 있으면 그 단계에 초점 */
+  open(source: StructureSource, path?: string) { editTabs.open(source); tabRequest = { source, n: (tabRequest?.n ?? 0) + 1, ...(path ? { path } : {}) }; tabListeners.forEach((f) => f()) },
   /** 그 번호의 요청이 실은 경로를 다 썼다(또는 버린다). 다른 번호(새 요청)는 건드리지 않는다. */
   settle(n: number) { if (!tabRequest || tabRequest.n !== n || tabRequest.path === undefined) return; tabRequest = { source: tabRequest.source, n }; tabListeners.forEach((f) => f()) },
   subscribe(f: () => void) { tabListeners.add(f); return () => { tabListeners.delete(f) } },
