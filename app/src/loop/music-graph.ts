@@ -3,12 +3,14 @@
  * 실시간(app/music-transport.ts)과 WAV(loop/music-render.ts)가 같은 변환을 쓴다.
  */
 import { moduleDef } from '../model/music-modules.ts'
+import { rackDef } from '../model/music-rack-defs.ts'
+import type { MusicRack } from '../model/music-rack.ts'
 import type { MusicSection } from '../model/music.ts'
 import { audibleTracks, seeded, tickToFrame, type PlanEvent } from './music-plan.ts'
 import { builtinPcm, type Pcm } from './music-samples.ts'
 
 export interface EngineModule { id: string; type: string; role: string; bypass: boolean; p: number[]; lo: number[]; hi: number[]; log: number[]; en: number[]; names: string[]; sample?: string; targets?: { mi: number; pi: number; amount: number }[]; source?: number }
-export interface EngineGraph { bpm: number; seg?: { tick: number; frame: number }; tracks: { id: string; gain: number; pan: number; send: number; audible: boolean; chain: EngineModule[] }[]; ret: { chain: EngineModule[]; level: number }; master: number; prevIds?: string[] }
+export interface EngineGraph { bpm: number; seg?: { tick: number; frame: number }; tracks: { id: string; gain: number; pan: number; send: number; audible: boolean; chain: EngineModule[]; rack?: EngineRack }[]; ret: { chain: EngineModule[]; level: number }; master: number; prevIds?: string[] }
 
 const dbLin = (db: number) => (db <= -60 ? 0 : Math.pow(10, db / 20))
 
@@ -29,9 +31,60 @@ export function engineGraph(music: MusicSection, seg?: { tick: number; frame: nu
   const audible = audibleTracks(music), idx = new Map(music.tracks.map((t, i) => [t.id, i]))
   return {
     bpm: music.bpm, ...(seg ? { seg } : {}), ...(prevIds ? { prevIds } : {}),
-    tracks: music.tracks.map((t) => ({ id: t.id, gain: dbLin(t.mix.gain), pan: t.mix.pan, send: t.mix.send, audible: audible.has(t.id), chain: t.chain.flatMap((m) => engineModule(m, t.chain, idx) ?? []) })),
+    tracks: music.tracks.map((t) => ({ id: t.id, gain: dbLin(t.mix.gain), pan: t.mix.pan, send: t.mix.send, audible: audible.has(t.id), chain: t.chain.flatMap((m) => engineModule(m, t.chain, idx) ?? []), ...(t.rack ? { rack: engineRack(t.rack) } : {}) })),
     ret: { chain: music.ret.chain.flatMap((m) => engineModule(m, music.ret.chain, idx) ?? []), level: music.ret.level },
     master: dbLin(music.master.gain),
+  }
+}
+
+export interface EngineRack {
+  policy: string
+  mods: { id: string; type: string; bypass: boolean; p: number[]; names: string[]; nin: number; nout: number; con: boolean[]; outCon: boolean[]; bus: number[]; stIn: boolean[]; stOut: boolean[]; inIx: Record<string, number>; outIx: Record<string, number>; sample?: string }[]
+  cables: { id: string; fm: number; fo: number; tm: number; ti: number; atten: number; offset: number; slew: number; shape: number; back: boolean }[]
+  order: number[]
+}
+const BUS_CODE: Record<string, number> = { pitch: 1, gate: 2, vel: 3, trig: 4, clock: 5 }
+
+/** 랙 → 엔진 표. 실행 순서 = 케이블 위상 정렬(줄·위치 순으로 동률 정리), 고리에 남은 모듈은 줄·위치 순 — 순서상 앞으로 가는 케이블은 back(한 구간 늦게 읽음) */
+export function engineRack(r: MusicRack): EngineRack {
+  const mods = r.modules.filter((m) => rackDef(m.type))
+  const mi = new Map(mods.map((m, i) => [m.id, i]))
+  const cables = r.cables.flatMap((c) => {
+    const fi = mi.get(c.from.m), ti = mi.get(c.to.m)
+    if (fi === undefined || ti === undefined) return []
+    const fd = rackDef(mods[fi]!.type)!, td = rackDef(mods[ti]!.type)!
+    const fo = fd.outs.findIndex((p) => p.id === c.from.p), tp = td.ins.findIndex((p) => p.id === c.to.p)
+    if (fo < 0 || tp < 0) return []
+    return [{ id: c.id, fm: fi, fo, tm: ti, ti: tp, atten: c.atten ?? 1, offset: c.offset ?? 0, slew: c.slew ?? 0, shape: c.shape ?? 0, back: false }]
+  })
+  const rank = (i: number) => { const m = mods[i]!; return m.row * 1000 + m.x }
+  const indeg = mods.map(() => 0), adj = mods.map(() => [] as number[])
+  for (const c of cables) if (c.fm !== c.tm) { indeg[c.tm]!++; adj[c.fm]!.push(c.tm) }
+  const order: number[] = [], done = new Set<number>()
+  const ready = mods.map((_, i) => i).filter((i) => indeg[i] === 0)
+  while (order.length < mods.length) {
+    if (!ready.length) { const rest = mods.map((_, i) => i).filter((i) => !done.has(i)).sort((a, b) => rank(a) - rank(b)); ready.push(rest[0]!) } // 고리: 줄·위치가 앞선 것부터 끊음
+    ready.sort((a, b) => rank(a) - rank(b))
+    const i = ready.shift()!
+    if (done.has(i)) continue
+    done.add(i); order.push(i)
+    for (const j of adj[i]!) { indeg[j]!--; if (indeg[j] === 0 && !done.has(j)) ready.push(j) }
+  }
+  const pos = new Map(order.map((i, k) => [i, k]))
+  for (const c of cables) c.back = pos.get(c.fm)! >= pos.get(c.tm)!
+  return {
+    policy: r.policy, order, cables,
+    mods: mods.map((m, i) => {
+      const d = rackDef(m.type)!
+      const hasIn = d.ins.map((p) => cables.some((c) => c.tm === i && c.ti === d.ins.indexOf(p)))
+      const bus = d.ins.map((p, k) => (!hasIn[k] && p.bus && r.policy === 'chassis' && !(m.unbus ?? []).includes(p.id) ? BUS_CODE[p.bus]! : 0))
+      return {
+        id: m.id, type: m.type, bypass: m.bypass, names: d.params.map((p) => p.id), p: d.params.map((p) => m.params[p.id] ?? p.def), nin: d.ins.length, nout: d.outs.length,
+        con: d.ins.map((_, k) => hasIn[k]! || bus[k]! > 0), outCon: d.outs.map((_, k) => cables.some((c) => c.fm === i && c.fo === k)), bus,
+        stIn: d.ins.map((p) => !!p.stereo), stOut: d.outs.map((p) => !!p.stereo), inIx: Object.fromEntries(d.ins.map((p, k) => [p.id, k])), outIx: Object.fromEntries(d.outs.map((p, k) => [p.id, k])),
+        ...(m.sample ? { sample: m.sample } : {}),
+      }
+    }),
   }
 }
 

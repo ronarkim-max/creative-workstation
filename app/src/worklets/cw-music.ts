@@ -5,12 +5,16 @@
  * 가져오는 것 없음 — 배포본은 assets/cw-music-worklet.js 파일로(vite.config cwWorklets).
  */
 import { musicDsp } from './music-dsp.ts'
+import { rackKernel } from './rack-dsp.ts'
+import { RACK_IMPLS_SRC } from './rack-impls.ts'
 
 export const MUSIC_WORKLET = `const musicDsp = ${musicDsp.toString()};
+const rackKernel = ${rackKernel.toString()};
+const RACK_IMPLS = ${RACK_IMPLS_SRC};
 class CwMusic extends AudioWorkletProcessor {
   constructor(options) {
     super(); const o = (options && options.processorOptions) || {}
-    this.epoch = o.epoch | 0; this.e = musicDsp(sampleRate, this.epoch); this.e.frame = currentFrame; this.stale = 0; this.last = currentFrame
+    this.epoch = o.epoch | 0; this.e = musicDsp(sampleRate, this.epoch, (r) => rackKernel(r, RACK_IMPLS)); this.e.frame = currentFrame; this.stale = 0; this.last = currentFrame
     this.port.onmessage = (m) => this.msg(m.data)
   }
   msg(d) {
@@ -23,6 +27,7 @@ class CwMusic extends AudioWorkletProcessor {
       case 'stop': this.e.stop(); break
       case 'sample': this.e.setSample(d.id, d.rate, d.ch); break
       case 'drop': this.e.dropSample(d.id); break
+      case 'probe': this.e.setProbe(d.track, d.probe); break
       case 'ping': this.port.postMessage({ kind: 'pong', epoch: this.epoch, frame: currentFrame, token: d.token }); break
     }
   }

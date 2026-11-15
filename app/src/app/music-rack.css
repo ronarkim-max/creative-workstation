@@ -1,0 +1,46 @@
+/* 음악 랙(MUSIC-RACK) — 기능 먼저의 첫 판. 디자인 마감(패널 그래픽·케이블 애니메이션)은 후속 */
+.rack-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; background: #0e0f12; }
+.rack-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 10px; border-bottom: 1px solid #2a2d35; }
+.rack-policy { color: #9aa; font-size: 12px; }
+.rack-scroll { flex: 1; min-height: 0; overflow: auto; position: relative; }
+.rack-inner { position: relative; min-width: max-content; padding: 8px; }
+.rack-row { display: flex; gap: 4px; align-items: stretch; min-height: 300px; margin-bottom: 8px; padding: 4px; background: #16181d; border: 1px solid #262a31; border-radius: 4px; }
+.rack-row::before { content: attr(aria-label); writing-mode: vertical-rl; transform: rotate(180deg); color: #667; font-size: 11px; padding: 2px; }
+.rack-panel { display: flex; flex-direction: column; flex: none; min-height: 320px; background: #1f2229; border: 1px solid #3a3f49; border-radius: 3px; overflow: hidden; font-size: 11px; color: #dde; }
+.rack-panel[data-bypass] { opacity: 0.55; }
+.rack-panel-head { display: flex; flex-direction: column; padding: 4px 5px 2px; border-bottom: 1px solid #333842; }
+.rack-panel-head small { color: #889; font-size: 10px; }
+.rack-panel-tools { display: flex; gap: 3px; padding: 2px 4px; align-items: center; }
+.rack-panel-tools button { font-size: 10px; padding: 0 4px; }
+.rack-params { flex: 1; max-height: 230px; overflow: auto; padding: 2px 4px; display: flex; flex-direction: column; gap: 2px; min-height: 0; }
+.rack-param { display: grid; grid-template-columns: 1fr; gap: 0; }
+.rack-param input[type=range] { width: 100%; }
+.rack-param input[type=number] { width: 64px; font-size: 10px; }
+.rack-jacks { border-top: 1px solid #333842; padding: 3px; background: #191b20; }
+.rack-jack-row { display: flex; flex-wrap: wrap; gap: 3px 4px; }
+.rack-jack-row[data-side=out] { border-top: 1px dashed #333; margin-top: 2px; padding-top: 2px; }
+.rack-jack-wrap { display: inline-flex; flex-direction: column; align-items: center; width: 24px; }
+.rack-jack { position: relative; z-index: 2; width: 22px; height: 22px; border-radius: 50%; border: 3px solid; background: #0a0b0d; color: #ccd; font-size: 10px; padding: 0; line-height: 1; cursor: crosshair; touch-action: none; }
+.rack-jack[data-side=out] { background: #2a2e36; }
+.rack-jack[data-want] { box-shadow: 0 0 0 2px #fff4; }
+.rack-jack[data-snap] { box-shadow: 0 0 0 3px #fff; }
+.rack-jack-label { font-size: 9px; color: #aab; white-space: nowrap; overflow: hidden; max-width: 30px; }
+.rack-bus { position: relative; z-index: 2; font-size: 9px; padding: 0 2px; line-height: 1.2; }
+.rack-bus[aria-pressed=false] { opacity: 0.4; text-decoration: line-through; }
+.rack-cables { z-index: 1; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.rack-cable-hit { stroke: transparent; stroke-width: 12; fill: none; pointer-events: stroke; cursor: pointer; }
+.rack-cable[data-sel] path:last-child { filter: drop-shadow(0 0 3px #fff); }
+.rack-foot { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 6px 10px; border-top: 1px solid #2a2d35; }
+.rack-scope { display: inline-flex; align-items: center; gap: 6px; background: #0a0b0d; padding: 2px 4px; border-radius: 3px; }
+.rack-scope-note { color: #889; font-size: 12px; }
+.rack-parity table { font-size: 11px; border-collapse: collapse; }
+.rack-parity td, .rack-parity th { padding: 1px 6px; border-bottom: 1px solid #222; }
+.rack-menu { position: fixed; right: 24px; top: 120px; z-index: 75; background: #1c1f26; border: 1px solid #556; border-radius: 6px; padding: 10px; display: flex; flex-direction: column; gap: 6px; max-height: 70vh; overflow: auto; min-width: 280px; }
+.rack-menu-cable { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; border-top: 1px solid #333; padding-top: 6px; }
+.rack-menu-cable input { width: 64px; }
+.rack-menu ul { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow: auto; }
+.rack-menu li { padding: 2px 6px; cursor: pointer; }
+.rack-menu li[aria-selected=true] { background: #2d4a6a; }
+.rack-coupe { padding: 2px 4px; }
+.rack-coupe canvas { width: 100%; height: 50px; background: #0a0b0d; }
+.rack-tresse { width: 100%; max-width: 220px; aspect-ratio: 1; margin: 2px auto; display: block; touch-action: none; }

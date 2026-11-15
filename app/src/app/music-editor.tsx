@@ -20,6 +20,8 @@ import { sessionSamples } from './music-transport.ts'
 import { musicTransport, newMusicId, type MusicApi } from './music-shared.ts'
 import { StepDetail } from './music-detail.tsx'
 import { ChainPanel } from './music-chain.tsx'
+import { RackView } from './music-rack.tsx'
+import { defaultRack } from '../model/music-rack.ts'
 import './music.css'
 
 export interface Sel { track: string; idx: number[]; anchor: number }
@@ -38,6 +40,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
   const [example, setExample] = useState<MusicExampleId>('basic')
   const [fromBar, setFromBar] = useState(1) // 재생·내보내기 시작 마디(보기 상태 — 작품에 저장 안 함)
   const [clip, setClip] = useState<StepClip | null>(null)
+  const [rackOf, setRackOf] = useState<string | null>(null) // 랙을 연 트랙(보기 상태)
   const [attrs, setAttrs] = useState<StepAttr[]>(['offset', 'velocity'])
   const transport = useSyncExternalStore((f) => musicTransport.subscribe(f), () => musicTransport.state)
   const report = useSyncExternalStore((f) => musicTransport.subscribe(f), () => musicTransport.report)
@@ -150,6 +153,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
 
   const trackProblems = (t: MusicTrack): string[] => {
     const out: string[] = []
+    if (t.rack) { if (!t.rack.cables.some((c) => t.rack!.modules.find((m) => m.id === c.to.m)?.type === 'out')) out.push('랙의 트랙 출력에 케이블이 없어 소리가 나지 않아요'); return out }
     const inst = t.chain.find((m) => moduleDef(m.type)?.role === 'inst')
     if (!inst) out.push('음원이 없어 소리가 나지 않아요')
     else if (inst.bypass) out.push('음원이 바이패스되어 소리가 나지 않아요')
@@ -188,6 +192,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
         <button className="music-close" onClick={onClose} aria-label="음악 편집 닫기">닫기</button>
       </div>
       {note && <div className="music-note" role="status">{note}</div>}
+      {rackOf && music.tracks.find((t) => t.id === rackOf)?.rack ? <RackView api={api} store={store} track={music.tracks.find((t) => t.id === rackOf)!} onClose={() => setRackOf(null)} /> :
       <div className="music-body">
         <div className="music-grid" ref={gridRef} aria-label="스텝 그리드">
           {!music.tracks.length && <p className="music-empty">빈 음악이에요. 위에서 트랙 종류를 고르고 "+ 트랙"을 누르세요(또는 예시를 고르고 예시 넣기).</p>}
@@ -196,7 +201,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
             return <div key={t.id} className="music-row" data-track={t.id} data-color={t.color} data-focus={chainTrack?.id === t.id || undefined}>
               <div className="music-head" onFocus={() => setFocusTrack(t.id)}>
                 <input className="music-name" aria-label={`트랙 ${ti + 1} 이름`} value={t.name} maxLength={80} onChange={(e) => apply((m) => updateTrack(m, t.id, { name: e.target.value }), '트랙 이름')} />
-                <span className="music-inst">{moduleDef(t.chain.find((m) => moduleDef(m.type)?.role === 'inst')?.type ?? '')?.label ?? '음원 없음'}</span>
+                <span className="music-inst">{t.rack ? '랙 패치' : moduleDef(t.chain.find((m) => moduleDef(m.type)?.role === 'inst')?.type ?? '')?.label ?? '음원 없음'}</span>
                 <label>길이<input type="number" aria-label={`${t.name} 길이`} min={1} max={64} value={t.length} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= 64) apply((m) => setLength(m, t.id, v, newMusicId), `길이 ${v} · ${t.name}`) }} /></label>
                 <select aria-label={`${t.name} 분할`} value={t.div} onChange={(e) => apply((m) => setDiv(m, t.id, e.target.value as TrackDiv), `분할 ${e.target.value} · ${t.name}`)}>{TRACK_DIVS.map((d) => <option key={d} value={d}>{d}</option>)}</select>
                 <button aria-pressed={t.mute} aria-label={`${t.name} 뮤트`} onClick={() => apply((m) => updateTrack(m, t.id, { mute: !t.mute }), `뮤트 · ${t.name}`)}>M</button>
@@ -205,6 +210,8 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
                 <button aria-label={`${t.name} 아래로`} disabled={ti === music.tracks.length - 1} onClick={() => apply((m) => moveTrack(m, t.id, 1), `순서 · ${t.name}`)}>↓</button>
                 <button aria-label={`${t.name} 복제`} onClick={() => apply((m) => duplicateTrack(m, t.id, newMusicId).music, `복제 · ${t.name}`)}>복제</button>
                 <button aria-label={`${t.name} 반전`} onClick={() => apply((m) => invertSteps(m, t.id), `반전 · ${t.name}`)}>반전</button>
+                <button aria-label={t.rack ? `${t.name} 랙` : `${t.name} 랙 만들기`} title={t.rack ? '이 트랙의 랙 열기(소리는 랙 패치가 냄)' : '기본 소리 패치로 랙을 만들어 열기(체인은 그대로 남음)'}
+                  onClick={() => { if (t.rack || apply((m) => ({ ...m, tracks: m.tracks.map((x) => (x.id === t.id ? { ...x, rack: defaultRack(newMusicId) } : x)) }), `랙 만들기 · ${t.name}`)) setRackOf(t.id) }}>{t.rack ? '랙' : '랙 만들기'}</button>
                 <button aria-label={`${t.name} 트랙 삭제`} onClick={() => { if (apply((m) => removeTrack(m, t.id), `트랙 삭제 · ${t.name}`)) { if (sel?.track === t.id) setSel(null); notify(`트랙 삭제 · ${t.name} — 실행 취소로 되돌릴 수 있어요`) } }}>삭제</button>
                 {probs.length > 0 && <span className="music-warn" role="note">{probs.join(' · ')}</span>}
               </div>
@@ -226,7 +233,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
           {selTrack && sel && <StepDetail api={api} track={selTrack} idx={sel.idx} attrs={attrs} setAttrs={setAttrs} clip={clip} onCopy={() => doCopy(selTrack.id, sel.idx)} onPaste={() => doPaste(selTrack.id, Math.min(...sel.idx))} />}
           {chainTrack && <ChainPanel api={api} track={chainTrack} />}
         </aside>
-      </div>
+      </div>}
     </div>
   )
 }

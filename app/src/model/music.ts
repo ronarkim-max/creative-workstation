@@ -6,6 +6,7 @@
  * 실행 상태(재생 위치·Fill 켬·예약 큐)는 여기 없다 — 작품 데이터와 따로.
  */
 import { MODULES, moduleDef, clampParam, type ModuleDef } from './music-modules.ts'
+import { rackProblems, type MusicRack } from './music-rack.ts'
 
 export const MUSIC_PPQ = 3840
 export const MUSIC_MAX_TRACKS = 64
@@ -78,6 +79,8 @@ export interface MusicTrack {
   chain: MusicModule[]
   /** 믹서: dB · 팬 -1..1 · 센드 0..1(포스트 페이더) */
   mix: { gain: number; pan: number; send: number }
+  /** 음악 랙(MUSIC-RACK): 있으면 이 트랙 소리는 체인 대신 랙의 케이블 패치가 낸다(체인은 그대로 남음) */
+  rack?: MusicRack
 }
 export interface MusicAsset {
   id: string
@@ -122,7 +125,7 @@ const isId = (v: unknown): v is string => typeof v === 'string' && ID_RE.test(v)
 const between = (v: unknown, lo: number, hi: number): boolean => isNum(v) && v >= lo && v <= hi
 const KEYS = {
   root: ['v', 'bpm', 'seed', 'bars', 'tracks', 'ret', 'master', 'assets'],
-  track: ['id', 'name', 'color', 'length', 'div', 'offset', 'pitch', 'velocity', 'gate', 'mode', 'mute', 'solo', 'steps', 'chain', 'mix'],
+  track: ['id', 'name', 'color', 'length', 'div', 'offset', 'pitch', 'velocity', 'gate', 'mode', 'mute', 'solo', 'steps', 'chain', 'mix', 'rack'],
   step: ['id', 'state', 'pitches', 'velocity', 'gate', 'tie', 'offset', 'prob', 'ratchet', 'cond', 'locks', 'lockOnly'],
   module: ['id', 'type', 'bypass', 'params', 'sample', 'targets', 'source'],
   asset: ['id', 'name', 'kind', 'builtin', 'file'],
@@ -233,6 +236,7 @@ export function musicProblems(value: unknown): string[] {
       }
     })
     checkModules(t.chain, `${at}.chain`, false)
+    if (t.rack !== undefined) out.push(...rackProblems(t.rack, `${at}.rack`, assetIds))
   })
   if (!isRec(value.ret) || !between(value.ret.level, 0, 2)) out.push('music.ret.level: 0..2')
   else checkModules(value.ret.chain, 'music.ret.chain', true)

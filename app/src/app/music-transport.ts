@@ -100,6 +100,7 @@ export class MusicTransport {
     if (d.kind === 'report') {
       const r = d as unknown as MusicReport & { applied: number[]; missedLog: number[] }
       this.report = r
+      if ((r as unknown as { probe?: number[] }).probe) this.probeData = (r as unknown as { probe: number[] }).probe
       for (let i = 0; i < r.applied.length; i += 3) this.applied.push({ note: this.ids.noteText.get(r.applied[i]!) ?? String(r.applied[i]), target: r.applied[i + 1]!, actual: r.applied[i + 2]!, epoch })
       for (let i = 0; i < r.missedLog.length; i += 3) this.missed.push({ note: this.ids.noteText.get(r.missedLog[i]!) ?? String(r.missedLog[i]), target: r.missedLog[i + 1]!, at: r.missedLog[i + 2]! })
       if (this.applied.length > 2000) this.applied.splice(0, this.applied.length - 2000)
@@ -107,6 +108,11 @@ export class MusicTransport {
       this.emit()
     }
   }
+  /** 스코프(MUSIC-RACK): 이 트랙 랙의 단자 하나를 처리기가 보고에 실어 보냄(모듈 순번·쪽 0 입력/1 출력·단자 순번). null이면 끔 */
+  probe: { track: string; probe: { m: number; side: number; port: number } | null } | null = null
+  /** 마지막으로 받은 스코프 표본(약 1024개, 오래된 것부터) */
+  probeData: number[] = []
+  setProbe(track: string, probe: { m: number; side: number; port: number } | null) { this.probe = { track, probe }; this.probeData = []; this.post({ kind: 'probe', track, probe }); this.emit() }
   private post(msg: Record<string, unknown>, transfer: Transferable[] = []) { this.node?.port.postMessage({ ...msg, epoch: this.epoch }, transfer) }
   private nowFrame(): number { return this.ctx ? Math.round(this.ctx.currentTime * this.ctx.sampleRate) : 0 }
   /** 지금 재생기가 아는 작품 음악(시험·화면 읽기) */
@@ -142,6 +148,7 @@ export class MusicTransport {
     this.seg = { tick: fromTick, frame: start }
     this.sendSamples(music)
     this.post({ kind: 'graph', graph: engineGraph(music, this.seg) })
+    if (this.probe) this.post({ kind: 'probe', ...this.probe })
     this.scheduledTo = fromTick
     this.state = 'playing'; this.error = ''
     this.schedule(fromTick)
