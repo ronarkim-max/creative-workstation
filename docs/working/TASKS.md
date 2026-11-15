@@ -60,7 +60,7 @@
 - [ ] FOUR-01 남은 것: "같이 받는 것" 체크 유지 · TD 시작 파일(CW_Start) 새 /cw_probe로 다시 설치(사용자 TD에서) · 앱 그림→TD를 작품 설정으로 저장할지(사용자 확인) · Claude가 외부 프로그램 노드까지 골라 짓기(AI 노드 목록에 외부 연결)
 - [ ] MAX-AUTO-RELOAD: Max가 바뀐 패치를 저절로 다시 열면 loadbang이 안 돌아 다리가 멈춤 — 다리 쪽에서 스스로 다시 시작하는 방법 찾기
 - [x] 오늘 프로토타입: 빈 작품에서 Claude가 짓기 → 적용 → 결과(소리·3D) → 뜯기 (실제 PC 앱 확인 2026-11-08 15:12)
-- [ ] AI 투입(사용자 2026-11-08, 기본 = 구조+결과): Laya 라우팅 → MAP-Elites → DDSP → Wekinator식·CLAP → 추가 재료(ACE-Step·RAVE·AudioSep·SAM 3·VGGT, "구조 없는 재료" 표시) — 11-16 부분(`AI_MODELS_IMPLEMENTATION_20261116.md`): 규칙 라우터(Laya 아님)+Laya 다리 · MAP-Elites · 학습 없는 DDSP · 재료 목록(설치 전). 남음: 실제 Laya·단일 LLM 측정(요청표 AI-1?·AI-2?) · Wekinator식·CLAP · 재료 설치
+- [ ] AI 투입(사용자 2026-11-08, 기본 = 구조+결과): Laya 라우팅 → MAP-Elites → DDSP → Wekinator식·CLAP → 추가 재료(ACE-Step·RAVE·AudioSep·SAM 3·VGGT, "구조 없는 재료" 표시) — 11-16 부분(`AI_MODELS_IMPLEMENTATION_20261116.md`): 규칙 라우터(Laya 아님)+Laya 다리 · MAP-Elites · 학습 없는 DDSP · 재료 목록(설치 전). 남음: 실제 Laya·단일 LLM 측정(요청표 40·41) · Wekinator식·CLAP · 재료 설치
 - [ ] AI 새 작품의 내보내기(WAV·Live 클립·Max 패치·저장)도 실제 앱에서 한 번씩 — 지금은 다른 작품에서만 확인
 - [ ] 마스터 플랜(PR #61) PD 순서: PD-00~08 첫 판·첫 조각 완료(PR #65, 각 `PD0x_*.md`) → 다음 PD-09 · PD-08 남은 것: 다른 노드·소리 샘플·사건 관계, 대응 규칙 고르기 · PD-07 남은 것: 그림·3D 쪽 새 계산 원리, 임의 코드(CODE-NODE-Q 답 필요)
 - [ ] real-app 버그 수정 순서: `BUGFIX_PLAN_20261106.md` 2절(STREAM-PICKER-REACH → EXT-UNKNOWN-NOTICE → RESUME-FLUSH·NODE-DRAG-015 확인 → AUTO-RECONNECT-CHECK)
