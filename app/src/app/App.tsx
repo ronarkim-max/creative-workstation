@@ -1,3 +1,4 @@
+import { openErrorMessage } from './open-error.ts'
 import { readSampleSched, setSchedEngine } from './sched-audio.ts'
 import { AppToTdRelay } from './app-to-td.ts'
 import { AudioSelect } from './audio-select.tsx'
@@ -372,7 +373,7 @@ function WorkspaceApp() {
       if (store.getSnapshot().gesture || store.getCommittedState().revision !== revision) {
         setError('파일을 읽는 동안 작품이 변경됐습니다. 변경을 보존했습니다. 필요하면 파일을 다시 여세요.'); return
       }
-      const result = parseProject(text); if (!result.ok) { setError(result.error.message); return }
+      const result = parseProject(text); if (!result.ok) { setError(openErrorMessage(result.error)); return }
       const replacement = createDocumentStore(result.document)
       if (mode === 'b' && experiment) setExperiment({ ...experiment, store: replacement })
       else { setOriginal(replacement); setExperiment(null); setMode('a') }

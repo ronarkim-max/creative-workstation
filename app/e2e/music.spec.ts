@@ -138,3 +138,25 @@ test('WAV 내보내기: 루프 길이 그대로의 스테레오 WAV + 이벤트 
   expect(peak).toBeGreaterThan(1000)
   await expect(page.getByRole('status').filter({ hasText: 'WAV 내보냄' })).toContainText('2마디 4.00초')
 })
+
+test('OPEN-ERROR-KO-01·BANNER-OVER-MUSIC·DIALOG-OVER-MUSIC(실제 Windows에서 찾음): 음악 편집을 연 채 깨진 파일을 열면 — 확인 창을 누를 수 있음 · 쉬운 말 안내 · 오류 띠는 비치지 않음(음악 줄이 글 위에 안 보임) · 지금 작품(음악)은 그대로', async ({ page }) => {
+  await page.goto('/?start=example')
+  await openMusic(page)
+  await addTrack(page, '킥(원샷)')
+  await page.getByRole('button', { name: /^킥 1번 스텝:/ }).click()
+  await page.getByLabel('작품 파일 열기').setInputFiles({ name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"creative-workstation","version":3,"document":{"name":"x","nodes":[{"id":"a"') })
+  // 확인 창은 음악 편집 위에 떠서 실제로 누를 수 있어야 함(예전엔 덮개 아래 깔림 — DIALOG-OVER-MUSIC)
+  const dlg = page.getByRole('alertdialog', { name: '저장하지 않은 변경' })
+  await expect(dlg).toBeVisible()
+  await dlg.getByRole('button', { name: '저장하지 않고 계속' }).click()
+  const banner = page.getByRole('alert').filter({ hasText: '파일을 열지 못했어요' })
+  await expect(banner).toBeVisible()
+  await expect(banner).toContainText('지금 작품은 그대로예요')
+  await expect(banner).toContainText('(원문: Not valid JSON')
+  const bg = await banner.evaluate((el) => el.ownerDocument.defaultView!.getComputedStyle(el).backgroundColor)
+  expect(bg).toMatch(/^rgb\(/) // rgba(...)면 뒤의 음악 편집 줄이 비쳐 글과 섞인다
+  // 띠가 음악 편집보다 위에 그려짐: 띠 가운데 점에서 맨 위 요소가 띠 안쪽
+  const top = await banner.evaluate((el) => { const r = el.getBoundingClientRect(); const hit = el.ownerDocument.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!hit && el.contains(hit) ? true : (hit ? `${hit.tagName}.${hit.className}` : 'none') }) // 다르면 맨 위 요소 이름
+  expect(top).toBe(true)
+  await expect(page.getByRole('button', { name: /^킥 1번 스텝: 켬/ })).toBeVisible() // 열기 실패가 지금 음악을 지우지 않음
+})
