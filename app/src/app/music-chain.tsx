@@ -3,7 +3,7 @@
  * 모듈 넣기·위아래·빼기·바이패스·초기화, 값(막대 + 숫자 — 같은 값·같은 명령), 샘플 고르기/가져오기/다시 연결, 조절 대상, 팔로워 원본 트랙.
  */
 import { useState } from 'react'
-import { BUILTIN_LABEL, BUILTIN_SAMPLES, addFileAsset, insertModule, moveModule, removeModule, resetModule, setBypass, setModuleFields, setModuleParam, updateTrack, takeBuiltin, type BuiltinSample } from '../model/music-edit.ts'
+import { BUILTIN_LABEL, BUILTIN_SAMPLES, addFileAsset, pruneAssets, insertModule, moveModule, removeModule, resetModule, setBypass, setModuleFields, setModuleParam, updateTrack, takeBuiltin, type BuiltinSample } from '../model/music-edit.ts'
 import { MODULES, fromUnit, moduleDef, toUnit, type ModuleParamDef } from '../model/music-modules.ts'
 import type { MusicModule, MusicTrack } from '../model/music.ts'
 import { readWav, sha256Hex } from '../loop/music-wav.ts'
@@ -33,7 +33,7 @@ function ModuleCard({ api, owner, m, chain, tracks }: { api: MusicApi; owner: Mu
       const bytes = new Uint8Array(await file.arrayBuffer()), pcm = readWav(bytes), sha = await sha256Hex(bytes)
       if (reconnect && asset?.file && asset.file.sha256 !== sha) api.notify(`다른 파일이에요(지문이 다름) — 이 파일로 바꿔 연결했어요: ${file.name}`)
       sessionSamples.set(sha, pcm)
-      apply((mm) => { const r = addFileAsset(mm, { name: file.name, bytes: bytes.byteLength, sha256: sha }, newMusicId); return setModuleFields(r.music, tid, m.id, { sample: r.assetId }) }, `샘플 가져오기 · ${file.name}`)
+      apply((mm) => { const r = addFileAsset(mm, { name: file.name, bytes: bytes.byteLength, sha256: sha }, newMusicId); return pruneAssets(setModuleFields(r.music, tid, m.id, { sample: r.assetId })) }, `샘플 가져오기 · ${file.name}`)
     } catch (e) { api.notify(`WAV를 못 읽었어요: ${e instanceof Error ? e.message : String(e)} — 작품은 그대로예요`) }
   }
   const targetables = chain.flatMap((x) => { const d = moduleDef(x.type); return d && x.id !== m.id && d.role !== 'note' ? d.params.filter((p) => !p.choices).map((p) => ({ x, p, d })) : [] })
@@ -48,7 +48,7 @@ function ModuleCard({ api, owner, m, chain, tracks }: { api: MusicApi; owner: Mu
     </div>
     <p className="music-does">{def.does}</p>
     {def.sample && <div className="music-sample">
-      <label>샘플<select aria-label={`${def.label} 샘플`} value={asset?.kind === 'builtin' ? `b:${asset.builtin}` : asset ? `a:${asset.id}` : ''} onChange={(e) => { const v = e.target.value; if (v.startsWith('b:')) apply((mm) => { const r = takeBuiltin(mm, v.slice(2) as BuiltinSample, newMusicId); return setModuleFields(r.music, tid, m.id, { sample: r.assetId }) }, '생성음 고르기'); else if (v.startsWith('a:')) apply((mm) => setModuleFields(mm, tid, m.id, { sample: v.slice(2) }), '샘플 고르기') }}>
+      <label>샘플<select aria-label={`${def.label} 샘플`} value={asset?.kind === 'builtin' ? `b:${asset.builtin}` : asset ? `a:${asset.id}` : ''} onChange={(e) => { const v = e.target.value; if (v.startsWith('b:')) apply((mm) => { const r = takeBuiltin(mm, v.slice(2) as BuiltinSample, newMusicId); return pruneAssets(setModuleFields(r.music, tid, m.id, { sample: r.assetId })) }, '생성음 고르기'); else if (v.startsWith('a:')) apply((mm) => setModuleFields(mm, tid, m.id, { sample: v.slice(2) }), '샘플 고르기') }}>
         {!asset && <option value="">없음</option>}
         {BUILTIN_SAMPLES.map((b) => <option key={b} value={`b:${b}`}>{BUILTIN_LABEL[b]}</option>)}
         {music.assets.filter((a) => a.kind === 'file').map((a) => <option key={a.id} value={`a:${a.id}`}>{a.name}{sessionSamples.has(a.file!.sha256) ? '' : ' (없음)'}</option>)}
