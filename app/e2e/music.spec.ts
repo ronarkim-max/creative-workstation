@@ -1,0 +1,113 @@
+/**
+ * MUSIC-V1 첫 경로(기본 명세 5절 1 · SEQ-01·06): 진짜 Chromium · 진짜 Web Audio(가짜 출력 장치) · 앱이 실제로 쓰는 처리기 파일(assets/cw-music-worklet.js).
+ * 빈 작품 → 음악 열기 → 트랙 추가(킥 원샷) → 스텝 클릭 → FM 베이스 트랙 추가 → 재생 → 처리기가 "실제 적용 프레임 = 목표 프레임"으로 답함 · 미터에 소리 →
+ * 정지(보이스 0) → 저장(내려받은 파일에 음악 칸) → 다시 열기 → 트랙·스텝·체인 그대로 → 다시 재생.
+ * 확인 못 함: 실제 Windows 장치 출력·청취 — 요청 표.
+ */
+import { expect, test } from './fixtures.ts'
+import { savedProjectBytes } from './save.ts'
+import type { Page } from '@playwright/test'
+
+type Probe = { transport: { applied: { note: string; target: number; actual: number }[]; missed: unknown[]; report: { voices: number; missed: number; meters: [string, number][] } | null; state: string; epoch: number } }
+const probe = (page: Page) => page.evaluate(() => { const t = (globalThis as unknown as { __cwMusic: Probe }).__cwMusic.transport; return { applied: t.applied.slice(), missed: t.missed.length, report: t.report, state: t.state, epoch: t.epoch } })
+
+async function openMusic(page: Page) {
+  await page.getByRole('button', { name: '음악', exact: true }).click()
+  await expect(page.getByRole('region', { name: '음악 편집' })).toBeVisible()
+}
+async function addTrack(page: Page, preset: string) {
+  await page.getByLabel('새 트랙 종류').selectOption({ label: preset })
+  await page.getByRole('button', { name: '트랙 추가' }).click()
+}
+
+test('@realtime 빈 작품 → 트랙 추가 → 스텝 → FM·원샷 실제 재생 → 저장·다시 열기', async ({ page }) => {
+  await page.goto('/?start=example') // 작품 시작(저장 단추가 보이게) — 음악 칸은 비어 있음
+  await openMusic(page)
+  await expect(page.getByText('빈 음악이에요')).toBeVisible()
+  await addTrack(page, '킥(원샷)')
+  for (const i of [1, 5, 9, 13]) await page.getByRole('button', { name: `킥 ${i}번 스텝: 끔` }).click()
+  await expect(page.getByRole('button', { name: /^킥 \d+번 스텝: 켬/ })).toHaveCount(4)
+  await addTrack(page, 'FM 베이스')
+  for (const i of [3, 7, 11]) await page.getByRole('button', { name: `FM 베이스 ${i}번 스텝: 끔` }).click()
+  // 강세(Alt+클릭)
+  await page.getByRole('button', { name: 'FM 베이스 15번 스텝: 끔' }).click({ modifiers: ['Alt'] })
+  await expect(page.getByRole('button', { name: 'FM 베이스 15번 스텝: 강세' })).toBeVisible()
+
+  await page.getByRole('button', { name: '재생' }).click()
+  await expect(page.getByRole('button', { name: '정지' })).toBeVisible()
+  await expect.poll(async () => (await probe(page)).applied.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(10)
+  const p = await probe(page)
+  expect(p.missed).toBe(0)
+  for (const a of p.applied) expect(a.actual).toBe(a.target)
+  // 두 트랙 모두 실제로 소리를 냄(엔진 미터 — 섞기 전 트랙 피크)
+  await expect.poll(async () => { const r = (await probe(page)).report; return r ? r.meters.filter(([, v]) => v > 0.01).length : 0 }, { timeout: 5000 }).toBe(2)
+  await page.getByRole('button', { name: '정지' }).click()
+  await expect.poll(async () => (await probe(page)).report?.voices ?? -1, { timeout: 5000 }).toBe(0)
+
+  // 저장 → 파일에 음악 칸
+  await page.getByRole('button', { name: '음악 편집 닫기' }).click()
+  await page.getByRole('button', { name: '구조', exact: true }).click() // 저장 단추는 편집 보기의 도구 막대에
+  const bytes = await savedProjectBytes(page)
+  const saved = JSON.parse(bytes.toString('utf8'))
+  expect(saved.music.tracks.map((t: { name: string }) => t.name)).toEqual(['킥', 'FM 베이스'])
+  expect(saved.music.tracks[1].steps[14].state).toBe('accent')
+
+  // 새로 열기(빈 작품) → 파일 열기 → 그대로 · 다시 재생
+  await page.goto('/?start=example')
+  await page.getByLabel('작품 파일 열기').setInputFiles({ name: 'music.v3.json', mimeType: 'application/json', buffer: bytes })
+  const dlg = page.getByRole('alertdialog', { name: '저장하지 않은 변경' }); if (await dlg.isVisible().catch(() => false)) await dlg.getByRole('button', { name: '저장하지 않고 계속' }).click()
+  await openMusic(page)
+  await expect(page.getByRole('button', { name: /^킥 \d+번 스텝: 켬/ })).toHaveCount(4)
+  await expect(page.getByRole('button', { name: 'FM 베이스 15번 스텝: 강세' })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'FM 베이스 모듈 FM 음원(2-오퍼레이터)' })).toHaveCount(0) // 체인은 고른 트랙만 — 킥이 먼저
+  await page.getByRole('textbox', { name: '트랙 2 이름' }).click()
+  await expect(page.getByRole('group', { name: 'FM 베이스 모듈 FM 음원(2-오퍼레이터)' })).toBeVisible()
+  await page.getByRole('button', { name: '재생' }).click()
+  await expect.poll(async () => (await probe(page)).applied.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(4)
+  for (const a of (await probe(page)).applied) expect(a.actual).toBe(a.target)
+  await page.getByRole('button', { name: '정지' }).click()
+})
+
+test('드래그 칠하기는 실행 취소 한 칸 · 트랙 복제·순서·삭제 · 실행 취소로 복원', async ({ page }) => {
+  await page.goto('/')
+  await openMusic(page)
+  await addTrack(page, '햇(원샷)')
+  const c = (i: number) => page.locator('[data-track] [data-step="' + i + '"]').first()
+  const a = await c(0).boundingBox(), b = await c(5).boundingBox()
+  await page.mouse.move(a!.x + a!.width / 2, a!.y + a!.height / 2); await page.mouse.down()
+  for (let i = 1; i <= 5; i++) { const bb = await c(i).boundingBox(); await page.mouse.move(bb!.x + bb!.width / 2, bb!.y + bb!.height / 2, { steps: 2 }) }
+  await page.mouse.move(b!.x + b!.width / 2, b!.y + b!.height / 2); await page.mouse.up()
+  await expect(page.getByRole('button', { name: /^햇 \d+번 스텝: 켬/ })).toHaveCount(6)
+  await page.getByRole('button', { name: '음악 실행 취소' }).click()
+  await expect(page.getByRole('button', { name: /^햇 \d+번 스텝: 켬/ })).toHaveCount(0)
+  await page.getByRole('button', { name: '음악 다시 실행' }).click()
+  await expect(page.getByRole('button', { name: /^햇 \d+번 스텝: 켬/ })).toHaveCount(6)
+  await page.getByRole('button', { name: '햇 복제' }).click()
+  await expect(page.getByRole('button', { name: /^햇 복제 \d+번 스텝: 켬/ })).toHaveCount(6)
+  await page.getByRole('button', { name: '햇 복제 위로' }).click()
+  await expect(page.getByRole('textbox', { name: '트랙 1 이름' })).toHaveValue('햇 복제')
+  await page.getByRole('button', { name: '햇 트랙 삭제' }).click()
+  await expect(page.getByRole('textbox', { name: '트랙 2 이름' })).toHaveCount(0)
+  await page.getByRole('button', { name: '음악 실행 취소' }).click()
+  await expect(page.getByRole('textbox', { name: '트랙 2 이름' })).toHaveValue('햇')
+})
+
+test('키보드: 방향키 이동 · Space 켜기 · A 강세 · Shift 범위 · Delete 지우기(앱 단축키 C·L이 끼어들지 않음)', async ({ page }) => {
+  await page.goto('/')
+  await openMusic(page)
+  await addTrack(page, '스네어(원샷)')
+  await page.getByRole('button', { name: '스네어 1번 스텝: 끔' }).focus()
+  await page.keyboard.press('Space')
+  await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('a')
+  await expect(page.getByRole('button', { name: '스네어 1번 스텝: 켬' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '스네어 3번 스텝: 강세' })).toBeVisible()
+  await page.keyboard.press('c'); await page.keyboard.press('l')
+  await expect(page.getByRole('region', { name: '음악 편집' })).toBeVisible()
+  await page.keyboard.press('Shift+ArrowLeft'); await page.keyboard.press('Shift+ArrowLeft')
+  await expect(page.getByRole('heading', { name: '스네어 1~3번 (3칸)' })).toBeVisible()
+  await page.keyboard.press('Delete')
+  await expect(page.getByRole('button', { name: /^스네어 \d+번 스텝: (켬|강세)/ })).toHaveCount(0)
+  // 입력 칸에서는 전역 단축키가 가로채지 않음
+  await page.getByRole('textbox', { name: '트랙 1 이름' }).fill('스네어a')
+  await expect(page.getByRole('textbox', { name: '트랙 1 이름' })).toHaveValue('스네어a')
+})

@@ -60,7 +60,7 @@ describe('Q-14 작품 CLI: GUI와 같은 함수', () => {
     const r = run('capabilities', '--json')
     expect(r.status).toBe(0)
     const caps = JSON.parse(r.stdout) as { ops: Record<string, { args: string; does: string }>; executors: Record<string, string> }
-    expect(Object.keys(caps.ops).sort()).toEqual(['edge.connect', 'edge.disconnect', 'link.blenderToTd.set', 'link.mix.set', 'link.route.add', 'link.route.remove', 'link.route.update', 'node.add', 'node.code.set', 'node.js.set', 'node.move', 'node.remove', 'node.rename', 'param.set', 'timing.set'])
+    expect(Object.keys(caps.ops).sort()).toEqual(['edge.connect', 'edge.disconnect', 'link.blenderToTd.set', 'link.mix.set', 'link.route.add', 'link.route.remove', 'link.route.update', 'music.set', 'node.add', 'node.code.set', 'node.js.set', 'node.move', 'node.remove', 'node.rename', 'param.set', 'timing.set'])
     expect(caps.executors['web-audio']).toBe('실제 소리(Web Audio)')
   })
   it('CW-700 capabilities: 더할 수 있는 노드(화면과 같은 목록)·effect·단위 · TD/Blender/Max는 CLI에서 "모름"(있다고 가정하지 않음)', async () => {

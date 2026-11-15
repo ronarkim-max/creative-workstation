@@ -30,6 +30,7 @@ const STORAGE: Record<string, string> = {
 const EXECUTORS: Record<string, string> = {
   "Worker:js-box": '자유 코드 격리 상자 하나(화면·내보내기·다시 계산이 같은 상자 파일)',
   'AudioWorklet:cw-tap': '소리 듣기 탭(들린 소리 기록)', 'AudioWorklet:cw-expr-voice': '식 소리(WebAssembly) 한 목소리 처리기', 'AudioWorklet:cw-sched-fm': 'FM 소리 한 목소리 + 샘플 번호 예약(31번 사용자 결정 11-15 · 스위치 켤 때만 — 기존 FM 목소리를 대신하는 것이지 새 기능 엔진이 아님)',
+  'AudioWorklet:cw-music': '작품 안 음악(MUSIC-V1 사용자 확정 11-15 · PR #103): 스텝 시퀀서 트랙들의 음원·효과·믹서를 목표 프레임에 — WAV 내보내기와 같은 엔진 함수(music-dsp.ts). 앱 FM 목소리와 섞지 않음',
 }
 const INDEXED_DB = ['라이브러리 파일 저장소(library-backend) — 라이브러리와 같은 내용의 저장 자리']
 /** 결과 계산 한 바퀴 = SimLive 하나(책임 지도 "결과 계산 한 바퀴"). 그것을 새로 만드는 곳 = 같은 엔진을 다른 목적으로 돌리는 곳 */

@@ -2,6 +2,7 @@
 // Q-14 완료 기준 / Q-27 5항: 같은 작품 + 같은 명령을 세 길(사람 조작=문서 저장소, CLI, AI 제안)로 넣으면
 // 결과 내용·오류 코드·되돌리기 결과가 같아야 한다. 시험 등급: unit/CLI (실제 앱 아님).
 import { spawnSync } from 'node:child_process'
+import { emptyMusic } from '../src/model/music.ts'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -65,6 +66,7 @@ const VALID: Record<OpType, Op[]> = {
   'link.mix.set': [{ type: 'link.mix.set', args: { mix: { ...defaultMixSpec(), mode: 'layer', opacity: 0.5 } } }],
   'link.blenderToTd.set': [{ type: 'link.blenderToTd.set', args: { on: false } }],
   'timing.set': [{ type: 'timing.set', args: { timing: { on: true, bpm: 96, beatsPerBar: 3 } } }],
+  'music.set': [{ type: 'music.set', args: { music: { ...emptyMusic(7), bpm: 127 } } }],
 }
 
 /** 틀린 명령(아무것도 바뀌면 안 됨). */

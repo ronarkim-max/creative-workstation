@@ -67,6 +67,7 @@ import { ResultStage } from './result-stage.tsx'
 import { ManualPanel } from './manual-panel.tsx'
 import { ResultTools, FloatingTools, ToolTarget, OPEN_TOOL_EVENT } from './result-tools.tsx'
 import type { PanelId } from './dock-model.ts'
+import { setMusicStore } from './music-store.ts'
 import { TraceRecorder } from '../loop/trace.ts'
 import { CAPTURE_LENGTHS, type CaptureLength } from '../loop/capture.ts'
 import { addPrinciple, principleCapNote, type LibraryItem } from '../loop/library.ts'
@@ -144,7 +145,7 @@ function WorkspaceApp() {
   const [original, setOriginal] = useState(() => { const s = (() => { try { return new URLSearchParams(window.location.search).get('start') } catch { return null } })(); return createDocumentStore(s === 'sim' ? simExampleProject() : s === 'work1' ? firstArtworkProject() : createSeedProject()) })
   const [experiment, setExperiment] = useState<Experiment | null>(null)
   const [mode, setMode] = useState<'a' | 'b'>('a'), [generation, setGeneration] = useState(0)
-  const store = mode === 'b' && experiment ? experiment.store : original
+  const store = mode === 'b' && experiment ? experiment.store : original; setMusicStore(store)
   // 잡은 것이 이번 실행에서 어느 버전에서 잡혔는지(버전 나무의 부모). 이전 실행에서 잡은 것은 모름.
   const captureOrigin = useRef(new Map<string, string | null>())
   const loadRequest = useRef(0), activeStore = useRef(store)
