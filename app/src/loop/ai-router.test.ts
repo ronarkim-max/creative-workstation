@@ -49,6 +49,17 @@ describe('AI-ROUTER-01 LLM 아닌 라우터(규칙 — Laya 아님)', () => {
     expect((await route('더 밝게', {}, boom)).fallbackNote).toMatch(/Laya 오류/)
   })
 
+  it('LAYA-HYBRID-01: 규칙이 확신하면 규칙(Laya는 나란히 alt) · 규칙이 애매할 때만 Laya가 고름', async () => {
+    const lay: LayaProvider = { classify: async () => ({ status: 'ok', id: 'explore', score: 0.9, model: 'laya-test' }) }
+    const sure = await route('더 밝게', {}, lay) // 규칙이 확신하는 글
+    expect(ruleRoute('더 밝게').escalated).toBe(false)
+    expect(sure.router).toBe('rules'); expect(sure.type).toBe('tune')
+    expect(sure.alt).toMatchObject({ router: 'laya', type: 'explore', confidence: 0.9 })
+    const vague = await route('아무 글', {}, lay) // 규칙 단서 없음
+    expect(ruleRoute('아무 글').escalated).toBe(true)
+    expect(vague.router).toBe('laya'); expect(vague.type).toBe('explore'); expect(vague.alt).toMatchObject({ router: 'rules', type: 'open' })
+  })
+
   it('재료 모델은 모두 "설치 전 · 결과만" — 구조라고 하지 않음', () => {
     expect(MATERIAL_MODELS.map((m) => m.id).sort()).toEqual(['ace-step', 'audiosep', 'rave', 'sam3', 'vggt'])
     for (const m of MATERIAL_MODELS) { expect(m.status).toBe('not-installed'); expect(m.notStructure.length).toBeGreaterThan(5) }

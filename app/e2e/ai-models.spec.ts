@@ -41,11 +41,16 @@ test('가짜 데스크톱 AI 모델: 찾은 모델 카드 · 역할별 자동 ·
   expect(await page.evaluate(() => (globalThis as any).__roleSets)).toEqual([['code', 'cli:claude']])
   // 라우팅 역할에는 Laya·규칙만 고를 수 있음
   await expect(panel.getByLabel('작업 유형·도구 고르기 모델').locator('option')).toHaveText(['자동', 'Laya — laya-multilingual', '규칙 라우터(앱 안 · Laya 아님)'])
-  // 라우터: Laya 답 + 같은 글의 규칙 답 나란히
+  // 라우터(LAYA-HYBRID-01 — 11-16 실측으로 정함): 규칙이 확신하는 글은 규칙이 고르고 Laya 답은 나란히
   await page.getByLabel('AI에게 요청할 변경').fill('더 밝게 해줘')
   await page.getByRole('button', { name: '라우터로 도구 고르기' }).click()
   const status = page.getByRole('status').filter({ hasText: '도구:' })
+  await expect(status).toContainText('규칙이 확신 — Laya는 다양하게 탐색 0.82')
+  await expect(page.getByLabel('Laya 답(나란히)')).toContainText('Laya는 다양하게 탐색 — 다르게 봄')
+  // 규칙 단서가 없는 글은 Laya가 고르고 규칙 답이 나란히
+  await page.getByLabel('AI에게 요청할 변경').fill('음 그냥 이 느낌으로')
+  await page.getByRole('button', { name: '라우터로 도구 고르기' }).click()
   await expect(status).toContainText('MAP-Elites 탐색')
-  await expect(status).toContainText('Laya(laya-multilingual) 골랐음 0.82')
-  await expect(page.getByLabel('규칙 라우터 답(나란히)')).toContainText('앱 안 규칙 라우터는 값 고치기 — 다르게 봄')
+  await expect(status).toContainText('규칙이 애매 → Laya(laya-multilingual) 골랐음 0.82')
+  await expect(page.getByLabel('규칙 라우터 답(나란히)')).toContainText('앱 안 규칙 라우터는 열린 창작·코드 작성')
 })

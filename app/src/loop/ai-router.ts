@@ -60,7 +60,7 @@ export interface RouteDecision {
   /** 고르는 데 걸린 시간(ms) */
   ms: number
   /** AI-MODELS-02: Laya가 답했을 때 같은 글에 대한 규칙 라우터 답(나란히 — 이득 비교·사람이 보고 고름). 규칙만 썼으면 없음 */
-  alt?: { router: 'rules'; type: TaskType; confidence: number; reason: string }
+  alt?: { router: 'rules' | 'laya'; type: TaskType; confidence: number; reason: string }
   /** Laya가 준 유형별 확률(있으면) */
   scores?: Partial<Record<TaskType, number>>
 }
@@ -129,21 +129,30 @@ const TASK_IDS = new Set<string>(LAYA_LABELS.map((l) => l.id))
 /** Laya 확신 문턱: 고른 유형의 확률이 이보다 낮으면 열린 창작(LLM)으로 — 7개 중 하나라 무작위 = 0.14 */
 export const LAYA_ESCALATE_BELOW = 0.5
 
-/** 라우팅: Laya가 있으면 Laya, 꺼졌거나 이상한 답이면 규칙 라우터(이유를 남김) */
+/**
+ * 라우팅(LAYA-HYBRID-01, 11-16 실측으로 정함): 규칙이 확신하면 규칙, 규칙이 애매하거나 단서가 없을 때(열린 창작으로 넘길 판) Laya에 물음.
+ * 실측(사용자 PC, laya 0.4.34 · 47문장 과제 묶음 · 규칙은 같은 묶음에 맞춰 만들어서 규칙에 유리함): 규칙 95.7% · Laya 단독 66.0% · 이 섞기 97.9%(dev 100% · held 95%).
+ * Laya는 늘 같이 묻고(약 80~140 ms, CPU) 그 답을 alt로 남김 — 어느 쪽이 골랐는지 화면에 나란히(이득 비교 기록).
+ */
 export async function route(text: string, ctx: RouteContext = {}, laya?: LayaProvider | null, now: () => number = () => Date.now()): Promise<RouteDecision & { fallbackNote?: string }> {
   if (laya) {
     const t0 = now()
+    const rules = ruleRoute(text, ctx)
     try {
       const r = await laya.classify({ text, labels: LAYA_LABELS })
       if (r.status === 'ok' && TASK_IDS.has(r.id)) {
-        let type = r.id as TaskType
-        if (type === 'route' && !ctx.canRoute) type = 'structure'
-        const escalated = r.score < LAYA_ESCALATE_BELOW
-        if (escalated) type = 'open'
+        let ltype = r.id as TaskType
+        if (ltype === 'route' && !ctx.canRoute) ltype = 'structure'
+        const lowLaya = r.score < LAYA_ESCALATE_BELOW
         const ms = now() - t0
-        const rules = ruleRoute(text, ctx)
         const scores = r.scores ? Object.fromEntries(Object.entries(r.scores).filter(([k]) => TASK_IDS.has(k))) as Partial<Record<TaskType, number>> : undefined
-        return { type, tool: TOOL_OF[type], confidence: r.score, router: 'laya', reason: `Laya(${r.model}) ${escalated ? `확신 낮음(${r.score.toFixed(2)}) → 열린 창작(LLM)` : `골랐음 ${r.score.toFixed(2)}`}`, escalated, ms,
+        if (!rules.escalated) {
+          // 규칙이 확신 — 규칙을 쓰고 Laya 답은 나란히
+          return { ...rules, ms, reason: `${rules.reason} (규칙이 확신 — Laya는 ${TASK_LABEL[ltype]} ${r.score.toFixed(2)})`,
+            alt: { router: 'laya', type: lowLaya ? 'open' : ltype, confidence: r.score, reason: `Laya(${r.model})` }, ...(scores ? { scores } : {}) }
+        }
+        const type: TaskType = lowLaya ? 'open' : ltype
+        return { type, tool: TOOL_OF[type], confidence: r.score, router: 'laya', reason: `규칙이 애매 → Laya(${r.model}) ${lowLaya ? `확신 낮음(${r.score.toFixed(2)}) → 열린 창작(LLM)` : `골랐음 ${r.score.toFixed(2)}`}`, escalated: lowLaya, ms,
           alt: { router: 'rules', type: rules.type, confidence: rules.confidence, reason: rules.reason }, ...(scores ? { scores } : {}) }
       }
       const note = r.status === 'off' ? `Laya 꺼짐: ${r.note}` : `Laya 답이 목록 밖(${r.id})`

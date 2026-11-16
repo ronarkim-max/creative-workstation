@@ -71,3 +71,15 @@ test('Laya scores: 준 유형의 0..1만 받음 · 목록 밖 유형 점수·범
     try { await assert.rejects(fresh(f.port).layaClassify({ text: 'x', labels: LABELS })); } finally { f.srv.close(); }
   }
 });
+
+test('실제 Laya 실행기 답(11-16 사용자 PC integrations/laya/server.py · laya 0.4.34에서 받은 그대로)을 다리가 받음', async () => {
+  // 사용자 PC에서 기록한 실제 답 한 줄(check.json) — 덧붙은 열쇠(ms·decision_confidence)는 무시, scores는 보낸 유형만
+  const real = { id: 'structure', score: 0.922, model: 'laya/multilingual', ms: 97.0, decision_confidence: 0.7528, scores: { value: 0.0494, structure: 0.922, explore: 0.0089, open: 0.0196 } };
+  const labels = ['value', 'structure', 'explore', 'open'].map((id) => ({ id, description: id }));
+  const f = await fakeLaya((_q, res) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(real)); });
+  try {
+    const r = await fresh(f.port).layaClassify({ text: '드럼 트랙에 딜레이를 연결해 줘', labels });
+    assert.equal(r.status, 'ok'); assert.equal(r.id, 'structure'); assert.equal(r.score, 0.922); assert.equal(r.model, 'laya/multilingual');
+    assert.deepEqual(r.scores, real.scores);
+  } finally { f.srv.close(); }
+});

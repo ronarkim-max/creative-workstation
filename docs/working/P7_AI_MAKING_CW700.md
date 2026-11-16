@@ -20,7 +20,7 @@
 | 703 | PARTIAL(첫 조각) — **CODE-NODE-Q 대기** | **식 노드**: 작품 안에 글로 쓴 계산 규칙(x·t·함수·조건). 자바스크립트 실행 없음(자체 해석기, 크기 상한). `node.code.set` 명령(틀린 식 거절, 실행 취소 한 칸, effect 자동 pure/reads-time), Inspector 편집기(틀린 곳 표시). 식 한 줄 바꾸면 실제 소리 엔진이 받는 변조 지수가 바뀜(unit) · 화면 편집 e2e. **없음**: 상태(이전 값), 오디오 샘플 단위 DSP, GLSL·JS·WASM — 새 보안 경계라 사용자 승인 필요 | unit + e2e + 화면 확인 |
 | 704 | PARTIAL(남은 것: 실제 모델) | `planWithRepair`: 문제 목록을 다시 주고 최대 3번(화면, 상한 5), 같은 답·같은 문제면 멈춤(no-progress), 모델 부르기 실패는 다시 안 부름, 판정은 명령·실행 판정(AI 자기 점수 안 받음). 화면 경로에 붙음(PK-12). **이번(11-16)**: 시도·부름·시간·멈춘 이유·사람이 한 일을 **AI 실행 기록**(`loop/ai-run-log.ts`, CW-706 run manifest — 토큰·돈은 다리가 알려 주지 않아 unknown)으로 남기고 화면에서 JSON 내보내기. **없음**: 실패한 셰이더·DSP를 실제 모델이 고치기 | unit + e2e(가짜 답) |
 | 705 | DONE(기록) | 아래 표 — 차용한 기법, 코드 가져오기 없음, 새 의존성 없음 | 문서 |
-| 706 | PARTIAL(11-16) | 비LLM 쪽 이득 측정(라우터·MAP-Elites vs 무작위·DDSP vs 기준선 — `AI_MODELS_IMPLEMENTATION_20261116.md`) · 단일 LLM 쪽은 스크립트만(`tools/ai-gain-bench.ts --llm`, 사용자 PC). TD·Max·Blender 과제 A/B/C는 여전히 실제 앱 필요 | unit + 측정 스크립트 |
+| 706 | PARTIAL(11-16) | **실제 Laya 측정(사용자 PC)**: 규칙 95.7% · Laya 단독 66.0% · 섞기 97.9%(규칙에 유리한 묶음 — 정직 표시) → 라우터 섞기로. 비LLM 쪽 이득 측정(라우터·MAP-Elites vs 무작위·DDSP vs 기준선 — `AI_MODELS_IMPLEMENTATION_20261116.md`) · 단일 LLM 쪽은 스크립트만(`tools/ai-gain-bench.ts --llm`, 사용자 PC). TD·Max·Blender 과제 A/B/C는 여전히 실제 앱 필요 | unit + 측정 스크립트 |
 | 707 | PARTIAL(11-16) | 라우터는 LLM 앞에서 고르기만·확신 낮으면 LLM으로 · LLM끼리 고리 없음 · 탐색 이득이 작다는 측정을 그대로 적음. 실제 Laya·재료 모델 미탑재 | unit |
 
 ## CW-705 차용한 기법 (이번 P3~P7)

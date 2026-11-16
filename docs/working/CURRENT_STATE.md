@@ -1,6 +1,13 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## 11-16 AI 협업 묶음 (사용자 10:07 · 브랜치 `claude/ai-collab-20261116`, #108 위)
+사용자 원문: "ai 도입 부분을 더 업그레이드 하자. 깃허브에 설계된대로 만들어 일단. 그리고 라야 설치해 컴퓨터유즈로. 그리고 다른 ai 모델도 추가시키고 곳곳에 ai 활용이 가능하게 만들어놔. ai와 완벽한 협업이 가능하게 만들어"
+- 갈래 넷(병렬) + 메인: A 설계대로(CW-701 비용·권한 경계 · 변경 전 계획 카드 · AI 실행 기록 — 나머지 701/702/704 고리는 이미 있었음을 코드로 확인해 P7 표 고침) · B 역할별 모델 고르기(Ollama·구독 CLI·Laya 찾기, 자동/사람이 고름, 모델 카드) · C 어디서든 "AI와 함께"(선택 문맥 → 같은 제안·검토·부분 채택·충돌·Undo·공통 활동 기록; 구조 노드·음악 스텝·체인 모듈·랙 모듈·결과 요소·외부 앱 탭) · D Wekinator식 '배운 대응' 노드(kNN·선형·작은 MLP, 예·가중치까지 작품 안 숫자로 뜯어 고침) · 특징 검색(CLAP 아님).
+- 메인: **사용자 PC에 실제 Laya 설치·실행·측정**(`AI_MODELS_IMPLEMENTATION_20261116.md` 끝 절) — Laya 단독 66% vs 규칙 96% vs 섞기 98%(규칙에 유리한 묶음) → 라우터를 섞기로(LAYA-HYBRID-01). 요청표 40 해결.
+- 읽은 원문: 각 갈래 절(아래) · Laya 모델 카드(Hugging Face, WebFetch) · probe/check/bench 실측 JSON.
+- Philosophy fit: AI는 어디서나 같은 길로 제안만, 사람이 골라 고쳐 채택·Undo · 사람 편집을 몰래 덮지 않음 · 배운 대응도 숫자로 뜯기 · 라벨 정직(규칙/Laya/특징 검색 · CLAP 아님) · 종량제 그대로 막힘. 줄인 것 없음.
+
 ## AI 갈래 A — 설계대로(CW-701·702·704) 마무리 (브랜치 `claude/ai-loop`, 11-16)
 사용자 원문(11-16 10:07): "ai 도입 부분을 더 업그레이드 하자. 깃허브에 설계된대로 만들어 일단. …"
 - 읽은 원문: 마스터 플랜(PR #61 `MASTER_EXECUTION_PLAN_20261106.md`) CW-700~707 절 전체 · `P7_AI_MAKING_CW700.md` 전체 · R4 집계·감사의 CW-701/702/704 줄 · `shadow.ts` 머리말(CW-402) · `panels.tsx` AI 제안 경로 · `ai-plan.ts` 고치기 반복 · `desktop/connections.cjs` askLocalAIPlan·runCli·subscriptionOnlyEnv.

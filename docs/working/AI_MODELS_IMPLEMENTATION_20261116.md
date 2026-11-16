@@ -87,3 +87,13 @@
   - 답 `{"id":"tune","score":0.83,"model":"laya-multilingual","scores":{"tune":0.83,"open":0.09,…}}` · `GET /health` → `{"ok":true,"model":"laya-multilingual"}`
 - 라우터: Laya 확률 < 0.5(LAYA_ESCALATE_BELOW)면 열린 창작(LLM) · Laya 답에 같은 글의 규칙 답을 나란히 붙임(`alt`) · `ai-gain-bench --laya`로 규칙 vs Laya(가짜 실행기로 길만 확인 — 실제 수치는 사용자 PC).
 
+
+
+## 11-16 오후 — 실제 Laya 설치·측정 (사용자 10:07 "라야 설치해 컴퓨터유즈로")
+- 설치(메인, agent-desktop으로 사용자 PC에서): `C:\Users\User\orca\workspaces\laya-runner` — 파이썬이 없어 **winget Python 3.12(사용자 범위)** → venv → `pip install laya`(0.4.34, Convai Innovations, Apache-2.0 · PyPI) → 가중치 Hugging Face `convaiinnovations/laya`(영어 약 808MB · multilingual 약 647MB). 공식 `laya-serve`는 0.0.0.0·인증 없음이라 쓰지 않고 `integrations/laya/server.py`(127.0.0.1 전용)로 감쌈. 켜기 `start.cmd`(창 없음, pythonw) · 다시 켜기 `restart.ps1`(8765를 듣는 우리 server.py만 멈춤).
+- 실측 답 모양(probe.json): `answers.task_type = {choice, probabilities{…}, confidence(보정된 결정 확신), answer_confidence(고른 답 확률)}` · `routing.model` = 한글이면 multilingual, 영어면 english. 실행기 score = answer_confidence.
+- 속도(CPU): 첫 적재 약 75초(체크포인트마다) · 그 뒤 한 요청 중앙값 139 ms(최대 1.3초 — 두 체크포인트를 오갈 때).
+- **규칙 vs 실제 Laya(같은 47문장, 사용자 PC에서 실제로 돌림 — `bench-result.json`)**: 규칙 95.7%(dev 96.3 · held 95.0) · **Laya 단독 66.0%**(dev 74.1 · held 55.0, 0.5 문턱을 걸면 61.7%) · 두 답이 같음 61.7%. 틀린 것 대부분 값 고치기→탐색(4), 잇기→탐색(2), 재합성↔재료(3).
+  - 정직: 문장 묶음과 규칙을 같은 사람이 만들어 **규칙에 유리**함. Laya는 영점(zero-shot) 분류 — 모델 카드도 zero-shot typed decision에서 약하다고 적음.
+  - **섞기(규칙이 확신하면 규칙, 규칙이 애매할 때만 Laya)**: 97.9%(dev 100 · held 95.0) — 규칙이 놓친 dev 1문장을 Laya가 맞힘. → 라우터를 이 섞기로 바꿈(LAYA-HYBRID-01, `ai-router.ts route()`), Laya 답은 늘 나란히(alt) 기록.
+  - 남은 측정: 사용자 실제 문장(요청표 42) · 단일 LLM 비교(요청표 41).
