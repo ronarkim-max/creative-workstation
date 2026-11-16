@@ -1,6 +1,17 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## 11-16 밤 EXT-RANDOM-01 — 외부 앱 기반 랜덤 생성·추천 (사용자 11-16 21:59 요청표 49 권장안 승인 · 브랜치 `claude/ext-random`)
+- '구조부터 랜덤 생성'·'추천 받기'·'다시 굴리기'가 MOCK 씨앗(Sensor/Noise·Mapper·Audio FM·Particle Motion) 대신 **받아 둔 외부 앱 실제 구조**(TD CHOP 채널 · Blender 물체 값 · Max 값 상자 · Live 장치 노브 — 이미 받은 structureStores) + **앱 안 실제 계산**(식 · 결합 발진기 · 식 소리 · 식 그림)으로 무작위 잇기 그물을 지음(`loop/ext-random.ts`, App은 빈 작품 + 한 거래 = 실행 취소 한 번). MOCK 노드 0(Result도 실제 출력으로 표시) — 단위 시험이 80 시드 × 앱 있음/없음으로 고정.
+- 같은 시드 + 같은 받은 구조 = 같은 작품. 위상은 기존 다섯(이어진 줄·갈라진 조절·두 바람·되먹임·자라난 그물) 그대로, 점수·취향 거르기 없음. 단위 맞춤: 받기 lo·hi → 0..1 → 법칙 식 → 보내기 앞 `lo + (hi-lo)*clamp(x,0,1)` 맵퍼(모두 글로 보이는 식). 고리는 지연 있게: 같은 프로그램에 보냈다 받는 고리(그 프로그램 계산 시간) 또는 기억 식 `prev`. 매체 순서 없음.
+- ASSUMPTION(Claude, 원본 보호): 보내기는 우리 다리 자리에만(TD `/cw_probe` Constant · Max `…_in` · Blender `CW_` 물체), Live는 받기만(LIVE_WRITE_SAFE). 보내기 위에는 받은 실제 값이 꼭 있음(중계기는 받은 값 없이 보내지 않음 — 지어내지 않음). 식 그림이 하나도 안 생기면 하나 더해 결과 화면이 MOCK 미리보기로 남지 않게 함(매체 순서가 아니라 결과를 실제 계산으로).
+- 앱이 없으면 앱 안 실제 계산만으로 짓고 카드에 그렇다고 씀(단추는 켜져 있음 — 실제 노드로 지을 수 있으므로 끌 이유 없음). 추천 = 같은 생성기 + 규칙 설명(취향 없이 / 지금 시각의 모양 · "실제 AI 아님"). 예전 '라이브러리 조각 꽂기' 추천은 뺌(그 조각 노드가 아직 MOCK). '일부만 다시' = 법칙·식 소리·식 그림 식만 새로(연결 그대로) / 연결 모양·받는 값 = 통째로.
+- 바뀐 기존 시험(약화 아님 — 행동이 결정대로 바뀜): `loop-capture` 시작 카드 시험은 MOCK 바람(data-wind·data-speed) 대신 노드 목록이 바뀌는지/일부만 다시는 목록 그대로인지 · `loop-quality` RANDOM-BROKEN-Q는 "랜덤이 남긴 0-지연 고리" 대신 "랜덤 되먹임이 실행 가능"(직접 만든 0-지연 고리를 지우지 않는 것은 Q-12가 그대로 확인).
+- 검사: 타입 0 · lint 새 경고 0 · 단위 ext-random 8 + 관련(start·music·cw 등) 통과(전체 vitest 2,009 중 부하 때 실패 7은 혼자 다시 돌려 모두 통과) · e2e `ext-random.spec.ts` 2 + 시작 카드 쓰는 loop-capture 8 · loop-quality 11 · artwork 11 · external-examples · four-program 통과. 시험 목록(test-inventory) 갱신은 전체 `npm run check` 때(이번 갈래는 전체 e2e 금지).
+- 읽은 원문: 결정 원문(요청표 49 줄 · 사용자 11-16 21:59 승인) · `loop/start.ts`·`mesh.ts`·`tree-work.ts`·`app/mesh-runner.ts`·`templates.ts`·`expr-voice.ts`·`expr-picture.ts`·`oscillators.ts`·`model/expr.ts`·`execution.ts` 전체 · e2e `four-program`·`loop-capture`·`loop-quality` 해당 시험 전체.
+- Philosophy fit: 넓힘 — 랜덤·추천이 사람의 실제 외부 작업 구조를 재료로 무작위 결합(외부 워크스테이션 기반 · 결과마다 노드·식·범위를 직접 고침) · 앱 없어도 실제 계산. 줄인 것 — ① 랜덤이 0-지연 고리를 일부러 남기던 것(이제 지연 있는 고리만 — 직접 만들기는 그대로) ② 라이브러리 꽂기 추천(MOCK 조각) ③ 보내기를 우리 다리 자리로 한정(원본 보호 ASSUMPTION) — 셋 다 사용자 확인 대상으로 보고.
+- 남은 것: 실제 세 앱과 PC 확인(요청표 49).
+
 ## 11-16 오후 결정 묶음 (사용자 "일단 내가 지금 말로 할 수 있는거부터 하자" · 브랜치 `claude/decisions-20261116`, #109 위)
 - 결정 16건 기록(DECISIONS_CURRENT 맨 위 · DECISION_REQUESTS 끝): EXTERNAL-BASE-01 · ARCHIVE-RESTORE-01 · PICK-AMBIG-01 · IMAGE-LAYERS-01 · CW306-FIX · DEPLOY-01 · ADR-02 ②(③ 뒤로) · PK09-FIX · CW302-DESIGN → CW302-C-S1(6문항).
 - 갈래 아홉(병렬) → 합침: MOCK 예제 → 외부 앱 예제(옛 예제는 시험 전용 입구) · 원리 기록 보관·되살리기 · 겹친 것 작은 목록 · 식 그림 레이어 · 식 반복(sum·fold, WASM 비트 같음) · CW-306(시험이 두 값을 다른 순간에 읽던 것) · PK-09(알림은 맞게 닫힘 — 시험이 '지금 보이나'로 '다시 안 알림'을 재던 것) · CW-302 설계안(Codex PASS-조건부) → S1 구현(네 영역 공통 예약·상태 기계·증거 4종·TD 정확도 판정·leader 멈춤).

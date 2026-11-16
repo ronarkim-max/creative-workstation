@@ -268,20 +268,22 @@ test('처음 켜면 아무것도 돌지 않고 "무엇으로 시작할까요?"�
   await page.screenshot({ path: 'test-results/loop-blank.png' })
   await card.getByRole('button', { name: '구조부터 랜덤 생성' }).click()
   await expect(canvas).not.toHaveAttribute('data-blank', 'true')
-  await expect(canvas).toHaveAttribute('data-wind', /\d/)
   await expect(card).toContainText('취향으로 거르지 않아요')
-  const speed1 = await page.getByTestId('clean-result-canvas').getAttribute('data-speed')
+  await expect(card).toContainText('MOCK 노드 없음') // EXT-RANDOM-01: 랜덤은 실제 계산 노드로만(예전 MOCK 바람·입자 대신 — 바람 data-wind는 이제 없음)
+  // 구조(노드 목록)를 읽고 결과로 돌아옴 — 시작 카드는 결과 화면에만 뜸
+  const outline = async () => { await page.getByRole('button', { name: '구조', exact: true }).click(); const t = await page.getByRole('complementary', { name: '작품 구성' }).textContent(); await page.getByRole('button', { name: '결과', exact: true }).click(); return t }
+  const first = await outline()
   let changed = false
   for (let i = 0; i < 5 && !changed; i++) {
     await card.getByRole('button', { name: '다시 굴리기' }).click()
-    changed = (await page.getByTestId('clean-result-canvas').getAttribute('data-speed')) !== speed1
+    changed = (await outline()) !== first
   }
   expect(changed).toBe(true)
-  // 일부만 다시: 소리만 → 입자 속도는 그대로
-  const before = await page.getByTestId('clean-result-canvas').getAttribute('data-speed')
-  await card.getByRole('checkbox', { name: '소리' }).check()
+  // 일부만 다시: 식 그림만 → 연결 모양·노드는 그대로(식만 바뀜 — 단위 시험 ext-random.test가 식이 바뀌는 것까지 확인)
+  const before = await outline()
+  await card.getByRole('checkbox', { name: '식 그림' }).check()
   await card.getByRole('button', { name: '고른 것만 다시' }).click()
-  await expect(page.getByTestId('clean-result-canvas')).toHaveAttribute('data-speed', before ?? '')
+  expect(await outline()).toBe(before)
   await card.getByRole('button', { name: '추천 받기' }).click()
   await expect(card).toContainText('실제 AI 아님')
   await page.screenshot({ path: 'test-results/loop-start.png' })

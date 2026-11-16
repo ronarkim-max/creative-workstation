@@ -79,20 +79,14 @@ test('Q-12 Delay 없는 고리: 지우지 않고 막힌 이유를 사람 말로 
   await expect(page.locator('.react-flow__node', { hasText: 'Delay (고리 풀기)' })).toHaveCount(0)
 })
 
-test('RANDOM-BROKEN-Q 랜덤이 남긴 Delay 없는 고리: 시작 설명·작품 이름·구조 화면에 숨기지 않고, 풀기 한 번이면 실행 가능', async ({ page }) => {
-  await page.goto('/?seed=291') // seed 291 = 자라난 그물 + 남긴 고리(start.test.ts가 고리 있는 seed를 확인)
-  await page.getByRole('button', { name: '구조부터 랜덤 생성' }).first().click()
-  await expect(page.getByText(/Delay 없는 고리도 지우지 않고 그대로 두었어요/)).toBeVisible()
-  await page.getByRole('button', { name: '구조', exact: true }).click()
-  const report = page.getByTestId('structure-report')
-  await expect(report).toContainText('실행 차단 있음')
-  const items = report.getByRole('list', { name: '막힌 연결' }).getByRole('listitem')
-  await expect(items.first()).toContainText('Delay 없이 자기에게 돌아오는 고리')
-  await page.screenshot({ path: 'test-results/random-kept-loop.png' })
-  // 남긴 고리 연결(…-g-loop)을 풀면 전부 풀림 — 어느 줄인지는 이름으로 찾지 않고, 버튼을 차례로 눌러 실행 가능해질 때까지(최대 줄 수)
-  const n = await items.count()
-  for (let i = 0; i < n && !(await report.textContent())!.includes('실행 가능한 구조'); i++) await items.first().getByRole('button', { name: 'Delay 넣어 풀기' }).click()
-  await expect(report).toContainText('실행 가능한 구조')
+test('RANDOM-BROKEN-Q → EXT-RANDOM-01 랜덤의 되먹임은 지연 있게: 되먹임 모양도 구조 화면에서 실행 가능(0-지연 고리는 랜덤이 만들지 않음 — 직접 만든 고리는 위 Q-12처럼 지우지 않고 보임)', async ({ page }) => {
+  // 예전 MOCK 씨앗 랜덤은 Delay 없는 고리를 남겼다. 외부 앱 기반 랜덤(11-16 결정)은 고리를 프로그램을 지나서 또는 기억 식(prev)으로만 짓는다.
+  for (const seed of [20, 23, 291]) { // 20·23 = 되먹임 모양(앱 없음 → 기억 식 prev 고리) · 291 = 예전 시험의 seed
+    await page.goto(`/?seed=${seed}`)
+    await page.getByRole('button', { name: '구조부터 랜덤 생성' }).first().click()
+    await page.getByRole('button', { name: '구조', exact: true }).click()
+    await expect(page.getByTestId('structure-report')).toContainText('실행 가능한 구조')
+  }
 })
 
 test('Q-20 하나씩 꺼 보기: Inspector가 "빼면 소리가 얼마나 바뀌나"를 계산으로 보이고, 잠깐 꺼 보면 실제 소리 변조가 0 — 작품은 안 바뀌고 결과 화면에 숨기지 않음', { tag: '@realtime' }, async ({ page }) => {
