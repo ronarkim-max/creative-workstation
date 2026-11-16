@@ -6,15 +6,7 @@
 const http = require('node:http');
 const { LOOPBACK, isPlainObject, isFiniteNumber, targetKey, exactKeys, boundedString } = require('./connections-shared.cjs');
 
-// 생각하는 모델(gpt-oss · deepseek-r1 · qwen3 생각판)은 Ollama가 먼저 "생각"을 내는데, 그것도 num_predict 예산을 써서
-// 답(JSON)이 비는 일이 실제로 있었음(11-16 사용자 PC gpt-oss:20b — not-json 연속). 생각 정도를 낮추고(gpt-oss는 low,
-// 나머지는 끔) 생각할 몫을 더 줌. 생각 글은 쓰지 않고 버림(답만 검사). 다른 모델은 그대로.
-function thinkingOptions(model, numPredict) {
-  const m = String(model || '').toLowerCase();
-  if (/gpt-oss/.test(m)) return { think: 'low', options: { temperature: 0, num_predict: numPredict * 4 } };
-  if (/deepseek-r1|qwen3(?!.*instruct)/.test(m)) return { think: false, options: { temperature: 0, num_predict: numPredict } };
-  return { options: { temperature: 0, num_predict: numPredict } };
-}
+const { thinkingOptions } = require('./ollama-think.cjs');
 const AI = Object.freeze({ port: 11434, path: '/api/chat', model: 'qwen3:4b-instruct', timeoutMs: 240000, maxBytes: 256 * 1024 });
 // 2026-11-07(사용자가 더 큰 Qwen을 받음): 이 컴퓨터 Ollama에 실제로 설치된 모델 중에서 사람이 고름. 목록에 없는 이름은 거절(지어낸 모델 이름 안 씀).
 let chosenModel = AI.model, chosenByPerson = false;
