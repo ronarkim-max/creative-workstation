@@ -3,6 +3,7 @@
  * CW-200(2026-11-07): session.ts에서 그대로 옮김(내용 같음). 명령(commands.ts)도 이 검사를 써서
  * "명령은 받아들였는데 저장·다시 열기는 안 되는 작품"이 생기지 않게 한다. session.ts는 같은 이름을 다시 내보낸다.
  */
+import { wekProblem } from './wek.ts'
 import { freeze } from 'immer'
 import { musicProblems } from './music.ts'
 import { externalNodeId, migrateLinksIntoGraph, routeEdgeIds } from './links.ts'
@@ -139,7 +140,7 @@ function checkPort(value: unknown, path: string): void {
 }
 
 function checkNode(value: unknown, path: string): void {
-  const node = fields(value, path, ['id', 'kind', 'label', 'mock', 'ports', 'params'], ['feedthrough', 'delay', 'material', 'external', 'mapping', 'state', 'effects', 'tags', 'code', 'js'])
+  const node = fields(value, path, ['id', 'kind', 'label', 'mock', 'ports', 'params'], ['feedthrough', 'delay', 'material', 'external', 'mapping', 'state', 'effects', 'tags', 'code', 'js', 'wek'])
   if (node.tags !== undefined) list(node.tags, `${path}.tags`).forEach((t, i) => text(t, `${path}.tags[${i}]`))
   if (node.code !== undefined) {
     const c = fields(node.code, `${path}.code`, ['lang', 'source'], [])
@@ -154,6 +155,7 @@ function checkNode(value: unknown, path: string): void {
     if (src.length > JS_BOX.maxSource) shapeError(`${path}.js.source`, `longer than ${JS_BOX.maxSource}`)
     if (node.kind !== 'mapper' || node.code !== undefined) shapeError(`${path}.js`, 'only on a mapper node without code')
   }
+  if (node.wek !== undefined) { const bad = node.kind === 'mapper' && node.code === undefined && node.js === undefined ? wekProblem(node.wek) : 'only on a mapper node without code/js'; if (bad) shapeError(`${path}.wek`, bad) }
   if (node.effects !== undefined) list(node.effects, `${path}.effects`).forEach((e, i) => oneOf(e, `${path}.effects[${i}]`, EFFECT_KINDS))
   if (node.state !== undefined) list(node.state, `${path}.state`).forEach((item, i) => {
     const at = `${path}.state[${i}]`, slot = fields(item, at, ['id', 'label', 'shape', 'version'], ['unit'])

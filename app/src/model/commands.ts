@@ -6,6 +6,7 @@ import { MAX_LINK_ROUTES, curveProblem, defaultPictures, linksOf, mixProblem, ro
 import { validateProject } from './validate.ts'
 import { parseExpr } from './expr.ts'
 import { JS_BOX } from './js-box.ts'
+import { wekProblem, type WekSpec } from './wek.ts'
 import { missingRelationPort } from './relation-ports.ts'
 import { MAX_PROJECT_BYTES, ProjectFormatException, serializeProject } from './format.ts'
 
@@ -27,6 +28,7 @@ export type Op =
   // CW-703: 식 노드의 식 바꾸기(식 언어만 — 자바스크립트 아님). 해석 안 되는 식은 거절(작품 그대로). effect(pure/reads-time)는 식에서 다시 계산
   | { type: 'node.code.set'; args: { nodeId: NodeId; source: string } }
   | { type: 'node.js.set'; args: { nodeId: NodeId; source: string } }
+  | { type: 'node.wek.set'; args: { nodeId: NodeId; wek: WekSpec } }
   | { type: 'edge.connect'; args: { edge: Edge; replace?: boolean } }
   | { type: 'edge.disconnect'; args: { edgeId: EdgeId } }
   | { type: 'param.set'; args: { nodeId: NodeId; paramId: ParamId; base: number } }
@@ -56,6 +58,7 @@ export const OP_HELP: Record<OpType, { args: string; does: string }> = {
   'node.rename': { args: '{ nodeId, label }', does: '노드 이름 바꾸기' },
   'node.code.set': { args: '{ nodeId, source }', does: '식 노드의 식 바꾸기(x·t·pi·sin 등, 자바스크립트 아님 — 틀린 식은 거절)' },
   'node.js.set': { args: '{ nodeId, source }', does: '자유 코드 노드의 자바스크립트 바꾸기(step(x, t, dt)가 숫자 하나를 돌려줌 · 격리 상자 안에서만 돎 · 사람이 본 뒤에야 값이 나감)' },
+  'node.wek.set': { args: '{ nodeId, wek }', does: '배운 대응 노드의 예·방식·학습 결과(가중치) 바꾸기' },
   'edge.connect': { args: '{ edge: {id, source:{nodeId,portId}, target:{nodeId,portId}}, replace?: boolean }', does: '연결(single 입력에 두 번째는 replace일 때만 교체)' },
   'edge.disconnect': { args: '{ edgeId }', does: '연결 끊기' },
   'param.set': { args: '{ nodeId, paramId, base: number }', does: '값 바꾸기(min~max 밖은 거절)' },
@@ -278,6 +281,8 @@ function applyOp(ctx: Ctx, op: Op): void {
       return setCode(ctx, op)
     case 'node.js.set':
       return setJs(ctx, op)
+    case 'node.wek.set':
+      return setWek(ctx, op)
     case 'edge.connect':
       return connect(ctx, op)
     case 'edge.disconnect':
@@ -445,6 +450,12 @@ function setJs(ctx: Ctx, op: OpOf<'node.js.set'>): void {
   ctx.expanded.push(op)
 }
 
+function setWek(ctx: Ctx, op: OpOf<'node.wek.set'>): void {
+  const n = requireNode(ctx, op.args.nodeId), bad = n.wek ? wekProblem(op.args.wek) : 'no wek'
+  if (bad) fail('invalid-op', `배운 대응: ${bad}`)
+  n.wek = structuredClone(op.args.wek); write(ctx, ['node.code', op.args.nodeId]); ctx.expanded.push(op)
+}
+
 function connect(ctx: Ctx, op: OpOf<'edge.connect'>): void {
   const { edge, replace } = op.args
   const { composition } = ctx.draft
@@ -606,6 +617,7 @@ function parseOp(raw: unknown, at: string): Op {
       if (typeof source !== 'string') fail('invalid-op', `${at}.args.source must be a string`)
       return { type: 'node.js.set', args: { nodeId: id('nodeId'), source } }
     }
+    case 'node.wek.set': return { type: 'node.wek.set', args: { nodeId: id('nodeId'), wek: arg('wek') as WekSpec } }
     case 'node.rename': {
       const label = arg('label')
       if (typeof label !== 'string') fail('invalid-op', `${at}.args.label must be a string`)
