@@ -73,14 +73,18 @@ describe('우리가 짠 WebAssembly = 해석기(비트까지 · 상태 · 깨진
     }
     expect(withDelay).toBeGreaterThan(100); expect(withState).toBeGreaterThan(300); expect(broke).toBeGreaterThan(500) // 지연·상태·깨지는 걸음이 실제로 많이 들어 있었음
   })
-  it('모듈이 가진 것은 정해 둔 것뿐: 가져오기 = 수학 함수 표 + fmod·powop·dl, 내보내기 = step·bad·이름 상태 — 메모리·표·시작 함수 없음, 반복 명령 없음', () => {
+  it('모듈이 가진 것은 정해 둔 것뿐: 가져오기 = 수학 함수 표 + fmod·powop·dl, 내보내기 = step·bad·이름 상태 — 메모리·표·시작 함수 없음, 반복은 정해진 횟수 모양(boundedLoop) 하나뿐', () => {
     const p = parseExpr('a = a + x; b = delay(a, 0.01); sin(a) + b'); if (!p.ok) throw new Error(p.error)
     const mod = new WebAssembly.Module(emitExprWasm(p) as BufferSource)
     expect(WebAssembly.Module.imports(mod).map((i) => `${i.module}.${i.name}:${i.kind}`)).toEqual([...WASM_IMPORTS.map((i) => `m.${i.name}:function`), 'm.dl:function'])
     expect(WebAssembly.Module.exports(mod).map((e) => `${e.name}:${e.kind}`)).toEqual(['step:function', 'bad:global', 'g0:global', 'g1:global'])
-    // 짜는 쪽 원문에 반복(loop 0x03)·가지 뛰기(br 0x0c/0x0d)·메모리 명령을 내는 곳이 없고, eval·new Function도 없다
+    // 짜는 쪽 원문: 메모리 명령·eval·new Function이 없다. EXPR-LOOP-01(사용자 11-16 ADR-02 ② "기억과 반복" 진행) 뒤로 반복(loop 0x03)·가지 뛰기(br 0x0c / br_if 0x0d)는
+    // **boundedLoop 한 함수 안에서만** 나온다 — 그 밖에서 내면 실패(예전 "반복 명령 없음"을 "정해진 횟수 모양만"으로 바꿈; 실제 바이트 모양은 expr-loop.test의 바이트 풀기 시험이 모든 반복에 대해 확인)
     const src = wasmSource.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')
-    expect(src).not.toMatch(/\beval\s*\(|new\s+Function|0x03\b|0x0c\b|0x0d\b|0x28\b|0x36\b|0x3f\b|0x40,\s*0x00/)
+    expect(src).not.toMatch(/\beval\s*\(|new\s+Function|0x28\b|0x36\b|0x3f\b|0x40,\s*0x00/)
+    const bl = /const boundedLoop = [\s\S]*?\n\]/.exec(src)?.[0] ?? ''
+    expect(bl).toMatch(/0x03/)
+    expect(src.replace(bl, '')).not.toMatch(/0x03\b|0x0c\b|0x0d\b/)
   })
   it('크기 상한: 파서가 받는 가장 큰 식들도 모듈이 16KB를 넘지 않는다(소리 스레드에서 한 번에 올리는 크기) · 숫자 상수는 작은 끝 바이트', () => {
     const big = [Array.from({ length: 30 }, (_, k) => `sin(2 * pi * ${110 + k * 7} * t) / ${k + 1}`).join(' + '), Array.from({ length: 56 }, (_, k) => `clamp(x, ${k}, t)`).join(' + '), `${Array.from({ length: 8 }, (_, k) => `n${k} = n${k} * 0.5 + x;`).join(' ')} ${Array.from({ length: 4 }, (_, k) => `delay(n${k}, 0.01)`).join(' + ')} + ${Array.from({ length: 60 }, () => '(x ? t : px)').join(' + ')}`]

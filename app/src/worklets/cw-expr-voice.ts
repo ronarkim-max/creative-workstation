@@ -25,8 +25,19 @@ function dl(i, v, seconds) {
   m.w[i] = (w + 1) % len
   return a0 + (a1 - a0) * f
 }
+// EXPR-LOOP-01: 반복 지역 칸 — model/expr.ts와 같은 뜻(sum: acc = 0, acc = acc + body · fold: a = init, a = body), 횟수는 트리에 적힌 상수(파서가 1~256 · 일의 합 4096으로 막음)
+const LOC = new Float64Array(8)
+const LOOP_N_MAX = 256
 function ev(e, x, t, prev, px) {
   switch (e.k) {
+    case 'local': return LOC[e.i] // || 0 쓰지 않음: −0·NaN도 메인(model/expr.ts)과 비트까지 같게
+    case 'loop': {
+      const n = Math.min(LOOP_N_MAX, e.n | 0) // 메인이 준 트리를 믿되, 처리기 쪽에서도 횟수를 한 번 더 막음
+      if (e.fold) { let a = ev(e.init, x, t, prev, px); for (let k = 0; k < n; k++) { LOC[e.ks] = k; LOC[e.as] = a; a = ev(e.body, x, t, prev, px) } return a }
+      let acc = 0
+      for (let k = 0; k < n; k++) { LOC[e.ks] = k; acc = acc + ev(e.body, x, t, prev, px) }
+      return acc
+    }
     case 'num': return e.v
     case 'name': return V[e.i] || 0
     case 'delay': { const v = ev(e.a, x, t, prev, px), q = ev(e.s, x, t, prev, px); return dl(e.i, v, q) }
@@ -50,6 +61,12 @@ function ev(e, x, t, prev, px) {
 function comp(e) {
   if (!e) return () => NaN
   switch (e.k) {
+    case 'local': { const i = e.i; return () => LOC[i] }
+    case 'loop': {
+      const n = Math.min(LOOP_N_MAX, e.n | 0), ks = e.ks, as = e.as, b = comp(e.body)
+      if (e.fold) { const init = comp(e.init); return (c) => { let a = init(c); for (let k = 0; k < n; k++) { LOC[ks] = k; LOC[as] = a; a = b(c) } return a } }
+      return (c) => { let acc = 0; for (let k = 0; k < n; k++) { LOC[ks] = k; acc = acc + b(c) } return acc }
+    }
     case 'num': { const v = e.v; return () => v }
     case 'name': { const i = e.i; return () => V[i] || 0 }
     case 'delay': { const i = e.i, a = comp(e.a), q = comp(e.s); return (c) => { const v = a(c), sec = q(c); return dl(i, v, sec) } }

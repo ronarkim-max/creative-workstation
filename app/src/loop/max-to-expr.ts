@@ -94,6 +94,7 @@ export function exprToMax(src: string): { ok: true; text: string } | { ok: false
       case 'var': if (e.name === 'x') return '$f1'; if (e.name === 'pi') return String(Math.PI); bad = `${e.name}(${e.name === 't' || e.name === 'dt' ? '시계' : '지난 값'})는 Max [expr]에 없어요`; return ''
       case 'name': bad = '이름 붙인 상태는 Max [expr]에 없어요'; return ''
       case 'delay': bad = 'delay(지연 기억)는 Max [expr]에 없어요 — Max에서는 [delay~]·gen~으로 따로 만들어야 해요'; return ''
+      case 'loop': case 'local': bad = '반복(sum·fold)은 Max [expr]에 없어요 — Max에서는 gen~의 for 반복으로 따로 만들어야 해요'; return ''
       case 'un': return e.op === '-' ? `(-${p(e.a)})` : `(!${p(e.a)})`
       case 'bin': return e.op === '^' ? `pow(${p(e.a)}, ${p(e.b)})` : e.op === '%' ? `fmod(${p(e.a)}, ${p(e.b)})` : `(${p(e.a)} ${e.op} ${p(e.b)})`
       case 'if': bad = '조건식(?:)은 Max [expr]에서 같은 뜻을 확인하지 못해 옮기지 않아요'; return ''

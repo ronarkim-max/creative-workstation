@@ -1,0 +1,5 @@
+/* PICK-AMBIG-01 겹친 것 고르기 목록 — 임시 외관(시각 디자인은 나중 과정) */
+.pick-ambig { position: absolute; z-index: 30; display: grid; gap: 2px; min-width: 160px; max-width: 280px; padding: 6px; background: #191c22; border: 1px solid #69717e; border-radius: 6px; box-shadow: 0 6px 20px #0008; font-size: 12px; }
+.pick-ambig-head { color: #aab; font-size: 11px; padding: 0 2px 2px; }
+.pick-ambig button { text-align: left; margin: 0; padding: 4px 6px; font-size: 12px; background: transparent; border: 1px solid transparent; border-radius: 4px; color: inherit; cursor: pointer; }
+.pick-ambig button[aria-selected="true"] { border-color: #8ab4ff; background: #23314a; }

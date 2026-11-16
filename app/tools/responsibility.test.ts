@@ -21,7 +21,7 @@ const STORAGE: Record<string, string> = {
   'cw.autosave.versions.v1': '작품 데이터 — 복구(버전)', 'cw.autosave.previous.versions.v1': '작품 데이터 — 복구(버전 한 칸 전)',
   'cw.library.v1': '작품 데이터 — 라이브러리(파일 저장소가 없을 때)', 'cw.library.v1.unreadable': '작품 데이터 — 읽지 못한 라이브러리 보관(지우지 않음)',
   'cw.externalTx.v1': '작품 데이터 — 외부 프로그램 쓰기 거래 기록(되돌리기)',
-  'cw.ai-apply.v1': '설정 — AI 적용 방식', 'cw.localModel': '설정 — 쓸 로컬 모델', 'cw.sampleSched.v1': '설정 — 샘플 정확 박 적용 스위치(31번 · 실험)',
+  'cw.ai-apply.v1': '설정 — AI 적용 방식', 'cw.testScenes.v1': '설정 — 시험 전용 입구(EXTERNAL-BASE-01: 화면 시험 고정틀만 켬, 앱에 켜는 길 없음)', 'cw.localModel': '설정 — 쓸 로컬 모델', 'cw.sampleSched.v1': '설정 — 샘플 정확 박 적용 스위치(31번 · 실험)',
   'cw.capture-length.v1': '보기 선호', 'cw.dock.v1': '보기 선호', 'cw.fit.v1': '보기 선호', 'cw.keepTools.v1': '보기 선호', 'cw.knobStyle.v1': '보기 선호',
   'cw.manualOpen.v1': '보기 선호', 'cw.panel.v1.': '보기 선호(패널마다)', 'cw.preview.v1': '보기 선호', 'cw.tdQuality.v1': '보기 선호',
   'cw.view-preferences.v1': '보기 선호', 'cw.viewports.v1': '보기 선호(CW-904)',

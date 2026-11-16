@@ -19,7 +19,7 @@ import { isLiveInput } from './live-input.ts'
 import { executeTransaction, type CommandState, type Op } from '../model/commands.ts'
 import { createProposal, type Proposal } from '../model/session.ts'
 import { catalogSummary, isCatalogKind, template } from './templates.ts'
-import { FUNCS, MAX_DELAYS, MAX_DELAY_SECONDS, parseExpr } from '../model/expr.ts'
+import { FUNCS, MAX_DELAYS, MAX_DELAY_SECONDS, parseExpr, MAX_LOOP_N, MAX_LOOP_WORK } from '../model/expr.ts'
 import { pictureProblem } from './expr-picture.ts'
 import type { Project } from '../model/types.ts'
 
@@ -183,8 +183,9 @@ export const EXPR_LANGUAGE = {
   voices: '"expr-voice" 노드는 이 식을 소리 샘플마다(1초에 수만 번) 계산해 실제 소리 파형으로 낸다(−1..1로 잘림, Level 곱함, x = in 포트). 결과(Result)의 audio 입력에 이어야 들린다',
   functions: Object.fromEntries(Object.entries(FUNCS).map(([k, v]) => [k, v[0]])),
   memory: `delay(값, 초) = 그 값이 그만큼 전에 가졌던 값(아직 없으면 0) — 자리마다 자기 기억, 한 식에 ${MAX_DELAYS}자리 · ${MAX_DELAY_SECONDS}초까지, 가장 짧게 한 바퀴(샘플). 상태 이름과 함께 쓰면 되먹임: 메아리 \`y = x + 0.5 * delay(y, 0.25); y\` · 튕기는 현 \`s = (t < 0.01 ? sin(t * 9000) : 0) + 0.498 * (delay(s, 1 / 110) + delay(s, 1 / 110 + dt)); s\`. 되먹임은 한 바퀴 더 늦다(정확한 길이는 초에서 dt를 뺌). 조절 식에서는 바퀴 수로 센다(초 ÷ dt)`,
+  loops: `정해진 횟수 반복(EXPR-LOOP-01): sum(k, 횟수, 식) = k = 0…횟수−1에서 식을 더함 · fold(k, 횟수, a, 시작값, 식) = a를 시작값에서 시작해 횟수만큼 a ← 식(식이 a·k를 읽음). 횟수는 글로 쓴 정수(1~${MAX_LOOP_N}, 식 아님) · 한 번 계산의 반복 합 ${MAX_LOOP_WORK}까지 · 반복 안 delay 안 됨 · 4겹까지. 예) 가산 합성 \`sum(k, 24, sin(2 * pi * 110 * (k + 1) * t) / (k + 1))\` · 반복 지도 \`fold(k, 12, a, x, a * 3.9 * (1 - a))\``,
   operators: '+ - * / % ^ < > <= >= == != && || ! ?:',
-  notes: '자바스크립트 아님 · 반복문 없음(기억은 delay로) · 할당은 줄 머리 상태 이름만 · 2000자 · NaN/∞는 0으로 내고 표시 · prev/px를 쓰면 결과 바퀴마다 이어 계산(상태 있는 새 법칙)',
+  notes: '자바스크립트 아님 · 반복은 정해진 횟수 sum·fold만(기억은 delay로) · 할당은 줄 머리 상태 이름만 · 2000자 · NaN/∞는 0으로 내고 표시 · prev/px를 쓰면 결과 바퀴마다 이어 계산(상태 있는 새 법칙)',
 }
 /** AI에게 보여 줄 그래프(지금 노드·포트·값·식·연결 + 더할 수 있는 종류 + 식 언어). 외부 프로그램 연결 노드는 뺌(그쪽은 잇기 제안이 따로). 앱 화면·CLI 공통 */
 export function describeGraph(p: Project) {

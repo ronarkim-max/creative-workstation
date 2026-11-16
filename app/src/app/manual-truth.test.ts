@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { MANUAL } from './manual-data'
 import { CATALOG } from '../loop/templates.ts'
-import { MAX_EXPR_PICTURES } from '../loop/expr-picture.ts'
+import { BLEND_LABEL, BLEND_MODES } from '../model/image-layers.ts'
 import { MAX_ITEMS } from '../loop/library.ts'
 import { MAXPAT_WRITE_ENABLED } from '../loop/maxpat-capability.ts'
 import { parseExpr } from '../model/expr.ts'
@@ -29,9 +29,10 @@ describe('CW-008 매뉴얼 진실성', () => {
     const labels = CATALOG.map(([, label]) => label).join(' | ')
     for (const w of ['입자 시뮬레이션(실제)', '식(글로 쓴 규칙)', '식 소리', '식 그림', '자유 코드', '결합 발진기', '형태(실제 표면 계산']) expect(labels, w).toContain(w)
   })
-  it('글로 쓴 규칙: 식 그림은 한 화면에 한 장(코드의 상한과 같음) · u·v는 그림 식에서만(다른 식에서는 이름으로 못 씀) · 자유 코드는 읽고 누른 글만', () => {
+  it('글로 쓴 규칙: 식 그림은 레이어처럼 여러 장(상한 없음 · 매뉴얼의 합치는 방식 = 코드의 방식 목록 · IMAGE-LAYERS-01) · u·v는 그림 식에서만(다른 식에서는 이름으로 못 씀) · 자유 코드는 읽고 누른 글만', () => {
     const body = byId('code')
-    expect(MAX_EXPR_PICTURES).toBe(1); expect(body).toContain('한 화면에 식 그림은 한 장')
+    expect(body).toContain('식 그림은 레이어처럼 여러 장'); expect(body).not.toContain('한 화면에 식 그림은 한 장')
+    for (const m of BLEND_MODES) expect(body, m).toContain(BLEND_LABEL[m])
     expect(parseExpr('u + v', { picture: true }).ok).toBe(true); expect(parseExpr('u + v').ok).toBe(false); expect(body).toContain('식 그림에서만 u(가로)·v(세로)')
     expect(body).toContain('안 본 글의 값은 0'); expect(body).toContain('앱을 다시 열면 다시 묻습니다')
   })

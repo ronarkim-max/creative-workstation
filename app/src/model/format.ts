@@ -6,6 +6,7 @@
 import { wekProblem } from './wek.ts'
 import { freeze } from 'immer'
 import { musicProblems } from './music.ts'
+import { layerProblem } from './image-layers.ts'
 import { externalNodeId, migrateLinksIntoGraph, routeEdgeIds } from './links.ts'
 import { EFFECT_KINDS, VALUE_SHAPES, type ExternalLinks, type Project } from './types.ts'
 import { validateProject } from './validate.ts'
@@ -136,7 +137,7 @@ function checkPort(value: unknown, path: string): void {
   oneOf(port.direction, `${path}.direction`, ['in', 'out'])
   if (!isInput) return
   oneOf(port.accepts, `${path}.accepts`, ['single', 'multi'])
-  if (port.combine !== undefined) oneOf(port.combine, `${path}.combine`, ['control-sum', 'event-merge', 'audio-sum'])
+  if (port.combine !== undefined) oneOf(port.combine, `${path}.combine`, ['control-sum', 'event-merge', 'audio-sum', 'image-layers'])
 }
 
 function checkNode(value: unknown, path: string): void {
@@ -307,8 +308,9 @@ function checkShape(data: unknown): Project {
   list(comp.nodeOrder, '$.composition.nodeOrder').forEach((id, i) => text(id, `$.composition.nodeOrder[${i}]`))
   for (const [id, item] of Object.entries(record(comp.edges, '$.composition.edges'))) {
     const at = `$.composition.edges.${id}`
-    const edge = fields(item, at, ['id', 'source', 'target'])
+    const edge = fields(item, at, ['id', 'source', 'target'], ['layer'])
     text(edge.id, `${at}.id`)
+    if (edge.layer !== undefined) { const bad = layerProblem(edge.layer); if (bad) shapeError(`${at}.layer`, bad) }
     checkEndpoint(edge.source, `${at}.source`)
     checkEndpoint(edge.target, `${at}.target`)
   }

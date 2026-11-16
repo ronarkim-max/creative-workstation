@@ -27,9 +27,10 @@ export type InputPolicy = 'single' | 'multi'
  * - 'control-sum': control 값을 입력 엣지 순서대로 더한다.
  * - 'event-merge': event를 timestamp 기준 안정 정렬로 병합한다(같은 시각은 입력 엣지 순서 유지).
  * - 'audio-sum': 소리를 같은 세기 합으로 섞는다(목소리 n개를 각각 1/√n로 줄여 더함 — 합쳐도 갑자기 커지지 않게).
- *   사용자 승인 AUDIO-MIX-Q(2026-11-05). image 합성 의미는 아직 정의하지 않았으므로 해당 정책이 없다.
+ *   사용자 승인 AUDIO-MIX-Q(2026-11-05).
+ * - 'image-layers': 그림을 연결 순서대로 레이어처럼 쌓는다(맨 아래 = 첫 연결, 위 레이어마다 Edge.layer의 방식·불투명도). 사용자 결정 IMAGE-LAYERS-01(2026-11-16).
  */
-export type CombinePolicy = 'control-sum' | 'event-merge' | 'audio-sum'
+export type CombinePolicy = 'control-sum' | 'event-merge' | 'audio-sum' | 'image-layers'
 
 /**
  * 지연 단위.
@@ -209,7 +210,13 @@ export interface Edge {
   source: Endpoint
   /** direction이 'in'인 포트 */
   target: Endpoint
+  /** IMAGE-LAYERS-01: 결과 그림 입력(image-layers)에 쌓인 그림 레이어의 합치는 방식 · 불투명도. 없으면 기본(위 레이어 = 더하기 · 100%) — model/image-layers.ts */
+  layer?: LayerBlend
 }
+
+/** IMAGE-LAYERS-01 합치는 방식(사용자 결정 2026-11-16 14:5x — 연결마다 고름, 기본 더하기) */
+export type BlendMode = 'add' | 'over' | 'multiply' | 'screen' | 'difference'
+export interface LayerBlend { mode: BlendMode; /** 0..1 */ opacity: number }
 
 export interface Composition {
   nodes: Record<NodeId, GraphNode>

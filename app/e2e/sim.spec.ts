@@ -19,11 +19,28 @@ test('CW-306 바람 → 실제 입자 → 소리: 정렬도가 실제로 변하�
   await expect(meter).toHaveAttribute('data-audio-state', 'sounding')
   // CW-400: 소리 장치 시계와 앱 시계를 짝으로 재서 속도 차이(ppm)를 낸다 — 숫자가 나오기만 확인(장치 없는 headless라 값 자체는 의미 없음)
   await expect.poll(async () => page.getByTestId('clean-result-canvas').getAttribute('data-audio-skew-ppm'), { timeout: 8000 }).toMatch(/^-?\d+$/)
-  // 변조 지수 = FM 기본 지수 × 정렬도(같은 바퀴의 값) — 둘 다 화면이 낸 값
-  await expect.poll(async () => {
-    const c = await simValue(page), idx = Number(await meter.getAttribute('data-audio-index'))
-    return c !== null && Math.abs(idx - 2.5 * c) < 0.02
-  }, { timeout: 5000 }).toBe(true)
+  // 변조 지수 = FM 기본 지수 × 정렬도(같은 바퀴의 값) — 둘 다 화면이 같은 바퀴(result-stage tick)에서 낸 값.
+  // CW306-FIX(11-16, 사용자 "코드로 해결"): 예전엔 두 값을 getAttribute 두 번(브라우저 왕복 두 번)으로 읽어 그 사이에 바퀴가 넘어갈 수 있었음.
+  // 실측: 바퀴 하나에 2.5·정렬도가 중앙값 0.033·최대 0.19 움직임(허용 0.02보다 큼) · 같은 바퀴 짝은 300바퀴 중 어긋남 0 →
+  // 부하가 큰 전체 실행에서 왕복이 길어지면 짝이 늘 다른 바퀴라 5초 내내 실패. 이제 한 번의 페이지 안 계산에서 두 값을 같이 읽음(그 사이 바퀴 없음).
+  // (같은 방식: artwork.spec의 soundGap — 이미 한 번에 읽음)
+  const pair = () => page.evaluate(() => {
+    const d = (globalThis as unknown as { document: { querySelector(q: string): { dataset: Record<string, string | undefined> } | null } }).document
+    const sim = d.querySelector('[data-testid=clean-result-canvas]')?.dataset.sim, idx = d.querySelector('[data-testid=audio-plug-meter]')?.dataset.audioIndex
+    return { c: sim ? Number(sim.split(':')[1]) : null, idx: Number(idx) }
+  })
+  await expect.poll(async () => { const { c, idx } = await pair(); return c !== null && Math.abs(idx - 2.5 * c) < 0.02 }, { timeout: 5000 }).toBe(true)
+  // 더 엄격하게: 이어진 30바퀴마다 같은 바퀴의 짝이 모두 맞고, 그동안 정렬도가 실제로 움직임(멈춘 값끼리 맞는 것이 아님)
+  const run = await page.evaluate(async () => {
+    type El = { dataset: Record<string, string | undefined> }
+    const g = globalThis as unknown as { document: { querySelector(q: string): El }, requestAnimationFrame(f: () => void): number }
+    const el = g.document.querySelector('[data-testid=clean-result-canvas]'), m = g.document.querySelector('[data-testid=audio-plug-meter]')
+    const out: { c: number, idx: number }[] = []
+    for (let i = 0; i < 30; i++) { await new Promise<void>((r) => g.requestAnimationFrame(() => r())); out.push({ c: Number(el.dataset.sim!.split(':')[1]), idx: Number(m.dataset.audioIndex) }) }
+    return out
+  })
+  expect(run.filter((x) => Math.abs(x.idx - 2.5 * x.c) >= 0.02), '같은 바퀴에서 지수 ≠ 2.5 × 정렬도').toEqual([])
+  expect(new Set(run.map((x) => x.c.toFixed(3))).size, '30바퀴 동안 정렬도가 움직임').toBeGreaterThan(3)
   // 구조: 입자 → 소리 연결 끊기 → 지수 0(입자 말고는 소리를 조절하는 것이 없음)
   await page.getByRole('button', { name: '구조', exact: true }).click()
   await expect(page.locator('.react-flow__node', { hasText: 'Particles (실제 시뮬레이션)' }).first()).toContainText('실제 입자 시뮬레이션')
