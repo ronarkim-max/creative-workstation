@@ -29,7 +29,7 @@ const packagedPage: Parameters<typeof base.extend>[0] = !PACKAGED ? {} : {
     await page.addInitScript(() => { try { localStorage.setItem('cw.keepTools.v1', '1') } catch { /* 저장소 없음 */ } })
     const goto = page.goto.bind(page)
     // 묶인 앱의 다리는 주소가 정확히 index.html일 때만 답한다(main.cjs assertTrustedFrame — 약하게 하지 않음) → `?start=`을 주소에 붙이지 않고
-    // 사람이 하듯 시작 화면에서 그 카드를 누른다(예제 · 입자→소리 예제 · 작품 1).
+    // 사람이 하듯 시작 화면에서 그 카드를 누른다(시험 장면 줄의 예제 · 입자→소리 예제 · 작품 1 — EXTERNAL-BASE-01 뒤 시험 전용 입구).
     const CARD: Record<string, string> = { example: '예제로', sim: '입자 → 소리 예제', work1: '작품 1' }
     page.goto = async (url, options) => {
       if (!url.startsWith('/')) return goto(url, options)
@@ -54,6 +54,9 @@ export const test = base.extend<{ coverage: void }>({
     // CW_REAL_TIME=1이면 깔지 않는다(전부 현실 시간 — 비교·의심될 때).
     // @realtime 태그 시험(실제 소리·보내는 빈도·그림 fps·느림 알림)은 시계를 깔지 않는다 — 깔린 시계는 rAF 간격이 들쭉날쭉해(실측 2026-11-06:
     // 느림 알림이 거짓으로 뜸) 현실 시간을 재는 시험의 뜻을 바꾸기 때문.
+    // EXTERNAL-BASE-01: 앱 안 계산 길을 지키는 고정 장면(예전 예제·입자 → 소리·작품 1)은 시험 전용 입구로만 — 시험마다 그 입구를 켠다(사용자 앱에는 켜는 길 없음).
+    // 사용자에게 보이는 화면(입구 꺼짐)은 e2e/external-examples.spec.ts가 열쇠를 지운 뒤 따로 본다.
+    await page.addInitScript(() => { try { localStorage.setItem('cw.testScenes.v1', '1') } catch { /* 저장소 없음 */ } })
     if (virtualClock && !info.tags.includes('@realtime')) await page.clock.install()
     if (!on) { await use(); return }
     await page.coverage.startJSCoverage({ resetOnNavigation: false })
