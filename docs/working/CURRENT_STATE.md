@@ -32,6 +32,14 @@
 - 읽은 원문: DECISIONS_CURRENT 11-16 21:59 절 · EXTERNAL-BASE-01 절 · R4_TALLY 9줄(위 ID) · `R4_REVIEW_CODEX_20261114.md` 4차 PK-04 · `live-soak.cjs` 머리말·LIVE-SOAK-01 · `mcp-hub.cjs` BUILDS · `app-to-td.ts` 머리말.
 - Philosophy fit: 넓힌 것 — 외부 프로그램이 실제로 받아 주었는지를 결과가 아니라 호출·그림으로 재는 길(정직한 추출) · 원본은 복사본만 · 창작 화면에 단추를 늘리지 않음(시험 실행본에서만). 줄인 것 없음. 기준 숫자(48·0.02·60·600)는 ASSUMPTION.
 - 남은 것: 실제 Windows 실행(메인 에이전트) · Codex 독립 PASS/FAIL · PD-13 사용자 평소 프로젝트(요청 표 10번).
+## 11-16 밤 CW-302 S2·S3 — 작품 시간축 · 외부 앱 넷 (사용자 결정 11-16 21:59 · 브랜치 `claude/sched-s2`)
+- 읽은 원문: DECISIONS_CURRENT 맨 위 · CW302-C-S1 결정 · 설계안 `CW302_COMMON_SCHEDULE_DESIGN_20261116.md`(6.2·6.3·11절) · S1 코드 `comp-sched.ts`·`comp-executors.ts`·`comp-schedule.ts`.
+- S2: 작품에 `timeline`(템포 지도·마디당 박·반복·leader·템포 주인 — `model/timeline.ts`, 명령 `timeline.set`, 저장 형식 선택 칸 · 옛 작품 = 없음 → 지금처럼). **템포 하나**: 시간축이 있으면 timing.set·music.set·timeline.set 어느 길로 바꿔도 0박 템포·음악 BPM·박자 BPM이 같은 거래(Undo 한 칸). 장면 박자·박자 예약(옛 길)·음악 재생기(MusicPlayer 템포 지도 — WAV도 같음)가 같은 지도.
+- 공통 예약: 박/마디/프레임 예약(`sched.at`) · 템포가 바뀌면 박 예약을 새 초로(실행기 retarget — 소리는 새 요청+옛 것 취소, 외부는 타이머만) · 이미 보낸 외부 명령은 그대로 · 반복 끝·seek = epoch +1(안 보낸 것 stale-epoch, 반복 끝 전 목표는 그 세대에서 실행) · 일시정지 epoch 유지.
+- S3: `ExternalExecutor`(TD·Blender·Live·Max 같은 계약 — 기존 다리 공개 함수만) · 자기 단위(Blender 프레임 · Live 박(CWV1 곡 위치) · Max 틱 480/박 · TD ms) · leader 후보 넷 · 끊김 멈춤 같은 규칙 · Live 템포에는 쓰지 않음(템포 주인 Live면 작품 시간이 Live 템포를 따라감 — 작품 파일 그대로) · Max는 〔미확인〕.
+- 시험: 단위 `loop/comp-timeline.test.ts` 26 + S1 시험 갱신(실행기 7) · e2e `comp-schedule.spec.ts` 3(시간축 저장 → 장면·음악 같은 템포 · Undo · 저장 파일 · 템포 지도 4박에서 처리기 박 길이 비 = 템포 비). 실기기 실측은 요청표 50에 합침.
+- 한계(정직): 장면 막대·결과 시계·음악 재생은 박 0의 원점이 서로 다름(재생 시작 등) — 같은 **템포**는 하나지만 위상(같은 순간 = 같은 박)을 묶은 것은 공통 예약 안에서만. 음악 예시를 불러오면 그 BPM이 작품 템포가 됨(템포 하나 규칙).
+- Philosophy fit: 템포가 두 곳에서 따로 놀던 것을 하나로 · 박으로 정한 의도가 템포를 바꿔도 유지됨(직접 편집 — 템포 지도·반복·leader를 숫자로) · 정확도 모름·미확인을 그대로 표시 · 줄인 창작 행위 없음.
 
 ## 11-16 오후 결정 묶음 (사용자 "일단 내가 지금 말로 할 수 있는거부터 하자" · 브랜치 `claude/decisions-20261116`, #109 위)
 - 결정 16건 기록(DECISIONS_CURRENT 맨 위 · DECISION_REQUESTS 끝): EXTERNAL-BASE-01 · ARCHIVE-RESTORE-01 · PICK-AMBIG-01 · IMAGE-LAYERS-01 · CW306-FIX · DEPLOY-01 · ADR-02 ②(③ 뒤로) · PK09-FIX · CW302-DESIGN → CW302-C-S1(6문항).

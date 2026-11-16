@@ -4,15 +4,15 @@
  * 길이 = 시작점부터 bars 마디(4/4) + 꼬리(tail초, 기본 0 — 루프 길이 그대로라 이어 붙이면 이어짐. 꼬리를 주면 딜레이·리버브·릴리즈가 그 안에서 끝남).
  * 돌려주는 것: 스테레오 PCM, 계획 이벤트(틱·프레임), 엔진이 실제 적용한 음 켜기(id·목표·실제 프레임), 통계(놓침·넘침·한계). 바깥 Fill 입력은 fillCycles로만(지어내지 않음).
  */
-import { TICKS_PER_BAR, type MusicSection } from '../model/music.ts'
+import { TICKS_PER_BAR } from '../model/music.ts'
 import { rackKernel } from '../worklets/rack-dsp.ts'
 import { RACK_IMPLS } from '../worklets/rack-impls.ts'
 import { masterDsp } from '../worklets/master-dsp.ts'
 import { musicDsp } from '../worklets/music-dsp.ts'
 import { driveDsp } from '../worklets/drive-dsp.ts'
 import { samplesFor } from './music-graph.ts'
-import { MusicPlayer, type SentEvent } from './music-player.ts'
-import { sortEvents, tickToFrame, type PlanEvent } from './music-plan.ts'
+import { MusicPlayer, framesBetween, type PlayMusic, type SentEvent } from './music-player.ts'
+import { sortEvents, type PlanEvent } from './music-plan.ts'
 import type { Pcm } from './music-samples.ts'
 
 export interface MusicRenderOptions {
@@ -38,10 +38,10 @@ export interface MusicRender {
   latency: number
 }
 
-export function renderMusic(music: MusicSection, o: MusicRenderOptions = {}): MusicRender {
+export function renderMusic(music: PlayMusic, o: MusicRenderOptions = {}): MusicRender {
   const sr = o.sampleRate ?? 48000, bars = o.bars ?? music.bars, block = o.block ?? 128
   const startTick = Math.max(0, Math.round(o.fromBar ?? 0)) * TICKS_PER_BAR, endTick = startTick + bars * TICKS_PER_BAR, seg = { tick: startTick, frame: 0 }
-  const frames = tickToFrame(endTick, music.bpm, sr, seg) + Math.round((o.tail ?? 0) * sr)
+  const frames = framesBetween(music, startTick, endTick, sr) + Math.round((o.tail ?? 0) * sr) // 템포 지도가 있으면 구간마다(CW-302 S2)
   const fill = o.fillCycles ? (t: string, c: number) => !!o.fillCycles![t]?.includes(c) : undefined
   const sent: SentEvent[] = []
   const player = new MusicPlayer(sr, () => musicDsp(sr, 0, (r: number) => rackKernel(r, RACK_IMPLS), masterDsp, driveDsp), { ...(fill ? { fill } : {}), onSent: (e) => sent.push(e), endTick })
@@ -72,7 +72,7 @@ export function renderMusic(music: MusicSection, o: MusicRenderOptions = {}): Mu
   for (let i = 0; i < frames; i++) { const a = Math.max(Math.abs(L[i]!), Math.abs(R[i]!)); if (a > peak) peak = a; sum += (L[i]! * L[i]! + R[i]! * R[i]!) / 2 }
   return {
     L, R, sampleRate: sr, frames,
-    plan: sortEvents(sent.map(({ n: _n, id: _id, frame: _f, ...e }) => e as PlanEvent)).map((e) => ({ ...e, frame: tickToFrame(e.tick, music.bpm, sr, seg) })),
+    plan: sortEvents(sent.map(({ n: _n, id: _id, frame: _f, ...e }) => e as PlanEvent)).map((e) => ({ ...e, frame: framesBetween(music, seg.tick, e.tick, sr) + seg.frame })),
     applied, stats: { missed, late, overflow, clipped, applied: nApplied, voicesLeft: dsp.activeVoices() },
     missingSamples: missing, peak, rms: Math.sqrt(sum / Math.max(1, frames)), latency: lat,
   }

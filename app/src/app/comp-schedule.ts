@@ -4,17 +4,32 @@
  *  - 앱 소리: 샘플 정확 처리기(FmVoice.sendSched/onSched — 31번 결정 길). 적용되면 작품에도 적용(param.set · Undo 한 칸) + 처리기에 넘겨주기(handoff) — 소리와 작품이 갈라지지 않게.
  *  - 앱 그림·조절: 결과 바퀴에서 목표 이후 첫 바퀴에 작품 값을 바꿈(param.set). 그림 = visual/output 노드, 조절 = mapper.
  *  - TouchDesigner: tdSet 다리(td-par 묶음 노드의 path·par). 보낸 뒤 확인 왕복으로 TD 실행 시각을 추정(±RTT/2).
- * 작품 파일 형식은 그대로(시간축 저장은 S2). Mock 대체 없음 — 길이 없으면 기다림/거절.
+ * S2: 작품 시간축(project.timeline — 템포 지도·반복·leader·템포 주인)을 작품 기록에서 읽어 공통 예약에 넣음(열기·편집·Undo 모두 같은 길).
+ * S3: Blender(blenderSet · 프레임)·Ableton Live(abletonSet · Live 박 — Live 템포에 쓰지 않음)·Max(maxSet · transport 틱 〔미확인〕) 실행기 — 기존 다리 공개 함수만.
+ *  템포 주인이 Live면 Live가 알린 템포(CWV1)를 작품 시간이 따라감(작품 파일은 그대로).
+ * Mock 대체 없음 — 길이 없으면 기다림/거절.
  */
 import type { DocumentStore } from '../model/history.ts'
 import type { Project } from '../model/types.ts'
 import { CompSchedule } from '../loop/comp-sched.ts'
-import { AudioSchedExecutor, TdExecutor, TickExecutor, type AudioPort, type TdPort, type TdSetResult, type TickPort } from '../loop/comp-executors.ts'
+import { AudioSchedExecutor, ExternalExecutor, TickExecutor, type AudioPort, type ExternalProgram, type TdPort, type TdSetResult, type TickPort } from '../loop/comp-executors.ts'
 import { transaction } from './editing.ts'
 import type { FmVoice } from './audio-engine.ts'
 
 type Clock = { now: number | null; on(f: (t: number) => void): () => void }
-type Ext = { tdSet?(i: { path: string; par: string; value: number }): Promise<TdSetResult>; onTdConnection?(f: (on: boolean) => void): () => void; tdConnected?(): boolean }
+type SetFn = (i: { path: string; par: string; value: number }) => Promise<TdSetResult>
+/** 외부 다리(기존 공개 함수만): TD는 S1 이름 그대로, 나머지 셋은 set·connected·onConnection을 앱 이름으로 */
+export type Ext = {
+  tdSet?: SetFn; onTdConnection?(f: (on: boolean) => void): () => void; tdConnected?(): boolean
+  blenderSet?: SetFn; abletonSet?: SetFn; maxSet?: SetFn
+  connected?(p: Exclude<ExternalProgram, 'td'>): boolean
+  onConnection?(p: Exclude<ExternalProgram, 'td'>, f: (on: boolean) => void): () => void
+  /** Live 곡 위치(박)·템포·재생 중·받은 때(앱 ms) — CWV1 값 */
+  liveBeat?(): { beat: number; bpm: number; playing: boolean; atMs: number } | null
+}
+/** 외부 묶음(node.external.program) 이름 ↔ 실행기 */
+const BINDING: Record<ExternalProgram, string> = { td: 'td-par', blender: 'blender', live: 'ableton', max: 'max' }
+const SETTER: Record<ExternalProgram, keyof Ext> = { td: 'tdSet', blender: 'blenderSet', live: 'abletonSet', max: 'maxSet' }
 
 const doc = (store: DocumentStore): Project => store.getCommittedState().document
 const nodeKind = (store: DocumentStore, id: string) => doc(store).composition.nodes[id]?.kind
@@ -54,15 +69,18 @@ export function audioPort(engine: () => Pick<FmVoice, 'state' | 'getSampleSched'
 type Timers = { set(ms: number, f: () => void): unknown; clear(h: unknown): void }
 const REAL_TIMERS: Timers = { set: (ms, f) => setTimeout(f, ms), clear: (h) => clearTimeout(h as ReturnType<typeof setTimeout>) }
 
-export function tdPort(store: DocumentStore, sched: CompSchedule, ext: () => Ext | null, nowMs: () => number = () => performance.now(), timers: Timers = REAL_TIMERS): TdPort {
+export function tdPort(store: DocumentStore, sched: CompSchedule, ext: () => Ext | null, nowMs: () => number = () => performance.now(), timers: Timers = REAL_TIMERS, program: ExternalProgram = 'td'): TdPort {
+  const setter = (): SetFn | undefined => ext()?.[SETTER[program]] as SetFn | undefined
   let last: { comp: number; ms: number } | null = null
   const live = (): boolean => !!last && nowMs() - last.ms <= 1000 && !sched.paused
   const port: TdPort & { note(): void } = {
     note: () => { last = { comp: sched.now().seconds, ms: nowMs() } },
-    connected: () => { const e = ext(); return !!e?.tdSet && (e.tdConnected ? e.tdConnected() : true) },
-    onConnection: (f) => ext()?.onTdConnection?.(f) ?? (() => {}),
-    resolve: (id) => { const b = doc(store).composition.nodes[id]?.external; return b && b.program === 'td-par' ? { path: b.path, par: b.par } : null },
-    set: (i) => ext()?.tdSet?.(i) ?? Promise.resolve({ status: 'not-connected' as const }),
+    connected: () => { const e = ext(); if (!setter()) return false; return program === 'td' ? (e?.tdConnected ? e.tdConnected() : true) : (e?.connected ? e.connected(program) : true) },
+    onConnection: (f) => (program === 'td' ? ext()?.onTdConnection?.(f) : ext()?.onConnection?.(program, f)) ?? (() => {}),
+    resolve: (id) => { const b = doc(store).composition.nodes[id]?.external; return b && b.program === BINDING[program] && 'par' in b ? { path: b.path, par: b.par } : null },
+    set: (i) => setter()?.(i) ?? Promise.resolve({ status: 'not-connected' as const }),
+    ...(program === 'live' ? { liveBeat: () => ext()?.liveBeat?.() ?? null } : {}),
+    tempoOwner: () => doc(store).timeline?.tempoOwner ?? 'app',
     nowMs,
     compToMs: (s) => (live() ? last!.ms + (s - last!.comp) * 1000 : null), // 작품 시간이 실제 시간 빠르기로 감(leader가 결과 바퀴·TD일 때) — 낡았으면(1초) 모름
     msToComp: (ms) => (last ? last.comp + (ms - last.ms) / 1000 : null),
@@ -86,14 +104,24 @@ export interface CompScheduleApp { sched: CompSchedule; stop(): void }
 export function createCompScheduleApp(store: DocumentStore, deps: { clock: Clock; engine: () => FmVoice | null; ext: () => Ext | null; voice?: () => string | null; nowMs?: () => number; timers?: Timers }): CompScheduleApp {
   const sched = new CompSchedule()
   let lastT: number | null = null
-  const td = tdPort(store, sched, deps.ext, deps.nowMs, deps.timers) as TdPort & { note(): void }
-  // 결과 바퀴 → 작품 시간(실행기 바퀴보다 먼저 등록)
-  const offClock = deps.clock.on((t) => { if (lastT !== null && t > lastT) sched.advance(t - lastT); lastT = t; td.note() })
+  const programs: ExternalProgram[] = ['td', 'blender', 'live', 'max']
+  const ports = programs.map((p) => tdPort(store, sched, deps.ext, deps.nowMs, deps.timers, p) as TdPort & { note(): void })
+  const note = () => { for (const p of ports) p.note() }
+  // 작품 시간축(템포 지도·반복·leader) — 처음 + 작품이 바뀔 때마다(열기·편집·Undo) 같은 길
+  let tlKey = ''
+  const syncTimeline = () => { const tl = doc(store).timeline ?? null, k = JSON.stringify(tl); if (k !== tlKey) { tlKey = k; sched.setTimeline(tl); note() } }
+  // 결과 바퀴 → 작품 시간(실행기 바퀴보다 먼저 등록). 템포 주인이 Live면 Live 템포를 따라감
+  const offClock = deps.clock.on((t) => {
+    const lb = deps.ext()?.liveBeat?.()
+    if (lb && sched.followLiveTempo(lb.bpm)) note()
+    if (lastT !== null && t > lastT) sched.advance(t - lastT); lastT = t; note()
+  })
   const voice = deps.voice ?? (() => { const e = deps.engine(); return e?.getIds()[0] ?? null })
   sched.add(new AudioSchedExecutor('app-audio', audioPort(deps.engine, sched, voice)))
   sched.add(new TickExecutor('app-picture', 'gpu-video-3d', ['visual', 'output'], tickPort(store, sched, deps.clock, ['visual', 'output'])))
   sched.add(new TickExecutor('app-control', 'event-control', ['mapper'], tickPort(store, sched, deps.clock, ['mapper'])))
-  sched.add(new TdExecutor('td', td))
+  programs.forEach((p, i) => sched.add(new ExternalExecutor(p, ports[i]!, p)))
+  syncTimeline()
   // 앱 소리가 적용되면 작품에도 같은 값(갈라지지 않게) + 처리기에 넘겨주기
   const offApplied = sched.on((t) => {
     if (t.domain !== 'audio-rt' || (t.status !== 'applied' && t.status !== 'deferred-applied')) return
@@ -105,6 +133,6 @@ export function createCompScheduleApp(store: DocumentStore, deps: { clock: Clock
   })
   // 그래프 판 = 구조(노드·연결)가 바뀔 때만 +1 — 값 바꾸기(예약이 한 것 포함)는 hot reload가 아님
   let shape = graphShape(doc(store)), version = 0
-  const offStore = store.subscribe(() => { const s2 = graphShape(doc(store)); if (s2 !== shape) { shape = s2; sched.updateGraph(++version) } })
+  const offStore = store.subscribe(() => { syncTimeline(); const s2 = graphShape(doc(store)); if (s2 !== shape) { shape = s2; sched.updateGraph(++version) } })
   return { sched, stop() { offClock(); offApplied(); offStore(); for (const e of sched.executors()) e.dispose() } }
 }

@@ -8,13 +8,14 @@ import { aiCollabBus } from './ai-collab-bus.ts'
 import { musicStepsContext } from '../loop/ai-collab.ts'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { DocumentStore } from '../model/history.ts'
-import { TRACK_DIVS, TICKS_PER_BAR, emptyMusic, type MusicSection, type MusicTrack, type StepState, type TrackDiv } from '../model/music.ts'
+import { TRACK_DIVS, TICKS_PER_BAR, type MusicSection, type MusicTrack, type StepState, type TrackDiv } from '../model/music.ts'
 import {
   TRACK_PRESETS, addTrack, clearSteps, copyAttrs, cycleAccent, duplicateTrack, invertSteps, moveTrack, paintSteps, pasteAttrs, removeTrack, rotateSteps,
   setDiv, setLength, toggleStep, updateTrack, type StepAttr, type StepClip, type TrackPreset,
 } from '../model/music-edit.ts'
 import { moduleDef } from '../model/music-modules.ts'
 import { MUSIC_EXAMPLES, musicExample, type MusicExampleId } from '../model/music-examples.ts'
+import { musicOrEmpty, musicTempoMap } from '../model/timeline.ts'
 import { renderMusic } from '../loop/music-render.ts'
 import { stereoWav, WAV_DITHER_SEED, WAV_FORMATS } from '../loop/music-wav.ts'
 import { transaction } from './editing.ts'
@@ -34,7 +35,10 @@ export interface Sel { track: string; idx: number[]; anchor: number }
 export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose: () => void }) {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const stored = snap.document.music
-  const music = useMemo(() => stored ?? emptyMusic(), [stored])
+  // 재생은 작품 시간축의 템포 지도로(CW-302 S2 — 템포 하나). 시간축이 없으면 music 그대로(옛 작품). 빈 음악도 작품 템포로 시작
+  const timeline = snap.document.timeline
+  const music = useMemo(() => musicOrEmpty({ music: stored, timeline }), [stored, timeline])
+  const playMusic = useMemo(() => (timeline ? { ...music, tempoMap: musicTempoMap({ timeline }) } : music), [music, timeline])
   const busy = !!snap.gesture
   const [note, setNote] = useState('')
   const [sel, setSel] = useState<Sel | null>(null)
@@ -53,7 +57,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
   const apply = (f: (m: MusicSection) => MusicSection, label: string): boolean => {
     if (store.getSnapshot().gesture) return false
     let next: MusicSection
-    try { next = f(store.getSnapshot().document.music ?? emptyMusic()) } catch (e) { notify(e instanceof Error ? e.message : String(e)); return false }
+    try { next = f(musicOrEmpty(store.getSnapshot().document)) } catch (e) { notify(e instanceof Error ? e.message : String(e)); return false }
     const r = store.dispatch(transaction([{ type: 'music.set', args: { music: next } }], label))
     if (!r.ok) { notify(r.error.message); return false }
     return true
@@ -61,7 +65,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
   const api: MusicApi = { music, apply, notify, busy }
 
   // 작품이 바뀌면(편집·실행 취소·파일 열기) 재생 계획을 경계 뒤에서 다시
-  useEffect(() => { musicTransport.update(music) }, [music]) // 없는 샘플은 트랙 머리에 표시(trackProblems)
+  useEffect(() => { musicTransport.update(playMusic) }, [playMusic]) // 없는 샘플은 트랙 머리에 표시(trackProblems)
 
   // 재생 위치 표시: 다시 그리지 않고 속성만(화면이 느려도 소리는 오디오 시계) — 트랙마다 들리는 스텝(music-seq.tsx)
   const gridRef = useRef<HTMLDivElement>(null)
@@ -84,7 +88,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
     setSel({ track: t.id, idx: [i], anchor: i }); setFocusTrack(t.id)
     const s = t.steps[i]!
     const state: StepState = e.altKey ? (s.state === 'accent' ? 'on' : 'accent') : s.state === 'off' ? 'on' : 'off'
-    const base = store.getSnapshot().document.music ?? emptyMusic()
+    const base = musicOrEmpty(store.getSnapshot().document)
     if (!store.beginGesture('music-paint', `스텝 칠하기 · ${t.name}`).ok) return
     paint.current = { track: t.id, state, cells: new Set([i]), base }
     store.updateGesture(transaction([{ type: 'music.set', args: { music: paintSteps(base, t.id, [i], state) } }], `스텝 칠하기 · ${t.name}`))
@@ -137,7 +141,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
   }
 
   const exportWav = () => {
-    const r = renderMusic(music, { sampleRate: 48000, tail: 0, fromBar: fromBar - 1 })
+    const r = renderMusic(playMusic, { sampleRate: 48000, tail: 0, fromBar: fromBar - 1 })
     const fmt = WAV_FORMATS.find((f) => f.id === wavFormat) ?? WAV_FORMATS[0]!
     const w = stereoWav(r.L, r.R, r.sampleRate, fmt.format)
     download(new Blob([w.bytes as unknown as BlobPart], { type: 'audio/wav' }), `${snap.document.name || '음악'}.wav`)
@@ -145,7 +149,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
     const lu = measureLoudness([r.L, r.R], r.sampleRate)
     notify(`WAV 내보냄 · ${fmt.label} · ${fromBar}마디부터 ${music.bars}마디 ${(r.frames / r.sampleRate).toFixed(2)}초 · 음 ${r.applied.length}개 · 통합 ${fmtDb(lu.integrated)} LUFS · 트루피크 ${fmtDb(lu.truePeakDb)} dBTP(근사)${r.stats.clipped ? ` · 클립 ${r.stats.clipped}` : ''}${w.clipped ? ` · 넘친 샘플 ${w.clipped}` : ''}${r.missingSamples.length ? ` · 없는 샘플 ${r.missingSamples.length}개(소리 없음)` : ''}`)
   }
-  const play = async () => { if (!music.tracks.length) { notify('트랙을 먼저 더하세요'); return } await musicTransport.play(music, (fromBar - 1) * TICKS_PER_BAR); if (musicTransport.state === 'failed') notify(musicTransport.error) }
+  const play = async () => { if (!music.tracks.length) { notify('트랙을 먼저 더하세요'); return } await musicTransport.play(playMusic, (fromBar - 1) * TICKS_PER_BAR); if (musicTransport.state === 'failed') notify(musicTransport.error) }
 
   const trackProblems = (t: MusicTrack): string[] => {
     const out: string[] = []

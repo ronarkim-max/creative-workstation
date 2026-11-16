@@ -12,6 +12,7 @@
  * 정직: 목표 샘플은 "예약 순간의 짝으로 옮긴 박"이다(결과 시계와 오디오 시계는 따로 흐름 — 그 뒤 어긋남은 따라가지 않음).
  *       실제 장치(WASAPI 등)의 출력 지연·xrun은 이 파일이 재지 않음(요청 표 32).
  */
+import { beatGrid } from '../model/timeline.ts'
 import type { DocumentStore } from '../model/history.ts'
 import type { Transaction } from '../model/commands.ts'
 import type { Timing } from '../model/types.ts'
@@ -68,11 +69,11 @@ export function scheduleOnAudio(store: DocumentStore, tx: Transaction, when: App
   if (rNow === null) return { ok: false, reason: '결과 화면이 돌고 있을 때만 박자에 맞춰 적용할 수 있어요' }
   if (aNow === null || !sr) return { ok: false, reason: '소리 시계를 읽지 못했어요' }
   if (!timing.on) return { ok: false, reason: '작품의 박자가 꺼져 있어요(장면 막대에서 켜기)' }
-  const beat = 60 / timing.bpm, every = when === 'bar' ? beat * timing.beatsPerBar : beat
+  const { every, offset } = beatGrid(timing, when === 'bar' ? 'bar' : 'beat', rNow, store.getCommittedState().document.timeline?.tempo) // 작품 시간축 템포 지도(CW-302 S2)
   const rt = runtimeOf(store), t = rt.prepare(tx, { requested: rNow, ready: rNow })
   if (t.state === 'failed') return { ok: false, reason: t.problem ?? '준비하지 못했어요(작품 그대로)' }
   rt.arm(t.id, { kind: 'review' }, rNow, late) // 적용은 처리기의 결과가 올 때 approve로(결과 바퀴가 적용하지 않음)
-  const targetR = nextBoundary(rNow, every)
+  const targetR = nextBoundary(rNow, every, offset)
   const targetFrame = aNow + Math.max(0, Math.round((targetR - rNow) * sr)), boundaryFrames = Math.max(1, Math.round(every * sr))
   const epoch = e.clockEpoch
   const request: ScheduleRequestSchedule = { v: 1, kind: 'schedule', requestId: `aud-${++seq}`, graphVersion: t.baseRevision, clockEpoch: epoch, targetFrame, nodeId: el.nodeId, change: { param: el.param, value: el.value }, late, boundaryFrames }

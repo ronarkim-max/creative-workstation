@@ -148,8 +148,9 @@ describe('원문 증거 ① executor contract tests', () => {
   it('네 영역 실행기: init → write → read → update → dispose가 capability대로 · 상태 전이 표 밖 전이는 일어나지 않음', async () => {
     const r = rig(); await r.run(0.1)
     const ex = r.sched.executors()
-    expect(ex.map((e) => e.domain).sort()).toEqual(['audio-rt', 'event-control', 'gpu-video-3d', 'sensor-external'])
-    for (const e of ex) { expect(e.state()).toBe('ready'); expect(['restart', 'reconnect', 'wait', 'stop']).toContain(e.recover) } // 제품 실행에 fallback-mock 없음
+    expect([...new Set(ex.map((e) => e.domain))].sort()).toEqual(['audio-rt', 'event-control', 'gpu-video-3d', 'sensor-external'])
+    expect(ex.map((e) => e.id)).toEqual(['app-audio', 'app-picture', 'app-control', 'td', 'blender', 'live', 'max']) // S3: 외부 앱 넷이 같은 계약
+    for (const e of ex) { expect(e.state()).toBe(['blender', 'live', 'max'].includes(e.id) ? 'waiting' : 'ready'); expect(['restart', 'reconnect', 'wait', 'stop']).toContain(e.recover) } // 제품 실행에 fallback-mock 없음 — 다리가 없는 앱은 기다림(가짜 값 없음)
     expect(r.sched.executor('app-audio')!.capability).toMatchObject({ schedule: 'sample', reportsActualTime: 'exact', cancellable: true })
     expect(r.sched.executor('td')!.capability).toMatchObject({ schedule: 'on-receive', reportsActualTime: 'observed', cancellable: false })
     expect(Object.keys(r.sched.executor('app-control')!.read().values)).toContain('node-mapper.amount')
