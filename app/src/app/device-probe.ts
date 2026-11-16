@@ -43,7 +43,7 @@ function mean(rgba: ArrayLike<number>, w: number, h: number, u: number, v: numbe
   const x0 = Math.max(0, Math.floor((u - r) * w)), x1 = Math.min(w, Math.ceil((u + r) * w))
   const y0 = Math.max(0, Math.floor((v - r) * h)), y1 = Math.min(h, Math.ceil((v + r) * h))
   let a = 0, b = 0, c = 0, n = 0
-  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * w + x) * 4; a += rgba[i]; b += rgba[i + 1]; c += rgba[i + 2]; n++ }
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * w + x) * 4; a += rgba[i] ?? 0; b += rgba[i + 1] ?? 0; c += rgba[i + 2] ?? 0; n++ }
   return n ? [a / n, b / n, c / n] : [0, 0, 0]
 }
 const diff = (p: Rgb, q: Rgb) => Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]), Math.abs(p[2] - q[2]))

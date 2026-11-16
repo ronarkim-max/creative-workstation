@@ -12,7 +12,7 @@ async function fakeBridge(page: import('@playwright/test').Page, logged: boolean
     const no = () => Promise.reject(new Error('not in this test'))
     let last: { width: number; height: number; rgba: Uint8Array } | null = null
     // 가짜 TD: 마지막으로 받은 앱 그림(아래 줄부터)을 위에서 본 그림으로 돌려 JPEG로 30장/초
-    const doc = (globalThis as unknown as { document: { createElement(t: 'canvas'): HTMLCanvasElement } }).document
+    const doc = (globalThis as unknown as { document: { createElement(t: 'canvas'): { width: number; height: number; getContext(k: '2d'): { createImageData(w: number, h: number): { data: Uint8ClampedArray }; putImageData(i: unknown, x: number, y: number): void } | null; toBlob(cb: (b: Blob | null) => void, t: string, q: number): void } } }).document
     setInterval(() => {
       if (!last || !w.__frameCb || last.width < 32) return
       const { width, height, rgba } = last, c = doc.createElement('canvas'); c.width = width; c.height = height
@@ -20,7 +20,7 @@ async function fakeBridge(page: import('@playwright/test').Page, logged: boolean
       for (let y = 0; y < height; y++) img.data.set(rgba.subarray(y * row, (y + 1) * row), (w.__flip ? y : height - 1 - y) * row)
       for (let i = 3; i < img.data.length; i += 4) if (img.data[i] === 0) { img.data[i - 3] = 0; img.data[i - 2] = 0; img.data[i - 1] = 0; img.data[i] = 255 } // TD가 알파 0을 검게
       g.putImageData(img, 0, 0)
-      c.toBlob((b) => { void b?.arrayBuffer().then((a) => w.__frameCb?.(new Uint8Array(a))) }, 'image/jpeg', 0.85)
+      c.toBlob((b: Blob | null) => { void b?.arrayBuffer().then((a) => w.__frameCb?.(new Uint8Array(a))) }, 'image/jpeg', 0.85)
     }, 33)
     w.creativeConnections = Object.freeze({
       askLocalAI: no, sendOsc: no, blenderRequest: no,
