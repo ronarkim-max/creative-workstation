@@ -37,7 +37,8 @@ function cwWorklets(): Plugin {
  */
 // EXPR-WASM-01(사용자 승인 2026-11-13 "보안 설정 한 줄"): script-src에 'wasm-unsafe-eval' 하나만 더함 — 식 트리에서 우리가 짠 WebAssembly 바이트를 소리 스레드에 올리기 위해.
 // 'unsafe-eval'(eval·new Function)은 여전히 없다. 묶는 스크립트(tools/package-*.sh)의 CSP와 글자까지 같아야 한다(tools/csp.test.ts).
-export const PACKAGED_CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+// REF-ATTACH-01(#111): media-src 'self' blob: — 첨부한 영상(사람이 고른 파일)을 이 페이지가 만든 blob: 주소로 열어 프레임·소리를 읽기 위함(바깥 주소 아님)
+export const PACKAGED_CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
 
 // https://vite.dev/config/
 export default defineConfig({
