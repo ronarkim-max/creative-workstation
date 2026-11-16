@@ -37,7 +37,7 @@ function ModuleCard({ api, owner, m, chain, tracks }: { api: MusicApi; owner: Mu
     } catch (e) { api.notify(`WAV를 못 읽었어요: ${e instanceof Error ? e.message : String(e)} — 작품은 그대로예요`) }
   }
   const targetables = chain.flatMap((x) => { const d = moduleDef(x.type); return d && x.id !== m.id && d.role !== 'note' ? d.params.filter((p) => !p.choices).map((p) => ({ x, p, d })) : [] })
-  return <div className="music-module" data-role={def.role} data-bypass={m.bypass || undefined} aria-label={`${tname} 모듈 ${def.label}`} role="group">
+  return <div className="music-module" data-module={m.id} data-role={def.role} data-bypass={m.bypass || undefined} aria-label={`${tname} 모듈 ${def.label}`} role="group">
     <div className="music-module-head">
       <span className="music-role">{ROLE_LABEL[def.role]}</span><strong title={`${def.does}\n참고: ${def.ref}`}>{def.label}</strong>
       <label><input type="checkbox" aria-label={`${def.label} 바이패스`} checked={m.bypass} onChange={(e) => apply((mm) => setBypass(mm, tid, m.id, e.target.checked), `바이패스 · ${def.label}`)} />바이패스</label>
@@ -78,7 +78,7 @@ export function ChainPanel({ api, track: t }: { api: MusicApi; track: MusicTrack
     <div className="music-add"><select aria-label="넣을 모듈" value={add} onChange={(e) => setAdd(e.target.value)}>{(['note', 'inst', 'fx', 'mod'] as const).map((r) => <optgroup key={r} label={ROLE_LABEL[r]}>{MODULES.filter((d) => d.role === r).map((d) => <option key={d.type} value={d.type}>{d.label} ({d.tier})</option>)}</optgroup>)}</select>
       <button onClick={() => apply((m) => insertModule(m, t.id, add, newMusicId).music, `모듈 넣기 · ${moduleDef(add)?.label}`)}>모듈 넣기</button></div>
     {t.chain.map((m) => <ModuleCard key={m.id} api={api} owner={t} m={m} chain={t.chain} tracks={music.tracks} />)}
-    <div className="music-mixer" role="group" aria-label={`${t.name} 믹서`}><strong>믹서</strong>
+    <div className="music-mixer" data-mixer={t.id} role="group" aria-label={`${t.name} 믹서`}><strong>믹서</strong>
       <label>음량 dB<input type="number" aria-label={`${t.name} 음량`} min={-60} max={12} step={0.5} key={t.mix.gain} defaultValue={t.mix.gain} onBlur={(e) => { const v = Number(e.target.value); if (v >= -60 && v <= 12) apply((m) => updateTrack(m, t.id, { mix: { ...t.mix, gain: v } }), `음량 · ${t.name}`) }} /></label>
       <label>팬<input type="range" aria-label={`${t.name} 팬`} min={-1} max={1} step={0.05} value={t.mix.pan} onChange={(e) => apply((m) => updateTrack(m, t.id, { mix: { ...t.mix, pan: Number(e.target.value) } }), `팬 · ${t.name}`)} /></label>
       <label>센드<input type="range" aria-label={`${t.name} 센드`} min={0} max={1} step={0.05} value={t.mix.send} onChange={(e) => apply((m) => updateTrack(m, t.id, { mix: { ...t.mix, send: Number(e.target.value) } }), `센드 · ${t.name}`)} /></label>

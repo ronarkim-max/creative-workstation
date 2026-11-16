@@ -271,7 +271,7 @@ function Panel({ m, d, rack, track, api, jacks, onJackDown, onJackKey, onJackHov
         onClick={() => applyRack((r) => setBusLink(r, m.id, p.id, (m.unbus ?? []).includes(p.id)), `버스 ${(m.unbus ?? []).includes(p.id) ? '잇기' : '끊기'} · ${d.label} ${p.label}`)}>⛓{n ? '·' : ''}</button>}
     </span>
   }
-  return <div className="rack-panel" style={{ width: d.hp * HP }} role="group" aria-label={`랙 모듈 ${d.label}`} data-type={d.type} data-bypass={m.bypass || undefined}>
+  return <div className="rack-panel" style={{ width: d.hp * HP }} role="group" aria-label={`랙 모듈 ${d.label}`} data-module={m.id} data-type={d.type} data-bypass={m.bypass || undefined}>
     <div className="rack-panel-head"><strong>{d.label}</strong>{d.ref && <small>{d.ref}</small>}</div>
     <div className="rack-panel-tools">
       <label title="바이패스"><input type="checkbox" aria-label={`${d.label} 바이패스`} checked={m.bypass} onChange={(e) => applyRack((r) => setRackBypass(r, m.id, e.target.checked), `바이패스 · ${d.label}`)} />byp</label>

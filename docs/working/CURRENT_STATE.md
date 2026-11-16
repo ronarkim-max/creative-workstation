@@ -1,6 +1,15 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## MUSIC-STRUCT-01 — 음악 시퀀서 ↔ 작품 구조 보기 (사용자 결정 11-16 07:41 · 요청 표 36 길 ① · 브랜치 `claude/music-structure-link`, `claude/music-pro` 위)
+- 읽은 원문: 요청 표 36 전문 · 사용자 11-16 07:41 원문(DECISION_REQUESTS MUSIC-STRUCT-01) · 음악 모델(`music.ts`·`music-rack.ts`·`music-modules.ts` 정의) · 음악 편집·체인·랙·호스트 화면 코드 · 구조 보기(`structure.tsx`) · 재생 경로(`music-transport.ts` 보고·편집 기록).
+- 한 것: ① 시퀀서에서 스텝을 고르면 → 음악 편집 아래 "구조 보기에서 보기" → 작품 구조 보기 위에 **음악 구조(파생 보기 · 읽기 전용)**: 고른 스텝 → 노트 모듈 → 음원 → 효과 → 믹서 → 마스터(엔진 순서), 센드 > 0이면 센드 리턴, 조절원 → 보낼 값(점선, 양 표시), 팔로워 ← 읽을 트랙, 고른 스텝의 락 → 그 모듈 값. 랙 트랙은 랙 모듈 + 케이블(감쇠·오프셋·slew) + qmap/liasse 대상 + 스텝 → 스텝 입력. 그림 + 글 목록(키보드·화면 읽기). ② 모듈(또는 믹서·리턴)을 누르면 음악 편집이 열리고 그 모듈(랙이면 랙 보기의 그 모듈)로 이동 · 강조 · 첫 숫자 값 칸에 초점. 값은 원래 편집 함수·같은 실행 취소로 고침 → 재생 중이면 처리기가 경계 뒤 다시 계획.
+- 파일: 새 `model/music-structure.ts`(순수 파생) · `app/music-structure-link.ts`(보기 상태 — 고름·이동 요청, 저장 안 함) · `app/music-structure-panel.tsx` · 붙인 곳은 한 줄씩(`music-editor.tsx` 훅 · `structure.tsx` 패널 · `music-host.tsx` 단추·다시 열기 · `music-chain.tsx`/`music-rack.tsx` `data-module`·`data-mixer` 속성). 시퀀서 화면 디자인 작업과 겹치지 않게 시퀀서 칸 코드는 안 건드림.
+- 검증: 단위 `music-structure.test.ts` 5(엔진 순서 이어짐 · 조절 · 고른 스텝 락만 · 센드 0이면 리턴 없음 · 랙 모듈/케이블 · 순수·없는 트랙) · 화면 `e2e/music-structure.spec.ts` 2(스텝 고름 → 구조에 필터·LFO·믹서와 연결 → 작품 그래프 노드 수 그대로 → 필터 누름 → 음악 편집 필터 강조·주파수 칸 초점 → 재생 중 400으로 → 처리기 문서 = 400 · 편집 기록 늘어남 · 같은 엔진 소리 지문 바뀜 · 놓침 0·적용 = 목표 → 실행 취소 → 처리기도 예전 값·소리 지문 그대로 · 구조 보기도 예전 값 / 랙: 케이블 6 · 스텝 → 스텝 입력 · 네 파형 누름 → 랙 보기 그 모듈 강조·초점) · 음악 화면 시험 전부 21/21 · 구조 관련(pick-structure-trace·views·node-tools) 15/15 · 관련 단위 365/365 · 타입 0 · 바꾼 파일 lint 0 · 화면 직접 봄(편집·구조·이동 스크린샷 — 저장소에 안 넣음).
+- 못 한 것: 전체 `npm run check`·시험 목록 갱신(병렬 작업 중 — 합칠 때) · 실제 Windows 확인 · 구조 보기에서 직접 값 고치기·뜯기·이식(범위 밖 — 결정 기록).
+- 알림: `claude/music-pro`에서 `e2e/artwork.spec.ts`가 40,721바이트로 파일 상한(40,000)을 넘어 `npm run arch`가 실패함(PD-06 시험 고침에서 생김 — 이 브랜치 작업 아님).
+- Philosophy fit: 결과(소리)와 실제 생성 구조(엔진이 실제로 쓰는 순서·조절·락·케이블)를 오가는 길을 엶 · 고치는 곳은 그대로 하나(음악 편집 — 같은 실행 취소, 중복 편집 경로 없음) · 파생 보기라 작품 형식·소리 길·원본을 바꾸지 않음 · 줄인 것 없음.
+
 ## MUSIC-PRO — 음악 엔진 전문가 품질 1~9 (사용자 지시 11-15 22:36 · 브랜치 `claude/music-pro` · PR #105 위)
 사용자 원문: "모든걸 다 적용해 랄프루프로 돌리고 9번까지 다 적용되면 보고해 자러갈게" · "그냥 아홉개 다 병렬로 돌리자 빨리 끝나게".
 - 정본: `MUSIC_PRO_IMPLEMENTATION_20261115.md`(항목별 바뀐 곳·시험·측정·ASSUMPTION·남은 것).
