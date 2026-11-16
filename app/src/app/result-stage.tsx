@@ -23,6 +23,8 @@ import type { FmVoice } from './audio-engine.ts'
 import { resultClock } from './result-clock.ts'
 import { drawCube } from './cube.ts'
 import { ClockMap } from '../loop/time.ts'
+import { usePickAmbig } from './pick-ambig-list.tsx'
+import { candidates2D, candidates3D } from '../loop/pick-ambig.ts'
 import { emptySelection, simCount, particlePos, particlesInRect, pickParticle, pickShape, shapeLayout, type ObjectSelection } from '../loop/object.ts'
 
 /** Sensor/Noise 노드의 seed·rate (없으면 기본값). MOCK 바람 신호의 입력이다. */
@@ -87,6 +89,7 @@ export function ResultStage({ morph, publishClock = true, project, active, revis
   // CW-305: 결과 그림 입력에 이어진 실제 입자 시뮬레이션(노드마다 하나, 개수·seed가 바뀌면 새로) — 상태는 이 화면이 돌리는 동안 산다
   // P5: 장부는 앱이 넘겨주면 그것(고른 물체 패널이 상태 조작을 거는 같은 장부), 아니면 이 화면 것
   const [ownSims] = useState(() => new SimLive())
+  const ambig = usePickAmbig(onPick) // PICK-AMBIG-01: 겹친 후보가 애매할 때만 작은 목록
   const simBook = simLive ?? ownSims
   const mock = useMemo(() => deriveMock(project), [project])
   const sensor = useMemo(() => sensorParams(project), [project])
@@ -178,6 +181,8 @@ export function ResultStage({ morph, publishClock = true, project, active, revis
       } else {
         const hit = pickInForms(scenes, d.x0, d.y0, width, height)
         next3 = hit?.kind === 'particle' ? { particles: [], shapes: [], sim: [{ nodeId: hit.simId, key: hit.simKey, indices: [hit.index] }] } : hit?.kind === 'surface' ? { particles: [], shapes: [], form: [hit.sel] } : emptySelection()
+
+        ambig.offerAt(candidates3D(proj, scenes, d.x0, d.y0, width, height), d.x0, d.y0, e.shiftKey)
       }
       onPick(next3, e.shiftKey); redraw.current(); return
     }
@@ -190,6 +195,8 @@ export function ResultStage({ morph, publishClock = true, project, active, revis
       const particle = shape ? null : hasParticles ? pickParticle(m.count, p, d.x0, d.y0, width, height, 10) : null
       const simOne = shape || particle !== null ? null : pickSimParticle(simBook, d.x0, d.y0, width, height, 10)
       next = { particles: particle === null ? [] : [particle], shapes: shape ? [shape] : [], ...(simOne ? { sim: [simOne] } : {}) }
+
+      ambig.offerAt(candidates2D(proj, m.count, p, simBook, d.x0, d.y0, width, height), d.x0, d.y0, e.shiftKey)
     }
     onPick(next, e.shiftKey)
     redraw.current()
@@ -387,7 +394,7 @@ export function ResultStage({ morph, publishClock = true, project, active, revis
     return () => { cancelAnimationFrame(raf); observer.disconnect(); pic.dispose() }
   }, [active, outputs])
   return <section className="result-stage" aria-label={label} tabIndex={0} data-view-canvas="true" aria-description={VIEW_CANVAS_KEYS} data-manual-topic="결과" onContextMenu={onContextMenu} onDragOver={onDragOver} onDrop={onDrop ? (e) => onDrop(e, dropTarget(e)) : undefined} onDragLeave={onDragLeave}>
-    <div className="stage-picture"><canvas ref={canvas} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { if (drag.current && controlDrag) controlDrag.end(); drag.current = null }} data-blank={blank ? 'true' : undefined} data-selected={selection ? `${sel.particles.length}/${sel.shapes.length}${sel.sim?.length ? `/${simCount(sel)}` : ''}` : undefined} className={controlDrag && !blank && !external ? 'pickable control-drag' : (onPick && !blank && canPick) || (external && !pickThrough && !blank && (onBlenderPick || onThrough)) ? 'pickable' : undefined} data-control-drag={controlDrag ? 'on' : undefined} data-external={external ? 'true' : undefined} data-pick-through={external && pickThrough ? 'true' : undefined} data-external-pick={external && !pickThrough && (onBlenderPick || onThrough) ? 'true' : undefined} data-testid="clean-result-canvas" data-speed={mock.speed.toFixed(3)} data-count={mock.count} aria-label="시각 결과 미리보기" role="img" /><div ref={audioMeter as React.RefObject<HTMLDivElement>} className="audio-plug-meter" data-testid="audio-plug-meter" role="status" aria-live="off" hidden /><div ref={perfNote} className="stage-perf" data-testid="stage-perf" role="status" hidden /><div ref={errorNote} className="stage-perf stage-error" data-testid="stage-error" role="alert" hidden /><div ref={pictureNote} className="stage-perf stage-picture-note" data-testid="stage-picture-note" role="status" hidden />{!blank && !external && <small>{resultPictureIds(project).length ? `식 그림 ${resultPictureIds(project).length}장(픽셀마다 계산 · ${pictureBackend === 'gpu' ? 'GPU WebGL2' : pictureBackend === 'cpu' ? 'CPU 낮은 해상도' : '준비 중'}) · ` : ''}{resultFormIds(project).length ? `실제 3D 형태(표면 계산 CPU · 그리기 ${formBackend === 'canvas2d' ? 'Canvas 2D' : formBackend === 'webgl2' ? 'WebGL2' : '준비 중'})${resultSimIds(project).length ? ' · 실제 입자' : ''} · 바람 신호 MOCK` : resultSimIds(project).length ? `실제 입자 시뮬레이션(CPU)${simLive ? '' : ' · 이 화면에서 처음부터 돈 상태(다른 화면과 같은 상태 아님)'} · 바람 신호 MOCK` : 'MOCK 시각 미리보기 · 바람 신호 MOCK'} · 소리는 "소리 켜기"로 실제 출력(Web Audio FM)</small>}{children}</div>
+    <div className="stage-picture"><canvas ref={canvas} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { if (drag.current && controlDrag) controlDrag.end(); drag.current = null }} data-blank={blank ? 'true' : undefined} data-selected={selection ? `${sel.particles.length}/${sel.shapes.length}${sel.sim?.length ? `/${simCount(sel)}` : ''}` : undefined} className={controlDrag && !blank && !external ? 'pickable control-drag' : (onPick && !blank && canPick) || (external && !pickThrough && !blank && (onBlenderPick || onThrough)) ? 'pickable' : undefined} data-control-drag={controlDrag ? 'on' : undefined} data-external={external ? 'true' : undefined} data-pick-through={external && pickThrough ? 'true' : undefined} data-external-pick={external && !pickThrough && (onBlenderPick || onThrough) ? 'true' : undefined} data-testid="clean-result-canvas" data-speed={mock.speed.toFixed(3)} data-count={mock.count} aria-label="시각 결과 미리보기" role="img" />{ambig.view}<div ref={audioMeter as React.RefObject<HTMLDivElement>} className="audio-plug-meter" data-testid="audio-plug-meter" role="status" aria-live="off" hidden /><div ref={perfNote} className="stage-perf" data-testid="stage-perf" role="status" hidden /><div ref={errorNote} className="stage-perf stage-error" data-testid="stage-error" role="alert" hidden /><div ref={pictureNote} className="stage-perf stage-picture-note" data-testid="stage-picture-note" role="status" hidden />{!blank && !external && <small>{resultPictureIds(project).length ? `식 그림 ${resultPictureIds(project).length}장(픽셀마다 계산 · ${pictureBackend === 'gpu' ? 'GPU WebGL2' : pictureBackend === 'cpu' ? 'CPU 낮은 해상도' : '준비 중'}) · ` : ''}{resultFormIds(project).length ? `실제 3D 형태(표면 계산 CPU · 그리기 ${formBackend === 'canvas2d' ? 'Canvas 2D' : formBackend === 'webgl2' ? 'WebGL2' : '준비 중'})${resultSimIds(project).length ? ' · 실제 입자' : ''} · 바람 신호 MOCK` : resultSimIds(project).length ? `실제 입자 시뮬레이션(CPU)${simLive ? '' : ' · 이 화면에서 처음부터 돈 상태(다른 화면과 같은 상태 아님)'} · 바람 신호 MOCK` : 'MOCK 시각 미리보기 · 바람 신호 MOCK'} · 소리는 "소리 켜기"로 실제 출력(Web Audio FM)</small>}{children}</div>
   </section>
 }
 
