@@ -1,12 +1,13 @@
 import { current, enablePatches, freeze, produceWithPatches, type Patch } from 'immer'
 import { musicChangedKeys, musicProblems, type MusicSection } from './music.ts'
 import { analyzeExecution } from './execution.ts'
-import type { Edge, EdgeId, Endpoint, GraphNode, LinkRoute, NodeId, ParamId, PictureMixSpec, Port, PortId, Project, Timing } from './types.ts'
+import type { Edge, EdgeId, Endpoint, GraphNode, LayerBlend, LinkRoute, NodeId, ParamId, PictureMixSpec, Port, PortId, Project, Timing } from './types.ts'
 import { MAX_LINK_ROUTES, curveProblem, defaultPictures, linksOf, mixProblem, routeGraph, routeProblem } from './links.ts'
 import { validateProject } from './validate.ts'
 import { parseExpr } from './expr.ts'
 import { JS_BOX } from './js-box.ts'
 import { wekProblem, type WekSpec } from './wek.ts'
+import { layerEdges, layerProblem, layeredPort, movedOrder } from './image-layers.ts'
 import { missingRelationPort } from './relation-ports.ts'
 import { MAX_PROJECT_BYTES, ProjectFormatException, serializeProject } from './format.ts'
 
@@ -29,8 +30,10 @@ export type Op =
   | { type: 'node.code.set'; args: { nodeId: NodeId; source: string } }
   | { type: 'node.js.set'; args: { nodeId: NodeId; source: string } }
   | { type: 'node.wek.set'; args: { nodeId: NodeId; wek: WekSpec } }
-  | { type: 'edge.connect'; args: { edge: Edge; replace?: boolean } }
+  | { type: 'edge.connect'; args: { edge: Edge; replace?: boolean; layer?: boolean } }
   | { type: 'edge.disconnect'; args: { edgeId: EdgeId } }
+  // IMAGE-LAYERS-01: 그림 레이어의 합치는 방식·불투명도·순서(한 칸 위 +1 / 아래 −1)
+  | { type: 'edge.layer.set'; args: { edgeId: EdgeId; layer?: LayerBlend; move?: -1 | 1 } }
   | { type: 'param.set'; args: { nodeId: NodeId; paramId: ParamId; base: number } }
   // COMBINE-01: 외부 프로그램 사이 잇기·합성(작품 안)
   | { type: 'link.route.add'; args: { route: LinkRoute } }
@@ -47,29 +50,7 @@ export type Op =
 export type RouteChanges = Partial<Pick<LinkRoute, 'on' | 'round' | 'inMin' | 'inMax' | 'outMin' | 'outMax' | 'curve' | 'smooth' | 'novelty'>>
 export type OpType = Op['type']
 
-/**
- * 명령 설명(품질 감사 Q-13·Q-14 capability discovery): AI·CLI가 "무엇을 할 수 있는지"를 앱과 같은 출처에서 읽는다.
- * Record<OpType, …>라서 새 명령을 더하고 설명을 빠뜨리면 빌드가 실패한다(설명과 실제가 어긋나지 않게).
- */
-export const OP_HELP: Record<OpType, { args: string; does: string }> = {
-  'node.add': { args: '{ node: GraphNode, position: {x,y} }', does: '노드 더하기(ID는 새것, 포트·값 범위 검사)' },
-  'node.remove': { args: '{ nodeId }', does: '노드 빼기(이어진 연결도 함께 빠짐, 펼친 목록에 보임)' },
-  'node.move': { args: '{ nodeId, x, y }', does: '배치 위치 바꾸기(작품 의미는 안 바뀜)' },
-  'node.rename': { args: '{ nodeId, label }', does: '노드 이름 바꾸기' },
-  'node.code.set': { args: '{ nodeId, source }', does: '식 노드의 식 바꾸기(x·t·pi·sin 등, 자바스크립트 아님 — 틀린 식은 거절)' },
-  'node.js.set': { args: '{ nodeId, source }', does: '자유 코드 노드의 자바스크립트 바꾸기(step(x, t, dt)가 숫자 하나를 돌려줌 · 격리 상자 안에서만 돎 · 사람이 본 뒤에야 값이 나감)' },
-  'node.wek.set': { args: '{ nodeId, wek }', does: '배운 대응 노드의 예·방식·학습 결과(가중치) 바꾸기' },
-  'edge.connect': { args: '{ edge: {id, source:{nodeId,portId}, target:{nodeId,portId}}, replace?: boolean }', does: '연결(single 입력에 두 번째는 replace일 때만 교체)' },
-  'edge.disconnect': { args: '{ edgeId }', does: '연결 끊기' },
-  'param.set': { args: '{ nodeId, paramId, base: number }', does: '값 바꾸기(min~max 밖은 거절)' },
-  'link.route.add': { args: '{ route: LinkRoute }', does: 'TD 채널 → Blender 값 잇기 더하기(최대 개수 있음)' },
-  'link.route.remove': { args: '{ routeId }', does: '잇기 빼기' },
-  'link.route.update': { args: '{ routeId, changes: { on?, round?, inMin?, inMax?, outMin?, outMax?, curve?, smooth?, novelty? } }', does: '잇기 범위·곡선·켜기 바꾸기(경로는 못 바꿈 — 빼고 새로)' },
-  'link.mix.set': { args: '{ mix: PictureMixSpec }', does: '우리 화면에서 겹쳐 보기 방식(보기 설정, 인과 아님)' },
-  'link.blenderToTd.set': { args: '{ on: boolean }', does: 'Blender 화면을 TD 안 우리 단계로 보내기 켜기/끄기' },
-  'music.set': { args: '{ music: MusicSection | null }', does: '작품 안 음악(트랙·스텝·모듈·믹서) 바꾸기 — 검사(model/music.ts musicProblems)를 지나야 함. null이면 음악을 뺌' },
-  'timing.set': { args: '{ timing: { on: boolean, bpm: 20..400, beatsPerBar: 1..32 } }', does: '작품의 박자 켜기/끄기·템포(장면을 다음 박·마디에 넘기는 기준, 앱 안 시계)' },
-}
+export { OP_HELP } from './op-help.ts' // 명령 설명(Q-13·Q-14) — 파일 크기 상한 때문에 따로(뜻 같음)
 type OpOf<T extends OpType> = Extract<Op, { type: T }>
 
 export type TransactionOrigin = 'user' | 'ai' | 'system'
@@ -269,26 +250,17 @@ const write = (ctx: Ctx, ...keys: ResourceKey[]): void => keys.forEach((key) => 
 
 function applyOp(ctx: Ctx, op: Op): void {
   switch (op.type) {
-    case 'node.add':
-      return addNode(ctx, op)
-    case 'node.remove':
-      return removeNode(ctx, op)
-    case 'node.move':
-      return moveNode(ctx, op)
-    case 'node.rename':
-      return renameNode(ctx, op)
-    case 'node.code.set':
-      return setCode(ctx, op)
-    case 'node.js.set':
-      return setJs(ctx, op)
-    case 'node.wek.set':
-      return setWek(ctx, op)
-    case 'edge.connect':
-      return connect(ctx, op)
-    case 'edge.disconnect':
-      return disconnect(ctx, op)
-    case 'param.set':
-      return setParam(ctx, op)
+    case 'node.add': return addNode(ctx, op)
+    case 'node.remove': return removeNode(ctx, op)
+    case 'node.move': return moveNode(ctx, op)
+    case 'node.rename': return renameNode(ctx, op)
+    case 'node.code.set': return setCode(ctx, op)
+    case 'node.js.set': return setJs(ctx, op)
+    case 'node.wek.set': return setWek(ctx, op)
+    case 'edge.connect': return connect(ctx, op)
+    case 'edge.disconnect': return disconnect(ctx, op)
+    case 'edge.layer.set': return setLayer(ctx, op)
+    case 'param.set': return setParam(ctx, op)
     case 'link.route.add':
     case 'link.route.remove':
     case 'link.route.update':
@@ -457,10 +429,13 @@ function setWek(ctx: Ctx, op: OpOf<'node.wek.set'>): void {
 }
 
 function connect(ctx: Ctx, op: OpOf<'edge.connect'>): void {
-  const { edge, replace } = op.args
+  const { edge, replace, layer } = op.args
   const { composition } = ctx.draft
   read(ctx, ['edge', edge.id])
   if (hasOwn(composition.edges, edge.id)) fail('duplicate-id', `edge ${show(edge.id)} already exists`)
+  if (edge.layer && layerProblem(edge.layer)) fail('invalid-op', `레이어: ${layerProblem(edge.layer)}`)
+  const lp = layer === true && composition.nodes[edge.target.nodeId] ? layeredPort(composition.nodes[edge.target.nodeId]!, edge.target.portId) : null // IMAGE-LAYERS-01: 결과 그림 입력을 레이어 입력으로(같은 한 칸)
+  if (lp) { const n = composition.nodes[edge.target.nodeId]!; n.ports[n.ports.findIndex((q) => q.id === lp.id)] = lp; write(ctx, ['port', edge.target.nodeId, lp.id]) }
   // PD-08: 이 단자가 생기기 전에 저장한 같은 종류 노드면 관계 단자를 이 연결과 함께 더한다(같은 실행 취소 한 칸)
   for (const end of [edge.source, edge.target]) {
     const n = composition.nodes[end.nodeId], add = n ? missingRelationPort(n, end.portId) : undefined
@@ -480,7 +455,20 @@ function connect(ctx: Ctx, op: OpOf<'edge.connect'>): void {
   composition.edges[edge.id] = cloneJson(edge)
   composition.edgeOrder.push(edge.id)
   write(ctx, ['edge', edge.id], ['occupancy', nodeId, portId], ['incidence', edge.source.nodeId], ['incidence', nodeId])
-  ctx.expanded.push({ type: 'edge.connect', args: { edge } })
+  ctx.expanded.push({ type: 'edge.connect', args: { edge, ...(lp ? { layer: true } : {}) } })
+}
+
+function setLayer(ctx: Ctx, op: OpOf<'edge.layer.set'>): void {
+  const { edgeId, layer, move } = op.args, { composition } = ctx.draft
+  read(ctx, ['edge', edgeId]); const e = own(composition.edges, edgeId)
+  if (!e) fail('not-found', `edge ${show(edgeId)} does not exist`)
+  if (layer !== undefined) { const bad = layerProblem(layer); if (bad) fail('invalid-op', `레이어: ${bad}`); e.layer = { mode: layer.mode, opacity: layer.opacity } }
+  if (move !== undefined) {
+    const ids = layerEdges(composition.edges, composition.edgeOrder, e.target.nodeId, e.target.portId).map((x) => x.id), next = movedOrder(composition.edgeOrder, ids, edgeId, move)
+    if (!next) fail('invalid-op', `레이어를 더 ${move > 0 ? '위' : '아래'}로 옮길 수 없음`)
+    composition.edgeOrder = next; write(ctx, ['occupancy', e.target.nodeId, e.target.portId])
+  }
+  write(ctx, ['edge', edgeId]); ctx.expanded.push(op)
 }
 
 function disconnect(ctx: Ctx, op: OpOf<'edge.disconnect'>): void {
@@ -607,15 +595,10 @@ function parseOp(raw: unknown, at: string): Op {
       return { type: 'node.remove', args: { nodeId: id('nodeId') } }
     case 'node.move':
       return { type: 'node.move', args: { nodeId: id('nodeId'), x: num('x'), y: num('y') } }
-    case 'node.code.set': {
+    case 'node.code.set': case 'node.js.set': {
       const source = arg('source')
       if (typeof source !== 'string') fail('invalid-op', `${at}.args.source must be a string`)
-      return { type: 'node.code.set', args: { nodeId: id('nodeId'), source } }
-    }
-    case 'node.js.set': {
-      const source = arg('source')
-      if (typeof source !== 'string') fail('invalid-op', `${at}.args.source must be a string`)
-      return { type: 'node.js.set', args: { nodeId: id('nodeId'), source } }
+      return { type, args: { nodeId: id('nodeId'), source } }
     }
     case 'node.wek.set': return { type: 'node.wek.set', args: { nodeId: id('nodeId'), wek: arg('wek') as WekSpec } }
     case 'node.rename': {
@@ -624,11 +607,15 @@ function parseOp(raw: unknown, at: string): Op {
       return { type: 'node.rename', args: { nodeId: id('nodeId'), label } }
     }
     case 'edge.connect': {
-      const edge = parseEdge(arg('edge'), `${at}.args.edge`)
-      const replace = arg('replace')
-      if (replace === undefined) return { type: 'edge.connect', args: { edge } }
-      if (typeof replace !== 'boolean') fail('invalid-op', `${at}.args.replace must be a boolean`)
-      return { type: 'edge.connect', args: { edge, replace } }
+      const edge = parseEdge(arg('edge'), `${at}.args.edge`), replace = arg('replace'), layer = arg('layer')
+      for (const [k, v] of [['replace', replace], ['layer', layer]] as const) if (v !== undefined && typeof v !== 'boolean') fail('invalid-op', `${at}.args.${k} must be a boolean`)
+      return { type: 'edge.connect', args: { edge, ...(replace !== undefined ? { replace: replace as boolean } : {}), ...(layer !== undefined ? { layer: layer as boolean } : {}) } }
+    }
+    case 'edge.layer.set': {
+      const move = arg('move'), layer = arg('layer')
+      if (move !== undefined && move !== 1 && move !== -1) fail('invalid-op', `${at}.args.move must be 1 or -1`)
+      if (layer !== undefined && layerProblem(layer)) fail('invalid-op', `${at}.args.layer: ${layerProblem(layer)}`)
+      return { type: 'edge.layer.set', args: { edgeId: id('edgeId'), ...(layer !== undefined ? { layer: layer as LayerBlend } : {}), ...(move !== undefined ? { move: move as 1 | -1 } : {}) } }
     }
     case 'edge.disconnect':
       return { type: 'edge.disconnect', args: { edgeId: id('edgeId') } }

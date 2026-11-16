@@ -6,6 +6,7 @@
  * 어느 길로 그렸는지는 backend로 알려 준다(정직: GPU인지 CPU 근사인지).
  */
 import { pictureFragment, pictureLayers, pictureRaster, type PictureLayer } from '../loop/expr-picture.ts'
+import { BLEND_CANVAS_OP, DEFAULT_LAYER } from '../model/image-layers.ts'
 import type { LiveValues } from '../loop/control-graph.ts'
 import type { Project } from '../model/types.ts'
 
@@ -98,7 +99,8 @@ export class ExprPictureRenderer {
   }
 
   /**
-   * 층들을 ctx(CSS 픽셀 단위 변환이 이미 걸린 2D)에 그린다(지금은 결과가 그림 입력을 하나만 받아 한 층). 그릴 수 없는 층(problem)은 건너뛴다. 돌려주는 값 = 실제로 그린 층 수.
+   * 층들을 ctx(CSS 픽셀 단위 변환이 이미 걸린 2D)에 아래부터 그린다 — IMAGE-LAYERS-01: 맨 아래(처음 그린) 층은 덮기, 위 층은 연결의 방식(Canvas 같은 이름 합성 ·
+   * model/image-layers.ts의 식)·불투명도. 그릴 수 없는 층(problem)은 건너뛴다(그 위 층이 바탕이 됨). 돌려주는 값 = 실제로 그린 층 수.
    */
   draw(ctx: CanvasRenderingContext2D, layers: readonly PictureLayer[], t: number, dt: number, width: number, height: number, dpr: number, forceCpu = false): number {
     let drawn = 0
@@ -110,6 +112,8 @@ export class ExprPictureRenderer {
       if (!src) { via = 'cpu'; src = this.cpuLayer(layer, t, dt) }
       if (!src) continue
       ctx.save(); ctx.imageSmoothingEnabled = true
+      const b = layer.blend ?? DEFAULT_LAYER
+      ctx.globalCompositeOperation = drawn === 0 ? 'source-over' : BLEND_CANVAS_OP[b.mode]; ctx.globalAlpha = b.opacity
       ctx.drawImage(src, 0, 0, width, height); ctx.restore()
       this.backend = via; drawn++
     }
@@ -131,9 +135,9 @@ export class StagePicture {
     const f = this.frame
     const r = f.layers.length ? (this.renderer ??= new ExprPictureRenderer()) : this.renderer
     const drawn = r && f.layers.length ? r.draw(ctx, f.layers, f.t, f.dt, width, height, dpr) : 0
-    const info = f.layers.map((l) => `${l.id}:${l.problem ? 'x' : r?.backend ?? '?'}:${l.x.toFixed(3)}`).join(',')
+    const info = f.layers.map((l, i) => `${l.id}:${l.problem ? 'x' : r?.backend ?? '?'}:${l.x.toFixed(3)}${i ? `:${(l.blend ?? DEFAULT_LAYER).mode}:${(l.blend ?? DEFAULT_LAYER).opacity}` : ''}`).join(',')
     if (el.dataset.picture !== info) el.dataset.picture = info
-    const lines = [...f.layers.filter((l) => l.problem).map((l) => `${l.label}: 그릴 수 없어요 — ${l.problem}`), ...(f.over ? [`식 그림은 한 화면에 ${f.layers.length}장까지 — ${f.over}장은 안 그려요`] : []), ...(drawn && r?.note ? [r.note] : [])]
+    const lines = [...f.layers.filter((l) => l.problem).map((l) => `${l.label}: 그릴 수 없어요 — ${l.problem}`), ...(drawn && r?.note ? [r.note] : [])]
     const text = lines.join(' / ')
     if (note && note.textContent !== text) { note.textContent = text; note.hidden = !text }
     return drawn ? r?.backend ?? null : null
