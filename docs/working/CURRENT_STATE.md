@@ -1,6 +1,15 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## AI 갈래 A — 설계대로(CW-701·702·704) 마무리 (브랜치 `claude/ai-loop`, 11-16)
+사용자 원문(11-16 10:07): "ai 도입 부분을 더 업그레이드 하자. 깃허브에 설계된대로 만들어 일단. …"
+- 읽은 원문: 마스터 플랜(PR #61 `MASTER_EXECUTION_PLAN_20261106.md`) CW-700~707 절 전체 · `P7_AI_MAKING_CW700.md` 전체 · R4 집계·감사의 CW-701/702/704 줄 · `shadow.ts` 머리말(CW-402) · `panels.tsx` AI 제안 경로 · `ai-plan.ts` 고치기 반복 · `desktop/connections.cjs` askLocalAIPlan·runCli·subscriptionOnlyEnv.
+- 찾은 것: P7 표의 11-07 "없음"(observe→repair 화면 연결 · Shadow arm 연결 · 작은 건 바로)은 그 뒤(PK-12·PD-12)에 이미 채워져 있었음 — 코드로 확인하고 표를 고침. 감사가 남긴 CW-701 마지막 칸은 **"비용·권한 경계 표시"**.
+- 한 것: (1) 다리가 실제 길에서 경계를 만들어 답에 실음(`aiBoundary`: 구독 CLI/로컬 · 종량제 막힘/사용자가 켬 · 네트워크 · AI 도구 권한 · 사람이 적용하기 전 쓰기 없음) (2) 제안 검토 칸에 **변경 전 계획** 카드(`app/ai-plan-card.tsx` — 그래프 변화를 명령 그대로 · 쓰는 곳/읽는 곳 · 기준 수정 vs 지금 수정과 "겹치면 덮어쓰지 않음" · 경계 · 시도 기록) (3) **AI 실행 기록**(`loop/ai-run-log.ts` — 한 요청 한 줄: 모델·경계·부름·시도별 실패 종류·멈춘 이유·시간·사람이 한 일, 토큰은 unknown, JSON 내보내기 = CW-706 run manifest).
+- 시험: 단위 6(`ai-plan-card.test.tsx`) · e2e 1(`ai-plan-card.spec.ts`: 틀린 답 → 자동 수리 → 돌려 본 결과 → 계획 카드 → 적용 → 기록 → 실행 취소) · 데스크톱 경계 단언(`local-models.test.cjs`) · 기존 AI e2e(ai-loop·ai-router) 함께 통과. **모두 가짜 모델 답** — real-ai 아님.
+- 남은 것: 실제 모델로 702(한 문장 → 새 구조)·704(셰이더·DSP 고치기) — 요청표 41.
+- Philosophy fit: 넓힘 — 사람이 AI 제안을 적용 전에 무엇이·어디를·어떤 길로 바꾸는지 다 봄(정직한 추출·직접 판단), 기록으로 단일/복수 모델 비교 재료가 남음. 줄인 것 없음(조작 단추 추가 없음, 보기만).
+
 ## 11-16 묶음 합침 — 시퀀서 디자인 · 남은 R4 · AI 모델 · 외부 앱 탭 (브랜치 `claude/r4-next-20261116`, `claude/music-pro` 위)
 사용자 원문(11-16 07:41): "최신 작업 브랜치에서 이미 끝난 부분을 확인하고, 아래 네 가지를 이어서 진행해 … 실제 동작을 검증한 결과를 Draft PR에 기록해. main 병합은 보류해."
 - 네 갈래(서브에이전트 병렬, worktree마다 하나 · stash 금지 · 화면 시험 포트 CW_PW_PORT로 분리) → 메인이 합침. 각 갈래의 자세한 절은 아래.

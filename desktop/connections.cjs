@@ -266,6 +266,21 @@ const PLAN_SYSTEM_PROMPT = [
   'An output port connects to an input port of the same domain. Values must stay within min..max.',
   'Reply only with JSON {"summary": one short sentence, "steps": [...]}. A human reviews the result.',
 ].join(' ');
+/**
+ * CW-701 비용·권한 경계(사용자 11-16 "깃허브에 설계된대로" — 마스터 플랜 CW-701 수용 조건 "비용/권한 경계를 제시"):
+ * 이 답을 만든 길을 사실대로 — 구독 CLI(읽기 전용·계획 모드, 종량제 인증 변수 지움) / 로컬 Ollama(127.0.0.1). 종량제는 사용자가 CW_ALLOW_PAID_API=1을 직접 켰을 때만 'allowed-by-user'.
+ * 앱은 이 값을 보여 줄 뿐이다(값을 바꾸는 길 없음 — Opus·API 설정은 사용자 몫, NO-PAID-API-01).
+ */
+function aiBoundary(model) {
+  const cli = Object.prototype.hasOwnProperty.call(CLI_MODELS, model);
+  return Object.freeze({
+    route: cli ? 'subscription-cli' : 'local-ollama',
+    paidApi: PROC.env.CW_ALLOW_PAID_API === '1' ? 'allowed-by-user' : 'blocked',
+    network: cli ? 'cli-own-service' : 'localhost-only',
+    tools: cli ? (model === 'cli:claude' ? 'plan-mode-no-tools' : 'read-only-sandbox') : 'none',
+    writes: 'none-until-human-applies',
+  });
+}
 let planBusy = false;
 async function askLocalAIPlan(input) {
   if (planBusy || aiBusy) throw new Error('A local AI request is already running');
@@ -286,7 +301,7 @@ async function askLocalAIPlan(input) {
     });
     const content = isPlainObject(reply) && isPlainObject(reply.message) ? reply.message.content : undefined;
     if (typeof content !== 'string') throw new Error('Local AI reply has no message content');
-    return { model: currentModel(), content };
+    return { model: currentModel(), content, boundary: aiBoundary(currentModel()) };
   } finally { planBusy = false; }
 }
 
@@ -395,7 +410,7 @@ const { layaClassify } = require('./connections-laya.cjs');
 const { mcpBuild, mcpUndo, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze } = require('./connections-mcp.cjs');
 
 module.exports = {
-  subscriptionOnlyEnv, PAID_API_ENV, layaClassify, postLocalAI,
+  subscriptionOnlyEnv, PAID_API_ENV, aiBoundary, layaClassify, postLocalAI,
   mcpBuild, mcpUndo, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze, maxBridgeWrites,
   localModels, setLocalModel, extractJson, CLI_MODELS,
   startAbleton, stopAbleton, abletonSet, abletonLiveWrites, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, maxNewPatch, setMaxOpener, maxRulePatch, ABLETON_PORT, MAX_BRIDGE_PORT,
