@@ -89,6 +89,7 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   blenderUnbranch: payload => ipcRenderer.invoke('cw:blender-unbranch', payload),
   blenderToTd: payload => ipcRenderer.invoke('cw:blender-to-td', payload),
   appToTd: payload => ipcRenderer.invoke('cw:app-to-td', payload),
+  deviceNote: payload => ipcRenderer.invoke('cw:device-note', payload), // DEVICE-KIT-01(시험 기록이 켜졌을 때만 남김)
   onTdStructure: callback => {
     const handler = (_event, structure) => callback(structure);
     ipcRenderer.on('cw:td-structure', handler);

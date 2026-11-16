@@ -1,6 +1,17 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## DEVICE-KIT-01 + PK-04 6차 — 묶음 ② 외부 앱 실제 구조 짓기·뽑기 코드 쪽 (사용자 11-16 21:59 "R4 중에서도 … 핵심적으로 크게 있는 기능부터" · 브랜치 `claude/ext-build`)
+- PK-04 6차(Codex 4차 FAIL 남은 것 — EXTERNAL-BASE-01): MOCK 표시가 주인·근거를 정하던 것을 없앰. 주인 = 실제로 계산하는 것(외부 → 그 프로그램·받은 값 RUNTIME_OBSERVED · 앱 노드 → 앱 실행 길) · MOCK이 붙었는데 실제로 계산되면 `mock-but-runs` 알림 · 아무도 계산 못 할 때만 주인 mock·UNAVAILABLE(`loop/executor-contract.ts` · 시험 3개 다시 씀, 옛 코드에서 실패).
+- 실기기 시험 기록 `desktop/device-log.cjs`(CW_DEVICE_LOG 있을 때만): main의 외부 앱 IPC마다 시각·걸린 시간·성공·답 모양 · TD/Blender 그림 장 수 · 화면 쪽 판정(`cw:device-note`). AI 글·파일 내용·픽셀은 안 남김(개인 채널은 대상·답도 안 남김). 디스크에 쓰는 곳 8 → 9(책임 시험·BASELINE 문서).
+- CW-105 그림 방향 시험: 네 색 무늬 + 알파 0 띠를 앱 → TD → 앱으로 보내 위아래·좌우·색·투명·크기를 실제 JPEG로 잼(`app/device-probe.ts` · 단추는 시험 기록이 켜진 실행본의 "외부 연결" 패널에만).
+- 판정기 `app/tools/device-verdict.ts`: PD-13·PK-02·03·04·06·18·CW-103·105·106을 기록 + 사람 확인으로 PASS/FAIL/NO-DATA/NEEDS-MANUAL(기록 없으면 PASS 아님).
+- PC 실행 세트 `integrations/device-kit/`(setup.ps1: 시험 파일 복사본·기록 켜고 앱 켜기 · verdict.ps1) + 순서 문서 `DEVICE_KIT_20261116.md`(메인 에이전트의 agent-desktop 순서·기대·원문 기준).
+- 시험: executor-contract 16 · device-probe 5(+1) · device-verdict 8 · device-log 5 · shell 5 · responsibility 6 · 화면 device-probe.spec 2/2(가짜 TD가 실제 JPEG로 되돌림 — 그대로 ok · 뒤집으면 flipped-v).
+- 읽은 원문: DECISIONS_CURRENT 11-16 21:59 절 · EXTERNAL-BASE-01 절 · R4_TALLY 9줄(위 ID) · `R4_REVIEW_CODEX_20261114.md` 4차 PK-04 · `live-soak.cjs` 머리말·LIVE-SOAK-01 · `mcp-hub.cjs` BUILDS · `app-to-td.ts` 머리말.
+- Philosophy fit: 넓힌 것 — 외부 프로그램이 실제로 받아 주었는지를 결과가 아니라 호출·그림으로 재는 길(정직한 추출) · 원본은 복사본만 · 창작 화면에 단추를 늘리지 않음(시험 실행본에서만). 줄인 것 없음. 기준 숫자(48·0.02·60·600)는 ASSUMPTION.
+- 남은 것: 실제 Windows 실행(메인 에이전트) · Codex 독립 PASS/FAIL · PD-13 사용자 평소 프로젝트(요청 표 10번).
+
 ## 11-16 오후 결정 묶음 (사용자 "일단 내가 지금 말로 할 수 있는거부터 하자" · 브랜치 `claude/decisions-20261116`, #109 위)
 - 결정 16건 기록(DECISIONS_CURRENT 맨 위 · DECISION_REQUESTS 끝): EXTERNAL-BASE-01 · ARCHIVE-RESTORE-01 · PICK-AMBIG-01 · IMAGE-LAYERS-01 · CW306-FIX · DEPLOY-01 · ADR-02 ②(③ 뒤로) · PK09-FIX · CW302-DESIGN → CW302-C-S1(6문항).
 - 갈래 아홉(병렬) → 합침: MOCK 예제 → 외부 앱 예제(옛 예제는 시험 전용 입구) · 원리 기록 보관·되살리기 · 겹친 것 작은 목록 · 식 그림 레이어 · 식 반복(sum·fold, WASM 비트 같음) · CW-306(시험이 두 값을 다른 순간에 읽던 것) · PK-09(알림은 맞게 닫힘 — 시험이 '지금 보이나'로 '다시 안 알림'을 재던 것) · CW-302 설계안(Codex PASS-조건부) → S1 구현(네 영역 공통 예약·상태 기계·증거 4종·TD 정확도 판정·leader 멈춤).

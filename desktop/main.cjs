@@ -16,6 +16,7 @@ if (app.commandLine.hasSwitch('remote-debugging-port') || app.commandLine.hasSwi
 }
 const connections = require('./connections.cjs');
 const liveSoak = require('./live-soak.cjs');
+const deviceLog = require('./device-log.cjs').fromEnv(); // DEVICE-KIT-01: CW_DEVICE_LOG가 있을 때만(시험용) — 없으면 null
 // 우리 식 → 새 Max 패치: 앱이 쓴 .maxpat 파일을 운영체제로 연다(Max가 엶). openPath는 성공이면 '' (connections.cjs maxNewPatch)
 connections.setMaxOpener((file) => shell.openPath(file));
 const { createLibraryStore } = require('./library-store.cjs');
@@ -132,9 +133,19 @@ function assertTrustedFrame(event) {
 for (const [channel, method] of [['cw:local-ai', 'askLocalAI'], ['cw:app-to-td', 'appToTd'], ['cw:local-ai-routes', 'askLocalAIRoutes'], ['cw:local-ai-plan', 'askLocalAIPlan'], ['cw:osc', 'sendOsc'], ['cw:motion', 'streamMotion'], ['cw:signals', 'streamSignals'], ['cw:blender', 'blenderRequest'], ['cw:td-view', 'tdView'], ['cw:td-watch', 'tdWatch'], ['cw:td-quality', 'tdQuality'], ['cw:td-set', 'tdSet'], ['cw:td-plug', 'tdPlug'], ['cw:td-unplug', 'tdUnplug'], ['cw:td-branch', 'tdBranch'], ['cw:td-unbranch', 'tdUnbranch'], ['cw:blender-set', 'blenderSet'], ['cw:blender-pick', 'blenderPick'], ['cw:td-pick', 'tdPick'], ['cw:blender-analyze', 'blenderAnalyze'], ['cw:td-analyze', 'tdAnalyze'], ['cw:blender-plug', 'blenderPlug'], ['cw:blender-unplug', 'blenderUnplug'], ['cw:blender-branch', 'blenderBranch'], ['cw:blender-unbranch', 'blenderUnbranch'], ['cw:blender-to-td', 'blenderToTd'], ['cw:ableton-set', 'abletonSet'], ['cw:local-models', 'localModels'], ['cw:local-model-set', 'setLocalModel'], ['cw:laya-classify', 'layaClassify'], ['cw:ableton-clip', 'abletonClip'], ['cw:ableton-read-clip', 'abletonReadClip'], ['cw:ableton-watch', 'abletonWatch'], ['cw:save-render', 'saveRender'], ['cw:ableton-audio-clip', 'abletonAudioClip'], ['cw:ableton-arrangement-clip', 'abletonArrangementClip'], ['cw:ableton-note', 'abletonNote'], ['cw:ableton-live-writes', 'abletonLiveWrites'], ['cw:max-bridge-writes', 'maxBridgeWrites'], ['cw:max-set', 'maxBridgeSet'], ['cw:max-new-patch', 'maxNewPatch'], ['cw:mcp-build', 'mcpBuild'], ['cw:mcp-undo', 'mcpUndo'], ['cw:mcp-status', 'mcpStatus']]) {
   ipcMain.handle(channel, (event, payload) => {
     assertTrustedFrame(event);
-    return connections[method](payload);
+    return deviceLog ? deviceLog.wrap(channel, payload, () => connections[method](payload)) : connections[method](payload);
   });
 }
+
+// DEVICE-KIT-01: 화면 쪽 시험 판정(그림 방향 시험 등)을 실기기 시험 기록에 남김 — CW_DEVICE_LOG가 없으면 아무것도 쓰지 않고 { logged: false }(화면은 시험 단추를 숨김)
+ipcMain.handle('cw:device-note', (event, payload) => {
+  assertTrustedFrame(event);
+  if (!deviceLog) return { logged: false };
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload) || JSON.stringify(payload).length > 4000) throw new TypeError('device note must be a small object');
+  if (payload.ping === true) return { logged: true };
+  deviceLog.note(payload);
+  return { logged: true };
+});
 
 // LIB-STORE-Q: 라이브러리 파일 저장소(문서/Creative-Workstation/Library). 렌더러는 글만 넘기고 경로는 정하지 못한다.
 let libraryStore = null;
@@ -235,8 +246,8 @@ ipcMain.handle('cw:td-picture-start', (event) => {
   const values = latestOnly(sender, 'cw:td-values', 30); // COMBINE-01: watched CHOP values, newest only
   forwarders.set('cw:td-values', values);
   return connections.startTdPicture(
-    (jpeg) => frames.offer(new Uint8Array(jpeg.buffer, jpeg.byteOffset, jpeg.byteLength)),
-    (state) => { if (!sender.isDestroyed()) sender.send('cw:td-picture-state', state); },
+    (jpeg) => { deviceLog?.frame('td', { bytes: jpeg.byteLength }); frames.offer(new Uint8Array(jpeg.buffer, jpeg.byteOffset, jpeg.byteLength)); },
+    (state) => { deviceLog?.state('td-picture', state); if (!sender.isDestroyed()) sender.send('cw:td-picture-state', state); },
     (structure) => { if (!sender.isDestroyed()) sender.send('cw:td-structure', structure); }, // already validated; TD sends only on change
     (thumb) => { if (!sender.isDestroyed()) sender.send('cw:td-thumb', { path: thumb.path, jpeg: new Uint8Array(thumb.jpeg.buffer, thumb.jpeg.byteOffset, thumb.jpeg.byteLength) }); }, // TD caps these at 8/s
     (list) => values.offer(list),
@@ -254,8 +265,8 @@ ipcMain.handle('cw:blender-picture-start', (event) => {
   const frames = latestOnly(sender, 'cw:blender-frame', 15); // raw RGBA is heavier than JPEG
   forwarders.set('cw:blender-frame', frames);
   return connections.startBlenderPicture(
-    (raw) => frames.offer({ width: raw.width, height: raw.height, rgba: new Uint8Array(raw.rgba.buffer, raw.rgba.byteOffset, raw.rgba.byteLength), seq: raw.seq, session: raw.session }), // PK-06 (a)
-    (state) => { if (!sender.isDestroyed()) sender.send('cw:blender-picture-state', state); },
+    (raw) => (deviceLog?.frame('blender', { width: raw.width, height: raw.height, seq: raw.seq }), frames.offer({ width: raw.width, height: raw.height, rgba: new Uint8Array(raw.rgba.buffer, raw.rgba.byteOffset, raw.rgba.byteLength), seq: raw.seq, session: raw.session })), // PK-06 (a)
+    (state) => { deviceLog?.state('blender-picture', state); if (!sender.isDestroyed()) sender.send('cw:blender-picture-state', state); },
     (structure) => { if (!sender.isDestroyed()) sender.send('cw:blender-structure', structure); }, // validated, sent only on change
   );
 });

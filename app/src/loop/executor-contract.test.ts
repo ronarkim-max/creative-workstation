@@ -64,20 +64,21 @@ describe('PK-04 공통 실행 계약', () => {
     expect(gone.nodes.find((n) => n.owner.engineId === 'blender')!.missing).toMatch(/\/CW_Tree가 없어요/)
   })
 
-  it('독립 검토(Codex 11-14): 외부에 잇힌 노드에 mock 표시가 붙어도 주인은 그 프로그램(가려지지 않음) — 근거는 구조에 있어도 HYPOTHESIS', () => {
+  it('PK-04 6차(EXTERNAL-BASE-01): 외부에 잇힌 노드에 MOCK 표시가 붙어도 주인은 그 프로그램 · 근거는 받은 구조·값으로(표시와 무관) · 표시가 틀렸다고 알림', () => {
     const p = structuredClone(tree()), c = p.composition
     const id = c.nodeOrder.find((i) => c.nodes[i]!.external?.program === 'blender')!
     c.nodes[id]!.mock = true
     const k = executionContract(p, { structures: { td, blender, max } }), n = k.nodes.find((x) => x.nodeId === id)!
     expect(n.owner.engineId).toBe('blender'); expect(n.owner.objectPath).toBe('/CW_Tree')
-    expect(n.evidence).toBe('HYPOTHESIS')
+    expect(n.evidence).toBe('RUNTIME_OBSERVED') // 받은 Blender 구조에 있음 = 관찰(표시가 근거를 바꾸지 않음)
     expect(k.owners.mock ?? []).not.toContain(id)
-    // 2차: 가짜 표시가 있는 받기에 값이 들어와도 관찰로 올라가지 않음 · 가짜 계산에 effects 알림을 내지 않음
+    expect(k.issues.some((i) => i.code === 'mock-but-runs' && i.nodeIds.includes(id))).toBe(true)
+    // 구조를 못 받았으면 표시와 무관하게 UNAVAILABLE(가짜 값으로 채우지 않음)
+    expect(executionContract(p, { structures: { td, blender: null, max } }).nodes.find((x) => x.nodeId === id)!.evidence).toBe('UNAVAILABLE')
+    // 받기: 값이 오면 관찰, 안 오면 UNAVAILABLE — MOCK 표시가 관찰을 만들지도 막지도 않음
     const rid = c.nodeOrder.find((i) => executionContract(p).nodes.find((x) => x.nodeId === i)?.role === 'read')!
     c.nodes[rid]!.mock = true
-    const k2 = executionContract(p, { structures: { td, blender, max }, values: new Map([[rid, 0.5]]) })
-    expect(k2.nodes.find((x) => x.nodeId === rid)!.evidence).toBe('HYPOTHESIS')
-    expect(k2.issues.some((i) => i.code === 'undeclared-effects' && i.nodeIds.includes(id))).toBe(false)
+    expect(executionContract(p, { structures: { td, blender, max } }).nodes.find((x) => x.nodeId === rid)!.evidence).toBe('UNAVAILABLE')
   })
 
   it('외부 값이 지금 없으면 값은 0이 아니라 null + 이유', () => {
@@ -134,11 +135,17 @@ describe('PK-04 공통 실행 계약', () => {
     }
   })
 
-  it('mock 노드는 가짜로 따로 — 근거 HYPOTHESIS(실제 엔진이라고 하지 않음)', () => {
+  it('PK-04 6차: MOCK 표시는 주인을 정하지 않음 — 앱이 계산하는 식 노드는 앱 계산이 주인 · 아무도 계산 못 하는 MOCK 노드만 주인 mock·UNAVAILABLE', () => {
     const p = aiCanvasProject('가짜'), n = exprNode('node-fake', 'x'); n.mock = true
     p.composition.nodes[n.id] = n; p.composition.nodeOrder.push(n.id)
-    const k = executionContract(p).nodes.find((x) => x.nodeId === 'node-fake')!
-    expect(k.owner.engineId).toBe('mock'); expect(k.evidence).toBe('HYPOTHESIS')
+    const r = executionContract(p), k = r.nodes.find((x) => x.nodeId === 'node-fake')!
+    expect(k.owner.engineId).toBe('app-cpu'); expect(k.evidence).toBe('SOURCE_VERIFIED'); expect(k.canRun).toBe(true)
+    expect(r.issues.some((i) => i.code === 'mock-but-runs' && i.nodeIds.includes('node-fake'))).toBe(true)
+    // 앱이 계산하지 못하는 종류에 MOCK 표시 → 주인 mock · UNAVAILABLE(가설이라 하지도 않음 — 계산하는 곳이 없다고 말함)
+    const odd = { ...structuredClone(n), id: 'node-odd', kind: 'audio', params: [], code: undefined } as never
+    p.composition.nodes['node-odd'] = odd; p.composition.nodeOrder.push('node-odd')
+    const o = executionContract(p).nodes.find((x) => x.nodeId === 'node-odd')!
+    expect(o.owner.engineId).toBe('mock'); expect(o.evidence).toBe('UNAVAILABLE'); expect(o.missing).toMatch(/계산하지 않아요/)
   })
 
   it('독립 검토 #5: 값 없는 받기·MIDI는 관찰이라 하지 않고, 쓰기 권한은 실제 쓰기 길이 있는 값만', () => {
@@ -153,7 +160,7 @@ describe('PK-04 공통 실행 계약', () => {
     expect(w.owner.writePermission).toBe(false); expect(w.owner.access).toBe('OBSERVABLE_ONLY')
   })
 
-  it('3차(Codex 11-14): 앱 노드의 근거를 실제 실행 길과 대조 — 계산 못 하는 종류는 SOURCE_VERIFIED가 아님 · 결과에 안 닿으면 "지금 계산 안 됨" · MOCK인데 실제로 계산되면 알림', () => {
+  it('3차(Codex 11-14)+6차: 앱 노드의 근거를 실제 실행 길과 대조 — 계산 못 하는 종류는 SOURCE_VERIFIED가 아님 · 결과에 안 닿으면 "지금 계산 안 됨" · MOCK인데 실제로 계산되면 주인은 실제대로 + 알림', () => {
     const p = structuredClone(firstArtworkProject()), c = p.composition
     // 앱이 계산하지 않는 소리 종류(FM·식 소리 아님)
     const odd = { ...structuredClone(c.nodes['node-audio-fm']!), id: 'odd-audio', label: '모르는 소리', params: [], code: undefined, mock: false } as never
@@ -166,8 +173,9 @@ describe('PK-04 공통 실행 계약', () => {
     expect(at('lone')).toMatchObject({ canRun: true, runs: false, evidence: 'SOURCE_VERIFIED' })
     expect(k.issues.some((i) => i.code === 'app-not-running' && i.nodeIds.includes('lone'))).toBe(true)
     expect(at('node-audio-fm')).toMatchObject({ canRun: true, runs: true })
-    // 작품 1의 Mapper는 MOCK 표시지만 결과 바퀴가 실제로 계산하고 결과에 닿음 → 숨기지 않고 알림(주인·근거는 그대로)
-    expect(at('node-mapper')).toMatchObject({ evidence: 'HYPOTHESIS', canRun: true, runs: true })
+    // 작품 1의 Mapper는 MOCK 표시지만 결과 바퀴가 실제로 계산하고 결과에 닿음 → 주인·근거는 실제대로(6차) + 표시가 틀렸다고 알림
+    expect(at('node-mapper')).toMatchObject({ evidence: 'SOURCE_VERIFIED', canRun: true, runs: true })
+    expect(at('node-mapper').owner.engineId).not.toBe('mock')
     expect(k.issues.some((i) => i.code === 'mock-but-runs' && i.nodeIds.includes('node-mapper'))).toBe(true)
   })
   it('4차(Codex "실제 실행의 활성화 조건과 BFS가 같은가"): 상태 노드의 runs = SimLive.step이 그 바퀴에 실제로 계산한 것 · 안 닿아도 도는 노드(발진기·상태 식)는 "계산은 돎, 값은 안 쓰임"', () => {
