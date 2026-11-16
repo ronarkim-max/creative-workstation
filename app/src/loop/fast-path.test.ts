@@ -71,7 +71,7 @@ describe('CW-401 실시간 경로에 AI·코드 컴파일이 없다(정적 검�
       const text = SOURCES[f]
       if (text === undefined) throw new Error(`못 찾음: ${f}`)
       seen.add(f)
-      for (const m of text.matchAll(/^import\s+(?!type\b)[^'"]*['"](\.[^'"]+)['"]/gm)) todo.push(norm(`${dir(f)}/${m[1]!}`))
+      for (const m of text.matchAll(/^import\s+(?!type\b)[^'"]*['"](\.[^'"]+)['"]/gm)) { if (m[1]!.endsWith('.css')) continue; todo.push(norm(`${dir(f)}/${m[1]!}`)) } // 모양 파일(.css)은 코드가 없어 따라갈 것 없음
     }
     return seen
   }
