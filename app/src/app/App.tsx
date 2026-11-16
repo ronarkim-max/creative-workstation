@@ -74,7 +74,8 @@ import { CAPTURE_LENGTHS, type CaptureLength } from '../loop/capture.ts'
 import { addPrinciple, principleCapNote, type LibraryItem } from '../loop/library.ts'
 import type { ExternalItem } from '../loop/external-fragment.ts'
 import { tearStepToLibrary } from './pick-tear.ts'
-import { LIBRARY_DRAG_TYPE, LibraryDrawer, PlugPanel, StartCard } from './loop-ui.tsx'
+import { LIBRARY_DRAG_TYPE, LibraryDrawer, PlugPanel } from './loop-ui.tsx'
+import { StartCard } from './start-card.tsx'
 import { PARTS, TOPOLOGY_LABEL, randomProject, recommend, topologyOf, type Part } from '../loop/start.ts'
 import { simExampleProject } from '../loop/particles.ts'
 import { firstArtworkProject } from '../loop/artwork.ts'
@@ -85,8 +86,7 @@ import { libraryPaste } from './library-paste.ts'
 import { type CutChoice } from '../loop/cut.ts'
 import { createFragmentStateHistory } from './fragment-state-history.ts'
 import { createFragmentStateFeedback } from './fragment-state-feedback.ts'
-import { resultFormIds } from '../loop/form3d.ts'
-import { resultSimIds as realSimIds } from '../loop/particles.ts'
+import { ownPictureOf, testScenesOn } from './test-scenes.ts'
 import { createSeedProject as exampleProject } from '../model/seed.ts'
 import { buildMotionPlug, listPlugs, plugTargets } from '../loop/fragment.ts'
 import type { PreviewVariant } from '../loop/preview.ts'
@@ -653,7 +653,7 @@ function WorkspaceApp() {
   useEffect(() => { activeDocument.set(store) }, [store])
   useEffect(() => { void window.creativeConnections?.blenderToTd?.({ on: links.blenderToTd }).catch(() => undefined) }, [links.blenderToTd])
   /** PD-01: 결과 그림이 앱 안 실제 계산(3D 형태·입자 시뮬레이션)인가 — 머리 표시·외부 화면 상태 글이 MOCK이라고 거짓말하지 않게 */
-  const ownPicture = resultFormIds(snapshot.document).length ? '앱 안 실제 3D·입자 계산 그림' : realSimIds(snapshot.document).length ? '앱 안 실제 입자 계산 그림' : '임시 MOCK'
+  const ownPicture = ownPictureOf(snapshot.document)
   const chromeShown = useAutoHide(shownView === 'result' && !keepChrome, libraryOpen || !!stageMenu || selectionSize(objSel) > 0 || !!previewItem || startOpen || !started || sideBySide || !!error)
   // PD-11 명령 검색: 앱에 실제로 있는 명령만(각 명령은 같은 동작을 하는 기존 단추·단축키와 같은 함수를 부름)
   const knobNow = useSyncExternalStore(knobStyle.subscribe, knobStyle.get)
@@ -683,9 +683,9 @@ function WorkspaceApp() {
     ...(safety.hasPrevious ? [{ id: 'previous', group: '파일', label: '직전 작업 다시 열기', icon: icon(RotateCcw), run: safety.restorePrevious }] : []),
     ...CATALOG.map(([kind, label]) => ({ id: `add-${kind}`, group: '노드 추가', label, icon: icon(Plus), keywords: ['노드', '추가', 'add', kind], disabledWhy: notStarted ?? gestureWhy, run: () => addNode(kind) })),
     { id: 'max-file', group: '외부', label: 'Max 파일에서 원리 읽기', icon: icon(FolderOpen), run: () => { setView('structure'); maxFileTab.open() } },
-    { id: 'start-example', group: '작품 시작', label: '예제로 시작', icon: icon(Play), run: beginExample },
+    ...(testScenesOn() ? [{ id: 'start-example', group: '작품 시작', label: '예제로 시작', icon: icon(Play), run: beginExample },
     { id: 'start-work1', group: '작품 시작', label: '작품 1로 시작', icon: icon(Play), run: beginFirstArtwork },
-    { id: 'start-sim', group: '작품 시작', label: '입자 → 소리 예제로 시작', icon: icon(Play), run: beginSimExample },
+    { id: 'start-sim', group: '작품 시작', label: '입자 → 소리 예제로 시작', icon: icon(Play), run: beginSimExample }] : []),
     { id: 'start-random', group: '작품 시작', label: '구조부터 랜덤 생성', icon: icon(Sparkles), run: startRandom },
     { id: 'start-recommend', group: '작품 시작', label: '추천 받기(규칙 기반 · 실제 AI 아님)', icon: icon(Sparkles), run: startRecommend },
     ...(started ? [{ id: 'start-card', group: '작품 시작', label: '시작 카드 열기', icon: icon(LayoutGrid), run: () => { setView('result'); setStartOpen(true) } }] : []),
