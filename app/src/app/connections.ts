@@ -1,4 +1,5 @@
 import type { AppRunStatus, RunApp, RunState } from '../loop/app-run.ts'
+import type { AiModelsStatus, AiRole, AiRoleState } from '../loop/ai-models.ts'
 /** PK-02: 짓기 뒤 결과 화면에 그 짓기의 새 장이 들어왔나(앞뒤 장 번호) — 안 왔으면 정확한 이유 */
 export interface BuildPicture { state: 'ready' | 'recovered' | 'no-frames' | 'disconnected'; framesBefore: number; framesAfter: number; session: number; sessionBefore: number; reason?: string }
 
@@ -13,7 +14,8 @@ export interface CreativeConnections {
   /** COMBINE-01: 로컬 AI가 TD 채널 → Blender 값 잇기를 번호로만 제안(사람이 검토 후 적용). */
   askLocalAIRoutes?(input: { instruction: string; channels: AIRouteChannel[]; targets: AIRouteTarget[] }): Promise<AIRouteAnswer>
   /** CW-702: 구조 제안 — 답 글(JSON)을 그대로. 검사는 앱(loop/ai-plan.ts)이 한다 */
-  askLocalAIPlan?(input: { instruction: string; graph: unknown; feedback: string | null }): Promise<{ model: string; content: string }>
+  /** boundary(CW-701): 이 답을 만든 길의 비용·권한 경계 — 예전 실행본엔 없음 */
+  askLocalAIPlan?(input: { instruction: string; graph: unknown; feedback: string | null }): Promise<{ model: string; content: string; boundary?: import('../loop/ai-run-log.ts').AIBoundary }>
   sendOsc(input: { target: 'max' | 'touchdesigner'; value: number }): Promise<{ status: 'sent-unconfirmed'; target: string; value: number }>
   /** 움직임 실시간 내보내기(OSC /cw/motion). 옛 실행본에는 없을 수 있다. */
   streamMotion?(input: { target: 'touchdesigner'; value: number }): Promise<{ status: 'streamed-unconfirmed'; target: string; value: number }>
@@ -65,6 +67,10 @@ export interface CreativeConnections {
   layaClassify?(input: { text: string; labels: { id: string; description: string }[] }): Promise<{ status: 'ok'; id: string; score: number; model: string } | { status: 'off'; note: string }>
   localModels?(): Promise<{ models: { name: string; size: number | null; family: string | null }[]; chosen: string; status?: 'off'; note?: string }>
   setLocalModel?(input: { model: string }): Promise<{ chosen: string }>
+  /** AI-MODELS-02: 이 컴퓨터에서 찾은 AI와 역할마다 지금 쓰는 모델(fresh = 다시 찾기) */
+  aiModels?(input?: { fresh?: boolean }): Promise<AiModelsStatus | { status: 'error'; detail: string }>
+  /** AI-MODELS-02: 역할의 모델 고르기('auto' = 자동으로) */
+  setAiModelRole?(input: { role: AiRole; model: string }): Promise<(AiRoleState & { role: AiRole }) | { status: 'error'; detail: string }>
   /** 2026-11-07 Ableton Live · Max 9 연결(Blender와 같은 모양, 그림 없음): 실제 구조·실시간 값·연결 상태 · 값 하나 바꾸기(답 기다림) */
   startAbleton?(): Promise<{ status: 'listening' | 'already-listening'; port: number }>
   stopAbleton?(): Promise<{ status: 'stopped' | 'not-listening' }>

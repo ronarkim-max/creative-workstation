@@ -15,6 +15,7 @@ import { applyProposal, createProposal, parseProject, serializeProject } from '.
 import type { Edge, GraphNode, LinkRoute } from '../src/model/types.ts'
 import { exprNode } from '../src/loop/templates.ts'
 import { jsBoxNode } from '../src/loop/js-box.ts'
+import { wekNode, wekRecord, wekTrained, wekDefault } from '../src/loop/wek-learn.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'cw-equiv-'))
 const startFile = join(dir, 'seed.json')
@@ -47,6 +48,10 @@ const VALID: Record<OpType, Op[]> = {
   'node.js.set': [
     { type: 'node.add', args: { node: jsBoxNode('node-js-eq'), position: { x: 0, y: 560 } } },
     { type: 'node.js.set', args: { nodeId: 'node-js-eq', source: 'const step = (x) => x * 2' } },
+  ],
+  'node.wek.set': [
+    { type: 'node.add', args: { node: wekNode('node-wek-eq'), position: { x: 0, y: 620 } } },
+    { type: 'node.wek.set', args: { nodeId: 'node-wek-eq', wek: (() => { const a = wekRecord(wekDefault(), [0, 0], 0.1), b = a.ok ? wekRecord(a.spec, [1, 1], 0.9) : a, c = b.ok ? wekTrained(b.spec) : b; if (!c.ok) throw new Error(c.why); return c.spec })() } },
   ],
   'edge.connect': [
     { type: 'node.add', args: { node: lfo(), position: { x: 0, y: 300 } } },

@@ -8,8 +8,12 @@ const { LOOPBACK, isPlainObject, isFiniteNumber, targetKey, exactKeys, boundedSt
 
 const AI = Object.freeze({ port: 11434, path: '/api/chat', model: 'qwen3:4b-instruct', timeoutMs: 240000, maxBytes: 256 * 1024 });
 // 2026-11-07(사용자가 더 큰 Qwen을 받음): 이 컴퓨터 Ollama에 실제로 설치된 모델 중에서 사람이 고름. 목록에 없는 이름은 거절(지어낸 모델 이름 안 씀).
-let chosenModel = AI.model;
-const currentModel = () => chosenModel;
+let chosenModel = AI.model, chosenByPerson = false;
+// AI-MODELS-02: 역할마다 쓸 모델(desktop/ai-models.cjs가 정함 — 사람이 고른 것 · 자동). 없으면 기본 모델 그대로
+let roleResolver = null;
+const setRoleResolver = (f) => { roleResolver = typeof f === 'function' ? f : null; };
+const defaultModel = () => ({ chosen: chosenModel, byPerson: chosenByPerson });
+const modelFor = (role) => (roleResolver && roleResolver(role, { chosen: chosenModel, byPerson: chosenByPerson })) || chosenModel;
 
 const PROPOSAL_SCHEMA = {
   type: 'object',
@@ -152,7 +156,8 @@ function runCli(id, body) {
 }
 
 function postLocalAI(body) {
-  if (Object.hasOwn(CLI_MODELS, chosenModel)) return runCli(chosenModel, body);
+  const asked = typeof body.model === 'string' ? body.model : chosenModel;
+  if (Object.hasOwn(CLI_MODELS, asked)) return runCli(asked, body);
   const payload = Buffer.from(JSON.stringify(body), 'utf8');
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -220,7 +225,7 @@ async function setLocalModel(input) {
   if (typeof input.model !== 'string' || input.model.length > 100) throw new TypeError('model must be a model name');
   const { models } = await localModels();
   if (!models.some((m) => m.name === input.model)) throw new RangeError(`${input.model} is not installed on this computer (Ollama model or claude/codex CLI)`);
-  chosenModel = input.model;
+  chosenModel = input.model; chosenByPerson = true;
   return { chosen: chosenModel };
 }
 
@@ -229,8 +234,9 @@ async function askLocalAI(input) {
   aiBusy = true;
   try {
     const { instruction, parameters, allowed } = validateAIRequest(input);
+    const model = modelFor('plan');
     const reply = await postLocalAI({
-      model: currentModel(), stream: false, format: PROPOSAL_SCHEMA, keep_alive: '2m',
+      model, stream: false, format: PROPOSAL_SCHEMA, keep_alive: '2m',
       options: { temperature: 0, num_predict: 1024 },
       messages: [
         { role: 'system', content: SYSTEM_PROMPT },
@@ -239,7 +245,7 @@ async function askLocalAI(input) {
     });
     const content = isPlainObject(reply) && isPlainObject(reply.message) ? reply.message.content : undefined;
     if (typeof content !== 'string') throw new Error('Local AI reply has no message content');
-    return { model: currentModel(), ...validateProposal(content, allowed) };
+    return { model, ...validateProposal(content, allowed) };
   } finally {
     aiBusy = false;
   }
@@ -266,6 +272,21 @@ const PLAN_SYSTEM_PROMPT = [
   'An output port connects to an input port of the same domain. Values must stay within min..max.',
   'Reply only with JSON {"summary": one short sentence, "steps": [...]}. A human reviews the result.',
 ].join(' ');
+/**
+ * CW-701 비용·권한 경계(사용자 11-16 "깃허브에 설계된대로" — 마스터 플랜 CW-701 수용 조건 "비용/권한 경계를 제시"):
+ * 이 답을 만든 길을 사실대로 — 구독 CLI(읽기 전용·계획 모드, 종량제 인증 변수 지움) / 로컬 Ollama(127.0.0.1). 종량제는 사용자가 CW_ALLOW_PAID_API=1을 직접 켰을 때만 'allowed-by-user'.
+ * 앱은 이 값을 보여 줄 뿐이다(값을 바꾸는 길 없음 — Opus·API 설정은 사용자 몫, NO-PAID-API-01).
+ */
+function aiBoundary(model) {
+  const cli = Object.prototype.hasOwnProperty.call(CLI_MODELS, model);
+  return Object.freeze({
+    route: cli ? 'subscription-cli' : 'local-ollama',
+    paidApi: PROC.env.CW_ALLOW_PAID_API === '1' ? 'allowed-by-user' : 'blocked',
+    network: cli ? 'cli-own-service' : 'localhost-only',
+    tools: cli ? (model === 'cli:claude' ? 'plan-mode-no-tools' : 'read-only-sandbox') : 'none',
+    writes: 'none-until-human-applies',
+  });
+}
 let planBusy = false;
 async function askLocalAIPlan(input) {
   if (planBusy || aiBusy) throw new Error('A local AI request is already running');
@@ -276,8 +297,9 @@ async function askLocalAIPlan(input) {
   if (graph.length > 60000) throw new RangeError('graph description is too large');
   planBusy = true;
   try {
+    const model = modelFor('plan');
     const reply = await postLocalAI({
-      model: currentModel(), stream: false, format: PLAN_SCHEMA, keep_alive: '2m',
+      model, stream: false, format: PLAN_SCHEMA, keep_alive: '2m',
       options: { temperature: 0, num_predict: 2048 },
       messages: [
         { role: 'system', content: PLAN_SYSTEM_PROMPT },
@@ -286,7 +308,7 @@ async function askLocalAIPlan(input) {
     });
     const content = isPlainObject(reply) && isPlainObject(reply.message) ? reply.message.content : undefined;
     if (typeof content !== 'string') throw new Error('Local AI reply has no message content');
-    return { model: currentModel(), content };
+    return { model, content, boundary: aiBoundary(model) };
   } finally { planBusy = false; }
 }
 
@@ -369,8 +391,9 @@ async function askLocalAIRoutes(input) {
   aiBusy = true;
   try {
     const { instruction, channels, targets } = validateRouteRequest(input);
+    const model = modelFor('plan');
     const reply = await postLocalAI({
-      model: currentModel(), stream: false, format: ROUTE_SCHEMA, keep_alive: '2m',
+      model, stream: false, format: ROUTE_SCHEMA, keep_alive: '2m',
       options: { temperature: 0, num_predict: 1024 },
       messages: [
         { role: 'system', content: ROUTE_SYSTEM_PROMPT },
@@ -379,7 +402,7 @@ async function askLocalAIRoutes(input) {
     });
     const content = isPlainObject(reply) && isPlainObject(reply.message) ? reply.message.content : undefined;
     if (typeof content !== 'string') throw new Error('Local AI reply has no message content');
-    return { model: currentModel(), ...validateRouteProposal(content, channels, targets) };
+    return { model, ...validateRouteProposal(content, channels, targets) };
   } finally {
     aiBusy = false;
   }
@@ -391,11 +414,11 @@ const { PICTURE, validateTdStructure, FrameParser, setLinkToken, checkHello, mak
 const { startTdPicture, stopTdPicture, tdWatch, tdView, tdPick, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch } = require('./connections-td.cjs');
 const { startBlenderPicture, stopBlenderPicture, appToTd, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd } = require('./connections-blender.cjs');
 const { startAbleton, stopAbleton, abletonSet, abletonLiveWrites, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, maxBridgeWrites, maxNewPatch, setMaxOpener, maxRulePatch, ABLETON_PORT, MAX_BRIDGE_PORT } = require('./connections-live-max.cjs');
-const { layaClassify } = require('./connections-laya.cjs');
+const { layaClassify, layaHealth } = require('./connections-laya.cjs');
 const { mcpBuild, mcpUndo, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze } = require('./connections-mcp.cjs');
 
 module.exports = {
-  subscriptionOnlyEnv, PAID_API_ENV, layaClassify, postLocalAI,
+  subscriptionOnlyEnv, PAID_API_ENV, aiBoundary, layaClassify, layaHealth, postLocalAI, setRoleResolver, modelFor, defaultModel,
   mcpBuild, mcpUndo, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze, maxBridgeWrites,
   localModels, setLocalModel, extractJson, CLI_MODELS,
   startAbleton, stopAbleton, abletonSet, abletonLiveWrites, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, maxNewPatch, setMaxOpener, maxRulePatch, ABLETON_PORT, MAX_BRIDGE_PORT,

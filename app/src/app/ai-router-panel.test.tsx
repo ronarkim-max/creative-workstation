@@ -37,6 +37,8 @@ describe('AI-ROUTER-01 라우터 화면', () => {
     expect(screen.getByRole('status')).toHaveTextContent('DDSP 분석·재합성')
     expect(screen.getByRole('status')).toHaveTextContent('Laya(laya-fake)')
     expect(screen.getByRole('status')).not.toHaveTextContent('Laya 아님')
+    // AI-MODELS-02: 같은 글에 대한 규칙 라우터 답이 나란히(이득 비교 — 사람이 보고 도구를 바꿀 수 있음)
+    expect(screen.getByLabelText('규칙 라우터 답(나란히)')).toHaveTextContent('앱 안 규칙 라우터는 열린 창작·코드 작성 — 다르게 봄')
   })
 
   it('탐색 → MAP-Elites가 실제 렌더로 칸을 채움 → 후보 하나를 제안으로 → 적용하면 음악 값이 바뀌고 실행 취소 한 번으로 되돌아옴', async () => {

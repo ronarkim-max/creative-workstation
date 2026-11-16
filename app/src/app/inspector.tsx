@@ -2,6 +2,8 @@ import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { isJsBox } from '../loop/js-box.ts'
 import { isExprPicture, pictureProblem } from '../loop/expr-picture.ts'
 import { JsBoxEditor } from './js-box-editor.tsx'
+import { WekEditor } from './wek-editor.tsx'
+import { isWekNode } from '../loop/wek-learn.ts'
 import { BarKnob, RingKnob, useValueDrag } from './param-controls.tsx'
 import { knobStyle } from './knob-style.ts'
 import { mediumOf } from './medium.ts'
@@ -125,10 +127,11 @@ export function Inspector({ project, store, selectedId, onError }: Props) {
       <Cause project={project} nodeId={node.id} />
       <label>이름<input key={`${node.id}/${node.label}`} aria-label="노드 이름" defaultValue={node.label} onBlur={e => { if (e.target.value === node.label) return; const r = store.dispatch(transaction([{ type: 'node.rename', args: { nodeId: node.id, label: e.target.value } }], '노드 이름 변경')); if (!r.ok) onError(r.error.message) }} /></label>
       {isJsBox(node) && <JsBoxEditor key={`${node.id}/${node.js.source}`} nodeId={node.id} source={node.js.source} store={store} onError={onError} />}
+      {isWekNode(node) && <WekEditor node={node} project={project} store={store} onError={onError} />}
       {node.code && <CodeEditor key={`${node.id}/${node.code.source}`} nodeId={node.id} source={node.code.source} store={store} onError={onError} picture={isExprPicture(node)} />}
       {node.params.slice(0, 1).map(param => <Parameter key={`${node.id}/${param.id}`} node={node} param={param} store={store} onError={onError} />)}
       <details><summary>상세 매개변수</summary>{node.params.slice(1).map(param => <Parameter key={`${node.id}/${param.id}`} node={node} param={param} store={store} onError={onError} />)}
-        {node.kind === 'mapper' && !node.code && !node.js && <p>Curve: 선형 · 모의 고정값<br /><small>곡선 편집은 아직 미구현입니다.</small></p>}
+        {node.kind === 'mapper' && !node.code && !node.js && !node.wek && <p>Curve: 선형 · 모의 고정값<br /><small>곡선 편집은 아직 미구현입니다.</small></p>}
         <div className="control-row">{(['x', 'y'] as const).map(axis => <label key={axis}>{axis.toUpperCase()} 좌표<input aria-label={`${axis.toUpperCase()} 좌표`} type="number" key={`${node.id}/${axis}/${project.layout.nodes[node.id]?.[axis]}`} defaultValue={project.layout.nodes[node.id]?.[axis]} onBlur={e => { if (Number(e.target.value) !== project.layout.nodes[node.id]?.[axis]) move(axis, e.target.value) }} /></label>)}</div></details>
       {!node.params.length && !node.code && <p>이 노드는 조절할 기본값이 없습니다.</p>}</>}
   </aside>

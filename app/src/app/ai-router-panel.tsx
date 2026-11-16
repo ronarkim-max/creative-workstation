@@ -94,6 +94,7 @@ export function AIRouterPanel({ store, instruction, canRoute, busy, onLLM, onPro
     {decision && <div className="ai-route-decision" role="status">
       <p>유형: <b>{TASK_LABEL[decision.type]}</b> · 도구: <b>{TOOL_LABEL[decision.tool]}</b> · 확신 {decision.confidence.toFixed(2)}</p>
       <p className="muted">{label}{decision.fallbackNote ? ` · ${decision.fallbackNote}` : ''}</p>
+      {decision.alt && <p className="muted" aria-label={decision.alt.router === 'laya' ? 'Laya 답(나란히)' : '규칙 라우터 답(나란히)'}>나란히: {decision.alt.router === 'laya' ? 'Laya는' : '앱 안 규칙 라우터는'} <b>{TASK_LABEL[decision.alt.type]}</b>{decision.alt.type === decision.type ? ' — 같음' : ' — 다르게 봄'} · 확신 {decision.alt.confidence.toFixed(2)}{decision.scores ? ` · Laya 확률 ${Object.entries(decision.scores).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${TASK_LABEL[k as TaskType]} ${v.toFixed(2)}`).join(' · ')}` : ''}</p>}
       <label>도구 바꾸기<select aria-label="쓸 도구" value={tool ?? ''} onChange={(e) => setTool(e.target.value as ToolId)}>
         {(Object.keys(TOOL_LABEL) as ToolId[]).map((t) => <option key={t} value={t} disabled={t === 'llm-routes' && !canRoute}>{TOOL_LABEL[t]}</option>)}
       </select></label>

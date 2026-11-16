@@ -239,6 +239,7 @@ function referencedKeys(ops: readonly Op[], doc: Project): string[] {
         break
       case 'node.code.set':
       case 'node.js.set':
+      case 'node.wek.set':
         add(['node', op.args.nodeId])
         add(['node.code', op.args.nodeId])
         break

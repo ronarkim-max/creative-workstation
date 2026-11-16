@@ -78,3 +78,26 @@
 
 ## Philosophy fit
 넓힘: LLM 없이도 "여러 개 막 해 봐"(MAP-Elites — 점수로 거르지 않음)와 "이 소리 뜯기"(DDSP — 결과가 아니라 f0·하모닉·잡음 숫자 구조를 사람이 고침)를 할 수 있음, 열린 창작은 그대로 LLM. 줄인 것 없음: 라우터는 제안일 뿐 도구를 사람이 바꿀 수 있고, 모든 적용은 제안 → 검토 → 실행 취소. 정직: 규칙 라우터를 Laya라 부르지 않음, 학습 없는 DDSP를 신경망 DDSP라 하지 않음, 재료 모델은 "설치 전·결과만".
+
+## 11-16 오후 — AI-MODELS-02(역할별 모델 · Laya 마무리)
+- 역할별 모델 고르기 `desktop/ai-models.cjs`(사람 > 사람이 고른 기본 > 자동[로컬 Ollama 먼저] · Laya/규칙) · 화면 'AI 모델' · 모델 카드 `loop/ai-models.ts`.
+- **Laya 실행기에 기대하는 모양**(실행기 `integrations/laya/server.py`가 Laya choice 질문 하나로 바꿈):
+  - 요청 `POST /classify` `{"text":"더 밝게 해줘","labels":[{"id":"tune","description":"change the values of existing parameters (brighter, louder, faster, a number)"}, … 7개 — ai-router.ts LAYA_LABELS]}`
+  - Laya 쪽 질문: `{"task_type":{"type":"choice","instructions":"Which kind of creative-tool task is this request?","criteria":[labels[i].description …]}}`, state = `{"request": text}` → 고른 criteria 자리 → id
+  - 답 `{"id":"tune","score":0.83,"model":"laya-multilingual","scores":{"tune":0.83,"open":0.09,…}}` · `GET /health` → `{"ok":true,"model":"laya-multilingual"}`
+- 라우터: Laya 확률 < 0.5(LAYA_ESCALATE_BELOW)면 열린 창작(LLM) · Laya 답에 같은 글의 규칙 답을 나란히 붙임(`alt`) · `ai-gain-bench --laya`로 규칙 vs Laya(가짜 실행기로 길만 확인 — 실제 수치는 사용자 PC).
+
+
+
+## 11-16 오후 — 실제 Laya 설치·측정 (사용자 10:07 "라야 설치해 컴퓨터유즈로")
+- 설치(메인, agent-desktop으로 사용자 PC에서): `C:\Users\User\orca\workspaces\laya-runner` — 파이썬이 없어 **winget Python 3.12(사용자 범위)** → venv → `pip install laya`(0.4.34, Convai Innovations, Apache-2.0 · PyPI) → 가중치 Hugging Face `convaiinnovations/laya`(영어 약 808MB · multilingual 약 647MB). 공식 `laya-serve`는 0.0.0.0·인증 없음이라 쓰지 않고 `integrations/laya/server.py`(127.0.0.1 전용)로 감쌈. 켜기 `start.cmd`(창 없음, pythonw) · 다시 켜기 `restart.ps1`(8765를 듣는 우리 server.py만 멈춤).
+- 실측 답 모양(probe.json): `answers.task_type = {choice, probabilities{…}, confidence(보정된 결정 확신), answer_confidence(고른 답 확률)}` · `routing.model` = 한글이면 multilingual, 영어면 english. 실행기 score = answer_confidence.
+- 속도(CPU): 첫 적재 약 75초(체크포인트마다) · 그 뒤 한 요청 중앙값 139 ms(최대 1.3초 — 두 체크포인트를 오갈 때).
+- **규칙 vs 실제 Laya(같은 47문장, 사용자 PC에서 실제로 돌림 — `bench-result.json`)**: 규칙 95.7%(dev 96.3 · held 95.0) · **Laya 단독 66.0%**(dev 74.1 · held 55.0, 0.5 문턱을 걸면 61.7%) · 두 답이 같음 61.7%. 틀린 것 대부분 값 고치기→탐색(4), 잇기→탐색(2), 재합성↔재료(3).
+  - 정직: 문장 묶음과 규칙을 같은 사람이 만들어 **규칙에 유리**함. Laya는 영점(zero-shot) 분류 — 모델 카드도 zero-shot typed decision에서 약하다고 적음.
+  - **섞기(규칙이 확신하면 규칙, 규칙이 애매할 때만 Laya)**: 97.9%(dev 100 · held 95.0) — 규칙이 놓친 dev 1문장을 Laya가 맞힘. → 라우터를 이 섞기로 바꿈(LAYA-HYBRID-01, `ai-router.ts route()`), Laya 답은 늘 나란히(alt) 기록.
+  - 남은 측정: 사용자 실제 문장(요청표 42) · 단일 LLM 비교(요청표 41).
+- **실제 앱에서 끝까지(사용자 Windows PC, 묶인 앱 AI-07ea9cc · 따로 만든 프로필, agent-desktop으로 조작)**: 구조 보기 → AI 요청 칸 → "라우터로 도구 고르기"
+  - "음 그냥 이 느낌 살려서 해봐" → 화면 글 `규칙이 애매 → Laya(laya/multilingual) 확신 낮음(0.40) → 열린 창작(LLM)` · Laya 확률 나란히.
+  - "더 밝게 해줘" → `규칙 라우터 · Laya 아님 — 더/덜·올려/내려 (규칙이 확신 — Laya는 값 고치기 0.73)` · Laya 답 나란히.
+  - 확인 못 함: 'AI 모델' 칸 열기(접근성 누름이 details를 열지 못함 — 화면 확인은 요청표 48) · 실제 LLM 답(요청표 41·46).

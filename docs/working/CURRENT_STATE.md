@@ -1,6 +1,46 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## 11-16 AI 협업 묶음 (사용자 10:07 · 브랜치 `claude/ai-collab-20261116`, #108 위)
+사용자 원문: "ai 도입 부분을 더 업그레이드 하자. 깃허브에 설계된대로 만들어 일단. 그리고 라야 설치해 컴퓨터유즈로. 그리고 다른 ai 모델도 추가시키고 곳곳에 ai 활용이 가능하게 만들어놔. ai와 완벽한 협업이 가능하게 만들어"
+- 갈래 넷(병렬) + 메인: A 설계대로(CW-701 비용·권한 경계 · 변경 전 계획 카드 · AI 실행 기록 — 나머지 701/702/704 고리는 이미 있었음을 코드로 확인해 P7 표 고침) · B 역할별 모델 고르기(Ollama·구독 CLI·Laya 찾기, 자동/사람이 고름, 모델 카드) · C 어디서든 "AI와 함께"(선택 문맥 → 같은 제안·검토·부분 채택·충돌·Undo·공통 활동 기록; 구조 노드·음악 스텝·체인 모듈·랙 모듈·결과 요소·외부 앱 탭) · D Wekinator식 '배운 대응' 노드(kNN·선형·작은 MLP, 예·가중치까지 작품 안 숫자로 뜯어 고침) · 특징 검색(CLAP 아님).
+- 메인: **사용자 PC에 실제 Laya 설치·실행·측정**(`AI_MODELS_IMPLEMENTATION_20261116.md` 끝 절) — Laya 단독 66% vs 규칙 96% vs 섞기 98%(규칙에 유리한 묶음) → 라우터를 섞기로(LAYA-HYBRID-01). 요청표 40 해결.
+- 읽은 원문: 각 갈래 절(아래) · Laya 모델 카드(Hugging Face, WebFetch) · probe/check/bench 실측 JSON.
+- Philosophy fit: AI는 어디서나 같은 길로 제안만, 사람이 골라 고쳐 채택·Undo · 사람 편집을 몰래 덮지 않음 · 배운 대응도 숫자로 뜯기 · 라벨 정직(규칙/Laya/특징 검색 · CLAP 아님) · 종량제 그대로 막힘. 줄인 것 없음.
+
+## AI 갈래 A — 설계대로(CW-701·702·704) 마무리 (브랜치 `claude/ai-loop`, 11-16)
+사용자 원문(11-16 10:07): "ai 도입 부분을 더 업그레이드 하자. 깃허브에 설계된대로 만들어 일단. …"
+- 읽은 원문: 마스터 플랜(PR #61 `MASTER_EXECUTION_PLAN_20261106.md`) CW-700~707 절 전체 · `P7_AI_MAKING_CW700.md` 전체 · R4 집계·감사의 CW-701/702/704 줄 · `shadow.ts` 머리말(CW-402) · `panels.tsx` AI 제안 경로 · `ai-plan.ts` 고치기 반복 · `desktop/connections.cjs` askLocalAIPlan·runCli·subscriptionOnlyEnv.
+- 찾은 것: P7 표의 11-07 "없음"(observe→repair 화면 연결 · Shadow arm 연결 · 작은 건 바로)은 그 뒤(PK-12·PD-12)에 이미 채워져 있었음 — 코드로 확인하고 표를 고침. 감사가 남긴 CW-701 마지막 칸은 **"비용·권한 경계 표시"**.
+- 한 것: (1) 다리가 실제 길에서 경계를 만들어 답에 실음(`aiBoundary`: 구독 CLI/로컬 · 종량제 막힘/사용자가 켬 · 네트워크 · AI 도구 권한 · 사람이 적용하기 전 쓰기 없음) (2) 제안 검토 칸에 **변경 전 계획** 카드(`app/ai-plan-card.tsx` — 그래프 변화를 명령 그대로 · 쓰는 곳/읽는 곳 · 기준 수정 vs 지금 수정과 "겹치면 덮어쓰지 않음" · 경계 · 시도 기록) (3) **AI 실행 기록**(`loop/ai-run-log.ts` — 한 요청 한 줄: 모델·경계·부름·시도별 실패 종류·멈춘 이유·시간·사람이 한 일, 토큰은 unknown, JSON 내보내기 = CW-706 run manifest).
+- 시험: 단위 6(`ai-plan-card.test.tsx`) · e2e 1(`ai-plan-card.spec.ts`: 틀린 답 → 자동 수리 → 돌려 본 결과 → 계획 카드 → 적용 → 기록 → 실행 취소) · 데스크톱 경계 단언(`local-models.test.cjs`) · 기존 AI e2e(ai-loop·ai-router) 함께 통과. **모두 가짜 모델 답** — real-ai 아님.
+- 남은 것: 실제 모델로 702(한 문장 → 새 구조)·704(셰이더·DSP 고치기) — 요청표 41.
+- Philosophy fit: 넓힘 — 사람이 AI 제안을 적용 전에 무엇이·어디를·어떤 길로 바꾸는지 다 봄(정직한 추출·직접 판단), 기록으로 단일/복수 모델 비교 재료가 남음. 줄인 것 없음(조작 단추 추가 없음, 보기만).
+## AI-MODELS-02 — 다른 AI 모델 · 역할별 고르기 · Laya 실제 연결 마무리 (갈래 B, 브랜치 `claude/ai-models2`)
+사용자 원문(11-16 10:07): "ai 도입 부분을 더 업그레이드 하자. 깃허브에 설계된대로 만들어 일단. 그리고 라야 설치해 컴퓨터유즈로. 그리고 다른 ai 모델도 추가시키고 곳곳에 ai 활용이 가능하게 만들어놔. ai와 완벽한 협업이 가능하게 만들어"
+- 읽은 원문: desktop/connections.cjs AI 다리 전체(askLocalAI*·runCli·subscriptionOnlyEnv·localModels·setLocalModel) · connections-laya.cjs · loop/ai-router.ts·ai-router-tasks.ts · app/ai-router-panel.tsx · panels.tsx LocalModelPicker · tools/ai-gain-bench.ts · AI_MODELS_IMPLEMENTATION_20261116.md · archive 28 후보 표 · Laya 공개 모델 카드 검색 결과(PyPI `laya` · Router.predict(state, questions) choice 질문).
+- 한 것: (1) `desktop/ai-models.cjs` — 이 컴퓨터의 Ollama 모델·구독 CLI·Laya(/health)를 찾아 **역할 5개**(구조 계획·식/코드·설명·작업 유형 고르기·분류)마다 쓸 모델을 정함. 사람이 고른 것 > 사람이 고른 기본 모델 > 자동(로컬 Ollama 먼저 — plan 가장 큰 것·code coder·explain 가장 작은 것, Ollama가 없을 때만 구독 CLI; 라우팅·분류는 Laya, 없으면 규칙). 고른 것은 앱 설정 `userData/ai-models.json`(작품 아님). 찾기 전에는 기존 동작 그대로. AI 부르기 3곳(값·구조·잇기 제안)이 'plan' 역할 모델로 감 — 답에 실제 모델 이름. (2) Laya 다리: `/health` · 유형별 확률 `scores`(준 유형만) · 라우터가 Laya 답과 **같은 글의 규칙 답을 나란히**(화면 + `ai-gain-bench --laya`: 규칙 vs Laya 정확도·시간·같은 답 비율). (3) 모델 카드 `loop/ai-models.ts` + 화면 'AI 모델'(AI 요청 칸 안 — 새 전역 패널 아님): 찾은 것만 '설치됨', 앱 안 AI(규칙 라우터·MAP-Elites·DDSP)는 '앱 안', 재료 모델 5개는 '설치 전·결과만'.
+- 시험: desktop `ai-models.test.cjs` 5 · `laya.test.cjs` +2(health·scores) · 단위 `ai-models.test.ts` 3 · 라우터 화면 시험 1개 단언 강화 · e2e `ai-models.spec.ts` 1(가짜 데스크톱) · 관련 화면 21/21 · 앱 밖 통과 · 책임 지도: 데스크톱 쓰기 7→8(BASELINE 문서).
+- ASSUMPTION AI-AUTO-LOCAL: 자동은 구독 CLI보다 로컬 Ollama를 먼저(구독 사용량을 사람 모르게 쓰지 않게) — 사람이 고르면 그대로.
+- 남음: 실제 Laya로 `--laya` 측정(요청표) · 실제 LLM 역할별 비교(41) · code·explain 역할을 쓰는 화면 입구는 갈래 A·C 몫(역할 정보 `cw:ai-models-status` 제공).
+- Philosophy fit: 넓힘 — 사람이 역할마다 AI를 직접 고르고, 무엇이 왜 답했는지 보임, Laya와 규칙 답을 나란히 보고 도구를 바꿈. 줄인 것 없음 · 종량제 API 그대로 막힘 · 지어낸 '설치됨' 없음.
+## AI-COLLAB-01 — 곳곳에 AI · 사람과 AI 협업 (갈래 C, 브랜치 `claude/ai-everywhere`)
+사용자 원문(11-16 10:07): "… 곳곳에 ai 활용이 가능하게 만들어놔. ai와 완벽한 협업이 가능하게 만들어". 정본: `AI_COLLAB_20261116.md`.
+- 읽은 원문: OPEN_CREATIVE_SIMPLE_INTERACTION_PRINCIPLE 전문(극단 A "기능마다 새 패널" 금지 · 직접 조작과 AI 조작 동등) · DECISIONS_CURRENT 11-08 AI 절(AI-STRUCT-CORE·NO-PAID-API-01, 이번 세션 앞에서 읽음) · 기존 제안 경로 코드(session.ts createProposal·dryRun·applyProposal, panels.tsx AI 칸, desktop askLocalAI 검사).
+- 한 것: 한 창 "AI와 함께"(모달 아님) + 입구(고른 것 옆 단추 · Ctrl/⌘+I) — 구조 노드 · 음악 스텝(패턴 변주) · 음악 모듈 · 랙 모듈(+케이블) · 결과 요소 · 외부 앱 단계. 항목별 검토(고르기·사람이 값 고치기) → 기존 제안 경로 한 번(origin ai, 실행 취소 한 칸, 지금 문서 위에서 다시 만듦) · 같은 대상 충돌 표시·확인 · 공통 활동 기록(사람·AI).
+- 검사: 단위 8 + e2e 2(가짜 다리) · 손댄 화면의 기존 e2e 13 파일 54/54 · src/app 단위 470/470 · 타입 · arch.
+- 남은 것: 실제 LLM 확인(요청표) · 이 창은 값 제안만(구조·탐색은 기존 AI 칸).
+- Philosophy fit: 새 패널을 기능마다 만들지 않고 한 입구·한 검토로 문맥만 바꿈 · AI는 제안, 사람이 항목별로 고르고 값을 직접 고쳐 채택(부분 채택) · 사람이 그 사이 고친 것은 덮어쓰지 않고 묻는다 · 실행 취소 한 칸·원본 보호 그대로 · AI 사용은 필수가 아님(모든 곳의 직접 편집 그대로). 줄인 것 없음.
+## WEK-01 배운 대응(Wekinator식) · CLAP-SLOT-01 소리 찾기(특징 검색 · CLAP 아님) — 갈래 D (사용자 11-16 10:07 · 브랜치 `claude/ai-wekinator`)
+사용자 원문(11-16 10:07): "ai 도입 부분을 더 업그레이드 하자. 깃허브에 설계된대로 만들어 일단. … 다른 ai 모델도 추가시키고 곳곳에 ai 활용이 가능하게 만들어놔. ai와 완벽한 협업이 가능하게 만들어". 설계 근거 DECISIONS_CURRENT 11-08 AI-STRUCT-CORE의 기본 기능 중 남은 "Wekinator식, CLAP(검색)".
+- 읽은 원문: DECISIONS_CURRENT 11-08 AI-STRUCT-CORE 줄 · archive 28 후보 표(CLAP·Wekinator형 줄, P2·P4) · AI_MODELS_IMPLEMENTATION_20261116 · 식 노드·자유 코드 노드 코드 길(types·format·commands·session·control-graph·sim-live·inspector) · 마이크 입력(MIC-INPUT-01) 모양.
+- **배운 대응 노드**(노드 도구 목록 'wek' · Mapper 자리 · 입력 x·y → 출력 하나): 시연 패드(마우스·화살표 키)를 입력으로 잇기 → 자리마다 "출력 목표" + 예 기록 → 학습(kNN·선형 회귀·작은 MLP — 순수 TS, 시드 고정) → 결과 바퀴가 배운 값을 계산(`controlAt`). 예·방식·**학습 결과(정규화 범위·가중치)가 작품 안 숫자** — 예 표에서 숫자 고치기·지우기, 가중치 글 직접 고치기, 대응 표(보기). 모든 바꿈 = 새 명령 `node.wek.set` 한 번 = 실행 취소 한 칸 · 예가 바뀌면 학습 결과는 빠지고 0을 냄(다시 학습).
+- 시연 패드 입력 노드(source · external-read · 태그로 축) + 바깥 입력 장부를 한 함수로(`loop/external-inputs.ts` — App.tsx가 줄줄이 부르던 것을 옮김, App 130바이트 줄어듦).
+- **소리 찾기**(`loop/sound-search.ts`): 실제로 잰 특징(밝기 = 무게중심 · 음량 · 소리 있는 길이 · 초당 시작점 · YIN 음높이 · 스펙트럼 평탄도) + 낱말 규칙 표(한·영, "아주" = 무게 2, 못 알아들은 말은 돌려줌) → 백분위 순위 + 이유. 엔진 이름 "특징 검색 · CLAP 아님". 진짜 CLAP는 다리 계약(`CLAP_BRIDGE`, 127.0.0.1)만 — 요청표 N?. 화면 입구는 갈래 C 몫(공개 함수: `searchSounds`·`soundFeatures`·`parseSoundQuery`·`indexMusicCandidates`).
+- 시험: 단위 `wek-learn.test.ts` 10(세 방식 실제 학습 · XOR은 선형 실패·MLP 성공 · 결정적 · 고치기 고리 · 가중치 직접 고치기 · 검사 · 저장·다시 열기 · 명령 거절 · 실행 취소 · 결과 계산), `sound-search.test.ts` 3, 세 길 동등성(equivalence)에 새 명령 · CLI capabilities 목록에 새 명령(목록 갱신) · e2e `wek.spec.ts`(패드 잇기 → 마우스 자리 예 3개 → 학습 → 움직이면 값 보기 노드가 배운 값 → 예 지우고 다시 학습 → 실행 취소 두 번 → 키보드 대안).
+- Philosophy fit: 말로 설명하기 어려운 "이렇게 움직이면 이런 값"을 예로 보여 주는 새 창작 길(점수로 거르지 않음 — 사람이 고른 예만) · 학습 결과까지 숫자로 뜯고 고침 · 실제/자리표시자 구분(규칙 특징 검색을 CLAP라 부르지 않음). 줄인 것 없음.
+
+
 ## 11-16 묶음 합침 — 시퀀서 디자인 · 남은 R4 · AI 모델 · 외부 앱 탭 (브랜치 `claude/r4-next-20261116`, `claude/music-pro` 위)
 사용자 원문(11-16 07:41): "최신 작업 브랜치에서 이미 끝난 부분을 확인하고, 아래 네 가지를 이어서 진행해 … 실제 동작을 검증한 결과를 Draft PR에 기록해. main 병합은 보류해."
 - 네 갈래(서브에이전트 병렬, worktree마다 하나 · stash 금지 · 화면 시험 포트 CW_PW_PORT로 분리) → 메인이 합침. 각 갈래의 자세한 절은 아래.
