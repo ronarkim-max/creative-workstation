@@ -3,6 +3,9 @@
  * 그리드: 클릭/Space 켬↔끔 · Alt+클릭 또는 A 강세 · 드래그 칠하기(실행 취소 한 칸) · Shift+클릭/Shift+방향키 범위 · 방향키 이동 · Delete 지우기 · [ ] 밀기 · Ctrl+C/V 고른 속성만.
  * 입력 칸에 포커스가 있으면 전역 단축키가 가로채지 않는다(입력이 먼저). Ctrl+Z는 앱의 실행 취소(같은 저장소)로 간다.
  */
+import { AskAIButton } from './ai-collab-host.tsx'
+import { aiCollabBus } from './ai-collab-bus.ts'
+import { musicStepsContext } from '../loop/ai-collab.ts'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { DocumentStore } from '../model/history.ts'
 import { TRACK_DIVS, TICKS_PER_BAR, emptyMusic, type MusicSection, type MusicTrack, type StepState, type TrackDiv } from '../model/music.ts'
@@ -161,6 +164,8 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
   }
 
   const selTrack = sel ? music.tracks.find((t) => t.id === sel.track) ?? null : null
+  // AI-COLLAB-01: 고른 스텝이 Ctrl+I의 대상(지금 초점)
+  useEffect(() => { aiCollabBus.setFocus('music-steps', sel ? (doc) => musicStepsContext(doc, sel.track, sel.idx) : null) }, [sel])
   const chainTrack = music.tracks.find((t) => t.id === (focusTrack ?? sel?.track)) ?? music.tracks[0] ?? null
 
   return (
@@ -224,6 +229,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
           })}
         </div>
         <aside className="music-side">
+          {selTrack && sel && <AskAIButton where={`음악 ${selTrack.name} 스텝 ${sel.idx.length}칸`} make={(doc) => musicStepsContext(doc, selTrack.id, sel.idx)} label={`AI와 함께 · 스텝 ${sel.idx.length}칸(패턴 변주)`} />}
           {selTrack && sel && <StepDetail api={api} track={selTrack} idx={sel.idx} attrs={attrs} setAttrs={setAttrs} clip={clip} onCopy={() => doCopy(selTrack.id, sel.idx)} onPaste={() => doPaste(selTrack.id, Math.min(...sel.idx))} />}
           {chainTrack && <ChainPanel api={api} track={chainTrack} />}
         </aside>

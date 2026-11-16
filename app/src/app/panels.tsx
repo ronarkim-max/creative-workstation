@@ -21,6 +21,7 @@ import { observerFor } from '../loop/ai-observe.ts'
 import { appNotice } from './app-notice.ts'
 import { aiName, ga, setAIModel, useAIName } from './ai-name.ts'
 import { AIRouterPanel } from './ai-router-panel.tsx'
+import { AICollabHost } from './ai-collab-host.tsx' // AI-COLLAB-01: 어디서든 같은 "AI와 함께" 창(문맥만 다름)
 
 const APPLY_KEY = 'cw.ai-apply.v1'
 const readApplySetting = (): AIApplySetting => { try { const v = localStorage.getItem(APPLY_KEY); return v === 'always-review' || v === 'always-apply' ? v : 'situational' } catch { return 'situational' } }
@@ -213,7 +214,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     {review?.status === 'failed' && <p className="conflict">{review.error.message}</p>}
     {review?.status === 'deferred' && <p>조절이 끝난 뒤 적용할 수 있습니다.</p>}
     <button onClick={() => { setPending(null); setNotice('제안을 거부했습니다. 문서는 바뀌지 않았습니다.') }}>거부</button></>
-  return <section className="work-panels" aria-label="모의 AI와 실험">
+  return <section className="work-panels" aria-label="모의 AI와 실험"><AICollabHost store={store} />
     <FreePanel id="ai" title="AI 요청"><div><h2>AI 제안</h2><LocalModelPicker />
       {context ? <p className="muted">문맥 AI 대화상자가 열려 있습니다. 요청과 검토는 대화상자에서 진행합니다.</p> : aiControls}
       <details><summary>모의 제안 시험</summary><button disabled={aiBusy || !!pending} onClick={propose}>선택 대상에 제안 만들기</button><p className="muted">실제 AI 아님 · 선택이 없으면 Mapper를 사용합니다.</p></details></div></FreePanel>

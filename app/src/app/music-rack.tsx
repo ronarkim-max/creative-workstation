@@ -6,6 +6,8 @@
  * 모든 바꿈은 음악 칸 명령 하나(실행 취소 한 칸). 값 막대 끌기 하나 = 실행 취소 한 칸(손잡이 gesture).
  * 디자인 마감(패널 그래픽·케이블 애니메이션)은 후속 — 지금은 조작·신호가 먼저.
  */
+import { AskAIButton } from './ai-collab-host.tsx'
+import { rackModuleContext } from '../loop/ai-collab.ts'
 import { RackLinks } from './music-rack-links.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { DocumentStore } from '../model/history.ts'
@@ -276,6 +278,7 @@ function Panel({ m, d, rack, track, api, jacks, onJackDown, onJackKey, onJackHov
     <div className="rack-panel-tools">
       <label title="바이패스"><input type="checkbox" aria-label={`${d.label} 바이패스`} checked={m.bypass} onChange={(e) => applyRack((r) => setRackBypass(r, m.id, e.target.checked), `바이패스 · ${d.label}`)} />byp</label>
       <button aria-label={`${d.label} 초기화`} onClick={() => applyRack((r) => resetRackModule(r, m.id), `초기화 · ${d.label}`)}>init</button>
+      <AskAIButton where={`랙 ${d.label}`} make={(doc) => rackModuleContext(doc, track.id, m.id)} label="AI" />
       {!d.single && <button aria-label={`${d.label} 빼기`} onClick={() => applyRack((r) => removeRackModule(r, m.id), `모듈 빼기 · ${d.label}`)}>×</button>}
     </div>
     {d.type === 'coupe' && <CoupeView m={m} music={api.music} />}
