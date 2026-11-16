@@ -22,5 +22,6 @@ export const OP_HELP: Record<OpType, { args: string; does: string }> = {
   'link.mix.set': { args: '{ mix: PictureMixSpec }', does: '우리 화면에서 겹쳐 보기 방식(보기 설정, 인과 아님)' },
   'link.blenderToTd.set': { args: '{ on: boolean }', does: 'Blender 화면을 TD 안 우리 단계로 보내기 켜기/끄기' },
   'music.set': { args: '{ music: MusicSection | null }', does: '작품 안 음악(트랙·스텝·모듈·믹서) 바꾸기 — 검사(model/music.ts musicProblems)를 지나야 함. null이면 음악을 뺌' },
-  'timing.set': { args: '{ timing: { on: boolean, bpm: 20..400, beatsPerBar: 1..32 } }', does: '작품의 박자 켜기/끄기·템포(장면을 다음 박·마디에 넘기는 기준, 앱 안 시계)' },
+  'timing.set': { args: '{ timing: { on: boolean, bpm: 20..400, beatsPerBar: 1..32 } }', does: '작품의 박자 켜기/끄기·템포(장면을 다음 박·마디에 넘기는 기준, 앱 안 시계) · 작품 시간축이 있으면 시간축 0박 템포·음악 BPM도 같이' },
+  'timeline.set': { args: "{ timeline: { tempo: [{atBeat, bpm}…](첫 점 0박), beatsPerBar: 1..32, loop: null | {startBeat, lengthBeats}, leader: app-result|app-audio|td|blender|live|max|free, tempoOwner: 'app'|'live' } | null }", does: '작품 시간축(CW-302 S2) — 템포 지도·반복·박자를 이끄는 쪽 저장. 있으면 timing.bpm·music.bpm이 0박 템포를 따라감(템포 하나). null = 시간축 빼기(옛 작품처럼)' },
 }

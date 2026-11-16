@@ -90,7 +90,7 @@ export function SceneBar({ player, original, versions, onTiming, onKeep, onNote 
       <button aria-pressed={when === 'beat'} disabled={!timing.on} title={timing.on ? '' : '박자를 켜면 쓸 수 있어요'} onClick={() => setWhen('beat')}>다음 박</button>
       <button aria-pressed={when === 'bar'} disabled={!timing.on} title={timing.on ? '' : '박자를 켜면 쓸 수 있어요'} onClick={() => setWhen('bar')}>다음 마디</button>
     </div>
-    <button className="primary" onClick={() => { player.go(target, now, timing.on ? when : 'now', transition, timing); setMix(0) }}>넘어가기</button>
+    <button className="primary" onClick={() => { player.go(target, now, timing.on ? when : 'now', transition, timing, original.timeline?.tempo); setMix(0) }}>넘어가기</button>
     <label className="scene-mix" title="지금 장면 ↔ 고른 장면 사이를 손으로(연주 값 — 실행 취소에 안 쌓임)">노브로 섞기
       <input aria-label="장면 섞기" type="range" min={0} max={1} step={0.01} value={mix} onChange={(e) => { const k = Number(e.target.value); setMix(k); player.mix(player.current ?? ORIGINAL_SCENE, target, k) }} />
     </label>

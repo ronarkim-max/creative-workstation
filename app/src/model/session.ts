@@ -169,6 +169,7 @@ const KEY_ARITY: Readonly<Record<ResourceKey[0], number>> = {
   'link.blenderToTd': 1,
   timing: 1,
   music: 1,
+  timeline: 1,
 }
 
 /** True for an exact, canonical resource key string. Wildcards and partial keys are rejected. */

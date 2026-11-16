@@ -10,8 +10,9 @@
  *    Ableton Link·MIDI clock 맞추기는 아직(정직: 이 템포는 앱 안 시계 기준).
  *  - 노브로 섞기: 0..1 값 하나(화면 막대)로 두 장면 사이 어디든 — 연주 값이라 실행 취소에 쌓이지 않는다.
  */
-import type { Project, Timing } from '../model/types.ts'
+import type { Project, TempoPoint, Timing } from '../model/types.ts'
 import { nextBoundary } from './shadow.ts'
+import { beatGrid } from '../model/timeline.ts'
 
 export type SceneTransition =
   | { kind: 'instant' }
@@ -20,13 +21,17 @@ export type SceneTransition =
 export type SceneWhen = 'now' | 'beat' | 'bar'
 
 export const DEFAULT_TIMING: Timing = { on: false, bpm: 120, beatsPerBar: 4 }
-export const timingOf = (p: Project): Timing => p.timing ?? DEFAULT_TIMING
+/** 작품 박자 — 작품 시간축이 있으면 그 0박 템포·마디당 박(템포 하나 — CW-302 S2), 켜기/끄기는 timing 그대로 */
+export const timingOf = (p: Project): Timing => {
+  const t = p.timing ?? DEFAULT_TIMING
+  return p.timeline ? { on: t.on, bpm: p.timeline.tempo[0]!.bpm, beatsPerBar: p.timeline.beatsPerBar } : t
+}
 
 /** 다음 박·마디 시각(결과 시계 초). 템포가 꺼져 있으면 지금 */
-export function sceneStartAt(now: number, when: SceneWhen, t: Timing): number {
+export function sceneStartAt(now: number, when: SceneWhen, t: Timing, tempo?: readonly TempoPoint[]): number {
   if (when === 'now' || !t.on || !(t.bpm > 0)) return now
-  const beat = 60 / t.bpm
-  return nextBoundary(now, when === 'bar' ? beat * Math.max(1, t.beatsPerBar) : beat)
+  const g = beatGrid(t, when, now, tempo) // 작품 시간축이 있으면 그 템포 지도(CW-302 S2 — 음악과 같은 박)
+  return nextBoundary(now, g.every, g.offset)
 }
 
 /** 두 문서를 k(0 = from, 1 = to)로 섞은 연주용 문서. 구조는 to를 쓰고, 같은 노드·같은 값이 둘 다 숫자일 때만 섞는다 */
@@ -72,10 +77,10 @@ export class ScenePlayer {
   /** 결과 바퀴가 마지막으로 본 시각(화면 상태 글용) */
   lastT: number | null = null
 
-  go(toId: string, now: number, when: SceneWhen, transition: SceneTransition, timing: Timing) {
+  go(toId: string, now: number, when: SceneWhen, transition: SceneTransition, timing: Timing, tempo?: readonly TempoPoint[]) {
     this.manual = null
     const fromId = this.current ?? 'original'
-    this.plan = { fromId, toId, startAt: sceneStartAt(now, when, timing), seconds: transition.kind === 'fade' ? Math.max(0, transition.seconds) : 0 }
+    this.plan = { fromId, toId, startAt: sceneStartAt(now, when, timing, tempo), seconds: transition.kind === 'fade' ? Math.max(0, transition.seconds) : 0 }
   }
   mix(fromId: string, toId: string, k: number) { this.plan = null; this.manual = { fromId, toId, k: Math.min(1, Math.max(0, k)) } }
   /** 지금 시각의 (from, to, k). 전환이 끝났으면 current를 도착으로 옮긴다 */

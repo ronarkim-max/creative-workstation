@@ -43,7 +43,7 @@ class CwMusic extends AudioWorkletProcessor {
     this.e.prepare(rq)
     this.port.onmessage = (m: MessageEvent) => this.msg(m.data as Msg)
   }
-  private seg() { this.port.postMessage({ kind: 'seg', epoch: this.epoch, seg: this.p.seg, frame: this.e.frame }) }
+  private seg() { this.port.postMessage({ kind: 'seg', epoch: this.epoch, seg: this.p.seg, bpm: this.p.bpm, frame: this.e.frame }) }
   msg(d: Msg) {
     if (!d || typeof d !== 'object') return
     if (d.epoch !== this.epoch) { this.stale++; return }
