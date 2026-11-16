@@ -9,6 +9,7 @@ import './connections.ts'
 import { buildExternal } from './external-edits.ts'
 import { buildPictureText } from './external-picture.tsx'
 import { AppRunPanel } from './app-run-panel.tsx'
+import { CompSchedulePanel } from './comp-schedule-panel.tsx'
 
 /** 처음 고르는 값: Mapper Amount가 있으면 그것(전부터의 동작), 없으면 이 작품에서 값이 있는 첫 노드의 첫 값 */
 const DEFAULT_LINK = 'node-mapper/amount'
@@ -94,7 +95,7 @@ export function ExternalPanel({ store }: { store: DocumentStore }) {
     setMessage('잇던 값이 작품에서 없어져 잇기를 멈췄어요 — 다른 값으로 옮겨 잇지 않았어요(다시 고른 뒤 잇기 시작)')
   }, [anyLinked, chosenKey, td, max, blender])
 
-  return <details className="external-panel"><summary>외부 프로그램 연결 · Max / TouchDesigner / Blender</summary><AppRunPanel />
+  return <details className="external-panel"><summary>외부 프로그램 연결 · Max / TouchDesigner / Blender</summary><AppRunPanel /><CompSchedulePanel store={store} />
     <p>전용 수신 예제를 먼저 열고 고른 값을 전송하세요. 외부 변경은 문서 Undo로 복원되지 않습니다.</p>
     <div className="control-row"><label>주고받을 값 <select aria-label="외부 프로그램과 주고받을 값" value={chosenKey} disabled={!choices.length || td.linked || max.linked || blender.linked} title={td.linked || max.linked || blender.linked ? '잇는 중에는 바꿀 수 없어요 — 잇기를 멈춘 뒤 고르세요' : '이 작품의 숫자 값 아무거나 — 선에는 0..1로 맞춰 실어요'} onChange={(e) => setPicked(e.target.value)}>
       {choices.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}

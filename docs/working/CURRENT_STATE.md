@@ -1,6 +1,12 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## CW-302 S1 — 공통 실행 계약·공통 예약 (사용자 결정 CW302-C-S1, 11-16 · 브랜치 `claude/cw302-design`)
+- 설계안 `CW302_COMMON_SCHEDULE_DESIGN_20261116.md` C안의 **S1만**: 작품 파일 형식 그대로 · 네 영역 실제 길 하나씩(앱 소리 = 샘플 정확 처리기 · 앱 그림 = 결과 바퀴 · 조절 = 조절 노드 값 · TD = tdSet) · 공통 예약(Ticket 상태 기계 · capability · 실제/추정/모름) · 원문 증거 4종 시험 · 허용 오차(1샘플 / 33ms / ±20ms) · 확인 못 하면 "정확도 모름" 표시하고 계속 · leader(이번 실행에서만 고름 — 기본 결과 화면) TD가 끊기면 작품 시간 멈춤(보낸 명령 남김) → 다시 이어지면 지금 위치에서 다시 맞춤(세대 +1) · 제품 Mock 대체 없음.
+- 정직: TD는 자기 시계를 알려 주지 않아 실행 시각은 **보낸 뒤 확인까지 왕복의 가운데**로 추정(±RTT/2 + 흔들림) — '실제'라 하지 않음. 앱 소리는 처리기가 실행한 샘플 번호(실제). 결과 바퀴·조절은 그 바퀴 시각(실제, 바퀴 간격 오차).
+- 읽은 원문: DECISIONS_CURRENT CW302-C-S1 줄 · 설계안 전문(11절 Codex 반영 포함) · `sched-msg.ts`·`cw-sched-fm.ts`(처리기 전문)·`sched-audio.ts`·`time.ts`·`work-timeline.ts`·`td-link.ts`·`mesh.ts writeNode`·`result-clock.ts`·`external-picture.tsx` 연결 상태 부분.
+- Philosophy fit: leader를 아무 매체나(소리 중심 강제 없음) · 예약은 사람 편집과 같은 길(param.set · Undo 한 칸)이라 직접 편집 그대로 · 실제/추정/모름을 숨기지 않음 · 가짜 값 대체 없음. 줄인 것: 없음(작품 시간축 저장·박/프레임 예약은 S2로 미룸 — 결정대로).
+
 ## 11-16 CW302-DESIGN — 공통 실행 계약·공통 시간표 설계안 (브랜치 `claude/cw302-design`, 승인 전 · 제품 코드 변경 없음)
 사용자 결정(11-16): "Claude·Codex가 설계안 만들어 가져오기 (권장)". 정본: `CW302_COMMON_SCHEDULE_DESIGN_20261116.md`.
 - 원문 범위가 질문("같은 박자·같은 시각")보다 넓음: 실행기 생명주기·시간 단위·상태 효과·비용·오류 복구 + 동일 Composition 스케줄 + Mock 대체 표시 + 증거 시험 4종.
