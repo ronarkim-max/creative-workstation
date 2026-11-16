@@ -5,6 +5,7 @@ import { tearSomething } from './loop-helpers.ts'
 // PICK-AMBIG-01(사용자 결정 11-16 · 요청표 24 · CW-501): 겹친 후보가 둘 이상이고 화면 거리가 비슷할 때만 작은 목록 — 평소 한 번 클릭은 그대로
 test('PICK-AMBIG-01: 3D 물체 위 입자 점을 누르면 겹친 것 목록 → 둘째(입자)를 고르면 선택·고른 물체 칸이 그것 · 겹치지 않은 곳은 목록 없음', async ({ page }) => {
   test.setTimeout(120_000) // 입자가 움직여서 물체 위 입자 점에 걸릴 때까지 여러 번 누름
+  await page.clock.install() // 아래에서 시간을 멈춰 입자를 세움 — 움직이는 입자를 운으로 맞히지 않게(결정적인 훑기)
   await page.goto('/?start=example')
   const stage = page.getByRole('region', { name: '결과 전용 화면' }), canvas = page.getByTestId('clean-result-canvas')
   await recordedAtLeast(page, 3)
@@ -22,12 +23,17 @@ test('PICK-AMBIG-01: 3D 물체 위 입자 점을 누르면 겹친 것 목록 →
     await canvas.click({ position: { x: box.width * x, y: box.height * y } })
     await expect(list).toHaveCount(0)
   }
-  // 물체 원판 안(가운데 0.55·0.5 둘레)에서 입자 점 바로 위가 걸릴 때까지 눌러 봄 — 입자는 움직이므로 자리를 바꿔 가며
+  // 시간을 멈춰 입자를 세운 뒤, 물체 원판 둘레를 촘촘한 격자로 훑어 입자 점과 물체가 겹친 자리를 찾음(움직이지 않으니 운에 기대지 않음)
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100))
+  await page.waitForTimeout(150)
+  const spots: [number, number][] = []
+  for (let gy = 0.36; gy <= 0.64; gy += 7 / box.height) for (let gx = 0.45; gx <= 0.65; gx += 7 / box.width) spots.push([gx, gy])
+  const near = (p: [number, number]) => Math.hypot(p[0] - 0.55, (p[1] - 0.5) / 1.6) // 가운데부터
+  spots.sort((a, b) => near(a) - near(b))
   let opened = false
-  for (let i = 0; i < 80 && !opened; i++) {
-    const a = (i * 2.399963) % (Math.PI * 2), rr = 0.03 + (i % 9) * 0.012
-    await canvas.click({ position: { x: box.width * (0.55 + Math.cos(a) * rr), y: box.height * (0.5 + Math.sin(a) * rr * 1.6) } })
-    opened = await list.isVisible()
+  for (const [gx, gy] of spots) {
+    await canvas.click({ position: { x: box.width * gx, y: box.height * gy } })
+    if ((opened = await list.isVisible())) break
   }
   expect(opened, '물체 위에서 입자 점에 걸린 누름이 있어야 함').toBe(true)
   const opts = list.getByRole('option')
@@ -42,10 +48,9 @@ test('PICK-AMBIG-01: 3D 물체 위 입자 점을 누르면 겹친 것 목록 →
   await expect(list).toHaveCount(0)
   await expect(canvas).toHaveAttribute('data-selected', '1/0') // 입자 하나로 바뀜
   await expect(page.getByRole('complementary', { name: '고른 물체' })).toContainText('입자 1개')
-  // Esc = 닫기(규칙의 1번 그대로)
-  for (let i = 0; i < 80; i++) {
-    const a = (i * 2.399963) % (Math.PI * 2), rr = 0.03 + (i % 9) * 0.012
-    await canvas.click({ position: { x: box.width * (0.55 + Math.cos(a) * rr), y: box.height * (0.5 + Math.sin(a) * rr * 1.6) } })
+  // Esc = 닫기(규칙의 1번 그대로) — 시간은 멈춘 채라 같은 자리가 다시 겹침
+  for (const [gx, gy] of spots) {
+    await canvas.click({ position: { x: box.width * gx, y: box.height * gy } })
     if (await list.isVisible()) break
   }
   await expect(list).toBeVisible()

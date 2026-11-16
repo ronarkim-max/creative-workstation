@@ -49,6 +49,8 @@ test('원리 기록 가득 → 보관 칸으로 옮김 → 되살리기(맞바�
   await expect(page.getByText(/맞바꿨어요/)).toBeVisible() // 가득이라 다음으로 오래된 것과 맞바꿈
   await expect(list).toContainText('미리 둔 원리 1'); await expect(list).not.toContainText('미리 둔 원리 0')
   // 다시 열기: 보관 칸이 저장돼 남음
+  // 작품 쪽 자동 저장은 바뀐 뒤 0.8초 기다렸다 씀 — 빨리 다시 열면 복구 물음이 없을 수 있어 그 기록이 생길 때까지 기다림(시험 순서 맞춤 · 제품 동작 그대로)
+  await expect.poll(() => page.evaluate(() => !!localStorage.getItem('cw.autosave.v1'))).toBe(true)
   await page.reload()
   // 작품에 원리를 넣었으니 복구 물음이 뜸(작품 쪽 — 라이브러리와 따로) · 이어서 하기
   await page.getByRole('alertdialog', { name: '저장하지 않은 작업 복구' }).getByRole('button', { name: '이어서 하기' }).click()
