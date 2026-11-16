@@ -3,13 +3,14 @@
  *
  *   node tools/ai-gain-bench.ts                 # LLM 없이 잴 수 있는 것만(라우터 정확도·시간, MAP-Elites vs 무작위, DDSP vs 기준선)
  *   node tools/ai-gain-bench.ts --llm <모델>    # 사용자 PC: 같은 과제를 단일 LLM에게도 시킴 — <모델> = Ollama 모델 이름 또는 cli:claude / cli:codex
+ *   node tools/ai-gain-bench.ts --laya          # 사용자 PC: integrations/laya/server.py를 띄운 뒤 — 같은 과제 묶음에서 규칙 라우터 vs 실제 Laya(정확도·시간·서로 같은 답)
  *
  * LLM 호출은 앱과 같은 다리(desktop/connections.cjs — 구독 CLI·Ollama, NO-PAID-API-01: 종량제 인증 변수를 지운 환경으로만)를 쓴다.
  * 이 클라우드 세션에서는 --llm을 돌리지 않았다(Ollama 없음 · 구독 CLI 인증을 확인할 수 없어 종량제로 샐 위험) → 단일 LLM 쪽 수는 "측정 못 함".
  * 결과는 JSON 한 덩어리(표준 출력). 문서 표는 이 출력에서 옮긴다.
  */
 import { createRequire } from 'node:module'
-import { ruleRoute, LAYA_LABELS, type TaskType } from '../src/loop/ai-router.ts'
+import { ruleRoute, LAYA_LABELS, LAYA_ESCALATE_BELOW, type TaskType } from '../src/loop/ai-router.ts'
 import { ROUTER_TASKS } from '../src/loop/ai-router-tasks.ts'
 import { exploreMusic, MUSIC_RANGES, measureMusic, applyGenome, genomeOf, musicGenes } from '../src/loop/map-elites.ts'
 import { analyze, sineBaseline, spectralLoss, synth, synthHarmonic } from '../src/loop/ddsp.ts'
@@ -18,6 +19,7 @@ import { renderMusic } from '../src/loop/music-render.ts'
 
 const argv = process.argv.slice(2)
 const llmModel = argv.includes('--llm') ? argv[argv.indexOf('--llm') + 1] : null
+const withLaya = argv.includes('--laya')
 const now = () => performance.now()
 
 // ---------------------------------------------------------------- A. 라우터
@@ -98,8 +100,34 @@ async function llmBench(model: string) {
   return { model, classify: { accuracy: ok / ROUTER_TASKS.length, invalid: bad, msPerDecision: ms / ROUTER_TASKS.length, llmCalls: ROUTER_TASKS.length }, explore: { llmCalls: K, cellsFilled: cells.size, msTotal: llmMs, mapElitesSameEvaluations: me.archive.filled } }
 }
 
+// ---------------------------------------------------------------- E. 규칙 라우터 vs 실제 Laya(사용자 PC — AI-MODELS-02)
+async function layaBench() {
+  const require = createRequire(import.meta.url)
+  const L = require('../../desktop/connections-laya.cjs') as { layaHealth(): Promise<{ status: string; model?: string; note?: string }>; layaClassify(i: unknown): Promise<{ status: string; id?: string; score?: number; model?: string; note?: string }> }
+  const h = await L.layaHealth()
+  if (h.status !== 'ok') return { measured: false, why: `Laya 꺼짐(${h.note ?? ''}) — integrations/laya/server.py를 먼저 띄움` }
+  const rows: { set: string; text: string; want: TaskType; rules: TaskType; layaRaw: string; layaScore: number; layaGated: TaskType; ms: number }[] = []
+  for (const t of ROUTER_TASKS) {
+    const t0 = now(); const r = await L.layaClassify({ text: t.text, labels: LAYA_LABELS }); const ms = now() - t0
+    if (r.status !== 'ok') return { measured: false, why: `Laya 답 실패: ${r.note ?? r.status}`, done: rows.length }
+    const raw = r.id as TaskType, gated: TaskType = (r.score ?? 0) < LAYA_ESCALATE_BELOW ? 'open' : raw
+    rows.push({ set: t.set, text: t.text, want: t.want, rules: ruleRoute(t.text, { canRoute: true }).type, layaRaw: raw, layaScore: r.score ?? 0, layaGated: gated, ms })
+  }
+  const acc = (k: 'rules' | 'layaRaw' | 'layaGated', set?: string) => { const rs = rows.filter((r) => !set || r.set === set); return rs.filter((r) => r[k] === r.want).length / rs.length }
+  const ms = rows.map((r) => r.ms).sort((a, b) => a - b)
+  return {
+    measured: true, model: h.model, n: rows.length, threshold: LAYA_ESCALATE_BELOW,
+    accuracy: { rules: { dev: acc('rules', 'dev'), held: acc('rules', 'held') }, layaRaw: { dev: acc('layaRaw', 'dev'), held: acc('layaRaw', 'held') }, layaGated: { dev: acc('layaGated', 'dev'), held: acc('layaGated', 'held') } },
+    agreeWithRules: rows.filter((r) => r.layaRaw === r.rules).length / rows.length,
+    msLaya: { p50: ms[Math.floor(ms.length / 2)], p90: ms[Math.floor(ms.length * 0.9)] },
+    caveat: '과제 문장은 규칙을 만든 쪽이 쓴 것 — 규칙 라우터에 유리할 수 있음(사용자 문장 묶음 = 요청표)',
+    rows,
+  }
+}
+
 const result: Record<string, unknown> = { at: new Date().toISOString(), router: routerBench() }
 result.explore = exploreBench()
 result.ddsp = ddspBench()
 result.singleLLM = llmModel ? await llmBench(llmModel) : { measured: false, why: '--llm 없이 돌림(이 클라우드 세션: Ollama 없음 · 구독 CLI 인증을 확인할 수 없어 종량제로 샐 위험 → 부르지 않음)' }
+result.laya = withLaya ? await layaBench() : { measured: false, why: '--laya 없이 돌림(사용자 PC에서 Laya 실행기를 띄운 뒤 --laya)' }
 process.stdout.write(JSON.stringify(result, null, 1) + '\n')

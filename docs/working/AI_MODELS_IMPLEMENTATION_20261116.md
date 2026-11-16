@@ -78,3 +78,12 @@
 
 ## Philosophy fit
 넓힘: LLM 없이도 "여러 개 막 해 봐"(MAP-Elites — 점수로 거르지 않음)와 "이 소리 뜯기"(DDSP — 결과가 아니라 f0·하모닉·잡음 숫자 구조를 사람이 고침)를 할 수 있음, 열린 창작은 그대로 LLM. 줄인 것 없음: 라우터는 제안일 뿐 도구를 사람이 바꿀 수 있고, 모든 적용은 제안 → 검토 → 실행 취소. 정직: 규칙 라우터를 Laya라 부르지 않음, 학습 없는 DDSP를 신경망 DDSP라 하지 않음, 재료 모델은 "설치 전·결과만".
+
+## 11-16 오후 — AI-MODELS-02(역할별 모델 · Laya 마무리)
+- 역할별 모델 고르기 `desktop/ai-models.cjs`(사람 > 사람이 고른 기본 > 자동[로컬 Ollama 먼저] · Laya/규칙) · 화면 'AI 모델' · 모델 카드 `loop/ai-models.ts`.
+- **Laya 실행기에 기대하는 모양**(실행기 `integrations/laya/server.py`가 Laya choice 질문 하나로 바꿈):
+  - 요청 `POST /classify` `{"text":"더 밝게 해줘","labels":[{"id":"tune","description":"change the values of existing parameters (brighter, louder, faster, a number)"}, … 7개 — ai-router.ts LAYA_LABELS]}`
+  - Laya 쪽 질문: `{"task_type":{"type":"choice","instructions":"Which kind of creative-tool task is this request?","criteria":[labels[i].description …]}}`, state = `{"request": text}` → 고른 criteria 자리 → id
+  - 답 `{"id":"tune","score":0.83,"model":"laya-multilingual","scores":{"tune":0.83,"open":0.09,…}}` · `GET /health` → `{"ok":true,"model":"laya-multilingual"}`
+- 라우터: Laya 확률 < 0.5(LAYA_ESCALATE_BELOW)면 열린 창작(LLM) · Laya 답에 같은 글의 규칙 답을 나란히 붙임(`alt`) · `ai-gain-bench --laya`로 규칙 vs Laya(가짜 실행기로 길만 확인 — 실제 수치는 사용자 PC).
+

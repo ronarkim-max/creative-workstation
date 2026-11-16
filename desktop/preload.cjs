@@ -122,6 +122,8 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   localModels: () => ipcRenderer.invoke('cw:local-models', {}),
   layaClassify: payload => ipcRenderer.invoke('cw:laya-classify', payload),
   setLocalModel: (payload) => ipcRenderer.invoke('cw:local-model-set', payload),
+  aiModels: (payload) => ipcRenderer.invoke('cw:ai-models-status', payload || {}), // AI-MODELS-02 역할별 모델(찾기·지금 무엇을 쓰나)
+  setAiModelRole: (payload) => ipcRenderer.invoke('cw:ai-model-role-set', payload),
   // Ableton Live · Max 9 (2026-11-07): same as Blender — structure, live values, connection state; edits wait for the answer.
   ...Object.fromEntries(['ableton', 'max'].flatMap((name) => {
     const on = (channel) => (callback) => { const handler = (_event, x) => callback(x); ipcRenderer.on(channel, handler); return () => ipcRenderer.removeListener(channel, handler); };

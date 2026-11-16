@@ -59,6 +59,10 @@ export interface RouteDecision {
   escalated: boolean
   /** 고르는 데 걸린 시간(ms) */
   ms: number
+  /** AI-MODELS-02: Laya가 답했을 때 같은 글에 대한 규칙 라우터 답(나란히 — 이득 비교·사람이 보고 고름). 규칙만 썼으면 없음 */
+  alt?: { router: 'rules'; type: TaskType; confidence: number; reason: string }
+  /** Laya가 준 유형별 확률(있으면) */
+  scores?: Partial<Record<TaskType, number>>
 }
 
 /** 단서: 정규식 하나가 맞으면 그 유형에 무게를 더함. 한국어·영어 둘 다(사용자는 한국어로 말함) */
@@ -106,7 +110,7 @@ export function ruleRoute(text: string, ctx: RouteContext = {}, now: () => numbe
 /** 사용자 PC에서 Laya를 띄운 경우의 다리(desktop/laya.cjs). 없으면 규칙 라우터 */
 export interface LayaProvider {
   /** labels 중 하나를 고른 답(모델 점수 포함). 꺼져 있으면 status 'off' */
-  classify(input: { text: string; labels: { id: TaskType; description: string }[] }): Promise<{ status: 'ok'; id: string; score: number; model: string } | { status: 'off'; note: string }>
+  classify(input: { text: string; labels: { id: TaskType; description: string }[] }): Promise<{ status: 'ok'; id: string; score: number; model: string; scores?: Record<string, number> } | { status: 'off'; note: string }>
 }
 
 /** Laya에 주는 유형 설명(도구 선택 모델은 설명 글과 요청을 맞춰 봄) */
@@ -122,6 +126,9 @@ export const LAYA_LABELS: { id: TaskType; description: string }[] = [
 
 const TASK_IDS = new Set<string>(LAYA_LABELS.map((l) => l.id))
 
+/** Laya 확신 문턱: 고른 유형의 확률이 이보다 낮으면 열린 창작(LLM)으로 — 7개 중 하나라 무작위 = 0.14 */
+export const LAYA_ESCALATE_BELOW = 0.5
+
 /** 라우팅: Laya가 있으면 Laya, 꺼졌거나 이상한 답이면 규칙 라우터(이유를 남김) */
 export async function route(text: string, ctx: RouteContext = {}, laya?: LayaProvider | null, now: () => number = () => Date.now()): Promise<RouteDecision & { fallbackNote?: string }> {
   if (laya) {
@@ -131,9 +138,13 @@ export async function route(text: string, ctx: RouteContext = {}, laya?: LayaPro
       if (r.status === 'ok' && TASK_IDS.has(r.id)) {
         let type = r.id as TaskType
         if (type === 'route' && !ctx.canRoute) type = 'structure'
-        const escalated = r.score < 0.5
+        const escalated = r.score < LAYA_ESCALATE_BELOW
         if (escalated) type = 'open'
-        return { type, tool: TOOL_OF[type], confidence: r.score, router: 'laya', reason: `Laya(${r.model}) ${escalated ? '확신 낮음 → 열린 창작(LLM)' : `골랐음 ${r.score.toFixed(2)}`}`, escalated, ms: now() - t0 }
+        const ms = now() - t0
+        const rules = ruleRoute(text, ctx)
+        const scores = r.scores ? Object.fromEntries(Object.entries(r.scores).filter(([k]) => TASK_IDS.has(k))) as Partial<Record<TaskType, number>> : undefined
+        return { type, tool: TOOL_OF[type], confidence: r.score, router: 'laya', reason: `Laya(${r.model}) ${escalated ? `확신 낮음(${r.score.toFixed(2)}) → 열린 창작(LLM)` : `골랐음 ${r.score.toFixed(2)}`}`, escalated, ms,
+          alt: { router: 'rules', type: rules.type, confidence: rules.confidence, reason: rules.reason }, ...(scores ? { scores } : {}) }
       }
       const note = r.status === 'off' ? `Laya 꺼짐: ${r.note}` : `Laya 답이 목록 밖(${r.id})`
       return { ...ruleRoute(text, ctx, now), fallbackNote: note }

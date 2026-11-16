@@ -21,6 +21,7 @@ import { observerFor } from '../loop/ai-observe.ts'
 import { appNotice } from './app-notice.ts'
 import { aiName, ga, setAIModel, useAIName } from './ai-name.ts'
 import { AIRouterPanel } from './ai-router-panel.tsx'
+import { AIModelsPanel } from './ai-models-panel.tsx'
 
 const APPLY_KEY = 'cw.ai-apply.v1'
 const readApplySetting = (): AIApplySetting => { try { const v = localStorage.getItem(APPLY_KEY); return v === 'always-review' || v === 'always-apply' ? v : 'situational' } catch { return 'situational' } }
@@ -214,7 +215,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     {review?.status === 'deferred' && <p>조절이 끝난 뒤 적용할 수 있습니다.</p>}
     <button onClick={() => { setPending(null); setNotice('제안을 거부했습니다. 문서는 바뀌지 않았습니다.') }}>거부</button></>
   return <section className="work-panels" aria-label="모의 AI와 실험">
-    <FreePanel id="ai" title="AI 요청"><div><h2>AI 제안</h2><LocalModelPicker />
+    <FreePanel id="ai" title="AI 요청"><div><h2>AI 제안</h2><LocalModelPicker /><AIModelsPanel />
       {context ? <p className="muted">문맥 AI 대화상자가 열려 있습니다. 요청과 검토는 대화상자에서 진행합니다.</p> : aiControls}
       <details><summary>모의 제안 시험</summary><button disabled={aiBusy || !!pending} onClick={propose}>선택 대상에 제안 만들기</button><p className="muted">실제 AI 아님 · 선택이 없으면 Mapper를 사용합니다.</p></details></div></FreePanel>
     <FreePanel id="experiment" title="실험 비교"><div><h2>실험 · 선택적 채택</h2><button disabled={!!experiment} onClick={() => onExperiment(forkExperiment(original))}>원본 보호 실험 만들기</button>

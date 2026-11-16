@@ -1,6 +1,15 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## AI-MODELS-02 — 다른 AI 모델 · 역할별 고르기 · Laya 실제 연결 마무리 (갈래 B, 브랜치 `claude/ai-models2`)
+사용자 원문(11-16 10:07): "ai 도입 부분을 더 업그레이드 하자. 깃허브에 설계된대로 만들어 일단. 그리고 라야 설치해 컴퓨터유즈로. 그리고 다른 ai 모델도 추가시키고 곳곳에 ai 활용이 가능하게 만들어놔. ai와 완벽한 협업이 가능하게 만들어"
+- 읽은 원문: desktop/connections.cjs AI 다리 전체(askLocalAI*·runCli·subscriptionOnlyEnv·localModels·setLocalModel) · connections-laya.cjs · loop/ai-router.ts·ai-router-tasks.ts · app/ai-router-panel.tsx · panels.tsx LocalModelPicker · tools/ai-gain-bench.ts · AI_MODELS_IMPLEMENTATION_20261116.md · archive 28 후보 표 · Laya 공개 모델 카드 검색 결과(PyPI `laya` · Router.predict(state, questions) choice 질문).
+- 한 것: (1) `desktop/ai-models.cjs` — 이 컴퓨터의 Ollama 모델·구독 CLI·Laya(/health)를 찾아 **역할 5개**(구조 계획·식/코드·설명·작업 유형 고르기·분류)마다 쓸 모델을 정함. 사람이 고른 것 > 사람이 고른 기본 모델 > 자동(로컬 Ollama 먼저 — plan 가장 큰 것·code coder·explain 가장 작은 것, Ollama가 없을 때만 구독 CLI; 라우팅·분류는 Laya, 없으면 규칙). 고른 것은 앱 설정 `userData/ai-models.json`(작품 아님). 찾기 전에는 기존 동작 그대로. AI 부르기 3곳(값·구조·잇기 제안)이 'plan' 역할 모델로 감 — 답에 실제 모델 이름. (2) Laya 다리: `/health` · 유형별 확률 `scores`(준 유형만) · 라우터가 Laya 답과 **같은 글의 규칙 답을 나란히**(화면 + `ai-gain-bench --laya`: 규칙 vs Laya 정확도·시간·같은 답 비율). (3) 모델 카드 `loop/ai-models.ts` + 화면 'AI 모델'(AI 요청 칸 안 — 새 전역 패널 아님): 찾은 것만 '설치됨', 앱 안 AI(규칙 라우터·MAP-Elites·DDSP)는 '앱 안', 재료 모델 5개는 '설치 전·결과만'.
+- 시험: desktop `ai-models.test.cjs` 5 · `laya.test.cjs` +2(health·scores) · 단위 `ai-models.test.ts` 3 · 라우터 화면 시험 1개 단언 강화 · e2e `ai-models.spec.ts` 1(가짜 데스크톱) · 관련 화면 21/21 · 앱 밖 통과 · 책임 지도: 데스크톱 쓰기 7→8(BASELINE 문서).
+- ASSUMPTION AI-AUTO-LOCAL: 자동은 구독 CLI보다 로컬 Ollama를 먼저(구독 사용량을 사람 모르게 쓰지 않게) — 사람이 고르면 그대로.
+- 남음: 실제 Laya로 `--laya` 측정(요청표) · 실제 LLM 역할별 비교(41) · code·explain 역할을 쓰는 화면 입구는 갈래 A·C 몫(역할 정보 `cw:ai-models-status` 제공).
+- Philosophy fit: 넓힘 — 사람이 역할마다 AI를 직접 고르고, 무엇이 왜 답했는지 보임, Laya와 규칙 답을 나란히 보고 도구를 바꿈. 줄인 것 없음 · 종량제 API 그대로 막힘 · 지어낸 '설치됨' 없음.
+
 ## 11-16 묶음 합침 — 시퀀서 디자인 · 남은 R4 · AI 모델 · 외부 앱 탭 (브랜치 `claude/r4-next-20261116`, `claude/music-pro` 위)
 사용자 원문(11-16 07:41): "최신 작업 브랜치에서 이미 끝난 부분을 확인하고, 아래 네 가지를 이어서 진행해 … 실제 동작을 검증한 결과를 Draft PR에 기록해. main 병합은 보류해."
 - 네 갈래(서브에이전트 병렬, worktree마다 하나 · stash 금지 · 화면 시험 포트 CW_PW_PORT로 분리) → 메인이 합침. 각 갈래의 자세한 절은 아래.

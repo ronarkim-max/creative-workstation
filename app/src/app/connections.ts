@@ -1,4 +1,5 @@
 import type { AppRunStatus, RunApp, RunState } from '../loop/app-run.ts'
+import type { AiModelsStatus, AiRole, AiRoleState } from '../loop/ai-models.ts'
 /** PK-02: 짓기 뒤 결과 화면에 그 짓기의 새 장이 들어왔나(앞뒤 장 번호) — 안 왔으면 정확한 이유 */
 export interface BuildPicture { state: 'ready' | 'recovered' | 'no-frames' | 'disconnected'; framesBefore: number; framesAfter: number; session: number; sessionBefore: number; reason?: string }
 
@@ -65,6 +66,10 @@ export interface CreativeConnections {
   layaClassify?(input: { text: string; labels: { id: string; description: string }[] }): Promise<{ status: 'ok'; id: string; score: number; model: string } | { status: 'off'; note: string }>
   localModels?(): Promise<{ models: { name: string; size: number | null; family: string | null }[]; chosen: string; status?: 'off'; note?: string }>
   setLocalModel?(input: { model: string }): Promise<{ chosen: string }>
+  /** AI-MODELS-02: 이 컴퓨터에서 찾은 AI와 역할마다 지금 쓰는 모델(fresh = 다시 찾기) */
+  aiModels?(input?: { fresh?: boolean }): Promise<AiModelsStatus | { status: 'error'; detail: string }>
+  /** AI-MODELS-02: 역할의 모델 고르기('auto' = 자동으로) */
+  setAiModelRole?(input: { role: AiRole; model: string }): Promise<(AiRoleState & { role: AiRole }) | { status: 'error'; detail: string }>
   /** 2026-11-07 Ableton Live · Max 9 연결(Blender와 같은 모양, 그림 없음): 실제 구조·실시간 값·연결 상태 · 값 하나 바꾸기(답 기다림) */
   startAbleton?(): Promise<{ status: 'listening' | 'already-listening'; port: number }>
   stopAbleton?(): Promise<{ status: 'stopped' | 'not-listening' }>
