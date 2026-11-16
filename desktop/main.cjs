@@ -286,6 +286,15 @@ for (const [name, start, stop] of [['ableton', 'startAbleton', 'stopAbleton'], [
   ipcMain.handle(`cw:${name}-stop`, (event) => { assertTrustedFrame(event); stopPictureForwarding(`cw:${name}-values`); return connections[stop](); });
 }
 
+// AI-MODELS-02(사용자 2026-11-16 10:07 "다른 ai 모델도 추가 … ai와 완벽한 협업"): 이 컴퓨터에 있는 AI(Ollama·구독 CLI·Laya)를 찾아 역할마다 고름.
+// 사람이 고른 역할 모델은 앱 설정 파일(userData/ai-models.json — 작품 데이터 아님). 찾기는 화면이 'AI 모델' 칸을 열 때만(127.0.0.1).
+const { createAiModels } = require('./ai-models.cjs');
+let aiModels = null;
+const getAiModels = () => (aiModels ??= createAiModels({ storeFile: path.join(app.getPath('userData'), 'ai-models.json'), listModels: () => connections.localModels(), layaHealth: () => connections.layaHealth() }));
+connections.setRoleResolver((role, def) => getAiModels().resolve(role, def));
+ipcMain.handle('cw:ai-models-status', (event, payload) => { assertTrustedFrame(event); return Promise.resolve().then(() => getAiModels().status(payload, connections.defaultModel())).catch((e) => ({ status: 'error', detail: String(e && e.message || e) })); });
+ipcMain.handle('cw:ai-model-role-set', (event, payload) => { assertTrustedFrame(event); return Promise.resolve().then(() => getAiModels().setRole(payload, connections.defaultModel())).catch((e) => ({ status: 'error', detail: String(e && e.message || e) })); });
+
 // APP-RUN-01(사용자 2026-11-16): TD·Blender·Max를 최소화 창으로 켜 두고 연결을 지킴 — 편집 탭을 열고 닫는 것과 상관없음(화면은 결과만).
 // 연결 검사 = 그 앱의 다리가 우리 서버에 붙어 있나(picture/bridge health). 끊기면 화면에 알림(우리 포트는 앱이 켜질 때부터 계속 기다리고, 앱 다리는 스스로 다시 붙음).
 const { createAppRunner, windowsMinimizedLaunch } = require('./app-runner.cjs');
