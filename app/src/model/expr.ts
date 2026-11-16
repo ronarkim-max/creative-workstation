@@ -1,6 +1,6 @@
 /**
  * CW-703 첫 조각 — 작품 안에 **글로 쓴 계산 규칙**(식) 노드. 자바스크립트를 실행하지 않는다(eval·new Function 없음):
- * 이 파일의 작은 해석기만 돈다 — 숫자·변수 x(들어온 값)·t(결과 시계 초)·정한 함수·사칙/거듭제곱/비교/조건(?:). 반복·할당·바깥 접근 없음.
+ * 이 파일의 작은 해석기만 돈다 — 숫자·변수 x(들어온 값)·t(결과 시계 초)·정한 함수·사칙/거듭제곱/비교/조건(?:)·정해진 횟수 반복(sum·fold, EXPR-LOOP-01). 할당(줄 머리 상태 말고)·바깥 접근 없음.
  * 크기 상한(글 2000자·노드 400개)이 있어 끝없이 돌 수 없다. 숫자가 아닌 결과(NaN·∞)는 0으로 내고 그렇다고 표시한다.
  * 상태(CW-800): prev(이 노드의 바로 앞 출력)·px(바로 앞 입력)를 쓰면 상태 노드 — 결과 바퀴가 이어서 계산(loop/expr-live.ts), effect stateful.
  *
@@ -25,6 +25,10 @@ export type Expr =
   | { k: 'if'; c: Expr; a: Expr; b: Expr }
   | { k: 'call'; fn: keyof typeof FUNCS; args: Expr[] }
   | { k: 'delay'; i: number; a: Expr; s: Expr }
+  /** EXPR-LOOP-01 정해진 횟수 반복: sum = Σ body(k = 0…n−1) · fold = a를 init에서 시작해 n번 a ← body. ks·as = 지역 칸 번호(k·a) */
+  | { k: 'loop'; fold: boolean; n: number; ks: number; as: number; init: Expr | null; body: Expr }
+  /** 반복 안의 지역 이름(k·a) 읽기 */
+  | { k: 'local'; i: number }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 export const FUNCS = {
@@ -43,6 +47,19 @@ export const MAX_DELAYS = 4
 export const MAX_DELAY_SECONDS = 2
 export const MAX_DELAY_SAMPLES = 131072
 const RESERVED = new Set(['x', 't', 'pi', 'prev', 'px', 'dt', 'delay'])
+/**
+ * EXPR-LOOP-01(ADR-02 ② "기억과 반복" · 사용자 2026-11-16 "진행"): **정해진 횟수 반복** 두 가지 —
+ *   `sum(k, 16, sin(k * x) / (k + 1))` = k = 0…15에서 body를 차례로 더함(처음 0 + 첫 값 …).
+ *   `fold(k, 8, a, 시작값, a * 0.5 + k)` = a를 시작값에서 시작해 k = 0…7마다 a ← body, 마지막 a.
+ * 횟수는 **글로 쓴 정수 하나**(식이 아님 — 1~MAX_LOOP_N)라 끝없이 돌 수 없고, 겹친 반복까지 한 번 계산의 body 계산 수 합이 MAX_LOOP_WORK를 넘으면 받지 않는다.
+ * 반복 안에서는 delay를 못 쓴다(자리가 한 번 계산에 여러 걸음 나아가 뜻이 흐려짐). k·a는 그 반복 안에서만 보이는 이름 — 상태 이름·정해진 이름과 겹치면 안 됨.
+ * 차용: Faust `sum(i, n, e)`·`seq`(정해진 횟수 — 컴파일 때 펼침) · GLSL ES의 상수 횟수 for · 함수형 fold.
+ */
+export const MAX_LOOP_N = 256
+export const MAX_LOOP_WORK = 4096
+/** 동시에 보이는 지역 칸(반복 하나가 2칸 — 겹침 4단까지) */
+export const MAX_LOCALS = 8
+const LOOP_WORDS = new Set(['sum', 'fold'])
 /**
  * EXPR-PICTURE-01(사용자 2026-11-13 20:13 "21번은 (가)"): **그림 식**에서만 켜지는 두 이름 — u = 가로 위치, v = 세로 위치(둘 다 0~1, 칸의 가운데 기준).
  * 좌표는 기존 결과 그림(입자·시뮬레이션)과 같다: 원점 = 왼쪽 위, u는 오른쪽으로, v는 **아래로** 커진다. x·t의 뜻은 그대로.
@@ -67,6 +84,9 @@ export function parseExpr(src: string, opts?: ParseOptions): ParseResult {
     toks.push({ t: m[1]!, at: pos }); pos = re.lastIndex
   }
   let i = 0, count = 0, usesTime = false, usesInput = false, usesState = false, usesPixel = false, delays = 0
+  /** 지금 보이는 반복 지역 이름(안쪽이 뒤) · 겹친 반복의 곱(바깥 횟수들) · 지금까지 body 계산 수 */
+  const scope: { name: string; slot: number }[] = []
+  let loopMul = 1, loopWork = 0
   // 이름 붙인 상태: 줄 머리의 `이름 =`를 먼저 모아 번호를 정한다(앞에서 읽어도 앞 바퀴 값)
   const names: string[] = []
   for (let k = 0; k + 1 < toks.length; k++) if ((k === 0 || toks[k - 1]!.t === ';') && /^[A-Za-z_]/.test(toks[k]!.t) && toks[k + 1]!.t === '=') {
@@ -94,14 +114,17 @@ export function parseExpr(src: string, opts?: ParseOptions): ParseResult {
       if (picture && (t === 'u' || t === 'v')) { usesPixel = true; return mk({ k: 'var', name: t }) }
       // CW-800 상태: prev = 이 노드의 바로 앞 출력, px = 바로 앞 입력(결과 바퀴마다 이어짐 — 처음엔 0)
       if (t === 'prev' || t === 'px' || t === 'dt') { usesState = true; return mk({ k: 'var', name: t }) }
+      for (let q = scope.length - 1; q >= 0; q--) if (scope[q]!.name === t) return mk({ k: 'local', i: scope[q]!.slot })
       if (names.includes(t)) { usesState = true; return mk({ k: 'name', i: names.indexOf(t) }) }
+      if (LOOP_WORDS.has(t) && peek() === '(') return loop(t === 'fold')
       if (t === 'delay') {
+        if (scope.length) fail('반복(sum·fold) 안에서는 delay를 못 써요 — 반복 밖에서 쓴 값을 이름으로 받아 쓰세요')
         if (delays >= MAX_DELAYS) fail(`delay는 ${MAX_DELAYS}자리까지예요`)
         const site = delays++; usesState = true
         eat('('); const a = expr(0); eat(','); const sec = expr(0); eat(')')
         return mk({ k: 'delay', i: site, a, s: sec })
       }
-      if (!Object.hasOwn(FUNCS, t)) return fail(`모르는 이름 "${t}" (쓸 수 있는 것: x, t, pi, ${picture ? 'u, v, ' : ''}prev, px, dt, ${names.length ? `${names.join(', ')}, ` : ''}${Object.keys(FUNCS).join(', ')}, delay)`)
+      if (!Object.hasOwn(FUNCS, t)) return fail(`모르는 이름 "${t}" (쓸 수 있는 것: x, t, pi, ${picture ? 'u, v, ' : ''}prev, px, dt, ${scope.length ? `${scope.map((q) => q.name).join(', ')}, ` : ''}${names.length ? `${names.join(', ')}, ` : ''}${Object.keys(FUNCS).join(', ')}, delay, sum, fold)`)
       const fn = t as keyof typeof FUNCS, args: Expr[] = []
       eat('(')
       if (peek() !== ')') { args.push(expr(0)); while (peek() === ',') { i++; args.push(expr(0)) } }
@@ -110,6 +133,41 @@ export function parseExpr(src: string, opts?: ParseOptions): ParseResult {
       return mk({ k: 'call', fn, args })
     }
     return fail(`여기에 "${t}"가 올 수 없어요`)
+  }
+  /** 반복 지역 이름 하나 읽기(새 이름이어야 함) */
+  const localName = (what: string): string => {
+    const nm = peek()
+    if (nm === undefined || !/^[A-Za-z_]\w*$/.test(nm)) return fail(`${what} 자리에는 새 이름(예: k)이 와야 해요`)
+    if (RESERVED.has(nm) || LOOP_WORDS.has(nm) || Object.hasOwn(FUNCS, nm) || (picture && (PICTURE_NAMES as readonly string[]).includes(nm))) return fail(`"${nm}"는 정해진 이름이라 반복 이름으로 못 써요`)
+    if (names.includes(nm)) return fail(`"${nm}"는 상태 이름이라 반복 이름으로 못 써요`)
+    if (scope.some((q) => q.name === nm)) return fail(`"${nm}"는 바깥 반복이 이미 쓰는 이름이에요`)
+    i++; return nm
+  }
+  const loop = (fold: boolean): Expr => {
+    const what = fold ? 'fold' : 'sum'
+    eat('(')
+    const kn = localName(`${what}의 첫`)
+    eat(',')
+    const nt = peek()
+    if (nt === undefined || !/^\d+$/.test(nt)) return fail(`${what}의 횟수는 정수 숫자 하나로 써요(식은 안 됨 — 끝없이 돌지 않게), 1~${MAX_LOOP_N}`)
+    const n = Number(nt)
+    if (n < 1 || n > MAX_LOOP_N) return fail(`${what}의 횟수는 1~${MAX_LOOP_N}이에요`)
+    i++; eat(',')
+    if (scope.length + 2 > MAX_LOCALS) return fail(`반복은 ${MAX_LOCALS / 2}단까지 겹칠 수 있어요`)
+    const ks = scope.length, as = ks + 1
+    let an = '', init: Expr | null = null
+    if (fold) { an = localName('fold의 셋째(쌓는 값)'); if (an === kn) fail('두 이름이 같아요'); eat(','); init = expr(0); eat(',') }
+    const work = loopWork + loopMul * n
+    if (work > MAX_LOOP_WORK) return fail(`반복이 너무 많아요(한 번 계산에 ${MAX_LOOP_WORK}번까지 — 겹친 반복은 곱해짐)`)
+    loopWork = work
+    const outerMul = loopMul
+    loopMul *= n
+    // 두 칸을 늘 잡는다: k 칸 + (fold는 a · sum은 이름 없는 합 칸 — WASM이 합을 그 칸에 쌓음). 이름 ''은 어떤 글과도 안 맞음 — 안쪽 반복이 바깥의 합 칸을 덮지 않게
+    scope.push({ name: kn, slot: ks }, { name: fold ? an : '', slot: as })
+    const body = expr(0)
+    scope.length = ks; loopMul = outerMul
+    eat(')')
+    return mk({ k: 'loop', fold, n, ks, as, init, body })
   }
   const expr = (min: number): Expr => {
     let a = atom()
@@ -218,9 +276,19 @@ function delayTimed(s: DelaySite, v: number, seconds: number, dt: number): numbe
   return out
 }
 
+/** 반복 지역 칸(해석기·닫힘 함수가 함께 씀 — 식 계산은 차례로만 일어나고 겹친 반복은 서로 다른 칸이라 안전) */
+const LOC = new Float64Array(MAX_LOCALS)
 export function evalExpr(e: Expr, x: number, t: number, prev = 0, px = 0, dt = 0, vars?: ArrayLike<number>, u = 0, v = 0): number {
   const ev = (a: Expr) => evalExpr(a, x, t, prev, px, dt, vars, u, v)
   switch (e.k) {
+    case 'local': return LOC[e.i]!
+    case 'loop': {
+      // 뜻의 기준: sum은 acc = 0에서 acc = acc + body를 k = 0…n−1 차례로 · fold는 a = init 뒤 a = body(그때 a·k가 보임). 모든 길이 이 순서를 따른다
+      if (e.fold) { let a = ev(e.init!); for (let k = 0; k < e.n; k++) { LOC[e.ks] = k; LOC[e.as] = a; a = ev(e.body) } return a }
+      let acc = 0
+      for (let k = 0; k < e.n; k++) { LOC[e.ks] = k; acc = acc + ev(e.body) }
+      return acc
+    }
     case 'delay': { const v = ev(e.a), sec = ev(e.s); return delayStep(vars ? delayMemOf(vars) : undefined, e.i, v, sec, dt) }
     case 'num': return e.v
     case 'name': return vars?.[e.i] ?? 0
@@ -254,6 +322,12 @@ export type ExprFn = (c: ExprCtx) => number
 const NO_VARS: ArrayLike<number> = new Float64Array(0)
 export function compileExpr(e: Expr): ExprFn {
   switch (e.k) {
+    case 'local': { const i = e.i; return () => LOC[i]! }
+    case 'loop': {
+      const n = e.n, ks = e.ks, as = e.as, b = compileExpr(e.body)
+      if (e.fold) { const init = compileExpr(e.init!); return (c) => { let a = init(c); for (let k = 0; k < n; k++) { LOC[ks] = k; LOC[as] = a; a = b(c) } return a } }
+      return (c) => { let acc = 0; for (let k = 0; k < n; k++) { LOC[ks] = k; acc = acc + b(c) } return acc }
+    }
     case 'num': { const v = e.v; return () => v }
     case 'name': { const i = e.i; return (c) => c.v[i] ?? 0 }
     case 'delay': { const i = e.i, a = compileExpr(e.a), sec = compileExpr(e.s); return (c) => { const v = a(c), q = sec(c); return delayStep(c.m, i, v, q, c.dt) } }

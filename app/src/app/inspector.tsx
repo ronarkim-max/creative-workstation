@@ -104,7 +104,7 @@ function CodeEditor({ nodeId, source, store, onError, picture = false }: { nodeI
   const cannotDraw = picture && parsed.ok ? pictureProblem(text) : null
   const apply = () => { const r = store.dispatch(transaction([{ type: 'node.code.set', args: { nodeId, source: text } }], '식 바꾸기')); if (!r.ok) onError(r.error.message) }
   return <div className="inspector-code">
-    <label>식 <span className="muted">{picture ? <><strong>u = 가로 위치 · v = 세로 위치</strong>(0~1, 왼쪽 위가 0·0, v는 아래로 커짐) · 값 0 = 바탕, +1 = 파랑, −1 = 주황 · prev·px·이름 줄·delay는 그림에서 쓸 수 없어요 · </> : null}x = 들어온 값 · t = 초 · dt = 한 바퀴(식 소리는 한 샘플) · prev = 앞 출력 · px = 앞 입력 · <code>이름 = 식;</code> 줄 = 이어지는 상태 · <code>delay(값, 초)</code> = 그만큼 전의 값(메아리·튕기는 현) · sin cos abs min max clamp mix step …</span>
+    <label>식 <span className="muted">{picture ? <><strong>u = 가로 위치 · v = 세로 위치</strong>(0~1, 왼쪽 위가 0·0, v는 아래로 커짐) · 값 0 = 바탕, +1 = 파랑, −1 = 주황 · prev·px·이름 줄·delay는 그림에서 쓸 수 없어요 · </> : null}x = 들어온 값 · t = 초 · dt = 한 바퀴(식 소리는 한 샘플) · prev = 앞 출력 · px = 앞 입력 · <code>이름 = 식;</code> 줄 = 이어지는 상태 · <code>delay(값, 초)</code> = 그만큼 전의 값(메아리·튕기는 현) · <code>sum(k, 16, 식)</code>·<code>fold(k, 8, a, 시작, 식)</code> = 정해진 횟수 반복 · sin cos abs min max clamp mix step …</span>
       <textarea aria-label="식" value={text} rows={3} spellCheck={false} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); if (parsed.ok && text !== source) apply() } }} /></label>
     {!parsed.ok && <p className="muted" role="status" data-testid="code-problem">읽을 수 없어요 — {parsed.error}</p>}
     {cannotDraw && <p className="muted" role="status" data-testid="picture-problem">그림으로 그릴 수 없어요 — {cannotDraw}</p>}

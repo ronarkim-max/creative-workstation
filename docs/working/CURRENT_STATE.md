@@ -1,6 +1,15 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## ADR-02 ② — 식 언어 "반복" + 우리가 짠 WASM (사용자 11-16 "진행 (권장)" · 브랜치 `claude/adr02-wasm`)
+- 읽은 원문: DECISIONS_CURRENT 맨 위 11-16 결정 줄 · DECISION_REQUESTS R3-Q2 ADR-02 절 · `pk-reports/ADR-02-comparison-R3.md` 전문 · `adr02-bench/bench.ts`·`csp-probe.mjs` · `model/expr.ts`·`expr-wasm.ts`·`expr-glsl.ts`·`worklets/cw-expr-voice.ts` 전문 · `tools/csp.test.ts`.
+- 이미 있던 것(11-13 승인): WASM(소리) · GLSL(그림) · CSP `'wasm-unsafe-eval'` 한 줄 · 기억(prev·px·이름·delay). → 이번에 **정해진 횟수 반복** `sum(k, n, 식)`·`fold(k, n, a, 시작, 식)`(EXPR-LOOP-01)을 모든 길에.
+- 끝없이 돌 수 없음: 횟수는 글로 쓴 정수(1~256) · 반복 합 ≤ 4096 · WASM은 반복 모양 하나(boundedLoop) — 시험이 바이트를 풀어 모든 loop의 모양·상수 횟수·번호 칸 보호를 확인 · GLSL은 상수 횟수 for만.
+- 측정: 제품 WASM 1.7~3.8%(반복 식 포함, Node) · 진짜 소리 스레드 2.0%(sum 24번). 표는 ADR-02 보고서 7절.
+- 결함 하나 잡고 고침: 겹친 sum에서 안쪽 반복 번호 칸이 바깥 합 칸과 겹쳐 WASM 값이 달라질 수 있었음(시험이 잡음 → 반복마다 두 칸을 늘 잡음).
+- 바꾼 시험(약화 아님): "WASM·GLSL에 반복 없음" → "반복은 정해진 횟수 모양 하나뿐"(바이트 풀기 시험이 더 강하게 확인).
+- Philosophy fit: 가산 합성·반복 지도·필터 묶음처럼 예전엔 노드 상한 때문에 못 쓰던 식을 쓸 수 있게 넓힘 · 글이 그대로 진실(기계어는 늘 글에서 다시 만듦)·실행 취소 그대로 · 바깥 코드는 여전히 못 돌림. 줄인 것 없음. 남은 것: 사용자 PC 소리 스레드에서 같은 값 재기 · 4096 상한이 예산을 넘을 수 있음(표시로 알림).
+
 ## 11-16 AI 협업 묶음 (사용자 10:07 · 브랜치 `claude/ai-collab-20261116`, #108 위)
 사용자 원문: "ai 도입 부분을 더 업그레이드 하자. 깃허브에 설계된대로 만들어 일단. 그리고 라야 설치해 컴퓨터유즈로. 그리고 다른 ai 모델도 추가시키고 곳곳에 ai 활용이 가능하게 만들어놔. ai와 완벽한 협업이 가능하게 만들어"
 - 갈래 넷(병렬) + 메인: A 설계대로(CW-701 비용·권한 경계 · 변경 전 계획 카드 · AI 실행 기록 — 나머지 701/702/704 고리는 이미 있었음을 코드로 확인해 P7 표 고침) · B 역할별 모델 고르기(Ollama·구독 CLI·Laya 찾기, 자동/사람이 고름, 모델 카드) · C 어디서든 "AI와 함께"(선택 문맥 → 같은 제안·검토·부분 채택·충돌·Undo·공통 활동 기록; 구조 노드·음악 스텝·체인 모듈·랙 모듈·결과 요소·외부 앱 탭) · D Wekinator식 '배운 대응' 노드(kNN·선형·작은 MLP, 예·가중치까지 작품 안 숫자로 뜯어 고침) · 특징 검색(CLAP 아님).

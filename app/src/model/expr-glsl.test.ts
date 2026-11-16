@@ -31,9 +31,13 @@ describe('식 → 앱이 만든 GLSL(모양과 거절)', () => {
       expect(r.body.length).toBeLessThan(40_000)
     }
     for (const banned of ['for', 'while', 'do ', 'texture', 'discard', 'gl_', 'uniform', '#']) expect(EXPR_GLSL_HELPERS).not.toContain(banned)
-    // 옮기는 코드 자체에도 반복문을 만드는 글이 없다
+    // 옮기는 코드: while은 없고, for는 EXPR-LOOP-01의 상수 횟수 모양 하나뿐(사용자 11-16 ADR-02 ② "반복" 진행 — 예전 "반복문 없음"을 "정해진 횟수만"으로 바꿈).
+    // 반복이 없는 위 식들의 만든 글에는 여전히 for가 없다(위 allowed 목록) — 반복이 든 식의 모양은 expr-loop.test가 본다
     const src = glslSource.split('export function emitExprGlsl')[1]!
-    expect(src).not.toMatch(/`[^`]*\b(for|while)\s*\(/)
+    expect(src).not.toMatch(/\bwhile\s*\(/)
+    const fors = src.match(/\bfor\s*\([^)]*\)/g) ?? []
+    expect(fors.length).toBe(2)
+    for (const f of fors) expect(f).toBe('for (int i = 0; i < ${e.n}; i++)')
   })
   it('끄면(EXPR_GLSL.on = false) 만들지 않는다', () => {
     EXPR_GLSL.on = false
