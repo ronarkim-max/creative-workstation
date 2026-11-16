@@ -1,6 +1,18 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## ① AI가 작품을 짓기 — PD-02·CW-702·PD-07·CW-704·PK-12 (사용자 11-16 21:59 "R4 중에서도 핵심적인 기능부터" · 브랜치 `claude/ai-build`)
+- 한 문장 → 작품 구조: 화면의 구조 제안 경로(`panels.tsx proposePlan`)가 `loop/ai-build.ts buildRequest`로 AI에게 **작품 그래프 + 식 문법(sum·fold) + 바깥 세계**(`ai-world.ts describeWorld` — TD·Blender·Max·Live에서 실제로 받은 구조의 연결 상태·값·범위만, 지어내지 않음)를 보냄. 프롬프트(`desktop/connections.cjs`)에 read/send 단계·매체 순서 없음·앱이 없으면 앱 안 계산 또는 unable 규칙 한 줄.
+  - Live 값 `read` → 실제 외부 입력 노드(`liveInputNode`) · TD/Blender/Max `send` → **실행하지 않는 제안**(PK-18, 사람이 잇기로 만듦) · 받은 구조에 없는 경로는 거절(hallucinated-node) · 앱이 안 이어졌으면 not-offered.
+- 돌려 보고 고치기: 기존 관찰(소리 RMS·결과에 닿는지·계약·증거) + **CW-704 코드 관찰**(`ai-code-observe.ts`): 식 그림 GLSL을 앱이 만들고 화면에서는 실제 WebGL2로 컴파일(`app/webgl-compile.ts`) → `shader-compile` · CPU 근사 그림 두 순간 → `picture-flat`(한 색·움직임 없음) · 식 소리 WASM 검증 → `dsp-compile` · 1.5초 렌더 → `dsp-clip`(25% 넘게 잘림)·NaN. 실패는 같은 고치기 반복(`planWithRepair` 새 `parse` 인자)으로 돌려줌. 판정은 기술 사실만(미적 점수 없음).
+- PD-07 교정·발명(`ai-invent.ts`): 제안을 더한 노드 중심 **묶음**으로 나눔 · "발명"= 사람이 안 쓴 식 또는 있던 노드 사이 새 연결 · "관찰 뒤 고침"= 첫 통과 답에 없고 관찰 뒤 생긴 것 — 앱이 정함(AI 자기 평가 안 믿음). 검토에서 묶음 체크 → "고른 묶음만 남기기"(`app/ai-plan-groups.tsx`) → 같은 판 기준 한 트랜잭션 → 실행 취소 한 칸.
+- 곁에서 고친 결함(코드로 — 기존 기능 안): `plan.ts`가 결과 그림에 이어진 **식 그림**을 실행자로 몰라 "결과에 닿지 않아요"로 잘못 알리던 것 → 실행자 `picture`(실제 식 그림) 추가.
+- PC 실측 도구 `app/tools/ai-real-run.ts`: Ollama 모델만(cli:* 거절 · 종량제 없음) · 앱과 같은 부르는 길(connections.cjs)·같은 고치기 반복 · 작업 4개(매체 순서 없음) · `--world`로 받은 구조 넣기 · JSON(성공률·고치기 수·시간·처음/남은 실패 코드·발명/교정 묶음 수) → `docs/working/evidence/AI-BUILD/`. 이 세션에서는 실제 모델을 부르지 않음(Ollama 없음 — 실측은 사용자 PC).
+- 시험: 단위 `loop/ai-build.test.ts` 7(picture-flat→고침→성공→묶음→부분 채택→실행 취소 · GPU 셰이더 오류→고침 · dsp-clip→고침 · 바깥 세계 보이기·읽기·보내기·지어낸 경로 거절·연결 안 됨) · `tools/ai-real-run.test.ts` 1 · 화면 `e2e/ai-build.spec.ts` 1(가짜 다리 — real-ai 아님) + 관련 ai-plan-card·ai-loop 3 함께 4/4 · 스크린샷 확인(묶음 표시).
+- 읽은 원문: 부모 지시 전문(사용자 11-16 21:59 원문 포함 · EXTERNAL-BASE-01 · PK-18 규칙) · `ai-plan.ts`(planFromAI·planWithRepair·repairFeedback) · `four-program.ts` · `live-input.ts` · `ai-observe.ts` · `plan.ts` influence/실행자 · `expr-picture`·`expr-voice`·`expr-wasm` · `panels.tsx` 구조 제안 경로 · `ai-new-work.test.ts` · `e2e/ai-plan-card.spec.ts`. 철학 전문은 이 갈래에서 다시 읽지 않음(부모 세션이 읽음).
+- 남은 것: 실제 모델 실측(사용자 PC) · send 제안을 한 번에 잇기 노드로 만드는 버튼(지금은 사람이 직접) · TD·Blender·Max 값 read(지금 Live만 — 그 앱 채널을 잇기로) · 빈 작품 시작 카드 문구(App.tsx 271바이트 남음이라 손대지 않음).
+- Philosophy fit: 넓힘 — 한 문장에서 바깥 앱+앱 안 계산을 매체 순서 없이 짓고, 깨진 코드·한 색 그림도 AI가 스스로 고침, 사람은 묶음 단위로 골라 채택(부분 채택·실행 취소). 줄인 것 없음 — 바깥 출력 쓰기는 원래 규칙대로 제안만(PK-18), 판정은 기술 사실만.
+
 ## 11-16 오후 결정 묶음 (사용자 "일단 내가 지금 말로 할 수 있는거부터 하자" · 브랜치 `claude/decisions-20261116`, #109 위)
 - 결정 16건 기록(DECISIONS_CURRENT 맨 위 · DECISION_REQUESTS 끝): EXTERNAL-BASE-01 · ARCHIVE-RESTORE-01 · PICK-AMBIG-01 · IMAGE-LAYERS-01 · CW306-FIX · DEPLOY-01 · ADR-02 ②(③ 뒤로) · PK09-FIX · CW302-DESIGN → CW302-C-S1(6문항).
 - 갈래 아홉(병렬) → 합침: MOCK 예제 → 외부 앱 예제(옛 예제는 시험 전용 입구) · 원리 기록 보관·되살리기 · 겹친 것 작은 목록 · 식 그림 레이어 · 식 반복(sum·fold, WASM 비트 같음) · CW-306(시험이 두 값을 다른 순간에 읽던 것) · PK-09(알림은 맞게 닫힘 — 시험이 '지금 보이나'로 '다시 안 알림'을 재던 것) · CW-302 설계안(Codex PASS-조건부) → S1 구현(네 영역 공통 예약·상태 기계·증거 4종·TD 정확도 판정·leader 멈춤).

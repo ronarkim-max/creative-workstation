@@ -1,0 +1,36 @@
+/**
+ * PD-07 부분 채택 화면: AI 구조 제안을 묶음별로 보여 주고(발명·교정 표시), 고른 묶음만 남긴 제안으로 바꾼다.
+ * 바깥 앱으로 보내기(send)는 실행하지 않은 제안으로만 보여 준다(PK-18: AI는 바깥 출력에 직접 쓰지 않음).
+ */
+import { useState } from 'react'
+import type { CommandState } from '../model/commands.ts'
+import type { Proposal } from '../model/session.ts'
+import type { PlanOutcome } from '../loop/ai-plan.ts'
+import { subsetProposal, type PlanGroup } from '../loop/ai-invent.ts'
+import { WORLD_APP_NAMES, type SendIntent } from '../loop/ai-world.ts'
+
+export interface PlanParts { base: CommandState; outcome: Extract<PlanOutcome, { ok: true }>; groups: PlanGroup[]; sends: SendIntent[] }
+
+export function AIPlanGroups({ parts, onPick, onError }: { parts: PlanParts; onPick: (p: Proposal, note: string) => void; onError: (m: string) => void }) {
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set(parts.groups.map((g) => g.id)))
+  if (parts.groups.length < 2 && !parts.sends.length) return null
+  const toggle = (id: string) => setChosen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  const keep = () => {
+    const r = subsetProposal(parts.base, parts.outcome, parts.groups, chosen)
+    if (!r.ok) { onError(r.why); return }
+    onPick(r.proposal, `고른 묶음 ${chosen.size}/${parts.groups.length}개만 남김`)
+  }
+  return <div className="ai-plan-groups" data-testid="ai-plan-groups">
+    {parts.groups.length > 1 && <fieldset><legend>묶음별로 고르기 — 고른 것만 적용돼요</legend>
+      {parts.groups.map((g) => <label key={g.id} data-testid={`ai-group-${g.id}`} style={{ display: 'block' }}>
+        <input type="checkbox" checked={chosen.has(g.id)} onChange={() => toggle(g.id)} /> {g.title}
+        {g.invented && <span className="ai-tag" title="사람이 쓰지 않은 새 계산 법칙(식)이나 있던 노드 사이 새 연결"> · 발명</span>}
+        {g.corrected && <span className="ai-tag" title="돌려 본 결과·문제를 보고 AI가 고쳐서 더한 것"> · 관찰 뒤 고침</span>}
+      </label>)}
+      <button disabled={!chosen.size || chosen.size === parts.groups.length} onClick={keep}>고른 묶음만 남기기</button>
+    </fieldset>}
+    {parts.sends.length > 0 && <details open><summary>바깥 앱으로 보내자는 제안 {parts.sends.length}개 — 실행하지 않았어요</summary>
+      <ul>{parts.sends.map((s, i) => <li key={i}>{s.from} → {WORLD_APP_NAMES[s.app]} {s.path}{s.par ? ` · ${s.par}` : ''}{s.why ? ` — ${s.why}` : ''}</li>)}</ul>
+      <small className="muted">보내려면 사람이 잇기·값 넣기로 직접 만들어요(바깥 앱의 원본은 AI가 바꾸지 않음).</small></details>}
+  </div>
+}
