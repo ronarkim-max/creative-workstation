@@ -25,6 +25,8 @@ export function useProjectSafety(original: DocumentStore, replace: (p: Project) 
   const [recovery, setRecovery] = useState<AutosaveRead>(() => { const s = store(); const r = s ? readAutosave(s) : null; return r && (!r.ok || r.dirty) ? r : null })
   const [hasPrevious, setHasPrevious] = useState(() => { const s = store(); const r = s ? readAutosave(s, PREVIOUS_KEY) : null; return !!r?.ok })
   const pendingRecovery = useRef(recovery)
+  // WIN-KIT-01 · CW-203: 시험 기록이 켜진 실행본이면 켤 때 복구 물음이 나왔는지 남김(꺼졌으면 다리가 아무것도 쓰지 않음 · 작품 내용·이름은 남기지 않음)
+  useEffect(() => { const r = pendingRecovery.current; void window.creativeConnections?.deviceNote?.({ kind: 'recovery-probe', prompt: r !== null, ok: r ? r.ok : null, dirty: r && r.ok ? r.dirty : null, nodes: r && r.ok ? r.document.composition.nodeOrder.length : null })?.catch(() => undefined) }, [])
   useEffect(() => { pendingRecovery.current = recovery }, [recovery])
 
   // 자동 저장(바뀐 뒤 잠깐 기다렸다가). 복구를 아직 정하지 않았으면 먼저 그 작업을 "직전 작업"으로 옮겨 둔다.
