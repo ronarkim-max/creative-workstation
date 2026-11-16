@@ -1,6 +1,15 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## 11-16 CW302-DESIGN — 공통 실행 계약·공통 시간표 설계안 (브랜치 `claude/cw302-design`, 승인 전 · 제품 코드 변경 없음)
+사용자 결정(11-16): "Claude·Codex가 설계안 만들어 가져오기 (권장)". 정본: `CW302_COMMON_SCHEDULE_DESIGN_20261116.md`.
+- 원문 범위가 질문("같은 박자·같은 시각")보다 넓음: 실행기 생명주기·시간 단위·상태 효과·비용·오류 복구 + 동일 Composition 스케줄 + Mock 대체 표시 + 증거 시험 4종.
+- 후보 A(앱 소리 기준) · B(Ableton Link 공용) · C(작품 시간축 하나 + 엔진별 대응) → 권장 C, Link는 C 안의 선택 대응기로 뒤에.
+- Codex(gpt-6-astra) 독립 검토: **PASS-조건부** — Ticket 상태 기계·capability·증거 4종 합격 조건·Mock 모순·시계 대응 유효성·프레임 단위·epoch·지연 뜻·Live 템포 주인·오프라인 렌더·Shadow 경계·Undo 한계를 보강하라, 첫 단계는 시간축 저장 없이 "네 영역 최소 실제 경로 + 공통 예약 + 증거 4종"으로 작게. 전부 받아들여 11절로 반영.
+- 읽은 원문: PR #61 마스터 플랜 CW-302 절·크로스워크 CW-302 절·청사진 W0/W5 · R4 감사 CW-302 줄 · executor-contract·time·shadow·sched-msg·music-player·adapter-caps·work-timeline·latency·connections-live-max · DL-068~070·31번·GAP-008.
+- Philosophy fit: leader를 작품마다(소리 중심 강제 없음) · 시간 규칙을 작품 데이터로(직접 편집·Undo) · 실제/추정/모름 표시 · Undo 한계를 정직하게 · 줄이는 것이 없다고 하지 않음(leader 정책 자체가 선택).
+- 사용자에게 물을 것 7개(설계안 11.6).
+
 ## 11-16 AI 협업 묶음 (사용자 10:07 · 브랜치 `claude/ai-collab-20261116`, #108 위)
 사용자 원문: "ai 도입 부분을 더 업그레이드 하자. 깃허브에 설계된대로 만들어 일단. 그리고 라야 설치해 컴퓨터유즈로. 그리고 다른 ai 모델도 추가시키고 곳곳에 ai 활용이 가능하게 만들어놔. ai와 완벽한 협업이 가능하게 만들어"
 - 갈래 넷(병렬) + 메인: A 설계대로(CW-701 비용·권한 경계 · 변경 전 계획 카드 · AI 실행 기록 — 나머지 701/702/704 고리는 이미 있었음을 코드로 확인해 P7 표 고침) · B 역할별 모델 고르기(Ollama·구독 CLI·Laya 찾기, 자동/사람이 고름, 모델 카드) · C 어디서든 "AI와 함께"(선택 문맥 → 같은 제안·검토·부분 채택·충돌·Undo·공통 활동 기록; 구조 노드·음악 스텝·체인 모듈·랙 모듈·결과 요소·외부 앱 탭) · D Wekinator식 '배운 대응' 노드(kNN·선형·작은 MLP, 예·가중치까지 작품 안 숫자로 뜯어 고침) · 특징 검색(CLAP 아님).
