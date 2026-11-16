@@ -1,0 +1,101 @@
+{
+  "about": "① AI 짓기 PC 실측 — 관문은 구조만, 창작 판단은 사람",
+  "at": "2026-11-16T14:11:39.220Z",
+  "model": "cli:claude",
+  "route": "subscription-cli cli:claude",
+  "paidApi": "none",
+  "world": {
+    "td": null,
+    "blender": null,
+    "max": null,
+    "ableton": null
+  },
+  "node": "v24.22.1",
+  "platform": "win32",
+  "totals": {
+    "tasks": 4,
+    "succeeded": 3,
+    "successRate": 0.75,
+    "repairsTotal": 2,
+    "fixedByRepair": 0,
+    "msAvg": 26983
+  },
+  "reports": [
+    {
+      "id": "breath",
+      "model": "cli:claude",
+      "grade": "real-ai",
+      "ok": false,
+      "stop": "retries-exhausted",
+      "calls": 3,
+      "repairs": 2,
+      "ms": 68317,
+      "firstCodes": [
+        "invalid-expr"
+      ],
+      "leftCodes": [
+        "invalid-expr"
+      ],
+      "groups": 0,
+      "invented": 0,
+      "corrected": 0,
+      "sends": 0,
+      "reads": 0,
+      "summary": "6번째 식 그림: 이름 붙인 상태가 있는 식은 셰이더로 옮길 수 없어요(픽셀마다 따로 계산 — 앞 걸음이 없음)"
+    },
+    {
+      "id": "swarm-skin",
+      "model": "cli:claude",
+      "grade": "real-ai",
+      "ok": true,
+      "stop": "accepted",
+      "calls": 1,
+      "repairs": 0,
+      "ms": 11154,
+      "firstCodes": [],
+      "leftCodes": [],
+      "groups": 1,
+      "invented": 1,
+      "corrected": 0,
+      "sends": 0,
+      "reads": 0,
+      "summary": "노드 4개 더함 · 연결 6개 · 값 4개 · 끊기 0개 · 새로 쓴 계산 법칙(식) 2개"
+    },
+    {
+      "id": "new-law",
+      "model": "cli:claude",
+      "grade": "real-ai",
+      "ok": true,
+      "stop": "accepted",
+      "calls": 1,
+      "repairs": 0,
+      "ms": 11937,
+      "firstCodes": [],
+      "leftCodes": [],
+      "groups": 1,
+      "invented": 1,
+      "corrected": 0,
+      "sends": 0,
+      "reads": 0,
+      "summary": "노드 3개 더함 · 연결 3개 · 값 1개 · 끊기 0개 · 새로 쓴 계산 법칙(식) 1개"
+    },
+    {
+      "id": "outside",
+      "model": "cli:claude",
+      "grade": "real-ai",
+      "ok": true,
+      "stop": "accepted",
+      "calls": 1,
+      "repairs": 0,
+      "ms": 16522,
+      "firstCodes": [],
+      "leftCodes": [],
+      "groups": 1,
+      "invented": 1,
+      "corrected": 0,
+      "sends": 0,
+      "reads": 0,
+      "summary": "노드 4개 더함 · 연결 5개 · 값 0개 · 끊기 0개 · 새로 쓴 계산 법칙(식) 3개"
+    }
+  ]
+}

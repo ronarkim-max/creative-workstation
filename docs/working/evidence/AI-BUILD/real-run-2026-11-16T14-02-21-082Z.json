@@ -1,0 +1,117 @@
+{
+  "about": "① AI 짓기 PC 실측 — 관문은 구조만, 창작 판단은 사람",
+  "at": "2026-11-16T14:02:21.111Z",
+  "model": "gpt-oss:20b",
+  "route": "local-ollama 127.0.0.1:11434",
+  "paidApi": "none",
+  "world": {
+    "td": null,
+    "blender": null,
+    "max": null,
+    "ableton": null
+  },
+  "node": "v24.22.1",
+  "platform": "win32",
+  "totals": {
+    "tasks": 4,
+    "succeeded": 0,
+    "successRate": 0,
+    "repairsTotal": 8,
+    "fixedByRepair": 0,
+    "msAvg": 79289
+  },
+  "reports": [
+    {
+      "id": "breath",
+      "model": "gpt-oss:20b",
+      "grade": "real-ai",
+      "ok": false,
+      "stop": "retries-exhausted",
+      "calls": 3,
+      "repairs": 2,
+      "ms": 97045,
+      "firstCodes": [
+        "invalid-expr"
+      ],
+      "leftCodes": [
+        "not-json"
+      ],
+      "groups": 0,
+      "invented": 0,
+      "corrected": 0,
+      "sends": 0,
+      "reads": 0,
+      "summary": "답이 JSON이 아니에요"
+    },
+    {
+      "id": "swarm-skin",
+      "model": "gpt-oss:20b",
+      "grade": "real-ai",
+      "ok": false,
+      "stop": "retries-exhausted",
+      "calls": 3,
+      "repairs": 2,
+      "ms": 81474,
+      "firstCodes": [
+        "invalid-expr",
+        "hallucinated-node"
+      ],
+      "leftCodes": [
+        "hallucinated-node",
+        "invalid-expr"
+      ],
+      "groups": 0,
+      "invented": 0,
+      "corrected": 0,
+      "sends": 0,
+      "reads": 0,
+      "summary": "없는 노드: sim (이 답에서 더한 노드는 $lowFreqSound처럼 $를 붙여 부르세요) · 4번째 식 \"twist = 0.5 * x + 0.5 * prev\" 28번째 글자: \";\"가 있어야 해요 · 없는 노드: sim (이 답에서 더한 노드는 $lowFreqSound, $twistLaw처럼 $를 붙여 부르세요)"
+    },
+    {
+      "id": "new-law",
+      "model": "gpt-oss:20b",
+      "grade": "real-ai",
+      "ok": false,
+      "stop": "retries-exhausted",
+      "calls": 3,
+      "repairs": 2,
+      "ms": 59310,
+      "firstCodes": [
+        "invalid-expr"
+      ],
+      "leftCodes": [
+        "invalid-expr",
+        "wrong-port-direction"
+      ],
+      "groups": 0,
+      "invented": 0,
+      "corrected": 0,
+      "sends": 0,
+      "reads": 0,
+      "summary": "1번째 식 \"uv.x = (uv.x + 0.01 * t) % 1;\nuv.y = (uv.y + 0.02 * t) % 1;\nuv = mix(sin(2 * pi \" 2번째 글자: 알 수 없는 글자 \".\" · node-result.image는 입력 포트라 \"from\"에 못 써요 (출력 포트: 없음)"
+    },
+    {
+      "id": "outside",
+      "model": "gpt-oss:20b",
+      "grade": "real-ai",
+      "ok": false,
+      "stop": "retries-exhausted",
+      "calls": 3,
+      "repairs": 2,
+      "ms": 79326,
+      "firstCodes": [
+        "invalid-expr"
+      ],
+      "leftCodes": [
+        "invalid-expr",
+        "hallucinated-port"
+      ],
+      "groups": 0,
+      "invented": 0,
+      "corrected": 0,
+      "sends": 0,
+      "reads": 0,
+      "summary": "1번째 식 \"// Stateful law that modulates audio and image based on time\n// x is control inp\" 375번째 글자: 알 수 없는 글자 \"\"\" · $lawVoice에 imageOut 포트가 없어요 (출력 포트: out)"
+    }
+  ]
+}

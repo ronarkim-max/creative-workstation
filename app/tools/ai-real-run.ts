@@ -5,7 +5,9 @@
  *
  *   node tools/ai-real-run.ts --model qwen3:4b-instruct [--tasks a,b] [--world <받은 구조.json>] [--tries 3] [--out <폴더>]
  *
- * - 돈 드는 길 없음: Ollama 모델만(cli:* 는 이 도구에서 거절 — 비교는 ai-loop-compare.ts). 종량제 API는 connections.cjs가 막음(NO-PAID-API-01).
+ * - 돈 드는 길 없음: Ollama 모델, 또는 구독 CLI(cli:claude · cli:codex — 사용자 11-16 "클로드 코덱스도 탑재시킨다"; 앱과 같은 runCli, plan 권한·read-only 샌드박스,
+ *   PATH에 없으면 CW_CLI_CLAUDE · CW_CLI_CODEX에 절대 경로). 종량제 API 변수는 connections.cjs가 지움(NO-PAID-API-01).
+ *   주의: cli:*는 그 구독 서비스로 작업 묶음(지시·작품 그래프)을 보낸다 — 사용자 파일은 보내지 않음.
  * - --world: TD·Blender·Max·Live에서 받은 구조 {td, blender, max, ableton}(각 TdStructure 또는 null). 없으면 바깥 앱 모두 "연결 안 됨"으로 보냄(지어내지 않음).
  * - 판정은 구조 관문(제안이 나왔는가 · 남은 실패 코드 · 몇 번 불렀나 · 시간)뿐. 창작적으로 쓸 만한지는 사람이 본다(Issue #40 — AI 미적 점수 없음).
  * - Node에는 GPU가 없어 셰이더는 앱이 만든 GLSL 글 검사 + CPU 근사 그림까지만(실제 GPU 컴파일은 화면 경로에서).
@@ -57,8 +59,7 @@ export function totals(rs: readonly RealReport[]) {
 async function main(argv: string[]) {
   const arg = (k: string) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined }
   const model = arg('--model')
-  if (!model) { console.error('사용법: node tools/ai-real-run.ts --model <Ollama 모델> [--tasks a,b] [--world 구조.json] [--tries 3] [--out 폴더]'); process.exit(2) }
-  if (model.startsWith('cli:')) { console.error('이 도구는 로컬 Ollama 모델만 써요(구독 CLI 비교는 tools/ai-loop-compare.ts).'); process.exit(2) }
+  if (!model) { console.error('사용법: node tools/ai-real-run.ts --model <Ollama 모델 | cli:claude | cli:codex> [--tasks a,b] [--world 구조.json] [--tries 3] [--out 폴더]'); process.exit(2) }
   const conn = createRequire(import.meta.url)('../../desktop/connections.cjs') as { setLocalModel(x: { model: string }): Promise<{ chosen: string }>; askLocalAIPlan: Ask }
   try { await conn.setLocalModel({ model }) } catch (e) { console.error(`${model}: 고를 수 없음 — ${e instanceof Error ? e.message : String(e)} (Ollama가 켜져 있고 모델이 받아져 있는지 확인)`); process.exit(1) }
   const worldFile = arg('--world'), world: WorldInputs = worldFile ? { ...NONE, ...(JSON.parse(readFileSync(resolve(worldFile), 'utf8')) as Partial<WorldInputs>) } : NONE
@@ -70,7 +71,7 @@ async function main(argv: string[]) {
   const file = resolve(dir, `real-run-${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
   if (existsSync(file)) { console.error(`이미 있는 파일에는 쓰지 않아요: ${file}`); process.exit(2) }
   const sum = totals(reports)
-  writeFileSync(file, JSON.stringify({ about: '① AI 짓기 PC 실측 — 관문은 구조만, 창작 판단은 사람', at: new Date().toISOString(), model, route: 'local-ollama 127.0.0.1:11434', paidApi: 'none', world: Object.fromEntries(Object.entries(world).map(([k, v]) => [k, v ? `${(v as { ops: unknown[] }).ops.length} ops` : null])), node: process.version, platform: process.platform, totals: sum, reports }, null, 2))
+  writeFileSync(file, JSON.stringify({ about: '① AI 짓기 PC 실측 — 관문은 구조만, 창작 판단은 사람', at: new Date().toISOString(), model, route: model.startsWith('cli:') ? `subscription-cli ${model}` : 'local-ollama 127.0.0.1:11434', paidApi: 'none', world: Object.fromEntries(Object.entries(world).map(([k, v]) => [k, v ? `${(v as { ops: unknown[] }).ops.length} ops` : null])), node: process.version, platform: process.platform, totals: sum, reports }, null, 2))
   console.log(`성공 ${sum.succeeded}/${sum.tasks} · 고치기 ${sum.repairsTotal}번 · 평균 ${sum.msAvg}ms\n기록: ${file}`)
 }
 if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)) void main(process.argv.slice(2))
