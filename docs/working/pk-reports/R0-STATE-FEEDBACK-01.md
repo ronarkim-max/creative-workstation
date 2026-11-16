@@ -155,3 +155,14 @@
 - 판정: **증거와 맞는 원인 설명(가장 그럴듯함). 하지만 일부러 겹치게 해서 다시 만들어 보지는 못했다 → UNVERIFIED.** 시도·알림 길(helper)의 결함은 아니고, 기존 한 칸 알림(PD-11 NoticeHost / Toast / clearToast)의 결함이다.
 - 고칠 곳(소유권 밖 → 범위 요청 필요): `notices.tsx`에서 `onDone`을 그 알림 id로 부르고(`onDone(notice.id)`), App `clearToast`를 `setToast(t => t?.id === id ? null : t)`로 바꾸기(App.tsx는 지금 "상태 시도 알림 배선"만 소유). 그다음 일부러 겹치게 하는 시험(붙이기 알림이 닫히는 순간에 실패)으로 확인.
 - 제품·시험 코드는 이번에도 안 바꿈. 시간 경계(02:04:38Z) 안에 범위 승인·고침·확인을 못 함 → 고침 3/3 실패, 자동 멈춤.
+
+
+## PK09-FIX(2026-11-16 오후 · 사용자 결정 "코드로 해결 — 원인 재현부터 (권장)" · 새 수용 조건, 옛 SF01~SF06은 낮추지 않음)
+읽은 원문: `orca-handoff-20261111/R0-STATE-FEEDBACK-01-CONTRACT.md` 전문 · `-FINAL-STOP.md` · 이 보고 전문 · `notice-queue.ts`·`use-notice-queue.ts`·`notices.tsx`·`notice-toast.tsx`·`fragment-state-feedback.ts` · `e2e/fragment-state-feedback.spec.ts`·`notice-swallow.spec.ts` · CURRENT_STATE의 R0-NOTICE-SWALLOW-01·NOTICE-QUEUE·NOTICE-PAINT 줄.
+- **11-11 가설("옛 알림이 닫히며 ID 비교 없이 새 알림까지 지움")은 이미 재현·고쳐져 있었음**: R0-NOTICE-SWALLOW-01(11-11, 알림마다 제 sonner 칸 + 닫힘은 제 id만 — `notice-swallow.spec.ts` 실시간 재현 시험) · NOTICE-QUEUE-01/02 · NOTICE-PAINT-01(11-13). 지금 코드에서 `closeNotice`는 제 id가 아니면 아무것도 안 함(`notice-queue.test.ts` "기다리는 것의 id로는 지금 알림이 닫히지 않음").
+- **그 뒤 남은 흔들림(11-13·11-16 부하 전체 실행에서 가끔 실패)의 원인을 결정적으로 재현**: 지금 부하(load 11)에서 `fragment-state-feedback.spec.ts` ×4 → 16개 중 1개 실패, 실패 자리 = 96줄 `toHaveCount(1) // 같은 시도를 다시 알리지 않음` (Received 0).
+  - 재현: 그 단언 바로 앞에 2.3초를 더 기다리게 하면(부하로 앞 단계가 늦은 것과 같음) **2/2 실패**. 그때 제품은 알림을 한 번 내고(85~88줄 통과) 제 닫힘 시간(2.6초)에 맞게 닫았음 — 알림이 "안 뜬" 것이 아니라 **시험이 '다시 알리지 않음'을 '지금 하나 떠 있음'으로 재서** 이미 정상으로 닫힌 알림을 0으로 본 것.
+  - 다른 경로(겹친 setState·재렌더·초점)는 이번 실패에서 재현되지 않아 원인으로 적지 않음.
+- **고친 것(시험의 잘못된 가정만 — 제품 코드 변경 없음)**: 페이지 안에서 실패 알림이 **나온 횟수**를 센다(새로 들어온 role=status 칸마다 한 번, MutationObserver). "다시 알리지 않음"은 횟수 = 1 · 제때 닫힘 · 닫힌 뒤 0.8초 지나도 횟수 = 1 · 줄(data-notice-line)에도 없음. SF05 입자 수 시나리오도 같은 셈을 더함.
+  - 약화 아님 확인: (가) 같은 2.3초 지연을 넣어도 새 시험 2/2 통과(제품이 맞으니) (나) 제품을 일부러 고장 — 실패 알림을 3초 뒤 한 번 더 내게 바꾸면 새 시험이 "닫힌 뒤 같은 실패가 다시 나옴"으로 **실패**(옛 시험은 이 고장을 못 잡음 — 그 무렵엔 알림이 닫혀 있어 0≠1로 엉뚱하게 실패하거나, 떠 있을 땐 1로 통과).
+- 판정: PK-09 남은 막힘 "[규칙] R0-STATE-FEEDBACK-01 고침 3/3 소진"은 사용자 새 결정으로 풀림 → 원인 확정·고침·두 크기 통과(아래 시험). 독립 검토(Codex)는 아직 없음.
