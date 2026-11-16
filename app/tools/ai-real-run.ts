@@ -16,6 +16,7 @@
 import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { aiCanvasProject } from '../src/loop/templates.ts'
 import { createDocumentStore } from '../src/model/history.ts'
 import { planWithRepair, type FailureCode } from '../src/loop/ai-plan.ts'
@@ -66,7 +67,7 @@ async function main(argv: string[]) {
   const only = arg('--tasks')?.split(','), tries = Math.max(1, Math.min(5, Number(arg('--tries') ?? 3) || 3))
   const reports: RealReport[] = []
   for (const t of TASKS.filter((x) => !only || only.includes(x.id))) { const r = await runTask(t, model, conn.askLocalAIPlan, world, tries); reports.push(r); console.log(`${t.id}: ${r.ok ? 'OK' : 'NO'} · ${r.stop} · ${r.calls}번 · ${r.ms}ms · 처음 ${r.firstCodes.join('+') || '-'} → 남음 ${r.leftCodes.join('+') || '-'}`) }
-  const dir = resolve(arg('--out') ?? new URL('../../docs/working/evidence/AI-BUILD/', import.meta.url).pathname)
+  const dir = resolve(arg('--out') ?? fileURLToPath(new URL('../../docs/working/evidence/AI-BUILD/', import.meta.url)))
   mkdirSync(dir, { recursive: true })
   const file = resolve(dir, `real-run-${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
   if (existsSync(file)) { console.error(`이미 있는 파일에는 쓰지 않아요: ${file}`); process.exit(2) }
@@ -74,4 +75,4 @@ async function main(argv: string[]) {
   writeFileSync(file, JSON.stringify({ about: '① AI 짓기 PC 실측 — 관문은 구조만, 창작 판단은 사람', at: new Date().toISOString(), model, route: model.startsWith('cli:') ? `subscription-cli ${model}` : 'local-ollama 127.0.0.1:11434', paidApi: 'none', world: Object.fromEntries(Object.entries(world).map(([k, v]) => [k, v ? `${(v as { ops: unknown[] }).ops.length} ops` : null])), node: process.version, platform: process.platform, totals: sum, reports }, null, 2))
   console.log(`성공 ${sum.succeeded}/${sum.tasks} · 고치기 ${sum.repairsTotal}번 · 평균 ${sum.msAvg}ms\n기록: ${file}`)
 }
-if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)) void main(process.argv.slice(2))
+if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) void main // Windows: URL pathname은 /C:/…라 맞지 않음 → fileURLToPath(process.argv.slice(2))
