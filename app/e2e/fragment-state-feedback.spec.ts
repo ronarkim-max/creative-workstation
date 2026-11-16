@@ -13,6 +13,23 @@ const SURFACE = '3D 형태 (실제 표면 계산)'
 const PASTED = `${SURFACE} · 붙임`
 const status = (page: Page, text: string | RegExp) => page.getByRole('status').filter({ hasText: text })
 
+/**
+ * PK09-FIX(11-16, 사용자 "코드로 해결 — 원인 재현부터"): 알림이 **몇 번 나왔나**를 페이지 안에서 센다 — 새로 화면 구조에 들어온 알림(role=status) 칸마다 한 번.
+ * 전에는 "다시 알리지 않음"을 '그 알림이 지금 하나 떠 있음'(toHaveCount(1))으로 봤다 — 알림은 2.6초 뒤 스스로 닫히므로(notices.tsx),
+ * 부하로 앞 단계가 늦으면 이미 정상으로 닫힌 알림을 0개로 보고 실패했다(재현: 그 자리 앞에 2.3초를 더 기다리면 2/2 실패 — 제품은 맞게 한 번 알리고 제때 닫음).
+ * 셈은 시간에 기대지 않는다: 닫힌 뒤에 같은 실패가 다시 와도 새 칸으로 잡힌다.
+ */
+async function countNotices(page: Page, text: string) {
+  // 시험 쪽에는 DOM 형식이 없어 글로 평가(notice-swallow.spec.ts와 같은 방식)
+  await page.evaluate(`(() => {
+    const t = ${JSON.stringify(text)}, seen = window.__noticeSeen = { n: 0 }, counted = new WeakSet()
+    const scan = () => { for (const el of document.querySelectorAll('[role=status]')) if (!counted.has(el) && (el.textContent || '').includes(t)) { counted.add(el); seen.n++ } }
+    if (window.__noticeObs) window.__noticeObs.disconnect()
+    window.__noticeObs = new MutationObserver(scan); window.__noticeObs.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['role'] }); scan()
+  })()`)
+  return async () => Number(await page.evaluate('window.__noticeSeen.n'))
+}
+
 /** 작품 1에서 3D 표면만 뜯어 라이브러리에 넣는다 — fragment-state-redo.spec.ts와 같은 실제 흐름 */
 async function tearSurface(page: Page) {
   await page.goto('/?start=work1')
@@ -79,11 +96,12 @@ async function scenario(page: Page, size: string) {
   await expect(detail).toHaveValue('3')
   await expectNoNotice(page, '담은 상태를 넣지 못했어요') // 고치기만으로는 시도가 아님
 
+  const failedTimes = await countNotices(page, '담은 상태를 넣지 못했어요')
   await connectEnergyToMod(page)
   // 실제 시도가 실패 → 기존 알림 칸에 한 번: 어느 노드가 처음부터 시작했는지
   const failed = status(page, '담은 상태를 넣지 못했어요')
   await expect(failed).toBeVisible()
-  await expect(failed).toHaveCount(1)
+  expect(await failedTimes(), '실패 알림이 나온 횟수').toBe(1)
   await expect(failed).toContainText(PASTED)
   await expect(failed).toContainText('처음부터 시작')
   console.log(`[r0-state-feedback ${size}] failure notice: ${await failed.innerText()}`)
@@ -93,7 +111,12 @@ async function scenario(page: Page, size: string) {
   await detail.fill('2'); await detail.press('Enter')
   await expect(detail).toHaveValue('2')
   await page.waitForTimeout(400)
-  await expect(status(page, '담은 상태를 넣지 못했어요')).toHaveCount(1) // 같은 시도를 다시 알리지 않음(바퀴가 계속 돌아도)
+  // 같은 시도를 다시 알리지 않음(바퀴가 계속 돌아도) — 지금 떠 있는지가 아니라 **나온 횟수**와 줄(기다리는 알림)로 본다(PK09-FIX: 시간에 기대지 않음)
+  expect(await failedTimes(), '같은 시도의 실패 알림이 다시 나옴').toBe(1)
+  await expect(failed).toHaveCount(0, { timeout: 15_000 }) // 제때 스스로 닫힘(그 뒤에도)
+  await page.waitForTimeout(800)
+  expect(await failedTimes(), '닫힌 뒤 같은 실패가 다시 나옴').toBe(1)
+  await expectNoNotice(page, '담은 상태를 넣지 못했어요')
   const undo = page.getByRole('button', { name: '실행 취소', exact: true })
   await undo.click()
   await expect(detail).toHaveValue('3')
@@ -165,6 +188,7 @@ async function countScenario(page: Page, size: string) {
   await expect(count).toHaveValue('200')
   await expectNoNotice(page, '담은 상태를 넣지 못했어요') // 고치기만으로는 시도가 아님
 
+  const failedTimes = await countNotices(page, '담은 상태를 넣지 못했어요')
   // 구조의 기존 연결 편집으로 붙인 입자의 Coherence → 소리 Mod(기존 연결 교체) — 실제 edge.connect 명령
   const id = await node.first().getAttribute('data-id')
   const editor = page.locator('details.connection-editor')
@@ -177,7 +201,7 @@ async function countScenario(page: Page, size: string) {
 
   const failed = status(page, '담은 상태를 넣지 못했어요')
   await expect(failed).toBeVisible()
-  await expect(failed).toHaveCount(1)
+  expect(await failedTimes(), '실패 알림이 나온 횟수').toBe(1)
   await expect(failed).toContainText(PASTED_P)
   await expect(failed).toContainText('처음부터 시작')
   console.log(`[r0-state-feedback count ${size}] failure notice: ${await failed.innerText()}`)
@@ -190,6 +214,7 @@ async function countScenario(page: Page, size: string) {
   await expect(count).toHaveValue('150')
   await page.waitForTimeout(800)
   await expectNoNotice(page, '담은 상태를 넣지 못했어요')
+  expect(await failedTimes(), '닫힌 뒤 같은 실패가 다시 나옴').toBe(1)
   const undo = page.getByRole('button', { name: '실행 취소', exact: true })
   await undo.click()
   await expect(count).toHaveValue('200')
