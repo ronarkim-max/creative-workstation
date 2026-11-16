@@ -30,7 +30,7 @@ describe('CW-1002 상한에 닿을 때', () => {
     const freed = removeItem(s, 'it-0'), again = addItem(freed, item(999))
     expect('error' in again).toBe(false)
   })
-  it('원리 기록 200개: 도구가 쓰지 않는 가장 오래된 것 하나만 비키고 그렇다고 말한다 · 도구가 쓰는 기록은 지우지 않는다(모두 쓰이면 새 것을 안 넣고 이유)', () => {
+  it('원리 기록 200개: 도구가 쓰지 않는 가장 오래된 것 하나만 보관 칸으로 비키고 그렇다고 말한다 · 도구가 쓰는 기록은 지우지 않는다(모두 쓰이면 새 것을 안 넣고 이유)', () => {
     let s = withTool
     for (let i = 0; i < MAX_PRINCIPLES; i++) s = addPrinciple(s, rec(i, i < 5)) // 처음 5개는 도구가 가리킴
     expect(s.principles).toHaveLength(MAX_PRINCIPLES); expect(principleCapNote(empty, s, rec(0))).toBeNull()
@@ -38,7 +38,9 @@ describe('CW-1002 상한에 닿을 때', () => {
     expect(next.principles).toHaveLength(MAX_PRINCIPLES)
     expect(next.principles!.slice(0, 5).map((k) => k.principleId)).toEqual(['p-0', 'p-1', 'p-2', 'p-3', 'p-4']) // 도구가 쓰는 오래된 기록은 남음
     expect(next.principles!.some((k) => k.principleId === 'p-5')).toBe(false); expect(next.principles!.at(-1)!.principleId).toBe('p-1000')
-    expect(note).toContain('가장 오래 손대지 않은 하나를 비웠어요'); expect(note).toContain('되살리기 없음'); expect(note).toContain('원리 5')
+    // ARCHIVE-RESTORE-01(사용자 결정 11-16): 비킨 것은 지우지 않고 보관 칸으로 — 되살릴 수 있다고 말함
+    expect(note).toContain('가장 오래 손대지 않은 하나를 보관 칸으로 옮겼어요'); expect(note).toContain('되살릴 수 있어요'); expect(note).toContain('원리 5')
+    expect(next.principleArchive!.map((k) => k.principleId)).toEqual(['p-5'])
     // 같은 id를 다시 넣는 것은 자리가 필요 없다(바꾸기) — 아무것도 안 비킴
     expect(principleCapNote(next, addPrinciple(next, rec(1000)), rec(1000))).toBeNull()
     let full = withTool

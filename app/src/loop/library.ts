@@ -98,20 +98,66 @@ function cleanPrinciples(v: unknown): { principles?: KnowledgeRecord[] } {
   return out.length ? { principles: out } : {}
 }
 /**
- * 원리 기록 하나를 더함(같은 principleId면 바꿈 — 도구 판 링크는 합침).
- * CW-1002(상한이 창작 기록을 말없이 지우지 않게): 가득 찼으면 **도구가 가리키지 않는** 가장 오래된 기록 하나만 비킨다. 모두 도구가 가리키는 기록이면
- * 옛 것을 지우지 않고 새 기록을 넣지 않는다(작품에 넣은 식 노드는 그대로). 어느 쪽이든 `principleCapNote`가 사람에게 할 말을 준다.
+ * ARCHIVE-RESTORE-01(사용자 결정 2026-11-16 14:5x, 요청표 28 — "보관 칸으로 옮기고 되살리기"): 보관 칸. 가득 찬 원리 기록에서 비키는 것은 지우지 않고 여기로.
+ * 보관 칸은 상한에 닿아도 저절로 지우지 않음(영구 삭제는 사람이 확인하고 할 때만) — 보관 칸도 가득이면 비키지 않고 새 기록을 넣지 않음(이유를 말함).
  */
-export function addPrinciple(state: LibraryState, rec: KnowledgeRecord): LibraryState {
+export const MAX_ARCHIVED_PRINCIPLES = 2000
+export type ArchivedPrinciple = KnowledgeRecord & { archivedAt: number }
+function cleanArchive(v: unknown, active: readonly KnowledgeRecord[]): { principleArchive?: ArchivedPrinciple[] } {
+  if (!Array.isArray(v)) return {}
+  const live = new Set(active.map((k) => k.principleId))
+  const out = v.map((x) => { const k = cleanKnowledge(x), at = (x as { archivedAt?: unknown } | null)?.archivedAt; return k && typeof at === 'number' && Number.isFinite(at) ? { ...k, archivedAt: at } : null })
+    .filter((k): k is ArchivedPrinciple => k !== null && !live.has(k.principleId)).slice(-MAX_ARCHIVED_PRINCIPLES) // 같은 id가 지금 기록에 있으면 지금 것이 이김
+  return out.length ? { principleArchive: out } : {}
+}
+const withArchive = (state: LibraryState, archive: ArchivedPrinciple[]): LibraryState => {
+  const { principleArchive: _old, ...rest } = state
+  return archive.length ? { ...rest, principleArchive: archive } : rest
+}
+/** 가득 찬 기록에서 하나를 비켜 보관 칸으로(도구가 가리키지 않는 가장 오래된 것). 비킬 것이 없거나 보관 칸도 가득이면 null */
+function evictToArchive(state: LibraryState, rest: KnowledgeRecord[], now: number): { principles: KnowledgeRecord[]; archive: ArchivedPrinciple[] } | null {
+  const archive = state.principleArchive ?? []
+  if (archive.length >= MAX_ARCHIVED_PRINCIPLES) return null
+  // 독립 검토(Codex 11-14): 도구가 "가리킨다"는 그 도구가 아직 있을 때만(휴지통 포함 — 되살릴 수 있음). 완전히 지운 도구의 옛 링크는 자리를 막지 않음
+  const free = rest.findIndex((k) => !linkedToLiveSkill(state, k))
+  if (free < 0) return null
+  return { principles: [...rest.slice(0, free), ...rest.slice(free + 1)], archive: [...archive.filter((a) => a.principleId !== rest[free]!.principleId), { ...rest[free]!, archivedAt: now }] }
+}
+/**
+ * 원리 기록 하나를 더함(같은 principleId면 바꿈 — 도구 판 링크는 합침 · 보관 칸에 같은 id가 있으면 보관 것은 빠짐: 새 기록이 그 자리).
+ * CW-1002(상한이 창작 기록을 말없이 지우지 않게) + ARCHIVE-RESTORE-01: 가득 찼으면 **도구가 가리키지 않는** 가장 오래된 기록 하나를 **보관 칸으로 옮김**(지우지 않음 — 되살릴 수 있음).
+ * 모두 도구가 가리키는 기록이거나 보관 칸도 가득이면 옛 것을 옮기지 않고 새 기록을 넣지 않는다(작품에 넣은 식 노드는 그대로). 어느 쪽이든 `principleCapNote`가 사람에게 할 말을 준다.
+ */
+export function addPrinciple(state: LibraryState, rec: KnowledgeRecord, now: number = Date.now()): LibraryState {
   const all = state.principles ?? []
   const old = all.find((k) => k.principleId === rec.principleId)
   const merged = old ? { ...rec, linkedSkillRevisions: [...new Set([...(old.linkedSkillRevisions ?? []), ...(rec.linkedSkillRevisions ?? [])])] } : rec
   const rest = all.filter((k) => k.principleId !== rec.principleId)
-  if (rest.length < MAX_PRINCIPLES) return { ...state, principles: [...rest, merged] }
-  // 독립 검토(Codex 11-14): 도구가 "가리킨다"는 그 도구가 아직 있을 때만(휴지통 포함 — 되살릴 수 있음). 완전히 지운 도구의 옛 링크는 자리를 막지 않음
-  const free = rest.findIndex((k) => !linkedToLiveSkill(state, k))
-  if (free < 0) return state // 모두 도구가 쓰는 기록 — 지우지 않음(새 기록은 안 들어감)
-  return { ...state, principles: [...rest.slice(0, free), ...rest.slice(free + 1), merged] }
+  const archive = (state.principleArchive ?? []).filter((a) => a.principleId !== rec.principleId)
+  if (rest.length < MAX_PRINCIPLES) return withArchive({ ...state, principles: [...rest, merged] }, archive)
+  const ev = evictToArchive({ ...state, principleArchive: archive }, rest, now)
+  if (!ev) return state // 모두 도구가 쓰거나 보관 칸이 가득 — 아무것도 옮기지 않음(새 기록은 안 들어감)
+  return withArchive({ ...state, principles: [...ev.principles, merged] }, ev.archive)
+}
+/**
+ * 보관 칸의 기록 하나를 되살림(맨 뒤 = 방금 손댄 것으로). 원리 기록이 가득이면 도구가 쓰지 않는 가장 오래된 것을 보관 칸으로 **맞바꿈**.
+ * 맞바꿀 것이 없으면(모두 도구가 씀) 되살리지 않고 이유. note는 사람에게 할 말.
+ */
+export function restorePrinciple(state: LibraryState, principleId: string, now: number = Date.now()): { state: LibraryState; note: string } {
+  const archive = state.principleArchive ?? [], hit = archive.find((a) => a.principleId === principleId)
+  if (!hit) return { state, note: '보관 칸에 그 기록이 없어요' }
+  const { archivedAt: _at, ...rec } = hit
+  const left = archive.filter((a) => a.principleId !== principleId)
+  const all = (state.principles ?? []).filter((k) => k.principleId !== principleId)
+  if (all.length < MAX_PRINCIPLES) return { state: withArchive({ ...state, principles: [...all, rec] }, left), note: `되살렸어요 · ${rec.claim.slice(0, 60)}` }
+  const free = all.findIndex((k) => !linkedToLiveSkill(state, k))
+  if (free < 0) return { state, note: `원리 기록이 ${MAX_PRINCIPLES}개로 가득 차 있고 모두 지금 있는 도구가 쓰고 있어 되살리지 못했어요(보관 칸에 그대로) — 도구를 휴지통에서 완전히 지우면 그 도구만 쓰던 기록의 자리가 나요` }
+  const out = all[free]!
+  return { state: withArchive({ ...state, principles: [...all.slice(0, free), ...all.slice(free + 1), rec] }, [...left, { ...out, archivedAt: now }]), note: `되살렸어요 · ${rec.claim.slice(0, 60)} — 원리 기록이 가득이라 도구가 쓰지 않는 가장 오래된 하나를 보관 칸으로 맞바꿨어요(되살릴 수 있어요): ${out.claim.slice(0, 60)}` }
+}
+/** 보관 칸에서 영구 삭제 — 사람이 확인하고 누를 때만(화면이 확인을 받음). 지금 기록은 건드리지 않음 */
+export function deleteArchivedPrinciple(state: LibraryState, principleId: string): LibraryState {
+  return withArchive(state, (state.principleArchive ?? []).filter((a) => a.principleId !== principleId))
 }
 /** 링크 글 `도구id@판`의 도구 id — 판(숫자)은 마지막 @ 뒤라 id에 @가 있어도 같은 규칙(만들기·찾기·빼기 모두 이것 하나) */
 export const linkSkillId = (t: string) => { const i = t.lastIndexOf('@'); return i < 0 ? t : t.slice(0, i) }
@@ -130,13 +176,15 @@ export function unlinkSkill(state: LibraryState, skillId: string): LibraryState 
 export function principleCapNote(before: LibraryState, after: LibraryState, rec: KnowledgeRecord): string | null {
   const b = before.principles ?? [], a = after.principles ?? []
   if (!a.some((k) => k.principleId === rec.principleId)) {
+    if ((before.principleArchive?.length ?? 0) >= MAX_ARCHIVED_PRINCIPLES && b.some((k) => !linkedToLiveSkill(before, k)))
+      return `원리 기록이 ${MAX_PRINCIPLES}개로 가득이고 보관 칸도 ${MAX_ARCHIVED_PRINCIPLES}개로 가득이라 이번 원리는 기록에 넣지 못했어요(작품에 넣은 것은 그대로 · 아무것도 지우지 않음) — 보관 칸에서 필요 없는 것을 완전히 지우면 자리가 나요`
     // 독립 검토(Codex 11-14 2차): 안내는 실제로 자리가 나는 길만 — 도구 하나만 쓰는 기록이 있으면 그 도구 이름, 없으면 그렇다고
     const only = b.map((k) => liveSkillsOf(before, k)).find((s) => s.size === 1), id = only ? [...only][0]! : null
     const name = id ? (before.skills ?? []).find((s) => s.id === id)?.name ?? id : null
     return `원리 기록이 ${MAX_PRINCIPLES}개로 가득 차 있고 모두 지금 있는 도구가 쓰고 있어 이번 원리는 기록에 넣지 못했어요(작품에 넣은 것은 그대로) — ${name ? `도구 "${name}"을(를) 휴지통에서 완전히 지우면 그 도구만 쓰던 기록의 자리가 나요` : '기록마다 도구가 둘 이상 쓰고 있어 도구 하나를 지워서는 자리가 나지 않아요'}`
   }
   const gone = b.find((k) => !a.some((x) => x.principleId === k.principleId))
-  return gone ? `원리 기록이 ${MAX_PRINCIPLES}개로 가득 차 도구가 쓰지 않는 기록 중 가장 오래 손대지 않은 하나를 비웠어요(되살리기 없음): ${gone.claim.slice(0, 60)}` : null
+  return gone ? `원리 기록이 ${MAX_PRINCIPLES}개로 가득 차 도구가 쓰지 않는 기록 중 가장 오래 손대지 않은 하나를 보관 칸으로 옮겼어요(지우지 않음 — 도구 → 원리 보관에서 되살릴 수 있어요): ${gone.claim.slice(0, 60)}` : null
 }
 /** 모양만 확인(실행 전 늘 dry-run이 다시 검사). 등록 상태는 시험 기록이 있어야만 유지 — 손으로 고친 파일이 시험 없이 'registered'가 되지 않게 */
 function cleanSkills(v: unknown): { skills?: Skill[] } {
@@ -181,6 +229,8 @@ export interface LibraryState {
    * 도구 카드가 출처·근거 등급을 여기서 그대로 옮기고, 도구로 저장하면 기록에 도구@판을 이음. 뜯은 외부 조각의 knowledge 칸과 같은 모양. 예전 기록에는 없음.
    */
   principles?: KnowledgeRecord[]
+  /** ARCHIVE-RESTORE-01(2026-11-16): 가득 차 비킨 원리 기록(지우지 않음 · 되살리기). 예전 기록에는 없음 */
+  principleArchive?: ArchivedPrinciple[]
   version: 1
   items: LibraryItem[]
   /** 외부 프로그램 조각(LIB-EXT, 2026-11-04). 옛 저장본에는 없다 → 빈 목록. 같은 서랍에 함께 보인다. */
@@ -230,7 +280,7 @@ export function readLibrary(storage: Pick<Storage, 'getItem'> | null): LibrarySt
     if (typeof parsed !== 'object' || parsed === null || (parsed as { version?: unknown }).version !== 1) return emptyLibrary()
     const items = (parsed as { items?: unknown }).items
     const externals = (parsed as { externals?: unknown }).externals
-    return {
+    const base: LibraryState = {
       version: 1,
       items: Array.isArray(items) ? items.map(cleanItem).filter((x): x is LibraryItem => x !== null).slice(0, MAX_ITEMS) : [],
       externals: Array.isArray(externals) ? externals.map(cleanExternal).filter((x): x is ExternalItem => x !== null).slice(0, MAX_ITEMS) : [],
@@ -238,6 +288,7 @@ export function readLibrary(storage: Pick<Storage, 'getItem'> | null): LibrarySt
       ...cleanControls((parsed as { controls?: unknown }).controls),
       ...cleanPrinciples((parsed as { principles?: unknown }).principles),
     }
+    return { ...base, ...cleanArchive((parsed as { principleArchive?: unknown }).principleArchive, base.principles ?? []) }
   } catch {
     return emptyLibrary()
   }
@@ -261,6 +312,9 @@ export function readLibraryChecked(storage: Pick<Storage, 'getItem'> | null): { 
       // 원리 기록(요청 PK-17 (3))도 모양이 틀려 버린 것이 있으면 알림 — 덮어서 잃지 않게(상한으로 자른 것은 셈하지 않음)
       const pr = (parsed as { principles?: unknown }).principles
       if (Array.isArray(pr)) total += Math.min(pr.length, MAX_PRINCIPLES) - (state.principles?.length ?? 0)
+      // 보관 칸도(ARCHIVE-RESTORE-01) — 모양이 틀려 버린 것만(지금 기록과 겹쳐 빠진 것·상한으로 자른 것은 셈하지 않음)
+      const ar = (parsed as { principleArchive?: unknown }).principleArchive
+      if (Array.isArray(ar)) { const live = new Set((state.principles ?? []).map((k) => k.principleId)); total += Math.min(ar.filter((x) => !live.has((x as { principleId?: unknown } | null)?.principleId as string)).length, MAX_ARCHIVED_PRINCIPLES) - (state.principleArchive?.length ?? 0) }
     }
   } catch { broken = true }
   const dropped = broken ? 0 : Math.max(0, total - state.items.length - state.externals.length)
