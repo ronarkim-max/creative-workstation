@@ -47,8 +47,13 @@ export function mergeLibraries(stored: LibraryState, current: LibraryState): Lib
   const byId = <T extends { id: string }>(s: readonly T[] | undefined, c: readonly T[] | undefined): T[] => { const have = new Set((s ?? []).map((x) => x.id)); return [...(c ?? []).filter((x) => !have.has(x.id)), ...(s ?? [])] }
   const skills = byId(stored.skills, current.skills), controls = byId(stored.controls, current.controls)
   // 원리 기록(요청 PK-17 (3))도 같은 규칙 — principleId로
-  const principles = byId(stored.principles?.map((k) => ({ ...k, id: k.principleId })), current.principles?.map((k) => ({ ...k, id: k.principleId }))).map(({ id: _id, ...k }) => k)
-  return { version: 1, items: [...current.items.filter((i) => !ids.has(i.id)), ...stored.items], externals: [...current.externals.filter((i) => !ext.has(i.id)), ...stored.externals], ...(skills.length ? { skills } : {}), ...(controls.length ? { controls } : {}), ...(principles.length ? { principles } : {}) }
+  // ARCHIVE-RESTORE-01: 저장소 쪽에서 보관 칸으로 옮긴 기록은, 예전 localStorage 사본(current)에 아직 지금 기록으로 남아 있어도 되살아나지 않게(보관 칸이 이김)
+  const storedArchived = new Set((stored.principleArchive ?? []).map((k) => k.principleId))
+  const principles = byId(stored.principles?.map((k) => ({ ...k, id: k.principleId })), current.principles?.filter((k) => !storedArchived.has(k.principleId) || stored.principles?.some((x) => x.principleId === k.principleId)).map((k) => ({ ...k, id: k.principleId }))).map(({ id: _id, ...k }) => k)
+  // 보관 칸도 같은 규칙 — 지금 기록에 있는 id는 보관에서 뺌(한 기록이 두 곳에 있지 않게)
+  const live = new Set(principles.map((k) => k.principleId))
+  const principleArchive = byId(stored.principleArchive?.map((k) => ({ ...k, id: k.principleId })), current.principleArchive?.map((k) => ({ ...k, id: k.principleId }))).map(({ id: _id, ...k }) => k).filter((k) => !live.has(k.principleId))
+  return { version: 1, items: [...current.items.filter((i) => !ids.has(i.id)), ...stored.items], externals: [...current.externals.filter((i) => !ext.has(i.id)), ...stored.externals], ...(skills.length ? { skills } : {}), ...(controls.length ? { controls } : {}), ...(principles.length ? { principles } : {}), ...(principleArchive.length ? { principleArchive } : {}) }
 }
 
 export type LoadOutcome =
