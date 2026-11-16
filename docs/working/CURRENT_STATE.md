@@ -1,6 +1,14 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## AUDIO-KIT-01 — 오디오·입력 장치 실측 키트 (R4-FINISH 2차 · 브랜치 `claude/audio-kit`)
+사용자 원문(11-17 07:59): "…나머지 r4 작업 병렬로 돌려놔. 계속 반복해서 r4를 끝내는걸 목표로 하자."
+- 한 것: 시험 기록(CW_DEVICE_LOG)이 켜진 실행본에서만 보이는 음악 체인 칸의 '오디오 장치 측정'(env·clock·play·stress·flood) + '뽑기·다시 꽂기 기다림(60초)' → 시험 기록 → `app/tools/audio-verdict.ts`(CW-108·401·402·403·404·406·407·PD-12, 기록 없으면 NO-DATA · 사람 칸은 NEEDS-MANUAL) · `integrations/audio-kit/`(setup·verdict) · 순서 `AUDIO_KIT_20261117.md`.
+- 시험: 단위 `loop/audio-probe.test.ts` 4 · `tools/audio-verdict.test.ts` 4 · e2e `audio-kit.spec.ts` 2(진짜 Chromium Web Audio·가짜 시험 기록 다리 — 적용 목표=실제 샘플, 장치 이름 없음, 보통 실행엔 단추 없음).
+- 실기기 숫자는 아직 없음(메인이 사용자 PC에서 돌림). 사람만 볼 칸: cw108.listen · cw401.realDevice · cw404.listen · cw406.unplug · cw406.replug · pd12.shadow.
+- 읽은 원문: R4_TALLY 해당 8줄 · R4_PRECHECK_AUDIT CW-401·403·108·404 줄 · DEVICE_KIT_20261116.md · device-log.cjs · device-verdict.ts · latency.ts · music-health.tsx · music-transport.ts · sensor-input.ts 머리말.
+- Philosophy fit: 창작 화면은 그대로(시험 실행본에서만 보임) · 실측/보고/추정/모름을 구분해 남김 · 사용자 작품 안 건드림. 줄인 것 없음.
+
 ## ① AI가 작품을 짓기 — PD-02·CW-702·PD-07·CW-704·PK-12 (사용자 11-16 21:59 "R4 중에서도 핵심적인 기능부터" · 브랜치 `claude/ai-build`)
 - 한 문장 → 작품 구조: 화면의 구조 제안 경로(`panels.tsx proposePlan`)가 `loop/ai-build.ts buildRequest`로 AI에게 **작품 그래프 + 식 문법(sum·fold) + 바깥 세계**(`ai-world.ts describeWorld` — TD·Blender·Max·Live에서 실제로 받은 구조의 연결 상태·값·범위만, 지어내지 않음)를 보냄. 프롬프트(`desktop/connections.cjs`)에 read/send 단계·매체 순서 없음·앱이 없으면 앱 안 계산 또는 unable 규칙 한 줄.
   - Live 값 `read` → 실제 외부 입력 노드(`liveInputNode`) · TD/Blender/Max `send` → **실행하지 않는 제안**(PK-18, 사람이 잇기로 만듦) · 받은 구조에 없는 경로는 거절(hallucinated-node) · 앱이 안 이어졌으면 not-offered.

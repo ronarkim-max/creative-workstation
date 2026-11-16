@@ -98,3 +98,4 @@
 - **UA-20261112-R3-1 ADR-02 결정(R3-Q2):** 권장안 ①(식을 닫힘 함수로 — 권한 변화 없음)을 시작해도 되는가. 보고: `pk-reports/ADR-02-comparison-R3.md`.
 - **UA-20261112-R3-2 마이크 실장치:** 실행본에서 구조 화면 → 조절 입력 우클릭 → "마이크 켜기" → 말하거나 소리 내 보기. 켜지는지 · 세기/음높이 숫자가 움직이는지 · 끄기가 되는지. (사용자 없이 마이크를 켜지 않았음.)
 - **UA-20261112-R3-3 GitHub 릴리즈:** `cw-verify-r0\Creative-Workstation-R3-5460a3a-Windows.zip`을 Releases에 올리기(이 세션은 권한 없음). 설명 글은 같은 폴더의 `RELEASE-NOTES-r3-5460a3a.md`.
+| N? | 실기기·청취(사용자 PC · AUDIO-KIT-01) | **오디오·입력 장치 실측**(`AUDIO_KIT_20261117.md`): 자동 몫은 메인이 agent-desktop으로 돌림 — 사람만: 측정 중 귀로 듣기(cw108.listen·cw404.listen·pd12.shadow) · 오디오/MIDI/마이크 장치 뽑았다 다시 꽂기(cw406) · 실제 MIDI·센서 폭주(cw401.realDevice, 장치 있으면) | 묶인 앱 + 실제 장치 | 청취·장치 뽑고 꽂기 | — | 대기 |
