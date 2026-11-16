@@ -23,6 +23,14 @@
 - 시험: 단위 4(문턱 경계·2D 겹침·반경 끝·겹침 없음) · e2e 1(물체 밖 누름 = 목록 없음 · 물체 위 입자 점 → 목록 2개 → ↓·Enter → 입자 1개 · Esc = 물체 그대로; 4회 반복 4/4) · 결과 누름을 쓰는 기존 e2e(loop-capture·pk19·pick-structure-trace·external-pick·sim 18/18 외).
 - 읽은 원문: DECISIONS_CURRENT 11-16 14:5x 절 · 요청표 24 행 · R4_TALLY CW-501 줄 · result-stage 누름 경로·object.ts·form3d pickInForms.
 - Philosophy fit: 평소 한 번 클릭 그대로(규칙의 고름 유지) + 겹쳤을 때 사람이 고를 길이 생김(직접 고름 자유 넓힘) · 묻는 것은 애매할 때만. 줄인 것 없음.
+## IMAGE-LAYERS-01 — 식 그림을 레이어처럼 (사용자 결정 11-16 14:5x · 브랜치 `claude/image-layers`)
+사용자 답: "레이어처럼 여러 개 겹치기 (권장)"(질문: 줄무늬·동그라미 그림을 포토샵 레이어처럼 겹치고 합치는 방식을 연결마다 · 기본 더하기).
+- 읽은 원문: DECISIONS_CURRENT 11-16 14:5x 절 · DECISION_REQUESTS 같은 절 · 요청표 26 · R4_TALLY PK-13 줄 · OPEN_CREATIVE_SIMPLE_INTERACTION_PRINCIPLE · expr-picture(모델·그리기)·결과 그림 입력·connect 경로.
+- 한 것: 결과 그림 입력이 식 그림 여러 장을 받음(레이어 순서 = 연결 순서, 맨 아래 = 바탕) · 위 레이어마다 방식(더하기 Canvas lighter · 덮기 · 곱하기 · 스크린 · 차이 — 식은 `model/image-layers.ts` 머리 주석)·불투명도 · 순서 위/아래 · 구조에서 식 그림 위에 식 그림을 꽂으면 레이어로 더함("기존 연결 교체"를 켜면 예전처럼 바꿔 끼움) · 다른 바꿔 끼우기 길(잘라 붙이기·도구·합치기의 `replace`)은 뜻 그대로 · 결과 노드 속성에 레이어 목록 · 구조 선에 "레이어 n · 방식 %" · 저장 형식 `Edge.layer`(선택) · 명령 `edge.layer.set`(Undo 한 칸) · 매뉴얼 글 고침(“한 장” → “레이어처럼 여러 장”).
+- 옛 작품: 결과 그림 입력은 그대로 하나(사람이 레이어로 꽂을 때만 바뀜) · 한 장 그림은 픽셀 같음(시험).
+- 파일 크기: `model/commands.ts`가 상한을 넘어서 명령 설명표(OP_HELP)를 `model/op-help.ts`로 옮김(뜻 같음, 다시 내보냄).
+- 검사: 타입 0 · 단위 1,957/1,957(이 갈래 전체 src·tools) · e2e image-layers 1 · expr-picture·node-tools 11 통과. 무거움은 측정 안 함(레이어마다 GPU 그리기 1 + 합성 1).
+- Philosophy fit: 표현의 상한(한 장)을 없앰 · 기본 조작(꽂기)은 그대로이고 깊은 편집(방식·불투명도·순서)은 결과 노드 속성에서 · 숫자로 저장·Undo · 줄인 것 없음(바꿔 끼우기는 체크로 남음).
 
 ## 11-16 AI 협업 묶음 (사용자 10:07 · 브랜치 `claude/ai-collab-20261116`, #108 위)
 사용자 원문: "ai 도입 부분을 더 업그레이드 하자. 깃허브에 설계된대로 만들어 일단. 그리고 라야 설치해 컴퓨터유즈로. 그리고 다른 ai 모델도 추가시키고 곳곳에 ai 활용이 가능하게 만들어놔. ai와 완벽한 협업이 가능하게 만들어"

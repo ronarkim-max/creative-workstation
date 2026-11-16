@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { ImageLayersPanel } from './image-layers-ui.tsx'
 import { isJsBox } from '../loop/js-box.ts'
 import { isExprPicture, pictureProblem } from '../loop/expr-picture.ts'
 import { JsBoxEditor } from './js-box-editor.tsx'
@@ -128,6 +129,7 @@ export function Inspector({ project, store, selectedId, onError }: Props) {
       <label>이름<input key={`${node.id}/${node.label}`} aria-label="노드 이름" defaultValue={node.label} onBlur={e => { if (e.target.value === node.label) return; const r = store.dispatch(transaction([{ type: 'node.rename', args: { nodeId: node.id, label: e.target.value } }], '노드 이름 변경')); if (!r.ok) onError(r.error.message) }} /></label>
       {isJsBox(node) && <JsBoxEditor key={`${node.id}/${node.js.source}`} nodeId={node.id} source={node.js.source} store={store} onError={onError} />}
       {isWekNode(node) && <WekEditor node={node} project={project} store={store} onError={onError} />}
+      <ImageLayersPanel project={project} node={node} store={store} onError={onError} />
       {node.code && <CodeEditor key={`${node.id}/${node.code.source}`} nodeId={node.id} source={node.code.source} store={store} onError={onError} picture={isExprPicture(node)} />}
       {node.params.slice(0, 1).map(param => <Parameter key={`${node.id}/${param.id}`} node={node} param={param} store={store} onError={onError} />)}
       <details><summary>상세 매개변수</summary>{node.params.slice(1).map(param => <Parameter key={`${node.id}/${param.id}`} node={node} param={param} store={store} onError={onError} />)}

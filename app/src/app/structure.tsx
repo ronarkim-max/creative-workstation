@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { layerLabel, wantsLayer } from './image-layers-logic.ts'
 import { edgeUnitNote } from '../model/units.ts'
 import { loadViewports, saveViewports } from './viewport-memory.ts'
 import { ReactFlow, Handle, Position, Controls, useConnection, type Node, type NodeProps, type NodeChange, type Connection, type ReactFlowInstance } from '@xyflow/react'
@@ -181,12 +182,13 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
     const e = project.composition.edges[id]
     // EDGE-VCV 선 색: 보내는 쪽 단자의 종류(소리·그림·값·사건)를 선에도 — 단자 글자와 같은 색(VCV처럼 선만 보고도 무엇이 흐르는지)
     const domain = e ? project.composition.nodes[e.source.nodeId]?.ports.find((p) => p.id === e.source.portId)?.domain : undefined
-    return e ? [{ id, source: e.source.nodeId, target: e.target.nodeId, sourceHandle: e.source.portId, targetHandle: e.target.portId, className: `${related.edgeIds.includes(id) ? 'dependency-edge' : ''} ${domain ? `edge-domain-${domain}` : ''}`.trim(), interactionWidth: 32, selected: id === selectedEdge }] : []
+    return e ? [{ id, source: e.source.nodeId, target: e.target.nodeId, sourceHandle: e.source.portId, targetHandle: e.target.portId, className: `${related.edgeIds.includes(id) ? 'dependency-edge' : ''} ${domain ? `edge-domain-${domain}` : ''}`.trim(), interactionWidth: 32, selected: id === selectedEdge, ...(layerLabel(project, id) ? { label: layerLabel(project, id) } : {}) }] : []
   })
   const dispatch = (ops: Parameters<typeof transaction>[0], label: string) => { const r = store.dispatch(transaction(ops, label)); if (!r.ok) onError(r.error.message) }
   const connect = (c: Connection) => {
     if (!c.sourceHandle || !c.targetHandle) return
-    dispatch([{ type: 'edge.connect', args: { edge: { id: `edge-${crypto.randomUUID()}`, source: { nodeId: c.source, portId: c.sourceHandle }, target: { nodeId: c.target, portId: c.targetHandle } }, replace } }], '연결 변경')
+    const layer = !replace && wantsLayer(project, c.source, c.target, c.targetHandle) // IMAGE-LAYERS-01: 식 그림 위에 식 그림 = 레이어로 더함(교체를 켜면 바꿔 끼움)
+    dispatch([{ type: 'edge.connect', args: { edge: { id: `edge-${crypto.randomUUID()}`, source: { nodeId: c.source, portId: c.sourceHandle }, target: { nodeId: c.target, portId: c.targetHandle } }, ...(layer ? { layer } : { replace }) } }], layer ? '그림 레이어 더하기' : '연결 변경')
   }
   // EDGE-VCV(사용자 2026-11-06 "VCV에서 선 연결하는 방식을 훔쳐오자"): VCV Rack처럼 꽂힌 선의 끝(플러그)을 집어
   // 다른 입력에 꽂으면 옮겨지고, 빈 곳에 놓으면 빠진다. 옮기기는 한 거래(끊기+잇기) → 실행 취소 한 번.

@@ -9,15 +9,15 @@
  * 그리기는 두 길: GPU(WebGL2 — 앱이 만든 셰이더, app/expr-picture-render.ts)와 CPU(아래 `pictureRaster` — 낮은 해상도, GPU가 없을 때·기준으로 견주는 용도).
  * 두 길은 같은 식·같은 점에서 같은 색이어야 한다(GPU는 32비트 실수라 허용 오차 안에서 — 시험이 견줌).
  */
-import type { GraphNode, Project } from '../model/types.ts'
+import type { GraphNode, LayerBlend, Project } from '../model/types.ts'
+import { DEFAULT_LAYER } from '../model/image-layers.ts'
 import { pictureParsed, runPixel, type ParseResult } from '../model/expr.ts'
 import { emitExprGlsl, stateRefusal } from '../model/expr-glsl.ts'
 import { controlAt, type LiveValues } from './control-graph.ts'
 
 export const EXPR_PICTURE_NODE = 'node-expr-picture'
 export const EXPR_PICTURE_PORT = 'in'
-/** 한 화면에 그리는 식 그림 수 — 결과(Result)의 그림 입력이 하나만 받아서 1장(여러 장 겹치기는 이번 범위 밖 · 기존 "교체 연결" 규칙 그대로) */
-export const MAX_EXPR_PICTURES = 1
+/** 한 화면에 그리는 식 그림 수에는 상한이 없다(IMAGE-LAYERS-01, 2026-11-16 — 레이어처럼 여러 장 · "표현에 상한 없음"). 무거움은 측정해 기록(CURRENT_STATE). */
 
 /** 식 그림 노드: 영상 종류 + 식(+ 선택 입력 x). 입자·3D 형태와 같은 Image 출력 */
 export const isExprPicture = (n: GraphNode | undefined): boolean => !!n && n.kind === 'visual' && n.code?.lang === 'expr'
@@ -49,22 +49,29 @@ export function pictureProblem(source: string): string | null {
   return stateRefusal(p)
 }
 
-/** 결과(Result)의 그림 입력에 바로 이어진 식 그림 노드(작품 순서, 상한 전) */
-export function resultPictureIds(p: Project): string[] {
-  const { nodes, edges, nodeOrder } = p.composition
-  const into = new Set(Object.values(edges).filter((e) => { const t = nodes[e.target.nodeId]; return t?.kind === 'output' && t.ports.some((q) => q.id === e.target.portId && q.domain === 'image') }).map((e) => e.source.nodeId))
-  return nodeOrder.filter((id) => into.has(id) && isExprPicture(nodes[id]))
-}
-
-export interface PictureLayer { id: string; label: string; source: string; x: number; /** 그릴 수 없으면 이유 */ problem: string | null }
-/** 지금 그릴 식 그림들(최대 MAX_EXPR_PICTURES) — x는 연결대로(control-graph). over = 상한 넘어 안 그린 수 */
-export function pictureLayers(p: Project, t: number, off?: ReadonlySet<string>, live?: LiveValues): { layers: PictureLayer[]; over: number } {
-  const ids = resultPictureIds(p), layers: PictureLayer[] = []
-  for (const id of ids.slice(0, MAX_EXPR_PICTURES)) {
-    const n = p.composition.nodes[id]!, x = controlAt(p, id, EXPR_PICTURE_PORT, t, off, live)
-    layers.push({ id, label: n.label, source: n.code!.source, x: Number.isFinite(x) ? x : 0, problem: pictureProblem(n.code!.source) })
+/** 결과(Result)의 그림 입력으로 들어온 식 그림 연결 — 레이어 순서(edgeOrder, 맨 아래 먼저 · IMAGE-LAYERS-01). 같은 노드가 두 번 이어지면 두 레이어 */
+export function resultPictureEdges(p: Project): { edgeId: string; nodeId: string; blend: LayerBlend }[] {
+  const { nodes, edges, edgeOrder } = p.composition, out: { edgeId: string; nodeId: string; blend: LayerBlend }[] = []
+  for (const id of edgeOrder) {
+    const e = edges[id], t = e ? nodes[e.target.nodeId] : undefined
+    if (!e || t?.kind !== 'output' || !t.ports.some((q) => q.id === e.target.portId && q.domain === 'image') || !isExprPicture(nodes[e.source.nodeId])) continue
+    out.push({ edgeId: id, nodeId: e.source.nodeId, blend: e.layer ?? DEFAULT_LAYER })
   }
-  return { layers, over: Math.max(0, ids.length - MAX_EXPR_PICTURES) }
+  return out
+}
+/** 결과에 그려지는 식 그림 노드(레이어 순서, 겹치지 않게) */
+export function resultPictureIds(p: Project): string[] { return [...new Set(resultPictureEdges(p).map((e) => e.nodeId))] }
+
+export interface PictureLayer { id: string; edgeId: string; label: string; source: string; x: number; /** 이 레이어를 아래와 합치는 방식(없으면 기본 — 맨 아래 레이어는 늘 덮기로 그림 · model/image-layers.ts) */ blend?: LayerBlend; /** 그릴 수 없으면 이유 */ problem: string | null }
+/** 지금 그릴 식 그림 레이어들(아래부터) — x는 연결대로(control-graph). over는 예전 상한의 자리(늘 0 — 상한 없음) */
+export function pictureLayers(p: Project, t: number, off?: ReadonlySet<string>, live?: LiveValues): { layers: PictureLayer[]; over: number } {
+  const layers: PictureLayer[] = [], xs = new Map<string, number>()
+  for (const e of resultPictureEdges(p)) {
+    const n = p.composition.nodes[e.nodeId]!
+    if (!xs.has(e.nodeId)) { const x = controlAt(p, e.nodeId, EXPR_PICTURE_PORT, t, off, live); xs.set(e.nodeId, Number.isFinite(x) ? x : 0) }
+    layers.push({ id: e.nodeId, edgeId: e.edgeId, label: n.label, source: n.code!.source, x: xs.get(e.nodeId)!, blend: e.blend, problem: pictureProblem(n.code!.source) })
+  }
+  return { layers, over: 0 }
 }
 
 /**

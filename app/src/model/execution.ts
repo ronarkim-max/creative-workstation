@@ -97,11 +97,12 @@ export const DELAY_UNIT_BY_DOMAIN: Readonly<Record<PortDomain, DelayUnit>> = {
   state: 'control-ticks',
 }
 
-/** ASSUMPTION(v0): 정책별 허용 도메인. audio·image 결합 의미는 정하지 않았으므로 어떤 정책도 허용하지 않는다. */
+/** 정책별 허용 도메인(audio-sum = AUDIO-MIX-Q 2026-11-05 · image-layers = IMAGE-LAYERS-01 2026-11-16). */
 export const COMBINE_POLICY_DOMAIN: Readonly<Record<CombinePolicy, PortDomain>> = {
   'control-sum': 'control',
   'event-merge': 'event',
   'audio-sum': 'audio',
+  'image-layers': 'image',
 }
 
 export function isCombinePolicyCompatible(policy: CombinePolicy, domain: PortDomain): boolean {

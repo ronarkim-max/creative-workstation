@@ -11,6 +11,7 @@ import { executeTransaction, OP_HELP, type CommandState, type Op, type OpType, t
 import { createDocumentStore } from '../src/model/history.ts'
 import { defaultMixSpec } from '../src/model/links.ts'
 import { createSeedProject } from '../src/model/seed.ts'
+import { exprPictureNode } from '../src/loop/expr-picture.ts'
 import { applyProposal, createProposal, parseProject, serializeProject } from '../src/model/session.ts'
 import type { Edge, GraphNode, LinkRoute } from '../src/model/types.ts'
 import { exprNode } from '../src/loop/templates.ts'
@@ -35,7 +36,7 @@ const route = (): LinkRoute => ({
 })
 const tx = (ops: Op[]): Transaction => ({ id: 'tx-eq', label: '동등성', origin: 'user', ops })
 
-/** 열두 가지 명령 하나씩의 올바른 예. Record<OpType,…>라서 새 명령이 생기면 여기도 채워야 빌드된다. */
+/** 명령 하나씩 하나씩의 올바른 예. Record<OpType,…>라서 새 명령이 생기면 여기도 채워야 빌드된다. */
 const VALID: Record<OpType, Op[]> = {
   'node.add': [{ type: 'node.add', args: { node: lfo(), position: { x: 5, y: 7 } } }],
   'node.remove': [{ type: 'node.remove', args: { nodeId: 'node-particle-motion' } }],
@@ -58,6 +59,13 @@ const VALID: Record<OpType, Op[]> = {
     { type: 'edge.connect', args: { edge: lfoEdge(), replace: true } },
   ],
   'edge.disconnect': [{ type: 'edge.disconnect', args: { edgeId: 'edge-audio-result' } }],
+  'edge.layer.set': [ // IMAGE-LAYERS-01: 식 그림 두 장을 결과에 레이어로 → 위 레이어 곱하기 60% → 한 칸 아래로
+    { type: 'node.add', args: { node: exprPictureNode('pic-eq-a'), position: { x: 0, y: 700 } } },
+    { type: 'node.add', args: { node: exprPictureNode('pic-eq-b'), position: { x: 0, y: 760 } } },
+    { type: 'edge.connect', args: { edge: { id: 'e-pic-a', source: { nodeId: 'pic-eq-a', portId: 'out' }, target: { nodeId: 'node-result', portId: 'image' } }, replace: true } },
+    { type: 'edge.connect', args: { edge: { id: 'e-pic-b', source: { nodeId: 'pic-eq-b', portId: 'out' }, target: { nodeId: 'node-result', portId: 'image' } }, layer: true } },
+    { type: 'edge.layer.set', args: { edgeId: 'e-pic-b', layer: { mode: 'multiply', opacity: 0.6 }, move: -1 } },
+  ],
   'param.set': [{ type: 'param.set', args: { nodeId: 'node-mapper', paramId: 'amount', base: 0.25 } }],
   'link.route.add': [{ type: 'link.route.add', args: { route: route() } }],
   'link.route.remove': [
