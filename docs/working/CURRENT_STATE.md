@@ -22,6 +22,16 @@
 - 읽은 원문: 결정 원문(요청표 49 줄 · 사용자 11-16 21:59 승인) · `loop/start.ts`·`mesh.ts`·`tree-work.ts`·`app/mesh-runner.ts`·`templates.ts`·`expr-voice.ts`·`expr-picture.ts`·`oscillators.ts`·`model/expr.ts`·`execution.ts` 전체 · e2e `four-program`·`loop-capture`·`loop-quality` 해당 시험 전체.
 - Philosophy fit: 넓힘 — 랜덤·추천이 사람의 실제 외부 작업 구조를 재료로 무작위 결합(외부 워크스테이션 기반 · 결과마다 노드·식·범위를 직접 고침) · 앱 없어도 실제 계산. 줄인 것 — ① 랜덤이 0-지연 고리를 일부러 남기던 것(이제 지연 있는 고리만 — 직접 만들기는 그대로) ② 라이브러리 꽂기 추천(MOCK 조각) ③ 보내기를 우리 다리 자리로 한정(원본 보호 ASSUMPTION) — 셋 다 사용자 확인 대상으로 보고.
 - 남은 것: 실제 세 앱과 PC 확인(요청표 49).
+## DEVICE-KIT-01 + PK-04 6차 — 묶음 ② 외부 앱 실제 구조 짓기·뽑기 코드 쪽 (사용자 11-16 21:59 "R4 중에서도 … 핵심적으로 크게 있는 기능부터" · 브랜치 `claude/ext-build`)
+- PK-04 6차(Codex 4차 FAIL 남은 것 — EXTERNAL-BASE-01): MOCK 표시가 주인·근거를 정하던 것을 없앰. 주인 = 실제로 계산하는 것(외부 → 그 프로그램·받은 값 RUNTIME_OBSERVED · 앱 노드 → 앱 실행 길) · MOCK이 붙었는데 실제로 계산되면 `mock-but-runs` 알림 · 아무도 계산 못 할 때만 주인 mock·UNAVAILABLE(`loop/executor-contract.ts` · 시험 3개 다시 씀, 옛 코드에서 실패).
+- 실기기 시험 기록 `desktop/device-log.cjs`(CW_DEVICE_LOG 있을 때만): main의 외부 앱 IPC마다 시각·걸린 시간·성공·답 모양 · TD/Blender 그림 장 수 · 화면 쪽 판정(`cw:device-note`). AI 글·파일 내용·픽셀은 안 남김(개인 채널은 대상·답도 안 남김). 디스크에 쓰는 곳 8 → 9(책임 시험·BASELINE 문서).
+- CW-105 그림 방향 시험: 네 색 무늬 + 알파 0 띠를 앱 → TD → 앱으로 보내 위아래·좌우·색·투명·크기를 실제 JPEG로 잼(`app/device-probe.ts` · 단추는 시험 기록이 켜진 실행본의 "외부 연결" 패널에만).
+- 판정기 `app/tools/device-verdict.ts`: PD-13·PK-02·03·04·06·18·CW-103·105·106을 기록 + 사람 확인으로 PASS/FAIL/NO-DATA/NEEDS-MANUAL(기록 없으면 PASS 아님).
+- PC 실행 세트 `integrations/device-kit/`(setup.ps1: 시험 파일 복사본·기록 켜고 앱 켜기 · verdict.ps1) + 순서 문서 `DEVICE_KIT_20261116.md`(메인 에이전트의 agent-desktop 순서·기대·원문 기준).
+- 시험: executor-contract 16 · device-probe 5(+1) · device-verdict 8 · device-log 5 · shell 5 · responsibility 6 · 화면 device-probe.spec 2/2(가짜 TD가 실제 JPEG로 되돌림 — 그대로 ok · 뒤집으면 flipped-v).
+- 읽은 원문: DECISIONS_CURRENT 11-16 21:59 절 · EXTERNAL-BASE-01 절 · R4_TALLY 9줄(위 ID) · `R4_REVIEW_CODEX_20261114.md` 4차 PK-04 · `live-soak.cjs` 머리말·LIVE-SOAK-01 · `mcp-hub.cjs` BUILDS · `app-to-td.ts` 머리말.
+- Philosophy fit: 넓힌 것 — 외부 프로그램이 실제로 받아 주었는지를 결과가 아니라 호출·그림으로 재는 길(정직한 추출) · 원본은 복사본만 · 창작 화면에 단추를 늘리지 않음(시험 실행본에서만). 줄인 것 없음. 기준 숫자(48·0.02·60·600)는 ASSUMPTION.
+- 남은 것: 실제 Windows 실행(메인 에이전트) · Codex 독립 PASS/FAIL · PD-13 사용자 평소 프로젝트(요청 표 10번).
 
 ## 11-16 오후 결정 묶음 (사용자 "일단 내가 지금 말로 할 수 있는거부터 하자" · 브랜치 `claude/decisions-20261116`, #109 위)
 - 결정 16건 기록(DECISIONS_CURRENT 맨 위 · DECISION_REQUESTS 끝): EXTERNAL-BASE-01 · ARCHIVE-RESTORE-01 · PICK-AMBIG-01 · IMAGE-LAYERS-01 · CW306-FIX · DEPLOY-01 · ADR-02 ②(③ 뒤로) · PK09-FIX · CW302-DESIGN → CW302-C-S1(6문항).

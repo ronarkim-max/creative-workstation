@@ -7,7 +7,7 @@
  * ASSUMPTION(Claude, 2026-11-09 — 스펙 §7 "안전한 vNext 초안"을 지금 코드에 맞춘 것, 사용자 승인 아님):
  *  - 엔진 이름: 앱 소리(AudioWorklet)·앱 그림(WebGL)·앱 계산(CPU) · td·blender·max·live·midi · mock(가짜).
  *  - 근거 등급은 스펙 이름 중 지금 판정할 수 있는 다섯: 우리 코드면 SOURCE_VERIFIED, 외부 값은 그 프로그램이 보낸 구조에 있으면
- *    RUNTIME_OBSERVED, 없으면 UNAVAILABLE, mock은 HYPOTHESIS. EXPERIMENT_SUPPORTED·RECONSTRUCTED는 아직 판정 근거가 없어 쓰지 않음.
+ *    RUNTIME_OBSERVED, 없으면 UNAVAILABLE, MOCK 표시는 주인·근거를 정하지 않음(6차 — 아무도 계산하지 않으면 주인 mock·UNAVAILABLE). EXPERIMENT_SUPPORTED·RECONSTRUCTED는 아직 판정 근거가 없어 쓰지 않음.
  */
 import type { EffectKind, ExternalBinding, GraphNode, NodeId, Project } from '../model/types.ts'
 import type { TdStructure } from './td-structure.ts'
@@ -77,8 +77,8 @@ export function engineOfBinding(b: ExternalBinding): EngineId {
   return b.program === 'td' || b.program === 'td-par' ? 'td' : b.program === 'ableton' ? 'live' : b.program
 }
 function ownerOf(n: GraphNode, structure?: TdStructure | null): { owner: OwnerRef; role: Role; time: TimeDomain; binding?: BindingDuty } {
-  // 독립 검토(Codex 11-14): 외부에 잇힌 노드는 mock 표시가 있어도 주인은 그 외부 프로그램(가려지지 않게) — 근거는 아래에서 HYPOTHESIS로 낮춤
-  if (n.mock && !n.external) return { owner: { engineId: 'mock', access: 'NATIVE_EDITABLE', readPermission: true, writePermission: true }, role: n.kind === 'output' ? 'result' : 'compute', time: 'monotonic-ms' }
+  // PK-04 6차(EXTERNAL-BASE-01, 11-16 "mock가 존재하면 안되니까 … 외부 워크스테이션에 기반"): MOCK 표시는 **주인을 정하지 않는다** —
+  // 주인은 실제로 계산하는 것(외부에 잇혔으면 그 프로그램, 앱 결과 바퀴가 계산하면 그 앱 엔진). 아무도 계산하지 않을 때만 'mock'(아래 executionContract에서)
   if (n.external) {
     const engineId = engineOfBinding(n.external), write = isMeshWrite(n) || n.kind === 'external'
     const role: Role = n.kind === 'source' || isMeshRead(n) ? 'read' : write ? 'write' : 'compute'
@@ -132,7 +132,7 @@ export function executionContract(p: Project, observed: Observed = {}): Executio
     if (!n) continue
     const key = n.external ? structureKey(engineOfBinding(n.external)) : null
     const { owner, role, time, binding } = ownerOf(n, key ? observed.structures?.[key] : undefined)
-    let evidence: EvidenceGrade = owner.engineId === 'mock' || n.mock ? 'HYPOTHESIS' : 'SOURCE_VERIFIED'
+    let evidence: EvidenceGrade = 'SOURCE_VERIFIED'
     const entry: NodeContract = { nodeId: id, label: n.label, role, owner, evidence, effects: n.effects ? [...n.effects] : null, time, ...(binding ? { binding } : {}) }
     if (n.external && key) {
       const s = observed.structures?.[key]
@@ -140,7 +140,7 @@ export function executionContract(p: Project, observed: Observed = {}): Executio
       if (s === undefined) { evidence = 'UNAVAILABLE'; entry.missing = `${ENGINE_NAMES[owner.engineId]}의 구조를 아직 받지 않았어요` }
       else if (s === null) { evidence = 'UNAVAILABLE'; entry.missing = `${ENGINE_NAMES[owner.engineId]}가 이어져 있지 않아요` }
       else if (!found) { evidence = 'UNAVAILABLE'; entry.missing = `${ENGINE_NAMES[owner.engineId]} 구조에 ${n.external.path}가 없어요(지워졌거나 다른 파일)` }
-      else evidence = n.mock ? 'HYPOTHESIS' : 'RUNTIME_OBSERVED' // 가짜 표시가 붙은 외부 노드는 구조에 있어도 관찰이라 하지 않음
+      else evidence = 'RUNTIME_OBSERVED' // 6차: 근거는 실제로 받은 구조로(MOCK 표시와 무관 — 표시가 틀리면 아래 mock-label 알림)
     } else if (n.external && (owner.engineId === 'midi' || owner.engineId === 'mic')) evidence = 'UNAVAILABLE' // 구조가 없음 — 값을 받았을 때만 관찰(아래)
     if (role === 'read') {
       const v = observed.values?.get(id)
@@ -151,25 +151,23 @@ export function executionContract(p: Project, observed: Observed = {}): Executio
       else if (owner.engineId === 'midi' || owner.engineId === 'mic') evidence = 'RUNTIME_OBSERVED'
     }
     // 쓰기 노드의 RUNTIME_OBSERVED = "그 경로가 받은 구조에 있음"까지(쓰기가 실제로 적용됐다는 뜻 아님 — 그것은 PK-18 거래의 committed)
-    if (n.mock && !n.external) {
-      // 3차: MOCK 표시가 있어도 앱 결과 바퀴가 실제로 계산하는 종류이고 결과에 닿으면 숨기지 않고 알림(주인·근거는 바꾸지 않음 — MOCK 뜻 바꾸기는 사용자 결정 CW-110)
+    if (!n.external) {
       const path = appRunPath(p, id, n), used = reachesSink(p, id)
       entry.canRun = path.ok; entry.used = path.ok && used; entry.runs = path.ok && computedEachTick(p, id, n, used)
-      if (entry.runs) issues.push({ code: 'mock-but-runs', level: 'info', nodeIds: [id], text: `${n.label}: MOCK 표시가 있지만 앱 결과 바퀴가 실제로 계산하는 종류이고 결과에 닿아요 — "가짜"라는 근거 등급은 표시 기준이지 계산 안 함이 아님` })
-    }
-    if (!n.mock && !n.external) {
-      const path = appRunPath(p, id, n), used = reachesSink(p, id)
-      entry.canRun = path.ok; entry.used = path.ok && used; entry.runs = path.ok && computedEachTick(p, id, n, used)
-      if (!path.ok) { evidence = 'UNAVAILABLE'; entry.missing = path.why; issues.push({ code: 'app-cannot-run', level: 'warn', nodeIds: [id], text: `${n.label}: ${path.why} — 앱이 계산한다고 하지 않아요` }) }
-      else if (!used) issues.push({ code: 'app-not-running', level: 'info', nodeIds: [id], text: entry.runs ? `${n.label}: 결과·바깥 보내기로 닿지 않아 값이 쓰이지 않아요(상태가 이어지는 노드라 바퀴마다 계산은 돎)` : `${n.label}: 결과·바깥 보내기로 닿지 않아 지금은 계산되지 않아요(이으면 계산)` })
-    }
-    if (n.mock) evidence = 'HYPOTHESIS' // 독립 검토(Codex 11-14 2차): 가짜 표시가 있으면 어느 길로도 관찰·확인 등급으로 올라가지 않음(값을 받아도)
+      if (!path.ok) {
+        evidence = 'UNAVAILABLE'; entry.missing = path.why
+        if (n.mock) { entry.owner = { engineId: 'mock', access: 'NATIVE_EDITABLE', readPermission: true, writePermission: false }; entry.missing = `${path.why} — 앱도 바깥 프로그램도 계산하지 않아요(MOCK 표시 그대로)` }
+        issues.push({ code: 'app-cannot-run', level: 'warn', nodeIds: [id], text: `${n.label}: ${path.why} — 앱이 계산한다고 하지 않아요` })
+      } else if (!used) issues.push({ code: 'app-not-running', level: 'info', nodeIds: [id], text: entry.runs ? `${n.label}: 결과·바깥 보내기로 닿지 않아 값이 쓰이지 않아요(상태가 이어지는 노드라 바퀴마다 계산은 돎)` : `${n.label}: 결과·바깥 보내기로 닿지 않아 지금은 계산되지 않아요(이으면 계산)` })
+      // 6차: MOCK 표시가 있는데 앱이 실제로 계산함 → 표시가 틀렸다고 알림(주인·근거는 실제대로 — 숨기지도 낮추지도 않음)
+      if (n.mock && path.ok) issues.push({ code: 'mock-but-runs', level: 'info', nodeIds: [id], text: `${n.label}: MOCK 표시가 있지만 ${ENGINE_NAMES[entry.owner.engineId]}이(가) 실제로 계산해요 — 표시가 틀림(주인·근거는 실제대로)` })
+    } else if (n.mock) issues.push({ code: 'mock-but-runs', level: 'info', nodeIds: [id], text: `${n.label}: MOCK 표시가 있지만 주인은 ${ENGINE_NAMES[owner.engineId]} — 근거는 받은 구조·값으로 정함` })
     entry.evidence = evidence
     nodes.push(entry)
-    ;(owners[owner.engineId] ??= []).push(id)
+    ;(owners[entry.owner.engineId] ??= []).push(id)
     if (role === 'write' && binding && !binding.writable) issues.push({ code: 'write-unsupported', level: 'warn', nodeIds: [id], text: `${n.label}: 보내기인데 어댑터가 이 값을 바꾸지 않아요 — ${binding.why ?? '쓰는 길이 없어요'}` })
     if (entry.missing && n.external) issues.push({ code: 'external-missing', level: 'warn', nodeIds: [id], text: `${n.label}: ${entry.missing}` })
-    if (entry.effects === null && role === 'compute' && owner.engineId !== 'mock' && !n.mock) issues.push({ code: 'undeclared-effects', level: 'info', nodeIds: [id], text: `${n.label}: 무엇을 하는지(effects) 선언이 없어 다시 돌려도 같은지 몰라요` })
+    if (entry.effects === null && role === 'compute' && entry.owner.engineId !== 'mock') issues.push({ code: 'undeclared-effects', level: 'info', nodeIds: [id], text: `${n.label}: 무엇을 하는지(effects) 선언이 없어 다시 돌려도 같은지 몰라요` })
   }
   issues.push(...duplicates(p), ...ownerless(p), ...cycles(p))
   return { nodes, owners, issues }

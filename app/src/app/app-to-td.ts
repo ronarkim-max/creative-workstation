@@ -47,19 +47,25 @@ export function grabBottomUp(src: HTMLCanvasElement, scratch: HTMLCanvasElement,
 
 /** 보내기 한 줄: 앞 것이 끝나기 전엔 새 장을 버림(쌓지 않음) · 상태(보낸 장·버린 장·마지막 결과) */
 export class AppToTdRelay {
+  /** DEVICE-KIT-01: 가장 최근에 만든 보내기 줄(앱에 하나) — 그림 방향 시험이 그동안 앱 그림 보내기를 멈추려고 씀 */
+  static current: AppToTdRelay | null = null
   private busy = false
   private last = -Infinity
+  /** DEVICE-KIT-01: 그림 방향 시험 무늬를 보내는 동안 앱 그림 보내기를 멈춤(이 시각까지) */
+  private holdUntil = -Infinity
   sent = 0
   skipped = 0
   status: 'idle' | 'sent' | 'busy' | 'not-connected' | 'failed' = 'idle'
   private readonly scratch: HTMLCanvasElement | null = typeof document !== 'undefined' ? document.createElement('canvas') : null
   private readonly send: ((x: { width: number; height: number; rgba: Uint8Array }) => Promise<{ status: 'sent' | 'busy' | 'not-connected' }>) | undefined
-  constructor(send: ((x: { width: number; height: number; rgba: Uint8Array }) => Promise<{ status: 'sent' | 'busy' | 'not-connected' }>) | undefined) { this.send = send }
+  constructor(send: ((x: { width: number; height: number; rgba: Uint8Array }) => Promise<{ status: 'sent' | 'busy' | 'not-connected' }>) | undefined) { this.send = send; AppToTdRelay.current = this }
   get available(): boolean { return !!this.send }
   /** 앱 그림을 더 보내지 않을 때 TD from_app에 남은 마지막 그림을 검게(TD는 마지막 그림을 들고 있음 — MESH-01 실제 PC) */
   clear(): void { if (this.send) void this.send({ width: 16, height: 16, rgba: new Uint8Array(16 * 16 * 4) }).catch(() => undefined) }
+  hold(ms: number, now = performance.now()): void { this.holdUntil = now + ms }
   offer(src: HTMLCanvasElement, now: number): boolean {
     if (!this.send || !this.scratch) return false
+    if (now < this.holdUntil) return false
     if (now - this.last < 1000 / APP_TO_TD_HZ) return false
     if (this.busy) { this.skipped++; return false }
     const frame = grabBottomUp(src, this.scratch); if (!frame) return false
