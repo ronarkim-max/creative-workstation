@@ -211,7 +211,7 @@ export function BlenderPickPanel({ result, onClear, onShowPath, structurePaths, 
           const at = show(it)
           return <li key={`${it.kind}-${it.path ?? ''}-${it.name}-${i}`} data-kind={it.kind} data-evidence={it.candidate.evidence} data-path={it.path ?? ''} data-write={it.candidate.owner.writePermission}>
             <span>{it.candidate.why} <span className="muted">· {GRADE[it.candidate.evidence] ?? it.candidate.evidence}{it.candidate.owner.writePermission ? '' : ' · 앱에서 못 고침'}</span></span>
-            {at && <button className="link" onClick={() => onShowPath!(at)} title="이 Blender 구조 단계를 구조 화면에서 보기(값 고치기는 거기서 — 확인·되돌리기)">구조에서 보기</button>}
+            {at && <button className="link" onClick={() => onShowPath!(at)} title="이 Blender 구조 단계의 편집 탭 열기(구조 화면 · 값 고치기는 거기서 — 확인·되돌리기). Blender는 뒤에서 계속 실행·연결">세부 수정</button>}
             {at && onTearPath && <button className="link" onClick={() => setTornNote(onTearPath(at))} title="이 Blender 구조 단계 하나를 지금 값 그대로 라이브러리로(위쪽 단계를 함께 넣으려면 구조 화면의 뜯기에서 고르기) — 읽기만, Blender를 바꾸지 않아요">라이브러리로 뜯기</button>}
           </li>
         })}</ul>
@@ -239,10 +239,10 @@ export function TdPickPanel({ result, onClear, onShowStructure, onFollowBlender,
     {tornNote && <p aria-live="polite" className="muted" data-testid="td-pick-torn">{tornNote}</p>}
     {result.chain.length > 0 && <section data-group="chain"><h3>그 점까지의 TD 단계 <span className="muted">실제 연결 순서</span></h3>
       <ul className="object-rules">{result.chain.map((st, i) => <li key={`${st.path}-${i}`} data-path={st.path} data-role={st.role}><span>{st.path} <span className="muted">· {st.type ?? ''}{st.role ? ` · ${st.role}` : ''}</span></span>
-        {onShowPath && structurePaths?.has(st.path) && <button className="link" onClick={() => onShowPath(st.path)} title="이 TD 단계를 구조 화면에서 보기(값 고치기는 거기서 — 확인·되돌리기)">구조에서 보기</button>}
+        {onShowPath && structurePaths?.has(st.path) && <button className="link" onClick={() => onShowPath(st.path)} title="이 TD 단계의 편집 탭 열기(구조 화면 · 값 고치기는 거기서 — 확인·되돌리기). TouchDesigner는 뒤에서 계속 실행·연결">세부 수정</button>}
         {onTearPath && structurePaths?.has(st.path) && <button className="link" onClick={() => setTornNote(onTearPath(st.path))} title="이 TD 단계 하나를 지금 값 그대로 라이브러리로(위쪽 단계를 함께 넣으려면 구조 화면의 뜯기에서 고르기) — 읽기만, TD를 바꾸지 않아요">라이브러리로 뜯기</button>}</li>)}</ul></section>}
     <div className="four-actions">
-      {onShowStructure && <button className="link" onClick={onShowStructure}>구조에서 보기</button>}
+      {onShowStructure && <button className="link" onClick={onShowStructure} title="TouchDesigner 편집 탭 열기(구조 화면) — TD는 뒤에서 계속 실행·연결">세부 수정</button>}
       {bl && onFollowBlender && <button className="link" onClick={() => onFollowBlender(bl.u, bl.v)} title="이 점이 Blender 그림에서 왔어요 — 그 자리를 Blender에 묻기(읽기만)">Blender에서 이어 고르기</button>}
     </div>
   </aside>

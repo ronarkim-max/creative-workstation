@@ -1,3 +1,4 @@
+import type { AppRunStatus, RunApp, RunState } from '../loop/app-run.ts'
 /** PK-02: 짓기 뒤 결과 화면에 그 짓기의 새 장이 들어왔나(앞뒤 장 번호) — 안 왔으면 정확한 이유 */
 export interface BuildPicture { state: 'ready' | 'recovered' | 'no-frames' | 'disconnected'; framesBefore: number; framesAfter: number; session: number; sessionBefore: number; reason?: string }
 
@@ -6,6 +7,7 @@ export interface AIRouteChannel { path: string; chan: string; label: string }
 export interface AIRouteTarget { path: string; par: string; label: string; value: number }
 export interface AIRouteAnswer { model: string; summary: string; routes: { from: AIRouteChannel; to: AIRouteTarget; inMin: number; inMax: number; outMin: number; outMax: number }[] }
 export interface AIAnswer { model: string; summary: string; changes: { nodeId: string; paramId: string; value: number }[] }
+export type { AppRunStatus, RunApp, RunState }
 export interface CreativeConnections {
   askLocalAI(input: { instruction: string; parameters: AIParameter[] }): Promise<AIAnswer>
   /** COMBINE-01: 로컬 AI가 TD 채널 → Blender 값 잇기를 번호로만 제안(사람이 검토 후 적용). */
@@ -26,6 +28,13 @@ export interface CreativeConnections {
   startMaxLink?(): Promise<{ status: 'listening' | 'already-listening'; port: number }>
   stopMaxLink?(): Promise<{ status: 'stopped' | 'not-listening' }>
   onMaxValue?(callback: (value: number) => void): () => void
+  /** APP-RUN-01: 외부 앱을 최소화 창으로 켜 두고 연결을 지킴(편집 탭과 무관) — desktop/app-runner.cjs */
+  appRunStart?(input: { app: RunApp }): Promise<{ status: 'launching' | 'attached' | 'already' | 'not-installed' | 'failed'; state: RunState }>
+  appRunStop?(input: { app: RunApp }): Promise<{ status: 'stopped-watching' | 'off'; detail?: string }>
+  appRunStatus?(): Promise<AppRunStatus[]>
+  onAppRunState?(callback: (list: AppRunStatus[]) => void): () => void
+  /** 연결이 끊겨 화면이 그 앱의 서버(그림·다리)를 다시 듣게 할 때 */
+  onAppRunReconnect?(callback: (app: RunApp) => void): () => void
   blenderRequest(input: { action: 'inspect' | 'set'; value?: number }): Promise<{ status: 'confirmed'; object: string; value: number }>
   /** Blender와 실시간으로 잇기(2026-11-03). 옛 실행본에는 없을 수 있다. */
   startBlenderLink?(): Promise<{ status: 'listening' | 'already-listening'; port: number }>
@@ -52,6 +61,8 @@ export interface CreativeConnections {
   /** Blender 장면의 실제 구조 스냅숏(읽기 전용, 바뀔 때만): 물체·부모·모디파이어 순서·드라이버. */
   onBlenderStructure?(callback: (structure: import('../loop/td-structure.ts').TdStructure) => void): () => void
   /** 2026-11-07 로컬 AI: 이 컴퓨터 Ollama에 설치된 모델과 지금 고른 것 · 고르기(설치된 것만) */
+  /** AI-ROUTER-01: 사용자 PC의 Laya(있을 때만) — 꺼져 있으면 status 'off' */
+  layaClassify?(input: { text: string; labels: { id: string; description: string }[] }): Promise<{ status: 'ok'; id: string; score: number; model: string } | { status: 'off'; note: string }>
   localModels?(): Promise<{ models: { name: string; size: number | null; family: string | null }[]; chosen: string; status?: 'off'; note?: string }>
   setLocalModel?(input: { model: string }): Promise<{ chosen: string }>
   /** 2026-11-07 Ableton Live · Max 9 연결(Blender와 같은 모양, 그림 없음): 실제 구조·실시간 값·연결 상태 · 값 하나 바꾸기(답 기다림) */

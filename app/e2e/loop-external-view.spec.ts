@@ -317,7 +317,7 @@ test('결과 화면 → 실제 구조: TD 그림이 보일 때 "이 화면을 �
     { path: '/cw_probe/out_picture', name: 'out_picture', type: 'nullTOP', family: 'TOP', x: 220, y: 0, inputs: ['/cw_probe/look'], refs: [], pars: [] },
     { path: '/cw_probe/look', name: 'look', type: 'noiseTOP', family: 'TOP', x: 0, y: 0, inputs: [], refs: [], pars: [] },
   ] }))
-  const button = page.getByRole('button', { name: '이 화면을 만드는 실제 구조 보기' })
+  const button = page.getByRole('button', { name: '이 화면 세부 수정' })
   await expect(button).toHaveCount(0) // TD 그림이 아직 안 보임
   const pump = page.evaluate(async () => {
     type Canvas = { width: number; height: number; getContext(k: '2d'): { fillStyle: string; fillRect(x: number, y: number, w: number, h: number): void }; toBlob(cb: (b: Blob | null) => void, type: string, q: number): void }

@@ -45,7 +45,7 @@ test('결과에서 고른 Blender 물체의 "구조에서 보기"가 Blender 실
   await page.screenshot({ path: 'test-results/pick-trace-1-picked.png' })
 
   // 1) 구조에서 보기 → 그 물체가 골라져 있고 값이 바로 보임(다시 찾아 누르지 않음)
-  await panel.locator('li[data-path="/Front"]').getByRole('button', { name: '구조에서 보기' }).click()
+  await panel.locator('li[data-path="/Front"]').getByRole('button', { name: '세부 수정' }).click()
   await expect(page.getByRole('button', { name: 'Blender 실제 구조' })).toHaveAttribute('aria-pressed', 'true')
   const params = page.locator('.td-params:not(.muted)')
   await expect(params.locator('strong').first()).toHaveText('/Front')
@@ -64,7 +64,7 @@ test('결과에서 고른 Blender 물체의 "구조에서 보기"가 Blender 실
 
   // 3) 결과로 돌아가 같은 물체를 다시 요청 → 다시 그 물체로
   await page.getByRole('button', { name: '결과', exact: true }).click()
-  await page.getByTestId('blender-pick').locator('li[data-path="/Front"]').getByRole('button', { name: '구조에서 보기' }).click()
+  await page.getByTestId('blender-pick').locator('li[data-path="/Front"]').getByRole('button', { name: '세부 수정' }).click()
   await expect(params.locator('strong').first()).toHaveText('/Front')
   await expect(canvas.locator('.react-flow__node.selected')).toContainText('Front')
 

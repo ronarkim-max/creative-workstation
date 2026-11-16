@@ -127,7 +127,11 @@ test('SEQ-03·CMP-03 한 셀에서: 화음 · 4연타(가속) · 미세 타이�
   const base = 7 * 16 * 960 + 4 * 960 - 96
   await expect(list.filter({ hasText: `켜기 · 틱 ${base} ` })).toHaveCount(3)
   await expect(list.filter({ hasText: /^락 ·/ })).toContainText('cutoff=400')
-  await expect(cell(page, '화음', 5)).toHaveAccessibleName(/화음 3 · 연타 4 · 시점 -10% · 조건 · 락 1/)
+  // MUSIC-SEQ-DESIGN: 셀 이름이 조건 종류까지 말함(셀 오른쪽 위 글자와 같은 '8:8') — 예전 '조건'보다 더 구체적
+  await expect(cell(page, '화음', 5)).toHaveAccessibleName(/화음 3 · 연타 4 · 시점 -10% · 조건 8:8 · 락 1/)
+  await expect(cell(page, '화음', 5).locator('.seq-cond')).toHaveText('8:8')
+  await expect(cell(page, '화음', 5).locator('.seq-lock')).toHaveText('◆')
+  await expect(cell(page, '화음', 5).locator('.seq-rat i')).toHaveCount(4)
 })
 
 test('CMP-04 어긋난 그루브 옮기기: 햇 8셀의 미세 타이밍·세기만 스네어로 — 스네어의 켬/끔·음정은 그대로 · 실행 취소 한 번에 되돌림', async ({ page }) => {

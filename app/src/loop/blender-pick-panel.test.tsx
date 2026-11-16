@@ -25,7 +25,7 @@ describe('PK-06 고른 Blender 물체 패널', () => {
     expect([...cause.querySelectorAll('li')].map((li) => li.dataset.kind)).toEqual(['modifier', 'material'])
     expect(cause.querySelector('li[data-kind=material]')!.textContent).toMatch(/앱에서 못 고침/)
     expect(cause.querySelector('li[data-kind=material] button')).toBeNull() // 구조에 없는 것(재질)은 "구조에서 보기" 없음
-    fireEvent.click(within(cause.querySelector('li[data-kind=modifier]') as HTMLElement).getByRole('button', { name: '구조에서 보기' }))
+    fireEvent.click(within(cause.querySelector('li[data-kind=modifier]') as HTMLElement).getByRole('button', { name: '세부 수정' }))
     expect(onShow).toHaveBeenCalledWith('/Front/Subdivision')
     expect(screen.getByTestId('blender-pick-frame').textContent).toMatch(/원근 보기 · 맞은 자리 \(0, -3, 0\)/)
   })
@@ -34,7 +34,7 @@ describe('PK-06 고른 Blender 물체 패널', () => {
     render(<BlenderPickPanel result={result('instance')} onClear={() => undefined} onShowPath={onShow} />)
     const panel = screen.getByTestId('blender-pick')
     expect([...panel.querySelectorAll('section')].map((s) => s.dataset.group)).toEqual(['hit', 'lineage', 'cause'])
-    fireEvent.click(within(panel.querySelector('section[data-group=hit] li') as HTMLElement).getByRole('button', { name: '구조에서 보기' }))
+    fireEvent.click(within(panel.querySelector('section[data-group=hit] li') as HTMLElement).getByRole('button', { name: '세부 수정' }))
     expect(onShow).toHaveBeenCalledWith('/Scatter')
   })
   it('모를 때는 이유 한 줄만(후보를 지어내지 않음)', () => {

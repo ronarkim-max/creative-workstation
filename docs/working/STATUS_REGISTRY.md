@@ -38,7 +38,7 @@
 | EXT-ADOPT-Q (복사본 값 → 원래 OP) | APPROVED 11-05: 값만 | 구현 4eda39f | — | `loop-c` | 11-05 |
 | PHILOSOPHY-OPS-01 (철학을 모든 작업의 판단 기준으로, 모든 에이전트) | USER_STATED 11-05 | 운영 규칙 반영(`AGENTS.md`) | — | `loop-c` · `where.ts PHILOSOPHY-OPS-01` | 11-05 |
 | WIN-BUILD-Q (Windows 묶기·켜 보기 작업) **[낡음 → 맨 아래 "2026-11-12 R4-0 갱신" 표가 이김]** | **대기**(권장: 손으로 시작하는 작업만) | NOT STARTED — 검토만 `DEV_CHECKS.md` §8 | — | — | 11-05 |
-| Laya 채택·설치 | **미승인**(후보일 뿐) | NOT STARTED | — | — | 11-05 |
+| Laya 채택·설치 | **채택**(LAYA-01, 11-08) · 설치는 사용자 PC(요청표 40) | PARTIAL — 규칙 라우터(Laya 아님)·Laya 다리(127.0.0.1) 들어감, 실제 모델 미탑재 | `AI_MODELS_IMPLEMENTATION_20261116.md` | unit | 11-16 |
 | MESH-RESTORE-01 (그물 멈춤 → 자동 되돌리지 않음) | APPROVED 11-09 10:54 (권장안) | 구현: `MESH_AUTO_RESTORE=false` + 앱 전체 알림 "그대로 두기 / 원래대로(CAS)" · 결과 문장(되돌림 N · 사람이 바꾼 M은 둠) | unit 5 | `claude/pk-00-20-build` ee42a67 | 11-09 |
 | AUTOMATION-WRITE-01 (Live 자동화 파라미터 그물 쓰기 차단) | APPROVED 11-09 10:54 (권장안) | 구현: 다리 거절(PK-03) + 앱이 2초마다 refusedBy를 읽어 그 잇기 줄에 이유(사람 말) · 제어권 넘기기 `AUTOMATION_HANDOVER=false`(켜는 코드 없음) | unit 1 · 다리 fake-scheduler | ee42a67 | 11-09 · real-app UNVERIFIED |
 | FUSE-01 (개발 퓨즈 그대로, PK-20에서 시험/배포 묶음 나눔) | APPROVED 11-09 10:54 (권장안) | 지금 퓨즈 그대로 · PK-20 작업자 A3 배정 | — | — | 11-09 |

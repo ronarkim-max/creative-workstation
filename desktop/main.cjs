@@ -129,7 +129,7 @@ function assertTrustedFrame(event) {
   }
 }
 
-for (const [channel, method] of [['cw:local-ai', 'askLocalAI'], ['cw:app-to-td', 'appToTd'], ['cw:local-ai-routes', 'askLocalAIRoutes'], ['cw:local-ai-plan', 'askLocalAIPlan'], ['cw:osc', 'sendOsc'], ['cw:motion', 'streamMotion'], ['cw:signals', 'streamSignals'], ['cw:blender', 'blenderRequest'], ['cw:td-view', 'tdView'], ['cw:td-watch', 'tdWatch'], ['cw:td-quality', 'tdQuality'], ['cw:td-set', 'tdSet'], ['cw:td-plug', 'tdPlug'], ['cw:td-unplug', 'tdUnplug'], ['cw:td-branch', 'tdBranch'], ['cw:td-unbranch', 'tdUnbranch'], ['cw:blender-set', 'blenderSet'], ['cw:blender-pick', 'blenderPick'], ['cw:td-pick', 'tdPick'], ['cw:blender-analyze', 'blenderAnalyze'], ['cw:td-analyze', 'tdAnalyze'], ['cw:blender-plug', 'blenderPlug'], ['cw:blender-unplug', 'blenderUnplug'], ['cw:blender-branch', 'blenderBranch'], ['cw:blender-unbranch', 'blenderUnbranch'], ['cw:blender-to-td', 'blenderToTd'], ['cw:ableton-set', 'abletonSet'], ['cw:local-models', 'localModels'], ['cw:local-model-set', 'setLocalModel'], ['cw:ableton-clip', 'abletonClip'], ['cw:ableton-read-clip', 'abletonReadClip'], ['cw:ableton-watch', 'abletonWatch'], ['cw:save-render', 'saveRender'], ['cw:ableton-audio-clip', 'abletonAudioClip'], ['cw:ableton-arrangement-clip', 'abletonArrangementClip'], ['cw:ableton-note', 'abletonNote'], ['cw:ableton-live-writes', 'abletonLiveWrites'], ['cw:max-bridge-writes', 'maxBridgeWrites'], ['cw:max-set', 'maxBridgeSet'], ['cw:max-new-patch', 'maxNewPatch'], ['cw:mcp-build', 'mcpBuild'], ['cw:mcp-undo', 'mcpUndo'], ['cw:mcp-status', 'mcpStatus']]) {
+for (const [channel, method] of [['cw:local-ai', 'askLocalAI'], ['cw:app-to-td', 'appToTd'], ['cw:local-ai-routes', 'askLocalAIRoutes'], ['cw:local-ai-plan', 'askLocalAIPlan'], ['cw:osc', 'sendOsc'], ['cw:motion', 'streamMotion'], ['cw:signals', 'streamSignals'], ['cw:blender', 'blenderRequest'], ['cw:td-view', 'tdView'], ['cw:td-watch', 'tdWatch'], ['cw:td-quality', 'tdQuality'], ['cw:td-set', 'tdSet'], ['cw:td-plug', 'tdPlug'], ['cw:td-unplug', 'tdUnplug'], ['cw:td-branch', 'tdBranch'], ['cw:td-unbranch', 'tdUnbranch'], ['cw:blender-set', 'blenderSet'], ['cw:blender-pick', 'blenderPick'], ['cw:td-pick', 'tdPick'], ['cw:blender-analyze', 'blenderAnalyze'], ['cw:td-analyze', 'tdAnalyze'], ['cw:blender-plug', 'blenderPlug'], ['cw:blender-unplug', 'blenderUnplug'], ['cw:blender-branch', 'blenderBranch'], ['cw:blender-unbranch', 'blenderUnbranch'], ['cw:blender-to-td', 'blenderToTd'], ['cw:ableton-set', 'abletonSet'], ['cw:local-models', 'localModels'], ['cw:local-model-set', 'setLocalModel'], ['cw:laya-classify', 'layaClassify'], ['cw:ableton-clip', 'abletonClip'], ['cw:ableton-read-clip', 'abletonReadClip'], ['cw:ableton-watch', 'abletonWatch'], ['cw:save-render', 'saveRender'], ['cw:ableton-audio-clip', 'abletonAudioClip'], ['cw:ableton-arrangement-clip', 'abletonArrangementClip'], ['cw:ableton-note', 'abletonNote'], ['cw:ableton-live-writes', 'abletonLiveWrites'], ['cw:max-bridge-writes', 'maxBridgeWrites'], ['cw:max-set', 'maxBridgeSet'], ['cw:max-new-patch', 'maxNewPatch'], ['cw:mcp-build', 'mcpBuild'], ['cw:mcp-undo', 'mcpUndo'], ['cw:mcp-status', 'mcpStatus']]) {
   ipcMain.handle(channel, (event, payload) => {
     assertTrustedFrame(event);
     return connections[method](payload);
@@ -286,6 +286,22 @@ for (const [name, start, stop] of [['ableton', 'startAbleton', 'stopAbleton'], [
   ipcMain.handle(`cw:${name}-stop`, (event) => { assertTrustedFrame(event); stopPictureForwarding(`cw:${name}-values`); return connections[stop](); });
 }
 
+// APP-RUN-01(사용자 2026-11-16): TD·Blender·Max를 최소화 창으로 켜 두고 연결을 지킴 — 편집 탭을 열고 닫는 것과 상관없음(화면은 결과만).
+// 연결 검사 = 그 앱의 다리가 우리 서버에 붙어 있나(picture/bridge health). 끊기면 화면에 알림(우리 포트는 앱이 켜질 때부터 계속 기다리고, 앱 다리는 스스로 다시 붙음).
+const { createAppRunner, windowsMinimizedLaunch } = require('./app-runner.cjs');
+const APP_HEALTH = { touchdesigner: () => require('./connections-td.cjs').tdPicture.health(), blender: () => require('./connections-blender.cjs').blenderPicture.health(), max: () => require('./connections-live-max.cjs').maxBridge.health() };
+const appRunner = createAppRunner({
+  env: process.env, exists: (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } },
+  integrations: [path.join(__dirname, '..', '..', 'integrations'), path.join(__dirname, '..', 'integrations')].find((d) => fs.existsSync(d)) || '',
+  launch: windowsMinimizedLaunch(require('node:child_process').spawn, process.platform),
+  probe: async (a) => APP_HEALTH[a]().state !== 'disconnected',
+  reconnect: (a) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('cw:app-run-reconnect', a); }, // 우리 포트는 켜질 때부터 계속 기다림 → 화면에 알리기만(앱 다리가 스스로 다시 붙음)
+});
+appRunner.onStatus((list) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('cw:app-run-state', list); });
+ipcMain.handle('cw:app-run-start', (event, payload) => { assertTrustedFrame(event); appRunner.run(); return appRunner.start(payload); });
+ipcMain.handle('cw:app-run-stop', (event, payload) => { assertTrustedFrame(event); return appRunner.stop(payload); });
+ipcMain.handle('cw:app-run-status', (event) => { assertTrustedFrame(event); return appRunner.status(); });
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -345,7 +361,7 @@ if (!gotLock) {
     mainWindow.focus();
   });
 
-  app.on('will-quit', () => { connections.closeMotionStream(); connections.stopTdLink(); connections.stopMaxLink(); connections.stopBlenderLink(); stopPictureForwarding(); connections.stopTdPicture(); connections.stopBlenderPicture(); connections.stopMcp(); });
+  app.on('will-quit', () => { connections.closeMotionStream(); connections.stopTdLink(); connections.stopMaxLink(); connections.stopBlenderLink(); stopPictureForwarding(); connections.stopTdPicture(); connections.stopBlenderPicture(); connections.stopMcp(); appRunner.dispose(); });
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();

@@ -20,6 +20,7 @@ import { describeGraph, planWithRepair, repairSummary } from '../loop/ai-plan.ts
 import { observerFor } from '../loop/ai-observe.ts'
 import { appNotice } from './app-notice.ts'
 import { aiName, ga, setAIModel, useAIName } from './ai-name.ts'
+import { AIRouterPanel } from './ai-router-panel.tsx'
 
 const APPLY_KEY = 'cw.ai-apply.v1'
 const readApplySetting = (): AIApplySetting => { try { const v = localStorage.getItem(APPLY_KEY); return v === 'always-review' || v === 'always-apply' ? v : 'situational' } catch { return 'situational' } }
@@ -197,6 +198,9 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     <button disabled={!window.creativeConnections || aiBusy || !currentInstruction.trim() || !!pending} onClick={() => { void proposeReal() }}>{aiBusy ? `${who} 응답 중…` : `${who}에게 제안 받기`}</button>
     {canRoute && !context && <button disabled={aiBusy || !currentInstruction.trim() || !!pending} onClick={() => { void proposeRoutes() }} title="TD의 움직이는 값으로 Blender를 움직이는 잇기를 제안받아요(적용 전 검토)">{who}에게 잇기 제안 받기 · TD → Blender</button>}
     {!context && <button disabled={!window.creativeConnections?.askLocalAIPlan || aiBusy || !currentInstruction.trim() || !!pending} onClick={() => { void proposePlan() }} title="노드를 더하고 잇는 구조 제안 — 지어낸 노드·포트는 앱이 거절해요">{who}에게 구조 제안 받기</button>}
+    {!context && <AIRouterPanel store={store} instruction={currentInstruction} canRoute={canRoute} busy={aiBusy || !!pending} onError={onError}
+      onLLM={(t) => { if (t === 'llm-params') void proposeReal(); else if (t === 'llm-plan') void proposePlan(); else void proposeRoutes() }}
+      onProposal={(proposal, description) => { setPending({ proposal, target: store, description }); setNotice('') }} />}
     {!context && aiEvidence.has() && <EvidencePreview send={sendEvidence} onSend={setSendEvidence} project={store.getCommittedState().document} />}
     <label className="ai-apply-setting">AI 적용<select aria-label="AI 적용 방식" value={applySetting} onChange={(e) => { const v = e.target.value as AIApplySetting; setApplySetting(v); writeApplySetting(v) }}>{Object.entries(AI_APPLY_SETTINGS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></label>
     {!window.creativeConnections && <p className="muted">실제 AI 연결은 독립 실행 프로그램에서 사용합니다.</p>}
