@@ -35,10 +35,16 @@ describe('AI-MODELS-02 모델 카드', () => {
 describe('AI-MODELS-02 Laya 답과 규칙 답 나란히', () => {
   it('Laya가 답하면 같은 글의 규칙 답·Laya 확률이 함께 · 규칙만 쓰면 나란히 없음', async () => {
     const laya: LayaProvider = { classify: async () => ({ status: 'ok', id: 'explore', score: 0.8, model: 'laya-multilingual', scores: { explore: 0.8, tune: 0.15, open: 0.05, hacked: 0.9 } as Record<string, number> }) }
+    // LAYA-HYBRID-01(11-16 실측으로 정함): 규칙이 확신하는 글 → 규칙이 고르고 Laya 답이 나란히
     const r = await route('더 밝게 해줘', {}, laya)
-    expect(r.router).toBe('laya'); expect(r.type).toBe('explore')
-    expect(r.alt).toMatchObject({ router: 'rules', type: 'tune' })
+    expect(r.router).toBe('rules'); expect(r.type).toBe('tune')
+    expect(r.alt).toMatchObject({ router: 'laya', type: 'explore', confidence: 0.8 })
     expect(r.scores).toEqual({ explore: 0.8, tune: 0.15, open: 0.05 }) // 목록 밖 유형은 버림
+    // 규칙 단서 없는 글 → Laya가 고르고 규칙 답이 나란히
+    const v = await route('음 그냥 이 느낌으로', {}, laya)
+    expect(v.router).toBe('laya'); expect(v.type).toBe('explore')
+    expect(v.alt).toMatchObject({ router: 'rules', type: 'open' })
+    expect(v.scores).toEqual({ explore: 0.8, tune: 0.15, open: 0.05 })
     const off: LayaProvider = { classify: async () => ({ status: 'off', note: 'not running' }) }
     const f = await route('더 밝게 해줘', {}, off)
     expect(f.router).toBe('rules'); expect(f.alt).toBeUndefined()
