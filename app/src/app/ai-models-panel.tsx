@@ -15,6 +15,7 @@ export function AIModelsPanel() {
   const c = window.creativeConnections
   const [status, setStatus] = useState<AiModelsStatus | null>(null)
   const [note, setNote] = useState('')
+  const [open, setOpen] = useState(false) // 닫힌 칸 안쪽은 그리지 않음 — 닫힌 details 안의 또 다른 summary가 보이지 않는 채 자리만 차지하던 것(PK-19 '닿을 수 없음')
   const load = useCallback((fresh: boolean) => {
     if (!c?.aiModels) return
     setNote(fresh ? '다시 찾는 중…' : '')
@@ -27,8 +28,9 @@ export function AIModelsPanel() {
       setStatus((s) => (s ? { ...s, roles: { ...s.roles, [role]: { pick: r.pick, model: r.model, by: r.by, why: r.why } } } : s))
     }, (e: unknown) => setNote(e instanceof Error ? e.message : String(e)))
   }
-  return <details className="ai-models" aria-label="AI 모델" onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open && !status) load(false) }}>
+  return <details className="ai-models" aria-label="AI 모델" onToggle={(e) => { const o = (e.currentTarget as HTMLDetailsElement).open; setOpen(o); if (o && !status) load(false) }}>
     <summary>AI 모델 · 역할마다 무엇을 쓰나</summary>
+    {open && <>
     {!c?.aiModels && <p className="muted">데스크톱 앱에서만 이 컴퓨터의 AI를 찾을 수 있어요(브라우저에서는 앱 안 AI만).</p>}
     {c?.aiModels && <>
       <p className="muted">Ollama {status ? (status.ollama.status === 'ok' ? '켜짐' : `꺼짐 — ${status.ollama.note}`) : '…'} · Laya {status ? (status.laya.status === 'ok' ? `켜짐(${status.laya.model})` : '꺼짐 → 규칙 라우터') : '…'} · 종량제 API 안 씀
@@ -47,6 +49,6 @@ export function AIModelsPanel() {
     <ul className="ai-model-cards" aria-label="모델 카드">{cards.map((m) => <li key={m.id} data-state={m.state}>
       <b>{m.label}</b> · {STATE_LABEL[m.state]} · {KIND_LABEL[m.kind]}{m.roles.length ? ` · ${m.roles.map((r) => ROLE_LABEL[r]).join(', ')}` : ''}
       <span className="muted"> · {m.size} · {m.license} · {m.note}</span></li>)}</ul></details>
-    {note && <p role="status">{note}</p>}
+    {note && <p role="status">{note}</p>}</>}
   </details>
 }
