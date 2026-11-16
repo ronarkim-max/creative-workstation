@@ -2,6 +2,8 @@
  * 트랙 체인·믹서·센드 리턴(MUSIC-V1 · 기본 명세 3절 "모듈 체인"). 음표 효과 → 음원 → 소리 효과 → 믹서(조절 신호는 끝에 — 신호가 아니라 값 보내기).
  * 모듈 넣기·위아래·빼기·바이패스·초기화, 값(막대 + 숫자 — 같은 값·같은 명령), 샘플 고르기/가져오기/다시 연결, 조절 대상, 팔로워 원본 트랙.
  */
+import { AskAIButton } from './ai-collab-host.tsx'
+import { musicModuleContext } from '../loop/ai-collab.ts'
 import { useState } from 'react'
 import { BUILTIN_LABEL, BUILTIN_SAMPLES, addFileAsset, pruneAssets, insertModule, moveModule, removeModule, resetModule, setBypass, setModuleFields, setMaster, setModuleParam, updateTrack, takeBuiltin, type BuiltinSample } from '../model/music-edit.ts'
 import { MODULES, fromUnit, moduleDef, toUnit, type ModuleParamDef } from '../model/music-modules.ts'
@@ -42,6 +44,7 @@ function ModuleCard({ api, owner, m, chain, tracks }: { api: MusicApi; owner: Mu
     <div className="music-module-head">
       <span className="music-role">{ROLE_LABEL[def.role]}</span><strong title={`${def.does}\n참고: ${def.ref}`}>{def.label}</strong>
       <label><input type="checkbox" aria-label={`${def.label} 바이패스`} checked={m.bypass} onChange={(e) => apply((mm) => setBypass(mm, tid, m.id, e.target.checked), `바이패스 · ${def.label}`)} />바이패스</label>
+      {def.params.length > 0 && <AskAIButton where={`음악 ${tname} ${def.label}`} make={(doc) => musicModuleContext(doc, tid, m.id)} />}
       <button className="music-mini" aria-label={`${def.label} 위로`} onClick={() => apply((mm) => moveModule(mm, tid, m.id, -1), `모듈 순서 · ${def.label}`)}>↑</button>
       <button className="music-mini" aria-label={`${def.label} 아래로`} onClick={() => apply((mm) => moveModule(mm, tid, m.id, 1), `모듈 순서 · ${def.label}`)}>↓</button>
       <button className="music-mini" aria-label={`${def.label} 초기화`} onClick={() => apply((mm) => resetModule(mm, tid, m.id), `값 초기화 · ${def.label}`)}>초기화</button>

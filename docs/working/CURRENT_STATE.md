@@ -17,6 +17,13 @@
 - ASSUMPTION AI-AUTO-LOCAL: 자동은 구독 CLI보다 로컬 Ollama를 먼저(구독 사용량을 사람 모르게 쓰지 않게) — 사람이 고르면 그대로.
 - 남음: 실제 Laya로 `--laya` 측정(요청표) · 실제 LLM 역할별 비교(41) · code·explain 역할을 쓰는 화면 입구는 갈래 A·C 몫(역할 정보 `cw:ai-models-status` 제공).
 - Philosophy fit: 넓힘 — 사람이 역할마다 AI를 직접 고르고, 무엇이 왜 답했는지 보임, Laya와 규칙 답을 나란히 보고 도구를 바꿈. 줄인 것 없음 · 종량제 API 그대로 막힘 · 지어낸 '설치됨' 없음.
+## AI-COLLAB-01 — 곳곳에 AI · 사람과 AI 협업 (갈래 C, 브랜치 `claude/ai-everywhere`)
+사용자 원문(11-16 10:07): "… 곳곳에 ai 활용이 가능하게 만들어놔. ai와 완벽한 협업이 가능하게 만들어". 정본: `AI_COLLAB_20261116.md`.
+- 읽은 원문: OPEN_CREATIVE_SIMPLE_INTERACTION_PRINCIPLE 전문(극단 A "기능마다 새 패널" 금지 · 직접 조작과 AI 조작 동등) · DECISIONS_CURRENT 11-08 AI 절(AI-STRUCT-CORE·NO-PAID-API-01, 이번 세션 앞에서 읽음) · 기존 제안 경로 코드(session.ts createProposal·dryRun·applyProposal, panels.tsx AI 칸, desktop askLocalAI 검사).
+- 한 것: 한 창 "AI와 함께"(모달 아님) + 입구(고른 것 옆 단추 · Ctrl/⌘+I) — 구조 노드 · 음악 스텝(패턴 변주) · 음악 모듈 · 랙 모듈(+케이블) · 결과 요소 · 외부 앱 단계. 항목별 검토(고르기·사람이 값 고치기) → 기존 제안 경로 한 번(origin ai, 실행 취소 한 칸, 지금 문서 위에서 다시 만듦) · 같은 대상 충돌 표시·확인 · 공통 활동 기록(사람·AI).
+- 검사: 단위 8 + e2e 2(가짜 다리) · 손댄 화면의 기존 e2e 13 파일 54/54 · src/app 단위 470/470 · 타입 · arch.
+- 남은 것: 실제 LLM 확인(요청표) · 이 창은 값 제안만(구조·탐색은 기존 AI 칸).
+- Philosophy fit: 새 패널을 기능마다 만들지 않고 한 입구·한 검토로 문맥만 바꿈 · AI는 제안, 사람이 항목별로 고르고 값을 직접 고쳐 채택(부분 채택) · 사람이 그 사이 고친 것은 덮어쓰지 않고 묻는다 · 실행 취소 한 칸·원본 보호 그대로 · AI 사용은 필수가 아님(모든 곳의 직접 편집 그대로). 줄인 것 없음.
 
 ## 11-16 묶음 합침 — 시퀀서 디자인 · 남은 R4 · AI 모델 · 외부 앱 탭 (브랜치 `claude/r4-next-20261116`, `claude/music-pro` 위)
 사용자 원문(11-16 07:41): "최신 작업 브랜치에서 이미 끝난 부분을 확인하고, 아래 네 가지를 이어서 진행해 … 실제 동작을 검증한 결과를 Draft PR에 기록해. main 병합은 보류해."
