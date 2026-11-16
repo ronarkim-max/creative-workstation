@@ -29,6 +29,8 @@ test('설치된 모델 목록 → 그중 하나 고르기 → 요청이 그 모�
     assert.equal((await c.setLocalModel({ model: 'qwen3:14b' })).chosen, 'qwen3:14b');
     const r = await c.askLocalAIPlan({ instruction: '테스트', graph: { nodes: [] }, feedback: null });
     assert.equal(r.model, 'qwen3:14b'); assert.equal(seen.at(-1), 'qwen3:14b');
+    // CW-701 경계: 로컬 모델 = 127.0.0.1만 · 종량제 막힘 · 사람이 적용하기 전엔 쓰기 없음
+    assert.deepEqual({ ...r.boundary }, { route: 'local-ollama', paidApi: 'blocked', network: 'localhost-only', tools: 'none', writes: 'none-until-human-applies' });
     await c.setLocalModel({ model: 'qwen3:4b-instruct' });
   } finally { srv.close(); }
 });
@@ -43,6 +45,8 @@ test('구독 CLI(Claude·GPT): 프롬프트는 표준 입력 · 고정 인자(�
     const r = await c.askLocalAIPlan({ instruction: '혼돈 소리 만들어줘', graph: { nodes: [] }, feedback: null });
     { const l0 = JSON.parse(fs.readFileSync(LOG, 'utf8')); assert.deepEqual(l0.paid, []); assert.equal(l0.sub, true); }
     assert.equal(r.model, 'cli:claude'); assert.equal(JSON.parse(r.content).summary, 'from claude');
+    assert.equal(r.boundary.route, 'subscription-cli'); assert.equal(r.boundary.paidApi, 'blocked'); assert.equal(r.boundary.tools, 'plan-mode-no-tools')
+    process.env.CW_ALLOW_PAID_API = '1'; assert.equal(c.aiBoundary('cli:claude').paidApi, 'allowed-by-user'); delete process.env.CW_ALLOW_PAID_API // 사용자가 직접 켠 경우만
     let log = JSON.parse(fs.readFileSync(LOG, 'utf8'));
     assert.deepEqual(log.args, ['-p', '--output-format', 'text', '--permission-mode', 'plan']);
     assert.match(log.prompt, /혼돈 소리 만들어줘/); assert.match(log.prompt, /JSON Schema/);
