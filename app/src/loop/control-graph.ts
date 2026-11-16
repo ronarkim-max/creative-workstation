@@ -22,6 +22,7 @@ import { isSimNode } from './particles.ts'
 import { isOscNode } from './oscillators.ts'
 import { isFormNode } from './form3d.ts'
 import { isJsBox } from './js-box.ts'
+import { WEK_PORTS, isWekNode, wekRun } from './wek-learn.ts'
 import { grooveAt, isGrooveNode } from './groove.ts'
 import { isRecordingNode, recordingAt } from './recording.ts'
 import { exprParsed, runExpr } from '../model/expr.ts'
@@ -119,6 +120,7 @@ export function traceControl(p: Project, nodeId: NodeId, portId: string, through
       if (isSimNode(sn)) { if (throughState) for (const port of sn.ports) if (port.direction === 'in' && port.domain === 'control') walk(src, port.id); continue }
       // PD-01 3D 형태: 조절 입력(push·pulse·twist) + field(이어진 입자 — 입자의 force 위쪽까지)
       if (isFormNode(sn)) { if (throughState) for (const port of sn.ports) if (port.direction === 'in' && (port.domain === 'control' || port.id === 'field')) walk(src, port.id); continue }
+      if (isWekNode(sn)) { for (const q of WEK_PORTS) walk(src, q); continue } // WEK-01 배운 대응: 입력 x·y 둘 다
       walk(src, 'in')
     }
   }
@@ -152,6 +154,7 @@ export function controlAt(p: Project, nodeId: NodeId, portId: string, t: number,
       let shape = shapes.get(seed); if (!shape) { shape = windShape(seed); shapes.set(seed, shape) }
       return windAt(at, seed, num(p, id, 'rate', 0.5), shape)
     }
+    if (isWekNode(n)) return wekRun(n.wek, WEK_PORTS.map((q) => inp(id, q, at, depth + 1))) // WEK-01: 작품 안 학습 결과로(없으면 0)
     const input = inp(id, 'in', n.kind === 'delay' ? at - (n.delay?.amount ?? 0) * CONTROL_TICK_S : at, depth + 1)
     if (n.kind === 'delay') return input
     if (n.code?.lang === 'expr') return runExpr(n.code.source, input, at).value // CW-703: 글로 쓴 규칙(해석 안 되면 0)

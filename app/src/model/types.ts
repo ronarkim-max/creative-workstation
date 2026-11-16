@@ -1,3 +1,4 @@
+import type { WekSpec } from './wek.ts'
 /**
  * 작품 상태 모델 (UI-001-T03-1, T03-2). React·DOM에 의존하지 않는 순수 TypeScript.
  * 작품 데이터(Composition) / 배치(EditorLayout) / 작업공간(WorkspaceState)을 분리한다.
@@ -177,6 +178,8 @@ export interface GraphNode {
   code?: { lang: 'expr'; source: string }
   /** JS-BOX-01: 자유 자바스크립트(격리 상자 QuickJS 안에서만 · 조절값용 · model/js-box.ts). kind 'mapper'에서만. 사람이 본 뒤에야 값이 그래프로 나감(그 확인은 작품 파일이 아니라 이 앱 세션에 있음) */
   js?: { source: string }
+  /** WEK-01: 배운 대응(Wekinator식) — 예·학습 방식·학습 결과(가중치)를 작품 안 숫자로(model/wek.ts). kind 'mapper'에서만 */
+  wek?: WekSpec
 }
 
 export type ExternalBinding =

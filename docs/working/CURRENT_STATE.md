@@ -1,6 +1,16 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## WEK-01 배운 대응(Wekinator식) · CLAP-SLOT-01 소리 찾기(특징 검색 · CLAP 아님) — 갈래 D (사용자 11-16 10:07 · 브랜치 `claude/ai-wekinator`)
+사용자 원문(11-16 10:07): "ai 도입 부분을 더 업그레이드 하자. 깃허브에 설계된대로 만들어 일단. … 다른 ai 모델도 추가시키고 곳곳에 ai 활용이 가능하게 만들어놔. ai와 완벽한 협업이 가능하게 만들어". 설계 근거 DECISIONS_CURRENT 11-08 AI-STRUCT-CORE의 기본 기능 중 남은 "Wekinator식, CLAP(검색)".
+- 읽은 원문: DECISIONS_CURRENT 11-08 AI-STRUCT-CORE 줄 · archive 28 후보 표(CLAP·Wekinator형 줄, P2·P4) · AI_MODELS_IMPLEMENTATION_20261116 · 식 노드·자유 코드 노드 코드 길(types·format·commands·session·control-graph·sim-live·inspector) · 마이크 입력(MIC-INPUT-01) 모양.
+- **배운 대응 노드**(노드 도구 목록 'wek' · Mapper 자리 · 입력 x·y → 출력 하나): 시연 패드(마우스·화살표 키)를 입력으로 잇기 → 자리마다 "출력 목표" + 예 기록 → 학습(kNN·선형 회귀·작은 MLP — 순수 TS, 시드 고정) → 결과 바퀴가 배운 값을 계산(`controlAt`). 예·방식·**학습 결과(정규화 범위·가중치)가 작품 안 숫자** — 예 표에서 숫자 고치기·지우기, 가중치 글 직접 고치기, 대응 표(보기). 모든 바꿈 = 새 명령 `node.wek.set` 한 번 = 실행 취소 한 칸 · 예가 바뀌면 학습 결과는 빠지고 0을 냄(다시 학습).
+- 시연 패드 입력 노드(source · external-read · 태그로 축) + 바깥 입력 장부를 한 함수로(`loop/external-inputs.ts` — App.tsx가 줄줄이 부르던 것을 옮김, App 130바이트 줄어듦).
+- **소리 찾기**(`loop/sound-search.ts`): 실제로 잰 특징(밝기 = 무게중심 · 음량 · 소리 있는 길이 · 초당 시작점 · YIN 음높이 · 스펙트럼 평탄도) + 낱말 규칙 표(한·영, "아주" = 무게 2, 못 알아들은 말은 돌려줌) → 백분위 순위 + 이유. 엔진 이름 "특징 검색 · CLAP 아님". 진짜 CLAP는 다리 계약(`CLAP_BRIDGE`, 127.0.0.1)만 — 요청표 N?. 화면 입구는 갈래 C 몫(공개 함수: `searchSounds`·`soundFeatures`·`parseSoundQuery`·`indexMusicCandidates`).
+- 시험: 단위 `wek-learn.test.ts` 10(세 방식 실제 학습 · XOR은 선형 실패·MLP 성공 · 결정적 · 고치기 고리 · 가중치 직접 고치기 · 검사 · 저장·다시 열기 · 명령 거절 · 실행 취소 · 결과 계산), `sound-search.test.ts` 3, 세 길 동등성(equivalence)에 새 명령 · CLI capabilities 목록에 새 명령(목록 갱신) · e2e `wek.spec.ts`(패드 잇기 → 마우스 자리 예 3개 → 학습 → 움직이면 값 보기 노드가 배운 값 → 예 지우고 다시 학습 → 실행 취소 두 번 → 키보드 대안).
+- Philosophy fit: 말로 설명하기 어려운 "이렇게 움직이면 이런 값"을 예로 보여 주는 새 창작 길(점수로 거르지 않음 — 사람이 고른 예만) · 학습 결과까지 숫자로 뜯고 고침 · 실제/자리표시자 구분(규칙 특징 검색을 CLAP라 부르지 않음). 줄인 것 없음.
+
+
 ## 11-16 묶음 합침 — 시퀀서 디자인 · 남은 R4 · AI 모델 · 외부 앱 탭 (브랜치 `claude/r4-next-20261116`, `claude/music-pro` 위)
 사용자 원문(11-16 07:41): "최신 작업 브랜치에서 이미 끝난 부분을 확인하고, 아래 네 가지를 이어서 진행해 … 실제 동작을 검증한 결과를 Draft PR에 기록해. main 병합은 보류해."
 - 네 갈래(서브에이전트 병렬, worktree마다 하나 · stash 금지 · 화면 시험 포트 CW_PW_PORT로 분리) → 메인이 합침. 각 갈래의 자세한 절은 아래.
