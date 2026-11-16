@@ -57,7 +57,7 @@ export function totals(rs: readonly RealReport[]) {
   return { tasks: rs.length, succeeded: done.length, successRate: rs.length ? done.length / rs.length : 0, repairsTotal: rs.reduce((a, r) => a + r.repairs, 0), fixedByRepair: done.filter((r) => r.repairs > 0).length, msAvg: rs.length ? Math.round(rs.reduce((a, r) => a + r.ms, 0) / rs.length) : 0 }
 }
 
-async function main(argv: string[]) {
+export async function main(argv: string[]) {
   const arg = (k: string) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined }
   const model = arg('--model')
   if (!model) { console.error('사용법: node tools/ai-real-run.ts --model <Ollama 모델 | cli:claude | cli:codex> [--tasks a,b] [--world 구조.json] [--tries 3] [--out 폴더]'); process.exit(2) }
