@@ -1,6 +1,16 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## #112 BLEND-EMBED-01 갈래 C — 매체 잇기·솔라펑크 예제·#111 .blend 근거·오디오 독립 (브랜치 `claude/blend-link`)
+사용자 원문(11-17 08:52): "… #111의 `.blend` 첨부도 같은 분석 경로에 연결해 … 시퀀서 박으로 Geometry Nodes 입력을 움직이고, 3D에서 계산된 값을 다시 신스 파라미터에 연결하는 예제도 하나 만들어줘 … 3D 계산이 늦어져도 오디오가 계속 도는지 확인".
+- 잇기 계층 `app/src/loop/blend-link.ts`: 앱 제어 신호(시퀀서 트랙 박 봉우리 `stepEnvelope` · 바깥 0..1 값) → 범위 맵퍼 → GN 인터페이스 입력 `set-interface` + `evaluate`(blend-sidecar.ts 계약). **한 번에 하나만 날아가고 그사이 값은 마지막 것만**(coalesce) · 답이 오래 안 오면(staleMs) 막히지 않고 다음을 보냄 · 낡은 세대·먼저 보낸 요청의 늦은 답은 버림 · 3D 대표 값(Measure) → 음악 모듈 파라미터를 **연주 값**(`musicPerformCopy` → `transport.update`; 작품 문서·Undo 기록은 그대로).
+- 예제 `app/src/loop/solarpunk-example.ts`: 킥 박 → 'CW_Branches'.'Spread' → 가지 면적 → FM 베이스 '변조 지수'. 시험 .blend 이름(사이드카 갈래 A와 맞출 것): 물체 Branches · 모디파이어 GeometryNodes · 그룹 CW_Branches · 입력 Spread. 시작 카드 외부 앱 예제 묶음에 '내장 Blender 예제 · 솔라펑크 가지' 단추(`onBlendExample` 없으면 `blendWhy` 이유와 함께 꺼짐 — App 고리는 갈래 B/합칠 때).
+- #111 연결: `ref-analyze-project.ts`에 `deps.blend`(사이드카 read → `BlendScene`) → `ref-analyze-blend.ts blendEvidence`(graph·modulation, grade structure, 없는 자료·지원 안 하는 소켓은 notRead) · 실행기 없으면 지금처럼 파일별 이유.
+- 시험: 단위 `blend-link.test.ts` 8(맵퍼·박 봉우리·양방향·2초 지연 coalesce·늦은 답 버림(돌연변이로 시험이 무는지 확인)·다른 .blend 두 벌 → 근거 다름·실행기 없음 이유) · e2e `blend-link.spec.ts`(@realtime, 진짜 Chromium 음악 엔진 + **느린 가짜 사이드카** 평가 2초): 9초 재생 동안 음 적용 > 40 · 놓침 0 · 화면 바퀴 막힘 없음 · 3D 요청은 3~6번만(합침 > 100) · 엔진 FM 지수 = 마지막 Spread의 면적 · 문서 값 그대로.
+- 남은 것: 실제 내장 Blender로 같은 흐름(갈래 A 사이드카 + 메인 Windows 실측) · App에서 예제 단추·잇기 계층 고리(갈래 B 노드와 합칠 때) · 공통 시간표 Blender 프레임 실행기 대신 왕복 추정(±RTT/2, `estimatedErrorMs`)만 씀.
+- 읽은 원문: 이슈 #112 전문 · blend-sidecar.ts · comp-executors.ts(외부 실행기·정확도 규칙) · ref-analyze-project.ts · music-transport.ts(play·update·heardTick) · music-edit.ts(setModuleParam·templateMusic) · music.ts(DIV_TICKS).
+- Philosophy fit: 매체 양방향(소리 ↔ 3D, 어느 쪽도 주인 아님) · 3D 값은 실제 평가에서만(가짜 사이드카는 시험 전용 이름) · 연주 값은 작품 문서를 몰래 바꾸지 않음 · 근거는 structure/notRead로 정직하게. 줄인 것 없음.
+
 ## REF-ATTACH-01(#111) 갈래 B — 참고 자료 분석(사진·영상·프로젝트 → 근거) (브랜치 `claude/ref-analyze`)
 사용자 원문(11-17 08:24): "글과 함께 사진·영상·기존 프로젝트를 여러 개 첨부하면, AI가 각 자료의 실제 내용을 참고해서 새 작품 초안을 만들게 해줘 … '사진의 색감은 입자에, 영상 4~10초의 떨림은 리듬에, Max 패치의 변조 구조는 소리에 써줘'가 한 요청에서 돼야 해."
 - 읽은 원문: Issue #111 본문 전체 · 공통 계약 `ref-evidence.ts` · maxpat-analyze/maxpat-source/maxpat-capability/maxpat-candidates 머리말·형 · toe-source·blend-source 머리말 · model/format·types(Project) · vite.config CSP·tools/csp.test.
