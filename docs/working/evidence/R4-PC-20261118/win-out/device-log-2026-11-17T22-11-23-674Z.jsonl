@@ -1,0 +1,11 @@
+{"t":1794953483674,"kind":"start","pid":53604,"platform":"win32"}
+{"t":1794953483962,"kind":"note","note":{"kind":"picture-port","port":7421,"ok":false,"inUse":true,"error":"TouchDesigner 화면 받기(포트 7421)를 열 수 없습니다: listen EADDRINUSE: address already in use 127.0.0.1:7421"}}
+{"t":1794953484094,"kind":"note","note":{"kind":"library-read","ms":1,"bytes":296,"ok":true,"hasError":false,"missing":1,"test":true}}
+{"t":1794953484095,"kind":"note","note":{"kind":"recovery-probe","prompt":true,"ok":true,"dirty":true,"nodes":9}}
+{"t":1794953484383,"kind":"state","stream":"blender-picture","state":"string"}
+{"t":1794953484390,"kind":"frame-first","stream":"blender","meta":{"width":960,"height":542,"seq":1}}
+{"t":1794953514402,"kind":"frame-rate","stream":"blender","frames":284,"seconds":30.012}
+{"t":1794953544480,"kind":"frame-rate","stream":"blender","frames":275,"seconds":30.078}
+{"t":1794953574503,"kind":"frame-rate","stream":"blender","frames":281,"seconds":30.023}
+{"t":1794953604509,"kind":"frame-rate","stream":"blender","frames":281,"seconds":30.005}
+{"t":1794953634558,"kind":"frame-rate","stream":"blender","frames":281,"seconds":30.049}
