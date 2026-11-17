@@ -1,6 +1,15 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## WIN-KIT-01 — R4 Windows 실행본 실측 세트 (사용자 11-17 07:59 "나머지 r4 작업 병렬로 … r4를 끝내는걸 목표로" · 브랜치 `claude/win-kit`)
+- 대상 CW-107·CW-203·CW-204·CW-207·CW-405·PK-05·CW-906·PK-19(R4_TALLY 원문 남은 조건 그대로). 모양은 DEVICE-KIT-01과 같음 — PowerShell 세트 `integrations/win-kit/`(setup·port·crash·library·display·verdict) + 판정기 `app/tools/win-verdict.ts`(PASS/FAIL/NO-DATA/NEEDS-MANUAL, 기록 없으면 PASS 아님) + 순서 문서 `WIN_KIT_20261117.md`.
+- 앱 쪽(모두 `CW_DEVICE_LOG`가 켜진 실행본에서만): `desktop/win-kit.cjs`(라이브러리 읽기·쓰기 시간·오류 기록 · `CW_WIN_KIT_LIBRARY` 시험 라이브러리 · 대량 저장은 `bulk-probe-*` 따로 · 그림 포트 점유·상태·중복 실행 기록) · 화면 "Windows 실측" 묶음(`win-probe.ts`·`win-probe-panel.tsx`: 화면 점검·프레임 10초·저장소 부족 흉내·대량 저장·검색) · 복구 물음 기록 한 줄(`recovery-ui.tsx`). 보통 실행에서는 단추 없음·`cw:win-kit-bulk`는 `{status:'off'}`·라이브러리 자리 그대로.
+- 원본 보호: 새 작업 폴더 + 별도 프로필(`--user-data-dir`) + 시험 라이브러리만 · 강제 종료는 그 프로필 경로로 켠 프로세스만 · 실제 디스크 채우기 안 함(localStorage만 — 한계로 문서에 적음).
+- 시험: `win-verdict.test.ts` 9 · `win-probe.test.ts` 5 · `desktop/win-kit.test.cjs` 4 · `e2e/win-probe.spec.ts` 2 + 관련 device-probe·recovery·external e2e 함께 9 통과 · 전체 vitest 2,071 · outside(node+python) 통과 · 타입 0. 바뀐 기존 시험(약화 아님): `device-probe.spec` 기록을 picture-probe만 거름(같은 기록에 복구 물음 줄이 생김) · `shell.test.cjs` QUIET_CHANNELS에 `cw:win-kit-bulk`(connections 안 부름) · `responsibility.test.ts` 시험 전용 localStorage 열쇠 2개 등록(작품 데이터 아님 — 작품 데이터 7 그대로). 전체 e2e(`playwright test` 전부)는 이 갈래 지시대로 돌리지 않음 → 병합 전 전체 `npm run check` 필요.
+- ASSUMPTION(Claude): 문턱 숫자(프레임 p95 ≤ 2×주기·드롭 ≤ 5%·힙 ≤ 50MB · 대량 쓰기·읽기 ≤ 3초·해석 ≤ 1초·검색 ≤ 50ms · 사칭 끊기 ≤ 4초 · 캔버스 배율 ±5%) — 원문은 "실측"만 말함, `LIMITS` 한 곳.
+- 읽은 원문: 부모 지시 전문(사용자 11-17 07:59 원문) · `R4_TALLY_20261114.md` 해당 8줄 + 4절 CW-207 메모 · `DEVICE_KIT_20261116.md` 전체 · `desktop/device-log.cjs`·`library-store`·`connections-picture.cjs`(PORT-TOKEN) · `recovery-ui.tsx` · `e2e/pk19*`·`cw906*` 도달 검사 · `shell.test.cjs`·`responsibility.test.ts`.
+- 남은 것: 사용자 PC에서 메인이 돌리기 · 사람 칸 11개(USER_ACTION_QUEUE N?) · CW-207 진짜 TD 문법(이 세트 밖) · PK-19 디자인 승인(사용자).
+- Philosophy fit: 넓힘 — 기기 항목을 "해 봤다"가 아니라 기록으로 판정(정직한 추출과 같은 기준) · 원본·되돌리기 보호를 실제 강제 종료·손상 라이브러리로 확인. 줄인 것 없음 — 측정 단추는 시험 실행본에만(보통 화면 조작 비용 0), 창작 경로는 그대로.
 ## ① AI가 작품을 짓기 — PD-02·CW-702·PD-07·CW-704·PK-12 (사용자 11-16 21:59 "R4 중에서도 핵심적인 기능부터" · 브랜치 `claude/ai-build`)
 - 한 문장 → 작품 구조: 화면의 구조 제안 경로(`panels.tsx proposePlan`)가 `loop/ai-build.ts buildRequest`로 AI에게 **작품 그래프 + 식 문법(sum·fold) + 바깥 세계**(`ai-world.ts describeWorld` — TD·Blender·Max·Live에서 실제로 받은 구조의 연결 상태·값·범위만, 지어내지 않음)를 보냄. 프롬프트(`desktop/connections.cjs`)에 read/send 단계·매체 순서 없음·앱이 없으면 앱 안 계산 또는 unable 규칙 한 줄.
   - Live 값 `read` → 실제 외부 입력 노드(`liveInputNode`) · TD/Blender/Max `send` → **실행하지 않는 제안**(PK-18, 사람이 잇기로 만듦) · 받은 구조에 없는 경로는 거절(hallucinated-node) · 앱이 안 이어졌으면 not-offered.
