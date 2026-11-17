@@ -9,6 +9,7 @@
 - 분석기 자리 `app/ref-analyze-port.ts`(`ANALYZER`): 갈래 B가 합칠 때 `analyzeRef`로 바꿈. 지금 기본: 르네트 테이블 .cw.json 그래프만 실제로 읽음(구조) · 사진·영상·Max·TD·Blender는 '분석기 없음'(지어내지 않음).
 - 시험: 단위 `ref-attach.test.ts` 6 · e2e `ref-attach.spec.ts` 2(고르기+끌어 놓기 5개 → 같은 이름 구분 → 빼기 → 실패·미지원 파일별 → 확인 → 읽은 것만 요청에 · 2000자 안 / 글만 회귀).
 - Philosophy fit: 글만 경로 그대로 두고 자료를 더하는 길만 넓힘 · 원본 읽기만 · 읽지 못한 것은 이유와 함께 빠진다고 말함(지어내지 않음). 줄인 것 없음.
+- **11-17 09:11 이어받음(08:52 중단 뒤)**: 중단 전 작업을 WIP 커밋 → 갈래 B(`claude/ref-analyze` ce01cd0) 합침 → `ANALYZER` = 진짜 `analyzeRef`(사진 픽셀·영상 프레임·소리·르네트/Max 구조). 고친 결함 둘: ① 렌더 뒤 효과가 `listRef = list`로 옛 목록을 되써서 그사이 들어온 분석 결과가 사라져 항목이 "읽는 중"에 멈추던 것(listRef를 진실로) ② 근거 글 상한에서 앞 자료(근거 많은 영상)가 몫을 다 써 뒤 자료(프로젝트)가 통째로 빠지던 것(자료마다 같은 몫). e2e는 갈래 B의 통제된 실제 자산으로 다시 씀(따뜻한 사진·4~10초 떨림 영상·르네트 작품·깨진 작품·TD 파일) + 읽는 중 빼기 → 늦은 결과가 요청에 안 섞임 시험 추가. 시험: 단위 6 · e2e 3 · 관련 e2e(smoke·external-examples·ai-loop·ref-analyze) 26/26(첫 실행 25/26 — 다른 갈래 부하 중 1개 흔들림, 다시 돌려 통과·어느 시험인지 못 잡음).
 ## REF-ATTACH-01(#111) 갈래 B — 참고 자료 분석(사진·영상·프로젝트 → 근거) (브랜치 `claude/ref-analyze`)
 사용자 원문(11-17 08:24): "글과 함께 사진·영상·기존 프로젝트를 여러 개 첨부하면, AI가 각 자료의 실제 내용을 참고해서 새 작품 초안을 만들게 해줘 … '사진의 색감은 입자에, 영상 4~10초의 떨림은 리듬에, Max 패치의 변조 구조는 소리에 써줘'가 한 요청에서 돼야 해."
 - 읽은 원문: Issue #111 본문 전체 · 공통 계약 `ref-evidence.ts` · maxpat-analyze/maxpat-source/maxpat-capability/maxpat-candidates 머리말·형 · toe-source·blend-source 머리말 · model/format·types(Project) · vite.config CSP·tools/csp.test.

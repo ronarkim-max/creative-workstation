@@ -17,5 +17,8 @@ export function aiNewPlan(request: string, refs: readonly AnalyzedRef[] = [], id
   if (!refs.length) return { id, text: base }
   const head = `${base}\n참고 자료에서 읽은 근거(파일에서 잰 값 · 원본 구조 · 추정을 구분 — 자료 이름은 사진 1·영상 1·프로젝트 1처럼 요청과 같음):\n`
   // 근거 글은 다리 상한 안에서 줄임(자세한 근거는 refs로 — 계획 갈래가 graph 쪽으로 실을 수 있음)
-  return { id, text: head + evidenceDigest(refs, Math.max(200, AI_INSTRUCTION_MAX - head.length - 20)), refs: [...refs] }
+  // 자료마다 같은 몫 — 앞 자료(근거가 많은 영상)가 상한을 다 써서 뒤 자료가 통째로 빠지지 않게
+  const room = Math.max(200, AI_INSTRUCTION_MAX - head.length - 20), share = Math.max(120, Math.floor(room / refs.length) - 1)
+  const body = refs.map((r) => evidenceDigest([r], share)).join('\n')
+  return { id, text: head + (body.length > room ? body.slice(0, room) : body), refs: [...refs] }
 }

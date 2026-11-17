@@ -13,8 +13,8 @@ const REF_ACCEPT = 'image/*,video/*,.cw.json,.json,.maxpat,.maxhelp,.amxd,.toe,.
 
 export function useRefAttach(analyze: RefAnalyzer = ANALYZER) {
   const [list, setList] = useState<RefList>(emptyRefList)
+  // listRef가 진실: 바꿀 때마다 같이 고침(렌더 뒤 효과로 listRef = list를 하면 그사이 들어온 분석 결과를 옛 목록으로 덮어 결과가 사라짐 — e2e에서 '읽는 중'에 멈추던 것)
   const listRef = useRef(list)
-  useEffect(() => { listRef.current = list }, [list])
   const files = useRef(new Map<string, File>()), ctrl = useRef(new Map<string, AbortController>())
   const run = useCallback((it: RefItem) => {
     const f = files.current.get(it.attachment.id); if (!f) return

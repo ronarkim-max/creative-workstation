@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 3,
+  "id": "seed-sensor-mapper-two-media",
+  "name": "참고 작품",
+  "composition": {
+    "nodes": {
+      "node-result": {
+        "id": "node-result",
+        "kind": "output",
+        "label": "Result",
+        "mock": true,
+        "effects": [
+          "device-output"
+        ],
+        "ports": [
+          {
+            "id": "audio",
+            "label": "Audio",
+            "direction": "in",
+            "domain": "audio",
+            "accepts": "multi",
+            "combine": "audio-sum"
+          },
+          {
+            "id": "image",
+            "label": "Image",
+            "direction": "in",
+            "domain": "image",
+            "accepts": "single"
+          }
+        ],
+        "params": [],
+        "feedthrough": []
+      }
+    },
+    "nodeOrder": [
+      "node-result"
+    ],
+    "edges": {},
+    "edgeOrder": []
+  },
+  "layout": {
+    "nodes": {
+      "node-result": {
+        "x": 900,
+        "y": 400
+      }
+    }
+  }
+}

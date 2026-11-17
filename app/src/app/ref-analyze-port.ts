@@ -1,11 +1,12 @@
 /**
- * REF-ATTACH-01(#111) 갈래 A — 분석기 자리. 갈래 B가 `app/src/loop/ref-analyze.ts`의 `analyzeRef(file, attachment, signal)`을 만들면
- * 합칠 때 `ANALYZER`를 그것으로 바꾼다(이 파일 한 줄). 그때까지 기본 분석기는 정직하게:
+ * REF-ATTACH-01(#111) 갈래 A — 분석기 자리. 11-17 갈래 B(`app/src/loop/ref-analyze.ts` analyzeRef)와 합침 → `ANALYZER`가 진짜 분석기.
+ * `defaultAnalyzer`(옛 자리 — 시험·대체용)는 정직하게:
  * - 르네트 테이블 프로젝트(.cw.json): 저장된 그래프(노드·연결)를 실제로 읽음(구조 = 원본의 사실) — 내용이 맞지 않으면 'failed'
  * - 사진·영상·Max·TouchDesigner·Blender: '분석기 없음'으로 쓸 수 없음(지어내지 않음)
  * 원본은 읽기만(File.text). 첨부 안 스크립트는 실행하지 않는다.
  */
 import type { AnalysisStatus, Evidence, RefAttachment } from '../loop/ref-evidence.ts'
+import { analyzeRef } from '../loop/ref-analyze.ts'
 
 export type RefAnalyzer = (file: File, attachment: RefAttachment, signal: AbortSignal) => Promise<AnalysisStatus>
 
@@ -32,5 +33,5 @@ export const defaultAnalyzer: RefAnalyzer = async (file, a, signal) => {
   return { state: 'unsupported', why: `${what} 분석기가 아직 없어요` }
 }
 
-/** 지금 쓰는 분석기 — 갈래 B 합칠 때 `analyzeRef`로 바꿈 */
-export const ANALYZER: RefAnalyzer = defaultAnalyzer
+/** 지금 쓰는 분석기 — 갈래 B(ref-analyze.ts, 실제 픽셀·프레임·소리·Max/르네트 구조 읽기)를 씀. defaultAnalyzer는 시험·대체용으로 남김 */
+export const ANALYZER: RefAnalyzer = (file, a, signal) => analyzeRef(file, a, signal)

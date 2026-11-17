@@ -77,6 +77,9 @@ describe('REF-ATTACH-01 첨부 목록', () => {
     expect(withRef.text).toContain('주된 색 #ff0000')
     // 근거가 많아도 데스크톱 다리 상한(2000자) 안
     const big = Array.from({ length: 12 }, (_, i) => ({ ...usableRefs(list)[0]!, attachment: { ...usableRefs(list)[0]!.attachment, id: `r${i}`, ordinal: i + 1 }, status: { state: 'ok' as const, notRead: [], evidence: Array.from({ length: 8 }, (_, j) => ({ id: `e${i}-${j}`, attachmentId: `r${i}`, feature: 'palette', grade: 'measured' as const, summary: '긴 설명 '.repeat(20), data: {}, method: '시험' })) } }))
-    expect(aiNewPlan('x', big, 3).text.length).toBeLessThanOrEqual(AI_INSTRUCTION_MAX)
+    const t = aiNewPlan('x', big, 3).text
+    expect(t.length).toBeLessThanOrEqual(AI_INSTRUCTION_MAX)
+    // 자료마다 같은 몫: 앞 자료가 근거를 많이 가져도 마지막 자료(12번째)가 글에서 빠지지 않음(e2e에서 영상 근거가 프로젝트를 밀어내던 것)
+    for (let i = 1; i <= 12; i++) expect(t).toContain(`[image ${i} · a.png]`)
   })
 })
