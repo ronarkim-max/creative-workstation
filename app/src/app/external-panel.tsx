@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { maxFileTab } from './maxpat-file-taker.tsx'
+import { BlendImportRow } from './blend-gn-editor.tsx'
 import { externalError } from './external-error.ts'
 import { tdQualityStore, type TdQuality } from '../loop/td-structure.ts'
 import { editLinks, useLinks } from './links-doc.ts'
@@ -127,6 +128,7 @@ export function ExternalPanel({ store }: { store: DocumentStore }) {
     {bridge?.mcpBuild && <McpBuildRow />}
     <PictureProbeButton />
 
+    <BlendImportRow store={store} />
     <div className="control-row td-link">
       <span>Max 패치 파일(.maxpat)</span>
       <button title="구조 화면에 'Max 파일' 탭을 열어요 — 파일에서 생성 관계를 읽어 작품에 넣기(Max가 켜져 있지 않아도 됨 · 원본은 읽기만)" onClick={() => maxFileTab.open()}>Max 파일에서 원리 읽기</button>
