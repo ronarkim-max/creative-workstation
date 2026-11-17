@@ -51,6 +51,11 @@ export function gpuName(): string | null {
   } catch { return null }
 }
 
+/** 가린 것의 이름(태그.클래스). SVG의 className은 글이 아니라 SVGAnimatedString이라 class 속성으로 읽는다 — 실측(2026-11-17)에서 "path.[object SVGAnimatedString]"으로 찍혀 무엇이 가렸는지 알 수 없었음 */
+export function coverLabel(at: Pick<Element, 'tagName' | 'getAttribute'>): string {
+  return `${at.tagName.toLowerCase()}.${(at.getAttribute('class') ?? '').slice(0, 30)}`
+}
+
 /**
  * 보이는 조작(단추·입력·고르기 칸·펼침)마다 화면 안에 있고 가려지지 않는가 — e2e/pk19-access.spec.ts reachProblems와 같은 규칙
  * (칸 안에서 스크롤로 밀려 있으면 꺼내 본 뒤 원래대로 돌려 놓음). 조작 이름은 시험 기록에 앞 40자만(화면 글).
@@ -72,7 +77,7 @@ export function reachProblems(root: ParentNode = document): string[] {
     const r = el.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
     if (!at || at === el || el.contains(at) || at.contains(el)) return null
     if (el instanceof HTMLInputElement && el.type === 'file' && el.closest('label')?.contains(at)) return null
-    return `${at.tagName.toLowerCase()}.${String((at as HTMLElement).className?.toString?.() ?? '').slice(0, 30)}`
+    return coverLabel(at)
   }
   const els = [...root.querySelectorAll('.workstation :is(button, input, select, textarea, summary, [role=button], [role=slider], [tabindex="0"])')].filter(shown)
   const saved = new Map<Element, [number, number]>()

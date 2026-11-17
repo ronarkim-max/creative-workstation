@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bulkLibrary, frameStats, quotaProbe, refreshBudget, searchTimes, QUOTA_JUNK, QUOTA_TEST_KEY } from './win-probe.ts'
+import { bulkLibrary, coverLabel, frameStats, quotaProbe, refreshBudget, searchTimes, QUOTA_JUNK, QUOTA_TEST_KEY } from './win-probe.ts'
 import { createSeedProject } from '../model/seed.ts'
 import { serializeProject } from '../model/format.ts'
 import { AUTOSAVE_KEY } from './recovery.ts'
@@ -21,6 +21,12 @@ function quotaStorage(limit: number): Storage {
 }
 
 describe('WIN-KIT-01 win-probe', () => {
+  it('coverLabel: SVG처럼 className이 글이 아닌 요소도 class 속성으로 이름을 냄(실측에서 "[object SVGAnimatedString]"으로 찍힌 결함)', () => {
+    const svgPath = { tagName: 'path', className: { baseVal: 'react-flow__edge-interaction', toString: () => '[object SVGAnimatedString]' }, getAttribute: (k: string) => (k === 'class' ? 'react-flow__edge-interaction' : null) }
+    expect(coverLabel(svgPath)).toBe('path.react-flow__edge-interaction')
+    expect(coverLabel({ tagName: 'DIV', getAttribute: () => null })).toBe('div.')
+    expect(coverLabel({ tagName: 'BUTTON', getAttribute: () => 'x'.repeat(50) })).toBe(`button.${'x'.repeat(30)}`)
+  })
   it('frameStats: 분위수·끊김(한 장 넘게 건너뜀)·비율', () => {
     const s = frameStats([...Array(95).fill(16.7), 40, 40, 40, 40, 100], 1000 / 60)
     expect(s.frames).toBe(100); expect(s.drops).toBe(5); expect(s.dropRatio).toBe(0.05); expect(s.longest).toBe(100); expect(s.p50).toBe(16.7)

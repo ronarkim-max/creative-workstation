@@ -22,9 +22,10 @@ Start-Process -FilePath '$AppExe' -ArgumentList '--user-data-dir="$(Join-Path $W
 "@ | Set-Content -LiteralPath (Join-Path $Work 'launch.ps1') -Encoding UTF8
 # CW-107: 손상 파일(열기 창으로 엶 — 지금 작품이 그대로인지 사람이 봄)
 $a = Join-Path $Work 'assets'
-Set-Content -LiteralPath (Join-Path $a 'broken-truncated.cw.json') -Value '{"kind":"creative-workstation-project","version":1,"composition":{"nodes":{' -Encoding UTF8
+# 잘린 것·종류가 다른 것은 BOM 없이(BOM이 붙으면 둘 다 "JSON이 아님"으로만 걸려 시험 뜻이 흐려짐 — 실측 2026-11-17)
+[IO.File]::WriteAllText((Join-Path $a 'broken-truncated.cw.json'), '{"kind":"creative-workstation-project","version":1,"composition":{"nodes":{', (New-Object Text.UTF8Encoding($false)))
 Set-Content -LiteralPath (Join-Path $a 'broken-garbage.cw.json') -Value ([string]::new([char]0x2591, 64)) -Encoding UTF8
-Set-Content -LiteralPath (Join-Path $a 'broken-wrong-kind.cw.json') -Value '{"kind":"not-a-project","version":1}' -Encoding UTF8
+[IO.File]::WriteAllText((Join-Path $a 'broken-wrong-kind.cw.json'), '{"kind":"not-a-project","version":1}', (New-Object Text.UTF8Encoding($false)))
 [IO.File]::WriteAllBytes((Join-Path $a 'broken-binary.cw.json'), [byte[]](0..255))
 # 사람 확인 칸(전부 비어 있음 — 눈으로 본 뒤 true/false). 판정기는 빈 칸을 PASS로 치지 않음.
 $manual = [ordered]@{ checks = [ordered]@{} }

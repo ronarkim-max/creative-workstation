@@ -59,3 +59,17 @@ test('포트 잡힘(CW-207): 화면 받기 시작 실패를 포트·사용 중�
   assert.equal(log.notes[0].inUse, true); assert.equal(log.notes[0].ok, false); assert.equal(log.notes[1].ok, true);
   assert.equal(log.notes[2].state, 'refused:bad-token');
 });
+
+test('키트 스크립트: 앱이 읽는 시험 파일은 BOM 없이 씀 — BOM이 붙으면 library.json이 "읽을 수 없음"이 되어 partial(빠진 것 알림) 시험이 다른 것을 잼(실측 2026-11-17)', () => {
+  const dir = tmp(), store = createLibraryStore(dir);
+  const partial = '{"version":1,"items":[{"id":"m","record":{"projectJson":"@blob:' + '0'.repeat(63) + '1"}}],"externals":[]}';
+  fs.writeFileSync(path.join(dir, 'library.json'), '\uFEFF' + partial);
+  assert.ok(store.read().error); // BOM이 붙은 글: 앱은 망가진 것으로 봄(실기기에서 본 그대로)
+  fs.writeFileSync(path.join(dir, 'library.json'), partial);
+  const r = store.read(); assert.equal(r.error, undefined); assert.equal(r.missing.length, 1); // BOM 없이: 목록은 열리고 빠진 것 1
+  const lib = fs.readFileSync(path.join(__dirname, '..', 'integrations', 'win-kit', 'library.ps1'), 'utf8');
+  assert.ok(!/Set-Content[^\n]*(\$index|library\.json)/.test(lib), 'library.ps1이 library.json을 Set-Content(BOM)로 씀');
+  assert.match(lib, /UTF8Encoding\(\$false\)/);
+  const setup = fs.readFileSync(path.join(__dirname, '..', 'integrations', 'win-kit', 'setup.ps1'), 'utf8');
+  assert.ok(!/Set-Content[^\n]*broken-(truncated|wrong-kind)/.test(setup), 'setup.ps1이 잘린·종류 다른 시험 파일을 BOM으로 씀');
+});

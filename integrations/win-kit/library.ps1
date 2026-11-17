@@ -15,13 +15,15 @@ if ($After) {
   $r | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Work "out\library-$Mode-after.json") -Encoding UTF8
   $r | ConvertTo-Json; return
 }
+# 앱이 읽는 파일은 BOM 없이 쓴다 — Windows PowerShell 5.1의 Set-Content -Encoding UTF8은 BOM을 붙여 JSON.parse가 실패함(실측 2026-11-17: partial이 '빠진 것 알림'이 아니라 '읽을 수 없음'으로 찍힘)
+function Write-NoBom([string]$Path, [string]$Text) { [IO.File]::WriteAllText($Path, $Text, (New-Object Text.UTF8Encoding($false))) }
 if ($Mode -eq 'broken') {
-  Set-Content -LiteralPath $index -Value '{"version":1,"items":[{"id":"x", BROKEN' -Encoding UTF8 -NoNewline
+  Write-NoBom $index '{"version":1,"items":[{"id":"x", BROKEN'
 } else {
   $h = ('0' * 63) + '1'
   $item = '{"id":"winkit-missing","kind":"capture","name":"빠진 작품 파일","nameEdited":false,"folder":"","tags":[],"createdAt":1,"seconds":1,"media":[],"preview":[],"record":{"t":[0,0.1],"wind":[0,0],"speed":[0,0],"gaps":[],"truncated":false,"projectJson":"@blob:' + $h + '","revision":0}}'
-  Set-Content -LiteralPath $index -Value ('{"version":1,"items":[' + $item + '],"externals":[]}') -Encoding UTF8 -NoNewline
-  Set-Content -LiteralPath (Join-Path $lib 'library.json.1234.abcd.tmp') -Value '{"version":1,"items":[{"id":"half' -Encoding UTF8 -NoNewline
+  Write-NoBom $index ('{"version":1,"items":[' + $item + '],"externals":[]}')
+  Write-NoBom (Join-Path $lib 'library.json.1234.abcd.tmp') '{"version":1,"items":[{"id":"half'
 }
 $r = [ordered]@{ kind = 'library-' + $Mode; sha256 = (Get-FileHash -LiteralPath $index -Algorithm SHA256).Hash; at = (Get-Date -Format o) }
 $r | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Work "out\library-$Mode.json") -Encoding UTF8
