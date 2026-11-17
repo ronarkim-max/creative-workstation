@@ -1,6 +1,15 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## R4-PC-20261117 — 사용자 PC 실측(win-kit · audio-kit · 11-16 device-kit 기록) — 실측 기록 · 판정 대기 (사용자 11-18 06:43 "작업 재개해" · 브랜치 `claude/r4-pc`)
+- 한 일: 11-17에 재 둔 기록(win-kit 자동 순서 전부 · 오디오 600초 측정)을 다시 재지 않고 받아 판정 도구로 판정 → `evidence/R4-PC-20261117/`. 항목별 수치는 `R4_TALLY_20261114.md` 맨 끝 7절.
+- 실측이 드러낸 결함 둘(코드로 고침 · 시험 추가): ① 키트 `library.ps1`·`setup.ps1`이 앱이 읽는 시험 파일을 BOM 붙여 씀(Windows PowerShell 5.1) → 부분 쓰기 시험이 "빠진 것 알림"이 아니라 "읽을 수 없음"을 쟀음. BOM 없이 쓰게 고치고 PC에서 다시 잼(빠진 것 1 알아챔 · 파일 그대로). ② 화면 점검이 가린 SVG 요소 이름을 "[object SVGAnimatedString]"으로 찍음 → class 속성으로(`coverLabel`). ②는 이름표만이라 PC 묶음(PC-a9a4c07)은 다시 만들지 않음 — 다음 묶음에 들어감.
+- 도구 판정 FAIL로 남긴 것(문턱·규칙은 손대지 않음): CW-405(296장 < 300 — 문턱 둘이 서로 안 맞음) · CW-906·PK-19(구조 화면 연결선 "가려짐" · 작은 창 467×389 · summary ← resize-edge 1). 고칠 길은 FIX-OR-FEATURE-01대로 사용자에게 물을 것(요청 표 N?).
+- 못 잰 것: CW-207 가짜 연결 · device-kit 나머지(TD·Max·Live 보내기·Blender 고르기) — 포트를 쥔 11-16 실행본 창(이 작업 것이 아님)을 닫는 일이 막힘. CW-406 뽑기/꽂기·청취는 사람.
+- PC 상태: 이 작업이 켠 앱(r4-kit 프로필)은 닫음. 11-16 실행본 창·TD·Max·Blender·사용자 창은 그대로. PC 폴더 `r4-kit\`에 쓰지 않은 `s8.ps1`(포트 시험 — 실행 안 됨)이 남음.
+- 읽은 원문: 부모 지시 전문 · `WIN_KIT_20261117.md` 순서 표 · `R4_TALLY_20261114.md` 4절 해당 줄·7절 · `win-verdict.ts`·`audio-verdict.ts`·`device-verdict.ts` 판정 조건 · `library-store.cjs` read · `integrations/win-kit/*.ps1`.
+- Philosophy fit: 넓힘 — 원본·되돌리기 보호(강제 종료·손상·부분 쓰기)를 실제 Windows 기록으로 확인, FAIL·NO-DATA를 그대로 적음(정직한 추출). 줄인 것 없음 — 문턱·점검 규칙을 통과시키려고 바꾸지 않음.
+
 ## WIN-KIT-01 — R4 Windows 실행본 실측 세트 (사용자 11-17 07:59 "나머지 r4 작업 병렬로 … r4를 끝내는걸 목표로" · 브랜치 `claude/win-kit`)
 - 대상 CW-107·CW-203·CW-204·CW-207·CW-405·PK-05·CW-906·PK-19(R4_TALLY 원문 남은 조건 그대로). 모양은 DEVICE-KIT-01과 같음 — PowerShell 세트 `integrations/win-kit/`(setup·port·crash·library·display·verdict) + 판정기 `app/tools/win-verdict.ts`(PASS/FAIL/NO-DATA/NEEDS-MANUAL, 기록 없으면 PASS 아님) + 순서 문서 `WIN_KIT_20261117.md`.
 - 앱 쪽(모두 `CW_DEVICE_LOG`가 켜진 실행본에서만): `desktop/win-kit.cjs`(라이브러리 읽기·쓰기 시간·오류 기록 · `CW_WIN_KIT_LIBRARY` 시험 라이브러리 · 대량 저장은 `bulk-probe-*` 따로 · 그림 포트 점유·상태·중복 실행 기록) · 화면 "Windows 실측" 묶음(`win-probe.ts`·`win-probe-panel.tsx`: 화면 점검·프레임 10초·저장소 부족 흉내·대량 저장·검색) · 복구 물음 기록 한 줄(`recovery-ui.tsx`). 보통 실행에서는 단추 없음·`cw:win-kit-bulk`는 `{status:'off'}`·라이브러리 자리 그대로.
