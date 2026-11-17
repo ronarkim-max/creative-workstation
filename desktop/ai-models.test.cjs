@@ -98,3 +98,26 @@ test('connections.cjs가 역할 모델로 묻고(가짜 Ollama) · 답에 실제
     assert.equal(c.subscriptionOnlyEnv({ ANTHROPIC_API_KEY: 'k', CW_ALLOW_PAID_API: '1' }).ANTHROPIC_API_KEY, 'k');
   } finally { srv.close(); }
 });
+
+test('CW-707 retryWith: 사람이 누른 구독 CLI로만 그 한 번 · 다른 값 거절 · 고른 기본 모델은 그대로(실제 CLI는 부르지 않음 — PATH 비움)', async () => {
+  delete require.cache[require.resolve('./connections.cjs')];
+  const c = require('./connections.cjs');
+  const seen = [];
+  const srv = http.createServer((req, res) => {
+    if (req.url === '/api/tags') { res.end(JSON.stringify({ models: [] })); return; }
+    let body = ''; req.on('data', (d) => { body += d; }); req.on('end', () => { seen.push(JSON.parse(body).model); res.end(JSON.stringify({ message: { content: '{"summary":"x","steps":[]}' } })); });
+  });
+  await new Promise((r) => srv.listen(11434, '127.0.0.1', r));
+  const oldPath = process.env.PATH;
+  try {
+    for (const bad of ['qwen3:14b', 'api:claude', '', 1]) await assert.rejects(c.askLocalAIPlan({ instruction: '구조', graph: { nodes: [] }, feedback: null, retryWith: bad }), /retryWith must be/);
+    await assert.rejects(c.askLocalAIPlan({ instruction: '구조', graph: { nodes: [] }, feedback: null, extra: 1 }), /AI plan request/); // 다른 열쇠는 여전히 거절
+    assert.equal(seen.length, 0);
+    process.env.PATH = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-nopath-')); // 진짜 claude·codex가 있어도 부르지 않게
+    await assert.rejects(c.askLocalAIPlan({ instruction: '구조', graph: { nodes: [] }, feedback: null, retryWith: 'cli:claude' }), /실행할 수 없어요|실패/);
+    assert.equal(seen.length, 0); // Ollama로 가지 않고 CLI로 갔음
+    process.env.PATH = oldPath;
+    const r = await c.askLocalAIPlan({ instruction: '구조', graph: { nodes: [] }, feedback: null });
+    assert.equal(r.model, c.modelFor('plan')); assert.equal(seen.at(-1), r.model); // 다음 요청은 원래 고른 모델로
+  } finally { process.env.PATH = oldPath; srv.close(); }
+});
