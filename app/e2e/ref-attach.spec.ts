@@ -59,7 +59,7 @@ test('REF-ATTACH-01: 사진·영상·프로젝트를 붙임(고르기 + 끌어 �
   await expect(confirm).toContainText('broken.cw.json'); await expect(confirm).toContainText('scene.toe')
   expect(await page.evaluate(() => (globalThis as unknown as { __asks: unknown[] }).__asks.length)).toBe(0)
   await confirm.getByRole('button', { name: '빼고 만들기' }).click()
-  await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __asks: unknown[] }).__asks.length)).toBeGreaterThan(0)
+  await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __asks: unknown[] }).__asks.length), { timeout: 90_000 }).toBeGreaterThan(0) // 적은 구간(영상 4~10초)을 다시 해독한 뒤 보냄 — 첫 해독과 같은 기다림
   const ins = await page.evaluate(() => (globalThis as unknown as { __asks: { instruction: string }[] }).__asks[0]!.instruction)
   expect(ins).toContain('요청: 사진 1의 색감은 입자에, 영상 1 4~10초의 떨림은 리듬에 써줘')
   expect(ins).toContain('[image 1 · photo.png]'); expect(ins).toMatch(/\[image 1 · photo\.png\] \S+ palette/) // 사진에서 실제로 잰 색
