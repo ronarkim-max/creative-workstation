@@ -106,3 +106,10 @@ export function directiveLine(d: RefDirective, attachments: readonly RefAttachme
   return `${head}${d.span ? ` ${fmtSpan(d.span)}` : ''}${d.features.length ? ` · ${d.features.join('·')}` : ' · 전체'} → ${d.medium ? MEDIUM_KO[d.medium] : d.target}`
 }
 export { KIND_KO, MEDIUM_KO }
+
+/** 분석기에 넘길 구간(사람이 적은 "4~10초") — 자료 id마다. 분석기(ref-analyze deps.spans)가 그 구간만의 근거(…:ask4-10)를 따로 냄 */
+export function spansFor(prompt: string, attachments: readonly RefAttachment[]): Map<string, TimeSpan[]> {
+  const out = new Map<string, TimeSpan[]>()
+  for (const d of parseDirectives(prompt, attachments)) if (d.span) out.set(d.attachmentId, [...(out.get(d.attachmentId) ?? []), d.span])
+  return out
+}

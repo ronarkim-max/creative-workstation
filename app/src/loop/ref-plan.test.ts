@@ -166,3 +166,14 @@ describe('REF-ATTACH-01 수용 조건 4: 검토 → 채택 → 직접 편집 →
     expect(store.getCommittedState().document.composition.nodes[parts.id]).toBeUndefined()
   })
 })
+
+describe('fmFromChains — 진짜 Max 사슬 모양(갈래 B 분석기 출력)', () => {
+  it('세기 변조(인자 없는 *~ · 왼오 출력 중복) vs 주파수 변조 → 다른 식, 둘 다 식으로 읽힘', () => {
+    const am = fmFromChains([['cycle~ 220', '*~', 'dac~'], ['cycle~ 220', '*~', 'dac~'], ['cycle~ 2', '*~', 'dac~'], ['cycle~ 2', '*~', 'dac~']])!
+    const fm = fmFromChains([['cycle~ 3', '*~ 100', '+~ 440', 'cycle~', 'dac~']])!
+    expect(am.source).toBe('sin(2 * pi * 220 * t) * sin(2 * pi * 2 * t)')
+    expect(fm.source).toMatch(/^sin\(2 \* pi \* 440 \* t \+ 33\.3+ \* sin\(2 \* pi \* 3 \* t\)\)$/)
+    expect(am.notRead).toEqual([]); expect(fm.notRead).toEqual([])
+    expect(parseExpr(am.source).ok && parseExpr(fm.source).ok).toBe(true)
+  })
+})

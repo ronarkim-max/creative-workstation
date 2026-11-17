@@ -56,3 +56,27 @@ export function fakePlanAnswer(opts: { uses?: boolean; videoEvidence?: string } 
     ] }),
   })
 }
+
+/**
+ * 가짜 AI(시험용 · 실제 AI 아님)가 **근거 목록만 보고** 지시마다 근거 id 하나를 고름 — 진짜 분석기가 낸 id(예 'video-1:period:ask4-10')에 맞추려고.
+ * 고르는 법: 그 자료 · 지시한 특성 · 지시한 구간과 겹침 · 사람이 적은 구간 근거(ask…)를 먼저. 숫자는 고르지 않음(앱이 넣음).
+ */
+export function pickUses(refs: readonly AnalyzedRef[], directives: readonly import('./ref-evidence.ts').RefDirective[], aliasOf: Partial<Record<string, string>> = { particles: '$parts', rhythm: '$beat', sound: '$voice' }) {
+  const prefer: Record<string, string[]> = { particles: ['palette', 'brightness', 'motion'], rhythm: ['period', 'audio-tempo', 'onsets'], sound: ['modulation', 'expr'] }
+  const uses: { evidence: string; node: string }[] = []
+  for (const d of directives) {
+    const node = d.medium ? aliasOf[d.medium] : undefined; if (!node) continue
+    const r = refs.find((x) => x.attachment.id === d.attachmentId); const s = r?.status
+    if (!s || (s.state !== 'ok' && s.state !== 'partial')) continue
+    const feats = (prefer[d.medium!] ?? []).filter((f) => !d.features.length || d.features.includes(f))
+    const over = (e: Evidence) => !d.span || !e.span || (e.span.from < d.span.to && d.span.from < e.span.to)
+    const cands = s.evidence.filter((e) => feats.includes(e.feature) && over(e)).sort((a, b) => feats.indexOf(a.feature) - feats.indexOf(b.feature) || Number(b.id.includes(':ask')) - Number(a.id.includes(':ask')))
+    if (cands[0]) uses.push({ evidence: cands[0].id, node })
+  }
+  return uses
+}
+/** pickUses로 고른 uses를 붙인 가짜 답(나머지 단계는 fakePlanAnswer와 같음 — 첨부 내용을 모르는 같은 답) */
+export function fakePlanAnswerFor(uses: readonly { evidence: string; node: string }[]): string {
+  const base = JSON.parse(fakePlanAnswer({ uses: false })) as Record<string, unknown>
+  return JSON.stringify({ ...base, uses })
+}

@@ -58,7 +58,11 @@ export function evNumbers(e: Evidence): Record<string, number> {
  * FM(주파수 변조) Δf·sin(2π f_m t) → 위상 변조 지수 I = Δf / f_m (같은 스펙트럼 구조 — 고전 Chowning 관계).
  */
 export function fmFromChains(chains: readonly (readonly string[])[]): { source: string; depth: number; notRead: string[] } | null {
-  const chain = chains.find((c) => c.some((s) => /^cycle~/.test(s.trim()))); if (!chain) return null
+  const SINK = /^(dac~|ezdac~|out~|outlet~?|plugout~|meter~|scope~|number~)$/ // 소리를 내보내기만 하는 끝(구조를 바꾸지 않음 — 못 읽은 것 아님)
+  const head = (s: string) => s.trim().split(/\s+/)[0]!
+  // 1) 한 사슬 안에서 발진기 → 깊이·중심 → 발진기 = 주파수(위상) 변조
+  const fmChain = chains.find((c) => c.filter((s) => head(s) === 'cycle~').length >= 2)
+  const chain = fmChain ?? chains.find((c) => c.some((s) => head(s) === 'cycle~')); if (!chain) return null
   let expr: string | null = null, fm = 0, amp = 1, center: number | null = null, depth = 0
   const notRead: string[] = []
   for (const raw of chain) {
@@ -69,9 +73,20 @@ export function fmFromChains(chains: readonly (readonly string[])[]): { source: 
       expr = `sin(2 * pi * ${r4(fc)} * t + ${I} * ${expr})`; fm = fc; amp = 1; center = null; depth++
     } else if (obj === '*~' && Number.isFinite(n)) amp *= n
     else if (obj === '+~' && Number.isFinite(n)) center = (center ?? 0) + n
-    else notRead.push(raw)
+    else if (obj === '*~' && !fmChain) continue // 인자 없는 *~ = 두 신호 곱(아래 2)에서 다룸
+    else if (!SINK.test(obj!)) notRead.push(raw)
   }
   if (!expr) return null
+  // 2) 인자 없는 *~로 두 발진기 사슬이 만남 = 세기(링) 변조 — 같은 이름의 *~ 뒤가 같은 사슬끼리(ASSUMPTION: 라벨이 같고 뒤가 같으면 같은 상자)
+  if (!fmChain) {
+    const tail = (c: readonly string[]) => { const i = c.findIndex((s) => s.trim() === '*~'); return i < 0 ? null : c.slice(i).join('|') }
+    const t0 = tail(chain)
+    const other = t0 ? chains.find((c) => c[0]!.trim() !== chain[0]!.trim() && tail(c) === t0 && head(c[0]!) === 'cycle~') : undefined // 왼·오 두 출력이 같은 사슬을 두 번 줌 — 머리가 다른 사슬만
+    if (other) {
+      const f2 = Number(other[0]!.trim().split(/\s+/)[1]); const fr = Number.isFinite(f2) ? r4(f2) : 2
+      return { source: `${expr} * sin(2 * pi * ${fr} * t)`, depth: 2, notRead }
+    }
+  }
   return { source: amp !== 1 && depth === 1 ? `${r4(Math.min(1, amp))} * ${expr}` : expr, depth, notRead }
 }
 
