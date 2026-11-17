@@ -12,6 +12,7 @@ import { buildPictureText } from './external-picture.tsx'
 import { AppRunPanel } from './app-run-panel.tsx'
 import { CompSchedulePanel } from './comp-schedule-panel.tsx'
 import { PictureProbeButton } from './device-probe-button.tsx'
+import { WinProbePanel } from './win-probe-panel.tsx'
 
 /** 처음 고르는 값: Mapper Amount가 있으면 그것(전부터의 동작), 없으면 이 작품에서 값이 있는 첫 노드의 첫 값 */
 const DEFAULT_LINK = 'node-mapper/amount'
@@ -127,6 +128,7 @@ export function ExternalPanel({ store }: { store: DocumentStore }) {
     {bridge?.blenderToTd && <BlenderToTdRow />}
     {bridge?.mcpBuild && <McpBuildRow />}
     <PictureProbeButton />
+    <WinProbePanel store={store} />
 
     <BlendImportRow store={store} />
     <div className="control-row td-link">

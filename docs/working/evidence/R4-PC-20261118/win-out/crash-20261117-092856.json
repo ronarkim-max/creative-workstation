@@ -1,0 +1,8 @@
+﻿{
+    "kind":  "crash",
+    "killedAt":  "2026-11-17T09:28:35.7041478+09:00",
+    "killed":  4,
+    "leftAfterKill":  0,
+    "mainProcessesAfterDuplicate":  1,
+    "windowsAfterDuplicate":  1
+}

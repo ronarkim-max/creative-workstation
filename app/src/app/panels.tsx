@@ -17,6 +17,8 @@ import { resolveAIGroup, type AIGroupId } from './ai-groups.ts'
 import { routeContext, routeProposal } from './ai-routes.ts'
 import { AI_APPLY_SETTINGS, aiApplyMode, type AIApplySetting } from '../loop/ai-apply-policy.ts'
 import { planWithRepair, repairSummary } from '../loop/ai-plan.ts'
+import { RetryOfferBar } from './ai-retry-offer.tsx'
+import { retryOfferFor, type RetryCli, type RetryOffer } from './ai-retry.ts'
 import { buildRequest, worldNow } from '../loop/ai-build.ts'
 import { webglCompiler } from './webgl-compile.ts' // ① AI 짓기: 바깥 세계·코드 관찰·Live 읽기/보내기 제안
 import { firstPassingSignatures, planGroups } from '../loop/ai-invent.ts'
@@ -121,7 +123,8 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     else { setPending({ proposal, target: store, description: `${description}\n(바로 적용하려 했지만 ${r.status === 'failed' ? r.error.message : r.message} — 검토해 주세요)`, runId }); aiRuns.mark(runId, 'in-review', '바로 적용이 막혀 검토로') }
   }
   // CW-702: 구조 제안(노드 더하기·잇기·값). 답은 믿지 않는 입력 — ai-plan.ts가 검사·ID 생성, 틀리면 문제를 다시 주고 한 번 더(상한 2)
-  const proposePlan = async (override?: string) => {
+  const [retry, setRetry] = useState<RetryOffer | null>(null)
+  const proposePlan = async (override?: string, retryWith?: RetryCli, retryOf?: string) => {
     const bridge = window.creativeConnections, text = override ?? (context ? contextInstruction : instruction)
     if (!bridge?.askLocalAIPlan || aiBusy || busyRef.current || pending || !text.trim()) return
     busyRef.current = true
@@ -134,10 +137,11 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
       const req = buildRequest(base, evidence, worldNow(), webglCompiler()), graph = req.graph
       let model: string | null = null, boundary: AIBoundary | null = null
       const t0 = Date.now()
-      const r = await planWithRepair(async (feedback) => { const a = await bridge.askLocalAIPlan!({ instruction: text, graph, feedback }); model = a.model; boundary = a.boundary ?? null; return a.content }, base, 3, undefined, req.observe, localAIError, req.parse)
+      const r = await planWithRepair(async (feedback) => { const a = await bridge.askLocalAIPlan!({ instruction: text, graph, feedback, ...(retryWith ? { retryWith } : {}) }); model = a.model; boundary = a.boundary ?? null; return a.content }, base, 3, undefined, req.observe, localAIError, req.parse)
       // CW-706 run manifest: 한 요청 = 한 줄(모델·경계·부름·시도·멈춘 이유·시간). 토큰은 다리가 모름
-      const runId = aiRuns.add({ at: t0, kind: 'plan', instruction: text, model, boundary, calls: r.calls, attempts: attemptRows(r.attempts), stop: r.stop, ms: Date.now() - t0, baseRevision: base.revision, writeKeys: r.outcome.ok ? r.outcome.proposal.writeKeys.length : 0, fate: r.outcome.ok ? 'in-review' : 'no-proposal' })
+      const runId = aiRuns.add({ at: t0, kind: 'plan', instruction: text, model, boundary, calls: r.calls, attempts: attemptRows(r.attempts), stop: r.stop, ms: Date.now() - t0, baseRevision: base.revision, writeKeys: r.outcome.ok ? r.outcome.proposal.writeKeys.length : 0, fate: r.outcome.ok ? 'in-review' : 'no-proposal', ...(retryOf ? { retryOf } : {}) })
       if (!mounted.current) return
+      setRetry(r.outcome.ok ? null : retryOfferFor(r.stop, model, text, runId))
       const report = repairSummary(r)
       if (!r.outcome.ok) { const m = `AI 구조 제안을 쓸 수 없어요(${r.calls}번 시도): ${r.outcome.problems.slice(0, 4).join(' · ')}\n${report.join('\n')}${evidenceNote}`; setNotice(m); onError(m.split('\n')[0]!); return }
       const last = r.attempts[r.attempts.length - 1], seen = last?.observations?.length ? `\n돌려 본 결과(근사): ${last.observations.slice(0, 4).join(' · ')}` : '', left = last?.problems.length ? `\n남은 문제: ${last.problems.join(' · ')}` : ''
@@ -208,6 +212,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     <label className="ai-instruction">원하는 변경<input aria-label="AI에게 요청할 변경" maxLength={2000} value={currentInstruction} onChange={e => context ? setContextInstruction(e.target.value) : setInstruction(e.target.value)} /></label>
     <button disabled={!window.creativeConnections || aiBusy || !currentInstruction.trim() || !!pending} onClick={() => { void proposeReal() }}>{aiBusy ? `${who} 응답 중…` : `${who}에게 제안 받기`}</button>
     {canRoute && !context && <button disabled={aiBusy || !currentInstruction.trim() || !!pending} onClick={() => { void proposeRoutes() }} title="TD의 움직이는 값으로 Blender를 움직이는 잇기를 제안받아요(적용 전 검토)">{who}에게 잇기 제안 받기 · TD → Blender</button>}
+    {retry && !pending && <RetryOfferBar offer={retry} busy={aiBusy} onRetry={(c) => { const o = retry; setRetry(null); void proposePlan(o.text, c, o.runId) }} onDismiss={() => setRetry(null)} />}
     {!context && <button disabled={!window.creativeConnections?.askLocalAIPlan || aiBusy || !currentInstruction.trim() || !!pending} onClick={() => { void proposePlan() }} title="노드를 더하고 잇는 구조 제안 — 지어낸 노드·포트는 앱이 거절해요">{who}에게 구조 제안 받기</button>}
     {!context && <AIRouterPanel store={store} instruction={currentInstruction} canRoute={canRoute} busy={aiBusy || !!pending} onError={onError}
       onLLM={(t) => { if (t === 'llm-params') void proposeReal(); else if (t === 'llm-plan') void proposePlan(); else void proposeRoutes() }}

@@ -29,6 +29,8 @@ export interface AIRun {
   baseRevision: number | null
   writeKeys: number
   fate: RunFate
+  /** CW-707: 사람이 '다른 모델로 다시 시도'를 눌러 생긴 줄이면 원래 줄 id — 두 시도 비교 */
+  retryOf?: string
   /** 사람이 한 일(검토·적용·버림·예약)의 순서 — 사용자 개입 기록 */
   human: { at: number; what: string }[]
 }

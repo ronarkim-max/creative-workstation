@@ -1,0 +1,48 @@
+﻿{
+  "checks": {
+    "cw107.openCorrupt": {
+      "pass": null,
+      "note": ""
+    },
+    "cw107.libraryNotice": {
+      "pass": null,
+      "note": ""
+    },
+    "cw107.versionRestore": {
+      "pass": null,
+      "note": ""
+    },
+    "cw203.recoveryRestored": {
+      "pass": null,
+      "note": ""
+    },
+    "cw203.duplicateFocus": {
+      "pass": null,
+      "note": ""
+    },
+    "cw207.honestNotice": {
+      "pass": true,
+      "note": "11-18 에이전트가 접근성 글로 확인: 결과 화면 상태에 \"TouchDesigner 화면을 받을 수 없어요 · …포트 7421…를 열 수 없습니다: listen EADDRINUSE…\" — 멈춤·거짓 성공 없음. 단 뒤쪽은 날 오류 글(Error invoking remote method…)이 그대로 보임"
+    },
+    "cw207.recoversAfterRelease": {
+      "pass": false,
+      "note": "11-18 에이전트 확인: 점유가 풀린 뒤에도 같은 오류 글 그대로(풀리고 약 15초 뒤 다시 읽음) · 앱 안에 다시 켜는 단추·자동 재시도 없음(external-picture.tsx가 시작을 한 번만 부름). 앱을 껐다 켜면 포트는 열림(picture-port ok) — TD 그림이 실제로 들어오는 것은 TD 쪽 시작 파일이 옛것이라 못 봄"
+    },
+    "pk05.pickMatches": {
+      "pass": null,
+      "note": ""
+    },
+    "cw906.keyboardAll": {
+      "pass": null,
+      "note": ""
+    },
+    "pk19.twoHours": {
+      "pass": null,
+      "note": ""
+    },
+    "pk19.dualMonitor": {
+      "pass": null,
+      "note": ""
+    }
+  }
+}

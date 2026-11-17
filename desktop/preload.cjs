@@ -102,6 +102,7 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   blenderToTd: payload => ipcRenderer.invoke('cw:blender-to-td', payload),
   appToTd: payload => ipcRenderer.invoke('cw:app-to-td', payload),
   deviceNote: payload => ipcRenderer.invoke('cw:device-note', payload), // DEVICE-KIT-01(시험 기록이 켜졌을 때만 남김)
+  winKitBulk: json => ipcRenderer.invoke('cw:win-kit-bulk', json), // WIN-KIT-01 · CW-204(시험 기록 + 시험 라이브러리 폴더일 때만 — 아니면 { status: 'off' })
   onTdStructure: callback => {
     const handler = (_event, structure) => callback(structure);
     ipcRenderer.on('cw:td-structure', handler);

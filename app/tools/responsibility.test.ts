@@ -25,6 +25,8 @@ const STORAGE: Record<string, string> = {
   'cw.capture-length.v1': '보기 선호', 'cw.dock.v1': '보기 선호', 'cw.fit.v1': '보기 선호', 'cw.keepTools.v1': '보기 선호', 'cw.knobStyle.v1': '보기 선호',
   'cw.manualOpen.v1': '보기 선호', 'cw.panel.v1.': '보기 선호(패널마다)', 'cw.preview.v1': '보기 선호', 'cw.tdQuality.v1': '보기 선호',
   'cw.view-preferences.v1': '보기 선호', 'cw.viewports.v1': '보기 선호(CW-904)',
+  // WIN-KIT-01: 시험 기록(CW_DEVICE_LOG)이 켜진 별도 프로필에서만 "저장소 부족 흉내"가 잠깐 쓰고 지움 — 작품 데이터 아님(cw.autosave.v1은 건드리지 않음을 시험)
+  'cw.winkit.autosave-probe': '시험 전용 — 저장소 부족 때 자동 저장 경고 확인(쓰고 바로 지움)', 'cw.winkit.junk.': '시험 전용 — 저장소 채우기 조각(쓰고 바로 지움)',
 }
 /** 실행기: 결과 계산은 결과 바퀴 하나(sim-live — 함수라 여기 안 잡힘), 따로 도는 것은 이것뿐 */
 const EXECUTORS: Record<string, string> = {

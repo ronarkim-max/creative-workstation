@@ -1,0 +1,48 @@
+﻿{
+    "checks":  {
+                   "cw107.openCorrupt":  {
+                                             "pass":  null,
+                                             "note":  ""
+                                         },
+                   "cw107.libraryNotice":  {
+                                               "pass":  null,
+                                               "note":  ""
+                                           },
+                   "cw107.versionRestore":  {
+                                                "pass":  null,
+                                                "note":  ""
+                                            },
+                   "cw203.recoveryRestored":  {
+                                                  "pass":  null,
+                                                  "note":  ""
+                                              },
+                   "cw203.duplicateFocus":  {
+                                                "pass":  null,
+                                                "note":  ""
+                                            },
+                   "cw207.honestNotice":  {
+                                              "pass":  null,
+                                              "note":  ""
+                                          },
+                   "cw207.recoversAfterRelease":  {
+                                                      "pass":  null,
+                                                      "note":  ""
+                                                  },
+                   "pk05.pickMatches":  {
+                                            "pass":  null,
+                                            "note":  ""
+                                        },
+                   "cw906.keyboardAll":  {
+                                             "pass":  null,
+                                             "note":  ""
+                                         },
+                   "pk19.twoHours":  {
+                                         "pass":  null,
+                                         "note":  ""
+                                     },
+                   "pk19.dualMonitor":  {
+                                            "pass":  null,
+                                            "note":  ""
+                                        }
+               }
+}

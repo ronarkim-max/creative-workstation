@@ -149,15 +149,18 @@ ipcMain.handle('cw:device-note', (event, payload) => {
 
 // LIB-STORE-Q: 라이브러리 파일 저장소(문서/Creative-Workstation/Library). 렌더러는 글만 넘기고 경로는 정하지 못한다.
 let libraryStore = null;
-const libraryDir = () => path.join(app.getPath('documents'), 'Creative-Workstation', 'Library');
+// WIN-KIT-01: 시험 기록이 켜졌고 시험 라이브러리 폴더(CW_WIN_KIT_LIBRARY)가 있을 때만 그 폴더(사용자 문서 폴더를 건드리지 않음) — 아니면 원래 그대로
+const PICTURE_PORT = require('./connections-picture.cjs').PICTURE.port; // WIN-KIT-01: 포트 가로채기 기록용(값만 읽음)
+const winKit = require('./win-kit.cjs').createWinKit({ deviceLog, createLibraryStore });
+const libraryDir = () => winKit.libraryDir(path.join(app.getPath('documents'), 'Creative-Workstation', 'Library'));
 const getLibraryStore = () => (libraryStore ??= createLibraryStore(libraryDir()));
 ipcMain.handle('cw:library-read', (event) => {
   assertTrustedFrame(event);
-  try { return { ...getLibraryStore().read(), where: libraryDir() }; } catch (e) { return { error: String(e && e.message || e), where: libraryDir() }; }
+  try { return { ...winKit.timedLibrary('library-read', () => getLibraryStore().read()), where: libraryDir() }; } catch (e) { return { error: String(e && e.message || e), where: libraryDir() }; }
 });
 ipcMain.handle('cw:library-write', (event, json) => {
   assertTrustedFrame(event);
-  try { return getLibraryStore().write(json); } catch (e) { return { ok: false, message: `파일에 쓰지 못했어요: ${String(e && e.message || e)}` }; }
+  try { return winKit.timedLibrary('library-write', () => getLibraryStore().write(json), typeof json === 'string' ? json.length : null); } catch (e) { return { ok: false, message: `파일에 쓰지 못했어요: ${String(e && e.message || e)}` }; }
 });
 
 // PK-16 (b) 분석 사본(PK16-Q1·Q2, 2026-11-09 13:59): 사람이 운영체제 열기 창에서 원본 .blend/.toe를 고름 → 원본 옆에 새 이름 사본(원본은 읽기만,
@@ -185,6 +188,14 @@ for (const [channel, method] of Object.entries(SOURCE_INTAKE_IPC)) {
 
 // TD -> us live link: start/stop are request/response IPC; each value then arrives as a push
 // (cw:td-value) rather than a reply, since values keep coming after start() has already resolved.
+// WIN-KIT-01 · CW-204: 대량 라이브러리 저장·읽기 시간(시험 기록 + 시험 라이브러리 폴더가 있을 때만 — 아니면 { status: 'off' }) · 따로 만든 시험 저장소에만 씀
+ipcMain.handle('cw:win-kit-bulk', (event, json) => {
+  assertTrustedFrame(event);
+  if (!winKit.testLibrary) return { status: 'off', detail: '시험 기록·시험 라이브러리 폴더가 없어 하지 않았어요' }; // 보통 실행: 아무것도 안 함
+  if (typeof json !== 'string' || json.length > 64 * 1024 * 1024) return { status: 'off', detail: '라이브러리 글(64MB 이하)이 아니라 하지 않았어요' };
+  return winKit.bulkProbe(json);
+});
+
 ipcMain.handle('cw:td-link-start', (event) => {
   assertTrustedFrame(event);
   const sender = event.sender;
@@ -245,13 +256,13 @@ ipcMain.handle('cw:td-picture-start', (event) => {
   forwarders.set('cw:td-frame', frames);
   const values = latestOnly(sender, 'cw:td-values', 30); // COMBINE-01: watched CHOP values, newest only
   forwarders.set('cw:td-values', values);
-  return connections.startTdPicture(
+  return winKit.pictureStart(PICTURE_PORT, () => connections.startTdPicture(
     (jpeg) => { deviceLog?.frame('td', { bytes: jpeg.byteLength }); frames.offer(new Uint8Array(jpeg.buffer, jpeg.byteOffset, jpeg.byteLength)); },
-    (state) => { deviceLog?.state('td-picture', state); if (!sender.isDestroyed()) sender.send('cw:td-picture-state', state); },
+    (state) => { deviceLog?.state('td-picture', state); winKit.pictureState(state); if (!sender.isDestroyed()) sender.send('cw:td-picture-state', state); },
     (structure) => { if (!sender.isDestroyed()) sender.send('cw:td-structure', structure); }, // already validated; TD sends only on change
     (thumb) => { if (!sender.isDestroyed()) sender.send('cw:td-thumb', { path: thumb.path, jpeg: new Uint8Array(thumb.jpeg.buffer, thumb.jpeg.byteOffset, thumb.jpeg.byteLength) }); }, // TD caps these at 8/s
     (list) => values.offer(list),
-  );
+  ));
 });
 ipcMain.handle('cw:td-picture-stop', (event) => {
   assertTrustedFrame(event);
@@ -301,7 +312,7 @@ for (const [name, start, stop] of [['ableton', 'startAbleton', 'stopAbleton'], [
 // 사람이 고른 역할 모델은 앱 설정 파일(userData/ai-models.json — 작품 데이터 아님). 찾기는 화면이 'AI 모델' 칸을 열 때만(127.0.0.1).
 const { createAiModels } = require('./ai-models.cjs');
 let aiModels = null;
-const getAiModels = () => (aiModels ??= createAiModels({ storeFile: path.join(app.getPath('userData'), 'ai-models.json'), listModels: () => connections.localModels(), layaHealth: () => connections.layaHealth() }));
+const getAiModels = () => (aiModels ??= createAiModels({ storeFile: path.join(app.getPath('userData'), 'ai-models.json'), listModels: () => connections.localModels(), layaHealth: () => connections.layaHealth(), cliNames: () => connections.cliModels().map((m) => m.name) }));
 connections.setRoleResolver((role, def) => getAiModels().resolve(role, def));
 ipcMain.handle('cw:ai-models-status', (event, payload) => { assertTrustedFrame(event); return Promise.resolve().then(() => getAiModels().status(payload, connections.defaultModel())).catch((e) => ({ status: 'error', detail: String(e && e.message || e) })); });
 ipcMain.handle('cw:ai-model-role-set', (event, payload) => { assertTrustedFrame(event); return Promise.resolve().then(() => getAiModels().setRole(payload, connections.defaultModel())).catch((e) => ({ status: 'error', detail: String(e && e.message || e) })); });
@@ -359,6 +370,10 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 900,
+    // WIN-MIN-01(ASSUMPTION 2026-11-18, PC 실측 CW-906·PK-19): 467×389 창에서 조작 40여 개가 닿을 수 없었음. 화면 시험이 지키는 가장 작은 크기는
+    // 940×640(e2e/pk19-access — 랜덤 구조·배율 2) → 창 바깥 크기 960×700(1920 화면의 반쪽 붙이기 = 960은 그대로 됨)보다 작게 줄지 않게
+    minWidth: 960,
+    minHeight: 700,
     title: 'Renat Table — prototype',
     show: false,
     webPreferences: {
@@ -408,6 +423,7 @@ if (!gotLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
+    winKit.secondInstance(); // WIN-KIT-01 · CW-203 창 중복(시험 기록이 켜졌을 때만 남김)
     if (!mainWindow) return;
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();
