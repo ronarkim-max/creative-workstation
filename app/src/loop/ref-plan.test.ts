@@ -177,3 +177,25 @@ describe('fmFromChains — 진짜 Max 사슬 모양(갈래 B 분석기 출력)',
     expect(parseExpr(am.source).ok && parseExpr(fm.source).ok).toBe(true)
   })
 })
+
+describe('만들 때 구간 다시 읽기(붙일 때는 구간을 모름)', () => {
+  it('spansMissing: 이미 그 구간 근거가 있으면 다시 안 읽음 · 없으면 그 구간만', async () => {
+    const { spansMissing } = await import('./ref-directives.ts')
+    const ok = { state: 'ok' as const, evidence: [{ id: 'v:period:ask4-10', attachmentId: 'v', feature: 'period', grade: 'measured' as const, summary: '', data: {}, span: { from: 4, to: 10 }, method: '' }], notRead: [] }
+    expect(spansMissing(ok, [{ from: 4, to: 10 }])).toEqual([])
+    expect(spansMissing(ok, [{ from: 2, to: 6 }])).toEqual([{ from: 2, to: 6 }])
+    expect(spansMissing({ state: 'ok', evidence: [], notRead: [] }, [{ from: 4, to: 10 }])).toEqual([{ from: 4, to: 10 }])
+  })
+  it('replaceRefStatus: 그사이 빼기·비우기·다시 읽기가 있었거나 다시 읽기가 실패하면 버림', async () => {
+    const { addRefs, clearRefs, removeRef, replaceRefStatus, retryRef, setRefStatus } = await import('./ref-attach.ts')
+    const f = new File([new Uint8Array([1])], 'clip.webm', { type: 'video/webm' })
+    let { list } = addRefs({ items: [], gen: 0, next: 1 }, [f]); const id = list.items[0]!.attachment.id
+    list = setRefStatus(list, id, 0, { state: 'ok', evidence: [], notRead: [] })
+    const fresh = { state: 'ok' as const, evidence: [{ id: `${id}:period:ask4-10`, attachmentId: id, feature: 'period', grade: 'measured' as const, summary: '', data: {}, method: '' }], notRead: [] }
+    expect(replaceRefStatus(list, list.gen, id, 0, fresh).items[0]!.status).toBe(fresh)
+    expect(replaceRefStatus(list, list.gen, id, 0, { state: 'failed', why: 'x' })).toBe(list) // 실패 → 원래 근거 그대로
+    expect(replaceRefStatus(retryRef(list, id).list, list.gen, id, 0, fresh).items[0]!.status.state).toBe('pending') // 다시 읽기 중 = 세대 다름
+    expect(replaceRefStatus(removeRef(list, id), list.gen, id, 0, fresh).items).toEqual([])
+    expect(replaceRefStatus(clearRefs(list), list.gen, id, 0, fresh).items).toEqual([])
+  })
+})

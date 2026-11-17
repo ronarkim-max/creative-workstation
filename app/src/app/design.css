@@ -288,6 +288,15 @@ body, .workstation { background: var(--bg); color: var(--text); }
 .start-card .start-ai label { display: grid; gap: 4px; font-weight: 600 }
 .start-card .start-ai textarea { width: 100%; min-width: 0; resize: vertical; font: inherit; padding: 6px }
 .start-card .start-ai .muted { margin: 0 }
+/* REF-ATTACH-01(#111): 참고 자료 첨부 */
+.start-card .start-refs { display: grid; gap: 4px; border: 1px dashed var(--line, #444); border-radius: 6px; padding: 6px; font-weight: 400 }
+.start-card .start-refs.over { border-color: var(--accent, #4a9eff); background: rgba(74, 158, 255, .08) }
+.start-card .start-refs-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
+.start-card .start-refs ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 160px; overflow: auto }
+.start-card .start-refs li { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px }
+.start-card .start-refs li[data-state="failed"] .ref-status, .start-card .start-refs li[data-state="unsupported"] .ref-status { color: var(--warn, #e0a040) }
+.start-card .start-refs-confirm { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; border: 1px solid var(--warn, #e0a040); border-radius: 6px; padding: 6px }
+.start-card .start-refs-confirm p { margin: 0; flex-basis: 100% }
 .start-card .start-four { display: grid; gap: 4px; margin-top: 10px; border-top: 1px solid var(--line, #333); padding-top: 10px }
 .start-card .start-four .muted { margin: 0; font-size: 12px }
 .four-panel { position: absolute; left: 12px; bottom: 64px; z-index: 4; width: min(420px, calc(100% - 24px)); max-height: 60%; overflow: auto; background: rgba(14,15,19,.92); border: 1px solid var(--line, #333); border-radius: 8px; padding: 8px 10px; display: grid; gap: 6px; font-size: 12px }

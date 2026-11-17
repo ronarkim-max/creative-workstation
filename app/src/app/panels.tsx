@@ -20,6 +20,7 @@ import { planWithRepair, repairSummary } from '../loop/ai-plan.ts'
 import { buildRequest, worldNow } from '../loop/ai-build.ts'
 import { withRefs } from '../loop/ref-apply.ts'
 import type { AnalyzedRef } from '../loop/ref-evidence.ts'
+import type { AINewPlan } from './ai-new-start.ts'
 import { webglCompiler } from './webgl-compile.ts' // ① AI 짓기: 바깥 세계·코드 관찰·Live 읽기/보내기 제안
 import { firstPassingSignatures, planGroups } from '../loop/ai-invent.ts'
 import { AIPlanGroups, type PlanParts } from './ai-plan-groups.tsx'
@@ -42,7 +43,7 @@ interface Props {
   /** CW-802: 법칙이 다른 후보 버전 만들기 */
   onLawVariants?: () => void
   /** 빈 작품에서 AI가 짓기 — 한 번만 쓰고 onAutoPlanTaken */
-  autoPlan?: { id: number; text: string; request?: string; refs?: readonly AnalyzedRef[] } | null; onAutoPlanTaken?: () => void
+  autoPlan?: AINewPlan | null; onAutoPlanTaken?: () => void
 }
 export function WorkPanels({ store, original, experiment, selectedId, onExperiment, onError, aiRequest = null, onCloseAI, onLawVariants, autoPlan = null, onAutoPlanTaken }: Props) {
   const [pending, setPending] = useState<{ proposal: Proposal; target: DocumentStore; description: string; runId?: string | null; parts?: PlanParts } | null>(null)

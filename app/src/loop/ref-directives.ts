@@ -5,7 +5,7 @@
  * 규칙으로 읽는다(모델 없이 — 같은 글이면 같은 지시). 못 읽은 자료는 "자료 전체 참고"(features 비움, 대상 없음)로 남겨 계획이 자유롭게 쓴다.
  * 지어내지 않음: 글에 없는 구간·대상은 붙이지 않는다.
  */
-import type { RefAttachment, RefDirective, RefKind, ProjectFormat, TimeSpan } from './ref-evidence.ts'
+import type { AnalysisStatus, RefAttachment, RefDirective, RefKind, ProjectFormat, TimeSpan } from './ref-evidence.ts'
 
 type Medium = NonNullable<RefDirective['medium']>
 
@@ -112,4 +112,10 @@ export function spansFor(prompt: string, attachments: readonly RefAttachment[]):
   const out = new Map<string, TimeSpan[]>()
   for (const d of parseDirectives(prompt, attachments)) if (d.span) out.set(d.attachmentId, [...(out.get(d.attachmentId) ?? []), d.span])
   return out
+}
+
+/** 사람이 적은 구간 중 아직 근거가 없는 것 — 분석은 붙일 때(프롬프트 전) 돌아 구간을 모름 → 만들 때 이것만 구간을 주고 다시 읽음(0.05초 안이면 같은 구간) */
+export function spansMissing(status: AnalysisStatus, want: readonly TimeSpan[]): TimeSpan[] {
+  const have = status.state === 'ok' || status.state === 'partial' ? status.evidence.flatMap((e) => e.span ? [e.span] : []) : []
+  return want.filter((w) => !have.some((h) => Math.abs(h.from - w.from) < 0.05 && Math.abs(h.to - w.to) < 0.05))
 }
