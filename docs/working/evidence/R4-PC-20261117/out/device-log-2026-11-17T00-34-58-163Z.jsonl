@@ -1,0 +1,4 @@
+{"t":1794875698163,"kind":"start","pid":46668,"platform":"win32"}
+{"t":1794875698436,"kind":"note","note":{"kind":"picture-port","port":7421,"ok":false,"inUse":true,"error":"TouchDesigner 화면 받기(포트 7421)를 열 수 없습니다: listen EADDRINUSE: address already in use 127.0.0.1:7421"}}
+{"t":1794875698558,"kind":"note","note":{"kind":"library-read","ms":0,"bytes":null,"ok":false,"hasError":true,"missing":null,"test":true}}
+{"t":1794875698559,"kind":"note","note":{"kind":"recovery-probe","prompt":true,"ok":true,"dirty":true,"nodes":9}}
