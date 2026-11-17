@@ -91,6 +91,24 @@ describe('WIN-KIT-01 win-verdict', () => {
     const sw = notes.map((n) => (n.kind === 'frame-probe' ? { ...n, gpu: 'Google SwiftShader' } : n))
     expect(g(judgeWin({ notes: sw, kit, manual: allManual() }), 'CW-405').grade).toBe('NO-DATA')
   })
+  it('CW-405 30장/초(실측 2026-11-17: 296장 · 끊김 1%): 화면이 30Hz면 사람 판정으로 넘김(PASS 아님) · 화면이 60Hz거나 주사율 기록이 없으면 FAIL 그대로', () => {
+    const { notes, kit } = good()
+    const pc = notes.map((n) => (n.kind === 'frame-probe' ? { ...n, frames: 296, seconds: 10.03, budgetMs: 33.33, p50: 33.3, p95: 33.6, drops: 3, dropRatio: 0.01 } : n))
+    const withHz = (hz: number[] | null) => kit.map((x) => (x.kind === 'display' ? (hz ? { ...x, refresh: hz } : (({ refresh: _r, ...rest }) => rest)(x as Record<string, unknown>)) : x)) as typeof kit
+    const noRec = g(judgeWin({ notes: pc, kit: withHz(null), manual: allManual() }), 'CW-405')
+    expect(noRec.grade).toBe('FAIL'); expect(noRec.why.join()).toContain('놓친 장 5'); expect(noRec.why.join()).toContain('기록이 없어')
+    const sixty = g(judgeWin({ notes: pc, kit: withHz([60, 60]), manual: allManual() }), 'CW-405')
+    expect(sixty.grade).toBe('FAIL'); expect(sixty.why.join()).toContain('화면 탓이 아님')
+    const thirty = g(judgeWin({ notes: pc, kit: withHz([30]), manual: allManual() }), 'CW-405')
+    expect(thirty.grade).toBe('NEEDS-MANUAL'); expect(thirty.manual.join()).toContain('cw405.rateJudged')
+    const judged = (pass: boolean) => g(judgeWin({ notes: pc, kit: withHz([30]), manual: { checks: { ...allManual().checks, 'cw405.rateJudged': { pass } } } }), 'CW-405').grade
+    expect(judged(true)).toBe('PASS'); expect(judged(false)).toBe('FAIL')
+    // 30Hz 화면이라도 끊김이 기준을 넘으면 FAIL(다른 기준은 그대로)
+    const bad = pc.map((n) => (n.kind === 'frame-probe' ? { ...n, dropRatio: 0.2 } : n))
+    expect(g(judgeWin({ notes: bad, kit: withHz([30]), manual: allManual() }), 'CW-405').grade).toBe('FAIL')
+    // 기준(≥ 300장)을 채운 기록은 주사율과 상관없이 예전 그대로
+    expect(g(judgeWin({ notes, kit: withHz(null), manual: allManual() }), 'CW-405').grade).toBe('PASS')
+  })
   it('PK-05·CW-906·PK-19: 닿을 수 없는 조작·배율 어긋남은 FAIL · 화면이 하나면 듀얼은 남음', () => {
     const { notes, kit } = good()
     const clip = notes.map((n) => (n.kind === 'screen-probe' && n.view === 'structure' ? { ...n, problems: 2, sample: ['닿을 수 없음: button "x"'] } : n))

@@ -312,7 +312,7 @@ for (const [name, start, stop] of [['ableton', 'startAbleton', 'stopAbleton'], [
 // 사람이 고른 역할 모델은 앱 설정 파일(userData/ai-models.json — 작품 데이터 아님). 찾기는 화면이 'AI 모델' 칸을 열 때만(127.0.0.1).
 const { createAiModels } = require('./ai-models.cjs');
 let aiModels = null;
-const getAiModels = () => (aiModels ??= createAiModels({ storeFile: path.join(app.getPath('userData'), 'ai-models.json'), listModels: () => connections.localModels(), layaHealth: () => connections.layaHealth() }));
+const getAiModels = () => (aiModels ??= createAiModels({ storeFile: path.join(app.getPath('userData'), 'ai-models.json'), listModels: () => connections.localModels(), layaHealth: () => connections.layaHealth(), cliNames: () => connections.cliModels().map((m) => m.name) }));
 connections.setRoleResolver((role, def) => getAiModels().resolve(role, def));
 ipcMain.handle('cw:ai-models-status', (event, payload) => { assertTrustedFrame(event); return Promise.resolve().then(() => getAiModels().status(payload, connections.defaultModel())).catch((e) => ({ status: 'error', detail: String(e && e.message || e) })); });
 ipcMain.handle('cw:ai-model-role-set', (event, payload) => { assertTrustedFrame(event); return Promise.resolve().then(() => getAiModels().setRole(payload, connections.defaultModel())).catch((e) => ({ status: 'error', detail: String(e && e.message || e) })); });
@@ -337,6 +337,10 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 900,
+    // WIN-MIN-01(ASSUMPTION 2026-11-18, PC 실측 CW-906·PK-19): 467×389 창에서 조작 40여 개가 닿을 수 없었음. 화면 시험이 지키는 가장 작은 크기는
+    // 940×640(e2e/pk19-access — 랜덤 구조·배율 2) → 창 바깥 크기 960×700(1920 화면의 반쪽 붙이기 = 960은 그대로 됨)보다 작게 줄지 않게
+    minWidth: 960,
+    minHeight: 700,
     title: 'Renat Table — prototype',
     show: false,
     webPreferences: {

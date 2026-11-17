@@ -1,11 +1,23 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## ⓪ 11-18 PC 실측 뒤 사용자 결정 3건 반영 (가지 `claude/r4-fix3` · 로컬 재현·시험 — PC 다시 재기 전)
+- 사용자 답(원문 `DECISION_REQUESTS.md` 2026-11-18 절): "코드로 해결 (권장)" · "닫아도 됨 (권장)" · "구조 짓기만 Claude Code (권장)".
+- **AI-AUTO-PLAN-CLI**: 구조 짓기(plan) 자동 기본 = Claude Code CLI(구독 · 종량제 아님). 없으면 예전 순서 + 'AI 모델' 칸 까닭 글 "Claude Code CLI 없음 → …". 찾기 전에도 적용. 다른 역할·사람이 고른 것 그대로(`desktop/ai-models.cjs` · `main.cjs` cliNames). 묶인 앱 시험은 진짜 CLI를 부르지 않게 없는 경로를 줌(`e2e/fixtures.ts`).
+- **REACH-LINE-01**(점검 규칙 · `app/src/app/win-probe.ts` = `e2e/pk19-access.spec.ts`): 연결선은 선 위의 점으로 · 가려진 조작은 스크롤로 꺼낸 뒤 다시 봄. 보통 조작 기준 그대로.
+- **MUSIC-OPEN-INBAR**(제품 · `music-host.tsx` · `manual-panel.tsx` · `music.css`): "음악" 단추가 구조·나란히 보기에서 아래 설명 줄 안으로(오른쪽 아래 칸을 덮던 것). 결과만 보는 중·시작 화면은 예전처럼 뜸. Alt+4 그대로.
+- **WIN-MIN-01**(제품 · ASSUMPTION · `desktop/main.cjs`): 창 최소 960×700.
+- **CW-405-RATE**(측정 · `app/tools/win-verdict.ts` · `integrations/win-kit/display.ps1`): 놓친 장·화면 주사율을 함께 적음. 문턱 그대로 · 11-17 기록은 FAIL 그대로(주사율 기록 없음).
+- 판정: 바뀐 것 없음(전부 "실측 기록 · 판정 대기") — `R4_TALLY_20261114.md` 7절 11-18 줄. 요청표 51 닫음 · 54 결정 부분 닫음.
+- 남은 것: 새 실행본으로 PC 다시 재기(화면 점검 · display.ps1 · 프레임 10초) · 결과 화면 끊김 3번의 원인(재현 못 함) · CW-405 문턱 두 개가 30Hz에서 서로 안 맞는 것(판정자 몫).
+- 읽은 원문: 부모 지시 전문(사용자 답 셋 포함) · `R4_TALLY` 7절 PC 실측 줄 전부 · `R4_PRECHECK_AUDIT` CW-405·CW-906·PK-19 수용 조건 줄 · `WIN_KIT_20261117.md` 판정 기준 표·한계 · `evidence/R4-PC-20261117/out`의 frame-probe·screen-probe·display 기록 전부 · `win-verdict.ts`·`win-probe.ts`·`pk19-access.spec.ts`(PK-19 스펙 시험 크기) · `desktop/ai-models.cjs`·`AI_MODEL_COMPARE_20261117.md` 자동 고르기 절.
+- Philosophy fit: 넓힘 — 처음부터 쓸 수 있는 구조 제안(사람이 고른 모델이 언제나 먼저 · 직접 편집·검토 경로 그대로) · 조작을 덮던 단추 치움. 줄인 것: 창을 960×700보다 작게 못 줄임(ASSUMPTION — 그 크기에서는 조작이 닿지 않았음 · 창작 행위는 안 줄어듦 · 승인 전). 측정 기준은 느슨하게 하지 않음.
+
 ## ⓪ R4-FINISH AI 항목 — 실제 모델 판정 · 모델 비교 · 사람이 누르는 다시 시도 (사용자 11-17 07:59·09:11 · 브랜치 `claude/r4-ai`)
 - 증거: 메인이 사용자 PC에서 돌린 `ai-real-run` 결과 JSON 9개(`docs/working/evidence/AI-BUILD/` — 11-17 아침 4개 추가). 이 세션은 모델을 부르지 않음.
 - CW-706 표 `AI_MODEL_COMPARE_20261117.md`: 같은 네 과제에서 **로컬 qwen3:4b 1/4 · gpt-oss:20b 0/4 · 구독 Claude Code 4/4 · Codex 4/4**(11-16 판도 같은 방향). 한계: B 갈래·TEST 01~04 안 함 · Node 관찰(GPU 없음) · 바깥 앱 0 · 토큰 unknown.
 - CW-707: 로컬 모델이 실패로 멈추면 구조 제안 칸에 **'Claude Code로 다시 시도'·'Codex로 다시 시도'·'그만두기'**(`app/src/app/ai-retry.ts`·`ai-retry-offer.tsx`) — 사람이 누를 때만 한 번 · 구독 사용량·종량제 아님 표시 · 같은 검사·검토 경로 · 실행 기록에 `retryOf`로 두 시도가 이어짐. 데스크톱 `askLocalAIPlan({retryWith})`는 cli:claude·cli:codex만 받고 고른 기본 모델은 안 바꿈. 파일 크기 상한 때문에 구조 계획 지시문을 `desktop/plan-prompt.cjs`로 그대로 옮김.
-- ASSUMPTION AI-AUTO-LOCAL(로컬 먼저)은 안 바꿈 — 바꿀지는 요청표 51(권장: plan 역할만 구독 CLI).
+- ASSUMPTION AI-AUTO-LOCAL(로컬 먼저)은 안 바꿈 — 바꿀지는 요청표 51(권장: plan 역할만 구독 CLI). → 11-18 사용자 결정으로 plan만 Claude Code(위 ⓪ AI-AUTO-PLAN-CLI).
 - 판정(R4_TALLY 7절 11-17): CW-706·CW-707 미구현 → 부분 완료 · PD-02·PD-07·CW-702·CW-704 넓어짐 · PK-12·CW-701 그대로.
 - 시험: `ai-retry-offer.test.tsx` 3(권함 조건 · 로컬 실패 → 기다려도 안 부름 → 누르면 retryWith 한 번 → 기록 두 줄 이어짐 · 그만두기) · `desktop/ai-models.test.cjs` +1(retryWith 거절·CLI로 감(PATH 비워 실제 CLI 안 부름)·다음 요청은 원래 모델).
 - 읽은 원문: 부모 지시 전문(사용자 11-17 07:59·09:11 원문 포함) · 마스터 플랜(PR #61) CW-701·702·704·706·707·PD-02·PD-07·PK-12 수용 조건 · JSON 9개 전부 · `ai-real-run.ts` · `panels.tsx proposePlan` · `ai-run-log.ts` · `connections.cjs askLocalAIPlan`.
