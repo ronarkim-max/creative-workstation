@@ -5,6 +5,7 @@
 끝나면 이 목록에서 지우고 `STATUS_REGISTRY.md`를 고친다(이야기는 `CURRENT_STATE.md`).
 
 ## 사용자가 할 것
+- [ ] **#112 BLEND-EMBED-01 Windows 실기기**(PC에서 도는 세션 · Blender를 설치하지 않은 Windows): `integrations/blender-embed/fetch.ps1`로 Blender 5.3.0 ZIP 받기(지문 확인) → `tools/package-windows.sh --blender <ZIP> …`로 묶기 → 배포본에서 시작 카드 '내장 Blender 예제 · 솔라펑크 가지' → 물체 클릭·세부 수정 → 값·연결 편집 → Undo/Redo → 음악 재생(박 → 가지 → FM) → 저장·앱 다시 켜 열기 → 최종 렌더 → 사람 .blend 가져오기. 클라우드에서는 같은 길을 진짜 Blender(bpy 5.3 · Linux Electron)로 통과(`app/e2e/blend-embed-real.spec.ts`) — `blender.exe`로는 아직 아무도 안 돌림. 기록: `CURRENT_STATE.md` 맨 위 #112.
 - [ ] 실제 프로그램 확인(Windows · TD · Blender · Max) — `REAL_APP_CHECKLIST.md`. 특히 아직 한 번도 실제로 안 본 것: (TD `send_from_td` Value Change 콜백(TD → 앱)은 2026-11-07 04:41 확인 · Blender "실시간으로 잇기" 양방향(앱 0.6 → Blender "받은 걸 확인했어요", Blender cw_amount 0.27 → 앱이 따라옴)은 04:44 확인), 여러 신호·`/cw/sound`, Blender 화면·잇기, Max 양방향, COMBINE-01 결합, 장시간 사용(GPU·메모리)
 - [ ] 직접 써 본 느낌 → 다음 우선순위 다시 정하기
 - [ ] WIN-BUILD-Q 답(Windows 묶기·켜 보기 작업을 둘까, `DECISION_REQUESTS.md`)
