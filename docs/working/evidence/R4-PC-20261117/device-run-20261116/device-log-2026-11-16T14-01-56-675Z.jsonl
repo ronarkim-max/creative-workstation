@@ -1,0 +1,9 @@
+{"t":1794837716678,"kind":"start","pid":39744,"platform":"win32"}
+{"t":1794837717729,"kind":"call","channel":"cw:mcp-status","target":null,"ms":1,"ok":true,"status":"off","reply":{"status":"off","hub":{"keys":4},"builds":{"length":3}}}
+{"t":1794837717833,"kind":"call","channel":"cw:td-watch","target":null,"ms":0,"ok":true,"status":"not-connected","reply":{"status":"not-connected","count":0}}
+{"t":1794837717720,"kind":"call","channel":"cw:local-models","target":null,"ms":523,"ok":true,"status":null,"reply":{"models":{"length":4}}}
+{"t":1794837718248,"kind":"call","channel":"cw:local-model-set","target":null,"ms":357,"ok":true,"status":null,"reply":{}}
+{"t":1794837732594,"kind":"state","stream":"blender-picture","state":"string"}
+{"t":1794837732808,"kind":"frame-first","stream":"blender","meta":{"width":960,"height":542,"seq":1}}
+{"t":1794837762863,"kind":"frame-rate","stream":"blender","frames":254,"seconds":30.055}
+{"t":1794837792914,"kind":"frame-rate","stream":"blender","frames":284,"seconds":30.05}

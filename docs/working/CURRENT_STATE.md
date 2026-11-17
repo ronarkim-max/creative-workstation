@@ -40,6 +40,31 @@
 - 통제 자산 `app/e2e/assets/ref/{a,b}/`(같은 이름·내용만 다름 — make-assets.py로 만듦): photo.png(따뜻/차가운) · clip.webm(4~10초 떨림 0.5/1.0초 · 딸깍 120/80BPM) · patch.maxpat(세기 변조/주파수 변조).
 - 시험: 단위 10(ref-analyze.test.ts) · e2e 2(ref-analyze.spec.ts — 진짜 해독으로 근거가 내용 따라 달라짐 · 깨진 파일 파일별) · csp·arch·maxpat·expr-loop·smoke 통과.
 - Philosophy fit: 결과만이 아니라 실제 생성 구조(Max 선·작품 그래프)를 structure 등급으로, 픽셀·프레임 잰 값은 measured로, 실앱이 필요한 것은 이유와 함께 — 정직한 추출. 원본은 읽기만. 줄인 것 없음.
+## R4-PC-20261117 — 사용자 PC 실측(win-kit · audio-kit · 11-16 device-kit 기록) — 실측 기록 · 판정 대기 (사용자 11-18 06:43 "작업 재개해" · 브랜치 `claude/r4-pc`)
+- 한 일: 11-17에 재 둔 기록(win-kit 자동 순서 전부 · 오디오 600초 측정)을 다시 재지 않고 받아 판정 도구로 판정 → `evidence/R4-PC-20261117/`. 항목별 수치는 `R4_TALLY_20261114.md` 맨 끝 7절.
+- 실측이 드러낸 결함 둘(코드로 고침 · 시험 추가): ① 키트 `library.ps1`·`setup.ps1`이 앱이 읽는 시험 파일을 BOM 붙여 씀(Windows PowerShell 5.1) → 부분 쓰기 시험이 "빠진 것 알림"이 아니라 "읽을 수 없음"을 쟀음. BOM 없이 쓰게 고치고 PC에서 다시 잼(빠진 것 1 알아챔 · 파일 그대로). ② 화면 점검이 가린 SVG 요소 이름을 "[object SVGAnimatedString]"으로 찍음 → class 속성으로(`coverLabel`). ②는 이름표만이라 PC 묶음(PC-a9a4c07)은 다시 만들지 않음 — 다음 묶음에 들어감.
+- 도구 판정 FAIL로 남긴 것(문턱·규칙은 손대지 않음): CW-405(296장 < 300 — 문턱 둘이 서로 안 맞음) · CW-906·PK-19(구조 화면 연결선 "가려짐" · 작은 창 467×389 · summary ← resize-edge 1). 고칠 길은 FIX-OR-FEATURE-01대로 사용자에게 물을 것(요청 표 N?).
+- 못 잰 것: CW-207 가짜 연결 · device-kit 나머지(TD·Max·Live 보내기·Blender 고르기) — 포트를 쥔 11-16 실행본 창(이 작업 것이 아님)을 닫는 일이 막힘. CW-406 뽑기/꽂기·청취는 사람.
+- PC 상태: 이 작업이 켠 앱(r4-kit 프로필)은 닫음. 11-16 실행본 창·TD·Max·Blender·사용자 창은 그대로. PC 폴더 `r4-kit\`에 쓰지 않은 `s8.ps1`(포트 시험 — 실행 안 됨)이 남음.
+- 읽은 원문: 부모 지시 전문 · `WIN_KIT_20261117.md` 순서 표 · `R4_TALLY_20261114.md` 4절 해당 줄·7절 · `win-verdict.ts`·`audio-verdict.ts`·`device-verdict.ts` 판정 조건 · `library-store.cjs` read · `integrations/win-kit/*.ps1`.
+- Philosophy fit: 넓힘 — 원본·되돌리기 보호(강제 종료·손상·부분 쓰기)를 실제 Windows 기록으로 확인, FAIL·NO-DATA를 그대로 적음(정직한 추출). 줄인 것 없음 — 문턱·점검 규칙을 통과시키려고 바꾸지 않음.
+
+## WIN-KIT-01 — R4 Windows 실행본 실측 세트 (사용자 11-17 07:59 "나머지 r4 작업 병렬로 … r4를 끝내는걸 목표로" · 브랜치 `claude/win-kit`)
+- 대상 CW-107·CW-203·CW-204·CW-207·CW-405·PK-05·CW-906·PK-19(R4_TALLY 원문 남은 조건 그대로). 모양은 DEVICE-KIT-01과 같음 — PowerShell 세트 `integrations/win-kit/`(setup·port·crash·library·display·verdict) + 판정기 `app/tools/win-verdict.ts`(PASS/FAIL/NO-DATA/NEEDS-MANUAL, 기록 없으면 PASS 아님) + 순서 문서 `WIN_KIT_20261117.md`.
+- 앱 쪽(모두 `CW_DEVICE_LOG`가 켜진 실행본에서만): `desktop/win-kit.cjs`(라이브러리 읽기·쓰기 시간·오류 기록 · `CW_WIN_KIT_LIBRARY` 시험 라이브러리 · 대량 저장은 `bulk-probe-*` 따로 · 그림 포트 점유·상태·중복 실행 기록) · 화면 "Windows 실측" 묶음(`win-probe.ts`·`win-probe-panel.tsx`: 화면 점검·프레임 10초·저장소 부족 흉내·대량 저장·검색) · 복구 물음 기록 한 줄(`recovery-ui.tsx`). 보통 실행에서는 단추 없음·`cw:win-kit-bulk`는 `{status:'off'}`·라이브러리 자리 그대로.
+- 원본 보호: 새 작업 폴더 + 별도 프로필(`--user-data-dir`) + 시험 라이브러리만 · 강제 종료는 그 프로필 경로로 켠 프로세스만 · 실제 디스크 채우기 안 함(localStorage만 — 한계로 문서에 적음).
+- 시험: `win-verdict.test.ts` 9 · `win-probe.test.ts` 5 · `desktop/win-kit.test.cjs` 4 · `e2e/win-probe.spec.ts` 2 + 관련 device-probe·recovery·external e2e 함께 9 통과 · 전체 vitest 2,071 · outside(node+python) 통과 · 타입 0. 바뀐 기존 시험(약화 아님): `device-probe.spec` 기록을 picture-probe만 거름(같은 기록에 복구 물음 줄이 생김) · `shell.test.cjs` QUIET_CHANNELS에 `cw:win-kit-bulk`(connections 안 부름) · `responsibility.test.ts` 시험 전용 localStorage 열쇠 2개 등록(작품 데이터 아님 — 작품 데이터 7 그대로). 전체 e2e(`playwright test` 전부)는 이 갈래 지시대로 돌리지 않음 → 병합 전 전체 `npm run check` 필요.
+- ASSUMPTION(Claude): 문턱 숫자(프레임 p95 ≤ 2×주기·드롭 ≤ 5%·힙 ≤ 50MB · 대량 쓰기·읽기 ≤ 3초·해석 ≤ 1초·검색 ≤ 50ms · 사칭 끊기 ≤ 4초 · 캔버스 배율 ±5%) — 원문은 "실측"만 말함, `LIMITS` 한 곳.
+- 읽은 원문: 부모 지시 전문(사용자 11-17 07:59 원문) · `R4_TALLY_20261114.md` 해당 8줄 + 4절 CW-207 메모 · `DEVICE_KIT_20261116.md` 전체 · `desktop/device-log.cjs`·`library-store`·`connections-picture.cjs`(PORT-TOKEN) · `recovery-ui.tsx` · `e2e/pk19*`·`cw906*` 도달 검사 · `shell.test.cjs`·`responsibility.test.ts`.
+- 남은 것: 사용자 PC에서 메인이 돌리기 · 사람 칸 11개(USER_ACTION_QUEUE N?) · CW-207 진짜 TD 문법(이 세트 밖) · PK-19 디자인 승인(사용자).
+- Philosophy fit: 넓힘 — 기기 항목을 "해 봤다"가 아니라 기록으로 판정(정직한 추출과 같은 기준) · 원본·되돌리기 보호를 실제 강제 종료·손상 라이브러리로 확인. 줄인 것 없음 — 측정 단추는 시험 실행본에만(보통 화면 조작 비용 0), 창작 경로는 그대로.
+## AUDIO-KIT-01 — 오디오·입력 장치 실측 키트 (R4-FINISH 2차 · 브랜치 `claude/audio-kit`)
+사용자 원문(11-17 07:59): "…나머지 r4 작업 병렬로 돌려놔. 계속 반복해서 r4를 끝내는걸 목표로 하자."
+- 한 것: 시험 기록(CW_DEVICE_LOG)이 켜진 실행본에서만 보이는 음악 체인 칸의 '오디오 장치 측정'(env·clock·play·stress·flood) + '뽑기·다시 꽂기 기다림(60초)' → 시험 기록 → `app/tools/audio-verdict.ts`(CW-108·401·402·403·404·406·407·PD-12, 기록 없으면 NO-DATA · 사람 칸은 NEEDS-MANUAL) · `integrations/audio-kit/`(setup·verdict) · 순서 `AUDIO_KIT_20261117.md`.
+- 시험: 단위 `loop/audio-probe.test.ts` 4 · `tools/audio-verdict.test.ts` 4 · e2e `audio-kit.spec.ts` 2(진짜 Chromium Web Audio·가짜 시험 기록 다리 — 적용 목표=실제 샘플, 장치 이름 없음, 보통 실행엔 단추 없음).
+- 실기기 숫자는 아직 없음(메인이 사용자 PC에서 돌림). 사람만 볼 칸: cw108.listen · cw401.realDevice · cw404.listen · cw406.unplug · cw406.replug · pd12.shadow.
+- 읽은 원문: R4_TALLY 해당 8줄 · R4_PRECHECK_AUDIT CW-401·403·108·404 줄 · DEVICE_KIT_20261116.md · device-log.cjs · device-verdict.ts · latency.ts · music-health.tsx · music-transport.ts · sensor-input.ts 머리말.
+- Philosophy fit: 창작 화면은 그대로(시험 실행본에서만 보임) · 실측/보고/추정/모름을 구분해 남김 · 사용자 작품 안 건드림. 줄인 것 없음.
 
 ## ① AI가 작품을 짓기 — PD-02·CW-702·PD-07·CW-704·PK-12 (사용자 11-16 21:59 "R4 중에서도 핵심적인 기능부터" · 브랜치 `claude/ai-build`)
 - 한 문장 → 작품 구조: 화면의 구조 제안 경로(`panels.tsx proposePlan`)가 `loop/ai-build.ts buildRequest`로 AI에게 **작품 그래프 + 식 문법(sum·fold) + 바깥 세계**(`ai-world.ts describeWorld` — TD·Blender·Max·Live에서 실제로 받은 구조의 연결 상태·값·범위만, 지어내지 않음)를 보냄. 프롬프트(`desktop/connections.cjs`)에 read/send 단계·매체 순서 없음·앱이 없으면 앱 안 계산 또는 unable 규칙 한 줄.
