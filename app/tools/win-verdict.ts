@@ -138,21 +138,42 @@ export function judgeWin({ notes, kit, manual }: WinOut): Verdict[] {
     why.push('외부 식 안전 목록(RISKY_EXPR)은 단위 시험(desktop/trust.test.cjs) 몫 — 실기기 판정 밖')
     out.push(finish('CW-207', !ran ? 'NO-DATA' : bad ? 'FAIL' : ran < 2 ? 'NO-DATA' : 'PASS', why, manual))
   }
+  const disp = kitOf(kit, 'display').at(-1)
   { // CW-405: 실제 GPU·프레임 드롭(·오래된 프레임/누수)
     const why: string[] = [], fs = of(notes, 'frame-probe'), f = fs.filter((n) => n.view === 'result').at(-1) ?? fs.at(-1)
-    let auto: Grade = 'NO-DATA'
+    let auto: Grade = 'NO-DATA', lowRefresh = false
     if (f) {
-      const frames = num(f.frames) ?? 0, p95 = num(f.p95), budget = num(f.budgetMs) ?? 16.67, dr = num(f.dropRatio), hb = num(f.heapBeforeMB), ha = num(f.heapAfterMB)
+      const frames = num(f.frames) ?? 0, p95 = num(f.p95), budget = num(f.budgetMs) ?? 16.67, dr = num(f.dropRatio), hb = num(f.heapBeforeMB), ha = num(f.heapAfterMB), secs = num(f.seconds)
       const grow = hb !== null && ha !== null ? ha - hb : null
       if (f.view !== 'result') why.push(`잰 화면이 결과 화면이 아님(${String(f.view)})`)
       why.push(`GPU ${String(f.gpu)} · ${frames}장 · p95 ${p95}ms(≤ ${(budget * LIMITS.p95FactorMax).toFixed(1)}) · 끊김 ${Math.round((dr ?? 0) * 100)}%(≤ ${LIMITS.dropRatioMax * 100}%) · 메모리 ${grow === null ? '?' : `${grow.toFixed(1)}MB`} 늘어남(≤ ${LIMITS.heapGrowMBMax})`)
-      auto = frames >= LIMITS.framesMin && p95 !== null && p95 <= budget * LIMITS.p95FactorMax && (dr ?? 1) <= LIMITS.dropRatioMax && (grow === null || grow <= LIMITS.heapGrowMBMax) ? 'PASS' : 'FAIL'
-      if (!f.gpu || /SwiftShader|llvmpipe|Basic Render/i.test(String(f.gpu))) { why.push('하드웨어 GPU가 아님(소프트웨어 그리기) — 실제 GPU 판정 아님'); auto = 'NO-DATA' }
+      // CW-405-RATE(2026-11-18, 사용자 "코드로 해결"): 앱이 잰 프레임 속도와 Windows가 알려 준 화면 주사율(display.ps1)을 함께 적고, 주사율 대비 놓친 장을 셈.
+      const rafHz = 1000 / budget, expected = secs !== null ? Math.round(secs * 1000 / budget) : null, lost = expected !== null ? Math.max(0, expected - frames) : null
+      const osHz = Array.isArray(disp?.refresh) ? (disp.refresh as unknown[]).map(num).filter((x): x is number => x !== null && x > 0) : []
+      why.push(`앱 프레임 속도 ${rafHz.toFixed(0)}장/초 · 이 시간에 그릴 수 있는 장 ${expected ?? '?'} 중 놓친 장 ${lost ?? '?'}${expected && lost !== null ? `(${(lost / expected * 100).toFixed(1)}%)` : ''} · Windows 화면 주사율 ${osHz.length ? osHz.map((x) => `${x}Hz`).join('·') : '기록 없음(display.ps1을 새 키트로 다시)'}`)
+      const others = p95 !== null && p95 <= budget * LIMITS.p95FactorMax && (dr ?? 1) <= LIMITS.dropRatioMax && (grow === null || grow <= LIMITS.heapGrowMBMax)
+      auto = frames >= LIMITS.framesMin && others ? 'PASS' : 'FAIL'
+      if (frames < LIMITS.framesMin && rafHz <= 31) {
+        if (osHz.length && Math.max(...osHz) <= 31) {
+          // 화면 자체가 30Hz: 절대 기준(≥ 300장)은 "한 장도 안 놓침"이 되어 끊김 ≤ 5% 기준과 서로 안 맞음 → 통과도 실패도 아님(기준은 바꾸지 않음 — 사람·판정자 몫)
+          why.push(`이 PC 화면이 30Hz라 10초 최대가 ${expected ?? '약 300'}장 — 절대 기준(≥ ${LIMITS.framesMin}장)은 이 화면에서 잴 수 없음. 기준은 그대로 두고 판정을 사람에게 넘김`)
+          if (others) { auto = 'PASS'; lowRefresh = true }
+        } else if (osHz.length) why.push(`화면은 ${Math.max(...osHz)}Hz인데 앱은 ${rafHz.toFixed(0)}장/초로 그림 — 화면 탓이 아님(앱·창·GPU 쪽에서 절반으로 떨어짐). FAIL 그대로`)
+        else why.push('화면 주사율 기록이 없어 30장/초가 화면 탓인지 앱 탓인지 모름 — FAIL 그대로(새 display.ps1로 다시 재면 가름)')
+      }
+      if (!f.gpu || /SwiftShader|llvmpipe|Basic Render/i.test(String(f.gpu))) { why.push('하드웨어 GPU가 아님(소프트웨어 그리기) — 실제 GPU 판정 아님'); auto = 'NO-DATA'; lowRefresh = false }
     } else why.push('"프레임 10초" 기록 없음')
-    out.push(finish('CW-405', auto, why, manual))
+    const v = finish('CW-405', auto, why, manual)
+    if (lowRefresh) { // 30Hz 화면: 도구는 PASS라 하지 않는다 — 60Hz 이상 화면에서 다시 재거나 판정자가 정함
+      const c = manual.checks?.['cw405.rateJudged']
+      if (!c || typeof c.pass !== 'boolean') { v.manual.push('cw405.rateJudged: 30Hz 화면이라 절대 장수(≥ 300)를 잴 수 없음 — 60Hz 이상 화면에서 다시 재거나, 판정자가 위 "놓친 장" 숫자로 정함'); if (v.grade === 'PASS') v.grade = 'NEEDS-MANUAL' }
+      else if (!c.pass) { v.grade = 'FAIL'; v.why.push(`사람 판정 cw405.rateJudged 실패${c.note ? ` — ${c.note}` : ''}`) }
+      else v.why.push(`사람 판정 cw405.rateJudged 통과${c.note ? ` — ${c.note}` : ''}`)
+    }
+    out.push(v)
   }
   // PK-05 · CW-906 · PK-19: 화면 점검(여러 창 크기·배율)
-  const screens = of(notes, 'screen-probe'), disp = kitOf(kit, 'display').at(-1)
+  const screens = of(notes, 'screen-probe')
   const screenLine = (s: Note) => `${String(s.view)} ${String(s.innerW)}×${String(s.innerH)} @${String(s.dpr)} · 닿을 수 없음/가려짐 ${String(s.problems)}${Array.isArray(s.sample) && s.sample.length ? ` (${(s.sample as string[]).slice(0, 2).join(' · ')})` : ''} · 그림 배율 ${String(s.canvasScale)}`
   { // PK-05: 결과 클릭의 실제 owner — 남은 것: retina/ultrawide·가림·오래된 장 클릭 실기기
     const why: string[] = [], hi = screens.filter((s) => (num(s.dpr) ?? 1) > 1 && s.view === 'result')

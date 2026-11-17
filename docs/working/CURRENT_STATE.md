@@ -1,11 +1,23 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## ⓪ 11-18 PC 실측 뒤 사용자 결정 3건 반영 (가지 `claude/r4-fix3` · 로컬 재현·시험 — PC 다시 재기 전)
+- 사용자 답(원문 `DECISION_REQUESTS.md` 2026-11-18 절): "코드로 해결 (권장)" · "닫아도 됨 (권장)" · "구조 짓기만 Claude Code (권장)".
+- **AI-AUTO-PLAN-CLI**: 구조 짓기(plan) 자동 기본 = Claude Code CLI(구독 · 종량제 아님). 없으면 예전 순서 + 'AI 모델' 칸 까닭 글 "Claude Code CLI 없음 → …". 찾기 전에도 적용. 다른 역할·사람이 고른 것 그대로(`desktop/ai-models.cjs` · `main.cjs` cliNames). 묶인 앱 시험은 진짜 CLI를 부르지 않게 없는 경로를 줌(`e2e/fixtures.ts`).
+- **REACH-LINE-01**(점검 규칙 · `app/src/app/win-probe.ts` = `e2e/pk19-access.spec.ts`): 연결선은 선 위의 점으로 · 가려진 조작은 스크롤로 꺼낸 뒤 다시 봄. 보통 조작 기준 그대로.
+- **MUSIC-OPEN-INBAR**(제품 · `music-host.tsx` · `manual-panel.tsx` · `music.css`): "음악" 단추가 구조·나란히 보기에서 아래 설명 줄 안으로(오른쪽 아래 칸을 덮던 것). 결과만 보는 중·시작 화면은 예전처럼 뜸. Alt+4 그대로.
+- **WIN-MIN-01**(제품 · ASSUMPTION · `desktop/main.cjs`): 창 최소 960×700.
+- **CW-405-RATE**(측정 · `app/tools/win-verdict.ts` · `integrations/win-kit/display.ps1`): 놓친 장·화면 주사율을 함께 적음. 문턱 그대로 · 11-17 기록은 FAIL 그대로(주사율 기록 없음).
+- 판정: 바뀐 것 없음(전부 "실측 기록 · 판정 대기") — `R4_TALLY_20261114.md` 7절 11-18 줄. 요청표 51 닫음 · 54 결정 부분 닫음.
+- 남은 것: 새 실행본으로 PC 다시 재기(화면 점검 · display.ps1 · 프레임 10초) · 결과 화면 끊김 3번의 원인(재현 못 함) · CW-405 문턱 두 개가 30Hz에서 서로 안 맞는 것(판정자 몫).
+- 읽은 원문: 부모 지시 전문(사용자 답 셋 포함) · `R4_TALLY` 7절 PC 실측 줄 전부 · `R4_PRECHECK_AUDIT` CW-405·CW-906·PK-19 수용 조건 줄 · `WIN_KIT_20261117.md` 판정 기준 표·한계 · `evidence/R4-PC-20261117/out`의 frame-probe·screen-probe·display 기록 전부 · `win-verdict.ts`·`win-probe.ts`·`pk19-access.spec.ts`(PK-19 스펙 시험 크기) · `desktop/ai-models.cjs`·`AI_MODEL_COMPARE_20261117.md` 자동 고르기 절.
+- Philosophy fit: 넓힘 — 처음부터 쓸 수 있는 구조 제안(사람이 고른 모델이 언제나 먼저 · 직접 편집·검토 경로 그대로) · 조작을 덮던 단추 치움. 줄인 것: 창을 960×700보다 작게 못 줄임(ASSUMPTION — 그 크기에서는 조작이 닿지 않았음 · 창작 행위는 안 줄어듦 · 승인 전). 측정 기준은 느슨하게 하지 않음.
+
 ## ⓪ R4-FINISH AI 항목 — 실제 모델 판정 · 모델 비교 · 사람이 누르는 다시 시도 (사용자 11-17 07:59·09:11 · 브랜치 `claude/r4-ai`)
 - 증거: 메인이 사용자 PC에서 돌린 `ai-real-run` 결과 JSON 9개(`docs/working/evidence/AI-BUILD/` — 11-17 아침 4개 추가). 이 세션은 모델을 부르지 않음.
 - CW-706 표 `AI_MODEL_COMPARE_20261117.md`: 같은 네 과제에서 **로컬 qwen3:4b 1/4 · gpt-oss:20b 0/4 · 구독 Claude Code 4/4 · Codex 4/4**(11-16 판도 같은 방향). 한계: B 갈래·TEST 01~04 안 함 · Node 관찰(GPU 없음) · 바깥 앱 0 · 토큰 unknown.
 - CW-707: 로컬 모델이 실패로 멈추면 구조 제안 칸에 **'Claude Code로 다시 시도'·'Codex로 다시 시도'·'그만두기'**(`app/src/app/ai-retry.ts`·`ai-retry-offer.tsx`) — 사람이 누를 때만 한 번 · 구독 사용량·종량제 아님 표시 · 같은 검사·검토 경로 · 실행 기록에 `retryOf`로 두 시도가 이어짐. 데스크톱 `askLocalAIPlan({retryWith})`는 cli:claude·cli:codex만 받고 고른 기본 모델은 안 바꿈. 파일 크기 상한 때문에 구조 계획 지시문을 `desktop/plan-prompt.cjs`로 그대로 옮김.
-- ASSUMPTION AI-AUTO-LOCAL(로컬 먼저)은 안 바꿈 — 바꿀지는 요청표 51(권장: plan 역할만 구독 CLI).
+- ASSUMPTION AI-AUTO-LOCAL(로컬 먼저)은 안 바꿈 — 바꿀지는 요청표 51(권장: plan 역할만 구독 CLI). → 11-18 사용자 결정으로 plan만 Claude Code(위 ⓪ AI-AUTO-PLAN-CLI).
 - 판정(R4_TALLY 7절 11-17): CW-706·CW-707 미구현 → 부분 완료 · PD-02·PD-07·CW-702·CW-704 넓어짐 · PK-12·CW-701 그대로.
 - 시험: `ai-retry-offer.test.tsx` 3(권함 조건 · 로컬 실패 → 기다려도 안 부름 → 누르면 retryWith 한 번 → 기록 두 줄 이어짐 · 그만두기) · `desktop/ai-models.test.cjs` +1(retryWith 거절·CLI로 감(PATH 비워 실제 CLI 안 부름)·다음 요청은 원래 모델).
 - 읽은 원문: 부모 지시 전문(사용자 11-17 07:59·09:11 원문 포함) · 마스터 플랜(PR #61) CW-701·702·704·706·707·PD-02·PD-07·PK-12 수용 조건 · JSON 9개 전부 · `ai-real-run.ts` · `panels.tsx proposePlan` · `ai-run-log.ts` · `connections.cjs askLocalAIPlan`.
@@ -40,6 +52,14 @@
 - 통제 자산 `app/e2e/assets/ref/{a,b}/`(같은 이름·내용만 다름 — make-assets.py로 만듦): photo.png(따뜻/차가운) · clip.webm(4~10초 떨림 0.5/1.0초 · 딸깍 120/80BPM) · patch.maxpat(세기 변조/주파수 변조).
 - 시험: 단위 10(ref-analyze.test.ts) · e2e 2(ref-analyze.spec.ts — 진짜 해독으로 근거가 내용 따라 달라짐 · 깨진 파일 파일별) · csp·arch·maxpat·expr-loop·smoke 통과.
 - Philosophy fit: 결과만이 아니라 실제 생성 구조(Max 선·작품 그래프)를 structure 등급으로, 픽셀·프레임 잰 값은 measured로, 실앱이 필요한 것은 이유와 함께 — 정직한 추출. 원본은 읽기만. 줄인 것 없음.
+## R4-PC-20261118 — PC 실측 2차(예전 창 닫은 뒤 · CW-207 · device-kit) — 실측 기록 · 판정 대기 (사용자 11-18 "닫아도 됨" · 브랜치 `claude/r4-pc`)
+- 한 일: 포트 7421이 풀린 뒤 CW-207(점유·가짜 연결)과 device-kit 순서 가운데 headless agent-desktop으로 할 수 있는 것을 잼 → `evidence/R4-PC-20261118/` · 항목별 수치는 `R4_TALLY_20261114.md` 맨 끝 7절(2차).
+- 결과(도구): CW-207 FAIL(가짜 연결 8ms에 끊음·정직한 안내는 통과 — **풀린 뒤 다시 여는 길 없음**) · PD-13 PASS(Blender 짓기 33/33 · Max·TD MCP 짓기는 거절) · PK-02 짓기↔되돌리기 31회 연속(사람 칸 남음) · CW-105 FAIL(전제 불충족 — TD 다리 옛것) · CW-103·CW-106·PK-04·PK-06·PK-18·PK-03 NO-DATA.
+- 못 잰 까닭: TD 시작 파일 다리가 옛것(`refused:old-script` — Textport에서 한 번 다시 설치해야 함 · 요청표 55) · Max 구조 노드를 접근성으로 집을 수 없음 · Blender 화면 조작·그림 좌표 누르기 불가 · Live 빈 세트 없음.
+- 본 것 7가지(제품 5 · 키트 2)는 7절(2차)에 재현 근거만 — 제품은 고치지 않음(FIX-OR-FEATURE-01 — 요청표 56). 키트 결함 하나 고침(`device-kit/setup.ps1` — Max 패치가 부르는 js 같이 복사).
+- 07:27 Claude 데스크톱 앱이 다시 켜지며 이 세션이 띄운 TD·Max·Blender·앱이 함께 꺼짐 → TD·Blender·Max를 다시 켜 둠(처음 상태와 다름). 끝에 우리 Renat Table 창은 닫음.
+- 읽은 원문: `WIN_KIT_20261117.md` 전문 · `DEVICE_KIT_20261116.md` 전문 · `integrations/win-kit/port.ps1` · `device-kit/setup.ps1` · `desktop/win-kit.cjs`·`connections-picture.cjs`(인사·거절) · `app/src/app/external-picture.tsx`(시작 경로) · `integrations/touchdesigner_autostart.py`·`touchdesigner_refresh_bridge.py` 머리말 · `live-max/cw_max_patch.js`(값 쓰기) · R4_TALLY 7절(1차).
+- Philosophy fit: 정직한 추출 쪽 — 못 잰 것을 NO-DATA·전제 불충족으로 남기고 사람 칸을 추측으로 채우지 않음. 줄인 것 없음(제품 코드 안 바꿈 · 사용자 원본 안 엶 — 시험 복사본·새 프로필만).
 ## R4-PC-20261117 — 사용자 PC 실측(win-kit · audio-kit · 11-16 device-kit 기록) — 실측 기록 · 판정 대기 (사용자 11-18 06:43 "작업 재개해" · 브랜치 `claude/r4-pc`)
 - 한 일: 11-17에 재 둔 기록(win-kit 자동 순서 전부 · 오디오 600초 측정)을 다시 재지 않고 받아 판정 도구로 판정 → `evidence/R4-PC-20261117/`. 항목별 수치는 `R4_TALLY_20261114.md` 맨 끝 7절.
 - 실측이 드러낸 결함 둘(코드로 고침 · 시험 추가): ① 키트 `library.ps1`·`setup.ps1`이 앱이 읽는 시험 파일을 BOM 붙여 씀(Windows PowerShell 5.1) → 부분 쓰기 시험이 "빠진 것 알림"이 아니라 "읽을 수 없음"을 쟀음. BOM 없이 쓰게 고치고 PC에서 다시 잼(빠진 것 1 알아챔 · 파일 그대로). ② 화면 점검이 가린 SVG 요소 이름을 "[object SVGAnimatedString]"으로 찍음 → class 속성으로(`coverLabel`). ②는 이름표만이라 PC 묶음(PC-a9a4c07)은 다시 만들지 않음 — 다음 묶음에 들어감.

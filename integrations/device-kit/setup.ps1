@@ -1,4 +1,4 @@
-# DEVICE-KIT-01 (2026-11-16) — R4 실기기 시험 준비·앱 켜기. 사용법·순서: docs/working/DEVICE_KIT_20261116.md
+﻿# DEVICE-KIT-01 (2026-11-16) — R4 실기기 시험 준비·앱 켜기. 사용법·순서: docs/working/DEVICE_KIT_20261116.md
 #  - 저장소의 시험 파일만 **새 작업 폴더로 복사**한다(사용자 원본 프로젝트는 읽지도 쓰지도 않음 · 같은 이름이 있으면 멈춤).
 #  - 앱을 CW_DEVICE_LOG=<작업 폴더>\out 으로 켠다(그때만 시험 기록이 남음). -Soak 이면 Live 10분 부하(CW_LIVE_SOAK)도 같이.
 #  - 설치·관리자 권한·서비스·레지스트리 변경 없음.
@@ -22,7 +22,11 @@ $files = @(
   'integrations\creative_workstation.maxpat',
   'integrations\tree\creative_workstation_tree.maxpat',
   'integrations\live-max\CW Bridge.amxd',
-  'integrations\live-max\creative_workstation_bridge.maxpat'
+  'integrations\live-max\creative_workstation_bridge.maxpat',
+  # 패치가 부르는 js(같은 폴더에 없으면 Max가 구조를 못 보냄 — 11-18 PC 실측에서 찾은 키트 결함)
+  'integrations\live-max\cw_max_patch.js',
+  'integrations\live-max\cw_max_net.js',
+  'integrations\max_receiver.js'
 )
 foreach ($f in $files) {
   $src = Join-Path $repo $f

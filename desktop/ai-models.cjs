@@ -4,9 +4,12 @@
 //  - 역할(LLM): plan(구조 계획 — 노드·연결·값 제안·잇기) · code(식·코드 작성) · explain(설명·요약)
 //  - 역할(LLM 아님): route(작업 유형·도구 고르기 — Laya, 없으면 규칙 라우터) · classify(짧은 분류 — Laya, 없으면 없음)
 //  - 사람이 역할마다 모델을 고를 수 있다(앱 설정 파일 — 작품 데이터 아님). 고르지 않은 역할은 '자동'.
-//  - 자동(ASSUMPTION AI-AUTO-LOCAL): 사람이 기본 모델을 직접 고른 적이 있으면 그것. 아니면 **이 컴퓨터의 Ollama 모델 중** 역할에 맞는 것
-//    (plan = 가장 큰 것 · code = 이름에 coder가 있는 것, 없으면 가장 큰 것 · explain = 가장 작은 것). Ollama 모델이 없을 때만 구독 CLI(Claude → Codex).
-//    구독 CLI를 자동으로 먼저 고르지 않는 까닭: 구독 사용량을 사람 모르게 쓰지 않게(로컬 모델은 비용·한도 없음). 사람이 고르면 그대로 씀.
+//  - 자동: 사람이 기본 모델을 직접 고른 적이 있으면 그것. 아니면
+//    · plan(구조 짓기) = **Claude Code CLI(구독)** 가 이 컴퓨터에 있으면 그것 — AI-AUTO-PLAN-CLI(사용자 결정 2026-11-18 "구조 짓기만 Claude Code (권장)":
+//      PC 실측 구조 짓기 4과제 Claude Code 4/4 · Codex 4/4 · 로컬 qwen3:4b 1/4 · gpt-oss:20b 0/4 — docs/working/AI_MODEL_COMPARE_20261117.md). 구독 사용량을 씀(종량제 아님) — 화면에 그렇게 적음.
+//      Claude Code CLI가 없으면 아래 예전 순서로 넘어가고 까닭 글에 "Claude Code CLI 없음"을 적는다(조용히 바꾸지 않음).
+//    · code · explain = 예전 그대로(ASSUMPTION AI-AUTO-LOCAL): **이 컴퓨터의 Ollama 모델 중** 역할에 맞는 것(code = 이름에 coder가 있는 것, 없으면 가장 큰 것 · explain = 가장 작은 것 ·
+//      plan에서 넘어왔을 때 = 가장 큰 것). Ollama 모델이 없을 때만 구독 CLI(Claude → Codex). 사람이 고르면 언제나 그대로 씀.
 //  - 찾은 결과(스냅숏)가 없으면 아무것도 바꾸지 않는다(연결 모듈의 기존 기본 모델) — 찾기는 화면이 'AI 모델' 칸을 열 때·사람이 다시 찾을 때만(네트워크는 127.0.0.1).
 //  - 종량제 API는 여기서 다루지 않는다: LLM 호출은 connections.cjs의 기존 길(구독 CLI는 종량제 인증 변수를 지운 환경, NO-PAID-API-01).
 const fs = require('node:fs');
@@ -18,6 +21,8 @@ const ROLES = Object.freeze([...LLM_ROLES, ...OTHER_ROLES]);
 /** 앱의 AI 부르기(connections.cjs) → 역할 */
 const ASK_ROLE = Object.freeze({ askLocalAI: 'plan', askLocalAIPlan: 'plan', askLocalAIRoutes: 'plan' });
 const MODEL_NAME = /^[\w.:/@+-]{1,100}$/;
+/** 구조 짓기(plan) 자동 기본 — AI-AUTO-PLAN-CLI */
+const PLAN_CLI = 'cli:claude';
 
 /** "14.8B" → 14.8e9, 없으면 바이트 크기로 */
 function paramsOf(m) {
@@ -30,19 +35,23 @@ function paramsOf(m) {
 function autoPick(role, snap) {
   if (role === 'route') return snap.laya && snap.laya.status === 'ok' ? { model: 'laya', why: `Laya(${snap.laya.model}) 켜짐` } : { model: 'rules', why: 'Laya 꺼짐 → 규칙 라우터(Laya 아님)' };
   if (role === 'classify') return snap.laya && snap.laya.status === 'ok' ? { model: 'laya', why: `Laya(${snap.laya.model}) 켜짐` } : { model: null, why: 'Laya 꺼짐 — 분류 모델 없음' };
+  const has = (n) => snap.models.some((m) => m.name === n);
+  if (role === 'plan' && has(PLAN_CLI)) return { model: PLAN_CLI, why: '구조 짓기는 Claude Code(구독 사용량 · 종량제 아님) — 사용자 결정 2026-11-18' };
+  const pre = role === 'plan' ? 'Claude Code CLI 없음 → ' : '';
   const local = snap.models.filter((m) => !m.name.startsWith('cli:'));
   if (local.length) {
     const bySize = [...local].sort((a, b) => paramsOf(a) - paramsOf(b) || a.name.localeCompare(b.name));
     if (role === 'explain') return { model: bySize[0].name, why: '이 컴퓨터 Ollama 중 가장 작은 것(빠른 설명)' };
     if (role === 'code') { const coder = bySize.filter((m) => /coder|code/i.test(m.name)).at(-1); if (coder) return { model: coder.name, why: '이름에 coder가 있는 Ollama 모델' }; }
-    return { model: bySize.at(-1).name, why: `이 컴퓨터 Ollama 중 가장 큰 것(${role === 'code' ? 'coder 모델 없음' : '구조 계획'})` };
+    return { model: bySize.at(-1).name, why: `${pre}이 컴퓨터 Ollama 중 가장 큰 것(${role === 'code' ? 'coder 모델 없음' : '구조 계획'})` };
   }
   const cli = ['cli:claude', 'cli:codex'].find((n) => snap.models.some((m) => m.name === n));
-  return cli ? { model: cli, why: 'Ollama 모델 없음 → 구독 CLI(종량제 아님)' } : { model: null, why: '이 컴퓨터에서 찾은 AI 없음' };
+  return cli ? { model: cli, why: `${pre}Ollama 모델 없음 → 구독 CLI(종량제 아님)` } : { model: null, why: '이 컴퓨터에서 찾은 AI 없음' };
 }
 
 /**
- * @param {{ storeFile: string, listModels: () => Promise<{models:any[], status?:string, note?:string}>, layaHealth: () => Promise<{status:string, model?:string, note?:string}>, now?: () => number }} io
+ * io.cliNames(선택 · 동기): 이 컴퓨터에 있는 구독 CLI 이름들 — 아직 찾기 전(AI 모델 칸을 연 적 없음)에도 구조 짓기 기본이 Claude Code가 되게(한 번만 물음)
+ * @param {{ storeFile: string, cliNames?: () => string[], listModels: () => Promise<{models:any[], status?:string, note?:string}>, layaHealth: () => Promise<{status:string, model?:string, note?:string}>, now?: () => number }} io
  */
 function createAiModels(io) {
   const now = io.now || Date.now;
@@ -51,6 +60,7 @@ function createAiModels(io) {
     const j = JSON.parse(fs.readFileSync(io.storeFile, 'utf8'));
     if (j && j.version === 1 && j.roles && typeof j.roles === 'object') for (const r of ROLES) if (typeof j.roles[r] === 'string' && MODEL_NAME.test(j.roles[r])) roles[r] = j.roles[r];
   } catch { /* 처음 — 모두 자동 */ }
+  let cliKnown = null; // 찾기 전 한 번만 물은 구독 CLI 이름들
   let snap = null; // 마지막으로 찾은 것(없으면 자동 고르기를 하지 않음)
 
   function save() {
@@ -78,6 +88,10 @@ function createAiModels(io) {
     if (pick && installed(pick)) return { model: pick, by: 'person', why: '사람이 고름' };
     const note = pick ? `사람이 고른 ${pick}이(가) 지금 없음 → ` : '';
     if (LLM_ROLES.includes(role) && def && def.byPerson) return { model: def.chosen, by: 'default', why: `${note}사람이 고른 기본 모델` };
+    if (!snap && role === 'plan') {
+      if (cliKnown === null) { try { cliKnown = io.cliNames ? io.cliNames().filter((n) => typeof n === 'string') : []; } catch { cliKnown = []; } }
+      if (cliKnown.includes(PLAN_CLI)) return { model: PLAN_CLI, by: 'auto', why: `${note}구조 짓기는 Claude Code(구독 사용량 · 종량제 아님) — 사용자 결정 2026-11-18` };
+    }
     if (!snap) return LLM_ROLES.includes(role) ? { model: def ? def.chosen : null, by: 'default', why: `${note}아직 찾지 않음 → 기본 모델` } : { model: role === 'route' ? 'rules' : null, by: 'default', why: `${note}아직 찾지 않음` };
     const a = autoPick(role, snap);
     return { model: a.model, by: a.model ? 'auto' : 'none', why: note + a.why };
@@ -112,4 +126,4 @@ function createAiModels(io) {
   };
 }
 
-module.exports = { createAiModels, autoPick, ROLES, LLM_ROLES, ASK_ROLE };
+module.exports = { createAiModels, autoPick, ROLES, LLM_ROLES, ASK_ROLE, PLAN_CLI };

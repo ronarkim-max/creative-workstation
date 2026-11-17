@@ -22,7 +22,7 @@ const packagedPage: Parameters<typeof base.extend>[0] = !PACKAGED ? {} : {
     if (!ELECTRON_DIR) throw new Error('CW_PACKAGED_APP에는 CW_ELECTRON_LINUX_DIR도 필요해요')
     const home = mkdtempSync(join(tmpdir(), 'cw-packaged-'))
     process.env.CW_PACKAGED_HOME = home // REAL-WAV-01: 그 앱의 HOME(시험이 그 앱의 연결 비밀 값·저장 파일을 읽을 수 있게 — 앱 쪽 검사는 그대로)
-    const app = await _electron.launch({ executablePath: join(ELECTRON_DIR, 'electron'), args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--use-fake-device-for-media-stream' /* 장치 없는 기계에서 권한 판정만 보려고(가짜 장치 — 권한 창을 건너뛰는 설정은 넣지 않음) */, PACKAGED] /* 화면 없는 기계에서도 WebGL2(소프트웨어) — 없으면 3D가 점 그림(canvas2d)으로 떨어져 그림 시험의 뜻이 달라짐 */, env: { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, '.config'), NODE_OPTIONS: '' } as Record<string, string> })
+    const app = await _electron.launch({ executablePath: join(ELECTRON_DIR, 'electron'), args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--use-fake-device-for-media-stream' /* 장치 없는 기계에서 권한 판정만 보려고(가짜 장치 — 권한 창을 건너뛰는 설정은 넣지 않음) */, PACKAGED] /* 화면 없는 기계에서도 WebGL2(소프트웨어) — 없으면 3D가 점 그림(canvas2d)으로 떨어져 그림 시험의 뜻이 달라짐 */, env: { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, '.config'), NODE_OPTIONS: '', CW_CLI_CLAUDE: join(home, 'no-claude-cli'), CW_CLI_CODEX: join(home, 'no-codex-cli') /* AI-AUTO-PLAN-CLI: 시험 기계에 진짜 구독 CLI가 있어도 묶인 앱 시험이 그것을 부르지 않게(없는 경로) */ } as Record<string, string> })
     const page = await app.firstWindow()
     await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w?.setContentSize(1440, 900) })
     const index = page.url().split('?')[0]!.split('#')[0]!

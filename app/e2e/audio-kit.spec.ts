@@ -22,7 +22,10 @@ test('@realtime 오디오 장치 측정: 시험 기록이 켜졌을 때만 보�
   await box.getByLabel('측정 재생 시간(분)').fill('0.1')
   await box.getByRole('button', { name: '오디오 장치 측정' }).click()
   await expect(box.getByRole('status', { name: '오디오 장치 측정 진행' })).toContainText('오디오 장치 측정 끝 · env·clock·play·stress·flood', { timeout: 150_000 })
-  const notes = await page.evaluate(() => (globalThis as unknown as { __notes: Record<string, unknown>[] }).__notes)
+  const all = await page.evaluate(() => (globalThis as unknown as { __notes: Record<string, unknown>[] }).__notes)
+  // 같은 시험 기록에는 켤 때의 복구 물음 기록(WIN-KIT-01 recovery-probe)도 남는다(win-kit과 합친 뒤) — 오디오 기록만 추려 순서를 봄. 그 밖의 다른 기록은 없어야 함
+  expect(all.filter((n) => !('audio' in n)).map((n) => n.kind)).toEqual(['recovery-probe'])
+  const notes = all.filter((n) => 'audio' in n)
   expect(notes.map((n) => n.audio)).toEqual(['env', 'clock', 'play', 'stress', 'flood'])
   const env = notes[0]!, play = notes[2]!, flood = notes[4]!
   expect(env.sampleRate).toBeGreaterThan(0)

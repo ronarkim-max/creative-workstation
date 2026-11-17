@@ -64,8 +64,19 @@ export function reachProblems(root: ParentNode = document): string[] {
   const out: string[] = []
   const shown = (el: Element) => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && !el.closest('[hidden]') && !(el.closest('details:not([open])') && !el.matches('summary')) }
   const name = (el: Element) => `${el.tagName.toLowerCase()} "${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40)}"`
-  const clipped = (el: Element) => {
-    const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2
+  // 누를 자리: 보통 조작은 사각형 가운데 한 점. 선(SVG 도형 — 구조 보기의 굽은 연결선)은 사각형 가운데가 선 위가 아니라서
+  // 선 위의 실제 점 9개(길이의 10%~90%)를 본다 — 실측(2026-11-17 PC)에서 가운데에 놓인 다른 선·노드가 "가려짐"으로 잡혔음(REACH-LINE-01)
+  const spots = (el: Element): [number, number][] => {
+    const geo = el instanceof SVGGeometryElement ? [el] : el instanceof SVGElement ? [...el.querySelectorAll<SVGGeometryElement>('path, line, polyline')] : []
+    const out: [number, number][] = []
+    for (const g of geo) {
+      const len = g.getTotalLength(), m = g.getScreenCTM(); if (!m || !(len > 0)) continue
+      for (let k = 1; k <= 9; k++) { const q = g.getPointAtLength(len * k / 10).matrixTransform(m); out.push([q.x, q.y]) }
+    }
+    if (out.length) return out
+    const r = el.getBoundingClientRect(); return [[r.left + r.width / 2, r.top + r.height / 2]]
+  }
+  const outside = (el: Element, [cx, cy]: [number, number]) => {
     if (cx < 0 || cy < 0 || cx > innerWidth || cy > innerHeight) return true
     for (let p = el.parentElement; p; p = p.parentElement) {
       const s = getComputedStyle(p); if (s.overflowX === 'visible' && s.overflowY === 'visible') continue
@@ -73,11 +84,17 @@ export function reachProblems(root: ParentNode = document): string[] {
     }
     return false
   }
+  const clipped = (el: Element) => spots(el).every((s) => outside(el, s))
   const hit = (el: Element) => {
-    const r = el.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
-    if (!at || at === el || el.contains(at) || at.contains(el)) return null
-    if (el instanceof HTMLInputElement && el.type === 'file' && el.closest('label')?.contains(at)) return null
-    return coverLabel(at)
+    let cover: Element | null = null
+    for (const s of spots(el)) {
+      if (outside(el, s)) continue
+      const at = document.elementFromPoint(s[0], s[1])
+      if (!at || at === el || el.contains(at) || at.contains(el)) return null
+      if (el instanceof HTMLInputElement && el.type === 'file' && el.closest('label')?.contains(at)) return null
+      cover ??= at
+    }
+    return cover ? coverLabel(cover) : null
   }
   const els = [...root.querySelectorAll('.workstation :is(button, input, select, textarea, summary, [role=button], [role=slider], [tabindex="0"])')].filter(shown)
   const saved = new Map<Element, [number, number]>()
@@ -87,7 +104,10 @@ export function reachProblems(root: ParentNode = document): string[] {
       el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
       if (clipped(el)) { out.push(`닿을 수 없음: ${name(el)}`); continue }
     }
-    const by = hit(el); if (by) out.push(`가려짐: ${name(el)} ← ${by}`)
+    let by = hit(el)
+    // 가운데만 보이고 반쯤 잘린 조작(칸 아래 경계의 크기 조절 띠 밑 — 실측 2026-11-17 "법칙이 다른 후보 만들기")도 스크롤로 밀려 있는 것: 꺼내 본 뒤에도 가려져 있어야 '가려짐'
+    if (by) { for (let p = el.parentElement; p; p = p.parentElement) if (!saved.has(p)) saved.set(p, [p.scrollTop, p.scrollLeft]); el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); by = hit(el) }
+    if (by) out.push(`가려짐: ${name(el)} ← ${by}`)
   }
   for (const [p, [t, l]] of saved) { p.scrollTop = t; p.scrollLeft = l }
   return out
