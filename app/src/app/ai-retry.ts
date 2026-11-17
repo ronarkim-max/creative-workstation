@@ -3,7 +3,7 @@
  * 11-17 사용자 PC 실측(`docs/working/AI_MODEL_COMPARE_20261117.md`): 같은 네 과제에서 로컬 qwen3:4b 1/4 · gpt-oss:20b 0/4, 구독 CLI claude 4/4 · codex 4/4.
  * → 로컬 모델이 실패로 멈추면(고칠 만큼 고쳤는데 안 됨) **사람이 한 번 눌러** 구독 CLI로 같은 요청을 다시 시도하는 단추를 보인다.
  * - 자동이 아님: 사람이 누를 때만 · 구독 사용량을 씀(종량제 아님 — NO-PAID-API-01 그대로) 문구를 단추에 적음.
- * - 자동 고르기 기본(ASSUMPTION AI-AUTO-LOCAL '로컬 먼저')은 바꾸지 않음 — 사용자 결정 대기(요청표).
+ * - 자동 고르기 기본: 2026-11-18 사용자 결정으로 구조 짓기(plan)만 Claude Code CLI(AI-AUTO-PLAN-CLI — desktop/ai-models.cjs). Claude Code CLI가 없는 컴퓨터·사람이 로컬을 고른 때는 이 단추가 그대로 쓰임.
  * - 두 시도는 실행 기록에서 retryOf로 이어져 비교됨. 다시 시도도 같은 검사·돌려 보기·검토 경로(따로 길 없음). AI끼리 고리 없음(사람 한 번 = 한 번).
  */
 import type { StopReason } from '../loop/ai-plan.ts'

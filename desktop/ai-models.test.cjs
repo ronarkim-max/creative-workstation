@@ -11,18 +11,44 @@ const CLI = [{ name: 'cli:claude', size: null, family: 'Claude (구독 · Claude
 const mk = (models, laya = { status: 'off', note: 'off' }, file = tmp()) => createAiModels({ storeFile: file, listModels: async () => ({ models }), layaHealth: async () => laya, now: () => 42 });
 const DEF = { chosen: 'qwen3:4b-instruct', byPerson: false };
 
-test('자동: 역할마다 이 컴퓨터 Ollama 중 맞는 것 · CLI는 Ollama가 없을 때만 · Laya 없으면 규칙 라우터', () => {
+test('자동: 구조 짓기(plan)는 Claude Code CLI가 있으면 그것(AI-AUTO-PLAN-CLI) · 나머지 역할은 예전처럼 Ollama 먼저 · Laya 없으면 규칙 라우터', () => {
   const snap = { models: [...CLI, ...OLLAMA], laya: { status: 'off' } };
-  assert.equal(autoPick('plan', snap).model, 'qwen3:14b');
-  assert.equal(autoPick('code', snap).model, 'qwen2.5-coder:7b');
+  const plan = autoPick('plan', snap);
+  assert.equal(plan.model, 'cli:claude');
+  assert.match(plan.why, /구독 사용량/); assert.match(plan.why, /종량제 아님/);
+  assert.equal(autoPick('code', snap).model, 'qwen2.5-coder:7b'); // 나머지 역할은 그대로(로컬 먼저)
   assert.equal(autoPick('explain', snap).model, 'qwen3:4b-instruct');
   assert.equal(autoPick('route', snap).model, 'rules');
   assert.equal(autoPick('classify', snap).model, null);
+  // Claude Code CLI가 없으면 예전 순서로 넘어가고 까닭에 그렇게 적음(Codex가 있어도 Ollama 먼저 — 결정은 "Claude Code"만)
+  const noClaude = autoPick('plan', { models: [CLI[1], ...OLLAMA], laya: { status: 'off' } });
+  assert.equal(noClaude.model, 'qwen3:14b'); assert.match(noClaude.why, /^Claude Code CLI 없음 → /);
+  const onlyCodex = autoPick('plan', { models: [CLI[1]], laya: { status: 'off' } });
+  assert.equal(onlyCodex.model, 'cli:codex'); assert.match(onlyCodex.why, /^Claude Code CLI 없음 → /);
   assert.equal(autoPick('plan', { models: CLI, laya: { status: 'off' } }).model, 'cli:claude');
-  assert.equal(autoPick('plan', { models: [CLI[1]], laya: { status: 'off' } }).model, 'cli:codex');
+  assert.equal(autoPick('code', { models: CLI, laya: { status: 'off' } }).model, 'cli:claude'); // Ollama 없음 → 구독 CLI(예전 그대로)
+  assert.doesNotMatch(autoPick('code', { models: CLI, laya: { status: 'off' } }).why, /Claude Code CLI 없음/);
   assert.equal(autoPick('plan', { models: [], laya: { status: 'off' } }).model, null);
   assert.equal(autoPick('route', { models: [], laya: { status: 'ok', model: 'laya-multilingual' } }).model, 'laya');
   assert.equal(autoPick('code', { models: [OLLAMA[0]], laya: { status: 'off' } }).model, 'qwen3:4b-instruct'); // coder 없음 → 가장 큰 것(하나뿐)
+});
+
+test('찾기 전(AI 모델 칸을 연 적 없음)에도 구조 짓기는 Claude Code CLI가 있으면 그것 · 없으면 기존 기본 모델 · 사람이 고른 것이 언제나 먼저', async () => {
+  let asked = 0;
+  const withCli = createAiModels({ storeFile: tmp(), listModels: async () => ({ models: [...CLI, ...OLLAMA] }), layaHealth: async () => ({ status: 'off' }), cliNames: () => { asked++; return ['cli:claude', 'cli:codex']; } });
+  assert.deepEqual({ ...withCli.resolveRole('plan', DEF), why: undefined }, { model: 'cli:claude', by: 'auto', why: undefined });
+  assert.equal(withCli.resolve('plan', DEF), 'cli:claude'); assert.equal(asked, 1); // 한 번만 물음
+  assert.equal(withCli.resolve('code', DEF), 'qwen3:4b-instruct'); // 다른 역할은 찾기 전 기본 그대로
+  assert.equal(withCli.resolve('plan', { chosen: 'qwen3:14b', byPerson: true }), 'qwen3:14b'); // 사람이 고른 기본 모델이 먼저
+  await withCli.setRole({ role: 'plan', model: 'qwen3:14b' }, DEF); // 사람이 'AI 모델' 칸에서 바꿈
+  assert.equal(withCli.resolve('plan', DEF), 'qwen3:14b');
+  await withCli.setRole({ role: 'plan', model: 'auto' }, DEF);
+  assert.equal(withCli.resolve('plan', DEF), 'cli:claude');
+  const noCli = createAiModels({ storeFile: tmp(), listModels: async () => ({ models: OLLAMA }), layaHealth: async () => ({ status: 'off' }), cliNames: () => ['cli:codex'] });
+  assert.equal(noCli.resolve('plan', DEF), 'qwen3:4b-instruct'); // 찾기 전 · Claude Code 없음 → 기존 기본
+  await noCli.detect();
+  const r = noCli.resolveRole('plan', DEF);
+  assert.equal(r.model, 'qwen3:14b'); assert.match(r.why, /Claude Code CLI 없음/); // 화면에 보이는 까닭 글
 });
 
 test('찾기 전에는 아무것도 바꾸지 않음(기존 기본 모델) · 사람이 기본을 고르면 자동보다 그것', async () => {
@@ -30,7 +56,8 @@ test('찾기 전에는 아무것도 바꾸지 않음(기존 기본 모델) · �
   assert.equal(m.resolve('plan', DEF), 'qwen3:4b-instruct'); // 아직 찾지 않음
   assert.equal(m.resolve('route', DEF), 'rules');
   await m.detect();
-  assert.equal(m.resolve('plan', DEF), 'qwen3:14b');
+  assert.equal(m.resolve('plan', DEF), 'cli:claude'); // 찾은 뒤: 구조 짓기 = Claude Code(AI-AUTO-PLAN-CLI)
+  assert.equal(m.resolve('code', DEF), 'qwen2.5-coder:7b');
   assert.equal(m.resolve('plan', { chosen: 'cli:codex', byPerson: true }), 'cli:codex');
   assert.equal(m.resolveRole('plan', { chosen: 'cli:codex', byPerson: true }).by, 'default');
   assert.equal(m.resolve('nope', DEF), null);
@@ -81,11 +108,15 @@ test('connections.cjs가 역할 모델로 묻고(가짜 Ollama) · 답에 실제
     let body = ''; req.on('data', (d) => { body += d; }); req.on('end', () => { seen.push(JSON.parse(body).model); res.end(JSON.stringify({ message: { content: '{"summary":"x","steps":[]}' } })); });
   });
   await new Promise((r) => srv.listen(11434, '127.0.0.1', r));
+  const oldPath = process.env.PATH;
   try {
-    const m = createAiModels({ storeFile: tmp(), listModels: () => c.localModels(), layaHealth: async () => ({ status: 'off' }) });
+    // 이 기계에 진짜 claude·codex가 있어도 찾지도 부르지도 않게(PATH 비움) — 여기서는 "Claude Code CLI 없음 → 예전 순서(Ollama)" 길과 역할 모델로 묻는 배선을 봄
+    process.env.PATH = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-nopath-'));
+    const m = createAiModels({ storeFile: tmp(), listModels: () => c.localModels(), layaHealth: async () => ({ status: 'off' }), cliNames: () => c.cliModels().map((x) => x.name) });
     c.setRoleResolver(m.resolve);
-    assert.equal(c.modelFor('plan'), 'qwen3:4b-instruct'); // 찾기 전 = 기존 기본
+    assert.equal(c.modelFor('plan'), 'qwen3:4b-instruct'); // 찾기 전 · Claude Code CLI 없음 = 기존 기본
     await m.detect();
+    assert.match(m.resolveRole('plan', c.defaultModel()).why, /Claude Code CLI 없음/);
     const r = await c.askLocalAIPlan({ instruction: '구조', graph: { nodes: [] }, feedback: null });
     assert.equal(r.model, 'qwen3:14b'); assert.equal(seen.at(-1), 'qwen3:14b');
     await m.setRole({ role: 'plan', model: 'qwen3:4b-instruct' }, { chosen: 'qwen3:4b-instruct', byPerson: false });
@@ -96,7 +127,31 @@ test('connections.cjs가 역할 모델로 묻고(가짜 Ollama) · 답에 실제
     // NO-PAID-API-01 그대로
     assert.equal(c.subscriptionOnlyEnv({ ANTHROPIC_API_KEY: 'k', OPENAI_API_KEY: 'k', HOME: '/h' }).ANTHROPIC_API_KEY, undefined);
     assert.equal(c.subscriptionOnlyEnv({ ANTHROPIC_API_KEY: 'k', CW_ALLOW_PAID_API: '1' }).ANTHROPIC_API_KEY, 'k');
-  } finally { srv.close(); }
+  } finally { process.env.PATH = oldPath; srv.close(); }
+});
+
+test('AI-AUTO-PLAN-CLI 배선: Claude Code CLI가 이 컴퓨터에 있으면(가짜 실행 파일) connections가 구조 짓기에 그것을 고름 — 찾기 전에도 · 부르지는 않음', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-fakecli-')), bin = path.join(dir, 'claude-fake');
+  fs.writeFileSync(bin, ''); // 있는지만 봄(실행하지 않음)
+  const old = process.env.CW_CLI_CLAUDE, oldPath = process.env.PATH;
+  process.env.CW_CLI_CLAUDE = bin;
+  delete require.cache[require.resolve('./connections.cjs')];
+  const c = require('./connections.cjs');
+  try {
+    process.env.PATH = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-nopath-')); // codex는 없음
+    const m = createAiModels({ storeFile: tmp(), listModels: async () => ({ models: [...c.cliModels(), ...OLLAMA] }), layaHealth: async () => ({ status: 'off' }), cliNames: () => c.cliModels().map((x) => x.name) });
+    c.setRoleResolver(m.resolve);
+    assert.equal(c.modelFor('plan'), 'cli:claude'); // 찾기 전
+    await m.detect();
+    assert.equal(c.modelFor('plan'), 'cli:claude'); // 찾은 뒤
+    assert.equal(c.modelFor('code'), 'qwen2.5-coder:7b');
+    await m.setRole({ role: 'plan', model: 'qwen3:14b' }, c.defaultModel());
+    assert.equal(c.modelFor('plan'), 'qwen3:14b'); // 사람이 바꾸면 그대로
+  } finally {
+    c.setRoleResolver(null); process.env.PATH = oldPath;
+    if (old === undefined) delete process.env.CW_CLI_CLAUDE; else process.env.CW_CLI_CLAUDE = old;
+    delete require.cache[require.resolve('./connections.cjs')];
+  }
 });
 
 test('CW-707 retryWith: 사람이 누른 구독 CLI로만 그 한 번 · 다른 값 거절 · 고른 기본 모델은 그대로(실제 CLI는 부르지 않음 — PATH 비움)', async () => {

@@ -119,3 +119,4 @@
 ## 이 표로 한 것
 - CW-707: 로컬이 실패로 멈추면 **사람이 한 번 눌러** 구독 CLI로 같은 요청을 다시 시도하는 단추(`app/src/app/ai-retry.ts`·`ai-retry-offer.tsx` · 자동 아님 · 사용량 표시 · 실행 기록에서 두 시도가 이어짐).
 - 자동 고르기 기본(ASSUMPTION AI-AUTO-LOCAL '로컬 먼저')은 사용자 결정이라 **안 바꿈** — 바꿀지는 `USER_ACTION_QUEUE.md` 'N?' 줄.
+- **11-18 사용자 결정 "구조 짓기만 Claude Code (권장)" → AI-AUTO-PLAN-CLI 구현**: 구조 짓기(plan) 자동 기본 = Claude Code CLI(위 표 4/4). 식·코드·설명 역할은 로컬 먼저 그대로. Claude Code CLI가 없는 컴퓨터는 예전 순서(가장 큰 Ollama → 구독 CLI)로 넘어가고 'AI 모델' 칸 까닭 글에 "Claude Code CLI 없음 → …"이 보임. 'AI 모델' 칸을 연 적이 없어도(찾기 전) 적용됨(CLI가 있는지만 한 번 봄). 사람이 고른 모델·기본 모델이 언제나 먼저. 한계 그대로: 이 표는 네 과제·Node 관찰 — Claude Code가 모든 요청에서 낫다는 뜻 아님. 시험: `desktop/ai-models.test.cjs`(자동 고르기 · 찾기 전 · 배선 — 진짜 CLI는 부르지 않음) · `e2e/ai-models.spec.ts`.
