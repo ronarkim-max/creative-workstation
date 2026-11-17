@@ -4,6 +4,9 @@
  */
 import { useState } from 'react'
 import { testScenesOn } from './test-scenes.ts'
+import type { AnalyzedRef } from '../loop/ref-evidence.ts'
+import { refGate, refTitle, statusText, usableRefs } from '../loop/ref-attach.ts'
+import { RefAttachBox, useRefAttach } from './ref-attach-ui.tsx'
 
 /** 처음 켜면 보이는 시작 카드: 구조부터 랜덤 생성 / 추천(규칙 기반, 실제 AI 아님) / 다시 굴리기 / 일부만 다시. */
 export function StartCard({ blank = false, candidate, workName, parts, onRandom, onRecommend, onReroll, onExample, onSimExample, onFirstArtwork, onAINew, aiName, onFour, onTree, onClose }: {
@@ -22,7 +25,8 @@ export function StartCard({ blank = false, candidate, workName, parts, onRandom,
   /** PD-00 첫 작품: 바람 → 입자 → 3D 표면 → 발진기 → 소리가 한 작품 */
   onFirstArtwork?: () => void
   /** 빈 작품에서 AI가 처음부터 짓기(구조 제안 → 돌려 봄 → 사람이 적용). 연결된 AI가 없으면 없음 */
-  onAINew?: (request: string) => void
+  /** REF-ATTACH-01(#111): 글 + 붙인 참고 자료(읽은 것만 — 빠진 자료는 사람이 확인한 뒤) · 자료가 없으면 refs는 빈 배열(글만 경로 그대로) */
+  onAINew?: (request: string, refs: AnalyzedRef[]) => void
   aiName?: string
   /** FOUR-01: 지금 이어진 Live·Max·TD·Blender의 실제 구조로 한 작품(연결 다리가 있을 때만) */
   onFour?: () => void
@@ -31,9 +35,28 @@ export function StartCard({ blank = false, candidate, workName, parts, onRandom,
 }) {
   const [picked, setPicked] = useState<string[]>([])
   const [ask, setAsk] = useState('')
-  const aiNew = onAINew && <form className="start-ai" onSubmit={(e) => { e.preventDefault(); if (ask.trim()) onAINew(ask.trim()) }}>
-    <label>{aiName ?? 'AI'}에게 새 작품 만들게 하기<textarea aria-label="AI에게 만들게 할 작품" rows={2} value={ask} placeholder="예: 바람에 흩날리는 입자들이 모일수록 3D 표면이 떨리고 소리가 낮아지는 작품" onChange={(e) => setAsk(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (ask.trim()) onAINew(ask.trim()) } }} /></label>
-    <button type="submit" className="primary" disabled={!ask.trim()}>만들게 하기</button>
+  const refs = useRefAttach()
+  const [confirm, setConfirm] = useState(false)
+  const gate = refGate(refs.list)
+  const [spanning, setSpanning] = useState(false)
+  const go = () => {
+    if (!onAINew || !ask.trim() || gate.wait || spanning) return
+    if (gate.excluded.length && !confirm) { setConfirm(true); return } // 빠지는 자료를 먼저 보여 줌(수용 조건 3)
+    setConfirm(false)
+    const request = ask.trim()
+    if (!usableRefs(refs.list).length) { onAINew(request, []); return }
+    // 프롬프트에 적은 구간(예: 영상 4~10초)이 있으면 그 자료만 구간으로 다시 읽고 나서 보냄
+    setSpanning(true)
+    void refs.forPrompt(request).then((r) => onAINew(request, r)).finally(() => setSpanning(false))
+  }
+  const aiNew = onAINew && <form className="start-ai" onSubmit={(e) => { e.preventDefault(); go() }}>
+    <label>{aiName ?? 'AI'}에게 새 작품 만들게 하기<textarea aria-label="AI에게 만들게 할 작품" rows={2} value={ask} placeholder="예: 바람에 흩날리는 입자들이 모일수록 3D 표면이 떨리고 소리가 낮아지는 작품" onChange={(e) => setAsk(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); go() } }} /></label>
+    <RefAttachBox refs={refs} />
+    {confirm && gate.excluded.length > 0 && <div className="start-refs-confirm" role="alertdialog" aria-label="빠지는 참고 자료">
+      <p>이 자료는 빼고 만들어요: {gate.excluded.map((x) => `${refTitle(x.attachment)} ${x.display}(${statusText(x.status)})`).join(' · ')}</p>
+      <button type="submit" className="primary">빼고 만들기</button><button type="button" onClick={() => setConfirm(false)}>돌아가기</button>
+    </div>}
+    {!(confirm && gate.excluded.length > 0) && <button type="submit" className="primary" disabled={!ask.trim() || gate.wait || spanning}>{gate.wait ? '자료 읽는 중…' : spanning ? '적은 구간 다시 읽는 중…' : '만들게 하기'}</button>}
     <p className="muted">빈 작품에서 {aiName ?? 'AI'}가 노드·연결·식을 직접 지어요 — 앱이 먼저 돌려 보고, 보여 준 뒤 적용(실행 취소 가능). 모든 결과는 그 구조에서 나와요.</p>
   </form>
   // EXTERNAL-BASE-01(사용자 11-16): 예제는 외부 앱이 실제로 계산하는 것뿐 — 이을 앱이 없으면 단추를 끄고 이유를 말함(가짜 값으로 대신하지 않음)

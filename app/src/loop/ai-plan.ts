@@ -38,6 +38,8 @@ export type FailureCode =
   | 'shader-compile' | 'dsp-compile' | 'dsp-clip' | 'picture-flat'
   // 모델 부르기(자동 재시도 없음 — AGENTS "자동 재시도 금지")
   | 'model-unavailable' | 'model-timeout' | 'model-busy' | 'model-error'
+  // REF-ATTACH-01(#111): 참고 자료 근거를 계획에 쓰기(ref-apply)
+  | 'ref-unknown-evidence' | 'ref-wrong-medium' | 'ref-wrong-span' | 'ref-no-rule' | 'ref-unused'
 export interface Failure {
   code: FailureCode
   text: string

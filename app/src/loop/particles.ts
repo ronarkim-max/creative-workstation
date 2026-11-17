@@ -37,7 +37,9 @@ export function simNode(id: string = SIM_NODE_TEMPLATE_ID): GraphNode {
     ],
     // 기본 결합 0.1·잡음 0.5 = 질서가 생겼다 무너지기를 되풀이하는 경계 근처(실측: 정렬도 0.24~0.44를 오감). 결합을 올리면 모이고, 잡음을 올리면 흩어짐.
     // CW-801 관계 규칙(이웃끼리 어떻게 영향을 주나): Attract(+모임/−흩어짐) · Lag(이웃의 몇 단계 전 방향에 반응 — 관계의 시간 지연) · Radius(이웃 거리, 칸)
-    params: [p('count', 'Count', 300, 10, 2000), p('speed', 'Speed', 1, 0, 5), p('coupling', 'Coupling', 0.1, 0, 1), p('noise', 'Noise', 0.5, 0, 1), p('seed', 'Seed', 11, 0, 999), p('attract', 'Attract', 0, -1, 1), p('lag', 'Lag', 0, 0, 8), p('radius', 'Radius', 1, 1, 3), p('entrain', 'Entrain', 0.3, 0, 1)],
+    params: [p('count', 'Count', 300, 10, 2000), p('speed', 'Speed', 1, 0, 5), p('coupling', 'Coupling', 0.1, 0, 1), p('noise', 'Noise', 0.5, 0, 1), p('seed', 'Seed', 11, 0, 999), p('attract', 'Attract', 0, -1, 1), p('lag', 'Lag', 0, 0, 8), p('radius', 'Radius', 1, 1, 3), p('entrain', 'Entrain', 0.3, 0, 1),
+      // REF-ATTACH-01(#111): 입자 색(HSL) — 기본 = 예전 고정 색 rgba(255,178,92)과 같음(hsl 31.6°·100%·68%). 사진의 색감 같은 근거가 이 값으로 들어감
+      p('hue', 'Hue', 31.6, 0, 360), p('sat', 'Saturation', 1, 0, 1), p('lum', 'Lightness', 0.68, 0, 1)],
     feedthrough: [], // 상태를 거친다 — 같은 순간 즉시 통과 없음(되먹임 고리를 만들어도 숨은 0-지연이 아님)
   }
 }
@@ -49,6 +51,14 @@ export const simSettings = (n: GraphNode): SimSettings => ({
   coupling: Math.min(1, Math.max(0, param(n, 'coupling', 0.5))), noise: Math.min(1, Math.max(0, param(n, 'noise', 0.3))), seed: Math.round(param(n, 'seed', 11)),
   attract: Math.min(1, Math.max(-1, param(n, 'attract', 0))), lag: Math.round(Math.min(8, Math.max(0, param(n, 'lag', 0)))), radius: Math.round(Math.min(3, Math.max(1, param(n, 'radius', 1)))), entrain: Math.min(1, Math.max(0, param(n, 'entrain', 0.3))),
 })
+
+/** 입자 선 색 — 값이 없거나 기본이면 예전 고정 색 그대로(옛 작품 픽셀 같음) */
+export function simColor(n: GraphNode | undefined, alpha = 0.85): string {
+  const h = n ? param(n, 'hue', 31.6) : 31.6, s = n ? param(n, 'sat', 1) : 1, l = n ? param(n, 'lum', 0.68) : 0.68
+  if (Math.abs(h - 31.6) < 1e-9 && s === 1 && Math.abs(l - 0.68) < 1e-9) return `rgba(255,178,92,${alpha})`
+  const hh = ((h % 360) + 360) % 360, ss = Math.min(1, Math.max(0, s)), ll = Math.min(1, Math.max(0, l))
+  return `hsla(${hh.toFixed(1)},${(ss * 100).toFixed(1)}%,${(ll * 100).toFixed(1)}%,${alpha})`
+}
 
 const GRID = 12 // 이웃 찾기 칸(한 변). 반경 = 1/GRID
 const TAU = Math.PI * 2

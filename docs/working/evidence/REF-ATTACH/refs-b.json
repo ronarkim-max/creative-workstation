@@ -1,0 +1,1168 @@
+{
+  "about": "#111 e2e/assets/ref/b/ — 진짜 Chromium 해독 · 진짜 분석기(ref-analyze) 출력",
+  "prompt": "사진의 색감은 입자에, 영상 4~10초의 떨림은 리듬에, Max 패치의 변조 구조는 소리에 써줘",
+  "refs": [
+    {
+      "attachment": {
+        "id": "image-1",
+        "kind": "image",
+        "name": "photo.png",
+        "bytes": 352,
+        "mime": "image/png",
+        "ordinal": 1
+      },
+      "status": {
+        "state": "ok",
+        "evidence": [
+          {
+            "id": "image-1:palette",
+            "attachmentId": "image-1",
+            "feature": "palette",
+            "grade": "measured",
+            "method": "픽셀 k-means(k=4, 결정적) · 96×64을 96×64로 줄여",
+            "summary": "주된 색 #1e3c8c 72% · #5aa0e6 17% · #0f1e50 10%",
+            "data": {
+              "colors": [
+                "#1e3c8c",
+                "#5aa0e6",
+                "#0f1e50"
+              ],
+              "weights": [
+                0.7233,
+                0.1746,
+                0.1021
+              ]
+            }
+          },
+          {
+            "id": "image-1:brightness",
+            "attachmentId": "image-1",
+            "feature": "brightness",
+            "grade": "measured",
+            "method": "밝기(Rec.709) 평균·표준편차 · 96×64을 96×64로 줄여",
+            "summary": "밝기 0.28 · 대비 0.14",
+            "data": {
+              "mean": 0.2835,
+              "contrast": 0.1445
+            }
+          },
+          {
+            "id": "image-1:layout",
+            "attachmentId": "image-1",
+            "feature": "layout",
+            "grade": "measured",
+            "method": "밝기 무게중심·퍼짐·좌우 거울 차 · 96×64을 96×64로 줄여",
+            "summary": "밝은 곳 중심 (0.56, 0.48) · 퍼짐 0.38 · 좌우 대칭 0.85",
+            "data": {
+              "centroid": [
+                0.5568,
+                0.4837
+              ],
+              "spread": 0.3794,
+              "symmetry": 0.8525
+            }
+          },
+          {
+            "id": "image-1:texture",
+            "attachmentId": "image-1",
+            "feature": "texture",
+            "grade": "measured",
+            "method": "밝기 기울기·라플라시안 · 96×64을 96×64로 줄여",
+            "summary": "가장자리 밀도 0.07 · 결 0.022",
+            "data": {
+              "edgeDensity": 0.07,
+              "grain": 0.0221
+            }
+          }
+        ],
+        "notRead": [
+          "그려진 것의 뜻(물체·사람·글자 알아보기 — 모델이 필요)"
+        ]
+      }
+    },
+    {
+      "attachment": {
+        "id": "video-1",
+        "kind": "video",
+        "name": "clip.webm",
+        "bytes": 28289,
+        "mime": "video/webm",
+        "ordinal": 1
+      },
+      "status": {
+        "state": "ok",
+        "evidence": [
+          {
+            "id": "video-1:motion:all",
+            "attachmentId": "video-1",
+            "feature": "motion",
+            "grade": "measured",
+            "span": {
+              "from": 0,
+              "to": 12
+            },
+            "method": "프레임 차 에너지(64px 회색 · 초당 12장)",
+            "summary": "0:00–0:12 움직임 평균 0.014",
+            "data": {
+              "energy": [
+                0.0001,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0.0057,
+                0.0241,
+                0.0364,
+                0.0303,
+                0.0062,
+                0.0241,
+                0.0548,
+                0.0241,
+                0.0365,
+                0.0242,
+                0,
+                0.0242,
+                0.0548,
+                0.0241,
+                0.0364,
+                0.0303,
+                0.0062,
+                0.0242,
+                0.0549,
+                0.0242,
+                0.0365,
+                0.0242,
+                0,
+                0.0242,
+                0.0549,
+                0.0242,
+                0.0364,
+                0.0303,
+                0.0062,
+                0.0242,
+                0.0605,
+                0.0185,
+                0.0365,
+                0.0241,
+                0,
+                0.0241,
+                0.0548,
+                0.0242,
+                0.0364,
+                0.0303,
+                0.0062,
+                0.0242,
+                0.0548,
+                0.0242,
+                0.0364,
+                0.0241,
+                0,
+                0.0241,
+                0.0548,
+                0.0241,
+                0.0364,
+                0.0303,
+                0.0062,
+                0.0241,
+                0.0605,
+                0.0185,
+                0.0364,
+                0.0242,
+                0,
+                0.0242,
+                0.0548,
+                0.0241,
+                0.0364,
+                0.0303,
+                0.0062,
+                0.0241,
+                0.0548,
+                0.0241,
+                0.0364,
+                0.0241,
+                0,
+                0.0242,
+                0.0605,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0.0002,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "mean": 0.0142,
+              "fps": 12
+            }
+          },
+          {
+            "id": "video-1:period:all",
+            "attachmentId": "video-1",
+            "feature": "period",
+            "grade": "measured",
+            "span": {
+              "from": 0,
+              "to": 12
+            },
+            "method": "밝기 무게중심 x 자기상관",
+            "summary": "0:00–0:12 반복·떨림 주기 1.00초(뚜렷함 0.91 · 가로 흔들림)",
+            "data": {
+              "seconds": 1.0013,
+              "strength": 0.908,
+              "axis": "x"
+            }
+          },
+          {
+            "id": "video-1:cuts",
+            "attachmentId": "video-1",
+            "feature": "scene-cut",
+            "grade": "measured",
+            "span": {
+              "from": 0,
+              "to": 12
+            },
+            "method": "프레임 차 에너지 급변(중앙값 6배·0.12 이상)",
+            "summary": "장면 전환 없음",
+            "data": {
+              "times": []
+            }
+          },
+          {
+            "id": "video-1:motion:w0",
+            "attachmentId": "video-1",
+            "feature": "motion",
+            "grade": "measured",
+            "span": {
+              "from": 0,
+              "to": 2
+            },
+            "method": "프레임 차 에너지(64px 회색 · 초당 12장)",
+            "summary": "0:00–0:02 움직임 평균 0.000",
+            "data": {
+              "energy": [
+                0.0001,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "mean": 0,
+              "fps": 12
+            }
+          },
+          {
+            "id": "video-1:motion:w1",
+            "attachmentId": "video-1",
+            "feature": "motion",
+            "grade": "measured",
+            "span": {
+              "from": 1,
+              "to": 3
+            },
+            "method": "프레임 차 에너지(64px 회색 · 초당 12장)",
+            "summary": "0:01–0:03 움직임 평균 0.000",
+            "data": {
+              "energy": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "mean": 0,
+              "fps": 12
+            }
+          },
+          {
+            "id": "video-1:motion:w2",
+            "attachmentId": "video-1",
+            "feature": "motion",
+            "grade": "measured",
+            "span": {
+              "from": 2,
+              "to": 4
+            },
+            "method": "프레임 차 에너지(64px 회색 · 초당 12장)",
+            "summary": "0:02–0:04 움직임 평균 0.000",
+            "data": {
+              "energy": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0.0057
+              ],
+              "mean": 0.0002,
+              "fps": 12
+            }
+          },
+          {
+            "id": "video-1:motion:w3",
+            "attachmentId": "video-1",
+            "feature": "motion",
+            "grade": "measured",
+            "span": {
+              "from": 3,
+              "to": 5
+            },
+            "method": "프레임 차 에너지(64px 회색 · 초당 12장)",
+            "summary": "0:03–0:05 움직임 평균 0.014",
+            "data": {
+              "energy": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0.0057,
+                0.0241,
+                0.0364,
+                0.0303,
+                0.0062,
+                0.0241,
+                0.0548,
+                0.0241,
+                0.0365,
+                0.0242,
+                0,
+                0.0242,
+                0.0548
+              ],
+              "mean": 0.0144,
+              "fps": 12
+            }
+          },
+          {
+            "id": "video-1:period:w3",
+            "attachmentId": "video-1",
+            "feature": "period",
+            "grade": "measured",
+            "span": {
+              "from": 3,
+              "to": 5
+            },
+            "method": "움직임 에너지 자기상관",
+            "summary": "0:03–0:05 반복·떨림 주기 0.27초(뚜렷함 0.45 · 움직임 세기 흔들림)",
+            "data": {
+              "seconds": 0.2713,
+              "strength": 0.446,
+              "axis": "energy"
+            }
+          },
+          {
+            "id": "video-1:motion:w4",
+            "attachmentId": "video-1",
+            "feature": "motion",
+            "grade": "measured",
+            "span": {
+              "from": 4,
+              "to": 6
+            },
+            "method": "프레임 차 에너지(64px 회색 · 초당 12장)",
+            "summary": "0:04–0:06 움직임 평균 0.028",
+            "data": {
+              "energy": [
+                0.0241,
+                0.0364,
+                0.0303,
+                0.0062,
+                0.0241,
+                0.0548,
+                0.0241,
+                0.0365,
+                0.0242,
+                0,
+                0.0242,
+                0.0548,
+                0.0241,
+                0.0364,
+                0.0303,
+                0.0062,
+                0.0242,
+                0.0549,
+                0.0242,
+                0.0365,
+                0.0242,
+                0,
+                0.0242,
+                0.0549
+              ],
+              "mean": 0.0283,
+              "fps": 12
+            }
+          },
+          {
+            "id": "video-1:period:w4",
+            "attachmentId": "video-1",
+            "feature": "period",
+            "grade": "measured",
+            "span": {
+              "from": 4,
+              "to": 6
+            },
+            "method": "밝기 무게중심 x 자기상관",
+            "summary": "0:04–0:06 반복·떨림 주기 0.97초(뚜렷함 0.96 · 가로 흔들림)",
+            "data": {
+              "seconds": 0.966,
+              "strength": 0.962,
+              "axis": "x"
+            }
+          },
+          {
+            "id": "video-1:motion:w5",
+            "attachmentId": "video-1",
+            "feature": "motion",
+            "grade": "measured",
+            "span": {
+              "from": 5,
+              "to": 7
+            },
+            "method": "프레임 차 에너지(64px 회색 · 초당 12장)",
+            "summary": "0:05–0:07 움직임 평균 0.028",
+            "data": {
+              "energy": [
+                0.0241,
+                0.0364,
+                0.0303,
+                0.0062,
+                0.0242,
+                0.0549,
+                0.0242,
+                0.0365,
+                0.0242,
+                0,
+                0.0242,
+                0.0549,
+                0.0242,
+                0.0364,
+                0.0303,
+                0.0062,
+                0.0242,
+                0.0605,
+                0.0185,
+                0.0365,
+                0.0241,
+                0,
+                0.0241,
+                0.0548
+              ],
+              "mean": 0.0283,
+              "fps": 12
+            }
+          },
+          {
+            "id": "video-1:period:w5",
+            "attachmentId": "video-1",
+            "feature": "period",
+            "grade": "measured",
+            "span": {
+              "from": 5,
+              "to": 7
+            },
+            "method": "밝기 무게중심 x 자기상관",
+            "summary": "0:05–0:07 반복·떨림 주기 0.97초(뚜렷함 0.96 · 가로 흔들림)",
+            "data": {
+              "seconds": 0.9659,
+              "strength": 0.961,
+              "axis": "x"
+            }
+          },
+          {
+            "id": "video-1:motion:w6",
+            "attachmentId": "video-1",
+            "feature": "motion",
+            "grade": "measured",
+            "span": {
+              "from": 6,
+              "to": 8
+            },
+            "method": "프레임 차 에너지(64px 회색 · 초당 12장)",
+            "summary": "0:06–0:08 움직임 평균 0.028",
+            "data": {
+              "energy": [
+                0.0242,
+                0.0364,
+                0.0303,
+                0.0062,
+                0.0242,
+                0.0605,
+                0.0185,
+                0.0365,
+                0.0241,
+                0,
+                0.0241,
+                0.0548,
+                0.0242,
+                0.0364,
+                0.0303,
+                0.0062,
+                0.0242,
+                0.0548,
+                0.0242,
+                0.0364,
+                0.0241,
+                0,
+                0.0241,
+                0.0548
+              ],
+              "mean": 0.0283,
+              "fps": 12
+            }
+          },
+          {
+            "id": "video-1:period:w6",
+            "attachmentId": "video-1",
+            "feature": "period",
+            "grade": "measured",
+            "span": {
+              "from": 6,
+              "to": 8
+            },
+            "method": "밝기 무게중심 x 자기상관",
+            "summary": "0:06–0:08 반복·떨림 주기 0.97초(뚜렷함 0.96 · 가로 흔들림)",
+            "data": {
+              "seconds": 0.9663,
+              "strength": 0.961,
+              "axis": "x"
+            }
+          },
+          {
+            "id": "video-1:motion:w7",
+            "attachmentId": "video-1",
+            "feature": "motion",
+            "grade": "measured",
+            "span": {
+              "from": 7,
+              "to": 9
+            },
+            "method": "프레임 차 에너지(64px 회색 · 초당 12장)",
+            "summary": "0:07–0:09 움직임 평균 0.028",
+            "data": {
+              "energy": [
+                0.0242,
+                0.0364,
+                0.0303,
+                0.0062,
+                0.0242,
+                0.0548,
+                0.0242,
+                0.0364,
+                0.0241,
+                0,
+                0.0241,
+                0.0548,
+                0.0241,
+                0.0364,
+                0.0303,
+                0.0062,
+                0.0241,
+                0.0605,
+                0.0185,
+                0.0364,
+                0.0242,
+                0,
+                0.0242,
+                0.0548
+              ],
+              "mean": 0.0283,
+              "fps": 12
+            }
+          },
+          {
+            "id": "video-1:period:w7",
+            "attachmentId": "video-1",
+            "feature": "period",
+            "grade": "measured",
+            "span": {
+              "from": 7,
+              "to": 9
+            },
+            "method": "밝기 무게중심 x 자기상관",
+            "summary": "0:07–0:09 반복·떨림 주기 0.97초(뚜렷함 0.96 · 가로 흔들림)",
+            "data": {
+              "seconds": 0.9659,
+              "strength": 0.961,
+              "axis": "x"
+            }
+          },
+          {
+            "id": "video-1:motion:w8",
+            "attachmentId": "video-1",
+            "feature": "motion",
+            "grade": "measured",
+            "span": {
+              "from": 8,
+              "to": 10
+            },
+            "method": "프레임 차 에너지(64px 회색 · 초당 12장)",
+            "summary": "0:08–0:10 움직임 평균 0.029",
+            "data": {
+              "energy": [
+                0.0241,
+                0.0364,
+                0.0303,
+                0.0062,
+                0.0241,
+                0.0605,
+                0.0185,
+                0.0364,
+                0.0242,
+                0,
+                0.0242,
+                0.0548,
+                0.0241,
+                0.0364,
+                0.0303,
+                0.0062,
+                0.0241,
+                0.0548,
+                0.0241,
+                0.0364,
+                0.0241,
+                0,
+                0.0242,
+                0.0605
+              ],
+              "mean": 0.0285,
+              "fps": 12
+            }
+          },
+          {
+            "id": "video-1:period:w8",
+            "attachmentId": "video-1",
+            "feature": "period",
+            "grade": "measured",
+            "span": {
+              "from": 8,
+              "to": 10
+            },
+            "method": "밝기 무게중심 x 자기상관",
+            "summary": "0:08–0:10 반복·떨림 주기 0.97초(뚜렷함 0.96 · 가로 흔들림)",
+            "data": {
+              "seconds": 0.9661,
+              "strength": 0.961,
+              "axis": "x"
+            }
+          },
+          {
+            "id": "video-1:motion:w9",
+            "attachmentId": "video-1",
+            "feature": "motion",
+            "grade": "measured",
+            "span": {
+              "from": 9,
+              "to": 11
+            },
+            "method": "프레임 차 에너지(64px 회색 · 초당 12장)",
+            "summary": "0:09–0:11 움직임 평균 0.014",
+            "data": {
+              "energy": [
+                0.0241,
+                0.0364,
+                0.0303,
+                0.0062,
+                0.0241,
+                0.0548,
+                0.0241,
+                0.0364,
+                0.0241,
+                0,
+                0.0242,
+                0.0605,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0.0002,
+                0,
+                0,
+                0
+              ],
+              "mean": 0.0144,
+              "fps": 12
+            }
+          },
+          {
+            "id": "video-1:period:w9",
+            "attachmentId": "video-1",
+            "feature": "period",
+            "grade": "measured",
+            "span": {
+              "from": 9,
+              "to": 11
+            },
+            "method": "움직임 에너지 자기상관",
+            "summary": "0:09–0:11 반복·떨림 주기 0.28초(뚜렷함 0.43 · 움직임 세기 흔들림)",
+            "data": {
+              "seconds": 0.2752,
+              "strength": 0.43,
+              "axis": "energy"
+            }
+          },
+          {
+            "id": "video-1:motion:w10",
+            "attachmentId": "video-1",
+            "feature": "motion",
+            "grade": "measured",
+            "span": {
+              "from": 10,
+              "to": 12
+            },
+            "method": "프레임 차 에너지(64px 회색 · 초당 12장)",
+            "summary": "0:10–0:12 움직임 평균 0.000",
+            "data": {
+              "energy": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0.0002,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "mean": 0,
+              "fps": 12
+            }
+          },
+          {
+            "id": "video-1:motion:ask4-10",
+            "attachmentId": "video-1",
+            "feature": "motion",
+            "grade": "measured",
+            "span": {
+              "from": 4,
+              "to": 10
+            },
+            "method": "프레임 차 에너지(64px 회색 · 초당 12장)",
+            "summary": "0:04–0:10 움직임 평균 0.028",
+            "data": {
+              "energy": [
+                0.0241,
+                0.0364,
+                0.0303,
+                0.0062,
+                0.0241,
+                0.0548,
+                0.0241,
+                0.0365,
+                0.0242,
+                0,
+                0.0242,
+                0.0548,
+                0.0241,
+                0.0364,
+                0.0303,
+                0.0062,
+                0.0242,
+                0.0549,
+                0.0242,
+                0.0365,
+                0.0242,
+                0,
+                0.0242,
+                0.0549,
+                0.0242,
+                0.0364,
+                0.0303,
+                0.0062,
+                0.0242,
+                0.0605,
+                0.0185,
+                0.0365,
+                0.0241,
+                0,
+                0.0241,
+                0.0548,
+                0.0242,
+                0.0364,
+                0.0303,
+                0.0062,
+                0.0242,
+                0.0548,
+                0.0242,
+                0.0364,
+                0.0241,
+                0,
+                0.0241,
+                0.0548,
+                0.0241,
+                0.0364,
+                0.0303,
+                0.0062,
+                0.0241,
+                0.0605,
+                0.0185,
+                0.0364,
+                0.0242,
+                0,
+                0.0242,
+                0.0548,
+                0.0241,
+                0.0364,
+                0.0303,
+                0.0062,
+                0.0241,
+                0.0548,
+                0.0241,
+                0.0364,
+                0.0241,
+                0,
+                0.0242,
+                0.0605
+              ],
+              "mean": 0.0284,
+              "fps": 12
+            }
+          },
+          {
+            "id": "video-1:period:ask4-10",
+            "attachmentId": "video-1",
+            "feature": "period",
+            "grade": "measured",
+            "span": {
+              "from": 4,
+              "to": 10
+            },
+            "method": "밝기 무게중심 x 자기상관",
+            "summary": "0:04–0:10 반복·떨림 주기 1.00초(뚜렷함 1.00 · 가로 흔들림)",
+            "data": {
+              "seconds": 1.0035,
+              "strength": 0.997,
+              "axis": "x"
+            }
+          },
+          {
+            "id": "video-1:onsets",
+            "attachmentId": "video-1",
+            "feature": "onsets",
+            "grade": "measured",
+            "span": {
+              "from": 0,
+              "to": 12
+            },
+            "method": "소리 세기 증가(창 1024 · 간격 512)",
+            "summary": "소리 시작점 15개(처음: 0.73, 1.49, 2.23, 2.98, 3.74초)",
+            "data": {
+              "times": [
+                0.731,
+                1.486,
+                2.229,
+                2.984,
+                3.738,
+                4.481,
+                5.236,
+                5.991,
+                6.734,
+                7.488,
+                8.231,
+                8.986,
+                9.729,
+                10.484,
+                11.238
+              ]
+            }
+          },
+          {
+            "id": "video-1:tempo",
+            "attachmentId": "video-1",
+            "feature": "audio-tempo",
+            "grade": "measured",
+            "span": {
+              "from": 0,
+              "to": 12
+            },
+            "method": "소리 시작점 간격 중앙값",
+            "summary": "박자 약 79.6 BPM(고른 정도 1)",
+            "data": {
+              "bpm": 79.6,
+              "confidence": 1
+            }
+          },
+          {
+            "id": "video-1:tempo:ask4-10",
+            "attachmentId": "video-1",
+            "feature": "audio-tempo",
+            "grade": "measured",
+            "span": {
+              "from": 4,
+              "to": 10
+            },
+            "method": "구간 안 소리 시작점 간격 중앙값",
+            "summary": "0:04–0:10 박자 약 79.6 BPM",
+            "data": {
+              "bpm": 79.6,
+              "confidence": 1
+            }
+          }
+        ],
+        "notRead": [
+          "움직이는 것이 무엇인지(물체 알아보기 — 모델이 필요)",
+          "소리의 음높이·악기(모델이 필요)"
+        ]
+      }
+    },
+    {
+      "attachment": {
+        "id": "project-1",
+        "kind": "project",
+        "name": "patch.maxpat",
+        "bytes": 2118,
+        "mime": "application/json",
+        "ordinal": 1,
+        "format": "max"
+      },
+      "status": {
+        "state": "partial",
+        "evidence": [
+          {
+            "id": "project-1:graph",
+            "attachmentId": "project-1",
+            "feature": "graph",
+            "grade": "structure",
+            "method": "maxpat JSON 파싱(기존 원리 읽기 intakeMaxpat)",
+            "summary": "상자 5개 · 선 5개 · 소리 만드는 물체 2개(cycle~)",
+            "data": {
+              "nodes": [
+                {
+                  "id": "/mod",
+                  "kind": "cycle~",
+                  "label": "cycle~ 3"
+                },
+                {
+                  "id": "/depth",
+                  "kind": "*~",
+                  "label": "*~ 100"
+                },
+                {
+                  "id": "/base",
+                  "kind": "+~",
+                  "label": "+~ 440"
+                },
+                {
+                  "id": "/car",
+                  "kind": "cycle~",
+                  "label": "cycle~"
+                },
+                {
+                  "id": "/out",
+                  "kind": "dac~",
+                  "label": "dac~"
+                }
+              ],
+              "edges": [
+                {
+                  "from": "/mod:0",
+                  "to": "/depth:0"
+                },
+                {
+                  "from": "/depth:0",
+                  "to": "/base:0"
+                },
+                {
+                  "from": "/base:0",
+                  "to": "/car:0"
+                },
+                {
+                  "from": "/car:0",
+                  "to": "/out:0"
+                },
+                {
+                  "from": "/car:0",
+                  "to": "/out:1"
+                }
+              ]
+            }
+          },
+          {
+            "id": "project-1:modulation",
+            "attachmentId": "project-1",
+            "feature": "modulation",
+            "grade": "structure",
+            "method": "발진기에서 선을 따라간 생성 사슬(maxpat 선 그대로)",
+            "summary": "생성 사슬 4개: cycle~ 3 → *~ 100 → +~ 440 → cycle~ → dac~ [발진기 → 발진기(주파수·위상 변조)] | cycle~ 3 → *~ 100 → +~ 440 → cycle~ → dac~ [발진기 → 발진기(주파수·위상 변조)] | cycle~ → dac~ [사슬]",
+            "data": {
+              "chains": [
+                [
+                  "cycle~ 3",
+                  "*~ 100",
+                  "+~ 440",
+                  "cycle~",
+                  "dac~"
+                ],
+                [
+                  "cycle~ 3",
+                  "*~ 100",
+                  "+~ 440",
+                  "cycle~",
+                  "dac~"
+                ],
+                [
+                  "cycle~",
+                  "dac~"
+                ],
+                [
+                  "cycle~",
+                  "dac~"
+                ]
+              ],
+              "kinds": [
+                "발진기 → 발진기(주파수·위상 변조)",
+                "발진기 → 발진기(주파수·위상 변조)",
+                "사슬",
+                "사슬"
+              ]
+            }
+          }
+        ],
+        "notRead": [
+          "/mod 식으로 못 옮김: cycle~ 3: 시간에 따라 상태를 쌓는 물체예요 — 상태 없는 식으로 옮기지 않아요(조각으로 뜯으면 구조·상태 그대로 담김)",
+          "/car 식으로 못 옮김: cycle~: 시간에 따라 상태를 쌓는 물체예요 — 상태 없는 식으로 옮기지 않아요(조각으로 뜯으면 구조·상태 그대로 담김)"
+        ],
+        "why": "일부는 파일만으로 확인 못 함(빠진 의존·닫힌 외부 객체)"
+      }
+    }
+  ]
+}
