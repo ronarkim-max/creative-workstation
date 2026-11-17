@@ -1,6 +1,15 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## REF-ATTACH-01 갈래 A — 시작 카드 참고 자료 첨부 (GitHub #111 · 사용자 2026-11-17 08:24 · 브랜치 `claude/ref-attach`)
+사용자 원문: "르네트테이블 첫 시작 화면에서 글과 함께 사진·영상·기존 프로젝트를 여러 개 첨부하면, AI가 각 자료의 실제 내용을 참고해서 새 작품 초안을 만들게 해줘. 글만으로 시작하는 것도 유지해."
+- 읽은 원문: #111 본문 전체(수용 조건 1~4) · `start-card.tsx` · App `beginAINew` · panels `proposePlan`·`autoPlan` · desktop `askLocalAIPlan` 지시 상한(2000자) · 공통 계약 `ref-evidence.ts`.
+- 한 것: 시작 카드 AI 요청란 아래 '참고 자료 추가'(파일 고르기 + 끌어 놓기, 여러 개) · 목록(사진 1·영상 1·프로젝트 1 순번, 같은 이름 "(2)", 크기, 상태 읽는 중/읽음/일부/못 읽음/쓸 수 없음 + 이유, 다시 읽기, 빼기, 모두 빼기) · 읽는 중이면 만들기를 기다림 · 빠지는 자료가 있으면 '빠지는 참고 자료' 확인 줄 뒤에만 만들기 · 생성 요청에는 읽은 것만(`beginAINew(request, refs)` → `aiNewPlan` — 글만이면 예전 글 그대로).
+- 섞임 막기: 항목마다 AbortController + (id, 세대) — 뺀 자료·비운 목록·다시 읽기 전 결과는 버림(`loop/ref-attach.ts`). 시작 카드가 닫히면 남은 분석을 끊음.
+- 분석기 자리 `app/ref-analyze-port.ts`(`ANALYZER`): 갈래 B가 합칠 때 `analyzeRef`로 바꿈. 지금 기본: 르네트 테이블 .cw.json 그래프만 실제로 읽음(구조) · 사진·영상·Max·TD·Blender는 '분석기 없음'(지어내지 않음).
+- 시험: 단위 `ref-attach.test.ts` 6 · e2e `ref-attach.spec.ts` 2(고르기+끌어 놓기 5개 → 같은 이름 구분 → 빼기 → 실패·미지원 파일별 → 확인 → 읽은 것만 요청에 · 2000자 안 / 글만 회귀).
+- Philosophy fit: 글만 경로 그대로 두고 자료를 더하는 길만 넓힘 · 원본 읽기만 · 읽지 못한 것은 이유와 함께 빠진다고 말함(지어내지 않음). 줄인 것 없음.
+
 ## ① AI가 작품을 짓기 — PD-02·CW-702·PD-07·CW-704·PK-12 (사용자 11-16 21:59 "R4 중에서도 핵심적인 기능부터" · 브랜치 `claude/ai-build`)
 - 한 문장 → 작품 구조: 화면의 구조 제안 경로(`panels.tsx proposePlan`)가 `loop/ai-build.ts buildRequest`로 AI에게 **작품 그래프 + 식 문법(sum·fold) + 바깥 세계**(`ai-world.ts describeWorld` — TD·Blender·Max·Live에서 실제로 받은 구조의 연결 상태·값·범위만, 지어내지 않음)를 보냄. 프롬프트(`desktop/connections.cjs`)에 read/send 단계·매체 순서 없음·앱이 없으면 앱 안 계산 또는 unable 규칙 한 줄.
   - Live 값 `read` → 실제 외부 입력 노드(`liveInputNode`) · TD/Blender/Max `send` → **실행하지 않는 제안**(PK-18, 사람이 잇기로 만듦) · 받은 구조에 없는 경로는 거절(hallucinated-node) · 앱이 안 이어졌으면 not-offered.
