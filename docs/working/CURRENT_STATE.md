@@ -22,6 +22,14 @@
 - 시험: `ai-retry-offer.test.tsx` 3(권함 조건 · 로컬 실패 → 기다려도 안 부름 → 누르면 retryWith 한 번 → 기록 두 줄 이어짐 · 그만두기) · `desktop/ai-models.test.cjs` +1(retryWith 거절·CLI로 감(PATH 비워 실제 CLI 안 부름)·다음 요청은 원래 모델).
 - 읽은 원문: 부모 지시 전문(사용자 11-17 07:59·09:11 원문 포함) · 마스터 플랜(PR #61) CW-701·702·704·706·707·PD-02·PD-07·PK-12 수용 조건 · JSON 9개 전부 · `ai-real-run.ts` · `panels.tsx proposePlan` · `ai-run-log.ts` · `connections.cjs askLocalAIPlan`.
 - Philosophy fit: 넓힘 — 실패한 로컬 모델 뒤에도 같은 의도를 이어 갈 길(사람이 고름 · 자동 고리 없음 · 실행 기록으로 비교). 줄인 것 없음(로컬 먼저 기본·직접 편집·검토 경로 그대로).
+## R4-PC-20261118 — PC 실측 2차(예전 창 닫은 뒤 · CW-207 · device-kit) — 실측 기록 · 판정 대기 (사용자 11-18 "닫아도 됨" · 브랜치 `claude/r4-pc`)
+- 한 일: 포트 7421이 풀린 뒤 CW-207(점유·가짜 연결)과 device-kit 순서 가운데 headless agent-desktop으로 할 수 있는 것을 잼 → `evidence/R4-PC-20261118/` · 항목별 수치는 `R4_TALLY_20261114.md` 맨 끝 7절(2차).
+- 결과(도구): CW-207 FAIL(가짜 연결 8ms에 끊음·정직한 안내는 통과 — **풀린 뒤 다시 여는 길 없음**) · PD-13 PASS(Blender 짓기 33/33 · Max·TD MCP 짓기는 거절) · PK-02 짓기↔되돌리기 31회 연속(사람 칸 남음) · CW-105 FAIL(전제 불충족 — TD 다리 옛것) · CW-103·CW-106·PK-04·PK-06·PK-18·PK-03 NO-DATA.
+- 못 잰 까닭: TD 시작 파일 다리가 옛것(`refused:old-script` — Textport에서 한 번 다시 설치해야 함 · 요청표 55) · Max 구조 노드를 접근성으로 집을 수 없음 · Blender 화면 조작·그림 좌표 누르기 불가 · Live 빈 세트 없음.
+- 본 것 7가지(제품 5 · 키트 2)는 7절(2차)에 재현 근거만 — 제품은 고치지 않음(FIX-OR-FEATURE-01 — 요청표 56). 키트 결함 하나 고침(`device-kit/setup.ps1` — Max 패치가 부르는 js 같이 복사).
+- 07:27 Claude 데스크톱 앱이 다시 켜지며 이 세션이 띄운 TD·Max·Blender·앱이 함께 꺼짐 → TD·Blender·Max를 다시 켜 둠(처음 상태와 다름). 끝에 우리 Renat Table 창은 닫음.
+- 읽은 원문: `WIN_KIT_20261117.md` 전문 · `DEVICE_KIT_20261116.md` 전문 · `integrations/win-kit/port.ps1` · `device-kit/setup.ps1` · `desktop/win-kit.cjs`·`connections-picture.cjs`(인사·거절) · `app/src/app/external-picture.tsx`(시작 경로) · `integrations/touchdesigner_autostart.py`·`touchdesigner_refresh_bridge.py` 머리말 · `live-max/cw_max_patch.js`(값 쓰기) · R4_TALLY 7절(1차).
+- Philosophy fit: 정직한 추출 쪽 — 못 잰 것을 NO-DATA·전제 불충족으로 남기고 사람 칸을 추측으로 채우지 않음. 줄인 것 없음(제품 코드 안 바꿈 · 사용자 원본 안 엶 — 시험 복사본·새 프로필만).
 ## R4-PC-20261117 — 사용자 PC 실측(win-kit · audio-kit · 11-16 device-kit 기록) — 실측 기록 · 판정 대기 (사용자 11-18 06:43 "작업 재개해" · 브랜치 `claude/r4-pc`)
 - 한 일: 11-17에 재 둔 기록(win-kit 자동 순서 전부 · 오디오 600초 측정)을 다시 재지 않고 받아 판정 도구로 판정 → `evidence/R4-PC-20261117/`. 항목별 수치는 `R4_TALLY_20261114.md` 맨 끝 7절.
 - 실측이 드러낸 결함 둘(코드로 고침 · 시험 추가): ① 키트 `library.ps1`·`setup.ps1`이 앱이 읽는 시험 파일을 BOM 붙여 씀(Windows PowerShell 5.1) → 부분 쓰기 시험이 "빠진 것 알림"이 아니라 "읽을 수 없음"을 쟀음. BOM 없이 쓰게 고치고 PC에서 다시 잼(빠진 것 1 알아챔 · 파일 그대로). ② 화면 점검이 가린 SVG 요소 이름을 "[object SVGAnimatedString]"으로 찍음 → class 속성으로(`coverLabel`). ②는 이름표만이라 PC 묶음(PC-a9a4c07)은 다시 만들지 않음 — 다음 묶음에 들어감.

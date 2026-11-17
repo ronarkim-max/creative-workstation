@@ -1,0 +1,12 @@
+{"t":1794953664942,"kind":"start","pid":54008,"platform":"win32"}
+{"t":1794953665208,"kind":"note","note":{"kind":"picture-port","port":7421,"ok":true,"status":"listening"}}
+{"t":1794953665322,"kind":"note","note":{"kind":"library-read","ms":0,"bytes":296,"ok":true,"hasError":false,"missing":1,"test":true}}
+{"t":1794953665322,"kind":"note","note":{"kind":"recovery-probe","prompt":false,"ok":null,"dirty":null,"nodes":null}}
+{"t":1794953665609,"kind":"state","stream":"blender-picture","state":"string"}
+{"t":1794953665614,"kind":"frame-first","stream":"blender","meta":{"width":960,"height":542,"seq":1}}
+{"t":1794953695684,"kind":"frame-rate","stream":"blender","frames":283,"seconds":30.07}
+{"t":1794953699174,"kind":"state","stream":"td-picture","state":"string"}
+{"t":1794953699175,"kind":"note","note":{"kind":"picture-state","state":"refused:bad-token"}}
+{"t":1794953725764,"kind":"frame-rate","stream":"blender","frames":281,"seconds":30.08}
+{"t":1794953755881,"kind":"frame-rate","stream":"blender","frames":281,"seconds":30.117}
+{"t":1794953785956,"kind":"frame-rate","stream":"blender","frames":281,"seconds":30.075}
