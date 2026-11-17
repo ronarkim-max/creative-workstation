@@ -300,6 +300,27 @@
             "base": 0.3,
             "min": 0,
             "max": 1
+          },
+          {
+            "id": "hue",
+            "label": "Hue",
+            "base": 31.6,
+            "min": 0,
+            "max": 360
+          },
+          {
+            "id": "sat",
+            "label": "Saturation",
+            "base": 1,
+            "min": 0,
+            "max": 1
+          },
+          {
+            "id": "lum",
+            "label": "Lightness",
+            "base": 0.68,
+            "min": 0,
+            "max": 1
           }
         ],
         "feedthrough": []

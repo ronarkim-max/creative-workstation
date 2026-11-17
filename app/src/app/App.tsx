@@ -34,6 +34,7 @@ import { DEFAULT_HISTORY_LIMIT } from '../model/history.ts'
 import { ScenePlayer } from '../loop/scene.ts'
 import { SceneBar, sceneMorph } from './scene-bar.tsx'
 import type { Project } from '../model/types.ts'
+import type { AnalyzedRef } from '../loop/ref-evidence.ts'
 import { previewProject, previewQuality } from './preview-quality.ts'
 import { WorkPanels, type AIContextRequest } from './panels.tsx'
 import type { AIGroupId } from './ai-groups.ts'
@@ -401,7 +402,7 @@ function WorkspaceApp() {
   const beginExample = () => safety.guard('예제로 시작', () => { if (replaceWork(exampleProject())) setCandidate(null) })
   const beginFirstArtwork = () => safety.guard('작품 1로 시작', () => { if (replaceWork(firstArtworkProject())) setCandidate(null) })
   // 오늘 프로토타입(사용자 2026-11-08 "실질적으로 결과물을 만들 수 있는 상태"): 빈 작품 → AI가 처음부터 짓기
-  const [autoPlan, setAutoPlan] = useState<{ id: number; text: string } | null>(null)
+  const [autoPlan, setAutoPlan] = useState<{ id: number; text: string; request?: string; refs?: readonly AnalyzedRef[] } | null>(null)
   // FOUR-01: 지금 이어진 네 프로그램의 실제 구조로 한 작품(빈 작품 + 한 거래 = 실행 취소 한 번)
   const [fourReport, setFourReport] = useState<FourChoice['report'] | null>(null)
   const beginFour = () => safety.guard('네 프로그램 작품으로 시작', () => {
@@ -465,10 +466,10 @@ function WorkspaceApp() {
     setMeshTitle('세계수 · Blender · TouchDesigner · Max'); setMeshMissing(choice.missing); relay.clear(); if (streamer.on) streamer.stop()
     notify(`세계수 잇기를 지었어요 — ${links.map(([a, b]) => `${a}→${b}`).join(' · ')} · 실행 취소 한 번으로 되돌려요`)
   })
-  const beginAINew = (request: string) => safety.guard('AI 새 작품으로 시작', () => {
+  const beginAINew = (request: string, refs: readonly AnalyzedRef[] = []) => safety.guard('AI 새 작품으로 시작', () => {
     if (!replaceWork(aiCanvasProject())) return
     setCandidate(null); setStartOpen(false)
-    setAutoPlan({ id: Date.now(), text: `빈 작품이에요(Result 노드만 있음). 노드 목록에서 골라 실제 소리와 그림(3D 형태·입자)이 나오는 작품을 처음부터 지어 주세요 — 노드를 더하고, 이어서 node-result의 audio·image에 닿게 하고, 필요하면 식으로 법칙을 쓰세요. 요청: ${request}` })
+    setAutoPlan({ id: Date.now(), text: `빈 작품이에요(Result 노드만 있음). 노드 목록에서 골라 실제 소리와 그림(3D 형태·입자)이 나오는 작품을 처음부터 지어 주세요 — 노드를 더하고, 이어서 node-result의 audio·image에 닿게 하고, 필요하면 식으로 법칙을 쓰세요.${refs.length ? ' 참고 자료는 graph.refs(howToUse대로 uses에 근거 id를 적기)' : ''} 요청: ${request}`, request, refs })
   })
   const beginSimExample = () => safety.guard('입자 → 소리 예제로 시작', () => { if (replaceWork(simExampleProject())) setCandidate(null) })
   const [versions, setVersions] = useState<Version[]>([])

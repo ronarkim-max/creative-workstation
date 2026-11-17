@@ -18,6 +18,8 @@ import { routeContext, routeProposal } from './ai-routes.ts'
 import { AI_APPLY_SETTINGS, aiApplyMode, type AIApplySetting } from '../loop/ai-apply-policy.ts'
 import { planWithRepair, repairSummary } from '../loop/ai-plan.ts'
 import { buildRequest, worldNow } from '../loop/ai-build.ts'
+import { withRefs } from '../loop/ref-apply.ts'
+import type { AnalyzedRef } from '../loop/ref-evidence.ts'
 import { webglCompiler } from './webgl-compile.ts' // ① AI 짓기: 바깥 세계·코드 관찰·Live 읽기/보내기 제안
 import { firstPassingSignatures, planGroups } from '../loop/ai-invent.ts'
 import { AIPlanGroups, type PlanParts } from './ai-plan-groups.tsx'
@@ -40,7 +42,7 @@ interface Props {
   /** CW-802: 법칙이 다른 후보 버전 만들기 */
   onLawVariants?: () => void
   /** 빈 작품에서 AI가 짓기 — 한 번만 쓰고 onAutoPlanTaken */
-  autoPlan?: { id: number; text: string } | null; onAutoPlanTaken?: () => void
+  autoPlan?: { id: number; text: string; request?: string; refs?: readonly AnalyzedRef[] } | null; onAutoPlanTaken?: () => void
 }
 export function WorkPanels({ store, original, experiment, selectedId, onExperiment, onError, aiRequest = null, onCloseAI, onLawVariants, autoPlan = null, onAutoPlanTaken }: Props) {
   const [pending, setPending] = useState<{ proposal: Proposal; target: DocumentStore; description: string; runId?: string | null; parts?: PlanParts } | null>(null)
@@ -121,7 +123,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     else { setPending({ proposal, target: store, description: `${description}\n(바로 적용하려 했지만 ${r.status === 'failed' ? r.error.message : r.message} — 검토해 주세요)`, runId }); aiRuns.mark(runId, 'in-review', '바로 적용이 막혀 검토로') }
   }
   // CW-702: 구조 제안(노드 더하기·잇기·값). 답은 믿지 않는 입력 — ai-plan.ts가 검사·ID 생성, 틀리면 문제를 다시 주고 한 번 더(상한 2)
-  const proposePlan = async (override?: string) => {
+  const proposePlan = async (override?: string, ref?: { request: string; refs: readonly AnalyzedRef[] }) => {
     const bridge = window.creativeConnections, text = override ?? (context ? contextInstruction : instruction)
     if (!bridge?.askLocalAIPlan || aiBusy || busyRef.current || pending || !text.trim()) return
     busyRef.current = true
@@ -131,10 +133,10 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
       // PK-12: 실제 증거 묶음(PCM·그림·상태·포트 힌트). 묶음을 못 만들어도 요청은 예전처럼(증거 없이) — 이유를 알림
       let evidence: EvidenceBundle | null = null, evidenceNote = ''
       if (sendEvidence) { try { evidence = aiEvidence.bundle(base.document, base.revision) } catch (e) { evidenceNote = `\n(증거 묶음을 못 만들어 빼고 보냄: ${e instanceof Error ? e.message : String(e)})` } }
-      const req = buildRequest(base, evidence, worldNow(), webglCompiler()), graph = req.graph
+      const req0 = buildRequest(base, evidence, worldNow(), webglCompiler()), req = withRefs(req0, ref?.request ?? '', ref?.refs), graph = req.graph
       let model: string | null = null, boundary: AIBoundary | null = null
       const t0 = Date.now()
-      const r = await planWithRepair(async (feedback) => { const a = await bridge.askLocalAIPlan!({ instruction: text, graph, feedback }); model = a.model; boundary = a.boundary ?? null; return a.content }, base, 3, undefined, req.observe, localAIError, req.parse)
+      const r = await planWithRepair(async (feedback) => { const a = await bridge.askLocalAIPlan!({ instruction: text, graph, feedback }); model = a.model; boundary = a.boundary ?? null; return a.content }, base, 3, undefined, req0.observe, localAIError, req.parse)
       // CW-706 run manifest: 한 요청 = 한 줄(모델·경계·부름·시도·멈춘 이유·시간). 토큰은 다리가 모름
       const runId = aiRuns.add({ at: t0, kind: 'plan', instruction: text, model, boundary, calls: r.calls, attempts: attemptRows(r.attempts), stop: r.stop, ms: Date.now() - t0, baseRevision: base.revision, writeKeys: r.outcome.ok ? r.outcome.proposal.writeKeys.length : 0, fate: r.outcome.ok ? 'in-review' : 'no-proposal' })
       if (!mounted.current) return
@@ -142,7 +144,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
       if (!r.outcome.ok) { const m = `AI 구조 제안을 쓸 수 없어요(${r.calls}번 시도): ${r.outcome.problems.slice(0, 4).join(' · ')}\n${report.join('\n')}${evidenceNote}`; setNotice(m); onError(m.split('\n')[0]!); return }
       const last = r.attempts[r.attempts.length - 1], seen = last?.observations?.length ? `\n돌려 본 결과(근사): ${last.observations.slice(0, 4).join(' · ')}` : '', left = last?.problems.length ? `\n남은 문제: ${last.problems.join(' · ')}` : ''
       const extra = report.slice(1).filter((x) => /^AI가/.test(x)), sent = evidence ? `\nAI가 본 증거: ${evidenceLines(evidence).join(' · ')}` : ''
-      decide(r.outcome.proposal, `AI 구조 제안 · ${r.outcome.summary}${r.calls > 1 ? ` (고쳐서 ${r.calls}번째에 됨)` : ''}${seen}${left}${extra.length ? `\n${extra.join('\n')}` : ''}${sent}${evidenceNote}`, runId, { base, outcome: r.outcome, groups: planGroups(r.outcome, base, r.calls > 1 ? firstPassingSignatures(r.attempts, base) : null), sends: 'sends' in r.outcome ? (r.outcome.sends as PlanParts['sends']) : [] })
+      decide(r.outcome.proposal, `AI 구조 제안 · ${r.outcome.summary}${r.calls > 1 ? ` (고쳐서 ${r.calls}번째에 됨)` : ''}${req.preview(r.outcome, base)}${seen}${left}${extra.length ? `\n${extra.join('\n')}` : ''}${sent}${evidenceNote}`, runId, { base, outcome: r.outcome, groups: planGroups(r.outcome, base, r.calls > 1 ? firstPassingSignatures(r.attempts, base) : null), sends: 'sends' in r.outcome ? (r.outcome.sends as PlanParts['sends']) : [] })
     } catch (error) { if (mounted.current) { const message = localAIError(error); setNotice(message); onError(message) } }
     finally { busyRef.current = false; if (mounted.current) setAiBusy(false) }
   }
@@ -151,7 +153,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
   useEffect(() => {
     if (!autoPlan || tookPlan.current === autoPlan.id) return
     tookPlan.current = autoPlan.id; onAutoPlanTaken?.()
-    void proposePlan(autoPlan.text)
+    void proposePlan(autoPlan.text, autoPlan.refs?.length ? { request: autoPlan.request ?? autoPlan.text, refs: autoPlan.refs } : undefined)
   })
   // COMBINE-01: 로컬 AI가 TD 채널 → Blender 값 잇기를 제안(번호로만 답함, 검토 후 적용·실행 취소)
   useSyncExternalStore(structureStores.td.subscribe, structureStores.td.get)

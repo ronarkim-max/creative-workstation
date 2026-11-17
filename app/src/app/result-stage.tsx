@@ -14,7 +14,7 @@ import { fmVoices } from '../loop/fm.ts'
 import { exprVoices } from '../loop/expr-voice.ts'
 import { resultPictureIds } from '../loop/expr-picture.ts'
 import { StagePicture, type PictureBackend } from './expr-picture-render.ts'
-import { directResultSimIds, resultSimIds } from '../loop/particles.ts'
+import { directResultSimIds, resultSimIds, simColor } from '../loop/particles.ts'
 import { formLayout, formsInRect, pickInForms, resultFormIds, shellParticleScreen, surfaceScreen } from '../loop/form3d.ts'
 import { FormRenderer, drawForms2D, type FormBackend } from './form-render.ts'
 import { SimLive, pickSimParticle, simParticlesInRect } from '../loop/sim-live.ts'
@@ -246,7 +246,7 @@ export function ResultStage({ morph, publishClock = true, project, active, revis
       const direct = new Set(directResultSimIds(proj0))
       for (const [simId, { sim }] of live.current.simBook.entries) {
         if (!direct.has(simId)) continue
-        ctx.strokeStyle = 'rgba(255,178,92,.85)'; ctx.lineWidth = 1.4; ctx.beginPath()
+        ctx.strokeStyle = simColor(proj0.composition.nodes[simId]); ctx.lineWidth = 1.4; ctx.beginPath()
         for (let i = 0; i < sim.count; i++) { const x = sim.x[i]! * width, y = sim.y[i]! * height; ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(sim.a[i]!) * 5, y + Math.sin(sim.a[i]!) * 5) }
         ctx.stroke()
       }
