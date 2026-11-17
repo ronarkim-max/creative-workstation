@@ -4,7 +4,7 @@ import { createDocumentStore, type DocumentStore } from '../model/history.ts'
 import { createSeedProject } from '../model/seed.ts'
 import { isBlendNode } from '../model/blend.ts'
 import { installFakeBlend } from '../test/fake-blend-sidecar.ts'
-import { blendSync, dispatchBlendEdit, importBlendScene } from './blend-client.ts'
+import { blendAvailability, blendSync, dispatchBlendEdit, importBlendScene } from './blend-client.ts'
 import { meshHash, pickObject, projectMeshes } from './blend-view.ts'
 
 type Fake = { log: { type: string; edits?: unknown[] }[] }
@@ -81,6 +81,31 @@ describe('blend client', () => {
     expect(meshHash((await sync(again, id))!.meshes)).toBe(h1)
     const last = fake().log.filter((r) => r.type === 'open' || r.type === 'edit').slice(-2).map((r) => r.type)
     expect(last).toEqual(['open', 'edit'])
+  })
+
+  it('sidecar restart (edits lost over there): reopens the copy and re-sends the whole journal — the edited mesh comes back', async () => {
+    const { store, id } = await imported()
+    const h0 = meshHash(blendSync.live(id)!.meshes)
+    dispatchBlendEdit(store, id, { op: 'set-input', ref, node: 'Grid', socket: 0, value: 4 }, { op: 'set-input', ref, node: 'Grid', socket: 0, value: 2 }, 'v')
+    dispatchBlendEdit(store, id, { op: 'unlink', ref, from: grid, to: setPos }, { op: 'link', ref, from: grid, to: setPos }, 'u')
+    const edited = meshHash((await sync(store, id))!.meshes); expect(edited).not.toBe(h0)
+    const before = fake().log.length, n0 = blendSync.restarts()
+    ;(fake() as unknown as { restart(): void }).restart()
+    await new Promise((r) => setTimeout(r, 0))
+    const back = (await settle(id))!
+    expect(blendSync.restarts()).toBe(n0 + 1)
+    expect(meshHash(back.meshes)).toBe(edited)
+    const sent = fake().log.slice(before)
+    expect(sent[0]!.type).toBe('open')
+    expect((sent.filter((r) => r.type === 'edit').flatMap((r) => r.edits ?? []) as { op: string }[]).filter((e) => e.op !== 'set-interface').map((e) => e.op)).toEqual(['set-input', 'unlink'])
+  })
+
+  it('blendAvailability maps the desktop manager status to what the screen shows (off = usable, none = missing with the reason)', () => {
+    expect(blendAvailability({ state: 'off', kind: 'embedded', detail: '', blenderVersion: '' })).toEqual({ state: 'starting' })
+    expect(blendAvailability({ state: 'ready', kind: 'bpy-python', blenderVersion: '5.3.0' })).toEqual({ state: 'ready', version: '5.3.0' })
+    expect(blendAvailability({ state: 'missing', kind: 'none', detail: '내장 Blender 없음 — x' })).toEqual({ state: 'missing', why: '내장 Blender 없음 — x' })
+    expect(blendAvailability({ state: 'failed', kind: 'embedded', detail: '세 번 죽음' })).toEqual({ state: 'error', why: '세 번 죽음' })
+    expect(blendAvailability(null).state).toBe('missing')
   })
 
   it('viewport: projects triangles back-to-front and picks the object under a point', () => {

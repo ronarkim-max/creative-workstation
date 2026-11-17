@@ -56,11 +56,14 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
   }
   const log: unknown[] = []
   const g = globalThis as unknown as { creativeConnections?: Record<string, unknown>; __fakeBlend?: unknown }
-  g.__fakeBlend = { log, state: () => st }
+  const heard = new Set<(s: { state: string; reopened?: string }) => void>()
+  /** restart(): 진짜 관리자처럼 — 멈췄다 다시 켜 사본만 다시 엶(편집은 사라짐) → 'restarted'를 밂 */
+  g.__fakeBlend = { log, state: () => st, restart: () => { st = pristine(); relink(); for (const f of heard) f({ state: 'restarted', reopened: 'tree.blend' }) } }
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
   g.creativeConnections = {
     ...(g.creativeConnections ?? {}),
     blendStatus: async () => ({ state: 'ready', version: '4.2.3' }),
+    onBlendState: (f: (s: { state: string; reopened?: string }) => void) => { heard.add(f); return () => { heard.delete(f) } },
     blendImport: async () => ({ status: 'ok', copy: 'blend/tree-bbbbbbbb.blend', source: { name: 'tree.blend', sha256: sha }, blenderVersion: '4.2.3' }),
     blendRenderImage: async () => 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
     blendRequest: async (req: { id: number; gen: { work: string; seq: number }; type: string; edits?: unknown[]; out?: string }) => {

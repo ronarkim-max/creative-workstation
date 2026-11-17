@@ -20,9 +20,22 @@ import type { GraphNode, NodeId, Project } from '../model/types.ts'
 import type { DocumentStore } from '../model/history.ts'
 
 export type BlendStatusReply = { state: 'ready' | 'starting' | 'missing' | 'error'; version?: string; why?: string }
+/** 데스크톱 관리자(desktop/blender-sidecar.cjs status())가 주는 모양 — connections.ts BlendSidecarStatus와 같음(여기서는 읽는 칸만) */
+type RawBlendStatus = { state: string; kind?: string; detail?: string; blenderVersion?: string; version?: string; why?: string; reopened?: string }
+/** 관리자 상태 → 화면이 쓰는 네 가지. 'off'(찾았고 아직 안 켬 — 첫 요청 때 켜짐)는 쓸 수 있으므로 'starting'. 죽음·포기는 'error'(이유 그대로) */
+export function blendAvailability(raw: RawBlendStatus | null | undefined): BlendStatusReply {
+  if (!raw) return { state: 'missing', why: '이 실행본에는 내장 Blender가 없어요(데스크톱 앱에서만)' }
+  const version = raw.blenderVersion || raw.version || undefined, why = raw.detail || raw.why || undefined
+  if (raw.state === 'ready') return { state: 'ready', ...(version ? { version } : {}) }
+  if (raw.state === 'missing' || raw.kind === 'none') return { state: 'missing', why: why ?? '내장 Blender 없음' }
+  if (raw.state === 'failed' || raw.state === 'crashed' || raw.state === 'error') return { state: 'error', why: why ?? '내장 Blender가 멈췄어요' }
+  return { state: 'starting', ...(version ? { version } : {}) }
+}
 export type BlendImportReply = { status: 'ok'; copy: string; source: { name: string; sha256: string }; blenderVersion: string } | { status: 'cancel' } | { status: 'error'; why: string }
 export interface BlendBridge {
-  blendStatus?: () => Promise<BlendStatusReply>
+  blendStatus?: () => Promise<RawBlendStatus>
+  /** 관리자가 미는 상태 — 'restarted': 멈췄다 다시 켜 사본만 다시 엶(저장 안 한 편집은 사라짐) → 편집 기록을 다시 보냄 */
+  onBlendState?: (callback: (state: RawBlendStatus) => void) => () => void
   blendImport?: () => Promise<BlendImportReply>
   blendRequest?: (req: SidecarRequest) => Promise<SidecarReply>
   blendRenderImage?: (out: string) => Promise<string>
@@ -123,6 +136,18 @@ const nodes = new Map<NodeId, NodeSync>()
 const listeners = new Set<() => void>()
 let version = 0
 const emit = () => { version++; listeners.forEach((f) => f()) }
+let heardBridge: BlendBridge | null = null
+/** 사이드카가 다시 켜지면(restarted) 그쪽 장면은 사본 그대로다 → 모든 노드가 사본을 다시 열고 작품 기록을 처음부터 다시 보낸다 */
+function listenRestart(b: BlendBridge) {
+  if (heardBridge === b || !b.onBlendState) return
+  heardBridge = b
+  b.onBlendState((st) => {
+    if (st.state !== 'restarted') return
+    restarts++
+    for (const s of nodes.values()) { s.sentCopy = null; s.sent = []; s.sentIface.clear(); s.retries = 0; if (s.want) s.schedule(s.want.node, b) }
+  })
+}
+let restarts = 0
 const sync = (id: NodeId) => { let s = nodes.get(id); if (!s) { s = new NodeSync(id, emit); nodes.set(id, s) } return s }
 
 export const blendSync = {
@@ -130,8 +155,11 @@ export const blendSync = {
   version: () => version,
   live: (id: NodeId): BlendLive | null => nodes.get(id)?.live ?? null,
   /** 작품이 바뀔 때마다 부름 — 바뀐 내장 장면만 사이드카와 맞춤(기록이 같으면 아무것도 안 보냄) */
+  /** 다시 켜져 기록을 다시 보낸 횟수(시험·화면) */
+  restarts: () => restarts,
   update(p: Project) {
     const b = blendBridge(); if (!b) return
+    listenRestart(b)
     for (const id of p.composition.nodeOrder) {
       const n = p.composition.nodes[id]
       if (!isBlendNode(n)) continue

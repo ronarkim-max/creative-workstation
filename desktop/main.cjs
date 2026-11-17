@@ -337,7 +337,19 @@ const getBlendCar = () => (blendCar ??= (() => {
   return car;
 })());
 ipcMain.handle('cw:blend-status', (event) => { assertTrustedFrame(event); return getBlendCar().status(); });
-ipcMain.handle('cw:blend-request', (event, payload) => { assertTrustedFrame(event); return getBlendCar().request(payload); });
+// 합침: 화면은 앱 관리 폴더(userData/blend-scenes) 안 **이름**만 보냄 — 절대 경로는 여기서만 정함(blend-store.cjs). 가져오기는 원본을 읽기만 해 사본으로.
+const { createBlendStore } = require('./blend-store.cjs');
+let blendStore = null;
+const getBlendStore = () => (blendStore ??= createBlendStore({
+  dir: path.join(app.getPath('userData'), 'blend-scenes'), fs, car: getBlendCar(),
+  pickFile: async () => {
+    const r = await dialog.showOpenDialog(mainWindow, { title: 'Blender 장면 가져오기(앱 안에 사본을 만들어요 — 원본은 그대로)', properties: ['openFile'], filters: [{ name: 'Blender', extensions: ['blend'] }] });
+    return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
+  },
+}));
+ipcMain.handle('cw:blend-request', (event, payload) => { assertTrustedFrame(event); return getBlendStore().request(payload); });
+ipcMain.handle('cw:blend-import', (event) => { assertTrustedFrame(event); return getBlendStore().importScene(); });
+ipcMain.handle('cw:blend-render-image', (event, payload) => { assertTrustedFrame(event); return getBlendStore().renderImage(payload); });
 ipcMain.handle('cw:blend-reset', (event) => { assertTrustedFrame(event); return getBlendCar().reset(); });
 
 function createWindow() {
