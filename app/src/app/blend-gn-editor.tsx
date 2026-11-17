@@ -46,7 +46,7 @@ export function BlendGnEditor({ project, store }: { project: Project; store: Doc
     send({ op: 'link', ref, from: o, to: i }, { op: 'unlink', ref, from: o, to: i }, `GN 잇기: ${o.node}.${o.socket} → ${i.node}.${i.socket}`)
   }
   const head = <header className="blend-gn-head" role="status" data-blend-state={live?.state ?? 'idle'}>
-    <strong>내장 Blender · {scene?.file.name ?? node.blend.asset.source.name}</strong>
+    <strong>내장 Blender · {node.blend.asset.source.name}</strong>
     {' · '}{live?.shaMatches === true ? '원본 지문 같음' : live?.shaMatches === false ? <b style={{ color: '#f99' }}>원본 지문 다름 — 원본이 바뀌었거나 다른 파일</b> : '지문 확인 중'}
     {' · '}Blender {scene?.file.blenderVersion ?? node.blend.asset.blenderVersion}
     {' · '}{live?.state === 'ready' ? `실제 평가 ${live.evalMs ?? '?'}ms` : live?.state === 'error' ? `오류: ${live.error}` : '계산 중…'}

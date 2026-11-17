@@ -146,6 +146,7 @@ class BlendLinkRun {
   /** 잇기 계층의 요청을 blend-client의 한 바퀴(편집 + 실제 평가)로 — 사이드카와 직접 이야기하지 않음 */
   private async send(req: SidecarRequest): Promise<SidecarReply> {
     const base = { id: req.id, gen: req.gen }
+    if (!this.timer) return { ...base, ok: false, code: 'stale', error: '잇기가 멈췄어요' } // 멈춘 뒤 남은 요청은 장면에 보내지 않음
     if (req.type === 'edit') {
       const shown: Record<string, number> = {}
       for (const e of req.edits) {
@@ -168,6 +169,7 @@ class BlendLinkRun {
     return { ...base, ok: true, type: 'done' }
   }
   private onMusic(target: BlendOutputLink['target'], value: number, measured: number) {
+    if (!this.timer) return // 멈춘 뒤 도착한 늦은 답은 음악에 넣지 않음(작품 값으로 돌아간 상태를 덮지 않음)
     const k = `${target.trackId}:${target.moduleId}:${target.param}`
     this.overrides.set(k, { ...target, value })
     const shown: Record<string, { measured: number; value: number }> = {}

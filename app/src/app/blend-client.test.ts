@@ -100,6 +100,23 @@ describe('blend client', () => {
     expect((sent.filter((r) => r.type === 'edit').flatMap((r) => r.edits ?? []) as { op: string }[]).filter((e) => e.op !== 'set-interface').map((e) => e.op)).toEqual(['set-input', 'unlink'])
   })
 
+  it('two scenes share one sidecar: touching the first after the second was imported reopens its copy and replays its journal first', async () => {
+    const { store, id } = await imported()
+    dispatchBlendEdit(store, id, { op: 'set-input', ref, node: 'Grid', socket: 0, value: 4 }, { op: 'set-input', ref, node: 'Grid', socket: 0, value: 2 }, 'v')
+    const edited = meshHash((await sync(store, id))!.meshes)
+    await new Promise((r) => setTimeout(r, 2)) // 노드 id에 시각이 들어감
+    const second = await importBlendScene(store); if (second.ok !== true) throw new Error('import 2')
+    expect(second.nodeId).not.toBe(id)
+    await sync(store, second.nodeId)
+    const before = fake().log.length
+    dispatchBlendEdit(store, id, { op: 'set-input', ref, node: 'Set Position', socket: 1, value: 0.9 }, { op: 'set-input', ref, node: 'Set Position', socket: 1, value: 0.3 }, 'z')
+    const back = (await sync(store, id))!
+    const sent = fake().log.slice(before)
+    expect(sent[0]!.type).toBe('open')
+    expect((sent.filter((r) => r.type === 'edit').flatMap((r) => r.edits ?? []) as { op: string; node?: string }[]).filter((e) => e.op === 'set-input').map((e) => e.node)).toEqual(['Grid', 'Set Position'])
+    expect(meshHash(back.meshes)).not.toBe(edited)
+  })
+
   it('blendAvailability maps the desktop manager status to what the screen shows (off = usable, none = missing with the reason)', () => {
     expect(blendAvailability({ state: 'off', kind: 'embedded', detail: '', blenderVersion: '' })).toEqual({ state: 'starting' })
     expect(blendAvailability({ state: 'ready', kind: 'bpy-python', blenderVersion: '5.3.0' })).toEqual({ state: 'ready', version: '5.3.0' })

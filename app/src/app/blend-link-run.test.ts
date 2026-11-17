@@ -73,8 +73,10 @@ describe('blend link runner', () => {
     expect(fmIndex(playMusicOf(store.getSnapshot().document), links)).toBe(2.5) // 작품은 그대로
     expect(store.getSnapshot().document).toBe(doc) // 명령 없음(Undo 기록을 늘리지 않음)
     expect(blendSync.live(id)!.measures.find((m) => m.name === 'bbox-height')!.value).toBeCloseTo(height, 6) // 뷰포트도 같은 평가
-    // 멈추면 실시간 값을 떼고 작품 값으로
+    // 멈추면 실시간 값을 떼고 작품 값으로 — 멈추는 순간 날아가 있던 요청의 늦은 답이 와도 그대로
+    t.heardTick = () => 240; await wait(40) // 다른 값 하나를 날려 둠
     t.state = 'off'; t.emit()
+    await wait(120)
     expect(blendLinkRun.view.running).toBe(false)
     expect(fmIndex(musicTransport.current!, links)).toBe(2.5)
     for (let i = 0; i < 100 && blendSync.live(id)!.measures.find((m) => m.name === 'bbox-height')!.value !== 0.8; i++) await wait(10)

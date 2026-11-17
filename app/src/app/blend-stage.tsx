@@ -14,7 +14,7 @@ import { meshHash, pickObject, projectMeshes } from './blend-view.ts'
 
 const HUE = [200, 30, 140, 90, 260, 0, 170, 50]
 
-function Viewport({ nodeId, live }: { nodeId: NodeId; live: BlendLive }) {
+function Viewport({ nodeId, live, name }: { nodeId: NodeId; live: BlendLive; name: string }) {
   const ref = useRef<HTMLCanvasElement>(null), W = 360, H = 240
   const [chosen, setChosen] = useState<string | null>(null)
   const tris = useMemo(() => projectMeshes(live.meshes, W, H), [live.meshes])
@@ -32,7 +32,7 @@ function Viewport({ nodeId, live }: { nodeId: NodeId; live: BlendLive }) {
     const r = e.currentTarget.getBoundingClientRect()
     setChosen(pickObject(tris, (e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height))
   }
-  const file = live.scene?.file.name ?? '…'
+  const file = name // 사람이 고른 파일 이름(사이드카가 연 것은 지문 이름의 앱 관리 사본)
   return <section className="blend-stage" aria-label={`내장 Blender 장면 · ${file}`} data-blend-node={nodeId} data-blend-state={live.state} data-blend-eval={live.evalSeq} data-blend-mesh-hash={meshHash(live.meshes)} data-blend-stale={live.stale}
     style={{ position: 'absolute', right: 12, bottom: 12, width: W, background: 'rgba(12,14,18,.86)', borderRadius: 8, padding: 8, color: '#dde', font: '12px system-ui', zIndex: 4 }} onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()}>
     <header style={{ display: 'flex', gap: 6, justifyContent: 'space-between' }}><strong>내장 Blender · {file}</strong><span role="status">{live.state === 'ready' ? `실제 평가 ${live.evalMs ?? '?'}ms` : live.state === 'error' ? '오류' : '계산 중…'}</span></header>
@@ -55,5 +55,6 @@ export function BlendStageLayer({ project }: { project: Project }) {
   const ids = project.composition.nodeOrder.filter((id) => isBlendNode(project.composition.nodes[id]))
   if (!ids.length) return null
   const id = ids[ids.length - 1]!, live = blendSync.live(id)
-  return live ? <Viewport nodeId={id} live={live} /> : null
+  const node = project.composition.nodes[id]
+  return live ? <Viewport nodeId={id} live={live} name={isBlendNode(node) ? node.blend.asset.source.name : '…'} /> : null
 }

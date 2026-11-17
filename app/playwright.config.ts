@@ -8,7 +8,7 @@ const PORT = Number(process.env.CW_PW_PORT) || 4173 // 병렬 작업(worktree �
 export default defineConfig({
   testDir: './e2e',
   // 묶인 실제 앱에서만 뜻이 있는 시험(진짜 권한 처리기) — 평소 검사에서는 돌리지 않는다(건너뜀으로 남기지 않음). `npm run check:packaged`가 돌린다.
-  testIgnore: ['**/mic-permission.spec.ts', '**/real-wav.spec.ts' /* REAL-WAV-01: 진짜 파일 저장은 묶인 앱에만 */],
+  testIgnore: ['**/mic-permission.spec.ts', '**/real-wav.spec.ts' /* REAL-WAV-01: 진짜 파일 저장은 묶인 앱에만 */, '**/blend-embed-real.spec.ts' /* #112: 묶인 앱 + 진짜 Blender(bpy) — playwright.blend-real.config.ts */],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,

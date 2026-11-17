@@ -76,6 +76,9 @@ type OkReply = Extract<SidecarReply, { ok: true }>
 const MEASURE_SET: Measure['name'][] = [...BLEND_MEASURES]
 let reqId = 0
 
+/** 지금 사이드카에 열려 있는 장면의 노드(한 번에 하나) */
+let openOwner: NodeId | null = null
+
 class NodeSync {
   live: BlendLive
   sentCopy: string | null = null
@@ -126,11 +129,12 @@ class NodeSync {
     this.seq++
     const spec = node.blend
     let plan = syncPlan(this.sent, spec.edits)
-    if (this.sentCopy !== spec.asset.copy) plan = { kind: 'reopen', edits: spec.edits.map((e) => e.edit) }
+    // 사이드카는 한 번에 장면 하나만 열어 둔다 — 다른 노드가 그사이 제 사본을 열었으면 이 노드는 다시 열고 기록을 처음부터(남의 장면에 편집을 보내지 않음)
+    if (this.sentCopy !== spec.asset.copy || openOwner !== this.live.nodeId) plan = { kind: 'reopen', edits: spec.edits.map((e) => e.edit) }
     if (plan.kind === 'reopen') {
       this.set({ state: 'opening', error: null })
       if (!await this.ask(b, { type: 'open', path: spec.asset.copy })) return
-      this.sentCopy = spec.asset.copy; this.sent = []; this.sentIface.clear()
+      openOwner = this.live.nodeId; this.sentCopy = spec.asset.copy; this.sent = []; this.sentIface.clear()
     } else this.set({ state: 'busy', error: null })
     const edits: SidecarEdit[] = plan.kind === 'none' ? [] : plan.edits
     const iface = interfaceEdits(node, (pid) => this.driven.get(pid) ?? node.params.find((p) => p.id === pid)?.base ?? 0)
@@ -220,7 +224,7 @@ export const blendSync = {
     return url
   },
   /** 시험용 */
-  reset() { nodes.clear(); emit() },
+  reset() { nodes.clear(); openOwner = null; emit() },
 }
 
 /**
@@ -245,6 +249,7 @@ export async function importBlendScene(storeOr: DocumentStore | (() => Promise<D
   const asset: BlendAsset = { copy: imp.copy, source: imp.source, blenderVersion: imp.blenderVersion }
   const id = `node-blend-${imp.source.sha256.slice(0, 8)}-${Date.now().toString(36)}`
   const gen = { work: id, seq: 0 }
+  openOwner = null // 가져오기가 사이드카의 장면을 바꿈 → 기존 노드는 다음 맞춤 때 제 사본을 다시 엶
   const open = await b.blendRequest!({ id: ++reqId, gen, type: 'open', path: asset.copy })
   if (!open.ok) return { ok: false, why: `사본을 못 열었어요 · ${open.error}` }
   const read = await b.blendRequest!({ id: ++reqId, gen, type: 'read' })
