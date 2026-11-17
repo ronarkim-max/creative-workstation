@@ -52,7 +52,8 @@ test('그림 방향 시험: 실제 JPEG로 돌아온 그림을 재서 기록 —
   await page.getByRole('button', { name: '그림 방향 시험' }).click()
   await expect(result).toContainText('방향 ok', { timeout: 10_000 })
   await expect(result).toContainText('투명 띠 hidden')
-  const notes = await page.evaluate(() => (globalThis as unknown as W).__notes) as { kind: string; orientation: string; colourError: number; aspectError: number; received: { width: number } }[]
+  // 그림 방향 시험 기록만(WIN-KIT-01부터 켤 때 복구 물음 기록 'recovery-probe'도 같은 기록에 남음 — 이 시험의 뜻은 그대로: 그림 시험 기록은 한 번)
+  const notes = (await page.evaluate(() => (globalThis as unknown as W).__notes) as { kind: string; orientation: string; colourError: number; aspectError: number; received: { width: number } }[]).filter((n) => n.kind === 'picture-probe')
   expect(notes).toHaveLength(1)
   expect(notes[0]).toMatchObject({ kind: 'picture-probe', orientation: 'ok', aspectError: 0, received: { width: 640 } })
   expect(notes[0]!.colourError).toBeLessThanOrEqual(48)
