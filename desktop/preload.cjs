@@ -30,6 +30,15 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   appRunStart: payload => ipcRenderer.invoke('cw:app-run-start', payload),
   appRunStop: payload => ipcRenderer.invoke('cw:app-run-stop', payload),
   appRunStatus: () => ipcRenderer.invoke('cw:app-run-status'),
+  // BLEND-EMBED-01: 내장 Blender 실행기(창 없음) — 줄 JSON 요청(app/src/loop/blend-sidecar.ts)
+  blendStatus: () => ipcRenderer.invoke('cw:blend-status'),
+  blendRequest: payload => ipcRenderer.invoke('cw:blend-request', payload),
+  blendReset: () => ipcRenderer.invoke('cw:blend-reset'),
+  onBlendState: callback => {
+    const handler = (_event, state) => callback(state);
+    ipcRenderer.on('cw:blend-state', handler);
+    return () => ipcRenderer.removeListener('cw:blend-state', handler);
+  },
   onAppRunState: callback => {
     const handler = (_event, list) => callback(list);
     ipcRenderer.on('cw:app-run-state', handler);

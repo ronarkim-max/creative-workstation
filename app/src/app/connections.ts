@@ -9,6 +9,8 @@ export interface AIRouteTarget { path: string; par: string; label: string; value
 export interface AIRouteAnswer { model: string; summary: string; routes: { from: AIRouteChannel; to: AIRouteTarget; inMin: number; inMax: number; outMin: number; outMax: number }[] }
 export interface AIAnswer { model: string; summary: string; changes: { nodeId: string; paramId: string; value: number }[] }
 export type { AppRunStatus, RunApp, RunState }
+/** 내장 Blender 실행기 상태 — 'restarted'(onBlendState만): 멈췄다 다시 켜 사본을 다시 엶 → 저장 안 한 편집을 다시 보내야 함 */
+export interface BlendSidecarStatus { state: 'missing' | 'off' | 'starting' | 'ready' | 'crashed' | 'restarted' | 'failed'; kind: 'embedded' | 'bpy-python' | 'none'; detail: string; blenderVersion: string; opened: string | null; restarts: number; queued: number }
 export interface CreativeConnections {
   askLocalAI(input: { instruction: string; parameters: AIParameter[] }): Promise<AIAnswer>
   /** COMBINE-01: 로컬 AI가 TD 채널 → Blender 값 잇기를 번호로만 제안(사람이 검토 후 적용). */
@@ -34,6 +36,11 @@ export interface CreativeConnections {
   appRunStart?(input: { app: RunApp }): Promise<{ status: 'launching' | 'attached' | 'already' | 'not-installed' | 'failed'; state: RunState }>
   appRunStop?(input: { app: RunApp }): Promise<{ status: 'stopped-watching' | 'off'; detail?: string }>
   appRunStatus?(): Promise<AppRunStatus[]>
+  /** BLEND-EMBED-01(#112): 내장 Blender 실행기 — 요청·답 형식은 ../loop/blend-sidecar.ts. 없으면 status.state = 'missing' */
+  blendStatus?(): Promise<BlendSidecarStatus>
+  blendRequest?(input: import('../loop/blend-sidecar.ts').SidecarRequest): Promise<import('../loop/blend-sidecar.ts').SidecarReply>
+  blendReset?(): Promise<BlendSidecarStatus>
+  onBlendState?(callback: (state: BlendSidecarStatus & { reopened?: string }) => void): () => void
   onAppRunState?(callback: (list: AppRunStatus[]) => void): () => void
   /** 연결이 끊겨 화면이 그 앱의 서버(그림·다리)를 다시 듣게 할 때 */
   onAppRunReconnect?(callback: (app: RunApp) => void): () => void

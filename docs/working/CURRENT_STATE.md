@@ -1,6 +1,17 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## BLEND-EMBED-01(#112) 갈래 A — 내장 Blender 실행기(사이드카) (브랜치 `claude/blend-sidecar`)
+사용자 원문(11-17 08:52): "르네트테이블 Windows 배포본에 Blender 실행기를 포함해서, 사용자가 Blender를 따로 설치하거나 창을 열지 않아도 우리 앱 안에서 3D 장면을 열고 편집할 수 있게 해줘 … 3D 계산이 늦어져도 오디오가 계속 도는지 확인".
+- 읽은 원문: Issue #112 본문(갈래 지시) · 공통 계약 `app/src/loop/blend-sidecar.ts` 전체 · `integrations/blender_bridge.py`(analyze_blend·blender_snapshot·_tree_entry·_gn_inputs) · `desktop/app-runner.cjs`·`main.cjs` IPC·`preload.cjs`·`ipc-parity.test.cjs`·`shell.test.cjs` · `tools/package-windows.sh` · blender.org 라이선스 페이지 · Blender 5.3 명령줄 문서 · download.blender.org 5.3.0 목록·sha256.
+- **사이드카** `integrations/blender_sidecar.py`(GPL-3.0-or-later): stdin/stdout 줄 JSON(답 줄 앞 `CWJ `) — open(사본)·read(실제 GN 그룹 노드·소켓·연결·인터페이스, 없는 이미지·라이브러리는 blender_bridge.analyze_blend 재사용)·edit(set-input·set-interface·link·unlink, 값 아닌 소켓은 unsupported)·evaluate(depsgraph 평가 메시 + area·volume·vertex-count·bbox-height·location-*)·render(한 장)·save(사본)·ping. 세대 gen: 옛 seq 편집·열기는 stale. 파일 안 Python: `use_scripts=False`로 열고 차단 여부를 답에 적음.
+- **관리자** `desktop/blender-sidecar.cjs`: 찾기(배포본 resources/blender/blender.exe → CW_BLENDER_SIDECAR(bpy Python) → 정직하게 '내장 Blender 없음' — 사람이 설치한 Blender는 쓰지 않음) · `--background --factory-startup --disable-autoexec` · BLENDER_USER_*를 임시 폴더로 · 차례대로 하나씩·종류별 시간 한도 · 죽거나 시간 초과 → 다음 요청 때 다시 켜고 마지막 사본 다시 엶(`restarted` 알림 — 저장 안 한 편집은 화면이 다시 보내야 함) · 2분 안 4번 죽으면 failed · save는 지금 연 사본/없는 파일만(원본 덮어쓰기 막음). IPC `cw:blend-status`·`cw:blend-request`·`cw:blend-reset`·알림 `cw:blend-state`.
+- **묶기** `tools/package-windows.sh --blender <ZIP>`(5.3.0 고정·공식 지문 확인·resources/blender에 풂·BUILD-INFO에 소스 주소) · `integrations/blender-embed/fetch.ps1` · 라이선스 `docs/working/BLENDER_EMBED_LICENSE_20261117.md`(GNU FAQ는 이 세션에서 못 받아 사람 확인 남음).
+- **시험 자산** `app/e2e/assets/blend/make_blend.py` → `solar-a.blend`·`solar-b.blend`(물체 Branches · 모디파이어 GeometryNodes · GN 그룹 CW_Branches · 입력 Spread 0..1 — C 갈래 SOLARPUNK_SCENE_SHAPE 이름과 같음, 자동 실행 탐침 글 블록).
+- 검증: 진짜 Blender(PyPI bpy 5.3.0, 클라우드) `integrations/tests/test_blender_sidecar.py` 8개(값·소켓·연결 끊기/잇기가 평가 메시를 바꿈·역명령 복원·저장→재열기 같은 참조·원본 지문 그대로·자동 실행 안 됨·stale·unsupported·PNG 렌더) — bpy 없으면 건너뜀(통과 아님). 가짜 프로세스 `desktop/blender-sidecar.test.cjs` 9개 + 관리자→실제 bpy 한 번 돌림. **Windows 실기기·배포본 안 blender.exe 실행은 안 함**(메인이 PC에서).
+- 남은 것: blender_bridge `_gn_inputs`가 Blender 5.x에서 모디파이어 값을 못 읽음(`mod.get` — 5.x는 `mod.properties.inputs`; 갈래 밖이라 안 고침) · 계약에 '다시 켜짐' 답 필드 없음(상태 알림으로만).
+- **Philosophy fit:** 결과 그림이 아니라 실제 GN 노드·소켓·연결을 읽고 직접 바꾸는 길(직접 편집·정직한 추출)을 Blender 설치 없이 엶. 원본은 읽기만·사본에만 저장. 줄인 것 없음.
+
 ## REF-ATTACH-01(#111) 갈래 B — 참고 자료 분석(사진·영상·프로젝트 → 근거) (브랜치 `claude/ref-analyze`)
 사용자 원문(11-17 08:24): "글과 함께 사진·영상·기존 프로젝트를 여러 개 첨부하면, AI가 각 자료의 실제 내용을 참고해서 새 작품 초안을 만들게 해줘 … '사진의 색감은 입자에, 영상 4~10초의 떨림은 리듬에, Max 패치의 변조 구조는 소리에 써줘'가 한 요청에서 돼야 해."
 - 읽은 원문: Issue #111 본문 전체 · 공통 계약 `ref-evidence.ts` · maxpat-analyze/maxpat-source/maxpat-capability/maxpat-candidates 머리말·형 · toe-source·blend-source 머리말 · model/format·types(Project) · vite.config CSP·tools/csp.test.

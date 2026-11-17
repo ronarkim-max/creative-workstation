@@ -5,7 +5,7 @@ const opener={fn:null}; // 우리 식 → 새 Max 패치: main이 운영체제 �
 // APP-RUN-01: cw:app-run-* 은 app-runner.cjs가 처리(외부 앱 실행·연결 지키기 — app-runner.test.cjs가 따로 시험)
 // AI-MODELS-02: cw:ai-model* 은 ai-models.cjs가 처리(찾기는 비동기로 connections.localModels·layaHealth를 부름 — ai-models.test.cjs가 따로 시험)
 // DEVICE-KIT-01: cw:device-note 는 device-log.cjs에 씀(CW_DEVICE_LOG가 없으면 아무것도 안 함 — device-log.test.cjs가 따로 시험)
-const QUIET_CHANNELS=['cw:ai-model-role-set','cw:ai-models-status','cw:app-run-start','cw:app-run-status','cw:app-run-stop','cw:device-note','cw:library-read','cw:library-write','cw:source-intake-check','cw:source-intake-list','cw:source-intake-pick','cw:source-intake-read-maxpat'];
+const QUIET_CHANNELS=['cw:ai-model-role-set','cw:ai-models-status','cw:app-run-start','cw:app-run-status','cw:app-run-stop','cw:blend-request','cw:blend-reset','cw:blend-status','cw:device-note','cw:library-read','cw:library-write','cw:source-intake-check','cw:source-intake-list','cw:source-intake-pick','cw:source-intake-read-maxpat'];
 function shell(){
  const handlers={},ipc={},calls=[];
  const app={commandLine:{hasSwitch:()=>false},on:(name,fn)=>handlers[name]=fn,requestSingleInstanceLock:()=>true,whenReady:()=>({then:()=>{}}),getPath:()=>fs.mkdtempSync(path.join(require('node:os').tmpdir(),'cw-shell-'))}; // LIB-STORE: 라이브러리 IPC가 문서 폴더를 물음
@@ -37,7 +37,7 @@ test('IPC rejects other windows, subframes, navigated frames and null frames',()
   assert.equal(added,want,`${channel}: 믿는 화면에서 connections.cjs 호출 ${added}번(기대 ${want}번)`);
  }
  // IPC-PARITY-01: 손으로 세던 수(58) 대신 — 모든 채널은 믿는 화면에서만 connections.cjs에 닿고, 닿지 않는 채널은 아래 것뿐
- // (라이브러리 파일 · 분석 사본은 제 모듈이 처리 — library-store.test · source-intake.test가 따로 시험). 새 IPC는 이 목록을 고칠 필요가 없다;
+ // (라이브러리 파일 · 분석 사본 · 내장 Blender 실행기는 제 모듈이 처리 — library-store.test · source-intake.test · blender-sidecar.test가 따로 시험). 새 IPC는 이 목록을 고칠 필요가 없다;
  // connections.cjs를 거치지 않는 새 채널을 만들 때만 여기에 이유와 함께 더한다.
  assert.deepEqual(quiet.sort(),QUIET_CHANNELS);
  assert.ok(Object.keys(ipc).length>=60,`IPC 채널을 못 읽음: ${Object.keys(ipc).length}`);

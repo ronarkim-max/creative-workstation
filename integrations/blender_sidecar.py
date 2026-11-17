@@ -1,0 +1,565 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# 이 스크립트(Blender 안에서 bpy를 씀)만 GPL-3.0-or-later — LICENSE-BLENDER-Q(2026-11-05) · BLEND-EMBED-01(#112) 라이선스 문서
+# docs/working/BLENDER_EMBED_LICENSE_20261117.md. 앱 본체는 이 프로그램과 줄 JSON(stdin/stdout)으로만 이야기하는 별도 프로그램.
+'''Renat Table embedded Blender sidecar (BLEND-EMBED-01, GitHub #112).
+
+Runs headless inside the Blender that ships with the Windows package (resources/blender) or, for tests, inside the
+PyPI 'bpy' module. It reads one JSON request per line on stdin and writes one reply per line on stdout, prefixed
+with 'CWJ ' (Blender itself prints other lines to stdout — the host reads only CWJ lines). Contract: app/src/loop/blend-sidecar.ts.
+
+  blender --background --factory-startup --disable-autoexec --python integrations/blender_sidecar.py -- --stdio
+  python3 integrations/blender_sidecar.py --stdio            (bpy module; same behaviour)
+
+Requests: open (a managed copy) · read · edit (set-input / set-interface / link / unlink) · evaluate (depsgraph meshes + measures)
+· render (one still) · save (the managed copy) · ping. Every reply carries the request's id and gen back.
+
+Safety:
+- Python embedded in the .blend never runs: files are opened with use_scripts_auto_execute=False and the preference is off;
+  the reply to 'open' says autoexec is off (checked, not assumed).
+- Only the file given to 'open' is ever written, and only by 'save' to that same path or a path the host names ('save' path).
+  The host gives the managed copy, never the original attachment. No other file is read or written except render output.
+- Edits change only node socket values, modifier inputs and links of node trees reached from a Geometry Nodes modifier.
+- No code from requests is evaluated.
+'''
+import json
+import math
+import os
+import sys
+import time
+
+import bpy
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import blender_bridge as bb  # reuse PK-16 read-only analysis (analyze_blend, _tree_entry, _gn_inputs, _plain)
+
+VERSION = 'blend-embed-1'
+MAX_TRIS = 400_000          # evaluated triangles per reply (whole scene) — beyond this the reply says truncated
+MAX_LINE = 64 * 1024 * 1024
+SOCKET_VALUE_TYPES = ('VALUE', 'INT', 'BOOLEAN', 'VECTOR', 'RGBA', 'ROTATION')
+
+
+def _out(obj):
+    sys.stdout.write('CWJ ' + json.dumps(obj, separators=(',', ':'), allow_nan=False) + '\n')
+    sys.stdout.flush()
+
+
+class Fail(Exception):
+    def __init__(self, code, msg):
+        super().__init__(msg)
+        self.code = code
+
+
+def _num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def _value(v):
+    '''A socket / modifier value as JSON: number, bool, list of numbers, short text; None for no value.'''
+    if isinstance(v, bool) or v is None:
+        return v
+    if isinstance(v, (int, float)):
+        return float(v) if math.isfinite(float(v)) else None
+    if isinstance(v, str):
+        return v[:128]
+    try:
+        items = list(v)
+    except TypeError:
+        return None
+    out = []
+    for x in items[:16]:
+        if not _num(x):
+            return None
+        out.append(float(x))
+    return out
+
+
+class Sidecar:
+    def __init__(self):
+        self.opened = None          # path of the managed copy that is open
+        self.last_seq = {}          # work -> highest edit/open seq applied (older edits are refused as stale)
+        self._autoexec_off()
+
+    # ---------- safety
+    @staticmethod
+    def _autoexec_off():
+        try:
+            bpy.context.preferences.filepaths.use_scripts_auto_execute = False
+            bpy.context.preferences.filepaths.save_version = 0  # 사본 옆에 .blend1 백업을 남기지 않음(작품 폴더를 어지르지 않게)
+        except Exception:  # noqa: BLE001 - no preferences in some builds: open_mainfile flag below still applies
+            pass
+
+    @staticmethod
+    def autoexec_state():
+        try:
+            pref = bool(bpy.context.preferences.filepaths.use_scripts_auto_execute)
+        except Exception:  # noqa: BLE001
+            pref = None
+        return {'preference': pref, 'blocked': bool(getattr(bpy.app, 'autoexec_fail', False))}
+
+    def _check_gen(self, req, kind):
+        gen = req.get('gen') or {}
+        work, seq = gen.get('work'), gen.get('seq')
+        if not isinstance(work, str) or not isinstance(seq, int) or isinstance(seq, bool):
+            raise Fail('bad-request', 'gen {work, seq} 없음')
+        if kind in ('edit', 'open'):
+            if seq < self.last_seq.get(work, -1):
+                raise Fail('stale', 'seq %d < %d (이미 더 새 판을 받음)' % (seq, self.last_seq[work]))
+            self.last_seq[work] = seq
+
+    # ---------- open / save
+    def open(self, req):
+        path = req.get('path')
+        if not isinstance(path, str) or not path.lower().endswith('.blend'):
+            raise Fail('bad-request', 'path(.blend) 없음')
+        if not os.path.isfile(path):
+            raise Fail('not-found', '파일 없음: ' + os.path.basename(path))
+        self._autoexec_off()
+        try:
+            bpy.ops.wm.open_mainfile(filepath=path, load_ui=False, use_scripts=False)  # use_scripts = "Trusted Source" off: 파일 안 Python을 실행하지 않음
+        except Exception as e:  # noqa: BLE001
+            raise Fail('blender-error', '열 수 없음: %s' % e)
+        self.opened = os.path.abspath(path)
+        return {'type': 'done', 'note': 'opened %s · autoexec %s' % (os.path.basename(path), json.dumps(self.autoexec_state()))}
+
+    def save(self, req):
+        path = req.get('path')
+        if not isinstance(path, str) or not path.lower().endswith('.blend'):
+            raise Fail('bad-request', 'path(.blend) 없음')
+        if self.opened is None:
+            raise Fail('bad-request', '열린 파일 없음')
+        try:
+            bpy.ops.wm.save_as_mainfile(filepath=path, check_existing=False, compress=False, relative_remap=True)
+        except Exception as e:  # noqa: BLE001
+            raise Fail('blender-error', '저장 실패: %s' % e)
+        self.opened = os.path.abspath(path)
+        return {'type': 'done', 'note': 'saved %s' % os.path.basename(path)}
+
+    # ---------- read
+    def scene_obj(self):
+        scene = bpy.context.scene
+        if scene is None:
+            raise Fail('blender-error', '장면 없음')
+        return scene
+
+    def read(self, req):
+        scene = self.scene_obj()
+        dg = bpy.context.evaluated_depsgraph_get()
+        index = {}
+        bb.blender_snapshot(scene, index)
+        paths = {'obj': {}, 'mod': {}}
+        for p, where in index.items():
+            if where[0] == 'obj':
+                paths['obj'].setdefault(where[1], p)
+            else:
+                paths['mod'].setdefault((where[1], where[2]), p)
+        an = bb.analyze_blend(bpy.data, scene, dg, paths, {})  # PK-16 read-only analysis (reused) — source of missing/unsupported
+        objects, groups, seen = [], [], set()
+        for obj in scene.objects:
+            mods = []
+            for m in obj.modifiers:
+                g = getattr(m, 'node_group', None) if m.type == 'NODES' else None
+                mods.append({'name': m.name, 'type': m.type, **({'group': g.name} if g is not None else {})})
+                if g is not None and g.name not in seen:
+                    seen.add(g.name)
+                    groups.append(self._group(g, obj, m))
+            objects.append({'name': obj.name, 'type': obj.type, 'modifiers': mods, 'location': [float(x) for x in obj.matrix_world.translation]})
+        # nested groups (a group node inside a used group): read too, so the host can open them
+        queue = list(groups)
+        while queue:
+            g = queue.pop(0)
+            for n in g['nodes']:
+                inner = n.get('group')
+                if inner and inner not in seen and inner in bpy.data.node_groups:
+                    seen.add(inner)
+                    ng = self._group(bpy.data.node_groups[inner], None, None)
+                    groups.append(ng)
+                    queue.append(ng)
+        missing = []
+        for img in an.get('images', []):
+            if img.get('missing') or img.get('found') is False:
+                missing.append('이미지 %s' % img.get('name'))
+        for lib in an.get('libraries', []):
+            if lib.get('missing') or lib.get('found') is False:
+                missing.append('외부 라이브러리 %s' % lib.get('name'))
+        unsupported = ['%s%s' % (u.get('code'), (' ' + str(u.get('node') or u.get('object') or u.get('library') or '')).rstrip()) for u in an.get('unsupported', [])]
+        filepath = bpy.data.filepath or (self.opened or '')
+        scene_out = {'file': {'name': os.path.basename(filepath), 'sha256': _sha256(filepath) if filepath else '', 'blenderVersion': bpy.app.version_string},
+                     'objects': objects, 'groups': groups, 'missing': missing, 'unsupported': unsupported}
+        return {'type': 'scene', 'scene': scene_out}
+
+    @staticmethod
+    def _socket(s, i, d):
+        has = hasattr(s, 'default_value')
+        v = None
+        if has:
+            try:
+                v = _value(s.default_value)
+            except Exception:  # noqa: BLE001
+                v = None
+        editable = has and v is not None and str(getattr(s, 'type', '')) in SOCKET_VALUE_TYPES and not getattr(s, 'is_linked', False)
+        return {'name': s.name, 'index': i, 'dir': d, 'type': str(getattr(s, 'type', '') or getattr(s, 'bl_idname', '')),
+                **({'value': v} if has else {}), 'linked': bool(getattr(s, 'is_linked', False)), 'editable': bool(editable)}
+
+    def _group(self, tree, obj, mod):
+        nodes = []
+        for n in tree.nodes:
+            entry = {'name': n.name, 'type': n.bl_idname, 'label': n.label or '', 'location': [float(n.location[0]), float(n.location[1])],
+                     'inputs': [self._socket(s, i, 'in') for i, s in enumerate(n.inputs)],
+                     'outputs': [self._socket(s, i, 'out') for i, s in enumerate(n.outputs)]}
+            inner = getattr(n, 'node_tree', None)
+            if inner is not None:
+                entry['group'] = inner.name
+            nodes.append(entry)
+        links = []
+        for l in tree.links:
+            links.append({'from': {'node': l.from_node.name, 'socket': l.from_socket.name, 'dir': 'out', 'index': _index(l.from_node.outputs, l.from_socket)},
+                          'to': {'node': l.to_node.name, 'socket': l.to_socket.name, 'dir': 'in', 'index': _index(l.to_node.inputs, l.to_socket)}})
+        iface = []
+        idx = {'INPUT': 0, 'OUTPUT': 0}
+        for it in tree.interface.items_tree:
+            if getattr(it, 'item_type', '') != 'SOCKET':
+                continue
+            side = str(it.in_out)
+            entry = {'name': it.name, 'index': idx[side], 'type': str(getattr(it, 'socket_type', '')), 'dir': 'in' if side == 'INPUT' else 'out'}
+            idx[side] += 1
+            if side == 'INPUT':
+                val = None
+                if mod is not None:
+                    val = _value(_mod_get(mod, it.identifier))
+                if val is None and hasattr(it, 'default_value'):
+                    val = _value(it.default_value)
+                if val is not None:
+                    entry['value'] = val
+                for k, key in (('min_value', 'min'), ('max_value', 'max')):
+                    x = getattr(it, k, None)
+                    if _num(x) and abs(x) < 1e30:
+                        entry[key] = float(x)
+            iface.append(entry)
+        return {'name': tree.name, 'nodes': nodes, 'links': links, 'interface': iface}
+
+    # ---------- edit
+    @staticmethod
+    def _resolve(ref):
+        if not isinstance(ref, dict):
+            raise Fail('bad-request', 'ref 없음')
+        obj = bpy.data.objects.get(ref.get('object') or '')
+        if obj is None:
+            raise Fail('not-found', '물체 없음: %s' % ref.get('object'))
+        mod = obj.modifiers.get(ref.get('modifier') or '')
+        if mod is None or mod.type != 'NODES' or mod.node_group is None:
+            raise Fail('not-found', 'Geometry Nodes 모디파이어 없음: %s' % ref.get('modifier'))
+        want = ref.get('group') or mod.node_group.name
+        reach = _reachable(mod.node_group)
+        tree = reach.get(want)
+        if tree is None:
+            raise Fail('not-found', '이 모디파이어에서 닿는 그룹이 아님: %s' % want)
+        return obj, mod, tree
+
+    @staticmethod
+    def _node(tree, name):
+        node = tree.nodes.get(name or '')
+        if node is None:
+            raise Fail('not-found', '노드 없음: %s' % name)
+        return node
+
+    @staticmethod
+    def _sock(node, ref, side):
+        socks = node.outputs if side == 'out' else node.inputs
+        i = ref.get('index') if isinstance(ref, dict) else ref
+        if not isinstance(i, int) or isinstance(i, bool) or not 0 <= i < len(socks):
+            raise Fail('not-found', '소켓 없음: %s %s[%s]' % (node.name, side, i))
+        s = socks[i]
+        if isinstance(ref, dict) and ref.get('socket') and ref['socket'] != s.name:
+            raise Fail('not-found', '소켓 이름이 다름: %s ≠ %s' % (ref['socket'], s.name))
+        return s
+
+    def edit(self, req):
+        edits = req.get('edits')
+        if not isinstance(edits, list) or not edits:
+            raise Fail('bad-request', 'edits 없음')
+        done = []
+        for e in edits:  # validate all first, then apply (all or nothing for bad requests)
+            if not isinstance(e, dict) or e.get('op') not in ('set-input', 'set-interface', 'link', 'unlink'):
+                raise Fail('bad-request', '모르는 편집: %s' % (e.get('op') if isinstance(e, dict) else e))
+        for e in edits:
+            obj, mod, tree = self._resolve(e.get('ref'))
+            op = e['op']
+            if op == 'set-input':
+                node = self._node(tree, e.get('node'))
+                s = self._sock(node, e.get('socket'), 'in')
+                self._set_socket(s, e.get('value'))
+                done.append('%s.%s' % (node.name, s.name))
+            elif op == 'set-interface':
+                name = e.get('input')
+                item = next((it for it in mod.node_group.interface.items_tree if getattr(it, 'item_type', '') == 'SOCKET' and it.in_out == 'INPUT' and it.name == name), None)
+                if item is None:
+                    raise Fail('not-found', '그룹 입력 없음: %s' % name)
+                cur = _mod_get(mod, item.identifier)
+                if cur is None:
+                    raise Fail('unsupported', '이 입력은 모디파이어 값이 없음(속성 연결 등): %s' % name)
+                _mod_set(mod, item.identifier, _coerce(cur, e.get('value')))
+                done.append('input %s' % name)
+            else:
+                fn = self._node(tree, (e.get('from') or {}).get('node'))
+                tn = self._node(tree, (e.get('to') or {}).get('node'))
+                fs = self._sock(fn, e.get('from'), 'out')
+                ts = self._sock(tn, e.get('to'), 'in')
+                if op == 'link':
+                    link = tree.links.new(fs, ts)
+                    if link is None or not getattr(link, 'is_valid', True):
+                        if link is not None:
+                            tree.links.remove(link)
+                        raise Fail('unsupported', '이을 수 없는 소켓: %s → %s' % (fs.name, ts.name))
+                    done.append('link %s.%s→%s.%s' % (fn.name, fs.name, tn.name, ts.name))
+                else:
+                    link = next((l for l in tree.links if l.from_socket == fs and l.to_socket == ts), None)
+                    if link is None:
+                        raise Fail('not-found', '그 연결 없음: %s.%s→%s.%s' % (fn.name, fs.name, tn.name, ts.name))
+                    tree.links.remove(link)
+                    done.append('unlink %s.%s→%s.%s' % (fn.name, fs.name, tn.name, ts.name))
+            obj.update_tag()
+        bpy.context.view_layer.update()
+        return {'type': 'done', 'note': ' · '.join(done)}
+
+    @staticmethod
+    def _set_socket(s, v):
+        if not hasattr(s, 'default_value') or str(getattr(s, 'type', '')) not in SOCKET_VALUE_TYPES:
+            raise Fail('unsupported', '값을 바꿀 수 없는 소켓: %s(%s)' % (s.name, getattr(s, 'type', '')))
+        if getattr(s, 'is_linked', False):
+            raise Fail('unsupported', '연결이 들어온 소켓은 값이 쓰이지 않음: %s' % s.name)
+        s.default_value = _coerce(s.default_value, v)
+
+    # ---------- evaluate
+    def evaluate(self, req):
+        t0 = time.perf_counter()
+        scene = self.scene_obj()
+        dg = bpy.context.evaluated_depsgraph_get()
+        dg.update()
+        want = req.get('objects')
+        want = set(x for x in want if isinstance(x, str)) if isinstance(want, list) else None
+        meshes, tris_total, truncated = {}, 0, False
+        for inst in dg.object_instances:
+            ob = inst.object
+            host = (inst.parent.original.name if inst.is_instance and inst.parent is not None else ob.original.name)
+            if want is not None and host not in want:
+                continue
+            if ob.type != 'MESH' and not (inst.is_instance and ob.type in ('MESH', 'CURVE', 'CURVES')):
+                continue
+            try:
+                me = ob.to_mesh()
+            except Exception:  # noqa: BLE001
+                continue
+            if me is None:
+                continue
+            try:
+                me.calc_loop_triangles()
+                mw = inst.matrix_world.copy()
+                m = meshes.setdefault(host, {'object': host, 'positions': [], 'indices': []})
+                base = len(m['positions']) // 3
+                for v in me.vertices:
+                    w = mw @ v.co
+                    m['positions'].extend((round(w.x, 5), round(w.y, 5), round(w.z, 5)))
+                for t in me.loop_triangles:
+                    if tris_total >= MAX_TRIS:
+                        truncated = True
+                        break
+                    a, b, c = t.vertices
+                    m['indices'].extend((base + a, base + b, base + c))
+                    tris_total += 1
+            finally:
+                ob.to_mesh_clear()
+        measures = []
+        names = req.get('measures')
+        names = [n for n in names if isinstance(n, str)] if isinstance(names, list) else []
+        for host, m in meshes.items():
+            for n in names:
+                v = _measure(n, m, bpy.data.objects.get(host))
+                if v is not None:
+                    measures.append({'name': n, 'object': host, 'value': v})
+        reply = {'type': 'evaluated', 'meshes': list(meshes.values()), 'measures': measures, 'ms': round((time.perf_counter() - t0) * 1000, 2)}
+        if truncated:
+            reply['truncated'] = MAX_TRIS
+        return reply
+
+    # ---------- render
+    def render(self, req):
+        out = req.get('out')
+        w, h = req.get('width'), req.get('height')
+        if not isinstance(out, str) or not out.lower().endswith('.png') or not all(isinstance(x, int) and 16 <= x <= 4096 for x in (w, h)):
+            raise Fail('bad-request', 'out(.png)·width·height(16..4096) 필요')
+        scene = self.scene_obj()
+        t0 = time.perf_counter()
+        r = scene.render
+        engine = req.get('engine') if req.get('engine') in ('CYCLES', 'BLENDER_EEVEE_NEXT', 'BLENDER_EEVEE', 'BLENDER_WORKBENCH') else 'CYCLES'
+        r.engine = engine
+        if engine == 'CYCLES':
+            scene.cycles.device = 'CPU'
+            s = req.get('samples')
+            scene.cycles.samples = s if isinstance(s, int) and 1 <= s <= 4096 else 16
+        r.resolution_x, r.resolution_y, r.resolution_percentage = w, h, 100
+        r.image_settings.file_format = 'PNG'
+        r.filepath = out
+        if scene.camera is None:
+            raise Fail('unsupported', '카메라 없는 장면은 렌더할 수 없음')
+        try:
+            bpy.ops.render.render(write_still=True)
+        except Exception as e:  # noqa: BLE001
+            raise Fail('blender-error', '렌더 실패: %s' % e)
+        if not os.path.isfile(out):
+            raise Fail('blender-error', '렌더 파일이 안 생김')
+        return {'type': 'rendered', 'out': out, 'ms': round((time.perf_counter() - t0) * 1000, 1), 'engine': engine}
+
+    # ---------- loop
+    def handle(self, req):
+        rid, gen = req.get('id'), req.get('gen')
+        kind = req.get('type')
+        try:
+            if not isinstance(rid, int) or isinstance(rid, bool):
+                raise Fail('bad-request', 'id 없음')
+            self._check_gen(req, kind)
+            fn = {'open': self.open, 'read': self.read, 'edit': self.edit, 'evaluate': self.evaluate, 'render': self.render,
+                  'save': self.save, 'ping': lambda _r: {'type': 'done', 'note': 'pong %s %s' % (VERSION, bpy.app.version_string)}}.get(kind)
+            if fn is None:
+                raise Fail('bad-request', '모르는 요청: %s' % kind)
+            if kind in ('read', 'edit', 'evaluate', 'render', 'save') and self.opened is None and kind != 'ping':
+                raise Fail('bad-request', '먼저 open')
+            body = fn(req)
+            return dict(id=rid, gen=gen, ok=True, **body)
+        except Fail as f:
+            return {'id': rid if isinstance(rid, int) else -1, 'gen': gen, 'ok': False, 'error': str(f), 'code': f.code}
+        except Exception as e:  # noqa: BLE001 - never die on one request
+            return {'id': rid if isinstance(rid, int) else -1, 'gen': gen, 'ok': False, 'error': '%s: %s' % (type(e).__name__, e), 'code': 'blender-error'}
+
+
+def _mod_get(mod, ident):
+    '''Value a Geometry Nodes modifier gives one group input. Blender 5.x: mod.properties.inputs.<identifier>.value
+    (ID properties are gone); Blender 4.x: mod[identifier]. None when there is no value (geometry, attribute input).'''
+    props = getattr(mod, 'properties', None)
+    ins = getattr(props, 'inputs', None) if props is not None else None
+    if ins is not None and hasattr(ins, ident):
+        item = getattr(ins, ident)
+        if getattr(item, 'type', None) == 'ATTRIBUTE' or not hasattr(item, 'value'):
+            return None
+        return item.value
+    try:
+        return mod[ident]
+    except (KeyError, TypeError):
+        return None
+
+
+def _mod_set(mod, ident, value):
+    props = getattr(mod, 'properties', None)
+    ins = getattr(props, 'inputs', None) if props is not None else None
+    if ins is not None and hasattr(ins, ident):
+        getattr(ins, ident).value = value
+        return
+    mod[ident] = value
+
+
+def _index(socks, s):
+    for i, x in enumerate(socks):
+        if x == s:
+            return i
+    return -1
+
+
+def _reachable(root):
+    out, queue = {root.name: root}, [root]
+    while queue:
+        t = queue.pop(0)
+        for n in t.nodes:
+            inner = getattr(n, 'node_tree', None)
+            if inner is not None and inner.name not in out:
+                out[inner.name] = inner
+                queue.append(inner)
+    return out
+
+
+def _coerce(cur, v):
+    if isinstance(cur, bool):
+        if not isinstance(v, bool):
+            raise Fail('bad-request', '참/거짓 값이어야 함')
+        return v
+    if isinstance(cur, int):
+        if not _num(v):
+            raise Fail('bad-request', '숫자여야 함')
+        return int(round(v))
+    if isinstance(cur, float):
+        if not _num(v):
+            raise Fail('bad-request', '숫자여야 함')
+        return float(v)
+    try:
+        n = len(cur)
+    except TypeError:
+        raise Fail('unsupported', '바꿀 수 없는 값 종류')
+    if not isinstance(v, list) or len(v) != n or not all(_num(x) for x in v):
+        raise Fail('bad-request', '숫자 %d개 목록이어야 함' % n)
+    return [float(x) for x in v]
+
+
+def _measure(name, m, obj):
+    p, idx = m['positions'], m['indices']
+    if name == 'vertex-count':
+        return float(len(p) // 3)
+    if name in ('area', 'volume'):
+        area = vol = 0.0
+        for k in range(0, len(idx), 3):
+            a, b, c = idx[k] * 3, idx[k + 1] * 3, idx[k + 2] * 3
+            ax, ay, az = p[a], p[a + 1], p[a + 2]
+            ux, uy, uz = p[b] - ax, p[b + 1] - ay, p[b + 2] - az
+            vx, vy, vz = p[c] - ax, p[c + 1] - ay, p[c + 2] - az
+            cx, cy, cz = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+            area += 0.5 * math.sqrt(cx * cx + cy * cy + cz * cz)
+            vol += (ax * (p[b + 1] * p[c + 2] - p[b + 2] * p[c + 1]) - ay * (p[b] * p[c + 2] - p[b + 2] * p[c]) + az * (p[b] * p[c + 1] - p[b + 1] * p[c])) / 6.0
+        return round(area if name == 'area' else abs(vol), 6)
+    if name == 'bbox-height':
+        if not p:
+            return 0.0
+        zs = p[2::3]
+        return round(max(zs) - min(zs), 6)
+    if name.startswith('location-') and obj is not None:
+        i = 'xyz'.index(name[-1])
+        return round(float(obj.matrix_world.translation[i]), 6)
+    return None
+
+
+def _sha256(path):
+    import hashlib
+    try:
+        h = hashlib.sha256()
+        with open(path, 'rb') as f:
+            for chunk in iter(lambda: f.read(1 << 20), b''):
+                h.update(chunk)
+        return h.hexdigest()
+    except OSError:
+        return ''
+
+
+def main():
+    car = Sidecar()
+    _out({'id': 0, 'gen': {'work': '', 'seq': 0}, 'ok': True, 'type': 'done', 'note': 'ready %s %s' % (VERSION, bpy.app.version_string)})
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        if len(line) > MAX_LINE:
+            _out({'id': -1, 'gen': None, 'ok': False, 'error': '요청이 너무 김', 'code': 'bad-request'})
+            continue
+        try:
+            req = json.loads(line)
+        except ValueError:
+            _out({'id': -1, 'gen': None, 'ok': False, 'error': 'JSON 아님', 'code': 'bad-request'})
+            continue
+        if not isinstance(req, dict):
+            _out({'id': -1, 'gen': None, 'ok': False, 'error': '객체 아님', 'code': 'bad-request'})
+            continue
+        if req.get('type') == 'quit':
+            break
+        _out(car.handle(req))
+
+
+if __name__ == '__main__' or (getattr(bpy.app, 'background', False) and '--stdio' in sys.argv):
+    if '--stdio' in sys.argv:
+        main()

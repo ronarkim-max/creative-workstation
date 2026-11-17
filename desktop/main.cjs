@@ -322,6 +322,24 @@ ipcMain.handle('cw:app-run-start', (event, payload) => { assertTrustedFrame(even
 ipcMain.handle('cw:app-run-stop', (event, payload) => { assertTrustedFrame(event); return appRunner.stop(payload); });
 ipcMain.handle('cw:app-run-status', (event) => { assertTrustedFrame(event); return appRunner.status(); });
 
+// BLEND-EMBED-01(#112): 배포본 안 Blender(창 없음·공장 설정·자동 실행 끔)를 다른 프로세스로 — 화면은 줄 JSON 요청만(GPL 경계: 앱은 bpy를 불러들이지 않음).
+// 3D 계산은 그 프로세스에서 돌아 이 프로세스·오디오를 막지 않는다. 켜기는 첫 요청 때(앱 시작 때 켜지 않음).
+const { createBlenderSidecar } = require('./blender-sidecar.cjs');
+let blendCar = null;
+const getBlendCar = () => (blendCar ??= (() => {
+  const car = createBlenderSidecar({
+    env: process.env || {}, platform: process.platform, resources: path.join(__dirname, '..'),
+    integrations: [path.join(__dirname, '..', '..', 'integrations'), path.join(__dirname, '..', 'integrations')].find((d) => fs.existsSync(d)) || '',
+    exists: (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } },
+    spawn: require('node:child_process').spawn, makeProfile: () => fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'cw-blender-profile-')),
+  });
+  car.onStatus((s) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('cw:blend-state', s); });
+  return car;
+})());
+ipcMain.handle('cw:blend-status', (event) => { assertTrustedFrame(event); return getBlendCar().status(); });
+ipcMain.handle('cw:blend-request', (event, payload) => { assertTrustedFrame(event); return getBlendCar().request(payload); });
+ipcMain.handle('cw:blend-reset', (event) => { assertTrustedFrame(event); return getBlendCar().reset(); });
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -381,7 +399,7 @@ if (!gotLock) {
     mainWindow.focus();
   });
 
-  app.on('will-quit', () => { connections.closeMotionStream(); connections.stopTdLink(); connections.stopMaxLink(); connections.stopBlenderLink(); stopPictureForwarding(); connections.stopTdPicture(); connections.stopBlenderPicture(); connections.stopMcp(); appRunner.dispose(); });
+  app.on('will-quit', () => { connections.closeMotionStream(); connections.stopTdLink(); connections.stopMaxLink(); connections.stopBlenderLink(); stopPictureForwarding(); connections.stopTdPicture(); connections.stopBlenderPicture(); connections.stopMcp(); appRunner.dispose(); if (blendCar) blendCar.dispose(); });
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();

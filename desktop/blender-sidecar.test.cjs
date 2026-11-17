@@ -1,0 +1,159 @@
+'use strict';
+// BLEND-EMBED-01(#112) 사이드카 관리자 시험 — 가짜 프로세스(진짜 Blender 시험은 integrations/tests/test_blender_sidecar.py).
+// 확인: 찾기 순서 · 켜는 인자(창 없음·공장 설정·자동 실행 끔) · 사람 설정을 읽지 않는 환경 · 차례대로 하나씩 · 시간 초과 → 죽이고 다음 요청 때 다시 켜
+// 마지막 사본 다시 열기 · 늦은 답 버리기 · 계속 죽으면 failed · 원본 덮어쓰기 막기.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { EventEmitter } = require('node:events');
+const { createBlenderSidecar, findSidecar, sidecarEnv, vetRequest } = require('./blender-sidecar.cjs');
+
+const RES = path.resolve('/app/resources'), INT = path.resolve('/app/integrations');
+const EXE = path.join(RES, 'blender', 'blender.exe'), SCRIPT = path.join(INT, 'blender_sidecar.py');
+const COPY = path.resolve('/work/scene.blend'), ORIGINAL = path.resolve('/home/me/original.blend');
+
+function fakeWorld({ files = [EXE, SCRIPT], autoReady = true, answer } = {}) {
+  const spawned = [], timers = [];
+  const exists = (f) => files.includes(path.resolve(f));
+  const spawn = (command, args, opts) => {
+    const p = new EventEmitter();
+    p.stdout = new EventEmitter(); p.stderr = new EventEmitter(); p.killed = false; p.got = [];
+    p.stdin = { write: (s) => { for (const line of s.split('\n').filter(Boolean)) { const r = JSON.parse(line); p.got.push(r); const a = answer ? answer(r, p) : { ok: true, type: 'done' }; if (a) p.say({ id: r.id, gen: r.gen, ...a }); } }, end: () => {} };
+    p.say = (obj) => p.stdout.emit('data', 'Blender noise line\nCWJ ' + JSON.stringify(obj) + '\n');
+    p.kill = () => { p.killed = true; };
+    p.die = (code = 1) => p.emit('exit', code, null);
+    spawned.push({ command, args, opts, p });
+    if (autoReady) queueMicrotask(() => p.say({ id: 0, gen: { work: '', seq: 0 }, ok: true, type: 'done', note: 'ready blend-embed-1 5.3.0' }));
+    return p;
+  };
+  const setTimer = (fn, ms) => { const t = { fn, ms, on: true, unref() {} }; timers.push(t); return t; };
+  const clearTimer = (t) => { if (t) t.on = false; };
+  const fire = (ms) => { for (const t of timers.filter((x) => x.on && x.ms === ms)) { t.on = false; t.fn(); } };
+  let clock = 0;
+  const car = createBlenderSidecar({ env: { PATH: '/bin', APPDATA: 'C:\\Users\\me\\AppData', PYTHONPATH: '/evil' }, platform: 'win32', resources: RES, integrations: INT, exists, spawn, makeProfile: () => path.resolve('/tmp/cw-blend-profile'), now: () => clock, setTimer, clearTimer });
+  return { car, spawned, timers, fire, tick: (ms) => { clock += ms; }, files };
+}
+const g = (seq) => ({ work: 'w', seq });
+
+test('찾기: 배포본 안 blender.exe → CW_BLENDER_SIDECAR(bpy Python) → 없으면 정직하게 없음', () => {
+  const ex = (list) => (f) => list.includes(path.resolve(f));
+  const a = findSidecar({ platform: 'win32', resources: RES, integrations: INT, exists: ex([EXE, SCRIPT]) });
+  assert.equal(a.kind, 'embedded'); assert.equal(a.command, EXE);
+  assert.deepEqual(a.args, ['--background', '--factory-startup', '--disable-autoexec', '--python', SCRIPT, '--', '--stdio']);
+  const py = path.resolve('/venv/bin/python3');
+  const b = findSidecar({ env: { CW_BLENDER_SIDECAR: py }, platform: 'win32', resources: RES, integrations: INT, exists: ex([py, SCRIPT]) });
+  assert.equal(b.kind, 'bpy-python'); assert.deepEqual(b.args, ['-s', SCRIPT, '--stdio']);
+  const c = findSidecar({ env: {}, platform: 'win32', resources: RES, integrations: INT, exists: ex([SCRIPT, 'C:\\Program Files\\Blender Foundation\\Blender 5.2\\blender.exe']) });
+  assert.equal(c.kind, 'none'); assert.match(c.detail, /내장 Blender 없음/); // 사람이 설치한 Blender는 쓰지 않음
+});
+
+test('환경: 사람 Blender 설정·PYTHONPATH를 넘기지 않고 BLENDER_USER_*는 임시 폴더', () => {
+  const e = sidecarEnv({ PATH: '/bin', PYTHONPATH: '/evil', BLENDER_USER_SCRIPTS: '/home/me/scripts', APPDATA: 'x' }, '/tmp/p');
+  assert.equal(e.PYTHONPATH, undefined); assert.equal(e.APPDATA, undefined);
+  assert.equal(e.BLENDER_USER_SCRIPTS, path.join('/tmp/p', 'scripts')); assert.equal(e.BLENDER_USER_CONFIG, path.join('/tmp/p', 'config'));
+  assert.equal(e.PYTHONNOUSERSITE, '1');
+});
+
+test('없으면 켜지 않고 not-found로 답함', async () => {
+  const w = fakeWorld({ files: [SCRIPT] });
+  assert.equal(w.car.status().state, 'missing');
+  const r = await w.car.request({ id: 5, gen: g(1), type: 'ping' });
+  assert.equal(r.ok, false); assert.equal(r.code, 'not-found'); assert.equal(r.id, 5); assert.equal(w.spawned.length, 0);
+});
+
+test('차례대로 하나씩: 앞 요청 답이 오기 전에는 다음 줄을 보내지 않고, 답은 화면이 준 id로', async () => {
+  let hold = null;
+  const w = fakeWorld({ answer: (r) => { if (r.type === 'evaluate') { hold = r; return null; } return { ok: true, type: 'done' }; } });
+  const open = w.car.request({ id: 1, gen: g(1), type: 'open', path: COPY });
+  const ev = w.car.request({ id: 2, gen: g(1), type: 'evaluate' });
+  const ping = w.car.request({ id: 3, gen: g(1), type: 'ping' });
+  assert.equal((await open).id, 1);
+  await new Promise((r) => setImmediate(r));
+  const p = w.spawned[0].p;
+  assert.deepEqual(p.got.map((x) => x.type), ['open', 'evaluate']); // ping은 아직 안 감
+  assert.equal(w.spawned[0].command, EXE); assert.equal(w.spawned[0].opts.env.BLENDER_USER_CONFIG, path.join(path.resolve('/tmp/cw-blend-profile'), 'config'));
+  p.say({ id: 999, gen: g(1), ok: true, type: 'done' }); // 모르는 id → 버림
+  p.say({ id: hold.id, gen: g(1), ok: true, type: 'evaluated', meshes: [], measures: [], ms: 3 });
+  assert.equal((await ev).type, 'evaluated'); assert.equal((await ev).id, 2);
+  assert.equal((await ping).id, 3);
+  assert.equal(w.spawned.length, 1);
+});
+
+test('시간 초과 → 죽이고 blender-error, 다음 요청 때 다시 켜고 마지막 사본을 다시 엶(restarted 알림)', async () => {
+  let stall = true;
+  const w = fakeWorld({ answer: (r) => (r.type === 'evaluate' && stall ? null : { ok: true, type: 'done' }) });
+  const seen = []; w.car.onStatus((s) => seen.push(s.state));
+  await w.car.request({ id: 1, gen: g(1), type: 'open', path: COPY });
+  const ev = w.car.request({ id: 2, gen: g(2), type: 'evaluate' });
+  await new Promise((r) => setImmediate(r));
+  w.fire(60_000);
+  const r = await ev;
+  assert.equal(r.ok, false); assert.equal(r.code, 'blender-error'); assert.match(r.error, /시간 초과/);
+  assert.equal(w.spawned[0].p.killed, true);
+  w.spawned[0].p.say({ id: 2, gen: g(2), ok: true, type: 'evaluated' }); // 죽인 뒤 늦게 온 답 → 버림(던지지 않음)
+  stall = false;
+  const again = await w.car.request({ id: 3, gen: g(3), type: 'read' });
+  assert.equal(again.ok, true);
+  assert.equal(w.spawned.length, 2);
+  assert.deepEqual(w.spawned[1].p.got.map((x) => [x.type, x.path]), [['open', COPY], ['read', undefined]]);
+  assert.ok(seen.includes('crashed') && seen.includes('restarted'), seen.join());
+});
+
+test('짧은 시간에 계속 죽으면 failed — 더 켜지 않고 이유를 알림, reset 뒤 다시', async () => {
+  const w = fakeWorld({ answer: () => null });
+  for (let i = 0; i < 4; i++) {
+    const r = w.car.request({ id: i, gen: g(i), type: 'ping' });
+    await new Promise((res) => setImmediate(res));
+    w.spawned.at(-1).p.die(3);
+    assert.equal((await r).code, 'blender-error');
+    w.tick(1000);
+  }
+  assert.equal(w.car.status().state, 'failed');
+  const n = w.spawned.length;
+  assert.equal((await w.car.request({ id: 9, gen: g(9), type: 'ping' })).code, 'blender-error');
+  assert.equal(w.spawned.length, n);
+  assert.equal(w.car.reset().state, 'off');
+});
+
+test('경로 지킴: 원본 덮어쓰기·다른 파일 그림 덮어쓰기·상대 경로·모르는 요청은 bad-request(Blender에 닿지 않음)', async () => {
+  const w = fakeWorld({ files: [EXE, SCRIPT, COPY, ORIGINAL] });
+  await w.car.request({ id: 1, gen: g(1), type: 'open', path: COPY });
+  const bad = [
+    { id: 2, gen: g(2), type: 'save', path: ORIGINAL },
+    { id: 3, gen: g(2), type: 'open', path: 'scene.blend' },
+    { id: 4, gen: g(2), type: 'render', out: ORIGINAL.replace('.blend', '.png').replace('original', 'x'), width: 8, height: 8 },
+    { id: 5, gen: g(2), type: 'exec', code: 'import os' },
+    { id: 6, type: 'read' },
+  ];
+  w.files.push(path.resolve('/home/me/x.png'));
+  for (const b of bad) { const r = await w.car.request(b); assert.equal(r.code, 'bad-request', JSON.stringify(b)); }
+  assert.deepEqual(w.spawned[0].p.got.map((x) => x.type), ['open']);
+  assert.equal((await w.car.request({ id: 7, gen: g(3), type: 'save', path: COPY })).ok, true); // 지금 연 사본에는 저장
+  assert.equal(vetRequest({ type: 'save', gen: g(1), path: path.resolve('/new/copy2.blend') }, { lastOpen: COPY, written: new Set() }, () => false).error, undefined);
+});
+
+test('dispose: 기다리던 요청에 답하고 quit 보냄', async () => {
+  const w = fakeWorld({ answer: (r) => (r.type === 'ping' ? null : { ok: true, type: 'done' }) });
+  const r = w.car.request({ id: 1, gen: g(1), type: 'ping' });
+  await new Promise((res) => setImmediate(res));
+  w.car.dispose();
+  assert.equal((await r).code, 'blender-error');
+  assert.equal(w.car.status().state, 'off');
+});
+
+test('묶기: --blender는 고정 판 이름·공식 지문이 아니면 아무것도 풀기 전에 멈춤', () => {
+  const { spawnSync } = require('node:child_process'), fs = require('node:fs'), os = require('node:os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-blpkg-'));
+  const sh = path.join(__dirname, '..', 'tools', 'package-windows.sh');
+  const wrongName = path.join(dir, 'blender.zip'); fs.writeFileSync(wrongName, 'x');
+  let r = spawnSync('bash', [sh, '--blender', wrongName, 'a', 'b', 'c', path.join(dir, 'out'), 't'], { encoding: 'utf8' });
+  assert.notEqual(r.status, 0); assert.match(r.stderr, /고정 판/);
+  const fakeRight = path.join(dir, 'blender-5.3.0-windows-x64.zip'); fs.writeFileSync(fakeRight, 'not blender');
+  r = spawnSync('bash', [sh, '--blender', fakeRight, 'a', 'b', 'c', path.join(dir, 'out'), 't'], { encoding: 'utf8' });
+  assert.notEqual(r.status, 0); assert.match(r.stderr, /지문이 공식 값과 다릅니다/);
+  assert.equal(fs.existsSync(path.join(dir, 'out')), false);
+  const ps = fs.readFileSync(path.join(__dirname, '..', 'integrations', 'blender-embed', 'fetch.ps1'), 'utf8'), pk = fs.readFileSync(sh, 'utf8');
+  const sha = /BLENDER_SHA256=([0-9a-f]{64})/.exec(pk)[1];
+  assert.ok(ps.includes(`'${sha}'`), 'fetch.ps1과 package-windows.sh의 Blender 지문이 같아야 함');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
