@@ -16,5 +16,7 @@ describe('배포본 CSP', () => {
     expect(parts['script-src']).toEqual(["'self'", "'wasm-unsafe-eval'"])
     expect(parts['connect-src']).toEqual(["'none'"]); expect(parts['default-src']).toEqual(["'self'"]); expect(parts['object-src']).toEqual(["'none'"])
     expect(PACKAGED_CSP).not.toMatch(/'unsafe-eval'|https?:|\*/)
+    // REF-ATTACH-01(#111): 사람이 고른 영상을 이 페이지가 만든 blob: 주소로만 재생해 프레임을 읽음 — 바깥 주소는 여전히 안 됨
+    expect(parts['media-src']).toEqual(["'self'", 'blob:'])
   })
 })

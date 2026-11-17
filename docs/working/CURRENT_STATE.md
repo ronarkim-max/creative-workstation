@@ -9,6 +9,15 @@
 - 분석기 자리 `app/ref-analyze-port.ts`(`ANALYZER`): 갈래 B가 합칠 때 `analyzeRef`로 바꿈. 지금 기본: 르네트 테이블 .cw.json 그래프만 실제로 읽음(구조) · 사진·영상·Max·TD·Blender는 '분석기 없음'(지어내지 않음).
 - 시험: 단위 `ref-attach.test.ts` 6 · e2e `ref-attach.spec.ts` 2(고르기+끌어 놓기 5개 → 같은 이름 구분 → 빼기 → 실패·미지원 파일별 → 확인 → 읽은 것만 요청에 · 2000자 안 / 글만 회귀).
 - Philosophy fit: 글만 경로 그대로 두고 자료를 더하는 길만 넓힘 · 원본 읽기만 · 읽지 못한 것은 이유와 함께 빠진다고 말함(지어내지 않음). 줄인 것 없음.
+## REF-ATTACH-01(#111) 갈래 B — 참고 자료 분석(사진·영상·프로젝트 → 근거) (브랜치 `claude/ref-analyze`)
+사용자 원문(11-17 08:24): "글과 함께 사진·영상·기존 프로젝트를 여러 개 첨부하면, AI가 각 자료의 실제 내용을 참고해서 새 작품 초안을 만들게 해줘 … '사진의 색감은 입자에, 영상 4~10초의 떨림은 리듬에, Max 패치의 변조 구조는 소리에 써줘'가 한 요청에서 돼야 해."
+- 읽은 원문: Issue #111 본문 전체 · 공통 계약 `ref-evidence.ts` · maxpat-analyze/maxpat-source/maxpat-capability/maxpat-candidates 머리말·형 · toe-source·blend-source 머리말 · model/format·types(Project) · vite.config CSP·tools/csp.test.
+- 진입 `analyzeRef(file, attachment, signal, deps)`(loop/ref-analyze.ts): 사진 = 실제 픽셀 palette(k-means 결정적)·brightness·layout·texture(measured) · 영상 = `<video>` seek 초당 12장 · 전체/2초 창/**사람이 적은 구간(deps.spans)**의 motion·period(무게중심 자기상관)·scene-cut + 소리 트랙 onsets·audio-tempo · 프로젝트 = 르네트(.cw.json) 그래프·연결·값·사슬·식(structure) · Max(.maxpat) 기존 intakeMaxpat로 graph·modulation(발진기에서 선 따라간 사슬 + 세기/주파수 변조 구분)·expr · TD(.toe)/Blender(.blend) = 파일만으로는 안 읽음(공개 형식 근거 없음) → 파일별 이유, 실앱 답(deps.external)이 있으면 그것.
+- 취소는 AbortError로 던짐(늦은 결과가 다른 요청에 섞이지 않게) · 파일 하나 실패해도 그 파일만 failed/unsupported.
+- **CSP 한 줄**: 배포본 CSP에 `media-src 'self' blob:` — 없으면 첨부 영상을 열 수 없음(진짜 Chromium에서 코드 4로 실패하는 것 확인 → 더한 뒤 통과). 세 곳(vite·package-windows·package-mac) 같게, csp.test에 단언.
+- 통제 자산 `app/e2e/assets/ref/{a,b}/`(같은 이름·내용만 다름 — make-assets.py로 만듦): photo.png(따뜻/차가운) · clip.webm(4~10초 떨림 0.5/1.0초 · 딸깍 120/80BPM) · patch.maxpat(세기 변조/주파수 변조).
+- 시험: 단위 10(ref-analyze.test.ts) · e2e 2(ref-analyze.spec.ts — 진짜 해독으로 근거가 내용 따라 달라짐 · 깨진 파일 파일별) · csp·arch·maxpat·expr-loop·smoke 통과.
+- Philosophy fit: 결과만이 아니라 실제 생성 구조(Max 선·작품 그래프)를 structure 등급으로, 픽셀·프레임 잰 값은 measured로, 실앱이 필요한 것은 이유와 함께 — 정직한 추출. 원본은 읽기만. 줄인 것 없음.
 
 ## ① AI가 작품을 짓기 — PD-02·CW-702·PD-07·CW-704·PK-12 (사용자 11-16 21:59 "R4 중에서도 핵심적인 기능부터" · 브랜치 `claude/ai-build`)
 - 한 문장 → 작품 구조: 화면의 구조 제안 경로(`panels.tsx proposePlan`)가 `loop/ai-build.ts buildRequest`로 AI에게 **작품 그래프 + 식 문법(sum·fold) + 바깥 세계**(`ai-world.ts describeWorld` — TD·Blender·Max·Live에서 실제로 받은 구조의 연결 상태·값·범위만, 지어내지 않음)를 보냄. 프롬프트(`desktop/connections.cjs`)에 read/send 단계·매체 순서 없음·앱이 없으면 앱 안 계산 또는 unable 규칙 한 줄.
