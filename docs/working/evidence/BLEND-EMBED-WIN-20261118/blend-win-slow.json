@@ -1,0 +1,129 @@
+{
+ "kind": "blend-win-slow",
+ "started": "2026-11-17T23:28:55.613Z",
+ "spinbuttons": [
+  "Grid Size X=1",
+  "Grid Size Y=1",
+  "Grid Vertices X=4",
+  "Grid Vertices Y=4",
+  "SpreadMul Value=0.5",
+  "Lift X=0",
+  "Lift Y=0",
+  "InstanceOnPoints Instance Index=0",
+  "Leaf Vertices=32",
+  "Leaf Side Segments=1",
+  "Leaf Fill Segments=1",
+  "Leaf Radius Top=0",
+  "Leaf Radius Bottom=1",
+  "Leaf Depth=2",
+  "Realize Depth=0",
+  "LeafGrow Value=0.10000000149011612",
+  "LeafGrow Value=0.05000000074505806"
+ ],
+ "evalMsLight": 2.71,
+ "renderWhilePlaying": {
+  "tries": [
+   {
+    "disabledAtClick": false,
+    "clicked": "ok",
+    "started": true,
+    "finished": false,
+    "alert": "렌더를 못 받았어요"
+   },
+   {
+    "disabledAtClick": true,
+    "clicked": "ok",
+    "started": true,
+    "finished": false,
+    "alert": "렌더를 못 받았어요"
+   },
+   {
+    "disabledAtClick": true,
+    "clicked": "ok",
+    "started": true,
+    "finished": true,
+    "alert": "렌더를 못 받았어요"
+   },
+   {
+    "disabledAtClick": true,
+    "clicked": "ok",
+    "started": true,
+    "finished": true,
+    "alert": "렌더를 못 받았어요"
+   },
+   {
+    "disabledAtClick": true,
+    "clicked": "ok",
+    "started": false,
+    "finished": false,
+    "alert": "렌더를 못 받았어요"
+   },
+   {
+    "disabledAtClick": true,
+    "clicked": "ok",
+    "started": true,
+    "finished": false,
+    "alert": "렌더를 못 받았어요"
+   },
+   {
+    "disabledAtClick": true,
+    "clicked": "ok",
+    "started": true,
+    "finished": true,
+    "alert": "렌더를 못 받았어요"
+   },
+   {
+    "disabledAtClick": true,
+    "clicked": "ok",
+    "started": true,
+    "finished": true,
+    "alert": "렌더를 못 받았어요"
+   }
+  ],
+  "started": 7,
+  "finished": 4,
+  "audio": {
+   "state": "playing",
+   "missed": 0,
+   "rMissed": 0,
+   "rLate": 0,
+   "rOverflow": 0
+  }
+ },
+ "renderAfterStop": {
+  "finished": true,
+  "wallMs": 3001
+ },
+ "heavy": {
+  "inputs": [
+   "Grid Vertices X",
+   "Grid Vertices Y"
+  ],
+  "steps": [
+   {
+    "grid": 24,
+    "evalMs": 97.59,
+    "roundWallMs": 2169,
+    "state": "ready"
+   }
+  ],
+  "play15s": {
+   "evalMs": 104.72,
+   "stateAfter": "playing",
+   "applied": 99,
+   "missed": 0,
+   "rMissed": 0,
+   "rLate": 0,
+   "rOverflow": 0,
+   "replies": 40,
+   "coalesced": 203,
+   "maxRttMs": 595.5,
+   "staleDropped": 0,
+   "lateTimedOut": 0,
+   "errors": 0,
+   "uiMaxGapMs": 618,
+   "seqMonotonic": true
+  }
+ },
+ "finished": "2026-11-17T23:29:45.352Z"
+}

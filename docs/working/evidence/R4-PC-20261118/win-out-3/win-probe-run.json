@@ -1,0 +1,136 @@
+{
+ "kind": "win-probe-run",
+ "started": "2026-11-17T23:36:29.481Z",
+ "steps": [
+  {
+   "size": "max",
+   "inner": {
+    "w": 1920,
+    "h": 984,
+    "dpr": 2
+   },
+   "view": 1,
+   "probe": "screen",
+   "t": "2026-11-17T23:36:43.515Z"
+  },
+  {
+   "size": "max",
+   "inner": {
+    "w": 1920,
+    "h": 984,
+    "dpr": 2
+   },
+   "view": 2,
+   "probe": "screen",
+   "t": "2026-11-17T23:36:49.121Z"
+  },
+  {
+   "size": "max",
+   "inner": {
+    "w": 1920,
+    "h": 984,
+    "dpr": 2
+   },
+   "view": 3,
+   "probe": "screen",
+   "t": "2026-11-17T23:36:54.701Z"
+  },
+  {
+   "size": "1920x1080",
+   "inner": {
+    "w": 1907,
+    "h": 1019,
+    "dpr": 2
+   },
+   "view": 1,
+   "probe": "screen",
+   "t": "2026-11-17T23:37:01.884Z"
+  },
+  {
+   "size": "1920x1080",
+   "inner": {
+    "w": 1907,
+    "h": 1019,
+    "dpr": 2
+   },
+   "view": 2,
+   "probe": "screen",
+   "t": "2026-11-17T23:37:07.474Z"
+  },
+  {
+   "size": "1920x1080",
+   "inner": {
+    "w": 1907,
+    "h": 1019,
+    "dpr": 2
+   },
+   "view": 3,
+   "probe": "screen",
+   "t": "2026-11-17T23:37:13.009Z"
+  },
+  {
+   "size": "960x1000",
+   "inner": {
+    "w": 947,
+    "h": 939,
+    "dpr": 2
+   },
+   "view": 1,
+   "probe": "screen",
+   "t": "2026-11-17T23:37:20.170Z"
+  },
+  {
+   "size": "960x1000",
+   "inner": {
+    "w": 947,
+    "h": 939,
+    "dpr": 2
+   },
+   "view": 2,
+   "probe": "screen",
+   "t": "2026-11-17T23:37:25.759Z"
+  },
+  {
+   "size": "960x1000",
+   "inner": {
+    "w": 947,
+    "h": 939,
+    "dpr": 2
+   },
+   "view": 3,
+   "probe": "screen",
+   "t": "2026-11-17T23:37:31.288Z"
+  },
+  {
+   "view": 1,
+   "probe": "frame",
+   "focused": true,
+   "t": "2026-11-17T23:37:48.935Z"
+  },
+  {
+   "view": 2,
+   "probe": "frame",
+   "focused": true,
+   "t": "2026-11-17T23:38:05.010Z"
+  },
+  {
+   "view": 3,
+   "probe": "frame",
+   "focused": true,
+   "t": "2026-11-17T23:38:21.047Z"
+  },
+  {
+   "view": 1,
+   "probe": "frame",
+   "focused": true,
+   "t": "2026-11-17T23:38:37.153Z"
+  }
+ ],
+ "nodes": 0,
+ "startCardGone": true,
+ "nodesInStructure": {
+  "nodes": 11,
+  "edges": 12
+ },
+ "finished": "2026-11-17T23:38:38.307Z"
+}

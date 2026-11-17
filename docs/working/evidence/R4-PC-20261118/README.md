@@ -16,3 +16,9 @@
   - **PK-03 Live 부하** — Live 빈 시험 세트가 준비돼 있지 않음(사용자 세트를 열지 않음).
 - 중간에 생긴 일: 07:27 Claude 데스크톱 앱이 다시 켜지면서(재부팅 아님 — 다른 사용자 창은 그대로) 이 세션이 띄웠던 TD·Max·Blender·Renat Table이 함께 꺼짐. 그 뒤 TD(인자 없이 = 사용자의 TD 시작 설정) · Blender(다리 스크립트) · Max(시험 패치 복사본)를 다시 켬. 그래서 TD·Max·Blender 창은 처음 상태(11-16에 연 것)와 다름.
 - 조작 실수 하나: 키보드로 노드를 고르려다 Tab→Enter가 "저장" 단추에 들어가 저장 창이 떴음 — 바로 취소(아무것도 저장 안 함). 그 뒤 눈먼 키 입력은 안 씀.
+
+## 3차(11-18 · 실행본 `Renat-Table-BLEND-84ffde6-Windows` — r4-core의 실측 수정(REACH-LINE-01 · CW-405-RATE · MUSIC-OPEN-INBAR · 창 최소 크기)을 담은 #112 가지 실행본)
+- `win-out-3/` — 화면 점검 9번(결과·구조·나란히 × 창 1920×984 · 1907×1019 · 947×939 · 앱 배율 2) · 프레임 10초 4번(결과 2 · 구조 · 나란히) · `display.ps1`(주사율 30Hz). 작품: 시작 카드 '구조부터 랜덤 생성'(노드 11 · 연결선 12). device-log에서 `kind:"call"` 987줄 뺌(뺀 뒤 `--json` 판정 같음 확인).
+- 누르기는 `app/tools/win-probe-run.mjs`(playwright-core로 앱 단추를 누름 — 사람 손이 아님 · 프레임 재는 동안 창이 앞에 있었음 `focused:true`). `win-probe-run.json`이 누른 순서.
+- `win-verdict-4.*` — 판정 출력 그대로: CW-906·PK-19 화면 점검 9번 모두 0(→ NEEDS-MANUAL: 사람 칸) · CW-405 NEEDS-MANUAL(290장 · 끊김 0% · p95 35ms · 화면 30Hz — `cw405.rateJudged`) · 이번에 안 잰 항목은 NO-DATA.
+- 알아둘 것: `display.ps1`은 화면을 1920×1080·배율 1로 적지만 앱이 본 배율은 2(물리 3840×2160) — PowerShell이 DPI를 모르는 채로 읽음(키트 한계 · 판정은 앱 기록의 배율을 씀).
