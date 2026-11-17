@@ -5,7 +5,7 @@
 - 증거: 메인이 사용자 PC에서 돌린 `ai-real-run` 결과 JSON 9개(`docs/working/evidence/AI-BUILD/` — 11-17 아침 4개 추가). 이 세션은 모델을 부르지 않음.
 - CW-706 표 `AI_MODEL_COMPARE_20261117.md`: 같은 네 과제에서 **로컬 qwen3:4b 1/4 · gpt-oss:20b 0/4 · 구독 Claude Code 4/4 · Codex 4/4**(11-16 판도 같은 방향). 한계: B 갈래·TEST 01~04 안 함 · Node 관찰(GPU 없음) · 바깥 앱 0 · 토큰 unknown.
 - CW-707: 로컬 모델이 실패로 멈추면 구조 제안 칸에 **'Claude Code로 다시 시도'·'Codex로 다시 시도'·'그만두기'**(`app/src/app/ai-retry.ts`·`ai-retry-offer.tsx`) — 사람이 누를 때만 한 번 · 구독 사용량·종량제 아님 표시 · 같은 검사·검토 경로 · 실행 기록에 `retryOf`로 두 시도가 이어짐. 데스크톱 `askLocalAIPlan({retryWith})`는 cli:claude·cli:codex만 받고 고른 기본 모델은 안 바꿈. 파일 크기 상한 때문에 구조 계획 지시문을 `desktop/plan-prompt.cjs`로 그대로 옮김.
-- ASSUMPTION AI-AUTO-LOCAL(로컬 먼저)은 안 바꿈 — 바꿀지는 요청표 'N?'(권장: plan 역할만 구독 CLI).
+- ASSUMPTION AI-AUTO-LOCAL(로컬 먼저)은 안 바꿈 — 바꿀지는 요청표 51(권장: plan 역할만 구독 CLI).
 - 판정(R4_TALLY 7절 11-17): CW-706·CW-707 미구현 → 부분 완료 · PD-02·PD-07·CW-702·CW-704 넓어짐 · PK-12·CW-701 그대로.
 - 시험: `ai-retry-offer.test.tsx` 3(권함 조건 · 로컬 실패 → 기다려도 안 부름 → 누르면 retryWith 한 번 → 기록 두 줄 이어짐 · 그만두기) · `desktop/ai-models.test.cjs` +1(retryWith 거절·CLI로 감(PATH 비워 실제 CLI 안 부름)·다음 요청은 원래 모델).
 - 읽은 원문: 부모 지시 전문(사용자 11-17 07:59·09:11 원문 포함) · 마스터 플랜(PR #61) CW-701·702·704·706·707·PD-02·PD-07·PK-12 수용 조건 · JSON 9개 전부 · `ai-real-run.ts` · `panels.tsx proposePlan` · `ai-run-log.ts` · `connections.cjs askLocalAIPlan`.
