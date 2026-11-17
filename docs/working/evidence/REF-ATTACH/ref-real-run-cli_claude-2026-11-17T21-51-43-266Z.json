@@ -1,0 +1,332 @@
+{
+  "about": "#111 첨부 근거 → 실제 AI 계획 PC 실측 — 같은 프롬프트 · 근거 두 벌 · 관문은 구조만",
+  "at": "2026-11-17T21:51:43.267Z",
+  "model": "cli:claude",
+  "route": "subscription-cli cli:claude",
+  "paidApi": "none",
+  "prompt": "사진의 색감은 입자에, 영상 4~10초의 떨림은 리듬에, Max 패치의 변조 구조는 소리에 써줘",
+  "evidenceFiles": {
+    "a": "C:\\Users\\User\\orca\\workspaces\\r4-kit\\refrun\\docs\\working\\evidence\\REF-ATTACH\\refs-a.json",
+    "b": "C:\\Users\\User\\orca\\workspaces\\r4-kit\\refrun\\docs\\working\\evidence\\REF-ATTACH\\refs-b.json"
+  },
+  "node": "v24.22.1",
+  "platform": "win32",
+  "compare": {
+    "bothOk": true,
+    "allDirectivesUsed": true,
+    "featuresChanged": 3,
+    "features": [
+      {
+        "feature": "image-1:palette",
+        "inA": true,
+        "inB": true,
+        "changed": true,
+        "a": {
+          "label": "사진 색 입자",
+          "code": null,
+          "params": {
+            "count": 300,
+            "speed": 1,
+            "coupling": 0.1,
+            "noise": 0.5,
+            "seed": 11,
+            "attract": 0,
+            "lag": 0,
+            "radius": 1,
+            "entrain": 0.3,
+            "hue": 12.3077,
+            "sat": 0.661,
+            "lum": 0.4627
+          }
+        },
+        "b": {
+          "label": "사진 색 입자",
+          "code": null,
+          "params": {
+            "count": 300,
+            "speed": 1,
+            "coupling": 0.1,
+            "noise": 0.5,
+            "seed": 11,
+            "attract": 0,
+            "lag": 0,
+            "radius": 1,
+            "entrain": 0.3,
+            "hue": 223.6364,
+            "sat": 0.6471,
+            "lum": 0.3333
+          }
+        }
+      },
+      {
+        "feature": "project-1:modulation",
+        "inA": true,
+        "inB": true,
+        "changed": true,
+        "a": {
+          "label": "Max 변조 구조 소리",
+          "code": "sin(2 * pi * 220 * t) * sin(2 * pi * 2 * t)",
+          "params": {
+            "level": 0.3
+          }
+        },
+        "b": {
+          "label": "Max 변조 구조 소리",
+          "code": "sin(2 * pi * 440 * t + 33.3333 * sin(2 * pi * 3 * t))",
+          "params": {
+            "level": 0.3
+          }
+        }
+      },
+      {
+        "feature": "video-1:period",
+        "inA": true,
+        "inB": true,
+        "changed": true,
+        "a": {
+          "label": "4~10초 떨림 박자",
+          "code": null,
+          "params": {
+            "count": 64,
+            "coupling": 0.8,
+            "spread": 0.6,
+            "center": 1.9976,
+            "noise": 0.05,
+            "seed": 3
+          }
+        },
+        "b": {
+          "label": "영상 4~10초 떨림 박동",
+          "code": null,
+          "params": {
+            "count": 64,
+            "coupling": 0.8,
+            "spread": 0.6,
+            "center": 0.9965,
+            "noise": 0.05,
+            "seed": 3
+          }
+        }
+      }
+    ],
+    "sameShape": true
+  },
+  "drafts": [
+    {
+      "set": "a",
+      "ok": true,
+      "stop": "accepted",
+      "calls": 1,
+      "ms": 20571,
+      "leftCodes": [],
+      "directives": 3,
+      "uses": [
+        {
+          "evidence": "image-1:palette",
+          "node": "a-1",
+          "param": "hue",
+          "note": "주된 색 hsl(12°·66%·46%) → 입자 색"
+        },
+        {
+          "evidence": "image-1:palette",
+          "node": "a-1",
+          "param": "sat",
+          "note": "주된 색 hsl(12°·66%·46%) → 입자 색"
+        },
+        {
+          "evidence": "image-1:palette",
+          "node": "a-1",
+          "param": "lum",
+          "note": "주된 색 hsl(12°·66%·46%) → 입자 색"
+        },
+        {
+          "evidence": "video-1:period:ask4-10",
+          "node": "a-2",
+          "param": "center",
+          "note": "주기 0.50초 → 박 2.00Hz"
+        },
+        {
+          "evidence": "project-1:modulation",
+          "node": "a-3",
+          "param": "code",
+          "note": "변조 사슬 2겹 → 식 소리 sin(2 * pi * 220 * t) * sin(2 * pi * 2 * t)"
+        }
+      ],
+      "usedNodes": [
+        {
+          "label": "사진 색 입자",
+          "kind": "visual",
+          "evidence": [
+            "image-1:palette"
+          ],
+          "features": [
+            "image-1:palette"
+          ],
+          "params": {
+            "count": 300,
+            "speed": 1,
+            "coupling": 0.1,
+            "noise": 0.5,
+            "seed": 11,
+            "attract": 0,
+            "lag": 0,
+            "radius": 1,
+            "entrain": 0.3,
+            "hue": 12.3077,
+            "sat": 0.661,
+            "lum": 0.4627
+          },
+          "code": null
+        },
+        {
+          "label": "4~10초 떨림 박자",
+          "kind": "source",
+          "evidence": [
+            "video-1:period:ask4-10"
+          ],
+          "features": [
+            "video-1:period"
+          ],
+          "params": {
+            "count": 64,
+            "coupling": 0.8,
+            "spread": 0.6,
+            "center": 1.9976,
+            "noise": 0.05,
+            "seed": 3
+          },
+          "code": null
+        },
+        {
+          "label": "Max 변조 구조 소리",
+          "kind": "audio",
+          "evidence": [
+            "project-1:modulation"
+          ],
+          "features": [
+            "project-1:modulation"
+          ],
+          "params": {
+            "level": 0.3
+          },
+          "code": "sin(2 * pi * 220 * t) * sin(2 * pi * 2 * t)"
+        }
+      ],
+      "edges": [
+        "n1.out->n0.image",
+        "n2.beat->n1.force",
+        "n2.beat->n3.in",
+        "n3.out->n0.audio"
+      ],
+      "summary": "노드 3개 더함 · 연결 4개 · 값 0개 · 끊기 0개 · 새로 쓴 계산 법칙(식) 1개 · 참고 자료 근거 5곳에 넣음"
+    },
+    {
+      "set": "b",
+      "ok": true,
+      "stop": "accepted",
+      "calls": 1,
+      "ms": 17683,
+      "leftCodes": [],
+      "directives": 3,
+      "uses": [
+        {
+          "evidence": "image-1:palette",
+          "node": "b-1",
+          "param": "hue",
+          "note": "주된 색 hsl(224°·65%·33%) → 입자 색"
+        },
+        {
+          "evidence": "image-1:palette",
+          "node": "b-1",
+          "param": "sat",
+          "note": "주된 색 hsl(224°·65%·33%) → 입자 색"
+        },
+        {
+          "evidence": "image-1:palette",
+          "node": "b-1",
+          "param": "lum",
+          "note": "주된 색 hsl(224°·65%·33%) → 입자 색"
+        },
+        {
+          "evidence": "video-1:period:ask4-10",
+          "node": "b-2",
+          "param": "center",
+          "note": "주기 1.00초 → 박 1.00Hz"
+        },
+        {
+          "evidence": "project-1:modulation",
+          "node": "b-3",
+          "param": "code",
+          "note": "변조 사슬 2겹 → 식 소리 sin(2 * pi * 440 * t + 33.3333 * sin(2 * pi * 3 * t))"
+        }
+      ],
+      "usedNodes": [
+        {
+          "label": "사진 색 입자",
+          "kind": "visual",
+          "evidence": [
+            "image-1:palette"
+          ],
+          "features": [
+            "image-1:palette"
+          ],
+          "params": {
+            "count": 300,
+            "speed": 1,
+            "coupling": 0.1,
+            "noise": 0.5,
+            "seed": 11,
+            "attract": 0,
+            "lag": 0,
+            "radius": 1,
+            "entrain": 0.3,
+            "hue": 223.6364,
+            "sat": 0.6471,
+            "lum": 0.3333
+          },
+          "code": null
+        },
+        {
+          "label": "영상 4~10초 떨림 박동",
+          "kind": "source",
+          "evidence": [
+            "video-1:period:ask4-10"
+          ],
+          "features": [
+            "video-1:period"
+          ],
+          "params": {
+            "count": 64,
+            "coupling": 0.8,
+            "spread": 0.6,
+            "center": 0.9965,
+            "noise": 0.05,
+            "seed": 3
+          },
+          "code": null
+        },
+        {
+          "label": "Max 변조 구조 소리",
+          "kind": "audio",
+          "evidence": [
+            "project-1:modulation"
+          ],
+          "features": [
+            "project-1:modulation"
+          ],
+          "params": {
+            "level": 0.3
+          },
+          "code": "sin(2 * pi * 440 * t + 33.3333 * sin(2 * pi * 3 * t))"
+        }
+      ],
+      "edges": [
+        "n1.out->n0.image",
+        "n2.beat->n1.force",
+        "n2.beat->n3.in",
+        "n3.out->n0.audio"
+      ],
+      "summary": "노드 3개 더함 · 연결 4개 · 값 0개 · 끊기 0개 · 새로 쓴 계산 법칙(식) 1개 · 참고 자료 근거 5곳에 넣음"
+    }
+  ]
+}

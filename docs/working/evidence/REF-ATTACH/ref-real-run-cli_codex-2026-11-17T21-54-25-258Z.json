@@ -1,0 +1,53 @@
+{
+  "about": "#111 첨부 근거 → 실제 AI 계획 PC 실측 — 같은 프롬프트 · 근거 두 벌 · 관문은 구조만",
+  "at": "2026-11-17T21:54:25.260Z",
+  "model": "cli:codex",
+  "route": "subscription-cli cli:codex",
+  "paidApi": "none",
+  "prompt": "사진의 색감은 입자에, 영상 4~10초의 떨림은 리듬에, Max 패치의 변조 구조는 소리에 써줘",
+  "evidenceFiles": {
+    "a": "C:\\Users\\User\\orca\\workspaces\\r4-kit\\refrun\\docs\\working\\evidence\\REF-ATTACH\\refs-a.json",
+    "b": "C:\\Users\\User\\orca\\workspaces\\r4-kit\\refrun\\docs\\working\\evidence\\REF-ATTACH\\refs-b.json"
+  },
+  "node": "v24.22.1",
+  "platform": "win32",
+  "compare": {
+    "bothOk": false,
+    "allDirectivesUsed": false,
+    "featuresChanged": 0,
+    "features": [],
+    "sameShape": true
+  },
+  "drafts": [
+    {
+      "set": "a",
+      "ok": false,
+      "stop": "retries-exhausted",
+      "calls": 3,
+      "ms": 98677,
+      "leftCodes": [
+        "invalid-expr"
+      ],
+      "directives": 3,
+      "uses": [],
+      "usedNodes": [],
+      "edges": [],
+      "summary": "5번째 식 \"sin(2 * pi * t / {ev:video-1:period:ask4-10.seconds})\" 16번째 글자: 알 수 없는 글자 \"{\" · 6번째 식 \"m = clamp(x, -1, 1); a = min(1, {ev:video-1:motion:ask4-10.mean} * 5); sin(2 * p\" 31번째 글자: 알 수 없는 글자 \"{\""
+    },
+    {
+      "set": "b",
+      "ok": false,
+      "stop": "retries-exhausted",
+      "calls": 3,
+      "ms": 62550,
+      "leftCodes": [
+        "ref-no-rule"
+      ],
+      "directives": 3,
+      "uses": [],
+      "usedNodes": [],
+      "edges": [],
+      "summary": "uses 3번째: motion 근거를 Max 3Hz → 100 → 440 FM(expr-voice)에 넣는 규칙이 없어요 · uses 5번째: graph 근거를 Max 3Hz → 100 → 440 FM(expr-voice)에 넣는 규칙이 없어요"
+    }
+  ]
+}
