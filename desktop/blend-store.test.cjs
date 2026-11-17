@@ -74,3 +74,35 @@ test('신뢰 경계: 절대 경로 · .. · 폴더 구분 · 다른 확장자는
   fs.mkdirSync(path.join(store.dir, 'renders'), { recursive: true }); fs.writeFileSync(path.join(store.dir, 'renders', 'fake.png'), 'not a png at all');
   assert.equal(store.renderImage('fake.png'), null); assert.equal(store.renderImage('none.png'), null);
 });
+
+test('예제 장면: 화면은 이름만 — 아는 이름은 배포본 파일을 같은 사본 길로, 모르는 이름·경로는 거절(열기 창을 띄우지 않음)', async () => {
+  const t = setup({ pick: null }); // 열기 창은 취소로 답함 — 예제 길이 그걸 부르면 cancel이 나옴
+  const store = createBlendStore({ dir: t.dir, fs, car: { status: () => ({ kind: 'embedded', blenderVersion: '5.3.0' }), request: async (r) => ({ id: 1, gen: r.gen, ok: true, type: 'done' }) }, pickFile: async () => { throw new Error('열기 창을 부르면 안 됨'); }, examples: { solarpunk: t.src, gone: path.join(t.root, 'none.blend') } });
+  const r = await store.importScene({ example: 'solarpunk' });
+  assert.equal(r.status, 'ok'); assert.equal(r.source.name, '나무 scene.blend'); assert.ok(fs.existsSync(path.join(t.dir, r.copy)));
+  for (const bad of ['nope', t.src, '../x', '__proto__', 'constructor', 7, null, {}]) assert.deepEqual(await store.importScene({ example: bad }), { status: 'error', why: '모르는 예제 장면' }, String(bad));
+  assert.deepEqual(await store.importScene({ example: 'gone' }), { status: 'error', why: '예제 장면 파일이 배포본에 없어요' });
+});
+
+test('배포본에 드는 예제 장면 파일이 있고 .blend 머리(압축본)다 — 내용 검증은 진짜 Blender로(integrations/tests ExampleScene)', () => {
+  const b = fs.readFileSync(path.join(__dirname, '..', 'integrations/blender-embed/examples/solarpunk-branches.blend'));
+  assert.ok(b.length > 10_000 && b.length < 2_000_000, String(b.length));
+  assert.ok(b.subarray(0, 7).toString('latin1') === 'BLENDER' || b.readUInt32BE(0) === 0x28b52ffd, '머리가 .blend가 아님');
+});
+
+test('#111 첨부 읽기: 따로 켠 실행기로 열고 읽은 뒤 끔 — 편집용 실행기에는 아무것도 안 보냄 · 임시 사본은 지움 · 머리가 .blend가 아니면 넘기지 않음', async () => {
+  const t = setup();
+  const made = [];
+  const makeAnalysisCar = () => { const c = { sent: [], disposed: false, status: () => ({ kind: 'bpy-python' }), dispose() { this.disposed = true; },
+    request: async function (r) { this.sent.push(r); return r.type === 'read' ? { id: 2, gen: r.gen, ok: true, type: 'scene', scene: { file: { name: path.basename(r.path || 'x') }, sawFile: fs.existsSync(this.sent[0].path) } } : { id: 1, gen: r.gen, ok: true, type: 'done' }; } }; made.push(c); return c; };
+  const store = createBlendStore({ dir: t.dir, fs, car: { status: () => ({ kind: 'embedded' }), request: async (r) => { t.seen.push(r); return { ok: true }; } }, pickFile: async () => null, makeAnalysisCar });
+  const bytes = new Uint8Array(Buffer.from('BLENDER-v503 some bytes'));
+  const r = await store.analyze(bytes);
+  assert.equal(r.ok, true); assert.equal(r.scene.sawFile, true); assert.equal(r.sha256, crypto.createHash('sha256').update(bytes).digest('hex'));
+  assert.deepEqual(made[0].sent.map((x) => x.type), ['open', 'read']); assert.equal(made[0].disposed, true);
+  assert.equal(path.dirname(made[0].sent[0].path), path.join(t.dir, 'analyze')); assert.equal(fs.existsSync(made[0].sent[0].path), false);
+  assert.equal(t.seen.length, 0);
+  for (const bad of [new Uint8Array(Buffer.from('#!/bin/sh\nrm -rf ~ ......')), new Uint8Array(3), 'BLENDER as a string', null, [66, 76]]) assert.equal((await store.analyze(bad)).ok, false);
+  assert.equal(made.length, 1); // 거절된 것은 실행기를 켜지도 않음
+  assert.deepEqual(await createBlendStore({ dir: t.dir, fs, car: {}, pickFile: async () => null }).analyze(bytes), { ok: false, why: '내장 Blender 없음' });
+});

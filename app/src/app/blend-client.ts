@@ -6,6 +6,7 @@
  *   blendStatus()               → { state: 'ready' | 'starting' | 'missing' | 'error', version?, why? }   (IPC cw:blend-status)
  *   blendImport()               → 사람이 고른 .blend를 앱 관리 폴더에 **사본**으로 · { status: 'ok', copy, source:{name,sha256}, blenderVersion } | { status: 'cancel' } | { status: 'error', why }   (cw:blend-import)
  *   blendRequest(req)           → SidecarRequest 하나 → SidecarReply(blend-sidecar.ts)   (cw:blend-request)
+ *   blendAnalyze(bytes)         → #111 첨부 .blend를 따로 켠 분석용 실행기로 읽은 장면   (cw:blend-analyze)
  *   blendRenderImage(out)       → 렌더 결과 그림(data:image/png) — out은 사이드카가 답한 앱 관리 폴더 안 이름   (cw:blend-render-image)
  * 화면 형식(connections.ts CreativeConnections)에 넣지 않는다 — 이 파일이 제 형식으로 부름(ipc-parity의 'elsewhere' 규칙: `\bname\?:`).
  *
@@ -18,6 +19,8 @@ import { isCurrent } from '../loop/blend-sidecar.ts'
 import { BLEND_MEASURES, blendSceneNode, interfaceEdits, isBlendNode, syncPlan, type BlendJournalEntry, type BlendSpec } from '../model/blend.ts'
 import type { GraphNode, NodeId, Project } from '../model/types.ts'
 import type { DocumentStore } from '../model/history.ts'
+import type { Op } from '../model/commands.ts'
+import type { BlendLinks, RangeMap } from '../loop/blend-link.ts'
 
 export type BlendStatusReply = { state: 'ready' | 'starting' | 'missing' | 'error'; version?: string; why?: string }
 /** 데스크톱 관리자(desktop/blender-sidecar.cjs status())가 주는 모양 — connections.ts BlendSidecarStatus와 같음(여기서는 읽는 칸만) */
@@ -36,9 +39,12 @@ export interface BlendBridge {
   blendStatus?: () => Promise<RawBlendStatus>
   /** 관리자가 미는 상태 — 'restarted': 멈췄다 다시 켜 사본만 다시 엶(저장 안 한 편집은 사라짐) → 편집 기록을 다시 보냄 */
   onBlendState?: (callback: (state: RawBlendStatus) => void) => () => void
-  blendImport?: () => Promise<BlendImportReply>
+  /** 인자 없음 = 사람이 운영체제 열기 창에서 고름 · { example } = 배포본에 든 예제 장면(이름만 — 경로는 데스크톱이 정함) */
+  blendImport?: (arg?: { example: string }) => Promise<BlendImportReply>
   blendRequest?: (req: SidecarRequest) => Promise<SidecarReply>
   blendRenderImage?: (out: string) => Promise<string>
+  /** #111 첨부 .blend 읽기: 바이트 → 따로 켠 분석용 실행기가 읽은 장면(읽기만 · 편집 중인 장면과 섞이지 않음) */
+  blendAnalyze?: (bytes: Uint8Array) => Promise<{ ok: true; scene: BlendScene; sha256: string } | { ok: false; why: string }>
 }
 export const blendBridge = (): BlendBridge | null => {
   const c = (globalThis as unknown as { creativeConnections?: BlendBridge }).creativeConnections
@@ -76,7 +82,8 @@ class NodeSync {
   sent: BlendJournalEntry[] = []
   sentIface = new Map<string, number>()
   driven = new Map<string, number>()
-  seq = 0
+  /** 세대 번호 — 사이드카는 같은 작업(work)의 더 낮은 번호를 '늦음'으로 거절한다. 화면을 새로 고쳐도(사이드카는 그대로) 낮아지지 않게 시각에서 시작 */
+  seq = Date.now()
   running: Promise<void> | null = null
   dirty = false
   /** 늦은 답 뒤 다시 맞추기(연달아 최대 2번 — 끝없이 돌지 않음) */
@@ -102,8 +109,18 @@ class NodeSync {
     this.want = { node }; this.dirty = true
     if (!this.running) this.running = this.loop(b).finally(() => { this.running = null })
   }
+  /** 시작한 맞춤 바퀴 수 · 그 바퀴가 끝나길 기다리는 쪽(매체 잇기) */
+  rounds = 0
+  waiters: { need: number; done: (ok: boolean) => void }[] = []
   private async loop(b: BlendBridge) {
-    while (this.dirty && this.want) { this.dirty = false; await this.round(b, this.want.node) }
+    while (this.dirty && this.want) {
+      this.dirty = false
+      const n = ++this.rounds, before = this.live.evalSeq
+      await this.round(b, this.want.node)
+      const ok = this.live.evalSeq > before
+      const due = this.waiters.filter((w) => w.need <= n); this.waiters = this.waiters.filter((w) => w.need > n)
+      for (const w of due) w.done(ok)
+    }
   }
   private async round(b: BlendBridge, node: GraphNode & { blend: BlendSpec }) {
     this.seq++
@@ -175,6 +192,24 @@ export const blendSync = {
     const n = p.composition.nodes[nodeId], b = blendBridge(); if (!b || !isBlendNode(n)) return
     const s = sync(nodeId); s.driven.set(paramId, value); s.schedule(n, b)
   },
+  /**
+   * 매체 잇기: 노출 입력 여러 개를 실시간 값으로 넣고, **그 값이 들어간 평가**가 끝나면 그 대표 값·메시를 돌려줌(실패·늦은 답이면 null).
+   * 사이드카와 이야기하는 곳은 여전히 이 파일 하나 — 뷰포트도 같은 평가로 갱신된다. 작품 기록은 바꾸지 않음.
+   */
+  driveEval(p: Project, nodeId: NodeId, values: ReadonlyMap<string, number>): Promise<{ measures: Measure[]; meshes: EvaluatedMesh[]; ms: number } | null> {
+    const n = p.composition.nodes[nodeId], b = blendBridge(); if (!b || !isBlendNode(n)) return Promise.resolve(null)
+    listenRestart(b)
+    const s = sync(nodeId); for (const [k, v] of values) s.driven.set(k, v)
+    return new Promise((done) => {
+      s.waiters.push({ need: s.rounds + 1, done: (ok) => done(ok ? { measures: s.live.measures, meshes: s.live.meshes, ms: s.live.evalMs ?? 0 } : null) })
+      s.schedule(n, b)
+    })
+  },
+  /** 잇기가 멈추면: 실시간 값을 떼고 작품 값으로 되돌림 */
+  release(p: Project, nodeId: NodeId) {
+    const n = p.composition.nodes[nodeId], b = blendBridge(), s = nodes.get(nodeId); if (!b || !s || !isBlendNode(n) || !s.driven.size) return
+    s.driven.clear(); s.schedule(n, b)
+  },
   /** 최종 렌더 한 장 — 지금 작품 상태 그대로(사이드카가 앱 관리 폴더에 씀) */
   async render(nodeId: NodeId, width = 960, height = 540): Promise<string | null> {
     const b = blendBridge(), s = nodes.get(nodeId); if (!b || !s) return null
@@ -188,11 +223,23 @@ export const blendSync = {
   reset() { nodes.clear(); emit() },
 }
 
+/**
+ * #111 첨부 분석의 `deps.blend`(loop/ref-analyze-project.ts ProjectDeps): 첨부 .blend를 내장 Blender로 읽어 장면을 돌려줌.
+ * 실행기가 없거나 못 읽으면 null → 분석 쪽이 파일별 이유('unsupported')로 남긴다(지어내지 않음).
+ */
+export async function blendReadAttachment(file: Blob, _a?: unknown, signal?: AbortSignal): Promise<BlendScene | null> {
+  const b = blendBridge(); if (!b?.blendAnalyze) return null
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  if (signal?.aborted) return null
+  const r = await b.blendAnalyze(bytes).catch(() => null)
+  return r && r.ok ? r.scene : null
+}
+
 /** 가져오기: 사람이 고른 .blend → 앱 관리 사본 → 사이드카로 읽기 → 작품에 '내장 Blender 장면' 노드 하나(한 번의 실행 취소) */
-export async function importBlendScene(store: DocumentStore, position = { x: 80, y: 1200 }): Promise<{ ok: true; nodeId: NodeId; missing: string[]; unsupported: string[] } | { ok: false; why: string } | { ok: 'cancel' }> {
+export async function importBlendScene(storeOr: DocumentStore | (() => Promise<DocumentStore | null>), position = { x: 80, y: 1200 }, opt: { example?: string; label?: string; prepare?: (node: GraphNode & { blend: BlendSpec }, scene: BlendScene) => Op[] } = {}): Promise<{ ok: true; nodeId: NodeId; missing: string[]; unsupported: string[] } | { ok: false; why: string } | { ok: 'cancel' }> {
   const b = blendBridge()
   if (!b?.blendImport) return { ok: false, why: '이 실행본에는 내장 Blender가 없어요(데스크톱 앱에서만)' }
-  const imp = await b.blendImport()
+  const imp = await b.blendImport(opt.example ? { example: opt.example } : undefined)
   if (imp.status === 'cancel') return { ok: 'cancel' }
   if (imp.status === 'error') return { ok: false, why: imp.why }
   const asset: BlendAsset = { copy: imp.copy, source: imp.source, blenderVersion: imp.blenderVersion }
@@ -206,7 +253,13 @@ export async function importBlendScene(store: DocumentStore, position = { x: 80,
   const groups = sc.objects.flatMap((o) => o.modifiers.filter((m) => m.group).map((m) => ({ ref: { object: o.name, modifier: m.name, group: m.group! }, iface: sc.groups.find((g) => g.name === m.group)?.interface ?? [] })))
   const meshObjects = sc.objects.filter((o) => o.type === 'MESH').map((o) => o.name).slice(0, 8)
   const node = blendSceneNode(id, asset, groups, meshObjects)
-  const res = store.dispatch({ id: `blend-import-${id}`, label: `Blender 장면 가져오기: ${imp.source.name}`, origin: 'user', ops: [{ type: 'node.add', args: { node, position } }] })
+  // prepare: 같은 실행 취소 한 칸에 함께 넣을 것(예제의 음악·잇기) — 진짜로 읽힌 장면을 보고 정함
+  let more: Op[] = []
+  try { more = opt.prepare && isBlendNode(node) ? opt.prepare(node, sc) : [] } catch (e) { return { ok: false, why: e instanceof Error ? e.message : String(e) } }
+  // 작품을 나중에 정하는 길(예제): 장면이 진짜로 읽힌 **뒤에** 새 작품을 만든다 — 실패하면 지금 작품은 그대로
+  const store = typeof storeOr === 'function' ? await storeOr() : storeOr
+  if (!store) return { ok: 'cancel' }
+  const res = store.dispatch({ id: `blend-import-${id}`, label: opt.label ?? `Blender 장면 가져오기: ${imp.source.name}`, origin: 'user', ops: [{ type: 'node.add', args: { node, position } }, ...more] })
   if (!res.ok) return { ok: false, why: res.error.message }
   return { ok: true, nodeId: id, missing: sc.missing, unsupported: sc.unsupported }
 }
@@ -224,5 +277,7 @@ export type BlendContractCheck = [
   Same<GnRef, import('../model/blend.ts').GnRef>,
   Same<GnGroupInterface, import('../model/blend.ts').GnGroupInterface>,
   Same<Measure['name'], import('../model/blend.ts').MeasureName>,
+  Same<BlendLinks, import('../model/blend.ts').BlendLinkSpec>,
+  Same<RangeMap, import('../model/blend.ts').BlendRangeMap>,
 ] extends true[] ? true : never
 export const BLEND_CONTRACT_OK: BlendContractCheck = true

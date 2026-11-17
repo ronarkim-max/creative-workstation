@@ -186,5 +186,49 @@ class BridgeGnInputsRealBlender(unittest.TestCase):
         self.assertIsInstance(spread[0]['value'], (int, float))
 
 
+EXAMPLE = ROOT / 'integrations' / 'blender-embed' / 'examples' / 'solarpunk-branches.blend'
+
+
+@unittest.skipUnless(HAS_BPY, 'bpy(Blender 모듈)가 없음 — pip install bpy 뒤 돎')
+class ExampleScene(unittest.TestCase):
+    """배포본에 드는 예제 '솔라펑크 가지': 앱 예제(app/src/loop/solarpunk-example.ts)가 기대하는 이름·관계가 진짜 파일에 있고,
+    Spread를 움직이면 **평가된 면적이 실제로 달라져** 예제의 범위(면적 0.5..3.5 → FM 변조 지수)가 죽은 연결이 아님."""
+
+    def test_names_and_area_follows_spread(self):
+        before = sha(EXAMPLE)
+        with tempfile.TemporaryDirectory() as d:
+            copy = pathlib.Path(d) / 'example-copy.blend'
+            shutil.copyfile(EXAMPLE, copy)
+            g = {'work': 'ex', 'seq': 1}
+            reqs = [{'id': 1, 'gen': g, 'type': 'open', 'path': str(copy)}, {'id': 2, 'gen': g, 'type': 'read'}]
+            spreads = [0.05, 0.5, 0.95]
+            for i, v in enumerate(spreads):
+                reqs.append({'id': 10 + 2 * i, 'gen': g, 'type': 'edit', 'edits': [{'op': 'set-interface', 'ref': REF, 'input': 'Spread', 'value': v}]})
+                reqs.append({'id': 11 + 2 * i, 'gen': g, 'type': 'evaluate', 'measures': ['area']})
+            r = run(reqs)
+        scene = r[2]['scene']
+        self.assertIn(('Branches', 'CW_Branches'), [(o['name'], m.get('group')) for o in scene['objects'] for m in o['modifiers'] if m['name'] == 'GeometryNodes'])
+        group = [x for x in scene['groups'] if x['name'] == 'CW_Branches'][0]
+        spread = [f for f in group['interface'] if f['name'] == 'Spread' and f['dir'] == 'in'][0]
+        self.assertIsInstance(spread['value'], float)
+        self.assertEqual((spread['min'], spread['max']), (0.0, 1.0))
+        self.assertTrue({'Grid', 'SpreadMul', 'Lift', 'SetPosition', 'Leaf', 'LeafGrow'} <= {n['name'] for n in group['nodes']})
+        self.assertEqual(scene['missing'], [])
+        self.assertEqual(scene['unsupported'], [])
+        areas = [[m['value'] for m in r[11 + 2 * i]['measures'] if m['name'] == 'area' and m['object'] == 'Branches'][0] for i in range(len(spreads))]
+        self.assertLess(areas[0], areas[1])
+        self.assertLess(areas[1], areas[2])
+        # 예제 범위(면적 0.5..3.5) 안에서 넓게 움직임 — 박이 칠 때마다 FM 지수가 실제로 달라질 만큼
+        self.assertTrue(0.4 < areas[0] < 0.7 and 3.0 < areas[2] < 3.6, areas)
+        self.assertEqual(sha(EXAMPLE), before)
+
+    def test_no_script_text_in_shipped_example(self):
+        code = "import bpy,sys,json;bpy.ops.wm.open_mainfile(filepath=sys.argv[1],use_scripts=False);print('CWT '+json.dumps([t.name for t in bpy.data.texts]))"
+        out = subprocess.run([PY, '-c', code, str(EXAMPLE)], capture_output=True, text=True, timeout=300)
+        line = [l for l in out.stdout.splitlines() if l.startswith('CWT ')]
+        self.assertTrue(line, out.stdout[-1500:] + out.stderr[-1500:])
+        self.assertEqual(json.loads(line[0][4:]), [])
+
+
 if __name__ == '__main__':
     unittest.main()

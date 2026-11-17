@@ -22,6 +22,7 @@ import { transaction } from './editing.ts'
 import { sessionSamples } from './music-transport.ts'
 import { fmtDb, measureLoudness } from '../loop/loudness.ts'
 import { musicTransport, newMusicId, type MusicApi } from './music-shared.ts'
+import { blendLinkRun } from './blend-link-run.ts' // #112: 3D 계산 값이 움직이는 연주 값(작품은 그대로)을 엔진에 보낼 사본에 입힘
 import { StepDetail } from './music-detail.tsx'
 import { ChainPanel } from './music-chain.tsx'
 import { RackView } from './music-rack.tsx'
@@ -65,7 +66,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
   const api: MusicApi = { music, apply, notify, busy }
 
   // 작품이 바뀌면(편집·실행 취소·파일 열기) 재생 계획을 경계 뒤에서 다시
-  useEffect(() => { musicTransport.update(playMusic) }, [playMusic]) // 없는 샘플은 트랙 머리에 표시(trackProblems)
+  useEffect(() => { musicTransport.update(blendLinkRun.perform(playMusic)) }, [playMusic]) // 없는 샘플은 트랙 머리에 표시(trackProblems)
 
   // 재생 위치 표시: 다시 그리지 않고 속성만(화면이 느려도 소리는 오디오 시계) — 트랙마다 들리는 스텝(music-seq.tsx)
   const gridRef = useRef<HTMLDivElement>(null)
@@ -149,7 +150,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
     const lu = measureLoudness([r.L, r.R], r.sampleRate)
     notify(`WAV 내보냄 · ${fmt.label} · ${fromBar}마디부터 ${music.bars}마디 ${(r.frames / r.sampleRate).toFixed(2)}초 · 음 ${r.applied.length}개 · 통합 ${fmtDb(lu.integrated)} LUFS · 트루피크 ${fmtDb(lu.truePeakDb)} dBTP(근사)${r.stats.clipped ? ` · 클립 ${r.stats.clipped}` : ''}${w.clipped ? ` · 넘친 샘플 ${w.clipped}` : ''}${r.missingSamples.length ? ` · 없는 샘플 ${r.missingSamples.length}개(소리 없음)` : ''}`)
   }
-  const play = async () => { if (!music.tracks.length) { notify('트랙을 먼저 더하세요'); return } await musicTransport.play(playMusic, (fromBar - 1) * TICKS_PER_BAR); if (musicTransport.state === 'failed') notify(musicTransport.error) }
+  const play = async () => { if (!music.tracks.length) { notify('트랙을 먼저 더하세요'); return } await musicTransport.play(blendLinkRun.perform(playMusic), (fromBar - 1) * TICKS_PER_BAR); if (musicTransport.state === 'failed') notify(musicTransport.error) }
 
   const trackProblems = (t: MusicTrack): string[] => {
     const out: string[] = []

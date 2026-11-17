@@ -34,7 +34,8 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   blendStatus: () => ipcRenderer.invoke('cw:blend-status'),
   blendRequest: payload => ipcRenderer.invoke('cw:blend-request', payload),
   blendReset: () => ipcRenderer.invoke('cw:blend-reset'),
-  blendImport: () => ipcRenderer.invoke('cw:blend-import'),
+  blendImport: payload => ipcRenderer.invoke('cw:blend-import', payload),
+  blendAnalyze: payload => ipcRenderer.invoke('cw:blend-analyze', payload),
   blendRenderImage: payload => ipcRenderer.invoke('cw:blend-render-image', payload),
   onBlendState: callback => {
     const handler = (_event, state) => callback(state);

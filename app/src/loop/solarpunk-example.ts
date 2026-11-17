@@ -3,7 +3,10 @@
  * 관계: 시퀀서 킥 박 → GN 그룹 'CW_Branches'의 인터페이스 입력 'Spread'(가지가 벌어짐) → 내장 Blender가 실제로 평가한 메시 면적 → 베이스 신스 FM '변조 지수'.
  * EXTERNAL-BASE-01: MOCK 노드 없음 — 3D는 내장 Blender 실행기가, 소리는 앱 음악 엔진이 실제로 계산. 실행기가 없으면 예제 단추가 이유와 함께 꺼짐(start-card).
  * 시험 .blend(사이드카 갈래 A가 `app/e2e/assets/blend/`에 만듦)와 맞출 이름: 물체 'Branches' · 모디파이어 'GeometryNodes' · 그룹 'CW_Branches' · 입력 'Spread'(0..1).
- * 아래 SOLARPUNK_SCENE_SHAPE는 그 파일이 읽혔을 때의 모양(합칠 때 진짜 사이드카 read 결과와 대조) — 시험의 가짜 사이드카만 씀.
+ * 배포본에 드는 진짜 예제 파일: integrations/blender-embed/examples/solarpunk-branches.blend(make_blend.py --variant example) — 같은 이름에
+ * Spread가 잎 크기도 키워 **평가된 면적이 0.49(Spread 0.05)..3.41(0.95)로 실제로 달라짐**(진짜 Blender 5.3 실측 · integrations/tests ExampleScene이 지킴) → 아래 범위 0.5..3.5.
+ * 아래 SOLARPUNK_SCENE_SHAPE는 **시험의 가짜 사이드카만** 쓰는 간단한 모양(진짜 파일의 노드 구성과 같지 않음 — 이름 Branches·GeometryNodes·CW_Branches·Spread만 같음).
+ * 진짜 읽기 결과와의 대조는 앱이 예제를 열 때 한다(app/blend-example.ts solarpunkOps — 이름·입력·면적 출력이 없으면 이유와 함께 멈춤).
  */
 import type { MusicSection } from '../model/music.ts'
 import { templateMusic, type NewId } from '../model/music-edit.ts'

@@ -55,6 +55,10 @@ const VALID: Record<OpType, Op[]> = {
     { type: 'node.add', args: { node: blendSceneNode('node-blend-eq', { copy: 'blend-copies/eq.blend', source: { name: 'eq.blend', sha256: 'a'.repeat(64) }, blenderVersion: '4.5.0' }, [{ ref: { object: 'Tree', modifier: 'GeometryNodes', group: 'Branch' }, iface: [{ name: 'Spread', index: 1, type: 'FLOAT', dir: 'in', value: 0.5, min: 0, max: 2 }] }], ['Tree']), position: { x: 0, y: 700 } } },
     { type: 'blend.edit', args: { nodeId: 'node-blend-eq', edit: { op: 'set-input', ref: { object: 'Tree', modifier: 'GeometryNodes', group: 'Branch' }, node: 'Math', socket: 1, value: 0.7 }, inverse: { op: 'set-input', ref: { object: 'Tree', modifier: 'GeometryNodes', group: 'Branch' }, node: 'Math', socket: 1, value: 0.2 } } },
   ],
+  'blend.links': [ // #112 합침: 내장 장면 ⇄ 음악 잇기(박 → GN 입력 · 3D 계산 값 → 음악 모듈 값) 넣기
+    { type: 'node.add', args: { node: blendSceneNode('node-blend-lk', { copy: 'lk.blend', source: { name: 'lk.blend', sha256: 'b'.repeat(64) }, blenderVersion: '5.3.0' }, [{ ref: { object: 'Tree', modifier: 'GeometryNodes', group: 'Branch' }, iface: [{ name: 'Spread', index: 1, type: 'FLOAT', dir: 'in', value: 0.5, min: 0, max: 2 }] }], ['Tree']), position: { x: 0, y: 900 } } },
+    { type: 'blend.links', args: { nodeId: 'node-blend-lk', links: { inputs: [{ id: 'in-1', source: { kind: 'step-envelope', trackId: 'tr-kick', decayTicks: 480 }, ref: { object: 'Tree', modifier: 'GeometryNodes', group: 'Branch' }, input: 'Spread', map: { inMin: 0, inMax: 1, outMin: 0.1, outMax: 0.9 } }], outputs: [{ id: 'out-1', measure: 'area', object: 'Tree', target: { trackId: 'tr-bass', moduleId: 'm-fm', param: 'index' }, map: { inMin: 0, inMax: 4, outMin: 1, outMax: 12 } }] } } },
+  ],
   'node.wek.set': [
     { type: 'node.add', args: { node: wekNode('node-wek-eq'), position: { x: 0, y: 620 } } },
     { type: 'node.wek.set', args: { nodeId: 'node-wek-eq', wek: (() => { const a = wekRecord(wekDefault(), [0, 0], 0.1), b = a.ok ? wekRecord(a.spec, [1, 1], 0.9) : a, c = b.ok ? wekTrained(b.spec) : b; if (!c.ok) throw new Error(c.why); return c.spec })() } },

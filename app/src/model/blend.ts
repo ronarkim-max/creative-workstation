@@ -35,9 +35,17 @@ export interface BlendSpec {
   edits: BlendJournalEntry[]
   /** 노출 입력이 어느 GN 그룹 인터페이스인가(param id → 참조) — 다시 열어도 같은 것을 가리키게 이름으로 */
   exposed: { param: string; ref: GnRef; input: string }[]
+  /** 선택: 이 장면과 음악 사이 잇기(박 → GN 입력 · 3D 계산 값 → 음악 모듈 값). 없으면 잇기 없음(옛 작품 그대로). 정본 형식은 loop/blend-link.ts BlendLinks */
+  links?: BlendLinkSpec
+}
+/** loop/blend-link.ts의 RangeMap·BlendLinks와 같은 모양(층 규칙 때문에 다시 적음 — blend-client.ts가 컴파일 때 대조) */
+export interface BlendRangeMap { inMin: number; inMax: number; outMin: number; outMax: number; curve?: number }
+export interface BlendLinkSpec {
+  inputs: { id: string; source: { kind: 'step-envelope'; trackId: string; decayTicks?: number } | { kind: 'value'; label: string }; ref: GnRef; input: string; map: BlendRangeMap }[]
+  outputs: { id: string; measure: MeasureName; object: string; target: { trackId: string; moduleId: string; param: string }; map: BlendRangeMap }[]
 }
 
-export const BLEND_LIMITS = { edits: 5000, exposed: 32 } as const
+export const BLEND_LIMITS = { edits: 5000, exposed: 32, links: 32 } as const
 export const BLEND_MEASURES: readonly Measure['name'][] = ['area', 'bbox-height', 'location-z', 'vertex-count']
 export const MEASURE_LABEL: Record<Measure['name'], string> = { area: '면적', volume: '부피', 'vertex-count': '정점 수', 'bbox-height': '높이', 'location-x': '위치 x', 'location-y': '위치 y', 'location-z': '위치 z' }
 /** 출력 포트 id: 대표 값마다 하나(물체 이름까지 — 여러 물체) */
@@ -75,6 +83,29 @@ export function inverseProblem(edit: SidecarEdit, inverse: SidecarEdit): string 
   return inverse.op === want && s(inverse.from, edit.from) && s(inverse.to, edit.to) ? null : `되돌리기는 같은 소켓의 ${want}`
 }
 
+const mapOk = (m: unknown): m is BlendRangeMap => !!m && typeof m === 'object' && isNum((m as BlendRangeMap).inMin) && isNum((m as BlendRangeMap).inMax) && isNum((m as BlendRangeMap).outMin) && isNum((m as BlendRangeMap).outMax) && ((m as BlendRangeMap).curve === undefined || (isNum((m as BlendRangeMap).curve) && (m as BlendRangeMap).curve! > 0 && (m as BlendRangeMap).curve! <= 16))
+const MEASURE_NAMES: readonly string[] = ['area', 'volume', 'vertex-count', 'bbox-height', 'location-x', 'location-y', 'location-z']
+/** 잇기 모양 검사(그 트랙·모듈·입력이 정말 있는지는 실행할 때 — 없으면 그 줄만 쉼) */
+export function linksProblem(l: unknown): string | null {
+  if (!l || typeof l !== 'object') return 'links가 객체가 아님'
+  const x = l as BlendLinkSpec
+  if (!Array.isArray(x.inputs) || !Array.isArray(x.outputs) || x.inputs.length > BLEND_LIMITS.links || x.outputs.length > BLEND_LIMITS.links) return `links.inputs·outputs(배열, 각 ${BLEND_LIMITS.links}개까지)`
+  const ids = new Set<string>()
+  for (const [i, a] of x.inputs.entries()) {
+    if (!a || !isText(a.id) || ids.has(a.id) || !refOk(a.ref) || !isText(a.input) || !mapOk(a.map)) return `links.inputs[${i}]`
+    ids.add(a.id)
+    const src = a.source as { kind?: unknown; trackId?: unknown; decayTicks?: unknown; label?: unknown } | undefined
+    if (src?.kind === 'step-envelope') { if (!isText(src.trackId) || (src.decayTicks !== undefined && !(isNum(src.decayTicks) && src.decayTicks > 0 && src.decayTicks <= 1e6))) return `links.inputs[${i}].source` }
+    else if (src?.kind === 'value') { if (!isText(src.label)) return `links.inputs[${i}].source` }
+    else return `links.inputs[${i}].source.kind`
+  }
+  for (const [i, o] of x.outputs.entries()) {
+    if (!o || !isText(o.id) || ids.has(o.id) || !MEASURE_NAMES.includes(o.measure) || !isText(o.object) || !mapOk(o.map) || !o.target || !isText(o.target.trackId) || !isText(o.target.moduleId) || !isText(o.target.param)) return `links.outputs[${i}]`
+    ids.add(o.id)
+  }
+  return null
+}
+
 /** 저장 형식 검사(format.ts가 부름) */
 export function blendProblem(b: unknown): string | null {
   if (!b || typeof b !== 'object') return 'blend가 객체가 아님'
@@ -85,6 +116,7 @@ export function blendProblem(b: unknown): string | null {
   for (const [i, e] of s.edits.entries()) { const bad = editProblem(e?.edit) ?? (e ? inverseProblem(e.edit, e.inverse) : '빈 기록'); if (bad) return `edits[${i}]: ${bad}` }
   if (!Array.isArray(s.exposed) || s.exposed.length > BLEND_LIMITS.exposed) return `exposed(배열, ${BLEND_LIMITS.exposed}개까지)`
   for (const [i, x] of s.exposed.entries()) if (!isText(x?.param) || !refOk(x?.ref) || !isText(x?.input)) return `exposed[${i}]`
+  if (s.links !== undefined) { const bad = linksProblem(s.links); if (bad) return bad }
   return null
 }
 
@@ -137,4 +169,11 @@ export function blendOpProblem(n: GraphNode, a: BlendEditArgs): string | null {
   if (!n.blend) return '내장 Blender 장면 노드가 아님'
   if (n.blend.edits.length >= BLEND_LIMITS.edits) return `편집 기록이 가득(${BLEND_LIMITS.edits})`
   return editProblem(a.edit) ?? inverseProblem(a.edit, a.inverse)
+}
+
+/** 명령 `blend.links`의 인자 — 잇기 전체를 바꿈(null = 잇기 없앰). 실행 취소 한 칸 */
+export interface BlendLinksArgs { nodeId: string; links: BlendLinkSpec | null }
+export function blendLinksOpProblem(n: GraphNode, a: BlendLinksArgs): string | null {
+  if (!n.blend) return '내장 Blender 장면 노드가 아님'
+  return a.links === null ? null : linksProblem(a.links)
 }

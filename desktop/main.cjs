@@ -326,13 +326,14 @@ ipcMain.handle('cw:app-run-status', (event) => { assertTrustedFrame(event); retu
 // 3D 계산은 그 프로세스에서 돌아 이 프로세스·오디오를 막지 않는다. 켜기는 첫 요청 때(앱 시작 때 켜지 않음).
 const { createBlenderSidecar } = require('./blender-sidecar.cjs');
 let blendCar = null;
+const makeBlendCar = () => createBlenderSidecar({
+  env: process.env || {}, platform: process.platform, resources: path.join(__dirname, '..'),
+  integrations: [path.join(__dirname, '..', '..', 'integrations'), path.join(__dirname, '..', 'integrations')].find((d) => fs.existsSync(d)) || '',
+  exists: (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } },
+  spawn: require('node:child_process').spawn, makeProfile: () => fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'cw-blender-profile-')),
+});
 const getBlendCar = () => (blendCar ??= (() => {
-  const car = createBlenderSidecar({
-    env: process.env || {}, platform: process.platform, resources: path.join(__dirname, '..'),
-    integrations: [path.join(__dirname, '..', '..', 'integrations'), path.join(__dirname, '..', 'integrations')].find((d) => fs.existsSync(d)) || '',
-    exists: (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } },
-    spawn: require('node:child_process').spawn, makeProfile: () => fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'cw-blender-profile-')),
-  });
+  const car = makeBlendCar();
   car.onStatus((s) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('cw:blend-state', s); });
   return car;
 })());
@@ -341,14 +342,16 @@ ipcMain.handle('cw:blend-status', (event) => { assertTrustedFrame(event); return
 const { createBlendStore } = require('./blend-store.cjs');
 let blendStore = null;
 const getBlendStore = () => (blendStore ??= createBlendStore({
-  dir: path.join(app.getPath('userData'), 'blend-scenes'), fs, car: getBlendCar(),
+  dir: path.join(app.getPath('userData'), 'blend-scenes'), fs, car: getBlendCar(), makeAnalysisCar: makeBlendCar, // #111 첨부 읽기는 따로 켠 실행기로(편집 중인 장면과 섞이지 않음)
+  examples: { solarpunk: path.join([path.join(__dirname, '..', '..', 'integrations'), path.join(__dirname, '..', 'integrations')].find((d) => fs.existsSync(d)) || '', 'blender-embed', 'examples', 'solarpunk-branches.blend') },
   pickFile: async () => {
     const r = await dialog.showOpenDialog(mainWindow, { title: 'Blender 장면 가져오기(앱 안에 사본을 만들어요 — 원본은 그대로)', properties: ['openFile'], filters: [{ name: 'Blender', extensions: ['blend'] }] });
     return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
   },
 }));
 ipcMain.handle('cw:blend-request', (event, payload) => { assertTrustedFrame(event); return getBlendStore().request(payload); });
-ipcMain.handle('cw:blend-import', (event) => { assertTrustedFrame(event); return getBlendStore().importScene(); });
+ipcMain.handle('cw:blend-import', (event, payload) => { assertTrustedFrame(event); return getBlendStore().importScene(payload); });
+ipcMain.handle('cw:blend-analyze', (event, payload) => { assertTrustedFrame(event); return getBlendStore().analyze(payload); });
 ipcMain.handle('cw:blend-render-image', (event, payload) => { assertTrustedFrame(event); return getBlendStore().renderImage(payload); });
 ipcMain.handle('cw:blend-reset', (event) => { assertTrustedFrame(event); return getBlendCar().reset(); });
 

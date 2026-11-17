@@ -8,7 +8,7 @@ import { validateProject } from './validate.ts'
 import { parseExpr } from './expr.ts'
 import { JS_BOX } from './js-box.ts'
 import { wekProblem, type WekSpec } from './wek.ts'
-import { blendOpProblem, type BlendEditArgs } from './blend.ts'
+import { blendLinksOpProblem, blendOpProblem, type BlendEditArgs, type BlendLinksArgs } from './blend.ts'
 import { layerEdges, layerProblem, layeredPort, movedOrder } from './image-layers.ts'
 import { missingRelationPort } from './relation-ports.ts'
 import { MAX_PROJECT_BYTES, ProjectFormatException, serializeProject } from './format.ts'
@@ -33,6 +33,7 @@ export type Op =
   | { type: 'node.js.set'; args: { nodeId: NodeId; source: string } }
   | { type: 'node.wek.set'; args: { nodeId: NodeId; wek: WekSpec } }
   | { type: 'blend.edit'; args: BlendEditArgs } // #112 내장 Blender 장면 편집 하나(되돌리는 짝과 함께 기록) — model/blend.ts
+  | { type: 'blend.links'; args: BlendLinksArgs } // #112 합침: 내장 장면 ⇄ 음악 잇기 전체 바꾸기(null = 없앰) — model/blend.ts
   | { type: 'edge.connect'; args: { edge: Edge; replace?: boolean; layer?: boolean } }
   | { type: 'edge.disconnect'; args: { edgeId: EdgeId } }
   // IMAGE-LAYERS-01: 그림 레이어의 합치는 방식·불투명도·순서(한 칸 위 +1 / 아래 −1)
@@ -263,6 +264,7 @@ function applyOp(ctx: Ctx, op: Op): void {
     case 'node.js.set': return setJs(ctx, op)
     case 'node.wek.set': return setWek(ctx, op)
     case 'blend.edit': { const n = requireNode(ctx, op.args.nodeId), bad = blendOpProblem(n, op.args); if (bad) fail('invalid-op', `Blender 장면: ${bad}`); n.blend!.edits.push(structuredClone({ edit: op.args.edit, inverse: op.args.inverse })); write(ctx, ['node.code', op.args.nodeId]); ctx.expanded.push(op); return }
+    case 'blend.links': { const n = requireNode(ctx, op.args.nodeId), bad = blendLinksOpProblem(n, op.args); if (bad) fail('invalid-op', `Blender 잇기: ${bad}`); if (op.args.links === null) delete n.blend!.links; else n.blend!.links = structuredClone(op.args.links); write(ctx, ['node.code', op.args.nodeId]); ctx.expanded.push(op); return }
     case 'edge.connect': return connect(ctx, op)
     case 'edge.disconnect': return disconnect(ctx, op)
     case 'edge.layer.set': return setLayer(ctx, op)
@@ -592,6 +594,7 @@ function parseOp(raw: unknown, at: string): Op {
     }
     case 'node.wek.set': return { type: 'node.wek.set', args: { nodeId: id('nodeId'), wek: arg('wek') as WekSpec } }
     case 'blend.edit': return { type: 'blend.edit', args: { nodeId: id('nodeId'), edit: cloneJson(arg('edit')) as BlendEditArgs['edit'], inverse: cloneJson(arg('inverse')) as BlendEditArgs['inverse'] } }
+    case 'blend.links': return { type: 'blend.links', args: { nodeId: id('nodeId'), links: arg('links') === null ? null : cloneJson(arg('links')) as BlendLinksArgs['links'] } }
     case 'node.rename': {
       const label = arg('label')
       if (typeof label !== 'string') fail('invalid-op', `${at}.args.label must be a string`)
