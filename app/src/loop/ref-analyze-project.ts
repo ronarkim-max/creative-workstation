@@ -6,6 +6,8 @@
  * - TouchDesigner(.toe)·Blender(.blend): 공개 형식 근거가 없어 파일만으로는 읽지 않는다(toe-source.ts · blend-source.ts 머리말 — 실앱 안에서 읽는 길만 있음).
  *   deps.external이 있으면(앱이 켜져 있어 기존 원리 읽기 길로 받을 수 있을 때) 그 답을 쓰고, 없으면 파일별 이유와 함께 'unsupported'.
  */
+import { blendEvidence } from './ref-analyze-blend.ts'
+import type { BlendScene } from './blend-sidecar.ts'
 import type { AnalysisStatus, Evidence, ProjectFormat, RefAttachment } from './ref-evidence.ts'
 import { parseProject } from '../model/format.ts'
 import { intakeMaxpat } from './maxpat-capability.ts'
@@ -113,6 +115,11 @@ export function maxEvidence(an: MaxpatAnalysis, a: RefAttachment): AnalysisStatu
 export interface ProjectDeps {
   /** TD·Blender 앱이 켜져 있을 때 기존 원리 읽기 길로 받은 결과(없으면 파일만으로는 못 읽음) */
   external?: (format: 'td' | 'blender', file: Blob, a: RefAttachment, signal: AbortSignal) => Promise<AnalysisStatus | null>
+  /**
+   * BLEND-EMBED-01(#112): 앱에 넣은 Blender 실행기(헤드리스 사이드카)로 .blend를 읽음 — 실행기가 없거나 못 읽으면 null(→ 아래 이유).
+   * 읽기만(원본 그대로 · 파일 안 Python 자동 실행 끔). 결과는 ref-analyze-blend.ts blendEvidence로 근거가 됨.
+   */
+  blend?: (file: Blob, a: RefAttachment, signal: AbortSignal) => Promise<BlendScene | null>
 }
 
 export const PROJECT_MAX_CHARS = 4_000_000
@@ -121,9 +128,14 @@ export async function analyzeProject(file: Blob, a: RefAttachment, signal: Abort
   const fmt = formatOf(a.name, a.format)
   if (fmt === 'td' || fmt === 'blender') {
     const app = fmt === 'td' ? 'TouchDesigner' : 'Blender', ext = fmt === 'td' ? '.toe' : '.blend'
+    if (fmt === 'blender' && deps.blend) {
+      const scene = await deps.blend(file, a, signal)
+      if (signal.aborted) throw new DOMException('취소됨', 'AbortError')
+      if (scene) return blendEvidence(scene, a)
+    }
     const got = deps.external ? await deps.external(fmt, file, a, signal) : null
     if (got) return got
-    return { state: 'unsupported', why: `${ext}는 공개된 파일 형식 근거가 없어 파일만으로는 읽지 않아요 — ${app}에서 열어 두면 기존 원리 읽기(실앱 안 읽기 전용 분석)로 받을 수 있어요` }
+    return { state: 'unsupported', why: `${ext}는 공개된 파일 형식 근거가 없어 파일만으로는 읽지 않아요 — ${app}에서 열어 두면 기존 원리 읽기(실앱 안 읽기 전용 분석)로 받을 수 있어요${fmt === 'blender' ? ' · 앱에 넣은 Blender 실행기가 있으면 그것으로 읽어요(이 실행본에는 없음)' : ''}` }
   }
   if (fmt === 'other') return { state: 'unsupported', why: `모르는 프로젝트 형식(${a.name}) — 르네트테이블(.cw.json)·Max(.maxpat)만 파일로 읽어요` }
   if (file.size > PROJECT_MAX_CHARS * 4) return { state: 'failed', why: `파일이 너무 큼(${Math.round(file.size / 1e6)}MB)` }
