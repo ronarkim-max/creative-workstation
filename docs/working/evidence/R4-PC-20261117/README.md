@@ -15,3 +15,9 @@
 - device-log-2026-11-17T00-32-49-556Z.jsonl calls=69 kept=4
 - device-log-2026-11-17T00-34-58-163Z.jsonl calls=33 kept=4
 - device-log-2026-11-17T00-36-00-402Z.jsonl calls=38065 kept=9
+
+## 11-18 이어받은 뒤 더한 것
+- `out-first/library-partial*.json` — 첫 partial 시험 기록(키트가 library.json을 BOM 붙여 써서 앱이 "읽을 수 없음"으로 봄 → CW-203 FAIL로 찍혔던 것). 키트 결함(앱 결함 아님)이라 고친 뒤 다시 잼.
+- `out/library-partial*.json` · `out/device-log-2026-11-17T21-49-27-198Z.jsonl` — 고친 `library.ps1`로 다시 잰 partial: 목록 열림 · 빠진 것 1 · library.json 그대로(해시 같음). `win-verdict-2.*`가 그 뒤 판정.
+- `device-run-20261116/` — 같은 PC에서 11-16에 **다른 실행본(CORE-e53163a)** 으로 남겨진 device-kit 기록을 읽기만 해 옮긴 것(이 실측이 잰 것이 아님 — 그 실행본·그 날의 기록). `cw:blender-to-td` 호출 줄(57,321)만 뺌 — 판정 출력 같음 확인. `device-verdict-1.*`가 판정.
+- 못 잰 것: CW-207 가짜 연결(-Impostor) — 포트 7421을 11-16 실행본 창이 계속 쥐고 있고, 그 창을 닫는 일은 허락 범위 밖이라 하지 않음.
