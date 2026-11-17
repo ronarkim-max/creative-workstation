@@ -1,0 +1,94 @@
+/** BLEND-EMBED-01(#112) 앱 ↔ 사이드카 동기화: 가져오기·편집·Undo 역적용·늦은 답 버리기·다시 열기. 등급: unit + 가짜 사이드카(진짜 Blender 아님). */
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createDocumentStore, type DocumentStore } from '../model/history.ts'
+import { createSeedProject } from '../model/seed.ts'
+import { isBlendNode } from '../model/blend.ts'
+import { installFakeBlend } from '../test/fake-blend-sidecar.ts'
+import { blendSync, dispatchBlendEdit, importBlendScene } from './blend-client.ts'
+import { meshHash, pickObject, projectMeshes } from './blend-view.ts'
+
+type Fake = { log: { type: string; edits?: unknown[] }[] }
+const fake = () => (globalThis as unknown as { __fakeBlend: Fake }).__fakeBlend
+const settle = async (id: string) => { for (let i = 0; i < 200; i++) { const l = blendSync.live(id); if (l?.state === 'ready' || l?.state === 'error') { await new Promise((r) => setTimeout(r, 0)); const again = blendSync.live(id); if (again?.state === 'ready' || again?.state === 'error') return again } await new Promise((r) => setTimeout(r, 5)) } return blendSync.live(id) }
+const ref = { object: 'Tree', modifier: 'GeometryNodes', group: 'Branch' }
+const grid = { node: 'Grid', socket: 'Mesh', dir: 'out' as const, index: 0 }, setPos = { node: 'Set Position', socket: 'Geometry', dir: 'in' as const, index: 0 }
+
+async function imported(opts = {}): Promise<{ store: DocumentStore; id: string }> {
+  installFakeBlend(opts)
+  const store = createDocumentStore(createSeedProject())
+  const r = await importBlendScene(store)
+  if (r.ok !== true) throw new Error(JSON.stringify(r))
+  blendSync.update(store.getSnapshot().document)
+  await settle(r.nodeId)
+  return { store, id: r.nodeId }
+}
+const sync = async (store: DocumentStore, id: string) => { blendSync.update(store.getSnapshot().document); return settle(id) }
+
+describe('blend client', () => {
+  beforeEach(() => blendSync.reset())
+  afterEach(() => { delete (globalThis as { creativeConnections?: unknown }).creativeConnections })
+
+  it('import adds one scene node (one undo step) with exposed params and evaluates the real mesh', async () => {
+    const { store, id } = await imported({ withMissing: true })
+    const n = store.getSnapshot().document.composition.nodes[id]
+    expect(isBlendNode(n) && n.blend.asset).toMatchObject({ copy: 'blend/tree-bbbbbbbb.blend', source: { name: 'tree.blend' } })
+    expect(n?.params.map((p) => p.id)).toEqual(['gn:Tree:Spread'])
+    const live = blendSync.live(id)!
+    expect(live.state).toBe('ready'); expect(live.shaMatches).toBe(true); expect(live.scene?.missing).toEqual(['textures/bark.png'])
+    expect(live.meshes[0]!.indices).toHaveLength(18)
+    store.undo(); expect(store.getSnapshot().document.composition.nodes[id]).toBeUndefined()
+  })
+
+  it('value edit, unlink, then Undo×2 sends exact inverses in reverse and the mesh comes back', async () => {
+    const { store, id } = await imported()
+    const h0 = meshHash(blendSync.live(id)!.meshes)
+    expect(dispatchBlendEdit(store, id, { op: 'set-input', ref, node: 'Grid', socket: 0, value: 4 }, { op: 'set-input', ref, node: 'Grid', socket: 0, value: 2 }, 'v').ok).toBe(true)
+    const h1 = meshHash((await sync(store, id))!.meshes); expect(h1).not.toBe(h0)
+    expect(dispatchBlendEdit(store, id, { op: 'unlink', ref, from: grid, to: setPos }, { op: 'link', ref, from: grid, to: setPos }, 'u').ok).toBe(true)
+    const l2 = (await sync(store, id))!; expect(meshHash(l2.meshes)).not.toBe(h1); expect(l2.meshes[0]!.indices).toHaveLength(3)
+    const before = fake().log.length
+    store.undo(); await sync(store, id); store.undo()
+    const back = (await sync(store, id))!
+    expect(meshHash(back.meshes)).toBe(h0)
+    const edits = fake().log.slice(before).filter((r) => r.type === 'edit').flatMap((r) => r.edits ?? []) as { op: string }[]
+    expect(edits.filter((e) => e.op !== 'set-interface').map((e) => e.op)).toEqual(['link', 'set-input'])
+    expect(fake().log.slice(before).some((r) => r.type === 'open')).toBe(false) // 되돌리기는 다시 열기 없이 역명령만
+  })
+
+  it('exposed input (param.set) is sent as set-interface, not journaled', async () => {
+    const { store, id } = await imported()
+    const h0 = meshHash(blendSync.live(id)!.meshes)
+    store.dispatch({ id: 'p', label: 'p', origin: 'user', ops: [{ type: 'param.set', args: { nodeId: id, paramId: 'gn:Tree:Spread', base: 1.5 } }] })
+    expect(meshHash((await sync(store, id))!.meshes)).not.toBe(h0)
+    const n = store.getSnapshot().document.composition.nodes[id]
+    expect(isBlendNode(n) && n.blend.edits).toEqual([])
+  })
+
+  it('drops a late (older generation) reply and re-syncs by reopening', async () => {
+    const { store, id } = await imported({ staleOnce: true })
+    const live = blendSync.live(id)!
+    expect(live.stale).toBe(1); expect(live.state).toBe('ready'); expect(live.meshes[0]!.indices).toHaveLength(18)
+    expect(fake().log.filter((r) => r.type === 'open').length).toBeGreaterThanOrEqual(2)
+    void store
+  })
+
+  it('reopened document (fresh client) replays the journal on the pristine copy', async () => {
+    const { store, id } = await imported()
+    dispatchBlendEdit(store, id, { op: 'set-input', ref, node: 'Grid', socket: 0, value: 4 }, { op: 'set-input', ref, node: 'Grid', socket: 0, value: 2 }, 'v')
+    const h1 = meshHash((await sync(store, id))!.meshes)
+    blendSync.reset()
+    const again = createDocumentStore(store.getSnapshot().document)
+    expect(meshHash((await sync(again, id))!.meshes)).toBe(h1)
+    const last = fake().log.filter((r) => r.type === 'open' || r.type === 'edit').slice(-2).map((r) => r.type)
+    expect(last).toEqual(['open', 'edit'])
+  })
+
+  it('viewport: projects triangles back-to-front and picks the object under a point', () => {
+    const m = { object: 'Tree', positions: [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0, 0, 0, 1], indices: [0, 2, 1, 0, 3, 2, 0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4] }
+    const tris = projectMeshes([m], 360, 240)
+    expect(tris).toHaveLength(6)
+    for (let i = 1; i < tris.length; i++) expect(tris[i - 1]!.depth).toBeGreaterThanOrEqual(tris[i]!.depth)
+    expect(pickObject(tris, 180, 120)).toBe('Tree')
+    expect(pickObject(tris, 2, 2)).toBeNull()
+  })
+})

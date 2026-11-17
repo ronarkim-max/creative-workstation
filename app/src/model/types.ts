@@ -1,4 +1,5 @@
 import type { WekSpec } from './wek.ts'
+import type { BlendSpec } from './blend.ts'
 /**
  * 작품 상태 모델 (UI-001-T03-1, T03-2). React·DOM에 의존하지 않는 순수 TypeScript.
  * 작품 데이터(Composition) / 배치(EditorLayout) / 작업공간(WorkspaceState)을 분리한다.
@@ -181,6 +182,8 @@ export interface GraphNode {
   js?: { source: string }
   /** WEK-01: 배운 대응(Wekinator식) — 예·학습 방식·학습 결과(가중치)를 작품 안 숫자로(model/wek.ts). kind 'mapper'에서만 */
   wek?: WekSpec
+  /** BLEND-EMBED-01(#112): 내장 Blender 장면 — 사본 칸 + 편집 기록(model/blend.ts). kind 'visual'에서만 */
+  blend?: BlendSpec
 }
 
 export type ExternalBinding =

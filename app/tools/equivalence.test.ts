@@ -16,6 +16,7 @@ import { applyProposal, createProposal, parseProject, serializeProject } from '.
 import type { Edge, GraphNode, LinkRoute } from '../src/model/types.ts'
 import { exprNode } from '../src/loop/templates.ts'
 import { jsBoxNode } from '../src/loop/js-box.ts'
+import { blendSceneNode } from '../src/model/blend.ts'
 import { wekNode, wekRecord, wekTrained, wekDefault } from '../src/loop/wek-learn.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'cw-equiv-'))
@@ -49,6 +50,10 @@ const VALID: Record<OpType, Op[]> = {
   'node.js.set': [
     { type: 'node.add', args: { node: jsBoxNode('node-js-eq'), position: { x: 0, y: 560 } } },
     { type: 'node.js.set', args: { nodeId: 'node-js-eq', source: 'const step = (x) => x * 2' } },
+  ],
+  'blend.edit': [ // #112 내장 Blender 장면 노드 + GN 그룹 안 소켓 값 하나 바꾸기(되돌리는 짝 함께)
+    { type: 'node.add', args: { node: blendSceneNode('node-blend-eq', { copy: 'blend-copies/eq.blend', source: { name: 'eq.blend', sha256: 'a'.repeat(64) }, blenderVersion: '4.5.0' }, [{ ref: { object: 'Tree', modifier: 'GeometryNodes', group: 'Branch' }, iface: [{ name: 'Spread', index: 1, type: 'FLOAT', dir: 'in', value: 0.5, min: 0, max: 2 }] }], ['Tree']), position: { x: 0, y: 700 } } },
+    { type: 'blend.edit', args: { nodeId: 'node-blend-eq', edit: { op: 'set-input', ref: { object: 'Tree', modifier: 'GeometryNodes', group: 'Branch' }, node: 'Math', socket: 1, value: 0.7 }, inverse: { op: 'set-input', ref: { object: 'Tree', modifier: 'GeometryNodes', group: 'Branch' }, node: 'Math', socket: 1, value: 0.2 } } },
   ],
   'node.wek.set': [
     { type: 'node.add', args: { node: wekNode('node-wek-eq'), position: { x: 0, y: 620 } } },

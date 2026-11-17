@@ -1,6 +1,19 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## BLEND-EMBED-01(#112) 갈래 B — 앱 안 내장 Blender: 가져오기·뷰포트·GN 그룹 직접 편집·Undo·저장·렌더 (브랜치 `claude/blend-app`)
+사용자 원문(11-17 08:52): "…`.blend`를 가져와 결과 화면의 물체를 클릭하면 실제 Geometry Nodes 그룹 내부를 열고, 노드 값과 소켓 연결을 직접 바꿔서 결과가 달라지는 걸 확인 … 가져오기 → 내부 노드 편집 → 음악과 양방향 연결 → Undo → 저장·재열기 → 최종 렌더까지".
+- 읽은 원문: Issue #112 본문 전체 · 공통 계약 `loop/blend-sidecar.ts`(바꾸지 않음) · model/commands·history(travel)·format·types · structure-area·edit-tabs·td-structure(structureTabRequest)·maxpat-file-taker(maxFileTab) · external-panel · result-stage children · form3d(project3d) · tools/arch.ts 층 규칙 · desktop/ipc-parity(elsewhere 규칙).
+- 작품 모양(`model/blend.ts`): 노드 `blend = { asset(앱 관리 사본 상대 경로·원본 이름·sha256), edits[{edit, inverse}], exposed }`. **기록 = 진실**: 사본은 늘 처음 그대로, 다시 열면 사본 열기 + 기록 재적용. 노출 GN 숫자 입력 → 노드 값(param)·제어 입력 포트 `gn:<물체>:<입력>`, 3D 측정 → 출력 포트 `m:<물체>:<측정>`. 계약 형식은 층 규칙 때문에 model에 다시 적고, `app/blend-client.ts`의 `BlendContractCheck`가 컴파일 때 정본과 같음을 확인.
+- 명령 `blend.edit`(편집 하나 = 실행 취소 한 칸 · 되돌리는 짝 모양 검사 · 기록 상한 5000) — CLI(cw capabilities)·등가 시험·op-help 목록 갱신.
+- 동기화(`app/blend-client.ts` NodeSync): syncPlan — 늘어남 → 새 편집만 · 줄어듦(Undo) → 빠진 편집의 되돌리기를 거꾸로(다시 열기 없음) · 갈림 → 다시 열고 재적용. 모든 요청에 세대(gen), 늦은 답은 버리고(stale 셈) 다음 차례는 다시 열어 맞춤(연달아 최대 2번). 차례는 하나씩·겹친 요청은 합침. 모두 메인 스레드 비동기 — 소리 처리기는 기다리지 않음.
+- 화면: 결과 화면 오른쪽 아래 내장 뷰포트(`blend-stage.tsx` · Canvas 2D 화가 순서 · 평가 메시 그대로) → 물체 클릭(또는 물체 단추) → '세부 수정' → 구조 보기 '내장 Blender · Geometry Nodes' 탭(`blend-gn-editor.tsx`): 지문 같음/다름 · 평가 ms · 확인 못 한 것(없음/지원 안 함) · 노출 입력 슬라이더(param.set) · 노드 그래프(Blender 위치 그대로 · 출력→입력 끌어 잇기) · 노드 값 칸 · 연결 끊기 · 키보드 잇기(고르기 두 개) · 최종 렌더. 계산 중에는 편집을 막음(되돌리는 짝을 오래된 값으로 만들지 않게). 이미 이어진 입력에 잇기는 거절("먼저 끊기") — 되돌리기 한 번이 정확하도록.
+- 가져오기: 외부 연결 칸 'Blender 장면 가져오기(.blend)' → `blendImport`(사본) → open·read → 노드 하나 추가(실행 취소 한 칸).
+- 다리 이름(갈래 A가 preload에서 맞출 것 · 형식 정본 `app/blend-client.ts` BlendBridge): `blendStatus`(cw:blend-status) · `blendImport`(cw:blend-import) · `blendRequest`(cw:blend-request) · `blendRenderImage`(cw:blend-render-image). connections.ts에 넣지 않았으므로 ipc-parity의 `elsewhere`에 이 네 이름 → `app/src/app/blend-client.ts`를 더해야 함(통합 때).
+- 시험: 단위 12(model/blend.test.ts 6 · app/blend-client.test.ts 6 — 가짜 사이드카 `src/test/fake-blend-sidecar.ts`) · e2e 1(blend-embed.spec.ts: 가져오기 → 클릭 → GN 탭 → 값 → 메시 바뀜 → 끊기 → 바뀜 → 키보드 잇기 → 실행 취소×3 → 처음 메시 → 저장·다시 열기 → 같은 메시·지문 같음 → 렌더) · maxpat-file·app-run-tabs e2e·arch(층 위반 0)·tsc·oxlint 통과. 등급: **가짜 사이드카**(진짜 Blender 아님) — 진짜 내장 Blender로 같은 길은 갈래 A·통합 검증 몫. 화면은 스크린샷으로 직접 봄(저장소에 넣지 않음).
+- 남은 것: 사이드카 하나당 열린 장면 하나 가정(장면 노드 둘 이상이면 번갈아 다시 엶) · 측정 포트 → 음악 값 흐름·`blendSync.drive`(박 → GN 입력) 호출은 갈래 C · 버전 병합(merge.ts)은 blend 칸을 노드 통째로 다룸(편집 기록 단위 병합 아님) · 진짜 Blender·Windows 미검증.
+- Philosophy fit: 결과 화면에서 실제 생성 구조(GN 노드·소켓)까지 들어가 직접·정밀하게 고침(값·연결) — 직접 편집 자유·정직한 추출을 넓힘. 원본은 읽기만(사본 + 기록), Undo/Redo/다시 열기가 같은 기록으로 맞음. 줄인 것 없음.
+
 ## REF-ATTACH-01(#111) 갈래 B — 참고 자료 분석(사진·영상·프로젝트 → 근거) (브랜치 `claude/ref-analyze`)
 사용자 원문(11-17 08:24): "글과 함께 사진·영상·기존 프로젝트를 여러 개 첨부하면, AI가 각 자료의 실제 내용을 참고해서 새 작품 초안을 만들게 해줘 … '사진의 색감은 입자에, 영상 4~10초의 떨림은 리듬에, Max 패치의 변조 구조는 소리에 써줘'가 한 요청에서 돼야 해."
 - 읽은 원문: Issue #111 본문 전체 · 공통 계약 `ref-evidence.ts` · maxpat-analyze/maxpat-source/maxpat-capability/maxpat-candidates 머리말·형 · toe-source·blend-source 머리말 · model/format·types(Project) · vite.config CSP·tools/csp.test.

@@ -1,0 +1,200 @@
+/**
+ * BLEND-EMBED-01(#112) 앱 ↔ 내장 Blender 사이드카. 사용자 원문(2026-11-17 08:52): "사용자가 Blender를 따로 설치하거나 창을 열지 않아도
+ * 우리 앱 안에서 3D 장면을 열고 편집 … 3D 계산이 늦어져도 오디오가 계속 도는지 확인".
+ *
+ * 다리 이름(데스크톱 갈래 A가 preload에서 여는 이름 — 이 파일의 BlendBridge가 형식 정본):
+ *   blendStatus()               → { state: 'ready' | 'starting' | 'missing' | 'error', version?, why? }   (IPC cw:blend-status)
+ *   blendImport()               → 사람이 고른 .blend를 앱 관리 폴더에 **사본**으로 · { status: 'ok', copy, source:{name,sha256}, blenderVersion } | { status: 'cancel' } | { status: 'error', why }   (cw:blend-import)
+ *   blendRequest(req)           → SidecarRequest 하나 → SidecarReply(blend-sidecar.ts)   (cw:blend-request)
+ *   blendRenderImage(out)       → 렌더 결과 그림(data:image/png) — out은 사이드카가 답한 앱 관리 폴더 안 이름   (cw:blend-render-image)
+ * 화면 형식(connections.ts CreativeConnections)에 넣지 않는다 — 이 파일이 제 형식으로 부름(ipc-parity의 'elsewhere' 규칙: `\bname\?:`).
+ *
+ * 동기화 원칙: 작품 기록(model/blend.ts) = 진실. 사이드카는 사본 열기 + 기록 다시 적용으로 늘 맞춘다(syncPlan).
+ * 모든 답에 세대(gen)를 실어 보내고, 지금 세대보다 오래된 답(늦은 평가)은 버린다 — 최신 장면을 덮지 않음.
+ * 소리 처리와 무관: 이 모든 일은 메인 스레드의 비동기 약속(await)일 뿐, 소리 처리기(AudioWorklet)는 기다리지 않는다.
+ */
+import type { BlendAsset, BlendScene, EvaluatedMesh, Gen, GnGroupInterface, GnRef, Measure, SidecarEdit, SidecarReply, SidecarRequest } from '../loop/blend-sidecar.ts'
+import { isCurrent } from '../loop/blend-sidecar.ts'
+import { BLEND_MEASURES, blendSceneNode, interfaceEdits, isBlendNode, syncPlan, type BlendJournalEntry, type BlendSpec } from '../model/blend.ts'
+import type { GraphNode, NodeId, Project } from '../model/types.ts'
+import type { DocumentStore } from '../model/history.ts'
+
+export type BlendStatusReply = { state: 'ready' | 'starting' | 'missing' | 'error'; version?: string; why?: string }
+export type BlendImportReply = { status: 'ok'; copy: string; source: { name: string; sha256: string }; blenderVersion: string } | { status: 'cancel' } | { status: 'error'; why: string }
+export interface BlendBridge {
+  blendStatus?: () => Promise<BlendStatusReply>
+  blendImport?: () => Promise<BlendImportReply>
+  blendRequest?: (req: SidecarRequest) => Promise<SidecarReply>
+  blendRenderImage?: (out: string) => Promise<string>
+}
+export const blendBridge = (): BlendBridge | null => {
+  const c = (globalThis as unknown as { creativeConnections?: BlendBridge }).creativeConnections
+  return c?.blendRequest ? c : null
+}
+
+/** 노드마다 사이드카와 맞춘 상태(화면이 읽음) */
+export interface BlendLive {
+  nodeId: NodeId
+  state: 'idle' | 'opening' | 'busy' | 'ready' | 'error'
+  scene: BlendScene | null
+  meshes: EvaluatedMesh[]
+  measures: Measure[]
+  /** 지난 평가에 걸린 시간(사이드카가 잰 ms) */
+  evalMs: number | null
+  /** 원본 지문과 연 사본이 같은가(다시 열 때 보여 줌) */
+  shaMatches: boolean | null
+  error: string | null
+  /** 버린 늦은 답 수(시험·화면) */
+  stale: number
+  /** 화면이 그린 메시 세대(평가 몇 번째인가) */
+  evalSeq: number
+  render: { url: string; ms: number } | null
+}
+
+/** 요청 몸(번호·세대는 여기서 붙임) */
+type ReqBody = SidecarRequest extends infer R ? R extends unknown ? Omit<R, 'id' | 'gen'> : never : never
+type OkReply = Extract<SidecarReply, { ok: true }>
+const MEASURE_SET: Measure['name'][] = [...BLEND_MEASURES]
+let reqId = 0
+
+class NodeSync {
+  live: BlendLive
+  sentCopy: string | null = null
+  sent: BlendJournalEntry[] = []
+  sentIface = new Map<string, number>()
+  driven = new Map<string, number>()
+  seq = 0
+  running: Promise<void> | null = null
+  dirty = false
+  /** 늦은 답 뒤 다시 맞추기(연달아 최대 2번 — 끝없이 돌지 않음) */
+  retries = 0
+  want: { node: GraphNode & { blend: BlendSpec } } | null = null
+  emit: () => void
+  constructor(nodeId: NodeId, emit: () => void) {
+    this.emit = emit
+    this.live = { nodeId, state: 'idle', scene: null, meshes: [], measures: [], evalMs: null, shaMatches: null, error: null, stale: 0, evalSeq: 0, render: null }
+  }
+  set(p: Partial<BlendLive>) { this.live = { ...this.live, ...p }; this.emit() }
+  gen(): Gen { return { work: this.live.nodeId, seq: this.seq } }
+  async ask(b: BlendBridge, body: ReqBody, gen = this.gen()): Promise<OkReply | null> {
+    const req = { ...body, id: ++reqId, gen } as SidecarRequest
+    let r: SidecarReply
+    try { r = await b.blendRequest!(req) } catch (e) { this.sentCopy = null; this.set({ state: 'error', error: e instanceof Error ? e.message : String(e) }); return null }
+    // 늦은 답 — 최신 장면을 덮지 않음. 사이드카가 그 일을 했는지 모르므로 다음 차례는 사본을 다시 열고 기록을 처음부터(어긋남 없음)
+    if (!isCurrent(r, this.gen())) { this.sentCopy = null; if (this.retries++ < 2) this.dirty = true; this.set({ stale: this.live.stale + 1 }); return null }
+    if (!r.ok) { this.sentCopy = null; this.set({ state: 'error', error: `${r.code}: ${r.error}` }); return null }
+    return r
+  }
+  schedule(node: GraphNode & { blend: BlendSpec }, b: BlendBridge) {
+    this.want = { node }; this.dirty = true
+    if (!this.running) this.running = this.loop(b).finally(() => { this.running = null })
+  }
+  private async loop(b: BlendBridge) {
+    while (this.dirty && this.want) { this.dirty = false; await this.round(b, this.want.node) }
+  }
+  private async round(b: BlendBridge, node: GraphNode & { blend: BlendSpec }) {
+    this.seq++
+    const spec = node.blend
+    let plan = syncPlan(this.sent, spec.edits)
+    if (this.sentCopy !== spec.asset.copy) plan = { kind: 'reopen', edits: spec.edits.map((e) => e.edit) }
+    if (plan.kind === 'reopen') {
+      this.set({ state: 'opening', error: null })
+      if (!await this.ask(b, { type: 'open', path: spec.asset.copy })) return
+      this.sentCopy = spec.asset.copy; this.sent = []; this.sentIface.clear()
+    } else this.set({ state: 'busy', error: null })
+    const edits: SidecarEdit[] = plan.kind === 'none' ? [] : plan.edits
+    const iface = interfaceEdits(node, (pid) => this.driven.get(pid) ?? node.params.find((p) => p.id === pid)?.base ?? 0)
+      .filter((e) => e.op === 'set-interface' && this.sentIface.get(e.input + '\u0000' + e.ref.object) !== e.value)
+    if (edits.length || iface.length) {
+      if (!await this.ask(b, { type: 'edit', edits: [...edits, ...iface] })) return
+      this.sent = structuredClone(spec.edits)
+      for (const e of iface) if (e.op === 'set-interface') this.sentIface.set(e.input + '\u0000' + e.ref.object, e.value as number)
+    }
+    const sc = await this.ask(b, { type: 'read' })
+    if (!sc || sc.type !== 'scene') return
+    const ev = await this.ask(b, { type: 'evaluate', measures: MEASURE_SET })
+    if (!ev || ev.type !== 'evaluated') return
+    this.retries = 0
+    this.set({ state: 'ready', scene: sc.scene, shaMatches: sc.scene.file.sha256 === spec.asset.source.sha256, meshes: ev.meshes, measures: ev.measures, evalMs: ev.ms, evalSeq: this.live.evalSeq + 1 })
+  }
+}
+
+const nodes = new Map<NodeId, NodeSync>()
+const listeners = new Set<() => void>()
+let version = 0
+const emit = () => { version++; listeners.forEach((f) => f()) }
+const sync = (id: NodeId) => { let s = nodes.get(id); if (!s) { s = new NodeSync(id, emit); nodes.set(id, s) } return s }
+
+export const blendSync = {
+  subscribe(f: () => void) { listeners.add(f); return () => { listeners.delete(f) } },
+  version: () => version,
+  live: (id: NodeId): BlendLive | null => nodes.get(id)?.live ?? null,
+  /** 작품이 바뀔 때마다 부름 — 바뀐 내장 장면만 사이드카와 맞춤(기록이 같으면 아무것도 안 보냄) */
+  update(p: Project) {
+    const b = blendBridge(); if (!b) return
+    for (const id of p.composition.nodeOrder) {
+      const n = p.composition.nodes[id]
+      if (!isBlendNode(n)) continue
+      const s = sync(id)
+      const same = s.sentCopy === n.blend.asset.copy && syncPlan(s.sent, n.blend.edits).kind === 'none' && n.blend.exposed.every((x) => s.sentIface.get(x.input + '\u0000' + x.ref.object) === (s.driven.get(x.param) ?? n.params.find((q) => q.id === x.param)?.base))
+      if (same && s.live.state === 'ready') continue
+      if (same && (s.live.state === 'busy' || s.live.state === 'opening')) continue
+      s.schedule(n, b)
+    }
+  },
+  /** 매체 잇기 갈래가 부름: 노출 입력을 작품 값과 따로 실시간으로 움직임(박 → GN 입력). 작품 기록은 바꾸지 않음 */
+  drive(p: Project, nodeId: NodeId, paramId: string, value: number) {
+    const n = p.composition.nodes[nodeId], b = blendBridge(); if (!b || !isBlendNode(n)) return
+    const s = sync(nodeId); s.driven.set(paramId, value); s.schedule(n, b)
+  },
+  /** 최종 렌더 한 장 — 지금 작품 상태 그대로(사이드카가 앱 관리 폴더에 씀) */
+  async render(nodeId: NodeId, width = 960, height = 540): Promise<string | null> {
+    const b = blendBridge(), s = nodes.get(nodeId); if (!b || !s) return null
+    const r = await s.ask(b, { type: 'render', out: `render-${nodeId}-${Date.now()}.png`, width, height, samples: 16 })
+    if (!r || r.type !== 'rendered') return null
+    const url = b.blendRenderImage ? await b.blendRenderImage(r.out) : null
+    if (url) s.set({ render: { url, ms: r.ms } })
+    return url
+  },
+  /** 시험용 */
+  reset() { nodes.clear(); emit() },
+}
+
+/** 가져오기: 사람이 고른 .blend → 앱 관리 사본 → 사이드카로 읽기 → 작품에 '내장 Blender 장면' 노드 하나(한 번의 실행 취소) */
+export async function importBlendScene(store: DocumentStore, position = { x: 80, y: 1200 }): Promise<{ ok: true; nodeId: NodeId; missing: string[]; unsupported: string[] } | { ok: false; why: string } | { ok: 'cancel' }> {
+  const b = blendBridge()
+  if (!b?.blendImport) return { ok: false, why: '이 실행본에는 내장 Blender가 없어요(데스크톱 앱에서만)' }
+  const imp = await b.blendImport()
+  if (imp.status === 'cancel') return { ok: 'cancel' }
+  if (imp.status === 'error') return { ok: false, why: imp.why }
+  const asset: BlendAsset = { copy: imp.copy, source: imp.source, blenderVersion: imp.blenderVersion }
+  const id = `node-blend-${imp.source.sha256.slice(0, 8)}-${Date.now().toString(36)}`
+  const gen = { work: id, seq: 0 }
+  const open = await b.blendRequest!({ id: ++reqId, gen, type: 'open', path: asset.copy })
+  if (!open.ok) return { ok: false, why: `사본을 못 열었어요 · ${open.error}` }
+  const read = await b.blendRequest!({ id: ++reqId, gen, type: 'read' })
+  if (!read.ok || read.type !== 'scene') return { ok: false, why: read.ok ? '장면을 못 읽었어요' : read.error }
+  const sc = read.scene
+  const groups = sc.objects.flatMap((o) => o.modifiers.filter((m) => m.group).map((m) => ({ ref: { object: o.name, modifier: m.name, group: m.group! }, iface: sc.groups.find((g) => g.name === m.group)?.interface ?? [] })))
+  const meshObjects = sc.objects.filter((o) => o.type === 'MESH').map((o) => o.name).slice(0, 8)
+  const node = blendSceneNode(id, asset, groups, meshObjects)
+  const res = store.dispatch({ id: `blend-import-${id}`, label: `Blender 장면 가져오기: ${imp.source.name}`, origin: 'user', ops: [{ type: 'node.add', args: { node, position } }] })
+  if (!res.ok) return { ok: false, why: res.error.message }
+  return { ok: true, nodeId: id, missing: sc.missing, unsupported: sc.unsupported }
+}
+
+/** 편집 하나를 작품 명령으로(되돌리는 짝은 지금 장면에서 만든다) */
+export function dispatchBlendEdit(store: DocumentStore, nodeId: NodeId, edit: SidecarEdit, inverse: SidecarEdit, label: string) {
+  return store.dispatch({ id: `blend-edit-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, label, origin: 'user', ops: [{ type: 'blend.edit', args: { nodeId, edit, inverse } }] })
+}
+
+/** 계약 맞춤 검사(컴파일 때만): model/blend.ts가 다시 적은 형식 ⇄ loop/blend-sidecar.ts 정본. 한쪽이 바뀌면 여기서 빌드가 깨진다. */
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
+export type BlendContractCheck = [
+  Same<SidecarEdit, import('../model/blend.ts').SidecarEdit>,
+  Same<BlendAsset, import('../model/blend.ts').BlendAsset>,
+  Same<GnRef, import('../model/blend.ts').GnRef>,
+  Same<GnGroupInterface, import('../model/blend.ts').GnGroupInterface>,
+  Same<Measure['name'], import('../model/blend.ts').MeasureName>,
+] extends true[] ? true : never
+export const BLEND_CONTRACT_OK: BlendContractCheck = true
