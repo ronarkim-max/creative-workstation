@@ -1025,13 +1025,23 @@ def _gn_inputs(mod):
         ident = str(getattr(sock, 'identifier', '') or '')
         entry = {'input': str(getattr(sock, 'name', ident))[:64], 'socket': str(getattr(sock, 'socket_type', getattr(sock, 'bl_socket_idname', '')) or '')[:48]}
         try:
-            getter = getattr(mod, 'get', None)
-            if getter is not None and ident:
-                value = getter(ident)
-                if value is not None:
-                    entry['value'] = _plain(value)
-                if getter(ident + '_use_attribute'):
-                    entry['attribute'] = str(getter(ident + '_attribute_name') or '')[:64]
+            props = getattr(mod, 'properties', None)
+            ins = getattr(props, 'inputs', None) if props is not None else None
+            if ins is not None and ident and hasattr(ins, ident):
+                # Blender 5.x: ID properties on the modifier are gone — mod.properties.inputs.<identifier> {type, value, attribute_name}
+                item = getattr(ins, ident)
+                if getattr(item, 'type', None) == 'ATTRIBUTE':
+                    entry['attribute'] = str(getattr(item, 'attribute_name', '') or '')[:64]
+                elif hasattr(item, 'value'):
+                    entry['value'] = _plain(item.value)
+            else:
+                getter = getattr(mod, 'get', None)
+                if getter is not None and ident:
+                    value = getter(ident)
+                    if value is not None:
+                        entry['value'] = _plain(value)
+                    if getter(ident + '_use_attribute'):
+                        entry['attribute'] = str(getter(ident + '_attribute_name') or '')[:64]
         except Exception:  # noqa: BLE001 - never fail a pick on one odd input
             pass
         out.append(entry)

@@ -162,5 +162,29 @@ class SidecarRealBlender(unittest.TestCase):
         self.assertNotEqual(heights(r[3]), heights(self.r[3]))
 
 
+@unittest.skipUnless(HAS_BPY, 'bpy(Blender 모듈)가 없음 — pip install bpy 뒤 돎')
+class BridgeGnInputsRealBlender(unittest.TestCase):
+    """blender_bridge._gn_inputs(읽기 전용 분석 — #111 .blend 근거·PK-16이 씀)가 Blender 5.x에서 모디파이어 입력 값을 실제로 읽는지.
+    5.x는 ID 속성(mod['Socket_n']) 대신 mod.properties.inputs.<identifier>.value — 고치기 전에는 value가 빠졌음."""
+
+    def test_reads_modifier_input_value(self):
+        code = (
+            "import sys, json, bpy\n"
+            f"sys.path.insert(0, {str(ROOT / 'integrations')!r})\n"
+            "import blender_bridge as b\n"
+            f"bpy.ops.wm.open_mainfile(filepath={str(ASSET)!r}, use_scripts=False)\n"
+            "mod = bpy.data.objects['Branches'].modifiers['GeometryNodes']\n"
+            "print('CWT ' + json.dumps(b._gn_inputs(mod)))\n"
+        )
+        out = subprocess.run([PY, '-c', code], capture_output=True, text=True, timeout=300)
+        line = [l for l in out.stdout.splitlines() if l.startswith('CWT ')]
+        self.assertTrue(line, out.stdout[-1500:] + out.stderr[-1500:])
+        ins = json.loads(line[0][4:])[1]  # (그룹 이름, 입력 목록)
+        spread = [i for i in ins if i['input'] == 'Spread']
+        self.assertEqual(len(spread), 1, ins)
+        self.assertIn('value', spread[0], '모디파이어 입력 값을 못 읽음(5.x properties.inputs)')
+        self.assertIsInstance(spread[0]['value'], (int, float))
+
+
 if __name__ == '__main__':
     unittest.main()
