@@ -58,6 +58,25 @@ describe('앱 → 3D(박 → GN 입력) · 3D → 음악(면적 → FM 지수)',
     const fmNow = (m: typeof music) => m.tracks.find((t) => t.id === o.trackId)!.chain.find((x) => x.id === o.moduleId)!.params.index
     expect(fmNow(perf)).toBeCloseTo(got.at(-1)!.value) // 엔진에 보낼 사본
     expect(fmNow(music)).toBe(2.5) // 작품 문서는 그대로(Undo 기록 늘리지 않음)
+    const input = links.inputs[0]!
+    if (input.source.kind !== 'step-envelope') throw new Error('missing beat source')
+    for (let beat = 0; beat < 4; beat++) {
+      input.source.chance = beat % 2
+      link.feedMusic(music, beat * MUSIC_PPQ)
+    }
+    const pattern = link.captureGateLoop(input.id, 4)
+    expect(pattern).toEqual([false, true, false, true])
+    input.source.gateLoop = pattern!
+    input.source.chance = 0
+    for (let beat = 4; beat < 8; beat++) {
+      link.feedMusic(music, beat * MUSIC_PPQ)
+      link.tick(); await c.advance(200)
+      if (beat % 2) expect(side.state.get('Spread')).toBeGreaterThan(0.6)
+      else expect(side.state.get('Spread')).toBe(input.map.outMin)
+    }
+    link.feedMusic(music, 20 * MUSIC_PPQ)
+    expect(link.captureGateLoop(input.id, 20)).toBeNull()
+
   })
 
   it('3D 답이 2초 늦어도 막히지 않음: 그사이 값은 마지막 것만 남고(coalesce) 한 번에 하나만 날아감', async () => {
