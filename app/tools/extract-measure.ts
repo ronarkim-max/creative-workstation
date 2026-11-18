@@ -55,7 +55,7 @@ export function measureSplit(seconds = 3) {
 }
 
 const FLOAT_TOL = 2e-5
-function sidecar(py: string, reqs: object[]): Record<number, any> {
+export function sidecar(py: string, reqs: object[]): Record<number, any> {
   const SIDECAR = fileURLToPath(new URL('../../integrations/blender_sidecar.py', import.meta.url))
   const r = spawnSync(py, [SIDECAR, '--stdio'], { input: reqs.map((q) => JSON.stringify(q)).join('\n') + '\n', encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: 600_000 })
   const out: Record<number, any> = {}

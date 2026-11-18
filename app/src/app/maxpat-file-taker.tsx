@@ -9,6 +9,7 @@ import { chainRecord, genOps, genRecord, maxpatCandidates, type ChainMode, type 
 import { MAXPAT_MAX_CHARS } from '../loop/maxpat-source.ts'
 import { PrincipleMapPanel } from './principle-map-panel.tsx'
 import { MaxFeedbackMoves } from './max-feedback-moves.tsx'
+import { MaxIsolatePicker } from './principle-isolate-picker.tsx'
 import { mapOfMaxpat } from '../loop/principle-map.ts'
 
 const GRADE_TEXT: Record<Evidence, string> = { SOURCE_VERIFIED: '파일에 적힘', RUNTIME_OBSERVED: '실행 중 관찰', EXPERIMENT_SUPPORTED: '실험으로 뒷받침', RECONSTRUCTED: '우리가 짜 맞춤', HYPOTHESIS: '가설', UNAVAILABLE: '모름' }
@@ -33,6 +34,8 @@ interface Read {
   analysis: MaxpatAnalysis; found: MaxpatCandidates
   /** 어디서 읽었나: 'copy' = 데스크톱이 원본 옆에 만든 분석 사본(디스크 바이트 지문 있음) · 'picked' = 이 창에서 고른 파일의 글(읽기만 — 디스크 지문 없음) */
   via: 'copy' | 'picked'; where: string; diskSha: string | null; neighbors: string[]
+  /** 읽은 글(ISOLATE-01 원리 하나만 잘라 낸 새 파일을 지을 때 씀 — 원본 파일은 건드리지 않음) */
+  text: string
 }
 
 /**
@@ -53,7 +56,7 @@ export function MaxpatFileTaker({ store, onPrinciple }: { store: DocumentStore; 
   const show = (text: string, name: string, bundle: Record<string, string>, via: Read['via'], where: string, diskSha: string | null): MaxpatAnalysis | null => {
     const r = intakeMaxpat(text, name, bundle)
     if (!r.ok) { setRead(null); setNote(`못 읽었어요: ${r.error}`); return null }
-    setRead({ analysis: r.analysis, found: maxpatCandidates(r.analysis), via, where, diskSha, neighbors: Object.keys(bundle) }); setNote('')
+    setRead({ analysis: r.analysis, found: maxpatCandidates(r.analysis), via, where, diskSha, neighbors: Object.keys(bundle), text }); setNote('')
     return r.analysis
   }
   /** 실행본: 원본 고르기 → 원본 옆 사본 → 그 사본 읽기 → 없다는 이웃 파일(추상화·poly~ 목소리·gen)을 이름으로 한 번 더 */
@@ -114,6 +117,7 @@ export function MaxpatFileTaker({ store, onPrinciple }: { store: DocumentStore; 
     {note && <p role="status" data-testid="maxpat-note">{note}</p>}
     {read && a && facts && <>
       <PrincipleMapPanel map={mapOfMaxpat(a)} />
+      <MaxIsolatePicker analysis={a} text={read.text} />
       <MaxFeedbackMoves analysis={a} store={store} />
       <p className="muted" data-testid="maxpat-where">읽은 곳: {read.where} · {a.source.appversion ? `Max ${a.source.appversion.major}.${a.source.appversion.minor}.${a.source.appversion.revision}로 저장` : 'Max 판 모름'} · 상자 {read.found.total}개 · {read.diskSha ? `원본 지문 ${short(read.diskSha)}(디스크)` : `읽은 글의 지문 ${short(a.source.sha256)}`}{read.neighbors.length ? ` · 같이 읽은 이웃 파일 ${read.neighbors.join(', ')}` : ''}</p>
       {read.found.scanned < read.found.total && <p role="status">상자가 많아 앞 {read.found.scanned}개만 살폈어요({read.found.total}개 중).</p>}

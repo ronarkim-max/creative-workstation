@@ -231,6 +231,9 @@ class Sidecar:
             inner = getattr(n, 'node_tree', None)
             if inner is not None:
                 entry['group'] = inner.name
+            fr = getattr(n, 'parent', None)
+            if fr is not None:  # ISOLATE-01: the Frame a person put this node in (its label is how they named the principle)
+                entry['frame'] = (fr.label or fr.name)[:120]
             nodes.append(entry)
         links = []
         for l in tree.links:
