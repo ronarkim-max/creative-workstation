@@ -1,0 +1,26 @@
+{
+ "ablateAllMs": 969,
+ "rows": {
+  "structure": 5,
+  "measured": 22,
+  "estimated": 0
+ },
+ "changedRows": 19,
+ "unchangedRows": 3,
+ "cross": {
+  "cause": "node:LeafGrow",
+  "picture": 0.1982,
+  "soundRmsDiff": 0.09463,
+  "text": "‘LeafGrow’을(를) 잠시 껐을 때 — 잰 뒤 처음 상태로 돌려놓았어요 · 작품·실행 취소 기록은 그대로 3D 메시가 달라짐 — Branches 면적 1.621 → 40.513 · Branches 높이 0.700 → 1.500 그림 뷰포트 칸의 19.8%가 달라짐(3456칸 중 · 모양만 — 색·재질은 보지 않음) 소리 index 5.109 → 12.000 — 한 마디(2.00초)를 그려 비교: 차이 RMS 9.46e-2(원래 1.24e-1) · 소리가 달라짐 (잇기가 이 값을 보낼 때의 소리 · 계산으로 그린 것 — 귀로 들은 것은 아님)"
+ },
+ "picks": {
+  "total": 24,
+  "correct": 24,
+  "wrong": []
+ },
+ "nestedRows": {
+  "structure": 6,
+  "measured": 10,
+  "estimated": 0
+ }
+}

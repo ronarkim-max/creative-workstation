@@ -1,0 +1,1080 @@
+{
+ "blender": "ready blend-embed-1 5.3.0",
+ "scenes": {
+  "trace-occlusion": {
+   "objects": 7,
+   "groups": [],
+   "cameras": [
+    "Cam.Front",
+    "Cam.Side",
+    "Cam.Top(직교)"
+   ],
+   "picks": [
+    {
+     "camera": "Cam.Front",
+     "why": "공 가운데를 겨눠도 앞에 벽이 있음(가려진 물체는 고를 수 없음)",
+     "expect": [
+      "Wall",
+      null
+     ],
+     "sidecar": [
+      "Wall",
+      null
+     ],
+     "app": [
+      "Wall",
+      null
+     ],
+     "ok": true
+    },
+    {
+     "camera": "Cam.Side",
+     "why": "옆에서는 공이 보임",
+     "expect": [
+      "Hidden",
+      null
+     ],
+     "sidecar": [
+      "Hidden",
+      null
+     ],
+     "app": [
+      "Hidden",
+      null
+     ],
+     "ok": true
+    },
+    {
+     "camera": "Cam.Top",
+     "why": "위(직교)에서는 공이 보임",
+     "expect": [
+      "Hidden",
+      null
+     ],
+     "sidecar": [
+      "Hidden",
+      null
+     ],
+     "app": [
+      "Hidden",
+      null
+     ],
+     "ok": true
+    },
+    {
+     "camera": "Cam.Top",
+     "why": "위에서 벽 윗면",
+     "expect": [
+      "Wall",
+      null
+     ],
+     "sidecar": [
+      "Wall",
+      null
+     ],
+     "app": [
+      "Wall",
+      null
+     ],
+     "ok": true
+    },
+    {
+     "camera": "Cam.Top",
+     "why": "바닥",
+     "expect": [
+      "Floor",
+      null
+     ],
+     "sidecar": [
+      "Floor",
+      null
+     ],
+     "app": [
+      "Floor",
+      null
+     ],
+     "ok": true
+    },
+    {
+     "camera": "Cam.Front",
+     "why": "아무것도 없는 곳(벽 오른쪽 위)",
+     "expect": [
+      null,
+      null
+     ],
+     "sidecar": [
+      null,
+      null
+     ],
+     "app": [
+      null,
+      null
+     ],
+     "ok": true
+    }
+   ],
+   "objectsTraced": {
+    "Sun": {
+     "type": "LIGHT",
+     "rowKinds": [
+      "data:Sun(structure)"
+     ],
+     "chainBefore": {
+      "structure": 1,
+      "measured": 0,
+      "estimated": 0
+     },
+     "estimated": []
+    },
+    "Floor": {
+     "type": "MESH",
+     "rowKinds": [
+      "data:Floor(structure)"
+     ],
+     "chainBefore": {
+      "structure": 1,
+      "measured": 0,
+      "estimated": 0
+     },
+     "estimated": []
+    },
+    "Wall": {
+     "type": "MESH",
+     "rowKinds": [
+      "data:Wall(structure)"
+     ],
+     "chainBefore": {
+      "structure": 1,
+      "measured": 0,
+      "estimated": 0
+     },
+     "estimated": []
+    },
+    "Hidden": {
+     "type": "MESH",
+     "rowKinds": [
+      "data:Hidden(structure)"
+     ],
+     "chainBefore": {
+      "structure": 1,
+      "measured": 0,
+      "estimated": 0
+     },
+     "estimated": []
+    },
+    "Cam.Front": {
+     "type": "CAMERA",
+     "rowKinds": [
+      "data:Cam.Front(structure)"
+     ],
+     "chainBefore": {
+      "structure": 1,
+      "measured": 0,
+      "estimated": 0
+     },
+     "estimated": []
+    },
+    "Cam.Side": {
+     "type": "CAMERA",
+     "rowKinds": [
+      "data:Cam.Side(structure)"
+     ],
+     "chainBefore": {
+      "structure": 1,
+      "measured": 0,
+      "estimated": 0
+     },
+     "estimated": []
+    },
+    "Cam.Top": {
+     "type": "CAMERA",
+     "rowKinds": [
+      "data:Cam.Top(structure)"
+     ],
+     "chainBefore": {
+      "structure": 1,
+      "measured": 0,
+      "estimated": 0
+     },
+     "estimated": []
+    }
+   },
+   "ablations": {},
+   "fileUnchanged": true
+  },
+  "trace-collection": {
+   "objects": 6,
+   "groups": [],
+   "cameras": [
+    "Cam.Main",
+    "Cam.Top(직교)"
+   ],
+   "picks": [
+    {
+     "camera": "Cam.Main",
+     "why": "왼쪽 인스턴스의 상자(앞면)",
+     "expect": [
+      "KitInstanceA",
+      "KitCube"
+     ],
+     "sidecar": [
+      "KitInstanceA",
+      "KitCube"
+     ],
+     "app": [
+      "KitInstanceA",
+      "KitCube"
+     ],
+     "ok": true
+    },
+    {
+     "camera": "Cam.Main",
+     "why": "오른쪽 인스턴스의 원뿔",
+     "expect": [
+      "KitInstanceB",
+      "KitCone"
+     ],
+     "sidecar": [
+      "KitInstanceB",
+      "KitCone"
+     ],
+     "app": [
+      "KitInstanceB",
+      "KitCone"
+     ],
+     "ok": true
+    },
+    {
+     "camera": "Cam.Top",
+     "why": "위에서 왼쪽 원뿔 꼭대기",
+     "expect": [
+      "KitInstanceA",
+      "KitCone"
+     ],
+     "sidecar": [
+      "KitInstanceA",
+      "KitCone"
+     ],
+     "app": [
+      "KitInstanceA",
+      "KitCone"
+     ],
+     "ok": true
+    },
+    {
+     "camera": "Cam.Top",
+     "why": "위에서 오른쪽 상자 윗면 모서리(원뿔 바닥 원 밖)",
+     "expect": [
+      "KitInstanceB",
+      "KitCube"
+     ],
+     "sidecar": [
+      "KitInstanceB",
+      "KitCube"
+     ],
+     "app": [
+      "KitInstanceB",
+      "KitCube"
+     ],
+     "ok": true
+    },
+    {
+     "camera": "Cam.Top",
+     "why": "가운데 바닥",
+     "expect": [
+      "Floor",
+      null
+     ],
+     "sidecar": [
+      "Floor",
+      null
+     ],
+     "app": [
+      "Floor",
+      null
+     ],
+     "ok": true
+    }
+   ],
+   "objectsTraced": {
+    "Sun": {
+     "type": "LIGHT",
+     "rowKinds": [
+      "data:Sun(structure)"
+     ],
+     "chainBefore": {
+      "structure": 1,
+      "measured": 0,
+      "estimated": 0
+     },
+     "estimated": []
+    },
+    "KitInstanceA": {
+     "type": "EMPTY",
+     "rowKinds": [
+      "instance-collection:Kit(structure)",
+      "instance-source:KitCone(measured)",
+      "instance-source:KitCube(measured)"
+     ],
+     "chainBefore": {
+      "structure": 1,
+      "measured": 2,
+      "estimated": 1
+     },
+     "estimated": [
+      "KitInstanceB → KitInstanceA: 이름이 비슷할 뿐이에요 — 구조에서 관계를 찾지 못했어요"
+     ]
+    },
+    "KitInstanceB": {
+     "type": "EMPTY",
+     "rowKinds": [
+      "instance-collection:Kit(structure)",
+      "instance-source:KitCone(measured)",
+      "instance-source:KitCube(measured)"
+     ],
+     "chainBefore": {
+      "structure": 1,
+      "measured": 2,
+      "estimated": 1
+     },
+     "estimated": [
+      "KitInstanceA → KitInstanceB: 이름이 비슷할 뿐이에요 — 구조에서 관계를 찾지 못했어요"
+     ]
+    },
+    "Floor": {
+     "type": "MESH",
+     "rowKinds": [
+      "data:Floor(structure)"
+     ],
+     "chainBefore": {
+      "structure": 1,
+      "measured": 0,
+      "estimated": 0
+     },
+     "estimated": []
+    },
+    "Cam.Main": {
+     "type": "CAMERA",
+     "rowKinds": [
+      "data:Cam.Main(structure)"
+     ],
+     "chainBefore": {
+      "structure": 1,
+      "measured": 0,
+      "estimated": 0
+     },
+     "estimated": []
+    },
+    "Cam.Top": {
+     "type": "CAMERA",
+     "rowKinds": [
+      "data:Cam.Top(structure)"
+     ],
+     "chainBefore": {
+      "structure": 1,
+      "measured": 0,
+      "estimated": 0
+     },
+     "estimated": []
+    }
+   },
+   "ablations": {},
+   "fileUnchanged": true
+  },
+  "trace-gn-instance": {
+   "objects": 7,
+   "groups": [
+    "CW_Scatter",
+    "CW_ScatterInst"
+   ],
+   "cameras": [
+    "Cam.Inst(직교)",
+    "Cam.Top(직교)",
+    "Cam.Wide"
+   ],
+   "picks": [
+    {
+     "camera": "Cam.Top",
+     "why": "격자 모서리 점에 찍힌 Seed 모양(Object Info 기본 = 모양만 가져옴 — 평가는 원본 물체를 알려 주지 않음, 구조 줄이 Seed를 가리킴)",
+     "expect": [
+      "Scatter",
+      null
+     ],
+     "sidecar": [
+      "Scatter",
+      null
+     ],
+     "app": [
+      "Scatter",
+      null
+     ],
+     "ok": true
+    },
+    {
+     "camera": "Cam.Top",
+     "why": "격자 가운데",
+     "expect": [
+      "Scatter",
+      null
+     ],
+     "sidecar": [
+      "Scatter",
+      null
+     ],
+     "app": [
+      "Scatter",
+      null
+     ],
+     "ok": true
+    },
+    {
+     "camera": "Cam.Inst",
+     "why": "Object Info 'As Instance' — 평가가 원본 Seed를 알려 줌",
+     "expect": [
+      "ScatterInst",
+      "Seed"
+     ],
+     "sidecar": [
+      "ScatterInst",
+      "Seed"
+     ],
+     "app": [
+      "ScatterInst",
+      "Seed"
+     ],
+     "ok": true
+    },
+    {
+     "camera": "Cam.Inst",
+     "why": "가운데 인스턴스",
+     "expect": [
+      "ScatterInst",
+      "Seed"
+     ],
+     "sidecar": [
+      "ScatterInst",
+      "Seed"
+     ],
+     "app": [
+      "ScatterInst",
+      "Seed"
+     ],
+     "ok": true
+    },
+    {
+     "camera": "Cam.Top",
+     "why": "인스턴스 사이 빈 곳",
+     "expect": [
+      null,
+      null
+     ],
+     "sidecar": [
+      null,
+      null
+     ],
+     "app": [
+      null,
+      null
+     ],
+     "ok": true
+    },
+    {
+     "camera": "Cam.Wide",
+     "why": "Seed 자신(인스턴스 아님)",
+     "expect": [
+      "Seed",
+      null
+     ],
+     "sidecar": [
+      "Seed",
+      null
+     ],
+     "app": [
+      "Seed",
+      null
+     ],
+     "ok": true
+    }
+   ],
+   "objectsTraced": {
+    "Sun": {
+     "type": "LIGHT",
+     "rowKinds": [
+      "data:Sun(structure)"
+     ],
+     "chainBefore": {
+      "structure": 1,
+      "measured": 0,
+      "estimated": 0
+     },
+     "estimated": []
+    },
+    "Seed": {
+     "type": "MESH",
+     "rowKinds": [
+      "data:Seed(structure)",
+      "instanced-by:ScatterInst(measured)"
+     ],
+     "chainBefore": {
+      "structure": 1,
+      "measured": 1,
+      "estimated": 0
+     },
+     "estimated": []
+    },
+    "Scatter": {
+     "type": "MESH",
+     "rowKinds": [
+      "data:Scatter(structure)",
+      "modifier:GeometryNodes(structure)",
+      "modifier-ref:Seed(structure)",
+      "instance-geometry:Scatter(measured)"
+     ],
+     "chainBefore": {
+      "structure": 14,
+      "measured": 1,
+      "estimated": 2
+     },
+     "estimated": [
+      "Seed → Scatter: 찍힌 모양 9개는 Seed의 모양일 가능성이 커요(가리키는 물체가 이것 하나) — 평가로는 확인되지 않음",
+      "ScatterInst → Scatter: 이름이 비슷할 뿐이에요 — 구조에서 관계를 찾지 못했어요"
+     ]
+    },
+    "ScatterInst": {
+     "type": "MESH",
+     "rowKinds": [
+      "data:ScatterInst(structure)",
+      "modifier:GeometryNodes(structure)",
+      "modifier-ref:Seed(structure)",
+      "instance-source:Seed(measured)"
+     ],
+     "chainBefore": {
+      "structure": 14,
+      "measured": 1,
+      "estimated": 1
+     },
+     "estimated": [
+      "Scatter → ScatterInst: 이름이 비슷할 뿐이에요 — 구조에서 관계를 찾지 못했어요"
+     ]
+    },
+    "Cam.Inst": {
+     "type": "CAMERA",
+     "rowKinds": [
+      "data:Cam.Inst(structure)"
+     ],
+     "chainBefore": {
+      "structure": 1,
+      "measured": 0,
+      "estimated": 0
+     },
+     "estimated": []
+    },
+    "Cam.Top": {
+     "type": "CAMERA",
+     "rowKinds": [
+      "data:Cam.Top(structure)"
+     ],
+     "chainBefore": {
+      "structure": 1,
+      "measured": 0,
+      "estimated": 0
+     },
+     "estimated": []
+    },
+    "Cam.Wide": {
+     "type": "CAMERA",
+     "rowKinds": [
+      "data:Cam.Wide(structure)"
+     ],
+     "chainBefore": {
+      "structure": 1,
+      "measured": 0,
+      "estimated": 0
+     },
+     "estimated": []
+    }
+   },
+   "ablations": {
+    "Scatter": {
+     "ms": 45,
+     "candidates": 11,
+     "skipped": [
+      "input:Count: 이미 기본값"
+     ],
+     "restored": true,
+     "changed": [
+      "node:Grid — 정점 72 → 0 · 면적 -100%",
+      "node:SeedInfo — 정점 72 → 0 · 면적 -100%",
+      "node:Instance — 정점 72 → 0 · 면적 -100%",
+      "link:Grid[0]>ToPoints[0] — 정점 72 → 0 · 면적 -100%",
+      "link:ToPoints[0]>Instance[0] — 정점 72 → 0 · 면적 -100%",
+      "link:SeedInfo[4]>Instance[2] — 정점 72 → 0 · 면적 -100%",
+      "link:Instance[0]>Group Output[0] — 정점 72 → 0 · 면적 -100%"
+     ],
+     "unchanged": [
+      "node:ToPoints",
+      "link:Group Input[0]>Grid[2]",
+      "link:Group Input[0]>Grid[3]"
+     ],
+     "chainAfter": {
+      "structure": 4,
+      "measured": 11,
+      "estimated": 2
+     },
+     "pictureDiffOf": {
+      "cause": "node:Grid",
+      "changedShare": 0.004050925925925926,
+      "cells": 3456,
+      "covered": 28
+     }
+    },
+    "ScatterInst": {
+     "ms": 50,
+     "candidates": 11,
+     "skipped": [
+      "input:Count: 이미 기본값"
+     ],
+     "restored": true,
+     "changed": [
+      "node:Grid — 정점 72 → 0 · 면적 -100%",
+      "node:SeedInfo — 정점 72 → 0 · 면적 -100%",
+      "node:Instance — 정점 72 → 0 · 면적 -100%",
+      "link:Grid[0]>ToPoints[0] — 정점 72 → 0 · 면적 -100%",
+      "link:ToPoints[0]>Instance[0] — 정점 72 → 0 · 면적 -100%",
+      "link:SeedInfo[4]>Instance[2] — 정점 72 → 0 · 면적 -100%",
+      "link:Instance[0]>Group Output[0] — 정점 72 → 0 · 면적 -100%"
+     ],
+     "unchanged": [
+      "node:ToPoints",
+      "link:Group Input[0]>Grid[2]",
+      "link:Group Input[0]>Grid[3]"
+     ],
+     "chainAfter": {
+      "structure": 4,
+      "measured": 11,
+      "estimated": 1
+     },
+     "pictureDiffOf": {
+      "cause": "node:Grid",
+      "changedShare": 0.003761574074074074,
+      "cells": 3456,
+      "covered": 28
+     }
+    }
+   },
+   "coMoving": {
+    "driven": "Scatter.Count",
+    "values": [
+     2,
+     4,
+     6,
+     8
+    ],
+    "rows": []
+   },
+   "fileUnchanged": true
+  },
+  "trace-stack": {
+   "objects": 8,
+   "groups": [],
+   "cameras": [
+    "Cam.Main",
+    "Cam.Back"
+   ],
+   "picks": [
+    {
+     "camera": "Cam.Main",
+     "why": "탑 맨 아래 상자",
+     "expect": [
+      "Tower",
+      null
+     ],
+     "sidecar": [
+      "Tower",
+      null
+     ],
+     "app": [
+      "Tower",
+      null
+     ],
+     "ok": true
+    },
+    {
+     "camera": "Cam.Main",
+     "why": "모디파이어 없는 공",
+     "expect": [
+      "Plain",
+      null
+     ],
+     "sidecar": [
+      "Plain",
+      null
+     ],
+     "app": [
+      "Plain",
+      null
+     ],
+     "ok": true
+    },
+    {
+     "camera": "Cam.Back",
+     "why": "뒤 카메라에서 공",
+     "expect": [
+      "Plain",
+      null
+     ],
+     "sidecar": [
+      "Plain",
+      null
+     ],
+     "app": [
+      "Plain",
+      null
+     ],
+     "ok": true
+    },
+    {
+     "camera": "Cam.Back",
+     "why": "뒤 카메라에서 탑",
+     "expect": [
+      "Tower",
+      null
+     ],
+     "sidecar": [
+      "Tower",
+      null
+     ],
+     "app": [
+      "Tower",
+      null
+     ],
+     "ok": true
+    }
+   ],
+   "objectsTraced": {
+    "Sun": {
+     "type": "LIGHT",
+     "rowKinds": [
+      "data:Sun(structure)"
+     ],
+     "chainBefore": {
+      "structure": 1,
+      "measured": 0,
+      "estimated": 0
+     },
+     "estimated": []
+    },
+    "Root": {
+     "type": "EMPTY",
+     "rowKinds": [],
+     "chainBefore": {
+      "structure": 0,
+      "measured": 0,
+      "estimated": 0
+     },
+     "estimated": []
+    },
+    "Rig": {
+     "type": "EMPTY",
+     "rowKinds": [
+      "parent:Root(structure)"
+     ],
+     "chainBefore": {
+      "structure": 1,
+      "measured": 0,
+      "estimated": 0
+     },
+     "estimated": []
+    },
+    "ArrayOffset": {
+     "type": "EMPTY",
+     "rowKinds": [],
+     "chainBefore": {
+      "structure": 0,
+      "measured": 0,
+      "estimated": 0
+     },
+     "estimated": []
+    },
+    "Tower": {
+     "type": "MESH",
+     "rowKinds": [
+      "data:Tower(structure)",
+      "parent:Rig(structure)",
+      "parent:Root(structure)",
+      "modifier:Array(structure)",
+      "modifier-ref:ArrayOffset(structure)",
+      "modifier:Bevel(structure)",
+      "modifier:Subdivision(structure)",
+      "material:TowerPaint(structure)",
+      "material:TowerTrim(structure)"
+     ],
+     "chainBefore": {
+      "structure": 9,
+      "measured": 0,
+      "estimated": 0
+     },
+     "estimated": []
+    },
+    "Plain": {
+     "type": "MESH",
+     "rowKinds": [
+      "data:Plain(structure)"
+     ],
+     "chainBefore": {
+      "structure": 1,
+      "measured": 0,
+      "estimated": 0
+     },
+     "estimated": []
+    },
+    "Cam.Main": {
+     "type": "CAMERA",
+     "rowKinds": [
+      "data:Cam.Main(structure)"
+     ],
+     "chainBefore": {
+      "structure": 1,
+      "measured": 0,
+      "estimated": 0
+     },
+     "estimated": []
+    },
+    "Cam.Back": {
+     "type": "CAMERA",
+     "rowKinds": [
+      "data:Cam.Back(structure)"
+     ],
+     "chainBefore": {
+      "structure": 1,
+      "measured": 0,
+      "estimated": 0
+     },
+     "estimated": []
+    }
+   },
+   "ablations": {},
+   "fileUnchanged": true
+  },
+  "trace-nested": {
+   "objects": 5,
+   "groups": [
+    "CW_Outer",
+    "CW_Inner"
+   ],
+   "cameras": [
+    "Cam.Main",
+    "Cam.Top(직교)"
+   ],
+   "picks": [
+    {
+     "camera": "Cam.Main",
+     "why": "GN으로 만든 공(두 겹 그룹)",
+     "expect": [
+      "Shell",
+      null
+     ],
+     "sidecar": [
+      "Shell",
+      null
+     ],
+     "app": [
+      "Shell",
+      null
+     ],
+     "ok": true
+    },
+    {
+     "camera": "Cam.Top",
+     "why": "위에서 공",
+     "expect": [
+      "Shell",
+      null
+     ],
+     "sidecar": [
+      "Shell",
+      null
+     ],
+     "app": [
+      "Shell",
+      null
+     ],
+     "ok": true
+    },
+    {
+     "camera": "Cam.Top",
+     "why": "같은 메시 데이터를 쓰는 다른 물체(모디파이어 없음)",
+     "expect": [
+      "ShellTwin",
+      null
+     ],
+     "sidecar": [
+      "ShellTwin",
+      null
+     ],
+     "app": [
+      "ShellTwin",
+      null
+     ],
+     "ok": true
+    }
+   ],
+   "objectsTraced": {
+    "Sun": {
+     "type": "LIGHT",
+     "rowKinds": [
+      "data:Sun(structure)"
+     ],
+     "chainBefore": {
+      "structure": 1,
+      "measured": 0,
+      "estimated": 0
+     },
+     "estimated": []
+    },
+    "Shell": {
+     "type": "MESH",
+     "rowKinds": [
+      "data:Shell(structure)",
+      "modifier:GeometryNodes(structure)",
+      "modifier-ref:ShellSkin(structure)"
+     ],
+     "chainBefore": {
+      "structure": 13,
+      "measured": 0,
+      "estimated": 3
+     },
+     "estimated": [
+      "입력 Unused → Shell · CW_Outer: 그룹 입력 — 출력까지 가는 길이 구조에 없어요(원인으로 확인 못 함)",
+      "노드 Idle → Shell · CW_Outer: 노드(Math) — 출력까지 가는 길이 구조에 없어요(원인으로 확인 못 함)",
+      "연결 Group Input.Unused → Idle.Value: 연결 — 출력까지 가는 길이 구조에 없어요(원인으로 확인 못 함)"
+     ]
+    },
+    "ShellTwin": {
+     "type": "MESH",
+     "rowKinds": [
+      "data:Shell(structure)"
+     ],
+     "chainBefore": {
+      "structure": 1,
+      "measured": 0,
+      "estimated": 0
+     },
+     "estimated": []
+    },
+    "Cam.Main": {
+     "type": "CAMERA",
+     "rowKinds": [
+      "data:Cam.Main(structure)"
+     ],
+     "chainBefore": {
+      "structure": 1,
+      "measured": 0,
+      "estimated": 0
+     },
+     "estimated": []
+    },
+    "Cam.Top": {
+     "type": "CAMERA",
+     "rowKinds": [
+      "data:Cam.Top(structure)"
+     ],
+     "chainBefore": {
+      "structure": 1,
+      "measured": 0,
+      "estimated": 0
+     },
+     "estimated": []
+    }
+   },
+   "ablations": {
+    "Shell": {
+     "ms": 93,
+     "candidates": 13,
+     "skipped": [
+      "input:Radius: 이미 기본값",
+      "input:Height: 이미 기본값",
+      "input:Unused: 이미 기본값"
+     ],
+     "restored": true,
+     "changed": [
+      "node:Ball — 정점 12 → 0 · 면적 -100%",
+      "node:InnerRaise — 정점 이동 평균 0.5(물체 크기의 16%)",
+      "link:Ball[0]>InnerRaise[0] — 정점 12 → 0 · 면적 -100%",
+      "link:Group Input[1]>InnerRaise[1] — 정점 이동 평균 0.5(물체 크기의 16%)",
+      "link:InnerRaise[0]>Skin[0] — 정점 12 → 0 · 면적 -100%",
+      "link:Skin[0]>Group Output[0] — 정점 12 → 0 · 면적 -100%"
+     ],
+     "unchanged": [
+      "node:Skin",
+      "node:Idle",
+      "link:Group Input[0]>Ball[0]",
+      "link:Group Input[2]>Idle[0]"
+     ],
+     "chainAfter": {
+      "structure": 6,
+      "measured": 10,
+      "estimated": 0
+     },
+     "pictureDiffOf": {
+      "cause": "node:Ball",
+      "changedShare": 0.022569444444444444,
+      "cells": 3456,
+      "covered": 79
+     }
+    }
+   },
+   "coMoving": {
+    "driven": "Shell.Radius",
+    "values": [
+     0.10000000149011612,
+     1.4000000009934108,
+     2.7000000004967055,
+     4
+    ],
+    "rows": []
+   },
+   "fileUnchanged": true
+  }
+ },
+ "totals": {
+  "scenes": 5,
+  "picks": 24,
+  "sidecarCorrect": 24,
+  "appViewportCorrect": 24,
+  "ablatedCandidates": 30,
+  "restoredAfterEveryAblation": true,
+  "chainGradesAfterAblation": {
+   "structure": 14,
+   "measured": 32,
+   "estimated": 3
+  },
+  "filesUnchanged": true
+ },
+ "pictureLayers": [
+  {
+   "layer": "식 그림(픽셀마다 계산)",
+   "edge": "e-0",
+   "grade": "measured",
+   "changedShare": 1,
+   "meanDiff": 0.3796517565359478,
+   "why": "빼면 화소의 100.0%가 달라지고 색 차이 평균은 37.97%(3개 시각 평균)"
+  },
+  {
+   "layer": "식 그림(픽셀마다 계산)",
+   "edge": "e-1",
+   "grade": "measured",
+   "changedShare": 1,
+   "meanDiff": 0.07204010076252723,
+   "why": "빼면 화소의 100.0%가 달라지고 색 차이 평균은 7.20%(3개 시각 평균)"
+  },
+  {
+   "layer": "식 그림(픽셀마다 계산)",
+   "edge": "e-2",
+   "grade": "measured",
+   "changedShare": 0,
+   "meanDiff": 0,
+   "why": "빼도 그림이 그대로예요(3개 시각에서 잼) — 지금 합치는 방식·불투명도에서는 결과에 닿지 않음"
+  }
+ ]
+}

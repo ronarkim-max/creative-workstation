@@ -18,8 +18,8 @@
  */
 const path = require('node:path');
 
-const TYPES = Object.freeze(['open', 'read', 'edit', 'evaluate', 'render', 'save', 'ping']);
-const TIMEOUT_MS = Object.freeze({ boot: 60_000, open: 60_000, read: 30_000, edit: 15_000, evaluate: 60_000, render: 600_000, save: 60_000, ping: 10_000 });
+const TYPES = Object.freeze(['open', 'read', 'edit', 'evaluate', 'render', 'save', 'ping', 'trace']); // trace = TRACE-01(읽기 · 꺼 보기는 한 요청 안에서 되돌림)
+const TIMEOUT_MS = Object.freeze({ boot: 60_000, open: 60_000, read: 30_000, edit: 15_000, evaluate: 60_000, render: 600_000, save: 60_000, ping: 10_000, trace: 60_000 });
 const MAX_RESTART = 3, RESTART_WINDOW_MS = 120_000, MAX_QUEUE = 64;
 const SCRIPT = 'blender_sidecar.py';
 
@@ -63,6 +63,7 @@ function vetRequest(req, { lastOpen, written }, exists) {
     if (!Number.isInteger(req.width) || !Number.isInteger(req.height)) return { error: 'render: width·height(정수)' };
   }
   if (req.type === 'edit' && !Array.isArray(req.edits)) return { error: 'edit: edits 목록이 필요해요' };
+  if (req.type === 'trace' && !['object', 'pick', 'ablate'].includes(req.what)) return { error: 'trace: what은 object·pick·ablate' };
   return { req: JSON.parse(JSON.stringify(req)) };
 }
 

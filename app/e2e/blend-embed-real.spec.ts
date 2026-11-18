@@ -262,3 +262,108 @@ test('#112 진짜 종단: 예제(가져오기 길) → 물체 클릭 → GN 값�
   expect(errors).toEqual([])
   await app.close()
 })
+
+/**
+ * TRACE-01(노션 6절 · R4 PK-06) 진짜 종단: 묶인 앱 + 진짜 Blender(bpy) + 진짜 음악 렌더(같은 엔진).
+ * 고른 물체 → 원인 사슬(등급 자동) → 전부 꺼 보며 재기(작품·메시 그대로) → 원인 하나 꺼 보기: 3D·그림·소리 차이 한 번에 → 작품에 남기기·Undo/Redo →
+ * 새로 만든 다른 장면(가림 · GN 인스턴스)을 가져와 장면 카메라 시점에서 눌러 정답표대로 고르는지 · 인스턴스 원본(측정)·가리키는 물체(구조)·추정 줄.
+ * 등급: e2e-real-electron + real-blender(bpy, Linux) + real-audio-engine(오프라인 렌더). Windows 배포본 blender.exe로 돈 것은 아님.
+ */
+test('TRACE-01 진짜 종단: 물체 → 원인 사슬·등급 → 꺼 보기(3D·그림·소리 차이, 작품 그대로) → 기록 남기기·Undo → 새 장면들에서 카메라 시점 고르기(가림·인스턴스)', async () => {
+  const numbers: Record<string, unknown> = {}
+  const { app, page } = await launch()
+  const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message))
+  await page.getByRole('button', { name: '내장 Blender 예제 · 솔라펑크 가지' }).click()
+  await expect(stage(page)).toHaveAttribute('data-blend-state', 'ready', { timeout: 90_000 })
+  const h0 = await hash(page)
+  await stage(page).getByRole('group', { name: '물체 고르기(키보드)' }).getByRole('button', { name: 'Branches' }).click()
+  await stage(page).getByRole('button', { name: '세부 수정' }).click()
+  const gn = page.getByRole('region', { name: '내장 Blender Geometry Nodes 편집' })
+  await expect(gn).toHaveAttribute('data-blend-group', 'CW_Branches')
+  const tr = page.getByRole('region', { name: '내장 Blender 원인 추적' })
+  await expect(tr).toHaveAttribute('data-trace-object', 'Branches')
+  // ── 1) 구조만으로 사슬: 모디파이어(사이드카가 읽음) · 입력 Spread · 노드 · 연결 · 음악 잇기 둘 — 측정 0
+  await expect(tr.locator('[data-trace-row^="obj:modifier:GeometryNodes"]')).toHaveAttribute('data-grade', 'structure', { timeout: 30_000 })
+  await expect(tr.locator('[data-trace-row="input:Spread"]')).toHaveAttribute('data-grade', 'structure')
+  await expect(tr.locator('[data-trace-row="node:Grid"]')).toHaveAttribute('data-grade', 'structure')
+  await expect(tr.locator('[data-trace-row^="link-in:"]')).toHaveCount(1); await expect(tr.locator('[data-trace-row^="link-out:"]')).toHaveCount(1)
+  await expect(tr).toHaveAttribute('data-trace-measured', '0')
+  // ── 2) 전부 꺼 보며 재기: 노드마다 실제 메시 변화(측정) · 작품·메시·편집 기록은 그대로
+  const t0 = Date.now()
+  await tr.getByRole('button', { name: '전부 꺼 보며 재기' }).click()
+  await expect(tr.locator('[data-trace-row="node:Grid"]')).toHaveAttribute('data-grade', 'measured', { timeout: 60_000 })
+  numbers.ablateAllMs = Date.now() - t0
+  await expect(tr.locator('[data-trace-row="node:Grid"]')).toHaveAttribute('data-changed', 'true')
+  const measured = Number(await tr.getAttribute('data-trace-measured')); expect(measured).toBeGreaterThanOrEqual(10)
+  numbers.rows = { structure: Number(await tr.getAttribute('data-trace-structure')), measured, estimated: Number(await tr.getAttribute('data-trace-estimated')) }
+  numbers.changedRows = await tr.locator('tr[data-changed="true"]').count(); numbers.unchangedRows = await tr.locator('tr[data-changed="false"]').count()
+  expect(await hash(page)).toBe(h0); await expect(gn).toContainText('편집 기록 0')
+  await expect(tr).not.toContainText('처음과 달라요')
+  // ── 3) 원인 하나(잎 크기를 키우는 노드)를 잠시 끔 → 3D 면적 · 뷰포트 그림 · FM 지수와 그 소리 차이가 한 번에. 작품은 그대로
+  await tr.getByRole('button', { name: '꺼 보기: 노드 LeafGrow' }).click()
+  const cross = tr.getByRole('group', { name: '원인 하나를 껐을 때 매체별 차이' })
+  await expect(cross).toHaveAttribute('data-cross-cause', 'node:LeafGrow', { timeout: 60_000 })
+  await expect(cross).toHaveAttribute('data-cross-mesh', 'true')
+  expect(Number(await cross.getAttribute('data-cross-picture'))).toBeGreaterThan(0.005)
+  await expect(cross).toHaveAttribute('data-cross-sound', 'true')
+  expect(Number(await cross.getAttribute('data-cross-sound-rms'))).toBeGreaterThan(1e-5)
+  await expect(cross).toContainText('Branches 면적'); await expect(cross).toContainText('index')
+  numbers.cross = { cause: 'node:LeafGrow', picture: Number(await cross.getAttribute('data-cross-picture')), soundRmsDiff: Number(await cross.getAttribute('data-cross-sound-rms')), text: (await cross.innerText()).replace(/\s+/g, ' ').slice(0, 600) }
+  expect(await hash(page)).toBe(h0); await expect(gn).toContainText('편집 기록 0')
+  // 길이 없는(또는 지금 값에서 영향 없는) 원인은 '변화 없음'으로 측정됨 — 원인이라고 하지 않음
+  // ── 4) 작품에 남기기 = 명령 한 번 → 실행 취소·다시 실행
+  await tr.getByRole('button', { name: '작품에 남기기' }).click()
+  await expect(tr.locator('[data-trace-saved]')).toHaveCount(1)
+  await expect(tr.locator('[data-trace-saved]')).toContainText(`측정 ${measured}`)
+  const undo = page.getByRole('button', { name: /^실행 취소/ }).first(), redo = page.getByRole('button', { name: /^다시 실행/ }).first()
+  await undo.click(); await expect(tr.locator('[data-trace-saved]')).toHaveCount(0)
+  await redo.click(); await expect(tr.locator('[data-trace-saved]')).toHaveCount(1)
+  expect(await hash(page)).toBe(h0)
+
+  // ── 5) 새로 만든 다른 장면들(정답표 포함)을 사람 파일로 가져와 장면 카메라 시점에서 누름
+  const scenes = join(root, 'trace-scenes')
+  execFileSync(BPY!, [here('./assets/blend/make_trace_scenes.py'), scenes], { stdio: 'pipe' })
+  const truth = JSON.parse(readFileSync(join(scenes, 'truth.json'), 'utf8')) as Record<string, { picks: { camera: string; x: number; y: number; expect: string | null; source?: string; why: string }[] }>
+  const picks: { scene: string; camera: string; why: string; expect: string | null; got: string; source: string; ok: boolean }[] = []
+  for (const name of ['trace-occlusion', 'trace-gn-instance', 'trace-collection', 'trace-stack', 'trace-nested']) {
+    const file = join(scenes, `${name}.blend`), before = sha(file)
+    await app.evaluate(({ dialog }, p) => { (dialog as unknown as { showOpenDialog: unknown }).showOpenDialog = async () => ({ canceled: false, filePaths: [p] }) }, file)
+    await page.getByRole('button', { name: '구조', exact: true }).click()
+    const row = page.getByRole('button', { name: 'Blender 장면 가져오기(.blend)' })
+    if (!(await row.isVisible().catch(() => false))) { await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button').first().click(); if (!(await row.isVisible().catch(() => false))) await page.getByText('외부 프로그램 연결 · Max / TouchDesigner / Blender').click() }
+    await row.click()
+    await page.getByRole('button', { name: '결과', exact: true }).click()
+    await expect(stage(page)).toContainText(`${name}.blend`, { timeout: 60_000 })
+    await expect(stage(page)).toHaveAttribute('data-blend-state', 'ready', { timeout: 60_000 })
+    const vp = page.getByTestId('blend-viewport')
+    for (const p of truth[name]!.picks) {
+      await stage(page).getByRole('combobox', { name: '뷰포트 시점' }).selectOption(p.camera)
+      await expect(stage(page)).toHaveAttribute('data-blend-view', p.camera)
+      const [fx, fy, fw, fh] = (await stage(page).getAttribute('data-blend-frame'))!.split(',').map(Number) as [number, number, number, number]
+      const box = (await vp.boundingBox())!
+      await page.mouse.click(box.x + (fx + p.x * fw) / 360 * box.width, box.y + (fy + p.y * fh) / 240 * box.height)
+      const got = (await stage(page).getAttribute('data-blend-chosen')) ?? '', source = (await stage(page).getAttribute('data-blend-source')) ?? ''
+      picks.push({ scene: name, camera: p.camera, why: p.why, expect: p.expect, got, source, ok: got === (p.expect ?? '') && source === (p.source ?? '') })
+    }
+    expect(sha(file)).toBe(before) // 원본 그대로
+  }
+  numbers.picks = { total: picks.length, correct: picks.filter((p) => p.ok).length, wrong: picks.filter((p) => !p.ok) }
+  expect(picks.filter((p) => !p.ok), '정답표와 다른 고르기').toEqual([])
+  // ── 6) 마지막 장면(두 겹 GN): 구조 탭의 추적 칸에서 물체를 바꿔 가며 — 길 없는 노드는 추정 → 꺼 보면 '변화 없음' 측정, 메시 데이터를 같이 쓰는 물체는 구조 줄
+  await stage(page).getByRole('group', { name: '물체 고르기(키보드)' }).getByRole('button', { name: 'Shell', exact: true }).click()
+  await stage(page).getByRole('button', { name: '세부 수정' }).click()
+  await expect(tr).toHaveAttribute('data-trace-object', 'Shell', { timeout: 30_000 })
+  await expect(tr.locator('[data-trace-row="node:Idle"]')).toHaveAttribute('data-grade', 'estimated')
+  await expect(tr.locator('[data-trace-row="input:Unused"]')).toHaveAttribute('data-grade', 'estimated')
+  await expect(tr.locator('[data-trace-row^="obj:modifier-ref:ShellSkin"]')).toHaveAttribute('data-grade', 'structure', { timeout: 30_000 })
+  await tr.getByRole('button', { name: '전부 꺼 보며 재기' }).click()
+  await expect(tr.locator('[data-trace-row="node:Idle"]')).toHaveAttribute('data-grade', 'measured', { timeout: 60_000 })
+  await expect(tr.locator('[data-trace-row="node:Idle"]')).toHaveAttribute('data-changed', 'false')
+  await expect(tr.locator('[data-trace-row="node:InnerRaise"]')).toHaveAttribute('data-changed', 'true')
+  await expect(tr.locator('[data-trace-row="node:InnerRaise"]')).toContainText('정점 이동 평균 0.5')
+  numbers.nestedRows = { structure: Number(await tr.getAttribute('data-trace-structure')), measured: Number(await tr.getAttribute('data-trace-measured')), estimated: Number(await tr.getAttribute('data-trace-estimated')) }
+  mkdirSync(here('../.check'), { recursive: true }); writeFileSync(here('../.check/blend-trace-real-numbers.json'), JSON.stringify(numbers, null, 1))
+  console.log('TRACE-REAL', JSON.stringify(numbers))
+  expect(errors).toEqual([])
+  await app.close()
+})

@@ -4,12 +4,17 @@
  *  - 구조 선에 "레이어 n · 방식 · 불투명도" 글.
  *  - 결과 노드 속성(Inspector)에 레이어 목록: 순서(위·아래) · 방식 · 불투명도 — 바꿀 때마다 실행 취소 한 칸(edge.layer.set).
  */
+import { useState } from 'react'
 import type { DocumentStore } from '../model/history.ts'
+import { layerContributions, type LayerContribution } from '../loop/picture-contribution.ts'
 import { transaction } from './editing.ts'
 import { BLEND_LABEL, BLEND_MODES, DEFAULT_LAYER, isResultImageInput, layerEdges } from '../model/image-layers.ts'
 import type { BlendMode, GraphNode, Project } from '../model/types.ts'
 
 export function ImageLayersPanel({ project, node, store, onError }: { project: Project; node: GraphNode; store: DocumentStore; onError: (m: string) => void }) {
+  // TRACE-01: 레이어마다 기여(측정) — 그 레이어를 빼고 같은 식·같은 합성으로 다시 그려 차이를 봄. 작품이 바뀌면 지난 값은 버림(그 작품의 값만 보임)
+  const [contrib, setContrib] = useState<{ of: Project; rows: LayerContribution[] } | null>(null)
+  const measured = contrib?.of === project ? new Map(contrib.rows.map((r) => [r.edgeId, r])) : null
   const port = node.ports.find((q) => isResultImageInput(node, q.id))
   if (!port) return null
   const list = layerEdges(project.composition.edges, project.composition.edgeOrder, node.id, port.id)
@@ -17,6 +22,7 @@ export function ImageLayersPanel({ project, node, store, onError }: { project: P
   const run = (edgeId: string, args: { layer?: { mode: BlendMode; opacity: number }; move?: 1 | -1 }, label: string) => { const r = store.dispatch(transaction([{ type: 'edge.layer.set', args: { edgeId, ...args } }], label)); if (!r.ok) onError(r.error.message) }
   return <section className="image-layers" aria-label="그림 레이어">
     <h4>그림 레이어 {list.length}장 <small className="muted">(아래 → 위 · 맨 아래는 바탕)</small></h4>
+    <button onClick={() => setContrib({ of: project, rows: layerContributions(project) })} title="레이어를 하나씩 빼고 같은 식으로 다시 그려, 결과 그림이 얼마나 달라지는지 재요(작품은 그대로)">레이어마다 기여 재기</button>
     <ol>{list.map((e, i) => {
       const src = project.composition.nodes[e.source.nodeId], b = e.layer ?? DEFAULT_LAYER, name = src?.label ?? e.source.nodeId
       return <li key={e.id} data-edge={e.id} data-mode={i === 0 ? 'base' : b.mode}>
@@ -29,6 +35,7 @@ export function ImageLayersPanel({ project, node, store, onError }: { project: P
           onBlur={(ev) => { const v = Number(ev.target.value); if (!Number.isFinite(v) || v < 0 || v > 100) { onError('불투명도는 0~100'); return } if (v / 100 !== b.opacity) run(e.id, { layer: { ...b, opacity: v / 100 } }, '레이어 불투명도 바꾸기') }} />%</label>
         <button aria-label={`${name} 아래로`} disabled={i === 0} onClick={() => run(e.id, { move: -1 }, '레이어 아래로')}>↓</button>
         <button aria-label={`${name} 위로`} disabled={i === list.length - 1} onClick={() => run(e.id, { move: 1 }, '레이어 위로')}>↑</button>
+        {measured?.get(e.id) && <small className="muted" data-layer-contribution={measured.get(e.id)!.changedShare ?? ''} data-grade="measured" style={{ display: 'block' }}><b>측정</b> {measured.get(e.id)!.why}</small>}
       </li>
     })}</ol>
   </section>
