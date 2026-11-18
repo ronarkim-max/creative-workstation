@@ -8,6 +8,7 @@ import type { MaxpatAnalysis } from '../loop/maxpat-analyze.ts'
 import { chainRecord, genOps, genRecord, maxpatCandidates, type ChainMode, type MaxpatCandidate, type MaxpatCandidates } from '../loop/maxpat-candidates.ts'
 import { MAXPAT_MAX_CHARS } from '../loop/maxpat-source.ts'
 import { PrincipleMapPanel } from './principle-map-panel.tsx'
+import { MaxFeedbackMoves } from './max-feedback-moves.tsx'
 import { mapOfMaxpat } from '../loop/principle-map.ts'
 
 const GRADE_TEXT: Record<Evidence, string> = { SOURCE_VERIFIED: '파일에 적힘', RUNTIME_OBSERVED: '실행 중 관찰', EXPERIMENT_SUPPORTED: '실험으로 뒷받침', RECONSTRUCTED: '우리가 짜 맞춤', HYPOTHESIS: '가설', UNAVAILABLE: '모름' }
@@ -113,6 +114,7 @@ export function MaxpatFileTaker({ store, onPrinciple }: { store: DocumentStore; 
     {note && <p role="status" data-testid="maxpat-note">{note}</p>}
     {read && a && facts && <>
       <PrincipleMapPanel map={mapOfMaxpat(a)} />
+      <MaxFeedbackMoves analysis={a} store={store} />
       <p className="muted" data-testid="maxpat-where">읽은 곳: {read.where} · {a.source.appversion ? `Max ${a.source.appversion.major}.${a.source.appversion.minor}.${a.source.appversion.revision}로 저장` : 'Max 판 모름'} · 상자 {read.found.total}개 · {read.diskSha ? `원본 지문 ${short(read.diskSha)}(디스크)` : `읽은 글의 지문 ${short(a.source.sha256)}`}{read.neighbors.length ? ` · 같이 읽은 이웃 파일 ${read.neighbors.join(', ')}` : ''}</p>
       {read.found.scanned < read.found.total && <p role="status">상자가 많아 앞 {read.found.scanned}개만 살폈어요({read.found.total}개 중).</p>}
       {a.source.issues.length > 0 && <p role="status" data-testid="maxpat-issues">읽으면서 이상했던 곳 {a.source.issues.length}곳: {a.source.issues.slice(0, 3).join(' / ')}</p>}
