@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures.ts'
+test.use({ outsideBlender: true }) // BLEND-ALL-01: 이 파일은 따로 설치한 Blender 다리 길을 본다(기본 꺼짐 — 사람이 켠 것과 같게)
 
 // Mapping 펼치기·묶기·결합 보기·똑같이↔새롭게(MAP-01/02) — 예전 loop.spec.ts(2776줄)를 주제별로 나눈 것 중 하나(시험 내용·이름 그대로, STRUCT-WIRING-01)
 

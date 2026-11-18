@@ -1,3 +1,4 @@
+import { EXTERNAL_BLENDER_OFF_TEXT, externalBlender } from '../loop/external-blender.ts'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { maxFileTab } from './maxpat-file-taker.tsx'
 import { BlendImportRow } from './blend-gn-editor.tsx'
@@ -69,6 +70,7 @@ export function ExternalPanel({ store }: { store: DocumentStore }) {
   }
 
   const quality = useSyncExternalStore(tdQualityStore.subscribe, tdQualityStore.get)
+  const outsideOn = useSyncExternalStore(externalBlender.subscribe, externalBlender.get) // BLEND-ALL-01: 따로 설치한 Blender 다리는 기본 꺼짐
   const td = useExternalLink({
     store, param: TD_PARAM, value: out, fromWire, paused: lost, name: 'TouchDesigner',
     start: bridge?.startTdLink, stop: bridge?.stopTdLink, subscribe: bridge?.onTdValue,
@@ -98,7 +100,7 @@ export function ExternalPanel({ store }: { store: DocumentStore }) {
     setMessage('잇던 값이 작품에서 없어져 잇기를 멈췄어요 — 다른 값으로 옮겨 잇지 않았어요(다시 고른 뒤 잇기 시작)')
   }, [anyLinked, chosenKey, td, max, blender])
 
-  return <details className="external-panel"><summary title="외부 프로그램 연결 · Max / TouchDesigner / Blender">외부 프로그램 연결 · Max / TouchDesigner / Blender</summary><AppRunPanel /><CompSchedulePanel store={store} />
+  return <details className="external-panel"><summary title="외부 프로그램 연결 · Max / TouchDesigner / Blender">외부 프로그램 연결 · Max / TouchDesigner / Blender</summary><OutsideBlenderRow /><AppRunPanel /><CompSchedulePanel store={store} />
     <p>전용 수신 예제를 먼저 열고 고른 값을 전송하세요. 외부 변경은 문서 Undo로 복원되지 않습니다.</p>
     <div className="control-row"><label>주고받을 값 <select aria-label="외부 프로그램과 주고받을 값" value={chosenKey} disabled={!choices.length || td.linked || max.linked || blender.linked} title={td.linked || max.linked || blender.linked ? '잇는 중에는 바꿀 수 없어요 — 잇기를 멈춘 뒤 고르세요' : '이 작품의 숫자 값 아무거나 — 선에는 0..1로 맞춰 실어요'} onChange={(e) => setPicked(e.target.value)}>
       {choices.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
@@ -109,8 +111,8 @@ export function ExternalPanel({ store }: { store: DocumentStore }) {
     <div className="control-row"><span>전송할 값: {valid ? amount : '이 작품에 보낼 숫자 값이 없어요'}</span>
       <button disabled={!bridge || busy || !valid} onClick={() => { void send('max') }}>Max로 전송</button>
       <button disabled={!bridge || busy || !valid} onClick={() => { void send('touchdesigner') }}>TouchDesigner로 전송</button>
-      <button disabled={!bridge || busy} onClick={() => { void send('blender', true) }}>Blender 상태 확인</button>
-      <button disabled={!bridge || busy || !valid} onClick={() => { void send('blender') }}>Blender로 전송</button>
+      {outsideOn && <button disabled={!bridge || busy} onClick={() => { void send('blender', true) }}>Blender 상태 확인</button>}
+      {outsideOn && <button disabled={!bridge || busy || !valid} onClick={() => { void send('blender') }}>Blender로 전송</button>}
     </div><p aria-live="polite">{busy ? '응답을 기다리는 중…' : message}</p>
 
     <div className="control-row td-link">
@@ -125,7 +127,7 @@ export function ExternalPanel({ store }: { store: DocumentStore }) {
       <option value="high">높음 · 1280×720 · 초당 30장</option>
     </select></label></div>}
     {td.linked && <p aria-live="polite" className="muted">{td.message || '아직 값이 오가지 않았어요'}</p>}
-    {bridge?.blenderToTd && <BlenderToTdRow />}
+    {bridge?.blenderToTd && outsideOn && <BlenderToTdRow />}
     {bridge?.mcpBuild && <McpBuildRow />}
     <PictureProbeButton />
     <WinProbePanel store={store} />
@@ -143,14 +145,23 @@ export function ExternalPanel({ store }: { store: DocumentStore }) {
     {!max.linkable && bridge && <p className="muted">이 실행본에는 Max와 실시간으로 잇는 기능이 없어요. 새로 패키징하면 생겨요.</p>}
     {max.linked && <p aria-live="polite" className="muted">{max.message || '아직 값이 오가지 않았어요'}</p>}
 
-    <div className="control-row td-link">
+    {outsideOn && <><div className="control-row td-link">
       <span>Blender와 실시간으로 잇기</span>
       <button aria-pressed={blender.linked} disabled={!blender.linkable} title="고른 값 ↔ Blender의 CW_Probe 값을 계속 맞춘다 · JSON 보내기 127.0.0.1:7402 · 받기 127.0.0.1:7412"
         onClick={() => { void blender.toggle() }}>{blender.linked ? 'Blender 잇기 멈추기' : 'Blender 잇기 시작'}</button>
     </div>
     {!blender.linkable && bridge && <p className="muted">이 실행본에는 Blender와 실시간으로 잇는 기능이 없어요. 새로 패키징하면 생겨요.</p>}
-    {blender.linked && <p aria-live="polite" className="muted">{blender.message || '아직 값이 오가지 않았어요'}</p>}
+    {blender.linked && <p aria-live="polite" className="muted">{blender.message || '아직 값이 오가지 않았어요'}</p>}</>}
   </details>
+}
+
+/** BLEND-ALL-01(사용자 11-18 22:07 "우리 앱 안에 있는 블렌더로 전부 다"): 따로 설치한 Blender 다리 켜기 — 기본 꺼짐 · 이 컴퓨터 설정 한 줄 */
+function OutsideBlenderRow() {
+  const on = useSyncExternalStore(externalBlender.subscribe, externalBlender.get)
+  return <div className="control-row" data-testid="outside-blender">
+    <label><input type="checkbox" checked={on} onChange={(e) => externalBlender.set(e.target.checked)} /> 따로 설치한 Blender도 쓰기</label>
+    <small className="muted">{on ? '켜짐 — 따로 설치한 Blender에 붙고(그림·값·뒤에서 켜기), 3D는 앱에 든 Blender로도 해요' : EXTERNAL_BLENDER_OFF_TEXT}</small>
+  </div>
 }
 
 /** COMBINE-01: Blender 화면을 TD 안으로(TD 우리 from_blender 단계 → combine으로 TD 그림과 하나로). 보낸/버린 장 수를 보여 준다. */

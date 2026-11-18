@@ -1,6 +1,7 @@
 import { test, expect } from './fixtures.ts'
 import { appRuns, recordedAtLeast } from './wait.ts'
 import { tearSomething } from './loop-helpers.ts'
+test.use({ outsideBlender: true }) // BLEND-ALL-01: 이 파일은 따로 설치한 Blender 다리 길을 본다(기본 꺼짐 — 사람이 켠 것과 같게)
 
 // TouchDesigner·Blender·Max와 실시간 값 잇기 · TD로 신호 보내기 — 예전 loop.spec.ts(2776줄)를 주제별로 나눈 것 중 하나(시험 내용·이름 그대로, STRUCT-WIRING-01)
 

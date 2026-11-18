@@ -1,3 +1,4 @@
+import { externalBlender } from '../loop/external-blender.ts'
 import { appNotice } from './app-notice.ts'
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import type { LayerStyle } from '../loop/picture-mix.ts'
@@ -189,7 +190,7 @@ export function ExternalPictureLayer({ which, layer, onShowing, own = '임시 MO
   const [source] = useState(() => sourceFor(which))
   const name = PICTURE_NAMES[which]
   const canvas = useRef<HTMLCanvasElement>(null)
-  const [status, setStatus] = useState<Status>(source.start && source.listen ? 'starting' : 'unavailable')
+  const [rawStatus, setStatus] = useState<Status>(source.start && source.listen ? 'starting' : 'unavailable')
   const [fps, setFps] = useState(0)
   // Q-23: 버린 장(초당)·깨진 장(누적)·앱 안 지연 p95(ms)
   const [load, setLoad] = useState<{ dropped: number; bad: number; p95: number | null }>({ dropped: 0, bad: 0, p95: null })
@@ -201,7 +202,12 @@ export function ExternalPictureLayer({ which, layer, onShowing, own = '임시 MO
   const report = useRef(onShowing)
   useEffect(() => { report.current = onShowing }, [onShowing])
 
+  // BLEND-ALL-01(사용자 11-18 22:07): 따로 설치한 Blender의 그림 다리는 기본 꺼짐 — 켰을 때만 듣는다(이미 켜진 Blender에 붙는 것 포함)
+  const outsideOn = useSyncExternalStore(externalBlender.subscribe, externalBlender.get)
+  const listening = which !== 'blender' || outsideOn
+  const status: Status = listening ? rawStatus : 'unavailable'
   useEffect(() => {
+    if (!listening) return
     if (!source.start || !source.listen || !source.stop) return
     let alive = true, decoding = false
     const monitor = new PictureMonitor()
@@ -269,7 +275,7 @@ export function ExternalPictureLayer({ which, layer, onShowing, own = '임시 MO
       if (wasShowing) report.current?.(which, false)
       void source.stop?.()
     }
-  }, [source, which, name])
+  }, [source, which, name, listening])
 
   const viewing = useSyncExternalStore(tdViewStore.subscribe, tdViewStore.get)
   const version = useSyncExternalStore(tdVersionsStore.subscribe, tdVersionsStore.get).find((v) => v.root === viewing)

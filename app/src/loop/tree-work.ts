@@ -15,6 +15,9 @@ import type { Op } from '../model/commands.ts'
 import type { TdOp, TdStructure } from './td-structure.ts'
 import { exprNode } from './templates.ts'
 import { MESH_TAG, VALUE_PORT, readNode, writeNode, type MeshChoice, type MeshProgram } from './mesh.ts'
+import { BLENDER_OUTSIDE_MISSING, externalBlender } from './external-blender.ts'
+
+
 
 export const TREE_TD_OUT = '/cw_probe/tree_out'
 export const TREE_TD_CTRL = '/cw_probe/tree_ctrl'
@@ -50,7 +53,7 @@ export function treeChoice(i: TreeInputs): TreeChoice {
   const tdBoost: ExternalBinding | null = ctrl && boostPar ? { program: 'td-par', path: ctrl.path, par: boostPar, label: 'tree_ctrl · boost(빛)' } : null
   const tree = i.blender?.ops.find((o) => o.name === 'CW_Tree' && o.family === 'OBJ')
   const blenderWrites = TREE_BLENDER_KEYS.filter((k) => par(tree, k)?.mode === 'constant').map((key) => ({ key, b: { program: 'blender', path: tree!.path, par: key, label: `CW_Tree · ${key}` } as ExternalBinding }))
-  if (!i.blender) missing.blender = 'Blender 구조를 아직 못 받았어요(Blender 켜기)'
+  if (!i.blender) missing.blender = externalBlender.get() ? 'Blender 구조를 아직 못 받았어요(Blender 켜기)' : BLENDER_OUTSIDE_MISSING
   else if (!blenderWrites.length) missing.blender = 'Blender에 CW_Tree가 없어요 — Blender Python 콘솔에서 integrations/tree/tree_blender.py 실행'
   const mx = i.max?.ops ?? []
   const maxWrites = TREE_MAX_KEYS.filter((k) => mx.some((o) => o.path === `/max/${k}_in`)).map((key) => ({ key, b: { program: 'max', path: `/max/${key}_in`, par: 'value', label: `${key}_in` } as ExternalBinding }))

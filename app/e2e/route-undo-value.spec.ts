@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures.ts'
+test.use({ outsideBlender: true }) // BLEND-ALL-01: 이 파일은 따로 설치한 Blender 다리 길을 본다(기본 꺼짐 — 사람이 켠 것과 같게)
 
 /**
  * ROUTE-UNDO-VALUE-01(사용자 2026-11-09 14:3x "켜기 전 값으로") — 등급 fake(가짜 데스크톱 다리, 진짜 앱 화면·진짜 실행 취소).

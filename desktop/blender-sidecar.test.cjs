@@ -138,6 +138,9 @@ test('state(MOMENT-01): path 없이 · 절대 경로 .blend만(읽기만) — �
   assert.equal(vetRequest({ type: 'state', gen: g(1), path: path.resolve('/hand/edited.blend') }, ctx, () => true).error, undefined);
   assert.match(vetRequest({ type: 'state', gen: g(1), path: 'edited.blend' }, ctx, () => true).error, /절대 경로/);
   assert.match(vetRequest({ type: 'state', gen: g(1), path: path.resolve('/hand/edited.py') }, ctx, () => true).error, /절대 경로/);
+  // BLEND-ALL-01: invert는 edits 목록과 함께만(장면은 안 바뀜 — 사이드카가 되돌리기만 만듦)
+  assert.equal(vetRequest({ type: 'invert', gen: g(1), edits: [{ op: 'node-mute' }] }, ctx, () => true).error, undefined);
+  assert.match(vetRequest({ type: 'invert', gen: g(1) }, ctx, () => true).error, /edits/);
 });
 
 test('dispose: 기다리던 요청에 답하고 quit 보냄', async () => {

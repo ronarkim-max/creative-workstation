@@ -47,9 +47,15 @@ const packagedPage: Parameters<typeof base.extend>[0] = !PACKAGED ? {} : {
   },
 }
 
-export const test = base.extend<{ coverage: void }>({
+export const test = base.extend<{ coverage: void; outsideBlender: boolean }>({
   ...packagedPage,
-  coverage: [async ({ page }, use, info) => {
+  /**
+   * BLEND-ALL-01(사용자 2026-11-18 22:07 "우리 앱 안에 있는 블렌더로 전부 다"): 따로 설치한 Blender 다리는 기본 꺼짐.
+   * 바깥 Blender 길(그림 7422·구조·값 다리·뒤에서 켜기)을 보는 시험만 `test.use({ outsideBlender: true })`로 켠다 — 사람이 '따로 설치한 Blender도 쓰기'를 켠 것과 같음.
+   */
+  outsideBlender: [false, { option: true }],
+  coverage: [async ({ page, outsideBlender }, use, info) => {
+    if (outsideBlender) await page.addInitScript(() => { try { localStorage.setItem('cw.externalBlender.v1', 'on') } catch { /* 저장소 없음 */ } })
     // VCLOCK-01(DEV_CHECKS §10): 시험마다 제어 가능한 시계를 깐다 — 시간은 평소처럼 흐르고, "앱 시간 N초 쌓기"만 빨리 감는다(e2e/wait.ts).
     // CW_REAL_TIME=1이면 깔지 않는다(전부 현실 시간 — 비교·의심될 때).
     // @realtime 태그 시험(실제 소리·보내는 빈도·그림 fps·느림 알림)은 시계를 깔지 않는다 — 깔린 시계는 rAF 간격이 들쭉날쭉해(실측 2026-11-06:

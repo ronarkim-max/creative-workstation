@@ -15,6 +15,14 @@
 - 시험: `desktop/link-token.test.cjs` +1(두 실행본 → 같은 값 · 진짜 TCP로 TD 인사 받음 · 틀린 값 거절 · 주인 죽으면 새 값 · 남의 기록 안 지움 · 깨진 기록) 4/4 · integrations.test 5/5 · ipc-parity·boot-log 6/6 · Python 178 · 타입 0 · 새 lint 0.
 - 한계: Windows 실제 TD로 다시 붙여 보기는 남음. 이미 꼬인 지금 상태는 앱을 하나만 남기고 TD를 다시 켜면(또는 앱을 다시 켜면) 풀림.
 
+## BLEND-ALL-01(사용자 11-18 22:07 "앞으로는 기본적으로 블렌더를 실행하지 않고 우리 앱 안에 있는 블렌더로 전부 다 하는 걸로 하자") — 가지 `claude/r7-blendall-j`
+- 따로 설치한 Blender 기본 꺼짐: `app/src/loop/external-blender.ts`(이 컴퓨터 설정 `cw.externalBlender.v1`, 책임 지도 '설정') · 그림 다리(7422)는 켰을 때만 들음(`external-picture.tsx`) · '외부 프로그램 연결' 맨 위 한 줄 "따로 설치한 Blender도 쓰기" · 꺼져 있으면 'Blender 뒤에서 켜기'·Blender 잇기·Blender로 전송·상태 확인·Blender 화면을 TD로 줄이 안 보임. 세계수·네 프로그램 그물의 Blender 빠짐 이유는 설정에 따라 정직하게("아직 앱에 든 Blender로 옮기지 못했어요"). 바깥 Blender 길을 보는 화면 시험 15개 파일은 `test.use({ outsideBlender: true })`(사람이 켠 것과 같음 — 기준은 그대로).
+- 내장 Blender 구조 편집 13종: `integrations/blender_struct_edit.py`(사이드카 `edit`에 더함 + 새 요청 `invert` — 편집마다 정확한 되돌리기를 지금 장면에서, 장면은 그대로) · 형식 `app/src/model/blend-struct.ts`(모양·되돌리기 짝 검사 — `blend.edit` 기록에 그대로) · `blendSync.invert`·`dispatchStructEdit`(blend-client) · 화면 `app/src/app/blend-struct-panel.tsx`(구조 보기 '내장 Blender' 탭 안 "구조 고치기") · 데스크톱 관리자 `invert` 허용. 사이드카 `read` 답에 노드 설정·꺼짐, 수정자 켜짐, 물체 부모·숨김·재질 칸, 장면 재질·GN 그룹 이름을 더함(더하기만).
+- 시험: Python 진짜 bpy `test_blender_struct_edit.py` 4(19 subtests) · 기존 integrations 182 통과 · 단위 `blend-struct.test.ts` 4 + `blend-client.test.ts` 구조 편집 1 + `app-run-panel.test.tsx` 기본 꺼짐 1 · desktop `blender-sidecar.test.cjs` 10 · e2e `blend-all.spec.ts` 2 + 바깥 Blender 길 15개 파일 52 + 관련 27 통과 · 진짜 종단 `blend-all-real.spec.ts` 1 통과(7422 ECONNREFUSED · 면적 1.621→0.887→1.621). 근거 `docs/working/evidence/BLEND-ALL-20261118/`.
+- 알려 둠: `blend-embed-real.spec.ts`의 CHAIN-01은 같은 파일에서 차례로 돌면 클릭 시간 초과(단독은 통과) — 기준 커밋 6b1c719에서도 같음(이번 변경 탓 아님).
+- ASSUMPTION(사용자 확인 전): BLEND-ALL-READ(사용자 답을 '편집 넓히기 = 코드로, 진짜 Blender 편집 창 = 안 함, 바깥 Blender = 기본 꺼짐·지우지 않음'으로 읽음) · BLEND-ALL-UI(구조 고치기 칸의 자리·낱말·고르기 목록 — 요청표 62와 같은 성격) · BLEND-ALL-NAMES(새 노드·수정자·물체 이름은 앱이 겹치지 않게 지음: 종류 이름 + .001) · 노드 더하기 목록 21종 · 물체 7종.
+- 읽은 원문: 사용자 22:07 원문과 직전 질문 · AGENTS.md(PHILOSOPHY-OPS-01·FIX-OR-FEATURE-01) · blender_sidecar.py(편집·상태·읽기) · blend-client.ts · model/blend.ts · app-runner.cjs · connections-blender.cjs · external-picture.tsx · external-panel.tsx · structure-area.tsx · blend-gn-editor.tsx · fake-blend-sidecar.ts.
+- Philosophy fit: 3D 구조를 우리 화면에서 직접·정밀하게 고칠 수 있는 범위를 값·연결에서 노드·수정자·재질·물체·부모까지 넓힘(실행 취소·다시 열기 정확). 바깥 Blender는 지우지 않고 사람이 켜면 그대로 — 창작 경로를 줄이지 않음. 못 옮긴 예제 부분은 화면에 그렇게 말함.
 ## WIN-MIN-01 고침(요청표 59 — 사용자 11-18 21:21 "권장대로" = 코드로) — 가지 `claude/r6-minwin-f`
 - 원인: 기본 나눔 86:14에 위 도구 줄(117px, 원리 지도 줄까지 세 줄)이 더해져 Windows 최소 창 안쪽 947×640에서 아래 칸이 64px → 패널 안쪽 26px. 펼침 줄(두 줄 42px)이 통째로 못 들어가 Windows 실측 2건(가려짐·닿을 수 없음).
 - 고침: `src/app/workspace.css` — 높이 800px 이하 창에서만 `.workspace-bottom` 바닥 112px. 86:14 기본(E4-LAYOUT-Q)과 큰 창은 그대로(fit.spec 통과).

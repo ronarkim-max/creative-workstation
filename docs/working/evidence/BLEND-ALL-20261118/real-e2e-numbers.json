@@ -1,0 +1,17 @@
+{
+ "outsidePicture": {
+  "health": {
+   "state": "disconnected",
+   "session": 0,
+   "frames": 0,
+   "lastFrameAgeMs": null,
+   "connectedMs": null
+  },
+  "reason": "Blender가 앱과 연결이 끊겼어요 — Blender가 꺼졌거나 다리 스크립트가 멈췄어요(Blender에서 다시 켜면 스스로 이어져요)"
+ },
+ "port7422": "ECONNREFUSED",
+ "areas": {
+  "before": 1.621,
+  "afterSubsurf": 0.887
+ }
+}
