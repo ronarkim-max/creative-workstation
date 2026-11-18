@@ -34,6 +34,14 @@
 - 검사: 타입 0 · `tools/ai-r4-run.test.ts` 7 · `ai-loop-compare.test.ts` 통과. 전체 검사·시험 목록 갱신은 안 함(새 시험 7개가 목록에 없음 — 합칠 때 갱신).
 - 읽은 원문: AGENTS.md(PHILOSOPHY-OPS-01·READ-STAGE-01·FIX-OR-FEATURE-01·비용 줄) · PR #48 `AI_PRO_01_EVALUATION_PROTOCOL_20261104.md` 전문(TEST 01~04·A/B/C·Run Manifest) · R4_PRECHECK_AUDIT PK-12·CW-706 줄 · R4_TALLY 7절 AI 항목·Codex 독립 판정 · AI_MODEL_COMPARE_20261117.md · `ai-loop-compare.ts`·`ai-real-run.ts`·`ai-world.ts`·`plan-prompt.cjs`·`connections.cjs`(askLocalAIPlan·runCli) · FOLDED-PHASE measurements·fold-project. (PROJECT_VISION.md는 이 갈래에서 다시 읽지 않음 — 같은 세션에서 앞서 읽음)
 - Philosophy fit: 정직한 추출 — 옮긴 과제를 원문 TEST라 하지 않고, 잘린 값·거절·틀린 자동 판정(3배음)을 그대로 적음 · AI 미적 점수 없음 · 줄인 것 없음(제품 동작은 note 한 줄만 더함).
+## R4 PC 실측 4차 + #112 Windows 2차 — 실측 기록 · 판정 대기 (11-18 낮 · 가지 `claude/n-win-d` · 실행본 `Renat-Table-BLEND-3718464-Windows`)
+- 무엇: #115 최신(Codex의 요청표 56·58 수정 · 화면 접근 검사 새 기준 · 저장 보호)을 사용자 PC에서 다시 잼. 제품 코드는 안 바꿈(실측 스크립트만: `app/tools/r4-win-d.mjs` 새로 · `win-probe-run.mjs`에 창 최소 크기 하나 더함).
+- 결과(도구 출력 그대로 — `R4_TALLY` 7절 4차 · `evidence/R4-PC-20261118/README.md` 4차 · `evidence/BLEND-EMBED-WIN-20261118/README.md` 2차):
+  - #112 종단 48/48 · 재생 중 최종 렌더 8/8 도착(58) · 포트가 풀리면 0.6~2초에 스스로 다시 열림·날 오류 글 없음·노드 이름 모두 다름(56 ①②⑤) · 저장 직후 창 닫기 4경우 파일 온전 · Windows 실시간 20분 재생 놓침·늦음·넘침 0(청취 아님).
+  - **새로 본 것**: 창 최소 크기(960×700)의 구조 보기에서 조작 둘에 못 닿음 → CW-906·PK-19 도구 FAIL(큰 창 9번은 0) — 요청표 새 줄(코드/기능 결정).
+  - 못 잼: 56 ③(TD가 붙지 않음) · CW-106(Max 값 칸이 안 나옴) · PK-02 새 장 · PK-18 외부 짓기 중 끊김 · PK-03 · CW-103 · CW-105.
+- 읽은 원문: R4_TALLY 7절(Codex 독립 판정 · 추가 발견 · 화면 접근 검사 수정 후 확인) · USER_ACTION_QUEUE 54~58 · WIN_KIT_20261117.md · 두 증거 README · Codex 커밋 f66ee83·dead128·1ba638a·568e053 변경 · `win-verdict.ts`·`device-verdict.ts` 해당 판정 · `blend-links-panel.tsx`·`link-performance-panel.tsx`·`td-structure-view.tsx`(화면 길).
+- Philosophy fit: 정직한 검증 — 실제 Windows·실제 묶인 Blender로 잰 것과 못 잰 것을 가르고, 사람 칸은 자동 조작으로 채우지 않음. 줄인 것 없음(제품 코드 안 바꿈 · 사용자 파일·창 안 건드림).
 
 ## BLEND-EMBED-WIN(#112 Windows 실기기) + R4 PC 실측 3차 — 실측 기록 · 판정 대기 (11-18 · 브랜치 `claude/blend-embed` · 실행본 `Renat-Table-BLEND-84ffde6-Windows`)
 - 한 일: 사용자 PC에서 배포 exe에 공식 Blender 5.3.0(지문 확인)을 `resources\blender`로 넣고(`embed-local.ps1` — 클라우드는 Blender ZIP을 못 받음), `e2e/blend-embed-real.spec.ts`와 같은 순서를 exe에 대고 돎(`app/tools/blend-win-run.mjs`) + 보충(`blend-win-slow.mjs`).

@@ -39,7 +39,7 @@ try {
     return (await b.isVisible().catch(() => false))
   }
   log.nodesInStructure = await (async () => { await toView(2); await sleep(1000); return page.evaluate(() => ({ nodes: document.querySelectorAll('.react-flow__node').length, edges: document.querySelectorAll('.react-flow__edge').length })) })().catch(() => null)
-  const sizes = [{ name: 'max', max: true }, { name: '1920x1080', w: 1920, h: 1080 }, { name: '960x1000', w: 960, h: 1000 }]
+  const sizes = [{ name: 'max', max: true }, { name: '1920x1080', w: 1920, h: 1080 }, { name: '960x1000', w: 960, h: 1000 }, { name: '960x700(창 최소 크기 WIN-MIN-01)', w: 960, h: 700 }]
   for (const s of sizes) {
     await app.evaluate(({ BrowserWindow }, s) => { const w = BrowserWindow.getAllWindows()[0]; if (s.max) w.maximize(); else { w.unmaximize(); w.setBounds({ x: 40, y: 40, width: s.w, height: s.h }) } w.focus() }, s)
     await sleep(1500)

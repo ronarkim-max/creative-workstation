@@ -1,0 +1,13 @@
+{"t":1794973990036,"kind":"start","pid":49476,"platform":"win32"}
+{"t":1794973991106,"kind":"note","note":{"kind":"picture-port","port":7421,"ok":true,"status":"listening"}}
+{"t":1794973991202,"kind":"call","channel":"cw:mcp-status","target":null,"ms":1,"ok":true,"status":"off","reply":{"status":"off","hub":{"keys":4},"builds":{"length":3}}}
+{"t":1794973991206,"kind":"note","note":{"kind":"library-read","ms":0,"bytes":null,"ok":true,"hasError":false,"missing":null,"test":true}}
+{"t":1794973991211,"kind":"note","note":{"kind":"recovery-probe","prompt":false,"ok":null,"dirty":null,"nodes":null}}
+{"t":1794973991212,"kind":"call","channel":"cw:td-watch","target":null,"ms":0,"ok":true,"status":"not-connected","reply":{"status":"not-connected","count":0}}
+{"t":1794973991327,"kind":"note","note":{"kind":"library-write","ms":7,"bytes":39,"ok":true,"hasError":false,"missing":null,"test":true}}
+{"t":1794973991197,"kind":"call","channel":"cw:local-models","target":null,"ms":415,"ok":true,"status":null,"reply":{"models":{"length":4}}}
+{"t":1794973991631,"kind":"state","stream":"blender-picture","state":"string"}
+{"t":1794973991645,"kind":"frame-first","stream":"blender","meta":{"width":960,"height":542,"seq":1}}
+{"t":1794973991687,"kind":"call","channel":"cw:mcp-status","target":null,"ms":0,"ok":true,"status":"off","reply":{"status":"off","hub":{"keys":4},"builds":{"length":3}}}
+{"t":1794973991686,"kind":"call","channel":"cw:local-models","target":null,"ms":269,"ok":true,"status":null,"reply":{"models":{"length":4}}}
+{"t":1794974021726,"kind":"frame-rate","stream":"blender","frames":280,"seconds":30.081}
