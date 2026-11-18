@@ -11,6 +11,7 @@
  * 오디오 독립: 이 계층은 소리 스레드를 기다리게 하는 일이 없다 — 3D 답을 기다리는 곳은 이 계층의 Promise뿐이고, 음악 엔진(워클릿 MusicPlayer)은 스스로 계획함(MUSIC-PRO 3).
  * 실행 시각: 공통 시간표(CW-302)의 외부 실행기처럼 보낸 때와 답 받은 때의 왕복으로 '추정'(±RTT/2) — '실제'라고 하지 않음.
  */
+import type { BeatMaterial } from '../model/blend.ts'
 import { seeded } from './music-plan.ts'
 import { MUSIC_PPQ, DIV_TICKS, type MusicSection } from '../model/music.ts'
 import { setModuleParam } from '../model/music-edit.ts'
@@ -53,7 +54,7 @@ export function stepEnvelope(music: MusicSection, trackId: string, tick: number,
 
 // ------------------------------------------------------------------ 잇기 설정(작품에 저장할 수 있는 모양)
 export type ControlSource =
-  | { kind: 'step-envelope'; trackId: string; decayTicks?: number; chance?: number; fadeBeats?: number; rate?: number; gateLoop?: boolean[] }
+  | { kind: 'step-envelope'; trackId: string; material?: BeatMaterial; decayTicks?: number; chance?: number; fadeBeats?: number; rate?: number; gateLoop?: boolean[] }
   | { kind: 'value'; label: string } // 오디오 레벨·LFO 등 앱이 0..1로 넘겨 주는 값
 export interface BlendInputLink { id: string; source: ControlSource; ref: GnRef; input: string; map: RangeMap }
 export interface BlendOutputLink { id: string; measure: Measure['name']; object: string; target: { trackId: string | 'ret'; moduleId: string; param: string }; map: RangeMap }
@@ -62,10 +63,39 @@ export function gateAtBeat(seed: number, linkId: string, src: Extract<ControlSou
   return src.gateLoop?.[beat % 4] ?? (src.chance === undefined || seeded(seed, src.trackId, linkId, beat, 'blend-gate') < src.chance)
 }
 
+/** Step-grid relationships before probability and fade. Units are expressed in local beats. */
+export function beatMaterial(music: MusicSection, source: Extract<ControlSource, { kind: 'step-envelope' }>, tick: number) {
+  if (!source.material || source.material === 'envelope') return stepEnvelope(music, source.trackId, tick, source.decayTicks)
+  const track = music.tracks.find(t => t.id === source.trackId)
+  if (!track || track.mute || !track.length) return 0
+  const stepTicks = DIV_TICKS[track.div], pos = Math.floor(tick / stepTicks) % track.length
+  const velocity = (i: number) => {
+    const s = track.steps[(i + track.length) % track.length]
+    return !s || s.state === 'off' ? 0 : s.state === 'accent' ? 1 : (s.velocity ?? track.velocity) / 127
+  }
+  if (source.material === 'rate-of-change') return (velocity(pos) - velocity(pos - 1)) * MUSIC_PPQ / stepTicks
+  if (source.material === 'accumulation') {
+    let sum = 0
+    for (let i = 0; i <= pos; i++) sum += velocity(i)
+    return sum
+  }
+  if (source.material === 'density') {
+    const count = track.steps.slice(0, track.length).filter(s => s.state !== 'off').length
+    return count * MUSIC_PPQ / (stepTicks * track.length)
+  }
+  let recent = -1
+  for (let back = 0; back <= track.length * 2; back++) {
+    if (!velocity((pos - back) % track.length)) continue
+    if (recent >= 0) return (back - recent) * stepTicks / MUSIC_PPQ
+    recent = back
+  }
+  return 0
+}
+
 export function beatStrength(music: MusicSection, source: Extract<ControlSource, { kind: 'step-envelope' }>, localTick: number, open: boolean): number {
   if (!open) return 0
   const strength = source.fadeBeats ? Math.min(1, localTick / MUSIC_PPQ / source.fadeBeats) : 1
-  return stepEnvelope(music, source.trackId, localTick, source.decayTicks) * strength
+  return beatMaterial(music, source, localTick) * strength
 }
 
 export interface BlendLinks { inputs: BlendInputLink[]; outputs: BlendOutputLink[] }

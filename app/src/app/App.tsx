@@ -1,3 +1,4 @@
+import { filmCommand } from './export-film.ts'
 import { openErrorMessage } from './open-error.ts'
 import { readSampleSched, setSchedEngine } from './sched-audio.ts'
 import { AppToTdRelay } from './app-to-td.ts'
@@ -676,6 +677,7 @@ function WorkspaceApp() {
     ...([['result', '결과', 'Alt+1', Eye], ['structure', '구조', 'Alt+2', Network], ['split', '나란히', 'Alt+3', Columns2]] as const).map(([v, l, k, I]) => ({ id: `view-${v}`, group: '보기', label: `${l} 보기`, hint: k, icon: icon(I), keywords: ['보기', 'view'], disabledWhy: notStarted, run: () => setView(v) })),
     { id: 'undo', group: '편집', label: '실행 취소', hint: 'Ctrl+Z', icon: icon(Undo2), keywords: ['undo', '되돌리기'], disabledWhy: notStarted ?? gestureWhy ?? (undoBusy ? '외부 프로그램의 답을 기다리는 중' : canUndoAny ? undefined : '되돌릴 것이 없어요'), run: undo },
     { id: 'redo', group: '편집', label: '다시 실행', hint: 'Ctrl+Shift+Z', icon: icon(Redo2), keywords: ['redo'], disabledWhy: notStarted ?? gestureWhy ?? (undoBusy ? '외부 프로그램의 답을 기다리는 중' : canRedoAny ? undefined : '다시 할 것이 없어요'), run: redo },
+    filmCommand(snapshot.document, icon(Save), notStarted ?? gestureWhy, notify),
     { id: 'save', group: '파일', label: '저장 · 작품 파일 내려받기', icon: icon(Save), keywords: ['save'], disabledWhy: notStarted ?? gestureWhy, run: saveFile },
     { id: 'open', group: '파일', label: '작품 파일 열기', icon: icon(FolderOpen), keywords: ['open', 'json'], run: () => fileInput.current?.click() },
     ...(safety.hasPrevious ? [{ id: 'previous', group: '파일', label: '직전 작업 다시 열기', icon: icon(RotateCcw), run: safety.restorePrevious }] : []),

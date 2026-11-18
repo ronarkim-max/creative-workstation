@@ -13,6 +13,9 @@ import type { DocumentStore } from '../model/history.ts'
 import type { NodeId, Project } from '../model/types.ts'
 import { blendBridge, blendSync, dispatchBlendEdit, importBlendScene } from './blend-client.ts'
 import { appNotice } from './app-notice.ts'
+import { gnRule } from '../loop/gn-rule.ts'
+import { exprVoiceNode } from '../loop/expr-voice.ts'
+import { exprPictureNode } from '../loop/expr-picture.ts'
 import { blendTab } from './blend-tab.ts'
 
 const sref = (node: string, s: { name: string; index: number; dir: 'in' | 'out' }): GnSocketRef => ({ node, socket: s.name, dir: s.dir, index: s.index })
@@ -25,6 +28,7 @@ export function BlendGnEditor({ project, store }: { project: Project; store: Doc
   const [note, setNote] = useState('')
   const [from, setFrom] = useState(''), [to, setTo] = useState('')
   const [rendering, setRendering] = useState(false)
+  const [rulesOpen, setRulesOpen] = useState(false)
   const drag = useRef<GnSocketRef | null>(null)
   const ids = project.composition.nodeOrder.filter((id) => isBlendNode(project.composition.nodes[id]))
   const nodeId: NodeId | undefined = target && ids.includes(target.nodeId) ? target.nodeId : ids[ids.length - 1]
@@ -74,6 +78,23 @@ export function BlendGnEditor({ project, store }: { project: Project; store: Doc
     {head}{gaps}
     <nav role="group" aria-label="물체" style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>{objects.map((o) => <button key={o.name} aria-pressed={o.name === ref.object} onClick={() => blendTab.open(nodeId, o.name)}>{o.name}</button>)}</nav>
     <p>물체 <b>{ref.object}</b> · 수정자 {ref.modifier} · 그룹 <b>{group.name}</b> (노드 {group.nodes.length} · 연결 {group.links.length})</p>
+    <details open={rulesOpen} onToggle={e => setRulesOpen(e.currentTarget.open)}><summary>계산 원리를 소리·그림으로 가져오기</summary>
+      {rulesOpen && group.nodes.filter(n => n.type === 'ShaderNodeMath').map(n => {
+        const rule = gnRule(group, n)
+        if (!rule) return <p key={n.name}>{n.name} · 한 개의 숫자 입력으로 옮길 수 없는 계산</p>
+        const add = (make: typeof exprPictureNode) => {
+          const added = make(crypto.randomUUID(), rule.source)
+          added.label = `${group.name} · ${n.name} (${added.label})`
+          const count = project.composition.nodeOrder.length
+          const res = store.dispatch({ id: crypto.randomUUID(), label: 'Blender 계산 원리 가져오기', origin: 'user',
+            ops: [{ type: 'node.add', args: { node: added, position: { x: 80 + count % 6 * 32, y: 120 + count % 9 * 32 } } }] })
+          setNote(res.ok ? '구조에 더했어요. x에 입력을 잇고 출력을 결과에 이어요.' : res.error.message)
+        }
+        return <div key={n.name}><b>{rule.steps.join(' · ')}</b> · x = {rule.input}
+          <pre>{rule.source}</pre><button disabled={busy} onClick={() => add(exprVoiceNode)}>식 소리로 가져오기</button>
+          <button disabled={busy} onClick={() => add(exprPictureNode)}>식 그림으로 가져오기</button></div>
+      })}
+    </details>
     {exposed.length > 0 && <fieldset><legend>노출 입력(작품 파라미터 — 음악·자동화와 같은 값)</legend>{exposed.map((x) => { const p = node.params.find((q) => q.id === x.param); if (!p) return null
       return <label key={x.param} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>{x.input}
         <input type="range" min={p.min} max={p.max} step={(p.max - p.min) / 200 || 0.01} value={p.base} disabled={busy} aria-label={`노출 입력 ${x.input}`} onChange={(e) => { const r = store.dispatch({ id: `blend-iface-${Date.now().toString(36)}`, label: `GN 노출 입력: ${x.input}`, origin: 'user', ops: [{ type: 'param.set', args: { nodeId, paramId: x.param, base: Number(e.target.value) } }] }); if (!r.ok) setNote(r.error.message) }} />

@@ -14,6 +14,7 @@
 import type { GraphNode, NodeId, Project } from '../model/types.ts'
 import { createSeedProject } from '../model/seed.ts'
 import { executeTransaction, type Op } from '../model/commands.ts'
+import { analyzeExecution } from '../model/execution.ts'
 import { parseExpr } from '../model/expr.ts'
 import { extractRule } from './object.ts'
 import { closureOf, type Closure } from './closure.ts'
@@ -276,5 +277,12 @@ export function buildAssembly(project: Project, ruleJson: string, edits: Fragmen
   }
   const dry = executeTransaction({ document: project, revision: 0 }, { id: 'asm-check', label: 'check', origin: 'user', ops })
   if (!dry.ok) throw new Error(`이을 수 없어요: ${dry.error.message}`)
+  const joined = new Set(ops.filter(op => op.type === 'edge.connect').map(op => op.args.edge.id))
+  const execution = analyzeExecution(dry.state.document.composition)
+  if (execution.ok) for (const edge of execution.edges) {
+    if (!joined.has(edge.edgeId)) continue
+    const why = edge.reasons.find(r => r === 'unit-mismatch' || r === 'shape-mismatch' || r === 'domain-mismatch')
+    if (why) throw new Error(`이을 수 없어요: ${edge.edgeId} · ${why === 'unit-mismatch' ? '물리 단위' : why === 'shape-mismatch' ? '값 형태' : '입출력 종류'}가 달라요`)
+  }
   return { ops, ids: paste.ids, idOf: paste.idOf, stateFor: paste.stateFor, after: dry.state.document, mappings }
 }

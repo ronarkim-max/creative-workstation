@@ -208,6 +208,10 @@ class Sidecar:
             entry = {'name': n.name, 'type': n.bl_idname, 'label': n.label or '', 'location': [float(n.location[0]), float(n.location[1])],
                      'inputs': [self._socket(s, i, 'in') for i, s in enumerate(n.inputs)],
                      'outputs': [self._socket(s, i, 'out') for i, s in enumerate(n.outputs)]}
+            if n.bl_idname == 'ShaderNodeMath' and not n.mute and not tree.animation_data:
+                if all(l.is_valid and not getattr(l, 'is_muted', False) for sock in n.inputs for l in sock.links):
+                    entry['operation'] = str(n.operation)
+                    entry['clamped'] = bool(n.use_clamp)
             inner = getattr(n, 'node_tree', None)
             if inner is not None:
                 entry['group'] = inner.name

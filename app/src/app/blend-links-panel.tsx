@@ -7,7 +7,7 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { beatAnimation } from '../loop/beat-animation.ts'
 import { moduleDef } from '../model/music-modules.ts'
-import { BLEND_LIMITS, BLEND_MEASURES, isBlendNode, MEASURE_LABEL, type BlendLinkSpec, type BlendRangeMap } from '../model/blend.ts'
+import { BEAT_MATERIALS, BLEND_LIMITS, BLEND_MEASURES, isBlendNode, MEASURE_LABEL, type BlendLinkSpec, type BlendRangeMap } from '../model/blend.ts'
 import type { DocumentStore } from '../model/history.ts'
 import type { Project } from '../model/types.ts'
 import { MUSIC_PPQ } from '../model/music.ts'
@@ -49,7 +49,12 @@ function BeatControls({ source, onSet }: { source: BeatSource; onSet: (source: B
     { field: 'chance', min: 0, label: '박마다 연결될 확률 (%)', current: (source.chance ?? 1) * 100, max: 100, scale: 100 },
     { field: 'fadeBeats', min: 0, label: '연결 강도가 최대가 될 때까지 (박)', current: source.fadeBeats ?? 0, max: 256, scale: 1 },
   ] as const
-  return controls.map(({ field, label, current, min, max, scale }) => <label key={field}>{label}
+  const names = { envelope: '박의 강도', 'rate-of-change': '강도의 변화율 / 박', accumulation: '반복 시작부터 누적 강도', period: '최근 두 타격의 간격 (박)', density: '패턴의 박당 타격 수' }
+  return <><label>연결 재료 <select value={source.material ?? 'envelope'} onChange={e => {
+    const material = BEAT_MATERIALS.find(m => m === e.target.value)
+    if (material) onSet({ ...source, material }, '박의 연결 재료 변경')
+  }}>{BEAT_MATERIALS.map(m => <option key={m} value={m}>{names[m]}</option>)}</select></label>
+  {controls.map(({ field, label, current, min, max, scale }) => <label key={field}>{label}
     <input type="number" key={current} disabled={field === 'chance' && !!source.gateLoop} min={min} max={max} step="any" defaultValue={current}
       onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
       onBlur={(e) => {
@@ -57,7 +62,7 @@ function BeatControls({ source, onSet }: { source: BeatSource; onSet: (source: B
         if (!Number.isFinite(value) || value < min || value > max) { e.currentTarget.value = String(current); return }
         if (value !== current) onSet({ ...source, [field]: value / scale }, label)
       }} />
-  </label>)
+  </label>)}</>
 }
 
 export function BlendLinksPanel({ project, store }: { project: Project; store: DocumentStore }) {
@@ -111,10 +116,13 @@ export function BlendLinksPanel({ project, store }: { project: Project; store: D
     <ul aria-label="들어가는 쪽: 앱 → 3D" style={{ listStyle: 'none', padding: 0, margin: '6px 0' }}>
       {links.inputs.map((l) => <li key={l.id} data-blend-link={l.id} style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
         <span>{l.source.kind === 'step-envelope' ? `시퀀서 '${trackName(l.source.trackId)}' 박` : l.source.label} → <b>{l.ref.object} · {l.input}</b>(Geometry Nodes 입력)</span>
+        <span>{l.source.kind === 'value' ? '실시간 입력 · 다시 만들려면 입력 기록 필요' : l.source.gateLoop ? '작품에 저장된 네 박 패턴' : l.source.chance !== undefined && l.source.chance < 1 ? '같은 작품 씨앗과 박에서 같은 확률 결과' : '작품에 저장한 박 규칙'}</span>
+        {l.source.kind === 'step-envelope' && l.source.material && l.source.material !== 'envelope' &&
+          <Range label="재료 입력 범위" map={l.map} k1="inMin" k2="inMax" onSet={map => put({ ...links, inputs: links.inputs.map(x => x.id === l.id ? { ...x, map } : x) }, '재료 입력 범위 변경')} />}
         <Range label={`${l.input} 범위`} map={l.map} k1="outMin" k2="outMax" onSet={(m) => put({ ...links, inputs: links.inputs.map((x) => (x.id === l.id ? { ...x, map: m } : x)) }, `잇기 범위: ${l.input}`)} />
         {l.source.kind === 'step-envelope' && <BeatControls source={l.source} onSet={(source, label) =>
           put({ ...links, inputs: links.inputs.map((x) => x.id === l.id ? { ...x, source } : x) }, label)} />}
-        {l.source.kind === 'step-envelope' && <BeatExport music={music} source={l.source} linkId={l.id} idle={!!idle[l.id]} />}
+        {l.source.kind === 'step-envelope' && (!l.source.material || l.source.material === 'envelope') && <BeatExport music={music} source={l.source} linkId={l.id} idle={!!idle[l.id]} />}
         {l.source.kind === 'step-envelope' && <button disabled={!l.source.gateLoop && (!live || !view.running || !blendLinkRun.captureGateLoop(l.id, Math.floor(musicTransport.heardTick() * (l.source.kind === 'step-envelope' ? l.source.rate ?? 1 : 1) / MUSIC_PPQ)))}
           onClick={() => {
             const beat = Math.floor(musicTransport.heardTick() * (l.source.kind === 'step-envelope' ? l.source.rate ?? 1 : 1) / MUSIC_PPQ)
