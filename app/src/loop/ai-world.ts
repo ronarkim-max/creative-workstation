@@ -32,7 +32,7 @@ const structOf = (i: WorldInputs, app: WorldApp): TdStructure | null => (app ===
 const switchy = /device on|activator|on\/off|button|toggle|\bmute|\bsolo|\barm/i, bridgeLike = /producer.?pal|cw.?bridge|creative.?workstation|ableton.?mcp/i
 
 /** 받은 구조에서 숫자 값(상수만 — 식·바인드로 묶인 값은 그 앱이 계산하므로 보내는 자리에서 뺌) */
-function values(s: TdStructure, forSend: boolean): WorldValue[] {
+function values(s: TdStructure, forSend: boolean, cap = MAX_LISTED): WorldValue[] {
   const out: WorldValue[] = []
   for (const o of s.ops) {
     if (bridgeLike.test(o.name)) continue
@@ -40,7 +40,7 @@ function values(s: TdStructure, forSend: boolean): WorldValue[] {
       if (!num(p.value) || switchy.test(`${p.name} ${p.label}`)) continue
       if (forSend && p.mode !== 'constant') continue
       out.push({ path: o.path, par: p.name, label: `${o.name} · ${p.label}`.slice(0, 80), value: p.value, ...(p.range ? { range: p.range } : {}) })
-      if (out.length >= MAX_LISTED) return out
+      if (out.length >= cap) return out
     }
   }
   return out
@@ -52,7 +52,10 @@ export function describeWorld(i: WorldInputs): { apps: WorldAppView[]; rules: st
     const s = structOf(i, app)
     if (!s) return { app, connected: false, readable: [], sendTargets: [], note: `${WORLD_APP_NAMES[app]} 구조를 아직 받지 못함(꺼짐·연결 안 됨) — 이 앱의 값은 쓸 수 없음` }
     const readable = app === 'live' ? values(s, false) : [], sendTargets = app === 'live' ? [] : values(s, true)
-    return { app, connected: true, readable, sendTargets, note: `${WORLD_APP_NAMES[app]} 실제 구조 ${s.ops.length}단계 받음${app === 'live' ? ' · 값은 read 단계로 작품 입력이 됨(읽기만)' : ' · 보내기는 send 단계로 제안만(사람이 승인)'}` }
+    // WORLD-CUT-SAYS(11-18 실측): 값은 앞에서 MAX_LISTED개만 실림 — 잘렸으면 잘렸다고 적는다(AI가 "전부 읽었다"고 여기지 않게 · 없는 값은 unknown)
+    const shown = readable.length + sendTargets.length, all = values(s, app !== 'live', Infinity).length
+    const cut = all > shown ? ` · 값 ${all}개 중 앞 ${shown}개만 이 목록에 있음(나머지 ${all - shown}개는 실리지 않음 — 모르는 값은 지어내지 말 것)` : ''
+    return { app, connected: true, readable, sendTargets, note: `${WORLD_APP_NAMES[app]} 실제 구조 ${s.ops.length}단계 받음${app === 'live' ? ' · 값은 read 단계로 작품 입력이 됨(읽기만)' : ' · 보내기는 send 단계로 제안만(사람이 승인)'}${cut}` }
   })
   return {
     apps,
