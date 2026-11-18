@@ -50,6 +50,15 @@ describe('TXN-GROUP-01 앱 쪽', () => {
     await gs.undo('g1', ports)
     expect(gs.get('g1')!.phase).toBe('undone'); expect([td.st.value, max.st.value, rate()]).toEqual([1280, 220, 0.5])
   })
+  it('CW-006: 묶음 기록은 거래 기록과 한 자리(cw.externalTx.v1)에 — 서로의 칸을 지우지 않음', async () => {
+    const { ports, steps } = rig()
+    const gs = new GroupStore(() => window.localStorage, 'run1')
+    await gs.run('한 자리', steps, ports, 'gk')
+    const saved = JSON.parse(window.localStorage.getItem('cw.externalTx.v1') ?? '{}') as { txs?: unknown[]; groups?: { id: string }[] }
+    expect(Array.isArray(saved.txs)).toBe(true); expect(saved.groups?.some((g) => g.id === 'gk')).toBe(true)
+    expect(window.localStorage.getItem('cw.externalGroup.v1')).toBeNull()
+    expect(new GroupStore(() => window.localStorage, 'run2').get('gk')?.phase).toBe('committed')
+  })
   it('마지막(작품) 걸음이 그새 바뀜 → 앞의 TD·Max까지 되돌림 · 사람이 바꾼 작품 값은 그대로', async () => {
     const { td, max, store, ports, steps, rate } = rig()
     store.dispatch({ id: 'h', label: '사람', origin: 'user', ops: [{ type: 'param.set', args: { nodeId: 'node-sensor-noise', paramId: 'rate', base: 0.3 } as never }] })

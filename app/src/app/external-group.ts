@@ -7,10 +7,10 @@
  *    꺼내 지우지 않음 — 다른 변경이 끼어 있어도 안전). 작품 실행 취소(Ctrl+Z) 하나로 묶음 전체를 되돌리는 연결은 아직 아님.
  *  - 내장 Blender(사이드카)는 앱 안에서는 작품의 blend 편집 기록을 따라가므로(작품이 원본, `blend-client.ts`) 작품 값 걸음과 같다.
  *    사이드카에 직접 보내는 길(edit의 expect CAS)은 측정 도구(`tools/txn-measure.ts`)가 쓴다.
- * 기록: 작품 파일이 아니라 이 컴퓨터의 작업 기록(localStorage `cw.externalGroup.v1` — external-tx와 같은 성격). 다시 켜면 `recover`.
+ * 기록: 작품 파일이 아니라 이 컴퓨터의 작업 기록(localStorage `cw.externalTx.v1`의 `groups` 칸 — external-tx 거래 기록과 한 자리, CW-006). 다시 켜면 `recover`.
  */
 import { GroupJournal, makeGroup, recover, redoGroup, runGroup, undoGroup, type Answer, type Group, type GroupStep, type Ports, type StepPort } from '../loop/external-group.ts'
-import { externalTx, PROGRAM_CAS, type TxResult } from './external-tx.ts'
+import { externalTx, PROGRAM_CAS, STORE_KEY as TX_STORE_KEY, type TxResult } from './external-tx.ts'
 import { structureStores } from '../loop/td-structure.ts'
 import type { ExternalChange } from '../loop/external-history.ts'
 import type { DocumentStore } from '../model/history.ts'
@@ -88,7 +88,8 @@ export function documentPort(store: () => DocumentStore | null): StepPort {
 }
 
 interface Saved { v: 1; groups: Group[] }
-const KEY = 'cw.externalGroup.v1'
+/** external-tx와 같은 자리(그 기록의 txs·meta는 건드리지 않고 groups 칸만 씀) */
+const KEY = TX_STORE_KEY
 const KEEP = 60
 
 export class GroupStore {
@@ -98,12 +99,16 @@ export class GroupStore {
   private readonly storage: () => Storage | null
   constructor(storage: () => Storage | null = () => null, runId = `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`) {
     this.storage = storage; this.runId = runId
-    try { const raw = storage()?.getItem(KEY); const s = raw ? JSON.parse(raw) as Saved : null; if (s?.v === 1) this.journal = GroupJournal.from(s.groups) } catch { /* 기록을 못 읽으면 빈 기록 */ }
+    try { const raw = storage()?.getItem(KEY); const s = raw ? JSON.parse(raw) as Partial<Saved> : null; if (s?.v === 1 && Array.isArray(s.groups)) this.journal = GroupJournal.from(s.groups) } catch { /* 기록을 못 읽으면 빈 기록 */ }
   }
   private save = (_g?: Group) => {
     let groups = this.journal.toJSON()
     if (groups.length > KEEP) { const open = groups.filter((g) => g.phase !== 'committed' && g.phase !== 'rolled-back' && g.phase !== 'undone'); const done = groups.filter((g) => !open.includes(g)); groups = [...done.slice(-Math.max(0, KEEP - open.length)), ...open] }
-    try { this.storage()?.setItem(KEY, JSON.stringify({ v: 1, groups } satisfies Saved)) } catch { /* 저장 못 해도 이번 실행 기록은 그대로 */ }
+    try {
+      const st = this.storage(); let rest: Record<string, unknown> = {}
+      try { const raw = st?.getItem(KEY); const o = raw ? JSON.parse(raw) as Record<string, unknown> : null; if (o && o.v === 1) rest = o } catch { rest = {} }
+      st?.setItem(KEY, JSON.stringify({ ...rest, v: 1, groups }))
+    } catch { /* 저장 못 해도 이번 실행 기록은 그대로 */ }
     this.listeners.forEach((f) => f())
   }
   subscribe = (f: () => void) => { this.listeners.add(f); return () => { this.listeners.delete(f) } }
