@@ -8,6 +8,7 @@
  * - 장치: 우리 AudioContext 하나(앱 소리 켜기와 따로 — 음악만 울림). 세대(epoch) = 새 AudioContext마다 +1, 옛 세대 메시지는 처리기가 버림.
  *   듣기 보호는 앱 FM 소리와 같은 설정(볼륨 상한 MAX_VOLUME · 리미터 -12dB/12:1)을 지남. ASSUMPTION(Claude 2026-11-15): 앱 FM 소리 엔진과 섞지 않고 따로 둠 — 음악만 듣게.
  */
+import { cardinalBytes, loadCardinal } from './cardinal-wasm-load.ts'
 import type { MusicSection } from '../model/music.ts'
 import { samplesFor } from '../loop/music-graph.ts'
 import { frameToTick } from '../loop/music-plan.ts'
@@ -22,7 +23,9 @@ export const START_LEAD_S = 0.08
 
 export interface MusicReport { frame: number; missed: number; late: number; overflow: number; clipped: number; applied: number; voices: number; queued: number; staleMessages?: number; meters: [string, number][]
   /** 마스터 계량(MUSIC-PRO 5): 단기·순간 LUFS(근사), 보고 사이 최대 트루피크 dBTP, 리미터 최소 이득 dB, 리미터 지연 프레임 */
-  master?: { lufsM: number; lufsS: number; tpDb: number; grDb: number; latency: number } }
+  master?: { lufsM: number; lufsS: number; tpDb: number; grDb: number; latency: number }
+  /** CARDINAL-WASM-01: 처리기가 카디널 엔진 wasm 모듈을 받았나 */
+  cardinalWasm?: boolean }
 export interface AppliedNote { note: string; target: number; actual: number; epoch: number }
 export type TransportState = 'off' | 'starting' | 'playing' | 'failed'
 
@@ -58,6 +61,8 @@ export class MusicTransport {
   private listeners = new Set<() => void>()
   fill = false
   report: MusicReport | null = null
+  /** CARDINAL-WASM-01: 카디널 엔진 wasm을 처리기에 보냈나(실패면 이유) */
+  cardinal = 'not-sent'
   /** 실제 적용(최근 2000개) · 보낸 계획(최근 4000개) — 화면의 "예정/적용/놓침"과 시험 */
   applied: AppliedNote[] = []
   missed: { note: string; target: number; at: number }[] = []
@@ -83,6 +88,8 @@ export class MusicTransport {
       node.connect(volume).connect(limiter).connect(ctx.destination)
       const epoch = this.epoch
       node.port.onmessage = (m) => this.onMessage(m.data as Record<string, unknown>, epoch)
+      // CARDINAL-WASM-01: 카디널 엔진 wasm 모듈을 처리기에 — 오면 처리기가 그래프를 다시 지어 카디널 트랙이 소리를 냄
+      void loadCardinal().then((mod) => { if (!mod || this.node !== node) return; try { node.port.postMessage({ kind: 'cardinal-wasm', epoch, bytes: cardinalBytes() }) /* 모듈 자체는 처리기 쪽에서 풀리지 않아(messageerror — Chrome 실측) 바이트를 보내 처리기에서 컴파일 */; this.cardinal = 'sent' } catch (e) { this.cardinal = `post failed: ${e instanceof Error ? e.message : String(e)}` } this.emit() })
       ctx.onstatechange = () => { if (this.ctx !== ctx) return; if (ctx.state === 'closed') this.lost(); else this.emit() } // 멈춤(정책·장치)도 화면에 바로(CW-404 정직한 상태)
       this.ctx = ctx; this.node = node; this.volume = volume; this.sentSamples.clear(); this.sampleBytes = 0
       if (ctx.state === 'suspended') await ctx.resume()

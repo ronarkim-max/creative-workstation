@@ -113,3 +113,15 @@ WAV 내보내기 / 3D·그림 잇기  ◀──  같은 wasm을 오프라인으�
 3. **랙 화면**: 우리 React 랙 화면이 Rack 패치를 보이고 고친다(모듈 정보로 자동 패널, 케이블, 실행 취소). `.vcv` 가져오기·내보내기를 붙인다.
 4. **모듈 넓히기**: 위 대응표대로 소리를 비교하며 늘린다.
 5. **기존 TS 엔진 은퇴**: 사용자 확인 뒤에 한다.
+
+## 2단계 결과 — CARDINAL-WASM-01 (11-18 밤, 포크 Q)
+사용자 승인 원문(11-18 23:15 AskUserQuestion): wasi-sdk 사용 "승인 (권장)" — 클라우드 작업 폴더에만.
+- **엔진 한 벌**: `engine/cardinal-lite/lite_engine.hpp`(패치 읽기·0번 시퀀서·프레임 차례·그리기). 네이티브 `host.cpp`와 wasm `wasm_api.cpp`가 같이 씀. 바꾼 뒤 네이티브 결과 지문 그대로(cb38a4765277f57c).
+- **wasm**: `build-wasm.sh`(wasi-sdk 34, `-O2 -ffp-contract=off -fno-exceptions`, simde 스칼라 — simd128은 다음). 반응기(main 없음) · `cl_*` 내보냄 · WASI 가져오기는 JS가 빈 것으로 채움(환경 없음·시계 0·파일 없음 → 결정적).
+- **앱 연결**: 트랙에 `cardinal: { patch }`(새 칸 — `model/music-cardinal.ts`가 검사). 그래프에서 그 트랙 rack = `{ engine: 'cardinal', patch }` → `worklets/cardinal-kernel.ts`의 `withCardinal`이 트랙마다 원래 랙 커널과 카디널 커널을 고름(music-dsp는 안 건드림). 실시간 처리기(cw-music)와 WAV(music-render) 둘 다 같은 조립.
+- **wasm 싣기**: 배포본 CSP는 `connect-src 'none'`이라 fetch 못 함 → vite 플러그인 `cwWasmB64`가 wasm 바이트를 앱 JS 안 base64 글로(`'wasm-unsafe-eval'`은 이미 있음). 메인 스레드가 컴파일(WAV용), 처리기에는 **바이트**를 보내 처리기에서 컴파일(모듈을 보내면 처리기에서 풀리지 않아 messageerror — 실측).
+- **빌드 결과를 저장소에 둠**: `app/src/worklets/cardinal/cardinal-lite.wasm`(GPL-3.0-or-later 소스에서 빌드한 바이너리). 앱이 돌려면 필요해서 넣었고, 대응 소스는 저장소 밖(Cardinal 26.02 0a530b7 · Rack 8c6f41b · Fundamental 5931591 + 이 폴더 스크립트). **main 병합 전 요청표 65(앱 라이선스·대응 소스 안내) 게이트**.
+- **화면**: 트랙 머리에 "카디널" 단추(켜고 끔, 실행 취소 한 칸) — ASSUMPTION CARDINAL-TRACK(새 종류 하나, 낱말·자리 임시). 패치 편집 화면은 다음(3단계, 우리 랙 화면).
+- **수치**: `evidence/CARDINAL-WASM-20261118/` — 네이티브↔wasm 최대 차 0.000131(SNR 83dB, libm 차이) · wasm 블록 1·128·4096 바이트 같음 · 앱 WAV 블록 64~512 바이트 같음 · 60초 3.44초(17.4배).
+- **ASSUMPTION**: 모노 마지막 음 우선 · 세기(velocity) 안 씀(CARDINAL-VEL) · 놓을 때 V/oct 유지 · 패치는 글(module/param/cable/out/seed)만.
+- **다음 단계**: ① 3단계 랙 화면(우리 React 랙이 카디널 패치를 보이고 고침) ② 모듈 더 넣기(라이선스 확인된 것) ③ 폴리·세기·MIDI 2.0 ④ simd128 ⑤ 배포본 대응 소스 안내(요청표 65) ⑥ 기존 34개 모듈 은퇴는 사용자 확인.
