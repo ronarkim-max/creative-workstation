@@ -69,7 +69,11 @@ describe('blend client', () => {
     const live = blendSync.live(id)!
     expect(live.stale).toBe(1); expect(live.state).toBe('ready'); expect(live.meshes[0]!.indices).toHaveLength(18)
     expect(fake().log.filter((r) => r.type === 'open').length).toBeGreaterThanOrEqual(2)
-    void store
+    const rendering = blendSync.render(id)
+    const next = blendSync.driveEval(store.getSnapshot().document, id, new Map([['gn:Tree:Spread', 0.6]]))
+    expect(await rendering).toMatch(/^data:image\/png/)
+    expect(await next).not.toBeNull()
+    expect(blendSync.live(id)?.stale).toBe(1)
   })
 
   it('reopened document (fresh client) replays the journal on the pristine copy', async () => {

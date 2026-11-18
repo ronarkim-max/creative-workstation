@@ -1,3 +1,4 @@
+import { pictureNoteOf, subscribeNotes } from './external-picture.tsx'
 import { AskAIButton } from './ai-collab-host.tsx'
 import { externalMaker } from './ai-collab-bus.ts'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -240,6 +241,7 @@ const nodeTypes = { tdop: TdOpNode }
  */
 export function TdStructureView({ source = 'td', onTear, want = null }: { source?: StructureSource; onTear?: (item: ExternalItem) => string | null; /** R0-PICK-TRACE-01: 결과에서 고른 실제 물체의 경로를 골라 달라는 요청(이 출처의 것만 넘어옴) */ want?: { n: number; path: string } | null }) {
   const store = structureStores[source], text = SOURCE_TEXT[source]
+  const reason = useSyncExternalStore(subscribeNotes, () => source === 'td' ? pictureNoteOf('td') : null)
   const snap = useSyncExternalStore(store.subscribe, store.get)
   const container = useRef<HTMLDivElement>(null), [ready, setReady] = useState(false)
   const flow = useRef<ReactFlowInstance<TdNode> | null>(null), userMoved = useRef(false)
@@ -282,8 +284,8 @@ export function TdStructureView({ source = 'td', onTear, want = null }: { source
   // 확대하지 않았으면, 보이는 단계 목록이 바뀔 때 다시 화면에 맞춘다(값만 바뀌면 그대로).
   const shape = graph ? graph.nodes.map((n) => n.id).join('|') : ''
   useEffect(() => { if (!userMoved.current && shape) { const id = window.setTimeout(() => { if (!userMoved.current) void flow.current?.fitView({ padding: 0.08 }) }, 120); return () => window.clearTimeout(id) } }, [shape]) // 새 단계의 크기를 잰 뒤에
-  if (!snap || !graph) return <section className="structure-view td-structure" aria-label={`${text.name} 구조`}><p className="muted">아직 {text.name} 구조를 받지 않았어요. {text.empty}</p></section>
-  const nodes: TdNode[] = graph.nodes.map((n) => ({ id: n.id, type: 'tdop', position: { x: n.x, y: n.y }, data: { op: n.op, isRoot: n.isRoot, source }, selected: n.id === selected || include.includes(n.id), className: related.has(n.id) ? 'dependency-node' : '', draggable: false, width: 210 }))
+  if (!snap || !graph) return <section className="structure-view td-structure" aria-label={`${text.name} 구조`}><p className="muted">{reason ?? `아직 ${text.name} 구조를 받지 않았어요. ${text.empty}`}</p></section>
+  const nodes: TdNode[] = graph.nodes.map((n) => ({ id: n.id, ariaLabel: `${text.name} · ${n.id}`, type: 'tdop', position: { x: n.x, y: n.y }, data: { op: n.op, isRoot: n.isRoot, source }, selected: n.id === selected || include.includes(n.id), className: related.has(n.id) ? 'dependency-node' : '', draggable: false, width: 210 }))
   const edges: Edge[] = graph.edges.map((e) => ({ id: e.id, source: e.source, target: e.target, className: `${e.kind === 'ref' ? 'td-ref-edge' : ''} ${related.has(e.target) && related.has(e.source) ? 'dependency-edge' : ''}`, animated: e.kind === 'ref' }))
   const op = selected ? snap.structure.ops.find((o) => o.path === selected) : undefined
   return <section className="structure-view td-structure" aria-label={`${text.name} 구조`}>
@@ -375,8 +377,8 @@ export function CombinedView() {
     const sa = span(a.nodes), sb = span(b.nodes)
     const dx = sa.maxX + 210 + 420 - sb.minX, dy = sa.midY - sb.midY
     const nodes: TdNode[] = [
-      ...a.nodes.map((n) => ({ id: `td:${n.id}`, type: 'tdop' as const, position: { x: n.x, y: n.y }, data: { op: n.op, isRoot: n.isRoot, source: 'td' as const }, draggable: false, width: 210 })),
-      ...b.nodes.map((n) => ({ id: `bl:${n.id}`, type: 'tdop' as const, position: { x: n.x + dx, y: n.y + dy }, data: { op: n.op, isRoot: n.isRoot, source: 'blender' as const }, draggable: false, width: 210 })),
+      ...a.nodes.map((n) => ({ id: `td:${n.id}`, ariaLabel: `${'TouchDesigner'} · ${n.id}`, type: 'tdop' as const, position: { x: n.x, y: n.y }, data: { op: n.op, isRoot: n.isRoot, source: 'td' as const }, draggable: false, width: 210 })),
+      ...b.nodes.map((n) => ({ id: `bl:${n.id}`, ariaLabel: `${'Blender'} · ${n.id}`, type: 'tdop' as const, position: { x: n.x + dx, y: n.y + dy }, data: { op: n.op, isRoot: n.isRoot, source: 'blender' as const }, draggable: false, width: 210 })),
     ]
     const inner: Edge[] = [
       ...a.edges.map((e) => ({ id: `td:${e.id}`, source: `td:${e.source}`, target: `td:${e.target}`, className: e.kind === 'ref' ? 'td-ref-edge' : '', animated: e.kind === 'ref' })),

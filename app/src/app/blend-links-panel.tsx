@@ -5,7 +5,8 @@
  * 왕복 오차는 추정(±왕복/2) — 실제 실행 시각이라고 하지 않는다.
  */
 import { useSyncExternalStore } from 'react'
-import { isBlendNode, MEASURE_LABEL, type BlendLinkSpec, type BlendRangeMap } from '../model/blend.ts'
+import { moduleDef } from '../model/music-modules.ts'
+import { BLEND_LIMITS, BLEND_MEASURES, isBlendNode, MEASURE_LABEL, type BlendLinkSpec, type BlendRangeMap } from '../model/blend.ts'
 import type { DocumentStore } from '../model/history.ts'
 import type { Project } from '../model/types.ts'
 import { blendLinkRun, playMusicOf, usableLinks } from './blend-link-run.ts'
@@ -22,17 +23,49 @@ function Range({ label, map, k1, k2, onSet }: { label: string; map: BlendRangeMa
 
 export function BlendLinksPanel({ project, store }: { project: Project; store: DocumentStore }) {
   const view = useSyncExternalStore(blendLinkRun.subscribe, blendLinkRun.getView)
-  const id = [...project.composition.nodeOrder].reverse().find((n) => { const x = project.composition.nodes[n]; return isBlendNode(x) && !!x.blend.links })
+  const id = [...project.composition.nodeOrder].reverse().find((n) => { const x = project.composition.nodes[n]; return isBlendNode(x) })
   const node = id ? project.composition.nodes[id] : undefined
-  if (!id || !isBlendNode(node) || !node.blend.links) return null
-  const links = node.blend.links, music = playMusicOf(project), { idle } = usableLinks(node, music)
+  if (!id || !isBlendNode(node)) return null
+  const links = node.blend.links ?? { inputs: [], outputs: [] }, music = playMusicOf(project), { idle } = usableLinks(node, music)
   const put = (next: BlendLinkSpec, label: string) => { store.dispatch({ id: `blend-links-${++putN}`, label, origin: 'user', ops: [{ type: 'blend.links', args: { nodeId: id, links: next.inputs.length + next.outputs.length ? next : null } }] }) }
   const trackName = (tid: string) => (tid === 'ret' ? '리턴' : music.tracks.find((t) => t.id === tid)?.name ?? '(없는 트랙)')
   const modName = (tid: string, mid: string) => (tid === 'ret' ? music.ret.chain : music.tracks.find((t) => t.id === tid)?.chain)?.find((m) => m.id === mid)?.type ?? '(없는 모듈)'
+  const targets = [...music.tracks, { id: 'ret', name: '리턴', chain: music.ret.chain }].flatMap((track) =>
+    track.chain.flatMap((mod) => (moduleDef(mod.type)?.params ?? []).filter((p) => !p.int && !p.choices).map((p) => ({
+      target: { trackId: track.id, moduleId: mod.id, param: p.id }, p, label: `${track.name} · ${mod.type} (${mod.id}) · ${p.label}`,
+    }))))
+  const outputs = node.ports.flatMap((p) => {
+    const measure = BLEND_MEASURES.find((m) => p.direction === 'out' && p.id.startsWith('m:') && p.id.endsWith(':' + m))
+    return measure ? [{ object: p.id.slice(2, -measure.length - 1), measure, label: p.label }] : []
+  })
   const live = view.nodeId === id
   const st = live ? view.stats : null
   return <section className="blend-links" aria-label="내장 Blender 장면과 음악 잇기" data-blend-links-running={live && view.running ? 'true' : 'false'} style={{ padding: 8, borderTop: '1px solid rgba(128,128,128,.3)' }}>
     <header><strong>음악과 잇기</strong> <span className="muted" role="status">{live && view.running ? '재생 중 — 실제 값으로 움직이는 중' : '음악을 재생하면 움직여요(작품 값은 그대로 — 연주 값)'}</span></header>
+    <form onSubmit={(e) => {
+      e.preventDefault()
+      const values = new FormData(e.currentTarget)
+      const track = music.tracks.find((t) => t.id === values.get('track'))
+      const exposed = node.blend.exposed.find((x) => x.param === values.get('input'))
+      const param = node.params.find((p) => p.id === exposed?.param)
+      if (!track || !exposed || !param) return
+      put({ ...links, inputs: [...links.inputs, { id: crypto.randomUUID(), source: { kind: 'step-envelope', trackId: track.id }, ref: exposed.ref, input: exposed.input, map: { inMin: 0, inMax: 1, outMin: param.min, outMax: param.max } }] }, '박을 3D 입력에 잇기')
+    }}>
+      <label>박 트랙 <select name="track">{music.tracks.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+      <label>3D 입력 <select name="input">{node.blend.exposed.map((x) => <option key={x.param} value={x.param}>{x.ref.object} · {x.input}</option>)}</select></label>
+      <button disabled={!music.tracks.length || !node.blend.exposed.length || links.inputs.length >= BLEND_LIMITS.links}>박 → 3D 잇기</button>
+    </form>
+    <form onSubmit={(e) => {
+      e.preventDefault()
+      const values = new FormData(e.currentTarget)
+      const out = outputs[Number(values.get('measure'))], dest = targets[Number(values.get('target'))]
+      if (!out || !dest) return
+      put({ ...links, outputs: [...links.outputs, { id: crypto.randomUUID(), object: out.object, measure: out.measure, target: dest.target, map: { inMin: 0, inMax: 1, outMin: dest.p.min, outMax: dest.p.max } }] }, '3D 값을 음악에 잇기')
+    }}>
+      <label>3D 측정값 <select name="measure">{outputs.map((o, i) => <option key={i} value={i}>{o.label}</option>)}</select></label>
+      <label>음악 조절값 <select name="target">{targets.map((t, i) => <option key={i} value={i}>{t.label}</option>)}</select></label>
+      <button disabled={!outputs.length || !targets.length || links.outputs.length >= BLEND_LIMITS.links}>3D → 음악 잇기</button>
+    </form>
     <ul aria-label="들어가는 쪽: 앱 → 3D" style={{ listStyle: 'none', padding: 0, margin: '6px 0' }}>
       {links.inputs.map((l) => <li key={l.id} data-blend-link={l.id} style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
         <span>{l.source.kind === 'step-envelope' ? `시퀀서 '${trackName(l.source.trackId)}' 박` : l.source.label} → <b>{l.ref.object} · {l.input}</b>(Geometry Nodes 입력)</span>

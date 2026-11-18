@@ -90,6 +90,7 @@ class NodeSync {
   running: Promise<void> | null = null
   dirty = false
   /** 늦은 답 뒤 다시 맞추기(연달아 최대 2번 — 끝없이 돌지 않음) */
+  renderTicket = 0
   retries = 0
   want: { node: GraphNode & { blend: BlendSpec } } | null = null
   emit: () => void
@@ -133,6 +134,7 @@ class NodeSync {
     if (this.sentCopy !== spec.asset.copy || openOwner !== this.live.nodeId) plan = { kind: 'reopen', edits: spec.edits.map((e) => e.edit) }
     if (plan.kind === 'reopen') {
       this.set({ state: 'opening', error: null })
+      openOwner = null
       if (!await this.ask(b, { type: 'open', path: spec.asset.copy })) return
       openOwner = this.live.nodeId; this.sentCopy = spec.asset.copy; this.sent = []; this.sentIface.clear()
     } else this.set({ state: 'busy', error: null })
@@ -181,6 +183,9 @@ export const blendSync = {
   update(p: Project) {
     const b = blendBridge(); if (!b) return
     listenRestart(b)
+    for (const [id, s] of nodes) {
+      if (!isBlendNode(p.composition.nodes[id])) { nodes.delete(id); s.dirty = false }
+    }
     for (const id of p.composition.nodeOrder) {
       const n = p.composition.nodes[id]
       if (!isBlendNode(n)) continue
@@ -217,11 +222,18 @@ export const blendSync = {
   /** 최종 렌더 한 장 — 지금 작품 상태 그대로(사이드카가 앱 관리 폴더에 씀) */
   async render(nodeId: NodeId, width = 960, height = 540): Promise<string | null> {
     const b = blendBridge(), s = nodes.get(nodeId); if (!b || !s) return null
-    const r = await s.ask(b, { type: 'render', out: `render-${nodeId}-${Date.now()}.png`, width, height, samples: 16 })
-    if (!r || r.type !== 'rendered') return null
-    const url = b.blendRenderImage ? await b.blendRenderImage(r.out) : null
-    if (url) s.set({ render: { url, ms: r.ms } })
-    return url
+    if (openOwner !== nodeId || !s.sentCopy || !s.live.scene) return null
+    const ticket = ++s.renderTicket, epoch = restarts, copy = s.sentCopy
+    const current = () => nodes.get(nodeId) === s && ticket === s.renderTicket && restarts === epoch && copy === s.sentCopy && openOwner === nodeId
+    const id = ++reqId, gen = s.gen()
+    try {
+      const r = await b.blendRequest!({ id, gen, type: 'render', out: `render-${nodeId}-${id}-${Date.now()}.png`, width, height, samples: 16 })
+      if (!current() || r.id !== id || r.gen.work !== gen.work || r.gen.seq !== gen.seq || !r.ok || r.type !== 'rendered') return null
+      const url = await b.blendRenderImage?.(r.out)
+      if (!current() || !url) return null
+      s.set({ render: { url, ms: r.ms } })
+      return url
+    } catch { return null }
   },
   /** 시험용 */
   reset() { nodes.clear(); openOwner = null; emit() },

@@ -112,7 +112,7 @@ export function BlendGnEditor({ project, store }: { project: Project; store: Doc
       </div>
     </fieldset>
     {measures.length > 0 && <p role="status" aria-label="3D에서 실제로 계산한 값">{measures.map((m) => `${MEASURE_LABEL[m.name]} ${m.value.toFixed(3)}`).join(' · ')}</p>}
-    <div className="control-row"><button disabled={busy || rendering} onClick={() => { setRendering(true); void blendSync.render(nodeId).then((u) => { setRendering(false); if (!u) setNote('렌더를 못 받았어요') }) }} title="지금 작품 상태 그대로 내장 Blender로 최종 렌더 한 장">{rendering ? '렌더 중…' : '최종 렌더'}</button>
+    <div className="control-row"><button disabled={!live?.scene || live.state === 'opening' || live.state === 'error' || rendering} onClick={() => { setRendering(true); void blendSync.render(nodeId).then((u) => { setRendering(false); if (!u) setNote('렌더를 못 받았어요') }) }} title="지금 작품 상태 그대로 내장 Blender로 최종 렌더 한 장">{rendering ? '렌더 중…' : '최종 렌더'}</button>
       {live?.render && <span>렌더 {live.render.ms}ms</span>}</div>
     {live?.render && <img src={live.render.url} alt="내장 Blender 최종 렌더" data-testid="blend-render" style={{ maxWidth: '100%' }} />}
     {note && <p role="alert">{note}</p>}

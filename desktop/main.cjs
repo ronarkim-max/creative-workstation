@@ -97,8 +97,20 @@ function hardenSession(ses) {
     remove: (p) => fs.rmSync(p, { force: true }),
     ask: async (defaultPath) => { const r = await dialog.showSaveDialog(mainWindow, { title: 'Save file', defaultPath }); return r.canceled ? null : r.filePath || null; },
   });
-  ses.on('will-download', (_event, item) => {
+  ses.on('will-download', (_event, item, contents) => {
     const name = item.getFilename();
+    const owner = mainWindow;
+    if (owner && contents === owner.webContents && /^creative-workstation-[ab]\.json$/.test(name)) {
+      const pending = projectSaves.get(owner);
+      if (pending) {
+        pending.count++;
+        item.once('done', (_e, state) => {
+          pending.count--;
+          if (state !== 'completed') pending.closeRequested = false;
+          if (!pending.count && pending.closeRequested && !owner.isDestroyed()) owner.close();
+        });
+      }
+    }
     const temp = companion.tempFor(name);
     if (temp) { item.setSavePath(temp); item.once('done', (_e, state) => { companion.logDone(state).catch(() => {}); }); return; }
     if (/\.wav$/i.test(name)) { companion.wavStarted(name); item.once('done', (_e, state) => { companion.wavDone(state, item.getSavePath()).catch(() => {}); }); }
@@ -120,6 +132,7 @@ app.on('web-contents-created', (_event, contents) => {
   contents.on('will-attach-webview', (event) => event.preventDefault());
 });
 
+const projectSaves = new WeakMap();
 let mainWindow = null;
 
 // file: origins are opaque, so require this exact window, its top frame, and entry file.
@@ -388,6 +401,11 @@ function createWindow() {
     },
   });
   const win = mainWindow;
+  const saves = { count: 0, closeRequested: false };
+  projectSaves.set(win, saves);
+  win.on('close', (event) => {
+    if (saves.count) { saves.closeRequested = true; event.preventDefault(); }
+  });
   win.on('page-title-updated', (event) => event.preventDefault());
   win.once('ready-to-show', () => { bootLog.phase('ready-to-show'); win.show(); });
   win.webContents.on('did-finish-load', () => bootLog.phase('did-finish-load'));
