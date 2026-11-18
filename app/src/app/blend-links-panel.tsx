@@ -9,6 +9,7 @@ import { moduleDef } from '../model/music-modules.ts'
 import { BLEND_LIMITS, BLEND_MEASURES, isBlendNode, MEASURE_LABEL, type BlendLinkSpec, type BlendRangeMap } from '../model/blend.ts'
 import type { DocumentStore } from '../model/history.ts'
 import type { Project } from '../model/types.ts'
+import { blendTab } from './blend-tab.ts'
 import { blendLinkRun, playMusicOf, usableLinks } from './blend-link-run.ts'
 
 let putN = 0
@@ -23,7 +24,9 @@ function Range({ label, map, k1, k2, onSet }: { label: string; map: BlendRangeMa
 
 export function BlendLinksPanel({ project, store }: { project: Project; store: DocumentStore }) {
   const view = useSyncExternalStore(blendLinkRun.subscribe, blendLinkRun.getView)
-  const id = [...project.composition.nodeOrder].reverse().find((n) => { const x = project.composition.nodes[n]; return isBlendNode(x) })
+  const selected = useSyncExternalStore(blendTab.subscribe, blendTab.get)?.nodeId
+  const id = selected && isBlendNode(project.composition.nodes[selected]) ? selected
+    : [...project.composition.nodeOrder].reverse().find((n) => isBlendNode(project.composition.nodes[n]))
   const node = id ? project.composition.nodes[id] : undefined
   if (!id || !isBlendNode(node)) return null
   const links = node.blend.links ?? { inputs: [], outputs: [] }, music = playMusicOf(project), { idle } = usableLinks(node, music)

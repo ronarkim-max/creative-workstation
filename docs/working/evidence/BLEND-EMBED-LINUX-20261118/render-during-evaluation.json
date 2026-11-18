@@ -1,0 +1,54 @@
+{
+  "platform": "linux",
+  "blender": "4.3.2",
+  "scene": "generated example copy, denoising disabled",
+  "intervalMs": 33,
+  "renders": [
+    {
+      "width": 96,
+      "height": 64,
+      "bytes": 4404
+    },
+    {
+      "width": 96,
+      "height": 64,
+      "bytes": 4440
+    },
+    {
+      "width": 96,
+      "height": 64,
+      "bytes": 4440
+    },
+    {
+      "width": 96,
+      "height": 64,
+      "bytes": 4440
+    },
+    {
+      "width": 96,
+      "height": 64,
+      "bytes": 4391
+    },
+    {
+      "width": 96,
+      "height": 64,
+      "bytes": 4371
+    },
+    {
+      "width": 96,
+      "height": 64,
+      "bytes": 4371
+    },
+    {
+      "width": 96,
+      "height": 64,
+      "bytes": 4371
+    }
+  ],
+  "sent": 4,
+  "evaluated": 4,
+  "missed": 0,
+  "copyShaUnchanged": true,
+  "audioMeasured": false,
+  "scope": "제품 blendSync.render / driveEval → 실제 blender_sidecar.py. 시험 어댑터는 관리 사본 경로와 줄 JSON을 전달했다. Electron IPC/UI 및 Windows 오디오는 측정 밖."
+}
