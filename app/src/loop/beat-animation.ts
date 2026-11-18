@@ -1,6 +1,6 @@
 import { MUSIC_PPQ } from '../model/music.ts'
 import type { PlayMusic } from './music-player.ts'
-import { beatStrength, gateAtBeat, type ControlSource } from './blend-link.ts'
+import { performanceValue, type ControlSource } from './blend-link.ts'
 
 type BeatSource = Extract<ControlSource, { kind: 'step-envelope' }>
 
@@ -25,9 +25,8 @@ export function beatAnimation(music: PlayMusic, linkId: string, source: BeatSour
       bpm = point.bpm
     }
     times.push(segmentSeconds + (globalTick - segmentTick) / MUSIC_PPQ * 60 / bpm)
-    const tick = globalTick * (source.rate ?? 1)
-    const gate = gateAtBeat(music.seed, linkId, source, Math.floor(tick / MUSIC_PPQ))
-    radii.push(Number((8 + 52 * beatStrength(music, source, tick, gate)).toFixed(5)))
+    const value = performanceValue(music, linkId, source, globalTick)
+    radii.push(Number((8 + 52 * value).toFixed(5)))
   }
   const duration = times[intervals]!
   const summary = `작품의 ${beats}박을 작품 템포에 맞춰 한 번 재생합니다. 박 위치, 속도 ${source.rate ?? 1}배, 강도와 확률 결과를 1/32박마다 원의 반지름으로 저장합니다. 편집점 ${radii.length}개의 반지름 범위는 ${Math.min(...radii)}~${Math.max(...radii)}입니다. 사이의 변화와 3D 입력 단위는 생략하며, 파일 안에서 확률을 다시 뽑거나 3D 모양과 소리를 복원할 수 없습니다.`

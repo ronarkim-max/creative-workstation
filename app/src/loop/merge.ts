@@ -68,7 +68,7 @@ export function mergePlan(base: Project, ours: Project, theirs: Project): MergeI
   // 노드 뺌: 버전에서 사라짐. 원래에서 그 노드를 고쳤으면 충돌
   for (const id of B.nodeOrder) {
     if (T.nodes[id] || !O.nodes[id]) continue
-    const edited = !paramsEqual(B.nodes[id]!, O.nodes[id]!) || B.nodes[id]!.label !== O.nodes[id]!.label || B.nodes[id]!.code?.source !== O.nodes[id]!.code?.source
+    const edited = !same(B.nodes[id]!.blend, O.nodes[id]!.blend) || !paramsEqual(B.nodes[id]!, O.nodes[id]!) || B.nodes[id]!.label !== O.nodes[id]!.label || B.nodes[id]!.code?.source !== O.nodes[id]!.code?.source
     out.push({ kind: 'node-remove', key: `n-:${id}`, nodeId: id, label: B.nodes[id]!.label, conflict: edited, note: edited ? '원래에서 이 노드를 고쳤어요' : undefined })
   }
   // 연결 더함/뺌
@@ -96,6 +96,15 @@ export function mergePlan(base: Project, ours: Project, theirs: Project): MergeI
     if (!b || !o || t.label === b.label || o.label === t.label) continue
     const clash = o.label !== b.label
     out.push({ kind: 'rename', key: `r:${id}`, nodeId: id, label: `${b.label} → ${t.label}`, from: o.label, to: t.label, conflict: clash, note: clash ? `원래에서도 이름을 "${o.label}"(으)로 바꿨어요` : undefined })
+  }
+  for (const id of T.nodeOrder) {
+    const b = B.nodes[id]?.blend, o = O.nodes[id]?.blend, t = T.nodes[id]?.blend
+    if (!b || !o || !t || o.asset.source.sha256 !== t.asset.source.sha256 || b.asset.source.sha256 !== t.asset.source.sha256) continue
+    if (same(b.links,t.links) || same(o.links,t.links)) continue
+    const conflict = !same(o.links,b.links)
+    out.push({ kind:'link', key:`scene-links:${id}`, label:`${T.nodes[id]!.label} · 장면의 음악 연결과 연주 기록`,
+      conflict, note: conflict ? '양쪽에서 이 장면의 연결을 편집했어요. 버전을 선택하면 이 장면의 연결 묶음을 교체해요.' : undefined,
+      op:{ type:'blend.links',args:{nodeId:id,links:t.links ? structuredClone(t.links) : null} } })
   }
   out.push(...linkItems(base, ours, theirs))
   return out
@@ -140,7 +149,7 @@ function linkItems(base: Project, ours: Project, theirs: Project): MergeItem[] {
 }
 
 const touches = (it: MergeItem): string[] =>
-  it.kind === 'param' || it.kind === 'node-add' || it.kind === 'node-remove' || it.kind === 'rename' || it.kind === 'code' ? [it.nodeId] : it.kind === 'link' ? [] : [it.edge.source.nodeId, it.edge.target.nodeId]
+  it.kind === 'param' || it.kind === 'node-add' || it.kind === 'node-remove' || it.kind === 'rename' || it.kind === 'code' ? [it.nodeId] : it.kind === 'link' ? (it.op.type === 'blend.links' ? [it.op.args.nodeId] : []) : [it.edge.source.nodeId, it.edge.target.nodeId]
 export const mergeTouches = touches
 
 /**

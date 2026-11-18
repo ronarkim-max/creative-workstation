@@ -105,9 +105,11 @@ class BlendLinkRun {
     if (key !== this.key) {
       if (this.nodeId && this.nodeId !== id) this.clear()
       this.key = key; this.nodeId = id; this.links = u.links
+      this.staged.clear()
       const kept = new Set(u.links.outputs.map((o) => outKey(o)))
       for (const k of [...this.overrides.keys()]) if (!kept.has(k)) this.overrides.delete(k)
-      this.link = new BlendLink(u.links, {
+      if (this.link) this.link.setLinks(u.links)
+      else this.link = new BlendLink(u.links, {
         send: (req) => this.send(req), nowMs: () => performance.now(), gen: () => ({ work: id, seq: 0 }),
         onMusicParam: (target, value, m) => this.onMusic(target, value, m.value),
       }, { minIntervalMs: 33, staleMs: 4000, musicMinIntervalMs: 50 })

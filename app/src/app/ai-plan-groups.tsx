@@ -13,15 +13,27 @@ export interface PlanParts { base: CommandState; outcome: Extract<PlanOutcome, {
 
 export function AIPlanGroups({ parts, onPick, onError }: { parts: PlanParts; onPick: (p: Proposal, note: string) => void; onError: (m: string) => void }) {
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(parts.groups.map((g) => g.id)))
-  if (parts.groups.length < 2 && !parts.sends.length) return null
+  const [individual, setIndividual] = useState(false)
+  const [picked, setPicked] = useState<Set<number>>(() => new Set(parts.outcome.ops.map((_, i) => i)))
+  if ((!parts.groups.length || parts.outcome.ops.length < 2) && !parts.sends.length) return null
   const toggle = (id: string) => setChosen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  const actionNames: Record<string, string> = { 'node.add': '노드 추가', 'node.code.set': '식 변경', 'edge.connect': '연결', 'edge.disconnect': '연결 해제', 'param.set': '값 변경' }
   const keep = () => {
-    const r = subsetProposal(parts.base, parts.outcome, parts.groups, chosen)
+    const units = individual ? parts.outcome.ops.map((op,i) => ({id:String(i), title:op.type, ops:[i], invented:false, corrected:false, kinds:[op.type]})) : parts.groups
+    const selection = individual ? new Set([...picked].map(String)) : chosen
+    const r = subsetProposal(parts.base, parts.outcome, units, selection)
     if (!r.ok) { onError(r.why); return }
+    if (individual) { onPick(r.proposal, `구조 변경 ${picked.size}/${parts.outcome.ops.length}개 선택`); return }
     onPick(r.proposal, `고른 묶음 ${chosen.size}/${parts.groups.length}개만 남김`)
   }
   return <div className="ai-plan-groups" data-testid="ai-plan-groups">
-    {parts.groups.length > 1 && <fieldset><legend>묶음별로 고르기 — 고른 것만 적용돼요</legend>
+    {parts.groups.length>0 && parts.outcome.ops.length>1 && <label><input type="checkbox" checked={individual} onChange={e=>setIndividual(e.target.checked)}/>개별 구조 변경 고르기</label>}
+    {individual && <fieldset><legend>가져올 노드·연결·값</legend>{parts.outcome.ops.map((op,i)=>{
+      const a=op.args as {node?:{label:string};nodeId?:string;paramId?:string;edge?:{source:{nodeId:string;portId:string};target:{nodeId:string;portId:string}}}
+      const label=a.edge ? `${a.edge.source.nodeId}.${a.edge.source.portId} → ${a.edge.target.nodeId}.${a.edge.target.portId}` : a.node?.label ?? [a.nodeId,a.paramId].filter(Boolean).join(' · ')
+      return <label key={i} style={{display:'block'}}><input type="checkbox" checked={picked.has(i)} onChange={()=>setPicked(s=>{const next=new Set(s);if(next.has(i))next.delete(i);else next.add(i);return next})}/>{actionNames[op.type] ?? op.type} · {label}</label>
+    })}<button disabled={!picked.size || picked.size===parts.outcome.ops.length} onClick={keep}>선택한 구조 변경만 남기기</button></fieldset>}
+    {!individual && parts.groups.length > 1 && <fieldset><legend>묶음별로 고르기 — 고른 것만 적용돼요</legend>
       {parts.groups.map((g) => <label key={g.id} data-testid={`ai-group-${g.id}`} style={{ display: 'block' }}>
         <input type="checkbox" checked={chosen.has(g.id)} onChange={() => toggle(g.id)} /> {g.title}
         {g.invented && <span className="ai-tag" title="사람이 쓰지 않은 새 계산 법칙(식)이나 있던 노드 사이 새 연결"> · 발명</span>}

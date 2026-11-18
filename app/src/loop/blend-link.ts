@@ -1,3 +1,4 @@
+import { cueAt, type LinkScore } from '../model/link-performance.ts'
 /**
  * BLEND-EMBED-01(GitHub #112) 갈래 C — 내장 Blender 장면과 다른 매체를 **양방향으로 잇는 계층**(앱 쪽, 사이드카와는 blend-sidecar.ts 계약으로만 이야기함).
  * 사용자 원문(11-17 08:52): "시퀀서 박으로 Geometry Nodes 입력을 움직이고, 3D에서 계산된 값을 다시 신스 파라미터에 연결 … 3D 계산이 늦어져도 오디오가 계속 도는지 확인".
@@ -54,7 +55,7 @@ export function stepEnvelope(music: MusicSection, trackId: string, tick: number,
 
 // ------------------------------------------------------------------ 잇기 설정(작품에 저장할 수 있는 모양)
 export type ControlSource =
-  | { kind: 'step-envelope'; trackId: string; material?: BeatMaterial; decayTicks?: number; chance?: number; fadeBeats?: number; rate?: number; gateLoop?: boolean[] }
+  | { kind: 'step-envelope'; trackId: string; score?: LinkScore; material?: BeatMaterial; decayTicks?: number; chance?: number; fadeBeats?: number; rate?: number; gateLoop?: boolean[] }
   | { kind: 'value'; label: string } // 오디오 레벨·LFO 등 앱이 0..1로 넘겨 주는 값
 export interface BlendInputLink { id: string; source: ControlSource; ref: GnRef; input: string; map: RangeMap }
 export interface BlendOutputLink { id: string; measure: Measure['name']; object: string; target: { trackId: string | 'ret'; moduleId: string; param: string }; map: RangeMap }
@@ -96,6 +97,34 @@ export function beatStrength(music: MusicSection, source: Extract<ControlSource,
   if (!open) return 0
   const strength = source.fadeBeats ? Math.min(1, localTick / MUSIC_PPQ / source.fadeBeats) : 1
   return beatMaterial(music, source, localTick) * strength
+}
+
+type BeatControl = Extract<ControlSource, { kind: 'step-envelope' }>
+export function performanceValue(music: MusicSection, id: string, src: BeatControl, globalTick: number): number {
+  const score = src.score
+  const sample = (tick: number) => {
+    const cue = score ? cueAt(score.cues, tick) : null
+    if (cue?.mode === 'manual') return cue.value
+    const local = tick * (src.rate ?? 1)
+    let beat = Math.floor(local / MUSIC_PPQ)
+    if (cue?.mode === 'auto') {
+      while (beat >= 0 && !(cue.beats & (1 << (beat % 4)))) beat--
+      const value = beat < 0 ? cue.low : cue.low + (cue.high - cue.low) * seeded(music.seed, src.trackId, id, beat, 'link-auto')
+      return value
+    }
+    return beatStrength(music, src, local, gateAtBeat(music.seed, id, src, beat))
+  }
+  const dry = sample(globalTick), echo = score?.echo
+  if (!echo) return dry
+  let sum = dry, weight = 1, gain = 1
+  for (let i = 1; i <= echo.repeats; i++) {
+    const at = globalTick - i * echo.delay * MUSIC_PPQ
+    gain *= echo.feedback
+    if (at < 0 || gain === 0) break
+    sum += gain * sample(at)
+    weight += gain
+  }
+  return sum / weight
 }
 
 export interface BlendLinks { inputs: BlendInputLink[]; outputs: BlendOutputLink[] }
@@ -151,9 +180,10 @@ export class BlendLink {
     this.staleMs = opt.staleMs ?? 1500
     this.musicMinIntervalMs = opt.musicMinIntervalMs ?? 50
   }
+  private lastAreas = new Map<string, number>()
   private beatHistory = new Map<string, Map<number, boolean>>()
   private lastBeat = new Map<string, number>()
-  clearHistory() { this.beatHistory.clear(); this.lastBeat.clear() }
+  clearHistory() { this.beatHistory.clear(); this.lastBeat.clear(); this.lastAreas.clear(); this.newestAppliedSeq = this.seq }
   captureGateLoop(id: string, beat: number): boolean[] | null {
     const history = this.beatHistory.get(id)
     const pattern = Array<boolean>(4)
@@ -181,8 +211,11 @@ export class BlendLink {
       let history = this.beatHistory.get(link.id)
       if (!history) { history = new Map(); this.beatHistory.set(link.id, history) }
       history.delete(beat - 5); history.set(beat, open)
-      const envelope = beatStrength(music, src, layerTick, open)
-      this.pending.set(link.id, mapRange(envelope, link.map))
+      const envelope = src.score ? performanceValue(music, link.id, src, Math.max(0, heardTick)) : beatStrength(music, src, layerTick, open)
+      const value = mapRange(envelope, link.map)
+      const area = this.lastAreas.get(link.ref.object), mix = src.score?.areaMix ?? 0
+      const measured = area === undefined ? value : link.map.outMin + (link.map.outMax - link.map.outMin) * (area / (1 + area))
+      this.pending.set(link.id, value + mix * (measured - value))
     }
   }
   /** 바퀴마다 부름(화면 rAF 또는 타이머) — 보낼 때가 됐으면 최신 값을 한 요청으로 보냄. 기다리지 않음 */
@@ -199,9 +232,20 @@ export class BlendLink {
     this.inflight = { id: evalId, seq: gen.seq, at: now }
     this.lastSentAt = now; this.stats.sent++
     const objects = [...new Set(this.links.outputs.map((o) => o.object))]
+    const feedback = this.links.inputs.filter(l => l.source.kind === 'step-envelope' && l.source.score?.areaMix)
+    if (feedback.length && !measures.includes('area')) measures.push('area')
+    for (const l of feedback) if (!objects.includes(l.ref.object)) objects.push(l.ref.object)
     void this.d.send({ id: editId, gen, type: 'edit', edits })
-      .then((r) => (r.ok ? this.d.send({ id: evalId, gen, type: 'evaluate', ...(objects.length ? { objects } : {}), ...(measures.length ? { measures } : {}) }) : r))
-      .then((r) => this.onReply(r, now), () => { this.stats.errors++; if (this.inflight?.id === evalId) this.inflight = null })
+      .then((r) => {
+        if (!r.ok) return { ...r, id: evalId }
+        if (gen.seq <= this.newestAppliedSeq) {
+          if (this.inflight?.id === evalId) this.inflight = null
+          this.stats.staleDropped++
+          return null
+        }
+        return this.d.send({ id: evalId, gen, type: 'evaluate', ...(objects.length ? { objects } : {}), ...(measures.length ? { measures } : {}) })
+      })
+      .then((r) => { if (r) this.onReply(r, now) }, () => { this.stats.errors++; if (this.inflight?.id === evalId) this.inflight = null })
   }
   private onReply(r: SidecarReply, sentAt: number) {
     if (this.inflight?.id === r.id) this.inflight = null
@@ -213,6 +257,7 @@ export class BlendLink {
     if (!isCurrent(r, cur) || r.gen.seq <= this.newestAppliedSeq) { this.stats.staleDropped++; return }
     this.newestAppliedSeq = r.gen.seq
     this.stats.lastRttMs = this.d.nowMs() - sentAt
+    for (const m of r.measures) if (m.name === 'area' && Number.isFinite(m.value) && m.value >= 0) this.lastAreas.set(m.object, m.value)
     this.d.onEvaluated?.(r)
     const now = this.d.nowMs()
     for (const o of this.links.outputs) {

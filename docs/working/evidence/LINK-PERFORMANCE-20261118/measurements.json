@@ -1,0 +1,323 @@
+{
+  "offlineConcert": {
+    "seconds": 1200,
+    "sampleRate": 24000,
+    "frames": 28800000,
+    "beats": 2400,
+    "events": 7800,
+    "missed": 0,
+    "late": 0,
+    "overflow": 0,
+    "silentOrNonfiniteBeats": [],
+    "uniqueAreas": 2362,
+    "driver": {
+      "sent": 2400,
+      "coalesced": 0,
+      "replies": 2400,
+      "staleDropped": 0,
+      "lateTimedOut": 0,
+      "errors": 0,
+      "musicSent": 2400,
+      "lastRttMs": 0,
+      "lastAppliedSeq": 2400
+    },
+    "first": [
+      [
+        0,
+        0.22999999999999998,
+        0.86358,
+        2.333126666666667
+      ],
+      [
+        1,
+        0.23000000000000004,
+        0.86358,
+        2.333126666666667
+      ],
+      [
+        2,
+        0.23000000000000004,
+        0.86358,
+        2.333126666666667
+      ],
+      [
+        3,
+        0.23000000000000004,
+        0.86358,
+        2.333126666666667
+      ],
+      [
+        4,
+        0.568885523924894,
+        1.851424,
+        5.955221333333333
+      ],
+      [
+        5,
+        0.7044397334948517,
+        2.350876,
+        7.786545333333333
+      ],
+      [
+        6,
+        0.7586614173228347,
+        2.567285,
+        8.580045
+      ],
+      [
+        7,
+        0.7586614173228347,
+        2.567285,
+        8.580045
+      ],
+      [
+        8,
+        0.47625337937834933,
+        1.544473,
+        4.829734333333333
+      ],
+      [
+        9,
+        0.36329016420055515,
+        1.207722,
+        3.594980666666667
+      ],
+      [
+        10,
+        0.2708768338293123,
+        0.963007,
+        2.6976923333333334
+      ],
+      [
+        11,
+        0.2519856161092623,
+        0.916362,
+        2.526660666666667
+      ],
+      [
+        12,
+        0.4468039698445309,
+        1.452671,
+        4.493127
+      ],
+      [
+        13,
+        0.5277539061738464,
+        1.711708,
+        5.442929333333334
+      ],
+      [
+        14,
+        0.6158599545239972,
+        2.017784,
+        6.565207999999999
+      ],
+      [
+        15,
+        0.638150384051367,
+        2.099192,
+        6.863704
+      ]
+    ],
+    "last": [
+      [
+        2396,
+        0.5822851374912649,
+        1.898195,
+        6.126715
+      ],
+      [
+        2397,
+        0.6223703076137014,
+        2.04139,
+        6.651763333333332
+      ],
+      [
+        2398,
+        0.620514355958905,
+        2.034653,
+        6.627060999999999
+      ],
+      [
+        2399,
+        0.4469415171336955,
+        1.453129,
+        4.494806333333333
+      ]
+    ],
+    "firstPeaks": [
+      0.24863336980342865,
+      0.24925699830055237,
+      0.24936072528362274,
+      0.24909761548042297,
+      0.2485765814781189,
+      0.248680979013443,
+      0.24851545691490173,
+      0.24852587282657623,
+      0.2493525743484497,
+      0.24918614327907562,
+      0.24942535161972046,
+      0.24904948472976685,
+      0.24942876398563385,
+      0.24913719296455383,
+      0.24877771735191345,
+      0.2492195963859558
+    ],
+    "partialUndoExact": true,
+    "timing": "Offline sample clock. Geometry evaluated once per beat, not a wall-clock performance; lastRttMs in this run is a simulated clock.",
+    "independentRerender": "Loaded the archived project and decompressed scene in a fresh Blender process. All 28,800,000 float32 samples matched byte-for-byte."
+  },
+  "wallClockSwitch": {
+    "wallSeconds": 3.5,
+    "modes": [
+      {
+        "mode": "manual",
+        "tick": 0
+      },
+      {
+        "mode": "rule",
+        "tick": 3877
+      },
+      {
+        "mode": "auto",
+        "tick": 7719
+      }
+    ],
+    "frameCount": 83840,
+    "received": 114,
+    "maxReplyGapMs": 37.84097800000018,
+    "switchGapsMs": [
+      29.307283000000098,
+      31.789032000000134
+    ],
+    "missed": 0,
+    "late": 0,
+    "overflow": 0,
+    "stormInputs": 1000,
+    "coalesced": 999,
+    "lastValue": 0.33695649992674587,
+    "lastValueCorrect": true,
+    "scoreReloadEqual": true,
+    "timing": "Monotonic Linux wall clock, system Blender 4.3.2 via native stdio. Audio DSP advances in 128-sample blocks without a physical audio device. Visual evaluation gaps are measured reply-to-reply."
+  },
+  "sourceAndBranch": {
+    "bandSelection": [
+      {
+        "band": [
+          198,
+          243
+        ],
+        "node": "archived-voice",
+        "weight": 0.9998402288583361,
+        "evidence": "RUNTIME_OBSERVED"
+      },
+      {
+        "band": [
+          1460,
+          1600
+        ],
+        "node": "glass",
+        "weight": 0.999920973774594,
+        "evidence": "RUNTIME_OBSERVED"
+      },
+      {
+        "band": [
+          350,
+          406
+        ],
+        "node": "fold-sound",
+        "weight": 0.9990530077888994,
+        "evidence": "RUNTIME_OBSERVED"
+      }
+    ],
+    "archive": "sin(2 * pi * 220 * t) * sin(2 * pi * 2 * t)",
+    "ops": [
+      "node.add",
+      "node.code.set",
+      "edge.connect"
+    ],
+    "defaultGroups": 1,
+    "adopted": [
+      "node.add",
+      "node.code.set"
+    ],
+    "orphanRefused": "고른 묶음만으로는 명령 검사에서 거절: node \"archived-voice\" does not exist",
+    "branchItems": [
+      "내장 Blender 장면 · scene.blend → other",
+      "other · 장면의 음악 연결과 연주 기록"
+    ],
+    "selected": "other · 장면의 음악 연결과 연주 기록",
+    "otherEditPreserved": true,
+    "undoExact": true,
+    "model": "Replayed the saved expression from the accepted Claude draft (REF-ATTACH, 2026-11-17T21:51:43Z). Reconstructed the add, code and connect operations for the three-voice variant. No new provider call.",
+    "capture": "Three independently rendered expression-voice stems (48 kHz) and their sample-aligned mix were given to the production audio selection engine. Not a microphone or OS loopback."
+  },
+  "momentComparison": {
+    "beats": [
+      2,
+      6,
+      7,
+      8
+    ],
+    "before": [
+      0.996064,
+      2.953511,
+      2.689413,
+      2.456565
+    ],
+    "after": [
+      0.996064,
+      0.775195,
+      0.775195,
+      0.841714
+    ],
+    "withEcho": [
+      1.51924,
+      1.987453,
+      2.46713,
+      2.591121
+    ],
+    "values": [
+      0.26,
+      0.8889219241449609,
+      0.8202828131616116,
+      0.7569259040988982
+    ],
+    "echoValues": [
+      0.464723045632181,
+      0.6193839566542633,
+      0.7598535858480525,
+      0.7938844524091111
+    ],
+    "preview": 0.15737128793261945,
+    "keptMode": "auto",
+    "borrowed": [
+      "low",
+      "high",
+      "beats"
+    ],
+    "sourceCueUnchanged": true,
+    "areaFeedback": {
+      "mix": 0.65,
+      "sent": [
+        0.4682507410689628,
+        0.597893056744467,
+        0.676273263778915,
+        0.7046392832227854
+      ],
+      "areas": [
+        1.51924,
+        1.953343,
+        2.242177,
+        2.351628
+      ]
+    }
+  },
+  "files": {
+    "scene.blend": "c7942ae627c07d19dcecb3ebcb662e3eafd1199ea78d4063ea0676313c1413fc",
+    "Renat-Table-2400-Beats.m4a": "778d65bbc10b0132637792ceb1d22a2539f7be865c9919761629b294a789e9a6",
+    "2400-beats.json": "ac4b501b9bcd283d407969d6df494b912cf15e5ff83b0fe5f3cf4a3890be4f2e",
+    "three-voice.json": "b310d30f8448d47c0b97bebaa5bac87ea170eab300eac28475d2c4991388461f",
+    "reference mono PCM f32le": "df2dfbc41ed3d7e263410e304c6f0377e49a79e553e5eb0a267ae5378c114534"
+  }
+}

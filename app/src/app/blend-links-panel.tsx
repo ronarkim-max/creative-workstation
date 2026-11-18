@@ -1,3 +1,4 @@
+import { LinkPerformancePanel } from './link-performance-panel.tsx'
 /**
  * BLEND-EMBED-01(#112) 합침 — 구조 보기 '내장 Blender' 탭의 **음악과 잇기** 칸: 이 장면이 쓰는 입력(박 → GN 입력)과 출력(3D 계산 값 → 음악 모듈 값)을 보이고 직접 고친다.
  * 사용자 원문(2026-11-17 08:52): "시퀀서 박으로 Geometry Nodes 입력을 움직이고, 3D에서 계산된 값을 다시 신스 파라미터에 연결".
@@ -116,13 +117,15 @@ export function BlendLinksPanel({ project, store }: { project: Project; store: D
     <ul aria-label="들어가는 쪽: 앱 → 3D" style={{ listStyle: 'none', padding: 0, margin: '6px 0' }}>
       {links.inputs.map((l) => <li key={l.id} data-blend-link={l.id} style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
         <span>{l.source.kind === 'step-envelope' ? `시퀀서 '${trackName(l.source.trackId)}' 박` : l.source.label} → <b>{l.ref.object} · {l.input}</b>(Geometry Nodes 입력)</span>
-        <span>{l.source.kind === 'value' ? '실시간 입력 · 다시 만들려면 입력 기록 필요' : l.source.gateLoop ? '작품에 저장된 네 박 패턴' : l.source.chance !== undefined && l.source.chance < 1 ? '같은 작품 씨앗과 박에서 같은 확률 결과' : '작품에 저장한 박 규칙'}</span>
+        <span>{l.source.kind === 'value' ? '실시간 입력 · 다시 만들려면 입력 기록 필요' : l.source.score?.cues.length ? '작품에 저장된 연결 연주 기록' : l.source.gateLoop ? '작품에 저장된 네 박 패턴' : l.source.chance !== undefined && l.source.chance < 1 ? '같은 작품 씨앗과 박에서 같은 확률 결과' : '작품에 저장한 박 규칙'}</span>
         {l.source.kind === 'step-envelope' && l.source.material && l.source.material !== 'envelope' &&
           <Range label="재료 입력 범위" map={l.map} k1="inMin" k2="inMax" onSet={map => put({ ...links, inputs: links.inputs.map(x => x.id === l.id ? { ...x, map } : x) }, '재료 입력 범위 변경')} />}
         <Range label={`${l.input} 범위`} map={l.map} k1="outMin" k2="outMax" onSet={(m) => put({ ...links, inputs: links.inputs.map((x) => (x.id === l.id ? { ...x, map: m } : x)) }, `잇기 범위: ${l.input}`)} />
+        {l.source.kind === 'step-envelope' && <LinkPerformancePanel id={l.id} source={l.source} music={music}
+          save={score => put({ ...links, inputs: links.inputs.map(x => x.id === l.id && x.source.kind === 'step-envelope' ? { ...x, source: { ...x.source, score } } : x) }, '연결 연주 기록 변경')} />}
         {l.source.kind === 'step-envelope' && <BeatControls source={l.source} onSet={(source, label) =>
           put({ ...links, inputs: links.inputs.map((x) => x.id === l.id ? { ...x, source } : x) }, label)} />}
-        {l.source.kind === 'step-envelope' && (!l.source.material || l.source.material === 'envelope') && <BeatExport music={music} source={l.source} linkId={l.id} idle={!!idle[l.id]} />}
+        {l.source.kind === 'step-envelope' && !l.source.score?.areaMix && (!l.source.material || l.source.material === 'envelope') && <BeatExport music={music} source={l.source} linkId={l.id} idle={!!idle[l.id]} />}
         {l.source.kind === 'step-envelope' && <button disabled={!l.source.gateLoop && (!live || !view.running || !blendLinkRun.captureGateLoop(l.id, Math.floor(musicTransport.heardTick() * (l.source.kind === 'step-envelope' ? l.source.rate ?? 1 : 1) / MUSIC_PPQ)))}
           onClick={() => {
             const beat = Math.floor(musicTransport.heardTick() * (l.source.kind === 'step-envelope' ? l.source.rate ?? 1 : 1) / MUSIC_PPQ)
@@ -135,7 +138,7 @@ export function BlendLinksPanel({ project, store }: { project: Project; store: D
               source.gateLoop = pattern
             }
             put({ ...links, inputs: links.inputs.map((x) => x.id === l.id ? { ...x, source } : x) }, '확률 연결의 네 박 반복 변경')
-          }}>{l.source.gateLoop ? `반복 해제 (${l.source.gateLoop.map((v) => v ? '●' : '○').join(' ')})` : '직전 네 박 연결 패턴 반복'}</button>}
+          }}>{l.source.gateLoop ? `반복 해제 (${l.source.gateLoop.map((v) => v ? '●' : '○').join(' ')})` : '박 규칙의 직전 네 박 패턴 반복'}</button>}
         <span role="status" aria-label={`${l.input} 지금 보낸 값`}>{idle[l.id] ? `쉼 · ${idle[l.id]}` : `지금 ${fmt(live ? view.inputs[l.id] : undefined)}`}</span>
         <button aria-label={`잇기 지우기: ${l.input}`} onClick={() => put({ ...links, inputs: links.inputs.filter((x) => x.id !== l.id) }, `잇기 지우기: ${l.input}`)}>지우기</button>
       </li>)}
@@ -150,6 +153,7 @@ export function BlendLinksPanel({ project, store }: { project: Project; store: D
       </li> })}
     </ul>
     {st && <p className="muted" role="note">3D에 보낸 요청 {st.sent} · 그사이 합친 값 {st.coalesced} · 받은 평가 {st.replies} · 버린 늦은 답 {st.staleDropped + st.lateTimedOut} · 음악에 넣은 값 {st.musicSent}
+      {st.lastRttMs !== null && st.lastRttMs > 33 && <span> · 마지막 평가가 33ms 갱신 간격을 넘었어요. 다음 값은 최신 입력으로 합쳐요.</span>}
       {view.estimatedErrorMs !== null ? ` · 왕복 ${Math.round(st.lastRttMs ?? 0)}ms(실행 시각 오차 추정 ±${Math.round(view.estimatedErrorMs)}ms)` : ''}</p>}
   </section>
 }

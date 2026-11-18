@@ -1,3 +1,4 @@
+import { validScore, type LinkScore } from './link-performance.ts'
 /**
  * BLEND-EMBED-01(GitHub #112) 앱 쪽 작품 모양: 앱에 넣은 Blender 실행기(사이드카)가 연 **장면 사본**과 그 위에 사람이 한 편집 기록.
  * 사용자 원문(2026-11-17 08:52): ".blend를 가져와 결과 화면의 물체를 클릭하면 실제 Geometry Nodes 그룹 내부를 열고, 노드 값과 소켓 연결을 직접 바꿔서
@@ -43,7 +44,7 @@ export interface BlendRangeMap { inMin: number; inMax: number; outMin: number; o
 export const BEAT_MATERIALS = ['envelope', 'rate-of-change', 'accumulation', 'period', 'density'] as const
 export type BeatMaterial = typeof BEAT_MATERIALS[number]
 export interface BlendLinkSpec {
-  inputs: { id: string; source: { kind: 'step-envelope'; trackId: string; material?: BeatMaterial; decayTicks?: number; chance?: number; fadeBeats?: number; rate?: number; gateLoop?: boolean[] } | { kind: 'value'; label: string }; ref: GnRef; input: string; map: BlendRangeMap }[]
+  inputs: { id: string; source: { kind: 'step-envelope'; trackId: string; score?: LinkScore; material?: BeatMaterial; decayTicks?: number; chance?: number; fadeBeats?: number; rate?: number; gateLoop?: boolean[] } | { kind: 'value'; label: string }; ref: GnRef; input: string; map: BlendRangeMap }[]
   outputs: { id: string; measure: MeasureName; object: string; target: { trackId: string; moduleId: string; param: string }; map: BlendRangeMap }[]
 }
 
@@ -96,8 +97,8 @@ export function linksProblem(l: unknown): string | null {
   for (const [i, a] of x.inputs.entries()) {
     if (!a || !isText(a.id) || ids.has(a.id) || !refOk(a.ref) || !isText(a.input) || !mapOk(a.map)) return `links.inputs[${i}]`
     ids.add(a.id)
-    const src = a.source as { kind?: unknown; trackId?: unknown; material?: unknown; decayTicks?: unknown; chance?: unknown; fadeBeats?: unknown; rate?: unknown; gateLoop?: unknown; label?: unknown } | undefined
-    if (src?.kind === 'step-envelope') { if (!isText(src.trackId) || (src.material !== undefined && !BEAT_MATERIALS.some(m => m === src.material)) || (src.rate !== undefined && !(isNum(src.rate) && src.rate >= 1 / 16 && src.rate <= 16)) || (src.gateLoop !== undefined && !(Array.isArray(src.gateLoop) && src.gateLoop.length === 4 && src.gateLoop.every((v) => typeof v === 'boolean'))) || (src.chance !== undefined && !(isNum(src.chance) && src.chance >= 0 && src.chance <= 1)) || (src.fadeBeats !== undefined && !(isNum(src.fadeBeats) && src.fadeBeats >= 0 && src.fadeBeats <= 256)) || (src.decayTicks !== undefined && !(isNum(src.decayTicks) && src.decayTicks > 0 && src.decayTicks <= 1e6))) return `links.inputs[${i}].source` }
+    const src = a.source as { kind?: unknown; trackId?: unknown; score?: LinkScore; material?: unknown; decayTicks?: unknown; chance?: unknown; fadeBeats?: unknown; rate?: unknown; gateLoop?: unknown; label?: unknown } | undefined
+    if (src?.kind === 'step-envelope') { if (!isText(src.trackId) || (src.score !== undefined && !validScore(src.score)) || (src.material !== undefined && !BEAT_MATERIALS.some(m => m === src.material)) || (src.rate !== undefined && !(isNum(src.rate) && src.rate >= 1 / 16 && src.rate <= 16)) || (src.gateLoop !== undefined && !(Array.isArray(src.gateLoop) && src.gateLoop.length === 4 && src.gateLoop.every((v) => typeof v === 'boolean'))) || (src.chance !== undefined && !(isNum(src.chance) && src.chance >= 0 && src.chance <= 1)) || (src.fadeBeats !== undefined && !(isNum(src.fadeBeats) && src.fadeBeats >= 0 && src.fadeBeats <= 256)) || (src.decayTicks !== undefined && !(isNum(src.decayTicks) && src.decayTicks > 0 && src.decayTicks <= 1e6))) return `links.inputs[${i}].source` }
     else if (src?.kind === 'value') { if (!isText(src.label)) return `links.inputs[${i}].source` }
     else return `links.inputs[${i}].source.kind`
   }

@@ -9,6 +9,7 @@ import { installFakeBlend } from '../test/fake-blend-sidecar.ts'
 import { importBlendScene } from './blend-client.ts'
 import { solarpunkExample } from '../loop/solarpunk-example.ts'
 import { usableLinks, playMusicOf } from './blend-link-run.ts'
+import { musicTransport } from './music-shared.ts'
 import { beatAnimation } from '../loop/beat-animation.ts'
 import { MUSIC_PPQ } from '../model/music.ts'
 import { isBlendNode } from '../model/blend.ts'
@@ -76,6 +77,35 @@ it('authors both directions starting from an unlinked imported scene and undoes 
   expect(keys.at(-1)).toBe(1)
   expect(radius[0]).toBe(8)
   expect(radius.slice(32, 128).every(v => v === 8)).toBe(true)
+  const original = store.getSnapshot().document
+  const performance = screen.getByText('연결 연주와 기록').closest('details')!
+  performance.open = true
+  const chooseBeat = (beat: number) => fireEvent.change(screen.getByLabelText('편집 위치 (박)'), { target: { value: String(beat) } })
+  const change = (label: string, value: string) => { fireEvent.change(screen.getByLabelText(label), { target: { value } }); page.rerender(view()) }
+  chooseBeat(2)
+  fireEvent.click(screen.getByRole('button', {name:'자율 변화'})); page.rerender(view())
+  change('자율 최솟값','0.25')
+  change('자율 최댓값','0.65')
+  chooseBeat(6)
+  change('자율 최솟값','0.1')
+  change('자율 최댓값','0.95')
+  change('기록한 순간', String(2*MUSIC_PPQ))
+  const beforeMix = store.getSnapshot().document
+  fireEvent.click(screen.getByRole('button',{name:'범위·허용 박만 현재 순간에 가져오기'})); page.rerender(view())
+  expect(screen.getByLabelText('자율 최댓값')).toHaveValue(0.65)
+  store.undo(); page.rerender(view())
+  expect(store.getSnapshot().document).toBe(beforeMix)
+  expect(screen.getByLabelText('자율 최댓값')).toHaveValue(0.95)
+  const previousTransport = musicTransport.state
+  const clock = vi.spyOn(musicTransport, 'heardTick').mockReturnValue(11.25 * MUSIC_PPQ)
+  try {
+    musicTransport.state = 'playing'
+    fireEvent.click(screen.getByLabelText('재생 위치에 조작 기록'))
+    fireEvent.click(screen.getByRole('button', { name: '직접 연주' })); page.rerender(view())
+    const source = store.getSnapshot().document.composition.nodes[r.nodeId]?.blend?.links?.inputs[0]?.source
+    expect(source?.kind === 'step-envelope' && source.score?.cues.at(-1)).toMatchObject({ tick: 11.25*MUSIC_PPQ, mode: 'manual' })
+  } finally { clock.mockRestore(); musicTransport.state = previousTransport }
+  while (store.getSnapshot().document !== original && store.getHistory().past.length) store.undo()
   for (let i = 0; i < 5; i++) store.undo()
   expect(store.getSnapshot().document.composition.nodes[r.nodeId]?.blend?.links).toBeUndefined()
 })
