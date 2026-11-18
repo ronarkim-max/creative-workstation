@@ -9,6 +9,11 @@
 - ASSUMPTION: AI-BUILD-VIEW(카드의 '구조에서 고치기'는 App의 보기 단추를 눌러 바꿈 — App.tsx 상한 때문에 새 길을 안 더함) · 카드 자리·낱말 · 멈춘 뒤 띄우는 답은 '검사 통과(구조 맞음)'까지만 본 답(돌려 본 문제가 남았을 수 있음 — 카드에 적음).
 - 노션 'AI 변경 전에 계획 표시'와 부딪힘: 이 첫 짓기 하나만 사용자 결정 예외 · 그 밖 AI 제안은 검토 그대로.
 - 남은 것: 실제 PC 묶음에서 실제 Claude Code로 '만들게 하기' 확인 · 알림을 계속 보이게(아이폰처럼 — 사용자 '킵', 새 기능) 별도.
+## TD-TOKEN-OWNER-01(사용자 11-18 21:58 "TD가 연결 비밀 값 때문에 안 붙음" · 답 없음 → 권장 '코드로') — 고침 · 독립 검토 전
+- 원인(코드로 확인): 비밀 값 파일은 사용자마다 한 곳(`~/Documents/Creative-Workstation/link-token`)이고 **앱이 켤 때마다 새 값으로 덮음**. 한 번에 한 앱만 켜는 잠금은 userData마다라서, 다른 폴더·다른 userData로 두 번째 실행본이 켜지면(21:57 메인이 PC에서 `--user-data-dir`로 사본을 띄운 것 포함) 파일이 새 값이 되고, 포트를 가진 첫 앱은 옛 값을 들고 있어 TD가 파일의 새 값으로 인사하면 `bad-token`으로 거절. TD 다리는 붙을 때마다 파일을 다시 읽으므로(`touchdesigner_setup.py _cw_hello`) TD 쪽 설치·경로 문제는 아님. 단 '비밀 값을 보내지 않음'(old-script/no-hello)이면 TD에 심은 시작 스크립트가 PORT-TOKEN 이전 것(요청표 55).
+- 고친 것: `desktop/link-token.cjs` `ensureLinkToken` — 주인 기록 `link-token.owner`({pid})를 두고, 살아 있는 다른 실행본이 주인이면 덮지 않고 그 값을 같이 씀(같은 파일·같은 계정 — 신뢰 범위 그대로, 틀린 값은 여전히 거절). 주인이 죽었거나 기록이 깨졌으면 새 값. 끌 때 내 기록만 지움. `main.cjs`가 이것을 씀. 알림 글(`external-picture.tsx refusedText`): 옛 스크립트면 "BUILD-INFO.txt의 TD 줄을 Textport에 한 번", 틀린 값이면 "Renat Table이 두 개 켜져 있으면 엇갈림 — 하나만 남기고 TD 다시 켜기". 비밀 값은 화면·로그에 안 냄.
+- 시험: `desktop/link-token.test.cjs` +1(두 실행본 → 같은 값 · 진짜 TCP로 TD 인사 받음 · 틀린 값 거절 · 주인 죽으면 새 값 · 남의 기록 안 지움 · 깨진 기록) 4/4 · integrations.test 5/5 · ipc-parity·boot-log 6/6 · Python 178 · 타입 0 · 새 lint 0.
+- 한계: Windows 실제 TD로 다시 붙여 보기는 남음. 이미 꼬인 지금 상태는 앱을 하나만 남기고 TD를 다시 켜면(또는 앱을 다시 켜면) 풀림.
 
 ## WIN-MIN-01 고침(요청표 59 — 사용자 11-18 21:21 "권장대로" = 코드로) — 가지 `claude/r6-minwin-f`
 - 원인: 기본 나눔 86:14에 위 도구 줄(117px, 원리 지도 줄까지 세 줄)이 더해져 Windows 최소 창 안쪽 947×640에서 아래 칸이 64px → 패널 안쪽 26px. 펼침 줄(두 줄 42px)이 통째로 못 들어가 Windows 실측 2건(가려짐·닿을 수 없음).
