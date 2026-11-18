@@ -183,10 +183,24 @@ class Sidecar:
         for lib in an.get('libraries', []):
             if lib.get('missing') or lib.get('found') is False:
                 missing.append('외부 라이브러리 %s' % lib.get('name'))
+        # PRINCIPLE-MAP-01: every outside file the .blend points at (base name only — never a path), packed or found beside it
+        externals = []
+        for coll, kind in ((bpy.data.images, 'image'), (bpy.data.libraries, 'library'), (bpy.data.fonts, 'font'), (bpy.data.sounds, 'sample'),
+                           (bpy.data.movieclips, 'file'), (bpy.data.cache_files, 'file'), (bpy.data.volumes, 'file')):
+            for d in coll:
+                fp = str(getattr(d, 'filepath', '') or '')
+                if not fp or fp == '<builtin>':
+                    continue
+                try:
+                    found = os.path.exists(bpy.path.abspath(fp, library=getattr(d, 'library', None)))
+                except Exception:
+                    found = False
+                externals.append({'kind': kind, 'name': os.path.basename(fp.replace('\\', '/'))[:120], 'found': bool(found),
+                                  'packed': bool(getattr(d, 'packed_file', None))})
         unsupported = ['%s%s' % (u.get('code'), (' ' + str(u.get('node') or u.get('object') or u.get('library') or '')).rstrip()) for u in an.get('unsupported', [])]
         filepath = bpy.data.filepath or (self.opened or '')
         scene_out = {'file': {'name': os.path.basename(filepath), 'sha256': _sha256(filepath) if filepath else '', 'blenderVersion': bpy.app.version_string},
-                     'objects': objects, 'groups': groups, 'missing': missing, 'unsupported': unsupported}
+                     'objects': objects, 'groups': groups, 'missing': missing, 'unsupported': unsupported, 'externals': externals[:200]}
         return {'type': 'scene', 'scene': scene_out}
 
     @staticmethod

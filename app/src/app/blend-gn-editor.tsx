@@ -7,6 +7,8 @@
  * - 계산 중에는 편집을 막는다: 되돌리는 짝을 오래된 장면 값으로 만들지 않기 위해(정확한 Undo가 먼저)
  */
 import { useRef, useState, useSyncExternalStore } from 'react'
+import { PrincipleMapPanel } from './principle-map-panel.tsx'
+import { mapOfGn } from '../loop/principle-map.ts'
 import type { GnGroup, GnRef, GnSocketRef, SidecarEdit } from '../loop/blend-sidecar.ts'
 import { isBlendNode, MEASURE_LABEL } from '../model/blend.ts'
 import type { DocumentStore } from '../model/history.ts'
@@ -76,6 +78,7 @@ export function BlendGnEditor({ project, store }: { project: Project; store: Doc
 
   return <section className="blend-gn" aria-label="내장 Blender Geometry Nodes 편집" data-blend-group={group.name} data-blend-object={ref.object}>
     {head}{gaps}
+    <PrincipleMapPanel map={mapOfGn(group, scene)} />
     <nav role="group" aria-label="물체" style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>{objects.map((o) => <button key={o.name} aria-pressed={o.name === ref.object} onClick={() => blendTab.open(nodeId, o.name)}>{o.name}</button>)}</nav>
     <p>물체 <b>{ref.object}</b> · 수정자 {ref.modifier} · 그룹 <b>{group.name}</b> (노드 {group.nodes.length} · 연결 {group.links.length})</p>
     <details open={rulesOpen} onToggle={e => setRulesOpen(e.currentTarget.open)}><summary>계산 원리를 소리·그림으로 가져오기</summary>

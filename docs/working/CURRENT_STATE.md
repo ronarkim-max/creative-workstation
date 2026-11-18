@@ -1,6 +1,15 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## PRINCIPLE-MAP-01 · PRINCIPLE-EXPORT-01 — 원리 지도(역할·조각·바깥 것)와 식 내보내기 (11-18 · 가지 `claude/n-extract-b` · 독립 검토 전)
+- 한 일: 르네트 작품 · Max `.maxpat` · Blender GN 그룹을 **같은 낱말**로 읽는 지도(`loop/principle-map.ts` — 노드 역할 입력·처리·출력·상태·시간·모름 + 출력마다 어느 입력·시간·기억에서 오나 + 되먹임 고리 + 제한 규칙 + 바깥에 기대는 것과 독립 실행 판정). 르네트 작품은 입력·시간·되먹임·제한·나머지 조각(작업대 형식)으로 나누고 다시 붙임(`loop/principle-split.ts`). 식(이어 붙인 사슬 포함)을 Blender GN 수학 노드 사슬(`integrations/blender-embed/gn_from_spec.py` — 진짜 bpy가 새 .blend를 지음)과 새 `.maxpat`으로 내보냄(`loop/principle-export.ts`). 화면: 도구 자리 · Max 파일 탭 · 내장 Blender GN 탭의 "원리 지도"(`app/principle-map-panel.tsx` — 읽기만 · 조각 따로 돌려 보기 · 내보낼 파일 내려받기). 사이드카 `read` 답에 바깥 파일 목록(`externals` — 이름만).
+- 측정(`evidence/EXTRACT-20261118/`): 새로 만든 22개 프로젝트 노드 141개 역할 141/141 · 빠뜨린 것 11/11 검출 · 판정 22/22 · 나눈 조각을 다시 붙인 5개 작품의 실제 결과 바퀴 출력 차 0 · 식 5개 × 입력 6개가 진짜 Blender 5.3.0 계산값과 같음(최대 차 5.0e-6) · Max는 우리 뜻 모형으로만(실제 Max 아님) · TD는 안 됨.
+- 한계: 정답은 개발 에이전트가 적음(독립 검증 아님) · 임의의 실제 프로젝트가 아니라 새로 만든 시험 프로젝트 · Max 역할은 짜 맞춤 · 조각을 라이브러리에 담는 단추 없음 · 내보내기는 시간·기억 없는 식 하나 · 실제 Max·TD·Windows 배포본 확인 없음.
+- ASSUMPTION(승인 전): 역할 낱말과 정의 · 도구 자리에 "원리 지도" 칸을 둔 것(새 패널 아님 — 접힌 한 줄) · 고리 안의 지연·제한은 고리 조각에 둠.
+- 시험: 단위 2140/2140(새 14) · 타입·lint 0 · e2e `principle-map` 1 + `principle-archive`·`pk19-access`·`maxpat-file`·`blend-embed` 15 통과 · Python `test_gn_from_spec` 2 · `test_blender_sidecar` 11(진짜 bpy). 전체 e2e·시험 목록 갱신은 메인 몫.
+- 읽은 원문: AGENTS.md(PHILOSOPHY-OPS-01·READ-STAGE-01·FIX-OR-FEATURE-01) · 부모 지시 전문 · `maxpat-analyze.ts`·`maxpat-rule.ts`·`maxpat-capability.ts` · `cut.ts`·`closure.ts`·`fragment-bench.tsx` 머리말 · `gn-rule.ts` · `blend-sidecar.ts`·`blender_sidecar.py` · `model/expr.ts` · `evidence/FOLDED-PHASE-20261118/measurements.json` 형식.
+- Philosophy fit: 넓힘 — 결과가 아니라 실제 생성 구조를 역할·조각 단위로 뜯어 보고 다른 대상의 편집 가능한 구조(노드 사슬·패치)로 옮김, 실제/짜 맞춤/모름을 줄마다 구분. 줄인 것 없음(읽기만 · 원본·작품을 바꾸지 않음 · 새 파일로만 내보냄).
+
 ## BLEND-EMBED-WIN(#112 Windows 실기기) + R4 PC 실측 3차 — 실측 기록 · 판정 대기 (11-18 · 브랜치 `claude/blend-embed` · 실행본 `Renat-Table-BLEND-84ffde6-Windows`)
 - 한 일: 사용자 PC에서 배포 exe에 공식 Blender 5.3.0(지문 확인)을 `resources\blender`로 넣고(`embed-local.ps1` — 클라우드는 Blender ZIP을 못 받음), `e2e/blend-embed-real.spec.ts`와 같은 순서를 exe에 대고 돎(`app/tools/blend-win-run.mjs`) + 보충(`blend-win-slow.mjs`).
 - #112 결과: 확인 47 통과 · 1 실패. 묶인 `blender.exe`만 뜸(경로·부모·창 없음·`--factory-startup --disable-autoexec` · 설치본 5.2는 안 씀) · 첫 메시 4.0초(첫 실행)·1.3초(두 번째) · Leaf Depth 2→5 면적 1.621→3.058 · 연결 끊기·Undo/Redo · 박 → Spread → 면적 → FM 34가지 · 저장·다시 켜 열기 같은 메시 · 렌더 960×540 3.2초 · 사람 파일 원본 그대로·파일 안 Python 안 돎 · #111 근거 다름. **3D가 느릴 때(진짜 무거운 평가 · 왕복 0.6초) 15초 재생: 놓침 0 · 늦음 0 · 넘침 0**.

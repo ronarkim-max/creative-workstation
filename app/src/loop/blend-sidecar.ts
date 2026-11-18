@@ -29,6 +29,8 @@ export interface BlendScene {
   /** 실제로 확인한 범위 밖: 없는 이미지·외부 라이브러리·지원 안 하는 소켓 등 — 사람에게 보임 */
   missing: string[]
   unsupported: string[]
+  /** PRINCIPLE-MAP-01: 파일이 가리키는 바깥 파일(이름만 — 경로 없음): 이미지·라이브러리·폰트·소리·영상·캐시. 옛 사이드카 답에는 없음 */
+  externals?: { kind: 'image' | 'library' | 'font' | 'sample' | 'file'; name: string; found: boolean; packed: boolean }[]
 }
 
 /** 평가된 메시(앱 뷰포트용) — 세계 좌표, 삼각형 */

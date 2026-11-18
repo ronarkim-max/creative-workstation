@@ -530,3 +530,12 @@ canvas.control-drag { cursor: move; }
 /* EXPR-PICTURE-01: 식 그림을 못 그리는 이유 줄(다른 안내 줄 아래) */
 .stage-picture-note{color:#9ecbff;border-color:#2d4a6a;top:102px}
 .workstation[data-view=result] .stage-picture-note{top:192px}
+
+/* PRINCIPLE-MAP-01 원리 지도: 도구 줄·Max 파일·GN 탭 안에서 한 줄 전체를 쓰고, 펼치면 안에서 스크롤(아래 구조 화면을 밀어내지 않게) */
+.principle-map { flex: 1 0 100%; min-width: 0; font-size: 12px; }
+.principle-map[open] { max-height: 38vh; overflow: auto; border: 1px solid var(--line, #333); padding: 4px 8px; }
+.principle-map > summary { cursor: pointer; }
+.principle-map table { border-collapse: collapse; }
+.principle-map td, .principle-map th { text-align: left; padding: 1px 8px 1px 0; vertical-align: top; }
+.principle-map h4 { margin: 8px 0 2px; font-size: 12px; }
+.principle-map ul { margin: 0; padding-left: 18px; }
