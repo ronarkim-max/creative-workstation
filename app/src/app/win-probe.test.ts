@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { bulkLibrary, coverLabel, frameStats, quotaProbe, refreshBudget, searchTimes, QUOTA_JUNK, QUOTA_TEST_KEY } from './win-probe.ts'
+import { describe, expect, it, vi } from 'vitest'
+import { bulkLibrary, coverLabel, reachProblems, frameStats, quotaProbe, refreshBudget, searchTimes, QUOTA_JUNK, QUOTA_TEST_KEY } from './win-probe.ts'
 import { createSeedProject } from '../model/seed.ts'
 import { serializeProject } from '../model/format.ts'
 import { AUTOSAVE_KEY } from './recovery.ts'
@@ -26,6 +26,37 @@ describe('WIN-KIT-01 win-probe', () => {
     expect(coverLabel(svgPath)).toBe('path.react-flow__edge-interaction')
     expect(coverLabel({ tagName: 'DIV', getAttribute: () => null })).toBe('div.')
     expect(coverLabel({ tagName: 'BUTTON', getAttribute: () => 'x'.repeat(50) })).toBe(`button.${'x'.repeat(30)}`)
+  })
+  it('reachProblems: 대상에 닿는 점이 있어야 통과하고 스크롤 뒤에도 다시 확인한다', () => {
+    const panel = document.createElement('div')
+    panel.className = 'workstation'
+    panel.innerHTML = '<button>고르기<span></span></button>'
+    const button = panel.querySelector('button')!
+    document.body.append(panel)
+    const rect = (left: number) => new DOMRect(left, 0, 100, 40)
+    const bounds = vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(rect(0))
+    const hit = vi.fn<(x: number, y: number) => Element | null>()
+    const original = Object.getOwnPropertyDescriptor(document, 'elementFromPoint')
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: hit })
+    vi.stubGlobal('SVGGeometryElement', class {})
+    button.scrollIntoView = vi.fn()
+    try {
+      for (const el of [panel, document.body, document.documentElement]) vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(rect(0))
+      hit.mockReturnValue(button.firstElementChild)
+      expect(reachProblems(panel)).toEqual([])
+      hit.mockReturnValue(null)
+      expect(reachProblems(panel)).toHaveLength(1)
+      hit.mockReturnValue(panel)
+      expect(reachProblems(panel)).toHaveLength(1)
+      button.scrollIntoView = () => { bounds.mockReturnValue(rect(innerWidth + 1)) }
+      expect(reachProblems(panel)).toHaveLength(1)
+    } finally {
+      if (original) Object.defineProperty(document, 'elementFromPoint', original)
+      else Reflect.deleteProperty(document, 'elementFromPoint')
+      panel.remove()
+      vi.restoreAllMocks()
+      vi.unstubAllGlobals()
+    }
   })
   it('frameStats: 분위수·끊김(한 장 넘게 건너뜀)·비율', () => {
     const s = frameStats([...Array(95).fill(16.7), 40, 40, 40, 40, 100], 1000 / 60)
