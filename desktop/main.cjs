@@ -21,7 +21,7 @@ const deviceLog = require('./device-log.cjs').fromEnv(); // DEVICE-KIT-01: CW_DE
 connections.setMaxOpener((file) => shell.openPath(file));
 const { createLibraryStore } = require('./library-store.cjs');
 const { createSourceIntake } = require('./source-intake.cjs');
-const { writeLinkToken } = require('./link-token.cjs');
+const { ensureLinkToken, releaseLinkToken } = require('./link-token.cjs');
 const { createCompanion } = require('./download-companion.cjs');
 bootLog.phase('main-loaded'); bootLog.loaded(); // 시작 보호 끝(모듈을 다 읽음)
 const path = require('node:path');
@@ -458,7 +458,8 @@ if (!gotLock) {
     bootLog.phase('app-ready');
     hardenSession(session.defaultSession);
     // PORT-TOKEN-Q: 이번 실행의 연결 비밀 값(TD·Blender가 인사로 보냄). 파일을 못 쓰면 예전처럼(비밀 값 없이) — 연결이 아예 안 되는 것보다 낫다고 봄
-    try { connections.setLinkToken(writeLinkToken().token); } catch (e) { console.error('link token not written; links accept any local program', e); }
+    // TD-TOKEN-OWNER-01: 다른 실행본이 살아서 주인이면 그 값을 같이 씀(덮어서 그 앱의 TD 연결을 깨지 않음)
+    try { const t = ensureLinkToken(); connections.setLinkToken(t.token); if (t.adopted) bootLog.phase('link-token-adopted'); app.on('will-quit', () => releaseLinkToken()); } catch (e) { console.error('link token not written; links accept any local program', e); }
     // 자동 저장(이 컴퓨터 저장소 localStorage)은 Chromium이 디스크에 최대 약 5초 늦게 쓴다 — 그 사이 앱이 강제로 꺼지면
     // "이어서 하기" 기록이 사라진다(real-app 3.1에서 "웬만하면 안 뜸"). 2초마다 디스크로 내려 늦어도 2초 안에 남게 한다.
     const flushStorage = () => { try { session.defaultSession.flushStorageData(); } catch { /* 이미 닫히는 중 */ } };
