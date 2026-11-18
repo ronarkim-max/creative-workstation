@@ -142,3 +142,21 @@ export function pictureDiff(a: readonly EvaluatedMesh[], b: readonly EvaluatedMe
   }
   return { changedShare: changed / (cols * rows), cells: cols * rows, covered }
 }
+
+/**
+ * CHAIN-01: 카메라 화면의 한 점(틀 안 비율 x·y, 왼쪽 위 0,0)에 보이는 물체와 그 점의 깊이 — 경계를 넘는 원인 사슬의 '그림 점' 결과.
+ * 고르기(pickTri)와 같은 계산(눌린 점에서 보간한 깊이). 카메라가 없거나 아무것도 없으면 null.
+ */
+export function pixelAt(meshes: readonly EvaluatedMesh[], cam: BlendCamera | undefined, x: number, y: number, w = 360, h = 240): { object: string | null; depth: number | null } {
+  const f = cam ? cameraFrameRect(cam, w, h) : null
+  if (!cam || !f) return { object: null, depth: null }
+  const px = f.x + x * f.w, py = f.y + y * f.h, t = pickTri(projectCamera(meshes, cam, w, h), px, py)
+  if (!t) return { object: null, depth: null }
+  let z = t.depth
+  if (t.z) {
+    const [a, b, c] = t.pts as [[number, number], [number, number], [number, number]]
+    const den = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+    if (Math.abs(den) > 1e-12) { const u = ((b[1] - c[1]) * (px - c[0]) + (c[0] - b[0]) * (py - c[1])) / den, v = ((c[1] - a[1]) * (px - c[0]) + (a[0] - c[0]) * (py - c[1])) / den; z = u * t.z[0] + v * t.z[1] + (1 - u - v) * t.z[2] }
+  }
+  return { object: t.object, depth: z }
+}

@@ -1,0 +1,980 @@
+{
+ "blender": "ready blend-embed-1 5.3.0",
+ "works": {
+  "single": {
+   "why": "소리 하나(FM 지수) ← Leaf 면적 ← 킥. Stone·ratio·Bias(잇기 없음)는 사슬 밖",
+   "scene": "chain-single",
+   "target": {
+    "kind": "sound",
+    "trackId": "t40",
+    "moduleId": "m39",
+    "param": "index"
+   },
+   "beat": 0,
+   "ms": 605,
+   "base": {
+    "value": 3.34742652,
+    "summary": "값 3.347"
+   },
+   "boundaries": 2,
+   "boundariesWant": 2,
+   "hops": [
+    {
+     "id": "sound:t40.m39.index",
+     "side": "renat",
+     "crosses": null,
+     "toward": null,
+     "before": "structure",
+     "grade": "structure",
+     "changed": null,
+     "effect": null,
+     "skipped": null
+    },
+    {
+     "id": "link-out:leaf-index",
+     "side": "renat",
+     "crosses": "blender→renat",
+     "toward": "sound:t40.m39.index",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "3.347 → 2.500 · 한 마디 소리 차이 RMS 0.0595",
+     "skipped": null
+    },
+    {
+     "id": "measure:Leaf.area",
+     "side": "blender",
+     "crosses": null,
+     "toward": "link-out:leaf-index",
+     "before": "structure",
+     "grade": "structure",
+     "changed": null,
+     "effect": null,
+     "skipped": null
+    },
+    {
+     "id": "modifier:Leaf.GeometryNodes",
+     "side": "blender",
+     "crosses": null,
+     "toward": "measure:Leaf.area",
+     "before": "structure",
+     "grade": "structure",
+     "changed": null,
+     "effect": null,
+     "skipped": null
+    },
+    {
+     "id": "node:Leaf.GeometryNodes:Gain",
+     "side": "blender",
+     "crosses": null,
+     "toward": "node:Leaf.GeometryNodes:Base",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "3.347 → 1.076 · 한 마디 소리 차이 RMS 0.105",
+     "skipped": null
+    },
+    {
+     "id": "node:Leaf.GeometryNodes:Base",
+     "side": "blender",
+     "crosses": null,
+     "toward": "node:Leaf.GeometryNodes:Scale",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "3.347 → 2.511 · 한 마디 소리 차이 RMS 0.0591",
+     "skipped": null
+    },
+    {
+     "id": "node:Leaf.GeometryNodes:Scale",
+     "side": "blender",
+     "crosses": null,
+     "toward": "modifier:Leaf.GeometryNodes",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "3.347 → 0.240 · 한 마디 소리 차이 RMS 0.111",
+     "skipped": null
+    },
+    {
+     "id": "input:Leaf.GeometryNodes:Grow",
+     "side": "blender",
+     "crosses": null,
+     "toward": "node:Leaf.GeometryNodes:Gain",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "3.347 → 0.540 · 한 마디 소리 차이 RMS 0.113",
+     "skipped": null
+    },
+    {
+     "id": "link-in:kick-grow",
+     "side": "renat",
+     "crosses": "renat→blender",
+     "toward": "input:Leaf.GeometryNodes:Grow",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "3.347 → 0.540 · 한 마디 소리 차이 RMS 0.113",
+     "skipped": null
+    },
+    {
+     "id": "track:t3",
+     "side": "renat",
+     "crosses": null,
+     "toward": "link-in:kick-grow",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "3.347 → 0.194 · 한 마디 소리 차이 RMS 0.111",
+     "skipped": null
+    },
+    {
+     "id": "step:t3:0",
+     "side": "renat",
+     "crosses": null,
+     "toward": "track:t3",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "3.347 → 0.395 · 한 마디 소리 차이 RMS 0.113",
+     "skipped": null
+    }
+   ],
+   "notes": [
+    "Leaf: 잇기 없는 입력 1개는 Blender 안 값이라 사슬 밖이에요(원인 추적 표에 있어요)"
+   ],
+   "answer": {
+    "missing": [],
+    "extra": [],
+    "towardBad": [],
+    "changedBad": [],
+    "skipBad": [],
+    "estimatedBad": []
+   },
+   "ok": true
+  },
+  "two": {
+   "why": "메시 하나(Leaf 면적) ← 두 입력이 Mix에서 만남(킥·햇). Idle(출력에 안 닿음)·Stone·소리 쪽 잇기는 사슬 밖",
+   "scene": "chain-two",
+   "target": {
+    "kind": "mesh",
+    "object": "Leaf",
+    "measure": "area"
+   },
+   "beat": 0,
+   "ms": 39,
+   "base": {
+    "value": 34.789471,
+    "summary": "값 34.789"
+   },
+   "boundaries": 2,
+   "boundariesWant": 2,
+   "hops": [
+    {
+     "id": "measure:Leaf.area",
+     "side": "blender",
+     "crosses": null,
+     "toward": null,
+     "before": "structure",
+     "grade": "structure",
+     "changed": null,
+     "effect": null,
+     "skipped": null
+    },
+    {
+     "id": "modifier:Leaf.GeometryNodes",
+     "side": "blender",
+     "crosses": null,
+     "toward": "measure:Leaf.area",
+     "before": "structure",
+     "grade": "structure",
+     "changed": null,
+     "effect": null,
+     "skipped": null
+    },
+    {
+     "id": "node:Leaf.GeometryNodes:Gain",
+     "side": "blender",
+     "crosses": null,
+     "toward": "node:Leaf.GeometryNodes:Base",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "34.789 → 11.182",
+     "skipped": null
+    },
+    {
+     "id": "node:Leaf.GeometryNodes:Base",
+     "side": "blender",
+     "crosses": null,
+     "toward": "node:Leaf.GeometryNodes:Mix",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "34.789 → 26.098",
+     "skipped": null
+    },
+    {
+     "id": "node:Leaf.GeometryNodes:Mix",
+     "side": "blender",
+     "crosses": null,
+     "toward": "node:Leaf.GeometryNodes:Scale",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "34.789 → 55.790",
+     "skipped": null
+    },
+    {
+     "id": "node:Leaf.GeometryNodes:Scale",
+     "side": "blender",
+     "crosses": null,
+     "toward": "modifier:Leaf.GeometryNodes",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "34.789 → 4.000",
+     "skipped": null
+    },
+    {
+     "id": "input:Leaf.GeometryNodes:Grow",
+     "side": "blender",
+     "crosses": null,
+     "toward": "node:Leaf.GeometryNodes:Gain",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "34.789 → 5.612",
+     "skipped": null
+    },
+    {
+     "id": "link-in:kick-grow",
+     "side": "renat",
+     "crosses": "renat→blender",
+     "toward": "input:Leaf.GeometryNodes:Grow",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "34.789 → 5.612",
+     "skipped": null
+    },
+    {
+     "id": "track:t3",
+     "side": "renat",
+     "crosses": null,
+     "toward": "link-in:kick-grow",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "34.789 → 2.020",
+     "skipped": null
+    },
+    {
+     "id": "step:t3:0",
+     "side": "renat",
+     "crosses": null,
+     "toward": "track:t3",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "34.789 → 4.110",
+     "skipped": null
+    },
+    {
+     "id": "node:Leaf.GeometryNodes:WBase",
+     "side": "blender",
+     "crosses": null,
+     "toward": "node:Leaf.GeometryNodes:Mix",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "34.789 → 4.681",
+     "skipped": null
+    },
+    {
+     "id": "input:Leaf.GeometryNodes:Width",
+     "side": "blender",
+     "crosses": null,
+     "toward": "node:Leaf.GeometryNodes:WBase",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "34.789 → 55.790",
+     "skipped": null
+    },
+    {
+     "id": "link-in:hat-width",
+     "side": "renat",
+     "crosses": "renat→blender",
+     "toward": "input:Leaf.GeometryNodes:Width",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "34.789 → 55.790",
+     "skipped": null
+    },
+    {
+     "id": "track:t22",
+     "side": "renat",
+     "crosses": null,
+     "toward": "link-in:hat-width",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "34.789 → 13.948",
+     "skipped": null
+    },
+    {
+     "id": "step:t22:14",
+     "side": "renat",
+     "crosses": null,
+     "toward": "track:t22",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "34.789 → 16.220",
+     "skipped": null
+    }
+   ],
+   "notes": [],
+   "answer": {
+    "missing": [],
+    "extra": [],
+    "towardBad": [],
+    "changedBad": [],
+    "skipBad": [],
+    "estimatedBad": []
+   },
+   "ok": true
+  },
+  "dead": {
+   "why": "잇기는 있지만 출력까지 길이 없는 입력(Ghost) — 추정으로 들어가고, 꺼 보면 변화 없음",
+   "scene": "chain-dead",
+   "target": {
+    "kind": "sound",
+    "trackId": "t40",
+    "moduleId": "m39",
+    "param": "index"
+   },
+   "beat": 0,
+   "ms": 520,
+   "base": {
+    "value": 3.34742652,
+    "summary": "값 3.347"
+   },
+   "boundaries": 3,
+   "boundariesWant": 3,
+   "hops": [
+    {
+     "id": "sound:t40.m39.index",
+     "side": "renat",
+     "crosses": null,
+     "toward": null,
+     "before": "structure",
+     "grade": "structure",
+     "changed": null,
+     "effect": null,
+     "skipped": null
+    },
+    {
+     "id": "link-out:leaf-index",
+     "side": "renat",
+     "crosses": "blender→renat",
+     "toward": "sound:t40.m39.index",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "3.347 → 2.500 · 한 마디 소리 차이 RMS 0.0595",
+     "skipped": null
+    },
+    {
+     "id": "measure:Leaf.area",
+     "side": "blender",
+     "crosses": null,
+     "toward": "link-out:leaf-index",
+     "before": "structure",
+     "grade": "structure",
+     "changed": null,
+     "effect": null,
+     "skipped": null
+    },
+    {
+     "id": "modifier:Leaf.GeometryNodes",
+     "side": "blender",
+     "crosses": null,
+     "toward": "measure:Leaf.area",
+     "before": "structure",
+     "grade": "structure",
+     "changed": null,
+     "effect": null,
+     "skipped": null
+    },
+    {
+     "id": "node:Leaf.GeometryNodes:Gain",
+     "side": "blender",
+     "crosses": null,
+     "toward": "node:Leaf.GeometryNodes:Base",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "3.347 → 1.076 · 한 마디 소리 차이 RMS 0.105",
+     "skipped": null
+    },
+    {
+     "id": "node:Leaf.GeometryNodes:Base",
+     "side": "blender",
+     "crosses": null,
+     "toward": "node:Leaf.GeometryNodes:Scale",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "3.347 → 2.511 · 한 마디 소리 차이 RMS 0.0591",
+     "skipped": null
+    },
+    {
+     "id": "node:Leaf.GeometryNodes:Scale",
+     "side": "blender",
+     "crosses": null,
+     "toward": "modifier:Leaf.GeometryNodes",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "3.347 → 0.240 · 한 마디 소리 차이 RMS 0.111",
+     "skipped": null
+    },
+    {
+     "id": "input:Leaf.GeometryNodes:Grow",
+     "side": "blender",
+     "crosses": null,
+     "toward": "node:Leaf.GeometryNodes:Gain",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "3.347 → 0.540 · 한 마디 소리 차이 RMS 0.113",
+     "skipped": null
+    },
+    {
+     "id": "link-in:kick-grow",
+     "side": "renat",
+     "crosses": "renat→blender",
+     "toward": "input:Leaf.GeometryNodes:Grow",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "3.347 → 0.540 · 한 마디 소리 차이 RMS 0.113",
+     "skipped": null
+    },
+    {
+     "id": "track:t3",
+     "side": "renat",
+     "crosses": null,
+     "toward": "link-in:kick-grow",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "3.347 → 0.194 · 한 마디 소리 차이 RMS 0.111",
+     "skipped": null
+    },
+    {
+     "id": "step:t3:0",
+     "side": "renat",
+     "crosses": null,
+     "toward": "track:t3",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "3.347 → 0.395 · 한 마디 소리 차이 RMS 0.113",
+     "skipped": null
+    },
+    {
+     "id": "input:Leaf.GeometryNodes:Ghost",
+     "side": "blender",
+     "crosses": null,
+     "toward": "modifier:Leaf.GeometryNodes",
+     "before": "estimated",
+     "grade": "measured",
+     "changed": false,
+     "effect": "변화 없음(지금 값에서)",
+     "skipped": null
+    },
+    {
+     "id": "link-in:hat-ghost",
+     "side": "renat",
+     "crosses": "renat→blender",
+     "toward": "input:Leaf.GeometryNodes:Ghost",
+     "before": "estimated",
+     "grade": "measured",
+     "changed": false,
+     "effect": "변화 없음(지금 값에서)",
+     "skipped": null
+    },
+    {
+     "id": "track:t22",
+     "side": "renat",
+     "crosses": null,
+     "toward": "link-in:hat-ghost",
+     "before": "estimated",
+     "grade": "measured",
+     "changed": false,
+     "effect": "변화 없음(지금 값에서)",
+     "skipped": null
+    },
+    {
+     "id": "step:t22:14",
+     "side": "renat",
+     "crosses": null,
+     "toward": "track:t22",
+     "before": "estimated",
+     "grade": "measured",
+     "changed": false,
+     "effect": "변화 없음(지금 값에서)",
+     "skipped": null
+    }
+   ],
+   "notes": [],
+   "answer": {
+    "missing": [],
+    "extra": [],
+    "towardBad": [],
+    "changedBad": [],
+    "skipBad": [],
+    "estimatedBad": []
+   },
+   "ok": true
+  },
+  "muted": {
+   "why": "뮤트된 킥 — 친 칸이 없고 트랙 고리는 건너뜀. 잇기를 끊으면 입력이 작품 값(0.5)으로 돌아가 바뀜",
+   "scene": "chain-muted",
+   "target": {
+    "kind": "mesh",
+    "object": "Leaf",
+    "measure": "area"
+   },
+   "beat": 0,
+   "ms": 26,
+   "base": {
+    "value": 3.24,
+    "summary": "값 3.240"
+   },
+   "boundaries": 1,
+   "boundariesWant": 1,
+   "hops": [
+    {
+     "id": "measure:Leaf.area",
+     "side": "blender",
+     "crosses": null,
+     "toward": null,
+     "before": "structure",
+     "grade": "structure",
+     "changed": null,
+     "effect": null,
+     "skipped": null
+    },
+    {
+     "id": "modifier:Leaf.GeometryNodes",
+     "side": "blender",
+     "crosses": null,
+     "toward": "measure:Leaf.area",
+     "before": "structure",
+     "grade": "structure",
+     "changed": null,
+     "effect": null,
+     "skipped": null
+    },
+    {
+     "id": "node:Leaf.GeometryNodes:Gain",
+     "side": "blender",
+     "crosses": null,
+     "toward": "node:Leaf.GeometryNodes:Base",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "3.240 → 1.960",
+     "skipped": null
+    },
+    {
+     "id": "node:Leaf.GeometryNodes:Base",
+     "side": "blender",
+     "crosses": null,
+     "toward": "node:Leaf.GeometryNodes:Scale",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "3.240 → 0.640",
+     "skipped": null
+    },
+    {
+     "id": "node:Leaf.GeometryNodes:Scale",
+     "side": "blender",
+     "crosses": null,
+     "toward": "modifier:Leaf.GeometryNodes",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "3.240 → 4.000",
+     "skipped": null
+    },
+    {
+     "id": "input:Leaf.GeometryNodes:Grow",
+     "side": "blender",
+     "crosses": null,
+     "toward": "node:Leaf.GeometryNodes:Gain",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "3.240 → 9.000",
+     "skipped": null
+    },
+    {
+     "id": "link-in:kick-grow",
+     "side": "renat",
+     "crosses": "renat→blender",
+     "toward": "input:Leaf.GeometryNodes:Grow",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "3.240 → 9.000",
+     "skipped": null
+    },
+    {
+     "id": "track:t3",
+     "side": "renat",
+     "crosses": null,
+     "toward": "link-in:kick-grow",
+     "before": "structure",
+     "grade": "structure",
+     "changed": null,
+     "effect": null,
+     "skipped": "이미 뮤트"
+    }
+   ],
+   "notes": [
+    "Leaf: 잇기 없는 입력 1개는 Blender 안 값이라 사슬 밖이에요(원인 추적 표에 있어요)"
+   ],
+   "answer": {
+    "missing": [],
+    "extra": [],
+    "towardBad": [],
+    "changedBad": [],
+    "skipBad": [],
+    "estimatedBad": []
+   },
+   "ok": true
+  },
+  "pixel": {
+   "why": "화면 점(판 B 가운데) ← B 메시 ← 햇. 같은 그룹을 쓰는 판 A와 킥은 사슬 밖 · Gain(×1)은 꺼도 그 점이 그대로",
+   "scene": "chain-pixel",
+   "target": {
+    "kind": "pixel",
+    "camera": "Cam.Front",
+    "x": 0.847222,
+    "y": 0.5,
+    "object": "PanelB"
+   },
+   "beat": 0,
+   "ms": 28,
+   "base": {
+    "value": "PanelB",
+    "summary": "보이는 물체 PanelB · 깊이 9.855"
+   },
+   "boundaries": 2,
+   "boundariesWant": 2,
+   "pixelSeen": {
+    "expect": "PanelB",
+    "seen": "PanelB"
+   },
+   "hops": [
+    {
+     "id": "picture:Cam.Front@0.847,0.500",
+     "side": "renat",
+     "crosses": "blender→renat",
+     "toward": null,
+     "before": "structure",
+     "grade": "structure",
+     "changed": null,
+     "effect": null,
+     "skipped": null
+    },
+    {
+     "id": "mesh:PanelB",
+     "side": "blender",
+     "crosses": null,
+     "toward": "picture:Cam.Front@0.847,0.500",
+     "before": "structure",
+     "grade": "structure",
+     "changed": null,
+     "effect": null,
+     "skipped": null
+    },
+    {
+     "id": "modifier:PanelB.GeometryNodes",
+     "side": "blender",
+     "crosses": null,
+     "toward": "mesh:PanelB",
+     "before": "structure",
+     "grade": "structure",
+     "changed": null,
+     "effect": null,
+     "skipped": null
+    },
+    {
+     "id": "node:PanelB.GeometryNodes:Gain",
+     "side": "blender",
+     "crosses": null,
+     "toward": "node:PanelB.GeometryNodes:Move",
+     "before": "structure",
+     "grade": "measured",
+     "changed": false,
+     "effect": "그 점은 그대로",
+     "skipped": null
+    },
+    {
+     "id": "node:PanelB.GeometryNodes:Move",
+     "side": "blender",
+     "crosses": null,
+     "toward": "modifier:PanelB.GeometryNodes",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "깊이 9.855 → 10.000",
+     "skipped": null
+    },
+    {
+     "id": "input:PanelB.GeometryNodes:Lift",
+     "side": "blender",
+     "crosses": null,
+     "toward": "node:PanelB.GeometryNodes:Gain",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "깊이 9.855 → 10.000",
+     "skipped": null
+    },
+    {
+     "id": "link-in:hat-b",
+     "side": "renat",
+     "crosses": "renat→blender",
+     "toward": "input:PanelB.GeometryNodes:Lift",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "깊이 9.855 → 10.000",
+     "skipped": null
+    },
+    {
+     "id": "track:t22",
+     "side": "renat",
+     "crosses": null,
+     "toward": "link-in:hat-b",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "깊이 9.855 → 10.000",
+     "skipped": null
+    },
+    {
+     "id": "step:t22:14",
+     "side": "renat",
+     "crosses": null,
+     "toward": "track:t22",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "깊이 9.855 → 9.980",
+     "skipped": null
+    }
+   ],
+   "notes": [],
+   "answer": {
+    "missing": [],
+    "extra": [],
+    "towardBad": [],
+    "changedBad": [],
+    "skipBad": [],
+    "estimatedBad": []
+   },
+   "ok": true
+  },
+  "tower": {
+   "why": "높이 하나 ← 킥과 바깥 값(LFO)이 Sum에서 만남. 바깥 값 고리는 꺼 볼 칸이 없고 잇기 끊기로만 잰다",
+   "scene": "chain-tower",
+   "target": {
+    "kind": "mesh",
+    "object": "Tower",
+    "measure": "bbox-height"
+   },
+   "beat": 0,
+   "ms": 28,
+   "base": {
+    "value": 2.0874,
+    "summary": "값 2.087"
+   },
+   "boundaries": 2,
+   "boundariesWant": 2,
+   "hops": [
+    {
+     "id": "measure:Tower.bbox-height",
+     "side": "blender",
+     "crosses": null,
+     "toward": null,
+     "before": "structure",
+     "grade": "structure",
+     "changed": null,
+     "effect": null,
+     "skipped": null
+    },
+    {
+     "id": "modifier:Tower.GeometryNodes",
+     "side": "blender",
+     "crosses": null,
+     "toward": "measure:Tower.bbox-height",
+     "before": "structure",
+     "grade": "structure",
+     "changed": null,
+     "effect": null,
+     "skipped": null
+    },
+    {
+     "id": "node:Tower.GeometryNodes:Sum",
+     "side": "blender",
+     "crosses": null,
+     "toward": "node:Tower.GeometryNodes:Base",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "2.087 → 1.287",
+     "skipped": null
+    },
+    {
+     "id": "node:Tower.GeometryNodes:Base",
+     "side": "blender",
+     "crosses": null,
+     "toward": "node:Tower.GeometryNodes:Scale",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "2.087 → 1.587",
+     "skipped": null
+    },
+    {
+     "id": "node:Tower.GeometryNodes:Scale",
+     "side": "blender",
+     "crosses": null,
+     "toward": "modifier:Tower.GeometryNodes",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "2.087 → 1.000",
+     "skipped": null
+    },
+    {
+     "id": "input:Tower.GeometryNodes:Height",
+     "side": "blender",
+     "crosses": null,
+     "toward": "node:Tower.GeometryNodes:Sum",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "2.087 → 1.800",
+     "skipped": null
+    },
+    {
+     "id": "link-in:kick-height",
+     "side": "renat",
+     "crosses": "renat→blender",
+     "toward": "input:Tower.GeometryNodes:Height",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "2.087 → 1.800",
+     "skipped": null
+    },
+    {
+     "id": "track:t3",
+     "side": "renat",
+     "crosses": null,
+     "toward": "link-in:kick-height",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "2.087 → 1.300",
+     "skipped": null
+    },
+    {
+     "id": "step:t3:0",
+     "side": "renat",
+     "crosses": null,
+     "toward": "track:t3",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "2.087 → 1.407",
+     "skipped": null
+    },
+    {
+     "id": "input:Tower.GeometryNodes:Sway",
+     "side": "blender",
+     "crosses": null,
+     "toward": "node:Tower.GeometryNodes:Sum",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "2.087 → 1.287",
+     "skipped": null
+    },
+    {
+     "id": "link-in:lfo-sway",
+     "side": "renat",
+     "crosses": "renat→blender",
+     "toward": "input:Tower.GeometryNodes:Sway",
+     "before": "structure",
+     "grade": "measured",
+     "changed": true,
+     "effect": "2.087 → 1.287",
+     "skipped": null
+    },
+    {
+     "id": "value:lfo",
+     "side": "renat",
+     "crosses": null,
+     "toward": "link-in:lfo-sway",
+     "before": "structure",
+     "grade": "structure",
+     "changed": null,
+     "effect": null,
+     "skipped": null
+    }
+   ],
+   "notes": [],
+   "answer": {
+    "missing": [],
+    "extra": [],
+    "towardBad": [],
+    "changedBad": [],
+    "skipBad": [],
+    "estimatedBad": []
+   },
+   "ok": true
+  }
+ },
+ "totals": {
+  "works": 6,
+  "hopsExpected": 70,
+  "hopsFound": 70,
+  "extraHops": 0,
+  "towardChecked": 20,
+  "towardOk": 20,
+  "ablatable": 53,
+  "measured": 53,
+  "changedOk": 53,
+  "changedChecked": 53,
+  "skippedOk": 1,
+  "estimatedOk": 70,
+  "estimatedChecked": 70,
+  "boundariesOk": 6,
+  "filesUnchanged": true,
+  "ms": 1246,
+  "worksOk": 6
+ }
+}

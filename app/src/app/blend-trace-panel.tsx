@@ -18,6 +18,8 @@ import { blendSync } from './blend-client.ts'
 import { playMusicOf } from './blend-link-run.ts'
 import { blendTab } from './blend-tab.ts'
 import { pictureDiff } from './blend-view.ts'
+import { CrossChainSection } from './cross-chain-section.tsx'
+import type { TraceRecord } from '../loop/blend-trace.ts'
 
 const COLOR: Record<TraceGrade, string> = { structure: '#8fd', measured: '#fd8', estimated: '#f9a' }
 const SOUND_RATE = 24000
@@ -88,6 +90,11 @@ export function BlendTracePanel({ project, store }: { project: Project; store: D
     let id = `trace-${saved.length + 1}`; for (let k = 2; saved.some((s) => s.id === id); k++) id = `trace-${saved.length + k}`
     put([...saved, toRecord(id, chain, ablation?.key === key ? '꺼 보기로 잰 줄 포함' : '꺼 보기 전(구조·추정 줄만)')], `원인 추적 기록 남기기: ${object}`)
   }
+  const keepChain = (make: (id: string) => TraceRecord, label: string) => {
+    if (saved.length >= BLEND_LIMITS.traces) { setNote(`남긴 기록이 가득이에요(${BLEND_LIMITS.traces}) — 먼저 하나를 지워요`); return }
+    let id = `chain-${saved.length + 1}`; for (let k = 2; saved.some((s) => s.id === id); k++) id = `chain-${saved.length + k}`
+    put([...saved, make(id)], label)
+  }
   const x = cross?.key === key ? cross.cross : null
   return <section className="blend-trace" aria-label="내장 Blender 원인 추적" data-trace-object={object} data-trace-structure={chain.counts.structure} data-trace-measured={chain.counts.measured} data-trace-estimated={chain.counts.estimated}
     style={{ padding: 8, borderTop: '1px solid rgba(255,255,255,.12)' }}>
@@ -121,6 +128,7 @@ export function BlendTracePanel({ project, store }: { project: Project; store: D
       </ul>
       {x.notes.map((n) => <p key={n} className="muted" style={{ margin: '2px 0' }}>{n}</p>)}
     </div>}
+    <CrossChainSection project={project} nodeId={nodeId} node={node} scene={scene} music={music} links={links} meshes={live?.meshes ?? []} cameras={live?.cameras ?? []} ready={ready} keep={keepChain} />
     {saved.length > 0 && <details open><summary>작품에 남긴 추적 기록 {saved.length}</summary>
       <ul style={{ margin: '4px 0', paddingLeft: 18 }}>{saved.map((s) => <li key={s.id} data-trace-saved={s.id}>{s.object} — 확정 {s.counts.structure} · 측정 {s.counts.measured} · 추정 {s.counts.estimated}{s.note ? ` · ${s.note}` : ''}
         {' '}<button aria-label={`추적 기록 지우기: ${s.id}`} onClick={() => put(saved.filter((q) => q.id !== s.id), `원인 추적 기록 지우기: ${s.object}`)}>지우기</button></li>)}</ul>
