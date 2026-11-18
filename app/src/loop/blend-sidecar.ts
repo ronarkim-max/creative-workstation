@@ -14,7 +14,7 @@ export interface GnRef { object: string; modifier: string; group: string }
 export interface GnSocketRef { node: string; socket: string; dir: 'in' | 'out'; index: number }
 
 export interface GnSocket { name: string; index: number; dir: 'in' | 'out'; type: string; value?: number | number[] | boolean | string | null; linked: boolean; editable: boolean }
-export interface GnNode { operation?: string; clamped?: boolean; name: string; type: string; label: string; location: [number, number]; inputs: GnSocket[]; outputs: GnSocket[]; group?: string }
+export interface GnNode { operation?: string; clamped?: boolean; name: string; type: string; label: string; location: [number, number]; inputs: GnSocket[]; outputs: GnSocket[]; group?: string; /** ISOLATE-01: 사람이 넣어 둔 Frame의 이름(라벨) — 원리 이름으로 고를 때 씀 */ frame?: string }
 export interface GnLink { from: GnSocketRef; to: GnSocketRef }
 export interface GnGroupInterface { name: string; index: number; type: string; dir: 'in' | 'out'; value?: number | number[] | boolean | null; min?: number; max?: number }
 export interface GnGroup { name: string; nodes: GnNode[]; links: GnLink[]; interface: GnGroupInterface[] }

@@ -6,6 +6,7 @@
 
 ## 사용자가 할 것
 - [ ] PHYS-TO-MAX-01 뒤: 실제 Max 9에서 `evidence/PHYS2MAX-20261118/maxpat/*.maxpat`을 열어 gen~ 값이 Max 뜻 모형과 같은지(PC) · 앱 안 내장 Blender 장면에서 바로 "Max로 다시 짓기" 길(화면 — FIX-OR-FEATURE-01로 물을 것) · 사람이 만든 실제 .blend로 재기
+- [ ] ISOLATE-01·COMBINE-01 뒤: 사람이 만든 실제 복잡한 Max·Blender 작품으로 원리 분리 재기 · 잘라 낸 .maxpat을 실제 Max에서 열기(PC) · 형상·필드 노드까지 · "원리 하나만 잘라 내기" 칸 낱말·자리 사용자 확인(ASSUMPTION) · 결합 전용 화면이 필요한지(FIX-OR-FEATURE-01)
 - [ ] MAX-FEEDBACK-01 뒤: 실제 Max에서 같은 패치의 수열을 재서 Max 뜻 모형과 대조(PC) · "되먹임 고리 옮기기" 칸의 자리·낱말·기본 입력/그림 식 사용자 확인(ASSUMPTION) · 내장 Blender 장면으로 바로 들여오기 · Windows 묶인 Blender에서 `gn_feedback_from_spec.py` 한 번 — 근거 `evidence/MAXFB-20261118/`
 - [ ] **PRINCIPLE-MAP-01 확인(11-18)**: 구조 → 도구 → "원리 지도"의 역할 낱말(입력·처리·출력·상태·시간·모름)과 그 자리가 괜찮은지 · 실제 Max에서 내보낸 `.maxpat`을 열어 값이 맞는지(에이전트는 Max 뜻 모형으로만 견줌) · 자기 프로젝트(.maxpat·.blend)로 역할·빠진 것 목록이 맞는지 — 기록 `evidence/EXTRACT-20261118/README.md`.
 - [x] **#112 BLEND-EMBED-01 Windows 실기기(11-18 실측 · 판정 대기)**: 사용자 PC에서 배포 exe + 묶인 `blender.exe`(5.3.0)로 예제 → 물체 클릭 → GN 값·연결 편집 → Undo/Redo → 박 → Spread → 면적 → FM → 저장·앱 다시 켜 열기 → 최종 렌더 → 사람 .blend 가져오기 → #111 첨부 읽기 — 확인 47 통과 · 1 실패(재생 중 최종 렌더 · 요청표 58). 기록 `evidence/BLEND-EMBED-WIN-20261118/` · 도구 `app/tools/blend-win-run.mjs`·`blend-win-slow.mjs`·`integrations/blender-embed/embed-local.ps1`.
