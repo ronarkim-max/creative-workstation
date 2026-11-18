@@ -1,0 +1,48 @@
+﻿{
+    "CW-105":  {
+                   "alphaExpected":  null,
+                   "note":  "TD combine ?ㅼ젙?먯꽌 ?뚰뙆 0 ?좉? 蹂댁뿬???섎㈃ shown, ??蹂댁뿬???섎㈃ hidden"
+               },
+    "checks":  {
+                   "pk02.newScene":  {
+                                         "pass":  null,
+                                         "note":  ""
+                                     },
+                   "pk02.sceneSwitch":  {
+                                            "pass":  null,
+                                            "note":  ""
+                                        },
+                   "pk03.doubleLoop":  {
+                                           "pass":  null,
+                                           "note":  ""
+                                       },
+                   "pk04.writesAccepted":  {
+                                               "pass":  null,
+                                               "note":  ""
+                                           },
+                   "pk06.gnInstances":  {
+                                            "pass":  null,
+                                            "note":  ""
+                                        },
+                   "pk06.hidden":  {
+                                       "pass":  null,
+                                       "note":  ""
+                                   },
+                   "pk06.cameras":  {
+                                        "pass":  null,
+                                        "note":  ""
+                                    },
+                   "pk18.copyUndo":  {
+                                         "pass":  null,
+                                         "note":  ""
+                                     },
+                   "cw103.noFeedback":  {
+                                            "pass":  null,
+                                            "note":  ""
+                                        },
+                   "cw106.realObject":  {
+                                            "pass":  null,
+                                            "note":  ""
+                                        }
+               }
+}

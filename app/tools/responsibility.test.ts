@@ -25,6 +25,8 @@ const STORAGE: Record<string, string> = {
   'cw.capture-length.v1': '보기 선호', 'cw.dock.v1': '보기 선호', 'cw.fit.v1': '보기 선호', 'cw.keepTools.v1': '보기 선호', 'cw.knobStyle.v1': '보기 선호',
   'cw.manualOpen.v1': '보기 선호', 'cw.panel.v1.': '보기 선호(패널마다)', 'cw.preview.v1': '보기 선호', 'cw.tdQuality.v1': '보기 선호',
   'cw.view-preferences.v1': '보기 선호', 'cw.viewports.v1': '보기 선호(CW-904)',
+  // WIN-KIT-01: 시험 기록(CW_DEVICE_LOG)이 켜진 별도 프로필에서만 "저장소 부족 흉내"가 잠깐 쓰고 지움 — 작품 데이터 아님(cw.autosave.v1은 건드리지 않음을 시험)
+  'cw.winkit.autosave-probe': '시험 전용 — 저장소 부족 때 자동 저장 경고 확인(쓰고 바로 지움)', 'cw.winkit.junk.': '시험 전용 — 저장소 채우기 조각(쓰고 바로 지움)',
 }
 /** 실행기: 결과 계산은 결과 바퀴 하나(sim-live — 함수라 여기 안 잡힘), 따로 도는 것은 이것뿐 */
 const EXECUTORS: Record<string, string> = {
@@ -42,7 +44,7 @@ const SIMLIVE_USERS: Record<string, string> = {
 /** 데스크톱 껍데기가 디스크에 쓰는 곳(책임 지도 3절) — 새로 생기면 지도에 적고 더한다 */
 const DESKTOP_WRITES: Record<string, string> = {
   'ai-models.cjs': 'AI 역할별 모델 고르기(앱 설정 userData/ai-models.json · 작품과 따로 · AI-MODELS-02)', 'boot-log.cjs': '켤 때 기록(진단)', 'connections-live-max.cjs': 'Live로 보낼 소리 파일·Max 규칙 패치(있는 파일은 덮지 않음)', 'library-store.cjs': '라이브러리 파일 저장소(작품 데이터)',
-  'link-token.cjs': '연결 비밀 값(PORT-TOKEN)', 'live-soak.cjs': 'Live 장시간 시험 기록(시험용)', 'source-intake.cjs': '외부 파일 받아들인 기록',
+  'device-log.cjs': '실기기 시험 기록(CW_DEVICE_LOG가 있을 때만 · 외부 앱 호출의 시간·성공·답 모양 — 글 내용·그림 픽셀은 안 남김 · DEVICE-KIT-01)', 'link-token.cjs': '연결 비밀 값(PORT-TOKEN)', 'live-soak.cjs': 'Live 장시간 시험 기록(시험용)', 'source-intake.cjs': '외부 파일 받아들인 기록',
   'main.cjs': '음악 WAV 내보내기의 이벤트 로그를 임시 폴더에서 사람이 고른 WAV 옆으로 옮김(같은 이름이 있으면 묻고, WAV를 취소하면 지움 — MUSIC-EXPORT-ONE-DIALOG)',
 }
 const PANELS: Record<string, string> = { outline: '작품 목록', structure: '구조 편집', inspector: '속성', ai: 'AI 요청', experiment: '실험 비교', review: '변경 검토', external: '외부 연결' }

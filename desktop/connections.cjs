@@ -6,6 +6,7 @@
 const http = require('node:http');
 const { LOOPBACK, isPlainObject, isFiniteNumber, targetKey, exactKeys, boundedString } = require('./connections-shared.cjs');
 
+const { thinkingOptions } = require('./ollama-think.cjs');
 const AI = Object.freeze({ port: 11434, path: '/api/chat', model: 'qwen3:4b-instruct', timeoutMs: 240000, maxBytes: 256 * 1024 });
 // 2026-11-07(사용자가 더 큰 Qwen을 받음): 이 컴퓨터 Ollama에 실제로 설치된 모델 중에서 사람이 고름. 목록에 없는 이름은 거절(지어낸 모델 이름 안 씀).
 let chosenModel = AI.model, chosenByPerson = false;
@@ -237,7 +238,7 @@ async function askLocalAI(input) {
     const model = modelFor('plan');
     const reply = await postLocalAI({
       model, stream: false, format: PROPOSAL_SCHEMA, keep_alive: '2m',
-      options: { temperature: 0, num_predict: 1024 },
+      ...thinkingOptions(model, 1024),
       messages: [
         { role: 'system', content: SYSTEM_PROMPT },
         { role: 'user', content: JSON.stringify({ instruction, parameters }) },
@@ -262,16 +263,7 @@ const PLAN_SCHEMA = {
   },
   required: ['summary', 'steps'],
 };
-const PLAN_SYSTEM_PROMPT = [
-  'You edit the node graph of a creative workstation by answering with steps.',
-  'Step kinds: {"add": "<kind from kinds>", "as": "<alias>", "label"?: "<short name>"}, {"connect": {"from": "<node>.<port>", "to": "<node>.<port>"}}, {"set": {"node": "<node>", "param": "<param id>", "value": <number>}}, {"disconnect": "<edge id>"}, {"code": {"node": "<expr node>", "source": "<expression>"}}.',
-  'When no listed kind does what is asked, invent a new computing law: add an "expr" node with "code" (e.g. {"add": "expr", "as": "law", "code": "..."}) in the expression language described in graph.exprLanguage (variables x, t, pi, prev, px, dt; prev/px/dt and `name = expr;` state lines make it stateful), then connect it so the result really changes. To invent a new sound itself, add an "expr-voice" node: its code is computed for every audio sample (dt = 1/sample rate) and becomes the real waveform; connect it to the Result audio input.',
-  'Example of the exact shape (ids here are placeholders — use real ids from graph): {"summary":"a stateful law drives the sound","steps":[{"add":"expr","as":"law","label":"<short name>","code":"<your own expression using x, t, prev, px>"},{"connect":{"from":"<existing node id>.<out port>","to":"$law.in"}},{"connect":{"from":"$law.out","to":"<existing node id>.<in port>","replace":true}}]}. Always write "$" before an alias. Write your own law for the request — do not copy the placeholder. Connect every needed input of a new law (an unconnected x is 0).',
-  'If the user message has problemsWithYourLastAnswer, the app tried or ran your last answer and these are real problems (e.g. a node that reaches nothing, numbers that blew up, nothing changed): fix exactly those.',
-  '<node> is an existing node id from the user message or "$alias" of a node you added. Use only listed ids, ports, params and kinds; never invent ids.',
-  'An output port connects to an input port of the same domain. Values must stay within min..max.',
-  'Reply only with JSON {"summary": one short sentence, "steps": [...]}. A human reviews the result.',
-].join(' ');
+const { PLAN_SYSTEM_PROMPT } = require('./plan-prompt.cjs'); // 구조 계획 지시문(파일 크기 상한 — 내용 그대로 옮김)
 /**
  * CW-701 비용·권한 경계(사용자 11-16 "깃허브에 설계된대로" — 마스터 플랜 CW-701 수용 조건 "비용/권한 경계를 제시"):
  * 이 답을 만든 길을 사실대로 — 구독 CLI(읽기 전용·계획 모드, 종량제 인증 변수 지움) / 로컬 Ollama(127.0.0.1). 종량제는 사용자가 CW_ALLOW_PAID_API=1을 직접 켰을 때만 'allowed-by-user'.
@@ -290,17 +282,20 @@ function aiBoundary(model) {
 let planBusy = false;
 async function askLocalAIPlan(input) {
   if (planBusy || aiBusy) throw new Error('A local AI request is already running');
-  exactKeys(input, ['instruction', 'graph', 'feedback'], 'AI plan request');
+  // CW-707: 사람이 한 번 고른 구독 CLI로만 다시 시도(자동 아님 · 고른 모델은 그대로)
+  const { retryWith, ...rest } = isPlainObject(input) ? input : {};
+  if (retryWith !== undefined && retryWith !== 'cli:claude' && retryWith !== 'cli:codex') throw new RangeError('retryWith must be cli:claude or cli:codex');
+  exactKeys(rest, ['instruction', 'graph', 'feedback'], 'AI plan request');
   const instruction = boundedString(input.instruction, 2000, 'instruction');
   const feedback = input.feedback === null ? null : boundedString(input.feedback, 4000, 'feedback');
   const graph = JSON.stringify(input.graph);
   if (graph.length > 60000) throw new RangeError('graph description is too large');
   planBusy = true;
   try {
-    const model = modelFor('plan');
+    const model = retryWith ?? modelFor('plan');
     const reply = await postLocalAI({
       model, stream: false, format: PLAN_SCHEMA, keep_alive: '2m',
-      options: { temperature: 0, num_predict: 2048 },
+      ...thinkingOptions(model, 2048),
       messages: [
         { role: 'system', content: PLAN_SYSTEM_PROMPT },
         { role: 'user', content: JSON.stringify({ instruction, graph: input.graph, ...(feedback ? { problemsWithYourLastAnswer: feedback } : {}) }) },
@@ -394,7 +389,7 @@ async function askLocalAIRoutes(input) {
     const model = modelFor('plan');
     const reply = await postLocalAI({
       model, stream: false, format: ROUTE_SCHEMA, keep_alive: '2m',
-      options: { temperature: 0, num_predict: 1024 },
+      ...thinkingOptions(model, 1024),
       messages: [
         { role: 'system', content: ROUTE_SYSTEM_PROMPT },
         { role: 'user', content: JSON.stringify({ instruction, channels: channels.map((c, i) => ({ number: i, td: `${c.label}.${c.chan}` })), targets: targets.map((t, i) => ({ number: i, blender: t.label, current: t.value })) }) },
@@ -418,9 +413,10 @@ const { layaClassify, layaHealth } = require('./connections-laya.cjs');
 const { mcpBuild, mcpUndo, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze } = require('./connections-mcp.cjs');
 
 module.exports = {
+  thinkingOptions,
   subscriptionOnlyEnv, PAID_API_ENV, aiBoundary, layaClassify, layaHealth, postLocalAI, setRoleResolver, modelFor, defaultModel,
   mcpBuild, mcpUndo, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze, maxBridgeWrites,
-  localModels, setLocalModel, extractJson, CLI_MODELS,
+  localModels, cliModels, setLocalModel, extractJson, CLI_MODELS,
   startAbleton, stopAbleton, abletonSet, abletonLiveWrites, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, maxNewPatch, setMaxOpener, maxRulePatch, ABLETON_PORT, MAX_BRIDGE_PORT,
   askLocalAI, askLocalAIRoutes, askLocalAIPlan, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,

@@ -287,10 +287,29 @@ export interface Project {
   timing?: Timing
   /** 선택: 작품 안의 음악(MUSIC-V1 — 트랙 추가형 스텝 시퀀서와 모듈, model/music.ts). 없으면 음악 없음(옛 파일 그대로) */
   music?: MusicSection
+  /** 선택: 작품 시간축(CW-302 S2 — 사용자 결정 CW302-C-S1: 템포 지도·반복·leader 저장). 없으면 옛 작품 그대로(timing·music 각자) */
+  timeline?: CompTimeline
 }
 
 /** 작품의 템포: on일 때만 장면 전환을 다음 박·마디에 맞출 수 있다(앱 안 시계 — Ableton Link·MIDI clock은 아직) */
 export interface Timing { on: boolean; bpm: number; beatsPerBar: number }
+
+/** 박자를 이끄는 쪽(CW-302) — 작품마다 고름. 외부(td·blender·live·max)가 끊기면 작품 시간 멈춤 */
+export type LeaderKind = 'app-result' | 'app-audio' | 'td' | 'blender' | 'live' | 'max' | 'free'
+/** 템포 지도 한 점: atBeat 박부터 bpm(다음 점 전까지 고정 — 직선 가속은 아직) */
+export interface TempoPoint { atBeat: number; bpm: number }
+/**
+ * 작품 시간축(CW-302 S2): 템포 지도(첫 점은 0박) · 마디당 박 · 반복(없으면 null) · leader · 템포 주인.
+ * 있으면 이것이 작품 템포의 하나뿐인 원본 — timing.bpm·music.bpm은 0박 템포를 따라감(같은 거래에서 맞춤).
+ * tempoOwner 'live' = Live 템포를 따라가고 Live 템포에 쓰지 않음(설계안 11.6 Live 템포 주인 규칙).
+ */
+export interface CompTimeline {
+  tempo: TempoPoint[]
+  beatsPerBar: number
+  loop: { startBeat: number; lengthBeats: number } | null
+  leader: LeaderKind
+  tempoOwner: 'app' | 'live'
+}
 
 /** ASSUMPTION: v0 선택은 노드 ID 집합. 결과 요소 선택은 T06/T08에서 확장한다. */
 export interface Selection {

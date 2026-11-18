@@ -76,7 +76,7 @@ import type { ExternalItem } from '../loop/external-fragment.ts'
 import { tearStepToLibrary } from './pick-tear.ts'
 import { LIBRARY_DRAG_TYPE, LibraryDrawer, PlugPanel } from './loop-ui.tsx'
 import { StartCard } from './start-card.tsx'
-import { PARTS, TOPOLOGY_LABEL, randomProject, recommend, topologyOf, type Part } from '../loop/start.ts'
+import { EXT_PARTS, extRandomWork, extRerollOps, isExtRandomWork } from '../loop/ext-random.ts'
 import { simExampleProject } from '../loop/particles.ts'
 import { firstArtworkProject } from '../loop/artwork.ts'
 import { aiCanvasProject } from '../loop/templates.ts'
@@ -88,7 +88,7 @@ import { createFragmentStateHistory } from './fragment-state-history.ts'
 import { createFragmentStateFeedback } from './fragment-state-feedback.ts'
 import { ownPictureOf, testScenesOn } from './test-scenes.ts'
 import { createSeedProject as exampleProject } from '../model/seed.ts'
-import { buildMotionPlug, listPlugs, plugTargets } from '../loop/fragment.ts'
+import { listPlugs, plugTargets } from '../loop/fragment.ts'
 import type { PreviewVariant } from '../loop/preview.ts'
 import { PreviewPicker } from './preview-ui.tsx'
 import { HesitationDetector, MotionStreamer } from '../loop/stream.ts'
@@ -393,18 +393,11 @@ function WorkspaceApp() {
     setObjSel(emptySelection()); setStarted(true); setFourReport(null); setMeshMissing(null); setAppInTd(false); fourMaxIn.current = null // FOUR-01: 다른 작품이면 네 프로그램 판·앱 그림 보내기를 끔(beginFour가 다시 켬)
     return next
   }
-  const startRandom = () => safety.guard('랜덤으로 새로 시작', () => {
-    const made = randomProject(newSeed()), shape = topologyOf(made)
-    if (replaceWork(made)) setCandidate({ title: '구조부터 랜덤 생성', why: `변환 단계·지연·쓰는 매체까지 무작위로 바꿨어요(구조 모양: ${TOPOLOGY_LABEL[shape]}${shape === 'chain' ? '' : ' — 실제 소리가 이 연결대로'}). 취향으로 거르지 않아요.${made.name.includes('안 도는 고리') ? ' Delay 없는 고리도 지우지 않고 그대로 두었어요 — 그 연결만 계산하지 않아요(구조 화면에 이유와 "Delay 넣어 풀기").' : ''}` })
-  })
-  const startRecommend = () => safety.guard('추천으로 새로 시작', () => {
-    const rec = recommend(newSeed(), undefined, library.state.items.map(i => i.id))
-    const next = replaceWork(rec.project); if (!next) return
-    const item = rec.plugItemId ? library.state.items.find(i => i.id === rec.plugItemId) : undefined
-    if (item) { const plan = buildMotionPlug(next.getSnapshot().document, item, { fragment: `frag-${crypto.randomUUID()}`, shape: `shape-${crypto.randomUUID()}`, edge: `edge-${crypto.randomUUID()}` }); next.dispatch(transaction(plan.ops, '추천: 움직임 꽂기')) }
-    setCandidate({ title: rec.title, why: rec.why })
-  })
-  const reroll = (parts: string[]) => safety.guard('다시 굴리기', () => { if (replaceWork(randomProject(newSeed(), original.getSnapshot().document, new Set(parts as Part[])))) setCandidate(c => c ?? { title: '다시 굴림', why: '' }) })
+  const extSrc = () => { const g = (k: 'td' | 'blender' | 'ableton' | 'max') => structureStores[k].get()?.structure ?? null; return { td: g('td'), blender: g('blender'), ableton: g('ableton'), max: g('max') } }
+  const beginExt = (kind: 'random' | 'recommend') => { const w = extRandomWork(newSeed(), extSrc(), kind), next = replaceWork(w.project); if (next) { next.dispatch(transaction(w.ops, w.title)); setCandidate({ title: w.title, why: w.why }) } }
+  const startRandom = () => safety.guard('랜덤으로 새로 시작', () => beginExt('random'))
+  const startRecommend = () => safety.guard('추천으로 새로 시작', () => beginExt('recommend'))
+  const reroll = (parts: string[]) => safety.guard('다시 굴리기', () => { const d = original.getSnapshot().document, ops = parts.includes('shape') || !isExtRandomWork(d) ? null : extRerollOps(d, newSeed(), new Set(parts)); if (!ops) beginExt('random'); else if (ops.length) replaceWork(structuredClone(d))?.dispatch(transaction(ops, '일부만 다시')) })
   const beginExample = () => safety.guard('예제로 시작', () => { if (replaceWork(exampleProject())) setCandidate(null) })
   const beginFirstArtwork = () => safety.guard('작품 1로 시작', () => { if (replaceWork(firstArtworkProject())) setCandidate(null) })
   // 오늘 프로토타입(사용자 2026-11-08 "실질적으로 결과물을 만들 수 있는 상태"): 빈 작품 → AI가 처음부터 짓기
@@ -732,14 +725,14 @@ function WorkspaceApp() {
         {!sideBySide && frontPicture === 'td' && <TdFilmstrip />}
         {control && !sideBySide && <ControlBar control={control} project={snapshot.document} onChange={updateControl} onOff={() => setControl(null)} />}
         {dropping && <div className="drop-zone" aria-hidden="true"><strong>여기에 놓으면 3D 물체에 꽂혀요</strong><span>움직이는 방식이 옮겨갑니다 · 물체가 없으면 새로 만들어요</span></div>}
-        {!started && <StartCard blank candidate={null} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={beginExample} onSimExample={beginSimExample} onFirstArtwork={beginFirstArtwork} onAINew={window.creativeConnections?.askLocalAIPlan ? beginAINew : undefined} aiName={aiNameNow} onFour={window.creativeConnections ? beginMesh : undefined} onTree={window.creativeConnections ? beginTree : undefined} onClose={() => undefined} />}
+        {!started && <StartCard blank candidate={null} parts={EXT_PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={beginExample} onSimExample={beginSimExample} onFirstArtwork={beginFirstArtwork} onAINew={window.creativeConnections?.askLocalAIPlan ? beginAINew : undefined} aiName={aiNameNow} onFour={window.creativeConnections ? beginMesh : undefined} onTree={window.creativeConnections ? beginTree : undefined} onClose={() => undefined} />}
         {started && (plugCount > 0
           ? <PlugPanel store={store} onError={setError}><MotionStreamControl streamer={streamer} /></PlugPanel>
           : streamer.multi && <aside className="plug-panel stream-only" aria-label="TouchDesigner로 보내기" onContextMenu={(e) => e.stopPropagation()}><header><strong>TouchDesigner로 보내기</strong><span className="muted">꽂힌 것 없이도</span></header><MotionStreamControl streamer={streamer} /></aside>)}
         {started && selectionSize(objSel) > 0 && !sideBySide && !libraryOpen && <ObjectPanel key={`${mode}/${generation}`} project={snapshot.document} selection={objSel} through={tdShowing && throughTdPick ? through : null} tdPick={tdShowing && throughTdPick ? tdPick : null} simLive={simLive} onMakeControl={makeControl} recorder={recorder} onTear={tear} onClear={() => setObjSel(emptySelection())} onShowNode={id => { workspace.setSelection([id]); setView('split') }} version={mode === 'b' && activeVersion ? activeVersion : undefined} onBring={bring} {...(mode === 'b' && activeVersion ? { original: original.getSnapshot().document, onCarryState: (ids: string[]) => { carryState.current = new Set(ids); setCarried(ids) }, carried } : {})} />}
         {started && !sideBySide && !libraryOpen && !selectionSize(objSel) && tdPick && frontPicture === 'td' && <TdPickPanel result={tdPick} onClear={() => { setTdPick(null); aiEvidence.setPick(null) }} onShowStructure={() => { structureTabRequest.open('td'); setView('structure') }} onFollowBlender={followBlender} onShowPath={(path) => { structureTabRequest.open('td', path); setView('structure') }} structurePaths={new Set(tdStructure?.structure.ops.map((o) => o.path) ?? [])} onTearPath={(path) => tearStepToLibrary(tdStructure?.structure, 'td', path, library.addExternal)} />}
         {started && !sideBySide && !libraryOpen && blenderPick && <BlenderPickPanel result={blenderPick} onClear={() => { setBlenderPick(null); aiEvidence.setPick(null) }} onShowPath={(path) => { structureTabRequest.open('blender', path); setView('structure') }} structurePaths={new Set(blenderStructure?.structure.ops.map((o) => o.path) ?? [])} onTearPath={(path) => tearStepToLibrary(blenderStructure?.structure, 'blender', path, library.addExternal)} />}
-        {started && startOpen && view === 'result' && !libraryOpen && !selectionSize(objSel) && <StartCard candidate={candidate} workName={snapshot.document.name} parts={PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={beginExample} onSimExample={beginSimExample} onFirstArtwork={beginFirstArtwork} onAINew={window.creativeConnections?.askLocalAIPlan ? beginAINew : undefined} aiName={aiNameNow} onFour={window.creativeConnections ? beginMesh : undefined} onTree={window.creativeConnections ? beginTree : undefined} onClose={() => setStartOpen(false)} />}
+        {started && startOpen && view === 'result' && !libraryOpen && !selectionSize(objSel) && <StartCard candidate={candidate} workName={snapshot.document.name} parts={EXT_PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={beginExample} onSimExample={beginSimExample} onFirstArtwork={beginFirstArtwork} onAINew={window.creativeConnections?.askLocalAIPlan ? beginAINew : undefined} aiName={aiNameNow} onFour={window.creativeConnections ? beginMesh : undefined} onTree={window.creativeConnections ? beginTree : undefined} onClose={() => setStartOpen(false)} />}
         {started && (experiment || extCopies.length > 0) && <nav className="version-bar" aria-label="버전 비교" data-side={sideBySide || undefined}><button aria-pressed={mode === 'a' && !sideBySide} onClick={() => chooseVersion(null)}>원래</button><button aria-pressed={mode === 'b' && !sideBySide} onClick={() => { setSideBySide(false); chooseVersion(activeVersion ?? versions[versions.length - 1] ?? null) }} disabled={!versions.length}>다시</button><button aria-pressed={sideBySide} onClick={() => { if (!activeVersion && versions.length) chooseVersion(versions[versions.length - 1]!); setSideBySide(s => !s) }} disabled={!versions.length}>나란히</button><button aria-pressed={treeOpen} aria-expanded={treeOpen} onClick={() => { setTreeOpen(o => !o); setLibraryOpen(false) }} disabled={!versions.length && !extCopies.length}>나무</button><button aria-pressed={sceneOpen} aria-expanded={sceneOpen} title="버전을 장면처럼 넘기기 — 즉시·서서히·다음 박·노브로 섞기" onClick={() => { setSceneOpen(o => { if (o) scenePlayer.stop(); return !o }); chooseVersion(null) }} disabled={!versions.length}>장면</button>{activeVersion && <span className="muted" title={activeVersion.name}>{activeVersion.name}</span>}</nav>}
         {started && sceneOpen && versions.length > 0 && mode === 'a' && !sideBySide && <SceneBar player={scenePlayer} original={original.getSnapshot().document} versions={versions}
           onTiming={(timing) => { const r = original.dispatch(transaction([{ type: 'timing.set', args: { timing } }], timing.on ? `박자: ${timing.bpm} BPM · ${timing.beatsPerBar}박` : '박자 끄기')); if (!r.ok) setError(r.error.message) }}

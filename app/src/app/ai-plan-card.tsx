@@ -45,7 +45,7 @@ export function AIRunLog() {
   }
   return <details className="ai-run-log"><summary>AI 실행 기록 {runs.length}개</summary>
     <table aria-label="AI 실행 기록"><thead><tr><th>요청</th><th>모델·길</th><th>부름</th><th>멈춘 이유</th><th>사람</th></tr></thead>
-      <tbody>{runs.map((r) => <tr key={r.id}><td>{r.instruction.slice(0, 40)}</td><td>{r.model ?? '모름'}{r.boundary ? ` · ${r.boundary.route === 'subscription-cli' ? '구독' : '로컬'}` : ''}</td><td>{r.calls}</td><td>{r.stop}</td><td>{fate[r.fate]}</td></tr>)}</tbody></table>
+      <tbody>{runs.map((r) => <tr key={r.id}><td>{r.instruction.slice(0, 40)}{r.retryOf ? ` (다시 시도 ← ${runs.find((x) => x.id === r.retryOf)?.model ?? r.retryOf} ${runs.find((x) => x.id === r.retryOf)?.stop ?? ''})` : ''}</td><td>{r.model ?? '모름'}{r.boundary ? ` · ${r.boundary.route === 'subscription-cli' ? '구독' : '로컬'}` : ''}</td><td>{r.calls}</td><td>{r.stop}</td><td>{fate[r.fate]}</td></tr>)}</tbody></table>
     <button onClick={save}>기록 내보내기(JSON)</button>
   </details>
 }

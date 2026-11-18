@@ -15,7 +15,7 @@ export interface CreativeConnections {
   askLocalAIRoutes?(input: { instruction: string; channels: AIRouteChannel[]; targets: AIRouteTarget[] }): Promise<AIRouteAnswer>
   /** CW-702: 구조 제안 — 답 글(JSON)을 그대로. 검사는 앱(loop/ai-plan.ts)이 한다 */
   /** boundary(CW-701): 이 답을 만든 길의 비용·권한 경계 — 예전 실행본엔 없음 */
-  askLocalAIPlan?(input: { instruction: string; graph: unknown; feedback: string | null }): Promise<{ model: string; content: string; boundary?: import('../loop/ai-run-log.ts').AIBoundary }>
+  askLocalAIPlan?(input: { instruction: string; graph: unknown; feedback: string | null; /** CW-707: 사람이 누른 한 번만 구독 CLI로 */ retryWith?: 'cli:claude' | 'cli:codex' }): Promise<{ model: string; content: string; boundary?: import('../loop/ai-run-log.ts').AIBoundary }>
   sendOsc(input: { target: 'max' | 'touchdesigner'; value: number }): Promise<{ status: 'sent-unconfirmed'; target: string; value: number }>
   /** 움직임 실시간 내보내기(OSC /cw/motion). 옛 실행본에는 없을 수 있다. */
   streamMotion?(input: { target: 'touchdesigner'; value: number }): Promise<{ status: 'streamed-unconfirmed'; target: string; value: number }>
@@ -155,6 +155,10 @@ export interface CreativeConnections {
   blenderToTd?(input: { on: boolean }): Promise<{ on: boolean; sent: number; dropped: number }>
   /** FOUR-01: 앱 결과 그림(아래 줄부터 RGBA)을 TD의 from_app으로(가장 새 것만) */
   appToTd?(input: { width: number; height: number; rgba: Uint8Array }): Promise<{ status: 'sent' | 'busy' | 'not-connected'; sent: number; dropped: number }>
+  /** DEVICE-KIT-01: 실기기 시험 기록(CW_DEVICE_LOG)에 화면 쪽 판정을 남김. 기록이 꺼졌으면 { logged: false } — ping: true는 켜졌는지만 물음 */
+  deviceNote?(input: object): Promise<{ logged: boolean }>
+  /** WIN-KIT-01 · CW-204: 대량 라이브러리 글을 따로 만든 시험 저장소에 쓰고 다시 읽은 시간(시험 기록 + 시험 라이브러리 폴더가 없으면 { status: 'off' }) */
+  winKitBulk?(json: string): Promise<{ status: 'measured' | 'write-failed' | 'off'; writeMs?: number; readMs?: number; bytes?: number; files?: number; diskBytes?: number; missing?: number | null; json?: string | null; detail?: string; message?: string }>
   /** TD 화면 품질: low 320×180·15장, mid 640×360·30장, high 1280×720·30장(우리 송신기와 out_small만). */
   tdQuality?(input: { level: 'low' | 'mid' | 'high' }): Promise<{ status: 'sent' | 'not-connected'; level: string }>
   /** 그 구조 속 TOP 하나의 작은 그림(경로 + JPEG). */

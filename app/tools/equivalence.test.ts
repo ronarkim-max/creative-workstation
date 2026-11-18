@@ -80,6 +80,10 @@ const VALID: Record<OpType, Op[]> = {
   'link.blenderToTd.set': [{ type: 'link.blenderToTd.set', args: { on: false } }],
   'timing.set': [{ type: 'timing.set', args: { timing: { on: true, bpm: 96, beatsPerBar: 3 } } }],
   'music.set': [{ type: 'music.set', args: { music: { ...emptyMusic(7), bpm: 127 } } }],
+  'timeline.set': [ // CW-302 S2: 시간축을 넣으면 음악·박자 BPM이 0박 템포를 따라감(한 거래)
+    { type: 'music.set', args: { music: { ...emptyMusic(7), bpm: 127 } } },
+    { type: 'timeline.set', args: { timeline: { tempo: [{ atBeat: 0, bpm: 90 }, { atBeat: 8, bpm: 140 }], beatsPerBar: 3, loop: { startBeat: 0, lengthBeats: 16 }, leader: 'app-result', tempoOwner: 'app' } } },
+  ],
 }
 
 /** 틀린 명령(아무것도 바뀌면 안 됨). */

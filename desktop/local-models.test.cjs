@@ -62,3 +62,12 @@ test('구독 CLI(Claude·GPT): 프롬프트는 표준 입력 · 고정 인자(�
     assert.throws(() => c.extractJson('말만 있고 JSON 없음'), /JSON이 없어요/);
   } finally { srv.close(); }
 });
+
+test('생각하는 모델은 생각을 낮추고 몫을 더 줌(11-16 사용자 PC gpt-oss:20b가 not-json만 내던 것) · 다른 모델은 그대로', () => {
+  const { thinkingOptions } = require('./connections.cjs');
+  assert.deepEqual(thinkingOptions('gpt-oss:20b', 2048), { think: 'low', options: { temperature: 0, num_predict: 8192 } });
+  assert.deepEqual(thinkingOptions('deepseek-r1:8b', 1024), { think: false, options: { temperature: 0, num_predict: 1024 } });
+  assert.deepEqual(thinkingOptions('qwen3:8b', 1024), { think: false, options: { temperature: 0, num_predict: 1024 } });
+  assert.deepEqual(thinkingOptions('qwen3:4b-instruct', 1024), { options: { temperature: 0, num_predict: 1024 } });
+  assert.deepEqual(thinkingOptions('qwen2.5-coder:7b', 2048), { options: { temperature: 0, num_predict: 2048 } });
+});

@@ -5,6 +5,7 @@
  * SHADOW-TICK-01(2026-11-14): 준비가 제때 끝났으면 바퀴가 경계를 조금 지나 닿아도 그 바퀴에서 한 번 적용하고 지연량을 알림에 적는다(다음 마디로 밀지 않음).
  * 정직: 적용 단위는 결과 바퀴(약 16ms, 느린 화면에서는 더 큼), 샘플 정확 아님 · 박자는 작품의 앱 안 템포(Ableton Link·MIDI clock 아님).
  */
+import { beatGrid } from '../model/timeline.ts'
 import type { DocumentStore } from '../model/history.ts'
 import type { Transaction } from '../model/commands.ts'
 import type { Timing } from '../model/types.ts'
@@ -23,11 +24,11 @@ export function scheduleAt(store: DocumentStore, tx: Transaction, when: ApplyWhe
   const now = resultClock.now
   if (now === null) return { ok: false, reason: '결과 화면이 돌고 있을 때만 박자에 맞춰 적용할 수 있어요' }
   if (!timing.on) return { ok: false, reason: '작품의 박자가 꺼져 있어요(장면 막대에서 켜기)' }
-  const beat = 60 / timing.bpm, every = when === 'bar' ? beat * timing.beatsPerBar : beat
+  const { every, offset } = beatGrid(timing, when === 'bar' ? 'bar' : 'beat', now, store.getCommittedState().document.timeline?.tempo) // 작품 시간축이 있으면 그 템포 지도(CW-302 S2)
   const rt = runtimeOf(store)
   const t = rt.prepare(tx, { requested: now, ready: now })
   if (t.state === 'failed') return { ok: false, reason: t.problem ?? '준비하지 못했어요(작품 그대로)' }
-  const armed = rt.arm(t.id, { kind: 'boundary', every }, now, late)
+  const armed = rt.arm(t.id, { kind: 'boundary', every, offset }, now, late)
   if (!armed) return { ok: false, reason: '예약하지 못했어요' }
   const off = resultClock.on((tt) => {
     for (const x of rt.tick(tt)) {

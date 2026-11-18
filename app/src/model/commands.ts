@@ -1,7 +1,8 @@
-import { current, enablePatches, freeze, produceWithPatches, type Patch } from 'immer'
-import { musicChangedKeys, musicProblems, type MusicSection } from './music.ts'
+import { enablePatches, freeze, produceWithPatches, type Patch } from 'immer'
+import type { MusicSection } from './music.ts'
+import { applyTempoOp, parseTempoOp } from './timeline.ts'
 import { analyzeExecution } from './execution.ts'
-import type { Edge, EdgeId, Endpoint, GraphNode, LayerBlend, LinkRoute, NodeId, ParamId, PictureMixSpec, Port, PortId, Project, Timing } from './types.ts'
+import type { Edge, EdgeId, Endpoint, GraphNode, LayerBlend, LinkRoute, NodeId, ParamId, PictureMixSpec, Port, PortId, Project, Timing, CompTimeline } from './types.ts'
 import { MAX_LINK_ROUTES, curveProblem, defaultPictures, linksOf, mixProblem, routeGraph, routeProblem } from './links.ts'
 import { validateProject } from './validate.ts'
 import { parseExpr } from './expr.ts'
@@ -45,6 +46,7 @@ export type Op =
   | { type: 'timing.set'; args: { timing: Timing } }
   // MUSIC-V1: 작품 안 음악 칸 통째로 바꾸기(편집 함수 model/music-edit.ts가 새 값을 만든다 — 한 번의 실행 취소). null이면 음악 칸을 뺌
   | { type: 'music.set'; args: { music: MusicSection | null } }
+  | { type: 'timeline.set'; args: { timeline: CompTimeline | null } }
 
 /** 잇기에서 바꿀 수 있는 것(경로·대상은 바꾸지 않음: 다른 잇기가 된다 — 지우고 새로). */
 export type RouteChanges = Partial<Pick<LinkRoute, 'on' | 'round' | 'inMin' | 'inMax' | 'outMin' | 'outMax' | 'curve' | 'smooth' | 'novelty'>>
@@ -118,6 +120,7 @@ export type ResourceKey =
   | readonly ['link.blenderToTd', 'on']
   | readonly ['timing', 'timing']
   | readonly ['music', string]
+  | readonly ['timeline', 'timeline']
 
 export const resourceKey = (key: ResourceKey): string => JSON.stringify(key)
 
@@ -267,26 +270,10 @@ function applyOp(ctx: Ctx, op: Op): void {
     case 'link.mix.set':
     case 'link.blenderToTd.set':
       return applyLink(ctx, op)
-    case 'timing.set': {
-      const t = op.args.timing
-      const problem = timingProblem(t)
-      if (problem) fail('out-of-range', `timing: ${problem}`)
-      read(ctx, ['timing', 'timing'])
-      ctx.draft.timing = { on: t.on, bpm: t.bpm, beatsPerBar: t.beatsPerBar }
-      write(ctx, ['timing', 'timing'])
-      ctx.expanded.push(op)
-      return
-    }
-    case 'music.set': {
-      const m = op.args.music
-      if (m !== null) { const problems = musicProblems(m); if (problems.length) fail('out-of-range', `music: ${problems.slice(0, 3).join(' · ')}`) }
-      const before = ctx.draft.music
-      read(ctx, ['music', 'section'])
-      for (const k of musicChangedKeys(before ? current(before) : undefined, m ?? undefined)) write(ctx, ['music', k])
-      write(ctx, ['music', 'section'])
-      if (m === null) delete ctx.draft.music
-      else ctx.draft.music = cloneJson(m)
-      ctx.expanded.push(op)
+    case 'timing.set': case 'music.set': case 'timeline.set': { // 템포 하나 규칙(시간축이 있으면 셋을 같이) — model/timeline.ts
+      const r = applyTempoOp(ctx.draft, op)
+      if ('problem' in r) fail('out-of-range', r.problem)
+      read(ctx, ...r.reads); write(ctx, ...r.writes); ctx.expanded.push(op)
       return
     }
   }
@@ -659,17 +646,10 @@ function parseOp(raw: unknown, at: string): Op {
       if (typeof on !== 'boolean') fail('invalid-op', `${at}.args.on must be true or false`)
       return { type: 'link.blenderToTd.set', args: { on } }
     }
-    case 'timing.set': {
-      const timing = arg('timing')
-      if (!isRecord(timing) || Object.keys(timing).sort().join() !== 'beatsPerBar,bpm,on') fail('invalid-op', `${at}.args.timing has missing or unknown fields`)
-      const problem = timingProblem(timing as unknown as Timing)
-      if (problem) fail('invalid-op', `${at}.args.timing: ${problem}`)
-      return { type: 'timing.set', args: { timing: timing as unknown as Timing } }
-    }
-    case 'music.set': {
-      const music = arg('music')
-      if (music !== null) { const problems = musicProblems(music); if (problems.length) fail('invalid-op', `${at}.args.music: ${problems.slice(0, 3).join(' · ')}`) }
-      return { type: 'music.set', args: { music: music as MusicSection | null } }
+    case 'timing.set': case 'music.set': case 'timeline.set': {
+      const r = parseTempoOp(type, arg, at)
+      if ('problem' in r) fail('invalid-op', r.problem)
+      return r.op
     }
     default:
       return fail('invalid-op', `${at}.type ${show(type)} is not a known op`)
@@ -816,10 +796,4 @@ function show(value: unknown): string {
   return value === null ? 'null' : typeof value
 }
 
-/** 박자 값 검사(저장 형식 format.ts와 같은 범위) */
-export function timingProblem(t: Timing): string | null {
-  if (typeof t.on !== 'boolean') return 'on must be true or false'
-  if (typeof t.bpm !== 'number' || !Number.isFinite(t.bpm) || t.bpm < 20 || t.bpm > 400) return 'bpm must be 20..400'
-  if (typeof t.beatsPerBar !== 'number' || !Number.isInteger(t.beatsPerBar) || t.beatsPerBar < 1 || t.beatsPerBar > 32) return 'beatsPerBar must be an integer 1..32'
-  return null
-}
+export { timingProblem } from './timeline.ts'

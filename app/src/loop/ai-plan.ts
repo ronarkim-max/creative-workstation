@@ -34,6 +34,8 @@ export type FailureCode =
   | 'invalid-expr' | 'not-expr-node' | 'bad-value' | 'hallucinated-edge' | 'command-rejected'
   // 돌려 본 관찰(ai-observe·evidence-observer)
   | 'disconnected-output' | 'all-zero' | 'numbers-broke' | 'contract' | 'observation'
+  // CW-704: AI가 쓴 식 그림·식 소리를 앱이 만들어 본 결과(ai-code-observe)
+  | 'shader-compile' | 'dsp-compile' | 'dsp-clip' | 'picture-flat'
   // 모델 부르기(자동 재시도 없음 — AGENTS "자동 재시도 금지")
   | 'model-unavailable' | 'model-timeout' | 'model-busy' | 'model-error'
 export interface Failure {
@@ -251,7 +253,7 @@ export function repairFeedback(kind: 'plan' | 'observed', failures: readonly Fai
  */
 export type Observe = (proposal: Extract<PlanOutcome, { ok: true }>) => { facts: string[]; problems: string[]; failures?: Failure[] }
 export interface RepairResult { outcome: PlanOutcome; attempts: Attempt[]; calls: number; stop: StopReason }
-export async function planWithRepair(ask: (feedback: string | null) => Promise<string>, base: CommandState, tries = 2, makeId?: () => string, observe?: Observe, explainError: (e: unknown) => string = (e) => `AI 부르기 실패: ${e instanceof Error ? e.message : String(e)}`): Promise<RepairResult> {
+export async function planWithRepair(ask: (feedback: string | null) => Promise<string>, base: CommandState, tries = 2, makeId?: () => string, observe?: Observe, explainError: (e: unknown) => string = (e) => `AI 부르기 실패: ${e instanceof Error ? e.message : String(e)}`, parse: (raw: string, base: CommandState, makeId?: () => string) => PlanOutcome = planFromAI): Promise<RepairResult> {
   const attempts: Attempt[] = [], max = Math.max(1, Math.min(5, Math.floor(tries) || 1))
   let feedback: string | null = null, outcome: PlanOutcome = { ok: false, problems: ['시도 안 함'], failures: [] }, stop: StopReason = 'retries-exhausted'
   const sigOf = (fs: readonly Failure[]) => fs.map((f) => `${f.code}|${f.text}`).sort().join('\n')
@@ -261,7 +263,7 @@ export async function planWithRepair(ask: (feedback: string | null) => Promise<s
       const code = classifyModelError(e), text = explainError(e)
       outcome = failed([{ code, text }]); attempts.push({ n, answer: '', problems: outcome.problems, failures: outcome.failures! }); stop = code as StopReason; break
     }
-    outcome = planFromAI(answer, base, makeId)
+    outcome = parse(answer, base, makeId) // AI-WORLD-01: 바깥 앱 단계(read·send)를 읽는 판(ai-world planWorld)도 같은 반복
     const seen = outcome.ok && observe ? observe(outcome) : null
     const fails: Failure[] = outcome.ok ? (seen ? (seen.failures ?? seen.problems.map((text) => ({ code: 'observation' as const, text }))) : []) : (outcome.failures ?? outcome.problems.map((text) => ({ code: 'observation' as const, text })))
     attempts.push({ n, answer, problems: outcome.ok ? (seen?.problems ?? []) : outcome.problems, failures: fails, ...(seen ? { observations: seen.facts } : {}) })

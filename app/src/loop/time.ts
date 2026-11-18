@@ -154,6 +154,8 @@ export class Transport {
   get inLoop(): number { return this.loopLength ? this.pos - this.pass * this.loopLength : this.pos }
   advance(dt: number): void { if (this.playing && dt > 0 && Number.isFinite(dt)) this.pos += dt }
   seek(to: number): void { if (!Number.isFinite(to)) return; this.pos = Math.max(0, to); this.epoch++; this.clocks?.breakAt('composition') }
+  /** 템포만 바뀌어 같은 박이 다른 초가 됨 — 위치를 옮기되 epoch 유지(반복·seek가 아님 · CW-302 S2 Live 템포 따라가기) */
+  retime(to: number): void { if (Number.isFinite(to)) this.pos = Math.max(0, to) }
   pause(): void { this.playing = false }
   play(): void { this.playing = true }
   /** 다음에 반복 안 위치 at이 오는 작품 위치(지금 이후 첫 번째). 반복이 없고 이미 지났으면 null — 다음 반복으로 몰래 넘기지 않음. */

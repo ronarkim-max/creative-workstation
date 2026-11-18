@@ -1,0 +1,115 @@
+{
+  "about": "① AI 짓기 PC 실측 — 관문은 구조만, 창작 판단은 사람",
+  "at": "2026-11-16T23:30:00.024Z",
+  "model": "gpt-oss:20b",
+  "route": "local-ollama 127.0.0.1:11434",
+  "paidApi": "none",
+  "world": {
+    "td": null,
+    "blender": null,
+    "max": null,
+    "ableton": null
+  },
+  "node": "v24.22.1",
+  "platform": "win32",
+  "totals": {
+    "tasks": 4,
+    "succeeded": 0,
+    "successRate": 0,
+    "repairsTotal": 8,
+    "fixedByRepair": 0,
+    "msAvg": 107990
+  },
+  "reports": [
+    {
+      "id": "breath",
+      "model": "gpt-oss:20b",
+      "grade": "real-ai",
+      "ok": false,
+      "stop": "retries-exhausted",
+      "calls": 3,
+      "repairs": 2,
+      "ms": 141787,
+      "firstCodes": [
+        "invalid-expr"
+      ],
+      "leftCodes": [
+        "invalid-expr"
+      ],
+      "groups": 0,
+      "invented": 0,
+      "corrected": 0,
+      "sends": 0,
+      "reads": 0,
+      "summary": "1번째 식 \"// Stateful phase that slowly rises and falls like a breath\nph = (ph + 0.5 * dt)\" 1번째 글자: 여기에 \"/\"가 올 수 없어요"
+    },
+    {
+      "id": "swarm-skin",
+      "model": "gpt-oss:20b",
+      "grade": "real-ai",
+      "ok": false,
+      "stop": "retries-exhausted",
+      "calls": 3,
+      "repairs": 2,
+      "ms": 111434,
+      "firstCodes": [
+        "hallucinated-node",
+        "invalid-expr"
+      ],
+      "leftCodes": [
+        "not-expr-node"
+      ],
+      "groups": 0,
+      "invented": 0,
+      "corrected": 0,
+      "sends": 0,
+      "reads": 0,
+      "summary": "1번째: $noiseSrc는 식 노드가 아니라 code를 쓸 수 없어요(식 노드는 \"add\": \"expr\")"
+    },
+    {
+      "id": "new-law",
+      "model": "gpt-oss:20b",
+      "grade": "real-ai",
+      "ok": false,
+      "stop": "retries-exhausted",
+      "calls": 3,
+      "repairs": 2,
+      "ms": 77172,
+      "firstCodes": [
+        "invalid-expr"
+      ],
+      "leftCodes": [
+        "invalid-expr"
+      ],
+      "groups": 0,
+      "invented": 0,
+      "corrected": 0,
+      "sends": 0,
+      "reads": 0,
+      "summary": "1번째 식 \"phase = (phase + 0.02 * dt) % 1; // stateful phase\nu = x; // input control (unus\" 130번째 글자: 알 수 없는 글자 \"[\""
+    },
+    {
+      "id": "outside",
+      "model": "gpt-oss:20b",
+      "grade": "real-ai",
+      "ok": false,
+      "stop": "retries-exhausted",
+      "calls": 3,
+      "repairs": 2,
+      "ms": 101565,
+      "firstCodes": [
+        "invalid-expr",
+        "bad-alias"
+      ],
+      "leftCodes": [
+        "bad-alias"
+      ],
+      "groups": 0,
+      "invented": 0,
+      "corrected": 0,
+      "sends": 0,
+      "reads": 0,
+      "summary": "1번째: 별명(as)이 없거나 겹쳐요 · $voice: 앞에서 더하지 않은 별명 · 3번째: 별명(as)이 없거나 겹쳐요"
+    }
+  ]
+}
