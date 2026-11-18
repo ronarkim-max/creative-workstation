@@ -14,3 +14,5 @@
 .ai-build-intent th, .ai-build-intent td { text-align: left; padding: 3px 6px; border-top: 1px solid rgba(255,255,255,.08); vertical-align: top; }
 .ai-build-intent tr[data-ok="false"] td:nth-child(3) { color: #ff8a80; }
 .ai-build-intent tr[data-ok="true"] td:nth-child(3) { color: #8be28b; }
+.ai-build-apps { margin: 6px 0; padding-left: 18px; font-size: 13px; }
+.ai-build-apps li[data-status="skipped"], .ai-build-apps li[data-status="failed"] { color: var(--muted, #aab); }

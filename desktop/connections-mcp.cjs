@@ -195,6 +195,67 @@ async function mcpBuildSteps(t, text, on, started, build, op = {}) {
   if (r.ok) return { status: 'applied', detail: `물체·선 ${r.done}단계 지음\n${String(r.text || '').slice(0, 3000)}`, ms, build };
   return { status: 'rejected', detail: `${r.done ?? 0}단계까지 지음 · ${String(r.error || '').slice(0, 3000)}`, ms, build };
 }
+// ---- AI-XBUILD-01: AI 짓기의 TD·Max 부분 — 선언형 목록을 여기서 다시 검사해 고정 틀(mcp-ai-build.cjs)로 바꿔 MCP로 ----
+const aiBuild = require('./mcp-ai-build.cjs');
+/** {target:'td'|'max', tag, spec} — spec은 선언형 목록뿐(코드 아님). 짓는 곳은 우리 /cw_ai_<tag>·ai_<tag>_ 물체뿐 */
+async function mcpBuildAI(input) {
+  exactKeys(input, Object.hasOwn(input ?? {}, 'opId') ? ['target', 'tag', 'spec', 'opId'] : ['target', 'tag', 'spec'], 'MCP AI build');
+  if (input.target !== 'td' && input.target !== 'max') throw new TypeError('target must be td or max');
+  if (typeof input.tag !== 'string' || !aiBuild.TAG.test(input.tag)) throw new TypeError('tag');
+  if (Object.hasOwn(input, 'opId') && (typeof input.opId !== 'string' || !/^[\w|#:.>\-/ ]{1,200}$/.test(input.opId))) throw new TypeError('opId must be a short id');
+  const op = input.opId ? { opId: input.opId } : {}, t = MCP_TARGETS[input.target];
+  // 다시 검사(렌더러를 믿지 않음) — 틀이 받는 것은 이 깨끗한 사본뿐
+  const td = input.target === 'td' ? aiBuild.validTdBuild(input.spec) : null, max = input.target === 'max' ? aiBuild.maxBuildPlan(input.tag, input.spec) : null;
+  const on = await t.bridge().request({ v: 1, mcp: 'start' }, 8000);
+  if (on.status === 'not-connected') return { status: 'rejected', detail: `${t.name}가 앱에 이어져 있지 않아요(${t.name} 켜기)`, mcp: 'no-bridge' };
+  const started = Date.now();
+  if (max) {
+    if (on.status === 'applied' && !/left as it was/.test(String(on.detail || ''))) await new Promise((r) => setTimeout(r, 2500));
+    const r = await theHub().request({ server: 'max', steps: max.steps, timeout: 30, ...op }, 600000);
+    const ms = Date.now() - started;
+    if (r.ok && !r.isError) return { status: 'applied', detail: `Max MCP로 물체 ${max.varnames.length}개·선을 지었어요`, ms, varnames: max.varnames };
+    if (r.unknown) return { status: 'unknown', detail: String(r.error || '').slice(0, 2000), ms, varnames: max.varnames };
+    return { status: 'rejected', detail: `Max MCP: ${String(r.error || r.text || '').slice(0, 2000)}${on.status !== 'applied' ? ` · MCP 켜기: ${on.status} ${on.detail || ''}` : ''}`, ms, varnames: max.varnames };
+  }
+  const r = await theHub().request({ server: 'td', tool: t.tool, args: { [t.arg]: aiBuild.tdBuildCode(input.tag, td) }, timeout: 120, ...op }, 300000);
+  const ms = Date.now() - started;
+  if (r.ok && !r.isError) return { status: 'applied', detail: String(r.text || '').slice(0, 2000), ms };
+  if (r.unknown) return { status: 'unknown', detail: String(r.error || '').slice(0, 2000), ms };
+  return { status: 'rejected', detail: `TD MCP: ${String(r.error || r.text || '').slice(0, 2000)}${on.status !== 'applied' ? ` · MCP 켜기: ${on.status} ${on.detail || ''}` : ''}`, ms };
+}
+/** 되돌리기: TD = 우리 /cw_ai_<tag>만 지우고 out_picture 전 입력으로 · Max = ai_<tag>_ 이름 물체만 지움 */
+async function mcpUndoAI(input) {
+  exactKeys(input, Object.hasOwn(input ?? {}, 'varnames') ? ['target', 'tag', 'varnames'] : ['target', 'tag'], 'MCP AI undo');
+  if (input.target !== 'td' && input.target !== 'max') throw new TypeError('target must be td or max');
+  if (typeof input.tag !== 'string' || !aiBuild.TAG.test(input.tag)) throw new TypeError('tag');
+  const t = MCP_TARGETS[input.target];
+  const on = await t.bridge().request({ v: 1, mcp: 'start' }, 8000);
+  if (on.status === 'not-connected') return { status: 'rejected', detail: `${t.name}가 앱에 이어져 있지 않아요` };
+  let r;
+  if (input.target === 'max') {
+    const names = (Array.isArray(input.varnames) ? input.varnames : []).filter((v) => typeof v === 'string' && v.startsWith(`ai_${input.tag}_`) && /^[\w]{1,64}$/.test(v)).slice(0, 60);
+    if (!names.length) return { status: 'rejected', detail: '지울 우리 물체 이름이 없어요' };
+    r = await theHub().request({ server: 'max', remove: names, timeout: 30 }, 300000);
+  } else {
+    r = await theHub().request({ server: 'td', tool: t.tool, args: { [t.arg]: aiBuild.tdUndoCode(input.tag) }, timeout: 60 }, 120000);
+  }
+  if (r.ok && !r.isError) return { status: 'applied', detail: String(r.text || '').slice(0, 1000) };
+  if (r.unknown) return { status: 'unknown', detail: String(r.error || '').slice(0, 1000) };
+  return { status: 'rejected', detail: String(r.error || r.text || '').slice(0, 1000) };
+}
+/** MCP 준비 상태(정직하게): 허브 · uv · 서버 폴더 · 각 앱 다리 연결 */
+function mcpReady() {
+  const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
+  const maxDir = process.env.CW_MAX_MCP_DIR || path.join(os.homedir(), 'Documents', 'Creative-Workstation', 'mcp', 'maxmsp-mcp');
+  const health = (b) => { try { return b().health(); } catch { return null; } };
+  const linked = (h) => (h && typeof h.state === 'string' ? h.state !== 'disconnected' : null); // null = 이 다리는 상태를 알려 주지 않음(모름)
+  return {
+    hub: mcpHub ? mcpHub.status() : { running: false, ready: false, lastError: '', notice: '' },
+    uv: !!mcpHubModule.findUv(), integrations: !!mcpHubModule.integrationsDir(),
+    servers: { blender: fs.existsSync(mcpHubModule.blenderServerDir()), max: fs.existsSync(maxDir), td: 'TD 안(TDMCP — TD가 이어져야 켬)' },
+    apps: { td: linked(health(MCP_TARGETS.td.bridge)), max: linked(health(MCP_TARGETS.max.bridge)) },
+  };
+}
 function mcpStatus() {
   return { status: mcpHub && mcpHub.status().running ? 'running' : 'off', hub: mcpHub ? mcpHub.status() : { running: false, ready: false, lastError: '', notice: '' },
     builds: Object.entries(mcpHubModule.BUILDS).map(([id, b]) => ({ id, target: b.target, label: b.label })) };
@@ -204,4 +265,4 @@ function stopMcp() {
   for (const t of Object.values(MCP_TARGETS)) { try { t.bridge().command({ v: 1, mcp: 'stop' }); } catch { /* not connected */ } }
 }
 
-module.exports = { mcpBuild, mcpUndo, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze };
+module.exports = { mcpBuild, mcpUndo, mcpBuildAI, mcpUndoAI, mcpReady, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze };

@@ -1,0 +1,113 @@
+/**
+ * AI-XBUILD-01 실행(사용자 2026-11-18 22:57 · 23:02): 시작 화면 첫 짓기의 답에 blender·td·max 단계가 있으면 —
+ *  1) 앱 안 Blender(내장 실행기 — 사용자 결정 22:07 "우리 앱 안에 있는 블렌더로 전부"): 기본 장면(솔라펑크)을 열고 음악·잇기(박 → Spread · 면적 → 음악 FM)와
+ *     AI 구조 편집(되돌리기를 사이드카가 먼저 만듦)을 **앱 안 노드와 함께 한 명령**으로 넣는다 = 실행 취소 한 칸.
+ *     바깥 Blender(Blender MCP)는 쓰지 않는다 — '따로 설치한 Blender도 쓰기'를 켰을 때만의 길(BLEND-ALL-01)이고 AI 짓기는 그 길을 부르지 않음.
+ *  2) TouchDesigner: MCP 허브(TDMCP)로 — 선언형 목록을 데스크톱이 다시 검사해 고정 틀로 보냄(AI 코드를 실행하지 않음). MCP가 안 되면 기존 TD 다리 꽂기(/cw_plugged).
+ *  3) Max: MCP 허브(maxmsp-mcp)로 ai_<표시>_ 물체만. 앱 신호를 Max 포트로도 보냄.
+ *  4) 앱 → TD·Max 신호 보내기를 켬(listen).
+ * 앱마다 무엇을 지었는지(못 지은 이유 포함) 진행 카드에. 카드의 '실행 취소'는 작품 한 칸 + 바깥 앱에 지은 것 지우기.
+ * 한계(정직하게): 바깥 앱 지우기는 작품 실행 취소(Ctrl+Z) 한 칸에 묶이지 않는다 — 카드 단추로 함께 지움(ASSUMPTION AIX-UNDO).
+ */
+import type { DocumentStore } from '../model/history.ts'
+import type { Op } from '../model/commands.ts'
+import type { XBuild, XBlender, XTd, XMax } from '../loop/ai-xbuild.ts'
+import { tdPlugOps, XAPP_NAMES } from '../loop/ai-xbuild.ts'
+import { solarpunkExample, SOLARPUNK_INPUT, SOLARPUNK_REF } from '../loop/solarpunk-example.ts'
+import { blendBridge, invertOnOpened, openBlendNode } from './blend-client.ts'
+import { newMusicId } from './music-shared.ts'
+import { streamHub } from './stream-hub.ts'
+import type { AppBuilt } from './ai-build-progress.ts'
+import { worldNow } from '../loop/ai-build.ts'
+import type { SignalChannel } from '../loop/stream.ts'
+
+/** 지금 지을 수 있는 앱(AI에게 정직하게 알릴 것) — Blender는 앱 안 실행기, TD·Max는 다리가 구조를 보내오는지 */
+export function xReadyNow(): { blender: boolean; td: boolean; max: boolean } {
+  const w = worldNow(), x = window.creativeConnections
+  return { blender: !!blendBridge()?.blendImport, td: !!w.td && !!(x?.mcpBuildAI || x?.tdPlug), max: !!w.max && !!x?.mcpBuildAI }
+}
+
+const tagNow = () => `${Date.now().toString(36).slice(-6)}${Math.random().toString(36).slice(2, 6)}`.replace(/[^a-z0-9]/g, '').slice(0, 12)
+
+/** 앱 안 Blender: 작품에 넣을 명령(한 칸에 함께) — 실패하면 이유 */
+export async function blenderOps(spec: XBlender): Promise<{ ok: true; ops: Op[]; text: string } | { ok: false; why: string }> {
+  const o = await openBlendNode({ example: 'solarpunk' })
+  if (o.ok !== true) return { ok: false, why: o.ok === 'cancel' ? '장면 열기를 그만뒀어요' : o.why }
+  const { node, scene, gen } = o
+  // 기본 장면(배포본은 솔라펑크: Branches · CW_Branches · Spread)의 **진짜로 읽힌** 첫 노출 숫자 입력과 그 물체 면적으로 잇는다(이름을 지어내지 않음)
+  const ex = node.blend.exposed.find((x) => x.input === SOLARPUNK_INPUT && x.ref.object === SOLARPUNK_REF.object) ?? node.blend.exposed[0]
+  if (!ex || !scene.objects.some((x) => x.name === ex.ref.object)) return { ok: false, why: '기본 장면에 이을 Geometry Nodes 숫자 입력이 없어요' }
+  const { music, links } = solarpunkExample(newMusicId)
+  const want = spec.beat ? music.tracks.find((t) => spec.beat!.track === 'kick' ? /킥|kick/i.test(t.name) : spec.beat!.track === 'hat' ? /햇|hat/i.test(t.name) : t.chain.some((m) => m.type === 'fm')) : null
+  const input = links.inputs[0]!, output = links.outputs[0]!
+  input.ref = ex.ref; input.input = ex.input; output.object = ex.ref.object
+  if (spec.beat) { if (want && input.source.kind === 'step-envelope') input.source = { ...input.source, trackId: want.id }; input.map = { ...input.map, outMin: spec.beat.min, outMax: spec.beat.max } }
+  if (spec.toSound) { output.target = { ...output.target, param: spec.toSound.param }; output.map = { ...output.map, outMin: spec.toSound.min, outMax: spec.toSound.max } }
+  const inv = await invertOnOpened(gen, spec.edits)
+  if (!inv.ok) return { ok: false, why: `구조 편집을 못 지어요: ${inv.why}` }
+  const edits: Op[] = spec.edits.map((edit, i) => ({ type: 'blend.edit', args: { nodeId: node.id, edit, inverse: inv.inverses[i]! } }))
+  return {
+    ok: true,
+    ops: [{ type: 'node.add', args: { node, position: { x: 80, y: 1200 } } }, { type: 'music.set', args: { music } }, { type: 'blend.links', args: { nodeId: node.id, links } }, ...edits],
+    text: `장면 ${scene.file.name}에 구조 편집 ${spec.edits.length}개 · 음악 박 → ${ex.input} · ${ex.ref.object} 면적 → 음악 FM ${output.target.param}`,
+  }
+}
+
+async function buildTd(t: XTd, tag: string): Promise<{ r: AppBuilt; undo?: () => Promise<string> }> {
+  const x = window.creativeConnections, name = XAPP_NAMES.td
+  if (x?.mcpBuildAI) {
+    const r = await x.mcpBuildAI({ target: 'td', tag, spec: { ops: t.ops.map((o) => ({ name: o.name, type: o.type, inputs: o.inputs, pars: o.pars })), root: t.root } }).catch((e: unknown) => ({ status: 'rejected' as const, detail: e instanceof Error ? e.message : String(e) }))
+    if (r.status === 'applied') return { r: { app: name, status: 'built', text: `MCP(TDMCP)로 /cw_ai_${tag} 안에 ${t.ops.length}단계를 지어 결과 앞에 이었어요` }, undo: async () => (await x.mcpUndoAI!({ target: 'td', tag })).detail }
+    if (r.status === 'unknown') return { r: { app: name, status: 'unknown', text: `MCP로 보냈지만 어디까지 됐는지 몰라요 — ${r.detail.slice(0, 160)}` }, undo: async () => (await x.mcpUndoAI!({ target: 'td', tag })).detail }
+    if (!x.tdPlug) return { r: { app: name, status: 'failed', text: `MCP로 못 지었어요 — ${r.detail.slice(0, 200)}` } }
+    // MCP를 못 쓰면(동의 창·서버 없음 등) 기존 TD 다리 꽂기로 — 같은 선언형 목록, /cw_plugged 안에만
+    const p = tdPlugOps(t), id = `ai-${tag}`
+    const b = await x.tdPlug({ id, root: p.root, ops: p.ops as never }).catch((e: unknown) => ({ status: 'rejected', detail: e instanceof Error ? e.message : String(e) }))
+    const ok = (b as { status: string }).status === 'applied'
+    return ok ? { r: { app: name, status: 'built', text: `MCP는 안 됨(${r.detail.slice(0, 80)}) → TD 다리로 /cw_plugged 안에 ${t.ops.length}단계를 꽂았어요` }, undo: async () => (await x.tdUnplug!({ id })).detail ?? '' } : { r: { app: name, status: 'failed', text: `MCP(${r.detail.slice(0, 80)})도 다리 꽂기(${String((b as { detail?: string }).detail ?? '').slice(0, 80)})도 안 됐어요` } }
+  }
+  return { r: { app: name, status: 'skipped', text: '데스크톱 앱이 아니라 지을 길이 없어요' } }
+}
+
+async function buildMax(m: XMax, tag: string): Promise<{ r: AppBuilt; undo?: () => Promise<string> }> {
+  const x = window.creativeConnections, name = XAPP_NAMES.max
+  if (!x?.mcpBuildAI) return { r: { app: name, status: 'skipped', text: '데스크톱 앱이 아니라 지을 길이 없어요' } }
+  const r = await x.mcpBuildAI({ target: 'max', tag, spec: { listen: m.listen, input: m.input, objects: m.objects, links: m.links } }).catch((e: unknown) => ({ status: 'rejected' as const, detail: e instanceof Error ? e.message : String(e), varnames: undefined }))
+  const names = 'varnames' in r ? r.varnames : undefined
+  const undo = names?.length ? async () => (await x.mcpUndoAI!({ target: 'max', tag, varnames: names })).detail : undefined
+  if (r.status === 'applied') return { r: { app: name, status: 'built', text: `MCP(maxmsp-mcp)로 물체 ${m.objects.length + 2}개(받기 udpreceive·route 포함)를 지었어요 · 앱 신호 '${m.listen}'을 받음` }, ...(undo ? { undo } : {}) }
+  if (r.status === 'unknown') return { r: { app: name, status: 'unknown', text: `MCP로 보냈지만 어디까지 됐는지 몰라요 — ${r.detail.slice(0, 160)}` }, ...(undo ? { undo } : {}) }
+  return { r: { app: name, status: 'failed', text: `MCP로 못 지었어요 — ${r.detail.slice(0, 200)}` } }
+}
+
+/** MCP 상태 한 줄(정직하게 — 모르면 모른다고) */
+export async function mcpLine(): Promise<string> {
+  const x = window.creativeConnections
+  if (!x?.mcpReady) return '이 실행본에는 MCP 허브가 없어요'
+  try {
+    const s = await x.mcpReady()
+    const yes = (b: boolean | null) => (b === null ? '모름' : b ? '이어짐' : '안 이어짐')
+    return [`허브 ${s.hub.running ? '켜짐' : '꺼짐'}${s.hub.lastError ? `(${s.hub.lastError.slice(0, 80)})` : ''}`, `uv ${s.uv ? '있음' : '없음'}`, `Blender MCP 서버 폴더 ${s.servers.blender ? '있음' : '없음'}(AI 짓기는 앱 안 Blender를 씀 — 바깥 Blender MCP는 '따로 설치한 Blender도 쓰기'를 켰을 때만)`, `Max MCP 폴더 ${s.servers.max ? '있음' : '없음'}`, `TD ${yes(s.apps.td)}`, `Max ${yes(s.apps.max)}`].join(' · ')
+  } catch (e) { return `MCP 상태를 못 읽었어요: ${e instanceof Error ? e.message : String(e)}` }
+}
+
+/** 바깥 앱(TD·Max) 짓기와 신호 켜기 — 작품 명령은 이미 들어간 뒤 */
+export async function buildOutside(spec: XBuild): Promise<{ apps: AppBuilt[]; undo?: () => Promise<string> }> {
+  const tag = tagNow(), apps: AppBuilt[] = [], undos: (() => Promise<string>)[] = []
+  const listen = new Set<SignalChannel>()
+  if (spec.td) { const t = await buildTd(spec.td, tag); apps.push(t.r); if (t.undo) undos.push(t.undo); if (t.r.status === 'built') spec.td.listen.forEach((c) => listen.add(c)) }
+  if (spec.max) { const m = await buildMax(spec.max, tag); apps.push(m.r); if (m.undo) undos.push(m.undo); if (m.r.status === 'built') listen.add(spec.max.listen) }
+  const s = streamHub.get()
+  if (s && listen.size) {
+    s.setChannels([...listen]); if (spec.max && apps.some((a) => a.app === XAPP_NAMES.max && a.status === 'built')) s.setAlsoMax(true)
+    if (!s.on) s.start()
+    apps.push({ app: '신호', status: s.multi ? 'built' : 'skipped', text: s.multi ? `앱 → ${[...listen].join('·')} 신호를 계속 보내요(TD${s.alsoMax ? '·Max' : ''})` : '이 실행본은 여러 신호를 못 보내요' })
+  }
+  if (!undos.length) return { apps }
+  return { apps, undo: async () => { const out: string[] = []; for (const u of undos.reverse()) { try { out.push(await u()) } catch (e) { out.push(e instanceof Error ? e.message : String(e)) } } if (s) s.setAlsoMax(false); return out.join(' · ') } }
+}
+
+/** 작품 한 칸: 앱 안 Blender 명령 + 앱 안 노드(AI) — 같은 실행 취소 한 칸 */
+export function dispatchWithBlender(store: DocumentStore, blender: Op[], ai: readonly Op[], label: string) {
+  return store.dispatch({ id: `ai-xbuild-${tagNow()}`, label, origin: 'ai', ops: [...blender, ...ai] })
+}

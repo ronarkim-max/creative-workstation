@@ -1,3 +1,4 @@
+import { streamHub } from './stream-hub.ts'
 import { filmCommand } from './export-film.ts'
 import { openErrorMessage } from './open-error.ts'
 import { readSampleSched, setSchedEngine } from './sched-audio.ts'
@@ -167,7 +168,7 @@ function WorkspaceApp() {
   const [recorder] = useState(() => new TraceRecorder())
   /** 꽂은 움직임을 TouchDesigner로 실시간 내보내기. 독립 실행 프로그램(연결 다리 있음)에서만 켤 수 있다. */
   const [streamer] = useState(() => { const b = window.creativeConnections; return new MotionStreamer(b?.streamMotion ? { streamMotion: (x) => b.streamMotion!(x), ...(b.streamSignals ? { streamSignals: (x: Parameters<NonNullable<typeof b.streamSignals>>[0]) => b.streamSignals!(x) } : {}) } : undefined) })
-  useEffect(() => () => streamer.stop(), [streamer])
+  useEffect(() => { streamHub.set(streamer); return () => streamer.stop() }, [streamer])
   // FOUR-01: 앱 결과 그림 → TD from_app(켰을 때만). 켜면 TD 화면이 앞일 때도 그 위에서 앱 부분을 고를 수 있다
   const [relay] = useState(() => { const b = window.creativeConnections; return new AppToTdRelay(b?.appToTd ? (x) => b.appToTd!(x) : undefined) })
   const [appInTd, setAppInTd] = useState(false)

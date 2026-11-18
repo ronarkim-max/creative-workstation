@@ -94,6 +94,9 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   sourceIntakeCheck: payload => ipcRenderer.invoke('cw:source-intake-check', payload),
   sourceIntakeReadMaxpat: payload => ipcRenderer.invoke('cw:source-intake-read-maxpat', payload), // PK-15 요청 1절
   mcpBuild: payload => ipcRenderer.invoke('cw:mcp-build', payload),
+  mcpBuildAI: payload => ipcRenderer.invoke('cw:mcp-build-ai', payload),
+  mcpUndoAI: payload => ipcRenderer.invoke('cw:mcp-undo-ai', payload),
+  mcpReady: () => ipcRenderer.invoke('cw:mcp-ready'),
   mcpUndo: payload => ipcRenderer.invoke('cw:mcp-undo', payload),
   mcpStatus: () => ipcRenderer.invoke('cw:mcp-status'),
   blenderPlug: payload => ipcRenderer.invoke('cw:blender-plug', payload),

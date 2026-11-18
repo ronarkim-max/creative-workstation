@@ -11,6 +11,10 @@ import type { PlanOutcome, RepairResult } from '../loop/ai-plan.ts'
 import { aiRuns } from '../loop/ai-run-log.ts'
 import { aiBuild } from './ai-build-progress.ts'
 import { appNotice } from './app-notice.ts'
+import type { XPlanOutcome } from '../loop/ai-xbuild-plan.ts'
+import { blenderOps, buildOutside, dispatchWithBlender, mcpLine } from './ai-xbuild-run.ts'
+import { XAPP_NAMES } from '../loop/ai-xbuild.ts'
+import type { AppBuilt } from './ai-build-progress.ts'
 
 /** 화면에 보일 AI 이름 — 모르는 동안은 'AI' */
 export function buildAILabel(model: string | null | undefined): string {
@@ -21,24 +25,55 @@ export function buildAILabel(model: string | null | undefined): string {
 }
 
 type Ok = Extract<PlanOutcome, { ok: true }>
-export function firstBuildApply(x: { store: DocumentStore; r: RepairResult; lastOk: Ok | null; stopped: boolean; model: string | null; ms: number; runId: string | null; setNotice: (t: string) => void }): void {
-  const { store, r, stopped } = x, ai = buildAILabel(x.model)
-  const pick: Ok | null = r.outcome.ok ? r.outcome : stopped ? x.lastOk : null
+type FirstArgs = { store: DocumentStore; r: RepairResult; lastOk: Ok | null; stopped: boolean; model: string | null; ms: number; runId: string | null; setNotice: (t: string) => void }
+export function firstBuildApply(args: FirstArgs): void {
+  const x0 = args, { store, r, stopped } = args, ai = buildAILabel(args.model)
+  const pick: Ok | null = r.outcome.ok ? r.outcome : stopped ? x0.lastOk : null
   if (!pick) {
     const reason = r.outcome.ok ? '' : r.outcome.problems.slice(0, 4).join(' · ') || '답을 받지 못했어요'
-    aiBuild.set({ status: 'failed', ai, calls: r.calls, ms: x.ms, reason, stopped })
-    x.setNotice(`${ai}의 답을 화면에 띄우지 못했어요(${r.calls}번 시도): ${reason}`)
+    aiBuild.set({ status: 'failed', ai, calls: r.calls, ms: x0.ms, reason, stopped })
+    x0.setNotice(`${ai}의 답을 화면에 띄우지 못했어요(${r.calls}번 시도): ${reason}`)
     return
   }
+  const x = pick as XPlanOutcome & Ok
+  if (x.xbuild || x.xskipped?.length) { void applyCross(x, { ...x0, ai }); return }
   const res = applyProposal(store, pick.proposal)
   if (res.status !== 'applied') {
     const why = res.status === 'failed' ? res.error.message : res.message
-    aiBuild.set({ status: 'failed', ai, calls: r.calls, ms: x.ms, reason: `넣으려 했지만 막혔어요: ${why}`, stopped })
+    aiBuild.set({ status: 'failed', ai, calls: r.calls, ms: x0.ms, reason: `넣으려 했지만 막혔어요: ${why}`, stopped })
     return
   }
   const last = r.attempts[r.attempts.length - 1], problems = r.outcome.ok ? last?.problems ?? [] : ['멈춘 때까지의 답(다음 검사는 하지 않음)']
-  aiRuns.mark(x.runId, 'applied-direct', `첫 짓기: 화면에 바로 띄움(사용자 결정 11-18 21:58)${stopped ? ' · 멈춘 때까지의 답' : ''}`)
-  aiBuild.set({ status: 'applied', ai, calls: r.calls, ms: x.ms, summary: pick.summary, revision: store.getSnapshot().committedRevision, problems, stopped })
-  x.setNotice(`${ai}가 지은 작품을 화면에 띄웠어요 — 실행 취소 한 번으로 빈 작품으로 돌아가요.\n${pick.summary}`)
+  aiRuns.mark(x0.runId, 'applied-direct', `첫 짓기: 화면에 바로 띄움(사용자 결정 11-18 21:58)${stopped ? ' · 멈춘 때까지의 답' : ''}`)
+  aiBuild.set({ status: 'applied', ai, calls: r.calls, ms: x0.ms, summary: pick.summary, revision: store.getSnapshot().committedRevision, problems, stopped })
+  x0.setNotice(`${ai}가 지은 작품을 화면에 띄웠어요 — 실행 취소 한 번으로 빈 작품으로 돌아가요.\n${pick.summary}`)
   appNotice(`${ai}가 지은 작품을 화면에 띄웠어요 — 실행 취소로 되돌려요`)
+}
+
+/**
+ * AI-XBUILD-01: 세 프로그램 짓기가 든 첫 짓기 — 앱 안 Blender 명령 + 앱 안 노드를 한 칸에 넣고(Blender가 안 되면 앱 안 노드만 넣고 이유),
+ * 그다음 TD·Max(MCP)와 신호를 짓고, 앱마다 무엇을 지었는지 카드에. 검사·돌려 봄은 이미 지났음(같은 답).
+ */
+async function applyCross(pick: XPlanOutcome & Ok, a: FirstArgs & { ai: string }): Promise<void> {
+  const { store, r, stopped, ai } = a, apps: AppBuilt[] = []
+  aiBuild.set({ status: 'running', ai, attempt: r.calls, phase: 'building', startedAt: Date.now() - a.ms, request: '', stopping: false })
+  for (const sk of pick.xskipped ?? []) apps.push({ app: XAPP_NAMES[sk.app], status: 'skipped', text: sk.text })
+  let blend: Awaited<ReturnType<typeof blenderOps>> | null = null
+  if (pick.xbuild?.blender) blend = await blenderOps(pick.xbuild.blender).catch((e: unknown) => ({ ok: false as const, why: e instanceof Error ? e.message : String(e) }))
+  let res = blend?.ok ? dispatchWithBlender(store, blend.ops, pick.ops, `${ai}가 지은 작품(앱 안 Blender 포함)`) : null
+  if (blend?.ok && res?.ok) apps.unshift({ app: XAPP_NAMES.blender, status: 'built', text: blend.text })
+  else if (pick.xbuild?.blender) apps.unshift({ app: XAPP_NAMES.blender, status: 'failed', text: blend && !blend.ok ? blend.why : res && !res.ok ? res.error.message : '못 지었어요' })
+  if (!res?.ok) {
+    const plain = applyProposal(store, pick.proposal)
+    if (plain.status !== 'applied') { aiBuild.set({ status: 'failed', ai, calls: r.calls, ms: a.ms, reason: `넣으려 했지만 막혔어요: ${plain.status === 'failed' ? plain.error.message : plain.message}`, stopped }); return }
+  }
+  const revision = store.getSnapshot().committedRevision
+  const out = pick.xbuild ? await buildOutside(pick.xbuild) : { apps: [] as AppBuilt[] }
+  apps.push(...out.apps)
+  const mcp = await mcpLine()
+  aiRuns.mark(a.runId, 'applied-direct', `첫 짓기(세 프로그램): ${apps.map((x) => `${x.app} ${x.status}`).join(' · ')}`)
+  const last = r.attempts[r.attempts.length - 1]
+  aiBuild.set({ status: 'applied', ai, calls: r.calls, ms: a.ms, summary: pick.summary, revision, problems: r.outcome.ok ? last?.problems ?? [] : ['멈춘 때까지의 답'], stopped, apps, mcp, ...(out.undo ? { undoOutside: out.undo } : {}) })
+  a.setNotice(`${ai}가 지은 작품을 화면에 띄웠어요 — ${apps.map((x) => `${x.app}: ${x.text}`).join(' / ')}`)
+  appNotice(`${ai}가 지은 작품을 띄웠어요 — ${apps.filter((x) => x.status === 'built').map((x) => x.app).join('·') || '앱 안'}`)
 }

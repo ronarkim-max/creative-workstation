@@ -402,7 +402,20 @@ class Sidecar:
         for e in edits:
             if not isinstance(e, dict) or e.get('op') not in se.STRUCT_OPS:
                 raise Fail('bad-request', '되돌리기를 물을 수 있는 것은 구조 편집뿐: %s' % (e.get('op') if isinstance(e, dict) else e))
-            out.append(se.inverse(e))
+        if len(edits) == 1:
+            return {'type': 'inverted', 'inverses': [se.inverse(edits[0])]}
+        # AI-XBUILD-01: 여러 편집은 차례로 — 앞 편집이 들어간 장면에서 다음 되돌리기를 만든다(새 물체에 수정자 더하기 등).
+        # 잠깐 적용했다가 끝나면(실패해도) 거꾸로 되돌려 장면은 그대로 둔다.
+        done = []
+        try:
+            for e in edits:
+                inv = se.inverse(e)
+                se.apply(e)
+                done.append(inv)
+                out.append(inv)
+        finally:
+            for inv in reversed(done):
+                se.apply(inv)
         return {'type': 'inverted', 'inverses': out}
 
     # ---------- evaluate
