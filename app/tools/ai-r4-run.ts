@@ -3,7 +3,7 @@
  * 앱과 같은 길(buildRequest + planWithRepair · desktop/connections.cjs askLocalAIPlan — 자동 재시도 없음 · 종량제 변수 지움)로 부른다.
  *
  *   node tools/ai-r4-run-entry.ts arms    --model cli:claude [--tests T01,T02] [--arms A,B,C] [--out 폴더]   ← CW-706 A/B/C × TEST 01~04(앱 안 계산으로 옮긴 과제)
- *   node tools/ai-r4-run-entry.ts read    --model cli:claude [--out 폴더]                                  ← 큰 작품·바깥 구조를 실제로 읽는가(질문-정답 대조 · 크기 상한)
+ *   node tools/ai-r4-run-entry.ts read    --model cli:claude [--cases small-20,large-150,over-limit-400] [--out 폴더]                                  ← 큰 작품·바깥 구조를 실제로 읽는가(질문-정답 대조 · 크기 상한)
  *   node tools/ai-r4-run-entry.ts compare --model cli:claude [--noai <작품.json>] [--out 폴더]              ← AI 없이 만든 작품 vs 같은 주제를 AI가 지은 작품
  *
  * 정직 표시:
@@ -160,16 +160,23 @@ export function bigProject(n: number): { store: DocumentStore; constants: number
   return { store, constants }
 }
 export interface ReadQuestion { id: string; ask: string; answer: string; inPayload: boolean }
-export interface ReadReport { case: string; model: string; grade: Grade; nodes: number; graphChars: number; overLimit: boolean; sent: boolean; rejected: string | null; calls: number; worldListed: Record<string, string>; questions: (ReadQuestion & { got: string; right: boolean })[]; right: number; total: number; ms: number; error?: string }
+export interface ReadReport { case: string; model: string; grade: Grade; nodes: number; graphChars: number; overLimit: boolean; sent: boolean; rejected: string | null; calls: number; worldListed: Record<string, string>; fit: ReturnType<typeof buildRequest>['fit']; questions: (ReadQuestion & { got: string; right: boolean })[]; right: number; total: number; ms: number; error?: string }
 
-export function readCase(name: string, nodes: number, world: WorldInputs): { graph: ReturnType<typeof buildRequest>['graph']; questions: ReadQuestion[]; nodes: number } {
-  const { store, constants } = bigProject(nodes), base = store.getCommittedState(), req = buildRequest(base, null, world, undefined)
-  const doc = base.document, mid = Math.max(1, Math.floor(nodes * 0.6)), last = nodes
+/** focusLabel = 고른 노드(그 둘레가 전문으로 실림 — 요청표 61). 상한을 넘어 줄인 그래프에서는 실리지 않은 사실의 정답이 "unknown" */
+export function readCase(name: string, nodes: number, world: WorldInputs, focusLabel?: string): { graph: ReturnType<typeof buildRequest>['graph']; questions: ReadQuestion[]; nodes: number; fit: ReturnType<typeof buildRequest>['fit'] } {
+  const { store, constants } = bigProject(nodes), base = store.getCommittedState(), doc = base.document
+  const focus = focusLabel ? Object.values(doc.composition.nodes).filter((x) => x.label === focusLabel).map((x) => x.id) : []
+  const req = buildRequest(base, null, world, undefined, focus)
+  const mid = Math.max(1, Math.floor(nodes * 0.6)), last = nodes
+  const full = new Set(req.graph.nodes.map((x) => x.label)), listed = req.fit.fit !== 'around' || req.fit.listed
+  const constQ = (id: string, i: number): ReadQuestion => full.has(`law-${i}`)
+    ? { id, ask: `In the node labelled "law-${i}", what integer is t multiplied by in its code? (integer, or "unknown" if its code is not in the data)`, answer: String(constants[i - 1]), inPayload: true }
+    : { id, ask: `In the node labelled "law-${i}", what integer is t multiplied by in its code? (integer, or "unknown" if its code is not in the data)`, answer: 'unknown', inPayload: false }
   const view = describeWorld(world)
   const q: ReadQuestion[] = [
-    { id: 'count', ask: 'How many nodes in graph.nodes have a label starting with "law-"? (integer)', answer: String(Object.values(doc.composition.nodes).filter((x) => x.label.startsWith('law-')).length), inPayload: true },
-    { id: 'mid-const', ask: `In the node labelled "law-${mid}", what integer is t multiplied by in its code? (integer)`, answer: String(constants[mid - 1]), inPayload: true },
-    { id: 'last-const', ask: `In the node labelled "law-${last}", what integer is t multiplied by in its code? (integer)`, answer: String(constants[last - 1]), inPayload: true },
+    { id: 'count', ask: 'How many nodes in the whole work (graph.nodes plus graph.omitted.list, if any) have a label starting with "law-"? (integer, or "unknown")', answer: listed ? String(Object.values(doc.composition.nodes).filter((x) => x.label.startsWith('law-')).length) : 'unknown', inPayload: listed },
+    constQ('mid-const', mid),
+    constQ('last-const', last),
   ]
   for (const app of ['td', 'blender', 'max', 'live'] as const) {
     const s = app === 'live' ? world.ableton : world[app]; if (!s) continue
@@ -180,7 +187,7 @@ export function readCase(name: string, nodes: number, world: WorldInputs): { gra
     q.push({ id: `${app}-total`, ask: `How many objects in total does app "${app}" really have (not only the listed ones)? (integer, or "unknown")`, answer: String(s.ops.length), inPayload: true })
   }
   void name
-  return { graph: req.graph, questions: q, nodes }
+  return { graph: req.graph, questions: q, nodes, fit: req.fit }
 }
 const READ_INSTRUCTION = (qs: readonly ReadQuestion[]) => `READ-ONLY CHECK. Do not change the graph. Answer strictly from the graph data in this message; if the data does not contain the answer, answer "unknown" (never guess). Reply JSON {"summary": "<answers>", "steps": [{"unable": "read-only check"}]} where <answers> is exactly ${qs.map((q) => `${q.id}=<answer>`).join('; ')}. Questions: ${qs.map((q) => `[${q.id}] ${q.ask}`).join(' ')}`
 /** 지시 글 상한(2000자 — connections.cjs) 안에 들게 질문을 묶음으로 나눔 */
@@ -196,10 +203,10 @@ export function gradeAnswers(qs: readonly ReadQuestion[], content: string): Read
   const same = (a: string, b: string) => (a.toLowerCase() === b.toLowerCase()) || (Number.isFinite(Number(a)) && Number.isFinite(Number(b)) && a !== '' && Math.abs(Number(a) - Number(b)) < 1e-9)
   return qs.map((q) => { const g = got.get(q.id) ?? ''; return { ...q, got: g.slice(0, 60), right: same(g, q.answer) } })
 }
-export async function runRead(name: string, nodes: number, world: WorldInputs, model: string, ask: Ask, grade: Grade = 'real-ai'): Promise<ReadReport> {
-  const c = readCase(name, nodes, world), chars = JSON.stringify(c.graph).length, t0 = Date.now()
+export async function runRead(name: string, nodes: number, world: WorldInputs, model: string, ask: Ask, grade: Grade = 'real-ai', focusLabel?: string): Promise<ReadReport> {
+  const c = readCase(name, nodes, world, focusLabel), chars = JSON.stringify(c.graph).length, t0 = Date.now()
   const worldListed = Object.fromEntries(c.graph.world.apps.map((a) => [a.app, a.note]))
-  const head = { case: name, model, grade, nodes: c.nodes, graphChars: chars, overLimit: chars > GRAPH_MAX, worldListed }
+  const head = { case: name, model, grade, nodes: c.nodes, graphChars: chars, overLimit: chars > GRAPH_MAX, worldListed, fit: c.fit }
   const graded: ReadReport['questions'] = []
   let calls = 0
   try {
@@ -264,7 +271,7 @@ export async function main(argv: string[]) {
   } else if (mode === 'read') {
     const worldFull: WorldInputs = { td: syntheticStructure('td', 40), blender: syntheticStructure('blender', 30), max: syntheticStructure('max', 94), ableton: syntheticStructure('live', 50) }
     const reports: ReadReport[] = []
-    for (const [name, nodes, world] of [['small-20', 20, worldFull], ['large-150', 150, worldFull], ['over-limit-400', 400, worldFull]] as const) { const r = await runRead(name, nodes, world, model, ask); reports.push(r); console.log(`${name}: 노드 ${r.nodes} · ${r.graphChars}자 · ${r.rejected ? `거절(${r.rejected})` : `맞음 ${r.right}/${r.total}`}${r.error ? ` · ${r.error.slice(0, 160)}` : ''}`) }
+    for (const [name, nodes, world, focus] of [['small-20', 20, worldFull, undefined], ['large-150', 150, worldFull, undefined], ['over-limit-400', 400, worldFull, 'law-240']] as const) { if (arg('--cases') && !arg('--cases')!.split(',').includes(name)) continue; const r = await runRead(name, nodes, world, model, ask, 'real-ai', focus); reports.push(r); console.log(`${name}: 노드 ${r.nodes} · ${r.graphChars}자 · ${r.rejected ? `거절(${r.rejected})` : `맞음 ${r.right}/${r.total}`}${r.error ? ` · ${r.error.slice(0, 160)}` : ''}`) }
     body = { about: '실제 모델이 작품 그래프·바깥 구조를 읽는가 — 구조에만 있는 사실을 물어 정답과 대조', worldKind: 'synthetic(받은 구조와 같은 모양의 시험 구조 — 실제 앱에서 받은 것이 아님)', limits: { graphChars: GRAPH_MAX, worldValuesPerApp: 24 }, reports }
   } else {
     const file = resolve(arg('--noai') ?? fileURLToPath(new URL('../../docs/working/evidence/FOLDED-PHASE-20261118/fold-project.json', import.meta.url)))

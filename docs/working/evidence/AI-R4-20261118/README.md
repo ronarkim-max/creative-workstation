@@ -69,3 +69,7 @@
 
 ## PC에 남긴 것
 `r4-kit\ai-r4-20261118\`(묶은 도구 2개 + `ai-r4-run2.mjs` · `desktop\*.cjs` 사본 · fixture · `run.ps1`·`run2.ps1`·`run.vbs`·`run2.vbs` · `out\` 결과 7개 · 로그) · `r4-kit\ai-r4-kit-c1.zip`. 지우지 않음(지우기 허락 밖).
+
+## 11-18 밤 — 요청표 61 고침 뒤 400노드 다시 재기 (`read-400-fit-cli-auth-failed.json`)
+- 고친 뒤 같은 400노드 작품(원래 98,341자 → 거절)이 **37,224자로 줄어 보내짐**: 고른 노드(law-240) 둘레 3단계 전문(이 작품은 법칙 노드끼리 연결이 없어 고른 노드 1개) · 나머지 400노드는 id·이름·종류 목록 · `omitted.note`에 잘린 것을 적음.
+- 실제 모델 답은 **없음**: 이 클라우드 기계의 Claude Code CLI가 "Authentication error"로 답함(1번 부름 · 자동 재시도 안 함). 그래서 맞힘 수는 0/15로 적혔지만 모델이 읽고 틀린 것이 아니다. 실제 모델로 다시 재는 것은 남음(PC에서 `node tools/ai-r4-run-entry.ts read --model cli:claude --cases over-limit-400`).

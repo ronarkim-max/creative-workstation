@@ -1,6 +1,15 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## AI-LANG-LIMITS-01 · AI-GRAPH-FIT-01(요청표 60·61 — 사용자 11-18 21:21 "권장대로" → 코드로) — 가지 `claude/r6-ai-g`
+- 60: AI에게 주는 식 언어 설명(`EXPR_LANGUAGE`)에 "상태 이름은 MAX_NAMES(8)개까지"와 새 칸 `pictures`("식 그림에는 이름 붙인 상태 줄·prev·px·delay를 못 씀")를 실제 상수에서 만들어 넣음(`expr-glsl.ts` `PICTURE_NO_STATE` = 그림 검사 `stateRefusal`이 거르는 것과 같은 목록). 시험이 실제 파서·그림 검사와 글을 대조.
+- 61: `app/src/loop/ai-graph-fit.ts` — 요청 그래프가 60,000자를 넘으면 고른 것(선택 노드·조절 대상, 없으면 결과 노드) 둘레 3→2→1→0단계만 전문, 나머지는 id·이름·종류 목록(그래도 넘으면 종류별 개수), 둘레 밖 연결은 뺌, `graph.omitted`에 개수·이유("요약 노드의 포트·값은 모르니 지어내지 말 것"). 그래도 넘으면 줄이지 않고 그대로(다리가 지금처럼 거절). `buildRequest(…, focus)` · 패널은 고른 노드·조절 대상을 넘기고 알림에 한 줄. 바깥 세계·증거 칸은 그대로.
+- 측정: 400노드 작품 98,341자(거절) → 37,224자로 보내짐 · 고른 노드 식 전문 · 둘레 밖 law-400 질문의 정답은 "unknown"으로 바꿔 채점. 실제 모델 답은 이 기계 CLI 인증 오류로 없음(1번 · 재시도 안 함 — `evidence/AI-R4-20261118/README.md`).
+- 시험: 단위 `src/loop/ai-graph-fit.test.ts` 8 · `tools/ai-r4-run.test.ts` 7(상한 시험은 "줄여 보냄 + 다리가 그래도 거절하면 거절로 적음"으로 바뀜 — 결정에 따른 동작 변경) · 관련 단위 58 · e2e ai-build·ai-plan-card·ai-loop 4 · 타입 0 · lint 새 경고 0.
+- ASSUMPTION: 둘레 단계 3부터, 고른 것 없으면 결과 노드, 요약 노드에 AI가 값 쓰기를 따로 막지는 않음(실제로 있는 노드·값이면 기존 검사 통과 — 지어낸 노드·값만 거절).
+- 읽은 원문: 요청표 60·61 줄 전문, `ai-plan.ts` EXPR_LANGUAGE·describeGraph·planFromAI, `ai-build.ts`, `expr.ts` 제한 상수, `expr-glsl.ts` stateRefusal, `ai-r4-run.ts` read 부분, `connections.cjs` 상한 줄.
+- Philosophy fit: 큰 작품에서도 AI 제안을 쓸 수 있게 넓힘 · 실린 것/안 실린 것을 구분해 적고 지어내지 않게 함 · 줄인 것 없음.
+
 ## R5 저녁 합치기 — #115(claude/blend-embed)에 다섯 갈래(CHAIN-01·PHYS-TO-MAX-01·TXN-GROUP-01·MOMENT-01·ISOLATE/COMBINE-01) 합침 (11-18 21시)
 - 전체 `npm run check`(30a8e34): 타입 0 · lint 0 · 단위 2267/2267 · 앱 밖 0 · 화면 277 통과 + 2 실패 → 단독 재실행 maxpat-file 3/3 · artwork 12/12 통과(부하 중 시간 초과). 기준 안 바꿈.
 - 합칠 때 잡혀서 코드로 고친 것: ① TXN-GROUP-01의 새 저장 열쇠 `cw.externalGroup.v1` → 기존 `cw.externalTx.v1`의 `groups` 칸(CW-006 책임 지도: 기능마다 작품 데이터 자리 안 만듦) ② ai-build e2e가 3718464의 '개별 구조 변경 고르기' 스위치까지 묶음으로 셈 → 묶음 칸만 셈 ③ PK-19 940×640 @2 아래 칸 '외부 프로그램 연결' 제목이 두 줄로 접혀 크기 조절 띠 밑 → 한 줄+말줄임(ASSUMPTION, 요청표 59와 같은 최소 창 문제).

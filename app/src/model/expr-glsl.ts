@@ -33,6 +33,8 @@ const ONE: Record<string, string> = { sin: 'sin', cos: 'cos', tan: 'tan', abs: '
  * 픽셀(또는 꼭짓점)마다 따로 계산하는 쪽에 **없는 것**을 쓰는 식의 이유(없으면 null) — 이름 붙인 상태 · prev · px · delay.
  * 셰이더 변환과 CPU 그림이 같은 기준을 쓴다(EXPR-PICTURE-01: 한쪽만 그리고 다른 쪽은 거절하는 일이 없게).
  */
+/** 식 그림(픽셀마다 계산)에서 못 쓰는 것 — stateRefusal이 거르는 것과 같은 목록(AI·사람 설명 글이 이 목록에서 만들어짐, 요청표 60) */
+export const PICTURE_NO_STATE = ['이름 붙인 상태 줄(`이름 = 식;`)', 'prev', 'px', 'delay'] as const
 export function stateRefusal(p: Extract<ParseResult, { ok: true }>): string | null {
   if (p.sets.length || p.names.length) return '이름 붙인 상태가 있는 식은 셰이더로 옮길 수 없어요(픽셀마다 따로 계산 — 앞 걸음이 없음)'
   if (p.delays) return 'delay가 있는 식은 셰이더로 옮길 수 없어요(기억이 없음)'
