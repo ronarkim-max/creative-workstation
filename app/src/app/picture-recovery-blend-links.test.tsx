@@ -41,12 +41,17 @@ it('authors both directions starting from an unlinked imported scene and undoes 
   const view = () => <BlendLinksPanel project={store.getSnapshot().document} store={store} />
   const page = render(view())
   fireEvent.click(screen.getByRole('button', { name: '박 → 3D 잇기' })); page.rerender(view())
+  const chance = screen.getByLabelText('박마다 연결될 확률 (%)')
+  fireEvent.change(chance, { target: { value: '50' } }); fireEvent.blur(chance); page.rerender(view())
+  const fade = screen.getByLabelText('연결 강도가 최대가 될 때까지 (박)')
+  fireEvent.change(fade, { target: { value: '4' } }); fireEvent.blur(fade); page.rerender(view())
   fireEvent.click(screen.getByRole('button', { name: '3D → 음악 잇기' })); page.rerender(view())
   const project = store.getSnapshot().document, node = project.composition.nodes[r.nodeId]
   if (!isBlendNode(node)) throw Error('no node')
   const usable = usableLinks(node, playMusicOf(project))
   expect(usable.links.inputs).toHaveLength(1); expect(usable.links.outputs).toHaveLength(1)
   expect(usable.idle).toEqual({})
-  store.undo(); store.undo()
+  expect(usable.links.inputs[0]?.source).toMatchObject({ chance: 0.5, fadeBeats: 4 })
+  store.undo(); store.undo(); store.undo(); store.undo()
   expect(store.getSnapshot().document.composition.nodes[r.nodeId]?.blend?.links).toBeUndefined()
 })

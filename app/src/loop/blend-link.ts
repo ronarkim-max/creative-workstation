@@ -11,6 +11,7 @@
  * 오디오 독립: 이 계층은 소리 스레드를 기다리게 하는 일이 없다 — 3D 답을 기다리는 곳은 이 계층의 Promise뿐이고, 음악 엔진(워클릿 MusicPlayer)은 스스로 계획함(MUSIC-PRO 3).
  * 실행 시각: 공통 시간표(CW-302)의 외부 실행기처럼 보낸 때와 답 받은 때의 왕복으로 '추정'(±RTT/2) — '실제'라고 하지 않음.
  */
+import { seeded } from './music-plan.ts'
 import { MUSIC_PPQ, DIV_TICKS, type MusicSection } from '../model/music.ts'
 import { setModuleParam } from '../model/music-edit.ts'
 import { isCurrent, type Gen, type GnRef, type Measure, type SidecarReply, type SidecarRequest } from './blend-sidecar.ts'
@@ -52,7 +53,7 @@ export function stepEnvelope(music: MusicSection, trackId: string, tick: number,
 
 // ------------------------------------------------------------------ 잇기 설정(작품에 저장할 수 있는 모양)
 export type ControlSource =
-  | { kind: 'step-envelope'; trackId: string; decayTicks?: number }
+  | { kind: 'step-envelope'; trackId: string; decayTicks?: number; chance?: number; fadeBeats?: number }
   | { kind: 'value'; label: string } // 오디오 레벨·LFO 등 앱이 0..1로 넘겨 주는 값
 export interface BlendInputLink { id: string; source: ControlSource; ref: GnRef; input: string; map: RangeMap }
 export interface BlendOutputLink { id: string; measure: Measure['name']; object: string; target: { trackId: string | 'ret'; moduleId: string; param: string }; map: RangeMap }
@@ -114,7 +115,15 @@ export class BlendLink {
   feedValue(label: string, v: number) { for (const l of this.links.inputs) if (l.source.kind === 'value' && l.source.label === label) this.pending.set(l.id, mapRange(v, l.map)) }
   /** 시퀀서 위치로 박 봉우리 입력을 모두 다시 계산해 넣음 */
   feedMusic(music: MusicSection, heardTick: number) {
-    for (const l of this.links.inputs) if (l.source.kind === 'step-envelope') this.pending.set(l.id, mapRange(stepEnvelope(music, l.source.trackId, heardTick, l.source.decayTicks), l.map))
+    for (const link of this.links.inputs) {
+      const src = link.source
+      if (src.kind !== 'step-envelope') continue
+      const beat = Math.max(0, heardTick / MUSIC_PPQ)
+      const open = src.chance === undefined || seeded(music.seed, src.trackId, link.id, Math.floor(beat), 'blend-gate') < src.chance
+      const strength = src.fadeBeats ? Math.min(1, beat / src.fadeBeats) : 1
+      const envelope = open ? stepEnvelope(music, src.trackId, heardTick, src.decayTicks) * strength : 0
+      this.pending.set(link.id, mapRange(envelope, link.map))
+    }
   }
   /** 바퀴마다 부름(화면 rAF 또는 타이머) — 보낼 때가 됐으면 최신 값을 한 요청으로 보냄. 기다리지 않음 */
   tick(): void {

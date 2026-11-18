@@ -22,6 +22,24 @@ function Range({ label, map, k1, k2, onSet }: { label: string; map: BlendRangeMa
   return <span>{box(k1, '시작')} ~ {box(k2, '끝')}</span>
 }
 
+type BeatSource = Extract<BlendLinkSpec['inputs'][number]['source'], { kind: 'step-envelope' }>
+
+function BeatControls({ source, onSet }: { source: BeatSource; onSet: (source: BeatSource, label: string) => void }) {
+  const controls = [
+    { field: 'chance', label: '박마다 연결될 확률 (%)', current: (source.chance ?? 1) * 100, max: 100, scale: 100 },
+    { field: 'fadeBeats', label: '연결 강도가 최대가 될 때까지 (박)', current: source.fadeBeats ?? 0, max: 256, scale: 1 },
+  ] as const
+  return controls.map(({ field, label, current, max, scale }) => <label key={field}>{label}
+    <input type="number" key={current} min={0} max={max} step="any" defaultValue={current}
+      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
+      onBlur={(e) => {
+        const value = e.currentTarget.valueAsNumber
+        if (!Number.isFinite(value) || value < 0 || value > max) { e.currentTarget.value = String(current); return }
+        if (value !== current) onSet({ ...source, [field]: value / scale }, label)
+      }} />
+  </label>)
+}
+
 export function BlendLinksPanel({ project, store }: { project: Project; store: DocumentStore }) {
   const view = useSyncExternalStore(blendLinkRun.subscribe, blendLinkRun.getView)
   const selected = useSyncExternalStore(blendTab.subscribe, blendTab.get)?.nodeId
@@ -73,6 +91,8 @@ export function BlendLinksPanel({ project, store }: { project: Project; store: D
       {links.inputs.map((l) => <li key={l.id} data-blend-link={l.id} style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
         <span>{l.source.kind === 'step-envelope' ? `시퀀서 '${trackName(l.source.trackId)}' 박` : l.source.label} → <b>{l.ref.object} · {l.input}</b>(Geometry Nodes 입력)</span>
         <Range label={`${l.input} 범위`} map={l.map} k1="outMin" k2="outMax" onSet={(m) => put({ ...links, inputs: links.inputs.map((x) => (x.id === l.id ? { ...x, map: m } : x)) }, `잇기 범위: ${l.input}`)} />
+        {l.source.kind === 'step-envelope' && <BeatControls source={l.source} onSet={(source, label) =>
+          put({ ...links, inputs: links.inputs.map((x) => x.id === l.id ? { ...x, source } : x) }, label)} />}
         <span role="status" aria-label={`${l.input} 지금 보낸 값`}>{idle[l.id] ? `쉼 · ${idle[l.id]}` : `지금 ${fmt(live ? view.inputs[l.id] : undefined)}`}</span>
         <button aria-label={`잇기 지우기: ${l.input}`} onClick={() => put({ ...links, inputs: links.inputs.filter((x) => x.id !== l.id) }, `잇기 지우기: ${l.input}`)}>지우기</button>
       </li>)}
