@@ -32,7 +32,32 @@ export interface BlendScene {
 }
 
 /** 평가된 메시(앱 뷰포트용) — 세계 좌표, 삼각형 */
-export interface EvaluatedMesh { object: string; positions: Float32Array | number[]; indices: Uint32Array | number[]; normals?: Float32Array | number[] }
+export interface EvaluatedMesh { object: string; positions: Float32Array | number[]; indices: Uint32Array | number[]; normals?: Float32Array | number[]
+  /** TRACE-01: 인스턴스로 찍힌 부분이 어느 원본 물체에서 왔는가(삼각형 범위 [from, to)) — 평가가 알려 줄 때만(측정) */
+  sources?: { source: string; from: number; to: number }[] }
+
+/** TRACE-01(더하기만 — 옛 요청·답은 그대로): 장면 카메라(세계 행렬 16 · 카메라 공간 그림 틀 네 귀: 오른쪽 위·오른쪽 아래·왼쪽 아래·왼쪽 위) */
+export interface BlendCamera { name: string; active: boolean; type: 'PERSP' | 'ORTHO' | string; matrix: number[]; frame: number[][] }
+/** 근거 등급 — #111 ref-evidence와 같은 낱말: structure = 구조에서 직접 읽음(확정) · measured = 실제로 평가·꺼 보기로 잼 · estimated = 이름·상관만(추정) */
+export type TraceGrade = 'structure' | 'measured' | 'estimated'
+export interface ObjectTraceRow { kind: 'data' | 'parent' | 'instance-collection' | 'modifier' | 'modifier-ref' | 'material' | 'animation' | 'driver' | 'instance-source' | 'instanced-by' | 'instance-geometry'
+  name: string; grade: TraceGrade; why: string; index?: number; modType?: string; on?: boolean; group?: string; groups?: string[]; nodes?: number; modifier?: string; idType?: string
+  objects?: string[]; sharedWith?: string[]; nodeTypes?: string[]; users?: number; count?: number }
+export interface ObjectTrace { object: string; type: string; visible: boolean; rows: ObjectTraceRow[]; cameras: BlendCamera[] }
+export interface PickReply { hit: boolean; camera: string; object?: string; source?: string; location?: number[]; distance?: number }
+export interface AblationEffect { object: string; gone?: boolean; appeared?: boolean; vertsFrom?: number; vertsTo?: number; rms?: number; max?: number; rmsRel?: number }
+export interface AblationResult { id: string; kind: 'input-default' | 'node-mute' | 'link-mute'; label: string; nodeType?: string; onPath?: boolean; from?: unknown; to?: unknown
+  skipped?: string; changed?: boolean; effects?: AblationEffect[]; measures?: Measure[]; meshes?: EvaluatedMesh[] }
+export interface Ablation { ref: GnRef; base: { measures: Measure[]; hash: string }; results: AblationResult[]; restored: boolean; truncated?: boolean }
+export type TraceBody =
+  | { type: 'trace'; what: 'object'; object: string }
+  | { type: 'trace'; what: 'pick'; camera?: string; x: number; y: number }
+  | { type: 'trace'; what: 'ablate'; ref: GnRef; measures?: Measure['name'][]; only?: string[]; limit?: number; budgetMs?: number; withMeshes?: boolean }
+export type TraceRequest = TraceBody & { id: number; gen: Gen }
+export type TraceReply =
+  | { id: number; gen: Gen; ok: true; type: 'traced'; what: 'object'; trace: ObjectTrace }
+  | { id: number; gen: Gen; ok: true; type: 'traced'; what: 'pick'; pick: PickReply }
+  | { id: number; gen: Gen; ok: true; type: 'traced'; what: 'ablate'; ablation: Ablation }
 
 /** 3D에서 실제로 계산한 대표 값 — 음악 파라미터로 보낼 것(예: 평가 메시 면적·물체 위치 y·정점 수) */
 export interface Measure { name: 'area' | 'volume' | 'vertex-count' | 'bbox-height' | 'location-x' | 'location-y' | 'location-z'; object: string; value: number }
@@ -55,7 +80,7 @@ export type SidecarRequest =
 
 export type SidecarReply =
   | { id: number; gen: Gen; ok: true; type: 'scene'; scene: BlendScene }
-  | { id: number; gen: Gen; ok: true; type: 'evaluated'; meshes: EvaluatedMesh[]; measures: Measure[]; ms: number }
+  | { id: number; gen: Gen; ok: true; type: 'evaluated'; meshes: EvaluatedMesh[]; measures: Measure[]; ms: number; cameras?: BlendCamera[] }
   | { id: number; gen: Gen; ok: true; type: 'done'; note?: string }
   | { id: number; gen: Gen; ok: true; type: 'rendered'; out: string; ms: number }
   | { id: number; gen: Gen; ok: false; error: string; code: 'not-found' | 'unsupported' | 'bad-request' | 'blender-error' | 'stale' }

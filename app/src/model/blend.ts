@@ -38,7 +38,11 @@ export interface BlendSpec {
   exposed: { param: string; ref: GnRef; input: string }[]
   /** 선택: 이 장면과 음악 사이 잇기(박 → GN 입력 · 3D 계산 값 → 음악 모듈 값). 없으면 잇기 없음(옛 작품 그대로). 정본 형식은 loop/blend-link.ts BlendLinks */
   links?: BlendLinkSpec
+  /** 선택(TRACE-01): 사람이 남긴 원인 추적 기록 — 줄마다 근거 등급(확정·측정·추정). 없으면 기록 없음(옛 작품 그대로). 정본 형식은 loop/blend-trace.ts TraceRecord */
+  traces?: BlendTraceRecord[]
 }
+export type BlendTraceGrade = 'structure' | 'measured' | 'estimated'
+export interface BlendTraceRecord { id: string; object: string; rows: { id: string; from: string; to: string; medium: string; grade: BlendTraceGrade; why: string }[]; counts: Record<BlendTraceGrade, number>; note?: string }
 /** loop/blend-link.ts의 RangeMap·BlendLinks와 같은 모양(층 규칙 때문에 다시 적음 — blend-client.ts가 컴파일 때 대조) */
 export interface BlendRangeMap { inMin: number; inMax: number; outMin: number; outMax: number; curve?: number }
 export const BEAT_MATERIALS = ['envelope', 'rate-of-change', 'accumulation', 'period', 'density'] as const
@@ -48,7 +52,7 @@ export interface BlendLinkSpec {
   outputs: { id: string; measure: MeasureName; object: string; target: { trackId: string; moduleId: string; param: string }; map: BlendRangeMap }[]
 }
 
-export const BLEND_LIMITS = { edits: 5000, exposed: 32, links: 32 } as const
+export const BLEND_LIMITS = { edits: 5000, exposed: 32, links: 32, traces: 8, traceRows: 96 } as const
 export const BLEND_MEASURES: readonly Measure['name'][] = ['area', 'bbox-height', 'location-z', 'vertex-count']
 export const MEASURE_LABEL: Record<Measure['name'], string> = { area: '면적', volume: '부피', 'vertex-count': '정점 수', 'bbox-height': '높이', 'location-x': '위치 x', 'location-y': '위치 y', 'location-z': '위치 z' }
 /** 출력 포트 id: 대표 값마다 하나(물체 이름까지 — 여러 물체) */
@@ -120,7 +124,28 @@ export function blendProblem(b: unknown): string | null {
   if (!Array.isArray(s.exposed) || s.exposed.length > BLEND_LIMITS.exposed) return `exposed(배열, ${BLEND_LIMITS.exposed}개까지)`
   for (const [i, x] of s.exposed.entries()) if (!isText(x?.param) || !refOk(x?.ref) || !isText(x?.input)) return `exposed[${i}]`
   if (s.links !== undefined) { const bad = linksProblem(s.links); if (bad) return bad }
+  if (s.traces !== undefined) { const bad = tracesProblem(s.traces); if (bad) return bad }
   return null
+}
+const GRADES: readonly string[] = ['structure', 'measured', 'estimated']
+/** 추적 기록 모양 검사 — 등급은 세 낱말만, 줄 수·기록 수 상한 */
+export function tracesProblem(t: unknown): string | null {
+  if (!Array.isArray(t) || t.length > BLEND_LIMITS.traces) return `traces(배열, ${BLEND_LIMITS.traces}개까지)`
+  const ids = new Set<string>()
+  for (const [i, r] of (t as BlendTraceRecord[]).entries()) {
+    if (!r || !isText(r.id) || ids.has(r.id) || !isText(r.object) || !Array.isArray(r.rows) || r.rows.length > BLEND_LIMITS.traceRows) return `traces[${i}]`
+    ids.add(r.id)
+    for (const [k, x] of r.rows.entries()) if (!x || !isText(x.id, 400) || !isText(x.from, 400) || !isText(x.to, 400) || !isText(x.medium, 20) || !GRADES.includes(x.grade) || !isText(x.why, 300)) return `traces[${i}].rows[${k}]`
+    if (!r.counts || !GRADES.every((g) => Number.isInteger(r.counts[g as BlendTraceGrade]) && r.counts[g as BlendTraceGrade] >= 0)) return `traces[${i}].counts`
+    if (r.note !== undefined && !isText(r.note, 300)) return `traces[${i}].note`
+  }
+  return null
+}
+/** 명령 `blend.traces`의 인자 — 추적 기록 전체를 바꿈(null = 없앰). 실행 취소 한 칸 */
+export interface BlendTracesArgs { nodeId: string; traces: BlendTraceRecord[] | null }
+export function blendTracesOpProblem(n: GraphNode, a: BlendTracesArgs): string | null {
+  if (!n.blend) return '내장 Blender 장면 노드가 아님'
+  return a.traces === null ? null : tracesProblem(a.traces)
 }
 
 /** 가져온 장면 → 작품 노드 하나: 출력 = 대표 값들 · 입력·값 = 노출 GN 숫자 입력 */

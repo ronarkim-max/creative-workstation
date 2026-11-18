@@ -14,7 +14,7 @@
  * 모든 답에 세대(gen)를 실어 보내고, 지금 세대보다 오래된 답(늦은 평가)은 버린다 — 최신 장면을 덮지 않음.
  * 소리 처리와 무관: 이 모든 일은 메인 스레드의 비동기 약속(await)일 뿐, 소리 처리기(AudioWorklet)는 기다리지 않는다.
  */
-import type { BlendAsset, BlendScene, EvaluatedMesh, Gen, GnGroupInterface, GnRef, Measure, SidecarEdit, SidecarReply, SidecarRequest } from '../loop/blend-sidecar.ts'
+import type { BlendAsset, BlendCamera, BlendScene, EvaluatedMesh, Gen, GnGroupInterface, GnRef, Measure, SidecarEdit, SidecarReply, SidecarRequest, TraceBody, TraceReply, TraceRequest } from '../loop/blend-sidecar.ts'
 import { isCurrent } from '../loop/blend-sidecar.ts'
 import { BLEND_MEASURES, blendSceneNode, interfaceEdits, isBlendNode, syncPlan, type BlendJournalEntry, type BlendSpec } from '../model/blend.ts'
 import type { GraphNode, NodeId, Project } from '../model/types.ts'
@@ -58,6 +58,8 @@ export interface BlendLive {
   scene: BlendScene | null
   meshes: EvaluatedMesh[]
   measures: Measure[]
+  /** TRACE-01: 장면 카메라(평가 답에 실려 옴 — 뷰포트 시점 고르기) */
+  cameras: BlendCamera[]
   /** 지난 평가에 걸린 시간(사이드카가 잰 ms) */
   evalMs: number | null
   /** 원본 지문과 연 사본이 같은가(다시 열 때 보여 줌) */
@@ -96,7 +98,7 @@ class NodeSync {
   emit: () => void
   constructor(nodeId: NodeId, emit: () => void) {
     this.emit = emit
-    this.live = { nodeId, state: 'idle', scene: null, meshes: [], measures: [], evalMs: null, shaMatches: null, error: null, stale: 0, evalSeq: 0, render: null }
+    this.live = { nodeId, state: 'idle', scene: null, meshes: [], measures: [], cameras: [], evalMs: null, shaMatches: null, error: null, stale: 0, evalSeq: 0, render: null }
   }
   set(p: Partial<BlendLive>) { this.live = { ...this.live, ...p }; this.emit() }
   gen(): Gen { return { work: this.live.nodeId, seq: this.seq } }
@@ -161,7 +163,7 @@ class NodeSync {
     const ev = await this.ask(b, { type: 'evaluate', measures: MEASURE_SET })
     if (!ev || ev.type !== 'evaluated') return
     this.retries = 0
-    this.set({ state: 'ready', scene: sc.scene, shaMatches: sc.scene.file.sha256 === spec.asset.source.sha256, meshes: ev.meshes, measures: ev.measures, evalMs: ev.ms, evalSeq: this.live.evalSeq + 1 })
+    this.set({ state: 'ready', scene: sc.scene, shaMatches: sc.scene.file.sha256 === spec.asset.source.sha256, meshes: ev.meshes, measures: ev.measures, cameras: ev.cameras ?? [], evalMs: ev.ms, evalSeq: this.live.evalSeq + 1 })
   }
 }
 
@@ -243,6 +245,23 @@ export const blendSync = {
       if (!current() || !url) return null
       s.set({ render: { url, ms: r.ms } })
       return url
+    } catch { return null }
+  },
+  /**
+   * TRACE-01: 원인 추적 요청(물체 구조 · 카메라 고르기 · 꺼 보기). 지금 이 노드의 장면이 사이드카에 열려 있고 맞춤이 끝났을 때만 —
+   * 아니면 null(지어내지 않음). 꺼 보기는 사이드카가 **한 요청 안에서** 끄고 재고 되돌린다(작품·편집 기록·Undo 그대로). 장면이 그사이 바뀌면 답을 버린다.
+   */
+  async trace(nodeId: NodeId, body: TraceBody): Promise<TraceReply | null> {
+    const b = blendBridge(), s = nodes.get(nodeId); if (!b || !s) return null
+    const steady = body.what === 'ablate' // 꺼 보기는 맞춤이 도는 중(재생 잇기 등)에는 안 함 — 기준이 움직이면 차이가 뜻이 없음
+    if (openOwner !== nodeId || !s.sentCopy || !s.live.scene || (steady && s.running)) return null
+    const epoch = restarts, copy = s.sentCopy, rounds = s.rounds
+    const id = ++reqId, gen = s.gen()
+    try {
+      const r = await (b.blendRequest as unknown as (req: TraceRequest) => Promise<TraceReply | Extract<SidecarReply, { ok: false }>>)({ ...body, id, gen })
+      if (nodes.get(nodeId) !== s || restarts !== epoch || copy !== s.sentCopy || openOwner !== nodeId || (steady && s.rounds !== rounds)) return null
+      if (r.id !== id || !r.ok || r.type !== 'traced') return null
+      return r
     } catch { return null }
   },
   /** 시험용 */

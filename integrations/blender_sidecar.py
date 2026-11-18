@@ -11,7 +11,9 @@ with 'CWJ ' (Blender itself prints other lines to stdout — the host reads only
   python3 integrations/blender_sidecar.py --stdio            (bpy module; same behaviour)
 
 Requests: open (a managed copy) · read · edit (set-input / set-interface / link / unlink) · evaluate (depsgraph meshes + measures)
-· render (one still) · save (the managed copy) · ping. Every reply carries the request's id and gen back.
+· render (one still) · save (the managed copy) · ping · trace (TRACE-01: object structure / camera pick / ablate). Every reply carries
+the request's id and gen back. 'trace ablate' turns one input/node/link off at a time, measures the evaluated mesh, and puts it back
+inside the same request (the reply says restored: the scene hash after equals the hash before) — nothing is written to disk.
 
 Safety:
 - Python embedded in the .blend never runs: files are opened with use_scripts_auto_execute=False and the preference is off;
@@ -526,9 +528,10 @@ class Sidecar:
             for m in r['meshes']:
                 pos = m['positions']
                 per[m['object']] = {'positions': pos, 'verts': len(pos) // 3, 'tris': len(m['indices']) // 3}
-            return per, r['measures'], _hash_meshes(r['meshes'])
+            return per, r['measures'], _hash_meshes(r['meshes']), r['meshes']
 
-        base, base_measures, base_hash = snap()
+        with_meshes = req.get('withMeshes') is True and only is not None and len(only) <= 4  # cross-media compare of one cause: the app draws the ablated picture too
+        base, base_measures, base_hash, _bm = snap()
         diag = {}
         for name_, b in base.items():
             p = b['positions']
@@ -601,7 +604,9 @@ class Sidecar:
             try:
                 obj.update_tag()
                 bpy.context.view_layer.update()
-                now, measures, h = snap()
+                now, measures, h, now_meshes = snap()
+                if with_meshes:
+                    entry['meshes'] = now_meshes
                 effects, changed = [], h != base_hash
                 for name_, b in base.items():
                     a = now.get(name_)
@@ -632,7 +637,7 @@ class Sidecar:
                 obj.update_tag()
                 bpy.context.view_layer.update()
             results.append(entry)
-        _per, _m, after_hash = snap()
+        _per, _m, after_hash, _am = snap()
         return {'ref': {'object': obj.name, 'modifier': mod.name, 'group': tree.name}, 'base': {'measures': base_measures, 'hash': base_hash},
                 'results': results, 'restored': after_hash == base_hash, **({'truncated': True} if truncated else {})}
 
