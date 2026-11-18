@@ -110,8 +110,18 @@ class NodeSync {
     return r
   }
   schedule(node: GraphNode & { blend: BlendSpec }, b: BlendBridge) {
+    const previous = this.want?.node
+    if (previous && previous !== node && (previous.blend.asset.copy !== node.blend.asset.copy ||
+      syncPlan(previous.blend.edits, node.blend.edits).kind !== 'none' ||
+      previous.params.some((p) => node.params.find((next) => next.id === p.id)?.base !== p.base))) {
+      this.renderTicket++
+    }
     this.want = { node }; this.dirty = true
-    if (!this.running) this.running = this.loop(b).finally(() => { this.running = null })
+    if (!this.running) this.running = this.loop(b).finally(() => {
+      this.running = null
+      // A caller awaiting driveEval can queue the next beat before this finalizer runs.
+      if (this.dirty && this.want) this.schedule(this.want.node, b)
+    })
   }
   /** 시작한 맞춤 바퀴 수 · 그 바퀴가 끝나길 기다리는 쪽(매체 잇기) */
   rounds = 0

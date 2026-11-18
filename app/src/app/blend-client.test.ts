@@ -73,7 +73,13 @@ describe('blend client', () => {
     const next = blendSync.driveEval(store.getSnapshot().document, id, new Map([['gn:Tree:Spread', 0.6]]))
     expect(await rendering).toMatch(/^data:image\/png/)
     expect(await next).not.toBeNull()
+    expect(await blendSync.driveEval(store.getSnapshot().document, id, new Map([['gn:Tree:Spread', 0.7]]))).not.toBeNull()
     expect(blendSync.live(id)?.stale).toBe(1)
+    const outdated = blendSync.render(id)
+    dispatchBlendEdit(store, id, { op: 'set-input', ref, node: 'Grid', socket: 0, value: 3 }, { op: 'set-input', ref, node: 'Grid', socket: 0, value: 2 }, 'edit')
+    blendSync.update(store.getSnapshot().document)
+    expect(await outdated).toBeNull()
+    await settle(id)
   })
 
   it('reopened document (fresh client) replays the journal on the pristine copy', async () => {
