@@ -106,6 +106,8 @@ export class MusicPlayer {
   stop(): void { this.playing = false; this.dsp.stop(); this.groups.clear() }
   setFill(on: boolean): void { this.fill = on }
 
+  /** CARDINAL-WASM-01: 엔진 쪽 준비물(카디널 wasm 모듈)이 늦게 와서 같은 작품의 그래프를 다시 짓기만(계획·음 번호는 그대로) */
+  refreshGraph(): void { const m = this.music; if (m) this.dsp.graph(engineGraph(this.withBpm(m), this.seg, m.tracks.map((t) => t.id))) }
   /** 작품이 바뀜(편집·실행 취소). 재생 중이면 다음에 그릴 프레임을 경계로 다시 계획 */
   setMusic(music: PlayMusic): void {
     const prev = this.music

@@ -30,6 +30,27 @@ function cwWorklets(): Plugin {
   }
 }
 
+/** CARDINAL-WASM-01: `파일.wasm?b64` → 그 바이트의 base64 글(export default). 배포본 CSP가 connect-src 'none'이라 fetch로 못 읽고,
+ * 'wasm-unsafe-eval'은 이미 있어 바이트에서 컴파일은 됨 — 앱 묶음 JS 안에 싣는다(카디널 엔진 wasm). */
+function cwWasmB64(): Plugin {
+  return {
+    name: 'cw-wasm-b64',
+    enforce: 'pre',
+    async resolveId(source, importer) {
+      if (!source.endsWith('.wasm?b64')) return null
+      const r = await this.resolve(source.slice(0, -4), importer, { skipSelf: true })
+      return r ? `${r.id}?b64` : null
+    },
+    async load(id) {
+      if (!id.endsWith('.wasm?b64')) return null
+      const { readFileSync } = await import('node:fs')
+      const file = id.slice(0, -4)
+      this.addWatchFile(file)
+      return `export default ${JSON.stringify(readFileSync(file).toString('base64'))}`
+    },
+  }
+}
+
 /**
  * 배포본(Windows 묶음)이 index.html에 넣는 CSP — desktop-package.ps1·tools/package-windows.sh와 같은 글(시험 tools/csp-parity.test.ts가 지킴).
  * real-app 2026-11-09: 브라우저 화면 시험에는 이 CSP가 없어, 배포본에서만 막히는 것(blob: 처리기 → 소리 고르기·식 소리가 조용히 꺼짐)을 못 잡았다.
@@ -42,7 +63,7 @@ export const PACKAGED_CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), cwWorklets()],
+  plugins: [react(), cwWorklets(), cwWasmB64()],
   build: {
     // PK-01(Windows 실행본 시험에서 찾음): 작은 글꼴 조각을 data: URL로 넣으면 데스크톱 CSP(font-src 'self')가 막는다.
     // CSP를 넓히지 않고 글꼴은 늘 파일로 둔다(다른 작은 파일은 Vite 기본대로).

@@ -1,6 +1,16 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+
+## CARDINAL-WASM-01 — Cardinal 엔진을 앱 안에서(wasm) · 카디널 엔진 트랙 (11-18 밤 · 가지 `claude/r9-cardwasm-q` · 2단계)
+- 사용자 원문: 23:11 "카디날 소스가 오픈 소스니까 그걸 개조해가지고 우리만의 시퀀서 렉으로 만들자" · 23:12 "GPL 괜찮음 — 개조해서 합치기" · 23:15 wasi-sdk "승인 (권장)".
+- 한 일: 엔진 한 벌(`engine/cardinal-lite/lite_engine.hpp`)을 네이티브·wasm이 같이 씀 · wasi-sdk 34로 wasm 빌드(335KB) · 트랙 "카디널" 단추 → 그 트랙 소리를 wasm이 냄(실시간 처리기·WAV 같은 커널) · 기존 시퀀서·랙·체인은 그대로.
+- 측정: 네이티브↔wasm 최대 차 0.000131(SNR 83dB — libm 차이, 바이트 같지 않음) · wasm 블록 1·128·4096 바이트 같음 · 앱 WAV 블록 64~512 바이트 같음·놓침 0 · 60초 3.44초(17.4배). 근거 `docs/working/evidence/CARDINAL-WASM-20261118/`.
+- 시험: 단위 `tools/cardinal-engine.test.ts` 3 · 묶음 `tools/music-worklet.test.ts`(조립 글 새 꼴로 — 마스터·드라이브 넘김 확인은 그대로) · e2e `e2e/cardinal-track.spec.ts` 1 · 기존 music·music-rack e2e 7 통과 · 타입 0 · lint 0.
+- 찾은 것: WebAssembly.Module을 처리기로 보내면 처리기에서 버려짐(messageerror) → 바이트를 보내 처리기에서 컴파일.
+- ASSUMPTION: CARDINAL-TRACK(새 트랙 종류 하나·"카디널" 낱말·자리) · CARDINAL-VEL(세기 안 씀) · 모노 마지막 음 우선 · wasm 바이너리를 저장소에 둠(요청표 65 게이트 — main 병합 전 확인).
+- 남은 것: 랙 화면에서 카디널 패치 편집(3단계) · 모듈 더 · 폴리 · simd128 · Windows 배포본·청취.
+
 ## AI-INTENT-01(첫 짓기가 요청 대신 MOCK 같은 결과를 띄우던 결함 — 코드로) — 시험 기록 · 독립 검토 전 (11-18 23시 · 가지 `claude/r8-mockfix-l`)
 - 사용자 원문(11-18 22:57): "지금 보니까 내가 명령한 대로 안 만드는데? 내가 명령한 대로 만든 작품을 띄우는 게 아니라 그냥 MOCK를 띄우잖아. 이게 어떻게 된 거야? 이거 빨리 수정해."
 - 원인(코드): ① AI에게 주는 노드 목록(`describeGraph.kinds`)에 시연용 MOCK 노드(Sensor/Noise 가짜 센서 · Particle Motion (Mock) · 이름이 "Audio FM (Mock)")가 표시 없이 섞여 있었다. ② 돌려 봄 관찰은 "결과에 닿는가·숫자가 깨지는가·바뀌는가"만 봐서, 요청과 상관없는 기본 모양(스스로 조금 출렁이는 3D 구)이 나와도 통과했다. PC에서 실제로 어떤 노드가 쓰였는지는 그 작품을 다시 열어 보지 않아 확인하지 않음.

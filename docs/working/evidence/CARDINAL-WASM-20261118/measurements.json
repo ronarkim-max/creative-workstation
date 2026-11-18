@@ -1,0 +1,14 @@
+{
+  "id": "CARDINAL-WASM-01",
+  "date": "2026-11-18",
+  "machine": "cloud Linux x64, 2 cores (other agents running)",
+  "toolchain": { "wasi_sdk": "wasi-sdk-34.0-x86_64-linux.tar.gz", "sha256": "b761e3a0721dbae9c09a0059e5fdb2bf917d1b4a8a7b430fb3b5aafb0984b2c4", "published_sha256": "release has no .sha256 asset (404) — recorded our own", "where": "/home/claude/tools only (no system install) — user approval 11-18 23:15" },
+  "sources": { "cardinal": "26.02 0a530b7", "rack": "8c6f41b", "fundamental": "5931591", "copied_into_repo": false },
+  "wasm": { "file": "app/src/worklets/cardinal/cardinal-lite.wasm", "bytes": 335517, "sha256": "b1cdb6608f50499a1e4f3530f9e831b3f81ec292718c8411651fd8aa57279763", "flags": "-O2 -ffp-contract=off -fno-exceptions, SIMDE_NO_NATIVE (scalar — simd128 not tried)", "imports": "wasi_snapshot_preview1 (stubbed in JS: no env, clock 0, no files)" },
+  "native_vs_wasm": { "patch": "evidence/CARDINAL-20261118/patch-bass.txt (4 s, 48 kHz)", "native_fnv1a": "cb38a4765277f57c", "wasm_fnv1a": "399e8d2ea714d875", "identical": false, "max_abs_diff": 0.000131, "snr_db": 83.2, "first_diff_frame": 16, "cause": "libm (glibc vs wasi-libc sin/exp/pow) — same C++ code, same fp-contract", "native_refactor_unchanged": "host.cpp moved onto lite_engine.hpp: hash still cb38a4765277f57c" },
+  "wasm_block_invariance": { "blocks": [1, 128, 4096], "fnv1a": "399e8d2ea714d875", "identical": true },
+  "app_path": { "renderMusic_blocks": [64, 128, 256, 512], "identical": true, "missed": 0, "applied_equals_target": true, "note": "renderMusic block 4096 differs for all tracks (planner window) — same range as music-rt-safety" },
+  "performance": { "render_60s_one_cardinal_track_ms": 3444, "realtime_x": 17.4, "same_music_fm_chain_ms": 1423 },
+  "e2e": { "spec": "app/e2e/cardinal-track.spec.ts", "result": "1 passed", "checks": ["worklet received wasm (cardinalWasm)", "track meter > 0.01 from wasm", "applied = target, missed 0", "WAV path same engine has sound", "toggle off = different sound", "undo restores identical render", "exported WAV: missed 0, applied = target, peak > 0.005"] },
+  "found": "Posting a WebAssembly.Module to the AudioWorklet port is dropped (messageerror, handler never runs) in Chromium — the app now posts the bytes and the worklet compiles them."
+}

@@ -3,6 +3,8 @@
  * 그리드: 클릭/Space 켬↔끔 · Alt+클릭 또는 A 강세 · 드래그 칠하기(실행 취소 한 칸) · Shift+클릭/Shift+방향키 범위 · 방향키 이동 · Delete 지우기 · [ ] 밀기 · Ctrl+C/V 고른 속성만.
  * 입력 칸에 포커스가 있으면 전역 단축키가 가로채지 않는다(입력이 먼저). Ctrl+Z는 앱의 실행 취소(같은 저장소)로 간다.
  */
+import { CARDINAL_DEFAULT_PATCH } from '../model/music-cardinal.ts'
+import { loadCardinal } from './cardinal-wasm-load.ts'
 import { AskAIButton } from './ai-collab-host.tsx'
 import { aiCollabBus } from './ai-collab-bus.ts'
 import { musicStepsContext } from '../loop/ai-collab.ts'
@@ -141,7 +143,8 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
     if (ok) notify(`붙여넣음 ${info.applied}칸${info.dropped ? ` · 길이 밖 ${info.dropped}칸 버림` : ''}${info.locksDropped ? ` · 같은 모듈이 없어 락 ${info.locksDropped}개 빠짐` : ''}`)
   }
 
-  const exportWav = () => {
+  const exportWav = async () => {
+    if (playMusic.tracks.some((t) => t.cardinal)) await loadCardinal() // CARDINAL-WASM-01: 카디널 트랙은 같은 wasm으로 그림
     const r = renderMusic(playMusic, { sampleRate: 48000, tail: 0, fromBar: fromBar - 1 })
     const fmt = WAV_FORMATS.find((f) => f.id === wavFormat) ?? WAV_FORMATS[0]!
     const w = stereoWav(r.L, r.R, r.sampleRate, fmt.format)
@@ -224,6 +227,8 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
                 <button aria-label={`${t.name} 반전`} onClick={() => apply((m) => invertSteps(m, t.id), `반전 · ${t.name}`)}>반전</button>
                 <button aria-label={t.rack ? `${t.name} 랙` : `${t.name} 랙 만들기`} title={t.rack ? '이 트랙의 랙 열기(소리는 랙 패치가 냄)' : '기본 소리 패치로 랙을 만들어 열기(체인은 그대로 남음)'}
                   onClick={() => { if (t.rack || apply((m) => ({ ...m, tracks: m.tracks.map((x) => (x.id === t.id ? { ...x, rack: defaultRack(newMusicId) } : x)) }), `랙 만들기 · ${t.name}`)) setRackOf(t.id) }}>{t.rack ? '랙' : '랙 만들기'}</button>
+                <button aria-label={`${t.name} 카디널 엔진`} aria-pressed={!!t.cardinal} title={t.cardinal ? '이 트랙 소리를 카디널 엔진(Rack·Fundamental wasm)이 냄 — 누르면 원래 소리로(패치는 실행 취소로 되돌림)' : '이 트랙 소리를 카디널 엔진으로(기본 패치: VCO → VCF ← LFO → VCA ← ADSR · 체인·랙은 그대로 남음)'}
+                  onClick={() => apply((m) => ({ ...m, tracks: m.tracks.map((x) => { if (x.id !== t.id) return x; if (x.cardinal) { const { cardinal: _c, ...rest } = x; return rest } return { ...x, cardinal: { patch: CARDINAL_DEFAULT_PATCH } } }) }), t.cardinal ? `카디널 끔 · ${t.name}` : `카디널 엔진 · ${t.name}`)}>카디널</button>
                 <button aria-label={`${t.name} 트랙 삭제`} onClick={() => { if (apply((m) => removeTrack(m, t.id), `트랙 삭제 · ${t.name}`)) { if (sel?.track === t.id) setSel(null); notify(`트랙 삭제 · ${t.name} — 실행 취소로 되돌릴 수 있어요`) } }}>삭제</button>
               </div>
               {probs.length > 0 && <span className="music-warn" role="note">{probs.join(' · ')}</span>}
