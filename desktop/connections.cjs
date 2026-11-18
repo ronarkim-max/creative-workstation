@@ -141,8 +141,9 @@ function runCli(id, body) {
     const win = PROC.platform === 'win32', q = (a) => (win && /[\s&()^|<>"]/.test(a) ? `"${a.replace(/"/g, '""')}"` : a);
     const child = spawn(win ? q(CLI_MODELS[id].bin) : CLI_MODELS[id].bin, win ? args.map(q) : args, { cwd: dir, shell: win, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: subscriptionOnlyEnv(PROC.env) });
     let stdout = '', stderr = '', done = false;
-    const finish = (err, v) => { if (done) return; done = true; clearTimeout(timer); try { fsx.rmSync(dir, { recursive: true, force: true }); } catch { /* 임시 폴더 */ } if (err) reject(err); else resolve(v); };
+    const finish = (err, v) => { if (done) return; done = true; clearTimeout(timer); if (stopCurrent === stop) stopCurrent = null; try { fsx.rmSync(dir, { recursive: true, force: true }); } catch { /* 임시 폴더 */ } if (err) reject(err); else resolve(v); };
     const timer = setTimeout(() => { child.kill(); finish(new Error(`${CLI_MODELS[id].label}가 ${CLI_TIMEOUT_MS / 1000}초 안에 답하지 않았어요`)); }, CLI_TIMEOUT_MS);
+    const stop = () => { child.kill(); finish(new Error(STOPPED_TEXT)); }; stopCurrent = stop;
     child.stdout.on('data', (d) => { stdout += d; if (stdout.length > AI.maxBytes * 4) { child.kill(); finish(new Error('AI 답이 너무 커요')); } });
     child.stderr.on('data', (d) => { stderr += d; if (stderr.length > 65536) stderr = stderr.slice(-65536); });
     child.on('error', (e) => finish(new Error(`${CLI_MODELS[id].label}를 실행할 수 없어요: ${e.message}`)));
@@ -156,6 +157,10 @@ function runCli(id, body) {
   });
 }
 
+// AI-BUILD-STOP-01(사용자 11-18 21:58 "중간에 멈추고서 수정할 수 있게"): 지금 도는 AI 부름 하나를 사람이 끊는다 — CLI는 자식 프로세스 끝냄, Ollama는 요청 끊음
+const STOPPED_TEXT = 'AI 부르기를 사람이 멈췄어요';
+let stopCurrent = null;
+function cancelLocalAI() { const f = stopCurrent; if (!f) return { stopped: false }; f(); return { stopped: true }; }
 function postLocalAI(body) {
   const asked = typeof body.model === 'string' ? body.model : chosenModel;
   if (Object.hasOwn(CLI_MODELS, asked)) return runCli(asked, body);
@@ -164,10 +169,12 @@ function postLocalAI(body) {
     let settled = false;
     let timer;
     let req;
+    const stop = () => finish(new Error(STOPPED_TEXT));
     const finish = (err, value) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      if (stopCurrent === stop) stopCurrent = null;
       if (req) req.destroy();
       if (err) reject(err); else resolve(value);
     };
@@ -193,6 +200,7 @@ function postLocalAI(body) {
       res.on('error', finish);
     });
     timer = setTimeout(() => finish(new Error(`Local AI timed out after ${AI.timeoutMs / 1000} s`)), AI.timeoutMs);
+    stopCurrent = stop;
     req.on('error', (err) => finish(new Error(`Local AI unavailable: ${err.message}`)));
     req.end(payload);
   });
@@ -418,7 +426,7 @@ module.exports = {
   mcpBuild, mcpUndo, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze, maxBridgeWrites,
   localModels, cliModels, setLocalModel, extractJson, CLI_MODELS,
   startAbleton, stopAbleton, abletonSet, abletonLiveWrites, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, maxNewPatch, setMaxOpener, maxRulePatch, ABLETON_PORT, MAX_BRIDGE_PORT,
-  askLocalAI, askLocalAIRoutes, askLocalAIPlan, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
+  askLocalAI, askLocalAIRoutes, askLocalAIPlan, cancelLocalAI, STOPPED_TEXT, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
   startTdPicture, stopTdPicture, tdWatch, tdView, tdPick, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, appToTd, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd, FrameParser, PICTURE, validateTdStructure,
   setLinkToken, checkHello, makePictureServer,

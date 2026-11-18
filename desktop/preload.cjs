@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   libraryWrite: json => ipcRenderer.invoke('cw:library-write', json),
   askLocalAIRoutes: payload => ipcRenderer.invoke('cw:local-ai-routes', payload),
   askLocalAIPlan: payload => ipcRenderer.invoke('cw:local-ai-plan', payload),
+  cancelLocalAI: () => ipcRenderer.invoke('cw:local-ai-cancel'), // AI-BUILD-STOP-01
   sendOsc: payload => ipcRenderer.invoke('cw:osc', payload),
   streamMotion: payload => ipcRenderer.invoke('cw:motion', payload),
   streamSignals: payload => ipcRenderer.invoke('cw:signals', payload),

@@ -1,6 +1,15 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## AI-BUILD-SHOW-01(시작 화면 '만들게 하기' — 보는 화면에서 진행·바로 띄우기·멈추기) — 가짜 모델 e2e까지 · 실제 PC 확인 전 (11-18 밤 · 가지 `claude/r7-aibuild-h`)
+- 사용자 결정(11-18 21:58, 원문 `DECISION_REQUESTS.md` CHANGE-20261118-AI-BUILD-SHOW-01): 첫 짓기는 허락 없이 화면에 띄움 · 그동안 진행을 보이고 중간에 멈춰 고칠 수 있게 · 구조 탭의 변경 검토 칸을 찾아가지 않게.
+- 한 일: `app/src/app/ai-build-progress.ts`(진행 상태) · `ai-build-overlay.tsx`/`.css`(결과 보기 한가운데 떠 있는 카드 — 새 패널 아님, 포털) · `ai-first-build.ts`(검사 통과 답을 applyProposal로 바로 넣음 · 멈추면 마지막 통과 답 · 실패는 넣지 않음) · `panels.tsx` proposePlan에 첫 짓기 갈래(같은 검사·돌려 봄·고쳐 묻기 길 — 묻기/검사/고쳐 묻기/돌려 보기 단계를 알림) · 데스크톱 `cancelLocalAI`(CLI 자식 프로세스 끝냄 · Ollama 요청 끊음, `cw:local-ai-cancel`).
+- 쓰는 AI: 짓기 역할은 이미 '사람이 안 골랐으면 Claude Code(있을 때) 먼저'(ai-models.cjs). 카드는 데스크톱이 알려 준 짓기 역할의 실제 모델 이름(Claude/GPT/로컬 AI(이름))을 보임 — 고르기 칸의 '로컬 qwen…' 글은 일반 AI 요청용 모델이라 짓기와 다를 수 있음(PC에서 사용자가 '로컬'로 본 까닭으로 추정 — 실제 PC에서 어떤 모델이 불렸는지는 확인 안 함).
+- 시험: e2e `ai-first-build.spec.ts` 5판 · 기존 `ai-build`·`ai-plan-card`·`ai-loop` 통과(검토 길 그대로) · 단위 `ai-first-build.test.ts` 3 · 데스크톱 `local-models.test.cjs`(멈추기 +1)·`ipc-parity` 통과 · 타입 0 · lint 0. 스크린샷(진행 중·띄운 뒤) 직접 확인.
+- ASSUMPTION: AI-BUILD-VIEW(카드의 '구조에서 고치기'는 App의 보기 단추를 눌러 바꿈 — App.tsx 상한 때문에 새 길을 안 더함) · 카드 자리·낱말 · 멈춘 뒤 띄우는 답은 '검사 통과(구조 맞음)'까지만 본 답(돌려 본 문제가 남았을 수 있음 — 카드에 적음).
+- 노션 'AI 변경 전에 계획 표시'와 부딪힘: 이 첫 짓기 하나만 사용자 결정 예외 · 그 밖 AI 제안은 검토 그대로.
+- 남은 것: 실제 PC 묶음에서 실제 Claude Code로 '만들게 하기' 확인 · 알림을 계속 보이게(아이폰처럼 — 사용자 '킵', 새 기능) 별도.
+
 ## WIN-MIN-01 고침(요청표 59 — 사용자 11-18 21:21 "권장대로" = 코드로) — 가지 `claude/r6-minwin-f`
 - 원인: 기본 나눔 86:14에 위 도구 줄(117px, 원리 지도 줄까지 세 줄)이 더해져 Windows 최소 창 안쪽 947×640에서 아래 칸이 64px → 패널 안쪽 26px. 펼침 줄(두 줄 42px)이 통째로 못 들어가 Windows 실측 2건(가려짐·닿을 수 없음).
 - 고침: `src/app/workspace.css` — 높이 800px 이하 창에서만 `.workspace-bottom` 바닥 112px. 86:14 기본(E4-LAYOUT-Q)과 큰 창은 그대로(fit.spec 통과).
