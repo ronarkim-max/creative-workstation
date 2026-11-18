@@ -104,6 +104,7 @@ export async function runCase(c: Case, model: string, ask: Ask, grade: CaseRepor
   const r = await planWithRepair(async (feedback) => (await ask({ instruction: c.instruction, graph, feedback: feedback !== null && variant === 'no-hints' ? stripHints(feedback) : feedback })).content, base, c.gates.maxCalls, undefined, observe)
   const last = r.attempts[r.attempts.length - 1]
   const why: string[] = []
+  if (!r.outcome.ok && !r.outcome.declined) why.push(`채점할 최종 제안이 없음 (${r.stop})`)
   if (r.calls > c.gates.maxCalls) why.push(`AI 부름 ${r.calls} > ${c.gates.maxCalls}`)
   if (r.outcome.ok) for (const code of last?.failures?.map((f) => f.code) ?? []) if (c.gates.finalMustNotContain.includes(code)) why.push(`최종 제안에 ${code}가 남음`)
   const answers = r.attempts.map((a) => a.answer).join('\n')

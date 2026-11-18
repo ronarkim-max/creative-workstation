@@ -40,6 +40,9 @@ describe('fixture 사례(같은 작품·같은 증거)', () => {
     expect(r.stop).toBe('accepted-with-problems')
     expect(r.gates.pass).toBe(false)
     expect(r.gates.why.join()).toMatch(/disconnected-output/)
+    const unavailable = await runCase(c, 'fake', async () => { throw new Error('model transport failed') }, 'loopback-fake')
+    expect(unavailable.gates.pass).toBe(false)
+    expect(table([unavailable])).toContain('채점할 최종 제안이 없음')
   })
 })
 
