@@ -196,6 +196,28 @@ export function FreePanel({ id, title, children }: { id: PanelId; title: string;
     setExpandedFrom(layoutRef.current); setZ(++topZ);
     commit({ floating: true, rect: fit({ x: 8, y: 8, width: window.innerWidth - 16, height: window.innerHeight - 16 }) });
   };
+  const [alertBottom, setAlertBottom] = useState(0)
+  useEffect(() => {
+    if (!expandedFrom) return
+    const workspace = wrapperRef.current?.closest('.workstation') ?? document.querySelector('.workstation')
+    if (!workspace) return
+    const resize = new ResizeObserver(measure)
+    function measure() {
+      const alert = workspace?.querySelector(':scope > .workspace-error[role="alert"]')
+      setAlertBottom(alert ? Math.ceil(alert.getBoundingClientRect().bottom) : 0)
+    }
+    const observe = () => {
+      resize.disconnect()
+      const alert = workspace.querySelector(':scope > .workspace-error[role="alert"]')
+      if (alert) resize.observe(alert)
+      measure()
+    }
+    const mutation = new MutationObserver(observe)
+    mutation.observe(workspace, { childList: true })
+    observe()
+    return () => { mutation.disconnect(); resize.disconnect() }
+  }, [expandedFrom])
+  const inset = expandedFrom ? Math.max(0, alertBottom + 8 - rect.y) : 0
   const handlers = (kind: Kind) => ({
     onPointerDown: begin(kind),
     onPointerMove: onMove,
@@ -212,7 +234,7 @@ export function FreePanel({ id, title, children }: { id: PanelId; title: string;
       aria-label={title}
       className={`free-panel ${floating ? 'floating' : 'docked'}${collapsed ? ' collapsed' : ''}${dragVisual ? ' dragging' : ''}`}
       data-panel-id={id}
-      style={dragVisual ? { position: 'fixed', left: dragVisual.x, top: dragVisual.y, width: dragVisual.width, height: dragVisual.height, zIndex: 100000, pointerEvents: 'none' } : floating ? { position: 'fixed', left: rect.x, top: rect.y, width: rect.width, height: rect.height, zIndex: z } : undefined}
+      style={dragVisual ? { position: 'fixed', left: dragVisual.x, top: dragVisual.y, width: dragVisual.width, height: dragVisual.height, zIndex: 100000, pointerEvents: 'none' } : floating ? { position: 'fixed', left: rect.x, top: rect.y + inset, width: rect.width, height: Math.max(1, rect.height - inset), zIndex: z } : undefined}
       onPointerDownCapture={() => {
         if (layoutRef.current.floating && z !== topZ) setZ(++topZ);
       }}

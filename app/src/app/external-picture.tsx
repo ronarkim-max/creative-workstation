@@ -117,7 +117,9 @@ const askStatusOf = (key: PictureKey): AskPictureStatus | undefined => key === '
 const pictureNotes = new Map<PictureKey, string | null>()
 const noteListeners = new Set<() => void>()
 const setPictureNote = (key: PictureKey, text: string | null) => { pictureNotes.set(key, text); noteListeners.forEach((f) => f()) }
-const subscribeNotes = (f: () => void) => { noteListeners.add(f); return () => { noteListeners.delete(f) } }
+export const subscribeNotes = (f: () => void) => { noteListeners.add(f); return () => { noteListeners.delete(f) } }
+
+export const pictureNoteOf = (key: PictureKey) => pictureNotes.get(key) ?? null
 
 function sourceFor(key: PictureKey): Source {
   const b = window.creativeConnections
@@ -141,7 +143,11 @@ function sourceFor(key: PictureKey): Source {
       const offView = tdViewStore.subscribe(send)
       const offQuality = tdQualityStore.subscribe(sendQuality)
       // TD가 (다시) 연결되면 앱이 원하는 단계·품질을 다시 알려 준다(TD는 마지막 값을 들고 있을 수 있음).
-      const offState = b?.onTdPictureState?.((state) => { linkState('td', state); if (state === 'connected') { send(); sendQuality() } else noticeRefused('TouchDesigner', state) })
+      const offState = b?.onTdPictureState?.((state) => { linkState('td', state); if (state === 'connected') { setPictureNote('td', null); send(); sendQuality() } else {
+        const reason = refusedText('TouchDesigner', state)
+        if (reason && !linkOf('td').connected) setPictureNote('td', reason)
+        noticeRefused('TouchDesigner', state)
+      } })
       return () => { offStructure?.(); offThumb?.(); offView(); offQuality(); offState?.() }
     },
   }
@@ -224,9 +230,19 @@ export function ExternalPictureLayer({ which, layer, onShowing, own = '임시 MO
       () => { if (decoding) { monitor.dropped(); return true } decoding = true; return false },
     )
     const offExtra = source.extra?.()
-    source.start()
-      .then(() => { if (alive) setStatus('waiting') })
-      .catch((e: unknown) => { if (alive) { setStatus('failed'); setError(e instanceof Error ? e.message : '알 수 없는 오류') } })
+    let retry: number | undefined
+    const start = () => {
+      void source.start!().then(() => {
+        if (alive) { setError(''); setStatus('waiting') }
+      }, (e: unknown) => {
+        if (!alive) return
+        const occupied = String(e).includes('EADDRINUSE')
+        setError(occupied ? `포트 ${source.port}을 다른 프로그램이 쓰고 있어요. 자리가 나면 자동으로 다시 연결해요.` : `포트 ${source.port}을 열 수 없어요. 그림 받기 권한을 확인해 주세요.`)
+        setStatus('failed')
+        if (occupied) retry = window.setTimeout(start, 2000)
+      })
+    }
+    start()
     let wasShowing = false, stuckSince: number | null = null, asked = false
     const ask = askStatusOf(which)
     const timer = window.setInterval(() => {
@@ -249,7 +265,7 @@ export function ExternalPictureLayer({ which, layer, onShowing, own = '임시 MO
       if (showing !== wasShowing) { wasShowing = showing; report.current?.(which, showing) }
     }, 250)
     return () => {
-      alive = false; off(); offExtra?.(); window.clearInterval(timer)
+      alive = false; window.clearTimeout(retry); off(); offExtra?.(); window.clearInterval(timer)
       if (wasShowing) report.current?.(which, false)
       void source.stop?.()
     }

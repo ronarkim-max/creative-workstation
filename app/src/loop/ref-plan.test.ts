@@ -93,6 +93,9 @@ describe('REF-ATTACH-01 근거 → 계획(앱이 숫자를 넣음)', () => {
     const { out } = plan(VARIANT_A, JSON.stringify(ans))
     expect(out.ok).toBe(true); if (!out.ok) return
     expect(code(out.ops)).toContain(`x * ${Math.round(1e4 / 0.42) / 1e4}`)
+    const measuredId = 'video-1:period:ask4-10'
+    const measured = JSON.parse(JSON.stringify(refsFor(VARIANT_A)).replaceAll('a2-period-4', measuredId))
+    expect(plan(VARIANT_A, JSON.stringify(ans).replaceAll('a2-period-4', measuredId), measured).out.ok).toBe(true)
     ans.steps[7].code = 'x * {ev:a2-period-4.nope}'
     expect(plan(VARIANT_A, JSON.stringify(ans)).out.ok).toBe(false)
   })
@@ -119,7 +122,7 @@ describe('REF-ATTACH-01 근거 → 계획(앱이 숫자를 넣음)', () => {
   it('AI에게 가는 graph 부분: 근거 id·숫자·지시·규칙(입자 색이 들어갈 값 이름까지)', () => {
     const refs = refsFor(VARIANT_A), g = refGraphSection(refs, parseDirectives(REF_PROMPT, REF_ATTACHMENTS))
     expect(g.evidence.map((e) => e.id)).toEqual(['a1-palette', 'a1-brightness', 'a2-motion-0', 'a2-period-4', 'a2-motion-4', 'a3-mod'])
-    expect(g.evidence[3]).toMatchObject({ span: '0:04–0:10', numbers: { seconds: 0.42, hz: 2.381 } })
+    expect(g.evidence[3]).toMatchObject({ allowedNodeKinds: ['osc', 'expr', 'expr-voice'], span: '0:04–0:10', numbers: { seconds: 0.42, hz: 2.381 } })
     expect(g.directives[1]).toBe('영상 1(ref.mp4) 0:04–0:10 · motion·period → 리듬')
     expect(JSON.stringify(g).length).toBeLessThan(12_000)
   })

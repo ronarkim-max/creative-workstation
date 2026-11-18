@@ -121,13 +121,16 @@ export const REF_RULES = RULES.map((r) => ({ feature: r.feature, kinds: r.kinds,
 /** 계획 graph에 넣는 참고 자료 부분 — AI가 근거 id·쓸 수 있는 규칙을 안다 */
 export function refGraphSection(refs: readonly AnalyzedRef[], directives: readonly RefDirective[]) {
   const atts = refs.map((r) => r.attachment)
-  const evidence = refs.flatMap((r) => r.status.state === 'ok' || r.status.state === 'partial' ? r.status.evidence.map((e) => ({ id: e.id, file: `${KIND_KO[r.attachment.kind]} ${r.attachment.ordinal}`, feature: e.feature, grade: e.grade, ...(e.span ? { span: fmtSpan(e.span) } : {}), summary: e.summary.slice(0, 200), numbers: evNumbers(e) })) : [])
+  const evidence = refs.flatMap((r) => r.status.state === 'ok' || r.status.state === 'partial' ? r.status.evidence.map((e) => ({ id: e.id, file: `${KIND_KO[r.attachment.kind]} ${r.attachment.ordinal}`, feature: e.feature, allowedNodeKinds: [...new Set(RULES.filter((rule) => {
+    const directive = directives.find((d) => d.attachmentId === r.attachment.id && (!d.features.length || d.features.includes(e.feature)))
+    return rule.feature === e.feature && (!directive?.medium || rule.mediums.includes(directive.medium)) && spanOverlap(directive?.span, e.span)
+  }).flatMap((rule) => rule.kinds))], grade: e.grade, ...(e.span ? { span: fmtSpan(e.span) } : {}), summary: e.summary.slice(0, 200), numbers: evNumbers(e) })) : [])
   return {
     digest: evidenceDigest(refs),
     directives: directives.map((d) => directiveLine(d, atts)),
     evidence,
     rules: REF_RULES,
-    howToUse: 'Build nodes for the request, then add top-level "uses": [{"evidence":"<id>","node":"<id or $alias>","param"?:"<param>"}] for every directive. The app writes the measured numbers into that node by the rule (do not invent numbers). In code or set values you may also write {ev:<id>.<key>} to insert a measured number (keys = evidence[].numbers). Use only listed evidence ids; respect each directive target medium and time span.',
+    howToUse: 'Build nodes for the request, then add top-level "uses": [{"evidence":"<id>","node":"<id or $alias>","param"?:"<param>"}] for every directive. The app writes the measured numbers into that node by the rule (do not invent numbers). In code or set values you may also write {ev:<id>.<key>} to insert a measured number (keys = evidence[].numbers). For uses, choose a node of one of that evidence item’s allowedNodeKinds. An empty list means skip it for uses. Use only listed evidence ids; respect each directive target medium and time span.',
   }
 }
 
@@ -152,10 +155,10 @@ export function refParse(ctx: RefContext, inner: (raw: string, base: CommandStat
     // {ev:id.key} → 잰 숫자(없는 근거·열쇠는 문제)
     const swap = (v: unknown): unknown => {
       if (typeof v === 'string') {
-        const whole = /^\{ev:([A-Za-z0-9_.-]+?)\.([A-Za-z0-9_]+)\}$/.exec(v.trim())
-        const one = (id: string, key: string): number | null => { const hit = evs.get(id); const n = hit ? evNumbers(hit.e)[key] : undefined; if (n === undefined) { failures.push({ code: 'ref-unknown-evidence', text: `{ev:${id}.${key}}: ${hit ? `그 근거에 ${key} 숫자가 없어요` : '없는 근거'}`, fix: hit ? `열쇠: ${Object.keys(evNumbers(hit.e)).join(', ')}` : `근거 id: ${[...evs.keys()].join(', ')}` }); return null } placeUses.push({ evidenceId: id, key }); return n }
+        const whole = /^\{ev:([A-Za-z0-9_:.-]+)\.([A-Za-z0-9_]+)\}$/.exec(v.trim())
+        const one = (id: string, key: string): number | null => { const hit = evs.get(id); const n = hit ? evNumbers(hit.e)[key] : undefined; if (typeof n !== 'number') { failures.push({ code: 'ref-unknown-evidence', text: `{ev:${id}.${key}}: ${hit ? `그 근거에 ${key} 숫자가 없어요` : '없는 근거'}`, fix: hit ? `열쇠: ${Object.keys(evNumbers(hit.e)).join(', ')}` : `근거 id: ${[...evs.keys()].join(', ')}` }); return null } placeUses.push({ evidenceId: id, key }); return n }
         if (whole) return one(whole[1]!, whole[2]!) ?? v
-        return v.replace(/\{ev:([A-Za-z0-9_.-]+?)\.([A-Za-z0-9_]+)\}/g, (m, id: string, key: string) => { const n = one(id, key); return n === null ? m : String(n) })
+        return v.replace(/\{ev:([A-Za-z0-9_:.-]+)\.([A-Za-z0-9_]+)\}/g, (m, id: string, key: string) => { const n = one(id, key); return n === null ? m : String(n) })
       }
       return Array.isArray(v) ? v.map(swap) : isObj(v) ? Object.fromEntries(Object.entries(v).map(([a, b]) => [a, swap(b)])) : v
     }
