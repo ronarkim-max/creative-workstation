@@ -1168,6 +1168,7 @@
   "unit src/app/win-probe.test.ts › WIN-KIT-01 win-probe frameStats: 분위수·끊김(한 장 넘게 건너뜀)·비율",
   "unit src/app/win-probe.test.ts › WIN-KIT-01 win-probe quotaProbe: 가득 채우면 앱 자동 저장 함수가 정직한 경고 · 원래 자동 저장은 그대로 · 쓰레기·시험 열쇠는 모두 지움",
   "unit src/app/win-probe.test.ts › WIN-KIT-01 win-probe quotaProbe: 넉넉하면 가득 참이 아님(경고 없음) — 저장소 부족을 흉내 못 했다고 정직히",
+  "unit src/app/win-probe.test.ts › WIN-KIT-01 win-probe reachProblems: 대상에 닿는 점이 있어야 통과하고 스크롤 뒤에도 다시 확인한다",
   "unit src/app/win-probe.test.ts › WIN-KIT-01 win-probe refreshBudget: 120Hz 화면이면 8.3ms 예산(16.7을 예산으로 잡아 끊김을 놓치지 않게)",
   "unit src/loop/adapter-caps.test.ts › PK-04 5차 writeAccess — 같은 프로그램 안에서도 값마다 다름(프로그램 종류로 정하지 않음) Blender: 물체·모디파이어 값은 씀 · 빛 단계·드라이버 값은 받기만",
   "unit src/loop/adapter-caps.test.ts › PK-04 5차 writeAccess — 같은 프로그램 안에서도 값마다 다름(프로그램 종류로 정하지 않음) Live: 장치 pN·트랙 볼륨·곡 tempo는 씀(실행 중 자동화 거절은 따로 적음) · 클립 값·마스터 뮤트·모르는 경로는 아님",
