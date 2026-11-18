@@ -135,6 +135,18 @@ describe('blend client', () => {
     expect(blendAvailability(null).state).toBe('missing')
   })
 
+  it('TRACE-01 trace: 맞춤이 끝난 장면에서만 답 · 작품·편집 기록을 바꾸지 않음 · 모르는 답·다른 노드는 null(지어내지 않음)', async () => {
+    const { store, id } = await imported()
+    const before = store.getSnapshot(), editsBefore = fake().log.filter((r) => r.type === 'edit').length
+    const obj = await blendSync.trace(id, { type: 'trace', what: 'object', object: 'Tree' })
+    expect(obj).toMatchObject({ what: 'object', trace: { object: 'Tree', rows: [{ kind: 'modifier', grade: 'structure' }] } })
+    const ab = await blendSync.trace(id, { type: 'trace', what: 'ablate', ref, only: ['node:Grid'] })
+    expect(ab).toMatchObject({ what: 'ablate', ablation: { restored: true, results: [{ id: 'node:Grid', changed: true }] } })
+    expect(store.getSnapshot()).toBe(before) // 명령 없음 — Undo 기록도 그대로
+    expect(fake().log.filter((r) => r.type === 'edit')).toHaveLength(editsBefore) // 추적은 편집을 보내지 않음
+    expect(await blendSync.trace('node-nope', { type: 'trace', what: 'object', object: 'Tree' })).toBeNull()
+    expect(await blendSync.trace(id, { type: 'trace', what: 'nope' as never, object: 'Tree' })).toBeNull()
+  })
   it('viewport: projects triangles back-to-front and picks the object under a point', () => {
     const m = { object: 'Tree', positions: [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0, 0, 0, 1], indices: [0, 2, 1, 0, 3, 2, 0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4] }
     const tris = projectMeshes([m], 360, 240)

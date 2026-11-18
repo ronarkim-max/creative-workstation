@@ -80,6 +80,14 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
         return { ...base, ok: true, type: 'evaluated', meshes: [m], measures: [{ name: 'vertex-count', object: 'Tree', value: m.positions.length / 3 }, { name: 'bbox-height', object: 'Tree', value: zs.length ? Math.max(...zs) - Math.min(...zs) : 0 }], ms: opts.evalDelayMs ?? 3 }
       }
       if (req.type === 'render') return { ...base, ok: true, type: 'rendered', out: req.out!, ms: 42 }
+      // TRACE-01: 가짜 답(모양만 — 진짜 구조·꺼 보기는 integrations/tests/test_blender_trace.py와 e2e blend-embed-real). 장면 상태는 건드리지 않음
+      if (req.type === 'trace') {
+        const t = req as unknown as { what: string; object?: string; only?: string[] }
+        if (t.what === 'object') return { ...base, ok: true, type: 'traced', what: 'object', trace: { object: t.object, type: 'MESH', visible: true, cameras: [], rows: [{ kind: 'modifier', name: 'GeometryNodes', grade: 'structure', why: '모디파이어 1번째', index: 0, modType: 'NODES', group: 'Branch' }] } }
+        if (t.what === 'ablate') return { ...base, ok: true, type: 'traced', what: 'ablate', ablation: { ref: { object: 'Tree', modifier: 'GeometryNodes', group: 'Branch' }, base: { measures: [], hash: 'fake' }, restored: true,
+          results: (t.only ?? ['node:Grid']).map((id) => ({ id, kind: 'node-mute', label: id.slice(5), onPath: true, changed: true, effects: [{ object: 'Tree', gone: true }], measures: [] })) } }
+        return { ...base, ok: false, error: 'trace.what', code: 'bad-request' }
+      }
       return { ...base, ok: true, type: 'done' }
     },
   }
