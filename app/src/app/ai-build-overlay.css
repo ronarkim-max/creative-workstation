@@ -8,3 +8,5 @@
 .ai-build-spin { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: ai-build-spin .9s linear infinite; flex: none; }
 @keyframes ai-build-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .ai-build-spin { animation: none; } }
+.ai-build-apps { margin: 6px 0; padding-left: 18px; font-size: 13px; }
+.ai-build-apps li[data-status="skipped"], .ai-build-apps li[data-status="failed"] { color: var(--muted, #aab); }

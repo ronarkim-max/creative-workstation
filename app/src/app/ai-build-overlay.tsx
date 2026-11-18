@@ -31,10 +31,12 @@ export function AIBuildOverlay({ store }: { store: DocumentStore }) {
     {s.status === 'applied' && <>
       <h2>{s.ai}가 지은 작품을 화면에 띄웠어요{s.stopped ? ' (멈춘 때까지의 답)' : ''}</h2>
       <p>{s.summary}</p>
+      {s.apps && s.apps.length > 0 && <ul className="ai-build-apps" aria-label="앱마다 지은 것">{s.apps.map((a) => <li key={a.app} data-status={a.status}><b>{a.app}</b> {a.status === 'built' ? '지었음' : a.status === 'skipped' ? '못 지음' : a.status === 'unknown' ? '됐는지 모름' : '실패'} — {a.text}</li>)}</ul>}
+      {s.mcp && <p className="muted">MCP: {s.mcp}</p>}
       <p className="muted">{s.calls}번 물음 · {secs(s.ms)}{s.problems.length ? ` · 남은 문제: ${s.problems.slice(0, 3).join(' · ')}` : ''}</p>
       <div className="ai-build-actions">
         <button className="primary" onClick={() => { toStructure(); aiBuild.close() }}>구조에서 고치기</button>
-        {revision === s.revision && store.getSnapshot().canUndo && <button onClick={() => { store.undo(); aiBuild.close() }}>실행 취소(빈 작품으로)</button>}
+        {revision === s.revision && store.getSnapshot().canUndo && <button onClick={() => { store.undo(); const out = s.undoOutside; aiBuild.close(); if (out) void out() }}>{s.undoOutside ? '실행 취소(빈 작품 · 바깥 앱에 지은 것도 지움)' : '실행 취소(빈 작품으로)'}</button>}
         <button onClick={() => aiBuild.close()}>닫기</button>
       </div>
     </>}

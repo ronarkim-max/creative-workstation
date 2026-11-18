@@ -24,7 +24,7 @@ export interface CreativeConnections {
   /** 움직임 실시간 내보내기(OSC /cw/motion). 옛 실행본에는 없을 수 있다. */
   streamMotion?(input: { target: 'touchdesigner'; value: number }): Promise<{ status: 'streamed-unconfirmed'; target: string; value: number }>
   /** 3단계: 여러 신호(채널: motion·wind·particles·fm·hesitate·sound)를 TD로 한 번에. 채널마다 주소·범위 고정. */
-  streamSignals?(input: { target: 'touchdesigner'; values: Partial<Record<'motion' | 'wind' | 'particles' | 'fm' | 'hesitate' | 'sound' | 'swarm' | 'surface', number>> }): Promise<{ status: 'streamed-unconfirmed'; target: string; count: number }>
+  streamSignals?(input: { target: 'touchdesigner' | 'max'; values: Partial<Record<'motion' | 'wind' | 'particles' | 'fm' | 'hesitate' | 'sound' | 'swarm' | 'surface', number>> }): Promise<{ status: 'streamed-unconfirmed'; target: string; count: number }>
   /** TouchDesigner와 실시간으로 잇기(2026-11-03). 옛 실행본에는 없을 수 있다. */
   startTdLink?(): Promise<{ status: 'listening' | 'already-listening'; port: number }>
   stopTdLink?(): Promise<{ status: 'stopped' | 'not-listening' }>
@@ -150,6 +150,10 @@ export interface CreativeConnections {
   blenderSet?(input: { path: string; par: string; value: number | boolean; confirm?: true; expect?: number | boolean }): Promise<ExternalResult>
   /** BACKGROUND-BUILD-01: 앱에 들어 있는 짓기 파일을 그 프로그램의 MCP로(이름만 고름 — 코드는 못 보냄) */
   /** PK-18: opId = 거래 id(같은 거래 다시 보내도 다시 짓지 않음) · unknown = 보낸 뒤 끊김/시간 초과(어디까지 됐는지 모름) */
+  /** AI-XBUILD-01: AI 짓기 TD·Max — 선언형 목록만(데스크톱이 다시 검사해 고정 틀로 MCP에 보냄) */
+  mcpBuildAI?(input: { target: 'td' | 'max'; tag: string; spec: unknown; opId?: string }): Promise<{ status: 'applied' | 'rejected' | 'unknown'; detail: string; ms?: number; varnames?: string[]; mcp?: string }>
+  mcpUndoAI?(input: { target: 'td' | 'max'; tag: string; varnames?: string[] }): Promise<{ status: 'applied' | 'rejected' | 'unknown'; detail: string }>
+  mcpReady?(): Promise<{ hub: { running: boolean; ready: boolean; lastError: string; notice: string }; uv: boolean; integrations: boolean; servers: { blender: boolean; max: boolean; td: string }; apps: { td: boolean | null; max: boolean | null } }>
   mcpBuild?(input: { build: string; opId?: string }): Promise<{ status: 'applied' | 'rejected' | 'unknown'; detail: string; ms?: number; build?: string; picture?: BuildPicture }>
   /** MCP-UNDO-01: 그 짓기가 만든 것만 통째로 지움 */
   mcpUndo?(input: { build: string; opId?: string }): Promise<{ status: 'applied' | 'rejected' | 'unknown'; detail: string; ms?: number; build?: string }>

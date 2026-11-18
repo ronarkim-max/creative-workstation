@@ -328,8 +328,8 @@ export async function blendReadAttachment(file: Blob, _a?: unknown, signal?: Abo
   return r && r.ok ? r.scene : null
 }
 
-/** 가져오기: 사람이 고른 .blend → 앱 관리 사본 → 사이드카로 읽기 → 작품에 '내장 Blender 장면' 노드 하나(한 번의 실행 취소) */
-export async function importBlendScene(storeOr: DocumentStore | (() => Promise<DocumentStore | null>), position = { x: 80, y: 1200 }, opt: { example?: string; label?: string; prepare?: (node: GraphNode & { blend: BlendSpec }, scene: BlendScene) => Op[] } = {}): Promise<{ ok: true; nodeId: NodeId; missing: string[]; unsupported: string[] } | { ok: false; why: string } | { ok: 'cancel' }> {
+/** 사본 만들기 → 사이드카로 열고 읽기 → '내장 Blender 장면' 노드(작품에는 아직 안 넣음) — 가져오기와 AI 짓기(AI-XBUILD-01)가 같이 씀 */
+export async function openBlendNode(opt: { example?: string } = {}): Promise<{ ok: true; node: GraphNode & { blend: BlendSpec }; scene: BlendScene; gen: Gen } | { ok: false; why: string } | { ok: 'cancel' }> {
   const b = blendBridge()
   if (!b?.blendImport) return { ok: false, why: '이 실행본에는 내장 Blender가 없어요(데스크톱 앱에서만)' }
   const imp = await b.blendImport(opt.example ? { example: opt.example } : undefined)
@@ -347,13 +347,31 @@ export async function importBlendScene(storeOr: DocumentStore | (() => Promise<D
   const groups = sc.objects.flatMap((o) => o.modifiers.filter((m) => m.group).map((m) => ({ ref: { object: o.name, modifier: m.name, group: m.group! }, iface: sc.groups.find((g) => g.name === m.group)?.interface ?? [] })))
   const meshObjects = sc.objects.filter((o) => o.type === 'MESH').map((o) => o.name).slice(0, 8)
   const node = blendSceneNode(id, asset, groups, meshObjects)
+  if (!isBlendNode(node)) return { ok: false, why: '장면 노드를 못 만들었어요' }
+  return { ok: true, node, scene: sc, gen }
+}
+/** AI-XBUILD-01: 방금 연(아직 작품에 없는) 장면에서 구조 편집 여러 개의 되돌리기를 차례로(앞 편집이 들어간 장면 기준 · 장면은 그대로) */
+export async function invertOnOpened(gen: Gen, edits: StructEdit[]): Promise<{ ok: true; inverses: StructEdit[] } | { ok: false; why: string }> {
+  const b = blendBridge(); if (!b?.blendRequest) return { ok: false, why: '내장 Blender가 없어요' }
+  if (!edits.length) return { ok: true, inverses: [] }
+  const r = await b.blendRequest({ type: 'invert', id: ++reqId, gen, edits })
+  if (!r.ok) return { ok: false, why: r.error }
+  if (r.type !== 'inverted' || r.inverses.length !== edits.length) return { ok: false, why: '되돌리기 답이 아니에요' }
+  return { ok: true, inverses: r.inverses }
+}
+
+/** 가져오기: 사람이 고른 .blend → 앱 관리 사본 → 사이드카로 읽기 → 작품에 '내장 Blender 장면' 노드 하나(한 번의 실행 취소) */
+export async function importBlendScene(storeOr: DocumentStore | (() => Promise<DocumentStore | null>), position = { x: 80, y: 1200 }, opt: { example?: string; label?: string; prepare?: (node: GraphNode & { blend: BlendSpec }, scene: BlendScene) => Op[] } = {}): Promise<{ ok: true; nodeId: NodeId; missing: string[]; unsupported: string[] } | { ok: false; why: string } | { ok: 'cancel' }> {
+  const o = await openBlendNode(opt.example ? { example: opt.example } : {})
+  if (o.ok !== true) return o
+  const { node, scene: sc } = o, id = node.id
   // prepare: 같은 실행 취소 한 칸에 함께 넣을 것(예제의 음악·잇기) — 진짜로 읽힌 장면을 보고 정함
   let more: Op[] = []
-  try { more = opt.prepare && isBlendNode(node) ? opt.prepare(node, sc) : [] } catch (e) { return { ok: false, why: e instanceof Error ? e.message : String(e) } }
+  try { more = opt.prepare ? opt.prepare(node, sc) : [] } catch (e) { return { ok: false, why: e instanceof Error ? e.message : String(e) } }
   // 작품을 나중에 정하는 길(예제): 장면이 진짜로 읽힌 **뒤에** 새 작품을 만든다 — 실패하면 지금 작품은 그대로
   const store = typeof storeOr === 'function' ? await storeOr() : storeOr
   if (!store) return { ok: 'cancel' }
-  const res = store.dispatch({ id: `blend-import-${id}`, label: opt.label ?? `Blender 장면 가져오기: ${imp.source.name}`, origin: 'user', ops: [{ type: 'node.add', args: { node, position } }, ...more] })
+  const res = store.dispatch({ id: `blend-import-${id}`, label: opt.label ?? `Blender 장면 가져오기: ${sc.file.name}`, origin: 'user', ops: [{ type: 'node.add', args: { node, position } }, ...more] })
   if (!res.ok) return { ok: false, why: res.error.message }
   return { ok: true, nodeId: id, missing: sc.missing, unsupported: sc.unsupported }
 }

@@ -3,16 +3,19 @@
  * 어떤 AI가 · 몇 번째 시도로 · 무엇을 하는지(묻는 중/검사/고쳐 묻는 중/돌려 보는 중) · 지난 시간을 보이고, 사람이 멈출 수 있게 한다.
  * 상태만 담는 작은 저장소(화면은 ai-build-overlay.tsx). 짓기 자체는 기존 구조 제안 길(panels.tsx proposePlan · ai-plan.ts 검사·돌려 봄)을 그대로 쓴다.
  */
-export type BuildPhase = 'asking' | 'checking' | 'repairing' | 'observing'
-export const PHASE_TEXT: Record<BuildPhase, string> = { asking: 'AI에게 묻는 중', checking: '받은 답 검사 중', repairing: '문제를 알려 주고 다시 묻는 중', observing: '지은 것을 돌려 보는 중' }
+export type BuildPhase = 'asking' | 'checking' | 'repairing' | 'observing' | 'building'
+export const PHASE_TEXT: Record<BuildPhase, string> = { asking: 'AI에게 묻는 중', checking: '받은 답 검사 중', repairing: '문제를 알려 주고 다시 묻는 중', observing: '지은 것을 돌려 보는 중', building: 'Blender·TouchDesigner·Max에 짓는 중' }
 
 export type BuildState =
   | { status: 'idle' }
   | { status: 'running'; ai: string; attempt: number; phase: BuildPhase; startedAt: number; request: string; stopping: boolean }
   /** 화면에 띄움(자동 적용) — revision: 적용 직후의 작품 판(그 뒤 사람이 고치면 '실행 취소' 단추는 숨김: Ctrl+Z는 그대로) */
-  | { status: 'applied'; ai: string; calls: number; ms: number; summary: string; revision: number; problems: string[]; stopped: boolean }
+  | { status: 'applied'; ai: string; calls: number; ms: number; summary: string; revision: number; problems: string[]; stopped: boolean
+      /** AI-XBUILD-01: 앱마다 무엇을 지었나(지었음·못 지음·됐는지 모름) · MCP 상태 한 줄 · 바깥 앱 되돌리기(카드의 실행 취소가 작품과 함께 부름) */
+      apps?: AppBuilt[]; mcp?: string; undoOutside?: () => Promise<string> }
   | { status: 'failed'; ai: string; calls: number; ms: number; reason: string; stopped: boolean }
 
+export interface AppBuilt { app: string; status: 'built' | 'skipped' | 'failed' | 'unknown'; text: string }
 let state: BuildState = { status: 'idle' }
 const subs = new Set<() => void>()
 const emit = () => subs.forEach((f) => f())

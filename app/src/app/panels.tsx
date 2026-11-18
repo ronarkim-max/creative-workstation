@@ -31,6 +31,7 @@ import { aiName, ga, setAIModel, useAIName } from './ai-name.ts'
 import { aiBuild } from './ai-build-progress.ts' // AI-BUILD-SHOW-01: 첫 짓기 진행·멈추기·바로 띄우기
 import { AIBuildOverlay } from './ai-build-overlay.tsx'
 import { buildAILabel, firstBuildApply } from './ai-first-build.ts'
+import { xReadyNow } from './ai-xbuild-run.ts'
 import { AIRouterPanel } from './ai-router-panel.tsx'
 import { AIModelsPanel } from './ai-models-panel.tsx'
 import { AICollabHost } from './ai-collab-host.tsx' // AI-COLLAB-01: 어디서든 같은 "AI와 함께" 창(문맥만 다름)
@@ -147,7 +148,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
       let evidence: EvidenceBundle | null = null, evidenceNote = ''
       if (sendEvidence) { try { evidence = aiEvidence.bundle(base.document, base.revision) } catch (e) { evidenceNote = `\n(증거 묶음을 못 만들어 빼고 보냄: ${e instanceof Error ? e.message : String(e)})` } }
       const focus = [...new Set([...(selectedId ? [selectedId] : []), ...(context ? context.targets.map((x) => x.nodeId) : [])])]
-      const req = buildRequest(base, evidence, worldNow(), webglCompiler(), focus), graph = req.graph, fitNote = fitLine(req.fit)
+      const req = buildRequest(base, evidence, worldNow(), webglCompiler(), focus, first ? xReadyNow() : undefined), graph = req.graph, fitNote = fitLine(req.fit)
       if (fitNote) evidenceNote += `\n(${fitNote})`
       let model: string | null = null, boundary: AIBoundary | null = null
       const t0 = Date.now()

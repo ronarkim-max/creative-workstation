@@ -1,0 +1,154 @@
+'use strict';
+/**
+ * AI-XBUILD-01 (사용자 2026-11-18 22:57 "맥스랑 블렌더랑 터디랑 다 연결이 된 작품" · 23:02 "MCP … 아무것도 안 쓰고 있는 것 같거든 … 쓸 수 있게"):
+ * AI 짓기의 TD·Max 부분을 사용자가 깐 MCP(TDMCP · maxmsp-mcp)로 짓는 **고정 틀**.
+ *
+ * 안전 경계(바꾸지 않음 — MCP-BUILD 원칙 "렌더러는 코드를 못 보냄"):
+ *  - 렌더러(앱 화면)·AI는 **선언형 목록**(단계 종류·이름·연결·값)만 보낸다. 여기서 다시 검사한다(렌더러를 믿지 않음).
+ *  - TD: 검사한 목록을 사람이 검토한 이 파일의 파이썬 틀에 **JSON 데이터로만** 넣어 TD MCP execute_code로 보낸다. 틀은 우리 전용 /cw_ai_<표시> 안에만 만들고
+ *    /cw_probe/out_picture 입력 하나만 바꾼다(전 입력은 저장 → 되돌리기 틀이 다시 잇고 우리 COMP만 지움). 식은 아래 좁은 문법만(앱 신호 읽기·시간·사칙·math 몇 개).
+ *  - Max: 검사한 목록을 Max MCP 구조 도구 순서(add_max_object · connect_max_objects · check_signal_safety)로 바꾼다. 물체 이름은 모두 ai_<표시>_로 시작 —
+ *    되돌리기 = 그 이름 물체만 지우기(MCP-UNDO-01, 허브 remove). 물체 종류는 정해진 목록.
+ *  - 짓는 곳은 'own'(우리 컨테이너·우리 이름 물체)만. 사람이 만든 노드·물체는 건드리지 않는다.
+ */
+
+const TAG = /^[a-z0-9]{4,16}$/;
+const NAME = /^[A-Za-z][A-Za-z0-9_]{0,40}$/;
+const SIGNALS = Object.freeze(['motion', 'wind', 'particles', 'fm', 'hesitate', 'sound', 'swarm', 'surface']);
+const MAX_SIGNAL_PORT = 7405;
+const MAX_OBJ_TYPES = Object.freeze(['flonum', 'number', 'expr', 'scale', '*', '+', '-', '/', '%', 'abs', 'mtof', 'line~', 'cycle~', 'saw~', 'rect~', 'tri~', 'noise~', 'pink~', '*~', '+~', 'lores~', 'svf~', 'onepole~', 'clip~', 'tapin~', 'tapout~', 'dac~', 'peakamp~', 'change', 't', 'i', 'f', 'comment', 'message', 'slide', 'snapshot~', 'sig~']);
+const MAX_ARG = /^[\w.$*+\-/<>=!&|()%~]{1,40}$/;
+const isObj = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+const fin = (v) => typeof v === 'number' && Number.isFinite(v);
+
+/** TD 식: 앱 신호 읽기 op('/cw_probe/<신호>')['<신호>'] · absTime.seconds|frame · 숫자 · + - * / ( ) , · math.sin|cos|tan|sqrt|fabs|exp|log|pow · min|max|abs — 그 밖은 거절 */
+function tdExprOk(expr) {
+  if (typeof expr !== 'string' || expr.length < 1 || expr.length > 300) return false;
+  const tok = /\s+|\d+(?:\.\d+)?|absTime\.(?:seconds|frame)|math\.(?:sin|cos|tan|sqrt|fabs|exp|log|pow)|op\('\/cw_probe\/(\w+)'\)\['(\w+)'\]|[-+*/(),]|\b(?:min|max|abs)\b/y;
+  let i = 0, depth = 0;
+  while (i < expr.length) {
+    tok.lastIndex = i;
+    const m = tok.exec(expr);
+    if (!m || m.index !== i || !m[0].length) return false;
+    if (m[1] !== undefined && (m[1] !== m[2] || !SIGNALS.includes(m[1]))) return false;
+    if (m[0] === '(') depth++;
+    if (m[0] === ')' && --depth < 0) return false;
+    i += m[0].length;
+  }
+  return depth === 0;
+}
+
+/** TD 짓기 목록 검사 → 깨끗한 사본(이상하면 TypeError — 아무것도 보내지 않음) */
+function validTdBuild(input) {
+  if (!isObj(input) || !Array.isArray(input.ops) || input.ops.length < 1 || input.ops.length > 24) throw new TypeError('TD build: ops 1~24');
+  const names = new Set(), ops = [];
+  for (const o of input.ops) {
+    if (!isObj(o) || typeof o.name !== 'string' || !NAME.test(o.name) || names.has(o.name)) throw new TypeError('TD build: step name');
+    if (typeof o.type !== 'string' || !/^[a-z][A-Za-z0-9]{1,40}(TOP|CHOP|SOP)$/.test(o.type)) throw new TypeError(`TD build: ${o.name} type must be a TOP/CHOP/SOP name`);
+    const inputs = Array.isArray(o.inputs) ? o.inputs : [];
+    if (inputs.length > 4 || !inputs.every((x) => typeof x === 'string' && names.has(x))) throw new TypeError(`TD build: ${o.name} inputs must name earlier steps`);
+    const pars = [];
+    for (const p of (Array.isArray(o.pars) ? o.pars : []).slice(0, 24)) {
+      if (!isObj(p) || typeof p.name !== 'string' || !/^\w{1,40}$/.test(p.name)) throw new TypeError(`TD build: ${o.name} par name`);
+      if (typeof p.expr === 'string') { if (!tdExprOk(p.expr)) throw new TypeError(`TD build: ${o.name}.${p.name} expression is not allowed`); pars.push({ name: p.name, expr: p.expr }); continue; }
+      if (!(fin(p.value) || typeof p.value === 'boolean' || (typeof p.value === 'string' && p.value.length <= 120 && !/[\\'"\n]/.test(p.value)))) throw new TypeError(`TD build: ${o.name}.${p.name} value`);
+      pars.push({ name: p.name, value: p.value });
+    }
+    names.add(o.name); ops.push({ name: o.name, type: o.type, inputs: [...inputs], pars });
+  }
+  const root = typeof input.root === 'string' ? input.root : ops[ops.length - 1].name;
+  const r = ops.find((o) => o.name === root);
+  if (!r || !/TOP$/.test(r.type)) throw new TypeError('TD build: root must be a TOP step');
+  return { ops, root };
+}
+
+/** 사람이 검토한 TD 틀 — 데이터는 JSON 글로만 들어간다(파이썬 코드로 섞이지 않음) */
+function tdBuildCode(tag, spec) {
+  if (!TAG.test(tag)) throw new TypeError('tag');
+  const data = JSON.stringify({ tag, ...spec });
+  return [
+    'import json',
+    `SPEC = json.loads(${JSON.stringify(data)})`,
+    "name = 'cw_ai_' + SPEC['tag']",
+    "out = op('/cw_probe/out_picture')",
+    "assert out is not None, '/cw_probe/out_picture가 없어요(앱 다리 예제를 먼저)'",
+    "assert op('/' + name) is None, '이미 지은 ' + name + '이 있어요 — 덮지 않아요'",
+    "comp = op('/').create(baseCOMP, name)",
+    "made, skipped = {}, []",
+    'try:',
+    "    for i, o in enumerate(SPEC['ops']):",
+    "        n = comp.create(o['type'], o['name'])",
+    '        n.nodeX, n.nodeY = 200 * i, 0',
+    "        made[o['name']] = n",
+    "    for o in SPEC['ops']:",
+    "        n = made[o['name']]",
+    "        for k, src in enumerate(o['inputs']):",
+    '            if k < len(n.inputConnectors):',
+    '                n.inputConnectors[k].connect(made[src])',
+    "        for p in o['pars']:",
+    "            par = getattr(n.par, p['name'], None)",
+    '            if par is None:',
+    "                skipped.append(o['name'] + '.' + p['name'])",
+    '                continue',
+    '            try:',
+    "                if 'expr' in p:",
+    "                    par.expr = p['expr']",
+    '                else:',
+    "                    par.val = p['value']",
+    '            except Exception as e:',
+    "                skipped.append(o['name'] + '.' + p['name'] + ' (' + str(e)[:60] + ')')",
+    "    comp.store('prev', out.inputs[0].path if out.inputs else '')",
+    "    out.inputConnectors[0].connect(made[SPEC['root']])",
+    'except Exception:',
+    '    comp.destroy()',
+    '    raise',
+    "print('CW AI build TD: ' + name + ' ' + str(len(made)) + ' steps' + (' · skipped ' + ', '.join(skipped) if skipped else ''))",
+  ].join('\n');
+}
+function tdUndoCode(tag) {
+  if (!TAG.test(tag)) throw new TypeError('tag');
+  return [
+    `name = 'cw_ai_' + ${JSON.stringify(tag)}`,
+    "comp, out = op('/' + name), op('/cw_probe/out_picture')",
+    'if comp is not None:',
+    "    prev = comp.fetch('prev', '')",
+    "    if out is not None and prev and op(prev) is not None:",
+    '        out.inputConnectors[0].connect(op(prev))',
+    '    comp.destroy()',
+    "print('CW AI build TD: removed ' + name)",
+  ].join('\n');
+}
+
+/** Max 짓기 목록 검사 → MCP 구조 도구 순서(물체 이름은 모두 ai_<표시>_) */
+function maxBuildPlan(tag, input) {
+  if (!TAG.test(tag)) throw new TypeError('tag');
+  if (!isObj(input) || !Array.isArray(input.objects) || input.objects.length < 1 || input.objects.length > 40) throw new TypeError('Max build: objects 1~40');
+  if (!SIGNALS.includes(input.listen)) throw new TypeError('Max build: listen');
+  const names = new Set(), v = (n) => `ai_${tag}_${n}`, steps = [{ tool: 'get_avoid_rect_position', args: {} }], varnames = [];
+  input.objects.forEach((o, i) => {
+    if (!isObj(o) || typeof o.name !== 'string' || !NAME.test(o.name) || names.has(o.name)) throw new TypeError('Max build: object name');
+    if (!MAX_OBJ_TYPES.includes(o.type)) throw new TypeError(`Max build: ${o.name} type not allowed`);
+    const args = Array.isArray(o.args) ? o.args : [];
+    if (args.length > 12 || !args.every((a) => fin(a) || (typeof a === 'string' && MAX_ARG.test(a)))) throw new TypeError(`Max build: ${o.name} args`);
+    names.add(o.name); varnames.push(v(o.name));
+    steps.push({ tool: 'add_max_object', args: { position: [48 + 150 * (i % 6), 260 + 60 * Math.floor(i / 6)], obj_type: o.type, varname: v(o.name), args: [...args] } });
+  });
+  const input0 = typeof input.input === 'string' && names.has(input.input) ? input.input : input.objects[0].name;
+  // 앱 → Max 신호 받기(우리가 붙임): [udpreceive 7405] → [route /cw/<신호>] → input 물체
+  varnames.unshift(v('rx'), v('route'));
+  steps.splice(1, 0,
+    { tool: 'add_max_object', args: { position: [48, 160], obj_type: 'udpreceive', varname: v('rx'), args: [MAX_SIGNAL_PORT] } },
+    { tool: 'add_max_object', args: { position: [48, 200], obj_type: 'route', varname: v('route'), args: [`/cw/${input.listen}`] } });
+  steps.push({ tool: 'connect_max_objects', args: { src_varname: v('rx'), outlet_idx: 0, dst_varname: v('route'), inlet_idx: 0 } });
+  steps.push({ tool: 'connect_max_objects', args: { src_varname: v('route'), outlet_idx: 0, dst_varname: v(input0), inlet_idx: 0 } });
+  for (const l of (Array.isArray(input.links) ? input.links : []).slice(0, 80)) {
+    if (!isObj(l) || !names.has(l.from) || !names.has(l.to)) throw new TypeError('Max build: link names');
+    const out = l.outlet ?? 0, inn = l.inlet ?? 0;
+    if (![out, inn].every((x) => Number.isInteger(x) && x >= 0 && x <= 8)) throw new TypeError('Max build: link index');
+    steps.push({ tool: 'connect_max_objects', args: { src_varname: v(l.from), outlet_idx: out, dst_varname: v(l.to), inlet_idx: inn } });
+  }
+  steps.push({ tool: 'check_signal_safety', args: {} });
+  return { steps, varnames };
+}
+
+module.exports = { tdExprOk, validTdBuild, tdBuildCode, tdUndoCode, maxBuildPlan, MAX_SIGNAL_PORT, MAX_OBJ_TYPES, SIGNALS, TAG };

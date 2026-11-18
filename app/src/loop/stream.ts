@@ -50,7 +50,7 @@ export class HesitationDetector {
 export interface MotionSink {
   streamMotion(input: { target: 'touchdesigner'; value: number }): Promise<unknown>
   /** 여러 채널을 한 번에(데스크톱 streamSignals). 없으면 3D 물체 움직임 하나만 보낼 수 있다. */
-  streamSignals?(input: { target: 'touchdesigner'; values: Partial<Record<SignalChannel, number>> }): Promise<unknown>
+  streamSignals?(input: { target: 'touchdesigner' | 'max'; values: Partial<Record<SignalChannel, number>> }): Promise<unknown>
 }
 
 export type StreamStatus =
@@ -83,6 +83,10 @@ export class MotionStreamer {
   /** 여러 채널을 보낼 수 있는지(데스크톱이 streamSignals를 줄 때). */
   get multi(): boolean { return !!this.sink?.streamSignals }
   private channelList: SignalChannel[] = ['motion']
+  /** AI-XBUILD-01: 같은 신호를 Max 쪽 포트(데스크톱 7405)로도 — AI가 Max MCP로 지은 받는 물체가 있을 때만 켬 */
+  private toMax = false
+  setAlsoMax(on: boolean): void { this.toMax = on && this.multi; for (const fn of this.listeners) fn() }
+  get alsoMax(): boolean { return this.toMax }
   getChannels = (): readonly SignalChannel[] => this.channelList
   /** 보낼 채널 고르기(하나 이상). 보내는 중이면 다음 틱부터. */
   setChannels(list: readonly SignalChannel[]): void {
@@ -114,6 +118,7 @@ export class MotionStreamer {
     this.lastSentAt = t
     this.inflight = true
     const gen = this.generation, shown = values.motion ?? Object.values(values)[0]!
+    if (this.toMax) void this.sink.streamSignals({ target: 'max', values }).catch(() => undefined) // 보내고 끝(받았는지는 모름 — TD 쪽 상태만 셈)
     this.sink.streamSignals({ target: 'touchdesigner', values }).then(() => {
       if (gen !== this.generation) return
       this.inflight = false
