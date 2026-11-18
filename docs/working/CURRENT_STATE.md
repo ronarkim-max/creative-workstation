@@ -17,6 +17,15 @@
 - 시험: 새 e2e `app/e2e/rack-see.spec.ts` 6판(1429×894 @2·1920×1080 @1·947×640 @1 × 킥·FM 베이스 랙) — 모듈 상자 밖·잘림·값 칸 스크롤·단자 이름 겹침·세로/돌아간 글씨 0, 케이블 끝 = 단자 중심 ±2px. 고치기 전 첫 실행은 6/6 실패(막대 잘림 21건 등). 기존 music-rack·music-modules e2e 통과. `music-seq-design` 1판은 이 가지에서 고치기 전 코드로도 똑같이 실패(같은 부하·같은 가지) — 이번 변경과 무관, 기준 안 바꿈. 스크린샷 직접 확인(1429×894 @2 킥 · 1920×1080 FM).
 - ASSUMPTION: 최소 폭 184px·두 열 기준 값 9개 · 케이블 불투명 0.6. 전면 개편은 요청표(디자인 승인 대기).
 - 남은 것: 실제 Windows 배율 200% 재실측 · 케이블이 다른 모듈 조작 위를 지나는 것(흐리게만 함).
+## CARDINAL-LITE-01(Cardinal 엔진을 앱 안으로 개조 — 1단계: 되는지 확인) — 네이티브 기준 수치까지 · wasm은 도구 설치 승인 대기 (11-18 밤 · 가지 `claude/r8-cardinal-p`)
+- 사용자 결정(23:10→23:11→23:12 원문 `DECISION_REQUESTS.md` CARDINAL-01): 사이드카 아님 — Cardinal 소스를 개조해 우리 시퀀서·랙 엔진으로 · GPL 받아들임(LICENSE 변경은 main 병합 전 사용자·변호사 게이트 — 요청표).
+- 한 일: `engine/cardinal-lite/`(rack_lite.hpp·rack_lite.cpp·host.cpp·build-native.sh·check.sh) — Rack 진짜 엔진 머리 위에 Fundamental VCO·VCF·VCA·ADSR·LFO·Mixer DSP를 **원본 그대로** 컴파일(위젯 위까지 잘라 넣음), 케이블 한 걸음·연결 표시·프레임 차례는 Rack Engine.cpp와 같은 뜻, 0번 모듈 = 우리 시퀀서 자리(프레임 정확 게이트·V/oct). GPL 코드는 저장소에 복사하지 않고 Cardinal 소스 경로에서 빌드.
+- 실측(`evidence/CARDINAL-20261118/`): 블록 1·128·4096 WAV **바이트 같음**(fnv1a cb38a4765277f57c) · 두 번 같음 · 네 음 V/oct ±3% · 릴리스 뒤 조용 · 60초 소리 8.33초(약 7배 실시간, 부하 12).
+- 못 한 것: wasm(클라우드에 sysroot 없음 — 설치 안 함, 요청표 '설치 승인' 줄) · pffft(bitbucket 막힘 → minBlep FFT는 직접 DFT, 수치 비교 안 함) · 앱 시퀀서와 실제 연결 · 청취 · Windows. 릴리스 26.02 Linux·Windows 바이너리는 받아 지문만 기록(묶지 않음 — 방향이 바뀜).
+- 설계: `CARDINAL_ENGINE_20261118.md`(VCV vs Cardinal 표 · 권장 설계 · 우리 34개 ↔ Cardinal 후보 · 라이선스 정리(변호사 확인 필요) · 단계 2~5).
+- ASSUMPTION: 호스트 패치 글 형식(한 줄 명령), 0번 시퀀서 모듈, 출력 ±5V → ±1, 고정 씨앗(1,2), 파라미터 스무딩 없음.
+- 읽은 원문: 사용자 23:10·23:11·23:12 원문 · Cardinal README·docs/OSC-REMOTE-CONTROL.md·docs/BUILDING.md·docs/LICENSES.md · Rack LICENSE.md · Rack src/engine/Engine.cpp(Cable_step·stepFrame·addCable·updateConnected)·Module.cpp(config·processBypass)·src/dsp/minblep.cpp · Fundamental VCA.cpp·VCO/VCF/ADSR/LFO 열거.
+- Philosophy fit: 검증된 모듈 수백 개를 가져와 고치고 우리 모듈도 같은 규칙으로 쓸 길(조사·차용·변형). 실시간 = WAV 약속을 같은 코드·블록 무관으로 확인. 기존 엔진은 안 지움. 줄인 것 없음.
 
 ## AI-BUILD-SHOW-01(시작 화면 '만들게 하기' — 보는 화면에서 진행·바로 띄우기·멈추기) — 가짜 모델 e2e까지 · 실제 PC 확인 전 (11-18 밤 · 가지 `claude/r7-aibuild-h`)
 - 사용자 결정(11-18 21:58, 원문 `DECISION_REQUESTS.md` CHANGE-20261118-AI-BUILD-SHOW-01): 첫 짓기는 허락 없이 화면에 띄움 · 그동안 진행을 보이고 중간에 멈춰 고칠 수 있게 · 구조 탭의 변경 검토 칸을 찾아가지 않게.
