@@ -319,4 +319,5 @@ export function classifyBuild(r: ExternalResult): ExternalResult {
 }
 
 /** 앱 하나에 하나(이 실행의 외부 쓰기 작업 기록) */
-export const externalTx = new ExternalTxStore(() => { try { return typeof window !== 'undefined' ? window.localStorage : null } catch { return null } })
+// 측정 도구(tools/txn-measure.ts, DOM 없는 Node)도 이 모듈을 쓰므로 window 대신 globalThis(브라우저에서는 같은 것)
+export const externalTx = new ExternalTxStore(() => { try { return (globalThis as { localStorage?: Storage }).localStorage ?? null } catch { return null } })

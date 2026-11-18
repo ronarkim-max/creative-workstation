@@ -309,6 +309,8 @@ class Sidecar:
             if op == 'set-input':
                 node = self._node(tree, e.get('node'))
                 s = self._sock(node, e.get('socket'), 'in')
+                if 'expect' in e and hasattr(s, 'default_value'):
+                    _cas(_plain_value(s.default_value), e['expect'], '%s.%s' % (node.name, s.name))
                 self._set_socket(s, e.get('value'))
                 done.append('%s.%s' % (node.name, s.name))
             elif op == 'set-interface':
@@ -319,6 +321,8 @@ class Sidecar:
                 cur = _mod_get(mod, item.identifier)
                 if cur is None:
                     raise Fail('unsupported', '이 입력은 모디파이어 값이 없음(속성 연결 등): %s' % name)
+                if 'expect' in e:
+                    _cas(_plain_value(cur), e['expect'], 'input %s' % name)
                 _mod_set(mod, item.identifier, _coerce(cur, e.get('value')))
                 done.append('input %s' % name)
             else:
@@ -703,6 +707,32 @@ class Sidecar:
             return {'id': rid if isinstance(rid, int) else -1, 'gen': gen, 'ok': False, 'error': str(f), 'code': f.code}
         except Exception as e:  # noqa: BLE001 - never die on one request
             return {'id': rid if isinstance(rid, int) else -1, 'gen': gen, 'ok': False, 'error': '%s: %s' % (type(e).__name__, e), 'code': 'blender-error'}
+
+
+def _plain_value(v):
+    '''Socket / modifier value as plain JSON (vectors and colours become lists).'''
+    if isinstance(v, (bool, int, float, str)) or v is None:
+        return v
+    try:
+        return [float(x) for x in v]
+    except TypeError:
+        return v
+
+
+def _cas(cur, expect, what):
+    '''TXN-GROUP-01: write only if the value is still what the app saw (same words as the other bridges' Q-01 CAS).
+    All edits in one request are checked before any is applied (the loop above validates first only for kinds), so a
+    CAS failure here can come after earlier edits in the same request — the host sends one value per request for CAS.'''
+    if isinstance(cur, bool) or isinstance(expect, bool):
+        ok = cur == expect
+    elif _num(cur) and _num(expect):
+        ok = abs(cur - expect) <= 1e-4 * max(1.0, abs(expect))
+    elif isinstance(cur, list) and isinstance(expect, list) and len(cur) == len(expect):
+        ok = all(_num(b) and abs(a - b) <= 1e-4 * max(1.0, abs(b)) for a, b in zip(cur, expect))
+    else:
+        ok = cur == expect
+    if not ok:
+        raise Fail('conflict', '%s changed since the app saw it (now %s, expected %s)' % (what, json.dumps(cur), json.dumps(expect)))
 
 
 def _mod_get(mod, ident):

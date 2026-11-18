@@ -1,0 +1,10150 @@
+{
+ "id": "TXN-GROUP-01",
+ "at": "2026-11-18T09:06:16.309Z",
+ "blender": "pong blend-embed-1 5.3.0",
+ "what": "여섯 프로그램 묶음 × 걸음 자리 6 × 실패 종류, 순서 2가지. 끝난 뒤 각 프로그램에서 다시 읽은 값 = 기대값(committed → 모두 바꾼 값, 그 밖 → 모두 원래 값, 사람이 바꾼 값은 사람 값)인지, 묶음 단계가 기대와 같은지(needs-person이면 사람 몫 걸음 = 사람이 바꾼 걸음).",
+ "real": {
+  "embeddedBlender": "진짜 bpy 사이드카(관리 사본)",
+  "document": "진짜 DocumentStore",
+  "bridges": "진짜 desktop/connections.cjs + 진짜 다리 스크립트 + 진짜 TCP · 프로그램은 가짜(loopback_peer 가짜 TD·가짜 bpy, 가짜 LiveAPI·가짜 Max 패치) — 실제 TD·Blender 앱·Ableton·Max 아님"
+ },
+ "total": 124,
+ "ok": 124,
+ "valuesMatch": 124,
+ "phaseAsExpected": 124,
+ "note": "ok = 값 일치 그리고 단계 기대 일치. 값이 맞는데 단계가 needs-person인 경우는 앱이 결과를 확인하지 못해(답 잃음 + 2초 안에 새 구조 없음) 사람 몫으로 남긴 것 — 덮어쓰지 않는 안전한 쪽이지만 자동 복구 완료로 세지 않음.",
+ "byKind": {
+  "commit-undo": {
+   "cases": 2,
+   "ok": 2,
+   "phases": [
+    "undone"
+   ]
+  },
+  "real-refuse": {
+   "cases": 2,
+   "ok": 2,
+   "phases": [
+    "rolled-back"
+   ]
+  },
+  "refuse": {
+   "cases": 12,
+   "ok": 12,
+   "phases": [
+    "rolled-back"
+   ]
+  },
+  "human-before": {
+   "cases": 12,
+   "ok": 12,
+   "phases": [
+    "rolled-back"
+   ]
+  },
+  "lose-applied": {
+   "cases": 12,
+   "ok": 12,
+   "phases": [
+    "committed"
+   ]
+  },
+  "lose-unsent": {
+   "cases": 12,
+   "ok": 12,
+   "phases": [
+    "rolled-back"
+   ]
+  },
+  "crash-sending": {
+   "cases": 12,
+   "ok": 12,
+   "phases": [
+    "rolled-back"
+   ]
+  },
+  "crash-in-flight": {
+   "cases": 12,
+   "ok": 12,
+   "phases": [
+    "rolled-back"
+   ]
+  },
+  "crash-rollback": {
+   "cases": 12,
+   "ok": 12,
+   "phases": [
+    "rolled-back"
+   ]
+  },
+  "human-during-rollback": {
+   "cases": 12,
+   "ok": 12,
+   "phases": [
+    "needs-person",
+    "rolled-back"
+   ]
+  },
+  "undo-human": {
+   "cases": 12,
+   "ok": 12,
+   "phases": [
+    "needs-person"
+   ]
+  },
+  "undo-lose": {
+   "cases": 12,
+   "ok": 12,
+   "phases": [
+    "undone"
+   ]
+  }
+ },
+ "failures": [],
+ "cases": [
+  {
+   "order": 0,
+   "position": 0,
+   "engine": "td",
+   "kind": "commit-undo",
+   "phase": "undone",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 127,
+   "log": [
+    {
+     "at": 1794992677084,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992677084,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992677086,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992677086,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992677087,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992677087,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992677088,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992677088,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992677098,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992677098,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992677117,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992677117,
+     "text": "묶음 실행 취소 — 모두 원래 값"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 3,
+   "engine": "max",
+   "kind": "real-refuse",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "refused",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 51,
+   "log": [
+    {
+     "at": 1794992677174,
+     "text": "Blender 다리 Subdivision levels: 됨"
+    },
+    {
+     "at": 1794992677174,
+     "text": "Live Filter Freq: 보냄"
+    },
+    {
+     "at": 1794992677175,
+     "text": "Live Filter Freq: /live/t0/d0.p1 = 0.9"
+    },
+    {
+     "at": 1794992677175,
+     "text": "Max freq: 보냄"
+    },
+    {
+     "at": 1794992677175,
+     "text": "Max freq: value 5000 is outside 20..2000; not changed"
+    },
+    {
+     "at": 1794992677176,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992677176,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992677176,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992677190,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992677190,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992677210,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992677211,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 0,
+   "engine": "td",
+   "kind": "refuse",
+   "phase": "rolled-back",
+   "states": [
+    "refused",
+    "pending",
+    "pending",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 8,
+   "log": [
+    {
+     "at": 1794992677221,
+     "text": "6걸음 묶음 시작(td·blender·live·max·embedded-blender·internal)"
+    },
+    {
+     "at": 1794992677222,
+     "text": "TD look 해상도: 보냄"
+    },
+    {
+     "at": 1794992677222,
+     "text": "TD look 해상도: 주입: 거절"
+    },
+    {
+     "at": 1794992677222,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 1,
+   "engine": "blender",
+   "kind": "refuse",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "refused",
+    "pending",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 35,
+   "log": [
+    {
+     "at": 1794992677235,
+     "text": "6걸음 묶음 시작(td·blender·live·max·embedded-blender·internal)"
+    },
+    {
+     "at": 1794992677235,
+     "text": "TD look 해상도: 보냄"
+    },
+    {
+     "at": 1794992677245,
+     "text": "TD look 해상도: 됨"
+    },
+    {
+     "at": 1794992677245,
+     "text": "Blender 다리 Subdivision levels: 보냄"
+    },
+    {
+     "at": 1794992677245,
+     "text": "Blender 다리 Subdivision levels: 주입: 거절"
+    },
+    {
+     "at": 1794992677245,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992677264,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992677264,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 2,
+   "engine": "live",
+   "kind": "refuse",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "refused",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 109,
+   "log": [
+    {
+     "at": 1794992677274,
+     "text": "6걸음 묶음 시작(td·blender·live·max·embedded-blender·internal)"
+    },
+    {
+     "at": 1794992677274,
+     "text": "TD look 해상도: 보냄"
+    },
+    {
+     "at": 1794992677282,
+     "text": "TD look 해상도: 됨"
+    },
+    {
+     "at": 1794992677282,
+     "text": "Blender 다리 Subdivision levels: 보냄"
+    },
+    {
+     "at": 1794992677294,
+     "text": "Blender 다리 Subdivision levels: 됨"
+    },
+    {
+     "at": 1794992677294,
+     "text": "Live Filter Freq: 보냄"
+    },
+    {
+     "at": 1794992677294,
+     "text": "Live Filter Freq: 주입: 거절"
+    },
+    {
+     "at": 1794992677294,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992677329,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992677329,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992677337,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992677337,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 3,
+   "engine": "max",
+   "kind": "refuse",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "refused",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 84,
+   "log": [
+    {
+     "at": 1794992677403,
+     "text": "Blender 다리 Subdivision levels: 됨"
+    },
+    {
+     "at": 1794992677403,
+     "text": "Live Filter Freq: 보냄"
+    },
+    {
+     "at": 1794992677406,
+     "text": "Live Filter Freq: /live/t0/d0.p1 = 0.9"
+    },
+    {
+     "at": 1794992677407,
+     "text": "Max freq: 보냄"
+    },
+    {
+     "at": 1794992677407,
+     "text": "Max freq: 주입: 거절"
+    },
+    {
+     "at": 1794992677407,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992677416,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992677417,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992677460,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992677460,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992677466,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992677466,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 4,
+   "engine": "embedded-blender",
+   "kind": "refuse",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "refused",
+    "pending"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 122,
+   "log": [
+    {
+     "at": 1794992677499,
+     "text": "Max freq: /max/freq = 330"
+    },
+    {
+     "at": 1794992677499,
+     "text": "내장 Blender Spread: 보냄"
+    },
+    {
+     "at": 1794992677503,
+     "text": "내장 Blender Spread: 주입: 거절"
+    },
+    {
+     "at": 1794992677504,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992677504,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992677505,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992677505,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992677505,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992677539,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992677539,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992677553,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992677553,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 5,
+   "engine": "internal",
+   "kind": "refuse",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "refused"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 81,
+   "log": [
+    {
+     "at": 1794992677648,
+     "text": "작품 Rate: 주입: 거절"
+    },
+    {
+     "at": 1794992677649,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992677653,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992677653,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992677654,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992677654,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992677654,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992677654,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992677674,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992677674,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992677686,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992677687,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 0,
+   "engine": "td",
+   "kind": "human-before",
+   "phase": "rolled-back",
+   "states": [
+    "conflict",
+    "pending",
+    "pending",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "td": 640,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 640,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 64,
+   "log": [
+    {
+     "at": 1794992677701,
+     "text": "6걸음 묶음 시작(td·blender·live·max·embedded-blender·internal)"
+    },
+    {
+     "at": 1794992677702,
+     "text": "TD look 해상도: 보냄"
+    },
+    {
+     "at": 1794992677761,
+     "text": "TD look 해상도: 그새 바뀌어 보내지 않았어요(앱이 받은 TouchDesigner 구조 기준 · 덮지 않음): /cw_probe/look.resolutionw: 앱이 본 1280 → 지금 640"
+    },
+    {
+     "at": 1794992677762,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 1,
+   "engine": "blender",
+   "kind": "human-before",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "conflict",
+    "pending",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 1,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 1,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 149,
+   "log": [
+    {
+     "at": 1794992677828,
+     "text": "6걸음 묶음 시작(td·blender·live·max·embedded-blender·internal)"
+    },
+    {
+     "at": 1794992677828,
+     "text": "TD look 해상도: 보냄"
+    },
+    {
+     "at": 1794992677845,
+     "text": "TD look 해상도: 됨"
+    },
+    {
+     "at": 1794992677845,
+     "text": "Blender 다리 Subdivision levels: 보냄"
+    },
+    {
+     "at": 1794992677897,
+     "text": "Blender 다리 Subdivision levels: 그새 바뀌어 보내지 않았어요(앱이 받은 Blender 구조 기준 · 덮지 않음): /Cube.001/Subdivision.levels: 앱이 본 2 → 지금 1"
+    },
+    {
+     "at": 1794992677898,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992677924,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992677925,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 2,
+   "engine": "live",
+   "kind": "human-before",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "conflict",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.3,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.3,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 353,
+   "log": [
+    {
+     "at": 1794992678035,
+     "text": "6걸음 묶음 시작(td·blender·live·max·embedded-blender·internal)"
+    },
+    {
+     "at": 1794992678036,
+     "text": "TD look 해상도: 보냄"
+    },
+    {
+     "at": 1794992678048,
+     "text": "TD look 해상도: 됨"
+    },
+    {
+     "at": 1794992678049,
+     "text": "Blender 다리 Subdivision levels: 보냄"
+    },
+    {
+     "at": 1794992678060,
+     "text": "Blender 다리 Subdivision levels: 됨"
+    },
+    {
+     "at": 1794992678060,
+     "text": "Live Filter Freq: 보냄"
+    },
+    {
+     "at": 1794992678306,
+     "text": "Live Filter Freq: 그새 바뀌어 보내지 않았어요(앱이 받은 Ableton 구조 기준 · 덮지 않음): /live/t0/d0.p1: 앱이 본 0.6 → 지금 0.3"
+    },
+    {
+     "at": 1794992678307,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992678316,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992678316,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992678324,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992678325,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 3,
+   "engine": "max",
+   "kind": "human-before",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "conflict",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 440,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 440,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 270,
+   "log": [
+    {
+     "at": 1794992678558,
+     "text": "Blender 다리 Subdivision levels: 됨"
+    },
+    {
+     "at": 1794992678558,
+     "text": "Live Filter Freq: 보냄"
+    },
+    {
+     "at": 1794992678559,
+     "text": "Live Filter Freq: /live/t0/d0.p1 = 0.9"
+    },
+    {
+     "at": 1794992678560,
+     "text": "Max freq: 보냄"
+    },
+    {
+     "at": 1794992678735,
+     "text": "Max freq: 그새 바뀌어 보내지 않았어요(앱이 받은 Max 구조 기준 · 덮지 않음): /max/freq.value: 앱이 본 220 → 지금 440"
+    },
+    {
+     "at": 1794992678737,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992678739,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992678740,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992678745,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992678745,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992678747,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992678748,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 4,
+   "engine": "embedded-blender",
+   "kind": "human-before",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "conflict",
+    "pending"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.25,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.25,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 133,
+   "log": [
+    {
+     "at": 1794992679030,
+     "text": "Max freq: /max/freq = 330"
+    },
+    {
+     "at": 1794992679030,
+     "text": "내장 Blender Spread: 보냄"
+    },
+    {
+     "at": 1794992679033,
+     "text": "내장 Blender Spread: input Spread changed since the app saw it (now 0.25, expected 0.5)"
+    },
+    {
+     "at": 1794992679036,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992679037,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992679037,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992679038,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992679041,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992679051,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992679053,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992679057,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992679058,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 5,
+   "engine": "internal",
+   "kind": "human-before",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "conflict"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.2
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.2
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 138,
+   "log": [
+    {
+     "at": 1794992679229,
+     "text": "작품 Rate: 작품 값이 그새 바뀜(지금 0.2)"
+    },
+    {
+     "at": 1794992679230,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992679233,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992679234,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992679235,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992679236,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992679237,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992679238,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992679244,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992679245,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992679259,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992679259,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 0,
+   "engine": "td",
+   "kind": "lose-applied",
+   "phase": "committed",
+   "states": [
+    "applied",
+    "applied",
+    "applied",
+    "applied",
+    "applied",
+    "applied"
+   ],
+   "expected": {
+    "td": 800,
+    "blender": 3,
+    "live": 0.9,
+    "max": 330,
+    "embedded-blender": 0.9,
+    "internal": 0.8
+   },
+   "actual": {
+    "td": 800,
+    "blender": 3,
+    "live": 0.9,
+    "max": 330,
+    "embedded-blender": 0.8999999761581421,
+    "internal": 0.8
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 154,
+   "log": [
+    {
+     "at": 1794992679343,
+     "text": "TD look 해상도: 답은 없었지만 관찰해 보니 됨"
+    },
+    {
+     "at": 1794992679344,
+     "text": "Blender 다리 Subdivision levels: 보냄"
+    },
+    {
+     "at": 1794992679356,
+     "text": "Blender 다리 Subdivision levels: 됨"
+    },
+    {
+     "at": 1794992679357,
+     "text": "Live Filter Freq: 보냄"
+    },
+    {
+     "at": 1794992679358,
+     "text": "Live Filter Freq: /live/t0/d0.p1 = 0.9"
+    },
+    {
+     "at": 1794992679359,
+     "text": "Max freq: 보냄"
+    },
+    {
+     "at": 1794992679360,
+     "text": "Max freq: /max/freq = 330"
+    },
+    {
+     "at": 1794992679360,
+     "text": "내장 Blender Spread: 보냄"
+    },
+    {
+     "at": 1794992679364,
+     "text": "내장 Blender Spread: 됨"
+    },
+    {
+     "at": 1794992679364,
+     "text": "작품 Rate: 보냄"
+    },
+    {
+     "at": 1794992679366,
+     "text": "작품 Rate: 됨"
+    },
+    {
+     "at": 1794992679366,
+     "text": "모든 걸음 됨"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 1,
+   "engine": "blender",
+   "kind": "lose-applied",
+   "phase": "committed",
+   "states": [
+    "applied",
+    "applied",
+    "applied",
+    "applied",
+    "applied",
+    "applied"
+   ],
+   "expected": {
+    "td": 800,
+    "blender": 3,
+    "live": 0.9,
+    "max": 330,
+    "embedded-blender": 0.9,
+    "internal": 0.8
+   },
+   "actual": {
+    "td": 800,
+    "blender": 3,
+    "live": 0.9,
+    "max": 330,
+    "embedded-blender": 0.8999999761581421,
+    "internal": 0.8
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 87,
+   "log": [
+    {
+     "at": 1794992679859,
+     "text": "TD look 해상도: 됨"
+    },
+    {
+     "at": 1794992679860,
+     "text": "Blender 다리 Subdivision levels: 보냄"
+    },
+    {
+     "at": 1794992679914,
+     "text": "Blender 다리 Subdivision levels: 답은 없었지만 관찰해 보니 됨"
+    },
+    {
+     "at": 1794992679915,
+     "text": "Live Filter Freq: 보냄"
+    },
+    {
+     "at": 1794992679917,
+     "text": "Live Filter Freq: /live/t0/d0.p1 = 0.9"
+    },
+    {
+     "at": 1794992679918,
+     "text": "Max freq: 보냄"
+    },
+    {
+     "at": 1794992679920,
+     "text": "Max freq: /max/freq = 330"
+    },
+    {
+     "at": 1794992679921,
+     "text": "내장 Blender Spread: 보냄"
+    },
+    {
+     "at": 1794992679924,
+     "text": "내장 Blender Spread: 됨"
+    },
+    {
+     "at": 1794992679925,
+     "text": "작품 Rate: 보냄"
+    },
+    {
+     "at": 1794992679927,
+     "text": "작품 Rate: 됨"
+    },
+    {
+     "at": 1794992679928,
+     "text": "모든 걸음 됨"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 2,
+   "engine": "live",
+   "kind": "lose-applied",
+   "phase": "committed",
+   "states": [
+    "applied",
+    "applied",
+    "applied",
+    "applied",
+    "applied",
+    "applied"
+   ],
+   "expected": {
+    "td": 800,
+    "blender": 3,
+    "live": 0.9,
+    "max": 330,
+    "embedded-blender": 0.9,
+    "internal": 0.8
+   },
+   "actual": {
+    "td": 800,
+    "blender": 3,
+    "live": 0.9,
+    "max": 330,
+    "embedded-blender": 0.8999999761581421,
+    "internal": 0.8
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 234,
+   "log": [
+    {
+     "at": 1794992680467,
+     "text": "TD look 해상도: 됨"
+    },
+    {
+     "at": 1794992680469,
+     "text": "Blender 다리 Subdivision levels: 보냄"
+    },
+    {
+     "at": 1794992680473,
+     "text": "Blender 다리 Subdivision levels: 됨"
+    },
+    {
+     "at": 1794992680474,
+     "text": "Live Filter Freq: 보냄"
+    },
+    {
+     "at": 1794992680639,
+     "text": "Live Filter Freq: 답은 없었지만 관찰해 보니 됨"
+    },
+    {
+     "at": 1794992680640,
+     "text": "Max freq: 보냄"
+    },
+    {
+     "at": 1794992680660,
+     "text": "Max freq: /max/freq = 330"
+    },
+    {
+     "at": 1794992680662,
+     "text": "내장 Blender Spread: 보냄"
+    },
+    {
+     "at": 1794992680675,
+     "text": "내장 Blender Spread: 됨"
+    },
+    {
+     "at": 1794992680676,
+     "text": "작품 Rate: 보냄"
+    },
+    {
+     "at": 1794992680679,
+     "text": "작품 Rate: 됨"
+    },
+    {
+     "at": 1794992680691,
+     "text": "모든 걸음 됨"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 3,
+   "engine": "max",
+   "kind": "lose-applied",
+   "phase": "committed",
+   "states": [
+    "applied",
+    "applied",
+    "applied",
+    "applied",
+    "applied",
+    "applied"
+   ],
+   "expected": {
+    "td": 800,
+    "blender": 3,
+    "live": 0.9,
+    "max": 330,
+    "embedded-blender": 0.9,
+    "internal": 0.8
+   },
+   "actual": {
+    "td": 800,
+    "blender": 3,
+    "live": 0.9,
+    "max": 330,
+    "embedded-blender": 0.8999999761581421,
+    "internal": 0.8
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 211,
+   "log": [
+    {
+     "at": 1794992680940,
+     "text": "TD look 해상도: 됨"
+    },
+    {
+     "at": 1794992680941,
+     "text": "Blender 다리 Subdivision levels: 보냄"
+    },
+    {
+     "at": 1794992680947,
+     "text": "Blender 다리 Subdivision levels: 됨"
+    },
+    {
+     "at": 1794992680948,
+     "text": "Live Filter Freq: 보냄"
+    },
+    {
+     "at": 1794992680949,
+     "text": "Live Filter Freq: /live/t0/d0.p1 = 0.9"
+    },
+    {
+     "at": 1794992680949,
+     "text": "Max freq: 보냄"
+    },
+    {
+     "at": 1794992681100,
+     "text": "Max freq: 답은 없었지만 관찰해 보니 됨"
+    },
+    {
+     "at": 1794992681101,
+     "text": "내장 Blender Spread: 보냄"
+    },
+    {
+     "at": 1794992681103,
+     "text": "내장 Blender Spread: 됨"
+    },
+    {
+     "at": 1794992681103,
+     "text": "작품 Rate: 보냄"
+    },
+    {
+     "at": 1794992681105,
+     "text": "작품 Rate: 됨"
+    },
+    {
+     "at": 1794992681107,
+     "text": "모든 걸음 됨"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 4,
+   "engine": "embedded-blender",
+   "kind": "lose-applied",
+   "phase": "committed",
+   "states": [
+    "applied",
+    "applied",
+    "applied",
+    "applied",
+    "applied",
+    "applied"
+   ],
+   "expected": {
+    "td": 800,
+    "blender": 3,
+    "live": 0.9,
+    "max": 330,
+    "embedded-blender": 0.9,
+    "internal": 0.8
+   },
+   "actual": {
+    "td": 800,
+    "blender": 3,
+    "live": 0.9,
+    "max": 330,
+    "embedded-blender": 0.8999999761581421,
+    "internal": 0.8
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 41,
+   "log": [
+    {
+     "at": 1794992681338,
+     "text": "TD look 해상도: 됨"
+    },
+    {
+     "at": 1794992681339,
+     "text": "Blender 다리 Subdivision levels: 보냄"
+    },
+    {
+     "at": 1794992681347,
+     "text": "Blender 다리 Subdivision levels: 됨"
+    },
+    {
+     "at": 1794992681348,
+     "text": "Live Filter Freq: 보냄"
+    },
+    {
+     "at": 1794992681349,
+     "text": "Live Filter Freq: /live/t0/d0.p1 = 0.9"
+    },
+    {
+     "at": 1794992681350,
+     "text": "Max freq: 보냄"
+    },
+    {
+     "at": 1794992681351,
+     "text": "Max freq: /max/freq = 330"
+    },
+    {
+     "at": 1794992681352,
+     "text": "내장 Blender Spread: 보냄"
+    },
+    {
+     "at": 1794992681359,
+     "text": "내장 Blender Spread: 답은 없었지만 관찰해 보니 됨"
+    },
+    {
+     "at": 1794992681360,
+     "text": "작품 Rate: 보냄"
+    },
+    {
+     "at": 1794992681361,
+     "text": "작품 Rate: 됨"
+    },
+    {
+     "at": 1794992681362,
+     "text": "모든 걸음 됨"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 5,
+   "engine": "internal",
+   "kind": "lose-applied",
+   "phase": "committed",
+   "states": [
+    "applied",
+    "applied",
+    "applied",
+    "applied",
+    "applied",
+    "applied"
+   ],
+   "expected": {
+    "td": 800,
+    "blender": 3,
+    "live": 0.9,
+    "max": 330,
+    "embedded-blender": 0.9,
+    "internal": 0.8
+   },
+   "actual": {
+    "td": 800,
+    "blender": 3,
+    "live": 0.9,
+    "max": 330,
+    "embedded-blender": 0.8999999761581421,
+    "internal": 0.8
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 85,
+   "log": [
+    {
+     "at": 1794992681920,
+     "text": "TD look 해상도: 됨"
+    },
+    {
+     "at": 1794992681920,
+     "text": "Blender 다리 Subdivision levels: 보냄"
+    },
+    {
+     "at": 1794992681932,
+     "text": "Blender 다리 Subdivision levels: 됨"
+    },
+    {
+     "at": 1794992681939,
+     "text": "Live Filter Freq: 보냄"
+    },
+    {
+     "at": 1794992681941,
+     "text": "Live Filter Freq: /live/t0/d0.p1 = 0.9"
+    },
+    {
+     "at": 1794992681942,
+     "text": "Max freq: 보냄"
+    },
+    {
+     "at": 1794992681948,
+     "text": "Max freq: /max/freq = 330"
+    },
+    {
+     "at": 1794992681950,
+     "text": "내장 Blender Spread: 보냄"
+    },
+    {
+     "at": 1794992681952,
+     "text": "내장 Blender Spread: 됨"
+    },
+    {
+     "at": 1794992681952,
+     "text": "작품 Rate: 보냄"
+    },
+    {
+     "at": 1794992681954,
+     "text": "작품 Rate: 답은 없었지만 관찰해 보니 됨"
+    },
+    {
+     "at": 1794992681954,
+     "text": "모든 걸음 됨"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 0,
+   "engine": "td",
+   "kind": "lose-unsent",
+   "phase": "rolled-back",
+   "states": [
+    "not-applied",
+    "pending",
+    "pending",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 4135,
+   "log": [
+    {
+     "at": 1794992682572,
+     "text": "6걸음 묶음 시작(td·blender·live·max·embedded-blender·internal)"
+    },
+    {
+     "at": 1794992682572,
+     "text": "TD look 해상도: 보냄"
+    },
+    {
+     "at": 1794992684603,
+     "text": "TD look 해상도: 답이 없음 — 됐는지 모름"
+    },
+    {
+     "at": 1794992686647,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992686649,
+     "text": "TD look 해상도: 관찰: 원래 값"
+    },
+    {
+     "at": 1794992686656,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 1,
+   "engine": "blender",
+   "kind": "lose-unsent",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "not-applied",
+    "pending",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 4113,
+   "log": [
+    {
+     "at": 1794992686762,
+     "text": "6걸음 묶음 시작(td·blender·live·max·embedded-blender·internal)"
+    },
+    {
+     "at": 1794992686764,
+     "text": "TD look 해상도: 보냄"
+    },
+    {
+     "at": 1794992686768,
+     "text": "TD look 해상도: 됨"
+    },
+    {
+     "at": 1794992686768,
+     "text": "Blender 다리 Subdivision levels: 보냄"
+    },
+    {
+     "at": 1794992688780,
+     "text": "Blender 다리 Subdivision levels: 답이 없음 — 됐는지 모름"
+    },
+    {
+     "at": 1794992690809,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992690811,
+     "text": "Blender 다리 Subdivision levels: 관찰: 원래 값"
+    },
+    {
+     "at": 1794992690813,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992690838,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992690843,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 2,
+   "engine": "live",
+   "kind": "lose-unsent",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "not-applied",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 4182,
+   "log": [
+    {
+     "at": 1794992690943,
+     "text": "TD look 해상도: 됨"
+    },
+    {
+     "at": 1794992690944,
+     "text": "Blender 다리 Subdivision levels: 보냄"
+    },
+    {
+     "at": 1794992690975,
+     "text": "Blender 다리 Subdivision levels: 됨"
+    },
+    {
+     "at": 1794992690976,
+     "text": "Live Filter Freq: 보냄"
+    },
+    {
+     "at": 1794992692999,
+     "text": "Live Filter Freq: 답이 없음 — 됐는지 모름"
+    },
+    {
+     "at": 1794992695010,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992695013,
+     "text": "Live Filter Freq: 관찰: 원래 값"
+    },
+    {
+     "at": 1794992695014,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992695046,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992695047,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992695053,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992695055,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 3,
+   "engine": "max",
+   "kind": "lose-unsent",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "not-applied",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 4388,
+   "log": [
+    {
+     "at": 1794992695186,
+     "text": "Live Filter Freq: /live/t0/d0.p1 = 0.9"
+    },
+    {
+     "at": 1794992695187,
+     "text": "Max freq: 보냄"
+    },
+    {
+     "at": 1794992697201,
+     "text": "Max freq: 답이 없음 — 됐는지 모름"
+    },
+    {
+     "at": 1794992699216,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992699224,
+     "text": "Max freq: 관찰: 원래 값"
+    },
+    {
+     "at": 1794992699225,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992699227,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992699242,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992699405,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992699406,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992699500,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992699501,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 4,
+   "engine": "embedded-blender",
+   "kind": "lose-unsent",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "not-applied",
+    "pending"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 381,
+   "log": [
+    {
+     "at": 1794992699643,
+     "text": "Max freq: /max/freq = 330"
+    },
+    {
+     "at": 1794992699643,
+     "text": "내장 Blender Spread: 보냄"
+    },
+    {
+     "at": 1794992699735,
+     "text": "내장 Blender Spread: 답이 없었고 관찰해 보니 안 됨"
+    },
+    {
+     "at": 1794992699777,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992699812,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992699828,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992699859,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992699860,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992699872,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992699874,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992699888,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992699889,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 5,
+   "engine": "internal",
+   "kind": "lose-unsent",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "not-applied"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 187,
+   "log": [
+    {
+     "at": 1794992700020,
+     "text": "작품 Rate: 답이 없었고 관찰해 보니 안 됨"
+    },
+    {
+     "at": 1794992700022,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992700024,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992700024,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992700025,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992700026,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992700027,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992700028,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992700085,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992700086,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992700104,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992700105,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 0,
+   "engine": "td",
+   "kind": "crash-sending",
+   "phase": "rolled-back",
+   "states": [
+    "not-applied",
+    "pending",
+    "pending",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 2173,
+   "log": [
+    {
+     "at": 1794992700183,
+     "text": "6걸음 묶음 시작(td·blender·live·max·embedded-blender·internal)"
+    },
+    {
+     "at": 1794992700185,
+     "text": "TD look 해상도: 보냄"
+    },
+    {
+     "at": 1794992700187,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(running) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992702235,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992702244,
+     "text": "TD look 해상도: 관찰: 원래 값"
+    },
+    {
+     "at": 1794992702245,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 0,
+   "position": 1,
+   "engine": "blender",
+   "kind": "crash-sending",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "not-applied",
+    "pending",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 2215,
+   "log": [
+    {
+     "at": 1794992702383,
+     "text": "6걸음 묶음 시작(td·blender·live·max·embedded-blender·internal)"
+    },
+    {
+     "at": 1794992702385,
+     "text": "TD look 해상도: 보냄"
+    },
+    {
+     "at": 1794992702410,
+     "text": "TD look 해상도: 됨"
+    },
+    {
+     "at": 1794992702411,
+     "text": "Blender 다리 Subdivision levels: 보냄"
+    },
+    {
+     "at": 1794992702421,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(running) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992704458,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992704517,
+     "text": "Blender 다리 Subdivision levels: 관찰: 원래 값"
+    },
+    {
+     "at": 1794992704518,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992704529,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992704529,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 0,
+   "position": 2,
+   "engine": "live",
+   "kind": "crash-sending",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "not-applied",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 2184,
+   "log": [
+    {
+     "at": 1794992704689,
+     "text": "TD look 해상도: 됨"
+    },
+    {
+     "at": 1794992704690,
+     "text": "Blender 다리 Subdivision levels: 보냄"
+    },
+    {
+     "at": 1794992704706,
+     "text": "Blender 다리 Subdivision levels: 됨"
+    },
+    {
+     "at": 1794992704706,
+     "text": "Live Filter Freq: 보냄"
+    },
+    {
+     "at": 1794992704709,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(running) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992706742,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992706745,
+     "text": "Live Filter Freq: 관찰: 원래 값"
+    },
+    {
+     "at": 1794992706745,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992706791,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992706792,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992706801,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992706802,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 0,
+   "position": 3,
+   "engine": "max",
+   "kind": "crash-sending",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "not-applied",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 2526,
+   "log": [
+    {
+     "at": 1794992706917,
+     "text": "Live Filter Freq: /live/t0/d0.p1 = 0.9"
+    },
+    {
+     "at": 1794992706920,
+     "text": "Max freq: 보냄"
+    },
+    {
+     "at": 1794992706928,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(running) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992709017,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992709060,
+     "text": "Max freq: 관찰: 원래 값"
+    },
+    {
+     "at": 1794992709073,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992709087,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992709088,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992709126,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992709128,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992709254,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992709312,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 0,
+   "position": 4,
+   "engine": "embedded-blender",
+   "kind": "crash-sending",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "not-applied",
+    "pending"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 310,
+   "log": [
+    {
+     "at": 1794992709682,
+     "text": "내장 Blender Spread: 보냄"
+    },
+    {
+     "at": 1794992709683,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(running) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992709727,
+     "text": "내장 Blender Spread: 관찰: 원래 값 그대로"
+    },
+    {
+     "at": 1794992709728,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992709732,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992709736,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992709738,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992709739,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992709755,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992709762,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992709775,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992709789,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 0,
+   "position": 5,
+   "engine": "internal",
+   "kind": "crash-sending",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "not-applied"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 347,
+   "log": [
+    {
+     "at": 1794992710019,
+     "text": "작품 Rate: 관찰: 원래 값 그대로"
+    },
+    {
+     "at": 1794992710028,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992710045,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992710046,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992710048,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992710052,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992710076,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992710093,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992710136,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992710139,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992710174,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992710179,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 0,
+   "position": 0,
+   "engine": "td",
+   "kind": "crash-in-flight",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "pending",
+    "pending",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 157,
+   "log": [
+    {
+     "at": 1794992710209,
+     "text": "6걸음 묶음 시작(td·blender·live·max·embedded-blender·internal)"
+    },
+    {
+     "at": 1794992710210,
+     "text": "TD look 해상도: 보냄"
+    },
+    {
+     "at": 1794992710256,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(running) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992710310,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992710350,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992710354,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 0,
+   "position": 1,
+   "engine": "blender",
+   "kind": "crash-in-flight",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "pending",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 228,
+   "log": [
+    {
+     "at": 1794992710381,
+     "text": "6걸음 묶음 시작(td·blender·live·max·embedded-blender·internal)"
+    },
+    {
+     "at": 1794992710382,
+     "text": "TD look 해상도: 보냄"
+    },
+    {
+     "at": 1794992710434,
+     "text": "TD look 해상도: 됨"
+    },
+    {
+     "at": 1794992710436,
+     "text": "Blender 다리 Subdivision levels: 보냄"
+    },
+    {
+     "at": 1794992710452,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(running) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992710504,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992710516,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992710519,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992710558,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992710563,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 0,
+   "position": 2,
+   "engine": "live",
+   "kind": "crash-in-flight",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 294,
+   "log": [
+    {
+     "at": 1794992710636,
+     "text": "TD look 해상도: 됨"
+    },
+    {
+     "at": 1794992710642,
+     "text": "Blender 다리 Subdivision levels: 보냄"
+    },
+    {
+     "at": 1794992710652,
+     "text": "Blender 다리 Subdivision levels: 됨"
+    },
+    {
+     "at": 1794992710661,
+     "text": "Live Filter Freq: 보냄"
+    },
+    {
+     "at": 1794992710667,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(running) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992710719,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992710724,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992710736,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992710759,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992710766,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992710796,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992710815,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 0,
+   "position": 3,
+   "engine": "max",
+   "kind": "crash-in-flight",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 279,
+   "log": [
+    {
+     "at": 1794992710989,
+     "text": "Live Filter Freq: /live/t0/d0.p1 = 0.9"
+    },
+    {
+     "at": 1794992710990,
+     "text": "Max freq: 보냄"
+    },
+    {
+     "at": 1794992711003,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(running) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992711111,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992711113,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992711116,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992711117,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992711129,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992711146,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992711148,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992711182,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992711184,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 0,
+   "position": 4,
+   "engine": "embedded-blender",
+   "kind": "crash-in-flight",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "pending"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 271,
+   "log": [
+    {
+     "at": 1794992711352,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(running) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992711371,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992711400,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992711401,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992711419,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992711420,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992711422,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992711423,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992711433,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992711434,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992711454,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992711455,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 0,
+   "position": 5,
+   "engine": "internal",
+   "kind": "crash-in-flight",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 216,
+   "log": [
+    {
+     "at": 1794992711635,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992711642,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992711674,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992711677,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992711683,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992711685,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992711689,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992711695,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992711704,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992711706,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992711715,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992711718,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 0,
+   "position": 0,
+   "engine": "td",
+   "kind": "crash-rollback",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "refused"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 168,
+   "log": [
+    {
+     "at": 1794992711832,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992711835,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992711837,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(rolling-back) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992711838,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992711840,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992711843,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992711845,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992711847,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992711876,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992711877,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992711900,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992711902,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 0,
+   "position": 1,
+   "engine": "blender",
+   "kind": "crash-rollback",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "refused"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 199,
+   "log": [
+    {
+     "at": 1794992712045,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992712048,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992712050,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992712053,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992712056,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(rolling-back) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992712058,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992712069,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992712070,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992712093,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992712095,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992712138,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992712141,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 0,
+   "position": 2,
+   "engine": "live",
+   "kind": "crash-rollback",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "refused"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 231,
+   "log": [
+    {
+     "at": 1794992712249,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992712253,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992712255,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992712258,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992712261,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992712262,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992712275,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(rolling-back) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992712278,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992712311,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992712312,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992712336,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992712338,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 0,
+   "position": 3,
+   "engine": "max",
+   "kind": "crash-rollback",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "refused"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 188,
+   "log": [
+    {
+     "at": 1794992712442,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992712455,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992712466,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992712481,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992712483,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992712486,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992712487,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992712524,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992712525,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(rolling-back) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992712527,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992712554,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992712556,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 0,
+   "position": 4,
+   "engine": "embedded-blender",
+   "kind": "crash-rollback",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "refused"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 169,
+   "log": [
+    {
+     "at": 1794992712660,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992712664,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992712666,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992712669,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992712671,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992712672,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992712674,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992712683,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992712685,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992712697,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992712707,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(rolling-back) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992712710,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 0,
+   "position": 5,
+   "engine": "internal",
+   "kind": "crash-rollback",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "refused"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 350,
+   "log": [
+    {
+     "at": 1794992713001,
+     "text": "작품 Rate: 주입: 마지막 걸음 거절"
+    },
+    {
+     "at": 1794992713007,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992713033,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992713035,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992713037,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992713038,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992713040,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992713042,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992713057,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992713059,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992713061,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992713063,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 0,
+   "position": 0,
+   "engine": "td",
+   "kind": "human-during-rollback",
+   "phase": "needs-person",
+   "states": [
+    "undo-conflict",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "refused"
+   ],
+   "expected": {
+    "td": 640,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 640,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 183,
+   "log": [
+    {
+     "at": 1794992713217,
+     "text": "작품 Rate: 주입: 마지막 걸음 거절"
+    },
+    {
+     "at": 1794992713221,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992713228,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992713229,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992713231,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992713233,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992713237,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992713238,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992713243,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992713247,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992713249,
+     "text": "TD look 해상도: 우리가 쓴 뒤 바뀜 — 덮지 않음(그새 바뀌어 보내지 않았어요(앱이 받은 TouchDesigner 구조 기준 · 덮지 않음): /cw_probe/look.resolutionw: 앱이 본 800 → 지금 640)"
+    },
+    {
+     "at": 1794992713250,
+     "text": "사람이 볼 것 1걸음: TD look 해상도(undo-conflict)"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 1,
+   "engine": "blender",
+   "kind": "human-during-rollback",
+   "phase": "needs-person",
+   "states": [
+    "undone",
+    "undo-conflict",
+    "undone",
+    "undone",
+    "undone",
+    "refused"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 1,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 1,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 227,
+   "log": [
+    {
+     "at": 1794992713507,
+     "text": "작품 Rate: 주입: 마지막 걸음 거절"
+    },
+    {
+     "at": 1794992713510,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992713513,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992713515,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992713518,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992713520,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992713522,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992713523,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992713525,
+     "text": "Blender 다리 Subdivision levels: 우리가 쓴 뒤 바뀜 — 덮지 않음(그새 바뀌어 보내지 않았어요(앱이 받은 Blender 구조 기준 · 덮지 않음): /Cube.001/Subdivision.levels: 앱이 본 3 → 지금 1)"
+    },
+    {
+     "at": 1794992713527,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992713543,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992713546,
+     "text": "사람이 볼 것 1걸음: Blender 다리 Subdivision levels(undo-conflict)"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 2,
+   "engine": "live",
+   "kind": "human-during-rollback",
+   "phase": "needs-person",
+   "states": [
+    "undone",
+    "undone",
+    "undo-conflict",
+    "undone",
+    "undone",
+    "refused"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.3,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.3,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 666,
+   "log": [
+    {
+     "at": 1794992713919,
+     "text": "작품 Rate: 주입: 마지막 걸음 거절"
+    },
+    {
+     "at": 1794992713922,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992713954,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992713957,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992714183,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992714219,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992714222,
+     "text": "Live Filter Freq: 우리가 쓴 뒤 바뀜 — 덮지 않음(그새 바뀌어 보내지 않았어요(앱이 받은 Ableton 구조 기준 · 덮지 않음): /live/t0/d0.p1: 앱이 본 0.9 → 지금 0.3)"
+    },
+    {
+     "at": 1794992714229,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992714262,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992714264,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992714296,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992714299,
+     "text": "사람이 볼 것 1걸음: Live Filter Freq(undo-conflict)"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 3,
+   "engine": "max",
+   "kind": "human-during-rollback",
+   "phase": "needs-person",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undo-conflict",
+    "undone",
+    "refused"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 440,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 440,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 364,
+   "log": [
+    {
+     "at": 1794992714732,
+     "text": "작품 Rate: 주입: 마지막 걸음 거절"
+    },
+    {
+     "at": 1794992714737,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992714740,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992714742,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992714743,
+     "text": "Max freq: 우리가 쓴 뒤 바뀜 — 덮지 않음(그새 바뀌어 보내지 않았어요(앱이 받은 Max 구조 기준 · 덮지 않음): /max/freq.value: 앱이 본 330 → 지금 440)"
+    },
+    {
+     "at": 1794992714745,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992714747,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992714755,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992714820,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992714822,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992714840,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992714842,
+     "text": "사람이 볼 것 1걸음: Max freq(undo-conflict)"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 4,
+   "engine": "embedded-blender",
+   "kind": "human-during-rollback",
+   "phase": "needs-person",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undo-conflict",
+    "refused"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.25,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.25,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 1085,
+   "log": [
+    {
+     "at": 1794992715852,
+     "text": "작품 Rate: 주입: 마지막 걸음 거절"
+    },
+    {
+     "at": 1794992715874,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992715895,
+     "text": "내장 Blender Spread: 우리가 쓴 뒤 바뀜 — 덮지 않음(input Spread changed since the app saw it (now 0.25, expected 0.9))"
+    },
+    {
+     "at": 1794992715903,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992715920,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992715921,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992715931,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992715949,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992715999,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992716000,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992716054,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992716082,
+     "text": "사람이 볼 것 1걸음: 내장 Blender Spread(undo-conflict)"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 5,
+   "engine": "internal",
+   "kind": "human-during-rollback",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "refused"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 563,
+   "log": [
+    {
+     "at": 1794992716695,
+     "text": "작품 Rate: 주입: 마지막 걸음 거절"
+    },
+    {
+     "at": 1794992716699,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992716708,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992716711,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992716716,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992716719,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992716721,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992716723,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992716735,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992716737,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992716757,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992716759,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 0,
+   "engine": "td",
+   "kind": "undo-human",
+   "phase": "needs-person",
+   "states": [
+    "undo-conflict",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone"
+   ],
+   "expected": {
+    "td": 640,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 640,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 626,
+   "log": [
+    {
+     "at": 1794992717382,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992717384,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992717400,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992717403,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992717412,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992717415,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992717418,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992717420,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992717434,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992717439,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992717454,
+     "text": "TD look 해상도: 우리가 쓴 뒤 바뀜 — 덮지 않음(그새 바뀌어 보내지 않았어요(앱이 받은 TouchDesigner 구조 기준 · 덮지 않음): /cw_probe/look.resolutionw: 앱이 본 800 → 지금 640)"
+    },
+    {
+     "at": 1794992717457,
+     "text": "사람이 볼 것 1걸음: TD look 해상도(undo-conflict)"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 1,
+   "engine": "blender",
+   "kind": "undo-human",
+   "phase": "needs-person",
+   "states": [
+    "undone",
+    "undo-conflict",
+    "undone",
+    "undone",
+    "undone",
+    "undone"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 1,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 1,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 296,
+   "log": [
+    {
+     "at": 1794992717722,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992717726,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992717745,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992717749,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992717760,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992717763,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992717765,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992717768,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992717770,
+     "text": "Blender 다리 Subdivision levels: 우리가 쓴 뒤 바뀜 — 덮지 않음(그새 바뀌어 보내지 않았어요(앱이 받은 Blender 구조 기준 · 덮지 않음): /Cube.001/Subdivision.levels: 앱이 본 3 → 지금 1)"
+    },
+    {
+     "at": 1794992717773,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992717829,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992717831,
+     "text": "사람이 볼 것 1걸음: Blender 다리 Subdivision levels(undo-conflict)"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 2,
+   "engine": "live",
+   "kind": "undo-human",
+   "phase": "needs-person",
+   "states": [
+    "undone",
+    "undone",
+    "undo-conflict",
+    "undone",
+    "undone",
+    "undone"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.3,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.3,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 302,
+   "log": [
+    {
+     "at": 1794992718032,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992718035,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992718039,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992718043,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992718047,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992718053,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992718056,
+     "text": "Live Filter Freq: 우리가 쓴 뒤 바뀜 — 덮지 않음(그새 바뀌어 보내지 않았어요(앱이 받은 Ableton 구조 기준 · 덮지 않음): /live/t0/d0.p1: 앱이 본 0.9 → 지금 0.3)"
+    },
+    {
+     "at": 1794992718059,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992718072,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992718085,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992718115,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992718118,
+     "text": "사람이 볼 것 1걸음: Live Filter Freq(undo-conflict)"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 3,
+   "engine": "max",
+   "kind": "undo-human",
+   "phase": "needs-person",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undo-conflict",
+    "undone",
+    "undone"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 440,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 440,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 360,
+   "log": [
+    {
+     "at": 1794992718509,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992718511,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992718529,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992718536,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992718539,
+     "text": "Max freq: 우리가 쓴 뒤 바뀜 — 덮지 않음(그새 바뀌어 보내지 않았어요(앱이 받은 Max 구조 기준 · 덮지 않음): /max/freq.value: 앱이 본 330 → 지금 440)"
+    },
+    {
+     "at": 1794992718542,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992718546,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992718547,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992718555,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992718558,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992718582,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992718596,
+     "text": "사람이 볼 것 1걸음: Max freq(undo-conflict)"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 4,
+   "engine": "embedded-blender",
+   "kind": "undo-human",
+   "phase": "needs-person",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undo-conflict",
+    "undone"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.25,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.25,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 476,
+   "log": [
+    {
+     "at": 1794992719125,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992719134,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992719171,
+     "text": "내장 Blender Spread: 우리가 쓴 뒤 바뀜 — 덮지 않음(input Spread changed since the app saw it (now 0.25, expected 0.9))"
+    },
+    {
+     "at": 1794992719199,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992719243,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992719246,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992719249,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992719253,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992719263,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992719266,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992719287,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992719289,
+     "text": "사람이 볼 것 1걸음: 내장 Blender Spread(undo-conflict)"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 5,
+   "engine": "internal",
+   "kind": "undo-human",
+   "phase": "needs-person",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undo-conflict"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.2
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.2
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 218,
+   "log": [
+    {
+     "at": 1794992719419,
+     "text": "작품 Rate: 우리가 쓴 뒤 바뀜 — 덮지 않음(작품 값이 그새 바뀜(지금 0.2))"
+    },
+    {
+     "at": 1794992719421,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992719433,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992719441,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992719443,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992719456,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992719471,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992719481,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992719495,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992719505,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992719526,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992719529,
+     "text": "사람이 볼 것 1걸음: 작품 Rate(undo-conflict)"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 0,
+   "engine": "td",
+   "kind": "undo-lose",
+   "phase": "undone",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 285,
+   "log": [
+    {
+     "at": 1794992719762,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992719767,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992719785,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992719788,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992719791,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992719792,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992719795,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992719796,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992719800,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992719802,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992719816,
+     "text": "TD look 해상도: 관찰: 원래 값"
+    },
+    {
+     "at": 1794992719818,
+     "text": "묶음 실행 취소 — 모두 원래 값"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 1,
+   "engine": "blender",
+   "kind": "undo-lose",
+   "phase": "undone",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 299,
+   "log": [
+    {
+     "at": 1794992719997,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992720000,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992720013,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992720015,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992720021,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992720024,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992720026,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992720028,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992720090,
+     "text": "Blender 다리 Subdivision levels: 관찰: 원래 값"
+    },
+    {
+     "at": 1794992720093,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992720102,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992720104,
+     "text": "묶음 실행 취소 — 모두 원래 값"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 2,
+   "engine": "live",
+   "kind": "undo-lose",
+   "phase": "undone",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 2453,
+   "log": [
+    {
+     "at": 1794992720306,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992720310,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992720317,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992720319,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992720323,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992720325,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992722360,
+     "text": "Live Filter Freq: 관찰: 원래 값"
+    },
+    {
+     "at": 1794992722363,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992722512,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992722514,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992722546,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992722570,
+     "text": "묶음 실행 취소 — 모두 원래 값"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 3,
+   "engine": "max",
+   "kind": "undo-lose",
+   "phase": "undone",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 1265,
+   "log": [
+    {
+     "at": 1794992723393,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992723395,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992723405,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992723408,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992723627,
+     "text": "Max freq: 관찰: 원래 값"
+    },
+    {
+     "at": 1794992723653,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992723788,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992723791,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992723815,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992723818,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992723847,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992723864,
+     "text": "묶음 실행 취소 — 모두 원래 값"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 4,
+   "engine": "embedded-blender",
+   "kind": "undo-lose",
+   "phase": "undone",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 256,
+   "log": [
+    {
+     "at": 1794992724068,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992724073,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992724088,
+     "text": "내장 Blender Spread: 관찰: 원래 값"
+    },
+    {
+     "at": 1794992724091,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992724095,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992724101,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992724103,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992724107,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992724119,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992724122,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992724135,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992724138,
+     "text": "묶음 실행 취소 — 모두 원래 값"
+    }
+   ]
+  },
+  {
+   "order": 0,
+   "position": 5,
+   "engine": "internal",
+   "kind": "undo-lose",
+   "phase": "undone",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone"
+   ],
+   "expected": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "actual": {
+    "td": 1280,
+    "blender": 2,
+    "live": 0.6,
+    "max": 220,
+    "embedded-blender": 0.5,
+    "internal": 0.5
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 244,
+   "log": [
+    {
+     "at": 1794992724296,
+     "text": "작품 Rate: 관찰: 원래 값"
+    },
+    {
+     "at": 1794992724299,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992724310,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992724312,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992724317,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992724322,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992724325,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992724327,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992724337,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992724363,
+     "text": "TD look 해상도: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992724378,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992724388,
+     "text": "묶음 실행 취소 — 모두 원래 값"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 0,
+   "engine": "internal",
+   "kind": "commit-undo",
+   "phase": "undone",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 654,
+   "log": [
+    {
+     "at": 1794992724998,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992725004,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992725020,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992725027,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992725033,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992725041,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992725069,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992725082,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992725097,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992725100,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992725111,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992725125,
+     "text": "묶음 실행 취소 — 모두 원래 값"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 2,
+   "engine": "max",
+   "kind": "real-refuse",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "refused",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 295,
+   "log": [
+    {
+     "at": 1794992725168,
+     "text": "6걸음 묶음 시작(internal·embedded-blender·max·live·blender·td)"
+    },
+    {
+     "at": 1794992725170,
+     "text": "작품 Rate: 보냄"
+    },
+    {
+     "at": 1794992725172,
+     "text": "작품 Rate: 됨"
+    },
+    {
+     "at": 1794992725188,
+     "text": "내장 Blender Spread: 보냄"
+    },
+    {
+     "at": 1794992725222,
+     "text": "내장 Blender Spread: 됨"
+    },
+    {
+     "at": 1794992725225,
+     "text": "Max freq: 보냄"
+    },
+    {
+     "at": 1794992725232,
+     "text": "Max freq: value 5000 is outside 20..2000; not changed"
+    },
+    {
+     "at": 1794992725252,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992725267,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992725277,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992725286,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992725290,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 0,
+   "engine": "internal",
+   "kind": "refuse",
+   "phase": "rolled-back",
+   "states": [
+    "refused",
+    "pending",
+    "pending",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 182,
+   "log": [
+    {
+     "at": 1794992725629,
+     "text": "6걸음 묶음 시작(internal·embedded-blender·max·live·blender·td)"
+    },
+    {
+     "at": 1794992725631,
+     "text": "작품 Rate: 보냄"
+    },
+    {
+     "at": 1794992725674,
+     "text": "작품 Rate: 주입: 거절"
+    },
+    {
+     "at": 1794992725720,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 1,
+   "engine": "embedded-blender",
+   "kind": "refuse",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "refused",
+    "pending",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 38,
+   "log": [
+    {
+     "at": 1794992725834,
+     "text": "6걸음 묶음 시작(internal·embedded-blender·max·live·blender·td)"
+    },
+    {
+     "at": 1794992725836,
+     "text": "작품 Rate: 보냄"
+    },
+    {
+     "at": 1794992725839,
+     "text": "작품 Rate: 됨"
+    },
+    {
+     "at": 1794992725845,
+     "text": "내장 Blender Spread: 보냄"
+    },
+    {
+     "at": 1794992725848,
+     "text": "내장 Blender Spread: 주입: 거절"
+    },
+    {
+     "at": 1794992725852,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992725855,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992725857,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 2,
+   "engine": "max",
+   "kind": "refuse",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "refused",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 51,
+   "log": [
+    {
+     "at": 1794992725925,
+     "text": "6걸음 묶음 시작(internal·embedded-blender·max·live·blender·td)"
+    },
+    {
+     "at": 1794992725928,
+     "text": "작품 Rate: 보냄"
+    },
+    {
+     "at": 1794992725931,
+     "text": "작품 Rate: 됨"
+    },
+    {
+     "at": 1794992725933,
+     "text": "내장 Blender Spread: 보냄"
+    },
+    {
+     "at": 1794992725940,
+     "text": "내장 Blender Spread: 됨"
+    },
+    {
+     "at": 1794992725942,
+     "text": "Max freq: 보냄"
+    },
+    {
+     "at": 1794992725952,
+     "text": "Max freq: 주입: 거절"
+    },
+    {
+     "at": 1794992725955,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992725958,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992725962,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992725965,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992725969,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 3,
+   "engine": "live",
+   "kind": "refuse",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "refused",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 64,
+   "log": [
+    {
+     "at": 1794992725993,
+     "text": "내장 Blender Spread: 됨"
+    },
+    {
+     "at": 1794992725997,
+     "text": "Max freq: 보냄"
+    },
+    {
+     "at": 1794992726001,
+     "text": "Max freq: /max/freq = 330"
+    },
+    {
+     "at": 1794992726003,
+     "text": "Live Filter Freq: 보냄"
+    },
+    {
+     "at": 1794992726008,
+     "text": "Live Filter Freq: 주입: 거절"
+    },
+    {
+     "at": 1794992726014,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992726020,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992726022,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992726025,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992726027,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992726033,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992726036,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 4,
+   "engine": "blender",
+   "kind": "refuse",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "refused",
+    "pending"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 95,
+   "log": [
+    {
+     "at": 1794992726085,
+     "text": "Live Filter Freq: /live/t0/d0.p1 = 0.9"
+    },
+    {
+     "at": 1794992726088,
+     "text": "Blender 다리 Subdivision levels: 보냄"
+    },
+    {
+     "at": 1794992726093,
+     "text": "Blender 다리 Subdivision levels: 주입: 거절"
+    },
+    {
+     "at": 1794992726097,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992726101,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992726103,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992726106,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992726109,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992726113,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992726115,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992726122,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992726128,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 5,
+   "engine": "td",
+   "kind": "refuse",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "refused"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 140,
+   "log": [
+    {
+     "at": 1794992726225,
+     "text": "TD look 해상도: 주입: 거절"
+    },
+    {
+     "at": 1794992726230,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992726241,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992726244,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992726247,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992726249,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992726251,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992726254,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992726260,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992726264,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992726268,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992726272,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 0,
+   "engine": "internal",
+   "kind": "human-before",
+   "phase": "rolled-back",
+   "states": [
+    "conflict",
+    "pending",
+    "pending",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "internal": 0.2,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.2,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 65,
+   "log": [
+    {
+     "at": 1794992726291,
+     "text": "6걸음 묶음 시작(internal·embedded-blender·max·live·blender·td)"
+    },
+    {
+     "at": 1794992726312,
+     "text": "작품 Rate: 보냄"
+    },
+    {
+     "at": 1794992726321,
+     "text": "작품 Rate: 작품 값이 그새 바뀜(지금 0.2)"
+    },
+    {
+     "at": 1794992726329,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 1,
+   "engine": "embedded-blender",
+   "kind": "human-before",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "conflict",
+    "pending",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.25,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.25,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 36,
+   "log": [
+    {
+     "at": 1794992726358,
+     "text": "6걸음 묶음 시작(internal·embedded-blender·max·live·blender·td)"
+    },
+    {
+     "at": 1794992726361,
+     "text": "작품 Rate: 보냄"
+    },
+    {
+     "at": 1794992726367,
+     "text": "작품 Rate: 됨"
+    },
+    {
+     "at": 1794992726370,
+     "text": "내장 Blender Spread: 보냄"
+    },
+    {
+     "at": 1794992726378,
+     "text": "내장 Blender Spread: input Spread changed since the app saw it (now 0.25, expected 0.5)"
+    },
+    {
+     "at": 1794992726382,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992726385,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992726387,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 2,
+   "engine": "max",
+   "kind": "human-before",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "conflict",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 440,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 440,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 521,
+   "log": [
+    {
+     "at": 1794992726399,
+     "text": "6걸음 묶음 시작(internal·embedded-blender·max·live·blender·td)"
+    },
+    {
+     "at": 1794992726401,
+     "text": "작품 Rate: 보냄"
+    },
+    {
+     "at": 1794992726410,
+     "text": "작품 Rate: 됨"
+    },
+    {
+     "at": 1794992726412,
+     "text": "내장 Blender Spread: 보냄"
+    },
+    {
+     "at": 1794992726425,
+     "text": "내장 Blender Spread: 됨"
+    },
+    {
+     "at": 1794992726427,
+     "text": "Max freq: 보냄"
+    },
+    {
+     "at": 1794992726708,
+     "text": "Max freq: 그새 바뀌어 보내지 않았어요(앱이 받은 Max 구조 기준 · 덮지 않음): /max/freq.value: 앱이 본 220 → 지금 440"
+    },
+    {
+     "at": 1794992726758,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992726843,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992726877,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992726901,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992726903,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 3,
+   "engine": "live",
+   "kind": "human-before",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "conflict",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.3,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.3,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 960,
+   "log": [
+    {
+     "at": 1794992727558,
+     "text": "내장 Blender Spread: 됨"
+    },
+    {
+     "at": 1794992727565,
+     "text": "Max freq: 보냄"
+    },
+    {
+     "at": 1794992727661,
+     "text": "Max freq: /max/freq = 330"
+    },
+    {
+     "at": 1794992727679,
+     "text": "Live Filter Freq: 보냄"
+    },
+    {
+     "at": 1794992727778,
+     "text": "Live Filter Freq: 그새 바뀌어 보내지 않았어요(앱이 받은 Ableton 구조 기준 · 덮지 않음): /live/t0/d0.p1: 앱이 본 0.6 → 지금 0.3"
+    },
+    {
+     "at": 1794992727826,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992727883,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992727892,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992728032,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992728075,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992728242,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992728245,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 4,
+   "engine": "blender",
+   "kind": "human-before",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "conflict",
+    "pending"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 1,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 1,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 711,
+   "log": [
+    {
+     "at": 1794992728524,
+     "text": "Live Filter Freq: /live/t0/d0.p1 = 0.9"
+    },
+    {
+     "at": 1794992728541,
+     "text": "Blender 다리 Subdivision levels: 보냄"
+    },
+    {
+     "at": 1794992728616,
+     "text": "Blender 다리 Subdivision levels: 그새 바뀌어 보내지 않았어요(앱이 받은 Blender 구조 기준 · 덮지 않음): /Cube.001/Subdivision.levels: 앱이 본 2 → 지금 1"
+    },
+    {
+     "at": 1794992728633,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992728728,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992728814,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992728924,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992728927,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992729035,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992729038,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992729057,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992729084,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 5,
+   "engine": "td",
+   "kind": "human-before",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "conflict"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 640
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 640
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 885,
+   "log": [
+    {
+     "at": 1794992729815,
+     "text": "TD look 해상도: 그새 바뀌어 보내지 않았어요(앱이 받은 TouchDesigner 구조 기준 · 덮지 않음): /cw_probe/look.resolutionw: 앱이 본 1280 → 지금 640"
+    },
+    {
+     "at": 1794992729833,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992729881,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992729901,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992729926,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992729952,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992729988,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992730009,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992730079,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992730081,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992730131,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992730175,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 0,
+   "engine": "internal",
+   "kind": "lose-applied",
+   "phase": "committed",
+   "states": [
+    "applied",
+    "applied",
+    "applied",
+    "applied",
+    "applied",
+    "applied"
+   ],
+   "expected": {
+    "internal": 0.8,
+    "embedded-blender": 0.9,
+    "max": 330,
+    "live": 0.9,
+    "blender": 3,
+    "td": 800
+   },
+   "actual": {
+    "internal": 0.8,
+    "embedded-blender": 0.8999999761581421,
+    "max": 330,
+    "live": 0.9,
+    "blender": 3,
+    "td": 800
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 103,
+   "log": [
+    {
+     "at": 1794992730418,
+     "text": "작품 Rate: 답은 없었지만 관찰해 보니 됨"
+    },
+    {
+     "at": 1794992730420,
+     "text": "내장 Blender Spread: 보냄"
+    },
+    {
+     "at": 1794992730424,
+     "text": "내장 Blender Spread: 됨"
+    },
+    {
+     "at": 1794992730427,
+     "text": "Max freq: 보냄"
+    },
+    {
+     "at": 1794992730430,
+     "text": "Max freq: /max/freq = 330"
+    },
+    {
+     "at": 1794992730436,
+     "text": "Live Filter Freq: 보냄"
+    },
+    {
+     "at": 1794992730441,
+     "text": "Live Filter Freq: /live/t0/d0.p1 = 0.9"
+    },
+    {
+     "at": 1794992730444,
+     "text": "Blender 다리 Subdivision levels: 보냄"
+    },
+    {
+     "at": 1794992730448,
+     "text": "Blender 다리 Subdivision levels: 됨"
+    },
+    {
+     "at": 1794992730452,
+     "text": "TD look 해상도: 보냄"
+    },
+    {
+     "at": 1794992730477,
+     "text": "TD look 해상도: 됨"
+    },
+    {
+     "at": 1794992730479,
+     "text": "모든 걸음 됨"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 1,
+   "engine": "embedded-blender",
+   "kind": "lose-applied",
+   "phase": "committed",
+   "states": [
+    "applied",
+    "applied",
+    "applied",
+    "applied",
+    "applied",
+    "applied"
+   ],
+   "expected": {
+    "internal": 0.8,
+    "embedded-blender": 0.9,
+    "max": 330,
+    "live": 0.9,
+    "blender": 3,
+    "td": 800
+   },
+   "actual": {
+    "internal": 0.8,
+    "embedded-blender": 0.8999999761581421,
+    "max": 330,
+    "live": 0.9,
+    "blender": 3,
+    "td": 800
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 1180,
+   "log": [
+    {
+     "at": 1794992732672,
+     "text": "작품 Rate: 됨"
+    },
+    {
+     "at": 1794992732703,
+     "text": "내장 Blender Spread: 보냄"
+    },
+    {
+     "at": 1794992732812,
+     "text": "내장 Blender Spread: 답은 없었지만 관찰해 보니 됨"
+    },
+    {
+     "at": 1794992732826,
+     "text": "Max freq: 보냄"
+    },
+    {
+     "at": 1794992732936,
+     "text": "Max freq: /max/freq = 330"
+    },
+    {
+     "at": 1794992732949,
+     "text": "Live Filter Freq: 보냄"
+    },
+    {
+     "at": 1794992733268,
+     "text": "Live Filter Freq: /live/t0/d0.p1 = 0.9"
+    },
+    {
+     "at": 1794992733274,
+     "text": "Blender 다리 Subdivision levels: 보냄"
+    },
+    {
+     "at": 1794992733433,
+     "text": "Blender 다리 Subdivision levels: 됨"
+    },
+    {
+     "at": 1794992733452,
+     "text": "TD look 해상도: 보냄"
+    },
+    {
+     "at": 1794992733598,
+     "text": "TD look 해상도: 됨"
+    },
+    {
+     "at": 1794992733610,
+     "text": "모든 걸음 됨"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 2,
+   "engine": "max",
+   "kind": "lose-applied",
+   "phase": "committed",
+   "states": [
+    "applied",
+    "applied",
+    "applied",
+    "applied",
+    "applied",
+    "applied"
+   ],
+   "expected": {
+    "internal": 0.8,
+    "embedded-blender": 0.9,
+    "max": 330,
+    "live": 0.9,
+    "blender": 3,
+    "td": 800
+   },
+   "actual": {
+    "internal": 0.8,
+    "embedded-blender": 0.8999999761581421,
+    "max": 330,
+    "live": 0.9,
+    "blender": 3,
+    "td": 800
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 496,
+   "log": [
+    {
+     "at": 1794992734888,
+     "text": "작품 Rate: 됨"
+    },
+    {
+     "at": 1794992734908,
+     "text": "내장 Blender Spread: 보냄"
+    },
+    {
+     "at": 1794992734948,
+     "text": "내장 Blender Spread: 됨"
+    },
+    {
+     "at": 1794992734953,
+     "text": "Max freq: 보냄"
+    },
+    {
+     "at": 1794992735028,
+     "text": "Max freq: 답은 없었지만 관찰해 보니 됨"
+    },
+    {
+     "at": 1794992735093,
+     "text": "Live Filter Freq: 보냄"
+    },
+    {
+     "at": 1794992735136,
+     "text": "Live Filter Freq: /live/t0/d0.p1 = 0.9"
+    },
+    {
+     "at": 1794992735144,
+     "text": "Blender 다리 Subdivision levels: 보냄"
+    },
+    {
+     "at": 1794992735251,
+     "text": "Blender 다리 Subdivision levels: 됨"
+    },
+    {
+     "at": 1794992735269,
+     "text": "TD look 해상도: 보냄"
+    },
+    {
+     "at": 1794992735296,
+     "text": "TD look 해상도: 됨"
+    },
+    {
+     "at": 1794992735309,
+     "text": "모든 걸음 됨"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 3,
+   "engine": "live",
+   "kind": "lose-applied",
+   "phase": "committed",
+   "states": [
+    "applied",
+    "applied",
+    "applied",
+    "applied",
+    "applied",
+    "applied"
+   ],
+   "expected": {
+    "internal": 0.8,
+    "embedded-blender": 0.9,
+    "max": 330,
+    "live": 0.9,
+    "blender": 3,
+    "td": 800
+   },
+   "actual": {
+    "internal": 0.8,
+    "embedded-blender": 0.8999999761581421,
+    "max": 330,
+    "live": 0.9,
+    "blender": 3,
+    "td": 800
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 278,
+   "log": [
+    {
+     "at": 1794992736024,
+     "text": "작품 Rate: 됨"
+    },
+    {
+     "at": 1794992736030,
+     "text": "내장 Blender Spread: 보냄"
+    },
+    {
+     "at": 1794992736036,
+     "text": "내장 Blender Spread: 됨"
+    },
+    {
+     "at": 1794992736038,
+     "text": "Max freq: 보냄"
+    },
+    {
+     "at": 1794992736096,
+     "text": "Max freq: /max/freq = 330"
+    },
+    {
+     "at": 1794992736106,
+     "text": "Live Filter Freq: 보냄"
+    },
+    {
+     "at": 1794992736189,
+     "text": "Live Filter Freq: 답은 없었지만 관찰해 보니 됨"
+    },
+    {
+     "at": 1794992736192,
+     "text": "Blender 다리 Subdivision levels: 보냄"
+    },
+    {
+     "at": 1794992736204,
+     "text": "Blender 다리 Subdivision levels: 됨"
+    },
+    {
+     "at": 1794992736206,
+     "text": "TD look 해상도: 보냄"
+    },
+    {
+     "at": 1794992736235,
+     "text": "TD look 해상도: 됨"
+    },
+    {
+     "at": 1794992736238,
+     "text": "모든 걸음 됨"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 4,
+   "engine": "blender",
+   "kind": "lose-applied",
+   "phase": "committed",
+   "states": [
+    "applied",
+    "applied",
+    "applied",
+    "applied",
+    "applied",
+    "applied"
+   ],
+   "expected": {
+    "internal": 0.8,
+    "embedded-blender": 0.9,
+    "max": 330,
+    "live": 0.9,
+    "blender": 3,
+    "td": 800
+   },
+   "actual": {
+    "internal": 0.8,
+    "embedded-blender": 0.8999999761581421,
+    "max": 330,
+    "live": 0.9,
+    "blender": 3,
+    "td": 800
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 187,
+   "log": [
+    {
+     "at": 1794992736923,
+     "text": "작품 Rate: 됨"
+    },
+    {
+     "at": 1794992736926,
+     "text": "내장 Blender Spread: 보냄"
+    },
+    {
+     "at": 1794992736932,
+     "text": "내장 Blender Spread: 됨"
+    },
+    {
+     "at": 1794992736934,
+     "text": "Max freq: 보냄"
+    },
+    {
+     "at": 1794992736936,
+     "text": "Max freq: /max/freq = 330"
+    },
+    {
+     "at": 1794992736938,
+     "text": "Live Filter Freq: 보냄"
+    },
+    {
+     "at": 1794992736941,
+     "text": "Live Filter Freq: /live/t0/d0.p1 = 0.9"
+    },
+    {
+     "at": 1794992736944,
+     "text": "Blender 다리 Subdivision levels: 보냄"
+    },
+    {
+     "at": 1794992737002,
+     "text": "Blender 다리 Subdivision levels: 답은 없었지만 관찰해 보니 됨"
+    },
+    {
+     "at": 1794992737026,
+     "text": "TD look 해상도: 보냄"
+    },
+    {
+     "at": 1794992737059,
+     "text": "TD look 해상도: 됨"
+    },
+    {
+     "at": 1794992737081,
+     "text": "모든 걸음 됨"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 5,
+   "engine": "td",
+   "kind": "lose-applied",
+   "phase": "committed",
+   "states": [
+    "applied",
+    "applied",
+    "applied",
+    "applied",
+    "applied",
+    "applied"
+   ],
+   "expected": {
+    "internal": 0.8,
+    "embedded-blender": 0.9,
+    "max": 330,
+    "live": 0.9,
+    "blender": 3,
+    "td": 800
+   },
+   "actual": {
+    "internal": 0.8,
+    "embedded-blender": 0.8999999761581421,
+    "max": 330,
+    "live": 0.9,
+    "blender": 3,
+    "td": 800
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 175,
+   "log": [
+    {
+     "at": 1794992737485,
+     "text": "작품 Rate: 됨"
+    },
+    {
+     "at": 1794992737491,
+     "text": "내장 Blender Spread: 보냄"
+    },
+    {
+     "at": 1794992737505,
+     "text": "내장 Blender Spread: 됨"
+    },
+    {
+     "at": 1794992737510,
+     "text": "Max freq: 보냄"
+    },
+    {
+     "at": 1794992737561,
+     "text": "Max freq: /max/freq = 330"
+    },
+    {
+     "at": 1794992737564,
+     "text": "Live Filter Freq: 보냄"
+    },
+    {
+     "at": 1794992737577,
+     "text": "Live Filter Freq: /live/t0/d0.p1 = 0.9"
+    },
+    {
+     "at": 1794992737584,
+     "text": "Blender 다리 Subdivision levels: 보냄"
+    },
+    {
+     "at": 1794992737594,
+     "text": "Blender 다리 Subdivision levels: 됨"
+    },
+    {
+     "at": 1794992737601,
+     "text": "TD look 해상도: 보냄"
+    },
+    {
+     "at": 1794992737620,
+     "text": "TD look 해상도: 답은 없었지만 관찰해 보니 됨"
+    },
+    {
+     "at": 1794992737624,
+     "text": "모든 걸음 됨"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 0,
+   "engine": "internal",
+   "kind": "lose-unsent",
+   "phase": "rolled-back",
+   "states": [
+    "not-applied",
+    "pending",
+    "pending",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 15,
+   "log": [
+    {
+     "at": 1794992738038,
+     "text": "6걸음 묶음 시작(internal·embedded-blender·max·live·blender·td)"
+    },
+    {
+     "at": 1794992738041,
+     "text": "작품 Rate: 보냄"
+    },
+    {
+     "at": 1794992738043,
+     "text": "작품 Rate: 답이 없었고 관찰해 보니 안 됨"
+    },
+    {
+     "at": 1794992738048,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 1,
+   "engine": "embedded-blender",
+   "kind": "lose-unsent",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "not-applied",
+    "pending",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 89,
+   "log": [
+    {
+     "at": 1794992738076,
+     "text": "6걸음 묶음 시작(internal·embedded-blender·max·live·blender·td)"
+    },
+    {
+     "at": 1794992738083,
+     "text": "작품 Rate: 보냄"
+    },
+    {
+     "at": 1794992738087,
+     "text": "작품 Rate: 됨"
+    },
+    {
+     "at": 1794992738097,
+     "text": "내장 Blender Spread: 보냄"
+    },
+    {
+     "at": 1794992738134,
+     "text": "내장 Blender Spread: 답이 없었고 관찰해 보니 안 됨"
+    },
+    {
+     "at": 1794992738144,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992738153,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992738155,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 2,
+   "engine": "max",
+   "kind": "lose-unsent",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "not-applied",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 4109,
+   "log": [
+    {
+     "at": 1794992738172,
+     "text": "작품 Rate: 됨"
+    },
+    {
+     "at": 1794992738174,
+     "text": "내장 Blender Spread: 보냄"
+    },
+    {
+     "at": 1794992738179,
+     "text": "내장 Blender Spread: 됨"
+    },
+    {
+     "at": 1794992738181,
+     "text": "Max freq: 보냄"
+    },
+    {
+     "at": 1794992740199,
+     "text": "Max freq: 답이 없음 — 됐는지 모름"
+    },
+    {
+     "at": 1794992742244,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992742250,
+     "text": "Max freq: 관찰: 원래 값"
+    },
+    {
+     "at": 1794992742253,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992742260,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992742263,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992742266,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992742271,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 3,
+   "engine": "live",
+   "kind": "lose-unsent",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "not-applied",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 4411,
+   "log": [
+    {
+     "at": 1794992742301,
+     "text": "Max freq: /max/freq = 330"
+    },
+    {
+     "at": 1794992742304,
+     "text": "Live Filter Freq: 보냄"
+    },
+    {
+     "at": 1794992744314,
+     "text": "Live Filter Freq: 답이 없음 — 됐는지 모름"
+    },
+    {
+     "at": 1794992746380,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992746383,
+     "text": "Live Filter Freq: 관찰: 원래 값"
+    },
+    {
+     "at": 1794992746386,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992746433,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992746449,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992746501,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992746512,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992746528,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992746540,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 4,
+   "engine": "blender",
+   "kind": "lose-unsent",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "not-applied",
+    "pending"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 4345,
+   "log": [
+    {
+     "at": 1794992748878,
+     "text": "Blender 다리 Subdivision levels: 답이 없음 — 됐는지 모름"
+    },
+    {
+     "at": 1794992750919,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992750922,
+     "text": "Blender 다리 Subdivision levels: 관찰: 원래 값"
+    },
+    {
+     "at": 1794992750943,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992751072,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992751085,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992751090,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992751093,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992751097,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992751099,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992751104,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992751106,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 5,
+   "engine": "td",
+   "kind": "lose-unsent",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "not-applied"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 4708,
+   "log": [
+    {
+     "at": 1794992755447,
+     "text": "TD look 해상도: 관찰: 원래 값"
+    },
+    {
+     "at": 1794992755465,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992755601,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992755604,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992755614,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992755623,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992755691,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992755694,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992755724,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992755729,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992755752,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992755756,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 0,
+   "engine": "internal",
+   "kind": "crash-sending",
+   "phase": "rolled-back",
+   "states": [
+    "not-applied",
+    "pending",
+    "pending",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 16,
+   "log": [
+    {
+     "at": 1794992755871,
+     "text": "6걸음 묶음 시작(internal·embedded-blender·max·live·blender·td)"
+    },
+    {
+     "at": 1794992755873,
+     "text": "작품 Rate: 보냄"
+    },
+    {
+     "at": 1794992755876,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(running) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992755880,
+     "text": "작품 Rate: 관찰: 원래 값 그대로"
+    },
+    {
+     "at": 1794992755881,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 1,
+   "position": 1,
+   "engine": "embedded-blender",
+   "kind": "crash-sending",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "not-applied",
+    "pending",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 41,
+   "log": [
+    {
+     "at": 1794992755890,
+     "text": "6걸음 묶음 시작(internal·embedded-blender·max·live·blender·td)"
+    },
+    {
+     "at": 1794992755891,
+     "text": "작품 Rate: 보냄"
+    },
+    {
+     "at": 1794992755895,
+     "text": "작품 Rate: 됨"
+    },
+    {
+     "at": 1794992755897,
+     "text": "내장 Blender Spread: 보냄"
+    },
+    {
+     "at": 1794992755900,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(running) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992755904,
+     "text": "내장 Blender Spread: 관찰: 원래 값 그대로"
+    },
+    {
+     "at": 1794992755906,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992755909,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992755914,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 1,
+   "position": 2,
+   "engine": "max",
+   "kind": "crash-sending",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "not-applied",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 2146,
+   "log": [
+    {
+     "at": 1794992755940,
+     "text": "작품 Rate: 됨"
+    },
+    {
+     "at": 1794992755942,
+     "text": "내장 Blender Spread: 보냄"
+    },
+    {
+     "at": 1794992755949,
+     "text": "내장 Blender Spread: 됨"
+    },
+    {
+     "at": 1794992755962,
+     "text": "Max freq: 보냄"
+    },
+    {
+     "at": 1794992755966,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(running) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992757980,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992757982,
+     "text": "Max freq: 관찰: 원래 값"
+    },
+    {
+     "at": 1794992757994,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992758019,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992758033,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992758044,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992758060,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 1,
+   "position": 3,
+   "engine": "live",
+   "kind": "crash-sending",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "not-applied",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 2169,
+   "log": [
+    {
+     "at": 1794992758157,
+     "text": "Max freq: /max/freq = 330"
+    },
+    {
+     "at": 1794992758159,
+     "text": "Live Filter Freq: 보냄"
+    },
+    {
+     "at": 1794992758172,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(running) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992760201,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992760207,
+     "text": "Live Filter Freq: 관찰: 원래 값"
+    },
+    {
+     "at": 1794992760210,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992760216,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992760218,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992760229,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992760231,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992760235,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992760238,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 1,
+   "position": 4,
+   "engine": "blender",
+   "kind": "crash-sending",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "not-applied",
+    "pending"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 2273,
+   "log": [
+    {
+     "at": 1794992760409,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(running) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992762455,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992762466,
+     "text": "Blender 다리 Subdivision levels: 관찰: 원래 값"
+    },
+    {
+     "at": 1794992762468,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992762472,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992762479,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992762498,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992762509,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992762513,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992762517,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992762522,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992762525,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 1,
+   "position": 5,
+   "engine": "td",
+   "kind": "crash-sending",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "not-applied"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 2539,
+   "log": [
+    {
+     "at": 1794992764927,
+     "text": "TD look 해상도: 관찰: 원래 값"
+    },
+    {
+     "at": 1794992764933,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992765000,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992765012,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992765026,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992765028,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992765030,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992765032,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992765052,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992765054,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992765060,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992765063,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 1,
+   "position": 0,
+   "engine": "internal",
+   "kind": "crash-in-flight",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "pending",
+    "pending",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 20,
+   "log": [
+    {
+     "at": 1794992765076,
+     "text": "6걸음 묶음 시작(internal·embedded-blender·max·live·blender·td)"
+    },
+    {
+     "at": 1794992765078,
+     "text": "작품 Rate: 보냄"
+    },
+    {
+     "at": 1794992765082,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(running) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992765085,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992765088,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992765090,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 1,
+   "position": 1,
+   "engine": "embedded-blender",
+   "kind": "crash-in-flight",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "pending",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 110,
+   "log": [
+    {
+     "at": 1794992765100,
+     "text": "6걸음 묶음 시작(internal·embedded-blender·max·live·blender·td)"
+    },
+    {
+     "at": 1794992765106,
+     "text": "작품 Rate: 보냄"
+    },
+    {
+     "at": 1794992765118,
+     "text": "작품 Rate: 됨"
+    },
+    {
+     "at": 1794992765126,
+     "text": "내장 Blender Spread: 보냄"
+    },
+    {
+     "at": 1794992765172,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(running) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992765177,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992765181,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992765183,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992765188,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992765190,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 1,
+   "position": 2,
+   "engine": "max",
+   "kind": "crash-in-flight",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "pending",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 220,
+   "log": [
+    {
+     "at": 1794992765285,
+     "text": "작품 Rate: 됨"
+    },
+    {
+     "at": 1794992765287,
+     "text": "내장 Blender Spread: 보냄"
+    },
+    {
+     "at": 1794992765290,
+     "text": "내장 Blender Spread: 됨"
+    },
+    {
+     "at": 1794992765292,
+     "text": "Max freq: 보냄"
+    },
+    {
+     "at": 1794992765318,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(running) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992765466,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992765476,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992765478,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992765481,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992765483,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992765485,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992765487,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 1,
+   "position": 3,
+   "engine": "live",
+   "kind": "crash-in-flight",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "pending",
+    "pending"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 278,
+   "log": [
+    {
+     "at": 1794992765629,
+     "text": "Max freq: /max/freq = 330"
+    },
+    {
+     "at": 1794992765646,
+     "text": "Live Filter Freq: 보냄"
+    },
+    {
+     "at": 1794992765662,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(running) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992765714,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992765717,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992765719,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992765748,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992765755,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992765763,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992765765,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992765773,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992765775,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 1,
+   "position": 4,
+   "engine": "blender",
+   "kind": "crash-in-flight",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "pending"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 421,
+   "log": [
+    {
+     "at": 1794992765943,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(running) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992766025,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992766084,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992766086,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992766092,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992766094,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992766100,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992766115,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992766185,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992766188,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992766191,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992766193,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 1,
+   "position": 5,
+   "engine": "td",
+   "kind": "crash-in-flight",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 2354,
+   "log": [
+    {
+     "at": 1794992768455,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992768457,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992768474,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992768478,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992768480,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992768482,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992768485,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992768488,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992768493,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992768495,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992768497,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992768499,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 1,
+   "position": 0,
+   "engine": "internal",
+   "kind": "crash-rollback",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "refused"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 172,
+   "log": [
+    {
+     "at": 1794992768664,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992768676,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992768683,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(rolling-back) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992768686,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992768689,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992768691,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992768702,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992768718,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992768736,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992768743,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992768752,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992768756,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 1,
+   "position": 1,
+   "engine": "embedded-blender",
+   "kind": "crash-rollback",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "refused"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 346,
+   "log": [
+    {
+     "at": 1794992768837,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992768896,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992768909,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992768949,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992768974,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(rolling-back) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992768985,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992769013,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992769014,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992769062,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992769072,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992769081,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992769099,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 1,
+   "position": 2,
+   "engine": "max",
+   "kind": "crash-rollback",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "refused"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 285,
+   "log": [
+    {
+     "at": 1794992769308,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992769320,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992769328,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992769330,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992769353,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992769367,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992769371,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(rolling-back) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992769377,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992769391,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992769393,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992769396,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992769398,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 1,
+   "position": 3,
+   "engine": "live",
+   "kind": "crash-rollback",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "refused"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 214,
+   "log": [
+    {
+     "at": 1794992769483,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992769518,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992769587,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992769599,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992769602,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992769604,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992769606,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992769609,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992769612,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(rolling-back) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992769614,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992769616,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992769619,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 1,
+   "position": 4,
+   "engine": "blender",
+   "kind": "crash-rollback",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "refused"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 150,
+   "log": [
+    {
+     "at": 1794992769684,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992769708,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992769710,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992769713,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992769715,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992769717,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992769719,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992769722,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992769724,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992769726,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992769729,
+     "text": "다시 켠 뒤: 끝나지 않은 묶음(rolling-back) — 거꾸로 되돌림"
+    },
+    {
+     "at": 1794992769731,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 1,
+   "position": 5,
+   "engine": "td",
+   "kind": "crash-rollback",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "refused"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 144,
+   "log": [
+    {
+     "at": 1794992769829,
+     "text": "TD look 해상도: 주입: 마지막 걸음 거절"
+    },
+    {
+     "at": 1794992769833,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992769880,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992769884,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992769893,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992769900,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992769902,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992769904,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992769908,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992769910,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992769913,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992769914,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ],
+   "recovered": true
+  },
+  {
+   "order": 1,
+   "position": 0,
+   "engine": "internal",
+   "kind": "human-during-rollback",
+   "phase": "needs-person",
+   "states": [
+    "undo-conflict",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "refused"
+   ],
+   "expected": {
+    "internal": 0.2,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.2,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 198,
+   "log": [
+    {
+     "at": 1794992769968,
+     "text": "TD look 해상도: 주입: 마지막 걸음 거절"
+    },
+    {
+     "at": 1794992769972,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992769983,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992769985,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992769987,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992769989,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992769992,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992769994,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992769998,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992770001,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992770005,
+     "text": "작품 Rate: 우리가 쓴 뒤 바뀜 — 덮지 않음(작품 값이 그새 바뀜(지금 0.2))"
+    },
+    {
+     "at": 1794992770006,
+     "text": "사람이 볼 것 1걸음: 작품 Rate(undo-conflict)"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 1,
+   "engine": "embedded-blender",
+   "kind": "human-during-rollback",
+   "phase": "needs-person",
+   "states": [
+    "undone",
+    "undo-conflict",
+    "undone",
+    "undone",
+    "undone",
+    "refused"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.25,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.25,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 183,
+   "log": [
+    {
+     "at": 1794992770230,
+     "text": "TD look 해상도: 주입: 마지막 걸음 거절"
+    },
+    {
+     "at": 1794992770235,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992770282,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992770285,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992770292,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992770294,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992770296,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992770303,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992770306,
+     "text": "내장 Blender Spread: 우리가 쓴 뒤 바뀜 — 덮지 않음(input Spread changed since the app saw it (now 0.25, expected 0.9))"
+    },
+    {
+     "at": 1794992770309,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992770312,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992770314,
+     "text": "사람이 볼 것 1걸음: 내장 Blender Spread(undo-conflict)"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 2,
+   "engine": "max",
+   "kind": "human-during-rollback",
+   "phase": "needs-person",
+   "states": [
+    "undone",
+    "undone",
+    "undo-conflict",
+    "undone",
+    "undone",
+    "refused"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 440,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 440,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 288,
+   "log": [
+    {
+     "at": 1794992770541,
+     "text": "TD look 해상도: 주입: 마지막 걸음 거절"
+    },
+    {
+     "at": 1794992770548,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992770563,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992770565,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992770567,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992770569,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992770571,
+     "text": "Max freq: 우리가 쓴 뒤 바뀜 — 덮지 않음(그새 바뀌어 보내지 않았어요(앱이 받은 Max 구조 기준 · 덮지 않음): /max/freq.value: 앱이 본 330 → 지금 440)"
+    },
+    {
+     "at": 1794992770573,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992770579,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992770581,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992770588,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992770597,
+     "text": "사람이 볼 것 1걸음: Max freq(undo-conflict)"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 3,
+   "engine": "live",
+   "kind": "human-during-rollback",
+   "phase": "needs-person",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undo-conflict",
+    "undone",
+    "refused"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.3,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.3,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 287,
+   "log": [
+    {
+     "at": 1794992771023,
+     "text": "TD look 해상도: 주입: 마지막 걸음 거절"
+    },
+    {
+     "at": 1794992771039,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992771047,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992771050,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992771057,
+     "text": "Live Filter Freq: 우리가 쓴 뒤 바뀜 — 덮지 않음(그새 바뀌어 보내지 않았어요(앱이 받은 Ableton 구조 기준 · 덮지 않음): /live/t0/d0.p1: 앱이 본 0.9 → 지금 0.3)"
+    },
+    {
+     "at": 1794992771059,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992771089,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992771091,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992771095,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992771097,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992771099,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992771101,
+     "text": "사람이 볼 것 1걸음: Live Filter Freq(undo-conflict)"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 4,
+   "engine": "blender",
+   "kind": "human-during-rollback",
+   "phase": "needs-person",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undo-conflict",
+    "refused"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 1,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 1,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 213,
+   "log": [
+    {
+     "at": 1794992771444,
+     "text": "TD look 해상도: 주입: 마지막 걸음 거절"
+    },
+    {
+     "at": 1794992771458,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992771462,
+     "text": "Blender 다리 Subdivision levels: 우리가 쓴 뒤 바뀜 — 덮지 않음(그새 바뀌어 보내지 않았어요(앱이 받은 Blender 구조 기준 · 덮지 않음): /Cube.001/Subdivision.levels: 앱이 본 3 → 지금 1)"
+    },
+    {
+     "at": 1794992771468,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992771479,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992771482,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992771492,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992771495,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992771500,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992771502,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992771505,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992771510,
+     "text": "사람이 볼 것 1걸음: Blender 다리 Subdivision levels(undo-conflict)"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 5,
+   "engine": "td",
+   "kind": "human-during-rollback",
+   "phase": "rolled-back",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "refused"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 354,
+   "log": [
+    {
+     "at": 1794992771660,
+     "text": "TD look 해상도: 주입: 마지막 걸음 거절"
+    },
+    {
+     "at": 1794992771678,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992771732,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992771734,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992771753,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992771756,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992771761,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992771773,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992771788,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992771834,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992771900,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992771905,
+     "text": "실패 뒤 모두 원래 값으로"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 0,
+   "engine": "internal",
+   "kind": "undo-human",
+   "phase": "needs-person",
+   "states": [
+    "undo-conflict",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone"
+   ],
+   "expected": {
+    "internal": 0.2,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.2,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 837,
+   "log": [
+    {
+     "at": 1794992772572,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992772584,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992772703,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992772706,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992772741,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992772775,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992772788,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992772790,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992772808,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992772811,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992772822,
+     "text": "작품 Rate: 우리가 쓴 뒤 바뀜 — 덮지 않음(작품 값이 그새 바뀜(지금 0.2))"
+    },
+    {
+     "at": 1794992772826,
+     "text": "사람이 볼 것 1걸음: 작품 Rate(undo-conflict)"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 1,
+   "engine": "embedded-blender",
+   "kind": "undo-human",
+   "phase": "needs-person",
+   "states": [
+    "undone",
+    "undo-conflict",
+    "undone",
+    "undone",
+    "undone",
+    "undone"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.25,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.25,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 379,
+   "log": [
+    {
+     "at": 1794992773152,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992773154,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992773168,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992773171,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992773179,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992773186,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992773189,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992773192,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992773198,
+     "text": "내장 Blender Spread: 우리가 쓴 뒤 바뀜 — 덮지 않음(input Spread changed since the app saw it (now 0.25, expected 0.9))"
+    },
+    {
+     "at": 1794992773202,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992773208,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992773211,
+     "text": "사람이 볼 것 1걸음: 내장 Blender Spread(undo-conflict)"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 2,
+   "engine": "max",
+   "kind": "undo-human",
+   "phase": "needs-person",
+   "states": [
+    "undone",
+    "undone",
+    "undo-conflict",
+    "undone",
+    "undone",
+    "undone"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 440,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 440,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 279,
+   "log": [
+    {
+     "at": 1794992773454,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992773458,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992773485,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992773489,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992773493,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992773495,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992773498,
+     "text": "Max freq: 우리가 쓴 뒤 바뀜 — 덮지 않음(그새 바뀌어 보내지 않았어요(앱이 받은 Max 구조 기준 · 덮지 않음): /max/freq.value: 앱이 본 330 → 지금 440)"
+    },
+    {
+     "at": 1794992773500,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992773504,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992773505,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992773508,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992773511,
+     "text": "사람이 볼 것 1걸음: Max freq(undo-conflict)"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 3,
+   "engine": "live",
+   "kind": "undo-human",
+   "phase": "needs-person",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undo-conflict",
+    "undone",
+    "undone"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.3,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.3,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 263,
+   "log": [
+    {
+     "at": 1794992773913,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992773915,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992773922,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992773923,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992773925,
+     "text": "Live Filter Freq: 우리가 쓴 뒤 바뀜 — 덮지 않음(그새 바뀌어 보내지 않았어요(앱이 받은 Ableton 구조 기준 · 덮지 않음): /live/t0/d0.p1: 앱이 본 0.9 → 지금 0.3)"
+    },
+    {
+     "at": 1794992773927,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992773930,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992773932,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992773937,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992773938,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992773942,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992773946,
+     "text": "사람이 볼 것 1걸음: Live Filter Freq(undo-conflict)"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 4,
+   "engine": "blender",
+   "kind": "undo-human",
+   "phase": "needs-person",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undo-conflict",
+    "undone"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 1,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 1,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 273,
+   "log": [
+    {
+     "at": 1794992774397,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992774400,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992774403,
+     "text": "Blender 다리 Subdivision levels: 우리가 쓴 뒤 바뀜 — 덮지 않음(그새 바뀌어 보내지 않았어요(앱이 받은 Blender 구조 기준 · 덮지 않음): /Cube.001/Subdivision.levels: 앱이 본 3 → 지금 1)"
+    },
+    {
+     "at": 1794992774405,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992774407,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992774410,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992774414,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992774417,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992774423,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992774425,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992774429,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992774433,
+     "text": "사람이 볼 것 1걸음: Blender 다리 Subdivision levels(undo-conflict)"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 5,
+   "engine": "td",
+   "kind": "undo-human",
+   "phase": "needs-person",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undo-conflict"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 640
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 640
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 201,
+   "log": [
+    {
+     "at": 1794992774658,
+     "text": "TD look 해상도: 우리가 쓴 뒤 바뀜 — 덮지 않음(그새 바뀌어 보내지 않았어요(앱이 받은 TouchDesigner 구조 기준 · 덮지 않음): /cw_probe/look.resolutionw: 앱이 본 800 → 지금 640)"
+    },
+    {
+     "at": 1794992774661,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992774675,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992774677,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992774681,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992774683,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992774686,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992774688,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992774692,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992774694,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992774697,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992774699,
+     "text": "사람이 볼 것 1걸음: TD look 해상도(undo-conflict)"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 0,
+   "engine": "internal",
+   "kind": "undo-lose",
+   "phase": "undone",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 204,
+   "log": [
+    {
+     "at": 1794992774907,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992774909,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992774923,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992774928,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992774940,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992774942,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992774947,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992774949,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992774951,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992774953,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992774956,
+     "text": "작품 Rate: 관찰: 원래 값"
+    },
+    {
+     "at": 1794992774958,
+     "text": "묶음 실행 취소 — 모두 원래 값"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 1,
+   "engine": "embedded-blender",
+   "kind": "undo-lose",
+   "phase": "undone",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 150,
+   "log": [
+    {
+     "at": 1794992775034,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992775036,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992775044,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992775050,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992775054,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992775056,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992775058,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992775061,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992775104,
+     "text": "내장 Blender Spread: 관찰: 원래 값"
+    },
+    {
+     "at": 1794992775106,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992775109,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992775111,
+     "text": "묶음 실행 취소 — 모두 원래 값"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 2,
+   "engine": "max",
+   "kind": "undo-lose",
+   "phase": "undone",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 475,
+   "log": [
+    {
+     "at": 1794992775291,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992775297,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992775304,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992775314,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992775321,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992775324,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992775552,
+     "text": "Max freq: 관찰: 원래 값"
+    },
+    {
+     "at": 1794992775555,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992775562,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992775564,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992775566,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992775578,
+     "text": "묶음 실행 취소 — 모두 원래 값"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 3,
+   "engine": "live",
+   "kind": "undo-lose",
+   "phase": "undone",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 221,
+   "log": [
+    {
+     "at": 1794992775729,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992775732,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992775742,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992775744,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992775803,
+     "text": "Live Filter Freq: 관찰: 원래 값"
+    },
+    {
+     "at": 1794992775805,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992775808,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992775809,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992775814,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992775823,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992775826,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992775829,
+     "text": "묶음 실행 취소 — 모두 원래 값"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 4,
+   "engine": "blender",
+   "kind": "undo-lose",
+   "phase": "undone",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 284,
+   "log": [
+    {
+     "at": 1794992775987,
+     "text": "TD look 해상도: 되돌림"
+    },
+    {
+     "at": 1794992775990,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992776052,
+     "text": "Blender 다리 Subdivision levels: 관찰: 원래 값"
+    },
+    {
+     "at": 1794992776055,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992776088,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992776091,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992776095,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992776097,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992776104,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992776106,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992776109,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992776111,
+     "text": "묶음 실행 취소 — 모두 원래 값"
+    }
+   ]
+  },
+  {
+   "order": 1,
+   "position": 5,
+   "engine": "td",
+   "kind": "undo-lose",
+   "phase": "undone",
+   "states": [
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone",
+    "undone"
+   ],
+   "expected": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "actual": {
+    "internal": 0.5,
+    "embedded-blender": 0.5,
+    "max": 220,
+    "live": 0.6,
+    "blender": 2,
+    "td": 1280
+   },
+   "match": true,
+   "phaseOk": true,
+   "ms": 183,
+   "log": [
+    {
+     "at": 1794992776257,
+     "text": "TD look 해상도: 관찰: 원래 값"
+    },
+    {
+     "at": 1794992776261,
+     "text": "Blender 다리 Subdivision levels: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992776272,
+     "text": "Blender 다리 Subdivision levels: 되돌림"
+    },
+    {
+     "at": 1794992776277,
+     "text": "Live Filter Freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992776284,
+     "text": "Live Filter Freq: 되돌림"
+    },
+    {
+     "at": 1794992776286,
+     "text": "Max freq: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992776288,
+     "text": "Max freq: 되돌림"
+    },
+    {
+     "at": 1794992776290,
+     "text": "내장 Blender Spread: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992776295,
+     "text": "내장 Blender Spread: 되돌림"
+    },
+    {
+     "at": 1794992776297,
+     "text": "작품 Rate: 되돌리기 보냄"
+    },
+    {
+     "at": 1794992776300,
+     "text": "작품 Rate: 되돌림"
+    },
+    {
+     "at": 1794992776302,
+     "text": "묶음 실행 취소 — 모두 원래 값"
+    }
+   ]
+  }
+ ]
+}
