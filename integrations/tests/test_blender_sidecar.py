@@ -230,5 +230,35 @@ class ExampleScene(unittest.TestCase):
         self.assertEqual(json.loads(line[0][4:]), [])
 
 
+@unittest.skipUnless(HAS_BPY, 'bpy(Blender 모듈)가 없음 — pip install bpy 뒤 돎')
+class EditExpectCas(unittest.TestCase):
+    """TXN-GROUP-01: edit의 expect — 그 값이 앱이 본 값일 때만 쓰고, 아니면 code 'conflict' + 지금 값(덮지 않음). 그룹 입력·노드 소켓 둘 다."""
+
+    def test_expect_guards_interface_and_socket(self):
+        tmp = tempfile.mkdtemp(prefix='cw-cas-')
+        copy = os.path.join(tmp, 'copy.blend')
+        shutil.copyfile(ASSET, copy)
+        g = {'work': 'cas', 'seq': 1}
+        iface = lambda v, e: {'op': 'set-interface', 'ref': REF, 'input': 'Spread', 'value': v, 'expect': e}  # noqa: E731
+        sock = lambda v, e: {'op': 'set-input', 'ref': REF, 'node': 'Grid', 'socket': 2, 'value': v, 'expect': e}  # noqa: E731
+        r = run([
+            {'id': 1, 'gen': g, 'type': 'open', 'path': copy},
+            {'id': 2, 'gen': g, 'type': 'edit', 'edits': [iface(0.9, 0.5)]},     # 0.5 그대로 → 씀
+            {'id': 3, 'gen': g, 'type': 'edit', 'edits': [iface(0.1, 0.5)]},     # 이미 0.9 → 거절
+            {'id': 4, 'gen': g, 'type': 'edit', 'edits': [iface(0.5, 0.9)]},     # 되돌리기(우리 값 그대로) → 씀
+            {'id': 5, 'gen': g, 'type': 'edit', 'edits': [sock(6, 4)]},          # Grid Vertices X 4 → 6
+            {'id': 6, 'gen': g, 'type': 'edit', 'edits': [sock(9, 4)]},          # 이미 6 → 거절
+            {'id': 7, 'gen': g, 'type': 'read'},
+        ])
+        self.assertTrue(r[2]['ok'], r[2])
+        self.assertFalse(r[3]['ok']); self.assertEqual(r[3]['code'], 'conflict'); self.assertRegex(r[3]['error'], r'since the app saw it \(now 0\.(9|89999)')
+        self.assertTrue(r[4]['ok'], r[4]); self.assertTrue(r[5]['ok'], r[5])
+        self.assertFalse(r[6]['ok']); self.assertEqual(r[6]['code'], 'conflict'); self.assertIn('(now 6', r[6]['error'])
+        grp = next(x for x in r[7]['scene']['groups'] if x['name'] == 'CW_Branches')
+        self.assertAlmostEqual(next(i for i in grp['interface'] if i['name'] == 'Spread' and i['dir'] == 'in')['value'], 0.5, places=5)
+        grid = next(n for n in grp['nodes'] if n['name'] == 'Grid')
+        self.assertEqual(grid['inputs'][2]['value'], 6)
+
+
 if __name__ == '__main__':
     unittest.main()

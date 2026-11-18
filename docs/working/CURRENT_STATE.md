@@ -23,6 +23,14 @@
 - 범위 밖: TouchDesigner·Max·Ableton 실앱 다리, Windows 배포본 blender.exe, 사람이 만든 작업 파일, 청취.
 - 읽은 원문: AGENTS.md(PHILOSOPHY-OPS-01 · READ-STAGE-01 · FIX-OR-FEATURE-01) · 부모 지시 전문 · `evidence/TRACE-20261118/README.md`·`measure.mjs` · `loop/blend-trace.ts` · `app/blend-trace-panel.tsx` · `loop/blend-link.ts`(feedMusic·performanceValue) · `app/blend-client.ts`(driveEval·trace) · `evidence/LINK-PERFORMANCE-20261118/README.md`·`render-score.mjs` · 노션 6절 줄.
 - Philosophy fit: 넓힘 — 결과 하나에서 **프로그램 경계를 넘는 실제 생성 구조**까지 거슬러 올라가고 고리마다 꺼 봐서 정직한 추출(확정·측정·추정 구분, 3D를 거치지 않는 직접 길은 세지 않는다고 명시). 사람은 결과·박·화면 점을 직접 고르고 숫자로 정밀하게 정함. 줄인 것 없음(읽기·재기만, 작품 변경은 기록하기 한 칸).
+## TXN-GROUP-01(여러 프로그램 변경을 묶음 하나로 · 실패하면 앞서 된 것까지 자동 복구 · 다시 켠 뒤 찾아 복구) — 실측 기록 · 독립 검토 전 (11-18 저녁 · 가지 `claude/r5-txn-c`)
+- 한 일: `app/src/loop/external-group.ts`(묶음 = 걸음 차례 + 실패 시 거꾸로 보상(Saga) + 보내기 전에 적기 + recover) · `app/src/app/external-group.ts`(외부 값 걸음 = 기존 PK-18 거래 `externalTx.run` 그대로 · 작품 값 걸음 = DocumentStore, 덮지 않음 · 기록 localStorage `cw.externalGroup.v1`). 새 CAS 체계 없음. 내장 Blender 사이드카 edit에 `expect`(CAS, code `conflict`) 추가.
+- 측정(`docs/working/evidence/TXN-20261118/`): 여섯 프로그램 묶음 × 자리 6 × 실패 10종 + 기준·진짜 거절, 차례 2 → **124/124**(값·단계). 앱 꺼짐 36판 모두 다시 켠 앱이 찾아 복구. 진짜 = bpy 5.3.0 사이드카 · DocumentStore · 데스크톱 다리 코드·다리 스크립트·TCP. 가짜 = TD·Blender 앱·Live·Max 프로그램 자체.
+- 시험: 단위 `src/loop/external-group.test.ts` 29 · `src/app/external-group.test.ts` 6 · Python(실제 bpy) `test_blender_sidecar.EditExpectCas` 1 · 관련 단위 58/58 · desktop blender-sidecar 9/9 · 타입 0 · lint 0. 전체 `npm run check`는 안 돌림(부모 지시).
+- ASSUMPTION: TXN-RECOVER-BACK(다시 켠 뒤 끝나지 않은 묶음은 마저 하지 않고 되돌림) · TXN-DOC-UNDO(묶음 되돌리기의 작품 쪽은 새 작품 변경으로 남음) · 관찰 2초 기다림 · 사이드카 `expect`/`conflict` 계약 추가.
+- 남은 것: 실제 TD·Blender 앱·Max·Ableton에서 같은 측정(PC) · 앱 화면에서 묶음 만들기·Ctrl+Z 하나로 묶음 되돌리기 연결(화면이 생기는 일 — FIX-OR-FEATURE-01) · 구조 쓰기(꽂기·복사본·짓기) 걸음.
+- 읽은 원문: AGENTS.md(PHILOSOPHY-OPS-01·FIX-OR-FEATURE-01) · 부모 지시 전문 · `loop/external-transaction.ts`·`app/external-tx.ts`·`app/external-edits.ts`·`loop/external-history.ts` 전문 · `integrations/blender_sidecar.py` edit·handle · `desktop/bridges.test.cjs`·`integrations.test.cjs` 가짜 구성.
+- Philosophy fit: 넓힘 — 여러 프로그램에 걸친 한 생각을 한 번에 시도하고 안 되면 원래대로(원본·되돌리기 보호), 사람이 그새 바꾼 값은 어느 쪽으로도 덮지 않음(직접 편집 자유). 줄인 것 없음(화면·조작 추가 없음).
 
 ## MAX-FEEDBACK-01(Max 되먹임 고리 → 그림·3D 구조) — 실측 기록 · 독립 검토 전 (11-18 낮 · 가지 `claude/n-maxfb-e`)
 - 한 일: `.maxpat`의 되먹임 고리(기존 findLoops)를 점화식으로 읽어(`app/src/loop/max-feedback.ts` readFeedback — 신호: tapin~/tapout~ 한 탭 + `*~ 수`·`+~`·`-~`·`clip~` 한 줄 고리 · 제어: `f`/`i` ↔ `[+ 수]`/`[* 수]`) ① 작품의 보통 구조(입력 식 → 되먹임 식 노드 → 식 그림 → 결과 그림 레이어 · `max-feedback-project.ts` · 명령 한 묶음) ② Blender Simulation Zone spec(`integrations/blender-embed/gn_feedback_from_spec.py`가 진짜 bpy로 새 .blend를 짓고 프레임마다 평가)으로 옮김. 받는 꼴이 아니면 이유와 함께 거절(비슷한 식으로 바꾸지 않음).

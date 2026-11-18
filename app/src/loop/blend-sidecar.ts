@@ -66,8 +66,8 @@ export interface Measure { name: 'area' | 'volume' | 'vertex-count' | 'bbox-heig
 
 /** 앱 → 사이드카 편집 명령(Undo는 앱 쪽 명령 기록; 사이드카는 역명령을 받아 적용) */
 export type SidecarEdit =
-  | { op: 'set-input'; ref: GnRef; node: string; socket: number; value: number | number[] | boolean }
-  | { op: 'set-interface'; ref: GnRef; input: string; value: number | number[] | boolean }
+  | { op: 'set-input'; ref: GnRef; node: string; socket: number; value: number | number[] | boolean; /** TXN-GROUP-01: 그 값이 지금 이것일 때만(아니면 code 'conflict') */ expect?: number | number[] | boolean }
+  | { op: 'set-interface'; ref: GnRef; input: string; value: number | number[] | boolean; /** TXN-GROUP-01 CAS */ expect?: number | number[] | boolean }
   | { op: 'link'; ref: GnRef; from: GnSocketRef; to: GnSocketRef }
   | { op: 'unlink'; ref: GnRef; from: GnSocketRef; to: GnSocketRef }
 
@@ -85,7 +85,7 @@ export type SidecarReply =
   | { id: number; gen: Gen; ok: true; type: 'evaluated'; meshes: EvaluatedMesh[]; measures: Measure[]; ms: number; cameras?: BlendCamera[] }
   | { id: number; gen: Gen; ok: true; type: 'done'; note?: string }
   | { id: number; gen: Gen; ok: true; type: 'rendered'; out: string; ms: number }
-  | { id: number; gen: Gen; ok: false; error: string; code: 'not-found' | 'unsupported' | 'bad-request' | 'blender-error' | 'stale' }
+  | { id: number; gen: Gen; ok: false; error: string; code: 'not-found' | 'unsupported' | 'bad-request' | 'blender-error' | 'stale' | 'conflict' }
 
 /** 답이 지금 장면의 것인가(늦은 답 버리기) */
 export function isCurrent(reply: { gen: Gen }, now: Gen): boolean {
