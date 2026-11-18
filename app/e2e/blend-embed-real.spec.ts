@@ -367,3 +367,53 @@ test('TRACE-01 진짜 종단: 물체 → 원인 사슬·등급 → 꺼 보기(3D
   expect(errors).toEqual([])
   await app.close()
 })
+
+/**
+ * CHAIN-01(노션 6절 "프로그램 경계를 넘어 결과 하나의 전체 인과 사슬") 진짜 종단: 묶인 앱 + 진짜 Blender(bpy) + 같은 음악 엔진(한 마디 렌더).
+ * 솔라펑크 예제에서 소리 값 하나(FM 변조 지수)를 고르면 소리 ← 잇기(Blender→르네트) ← 가지 면적 ← GN ← Spread ← 잇기(르네트→Blender) ← 킥 ← 그 박의 칸.
+ * 고리마다 꺼 보며 재기(스텝·트랙·잇기는 음악 사본 · 노드·입력은 사이드카 한 요청) → 측정 · 작품·메시·편집 기록 그대로 → 기록하기 · 실행 취소.
+ * 등급: e2e-real-electron + real-blender(bpy, Linux) + real-audio-engine(오프라인 렌더). Windows 배포본 blender.exe로 돈 것은 아님.
+ */
+test('CHAIN-01 진짜 종단: 소리 값 하나 → 경계를 넘는 원인 사슬 → 고리마다 꺼 보기(작품 그대로) → 기록하기·Undo', async () => {
+  const numbers: Record<string, unknown> = {}
+  const { app, page } = await launch()
+  const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message))
+  await page.getByRole('button', { name: '내장 Blender 예제 · 솔라펑크 가지' }).click()
+  await expect(stage(page)).toHaveAttribute('data-blend-state', 'ready', { timeout: 90_000 })
+  const h0 = await hash(page)
+  await stage(page).getByRole('group', { name: '물체 고르기(키보드)' }).getByRole('button', { name: 'Branches' }).click()
+  await stage(page).getByRole('button', { name: '세부 수정' }).click()
+  const gn = page.getByRole('region', { name: '내장 Blender Geometry Nodes 편집' })
+  const ch = page.getByRole('group', { name: '결과에서 거꾸로 — 경계를 넘는 원인 사슬' })
+  await expect(ch).toBeVisible({ timeout: 30_000 })
+  await expect(ch.locator('[data-chain-hop]').first()).toHaveAttribute('data-chain-hop', /^sound:.*\.index$/)
+  await expect(ch).toHaveAttribute('data-chain-boundaries', '2')
+  await expect(ch.locator('[data-chain-hop^="link-out:"]')).toHaveAttribute('data-crosses', 'blender→renat')
+  await expect(ch.locator('[data-chain-hop^="link-in:"]')).toHaveAttribute('data-crosses', 'renat→blender')
+  await expect(ch.locator('[data-chain-hop="input:Branches.GeometryNodes:Spread"]')).toHaveAttribute('data-grade', 'structure')
+  await expect(ch.locator('[data-chain-hop^="step:"]')).toHaveCount(1)
+  await expect(ch).toHaveAttribute('data-chain-estimated', '0')
+  numbers.hops = await ch.locator('[data-chain-hop]').evaluateAll((els) => els.map((e) => e.getAttribute('data-chain-hop')))
+  const t0 = Date.now()
+  await ch.getByRole('button', { name: '고리마다 꺼 보며 재기' }).click()
+  await expect(ch.locator('[data-chain-hop^="link-in:"]')).toHaveAttribute('data-grade', 'measured', { timeout: 120_000 })
+  await expect(ch.getByRole('button', { name: '고리마다 꺼 보며 재기' })).toBeEnabled({ timeout: 120_000 })
+  numbers.measureMs = Date.now() - t0
+  for (const sel of ['[data-chain-hop^="link-in:"]', '[data-chain-hop^="step:"]', '[data-chain-hop^="track:"]', '[data-chain-hop="input:Branches.GeometryNodes:Spread"]', '[data-chain-hop^="link-out:"]'])
+    await expect(ch.locator(sel)).toHaveAttribute('data-changed', 'true')
+  numbers.grades = await ch.locator('[data-chain-hop]').evaluateAll((els) => els.map((e) => ({ id: e.getAttribute('data-chain-hop'), grade: e.getAttribute('data-grade'), changed: e.getAttribute('data-changed'), skipped: e.getAttribute('data-skipped'), text: (e.textContent ?? '').replace(/\s+/g, ' ').slice(0, 300) })))
+  numbers.counts = { measured: Number(await ch.getAttribute('data-chain-measured')), estimated: Number(await ch.getAttribute('data-chain-estimated')), hops: Number(await ch.getAttribute('data-chain-hops')) }
+  expect(Number(await ch.getAttribute('data-chain-measured'))).toBeGreaterThanOrEqual(6)
+  // 작품·메시·편집 기록 그대로(잰 뒤 입력을 작품 값으로 돌려놓음)
+  await expect(stage(page)).toHaveAttribute('data-blend-mesh-hash', h0, { timeout: 30_000 })
+  await expect(gn).toContainText('편집 기록 0')
+  await ch.screenshot({ path: test.info().outputPath('chain-real.png') })
+  const tr = page.getByRole('region', { name: '내장 Blender 원인 추적' })
+  await ch.getByRole('button', { name: '사슬 기록하기' }).click()
+  await expect(tr.locator('[data-trace-saved^="chain-"]')).toHaveCount(1)
+  await page.getByRole('button', { name: /^실행 취소/ }).first().click()
+  await expect(tr.locator('[data-trace-saved^="chain-"]')).toHaveCount(0)
+  expect(errors).toEqual([])
+  mkdirSync(here('../.check'), { recursive: true }); writeFileSync(here('../.check/chain-real-numbers.json'), JSON.stringify(numbers, null, 1))
+  await app.close()
+})

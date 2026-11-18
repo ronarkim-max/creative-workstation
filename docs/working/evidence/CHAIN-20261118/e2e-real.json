@@ -1,0 +1,124 @@
+{
+ "hops": [
+  "sound:t-cd7f1484389e.m-037bbf7f1817.index",
+  "link-out:area-index",
+  "measure:Branches.area",
+  "modifier:Branches.GeometryNodes",
+  "node:Branches.GeometryNodes:SpreadMul",
+  "node:Branches.GeometryNodes:LeafGrow",
+  "node:Branches.GeometryNodes:Lift",
+  "node:Branches.GeometryNodes:InstanceOnPoints",
+  "node:Branches.GeometryNodes:SetPosition",
+  "node:Branches.GeometryNodes:Realize",
+  "input:Branches.GeometryNodes:Spread",
+  "link-in:kick-spread",
+  "track:t-334ba59552ae",
+  "step:t-334ba59552ae:0"
+ ],
+ "measureMs": 7236,
+ "grades": [
+  {
+   "id": "sound:t-cd7f1484389e.m-037bbf7f1817.index",
+   "grade": "structure",
+   "changed": "",
+   "skipped": "",
+   "text": "확정(구조) [르네트] 트랙 FM 베이스의 index (고른 결과)고른 결과 — 이 값으로 그 트랙의 소리가 나요"
+  },
+  {
+   "id": "link-out:area-index",
+   "grade": "measured",
+   "changed": "true",
+   "skipped": "",
+   "text": "측정 [르네트] 잇기 Branches의 area → index → 트랙 FM 베이스의 index⇄ 경계 Blender → 르네트작품의 잇기 줄: 0.5~3.5 → 1~12 · 꺼 보니 8.580 → 2.500 · 한 마디 소리 차이 RMS 0.106"
+  },
+  {
+   "id": "measure:Branches.area",
+   "grade": "structure",
+   "changed": "",
+   "skipped": "",
+   "text": "확정(구조) [Blender] Branches의 area → 잇기 Branches의 area → indexBlender가 평가한 메시에서 잰 대표 값"
+  },
+  {
+   "id": "modifier:Branches.GeometryNodes",
+   "grade": "structure",
+   "changed": "",
+   "skipped": "",
+   "text": "확정(구조) [Blender] Branches의 모디파이어 GeometryNodes(CW_Branches) → Branches의 areaGeometry Nodes 모디파이어 — 이 물체의 메시를 만들어요"
+  },
+  {
+   "id": "node:Branches.GeometryNodes:SpreadMul",
+   "grade": "measured",
+   "changed": "false",
+   "skipped": "",
+   "text": "측정 [Blender] 노드 SpreadMul → 노드 LeafGrow입력 Spread에서 출력까지 가는 길(Math MULTIPLY) · 꺼 보니 변화 없음(지금 값에서)"
+  },
+  {
+   "id": "node:Branches.GeometryNodes:LeafGrow",
+   "grade": "measured",
+   "changed": "true",
+   "skipped": "",
+   "text": "측정 [Blender] 노드 LeafGrow → 노드 Lift입력 Spread에서 출력까지 가는 길(Math MULTIPLY_ADD) · 꺼 보니 8.580 → 12.000 · 한 마디 소리 차이 RMS 0.0888"
+  },
+  {
+   "id": "node:Branches.GeometryNodes:Lift",
+   "grade": "measured",
+   "changed": "true",
+   "skipped": "",
+   "text": "측정 [Blender] 노드 Lift → 노드 InstanceOnPoints입력 Spread에서 출력까지 가는 길(CombineXYZ) · 꺼 보니 8.58005 → 8.58002 · 한 마디 소리 차이 RMS 0.00000190"
+  },
+  {
+   "id": "node:Branches.GeometryNodes:InstanceOnPoints",
+   "grade": "measured",
+   "changed": "true",
+   "skipped": "",
+   "text": "측정 [Blender] 노드 InstanceOnPoints → 노드 SetPosition입력 Spread에서 출력까지 가는 길(InstanceOnPoints) · 꺼 보니 8.580 → 3.769 · 한 마디 소리 차이 RMS 0.0933"
+  },
+  {
+   "id": "node:Branches.GeometryNodes:SetPosition",
+   "grade": "measured",
+   "changed": "true",
+   "skipped": "",
+   "text": "측정 [Blender] 노드 SetPosition → 노드 Realize입력 Spread에서 출력까지 가는 길(SetPosition) · 꺼 보니 8.58005 → 8.57999 · 한 마디 소리 차이 RMS 0.00000442"
+  },
+  {
+   "id": "node:Branches.GeometryNodes:Realize",
+   "grade": "measured",
+   "changed": "false",
+   "skipped": "",
+   "text": "측정 [Blender] 노드 Realize → Branches의 모디파이어 GeometryNodes(CW_Branches)입력 Spread에서 출력까지 가는 길(RealizeInstances) · 꺼 보니 변화 없음(지금 값에서)"
+  },
+  {
+   "id": "input:Branches.GeometryNodes:Spread",
+   "grade": "measured",
+   "changed": "true",
+   "skipped": "",
+   "text": "측정 [Blender] 입력 Spread(CW_Branches) → 노드 SpreadMulGN 그룹 입력 — 출력까지 길이 있어요 · 꺼 보니 8.580 → 5.109 · 한 마디 소리 차이 RMS 0.0872"
+  },
+  {
+   "id": "link-in:kick-spread",
+   "grade": "measured",
+   "changed": "true",
+   "skipped": "",
+   "text": "측정 [르네트] 잇기 트랙 킥의 박 → 입력 Spread → 입력 Spread(CW_Branches)⇄ 경계 르네트 → Blender작품의 잇기 줄: 0~1 → 0.05~0.95 · 꺼 보니 8.580 → 5.109 · 한 마디 소리 차이 RMS 0.0872"
+  },
+  {
+   "id": "track:t-334ba59552ae",
+   "grade": "measured",
+   "changed": "true",
+   "skipped": "",
+   "text": "측정 [르네트] 트랙 킥 → 잇기 트랙 킥의 박 → 입력 Spread시퀀서 트랙(16칸 · 1/16) · 꺼 보니 8.580 → 1.000 · 한 마디 소리 차이 RMS 0.0905"
+  },
+  {
+   "id": "step:t-334ba59552ae:0",
+   "grade": "measured",
+   "changed": "true",
+   "skipped": "",
+   "text": "측정 [르네트] 킥 1번째 칸(켬) → 트랙 킥박 0에 이 트랙에서 마지막으로 친 칸 · 꺼 보니 8.580 → 1.646 · 한 마디 소리 차이 RMS 0.0847"
+  }
+ ],
+ "counts": {
+  "measured": 11,
+  "estimated": 0,
+  "hops": 14
+ }
+}
