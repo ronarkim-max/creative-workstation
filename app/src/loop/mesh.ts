@@ -19,6 +19,7 @@ import type { TdOp, TdStructure } from './td-structure.ts'
 import { exprNode } from './templates.ts'
 import { controlAt } from './control-graph.ts'
 import { maxRule } from './max-to-expr.ts'
+import { BLENDER_OUTSIDE_MISSING, externalBlender } from './external-blender.ts'
 
 export type MeshProgram = 'live' | 'td' | 'max' | 'blender'
 export const MESH_NAMES: Record<MeshProgram, string> = { live: 'Ableton Live', td: 'TouchDesigner', max: 'Max', blender: 'Blender' }
@@ -140,7 +141,7 @@ export function meshChoice(i: MeshInputs, liveRange?: { lo: number; hi: number }
   }
   // Blender
   const bl = i.blender?.ops ?? [], probe = bl.find((o) => o.name === 'CW_Probe' && o.family === 'OBJ'), rot = parOf(probe, 'rotation_euler_z')
-  if (!i.blender) missing.blender = 'Blender 구조를 아직 못 받았어요(Blender 켜기)'
+  if (!i.blender) missing.blender = externalBlender.get() ? 'Blender 구조를 아직 못 받았어요(Blender 켜기)' : BLENDER_OUTSIDE_MISSING
   else if (!probe || rot?.mode !== 'constant') missing.blender = 'Blender에 CW_Probe의 돌기(z) 값이 없어요'
   else {
     writes.blender = { b: { program: 'blender', path: probe.path, par: 'rotation_euler_z', label: 'CW_Probe · 돌기 z' }, label: 'CW_Probe · 돌기 z', lo: 0, hi: Math.PI * 2 }

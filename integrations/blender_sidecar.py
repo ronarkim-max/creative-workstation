@@ -10,7 +10,8 @@ with 'CWJ ' (Blender itself prints other lines to stdout — the host reads only
   blender --background --factory-startup --disable-autoexec --python integrations/blender_sidecar.py -- --stdio
   python3 integrations/blender_sidecar.py --stdio            (bpy module; same behaviour)
 
-Requests: open (a managed copy) · read · edit (set-input / set-interface / link / unlink / set-transform) · state (MOMENT-01: whole
+Requests: open (a managed copy) · read · edit (set-input / set-interface / link / unlink / set-transform + BLEND-ALL-01 structural ops in
+blender_struct_edit.py) · invert (exact inverses of structural edits, nothing changes) · state (MOMENT-01: whole
 editable scene state + hash, of the open scene or of another .blend the host names — read only) · evaluate (depsgraph meshes + measures)
 · render (one still) · save (the managed copy) · ping · trace (TRACE-01: object structure / camera pick / ablate). Every reply carries
 the request's id and gen back. 'trace ablate' turns one input/node/link off at a time, measures the evaluated mesh, and puts it back
@@ -23,7 +24,8 @@ Safety:
   The host gives the managed copy, never the original attachment. No other file is read or written except render output,
   and 'state' with a path, which only reads that file (scripts off) and keeps the open scene through a temporary copy.
 - Edits change only node socket values, modifier inputs and links of node trees reached from a Geometry Nodes modifier,
-  and (set-transform) an object's location / rotation / scale.
+  and (set-transform) an object's location / rotation / scale; BLEND-ALL-01 adds nodes (whitelisted kinds), modifiers (whitelisted
+  kinds), material slots, primitive objects the app added, visibility and parenting — each with an exact inverse (blender_struct_edit.py).
 - No code from requests is evaluated.
 '''
 import json
@@ -38,6 +40,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import blender_bridge as bb  # reuse PK-16 read-only analysis (analyze_blend, _tree_entry, _gn_inputs, _plain)
+import blender_struct_edit as se  # BLEND-ALL-01: structural edits (node·modifier·material·object·hidden·parent) with exact inverses
 
 VERSION = 'blend-embed-1'
 MAX_TRIS = 400_000          # evaluated triangles per reply (whole scene) — beyond this the reply says truncated
@@ -165,11 +168,15 @@ class Sidecar:
             mods = []
             for m in obj.modifiers:
                 g = getattr(m, 'node_group', None) if m.type == 'NODES' else None
-                mods.append({'name': m.name, 'type': m.type, **({'group': g.name} if g is not None else {})})
+                mods.append({'name': m.name, 'type': m.type, **({'group': g.name} if g is not None else {}), 'on': bool(m.show_viewport), 'render': bool(m.show_render)})
                 if g is not None and g.name not in seen:
                     seen.add(g.name)
                     groups.append(self._group(g, obj, m))
-            objects.append({'name': obj.name, 'type': obj.type, 'modifiers': mods, 'location': [float(x) for x in obj.matrix_world.translation]})
+            objects.append({'name': obj.name, 'type': obj.type, 'modifiers': mods, 'location': [float(x) for x in obj.matrix_world.translation],
+                            # BLEND-ALL-01 (더하기만): 부모·숨김·재질 칸·앱이 더한 물체인가
+                            'parent': obj.parent.name if obj.parent else None, 'hidden': bool(obj.hide_viewport), 'hiddenRender': bool(obj.hide_render),
+                            'materials': [sl.material.name if sl.material else None for sl in getattr(obj, 'material_slots', [])],
+                            **({'added': str(obj.get(se.ADDED_TAG))} if obj.get(se.ADDED_TAG) else {})})
         # nested groups (a group node inside a used group): read too, so the host can open them
         queue = list(groups)
         while queue:
@@ -205,7 +212,8 @@ class Sidecar:
         unsupported = ['%s%s' % (u.get('code'), (' ' + str(u.get('node') or u.get('object') or u.get('library') or '')).rstrip()) for u in an.get('unsupported', [])]
         filepath = bpy.data.filepath or (self.opened or '')
         scene_out = {'file': {'name': os.path.basename(filepath), 'sha256': _sha256(filepath) if filepath else '', 'blenderVersion': bpy.app.version_string},
-                     'objects': objects, 'groups': groups, 'missing': missing, 'unsupported': unsupported, 'externals': externals[:200]}
+                     'objects': objects, 'groups': groups, 'missing': missing, 'unsupported': unsupported, 'externals': externals[:200],
+                     'materials': sorted(m.name for m in bpy.data.materials)[:200], 'nodeGroups': sorted(g.name for g in bpy.data.node_groups if g.bl_idname == 'GeometryNodeTree')[:200]}
         return {'type': 'scene', 'scene': scene_out}
 
     @staticmethod
@@ -234,6 +242,15 @@ class Sidecar:
             inner = getattr(n, 'node_tree', None)
             if inner is not None:
                 entry['group'] = inner.name
+            sets = {}
+            for prop in ('operation', 'data_type', 'domain'):  # BLEND-ALL-01: the node's settings and their choices (for node-setting)
+                rp = n.bl_rna.properties.get(prop)
+                if rp is not None and rp.type == 'ENUM' and not rp.is_readonly:
+                    sets[prop] = {'value': str(getattr(n, prop)), 'choices': [it.identifier for it in rp.enum_items][:80]}
+            if sets:
+                entry['settings'] = sets
+            if n.mute:
+                entry['mute'] = True
             fr = getattr(n, 'parent', None)
             if fr is not None:  # ISOLATE-01: the Frame a person put this node in (its label is how they named the principle)
                 entry['frame'] = (fr.label or fr.name)[:120]
@@ -307,9 +324,12 @@ class Sidecar:
             raise Fail('bad-request', 'edits 없음')
         done = []
         for e in edits:  # validate all first, then apply (all or nothing for bad requests)
-            if not isinstance(e, dict) or e.get('op') not in ('set-input', 'set-interface', 'link', 'unlink', 'set-transform'):
+            if not isinstance(e, dict) or e.get('op') not in ('set-input', 'set-interface', 'link', 'unlink', 'set-transform') + se.STRUCT_OPS:
                 raise Fail('bad-request', '모르는 편집: %s' % (e.get('op') if isinstance(e, dict) else e))
         for e in edits:
+            if e['op'] in se.STRUCT_OPS:  # BLEND-ALL-01
+                done.append(se.apply(e))
+                continue
             if e['op'] == 'set-transform':  # MOMENT-01: object location / rotation (euler) / scale — no GN reference needed
                 ob = bpy.data.objects.get(e.get('object')) if isinstance(e.get('object'), str) else None
                 if ob is None:
@@ -371,6 +391,19 @@ class Sidecar:
         if getattr(s, 'is_linked', False):
             raise Fail('unsupported', '연결이 들어온 소켓은 값이 쓰이지 않음: %s' % s.name)
         s.default_value = _coerce(s.default_value, v)
+
+    def invert(self, req):
+        '''BLEND-ALL-01: the exact inverse of each structural edit, from the scene as it is now (nothing changes). The app records
+        edit + inverse as one undo step before sending the edit — so undo / reopen replay stay exact.'''
+        edits = req.get('edits')
+        if not isinstance(edits, list) or not edits or len(edits) > 16:
+            raise Fail('bad-request', 'edits(1~16) 없음')
+        out = []
+        for e in edits:
+            if not isinstance(e, dict) or e.get('op') not in se.STRUCT_OPS:
+                raise Fail('bad-request', '되돌리기를 물을 수 있는 것은 구조 편집뿐: %s' % (e.get('op') if isinstance(e, dict) else e))
+            out.append(se.inverse(e))
+        return {'type': 'inverted', 'inverses': out}
 
     # ---------- evaluate
     def evaluate(self, req):
@@ -748,10 +781,10 @@ class Sidecar:
                 raise Fail('bad-request', 'id 없음')
             self._check_gen(req, kind)
             fn = {'open': self.open, 'read': self.read, 'edit': self.edit, 'evaluate': self.evaluate, 'render': self.render, 'trace': self.trace,
-                  'save': self.save, 'state': self.state, 'ping': lambda _r: {'type': 'done', 'note': 'pong %s %s' % (VERSION, bpy.app.version_string)}}.get(kind)
+                  'save': self.save, 'state': self.state, 'invert': self.invert, 'ping': lambda _r: {'type': 'done', 'note': 'pong %s %s' % (VERSION, bpy.app.version_string)}}.get(kind)
             if fn is None:
                 raise Fail('bad-request', '모르는 요청: %s' % kind)
-            if kind in ('read', 'edit', 'evaluate', 'render', 'save', 'trace', 'state') and self.opened is None and kind != 'ping':
+            if kind in ('read', 'edit', 'evaluate', 'render', 'save', 'trace', 'state', 'invert') and self.opened is None and kind != 'ping':
                 raise Fail('bad-request', '먼저 open')
             body = fn(req)
             return dict(id=rid, gen=gen, ok=True, **body)
@@ -1041,6 +1074,13 @@ def _sha256(path):
         return h.hexdigest()
     except OSError:
         return ''
+
+
+def _setup_struct():
+    se.setup(Fail, Sidecar._resolve, _coerce, _plainval)
+
+
+_setup_struct()
 
 
 def main():

@@ -6,6 +6,7 @@
  * 등급: e2e-fake(진짜 프로그램 아님 — 가짜 데스크톱 다리).
  */
 import { expect, test } from './fixtures.ts'
+test.use({ outsideBlender: true }) // BLEND-ALL-01: 이 파일은 따로 설치한 Blender 다리 길을 본다(기본 꺼짐 — 사람이 켠 것과 같게)
 
 const MOCK_LABELS = ['Sensor/Noise', 'Particle Motion', 'Audio FM', 'Mapper']
 

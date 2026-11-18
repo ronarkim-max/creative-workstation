@@ -6,6 +6,8 @@
  * - 메시지는 JSON 한 줄씩(줄바꿈 구분) stdin/stdout 또는 127.0.0.1 TCP — 사이드카 갈래가 정하고 이 형식을 지킴.
  */
 
+import type { StructEdit } from '../model/blend-struct.ts'
+
 /** 모든 요청에 붙는 세대 — 늦게 온 답이 최신 장면을 덮지 않게(작품 id + 요청 번호) */
 export interface Gen { work: string; seq: number }
 
@@ -14,12 +16,14 @@ export interface GnRef { object: string; modifier: string; group: string }
 export interface GnSocketRef { node: string; socket: string; dir: 'in' | 'out'; index: number }
 
 export interface GnSocket { name: string; index: number; dir: 'in' | 'out'; type: string; value?: number | number[] | boolean | string | null; linked: boolean; editable: boolean }
-export interface GnNode { operation?: string; clamped?: boolean; name: string; type: string; label: string; location: [number, number]; inputs: GnSocket[]; outputs: GnSocket[]; group?: string; /** ISOLATE-01: 사람이 넣어 둔 Frame의 이름(라벨) — 원리 이름으로 고를 때 씀 */ frame?: string }
+export interface GnNode { /** BLEND-ALL-01(더하기만): 노드 설정과 고를 수 있는 값 · 꺼짐 */ settings?: Partial<Record<'operation' | 'data_type' | 'domain', { value: string; choices: string[] }>>; mute?: boolean; operation?: string; clamped?: boolean; name: string; type: string; label: string; location: [number, number]; inputs: GnSocket[]; outputs: GnSocket[]; group?: string; /** ISOLATE-01: 사람이 넣어 둔 Frame의 이름(라벨) — 원리 이름으로 고를 때 씀 */ frame?: string }
 export interface GnLink { from: GnSocketRef; to: GnSocketRef }
 export interface GnGroupInterface { name: string; index: number; type: string; dir: 'in' | 'out'; value?: number | number[] | boolean | null; min?: number; max?: number }
 export interface GnGroup { name: string; nodes: GnNode[]; links: GnLink[]; interface: GnGroupInterface[] }
 
-export interface BlendObject { name: string; type: string; modifiers: { name: string; type: string; group?: string }[]; location: [number, number, number] }
+export interface BlendObject { name: string; type: string; modifiers: { name: string; type: string; group?: string; /** BLEND-ALL-01(더하기만) */ on?: boolean; render?: boolean }[]; location: [number, number, number]
+  /** BLEND-ALL-01(더하기만 — 옛 답에는 없음): 부모·숨김·재질 칸 · 앱이 더한 기본 도형이면 그 종류 */
+  parent?: string | null; hidden?: boolean; hiddenRender?: boolean; materials?: (string | null)[]; added?: string }
 
 /** 읽은 장면(가져오기·#111 근거·구조 보기) */
 export interface BlendScene {
@@ -31,6 +35,8 @@ export interface BlendScene {
   unsupported: string[]
   /** PRINCIPLE-MAP-01: 파일이 가리키는 바깥 파일(이름만 — 경로 없음): 이미지·라이브러리·폰트·소리·영상·캐시. 옛 사이드카 답에는 없음 */
   externals?: { kind: 'image' | 'library' | 'font' | 'sample' | 'file'; name: string; found: boolean; packed: boolean }[]
+  /** BLEND-ALL-01(더하기만): 장면에 있는 재질·GN 그룹 이름(고르기 칸) */
+  materials?: string[]; nodeGroups?: string[]
 }
 
 /** 평가된 메시(앱 뷰포트용) — 세계 좌표, 삼각형 */
@@ -72,6 +78,8 @@ export type SidecarEdit =
   | { op: 'unlink'; ref: GnRef; from: GnSocketRef; to: GnSocketRef }
   /** MOMENT-01(더하기만): 물체 위치·회전(오일러, 라디안)·크기 — GN 참조 없이 물체 이름으로 */
   | { op: 'set-transform'; object: string; what: 'location' | 'rotation' | 'scale'; value: [number, number, number] }
+  /** BLEND-ALL-01(더하기만): 구조 편집 — 정본 integrations/blender_struct_edit.py · 형식 model/blend-struct.ts. 보내기 전에 `invert`로 되돌리기를 받음 */
+  | StructEdit
 
 /**
  * MOMENT-01(더하기만): 사람이 고칠 수 있는 장면 상태 전체(평문 · 이름순 · 1e-6 반올림) — 사이드카 `state` 답.
@@ -95,6 +103,8 @@ export type SidecarRequest =
   | { id: number; gen: Gen; type: 'ping' }
   /** MOMENT-01: 장면 상태 전체(path 없음 = 지금 연 장면 · path = 사람이 Blender 창에서 고친 넘김 사본 등 — 읽기만, 연 장면은 그대로) */
   | { id: number; gen: Gen; type: 'state'; path?: string }
+  /** BLEND-ALL-01: 구조 편집의 정확한 되돌리기를 지금 장면에서(장면은 안 바뀜) */
+  | { id: number; gen: Gen; type: 'invert'; edits: StructEdit[] }
 
 export type SidecarReply =
   | { id: number; gen: Gen; ok: true; type: 'scene'; scene: BlendScene }
@@ -102,6 +112,7 @@ export type SidecarReply =
   | { id: number; gen: Gen; ok: true; type: 'done'; note?: string }
   | { id: number; gen: Gen; ok: true; type: 'rendered'; out: string; ms: number }
   | { id: number; gen: Gen; ok: true; type: 'state'; state: SceneState; hash: string }
+  | { id: number; gen: Gen; ok: true; type: 'inverted'; inverses: StructEdit[] }
   | { id: number; gen: Gen; ok: false; error: string; code: 'not-found' | 'unsupported' | 'bad-request' | 'blender-error' | 'stale' | 'conflict' }
 
 /** 답이 지금 장면의 것인가(늦은 답 버리기) */

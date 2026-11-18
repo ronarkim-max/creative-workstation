@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures.ts'
+test.use({ outsideBlender: true }) // BLEND-ALL-01: 이 파일은 따로 설치한 Blender 다리 길을 본다(기본 꺼짐 — 사람이 켠 것과 같게)
 
 // 움직임·빛 조각 꽂기(TEAR-SEPARATE-01) — loop-external-fragments.spec.ts가 파일 크기 상한을 넘지 않게 따로 둠(시험 내용 그대로)
 

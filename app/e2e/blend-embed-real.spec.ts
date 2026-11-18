@@ -417,3 +417,4 @@ test('CHAIN-01 진짜 종단: 소리 값 하나 → 경계를 넘는 원인 사�
   mkdirSync(here('../.check'), { recursive: true }); writeFileSync(here('../.check/chain-real-numbers.json'), JSON.stringify(numbers, null, 1))
   await app.close()
 })
+

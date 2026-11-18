@@ -21,6 +21,7 @@ import type { GraphNode, NodeId, Project } from '../model/types.ts'
 import type { DocumentStore } from '../model/history.ts'
 import type { Op } from '../model/commands.ts'
 import type { BlendLinks, RangeMap } from '../loop/blend-link.ts'
+import type { StructEdit } from '../model/blend-struct.ts'
 
 export type BlendStatusReply = { state: 'ready' | 'starting' | 'missing' | 'error'; version?: string; why?: string }
 /** 데스크톱 관리자(desktop/blender-sidecar.cjs status())가 주는 모양 — connections.ts BlendSidecarStatus와 같음(여기서는 읽는 칸만) */
@@ -151,6 +152,8 @@ class NodeSync {
       openOwner = this.live.nodeId; this.sentCopy = spec.asset.copy; this.sent = []; this.sentIface.clear()
     } else this.set({ state: 'busy', error: null })
     const edits: SidecarEdit[] = plan.kind === 'none' ? [] : plan.edits
+    // BLEND-ALL-01: 수정자를 더하거나 되살리면 그 수정자의 노출 입력은 새로 생긴 칸 — 작품 값(또는 실시간 값)을 다시 보낸다
+    if (edits.some((e) => e.op === 'mod-add' || e.op === 'mod-remove')) this.sentIface.clear()
     const iface = interfaceEdits(node, (pid) => this.driven.get(pid) ?? node.params.find((p) => p.id === pid)?.base ?? 0)
       .filter((e) => e.op === 'set-interface' && this.sentIface.get(e.input + '\u0000' + e.ref.object) !== e.value)
     if (edits.length || iface.length) {
@@ -287,6 +290,28 @@ export const blendSync = {
     for (const x of n.blend.exposed) { const v = s.driven.get(x.param) ?? n.params.find((q) => q.id === x.param)?.base; if (typeof v === 'number') inputs.set(x.param, v) }
     return { inputs, measures: [...s.live.measures], rounds: s.rounds }
   },
+  /**
+   * BLEND-ALL-01: 구조 편집의 정확한 되돌리기 — 지금 이 노드의 장면이 열려 있고 맞춤이 끝났을 때만(아니면 이유). 장면은 바뀌지 않음.
+   * 작품 기록 = 진실이라, 되돌리기는 작품 기록이 사이드카에 다 들어간 뒤의 장면에서 만들어야 맞다(도는 중이면 거절).
+   */
+  async invert(nodeId: NodeId, edit: StructEdit): Promise<{ ok: true; inverse: StructEdit } | { ok: false; why: string }> {
+    const b = blendBridge(), s = nodes.get(nodeId); if (!b || !s) return { ok: false, why: '내장 Blender 장면이 없어요' }
+    // 작품 기록이 사이드카에 다 들어간 장면이어야 되돌리기가 맞다(보내는 중인 편집이 있으면 잠깐 기다림). 재생 잇기가 노출 입력을 움직이는 것은 상관없음 —
+    // 그 값은 작품 기록이 아니고, 수정자를 되살린 뒤에는 노출 입력을 다시 보낸다(round의 sentIface 비우기)
+    const settled = () => openOwner === nodeId && !!s.sentCopy && !!s.live.scene && !!s.want && syncPlan(s.sent, s.want.node.blend.edits).kind === 'none'
+    for (let i = 0; i < 60 && !settled(); i++) await new Promise((r) => setTimeout(r, 50))
+    if (!settled()) return { ok: false, why: '장면을 맞추는 중이에요 — 끝나면 다시 눌러요' }
+    const epoch = restarts, copy = s.sentCopy, sent = s.sent
+    const id = ++reqId, gen = s.gen()
+    try {
+      const r = await b.blendRequest!({ type: 'invert', id, gen, edits: [edit] })
+      if (nodes.get(nodeId) !== s || restarts !== epoch || copy !== s.sentCopy || openOwner !== nodeId || sent !== s.sent) return { ok: false, why: '그사이 장면이 바뀌었어요 — 다시 눌러요' }
+      if (r.id !== id) return { ok: false, why: '다른 답이 왔어요' }
+      if (!r.ok) return { ok: false, why: r.error }
+      if (r.type !== 'inverted' || r.inverses.length !== 1) return { ok: false, why: '되돌리기 답이 아니에요' }
+      return { ok: true, inverse: r.inverses[0]! }
+    } catch (e) { return { ok: false, why: e instanceof Error ? e.message : String(e) } }
+  },
   /** 시험용 */
   reset() { nodes.clear(); openOwner = null; emit() },
 }
@@ -336,6 +361,14 @@ export async function importBlendScene(storeOr: DocumentStore | (() => Promise<D
 /** 편집 하나를 작품 명령으로(되돌리는 짝은 지금 장면에서 만든다) */
 export function dispatchBlendEdit(store: DocumentStore, nodeId: NodeId, edit: SidecarEdit, inverse: SidecarEdit, label: string) {
   return store.dispatch({ id: `blend-edit-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, label, origin: 'user', ops: [{ type: 'blend.edit', args: { nodeId, edit, inverse } }] })
+}
+
+/** BLEND-ALL-01: 구조 편집 하나 = 되돌리기를 먼저 물어 작품 명령 한 칸(실행 취소 한 번) */
+export async function dispatchStructEdit(store: DocumentStore, nodeId: NodeId, edit: StructEdit, label: string): Promise<{ ok: true } | { ok: false; why: string }> {
+  const inv = await blendSync.invert(nodeId, edit)
+  if (!inv.ok) return inv
+  const r = dispatchBlendEdit(store, nodeId, edit, inv.inverse, label)
+  return r.ok ? { ok: true } : { ok: false, why: r.error.message }
 }
 
 /** 계약 맞춤 검사(컴파일 때만): model/blend.ts가 다시 적은 형식 ⇄ loop/blend-sidecar.ts 정본. 한쪽이 바뀌면 여기서 빌드가 깨진다. */

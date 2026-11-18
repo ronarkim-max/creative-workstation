@@ -4,7 +4,7 @@ import { createDocumentStore, type DocumentStore } from '../model/history.ts'
 import { createSeedProject } from '../model/seed.ts'
 import { isBlendNode } from '../model/blend.ts'
 import { installFakeBlend } from '../test/fake-blend-sidecar.ts'
-import { blendAvailability, blendSync, dispatchBlendEdit, importBlendScene } from './blend-client.ts'
+import { blendAvailability, blendSync, dispatchBlendEdit, dispatchStructEdit, importBlendScene } from './blend-client.ts'
 import { meshHash, pickObject, projectMeshes } from './blend-view.ts'
 
 type Fake = { log: { type: string; edits?: unknown[] }[] }
@@ -53,6 +53,27 @@ describe('blend client', () => {
     const edits = fake().log.slice(before).filter((r) => r.type === 'edit').flatMap((r) => r.edits ?? []) as { op: string }[]
     expect(edits.filter((e) => e.op !== 'set-interface').map((e) => e.op)).toEqual(['link', 'set-input'])
     expect(fake().log.slice(before).some((r) => r.type === 'open')).toBe(false) // 되돌리기는 다시 열기 없이 역명령만
+  })
+
+  it('BLEND-ALL-01: 구조 편집은 되돌리기를 먼저 묻고(장면 그대로) 한 칸으로 — 노드 끄기·수정자 빼기 → Undo×2 → 처음 메시 · 되돌리기는 사이드카가 만든 것', async () => {
+    const { store, id } = await imported()
+    const h0 = meshHash(blendSync.live(id)!.meshes)
+    const mute = await dispatchStructEdit(store, id, { op: 'node-mute', ref, node: 'Set Position', mute: true }, 'mute')
+    expect(mute).toEqual({ ok: true })
+    const h1 = meshHash((await sync(store, id))!.meshes); expect(h1).not.toBe(h0)
+    const rm = await dispatchStructEdit(store, id, { op: 'mod-remove', object: 'Tree', modifier: 'GeometryNodes' }, 'rm')
+    expect(rm).toEqual({ ok: true })
+    const l2 = (await sync(store, id))!; expect(l2.scene!.objects[0]!.modifiers).toEqual([]); expect(l2.meshes[0]!.positions).toHaveLength(0)
+    const n = store.getSnapshot().document.composition.nodes[id]
+    expect(isBlendNode(n) && n.blend.edits.map((e) => [e.edit.op, e.inverse.op])).toEqual([['node-mute', 'node-mute'], ['mod-remove', 'mod-add']])
+    expect(isBlendNode(n) && n.blend.edits[1]!.inverse).toMatchObject({ op: 'mod-add', type: 'NODES', group: 'Branch', index: 0 })
+    store.undo(); await sync(store, id); store.undo()
+    const back = (await sync(store, id))!
+    expect(meshHash(back.meshes)).toBe(h0); expect(back.scene!.objects[0]!.modifiers.map((m) => m.name)).toEqual(['GeometryNodes'])
+    // 되돌릴 수 없는 것은 묻는 단계에서 거절 — 작품 기록은 그대로
+    const before = store.getSnapshot().document
+    const bad = await dispatchStructEdit(store, id, { op: 'obj-remove', object: 'Tree' }, 'bad')
+    expect(bad.ok).toBe(false); expect(store.getSnapshot().document).toBe(before)
   })
 
   it('exposed input (param.set) is sent as set-interface, not journaled', async () => {

@@ -18,7 +18,7 @@
  */
 const path = require('node:path');
 
-const TYPES = Object.freeze(['open', 'read', 'edit', 'evaluate', 'render', 'save', 'ping', 'trace', 'state']); // trace = TRACE-01(읽기 · 꺼 보기는 한 요청 안에서 되돌림) · state = MOMENT-01(장면 상태 전체 — path가 있으면 그 파일을 읽기만)
+const TYPES = Object.freeze(['open', 'read', 'edit', 'evaluate', 'render', 'save', 'ping', 'trace', 'state', 'invert']); // invert = BLEND-ALL-01(구조 편집의 되돌리기를 지금 장면에서 — 장면은 안 바뀜) · trace = TRACE-01(읽기 · 꺼 보기는 한 요청 안에서 되돌림) · state = MOMENT-01(장면 상태 전체 — path가 있으면 그 파일을 읽기만)
 const TIMEOUT_MS = Object.freeze({ boot: 60_000, open: 60_000, read: 30_000, edit: 15_000, evaluate: 60_000, render: 600_000, save: 60_000, ping: 10_000, trace: 60_000 });
 const MAX_RESTART = 3, RESTART_WINDOW_MS = 120_000, MAX_QUEUE = 64;
 const SCRIPT = 'blender_sidecar.py';
@@ -62,7 +62,7 @@ function vetRequest(req, { lastOpen, written }, exists) {
     if (exists(req.out) && !written.has(path.resolve(req.out))) return { error: 'render: 이미 있는 다른 파일은 덮어쓰지 않아요' };
     if (!Number.isInteger(req.width) || !Number.isInteger(req.height)) return { error: 'render: width·height(정수)' };
   }
-  if (req.type === 'edit' && !Array.isArray(req.edits)) return { error: 'edit: edits 목록이 필요해요' };
+  if ((req.type === 'edit' || req.type === 'invert') && !Array.isArray(req.edits)) return { error: `${req.type}: edits 목록이 필요해요` };
   if (req.type === 'trace' && !['object', 'pick', 'ablate'].includes(req.what)) return { error: 'trace: what은 object·pick·ablate' };
   if (req.type === 'state' && req.path !== undefined && !abs(req.path, '.blend')) return { error: 'state: path는 절대 경로 .blend(읽기만)' };
   return { req: JSON.parse(JSON.stringify(req)) };

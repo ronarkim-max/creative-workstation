@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures.ts'
+test.use({ outsideBlender: true }) // BLEND-ALL-01: 이 파일은 따로 설치한 Blender 다리 길을 본다(기본 꺼짐 — 사람이 켠 것과 같게)
 
 // CW-906 "모든 주요 조작에 키보드/수치 접근" — Mapping 곡선의 점 더하기·빼기가 더블클릭으로만 되던 것을 키보드로(11-14 찾음 · 코드로 고침).
 // 화면 시험: 점에 초점 → + 로 더하기 · Delete로 빼기 · 끝점은 빼지 않고 이유 · 실행 취소. 마우스를 쓰지 않는다(설정 단계 제외).

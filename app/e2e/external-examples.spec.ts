@@ -7,6 +7,7 @@
  */
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
+test.use({ outsideBlender: true }) // BLEND-ALL-01: 이 파일은 따로 설치한 Blender 다리 길을 본다(기본 꺼짐 — 사람이 켠 것과 같게)
 
 /** 보통 사용자 앱: 시험 고정틀이 켠 시험 장면 입구를 끈다(고정틀의 초기 스크립트 뒤에 돎) */
 const asUser = (page: Page) => page.addInitScript(() => { try { localStorage.removeItem('cw.testScenes.v1') } catch { /* 없음 */ } })

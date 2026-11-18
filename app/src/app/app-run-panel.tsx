@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore } from 'react'
+import { externalBlender } from '../loop/external-blender.ts'
 import { appRunStore, RUN_STATE_TEXT, type RunApp } from '../loop/app-run.ts'
 
 const APPS: { app: RunApp; label: string }[] = [{ app: 'touchdesigner', label: 'TouchDesigner' }, { app: 'blender', label: 'Blender' }, { app: 'max', label: 'Max' }]
@@ -12,10 +13,11 @@ export function AppRunPanel() {
   const c = window.creativeConnections
   const list = useSyncExternalStore(appRunStore.subscribe, appRunStore.get)
   const [note, setNote] = useState('')
+  const outsideOn = useSyncExternalStore(externalBlender.subscribe, externalBlender.get) // BLEND-ALL-01: 따로 설치한 Blender는 켰을 때만
   if (!c?.appRunStart) return <p className="muted">외부 앱을 뒤에서 켜 두기는 데스크톱 앱에서만 돼요.</p>
   return <section className="app-run" aria-label="외부 앱 뒤에서 실행">
     <h4>뒤에서 실행·연결 유지</h4>
-    <ul>{APPS.map(({ app, label }) => {
+    <ul>{APPS.filter(({ app }) => app !== 'blender' || outsideOn).map(({ app, label }) => {
       const s = list.find((x) => x.app === app), state = s?.state ?? 'off', watching = state !== 'off'
       return <li key={app} data-app={app} data-state={state}>
         <strong>{label}</strong> <span role="status" aria-label={`${label} 실행 상태`}>{RUN_STATE_TEXT[state]}</span>
