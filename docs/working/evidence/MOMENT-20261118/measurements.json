@@ -1,0 +1,810 @@
+{
+ "blender": "ready blend-embed-1 5.3.0",
+ "scene": "LINK-PERFORMANCE-20261118/scene.blend.gz",
+ "work": "LINK-PERFORMANCE-20261118/2400-beats.json",
+ "moments": [
+  {
+   "beat": 6,
+   "inputs": [
+    {
+     "param": "gn:Branches:Spread",
+     "value": 0.7586614173228347
+    },
+    {
+     "param": "gn:Fast:Spread",
+     "value": 0.5
+    }
+   ],
+   "music": [
+    {
+     "param": "t40·m39·index",
+     "value": 8.580045
+    }
+   ],
+   "measuredAtMoment": {
+    "Branches:area": 2.567285,
+    "Branches:bbox-height": 1.01039,
+    "Branches:vertex-count": 528,
+    "Fast:area": 1.620528,
+    "Fast:bbox-height": 0.7,
+    "Fast:vertex-count": 528
+   },
+   "reopened": {
+    "Branches:area": 2.567285,
+    "Branches:bbox-height": 1.01039,
+    "Branches:vertex-count": 528,
+    "Fast:area": 1.620528,
+    "Fast:bbox-height": 0.7,
+    "Fast:vertex-count": 528
+   },
+   "maxMeasureDiff": 0,
+   "sceneHashSame": true,
+   "branchBytes": 23751,
+   "skipped": [],
+   "sound": {
+    "frames": 12000,
+    "maxSampleDiff": 0,
+    "rms": 0.06281358310745515,
+    "controlWithoutMomentMaxDiff": 0.49133098125457764
+   },
+   "controlWithoutMomentMeasureDiff": 0.9467570000000001
+  },
+  {
+   "beat": 13,
+   "inputs": [
+    {
+     "param": "gn:Branches:Spread",
+     "value": 0.5277539061738464
+    },
+    {
+     "param": "gn:Fast:Spread",
+     "value": 0.5
+    }
+   ],
+   "music": [
+    {
+     "param": "t40·m39·index",
+     "value": 5.442929333333334
+    }
+   ],
+   "measuredAtMoment": {
+    "Branches:area": 1.711708,
+    "Branches:bbox-height": 0.73331,
+    "Branches:vertex-count": 528,
+    "Fast:area": 1.620528,
+    "Fast:bbox-height": 0.7,
+    "Fast:vertex-count": 528
+   },
+   "reopened": {
+    "Branches:area": 1.711708,
+    "Branches:bbox-height": 0.73331,
+    "Branches:vertex-count": 528,
+    "Fast:area": 1.620528,
+    "Fast:bbox-height": 0.7,
+    "Fast:vertex-count": 528
+   },
+   "maxMeasureDiff": 0,
+   "sceneHashSame": true,
+   "branchBytes": 23772,
+   "skipped": [],
+   "sound": {
+    "frames": 12000,
+    "maxSampleDiff": 0,
+    "rms": 0.06253988380533664,
+    "controlWithoutMomentMaxDiff": 0.4833630323410034
+   },
+   "controlWithoutMomentMeasureDiff": 0.09118000000000004
+  },
+  {
+   "beat": 21,
+   "inputs": [
+    {
+     "param": "gn:Branches:Spread",
+     "value": 0.470032313303807
+    },
+    {
+     "param": "gn:Fast:Spread",
+     "value": 0.5
+    }
+   ],
+   "music": [
+    {
+     "param": "t40·m39·index",
+     "value": 4.757816333333333
+    }
+   ],
+   "measuredAtMoment": {
+    "Branches:area": 1.524859,
+    "Branches:bbox-height": 0.66404,
+    "Branches:vertex-count": 528,
+    "Fast:area": 1.620528,
+    "Fast:bbox-height": 0.7,
+    "Fast:vertex-count": 528
+   },
+   "reopened": {
+    "Branches:area": 1.524859,
+    "Branches:bbox-height": 0.66404,
+    "Branches:vertex-count": 528,
+    "Fast:area": 1.620528,
+    "Fast:bbox-height": 0.7,
+    "Fast:vertex-count": 528
+   },
+   "maxMeasureDiff": 0,
+   "sceneHashSame": true,
+   "branchBytes": 23770,
+   "skipped": [],
+   "sound": {
+    "frames": 12000,
+    "maxSampleDiff": 0,
+    "rms": 0.06483716108722933,
+    "controlWithoutMomentMaxDiff": 0.4937903881072998
+   },
+   "controlWithoutMomentMeasureDiff": 0.095669
+  },
+  {
+   "beat": 29,
+   "inputs": [
+    {
+     "param": "gn:Branches:Spread",
+     "value": 0.7918778585815228
+    },
+    {
+     "param": "gn:Fast:Spread",
+     "value": 0.5
+    }
+   ],
+   "music": [
+    {
+     "param": "t40·m39·index",
+     "value": 9.083482
+    }
+   ],
+   "measuredAtMoment": {
+    "Branches:area": 2.704586,
+    "Branches:bbox-height": 1.05025,
+    "Branches:vertex-count": 528,
+    "Fast:area": 1.620528,
+    "Fast:bbox-height": 0.7,
+    "Fast:vertex-count": 528
+   },
+   "reopened": {
+    "Branches:area": 2.704586,
+    "Branches:bbox-height": 1.05025,
+    "Branches:vertex-count": 528,
+    "Fast:area": 1.620528,
+    "Fast:bbox-height": 0.7,
+    "Fast:vertex-count": 528
+   },
+   "maxMeasureDiff": 0,
+   "sceneHashSame": true,
+   "branchBytes": 23755,
+   "skipped": [],
+   "sound": {
+    "frames": 12000,
+    "maxSampleDiff": 0,
+    "rms": 0.06353773781883648,
+    "controlWithoutMomentMaxDiff": 0.49342653155326843
+   },
+   "controlWithoutMomentMeasureDiff": 1.084058
+  },
+  {
+   "beat": 37,
+   "inputs": [
+    {
+     "param": "gn:Branches:Spread",
+     "value": 0.23201594530454334
+    },
+    {
+     "param": "gn:Fast:Spread",
+     "value": 0.5
+    }
+   ],
+   "music": [
+    {
+     "param": "t40·m39·index",
+     "value": 2.350602
+    }
+   ],
+   "measuredAtMoment": {
+    "Branches:area": 0.868346,
+    "Branches:bbox-height": 0.37842,
+    "Branches:vertex-count": 528,
+    "Fast:area": 1.620528,
+    "Fast:bbox-height": 0.7,
+    "Fast:vertex-count": 528
+   },
+   "reopened": {
+    "Branches:area": 0.868346,
+    "Branches:bbox-height": 0.37842,
+    "Branches:vertex-count": 528,
+    "Fast:area": 1.620528,
+    "Fast:bbox-height": 0.7,
+    "Fast:vertex-count": 528
+   },
+   "maxMeasureDiff": 0,
+   "sceneHashSame": true,
+   "branchBytes": 23757,
+   "skipped": [],
+   "sound": {
+    "frames": 12000,
+    "maxSampleDiff": 0,
+    "rms": 0.06324797647275597,
+    "controlWithoutMomentMaxDiff": 0.06166493520140648
+   },
+   "controlWithoutMomentMeasureDiff": 0.752182
+  },
+  {
+   "beat": 45,
+   "inputs": [
+    {
+     "param": "gn:Branches:Spread",
+     "value": 0.6550519718118727
+    },
+    {
+     "param": "gn:Fast:Spread",
+     "value": 0.5
+    }
+   ],
+   "music": [
+    {
+     "param": "t40·m39·index",
+     "value": 7.0940916666666665
+    }
+   ],
+   "measuredAtMoment": {
+    "Branches:area": 2.162025,
+    "Branches:bbox-height": 0.88607,
+    "Branches:vertex-count": 528,
+    "Fast:area": 1.620528,
+    "Fast:bbox-height": 0.7,
+    "Fast:vertex-count": 528
+   },
+   "reopened": {
+    "Branches:area": 2.162025,
+    "Branches:bbox-height": 0.88607,
+    "Branches:vertex-count": 528,
+    "Fast:area": 1.620528,
+    "Fast:bbox-height": 0.7,
+    "Fast:vertex-count": 528
+   },
+   "maxMeasureDiff": 0,
+   "sceneHashSame": true,
+   "branchBytes": 23775,
+   "skipped": [],
+   "sound": {
+    "frames": 12000,
+    "maxSampleDiff": 0,
+    "rms": 0.06293892460333442,
+    "controlWithoutMomentMaxDiff": 0.4887908697128296
+   },
+   "controlWithoutMomentMeasureDiff": 0.5414969999999999
+  }
+ ],
+ "roundTrip": {
+  "fromBlender": [
+   {
+    "kind": "interface-value",
+    "changes": [
+     {
+      "kind": "interface-value",
+      "where": "Branches · GeometryNodes · Spread",
+      "adopted": true
+     }
+    ],
+    "tally": {
+     "interface-value": {
+      "total": 1,
+      "adopted": 1
+     }
+    },
+    "adoptedOps": 1,
+    "left": 0,
+    "afterAdoptSameAsBlender": true,
+    "measureDiffVsBlender": 0,
+    "undoSameAsBefore": true,
+    "undoDocumentSame": true
+   },
+   {
+    "kind": "node-input",
+    "changes": [
+     {
+      "kind": "node-input",
+      "where": "CW_Branches · Grid.Size X",
+      "adopted": true
+     }
+    ],
+    "tally": {
+     "node-input": {
+      "total": 1,
+      "adopted": 1
+     }
+    },
+    "adoptedOps": 1,
+    "left": 0,
+    "afterAdoptSameAsBlender": true,
+    "measureDiffVsBlender": 0,
+    "undoSameAsBefore": true,
+    "undoDocumentSame": true
+   },
+   {
+    "kind": "node-input-vector",
+    "changes": [
+     {
+      "kind": "node-input",
+      "where": "CW_Branches · InstanceOnPoints.Rotation",
+      "adopted": true
+     }
+    ],
+    "tally": {
+     "node-input": {
+      "total": 1,
+      "adopted": 1
+     }
+    },
+    "adoptedOps": 1,
+    "left": 0,
+    "afterAdoptSameAsBlender": true,
+    "measureDiffVsBlender": 0,
+    "undoSameAsBefore": true,
+    "undoDocumentSame": true
+   },
+   {
+    "kind": "link-remove",
+    "changes": [
+     {
+      "kind": "link-remove",
+      "where": "CW_Branches · LeafGrow.Value → InstanceOnPoints.Scale",
+      "adopted": true
+     }
+    ],
+    "tally": {
+     "link-remove": {
+      "total": 1,
+      "adopted": 1
+     }
+    },
+    "adoptedOps": 1,
+    "left": 0,
+    "afterAdoptSameAsBlender": true,
+    "measureDiffVsBlender": 0,
+    "undoSameAsBefore": true,
+    "undoDocumentSame": true
+   },
+   {
+    "kind": "link-add",
+    "changes": [
+     {
+      "kind": "link-add",
+      "where": "CW_Branches · Separate XYZ.Y → LeafGrow.Value",
+      "adopted": true
+     }
+    ],
+    "tally": {
+     "link-add": {
+      "total": 1,
+      "adopted": 1
+     }
+    },
+    "adoptedOps": 1,
+    "left": 0,
+    "afterAdoptSameAsBlender": true,
+    "measureDiffVsBlender": 0,
+    "undoSameAsBefore": true,
+    "undoDocumentSame": true
+   },
+   {
+    "kind": "location",
+    "changes": [
+     {
+      "kind": "transform",
+      "where": "Branches · location",
+      "adopted": true
+     }
+    ],
+    "tally": {
+     "transform": {
+      "total": 1,
+      "adopted": 1
+     }
+    },
+    "adoptedOps": 1,
+    "left": 0,
+    "afterAdoptSameAsBlender": true,
+    "measureDiffVsBlender": 0,
+    "undoSameAsBefore": true,
+    "undoDocumentSame": true
+   },
+   {
+    "kind": "rotation",
+    "changes": [
+     {
+      "kind": "transform",
+      "where": "Fast · rotation",
+      "adopted": true
+     }
+    ],
+    "tally": {
+     "transform": {
+      "total": 1,
+      "adopted": 1
+     }
+    },
+    "adoptedOps": 1,
+    "left": 0,
+    "afterAdoptSameAsBlender": true,
+    "measureDiffVsBlender": 0,
+    "undoSameAsBefore": true,
+    "undoDocumentSame": true
+   },
+   {
+    "kind": "scale",
+    "changes": [
+     {
+      "kind": "transform",
+      "where": "Branches · scale",
+      "adopted": true
+     }
+    ],
+    "tally": {
+     "transform": {
+      "total": 1,
+      "adopted": 1
+     }
+    },
+    "adoptedOps": 1,
+    "left": 0,
+    "afterAdoptSameAsBlender": true,
+    "measureDiffVsBlender": 0,
+    "undoSameAsBefore": true,
+    "undoDocumentSame": true
+   },
+   {
+    "kind": "several",
+    "changes": [
+     {
+      "kind": "transform",
+      "where": "Fast · location",
+      "adopted": true
+     },
+     {
+      "kind": "interface-value",
+      "where": "Fast · GeometryNodes · Spread",
+      "adopted": true
+     },
+     {
+      "kind": "link-remove",
+      "where": "CW_Branches · Lift.Vector → SetPosition.Offset",
+      "adopted": true
+     },
+     {
+      "kind": "node-input",
+      "where": "CW_Branches · Leaf.Radius Bottom",
+      "adopted": true
+     }
+    ],
+    "tally": {
+     "transform": {
+      "total": 1,
+      "adopted": 1
+     },
+     "interface-value": {
+      "total": 1,
+      "adopted": 1
+     },
+     "link-remove": {
+      "total": 1,
+      "adopted": 1
+     },
+     "node-input": {
+      "total": 1,
+      "adopted": 1
+     }
+    },
+    "adoptedOps": 4,
+    "left": 0,
+    "afterAdoptSameAsBlender": true,
+    "measureDiffVsBlender": 0,
+    "undoSameAsBefore": true,
+    "undoDocumentSame": true
+   },
+   {
+    "kind": "node-add",
+    "changes": [
+     {
+      "kind": "node-add",
+      "where": "CW_Branches · Cube",
+      "adopted": false,
+      "why": "새 노드는 옮기지 않음"
+     }
+    ],
+    "tally": {
+     "node-add": {
+      "total": 1,
+      "adopted": 0
+     }
+    },
+    "adoptedOps": 0,
+    "left": 1,
+    "afterAdoptSameAsBlender": false,
+    "everyLeftHasReason": true,
+    "sceneUntouched": true
+   },
+   {
+    "kind": "node-remove",
+    "changes": [
+     {
+      "kind": "node-remove",
+      "where": "CW_Branches · Lift",
+      "adopted": false,
+      "why": "노드 지우기는 옮기지 않음"
+     },
+     {
+      "kind": "link-remove",
+      "where": "CW_Branches · Lift.Vector → SetPosition.Offset",
+      "adopted": false,
+      "why": "지워진 노드의 연결(노드와 함께 못 옮김)"
+     },
+     {
+      "kind": "link-remove",
+      "where": "CW_Branches · SpreadMul.Value → Lift.Z",
+      "adopted": false,
+      "why": "지워진 노드의 연결(노드와 함께 못 옮김)"
+     }
+    ],
+    "tally": {
+     "node-remove": {
+      "total": 1,
+      "adopted": 0
+     },
+     "link-remove": {
+      "total": 2,
+      "adopted": 0
+     }
+    },
+    "adoptedOps": 0,
+    "left": 3,
+    "afterAdoptSameAsBlender": false,
+    "everyLeftHasReason": true,
+    "sceneUntouched": true
+   },
+   {
+    "kind": "node-mute",
+    "changes": [
+     {
+      "kind": "node-mute",
+      "where": "CW_Branches · LeafGrow",
+      "adopted": false,
+      "why": "노드 끄기는 옮기지 않음"
+     }
+    ],
+    "tally": {
+     "node-mute": {
+      "total": 1,
+      "adopted": 0
+     }
+    },
+    "adoptedOps": 0,
+    "left": 1,
+    "afterAdoptSameAsBlender": false,
+    "everyLeftHasReason": true,
+    "sceneUntouched": true
+   },
+   {
+    "kind": "node-setting",
+    "changes": [
+     {
+      "kind": "node-setting",
+      "where": "CW_Branches · LeafGrow · operation",
+      "adopted": false,
+      "why": "노드 설정(연산 종류 등)은 옮기지 않음"
+     }
+    ],
+    "tally": {
+     "node-setting": {
+      "total": 1,
+      "adopted": 0
+     }
+    },
+    "adoptedOps": 0,
+    "left": 1,
+    "afterAdoptSameAsBlender": false,
+    "everyLeftHasReason": true,
+    "sceneUntouched": true
+   },
+   {
+    "kind": "modifier-add",
+    "changes": [
+     {
+      "kind": "modifier-add",
+      "where": "Branches · Subdiv",
+      "adopted": false,
+      "why": "새 모디파이어는 옮기지 않음"
+     }
+    ],
+    "tally": {
+     "modifier-add": {
+      "total": 1,
+      "adopted": 0
+     }
+    },
+    "adoptedOps": 0,
+    "left": 1,
+    "afterAdoptSameAsBlender": false,
+    "everyLeftHasReason": true,
+    "sceneUntouched": true
+   },
+   {
+    "kind": "modifier-toggle",
+    "changes": [
+     {
+      "kind": "modifier-toggle",
+      "where": "Fast · GeometryNodes",
+      "adopted": false,
+      "why": "모디파이어 켜기·끄기는 옮기지 않음"
+     }
+    ],
+    "tally": {
+     "modifier-toggle": {
+      "total": 1,
+      "adopted": 0
+     }
+    },
+    "adoptedOps": 0,
+    "left": 1,
+    "afterAdoptSameAsBlender": false,
+    "everyLeftHasReason": true,
+    "sceneUntouched": true
+   },
+   {
+    "kind": "material",
+    "changes": [
+     {
+      "kind": "material",
+      "where": "Branches",
+      "adopted": false,
+      "why": "재질 바꾸기는 옮기지 않음"
+     },
+     {
+      "kind": "material",
+      "where": "Fast",
+      "adopted": false,
+      "why": "재질 바꾸기는 옮기지 않음"
+     }
+    ],
+    "tally": {
+     "material": {
+      "total": 2,
+      "adopted": 0
+     }
+    },
+    "adoptedOps": 0,
+    "left": 2,
+    "afterAdoptSameAsBlender": false,
+    "everyLeftHasReason": true,
+    "sceneUntouched": true
+   },
+   {
+    "kind": "object-add",
+    "changes": [
+     {
+      "kind": "object-add",
+      "where": "Marker",
+      "adopted": false,
+      "why": "새 물체는 작품 고친 기록으로 옮길 수 없음"
+     }
+    ],
+    "tally": {
+     "object-add": {
+      "total": 1,
+      "adopted": 0
+     }
+    },
+    "adoptedOps": 0,
+    "left": 1,
+    "afterAdoptSameAsBlender": false,
+    "everyLeftHasReason": true,
+    "sceneUntouched": true
+   },
+   {
+    "kind": "visibility",
+    "changes": [
+     {
+      "kind": "visibility",
+      "where": "Fast",
+      "adopted": false,
+      "why": "숨김은 옮기지 않음"
+     }
+    ],
+    "tally": {
+     "visibility": {
+      "total": 1,
+      "adopted": 0
+     }
+    },
+    "adoptedOps": 0,
+    "left": 1,
+    "afterAdoptSameAsBlender": false,
+    "everyLeftHasReason": true,
+    "sceneUntouched": true
+   },
+   {
+    "kind": "parent",
+    "changes": [
+     {
+      "kind": "parent",
+      "where": "Fast",
+      "adopted": false,
+      "why": "부모 바꾸기는 옮기지 않음"
+     }
+    ],
+    "tally": {
+     "parent": {
+      "total": 1,
+      "adopted": 0
+     }
+    },
+    "adoptedOps": 0,
+    "left": 1,
+    "afterAdoptSameAsBlender": false,
+    "everyLeftHasReason": true,
+    "sceneUntouched": true
+   }
+  ],
+  "toBlender": [
+   {
+    "kind": "interface-value",
+    "edits": 1,
+    "blenderStateSame": true,
+    "measureDiff": 0
+   },
+   {
+    "kind": "node-input",
+    "edits": 1,
+    "blenderStateSame": true,
+    "measureDiff": 0
+   },
+   {
+    "kind": "link-remove",
+    "edits": 1,
+    "blenderStateSame": true,
+    "measureDiff": 0
+   },
+   {
+    "kind": "link-add",
+    "edits": 1,
+    "blenderStateSame": true,
+    "measureDiff": 0
+   },
+   {
+    "kind": "transform",
+    "edits": 3,
+    "blenderStateSame": true,
+    "measureDiff": 0
+   },
+   {
+    "kind": "several",
+    "edits": 3,
+    "blenderStateSame": true,
+    "measureDiff": 0
+   }
+  ]
+ },
+ "totals": {
+  "moments": 6,
+  "momentsSameScene": 6,
+  "momentsMaxMeasureDiff": 0,
+  "momentsMaxSampleDiff": 0,
+  "distinctMomentMeasures": 6,
+  "controlMinSampleDiff": 0.06166493520140648,
+  "controlMinMeasureDiff": 0.09118000000000004,
+  "fromBlenderKinds": 19,
+  "adoptedKinds": 9,
+  "adoptedSameAsBlender": 9,
+  "adoptedMaxMeasureDiff": 0,
+  "undoBack": 9,
+  "refusedKinds": 10,
+  "refusedWithReason": 10,
+  "toBlender": 6,
+  "toBlenderSame": 6
+ }
+}

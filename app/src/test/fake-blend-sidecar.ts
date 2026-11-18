@@ -28,7 +28,7 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
       { from: { node: 'Grid', socket: 'Mesh', dir: 'out', index: 0 }, to: { node: 'Set Position', socket: 'Geometry', dir: 'in', index: 0 } },
       { from: { node: 'Set Position', socket: 'Geometry', dir: 'out', index: 0 }, to: { node: 'Group Output', socket: 'Geometry', dir: 'in', index: 0 } },
     ]
-    return { nodes, links, iface: { Spread: 0.5 } as Record<string, number> }
+    return { nodes, links, iface: { Spread: 0.5 } as Record<string, number>, loc: [0, 0, 0] as number[] }
   }
   let st = pristine(), opened = false, staleLeft = !!opts.staleOnce
   const sha = 'b'.repeat(64)
@@ -52,8 +52,18 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
     if (e.op === 'set-interface') { st.iface[e.input!] = Number(e.value); return null }
     if (e.op === 'unlink') { const i = st.links.findIndex((l) => same(l.from, e.from!) && same(l.to, e.to!)); if (i < 0) return 'no link'; st.links.splice(i, 1); relink(); return null }
     if (e.op === 'link') { if (st.links.some((l) => same(l.to, e.to!))) return 'input occupied'; st.links.push({ from: e.from!, to: e.to! }); relink(); return null }
+    if (e.op === 'set-transform') { const x = e as unknown as { object: string; what: string; value: number[] }; if (x.object !== 'Tree' || x.what !== 'location') return 'fake: Tree location only'; st.loc = [...x.value]; return null }
     return 'bad op'
   }
+  // MOMENT-01: 가짜 장면 상태(모양만 — 진짜는 integrations/tests/test_blender_state.py와 MOMENT-20261118/measure.mjs). path가 있으면 "사람이 Blender에서 고친" 판:
+  // Grid 크기 3 · Tree 위치 z 1 · 새 노드 Noise(못 옮김) — 연 장면은 그대로
+  const stateOf = (x: typeof st) => ({ frame: 1, notIncluded: ['animation'],
+    objects: [{ name: 'Camera', type: 'CAMERA', parent: null, location: [0, -6, 2], rotation: [0, 0, 0], scale: [1, 1, 1], hidden: false, hiddenRender: false, materials: [], modifiers: [] },
+      { name: 'Tree', type: 'MESH', parent: null, location: [...x.loc], rotation: [0, 0, 0], scale: [1, 1, 1], hidden: false, hiddenRender: false, materials: [], modifiers: [{ name: 'GeometryNodes', type: 'NODES', on: true, group: 'Branch', inputs: { ...x.iface } }] }],
+    groups: [{ name: 'Branch', interface: [{ name: 'Geometry', dir: 'in', type: 'NodeSocketGeometry' }, { name: 'Spread', dir: 'in', type: 'NodeSocketFloat' }, { name: 'Geometry', dir: 'out', type: 'NodeSocketGeometry' }],
+      nodes: x.nodes.map((n) => ({ name: n.name, type: n.type, mute: false, inputs: n.inputs.filter((q) => q.type !== 'GEOMETRY' && q.value !== undefined).map((q) => ({ index: q.index, name: q.name, value: q.value, linked: q.linked })) })),
+      links: x.links.map((l) => ({ from: l.from, to: l.to, muted: false })) }] })
+  const hash = (v: unknown) => { let h = 2166136261; for (const c of JSON.stringify(v)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0 } return h.toString(16).padStart(8, '0').repeat(8) }
   const log: unknown[] = []
   const g = globalThis as unknown as { creativeConnections?: Record<string, unknown>; __fakeBlend?: unknown }
   const heard = new Set<(s: { state: string; reopened?: string }) => void>()
@@ -80,6 +90,13 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
         return { ...base, ok: true, type: 'evaluated', meshes: [m], measures: [{ name: 'vertex-count', object: 'Tree', value: m.positions.length / 3 }, { name: 'bbox-height', object: 'Tree', value: zs.length ? Math.max(...zs) - Math.min(...zs) : 0 }], ms: opts.evalDelayMs ?? 3 }
       }
       if (req.type === 'render') return { ...base, ok: true, type: 'rendered', out: req.out!, ms: 42 }
+      if (req.type === 'state') {
+        const path = (req as unknown as { path?: string }).path
+        if (!path) { const x = stateOf(st); return { ...base, ok: true, type: 'state', state: x, hash: hash(x) } }
+        const e = structuredClone(st); e.nodes.find((n) => n.name === 'Grid')!.inputs[0]!.value = 3; e.loc = [0, 0, 1]
+        e.nodes.push({ name: 'Noise', type: 'ShaderNodeTexNoise', label: '', location: [0, 0], inputs: [], outputs: [] })
+        const x = stateOf(e); return { ...base, ok: true, type: 'state', state: x, hash: hash(x) }
+      }
       // TRACE-01: 가짜 답(모양만 — 진짜 구조·꺼 보기는 integrations/tests/test_blender_trace.py와 e2e blend-embed-real). 장면 상태는 건드리지 않음
       if (req.type === 'trace') {
         const t = req as unknown as { what: string; object?: string; only?: string[] }

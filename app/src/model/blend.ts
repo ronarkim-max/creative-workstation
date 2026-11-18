@@ -25,6 +25,7 @@ export type SidecarEdit =
   | { op: 'set-interface'; ref: GnRef; input: string; value: number | number[] | boolean }
   | { op: 'link'; ref: GnRef; from: GnSocketRef; to: GnSocketRef }
   | { op: 'unlink'; ref: GnRef; from: GnSocketRef; to: GnSocketRef }
+  | { op: 'set-transform'; object: string; what: 'location' | 'rotation' | 'scale'; value: [number, number, number] }
 export type MeasureName = 'area' | 'volume' | 'vertex-count' | 'bbox-height' | 'location-x' | 'location-y' | 'location-z'
 type Measure = { name: MeasureName }
 export interface BlendAsset { copy: string; source: { name: string; sha256: string }; blenderVersion: string }
@@ -40,6 +41,22 @@ export interface BlendSpec {
   links?: BlendLinkSpec
   /** 선택(TRACE-01): 사람이 남긴 원인 추적 기록 — 줄마다 근거 등급(확정·측정·추정). 없으면 기록 없음(옛 작품 그대로). 정본 형식은 loop/blend-trace.ts TraceRecord */
   traces?: BlendTraceRecord[]
+  /** 선택(MOMENT-01): 재생 중 잡은 순간 — 그 순간 실제로 들어간 3D 입력·음악 연주 값·잰 3D 값·장면 상태 지문. 없으면 기록 없음(옛 작품 그대로). 정본 형식은 loop/blend-moment.ts */
+  moments?: BlendMomentRecord[]
+}
+/** loop/blend-moment.ts가 만드는 순간 기록(층 규칙 때문에 여기 적음) */
+export interface BlendMomentRecord {
+  id: string; label: string; tick: number; beat: number
+  /** 그 순간 노출 입력(param id)에 실제로 들어간 값 — 작품 값이 아닌 연주 값 포함 */
+  inputs: { param: string; value: number }[]
+  /** 그 순간 음악 모듈에 들어간 연주 값(3D → 음악) */
+  music: { trackId: string; moduleId: string; param: string; value: number }[]
+  /** 그 순간 실제 평가에서 잰 3D 값 */
+  measures: { object: string; name: MeasureName; value: number }[]
+  /** 사이드카 state 해시(장면 상태 전체 — 고친 기록 + 그 순간 입력이 들어간 상태) · 들어간 고친 기록 수 */
+  sceneHash: string; edits: number
+  /** 이 순간을 잡을 때 쓰던 시퀀서 씨앗 등 재현 근거·한계 한 줄 */
+  note?: string
 }
 export type BlendTraceGrade = 'structure' | 'measured' | 'estimated'
 export interface BlendTraceRecord { id: string; object: string; rows: { id: string; from: string; to: string; medium: string; grade: BlendTraceGrade; why: string }[]; counts: Record<BlendTraceGrade, number>; note?: string }
@@ -52,7 +69,7 @@ export interface BlendLinkSpec {
   outputs: { id: string; measure: MeasureName; object: string; target: { trackId: string; moduleId: string; param: string }; map: BlendRangeMap }[]
 }
 
-export const BLEND_LIMITS = { edits: 5000, exposed: 32, links: 32, traces: 8, traceRows: 96 } as const
+export const BLEND_LIMITS = { edits: 5000, exposed: 32, links: 32, traces: 8, traceRows: 96, moments: 16, momentValues: 64 } as const
 export const BLEND_MEASURES: readonly Measure['name'][] = ['area', 'bbox-height', 'location-z', 'vertex-count']
 export const MEASURE_LABEL: Record<Measure['name'], string> = { area: '면적', volume: '부피', 'vertex-count': '정점 수', 'bbox-height': '높이', 'location-x': '위치 x', 'location-y': '위치 y', 'location-z': '위치 z' }
 /** 출력 포트 id: 대표 값마다 하나(물체 이름까지 — 여러 물체) */
@@ -69,6 +86,7 @@ const valueOk = (v: unknown) => typeof v === 'boolean' || isNum(v) || (Array.isA
 export function editProblem(e: unknown): string | null {
   if (!e || typeof e !== 'object') return '편집이 객체가 아님'
   const x = e as SidecarEdit
+  if (x.op === 'set-transform') return isText(x.object) && (x.what === 'location' || x.what === 'rotation' || x.what === 'scale') && Array.isArray(x.value) && x.value.length === 3 && x.value.every(isNum) ? null : 'set-transform: object·what(location·rotation·scale)·value[3]'
   if (!refOk((x as { ref?: unknown }).ref)) return '그룹 참조(object·modifier·group)가 없음'
   switch (x.op) {
     case 'set-input': return isText(x.node) && Number.isInteger(x.socket) && x.socket >= 0 && valueOk(x.value) ? null : 'set-input: node·socket·value'
@@ -81,6 +99,7 @@ export function editProblem(e: unknown): string | null {
 /** 되돌리는 짝이 맞는가(값 편집은 같은 자리 · 잇기는 반대 동작) */
 export function inverseProblem(edit: SidecarEdit, inverse: SidecarEdit): string | null {
   const bad = editProblem(inverse); if (bad) return `되돌리기: ${bad}`
+  if (edit.op === 'set-transform' || inverse.op === 'set-transform') return edit.op === 'set-transform' && inverse.op === 'set-transform' && inverse.object === edit.object && inverse.what === edit.what ? null : '되돌리기가 같은 물체의 같은 변환이 아님'
   const same = (a: GnRef, b: GnRef) => a.object === b.object && a.modifier === b.modifier && a.group === b.group
   if (!same(edit.ref, inverse.ref)) return '되돌리기가 다른 그룹을 가리킴'
   const s = (a: GnSocketRef, b: GnSocketRef) => a.node === b.node && a.socket === b.socket && a.index === b.index && a.dir === b.dir
@@ -125,6 +144,38 @@ export function blendProblem(b: unknown): string | null {
   for (const [i, x] of s.exposed.entries()) if (!isText(x?.param) || !refOk(x?.ref) || !isText(x?.input)) return `exposed[${i}]`
   if (s.links !== undefined) { const bad = linksProblem(s.links); if (bad) return bad }
   if (s.traces !== undefined) { const bad = tracesProblem(s.traces); if (bad) return bad }
+  if (s.moments !== undefined) { const bad = momentsProblem(s.moments); if (bad) return bad }
+  return null
+}
+/** 순간 기록 모양 검사 — 수는 유한, 상한 있음, 해시는 sha256 */
+export function momentsProblem(t: unknown): string | null {
+  if (!Array.isArray(t) || t.length > BLEND_LIMITS.moments) return `moments(배열, ${BLEND_LIMITS.moments}개까지)`
+  const ids = new Set<string>(), M = BLEND_LIMITS.momentValues
+  for (const [i, m] of (t as BlendMomentRecord[]).entries()) {
+    if (!m || !isText(m.id) || ids.has(m.id) || !isText(m.label) || !isNum(m.tick) || m.tick < 0 || !isNum(m.beat) || !/^[0-9a-f]{64}$/.test(m.sceneHash ?? '') || !Number.isInteger(m.edits) || m.edits < 0) return `moments[${i}]`
+    ids.add(m.id)
+    if (!Array.isArray(m.inputs) || m.inputs.length > M || !m.inputs.every((x) => x && isText(x.param) && isNum(x.value))) return `moments[${i}].inputs`
+    if (!Array.isArray(m.music) || m.music.length > M || !m.music.every((x) => x && isText(x.trackId) && isText(x.moduleId) && isText(x.param) && isNum(x.value))) return `moments[${i}].music`
+    if (!Array.isArray(m.measures) || m.measures.length > M || !m.measures.every((x) => x && isText(x.object) && MEASURE_NAMES.includes(x.name) && isNum(x.value))) return `moments[${i}].measures`
+    if (m.note !== undefined && !isText(m.note, 300)) return `moments[${i}].note`
+  }
+  return null
+}
+/** 명령 `blend.moments`의 인자 — 순간 기록 전체를 바꿈(null = 없앰). 실행 취소 한 칸 */
+export interface BlendMomentsArgs { nodeId: string; moments: BlendMomentRecord[] | null }
+export function blendMomentsOpProblem(n: GraphNode, a: BlendMomentsArgs): string | null {
+  if (!n.blend) return '내장 Blender 장면 노드가 아님'
+  return a.moments === null ? null : momentsProblem(a.moments)
+}
+/** 명령 `blend.traces`·`blend.moments` 실행(commands.ts가 부름): 검사 후 그 기록 전체를 바꿈 — 문제가 있으면 바꾸지 않고 이유 */
+export function putBlendRecords(n: GraphNode, type: 'blend.traces' | 'blend.moments', a: BlendTracesArgs | BlendMomentsArgs): string | null {
+  if (type === 'blend.traces') {
+    const t = a as BlendTracesArgs, bad = blendTracesOpProblem(n, t); if (bad) return `추적 기록: ${bad}`
+    if (t.traces === null) delete n.blend!.traces; else n.blend!.traces = structuredClone(t.traces)
+    return null
+  }
+  const m = a as BlendMomentsArgs, bad = blendMomentsOpProblem(n, m); if (bad) return `순간 기록: ${bad}`
+  if (m.moments === null) delete n.blend!.moments; else n.blend!.moments = structuredClone(m.moments)
   return null
 }
 const GRADES: readonly string[] = ['structure', 'measured', 'estimated']

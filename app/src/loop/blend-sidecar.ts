@@ -70,6 +70,20 @@ export type SidecarEdit =
   | { op: 'set-interface'; ref: GnRef; input: string; value: number | number[] | boolean; /** TXN-GROUP-01 CAS */ expect?: number | number[] | boolean }
   | { op: 'link'; ref: GnRef; from: GnSocketRef; to: GnSocketRef }
   | { op: 'unlink'; ref: GnRef; from: GnSocketRef; to: GnSocketRef }
+  /** MOMENT-01(더하기만): 물체 위치·회전(오일러, 라디안)·크기 — GN 참조 없이 물체 이름으로 */
+  | { op: 'set-transform'; object: string; what: 'location' | 'rotation' | 'scale'; value: [number, number, number] }
+
+/**
+ * MOMENT-01(더하기만): 사람이 고칠 수 있는 장면 상태 전체(평문 · 이름순 · 1e-6 반올림) — 사이드카 `state` 답.
+ * 물체(위치·회전·크기·부모·숨김·재질·모디파이어 차례와 GN 입력 값)와 GN 모디파이어에서 닿는 노드 트리(노드·꺼짐·연산·입력 값(연결이 들어온 것은 linked)·연결·그룹 입력).
+ * 들어가지 않는 것은 notIncluded에 적혀 옴(애니메이션 곡선·드라이버·셰이더 노드·메시 정점 자료 — 메시 결과는 평가 해시가 덮음).
+ */
+export type StateValue = number | boolean | number[]
+export interface StateModifier { name: string; type: string; on: boolean; group?: string; inputs?: Record<string, StateValue> }
+export interface StateObject { name: string; type: string; parent: string | null; location: number[]; rotation: number[]; scale: number[]; hidden: boolean; hiddenRender: boolean; materials: (string | null)[]; modifiers: StateModifier[] }
+export interface StateNode { name: string; type: string; mute: boolean; inputs: { index: number; name: string; value: StateValue; linked: boolean }[]; operation?: string; data_type?: string; domain?: string; group?: string }
+export interface StateGroup { name: string; nodes: StateNode[]; links: { from: GnSocketRef; to: GnSocketRef; muted: boolean }[]; interface: { name: string; dir: 'in' | 'out'; type: string }[] }
+export interface SceneState { frame: number; objects: StateObject[]; groups: StateGroup[]; notIncluded: string[] }
 
 export type SidecarRequest =
   | { id: number; gen: Gen; type: 'open'; path: string /* 사본 경로 */ }
@@ -79,12 +93,15 @@ export type SidecarRequest =
   | { id: number; gen: Gen; type: 'render'; out: string; width: number; height: number; samples?: number }
   | { id: number; gen: Gen; type: 'save'; path: string }
   | { id: number; gen: Gen; type: 'ping' }
+  /** MOMENT-01: 장면 상태 전체(path 없음 = 지금 연 장면 · path = 사람이 Blender 창에서 고친 넘김 사본 등 — 읽기만, 연 장면은 그대로) */
+  | { id: number; gen: Gen; type: 'state'; path?: string }
 
 export type SidecarReply =
   | { id: number; gen: Gen; ok: true; type: 'scene'; scene: BlendScene }
   | { id: number; gen: Gen; ok: true; type: 'evaluated'; meshes: EvaluatedMesh[]; measures: Measure[]; ms: number; cameras?: BlendCamera[] }
   | { id: number; gen: Gen; ok: true; type: 'done'; note?: string }
   | { id: number; gen: Gen; ok: true; type: 'rendered'; out: string; ms: number }
+  | { id: number; gen: Gen; ok: true; type: 'state'; state: SceneState; hash: string }
   | { id: number; gen: Gen; ok: false; error: string; code: 'not-found' | 'unsupported' | 'bad-request' | 'blender-error' | 'stale' | 'conflict' }
 
 /** 답이 지금 장면의 것인가(늦은 답 버리기) */

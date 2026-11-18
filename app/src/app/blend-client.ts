@@ -14,7 +14,7 @@
  * 모든 답에 세대(gen)를 실어 보내고, 지금 세대보다 오래된 답(늦은 평가)은 버린다 — 최신 장면을 덮지 않음.
  * 소리 처리와 무관: 이 모든 일은 메인 스레드의 비동기 약속(await)일 뿐, 소리 처리기(AudioWorklet)는 기다리지 않는다.
  */
-import type { BlendAsset, BlendCamera, BlendScene, EvaluatedMesh, Gen, GnGroupInterface, GnRef, Measure, SidecarEdit, SidecarReply, SidecarRequest, TraceBody, TraceReply, TraceRequest } from '../loop/blend-sidecar.ts'
+import type { BlendAsset, BlendCamera, BlendScene, EvaluatedMesh, Gen, GnGroupInterface, GnRef, Measure, SceneState, SidecarEdit, SidecarReply, SidecarRequest, TraceBody, TraceReply, TraceRequest } from '../loop/blend-sidecar.ts'
 import { isCurrent } from '../loop/blend-sidecar.ts'
 import { BLEND_MEASURES, blendSceneNode, interfaceEdits, isBlendNode, syncPlan, type BlendJournalEntry, type BlendSpec } from '../model/blend.ts'
 import type { GraphNode, NodeId, Project } from '../model/types.ts'
@@ -263,6 +263,29 @@ export const blendSync = {
       if (r.id !== id || !r.ok || r.type !== 'traced') return null
       return r
     } catch { return null }
+  },
+  /**
+   * MOMENT-01: 장면 상태 전체(사이드카 `state`). path 없음 = 지금 연 장면(고친 기록 + 지금 실시간 입력이 들어간 상태) · path = 사람이 Blender 창에서 고친
+   * 넘김 사본(읽기만 — 연 장면은 그대로). 이 노드의 장면이 열려 있지 않으면 null(지어내지 않음). 그사이 맞춤이 한 바퀴 돌았으면 rounds가 달라 알 수 있게 같이 돌려줌.
+   */
+  async state(nodeId: NodeId, path?: string): Promise<{ state: SceneState; hash: string; roundsBefore: number; roundsAfter: number } | null> {
+    const b = blendBridge(), s = nodes.get(nodeId); if (!b || !s) return null
+    if (openOwner !== nodeId || !s.sentCopy || !s.live.scene) return null
+    const epoch = restarts, copy = s.sentCopy, roundsBefore = s.rounds
+    const id = ++reqId, gen = s.gen()
+    try {
+      const r = await b.blendRequest!({ type: 'state', id, gen, ...(path ? { path } : {}) })
+      if (nodes.get(nodeId) !== s || restarts !== epoch || copy !== s.sentCopy || openOwner !== nodeId) return null
+      if (r.id !== id || !r.ok || r.type !== 'state') return null
+      return { state: r.state, hash: r.hash, roundsBefore, roundsAfter: s.rounds }
+    } catch { return null }
+  },
+  /** MOMENT-01: 지금 노출 입력에 실제로 들어간 값(실시간 값이 있으면 그것 · 없으면 작품 값) · 마지막 평가 대표 값 */
+  inputsNow(p: Project, nodeId: NodeId): { inputs: Map<string, number>; measures: Measure[]; rounds: number } | null {
+    const n = p.composition.nodes[nodeId], s = nodes.get(nodeId); if (!s || !isBlendNode(n)) return null
+    const inputs = new Map<string, number>()
+    for (const x of n.blend.exposed) { const v = s.driven.get(x.param) ?? n.params.find((q) => q.id === x.param)?.base; if (typeof v === 'number') inputs.set(x.param, v) }
+    return { inputs, measures: [...s.live.measures], rounds: s.rounds }
   },
   /** 시험용 */
   reset() { nodes.clear(); openOwner = null; emit() },

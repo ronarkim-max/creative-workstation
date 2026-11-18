@@ -10,7 +10,8 @@ with 'CWJ ' (Blender itself prints other lines to stdout — the host reads only
   blender --background --factory-startup --disable-autoexec --python integrations/blender_sidecar.py -- --stdio
   python3 integrations/blender_sidecar.py --stdio            (bpy module; same behaviour)
 
-Requests: open (a managed copy) · read · edit (set-input / set-interface / link / unlink) · evaluate (depsgraph meshes + measures)
+Requests: open (a managed copy) · read · edit (set-input / set-interface / link / unlink / set-transform) · state (MOMENT-01: whole
+editable scene state + hash, of the open scene or of another .blend the host names — read only) · evaluate (depsgraph meshes + measures)
 · render (one still) · save (the managed copy) · ping · trace (TRACE-01: object structure / camera pick / ablate). Every reply carries
 the request's id and gen back. 'trace ablate' turns one input/node/link off at a time, measures the evaluated mesh, and puts it back
 inside the same request (the reply says restored: the scene hash after equals the hash before) — nothing is written to disk.
@@ -19,8 +20,10 @@ Safety:
 - Python embedded in the .blend never runs: files are opened with use_scripts_auto_execute=False and the preference is off;
   the reply to 'open' says autoexec is off (checked, not assumed).
 - Only the file given to 'open' is ever written, and only by 'save' to that same path or a path the host names ('save' path).
-  The host gives the managed copy, never the original attachment. No other file is read or written except render output.
-- Edits change only node socket values, modifier inputs and links of node trees reached from a Geometry Nodes modifier.
+  The host gives the managed copy, never the original attachment. No other file is read or written except render output,
+  and 'state' with a path, which only reads that file (scripts off) and keeps the open scene through a temporary copy.
+- Edits change only node socket values, modifier inputs and links of node trees reached from a Geometry Nodes modifier,
+  and (set-transform) an object's location / rotation / scale.
 - No code from requests is evaluated.
 '''
 import json
@@ -304,9 +307,20 @@ class Sidecar:
             raise Fail('bad-request', 'edits 없음')
         done = []
         for e in edits:  # validate all first, then apply (all or nothing for bad requests)
-            if not isinstance(e, dict) or e.get('op') not in ('set-input', 'set-interface', 'link', 'unlink'):
+            if not isinstance(e, dict) or e.get('op') not in ('set-input', 'set-interface', 'link', 'unlink', 'set-transform'):
                 raise Fail('bad-request', '모르는 편집: %s' % (e.get('op') if isinstance(e, dict) else e))
         for e in edits:
+            if e['op'] == 'set-transform':  # MOMENT-01: object location / rotation (euler) / scale — no GN reference needed
+                ob = bpy.data.objects.get(e.get('object')) if isinstance(e.get('object'), str) else None
+                if ob is None:
+                    raise Fail('not-found', '물체 없음: %s' % e.get('object'))
+                what, v = e.get('what'), e.get('value')
+                if what not in ('location', 'rotation', 'scale') or not isinstance(v, list) or len(v) != 3 or not all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in v):
+                    raise Fail('bad-request', 'set-transform: what(location·rotation·scale)·value[3]')
+                setattr(ob, 'rotation_euler' if what == 'rotation' else what, [float(x) for x in v])
+                ob.update_tag()
+                done.append('%s %s' % (ob.name, what))
+                continue
             obj, mod, tree = self._resolve(e.get('ref'))
             op = e['op']
             if op == 'set-input':
@@ -690,6 +704,41 @@ class Sidecar:
             raise Fail('blender-error', '렌더 파일이 안 생김')
         return {'type': 'rendered', 'out': out, 'ms': round((time.perf_counter() - t0) * 1000, 1), 'engine': engine}
 
+    # ---------- state (MOMENT-01): the whole editable scene state, as plain data + a hash
+    def state(self, req):
+        '''Without path: the open scene as it is now (copy + edits applied in memory). With path: another .blend the host names
+        (e.g. a hand-off copy a person edited in a Blender window) — read without losing the open scene: the open scene is saved to a
+        temporary copy first (copy=True, the open path does not change), the other file is opened with scripts off, described, and the
+        temporary copy is opened again. The other file is never written.'''
+        path = req.get('path')
+        if path is None:
+            st = _describe(self.scene_obj())
+            return {'type': 'state', 'state': st, 'hash': _state_hash(st)}
+        if not isinstance(path, str) or not path.lower().endswith('.blend') or not os.path.isfile(path):
+            raise Fail('not-found' if isinstance(path, str) else 'bad-request', 'path(.blend) 없음')
+        import tempfile
+        tmpdir = tempfile.mkdtemp(prefix='cw-state-')
+        keep = os.path.join(tmpdir, 'open.blend')
+        opened = self.opened
+        try:
+            bpy.ops.wm.save_as_mainfile(filepath=keep, check_existing=False, copy=True, compress=False, relative_remap=True)  # relative paths remapped so images still resolve from the temp copy
+            self._autoexec_off()
+            bpy.ops.wm.open_mainfile(filepath=path, load_ui=False, use_scripts=False)
+            st = _describe(self.scene_obj())
+        except Exception as e:  # noqa: BLE001
+            raise Fail('blender-error', '읽을 수 없음: %s' % e)
+        finally:
+            try:
+                bpy.ops.wm.open_mainfile(filepath=keep, load_ui=False, use_scripts=False)
+            finally:
+                self.opened = opened
+                try:
+                    os.remove(keep)
+                    os.rmdir(tmpdir)
+                except OSError:
+                    pass
+        return {'type': 'state', 'state': st, 'hash': _state_hash(st)}
+
     # ---------- loop
     def handle(self, req):
         rid, gen = req.get('id'), req.get('gen')
@@ -699,10 +748,10 @@ class Sidecar:
                 raise Fail('bad-request', 'id 없음')
             self._check_gen(req, kind)
             fn = {'open': self.open, 'read': self.read, 'edit': self.edit, 'evaluate': self.evaluate, 'render': self.render, 'trace': self.trace,
-                  'save': self.save, 'ping': lambda _r: {'type': 'done', 'note': 'pong %s %s' % (VERSION, bpy.app.version_string)}}.get(kind)
+                  'save': self.save, 'state': self.state, 'ping': lambda _r: {'type': 'done', 'note': 'pong %s %s' % (VERSION, bpy.app.version_string)}}.get(kind)
             if fn is None:
                 raise Fail('bad-request', '모르는 요청: %s' % kind)
-            if kind in ('read', 'edit', 'evaluate', 'render', 'save', 'trace') and self.opened is None and kind != 'ping':
+            if kind in ('read', 'edit', 'evaluate', 'render', 'save', 'trace', 'state') and self.opened is None and kind != 'ping':
                 raise Fail('bad-request', '먼저 open')
             body = fn(req)
             return dict(id=rid, gen=gen, ok=True, **body)
@@ -842,6 +891,85 @@ def _cameras(scene):
         if len(out) >= 16:
             break
     return out
+
+
+def _r(v):
+    return round(float(v), 6)
+
+
+def _plainval(v):
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)):
+        return _r(v) if isinstance(v, float) else int(v)
+    try:
+        xs = list(v)
+    except TypeError:
+        return None
+    if 1 <= len(xs) <= 4 and all(isinstance(x, (int, float)) for x in xs):
+        return [_r(x) for x in xs]
+    return None
+
+
+def _describe(scene):
+    '''MOMENT-01: every editable thing a person can change in the scene, as plain data (sorted, rounded to 1e-6) — objects with transform,
+    parent, visibility, materials and the modifier stack (GN modifier input values), and every node tree reached from a GN modifier
+    (nodes with mute, operation and input values — linked ones flagged; links; group interface). Not included (said so): animation curves,
+    drivers, shader node trees, mesh vertex data (the evaluated mesh hash covers the geometry result).'''
+    objs, trees = [], {}
+    for ob in sorted(scene.objects, key=lambda o: o.name):
+        mods = []
+        for m in ob.modifiers:
+            e = {'name': m.name, 'type': m.type, 'on': bool(m.show_viewport)}
+            g = getattr(m, 'node_group', None) if m.type == 'NODES' else None
+            if g is not None:
+                e['group'] = g.name
+                ins = {}
+                for it in g.interface.items_tree:
+                    if getattr(it, 'item_type', '') == 'SOCKET' and it.in_out == 'INPUT':
+                        pv = _plainval(_mod_get(m, it.identifier)) if _mod_get(m, it.identifier) is not None else None
+                        if pv is not None:
+                            ins[it.name] = pv
+                e['inputs'] = ins
+                for tn, t in _reachable(g).items():
+                    trees.setdefault(tn, t)
+            mods.append(e)
+        objs.append({'name': ob.name, 'type': ob.type, 'parent': ob.parent.name if ob.parent else None,
+                     'location': [_r(x) for x in ob.location], 'rotation': [_r(x) for x in ob.rotation_euler], 'scale': [_r(x) for x in ob.scale],
+                     'hidden': bool(ob.hide_viewport), 'hiddenRender': bool(ob.hide_render),
+                     'materials': [s.material.name if s.material else None for s in getattr(ob, 'material_slots', [])], 'modifiers': mods})
+    groups = []
+    for name in sorted(trees):
+        t = trees[name]
+        nodes = []
+        for n in sorted(t.nodes, key=lambda n: n.name):
+            ins = []
+            for i, s in enumerate(n.inputs):
+                if not hasattr(s, 'default_value') or str(getattr(s, 'type', '')) not in SOCKET_VALUE_TYPES:
+                    continue
+                pv = _plainval(s.default_value)
+                if pv is not None:
+                    ins.append({'index': i, 'name': s.name, 'value': pv, 'linked': bool(getattr(s, 'is_linked', False))})
+            e = {'name': n.name, 'type': n.bl_idname, 'mute': bool(n.mute), 'inputs': ins}
+            for prop in ('operation', 'data_type', 'domain'):
+                if hasattr(n, prop):
+                    e[prop] = str(getattr(n, prop))
+            if getattr(n, 'node_tree', None) is not None:
+                e['group'] = n.node_tree.name
+            nodes.append(e)
+        links = sorted(({'from': {'node': l.from_node.name, 'socket': l.from_socket.name, 'dir': 'out', 'index': _index(l.from_node.outputs, l.from_socket)},
+                         'to': {'node': l.to_node.name, 'socket': l.to_socket.name, 'dir': 'in', 'index': _index(l.to_node.inputs, l.to_socket)},
+                         'muted': bool(getattr(l, 'is_muted', False))} for l in t.links), key=lambda x: json.dumps(x, sort_keys=True))
+        iface = [{'name': it.name, 'dir': 'in' if it.in_out == 'INPUT' else 'out', 'type': str(getattr(it, 'socket_type', ''))}
+                 for it in t.interface.items_tree if getattr(it, 'item_type', '') == 'SOCKET']
+        groups.append({'name': name, 'nodes': nodes, 'links': links, 'interface': iface})
+    return {'frame': int(scene.frame_current), 'objects': objs, 'groups': groups,
+            'notIncluded': ['animation', 'drivers', 'shader-nodes', 'mesh-data']}
+
+
+def _state_hash(st):
+    import hashlib
+    return hashlib.sha256(json.dumps(st, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()
 
 
 def _hash_meshes(meshes):
