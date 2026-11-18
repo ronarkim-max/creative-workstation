@@ -113,6 +113,8 @@ html,body,#root { height:100%; overflow:hidden; }
 .workspace-footer button { min-height:24px; padding:1px 6px; font-size:11px; }
 .workspace-body { flex:var(--fit-top,66) 1 0; min-height:0; min-width:0; overflow:hidden; grid-template-columns:var(--fit-root); gap:4px; padding:3px 6px; }
 .workspace-bottom { display:grid; grid-template-columns:var(--fit-bottom-outer); gap:4px; flex:var(--fit-bottom-height,34) 1 0; min-height:0; overflow:hidden; padding:3px 6px; }
+/* WIN-MIN-01(요청표 59, 사용자 11-18 "코드로"): 기본 나눔 86:14(E4-LAYOUT-Q 2안)는 그대로. 키가 작은 창(Windows 최소 960×700 → 안쪽 947×640)에서만 아래 칸이 64px까지 줄어 패널 안쪽이 26px — 펼침 줄 하나도 다 못 들어감(11-18 4차 실측). 높이 800px 이하에서만 아래 칸 바닥을 112px로(안쪽 ≈ 세 줄). ASSUMPTION: 그 창에서는 끌어서 112px 아래로 줄이지 못함 */
+@media (max-height: 800px) { .workspace-bottom { min-height:112px; } }
 .workspace-bottom .work-panels { display:grid; grid-template-columns:var(--fit-bottom-inner); gap:4px; padding:0; margin:0; min-height:0; max-height:none; overflow:hidden; border:0; }
 .workspace-canvas,.workspace-canvas.split { min-height:0; min-width:0; overflow:hidden; gap:4px; }
 .workspace-canvas.split { grid-template-columns:var(--fit-center); }

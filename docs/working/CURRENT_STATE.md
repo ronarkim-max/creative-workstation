@@ -1,6 +1,11 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## WIN-MIN-01 고침(요청표 59 — 사용자 11-18 21:21 "권장대로" = 코드로) — 가지 `claude/r6-minwin-f`
+- 원인: 기본 나눔 86:14에 위 도구 줄(117px, 원리 지도 줄까지 세 줄)이 더해져 Windows 최소 창 안쪽 947×640에서 아래 칸이 64px → 패널 안쪽 26px. 펼침 줄(두 줄 42px)이 통째로 못 들어가 Windows 실측 2건(가려짐·닿을 수 없음).
+- 고침: `src/app/workspace.css` — 높이 800px 이하 창에서만 `.workspace-bottom` 바닥 112px. 86:14 기본(E4-LAYOUT-Q)과 큰 창은 그대로(fit.spec 통과).
+- 시험: `e2e/pk19-access.spec.ts` 랜덤 구조에 960×700·947×640을 배율 2·1로 더함 + 새 판정 `bottomFits`(아래 칸 패널 안쪽 ≥ 펼침 줄 높이 + 조절 띠). 고치기 전 5판 실패(안쪽 26/35px < 49~52px) → 고친 뒤 pk19 14 + fit 2 = 16 통과. 점 판정(reachProblems) 기준은 그대로.
+- ASSUMPTION: 높이 800px 이하 창에서는 아래 칸을 112px 밑으로 끌어 줄이지 못함. Windows 배포본 재측정은 남음.
 ## R5 저녁 합치기 — #115(claude/blend-embed)에 다섯 갈래(CHAIN-01·PHYS-TO-MAX-01·TXN-GROUP-01·MOMENT-01·ISOLATE/COMBINE-01) 합침 (11-18 21시)
 - 전체 `npm run check`(30a8e34): 타입 0 · lint 0 · 단위 2267/2267 · 앱 밖 0 · 화면 277 통과 + 2 실패 → 단독 재실행 maxpat-file 3/3 · artwork 12/12 통과(부하 중 시간 초과). 기준 안 바꿈.
 - 합칠 때 잡혀서 코드로 고친 것: ① TXN-GROUP-01의 새 저장 열쇠 `cw.externalGroup.v1` → 기존 `cw.externalTx.v1`의 `groups` 칸(CW-006 책임 지도: 기능마다 작품 데이터 자리 안 만듦) ② ai-build e2e가 3718464의 '개별 구조 변경 고르기' 스위치까지 묶음으로 셈 → 묶음 칸만 셈 ③ PK-19 940×640 @2 아래 칸 '외부 프로그램 연결' 제목이 두 줄로 접혀 크기 조절 띠 밑 → 한 줄+말줄임(ASSUMPTION, 요청표 59와 같은 최소 창 문제).
