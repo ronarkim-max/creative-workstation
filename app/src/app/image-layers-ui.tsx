@@ -12,13 +12,13 @@ import { BLEND_LABEL, BLEND_MODES, DEFAULT_LAYER, isResultImageInput, layerEdges
 import type { BlendMode, GraphNode, Project } from '../model/types.ts'
 
 export function ImageLayersPanel({ project, node, store, onError }: { project: Project; node: GraphNode; store: DocumentStore; onError: (m: string) => void }) {
+  // TRACE-01: 레이어마다 기여(측정) — 그 레이어를 빼고 같은 식·같은 합성으로 다시 그려 차이를 봄. 작품이 바뀌면 지난 값은 버림(그 작품의 값만 보임)
+  const [contrib, setContrib] = useState<{ of: Project; rows: LayerContribution[] } | null>(null)
+  const measured = contrib?.of === project ? new Map(contrib.rows.map((r) => [r.edgeId, r])) : null
   const port = node.ports.find((q) => isResultImageInput(node, q.id))
   if (!port) return null
   const list = layerEdges(project.composition.edges, project.composition.edgeOrder, node.id, port.id)
   if (list.length < 2) return null
-  // TRACE-01: 레이어마다 기여(측정) — 그 레이어를 빼고 같은 식·같은 합성으로 다시 그려 차이를 봄. 작품이 바뀌면 지난 값은 버림(그 작품의 값만 보임)
-  const [contrib, setContrib] = useState<{ of: Project; rows: LayerContribution[] } | null>(null)
-  const measured = contrib?.of === project ? new Map(contrib.rows.map((r) => [r.edgeId, r])) : null
   const run = (edgeId: string, args: { layer?: { mode: BlendMode; opacity: number }; move?: 1 | -1 }, label: string) => { const r = store.dispatch(transaction([{ type: 'edge.layer.set', args: { edgeId, ...args } }], label)); if (!r.ok) onError(r.error.message) }
   return <section className="image-layers" aria-label="그림 레이어">
     <h4>그림 레이어 {list.length}장 <small className="muted">(아래 → 위 · 맨 아래는 바탕)</small></h4>
