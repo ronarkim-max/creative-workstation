@@ -20,6 +20,7 @@ import { planWithRepair, repairSummary } from '../loop/ai-plan.ts'
 import { RetryOfferBar } from './ai-retry-offer.tsx'
 import { retryOfferFor, type RetryCli, type RetryOffer } from './ai-retry.ts'
 import { buildRequest, worldNow } from '../loop/ai-build.ts'
+import { fitLine } from '../loop/ai-graph-fit.ts'
 import { webglCompiler } from './webgl-compile.ts' // ① AI 짓기: 바깥 세계·코드 관찰·Live 읽기/보내기 제안
 import { firstPassingSignatures, planGroups } from '../loop/ai-invent.ts'
 import { AIPlanGroups, type PlanParts } from './ai-plan-groups.tsx'
@@ -134,7 +135,9 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
       // PK-12: 실제 증거 묶음(PCM·그림·상태·포트 힌트). 묶음을 못 만들어도 요청은 예전처럼(증거 없이) — 이유를 알림
       let evidence: EvidenceBundle | null = null, evidenceNote = ''
       if (sendEvidence) { try { evidence = aiEvidence.bundle(base.document, base.revision) } catch (e) { evidenceNote = `\n(증거 묶음을 못 만들어 빼고 보냄: ${e instanceof Error ? e.message : String(e)})` } }
-      const req = buildRequest(base, evidence, worldNow(), webglCompiler()), graph = req.graph
+      const focus = [...new Set([...(selectedId ? [selectedId] : []), ...(context ? context.targets.map((x) => x.nodeId) : [])])]
+      const req = buildRequest(base, evidence, worldNow(), webglCompiler(), focus), graph = req.graph, fitNote = fitLine(req.fit)
+      if (fitNote) evidenceNote += `\n(${fitNote})`
       let model: string | null = null, boundary: AIBoundary | null = null
       const t0 = Date.now()
       const r = await planWithRepair(async (feedback) => { const a = await bridge.askLocalAIPlan!({ instruction: text, graph, feedback, ...(retryWith ? { retryWith } : {}) }); model = a.model; boundary = a.boundary ?? null; return a.content }, base, 3, undefined, req.observe, localAIError, req.parse)
