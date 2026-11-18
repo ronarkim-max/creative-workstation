@@ -132,6 +132,14 @@ test('경로 지킴: 원본 덮어쓰기·다른 파일 그림 덮어쓰기·상
   assert.equal(vetRequest({ type: 'save', gen: g(1), path: path.resolve('/new/copy2.blend') }, { lastOpen: COPY, written: new Set() }, () => false).error, undefined);
 });
 
+test('state(MOMENT-01): path 없이 · 절대 경로 .blend만(읽기만) — 상대 경로·다른 확장자는 거절', () => {
+  const ctx = { lastOpen: COPY, written: new Set() };
+  assert.equal(vetRequest({ type: 'state', gen: g(1) }, ctx, () => true).error, undefined);
+  assert.equal(vetRequest({ type: 'state', gen: g(1), path: path.resolve('/hand/edited.blend') }, ctx, () => true).error, undefined);
+  assert.match(vetRequest({ type: 'state', gen: g(1), path: 'edited.blend' }, ctx, () => true).error, /절대 경로/);
+  assert.match(vetRequest({ type: 'state', gen: g(1), path: path.resolve('/hand/edited.py') }, ctx, () => true).error, /절대 경로/);
+});
+
 test('dispose: 기다리던 요청에 답하고 quit 보냄', async () => {
   const w = fakeWorld({ answer: (r) => (r.type === 'ping' ? null : { ok: true, type: 'done' }) });
   const r = w.car.request({ id: 1, gen: g(1), type: 'ping' });

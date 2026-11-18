@@ -1,4 +1,5 @@
 import { LinkPerformancePanel } from './link-performance-panel.tsx'
+import { BlendMomentsBox } from './blend-moments-panel.tsx'
 /**
  * BLEND-EMBED-01(#112) 합침 — 구조 보기 '내장 Blender' 탭의 **음악과 잇기** 칸: 이 장면이 쓰는 입력(박 → GN 입력)과 출력(3D 계산 값 → 음악 모듈 값)을 보이고 직접 고친다.
  * 사용자 원문(2026-11-17 08:52): "시퀀서 박으로 Geometry Nodes 입력을 움직이고, 3D에서 계산된 값을 다시 신스 파라미터에 연결".
@@ -155,5 +156,6 @@ export function BlendLinksPanel({ project, store }: { project: Project; store: D
     {st && <p className="muted" role="note">3D에 보낸 요청 {st.sent} · 그사이 합친 값 {st.coalesced} · 받은 평가 {st.replies} · 버린 늦은 답 {st.staleDropped + st.lateTimedOut} · 음악에 넣은 값 {st.musicSent}
       {st.lastRttMs !== null && st.lastRttMs > 33 && <span> · 마지막 평가가 33ms 갱신 간격을 넘었어요. 다음 값은 최신 입력으로 합쳐요.</span>}
       {view.estimatedErrorMs !== null ? ` · 왕복 ${Math.round(st.lastRttMs ?? 0)}ms(실행 시각 오차 추정 ±${Math.round(view.estimatedErrorMs)}ms)` : ''}</p>}
+    <BlendMomentsBox project={project} store={store} nodeId={id} />
   </section>
 }

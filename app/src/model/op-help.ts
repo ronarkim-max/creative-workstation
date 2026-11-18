@@ -12,6 +12,7 @@ export const OP_HELP: Record<OpType, { args: string; does: string }> = {
   'node.code.set': { args: '{ nodeId, source }', does: '식 노드의 식 바꾸기(x·t·pi·sin 등, 자바스크립트 아님 — 틀린 식은 거절)' },
   'node.js.set': { args: '{ nodeId, source }', does: '자유 코드 노드의 자바스크립트 바꾸기(step(x, t, dt)가 숫자 하나를 돌려줌 · 격리 상자 안에서만 돎 · 사람이 본 뒤에야 값이 나감)' },
   'blend.edit': { args: '{ nodeId, edit, inverse }', does: '내장 Blender 장면의 Geometry Nodes 편집 하나(값·연결) — 되돌리는 짝과 함께 기록' },
+  'blend.moments': { args: '{ nodeId, moments: [{ id, label, tick, beat, inputs: [{param, value}], music: [{trackId, moduleId, param, value}], measures: [{object, name, value}], sceneHash, edits, note? }] | null }', does: '내장 Blender 장면에서 재생 중 잡은 순간(그 순간 실제 3D 입력·음악 연주 값·잰 3D 값·장면 상태 지문)을 작품에 남김 — null이면 기록 없앰' },
   'blend.traces': { args: '{ nodeId, traces: [{ id, object, rows: [{id, from, to, medium, grade: structure|measured|estimated, why}], counts, note? }] | null }', does: '내장 Blender 장면의 원인 추적 기록(줄마다 근거 등급: 확정·측정·추정)을 작품에 남김 — null이면 기록 없앰' },
   'blend.links': { args: '{ nodeId, links: { inputs: [{id, source, ref, input, map}], outputs: [{id, measure, object, target, map}] } | null }', does: '내장 Blender 장면과 음악 사이 잇기 전체를 바꿈(박 → GN 입력 · 3D 계산 값 → 음악 모듈 값) — null이면 잇기 없앰' },
   'node.wek.set': { args: '{ nodeId, wek }', does: '배운 대응 노드의 예·방식·학습 결과(가중치) 바꾸기' },

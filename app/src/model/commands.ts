@@ -8,7 +8,7 @@ import { validateProject } from './validate.ts'
 import { parseExpr } from './expr.ts'
 import { JS_BOX } from './js-box.ts'
 import { wekProblem, type WekSpec } from './wek.ts'
-import { blendLinksOpProblem, blendOpProblem, blendTracesOpProblem, type BlendEditArgs, type BlendLinksArgs, type BlendTracesArgs } from './blend.ts'
+import { blendLinksOpProblem, blendOpProblem, putBlendRecords, type BlendEditArgs, type BlendLinksArgs, type BlendMomentsArgs, type BlendTracesArgs } from './blend.ts'
 import { layerEdges, layerProblem, layeredPort, movedOrder } from './image-layers.ts'
 import { missingRelationPort } from './relation-ports.ts'
 import { MAX_PROJECT_BYTES, ProjectFormatException, serializeProject } from './format.ts'
@@ -33,7 +33,8 @@ export type Op =
   | { type: 'node.js.set'; args: { nodeId: NodeId; source: string } }
   | { type: 'node.wek.set'; args: { nodeId: NodeId; wek: WekSpec } }
   | { type: 'blend.edit'; args: BlendEditArgs } // #112 내장 Blender 장면 편집 하나(되돌리는 짝과 함께 기록) — model/blend.ts
-  | { type: 'blend.traces'; args: BlendTracesArgs } // TRACE-01: 원인 추적 기록(등급 붙은 줄) 전체 바꾸기(null = 없앰) — model/blend.ts
+  | { type: 'blend.moments'; args: BlendMomentsArgs } // MOMENT-01: 잡은 순간 기록
+  | { type: 'blend.traces'; args: BlendTracesArgs } // TRACE-01: 원인 추적 기록 전체(null = 없앰)
   | { type: 'blend.links'; args: BlendLinksArgs } // #112 합침: 내장 장면 ⇄ 음악 잇기 전체 바꾸기(null = 없앰) — model/blend.ts
   | { type: 'edge.connect'; args: { edge: Edge; replace?: boolean; layer?: boolean } }
   | { type: 'edge.disconnect'; args: { edgeId: EdgeId } }
@@ -265,7 +266,7 @@ function applyOp(ctx: Ctx, op: Op): void {
     case 'node.js.set': return setJs(ctx, op)
     case 'node.wek.set': return setWek(ctx, op)
     case 'blend.edit': { const n = requireNode(ctx, op.args.nodeId), bad = blendOpProblem(n, op.args); if (bad) fail('invalid-op', `Blender 장면: ${bad}`); n.blend!.edits.push(structuredClone({ edit: op.args.edit, inverse: op.args.inverse })); write(ctx, ['node.code', op.args.nodeId]); ctx.expanded.push(op); return }
-    case 'blend.traces': { const n = requireNode(ctx, op.args.nodeId), bad = blendTracesOpProblem(n, op.args); if (bad) fail('invalid-op', `Blender 추적 기록: ${bad}`); if (op.args.traces === null) delete n.blend!.traces; else n.blend!.traces = structuredClone(op.args.traces); write(ctx, ['node.code', op.args.nodeId]); ctx.expanded.push(op); return }
+    case 'blend.moments': case 'blend.traces': { const n = requireNode(ctx, op.args.nodeId), bad = putBlendRecords(n, op.type, op.args); if (bad) fail('invalid-op', `Blender 기록: ${bad}`); write(ctx, ['node.code', op.args.nodeId]); ctx.expanded.push(op); return }
     case 'blend.links': { const n = requireNode(ctx, op.args.nodeId), bad = blendLinksOpProblem(n, op.args); if (bad) fail('invalid-op', `Blender 잇기: ${bad}`); if (op.args.links === null) delete n.blend!.links; else n.blend!.links = structuredClone(op.args.links); write(ctx, ['node.code', op.args.nodeId]); ctx.expanded.push(op); return }
     case 'edge.connect': return connect(ctx, op)
     case 'edge.disconnect': return disconnect(ctx, op)
@@ -596,7 +597,7 @@ function parseOp(raw: unknown, at: string): Op {
     }
     case 'node.wek.set': return { type: 'node.wek.set', args: { nodeId: id('nodeId'), wek: arg('wek') as WekSpec } }
     case 'blend.edit': return { type: 'blend.edit', args: { nodeId: id('nodeId'), edit: cloneJson(arg('edit')) as BlendEditArgs['edit'], inverse: cloneJson(arg('inverse')) as BlendEditArgs['inverse'] } }
-    case 'blend.traces': return { type: 'blend.traces', args: { nodeId: id('nodeId'), traces: arg('traces') === null ? null : cloneJson(arg('traces')) as BlendTracesArgs['traces'] } }
+    case 'blend.moments': case 'blend.traces': { const k = type === 'blend.traces' ? 'traces' : 'moments', v = arg(k); return { type, args: { nodeId: id('nodeId'), [k]: v === null ? null : cloneJson(v) } } as unknown as Op }
     case 'blend.links': return { type: 'blend.links', args: { nodeId: id('nodeId'), links: arg('links') === null ? null : cloneJson(arg('links')) as BlendLinksArgs['links'] } }
     case 'node.rename': {
       const label = arg('label')

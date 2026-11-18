@@ -131,6 +131,8 @@ class BlendLinkRun {
     else if (!want && this.timer) this.stopTimer(false)
   }
   captureGateLoop(id: string, beat: number) { return this.link?.captureGateLoop(id, beat) ?? null }
+  /** MOMENT-01: 지금 음악에 들어간 연주 값(3D → 음악) — 순간 잡기가 씀. 재생 중이 아니면 빈 목록 */
+  musicNow(): { trackId: string; moduleId: string; param: string; value: number }[] { return this.timer ? [...this.overrides.values()].map((o) => ({ ...o })) : [] }
   private stopTimer(silent: boolean) {
     this.link?.clearHistory()
     if (this.timer) { clearInterval(this.timer); this.timer = null }
