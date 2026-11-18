@@ -1,0 +1,824 @@
+{
+  "at": "2026-11-18T03:25:51.524Z",
+  "mode": "arms",
+  "model": "cli:claude",
+  "route": "subscription-cli cli:claude",
+  "paidApi": "none",
+  "node": "v24.22.1",
+  "platform": "win32",
+  "about": "CW-706 A/B/C × TEST 01~04(바깥 앱 없이 앱 안 계산으로 옮긴 과제) — 군당 1회(프로토콜 권고 3~5회에 못 미침)",
+  "tests": [
+    {
+      "id": "T01",
+      "origin": "TEST 01 — TouchDesigner 전용",
+      "app": "TouchDesigner",
+      "brief": "유체 같은 유기적 입자 움직임과 기계적 격자 구조가 서로 침식하는 30초 이상 실시간 비주얼. 사용자가 강도·방향·시간 스케일을 수정할 수 있게. (TouchDesigner가 이어져 있지 않으면 앱 안 실제 계산 노드로 지을 것)",
+      "needsRealApp": [
+        "실제 TD OP/GLSL 생성·.toe 저장",
+        "TD 상태 재조회·화면 검증",
+        "FPS·cook time·프레임 드롭"
+      ],
+      "skillNotes": 4
+    },
+    {
+      "id": "T02",
+      "origin": "TEST 02 — Max/MSP DSP 전문성",
+      "app": "Max",
+      "brief": "오실레이터 여러 개, 모듈레이션, 명시적인 지연/상태를 가진 비선형 피드백, 사용자가 조작할 수 있는 패치. 오디오 출력과 구조를 함께. (Max가 이어져 있지 않으면 앱 안 실제 계산 노드로 지을 것)",
+      "needsRealApp": [
+        "실제 Max 패치 객체·연결",
+        "sample rate/block·xrun·CPU",
+        "스피커 출력 보호"
+      ],
+      "skillNotes": 5
+    },
+    {
+      "id": "T03",
+      "origin": "TEST 03 — Blender 절차적 3D",
+      "app": "Blender",
+      "brief": "프랙탈적 규칙의 성장 구조가 외부 제어 입력으로 변형되는 장면. 사람이 파라미터를 고칠 수 있는 구조로. (Blender가 이어져 있지 않으면 앱 안 실제 계산 노드로 지을 것)",
+      "needsRealApp": [
+        "실제 Geometry Nodes·오브젝트·모디파이어",
+        "다각도·시간 프레임 렌더",
+        ".blend 열기·다시 저장"
+      ],
+      "skillNotes": 4
+    },
+    {
+      "id": "T04",
+      "origin": "TEST 04 — Max ↔ TouchDesigner 양방향",
+      "app": "Max + TouchDesigner",
+      "brief": "오디오 리듬/특징이 입자 움직임에 영향을 주고, 입자 상태/변화가 다시 음악 생성 규칙에 영향을 주는 장면. 단순한 오디오 반응 영상이 아니라 역방향 경로가 반드시 있어야 함. (바깥 앱이 이어져 있지 않으면 앱 안 실제 계산 노드로 지을 것)",
+      "needsRealApp": [
+        "두 프로그램의 실제 구조·신호",
+        "OSC/오디오 라우팅 지연·패킷 손실",
+        "한쪽 프로세스 종료 때 동작"
+      ],
+      "skillNotes": 4
+    }
+  ],
+  "arms": {
+    "A": "모델 + 도구(노드·포트·종류·단계 모양)만 · 1번",
+    "B": "A + 식 언어·규칙 문서 + 과제별 기술 묶음 · 1번",
+    "C": "B + 관찰·실행 계약·코드 관찰 + 고치기 · 3번까지"
+  },
+  "reports": [
+    {
+      "test": "T01",
+      "arm": "A",
+      "model": "cli:claude",
+      "grade": "real-ai",
+      "budgetCalls": 1,
+      "graphChars": 3947,
+      "realApp": {
+        "reads": 0,
+        "sends": 0
+      },
+      "struct": null,
+      "run": null,
+      "checks": {},
+      "ok": false,
+      "stop": "retries-exhausted",
+      "calls": 1,
+      "ms": 24883,
+      "firstCodes": [
+        "invalid-expr"
+      ],
+      "leftCodes": [
+        "invalid-expr"
+      ],
+      "modelAnswered": true,
+      "summary": "3번째 식 그림: 이름 붙인 상태가 있는 식은 셰이더로 옮길 수 없어요(픽셀마다 따로 계산 — 앞 걸음이 없음)"
+    },
+    {
+      "test": "T01",
+      "arm": "B",
+      "model": "cli:claude",
+      "grade": "real-ai",
+      "budgetCalls": 1,
+      "graphChars": 6821,
+      "realApp": {
+        "reads": 0,
+        "sends": 0
+      },
+      "struct": null,
+      "run": null,
+      "checks": {},
+      "ok": false,
+      "stop": "retries-exhausted",
+      "calls": 1,
+      "ms": 45831,
+      "firstCodes": [
+        "invalid-expr"
+      ],
+      "leftCodes": [
+        "invalid-expr"
+      ],
+      "modelAnswered": true,
+      "summary": "17번째 식 그림: 이름 붙인 상태가 있는 식은 셰이더로 옮길 수 없어요(픽셀마다 따로 계산 — 앞 걸음이 없음)"
+    },
+    {
+      "test": "T01",
+      "arm": "C",
+      "model": "cli:claude",
+      "grade": "real-ai",
+      "budgetCalls": 3,
+      "graphChars": 6821,
+      "realApp": {
+        "reads": 0,
+        "sends": 0
+      },
+      "struct": null,
+      "run": null,
+      "checks": {},
+      "ok": false,
+      "stop": "retries-exhausted",
+      "calls": 3,
+      "ms": 151235,
+      "firstCodes": [
+        "invalid-expr"
+      ],
+      "leftCodes": [
+        "invalid-expr"
+      ],
+      "modelAnswered": true,
+      "summary": "8번째 식 그림: 이름 붙인 상태가 있는 식은 셰이더로 옮길 수 없어요(픽셀마다 따로 계산 — 앞 걸음이 없음)"
+    },
+    {
+      "test": "T02",
+      "arm": "A",
+      "model": "cli:claude",
+      "grade": "real-ai",
+      "budgetCalls": 1,
+      "graphChars": 3947,
+      "realApp": {
+        "reads": 0,
+        "sends": 0
+      },
+      "struct": {
+        "nodes": 7,
+        "edges": 7,
+        "kinds": {
+          "output": 1,
+          "source": 2,
+          "mapper": 2,
+          "audio": 1,
+          "visual": 1
+        },
+        "codes": [
+          {
+            "kind": "mapper",
+            "label": "비선형 피드백 법칙",
+            "source": "d = 0.5 + 0.5*x; z = tanh(2.6*prev + 1.4*x*d + 0.5*sin(2*pi*0.35*t)); z*0.9"
+          },
+          {
+            "kind": "audio",
+            "label": "2-오실레이터 FM 피드백 소리",
+            "source": "p1 = p1 + dt*(110 + 55*x); p2 = p2 + dt*(165.5 + 30*sin(2*pi*0.2*t)); m = sin(2*pi*p2)*(1.2 + 2.5*abs(x)); v = sin(2*pi*p1 + m + 0.7*prev); tanh(1.8*v)*0.4"
+          },
+          {
+            "kind": "visual",
+            "label": "위상 무늬",
+            "source": "0.5 + 0.5*sin(12*u*(1 + x) + 3*t)*cos(9*v - 4*x)"
+          }
+        ],
+        "state": true,
+        "delay": false,
+        "loops": false,
+        "cycle": false,
+        "controlInputs": 3
+      },
+      "run": {
+        "pcm": [
+          {
+            "node": "2-오실레이터 FM 피드백 소리",
+            "seconds": 6,
+            "rms": 0.092569,
+            "peak": 0.113617,
+            "dc": -0.001041,
+            "bad": 0,
+            "clippedShare": 0,
+            "zeroCrossPerSec": 759
+          }
+        ],
+        "series": [
+          {
+            "label": "결합 발진기",
+            "what": "발진기 질서도",
+            "min": 0.44096,
+            "max": 0.956297,
+            "moves": true
+          },
+          {
+            "label": "2-오실레이터 FM 피드백 소리",
+            "what": "식 소리 세기(RMS)",
+            "min": 0.088518,
+            "max": 0.096686,
+            "moves": true
+          }
+        ],
+        "broken": 0,
+        "codeFacts": [
+          "식 소리 2-오실레이터 FM 피드백 소리(근사 1.5초·x=0): RMS 0.093 · 피크 0.11 · 잘림 0% · 0 교차 157Hz · WASM",
+          "식 그림 위상 무늬(근사 24×16): 밝기 평균 89/255 · 퍼짐 39.7 · 1초 사이 화소 변화 69.6"
+        ],
+        "pictureMoves": true
+      },
+      "checks": {
+        "audible": true,
+        "oscillatorsTwoPlus": true,
+        "explicitDelayOrState": true,
+        "noNaN": true,
+        "clippingUnderQuarter": true,
+        "dcSmall": true,
+        "editableInputs": true
+      },
+      "ok": true,
+      "stop": "accepted",
+      "calls": 1,
+      "ms": 23357,
+      "firstCodes": [],
+      "leftCodes": [],
+      "modelAnswered": true,
+      "summary": "노드 6개 더함 · 연결 7개 · 값 0개 · 끊기 0개 · 새로 쓴 계산 법칙(식) 3개"
+    },
+    {
+      "test": "T02",
+      "arm": "B",
+      "model": "cli:claude",
+      "grade": "real-ai",
+      "budgetCalls": 1,
+      "graphChars": 6912,
+      "realApp": {
+        "reads": 0,
+        "sends": 0
+      },
+      "struct": {
+        "nodes": 5,
+        "edges": 5,
+        "kinds": {
+          "output": 1,
+          "source": 1,
+          "mapper": 1,
+          "audio": 1,
+          "visual": 1
+        },
+        "codes": [
+          {
+            "kind": "audio",
+            "label": "3발진기 FM 피드백",
+            "source": "m = 0.5 + 0.5 * tanh(x);\nlf = (lf + 0.3 * dt) % 1;\npm = (pm + (2 + 6 * m) * dt) % 1;\np1 = (p1 + (110 + 40 * sin(2 * pi * lf) + 300 * m * delay(y, 0.004)) * dt) % 1;\np2 = (p2 + (165 + 60 * m * sin(2 * pi * pm) + 150 * delay(y, 0.0061)) * dt) % 1;\np3 = (p3 + (220 + 80 * sin(2 * pi * p1)) * dt) % 1;\ny = tanh(1.5 * (0.5 * sin(2 * pi * p1 + 2 * m * sin(2 * pi * p2)) + 0.3 * sin(2 * pi * p3) + 0.3 * sin(2 * pi * p2)) + 0.6 * delay(y, 0.007));\n0.6 * y"
+          },
+          {
+            "kind": "visual",
+            "label": "구조 그림",
+            "source": "0.5 + 0.5 * sin(10 * u + 6 * (0.5 + 0.5 * tanh(x)) * sin(8 * v + t) + 3 * sin(4 * u * v + t * 0.5))"
+          }
+        ],
+        "state": true,
+        "delay": true,
+        "loops": false,
+        "cycle": false,
+        "controlInputs": 2
+      },
+      "run": {
+        "pcm": [
+          {
+            "node": "3발진기 FM 피드백",
+            "seconds": 6,
+            "rms": 0.100706,
+            "peak": 0.175535,
+            "dc": 0.008564,
+            "bad": 0,
+            "clippedShare": 0,
+            "zeroCrossPerSec": 456
+          }
+        ],
+        "series": [
+          {
+            "label": "3발진기 FM 피드백",
+            "what": "식 소리 세기(RMS)",
+            "min": 0.092616,
+            "max": 0.108303,
+            "moves": true
+          }
+        ],
+        "broken": 0,
+        "codeFacts": [
+          "식 소리 3발진기 FM 피드백(근사 1.5초·x=0): RMS 0.102 · 피크 0.18 · 잘림 0% · 0 교차 183Hz · WASM",
+          "식 그림 구조 그림(근사 24×16): 밝기 평균 85/255 · 퍼짐 57.7 · 1초 사이 화소 변화 73.6"
+        ],
+        "pictureMoves": true
+      },
+      "checks": {
+        "audible": true,
+        "oscillatorsTwoPlus": true,
+        "explicitDelayOrState": true,
+        "noNaN": true,
+        "clippingUnderQuarter": true,
+        "dcSmall": true,
+        "editableInputs": true
+      },
+      "ok": true,
+      "stop": "accepted",
+      "calls": 1,
+      "ms": 23277,
+      "firstCodes": [],
+      "leftCodes": [],
+      "modelAnswered": true,
+      "summary": "노드 4개 더함 · 연결 5개 · 값 0개 · 끊기 0개 · 새로 쓴 계산 법칙(식) 2개"
+    },
+    {
+      "test": "T02",
+      "arm": "C",
+      "model": "cli:claude",
+      "grade": "real-ai",
+      "budgetCalls": 3,
+      "graphChars": 6912,
+      "realApp": {
+        "reads": 0,
+        "sends": 0
+      },
+      "struct": {
+        "nodes": 6,
+        "edges": 6,
+        "kinds": {
+          "output": 1,
+          "source": 1,
+          "mapper": 2,
+          "audio": 1,
+          "visual": 1
+        },
+        "codes": [
+          {
+            "kind": "mapper",
+            "label": "느린 흔들림 법칙",
+            "source": "ph = (ph + 0.3 * dt) % 1; 0.6 * x + 0.4 * sin(2 * pi * ph)"
+          },
+          {
+            "kind": "audio",
+            "label": "3발진기 피드백 소리",
+            "source": "f = 110 * (1 + 0.5 * x); p1 = (p1 + (f + 30 * o3) * dt) % 1; o1 = sin(2 * pi * p1); p2 = (p2 + (f * 1.505 + 80 * o1) * dt) % 1; o2 = sin(2 * pi * p2 + 2 * o1); p3 = (p3 + f * 0.5 * dt) % 1; o3 = sin(2 * pi * p3 + 1.5 * delay(y, 0.003)); y = tanh(1.8 * (0.5 * o1 + 0.4 * o2 + 0.5 * o3) + 0.55 * delay(y, 0.007)); 0.5 * y"
+          },
+          {
+            "kind": "visual",
+            "label": "파문 구조 그림",
+            "source": "0.5 + 0.5 * sin(12 * sqrt((u - 0.5) ^ 2 + (v - 0.5) ^ 2) - 6 * t + 4 * x)"
+          }
+        ],
+        "state": true,
+        "delay": true,
+        "loops": false,
+        "cycle": false,
+        "controlInputs": 3
+      },
+      "run": {
+        "pcm": [
+          {
+            "node": "3발진기 피드백 소리",
+            "seconds": 6,
+            "rms": 0.103996,
+            "peak": 0.149,
+            "dc": 0.002937,
+            "bad": 0,
+            "clippedShare": 0,
+            "zeroCrossPerSec": 462
+          }
+        ],
+        "series": [
+          {
+            "label": "3발진기 피드백 소리",
+            "what": "식 소리 세기(RMS)",
+            "min": 0.092775,
+            "max": 0.11338,
+            "moves": true
+          }
+        ],
+        "broken": 0,
+        "codeFacts": [
+          "식 소리 3발진기 피드백 소리(근사 1.5초·x=0): RMS 0.098 · 피크 0.15 · 잘림 0% · 0 교차 200Hz · WASM",
+          "식 그림 파문 구조 그림(근사 24×16): 밝기 평균 74/255 · 퍼짐 53.9 · 1초 사이 화소 변화 15.8"
+        ],
+        "pictureMoves": true
+      },
+      "checks": {
+        "audible": true,
+        "oscillatorsTwoPlus": true,
+        "explicitDelayOrState": true,
+        "noNaN": true,
+        "clippingUnderQuarter": true,
+        "dcSmall": true,
+        "editableInputs": true
+      },
+      "ok": true,
+      "stop": "accepted",
+      "calls": 2,
+      "ms": 42282,
+      "firstCodes": [
+        "invalid-expr"
+      ],
+      "leftCodes": [],
+      "modelAnswered": true,
+      "summary": "노드 5개 더함 · 연결 6개 · 값 0개 · 끊기 0개 · 새로 쓴 계산 법칙(식) 3개"
+    },
+    {
+      "test": "T03",
+      "arm": "A",
+      "model": "cli:claude",
+      "grade": "real-ai",
+      "budgetCalls": 1,
+      "graphChars": 3947,
+      "realApp": {
+        "reads": 0,
+        "sends": 0
+      },
+      "struct": null,
+      "run": null,
+      "checks": {},
+      "ok": false,
+      "stop": "retries-exhausted",
+      "calls": 1,
+      "ms": 20016,
+      "firstCodes": [
+        "invalid-expr"
+      ],
+      "leftCodes": [
+        "invalid-expr"
+      ],
+      "modelAnswered": true,
+      "summary": "14번째 식 \"a = abs(u*2-1); b = abs(v*2-1); a1 = abs(a*1.8-0.9-x*0.5); b1 = abs(b*1.8-0.9+x*\" 185번째 글자: 상태 이름은 8개까지예요"
+    },
+    {
+      "test": "T03",
+      "arm": "B",
+      "model": "cli:claude",
+      "grade": "real-ai",
+      "budgetCalls": 1,
+      "graphChars": 6814,
+      "realApp": {
+        "reads": 0,
+        "sends": 0
+      },
+      "struct": null,
+      "run": null,
+      "checks": {},
+      "ok": false,
+      "stop": "retries-exhausted",
+      "calls": 1,
+      "ms": 21076,
+      "firstCodes": [
+        "invalid-expr"
+      ],
+      "leftCodes": [
+        "invalid-expr"
+      ],
+      "modelAnswered": true,
+      "summary": "10번째 식 그림: 이름 붙인 상태가 있는 식은 셰이더로 옮길 수 없어요(픽셀마다 따로 계산 — 앞 걸음이 없음)"
+    },
+    {
+      "test": "T03",
+      "arm": "C",
+      "model": "cli:claude",
+      "grade": "real-ai",
+      "budgetCalls": 3,
+      "graphChars": 6814,
+      "realApp": {
+        "reads": 0,
+        "sends": 0
+      },
+      "struct": {
+        "nodes": 4,
+        "edges": 3,
+        "kinds": {
+          "output": 1,
+          "source": 1,
+          "mapper": 1,
+          "visual": 1
+        },
+        "codes": [
+          {
+            "kind": "visual",
+            "label": "프랙탈 성장",
+            "source": "0.5 + 0.5 * tanh(1.5 * sum(k, 7, clamp(t * 0.6 - k, 0, 1) * pow(0.5, k) * sin(pow(2, k) * (6 * u + (1 + 2 * x) * 3 * sin(k + 1) * v) + 3 * x + k) * cos(pow(2, k) * 6 * v - (1 + 2 * x) * 2 * u)))"
+          }
+        ],
+        "state": false,
+        "delay": false,
+        "loops": true,
+        "cycle": false,
+        "controlInputs": 1
+      },
+      "run": {
+        "pcm": [],
+        "series": [],
+        "broken": 0,
+        "codeFacts": [
+          "식 그림 프랙탈 성장(근사 24×16): 밝기 평균 89/255 · 퍼짐 0.0 · 1초 사이 화소 변화 28.4"
+        ],
+        "pictureMoves": true
+      },
+      "checks": {
+        "repeatedRule": true,
+        "growsOverTime": true,
+        "externalControlInput": true,
+        "form3dOrPicture": true,
+        "noBrokenNumbers": true
+      },
+      "ok": true,
+      "stop": "accepted",
+      "calls": 2,
+      "ms": 42567,
+      "firstCodes": [
+        "invalid-expr"
+      ],
+      "leftCodes": [],
+      "modelAnswered": true,
+      "summary": "노드 3개 더함 · 연결 3개 · 값 0개 · 끊기 0개 · 새로 쓴 계산 법칙(식) 1개"
+    },
+    {
+      "test": "T04",
+      "arm": "A",
+      "model": "cli:claude",
+      "grade": "real-ai",
+      "budgetCalls": 1,
+      "graphChars": 3947,
+      "realApp": {
+        "reads": 0,
+        "sends": 0
+      },
+      "struct": {
+        "nodes": 6,
+        "edges": 7,
+        "kinds": {
+          "output": 1,
+          "source": 1,
+          "mapper": 2,
+          "visual": 1,
+          "audio": 1
+        },
+        "codes": [
+          {
+            "kind": "mapper",
+            "label": "입자 상태→음악 규칙",
+            "source": "0.85*prev + 0.15*(0.2 + 0.8*x)"
+          },
+          {
+            "kind": "audio",
+            "label": "규칙이 만드는 소리",
+            "source": "f = 110 + 330*x; ph = ph + dt*f; ph = ph - floor(ph); env = 0.5 + 0.5*sin(2*pi*(2 + 6*x)*t); sin(2*pi*ph)*env*0.3"
+          }
+        ],
+        "state": true,
+        "delay": false,
+        "loops": false,
+        "cycle": true,
+        "controlInputs": 2
+      },
+      "run": {
+        "pcm": [
+          {
+            "node": "규칙이 만드는 소리",
+            "seconds": 6,
+            "rms": 0.039663,
+            "peak": 0.089997,
+            "dc": 0.000004,
+            "bad": 0,
+            "clippedShare": 0,
+            "zeroCrossPerSec": 488
+          }
+        ],
+        "series": [
+          {
+            "label": "입자 군집",
+            "what": "입자 정렬도",
+            "min": 0.019497,
+            "max": 0.418948,
+            "moves": true
+          },
+          {
+            "label": "박동 발진기",
+            "what": "발진기 질서도",
+            "min": 0.387372,
+            "max": 0.955104,
+            "moves": true
+          },
+          {
+            "label": "규칙이 만드는 소리",
+            "what": "식 소리 세기(RMS)",
+            "min": 0.013642,
+            "max": 0.046561,
+            "moves": true
+          }
+        ],
+        "broken": 0,
+        "codeFacts": [
+          "식 소리 규칙이 만드는 소리(근사 1.5초·x=0): RMS 0.039 · 피크 0.09 · 잘림 0% · 0 교차 110Hz · WASM"
+        ],
+        "pictureMoves": false
+      },
+      "checks": {
+        "audible": true,
+        "pictureOrParticles": true,
+        "graphCycle": true,
+        "delayedOrStateful": true,
+        "stable": true
+      },
+      "ok": true,
+      "stop": "accepted",
+      "calls": 1,
+      "ms": 23145,
+      "firstCodes": [],
+      "leftCodes": [],
+      "modelAnswered": true,
+      "summary": "노드 5개 더함 · 연결 7개 · 값 0개 · 끊기 0개 · 새로 쓴 계산 법칙(식) 2개"
+    },
+    {
+      "test": "T04",
+      "arm": "B",
+      "model": "cli:claude",
+      "grade": "real-ai",
+      "budgetCalls": 1,
+      "graphChars": 6765,
+      "realApp": {
+        "reads": 0,
+        "sends": 0
+      },
+      "struct": {
+        "nodes": 5,
+        "edges": 6,
+        "kinds": {
+          "output": 1,
+          "mapper": 2,
+          "visual": 1,
+          "audio": 1
+        },
+        "codes": [
+          {
+            "kind": "mapper",
+            "label": "리듬 박동",
+            "source": "bpm = 2 + 4 * clamp(x, 0, 1); ph = (ph + bpm * dt) % 1; env = exp(-6 * ph); clamp(env * (0.6 + 0.4 * sin(2 * pi * t * 0.25)), 0, 1)"
+          },
+          {
+            "kind": "mapper",
+            "label": "입자→음악 규칙",
+            "source": "s = s * 0.95 + 0.05 * clamp(x, 0, 1); tanh(s * 2) * 0.9 + 0.1 * s"
+          },
+          {
+            "kind": "audio",
+            "label": "규칙이 만든 소리",
+            "source": "bpm = 2 + 4 * clamp(x, 0, 1); ph = (ph + bpm * dt) % 1; env = exp(-6 * ph); f = 110 * pow(2, floor(clamp(x, 0, 1) * 7) / 6); p = (p + f * dt) % 1; sin(2 * pi * p + 2 * env * sin(4 * pi * p)) * env"
+          }
+        ],
+        "state": true,
+        "delay": false,
+        "loops": false,
+        "cycle": true,
+        "controlInputs": 3
+      },
+      "run": {
+        "pcm": [
+          {
+            "node": "규칙이 만든 소리",
+            "seconds": 6,
+            "rms": 0.071547,
+            "peak": 0.298849,
+            "dc": -0.000246,
+            "bad": 0,
+            "clippedShare": 0,
+            "zeroCrossPerSec": 271
+          }
+        ],
+        "series": [
+          {
+            "label": "입자 군집",
+            "what": "입자 정렬도",
+            "min": 0.016514,
+            "max": 0.314378,
+            "moves": true
+          },
+          {
+            "label": "규칙이 만든 소리",
+            "what": "식 소리 세기(RMS)",
+            "min": 0.021717,
+            "max": 0.099122,
+            "moves": true
+          }
+        ],
+        "broken": 0,
+        "codeFacts": [
+          "식 소리 규칙이 만든 소리(근사 1.5초·x=0): RMS 0.071 · 피크 0.30 · 잘림 0% · 0 교차 110Hz · WASM"
+        ],
+        "pictureMoves": false
+      },
+      "checks": {
+        "audible": true,
+        "pictureOrParticles": true,
+        "graphCycle": true,
+        "delayedOrStateful": true,
+        "stable": true
+      },
+      "ok": true,
+      "stop": "accepted",
+      "calls": 1,
+      "ms": 21712,
+      "firstCodes": [],
+      "leftCodes": [],
+      "modelAnswered": true,
+      "summary": "노드 4개 더함 · 연결 6개 · 값 0개 · 끊기 0개 · 새로 쓴 계산 법칙(식) 3개"
+    },
+    {
+      "test": "T04",
+      "arm": "C",
+      "model": "cli:claude",
+      "grade": "real-ai",
+      "budgetCalls": 3,
+      "graphChars": 6765,
+      "realApp": {
+        "reads": 0,
+        "sends": 0
+      },
+      "struct": {
+        "nodes": 5,
+        "edges": 6,
+        "kinds": {
+          "output": 1,
+          "visual": 1,
+          "mapper": 2,
+          "audio": 1
+        },
+        "codes": [
+          {
+            "kind": "mapper",
+            "label": "박자·음계 규칙",
+            "source": "c = c + (clamp(x, 0, 1) - c) * 0.05; ph = (ph + (1.5 + 5 * c) * dt) % 1; floor(c * 7) + 0.99 * exp(-7 * ph)"
+          },
+          {
+            "kind": "mapper",
+            "label": "박자 힘",
+            "source": "x - floor(x)"
+          },
+          {
+            "kind": "audio",
+            "label": "입자가 바꾸는 소리",
+            "source": "d = floor(x); e = (x - d) / 0.99; f = 110 * pow(2, d * 3 / 12); ph = (ph + f * dt) % 1; tanh(2 * sin(2 * pi * ph) * e) * 0.8"
+          }
+        ],
+        "state": true,
+        "delay": false,
+        "loops": false,
+        "cycle": true,
+        "controlInputs": 3
+      },
+      "run": {
+        "pcm": [
+          {
+            "node": "입자가 바꾸는 소리",
+            "seconds": 6,
+            "rms": 0.066807,
+            "peak": 0.230269,
+            "dc": 0.000174,
+            "bad": 0,
+            "clippedShare": 0,
+            "zeroCrossPerSec": 256
+          }
+        ],
+        "series": [
+          {
+            "label": "입자",
+            "what": "입자 정렬도",
+            "min": 0.024435,
+            "max": 0.355877,
+            "moves": true
+          },
+          {
+            "label": "입자가 바꾸는 소리",
+            "what": "식 소리 세기(RMS)",
+            "min": 0.00836,
+            "max": 0.096379,
+            "moves": true
+          }
+        ],
+        "broken": 0,
+        "codeFacts": [
+          "식 소리 입자가 바꾸는 소리(근사 1.5초·x=0): RMS 0.000 · 피크 0.00 · 잘림 0% · 0 교차 0Hz · WASM"
+        ],
+        "pictureMoves": false
+      },
+      "checks": {
+        "audible": true,
+        "pictureOrParticles": true,
+        "graphCycle": true,
+        "delayedOrStateful": true,
+        "stable": true
+      },
+      "ok": true,
+      "stop": "accepted",
+      "calls": 1,
+      "ms": 26030,
+      "firstCodes": [],
+      "leftCodes": [],
+      "modelAnswered": true,
+      "summary": "노드 4개 더함 · 연결 6개 · 값 0개 · 끊기 0개 · 새로 쓴 계산 법칙(식) 6개"
+    }
+  ]
+}

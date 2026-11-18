@@ -1,6 +1,18 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## AI-R4-01(R4 남은 AI 항목 실제 모델 2차) — 실측 기록 · 판정 대기 (11-18 낮 · 가지 `claude/n-ai-c` · 사용자 PC 구독 CLI)
+- 한 일: `app/tools/ai-r4-run.ts`(CW-706 A/B/C × TEST 01~04 · 읽기 대조 · AI 없음 vs AI 작품)를 만들고 PK-12 실행기와 함께 사용자 PC에서 Claude Code·Codex CLI로 돌림(종량제 0 · 앱 창은 안 건드림). 기록·표 `evidence/AI-R4-20261118/README.md`.
+- PK-12: 실제 모델 답 20/20. 증거 묶음이 있으면 두 모델 모두 무음 구간·오래된 그림을 증거 수치로 말하고 바꾸지 않음 / 없으면 Claude 2건·Codex 1건이 그냥 바꿈.
+- CW-706: B 갈래 포함 24판 — Claude A 2/4·B 2/4·C 3/4, Codex A 1/4·B 2/4·C 3/4. **TEST 원문(실제 TD·Max·Blender에서 짓기)은 아님** — 바깥 앱 없이 앱 안 계산으로 옮긴 과제(바깥 읽기/보내기 0/0).
+- 읽기: 식 노드 150개(47,091자)까지 15/15(목록 밖 값은 unknown이라 답함) · 400개(98,341자)는 앱이 보내기 전에 거절(상한 60,000자) · 바깥 값은 앱마다 24개만 실림 → note에 잘렸다고 적게 함(WORLD-CUT-SAYS).
+- AI 없음 vs AI: 〈접힌 파동〉과 같은 주제를 Claude가 2번 부름·44초에 지음(노드 4·식 3) — 구조·수치·한 줄 고치기·Undo를 같은 잣대로 표에. AI 판은 둘째 항을 '3배 고정'이 아니라 '도는 배수'로 지음(원리가 조금 다름). 미적 우열은 판정 안 함.
+- 본 것(고치지 않음 · 결정 대상): 식 그림에 상태 줄을 쓰면 거절되는데 AI용 식 언어 설명에 그 말이 없어 TEST 01·03에서 되풀이 실패 · 큰 작품(60,000자 넘음)은 AI 구조 제안을 못 받음.
+- #114 근거 ID 치환 수정(Codex 3f26d57)은 `claude/ref-attach-111`에만 있음 — 이 가지에는 그 코드(ref-apply.ts)가 없어 건너뜀. 고친 뒤 실제 모델로 다시 돌린 기록은 아직 없음.
+- 검사: 타입 0 · `tools/ai-r4-run.test.ts` 7 · `ai-loop-compare.test.ts` 통과. 전체 검사·시험 목록 갱신은 안 함(새 시험 7개가 목록에 없음 — 합칠 때 갱신).
+- 읽은 원문: AGENTS.md(PHILOSOPHY-OPS-01·READ-STAGE-01·FIX-OR-FEATURE-01·비용 줄) · PROJECT_VISION.md · PR #48 `AI_PRO_01_EVALUATION_PROTOCOL_20261104.md` 전문(TEST 01~04·A/B/C·Run Manifest) · R4_PRECHECK_AUDIT PK-12·CW-706 줄 · R4_TALLY 7절 AI 항목·Codex 독립 판정 · AI_MODEL_COMPARE_20261117.md · `ai-loop-compare.ts`·`ai-real-run.ts`·`ai-world.ts`·`plan-prompt.cjs`·`connections.cjs`(askLocalAIPlan·runCli) · FOLDED-PHASE measurements·fold-project.
+- Philosophy fit: 정직한 추출 — 옮긴 과제를 원문 TEST라 하지 않고, 잘린 값·거절·틀린 자동 판정(3배음)을 그대로 적음 · AI 미적 점수 없음 · 줄인 것 없음(제품 동작은 note 한 줄만 더함).
+
 ## BLEND-EMBED-WIN(#112 Windows 실기기) + R4 PC 실측 3차 — 실측 기록 · 판정 대기 (11-18 · 브랜치 `claude/blend-embed` · 실행본 `Renat-Table-BLEND-84ffde6-Windows`)
 - 한 일: 사용자 PC에서 배포 exe에 공식 Blender 5.3.0(지문 확인)을 `resources\blender`로 넣고(`embed-local.ps1` — 클라우드는 Blender ZIP을 못 받음), `e2e/blend-embed-real.spec.ts`와 같은 순서를 exe에 대고 돎(`app/tools/blend-win-run.mjs`) + 보충(`blend-win-slow.mjs`).
 - #112 결과: 확인 47 통과 · 1 실패. 묶인 `blender.exe`만 뜸(경로·부모·창 없음·`--factory-startup --disable-autoexec` · 설치본 5.2는 안 씀) · 첫 메시 4.0초(첫 실행)·1.3초(두 번째) · Leaf Depth 2→5 면적 1.621→3.058 · 연결 끊기·Undo/Redo · 박 → Spread → 면적 → FM 34가지 · 저장·다시 켜 열기 같은 메시 · 렌더 960×540 3.2초 · 사람 파일 원본 그대로·파일 안 Python 안 돎 · #111 근거 다름. **3D가 느릴 때(진짜 무거운 평가 · 왕복 0.6초) 15초 재생: 놓침 0 · 늦음 0 · 넘침 0**.
