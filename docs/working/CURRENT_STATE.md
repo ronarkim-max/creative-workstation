@@ -32,7 +32,7 @@
 - 본 것(고치지 않음 · 결정 대상): 식 그림에 상태 줄을 쓰면 거절되는데 AI용 식 언어 설명에 그 말이 없어 TEST 01·03에서 되풀이 실패 · 큰 작품(60,000자 넘음)은 AI 구조 제안을 못 받음.
 - #114 근거 ID 치환 수정(Codex 3f26d57)은 `claude/ref-attach-111`에만 있음 — 이 가지에는 그 코드(ref-apply.ts)가 없어 건너뜀. 고친 뒤 실제 모델로 다시 돌린 기록은 아직 없음.
 - 검사: 타입 0 · `tools/ai-r4-run.test.ts` 7 · `ai-loop-compare.test.ts` 통과. 전체 검사·시험 목록 갱신은 안 함(새 시험 7개가 목록에 없음 — 합칠 때 갱신).
-- 읽은 원문: AGENTS.md(PHILOSOPHY-OPS-01·READ-STAGE-01·FIX-OR-FEATURE-01·비용 줄) · PROJECT_VISION.md · PR #48 `AI_PRO_01_EVALUATION_PROTOCOL_20261104.md` 전문(TEST 01~04·A/B/C·Run Manifest) · R4_PRECHECK_AUDIT PK-12·CW-706 줄 · R4_TALLY 7절 AI 항목·Codex 독립 판정 · AI_MODEL_COMPARE_20261117.md · `ai-loop-compare.ts`·`ai-real-run.ts`·`ai-world.ts`·`plan-prompt.cjs`·`connections.cjs`(askLocalAIPlan·runCli) · FOLDED-PHASE measurements·fold-project.
+- 읽은 원문: AGENTS.md(PHILOSOPHY-OPS-01·READ-STAGE-01·FIX-OR-FEATURE-01·비용 줄) · PR #48 `AI_PRO_01_EVALUATION_PROTOCOL_20261104.md` 전문(TEST 01~04·A/B/C·Run Manifest) · R4_PRECHECK_AUDIT PK-12·CW-706 줄 · R4_TALLY 7절 AI 항목·Codex 독립 판정 · AI_MODEL_COMPARE_20261117.md · `ai-loop-compare.ts`·`ai-real-run.ts`·`ai-world.ts`·`plan-prompt.cjs`·`connections.cjs`(askLocalAIPlan·runCli) · FOLDED-PHASE measurements·fold-project. (PROJECT_VISION.md는 이 갈래에서 다시 읽지 않음 — 같은 세션에서 앞서 읽음)
 - Philosophy fit: 정직한 추출 — 옮긴 과제를 원문 TEST라 하지 않고, 잘린 값·거절·틀린 자동 판정(3배음)을 그대로 적음 · AI 미적 점수 없음 · 줄인 것 없음(제품 동작은 note 한 줄만 더함).
 
 ## BLEND-EMBED-WIN(#112 Windows 실기기) + R4 PC 실측 3차 — 실측 기록 · 판정 대기 (11-18 · 브랜치 `claude/blend-embed` · 실행본 `Renat-Table-BLEND-84ffde6-Windows`)
