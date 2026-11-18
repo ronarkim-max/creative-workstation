@@ -80,11 +80,11 @@ test('AI-BUILD-STOP-01: 도는 부름을 사람이 멈춤 → 그 부름은 "멈
   });
   await new Promise((r) => srv.listen(11434, '127.0.0.1', r));
   try {
-    assert.deepEqual(c.cancelLocalAI(), { stopped: false });
+    assert.deepEqual(c.cancelLocalAI(), { status: 'off', stopped: false });
     await c.setLocalModel({ model: 'qwen3:4b-instruct' });
     const p = c.askLocalAIPlan({ instruction: '오래', graph: { nodes: [] }, feedback: null });
     await new Promise((r) => setTimeout(r, 150));
-    assert.deepEqual(c.cancelLocalAI(), { stopped: true });
+    assert.deepEqual(c.cancelLocalAI(), { status: 'stopped', stopped: true });
     await assert.rejects(p, (e) => e.message === c.STOPPED_TEXT);
     hold = false;
     const r = await c.askLocalAIPlan({ instruction: '다음', graph: { nodes: [] }, feedback: null }); // 멈춘 뒤 바쁨 표시가 풀림

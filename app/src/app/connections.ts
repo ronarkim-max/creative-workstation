@@ -19,7 +19,11 @@ export interface CreativeConnections {
   /** boundary(CW-701): 이 답을 만든 길의 비용·권한 경계 — 예전 실행본엔 없음 */
   askLocalAIPlan?(input: { instruction: string; graph: unknown; feedback: string | null; /** CW-707: 사람이 누른 한 번만 구독 CLI로 */ retryWith?: 'cli:claude' | 'cli:codex' }): Promise<{ model: string; content: string; boundary?: import('../loop/ai-run-log.ts').AIBoundary }>
   /** AI-BUILD-STOP-01: 지금 도는 AI 부름 하나를 끊음(CLI 자식 프로세스 끝냄 · Ollama 요청 끊음) — 예전 실행본엔 없음 */
-  cancelLocalAI?(): Promise<{ stopped: boolean }>
+  cancelLocalAI?(): Promise<{ status?: string; stopped: boolean }>
+  /** AI-MCP-01: 마지막 AI 부름이 MCP로 한 일(쓸 수 있던 프로그램·이유·도구 호출·바깥에 쓴 것) */
+  aiMcpLast?(): Promise<AiMcpReport>
+  /** AI-MCP-01: 그 부름이 바깥(앱 안 Blender·TD·Max)에 지은 것을 되돌림 */
+  aiMcpUndo?(): Promise<{ status: string; ok: boolean; detail: string }>
   sendOsc(input: { target: 'max' | 'touchdesigner'; value: number }): Promise<{ status: 'sent-unconfirmed'; target: string; value: number }>
   /** 움직임 실시간 내보내기(OSC /cw/motion). 옛 실행본에는 없을 수 있다. */
   streamMotion?(input: { target: 'touchdesigner'; value: number }): Promise<{ status: 'streamed-unconfirmed'; target: string; value: number }>
@@ -198,3 +202,16 @@ export function validateAIAnswer(answer: AIAnswer, parameters: AIParameter[]): v
  */
 /** frozen(Q-18): 데스크톱이 TD로 보내지 않은 위험한 모양의 식(꽂기 = 그때 값으로, 다시 시작 = 기록에서 뺌) */
 export interface ExternalResult { status: 'applied' | 'rejected' | 'unknown' | 'not-connected' | 'sent'; detail?: string; frozen?: string[] }
+
+/** AI-MCP-01(사용자 11-18 23:06 "항상 MCP를 사용하게 해") — desktop/ai-mcp.cjs 기록 모양 */
+export interface AiMcpReport {
+  status?: string
+  used: boolean
+  why?: string
+  at?: number
+  servers?: Record<string, { ok: boolean; why: string; route: string }>
+  calls?: number
+  tools?: { name: string; ok: boolean; route?: string }[]
+  writes?: { blender: number; max: number; td: number }
+  undone?: boolean
+}

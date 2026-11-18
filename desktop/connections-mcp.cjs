@@ -244,12 +244,14 @@ async function mcpUndoAI(input) {
   return { status: 'rejected', detail: String(r.error || r.text || '').slice(0, 1000) };
 }
 /** MCP 준비 상태(정직하게): 허브 · uv · 서버 폴더 · 각 앱 다리 연결 */
-function mcpReady() {
+function mcpReady(a) {
+  if (a !== undefined) throw new TypeError('mcpReady은 받는 값이 없어요'); // CW-207 신뢰 경계: 엉뚱한 값은 모양 오류로
   const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
   const maxDir = process.env.CW_MAX_MCP_DIR || path.join(os.homedir(), 'Documents', 'Creative-Workstation', 'mcp', 'maxmsp-mcp');
   const health = (b) => { try { return b().health(); } catch { return null; } };
   const linked = (h) => (h && typeof h.state === 'string' ? h.state !== 'disconnected' : null); // null = 이 다리는 상태를 알려 주지 않음(모름)
   return {
+    status: mcpHub && mcpHub.status().running ? 'ok' : 'off', // CW-207: 모든 IPC 답에 상태(허브가 안 떴으면 off)
     hub: mcpHub ? mcpHub.status() : { running: false, ready: false, lastError: '', notice: '' },
     uv: !!mcpHubModule.findUv(), integrations: !!mcpHubModule.integrationsDir(),
     servers: { blender: fs.existsSync(mcpHubModule.blenderServerDir()), max: fs.existsSync(maxDir), td: 'TD 안(TDMCP — TD가 이어져야 켬)' },
@@ -265,4 +267,13 @@ function stopMcp() {
   for (const t of Object.values(MCP_TARGETS)) { try { t.bridge().command({ v: 1, mcp: 'stop' }); } catch { /* not connected */ } }
 }
 
-module.exports = { mcpBuild, mcpUndo, mcpBuildAI, mcpUndoAI, mcpReady, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze };
+// AI-MCP-01: AI 부름의 MCP 다리(desktop/ai-mcp.cjs)가 같은 허브와 같은 '그 프로그램 안 MCP 켜기'를 씀 — 정책은 ai-mcp.cjs가
+const hubRequest = (body, ms) => theHub().request(body, ms);
+async function mcpEnsure(target) {
+  const t = MCP_TARGETS[target];
+  if (!t) return { ok: false, detail: `${target} MCP는 아직 이어지지 않았어요` };
+  const on = await t.bridge().request({ v: 1, mcp: 'start' }, 8000);
+  if (on.status === 'not-connected') return { ok: false, detail: `${t.name}가 앱에 이어져 있지 않아요(${t.name} 켜기)` };
+  return { ok: true };
+}
+module.exports = { hubRequest, mcpEnsure, mcpBuild, mcpUndo, mcpBuildAI, mcpUndoAI, mcpReady, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze };

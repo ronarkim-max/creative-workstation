@@ -18,8 +18,8 @@
  */
 const path = require('node:path');
 
-const TYPES = Object.freeze(['open', 'read', 'edit', 'evaluate', 'render', 'save', 'ping', 'trace', 'state', 'invert']); // invert = BLEND-ALL-01(구조 편집의 되돌리기를 지금 장면에서 — 장면은 안 바뀜) · trace = TRACE-01(읽기 · 꺼 보기는 한 요청 안에서 되돌림) · state = MOMENT-01(장면 상태 전체 — path가 있으면 그 파일을 읽기만)
-const TIMEOUT_MS = Object.freeze({ boot: 60_000, open: 60_000, read: 30_000, edit: 15_000, evaluate: 60_000, render: 600_000, save: 60_000, ping: 10_000, trace: 60_000 });
+const TYPES = Object.freeze(['open', 'read', 'edit', 'evaluate', 'render', 'save', 'ping', 'trace', 'state', 'invert', 'mcp']); // mcp = AI-MCP-01(Blender MCP 소켓·기록·되돌리기 — 켜기·끄기·명령은 앱 본체만, 화면은 status·log·revert만) // invert = BLEND-ALL-01(구조 편집의 되돌리기를 지금 장면에서 — 장면은 안 바뀜) · trace = TRACE-01(읽기 · 꺼 보기는 한 요청 안에서 되돌림) · state = MOMENT-01(장면 상태 전체 — path가 있으면 그 파일을 읽기만)
+const TIMEOUT_MS = Object.freeze({ mcp: 150_000, boot: 60_000, open: 60_000, read: 30_000, edit: 15_000, evaluate: 60_000, render: 600_000, save: 60_000, ping: 10_000, trace: 60_000 });
 const MAX_RESTART = 3, RESTART_WINDOW_MS = 120_000, MAX_QUEUE = 64;
 const SCRIPT = 'blender_sidecar.py';
 
@@ -46,7 +46,9 @@ function sidecarEnv(base, profileDir) {
 function fail(id, gen, code, error) { return { id, gen: gen ?? null, ok: false, code, error }; }
 
 /** 화면이 보낸 요청을 검사해 고친 사본으로. 안 되면 { error } */
-function vetRequest(req, { lastOpen, written }, exists) {
+/** AI-MCP-01: 화면이 보낼 수 있는 mcp 동작 · 앱 본체(internal)만 보낼 수 있는 것 */
+const MCP_SCREEN = Object.freeze(['status', 'log', 'revert']), MCP_INTERNAL = Object.freeze(['start', 'stop', 'command']);
+function vetRequest(req, { lastOpen, written }, exists, { internal = false } = {}) {
   if (!req || typeof req !== 'object') return { error: '요청이 객체가 아님' };
   if (!TYPES.includes(req.type)) return { error: `모르는 요청: ${String(req.type)}` };
   const gen = req.gen;
@@ -65,6 +67,10 @@ function vetRequest(req, { lastOpen, written }, exists) {
   if ((req.type === 'edit' || req.type === 'invert') && !Array.isArray(req.edits)) return { error: `${req.type}: edits 목록이 필요해요` };
   if (req.type === 'trace' && !['object', 'pick', 'ablate'].includes(req.what)) return { error: 'trace: what은 object·pick·ablate' };
   if (req.type === 'state' && req.path !== undefined && !abs(req.path, '.blend')) return { error: 'state: path는 절대 경로 .blend(읽기만)' };
+  if (req.type === 'mcp') {
+    if (!MCP_SCREEN.includes(req.action) && !MCP_INTERNAL.includes(req.action)) return { error: 'mcp: action은 status·log·revert(·앱 본체만 start·stop·command)' };
+    if (MCP_INTERNAL.includes(req.action) && !internal) return { error: `mcp ${req.action}은 앱 본체만 해요(화면은 코드·포트를 보내지 못함)` };
+  }
   return { req: JSON.parse(JSON.stringify(req)) };
 }
 
@@ -177,9 +183,9 @@ function createBlenderSidecar({ env = {}, platform = process.platform, resources
     send(job).finally(() => { busy = false; pump(); });
   }
 
-  function request(raw) {
+  function request(raw, opts) {
     const id = raw && Number.isInteger(raw.id) ? raw.id : 0;
-    const vet = vetRequest(raw, { lastOpen, written }, exists);
+    const vet = vetRequest(raw, { lastOpen, written }, exists, opts);
     if (vet.error) return Promise.resolve(fail(id, raw && raw.gen, 'bad-request', vet.error));
     if (state === 'failed') return Promise.resolve(fail(id, raw.gen, 'blender-error', detail));
     if (found().kind === 'none') return Promise.resolve(fail(id, raw.gen, 'not-found', found().detail));
@@ -198,7 +204,9 @@ function createBlenderSidecar({ env = {}, platform = process.platform, resources
     state = 'off';
   }
 
-  return { status, request, reset, dispose, onStatus: (fn) => { listeners.add(fn); return () => listeners.delete(fn); } };
+  /** AI-MCP-01: 앱 본체(desktop/ai-mcp.cjs)만 — mcp start·stop·command를 보낼 수 있음 */
+  const internal = (raw) => request(raw, { internal: true });
+  return { status, request, internal, reset, dispose, onStatus: (fn) => { listeners.add(fn); return () => listeners.delete(fn); } };
 }
 
-module.exports = { createBlenderSidecar, findSidecar, sidecarEnv, vetRequest, TYPES, TIMEOUT_MS, MAX_RESTART };
+module.exports = { createBlenderSidecar, findSidecar, sidecarEnv, vetRequest, TYPES, MCP_SCREEN, MCP_INTERNAL, TIMEOUT_MS, MAX_RESTART };

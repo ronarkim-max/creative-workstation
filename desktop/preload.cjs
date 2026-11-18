@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   askLocalAIRoutes: payload => ipcRenderer.invoke('cw:local-ai-routes', payload),
   askLocalAIPlan: payload => ipcRenderer.invoke('cw:local-ai-plan', payload),
   cancelLocalAI: () => ipcRenderer.invoke('cw:local-ai-cancel'), // AI-BUILD-STOP-01
+  aiMcpLast: () => ipcRenderer.invoke('cw:ai-mcp-last'), // AI-MCP-01: 마지막 AI 부름이 MCP로 무엇을 했나
+  aiMcpUndo: () => ipcRenderer.invoke('cw:ai-mcp-undo'), // AI-MCP-01: 그 부름이 바깥에 지은 것을 되돌림
   sendOsc: payload => ipcRenderer.invoke('cw:osc', payload),
   streamMotion: payload => ipcRenderer.invoke('cw:motion', payload),
   streamSignals: payload => ipcRenderer.invoke('cw:signals', payload),

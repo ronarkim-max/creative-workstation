@@ -8,6 +8,8 @@ import { createPortal } from 'react-dom'
 import type { DocumentStore } from '../model/history.ts'
 import { aiBuild, PHASE_TEXT } from './ai-build-progress.ts'
 import type { IntentRow } from '../loop/ai-intent.ts'
+import { AIMcpLine } from './ai-mcp-line.tsx'
+import { undoMcpToo } from './ai-mcp-report.ts'
 import './ai-build-overlay.css'
 
 const secs = (ms: number) => `${Math.max(0, Math.round(ms / 1000))}초`
@@ -46,9 +48,10 @@ export function AIBuildOverlay({ store }: { store: DocumentStore }) {
       {s.mcp && <p className="muted">MCP: {s.mcp}</p>}
       <p className="muted">{s.calls}번 물음 · {secs(s.ms)}{s.problems.length ? ` · 남은 문제: ${s.problems.slice(0, 3).join(' · ')}` : ''}</p>
       <IntentTable rows={rows} />
+      <AIMcpLine when={s.revision} />
       <div className="ai-build-actions">
         <button className="primary" onClick={() => { toStructure(); aiBuild.close() }}>구조에서 고치기</button>
-        {revision === s.revision && store.getSnapshot().canUndo && <button onClick={() => { store.undo(); const out = s.undoOutside; aiBuild.close(); if (out) void out() }}>{s.undoOutside ? '실행 취소(빈 작품 · 바깥 앱에 지은 것도 지움)' : '실행 취소(빈 작품으로)'}</button>}
+        {revision === s.revision && store.getSnapshot().canUndo && <button onClick={() => { store.undo(); const out = s.undoOutside; aiBuild.close(); if (out) void out(); void undoMcpToo() }}>{s.undoOutside ? '실행 취소(빈 작품 · 바깥 앱에 지은 것도 지움)' : '실행 취소(빈 작품으로)'}</button>}
         <button onClick={() => aiBuild.close()}>닫기</button>
       </div>
     </>}
@@ -57,6 +60,7 @@ export function AIBuildOverlay({ store }: { store: DocumentStore }) {
       <p role="alert">{s.reason}</p>
       <p className="muted">{s.calls}번 물음 · {secs(s.ms)} · 작품은 그대로예요(빈 작품).</p>
       <IntentTable rows={rows} />
+      <AIMcpLine when={s.ms} />
       <div className="ai-build-actions"><button onClick={() => aiBuild.close()}>닫기</button></div>
     </>}
   </section>
