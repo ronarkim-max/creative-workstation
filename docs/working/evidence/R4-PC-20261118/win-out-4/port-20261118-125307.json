@@ -1,0 +1,7 @@
+﻿{
+    "kind":  "port-impostor",
+    "port":  7421,
+    "connected":  true,
+    "closedByApp":  true,
+    "closedAfterMs":  9
+}
