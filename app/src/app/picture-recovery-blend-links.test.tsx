@@ -9,6 +9,8 @@ import { installFakeBlend } from '../test/fake-blend-sidecar.ts'
 import { importBlendScene } from './blend-client.ts'
 import { solarpunkExample } from '../loop/solarpunk-example.ts'
 import { usableLinks, playMusicOf } from './blend-link-run.ts'
+import { beatAnimation } from '../loop/beat-animation.ts'
+import { MUSIC_PPQ } from '../model/music.ts'
 import { isBlendNode } from '../model/blend.ts'
 
 it('retries a busy port, shows refusal in the structure tab and clears it on connection', async () => {
@@ -43,6 +45,8 @@ it('authors both directions starting from an unlinked imported scene and undoes 
   fireEvent.click(screen.getByRole('button', { name: '박 → 3D 잇기' })); page.rerender(view())
   const chance = screen.getByLabelText('박마다 연결될 확률 (%)')
   fireEvent.change(chance, { target: { value: '50' } }); fireEvent.blur(chance); page.rerender(view())
+  const rate = screen.getByLabelText('시간층 속도 (배)')
+  fireEvent.change(rate, { target: { value: '0.5' } }); fireEvent.blur(rate); page.rerender(view())
   const fade = screen.getByLabelText('연결 강도가 최대가 될 때까지 (박)')
   fireEvent.change(fade, { target: { value: '4' } }); fireEvent.blur(fade); page.rerender(view())
   fireEvent.click(screen.getByRole('button', { name: '3D → 음악 잇기' })); page.rerender(view())
@@ -51,7 +55,27 @@ it('authors both directions starting from an unlinked imported scene and undoes 
   const usable = usableLinks(node, playMusicOf(project))
   expect(usable.links.inputs).toHaveLength(1); expect(usable.links.outputs).toHaveLength(1)
   expect(usable.idle).toEqual({})
-  expect(usable.links.inputs[0]?.source).toMatchObject({ chance: 0.5, fadeBeats: 4 })
-  store.undo(); store.undo(); store.undo(); store.undo()
+  expect(usable.links.inputs[0]?.source).toMatchObject({ chance: 0.5, rate: 0.5, fadeBeats: 4 })
+  const details = screen.getByText('박을 SVG 애니메이션으로 변환').closest('details')!
+  details.open = true
+  fireEvent(details, new Event('toggle'))
+  expect(await screen.findByRole('button', { name: '움직이는 SVG 저장' })).toBeEnabled()
+  expect(details).toHaveTextContent('속도 0.5배')
+  expect(details).toHaveTextContent('3D 입력 단위')
+  const link = usable.links.inputs[0]!
+  if (link.source.kind !== 'step-envelope') throw Error('missing beat source')
+  const { svg } = beatAnimation({ ...example.music, bars: 1, tempoMap: [{ tick: 0, bpm: 120 }, { tick: MUSIC_PPQ, bpm: 60 }] }, link.id, { ...link.source, rate: 1, gateLoop: [true, false, false, false] })
+  const animation = new DOMParser().parseFromString(svg, 'image/svg+xml').querySelector('animate')!
+  const keys = animation.getAttribute('keyTimes')!.split(';').map(Number)
+  const radius = animation.getAttribute('values')!.split(';').map(Number)
+  expect(animation.getAttribute('dur')).toBe('3.5s')
+  expect(animation.getAttribute('fill')).toBe('freeze')
+  expect(keys).toHaveLength(129)
+  expect(keys[32]).toBeCloseTo(0.5 / 3.5)
+  expect(keys[64]).toBeCloseTo(1.5 / 3.5)
+  expect(keys.at(-1)).toBe(1)
+  expect(radius[0]).toBe(8)
+  expect(radius.slice(32, 128).every(v => v === 8)).toBe(true)
+  for (let i = 0; i < 5; i++) store.undo()
   expect(store.getSnapshot().document.composition.nodes[r.nodeId]?.blend?.links).toBeUndefined()
 })

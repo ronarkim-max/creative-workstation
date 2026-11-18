@@ -4,7 +4,8 @@
  * 범위 숫자를 고치거나 줄을 지우면 작품 명령 `blend.links`(실행 취소 한 칸). 지금 값은 재생 중 실제로 보낸 값·실제 평가 값(초당 5번까지 갱신).
  * 왕복 오차는 추정(±왕복/2) — 실제 실행 시각이라고 하지 않는다.
  */
-import { useSyncExternalStore } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
+import { beatAnimation } from '../loop/beat-animation.ts'
 import { moduleDef } from '../model/music-modules.ts'
 import { BLEND_LIMITS, BLEND_MEASURES, isBlendNode, MEASURE_LABEL, type BlendLinkSpec, type BlendRangeMap } from '../model/blend.ts'
 import type { DocumentStore } from '../model/history.ts'
@@ -26,17 +27,34 @@ function Range({ label, map, k1, k2, onSet }: { label: string; map: BlendRangeMa
 
 type BeatSource = Extract<BlendLinkSpec['inputs'][number]['source'], { kind: 'step-envelope' }>
 
+function BeatExport({ music, source, linkId, idle }: { music: ReturnType<typeof playMusicOf>; source: BeatSource; linkId: string; idle: boolean }) {
+  const [open, setOpen] = useState(false)
+  const animation = useMemo(() => open ? beatAnimation(music, linkId, source) : null, [open, music, linkId, source])
+  return <details onToggle={(e) => setOpen(e.currentTarget.open)}><summary>박을 SVG 애니메이션으로 변환</summary>
+    {animation && <>
+      <p>{animation.summary}</p>
+      <button disabled={idle} onClick={() => {
+        const url = URL.createObjectURL(new Blob([animation.svg], { type: 'image/svg+xml' }))
+        const a = document.createElement('a')
+        a.href = url; a.download = 'beat-animation.svg'; a.click()
+        setTimeout(() => URL.revokeObjectURL(url), 1000)
+      }}>움직이는 SVG 저장</button>
+    </>}
+  </details>
+}
+
 function BeatControls({ source, onSet }: { source: BeatSource; onSet: (source: BeatSource, label: string) => void }) {
   const controls = [
-    { field: 'chance', label: '박마다 연결될 확률 (%)', current: (source.chance ?? 1) * 100, max: 100, scale: 100 },
-    { field: 'fadeBeats', label: '연결 강도가 최대가 될 때까지 (박)', current: source.fadeBeats ?? 0, max: 256, scale: 1 },
+    { field: 'rate', label: '시간층 속도 (배)', current: source.rate ?? 1, min: 1 / 16, max: 16, scale: 1 },
+    { field: 'chance', min: 0, label: '박마다 연결될 확률 (%)', current: (source.chance ?? 1) * 100, max: 100, scale: 100 },
+    { field: 'fadeBeats', min: 0, label: '연결 강도가 최대가 될 때까지 (박)', current: source.fadeBeats ?? 0, max: 256, scale: 1 },
   ] as const
-  return controls.map(({ field, label, current, max, scale }) => <label key={field}>{label}
-    <input type="number" key={current} disabled={field === 'chance' && !!source.gateLoop} min={0} max={max} step="any" defaultValue={current}
+  return controls.map(({ field, label, current, min, max, scale }) => <label key={field}>{label}
+    <input type="number" key={current} disabled={field === 'chance' && !!source.gateLoop} min={min} max={max} step="any" defaultValue={current}
       onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
       onBlur={(e) => {
         const value = e.currentTarget.valueAsNumber
-        if (!Number.isFinite(value) || value < 0 || value > max) { e.currentTarget.value = String(current); return }
+        if (!Number.isFinite(value) || value < min || value > max) { e.currentTarget.value = String(current); return }
         if (value !== current) onSet({ ...source, [field]: value / scale }, label)
       }} />
   </label>)
@@ -48,8 +66,9 @@ export function BlendLinksPanel({ project, store }: { project: Project; store: D
   const id = selected && isBlendNode(project.composition.nodes[selected]) ? selected
     : [...project.composition.nodeOrder].reverse().find((n) => isBlendNode(project.composition.nodes[n]))
   const node = id ? project.composition.nodes[id] : undefined
+  const music = useMemo(() => playMusicOf(project), [project])
   if (!id || !isBlendNode(node)) return null
-  const links = node.blend.links ?? { inputs: [], outputs: [] }, music = playMusicOf(project), { idle } = usableLinks(node, music)
+  const links = node.blend.links ?? { inputs: [], outputs: [] }, { idle } = usableLinks(node, music)
   const put = (next: BlendLinkSpec, label: string) => { store.dispatch({ id: `blend-links-${++putN}`, label, origin: 'user', ops: [{ type: 'blend.links', args: { nodeId: id, links: next.inputs.length + next.outputs.length ? next : null } }] }) }
   const trackName = (tid: string) => (tid === 'ret' ? '리턴' : music.tracks.find((t) => t.id === tid)?.name ?? '(없는 트랙)')
   const modName = (tid: string, mid: string) => (tid === 'ret' ? music.ret.chain : music.tracks.find((t) => t.id === tid)?.chain)?.find((m) => m.id === mid)?.type ?? '(없는 모듈)'
@@ -95,9 +114,10 @@ export function BlendLinksPanel({ project, store }: { project: Project; store: D
         <Range label={`${l.input} 범위`} map={l.map} k1="outMin" k2="outMax" onSet={(m) => put({ ...links, inputs: links.inputs.map((x) => (x.id === l.id ? { ...x, map: m } : x)) }, `잇기 범위: ${l.input}`)} />
         {l.source.kind === 'step-envelope' && <BeatControls source={l.source} onSet={(source, label) =>
           put({ ...links, inputs: links.inputs.map((x) => x.id === l.id ? { ...x, source } : x) }, label)} />}
-        {l.source.kind === 'step-envelope' && <button disabled={!l.source.gateLoop && (!live || !view.running || !blendLinkRun.captureGateLoop(l.id, Math.floor(musicTransport.heardTick() / MUSIC_PPQ)))}
+        {l.source.kind === 'step-envelope' && <BeatExport music={music} source={l.source} linkId={l.id} idle={!!idle[l.id]} />}
+        {l.source.kind === 'step-envelope' && <button disabled={!l.source.gateLoop && (!live || !view.running || !blendLinkRun.captureGateLoop(l.id, Math.floor(musicTransport.heardTick() * (l.source.kind === 'step-envelope' ? l.source.rate ?? 1 : 1) / MUSIC_PPQ)))}
           onClick={() => {
-            const beat = Math.floor(musicTransport.heardTick() / MUSIC_PPQ)
+            const beat = Math.floor(musicTransport.heardTick() * (l.source.kind === 'step-envelope' ? l.source.rate ?? 1 : 1) / MUSIC_PPQ)
             if (l.source.kind !== 'step-envelope' || (!l.source.gateLoop && beat < 4)) return
             const source = { ...l.source }
             if (source.gateLoop) delete source.gateLoop

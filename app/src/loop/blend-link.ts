@@ -53,13 +53,19 @@ export function stepEnvelope(music: MusicSection, trackId: string, tick: number,
 
 // ------------------------------------------------------------------ 잇기 설정(작품에 저장할 수 있는 모양)
 export type ControlSource =
-  | { kind: 'step-envelope'; trackId: string; decayTicks?: number; chance?: number; fadeBeats?: number; gateLoop?: boolean[] }
+  | { kind: 'step-envelope'; trackId: string; decayTicks?: number; chance?: number; fadeBeats?: number; rate?: number; gateLoop?: boolean[] }
   | { kind: 'value'; label: string } // 오디오 레벨·LFO 등 앱이 0..1로 넘겨 주는 값
 export interface BlendInputLink { id: string; source: ControlSource; ref: GnRef; input: string; map: RangeMap }
 export interface BlendOutputLink { id: string; measure: Measure['name']; object: string; target: { trackId: string | 'ret'; moduleId: string; param: string }; map: RangeMap }
 /** The four stored switches are indexed by absolute beat modulo four. */
 export function gateAtBeat(seed: number, linkId: string, src: Extract<ControlSource, { kind: 'step-envelope' }>, beat: number): boolean {
   return src.gateLoop?.[beat % 4] ?? (src.chance === undefined || seeded(seed, src.trackId, linkId, beat, 'blend-gate') < src.chance)
+}
+
+export function beatStrength(music: MusicSection, source: Extract<ControlSource, { kind: 'step-envelope' }>, localTick: number, open: boolean): number {
+  if (!open) return 0
+  const strength = source.fadeBeats ? Math.min(1, localTick / MUSIC_PPQ / source.fadeBeats) : 1
+  return stepEnvelope(music, source.trackId, localTick, source.decayTicks) * strength
 }
 
 export interface BlendLinks { inputs: BlendInputLink[]; outputs: BlendOutputLink[] }
@@ -116,8 +122,8 @@ export class BlendLink {
     this.musicMinIntervalMs = opt.musicMinIntervalMs ?? 50
   }
   private beatHistory = new Map<string, Map<number, boolean>>()
-  private lastBeat = -1
-  clearHistory() { this.beatHistory.clear(); this.lastBeat = -1 }
+  private lastBeat = new Map<string, number>()
+  clearHistory() { this.beatHistory.clear(); this.lastBeat.clear() }
   captureGateLoop(id: string, beat: number): boolean[] | null {
     const history = this.beatHistory.get(id)
     const pattern = Array<boolean>(4)
@@ -133,18 +139,19 @@ export class BlendLink {
   feedValue(label: string, v: number) { for (const l of this.links.inputs) if (l.source.kind === 'value' && l.source.label === label) this.pending.set(l.id, mapRange(v, l.map)) }
   /** 시퀀서 위치로 박 봉우리 입력을 모두 다시 계산해 넣음 */
   feedMusic(music: MusicSection, heardTick: number) {
-    const position = Math.max(0, heardTick / MUSIC_PPQ), beat = Math.floor(position)
-    if (beat < this.lastBeat || beat > this.lastBeat + 1) this.clearHistory()
-    this.lastBeat = beat
     for (const link of this.links.inputs) {
       const src = link.source
       if (src.kind !== 'step-envelope') continue
+      const layerTick = Math.max(0, heardTick) * (src.rate ?? 1)
+      const position = layerTick / MUSIC_PPQ, beat = Math.floor(position)
+      const previous = this.lastBeat.get(link.id)
+      if (previous !== undefined && (beat < previous || beat > previous + 1)) this.beatHistory.delete(link.id)
+      this.lastBeat.set(link.id, beat)
       const open = gateAtBeat(music.seed, link.id, src, beat)
       let history = this.beatHistory.get(link.id)
       if (!history) { history = new Map(); this.beatHistory.set(link.id, history) }
       history.delete(beat - 5); history.set(beat, open)
-      const strength = src.fadeBeats ? Math.min(1, position / src.fadeBeats) : 1
-      const envelope = open ? stepEnvelope(music, src.trackId, heardTick, src.decayTicks) * strength : 0
+      const envelope = beatStrength(music, src, layerTick, open)
       this.pending.set(link.id, mapRange(envelope, link.map))
     }
   }
