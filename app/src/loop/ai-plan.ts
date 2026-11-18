@@ -35,6 +35,8 @@ export type FailureCode =
   | 'invalid-expr' | 'not-expr-node' | 'bad-value' | 'hallucinated-edge' | 'command-rejected'
   // 돌려 본 관찰(ai-observe·evidence-observer)
   | 'disconnected-output' | 'all-zero' | 'numbers-broke' | 'contract' | 'observation'
+  // AI-INTENT-01 첫 짓기: 시연용 노드 · 요청 대응표 없음·안 맞음(ai-intent)
+  | 'mock-node' | 'intent-missing' | 'intent-unmet'
   // CW-704: AI가 쓴 식 그림·식 소리를 앱이 만들어 본 결과(ai-code-observe)
   | 'shader-compile' | 'dsp-compile' | 'dsp-clip' | 'picture-flat'
   // 모델 부르기(자동 재시도 없음 — AGENTS "자동 재시도 금지")

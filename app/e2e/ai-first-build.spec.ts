@@ -8,7 +8,9 @@ import { test } from './fixtures.ts'
 
 const GOOD = { summary: '숨 쉬는 빛', steps: [
   { add: 'expr-picture', as: 'pic', label: 'e2e 숨 그림', code: 'sin(u * 10 + t * 2) * v' }, { connect: { from: '$pic.out', to: 'node-result.image', replace: true } },
-  { add: 'expr-voice', as: 'hum', label: 'e2e 낮은 숨', code: '0.2 * sin(2 * pi * 90 * t)' }, { connect: { from: '$hum.out', to: 'node-result.audio' } }] }
+  { add: 'expr-voice', as: 'hum', label: 'e2e 낮은 숨', code: '0.2 * (0.6 + 0.4 * sin(t * 1.5)) * sin(2 * pi * 90 * t)' }, { connect: { from: '$hum.out', to: 'node-result.audio' } }],
+  // AI-INTENT-01: 첫 짓기 답은 요청 부분 → 노드 대응표를 함께(앱이 돌려 보고 확인)
+  intent: [{ part: '숨 쉬는 빛', by: ['$pic'], behaves: 'changes' }, { part: '낮은 소리', by: ['$hum'], behaves: 'periodic' }] }
 const BAD = { summary: '지어낸 포트', steps: [{ add: 'expr-voice', as: 'hum', label: 'e2e 잘못', code: '0.2' }, { connect: { from: '$hum.nope', to: 'node-result.audio' } }] }
 
 /** 가짜 다리: 답은 시험이 풀어 줄 때까지 붙잡아 둠(진행 화면을 보려고) · 멈추기는 붙잡은 부름을 끊음 */
@@ -93,7 +95,8 @@ test('AI-BUILD-SHOW-01 검사 실패: 지어낸 포트만 오면 고쳐 묻고(�
 
 test('AI-BUILD-SHOW-01 멈추기(검사 통과한 답이 있음): 한 색 그림이라 고쳐 묻는 중에 멈춤 → 그때까지 검사를 통과한 첫 답을 띄움 · 실행 취소 가능', async ({ page }) => {
   const FLAT = { summary: '한 색', steps: [{ add: 'expr-picture', as: 'pic', label: 'e2e 한 색 그림', code: '0.5' }, { connect: { from: '$pic.out', to: 'node-result.image', replace: true } },
-    { add: 'expr-voice', as: 'hum', label: 'e2e 낮은 숨', code: '0.2 * sin(2 * pi * 90 * t)' }, { connect: { from: '$hum.out', to: 'node-result.audio' } }] }
+    { add: 'expr-voice', as: 'hum', label: 'e2e 낮은 숨', code: '0.2 * sin(2 * pi * 90 * t)' }, { connect: { from: '$hum.out', to: 'node-result.audio' } }],
+    intent: [{ part: '한 색', by: ['$pic'], behaves: 'changes' }] }
   await fakeBridge(page, [FLAT, GOOD])
   await ask(page, '한 색일 작품')
   const card = page.getByRole('region', { name: 'AI 짓기' })
@@ -105,4 +108,26 @@ test('AI-BUILD-SHOW-01 멈추기(검사 통과한 답이 있음): 한 색 그림
   await expect(page.locator('.react-flow__node', { hasText: 'e2e 한 색 그림' })).toHaveCount(1)
   await page.keyboard.press('Control+z')
   await expect(page.locator('.react-flow__node', { hasText: 'e2e 한 색 그림' })).toHaveCount(0)
+})
+
+test('AI-INTENT-01 시연용(MOCK) 노드로 답하면 넣지 않고 고쳐 묻고, 고친 답은 요청 대응표(확인됨)와 함께 띄움 · AI 목록에 시연용 종류가 없음', async ({ page }) => {
+  const MOCKY = { summary: 'mock', steps: [{ add: 'source', as: 'noise' }, { add: 'expr-picture', as: 'pic', label: 'e2e mock 그림', code: 'x * v' }, { connect: { from: '$noise.out', to: '$pic.in' } }, { connect: { from: '$pic.out', to: 'node-result.image', replace: true } }],
+    intent: [{ part: '숨 쉬는 빛', by: ['$pic'], behaves: 'changes' }] }
+  await fakeBridge(page, [MOCKY, GOOD])
+  await ask(page, '숨 쉬는 빛과 낮은 소리')
+  const card = page.getByRole('region', { name: 'AI 짓기' })
+  const sent = await page.evaluate(() => (globalThis as unknown as { __asks: { instruction: string; graph: { kinds: { kind: string }[] } }[] }).__asks[0]!)
+  expect(sent.graph.kinds.map((k) => k.kind)).not.toEqual(expect.arrayContaining(['source']))
+  expect(sent.instruction).toMatch(/"intent"/)
+  await release(page)
+  await expect(card.getByTestId('ai-build-step')).toContainText('2번째 시도 · 문제를 알려 주고 다시 묻는 중')
+  const second = await page.evaluate(() => (globalThis as unknown as { __asks: { feedback: string | null }[] }).__asks[1]!.feedback)
+  expect(second).toMatch(/mock-node/)
+  await release(page)
+  await expect(card).toContainText('Claude가 지은 작품을 화면에 띄웠어요')
+  const table = card.getByTestId('ai-build-intent')
+  await expect(table).toContainText('숨 쉬는 빛'); await expect(table).toContainText('낮은 소리')
+  await expect(table.locator('tr[data-ok="false"]')).toHaveCount(0)
+  await expect(page.locator('.react-flow__node', { hasText: 'e2e mock 그림' })).toHaveCount(0)
+  await page.screenshot({ path: 'test-results/ai-intent-table.png' })
 })

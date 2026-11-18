@@ -7,17 +7,27 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import type { DocumentStore } from '../model/history.ts'
 import { aiBuild, PHASE_TEXT } from './ai-build-progress.ts'
+import type { IntentRow } from '../loop/ai-intent.ts'
 import './ai-build-overlay.css'
 
 const secs = (ms: number) => `${Math.max(0, Math.round(ms / 1000))}초`
 /** 구조 보기로 — App의 보기 단추를 그대로 누름(App에 새 길을 더하지 않음 · ASSUMPTION AI-BUILD-VIEW) */
 const toStructure = () => document.querySelector<HTMLButtonElement>('nav[aria-label="보기 방식"] button[title^="구조 보기"]')?.click()
 
+/** AI-INTENT-01: 요청 부분 → 만든 것 · 돌려 봐서 확인됨/안 됨 */
+function IntentTable({ rows }: { rows: readonly IntentRow[] }) {
+  if (!rows.length) return null
+  return <table className="ai-build-intent" data-testid="ai-build-intent"><caption>요청한 것 → 만든 것(돌려 보고 확인)</caption><tbody>
+    {rows.map((r, i) => <tr key={i} data-ok={r.ok}><th scope="row">{r.part}</th><td>{r.labels.join(', ') || '없음'}</td><td>{r.ok ? '확인됨' : '안 됨'}</td><td className="muted">{r.why}</td></tr>)}
+  </tbody></table>
+}
+
 export function AIBuildOverlay({ store }: { store: DocumentStore }) {
   const s = useSyncExternalStore(aiBuild.subscribe, aiBuild.get, aiBuild.get)
   const [now, setNow] = useState(() => Date.now())
   const running = s.status === 'running'
   useEffect(() => { if (!running) return; const id = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(id) }, [running])
+  const rows = useSyncExternalStore(aiBuild.subscribe, aiBuild.rows, aiBuild.rows)
   const revision = useSyncExternalStore(store.subscribe, () => store.getSnapshot().committedRevision, () => store.getSnapshot().committedRevision)
   if (s.status === 'idle') return null
   const card = <section className="ai-build-card" role="region" aria-label="AI 짓기" aria-live="polite">
@@ -26,12 +36,14 @@ export function AIBuildOverlay({ store }: { store: DocumentStore }) {
       <p className="ai-build-step" data-testid="ai-build-step">{s.attempt}번째 시도 · {s.stopping ? '멈추는 중…' : PHASE_TEXT[s.phase]} · {secs(now - s.startedAt)}</p>
       <p className="muted">“{s.request.length > 80 ? `${s.request.slice(0, 80)}…` : s.request}”</p>
       <p className="muted">다 되면 바로 화면에 띄워요. 멈추면 그때까지 검사를 통과한 답을 띄워요(없으면 빈 작품 그대로).</p>
+      <IntentTable rows={rows} />
       <div className="ai-build-actions"><button onClick={() => aiBuild.stop()} disabled={s.stopping}>멈추기</button></div>
     </>}
     {s.status === 'applied' && <>
       <h2>{s.ai}가 지은 작품을 화면에 띄웠어요{s.stopped ? ' (멈춘 때까지의 답)' : ''}</h2>
       <p>{s.summary}</p>
       <p className="muted">{s.calls}번 물음 · {secs(s.ms)}{s.problems.length ? ` · 남은 문제: ${s.problems.slice(0, 3).join(' · ')}` : ''}</p>
+      <IntentTable rows={rows} />
       <div className="ai-build-actions">
         <button className="primary" onClick={() => { toStructure(); aiBuild.close() }}>구조에서 고치기</button>
         {revision === s.revision && store.getSnapshot().canUndo && <button onClick={() => { store.undo(); aiBuild.close() }}>실행 취소(빈 작품으로)</button>}
@@ -42,6 +54,7 @@ export function AIBuildOverlay({ store }: { store: DocumentStore }) {
       <h2>{s.stopped ? '멈췄어요 — 띄울 답이 없어요' : `${s.ai}의 답을 띄우지 못했어요`}</h2>
       <p role="alert">{s.reason}</p>
       <p className="muted">{s.calls}번 물음 · {secs(s.ms)} · 작품은 그대로예요(빈 작품).</p>
+      <IntentTable rows={rows} />
       <div className="ai-build-actions"><button onClick={() => aiBuild.close()}>닫기</button></div>
     </>}
   </section>

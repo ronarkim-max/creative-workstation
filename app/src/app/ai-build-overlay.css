@@ -8,3 +8,9 @@
 .ai-build-spin { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: ai-build-spin .9s linear infinite; flex: none; }
 @keyframes ai-build-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .ai-build-spin { animation: none; } }
+/* AI-INTENT-01: 요청 대응표 */
+.ai-build-intent { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 12px; }
+.ai-build-intent caption { text-align: left; color: var(--muted, #999); padding-bottom: 4px; }
+.ai-build-intent th, .ai-build-intent td { text-align: left; padding: 3px 6px; border-top: 1px solid rgba(255,255,255,.08); vertical-align: top; }
+.ai-build-intent tr[data-ok="false"] td:nth-child(3) { color: #ff8a80; }
+.ai-build-intent tr[data-ok="true"] td:nth-child(3) { color: #8be28b; }

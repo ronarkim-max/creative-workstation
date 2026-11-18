@@ -1,6 +1,15 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## AI-INTENT-01(첫 짓기가 요청 대신 MOCK 같은 결과를 띄우던 결함 — 코드로) — 시험 기록 · 독립 검토 전 (11-18 23시 · 가지 `claude/r8-mockfix-l`)
+- 사용자 원문(11-18 22:57): "지금 보니까 내가 명령한 대로 안 만드는데? 내가 명령한 대로 만든 작품을 띄우는 게 아니라 그냥 MOCK를 띄우잖아. 이게 어떻게 된 거야? 이거 빨리 수정해."
+- 원인(코드): ① AI에게 주는 노드 목록(`describeGraph.kinds`)에 시연용 MOCK 노드(Sensor/Noise 가짜 센서 · Particle Motion (Mock) · 이름이 "Audio FM (Mock)")가 표시 없이 섞여 있었다. ② 돌려 봄 관찰은 "결과에 닿는가·숫자가 깨지는가·바뀌는가"만 봐서, 요청과 상관없는 기본 모양(스스로 조금 출렁이는 3D 구)이 나와도 통과했다. PC에서 실제로 어떤 노드가 쓰였는지는 그 작품을 다시 열어 보지 않아 확인하지 않음.
+- 고친 것: `app/src/loop/ai-intent.ts`(새) — 첫 짓기에서만 (1) 시연용 종류(source·visual·audio FM, mock 표시가 붙은 것)를 AI 목록에서 빼고(요청이 센서·노이즈·MOCK·FM 등을 부르면 남기되 'MOCK — 시연용'이라 적음), 써 오면 `mock-node`로 거절해 고쳐 물음. (2) 답에 `intent`(요청의 부분 → 맡은 노드 · changes/periodic/follows) 대응표를 받아, 같은 결과 바퀴(ai-observe.runOutputs의 SimLive — 새 엔진 없음)로 12초 돌려 맡은 노드가 **모두** 그렇게 움직이는지 확인(변함 · 주기적으로 오르내림 · 다른 값과 상관 ≥ 0.5). 없으면 `intent-missing`, 안 맞으면 `intent-unmet`으로 같은 고치기 반복(3번 상한 그대로). 상태 없는 식 노드 값은 이어진 입력에서 그 노드 몫만(controlAt), 식 그림은 12×12 CPU 판의 첫 판 대비 차. (3) 진행·완료 카드에 대응표(요청한 것 → 만든 것 · 확인됨/안 됨 · 이유).
+- 바꾼 파일: `ai-plan.ts`(실패 코드 3개만) · `panels.tsx`(첫 짓기 때 목록·요청 글·parse·observe를 감쌈) · `ai-build-progress.ts`(대응표 칸) · `ai-build-overlay.tsx/.css`(표).
+- 시험: 단위 `src/loop/ai-intent.test.ts` 7(관찰 도구 · 목록 · MOCK 답 → 거절·고쳐 묻기 → 맞는 답 통과 · 대응표 없음 → 고쳐 묻기 · 숨 쉬지 않는 식 → intent-unmet · 식 그림 움직임/한 색 · 별명 대응) · AI 관련 단위 105 · e2e `ai-first-build` 6(새 1: MOCK 답 → 고쳐 묻기 → 대응표 확인됨, 기존 5는 가짜 답에 intent를 더함 — 뜻은 그대로) + 검토 길 `ai-build`·`ai-plan-card`·`ai-loop` 통과 · 타입 0 · lint 0 · 책임 지도 통과. 스크린샷(대응표 카드) 직접 확인. **실제 모델로는 안 잼**(클라우드 CLI 인증 오류 — PC에서 메인이 확인).
+- ASSUMPTION: 'audio'(FM)는 실제 Web Audio인데 이름이 "(Mock)"이라 첫 짓기에서 뺌(식 소리로) · 요청이 MOCK을 부르는 낱말 목록 · 상관 문턱 0.5 · 12초 · 맡은 노드는 모두 그렇게 움직여야 함 · 대응표의 낱말·자리.
+- Philosophy fit: 사람이 쓴 의도가 실제 생성 구조에서 확인되게 함(결과만 보고 통과시키지 않음). 판정은 기술 사실(변함·주기·상관)만이고 취향 점수 없음. 첫 짓기 밖의 AI 제안·직접 편집은 그대로 — 줄인 것 없음.
+
 ## AI-BUILD-SHOW-01(시작 화면 '만들게 하기' — 보는 화면에서 진행·바로 띄우기·멈추기) — 가짜 모델 e2e까지 · 실제 PC 확인 전 (11-18 밤 · 가지 `claude/r7-aibuild-h`)
 - 사용자 결정(11-18 21:58, 원문 `DECISION_REQUESTS.md` CHANGE-20261118-AI-BUILD-SHOW-01): 첫 짓기는 허락 없이 화면에 띄움 · 그동안 진행을 보이고 중간에 멈춰 고칠 수 있게 · 구조 탭의 변경 검토 칸을 찾아가지 않게.
 - 한 일: `app/src/app/ai-build-progress.ts`(진행 상태) · `ai-build-overlay.tsx`/`.css`(결과 보기 한가운데 떠 있는 카드 — 새 패널 아님, 포털) · `ai-first-build.ts`(검사 통과 답을 applyProposal로 바로 넣음 · 멈추면 마지막 통과 답 · 실패는 넣지 않음) · `panels.tsx` proposePlan에 첫 짓기 갈래(같은 검사·돌려 봄·고쳐 묻기 길 — 묻기/검사/고쳐 묻기/돌려 보기 단계를 알림) · 데스크톱 `cancelLocalAI`(CLI 자식 프로세스 끝냄 · Ollama 요청 끊음, `cw:local-ai-cancel`).
