@@ -41,7 +41,7 @@ export interface BlendSpec {
 /** loop/blend-link.ts의 RangeMap·BlendLinks와 같은 모양(층 규칙 때문에 다시 적음 — blend-client.ts가 컴파일 때 대조) */
 export interface BlendRangeMap { inMin: number; inMax: number; outMin: number; outMax: number; curve?: number }
 export interface BlendLinkSpec {
-  inputs: { id: string; source: { kind: 'step-envelope'; trackId: string; decayTicks?: number; chance?: number; fadeBeats?: number } | { kind: 'value'; label: string }; ref: GnRef; input: string; map: BlendRangeMap }[]
+  inputs: { id: string; source: { kind: 'step-envelope'; trackId: string; decayTicks?: number; chance?: number; fadeBeats?: number; gateLoop?: boolean[] } | { kind: 'value'; label: string }; ref: GnRef; input: string; map: BlendRangeMap }[]
   outputs: { id: string; measure: MeasureName; object: string; target: { trackId: string; moduleId: string; param: string }; map: BlendRangeMap }[]
 }
 
@@ -94,8 +94,8 @@ export function linksProblem(l: unknown): string | null {
   for (const [i, a] of x.inputs.entries()) {
     if (!a || !isText(a.id) || ids.has(a.id) || !refOk(a.ref) || !isText(a.input) || !mapOk(a.map)) return `links.inputs[${i}]`
     ids.add(a.id)
-    const src = a.source as { kind?: unknown; trackId?: unknown; decayTicks?: unknown; chance?: unknown; fadeBeats?: unknown; label?: unknown } | undefined
-    if (src?.kind === 'step-envelope') { if (!isText(src.trackId) || (src.chance !== undefined && !(isNum(src.chance) && src.chance >= 0 && src.chance <= 1)) || (src.fadeBeats !== undefined && !(isNum(src.fadeBeats) && src.fadeBeats >= 0 && src.fadeBeats <= 256)) || (src.decayTicks !== undefined && !(isNum(src.decayTicks) && src.decayTicks > 0 && src.decayTicks <= 1e6))) return `links.inputs[${i}].source` }
+    const src = a.source as { kind?: unknown; trackId?: unknown; decayTicks?: unknown; chance?: unknown; fadeBeats?: unknown; gateLoop?: unknown; label?: unknown } | undefined
+    if (src?.kind === 'step-envelope') { if (!isText(src.trackId) || (src.gateLoop !== undefined && !(Array.isArray(src.gateLoop) && src.gateLoop.length === 4 && src.gateLoop.every((v) => typeof v === 'boolean'))) || (src.chance !== undefined && !(isNum(src.chance) && src.chance >= 0 && src.chance <= 1)) || (src.fadeBeats !== undefined && !(isNum(src.fadeBeats) && src.fadeBeats >= 0 && src.fadeBeats <= 256)) || (src.decayTicks !== undefined && !(isNum(src.decayTicks) && src.decayTicks > 0 && src.decayTicks <= 1e6))) return `links.inputs[${i}].source` }
     else if (src?.kind === 'value') { if (!isText(src.label)) return `links.inputs[${i}].source` }
     else return `links.inputs[${i}].source.kind`
   }

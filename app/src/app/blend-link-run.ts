@@ -128,7 +128,9 @@ class BlendLinkRun {
     if (want && !this.timer) { this.timer = setInterval(() => this.frame(), 33); this.set({ running: true }) }
     else if (!want && this.timer) this.stopTimer(false)
   }
+  captureGateLoop(id: string, beat: number) { return this.link?.captureGateLoop(id, beat) ?? null }
   private stopTimer(silent: boolean) {
+    this.link?.clearHistory()
     if (this.timer) { clearInterval(this.timer); this.timer = null }
     // 멈추면 실시간 값을 떼어 장면·음악을 작품 값으로 되돌림(연주 값은 작품에 남지 않음)
     if (this.project && this.nodeId) blendSync.release(this.project, this.nodeId)

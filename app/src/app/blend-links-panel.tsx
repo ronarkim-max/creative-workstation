@@ -9,6 +9,8 @@ import { moduleDef } from '../model/music-modules.ts'
 import { BLEND_LIMITS, BLEND_MEASURES, isBlendNode, MEASURE_LABEL, type BlendLinkSpec, type BlendRangeMap } from '../model/blend.ts'
 import type { DocumentStore } from '../model/history.ts'
 import type { Project } from '../model/types.ts'
+import { MUSIC_PPQ } from '../model/music.ts'
+import { musicTransport } from './music-shared.ts'
 import { blendTab } from './blend-tab.ts'
 import { blendLinkRun, playMusicOf, usableLinks } from './blend-link-run.ts'
 
@@ -30,7 +32,7 @@ function BeatControls({ source, onSet }: { source: BeatSource; onSet: (source: B
     { field: 'fadeBeats', label: '연결 강도가 최대가 될 때까지 (박)', current: source.fadeBeats ?? 0, max: 256, scale: 1 },
   ] as const
   return controls.map(({ field, label, current, max, scale }) => <label key={field}>{label}
-    <input type="number" key={current} min={0} max={max} step="any" defaultValue={current}
+    <input type="number" key={current} disabled={field === 'chance' && !!source.gateLoop} min={0} max={max} step="any" defaultValue={current}
       onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
       onBlur={(e) => {
         const value = e.currentTarget.valueAsNumber
@@ -93,6 +95,19 @@ export function BlendLinksPanel({ project, store }: { project: Project; store: D
         <Range label={`${l.input} 범위`} map={l.map} k1="outMin" k2="outMax" onSet={(m) => put({ ...links, inputs: links.inputs.map((x) => (x.id === l.id ? { ...x, map: m } : x)) }, `잇기 범위: ${l.input}`)} />
         {l.source.kind === 'step-envelope' && <BeatControls source={l.source} onSet={(source, label) =>
           put({ ...links, inputs: links.inputs.map((x) => x.id === l.id ? { ...x, source } : x) }, label)} />}
+        {l.source.kind === 'step-envelope' && <button disabled={!l.source.gateLoop && (!live || !view.running || !blendLinkRun.captureGateLoop(l.id, Math.floor(musicTransport.heardTick() / MUSIC_PPQ)))}
+          onClick={() => {
+            const beat = Math.floor(musicTransport.heardTick() / MUSIC_PPQ)
+            if (l.source.kind !== 'step-envelope' || (!l.source.gateLoop && beat < 4)) return
+            const source = { ...l.source }
+            if (source.gateLoop) delete source.gateLoop
+            else {
+              const pattern = blendLinkRun.captureGateLoop(l.id, beat)
+              if (!pattern) return
+              source.gateLoop = pattern
+            }
+            put({ ...links, inputs: links.inputs.map((x) => x.id === l.id ? { ...x, source } : x) }, '확률 연결의 네 박 반복 변경')
+          }}>{l.source.gateLoop ? `반복 해제 (${l.source.gateLoop.map((v) => v ? '●' : '○').join(' ')})` : '직전 네 박 연결 패턴 반복'}</button>}
         <span role="status" aria-label={`${l.input} 지금 보낸 값`}>{idle[l.id] ? `쉼 · ${idle[l.id]}` : `지금 ${fmt(live ? view.inputs[l.id] : undefined)}`}</span>
         <button aria-label={`잇기 지우기: ${l.input}`} onClick={() => put({ ...links, inputs: links.inputs.filter((x) => x.id !== l.id) }, `잇기 지우기: ${l.input}`)}>지우기</button>
       </li>)}
