@@ -1,0 +1,164 @@
+{
+  "at": "2026-11-18T03:14:56.117Z",
+  "mode": "compare",
+  "model": "cli:claude",
+  "route": "subscription-cli cli:claude",
+  "paidApi": "none",
+  "node": "v24.22.1",
+  "platform": "win32",
+  "about": "AI 없이 만든 〈접힌 파동〉 vs 같은 주제를 실제 모델이 지은 작품 — 구조·돌려 본 수치·한 줄 고치기·부름 수(미적 우열은 판정하지 않음)",
+  "grade": "real-ai",
+  "brief": "위상 하나를 접은 파형 — sin(위상·2π)·0.62 + sin(위상·2π·3)·0.31 — 을 원리로 삼아, 같은 원리가 소리의 음색과 움직이는 그림 양쪽에 함께 쓰이는 작품을 지어 줘. 0.5초마다 접는 배수가 1 → 2 → 3으로 돌게.",
+  "noAi": {
+    "struct": {
+      "nodes": 3,
+      "edges": 2,
+      "kinds": {
+        "output": 1,
+        "audio": 1,
+        "visual": 1
+      },
+      "codes": [
+        {
+          "kind": "audio",
+          "label": "식 소리(샘플마다 계산)",
+          "source": "((sin((((round(t * 48000) * (1 + floor(t * 2) % 3)) % 256 / 256) * 6.2831854820251465)) * 0.6200000047683716) + (sin(((((round(t * 48000) * (1 + floor(t * 2) % 3)) % 256 / 256) * 6.2831854820251465) * 3)) * 0.3100000023841858)) * (0.17 + 0.83 * (1 - ((round(t*48000) % 12000) / 12000))^3)"
+        },
+        {
+          "kind": "visual",
+          "label": "식 그림(픽셀마다 계산)",
+          "source": "((sin((((floor(64*u) * 3 + floor(36*v) * (1 + floor(t*2) % 3) + round(t*24)*2) % 256 / 256) * 6.2831854820251465)) * 0.6200000047683716) + (sin(((((floor(64*u) * 3 + floor(36*v) * (1 + floor(t*2) % 3) + round(t*24)*2) % 256 / 256) * 6.2831854820251465) * 3)) * 0.3100000023841858))"
+        }
+      ],
+      "state": false,
+      "delay": false,
+      "loops": false,
+      "cycle": false,
+      "controlInputs": 0
+    },
+    "run": {
+      "pcm": [
+        {
+          "node": "식 소리(샘플마다 계산)",
+          "seconds": 6,
+          "rms": 0.065424,
+          "peak": 0.199937,
+          "dc": 0,
+          "bad": 0,
+          "clippedShare": 0,
+          "zeroCrossPerSec": 750
+        }
+      ],
+      "series": [
+        {
+          "label": "식 소리(샘플마다 계산)",
+          "what": "식 소리 세기(RMS)",
+          "min": 0.065407,
+          "max": 0.065465,
+          "moves": true
+        }
+      ],
+      "broken": 0,
+      "codeFacts": [
+        "식 소리 식 소리(샘플마다 계산)(근사 1.5초·x=0): RMS 0.065 · 피크 0.20 · 잘림 0% · 0 교차 374Hz · WASM",
+        "식 그림 식 그림(픽셀마다 계산)(근사 24×16): 밝기 평균 87/255 · 퍼짐 26.4 · 1초 사이 화소 변화 47.8"
+      ],
+      "pictureMoves": true
+    },
+    "edit": {
+      "node": "식 소리(샘플마다 계산)",
+      "before": "((sin((((round(t * 48000) * (1 + floor(t * 2) % 3)) % 256 / 256) * 6.2831854820251465)) * 0.6200000047683716) + (sin(((((round(t * 48000) * (1 + floor(t * 2) % ",
+      "after": "((sin((((round(t * 96000) * (1 + floor(t * 2) % 3)) % 256 / 256) * 6.2831854820251465)) * 0.6200000047683716) + (sin(((((round(t * 48000) * (1 + floor(t * 2) % ",
+      "changedOutput": true,
+      "undoneBack": true
+    },
+    "name": "접힌 파동 · Folded Phase",
+    "madeBy": "AI 호출 없이 직접 작성(Codex 기록 FOLDED-PHASE-20261118 — 제작 시간 기록 없음)",
+    "calls": 0
+  },
+  "notJudged": [
+    "미적 우열",
+    "사람이 듣고 본 인상",
+    "실제 GPU 그림·실시간 소리(여기 수치는 Node 근사 관찰)"
+  ],
+  "ai": {
+    "struct": {
+      "nodes": 4,
+      "edges": 4,
+      "kinds": {
+        "output": 1,
+        "mapper": 1,
+        "audio": 1,
+        "visual": 1
+      },
+      "codes": [
+        {
+          "kind": "mapper",
+          "label": "접는 배수 1-2-3",
+          "source": "1 + floor(t / 0.5) % 3"
+        },
+        {
+          "kind": "audio",
+          "label": "접힌 파형 소리",
+          "source": "ph = (ph + 220 * dt) % 1; sin(2 * pi * ph) * 0.62 + sin(2 * pi * ph * x) * 0.31"
+        },
+        {
+          "kind": "visual",
+          "label": "접힌 파형 그림",
+          "source": "exp(-pow((v - 0.5 - 0.3 * (sin(2 * pi * ((u + t * 0.25) % 1)) * 0.62 + sin(2 * pi * ((u + t * 0.25) % 1) * x) * 0.31)) * 18, 2))"
+        }
+      ],
+      "state": true,
+      "delay": false,
+      "loops": false,
+      "cycle": false,
+      "controlInputs": 2
+    },
+    "run": {
+      "pcm": [
+        {
+          "node": "접힌 파형 소리",
+          "seconds": 6,
+          "rms": 0.165495,
+          "peak": 0.279,
+          "dc": 0,
+          "bad": 0,
+          "clippedShare": 0,
+          "zeroCrossPerSec": 440
+        }
+      ],
+      "series": [
+        {
+          "label": "접힌 파형 소리",
+          "what": "식 소리 세기(RMS)",
+          "min": 0.146785,
+          "max": 0.197283,
+          "moves": true
+        }
+      ],
+      "broken": 0,
+      "codeFacts": [
+        "식 소리 접힌 파형 소리(근사 1.5초·x=0): RMS 0.132 · 피크 0.19 · 잘림 0% · 0 교차 220Hz · WASM",
+        "식 그림 접힌 파형 그림(근사 24×16): 밝기 평균 25/255 · 퍼짐 38.9 · 1초 사이 화소 변화 29.2"
+      ],
+      "pictureMoves": true
+    },
+    "edit": {
+      "node": "접는 배수 1-2-3",
+      "before": "1 + floor(t / 0.5) % 3",
+      "after": "2 + floor(t / 0.5) % 3",
+      "changedOutput": true,
+      "undoneBack": true
+    },
+    "calls": 2,
+    "ms": 44026,
+    "stop": "accepted",
+    "leftCodes": [],
+    "summary": "노드 3개 더함 · 연결 4개 · 값 0개 · 끊기 0개 · 새로 쓴 계산 법칙(식) 3개"
+  },
+  "sameLawInAi": {
+    "fundamental": true,
+    "thirdHarmonic": true,
+    "inSoundAndPicture": true
+  }
+}

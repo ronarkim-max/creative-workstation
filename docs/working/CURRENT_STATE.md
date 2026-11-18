@@ -23,6 +23,17 @@
 - **ASSUMPTION(Claude 11-18 · 사용자 승인 아님):** 새 칸 '원인 추적'을 구조 보기 '내장 Blender' 탭 아래에 둠 · 변화 바닥값(정점 이동 RMS ÷ 물체 대각선 1e-5 · 대표 값 1e-6) · 이름 비슷함 = `.001` 꼴 또는 앞 5자 · 같이 움직임 = 상관 0.9 이상 · 남긴 기록 8개·줄 96개까지 · 소리 비교 한 마디 24kHz · 레이어 기여는 0·0.5·1초 세 시각 평균.
 - **읽은 원문:** AGENTS.md(PHILOSOPHY-OPS-01 표 · READ-STAGE-01 · FIX-OR-FEATURE-01) · PROJECT_VISION.md 전문 · 이 문서 #112 두 절 · `evidence/LINK-PERFORMANCE-20261118/README.md`·`render-score.mjs` · R4_PRECHECK_AUDIT PK-06 줄 · `blender_sidecar.py` 전체 · `blend-sidecar.ts` · `model/blend.ts` · `blend-client.ts` · `blend-view.ts`·`blend-stage.tsx` · `blend-gn-editor.tsx` 머리 · `blend-links-panel.tsx` 머리 · `causal-intervention.ts` 머리말(PK-14 등급·몫 원칙) · `music-render.ts` · `expr-picture.ts`·`image-layers.ts`·`image-layers-ui.tsx`.
 - **Philosophy fit:** 정직한 추출 — 결과(메시·그림·소리)에서 실제 생성 구조로 들어가고, 줄마다 실제(구조)·잰 것(측정)·짐작(추정)을 갈라 보임. 원본·되돌리기 — 꺼 보기는 작품·원본·Undo 기록을 안 바꿈(남기기만 한 칸). 직접 편집 — 같은 탭에서 그 노드·연결을 바로 고침(줄인 것 없음). 취향으로 거르지 않음(순서 = 구조 순서, 점수 순위·몫 없음).
+## AI-R4-01(R4 남은 AI 항목 실제 모델 2차) — 실측 기록 · 판정 대기 (11-18 낮 · 가지 `claude/n-ai-c` · 사용자 PC 구독 CLI)
+- 한 일: `app/tools/ai-r4-run.ts`(CW-706 A/B/C × TEST 01~04 · 읽기 대조 · AI 없음 vs AI 작품)를 만들고 PK-12 실행기와 함께 사용자 PC에서 Claude Code·Codex CLI로 돌림(종량제 0 · 앱 창은 안 건드림). 기록·표 `evidence/AI-R4-20261118/README.md`.
+- PK-12: 실제 모델 답 20/20. 증거 묶음이 있으면 두 모델 모두 무음 구간·오래된 그림을 증거 수치로 말하고 바꾸지 않음 / 없으면 Claude 2건·Codex 1건이 그냥 바꿈.
+- CW-706: B 갈래 포함 24판 — Claude A 2/4·B 2/4·C 3/4, Codex A 1/4·B 2/4·C 3/4. **TEST 원문(실제 TD·Max·Blender에서 짓기)은 아님** — 바깥 앱 없이 앱 안 계산으로 옮긴 과제(바깥 읽기/보내기 0/0).
+- 읽기: 식 노드 150개(47,091자)까지 15/15(목록 밖 값은 unknown이라 답함) · 400개(98,341자)는 앱이 보내기 전에 거절(상한 60,000자) · 바깥 값은 앱마다 24개만 실림 → note에 잘렸다고 적게 함(WORLD-CUT-SAYS).
+- AI 없음 vs AI: 〈접힌 파동〉과 같은 주제를 Claude가 2번 부름·44초에 지음(노드 4·식 3) — 구조·수치·한 줄 고치기·Undo를 같은 잣대로 표에. AI 판은 둘째 항을 '3배 고정'이 아니라 '도는 배수'로 지음(원리가 조금 다름). 미적 우열은 판정 안 함.
+- 본 것(고치지 않음 · 결정 대상): 식 그림에 상태 줄을 쓰면 거절되는데 AI용 식 언어 설명에 그 말이 없어 TEST 01·03에서 되풀이 실패 · 큰 작품(60,000자 넘음)은 AI 구조 제안을 못 받음.
+- #114 근거 ID 치환 수정(Codex 3f26d57)은 `claude/ref-attach-111`에만 있음 — 이 가지에는 그 코드(ref-apply.ts)가 없어 건너뜀. 고친 뒤 실제 모델로 다시 돌린 기록은 아직 없음.
+- 검사: 타입 0 · `tools/ai-r4-run.test.ts` 7 · `ai-loop-compare.test.ts` 통과. 전체 검사·시험 목록 갱신은 안 함(새 시험 7개가 목록에 없음 — 합칠 때 갱신).
+- 읽은 원문: AGENTS.md(PHILOSOPHY-OPS-01·READ-STAGE-01·FIX-OR-FEATURE-01·비용 줄) · PROJECT_VISION.md · PR #48 `AI_PRO_01_EVALUATION_PROTOCOL_20261104.md` 전문(TEST 01~04·A/B/C·Run Manifest) · R4_PRECHECK_AUDIT PK-12·CW-706 줄 · R4_TALLY 7절 AI 항목·Codex 독립 판정 · AI_MODEL_COMPARE_20261117.md · `ai-loop-compare.ts`·`ai-real-run.ts`·`ai-world.ts`·`plan-prompt.cjs`·`connections.cjs`(askLocalAIPlan·runCli) · FOLDED-PHASE measurements·fold-project.
+- Philosophy fit: 정직한 추출 — 옮긴 과제를 원문 TEST라 하지 않고, 잘린 값·거절·틀린 자동 판정(3배음)을 그대로 적음 · AI 미적 점수 없음 · 줄인 것 없음(제품 동작은 note 한 줄만 더함).
 
 ## BLEND-EMBED-WIN(#112 Windows 실기기) + R4 PC 실측 3차 — 실측 기록 · 판정 대기 (11-18 · 브랜치 `claude/blend-embed` · 실행본 `Renat-Table-BLEND-84ffde6-Windows`)
 - 한 일: 사용자 PC에서 배포 exe에 공식 Blender 5.3.0(지문 확인)을 `resources\blender`로 넣고(`embed-local.ps1` — 클라우드는 Blender ZIP을 못 받음), `e2e/blend-embed-real.spec.ts`와 같은 순서를 exe에 대고 돎(`app/tools/blend-win-run.mjs`) + 보충(`blend-win-slow.mjs`).

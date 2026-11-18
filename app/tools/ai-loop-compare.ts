@@ -124,7 +124,7 @@ export function table(reports: readonly CaseReport[]): string {
   return ['| case | model | variant | grade | stop | calls | gates | failure codes per attempt |', '|---|---|---|---|---|---|---|---|', ...rows].join('\n')
 }
 
-async function main(argv: string[]) {
+export async function main(argv: string[]) {
   const arg = (k: string) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined }
   const models = (arg('--models') ?? '').split(',').filter(Boolean)
   if (!models.length) { console.error('사용법: node tools/ai-loop-compare.ts --models cli:claude,qwen3:4b-instruct [--cases a,b] [--out 폴더] [--fake-cli 실행파일]'); process.exit(2) }
