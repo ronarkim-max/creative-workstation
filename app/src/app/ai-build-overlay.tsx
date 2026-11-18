@@ -1,0 +1,49 @@
+/**
+ * AI-BUILD-SHOW-01(사용자 2026-11-18 21:58): '만들게 하기' 뒤 지금 보는 화면 한가운데 — 진행(어떤 AI · 몇 번째 · 무엇 · 지난 시간) · 멈추기 ·
+ * 다 되면 화면에 띄웠다는 줄과 바로 고치는 길(구조에서 고치기 · 실행 취소). 다른 탭의 '변경 검토'를 찾아가지 않아도 된다.
+ * 새 패널이 아니라 떠 있는 카드 하나 — 닫으면 사라지고, 작품·실행 취소 기록은 일반 편집과 같다.
+ */
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
+import type { DocumentStore } from '../model/history.ts'
+import { aiBuild, PHASE_TEXT } from './ai-build-progress.ts'
+import './ai-build-overlay.css'
+
+const secs = (ms: number) => `${Math.max(0, Math.round(ms / 1000))}초`
+/** 구조 보기로 — App의 보기 단추를 그대로 누름(App에 새 길을 더하지 않음 · ASSUMPTION AI-BUILD-VIEW) */
+const toStructure = () => document.querySelector<HTMLButtonElement>('nav[aria-label="보기 방식"] button[title^="구조 보기"]')?.click()
+
+export function AIBuildOverlay({ store }: { store: DocumentStore }) {
+  const s = useSyncExternalStore(aiBuild.subscribe, aiBuild.get, aiBuild.get)
+  const [now, setNow] = useState(() => Date.now())
+  const running = s.status === 'running'
+  useEffect(() => { if (!running) return; const id = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(id) }, [running])
+  const revision = useSyncExternalStore(store.subscribe, () => store.getSnapshot().committedRevision, () => store.getSnapshot().committedRevision)
+  if (s.status === 'idle') return null
+  const card = <section className="ai-build-card" role="region" aria-label="AI 짓기" aria-live="polite">
+    {s.status === 'running' && <>
+      <h2><span className="ai-build-spin" aria-hidden="true" />{s.ai}가 작품을 짓고 있어요</h2>
+      <p className="ai-build-step" data-testid="ai-build-step">{s.attempt}번째 시도 · {s.stopping ? '멈추는 중…' : PHASE_TEXT[s.phase]} · {secs(now - s.startedAt)}</p>
+      <p className="muted">“{s.request.length > 80 ? `${s.request.slice(0, 80)}…` : s.request}”</p>
+      <p className="muted">다 되면 바로 화면에 띄워요. 멈추면 그때까지 검사를 통과한 답을 띄워요(없으면 빈 작품 그대로).</p>
+      <div className="ai-build-actions"><button onClick={() => aiBuild.stop()} disabled={s.stopping}>멈추기</button></div>
+    </>}
+    {s.status === 'applied' && <>
+      <h2>{s.ai}가 지은 작품을 화면에 띄웠어요{s.stopped ? ' (멈춘 때까지의 답)' : ''}</h2>
+      <p>{s.summary}</p>
+      <p className="muted">{s.calls}번 물음 · {secs(s.ms)}{s.problems.length ? ` · 남은 문제: ${s.problems.slice(0, 3).join(' · ')}` : ''}</p>
+      <div className="ai-build-actions">
+        <button className="primary" onClick={() => { toStructure(); aiBuild.close() }}>구조에서 고치기</button>
+        {revision === s.revision && store.getSnapshot().canUndo && <button onClick={() => { store.undo(); aiBuild.close() }}>실행 취소(빈 작품으로)</button>}
+        <button onClick={() => aiBuild.close()}>닫기</button>
+      </div>
+    </>}
+    {s.status === 'failed' && <>
+      <h2>{s.stopped ? '멈췄어요 — 띄울 답이 없어요' : `${s.ai}의 답을 띄우지 못했어요`}</h2>
+      <p role="alert">{s.reason}</p>
+      <p className="muted">{s.calls}번 물음 · {secs(s.ms)} · 작품은 그대로예요(빈 작품).</p>
+      <div className="ai-build-actions"><button onClick={() => aiBuild.close()}>닫기</button></div>
+    </>}
+  </section>
+  return createPortal(card, document.body)
+}
