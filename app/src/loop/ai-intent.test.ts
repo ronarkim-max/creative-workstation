@@ -40,7 +40,8 @@ describe('AI-INTENT-01 관찰 도구', () => {
     const g = describeGraph(aiCanvasProject())
     const kinds = (req: string) => firstBuildGraph(g, req).kinds as { kind: string; mock?: string }[]
     expect(kinds(REQ).map((k) => k.kind)).not.toEqual(expect.arrayContaining(['source']))
-    expect(kinds(REQ).some((k) => k.kind === 'visual' || k.kind === 'audio')).toBe(false)
+    expect(kinds(REQ).some((k) => k.kind === 'visual')).toBe(false)
+    expect(kinds(REQ).some((k) => k.kind === 'audio')).toBe(true) // FM은 실제 소리(PK-04) — 시연용 아님
     expect(kinds(REQ).some((k) => k.kind === 'expr-voice')).toBe(true) // 식 소리는 종류가 audio라도 실제 계산 — 남음
     expect(requestAllowsMock('노이즈 센서로 흔들리는 그림')).toBe(true)
     expect(kinds('노이즈 센서로 흔들리는 그림').find((k) => k.kind === 'source')?.mock).toMatch(/MOCK/)

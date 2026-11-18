@@ -12,7 +12,7 @@ const ANSWER = { summary: '숨 쉬는 표면 — 세 프로그램', steps: [
   { blender: { edits: [{ op: 'mod-add', object: 'Tree', type: 'SUBSURF', name: 'Smooth' }], beat: { track: 'kick', min: 0.1, max: 0.9 }, toSound: { param: 'index', min: 1, max: 10 } } },
   { td: { ops: [{ name: 'n1', type: 'noiseTOP', pars: [{ name: 'amp', expr: "op('/cw_probe/sound')['sound'] / 10" }] }, { name: 'lv', type: 'levelTOP', inputs: ['n1'] }], root: 'lv', listen: ['sound'] } },
   { max: { name: '숨 소리', listen: 'sound', input: 'sc', objects: [{ name: 'sc', type: 'scale', args: [0, 20, 110, 440] }, { name: 'osc', type: 'cycle~' }, { name: 'out', type: 'dac~' }], links: [{ from: 'sc', to: 'osc' }, { from: 'osc', to: 'out' }] } },
-] }
+], intent: [{ part: '낮은 숨', by: ['$hum'], behaves: 'changes' }] } // AI-INTENT-01: 첫 짓기는 요청 대응표도 받음
 
 async function fake(page: Page, opts: { tdMcp: 'ok' | 'fail' } = { tdMcp: 'ok' }) {
   await page.addInitScript(([answer, tdMcp]) => {

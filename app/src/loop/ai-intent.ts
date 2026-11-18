@@ -18,10 +18,10 @@ import { EXPR_PICTURE_PORT, pictureRaster } from './expr-picture.ts'
 
 /**
  * 첫 짓기에서 쓰지 않는 시연용 노드 종류(요청이 직접 부르지 않으면).
- * ASSUMPTION(AI-INTENT-01): 'audio'(FM)는 실제 Web Audio로 소리가 나지만(PK-04) 화면 이름이 "Audio FM (Mock)"이라 사람에게 MOCK로 보인다 —
- * 첫 짓기는 식 소리(expr-voice)로 짓게 한다. 'mapper'는 실제 계산이라 허용.
+ * 'audio'(FM)는 실제 Web Audio로 소리가 나므로(PK-04) 시연용이 아니다 — 합칠 때(11-18 23:30) 목록에서 뺌: AI-XBUILD-01의 'sound' 신호(→ TD·Max)가
+ * FM 노드에서 나오고, AI가 더한 FM 노드는 AI가 붙인 이름으로 보임(시드 작품의 "Audio FM (Mock)" 이름표는 시드에만). 'mapper'도 실제 계산이라 허용.
  */
-export const MOCK_DEMO_KINDS = ['source', 'visual', 'audio'] as const
+export const MOCK_DEMO_KINDS = ['source', 'visual'] as const
 const MOCK_WORDS = /mock|모의|가짜|시연|센서|sensor|노이즈|noise|\bfm\b|파티클 모션|particle motion/i
 export const requestAllowsMock = (request: string) => MOCK_WORDS.test(request)
 
