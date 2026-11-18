@@ -68,11 +68,12 @@ async function reachProblems(page: Page): Promise<string[]> {
       for (const s of spots(el)) {
         if (outside(el, s)) continue
         const at = document.elementFromPoint(s[0], s[1])
-        if (!at || at === el || el.contains(at) || at.contains(el)) return null
+        if (!at) continue
+        if (at === el || el.contains(at)) return null
         if (el instanceof HTMLInputElement && el.type === 'file' && el.closest('label')?.contains(at)) return null // 파일 칸은 이름표가 대신 받음
         cover ??= at
       }
-      return cover ? `${cover.tagName.toLowerCase()}.${(cover.getAttribute('class') ?? '').slice(0, 30)}` : null
+      return cover ? `${cover.tagName.toLowerCase()}.${(cover.getAttribute('class') ?? '').slice(0, 30)}` : '누를 수 있는 점 없음'
     }
     const els = [...document.querySelectorAll('.workstation :is(button, input, select, textarea, summary, [role=button], [role=slider], [tabindex="0"])')].filter(shown)
     const saved = new Map<Element, [number, number]>()

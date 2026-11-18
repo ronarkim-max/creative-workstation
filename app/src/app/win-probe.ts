@@ -90,11 +90,12 @@ export function reachProblems(root: ParentNode = document): string[] {
     for (const s of spots(el)) {
       if (outside(el, s)) continue
       const at = document.elementFromPoint(s[0], s[1])
-      if (!at || at === el || el.contains(at) || at.contains(el)) return null
+      if (!at) continue
+      if (at === el || el.contains(at)) return null
       if (el instanceof HTMLInputElement && el.type === 'file' && el.closest('label')?.contains(at)) return null
       cover ??= at
     }
-    return cover ? coverLabel(cover) : null
+    return cover ? coverLabel(cover) : '누를 수 있는 점 없음'
   }
   const els = [...root.querySelectorAll('.workstation :is(button, input, select, textarea, summary, [role=button], [role=slider], [tabindex="0"])')].filter(shown)
   const saved = new Map<Element, [number, number]>()
