@@ -362,6 +362,7 @@ class Sidecar:
                 mw = inst.matrix_world.copy()
                 m = meshes.setdefault(host, {'object': host, 'positions': [], 'indices': []})
                 base = len(m['positions']) // 3
+                tri0 = len(m['indices']) // 3
                 for v in me.vertices:
                     w = mw @ v.co
                     m['positions'].extend((round(w.x, 5), round(w.y, 5), round(w.z, 5)))
@@ -372,6 +373,8 @@ class Sidecar:
                     a, b, c = t.vertices
                     m['indices'].extend((base + a, base + b, base + c))
                     tris_total += 1
+                if inst.is_instance and ob.original.name != host:  # TRACE-01: which original object each instanced part came from (measured — the depsgraph says so)
+                    m.setdefault('sources', []).append({'source': ob.original.name, 'from': tri0, 'to': len(m['indices']) // 3})
             finally:
                 ob.to_mesh_clear()
         measures = []
@@ -383,9 +386,255 @@ class Sidecar:
                 if v is not None:
                     measures.append({'name': n, 'object': host, 'value': v})
         reply = {'type': 'evaluated', 'meshes': list(meshes.values()), 'measures': measures, 'ms': round((time.perf_counter() - t0) * 1000, 2)}
+        cams = _cameras(scene)
+        if cams:
+            reply['cameras'] = cams
         if truncated:
             reply['truncated'] = MAX_TRIS
         return reply
+
+    # ---------- trace (TRACE-01: result → cause structure · read-only; 'ablate' changes the scene only inside one request and puts it back)
+    def trace(self, req):
+        what = req.get('what')
+        if what == 'object':
+            return {'type': 'traced', 'what': 'object', 'trace': self._trace_object(req.get('object'))}
+        if what == 'pick':
+            return {'type': 'traced', 'what': 'pick', 'pick': self._trace_pick(req)}
+        if what == 'ablate':
+            return {'type': 'traced', 'what': 'ablate', 'ablation': self._trace_ablate(req)}
+        raise Fail('bad-request', 'trace.what은 object·pick·ablate')
+
+    def _trace_object(self, name):
+        obj = bpy.data.objects.get(name or '') if isinstance(name, str) else None
+        if obj is None:
+            raise Fail('not-found', '물체 없음: %s' % name)
+        scene = self.scene_obj()
+        dg = bpy.context.evaluated_depsgraph_get()
+        dg.update()
+        out = {'object': obj.name, 'type': obj.type, 'visible': bool(obj.visible_get()), 'rows': []}
+        rows = out['rows']
+
+        def row(kind, name_, grade, why, **more):
+            if len(rows) < 400:
+                rows.append(dict(kind=kind, name=name_, grade=grade, why=why, **more))
+
+        if obj.data is not None:
+            users = [o.name for o in bpy.data.objects if o.data == obj.data and o != obj]
+            row('data', obj.data.name, 'structure', '이 물체의 %s 데이터' % obj.type.lower(), **({'sharedWith': users[:16]} if users else {}))
+        p, depth = obj.parent, 0
+        while p is not None and depth < 32:
+            row('parent', p.name, 'structure', '부모(%d단계 위) — 위치·회전·크기를 물려받음' % (depth + 1))
+            p, depth = p.parent, depth + 1
+        if obj.instance_type == 'COLLECTION' and obj.instance_collection is not None:
+            col = obj.instance_collection
+            row('instance-collection', col.name, 'structure', '이 물체는 컬렉션 인스턴스 — 보이는 모양은 이 컬렉션의 물체들', objects=[o.name for o in col.all_objects][:32])
+        for i, m in enumerate(obj.modifiers):
+            entry = {'index': i, 'modType': m.type, 'on': bool(m.show_viewport)}
+            if m.type == 'NODES' and m.node_group is not None:
+                reach = _reachable(m.node_group)
+                entry['group'] = m.node_group.name
+                entry['groups'] = list(reach.keys())
+                entry['nodes'] = sum(len(t.nodes) for t in reach.values())
+            row('modifier', m.name, 'structure', '모디파이어 %d번째(위에서부터 차례로 적용)%s' % (i + 1, '' if m.show_viewport else ' — 꺼져 있음'), **entry)
+            for ref in _id_refs(m):
+                row('modifier-ref', ref['name'], 'structure', '모디파이어 %s가 가리킴(%s)' % (m.name, ref['via']), idType=ref['idType'], modifier=m.name)
+        for i, slot in enumerate(obj.material_slots):
+            mat = slot.material
+            if mat is None:
+                continue
+            kinds = []
+            if mat.node_tree is not None:
+                kinds = sorted({n.bl_idname for n in mat.node_tree.nodes})[:24]
+            row('material', mat.name, 'structure', '재질 칸 %d' % (i + 1), nodeTypes=kinds, users=int(mat.users))
+        ad = obj.animation_data
+        if ad is not None:
+            if ad.action is not None:
+                row('animation', ad.action.name, 'structure', '키프레임 애니메이션')
+            for d in list(ad.drivers)[:16]:
+                row('driver', d.data_path, 'structure', '드라이버(식으로 움직이는 값)')
+        counts, hosts = {}, {}
+        for inst in dg.object_instances:
+            if not inst.is_instance or inst.parent is None:
+                continue
+            host, src = inst.parent.original, inst.object.original
+            if host == obj:
+                counts[src.name] = counts.get(src.name, 0) + 1
+            if src == obj and host != obj:
+                hosts[host.name] = hosts.get(host.name, 0) + 1
+        own = counts.pop(obj.name, 0)
+        if own:  # geometry instances made by the object's own nodes: the depsgraph does not say which object the shape came from
+            row('instance-geometry', obj.name, 'measured', '평가해 보니 이 물체의 노드가 모양을 %d번 찍어 냄 — 어느 물체의 모양인지는 평가로 구분되지 않음(가리키는 물체는 구조 줄 참고)' % own, count=own)
+        for src, n in sorted(counts.items()):
+            row('instance-source', src, 'measured', '평가해 보니 이 물체가 %s을(를) %d번 찍어 냄(인스턴스)' % (src, n), count=n)
+        for host, n in sorted(hosts.items()):
+            row('instanced-by', host, 'measured', '평가해 보니 %s이(가) 이 물체를 %d번 찍어 냄' % (host, n), count=n)
+        out['cameras'] = _cameras(scene)
+        return out
+
+    def _trace_pick(self, req):
+        scene = self.scene_obj()
+        x, y = req.get('x'), req.get('y')
+        if not (_num(x) and _num(y) and 0 <= x <= 1 and 0 <= y <= 1):
+            raise Fail('bad-request', 'pick: x·y는 0..1(카메라 그림 틀 안, 왼쪽 위가 0,0)')
+        cam = bpy.data.objects.get(req.get('camera')) if isinstance(req.get('camera'), str) else scene.camera
+        if cam is None or cam.type != 'CAMERA':
+            raise Fail('not-found', '카메라 없음: %s' % req.get('camera'))
+        dg = bpy.context.evaluated_depsgraph_get()
+        dg.update()
+        frame = cam.data.view_frame(scene=scene)  # camera space: top-right, bottom-right, bottom-left, top-left
+        tr, br, bl, tl = frame
+        p = tl + (tr - tl) * x + (bl - tl) * y
+        mw = cam.matrix_world
+        if cam.data.type == 'ORTHO':
+            origin = mw @ p
+            direction = (mw.to_3x3() @ p.__class__((0.0, 0.0, -1.0))).normalized()
+        else:
+            origin = mw.translation.copy()
+            direction = ((mw @ p) - origin).normalized()
+        hit, loc, _normal, _index, ob, matrix = scene.ray_cast(dg, origin, direction)
+        if not hit or ob is None:
+            return {'hit': False, 'camera': cam.name}
+        src = ob.original if getattr(ob, 'original', None) is not None else ob
+        host = src
+        best = None
+        for inst in dg.object_instances:  # an instanced hit: find which object placed it (same source, same matrix)
+            if not inst.is_instance or inst.parent is None or inst.object.original != src:
+                continue
+            d = sum(abs(inst.matrix_world[i][j] - matrix[i][j]) for i in range(4) for j in range(4))
+            if best is None or d < best[0]:
+                best = (d, inst.parent.original)
+        direct = any((not inst.is_instance) and inst.object.original == src for inst in dg.object_instances)
+        if best is not None and (best[0] < 1e-4 or not direct):
+            host = best[1]
+        out = {'hit': True, 'camera': cam.name, 'object': host.name, 'location': [round(float(v), 5) for v in loc],
+               'distance': round(float((loc - origin).length), 5)}
+        if host != src:
+            out['source'] = src.name
+        return out
+
+    def _trace_ablate(self, req):
+        obj, mod, tree = self._resolve(req.get('ref'))
+        names = req.get('measures')
+        names = [n for n in names if isinstance(n, str)] if isinstance(names, list) else ['area', 'bbox-height', 'vertex-count']
+        limit = req.get('limit') if isinstance(req.get('limit'), int) and 1 <= req.get('limit') <= 256 else 64
+        budget = time.perf_counter() + (req.get('budgetMs') / 1000.0 if _num(req.get('budgetMs')) and 100 <= req.get('budgetMs') <= 120000 else 20.0)
+        only = req.get('only') if isinstance(req.get('only'), list) else None
+
+        def snap():
+            r = self.evaluate({'measures': names})
+            per = {}
+            for m in r['meshes']:
+                pos = m['positions']
+                per[m['object']] = {'positions': pos, 'verts': len(pos) // 3, 'tris': len(m['indices']) // 3}
+            return per, r['measures'], _hash_meshes(r['meshes'])
+
+        base, base_measures, base_hash = snap()
+        diag = {}
+        for name_, b in base.items():
+            p = b['positions']
+            if p:
+                ext = [max(p[k::3]) - min(p[k::3]) for k in range(3)]
+                diag[name_] = math.sqrt(sum(e * e for e in ext)) or 1.0
+        cands = []
+        for it in mod.node_group.interface.items_tree:
+            if getattr(it, 'item_type', '') != 'SOCKET' or it.in_out != 'INPUT' or not hasattr(it, 'default_value'):
+                continue
+            cur = _mod_get(mod, it.identifier)
+            if cur is None:
+                continue
+            cands.append({'id': 'input:%s' % it.name, 'kind': 'input-default', 'label': it.name, 'item': it, 'cur': _value(cur)})
+        on_path = _upstream_of_output(tree)
+        for n in tree.nodes:
+            if n.bl_idname in ('NodeGroupInput', 'NodeGroupOutput', 'NodeFrame', 'NodeReroute'):
+                continue
+            cands.append({'id': 'node:%s' % n.name, 'kind': 'node-mute', 'label': n.label or n.name, 'node': n, 'nodeType': n.bl_idname, 'onPath': n.name in on_path, 'wasMuted': bool(n.mute)})
+        for l in tree.links:
+            cands.append({'id': 'link:%s[%d]>%s[%d]' % (l.from_node.name, _index(l.from_node.outputs, l.from_socket), l.to_node.name, _index(l.to_node.inputs, l.to_socket)),
+                          'kind': 'link-mute', 'label': '%s.%s → %s.%s' % (l.from_node.name, l.from_socket.name, l.to_node.name, l.to_socket.name), 'link': l,
+                          'onPath': l.to_node.name in on_path or l.to_node.bl_idname == 'NodeGroupOutput', 'wasMuted': bool(l.is_muted)})
+        if only is not None:
+            cands = [c for c in cands if c['id'] in only]
+        results, truncated = [], False
+        for c in cands:
+            if len(results) >= limit or time.perf_counter() > budget:
+                truncated = True
+                break
+            entry = {'id': c['id'], 'kind': c['kind'], 'label': c['label']}
+            for k in ('nodeType', 'onPath'):
+                if k in c:
+                    entry[k] = c[k]
+            try:
+                if c['kind'] == 'input-default':
+                    it = c['item']
+                    cur = _mod_get(mod, it.identifier)
+                    dflt = it.default_value
+                    try:
+                        dflt = [float(v) for v in dflt]
+                        keep = [float(v) for v in cur]
+                    except TypeError:
+                        keep = cur
+                    entry['from'], entry['to'] = c['cur'], _value(it.default_value)
+                    if entry['from'] == entry['to']:
+                        entry['skipped'] = '이미 기본값'
+                        results.append(entry)
+                        continue
+                    _mod_set(mod, it.identifier, dflt)
+                    undo = lambda it=it, keep=keep: _mod_set(mod, it.identifier, keep)
+                elif c['kind'] == 'node-mute':
+                    if c['wasMuted']:
+                        entry['skipped'] = '이미 꺼진 노드'
+                        results.append(entry)
+                        continue
+                    c['node'].mute = True
+                    undo = lambda n=c['node']: setattr(n, 'mute', False)
+                else:
+                    if c['wasMuted']:
+                        entry['skipped'] = '이미 꺼진 연결'
+                        results.append(entry)
+                        continue
+                    c['link'].is_muted = True
+                    undo = lambda l=c['link']: setattr(l, 'is_muted', False)
+            except Exception as e:  # noqa: BLE001
+                entry['skipped'] = '끌 수 없음: %s' % e
+                results.append(entry)
+                continue
+            try:
+                obj.update_tag()
+                bpy.context.view_layer.update()
+                now, measures, h = snap()
+                effects, changed = [], h != base_hash
+                for name_, b in base.items():
+                    a = now.get(name_)
+                    if a is None:
+                        effects.append({'object': name_, 'gone': True})
+                        continue
+                    e = {'object': name_, 'vertsFrom': b['verts'], 'vertsTo': a['verts']}
+                    if a['verts'] == b['verts'] and b['verts'] > 0:
+                        pa, pb = a['positions'], b['positions']
+                        sq = mx = 0.0
+                        for k in range(0, len(pb), 3):
+                            d2 = (pa[k] - pb[k]) ** 2 + (pa[k + 1] - pb[k + 1]) ** 2 + (pa[k + 2] - pb[k + 2]) ** 2
+                            sq += d2
+                            if d2 > mx:
+                                mx = d2
+                        e['rms'] = round(math.sqrt(sq / b['verts']), 6)
+                        e['max'] = round(math.sqrt(mx), 6)
+                        e['rmsRel'] = round(e['rms'] / diag.get(name_, 1.0), 6)
+                    effects.append(e)
+                for name_ in now:
+                    if name_ not in base:
+                        effects.append({'object': name_, 'appeared': True})
+                entry['changed'] = changed
+                entry['effects'] = effects
+                entry['measures'] = measures
+            finally:
+                undo()
+                obj.update_tag()
+                bpy.context.view_layer.update()
+            results.append(entry)
+        _per, _m, after_hash = snap()
+        return {'ref': {'object': obj.name, 'modifier': mod.name, 'group': tree.name}, 'base': {'measures': base_measures, 'hash': base_hash},
+                'results': results, 'restored': after_hash == base_hash, **({'truncated': True} if truncated else {})}
 
     # ---------- render
     def render(self, req):
@@ -423,11 +672,11 @@ class Sidecar:
             if not isinstance(rid, int) or isinstance(rid, bool):
                 raise Fail('bad-request', 'id 없음')
             self._check_gen(req, kind)
-            fn = {'open': self.open, 'read': self.read, 'edit': self.edit, 'evaluate': self.evaluate, 'render': self.render,
+            fn = {'open': self.open, 'read': self.read, 'edit': self.edit, 'evaluate': self.evaluate, 'render': self.render, 'trace': self.trace,
                   'save': self.save, 'ping': lambda _r: {'type': 'done', 'note': 'pong %s %s' % (VERSION, bpy.app.version_string)}}.get(kind)
             if fn is None:
                 raise Fail('bad-request', '모르는 요청: %s' % kind)
-            if kind in ('read', 'edit', 'evaluate', 'render', 'save') and self.opened is None and kind != 'ping':
+            if kind in ('read', 'edit', 'evaluate', 'render', 'save', 'trace') and self.opened is None and kind != 'ping':
                 raise Fail('bad-request', '먼저 open')
             body = fn(req)
             return dict(id=rid, gen=gen, ok=True, **body)
@@ -527,6 +776,79 @@ def _measure(name, m, obj):
         i = 'xyz'.index(name[-1])
         return round(float(obj.matrix_world.translation[i]), 6)
     return None
+
+
+def _cameras(scene):
+    out = []
+    for o in scene.objects:
+        if o.type != 'CAMERA' or o.data is None:
+            continue
+        d = o.data
+        frame = d.view_frame(scene=scene)
+        out.append({'name': o.name, 'active': scene.camera == o, 'type': str(d.type), 'matrix': [round(float(o.matrix_world[i][j]), 6) for i in range(4) for j in range(4)],
+                    'frame': [[round(float(c), 6) for c in v] for v in frame]})
+        if len(out) >= 16:
+            break
+    return out
+
+
+def _hash_meshes(meshes):
+    import hashlib
+    h = hashlib.sha1()
+    for m in sorted(meshes, key=lambda x: x['object']):
+        h.update(m['object'].encode('utf-8'))
+        h.update(repr([round(v, 4) for v in m['positions']]).encode('ascii'))
+        h.update(repr(len(m['indices'])).encode('ascii'))
+    return h.hexdigest()
+
+
+def _upstream_of_output(tree):
+    seen, queue = set(), [n for n in tree.nodes if n.bl_idname == 'NodeGroupOutput']
+    while queue:
+        n = queue.pop()
+        for s in n.inputs:
+            for l in s.links:
+                if l.from_node.name not in seen:
+                    seen.add(l.from_node.name)
+                    queue.append(l.from_node)
+    return seen
+
+
+def _id_refs(mod):
+    out = []
+    if mod.type == 'NODES' and mod.node_group is not None:
+        for it in mod.node_group.interface.items_tree:
+            if getattr(it, 'item_type', '') != 'SOCKET' or it.in_out != 'INPUT':
+                continue
+            v = None
+            props = getattr(mod, 'properties', None)
+            ins = getattr(props, 'inputs', None) if props is not None else None
+            if ins is not None and hasattr(ins, it.identifier):
+                v = getattr(getattr(ins, it.identifier), 'value', None)
+            else:
+                try:
+                    v = mod[it.identifier]
+                except (KeyError, TypeError):
+                    v = None
+            if isinstance(v, bpy.types.ID):
+                out.append({'name': v.name, 'idType': v.bl_rna.identifier, 'via': '그룹 입력 %s' % it.name})
+        for tname, t in _reachable(mod.node_group).items():
+            for n in t.nodes:
+                for s in n.inputs:
+                    v = getattr(s, 'default_value', None)
+                    if isinstance(v, bpy.types.ID) and not s.is_linked:
+                        out.append({'name': v.name, 'idType': v.bl_rna.identifier, 'via': '%s 안 노드 %s의 %s' % (tname, n.name, s.name)})
+    else:
+        for prop in mod.bl_rna.properties:
+            if prop.type != 'POINTER' or prop.identifier in ('rna_type',):
+                continue
+            try:
+                v = getattr(mod, prop.identifier)
+            except Exception:  # noqa: BLE001
+                continue
+            if isinstance(v, bpy.types.ID):
+                out.append({'name': v.name, 'idType': v.bl_rna.identifier, 'via': prop.name or prop.identifier})
+    return out[:64]
 
 
 def _sha256(path):
