@@ -13,7 +13,7 @@ with 'CWJ ' (Blender itself prints other lines to stdout — the host reads only
 Requests: open (a managed copy) · read · edit (set-input / set-interface / link / unlink / set-transform + BLEND-ALL-01 structural ops in
 blender_struct_edit.py) · invert (exact inverses of structural edits, nothing changes) · state (MOMENT-01: whole
 editable scene state + hash, of the open scene or of another .blend the host names — read only) · evaluate (depsgraph meshes + measures)
-· render (one still) · save (the managed copy) · ping · trace (TRACE-01: object structure / camera pick / ablate). Every reply carries
+· render (one still) · save (the managed copy) · mcp (AI-MCP-01: Blender MCP socket on 127.0.0.1 + journal/revert, blender_mcp_socket.py) · ping · trace (TRACE-01: object structure / camera pick / ablate). Every reply carries
 the request's id and gen back. 'trace ablate' turns one input/node/link off at a time, measures the evaluated mesh, and puts it back
 inside the same request (the reply says restored: the scene hash after equals the hash before) — nothing is written to disk.
 
@@ -26,7 +26,8 @@ Safety:
 - Edits change only node socket values, modifier inputs and links of node trees reached from a Geometry Nodes modifier,
   and (set-transform) an object's location / rotation / scale; BLEND-ALL-01 adds nodes (whitelisted kinds), modifiers (whitelisted
   kinds), material slots, primitive objects the app added, visibility and parenting — each with an exact inverse (blender_struct_edit.py).
-- No code from requests is evaluated.
+- No code from requests is evaluated — except AI-MCP-01 execute_code (blender_mcp_socket.py: checked source, restricted builtins,
+  scene kept before each run so it can go back exactly); the socket listens only while the host asked.
 '''
 import json
 import math
@@ -40,6 +41,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import blender_bridge as bb  # reuse PK-16 read-only analysis (analyze_blend, _tree_entry, _gn_inputs, _plain)
+import blender_mcp_socket as ms  # AI-MCP-01: the installed Blender MCP drives this scene on 127.0.0.1 (only while the app asks)
 import blender_struct_edit as se  # BLEND-ALL-01: structural edits (node·modifier·material·object·hidden·parent) with exact inverses
 
 VERSION = 'blend-embed-1'
@@ -87,6 +89,9 @@ class Sidecar:
     def __init__(self):
         self.opened = None          # path of the managed copy that is open
         self.last_seq = {}          # work -> highest edit/open seq applied (older edits are refused as stale)
+        self.work = None            # AI-MCP-01: main-thread queue (set by main) — the MCP socket hands commands through it
+        self.mcp_sock = None
+        self.journal = None
         self._autoexec_off()
 
     # ---------- safety
@@ -772,6 +777,48 @@ class Sidecar:
                     pass
         return {'type': 'state', 'state': st, 'hash': _state_hash(st)}
 
+    # ---------- AI-MCP-01: Blender MCP on 127.0.0.1 (the app turns it on around an AI request)
+    def mcp(self, req):
+        action = req.get('action')
+        if self.journal is None:
+            self.journal = ms.McpJournal(bpy, _describe, _state_hash)
+        if action == 'start':
+            if self.work is None:
+                raise Fail('bad-request', 'MCP 소켓은 --stdio 실행에서만')
+            port = req.get('port', 9876)
+            if not isinstance(port, int) or isinstance(port, bool) or not 1024 <= port <= 65535:
+                raise Fail('bad-request', 'port는 1024~65535')
+            if self.mcp_sock is None:
+                self.mcp_sock = ms.McpSocket(self.work)
+            return {'type': 'mcp', **self.mcp_sock.start(port)}
+        if action == 'stop':
+            return {'type': 'mcp', **(self.mcp_sock.stop() if self.mcp_sock else {'listening': False})}
+        if action == 'status':
+            return {'type': 'mcp', **(self.mcp_sock.status() if self.mcp_sock else {'listening': False}), 'entries': self.journal.public()}
+        if action == 'log':
+            return {'type': 'mcp', 'entries': self.journal.public(), 'hash': self.journal.scene_hash()}
+        if action == 'revert':
+            eid = req.get('entry')
+            if not isinstance(eid, int) or isinstance(eid, bool):
+                raise Fail('bad-request', 'entry(번호)가 필요해요')
+            r = self.journal.revert(eid)
+            if r is None:
+                raise Fail('not-found', '그 기록이 없어요(이미 되돌렸거나 오래돼 지워짐): %s' % eid)
+            return {'type': 'mcp', **r}
+        if action == 'command':  # the same commands the socket serves, straight from the host (the app's own MCP proxy, no port)
+            cmd = req.get('command')
+            if not isinstance(cmd, dict):
+                raise Fail('bad-request', 'command {type, params}가 필요해요')
+            return {'type': 'mcp', 'answer': ms.run_command(bpy, self.journal, cmd)}
+        raise Fail('bad-request', 'mcp action은 start·stop·status·log·revert·command')
+
+    def mcp_from_socket(self, cmd):
+        if self.opened is None:
+            return {'status': 'error', 'message': '앱 안 Blender에 아직 열린 장면이 없어요(앱에서 3D 장면을 먼저 여세요)'}
+        if self.journal is None:
+            self.journal = ms.McpJournal(bpy, _describe, _state_hash)
+        return ms.run_command(bpy, self.journal, cmd)
+
     # ---------- loop
     def handle(self, req):
         rid, gen = req.get('id'), req.get('gen')
@@ -781,10 +828,10 @@ class Sidecar:
                 raise Fail('bad-request', 'id 없음')
             self._check_gen(req, kind)
             fn = {'open': self.open, 'read': self.read, 'edit': self.edit, 'evaluate': self.evaluate, 'render': self.render, 'trace': self.trace,
-                  'save': self.save, 'state': self.state, 'invert': self.invert, 'ping': lambda _r: {'type': 'done', 'note': 'pong %s %s' % (VERSION, bpy.app.version_string)}}.get(kind)
+                  'save': self.save, 'state': self.state, 'invert': self.invert, 'mcp': self.mcp, 'ping': lambda _r: {'type': 'done', 'note': 'pong %s %s' % (VERSION, bpy.app.version_string)}}.get(kind)
             if fn is None:
                 raise Fail('bad-request', '모르는 요청: %s' % kind)
-            if kind in ('read', 'edit', 'evaluate', 'render', 'save', 'trace', 'state', 'invert') and self.opened is None and kind != 'ping':
+            if (kind in ('read', 'edit', 'evaluate', 'render', 'save', 'trace', 'state', 'invert') or (kind == 'mcp' and req.get('action') in ('command', 'revert', 'log'))) and self.opened is None:
                 raise Fail('bad-request', '먼저 open')
             body = fn(req)
             return dict(id=rid, gen=gen, ok=True, **body)
@@ -1084,10 +1131,29 @@ _setup_struct()
 
 
 def main():
+    import queue
+    import threading
     car = Sidecar()
+    work = queue.Queue()
+    car.work = work  # AI-MCP-01: stdin lines and MCP socket commands share one queue — bpy stays on this thread, in order
+
+    def stdin_reader():
+        for raw in sys.stdin:
+            work.put(('line', raw, None))
+        work.put(('eof', None, None))
+    threading.Thread(target=stdin_reader, daemon=True).start()
     _out({'id': 0, 'gen': {'work': '', 'seq': 0}, 'ok': True, 'type': 'done', 'note': 'ready %s %s' % (VERSION, bpy.app.version_string)})
-    for line in sys.stdin:
-        line = line.strip()
+    while True:
+        kind, payload, reply = work.get()
+        if kind == 'eof':
+            break
+        if kind == 'mcp':
+            try:
+                reply.put_nowait(car.mcp_from_socket(payload))
+            except Exception as e:  # noqa: BLE001 - one command never kills the sidecar
+                reply.put_nowait({'status': 'error', 'message': '%s: %s' % (type(e).__name__, e)})
+            continue
+        line = payload.strip()
         if not line:
             continue
         if len(line) > MAX_LINE:
@@ -1104,6 +1170,10 @@ def main():
         if req.get('type') == 'quit':
             break
         _out(car.handle(req))
+    if car.mcp_sock is not None:
+        car.mcp_sock.stop()
+    if car.journal is not None:
+        car.journal.dispose()
 
 
 if __name__ == '__main__' or (getattr(bpy.app, 'background', False) and '--stdio' in sys.argv):

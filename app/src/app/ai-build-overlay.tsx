@@ -7,6 +7,8 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import type { DocumentStore } from '../model/history.ts'
 import { aiBuild, PHASE_TEXT } from './ai-build-progress.ts'
+import { AIMcpLine } from './ai-mcp-line.tsx'
+import { undoMcpToo } from './ai-mcp-report.ts'
 import './ai-build-overlay.css'
 
 const secs = (ms: number) => `${Math.max(0, Math.round(ms / 1000))}초`
@@ -32,9 +34,10 @@ export function AIBuildOverlay({ store }: { store: DocumentStore }) {
       <h2>{s.ai}가 지은 작품을 화면에 띄웠어요{s.stopped ? ' (멈춘 때까지의 답)' : ''}</h2>
       <p>{s.summary}</p>
       <p className="muted">{s.calls}번 물음 · {secs(s.ms)}{s.problems.length ? ` · 남은 문제: ${s.problems.slice(0, 3).join(' · ')}` : ''}</p>
+      <AIMcpLine when={s.revision} />
       <div className="ai-build-actions">
         <button className="primary" onClick={() => { toStructure(); aiBuild.close() }}>구조에서 고치기</button>
-        {revision === s.revision && store.getSnapshot().canUndo && <button onClick={() => { store.undo(); aiBuild.close() }}>실행 취소(빈 작품으로)</button>}
+        {revision === s.revision && store.getSnapshot().canUndo && <button onClick={() => { store.undo(); void undoMcpToo(); aiBuild.close() }}>실행 취소(빈 작품으로)</button>}
         <button onClick={() => aiBuild.close()}>닫기</button>
       </div>
     </>}
@@ -42,6 +45,7 @@ export function AIBuildOverlay({ store }: { store: DocumentStore }) {
       <h2>{s.stopped ? '멈췄어요 — 띄울 답이 없어요' : `${s.ai}의 답을 띄우지 못했어요`}</h2>
       <p role="alert">{s.reason}</p>
       <p className="muted">{s.calls}번 물음 · {secs(s.ms)} · 작품은 그대로예요(빈 작품).</p>
+      <AIMcpLine when={s.ms} />
       <div className="ai-build-actions"><button onClick={() => aiBuild.close()}>닫기</button></div>
     </>}
   </section>

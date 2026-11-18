@@ -204,4 +204,13 @@ function stopMcp() {
   for (const t of Object.values(MCP_TARGETS)) { try { t.bridge().command({ v: 1, mcp: 'stop' }); } catch { /* not connected */ } }
 }
 
-module.exports = { mcpBuild, mcpUndo, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze };
+// AI-MCP-01: AI 부름의 MCP 다리(desktop/ai-mcp.cjs)가 같은 허브와 같은 '그 프로그램 안 MCP 켜기'를 씀 — 정책은 ai-mcp.cjs가
+const hubRequest = (body, ms) => theHub().request(body, ms);
+async function mcpEnsure(target) {
+  const t = MCP_TARGETS[target];
+  if (!t) return { ok: false, detail: `${target} MCP는 아직 이어지지 않았어요` };
+  const on = await t.bridge().request({ v: 1, mcp: 'start' }, 8000);
+  if (on.status === 'not-connected') return { ok: false, detail: `${t.name}가 앱에 이어져 있지 않아요(${t.name} 켜기)` };
+  return { ok: true };
+}
+module.exports = { hubRequest, mcpEnsure, mcpBuild, mcpUndo, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze };
