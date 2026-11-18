@@ -1,0 +1,470 @@
+{
+ "task": "PHYS-TO-MAX-01",
+ "reference": "Max 쪽 값은 지은 .maxpat을 다시 파싱해 gen~ 상자를 선 따라 돈 Max 뜻 모형(simulateGenMaxpat)이다 — 실제 Max 실행에서 잰 것이 아님(RECONSTRUCTED). Blender 쪽은 진짜 Blender가 프레임을 차례로 밟아 계산한 메시 높이.",
+ "blender": "5.3.0",
+ "frames": 240,
+ "scenesMadeBy": "integrations/blender-embed/phys_scenes.py(개발 에이전트가 손으로 적은 장면) → gn_sim_read.py read/run(진짜 bpy)",
+ "summary": {
+  "scenes": 12,
+  "moved": 7,
+  "refused": 5,
+  "asExpected": 12,
+  "runs": 9,
+  "maxBlenderVsMax": 0.00000148,
+  "maxBlenderVsMaxRel": 0.000001491,
+  "maxEqVsMax": 0,
+  "allMove": true
+ },
+ "cases": [
+  {
+   "name": "spring",
+   "moved": true,
+   "asExpected": true,
+   "states": [
+    "p",
+    "v"
+   ],
+   "uses": {
+    "dt": true,
+    "frame": false,
+    "x": false
+   },
+   "blenderNodes": 7,
+   "genBoxes": 13,
+   "equations": [
+    "p[n] = (p[n−1] + ((v[n−1] + (((p[n−1] · -9) − (v[n−1] · 0.4)) · dt)) · dt))   (p[−1] = 1)",
+    "v[n] = (v[n−1] + (((p[n−1] · -9) − (v[n−1] · 0.4)) · dt))   (v[−1] = 0)",
+    "out[n] = p[n]",
+    "dt = n가 0이면 0, 아니면 1/24"
+   ],
+   "kept": [
+    "상태 2개와 처음 값(p=1, v=0) → history 상자",
+    "식의 노드 연결 모양(공유 노드는 한 상자로) — gen 상자 13개",
+    "계수·상수의 숫자",
+    "Delta Time(첫 프레임 0, 그다음 1/24) → [elapsed]→[> 0]→[* 1/fps]"
+   ],
+   "lost": [
+    "걸음의 때: Blender는 프레임마다 한 걸음, gen~은 샘플마다 한 걸음 — Max에서 들으면 물리 시간이 샘플 속도로 빨라진다(dt는 상수로 남음 — 프레임 속도로 보려면 바깥에서 걸음을 늦춰야 함)",
+    "도형: Blender 쪽은 이 값으로 메시를 올리는데, Max 쪽은 값(신호)만 나간다",
+    "수의 정밀도: Blender는 한 자리 실수(float32), gen~은 64비트 실수 — 걸음이 쌓이면 아주 작은 차가 늘 수 있음. 상수는 같은 float32가 되는 가장 짧은 십진수로 적음(0.4000000059604645 → 0.4)",
+    "Simulation Zone의 캐시·건너뛰기(Skip)·프레임을 건너뛸 때의 다시 계산은 옮기지 않음"
+   ],
+   "runs": [
+    {
+     "x": null,
+     "frames": 240,
+     "peak": 1,
+     "blenderVsMax": 2.053e-7,
+     "blenderVsMaxRel": 2.053e-7,
+     "eqVsMax": 0,
+     "blenderVsEq": 2.053e-7,
+     "head": [
+      1,
+      0.984375,
+      0.9536296,
+      0.9084961,
+      0.8499196,
+      0.7790393
+     ],
+     "moves": true
+    }
+   ]
+  },
+  {
+   "name": "fall",
+   "moved": true,
+   "asExpected": true,
+   "states": [
+    "h",
+    "v"
+   ],
+   "uses": {
+    "dt": true,
+    "frame": false,
+    "x": false
+   },
+   "blenderNodes": 4,
+   "genBoxes": 13,
+   "equations": [
+    "h[n] = max((((v[n−1] · -0.3 + -9.81) · dt + v[n−1]) · dt + h[n−1]), 0)   (h[−1] = 2)",
+    "v[n] = ((v[n−1] · -0.3 + -9.81) · dt + v[n−1])   (v[−1] = 0)",
+    "out[n] = h[n]",
+    "dt = n가 0이면 0, 아니면 1/30"
+   ],
+   "kept": [
+    "상태 2개와 처음 값(h=2, v=0) → history 상자",
+    "식의 노드 연결 모양(공유 노드는 한 상자로) — gen 상자 13개",
+    "계수·상수의 숫자",
+    "Delta Time(첫 프레임 0, 그다음 1/30) → [elapsed]→[> 0]→[* 1/fps]"
+   ],
+   "lost": [
+    "걸음의 때: Blender는 프레임마다 한 걸음, gen~은 샘플마다 한 걸음 — Max에서 들으면 물리 시간이 샘플 속도로 빨라진다(dt는 상수로 남음 — 프레임 속도로 보려면 바깥에서 걸음을 늦춰야 함)",
+    "도형: Blender 쪽은 이 값으로 메시를 올리는데, Max 쪽은 값(신호)만 나간다",
+    "수의 정밀도: Blender는 한 자리 실수(float32), gen~은 64비트 실수 — 걸음이 쌓이면 아주 작은 차가 늘 수 있음. 상수는 같은 float32가 되는 가장 짧은 십진수로 적음(0.4000000059604645 → 0.4)",
+    "Simulation Zone의 캐시·건너뛰기(Skip)·프레임을 건너뛸 때의 다시 계산은 옮기지 않음"
+   ],
+   "runs": [
+    {
+     "x": null,
+     "frames": 240,
+     "peak": 2,
+     "blenderVsMax": 2.213e-7,
+     "blenderVsMaxRel": 1.107e-7,
+     "eqVsMax": 0,
+     "blenderVsEq": 2.213e-7,
+     "head": [
+      2,
+      1.9891,
+      1.967409,
+      1.935035,
+      1.892084,
+      1.838664
+     ],
+     "moves": true
+    }
+   ]
+  },
+  {
+   "name": "pendulum",
+   "moved": true,
+   "asExpected": true,
+   "states": [
+    "theta",
+    "w"
+   ],
+   "uses": {
+    "dt": true,
+    "frame": false,
+    "x": false
+   },
+   "blenderNodes": 9,
+   "genBoxes": 15,
+   "equations": [
+    "theta[n] = (theta[n−1] + ((w[n−1] − ((6.54 · sin(theta[n−1])) · dt)) · dt))   (theta[−1] = 1.2)",
+    "w[n] = (w[n−1] − ((6.54 · sin(theta[n−1])) · dt))   (w[−1] = 0)",
+    "out[n] = (cos(theta[n]) · -1.5)",
+    "dt = n가 0이면 0, 아니면 1/24"
+   ],
+   "kept": [
+    "상태 2개와 처음 값(theta=1.2, w=0) → history 상자",
+    "식의 노드 연결 모양(공유 노드는 한 상자로) — gen 상자 15개",
+    "계수·상수의 숫자",
+    "Delta Time(첫 프레임 0, 그다음 1/24) → [elapsed]→[> 0]→[* 1/fps]"
+   ],
+   "lost": [
+    "걸음의 때: Blender는 프레임마다 한 걸음, gen~은 샘플마다 한 걸음 — Max에서 들으면 물리 시간이 샘플 속도로 빨라진다(dt는 상수로 남음 — 프레임 속도로 보려면 바깥에서 걸음을 늦춰야 함)",
+    "도형: Blender 쪽은 이 값으로 메시를 올리는데, Max 쪽은 값(신호)만 나간다",
+    "수의 정밀도: Blender는 한 자리 실수(float32), gen~은 64비트 실수 — 걸음이 쌓이면 아주 작은 차가 늘 수 있음. 상수는 같은 float32가 되는 가장 짧은 십진수로 적음(0.4000000059604645 → 0.4)",
+    "Simulation Zone의 캐시·건너뛰기(Skip)·프레임을 건너뛸 때의 다시 계산은 옮기지 않음"
+   ],
+   "runs": [
+    {
+     "x": null,
+     "frames": 240,
+     "peak": 1.49996,
+     "blenderVsMax": 0.00000148,
+     "blenderVsMaxRel": 9.866e-7,
+     "eqVsMax": 0,
+     "blenderVsEq": 0.00000148,
+     "head": [
+      -0.5435365,
+      -0.5583009,
+      -0.5875793,
+      -0.6308467,
+      -0.6872565,
+      -0.7555774
+     ],
+     "moves": true
+    }
+   ]
+  },
+  {
+   "name": "driven",
+   "moved": true,
+   "asExpected": true,
+   "states": [
+    "p",
+    "v"
+   ],
+   "uses": {
+    "dt": false,
+    "frame": true,
+    "x": true
+   },
+   "blenderNodes": 12,
+   "genBoxes": 18,
+   "equations": [
+    "p[n] = (p[n−1] + ((v[n−1] + (((((sin((frame · 0.3)) · 2) + x) − (p[n−1] · 4)) − (v[n−1] · 0.8)) / 24)) / 24))   (p[−1] = 0)",
+    "v[n] = (v[n−1] + (((((sin((frame · 0.3)) · 2) + x) − (p[n−1] · 4)) − (v[n−1] · 0.8)) / 24))   (v[−1] = 0)",
+    "out[n] = p[n]"
+   ],
+   "kept": [
+    "상태 2개와 처음 값(p=0, v=0) → history 상자",
+    "식의 노드 연결 모양(공유 노드는 한 상자로) — gen 상자 18개",
+    "계수·상수의 숫자",
+    "장면 프레임 번호 → [elapsed]→[+ 1]",
+    "그룹 입력 x → [in 1](맨 위 flonum → sig~)"
+   ],
+   "lost": [
+    "걸음의 때: Blender는 프레임마다 한 걸음, gen~은 샘플마다 한 걸음 — Max에서 들으면 물리 시간이 샘플 속도로 빨라진다(dt는 상수로 남음 — 프레임 속도로 보려면 바깥에서 걸음을 늦춰야 함)",
+    "도형: Blender 쪽은 이 값으로 메시를 올리는데, Max 쪽은 값(신호)만 나간다",
+    "수의 정밀도: Blender는 한 자리 실수(float32), gen~은 64비트 실수 — 걸음이 쌓이면 아주 작은 차가 늘 수 있음. 상수는 같은 float32가 되는 가장 짧은 십진수로 적음(0.4000000059604645 → 0.4)",
+    "Simulation Zone의 캐시·건너뛰기(Skip)·프레임을 건너뛸 때의 다시 계산은 옮기지 않음"
+   ],
+   "runs": [
+    {
+     "x": 0,
+     "frames": 240,
+     "peak": 0.155782,
+     "blenderVsMax": 2.323e-7,
+     "blenderVsMaxRel": 0.000001491,
+     "eqVsMax": 0,
+     "blenderVsEq": 2.323e-7,
+     "head": [
+      0.001026112,
+      0.003971458,
+      0.009510932,
+      0.01803596,
+      0.02961509,
+      0.043984
+     ],
+     "moves": true
+    },
+    {
+     "x": 0.3,
+     "frames": 240,
+     "peak": 0.202531,
+     "blenderVsMax": 2.178e-7,
+     "blenderVsMaxRel": 0.000001075,
+     "eqVsMax": 0,
+     "blenderVsEq": 2.178e-7,
+     "head": [
+      0.001546945,
+      0.005512981,
+      0.01254925,
+      0.02302091,
+      0.036968,
+      0.05409572
+     ],
+     "moves": true
+    },
+    {
+     "x": -0.5,
+     "frames": 240,
+     "peak": 0.266503,
+     "blenderVsMax": 2.291e-7,
+     "blenderVsMaxRel": 8.597e-7,
+     "eqVsMax": 0,
+     "blenderVsEq": 2.291e-7,
+     "head": [
+      0.0001580563,
+      0.001402255,
+      0.004447073,
+      0.009727705,
+      0.01736023,
+      0.02713114
+     ],
+     "moves": true
+    }
+   ]
+  },
+  {
+   "name": "coupled",
+   "moved": true,
+   "asExpected": true,
+   "states": [
+    "a",
+    "va",
+    "b",
+    "vb"
+   ],
+   "uses": {
+    "dt": true,
+    "frame": false,
+    "x": false
+   },
+   "blenderNodes": 16,
+   "genBoxes": 24,
+   "equations": [
+    "a[n] = (a[n−1] + ((va[n−1] + (((a[n−1] · -6) + ((b[n−1] − a[n−1]) · 2.5)) · dt)) · dt))   (a[−1] = 1)",
+    "va[n] = (va[n−1] + (((a[n−1] · -6) + ((b[n−1] − a[n−1]) · 2.5)) · dt))   (va[−1] = 0)",
+    "b[n] = (b[n−1] + ((vb[n−1] + (((b[n−1] · -6) − ((b[n−1] − a[n−1]) · 2.5)) · dt)) · dt))   (b[−1] = 0)",
+    "vb[n] = (vb[n−1] + (((b[n−1] · -6) − ((b[n−1] − a[n−1]) · 2.5)) · dt))   (vb[−1] = 0)",
+    "out[n] = (a[n] − b[n])",
+    "dt = n가 0이면 0, 아니면 1/24"
+   ],
+   "kept": [
+    "상태 4개와 처음 값(a=1, va=0, b=0, vb=0) → history 상자",
+    "식의 노드 연결 모양(공유 노드는 한 상자로) — gen 상자 24개",
+    "계수·상수의 숫자",
+    "Delta Time(첫 프레임 0, 그다음 1/24) → [elapsed]→[> 0]→[* 1/fps]"
+   ],
+   "lost": [
+    "걸음의 때: Blender는 프레임마다 한 걸음, gen~은 샘플마다 한 걸음 — Max에서 들으면 물리 시간이 샘플 속도로 빨라진다(dt는 상수로 남음 — 프레임 속도로 보려면 바깥에서 걸음을 늦춰야 함)",
+    "도형: Blender 쪽은 이 값으로 메시를 올리는데, Max 쪽은 값(신호)만 나간다",
+    "수의 정밀도: Blender는 한 자리 실수(float32), gen~은 64비트 실수 — 걸음이 쌓이면 아주 작은 차가 늘 수 있음. 상수는 같은 float32가 되는 가장 짧은 십진수로 적음(0.4000000059604645 → 0.4)",
+    "Simulation Zone의 캐시·건너뛰기(Skip)·프레임을 건너뛸 때의 다시 계산은 옮기지 않음"
+   ],
+   "runs": [
+    {
+     "x": null,
+     "frames": 240,
+     "peak": 1.00236,
+     "blenderVsMax": 0.000001022,
+     "blenderVsMaxRel": 0.000001019,
+     "eqVsMax": 0,
+     "blenderVsEq": 0.000001022,
+     "head": [
+      1,
+      0.9809028,
+      0.9430731,
+      0.8872333,
+      0.8144498,
+      0.7261125
+     ],
+     "moves": true
+    }
+   ]
+  },
+  {
+   "name": "leaky",
+   "moved": true,
+   "asExpected": true,
+   "states": [
+    "y"
+   ],
+   "uses": {
+    "dt": false,
+    "frame": true,
+    "x": false
+   },
+   "blenderNodes": 4,
+   "genBoxes": 13,
+   "equations": [
+    "y[n] = clamp01(y[n−1] · 0.92 + ((mod(frame, 12) < 1) · 0.2))   (y[−1] = 0)",
+    "out[n] = y[n]"
+   ],
+   "kept": [
+    "상태 1개와 처음 값(y=0) → history 상자",
+    "식의 노드 연결 모양(공유 노드는 한 상자로) — gen 상자 13개",
+    "계수·상수의 숫자",
+    "장면 프레임 번호 → [elapsed]→[+ 1]"
+   ],
+   "lost": [
+    "걸음의 때: Blender는 프레임마다 한 걸음, gen~은 샘플마다 한 걸음 — Max에서 들으면 물리 시간이 샘플 속도로 빨라진다(dt는 상수로 남음 — 프레임 속도로 보려면 바깥에서 걸음을 늦춰야 함)",
+    "도형: Blender 쪽은 이 값으로 메시를 올리는데, Max 쪽은 값(신호)만 나간다",
+    "수의 정밀도: Blender는 한 자리 실수(float32), gen~은 64비트 실수 — 걸음이 쌓이면 아주 작은 차가 늘 수 있음. 상수는 같은 float32가 되는 가장 짧은 십진수로 적음(0.4000000059604645 → 0.4)",
+    "Simulation Zone의 캐시·건너뛰기(Skip)·프레임을 건너뛸 때의 다시 계산은 옮기지 않음"
+   ],
+   "runs": [
+    {
+     "x": null,
+     "frames": 240,
+     "peak": 0.316289,
+     "blenderVsMax": 6.75e-8,
+     "blenderVsMaxRel": 2.134e-7,
+     "eqVsMax": 0,
+     "blenderVsEq": 6.75e-8,
+     "head": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "moves": true
+    }
+   ]
+  },
+  {
+   "name": "routed",
+   "moved": true,
+   "asExpected": true,
+   "states": [
+    "p",
+    "v"
+   ],
+   "uses": {
+    "dt": true,
+    "frame": false,
+    "x": false
+   },
+   "blenderNodes": 9,
+   "genBoxes": 13,
+   "equations": [
+    "p[n] = (p[n−1] + ((v[n−1] + (((p[n−1] · -16) − (v[n−1] · 1.2)) · dt)) · dt))   (p[−1] = 0.5)",
+    "v[n] = (v[n−1] + (((p[n−1] · -16) − (v[n−1] · 1.2)) · dt))   (v[−1] = 0)",
+    "out[n] = p[n]",
+    "dt = n가 0이면 0, 아니면 1/24"
+   ],
+   "kept": [
+    "상태 2개와 처음 값(p=0.5, v=0) → history 상자",
+    "식의 노드 연결 모양(공유 노드는 한 상자로) — gen 상자 13개",
+    "계수·상수의 숫자",
+    "Delta Time(첫 프레임 0, 그다음 1/24) → [elapsed]→[> 0]→[* 1/fps]"
+   ],
+   "lost": [
+    "걸음의 때: Blender는 프레임마다 한 걸음, gen~은 샘플마다 한 걸음 — Max에서 들으면 물리 시간이 샘플 속도로 빨라진다(dt는 상수로 남음 — 프레임 속도로 보려면 바깥에서 걸음을 늦춰야 함)",
+    "도형: Blender 쪽은 이 값으로 메시를 올리는데, Max 쪽은 값(신호)만 나간다",
+    "수의 정밀도: Blender는 한 자리 실수(float32), gen~은 64비트 실수 — 걸음이 쌓이면 아주 작은 차가 늘 수 있음. 상수는 같은 float32가 되는 가장 짧은 십진수로 적음(0.4000000059604645 → 0.4)",
+    "Simulation Zone의 캐시·건너뛰기(Skip)·프레임을 건너뛸 때의 다시 계산은 옮기지 않음"
+   ],
+   "runs": [
+    {
+     "x": null,
+     "frames": 240,
+     "peak": 0.5,
+     "blenderVsMax": 4.209e-8,
+     "blenderVsMaxRel": 8.417e-8,
+     "eqVsMax": 0,
+     "blenderVsEq": 4.209e-8,
+     "head": [
+      0.5,
+      0.4861111,
+      0.4594136,
+      0.4212894,
+      0.373369,
+      0.3174733
+     ],
+     "moves": true
+    }
+   ]
+  },
+  {
+   "name": "cloth",
+   "moved": false,
+   "why": "cloth — Cloth 모디파이어: 풀이가 Blender 안에 있고 파일에는 설정·캐시만 있어요. 식으로 읽을 수 없어 옮기지 않아요(Geometry Nodes Simulation Zone으로 적은 물리만 옮겨요)",
+   "at": "Cloth",
+   "asExpected": true
+  },
+  {
+   "name": "rigid",
+   "moved": false,
+   "why": "rigid — 리지드바디: 충돌·마찰 풀이가 Blender 물리 엔진 안에 있고 파일에는 설정 값만 있어요. 식으로 읽을 수 없어 옮기지 않아요",
+   "at": "rigid",
+   "asExpected": true
+  },
+  {
+   "name": "per_point",
+   "moved": false,
+   "why": "구간 안에서 도형(Geometry)이 바뀌어요 — 점마다 다른 물리라 한 줄 신호로 옮기지 않아요",
+   "at": "Set Position",
+   "asExpected": true
+  },
+  {
+   "name": "vector_state",
+   "moved": false,
+   "why": "상태 vel이(가) 벡터 칸이에요 — 실수 칸만 한 줄 신호로 옮겨요(벡터는 성분마다 나눠 적으면 옮겨요)",
+   "at": "Simulation Output",
+   "asExpected": true
+  },
+  {
+   "name": "random_kick",
+   "moved": false,
+   "why": "Random Value(FunctionNodeRandomValue) — 점마다 다른 값(필드)이거나 무작위 값이에요. 한 줄 신호 식으로 옮기지 않아요",
+   "at": "Random Value",
+   "asExpected": true
+  }
+ ]
+}

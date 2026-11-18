@@ -1,6 +1,12 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## PHYS-TO-MAX-01(Blender 물리 관계 → Max 신호 구조) — 실측 기록 · 독립 검토 전 (11-18 저녁 · 가지 `claude/r5-phys-b`)
+- 한 일: Blender Geometry Nodes Simulation Zone의 물리(상태 칸마다 다음 값의 식)를 `integrations/blender-embed/gn_sim_read.py read`(스크립트 안 돌림)로 꺼내 `app/src/loop/phys-to-max.ts` readSimPhysics가 상태 방정식으로 읽고, systemToMaxpat이 새 .maxpat(`[gen~]` 안 상태마다 `history` + 노드마다 gen 연산 상자, Delta Time = `[elapsed]→[> 0]→[* 1/fps]`)을 짓는다. 기준은 지은 글을 다시 파싱해 gen 상자를 선 따라 도는 Max 뜻 모형(simulateGenMaxpat — 실제 Max 실행 아님).
+- 측정(`docs/working/evidence/PHYS2MAX-20261118/`): 새로 만든 장면 12개(`phys_scenes.py`) — 옮김 7(스프링·낙하+바닥·진자·흔드는 진동자 x 3값·두 질량·새는 적분기·Value/Reroute 스프링) 9판 240프레임 진짜 Blender 5.3.0 ↔ Max 뜻 모형 최대 차 1.48e-6 · 거절 5/5 미리 적은 이유(Cloth 모디파이어·리지드바디·점마다 다른 물리·벡터 상태·무작위).
+- 시험: 단위 `src/loop/phys-to-max.test.ts` 6 · `tools/phys2max-measure.test.ts` 1 · Python(실제 bpy) `integrations/tests/test_phys_scenes_read.py` 4 · 타입 0 · lint 새 경고 0. 전체 `npm run check`는 메인 합칠 때.
+- 한계: 화면 버튼 없음(도구 길) · 실제 Max 대조·사람이 만든 실제 파일은 남음 · 받는 꼴은 수학 노드로 적은 Simulation Zone 하나. ASSUMPTION: gen 연산 뜻 해석 · 한 샘플 = 한 프레임.
+
 ## MAX-FEEDBACK-01(Max 되먹임 고리 → 그림·3D 구조) — 실측 기록 · 독립 검토 전 (11-18 낮 · 가지 `claude/n-maxfb-e`)
 - 한 일: `.maxpat`의 되먹임 고리(기존 findLoops)를 점화식으로 읽어(`app/src/loop/max-feedback.ts` readFeedback — 신호: tapin~/tapout~ 한 탭 + `*~ 수`·`+~`·`-~`·`clip~` 한 줄 고리 · 제어: `f`/`i` ↔ `[+ 수]`/`[* 수]`) ① 작품의 보통 구조(입력 식 → 되먹임 식 노드 → 식 그림 → 결과 그림 레이어 · `max-feedback-project.ts` · 명령 한 묶음) ② Blender Simulation Zone spec(`integrations/blender-embed/gn_feedback_from_spec.py`가 진짜 bpy로 새 .blend를 짓고 프레임마다 평가)으로 옮김. 받는 꼴이 아니면 이유와 함께 거절(비슷한 식으로 바꾸지 않음).
 - 화면: 구조 보기 "Max 파일" 탭의 원리 지도 아래 "되먹임 고리 옮기기"(`app/src/app/max-feedback-moves.tsx`) — 읽은 점화식 · 그대로인 것/잃는 것 · "그림 구조로 작품에 넣기"(실행 취소 한 번) · "Blender용 Simulation Zone(spec) 내려받기". ASSUMPTION(승인 전): 칸의 자리·낱말 · 기본 입력 식(2초마다 두드림) · 기본 그림 식 · 지연 ms → 30장/초 프레임 반올림 · 곱하기 고리의 처음 값을 식에서 "아직 0이면 처음 값에서"로.
