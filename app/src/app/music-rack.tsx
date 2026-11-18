@@ -25,6 +25,8 @@ import { musicTransport, newMusicId, type MusicApi } from './music-shared.ts'
 import './music-rack.css'
 
 const HP = 18 // 1hp = 18px(확대 1일 때)
+/** RACK-SEE-01(사용자 11-18 23:06 "다 잘려 있고 … 볼 수가 없는 게 제일 크거든"): hp 폭만으로는 단추·숫자 칸·단자 이름이 잘림(3hp = 54px) → 모듈은 이 폭보다 좁지 않게(내용이 다 보이는 폭) */
+export const PANEL_MIN = 184
 const JACK_COLOR: Record<PortKind, string> = { audio: '#2bb3a6', cv: '#4a8fe0', pitch: '#9a6be0', gate: '#e0a13a', clock: '#e06ba8' }
 const JACK_MARK: Record<PortKind, string> = { audio: '∿', cv: '~', pitch: '♪', gate: '▮', clock: '◷' }
 const CABLE_COLOR: Record<PortKind, string> = { audio: '#e0483e', cv: '#3fbf5f', pitch: '#e8cf3a', gate: '#4a8fe0', clock: '#4a8fe0' }
@@ -170,8 +172,9 @@ export function RackView({ api, store, track, onClose }: { api: MusicApi; store:
   const cablePath = (c: RackCable) => {
     const a = pos(jk(c.from.m, 'out', c.from.p)), b = pos(jk(c.to.m, 'in', c.to.p))
     if (!a || !b) return null
-    const sag = Math.min(120, 30 + Math.abs(a.x - b.x) * 0.15)
-    return `M${a.x},${a.y} C${a.x},${a.y + sag} ${b.x},${b.y + sag} ${b.x},${b.y}`
+    // RACK-SEE-01: 아래로 처지는 곡선 · 거의 같은 세로줄이면 옆으로 휘어 단자 이름 줄을 덮지 않게
+    const sag = Math.min(120, 30 + Math.abs(a.x - b.x) * 0.15), side = Math.abs(a.x - b.x) < 60 ? 46 : 0
+    return `M${a.x},${a.y} C${a.x + side},${a.y + sag} ${b.x + side},${b.y + sag} ${b.x},${b.y}`
   }
   const dragPath = () => {
     if (!drag) return null
@@ -226,7 +229,7 @@ export function RackView({ api, store, track, onClose }: { api: MusicApi; store:
               const k = kindOf(c.from.m, 'out', c.from.p)
               return <g key={c.id} className="rack-cable" data-cable={c.id} data-sel={selCable === c.id || undefined}>
                 <path d={d} className="rack-cable-hit" onPointerDown={(e) => { e.stopPropagation(); setSelCable(c.id) }} />
-                <path d={d} stroke={CABLE_COLOR[k]} strokeWidth={selCable === c.id ? 5 : 3} fill="none" opacity={0.85} />
+                <path d={d} stroke={CABLE_COLOR[k]} strokeWidth={selCable === c.id ? 5 : 3} fill="none" opacity={selCable === c.id ? 0.95 : 0.6} />
               </g>
             })}
             {drag && <path d={dragPath() ?? ''} stroke="#fff" strokeDasharray="6 4" strokeWidth={2} fill="none" />}
@@ -268,12 +271,12 @@ function Panel({ m, d, rack, track, api, jacks, onJackDown, onJackKey, onJackHov
         style={{ borderColor: JACK_COLOR[p.kind] }} aria-label={`${d.label} ${p.label} ${side === 'in' ? '입력' : '출력'}${n ? ` · 케이블 ${n}` : src?.kind === 'bus' ? ' · 버스' : ''}`}
         onPointerDown={(e) => onJackDown(e, m.id, side, p.id)} onKeyDown={(e) => onJackKey(e, m.id, side, p.id)} onPointerEnter={() => onJackHover(m.id, side, p.id)} onFocus={() => onJackHover(m.id, side, p.id)}
         onContextMenu={(e) => { e.preventDefault(); onJackMenu(m.id, side, p.id) }}>{JACK_MARK[p.kind]}</button>
-      <span className="rack-jack-label">{p.label}</span>
+      <span className="rack-jack-label" title={p.label}>{p.label}</span>
       {side === 'in' && p.bus && rack.policy === 'chassis' && <button className="rack-bus" aria-pressed={!(m.unbus ?? []).includes(p.id)} aria-label={`${d.label} ${p.label} 버스 따르기`} title={n ? '케이블이 버스보다 우선' : '케이블이 없으면 버스를 따름 — 눌러 끊기/잇기'}
         onClick={() => applyRack((r) => setBusLink(r, m.id, p.id, (m.unbus ?? []).includes(p.id)), `버스 ${(m.unbus ?? []).includes(p.id) ? '잇기' : '끊기'} · ${d.label} ${p.label}`)}>⛓{n ? '·' : ''}</button>}
     </span>
   }
-  return <div className="rack-panel" style={{ width: d.hp * HP }} role="group" aria-label={`랙 모듈 ${d.label}`} data-type={d.type} data-bypass={m.bypass || undefined}>
+  return <div className="rack-panel" style={{ width: Math.max(d.params.length > 8 ? PANEL_MIN * 2 : PANEL_MIN, d.hp * HP) }} data-cols={d.params.length > 8 ? 2 : undefined} role="group" aria-label={`랙 모듈 ${d.label}`} data-type={d.type} data-bypass={m.bypass || undefined}>
     <div className="rack-panel-head"><strong>{d.label}</strong>{d.ref && <small>{d.ref}</small>}</div>
     <div className="rack-panel-tools">
       <label title="바이패스"><input type="checkbox" aria-label={`${d.label} 바이패스`} checked={m.bypass} onChange={(e) => applyRack((r) => setRackBypass(r, m.id, e.target.checked), `바이패스 · ${d.label}`)} />byp</label>
