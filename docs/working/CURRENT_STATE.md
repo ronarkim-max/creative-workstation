@@ -1,6 +1,19 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## R5-FINISH PC 10~12판 — AI 첫 짓기가 Max 안에 실제로 지음 (11-20 새벽 · 사용자 수면 중 Ralph 순환 · `claude/r5-int`)
+- 포크 Z(AI-XBUILD-MUST-01, 72915f1) 합침: 요청이 부른 이어진 앱은 짓기 단계를 꼭 · 빠지면 `app-step-missing:<앱>`으로 고쳐 묻기 · 첫 짓기의 Max 보내기는 바로 실행 · `문서\Creative-Workstation\logs\ai-last.json` 디버그 기록(비밀 가림).
+- PC 10판(72915f1, 진짜 Claude Code·진짜 Max): Claude가 Max 단계를 냈지만 Max MCP가 `scale 0 4 55 110`을 "FLOAT REQUIRED"로 거절 → 고침 830e05d: 실수 계산 물체(scale·산술·slide)의 정수는 `N.`, 소수는 늘 글자로(`desktop/mcp-ai-build.cjs maxArgs` · AI가 MCP를 직접 부를 때도).
+- PC 11판(830e05d): **카드 "Max 지었음 — MCP(maxmsp-mcp)로 물체 6개(받기 udpreceive·route 포함)" · 앱 → surface 신호 계속 보냄(3485번)** — Max에 실제로 지어짐. 남은 결함 셋을 코드로 고침(35fb653·eb9472c):
+  - 대응표가 식 소리의 **높이**를 못 봄(사인파는 높이가 바뀌어도 세기 RMS가 그대로라 상관 0.03) → 같은 칸의 영점 교차 Hz를 함께 재서 '변함'·'따라 움직임'은 세기나 높이 어느 쪽으로든 보이면 확인(반대로 따라가면 "반대 방향" 알림 — 고쳐 묻기 단서). 판정 기준(상관 ≥ 0.5)은 그대로.
+  - 설치한 Pd MCP가 "Connection closed" — 원인: 고정 커밋이 `mcp>=1.2.0`만 적어 새로 풀면 mcp 2.x(FastMCP 없음)가 옴. PC 사본 .venv에 `mcp<2`를 넣었고 허브는 `uv run` 대신 그 .venv python으로 띄움(받기 도구도 같게 · 저장소 파일은 지문 때문에 안 고침). ASSUMPTION PD-MCP-DEPS.
+  - 카드 '실행 취소(빈 작품)' 뒤에도 짓기가 켠 신호가 계속 나감 → 짓기 전 상태(켜짐·채널·Max)로 되돌림. e2e가 고치기 전엔 실패·고친 뒤 통과함을 확인.
+  - 곁: `responsibility.test` 쓰는 파일 목록에 ai-last-log.cjs(전체 검사에서 잡힘). 패키징이 `npm ls`에서 가끔 실패한 원인 = vite가 node_modules/.vite를 바꿔 숨은 잠금 파일이 낡아 보임 → 패키징 전에 `.package-lock.json` 시각을 맞춤(디스크 가득 참 1.7GB도 내가 만든 옛 실행본·검사 worktree를 지워 해결).
+- PC 확인(agent-desktop): 랙 화면 노브 묶음·글자 잘림/뒤집힘 없음 · 시퀀서 Seq 종류·CV lanes·Outputs(Blender·TD·Max·Pd) 보임 · 복구 알림이 시작 카드를 안 가림. 피아노롤 드롭다운은 앱을 앞으로 가져와야 해서 PC에선 못 바꿈(e2e로 확인).
+- TD: 여전히 "다리 안 붙음" — 사용자만: 요청표 55(Textport 한 줄, 앱의 '줄 복사').
+- 읽은 원문: 포크 Z 결과 전문, PC 카드·ai-last.json(비밀 없음 확인), Max MCP 오류 글, pd-mcp-server pyproject·server.py.
+- Philosophy fit: 요청한 Max가 실제로 Max 안에 지어지고(결과만이 아니라 구조), 판정은 엄격함을 유지하되 볼 수 없던 '소리 높이'를 보게 넓혔다. 실행 취소가 바깥 신호까지 되돌림. 줄인 것 없음.
+
 
 ## CW-BRIDGE-HOME — TD 다리 고정 자리(11-19 밤, 포크 W · 요청표 55 · PC 실측 22:23 '옛 시작 스크립트' 알림)
 - 원인: TD에 심은 autostart가 판마다 다른 실행본 폴더를 가리키고, 다리 코드는 시작 파일(.toe) 안 DAT 글로 굳어 있어 새 판마다 다시 심어야 했다.

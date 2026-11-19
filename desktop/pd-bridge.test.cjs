@@ -106,11 +106,16 @@ test('AI MCP Pd 설치한 MCP 길: 도구 목록에서 허락된 것만 · 시�
   assert.equal(av.pd.route, 'installed-mcp');
   assert.ok(!av.pd.tools.includes('pd_create_python_object') && !av.pd.tools.includes('pd_snapshot') && !av.pd.tools.includes('pd_export_pd'));
   const resync = calls.find((c) => c.tool === 'pd_resync_index');
-  assert.deepEqual(resync.args, { next_index: 13 });
+  // 진짜 서버는 인자를 params 하나로 받음(pydantic 모델 — PC 12판 'params Field required')
+  assert.deepEqual(resync.args, { params: { next_index: 13 } });
   await m._call(run, av, 'pd_init', { project_dir: '/tmp/x' });
   assert.deepEqual(calls.at(-1).args, {});
-  const r = await m._call(run, av, 'pd_create_object', { type: 'osc~', args: ['220'] });
+  const r = await m._call(run, av, 'pd_create_object', { type: 'osc~', args: [220] });
   assert.equal(r.text, 'ok pd_create_object');
+  assert.deepEqual(calls.at(-1).args, { params: { type: 'osc~', args: ['220'] } });
+  // AI가 설치한 MCP 모양({ params })으로 보내도 두 번 감싸지 않음
+  await m._call(run, av, 'pd_connect', { params: { source_id: 13, target_id: 14 } });
+  assert.deepEqual(calls.at(-1).args, { params: { source_id: 13, target_id: 14 } });
   assert.equal((await m._call(run, av, 'pd_snapshot', {})).isError, true);
   await p.finish();
 });

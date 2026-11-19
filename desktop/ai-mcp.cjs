@@ -39,6 +39,19 @@ const PD_ATOM = /^[A-Za-z0-9_.~+*\/<>=!&|%^#@:,-]{1,200}$|^\$\d$/; // 상자 이
 const pdAtoms = (a) => Array.isArray(a) && a.length <= 64 && a.every((x) => typeof x === 'string' && PD_ATOM.test(x));
 const pdXY = (v, d) => (Number.isInteger(v) && v >= 0 && v <= 10000 ? v : d);
 
+/**
+ * 설치한 Pd MCP(jfboisvenue/pd-mcp-server)의 도구는 인자를 `params` 하나로 받는다(pydantic 모델 · PC 12판: pd_resync_index 'params Field required').
+ * 앱과 AI는 납작한 인자를 쓰고(직접 길과 같은 모양), 보낼 때만 감싼다. 이미 { params: {...} }면 그대로. 상자 인수는 글 목록(List[str]).
+ */
+function pdMcpArgs(tool, a) {
+  if (a && typeof a === 'object' && Object.keys(a).length === 1 && a.params && typeof a.params === 'object') return a;
+  if (tool === 'pd_init') return {};
+  const p = { ...(a || {}) };
+  if (Array.isArray(p.args)) p.args = p.args.map(String);
+  if (Array.isArray(p.atoms)) p.atoms = p.atoms.map(String);
+  return { params: p };
+}
+
 /** 직접 길(설치한 Pd MCP 없음): 같은 이름·같은 인자의 도구를 앱이 FUDI 글로 바꿈. 안 되면 { error } */
 function pdDirectFudi(tool, a) {
   const xy = `${pdXY(a.x, 50)} ${pdXY(a.y, 50)}`;
@@ -177,7 +190,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, node, f
           if (l && l.ok) {
             route = 'installed-mcp'; tools = l.tools.filter((t) => PD_TOOLS.has(t)); schemas = l.schemas || {};
             await hub({ server: 'pd', tool: 'pd_init', args: {}, timeout: 20 }, 30000).catch(() => null);
-            const rs = await hub({ server: 'pd', tool: 'pd_resync_index', args: { next_index: m.objects }, timeout: 20 }, 30000).catch((e) => ({ ok: false, error: e.message }));
+            const rs = await hub({ server: 'pd', tool: 'pd_resync_index', args: pdMcpArgs('pd_resync_index', { next_index: m.objects }), timeout: 20 }, 30000).catch((e) => ({ ok: false, error: e.message }));
             if (!rs || !rs.ok || rs.isError) { route = 'direct'; why = `설치한 Pd MCP의 번호를 못 맞췄어요(${String((rs && (rs.error || rs.text)) || '').slice(0, 120)}) — 같은 도구를 앱이 바로 보내요`; }
           } else why = `설치한 Pd MCP를 못 띄웠어요(${String((l && l.error) || '').slice(0, 160)}) — 같은 도구를 앱이 바로 보내요`;
         } else if (!b.ok) why = `${b.detail} — 같은 도구를 앱이 바로 보내요`;
@@ -334,10 +347,11 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, node, f
       rec.target = 'pd';
       if (name === 'pd_read_canvas') { const g = await pd.ask({ op: 'graph' }).catch((e) => ({ ok: false, error: e.message })); return g && g.ok ? done(g.graph) : done((g && g.error) || 'Pd 답 없음', true); }
       if (!PD_TOOLS.has(name) || !av.pd.tools.includes(name)) return done(`허락되지 않은 Pd 도구: ${name}`, true);
-      const a = name === 'pd_init' ? {} : args; // project_dir(폴더 만들기)는 뺌
+      const a0 = name === 'pd_init' ? {} : args; // project_dir(폴더 만들기)는 뺌
+      const a = a0 && typeof a0 === 'object' && Object.keys(a0).length === 1 && a0.params && typeof a0.params === 'object' ? a0.params : a0; // 설치한 MCP 모양({ params })으로 와도 같은 납작한 인자로
       if (name.startsWith('pd_create_') && (Number(a.x) > 10000 || Number(a.y) > 10000)) return done('x·y는 0~10000', true);
       if (av.pd.route === 'installed-mcp') {
-        const r = await hub({ server: 'pd', tool: name, args: a, timeout: 30 }, 60000).catch((e) => ({ ok: false, error: e.message }));
+        const r = await hub({ server: 'pd', tool: name, args: pdMcpArgs(name, a), timeout: 30 }, 60000).catch((e) => ({ ok: false, error: e.message }));
         rec.route = 'installed-mcp';
         if (r && r.ok) { if (!r.isError && name !== 'pd_get_state' && name !== 'pd_init') run.writes.pd.push({ tool: name, at: rec.at }); return done(r.text, !!r.isError); }
         rec.route = 'direct'; rec.fallback = String((r && r.error) || '').slice(0, 200);
@@ -420,4 +434,4 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, node, f
   return { prepare, undoLast, last: () => last, _call: call, _servers: servers, _run: () => current };
 }
 
-module.exports = { createAiMcp, tdBuildCode, tdUndoCode, pdDirectFudi, PD_TOOLS, BLENDER_MCP_PORT, PROXY };
+module.exports = { createAiMcp, tdBuildCode, tdUndoCode, pdDirectFudi, pdMcpArgs, PD_TOOLS, BLENDER_MCP_PORT, PROXY };
