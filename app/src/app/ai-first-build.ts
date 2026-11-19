@@ -27,6 +27,19 @@ const startAgain = new Set<() => void>()
 export function onStartAgain(f: () => void): () => void { startAgain.add(f); return () => { startAgain.delete(f) } }
 export function showStartAgain(): void { startAgain.forEach((f) => f()) }
 
+/**
+ * 카드의 '실행 취소(빈 작품으로)'(11-19 PC: 짓는 동안 앱 안 Pd MCP가 따로 낸 칸이 남아 빈 작품이 아니었음): 첫 짓기를 시작한 작품(같은 참조)까지
+ * 그 뒤 생긴 칸만 되돌린다(시작 시각 뒤의 칸만 · 시작 작품을 못 찾으면 예전처럼 한 칸). 돌려줌: 되돌린 칸 수.
+ */
+export function undoFirstBuild(store: DocumentStore, start: { doc: unknown; at: number } | null): number {
+  const past = store.getHistory().past
+  const i = start ? past.map((e) => e.beforeDocument as unknown).lastIndexOf(start.doc) : -1
+  const n = start && i >= 0 && past.slice(i).every((e) => e.timestamp >= start.at - 1000) ? past.length - i : 1
+  let k = 0
+  for (; k < n && store.getSnapshot().canUndo; k++) if (!store.undo().ok) break
+  return k
+}
+
 /** 화면에 보일 AI 이름 — 모르는 동안은 'AI' */
 export function buildAILabel(model: string | null | undefined): string {
   if (!model) return 'AI'

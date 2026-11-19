@@ -26,6 +26,8 @@ const emit = () => subs.forEach((f) => f())
 let stopHook: (() => void) | null = null
 /** AI-FIRST-SCENE-01: 첫 짓기가 미리 연 3D 장면 한 줄(카드에 짧게) — 새로 시작·닫으면 비움 */
 let sceneLine: string | null = null
+/** 11-19 PC: 첫 짓기를 시작한 때의 작품(참조)·시각 — 카드의 '실행 취소(빈 작품으로)'가 그 사이 생긴 칸(앱 안 Pd MCP 문장 등)까지 되돌림 */
+let start: { doc: unknown; at: number } | null = null
 
 export const aiBuild = {
   get: (): BuildState => state,
@@ -34,6 +36,8 @@ export const aiBuild = {
   scene: (): string | null => sceneLine,
   setScene(text: string | null) { sceneLine = text; emit() },
   rows: (): readonly IntentRow[] => rows,
+  markStart(doc: unknown) { start = { doc, at: Date.now() } },
+  start: () => start,
   setRows(next: readonly IntentRow[]) { rows = next; emit() },
   /** 도는 동안만: 단계·시도·AI 이름을 바꿈 */
   step(patch: Partial<{ ai: string; attempt: number; phase: BuildPhase }>) { if (state.status === 'running') { state = { ...state, ...patch }; emit() } },

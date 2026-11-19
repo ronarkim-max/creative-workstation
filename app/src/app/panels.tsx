@@ -140,6 +140,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     const t1 = Date.now()
     if (first) {
       aiBuild.set({ status: 'running', ai: buildAILabel(null), attempt: 1, phase: 'scene', startedAt: t1, request: first.request, stopping: false })
+      aiBuild.markStart(store.getCommittedState().document)
       aiBuild.onStop(() => { stopped = true; void bridge.cancelLocalAI?.().catch(() => undefined) })
       void bridge.aiModels?.().then((st) => { if ('roles' in st) aiBuild.step({ ai: buildAILabel(st.roles.plan.model) }) }, () => undefined)
     }

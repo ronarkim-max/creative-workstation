@@ -11,7 +11,7 @@ import type { IntentRow } from '../loop/ai-intent.ts'
 import { intentStatus } from './ai-intent-outside.ts'
 import { AIMcpLine } from './ai-mcp-line.tsx'
 import { undoMcpToo } from './ai-mcp-report.ts'
-import { showStartAgain } from './ai-first-build.ts'
+import { showStartAgain, undoFirstBuild } from './ai-first-build.ts'
 import './ai-build-overlay.css'
 
 const secs = (ms: number) => `${Math.max(0, Math.round(ms / 1000))}초`
@@ -56,7 +56,7 @@ export function AIBuildOverlay({ store }: { store: DocumentStore }) {
       {s.mcp && <details className="ai-build-mcp muted"><summary>MCP 상태</summary>MCP: {s.mcp}</details>}
       <div className="ai-build-actions">
         <button className="primary" onClick={() => { toStructure(); aiBuild.close() }}>구조에서 고치기</button>
-        {revision === s.revision && store.getSnapshot().canUndo && <button onClick={() => { store.undo(); const out = s.undoOutside; aiBuild.close(); if (out) void out(); void undoMcpToo(); showStartAgain() }}>{s.undoOutside ? '실행 취소(빈 작품 · 바깥 앱에 지은 것도 지움)' : '실행 취소(빈 작품으로)'}</button>}
+        {revision === s.revision && store.getSnapshot().canUndo && <button onClick={() => { undoFirstBuild(store, aiBuild.start()); const out = s.undoOutside; aiBuild.close(); if (out) void out(); void undoMcpToo(); showStartAgain() }}>{s.undoOutside ? '실행 취소(빈 작품 · 바깥 앱에 지은 것도 지움)' : '실행 취소(빈 작품으로)'}</button>}
         <button onClick={() => aiBuild.close()}>닫기</button>
       </div>
     </>}
