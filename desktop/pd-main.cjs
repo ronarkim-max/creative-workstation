@@ -22,7 +22,9 @@ function setupPd({ ipcMain, window, assertTrustedFrame, port, channels = { fudi:
   let seq = 0; const waiting = new Map();
   ipcMain.handle('cw:pd-answer', (event, a) => {
     assertTrustedFrame(event);
-    if (!a || typeof a !== 'object' || !Number.isInteger(a.id) || !waiting.has(a.id)) throw new TypeError('pd answer: { id, … } for a question we asked');
+    if (!a || typeof a !== 'object' || !Number.isInteger(a.id)) throw new TypeError('pd answer: { id, … } for a question we asked');
+    // 시간이 지나 이미 포기한 질문(또는 묻지 않은 번호)의 답은 버림 — 늦은 답 하나로 화면 쪽에 오류가 나지 않게
+    if (!waiting.has(a.id)) return { status: 'ignored' };
     const w = waiting.get(a.id); waiting.delete(a.id); clearTimeout(w.t); w.res(a);
     return { status: 'ok' };
   });

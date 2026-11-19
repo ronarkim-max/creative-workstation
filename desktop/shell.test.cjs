@@ -6,7 +6,9 @@ const opener={fn:null}; // 우리 식 → 새 Max 패치: main이 운영체제 �
 // AI-MODELS-02: cw:ai-model* 은 ai-models.cjs가 처리(찾기는 비동기로 connections.localModels·layaHealth를 부름 — ai-models.test.cjs가 따로 시험)
 // DEVICE-KIT-01: cw:device-note 는 device-log.cjs에 씀(CW_DEVICE_LOG가 없으면 아무것도 안 함 — device-log.test.cjs가 따로 시험)
 // WIN-KIT-01: cw:win-kit-bulk 는 win-kit.cjs가 시험 라이브러리 폴더에만 씀(시험 기록이 꺼져 있으면 { status: 'off' } — win-kit.test.cjs가 따로 시험)
-const QUIET_CHANNELS=['cw:ai-model-role-set','cw:ai-models-status','cw:app-run-start','cw:app-run-status','cw:app-run-stop','cw:blend-analyze','cw:blend-import','cw:blend-render-image','cw:blend-request','cw:blend-reset','cw:blend-status','cw:device-note','cw:library-read','cw:library-write','cw:source-intake-check','cw:source-intake-list','cw:source-intake-pick','cw:source-intake-read-maxpat','cw:win-kit-bulk'];
+const QUIET_CHANNELS=['cw:ai-model-role-set','cw:ai-models-status','cw:app-run-start','cw:app-run-status','cw:app-run-stop','cw:blend-analyze','cw:blend-import','cw:blend-render-image','cw:blend-request','cw:blend-reset','cw:blend-status','cw:device-note','cw:library-read','cw:library-write','cw:pd-answer','cw:source-intake-check','cw:source-intake-list','cw:source-intake-pick','cw:source-intake-read-maxpat','cw:win-kit-bulk'];
+// 모양 검사를 main 안에서 하는 채널은 믿는 화면의 한 번 부름에 맞는 모양을 줌(모양이 틀리면 그 채널이 거절하는 게 맞음)
+const TRUSTED_INPUT={'cw:pd-answer':{id:1}}; // 묻지 않은 번호 → 버림({status:'ignored'})
 function shell(){
  const handlers={},ipc={},calls=[];
  const app={commandLine:{hasSwitch:()=>false},on:(name,fn)=>handlers[name]=fn,requestSingleInstanceLock:()=>true,whenReady:()=>({then:()=>{}}),getPath:()=>fs.mkdtempSync(path.join(require('node:os').tmpdir(),'cw-shell-'))}; // LIB-STORE: 라이브러리 IPC가 문서 폴더를 물음
@@ -30,7 +32,7 @@ test('IPC rejects other windows, subframes, navigated frames and null frames',()
   frame.url='file:///outside.html';assert.throws(()=>handle({sender,senderFrame:frame},{}),channel);
   assert.equal(calls.length,untouched,`${channel}: 거절된 화면인데 assertTrustedFrame 앞에서 connections.cjs를 부름`);
   frame.url=pathToFileURL(path.join(__dirname,'ui/index.html')).href;
-  const before=calls.length;handle({sender,senderFrame:frame},{test:true});
+  const before=calls.length;handle({sender,senderFrame:frame},TRUSTED_INPUT[channel]??{test:true});
   // 믿는 화면의 한 번 부름 = connections.cjs 정확히 1번(QUIET_CHANNELS는 0번). 지금 예외는 없다 — 정말 여러 번 불러야 하는 채널이 생기면
   // 이 검사를 느슨하게 하지 말고 채널별 정확한 수를 이유와 함께 표로 적는다.
   const added=calls.length-before,want=QUIET_CHANNELS.includes(channel)?0:1;

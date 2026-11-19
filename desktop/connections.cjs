@@ -221,7 +221,7 @@ function postLocalAI(body) {
 let cliSeen = null; // { at, list } — 기본 모델을 고를 때마다 where/which를 부르지 않게 30초 기억(CLI를 새로 깔면 30초 안에 보임)
 const cliModels = () => {
   const now = Date.now();
-  if (!cliSeen || now - cliSeen.at > 30000 || process.env.CW_CLI_NOCACHE) cliSeen = { at: now, list: Object.entries(CLI_MODELS).filter(([, m]) => cliAvailable(m.bin)).map(([name, m]) => ({ name, size: null, family: m.label })) };
+  if (!cliSeen || now - cliSeen.at > 30000 || PROC.env.CW_CLI_NOCACHE) cliSeen = { at: now, list: Object.entries(CLI_MODELS).filter(([, m]) => cliAvailable(m.bin)).map(([name, m]) => ({ name, size: null, family: m.label })) };
   return cliSeen.list.map((m) => ({ ...m }));
 };
 /** 쓸 수 있는 모델: 구독 CLI(깔려 있으면) + Ollama에 설치된 모델(/api/tags, 같은 컴퓨터만). Ollama가 꺼져 있어도 CLI는 보임 */
