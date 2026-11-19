@@ -14,5 +14,7 @@ for m in VCO VCF VCA ADSR LFO Mixer; do
 done
 $CXX $FLAGS -c "$HERE/rack_lite.cpp" -o "$OUT/rack_lite.o"
 $CXX $FLAGS -c "$HERE/wasm_api.cpp" -o "$OUT/wasm_api.o"
+# CARDINAL-RACK-01: 우리 랙 모듈 36종(Rack 모듈) + 랙 호스트 + cr_* 함수 — 같은 wasm
+for f in "$HERE"/cw_*.cpp; do $CXX $FLAGS -c "$f" -o "$OUT/$(basename "$f" .cpp).o"; done
 $CXX $FLAGS -mexec-model=reactor -Wl,--strip-all -lwasi-emulated-mman -lwasi-emulated-signal "$OUT"/*.o -o "$OUT/cardinal-lite.wasm"
 echo "$OUT/cardinal-lite.wasm"

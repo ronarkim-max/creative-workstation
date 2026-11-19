@@ -11,5 +11,8 @@ for m in VCO VCF VCA ADSR LFO Mixer; do
 done
 $CXX $FLAGS -c "$HERE/rack_lite.cpp" -o "$OUT/rack_lite.o"
 $CXX $FLAGS -c "$HERE/host.cpp" -o "$OUT/host.o"
+# CARDINAL-RACK-01: 우리 랙 모듈(CwModule) — 시험 도구 cw-rack-native가 따로 씀(host.o와 겹치지 않게 rack/ 아래)
+mkdir -p "$OUT/rack"
+for f in "$HERE"/cw_*.cpp; do $CXX $FLAGS -c "$f" -o "$OUT/rack/$(basename "$f" .cpp).o"; done
 $CXX "$OUT"/*.o -o "$OUT/cardinal-lite"
 echo "$OUT/cardinal-lite"
