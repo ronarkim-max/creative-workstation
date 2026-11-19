@@ -29,6 +29,8 @@ export interface CreativeConnections {
   streamMotion?(input: { target: 'touchdesigner'; value: number }): Promise<{ status: 'streamed-unconfirmed'; target: string; value: number }>
   /** 3단계: 여러 신호(채널: motion·wind·particles·fm·hesitate·sound)를 TD로 한 번에. 채널마다 주소·범위 고정. */
   streamSignals?(input: { target: 'touchdesigner' | 'max'; values: Partial<Record<'motion' | 'wind' | 'particles' | 'fm' | 'hesitate' | 'sound' | 'swarm' | 'surface', number>> }): Promise<{ status: 'streamed-unconfirmed'; target: string; count: number }>
+  /** SEQ-OUT-01: 시퀀서 출력(/cw/seq/<이름> · 숫자 1..4개) — TD 7401 · Max 7405 · Pd는 결합 전(no-adapter) */
+  streamSeq?(input: { target: 'touchdesigner' | 'max' | 'pd'; messages: { address: string; args: number[] }[] }): Promise<{ status: 'streamed-unconfirmed' | 'no-adapter'; target: string; count: number; note?: string }>
   /** TouchDesigner와 실시간으로 잇기(2026-11-03). 옛 실행본에는 없을 수 있다. */
   startTdLink?(): Promise<{ status: 'listening' | 'already-listening'; port: number }>
   stopTdLink?(): Promise<{ status: 'stopped' | 'not-listening' }>

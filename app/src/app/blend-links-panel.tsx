@@ -1,4 +1,5 @@
 import { LinkPerformancePanel } from './link-performance-panel.tsx'
+import { outValueLabel } from '../model/music-seqtypes.ts'
 import { BlendMomentsBox } from './blend-moments-panel.tsx'
 /**
  * BLEND-EMBED-01(#112) 합침 — 구조 보기 '내장 Blender' 탭의 **음악과 잇기** 칸: 이 장면이 쓰는 입력(박 → GN 입력)과 출력(3D 계산 값 → 음악 모듈 값)을 보이고 직접 고친다.
@@ -94,13 +95,16 @@ export function BlendLinksPanel({ project, store }: { project: Project; store: D
     <form onSubmit={(e) => {
       e.preventDefault()
       const values = new FormData(e.currentTarget)
-      const track = music.tracks.find((t) => t.id === values.get('track'))
+      const pick = String(values.get('track') ?? '')
+      const track = music.tracks.find((t) => t.id === pick)
+      const seqOut = pick.startsWith('out:') ? music.outs?.find((o) => `out:${o.id}` === pick) : undefined // SEQ-OUT-01: 시퀀서 출력(Blender)
       const exposed = node.blend.exposed.find((x) => x.param === values.get('input'))
       const param = node.params.find((p) => p.id === exposed?.param)
-      if (!track || !exposed || !param) return
-      put({ ...links, inputs: [...links.inputs, { id: crypto.randomUUID(), source: { kind: 'step-envelope', trackId: track.id }, ref: exposed.ref, input: exposed.input, map: { inMin: 0, inMax: 1, outMin: param.min, outMax: param.max } }] }, '박을 3D 입력에 잇기')
+      if ((!track && !seqOut) || !exposed || !param) return
+      const source = seqOut ? { kind: 'value' as const, label: outValueLabel(seqOut) } : { kind: 'step-envelope' as const, trackId: track!.id }
+      put({ ...links, inputs: [...links.inputs, { id: crypto.randomUUID(), source, ref: exposed.ref, input: exposed.input, map: { inMin: 0, inMax: 1, outMin: param.min, outMax: param.max } }] }, seqOut ? `Seq out ${seqOut.name} → 3D` : '박을 3D 입력에 잇기')
     }}>
-      <label>박 트랙 <select name="track">{music.tracks.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+      <label>박 트랙 <select name="track">{music.tracks.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}{(music.outs ?? []).filter((o) => o.app === 'blender').map((o) => <option key={o.id} value={`out:${o.id}`}>Seq out · {o.name}</option>)}</select></label>
       <label>3D 입력 <select name="input">{node.blend.exposed.map((x) => <option key={x.param} value={x.param}>{x.ref.object} · {x.input}</option>)}</select></label>
       <button disabled={!music.tracks.length || !node.blend.exposed.length || links.inputs.length >= BLEND_LIMITS.links}>박 → 3D 잇기</button>
     </form>
