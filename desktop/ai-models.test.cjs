@@ -11,13 +11,16 @@ const CLI = [{ name: 'cli:claude', size: null, family: 'Claude (구독 · Claude
 const mk = (models, laya = { status: 'off', note: 'off' }, file = tmp()) => createAiModels({ storeFile: file, listModels: async () => ({ models }), layaHealth: async () => laya, now: () => 42 });
 const DEF = { chosen: 'qwen3:4b-instruct', byPerson: false };
 
-test('자동: 구조 짓기(plan)는 Claude Code CLI가 있으면 그것(AI-AUTO-PLAN-CLI) · 나머지 역할은 예전처럼 Ollama 먼저 · Laya 없으면 규칙 라우터', () => {
+test('자동: Claude Code CLI가 있으면 구조 짓기·코드·설명 모두 그것(AI-AUTO-PLAN-CLI → AI-DEFAULT-CLAUDE 사용자 11-19) · 없으면 Ollama · Laya 없으면 규칙 라우터', () => {
   const snap = { models: [...CLI, ...OLLAMA], laya: { status: 'off' } };
   const plan = autoPick('plan', snap);
   assert.equal(plan.model, 'cli:claude');
   assert.match(plan.why, /구독 사용량/); assert.match(plan.why, /종량제 아님/);
-  assert.equal(autoPick('code', snap).model, 'qwen2.5-coder:7b'); // 나머지 역할은 그대로(로컬 먼저)
-  assert.equal(autoPick('explain', snap).model, 'qwen3:4b-instruct');
+  assert.equal(autoPick('code', snap).model, 'cli:claude'); // AI-DEFAULT-CLAUDE(사용자 11-19 18:01): Claude Code가 있으면 다른 역할도 먼저
+  assert.equal(autoPick('explain', snap).model, 'cli:claude');
+  const noClaudeRoles = { models: [CLI[1], ...OLLAMA], laya: { status: 'off' } }; // Claude Code 없음 → 예전 순서(로컬 먼저)
+  assert.equal(autoPick('code', noClaudeRoles).model, 'qwen2.5-coder:7b');
+  assert.equal(autoPick('explain', noClaudeRoles).model, 'qwen3:4b-instruct');
   assert.equal(autoPick('route', snap).model, 'rules');
   assert.equal(autoPick('classify', snap).model, null);
   // Claude Code CLI가 없으면 예전 순서로 넘어가고 까닭에 그렇게 적음(Codex가 있어도 Ollama 먼저 — 결정은 "Claude Code"만)
@@ -38,7 +41,7 @@ test('찾기 전(AI 모델 칸을 연 적 없음)에도 구조 짓기는 Claude 
   const withCli = createAiModels({ storeFile: tmp(), listModels: async () => ({ models: [...CLI, ...OLLAMA] }), layaHealth: async () => ({ status: 'off' }), cliNames: () => { asked++; return ['cli:claude', 'cli:codex']; } });
   assert.deepEqual({ ...withCli.resolveRole('plan', DEF), why: undefined }, { model: 'cli:claude', by: 'auto', why: undefined });
   assert.equal(withCli.resolve('plan', DEF), 'cli:claude'); assert.equal(asked, 1); // 한 번만 물음
-  assert.equal(withCli.resolve('code', DEF), 'qwen3:4b-instruct'); // 다른 역할은 찾기 전 기본 그대로
+  assert.equal(withCli.resolve('code', DEF), 'cli:claude'); // AI-DEFAULT-CLAUDE: 다른 역할도 찾기 전부터 Claude Code
   assert.equal(withCli.resolve('plan', { chosen: 'qwen3:14b', byPerson: true }), 'qwen3:14b'); // 사람이 고른 기본 모델이 먼저
   await withCli.setRole({ role: 'plan', model: 'qwen3:14b' }, DEF); // 사람이 'AI 모델' 칸에서 바꿈
   assert.equal(withCli.resolve('plan', DEF), 'qwen3:14b');
@@ -53,11 +56,11 @@ test('찾기 전(AI 모델 칸을 연 적 없음)에도 구조 짓기는 Claude 
 
 test('찾기 전에는 아무것도 바꾸지 않음(기존 기본 모델) · 사람이 기본을 고르면 자동보다 그것', async () => {
   const m = mk([...CLI, ...OLLAMA]);
-  assert.equal(m.resolve('plan', DEF), 'qwen3:4b-instruct'); // 아직 찾지 않음
+  assert.equal(m.resolve('plan', DEF), 'qwen3:4b-instruct'); // 아직 찾지 않음 · cliNames를 안 줬으니 CLI를 모름 → 기존 기본
   assert.equal(m.resolve('route', DEF), 'rules');
   await m.detect();
   assert.equal(m.resolve('plan', DEF), 'cli:claude'); // 찾은 뒤: 구조 짓기 = Claude Code(AI-AUTO-PLAN-CLI)
-  assert.equal(m.resolve('code', DEF), 'qwen2.5-coder:7b');
+  assert.equal(m.resolve('code', DEF), 'cli:claude'); // AI-DEFAULT-CLAUDE
   assert.equal(m.resolve('plan', { chosen: 'cli:codex', byPerson: true }), 'cli:codex');
   assert.equal(m.resolveRole('plan', { chosen: 'cli:codex', byPerson: true }).by, 'default');
   assert.equal(m.resolve('nope', DEF), null);
@@ -144,7 +147,7 @@ test('AI-AUTO-PLAN-CLI 배선: Claude Code CLI가 이 컴퓨터에 있으면(가
     assert.equal(c.modelFor('plan'), 'cli:claude'); // 찾기 전
     await m.detect();
     assert.equal(c.modelFor('plan'), 'cli:claude'); // 찾은 뒤
-    assert.equal(c.modelFor('code'), 'qwen2.5-coder:7b');
+    assert.equal(c.modelFor('code'), 'cli:claude'); // AI-DEFAULT-CLAUDE
     await m.setRole({ role: 'plan', model: 'qwen3:14b' }, c.defaultModel());
     assert.equal(c.modelFor('plan'), 'qwen3:14b'); // 사람이 바꾸면 그대로
   } finally {
@@ -171,7 +174,7 @@ test('CW-707 retryWith: 사람이 누른 구독 CLI로만 그 한 번 · 다른 
     process.env.PATH = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-nopath-')); // 진짜 claude·codex가 있어도 부르지 않게
     await assert.rejects(c.askLocalAIPlan({ instruction: '구조', graph: { nodes: [] }, feedback: null, retryWith: 'cli:claude' }), /실행할 수 없어요|실패/);
     assert.equal(seen.length, 0); // Ollama로 가지 않고 CLI로 갔음
-    process.env.PATH = oldPath;
+    // PATH는 비운 채로 둠: AI-DEFAULT-CLAUDE 뒤로는 이 기계에 진짜 claude가 있으면 기본이 그것이 되어 진짜로 불러 버림(시험은 실제 CLI를 부르지 않음)
     const r = await c.askLocalAIPlan({ instruction: '구조', graph: { nodes: [] }, feedback: null });
     assert.equal(r.model, c.modelFor('plan')); assert.equal(seen.at(-1), r.model); // 다음 요청은 원래 고른 모델로
   } finally { process.env.PATH = oldPath; srv.close(); }

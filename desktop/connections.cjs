@@ -13,8 +13,11 @@ let chosenModel = AI.model, chosenByPerson = false;
 // AI-MODELS-02: 역할마다 쓸 모델(desktop/ai-models.cjs가 정함 — 사람이 고른 것 · 자동). 없으면 기본 모델 그대로
 let roleResolver = null;
 const setRoleResolver = (f) => { roleResolver = typeof f === 'function' ? f : null; };
-const defaultModel = () => ({ chosen: chosenModel, byPerson: chosenByPerson });
-const modelFor = (role) => (roleResolver && roleResolver(role, { chosen: chosenModel, byPerson: chosenByPerson })) || chosenModel;
+// AI-DEFAULT-CLAUDE(사용자 11-19 18:01 "클로드가 아니라 올라마가 기본으로 뜨는데 여기 텀에는 올라마가 없어서 안되는데"): 사람이 고르지 않았으면
+// 이 컴퓨터에 Claude Code가 있을 때 기본은 Claude Code(구독 · 종량제 아님), 없을 때만 Ollama 기본 이름. cliAvailable은 아래에서 정의(함수 선언이라 부를 때는 있음).
+const effectiveModel = () => (chosenByPerson ? chosenModel : (cliModels().some((m) => m.name === 'cli:claude') ? 'cli:claude' : chosenModel));
+const defaultModel = () => ({ chosen: effectiveModel(), byPerson: chosenByPerson });
+const modelFor = (role) => (roleResolver && roleResolver(role, defaultModel())) || effectiveModel();
 
 const PROPOSAL_SCHEMA = {
   type: 'object',
@@ -171,7 +174,7 @@ const STOPPED_TEXT = 'AI 부르기를 사람이 멈췄어요';
 let stopCurrent = null;
 function cancelLocalAI(a) { noArgs('cancelLocalAI', a); const f = stopCurrent; if (!f) return { status: 'off', stopped: false }; f(); return { status: 'stopped', stopped: true }; } // status: CW-207 신뢰 경계 시험(모든 IPC 답에 상태)
 function postLocalAI(body) {
-  const asked = typeof body.model === 'string' ? body.model : chosenModel;
+  const asked = typeof body.model === 'string' ? body.model : effectiveModel();
   if (Object.hasOwn(CLI_MODELS, asked)) return runCli(asked, body);
   const payload = Buffer.from(JSON.stringify(body), 'utf8');
   return new Promise((resolve, reject) => {
@@ -215,7 +218,12 @@ function postLocalAI(body) {
   });
 }
 
-const cliModels = () => Object.entries(CLI_MODELS).filter(([, m]) => cliAvailable(m.bin)).map(([name, m]) => ({ name, size: null, family: m.label }));
+let cliSeen = null; // { at, list } — 기본 모델을 고를 때마다 where/which를 부르지 않게 30초 기억(CLI를 새로 깔면 30초 안에 보임)
+const cliModels = () => {
+  const now = Date.now();
+  if (!cliSeen || now - cliSeen.at > 30000 || process.env.CW_CLI_NOCACHE) cliSeen = { at: now, list: Object.entries(CLI_MODELS).filter(([, m]) => cliAvailable(m.bin)).map(([name, m]) => ({ name, size: null, family: m.label })) };
+  return cliSeen.list.map((m) => ({ ...m }));
+};
 /** 쓸 수 있는 모델: 구독 CLI(깔려 있으면) + Ollama에 설치된 모델(/api/tags, 같은 컴퓨터만). Ollama가 꺼져 있어도 CLI는 보임 */
 function localModels() {
   return new Promise((resolve, reject) => {
@@ -228,12 +236,12 @@ function localModels() {
           const j = JSON.parse(Buffer.concat(chunks).toString('utf8'));
           const models = (Array.isArray(j.models) ? j.models : []).filter((m) => isPlainObject(m) && typeof m.name === 'string' && m.name.length <= 100)
             .map((m) => ({ name: m.name, size: isFiniteNumber(m.size) ? m.size : null, family: isPlainObject(m.details) && typeof m.details.parameter_size === 'string' ? m.details.parameter_size.slice(0, 20) : null }));
-          resolve({ models: [...cliModels(), ...models], chosen: chosenModel });
+          resolve({ models: [...cliModels(), ...models], chosen: effectiveModel() });
         } catch { reject(new Error('Local AI model list is not valid JSON')); }
       });
     });
     req.setTimeout(5000, () => req.destroy(new Error('Local AI model list timed out')));
-    req.on('error', (e) => resolve({ status: 'off', models: cliModels(), chosen: chosenModel, note: `Ollama 꺼짐: ${e.message}` })); // CLI는 Ollama 없이도 고를 수 있음
+    req.on('error', (e) => resolve({ status: 'off', models: cliModels(), chosen: effectiveModel(), note: `Ollama 꺼짐: ${e.message}` })); // CLI는 Ollama 없이도 고를 수 있음
     req.end();
   });
 }

@@ -37,7 +37,9 @@ function autoPick(role, snap) {
   if (role === 'classify') return snap.laya && snap.laya.status === 'ok' ? { model: 'laya', why: `Laya(${snap.laya.model}) 켜짐` } : { model: null, why: 'Laya 꺼짐 — 분류 모델 없음' };
   const has = (n) => snap.models.some((m) => m.name === n);
   if (role === 'plan' && has(PLAN_CLI)) return { model: PLAN_CLI, why: '구조 짓기는 Claude Code(구독 사용량 · 종량제 아님) — 사용자 결정 2026-11-18' };
-  const pre = role === 'plan' ? 'Claude Code CLI 없음 → ' : '';
+  // AI-DEFAULT-CLAUDE(사용자 11-19 18:01): 설명·코드도 Claude Code가 있으면 먼저(사람이 고른 것은 위에서 이미 우선)
+  if (has(PLAN_CLI)) return { model: PLAN_CLI, why: 'Claude Code가 있어서 기본으로 씀(구독 사용량 · 종량제 아님) — 사용자 11-19' };
+  const pre = 'Claude Code CLI 없음 → ';
   const local = snap.models.filter((m) => !m.name.startsWith('cli:'));
   if (local.length) {
     const bySize = [...local].sort((a, b) => paramsOf(a) - paramsOf(b) || a.name.localeCompare(b.name));
@@ -88,7 +90,7 @@ function createAiModels(io) {
     if (pick && installed(pick)) return { model: pick, by: 'person', why: '사람이 고름' };
     const note = pick ? `사람이 고른 ${pick}이(가) 지금 없음 → ` : '';
     if (LLM_ROLES.includes(role) && def && def.byPerson) return { model: def.chosen, by: 'default', why: `${note}사람이 고른 기본 모델` };
-    if (!snap && role === 'plan') {
+    if (!snap && LLM_ROLES.includes(role)) {
       if (cliKnown === null) { try { cliKnown = io.cliNames ? io.cliNames().filter((n) => typeof n === 'string') : []; } catch { cliKnown = []; } }
       if (cliKnown.includes(PLAN_CLI)) return { model: PLAN_CLI, by: 'auto', why: `${note}구조 짓기는 Claude Code(구독 사용량 · 종량제 아님) — 사용자 결정 2026-11-18` };
     }
