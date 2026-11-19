@@ -77,7 +77,9 @@ export const updateTrack = (music: MusicSection, id: string, patch: Partial<Omit
 export function removeTrack(music: MusicSection, id: string): MusicSection {
   if (!music.tracks.some((t) => t.id === id)) throw new Error(`없는 트랙 ${id}`)
   const tracks = music.tracks.filter((t) => t.id !== id).map((t) => ({ ...t, chain: t.chain.map((m) => (m.source === id ? (({ source: _s, ...rest }) => rest)(m) : m)) }))
-  return pruneAssets({ ...music, tracks })
+  const outs = music.outs?.filter((o) => o.track !== id) // SEQ-OUT-01: 그 트랙의 출력도 함께(실행 취소로 복원)
+  const { outs: _o, ...rest } = music
+  return pruneAssets({ ...rest, tracks, ...(outs?.length ? { outs } : {}) })
 }
 export function moveTrack(music: MusicSection, id: string, delta: number): MusicSection {
   const i = music.tracks.findIndex((t) => t.id === id)
@@ -99,6 +101,9 @@ export function duplicateTrack(music: MusicSection, id: string, newId: NewId): {
     ...structuredClone(src), id: newId('t'), name: `${src.name} 복제`,
     steps: src.steps.map((s) => ({ ...structuredClone(s), id: newId('s'), ...(s.locks ? { locks: s.locks.map((l) => ({ ...l, module: re(l.module) })) } : {}) })),
     chain: src.chain.map((m) => ({ ...structuredClone(m), id: re(m.id), ...(m.targets ? { targets: m.targets.map((x) => ({ ...x, module: re(x.module) })) } : {}) })),
+    // SEQ-TYPES-01: 클립 음·레인도 새 ID(작품 안 ID는 겹치지 않음)
+    ...(src.clip ? { clip: { ...src.clip, notes: src.clip.notes.map((n) => ({ ...n, id: newId('n') })) } } : {}),
+    ...(src.lanes ? { lanes: src.lanes.map((l) => ({ ...structuredClone(l), id: newId('lane'), ...(l.param ? { param: { ...l.param, module: re(l.param.module) } } : {}) })) } : {}),
   }
   const tracks = [...music.tracks]; tracks.splice(i + 1, 0, t)
   return { music: { ...music, tracks }, trackId: t.id }

@@ -11,6 +11,7 @@
  * 잇기 줄이 가리키는 것(노출 입력·출력 포트·트랙·모듈)이 작품에 없으면 그 줄만 쉬고 이유를 보인다(지어내지 않음).
  */
 import { BlendLink, mapRange, musicPerformCopy, type BlendLinks, type BlendLinkStats, type BlendOutputLink } from '../loop/blend-link.ts'
+import { seqOutRun } from './seq-out-run.ts'
 import type { SidecarReply, SidecarRequest } from '../loop/blend-sidecar.ts'
 import { isBlendNode, measurePort, type BlendSpec } from '../model/blend.ts'
 import type { MusicSection } from '../model/music.ts'
@@ -145,6 +146,7 @@ class BlendLinkRun {
   private frame() {
     const link = this.link, base = this.base; if (!link || !base) return
     link.feedMusic(base, musicTransport.heardTick())
+    for (const [label, v] of seqOutRun.blenderValues()) link.feedValue(label, v) // SEQ-OUT-01: 시퀀서 출력(Blender) — 라벨 seq:<출력 ID>
     link.tick()
     this.set({ stats: { ...link.stats }, estimatedErrorMs: link.estimatedErrorMs() }, false)
   }

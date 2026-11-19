@@ -1,0 +1,59 @@
+{
+  "blender": "ready blend-embed-1 5.3.0",
+  "scene": "solarpunk-branches.blend 사본(앱 예제)",
+  "notes": [
+    {
+      "tick": 0,
+      "vel": 30,
+      "pitch": 40
+    },
+    {
+      "tick": 960,
+      "vel": 60,
+      "pitch": 52
+    },
+    {
+      "tick": 1920,
+      "vel": 90,
+      "pitch": 64
+    },
+    {
+      "tick": 2880,
+      "vel": 127,
+      "pitch": 76
+    }
+  ],
+  "rows": [
+    {
+      "tick": 0,
+      "velOut": 0.23622047244094488,
+      "pitchOut": 0.31496062992125984,
+      "spread": 0.2625984251968504,
+      "area": 0.942398
+    },
+    {
+      "tick": 960,
+      "velOut": 0.47244094488188976,
+      "pitchOut": 0.4094488188976378,
+      "spread": 0.47519685039370074,
+      "area": 1.541145
+    },
+    {
+      "tick": 1920,
+      "velOut": 0.7086614173228346,
+      "pitchOut": 0.5039370078740157,
+      "spread": 0.6877952755905511,
+      "area": 2.286312
+    },
+    {
+      "tick": 2880,
+      "velOut": 1,
+      "pitchOut": 0.5984251968503937,
+      "spread": 0.95,
+      "area": 3.407122
+    }
+  ],
+  "sourceUnchanged": true,
+  "repeatSame": true,
+  "areaRises": true
+}

@@ -448,6 +448,7 @@ module.exports = {
   startTdPicture, stopTdPicture, tdWatch, tdView, tdPick, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, appToTd, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd, FrameParser, PICTURE, validateTdStructure,
   setLinkToken, checkHello, makePictureServer,
 };
+Object.assign(module.exports, require('./connections-seq.cjs')); // SEQ-OUT-01: 시퀀서 출력(streamSeq)
 
 if (require.main === module) {
   // Self-check: node desktop/connections.cjs

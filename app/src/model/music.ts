@@ -8,6 +8,7 @@
 import { MODULES, moduleDef, clampParam, type ModuleDef } from './music-modules.ts'
 import { rackProblems, type MusicRack } from './music-rack.ts'
 import { cardinalProblems, type MusicCardinal } from './music-cardinal.ts'
+import { outsProblems, trackSeqProblems, type CvLane, type MidiClip, type SeqKind, type SeqOut } from './music-seqtypes.ts'
 
 export const MUSIC_PPQ = 3840
 export const MUSIC_MAX_TRACKS = 64
@@ -84,6 +85,11 @@ export interface MusicTrack {
   rack?: MusicRack
   /** CARDINAL-WASM-01: 있으면 이 트랙 소리는 카디널 엔진(wasm)이 낸다 — 랙·체인보다 먼저(둘은 그대로 남음) */
   cardinal?: MusicCardinal
+  /** SEQ-TYPES-01: 시퀀스 종류(없음 = step). clip이면 음은 steps 대신 clip에서(steps는 그대로 남음) */
+  seq?: SeqKind
+  clip?: MidiClip
+  /** CV 레인(곡선) — 앱 안 모듈 값(param)이나 music.outs로 바깥 앱에 */
+  lanes?: CvLane[]
 }
 export interface MusicAsset {
   id: string
@@ -109,6 +115,8 @@ export interface MusicSection {
    */
   master: MusicMaster
   assets: MusicAsset[]
+  /** SEQ-OUT-01: 시퀀서 출력(앱 안 Blender·TD·Max·Pd). 없음 = 출력 없음 */
+  outs?: SeqOut[]
 }
 
 export interface MusicMaster { gain: number; clip?: { on: boolean; at: number }; limiter?: { on: boolean; ceiling: number; release: number } }
@@ -142,8 +150,8 @@ const ID_RE = /^[A-Za-z0-9_.:-]{1,80}$/
 const isId = (v: unknown): v is string => typeof v === 'string' && ID_RE.test(v)
 const between = (v: unknown, lo: number, hi: number): boolean => isNum(v) && v >= lo && v <= hi
 const KEYS = {
-  root: ['v', 'bpm', 'seed', 'bars', 'tracks', 'ret', 'master', 'assets'],
-  track: ['id', 'name', 'color', 'length', 'div', 'offset', 'pitch', 'velocity', 'gate', 'mode', 'mute', 'solo', 'steps', 'chain', 'mix', 'rack', 'cardinal'],
+  root: ['v', 'bpm', 'seed', 'bars', 'tracks', 'ret', 'master', 'assets', 'outs'],
+  track: ['id', 'name', 'color', 'length', 'div', 'offset', 'pitch', 'velocity', 'gate', 'mode', 'mute', 'solo', 'steps', 'chain', 'mix', 'rack', 'cardinal', 'seq', 'clip', 'lanes'],
   step: ['id', 'state', 'pitches', 'velocity', 'gate', 'tie', 'offset', 'prob', 'ratchet', 'cond', 'locks', 'lockOnly'],
   module: ['id', 'type', 'bypass', 'params', 'sample', 'targets', 'source'],
   asset: ['id', 'name', 'kind', 'builtin', 'file'],
@@ -268,6 +276,7 @@ export function musicProblems(value: unknown): string[] {
     checkModules(t.chain, `${at}.chain`, false)
     if (t.rack !== undefined) out.push(...rackProblems(t.rack, `${at}.rack`, assetIds))
     if (t.cardinal !== undefined) out.push(...cardinalProblems(t.cardinal, `${at}.cardinal`))
+    out.push(...trackSeqProblems(t, at, claim))
   })
   if (!isRec(value.ret) || !between(value.ret.level, 0, 2)) out.push('music.ret.level: 0..2')
   else checkModules(value.ret.chain, 'music.ret.chain', true)
@@ -282,6 +291,9 @@ export function musicProblems(value: unknown): string[] {
     else if (p.choices) out.push(`${at}: 고르는 값(${p.id})에는 조절을 더하지 않음`)
   }
   for (const [at, s] of sourceChecks) if (!trackIds.has(s)) out.push(`${at}: 없는 트랙 ${s}`)
+  if (value.outs !== undefined) out.push(...outsProblems(value.outs, tracks.filter(isRec).map((t) => ({ id: String(t.id), lanes: Array.isArray(t.lanes) ? t.lanes.filter(isRec).map((l) => ({ id: String(l.id) })) : undefined })), claim))
+  // 레인이 움직이는 앱 안 모듈 값: 있는 모듈·값인지
+  tracks.forEach((t, i) => { if (!isRec(t) || !Array.isArray(t.lanes)) return; t.lanes.forEach((l, k) => { if (!isRec(l) || !isRec(l.param)) return; const def = moduleParams.get(String(l.param.module)); if (!def || !def.params.some((p) => p.id === (l.param as Record<string, unknown>).param)) out.push(`music.tracks[${i}].lanes[${k}].param: 없는 모듈·값`) }) })
   return out
 }
 

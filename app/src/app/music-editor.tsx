@@ -29,6 +29,9 @@ import { StepDetail } from './music-detail.tsx'
 import { ChainPanel } from './music-chain.tsx'
 import { RackView } from './music-rack.tsx'
 import { SeqRow } from './music-seq.tsx'
+import { ClipRow, SeqKindPick } from './music-piano-roll.tsx' // SEQ-TYPES-01
+import { SeqExtras } from './music-seq-extras.tsx'
+import { seqOutRun } from './seq-out-run.ts'
 import { paintPlayheads } from './music-seq-view.ts'
 import { defaultRack } from '../model/music-rack.ts'
 import './music.css'
@@ -69,7 +72,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
   const api: MusicApi = { music, apply, notify, busy }
 
   // 작품이 바뀌면(편집·실행 취소·파일 열기) 재생 계획을 경계 뒤에서 다시
-  useEffect(() => { musicTransport.update(blendLinkRun.perform(playMusic)) }, [playMusic]) // 없는 샘플은 트랙 머리에 표시(trackProblems)
+  useEffect(() => { musicTransport.update(blendLinkRun.perform(playMusic)); seqOutRun.setMusic(playMusic) }, [playMusic]) // 없는 샘플은 트랙 머리에 표시(trackProblems)
 
   // 재생 위치 표시: 다시 그리지 않고 속성만(화면이 느려도 소리는 오디오 시계) — 트랙마다 들리는 스텝(music-seq.tsx)
   const gridRef = useRef<HTMLDivElement>(null)
@@ -227,6 +230,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
                 <button className="seq-ms" data-kind="solo" aria-pressed={t.solo} aria-label={`${t.name} 솔로`} onClick={() => apply((m) => updateTrack(m, t.id, { solo: !t.solo }), `솔로 · ${t.name}`)}>S</button>
               </div>
               <div className="seq-head-meta">
+                <SeqKindPick api={api} track={t} />
                 <span className="music-inst" title="음원(체인의 첫 음원 모듈 또는 랙)">{instLabel}</span>
                 <label title="스텝 수(트랙마다 달라도 됨 — 폴리미터)">길이<input type="number" aria-label={`${t.name} 길이`} min={1} max={64} value={t.length} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= 64) apply((m) => setLength(m, t.id, v, newMusicId), `길이 ${v} · ${t.name}`) }} /></label>
                 <select aria-label={`${t.name} 분할`} value={t.div} onChange={(e) => apply((m) => setDiv(m, t.id, e.target.value as TrackDiv), `분할 ${e.target.value} · ${t.name}`)}>{TRACK_DIVS.map((d) => <option key={d} value={d}>{d}</option>)}</select>
@@ -244,10 +248,12 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
               </div>
               {probs.length > 0 && <span className="music-warn" role="note">{probs.join(' · ')}</span>}
             </div>
+            if (t.seq === 'clip' && t.clip) return <ClipRow key={t.id} api={api} track={t} head={head} />
             return <SeqRow key={t.id} track={t} index={ti} selIdx={sel?.track === t.id ? sel.idx : null} chainHere={chainTrack?.id === t.id} head={head}
               focusable={(i) => (sel?.track === t.id && sel.idx.includes(i)) || (!sel && i === 0 && ti === 0)}
               onDown={(e, i) => onCellDown(e, t, i)} onEnter={(i) => onCellEnter(t, i)} onKey={(e, i) => onCellKey(e, t, i)} />
           })}
+          <SeqExtras api={api} focusTrack={focusTrack ?? sel?.track ?? null} />
         </div>
         <aside className="music-side">
           {selTrack && sel && <AskAIButton where={`음악 ${selTrack.name} 스텝 ${sel.idx.length}칸`} make={(doc) => musicStepsContext(doc, selTrack.id, sel.idx)} label={`AI와 함께 · 스텝 ${sel.idx.length}칸(패턴 변주)`} />}
