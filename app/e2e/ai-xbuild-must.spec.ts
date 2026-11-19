@@ -74,9 +74,13 @@ test('AI-XBUILD-MUST-01 Max를 부른 요청 · Max 이어짐 → 빠진 Max 단
   // 그물이 앱 식의 값을 Max 다리 UI 상자로 보냄(10번/초 · 같은 값은 1초마다)
   await expect.poll(async () => (await calls(page)).some(([k, x]) => k === 'maxSet' && x.path === '/max/level'), { timeout: 10000 }).toBe(true)
   await page.screenshot({ path: 'test-results/ai-xbuild-must.png' })
+  await expect(page.getByRole('button', { name: 'TouchDesigner로 보내기 멈추기' })).toBeVisible()
   // 카드의 실행 취소: 작품 한 칸(보내기 노드 포함) + Max에 지은 것 지우기
   await card.getByRole('button', { name: /실행 취소\(빈 작품 · 바깥 앱에 지은 것도 지움\)/ }).click()
   await expect.poll(async () => (await calls(page)).filter(([k]) => k === 'mcpUndoAI').map(([, x]) => (x as { target: string }).target)).toEqual(['max'])
   await expect(page.getByText('e2e 낮은 숨')).toHaveCount(0)
   await expect(page.getByText('Max로 보내기: e2e 숨 → Max 높이')).toHaveCount(0)
+  // 짓기가 켠 신호(앱 → TD·Max)도 실행 취소로 멈춤(PC 11판: 빈 작품인데 계속 보냈음)
+  await expect(page.getByRole('button', { name: 'TouchDesigner로 계속 보내기' })).toBeVisible()
+  await expect(page.getByRole('status', { name: '내보내기 상태' })).not.toContainText('보내는 중')
 })

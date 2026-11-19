@@ -157,13 +157,15 @@ export async function buildOutside(spec: XBuild): Promise<{ apps: AppBuilt[]; un
   if (spec.td) { const t = await buildTd(spec.td, tag); apps.push(t.r); if (t.undo) undos.push(t.undo); if (t.r.status === 'built') spec.td.listen.forEach((c) => listen.add(c)) }
   if (spec.max) { const m = await buildMax(spec.max, tag); apps.push(m.r); if (m.undo) undos.push(m.undo); if (m.r.status === 'built') listen.add(spec.max.listen) }
   const s = streamHub.get()
+  // 실행 취소 때 신호도 짓기 전으로(PC 11판: 빈 작품으로 되돌려도 AI가 켠 신호가 계속 나갔음) — 원래 켜져 있었으면 채널만 되돌림
+  const before = s ? { on: s.on, channels: [...s.getChannels()], alsoMax: s.alsoMax } : null
   if (s && listen.size) {
     s.setChannels([...listen]); if (spec.max && apps.some((a) => a.app === XAPP_NAMES.max && a.status === 'built')) s.setAlsoMax(true)
     if (!s.on) s.start()
     apps.push({ app: '신호', status: s.multi ? 'built' : 'skipped', text: s.multi ? `앱 → ${[...listen].join('·')} 신호를 계속 보내요(TD${s.alsoMax ? '·Max' : ''})` : '이 실행본은 여러 신호를 못 보내요' })
   }
   if (!undos.length) return { apps }
-  return { apps, undo: async () => { const out: string[] = []; for (const u of undos.reverse()) { try { out.push(await u()) } catch (e) { out.push(e instanceof Error ? e.message : String(e)) } } if (s) s.setAlsoMax(false); return out.join(' · ') } }
+  return { apps, undo: async () => { const out: string[] = []; for (const u of undos.reverse()) { try { out.push(await u()) } catch (e) { out.push(e instanceof Error ? e.message : String(e)) } } if (s && before) { s.setAlsoMax(before.alsoMax); s.setChannels(before.channels); if (!before.on && s.on) { s.stop(); out.push('신호 멈춤') } } return out.join(' · ') } }
 }
 
 /** 작품 한 칸: 앱 안 Blender 명령 + 앱 안 노드(AI) — 같은 실행 취소 한 칸 */
