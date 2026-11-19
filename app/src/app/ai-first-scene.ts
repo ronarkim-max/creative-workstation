@@ -13,6 +13,13 @@ import type { BlendScene, Gen } from '../loop/blend-sidecar.ts'
 import { blendBridge, blendOpenedNow, closeOpenedScene, openBlendNode } from './blend-client.ts'
 
 export const FIRST_SCENE_EXAMPLE = 'solarpunk'
+/** 카드에 쓰는 짧은 장면 이름(11-19 PC: 앱이 관리하는 사본은 지문 이름 c6b0a4e7….blend라 카드가 길고 가로로 넘쳤음) */
+export function shortSceneName(file: string, copyOf = '3D 장면'): string {
+  const base = file.replace(/^.*[\\/]/, '').replace(/\.blend$/i, '')
+  // 앱이 만든 사본 파일은 해시 이름(숫자 섞인 16진 24자 이상) — 사람에게는 무엇의 사본인지만
+  if (/^[0-9a-f]{24,}$/i.test(base) && /\d/.test(base)) return `${copyOf} 사본`
+  return base.length > 32 ? `${base.slice(0, 31)}…` : base
+}
 type Opened = { node: GraphNode & { blend: BlendSpec }; scene: BlendScene; gen: Gen }
 let pre: Opened | null = null
 
@@ -26,9 +33,9 @@ export async function ensureFirstScene(): Promise<FirstScene> {
   const now = await blendOpenedNow()
   if (now) return { text: null } // 이미 열린 장면을 AI가 씀
   const o = await openBlendNode({ example: FIRST_SCENE_EXAMPLE }).catch((e: unknown) => ({ ok: false as const, why: e instanceof Error ? e.message : String(e) }))
-  if (o.ok !== true) return { text: `3D 장면 못 엶 · ${o.ok === 'cancel' ? '취소' : o.why.slice(0, 80)}` }
+  if (o.ok !== true) return { text: `3D 못 엶 · ${o.ok === 'cancel' ? '취소' : o.why.slice(0, 60)}` }
   pre = { node: o.node, scene: o.scene, gen: o.gen }
-  return { text: `3D 장면 ${o.scene.file.name} 사본 열기` }
+  return { text: `3D: ${shortSceneName(o.scene.file.name, FIRST_SCENE_EXAMPLE)} 열음` }
 }
 
 /** 짓기가 미리 연 장면을 가져감(한 번만) */

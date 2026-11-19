@@ -6,7 +6,8 @@ const ROUTE: Record<string, string> = { 'installed-mcp': '설치한 MCP', direct
 
 export function mcpLineText(r: AiMcpReport): string {
   if (!r.used) return `MCP 안 씀 — ${r.why ?? '이유 모름'}`
-  const per = Object.entries(r.servers ?? {}).map(([k, v]) => v.ok ? `${NAMES[k] ?? k}(${ROUTE[v.route] ?? v.route})` : `${NAMES[k] ?? k} 안 됨: ${v.why}`)
+  // 11-19 사용자 "짧은 표현": 앱별 칩 한 줄(✓ = 이번에 씀 · ✗ = 못 씀과 짧은 이유). 길은 설치한 MCP가 기본, '앱이 바로'일 때만 덧붙임
+  const per = Object.entries(r.servers ?? {}).map(([k, v]) => v.ok ? `${NAMES[k] ?? k} ✓${v.route && v.route !== 'installed-mcp' ? `(${ROUTE[v.route] ?? v.route})` : ''}` : `${NAMES[k] ?? k} ✗ ${v.why}`)
   const w = r.writes ?? { blender: 0, max: 0, td: 0 }
   const made = [w.blender && `Blender ${w.blender}번 고침`, w.td && `TD ${w.td}개 지음`, w.max && `Max ${w.max}개 더함`].filter(Boolean).join(' · ')
   return `MCP: ${per.join(' · ')} · 도구 ${r.calls ?? 0}번${made ? ` · ${made}` : ''}${r.undone ? ' · 되돌림' : ''}`

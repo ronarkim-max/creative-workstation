@@ -49,7 +49,10 @@ test('mcpBuildAI: 렌더러 입력을 다시 검사(틀린 목록은 보내기 �
   await assert.rejects(() => c.mcpBuildAI({ target: 'blender', tag: 'ab12cd', spec: {} }), /target/);
   await assert.rejects(() => c.mcpBuildAI({ target: 'max', tag: 'ab12cd', spec: { listen: 'sound', objects: [{ name: 'f', type: 'flonum' }] }, code: 'x' }), /MCP AI build/);
   const r = await c.mcpBuildAI({ target: 'td', tag: 'ab12cd', spec: { ops: [{ name: 'n', type: 'noiseTOP' }] } });
-  assert.equal(r.status, 'rejected'); assert.equal(r.mcp, 'no-bridge'); assert.match(r.detail, /이어져 있지 않아요/);
+  assert.equal(r.status, 'rejected'); assert.equal(r.mcp, 'no-bridge'); assert.match(r.detail, /^TouchDesigner 다리 안 붙음 — TouchDesigner 켜기$/);
+  // 11-19 PC: Max 9가 켜져 있어도 '이어져 있지 않아요(Max 켜기)'만 나왔음 — 구조 다리 패치를 열어야 이어짐 → 그 패치 경로까지 한 줄로
+  const mx = await c.mcpEnsure('max');
+  assert.equal(mx.ok, false); assert.match(mx.detail, /^Max 다리 안 붙음 — 'Max 켜기' 또는 Max에서 .*live-max[\\/]creative_workstation_bridge\.maxpat 열기$/);
   const ready = c.mcpReady();
   assert.equal(typeof ready.uv, 'boolean'); assert.equal(ready.hub.running, false); assert.ok('td' in ready.apps && 'max' in ready.apps);
   c.stopMcp();

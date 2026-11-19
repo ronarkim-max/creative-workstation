@@ -66,7 +66,7 @@ test('AI-XBUILD-01 만들게 하기 한 번 → 앱 안 Blender·TD(MCP)·Max(MC
   await page.screenshot({ path: 'test-results/ai-xbuild-applied.png' })
   // AI에게 짓기 문법과 이어진 앱을 실제 능력대로 줌
   const ask = (await calls(page)).find(([k]) => k === 'ask')![1] as { graph: { build: { apps: { app: string; ready: boolean }[] } } }
-  expect(ask.graph.build.apps.map((a) => [a.app, a.ready])).toEqual([['blender', true], ['td', true], ['max', true]])
+  expect(ask.graph.build.apps.map((a) => [a.app, a.ready])).toEqual([['blender', true], ['td', true], ['max', true], ['pd', true]])
   // TD·Max: 선언형 목록만(코드 없음) · 같은 표시(tag)
   const builds = (await calls(page)).filter(([k]) => k === 'mcpBuildAI').map(([, x]) => x as { target: string; tag: string; spec: Record<string, unknown> })
   expect(builds.map((b) => b.target)).toEqual(['td', 'max'])

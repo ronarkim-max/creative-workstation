@@ -20,7 +20,7 @@ import { PD_LINK_MODULE } from '../model/music-pd.ts'
 import { tdPlugOps, XAPP_NAMES } from '../loop/ai-xbuild.ts'
 import { solarpunkExample, SOLARPUNK_INPUT, SOLARPUNK_REF } from '../loop/solarpunk-example.ts'
 import { adoptOpened, blendBridge, invertOnOpened, openBlendNode } from './blend-client.ts'
-import { takeFirstScene } from './ai-first-scene.ts'
+import { shortSceneName, takeFirstScene } from './ai-first-scene.ts'
 import type { GraphNode } from '../model/types.ts'
 import type { BlendSpec } from '../model/blend.ts'
 import type { BlendScene, Gen } from '../loop/blend-sidecar.ts'
@@ -63,7 +63,7 @@ export async function blenderOps(spec: XBlender): Promise<{ ok: true; ops: Op[];
   return {
     ok: true,
     ops: [{ type: 'node.add', args: { node, position: { x: 80, y: 1200 } } }, { type: 'music.set', args: { music } }, { type: 'blend.links', args: { nodeId: node.id, links } }, ...edits],
-    text: `장면 ${scene.file.name}에 구조 편집 ${spec.edits.length}개 · 음악 박 → ${ex.input} · ${ex.ref.object} 면적 → 음악 FM ${output.target.param}`,
+    text: `${shortSceneName(scene.file.name, 'solarpunk')} · 편집 ${spec.edits.length} · 박 → ${ex.input} · ${ex.ref.object} 면적 → FM ${output.target.param}`,
     adopt: () => adoptOpened(node.id, node.blend.asset.copy),
   }
 }
@@ -71,7 +71,7 @@ export async function blenderOps(spec: XBlender): Promise<{ ok: true; ops: Op[];
 /** AI-FIRST-SCENE-01: 답에 Blender 단계가 없어도 첫 짓기가 연 장면은 작품에 '장면 노드'로 함께 넣는다(실행 취소 한 칸에 빠지면 사본도 닫힘) */
 export function firstSceneOps(): { ops: Op[]; text: string; adopt: () => void } | null {
   const o = takeFirstScene(); if (!o) return null
-  return { ops: [{ type: 'node.add', args: { node: o.node, position: { x: 80, y: 1200 } } }], text: `장면 ${o.scene.file.name}`, adopt: () => adoptOpened(o.node.id, o.node.blend.asset.copy) }
+  return { ops: [{ type: 'node.add', args: { node: o.node, position: { x: 80, y: 1200 } } }], text: shortSceneName(o.scene.file.name, 'solarpunk'), adopt: () => adoptOpened(o.node.id, o.node.blend.asset.copy) }
 }
 
 /**
@@ -131,13 +131,22 @@ async function buildMax(m: XMax, tag: string): Promise<{ r: AppBuilt; undo?: () 
 }
 
 /** MCP 상태 한 줄(정직하게 — 모르면 모른다고) */
+/**
+ * 허브 오류 글 한 줄(11-19 PC: 'MCP: 허브 켜짐( File "C:\\…\\pd-mcp-server\\.venv\\Lib)'처럼 파이썬 오류 조각이 카드에 섞였음).
+ * 허브가 켜져 있으면 지난 오류는 보이지 않고, 꺼졌을 때만 traceback 줄·경로를 뺀 마지막 줄을 짧게.
+ */
+export function shortError(e: string): string {
+  const lines = e.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !/^(File "|Traceback|\^|~)/.test(l))
+  const last = (lines.at(-1) ?? '').replace(/[A-Za-z]:\\[^\s"')]+|\/[^\s"')]+\/[^\s"')]+/g, '…')
+  return (last || '오류').slice(0, 60)
+}
 export async function mcpLine(): Promise<string> {
   const x = window.creativeConnections
   if (!x?.mcpReady) return '이 실행본에는 MCP 허브가 없어요'
   try {
     const s = await x.mcpReady()
     const yes = (b: boolean | null) => (b === null ? '모름' : b ? '이어짐' : '안 이어짐')
-    return [`허브 ${s.hub.running ? '켜짐' : '꺼짐'}${s.hub.lastError ? `(${s.hub.lastError.slice(0, 80)})` : ''}`, `uv ${s.uv ? '있음' : '없음'}`, `Blender MCP 서버 폴더 ${s.servers.blender ? '있음' : '없음'}(AI 짓기는 앱 안 Blender를 씀 — 바깥 Blender MCP는 '따로 설치한 Blender도 쓰기'를 켰을 때만)`, `Max MCP 폴더 ${s.servers.max ? '있음' : '없음'}`, `TD ${yes(s.apps.td)}`, `Max ${yes(s.apps.max)}`].join(' · ')
+    return [`허브 ${s.hub.running ? '켜짐' : '꺼짐'}${!s.hub.running && s.hub.lastError ? `(${shortError(s.hub.lastError)})` : ''}`, `uv ${s.uv ? '있음' : '없음'}`, `Blender MCP 서버 폴더 ${s.servers.blender ? '있음' : '없음'}(AI 짓기는 앱 안 Blender를 씀 — 바깥 Blender MCP는 '따로 설치한 Blender도 쓰기'를 켰을 때만)`, `Max MCP 폴더 ${s.servers.max ? '있음' : '없음'}`, `TD ${yes(s.apps.td)}`, `Max ${yes(s.apps.max)}`].join(' · ')
   } catch (e) { return `MCP 상태를 못 읽었어요: ${e instanceof Error ? e.message : String(e)}` }
 }
 

@@ -17,6 +17,16 @@ const MCP_TARGETS = Object.freeze({
   max: { name: 'Max', bridge: () => maxBridge, server: 'max', steps: true },
   td: { name: 'TouchDesigner', bridge: () => tdPicture, server: 'td', tool: mcpHubModule.TD_CODE_TOOL.tool, arg: mcpHubModule.TD_CODE_TOOL.arg },
 });
+/**
+ * 다리가 안 붙었을 때 사람이 할 일 한 줄(11-19 PC 실측: Max가 켜져 있고 다른 패치가 열려 있는데 "Max 켜기"라고만 나와 무엇을 열지 몰랐음).
+ * Max 다리는 integrations\live-max\creative_workstation_bridge.maxpat(앱의 'Max 켜기'가 이 패치를 엶 — 켜진 Max에도 열림). 그 패치가 Max 안 MCP도 켠다.
+ */
+function notConnected(t) {
+  if (t.server !== 'max') return `${t.name} 다리 안 붙음 — ${t.name} 켜기`;
+  const dir = mcpHubModule.integrationsDir();
+  const patch = dir ? require('node:path').join(dir, 'live-max', 'creative_workstation_bridge.maxpat') : 'integrations\\live-max\\creative_workstation_bridge.maxpat';
+  return `Max 다리 안 붙음 — 'Max 켜기' 또는 Max에서 ${patch} 열기`;
+}
 /** 앱에 들어 있는 짓기 파일 하나를 그 프로그램의 MCP로 실행. 렌더러는 이름만 고른다(코드를 보내지 못함). */
 async function mcpBuild(input) {
   exactKeys(input, Object.hasOwn(input ?? {}, 'opId') ? ['build', 'opId'] : ['build'], 'MCP build');
@@ -33,7 +43,7 @@ async function mcpBuild(input) {
   const t = MCP_TARGETS[b.target];
   if (!t) return { status: 'rejected', detail: `${b.target} MCP는 아직 이어지지 않았어요` };
   const on = await t.bridge().request({ v: 1, mcp: 'start' }, 8000);
-  if (on.status === 'not-connected') return { status: 'rejected', detail: `${t.name}가 앱에 이어져 있지 않아요(${t.name} 켜기)` };
+  if (on.status === 'not-connected') return { status: 'rejected', detail: notConnected(t) };
   const started = Date.now();
   if (t.steps) return mcpBuildSteps(t, code, on, started, input.build, op);
   const pic = t.picture ? t.bridge() : null, before = pic ? pic.health() : null;
@@ -163,7 +173,7 @@ async function mcpUndo(input) {
   if (!t || !dir) return { status: 'rejected', detail: '되돌릴 길이 없어요' };
   const fs = require('node:fs'), path = require('node:path');
   const on = await t.bridge().request({ v: 1, mcp: 'start' }, 8000);
-  if (on.status === 'not-connected') return { status: 'rejected', detail: `${t.name}가 앱에 이어져 있지 않아요` };
+  if (on.status === 'not-connected') return { status: 'rejected', detail: notConnected(t) };
   const started = Date.now();
   let r;
   if (t.steps) {
@@ -207,7 +217,7 @@ async function mcpBuildAI(input) {
   // 다시 검사(렌더러를 믿지 않음) — 틀이 받는 것은 이 깨끗한 사본뿐
   const td = input.target === 'td' ? aiBuild.validTdBuild(input.spec) : null, max = input.target === 'max' ? aiBuild.maxBuildPlan(input.tag, input.spec) : null;
   const on = await t.bridge().request({ v: 1, mcp: 'start' }, 8000);
-  if (on.status === 'not-connected') return { status: 'rejected', detail: `${t.name}가 앱에 이어져 있지 않아요(${t.name} 켜기)`, mcp: 'no-bridge' };
+  if (on.status === 'not-connected') return { status: 'rejected', detail: notConnected(t), mcp: 'no-bridge' };
   const started = Date.now();
   if (max) {
     if (on.status === 'applied' && !/left as it was/.test(String(on.detail || ''))) await new Promise((r) => setTimeout(r, 2500));
@@ -230,7 +240,7 @@ async function mcpUndoAI(input) {
   if (typeof input.tag !== 'string' || !aiBuild.TAG.test(input.tag)) throw new TypeError('tag');
   const t = MCP_TARGETS[input.target];
   const on = await t.bridge().request({ v: 1, mcp: 'start' }, 8000);
-  if (on.status === 'not-connected') return { status: 'rejected', detail: `${t.name}가 앱에 이어져 있지 않아요` };
+  if (on.status === 'not-connected') return { status: 'rejected', detail: notConnected(t) };
   let r;
   if (input.target === 'max') {
     const names = (Array.isArray(input.varnames) ? input.varnames : []).filter((v) => typeof v === 'string' && v.startsWith(`ai_${input.tag}_`) && /^[\w]{1,64}$/.test(v)).slice(0, 60);
@@ -273,7 +283,7 @@ async function mcpEnsure(target) {
   const t = MCP_TARGETS[target];
   if (!t) return { ok: false, detail: `${target} MCP는 아직 이어지지 않았어요` };
   const on = await t.bridge().request({ v: 1, mcp: 'start' }, 8000);
-  if (on.status === 'not-connected') return { ok: false, detail: `${t.name}가 앱에 이어져 있지 않아요(${t.name} 켜기)` };
+  if (on.status === 'not-connected') return { ok: false, detail: notConnected(t) };
   return { ok: true };
 }
 module.exports = { hubRequest, mcpEnsure, mcpBuild, mcpUndo, mcpBuildAI, mcpUndoAI, mcpReady, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze };
