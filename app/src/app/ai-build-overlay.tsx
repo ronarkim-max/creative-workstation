@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom'
 import type { DocumentStore } from '../model/history.ts'
 import { aiBuild, PHASE_TEXT } from './ai-build-progress.ts'
 import type { IntentRow } from '../loop/ai-intent.ts'
+import { intentStatus } from './ai-intent-outside.ts'
 import { AIMcpLine } from './ai-mcp-line.tsx'
 import { undoMcpToo } from './ai-mcp-report.ts'
 import { showStartAgain } from './ai-first-build.ts'
@@ -18,10 +19,10 @@ const secs = (ms: number) => `${Math.max(0, Math.round(ms / 1000))}초`
 const toStructure = () => document.querySelector<HTMLButtonElement>('nav[aria-label="보기 방식"] button[title^="구조 보기"]')?.click()
 
 /** AI-INTENT-01: 요청 부분 → 만든 것 · 돌려 봐서 확인됨/안 됨 */
-function IntentTable({ rows }: { rows: readonly IntentRow[] }) {
+function IntentTable({ rows, ctx }: { rows: readonly IntentRow[]; ctx: Parameters<typeof intentStatus>[1] }) {
   if (!rows.length) return null
   return <table className="ai-build-intent" data-testid="ai-build-intent"><caption>요청한 것 → 만든 것(돌려 보고 확인)</caption><tbody>
-    {rows.map((r, i) => <tr key={i} data-ok={r.ok}><th scope="row">{r.part}</th><td>{r.labels.join(', ') || '없음'}</td><td>{r.ok ? '확인됨' : '안 됨'}</td><td className="muted">{r.why}</td></tr>)}
+    {rows.map((r, i) => { const st = intentStatus(r, ctx); return <tr key={i} data-ok={st.ok}><th scope="row">{r.part}</th><td>{r.labels.join(', ') || '없음'}</td><td>{st.text}</td><td className="muted">{r.why}</td></tr> })}
   </tbody></table>
 }
 
@@ -41,7 +42,7 @@ export function AIBuildOverlay({ store }: { store: DocumentStore }) {
       <p className="muted">“{s.request.length > 80 ? `${s.request.slice(0, 80)}…` : s.request}”</p>
       {scene && <p className="muted" data-testid="ai-build-scene">{scene}</p>}
       <p className="muted">다 되면 바로 화면에 띄워요. 멈추면 그때까지 검사를 통과한 답을 띄워요(없으면 빈 작품 그대로).</p>
-      <IntentTable rows={rows} />
+      <IntentTable rows={rows} ctx={{ pending: true }} />
       <div className="ai-build-actions"><button onClick={() => aiBuild.stop()} disabled={s.stopping}>멈추기</button></div>
     </>}
     {s.status === 'applied' && <>
@@ -50,7 +51,7 @@ export function AIBuildOverlay({ store }: { store: DocumentStore }) {
       {s.apps && s.apps.length > 0 && <ul className="ai-build-apps" aria-label="앱마다 지은 것">{s.apps.map((a) => <li key={a.app} data-status={a.status}><b>{a.app}</b> {a.status === 'built' ? '지었음' : a.status === 'skipped' ? '못 지음' : a.status === 'unknown' ? '됐는지 모름' : '실패'} — {a.text}</li>)}</ul>}
       {scene && <p className="muted" data-testid="ai-build-scene">{scene}</p>}
       <p className="muted">{s.calls}번 물음 · {secs(s.ms)}{s.problems.length ? ` · 남은 문제: ${s.problems.slice(0, 3).join(' · ')}` : ''}</p>
-      <IntentTable rows={rows} />
+      <IntentTable rows={rows} ctx={{ ...(s.apps ? { apps: s.apps } : {}), scene: !!scene }} />
       <AIMcpLine when={s.revision} />
       {s.mcp && <details className="ai-build-mcp muted"><summary>MCP 상태</summary>MCP: {s.mcp}</details>}
       <div className="ai-build-actions">
@@ -63,7 +64,7 @@ export function AIBuildOverlay({ store }: { store: DocumentStore }) {
       <h2>{s.stopped ? '멈췄어요 — 띄울 답이 없어요' : `${s.ai}의 답을 띄우지 못했어요`}</h2>
       <p role="alert">{s.reason}</p>
       <p className="muted">{s.calls}번 물음 · {secs(s.ms)} · 작품은 그대로예요(빈 작품).</p>
-      <IntentTable rows={rows} />
+      <IntentTable rows={rows} ctx={{ scene: !!scene }} />
       <AIMcpLine when={s.ms} />
       <div className="ai-build-actions"><button onClick={() => aiBuild.close()}>닫기</button></div>
     </>}
