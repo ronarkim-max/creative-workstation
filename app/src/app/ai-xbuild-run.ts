@@ -14,7 +14,11 @@ import type { Op } from '../model/commands.ts'
 import type { XBuild, XBlender, XTd, XMax } from '../loop/ai-xbuild.ts'
 import { tdPlugOps, XAPP_NAMES } from '../loop/ai-xbuild.ts'
 import { solarpunkExample, SOLARPUNK_INPUT, SOLARPUNK_REF } from '../loop/solarpunk-example.ts'
-import { blendBridge, invertOnOpened, openBlendNode } from './blend-client.ts'
+import { adoptOpened, blendBridge, invertOnOpened, openBlendNode } from './blend-client.ts'
+import { takeFirstScene } from './ai-first-scene.ts'
+import type { GraphNode } from '../model/types.ts'
+import type { BlendSpec } from '../model/blend.ts'
+import type { BlendScene, Gen } from '../loop/blend-sidecar.ts'
 import { newMusicId } from './music-shared.ts'
 import { streamHub } from './stream-hub.ts'
 import type { AppBuilt } from './ai-build-progress.ts'
@@ -30,9 +34,14 @@ export function xReadyNow(): { blender: boolean; td: boolean; max: boolean } {
 const tagNow = () => `${Date.now().toString(36).slice(-6)}${Math.random().toString(36).slice(2, 6)}`.replace(/[^a-z0-9]/g, '').slice(0, 12)
 
 /** 앱 안 Blender: 작품에 넣을 명령(한 칸에 함께) — 실패하면 이유 */
-export async function blenderOps(spec: XBlender): Promise<{ ok: true; ops: Op[]; text: string } | { ok: false; why: string }> {
-  const o = await openBlendNode({ example: 'solarpunk' })
-  if (o.ok !== true) return { ok: false, why: o.ok === 'cancel' ? '장면 열기를 그만뒀어요' : o.why }
+export async function blenderOps(spec: XBlender): Promise<{ ok: true; ops: Op[]; text: string; adopt: () => void } | { ok: false; why: string }> {
+  // AI-FIRST-SCENE-01: 첫 짓기가 AI를 부르기 전에 연 장면이 있으면 그것(그사이 MCP로 고친 장면) — 없으면 지금 연다
+  let o: { node: GraphNode & { blend: BlendSpec }; scene: BlendScene; gen: Gen } | null = takeFirstScene()
+  if (!o) {
+    const f = await openBlendNode({ example: 'solarpunk' })
+    if (f.ok !== true) return { ok: false, why: f.ok === 'cancel' ? '장면 열기를 그만뒀어요' : f.why }
+    o = f
+  }
   const { node, scene, gen } = o
   // 기본 장면(배포본은 솔라펑크: Branches · CW_Branches · Spread)의 **진짜로 읽힌** 첫 노출 숫자 입력과 그 물체 면적으로 잇는다(이름을 지어내지 않음)
   const ex = node.blend.exposed.find((x) => x.input === SOLARPUNK_INPUT && x.ref.object === SOLARPUNK_REF.object) ?? node.blend.exposed[0]
@@ -50,7 +59,14 @@ export async function blenderOps(spec: XBlender): Promise<{ ok: true; ops: Op[];
     ok: true,
     ops: [{ type: 'node.add', args: { node, position: { x: 80, y: 1200 } } }, { type: 'music.set', args: { music } }, { type: 'blend.links', args: { nodeId: node.id, links } }, ...edits],
     text: `장면 ${scene.file.name}에 구조 편집 ${spec.edits.length}개 · 음악 박 → ${ex.input} · ${ex.ref.object} 면적 → 음악 FM ${output.target.param}`,
+    adopt: () => adoptOpened(node.id, node.blend.asset.copy),
   }
+}
+
+/** AI-FIRST-SCENE-01: 답에 Blender 단계가 없어도 첫 짓기가 연 장면은 작품에 '장면 노드'로 함께 넣는다(실행 취소 한 칸에 빠지면 사본도 닫힘) */
+export function firstSceneOps(): { ops: Op[]; text: string; adopt: () => void } | null {
+  const o = takeFirstScene(); if (!o) return null
+  return { ops: [{ type: 'node.add', args: { node: o.node, position: { x: 80, y: 1200 } } }], text: `장면 ${o.scene.file.name}`, adopt: () => adoptOpened(o.node.id, o.node.blend.asset.copy) }
 }
 
 async function buildTd(t: XTd, tag: string): Promise<{ r: AppBuilt; undo?: () => Promise<string> }> {

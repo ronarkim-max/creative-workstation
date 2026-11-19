@@ -103,7 +103,7 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
   g.creativeConnections = {
     ...(g.creativeConnections ?? {}),
-    blendStatus: async () => ({ state: 'ready', version: '4.2.3' }),
+    blendStatus: async () => ({ state: 'ready', version: '4.2.3', opened: opened ? 'tree-bbbbbbbb.blend' : null }),
     onBlendState: (f: (s: { state: string; reopened?: string }) => void) => { heard.add(f); return () => { heard.delete(f) } },
     blendImport: async () => ({ status: 'ok', copy: 'blend/tree-bbbbbbbb.blend', source: { name: 'tree.blend', sha256: sha }, blenderVersion: '4.2.3' }),
     blendRenderImage: async () => 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
@@ -111,6 +111,7 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
       log.push(structuredClone(req))
       const base = { id: req.id, gen: req.gen }
       if (req.type === 'open') { st = pristine(); relink(); opened = true; return { ...base, ok: true, type: 'done' } }
+      if (req.type === 'close') { opened = false; return { ...base, ok: true, type: 'done', note: 'closed' } } // AI-FIRST-SCENE-01
       if (!opened) return { ...base, ok: false, error: 'nothing open', code: 'bad-request' }
       if (req.type === 'read') return { ...base, ok: true, type: 'scene', scene: scene() }
       if (req.type === 'edit') { for (const e of req.edits ?? []) { const bad = apply(e as never); if (bad) return { ...base, ok: false, error: bad, code: 'bad-request' } } return { ...base, ok: true, type: 'done' } }

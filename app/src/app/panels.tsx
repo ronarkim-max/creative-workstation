@@ -33,6 +33,7 @@ import { AIBuildOverlay } from './ai-build-overlay.tsx'
 import { buildAILabel, firstBuildApply } from './ai-first-build.ts'
 import { firstBuildGraph, intentInstruction, intentObserver, intentParse, requestAllowsMock } from '../loop/ai-intent.ts'
 import { xReadyNow } from './ai-xbuild-run.ts'
+import { dropFirstScene, ensureFirstScene } from './ai-first-scene.ts'
 import { AIRouterPanel } from './ai-router-panel.tsx'
 import { AIModelsPanel } from './ai-models-panel.tsx'
 import { AICollabHost } from './ai-collab-host.tsx' // AI-COLLAB-01: 어디서든 같은 "AI와 함께" 창(문맥만 다름)
@@ -138,7 +139,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     let stopped = false, lastOk: Extract<PlanOutcome, { ok: true }> | null = null, tries = 0
     const t1 = Date.now()
     if (first) {
-      aiBuild.set({ status: 'running', ai: buildAILabel(null), attempt: 1, phase: 'asking', startedAt: t1, request: first.request, stopping: false })
+      aiBuild.set({ status: 'running', ai: buildAILabel(null), attempt: 1, phase: 'scene', startedAt: t1, request: first.request, stopping: false })
       aiBuild.onStop(() => { stopped = true; void bridge.cancelLocalAI?.().catch(() => undefined) })
       void bridge.aiModels?.().then((st) => { if ('roles' in st) aiBuild.step({ ai: buildAILabel(st.roles.plan.model) }) }, () => undefined)
     }
@@ -149,6 +150,8 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
       let evidence: EvidenceBundle | null = null, evidenceNote = ''
       if (sendEvidence) { try { evidence = aiEvidence.bundle(base.document, base.revision) } catch (e) { evidenceNote = `\n(증거 묶음을 못 만들어 빼고 보냄: ${e instanceof Error ? e.message : String(e)})` } }
       const focus = [...new Set([...(selectedId ? [selectedId] : []), ...(context ? context.targets.map((x) => x.nodeId) : [])])]
+      // AI-FIRST-SCENE-01: 앱 안 Blender에 열린 장면이 없으면 AI를 부르기 전에 예제 사본을 연다(Blender MCP·Blender 단계가 그 장면을 씀)
+      if (first) { const fs = await ensureFirstScene(); aiBuild.setScene(fs.text); aiBuild.step({ phase: 'asking' }) }
       const req = buildRequest(base, evidence, worldNow(), webglCompiler(), focus, first ? xReadyNow() : undefined), fitNote = fitLine(req.fit)
       // AI-INTENT-01(사용자 11-18 22:57 "그냥 MOCK를 띄우잖아"): 첫 짓기 — 시연용 노드 빼고, 요청 부분 → 노드 대응표를 받아 돌려 보고 확인
       const graph = first ? firstBuildGraph(req.graph, first.request) : req.graph, ask = first ? `${text}\n${intentInstruction(requestAllowsMock(first.request))}` : text
@@ -176,7 +179,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
       decide(r.outcome.proposal, `AI 구조 제안 · ${r.outcome.summary}${r.calls > 1 ? ` (고쳐서 ${r.calls}번째에 됨)` : ''}${seen}${left}${extra.length ? `\n${extra.join('\n')}` : ''}${sent}${evidenceNote}`, runId, { base, outcome: r.outcome, groups: planGroups(r.outcome, base, r.calls > 1 ? firstPassingSignatures(r.attempts, base) : null), sends: 'sends' in r.outcome ? (r.outcome.sends as PlanParts['sends']) : [] })
     } catch (error) {
       const message = localAIError(error)
-      if (first) { aiBuild.onStop(null); aiBuild.set({ status: 'failed', ai: buildAILabel(null), calls: tries, ms: Date.now() - t1, reason: message, stopped }) }
+      if (first) { aiBuild.onStop(null); void dropFirstScene(); aiBuild.set({ status: 'failed', ai: buildAILabel(null), calls: tries, ms: Date.now() - t1, reason: message, stopped }) }
       if (mounted.current) { setNotice(message); onError(message) }
     }
     finally { busyRef.current = false; if (mounted.current) setAiBusy(false) }

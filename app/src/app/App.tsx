@@ -81,6 +81,7 @@ import type { ExternalItem } from '../loop/external-fragment.ts'
 import { tearStepToLibrary } from './pick-tear.ts'
 import { LIBRARY_DRAG_TYPE, LibraryDrawer, PlugPanel } from './loop-ui.tsx'
 import { StartCard } from './start-card.tsx'
+import { firstBuildText, onStartAgain } from './ai-first-build.ts'
 import { EXT_PARTS, extRandomWork, extRerollOps, isExtRandomWork } from '../loop/ext-random.ts'
 import { simExampleProject } from '../loop/particles.ts'
 import { firstArtworkProject } from '../loop/artwork.ts'
@@ -473,8 +474,9 @@ function WorkspaceApp() {
   const beginAINew = (request: string) => safety.guard('AI 새 작품으로 시작', () => {
     if (!replaceWork(aiCanvasProject())) return
     setCandidate(null); setStartOpen(false)
-    setAutoPlan({ id: Date.now(), text: `빈 작품이에요(Result 노드만 있음). 노드 목록에서 골라 실제 소리와 그림(3D 형태·입자)이 나오는 작품을 처음부터 지어 주세요 — 노드를 더하고, 이어서 node-result의 audio·image에 닿게 하고, 필요하면 식으로 법칙을 쓰세요. 요청: ${request}`, request })
+    setAutoPlan({ id: Date.now(), text: firstBuildText(request), request })
   })
+  useEffect(() => onStartAgain(() => { setView('result'); setStartOpen(true) }), [])
   const beginSimExample = () => safety.guard('입자 → 소리 예제로 시작', () => { if (replaceWork(simExampleProject())) setCandidate(null) })
   const [versions, setVersions] = useState<Version[]>([])
   const [versionId, setVersionId] = useState<string | null>(null)

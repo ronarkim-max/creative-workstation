@@ -1,0 +1,44 @@
+/**
+ * AI-FIRST-SCENE-01 (PC 실측 11-19 22:19 · 사용자 결정 '항상 MCP'(11-18 23:06)·'앱 안 Blender로 전부'(11-18 22:07)):
+ * 시작 화면 첫 짓기에서 앱 안 Blender에 열린 장면이 없으면, AI를 부르기 **전에** 배포본 예제 장면의 사본을 연다 —
+ * 그래야 AI 부름에 붙는 Blender MCP(9876)와 짓기의 Blender 단계가 그 장면을 읽고 고친다.
+ * - 사본은 데스크톱이 앱 관리 폴더에 만든다(blendImport { example }) — 원본·사용자 파일은 건드리지 않음.
+ * - 연 장면은 작품의 첫 짓기 명령에 '장면 노드'로 함께 들어간다 → 실행 취소 한 칸에 빠지고, 빠지면 blend-client가 사이드카의 사본을 닫는다(빈 작품 = 빈 Blender).
+ * - 짓기가 실패·멈춤으로 작품에 아무것도 넣지 않으면 연 사본을 닫는다.
+ * ASSUMPTION(AI-FIRST-SCENE-01): 기본 장면은 배포본 예제 'solarpunk'(AI-XBUILD-01의 AIX-BASE와 같은 장면).
+ */
+import type { GraphNode } from '../model/types.ts'
+import type { BlendSpec } from '../model/blend.ts'
+import type { BlendScene, Gen } from '../loop/blend-sidecar.ts'
+import { blendBridge, blendOpenedNow, closeOpenedScene, openBlendNode } from './blend-client.ts'
+
+export const FIRST_SCENE_EXAMPLE = 'solarpunk'
+type Opened = { node: GraphNode & { blend: BlendSpec }; scene: BlendScene; gen: Gen }
+let pre: Opened | null = null
+
+/** 카드에 보일 한 줄(짧게) — 열지 않았으면 null */
+export type FirstScene = { text: string | null }
+
+/** 첫 짓기 시작 때 한 번: 열린 장면이 없으면 예제 사본을 연다. 실패해도 짓기는 계속(이유만 돌려줌) */
+export async function ensureFirstScene(): Promise<FirstScene> {
+  pre = null
+  if (!blendBridge()?.blendImport) return { text: null }
+  const now = await blendOpenedNow()
+  if (now) return { text: null } // 이미 열린 장면을 AI가 씀
+  const o = await openBlendNode({ example: FIRST_SCENE_EXAMPLE }).catch((e: unknown) => ({ ok: false as const, why: e instanceof Error ? e.message : String(e) }))
+  if (o.ok !== true) return { text: `3D 장면 못 엶 · ${o.ok === 'cancel' ? '취소' : o.why.slice(0, 80)}` }
+  pre = { node: o.node, scene: o.scene, gen: o.gen }
+  return { text: `3D 장면 ${o.scene.file.name} 사본 열기` }
+}
+
+/** 짓기가 미리 연 장면을 가져감(한 번만) */
+export function takeFirstScene(): Opened | null { const p = pre; pre = null; return p }
+/** 아직 아무도 안 가져갔는가 */
+export const hasFirstScene = () => pre !== null
+
+/** 작품에 넣지 못했으면 연 사본을 닫음 */
+export async function dropFirstScene(): Promise<void> {
+  if (!pre) return
+  pre = null
+  await closeOpenedScene()
+}
