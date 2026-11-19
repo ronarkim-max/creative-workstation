@@ -177,8 +177,9 @@ export function tdPlugOps(t: XTd): { root: string; ops: { path: string; name: st
 }
 
 /** AI에게 주는 짓기 문법 + 지금 이어진 앱(실제 능력대로 — 이어지지 않은 앱은 '짓지 못함'으로) */
-export function describeXBuild(on: XReady): { apps: { app: XApp; ready: boolean; note: string }[]; steps: Record<string, string>; rules: string[] } {
+export function describeXBuild(on: XReady, required: readonly XApp[] = []): { apps: { app: XApp; ready: boolean; note: string }[]; required: XApp[]; steps: Record<string, string>; rules: string[] } {
   return {
+    required: [...required],
     apps: [
       { app: 'blender', ready: on.blender, note: on.blender ? '앱 안 Blender 실행기 있음 — 기본 장면(물체 Branches · GN 그룹 CW_Branches · 숫자 입력 Spread 0..1 · 평가 면적 출력)에 구조 편집을 더해 지음' : '앱 안 Blender 실행기가 없음(이 실행본·화면) — blender 단계는 짓지 못함' },
       { app: 'td', ready: on.td, note: on.td ? 'TouchDesigner 이어짐 — 우리 전용 /cw_ai_<표시> 안에만 새 단계를 지어 결과(out_picture) 앞에 이음' : 'TouchDesigner가 이어지지 않음 — td 단계는 짓지 못함(나머지는 지음)' },
@@ -195,6 +196,7 @@ export function describeXBuild(on: XReady): { apps: { app: XApp; ready: boolean;
       `앱이 TD·Max로 보낼 수 있는 신호: ${SIGNAL_ORDER.join(', ')} (sound = 결과에 이어진 첫 FM 소리의 변조 지수 0..20 · surface = 첫 3D 형태 출렁임 0..4 · swarm = 입자 정렬도 0..1) — 그 신호를 내는 앱 안 노드를 같이 지어야 값이 흐름`,
       '여러 프로그램을 쓰라는 요청이면 blender·td·max·pd 단계를 한 답에 함께 넣고, 서로 이어지게(앱 소리 → TD·Max 신호, 음악 박 → Blender, Blender 면적 → 앱 소리·Pd [r 이름], Pd 소리 → 앱 믹스) 짓기',
       '이어지지 않은 앱(ready: false)의 단계는 넣어도 짓지 못함 — 그 부분은 앱 안 계산으로 대신하거나 {"unable": 이유}',
+      ...(required.length ? [`required에 있는 앱(${required.map((a) => XAPP_NAMES[a]).join('·')})은 요청이 부른 이어진 앱 — 그 앱의 짓기 단계({"${required.join('": …}·{"')}": …})를 꼭 넣기. {"send"}는 그 앱 안에 아무것도 짓지 않음(값 하나를 보낼 뿐)`] : []),
     ],
   }
 }

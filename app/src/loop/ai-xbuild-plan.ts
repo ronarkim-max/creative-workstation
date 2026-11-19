@@ -6,20 +6,28 @@
 import type { CommandState } from '../model/commands.ts'
 import type { PlanOutcome } from './ai-plan.ts'
 import { describeXBuild, hasXBuild, splitXBuild, XAPP_NAMES, type XApp, type XBuild, type XProblem, type XReady } from './ai-xbuild.ts'
+import { requiredApps, runMaxSends, type SentToMax } from './ai-xbuild-must.ts'
 
 export type { XApp }
-export type XPlanOutcome = PlanOutcome & { xbuild?: XBuild; xskipped?: XProblem[] }
+export type XPlanOutcome = PlanOutcome & { xbuild?: XBuild; xskipped?: XProblem[]; sentMax?: SentToMax[]; sendNotes?: string[] }
 
-export function withXBuild<G extends object>(graph: G, parse: (raw: string, b: CommandState, makeId?: () => string) => PlanOutcome, ready: XReady): { graph: G & { build: ReturnType<typeof describeXBuild> }; parse: (raw: string, b: CommandState, makeId?: () => string) => XPlanOutcome } {
+/**
+ * request(첫 짓기 요청 글): 요청이 부른 이어진 앱 = graph.build.required(AI에게 '꼭') — 빠졌는지는 돌려 봄(ai-xbuild-must withAppCheck)이 봄.
+ * AI-XBUILD-MUST-01: Max가 이어져 있으면 Max로 보내기(send)는 제안으로 두지 않고 그물 보내기 노드로 같은 한 칸에(사용자 결정 11-18 21:58 첫 짓기는 바로).
+ */
+export function withXBuild<G extends object>(graph: G, parse: (raw: string, b: CommandState, makeId?: () => string) => PlanOutcome, ready: XReady, request = ''): { graph: G & { build: ReturnType<typeof describeXBuild> }; parse: (raw: string, b: CommandState, makeId?: () => string) => XPlanOutcome; required: XApp[] } {
+  const required = requiredApps(request, ready)
+  const sendsNow = (o: PlanOutcome, raw: string, b: CommandState, makeId?: () => string): XPlanOutcome => (o.ok && ready.max ? runMaxSends(o, raw, b, makeId) : o)
   return {
-    graph: { ...graph, build: describeXBuild(ready) },
+    required,
+    graph: { ...graph, build: describeXBuild(ready, required) },
     parse: (raw, b, makeId) => {
       const x = splitXBuild(raw)
-      if (!x.found) return parse(raw, b, makeId)
+      if (!x.found) return sendsNow(parse(raw, b, makeId), raw, b, makeId)
       if (x.problems.length) return { ok: false, problems: x.problems.map((p) => `${XAPP_NAMES[p.app]} 짓기: ${p.text}`), failures: x.problems.map((p) => ({ code: 'bad-shape' as const, text: `${XAPP_NAMES[p.app]} 짓기: ${p.text}` })) }
       const restSteps = (JSON.parse(x.rest) as { steps: unknown[] }).steps
       if (!restSteps.length) return { ok: false, problems: ['앱 안 노드도 하나 이상 지어 주세요 — 소리·그림이 Result에 닿아야 들리고 보이고, TD·Max로 보낼 신호도 앱 안 노드가 냄'], failures: [{ code: 'bad-shape', text: '앱 안 단계가 없어요' }] }
-      const o = parse(x.rest, b, makeId)
+      const o = sendsNow(parse(x.rest, b, makeId), x.rest, b, makeId)
       if (!o.ok) return o
       // 이어지지 않은 앱의 단계는 짓지 않고 이유를 남김(나머지는 지음 — 거절이 아님)
       const spec: XBuild = { ...x.spec }, xskipped: XProblem[] = []

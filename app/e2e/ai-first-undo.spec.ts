@@ -25,6 +25,8 @@ async function fake(page: Page) {
       onPdFudi: (cb: (b: unknown) => void) => { w.__fudi = cb; return () => undefined },
       onPdAsk: (cb: (q: unknown) => void) => { w.__ask = cb; return () => undefined },
       pdAnswer: (a: unknown) => { w.__answers.push(a); return Promise.resolve({ status: 'ok' }) },
+      // 진짜 데스크톱처럼: 그 부름의 MCP 기록 — 첫 부름은 Pd MCP가 상자를 지었음(AI-XBUILD-MUST-01: 요청이 부른 Pd를 MCP로 지었으니 Pd 짓기 단계가 없어도 됨)
+      aiMcpLast: () => Promise.resolve({ status: 'used', used: true, servers: { pd: { ok: true, why: '', route: 'installed-mcp' } }, calls: w.__asks === 1 ? 3 : 0, tools: [], writes: { blender: 0, max: 0, td: 0, pd: w.__asks === 1 ? 2 : 0 } }),
       // 진짜 데스크톱처럼: 부를 때마다 Pd MCP가 표시(mark)를 묻고, 첫 부름에서만 문장을 넣는다
       askLocalAIPlan: async () => {
         const n = ++w.__asks

@@ -103,6 +103,8 @@ test('Claude 부름: MCP 설정·허락 도구·막은 도구 · 프록시로 �
     assert.equal(a[a.indexOf('--permission-mode') + 1], 'default');
     const allowed = a[a.indexOf('--allowedTools') + 1].split(',');
     assert.ok(allowed.length > 3 && allowed.every((t) => t.startsWith('mcp__cw__')), '이 서버 도구만 허락');
+    assert.ok(allowed.includes('mcp__cw__max_add_max_object') && allowed.includes('mcp__cw__max_connect_max_objects'), 'AI-XBUILD-MUST-01: Max MCP 도구가 허락 목록에'); // 11-20 PC 9판 '도구 0번' 원인 찾기
+    assert.match(log.prompt, /must get something built in it/);
     assert.ok(a[a.indexOf('--disallowedTools') + 1].split(',').includes('Bash'));
     assert.match(log.prompt, /ALWAYS use them/);
     // 도구 목록: 정책 — TD execute_code·delete_node, Max set_patch_lock은 목록에 없음

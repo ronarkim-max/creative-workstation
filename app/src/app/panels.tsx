@@ -153,9 +153,9 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
       const focus = [...new Set([...(selectedId ? [selectedId] : []), ...(context ? context.targets.map((x) => x.nodeId) : [])])]
       // AI-FIRST-SCENE-01: 앱 안 Blender에 열린 장면이 없으면 AI를 부르기 전에 예제 사본을 연다(Blender MCP·Blender 단계가 그 장면을 씀)
       if (first) { const fs = await ensureFirstScene(); aiBuild.setScene(fs.text); aiBuild.step({ phase: 'asking' }) }
-      const req = buildRequest(base, evidence, worldNow(), webglCompiler(), focus, first ? xReadyNow() : undefined), fitNote = fitLine(req.fit)
+      const req = buildRequest(base, evidence, worldNow(), webglCompiler(), focus, first ? xReadyNow() : undefined, first?.request), fitNote = fitLine(req.fit)
       // AI-INTENT-01(사용자 11-18 22:57 "그냥 MOCK를 띄우잖아"): 첫 짓기 — 시연용 노드 빼고, 요청 부분 → 노드 대응표를 받아 돌려 보고 확인
-      const graph = first ? firstBuildGraph(req.graph, first.request) : req.graph, ask = first ? `${text}\n${intentInstruction(requestAllowsMock(first.request))}` : text
+      const graph = first ? firstBuildGraph(req.graph, first.request) : req.graph, ask = first ? `${text}\n${intentInstruction(requestAllowsMock(first.request))}${req.must ? `\n${req.must}` : ''}` : text
       const parse = first ? intentParse(req.parse, first.request) : req.parse, observe = first ? intentObserver(base, req.observe, (rows) => aiBuild.setRows(rows)) : req.observe
       if (fitNote) evidenceNote += `\n(${fitNote})`
       let model: string | null = null, boundary: AIBoundary | null = null
@@ -164,6 +164,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
         if (stopped) throw new Error('AI 부르기를 사람이 멈췄어요')
         tries++; if (first) aiBuild.step({ attempt: tries, phase: feedback ? 'repairing' : 'asking' })
         const a = await bridge.askLocalAIPlan!({ instruction: ask, graph, feedback, ...(retryWith ? { retryWith } : {}) }); model = a.model; boundary = a.boundary ?? null
+        if (first) req.noteMcp((await bridge.aiMcpLast?.().catch(() => null))?.writes) // AI-XBUILD-MUST-01: MCP로 실제로 지은 앱은 짓기 단계 없이도 됨
         if (first) aiBuild.step({ ai: buildAILabel(a.model), phase: 'checking' })
         if (stopped) throw new Error('AI 부르기를 사람이 멈췄어요')
         return a.content

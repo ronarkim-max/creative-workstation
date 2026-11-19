@@ -61,7 +61,7 @@ export function firstBuildApply(args: FirstArgs): void {
     return
   }
   const x = pick as XPlanOutcome & Ok
-  if (x.xbuild || x.xskipped?.length) { void applyCross(x, { ...x0, ai }); return }
+  if (x.xbuild || x.xskipped?.length || x.sentMax?.length || x.sendNotes?.length) { void applyCross(x, { ...x0, ai }); return }
   // AI-FIRST-SCENE-01: 미리 연 3D 장면이 있으면 앱 안 노드와 같은 한 칸에 '장면 노드'로 함께(실행 취소 한 번 = 빈 작품 · 사본 닫힘)
   const sc = firstSceneOps()
   if (sc) {
@@ -91,6 +91,9 @@ async function applyCross(pick: XPlanOutcome & Ok, a: FirstArgs & { ai: string }
   const { store, r, stopped, ai } = a, apps: AppBuilt[] = []
   aiBuild.set({ status: 'running', ai, attempt: r.calls, phase: 'building', startedAt: Date.now() - a.ms, request: '', stopping: false })
   for (const sk of pick.xskipped ?? []) apps.push({ app: XAPP_NAMES[sk.app], status: 'skipped', text: sk.text })
+  // AI-XBUILD-MUST-01: Max로 보내기 — 승인 대기 없이 그물 보내기 노드로 작품 한 칸에 들어감('Max'와 다른 이름: Max 안에 지은 것이 아님 — 대응표가 짓기로 세지 않음)
+  if (pick.sentMax?.length) apps.push({ app: 'Max 보내기', status: 'built', text: `${pick.sentMax.map((m) => `${m.from} → ${m.path}`).join(' · ')} — 그물로 계속 보냄(값이 계산될 때) · 실행 취소 한 칸에 함께 빠짐` })
+  for (const n of pick.sendNotes ?? []) apps.push({ app: 'Max 보내기', status: 'skipped', text: n })
   let blend: Awaited<ReturnType<typeof blenderOps>> | null = null
   if (pick.xbuild?.blender) blend = await blenderOps(pick.xbuild.blender).catch((e: unknown) => ({ ok: false as const, why: e instanceof Error ? e.message : String(e) }))
   // AI-FIRST-SCENE-01: Blender 단계가 없거나 못 지었어도 미리 연 장면은 작품에 함께(그 장면을 AI가 MCP로 고쳤을 수 있음)

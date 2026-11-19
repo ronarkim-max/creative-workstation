@@ -5,14 +5,10 @@
  */
 import type { IntentRow } from '../loop/ai-intent.ts'
 import { XAPP_NAMES } from '../loop/ai-xbuild.ts'
+import { APP_WORDS } from '../loop/ai-xbuild-must.ts'
 import type { AppBuilt } from './ai-build-progress.ts'
 
-const APPS = [
-  { key: 'max', short: 'Max', re: /(^|[^a-z])max([^a-z]|$)|맥스/i, instead: '소리로' },
-  { key: 'td', short: 'TD', re: /touch ?designer|(^|[^a-z])td([^a-z]|$)|터치 ?디자이너/i, instead: '그림으로' },
-  { key: 'pd', short: 'Pd', re: /pure ?data|(^|[^a-z])pd([^a-z]|$)|퓨어 ?데이터/i, instead: '소리로' },
-  { key: 'blender', short: 'Blender', re: /blender|블렌더/i, instead: '3D로' },
-] as const
+const APPS = APP_WORDS
 
 export interface IntentStatus { ok: boolean; text: string }
 
@@ -24,7 +20,7 @@ export function intentStatus(row: IntentRow, ctx: { apps?: readonly AppBuilt[]; 
   const named = APPS.filter((a) => a.re.test(row.part))
   const inApp = row.ok ? '확인됨' : '안 됨'
   if (!named.length) return { ok: row.ok, text: inApp }
-  const state = (a: (typeof APPS)[number]): AppBuilt['status'] | 'pending' => {
+  const state = (a: (typeof APP_WORDS)[number]): AppBuilt['status'] | 'pending' => {
     if (ctx.pending) return 'pending'
     const b = ctx.apps?.find((x) => x.app === XAPP_NAMES[a.key])
     if (b) return b.status

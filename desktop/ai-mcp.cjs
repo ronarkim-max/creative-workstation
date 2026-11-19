@@ -254,7 +254,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, node, f
     if (av.td?.ok) l.push('- TouchDesigner: td_* read tools, td_build (inside /cw_ai only)');
     if (av.max?.ok) l.push('- Max: max_* tools (our own patch; new objects need varname starting cwai_)');
     if (av.pd?.ok) l.push(`- Pure Data (inside the app, a Pd track's canvas with ${av.pd.objects} object(s) now — new objects get ids from ${av.pd.objects}): call pd_init first, pd_read_canvas to see it, pd_create_object/pd_connect/pd_send_message … to build. Sound goes out through [dac~]; the sequencer sends [r cw_pitch] [r cw_vel] [r cw_gate]; values for other programs go out through [s cw_out_<name>]`);
-    return `You have MCP tools (server "cw") that reach the user's real programs. ALWAYS use them: first read what is there, then build what the request asks in those programs, then answer with the JSON.\n${l.join('\n')}\nThe person can undo everything you build there in one step.`;
+    return `You have MCP tools (server "cw") that reach the user's real programs. ALWAYS use them: first read what is there, then build what the request asks in those programs, then answer with the JSON. A program the request names must get something built in it (MCP tools or its build step in graph.build) — a send step alone builds nothing.\n${l.join('\n')}\nThe person can undo everything you build there in one step.`;
   }
 
   function onConn(sock, token, tools, run, av) {

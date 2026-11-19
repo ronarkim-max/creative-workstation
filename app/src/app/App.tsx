@@ -649,7 +649,7 @@ function WorkspaceApp() {
   const shownView: View = started ? view : 'result'
   const [keepChrome, setKeepChrome] = useKeepChrome()
   useRouteRunner() // COMBINE-01 ②: TD 값 → Blender 중계
-  useMeshRunner() // MESH-01: 네 프로그램 그물(받기 → 법칙 → 보내기)
+  useMeshRunner(simLive) // MESH-01: 네 프로그램 그물(받기 → 법칙 → 보내기)
   // COMBINE-01: 기억한 'Blender 화면을 TD 안으로' 설정을 데스크톱에 알림(패널이 닫혀 있어도, 앱을 켤 때·바꿀 때마다)
   useEffect(() => { activeDocument.set(store) }, [store])
   useEffect(() => blendTab.onView(setView), []) // #112 '세부 수정' → 구조 보기

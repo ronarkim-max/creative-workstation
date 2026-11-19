@@ -14,6 +14,7 @@ import { SimLive, type RelationNow } from './sim-live.ts'
 import { fmVoices } from './fm.ts'
 import { plugFactor } from './fragment.ts'
 import { influence, plan } from './plan.ts'
+import { reachesMeshWrite } from './mesh.ts'
 import { resultFormIds } from './form3d.ts'
 import { resultSimIds } from './particles.ts'
 import { isExternalInput } from './control-graph.ts'
@@ -74,8 +75,9 @@ export function observeChange(before: Project, after: Project, seconds = 6): Obs
   for (const id of added) {
     const n = pl.nodes.find((x) => x.id === id), reach = influence(pl, id)
     // 계산은 되어도(상태 식은 늘 돈다) 결과까지 가는 연결 길이 없으면 아무 출력도 바꾸지 않는다
-    if (!n || !n.executors.length || (!reach.path && !reach.outside)) problem('disconnected-output', `새 노드 ${after.composition.nodes[id]?.label ?? id}(${id})가 결과(소리·그림)에 닿지 않아요 — 아무도 읽지 않음`, id, reachFix(after, id, pl))
-    else facts.push(`새 노드 ${after.composition.nodes[id]!.label}: ${n.executors.join('+')}가 실제로 계산 · 결과까지 ${reach.path ? reach.path.length - 1 : '?'}단계`)
+    // AI-XBUILD-MUST-01: 그물 보내기(Max·Live 값 쓰기)로 가는 노드도 바깥으로 닿음(결과가 아니라 그 프로그램으로)
+    if ((!n || !n.executors.length || (!reach.path && !reach.outside)) && !reachesMeshWrite(after, id)) problem('disconnected-output', `새 노드 ${after.composition.nodes[id]?.label ?? id}(${id})가 결과(소리·그림)에 닿지 않아요 — 아무도 읽지 않음`, id, reachFix(after, id, pl))
+    else facts.push(`새 노드 ${after.composition.nodes[id]!.label}: ${n?.executors.length ? `${n.executors.join('+')}가 실제로 계산 · 결과까지 ${reach.path ? reach.path.length - 1 : '?'}단계` : '그물 보내기로 바깥 프로그램에 닿음'}`)
   }
   if (after.composition.nodeOrder.some((id) => isExternalInput(after.composition.nodes[id]))) facts.push('바깥 입력(센서)은 이 관찰에서 0으로 돌림(지어내지 않음)')
   const a = runOutputs(before, seconds), b = runOutputs(after, seconds)

@@ -17,7 +17,7 @@ import type { ExternalBinding, GraphNode, NodeId, Project } from '../model/types
 import type { Op } from '../model/commands.ts'
 import type { TdOp, TdStructure } from './td-structure.ts'
 import { exprNode } from './templates.ts'
-import { controlAt } from './control-graph.ts'
+import { controlAt, traceControl, type LiveValues } from './control-graph.ts'
 import { maxRule } from './max-to-expr.ts'
 import { BLENDER_OUTSIDE_MISSING, externalBlender } from './external-blender.ts'
 
@@ -52,7 +52,12 @@ export function normalizedRead(n: GraphNode, raw: number): number {
 }
 
 /** 한 바퀴: 받은 값들(받기 노드 id → 받은 그대로) → 보내기마다 보낼 값(법칙대로). 받지 못한 받기는 0이 아니라 **빠짐**(그 보내기는 안 보냄 — 지어내지 않음) */
-export function meshStep(p: Project, raw: ReadonlyMap<NodeId, number>, t: number): { nodeId: NodeId; binding: ExternalBinding; value: number }[] {
+/**
+ * AI-XBUILD-MUST-01: 앱 계산이 먹이는 보내기(태그 APP_FED_TAG — 첫 짓기의 Max 보내기)는 받기 없이도 보낸다 — 값 = 결과 바퀴가 지금 쓰는 값
+ * (appLive: SimLive의 지금 상태 값 + 그 시각). 위쪽에 아직 계산 못 하는 노드가 있거나 appLive가 없으면 보내지 않는다(0을 지어내지 않음).
+ */
+export const APP_FED_TAG = 'app-fed'
+export function meshStep(p: Project, raw: ReadonlyMap<NodeId, number>, t: number, appLive?: { live: LiveValues; t: number }): { nodeId: NodeId; binding: ExternalBinding; value: number }[] {
   const c = p.composition, live = new Map<NodeId, number>()
   for (const id of c.nodeOrder) { const n = c.nodes[id]; const v = raw.get(id); if (isMeshRead(n) && v !== undefined && Number.isFinite(v)) live.set(id, normalizedRead(n, v)) }
   const out: { nodeId: NodeId; binding: ExternalBinding; value: number }[] = []
@@ -60,11 +65,28 @@ export function meshStep(p: Project, raw: ReadonlyMap<NodeId, number>, t: number
     const n = c.nodes[id]
     if (!isMeshWrite(n)) continue
     const feeds = upstreamReads(p, id)
+    if (!feeds.length && n.tags?.includes(APP_FED_TAG)) {
+      const tr = appLive ? traceControl(p, id, 'in') : null
+      if (!appLive || !tr || !tr.nodes.length || tr.unsupported.size) continue
+      const v = controlAt(p, id, 'in', appLive.t, undefined, appLive.live)
+      if (Number.isFinite(v)) out.push({ nodeId: id, binding: n.external, value: v })
+      continue
+    }
     if (!feeds.length || feeds.some((r) => !live.has(r))) continue
     const v = controlAt(p, id, 'in', t, undefined, live)
     if (Number.isFinite(v)) out.push({ nodeId: id, binding: n.external, value: v })
   }
   return out
+}
+/** 이 노드가 연결대로 그물 보내기(바깥 프로그램 쓰기)에 닿는가 — 그 자신이 보내기여도(결과가 아니라 바깥으로 가는 길) */
+export function reachesMeshWrite(p: Project, id: NodeId): boolean {
+  const c = p.composition, seen = new Set<NodeId>([id]), queue = [id]
+  while (queue.length) {
+    const at = queue.shift()!
+    if (isMeshWrite(c.nodes[at])) return true
+    for (const eid of c.edgeOrder) { const e = c.edges[eid]; if (e && e.source.nodeId === at && !seen.has(e.target.nodeId)) { seen.add(e.target.nodeId); queue.push(e.target.nodeId) } }
+  }
+  return false
 }
 /** 이 보내기가 거슬러 닿는 받기들(연결대로) */
 export function upstreamReads(p: Project, id: NodeId): NodeId[] {
