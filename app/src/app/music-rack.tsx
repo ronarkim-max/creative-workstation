@@ -6,6 +6,7 @@
  * 모든 바꿈은 음악 칸 명령 하나(실행 취소 한 칸). 값 막대 끌기 하나 = 실행 취소 한 칸(손잡이 gesture).
  * 디자인 마감(패널 그래픽·케이블 애니메이션)은 후속 — 지금은 조작·신호가 먼저.
  */
+import { RackVcvIO } from './music-rack-vcv-io.tsx'
 import { AskAIButton } from './ai-collab-host.tsx'
 import { rackModuleContext } from '../loop/ai-collab.ts'
 import { RackLinks } from './music-rack-links.tsx'
@@ -209,6 +210,7 @@ export function RackView({ api, store, track, onClose }: { api: MusicApi; store:
             return withRack(mm, track.id, () => r)
           }, `랙 모듈 넣기 · ${rackDef(type)?.label}`)
         }}>넣기</button>
+        <RackVcvIO rack={rack} name={track.name} applyRack={applyRack} notify={notify} />
         <button aria-label="랙 빼기(체인으로)" onClick={() => api.apply((m) => ({ ...m, tracks: m.tracks.map((t) => { if (t.id !== track.id) return t; const { rack: _r, ...rest } = t; return rest }) }), `랙 빼기 · ${track.name}`)} title="이 트랙을 원래 체인 소리로(랙은 실행 취소로 되돌림)">랙 빼기</button>
       </div>
       <div className="rack-scroll" ref={scrollRef} onScroll={() => setTick((t) => t + 1)}>
