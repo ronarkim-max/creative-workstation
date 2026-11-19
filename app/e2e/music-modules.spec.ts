@@ -89,7 +89,7 @@ test('센드·리턴(화면): 리턴에 딜레이 → 트랙 센드를 올리면
   await addTrack(page, '햇(원샷)'); await cell(page, '햇', 1).click()
   const dry = await sig(page)
   await page.getByLabel('리턴에 넣을 효과').selectOption({ label: '딜레이' })
-  await page.getByRole('button', { name: '리턴에 넣기(섞기 100%)' }).click()
+  await page.getByRole('button', { name: '리턴에 넣기', exact: true }).click() // UI-REDESIGN-01: 보이는 글 '리턴에 넣기(섞기 100%)' → '리턴에 넣기'(뜻은 툴팁)
   await expect(page.getByRole('group', { name: '리턴 모듈 딜레이' })).toBeVisible()
   expect((await sig(page)).hash).toBe(dry.hash) // 센드 0: 리턴 몫 없음
   await page.getByLabel('햇 센드').fill('0.8')

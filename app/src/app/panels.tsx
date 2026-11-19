@@ -255,7 +255,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     <label className="ai-apply-setting">AI 적용<select aria-label="AI 적용 방식" value={applySetting} onChange={(e) => { const v = e.target.value as AIApplySetting; setApplySetting(v); writeApplySetting(v) }}>{Object.entries(AI_APPLY_SETTINGS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></label>
     {!window.creativeConnections && <p className="muted">실제 AI 연결은 독립 실행 프로그램에서 사용합니다.</p>}
   </>
-  const reviewBody = !pending ? <><p>{notice || '제안을 만들면 변경 내용을 여기서 검토할 수 있습니다.'}</p>{waiting && <button onClick={() => waiting.cancel()}>예약 취소</button>}<AIRunLog /></> : <>
+  const reviewBody = !pending ? <><p>{notice || 'AI 제안이 여기 떠요'}</p>{waiting && <button onClick={() => waiting.cancel()}>예약 취소</button>}<AIRunLog /></> : <>
     <p>{pending.description}</p><small>기준 수정 {pending.proposal.baseRevision} · 쓰기 범위 {pending.proposal.scope.length}개</small>
     <AIPlanCard proposal={pending.proposal} target={pending.target} runId={pending.runId} />
     {pending.parts && <AIPlanGroups key={pending.proposal.transaction.id} parts={pending.parts} onError={onError} onPick={(proposal, note) => setPending({ ...pending, proposal, parts: { ...pending.parts!, groups: [] }, description: `${pending.description}\n${note}` })} />}
@@ -311,7 +311,7 @@ export function LocalModelPicker() {
     }).catch((e: unknown) => { if (alive) setNote(`AI 목록을 못 읽음: ${e instanceof Error ? e.message : String(e)}`) })
     return () => { alive = false }
   }, [c])
-  if (!c?.localModels) return <p className="muted">로컬 qwen3:4b-instruct · 적용 전 검토 · 초기 연결 모델</p>
+  if (!c?.localModels) return <p className="muted" title="로컬 qwen3:4b-instruct · 적용 전 검토 · 초기 연결 모델">qwen3:4b · 검토 후 적용</p>
   const gb = (n: number | null) => (n ? ` · ${(n / 1e9).toFixed(1)}GB` : '')
   return <p className="muted local-model">AI <select aria-label="로컬 AI 모델" value={chosen} onChange={(e) => {
     const model = e.target.value
