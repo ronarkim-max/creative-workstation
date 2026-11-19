@@ -543,17 +543,20 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
     r.voices = voices
     if (probeT >= 0 && tracks[probeT] && tracks[probeT]!.rack) (r as any).probe = RK.readProbe(tracks[probeT]!.rack)
     if (MS) { const m = MS.read(); (r as any).clipped = m.clipped; (r as any).master = m }
+    if (RK && RK.outputs) { let o: any = null; for (const t of tracks) if (t.rack) { const v = RK.outputs(t.rack); if (v) (o ??= {})[t.id] = v } if (o) (r as any).trackOut = o } // PD-LITE-01: Pd [s cw_out_…] 값
     appliedN = 0; missedN = 0
     return r
   }
   let probeT = -1
   function setProbe(trackId: string, p: { m: number; side: number; port: number } | null) { probeT = -1; for (const t of tracks) if (t.rack) RK.setProbe(t.rack, null); const t = tracks.find((x) => x.id === trackId); if (t && t.rack && p) { probeT = t.slot; RK.setProbe(t.rack, p) } }
+  /** PD-LITE-01: 트랙 커널에 메시지(예 Pd [r 이름]에 수) — 커널이 받지 않으면 false */
+  function rackMessage(trackId: string, m: unknown) { const t = tracks.find((x) => x.id === trackId); return !!(t && t.rack && RK && RK.message && RK.message(t.rack, m)) }
   function probeOf(trackId: string) { const t = tracks.find((x) => x.id === trackId); return t && t.rack ? RK.readProbe(t.rack) : [] }
   function rackParam(trackId: string, moduleId: string, name: string) { const t = tracks.find((x) => x.id === trackId); return t && t.rack ? RK.paramOf(t.rack, moduleId, name) : NaN }
   function activeVoices(trackId?: string) { let c = 0; for (const t of tracks) if (!trackId || t.id === trackId) { for (const m of t.mods) for (const v of m.voices) if (v.on) c++; if (t.rack) c += RK.active(t.rack) } return c }
   function paramOf(trackId: string, moduleId: string, name: string) { const t = tracks.find((x) => x.id === trackId); const m = t?.mods.find((x) => x.id === moduleId); return m ? P(m, name) : NaN }
   void rng
   function prepare(n: number) { ensure(Math.max(n | 0, 8)) }
-  return { graph, events, cancel, stop, process, prepare, get latency() { return MS ? MS.latency : 0 }, get truePeakAll() { return MS ? MS.truePeakAll : 0 }, get bufferGrows() { return bufferGrows }, setSample, dropSample, report, activeVoices, paramOf, setProbe, probeOf, rackParam, epoch, get frame() { return frame }, set frame(f: number) { frame = f } }
+  return { graph, events, cancel, stop, process, prepare, get latency() { return MS ? MS.latency : 0 }, get truePeakAll() { return MS ? MS.truePeakAll : 0 }, get bufferGrows() { return bufferGrows }, setSample, dropSample, report, activeVoices, paramOf, setProbe, probeOf, rackParam, rackMessage, epoch, get frame() { return frame }, set frame(f: number) { frame = f } }
 }
 export type MusicDsp = ReturnType<typeof musicDsp>

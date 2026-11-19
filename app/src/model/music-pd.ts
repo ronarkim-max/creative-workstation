@@ -1,0 +1,72 @@
+/**
+ * PD-LITE-01(사용자 11-19 22:13 "맥스는 오픈소스가 아니잖아 ... 퓨어 데이터를 또 우리 프로그램에다가 그 결합을 시키는 거를 또 하자"):
+ * 트랙 하나를 'Pd' 트랙으로 — 그 트랙 소리는 앱 안 Pure Data(libpd wasm)의 [dac~]가 낸다. 작품에는 패치 글(FUDI)만 둔다.
+ * FUDI = Pd의 말(Pd MCP가 [netreceive]로 보내는 것과 같은 꼴): `obj x y 상자…;` `msg x y …;` `floatatom x y …;` `text x y …;` `connect a o b i;` `clear;`
+ * 음: 시퀀서가 음마다 [r cw_pitch](MIDI) · [r cw_vel](0..1) · [r cw_gate](1/0)에 보낸다. 기존 트랙 종류는 그대로(새 종류 하나 — ASSUMPTION PD-TRACK).
+ */
+export interface MusicPd { patch: string }
+
+export const PD_PATCH_MAX = 64000
+
+/** 기본 패치: cw_pitch → mtof → osc~ 톱니 대신 사인 두 개(옥타브) → *~ ← 게이트 엔벨로프(line~) → dac~ 좌우 */
+export const PD_DEFAULT_PATCH = [
+  'obj 20 20 r cw_pitch;', 'obj 20 50 mtof;', 'obj 20 80 osc~;', 'obj 120 80 *~ 0.5;', 'obj 120 50 * 2;', 'obj 200 80 osc~;',
+  'obj 20 130 +~;', 'obj 20 160 *~;', 'obj 220 20 r cw_gate;', 'obj 220 50 * 0.25;', 'msg 220 80 \\$1 15;', 'obj 220 110 line~;', 'obj 20 200 dac~;',
+  'connect 0 0 1 0;', 'connect 1 0 2 0;', 'connect 1 0 4 0;', 'connect 4 0 5 0;', 'connect 5 0 3 0;', 'connect 2 0 6 0;', 'connect 3 0 6 1;', 'connect 6 0 7 0;',
+  'connect 8 0 9 0;', 'connect 9 0 10 0;', 'connect 10 0 11 0;', 'connect 11 0 7 1;', 'connect 7 0 12 0;', 'connect 7 0 12 1;',
+].join('\n')
+
+/** FUDI 문장 하나의 앞 낱말로 허락하는 것(pd-canvas 하위 패치에 가는 메시지만 — __dsp·__send 같은 실시간 명령은 작품에 두지 않음) */
+const HEADS = new Set(['obj', 'msg', 'floatatom', 'symbolatom', 'listbox', 'text', 'connect', 'disconnect', 'clear', 'coords', 'array'])
+
+/** 문장 나누기: 탈출하지 않은 ';'에서 끊음(메시지 상자 안 `\;`는 그대로) */
+export function fudiStatements(patch: string): string[] {
+  const out: string[] = []; let cur = ''
+  for (let i = 0; i < patch.length; i++) {
+    const c = patch[i]!
+    if (c === '\\' && i + 1 < patch.length) { cur += c + patch[i + 1]; i++; continue }
+    if (c === ';') { if (cur.trim()) out.push(cur.trim()); cur = ''; continue }
+    cur += c
+  }
+  if (cur.trim()) out.push(cur.trim())
+  return out
+}
+
+/** 작품에 넣기 전 검사(모양만 — Pd 자신이 상자를 만들고, 못 만든 상자는 깨진 상자로 남아 구조 보기에 보인다) */
+export function pdProblems(c: unknown, at: string): string[] {
+  const out: string[] = []
+  if (!c || typeof c !== 'object' || Array.isArray(c)) return [`${at}: 객체가 아님`]
+  for (const k of Object.keys(c)) if (k !== 'patch') out.push(`${at}.${k}: 모르는 칸`)
+  const patch = (c as { patch?: unknown }).patch
+  if (typeof patch !== 'string') return [...out, `${at}.patch: 글이 아님`]
+  if (patch.length > PD_PATCH_MAX) out.push(`${at}.patch: ${PD_PATCH_MAX}자까지`)
+  // oxlint-disable-next-line no-control-regex -- 탭·줄바꿈만 허락하는 ASCII 검사
+  if (/[^\x09\x0a\x0d\x20-\x7e]/.test(patch)) out.push(`${at}.patch: ASCII 글만(Pd FUDI)`)
+  fudiStatements(patch).forEach((st, i) => {
+    const w = st.split(/\s+/)
+    if (!HEADS.has(w[0]!)) out.push(`${at}.patch ${i + 1}번째 문장: 모르는 명령 "${st.slice(0, 40)}"`)
+    else if (w[0] === 'connect' || w[0] === 'disconnect') { if (w.length !== 5 || !w.slice(1).every((x) => /^\d{1,5}$/.test(x))) out.push(`${at}.patch ${i + 1}번째 문장: connect a 출구 b 입구`) }
+    else if (w[0] !== 'clear' && w[0] !== 'coords' && w[0] !== 'array' && !(w.length >= 3 && /^-?\d{1,5}$/.test(w[1]!) && /^-?\d{1,5}$/.test(w[2]!))) out.push(`${at}.patch ${i + 1}번째 문장: ${w[0]} x y …`)
+  })
+  return out
+}
+
+/** 앱 안 Pd가 돌려준 구조(pde_graph JSON) */
+export interface PdGraph { dsp: number; objects: { i: number; kind: 'obj' | 'msg' | 'atom' | 'text' | 'other'; x: number; y: number; in: number; out: number; ok: number; text: string }[]; connections: [number, number, number, number][] }
+
+/**
+ * 구조 → 같은 캔버스를 다시 짓는 FUDI 글(작품에 두는 '정본' 꼴 — MCP가 한 줄씩 보낸 글을 이걸로 바꿔 저장).
+ * 숫자 상자의 폭·범위 같은 설정은 구조에 없어 기본 floatatom으로 다시 짓는다(ASSUMPTION PD-ATOM).
+ */
+export function graphToFudi(g: PdGraph): string {
+  const lines: string[] = []
+  for (const o of g.objects) {
+    if (o.kind === 'obj') lines.push(`obj ${o.x} ${o.y}${o.text ? ' ' + o.text : ''};`)
+    else if (o.kind === 'msg') lines.push(`msg ${o.x} ${o.y}${o.text ? ' ' + o.text : ''};`)
+    else if (o.kind === 'atom') lines.push(`floatatom ${o.x} ${o.y} 5 0 0 0 - - - 0;`)
+    else if (o.kind === 'text') lines.push(`text ${o.x} ${o.y}${o.text ? ' ' + o.text : ''};`)
+    else lines.push(`text ${o.x} ${o.y} (다시 못 짓는 상자);`) // 차례(번호)를 지키려 자리만 남김
+  }
+  for (const [a, o, b, i] of g.connections) lines.push(`connect ${a} ${o} ${b} ${i};`)
+  return lines.join('\n')
+}

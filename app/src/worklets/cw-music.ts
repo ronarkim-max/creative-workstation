@@ -2,7 +2,7 @@
  * 음악 처리기(AudioWorklet 'cw-music', MUSIC-V1 · MUSIC-PRO 3). **이 파일이 처리기 묶음의 입구**다 — tools/music-worklet-bundle.ts가 rolldown으로
  * 이 파일과 가져오는 것(재생기·계획기·엔진·랙)을 IIFE 글 하나로 묶어 assets/cw-music-worklet.js로 내보낸다(vite.config cwWorklets · 개발 서버도 같은 글).
  * 시퀀서 시계는 여기 있다: MusicPlayer(loop/music-player.ts)가 소리 스레드 안에서 스스로 계획한다 — 메인 스레드(화면)가 멈춰도 놓치지 않음.
- * 메시지(모두 epoch를 가짐 — 다른 세대는 버리고 셈): music(작품 바뀜) · play · stop · fill · sample · drop · probe · ping · cardinal-wasm(카디널 엔진 wasm 모듈 — CARDINAL-WASM-01).
+ * 메시지(모두 epoch를 가짐 — 다른 세대는 버리고 셈): music(작품 바뀜) · play · stop · fill · sample · drop · probe · ping · cardinal-wasm(카디널 엔진 wasm 모듈 — CARDINAL-WASM-01) · pd-wasm · pd-send(앱 안 Pure Data — PD-LITE-01).
  * 보고(report)는 약 4096프레임마다 한 번: 적용·놓침·넘침·보이스·미터 + 새로 계획한 이벤트·편집 기록·구간. play·편집 직후에는 구간(seg)을 바로 알림.
  * WAV 내보내기(loop/music-render.ts)도 같은 MusicPlayer를 같은 순서로 부른다.
  */
@@ -14,6 +14,8 @@ import { rackKernel } from './rack-dsp.ts'
 import { RACK_IMPLS } from './rack-impls.ts'
 import { cardinalKernel, withCardinal } from './cardinal-kernel.ts'
 import { cardinalModule, setCardinalModule } from './cardinal-module.ts'
+import { pdKernel, withPd } from './pd-kernel.ts'
+import { pdModule, setPdModule } from './pd-module.ts'
 
 // AudioWorkletGlobalScope(타입 라이브러리에 없음)
 declare const AudioWorkletProcessor: new () => { readonly port: MessagePort }
@@ -32,13 +34,14 @@ class CwMusic extends AudioWorkletProcessor {
   e: MusicPlayer['dsp']
   stale = 0
   cardinalNote = ''
+  pdNote = ''
   last: number
   constructor(options?: { processorOptions?: { epoch?: number; renderQuantumSize?: number } }) {
     super()
     const o = (options && options.processorOptions) || {}
     this.epoch = (o.epoch ?? 0) | 0
     const epoch = this.epoch
-    this.p = new MusicPlayer(sampleRate, () => musicDsp(sampleRate, epoch, (r: number) => withCardinal(rackKernel(r, RACK_IMPLS), cardinalKernel(r, cardinalModule)), masterDsp, driveDsp))
+    this.p = new MusicPlayer(sampleRate, () => musicDsp(sampleRate, epoch, (r: number) => withPd(withCardinal(rackKernel(r, RACK_IMPLS), cardinalKernel(r, cardinalModule)), pdKernel(r, pdModule)), masterDsp, driveDsp))
     this.e = this.p.dsp
     this.e.frame = currentFrame; this.last = currentFrame
     // 블록 크기는 고정이라 가정하지 않음(MUSIC-PRO 2): 전역 renderQuantumSize → processorOptions → 없으면 Web Audio 기본 블록. 처음 한 번 버퍼를 맞춰 두고, process는 받은 출력 길이를 씀
@@ -65,6 +68,14 @@ class CwMusic extends AudioWorkletProcessor {
         this.cardinalNote = m ? 'ok' : this.cardinalNote || `no module (${typeof d.module})`
         setCardinalModule(m); this.p.refreshGraph(); break
       }
+      case 'pd-wasm': { // PD-LITE-01: 카디널과 같은 길(바이트 → 여기서 컴파일)
+        const WA = (globalThis as { WebAssembly?: { Module: new (b: unknown) => object } }).WebAssembly
+        let m: object | null = null
+        try { if (WA && d.bytes) m = new WA.Module(d.bytes) } catch (e) { this.pdNote = `compile failed: ${e instanceof Error ? e.message : String(e)}` }
+        this.pdNote = m ? 'ok' : this.pdNote || 'no bytes'
+        setPdModule(m); this.p.refreshGraph(); break
+      }
+      case 'pd-send': if (typeof d.track === 'string') this.e.rackMessage(d.track, { send: d.name, v: d.v }); break // [r 이름]에 수(작품 연결: 예 3D 면적 → Pd)
       case 'ping': this.port.postMessage({ kind: 'pong', epoch: this.epoch, frame: currentFrame, token: d.token }); break
     }
   }
@@ -72,7 +83,7 @@ class CwMusic extends AudioWorkletProcessor {
     const o = outputs[0]; if (!o || !o[0]) return true
     const L = o[0], R = o[1] || o[0]
     this.p.process(L, R, L.length, currentFrame)
-    if (currentFrame - this.last >= 4096) { const r = this.p.report(); r.staleMessages = this.stale; (r as Msg).cardinalWasm = !!cardinalModule(); if (this.cardinalNote) (r as Msg).cardinalNote = this.cardinalNote; this.port.postMessage(r); this.last = currentFrame }
+    if (currentFrame - this.last >= 4096) { const r = this.p.report(); r.staleMessages = this.stale; (r as Msg).cardinalWasm = !!cardinalModule(); (r as Msg).pdWasm = !!pdModule(); if (this.pdNote) (r as Msg).pdNote = this.pdNote; if (this.cardinalNote) (r as Msg).cardinalNote = this.cardinalNote; this.port.postMessage(r); this.last = currentFrame }
     return true
   }
 }

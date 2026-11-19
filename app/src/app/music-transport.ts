@@ -9,6 +9,7 @@
  *   듣기 보호는 앱 FM 소리와 같은 설정(볼륨 상한 MAX_VOLUME · 리미터 -12dB/12:1)을 지남. ASSUMPTION(Claude 2026-11-15): 앱 FM 소리 엔진과 섞지 않고 따로 둠 — 음악만 듣게.
  */
 import { cardinalBytes, loadCardinal } from './cardinal-wasm-load.ts'
+import { loadPd, pdBytes } from './pd-wasm-load.ts'
 import type { MusicSection } from '../model/music.ts'
 import { samplesFor } from '../loop/music-graph.ts'
 import { frameToTick } from '../loop/music-plan.ts'
@@ -25,7 +26,9 @@ export interface MusicReport { frame: number; missed: number; late: number; over
   /** 마스터 계량(MUSIC-PRO 5): 단기·순간 LUFS(근사), 보고 사이 최대 트루피크 dBTP, 리미터 최소 이득 dB, 리미터 지연 프레임 */
   master?: { lufsM: number; lufsS: number; tpDb: number; grDb: number; latency: number }
   /** CARDINAL-WASM-01: 처리기가 카디널 엔진 wasm 모듈을 받았나 */
-  cardinalWasm?: boolean }
+  cardinalWasm?: boolean
+  /** PD-LITE-01: 처리기가 Pd wasm을 받았나 · Pd 트랙의 [s cw_out_…] 값(트랙 id → 이름 → 값) */
+  pdWasm?: boolean; trackOut?: Record<string, Record<string, number>> }
 export interface AppliedNote { note: string; target: number; actual: number; epoch: number }
 export type TransportState = 'off' | 'starting' | 'playing' | 'failed'
 
@@ -90,6 +93,7 @@ export class MusicTransport {
       node.port.onmessage = (m) => this.onMessage(m.data as Record<string, unknown>, epoch)
       // CARDINAL-WASM-01: 카디널 엔진 wasm 모듈을 처리기에 — 오면 처리기가 그래프를 다시 지어 카디널 트랙이 소리를 냄
       void loadCardinal().then((mod) => { if (!mod || this.node !== node) return; try { node.port.postMessage({ kind: 'cardinal-wasm', epoch, bytes: cardinalBytes() }) /* 모듈 자체는 처리기 쪽에서 풀리지 않아(messageerror — Chrome 실측) 바이트를 보내 처리기에서 컴파일 */; this.cardinal = 'sent' } catch (e) { this.cardinal = `post failed: ${e instanceof Error ? e.message : String(e)}` } this.emit() })
+      void loadPd().then((mod) => { if (!mod || this.node !== node) return; try { node.port.postMessage({ kind: 'pd-wasm', epoch, bytes: pdBytes() }) } catch { /* 처리기가 닫힘 — 다음 켜기 때 다시 */ } }) // PD-LITE-01
       ctx.onstatechange = () => { if (this.ctx !== ctx) return; if (ctx.state === 'closed') this.lost(); else this.emit() } // 멈춤(정책·장치)도 화면에 바로(CW-404 정직한 상태)
       this.ctx = ctx; this.node = node; this.volume = volume; this.sentSamples.clear(); this.sampleBytes = 0
       if (ctx.state === 'suspended') await ctx.resume()
@@ -140,6 +144,8 @@ export class MusicTransport {
   probe: { track: string; probe: { m: number; side: number; port: number } | null } | null = null
   /** 마지막으로 받은 스코프 표본(약 1024개, 오래된 것부터) */
   probeData: number[] = []
+  /** PD-LITE-01: Pd 트랙의 [r 이름]에 수 하나(작품 연결 — 예 3D 면적 → Pd) */
+  pdSend(track: string, name: string, v: number) { if (Number.isFinite(v)) this.post({ kind: 'pd-send', track, name, v }) }
   setProbe(track: string, probe: { m: number; side: number; port: number } | null) { this.probe = { track, probe }; this.probeData = []; this.post({ kind: 'probe', track, probe }); this.emit() }
   private post(msg: Record<string, unknown>, transfer: Transferable[] = []) { this.node?.port.postMessage({ ...msg, epoch: this.epoch }, transfer) }
   private nowFrame(): number { return this.ctx ? Math.round(this.ctx.currentTime * this.ctx.sampleRate) : 0 }

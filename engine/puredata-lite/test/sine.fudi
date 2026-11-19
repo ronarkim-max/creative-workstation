@@ -1,0 +1,14 @@
+obj 10 10 osc~ 440;
+obj 10 40 *~ 0.1;
+obj 10 70 dac~;
+connect 0 0 1 0;
+connect 1 0 2 0;
+connect 1 0 2 1;
+obj 120 10 r freq;
+connect 3 0 0 0;
+obj 200 10 nosuchobject~ 3;
+obj 120 120 env~ 4096;
+connect 1 0 5 0;
+obj 120 150 s cw_out_level;
+connect 5 0 6 0;
+__dsp 1;

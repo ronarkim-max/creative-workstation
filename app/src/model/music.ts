@@ -8,6 +8,7 @@
 import { MODULES, moduleDef, clampParam, type ModuleDef } from './music-modules.ts'
 import { rackProblems, type MusicRack } from './music-rack.ts'
 import { cardinalProblems, type MusicCardinal } from './music-cardinal.ts'
+import { pdProblems, type MusicPd } from './music-pd.ts'
 
 export const MUSIC_PPQ = 3840
 export const MUSIC_MAX_TRACKS = 64
@@ -84,6 +85,8 @@ export interface MusicTrack {
   rack?: MusicRack
   /** CARDINAL-WASM-01: 있으면 이 트랙 소리는 카디널 엔진(wasm)이 낸다 — 랙·체인보다 먼저(둘은 그대로 남음) */
   cardinal?: MusicCardinal
+  /** PD-LITE-01: 이 트랙 소리를 앱 안 Pure Data(libpd wasm)가 냄 — 카디널과 둘 다 있으면 Pd가 먼저(ASSUMPTION PD-TRACK) */
+  pd?: MusicPd
 }
 export interface MusicAsset {
   id: string
@@ -143,7 +146,7 @@ const isId = (v: unknown): v is string => typeof v === 'string' && ID_RE.test(v)
 const between = (v: unknown, lo: number, hi: number): boolean => isNum(v) && v >= lo && v <= hi
 const KEYS = {
   root: ['v', 'bpm', 'seed', 'bars', 'tracks', 'ret', 'master', 'assets'],
-  track: ['id', 'name', 'color', 'length', 'div', 'offset', 'pitch', 'velocity', 'gate', 'mode', 'mute', 'solo', 'steps', 'chain', 'mix', 'rack', 'cardinal'],
+  track: ['id', 'name', 'color', 'length', 'div', 'offset', 'pitch', 'velocity', 'gate', 'mode', 'mute', 'solo', 'steps', 'chain', 'mix', 'rack', 'cardinal', 'pd'],
   step: ['id', 'state', 'pitches', 'velocity', 'gate', 'tie', 'offset', 'prob', 'ratchet', 'cond', 'locks', 'lockOnly'],
   module: ['id', 'type', 'bypass', 'params', 'sample', 'targets', 'source'],
   asset: ['id', 'name', 'kind', 'builtin', 'file'],
@@ -268,6 +271,7 @@ export function musicProblems(value: unknown): string[] {
     checkModules(t.chain, `${at}.chain`, false)
     if (t.rack !== undefined) out.push(...rackProblems(t.rack, `${at}.rack`, assetIds))
     if (t.cardinal !== undefined) out.push(...cardinalProblems(t.cardinal, `${at}.cardinal`))
+    if (t.pd !== undefined) out.push(...pdProblems(t.pd, `${at}.pd`))
   })
   if (!isRec(value.ret) || !between(value.ret.level, 0, 2)) out.push('music.ret.level: 0..2')
   else checkModules(value.ret.chain, 'music.ret.chain', true)
