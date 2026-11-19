@@ -2,6 +2,20 @@
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
 
+## PD-LITE-01 — Pure Data를 앱 안에(libpd wasm) · 설치한 Pd MCP로 AI가 다룸 (11-19 밤 · 가지 `claude/r10-puredata-s` · 5단계)
+- 사용자 원문: 22:13 "그리고 맥스도 연결을 하긴 하는데 맥스는 오픈소스가 아니잖아. 그러니까 맥스랑 비슷한데 오픈소스로 나와 있는 것 중에서 퓨어 데이터라는 게 있거든. 퓨어 데이터를 또 우리 프로그램에다가 그 결합을 시키는 거를 또 하자. 그리고 퓨어 데이터에 MCP도 있거든. MCP도 다운로드를 하고, 그렇게 해서 AI가 퓨어 데이터를 자유자재로 조정할 수 있게." · 22:19 받기·설치 허락("Pure Data·Pd MCP 받기·설치" 허락 — 공식/GitHub에서만, 코드를 읽고 나서, 클라우드 작업 폴더·PC 사용자 폴더에만(관리자·시스템 설치 없음), 필요하면 MCP용 uv/npm 패키지를 그 폴더 안에. PC 쪽 스크립트는 BOM 있는 UTF-8 .ps1.)
+- 고른 길: **앱 안 Pd**(사이드카 아님) — Pd 0.56.5(f009fd8) + libpd(ba0dc63), 둘 다 BSD-3 · wasi-sdk 34로 wasm(`engine/puredata-lite/` · `app/src/worklets/pd/pd-lite.wasm`) · 트랙 "Pd" 단추 → 그 트랙 소리를 Pd가 냄(실시간 처리기·WAV 같은 커널 `worklets/pd-kernel.ts`). 사이드카(진짜 Pd 프로그램)는 설치·창·포트가 사용자 PC에 하나 더 생기고 WAV와 같은 소리를 보장 못 해 뺌.
+- 고른 MCP: **jfboisvenue/pd-mcp-server**(MIT, 커밋 a4e9143 고정, Python·uv) — 이미 떠 있는 Pd에 FUDI(TCP 3000)로만 말함 → 데스크톱 `desktop/pd-bridge.cjs`가 그 자리(127.0.0.1만, AI 부름 동안만)에서 받아 화면 `app/src/app/pd-bridge.ts`가 Pd 트랙 패치에 넣음(작품 명령 · 실행 취소 한 칸). 뺀 후보: damagethundercat/PureData-MCP(자기 Pd 프로세스를 띄움) · nikmaniatis(OSC 데몬·예제 깨짐) · pdharness.
+- AI: AI-MCP-01 부름마다 Pd 도구(설치 MCP 경유, 없으면 같은 문장을 앱이 직접) + `pd_read_canvas`(앱 안 Pd가 실제로 지은 구조) · 위험 도구(py4pd 파일·git 체크포인트·내보내기 파일) 막음 · pd_init 인자 버림(자동 저장 없음) · 되돌리기 = 부름 전 패치. 첫 짓기: `{"pd": {statements, area}}` 단계 → 'Pd · AI' 트랙(앱 안 노드·Blender와 같은 한 칸) · Blender 면적 → Pd [r 이름](연주 값).
+- 화면: 음악 편집 옆칸 "Pd 구조" — 앱 안 Pd가 실제로 지은 상자·선·못 만든 상자 · 패치 글 직접 고치기(작품 검사 뒤 한 칸) · [r 이름]에 값 보내기.
+- 측정: 사인 주파수·RMS 맞음 · 블록 크기 무관 · 네이티브↔wasm 차 < 1e-6 · 구조 왕복(그래프 → 글 → 그래프) 같음 · 앱 WAV 블록마다 같음·적용 = 목표.
+- 시험: 단위 `tools/pd-engine.test.ts` 7 · `app/pd-bridge.test.ts` 3 · `app/ai-xbuild-pd.test.ts` 3 · 데스크톱 `desktop/pd-bridge.test.cjs` 5 · `ai-mcp.test.cjs` 6(쓰기 수에 pd: 0 더함) · e2e `e2e/pd-track.spec.ts` 1(+ cardinal-track 함께 통과) · 관련 음악·랙 단위 404 통과 · 타입 0 · lint 0. 바꾼 기존 시험: `music-worklet.test.ts` 조립 글(뜻 그대로 + pdKernel 확인) · `ai-xbuild.test.ts` 앱 목록에 pd. **전체 check는 안 돌림**(지시) · test-inventory 갱신 필요.
+- 크기: `music-dsp.ts`가 상한을 넘어 트랙 커널 손잡이(probeOf·rackParam 그대로 + Pd 값)를 `worklets/rack-extras.ts`로 옮김(상한 안 올림).
+- PC 쪽(메인이 할 일): `integrations/pd-mcp/fetch-pd-mcp.ps1`(BOM UTF-8) — GitHub ZIP을 받아 파일 41개 지문(`manifest-a4e9143.txt`, 합 1dd1c60f…)을 맞춘 뒤 `~\Documents\Creative-Workstation\mcp\pd-mcp-server`에 두고 uv가 있으면 그 폴더 안 `uv sync`. 진짜 Pd가 3000 포트를 쓰고 있으면 끌 것.
+- ASSUMPTION: PD-TRACK('Pd · AI' 트랙 · 'bass' 틀 · 이름) · PD-ATOM(문장은 ASCII·머리말 목록) · PD-LITE-NET(파일·네트워크·하위 프로세스 물체 없음) · PD-BRIDGE-WINDOW(다리는 AI 부름 동안만 열림) · PD-SEND-NUM(__send는 수 하나만) · PD-LITE-ARRAY(배열·파일 읽기 없음) · PD-LINK-LIVE(Blender 면적 → Pd 값은 연주 값, WAV에 안 들어감) · PD-MCP-DEPS(MCP의 mcp 패키지 판 고정 없음) · wasm 바이너리를 저장소에 둠(Cardinal과 같은 게이트).
+- 확인 못 함: 진짜 pd-mcp-server를 PC에서 돌린 왕복 · Windows 청취 · 처리기 출력과 WAV 샘플 대조(같은 커널이라는 구조 + 단위).
+- Philosophy fit: Max(닫힌 프로그램) 곁에 열린 Pd를 앱 안에 넣어 사람·AI가 같은 패치 글을 상자·선 수준까지 고침(직접 편집 넓힘) · 구조는 앱 안 Pd가 실제로 지은 것을 읽음(지어내지 않음) · 소리는 앱 믹스와 같은 시간표(매체 순서 강제 없음) · 줄인 것: 파일·네트워크 Pd 물체(안전·wasm 한계, 기록함).
+
 ## CARDINAL-WASM-01 — Cardinal 엔진을 앱 안에서(wasm) · 카디널 엔진 트랙 (11-18 밤 · 가지 `claude/r9-cardwasm-q` · 2단계)
 - 사용자 원문: 23:11 "카디날 소스가 오픈 소스니까 그걸 개조해가지고 우리만의 시퀀서 렉으로 만들자" · 23:12 "GPL 괜찮음 — 개조해서 합치기" · 23:15 wasi-sdk "승인 (권장)".
 - 한 일: 엔진 한 벌(`engine/cardinal-lite/lite_engine.hpp`)을 네이티브·wasm이 같이 씀 · wasi-sdk 34로 wasm 빌드(335KB) · 트랙 "카디널" 단추 → 그 트랙 소리를 wasm이 냄(실시간 처리기·WAV 같은 커널) · 기존 시퀀서·랙·체인은 그대로.
