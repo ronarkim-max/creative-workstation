@@ -2,6 +2,15 @@
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
 
+## CARDINAL-RACK-01 — 우리 랙 모듈 36종을 Rack 엔진 모듈로 · 모든 랙 소리를 wasm에서 (11-19 밤 · 가지 `claude/r10-cardrack-r`)
+- 사용자 원문(11-19 22:12): "좀 추가로 명령을 하자면은, 일단 우리가 만들어뒀던 모듈이 완전히 카디널 기반으로 만들어져야 돼. 뭔 말인지 알지?"
+- 한 일: `engine/cardinal-lite/cw_*.cpp`(모듈 36 = `rack::engine::Module` · 랙 호스트 · cr_* 함수) → 같은 `cardinal-lite.wasm` · 처리기·WAV가 `worklets/cardinal-rack.ts` 커널 · 예전 JS 커널은 비교 기준만 · 랙 ↔ patch.json(VCV/Cardinal 모양) 내보내기·읽기.
+- 측정·대응표: `docs/working/CARDINAL_RACK_MODULES_20261119.md`(33종 비트 같음, 3종 수학 함수 마지막 자리 · 성능 wasm ×1.6 ↔ JS ×0.5).
+- 시험: `tools/cardinal-rack.test.ts`(36+3) · `src/model/music-rack-vcv.test.ts` 2 · e2e `e2e/rack-vcv.spec.ts` 1 · 기존 music-rack·rack-see·music-modules·cardinal-track e2e 12 통과(새 길로) · music 단위 254 중 1 시간 초과(부하에서만 — 혼자 돌리면 통과, rt-safety '블록 rate' 10.5초). `tools/cardinal-engine.test.ts` 한 줄 약속 바뀜(WAV 길은 스스로 컴파일 — 아래 ASSUMPTION).
+- ASSUMPTION: CARDINAL-RACK-SPLIT · CARDINAL-RACK-WAV · CARDINAL-RACK-VCV(대응표 문서).
+- Philosophy fit: 모듈·값 이름·범위·단자·소리를 그대로 지켜(직접 편집·이미 만든 작품 보호) 엔진만 Rack으로 옮김 — 줄인 창작 행위 없음. patch.json으로 바깥(VCV/Cardinal)과 구조를 주고받는 길이 열림(남의 모듈은 지어내지 않고 뺀 수를 알림).
+- 남은 것: test-inventory 갱신(메인 전체 검사) · Cardinal 플러그인 빌드 · Fundamental을 우리 랙 종류로(결정 거리) · 실기기 청취·놓침.
+
 ## CARDINAL-WASM-01 — Cardinal 엔진을 앱 안에서(wasm) · 카디널 엔진 트랙 (11-18 밤 · 가지 `claude/r9-cardwasm-q` · 2단계)
 - 사용자 원문: 23:11 "카디날 소스가 오픈 소스니까 그걸 개조해가지고 우리만의 시퀀서 렉으로 만들자" · 23:12 "GPL 괜찮음 — 개조해서 합치기" · 23:15 wasi-sdk "승인 (권장)".
 - 한 일: 엔진 한 벌(`engine/cardinal-lite/lite_engine.hpp`)을 네이티브·wasm이 같이 씀 · wasi-sdk 34로 wasm 빌드(335KB) · 트랙 "카디널" 단추 → 그 트랙 소리를 wasm이 냄(실시간 처리기·WAV 같은 커널) · 기존 시퀀서·랙·체인은 그대로.
