@@ -11,6 +11,8 @@
   - 곁: `responsibility.test` 쓰는 파일 목록에 ai-last-log.cjs(전체 검사에서 잡힘). 패키징이 `npm ls`에서 가끔 실패한 원인 = vite가 node_modules/.vite를 바꿔 숨은 잠금 파일이 낡아 보임 → 패키징 전에 `.package-lock.json` 시각을 맞춤(디스크 가득 참 1.7GB도 내가 만든 옛 실행본·검사 worktree를 지워 해결).
 - PC 13판(f60a855): 설치한 Pd MCP가 켜졌지만 인자 모양이 달라(pydantic `params` 하나) 직접 길로 떨어짐 → 감싸 보냄 — 13판 카드 'pd ✓'(설치한 MCP 길) · Max 물체 6개 · 실행 취소 뒤 신호 스위치 꺼짐 확인. 피아노롤(MIDI)도 PC에서 펼치기로 바꿔 확인(건반·Grid·Bars·Q·Vel·Import/Export).
 - 전체 검사에서 잡은 것(5ee20a9·191e755): ① PC 8판 TD 상태 칩(누르는 단추)이 고른 물체 패널·라이브러리·작업대에 가려짐(PK-19) → 패널이 열리면 비키고 라이브러리·작업대 동안 접음 · PICK-AMBIG 시험의 '물체 밖' 점 하나가 칩 자리였음 → 같은 가장자리 아래로. ② **내 검사 스크립트가 앱 밖 시험의 실패를 가리고 있었음**(`| tail`의 종료 값) — 고친 뒤 드러난 5개: 기본 AI 시험이 이 기계에 깔린 claude CLI를 따라감(시험을 CLI 없음으로 고정) · 신호 Max 보내기는 AI-XBUILD-01부터 허락(시험이 옛 규칙) · Pd 늦은 답이 오류를 냄(버림으로) · IPC 시험 입력 모양. PD-06·MAXPAT-FILE은 단독 재실행 통과(부하 · MAXPAT 1/17 노드 클릭이 구조 보기 안정 전 — 알려진 드문 흔들림으로 기록).
+- **PC 14판(8672638, 05:00): 요청 대응표 4/4 확인됨** — Max 물체 6개(MCP) · 앱 안 Pd 상자 7개(설치한 Pd MCP) · 앱 안 Blender · 신호. 사용자가 볼 수 있게 그 화면을 켜 둠.
+- 진짜 `npm run check`(2a6d14d): 단위 2392 · 화면 314 통과 · 데스크톱 272 · Python 190. 건너뜀 2 = 진짜 Blender 종단(bpy 필요 — `CW_BLENDER_SIDECAR=python3.13`으로 따로 통과) · PK-16(root에서 못 돎 — 이 기계 한계). 마지막에 잡은 것: 시퀀서 정지 때 끄기 메시지가 틱 0을 달아 바깥 앱엔 시간이 거꾸로 감 → 마지막으로 나간 틱(@realtime 출력 시험 단독 5/10 → 10/10, 시험은 그대로).
 - PC 확인(agent-desktop): 랙 화면 노브 묶음·글자 잘림/뒤집힘 없음 · 시퀀서 Seq 종류·CV lanes·Outputs(Blender·TD·Max·Pd) 보임 · 복구 알림이 시작 카드를 안 가림. 피아노롤 드롭다운은 앱을 앞으로 가져와야 해서 PC에선 못 바꿈(e2e로 확인).
 - TD: 여전히 "다리 안 붙음" — 사용자만: 요청표 55(Textport 한 줄, 앱의 '줄 복사').
 - 읽은 원문: 포크 Z 결과 전문, PC 카드·ai-last.json(비밀 없음 확인), Max MCP 오류 글, pd-mcp-server pyproject·server.py.
