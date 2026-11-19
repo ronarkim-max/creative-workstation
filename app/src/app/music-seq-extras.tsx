@@ -23,6 +23,7 @@ function LaneRow({ api, track: t, lane: l }: { api: MusicApi; track: MusicTrack;
   const ref = useRef<HTMLDivElement>(null)
   const [curve, setCurve] = useState<LaneCurve>('linear')
   const [dragTick, setDragTick] = useState<number | null>(null)
+  const [cur, setCur] = useState(0) // CW-906: 키보드 커서(틱) — ←→로 옮기고 Insert/Enter = 점, ↑↓ = 그 점 값, Delete = 그 점 빼기
   const params = paramsOf(t)
   const w = Math.round(l.length * (34 / 960))
   const at = (e: ReactPointerEvent) => { const r = ref.current!.getBoundingClientRect(); return { tick: Math.max(0, Math.min(l.length - 1, Math.round(((e.clientX - r.left) / r.width) * l.length / LANE_SNAP) * LANE_SNAP)), value: Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height)) } }
@@ -39,7 +40,14 @@ function LaneRow({ api, track: t, lane: l }: { api: MusicApi; track: MusicTrack;
       <select aria-label={`${l.name} Curve`} value={curve} onChange={(e) => setCurve(e.target.value as LaneCurve)}><option value="linear">Linear</option><option value="smooth">Smooth</option><option value="hold">Hold</option></select>
       <button aria-label={`${l.name} 레인 삭제`} onClick={() => apply((m) => removeLane(m, t.id, l.id), 'Lane delete')}>×</button>
     </div>
-    <div className="lane-canvas" ref={ref} role="group" aria-label={`${l.name} 곡선`} style={{ width: Math.max(160, w) }}
+    <div className="lane-canvas" ref={ref} role="group" aria-label={`${l.name} 곡선`} aria-description="←→ = 커서 · Insert/Enter = 점 · ↑↓ = 값(Shift = 잘게) · Delete = 점 빼기" style={{ width: Math.max(160, w) }} tabIndex={0}
+      onKeyDown={(e) => {
+        const step = LANE_SNAP, has = l.points.some((p) => p.tick === cur)
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); setCur((c) => Math.max(0, Math.min(Math.floor((l.length - 1) / step) * step, c + (e.key === 'ArrowRight' ? step : -step)))) }
+        else if (e.key === 'Insert' || e.key === 'Enter') { e.preventDefault(); apply((m) => setLanePoint(m, t.id, l.id, cur, laneValueAt(l, cur), curve), 'Point') }
+        else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && has) { e.preventDefault(); const d = (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 0.01 : 0.05), v = Math.max(0, Math.min(1, laneValueAt(l, cur) + d)); apply((m) => setLanePoint(m, t.id, l.id, cur, Math.round(v * 1000) / 1000, curve), 'Point') }
+        else if ((e.key === 'Delete' || e.key === 'Backspace') && has) { e.preventDefault(); apply((m) => removeLanePoint(m, t.id, l.id, cur), 'Point delete') }
+      }}
       onPointerDown={(e) => {
         if (e.button !== 0) return
         const p = at(e)
@@ -49,6 +57,7 @@ function LaneRow({ api, track: t, lane: l }: { api: MusicApi; track: MusicTrack;
       }}
       onPointerUp={(e) => { if (dragTick === null) return; const p = at(e); setDragTick(null); if (Math.abs(p.value - laneValueAt(l, dragTick)) > 0.01) apply((m) => setLanePoint(m, t.id, l.id, dragTick, p.value, curve), 'Point') }}>
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points={pts} fill="none" stroke="#ffd84a" strokeWidth="1.5" vectorEffect="non-scaling-stroke" /></svg>
+      <span className="lane-cursor" aria-hidden="true" data-tick={cur} style={{ position: 'absolute', top: 0, bottom: 0, width: 1, background: 'currentColor', opacity: 0.5, left: `${(cur / l.length) * 100}%` }} />
       {l.points.map((p) => <span key={p.tick} className="lane-point" data-tick={p.tick} aria-label={`point ${p.tick} ${p.value.toFixed(2)} ${p.curve}`} style={{ left: `${(p.tick / l.length) * 100}%`, top: `${(1 - p.value) * 100}%` }} />)}
     </div>
   </div>

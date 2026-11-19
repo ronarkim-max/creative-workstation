@@ -9,8 +9,10 @@ describe('AI-MCP-01 카드 줄', () => {
   afterEach(() => { delete (window as { creativeConnections?: unknown }).creativeConnections })
   it('쓴 프로그램·길·못 쓴 이유·도구 수·지은 것', () => {
     const t = mcpLineText(used)
-    expect(t).toContain('앱 안 Blender(설치한 MCP)')
-    expect(t).toContain('TouchDesigner 안 됨: TouchDesigner가 앱에 이어져 있지 않아요')
+    expect(t).toContain('앱 안 Blender ✓ · ')
+    expect(t).not.toContain('(설치한 MCP)')
+    expect(mcpLineText({ ...used, servers: { blender: { ok: true, why: '', route: 'direct' } } })).toContain('앱 안 Blender ✓(앱이 바로)')
+    expect(t).toContain('TouchDesigner ✗ TouchDesigner가 앱에 이어져 있지 않아요')
     expect(t).toContain('도구 5번')
     expect(t).toContain('Blender 2번 고침 · Max 1개 더함')
     expect(mcpLineText({ used: false, why: '앱 안 Blender에 열린 3D 장면이 없어요' })).toBe('MCP 안 씀 — 앱 안 Blender에 열린 3D 장면이 없어요')

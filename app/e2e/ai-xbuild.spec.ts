@@ -8,11 +8,11 @@ import { test } from './fixtures.ts'
 import { installFakeBlend } from '../src/test/fake-blend-sidecar.ts'
 
 const ANSWER = { summary: '숨 쉬는 표면 — 세 프로그램', steps: [
-  { add: 'audio', as: 'hum', label: 'e2e 낮은 숨' }, { connect: { from: '$hum.out', to: 'node-result.audio' } }, // FM 소리 → 'sound' 신호(변조 지수)
+  { add: 'audio', as: 'hum', label: 'e2e 낮은 숨' }, { connect: { from: '$hum.out', to: 'node-result.audio' } }, { add: 'expr', as: 'lfo', label: 'e2e 숨 흔들림', code: '0.5 + 0.5 * sin(t * 1.2)' }, { connect: { from: '$lfo.out', to: '$hum.mod' } }, // FM 소리 → 'sound' 신호(변조 지수)
   { blender: { edits: [{ op: 'mod-add', object: 'Tree', type: 'SUBSURF', name: 'Smooth' }], beat: { track: 'kick', min: 0.1, max: 0.9 }, toSound: { param: 'index', min: 1, max: 10 } } },
   { td: { ops: [{ name: 'n1', type: 'noiseTOP', pars: [{ name: 'amp', expr: "op('/cw_probe/sound')['sound'] / 10" }] }, { name: 'lv', type: 'levelTOP', inputs: ['n1'] }], root: 'lv', listen: ['sound'] } },
   { max: { name: '숨 소리', listen: 'sound', input: 'sc', objects: [{ name: 'sc', type: 'scale', args: [0, 20, 110, 440] }, { name: 'osc', type: 'cycle~' }, { name: 'out', type: 'dac~' }], links: [{ from: 'sc', to: 'osc' }, { from: 'osc', to: 'out' }] } },
-], intent: [{ part: '낮은 숨', by: ['$hum'], behaves: 'changes' }] } // AI-INTENT-01: 첫 짓기는 요청 대응표도 받음
+], intent: [{ part: '낮은 숨', by: ['$hum'], behaves: 'changes' }, { part: 'Max 소리도 같이 변함', by: ['$lfo'], behaves: 'periodic' }] } // AI-INTENT-01: 첫 짓기는 요청 대응표도 받음
 
 async function fake(page: Page, opts: { tdMcp: 'ok' | 'fail' } = { tdMcp: 'ok' }) {
   await page.addInitScript(([answer, tdMcp]) => {
@@ -61,12 +61,15 @@ test('AI-XBUILD-01 만들게 하기 한 번 → 앱 안 Blender·TD(MCP)·Max(MC
   await expect(appsList).toContainText('TouchDesigner 지었음 — MCP(TDMCP)')
   await expect(appsList).toContainText('Max 지었음 — MCP(maxmsp-mcp)')
   await expect(appsList).toContainText('신호 지었음 — 앱 → sound 신호를 계속 보내요(TD·Max)')
+  // 11-19 PC 대응표 정직성: Max를 부른 부분은 Max가 지어졌을 때만 확인됨
+  await expect(card.getByTestId('ai-build-intent').locator('tr', { hasText: 'Max 소리도 같이 변함' })).toContainText('확인됨')
+  await expect(card.getByTestId('ai-build-intent')).not.toContainText('Max 없음')
   await expect(card).toContainText('MCP: 허브 켜짐 · uv 있음')
   await expect(card).toContainText("바깥 Blender MCP는 '따로 설치한 Blender도 쓰기'를 켰을 때만")
   await page.screenshot({ path: 'test-results/ai-xbuild-applied.png' })
   // AI에게 짓기 문법과 이어진 앱을 실제 능력대로 줌
   const ask = (await calls(page)).find(([k]) => k === 'ask')![1] as { graph: { build: { apps: { app: string; ready: boolean }[] } } }
-  expect(ask.graph.build.apps.map((a) => [a.app, a.ready])).toEqual([['blender', true], ['td', true], ['max', true]])
+  expect(ask.graph.build.apps.map((a) => [a.app, a.ready])).toEqual([['blender', true], ['td', true], ['max', true], ['pd', true]])
   // TD·Max: 선언형 목록만(코드 없음) · 같은 표시(tag)
   const builds = (await calls(page)).filter(([k]) => k === 'mcpBuildAI').map(([, x]) => x as { target: string; tag: string; spec: Record<string, unknown> })
   expect(builds.map((b) => b.target)).toEqual(['td', 'max'])
@@ -98,6 +101,10 @@ test('AI-XBUILD-01 TD MCP가 안 되면 기존 TD 다리 꽂기로 · 다리가 
   await expect(appsList).toContainText('Max 못 지음 — Max가 이어지지 않아 이 부분은 짓지 못해요')
   await expect(appsList).toContainText('TouchDesigner 지었음 — MCP는 안 됨(TD MCP 동의 창을 아직 안 누름) → TD 다리로 /cw_plugged')
   await expect(appsList).toContainText('Blender(앱 안) 지었음')
+  // 11-19 PC 대응표 정직성: Max 짓기를 못 했으면 Max를 부른 부분은 '확인됨'이 아니라 'Max 없음' — 앱 안 FM 소리가 대신한 것은 따로
+  const maxRow = card.getByTestId('ai-build-intent').locator('tr', { hasText: 'Max 소리도 같이 변함' })
+  await expect(maxRow).toHaveAttribute('data-ok', 'false')
+  await expect(maxRow).toContainText('안 됨 — Max 없음 · 앱 안 소리로 대신 — 확인됨')
   const plug = (await calls(page)).find(([k]) => k === 'tdPlug')![1] as { root: string }
   expect(plug.root).toBe('/cw_ai/lv')
 })

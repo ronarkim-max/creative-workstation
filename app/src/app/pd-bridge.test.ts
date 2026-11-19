@@ -48,4 +48,18 @@ describe('PD-LITE-01 화면 Pd 다리', () => {
     expect((await answerAsk({ op: 'revert', mark: 999 })).ok).toBe(false)
     expect((await answerAsk({ op: 'nope' })).ok).toBe(false)
   })
+  it('11-19 PC: 빈 작품에서 mark만 하면 트랙을 만들지 않음 · 문장이 오면 그때 만들고 revert는 그 트랙째 뺌', async () => {
+    const store = createDocumentStore(aiCanvasProject()); setMusicStore(store)
+    const before = store.getSnapshot().document
+    const m = await answerAsk({ op: 'mark' })
+    expect(m).toMatchObject({ ok: true, track: null, objects: 0 })
+    expect(tracks(store).some((x) => x.pd)).toBe(false)
+    expect(store.getSnapshot().document).toBe(before) // 작품 그대로(한 칸도 안 생김)
+    expect((await answerAsk({ op: 'revert', mark: m.mark as number })).ok).toBe(true) // 되돌릴 것 없음
+    const m2 = await answerAsk({ op: 'mark' })
+    expect(await applyFudi(['obj 10 10 osc~ 440'], 'pd-mcp')).toBeNull()
+    expect(tracks(store).filter((x) => x.pd).length).toBe(1)
+    expect((await answerAsk({ op: 'revert', mark: m2.mark as number })).ok).toBe(true)
+    expect(tracks(store).some((x) => x.pd)).toBe(false)
+  })
 })

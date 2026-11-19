@@ -1,5 +1,5 @@
 /* AI-BUILD-SHOW-01: '만들게 하기' 진행 카드 — 보는 화면 한가운데(어느 보기에서든 위) */
-.ai-build-card { position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 60; width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 64px); overflow: auto; box-sizing: border-box;
+.ai-build-card { position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 60; width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 64px); overflow: hidden auto; overflow-wrap: anywhere; box-sizing: border-box;
   padding: 18px 20px; background: var(--panel, #15171c); color: var(--text, #e8e8ea); border: 1px solid var(--border, #33363d); box-shadow: 0 18px 60px rgba(0, 0, 0, .55); font-size: 13px; }
 .ai-build-card h2 { margin: 0 0 8px; font-size: 16px; display: flex; align-items: center; gap: 10px; }
 .ai-build-card p { margin: 6px 0; white-space: pre-wrap; }
@@ -16,3 +16,7 @@
 .ai-build-intent tr[data-ok="true"] td:nth-child(3) { color: #8be28b; }
 .ai-build-apps { margin: 6px 0; padding-left: 18px; font-size: 13px; }
 .ai-build-apps li[data-status="skipped"], .ai-build-apps li[data-status="failed"] { color: var(--muted, #aab); }
+/* 11-19 PC: 카드에 가로 스크롤이 생겼음 — 긴 글·표·코드도 카드 폭 안에서 줄바꿈 */
+.ai-build-card table { table-layout: fixed; width: 100%; }
+.ai-build-card td, .ai-build-card th, .ai-build-card code, .ai-build-card pre { overflow-wrap: anywhere; word-break: break-word; white-space: normal; }
+.ai-build-mcp summary { cursor: pointer; }

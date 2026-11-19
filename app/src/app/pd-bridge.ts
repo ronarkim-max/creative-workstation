@@ -8,7 +8,8 @@
  *    clear가 오거나 글이 PD_PATCH_COMPACT자를 넘으면 앱 안 Pd에 실제로 돌려 본 구조(pde_graph)로 정본 글을 다시 씀(graphToFudi).
  *  - __send <이름> <수> → 소리 처리기의 그 트랙 Pd [r 이름]에 바로(작품 글에는 안 남김 — 실시간 값). 수가 아닌 메시지는 버림(ASSUMPTION PD-SEND-NUM).
  *  - __dsp → 앱 안 Pd 트랙은 늘 DSP가 켜져 있어 버림(트랙 끔은 음소거로).
- * 어느 트랙: AI 부름 시작(mark) 때 정한 트랙, 아니면 Pd가 있는 첫 트랙, 없으면 새 'Pd · AI' 트랙을 만든다(실행 취소 한 칸).
+ * 어느 트랙: AI 부름 시작(mark) 때 정한 트랙, 아니면 Pd가 있는 첫 트랙, 없으면 첫 문장이 올 때 새 'Pd · AI' 트랙을 만든다(실행 취소 한 칸).
+ * 표시(mark)만으로는 작품을 바꾸지 않는다(11-19 PC: 빈 트랙이 남던 것).
  */
 import { transaction } from './editing.ts'
 import { addTrack } from '../model/music-edit.ts'
@@ -49,7 +50,8 @@ export async function nextPatch(patch: string, statements: string[]): Promise<{ 
 }
 
 let target: string | null = null
-const marks = new Map<number, { track: string; patch: string | null }>()
+/** AI 부름 표시: 그때의 Pd 트랙(없으면 null)과 패치 · created = 표시 뒤 문장이 와서 새로 만든 트랙(되돌리면 트랙째 뺌) */
+const marks = new Map<number, { track: string | null; patch: string | null; created?: string }>()
 let markSeq = 0
 
 function pdTrack(m: MusicSection): MusicTrack | null {
@@ -78,6 +80,7 @@ function ensureTrack(): { music: MusicSection; track: MusicTrack } | { error: st
   const err = commit(next, 'Pd 트랙 만들기(AI)')
   if (err) return { error: err }
   target = id
+  for (const mk of marks.values()) if (mk.track === null && !mk.created) mk.created = id
   return { music: next, track: next.tracks.find((t) => t.id === id)! }
 }
 
@@ -99,14 +102,16 @@ export async function applyFudi(statements: string[], source: string): Promise<s
 /** AI MCP의 질문에 답 */
 export async function answerAsk(q: { op: string; mark?: number }): Promise<Record<string, unknown>> {
   if (q.op === 'mark') {
+    // 11-19 PC: 표시만 하는데 빈 'Pd · AI' 트랙을 만들어(따로 한 칸) 문장이 안 와도 트랙이 남았고, 카드의 실행 취소 뒤에도 남았음
+    // → 표시는 작품을 바꾸지 않음. 트랙은 실제 문장이 올 때(applyFudi) 처음 만든다.
     const store = musicStoreNow()
-    const before = store ? pdTrack(musicOrEmpty(store.getSnapshot().document)) : null
-    const got = ensureTrack()
-    if ('error' in got) return { ok: false, error: got.error }
+    if (!store) return { ok: false, error: '작품이 열려 있지 않아요' }
+    const before = pdTrack(musicOrEmpty(store.getSnapshot().document))
+    if (before) target = before.id
     const id = ++markSeq
-    marks.set(id, { track: got.track.id, patch: before ? before.pd!.patch : null })
-    const g = await probeGraph(got.track.pd?.patch ?? '')
-    return { ok: true, mark: id, track: got.track.id, objects: g ? g.objects.length : 0 }
+    marks.set(id, { track: before ? before.id : null, patch: before ? before.pd!.patch : null })
+    const g = before ? await probeGraph(before.pd!.patch) : null
+    return { ok: true, mark: id, track: before ? before.id : null, objects: g ? g.objects.length : 0 }
   }
   if (q.op === 'graph') {
     const store = musicStoreNow()
@@ -121,6 +126,12 @@ export async function answerAsk(q: { op: string; mark?: number }): Promise<Recor
     const store = musicStoreNow()
     if (!store) return { ok: false, error: '작품이 열려 있지 않아요' }
     const m = musicOrEmpty(store.getSnapshot().document)
+    if (mk.track === null) {
+      // 표시 때 Pd 트랙이 없었음: 그 뒤 만든 트랙이 있으면 트랙째 뺌(없으면 되돌릴 것 없음)
+      if (!mk.created || !m.tracks.some((t) => t.id === mk.created)) return { ok: true }
+      const err = commit({ ...m, tracks: m.tracks.filter((t) => t.id !== mk.created) }, 'Pd · AI 부름 전으로(트랙 뺌)')
+      return err ? { ok: false, error: err } : { ok: true }
+    }
     if (!m.tracks.some((t) => t.id === mk.track)) return { ok: false, error: 'Pd 트랙이 없어졌어요' }
     const err = commit(setTrackPatch(m, mk.track, mk.patch ?? ''), 'Pd · AI 부름 전으로')
     return err ? { ok: false, error: err } : { ok: true }

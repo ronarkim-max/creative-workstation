@@ -29,7 +29,10 @@ export function PdPanel({ api, track: t }: { api: MusicApi; track: MusicTrack & 
   return <section className="music-chain" aria-label={`${t.name} Pd 구조`}>
     <h3>{t.name} · Pure Data(앱 안)</h3>
     {graph ? <>
-      <p>상자 {graph.objects.length}개 · 선 {graph.connections.length}개{graph.objects.some((o) => !o.ok) ? ` · 못 만든 상자 ${graph.objects.filter((o) => !o.ok).length}개(점선)` : ''}</p>
+      {/* 11-19 PC: 빈 패치에 '상자 0개 · 선 0개'만 보여 무엇이 잘못됐는지 몰랐음 — 빈 글이면 그렇다고, 글은 있는데 상자가 0이면 그것도 */}
+      {!patch.trim() ? <p role="status">빈 패치 — 상자 없음 · 아래 글 칸에 obj·connect를 쓰거나 AI에게 지으라고 하세요</p>
+        : graph.objects.length === 0 ? <p role="status">패치 글은 있는데 앱 안 Pd가 만든 상자가 없어요 — 글을 확인하세요</p>
+        : <p>상자 {graph.objects.length}개 · 선 {graph.connections.length}개{graph.objects.some((o) => !o.ok) ? ` · 못 만든 상자 ${graph.objects.filter((o) => !o.ok).length}개(점선)` : ''}</p>}
       <ol aria-label="Pd 상자" start={0}>{graph.objects.map((o) => <li key={o.i} style={o.ok ? undefined : { textDecoration: 'line-through dotted' }}>
         <code>{o.kind === 'obj' ? `[${shown(o.text)}]` : o.kind === 'msg' ? `[${shown(o.text)}(` : `${o.kind} ${shown(o.text)}`}</code> {o.in}·{o.out}
         {graph.connections.filter((c) => c[0] === o.i).map((c) => <span key={c.join('.')}> → {c[2]}:{c[3]}</span>)}

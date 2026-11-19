@@ -92,6 +92,13 @@ export function ClipRow({ api, track: t, head }: { api: MusicApi; track: MusicTr
     const ids = sel.length ? sel : []
     if ((e.key === 'Delete' || e.key === 'Backspace') && ids.length) { e.preventDefault(); if (apply((m) => removeNotes(m, t.id, ids), 'Delete')) setSel([]) }
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd' && ids.length) { e.preventDefault(); let nid: string[] = []; if (apply((m) => { const r = duplicateNotes(m, t.id, ids, span(), newMusicId); nid = r.ids; return r.music }, 'Duplicate')) setSel(nid) }
+    else if ((e.key === 'Insert' || (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey))) {
+      // CW-906: 칸을 끌어 그리기의 키보드 대안 — 고른 음 바로 뒤(없으면 0틱)에 같은 높이(없으면 음역 가운데) 한 칸 길이 음 더하기
+      e.preventDefault()
+      const last = notes.filter((n) => ids.includes(n.id)).sort((x, y) => (x.tick + x.dur) - (y.tick + y.dur)).at(-1)
+      const len = Math.max(1, grid <= 1 ? 240 : grid), tick = last ? last.tick + last.dur : 0, pitch = last ? last.pitch : Math.round((lo + hi) / 2)
+      if (tick + len <= clip.length) { let nid: string[] = []; if (apply((m) => { const r = addNotes(m, t.id, [{ tick, dur: len, pitch, vel: 100 }], newMusicId); nid = r.ids; return r.music }, `음 ${pitchName(pitch)}`)) setSel(nid) }
+    }
     else if (e.key.toLowerCase() === 'q' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); apply((m) => quantizeClip(m, t.id, Math.max(1, grid), 1, false, ids.length ? ids : undefined), 'Quantize') }
     else if (ids.length && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
       e.preventDefault()
@@ -128,7 +135,7 @@ export function ClipRow({ api, track: t, head }: { api: MusicApi; track: MusicTr
           <input ref={fileRef} type="file" accept=".mid,.midi,audio/midi" hidden aria-label={`${t.name} MIDI 파일`} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importMid(f) }} />
         </div>
       </div>
-      <div className="clip-roll" role="group" aria-label={`${t.name} 피아노롤`} tabIndex={0} onKeyDown={onKey}>
+      <div className="clip-roll" role="group" aria-label={`${t.name} 피아노롤`} aria-description="Insert/N = 음 더하기 · 방향키 = 옮기기(Shift = 옥타브·마디) · Delete · Q · Ctrl+D" tabIndex={0} onKeyDown={onKey}>
         <div className="clip-keys" aria-hidden="true" style={{ height: rows * ROW_PX }}>
           {Array.from({ length: rows }, (_, i) => { const p = hi - i; return <div key={p} className="clip-key" data-black={[1, 3, 6, 8, 10].includes(p % 12) || undefined} style={{ height: ROW_PX }}>{p % 12 === 0 ? pitchName(p) : ''}</div> })}
         </div>
