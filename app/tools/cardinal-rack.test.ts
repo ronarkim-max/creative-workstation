@@ -5,22 +5,29 @@
  * 같은 wasm을 128·37·512 블록으로 돌려 바이트까지 같은지도 본다(블록 크기는 호출 묶음일 뿐).
  */
 import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { rackDef } from '../model/music-rack-defs.ts'
-import { addRackModule, connectRack, defaultRack, setLiasseMember, setQmapTarget, type MusicRack } from '../model/music-rack.ts'
-import { engineRack } from './music-graph.ts'
-import { rackKernel } from '../worklets/rack-dsp.ts'
-import { RACK_IMPLS } from '../worklets/rack-impls.ts'
-import { cardinalRackKernel } from '../worklets/cardinal-rack.ts'
+import { rackDef } from '../src/model/music-rack-defs.ts'
+import { addRackModule, connectRack, defaultRack, setLiasseMember, setQmapTarget, type MusicRack } from '../src/model/music-rack.ts'
+import { engineRack } from '../src/loop/music-graph.ts'
+import { rackKernel } from '../src/worklets/rack-dsp.ts'
+import { RACK_IMPLS } from '../src/worklets/rack-impls.ts'
+import { cardinalRackKernel } from '../src/worklets/cardinal-rack.ts'
 
 const SR = 48000
-const WASM = new WebAssembly.Module(readFileSync(new URL('../worklets/cardinal/cardinal-lite.wasm', import.meta.url)))
+// oxlint-disable-next-line no-explicit-any
+const WASM = new (globalThis as any).WebAssembly.Module(readFileSync(resolve('src/worklets/cardinal/cardinal-lite.wasm'))) as object // 시험은 app/에서 돎
 const TYPES = Object.keys(RACK_IMPLS)
 
-function rackFor(type: string): MusicRack {
+function rackFor(type: string | string[]): MusicRack {
   let n = 0
   const id = (p: string) => `${p}${++n}`
-  let r = defaultRack(id)
+  const r = defaultRack(id)
+  if (Array.isArray(type)) return type.reduce((a, t) => wire(a, t, id), r)
+  return wire(r, type, id)
+}
+function wire(r0: MusicRack, type: string, id: (p: string) => string): MusicRack {
+  let r = r0
   const find = (t: string) => r.modules.find((m) => m.type === t)!
   const keys = find('keys'), ton = find('ton'), env = find('adsr'), svf = find('svf'), out = find('out')
   let tid = r.modules.find((m) => m.type === type)?.id
@@ -88,4 +95,15 @@ describe('CARDINAL-RACK-01 우리 모듈 = Rack 엔진 모듈(wasm) · 예전 JS
     const base = run(cw, g, 30000, 128)
     for (const b of [37, 512, 2000]) { const o = run(cw, g, 30000, b); expect(maxErr(base.L, o.L)).toBe(0); expect(maxErr(base.R, o.R)).toBe(0) }
   })
+  it('성능: 모듈 36종을 한 랙에(케이블 상한까지) · 60초를 그리는 시간 — wasm ↔ 예전 JS(기록 수치, 실시간 배수)', () => {
+    const g = engineRack(rackFor(TYPES))
+    // 보통은 10초(시험 시간) · CW_RACK_BENCH=1이면 60초 + 예전 JS도(기록: 11-19 클라우드 — wasm 38.0s ×1.6 · JS 112.7s ×0.5)
+    const bench = !!(globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.CW_RACK_BENCH, sec = bench ? 60 : 10, F = SR * sec
+    const t0 = performance.now(); const b = run(cw, g, F, 128); const tw = (performance.now() - t0) / 1000
+    let tj = NaN; if (bench) { const t1 = performance.now(); run(js, g, F, 128); tj = (performance.now() - t1) / 1000 }
+    console.log(`CARDINAL-RACK-01 성능: 모듈 ${g.mods.length} · 케이블 ${g.cables.length} · ${sec}초 → wasm ${tw.toFixed(2)}s(실시간 ×${(sec / tw).toFixed(1)})${bench ? ` · JS ${tj.toFixed(2)}s(×${(sec / tj).toFixed(1)})` : ''}`)
+    expect(b.status).toBe('ok')
+    expect(g.mods.length).toBeGreaterThanOrEqual(34)
+    expect(sec / tw).toBeGreaterThan(1) // 한 트랙이 실시간보다 빠름(처리기에서 놓침 없이 돌 최소 조건 — 실기기 수치는 따로)
+  }, 600000)
 })

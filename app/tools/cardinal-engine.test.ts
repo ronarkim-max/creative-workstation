@@ -51,10 +51,12 @@ describe('CARDINAL-WASM-01 카디널 엔진(wasm)', () => {
     m = paintSteps(m, t.id, [0, 4, 8, 12], 'on')
     m = { ...m, tracks: m.tracks.map((x) => ({ ...x, cardinal: { patch: CARDINAL_DEFAULT_PATCH } })) }
     expect(cardinalProblems(m.tracks[0]!.cardinal, 'c')).toEqual([])
+    // CARDINAL-RACK-01: WAV 길(renderMusic)은 모듈이 없으면 같은 wasm 바이트를 스스로 컴파일한다 — 랙 트랙도 이 wasm이라 WAV가 조용하면 안 됨.
+    // "모듈이 오기 전엔 조용(waiting-wasm)"은 처리기 길의 약속 — 아래 커널 시험이 직접 확인.
     setCardinalModule(null)
-    const quiet = renderMusic(m, { sampleRate: 48000 })
-    expect(quiet.peak).toBe(0)
+    const self = renderMusic(m, { sampleRate: 48000 })
     setCardinalModule(mod)
+    expect(fnv(self.L)).toBe(fnv(renderMusic(m, { sampleRate: 48000 }).L))
     const a = renderMusic(m, { sampleRate: 48000, block: 128 })
     expect(a.stats.missed).toBe(0); expect(a.applied.length).toBe(4)
     for (const x of a.applied) expect(x.actual).toBe(x.target)
@@ -64,7 +66,7 @@ describe('CARDINAL-WASM-01 카디널 엔진(wasm)', () => {
     const off = renderMusic({ ...m, tracks: m.tracks.map(({ cardinal: _c, ...x }) => x) }, { sampleRate: 48000 })
     expect(fnv(off.L)).not.toBe(fnv(a.L))
     setCardinalModule(null)
-  })
+  }, 30000)
   it('커널: 같은 패치면 이어 씀 · 패치를 바꾸면 새 엔진 · 잘못된 패치는 조용하고 이유', () => {
     const ck = cardinalKernel(48000, () => mod)
     const a = ck.build({ engine: 'cardinal', patch: CARDINAL_DEFAULT_PATCH }, null)
