@@ -23,6 +23,8 @@ import { builtinPcm } from '../loop/music-samples.ts'
 import { transaction } from './editing.ts'
 import { sessionSamples } from './music-transport.ts'
 import { musicTransport, newMusicId, type MusicApi } from './music-shared.ts'
+import { KnobField } from './knob.tsx'
+import { moduleShort, paramShort } from './music-terms.ts'
 import './music-rack.css'
 
 const HP = 18 // 1hp = 18px(확대 1일 때)
@@ -32,6 +34,9 @@ const JACK_COLOR: Record<PortKind, string> = { audio: '#2bb3a6', cv: '#4a8fe0', 
 const JACK_MARK: Record<PortKind, string> = { audio: '∿', cv: '~', pitch: '♪', gate: '▮', clock: '◷' }
 const CABLE_COLOR: Record<PortKind, string> = { audio: '#e0483e', cv: '#3fbf5f', pitch: '#e8cf3a', gate: '#4a8fe0', clock: '#4a8fe0' }
 const ROW_NAME: Record<RackRow, string> = { 2: '위 줄 · 효과·믹스·출력', 1: '가운데 줄 · 음원·변조', 0: '아래 줄 · 연주·클록' }
+/** 화면에 보이는 줄 이름(짧게 — 사용자 11-19 22:15 "짧은 표현, 짧은 단어") · 읽기 도구 이름(aria-label)은 ROW_NAME 그대로 */
+const ROW_SHORT: Record<RackRow, string> = { 2: 'FX · Mix · Out', 1: 'Voice · Mod', 0: 'Play · Clock' }
+const CELL = 76 // 노브 한 칸(ui-v3 .knob-grid와 같은 폭)
 
 type JackKey = string // `${m}|${side}|${p}`
 const jk = (m: string, side: 'in' | 'out', p: string): JackKey => `${m}|${side}|${p}`
@@ -193,7 +198,7 @@ export function RackView({ api, store, track, onClose }: { api: MusicApi; store:
       <div className="rack-bar" role="toolbar" aria-label="랙 도구">
         <button onClick={onClose} aria-label="스텝으로">← 스텝으로</button>
         <strong>{track.name} 랙</strong>
-        <span className="rack-policy" title="연결 정책(패치마다 저장)">{rack.policy === 'chassis' ? 'Chassis식: 한 입력에 여러 케이블 = 합산' : 'Grid식: 입력 하나에 케이블 하나'}</span>
+        <span className="rack-policy" tabIndex={0} aria-label={`연결 정책 · ${rack.policy === 'chassis' ? 'Chassis식: 한 입력에 여러 케이블 = 합산' : 'Grid식: 입력 하나에 케이블 하나'}`} title={`${rack.policy === 'chassis' ? 'Chassis식: 한 입력에 여러 케이블 = 합산' : 'Grid식: 입력 하나에 케이블 하나'} (패치마다 저장)`}>{rack.policy === 'chassis' ? 'Chassis' : 'Grid'} ⓘ</span>
         <label>확대 <input type="range" aria-label="랙 확대" min={0.5} max={2} step={0.05} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} /> {Math.round(zoom * 100)}%</label>
         <input aria-label="모듈 찾기" placeholder="모듈 찾기" value={palette} onChange={(e) => setPalette(e.target.value)} />
         <select aria-label="넣을 랙 모듈" id={`rack-add-${track.id}`} defaultValue="">
@@ -216,7 +221,7 @@ export function RackView({ api, store, track, onClose }: { api: MusicApi; store:
       <div className="rack-scroll" ref={scrollRef} onScroll={() => setTick((t) => t + 1)}>
         <div className="rack-inner" ref={innerRef} style={{ transform: `scale(${zoom})`, transformOrigin: '0 0', width: `${100 / zoom}%` }}>
           {rows.map((row) => (
-            <div key={row} className="rack-row" role="group" aria-label={ROW_NAME[row]} data-row={row}>
+            <div key={row} className="rack-row" role="group" aria-label={ROW_NAME[row]} data-short={ROW_SHORT[row]} data-row={row}>
               {rack.modules.filter((m) => m.row === row).sort((a, b) => a.x - b.x).map((m) => {
                 const d = rackDef(m.type)
                 if (!d) return <div key={m.id} className="rack-panel rack-unknown">모르는 모듈 {m.type}</div>
@@ -278,8 +283,13 @@ function Panel({ m, d, rack, track, api, jacks, onJackDown, onJackKey, onJackHov
         onClick={() => applyRack((r) => setBusLink(r, m.id, p.id, (m.unbus ?? []).includes(p.id)), `버스 ${(m.unbus ?? []).includes(p.id) ? '잇기' : '끊기'} · ${d.label} ${p.label}`)}>⛓{n ? '·' : ''}</button>}
     </span>
   }
-  return <div className="rack-panel" style={{ width: Math.max(d.params.length > 8 ? PANEL_MIN * 2 : PANEL_MIN, d.hp * HP) }} data-cols={d.params.length > 8 ? 2 : undefined} role="group" aria-label={`랙 모듈 ${d.label}`} data-type={d.type} data-bypass={m.bypass || undefined}>
-    <div className="rack-panel-head"><strong>{d.label}</strong>{d.ref && <small>{d.ref}</small>}</div>
+  const cells = paramCells(d.params)
+  // 유로랙식 폭: 노브 칸 수만큼(한 줄 최대 4칸) · hp 칸(18px)에 맞춰 올림 · 최소 PANEL_MIN(RACK-SEE-01)
+  const span = cells.reduce((a, c) => a + c.span, 0), cols = Math.min(4, Math.max(2, span > 8 ? 4 : span > 4 ? 3 : 2))
+  const width = Math.ceil(Math.max(PANEL_MIN, cols * (CELL + 4) + 12, d.hp * HP) / HP) * HP
+  const big = d.ref ?? moduleShort(d.label)
+  return <div className="rack-panel" style={{ width, ['--rack-cols' as string]: cols }} data-hp={Math.round(width / HP)} role="group" aria-label={`랙 모듈 ${d.label}`} data-type={d.type} data-bypass={m.bypass || undefined}>
+    <div className="rack-panel-head" title={`${d.label}${d.ref ? ` (${d.ref})` : ''} — ${d.does}`}><strong>{big}</strong>{big !== d.label && <small>{d.label}</small>}</div>
     <div className="rack-panel-tools">
       <label title="바이패스"><input type="checkbox" aria-label={`${d.label} 바이패스`} checked={m.bypass} onChange={(e) => applyRack((r) => setRackBypass(r, m.id, e.target.checked), `바이패스 · ${d.label}`)} />byp</label>
       <button aria-label={`${d.label} 초기화`} onClick={() => applyRack((r) => resetRackModule(r, m.id), `초기화 · ${d.label}`)}>init</button>
@@ -290,7 +300,17 @@ function Panel({ m, d, rack, track, api, jacks, onJackDown, onJackKey, onJackHov
     {d.type === 'tresse' && <TresseField m={m} d={d} gestureSet={gestureSet} />}
     {(d.type === 'qmap' || d.type === 'liasse') && <RackLinks m={m} d={d} rack={rack} applyRack={applyRack} />}
     <div className="rack-params">
-      {d.params.map((p) => <Knob key={p.id} d={d} p={p} value={m.params[p.id] ?? p.def} set={(v, live) => (live ? gestureSet((r) => setRackParam(r, m.id, p.id, v), `${d.label} ${p.label}`) : applyRack((r) => setRackParam(r, m.id, p.id, v), `${d.label} ${p.label}`))} />)}
+      {cells.map((c) => {
+        const one = (p: RackParamDef) => <Knob key={p.id} d={d} p={p} short={c.n ? stripNum(paramShort(p.label), c.n) : paramShort(p.label)} value={m.params[p.id] ?? p.def} set={(v, live) => (live ? gestureSet((r) => setRackParam(r, m.id, p.id, v), `${d.label} ${p.label}`) : applyRack((r) => setRackParam(r, m.id, p.id, v), `${d.label} ${p.label}`))} />
+        if (!c.n) return one(c.items[0]!)
+        // 같은 번호 묶음(mode n + amt n …): 한 칸 · 위에 고르기·켜기, 아래에 노브
+        const top = c.items.filter((p) => p.choices || isToggle(p)), knobs = c.items.filter((p) => !(p.choices || isToggle(p)))
+        return <div key={`g${c.n}`} className="rack-cell" role="group" aria-label={`${d.label} ${c.n}번`} style={{ gridColumn: `span ${Math.min(cols, c.span)}` }}>
+          <span className="rack-cell-n" aria-hidden>{c.n}</span>
+          {top.length > 0 && <div className="rack-cell-top">{top.map(one)}</div>}
+          {knobs.length > 0 && <div className="rack-cell-knobs">{knobs.map(one)}</div>}
+        </div>
+      })}
     </div>
     <div className="rack-jacks">
       {d.ins.length > 0 && <div className="rack-jack-row" data-side="in">{d.ins.map((p) => jack('in', p))}</div>}
@@ -300,16 +320,33 @@ function Panel({ m, d, rack, track, api, jacks, onJackDown, onJackKey, onJackHov
   </div>
 }
 
-function Knob({ d, p, value, set }: { d: RackModuleDef; p: RackParamDef; value: number; set: (v: number, live: boolean) => void }) {
+const isToggle = (p: RackParamDef) => !p.choices && !!p.int && p.min === 0 && p.max === 1
+const stripNum = (t: string, n: string) => t.replace(new RegExp(`\\s*${n}$`), '') || t
+type Cell = { n: string | null; items: RackParamDef[]; span: number }
+/** 값들을 칸으로: id 끝 번호가 같은 값이 둘 이상이면 한 칸(예: vanne md1+am1 → "1") · 나머지는 한 칸에 하나. 칸 폭 = 노브 수(고르기·켜기는 위에 얹혀 폭을 늘리지 않음) */
+function paramCells(params: readonly RackParamDef[]): Cell[] {
+  const by = new Map<string, RackParamDef[]>()
+  for (const p of params) { const n = /(\d+)$/.exec(p.id)?.[1]; if (n) by.set(n, [...(by.get(n) ?? []), p]) }
+  const out: Cell[] = [], done = new Set<string>()
+  for (const p of params) {
+    const n = /(\d+)$/.exec(p.id)?.[1], g = n ? by.get(n)! : null
+    if (n && g && g.length > 1) { if (done.has(n)) continue; done.add(n); out.push({ n, items: g, span: Math.max(1, g.filter((q) => !(q.choices || isToggle(q))).length) }); continue }
+    out.push({ n: null, items: [p], span: 1 })
+  }
+  return out
+}
+
+/** 값 하나: 고르기(select) · 켜기(checkbox) · 나머지는 노브+숫자 칸(KnobField — 끌기·휠·키보드·두 번 눌러 기본값·직접 숫자). 읽기 도구 이름은 그대로 `${모듈} ${값}` */
+function Knob({ d, p, short, value, set }: { d: RackModuleDef; p: RackParamDef; short: string; value: number; set: (v: number, live: boolean) => void }) {
   const name = `${d.label} ${p.label}`
   const dragging = useRef(false)
-  if (p.choices) return <label className="rack-param">{p.label}<select aria-label={name} value={value} onChange={(e) => set(Number(e.target.value), false)}>{p.choices.map((c, i) => <option key={i} value={i}>{c}</option>)}</select></label>
-  if (p.int && p.min === 0 && p.max === 1) return <label className="rack-param"><input type="checkbox" aria-label={name} checked={value > 0.5} onChange={(e) => set(e.target.checked ? 1 : 0, false)} />{p.label}</label>
-  return <label className="rack-param" title={`${p.label} ${p.min}..${p.max}${p.unit ?? ''}`}><span>{p.label}</span>
-    <input type="range" aria-label={`${name} 막대`} min={0} max={1} step={0.001} value={toU(p, value)}
-      onPointerDown={() => { dragging.current = true }} onPointerUp={() => { dragging.current = false }} onChange={(e) => set(fromU(p, Number(e.target.value)), dragging.current)} />
-    <input type="number" aria-label={name} key={value} defaultValue={fmt(value)} step="any" min={p.min} max={p.max}
-      onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} onBlur={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v !== value) set(v, false) }} />{p.unit ?? ''}</label>
+  if (p.choices) return <label className="rack-param rack-choice" title={p.label}><span>{short}</span><select aria-label={name} value={value} onChange={(e) => set(Number(e.target.value), false)}>{p.choices.map((c, i) => <option key={i} value={i}>{c}</option>)}</select></label>
+  if (isToggle(p)) return <label className="rack-param rack-toggle" title={p.label}><input type="checkbox" aria-label={name} checked={value > 0.5} onChange={(e) => set(e.target.checked ? 1 : 0, false)} /><span>{short}</span></label>
+  // 노브 끌기 하나 = 실행 취소 한 칸(gesture, 창 pointerup에서 닫힘) · 휠·키보드·숫자 칸은 바꿀 때마다 한 칸
+  return <div className="rack-knob" onPointerDownCapture={() => { dragging.current = true }} onPointerUpCapture={() => { dragging.current = false }} onPointerCancelCapture={() => { dragging.current = false }}>
+    <KnobField name={short} label={name} value={value} toU={(v) => toU(p, v)} fromU={(u) => fromU(p, u)} min={p.min} max={p.max} step={p.int ? 1 : 'any'} suffix={p.unit} def={p.def}
+      onChange={(v) => set(v, dragging.current)} hint={`${p.label} ${fmt(p.min)}..${fmt(p.max)}${p.unit ?? ''}`} />
+  </div>
 }
 
 function CoupeView({ m, music }: { m: RackModule; music: MusicSection }) {
