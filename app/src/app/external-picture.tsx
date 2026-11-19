@@ -1,4 +1,5 @@
 import { OLD_TD_TEXT, TD_PASTE_LINE } from './td-paste-line.ts'
+import { pictureChip } from './picture-chip.ts'
 import { externalBlender } from '../loop/external-blender.ts'
 import { appNotice } from './app-notice.ts'
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
@@ -283,6 +284,7 @@ export function ExternalPictureLayer({ which, layer, onShowing, own = '임시 MO
   const stage = which === 'td' && viewing ? (version ? ` · ${new Date(version.momentAt).toLocaleTimeString()} 복사본 보는 중` : ` · ${viewing.split('/').pop()} 단계 보는 중`) : ''
   const note = useSyncExternalStore(subscribeNotes, () => pictureNotes.get(which) ?? null)
   const showing = status === 'showing'
+  const [open, setOpen] = useState(false)
   // Blender는 기다리는 중·없음일 때 조용히(TD 상태 한 줄만 보이도록), 보이거나 실패할 때만 알린다.
   // PK-02: 짓기 중·그림이 안 올 때의 이유는 조용히 두지 않는다
   // PK-02 §16.1-4: 이어져 있는데 안 보이면(연결만 됐고 장이 없거나 멈춤) 조용히 두지 않는다 — 네 상태를 따로 보인다
@@ -296,7 +298,11 @@ export function ExternalPictureLayer({ which, layer, onShowing, own = '임시 MO
     <span className="sr-only" role="status">{status === 'showing' ? `${name} 실제 화면 보이는 중` : status === 'failed' ? `${name} 화면을 받을 수 없어요` : ''}</span>
     {!quiet && <small className={`td-picture-status ext-${which}`} role="status" aria-live="off" aria-label={`${name} 화면 상태`} data-status={status}>
       {status === 'showing' && `${name} 실제 화면${stage} · 초당 ${fps}장${load.dropped ? ` · 풀기가 늦어 버림 초당 ${load.dropped}장` : ''}${load.bad ? ` · 깨진 장 ${load.bad}` : ''}${load.p95 !== null && load.p95 > 50 ? ` · 앱 안 지연 ${Math.round(load.p95)}ms` : ''}${front ? '' : ' · 뒤에 있음'}`}
-      {note && status !== 'showing' && <span className="picture-note" data-testid={`${which}-picture-note`}>{note}{note === OLD_TD_TEXT && <> <button type="button" className="mini" data-testid="td-paste-copy" title={TD_PASTE_LINE} onClick={() => { void navigator.clipboard?.writeText(TD_PASTE_LINE).then(() => appNotice('줄 복사됨 — TD Textport에 붙여 넣기'), () => appNotice('복사 못 함 — BUILD-INFO.txt의 TD 줄을 쓰세요')) }}>줄 복사</button></>} · </span>}
+      {/* 11-19 PC: 안 보일 때는 짧은 칩 한 개 — 누르면 자세한 이유(지우지 않음) */}
+      {!showing && <><button type="button" className="mini picture-chip" data-testid={`${which}-picture-chip`} aria-expanded={open} title="자세히" onClick={() => setOpen((o) => !o)}>{pictureChip(which === 'td' ? 'TD' : name, status, note)}</button>
+        {note === OLD_TD_TEXT && <> <button type="button" className="mini" data-testid="td-paste-copy" title={TD_PASTE_LINE} onClick={() => { void navigator.clipboard?.writeText(TD_PASTE_LINE).then(() => appNotice('줄 복사됨 — TD Textport에 붙여 넣기'), () => appNotice('복사 못 함 — BUILD-INFO.txt의 TD 줄을 쓰세요')) }}>줄 복사</button></>}
+        <span className="picture-detail" data-testid={`${which}-picture-detail`} hidden={!open}>
+      {note && <span className="picture-note" data-testid={`${which}-picture-note`}>{note} · </span>}
       {showStages && <span className="picture-stages" data-testid={`${which}-picture-stages`}>
         {stages.map((x) => <span key={x.key} data-stage={x.key} data-state={x.state} title={x.detail}>{x.label} {STAGE_MARK[x.state]}{x.state !== 'yes' ? `(${x.detail})` : ''} · </span>)}
       </span>}
@@ -304,6 +310,7 @@ export function ExternalPictureLayer({ which, layer, onShowing, own = '임시 MO
       {status === 'starting' && `${name} 화면 받기 준비 중…`}
       {status === 'failed' && `${name} 화면을 받을 수 없어요 · ${error}`}
       {status === 'unavailable' && `${own} 화면 · ${name} 실제 화면은 독립 실행 프로그램에서 보여요`}
+        </span></>}
     </small>}
   </>
 }

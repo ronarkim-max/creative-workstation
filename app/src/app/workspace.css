@@ -543,3 +543,7 @@ canvas.control-drag { cursor: move; }
 .principle-map td, .principle-map th { text-align: left; padding: 1px 8px 1px 0; vertical-align: top; }
 .principle-map h4 { margin: 8px 0 2px; font-size: 12px; }
 .principle-map ul { margin: 0; padding-left: 18px; }
+/* 11-19 PC: 결과 화면 오른쪽 위 상태는 짧은 칩 — 누르면 자세히(펼친 글은 칩 아래 줄바꿈) */
+.td-picture-status .picture-chip { font-size: inherit; }
+.td-picture-status .picture-detail:not([hidden]) { display: block; margin-top: 4px; white-space: normal; overflow-wrap: anywhere; }
+.stage-picture > .td-picture-status button { pointer-events: auto; } /* 상태 글은 누름을 그림에 넘기되, 칩·'줄 복사' 단추는 눌림(예전엔 '줄 복사'도 못 눌렀음) */
