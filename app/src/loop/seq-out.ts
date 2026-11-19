@@ -52,13 +52,14 @@ export class SeqOutPlayer {
   }
   advance(music: MusicSection, tick: number): SeqMsg[] {
     const outs = (music.outs ?? []).filter((o) => o.on)
-    if (!outs.length) { this.planned = Math.max(this.planned, tick); return [] }
+    if (!outs.length) { this.planned = Math.max(this.planned, Math.floor(tick) + 1); return [] }
     const out: SeqMsg[] = []
-    if (tick > this.planned) {
+    const upto = Math.floor(tick) + 1 // 창 [planned, upto) — 이 틱의 사건까지
+    if (upto > this.planned) {
       const restoreAt = this.started ? undefined : this.planned
-      this.pending.push(...planRange(music, this.planned, tick, restoreAt !== undefined && restoreAt > 0 ? { restoreAt } : {}).filter((e) => e.kind === 'on' || e.kind === 'off'))
+      this.pending.push(...planRange(music, this.planned, upto, restoreAt !== undefined && restoreAt > 0 ? { restoreAt } : {}).filter((e) => e.kind === 'on' || e.kind === 'off'))
       this.pending.sort((a, b) => a.tick - b.tick || (a.kind === 'off' ? -1 : 1) - (b.kind === 'off' ? -1 : 1))
-      this.planned = tick
+      this.planned = upto
     }
     this.started = true
     const due: PlanEvent[] = []

@@ -2,6 +2,16 @@
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
 
+## SEQ-TYPES-01 · SEQ-OUT-01 — MIDI 클립(피아노롤) · CV 레인 · 시퀀서 출력 → 앱 안 Blender·TD·Max·Pd (11-19 밤 · 가지 `claude/r10-seq-u`)
+- 사용자 원문(22:16): "우리가 만든 시퀀서가 … 블렌더라던가 퓨어 데이터라던가 맥스라던가 터치 디자이너라던가 이런 거랑 다 연결이 되게 … 시퀀서가 단순히 스텝 시퀀서만 있는 게 아니라 미디 시퀀스도 찍을 수 있고 이런 식으로 여러 가지 시퀀스를 넣자."
+- 한 일: 트랙마다 Seq(Step/MIDI) · MIDI 클립 피아노롤(그리기·끌기·늘이기·Shift 고르기·Delete·Ctrl+D·Q·방향키·Vel·Bars·Grid Off=마이크로 타이밍·.mid Import/Export — SMF 직접 구현) · CV 레인(점·hold/linear/smooth · Target = 앱 안 모듈 값) · Outputs(Note·Gate·Pitch·Velocity·CV → Blender(3D 잇기 'Seq out')·TD OSC 7401·Max OSC 7405·Pd FUDI는 결합 대기 no-adapter) · 데스크톱 `cw:seq`(streamSeq, 화면 값 다시 검사).
+- 같은 함수: 클립 음·레인 값은 계획기(planRange) 안 → 실시간 = WAV. 출력은 출력 시각표로 매끄럽게 한 '들리는 틱'(heardTickSmooth)으로 10ms마다, 화면에 late ≤…ms.
+- 측정: 진짜 bpy — 클립 세기 30·60·90·127 → Blender 면적 0.942·1.541·2.286·3.407, 다시 돌리면 같음, 원본 그대로(`evidence/SEQ-TYPES-20261119`). 진짜 UDP — TD 포트에 순서대로 도착(desktop 시험).
+- 시험: 단위 `src/loop/seq-types.test.ts` 19 · desktop `connections-seq.test.cjs` 5 · e2e `seq-types.spec.ts` 2(피아노롤 → 재생 놓침 0 → WAV 440Hz 계열 → 실행 취소 / 레인·출력 → 가짜 끝점 순서·간격).
+- 부하 기록: 2코어 부하 13~19에서 게이트 출력 간격 오차 가운데 값 10ms 안팎, 90%는 대개 50ms 안이나 한 판에서 338ms까지 튐(화면 타이머) — 판정은 가운데 < 20ms · 90% < 50ms, 흔들림은 화면에 그대로.
+- ASSUMPTION: `docs/working/SEQUENCER_TYPES_20261119.md` 끝 목록(SEQ-LANE-HOLD 등).
+- 남은 것: Pd 어댑터(PD-01 결과가 오면 `registerSeqAdapter('pd', …)` 자리) · Cardinal 트랙 0번 모듈 노트 입력 맞춤(포크 R) · 실제 TD·Max·Pd 프로그램에서 받기(PC) · 폴리 레인 · MPE.
+
 ## CARDINAL-WASM-01 — Cardinal 엔진을 앱 안에서(wasm) · 카디널 엔진 트랙 (11-18 밤 · 가지 `claude/r9-cardwasm-q` · 2단계)
 - 사용자 원문: 23:11 "카디날 소스가 오픈 소스니까 그걸 개조해가지고 우리만의 시퀀서 렉으로 만들자" · 23:12 "GPL 괜찮음 — 개조해서 합치기" · 23:15 wasi-sdk "승인 (권장)".
 - 한 일: 엔진 한 벌(`engine/cardinal-lite/lite_engine.hpp`)을 네이티브·wasm이 같이 씀 · wasi-sdk 34로 wasm 빌드(335KB) · 트랙 "카디널" 단추 → 그 트랙 소리를 wasm이 냄(실시간 처리기·WAV 같은 커널) · 기존 시퀀서·랙·체인은 그대로.

@@ -69,7 +69,7 @@ export function SeqExtras({ api, focusTrack }: { api: MusicApi; focusTrack: stri
       {music.tracks.flatMap((t) => (t.lanes ?? []).map((l) => <LaneRow key={l.id} api={api} track={t} lane={l} />))}
     </section>
     <section className="seq-outs" aria-label="Seq outputs">
-      <h4>Outputs <span className="out-status" role="status">{view.running ? 'Live' : 'Idle'} · {OUT_APPS.map((a) => `${APP_LABEL[a]} ${view.sent[a] ?? 0}`).join(' · ')}{view.errors ? ` · err ${view.errors}` : ''} · 정확도 모름(UDP)</span></h4>
+      <h4>Outputs <span className="out-status" role="status">{view.running ? 'Live' : 'Idle'} · {OUT_APPS.map((a) => `${APP_LABEL[a]} ${view.sent[a] ?? 0}`).join(' · ')}{view.errors ? ` · err ${view.errors}` : ''}{view.lateMaxMs !== null ? ` · late ≤${view.lateMaxMs}ms` : ''} · 도착 모름(UDP)</span></h4>
       {(music.outs ?? []).map((o) => {
         const t = music.tracks.find((x) => x.id === o.track)
         return <div key={o.id} className="out-row" data-out={o.id}>

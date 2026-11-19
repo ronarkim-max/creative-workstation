@@ -159,6 +159,19 @@ export class MusicTransport {
     return Math.max(0, frameToTick(this.nowFrame() - lat, this.bpmNow(), this.sampleRate, this.seg))
   }
   private bpmNow(): number { return this.segBpm ?? this.music?.bpm ?? 120 }
+  /**
+   * SEQ-OUT-01: heardTick을 화면 시계로 매끄럽게 — currentTime은 처리 묶음(128프레임 이상)마다 뛰므로, 출력 시각표(getOutputTimestamp: 소리 시각 ↔ performance.now)로
+   * '지금 이 순간'을 메움. 출력 장치 시각이 없으면(가짜 장치 등) heardTick 그대로.
+   */
+  heardTickSmooth(perfNow = performance.now()): number {
+    if (this.state !== 'playing' || !this.music || !this.ctx) return 0
+    const c = this.ctx as AudioContext & { getOutputTimestamp?: () => { contextTime?: number; performanceTime?: number } }
+    const ts = c.getOutputTimestamp?.()
+    if (!ts || !(ts.contextTime! > 0) || !(ts.performanceTime! > 0)) return this.heardTick()
+    const t = ts.contextTime! + (perfNow - ts.performanceTime!) / 1000 // 그 순간 스피커에서 나오는 소리 시각
+    const frame = Math.round(t * this.sampleRate) - (this.report?.master?.latency ?? 0)
+    return Math.max(0, frameToTick(frame, this.bpmNow(), this.sampleRate, this.seg))
+  }
   positionTick(): number { return this.state === 'playing' && this.music ? Math.max(0, frameToTick(this.nowFrame(), this.bpmNow(), this.sampleRate, this.seg)) : 0 }
 
   private sendSamples(music: MusicSection): string[] {

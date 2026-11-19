@@ -9,7 +9,9 @@ import { SeqOutPlayer, type SeqMsg } from '../loop/seq-out.ts'
 import { musicTransport } from './music-shared.ts'
 
 export type SeqAdapter = (msgs: SeqMsg[]) => Promise<{ status: string; note?: string }>
-export interface SeqOutView { running: boolean; sent: Partial<Record<OutApp, number>>; last: Partial<Record<OutApp, string>>; errors: number }
+export interface SeqOutView { running: boolean; sent: Partial<Record<OutApp, number>>; last: Partial<Record<OutApp, string>>; errors: number
+  /** 사건 틱 → 실제 보낸 순간의 늦음(ms, 화면 시계 기준 · 받는 앱 도착은 모름) — 최근 값들의 가장 큰 것 */
+  lateMaxMs: number | null }
 
 const INTERVAL_MS = 10
 const adapters = new Map<OutApp, SeqAdapter>()
@@ -31,7 +33,8 @@ class SeqOutRun {
   private timer: ReturnType<typeof setInterval> | null = null
   private music: MusicSection | null = null
   private blender = new Map<string, number>()
-  private view: SeqOutView = { running: false, sent: {}, last: {}, errors: 0 }
+  private view: SeqOutView = { running: false, sent: {}, last: {}, errors: 0, lateMaxMs: null }
+  private lates: number[] = []
   private listeners = new Set<() => void>()
   private unsub: (() => void) | null = null
   subscribe = (f: () => void) => { this.listeners.add(f); return () => { this.listeners.delete(f) } }
@@ -47,12 +50,18 @@ class SeqOutRun {
   blenderValues(): ReadonlyMap<string, number> { return this.blender }
   private watch() {
     const want = musicTransport.state === 'playing' && !!this.music?.outs?.some((o) => o.on)
-    if (want && !this.timer) { this.player.reset(musicTransport.heardTick()); this.timer = setInterval(() => this.frame(), INTERVAL_MS); this.set({ running: true }) }
+    if (want && !this.timer) { this.lates = []; this.player.reset(musicTransport.heardTickSmooth()); this.timer = setInterval(() => this.frame(), INTERVAL_MS); this.set({ running: true }) }
     else if (!want && this.timer) { clearInterval(this.timer); this.timer = null; if (this.music) this.dispatch(this.player.release(this.music, musicTransport.heardTick())); this.blender.clear(); this.set({ running: false }) }
   }
   private frame() {
     if (!this.music) return
-    this.dispatch(this.player.advance(this.music, Math.max(0, musicTransport.heardTick())))
+    const now = Math.max(0, musicTransport.heardTickSmooth())
+    const msgs = this.player.advance(this.music, now)
+    // 음 사건(켬/끔·게이트)이 들리는 틱보다 얼마나 늦게 나가는가 — 화면 타이머·부하 흔들림을 숨기지 않고 보임
+    const spb = 60000 / (this.music.bpm * 3840)
+    for (const m of msgs) if (m.address.endsWith('/note') || m.address.endsWith('/gate') || m.app === 'blender') { this.lates.push(Math.max(0, (now - m.tick) * spb)); if (this.lates.length > 64) this.lates.shift() }
+    if (msgs.length && this.lates.length) this.view = { ...this.view, lateMaxMs: Math.round(Math.max(...this.lates)) }
+    this.dispatch(msgs)
   }
   private dispatch(msgs: SeqMsg[]) {
     if (!msgs.length) return
