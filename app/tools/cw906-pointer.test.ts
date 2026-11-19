@@ -23,6 +23,7 @@ const ALLOWED: Record<string, string> = {
   'app/blend-gn-editor.tsx:circle:onPointerDown': '#112 GN 소켓에서 소켓으로 끌어 잇기 — 같은 탭의 "키보드로 잇기"(이을 출력·이을 입력 고르기 두 개 + 잇기 단추), 끊기는 연결 목록의 단추',
   'app/blend-stage.tsx:canvas:onClick': '#112 내장 Blender 뷰포트에서 물체 눌러 고르기 — 바로 아래 "물체 고르기(키보드)" 단추 줄',
   'app/blend-stage.tsx:section:onPointerDown': '#112 뷰포트 칸의 누름이 결과 화면 고르기로 새지 않게 막는 것뿐(조작 아님) — 칸 안 조작은 모두 단추·위 두 줄',
+  'app/music-piano-roll.tsx:div:onPointerDown': 'SEQ-TYPES-01 피아노롤 칸 끌어 음 그리기 — 같은 피아노롤 묶음(초점 가능)에서 Insert/N = 음 더하기, 방향키(Shift = 옥타브·마디) = 옮기기, Delete, Q, Ctrl+D, 고른 음의 Vel 숫자 칸',
   'app/route-ui.tsx:path:onDoubleClick': 'Mapping 곡선 위 더블클릭으로 점 더하기 — 점에서 + / Insert(11-14)',
 }
 type N = { type?: string; name?: { type?: string; name?: string }; attributes?: { type: string; name?: { name?: string } }[]; start?: number; [k: string]: unknown }
