@@ -47,6 +47,10 @@ export interface CreativeConnections {
   blendRequest?(input: import('../loop/blend-sidecar.ts').SidecarRequest): Promise<import('../loop/blend-sidecar.ts').SidecarReply>
   blendReset?(): Promise<BlendSidecarStatus>
   onBlendState?(callback: (state: BlendSidecarStatus & { reopened?: string }) => void): () => void
+  /** PD-LITE-01: 앱 안 Pd — FUDI 다리(127.0.0.1:3000, AI 부름 동안만)가 받은 문장 · AI MCP가 묻는 것과 그 답(pd-bridge.ts가 처리) */
+  onPdFudi?(callback: (batch: { statements: string[]; source: string }) => void): () => void
+  onPdAsk?(callback: (q: { id: number; op: 'mark' | 'graph' | 'revert'; mark?: number }) => void): () => void
+  pdAnswer?(answer: { id: number; ok: boolean; error?: string; [k: string]: unknown }): Promise<{ status: 'ok' }>
   onAppRunState?(callback: (list: AppRunStatus[]) => void): () => void
   /** 연결이 끊겨 화면이 그 앱의 서버(그림·다리)를 다시 듣게 할 때 */
   onAppRunReconnect?(callback: (app: RunApp) => void): () => void

@@ -40,6 +40,10 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   blendImport: payload => ipcRenderer.invoke('cw:blend-import', payload),
   blendAnalyze: payload => ipcRenderer.invoke('cw:blend-analyze', payload),
   blendRenderImage: payload => ipcRenderer.invoke('cw:blend-render-image', payload),
+  // PD-LITE-01: 앱 안 Pd — FUDI 다리가 받은 문장 · AI MCP가 묻는 것(mark·graph·revert)과 그 답
+  onPdFudi: callback => { const handler = (_event, batch) => callback(batch); ipcRenderer.on('cw:pd-fudi', handler); return () => ipcRenderer.removeListener('cw:pd-fudi', handler); },
+  onPdAsk: callback => { const handler = (_event, q) => callback(q); ipcRenderer.on('cw:pd-ask', handler); return () => ipcRenderer.removeListener('cw:pd-ask', handler); },
+  pdAnswer: payload => ipcRenderer.invoke('cw:pd-answer', payload),
   onBlendState: callback => {
     const handler = (_event, state) => callback(state);
     ipcRenderer.on('cw:blend-state', handler);

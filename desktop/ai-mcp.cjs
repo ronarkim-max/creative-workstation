@@ -12,6 +12,12 @@
  *    connect_max_objects(한쪽이라도 이번에 AI가 더한 물체)·set_*·remove_max_object(이번에 더한 것만).
  *  - td(설치한 TDMCP): 읽기 get_/list_/read_/describe_/find_/search_ 도구, 쓰기는 td_build 하나(선언형 목록 → 앱이 검토한 틀 코드로 /cw_ai 안에만).
  *    AI가 쓴 코드를 TD execute_code에 그대로 넣지 않는다(기존 경계 '렌더러·AI는 코드를 못 보냄'을 TD에서 유지 — 앱 안 Blender는 사이드카가 검사).
+ *  - pd(앱 안 Pure Data — PD-LITE-01, 사용자 11-19 22:13): 길은 **설치한 Pd MCP**(jfboisvenue/pd-mcp-server, 허브가 띄움) → FUDI TCP 127.0.0.1:3000
+ *    → 앱의 pd-bridge(부름 동안만 엶) → 화면의 Pd 트랙(작품 문서 · 실행 취소) → 앱 안 Pd. 허브가 그 서버를 못 띄우면 같은 도구를 앱이 FUDI로 바로(그렇다고 기록).
+ *    허락 도구: pd_init(project_dir 빼고)·pd_create_*(python 상자 빼고)·pd_connect·pd_disconnect·pd_set_dsp·pd_send_message·pd_clear_canvas·pd_resync_index·pd_get_state
+ *    + 앱의 pd_read_canvas(앱 안 Pd를 정말로 다시 읽음). 파일을 쓰는 도구(python 상자·체크포인트(git)·프리셋·틀·내보내기)는 막음.
+ *    부름 시작에 그 서버의 번호 세기를 지금 캔버스 상자 수에 맞춤(pd_resync_index) — 서버는 Pd를 다시 읽지 않고 제가 만든 수만 세기 때문.
+ *    되돌리기 = 부름 시작 때 표시해 둔 Pd 트랙 패치로(화면이 작품 명령으로).
  * 끝나면 이번 부름의 기록(도구·대상·성공·되돌릴 것)을 남기고, undoLast()가 거꾸로 되돌린다(Blender = 실행 전 장면, Max = 더한 물체 지움, TD = 만든 것 지움).
  * 쓸 수 있는 MCP가 하나도 없으면 그 이유를 남기고 지금 방식(도구 없이 계획만)으로.
  */
@@ -27,6 +33,35 @@ const TD_TYPE = /^[a-z][A-Za-z0-9]{1,40}(TOP|CHOP|SOP|DAT|COMP|MAT|POP)$/;
 const NAME = /^[A-Za-z][A-Za-z0-9_]{0,40}$/;
 const PAR = /^[a-z][a-z0-9]{0,30}$/;
 const MAX_CALLS = 120;
+const PD_TOOLS = new Set(['pd_init', 'pd_create_object', 'pd_create_message', 'pd_create_comment', 'pd_create_floatatom', 'pd_create_bang', 'pd_create_toggle', 'pd_create_number_box', 'pd_create_slider', 'pd_connect', 'pd_disconnect', 'pd_set_dsp', 'pd_send_message', 'pd_clear_canvas', 'pd_resync_index', 'pd_get_state']);
+const PD_ATOM = /^[A-Za-z0-9_.~+*\/<>=!&|%^#@:,-]{1,200}$|^\$\d$/; // 상자 이름·인자 낱말(빈칸·;·\ 없음)
+const pdAtoms = (a) => Array.isArray(a) && a.length <= 64 && a.every((x) => typeof x === 'string' && PD_ATOM.test(x));
+const pdXY = (v, d) => (Number.isInteger(v) && v >= 0 && v <= 10000 ? v : d);
+
+/** 직접 길(설치한 Pd MCP 없음): 같은 이름·같은 인자의 도구를 앱이 FUDI 글로 바꿈. 안 되면 { error } */
+function pdDirectFudi(tool, a) {
+  const xy = `${pdXY(a.x, 50)} ${pdXY(a.y, 50)}`;
+  switch (tool) {
+    case 'pd_create_object': if (typeof a.type !== 'string' || !PD_ATOM.test(a.type) || (a.args !== undefined && !pdAtoms(a.args))) return { error: 'type(상자 이름)과 args(낱말 목록)' }; return { fudi: `obj ${xy} ${[a.type, ...(a.args ?? [])].join(' ')};`, creates: 1 };
+    case 'pd_create_message': if (!pdAtoms(a.atoms)) return { error: 'atoms(낱말 목록)' }; return { fudi: `msg ${xy} ${a.atoms.join(' ')};`, creates: 1 };
+    case 'pd_create_floatatom': return { fudi: `floatatom ${xy} 5 0 0 0 - - - 0;`, creates: 1 };
+    case 'pd_create_bang': return { fudi: `obj ${xy} bng;`, creates: 1 };
+    case 'pd_create_toggle': return { fudi: `obj ${xy} tgl;`, creates: 1 };
+    case 'pd_create_number_box': return { fudi: `obj ${xy} nbx;`, creates: 1 };
+    case 'pd_create_slider': return { fudi: `obj ${xy} hsl;`, creates: 1 };
+    case 'pd_create_comment': if (!pdAtoms(a.atoms ?? (typeof a.text === 'string' ? a.text.split(/\s+/) : null))) return { error: 'text(낱말들)' }; return { fudi: `text ${xy} ${(a.atoms ?? a.text.split(/\s+/)).join(' ')};`, creates: 1 };
+    case 'pd_connect': case 'pd_disconnect': {
+      const n = [a.source_id, a.source_outlet ?? 0, a.target_id, a.target_inlet ?? 0];
+      if (!n.every((v) => Number.isInteger(v) && v >= 0 && v <= 99999)) return { error: 'source_id·source_outlet·target_id·target_inlet' };
+      return { fudi: `${tool === 'pd_connect' ? 'connect' : 'disconnect'} ${n.join(' ')};` };
+    }
+    case 'pd_set_dsp': return { fudi: `__dsp ${a.on ? 1 : 0};` };
+    case 'pd_send_message': if (typeof a.receiver !== 'string' || !/^[A-Za-z0-9_.~-]{1,64}$/.test(a.receiver) || !pdAtoms(a.atoms)) return { error: 'receiver·atoms' }; return { fudi: `__send ${a.receiver} ${a.atoms.join(' ')};` };
+    case 'pd_clear_canvas': return { fudi: 'clear;', clears: true };
+    case 'pd_init': case 'pd_resync_index': case 'pd_get_state': return { fudi: '' };
+    default: return { error: `모르는 Pd 도구: ${tool}` };
+  }
+}
 
 /** td_build 목록 검사 → 틀 코드(앱이 검토한 것). 안 되면 { error } */
 function tdBuildCode(spec) {
@@ -105,9 +140,11 @@ print(json.dumps({'removed': n}))
  * @param {(target: 'td'|'max') => Promise<{ok: boolean, detail?: string}>} [o.ensure]  그 프로그램 안의 MCP 서버 켜기(다리가 켬)
  * @param {{ internal: (req: object) => Promise<any>, status: () => any }} [o.car]  앱 안 Blender 사이드카 관리자
  * @param {() => {command: string, env?: object} | null} o.node  프록시를 돌릴 node
+ * @param {{ bridge: ReturnType<typeof import('./pd-bridge.cjs').createPdBridge>, ask: (q: object) => Promise<any> }} [o.pd]  앱 안 Pd(FUDI 다리 + 화면에 묻기)
  */
-function createAiMcp({ hub = null, ensure = null, car = null, node, fs = require('node:fs'), os = require('node:os'), now = Date.now } = {}) {
+function createAiMcp({ hub = null, ensure = null, car = null, pd = null, node, fs = require('node:fs'), os = require('node:os'), now = Date.now } = {}) {
   let last = null; // 마지막 부름의 기록(화면·되돌리기)
+  let current = null; // 지금(또는 마지막) 부름 — 시험이 도구를 바로 부를 때(_run)
 
   async function servers() {
     const out = {};
@@ -127,6 +164,27 @@ function createAiMcp({ hub = null, ensure = null, car = null, node, fs = require
         out.blender = { ok: true, route, why, scene: st.opened };
       }
     } else out.blender = { ok: false, why: '앱 안 Blender 관리자가 없어요' };
+    // pd — 앱 안 Pure Data: 화면이 Pd 트랙을 정함(없으면 AI용 Pd 트랙을 하나 만듦 — 실행 취소 한 칸)
+    if (pd) {
+      const m = await pd.ask({ op: 'mark' }).catch((e) => ({ ok: false, error: e.message }));
+      if (!m || !m.ok) out.pd = { ok: false, why: `앱 안 Pd를 못 정했어요(${String((m && m.error) || '화면 답 없음').slice(0, 120)})` };
+      else {
+        const b = await pd.bridge.open();
+        let route = 'direct', why = '', tools = [], schemas = {};
+        if (b.ok && hub) {
+          const l = await hub({ server: 'pd', list: true, schema: true }, 60000).catch((e) => ({ ok: false, error: e.message }));
+          if (l && l.ok) {
+            route = 'installed-mcp'; tools = l.tools.filter((t) => PD_TOOLS.has(t)); schemas = l.schemas || {};
+            await hub({ server: 'pd', tool: 'pd_init', args: {}, timeout: 20 }, 30000).catch(() => null);
+            const rs = await hub({ server: 'pd', tool: 'pd_resync_index', args: { next_index: m.objects }, timeout: 20 }, 30000).catch((e) => ({ ok: false, error: e.message }));
+            if (!rs || !rs.ok || rs.isError) { route = 'direct'; why = `설치한 Pd MCP의 번호를 못 맞췄어요(${String((rs && (rs.error || rs.text)) || '').slice(0, 120)}) — 같은 도구를 앱이 바로 보내요`; }
+          } else why = `설치한 Pd MCP를 못 띄웠어요(${String((l && l.error) || '').slice(0, 160)}) — 같은 도구를 앱이 바로 보내요`;
+        } else if (!b.ok) why = `${b.detail} — 같은 도구를 앱이 바로 보내요`;
+        else why = 'MCP 허브가 없어요 — 같은 도구를 앱이 바로 보내요';
+        if (route === 'direct') tools = [...PD_TOOLS];
+        out.pd = { ok: true, route, why, tools, schemas, track: m.track, objects: m.objects, mark: m.mark };
+      }
+    } else out.pd = { ok: false, why: '앱 안 Pd가 없어요' };
     for (const t of ['td', 'max']) {
       if (!hub || !ensure) { out[t] = { ok: false, why: 'MCP 허브가 없어요' }; continue; }
       const e = await ensure(t).catch((x) => ({ ok: false, detail: x.message }));
@@ -149,6 +207,10 @@ function createAiMcp({ hub = null, ensure = null, car = null, node, fs = require
       if (!READ_PREFIX.test(t) && !MAX_WRITE.has(t) && t !== 'check_signal_safety') continue;
       tools.push({ name: `max_${t}`, description: `Max(우리 패치 안) ${t}${t === 'add_max_object' ? ' — varname은 cwai_로 시작' : ''}${MAX_WRITE.has(t) && t !== 'add_max_object' ? ' — 이번에 AI가 더한 물체에만' : ''}`, inputSchema: av.max.schemas[t] || { type: 'object' } });
     }
+    if (av.pd?.ok) {
+      tools.push({ name: 'pd_read_canvas', description: 'Renat Table 앱 안 Pure Data의 지금 캔버스(Pd가 정말로 가진 상자·연결·못 만든 상자)를 다시 읽음 — 번호는 Pd의 상자 번호', inputSchema: { type: 'object', properties: {} } });
+      for (const t of av.pd.tools) tools.push({ name: t, description: `앱 안 Pure Data ${t}${t === 'pd_create_object' ? ' — 앱 안 Pd(libpd wasm)에는 [netsend]·[netreceive]·[pd~]가 없음 · 소리는 [dac~]로' : ''}`, inputSchema: av.pd.schemas[t] || { type: 'object' } });
+    }
     if (av.td?.ok) {
       for (const t of av.td.tools) if (READ_PREFIX.test(t)) tools.push({ name: `td_${t}`, description: `TouchDesigner 읽기 ${t}`, inputSchema: av.td.schemas[t] || { type: 'object' } });
       tools.push({ name: 'td_build', description: 'TouchDesigner /cw_ai 안에 연산자를 짓고 잇기(선언형). nodes:[{type:"noiseTOP", name:"n1", params:{period:2}}], connect:[{from:"n1", to:"out1", input:0}]. /cw_ai 밖은 못 건드림', inputSchema: { type: 'object', properties: { nodes: { type: 'array' }, connect: { type: 'array' } }, required: ['nodes'] } });
@@ -161,12 +223,14 @@ function createAiMcp({ hub = null, ensure = null, car = null, node, fs = require
     const started = now();
     const av = await servers();
     const tools = toolList(av);
-    const run = { started, servers: av, calls: [], writes: { blender: [], max: [], td: [] }, done: false };
+    const run = { started, servers: av, calls: [], writes: { blender: [], max: [], td: [], pd: [] }, done: false };
+    current = run;
     last = { ...summarize(run), used: false };
-    if (!tools.length) { last.why = Object.entries(av).map(([k, v]) => `${k}: ${v.why}`).join(' · '); return { used: false, why: last.why, finish: async () => last }; }
+    if (!tools.length) { if (pd) await pd.bridge.close(); last.why = Object.entries(av).map(([k, v]) => `${k}: ${v.why}`).join(' · '); return { used: false, why: last.why, finish: async () => last }; }
     const n = node();
     if (!n) {
       if (car && av.blender?.ok) await car.internal({ type: 'mcp', action: 'stop', gen: { work: 'ai-mcp', seq: 0 } }).catch(() => null);
+      if (pd) await pd.bridge.close();
       last.why = 'MCP 프록시를 돌릴 node가 없어요'; return { used: false, why: last.why, finish: async () => last };
     }
     const token = crypto.randomBytes(24).toString('hex');
@@ -189,6 +253,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, node, fs = require
     if (av.blender?.ok) l.push(`- Blender (the app's own Blender, scene ${av.blender.scene}): blender_get_scene_info, blender_get_object_info, blender_execute_code`);
     if (av.td?.ok) l.push('- TouchDesigner: td_* read tools, td_build (inside /cw_ai only)');
     if (av.max?.ok) l.push('- Max: max_* tools (our own patch; new objects need varname starting cwai_)');
+    if (av.pd?.ok) l.push(`- Pure Data (inside the app, a Pd track's canvas with ${av.pd.objects} object(s) now — new objects get ids from ${av.pd.objects}): call pd_init first, pd_read_canvas to see it, pd_create_object/pd_connect/pd_send_message … to build. Sound goes out through [dac~]; the sequencer sends [r cw_pitch] [r cw_vel] [r cw_gate]; values for other programs go out through [s cw_out_<name>]`);
     return `You have MCP tools (server "cw") that reach the user's real programs. ALWAYS use them: first read what is there, then build what the request asks in those programs, then answer with the JSON.\n${l.join('\n')}\nThe person can undo everything you build there in one step.`;
   }
 
@@ -263,6 +328,28 @@ function createAiMcp({ hub = null, ensure = null, car = null, node, fs = require
       if (!failed && tool === 'remove_max_object') run.writes.max = run.writes.max.filter((w) => w.varname !== args.varname);
       return done(r.text, failed);
     }
+    if (name.startsWith('pd_') && av.pd?.ok) {
+      rec.target = 'pd';
+      if (name === 'pd_read_canvas') { const g = await pd.ask({ op: 'graph' }).catch((e) => ({ ok: false, error: e.message })); return g && g.ok ? done(g.graph) : done((g && g.error) || 'Pd 답 없음', true); }
+      if (!PD_TOOLS.has(name) || !av.pd.tools.includes(name)) return done(`허락되지 않은 Pd 도구: ${name}`, true);
+      const a = name === 'pd_init' ? {} : args; // project_dir(폴더 만들기)는 뺌
+      if (name.startsWith('pd_create_') && (Number(a.x) > 10000 || Number(a.y) > 10000)) return done('x·y는 0~10000', true);
+      if (av.pd.route === 'installed-mcp') {
+        const r = await hub({ server: 'pd', tool: name, args: a, timeout: 30 }, 60000).catch((e) => ({ ok: false, error: e.message }));
+        rec.route = 'installed-mcp';
+        if (r && r.ok) { if (!r.isError && name !== 'pd_get_state' && name !== 'pd_init') run.writes.pd.push({ tool: name, at: rec.at }); return done(r.text, !!r.isError); }
+        rec.route = 'direct'; rec.fallback = String((r && r.error) || '').slice(0, 200);
+      }
+      rec.route = rec.route || 'direct';
+      if (name === 'pd_init') return done('앱 안 Pd: 준비됨. pd_read_canvas로 지금 캔버스를 읽고, 새 상자 번호는 지금 상자 수부터예요.');
+      if (name === 'pd_get_state' || name === 'pd_resync_index') { const g = await pd.ask({ op: 'graph' }).catch((e) => ({ ok: false, error: e.message })); return g && g.ok ? done(g.graph) : done((g && g.error) || 'Pd 답 없음', true); }
+      const f = pdDirectFudi(name, a);
+      if (f.error) return done(f.error, true);
+      const n = pd.bridge.inject(f.fudi, 'ai-direct');
+      if (!n) return done(`앱이 이 글을 받지 않았어요: ${pd.bridge.stats().lastReject}`, true);
+      run.writes.pd.push({ tool: name, at: rec.at });
+      return done(JSON.stringify({ ok: true, sent: f.fudi }));
+    }
     if (name.startsWith('td_') && av.td?.ok) {
       rec.target = 'td';
       if (name === 'td_build') {
@@ -284,13 +371,14 @@ function createAiMcp({ hub = null, ensure = null, car = null, node, fs = require
   function summarize(run) {
     const per = {};
     for (const [k, v] of Object.entries(run.servers)) per[k] = { ok: v.ok, why: v.why || '', route: v.route || (v.ok ? 'installed-mcp' : '') };
-    return { at: run.started, servers: per, calls: run.calls.length, tools: run.calls.map((c) => ({ name: c.name, ok: c.ok, route: c.route })), writes: { blender: run.writes.blender.length, max: run.writes.max.length, td: run.writes.td.length }, undone: false };
+    return { at: run.started, servers: per, calls: run.calls.length, tools: run.calls.map((c) => ({ name: c.name, ok: c.ok, route: c.route })), writes: { blender: run.writes.blender.length, max: run.writes.max.length, td: run.writes.td.length, pd: run.writes.pd.length }, undone: false };
   }
 
   async function finish(run) {
     if (run.done) return last;
     run.done = true;
     if (run.server) await new Promise((res) => run.server.close(() => res()));
+    if (pd) await pd.bridge.close(); // 부름이 끝나면 3000을 닫음
     if (run.dir) { try { fs.rmSync(run.dir, { recursive: true, force: true }); } catch { /* 임시 */ } }
     // Blender: 설치한 MCP로 쓴 것은 사이드카 기록에서 이 부름 뒤 것을 찾아 되돌릴 번호를 정함
     if (car && run.servers.blender?.ok) {
@@ -299,7 +387,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, node, fs = require
       run.blenderFirst = mine.length ? mine[0].id : null;
       await car.internal({ type: 'mcp', action: 'stop', gen: { work: 'ai-mcp', seq: 0 } }).catch(() => null); // 부름이 끝나면 9876을 닫음
     }
-    last = { ...summarize(run), used: true, undo: { blender: run.blenderFirst ?? null, max: run.writes.max.map((w) => w.varname), td: run.writes.td.map((w) => w.path) } };
+    last = { ...summarize(run), used: true, undo: { blender: run.blenderFirst ?? null, max: run.writes.max.map((w) => w.varname), td: run.writes.td.map((w) => w.path), pd: run.writes.pd.length && run.servers.pd?.ok ? run.servers.pd.mark : null } };
     return last;
   }
 
@@ -315,6 +403,10 @@ function createAiMcp({ hub = null, ensure = null, car = null, node, fs = require
       const r = await hub({ server: 'max', remove: u.max, timeout: 30 }, 120000).catch((e) => ({ ok: false, error: e.message }));
       out.push(`Max: ${r && r.ok ? r.text : `못 지움(${(r && r.error) || ''})`.slice(0, 200)}`);
     }
+    if (u.pd != null && pd) {
+      const r = await pd.ask({ op: 'revert', mark: u.pd }).catch((e) => ({ ok: false, error: e.message }));
+      out.push(`Pd: ${r && r.ok ? '부름 전 패치로' : `못 되돌림(${(r && r.error) || ''})`.slice(0, 200)}`);
+    }
     if (u.blender != null && car) {
       const r = await car.internal({ type: 'mcp', action: 'revert', entry: u.blender, gen: { work: 'ai-mcp', seq: 0 } });
       out.push(`Blender: ${r.ok ? '실행 전 장면으로' : `못 되돌림(${r.error})`}`);
@@ -323,7 +415,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, node, fs = require
     return { ok: true, detail: out.join(' · ') || '되돌릴 것이 없었어요' };
   }
 
-  return { prepare, undoLast, last: () => last, _call: call, _servers: servers };
+  return { prepare, undoLast, last: () => last, _call: call, _servers: servers, _run: () => current };
 }
 
-module.exports = { createAiMcp, tdBuildCode, tdUndoCode, BLENDER_MCP_PORT, PROXY };
+module.exports = { createAiMcp, tdBuildCode, tdUndoCode, pdDirectFudi, PD_TOOLS, BLENDER_MCP_PORT, PROXY };

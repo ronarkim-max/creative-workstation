@@ -48,6 +48,8 @@ UNKNOWN_TEXT = '보낸 뒤라 그 프로그램에서 어디까지 됐는지 몰�
 REPLAY_KEEP = 32
 SERVER_DIRS = {
     'blender': os.environ.get('CW_BLENDER_MCP_DIR') or os.path.join(os.path.expanduser('~'), 'Documents', 'Creative-Workstation', 'mcp', 'blender-lab-server'),
+    # PD-LITE-01: 설치한 Pd MCP(jfboisvenue/pd-mcp-server, MIT — tools/fetch-pd-mcp.ps1이 고정 판을 받음). FUDI를 앱의 pd-bridge(127.0.0.1:3000)로 보낸다.
+    'pd': os.environ.get('CW_PD_MCP_DIR') or os.path.join(os.path.expanduser('~'), 'Documents', 'Creative-Workstation', 'mcp', 'pd-mcp-server'),
 }
 
 
@@ -125,7 +127,7 @@ class Hub:
     async def session(self, name):
         if name in self.sessions:
             return self.sessions[name]
-        if name not in ('blender', 'td', 'max'):
+        if name not in ('blender', 'td', 'max', 'pd'):
             raise RuntimeError('unknown MCP server: %s' % name)
         stack = AsyncExitStack()
         try:
@@ -134,6 +136,11 @@ class Hub:
             elif name == 'max':
                 py = os.path.join(MAX_DIR, '.venv', 'Scripts' if os.name == 'nt' else 'bin', 'python.exe' if os.name == 'nt' else 'python')
                 params = StdioServerParameters(command=py, args=[os.path.join(MAX_DIR, 'server.py')], cwd=MAX_DIR)
+                r, w = await stack.enter_async_context(stdio_client(params))
+            elif name == 'pd':
+                uv = shutil.which('uv') or 'uv'
+                env = dict(os.environ, PD_HOST='127.0.0.1', PD_PORT=os.environ.get('CW_PD_BRIDGE_PORT', '3000'))
+                params = StdioServerParameters(command=uv, args=['run', '--directory', SERVER_DIRS['pd'], 'puredata-mcp'], env=env)
                 r, w = await stack.enter_async_context(stdio_client(params))
             else:
                 uv = shutil.which('uv') or 'uv'
