@@ -547,3 +547,6 @@ canvas.control-drag { cursor: move; }
 .td-picture-status .picture-chip { font-size: inherit; }
 .td-picture-status .picture-detail:not([hidden]) { display: block; margin-top: 4px; white-space: normal; overflow-wrap: anywhere; }
 .stage-picture > .td-picture-status button { pointer-events: auto; } /* 상태 글은 누름을 그림에 넘기되, 칩·'줄 복사' 단추는 눌림(예전엔 '줄 복사'도 못 눌렀음) */
+/* 11-19 PC: '저장하지 않은 작업 복구'(위 가운데)가 떠 있으면 시작 칸을 그 아래로 — 좁은·낮은 창에서 둘이 겹쳐 시작 칸 제목·단추가 가려졌음 */
+body:has(.safety-dialog) .start-card { top: 196px; max-height: calc(100% - 206px); overflow: auto; }
+body:has(.safety-dialog) .start-card.blank { transform: translateX(-50%); }
