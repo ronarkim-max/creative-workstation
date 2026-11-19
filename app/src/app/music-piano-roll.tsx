@@ -39,8 +39,9 @@ export function ClipRow({ api, track: t, head }: { api: MusicApi; track: MusicTr
   const [low, setLow] = useState<number | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const notes = clip?.notes ?? []
-  const lo = low ?? (notes.length ? Math.max(0, Math.min(...notes.map((n) => n.pitch)) - 3) : 48)
-  const hi = Math.min(127, Math.max(lo + 23, notes.length ? Math.max(...notes.map((n) => n.pitch)) + 3 : lo + 23))
+  // 음역: 기본 48..71(C3..B4)에 고정 — 그리는 동안 줄이 움직이지 않게. 음이 그 밖에 있을 때만 넓힘 · ▲▼로 옮김
+  const lo = low ?? Math.max(0, Math.min(48, ...notes.map((n) => n.pitch)))
+  const hi = Math.min(127, Math.max(lo + 23, ...notes.map((n) => n.pitch)))
   const rows = hi - lo + 1
   const width = Math.round((clip?.length ?? TICKS_PER_BAR) * PX_PER_TICK)
   const snap = (tick: number) => (grid <= 1 ? Math.round(tick) : Math.floor(tick / grid) * grid)
