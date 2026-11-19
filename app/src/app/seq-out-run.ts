@@ -35,6 +35,8 @@ class SeqOutRun {
   private blender = new Map<string, number>()
   private view: SeqOutView = { running: false, sent: {}, last: {}, errors: 0, lateMaxMs: null }
   private lates: number[] = []
+  /** 마지막으로 나간 틱 — 정지하면 운반 장치가 0으로 돌아가서, 정지 때 끄는 메시지에 0을 달면 바깥 앱에는 시간이 거꾸로 감(PC 밤 검사에서 잡힘) */
+  private lastTick = 0
   private listeners = new Set<() => void>()
   private unsub: (() => void) | null = null
   subscribe = (f: () => void) => { this.listeners.add(f); return () => { this.listeners.delete(f) } }
@@ -50,12 +52,13 @@ class SeqOutRun {
   blenderValues(): ReadonlyMap<string, number> { return this.blender }
   private watch() {
     const want = musicTransport.state === 'playing' && !!this.music?.outs?.some((o) => o.on)
-    if (want && !this.timer) { this.lates = []; this.player.reset(musicTransport.heardTickSmooth()); this.timer = setInterval(() => this.frame(), INTERVAL_MS); this.set({ running: true }) }
-    else if (!want && this.timer) { clearInterval(this.timer); this.timer = null; if (this.music) this.dispatch(this.player.release(this.music, musicTransport.heardTick())); this.blender.clear(); this.set({ running: false }) }
+    if (want && !this.timer) { this.lates = []; this.lastTick = 0; this.player.reset(musicTransport.heardTickSmooth()); this.timer = setInterval(() => this.frame(), INTERVAL_MS); this.set({ running: true }) }
+    else if (!want && this.timer) { clearInterval(this.timer); this.timer = null; if (this.music) this.dispatch(this.player.release(this.music, Math.max(this.lastTick, musicTransport.heardTick()))); this.blender.clear(); this.set({ running: false }) }
   }
   private frame() {
     if (!this.music) return
     const now = Math.max(0, musicTransport.heardTickSmooth())
+    this.lastTick = now
     const msgs = this.player.advance(this.music, now)
     // 음 사건(켬/끔·게이트)이 들리는 틱보다 얼마나 늦게 나가는가 — 화면 타이머·부하 흔들림을 숨기지 않고 보임
     const spb = 60000 / (this.music.bpm * 3840)
