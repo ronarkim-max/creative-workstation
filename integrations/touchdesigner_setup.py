@@ -1280,6 +1280,23 @@ try:
 except (NameError, OSError) as _error:
     print('Creative Workstation: td_pick.py was not found next to this script (' + type(_error).__name__ + '); picking a point of '
           'the TD picture stays off until touchdesigner_refresh_bridge.py is run from the integrations folder.')
+# CW-BRIDGE-HOME(11-19): TD가 이 프로젝트(시작 파일)를 열 때마다 고정 자리 ~/Documents/Creative-Workstation/bridge 의 새 다리로
+# send_picture·pick_code를 바꾼다 — 앱이 켜질 때 그 자리를 지금 판으로 채우므로, 새 판을 받아도 TD에 다시 심지 않아도 된다.
+# 그 자리에 파일이 없으면 아무것도 안 한다(지금 다리 그대로). 비밀 값은 다리가 지금처럼 link-token 파일에서 읽는다.
+bridge_refresh = base.create(executeDAT, 'bridge_refresh')
+bridge_refresh.text = BRIDGE_REFRESH_TEXT = """import os
+def onStart():
+    f = os.path.join(os.path.expanduser('~'), 'Documents', 'Creative-Workstation', 'bridge', 'touchdesigner_refresh_bridge.py')
+    if not os.path.isfile(f):
+        return
+    try:
+        exec(compile(open(f, encoding='utf-8').read(), f, 'exec'), dict(globals(), __file__=f))
+    except Exception as error:
+        print('Creative Workstation: bridge refresh from ' + f + ' skipped (' + repr(error)[:160] + ')')
+    return
+"""
+setp(bridge_refresh, 'start', True)
+setp(bridge_refresh, 'active', True)
 try:  # TD-PAUSED-SYNC: start the pump now, so a TD that is paused while installing still talks to the app.
     picture.module._start_pump()  # real TD 2026-11-07: .module is the same module the frame callbacks use (same pump token)
 except Exception as error:  # a fake TD in tests, or no run() here: frame callbacks start it instead
@@ -1298,7 +1315,7 @@ for index, child in enumerate([receiver, callbacks, value, motion, speed, color,
 for index, child in enumerate(signal_ops):
     child.nodeX = (index + 1) * 220
     child.nodeY = 260
-for index, child in enumerate([look, turn, from_blender, from_app, combine, out_picture, view_src, out_small, thumb_src, thumb, picture, pick_code, tone, speaker]):
+for index, child in enumerate([look, turn, from_blender, from_app, combine, out_picture, view_src, out_small, thumb_src, thumb, picture, pick_code, bridge_refresh, tone, speaker]):
     child.nodeX = index * 220
     child.nodeY = -260
 if skipped:

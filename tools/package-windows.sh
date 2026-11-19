@@ -89,7 +89,8 @@ Fuses: $FUSE_KIND bundle (test = official Electron defaults, release = RunAsNode
 Extract the entire ZIP, then run Renat Table.exe. Keep the other files beside it.
 실행: ZIP 전체를 압축 해제한 뒤 Renat Table.exe를 실행하세요. 다른 파일도 함께 유지하세요.
 TD(한 번만, 그 뒤로는 TD를 켜기만 하면 붙음): 새 TouchDesigner 프로젝트 Textport에
-  f = r'<이 폴더>\integrations\touchdesigner_autostart.py'; exec(open(f, encoding='utf-8').read(), dict(globals(), __file__=f))
+  import os; f = os.path.join(os.path.expanduser('~'), 'Documents', 'Creative-Workstation', 'bridge', 'touchdesigner_autostart.py'); exec(open(f, encoding='utf-8').read(), dict(globals(), __file__=f))
+  (이 줄은 판이 바뀌어도 같음 — 앱이 켜질 때 그 자리를 지금 판의 다리로 채우고, TD는 열 때마다 그 다리로 바꿈. 한 번만 붙여 넣으면 됨)
   (되돌리기: ui.preferences['general.startupfilemode'] = 0; ui.preferences.save())
 Blender(한 번만, 그 뒤로는 Blender를 켜기만 하면 붙음): Blender Python 콘솔에
   import sys; p = r'<이 폴더>\integrations'; sys.path.insert(0, p); import install_blender_autostart as i; i.install(p)

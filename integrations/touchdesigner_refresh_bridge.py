@@ -29,7 +29,19 @@ if _dat is None:
 with open(os.path.join(_here, 'td_pick.py'), encoding='utf-8') as _h:
     _pick_text = _h.read()
 compile(_pick_text, 'td_pick.py', 'exec')  # a broken file is refused before anything in TD changes
+# CW-BRIDGE-HOME: setup.py 안의 bridge_refresh 글도 같은 방법으로 읽어, 없으면 /cw_probe 안에 만든다(옛 시작 파일 → 다음부터 TD를 열 때 저절로 새 다리)
+_refresh_text = None
+for _n in ast.walk(_tree):
+    if (isinstance(_n, ast.Assign) and len(_n.targets) == 2 and isinstance(_n.targets[1], ast.Name)
+            and _n.targets[1].id == 'BRIDGE_REFRESH_TEXT' and isinstance(_n.value, ast.Constant)):
+        _refresh_text = _n.value.value
 _code = op('/cw_probe/pick_code') or op('/cw_probe').create(textDAT, 'pick_code')
 _code.text = _pick_text
 _dat.text = _text
+if isinstance(_refresh_text, str) and op('/cw_probe/bridge_refresh') is None:
+    compile(_refresh_text, 'bridge_refresh', 'exec')
+    _ref = op('/cw_probe').create(executeDAT, 'bridge_refresh')
+    _ref.text = _refresh_text
+    _ref.par.start = True
+    _ref.par.active = True
 print('Creative Workstation: bridge code refreshed (' + str(len(_text)) + ' chars) and pick code (' + str(len(_pick_text)) + ' chars) from ' + _here)

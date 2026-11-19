@@ -2,6 +2,13 @@
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
 
+## CW-BRIDGE-HOME — TD 다리 고정 자리(11-19 밤, 포크 W · 요청표 55 · PC 실측 22:23 '옛 시작 스크립트' 알림)
+- 원인: TD에 심은 autostart가 판마다 다른 실행본 폴더를 가리키고, 다리 코드는 시작 파일(.toe) 안 DAT 글로 굳어 있어 새 판마다 다시 심어야 했다.
+- 고침: `desktop/bridge-home.cjs` — 앱이 켜질 때 TD 다리 4개 파일을 `~/Documents/Creative-Workstation/bridge`에 지문 확인하며 채움(우리가 쓴 파일만 덮음 · 사람이 고친 파일은 그대로 두고 `.new` · 링크 안 따라감 · 비밀 값 없음). `touchdesigner_setup.py`가 `/cw_probe/bridge_refresh`(Execute DAT onStart)를 만들어 TD가 시작 파일을 열 때 고정 자리의 `touchdesigner_refresh_bridge.py`로 다리를 바꿈 · refresh는 옛 probe에 bridge_refresh를 더함 · autostart는 옛 probe가 있으면 refresh 뒤 저장. BUILD-INFO·앱 알림의 붙여 넣는 줄이 판마다 같은 한 줄(`app/src/app/td-paste-line.ts` = `desktop/bridge-home.cjs` = package-windows.sh, 시험으로 맞댐) + 알림 짧게 + '줄 복사' 단추(사용자가 직접 붙여 넣음).
+- 시험: desktop `bridge-home.test.cjs` 4/4, Python 189 passed(새 BridgeHome 3개 · 모든 글 문법 시험 목록에 bridge_refresh 추가), 단위 td-paste-line 2 · responsibility 8(쓰는 파일 목록에 bridge-home 추가), 타입 0, lint 경고 수 그대로.
+- ASSUMPTION(BRIDGE-HOME-01): 시작 파일이 열릴 때 고정 자리의 다리 파일을 실행함(그 폴더는 사용자 문서 폴더 — 시작 파일과 같은 신뢰 수준). 확인 못 함(real-app): 진짜 TD가 시작 파일을 열 때 Execute DAT onStart가 도는지 · 한 번 붙여 넣은 뒤 새 판에서 자동으로 붙는지(PC 확인 필요).
+- (3) Blender 바깥 다리: 설치 때 Blender 자체 scripts 폴더로 복사 — 같은 판 의존 문제가 있으나 기본 꺼짐(사용자 22:07 '앱 안 Blender로 전부')이라 이번엔 안 바꿈. Max: 앱이 지금 판의 다리 패치를 직접 열어 판 의존 없음.
+
 ## CARDINAL-WASM-01 — Cardinal 엔진을 앱 안에서(wasm) · 카디널 엔진 트랙 (11-18 밤 · 가지 `claude/r9-cardwasm-q` · 2단계)
 - 사용자 원문: 23:11 "카디날 소스가 오픈 소스니까 그걸 개조해가지고 우리만의 시퀀서 렉으로 만들자" · 23:12 "GPL 괜찮음 — 개조해서 합치기" · 23:15 wasi-sdk "승인 (권장)".
 - 한 일: 엔진 한 벌(`engine/cardinal-lite/lite_engine.hpp`)을 네이티브·wasm이 같이 씀 · wasi-sdk 34로 wasm 빌드(335KB) · 트랙 "카디널" 단추 → 그 트랙 소리를 wasm이 냄(실시간 처리기·WAV 같은 커널) · 기존 시퀀서·랙·체인은 그대로.

@@ -17,7 +17,8 @@ TD에는 Blender 같은 "켤 때마다 도는 전역 시작 폴더"가 없다(�
 되돌리기(TD 환경설정을 원래대로): Textport에서
     ui.preferences['general.startupfilemode'] = 0; ui.preferences.save()
 ASSUMPTION(Claude, 2026-11-07, 사용자 전체 승인 아래): 모드 값 2 = Custom File(메뉴 순서: Default/Empty/Custom).
-실행: f = r'<integrations 폴더>\\touchdesigner_autostart.py'; exec(open(f, encoding='utf-8').read(), dict(globals(), __file__=f))
+실행(CW-BRIDGE-HOME 11-19 — 앱이 켜질 때 고정 자리에 채움, 사용자·실행본 폴더 상관없이 같은 줄):
+  import os; f = os.path.join(os.path.expanduser('~'), 'Documents', 'Creative-Workstation', 'bridge', 'touchdesigner_autostart.py'); exec(open(f, encoding='utf-8').read(), dict(globals(), __file__=f))
 '''
 import os
 import time
@@ -36,6 +37,10 @@ def _install():
         setup = os.path.join(here, 'touchdesigner_setup.py')
         with open(setup, encoding='utf-8') as handle:
             exec(compile(handle.read(), setup, 'exec'), globals())
+    else:  # CW-BRIDGE-HOME(11-19): 옛 /cw_probe가 있으면(옛 시작 파일로 켜진 TD) 다리 코드를 새 판으로 바꾼 뒤 시작 파일로 저장
+        refresh = os.path.join(here, 'touchdesigner_refresh_bridge.py')
+        with open(refresh, encoding='utf-8') as handle:
+            exec(compile(handle.read(), refresh, 'exec'), dict(globals(), __file__=refresh))
     cw = _cw_folder()
     projects = os.path.join(cw, 'projects')
     os.makedirs(projects, exist_ok=True)

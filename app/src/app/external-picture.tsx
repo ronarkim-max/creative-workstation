@@ -1,3 +1,4 @@
+import { OLD_TD_TEXT, TD_PASTE_LINE } from './td-paste-line.ts'
 import { externalBlender } from '../loop/external-blender.ts'
 import { appNotice } from './app-notice.ts'
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
@@ -28,7 +29,7 @@ export function refusedText(name: string, state: string): string | null {
   const why = state.slice(8)
   if (why.startsWith('malformed')) return `${name}에서 온 메시지 모양이 틀려 그 연결을 끊었어요(${why}) — 다시 붙으면 이어져요`
   return why === 'old-script' || why === 'no-hello'
-    ? `${name}이(가) 붙으려 했지만 연결 비밀 값을 보내지 않아 받지 않았어요 — ${name}에 심어 둔 시작 스크립트가 비밀 값을 모르는 옛것이에요. 한 번만: Renat Table.exe 옆 BUILD-INFO.txt에 적힌 ${name} 줄(<이 폴더>를 그 폴더 경로로)을 ${name === 'TouchDesigner' ? 'Textport' : 'Python 콘솔'}에 붙여 넣으세요`
+    ? (name === 'TouchDesigner' ? OLD_TD_TEXT : `${name} 다리 옛것 — Renat Table.exe 옆 BUILD-INFO.txt의 ${name} 줄을 Python 콘솔에 한 번 붙여 넣기`)
     : `${name} 포트로 비밀 값이 틀린 연결이 와서 받지 않았어요(지금 연결은 그대로) — Renat Table이 두 개(다른 폴더·다른 실행본) 켜져 있으면 값이 엇갈려요. 하나만 남기고 ${name}을(를) 다시 켜면 이어져요. 그래도 안 되면 다른 프로그램이 붙으려는 것일 수 있어요`
 }
 const noticeRefused = (name: string, state: string) => {
@@ -295,7 +296,7 @@ export function ExternalPictureLayer({ which, layer, onShowing, own = '임시 MO
     <span className="sr-only" role="status">{status === 'showing' ? `${name} 실제 화면 보이는 중` : status === 'failed' ? `${name} 화면을 받을 수 없어요` : ''}</span>
     {!quiet && <small className={`td-picture-status ext-${which}`} role="status" aria-live="off" aria-label={`${name} 화면 상태`} data-status={status}>
       {status === 'showing' && `${name} 실제 화면${stage} · 초당 ${fps}장${load.dropped ? ` · 풀기가 늦어 버림 초당 ${load.dropped}장` : ''}${load.bad ? ` · 깨진 장 ${load.bad}` : ''}${load.p95 !== null && load.p95 > 50 ? ` · 앱 안 지연 ${Math.round(load.p95)}ms` : ''}${front ? '' : ' · 뒤에 있음'}`}
-      {note && status !== 'showing' && <span className="picture-note" data-testid={`${which}-picture-note`}>{note} · </span>}
+      {note && status !== 'showing' && <span className="picture-note" data-testid={`${which}-picture-note`}>{note}{note === OLD_TD_TEXT && <> <button type="button" className="mini" data-testid="td-paste-copy" title={TD_PASTE_LINE} onClick={() => { void navigator.clipboard?.writeText(TD_PASTE_LINE).then(() => appNotice('줄 복사됨 — TD Textport에 붙여 넣기'), () => appNotice('복사 못 함 — BUILD-INFO.txt의 TD 줄을 쓰세요')) }}>줄 복사</button></>} · </span>}
       {showStages && <span className="picture-stages" data-testid={`${which}-picture-stages`}>
         {stages.map((x) => <span key={x.key} data-stage={x.key} data-state={x.state} title={x.detail}>{x.label} {STAGE_MARK[x.state]}{x.state !== 'yes' ? `(${x.detail})` : ''} · </span>)}
       </span>}
