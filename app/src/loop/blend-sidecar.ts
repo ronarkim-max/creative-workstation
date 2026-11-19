@@ -95,6 +95,7 @@ export interface SceneState { frame: number; objects: StateObject[]; groups: Sta
 
 export type SidecarRequest =
   | { id: number; gen: Gen; type: 'open'; path: string /* 사본 경로 */ }
+  | { id: number; gen: Gen; type: 'close' } /* AI-FIRST-SCENE-01: 연 사본을 닫음(빈 장면 · 디스크 파일 그대로) — 답은 done */
   | { id: number; gen: Gen; type: 'read' }
   | { id: number; gen: Gen; type: 'edit'; edits: SidecarEdit[] }
   | { id: number; gen: Gen; type: 'evaluate'; objects?: string[]; measures?: Measure['name'][] }

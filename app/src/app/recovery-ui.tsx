@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { DocumentStore } from '../model/history.ts'
 import type { Project } from '../model/types.ts'
+import { aiBuild } from './ai-build-progress.ts'
 import { AUTOSAVE_KEY, PREVIOUS_KEY, clearAutosave, keepPrevious, keepPreviousVersions, readAutosave, writeAutosave, type AutosaveRead } from './recovery.ts'
 
 const store = (): Storage | null => { try { return window.localStorage } catch { return null } }
@@ -89,7 +90,9 @@ export function useProjectSafety(original: DocumentStore, replace: (p: Project) 
       <button onClick={() => setConfirm(null)}>취소</button>
     </div>
   </div>
-  const prompt: ReactNode = recovery && <div className="safety-dialog recovery" role="alertdialog" aria-label="저장하지 않은 작업 복구">
+  // AI-FIRST-SCENE-01(PC 실측 11-19 22:19): 첫 짓기 카드가 떠 있는 동안은 복구 질문을 접어 둔다(카드 위에 겹쳐 보였음) — 카드를 닫으면 다시 · 복구 기록·기능은 그대로
+  const building = useSyncExternalStore(aiBuild.subscribe, () => aiBuild.get().status !== 'idle', () => false)
+  const prompt: ReactNode = recovery && !building && <div className="safety-dialog recovery" role="alertdialog" aria-label="저장하지 않은 작업 복구">
     {recovery.ok ? <>
       <p><strong>지난번에 저장하지 않은 작업이 남아 있어요</strong> · {time(recovery.at)} · 노드 {recovery.document.composition.nodeOrder.length}개</p>
       <div className="safety-actions">

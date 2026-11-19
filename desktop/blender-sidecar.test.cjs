@@ -168,3 +168,16 @@ test('묶기: --blender는 고정 판 이름·공식 지문이 아니면 아무�
   assert.ok(ps.includes(`'${sha}'`), 'fetch.ps1과 package-windows.sh의 Blender 지문이 같아야 함');
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('close(AI-FIRST-SCENE-01): 닫으면 status.opened가 비고, 실행기가 다시 켜져도 닫은 사본을 다시 열지 않음', async () => {
+  const w = fakeWorld();
+  await w.car.request({ id: 1, gen: g(1), type: 'open', path: COPY });
+  assert.equal(w.car.status().opened, 'scene.blend');
+  const c = await w.car.request({ id: 2, gen: g(2), type: 'close' });
+  assert.equal(c.ok, true);
+  assert.equal(w.car.status().opened, null);
+  w.spawned[0].p.die(1); // 멈췄다 다시 켜져도
+  const p = await w.car.request({ id: 3, gen: g(3), type: 'ping' });
+  assert.equal(p.ok, true);
+  assert.deepEqual(w.spawned.at(-1).p.got.map((x) => x.type), ['ping']); // 닫은 사본을 다시 열지 않음
+});

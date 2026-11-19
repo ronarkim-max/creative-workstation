@@ -136,6 +136,24 @@ class Sidecar:
         self.opened = os.path.abspath(path)
         return {'type': 'done', 'note': 'opened %s · autoexec %s' % (os.path.basename(path), json.dumps(self.autoexec_state()))}
 
+    def close(self, req):
+        '''AI-FIRST-SCENE-01: 앱이 연 사본을 닫는다(작품에서 장면 노드가 빠졌을 때 — 실행 취소 등). 빈 장면으로 돌리고 디스크 파일은 그대로.
+        MCP 소켓이 열려 있으면 닫는다(장면 없는 Blender에 AI 명령을 받지 않음).'''
+        was = self.opened
+        if self.mcp_sock is not None:
+            try:
+                self.mcp_sock.stop()
+            except Exception:  # noqa: BLE001
+                pass
+            self.mcp_sock = None
+        try:
+            bpy.ops.wm.read_homefile(use_empty=True, use_factory_startup=True, load_ui=False)
+        except Exception as e:  # noqa: BLE001
+            raise Fail('blender-error', '닫을 수 없음: %s' % e)
+        self._autoexec_off()
+        self.opened = None
+        return {'type': 'done', 'note': 'closed %s' % (os.path.basename(was) if was else '-')}
+
     def save(self, req):
         path = req.get('path')
         if not isinstance(path, str) or not path.lower().endswith('.blend'):
@@ -840,7 +858,7 @@ class Sidecar:
             if not isinstance(rid, int) or isinstance(rid, bool):
                 raise Fail('bad-request', 'id 없음')
             self._check_gen(req, kind)
-            fn = {'open': self.open, 'read': self.read, 'edit': self.edit, 'evaluate': self.evaluate, 'render': self.render, 'trace': self.trace,
+            fn = {'open': self.open, 'close': self.close, 'read': self.read, 'edit': self.edit, 'evaluate': self.evaluate, 'render': self.render, 'trace': self.trace,
                   'save': self.save, 'state': self.state, 'invert': self.invert, 'mcp': self.mcp, 'ping': lambda _r: {'type': 'done', 'note': 'pong %s %s' % (VERSION, bpy.app.version_string)}}.get(kind)
             if fn is None:
                 raise Fail('bad-request', '모르는 요청: %s' % kind)

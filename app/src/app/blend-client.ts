@@ -25,7 +25,7 @@ import type { StructEdit } from '../model/blend-struct.ts'
 
 export type BlendStatusReply = { state: 'ready' | 'starting' | 'missing' | 'error'; version?: string; why?: string }
 /** 데스크톱 관리자(desktop/blender-sidecar.cjs status())가 주는 모양 — connections.ts BlendSidecarStatus와 같음(여기서는 읽는 칸만) */
-type RawBlendStatus = { state: string; kind?: string; detail?: string; blenderVersion?: string; version?: string; why?: string; reopened?: string }
+type RawBlendStatus = { state: string; kind?: string; detail?: string; blenderVersion?: string; version?: string; why?: string; reopened?: string; /** 지금 연 사본 이름(없으면 null) */ opened?: string | null }
 /** 관리자 상태 → 화면이 쓰는 네 가지. 'off'(찾았고 아직 안 켬 — 첫 요청 때 켜짐)는 쓸 수 있으므로 'starting'. 죽음·포기는 'error'(이유 그대로) */
 export function blendAvailability(raw: RawBlendStatus | null | undefined): BlendStatusReply {
   if (!raw) return { state: 'missing', why: '이 실행본에는 내장 Blender가 없어요(데스크톱 앱에서만)' }
@@ -199,7 +199,14 @@ export const blendSync = {
     const b = blendBridge(); if (!b) return
     listenRestart(b)
     for (const [id, s] of nodes) {
-      if (!isBlendNode(p.composition.nodes[id])) { nodes.delete(id); s.dirty = false }
+      if (!isBlendNode(p.composition.nodes[id])) {
+        nodes.delete(id); s.dirty = false
+        // AI-FIRST-SCENE-01: 사이드카에 열린 장면의 주인 노드가 작품에서 빠짐(실행 취소 등) — 남은 장면 노드가 없으면 그 사본을 닫는다(빈 작품 = 빈 Blender)
+        if (openOwner === id) {
+          openOwner = null
+          if (!p.composition.nodeOrder.some((x) => isBlendNode(p.composition.nodes[x]))) void b.blendRequest!({ id: ++reqId, gen: { work: id, seq: Date.now() }, type: 'close' }).catch(() => undefined)
+        }
+      }
     }
     for (const id of p.composition.nodeOrder) {
       const n = p.composition.nodes[id]
@@ -349,6 +356,22 @@ export async function openBlendNode(opt: { example?: string } = {}): Promise<{ o
   const node = blendSceneNode(id, asset, groups, meshObjects)
   if (!isBlendNode(node)) return { ok: false, why: '장면 노드를 못 만들었어요' }
   return { ok: true, node, scene: sc, gen }
+}
+/** AI-FIRST-SCENE-01: openBlendNode로 이미 연 사본을 그 노드가 맡음 — 작품에 넣은 뒤 같은 사본을 다시 열지 않음(그사이 MCP로 고친 장면을 지우지 않게) */
+export function adoptOpened(nodeId: NodeId, copy: string) {
+  openOwner = nodeId
+  const s = sync(nodeId); s.sentCopy = copy; s.sent = []; s.sentIface.clear()
+}
+/** 지금 사이드카에 사본이 열려 있나(데스크톱 관리자 상태) — 모르면 null */
+export async function blendOpenedNow(): Promise<string | null | undefined> {
+  const b = blendBridge(); if (!b?.blendStatus) return undefined
+  try { const st = await b.blendStatus(); return st.opened ?? null } catch { return undefined }
+}
+/** AI-FIRST-SCENE-01: 작품에 넣지 않은 채 연 사본을 닫음 */
+export async function closeOpenedScene(): Promise<boolean> {
+  const b = blendBridge(); if (!b?.blendRequest) return false
+  openOwner = null
+  try { const r = await b.blendRequest({ id: ++reqId, gen: { work: 'ai-first-scene', seq: Date.now() }, type: 'close' }); return r.ok } catch { return false }
 }
 /** AI-XBUILD-01: 방금 연(아직 작품에 없는) 장면에서 구조 편집 여러 개의 되돌리기를 차례로(앞 편집이 들어간 장면 기준 · 장면은 그대로) */
 export async function invertOnOpened(gen: Gen, edits: StructEdit[]): Promise<{ ok: true; inverses: StructEdit[] } | { ok: false; why: string }> {

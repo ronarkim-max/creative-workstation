@@ -5,8 +5,8 @@
  */
 import type { IntentRow } from '../loop/ai-intent.ts'
 
-export type BuildPhase = 'asking' | 'checking' | 'repairing' | 'observing' | 'building'
-export const PHASE_TEXT: Record<BuildPhase, string> = { asking: 'AI에게 묻는 중', checking: '받은 답 검사 중', repairing: '문제를 알려 주고 다시 묻는 중', observing: '지은 것을 돌려 보는 중', building: 'Blender·TouchDesigner·Max에 짓는 중' }
+export type BuildPhase = 'scene' | 'asking' | 'checking' | 'repairing' | 'observing' | 'building'
+export const PHASE_TEXT: Record<BuildPhase, string> = { scene: '3D 장면 여는 중', asking: 'AI에게 묻는 중', checking: '받은 답 검사 중', repairing: '문제를 알려 주고 다시 묻는 중', observing: '지은 것을 돌려 보는 중', building: 'Blender·TouchDesigner·Max에 짓는 중' }
 
 export type BuildState =
   | { status: 'idle' }
@@ -24,11 +24,15 @@ let rows: readonly IntentRow[] = []
 const subs = new Set<() => void>()
 const emit = () => subs.forEach((f) => f())
 let stopHook: (() => void) | null = null
+/** AI-FIRST-SCENE-01: 첫 짓기가 미리 연 3D 장면 한 줄(카드에 짧게) — 새로 시작·닫으면 비움 */
+let sceneLine: string | null = null
 
 export const aiBuild = {
   get: (): BuildState => state,
   subscribe: (f: () => void) => { subs.add(f); return () => { subs.delete(f) } },
-  set(next: BuildState) { if (next.status === 'running' || next.status === 'idle') rows = []; state = next; emit() },
+  set(next: BuildState) { if ((next.status === 'running' && state.status !== 'running') || next.status === 'idle') { rows = []; sceneLine = null } state = next; emit() },
+  scene: (): string | null => sceneLine,
+  setScene(text: string | null) { sceneLine = text; emit() },
   rows: (): readonly IntentRow[] => rows,
   setRows(next: readonly IntentRow[]) { rows = next; emit() },
   /** 도는 동안만: 단계·시도·AI 이름을 바꿈 */
@@ -37,5 +41,5 @@ export const aiBuild = {
   onStop(f: (() => void) | null) { stopHook = f },
   /** 사람이 '멈추기' — 한 번만 */
   stop() { if (state.status !== 'running' || state.stopping) return; state = { ...state, stopping: true }; emit(); stopHook?.() },
-  close() { state = { status: 'idle' }; rows = []; emit() },
+  close() { state = { status: 'idle' }; rows = []; sceneLine = null; emit() },
 }

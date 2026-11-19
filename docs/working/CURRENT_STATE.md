@@ -2,6 +2,15 @@
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
 
+## AI-FIRST-SCENE-01 — 첫 짓기가 AI를 부르기 전에 앱 안 Blender 장면을 연다 · 실행 취소 → 빈 작품·사본 닫힘·시작 카드 다시 (11-19 밤 · 가지 `claude/r10-blendscene-v`)
+- 계기(PC 실측 11-19 22:19, 7판 ac8153a, 진짜 Claude Code): 첫 짓기 21초·대응표 4줄 확인됨, 그러나 MCP 줄 "MCP 안 씀 — blender: 앱 안 Blender에 열린 3D 장면이 없어요". 22:25 추가: 카드의 '실행 취소(빈 작품으로)' 뒤 시작 카드가 다시 안 나옴. 결함 — 코드로(사용자 결정 '항상 MCP' 11-18 23:06 · '앱 안 Blender로 전부' 11-18 22:07에 따름).
+- 고침: ① `ai-first-scene.ts` — 첫 짓기 시작 때 사이드카에 열린 사본이 없으면(데스크톱 상태 `opened`) 배포본 예제 `solarpunk`의 앱 관리 사본을 **AI를 부르기 전에** 연다(원본·사용자 파일 안 건드림) → 부름에 붙는 Blender MCP(9876)·짓기의 Blender 단계가 그 장면을 씀. 카드에 "3D 장면 … 사본 열기" 한 줄(새 단계 '3D 장면 여는 중'). ② 연 장면은 첫 짓기 명령에 '장면 노드'로 함께(Blender 단계가 없어도) — 실행 취소 한 칸. `adoptOpened`로 같은 사본을 다시 열지 않음(그사이 MCP로 고친 장면 보존). ③ 사이드카 새 요청 `close`(빈 장면 · 디스크 사본 그대로 · MCP 소켓 닫음) + 관리자 `lastOpen=null`(다시 켜져도 다시 열지 않음) · blend-client가 장면 노드가 작품에서 빠지고 남은 장면 노드가 없으면 `close` — 빈 작품 = 빈 Blender. 짓기 실패·멈춤으로 아무것도 안 넣으면 연 사본을 닫음. ④ 카드 '실행 취소(빈 작품으로)' 뒤 시작 카드를 다시 보임(결과 보기 + 시작 카드 — `onStartAgain`, App은 듣기 한 줄; App 크기 상한 때문에 첫 짓기 요청 글을 `ai-first-build.ts`로 옮김). ⑤ 첫 짓기 카드가 떠 있는 동안 '저장하지 않은 작업' 복구 질문을 접어 둠(카드 위에 겹쳤음) — 닫으면 다시. 그사이 자동 저장되면 기존 PROJECT-RECOVERY-01대로 '직전 작업'에서 되찾음. ⑥ 곁 고침: 짓기 단계가 'running'에서 'running'으로 바뀔 때 요청 대응표를 비우지 않음(세 앱 짓기에서 대응표가 사라졌음).
+- 시험: e2e `ai-first-scene.spec.ts` 2개(가짜 데스크톱: 장면 없이 → 부르기 전 사본 열림(모든 부름 전 장면 있음) · 카드 장면 줄 · MCP 줄 'MCP: 앱 안 Blender' · 사본 한 번만 엶 · 실행 취소 → 사이드카 마지막 요청 close · 시작 카드·'AI에게 만들게 할 작품' 다시 보임 / 복구 질문 접힘 → 닫으면 복구 질문 또는 '직전 작업') — 3번 연속 통과. 기존 e2e ai-first-build·ai-xbuild·ai-mcp-line·blend-embed·smoke 통과. 진짜 bpy `integrations/tests/test_blender_close.py`(close → 빈 장면·read 거절 · 디스크 사본 지문 그대로 · 다시 열면 처음 상태 지문 — 고친 값이 상태 지문을 바꾸는 것도 확인), 기존 sidecar·xbuild Python 14개 통과. desktop `blender-sidecar.test.cjs` +1(close → status.opened 비움 · 다시 켜져도 다시 안 엶) 11/11. 타입 0 · 새 lint 0 · 층 위반 0.
+- 남은 것: PC(Windows 배포본)에서 진짜 Claude + 9876 MCP로 '장면 자동 열림 → MCP 줄에 Blender' 재확인. 전체 `npm run check`·시험 목록 갱신은 메인 몫.
+- ASSUMPTION(AI-FIRST-SCENE-01): 기본 장면 = 배포본 예제 'solarpunk'(AIX-BASE와 같음) · 빈 작품이 되면 사이드카 사본을 닫음(장면 노드가 하나도 안 남을 때만) · 카드 실행 취소 뒤 결과 보기로 돌아가 시작 카드를 엶.
+- 읽은 원문: 코디네이터 지시 전문(22:19·22:25 PC 실측), `ai-xbuild-run.ts`·`ai-first-build.ts`·`ai-build-overlay.tsx`·`ai-build-progress.ts`·`recovery-ui.tsx`, `blend-client.ts`(sync·openBlendNode), `desktop/ai-mcp.cjs` servers, `desktop/blender-sidecar.cjs`, `blender_sidecar.py` handle·open·save.
+- Philosophy fit: '항상 MCP'·'앱 안 Blender로 전부'가 첫 짓기에서 실제로 되게 했다. 원본은 읽기만(사본), 실행 취소 한 칸으로 작품과 Blender 둘 다 비고, 복구 기록은 잃지 않는다. 줄인 것은 없다.
+
 ## CARDINAL-WASM-01 — Cardinal 엔진을 앱 안에서(wasm) · 카디널 엔진 트랙 (11-18 밤 · 가지 `claude/r9-cardwasm-q` · 2단계)
 - 사용자 원문: 23:11 "카디날 소스가 오픈 소스니까 그걸 개조해가지고 우리만의 시퀀서 렉으로 만들자" · 23:12 "GPL 괜찮음 — 개조해서 합치기" · 23:15 wasi-sdk "승인 (권장)".
 - 한 일: 엔진 한 벌(`engine/cardinal-lite/lite_engine.hpp`)을 네이티브·wasm이 같이 씀 · wasi-sdk 34로 wasm 빌드(335KB) · 트랙 "카디널" 단추 → 그 트랙 소리를 wasm이 냄(실시간 처리기·WAV 같은 커널) · 기존 시퀀서·랙·체인은 그대로.
