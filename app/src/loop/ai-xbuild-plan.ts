@@ -5,12 +5,12 @@
  */
 import type { CommandState } from '../model/commands.ts'
 import type { PlanOutcome } from './ai-plan.ts'
-import { describeXBuild, hasXBuild, splitXBuild, XAPP_NAMES, type XApp, type XBuild, type XProblem } from './ai-xbuild.ts'
+import { describeXBuild, hasXBuild, splitXBuild, XAPP_NAMES, type XApp, type XBuild, type XProblem, type XReady } from './ai-xbuild.ts'
 
 export type { XApp }
 export type XPlanOutcome = PlanOutcome & { xbuild?: XBuild; xskipped?: XProblem[] }
 
-export function withXBuild<G extends object>(graph: G, parse: (raw: string, b: CommandState, makeId?: () => string) => PlanOutcome, ready: Record<XApp, boolean>): { graph: G & { build: ReturnType<typeof describeXBuild> }; parse: (raw: string, b: CommandState, makeId?: () => string) => XPlanOutcome } {
+export function withXBuild<G extends object>(graph: G, parse: (raw: string, b: CommandState, makeId?: () => string) => PlanOutcome, ready: XReady): { graph: G & { build: ReturnType<typeof describeXBuild> }; parse: (raw: string, b: CommandState, makeId?: () => string) => XPlanOutcome } {
   return {
     graph: { ...graph, build: describeXBuild(ready) },
     parse: (raw, b, makeId) => {
@@ -23,8 +23,8 @@ export function withXBuild<G extends object>(graph: G, parse: (raw: string, b: C
       if (!o.ok) return o
       // 이어지지 않은 앱의 단계는 짓지 않고 이유를 남김(나머지는 지음 — 거절이 아님)
       const spec: XBuild = { ...x.spec }, xskipped: XProblem[] = []
-      for (const app of ['blender', 'td', 'max'] as const) if (spec[app] && !ready[app]) { xskipped.push({ app, text: `${XAPP_NAMES[app]}가 이어지지 않아 이 부분은 짓지 못해요` }); spec[app] = null }
-      const parts = (['blender', 'td', 'max'] as const).filter((a) => spec[a]).map((a) => XAPP_NAMES[a])
+      for (const app of ['blender', 'td', 'max', 'pd'] as const) if (spec[app] && !(ready[app] ?? true)) { xskipped.push({ app, text: `${XAPP_NAMES[app]}가 이어지지 않아 이 부분은 짓지 못해요` }); spec[app] = null }
+      const parts = (['blender', 'td', 'max', 'pd'] as const).filter((a) => spec[a]).map((a) => XAPP_NAMES[a])
       return { ...o, summary: `${o.summary}${parts.length ? ` · 함께 지을 앱: ${parts.join('·')}` : ''}`, ...(hasXBuild(spec) ? { xbuild: spec } : {}), ...(xskipped.length ? { xskipped } : {}) }
     },
   }

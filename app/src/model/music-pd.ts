@@ -70,3 +70,7 @@ export function graphToFudi(g: PdGraph): string {
   for (const [a, o, b, i] of g.connections) lines.push(`connect ${a} ${o} ${b} ${i};`)
   return lines.join('\n')
 }
+
+/** Blender 잇기 출력(면적 등)의 과녁이 Pd일 때의 moduleId — target.param = 그 트랙 Pd의 [r 이름] */
+export const PD_LINK_MODULE = 'pd'
+export const PD_RECEIVE_NAME = /^[A-Za-z_][A-Za-z0-9_-]{0,31}$/

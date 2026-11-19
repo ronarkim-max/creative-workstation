@@ -12,7 +12,8 @@ import { aiRuns } from '../loop/ai-run-log.ts'
 import { aiBuild } from './ai-build-progress.ts'
 import { appNotice } from './app-notice.ts'
 import type { XPlanOutcome } from '../loop/ai-xbuild-plan.ts'
-import { blenderOps, buildOutside, dispatchWithBlender, mcpLine } from './ai-xbuild-run.ts'
+import { blenderOps, buildOutside, dispatchWithBlender, mcpLine, withPdOps } from './ai-xbuild-run.ts'
+import { musicOrEmpty } from '../model/timeline.ts'
 import { XAPP_NAMES } from '../loop/ai-xbuild.ts'
 import type { AppBuilt } from './ai-build-progress.ts'
 
@@ -60,9 +61,15 @@ async function applyCross(pick: XPlanOutcome & Ok, a: FirstArgs & { ai: string }
   for (const sk of pick.xskipped ?? []) apps.push({ app: XAPP_NAMES[sk.app], status: 'skipped', text: sk.text })
   let blend: Awaited<ReturnType<typeof blenderOps>> | null = null
   if (pick.xbuild?.blender) blend = await blenderOps(pick.xbuild.blender).catch((e: unknown) => ({ ok: false as const, why: e instanceof Error ? e.message : String(e) }))
-  let res = blend?.ok ? dispatchWithBlender(store, blend.ops, pick.ops, `${ai}가 지은 작품(앱 안 Blender 포함)`) : null
+  // PD-LITE-01: 앱 안 Pd 트랙은 Blender 명령(있으면)과 앱 안 노드와 같은 한 칸에
+  const pdSpec = pick.xbuild?.pd ?? null
+  const pd = pdSpec ? withPdOps(blend?.ok ? blend.ops : [], pdSpec, musicOrEmpty(store.getSnapshot().document)) : null
+  const inApp = pd?.ok ? pd.ops : blend?.ok ? blend.ops : null
+  const label = `${ai}가 지은 작품(앱 안 ${[blend?.ok ? 'Blender' : '', pd?.ok ? 'Pd' : ''].filter(Boolean).join('·')} 포함)`
+  let res = inApp ? dispatchWithBlender(store, inApp, pick.ops, label) : null
   if (blend?.ok && res?.ok) apps.unshift({ app: XAPP_NAMES.blender, status: 'built', text: blend.text })
   else if (pick.xbuild?.blender) apps.unshift({ app: XAPP_NAMES.blender, status: 'failed', text: blend && !blend.ok ? blend.why : res && !res.ok ? res.error.message : '못 지었어요' })
+  if (pdSpec) apps.push(pd?.ok && res?.ok ? { app: XAPP_NAMES.pd, status: 'built', text: pd.text } : { app: XAPP_NAMES.pd, status: 'failed', text: pd && !pd.ok ? pd.why : res && !res.ok ? res.error.message : '못 지었어요' })
   if (!res?.ok) {
     const plain = applyProposal(store, pick.proposal)
     if (plain.status !== 'applied') { aiBuild.set({ status: 'failed', ai, calls: r.calls, ms: a.ms, reason: `넣으려 했지만 막혔어요: ${plain.status === 'failed' ? plain.error.message : plain.message}`, stopped }); return }

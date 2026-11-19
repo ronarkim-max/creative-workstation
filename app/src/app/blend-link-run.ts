@@ -10,6 +10,7 @@
  * 소리 처리기는 이 계층을 기다리지 않는다: 3D 답이 늦으면 음악은 받은 마지막 값으로 계속 돈다.
  * 잇기 줄이 가리키는 것(노출 입력·출력 포트·트랙·모듈)이 작품에 없으면 그 줄만 쉬고 이유를 보인다(지어내지 않음).
  */
+import { PD_LINK_MODULE, PD_RECEIVE_NAME } from '../model/music-pd.ts'
 import { BlendLink, mapRange, musicPerformCopy, type BlendLinks, type BlendLinkStats, type BlendOutputLink } from '../loop/blend-link.ts'
 import type { SidecarReply, SidecarRequest } from '../loop/blend-sidecar.ts'
 import { isBlendNode, measurePort, type BlendSpec } from '../model/blend.ts'
@@ -55,6 +56,11 @@ export function usableLinks(node: GraphNode & { blend: BlendSpec }, music: Music
   const outputs = all.outputs.filter((o) => {
     if (!node.ports.some((p) => p.direction === 'out' && p.id === measurePort(o.object, o.measure))) { idle[o.id] = `이 장면에 출력 '${measurePort(o.object, o.measure)}'이 없어요`; return false }
     const mods = o.target.trackId === 'ret' ? music.ret?.chain : music.tracks.find((t) => t.id === o.target.trackId)?.chain
+    if (o.target.moduleId === PD_LINK_MODULE) { // PD-LITE-01: 면적 등 → 그 트랙 Pd의 [r 이름](연주 값 — 작품 글은 그대로)
+      if (!music.tracks.find((t) => t.id === o.target.trackId)?.pd) { idle[o.id] = '그 트랙에 Pd가 없어요'; return false }
+      if (!PD_RECEIVE_NAME.test(o.target.param)) { idle[o.id] = `Pd 받는 이름 '${o.target.param}'이 알맞지 않아요`; return false }
+      return true
+    }
     if (!mods?.some((m) => m.id === o.target.moduleId)) { idle[o.id] = '그 음악 모듈이 없어요'; return false }
     return true
   })
@@ -177,6 +183,13 @@ class BlendLinkRun {
   private onMusic(target: BlendOutputLink['target'], value: number, measured: number) {
     if (!this.timer) return // 멈춘 뒤 도착한 늦은 답은 음악에 넣지 않음(작품 값으로 돌아간 상태를 덮지 않음)
     const k = `${target.trackId}:${target.moduleId}:${target.param}`
+    if (target.moduleId === PD_LINK_MODULE) { // Pd [r 이름]에 바로 — 트랙 소리 처리기 안 Pd가 받음(WAV 내보내기에는 안 들어감 — ASSUMPTION PD-LINK-LIVE)
+      musicTransport.pdSend(target.trackId, target.param, value)
+      const shown: Record<string, { measured: number; value: number }> = {}
+      for (const o of this.links.outputs) if (outKey(o) === k) shown[o.id] = { measured, value }
+      this.set({ outputs: { ...this.view.outputs, ...this.quiet.outputs, ...shown } }, false)
+      return
+    }
     this.overrides.set(k, { ...target, value })
     const shown: Record<string, { measured: number; value: number }> = {}
     for (const o of this.links.outputs) if (outKey(o) === k) shown[o.id] = { measured, value }
