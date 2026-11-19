@@ -1,10 +1,16 @@
 import { useSyncExternalStore } from 'react'
 import { SIGNAL_CHANNELS, SIGNAL_ORDER, type MotionStreamer, type StreamStatus } from '../loop/stream.ts'
 
+/** UI-REDESIGN-01: 보이는 이름은 짧게(전체 이름은 접근 이름·툴팁). MOCK는 배지로 남김(정직한 표시) */
+const SHORT: Record<string, { name: string; mock?: boolean }> = {
+  motion: { name: 'Motion' }, wind: { name: 'Wind', mock: true }, particles: { name: 'Particles' }, fm: { name: 'FM' },
+  hesitate: { name: 'Hesitate' }, sound: { name: 'Sound' }, swarm: { name: 'Swarm' }, surface: { name: 'Surface' },
+}
+
 function describe(s: StreamStatus): string {
   switch (s.state) {
     case 'unavailable': return '독립 실행 프로그램에서만 보낼 수 있어요 (지금은 브라우저 시험)'
-    case 'off': return s.sent ? `멈춤 · 지금까지 ${s.sent}번 보냄` : 'TouchDesigner의 /cw_probe 수신 예제를 먼저 열어 두세요'
+    case 'off': return s.sent ? `멈춤 · ${s.sent}번 보냄` : 'TD에서 /cw_probe를 먼저 여세요'
     case 'sending': return `보내는 중 · ${s.sent}번${s.last === null ? '' : ` · 지금 ${s.last.toFixed(2)}`}${s.capped ? ' · 너무 큰 값은 16으로 자름' : ''} · 받았는지는 확인 못 해요`
     case 'failed': return `보내지 못해 멈췄어요 · ${s.error}`
   }
@@ -18,8 +24,8 @@ export function MotionStreamControl({ streamer }: { streamer: MotionStreamer }) 
   const status = useSyncExternalStore(streamer.subscribe, streamer.getStatus)
   const on = status.state === 'sending'
   return <div className={`stream-control ${status.state}`}>
-    <button aria-pressed={on} disabled={!streamer.available} title="꽂은 움직임(첫 3D 물체의 속도 배율)을 같은 PC의 TouchDesigner로 계속 보내요 · OSC /cw/motion · 127.0.0.1:7401"
-      onClick={() => (on ? streamer.stop() : streamer.start())}>{on ? 'TouchDesigner로 보내기 멈추기' : 'TouchDesigner로 계속 보내기'}</button>
+    <button aria-pressed={on} disabled={!streamer.available} aria-label={on ? 'TouchDesigner로 보내기 멈추기' : 'TouchDesigner로 계속 보내기'} title="고른 값을 같은 PC의 TouchDesigner로 계속 보내요 · OSC · 127.0.0.1:7401"
+      onClick={() => (on ? streamer.stop() : streamer.start())}>{on ? '■ 멈추기' : '▶ 보내기'}</button>
     <small role="status" aria-live="off" aria-label="내보내기 상태">{describe(status)}</small>
     {streamer.multi && <ChannelPicker streamer={streamer} />}
   </div>
@@ -29,11 +35,11 @@ export function MotionStreamControl({ streamer }: { streamer: MotionStreamer }) 
 function ChannelPicker({ streamer }: { streamer: MotionStreamer }) {
   const channels = useSyncExternalStore(streamer.subscribe, streamer.getChannels)
   return <fieldset className="stream-channels" aria-label="TouchDesigner로 보낼 것">
-    <legend>보낼 것 · OSC 주소</legend>
-    {SIGNAL_ORDER.map((c) => <label key={c} title={SIGNAL_CHANNELS[c].address}>
-      <input type="checkbox" checked={channels.includes(c)} disabled={channels.length === 1 && channels[0] === c}
+    <legend>보낼 값</legend>
+    {SIGNAL_ORDER.map((c) => <label key={c} className="stream-chip" title={`${SIGNAL_CHANNELS[c].label} · ${SIGNAL_CHANNELS[c].address}`}>
+      <input type="checkbox" aria-label={`${SIGNAL_CHANNELS[c].label} ${SIGNAL_CHANNELS[c].address}`} checked={channels.includes(c)} disabled={channels.length === 1 && channels[0] === c}
         onChange={(e) => streamer.setChannels(e.target.checked ? [...channels, c] : channels.filter((x) => x !== c))} />
-      {SIGNAL_CHANNELS[c].label} <code>{SIGNAL_CHANNELS[c].address}</code>
+      {SHORT[c]?.name ?? SIGNAL_CHANNELS[c].label}{SHORT[c]?.mock && <span className="badge-mock">MOCK</span>}
     </label>)}
   </fieldset>
 }

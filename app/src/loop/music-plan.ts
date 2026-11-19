@@ -13,6 +13,7 @@
  */
 import { moduleDef, DIV_BEATS, RATE_DIVS } from '../model/music-modules.ts'
 import { ACCENT_ADD, DIV_TICKS, MUSIC_PPQ, type MusicModule, type MusicSection, type MusicTrack, type Step } from '../model/music.ts'
+import { clipRange, laneRange } from './music-plan-clip.ts'
 
 export type PlanKind = 'off' | 'unlock' | 'lock' | 'on'
 export const KIND_ORDER: Record<PlanKind, number> = { off: 0, unlock: 1, lock: 2, on: 3 }
@@ -237,6 +238,8 @@ export function planRange(music: MusicSection, from: number, to: number, opts: P
   for (const t of music.tracks) {
     if (!audible.has(t.id) || t.length < 1) continue
     const dur = stepTicks(t)
+    for (const l of t.lanes ?? []) out.push(...laneRange(t, l, from, to, opts)) // SEQ-TYPES-01: CV 레인 → 앱 안 모듈 값
+    if (t.seq === 'clip') { out.push(...clipRange(music, t, from, to, opts, noteFx, dur)); continue } // MIDI 클립 트랙은 스텝 대신 클립의 음
     // 앞당김(-0.49) · 노트 반복이 셀 밖으로 나가도 셀 소속은 가장 이른 틱 — 가장 이른 틱은 셀 시작 - 0.98 스텝보다 이르지 않음
     const a0 = Math.floor(from / dur) - 2, a1 = Math.ceil(to / dur) + 2
     for (let a = Math.max(-2, a0); a <= a1; a++) {

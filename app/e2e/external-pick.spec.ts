@@ -7,6 +7,7 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from './fixtures.ts'
 import { recordedAtLeast } from './wait.ts'
+test.use({ outsideBlender: true }) // BLEND-ALL-01: 이 파일은 따로 설치한 Blender 다리 길을 본다(기본 꺼짐 — 사람이 켠 것과 같게)
 
 const fixture = async (name: string) => JSON.parse(await readFile(new URL(`../src/loop/${name}`, import.meta.url), 'utf8')) as Record<string, unknown>
 

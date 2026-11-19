@@ -13,8 +13,11 @@ let chosenModel = AI.model, chosenByPerson = false;
 // AI-MODELS-02: 역할마다 쓸 모델(desktop/ai-models.cjs가 정함 — 사람이 고른 것 · 자동). 없으면 기본 모델 그대로
 let roleResolver = null;
 const setRoleResolver = (f) => { roleResolver = typeof f === 'function' ? f : null; };
-const defaultModel = () => ({ chosen: chosenModel, byPerson: chosenByPerson });
-const modelFor = (role) => (roleResolver && roleResolver(role, { chosen: chosenModel, byPerson: chosenByPerson })) || chosenModel;
+// AI-DEFAULT-CLAUDE(사용자 11-19 18:01 "클로드가 아니라 올라마가 기본으로 뜨는데 여기 텀에는 올라마가 없어서 안되는데"): 사람이 고르지 않았으면
+// 이 컴퓨터에 Claude Code가 있을 때 기본은 Claude Code(구독 · 종량제 아님), 없을 때만 Ollama 기본 이름. cliAvailable은 아래에서 정의(함수 선언이라 부를 때는 있음).
+const effectiveModel = () => (chosenByPerson ? chosenModel : (cliModels().some((m) => m.name === 'cli:claude') ? 'cli:claude' : chosenModel));
+const defaultModel = () => ({ chosen: effectiveModel(), byPerson: chosenByPerson });
+const modelFor = (role) => (roleResolver && roleResolver(role, defaultModel())) || effectiveModel();
 
 const PROPOSAL_SCHEMA = {
   type: 'object',
@@ -128,21 +131,31 @@ function subscriptionOnlyEnv(env) {
   for (const k of PAID_API_ENV) delete out[k];
   return out;
 }
-function runCli(id, body) {
+// AI-MCP-01(사용자 11-18 23:06 "항상 MCP를 사용하게 해"): Claude 부름마다 MCP를 붙인다 — 준비·기록·되돌리기는 ai-mcp-cli.cjs
+const aiMcpCli = require('./ai-mcp-cli.cjs');
+const { setAiMcp, aiMcpLast, aiMcpUndo, noArgs } = aiMcpCli;
+async function runCli(id, body) {
+  const mcp = await aiMcpCli.prepareFor(id);
+  try { return await runCliOnce(id, body, mcp && mcp.used ? mcp : null); }
+  finally { if (mcp) { try { await mcp.finish(); } catch { /* 기록만 못 남김 */ } } }
+}
+function runCliOnce(id, body, mcp) {
   const { spawn } = require('node:child_process'), os = require('node:os'), fsx = require('node:fs'), pathx = require('node:path');
   const dir = fsx.mkdtempSync(pathx.join(os.tmpdir(), 'cw-ai-'));
   const sys = body.messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
   const user = body.messages.filter((m) => m.role !== 'system').map((m) => m.content).join('\n\n');
-  const prompt = `${sys}\n\nAnswer with ONLY one JSON object (no prose, no code fence) that matches this JSON Schema:\n${JSON.stringify(body.format)}\n\nRequest:\n${user}\n`;
+  const prompt = `${sys}${mcp ? `\n\n${mcp.note}` : ''}\n\nAnswer with ONLY one JSON object (no prose, no code fence) that matches this JSON Schema:\n${JSON.stringify(body.format)}\n\nRequest:\n${user}\n`;
   const out = pathx.join(dir, 'last.txt');
-  const args = id === 'cli:claude' ? ['-p', '--output-format', 'text', '--permission-mode', 'plan'] : ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--output-last-message', out, '-'];
+  const args = id === 'cli:claude' ? aiMcpCli.claudeArgs(mcp) : ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--output-last-message', out, '-'];
   return new Promise((resolve, reject) => {
     // Windows는 .cmd(npm이 까는 claude·codex)를 셸로만 실행 — 셸은 인자를 따옴표로 묶지 않으므로 빈칸 있는 경로(사용자 이름에 빈칸)는 묶는다
     const win = PROC.platform === 'win32', q = (a) => (win && /[\s&()^|<>"]/.test(a) ? `"${a.replace(/"/g, '""')}"` : a);
     const child = spawn(win ? q(CLI_MODELS[id].bin) : CLI_MODELS[id].bin, win ? args.map(q) : args, { cwd: dir, shell: win, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: subscriptionOnlyEnv(PROC.env) });
     let stdout = '', stderr = '', done = false;
-    const finish = (err, v) => { if (done) return; done = true; clearTimeout(timer); try { fsx.rmSync(dir, { recursive: true, force: true }); } catch { /* 임시 폴더 */ } if (err) reject(err); else resolve(v); };
-    const timer = setTimeout(() => { child.kill(); finish(new Error(`${CLI_MODELS[id].label}가 ${CLI_TIMEOUT_MS / 1000}초 안에 답하지 않았어요`)); }, CLI_TIMEOUT_MS);
+    const finish = (err, v) => { if (done) return; done = true; clearTimeout(timer); if (stopCurrent === stop) stopCurrent = null; try { fsx.rmSync(dir, { recursive: true, force: true }); } catch { /* 임시 폴더 */ } if (err) reject(err); else resolve(v); };
+    const limit = mcp ? aiMcpCli.CLI_MCP_TIMEOUT_MS : CLI_TIMEOUT_MS;
+    const timer = setTimeout(() => { child.kill(); finish(new Error(`${CLI_MODELS[id].label}가 ${limit / 1000}초 안에 답하지 않았어요`)); }, limit);
+    const stop = () => { child.kill(); finish(new Error(STOPPED_TEXT)); }; stopCurrent = stop;
     child.stdout.on('data', (d) => { stdout += d; if (stdout.length > AI.maxBytes * 4) { child.kill(); finish(new Error('AI 답이 너무 커요')); } });
     child.stderr.on('data', (d) => { stderr += d; if (stderr.length > 65536) stderr = stderr.slice(-65536); });
     child.on('error', (e) => finish(new Error(`${CLI_MODELS[id].label}를 실행할 수 없어요: ${e.message}`)));
@@ -156,18 +169,24 @@ function runCli(id, body) {
   });
 }
 
+// AI-BUILD-STOP-01(사용자 11-18 21:58 "중간에 멈추고서 수정할 수 있게"): 지금 도는 AI 부름 하나를 사람이 끊는다 — CLI는 자식 프로세스 끝냄, Ollama는 요청 끊음
+const STOPPED_TEXT = 'AI 부르기를 사람이 멈췄어요';
+let stopCurrent = null;
+function cancelLocalAI(a) { noArgs('cancelLocalAI', a); const f = stopCurrent; if (!f) return { status: 'off', stopped: false }; f(); return { status: 'stopped', stopped: true }; } // status: CW-207 신뢰 경계 시험(모든 IPC 답에 상태)
 function postLocalAI(body) {
-  const asked = typeof body.model === 'string' ? body.model : chosenModel;
+  const asked = typeof body.model === 'string' ? body.model : effectiveModel();
   if (Object.hasOwn(CLI_MODELS, asked)) return runCli(asked, body);
   const payload = Buffer.from(JSON.stringify(body), 'utf8');
   return new Promise((resolve, reject) => {
     let settled = false;
     let timer;
     let req;
+    const stop = () => finish(new Error(STOPPED_TEXT));
     const finish = (err, value) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      if (stopCurrent === stop) stopCurrent = null;
       if (req) req.destroy();
       if (err) reject(err); else resolve(value);
     };
@@ -193,12 +212,18 @@ function postLocalAI(body) {
       res.on('error', finish);
     });
     timer = setTimeout(() => finish(new Error(`Local AI timed out after ${AI.timeoutMs / 1000} s`)), AI.timeoutMs);
+    stopCurrent = stop;
     req.on('error', (err) => finish(new Error(`Local AI unavailable: ${err.message}`)));
     req.end(payload);
   });
 }
 
-const cliModels = () => Object.entries(CLI_MODELS).filter(([, m]) => cliAvailable(m.bin)).map(([name, m]) => ({ name, size: null, family: m.label }));
+let cliSeen = null; // { at, list } — 기본 모델을 고를 때마다 where/which를 부르지 않게 30초 기억(CLI를 새로 깔면 30초 안에 보임)
+const cliModels = () => {
+  const now = Date.now();
+  if (!cliSeen || now - cliSeen.at > 30000 || PROC.env.CW_CLI_NOCACHE) cliSeen = { at: now, list: Object.entries(CLI_MODELS).filter(([, m]) => cliAvailable(m.bin)).map(([name, m]) => ({ name, size: null, family: m.label })) };
+  return cliSeen.list.map((m) => ({ ...m }));
+};
 /** 쓸 수 있는 모델: 구독 CLI(깔려 있으면) + Ollama에 설치된 모델(/api/tags, 같은 컴퓨터만). Ollama가 꺼져 있어도 CLI는 보임 */
 function localModels() {
   return new Promise((resolve, reject) => {
@@ -211,12 +236,12 @@ function localModels() {
           const j = JSON.parse(Buffer.concat(chunks).toString('utf8'));
           const models = (Array.isArray(j.models) ? j.models : []).filter((m) => isPlainObject(m) && typeof m.name === 'string' && m.name.length <= 100)
             .map((m) => ({ name: m.name, size: isFiniteNumber(m.size) ? m.size : null, family: isPlainObject(m.details) && typeof m.details.parameter_size === 'string' ? m.details.parameter_size.slice(0, 20) : null }));
-          resolve({ models: [...cliModels(), ...models], chosen: chosenModel });
+          resolve({ models: [...cliModels(), ...models], chosen: effectiveModel() });
         } catch { reject(new Error('Local AI model list is not valid JSON')); }
       });
     });
     req.setTimeout(5000, () => req.destroy(new Error('Local AI model list timed out')));
-    req.on('error', (e) => resolve({ status: 'off', models: cliModels(), chosen: chosenModel, note: `Ollama 꺼짐: ${e.message}` })); // CLI는 Ollama 없이도 고를 수 있음
+    req.on('error', (e) => resolve({ status: 'off', models: cliModels(), chosen: effectiveModel(), note: `Ollama 꺼짐: ${e.message}` })); // CLI는 Ollama 없이도 고를 수 있음
     req.end();
   });
 }
@@ -410,19 +435,20 @@ const { startTdPicture, stopTdPicture, tdWatch, tdView, tdPick, tdQuality, tdSet
 const { startBlenderPicture, stopBlenderPicture, appToTd, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd } = require('./connections-blender.cjs');
 const { startAbleton, stopAbleton, abletonSet, abletonLiveWrites, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, maxBridgeWrites, maxNewPatch, setMaxOpener, maxRulePatch, ABLETON_PORT, MAX_BRIDGE_PORT } = require('./connections-live-max.cjs');
 const { layaClassify, layaHealth } = require('./connections-laya.cjs');
-const { mcpBuild, mcpUndo, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze } = require('./connections-mcp.cjs');
+const { hubRequest, mcpEnsure, mcpBuild, mcpUndo, mcpBuildAI, mcpUndoAI, mcpReady, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze } = require('./connections-mcp.cjs');
 
 module.exports = {
   thinkingOptions,
   subscriptionOnlyEnv, PAID_API_ENV, aiBoundary, layaClassify, layaHealth, postLocalAI, setRoleResolver, modelFor, defaultModel,
-  mcpBuild, mcpUndo, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze, maxBridgeWrites,
+  hubRequest, mcpEnsure, mcpBuild, mcpUndo, mcpBuildAI, mcpUndoAI, mcpReady, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze, maxBridgeWrites,
   localModels, cliModels, setLocalModel, extractJson, CLI_MODELS,
   startAbleton, stopAbleton, abletonSet, abletonLiveWrites, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, maxNewPatch, setMaxOpener, maxRulePatch, ABLETON_PORT, MAX_BRIDGE_PORT,
-  askLocalAI, askLocalAIRoutes, askLocalAIPlan, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
+  askLocalAI, askLocalAIRoutes, askLocalAIPlan, cancelLocalAI, STOPPED_TEXT, setAiMcp, aiMcpLast, aiMcpUndo, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
   startTdPicture, stopTdPicture, tdWatch, tdView, tdPick, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, appToTd, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd, FrameParser, PICTURE, validateTdStructure,
   setLinkToken, checkHello, makePictureServer,
 };
+Object.assign(module.exports, require('./connections-seq.cjs')); // SEQ-OUT-01: 시퀀서 출력(streamSeq)
 
 if (require.main === module) {
   // Self-check: node desktop/connections.cjs

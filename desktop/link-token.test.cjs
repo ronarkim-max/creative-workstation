@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const c = require('./connections.cjs');
-const { writeLinkToken, tokenPath } = require('./link-token.cjs');
+const { writeLinkToken, ensureLinkToken, releaseLinkToken, tokenPath, ownerPath } = require('./link-token.cjs');
 
 const T = 'a'.repeat(64);
 const hello = (token) => { const b = Buffer.from(JSON.stringify({ v: 1, token })); const h = Buffer.alloc(8); h.write('CWH1'); h.writeUInt32BE(b.length, 4); return Buffer.concat([h, b]); };
@@ -71,4 +71,31 @@ test('비밀 값 파일: ~/Documents/Creative-Workstation/link-token, 64 hex, �
   assert.equal(fs.readFileSync(a.file, 'utf8'), b.token)
   assert.throws(() => c.setLinkToken('short'))
   assert.equal(c.checkHello(Buffer.from('CWH1')).result, 'wait')
+});
+
+test('TD-TOKEN-OWNER-01: 살아 있는 다른 실행본이 주인이면 덮지 않고 같은 값 · 주인이 죽었으면 새 값 · 끌 때 내 주인 기록만 지움', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-home-'))
+  const live = new Set([1001, 1002]), alive = (p) => live.has(p)
+  const first = ensureLinkToken(home, { pid: 1001, alive })
+  assert.equal(first.adopted, false)
+  const second = ensureLinkToken(home, { pid: 1002, alive }) // 다른 폴더·다른 userData의 두 번째 실행본
+  assert.equal(second.adopted, true); assert.equal(second.token, first.token)
+  assert.equal(fs.readFileSync(tokenPath(home), 'utf8'), first.token, '파일은 첫 실행본 값 그대로')
+  // TD는 파일을 읽어 인사 → 포트를 가진 첫 실행본이 받아야 함(진짜 TCP)
+  c.setLinkToken(first.token)
+  const { port, srv, seen } = await server()
+  try {
+    const td = await connect(port); td.write(Buffer.concat([hello(fs.readFileSync(tokenPath(home), 'utf8')), frame(7)]))
+    assert.ok(await until(() => seen.frames.includes(7)))
+    const bad = await connect(port); bad.write(hello('d'.repeat(64)))
+    assert.ok(await until(() => seen.rejects.includes('bad-token')), '틀린 값은 여전히 거절')
+    td.destroy(); bad.destroy()
+  } finally { srv.stop(); c.setLinkToken(null) }
+  releaseLinkToken(home, 1002); assert.ok(fs.existsSync(ownerPath(home)), '남의 주인 기록은 안 지움')
+  live.delete(1001) // 첫 실행본이 꺼짐(기록을 못 지우고 죽은 경우)
+  const third = ensureLinkToken(home, { pid: 1003, alive: (p) => p === 1003 })
+  assert.equal(third.adopted, false); assert.notEqual(third.token, first.token)
+  releaseLinkToken(home, 1003); assert.ok(!fs.existsSync(ownerPath(home)))
+  fs.writeFileSync(ownerPath(home), 'not json')
+  assert.equal(ensureLinkToken(home, { pid: 1004, alive: () => true }).adopted, false, '깨진 기록 → 새로')
 });

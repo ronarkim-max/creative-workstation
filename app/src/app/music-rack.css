@@ -4,27 +4,51 @@
 .rack-policy { color: #9aa; font-size: 12px; }
 .rack-scroll { flex: 1; min-height: 0; overflow: auto; position: relative; }
 .rack-inner { position: relative; min-width: max-content; padding: 8px; }
-.rack-row { display: flex; gap: 4px; align-items: stretch; min-height: 300px; margin-bottom: 8px; padding: 4px; background: #16181d; border: 1px solid #262a31; border-radius: 4px; }
-.rack-row::before { content: attr(aria-label); writing-mode: vertical-rl; transform: rotate(180deg); color: #667; font-size: 11px; padding: 2px; }
+.rack-row { position: relative; display: flex; gap: 6px; align-items: stretch; min-height: 300px; margin-bottom: 8px; padding: 22px 6px 6px; background: #16181d; border: 1px solid #262a31; border-radius: 4px; }
+/* RACK-SEE-01: 줄 이름은 가로 글씨(세로·뒤집힌 글씨는 읽을 수 없음) */
+.rack-row::before { content: attr(data-short); position: absolute; top: 3px; left: 8px; color: #8a90a0; font-size: 12px; line-height: 16px; white-space: nowrap; }
 .rack-panel { display: flex; flex-direction: column; flex: none; min-height: 320px; background: #1f2229; border: 1px solid #3a3f49; border-radius: 3px; overflow: hidden; font-size: 11px; color: #dde; }
 .rack-panel[data-bypass] { opacity: 0.55; }
-.rack-panel-head { display: flex; flex-direction: column; padding: 4px 5px 2px; border-bottom: 1px solid #333842; }
+.rack-panel-head { display: flex; flex-direction: column; padding: 4px 6px 3px; border-bottom: 1px solid #333842; cursor: help; }
+.rack-panel-head strong { font-size: 15px; line-height: 18px; letter-spacing: 0.02em; }
 .rack-panel-head small { color: #889; font-size: 10px; }
-.rack-panel-tools { display: flex; gap: 3px; padding: 2px 4px; align-items: center; }
+.rack-panel-tools { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px 5px; align-items: center; }
+.rack-panel-tools label { display: inline-flex; align-items: center; gap: 2px; }
 .rack-panel-tools button { font-size: 10px; padding: 0 4px; }
-.rack-params { flex: 1; max-height: 230px; overflow: auto; padding: 2px 4px; display: flex; flex-direction: column; gap: 2px; min-height: 0; }
-.rack-param { display: grid; grid-template-columns: 1fr; gap: 0; }
-.rack-param input[type=range] { width: 100%; }
-.rack-param input[type=number] { width: 64px; font-size: 10px; }
+/* RACK-SEE-01: 값은 작은 스크롤 칸에 가두지 않음 — 모듈이 길어져 다 보임 */
+.rack-params { flex: 1; padding: 4px 6px; display: grid; grid-template-columns: repeat(var(--rack-cols, 2), minmax(0, 1fr)); gap: 4px; align-content: start; min-height: 0; }
+.rack-params > .rack-knob, .rack-params > .rack-param { min-width: 0; }
+.rack-knob { display: grid; min-width: 0; }
+.rack-knob .knob-field { padding: 2px 0; }
+.rack-shell .knob-num input[type=number] { width: 58px; max-width: 100%; min-height: 20px; padding: 1px 4px; text-align: center; font-size: 11px; box-sizing: border-box; background: transparent; border: 1px solid transparent; color: inherit; }
+.rack-shell .knob-num input[type=number]:hover, .rack-shell .knob-num input[type=number]:focus { border-color: #556; background: #262a33; }
+.rack-cell { position: relative; display: grid; gap: 2px; min-width: 0; padding: 12px 3px 2px; border: 1px solid #333842; border-radius: 5px; background: #1c1f26; }
+.rack-cell-n { position: absolute; top: 1px; left: 5px; font-size: 10px; line-height: 11px; color: #7a8090; }
+.rack-cell-top { display: grid; gap: 2px; min-width: 0; }
+.rack-cell-knobs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); min-width: 0; }
+.rack-choice { display: grid; gap: 1px; justify-items: stretch; font-size: 10px; color: #9aa; }
+.rack-choice > span, .rack-toggle > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rack-cell .rack-choice > span { display: none; }
+.rack-choice select { width: 100%; font-size: 11px; padding: 1px 2px; }
+.rack-toggle { display: flex; align-items: center; gap: 3px; font-size: 11px; min-width: 0; }
+.rack-param { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-width: 0; }
+/* RACK-SEE-01: 막대(기본 최소 폭 약 129px)가 좁은 패널을 넘치던 것 — 이름 한 줄, 그 아래 막대·숫자·단위 한 줄 */
+.rack-param:has(input[type=range]) { grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 4px; align-items: center; }
+.rack-param:has(input[type=range]) > span { grid-column: 1 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rack-param input[type=range] { width: 100%; min-width: 0; margin: 0; }
+.rack-param select { min-width: 0; }
+.rack-param input[type=number] { width: 72px; max-width: 100%; font-size: 11px; box-sizing: border-box; }
+.rack-param select { max-width: 100%; }
 .rack-jacks { border-top: 1px solid #333842; padding: 3px; background: #191b20; }
-.rack-jack-row { display: flex; flex-wrap: wrap; gap: 3px 4px; }
+.rack-jack-row { display: flex; flex-wrap: wrap; gap: 4px 6px; }
 .rack-jack-row[data-side=out] { border-top: 1px dashed #333; margin-top: 2px; padding-top: 2px; }
-.rack-jack-wrap { display: inline-flex; flex-direction: column; align-items: center; width: 24px; }
+.rack-jack-wrap { display: inline-flex; flex-direction: column; align-items: center; width: 36px; }
 .rack-jack { position: relative; z-index: 2; width: 22px; height: 22px; border-radius: 50%; border: 3px solid; background: #0a0b0d; color: #ccd; font-size: 10px; padding: 0; line-height: 1; cursor: crosshair; touch-action: none; }
 .rack-jack[data-side=out] { background: #2a2e36; }
 .rack-jack[data-want] { box-shadow: 0 0 0 2px #fff4; }
 .rack-jack[data-snap] { box-shadow: 0 0 0 3px #fff; }
-.rack-jack-label { font-size: 9px; color: #aab; white-space: nowrap; overflow: hidden; max-width: 30px; }
+/* RACK-SEE-01: 단자 이름은 케이블 위에(배경으로 케이블을 가림) · 칸 폭 안에서만(이웃과 안 겹침) */
+.rack-jack-label { position: relative; z-index: 2; font-size: 10px; line-height: 13px; color: #c2c6d2; background: #191b20; padding: 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 36px; box-sizing: border-box; }
 .rack-bus { position: relative; z-index: 2; font-size: 9px; padding: 0 2px; line-height: 1.2; }
 .rack-bus[aria-pressed=false] { opacity: 0.4; text-decoration: line-through; }
 .rack-cables { z-index: 1; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
@@ -44,3 +68,9 @@
 .rack-coupe { padding: 2px 4px; }
 .rack-coupe canvas { width: 100%; height: 50px; background: #0a0b0d; }
 .rack-tresse { width: 100%; max-width: 220px; aspect-ratio: 1; margin: 2px auto; display: block; touch-action: none; }
+
+/* RACK-SEE-01: 공통 단추 테마의 여백이 좁은 패널을 넘치지 않게 */
+.rack-panel button:not(.rack-jack) { min-width: 0; }
+.rack-panel { overflow: visible; }
+.rack-panel > * { min-width: 0; }
+

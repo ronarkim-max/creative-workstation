@@ -1,0 +1,440 @@
+{
+ "kind": "blend-win-run",
+ "started": "2026-11-18T03:15:59.660Z",
+ "exe": "C:\\Users\\<user>\\orca\\workspaces\\r4-kit\\blend-20261118b\\Renat-Table-BLEND-3718464-Windows\\Renat Table.exe",
+ "checks": [
+  {
+   "name": "묶인 blender.exe가 배포 폴더 안에 있음",
+   "ok": true
+  },
+  {
+   "name": "시작 카드 예제 단추가 켜짐(내장 Blender를 찾음)",
+   "ok": true
+  },
+  {
+   "name": "예제 → 첫 메시(ready)",
+   "ok": true
+  },
+  {
+   "name": "앱 관리 사본 = 예제 지문 하나",
+   "ok": true
+  },
+  {
+   "name": "프로필이 시험 폴더 안(사용자 프로필 아님)",
+   "ok": true
+  },
+  {
+   "name": "새로 뜬 blender.exe는 전부 배포 폴더 안 것(설치된 Blender 아님)",
+   "ok": true,
+   "detail": [
+    "C:\\Users\\<user>\\orca\\workspaces\\r4-kit\\blend-20261118b\\Renat-Table-BLEND-3718464-Windows\\resources\\blender\\blender.exe"
+   ]
+  },
+  {
+   "name": "묶인 Blender에 창 없음(--background)",
+   "ok": true
+  },
+  {
+   "name": "공장 설정 · 파일 안 Python 자동 실행 끔",
+   "ok": true
+  },
+  {
+   "name": "뷰포트에서 실제 메시를 눌러 물체(Branches)를 고름",
+   "ok": true
+  },
+  {
+   "name": "실제 Geometry Nodes 그룹(CW_Branches) 내부가 열림",
+   "ok": true
+  },
+  {
+   "name": "원본 지문 같음 표시",
+   "ok": true
+  },
+  {
+   "name": "노드 12개",
+   "ok": true,
+   "detail": 12
+  },
+  {
+   "name": "Leaf Depth 처음 값 2",
+   "ok": true
+  },
+  {
+   "name": "노드 값(Leaf Depth 2→5) → 메시·면적이 달라짐",
+   "ok": true,
+   "detail": {
+    "a0": 1.621,
+    "a1": 3.058
+   }
+  },
+  {
+   "name": "소켓 연결 끊기 → 또 달라짐",
+   "ok": true
+  },
+  {
+   "name": "편집 기록 2",
+   "ok": true
+  },
+  {
+   "name": "Undo ×2 → 처음 메시 · Redo ×2 → 편집된 메시",
+   "ok": true
+  },
+  {
+   "name": "Undo(끊기 되돌림 = 소켓 다시 이음) → Leaf Depth 5 메시",
+   "ok": true
+  },
+  {
+   "name": "음악과 잇기 2줄(박 → Spread · 면적 → FM)",
+   "ok": true
+  },
+  {
+   "name": "재생 뒤 3D로 값이 감(musicSent > 3)",
+   "ok": true
+  },
+  {
+   "name": "시퀀서 박 → GN 입력(Spread)이 움직임(폭 > 0.3)",
+   "ok": true,
+   "detail": [
+    0.1469919381170304,
+    0.7586614173228347
+   ]
+  },
+  {
+   "name": "3D 계산값(면적) → 신스 FM 지수: 4초 동안 값 4가지 이상",
+   "ok": true,
+   "detail": 31
+  },
+  {
+   "name": "엔진 FM 값 = 실제 평가 면적을 옮긴 값(전부)",
+   "ok": true
+  },
+  {
+   "name": "빠를 때 오디오 놓침 0",
+   "ok": true,
+   "detail": {
+    "missed": 0,
+    "reportMissed": 0
+   }
+  },
+  {
+   "name": "재생 10초: 놓침 0 · 음 계속 적용",
+   "ok": true,
+   "detail": {
+    "applied": 65,
+    "missed": 0,
+    "reportMissed": 0,
+    "reportLate": 0,
+    "reportOverflow": 0,
+    "replies": 215,
+    "coalesced": 15,
+    "rttMs": 33.40000003576279,
+    "load": {
+     "missed": 0,
+     "late": 0,
+     "overflow": 0,
+     "jumps": 0
+    },
+    "errors": 0
+   }
+  },
+  {
+   "name": "멈추면 연주 값을 뗌(FM 2.5 · 잇기 멈춤)",
+   "ok": true
+  },
+  {
+   "name": "저장 파일이 생김",
+   "ok": true
+  },
+  {
+   "name": "작품에는 사본 이름만(이 컴퓨터 경로 없음) · 잇기도 저장",
+   "ok": true
+  },
+  {
+   "name": "저장(내려받기)이 completed로 끝남",
+   "ok": true,
+   "detail": {
+    "state": "completed",
+    "t0": 1794971784486,
+    "ms": 407
+   }
+  },
+  {
+   "name": "앱을 끈 뒤에도 저장 파일이 남아 있음",
+   "ok": true
+  },
+  {
+   "name": "앱을 끄면 묶인 Blender 프로세스도 끝남",
+   "ok": true,
+   "detail": []
+  },
+  {
+   "name": "다시 켜 열기 → ready",
+   "ok": true
+  },
+  {
+   "name": "다시 연 메시 = 저장 전 메시(편집 기록 다시 적용)",
+   "ok": true
+  },
+  {
+   "name": "다시 연 뒤: 원본 지문 같음 · 편집 기록 1 · Leaf Depth 5 · 잇기 2줄 · 면적 같음",
+   "ok": true
+  },
+  {
+   "name": "예제 원본·사본 지문 그대로",
+   "ok": true
+  },
+  {
+   "name": "최종 렌더가 끝남",
+   "ok": true
+  },
+  {
+   "name": "렌더 그림 960×540 PNG",
+   "ok": true,
+   "detail": {
+    "w": 960,
+    "h": 540,
+    "data": true,
+    "chars": 205982,
+    "blenderMs": 2681.3,
+    "wallMs": 3289,
+    "files": 1
+   }
+  },
+  {
+   "name": "재생 중 최종 렌더: 오디오가 계속 돎(playing) · 놓침 0 · 음 계속 적용",
+   "ok": true,
+   "detail": {
+    "finished": true,
+    "wallMs": 2957,
+    "blenderMs": 2748.2,
+    "stateAfter": "playing",
+    "applied": 19,
+    "missed": 0,
+    "reportMissed": 0,
+    "reportLate": 0,
+    "reportOverflow": 0,
+    "replies": 4,
+    "coalesced": 84,
+    "maxRttMs": 22.30000001192093,
+    "staleDropped": 0,
+    "lateTimedOut": 0,
+    "errors": 0,
+    "load": {
+     "missed": 0,
+     "late": 0,
+     "overflow": 0,
+     "jumps": 0
+    },
+    "uiMaxGapMs": 333,
+    "seqMonotonic": true,
+    "samples": 11
+   }
+  },
+  {
+   "name": "재생 중 최종 렌더: 음악에 넣은 3D 값의 출처는 늘 더 새 요청",
+   "ok": true
+  },
+  {
+   "name": "사람 파일 가져오기 → \"가져왔어요\"",
+   "ok": true
+  },
+  {
+   "name": "원본 그대로(sha · 수정 시각 · 폴더에 다른 파일 없음)",
+   "ok": true
+  },
+  {
+   "name": "앱 관리 사본 둘(예제 · 가져온 것)",
+   "ok": true
+  },
+  {
+   "name": "가져온 장면이 결과 화면에(다른 메시)",
+   "ok": true
+  },
+  {
+   "name": "파일 안 Python이 돌지 않음(AUTOEXEC_RAN 물체 없음)",
+   "ok": true
+  },
+  {
+   "name": "#111 첨부 읽기: 두 .blend 모두 읽힘 · 근거가 다름(원뿔 4×4 / 원기둥 6×6)",
+   "ok": true,
+   "detail": {
+    "ms": [
+     815,
+     940
+    ],
+    "states": [
+     "ok",
+     "ok"
+    ],
+    "why": [
+     null,
+     null
+    ],
+    "evidenceCounts": [
+     2,
+     2
+    ]
+   }
+  },
+  {
+   "name": "분석이 편집 중인 장면을 건드리지 않음 · 임시 사본 지움",
+   "ok": true
+  },
+  {
+   "name": "사람 Blender 설정 폴더(AppData\\Blender 5.3)를 만들지 않음",
+   "ok": true,
+   "detail": {
+    "before": false,
+    "after": false
+   }
+  },
+  {
+   "name": "화면 오류 없음",
+   "ok": true
+  }
+ ],
+ "stages": {
+  "bootToFirstMeshMs": 3743,
+  "evalMsFirst": 2.24,
+  "blenderVersionShown": "5.3.0",
+  "area0": 1.621,
+  "area1": 3.058,
+  "fmSeen": 31,
+  "spreadRange": [
+   0.1469919381170304,
+   0.7586614173228347
+  ],
+  "areaWhilePlaying": [
+   1.293591,
+   4.844411
+  ],
+  "rttFastMs": 30.5,
+  "reportKeys": [
+   "kind",
+   "epoch",
+   "frame",
+   "missed",
+   "late",
+   "overflow",
+   "stale",
+   "clipped",
+   "applied",
+   "queued",
+   "voices",
+   "meters",
+   "missedLog",
+   "master",
+   "sent",
+   "edits",
+   "seg",
+   "bpm",
+   "playing",
+   "jumps",
+   "staleMessages"
+  ],
+  "baseline10s": {
+   "applied": 65,
+   "missed": 0,
+   "reportMissed": 0,
+   "reportLate": 0,
+   "reportOverflow": 0,
+   "replies": 215,
+   "coalesced": 15,
+   "rttMs": 33.40000003576279,
+   "load": {
+    "missed": 0,
+    "late": 0,
+    "overflow": 0,
+    "jumps": 0
+   },
+   "errors": 0
+  },
+  "saveDone": {
+   "state": "completed",
+   "t0": 1794971784486,
+   "ms": 407
+  },
+  "reopenToMeshMs": 1560,
+  "render": {
+   "w": 960,
+   "h": 540,
+   "data": true,
+   "chars": 205982,
+   "blenderMs": 2681.3,
+   "wallMs": 3289,
+   "files": 1
+  },
+  "busyRender": {
+   "finished": true,
+   "wallMs": 2957,
+   "blenderMs": 2748.2,
+   "stateAfter": "playing",
+   "applied": 19,
+   "missed": 0,
+   "reportMissed": 0,
+   "reportLate": 0,
+   "reportOverflow": 0,
+   "replies": 4,
+   "coalesced": 84,
+   "maxRttMs": 22.30000001192093,
+   "staleDropped": 0,
+   "lateTimedOut": 0,
+   "errors": 0,
+   "load": {
+    "missed": 0,
+    "late": 0,
+    "overflow": 0,
+    "jumps": 0
+   },
+   "uiMaxGapMs": 333,
+   "seqMonotonic": true,
+   "samples": 11
+  },
+  "importMs": 283,
+  "refAnalyze": {
+   "ms": [
+    815,
+    940
+   ],
+   "states": [
+    "ok",
+    "ok"
+   ],
+   "why": [
+    null,
+    null
+   ],
+   "evidenceCounts": [
+    2,
+    2
+   ]
+  }
+ },
+ "bundledBlenderExists": true,
+ "userBlender53ConfigBefore": false,
+ "exampleSha": "c6b0a4e726e78b6134b12d8b3564d5a3027df5bce5c0d8cd794f4f16c5b01303",
+ "blenderProcsBefore": [
+  {
+   "pid": 53924,
+   "path": "C:\\Program Files\\Blender Foundation\\Blender 5.2\\blender.exe",
+   "window": 198502
+  }
+ ],
+ "blenderProcsOurs": [
+  {
+   "pid": 53128,
+   "parent": 53832,
+   "parentIsApp": true,
+   "path": "C:\\Users\\<user>\\orca\\workspaces\\r4-kit\\blend-20261118b\\Renat-Table-BLEND-3718464-Windows\\resources\\blender\\blender.exe",
+   "cmd": "C:\\Users\\<user>\\orca\\workspaces\\r4-kit\\blend-20261118b\\Renat-Table-BLEND-3718464-Windows\\resources\\blender\\blender.exe --background --factory-startup --disable-autoexec --python C:\\Users\\<user>\\orca\\workspaces\\r4-kit\\blend-20261118b\\Renat-Table-BLEND-3718464-Windows\\integrations\\blender_sidecar.py -- --stdio",
+   "window": 0,
+   "title": ""
+  }
+ ],
+ "userFileSha": "5524f9c04c2ad3facf36590c49b9f3fd9d58a245538813a84c0fef6fa5cb4d74",
+ "userBlender53ConfigAfter": false,
+ "gpu": "ANGLE (NVIDIA, NVIDIA GeForce GTX 1660 SUPER (0x000021C4) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+ "finished": "2026-11-18T03:16:42.555Z",
+ "pass": 48,
+ "fail": 0
+}

@@ -143,10 +143,22 @@ test.describe('PK-19 화면 크기', () => {
 // REACH-LINE-01(2026-11-18, 사용자 "코드로 해결"): PC 실측(11-17, 랜덤 구조 seed 796775 · 배율 2)에서 구조 보기의 굽은 연결선이 "가려짐"으로 잡힘.
 // 재현: 옛 규칙(사각형 가운데를 눌러 봄)은 굽은 선의 사각형 가운데에 놓인 다른 선·노드를 가린 것으로 셈 → 선 위의 실제 점으로 봄(규칙 고침).
 // 같은 구조·같은 창 크기(1920×984 · 947×939 = PC에서 잰 크기)·배율 2에서 세 보기 모두 0이어야 한다. 940×640 = 창 최소 크기(WIN-MIN-01 960×700)의 안쪽보다 작은 크기.
-test.describe('PK-19 랜덤 구조(실측과 같은 구조) · 배율 2', () => {
-  test.use({ deviceScaleFactor: 2 })
-  for (const [w, h] of [[1920, 984], [947, 939], [940, 640]] as const) {
-    test(`PK-19 ${w}×${h} @2 랜덤 구조: 결과·구조·나란히에서 조작(연결선 포함)이 가려지거나 못 닿는 것 없음`, async ({ page }) => {
+/** 아래 칸(.workspace-bottom)의 각 패널 안쪽이 그 안 펼침 줄(summary)의 두 줄 높이 + 크기 조절 띠(6px)보다 낮으면 문제로 적음 */
+const bottomFits = (page: Page) => page.evaluate(() => {
+  const out: string[] = []
+  for (const c of Array.from(document.querySelectorAll('.workspace-bottom .free-panel-content')) as Element[]) {
+    if (!c.getClientRects().length) continue
+    const line = parseFloat(getComputedStyle(c).lineHeight) || 17
+    const need = Math.max(2 * line + 8, ...(Array.from(c.querySelectorAll('summary')) as Element[]).filter((s) => s.getClientRects().length).map((s) => s.getBoundingClientRect().height)) + 6
+    if (c.clientHeight < need) out.push(`${c.closest('[aria-label]')?.getAttribute('aria-label') ?? c.className}: 안쪽 ${c.clientHeight}px < ${Math.ceil(need)}px`)
+  }
+  return out
+})
+// WIN-MIN-01(요청표 59, 사용자 11-18 "코드로"): Windows 창 최소 960×700의 안쪽 = 947×640(11-18 4차 실측) — 배율 1·2 모두, 같은 기준.
+for (const scale of [2, 1] as const) test.describe(`PK-19 랜덤 구조(실측과 같은 구조) · 배율 ${scale}`, () => {
+  test.use({ deviceScaleFactor: scale })
+  for (const [w, h] of (scale === 2 ? [[1920, 984], [947, 939], [960, 700], [947, 640], [940, 640]] : [[960, 700], [947, 640]]) as [number, number][]) {
+    test(`PK-19 ${w}×${h} @${scale} 랜덤 구조: 결과·구조·나란히에서 조작(연결선 포함)이 가려지거나 못 닿는 것 없음`, async ({ page }) => {
       await page.setViewportSize({ width: w, height: h })
       await page.goto('/?seed=796775')
       const card = page.getByRole('region', { name: '시작' })
@@ -156,14 +168,16 @@ test.describe('PK-19 랜덤 구조(실측과 같은 구조) · 배율 2', () => 
         await page.getByRole('button', { name: v, exact: true }).click()
         await expect(page.getByRole('button', { name: v, exact: true })).toHaveAttribute('aria-pressed', 'true')
         if (v !== '결과') await expect(page.locator('.react-flow__edge').first()).toBeVisible()
-        expect(await reachProblems(page), `${w}×${h} @2 ${v}`).toEqual([])
+        expect(await reachProblems(page), `${w}×${h} @${scale} ${v}`).toEqual([])
         // 떠 있던 "음악" 단추: 아래 설명 줄이 보이면 그 줄 안(칸을 덮지 않음 — MUSIC-OPEN-INBAR)
         if (v !== '결과') await expect(page.locator('.manual-heading .music-open')).toBeVisible()
+        // WIN-MIN-01: 아래 칸마다 펼침 줄 하나가 통째로(아래 크기 조절 띠 위로) 들어갈 높이 — Windows 글꼴에선 줄이 더 접혀 점 판정만으로는 놓침(11-18 4차 실측)
+        expect(await bottomFits(page), `${w}×${h} @${scale} ${v} 아래 칸 높이`).toEqual([])
       }
       // 외부 연결 칸을 펼친 채로도(실측 때 열려 있던 칸 — 오른쪽 아래)
       await page.getByRole('button', { name: '구조', exact: true }).click()
       await page.getByText('외부 프로그램 연결 · Max / TouchDesigner / Blender').click()
-      expect(await reachProblems(page), `${w}×${h} @2 구조 + 외부 연결 펼침`).toEqual([])
+      expect(await reachProblems(page), `${w}×${h} @${scale} 구조 + 외부 연결 펼침`).toEqual([])
     })
   }
 })

@@ -1,3 +1,5 @@
+import { streamHub } from './stream-hub.ts'
+import { filmCommand } from './export-film.ts'
 import { openErrorMessage } from './open-error.ts'
 import { readSampleSched, setSchedEngine } from './sched-audio.ts'
 import { AppToTdRelay } from './app-to-td.ts'
@@ -62,9 +64,13 @@ import './workspace.css'
 import './design.css'
 import './theme-v2.css'
 import './theme-crisp.css'
+import './ui-v3.css'
 import { DockWorkspace } from './dock-workspace.tsx'
 import { PanelIcon } from './panel-icon.tsx'
 import { ResultStage } from './result-stage.tsx'
+import { BlendStageLayer } from './blend-stage.tsx'
+import { blendTab } from './blend-tab.ts'
+import { useBlendStart } from './blend-example.ts'
 import { ManualPanel } from './manual-panel.tsx'
 import { ResultTools, FloatingTools, ToolTarget, OPEN_TOOL_EVENT } from './result-tools.tsx'
 import type { PanelId } from './dock-model.ts'
@@ -76,6 +82,7 @@ import type { ExternalItem } from '../loop/external-fragment.ts'
 import { tearStepToLibrary } from './pick-tear.ts'
 import { LIBRARY_DRAG_TYPE, LibraryDrawer, PlugPanel } from './loop-ui.tsx'
 import { StartCard } from './start-card.tsx'
+import { firstBuildText, onStartAgain } from './ai-first-build.ts'
 import { EXT_PARTS, extRandomWork, extRerollOps, isExtRandomWork } from '../loop/ext-random.ts'
 import { simExampleProject } from '../loop/particles.ts'
 import { firstArtworkProject } from '../loop/artwork.ts'
@@ -163,7 +170,7 @@ function WorkspaceApp() {
   const [recorder] = useState(() => new TraceRecorder())
   /** 꽂은 움직임을 TouchDesigner로 실시간 내보내기. 독립 실행 프로그램(연결 다리 있음)에서만 켤 수 있다. */
   const [streamer] = useState(() => { const b = window.creativeConnections; return new MotionStreamer(b?.streamMotion ? { streamMotion: (x) => b.streamMotion!(x), ...(b.streamSignals ? { streamSignals: (x: Parameters<NonNullable<typeof b.streamSignals>>[0]) => b.streamSignals!(x) } : {}) } : undefined) })
-  useEffect(() => () => streamer.stop(), [streamer])
+  useEffect(() => { streamHub.set(streamer); return () => streamer.stop() }, [streamer])
   // FOUR-01: 앱 결과 그림 → TD from_app(켰을 때만). 켜면 TD 화면이 앞일 때도 그 위에서 앱 부분을 고를 수 있다
   const [relay] = useState(() => { const b = window.creativeConnections; return new AppToTdRelay(b?.appToTd ? (x) => b.appToTd!(x) : undefined) })
   const [appInTd, setAppInTd] = useState(false)
@@ -401,7 +408,7 @@ function WorkspaceApp() {
   const beginExample = () => safety.guard('예제로 시작', () => { if (replaceWork(exampleProject())) setCandidate(null) })
   const beginFirstArtwork = () => safety.guard('작품 1로 시작', () => { if (replaceWork(firstArtworkProject())) setCandidate(null) })
   // 오늘 프로토타입(사용자 2026-11-08 "실질적으로 결과물을 만들 수 있는 상태"): 빈 작품 → AI가 처음부터 짓기
-  const [autoPlan, setAutoPlan] = useState<{ id: number; text: string } | null>(null)
+  const [autoPlan, setAutoPlan] = useState<{ id: number; text: string; request?: string } | null>(null)
   // FOUR-01: 지금 이어진 네 프로그램의 실제 구조로 한 작품(빈 작품 + 한 거래 = 실행 취소 한 번)
   const [fourReport, setFourReport] = useState<FourChoice['report'] | null>(null)
   const beginFour = () => safety.guard('네 프로그램 작품으로 시작', () => {
@@ -468,8 +475,9 @@ function WorkspaceApp() {
   const beginAINew = (request: string) => safety.guard('AI 새 작품으로 시작', () => {
     if (!replaceWork(aiCanvasProject())) return
     setCandidate(null); setStartOpen(false)
-    setAutoPlan({ id: Date.now(), text: `빈 작품이에요(Result 노드만 있음). 노드 목록에서 골라 실제 소리와 그림(3D 형태·입자)이 나오는 작품을 처음부터 지어 주세요 — 노드를 더하고, 이어서 node-result의 audio·image에 닿게 하고, 필요하면 식으로 법칙을 쓰세요. 요청: ${request}` })
+    setAutoPlan({ id: Date.now(), text: firstBuildText(request), request })
   })
+  useEffect(() => onStartAgain(() => { setView('result'); setStartOpen(true) }), [])
   const beginSimExample = () => safety.guard('입자 → 소리 예제로 시작', () => { if (replaceWork(simExampleProject())) setCandidate(null) })
   const [versions, setVersions] = useState<Version[]>([])
   const [versionId, setVersionId] = useState<string | null>(null)
@@ -641,9 +649,11 @@ function WorkspaceApp() {
   const shownView: View = started ? view : 'result'
   const [keepChrome, setKeepChrome] = useKeepChrome()
   useRouteRunner() // COMBINE-01 ②: TD 값 → Blender 중계
-  useMeshRunner() // MESH-01: 네 프로그램 그물(받기 → 법칙 → 보내기)
+  useMeshRunner(simLive) // MESH-01: 네 프로그램 그물(받기 → 법칙 → 보내기)
   // COMBINE-01: 기억한 'Blender 화면을 TD 안으로' 설정을 데스크톱에 알림(패널이 닫혀 있어도, 앱을 켤 때·바꿀 때마다)
   useEffect(() => { activeDocument.set(store) }, [store])
+  useEffect(() => blendTab.onView(setView), []) // #112 '세부 수정' → 구조 보기
+  const blendStart = useBlendStart(snapshot.document, (n) => new Promise((r) => safety.guard('내장 Blender 예제로 시작', () => { const s = replaceWork(aiCanvasProject(n)); if (s) { setCandidate(null); setStartOpen(false) } r(s) })))
   useEffect(() => { void window.creativeConnections?.blenderToTd?.({ on: links.blenderToTd }).catch(() => undefined) }, [links.blenderToTd])
   /** PD-01: 결과 그림이 앱 안 실제 계산(3D 형태·입자 시뮬레이션)인가 — 머리 표시·외부 화면 상태 글이 MOCK이라고 거짓말하지 않게 */
   const ownPicture = ownPictureOf(snapshot.document)
@@ -671,6 +681,7 @@ function WorkspaceApp() {
     ...([['result', '결과', 'Alt+1', Eye], ['structure', '구조', 'Alt+2', Network], ['split', '나란히', 'Alt+3', Columns2]] as const).map(([v, l, k, I]) => ({ id: `view-${v}`, group: '보기', label: `${l} 보기`, hint: k, icon: icon(I), keywords: ['보기', 'view'], disabledWhy: notStarted, run: () => setView(v) })),
     { id: 'undo', group: '편집', label: '실행 취소', hint: 'Ctrl+Z', icon: icon(Undo2), keywords: ['undo', '되돌리기'], disabledWhy: notStarted ?? gestureWhy ?? (undoBusy ? '외부 프로그램의 답을 기다리는 중' : canUndoAny ? undefined : '되돌릴 것이 없어요'), run: undo },
     { id: 'redo', group: '편집', label: '다시 실행', hint: 'Ctrl+Shift+Z', icon: icon(Redo2), keywords: ['redo'], disabledWhy: notStarted ?? gestureWhy ?? (undoBusy ? '외부 프로그램의 답을 기다리는 중' : canRedoAny ? undefined : '다시 할 것이 없어요'), run: redo },
+    filmCommand(snapshot.document, icon(Save), notStarted ?? gestureWhy, notify),
     { id: 'save', group: '파일', label: '저장 · 작품 파일 내려받기', icon: icon(Save), keywords: ['save'], disabledWhy: notStarted ?? gestureWhy, run: saveFile },
     { id: 'open', group: '파일', label: '작품 파일 열기', icon: icon(FolderOpen), keywords: ['open', 'json'], run: () => fileInput.current?.click() },
     ...(safety.hasPrevious ? [{ id: 'previous', group: '파일', label: '직전 작업 다시 열기', icon: icon(RotateCcw), run: safety.restorePrevious }] : []),
@@ -725,14 +736,14 @@ function WorkspaceApp() {
         {!sideBySide && frontPicture === 'td' && <TdFilmstrip />}
         {control && !sideBySide && <ControlBar control={control} project={snapshot.document} onChange={updateControl} onOff={() => setControl(null)} />}
         {dropping && <div className="drop-zone" aria-hidden="true"><strong>여기에 놓으면 3D 물체에 꽂혀요</strong><span>움직이는 방식이 옮겨갑니다 · 물체가 없으면 새로 만들어요</span></div>}
-        {!started && <StartCard blank candidate={null} parts={EXT_PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={beginExample} onSimExample={beginSimExample} onFirstArtwork={beginFirstArtwork} onAINew={window.creativeConnections?.askLocalAIPlan ? beginAINew : undefined} aiName={aiNameNow} onFour={window.creativeConnections ? beginMesh : undefined} onTree={window.creativeConnections ? beginTree : undefined} onClose={() => undefined} />}
+        {!started && <StartCard blank candidate={null} parts={EXT_PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={beginExample} onSimExample={beginSimExample} onFirstArtwork={beginFirstArtwork} onAINew={window.creativeConnections?.askLocalAIPlan ? beginAINew : undefined} aiName={aiNameNow} onFour={window.creativeConnections ? beginMesh : undefined} onTree={window.creativeConnections ? beginTree : undefined} {...blendStart} onClose={() => undefined} />}
         {started && (plugCount > 0
           ? <PlugPanel store={store} onError={setError}><MotionStreamControl streamer={streamer} /></PlugPanel>
-          : streamer.multi && <aside className="plug-panel stream-only" aria-label="TouchDesigner로 보내기" onContextMenu={(e) => e.stopPropagation()}><header><strong>TouchDesigner로 보내기</strong><span className="muted">꽂힌 것 없이도</span></header><MotionStreamControl streamer={streamer} /></aside>)}
+          : streamer.multi && <aside className="plug-panel stream-only" aria-label="TouchDesigner로 보내기" onContextMenu={(e) => e.stopPropagation()}><header><strong>TD 보내기</strong></header><MotionStreamControl streamer={streamer} /></aside>)}
         {started && selectionSize(objSel) > 0 && !sideBySide && !libraryOpen && <ObjectPanel key={`${mode}/${generation}`} project={snapshot.document} selection={objSel} through={tdShowing && throughTdPick ? through : null} tdPick={tdShowing && throughTdPick ? tdPick : null} simLive={simLive} onMakeControl={makeControl} recorder={recorder} onTear={tear} onClear={() => setObjSel(emptySelection())} onShowNode={id => { workspace.setSelection([id]); setView('split') }} version={mode === 'b' && activeVersion ? activeVersion : undefined} onBring={bring} {...(mode === 'b' && activeVersion ? { original: original.getSnapshot().document, onCarryState: (ids: string[]) => { carryState.current = new Set(ids); setCarried(ids) }, carried } : {})} />}
         {started && !sideBySide && !libraryOpen && !selectionSize(objSel) && tdPick && frontPicture === 'td' && <TdPickPanel result={tdPick} onClear={() => { setTdPick(null); aiEvidence.setPick(null) }} onShowStructure={() => { structureTabRequest.open('td'); setView('structure') }} onFollowBlender={followBlender} onShowPath={(path) => { structureTabRequest.open('td', path); setView('structure') }} structurePaths={new Set(tdStructure?.structure.ops.map((o) => o.path) ?? [])} onTearPath={(path) => tearStepToLibrary(tdStructure?.structure, 'td', path, library.addExternal)} />}
         {started && !sideBySide && !libraryOpen && blenderPick && <BlenderPickPanel result={blenderPick} onClear={() => { setBlenderPick(null); aiEvidence.setPick(null) }} onShowPath={(path) => { structureTabRequest.open('blender', path); setView('structure') }} structurePaths={new Set(blenderStructure?.structure.ops.map((o) => o.path) ?? [])} onTearPath={(path) => tearStepToLibrary(blenderStructure?.structure, 'blender', path, library.addExternal)} />}
-        {started && startOpen && view === 'result' && !libraryOpen && !selectionSize(objSel) && <StartCard candidate={candidate} workName={snapshot.document.name} parts={EXT_PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={beginExample} onSimExample={beginSimExample} onFirstArtwork={beginFirstArtwork} onAINew={window.creativeConnections?.askLocalAIPlan ? beginAINew : undefined} aiName={aiNameNow} onFour={window.creativeConnections ? beginMesh : undefined} onTree={window.creativeConnections ? beginTree : undefined} onClose={() => setStartOpen(false)} />}
+        {started && startOpen && view === 'result' && !libraryOpen && !selectionSize(objSel) && <StartCard candidate={candidate} workName={snapshot.document.name} parts={EXT_PARTS} onRandom={startRandom} onRecommend={startRecommend} onReroll={reroll} onExample={beginExample} onSimExample={beginSimExample} onFirstArtwork={beginFirstArtwork} onAINew={window.creativeConnections?.askLocalAIPlan ? beginAINew : undefined} aiName={aiNameNow} onFour={window.creativeConnections ? beginMesh : undefined} onTree={window.creativeConnections ? beginTree : undefined} {...blendStart} onClose={() => setStartOpen(false)} />}
         {started && (experiment || extCopies.length > 0) && <nav className="version-bar" aria-label="버전 비교" data-side={sideBySide || undefined}><button aria-pressed={mode === 'a' && !sideBySide} onClick={() => chooseVersion(null)}>원래</button><button aria-pressed={mode === 'b' && !sideBySide} onClick={() => { setSideBySide(false); chooseVersion(activeVersion ?? versions[versions.length - 1] ?? null) }} disabled={!versions.length}>다시</button><button aria-pressed={sideBySide} onClick={() => { if (!activeVersion && versions.length) chooseVersion(versions[versions.length - 1]!); setSideBySide(s => !s) }} disabled={!versions.length}>나란히</button><button aria-pressed={treeOpen} aria-expanded={treeOpen} onClick={() => { setTreeOpen(o => !o); setLibraryOpen(false) }} disabled={!versions.length && !extCopies.length}>나무</button><button aria-pressed={sceneOpen} aria-expanded={sceneOpen} title="버전을 장면처럼 넘기기 — 즉시·서서히·다음 박·노브로 섞기" onClick={() => { setSceneOpen(o => { if (o) scenePlayer.stop(); return !o }); chooseVersion(null) }} disabled={!versions.length}>장면</button>{activeVersion && <span className="muted" title={activeVersion.name}>{activeVersion.name}</span>}</nav>}
         {started && sceneOpen && versions.length > 0 && mode === 'a' && !sideBySide && <SceneBar player={scenePlayer} original={original.getSnapshot().document} versions={versions}
           onTiming={(timing) => { const r = original.dispatch(transaction([{ type: 'timing.set', args: { timing } }], timing.on ? `박자: ${timing.bpm} BPM · ${timing.beatsPerBar}박` : '박자 끄기')); if (!r.ok) setError(r.error.message) }}
@@ -745,8 +756,8 @@ function WorkspaceApp() {
           onOpen={(pr) => { setView('structure'); if (pr !== 'app') structureTabRequest.open(pr === 'live' ? 'ableton' : pr) }} />}
         {started && fourReport && !!snapshot.document.composition.nodes['node-four-swarm'] && view === 'result' && !libraryOpen && !selectionSize(objSel) && !sideBySide && !startOpen && <FourPanel report={fourReport} relay={relay} appInTd={appInTd} onAppInTd={setAppInTd} onRebuild={beginFour} onClose={() => setFourReport(null)}
           onOpen={(pr) => { setView('structure'); if (pr !== 'app') structureTabRequest.open(pr === 'live' ? 'ableton' : pr) }} />}
-        {previewItem && !sideBySide && <PreviewPicker key={previewItem.id} item={previewItem} onPick={(v) => plugVariant(previewItem, v)} onClose={() => setPreviewItem(null)} />}
-      </ResultStage>{sideBySide && activeVersion && <ResultStage publishClock={false} morph={preview.d3 === 'light' || preview.particles === 'light' ? (p: Project) => previewProject(p, preview) : undefined} key={`b-${activeVersion.id}`} label="다시 돌린 버전" project={activeVersion.experiment.store.getSnapshot().document} active={view !== 'structure'} startTime={activeVersion.startT}><span className="side-label">다시 · 잡은 순간부터</span></ResultStage>}{started && view === 'result' && <ResultTools />}{started && shownView !== 'structure' && !sideBySide && <WorkTimeline />}</div><div className="editor-workspace" hidden={shownView === 'result'}><div className="editor-toolbar"><div className="branch-tabs" aria-label="원본과 실험"><button disabled={!!snapshot.gesture} aria-pressed={mode === 'a'} onClick={() => { switchState('original', original.getSnapshot().document); setMode('a') }}>A 원본</button><button disabled={!experiment || !!snapshot.gesture} aria-pressed={mode === 'b'} onClick={() => { if (activeVersion) switchState(activeVersion.id, activeVersion.experiment.store.getSnapshot().document); setMode('b') }}>B 실험</button><span className="muted">파일을 열면 해당 문서의 Undo가 초기화됩니다.</span></div>
+        {previewItem && !sideBySide && <PreviewPicker key={previewItem.id} item={previewItem} onPick={(v) => plugVariant(previewItem, v)} onClose={() => setPreviewItem(null)} />}{!sideBySide && <BlendStageLayer project={snapshot.document} />}
+      </ResultStage>{sideBySide && activeVersion && <ResultStage publishClock={false} morph={preview.d3 === 'light' || preview.particles === 'light' ? (p: Project) => previewProject(p, preview) : undefined} key={`b-${activeVersion.id}`} label="다시 돌린 버전" project={activeVersion.experiment.store.getSnapshot().document} active={view !== 'structure'} startTime={activeVersion.startT}><span className="side-label">다시 · 잡은 순간부터</span></ResultStage>}{started && view === 'result' && <ResultTools />}{started && shownView !== 'structure' && !sideBySide && <WorkTimeline />}</div><div className="editor-workspace" hidden={shownView === 'result'}><div className="editor-toolbar"><div className="branch-tabs" aria-label="원본과 실험"><button disabled={!!snapshot.gesture} aria-pressed={mode === 'a'} onClick={() => { switchState('original', original.getSnapshot().document); setMode('a') }}>A 원본</button><button disabled={!experiment || !!snapshot.gesture} aria-pressed={mode === 'b'} onClick={() => { if (activeVersion) switchState(activeVersion.id, activeVersion.experiment.store.getSnapshot().document); setMode('b') }}>B 실험</button><span className="muted info-dot" title="파일을 열면 해당 문서의 Undo가 초기화됩니다." aria-label="A·B 전환 설명">ⓘ</span></div>
     <NodeTools store={store} selectedId={selected} onSelect={id => { workspace.setSelection(id ? [id] : []); if (id && view === 'result') setView('structure') }} onError={setError} /><SkillTools store={store} library={library} selectedId={selected} onError={setError} onNotice={notify} onPendingState={(m, entry) => fragmentStates.insert(store, entry, m)} /></div>
     <div className="workspace-body"><FreePanel id="outline" title="작품 목록"><aside className="node-outline" aria-label="작품 구성" title="클릭 · Shift+클릭 범위 · Ctrl+클릭 더하기/빼기 · Ctrl+A 전부" onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); const all = selectAll(snapshot.document.composition.nodeOrder); anchor.current = all.anchor; workspace.setSelection(all.selection) } }}><h2>작품 구성</h2>{snapshot.document.composition.nodeOrder.map(id => <button key={id} aria-pressed={selectedIds.includes(id)} onClick={e => pickInList(id, modsOf(e))}>{snapshot.document.composition.nodes[id]?.label}</button>)}{selectedIds.length > 1 && <small className="muted">{selectedIds.length}개 고름 · Delete로 함께 지우기</small>}</aside></FreePanel>
       <div className="workspace-canvas structure-only" tabIndex={0} role="region" aria-label="작품 보기 영역" data-view-canvas="true" aria-description={VIEW_CANVAS_KEYS}><div className="structure-container"><FreePanel id="structure" title="구조 편집"><StructureArea project={snapshot.document} store={store} onPrinciple={(rec) => { const n = addPrinciple(library.state, rec), w = principleCapNote(library.state, n, rec); library.commit(n); if (w) setError(w) }} onTear={(item) => { const e = library.addExternal(item); if (!e) notify(`뜯었어요 · ${item.name} (라이브러리)`); return e }} ours={<StructureView project={snapshot.document} store={store} selectedId={selected} selectedIds={selectedIds} onSelect={select} onError={setError} viewKey={shownView} />} /></FreePanel></div></div>

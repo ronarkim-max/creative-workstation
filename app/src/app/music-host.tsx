@@ -6,6 +6,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { MusicEditor } from './music-editor.tsx'
 import { musicStoreNow, subscribeMusicStore } from './music-store.ts'
+import { attachPdBridge } from './pd-bridge.ts'
 
 
 export function MusicHost() {
@@ -16,6 +17,7 @@ export function MusicHost() {
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
   }, [])
+  useEffect(() => attachPdBridge(), []) // PD-LITE-01: 설치한 Pd MCP·AI가 앱 안 Pd 트랙을 짓는 길(데스크톱에서만)
   const slot = useMusicSlot()
   if (!store) return null
   const button = <button className={`music-open${slot ? ' in-bar' : ''}`} onClick={() => setOpen(true)} title="음악 편집 열기 · Alt+4" aria-keyshortcuts="Alt+4">음악</button>

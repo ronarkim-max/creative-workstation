@@ -5,8 +5,12 @@
  * 돌려주는 것: 스테레오 PCM, 계획 이벤트(틱·프레임), 엔진이 실제 적용한 음 켜기(id·목표·실제 프레임), 통계(놓침·넘침·한계). 바깥 Fill 입력은 fillCycles로만(지어내지 않음).
  */
 import { TICKS_PER_BAR } from '../model/music.ts'
-import { rackKernel } from '../worklets/rack-dsp.ts'
-import { RACK_IMPLS } from '../worklets/rack-impls.ts'
+import { cardinalRackKernel } from '../worklets/cardinal-rack.ts'
+import { cardinalKernel, withCardinal } from '../worklets/cardinal-kernel.ts'
+import { cardinalModule, setCardinalModule } from '../worklets/cardinal-module.ts'
+import wasmB64 from '../worklets/cardinal/cardinal-lite.wasm?b64'
+import { pdKernel, withPd } from '../worklets/pd-kernel.ts'
+import { pdModule } from '../worklets/pd-module.ts'
 import { masterDsp } from '../worklets/master-dsp.ts'
 import { musicDsp } from '../worklets/music-dsp.ts'
 import { driveDsp } from '../worklets/drive-dsp.ts'
@@ -38,13 +42,19 @@ export interface MusicRender {
   latency: number
 }
 
+/** CARDINAL-RACK-01: WAV·시험은 처리기 메시지를 기다리지 않고 같은 wasm 바이트를 바로(동기) 컴파일 — 메인 스레드 동기 컴파일 한도(8MB) 안의 크기 */
+function ensureCardinal() {
+  if (cardinalModule()) return
+  try { const bin = atob(wasmB64), b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i); setCardinalModule(new (globalThis as unknown as { WebAssembly: { Module: new (b: Uint8Array) => object } }).WebAssembly.Module(b)) } catch { /* 못 하면 랙 트랙은 조용(상태 waiting-wasm) */ }
+}
 export function renderMusic(music: PlayMusic, o: MusicRenderOptions = {}): MusicRender {
+  ensureCardinal()
   const sr = o.sampleRate ?? 48000, bars = o.bars ?? music.bars, block = o.block ?? 128
   const startTick = Math.max(0, Math.round(o.fromBar ?? 0)) * TICKS_PER_BAR, endTick = startTick + bars * TICKS_PER_BAR, seg = { tick: startTick, frame: 0 }
   const frames = framesBetween(music, startTick, endTick, sr) + Math.round((o.tail ?? 0) * sr) // 템포 지도가 있으면 구간마다(CW-302 S2)
   const fill = o.fillCycles ? (t: string, c: number) => !!o.fillCycles![t]?.includes(c) : undefined
   const sent: SentEvent[] = []
-  const player = new MusicPlayer(sr, () => musicDsp(sr, 0, (r: number) => rackKernel(r, RACK_IMPLS), masterDsp, driveDsp), { ...(fill ? { fill } : {}), onSent: (e) => sent.push(e), endTick })
+  const player = new MusicPlayer(sr, () => musicDsp(sr, 0, (r: number) => withPd(withCardinal(cardinalRackKernel(r, cardinalModule), cardinalKernel(r, cardinalModule)), pdKernel(r, pdModule)), masterDsp, driveDsp), { ...(fill ? { fill } : {}), onSent: (e) => sent.push(e), endTick })
   const dsp = player.dsp
   const { pcm, missing } = samplesFor(music, o.files ?? (() => null))
   for (const [id, p] of pcm) dsp.setSample(id, p.rate, p.ch)

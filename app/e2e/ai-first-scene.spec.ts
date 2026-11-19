@@ -1,0 +1,81 @@
+/**
+ * AI-FIRST-SCENE-01(PC 실측 11-19 22:19 · 22:25): 첫 짓기 — 앱 안 Blender에 열린 장면이 없으면 AI를 부르기 **전에** 예제 사본을 연다(Blender MCP가 그 장면을 씀) ·
+ * 카드에 연 장면 한 줄 · 장면은 작품에 '장면 노드'로 함께 들어감 · 카드의 실행 취소 → 빈 작품 · 사이드카 사본 닫힘 · 시작 카드가 다시 보임 ·
+ * 카드가 떠 있는 동안 '저장하지 않은 작업' 복구 질문은 접혀 있다가 카드를 닫으면 다시(그사이 자동 저장되면 기존 규칙대로 '직전 작업'에서 되찾음).
+ * 등급: e2e-fake(진짜 앱 화면·검사·명령·Undo · 가짜 데스크톱: 모델 답·MCP 기록·사이드카 — 실제 Blender 아님 · 진짜 bpy는 integrations/tests/test_blender_close.py).
+ */
+import { expect, type Page } from '@playwright/test'
+import { test } from './fixtures.ts'
+import { installFakeBlend } from '../src/test/fake-blend-sidecar.ts'
+
+const ANSWER = { summary: '숨 쉬는 소리', steps: [
+  { add: 'audio', as: 'hum', label: 'e2e 낮은 숨' }, { connect: { from: '$hum.out', to: 'node-result.audio' } },
+], intent: [{ part: '낮은 숨', by: ['$hum'], behaves: 'changes' }] }
+
+async function fake(page: Page) {
+  await page.addInitScript(installFakeBlend, {})
+  await page.addInitScript((answer) => {
+    const w = globalThis as unknown as Record<string, unknown> & { creativeConnections: Record<string, unknown>; __fakeBlend: { log: { type: string }[] }; __order: string[] }
+    w.__order = []
+    const boundary = { route: 'subscription-cli', paidApi: 'blocked', network: 'cli-own-service', tools: 'mcp-own-only', writes: 'own-places' }
+    // 데스크톱 ai-mcp.cjs처럼: 부를 때 사이드카에 열린 장면이 있었으면 blender를 씀 — 그 순간을 기록
+    let sceneAtAsk = false
+    const opened = () => { const log = w.__fakeBlend.log; let o = false; for (const r of log) { if (r.type === 'open') o = true; if (r.type === 'close') o = false } return o }
+    Object.assign(w.creativeConnections, {
+      askLocalAI: () => Promise.reject(new Error('not in this test')),
+      aiModels: () => Promise.resolve({ status: 'ok', at: 0, models: [], ollama: { status: 'off', note: '' }, laya: { status: 'off', note: '' }, roles: { plan: { pick: 'auto', model: 'cli:claude', by: 'auto', why: '시험' } } }),
+      cancelLocalAI: () => Promise.resolve({ stopped: false }),
+      askLocalAIPlan: () => { sceneAtAsk = opened(); w.__order.push(`ask:${sceneAtAsk ? 'scene' : 'none'}`); return Promise.resolve({ model: 'cli:claude', boundary, content: JSON.stringify(answer) }) },
+      aiMcpLast: () => Promise.resolve(sceneAtAsk ? { used: true, servers: { blender: { ok: true, route: 'installed-mcp' } }, calls: 2, writes: { blender: 0, td: 0, max: 0 }, undone: false } : { used: false, why: '앱 안 Blender에 열린 3D 장면이 없어요' }),
+    })
+  }, ANSWER)
+}
+const blendLog = (page: Page) => page.evaluate(() => (globalThis as unknown as { __fakeBlend: { log: { type: string }[] } }).__fakeBlend.log.map((r) => r.type))
+
+test('AI-FIRST-SCENE-01 장면 없이 만들게 하기 → 예제 사본이 AI 부르기 전에 열림 · MCP 줄에 Blender · 카드 실행 취소 → 빈 작품·사본 닫힘·시작 카드 다시', async ({ page }) => {
+  await fake(page)
+  await page.goto('/')
+  await page.getByLabel('AI에게 만들게 할 작품').fill('낮게 숨 쉬는 소리')
+  await page.getByRole('button', { name: '만들게 하기' }).click()
+  const card = page.getByRole('region', { name: 'AI 짓기' })
+  await expect(card).toContainText('Claude가 지은 작품을 화면에 띄웠어요')
+  const order = await page.evaluate(() => (globalThis as unknown as { __order: string[] }).__order)
+  expect(order.length).toBeGreaterThan(0); expect(order.every((x) => x === 'ask:scene')).toBe(true) // 모든 부름 전에 장면이 열려 있었음
+  await expect(card.getByTestId('ai-build-scene')).toContainText('3D: tree 열음')
+  await expect(card.getByTestId('ai-mcp-line')).toContainText('MCP: 앱 안 Blender')
+  // 장면이 작품에 장면 노드로(실행 취소 한 칸에 함께) — 같은 사본을 다시 열지 않음(그사이 MCP로 고친 장면 보존)
+  const doc = () => page.evaluate(() => (globalThis as unknown as { __cwStore?: { getSnapshot(): { document: { composition: { nodeOrder: string[]; nodes: Record<string, { blend?: unknown }> } } } } }).__cwStore?.getSnapshot().document.composition)
+  const kinds = async () => { const c = await doc(); return c ? c.nodeOrder.map((id) => (c.nodes[id]!.blend ? 'blend' : 'other')) : null }
+  if (await doc()) expect(await kinds()).toContain('blend')
+  await expect.poll(async () => (await blendLog(page)).filter((t) => t === 'open').length).toBe(1)
+  await page.screenshot({ path: 'test-results/ai-first-scene-applied.png' })
+  await card.getByRole('button', { name: /실행 취소/ }).click()
+  await expect(card).toHaveCount(0)
+  await expect.poll(async () => (await blendLog(page)).at(-1)).toBe('close') // 빈 작품 = 빈 Blender
+  if (await doc()) expect(await kinds()).not.toContain('blend')
+  await expect(page.getByRole('region', { name: '시작' })).toBeVisible() // 시작 카드가 다시
+  await expect(page.getByLabel('AI에게 만들게 할 작품')).toBeVisible()
+})
+
+test('AI-FIRST-SCENE-01 짓기 카드가 떠 있는 동안 \'저장하지 않은 작업\' 복구 질문은 접힘 · 닫으면 다시', async ({ page }) => {
+  await fake(page)
+  // 지난번 저장 안 한 작업(자동 저장 기록)을 남겨 복구 질문이 뜨게
+  await page.goto('/')
+  await page.getByLabel('AI에게 만들게 할 작품').fill('낮게 숨 쉬는 소리')
+  await page.getByRole('button', { name: '만들게 하기' }).click()
+  const card = page.getByRole('region', { name: 'AI 짓기' })
+  await expect(card).toContainText('Claude가 지은 작품을 화면에 띄웠어요')
+  await card.getByRole('button', { name: '닫기' }).click()
+  await expect.poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem('cw.autosave.v1') ?? 'null') as { dirty: boolean } | null)?.dirty), { timeout: 8000 }).toBe(true) // 자동 저장이 '저장 안 함'으로 남음
+  await page.reload()
+  const recovery = page.getByRole('alertdialog', { name: '저장하지 않은 작업 복구' })
+  await expect(recovery).toBeVisible()
+  await page.getByLabel('AI에게 만들게 할 작품').fill('낮게 숨 쉬는 소리 다시')
+  await page.getByRole('button', { name: '만들게 하기' }).click()
+  await expect(card).toBeVisible()
+  await expect(recovery).toHaveCount(0) // 카드 위에 겹치지 않음
+  await expect(card).toContainText('Claude가 지은 작품을 화면에 띄웠어요')
+  await card.getByRole('button', { name: '닫기' }).click()
+  // 카드를 닫으면 다시 — 단, 그사이 새 작품이 자동 저장되면 기존 규칙(PROJECT-RECOVERY-01)대로 복구 작업은 '직전 작업'으로 옮겨져 거기서 되찾음(어느 쪽이든 잃지 않음)
+  await expect.poll(async () => (await recovery.isVisible()) || (await page.getByRole('button', { name: '직전 작업', exact: true }).isVisible())).toBe(true)
+})

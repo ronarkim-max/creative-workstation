@@ -1,0 +1,200 @@
+// AI-MCP-01(사용자 11-18 23:06 "항상 MCP를 사용하게 해") — AI 부름의 MCP 다리. 등급: 가짜 MCP 허브·가짜 사이드카·가짜 claude(진짜 프록시 프로세스·진짜 TCP·진짜 JSON-RPC).
+// 확인: ① Claude 부름에 이 부름만의 MCP 설정·그 도구만 허락·셸/파일 쓰기 막음 ② 프록시가 앱 다리로만 닿고 틀린 비밀은 거절 ③ 정책 — Blender는 설치한 MCP 길,
+// Max는 cwai_ 물체만 쓰기, TD는 읽기 + td_build(틀 코드, /cw_ai 안)만 · AI 코드 execute_code는 TD에 그대로 안 감 ④ 기록·되돌리기(TD → Max → Blender)
+// ⑤ 쓸 MCP가 없으면 이유를 남기고 지금 방식(plan 권한) ⑥ Codex는 MCP 없음(이유).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), net = require('node:net');
+
+const fake = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-fake-mcp-cli-'));
+const LOG = path.join(fake, 'log.json');
+// 가짜 claude: 받은 인자를 남기고, --mcp-config의 서버(진짜 프록시)를 띄워 JSON-RPC로 도구 목록·호출을 한 뒤 JSON 답
+const claudeSrc = `#!/usr/bin/env node
+const fs=require('fs'),cp=require('child_process');let s='';process.stdin.on('data',d=>s+=d).on('end',async()=>{
+const a=process.argv.slice(2);const log={args:a,prompt:s.slice(0,6000),calls:[]};const i=a.indexOf('--mcp-config');
+if(i>=0){const cfg=JSON.parse(fs.readFileSync(a[i+1],'utf8')).mcpServers.cw;const p=cp.spawn(cfg.command,cfg.args,{env:{...process.env,...cfg.env},stdio:['pipe','pipe','inherit']});
+let buf='',n=1;const wait=new Map();p.stdout.setEncoding('utf8');p.stdout.on('data',d=>{buf+=d;let k;while((k=buf.indexOf('\\n'))>=0){const m=JSON.parse(buf.slice(0,k));buf=buf.slice(k+1);const w=wait.get(m.id);if(w){wait.delete(m.id);w(m)}}});
+const rpc=(method,params)=>new Promise(r=>{const id=n++;wait.set(id,r);p.stdin.write(JSON.stringify({jsonrpc:'2.0',id,method,params})+'\\n')});
+await rpc('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'fake',version:'0'}});p.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\\n');
+const l=await rpc('tools/list',{});log.tools=l.result.tools.map(t=>t.name);
+for(const [name,args] of JSON.parse(process.env.CW_FAKE_CALLS||'[]')){const r=await rpc('tools/call',{name,arguments:args});log.calls.push({name,isError:r.result?r.result.isError:true,text:r.result?r.result.content[0].text:r.error.message})}
+p.stdin.end();}
+fs.writeFileSync(${JSON.stringify(LOG)},JSON.stringify(log));process.stdout.write(JSON.stringify({summary:'built',steps:[]}));});
+`;
+fs.writeFileSync(path.join(fake, 'claude'), claudeSrc, { mode: 0o755 });
+const bin = (n) => { if (process.platform !== 'win32') return path.join(fake, n); const cmd = path.join(fake, `${n}.cmd`); fs.writeFileSync(cmd, `@"${process.execPath}" "%~dp0${n}" %*\r\n`); return cmd; };
+process.env.CW_CLI_CLAUDE = bin('claude');
+const c = require('./connections.cjs');
+const { createAiMcp, tdBuildCode, tdUndoCode } = require('./ai-mcp.cjs');
+
+function fakeCar({ opened = 'scene.blend' } = {}) {
+  const seen = [];
+  let entries = [], next = 1, listening = false;
+  return {
+    seen,
+    status: () => ({ kind: 'embedded', state: 'ready', opened }),
+    internal: async (r) => {
+      seen.push(r);
+      if (r.action === 'start') { listening = true; return { ok: true, type: 'mcp', listening: true, port: r.port }; }
+      if (r.action === 'stop') { listening = false; return { ok: true, type: 'mcp', listening: false }; }
+      if (r.action === 'log') return { ok: true, type: 'mcp', entries, hash: 'h' };
+      if (r.action === 'revert') return entries.some((e) => e.id === r.entry) ? { ok: true, reverted: r.entry } : { ok: false, error: 'no entry' };
+      if (r.action === 'command') {
+        if (r.command.type === 'execute_code') { const id = next++; entries.push({ id, at: Date.now() / 1000 }); return { ok: true, answer: { status: 'success', result: { executed: true, entry: id, changed: true } } }; }
+        return { ok: true, answer: { status: 'success', result: { name: 'Scene', objects: [{ name: 'Branches' }] } } };
+      }
+      return { ok: false, error: 'x' };
+    },
+    get listening() { return listening; },
+    addEntry() { entries.push({ id: next++, at: Date.now() / 1000 }); },
+  };
+}
+function fakeHub({ blender = true, td = true, max = true } = {}) {
+  const seen = [];
+  const hub = async (body) => {
+    seen.push(body);
+    if (body.list) {
+      if (body.server === 'blender') return blender ? { ok: true, tools: ['get_scene_info', 'get_object_info', 'execute_blender_code', 'get_viewport_screenshot'] } : { ok: false, error: 'uv를 못 찾았어요' };
+      if (body.server === 'td') return td ? { ok: true, tools: ['get_td_info', 'list_nodes', 'execute_code', 'delete_node'], schemas: { list_nodes: { type: 'object', properties: { path: { type: 'string' } } } } } : { ok: false, error: 'no td' };
+      if (body.server === 'max') return max ? { ok: true, tools: ['get_objects_in_patch', 'add_max_object', 'connect_max_objects', 'set_number', 'remove_max_object', 'set_patch_lock'], schemas: {} } : { ok: false, error: 'no max' };
+    }
+    if (body.remove) return { ok: true, text: `removed ${body.remove.length} of ${body.remove.length} objects` };
+    if (body.server === 'blender') { car.addEntry(); return { ok: true, text: '{"executed": true}', isError: false }; }
+    return { ok: true, text: '{"success": true}', isError: false };
+  };
+  hub.seen = seen;
+  return hub;
+}
+let car;
+
+test('tdBuildCode: 선언형만 받고 /cw_ai 안 틀 코드 · 이상한 이름·값은 거절', () => {
+  const ok = tdBuildCode({ nodes: [{ type: 'noiseTOP', name: 'n1', params: { period: 2, mono: true } }, { type: 'nullTOP', name: 'out1' }], connect: [{ from: 'n1', to: 'out1' }] });
+  assert.ok(ok.code.includes("op('/cw_ai')") && ok.code.includes('json.loads('));
+  assert.deepEqual(ok.paths, ['/cw_ai/n1', '/cw_ai/out1']);
+  assert.ok(!ok.code.includes('noiseTOP\n'), '종류 이름은 JSON 안에만');
+  for (const bad of [{ nodes: [] }, { nodes: [{ type: 'os.system', name: 'a' }] }, { nodes: [{ type: 'noiseTOP', name: '../x' }] }, { nodes: [{ type: 'noiseTOP', name: 'a', params: { 'p\nx': 1 } }] },
+    { nodes: [{ type: 'noiseTOP', name: 'a', params: { p: 'a\nimport os' } }] }, { nodes: [{ type: 'noiseTOP', name: 'a' }, { type: 'noiseTOP', name: 'a' }] }]) assert.ok(tdBuildCode(bad).error, JSON.stringify(bad));
+  assert.ok(tdUndoCode(['/cw_ai/n1', '/project1/x']).includes('/cw_ai/n1'));
+  assert.ok(!tdUndoCode(['/cw_ai/n1', '/project1/x']).includes('/project1/x'), '/cw_ai 밖은 지우지 않음');
+});
+
+test('Claude 부름: MCP 설정·허락 도구·막은 도구 · 프록시로 정책 · 기록 · 되돌리기', async () => {
+  car = fakeCar(); const hub = fakeHub();
+  const ensured = [];
+  c.setAiMcp(createAiMcp({ hub, ensure: async (t) => { ensured.push(t); return { ok: true }; }, car, node: () => ({ command: process.execPath }) }));
+  process.env.CW_FAKE_CALLS = JSON.stringify([
+    ['blender_get_scene_info', {}],
+    ['blender_execute_code', { code: "import bpy\nbpy.ops.mesh.primitive_cube_add()" }],
+    ['max_add_max_object', { varname: 'osc1', text: 'cycle~ 220' }],
+    ['max_add_max_object', { varname: 'cwai_osc', text: 'cycle~ 220' }],
+    ['max_set_number', { varname: 'human_dial', value: 3 }],
+    ['max_set_number', { varname: 'cwai_osc', value: 3 }],
+    ['max_set_patch_lock', { lock: 0 }],
+    ['td_build', { nodes: [{ type: 'noiseTOP', name: 'n1' }] }],
+    ['td_execute_code', { code: 'op("/").destroy()' }],
+    ['td_list_nodes', { path: '/cw_ai' }],
+  ]);
+  try {
+    const r = await c.postLocalAI({ model: 'cli:claude', messages: [{ role: 'system', content: 'sys' }, { role: 'user', content: 'make it' }], format: { type: 'object' } });
+    assert.equal(JSON.parse(r.message.content).summary, 'built');
+    const log = JSON.parse(fs.readFileSync(LOG, 'utf8'));
+    const a = log.args;
+    assert.ok(a.includes('--strict-mcp-config') && a.includes('--mcp-config'));
+    assert.equal(a[a.indexOf('--permission-mode') + 1], 'default');
+    const allowed = a[a.indexOf('--allowedTools') + 1].split(',');
+    assert.ok(allowed.length > 3 && allowed.every((t) => t.startsWith('mcp__cw__')), '이 서버 도구만 허락');
+    assert.ok(allowed.includes('mcp__cw__max_add_max_object') && allowed.includes('mcp__cw__max_connect_max_objects'), 'AI-XBUILD-MUST-01: Max MCP 도구가 허락 목록에'); // 11-20 PC 9판 '도구 0번' 원인 찾기
+    assert.match(log.prompt, /must get something built in it/);
+    assert.ok(a[a.indexOf('--disallowedTools') + 1].split(',').includes('Bash'));
+    assert.match(log.prompt, /ALWAYS use them/);
+    // 도구 목록: 정책 — TD execute_code·delete_node, Max set_patch_lock은 목록에 없음
+    assert.ok(log.tools.includes('blender_execute_code') && log.tools.includes('td_build') && log.tools.includes('td_list_nodes') && log.tools.includes('max_add_max_object'));
+    assert.ok(!log.tools.includes('td_execute_code') && !log.tools.includes('td_delete_node') && !log.tools.includes('max_set_patch_lock'));
+    const by = Object.fromEntries(log.calls.map((x, i) => [i, x]));
+    assert.equal(by[0].isError, false);
+    assert.equal(by[1].isError, false);
+    assert.equal(by[2].isError, true); assert.match(by[2].text, /cwai_/);
+    assert.equal(by[3].isError, false);
+    assert.equal(by[4].isError, true); assert.match(by[4].text, /이번에 AI가 더한/);
+    assert.equal(by[5].isError, false);
+    assert.equal(by[6].isError, true);
+    assert.equal(by[7].isError, false);
+    assert.equal(by[8].isError, true);
+    assert.equal(by[9].isError, false);
+    // 허브로 간 것: Blender는 설치한 MCP(execute_blender_code), TD 쓰기는 틀 코드만
+    const sent = hub.seen.filter((b) => b.tool);
+    assert.ok(sent.some((b) => b.server === 'blender' && b.tool === 'execute_blender_code'));
+    const tdCode = sent.filter((b) => b.server === 'td' && b.tool === 'execute_code');
+    assert.equal(tdCode.length, 1); assert.ok(tdCode[0].args.code.includes("op('/cw_ai')"));
+    assert.ok(!sent.some((b) => b.args && String(b.args.code || '').includes('op("/").destroy()')), 'AI 코드는 TD에 안 감');
+    assert.ok(!sent.some((b) => b.server === 'max' && b.tool === 'set_number' && b.args.varname === 'human_dial'));
+    assert.deepEqual(ensured.sort(), ['max', 'td']);
+    // 부름이 끝나면 9876 닫음 · 기록
+    assert.equal(car.listening, false);
+    const last = c.aiMcpLast();
+    assert.equal(last.used, true); assert.equal(last.servers.blender.route, 'installed-mcp');
+    assert.deepEqual(last.writes, { blender: 1, max: 1, td: 1, pd: 0 }); // PD-LITE-01: pd 칸이 생김(이 시험엔 앱 안 Pd를 안 줌)
+    // 되돌리기: TD → Max → Blender
+    const u = await c.aiMcpUndo();
+    assert.ok(u.ok, u.detail);
+    const after = hub.seen.slice(-2);
+    assert.ok(after[0].server === 'td' && after[0].args.code.includes('/cw_ai/n1'));
+    assert.deepEqual(after[1].remove, ['cwai_osc']);
+    assert.ok(car.seen.some((r) => r.action === 'revert'));
+    assert.equal(c.aiMcpLast().undone, true);
+    assert.equal((await c.aiMcpUndo()).ok, false, '두 번 되돌리지 않음');
+  } finally { delete process.env.CW_FAKE_CALLS; c.setAiMcp(null); }
+});
+
+test('설치한 Blender MCP를 못 띄우면 같은 명령을 사이드카에 바로 · 이유 기록', async () => {
+  car = fakeCar(); const hub = fakeHub({ blender: false, td: false, max: false });
+  c.setAiMcp(createAiMcp({ hub, ensure: async () => ({ ok: false, detail: 'TouchDesigner가 앱에 이어져 있지 않아요' }), car, node: () => ({ command: process.execPath }) }));
+  process.env.CW_FAKE_CALLS = JSON.stringify([['blender_execute_code', { code: 'import bpy' }]]);
+  try {
+    await c.postLocalAI({ model: 'cli:claude', messages: [{ role: 'user', content: 'x' }], format: {} });
+    const log = JSON.parse(fs.readFileSync(LOG, 'utf8'));
+    assert.deepEqual(log.tools, ['blender_get_scene_info', 'blender_get_object_info', 'blender_execute_code']);
+    assert.equal(log.calls[0].isError, false);
+    assert.ok(car.seen.some((r) => r.action === 'command' && r.command.type === 'execute_code'));
+    const last = c.aiMcpLast();
+    assert.equal(last.servers.blender.route, 'direct'); assert.match(last.servers.blender.why, /Blender MCP를 못 띄웠어요/);
+    assert.match(last.servers.td.why, /이어져 있지 않아요/);
+  } finally { delete process.env.CW_FAKE_CALLS; c.setAiMcp(null); }
+});
+
+test('쓸 MCP가 없으면 이유를 남기고 지금 방식(plan) · 다리가 없으면도', async () => {
+  car = fakeCar({ opened: null });
+  c.setAiMcp(createAiMcp({ hub: null, ensure: null, car, node: () => ({ command: process.execPath }) }));
+  try {
+    await c.postLocalAI({ model: 'cli:claude', messages: [{ role: 'user', content: 'x' }], format: {} });
+    const a = JSON.parse(fs.readFileSync(LOG, 'utf8')).args;
+    assert.equal(a[a.indexOf('--permission-mode') + 1], 'plan'); assert.ok(!a.includes('--mcp-config'));
+    const last = c.aiMcpLast();
+    assert.equal(last.used, false); assert.match(last.why, /열린 3D 장면이 없어요/);
+  } finally { c.setAiMcp(null); }
+  await c.postLocalAI({ model: 'cli:claude', messages: [{ role: 'user', content: 'x' }], format: {} });
+  assert.match(c.aiMcpLast().why, /MCP 다리가 없어요/);
+});
+
+test('프록시 다리: 틀린 비밀은 거절', async () => {
+  car = fakeCar(); const hub = fakeHub({ td: false, max: false });
+  const m = createAiMcp({ hub, ensure: async () => ({ ok: false }), car, node: () => ({ command: process.execPath }) });
+  const p = await m.prepare();
+  assert.equal(p.used, true);
+  const port = Number(JSON.parse(fs.readFileSync(p.config, 'utf8')).mcpServers.cw.env.CW_AI_MCP_PORT);
+  const reply = await new Promise((res) => { const s = net.connect(port, '127.0.0.1'); let b = ''; s.on('data', (d) => { b += d; }); s.on('close', () => res(b)); s.write(JSON.stringify({ id: 1, token: 'nope', op: 'list' }) + '\n'); });
+  assert.match(reply, /허락되지 않은 연결/);
+  await p.finish();
+  await assert.rejects(new Promise((res, rej) => { const s = net.connect(port, '127.0.0.1'); s.on('connect', () => { s.destroy(); res(); }); s.on('error', rej); }), '끝난 뒤에는 다리가 닫힘');
+});
+
+test('사이드카 관리자: 화면은 mcp status·log·revert만 — start·stop·command(코드·포트)는 앱 본체만', () => {
+  const { vetRequest } = require('./blender-sidecar.cjs');
+  const g = { work: 'w', seq: 0 }, ctx = { lastOpen: null, written: new Set() }, ex = () => false;
+  for (const action of ['status', 'log', 'revert']) assert.ok(!vetRequest({ type: 'mcp', action, gen: g }, ctx, ex).error, action);
+  for (const action of ['start', 'stop', 'command']) {
+    assert.match(vetRequest({ type: 'mcp', action, gen: g }, ctx, ex).error, /앱 본체만/, action);
+    assert.ok(!vetRequest({ type: 'mcp', action, gen: g }, ctx, ex, { internal: true }).error, `${action} internal`);
+  }
+  assert.ok(vetRequest({ type: 'mcp', action: 'rm', gen: g }, ctx, ex, { internal: true }).error);
+});

@@ -16,10 +16,11 @@ import { transaction } from './editing.ts'
 import { resolveAIGroup, type AIGroupId } from './ai-groups.ts'
 import { routeContext, routeProposal } from './ai-routes.ts'
 import { AI_APPLY_SETTINGS, aiApplyMode, type AIApplySetting } from '../loop/ai-apply-policy.ts'
-import { planWithRepair, repairSummary } from '../loop/ai-plan.ts'
+import { planWithRepair, repairSummary, type PlanOutcome } from '../loop/ai-plan.ts'
 import { RetryOfferBar } from './ai-retry-offer.tsx'
 import { retryOfferFor, type RetryCli, type RetryOffer } from './ai-retry.ts'
 import { buildRequest, worldNow } from '../loop/ai-build.ts'
+import { fitLine } from '../loop/ai-graph-fit.ts'
 import { webglCompiler } from './webgl-compile.ts' // ① AI 짓기: 바깥 세계·코드 관찰·Live 읽기/보내기 제안
 import { firstPassingSignatures, planGroups } from '../loop/ai-invent.ts'
 import { AIPlanGroups, type PlanParts } from './ai-plan-groups.tsx'
@@ -27,6 +28,12 @@ import { aiRuns, attemptRows, type AIBoundary } from '../loop/ai-run-log.ts'
 import { AIPlanCard, AIRunLog } from './ai-plan-card.tsx'
 import { appNotice } from './app-notice.ts'
 import { aiName, ga, setAIModel, useAIName } from './ai-name.ts'
+import { aiBuild } from './ai-build-progress.ts' // AI-BUILD-SHOW-01: 첫 짓기 진행·멈추기·바로 띄우기
+import { AIBuildOverlay } from './ai-build-overlay.tsx'
+import { buildAILabel, firstBuildApply } from './ai-first-build.ts'
+import { firstBuildGraph, intentInstruction, intentObserver, intentParse, requestAllowsMock } from '../loop/ai-intent.ts'
+import { xReadyNow } from './ai-xbuild-run.ts'
+import { dropFirstScene, ensureFirstScene } from './ai-first-scene.ts'
 import { AIRouterPanel } from './ai-router-panel.tsx'
 import { AIModelsPanel } from './ai-models-panel.tsx'
 import { AICollabHost } from './ai-collab-host.tsx' // AI-COLLAB-01: 어디서든 같은 "AI와 함께" 창(문맥만 다름)
@@ -42,7 +49,7 @@ interface Props {
   /** CW-802: 법칙이 다른 후보 버전 만들기 */
   onLawVariants?: () => void
   /** 빈 작품에서 AI가 짓기 — 한 번만 쓰고 onAutoPlanTaken */
-  autoPlan?: { id: number; text: string } | null; onAutoPlanTaken?: () => void
+  autoPlan?: { id: number; text: string; /** 사람이 쓴 글(화면에 보임) */ request?: string } | null; onAutoPlanTaken?: () => void
 }
 export function WorkPanels({ store, original, experiment, selectedId, onExperiment, onError, aiRequest = null, onCloseAI, onLawVariants, autoPlan = null, onAutoPlanTaken }: Props) {
   const [pending, setPending] = useState<{ proposal: Proposal; target: DocumentStore; description: string; runId?: string | null; parts?: PlanParts } | null>(null)
@@ -124,30 +131,59 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
   }
   // CW-702: 구조 제안(노드 더하기·잇기·값). 답은 믿지 않는 입력 — ai-plan.ts가 검사·ID 생성, 틀리면 문제를 다시 주고 한 번 더(상한 2)
   const [retry, setRetry] = useState<RetryOffer | null>(null)
-  const proposePlan = async (override?: string, retryWith?: RetryCli, retryOf?: string) => {
+  const proposePlan = async (override?: string, retryWith?: RetryCli, retryOf?: string, first?: { request: string }) => {
     const bridge = window.creativeConnections, text = override ?? (context ? contextInstruction : instruction)
     if (!bridge?.askLocalAIPlan || aiBusy || busyRef.current || pending || !text.trim()) return
     busyRef.current = true
-    setAiBusy(true); setNotice(`${ga(aiName())} 구조 제안을 만들고 있습니다. 작품은 아직 바뀌지 않습니다.`)
+    // AI-BUILD-SHOW-01(사용자 11-18 21:58): 시작 화면 첫 짓기 — 보는 화면 한가운데 진행 · 멈추기 · 검사 통과한 답은 바로 띄움(그 밖의 제안은 지금처럼 검토)
+    let stopped = false, lastOk: Extract<PlanOutcome, { ok: true }> | null = null, tries = 0
+    const t1 = Date.now()
+    if (first) {
+      aiBuild.set({ status: 'running', ai: buildAILabel(null), attempt: 1, phase: 'scene', startedAt: t1, request: first.request, stopping: false })
+      aiBuild.markStart(store.getCommittedState().document)
+      aiBuild.onStop(() => { stopped = true; void bridge.cancelLocalAI?.().catch(() => undefined) })
+      void bridge.aiModels?.().then((st) => { if ('roles' in st) aiBuild.step({ ai: buildAILabel(st.roles.plan.model) }) }, () => undefined)
+    }
+    setAiBusy(true); setNotice(first ? `${ga(aiName())} 작품을 짓고 있어요 — 다 되면 바로 화면에 띄워요.` : `${ga(aiName())} 구조 제안을 만들고 있습니다. 작품은 아직 바뀌지 않습니다.`)
     try {
       const base = store.getCommittedState()
       // PK-12: 실제 증거 묶음(PCM·그림·상태·포트 힌트). 묶음을 못 만들어도 요청은 예전처럼(증거 없이) — 이유를 알림
       let evidence: EvidenceBundle | null = null, evidenceNote = ''
       if (sendEvidence) { try { evidence = aiEvidence.bundle(base.document, base.revision) } catch (e) { evidenceNote = `\n(증거 묶음을 못 만들어 빼고 보냄: ${e instanceof Error ? e.message : String(e)})` } }
-      const req = buildRequest(base, evidence, worldNow(), webglCompiler()), graph = req.graph
+      const focus = [...new Set([...(selectedId ? [selectedId] : []), ...(context ? context.targets.map((x) => x.nodeId) : [])])]
+      // AI-FIRST-SCENE-01: 앱 안 Blender에 열린 장면이 없으면 AI를 부르기 전에 예제 사본을 연다(Blender MCP·Blender 단계가 그 장면을 씀)
+      if (first) { const fs = await ensureFirstScene(); aiBuild.setScene(fs.text); aiBuild.step({ phase: 'asking' }) }
+      const req = buildRequest(base, evidence, worldNow(), webglCompiler(), focus, first ? xReadyNow() : undefined, first?.request), fitNote = fitLine(req.fit)
+      // AI-INTENT-01(사용자 11-18 22:57 "그냥 MOCK를 띄우잖아"): 첫 짓기 — 시연용 노드 빼고, 요청 부분 → 노드 대응표를 받아 돌려 보고 확인
+      const graph = first ? firstBuildGraph(req.graph, first.request) : req.graph, ask = first ? `${text}\n${intentInstruction(requestAllowsMock(first.request))}${req.must ? `\n${req.must}` : ''}` : text
+      const parse = first ? intentParse(req.parse, first.request) : req.parse, observe = first ? intentObserver(base, req.observe, (rows) => aiBuild.setRows(rows)) : req.observe
+      if (fitNote) evidenceNote += `\n(${fitNote})`
       let model: string | null = null, boundary: AIBoundary | null = null
       const t0 = Date.now()
-      const r = await planWithRepair(async (feedback) => { const a = await bridge.askLocalAIPlan!({ instruction: text, graph, feedback, ...(retryWith ? { retryWith } : {}) }); model = a.model; boundary = a.boundary ?? null; return a.content }, base, 3, undefined, req.observe, localAIError, req.parse)
+      const r = await planWithRepair(async (feedback) => {
+        if (stopped) throw new Error('AI 부르기를 사람이 멈췄어요')
+        tries++; if (first) aiBuild.step({ attempt: tries, phase: feedback ? 'repairing' : 'asking' })
+        const a = await bridge.askLocalAIPlan!({ instruction: ask, graph, feedback, ...(retryWith ? { retryWith } : {}) }); model = a.model; boundary = a.boundary ?? null
+        if (first) req.noteMcp((await bridge.aiMcpLast?.().catch(() => null))?.writes) // AI-XBUILD-MUST-01: MCP로 실제로 지은 앱은 짓기 단계 없이도 됨
+        if (first) aiBuild.step({ ai: buildAILabel(a.model), phase: 'checking' })
+        if (stopped) throw new Error('AI 부르기를 사람이 멈췄어요')
+        return a.content
+      }, base, 3, undefined, first ? (o) => { lastOk = o; aiBuild.step({ phase: 'observing' }); return observe(o) } : observe, localAIError, parse)
       // CW-706 run manifest: 한 요청 = 한 줄(모델·경계·부름·시도·멈춘 이유·시간). 토큰은 다리가 모름
       const runId = aiRuns.add({ at: t0, kind: 'plan', instruction: text, model, boundary, calls: r.calls, attempts: attemptRows(r.attempts), stop: r.stop, ms: Date.now() - t0, baseRevision: base.revision, writeKeys: r.outcome.ok ? r.outcome.proposal.writeKeys.length : 0, fate: r.outcome.ok ? 'in-review' : 'no-proposal', ...(retryOf ? { retryOf } : {}) })
       if (!mounted.current) return
+      if (first) { aiBuild.onStop(null); firstBuildApply({ store, r, lastOk, stopped, model, ms: Date.now() - t1, runId, setNotice }); return }
       setRetry(r.outcome.ok ? null : retryOfferFor(r.stop, model, text, runId))
       const report = repairSummary(r)
       if (!r.outcome.ok) { const m = `AI 구조 제안을 쓸 수 없어요(${r.calls}번 시도): ${r.outcome.problems.slice(0, 4).join(' · ')}\n${report.join('\n')}${evidenceNote}`; setNotice(m); onError(m.split('\n')[0]!); return }
       const last = r.attempts[r.attempts.length - 1], seen = last?.observations?.length ? `\n돌려 본 결과(근사): ${last.observations.slice(0, 4).join(' · ')}` : '', left = last?.problems.length ? `\n남은 문제: ${last.problems.join(' · ')}` : ''
       const extra = report.slice(1).filter((x) => /^AI가/.test(x)), sent = evidence ? `\nAI가 본 증거: ${evidenceLines(evidence).join(' · ')}` : ''
       decide(r.outcome.proposal, `AI 구조 제안 · ${r.outcome.summary}${r.calls > 1 ? ` (고쳐서 ${r.calls}번째에 됨)` : ''}${seen}${left}${extra.length ? `\n${extra.join('\n')}` : ''}${sent}${evidenceNote}`, runId, { base, outcome: r.outcome, groups: planGroups(r.outcome, base, r.calls > 1 ? firstPassingSignatures(r.attempts, base) : null), sends: 'sends' in r.outcome ? (r.outcome.sends as PlanParts['sends']) : [] })
-    } catch (error) { if (mounted.current) { const message = localAIError(error); setNotice(message); onError(message) } }
+    } catch (error) {
+      const message = localAIError(error)
+      if (first) { aiBuild.onStop(null); void dropFirstScene(); aiBuild.set({ status: 'failed', ai: buildAILabel(null), calls: tries, ms: Date.now() - t1, reason: message, stopped }) }
+      if (mounted.current) { setNotice(message); onError(message) }
+    }
     finally { busyRef.current = false; if (mounted.current) setAiBusy(false) }
   }
   // 빈 작품에서 AI가 짓기(App의 시작 카드) — 새 작품으로 바뀐 뒤 한 번만. 같은 구조 제안 경로(검사·돌려 봄·검토)
@@ -155,7 +191,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
   useEffect(() => {
     if (!autoPlan || tookPlan.current === autoPlan.id) return
     tookPlan.current = autoPlan.id; onAutoPlanTaken?.()
-    void proposePlan(autoPlan.text)
+    void proposePlan(autoPlan.text, undefined, undefined, { request: autoPlan.request ?? autoPlan.text })
   })
   // COMBINE-01: 로컬 AI가 TD 채널 → Blender 값 잇기를 제안(번호로만 답함, 검토 후 적용·실행 취소)
   useSyncExternalStore(structureStores.td.subscribe, structureStores.td.get)
@@ -221,7 +257,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     <label className="ai-apply-setting">AI 적용<select aria-label="AI 적용 방식" value={applySetting} onChange={(e) => { const v = e.target.value as AIApplySetting; setApplySetting(v); writeApplySetting(v) }}>{Object.entries(AI_APPLY_SETTINGS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></label>
     {!window.creativeConnections && <p className="muted">실제 AI 연결은 독립 실행 프로그램에서 사용합니다.</p>}
   </>
-  const reviewBody = !pending ? <><p>{notice || '제안을 만들면 변경 내용을 여기서 검토할 수 있습니다.'}</p>{waiting && <button onClick={() => waiting.cancel()}>예약 취소</button>}<AIRunLog /></> : <>
+  const reviewBody = !pending ? <><p>{notice || 'AI 제안이 여기 떠요'}</p>{waiting && <button onClick={() => waiting.cancel()}>예약 취소</button>}<AIRunLog /></> : <>
     <p>{pending.description}</p><small>기준 수정 {pending.proposal.baseRevision} · 쓰기 범위 {pending.proposal.scope.length}개</small>
     <AIPlanCard proposal={pending.proposal} target={pending.target} runId={pending.runId} />
     {pending.parts && <AIPlanGroups key={pending.proposal.transaction.id} parts={pending.parts} onError={onError} onPick={(proposal, note) => setPending({ ...pending, proposal, parts: { ...pending.parts!, groups: [] }, description: `${pending.description}\n${note}` })} />}
@@ -231,7 +267,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     {review?.status === 'failed' && <p className="conflict">{review.error.message}</p>}
     {review?.status === 'deferred' && <p>조절이 끝난 뒤 적용할 수 있습니다.</p>}
     <button onClick={() => { aiRuns.mark(pending.runId, 'discarded', '거부'); setPending(null); setNotice('제안을 거부했습니다. 문서는 바뀌지 않았습니다.') }}>거부</button><AIRunLog /></>
-  return <section className="work-panels" aria-label="모의 AI와 실험"><AICollabHost store={store} />
+  return <section className="work-panels" aria-label="모의 AI와 실험"><AICollabHost store={store} /><AIBuildOverlay store={store} />
     <FreePanel id="ai" title="AI 요청"><div><h2>AI 제안</h2><LocalModelPicker /><AIModelsPanel />
       {context ? <p className="muted">문맥 AI 대화상자가 열려 있습니다. 요청과 검토는 대화상자에서 진행합니다.</p> : aiControls}
       <details><summary>모의 제안 시험</summary><button disabled={aiBusy || !!pending} onClick={propose}>선택 대상에 제안 만들기</button><p className="muted">실제 AI 아님 · 선택이 없으면 Mapper를 사용합니다.</p></details></div></FreePanel>
@@ -277,7 +313,7 @@ export function LocalModelPicker() {
     }).catch((e: unknown) => { if (alive) setNote(`AI 목록을 못 읽음: ${e instanceof Error ? e.message : String(e)}`) })
     return () => { alive = false }
   }, [c])
-  if (!c?.localModels) return <p className="muted">로컬 qwen3:4b-instruct · 적용 전 검토 · 초기 연결 모델</p>
+  if (!c?.localModels) return <p className="muted" title="로컬 qwen3:4b-instruct · 적용 전 검토 · 초기 연결 모델">qwen3:4b · 검토 후 적용</p>
   const gb = (n: number | null) => (n ? ` · ${(n / 1e9).toFixed(1)}GB` : '')
   return <p className="muted local-model">AI <select aria-label="로컬 AI 모델" value={chosen} onChange={(e) => {
     const model = e.target.value

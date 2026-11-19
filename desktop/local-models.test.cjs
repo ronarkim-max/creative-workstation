@@ -71,3 +71,23 @@ test('생각하는 모델은 생각을 낮추고 몫을 더 줌(11-16 사용자 
   assert.deepEqual(thinkingOptions('qwen3:4b-instruct', 1024), { options: { temperature: 0, num_predict: 1024 } });
   assert.deepEqual(thinkingOptions('qwen2.5-coder:7b', 2048), { options: { temperature: 0, num_predict: 2048 } });
 });
+
+test('AI-BUILD-STOP-01: 도는 부름을 사람이 멈춤 → 그 부름은 "멈췄어요"로 끝나고 다음 부름은 바로 감 · 도는 게 없으면 멈출 것 없음', async () => {
+  let hold = true;
+  const srv = http.createServer((req, res) => {
+    if (req.url === '/api/tags') { res.end(JSON.stringify({ models: [{ name: 'qwen3:4b-instruct', size: 2.5e9 }] })); return }
+    req.resume(); if (!hold) res.end(JSON.stringify({ message: { content: '{"summary":"뒤","steps":[]}' } })) // hold: 답하지 않음(오래 걸리는 모델)
+  });
+  await new Promise((r) => srv.listen(11434, '127.0.0.1', r));
+  try {
+    assert.deepEqual(c.cancelLocalAI(), { status: 'off', stopped: false });
+    await c.setLocalModel({ model: 'qwen3:4b-instruct' });
+    const p = c.askLocalAIPlan({ instruction: '오래', graph: { nodes: [] }, feedback: null });
+    await new Promise((r) => setTimeout(r, 150));
+    assert.deepEqual(c.cancelLocalAI(), { status: 'stopped', stopped: true });
+    await assert.rejects(p, (e) => e.message === c.STOPPED_TEXT);
+    hold = false;
+    const r = await c.askLocalAIPlan({ instruction: '다음', graph: { nodes: [] }, feedback: null }); // 멈춘 뒤 바쁨 표시가 풀림
+    assert.match(r.content, /뒤/);
+  } finally { srv.close(); }
+});

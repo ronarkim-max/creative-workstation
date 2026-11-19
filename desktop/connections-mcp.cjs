@@ -17,6 +17,16 @@ const MCP_TARGETS = Object.freeze({
   max: { name: 'Max', bridge: () => maxBridge, server: 'max', steps: true },
   td: { name: 'TouchDesigner', bridge: () => tdPicture, server: 'td', tool: mcpHubModule.TD_CODE_TOOL.tool, arg: mcpHubModule.TD_CODE_TOOL.arg },
 });
+/**
+ * 다리가 안 붙었을 때 사람이 할 일 한 줄(11-19 PC 실측: Max가 켜져 있고 다른 패치가 열려 있는데 "Max 켜기"라고만 나와 무엇을 열지 몰랐음).
+ * Max 다리는 integrations\live-max\creative_workstation_bridge.maxpat(앱의 'Max 켜기'가 이 패치를 엶 — 켜진 Max에도 열림). 그 패치가 Max 안 MCP도 켠다.
+ */
+function notConnected(t) {
+  if (t.server !== 'max') return `${t.name} 다리 안 붙음 — ${t.name} 켜기`;
+  const dir = mcpHubModule.integrationsDir();
+  const patch = dir ? require('node:path').join(dir, 'live-max', 'creative_workstation_bridge.maxpat') : 'integrations\\live-max\\creative_workstation_bridge.maxpat';
+  return `Max 다리 안 붙음 — 'Max 켜기' 또는 Max에서 ${patch} 열기`;
+}
 /** 앱에 들어 있는 짓기 파일 하나를 그 프로그램의 MCP로 실행. 렌더러는 이름만 고른다(코드를 보내지 못함). */
 async function mcpBuild(input) {
   exactKeys(input, Object.hasOwn(input ?? {}, 'opId') ? ['build', 'opId'] : ['build'], 'MCP build');
@@ -33,7 +43,7 @@ async function mcpBuild(input) {
   const t = MCP_TARGETS[b.target];
   if (!t) return { status: 'rejected', detail: `${b.target} MCP는 아직 이어지지 않았어요` };
   const on = await t.bridge().request({ v: 1, mcp: 'start' }, 8000);
-  if (on.status === 'not-connected') return { status: 'rejected', detail: `${t.name}가 앱에 이어져 있지 않아요(${t.name} 켜기)` };
+  if (on.status === 'not-connected') return { status: 'rejected', detail: notConnected(t) };
   const started = Date.now();
   if (t.steps) return mcpBuildSteps(t, code, on, started, input.build, op);
   const pic = t.picture ? t.bridge() : null, before = pic ? pic.health() : null;
@@ -163,7 +173,7 @@ async function mcpUndo(input) {
   if (!t || !dir) return { status: 'rejected', detail: '되돌릴 길이 없어요' };
   const fs = require('node:fs'), path = require('node:path');
   const on = await t.bridge().request({ v: 1, mcp: 'start' }, 8000);
-  if (on.status === 'not-connected') return { status: 'rejected', detail: `${t.name}가 앱에 이어져 있지 않아요` };
+  if (on.status === 'not-connected') return { status: 'rejected', detail: notConnected(t) };
   const started = Date.now();
   let r;
   if (t.steps) {
@@ -195,6 +205,69 @@ async function mcpBuildSteps(t, text, on, started, build, op = {}) {
   if (r.ok) return { status: 'applied', detail: `물체·선 ${r.done}단계 지음\n${String(r.text || '').slice(0, 3000)}`, ms, build };
   return { status: 'rejected', detail: `${r.done ?? 0}단계까지 지음 · ${String(r.error || '').slice(0, 3000)}`, ms, build };
 }
+// ---- AI-XBUILD-01: AI 짓기의 TD·Max 부분 — 선언형 목록을 여기서 다시 검사해 고정 틀(mcp-ai-build.cjs)로 바꿔 MCP로 ----
+const aiBuild = require('./mcp-ai-build.cjs');
+/** {target:'td'|'max', tag, spec} — spec은 선언형 목록뿐(코드 아님). 짓는 곳은 우리 /cw_ai_<tag>·ai_<tag>_ 물체뿐 */
+async function mcpBuildAI(input) {
+  exactKeys(input, Object.hasOwn(input ?? {}, 'opId') ? ['target', 'tag', 'spec', 'opId'] : ['target', 'tag', 'spec'], 'MCP AI build');
+  if (input.target !== 'td' && input.target !== 'max') throw new TypeError('target must be td or max');
+  if (typeof input.tag !== 'string' || !aiBuild.TAG.test(input.tag)) throw new TypeError('tag');
+  if (Object.hasOwn(input, 'opId') && (typeof input.opId !== 'string' || !/^[\w|#:.>\-/ ]{1,200}$/.test(input.opId))) throw new TypeError('opId must be a short id');
+  const op = input.opId ? { opId: input.opId } : {}, t = MCP_TARGETS[input.target];
+  // 다시 검사(렌더러를 믿지 않음) — 틀이 받는 것은 이 깨끗한 사본뿐
+  const td = input.target === 'td' ? aiBuild.validTdBuild(input.spec) : null, max = input.target === 'max' ? aiBuild.maxBuildPlan(input.tag, input.spec) : null;
+  const on = await t.bridge().request({ v: 1, mcp: 'start' }, 8000);
+  if (on.status === 'not-connected') return { status: 'rejected', detail: notConnected(t), mcp: 'no-bridge' };
+  const started = Date.now();
+  if (max) {
+    if (on.status === 'applied' && !/left as it was/.test(String(on.detail || ''))) await new Promise((r) => setTimeout(r, 2500));
+    const r = await theHub().request({ server: 'max', steps: max.steps, timeout: 30, ...op }, 600000);
+    const ms = Date.now() - started;
+    if (r.ok && !r.isError) return { status: 'applied', detail: `Max MCP로 물체 ${max.varnames.length}개·선을 지었어요`, ms, varnames: max.varnames };
+    if (r.unknown) return { status: 'unknown', detail: String(r.error || '').slice(0, 2000), ms, varnames: max.varnames };
+    return { status: 'rejected', detail: `Max MCP: ${String(r.error || r.text || '').slice(0, 2000)}${on.status !== 'applied' ? ` · MCP 켜기: ${on.status} ${on.detail || ''}` : ''}`, ms, varnames: max.varnames };
+  }
+  const r = await theHub().request({ server: 'td', tool: t.tool, args: { [t.arg]: aiBuild.tdBuildCode(input.tag, td) }, timeout: 120, ...op }, 300000);
+  const ms = Date.now() - started;
+  if (r.ok && !r.isError) return { status: 'applied', detail: String(r.text || '').slice(0, 2000), ms };
+  if (r.unknown) return { status: 'unknown', detail: String(r.error || '').slice(0, 2000), ms };
+  return { status: 'rejected', detail: `TD MCP: ${String(r.error || r.text || '').slice(0, 2000)}${on.status !== 'applied' ? ` · MCP 켜기: ${on.status} ${on.detail || ''}` : ''}`, ms };
+}
+/** 되돌리기: TD = 우리 /cw_ai_<tag>만 지우고 out_picture 전 입력으로 · Max = ai_<tag>_ 이름 물체만 지움 */
+async function mcpUndoAI(input) {
+  exactKeys(input, Object.hasOwn(input ?? {}, 'varnames') ? ['target', 'tag', 'varnames'] : ['target', 'tag'], 'MCP AI undo');
+  if (input.target !== 'td' && input.target !== 'max') throw new TypeError('target must be td or max');
+  if (typeof input.tag !== 'string' || !aiBuild.TAG.test(input.tag)) throw new TypeError('tag');
+  const t = MCP_TARGETS[input.target];
+  const on = await t.bridge().request({ v: 1, mcp: 'start' }, 8000);
+  if (on.status === 'not-connected') return { status: 'rejected', detail: notConnected(t) };
+  let r;
+  if (input.target === 'max') {
+    const names = (Array.isArray(input.varnames) ? input.varnames : []).filter((v) => typeof v === 'string' && v.startsWith(`ai_${input.tag}_`) && /^[\w]{1,64}$/.test(v)).slice(0, 60);
+    if (!names.length) return { status: 'rejected', detail: '지울 우리 물체 이름이 없어요' };
+    r = await theHub().request({ server: 'max', remove: names, timeout: 30 }, 300000);
+  } else {
+    r = await theHub().request({ server: 'td', tool: t.tool, args: { [t.arg]: aiBuild.tdUndoCode(input.tag) }, timeout: 60 }, 120000);
+  }
+  if (r.ok && !r.isError) return { status: 'applied', detail: String(r.text || '').slice(0, 1000) };
+  if (r.unknown) return { status: 'unknown', detail: String(r.error || '').slice(0, 1000) };
+  return { status: 'rejected', detail: String(r.error || r.text || '').slice(0, 1000) };
+}
+/** MCP 준비 상태(정직하게): 허브 · uv · 서버 폴더 · 각 앱 다리 연결 */
+function mcpReady(a) {
+  if (a !== undefined) throw new TypeError('mcpReady은 받는 값이 없어요'); // CW-207 신뢰 경계: 엉뚱한 값은 모양 오류로
+  const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
+  const maxDir = process.env.CW_MAX_MCP_DIR || path.join(os.homedir(), 'Documents', 'Creative-Workstation', 'mcp', 'maxmsp-mcp');
+  const health = (b) => { try { return b().health(); } catch { return null; } };
+  const linked = (h) => (h && typeof h.state === 'string' ? h.state !== 'disconnected' : null); // null = 이 다리는 상태를 알려 주지 않음(모름)
+  return {
+    status: mcpHub && mcpHub.status().running ? 'ok' : 'off', // CW-207: 모든 IPC 답에 상태(허브가 안 떴으면 off)
+    hub: mcpHub ? mcpHub.status() : { running: false, ready: false, lastError: '', notice: '' },
+    uv: !!mcpHubModule.findUv(), integrations: !!mcpHubModule.integrationsDir(),
+    servers: { blender: fs.existsSync(mcpHubModule.blenderServerDir()), max: fs.existsSync(maxDir), td: 'TD 안(TDMCP — TD가 이어져야 켬)' },
+    apps: { td: linked(health(MCP_TARGETS.td.bridge)), max: linked(health(MCP_TARGETS.max.bridge)) },
+  };
+}
 function mcpStatus() {
   return { status: mcpHub && mcpHub.status().running ? 'running' : 'off', hub: mcpHub ? mcpHub.status() : { running: false, ready: false, lastError: '', notice: '' },
     builds: Object.entries(mcpHubModule.BUILDS).map(([id, b]) => ({ id, target: b.target, label: b.label })) };
@@ -204,4 +277,13 @@ function stopMcp() {
   for (const t of Object.values(MCP_TARGETS)) { try { t.bridge().command({ v: 1, mcp: 'stop' }); } catch { /* not connected */ } }
 }
 
-module.exports = { mcpBuild, mcpUndo, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze };
+// AI-MCP-01: AI 부름의 MCP 다리(desktop/ai-mcp.cjs)가 같은 허브와 같은 '그 프로그램 안 MCP 켜기'를 씀 — 정책은 ai-mcp.cjs가
+const hubRequest = (body, ms) => theHub().request(body, ms);
+async function mcpEnsure(target) {
+  const t = MCP_TARGETS[target];
+  if (!t) return { ok: false, detail: `${target} MCP는 아직 이어지지 않았어요` };
+  const on = await t.bridge().request({ v: 1, mcp: 'start' }, 8000);
+  if (on.status === 'not-connected') return { ok: false, detail: notConnected(t) };
+  return { ok: true };
+}
+module.exports = { hubRequest, mcpEnsure, mcpBuild, mcpUndo, mcpBuildAI, mcpUndoAI, mcpReady, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze };

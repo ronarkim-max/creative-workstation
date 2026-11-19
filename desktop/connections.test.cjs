@@ -17,7 +17,8 @@ function fakeAI(proposal,{status=200,raw=false}={}) {
       if(status===200){res.emit('data',Buffer.from(raw?proposal:JSON.stringify({message:{content:JSON.stringify(proposal)}})));res.emit('end');}
     });};return req;
   }};
-  const context={module:{exports:{}},require:name=>name==='node:http'?http:require(name),Buffer,setTimeout,clearTimeout,console};
+  // 이 기계에 Claude·Codex CLI가 깔려 있어도 같은 결과가 나오게(기본 모델은 CLI가 있으면 Claude — AI-DEFAULT-CLAUDE): 없는 절대 경로로 CLI 없음을 고정
+  const context={module:{exports:{}},require:name=>name==='node:http'?http:require(name),Buffer,setTimeout,clearTimeout,console,process:{env:{CW_CLI_CLAUDE:'/nonexistent/cw-test/claude',CW_CLI_CODEX:'/nonexistent/cw-test/codex'},platform:'linux'}};
   vm.runInNewContext(fs.readFileSync(require.resolve('./connections.cjs'),'utf8'),context);
   return {api:context.module.exports,observed:()=>({sent,destination,destroyed})};
 }
@@ -85,7 +86,8 @@ test('motion stream: own address and range, touchdesigner only, really sends to 
   rx.close();adapters.closeMotionStream();
 });
 test('signal stream (3단계): 채널마다 자기 주소·범위, 모르는 채널·범위 밖·빈 요청 거절, loopback 7401로 한 통씩',async()=>{
-  for(const bad of [{target:'max',values:{wind:0.5}},{target:'touchdesigner',values:{}},{target:'touchdesigner',values:{nope:1}},{target:'touchdesigner',values:{wind:2.5}},{target:'touchdesigner',values:{hesitate:-1}},{target:'touchdesigner',values:{motion:17}},{target:'touchdesigner',values:{sound:20.5}},{target:'touchdesigner',values:{wind:0.5},host:'x'},{target:'touchdesigner',values:[0.5]}])await assert.rejects(adapters.streamSignals(bad));
+  // AI-XBUILD-01(be8e236)부터 'max'는 허락된 대상(같은 신호를 7405로) — 모르는 대상은 여전히 거절
+  for(const bad of [{target:'blender',values:{wind:0.5}},{target:'__proto__',values:{wind:0.5}},{target:'touchdesigner',values:{}},{target:'touchdesigner',values:{nope:1}},{target:'touchdesigner',values:{wind:2.5}},{target:'touchdesigner',values:{hesitate:-1}},{target:'touchdesigner',values:{motion:17}},{target:'touchdesigner',values:{sound:20.5}},{target:'touchdesigner',values:{wind:0.5},host:'x'},{target:'touchdesigner',values:[0.5]}])await assert.rejects(adapters.streamSignals(bad));
   const dgram=require('node:dgram'),rx=dgram.createSocket('udp4');
   let bound=true;
   await new Promise((ok,fail)=>{rx.once('error',fail);rx.bind(7401,'127.0.0.1',ok);}).catch(()=>{bound=false;});

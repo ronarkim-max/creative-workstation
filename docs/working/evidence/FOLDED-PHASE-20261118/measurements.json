@@ -1,0 +1,209 @@
+{
+  "transfer": {
+    "input": "Phase",
+    "source": "((sin((x * 6.2831854820251465)) * 0.6200000047683716) + (sin(((x * 6.2831854820251465) * 3)) * 0.3100000023841858))",
+    "steps": [
+      "Turn",
+      "Fundamental",
+      "Body",
+      "Triple",
+      "Third harmonic",
+      "Edge",
+      "Folded sum"
+    ],
+    "blenderPositions": 256,
+    "maxPcmError": 4.544854164123535e-7,
+    "maxChannelError": 0,
+    "frames": 192,
+    "structuralComparison": {
+      "compared": [
+        "native GN graph from read scene",
+        "parsed saved sound expression before its volume envelope",
+        "parsed saved picture expression"
+      ],
+      "normalizedInput": "phase",
+      "commonOperatorTree": [
+        "+",
+        [
+          "*",
+          [
+            "sin",
+            [
+              "*",
+              "phase",
+              6.2831854820251465
+            ]
+          ],
+          0.6200000047683716
+        ],
+        [
+          "*",
+          [
+            "sin",
+            [
+              "*",
+              [
+                "*",
+                "phase",
+                6.2831854820251465
+              ],
+              3
+            ]
+          ],
+          0.3100000023841858
+        ]
+      ],
+      "sharedNodesExpanded": true,
+      "equal": true
+    }
+  },
+  "twoRenders": {
+    "frames": 192,
+    "samplesPerChannel": 384000,
+    "rate": 48000,
+    "maxChannelError": 0,
+    "pcmCorrelation": 0.9999999999659919,
+    "maxPcmError": 0.000030517578125,
+    "rmsDirect": 0.0654116166499348,
+    "rmsRenat": 0.06541161615401916
+  },
+  "connections": {
+    "metrics": {
+      "rate-of-change": {
+        "values": [
+          4,
+          -4,
+          0,
+          4,
+          -4
+        ],
+        "areas": [
+          3.407122,
+          0.4902,
+          1.620528,
+          3.407122,
+          0.4902
+        ]
+      },
+      "accumulation": {
+        "values": [
+          1,
+          1,
+          1,
+          2,
+          2
+        ],
+        "areas": [
+          0.973321,
+          0.973321,
+          0.973321,
+          1.620528,
+          1.620528
+        ]
+      },
+      "period": {
+        "values": [
+          1,
+          1,
+          1,
+          0.75,
+          0.75
+        ],
+        "areas": [
+          1.620528,
+          1.620528,
+          1.620528,
+          1.276395,
+          1.276395
+        ]
+      },
+      "density": {
+        "values": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "areas": [
+          1.620528,
+          1.620528,
+          1.620528,
+          1.620528,
+          1.620528
+        ]
+      }
+    },
+    "seededRepeat": [
+      0.4902,
+      0.4902,
+      1.946168,
+      3.407122,
+      0.4902,
+      0.4902,
+      1.946168,
+      0.4902,
+      3.407122,
+      1.946168,
+      1.946168,
+      3.407122,
+      3.407122,
+      1.946168,
+      0.4902,
+      0.4902
+    ],
+    "externalInputs": [
+      [
+        0,
+        0.25,
+        0.75
+      ],
+      [
+        1,
+        0.25,
+        0.75
+      ]
+    ],
+    "externalAreas": [
+      [
+        0.4902,
+        0.973321,
+        2.431825
+      ],
+      [
+        3.407122,
+        0.973321,
+        2.431825
+      ]
+    ]
+  },
+  "assembly": {
+    "ms:scalar": {
+      "candidate": true,
+      "factor": 0.001,
+      "refused": null
+    },
+    "Hz:scalar": {
+      "candidate": false,
+      "refused": "이을 수 없어요: asm-audit-o0 · 물리 단위가 달라요"
+    },
+    "s:vec3": {
+      "candidate": false,
+      "refused": "이을 수 없어요: asm-audit-o0 · 값 형태가 달라요"
+    }
+  },
+  "renderConditions": {
+    "title": "접힌 파동 (Folded Phase)",
+    "durationSeconds": 8,
+    "framesPerSecond": 24,
+    "nativePictureSize": [
+      64,
+      36
+    ],
+    "nativeAudioRate": 48000,
+    "direct": "Blender 4.3.2 evaluated mesh positions, sampled at 256 phases, drive picture pixels and PCM. FFmpeg packages the result.",
+    "renat": "New empty composition, extracted scalar expression on one audio and one picture node, both connected to Result. Serialized, parsed and exported as a self-contained HTML file by expressionFilm.",
+    "offlineVerification": "Reran work creation and export under Linux syscall filtering denying socket, socketpair and connect; no model process launched.",
+    "comparison": "Before H.264/AAC encoding, compared every RGBA byte and PCM frame. No listener/viewer preference or authoring time measured."
+  }
+}

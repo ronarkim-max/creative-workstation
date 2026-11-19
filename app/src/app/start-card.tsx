@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { testScenesOn } from './test-scenes.ts'
 
 /** 처음 켜면 보이는 시작 카드: 구조부터 랜덤 생성 / 추천(규칙 기반, 실제 AI 아님) / 다시 굴리기 / 일부만 다시. */
-export function StartCard({ blank = false, candidate, workName, parts, onRandom, onRecommend, onReroll, onExample, onSimExample, onFirstArtwork, onAINew, aiName, onFour, onTree, onClose }: {
+export function StartCard({ blank = false, candidate, workName, parts, onRandom, onRecommend, onReroll, onExample, onSimExample, onFirstArtwork, onAINew, aiName, onFour, onTree, onBlendExample, blendWhy, onClose }: {
   /** 아직 아무것도 시작하지 않음: 가운데에 요청만 띄우고 닫을 수 없다. */
   blank?: boolean
   candidate: { title: string; why: string } | null
@@ -27,20 +27,24 @@ export function StartCard({ blank = false, candidate, workName, parts, onRandom,
   /** FOUR-01: 지금 이어진 Live·Max·TD·Blender의 실제 구조로 한 작품(연결 다리가 있을 때만) */
   onFour?: () => void
   onTree?: () => void
+  /** BLEND-EMBED-01(#112): 내장 Blender 예제(솔라펑크 가지) — 없으면 이유(blendWhy)와 함께 꺼짐 */
+  onBlendExample?: () => void
+  blendWhy?: string
   onClose: () => void
 }) {
   const [picked, setPicked] = useState<string[]>([])
   const [ask, setAsk] = useState('')
   const aiNew = onAINew && <form className="start-ai" onSubmit={(e) => { e.preventDefault(); if (ask.trim()) onAINew(ask.trim()) }}>
-    <label>{aiName ?? 'AI'}에게 새 작품 만들게 하기<textarea aria-label="AI에게 만들게 할 작품" rows={2} value={ask} placeholder="예: 바람에 흩날리는 입자들이 모일수록 3D 표면이 떨리고 소리가 낮아지는 작품" onChange={(e) => setAsk(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (ask.trim()) onAINew(ask.trim()) } }} /></label>
+    <label>{aiName ?? 'AI'}에게 맡기기<textarea aria-label="AI에게 만들게 할 작품" rows={2} value={ask} placeholder="예: 바람에 흩날리는 입자들이 모일수록 3D 표면이 떨리고 소리가 낮아지는 작품" onChange={(e) => setAsk(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (ask.trim()) onAINew(ask.trim()) } }} /></label>
     <button type="submit" className="primary" disabled={!ask.trim()}>만들게 하기</button>
-    <p className="muted">빈 작품에서 {aiName ?? 'AI'}가 노드·연결·식을 직접 지어요 — 앱이 먼저 돌려 보고, 보여 준 뒤 적용(실행 취소 가능). 모든 결과는 그 구조에서 나와요.</p>
+    <p className="muted start-hint" title="빈 작품에서 노드·연결·식을 직접 지어요 — 앱이 먼저 돌려 보고 화면에 띄워요(실행 취소 가능). 모든 결과는 그 구조에서 나와요.">노드·연결·식을 직접 지어요 · Undo 가능</p>
   </form>
   // EXTERNAL-BASE-01(사용자 11-16): 예제는 외부 앱이 실제로 계산하는 것뿐 — 이을 앱이 없으면 단추를 끄고 이유를 말함(가짜 값으로 대신하지 않음)
   const four = <div className="start-four" role="group" aria-label="외부 앱 예제">
-    <button className="primary" onClick={onFour} disabled={!onFour} title="앱은 그리지 않아요 — Live가 TD를, TD가 Max를, Max가 Blender를, Blender가 다시 Live와 TD를 움직이는 고리">네 프로그램 그물 · 서로 움직임</button><span className="muted">Live · Max · TouchDesigner · Blender가 서로의 값을 바꿔요(실제 구조로) — 없는 프로그램은 빼고 이유를 말해요</span>
+    <button className="primary" onClick={onFour} disabled={!onFour} title="앱은 그리지 않아요 — Live가 TD를, TD가 Max를, Max가 Blender를, Blender가 다시 Live와 TD를 움직이는 고리">네 프로그램 그물 · 서로 움직임</button>
     <button onClick={onTree} disabled={!onTree} title="Blender 세계수 3D가 TD 움직임으로 자라고, TD가 이펙트를 입히고, Max가 그 움직임으로 소리를 만들어요">세계수 · Blender·TD·Max</button>
-    {!onFour && <p className="muted" role="note">외부 앱 예제는 데스크톱 앱에서 TouchDesigner·Blender·Max·Live와 이어질 때 지어요 — 지금은 이을 앱이 없어요.</p>}
+    <button onClick={onBlendExample} disabled={!onBlendExample} title={onBlendExample ? '시퀀서 킥 박이 Geometry Nodes 가지를 벌리고, 계산된 가지 면적이 신스 FM 변조 지수를 움직여요(Blender를 따로 열지 않음)' : (blendWhy ?? '이 실행본에는 내장 Blender가 없어요')}>내장 Blender 예제 · 솔라펑크 가지</button>
+    {!onFour && <p className="muted start-hint" role="note" title="외부 앱 예제는 데스크톱 앱에서 TouchDesigner·Blender·Max·Live와 이어질 때 지어요 — 지금은 이을 앱이 없어요.">이을 앱이 없어요 — 데스크톱 앱에서 열려요</p>}
   </div>
   /** 시험 전용 입구(test-scenes.ts) — 사용자 목록에 없음 */
   const scenes = testScenesOn() && <div className="start-actions" role="group" aria-label="시험 장면(사용자 목록에 없음)">
@@ -52,7 +56,7 @@ export function StartCard({ blank = false, candidate, workName, parts, onRandom,
       <button className="primary" onClick={onRandom}>구조부터 랜덤 생성</button>
       <button onClick={onRecommend} title="규칙 기반 추천 · 실제 AI 아님">추천 받기</button>
     </div>
-    <p className="muted">추천은 규칙 기반이에요 (실제 AI 아님).</p>
+    <p className="muted start-hint">추천 = 규칙 기반 · AI 아님</p>
     {four}
     {scenes}
     {aiNew}

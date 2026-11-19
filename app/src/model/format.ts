@@ -5,6 +5,7 @@
  */
 import { timelineProblem } from './timeline.ts'
 import { wekProblem } from './wek.ts'
+import { blendProblem } from './blend.ts'
 import { freeze } from 'immer'
 import { musicProblems } from './music.ts'
 import { layerProblem } from './image-layers.ts'
@@ -142,7 +143,7 @@ function checkPort(value: unknown, path: string): void {
 }
 
 function checkNode(value: unknown, path: string): void {
-  const node = fields(value, path, ['id', 'kind', 'label', 'mock', 'ports', 'params'], ['feedthrough', 'delay', 'material', 'external', 'mapping', 'state', 'effects', 'tags', 'code', 'js', 'wek'])
+  const node = fields(value, path, ['id', 'kind', 'label', 'mock', 'ports', 'params'], ['feedthrough', 'delay', 'material', 'external', 'mapping', 'state', 'effects', 'tags', 'code', 'js', 'wek', 'blend'])
   if (node.tags !== undefined) list(node.tags, `${path}.tags`).forEach((t, i) => text(t, `${path}.tags[${i}]`))
   if (node.code !== undefined) {
     const c = fields(node.code, `${path}.code`, ['lang', 'source'], [])
@@ -158,6 +159,7 @@ function checkNode(value: unknown, path: string): void {
     if (node.kind !== 'mapper' || node.code !== undefined) shapeError(`${path}.js`, 'only on a mapper node without code')
   }
   if (node.wek !== undefined) { const bad = node.kind === 'mapper' && node.code === undefined && node.js === undefined ? wekProblem(node.wek) : 'only on a mapper node without code/js'; if (bad) shapeError(`${path}.wek`, bad) }
+  if (node.blend !== undefined) { const bad = node.kind === 'visual' ? blendProblem(node.blend) : 'only on a visual node'; if (bad) shapeError(`${path}.blend`, bad) }
   if (node.effects !== undefined) list(node.effects, `${path}.effects`).forEach((e, i) => oneOf(e, `${path}.effects[${i}]`, EFFECT_KINDS))
   if (node.state !== undefined) list(node.state, `${path}.state`).forEach((item, i) => {
     const at = `${path}.state[${i}]`, slot = fields(item, at, ['id', 'label', 'shape', 'version'], ['unit'])

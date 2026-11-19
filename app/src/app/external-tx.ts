@@ -106,8 +106,9 @@ const covers = (root: string, path: string) => !root || root === '/' || path ===
 const valueKey = (source: TxSource, path: string, par: string) => `${source}|${key(path, par)}`
 const say = (v: unknown) => (typeof v === 'number' ? String(Math.round(v * 1e4) / 1e4) : JSON.stringify(v))
 
-interface Saved { v: 1; txs: Tx[]; meta: Record<string, TxMeta> }
-const STORE_KEY = 'cw.externalTx.v1'
+interface Saved { v: 1; txs: Tx[]; meta: Record<string, TxMeta>; /** 묶음 기록(external-group.ts)이 같은 자리에 둠 — 여기서는 건드리지 않고 그대로 둔다 */ groups?: unknown }
+/** 외부 쓰기 거래 기록 한 자리(묶음 기록 `groups`도 이 안에 — 기능마다 따로 작품 데이터 자리를 만들지 않음, CW-006) */
+export const STORE_KEY = 'cw.externalTx.v1'
 const KEEP = 100
 
 export class ExternalTxStore {
@@ -159,7 +160,11 @@ export class ExternalTxStore {
     }
     const meta: Record<string, TxMeta> = {}
     for (const t of txs) { const m = this.meta.get(t.id); if (m) meta[t.id] = m }
-    try { this.storage()?.setItem(STORE_KEY, JSON.stringify({ v: 1, txs, meta } satisfies Saved)) } catch { /* 저장 못 해도 이번 실행 기록은 그대로 — 다시 켜면 안 보일 뿐 */ }
+    try {
+      const st = this.storage(); let groups: unknown
+      try { const raw = st?.getItem(STORE_KEY); groups = raw ? (JSON.parse(raw) as Partial<Saved>).groups : undefined } catch { groups = undefined }
+      st?.setItem(STORE_KEY, JSON.stringify({ v: 1, txs, meta, ...(groups === undefined ? {} : { groups }) } satisfies Saved))
+    } catch { /* 저장 못 해도 이번 실행 기록은 그대로 — 다시 켜면 안 보일 뿐 */ }
   }
   private changed(): void { this.version++; this.save(); this.listeners.forEach((f) => f()) }
   private note(id: string, text: string, at = Date.now(), notify = true): void {
@@ -319,4 +324,5 @@ export function classifyBuild(r: ExternalResult): ExternalResult {
 }
 
 /** 앱 하나에 하나(이 실행의 외부 쓰기 작업 기록) */
-export const externalTx = new ExternalTxStore(() => { try { return typeof window !== 'undefined' ? window.localStorage : null } catch { return null } })
+// 측정 도구(tools/txn-measure.ts, DOM 없는 Node)도 이 모듈을 쓰므로 window 대신 globalThis(브라우저에서는 같은 것)
+export const externalTx = new ExternalTxStore(() => { try { return (globalThis as { localStorage?: Storage }).localStorage ?? null } catch { return null } })

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { DocumentStore } from '../model/history.ts'
 import type { Project } from '../model/types.ts'
+import { aiBuild } from './ai-build-progress.ts'
 import { AUTOSAVE_KEY, PREVIOUS_KEY, clearAutosave, keepPrevious, keepPreviousVersions, readAutosave, writeAutosave, type AutosaveRead } from './recovery.ts'
 
 const store = (): Storage | null => { try { return window.localStorage } catch { return null } }
@@ -16,10 +17,13 @@ const now = () => Date.now()
 export function useProjectSafety(original: DocumentStore, replace: (p: Project) => void, save: () => boolean, onRestored?: (doc: Project, from: 'recovery' | 'previous') => void) {
   const committed = useSyncExternalStore(original.subscribe, original.getCommittedState)
   // 파일로 저장했거나 새로 시작/열었을 때의 판(이 판과 다르면 저장 안 된 변경). rev -1 = 복구한 작업(아직 파일 아님).
-  const [clean, setClean] = useState({ store: original, rev: committed.revision })
-  const dirty = clean.store !== original ? false : committed.revision !== clean.rev
-  const changes = clean.store === original && clean.rev >= 0 ? Math.max(0, committed.revision - clean.rev) : 0
-  if (clean.store !== original) setClean({ store: original, rev: committed.revision }) // 새 작품으로 바뀜 = 깨끗한 출발(복구는 아래에서 rev -1로)
+  // doc: 그 판의 작품(참조). 실행 취소로 그 작품에 정확히 돌아오면(판 번호는 늘어도) 바뀐 것이 없음 — 11-19 PC: 첫 짓기 카드의 '실행 취소(빈 작품으로)' 뒤
+  // 다시 '만들게 하기'를 누르면 빈 작품인데도 '저장하지 않은 변경(3번 바꿈)'을 물었음
+  const [clean, setClean] = useState<{ store: DocumentStore; rev: number; doc: Project | null }>({ store: original, rev: committed.revision, doc: committed.document })
+  const same = clean.store === original && clean.rev >= 0 && clean.doc === committed.document
+  const dirty = clean.store !== original ? false : committed.revision !== clean.rev && !same
+  const changes = clean.store === original && clean.rev >= 0 && !same ? Math.max(0, committed.revision - clean.rev) : 0
+  if (clean.store !== original) setClean({ store: original, rev: committed.revision, doc: committed.document }) // 새 작품으로 바뀜 = 깨끗한 출발(복구는 아래에서 rev -1로)
   const [warning, setWarning] = useState('')
   // 다시 켰을 때: 저장 안 된 작업이 남아 있으면 묻는다(정할 때까지 자동 저장이 그것을 덮지 않음)
   const [recovery, setRecovery] = useState<AutosaveRead>(() => { const s = store(); const r = s ? readAutosave(s) : null; return r && (!r.ok || r.dirty) ? r : null })
@@ -70,7 +74,7 @@ export function useProjectSafety(original: DocumentStore, replace: (p: Project) 
     setConfirm(null); c.run()
   }
   /** 파일로 저장했을 때 */
-  const markSaved = () => { setClean({ store: original, rev: committed.revision }); const s = store(); if (s) setWarning(writeAutosave(s, committed.document, false, now()) ?? '') }
+  const markSaved = () => { setClean({ store: original, rev: committed.revision, doc: committed.document }); const s = store(); if (s) setWarning(writeAutosave(s, committed.document, false, now()) ?? '') }
   const restore = (r: AutosaveRead & { ok: true }, from: 'recovery' | 'previous') => {
     replace(r.document)
     restoredRef.current?.(r.document, from) // 버전(실험 갈래)도 같은 작품이면 되살림
@@ -79,7 +83,7 @@ export function useProjectSafety(original: DocumentStore, replace: (p: Project) 
     if (from === 'recovery') setRecovery(null)
   }
   const [pendingDirty, setPendingDirty] = useState(false)
-  if (pendingDirty && clean.store === original && clean.rev !== -1) { setPendingDirty(false); setClean({ store: original, rev: -1 }) }
+  if (pendingDirty && clean.store === original && clean.rev !== -1) { setPendingDirty(false); setClean({ store: original, rev: -1, doc: null }) }
 
   const dialog: ReactNode = confirm && <div className="safety-dialog" role="alertdialog" aria-label="저장하지 않은 변경">
     <p><strong>{confirm.label} 전에</strong> · 저장하지 않은 변경이 있어요{changes ? `(${changes}번 바꿈)` : ''}. 저장하지 않고 계속해도 지금 작업은 이 컴퓨터에 "직전 작업"으로 남아 되찾을 수 있어요.</p>
@@ -89,7 +93,9 @@ export function useProjectSafety(original: DocumentStore, replace: (p: Project) 
       <button onClick={() => setConfirm(null)}>취소</button>
     </div>
   </div>
-  const prompt: ReactNode = recovery && <div className="safety-dialog recovery" role="alertdialog" aria-label="저장하지 않은 작업 복구">
+  // AI-FIRST-SCENE-01(PC 실측 11-19 22:19): 첫 짓기 카드가 떠 있는 동안은 복구 질문을 접어 둔다(카드 위에 겹쳐 보였음) — 카드를 닫으면 다시 · 복구 기록·기능은 그대로
+  const building = useSyncExternalStore(aiBuild.subscribe, () => aiBuild.get().status !== 'idle', () => false)
+  const prompt: ReactNode = recovery && !building && <div className="safety-dialog recovery" role="alertdialog" aria-label="저장하지 않은 작업 복구">
     {recovery.ok ? <>
       <p><strong>지난번에 저장하지 않은 작업이 남아 있어요</strong> · {time(recovery.at)} · 노드 {recovery.document.composition.nodeOrder.length}개</p>
       <div className="safety-actions">

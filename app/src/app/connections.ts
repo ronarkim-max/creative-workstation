@@ -9,6 +9,8 @@ export interface AIRouteTarget { path: string; par: string; label: string; value
 export interface AIRouteAnswer { model: string; summary: string; routes: { from: AIRouteChannel; to: AIRouteTarget; inMin: number; inMax: number; outMin: number; outMax: number }[] }
 export interface AIAnswer { model: string; summary: string; changes: { nodeId: string; paramId: string; value: number }[] }
 export type { AppRunStatus, RunApp, RunState }
+/** 내장 Blender 실행기 상태 — 'restarted'(onBlendState만): 멈췄다 다시 켜 사본을 다시 엶 → 저장 안 한 편집을 다시 보내야 함 */
+export interface BlendSidecarStatus { state: 'missing' | 'off' | 'starting' | 'ready' | 'crashed' | 'restarted' | 'failed'; kind: 'embedded' | 'bpy-python' | 'none'; detail: string; blenderVersion: string; opened: string | null; restarts: number; queued: number }
 export interface CreativeConnections {
   askLocalAI(input: { instruction: string; parameters: AIParameter[] }): Promise<AIAnswer>
   /** COMBINE-01: 로컬 AI가 TD 채널 → Blender 값 잇기를 번호로만 제안(사람이 검토 후 적용). */
@@ -16,11 +18,19 @@ export interface CreativeConnections {
   /** CW-702: 구조 제안 — 답 글(JSON)을 그대로. 검사는 앱(loop/ai-plan.ts)이 한다 */
   /** boundary(CW-701): 이 답을 만든 길의 비용·권한 경계 — 예전 실행본엔 없음 */
   askLocalAIPlan?(input: { instruction: string; graph: unknown; feedback: string | null; /** CW-707: 사람이 누른 한 번만 구독 CLI로 */ retryWith?: 'cli:claude' | 'cli:codex' }): Promise<{ model: string; content: string; boundary?: import('../loop/ai-run-log.ts').AIBoundary }>
+  /** AI-BUILD-STOP-01: 지금 도는 AI 부름 하나를 끊음(CLI 자식 프로세스 끝냄 · Ollama 요청 끊음) — 예전 실행본엔 없음 */
+  cancelLocalAI?(): Promise<{ status?: string; stopped: boolean }>
+  /** AI-MCP-01: 마지막 AI 부름이 MCP로 한 일(쓸 수 있던 프로그램·이유·도구 호출·바깥에 쓴 것) */
+  aiMcpLast?(): Promise<AiMcpReport>
+  /** AI-MCP-01: 그 부름이 바깥(앱 안 Blender·TD·Max)에 지은 것을 되돌림 */
+  aiMcpUndo?(): Promise<{ status: string; ok: boolean; detail: string }>
   sendOsc(input: { target: 'max' | 'touchdesigner'; value: number }): Promise<{ status: 'sent-unconfirmed'; target: string; value: number }>
   /** 움직임 실시간 내보내기(OSC /cw/motion). 옛 실행본에는 없을 수 있다. */
   streamMotion?(input: { target: 'touchdesigner'; value: number }): Promise<{ status: 'streamed-unconfirmed'; target: string; value: number }>
   /** 3단계: 여러 신호(채널: motion·wind·particles·fm·hesitate·sound)를 TD로 한 번에. 채널마다 주소·범위 고정. */
-  streamSignals?(input: { target: 'touchdesigner'; values: Partial<Record<'motion' | 'wind' | 'particles' | 'fm' | 'hesitate' | 'sound' | 'swarm' | 'surface', number>> }): Promise<{ status: 'streamed-unconfirmed'; target: string; count: number }>
+  streamSignals?(input: { target: 'touchdesigner' | 'max'; values: Partial<Record<'motion' | 'wind' | 'particles' | 'fm' | 'hesitate' | 'sound' | 'swarm' | 'surface', number>> }): Promise<{ status: 'streamed-unconfirmed'; target: string; count: number }>
+  /** SEQ-OUT-01: 시퀀서 출력(/cw/seq/<이름> · 숫자 1..4개) — TD 7401 · Max 7405 · Pd는 결합 전(no-adapter) */
+  streamSeq?(input: { target: 'touchdesigner' | 'max' | 'pd'; messages: { address: string; args: number[] }[] }): Promise<{ status: 'streamed-unconfirmed' | 'no-adapter'; target: string; count: number; note?: string }>
   /** TouchDesigner와 실시간으로 잇기(2026-11-03). 옛 실행본에는 없을 수 있다. */
   startTdLink?(): Promise<{ status: 'listening' | 'already-listening'; port: number }>
   stopTdLink?(): Promise<{ status: 'stopped' | 'not-listening' }>
@@ -34,6 +44,15 @@ export interface CreativeConnections {
   appRunStart?(input: { app: RunApp }): Promise<{ status: 'launching' | 'attached' | 'already' | 'not-installed' | 'failed'; state: RunState }>
   appRunStop?(input: { app: RunApp }): Promise<{ status: 'stopped-watching' | 'off'; detail?: string }>
   appRunStatus?(): Promise<AppRunStatus[]>
+  /** BLEND-EMBED-01(#112): 내장 Blender 실행기 — 요청·답 형식은 ../loop/blend-sidecar.ts. 없으면 status.state = 'missing' */
+  blendStatus?(): Promise<BlendSidecarStatus>
+  blendRequest?(input: import('../loop/blend-sidecar.ts').SidecarRequest): Promise<import('../loop/blend-sidecar.ts').SidecarReply>
+  blendReset?(): Promise<BlendSidecarStatus>
+  onBlendState?(callback: (state: BlendSidecarStatus & { reopened?: string }) => void): () => void
+  /** PD-LITE-01: 앱 안 Pd — FUDI 다리(127.0.0.1:3000, AI 부름 동안만)가 받은 문장 · AI MCP가 묻는 것과 그 답(pd-bridge.ts가 처리) */
+  onPdFudi?(callback: (batch: { statements: string[]; source: string }) => void): () => void
+  onPdAsk?(callback: (q: { id: number; op: 'mark' | 'graph' | 'revert'; mark?: number }) => void): () => void
+  pdAnswer?(answer: { id: number; ok: boolean; error?: string; [k: string]: unknown }): Promise<{ status: 'ok' }>
   onAppRunState?(callback: (list: AppRunStatus[]) => void): () => void
   /** 연결이 끊겨 화면이 그 앱의 서버(그림·다리)를 다시 듣게 할 때 */
   onAppRunReconnect?(callback: (app: RunApp) => void): () => void
@@ -141,6 +160,10 @@ export interface CreativeConnections {
   blenderSet?(input: { path: string; par: string; value: number | boolean; confirm?: true; expect?: number | boolean }): Promise<ExternalResult>
   /** BACKGROUND-BUILD-01: 앱에 들어 있는 짓기 파일을 그 프로그램의 MCP로(이름만 고름 — 코드는 못 보냄) */
   /** PK-18: opId = 거래 id(같은 거래 다시 보내도 다시 짓지 않음) · unknown = 보낸 뒤 끊김/시간 초과(어디까지 됐는지 모름) */
+  /** AI-XBUILD-01: AI 짓기 TD·Max — 선언형 목록만(데스크톱이 다시 검사해 고정 틀로 MCP에 보냄) */
+  mcpBuildAI?(input: { target: 'td' | 'max'; tag: string; spec: unknown; opId?: string }): Promise<{ status: 'applied' | 'rejected' | 'unknown'; detail: string; ms?: number; varnames?: string[]; mcp?: string }>
+  mcpUndoAI?(input: { target: 'td' | 'max'; tag: string; varnames?: string[] }): Promise<{ status: 'applied' | 'rejected' | 'unknown'; detail: string }>
+  mcpReady?(): Promise<{ hub: { running: boolean; ready: boolean; lastError: string; notice: string }; uv: boolean; integrations: boolean; servers: { blender: boolean; max: boolean; td: string }; apps: { td: boolean | null; max: boolean | null } }>
   mcpBuild?(input: { build: string; opId?: string }): Promise<{ status: 'applied' | 'rejected' | 'unknown'; detail: string; ms?: number; build?: string; picture?: BuildPicture }>
   /** MCP-UNDO-01: 그 짓기가 만든 것만 통째로 지움 */
   mcpUndo?(input: { build: string; opId?: string }): Promise<{ status: 'applied' | 'rejected' | 'unknown'; detail: string; ms?: number; build?: string }>
@@ -185,3 +208,16 @@ export function validateAIAnswer(answer: AIAnswer, parameters: AIParameter[]): v
  */
 /** frozen(Q-18): 데스크톱이 TD로 보내지 않은 위험한 모양의 식(꽂기 = 그때 값으로, 다시 시작 = 기록에서 뺌) */
 export interface ExternalResult { status: 'applied' | 'rejected' | 'unknown' | 'not-connected' | 'sent'; detail?: string; frozen?: string[] }
+
+/** AI-MCP-01(사용자 11-18 23:06 "항상 MCP를 사용하게 해") — desktop/ai-mcp.cjs 기록 모양 */
+export interface AiMcpReport {
+  status?: string
+  used: boolean
+  why?: string
+  at?: number
+  servers?: Record<string, { ok: boolean; why: string; route: string }>
+  calls?: number
+  tools?: { name: string; ok: boolean; route?: string }[]
+  writes?: { blender: number; max: number; td: number }
+  undone?: boolean
+}

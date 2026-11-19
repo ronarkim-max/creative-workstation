@@ -3,10 +3,11 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppRunPanel } from './app-run-panel.tsx'
 import { appRunStore } from '../loop/app-run.ts'
+import { externalBlender } from '../loop/external-blender.ts'
 
 const appRunStart = vi.fn(async () => ({ status: 'launching', state: 'launching' })), appRunStop = vi.fn(async () => ({ status: 'stopped-watching', detail: 'Max는 그대로 켜져 있어요' }))
 beforeEach(() => {
-  appRunStart.mockClear(); appRunStop.mockClear(); appRunStore.set([])
+  appRunStart.mockClear(); appRunStop.mockClear(); appRunStore.set([]); externalBlender.set(false)
   ;(window as unknown as { creativeConnections?: unknown }).creativeConnections = { appRunStart, appRunStop }
 })
 const st = (app: 'max' | 'blender' | 'touchdesigner', state: 'launching' | 'connected' | 'failed', detail = '') => ({ app, label: app, state, since: 1, tries: 1, lastOk: null, detail, ownLaunch: true, background: '최소화 창' })
@@ -23,7 +24,15 @@ describe('APP-RUN-01 뒤에서 켜 두기 단추', () => {
     expect(appRunStop).toHaveBeenCalledWith({ app: 'max' })
     expect(screen.getByText('Max는 그대로 켜져 있어요')).toBeInTheDocument()
   })
+  it('BLEND-ALL-01: 따로 설치한 Blender는 기본으로 켜기 단추가 없음(TD·Max는 그대로) — 사람이 "따로 설치한 Blender도 쓰기"를 켜면 생김', () => {
+    render(<AppRunPanel />)
+    expect(screen.queryByRole('button', { name: 'Blender 뒤에서 켜기' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Max 뒤에서 켜기' })).toBeInTheDocument(); expect(screen.getByRole('button', { name: 'TouchDesigner 뒤에서 켜기' })).toBeInTheDocument()
+    act(() => externalBlender.set(true))
+    expect(screen.getByRole('button', { name: 'Blender 뒤에서 켜기' })).toBeInTheDocument()
+  })
   it('안 됨(failed)이면 이유와 다시 켜기', () => {
+    externalBlender.set(true) // 따로 설치한 Blender를 켠 사람
     appRunStore.set([st('blender', 'failed', 'Blender 실행 파일을 못 찾았어요')])
     render(<AppRunPanel />)
     expect(screen.getByText(/실행 파일을 못 찾았어요/)).toBeInTheDocument()

@@ -10,7 +10,8 @@ import { tdChannelValues } from './route-runner.ts'
 import { bridgeValues } from './bridges.ts'
 import { structureStores } from '../loop/td-structure.ts'
 import { liveInputs } from '../loop/live-input.ts'
-import { isMeshRead, isMeshWrite, meshStep } from '../loop/mesh.ts'
+import { APP_FED_TAG, isMeshRead, isMeshWrite, meshStep } from '../loop/mesh.ts'
+import type { SimLive } from '../loop/sim-live.ts'
 import { ADAPTER_CAPS } from '../loop/adapter-caps.ts'
 import type { ExternalBinding, NodeId, Project } from '../model/types.ts'
 import type { ExternalResult } from './connections.ts'
@@ -160,7 +161,17 @@ export async function restoreMeshWrites(program: MeshProg): Promise<unknown> {
   return r
 }
 
-export function useMeshRunner() {
+/** 결과 바퀴가 지금 쓰는 상태 값(고른 물체 패널과 같은 모양 — controlAt live) */
+export function simLiveValues(sim: SimLive): Map<string, number> {
+  const live = new Map<string, number>()
+  for (const [id, e] of sim.forms) { live.set(`${id}:energy`, e.form.energy()); live.set(id, e.form.energy()) }
+  for (const [id, e] of sim.entries) live.set(id, e.sim.coherence())
+  for (const [id, e] of sim.oscs) { const { r, psi } = e.osc.order(); live.set(`${id}:order`, r); live.set(`${id}:beat`, Math.sin(psi)); live.set(id, r) }
+  for (const [id, e] of sim.exprs) live.set(id, e.prev)
+  return live
+}
+/** sim(AI-XBUILD-MUST-01): 앱 계산이 먹이는 보내기(APP_FED_TAG)의 지금 값 — 없으면 그런 보내기는 쉰다 */
+export function useMeshRunner(sim?: SimLive) {
   useEffect(() => {
     const c = window.creativeConnections
     if (!c) return
@@ -207,8 +218,9 @@ export function useMeshRunner() {
         const loopback = loops.has(id)
         next.set(id, { raw: v, sent: null, status: v === null ? 'no-value' : 'reading', at: t, ...(loopback ? { loopback, echo: v !== null && isEcho(n.external, v, t) } : {}) })
       }
-      if (!any) { if (now.size) publish(new Map()); return }
-      for (const w of meshStep(doc, raw, (performance.now() - t0) / 1000)) {
+      const fed = !!sim && doc.composition.nodeOrder.some((id) => isMeshWrite(doc.composition.nodes[id]) && !!doc.composition.nodes[id]!.tags?.includes(APP_FED_TAG))
+      if (!any && !fed) { if (now.size) publish(new Map()); return }
+      for (const w of meshStep(doc, raw, (performance.now() - t0) / 1000, fed && sim ? { live: simLiveValues(sim), t: sim.lastT } : undefined)) {
         const prev = last.get(w.nodeId), v = Math.round(w.value * 1e6) / 1e6
         const cur = now.get(w.nodeId)
         next.set(w.nodeId, { raw: null, sent: v, status: cur?.status === 'sent' || cur?.status === 'not-connected' || cur?.status === 'refused' ? cur.status : 'waiting', at: t })
@@ -244,5 +256,5 @@ export function useMeshRunner() {
       if (wroteLive) restore('ableton')
       if (wroteMax) restore('max')
     }
-  }, [])
+  }, [sim])
 }

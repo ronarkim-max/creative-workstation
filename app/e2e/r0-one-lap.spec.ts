@@ -9,6 +9,7 @@ import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures.ts'
 import { recordedAtLeast } from './wait.ts'
 import { readFile } from 'node:fs/promises'
+test.use({ outsideBlender: true }) // BLEND-ALL-01: 이 파일은 따로 설치한 Blender 다리 길을 본다(기본 꺼짐 — 사람이 켠 것과 같게)
 
 const palette = async (page: Page, command: string) => {
   await page.getByRole('button', { name: '명령 검색' }).click()

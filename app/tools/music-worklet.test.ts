@@ -65,6 +65,9 @@ describe('묶음에 실리는 커널(MUSIC-PRO 5·7 — 실시간 길 = WAV 길)
   it('처리기가 마스터·드라이브 커널을 엔진에 넘김', () => {
     expect(code).toMatch(/function driveDsp\(/)
     expect(code).toMatch(/function masterDsp\(/)
-    expect(code).toMatch(/rackKernel\(r, RACK_IMPLS\), masterDsp, driveDsp\)/)
+    // CARDINAL-WASM-01: 랙 커널은 카디널 커널과 함께(트랙마다 고름) · PD-LITE-01: 그 바깥에 Pd 커널 — 마스터·드라이브는 그대로 넘김
+    expect(code).toMatch(/withPd\(withCardinal\(cardinalRackKernel\(r, cardinalModule\), cardinalKernel\(r, cardinalModule\)\), pdKernel\(r, pdModule\)\),\s*masterDsp, driveDsp\)/) // CARDINAL-RACK-01: 랙도 Rack 엔진 wasm
+    expect(code).toMatch(/function cardinalKernel\(/)
+    expect(code).toMatch(/function pdKernel\(/)
   })
 })

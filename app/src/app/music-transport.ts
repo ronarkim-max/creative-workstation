@@ -8,6 +8,8 @@
  * - 장치: 우리 AudioContext 하나(앱 소리 켜기와 따로 — 음악만 울림). 세대(epoch) = 새 AudioContext마다 +1, 옛 세대 메시지는 처리기가 버림.
  *   듣기 보호는 앱 FM 소리와 같은 설정(볼륨 상한 MAX_VOLUME · 리미터 -12dB/12:1)을 지남. ASSUMPTION(Claude 2026-11-15): 앱 FM 소리 엔진과 섞지 않고 따로 둠 — 음악만 듣게.
  */
+import { cardinalBytes, loadCardinal } from './cardinal-wasm-load.ts'
+import { loadPd, pdBytes } from './pd-wasm-load.ts'
 import type { MusicSection } from '../model/music.ts'
 import { samplesFor } from '../loop/music-graph.ts'
 import { frameToTick } from '../loop/music-plan.ts'
@@ -22,7 +24,11 @@ export const START_LEAD_S = 0.08
 
 export interface MusicReport { frame: number; missed: number; late: number; overflow: number; clipped: number; applied: number; voices: number; queued: number; staleMessages?: number; meters: [string, number][]
   /** 마스터 계량(MUSIC-PRO 5): 단기·순간 LUFS(근사), 보고 사이 최대 트루피크 dBTP, 리미터 최소 이득 dB, 리미터 지연 프레임 */
-  master?: { lufsM: number; lufsS: number; tpDb: number; grDb: number; latency: number } }
+  master?: { lufsM: number; lufsS: number; tpDb: number; grDb: number; latency: number }
+  /** CARDINAL-WASM-01: 처리기가 카디널 엔진 wasm 모듈을 받았나 */
+  cardinalWasm?: boolean
+  /** PD-LITE-01: 처리기가 Pd wasm을 받았나 · Pd 트랙의 [s cw_out_…] 값(트랙 id → 이름 → 값) */
+  pdWasm?: boolean; trackOut?: Record<string, Record<string, number>> }
 export interface AppliedNote { note: string; target: number; actual: number; epoch: number }
 export type TransportState = 'off' | 'starting' | 'playing' | 'failed'
 
@@ -58,6 +64,8 @@ export class MusicTransport {
   private listeners = new Set<() => void>()
   fill = false
   report: MusicReport | null = null
+  /** CARDINAL-WASM-01: 카디널 엔진 wasm을 처리기에 보냈나(실패면 이유) */
+  cardinal = 'not-sent'
   /** 실제 적용(최근 2000개) · 보낸 계획(최근 4000개) — 화면의 "예정/적용/놓침"과 시험 */
   applied: AppliedNote[] = []
   missed: { note: string; target: number; at: number }[] = []
@@ -83,6 +91,9 @@ export class MusicTransport {
       node.connect(volume).connect(limiter).connect(ctx.destination)
       const epoch = this.epoch
       node.port.onmessage = (m) => this.onMessage(m.data as Record<string, unknown>, epoch)
+      // CARDINAL-WASM-01: 카디널 엔진 wasm 모듈을 처리기에 — 오면 처리기가 그래프를 다시 지어 카디널 트랙이 소리를 냄
+      void loadCardinal().then((mod) => { if (!mod || this.node !== node) return; try { node.port.postMessage({ kind: 'cardinal-wasm', epoch, bytes: cardinalBytes() }) /* 모듈 자체는 처리기 쪽에서 풀리지 않아(messageerror — Chrome 실측) 바이트를 보내 처리기에서 컴파일 */; this.cardinal = 'sent' } catch (e) { this.cardinal = `post failed: ${e instanceof Error ? e.message : String(e)}` } this.emit() })
+      void loadPd().then((mod) => { if (!mod || this.node !== node) return; try { node.port.postMessage({ kind: 'pd-wasm', epoch, bytes: pdBytes() }) } catch { /* 처리기가 닫힘 — 다음 켜기 때 다시 */ } }) // PD-LITE-01
       ctx.onstatechange = () => { if (this.ctx !== ctx) return; if (ctx.state === 'closed') this.lost(); else this.emit() } // 멈춤(정책·장치)도 화면에 바로(CW-404 정직한 상태)
       this.ctx = ctx; this.node = node; this.volume = volume; this.sentSamples.clear(); this.sampleBytes = 0
       if (ctx.state === 'suspended') await ctx.resume()
@@ -133,6 +144,8 @@ export class MusicTransport {
   probe: { track: string; probe: { m: number; side: number; port: number } | null } | null = null
   /** 마지막으로 받은 스코프 표본(약 1024개, 오래된 것부터) */
   probeData: number[] = []
+  /** PD-LITE-01: Pd 트랙의 [r 이름]에 수 하나(작품 연결 — 예 3D 면적 → Pd) */
+  pdSend(track: string, name: string, v: number) { if (Number.isFinite(v)) this.post({ kind: 'pd-send', track, name, v }) }
   setProbe(track: string, probe: { m: number; side: number; port: number } | null) { this.probe = { track, probe }; this.probeData = []; this.post({ kind: 'probe', track, probe }); this.emit() }
   private post(msg: Record<string, unknown>, transfer: Transferable[] = []) { this.node?.port.postMessage({ ...msg, epoch: this.epoch }, transfer) }
   private nowFrame(): number { return this.ctx ? Math.round(this.ctx.currentTime * this.ctx.sampleRate) : 0 }
@@ -152,6 +165,19 @@ export class MusicTransport {
     return Math.max(0, frameToTick(this.nowFrame() - lat, this.bpmNow(), this.sampleRate, this.seg))
   }
   private bpmNow(): number { return this.segBpm ?? this.music?.bpm ?? 120 }
+  /**
+   * SEQ-OUT-01: heardTick을 화면 시계로 매끄럽게 — currentTime은 처리 묶음(128프레임 이상)마다 뛰므로, 출력 시각표(getOutputTimestamp: 소리 시각 ↔ performance.now)로
+   * '지금 이 순간'을 메움. 출력 장치 시각이 없으면(가짜 장치 등) heardTick 그대로.
+   */
+  heardTickSmooth(perfNow = performance.now()): number {
+    if (this.state !== 'playing' || !this.music || !this.ctx) return 0
+    const c = this.ctx as AudioContext & { getOutputTimestamp?: () => { contextTime?: number; performanceTime?: number } }
+    const ts = c.getOutputTimestamp?.()
+    if (!ts || !(ts.contextTime! > 0) || !(ts.performanceTime! > 0)) return this.heardTick()
+    const t = ts.contextTime! + (perfNow - ts.performanceTime!) / 1000 // 그 순간 스피커에서 나오는 소리 시각
+    const frame = Math.round(t * this.sampleRate) - (this.report?.master?.latency ?? 0)
+    return Math.max(0, frameToTick(frame, this.bpmNow(), this.sampleRate, this.seg))
+  }
   positionTick(): number { return this.state === 'playing' && this.music ? Math.max(0, frameToTick(this.nowFrame(), this.bpmNow(), this.sampleRate, this.seg)) : 0 }
 
   private sendSamples(music: MusicSection): string[] {

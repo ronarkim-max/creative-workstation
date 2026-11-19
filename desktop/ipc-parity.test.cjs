@@ -74,7 +74,7 @@ test('preload가 여는 이름 = 화면 쪽 형식(app/src/app/connections.ts Cr
   const typed = [...body.matchAll(/^  (\w+)\??[(:<]/gm)].map((m) => m[1]);
   assert.ok(typed.length >= 60, `형식의 이름을 못 읽음: ${typed.length}`);
   // 라이브러리 파일 저장소는 제 모듈이 제 형식(Bridge)으로 부른다 — 그 파일에 그 이름이 실제로 있는지 본다
-  const elsewhere = { libraryRead: '../app/src/app/library-backend.ts', libraryWrite: '../app/src/app/library-backend.ts' };
+  const elsewhere = { libraryRead: '../app/src/app/library-backend.ts', libraryWrite: '../app/src/app/library-backend.ts', blendImport: '../app/src/app/blend-client.ts', blendRenderImage: '../app/src/app/blend-client.ts', blendAnalyze: '../app/src/app/blend-client.ts' };
   for (const [name, file] of Object.entries(elsewhere)) assert.match(fs.readFileSync(path.join(__dirname, file), 'utf8'), new RegExp(`\\b${name}\\?:`), `${name}: ${file}에 형식이 없음`);
   assert.deepEqual(pre.filter((n) => !typed.includes(n) && !(n in elsewhere)).sort(), [], 'preload가 여는데 화면 형식에 없는 이름(화면이 형식 없이 부르게 됨)');
   assert.deepEqual(typed.filter((n) => !pre.includes(n)).sort(), [], '화면 형식에 있는데 preload가 열지 않는 이름(실행본에서 undefined)');

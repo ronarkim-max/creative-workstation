@@ -8,9 +8,13 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   libraryWrite: json => ipcRenderer.invoke('cw:library-write', json),
   askLocalAIRoutes: payload => ipcRenderer.invoke('cw:local-ai-routes', payload),
   askLocalAIPlan: payload => ipcRenderer.invoke('cw:local-ai-plan', payload),
+  cancelLocalAI: () => ipcRenderer.invoke('cw:local-ai-cancel'), // AI-BUILD-STOP-01
+  aiMcpLast: () => ipcRenderer.invoke('cw:ai-mcp-last'), // AI-MCP-01: 마지막 AI 부름이 MCP로 무엇을 했나
+  aiMcpUndo: () => ipcRenderer.invoke('cw:ai-mcp-undo'), // AI-MCP-01: 그 부름이 바깥에 지은 것을 되돌림
   sendOsc: payload => ipcRenderer.invoke('cw:osc', payload),
   streamMotion: payload => ipcRenderer.invoke('cw:motion', payload),
   streamSignals: payload => ipcRenderer.invoke('cw:signals', payload),
+  streamSeq: payload => ipcRenderer.invoke('cw:seq', payload),
   startTdLink: () => ipcRenderer.invoke('cw:td-link-start'),
   stopTdLink: () => ipcRenderer.invoke('cw:td-link-stop'),
   // Push channel: TD keeps sending after start() already resolved, so values arrive as events, not replies.
@@ -30,6 +34,22 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   appRunStart: payload => ipcRenderer.invoke('cw:app-run-start', payload),
   appRunStop: payload => ipcRenderer.invoke('cw:app-run-stop', payload),
   appRunStatus: () => ipcRenderer.invoke('cw:app-run-status'),
+  // BLEND-EMBED-01: 내장 Blender 실행기(창 없음) — 줄 JSON 요청(app/src/loop/blend-sidecar.ts)
+  blendStatus: () => ipcRenderer.invoke('cw:blend-status'),
+  blendRequest: payload => ipcRenderer.invoke('cw:blend-request', payload),
+  blendReset: () => ipcRenderer.invoke('cw:blend-reset'),
+  blendImport: payload => ipcRenderer.invoke('cw:blend-import', payload),
+  blendAnalyze: payload => ipcRenderer.invoke('cw:blend-analyze', payload),
+  blendRenderImage: payload => ipcRenderer.invoke('cw:blend-render-image', payload),
+  // PD-LITE-01: 앱 안 Pd — FUDI 다리가 받은 문장 · AI MCP가 묻는 것(mark·graph·revert)과 그 답
+  onPdFudi: callback => { const handler = (_event, batch) => callback(batch); ipcRenderer.on('cw:pd-fudi', handler); return () => ipcRenderer.removeListener('cw:pd-fudi', handler); },
+  onPdAsk: callback => { const handler = (_event, q) => callback(q); ipcRenderer.on('cw:pd-ask', handler); return () => ipcRenderer.removeListener('cw:pd-ask', handler); },
+  pdAnswer: payload => ipcRenderer.invoke('cw:pd-answer', payload),
+  onBlendState: callback => {
+    const handler = (_event, state) => callback(state);
+    ipcRenderer.on('cw:blend-state', handler);
+    return () => ipcRenderer.removeListener('cw:blend-state', handler);
+  },
   onAppRunState: callback => {
     const handler = (_event, list) => callback(list);
     ipcRenderer.on('cw:app-run-state', handler);
@@ -81,6 +101,9 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   sourceIntakeCheck: payload => ipcRenderer.invoke('cw:source-intake-check', payload),
   sourceIntakeReadMaxpat: payload => ipcRenderer.invoke('cw:source-intake-read-maxpat', payload), // PK-15 요청 1절
   mcpBuild: payload => ipcRenderer.invoke('cw:mcp-build', payload),
+  mcpBuildAI: payload => ipcRenderer.invoke('cw:mcp-build-ai', payload),
+  mcpUndoAI: payload => ipcRenderer.invoke('cw:mcp-undo-ai', payload),
+  mcpReady: () => ipcRenderer.invoke('cw:mcp-ready'),
   mcpUndo: payload => ipcRenderer.invoke('cw:mcp-undo', payload),
   mcpStatus: () => ipcRenderer.invoke('cw:mcp-status'),
   blenderPlug: payload => ipcRenderer.invoke('cw:blender-plug', payload),

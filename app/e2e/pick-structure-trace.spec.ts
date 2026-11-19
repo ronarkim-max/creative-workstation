@@ -8,6 +8,7 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from './fixtures.ts'
 import { recordedAtLeast } from './wait.ts'
+test.use({ outsideBlender: true }) // BLEND-ALL-01: 이 파일은 따로 설치한 Blender 다리 길을 본다(기본 꺼짐 — 사람이 켠 것과 같게)
 
 test('결과에서 고른 Blender 물체의 "구조에서 보기"가 Blender 실제 구조에서 그 물체를 골라 값을 바로 보이고, 손으로 고른 것을 덮지 않으며, 다시 요청하면 다시 그 물체로', async ({ page }) => {
   test.setTimeout(60_000)

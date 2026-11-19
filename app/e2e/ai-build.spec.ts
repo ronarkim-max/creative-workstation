@@ -34,7 +34,9 @@ test('AI 짓기: 한 색 그림 → 자동 고침 → 묶음(발명·교정) →
   expect(asks[1]!.feedback).toMatch(/\[picture-flat\]/)
   expect(asks[0]!.graph.world?.apps.map((a) => a.app)).toEqual(['td', 'blender', 'max', 'live']) // 바깥 세계도 AI에게(여기선 받은 구조 없음 → 연결 안 됨)
   const groups = review.getByTestId('ai-plan-groups')
-  await expect(groups.locator('label')).toHaveCount(2)
+  // 묶음 고르기 칸은 정확히 둘(3718464에서 생긴 '개별 구조 변경 고르기' 스위치는 묶음이 아니라 따로 셈)
+  await expect(groups.locator('[data-testid^="ai-group-"]')).toHaveCount(2)
+  await expect(groups.locator('label', { hasText: '개별 구조 변경 고르기' })).toHaveCount(1)
   const pic = groups.locator('label', { hasText: 'e2e 물결 그림' }), hum = groups.locator('label', { hasText: 'e2e 낮은 숨' })
   await expect(pic).toContainText('발명'); await expect(pic).toContainText('관찰 뒤 고침')
   await expect(hum).toContainText('발명'); await expect(hum).not.toContainText('관찰 뒤 고침') // 소리는 처음 답과 같음

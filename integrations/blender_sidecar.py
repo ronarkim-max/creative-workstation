@@ -1,0 +1,1212 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# 이 스크립트(Blender 안에서 bpy를 씀)만 GPL-3.0-or-later — LICENSE-BLENDER-Q(2026-11-05) · BLEND-EMBED-01(#112) 라이선스 문서
+# docs/working/BLENDER_EMBED_LICENSE_20261117.md. 앱 본체는 이 프로그램과 줄 JSON(stdin/stdout)으로만 이야기하는 별도 프로그램.
+'''Renat Table embedded Blender sidecar (BLEND-EMBED-01, GitHub #112).
+
+Runs headless inside the Blender that ships with the Windows package (resources/blender) or, for tests, inside the
+PyPI 'bpy' module. It reads one JSON request per line on stdin and writes one reply per line on stdout, prefixed
+with 'CWJ ' (Blender itself prints other lines to stdout — the host reads only CWJ lines). Contract: app/src/loop/blend-sidecar.ts.
+
+  blender --background --factory-startup --disable-autoexec --python integrations/blender_sidecar.py -- --stdio
+  python3 integrations/blender_sidecar.py --stdio            (bpy module; same behaviour)
+
+Requests: open (a managed copy) · read · edit (set-input / set-interface / link / unlink / set-transform + BLEND-ALL-01 structural ops in
+blender_struct_edit.py) · invert (exact inverses of structural edits, nothing changes) · state (MOMENT-01: whole
+editable scene state + hash, of the open scene or of another .blend the host names — read only) · evaluate (depsgraph meshes + measures)
+· render (one still) · save (the managed copy) · mcp (AI-MCP-01: Blender MCP socket on 127.0.0.1 + journal/revert, blender_mcp_socket.py) · ping · trace (TRACE-01: object structure / camera pick / ablate). Every reply carries
+the request's id and gen back. 'trace ablate' turns one input/node/link off at a time, measures the evaluated mesh, and puts it back
+inside the same request (the reply says restored: the scene hash after equals the hash before) — nothing is written to disk.
+
+Safety:
+- Python embedded in the .blend never runs: files are opened with use_scripts_auto_execute=False and the preference is off;
+  the reply to 'open' says autoexec is off (checked, not assumed).
+- Only the file given to 'open' is ever written, and only by 'save' to that same path or a path the host names ('save' path).
+  The host gives the managed copy, never the original attachment. No other file is read or written except render output,
+  and 'state' with a path, which only reads that file (scripts off) and keeps the open scene through a temporary copy.
+- Edits change only node socket values, modifier inputs and links of node trees reached from a Geometry Nodes modifier,
+  and (set-transform) an object's location / rotation / scale; BLEND-ALL-01 adds nodes (whitelisted kinds), modifiers (whitelisted
+  kinds), material slots, primitive objects the app added, visibility and parenting — each with an exact inverse (blender_struct_edit.py).
+- No code from requests is evaluated — except AI-MCP-01 execute_code (blender_mcp_socket.py: checked source, restricted builtins,
+  scene kept before each run so it can go back exactly); the socket listens only while the host asked.
+'''
+import json
+import math
+import os
+import sys
+import time
+
+import bpy
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import blender_bridge as bb  # reuse PK-16 read-only analysis (analyze_blend, _tree_entry, _gn_inputs, _plain)
+import blender_mcp_socket as ms  # AI-MCP-01: the installed Blender MCP drives this scene on 127.0.0.1 (only while the app asks)
+import blender_struct_edit as se  # BLEND-ALL-01: structural edits (node·modifier·material·object·hidden·parent) with exact inverses
+
+VERSION = 'blend-embed-1'
+MAX_TRIS = 400_000          # evaluated triangles per reply (whole scene) — beyond this the reply says truncated
+MAX_LINE = 64 * 1024 * 1024
+SOCKET_VALUE_TYPES = ('VALUE', 'INT', 'BOOLEAN', 'VECTOR', 'RGBA', 'ROTATION')
+
+
+def _out(obj):
+    sys.stdout.write('CWJ ' + json.dumps(obj, separators=(',', ':'), allow_nan=False) + '\n')
+    sys.stdout.flush()
+
+
+class Fail(Exception):
+    def __init__(self, code, msg):
+        super().__init__(msg)
+        self.code = code
+
+
+def _num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def _value(v):
+    '''A socket / modifier value as JSON: number, bool, list of numbers, short text; None for no value.'''
+    if isinstance(v, bool) or v is None:
+        return v
+    if isinstance(v, (int, float)):
+        return float(v) if math.isfinite(float(v)) else None
+    if isinstance(v, str):
+        return v[:128]
+    try:
+        items = list(v)
+    except TypeError:
+        return None
+    out = []
+    for x in items[:16]:
+        if not _num(x):
+            return None
+        out.append(float(x))
+    return out
+
+
+class Sidecar:
+    def __init__(self):
+        self.opened = None          # path of the managed copy that is open
+        self.last_seq = {}          # work -> highest edit/open seq applied (older edits are refused as stale)
+        self.work = None            # AI-MCP-01: main-thread queue (set by main) — the MCP socket hands commands through it
+        self.mcp_sock = None
+        self.journal = None
+        self._autoexec_off()
+
+    # ---------- safety
+    @staticmethod
+    def _autoexec_off():
+        try:
+            bpy.context.preferences.filepaths.use_scripts_auto_execute = False
+            bpy.context.preferences.filepaths.save_version = 0  # 사본 옆에 .blend1 백업을 남기지 않음(작품 폴더를 어지르지 않게)
+        except Exception:  # noqa: BLE001 - no preferences in some builds: open_mainfile flag below still applies
+            pass
+
+    @staticmethod
+    def autoexec_state():
+        try:
+            pref = bool(bpy.context.preferences.filepaths.use_scripts_auto_execute)
+        except Exception:  # noqa: BLE001
+            pref = None
+        return {'preference': pref, 'blocked': bool(getattr(bpy.app, 'autoexec_fail', False))}
+
+    def _check_gen(self, req, kind):
+        gen = req.get('gen') or {}
+        work, seq = gen.get('work'), gen.get('seq')
+        if not isinstance(work, str) or not isinstance(seq, int) or isinstance(seq, bool):
+            raise Fail('bad-request', 'gen {work, seq} 없음')
+        if kind in ('edit', 'open'):
+            if seq < self.last_seq.get(work, -1):
+                raise Fail('stale', 'seq %d < %d (이미 더 새 판을 받음)' % (seq, self.last_seq[work]))
+            self.last_seq[work] = seq
+
+    # ---------- open / save
+    def open(self, req):
+        path = req.get('path')
+        if not isinstance(path, str) or not path.lower().endswith('.blend'):
+            raise Fail('bad-request', 'path(.blend) 없음')
+        if not os.path.isfile(path):
+            raise Fail('not-found', '파일 없음: ' + os.path.basename(path))
+        self._autoexec_off()
+        try:
+            bpy.ops.wm.open_mainfile(filepath=path, load_ui=False, use_scripts=False)  # use_scripts = "Trusted Source" off: 파일 안 Python을 실행하지 않음
+        except Exception as e:  # noqa: BLE001
+            raise Fail('blender-error', '열 수 없음: %s' % e)
+        self.opened = os.path.abspath(path)
+        return {'type': 'done', 'note': 'opened %s · autoexec %s' % (os.path.basename(path), json.dumps(self.autoexec_state()))}
+
+    def close(self, req):
+        '''AI-FIRST-SCENE-01: 앱이 연 사본을 닫는다(작품에서 장면 노드가 빠졌을 때 — 실행 취소 등). 빈 장면으로 돌리고 디스크 파일은 그대로.
+        MCP 소켓이 열려 있으면 닫는다(장면 없는 Blender에 AI 명령을 받지 않음).'''
+        was = self.opened
+        if self.mcp_sock is not None:
+            try:
+                self.mcp_sock.stop()
+            except Exception:  # noqa: BLE001
+                pass
+            self.mcp_sock = None
+        try:
+            bpy.ops.wm.read_homefile(use_empty=True, use_factory_startup=True, load_ui=False)
+        except Exception as e:  # noqa: BLE001
+            raise Fail('blender-error', '닫을 수 없음: %s' % e)
+        self._autoexec_off()
+        self.opened = None
+        return {'type': 'done', 'note': 'closed %s' % (os.path.basename(was) if was else '-')}
+
+    def save(self, req):
+        path = req.get('path')
+        if not isinstance(path, str) or not path.lower().endswith('.blend'):
+            raise Fail('bad-request', 'path(.blend) 없음')
+        if self.opened is None:
+            raise Fail('bad-request', '열린 파일 없음')
+        try:
+            bpy.ops.wm.save_as_mainfile(filepath=path, check_existing=False, compress=False, relative_remap=True)
+        except Exception as e:  # noqa: BLE001
+            raise Fail('blender-error', '저장 실패: %s' % e)
+        self.opened = os.path.abspath(path)
+        return {'type': 'done', 'note': 'saved %s' % os.path.basename(path)}
+
+    # ---------- read
+    def scene_obj(self):
+        scene = bpy.context.scene
+        if scene is None:
+            raise Fail('blender-error', '장면 없음')
+        return scene
+
+    def read(self, req):
+        scene = self.scene_obj()
+        dg = bpy.context.evaluated_depsgraph_get()
+        index = {}
+        bb.blender_snapshot(scene, index)
+        paths = {'obj': {}, 'mod': {}}
+        for p, where in index.items():
+            if where[0] == 'obj':
+                paths['obj'].setdefault(where[1], p)
+            else:
+                paths['mod'].setdefault((where[1], where[2]), p)
+        an = bb.analyze_blend(bpy.data, scene, dg, paths, {})  # PK-16 read-only analysis (reused) — source of missing/unsupported
+        objects, groups, seen = [], [], set()
+        for obj in scene.objects:
+            mods = []
+            for m in obj.modifiers:
+                g = getattr(m, 'node_group', None) if m.type == 'NODES' else None
+                mods.append({'name': m.name, 'type': m.type, **({'group': g.name} if g is not None else {}), 'on': bool(m.show_viewport), 'render': bool(m.show_render)})
+                if g is not None and g.name not in seen:
+                    seen.add(g.name)
+                    groups.append(self._group(g, obj, m))
+            objects.append({'name': obj.name, 'type': obj.type, 'modifiers': mods, 'location': [float(x) for x in obj.matrix_world.translation],
+                            # BLEND-ALL-01 (더하기만): 부모·숨김·재질 칸·앱이 더한 물체인가
+                            'parent': obj.parent.name if obj.parent else None, 'hidden': bool(obj.hide_viewport), 'hiddenRender': bool(obj.hide_render),
+                            'materials': [sl.material.name if sl.material else None for sl in getattr(obj, 'material_slots', [])],
+                            **({'added': str(obj.get(se.ADDED_TAG))} if obj.get(se.ADDED_TAG) else {})})
+        # nested groups (a group node inside a used group): read too, so the host can open them
+        queue = list(groups)
+        while queue:
+            g = queue.pop(0)
+            for n in g['nodes']:
+                inner = n.get('group')
+                if inner and inner not in seen and inner in bpy.data.node_groups:
+                    seen.add(inner)
+                    ng = self._group(bpy.data.node_groups[inner], None, None)
+                    groups.append(ng)
+                    queue.append(ng)
+        missing = []
+        for img in an.get('images', []):
+            if img.get('missing') or img.get('found') is False:
+                missing.append('이미지 %s' % img.get('name'))
+        for lib in an.get('libraries', []):
+            if lib.get('missing') or lib.get('found') is False:
+                missing.append('외부 라이브러리 %s' % lib.get('name'))
+        # PRINCIPLE-MAP-01: every outside file the .blend points at (base name only — never a path), packed or found beside it
+        externals = []
+        for coll, kind in ((bpy.data.images, 'image'), (bpy.data.libraries, 'library'), (bpy.data.fonts, 'font'), (bpy.data.sounds, 'sample'),
+                           (bpy.data.movieclips, 'file'), (bpy.data.cache_files, 'file'), (bpy.data.volumes, 'file')):
+            for d in coll:
+                fp = str(getattr(d, 'filepath', '') or '')
+                if not fp or fp == '<builtin>':
+                    continue
+                try:
+                    found = os.path.exists(bpy.path.abspath(fp, library=getattr(d, 'library', None)))
+                except Exception:
+                    found = False
+                externals.append({'kind': kind, 'name': os.path.basename(fp.replace('\\', '/'))[:120], 'found': bool(found),
+                                  'packed': bool(getattr(d, 'packed_file', None))})
+        unsupported = ['%s%s' % (u.get('code'), (' ' + str(u.get('node') or u.get('object') or u.get('library') or '')).rstrip()) for u in an.get('unsupported', [])]
+        filepath = bpy.data.filepath or (self.opened or '')
+        scene_out = {'file': {'name': os.path.basename(filepath), 'sha256': _sha256(filepath) if filepath else '', 'blenderVersion': bpy.app.version_string},
+                     'objects': objects, 'groups': groups, 'missing': missing, 'unsupported': unsupported, 'externals': externals[:200],
+                     'materials': sorted(m.name for m in bpy.data.materials)[:200], 'nodeGroups': sorted(g.name for g in bpy.data.node_groups if g.bl_idname == 'GeometryNodeTree')[:200]}
+        return {'type': 'scene', 'scene': scene_out}
+
+    @staticmethod
+    def _socket(s, i, d):
+        has = hasattr(s, 'default_value')
+        v = None
+        if has:
+            try:
+                v = _value(s.default_value)
+            except Exception:  # noqa: BLE001
+                v = None
+        editable = has and v is not None and str(getattr(s, 'type', '')) in SOCKET_VALUE_TYPES and not getattr(s, 'is_linked', False)
+        return {'name': s.name, 'index': i, 'dir': d, 'type': str(getattr(s, 'type', '') or getattr(s, 'bl_idname', '')),
+                **({'value': v} if has else {}), 'linked': bool(getattr(s, 'is_linked', False)), 'editable': bool(editable)}
+
+    def _group(self, tree, obj, mod):
+        nodes = []
+        for n in tree.nodes:
+            entry = {'name': n.name, 'type': n.bl_idname, 'label': n.label or '', 'location': [float(n.location[0]), float(n.location[1])],
+                     'inputs': [self._socket(s, i, 'in') for i, s in enumerate(n.inputs)],
+                     'outputs': [self._socket(s, i, 'out') for i, s in enumerate(n.outputs)]}
+            if n.bl_idname == 'ShaderNodeMath' and not n.mute and not tree.animation_data:
+                if all(l.is_valid and not getattr(l, 'is_muted', False) for sock in n.inputs for l in sock.links):
+                    entry['operation'] = str(n.operation)
+                    entry['clamped'] = bool(n.use_clamp)
+            inner = getattr(n, 'node_tree', None)
+            if inner is not None:
+                entry['group'] = inner.name
+            sets = {}
+            for prop in ('operation', 'data_type', 'domain'):  # BLEND-ALL-01: the node's settings and their choices (for node-setting)
+                rp = n.bl_rna.properties.get(prop)
+                if rp is not None and rp.type == 'ENUM' and not rp.is_readonly:
+                    sets[prop] = {'value': str(getattr(n, prop)), 'choices': [it.identifier for it in rp.enum_items][:80]}
+            if sets:
+                entry['settings'] = sets
+            if n.mute:
+                entry['mute'] = True
+            fr = getattr(n, 'parent', None)
+            if fr is not None:  # ISOLATE-01: the Frame a person put this node in (its label is how they named the principle)
+                entry['frame'] = (fr.label or fr.name)[:120]
+            nodes.append(entry)
+        links = []
+        for l in tree.links:
+            links.append({'from': {'node': l.from_node.name, 'socket': l.from_socket.name, 'dir': 'out', 'index': _index(l.from_node.outputs, l.from_socket)},
+                          'to': {'node': l.to_node.name, 'socket': l.to_socket.name, 'dir': 'in', 'index': _index(l.to_node.inputs, l.to_socket)}})
+        iface = []
+        idx = {'INPUT': 0, 'OUTPUT': 0}
+        for it in tree.interface.items_tree:
+            if getattr(it, 'item_type', '') != 'SOCKET':
+                continue
+            side = str(it.in_out)
+            entry = {'name': it.name, 'index': idx[side], 'type': str(getattr(it, 'socket_type', '')), 'dir': 'in' if side == 'INPUT' else 'out'}
+            idx[side] += 1
+            if side == 'INPUT':
+                val = None
+                if mod is not None:
+                    val = _value(_mod_get(mod, it.identifier))
+                if val is None and hasattr(it, 'default_value'):
+                    val = _value(it.default_value)
+                if val is not None:
+                    entry['value'] = val
+                for k, key in (('min_value', 'min'), ('max_value', 'max')):
+                    x = getattr(it, k, None)
+                    if _num(x) and abs(x) < 1e30:
+                        entry[key] = float(x)
+            iface.append(entry)
+        return {'name': tree.name, 'nodes': nodes, 'links': links, 'interface': iface}
+
+    # ---------- edit
+    @staticmethod
+    def _resolve(ref):
+        if not isinstance(ref, dict):
+            raise Fail('bad-request', 'ref 없음')
+        obj = bpy.data.objects.get(ref.get('object') or '')
+        if obj is None:
+            raise Fail('not-found', '물체 없음: %s' % ref.get('object'))
+        mod = obj.modifiers.get(ref.get('modifier') or '')
+        if mod is None or mod.type != 'NODES' or mod.node_group is None:
+            raise Fail('not-found', 'Geometry Nodes 모디파이어 없음: %s' % ref.get('modifier'))
+        want = ref.get('group') or mod.node_group.name
+        reach = _reachable(mod.node_group)
+        tree = reach.get(want)
+        if tree is None:
+            raise Fail('not-found', '이 모디파이어에서 닿는 그룹이 아님: %s' % want)
+        return obj, mod, tree
+
+    @staticmethod
+    def _node(tree, name):
+        node = tree.nodes.get(name or '')
+        if node is None:
+            raise Fail('not-found', '노드 없음: %s' % name)
+        return node
+
+    @staticmethod
+    def _sock(node, ref, side):
+        socks = node.outputs if side == 'out' else node.inputs
+        i = ref.get('index') if isinstance(ref, dict) else ref
+        if not isinstance(i, int) or isinstance(i, bool) or not 0 <= i < len(socks):
+            raise Fail('not-found', '소켓 없음: %s %s[%s]' % (node.name, side, i))
+        s = socks[i]
+        if isinstance(ref, dict) and ref.get('socket') and ref['socket'] != s.name:
+            raise Fail('not-found', '소켓 이름이 다름: %s ≠ %s' % (ref['socket'], s.name))
+        return s
+
+    def edit(self, req):
+        edits = req.get('edits')
+        if not isinstance(edits, list) or not edits:
+            raise Fail('bad-request', 'edits 없음')
+        done = []
+        for e in edits:  # validate all first, then apply (all or nothing for bad requests)
+            if not isinstance(e, dict) or e.get('op') not in ('set-input', 'set-interface', 'link', 'unlink', 'set-transform') + se.STRUCT_OPS:
+                raise Fail('bad-request', '모르는 편집: %s' % (e.get('op') if isinstance(e, dict) else e))
+        for e in edits:
+            if e['op'] in se.STRUCT_OPS:  # BLEND-ALL-01
+                done.append(se.apply(e))
+                continue
+            if e['op'] == 'set-transform':  # MOMENT-01: object location / rotation (euler) / scale — no GN reference needed
+                ob = bpy.data.objects.get(e.get('object')) if isinstance(e.get('object'), str) else None
+                if ob is None:
+                    raise Fail('not-found', '물체 없음: %s' % e.get('object'))
+                what, v = e.get('what'), e.get('value')
+                if what not in ('location', 'rotation', 'scale') or not isinstance(v, list) or len(v) != 3 or not all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in v):
+                    raise Fail('bad-request', 'set-transform: what(location·rotation·scale)·value[3]')
+                setattr(ob, 'rotation_euler' if what == 'rotation' else what, [float(x) for x in v])
+                ob.update_tag()
+                done.append('%s %s' % (ob.name, what))
+                continue
+            obj, mod, tree = self._resolve(e.get('ref'))
+            op = e['op']
+            if op == 'set-input':
+                node = self._node(tree, e.get('node'))
+                s = self._sock(node, e.get('socket'), 'in')
+                if 'expect' in e and hasattr(s, 'default_value'):
+                    _cas(_plain_value(s.default_value), e['expect'], '%s.%s' % (node.name, s.name))
+                self._set_socket(s, e.get('value'))
+                done.append('%s.%s' % (node.name, s.name))
+            elif op == 'set-interface':
+                name = e.get('input')
+                item = next((it for it in mod.node_group.interface.items_tree if getattr(it, 'item_type', '') == 'SOCKET' and it.in_out == 'INPUT' and it.name == name), None)
+                if item is None:
+                    raise Fail('not-found', '그룹 입력 없음: %s' % name)
+                cur = _mod_get(mod, item.identifier)
+                if cur is None:
+                    raise Fail('unsupported', '이 입력은 모디파이어 값이 없음(속성 연결 등): %s' % name)
+                if 'expect' in e:
+                    _cas(_plain_value(cur), e['expect'], 'input %s' % name)
+                _mod_set(mod, item.identifier, _coerce(cur, e.get('value')))
+                done.append('input %s' % name)
+            else:
+                fn = self._node(tree, (e.get('from') or {}).get('node'))
+                tn = self._node(tree, (e.get('to') or {}).get('node'))
+                fs = self._sock(fn, e.get('from'), 'out')
+                ts = self._sock(tn, e.get('to'), 'in')
+                if op == 'link':
+                    link = tree.links.new(fs, ts)
+                    if link is None or not getattr(link, 'is_valid', True):
+                        if link is not None:
+                            tree.links.remove(link)
+                        raise Fail('unsupported', '이을 수 없는 소켓: %s → %s' % (fs.name, ts.name))
+                    done.append('link %s.%s→%s.%s' % (fn.name, fs.name, tn.name, ts.name))
+                else:
+                    link = next((l for l in tree.links if l.from_socket == fs and l.to_socket == ts), None)
+                    if link is None:
+                        raise Fail('not-found', '그 연결 없음: %s.%s→%s.%s' % (fn.name, fs.name, tn.name, ts.name))
+                    tree.links.remove(link)
+                    done.append('unlink %s.%s→%s.%s' % (fn.name, fs.name, tn.name, ts.name))
+            obj.update_tag()
+        bpy.context.view_layer.update()
+        return {'type': 'done', 'note': ' · '.join(done)}
+
+    @staticmethod
+    def _set_socket(s, v):
+        if not hasattr(s, 'default_value') or str(getattr(s, 'type', '')) not in SOCKET_VALUE_TYPES:
+            raise Fail('unsupported', '값을 바꿀 수 없는 소켓: %s(%s)' % (s.name, getattr(s, 'type', '')))
+        if getattr(s, 'is_linked', False):
+            raise Fail('unsupported', '연결이 들어온 소켓은 값이 쓰이지 않음: %s' % s.name)
+        s.default_value = _coerce(s.default_value, v)
+
+    def invert(self, req):
+        '''BLEND-ALL-01: the exact inverse of each structural edit, from the scene as it is now (nothing changes). The app records
+        edit + inverse as one undo step before sending the edit — so undo / reopen replay stay exact.'''
+        edits = req.get('edits')
+        if not isinstance(edits, list) or not edits or len(edits) > 16:
+            raise Fail('bad-request', 'edits(1~16) 없음')
+        out = []
+        for e in edits:
+            if not isinstance(e, dict) or e.get('op') not in se.STRUCT_OPS:
+                raise Fail('bad-request', '되돌리기를 물을 수 있는 것은 구조 편집뿐: %s' % (e.get('op') if isinstance(e, dict) else e))
+        if len(edits) == 1:
+            return {'type': 'inverted', 'inverses': [se.inverse(edits[0])]}
+        # AI-XBUILD-01: 여러 편집은 차례로 — 앞 편집이 들어간 장면에서 다음 되돌리기를 만든다(새 물체에 수정자 더하기 등).
+        # 잠깐 적용했다가 끝나면(실패해도) 거꾸로 되돌려 장면은 그대로 둔다.
+        done = []
+        try:
+            for e in edits:
+                inv = se.inverse(e)
+                se.apply(e)
+                done.append(inv)
+                out.append(inv)
+        finally:
+            for inv in reversed(done):
+                se.apply(inv)
+        return {'type': 'inverted', 'inverses': out}
+
+    # ---------- evaluate
+    def evaluate(self, req):
+        t0 = time.perf_counter()
+        scene = self.scene_obj()
+        dg = bpy.context.evaluated_depsgraph_get()
+        dg.update()
+        want = req.get('objects')
+        want = set(x for x in want if isinstance(x, str)) if isinstance(want, list) else None
+        meshes, tris_total, truncated = {}, 0, False
+        for inst in dg.object_instances:
+            ob = inst.object
+            host = (inst.parent.original.name if inst.is_instance and inst.parent is not None else ob.original.name)
+            if want is not None and host not in want:
+                continue
+            if ob.type != 'MESH' and not (inst.is_instance and ob.type in ('MESH', 'CURVE', 'CURVES')):
+                continue
+            try:
+                me = ob.to_mesh()
+            except Exception:  # noqa: BLE001
+                continue
+            if me is None:
+                continue
+            try:
+                me.calc_loop_triangles()
+                mw = inst.matrix_world.copy()
+                m = meshes.setdefault(host, {'object': host, 'positions': [], 'indices': []})
+                base = len(m['positions']) // 3
+                tri0 = len(m['indices']) // 3
+                for v in me.vertices:
+                    w = mw @ v.co
+                    m['positions'].extend((round(w.x, 5), round(w.y, 5), round(w.z, 5)))
+                for t in me.loop_triangles:
+                    if tris_total >= MAX_TRIS:
+                        truncated = True
+                        break
+                    a, b, c = t.vertices
+                    m['indices'].extend((base + a, base + b, base + c))
+                    tris_total += 1
+                if inst.is_instance and ob.original.name != host:  # TRACE-01: which original object each instanced part came from (measured — the depsgraph says so)
+                    m.setdefault('sources', []).append({'source': ob.original.name, 'from': tri0, 'to': len(m['indices']) // 3})
+            finally:
+                ob.to_mesh_clear()
+        measures = []
+        names = req.get('measures')
+        names = [n for n in names if isinstance(n, str)] if isinstance(names, list) else []
+        for host, m in meshes.items():
+            for n in names:
+                v = _measure(n, m, bpy.data.objects.get(host))
+                if v is not None:
+                    measures.append({'name': n, 'object': host, 'value': v})
+        reply = {'type': 'evaluated', 'meshes': list(meshes.values()), 'measures': measures, 'ms': round((time.perf_counter() - t0) * 1000, 2)}
+        cams = _cameras(scene)
+        if cams:
+            reply['cameras'] = cams
+        if truncated:
+            reply['truncated'] = MAX_TRIS
+        return reply
+
+    # ---------- trace (TRACE-01: result → cause structure · read-only; 'ablate' changes the scene only inside one request and puts it back)
+    def trace(self, req):
+        what = req.get('what')
+        if what == 'object':
+            return {'type': 'traced', 'what': 'object', 'trace': self._trace_object(req.get('object'))}
+        if what == 'pick':
+            return {'type': 'traced', 'what': 'pick', 'pick': self._trace_pick(req)}
+        if what == 'ablate':
+            return {'type': 'traced', 'what': 'ablate', 'ablation': self._trace_ablate(req)}
+        raise Fail('bad-request', 'trace.what은 object·pick·ablate')
+
+    def _trace_object(self, name):
+        obj = bpy.data.objects.get(name or '') if isinstance(name, str) else None
+        if obj is None:
+            raise Fail('not-found', '물체 없음: %s' % name)
+        scene = self.scene_obj()
+        dg = bpy.context.evaluated_depsgraph_get()
+        dg.update()
+        out = {'object': obj.name, 'type': obj.type, 'visible': bool(obj.visible_get()), 'rows': []}
+        rows = out['rows']
+
+        def row(kind, name_, grade, why, **more):
+            if len(rows) < 400:
+                rows.append(dict(kind=kind, name=name_, grade=grade, why=why, **more))
+
+        if obj.data is not None:
+            users = [o.name for o in bpy.data.objects if o.data == obj.data and o != obj]
+            row('data', obj.data.name, 'structure', '이 물체의 %s 데이터' % obj.type.lower(), **({'sharedWith': users[:16]} if users else {}))
+        p, depth = obj.parent, 0
+        while p is not None and depth < 32:
+            row('parent', p.name, 'structure', '부모(%d단계 위) — 위치·회전·크기를 물려받음' % (depth + 1))
+            p, depth = p.parent, depth + 1
+        if obj.instance_type == 'COLLECTION' and obj.instance_collection is not None:
+            col = obj.instance_collection
+            row('instance-collection', col.name, 'structure', '이 물체는 컬렉션 인스턴스 — 보이는 모양은 이 컬렉션의 물체들', objects=[o.name for o in col.all_objects][:32])
+        for i, m in enumerate(obj.modifiers):
+            entry = {'index': i, 'modType': m.type, 'on': bool(m.show_viewport)}
+            if m.type == 'NODES' and m.node_group is not None:
+                reach = _reachable(m.node_group)
+                entry['group'] = m.node_group.name
+                entry['groups'] = list(reach.keys())
+                entry['nodes'] = sum(len(t.nodes) for t in reach.values())
+            row('modifier', m.name, 'structure', '모디파이어 %d번째(위에서부터 차례로 적용)%s' % (i + 1, '' if m.show_viewport else ' — 꺼져 있음'), **entry)
+            for ref in _id_refs(m):
+                row('modifier-ref', ref['name'], 'structure', '모디파이어 %s가 가리킴(%s)' % (m.name, ref['via']), idType=ref['idType'], modifier=m.name)
+        for i, slot in enumerate(obj.material_slots):
+            mat = slot.material
+            if mat is None:
+                continue
+            kinds = []
+            if mat.node_tree is not None:
+                kinds = sorted({n.bl_idname for n in mat.node_tree.nodes})[:24]
+            row('material', mat.name, 'structure', '재질 칸 %d' % (i + 1), nodeTypes=kinds, users=int(mat.users))
+        ad = obj.animation_data
+        if ad is not None:
+            if ad.action is not None:
+                row('animation', ad.action.name, 'structure', '키프레임 애니메이션')
+            for d in list(ad.drivers)[:16]:
+                row('driver', d.data_path, 'structure', '드라이버(식으로 움직이는 값)')
+        counts, hosts = {}, {}
+        for inst in dg.object_instances:
+            if not inst.is_instance or inst.parent is None:
+                continue
+            host, src = inst.parent.original, inst.object.original
+            if host == obj:
+                counts[src.name] = counts.get(src.name, 0) + 1
+            if src == obj and host != obj:
+                hosts[host.name] = hosts.get(host.name, 0) + 1
+        own = counts.pop(obj.name, 0)
+        if own:  # geometry instances made by the object's own nodes: the depsgraph does not say which object the shape came from
+            row('instance-geometry', obj.name, 'measured', '평가해 보니 이 물체의 노드가 모양을 %d번 찍어 냄 — 어느 물체의 모양인지는 평가로 구분되지 않음(가리키는 물체는 구조 줄 참고)' % own, count=own)
+        for src, n in sorted(counts.items()):
+            row('instance-source', src, 'measured', '평가해 보니 이 물체가 %s을(를) %d번 찍어 냄(인스턴스)' % (src, n), count=n)
+        for host, n in sorted(hosts.items()):
+            row('instanced-by', host, 'measured', '평가해 보니 %s이(가) 이 물체를 %d번 찍어 냄' % (host, n), count=n)
+        out['cameras'] = _cameras(scene)
+        return out
+
+    def _trace_pick(self, req):
+        scene = self.scene_obj()
+        x, y = req.get('x'), req.get('y')
+        if not (_num(x) and _num(y) and 0 <= x <= 1 and 0 <= y <= 1):
+            raise Fail('bad-request', 'pick: x·y는 0..1(카메라 그림 틀 안, 왼쪽 위가 0,0)')
+        cam = bpy.data.objects.get(req.get('camera')) if isinstance(req.get('camera'), str) else scene.camera
+        if cam is None or cam.type != 'CAMERA':
+            raise Fail('not-found', '카메라 없음: %s' % req.get('camera'))
+        dg = bpy.context.evaluated_depsgraph_get()
+        dg.update()
+        frame = cam.data.view_frame(scene=scene)  # camera space: top-right, bottom-right, bottom-left, top-left
+        tr, br, bl, tl = frame
+        p = tl + (tr - tl) * x + (bl - tl) * y
+        mw = cam.matrix_world
+        if cam.data.type == 'ORTHO':
+            origin = mw @ p
+            direction = (mw.to_3x3() @ p.__class__((0.0, 0.0, -1.0))).normalized()
+        else:
+            origin = mw.translation.copy()
+            direction = ((mw @ p) - origin).normalized()
+        hit, loc, _normal, _index, ob, matrix = scene.ray_cast(dg, origin, direction)
+        if not hit or ob is None:
+            return {'hit': False, 'camera': cam.name}
+        src = ob.original if getattr(ob, 'original', None) is not None else ob
+        host = src
+        best = None
+        for inst in dg.object_instances:  # an instanced hit: find which object placed it (same source, same matrix)
+            if not inst.is_instance or inst.parent is None or inst.object.original != src:
+                continue
+            d = sum(abs(inst.matrix_world[i][j] - matrix[i][j]) for i in range(4) for j in range(4))
+            if best is None or d < best[0]:
+                best = (d, inst.parent.original)
+        direct = any((not inst.is_instance) and inst.object.original == src for inst in dg.object_instances)
+        if best is not None and (best[0] < 1e-4 or not direct):
+            host = best[1]
+        out = {'hit': True, 'camera': cam.name, 'object': host.name, 'location': [round(float(v), 5) for v in loc],
+               'distance': round(float((loc - origin).length), 5)}
+        if host != src:
+            out['source'] = src.name
+        return out
+
+    def _trace_ablate(self, req):
+        obj, mod, tree = self._resolve(req.get('ref'))
+        names = req.get('measures')
+        names = [n for n in names if isinstance(n, str)] if isinstance(names, list) else ['area', 'bbox-height', 'vertex-count']
+        limit = req.get('limit') if isinstance(req.get('limit'), int) and 1 <= req.get('limit') <= 256 else 64
+        budget = time.perf_counter() + (req.get('budgetMs') / 1000.0 if _num(req.get('budgetMs')) and 100 <= req.get('budgetMs') <= 120000 else 20.0)
+        only = req.get('only') if isinstance(req.get('only'), list) else None
+
+        def snap():
+            r = self.evaluate({'measures': names})
+            per = {}
+            for m in r['meshes']:
+                pos = m['positions']
+                per[m['object']] = {'positions': pos, 'verts': len(pos) // 3, 'tris': len(m['indices']) // 3}
+            return per, r['measures'], _hash_meshes(r['meshes']), r['meshes']
+
+        with_meshes = req.get('withMeshes') is True and only is not None and len(only) <= 4  # cross-media compare of one cause: the app draws the ablated picture too
+        base, base_measures, base_hash, _bm = snap()
+        diag = {}
+        for name_, b in base.items():
+            p = b['positions']
+            if p:
+                ext = [max(p[k::3]) - min(p[k::3]) for k in range(3)]
+                diag[name_] = math.sqrt(sum(e * e for e in ext)) or 1.0
+        cands = []
+        for it in mod.node_group.interface.items_tree:
+            if getattr(it, 'item_type', '') != 'SOCKET' or it.in_out != 'INPUT' or not hasattr(it, 'default_value'):
+                continue
+            cur = _mod_get(mod, it.identifier)
+            if cur is None:
+                continue
+            cands.append({'id': 'input:%s' % it.name, 'kind': 'input-default', 'label': it.name, 'item': it, 'cur': _value(cur)})
+        on_path = _upstream_of_output(tree)
+        for n in tree.nodes:
+            if n.bl_idname in ('NodeGroupInput', 'NodeGroupOutput', 'NodeFrame', 'NodeReroute'):
+                continue
+            cands.append({'id': 'node:%s' % n.name, 'kind': 'node-mute', 'label': n.label or n.name, 'node': n, 'nodeType': n.bl_idname, 'onPath': n.name in on_path, 'wasMuted': bool(n.mute)})
+        for l in tree.links:
+            cands.append({'id': 'link:%s[%d]>%s[%d]' % (l.from_node.name, _index(l.from_node.outputs, l.from_socket), l.to_node.name, _index(l.to_node.inputs, l.to_socket)),
+                          'kind': 'link-mute', 'label': '%s.%s → %s.%s' % (l.from_node.name, l.from_socket.name, l.to_node.name, l.to_socket.name), 'link': l,
+                          'onPath': l.to_node.name in on_path or l.to_node.bl_idname == 'NodeGroupOutput', 'wasMuted': bool(l.is_muted)})
+        if only is not None:
+            cands = [c for c in cands if c['id'] in only]
+        results, truncated = [], False
+        for c in cands:
+            if len(results) >= limit or time.perf_counter() > budget:
+                truncated = True
+                break
+            entry = {'id': c['id'], 'kind': c['kind'], 'label': c['label']}
+            for k in ('nodeType', 'onPath'):
+                if k in c:
+                    entry[k] = c[k]
+            try:
+                if c['kind'] == 'input-default':
+                    it = c['item']
+                    cur = _mod_get(mod, it.identifier)
+                    dflt = it.default_value
+                    try:
+                        dflt = [float(v) for v in dflt]
+                        keep = [float(v) for v in cur]
+                    except TypeError:
+                        keep = cur
+                    entry['from'], entry['to'] = c['cur'], _value(it.default_value)
+                    if entry['from'] == entry['to']:
+                        entry['skipped'] = '이미 기본값'
+                        results.append(entry)
+                        continue
+                    _mod_set(mod, it.identifier, dflt)
+                    undo = lambda it=it, keep=keep: _mod_set(mod, it.identifier, keep)
+                elif c['kind'] == 'node-mute':
+                    if c['wasMuted']:
+                        entry['skipped'] = '이미 꺼진 노드'
+                        results.append(entry)
+                        continue
+                    c['node'].mute = True
+                    undo = lambda n=c['node']: setattr(n, 'mute', False)
+                else:
+                    if c['wasMuted']:
+                        entry['skipped'] = '이미 꺼진 연결'
+                        results.append(entry)
+                        continue
+                    c['link'].is_muted = True
+                    undo = lambda l=c['link']: setattr(l, 'is_muted', False)
+            except Exception as e:  # noqa: BLE001
+                entry['skipped'] = '끌 수 없음: %s' % e
+                results.append(entry)
+                continue
+            try:
+                obj.update_tag()
+                bpy.context.view_layer.update()
+                now, measures, h, now_meshes = snap()
+                if with_meshes:
+                    entry['meshes'] = now_meshes
+                effects, changed = [], h != base_hash
+                for name_, b in base.items():
+                    a = now.get(name_)
+                    if a is None:
+                        effects.append({'object': name_, 'gone': True})
+                        continue
+                    e = {'object': name_, 'vertsFrom': b['verts'], 'vertsTo': a['verts']}
+                    if a['verts'] == b['verts'] and b['verts'] > 0:
+                        pa, pb = a['positions'], b['positions']
+                        sq = mx = 0.0
+                        for k in range(0, len(pb), 3):
+                            d2 = (pa[k] - pb[k]) ** 2 + (pa[k + 1] - pb[k + 1]) ** 2 + (pa[k + 2] - pb[k + 2]) ** 2
+                            sq += d2
+                            if d2 > mx:
+                                mx = d2
+                        e['rms'] = round(math.sqrt(sq / b['verts']), 6)
+                        e['max'] = round(math.sqrt(mx), 6)
+                        e['rmsRel'] = round(e['rms'] / diag.get(name_, 1.0), 6)
+                    effects.append(e)
+                for name_ in now:
+                    if name_ not in base:
+                        effects.append({'object': name_, 'appeared': True})
+                entry['changed'] = changed
+                entry['effects'] = effects
+                entry['measures'] = measures
+            finally:
+                undo()
+                obj.update_tag()
+                bpy.context.view_layer.update()
+            results.append(entry)
+        _per, _m, after_hash, _am = snap()
+        return {'ref': {'object': obj.name, 'modifier': mod.name, 'group': tree.name}, 'base': {'measures': base_measures, 'hash': base_hash},
+                'results': results, 'restored': after_hash == base_hash, **({'truncated': True} if truncated else {})}
+
+    # ---------- render
+    def render(self, req):
+        out = req.get('out')
+        w, h = req.get('width'), req.get('height')
+        if not isinstance(out, str) or not out.lower().endswith('.png') or not all(isinstance(x, int) and 16 <= x <= 4096 for x in (w, h)):
+            raise Fail('bad-request', 'out(.png)·width·height(16..4096) 필요')
+        scene = self.scene_obj()
+        t0 = time.perf_counter()
+        r = scene.render
+        engine = req.get('engine') if req.get('engine') in ('CYCLES', 'BLENDER_EEVEE_NEXT', 'BLENDER_EEVEE', 'BLENDER_WORKBENCH') else 'CYCLES'
+        r.engine = engine
+        if engine == 'CYCLES':
+            scene.cycles.device = 'CPU'
+            s = req.get('samples')
+            scene.cycles.samples = s if isinstance(s, int) and 1 <= s <= 4096 else 16
+        r.resolution_x, r.resolution_y, r.resolution_percentage = w, h, 100
+        r.image_settings.file_format = 'PNG'
+        r.filepath = out
+        if scene.camera is None:
+            raise Fail('unsupported', '카메라 없는 장면은 렌더할 수 없음')
+        try:
+            bpy.ops.render.render(write_still=True)
+        except Exception as e:  # noqa: BLE001
+            raise Fail('blender-error', '렌더 실패: %s' % e)
+        if not os.path.isfile(out):
+            raise Fail('blender-error', '렌더 파일이 안 생김')
+        return {'type': 'rendered', 'out': out, 'ms': round((time.perf_counter() - t0) * 1000, 1), 'engine': engine}
+
+    # ---------- state (MOMENT-01): the whole editable scene state, as plain data + a hash
+    def state(self, req):
+        '''Without path: the open scene as it is now (copy + edits applied in memory). With path: another .blend the host names
+        (e.g. a hand-off copy a person edited in a Blender window) — read without losing the open scene: the open scene is saved to a
+        temporary copy first (copy=True, the open path does not change), the other file is opened with scripts off, described, and the
+        temporary copy is opened again. The other file is never written.'''
+        path = req.get('path')
+        if path is None:
+            st = _describe(self.scene_obj())
+            return {'type': 'state', 'state': st, 'hash': _state_hash(st)}
+        if not isinstance(path, str) or not path.lower().endswith('.blend') or not os.path.isfile(path):
+            raise Fail('not-found' if isinstance(path, str) else 'bad-request', 'path(.blend) 없음')
+        import tempfile
+        tmpdir = tempfile.mkdtemp(prefix='cw-state-')
+        keep = os.path.join(tmpdir, 'open.blend')
+        opened = self.opened
+        try:
+            bpy.ops.wm.save_as_mainfile(filepath=keep, check_existing=False, copy=True, compress=False, relative_remap=True)  # relative paths remapped so images still resolve from the temp copy
+            self._autoexec_off()
+            bpy.ops.wm.open_mainfile(filepath=path, load_ui=False, use_scripts=False)
+            st = _describe(self.scene_obj())
+        except Exception as e:  # noqa: BLE001
+            raise Fail('blender-error', '읽을 수 없음: %s' % e)
+        finally:
+            try:
+                bpy.ops.wm.open_mainfile(filepath=keep, load_ui=False, use_scripts=False)
+            finally:
+                self.opened = opened
+                try:
+                    os.remove(keep)
+                    os.rmdir(tmpdir)
+                except OSError:
+                    pass
+        return {'type': 'state', 'state': st, 'hash': _state_hash(st)}
+
+    # ---------- AI-MCP-01: Blender MCP on 127.0.0.1 (the app turns it on around an AI request)
+    def mcp(self, req):
+        action = req.get('action')
+        if self.journal is None:
+            self.journal = ms.McpJournal(bpy, _describe, _state_hash)
+        if action == 'start':
+            if self.work is None:
+                raise Fail('bad-request', 'MCP 소켓은 --stdio 실행에서만')
+            port = req.get('port', 9876)
+            if not isinstance(port, int) or isinstance(port, bool) or not 1024 <= port <= 65535:
+                raise Fail('bad-request', 'port는 1024~65535')
+            if self.mcp_sock is None:
+                self.mcp_sock = ms.McpSocket(self.work)
+            return {'type': 'mcp', **self.mcp_sock.start(port)}
+        if action == 'stop':
+            return {'type': 'mcp', **(self.mcp_sock.stop() if self.mcp_sock else {'listening': False})}
+        if action == 'status':
+            return {'type': 'mcp', **(self.mcp_sock.status() if self.mcp_sock else {'listening': False}), 'entries': self.journal.public()}
+        if action == 'log':
+            return {'type': 'mcp', 'entries': self.journal.public(), 'hash': self.journal.scene_hash()}
+        if action == 'revert':
+            eid = req.get('entry')
+            if not isinstance(eid, int) or isinstance(eid, bool):
+                raise Fail('bad-request', 'entry(번호)가 필요해요')
+            r = self.journal.revert(eid)
+            if r is None:
+                raise Fail('not-found', '그 기록이 없어요(이미 되돌렸거나 오래돼 지워짐): %s' % eid)
+            return {'type': 'mcp', **r}
+        if action == 'command':  # the same commands the socket serves, straight from the host (the app's own MCP proxy, no port)
+            cmd = req.get('command')
+            if not isinstance(cmd, dict):
+                raise Fail('bad-request', 'command {type, params}가 필요해요')
+            return {'type': 'mcp', 'answer': ms.run_command(bpy, self.journal, cmd)}
+        raise Fail('bad-request', 'mcp action은 start·stop·status·log·revert·command')
+
+    def mcp_from_socket(self, cmd):
+        if self.opened is None:
+            return {'status': 'error', 'message': '앱 안 Blender에 아직 열린 장면이 없어요(앱에서 3D 장면을 먼저 여세요)'}
+        if self.journal is None:
+            self.journal = ms.McpJournal(bpy, _describe, _state_hash)
+        return ms.run_command(bpy, self.journal, cmd)
+
+    # ---------- loop
+    def handle(self, req):
+        rid, gen = req.get('id'), req.get('gen')
+        kind = req.get('type')
+        try:
+            if not isinstance(rid, int) or isinstance(rid, bool):
+                raise Fail('bad-request', 'id 없음')
+            self._check_gen(req, kind)
+            fn = {'open': self.open, 'close': self.close, 'read': self.read, 'edit': self.edit, 'evaluate': self.evaluate, 'render': self.render, 'trace': self.trace,
+                  'save': self.save, 'state': self.state, 'invert': self.invert, 'mcp': self.mcp, 'ping': lambda _r: {'type': 'done', 'note': 'pong %s %s' % (VERSION, bpy.app.version_string)}}.get(kind)
+            if fn is None:
+                raise Fail('bad-request', '모르는 요청: %s' % kind)
+            if (kind in ('read', 'edit', 'evaluate', 'render', 'save', 'trace', 'state', 'invert') or (kind == 'mcp' and req.get('action') in ('command', 'revert', 'log'))) and self.opened is None:
+                raise Fail('bad-request', '먼저 open')
+            body = fn(req)
+            return dict(id=rid, gen=gen, ok=True, **body)
+        except Fail as f:
+            return {'id': rid if isinstance(rid, int) else -1, 'gen': gen, 'ok': False, 'error': str(f), 'code': f.code}
+        except Exception as e:  # noqa: BLE001 - never die on one request
+            return {'id': rid if isinstance(rid, int) else -1, 'gen': gen, 'ok': False, 'error': '%s: %s' % (type(e).__name__, e), 'code': 'blender-error'}
+
+
+def _plain_value(v):
+    '''Socket / modifier value as plain JSON (vectors and colours become lists).'''
+    if isinstance(v, (bool, int, float, str)) or v is None:
+        return v
+    try:
+        return [float(x) for x in v]
+    except TypeError:
+        return v
+
+
+def _cas(cur, expect, what):
+    '''TXN-GROUP-01: write only if the value is still what the app saw (same words as the other bridges' Q-01 CAS).
+    All edits in one request are checked before any is applied (the loop above validates first only for kinds), so a
+    CAS failure here can come after earlier edits in the same request — the host sends one value per request for CAS.'''
+    if isinstance(cur, bool) or isinstance(expect, bool):
+        ok = cur == expect
+    elif _num(cur) and _num(expect):
+        ok = abs(cur - expect) <= 1e-4 * max(1.0, abs(expect))
+    elif isinstance(cur, list) and isinstance(expect, list) and len(cur) == len(expect):
+        ok = all(_num(b) and abs(a - b) <= 1e-4 * max(1.0, abs(b)) for a, b in zip(cur, expect))
+    else:
+        ok = cur == expect
+    if not ok:
+        raise Fail('conflict', '%s changed since the app saw it (now %s, expected %s)' % (what, json.dumps(cur), json.dumps(expect)))
+
+
+def _mod_get(mod, ident):
+    '''Value a Geometry Nodes modifier gives one group input. Blender 5.x: mod.properties.inputs.<identifier>.value
+    (ID properties are gone); Blender 4.x: mod[identifier]. None when there is no value (geometry, attribute input).'''
+    props = getattr(mod, 'properties', None)
+    ins = getattr(props, 'inputs', None) if props is not None else None
+    if ins is not None and hasattr(ins, ident):
+        item = getattr(ins, ident)
+        if getattr(item, 'type', None) == 'ATTRIBUTE' or not hasattr(item, 'value'):
+            return None
+        return item.value
+    try:
+        return mod[ident]
+    except (KeyError, TypeError):
+        return None
+
+
+def _mod_set(mod, ident, value):
+    props = getattr(mod, 'properties', None)
+    ins = getattr(props, 'inputs', None) if props is not None else None
+    if ins is not None and hasattr(ins, ident):
+        getattr(ins, ident).value = value
+        return
+    mod[ident] = value
+
+
+def _index(socks, s):
+    for i, x in enumerate(socks):
+        if x == s:
+            return i
+    return -1
+
+
+def _reachable(root):
+    out, queue = {root.name: root}, [root]
+    while queue:
+        t = queue.pop(0)
+        for n in t.nodes:
+            inner = getattr(n, 'node_tree', None)
+            if inner is not None and inner.name not in out:
+                out[inner.name] = inner
+                queue.append(inner)
+    return out
+
+
+def _coerce(cur, v):
+    if isinstance(cur, bool):
+        if not isinstance(v, bool):
+            raise Fail('bad-request', '참/거짓 값이어야 함')
+        return v
+    if isinstance(cur, int):
+        if not _num(v):
+            raise Fail('bad-request', '숫자여야 함')
+        return int(round(v))
+    if isinstance(cur, float):
+        if not _num(v):
+            raise Fail('bad-request', '숫자여야 함')
+        return float(v)
+    try:
+        n = len(cur)
+    except TypeError:
+        raise Fail('unsupported', '바꿀 수 없는 값 종류')
+    if not isinstance(v, list) or len(v) != n or not all(_num(x) for x in v):
+        raise Fail('bad-request', '숫자 %d개 목록이어야 함' % n)
+    return [float(x) for x in v]
+
+
+def _measure(name, m, obj):
+    p, idx = m['positions'], m['indices']
+    if name == 'vertex-count':
+        return float(len(p) // 3)
+    if name in ('area', 'volume'):
+        area = vol = 0.0
+        for k in range(0, len(idx), 3):
+            a, b, c = idx[k] * 3, idx[k + 1] * 3, idx[k + 2] * 3
+            ax, ay, az = p[a], p[a + 1], p[a + 2]
+            ux, uy, uz = p[b] - ax, p[b + 1] - ay, p[b + 2] - az
+            vx, vy, vz = p[c] - ax, p[c + 1] - ay, p[c + 2] - az
+            cx, cy, cz = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+            area += 0.5 * math.sqrt(cx * cx + cy * cy + cz * cz)
+            vol += (ax * (p[b + 1] * p[c + 2] - p[b + 2] * p[c + 1]) - ay * (p[b] * p[c + 2] - p[b + 2] * p[c]) + az * (p[b] * p[c + 1] - p[b + 1] * p[c])) / 6.0
+        return round(area if name == 'area' else abs(vol), 6)
+    if name == 'bbox-height':
+        if not p:
+            return 0.0
+        zs = p[2::3]
+        return round(max(zs) - min(zs), 6)
+    if name.startswith('location-') and obj is not None:
+        i = 'xyz'.index(name[-1])
+        return round(float(obj.matrix_world.translation[i]), 6)
+    return None
+
+
+def _cameras(scene):
+    out = []
+    for o in scene.objects:
+        if o.type != 'CAMERA' or o.data is None:
+            continue
+        d = o.data
+        frame = d.view_frame(scene=scene)
+        out.append({'name': o.name, 'active': scene.camera == o, 'type': str(d.type), 'matrix': [round(float(o.matrix_world[i][j]), 6) for i in range(4) for j in range(4)],
+                    'frame': [[round(float(c), 6) for c in v] for v in frame]})
+        if len(out) >= 16:
+            break
+    return out
+
+
+def _r(v):
+    return round(float(v), 6)
+
+
+def _plainval(v):
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)):
+        return _r(v) if isinstance(v, float) else int(v)
+    try:
+        xs = list(v)
+    except TypeError:
+        return None
+    if 1 <= len(xs) <= 4 and all(isinstance(x, (int, float)) for x in xs):
+        return [_r(x) for x in xs]
+    return None
+
+
+def _describe(scene):
+    '''MOMENT-01: every editable thing a person can change in the scene, as plain data (sorted, rounded to 1e-6) — objects with transform,
+    parent, visibility, materials and the modifier stack (GN modifier input values), and every node tree reached from a GN modifier
+    (nodes with mute, operation and input values — linked ones flagged; links; group interface). Not included (said so): animation curves,
+    drivers, shader node trees, mesh vertex data (the evaluated mesh hash covers the geometry result).'''
+    objs, trees = [], {}
+    for ob in sorted(scene.objects, key=lambda o: o.name):
+        mods = []
+        for m in ob.modifiers:
+            e = {'name': m.name, 'type': m.type, 'on': bool(m.show_viewport)}
+            g = getattr(m, 'node_group', None) if m.type == 'NODES' else None
+            if g is not None:
+                e['group'] = g.name
+                ins = {}
+                for it in g.interface.items_tree:
+                    if getattr(it, 'item_type', '') == 'SOCKET' and it.in_out == 'INPUT':
+                        pv = _plainval(_mod_get(m, it.identifier)) if _mod_get(m, it.identifier) is not None else None
+                        if pv is not None:
+                            ins[it.name] = pv
+                e['inputs'] = ins
+                for tn, t in _reachable(g).items():
+                    trees.setdefault(tn, t)
+            mods.append(e)
+        objs.append({'name': ob.name, 'type': ob.type, 'parent': ob.parent.name if ob.parent else None,
+                     'location': [_r(x) for x in ob.location], 'rotation': [_r(x) for x in ob.rotation_euler], 'scale': [_r(x) for x in ob.scale],
+                     'hidden': bool(ob.hide_viewport), 'hiddenRender': bool(ob.hide_render),
+                     'materials': [s.material.name if s.material else None for s in getattr(ob, 'material_slots', [])], 'modifiers': mods})
+    groups = []
+    for name in sorted(trees):
+        t = trees[name]
+        nodes = []
+        for n in sorted(t.nodes, key=lambda n: n.name):
+            ins = []
+            for i, s in enumerate(n.inputs):
+                if not hasattr(s, 'default_value') or str(getattr(s, 'type', '')) not in SOCKET_VALUE_TYPES:
+                    continue
+                pv = _plainval(s.default_value)
+                if pv is not None:
+                    ins.append({'index': i, 'name': s.name, 'value': pv, 'linked': bool(getattr(s, 'is_linked', False))})
+            e = {'name': n.name, 'type': n.bl_idname, 'mute': bool(n.mute), 'inputs': ins}
+            for prop in ('operation', 'data_type', 'domain'):
+                if hasattr(n, prop):
+                    e[prop] = str(getattr(n, prop))
+            if getattr(n, 'node_tree', None) is not None:
+                e['group'] = n.node_tree.name
+            nodes.append(e)
+        links = sorted(({'from': {'node': l.from_node.name, 'socket': l.from_socket.name, 'dir': 'out', 'index': _index(l.from_node.outputs, l.from_socket)},
+                         'to': {'node': l.to_node.name, 'socket': l.to_socket.name, 'dir': 'in', 'index': _index(l.to_node.inputs, l.to_socket)},
+                         'muted': bool(getattr(l, 'is_muted', False))} for l in t.links), key=lambda x: json.dumps(x, sort_keys=True))
+        iface = [{'name': it.name, 'dir': 'in' if it.in_out == 'INPUT' else 'out', 'type': str(getattr(it, 'socket_type', ''))}
+                 for it in t.interface.items_tree if getattr(it, 'item_type', '') == 'SOCKET']
+        groups.append({'name': name, 'nodes': nodes, 'links': links, 'interface': iface})
+    return {'frame': int(scene.frame_current), 'objects': objs, 'groups': groups,
+            'notIncluded': ['animation', 'drivers', 'shader-nodes', 'mesh-data']}
+
+
+def _state_hash(st):
+    import hashlib
+    return hashlib.sha256(json.dumps(st, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()
+
+
+def _hash_meshes(meshes):
+    import hashlib
+    h = hashlib.sha1()
+    for m in sorted(meshes, key=lambda x: x['object']):
+        h.update(m['object'].encode('utf-8'))
+        h.update(repr([round(v, 4) for v in m['positions']]).encode('ascii'))
+        h.update(repr(len(m['indices'])).encode('ascii'))
+    return h.hexdigest()
+
+
+def _upstream_of_output(tree):
+    seen, queue = set(), [n for n in tree.nodes if n.bl_idname == 'NodeGroupOutput']
+    while queue:
+        n = queue.pop()
+        for s in n.inputs:
+            for l in s.links:
+                if l.from_node.name not in seen:
+                    seen.add(l.from_node.name)
+                    queue.append(l.from_node)
+    return seen
+
+
+def _id_refs(mod):
+    out = []
+    if mod.type == 'NODES' and mod.node_group is not None:
+        for it in mod.node_group.interface.items_tree:
+            if getattr(it, 'item_type', '') != 'SOCKET' or it.in_out != 'INPUT':
+                continue
+            v = None
+            props = getattr(mod, 'properties', None)
+            ins = getattr(props, 'inputs', None) if props is not None else None
+            if ins is not None and hasattr(ins, it.identifier):
+                v = getattr(getattr(ins, it.identifier), 'value', None)
+            else:
+                try:
+                    v = mod[it.identifier]
+                except (KeyError, TypeError):
+                    v = None
+            if isinstance(v, bpy.types.ID):
+                out.append({'name': v.name, 'idType': v.bl_rna.identifier, 'via': '그룹 입력 %s' % it.name})
+        for tname, t in _reachable(mod.node_group).items():
+            for n in t.nodes:
+                for s in n.inputs:
+                    v = getattr(s, 'default_value', None)
+                    if isinstance(v, bpy.types.ID) and not s.is_linked:
+                        out.append({'name': v.name, 'idType': v.bl_rna.identifier, 'via': '%s 안 노드 %s의 %s' % (tname, n.name, s.name)})
+    else:
+        for prop in mod.bl_rna.properties:
+            if prop.type != 'POINTER' or prop.identifier in ('rna_type',):
+                continue
+            try:
+                v = getattr(mod, prop.identifier)
+            except Exception:  # noqa: BLE001
+                continue
+            if isinstance(v, bpy.types.ID):
+                out.append({'name': v.name, 'idType': v.bl_rna.identifier, 'via': prop.name or prop.identifier})
+    return out[:64]
+
+
+def _sha256(path):
+    import hashlib
+    try:
+        h = hashlib.sha256()
+        with open(path, 'rb') as f:
+            for chunk in iter(lambda: f.read(1 << 20), b''):
+                h.update(chunk)
+        return h.hexdigest()
+    except OSError:
+        return ''
+
+
+def _setup_struct():
+    se.setup(Fail, Sidecar._resolve, _coerce, _plainval)
+
+
+_setup_struct()
+
+
+def main():
+    import queue
+    import threading
+    car = Sidecar()
+    work = queue.Queue()
+    car.work = work  # AI-MCP-01: stdin lines and MCP socket commands share one queue — bpy stays on this thread, in order
+
+    def stdin_reader():
+        for raw in sys.stdin:
+            work.put(('line', raw, None))
+        work.put(('eof', None, None))
+    threading.Thread(target=stdin_reader, daemon=True).start()
+    _out({'id': 0, 'gen': {'work': '', 'seq': 0}, 'ok': True, 'type': 'done', 'note': 'ready %s %s' % (VERSION, bpy.app.version_string)})
+    while True:
+        kind, payload, reply = work.get()
+        if kind == 'eof':
+            break
+        if kind == 'mcp':
+            try:
+                reply.put_nowait(car.mcp_from_socket(payload))
+            except Exception as e:  # noqa: BLE001 - one command never kills the sidecar
+                reply.put_nowait({'status': 'error', 'message': '%s: %s' % (type(e).__name__, e)})
+            continue
+        line = payload.strip()
+        if not line:
+            continue
+        if len(line) > MAX_LINE:
+            _out({'id': -1, 'gen': None, 'ok': False, 'error': '요청이 너무 김', 'code': 'bad-request'})
+            continue
+        try:
+            req = json.loads(line)
+        except ValueError:
+            _out({'id': -1, 'gen': None, 'ok': False, 'error': 'JSON 아님', 'code': 'bad-request'})
+            continue
+        if not isinstance(req, dict):
+            _out({'id': -1, 'gen': None, 'ok': False, 'error': '객체 아님', 'code': 'bad-request'})
+            continue
+        if req.get('type') == 'quit':
+            break
+        _out(car.handle(req))
+    if car.mcp_sock is not None:
+        car.mcp_sock.stop()
+    if car.journal is not None:
+        car.journal.dispose()
+
+
+if __name__ == '__main__' or (getattr(bpy.app, 'background', False) and '--stdio' in sys.argv):
+    if '--stdio' in sys.argv:
+        main()

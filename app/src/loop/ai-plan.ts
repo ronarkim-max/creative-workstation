@@ -19,7 +19,8 @@ import { isLiveInput } from './live-input.ts'
 import { executeTransaction, type CommandState, type Op } from '../model/commands.ts'
 import { createProposal, type Proposal } from '../model/session.ts'
 import { catalogSummary, isCatalogKind, template } from './templates.ts'
-import { FUNCS, MAX_DELAYS, MAX_DELAY_SECONDS, parseExpr, MAX_LOOP_N, MAX_LOOP_WORK } from '../model/expr.ts'
+import { FUNCS, MAX_DELAYS, MAX_DELAY_SECONDS, MAX_NAMES, parseExpr, MAX_LOOP_N, MAX_LOOP_WORK } from '../model/expr.ts'
+import { PICTURE_NO_STATE } from '../model/expr-glsl.ts'
 import { pictureProblem } from './expr-picture.ts'
 import type { Project } from '../model/types.ts'
 
@@ -34,6 +35,10 @@ export type FailureCode =
   | 'invalid-expr' | 'not-expr-node' | 'bad-value' | 'hallucinated-edge' | 'command-rejected'
   // 돌려 본 관찰(ai-observe·evidence-observer)
   | 'disconnected-output' | 'all-zero' | 'numbers-broke' | 'contract' | 'observation'
+  // AI-INTENT-01 첫 짓기: 시연용 노드 · 요청 대응표 없음·안 맞음(ai-intent)
+  | 'mock-node' | 'intent-missing' | 'intent-unmet'
+  // AI-XBUILD-MUST-01 첫 짓기: 요청이 부른 이어진 앱의 짓기 단계가 없음(ai-xbuild-must)
+  | 'app-step-missing'
   // CW-704: AI가 쓴 식 그림·식 소리를 앱이 만들어 본 결과(ai-code-observe)
   | 'shader-compile' | 'dsp-compile' | 'dsp-clip' | 'picture-flat'
   // 모델 부르기(자동 재시도 없음 — AGENTS "자동 재시도 금지")
@@ -181,7 +186,8 @@ export function planFromAI(raw: string, base: CommandState, makeId: () => string
 /** 식 언어 설명(AI·사람 공통 — model/expr.ts의 실제 목록에서 만듦, 손으로 쓴 목록 아님) */
 export const EXPR_LANGUAGE = {
   variables: { x: '들어온 값(in 포트, 여러 연결이면 더함)', t: '결과 시계(초)', pi: 'π', prev: '이 노드의 바로 앞 출력(상태 — 처음 0)', px: '바로 앞 입력(상태 — 처음 0)', dt: '한 바퀴 시간(초) — 식 소리(expr-voice)에서는 1/샘플률' },
-  statements: '앞에 `이름 = 식;` 줄을 여러 개(최대 8개 이름) 쓰고 마지막에 내보낼 식 — 이름은 다음 바퀴까지 남는 상태(그 줄 앞에서 읽으면 앞 바퀴 값, 처음 0). 예: `ph = (ph + 220 * dt) % 1; sin(2 * pi * ph)`',
+  statements: `앞에 \`이름 = 식;\` 줄을 여러 개 쓰고 마지막에 내보낼 식 — **상태 이름은 ${MAX_NAMES}개까지**(넘으면 식 오류). 이름은 다음 바퀴까지 남는 상태(그 줄 앞에서 읽으면 앞 바퀴 값, 처음 0). 예: \`ph = (ph + 220 * dt) % 1; sin(2 * pi * ph)\``,
+  pictures: `식 그림(kind "visual"이고 식을 가진 노드 — 픽셀마다 따로 계산, u·v = 화면 자리 0..1)에는 **${PICTURE_NO_STATE.join(' · ')}를 못 쓴다**(앞 걸음·기억이 없음 — 쓰면 그림 식 오류). 시간에 따라 바뀌는 그림은 t로, 기억이 필요한 값은 조절·소리 식 노드에서 계산해 x로 넣는다`,
   voices: '"expr-voice" 노드는 이 식을 소리 샘플마다(1초에 수만 번) 계산해 실제 소리 파형으로 낸다(−1..1로 잘림, Level 곱함, x = in 포트). 결과(Result)의 audio 입력에 이어야 들린다',
   functions: Object.fromEntries(Object.entries(FUNCS).map(([k, v]) => [k, v[0]])),
   memory: `delay(값, 초) = 그 값이 그만큼 전에 가졌던 값(아직 없으면 0) — 자리마다 자기 기억, 한 식에 ${MAX_DELAYS}자리 · ${MAX_DELAY_SECONDS}초까지, 가장 짧게 한 바퀴(샘플). 상태 이름과 함께 쓰면 되먹임: 메아리 \`y = x + 0.5 * delay(y, 0.25); y\` · 튕기는 현 \`s = (t < 0.01 ? sin(t * 9000) : 0) + 0.498 * (delay(s, 1 / 110) + delay(s, 1 / 110 + dt)); s\`. 되먹임은 한 바퀴 더 늦다(정확한 길이는 초에서 dt를 뺌). 조절 식에서는 바퀴 수로 센다(초 ÷ dt)`,

@@ -21,7 +21,7 @@ const deviceLog = require('./device-log.cjs').fromEnv(); // DEVICE-KIT-01: CW_DE
 connections.setMaxOpener((file) => shell.openPath(file));
 const { createLibraryStore } = require('./library-store.cjs');
 const { createSourceIntake } = require('./source-intake.cjs');
-const { writeLinkToken } = require('./link-token.cjs');
+const { ensureLinkToken, releaseLinkToken } = require('./link-token.cjs');
 const { createCompanion } = require('./download-companion.cjs');
 bootLog.phase('main-loaded'); bootLog.loaded(); // 시작 보호 끝(모듈을 다 읽음)
 const path = require('node:path');
@@ -97,8 +97,20 @@ function hardenSession(ses) {
     remove: (p) => fs.rmSync(p, { force: true }),
     ask: async (defaultPath) => { const r = await dialog.showSaveDialog(mainWindow, { title: 'Save file', defaultPath }); return r.canceled ? null : r.filePath || null; },
   });
-  ses.on('will-download', (_event, item) => {
+  ses.on('will-download', (_event, item, contents) => {
     const name = item.getFilename();
+    const owner = mainWindow;
+    if (owner && contents === owner.webContents && /^creative-workstation-[ab]\.json$/.test(name)) {
+      const pending = projectSaves.get(owner);
+      if (pending) {
+        pending.count++;
+        item.once('done', (_e, state) => {
+          pending.count--;
+          if (state !== 'completed') pending.closeRequested = false;
+          if (!pending.count && pending.closeRequested && !owner.isDestroyed()) owner.close();
+        });
+      }
+    }
     const temp = companion.tempFor(name);
     if (temp) { item.setSavePath(temp); item.once('done', (_e, state) => { companion.logDone(state).catch(() => {}); }); return; }
     if (/\.wav$/i.test(name)) { companion.wavStarted(name); item.once('done', (_e, state) => { companion.wavDone(state, item.getSavePath()).catch(() => {}); }); }
@@ -120,6 +132,7 @@ app.on('web-contents-created', (_event, contents) => {
   contents.on('will-attach-webview', (event) => event.preventDefault());
 });
 
+const projectSaves = new WeakMap();
 let mainWindow = null;
 
 // file: origins are opaque, so require this exact window, its top frame, and entry file.
@@ -130,10 +143,13 @@ function assertTrustedFrame(event) {
   }
 }
 
-for (const [channel, method] of [['cw:local-ai', 'askLocalAI'], ['cw:app-to-td', 'appToTd'], ['cw:local-ai-routes', 'askLocalAIRoutes'], ['cw:local-ai-plan', 'askLocalAIPlan'], ['cw:osc', 'sendOsc'], ['cw:motion', 'streamMotion'], ['cw:signals', 'streamSignals'], ['cw:blender', 'blenderRequest'], ['cw:td-view', 'tdView'], ['cw:td-watch', 'tdWatch'], ['cw:td-quality', 'tdQuality'], ['cw:td-set', 'tdSet'], ['cw:td-plug', 'tdPlug'], ['cw:td-unplug', 'tdUnplug'], ['cw:td-branch', 'tdBranch'], ['cw:td-unbranch', 'tdUnbranch'], ['cw:blender-set', 'blenderSet'], ['cw:blender-pick', 'blenderPick'], ['cw:td-pick', 'tdPick'], ['cw:blender-analyze', 'blenderAnalyze'], ['cw:td-analyze', 'tdAnalyze'], ['cw:blender-plug', 'blenderPlug'], ['cw:blender-unplug', 'blenderUnplug'], ['cw:blender-branch', 'blenderBranch'], ['cw:blender-unbranch', 'blenderUnbranch'], ['cw:blender-to-td', 'blenderToTd'], ['cw:ableton-set', 'abletonSet'], ['cw:local-models', 'localModels'], ['cw:local-model-set', 'setLocalModel'], ['cw:laya-classify', 'layaClassify'], ['cw:ableton-clip', 'abletonClip'], ['cw:ableton-read-clip', 'abletonReadClip'], ['cw:ableton-watch', 'abletonWatch'], ['cw:save-render', 'saveRender'], ['cw:ableton-audio-clip', 'abletonAudioClip'], ['cw:ableton-arrangement-clip', 'abletonArrangementClip'], ['cw:ableton-note', 'abletonNote'], ['cw:ableton-live-writes', 'abletonLiveWrites'], ['cw:max-bridge-writes', 'maxBridgeWrites'], ['cw:max-set', 'maxBridgeSet'], ['cw:max-new-patch', 'maxNewPatch'], ['cw:mcp-build', 'mcpBuild'], ['cw:mcp-undo', 'mcpUndo'], ['cw:mcp-status', 'mcpStatus']]) {
+const aiLastLog = require('./ai-last-log.cjs').createAiLastLog({ dir: () => path.join(app.getPath('documents'), 'Creative-Workstation', 'logs'), mcpLast: () => connections.aiMcpLast() });
+for (const [channel, method] of [['cw:local-ai', 'askLocalAI'], ['cw:app-to-td', 'appToTd'], ['cw:local-ai-routes', 'askLocalAIRoutes'], ['cw:local-ai-plan', 'askLocalAIPlan'], ['cw:local-ai-cancel', 'cancelLocalAI'], ['cw:ai-mcp-last', 'aiMcpLast'], ['cw:ai-mcp-undo', 'aiMcpUndo'], ['cw:mcp-build-ai', 'mcpBuildAI'], ['cw:mcp-undo-ai', 'mcpUndoAI'], ['cw:mcp-ready', 'mcpReady'], ['cw:osc', 'sendOsc'], ['cw:motion', 'streamMotion'], ['cw:signals', 'streamSignals'], ['cw:seq', 'streamSeq'], ['cw:blender', 'blenderRequest'], ['cw:td-view', 'tdView'], ['cw:td-watch', 'tdWatch'], ['cw:td-quality', 'tdQuality'], ['cw:td-set', 'tdSet'], ['cw:td-plug', 'tdPlug'], ['cw:td-unplug', 'tdUnplug'], ['cw:td-branch', 'tdBranch'], ['cw:td-unbranch', 'tdUnbranch'], ['cw:blender-set', 'blenderSet'], ['cw:blender-pick', 'blenderPick'], ['cw:td-pick', 'tdPick'], ['cw:blender-analyze', 'blenderAnalyze'], ['cw:td-analyze', 'tdAnalyze'], ['cw:blender-plug', 'blenderPlug'], ['cw:blender-unplug', 'blenderUnplug'], ['cw:blender-branch', 'blenderBranch'], ['cw:blender-unbranch', 'blenderUnbranch'], ['cw:blender-to-td', 'blenderToTd'], ['cw:ableton-set', 'abletonSet'], ['cw:local-models', 'localModels'], ['cw:local-model-set', 'setLocalModel'], ['cw:laya-classify', 'layaClassify'], ['cw:ableton-clip', 'abletonClip'], ['cw:ableton-read-clip', 'abletonReadClip'], ['cw:ableton-watch', 'abletonWatch'], ['cw:save-render', 'saveRender'], ['cw:ableton-audio-clip', 'abletonAudioClip'], ['cw:ableton-arrangement-clip', 'abletonArrangementClip'], ['cw:ableton-note', 'abletonNote'], ['cw:ableton-live-writes', 'abletonLiveWrites'], ['cw:max-bridge-writes', 'maxBridgeWrites'], ['cw:max-set', 'maxBridgeSet'], ['cw:max-new-patch', 'maxNewPatch'], ['cw:mcp-build', 'mcpBuild'], ['cw:mcp-undo', 'mcpUndo'], ['cw:mcp-status', 'mcpStatus']]) {
   ipcMain.handle(channel, (event, payload) => {
     assertTrustedFrame(event);
-    return deviceLog ? deviceLog.wrap(channel, payload, () => connections[method](payload)) : connections[method](payload);
+    // AI-LAST-LOG-01: 계획 부름마다 요청 요약·날 답·모양 검사·MCP 기록(문서\Creative-Workstation\logs\ai-last.json, 최근 5개 · 비밀 가림)
+    const run = method === 'askLocalAIPlan' ? () => aiLastLog.wrap(payload, () => connections[method](payload)) : () => connections[method](payload);
+    return deviceLog ? deviceLog.wrap(channel, payload, run) : run();
   });
 }
 
@@ -333,6 +349,54 @@ ipcMain.handle('cw:app-run-start', (event, payload) => { assertTrustedFrame(even
 ipcMain.handle('cw:app-run-stop', (event, payload) => { assertTrustedFrame(event); return appRunner.stop(payload); });
 ipcMain.handle('cw:app-run-status', (event) => { assertTrustedFrame(event); return appRunner.status(); });
 
+// BLEND-EMBED-01(#112): 배포본 안 Blender(창 없음·공장 설정·자동 실행 끔)를 다른 프로세스로 — 화면은 줄 JSON 요청만(GPL 경계: 앱은 bpy를 불러들이지 않음).
+// 3D 계산은 그 프로세스에서 돌아 이 프로세스·오디오를 막지 않는다. 켜기는 첫 요청 때(앱 시작 때 켜지 않음).
+const { createBlenderSidecar } = require('./blender-sidecar.cjs');
+let blendCar = null;
+const makeBlendCar = () => createBlenderSidecar({
+  env: process.env || {}, platform: process.platform, resources: path.join(__dirname, '..'),
+  integrations: [path.join(__dirname, '..', '..', 'integrations'), path.join(__dirname, '..', 'integrations')].find((d) => fs.existsSync(d)) || '',
+  exists: (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } },
+  spawn: require('node:child_process').spawn, makeProfile: () => fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'cw-blender-profile-')),
+});
+const getBlendCar = () => (blendCar ??= (() => {
+  const car = makeBlendCar();
+  car.onStatus((s) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('cw:blend-state', s); });
+  return car;
+})());
+ipcMain.handle('cw:blend-status', (event) => { assertTrustedFrame(event); return getBlendCar().status(); });
+// AI-MCP-01(사용자 11-18 23:06 "항상 MCP를 사용하게 해"): Claude 부름마다 MCP 다리를 붙인다 — 앱 안 Blender(설치한 Blender MCP → 9876 → 사이드카)·TD·Max(앱의 MCP 허브).
+// 프록시(desktop/ai-mcp-proxy.cjs)는 PATH의 node로(Claude Code가 node로 깔림), 없으면 이 실행 파일을 node로(시험용 묶음만 — 배포용은 RunAsNode 꺼짐).
+{
+  const { createAiMcp } = require('./ai-mcp.cjs');
+  const findNode = () => {
+    try {
+      const r = require('node:child_process').spawnSync(process.platform === 'win32' ? 'where' : 'which', ['node'], { timeout: 4000, windowsHide: true, encoding: 'utf8' });
+      const first = (r.stdout || '').split(/\r?\n/).find((l) => l.trim());
+      if (r.status === 0 && first) return { command: first.trim() };
+    } catch { /* 아래 */ }
+    return process.versions.electron ? { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } } : { command: process.execPath };
+  };
+  const pdLink = require('./pd-main.cjs').setupPd({ ipcMain, window: () => mainWindow, assertTrustedFrame, channels: { fudi: 'cw:pd-fudi', ask: 'cw:pd-ask' } }); // PD-LITE-01: 앱 안 Pd FUDI 다리
+  connections.setAiMcp(createAiMcp({ hub: connections.hubRequest, ensure: connections.mcpEnsure, car: { internal: (r) => getBlendCar().internal(r), status: () => getBlendCar().status() }, pd: pdLink, node: findNode }));
+}
+// 합침: 화면은 앱 관리 폴더(userData/blend-scenes) 안 **이름**만 보냄 — 절대 경로는 여기서만 정함(blend-store.cjs). 가져오기는 원본을 읽기만 해 사본으로.
+const { createBlendStore } = require('./blend-store.cjs');
+let blendStore = null;
+const getBlendStore = () => (blendStore ??= createBlendStore({
+  dir: path.join(app.getPath('userData'), 'blend-scenes'), fs, car: getBlendCar(), makeAnalysisCar: makeBlendCar, // #111 첨부 읽기는 따로 켠 실행기로(편집 중인 장면과 섞이지 않음)
+  examples: { solarpunk: path.join([path.join(__dirname, '..', '..', 'integrations'), path.join(__dirname, '..', 'integrations')].find((d) => fs.existsSync(d)) || '', 'blender-embed', 'examples', 'solarpunk-branches.blend') },
+  pickFile: async () => {
+    const r = await dialog.showOpenDialog(mainWindow, { title: 'Blender 장면 가져오기(앱 안에 사본을 만들어요 — 원본은 그대로)', properties: ['openFile'], filters: [{ name: 'Blender', extensions: ['blend'] }] });
+    return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
+  },
+}));
+ipcMain.handle('cw:blend-request', (event, payload) => { assertTrustedFrame(event); return getBlendStore().request(payload); });
+ipcMain.handle('cw:blend-import', (event, payload) => { assertTrustedFrame(event); return getBlendStore().importScene(payload); });
+ipcMain.handle('cw:blend-analyze', (event, payload) => { assertTrustedFrame(event); return getBlendStore().analyze(payload); });
+ipcMain.handle('cw:blend-render-image', (event, payload) => { assertTrustedFrame(event); return getBlendStore().renderImage(payload); });
+ipcMain.handle('cw:blend-reset', (event) => { assertTrustedFrame(event); return getBlendCar().reset(); });
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -355,6 +419,11 @@ function createWindow() {
     },
   });
   const win = mainWindow;
+  const saves = { count: 0, closeRequested: false };
+  projectSaves.set(win, saves);
+  win.on('close', (event) => {
+    if (saves.count) { saves.closeRequested = true; event.preventDefault(); }
+  });
   win.on('page-title-updated', (event) => event.preventDefault());
   win.once('ready-to-show', () => { bootLog.phase('ready-to-show'); win.show(); });
   win.webContents.on('did-finish-load', () => bootLog.phase('did-finish-load'));
@@ -397,7 +466,7 @@ if (!gotLock) {
     mainWindow.focus();
   });
 
-  app.on('will-quit', () => { connections.closeMotionStream(); connections.stopTdLink(); connections.stopMaxLink(); connections.stopBlenderLink(); stopPictureForwarding(); connections.stopTdPicture(); connections.stopBlenderPicture(); connections.stopMcp(); appRunner.dispose(); });
+  app.on('will-quit', () => { connections.closeMotionStream(); connections.stopTdLink(); connections.stopMaxLink(); connections.stopBlenderLink(); stopPictureForwarding(); connections.stopTdPicture(); connections.stopBlenderPicture(); connections.stopMcp(); appRunner.dispose(); if (blendCar) blendCar.dispose(); });
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
@@ -407,7 +476,9 @@ if (!gotLock) {
     bootLog.phase('app-ready');
     hardenSession(session.defaultSession);
     // PORT-TOKEN-Q: 이번 실행의 연결 비밀 값(TD·Blender가 인사로 보냄). 파일을 못 쓰면 예전처럼(비밀 값 없이) — 연결이 아예 안 되는 것보다 낫다고 봄
-    try { connections.setLinkToken(writeLinkToken().token); } catch (e) { console.error('link token not written; links accept any local program', e); }
+    // TD-TOKEN-OWNER-01: 다른 실행본이 살아서 주인이면 그 값을 같이 씀(덮어서 그 앱의 TD 연결을 깨지 않음)
+    try { const dir = [path.join(__dirname, '..', '..', 'integrations'), path.join(__dirname, '..', 'integrations')].find((d) => fs.existsSync(d)); if (dir) bootLog.phase('bridge-home', require('./bridge-home.cjs').syncBridgeHome({ srcDir: dir }).files); } catch (e) { bootLog.phase('bridge-home', { error: String(e && e.message) }); } // CW-BRIDGE-HOME: TD 다리를 고정 자리에
+    try { const t = ensureLinkToken(); connections.setLinkToken(t.token); if (t.adopted) bootLog.phase('link-token-adopted'); app.on('will-quit', () => releaseLinkToken()); } catch (e) { console.error('link token not written; links accept any local program', e); }
     // 자동 저장(이 컴퓨터 저장소 localStorage)은 Chromium이 디스크에 최대 약 5초 늦게 쓴다 — 그 사이 앱이 강제로 꺼지면
     // "이어서 하기" 기록이 사라진다(real-app 3.1에서 "웬만하면 안 뜸"). 2초마다 디스크로 내려 늦어도 2초 안에 남게 한다.
     const flushStorage = () => { try { session.defaultSession.flushStorageData(); } catch { /* 이미 닫히는 중 */ } };

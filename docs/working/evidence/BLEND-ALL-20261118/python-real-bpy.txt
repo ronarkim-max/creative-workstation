@@ -1,0 +1,5 @@
+test_blender_struct_edit.py::StructEditRealBlender::test_bad_or_irreversible_edits_are_refused_without_change PASSED
+test_blender_struct_edit.py::StructEditRealBlender::test_each_kind_changes_then_undoes_exactly_then_redoes_the_same PASSED
+test_blender_struct_edit.py::StructEditRealBlender::test_invert_does_not_change_the_scene PASSED
+test_blender_struct_edit.py::StructEditRealBlender::test_modifier_order_and_added_object_round_trip PASSED
+==================== 4 passed, 19 subtests passed in 3.99s =====================

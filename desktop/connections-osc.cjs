@@ -21,6 +21,8 @@ const SIGNAL_CHANNELS = Object.freeze({
   surface: ['/cw/surface', 4],          // FOUR-01: 결과에 이어진 첫 3D 형태의 표면 출렁임 0..4
 });
 const OSC_PORTS = Object.freeze({ max: 7400, touchdesigner: 7401 });
+// AI-XBUILD-01: 앱 신호를 Max로도(AI가 Max MCP로 지은 [udpreceive 7405] → [route /cw/<신호>]가 받음) — 7400(/cw/amount 받는 기존 패치)과 겹치지 않게 따로
+const MAX_SIGNAL_PORT = 7405;
 // Live two-way link with TouchDesigner (2026-11-03): a value the user turns in our app (node-mapper
 // Amount) streams out to TD's 'amount' display; a value the user turns in TD (a separate 'from_td'
 // control, not an echo of what we sent) streams back in and drives our own Mapper Amount / MOCK visual.
@@ -114,7 +116,7 @@ async function streamMotion(input) {
 async function streamSignals(input) {
   exactKeys(input, ['target', 'values'], 'Signal stream request');
   const { target, values } = input;
-  if (target !== 'touchdesigner') throw new TypeError('signal stream target must be "touchdesigner"');
+  if (target !== 'touchdesigner' && target !== 'max') throw new TypeError('signal stream target must be "touchdesigner" or "max"');
   if (!isPlainObject(values)) throw new TypeError('values must be an object');
   const names = Object.keys(values);
   if (names.length === 0 || names.length > Object.keys(SIGNAL_CHANNELS).length) throw new RangeError(`values must name 1..${Object.keys(SIGNAL_CHANNELS).length} channels`);
@@ -124,7 +126,7 @@ async function streamSignals(input) {
   });
   const socket = getMotionSocket();
   await Promise.all(packets.map((packet) => new Promise((resolve, reject) => {
-    socket.send(packet, OSC_PORTS[target], LOOPBACK, (err) => (err ? reject(err) : resolve()));
+    socket.send(packet, target === 'max' ? MAX_SIGNAL_PORT : OSC_PORTS[target], LOOPBACK, (err) => (err ? reject(err) : resolve()));
   })));
   return { status: 'streamed-unconfirmed', target, count: packets.length };
 }

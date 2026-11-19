@@ -1,0 +1,2731 @@
+{
+ "made": "app/tools/combine-measure.ts",
+ "note": "프로젝트는 모두 이 측정을 위해 새로 지은 것(사용자 작품 아님). 정답은 짓는 쪽이 지을 때 적은 것(앱 잘라내기 코드와 따로) — 독립된 사람의 검증 아님. Max 값은 우리 Max 뜻 모형(실제 Max 실행 아님). TouchDesigner는 범위 밖.",
+ "isolate": {
+  "blender": [
+   {
+    "file": "GnTangle.blend",
+    "groupNodes": 114,
+    "mathNodes": 74,
+    "blenderVersion": "5.3.0",
+    "deadNodes": 26,
+    "deadKept": [],
+    "results": [
+     {
+      "k": 0,
+      "lift": "Lift_0",
+      "frame": "원리 0 · 흔들림",
+      "answerNodes": 8,
+      "gotNodes": 8,
+      "sameNodes": true,
+      "missing": [],
+      "extra": [],
+      "sameInputs": true,
+      "sameTime": true,
+      "byFrameSame": true,
+      "byFrameError": null,
+      "blenderBuilt": "5.3.0",
+      "points": [
+       {
+        "inputs": {
+         "x": 0,
+         "speed": 1.567,
+         "depth": 1.948
+        },
+        "original": 0.19749,
+        "isolated": 0.19749,
+        "absDiff": 0,
+        "ours": 0.19748952984809875,
+        "oursDiff": 4.701519012439981e-7
+       },
+       {
+        "inputs": {
+         "x": 1.983,
+         "speed": 1.031,
+         "depth": -0.702
+        },
+        "original": 0.19749,
+        "isolated": 0.19749,
+        "absDiff": 0,
+        "ours": 0.19748952984809875,
+        "oursDiff": 4.701519012439981e-7
+       },
+       {
+        "inputs": {
+         "x": -0.511,
+         "speed": -1.832,
+         "depth": -1.767
+        },
+        "original": 0.19749,
+        "isolated": 0.19749,
+        "absDiff": 0,
+        "ours": 0.19748952984809875,
+        "oursDiff": 4.701519012439981e-7
+       },
+       {
+        "inputs": {
+         "x": -1.852,
+         "speed": -0.559,
+         "depth": 1.157
+        },
+        "original": 0.19749,
+        "isolated": 0.19749,
+        "absDiff": 0,
+        "ours": 0.19748952984809875,
+        "oursDiff": 4.701519012439981e-7
+       },
+       {
+        "inputs": {
+         "x": 0.988,
+         "speed": 1.976,
+         "depth": 1.469
+        },
+        "original": 0.19749,
+        "isolated": 0.19749,
+        "absDiff": 0,
+        "ours": 0.19748952984809875,
+        "oursDiff": 4.701519012439981e-7
+       }
+      ],
+      "maxAbsDiff": 0,
+      "allOk": true,
+      "changesValue": "6/8",
+      "oursMaxDiff": 4.701519012439981e-7,
+      "says": "결과 Lift_0: 그룹 노드 114개 중 수학 노드 8개 · 입력 x만 남김",
+      "frameSays": "원리 \"원리 0 · 흔들림\": 그룹 노드 114개 중 수학 노드 8개 · 입력 x만 남김"
+     },
+     {
+      "k": 1,
+      "lift": "Lift_1",
+      "frame": "원리 1 · 나선",
+      "answerNodes": 9,
+      "gotNodes": 9,
+      "sameNodes": true,
+      "missing": [],
+      "extra": [],
+      "sameInputs": true,
+      "sameTime": true,
+      "byFrameSame": true,
+      "byFrameError": null,
+      "blenderBuilt": "5.3.0",
+      "points": [
+       {
+        "inputs": {
+         "x": 0,
+         "speed": 1.567,
+         "depth": 1.948
+        },
+        "original": 0.09,
+        "isolated": 0.09,
+        "absDiff": 0,
+        "ours": 0.09000000357627869,
+        "oursDiff": 3.5762786898541066e-9
+       },
+       {
+        "inputs": {
+         "x": 1.983,
+         "speed": 1.031,
+         "depth": -0.702
+        },
+        "original": 1.161,
+        "isolated": 1.161,
+        "absDiff": 0,
+        "ours": 1.1610000133514404,
+        "oursDiff": 1.3351440397713077e-8
+       },
+       {
+        "inputs": {
+         "x": -0.511,
+         "speed": -1.832,
+         "depth": -1.767
+        },
+        "original": -0.421,
+        "isolated": -0.421,
+        "absDiff": 0,
+        "ours": -0.4209999740123749,
+        "oursDiff": 2.598762510741537e-8
+       },
+       {
+        "inputs": {
+         "x": -1.852,
+         "speed": -0.559,
+         "depth": 1.157
+        },
+        "original": -0.84,
+        "isolated": -0.84,
+        "absDiff": 0,
+        "ours": -0.8400000333786011,
+        "oursDiff": 3.3378601105304995e-8
+       },
+       {
+        "inputs": {
+         "x": 0.988,
+         "speed": 1.976,
+         "depth": 1.469
+        },
+        "original": 1.078,
+        "isolated": 1.078,
+        "absDiff": 0,
+        "ours": 1.0779999494552612,
+        "oursDiff": 5.054473883880917e-8
+       }
+      ],
+      "maxAbsDiff": 0,
+      "allOk": true,
+      "changesValue": "5/9",
+      "oursMaxDiff": 5.054473883880917e-8,
+      "says": "결과 Lift_1: 그룹 노드 114개 중 수학 노드 9개 · 입력 x, speed만 남김",
+      "frameSays": "원리 \"원리 1 · 나선\": 그룹 노드 114개 중 수학 노드 9개 · 입력 x, speed만 남김"
+     },
+     {
+      "k": 2,
+      "lift": "Lift_2",
+      "frame": "원리 2 · 숨쉬기",
+      "answerNodes": 11,
+      "gotNodes": 11,
+      "sameNodes": true,
+      "missing": [],
+      "extra": [],
+      "sameInputs": true,
+      "sameTime": true,
+      "byFrameSame": true,
+      "byFrameError": null,
+      "blenderBuilt": "5.3.0",
+      "points": [
+       {
+        "inputs": {
+         "x": 0,
+         "speed": 1.567,
+         "depth": 1.948
+        },
+        "original": 0.83788,
+        "isolated": 0.83788,
+        "absDiff": 0,
+        "ours": 0.837884783744812,
+        "oursDiff": 0.00000478374481205357
+       },
+       {
+        "inputs": {
+         "x": 1.983,
+         "speed": 1.031,
+         "depth": -0.702
+        },
+        "original": 0.53344,
+        "isolated": 0.53344,
+        "absDiff": 0,
+        "ours": 0.5334404706954956,
+        "oursDiff": 4.7069549558020896e-7
+       },
+       {
+        "inputs": {
+         "x": -0.511,
+         "speed": -1.832,
+         "depth": -1.767
+        },
+        "original": 0.55267,
+        "isolated": 0.55267,
+        "absDiff": 0,
+        "ours": 0.5526666641235352,
+        "oursDiff": 0.00000333587646483835
+       },
+       {
+        "inputs": {
+         "x": -1.852,
+         "speed": -0.559,
+         "depth": 1.157
+        },
+        "original": 1.11797,
+        "isolated": 1.11797,
+        "absDiff": 0,
+        "ours": 1.117971420288086,
+        "oursDiff": 0.000001420288086029231
+       },
+       {
+        "inputs": {
+         "x": 0.988,
+         "speed": 1.976,
+         "depth": 1.469
+        },
+        "original": 0.86265,
+        "isolated": 0.86265,
+        "absDiff": 0,
+        "ours": 0.8626506328582764,
+        "oursDiff": 6.328582763392987e-7
+       }
+      ],
+      "maxAbsDiff": 0,
+      "allOk": true,
+      "changesValue": "11/11",
+      "oursMaxDiff": 0.00000478374481205357,
+      "says": "결과 Lift_2: 그룹 노드 114개 중 수학 노드 11개 · 입력 x, speed, depth · Scene Time만 남김",
+      "frameSays": "원리 \"원리 2 · 숨쉬기\": 그룹 노드 114개 중 수학 노드 11개 · 입력 x, speed, depth · Scene Time만 남김"
+     },
+     {
+      "k": 3,
+      "lift": "Lift_3",
+      "frame": "원리 3 · 물결",
+      "answerNodes": 18,
+      "gotNodes": 18,
+      "sameNodes": true,
+      "missing": [],
+      "extra": [],
+      "sameInputs": true,
+      "sameTime": true,
+      "byFrameSame": true,
+      "byFrameError": null,
+      "blenderBuilt": "5.3.0",
+      "points": [
+       {
+        "inputs": {
+         "x": 0,
+         "speed": 1.567,
+         "depth": 1.948
+        },
+        "original": 1.436,
+        "isolated": 1.436,
+        "absDiff": 0,
+        "ours": 1.4359999895095825,
+        "oursDiff": 1.0490417423625331e-8
+       },
+       {
+        "inputs": {
+         "x": 1.983,
+         "speed": 1.031,
+         "depth": -0.702
+        },
+        "original": 1.436,
+        "isolated": 1.436,
+        "absDiff": 0,
+        "ours": 1.4359999895095825,
+        "oursDiff": 1.0490417423625331e-8
+       },
+       {
+        "inputs": {
+         "x": -0.511,
+         "speed": -1.832,
+         "depth": -1.767
+        },
+        "original": 1.436,
+        "isolated": 1.436,
+        "absDiff": 0,
+        "ours": 1.4359999895095825,
+        "oursDiff": 1.0490417423625331e-8
+       },
+       {
+        "inputs": {
+         "x": -1.852,
+         "speed": -0.559,
+         "depth": 1.157
+        },
+        "original": 1.852,
+        "isolated": 1.852,
+        "absDiff": 0,
+        "ours": 1.8519999980926514,
+        "oursDiff": 1.907348723406699e-9
+       },
+       {
+        "inputs": {
+         "x": 0.988,
+         "speed": 1.976,
+         "depth": 1.469
+        },
+        "original": 1.436,
+        "isolated": 1.436,
+        "absDiff": 0,
+        "ours": 1.4359999895095825,
+        "oursDiff": 1.0490417423625331e-8
+       }
+      ],
+      "maxAbsDiff": 0,
+      "allOk": true,
+      "changesValue": "4/18",
+      "oursMaxDiff": 1.0490417423625331e-8,
+      "says": "결과 Lift_3: 그룹 노드 114개 중 수학 노드 18개 · 입력 x, speed만 남김",
+      "frameSays": "원리 \"원리 3 · 물결\": 그룹 노드 114개 중 수학 노드 18개 · 입력 x, speed만 남김"
+     },
+     {
+      "k": 4,
+      "lift": "Lift_4",
+      "frame": "원리 4 · 계단",
+      "answerNodes": 28,
+      "gotNodes": 28,
+      "sameNodes": true,
+      "missing": [],
+      "extra": [],
+      "sameInputs": true,
+      "sameTime": true,
+      "byFrameSame": true,
+      "byFrameError": null,
+      "blenderBuilt": "5.3.0",
+      "points": [
+       {
+        "inputs": {
+         "x": 0,
+         "speed": 1.567,
+         "depth": 1.948
+        },
+        "original": 0.42128,
+        "isolated": 0.42128,
+        "absDiff": 0,
+        "ours": 0.4212816655635834,
+        "oursDiff": 0.0000016655635833862092
+       },
+       {
+        "inputs": {
+         "x": 1.983,
+         "speed": 1.031,
+         "depth": -0.702
+        },
+        "original": 0,
+        "isolated": 0,
+        "absDiff": 0,
+        "ours": 0,
+        "oursDiff": 0
+       },
+       {
+        "inputs": {
+         "x": -0.511,
+         "speed": -1.832,
+         "depth": -1.767
+        },
+        "original": 0,
+        "isolated": 0,
+        "absDiff": 0,
+        "ours": 0,
+        "oursDiff": 0
+       },
+       {
+        "inputs": {
+         "x": -1.852,
+         "speed": -0.559,
+         "depth": 1.157
+        },
+        "original": 1,
+        "isolated": 1,
+        "absDiff": 0,
+        "ours": 1,
+        "oursDiff": 0
+       },
+       {
+        "inputs": {
+         "x": 0.988,
+         "speed": 1.976,
+         "depth": 1.469
+        },
+        "original": 0,
+        "isolated": 0,
+        "absDiff": 0,
+        "ours": 0,
+        "oursDiff": 0
+       }
+      ],
+      "maxAbsDiff": 0,
+      "allOk": true,
+      "changesValue": "8/28",
+      "oursMaxDiff": 0.0000016655635833862092,
+      "says": "결과 Lift_4: 그룹 노드 114개 중 수학 노드 28개 · 입력 x, speed, depth만 남김",
+      "frameSays": "원리 \"원리 4 · 계단\": 그룹 노드 114개 중 수학 노드 28개 · 입력 x, speed, depth만 남김"
+     },
+     {
+      "k": 5,
+      "lift": "Lift_5",
+      "frame": "원리 5 · 되튐",
+      "answerNodes": 15,
+      "gotNodes": 15,
+      "sameNodes": true,
+      "missing": [],
+      "extra": [],
+      "sameInputs": true,
+      "sameTime": true,
+      "byFrameSame": true,
+      "byFrameError": null,
+      "blenderBuilt": "5.3.0",
+      "points": [
+       {
+        "inputs": {
+         "x": 0,
+         "speed": 1.567,
+         "depth": 1.948
+        },
+        "original": -1.238,
+        "isolated": -1.238,
+        "absDiff": 0,
+        "ours": -1.2380000352859497,
+        "oursDiff": 3.528594971768939e-8
+       },
+       {
+        "inputs": {
+         "x": 1.983,
+         "speed": 1.031,
+         "depth": -0.702
+        },
+        "original": -1.238,
+        "isolated": -1.238,
+        "absDiff": 0,
+        "ours": -1.2380000352859497,
+        "oursDiff": 3.528594971768939e-8
+       },
+       {
+        "inputs": {
+         "x": -0.511,
+         "speed": -1.832,
+         "depth": -1.767
+        },
+        "original": -1.238,
+        "isolated": -1.238,
+        "absDiff": 0,
+        "ours": -1.2380000352859497,
+        "oursDiff": 3.528594971768939e-8
+       },
+       {
+        "inputs": {
+         "x": -1.852,
+         "speed": -0.559,
+         "depth": 1.157
+        },
+        "original": -1.238,
+        "isolated": -1.238,
+        "absDiff": 0,
+        "ours": -1.2380000352859497,
+        "oursDiff": 3.528594971768939e-8
+       },
+       {
+        "inputs": {
+         "x": 0.988,
+         "speed": 1.976,
+         "depth": 1.469
+        },
+        "original": -1.238,
+        "isolated": -1.238,
+        "absDiff": 0,
+        "ours": -1.2380000352859497,
+        "oursDiff": 3.528594971768939e-8
+       }
+      ],
+      "maxAbsDiff": 0,
+      "allOk": true,
+      "changesValue": "4/15",
+      "oursMaxDiff": 3.528594971768939e-8,
+      "says": "결과 Lift_5: 그룹 노드 114개 중 수학 노드 15개 · 입력 x, speed만 남김",
+      "frameSays": "원리 \"원리 5 · 되튐\": 그룹 노드 114개 중 수학 노드 15개 · 입력 x, speed만 남김"
+     }
+    ]
+   },
+   {
+    "file": "GnLattice.blend",
+    "groupNodes": 130,
+    "mathNodes": 85,
+    "blenderVersion": "5.3.0",
+    "deadNodes": 32,
+    "deadKept": [],
+    "results": [
+     {
+      "k": 0,
+      "lift": "Lift_0",
+      "frame": "원리 0 · 흔들림",
+      "answerNodes": 7,
+      "gotNodes": 7,
+      "sameNodes": true,
+      "missing": [],
+      "extra": [],
+      "sameInputs": true,
+      "sameTime": true,
+      "byFrameSame": true,
+      "byFrameError": null,
+      "blenderBuilt": "5.3.0",
+      "points": [
+       {
+        "inputs": {
+         "x": 0,
+         "phase": 1.567,
+         "gain": 1.948,
+         "tilt": 0.855
+        },
+        "original": -1.022,
+        "isolated": -1.022,
+        "absDiff": 0,
+        "ours": -1.0220000743865967,
+        "oursDiff": 7.438659666014757e-8
+       },
+       {
+        "inputs": {
+         "x": 1.983,
+         "phase": 1.031,
+         "gain": -0.702,
+         "tilt": -1.903
+        },
+        "original": -1.022,
+        "isolated": -1.022,
+        "absDiff": 0,
+        "ours": -1.0220000743865967,
+        "oursDiff": 7.438659666014757e-8
+       },
+       {
+        "inputs": {
+         "x": -0.511,
+         "phase": -1.832,
+         "gain": -1.767,
+         "tilt": -0.364
+        },
+        "original": -1.022,
+        "isolated": -1.022,
+        "absDiff": 0,
+        "ours": -1.0220000743865967,
+        "oursDiff": 7.438659666014757e-8
+       },
+       {
+        "inputs": {
+         "x": -1.852,
+         "phase": -0.559,
+         "gain": 1.157,
+         "tilt": 1.997
+        },
+        "original": -1.022,
+        "isolated": -1.022,
+        "absDiff": 0,
+        "ours": -1.0220000743865967,
+        "oursDiff": 7.438659666014757e-8
+       },
+       {
+        "inputs": {
+         "x": 0.988,
+         "phase": 1.976,
+         "gain": 1.469,
+         "tilt": -0.15
+        },
+        "original": -1.022,
+        "isolated": -1.022,
+        "absDiff": 0,
+        "ours": -1.0220000743865967,
+        "oursDiff": 7.438659666014757e-8
+       }
+      ],
+      "maxAbsDiff": 0,
+      "allOk": true,
+      "changesValue": "4/7",
+      "oursMaxDiff": 7.438659666014757e-8,
+      "says": "결과 Lift_0: 그룹 노드 130개 중 수학 노드 7개 · 입력 x만 남김",
+      "frameSays": "원리 \"원리 0 · 흔들림\": 그룹 노드 130개 중 수학 노드 7개 · 입력 x만 남김"
+     },
+     {
+      "k": 1,
+      "lift": "Lift_1",
+      "frame": "원리 1 · 나선",
+      "answerNodes": 8,
+      "gotNodes": 8,
+      "sameNodes": true,
+      "missing": [],
+      "extra": [],
+      "sameInputs": true,
+      "sameTime": true,
+      "byFrameSame": true,
+      "byFrameError": null,
+      "blenderBuilt": "5.3.0",
+      "points": [
+       {
+        "inputs": {
+         "x": 0,
+         "phase": 1.567,
+         "gain": 1.948,
+         "tilt": 0.855
+        },
+        "original": 0,
+        "isolated": 0,
+        "absDiff": 0,
+        "ours": 0,
+        "oursDiff": 0
+       },
+       {
+        "inputs": {
+         "x": 1.983,
+         "phase": 1.031,
+         "gain": -0.702,
+         "tilt": -1.903
+        },
+        "original": 0,
+        "isolated": 0,
+        "absDiff": 0,
+        "ours": 0,
+        "oursDiff": 0
+       },
+       {
+        "inputs": {
+         "x": -0.511,
+         "phase": -1.832,
+         "gain": -1.767,
+         "tilt": -0.364
+        },
+        "original": 0,
+        "isolated": 0,
+        "absDiff": 0,
+        "ours": 0,
+        "oursDiff": 0
+       },
+       {
+        "inputs": {
+         "x": -1.852,
+         "phase": -0.559,
+         "gain": 1.157,
+         "tilt": 1.997
+        },
+        "original": 0,
+        "isolated": 0,
+        "absDiff": 0,
+        "ours": 0,
+        "oursDiff": 0
+       },
+       {
+        "inputs": {
+         "x": 0.988,
+         "phase": 1.976,
+         "gain": 1.469,
+         "tilt": -0.15
+        },
+        "original": 0,
+        "isolated": 0,
+        "absDiff": 0,
+        "ours": 0,
+        "oursDiff": 0
+       }
+      ],
+      "maxAbsDiff": 0,
+      "allOk": true,
+      "changesValue": "0/8",
+      "oursMaxDiff": 0,
+      "says": "결과 Lift_1: 그룹 노드 130개 중 수학 노드 8개 · 입력 x, gain만 남김",
+      "frameSays": "원리 \"원리 1 · 나선\": 그룹 노드 130개 중 수학 노드 8개 · 입력 x, gain만 남김"
+     },
+     {
+      "k": 2,
+      "lift": "Lift_2",
+      "frame": "원리 2 · 숨쉬기",
+      "answerNodes": 15,
+      "gotNodes": 15,
+      "sameNodes": true,
+      "missing": [],
+      "extra": [],
+      "sameInputs": true,
+      "sameTime": true,
+      "byFrameSame": true,
+      "byFrameError": null,
+      "blenderBuilt": "5.3.0",
+      "points": [
+       {
+        "inputs": {
+         "x": 0,
+         "phase": 1.567,
+         "gain": 1.948,
+         "tilt": 0.855
+        },
+        "original": 0.887,
+        "isolated": 0.887,
+        "absDiff": 0,
+        "ours": 0.8869999647140503,
+        "oursDiff": 3.528594971768939e-8
+       },
+       {
+        "inputs": {
+         "x": 1.983,
+         "phase": 1.031,
+         "gain": -0.702,
+         "tilt": -1.903
+        },
+        "original": 0.887,
+        "isolated": 0.887,
+        "absDiff": 0,
+        "ours": 0.8869999647140503,
+        "oursDiff": 3.528594971768939e-8
+       },
+       {
+        "inputs": {
+         "x": -0.511,
+         "phase": -1.832,
+         "gain": -1.767,
+         "tilt": -0.364
+        },
+        "original": 0.887,
+        "isolated": 0.887,
+        "absDiff": 0,
+        "ours": 0.8869999647140503,
+        "oursDiff": 3.528594971768939e-8
+       },
+       {
+        "inputs": {
+         "x": -1.852,
+         "phase": -0.559,
+         "gain": 1.157,
+         "tilt": 1.997
+        },
+        "original": 0.887,
+        "isolated": 0.887,
+        "absDiff": 0,
+        "ours": 0.8869999647140503,
+        "oursDiff": 3.528594971768939e-8
+       },
+       {
+        "inputs": {
+         "x": 0.988,
+         "phase": 1.976,
+         "gain": 1.469,
+         "tilt": -0.15
+        },
+        "original": 0.887,
+        "isolated": 0.887,
+        "absDiff": 0,
+        "ours": 0.8869999647140503,
+        "oursDiff": 3.528594971768939e-8
+       }
+      ],
+      "maxAbsDiff": 0,
+      "allOk": true,
+      "changesValue": "4/15",
+      "oursMaxDiff": 3.528594971768939e-8,
+      "says": "결과 Lift_2: 그룹 노드 130개 중 수학 노드 15개 · 입력 x, gain · Scene Time만 남김",
+      "frameSays": "원리 \"원리 2 · 숨쉬기\": 그룹 노드 130개 중 수학 노드 15개 · 입력 x, gain · Scene Time만 남김"
+     },
+     {
+      "k": 3,
+      "lift": "Lift_3",
+      "frame": "원리 3 · 물결",
+      "answerNodes": 24,
+      "gotNodes": 24,
+      "sameNodes": true,
+      "missing": [],
+      "extra": [],
+      "sameInputs": true,
+      "sameTime": true,
+      "byFrameSame": true,
+      "byFrameError": null,
+      "blenderBuilt": "5.3.0",
+      "points": [
+       {
+        "inputs": {
+         "x": 0,
+         "phase": 1.567,
+         "gain": 1.948,
+         "tilt": 0.855
+        },
+        "original": 1,
+        "isolated": 1,
+        "absDiff": 0,
+        "ours": 1,
+        "oursDiff": 0
+       },
+       {
+        "inputs": {
+         "x": 1.983,
+         "phase": 1.031,
+         "gain": -0.702,
+         "tilt": -1.903
+        },
+        "original": 1,
+        "isolated": 1,
+        "absDiff": 0,
+        "ours": 1,
+        "oursDiff": 0
+       },
+       {
+        "inputs": {
+         "x": -0.511,
+         "phase": -1.832,
+         "gain": -1.767,
+         "tilt": -0.364
+        },
+        "original": 0.595,
+        "isolated": 0.595,
+        "absDiff": 0,
+        "ours": 0.5949999690055847,
+        "oursDiff": 3.099441525655777e-8
+       },
+       {
+        "inputs": {
+         "x": -1.852,
+         "phase": -0.559,
+         "gain": 1.157,
+         "tilt": 1.997
+        },
+        "original": 1,
+        "isolated": 1,
+        "absDiff": 0,
+        "ours": 1,
+        "oursDiff": 0
+       },
+       {
+        "inputs": {
+         "x": 0.988,
+         "phase": 1.976,
+         "gain": 1.469,
+         "tilt": -0.15
+        },
+        "original": 0.381,
+        "isolated": 0.381,
+        "absDiff": 0,
+        "ours": 0.38099998235702515,
+        "oursDiff": 1.7642974858844696e-8
+       }
+      ],
+      "maxAbsDiff": 0,
+      "allOk": true,
+      "changesValue": "5/24",
+      "oursMaxDiff": 3.099441525655777e-8,
+      "says": "결과 Lift_3: 그룹 노드 130개 중 수학 노드 24개 · 입력 x, gain, tilt · Scene Time만 남김",
+      "frameSays": "원리 \"원리 3 · 물결\": 그룹 노드 130개 중 수학 노드 24개 · 입력 x, gain, tilt · Scene Time만 남김"
+     },
+     {
+      "k": 4,
+      "lift": "Lift_4",
+      "frame": "원리 4 · 계단",
+      "answerNodes": 26,
+      "gotNodes": 26,
+      "sameNodes": true,
+      "missing": [],
+      "extra": [],
+      "sameInputs": true,
+      "sameTime": true,
+      "byFrameSame": true,
+      "byFrameError": null,
+      "blenderBuilt": "5.3.0",
+      "points": [
+       {
+        "inputs": {
+         "x": 0,
+         "phase": 1.567,
+         "gain": 1.948,
+         "tilt": 0.855
+        },
+        "original": 2.44497,
+        "isolated": 2.44497,
+        "absDiff": 0,
+        "ours": 2.444974899291992,
+        "oursDiff": 0.000004899291992099819
+       },
+       {
+        "inputs": {
+         "x": 1.983,
+         "phase": 1.031,
+         "gain": -0.702,
+         "tilt": -1.903
+        },
+        "original": -0.20503,
+        "isolated": -0.20503,
+        "absDiff": 0,
+        "ours": -0.20502504706382751,
+        "oursDiff": 0.000004952936172475386
+       },
+       {
+        "inputs": {
+         "x": -0.511,
+         "phase": -1.832,
+         "gain": -1.767,
+         "tilt": -0.364
+        },
+        "original": -1.252,
+        "isolated": -1.252,
+        "absDiff": 0,
+        "ours": -1.2519999742507935,
+        "oursDiff": 2.5749206544745107e-8
+       },
+       {
+        "inputs": {
+         "x": -1.852,
+         "phase": -0.559,
+         "gain": 1.157,
+         "tilt": 1.997
+        },
+        "original": 1.66816,
+        "isolated": 1.66816,
+        "absDiff": 0,
+        "ours": 1.6681584119796753,
+        "oursDiff": 0.0000015880203247942148
+       },
+       {
+        "inputs": {
+         "x": 0.988,
+         "phase": 1.976,
+         "gain": 1.469,
+         "tilt": -0.15
+        },
+        "original": 1.96597,
+        "isolated": 1.96597,
+        "absDiff": 0,
+        "ours": 1.9659749269485474,
+        "oursDiff": 0.000004926948547367971
+       }
+      ],
+      "maxAbsDiff": 0,
+      "allOk": true,
+      "changesValue": "11/26",
+      "oursMaxDiff": 0.000004952936172475386,
+      "says": "결과 Lift_4: 그룹 노드 130개 중 수학 노드 26개 · 입력 x, phase, gain · Scene Time만 남김",
+      "frameSays": "원리 \"원리 4 · 계단\": 그룹 노드 130개 중 수학 노드 26개 · 입력 x, phase, gain · Scene Time만 남김"
+     },
+     {
+      "k": 5,
+      "lift": "Lift_5",
+      "frame": "원리 5 · 되튐",
+      "answerNodes": 21,
+      "gotNodes": 21,
+      "sameNodes": true,
+      "missing": [],
+      "extra": [],
+      "sameInputs": true,
+      "sameTime": true,
+      "byFrameSame": true,
+      "byFrameError": null,
+      "blenderBuilt": "5.3.0",
+      "points": [
+       {
+        "inputs": {
+         "x": 0,
+         "phase": 1.567,
+         "gain": 1.948,
+         "tilt": 0.855
+        },
+        "original": -0.3845,
+        "isolated": -0.3845,
+        "absDiff": 0,
+        "ours": -0.38450002670288086,
+        "oursDiff": 2.6702880850937305e-8
+       },
+       {
+        "inputs": {
+         "x": 1.983,
+         "phase": 1.031,
+         "gain": -0.702,
+         "tilt": -1.903
+        },
+        "original": -0.51427,
+        "isolated": -0.51427,
+        "absDiff": 0,
+        "ours": -0.5142653584480286,
+        "oursDiff": 0.00000464155197144045
+       },
+       {
+        "inputs": {
+         "x": -0.511,
+         "phase": -1.832,
+         "gain": -1.767,
+         "tilt": -0.364
+        },
+        "original": -0.5009,
+        "isolated": -0.5009,
+        "absDiff": 0,
+        "ours": -0.500900387763977,
+        "oursDiff": 3.8776397703887966e-7
+       },
+       {
+        "inputs": {
+         "x": -1.852,
+         "phase": -0.559,
+         "gain": 1.157,
+         "tilt": 1.997
+        },
+        "original": 0.06828,
+        "isolated": 0.06828,
+        "absDiff": 0,
+        "ours": 0.0682816356420517,
+        "oursDiff": 0.000001635642051703301
+       },
+       {
+        "inputs": {
+         "x": 0.988,
+         "phase": 1.976,
+         "gain": 1.469,
+         "tilt": -0.15
+        },
+        "original": -0.49385,
+        "isolated": -0.49385,
+        "absDiff": 0,
+        "ours": -0.4938459098339081,
+        "oursDiff": 0.000004090166091930136
+       }
+      ],
+      "maxAbsDiff": 0,
+      "allOk": true,
+      "changesValue": "9/21",
+      "oursMaxDiff": 0.00000464155197144045,
+      "says": "결과 Lift_5: 그룹 노드 130개 중 수학 노드 21개 · 입력 x, gain, tilt · Scene Time만 남김",
+      "frameSays": "원리 \"원리 5 · 되튐\": 그룹 노드 130개 중 수학 노드 21개 · 입력 x, gain, tilt · Scene Time만 남김"
+     },
+     {
+      "k": 6,
+      "lift": "Lift_6",
+      "frame": "원리 6 · 당김",
+      "answerNodes": 13,
+      "gotNodes": 13,
+      "sameNodes": true,
+      "missing": [],
+      "extra": [],
+      "sameInputs": true,
+      "sameTime": true,
+      "byFrameSame": true,
+      "byFrameError": null,
+      "blenderBuilt": "5.3.0",
+      "points": [
+       {
+        "inputs": {
+         "x": 0,
+         "phase": 1.567,
+         "gain": 1.948,
+         "tilt": 0.855
+        },
+        "original": 0.39,
+        "isolated": 0.39,
+        "absDiff": 0,
+        "ours": 0.38999998569488525,
+        "oursDiff": 1.4305114759416426e-8
+       },
+       {
+        "inputs": {
+         "x": 1.983,
+         "phase": 1.031,
+         "gain": -0.702,
+         "tilt": -1.903
+        },
+        "original": -0.146,
+        "isolated": -0.146,
+        "absDiff": 0,
+        "ours": -0.14600002765655518,
+        "oursDiff": 2.765655518488508e-8
+       },
+       {
+        "inputs": {
+         "x": -0.511,
+         "phase": -1.832,
+         "gain": -1.767,
+         "tilt": -0.364
+        },
+        "original": -3.009,
+        "isolated": -3.009,
+        "absDiff": 0,
+        "ours": -3.009000062942505,
+        "oursDiff": 6.29425049858412e-8
+       },
+       {
+        "inputs": {
+         "x": -1.852,
+         "phase": -0.559,
+         "gain": 1.157,
+         "tilt": 1.997
+        },
+        "original": -1.736,
+        "isolated": -1.736,
+        "absDiff": 0,
+        "ours": -1.7360000610351562,
+        "oursDiff": 6.10351562624345e-8
+       },
+       {
+        "inputs": {
+         "x": 0.988,
+         "phase": 1.976,
+         "gain": 1.469,
+         "tilt": -0.15
+        },
+        "original": 0.799,
+        "isolated": 0.799,
+        "absDiff": 0,
+        "ours": 0.7989999055862427,
+        "oursDiff": 9.441375736773949e-8
+       }
+      ],
+      "maxAbsDiff": 0,
+      "allOk": true,
+      "changesValue": "3/13",
+      "oursMaxDiff": 9.441375736773949e-8,
+      "says": "결과 Lift_6: 그룹 노드 130개 중 수학 노드 13개 · 입력 x, phase, gain, tilt만 남김",
+      "frameSays": "원리 \"원리 6 · 당김\": 그룹 노드 130개 중 수학 노드 13개 · 입력 x, phase, gain, tilt만 남김"
+     }
+    ]
+   },
+   {
+    "file": "GnOrchard.blend",
+    "groupNodes": 146,
+    "mathNodes": 96,
+    "blenderVersion": "5.3.0",
+    "deadNodes": 44,
+    "deadKept": [],
+    "results": [
+     {
+      "k": 0,
+      "lift": "Lift_0",
+      "frame": "원리 0 · 흔들림",
+      "answerNodes": 10,
+      "gotNodes": 10,
+      "sameNodes": true,
+      "missing": [],
+      "extra": [],
+      "sameInputs": true,
+      "sameTime": true,
+      "byFrameSame": true,
+      "byFrameError": null,
+      "blenderBuilt": "5.3.0",
+      "points": [
+       {
+        "inputs": {
+         "x": 0,
+         "wind": 1.567,
+         "growth": 1.948
+        },
+        "original": 2.44984,
+        "isolated": 2.44984,
+        "absDiff": 0,
+        "ours": 2.449843645095825,
+        "oursDiff": 0.000003645095825177691
+       },
+       {
+        "inputs": {
+         "x": 1.983,
+         "wind": 1.031,
+         "growth": -0.702
+        },
+        "original": 2.44984,
+        "isolated": 2.44984,
+        "absDiff": 0,
+        "ours": 2.449843645095825,
+        "oursDiff": 0.000003645095825177691
+       },
+       {
+        "inputs": {
+         "x": -0.511,
+         "wind": -1.832,
+         "growth": -1.767
+        },
+        "original": 2.44984,
+        "isolated": 2.44984,
+        "absDiff": 0,
+        "ours": 2.449843645095825,
+        "oursDiff": 0.000003645095825177691
+       },
+       {
+        "inputs": {
+         "x": -1.852,
+         "wind": -0.559,
+         "growth": 1.157
+        },
+        "original": 2.44984,
+        "isolated": 2.44984,
+        "absDiff": 0,
+        "ours": 2.449843645095825,
+        "oursDiff": 0.000003645095825177691
+       },
+       {
+        "inputs": {
+         "x": 0.988,
+         "wind": 1.976,
+         "growth": 1.469
+        },
+        "original": 2.44984,
+        "isolated": 2.44984,
+        "absDiff": 0,
+        "ours": 2.449843645095825,
+        "oursDiff": 0.000003645095825177691
+       }
+      ],
+      "maxAbsDiff": 0,
+      "allOk": true,
+      "changesValue": "10/10",
+      "oursMaxDiff": 0.000003645095825177691,
+      "says": "결과 Lift_0: 그룹 노드 146개 중 수학 노드 10개 · 입력 x만 남김",
+      "frameSays": "원리 \"원리 0 · 흔들림\": 그룹 노드 146개 중 수학 노드 10개 · 입력 x만 남김"
+     },
+     {
+      "k": 1,
+      "lift": "Lift_1",
+      "frame": "원리 1 · 나선",
+      "answerNodes": 16,
+      "gotNodes": 16,
+      "sameNodes": true,
+      "missing": [],
+      "extra": [],
+      "sameInputs": true,
+      "sameTime": true,
+      "byFrameSame": true,
+      "byFrameError": null,
+      "blenderBuilt": "5.3.0",
+      "points": [
+       {
+        "inputs": {
+         "x": 0,
+         "wind": 1.567,
+         "growth": 1.948
+        },
+        "original": 2.44984,
+        "isolated": 2.44984,
+        "absDiff": 0,
+        "ours": 2.449843645095825,
+        "oursDiff": 0.000003645095825177691
+       },
+       {
+        "inputs": {
+         "x": 1.983,
+         "wind": 1.031,
+         "growth": -0.702
+        },
+        "original": 2.44984,
+        "isolated": 2.44984,
+        "absDiff": 0,
+        "ours": 2.449843645095825,
+        "oursDiff": 0.000003645095825177691
+       },
+       {
+        "inputs": {
+         "x": -0.511,
+         "wind": -1.832,
+         "growth": -1.767
+        },
+        "original": 2.44984,
+        "isolated": 2.44984,
+        "absDiff": 0,
+        "ours": 2.449843645095825,
+        "oursDiff": 0.000003645095825177691
+       },
+       {
+        "inputs": {
+         "x": -1.852,
+         "wind": -0.559,
+         "growth": 1.157
+        },
+        "original": 2.44984,
+        "isolated": 2.44984,
+        "absDiff": 0,
+        "ours": 2.449843645095825,
+        "oursDiff": 0.000003645095825177691
+       },
+       {
+        "inputs": {
+         "x": 0.988,
+         "wind": 1.976,
+         "growth": 1.469
+        },
+        "original": 2.44984,
+        "isolated": 2.44984,
+        "absDiff": 0,
+        "ours": 2.449843645095825,
+        "oursDiff": 0.000003645095825177691
+       }
+      ],
+      "maxAbsDiff": 0,
+      "allOk": true,
+      "changesValue": "11/16",
+      "oursMaxDiff": 0.000003645095825177691,
+      "says": "결과 Lift_1: 그룹 노드 146개 중 수학 노드 16개 · 입력 x, wind만 남김",
+      "frameSays": "원리 \"원리 1 · 나선\": 그룹 노드 146개 중 수학 노드 16개 · 입력 x, wind만 남김"
+     },
+     {
+      "k": 2,
+      "lift": "Lift_2",
+      "frame": "원리 2 · 숨쉬기",
+      "answerNodes": 9,
+      "gotNodes": 9,
+      "sameNodes": true,
+      "missing": [],
+      "extra": [],
+      "sameInputs": true,
+      "sameTime": true,
+      "byFrameSame": true,
+      "byFrameError": null,
+      "blenderBuilt": "5.3.0",
+      "points": [
+       {
+        "inputs": {
+         "x": 0,
+         "wind": 1.567,
+         "growth": 1.948
+        },
+        "original": 0.52769,
+        "isolated": 0.52769,
+        "absDiff": 0,
+        "ours": 0.5276868939399719,
+        "oursDiff": 0.000003106060028068569
+       },
+       {
+        "inputs": {
+         "x": 1.983,
+         "wind": 1.031,
+         "growth": -0.702
+        },
+        "original": 0.5006,
+        "isolated": 0.5006,
+        "absDiff": 0,
+        "ours": 0.5005995631217957,
+        "oursDiff": 4.3687820439064495e-7
+       },
+       {
+        "inputs": {
+         "x": -0.511,
+         "wind": -1.832,
+         "growth": -1.767
+        },
+        "original": 0.52769,
+        "isolated": 0.52769,
+        "absDiff": 0,
+        "ours": 0.5276868939399719,
+        "oursDiff": 0.000003106060028068569
+       },
+       {
+        "inputs": {
+         "x": -1.852,
+         "wind": -0.559,
+         "growth": 1.157
+        },
+        "original": 0.52769,
+        "isolated": 0.52769,
+        "absDiff": 0,
+        "ours": 0.5276868939399719,
+        "oursDiff": 0.000003106060028068569
+       },
+       {
+        "inputs": {
+         "x": 0.988,
+         "wind": 1.976,
+         "growth": 1.469
+        },
+        "original": 0.52769,
+        "isolated": 0.52769,
+        "absDiff": 0,
+        "ours": 0.5276868939399719,
+        "oursDiff": 0.000003106060028068569
+       }
+      ],
+      "maxAbsDiff": 0,
+      "allOk": true,
+      "changesValue": "9/9",
+      "oursMaxDiff": 0.000003106060028068569,
+      "says": "결과 Lift_2: 그룹 노드 146개 중 수학 노드 9개 · 입력 x · Scene Time만 남김",
+      "frameSays": "원리 \"원리 2 · 숨쉬기\": 그룹 노드 146개 중 수학 노드 9개 · 입력 x · Scene Time만 남김"
+     },
+     {
+      "k": 3,
+      "lift": "Lift_3",
+      "frame": "원리 3 · 물결",
+      "answerNodes": 5,
+      "gotNodes": 5,
+      "sameNodes": true,
+      "missing": [],
+      "extra": [],
+      "sameInputs": true,
+      "sameTime": true,
+      "byFrameSame": true,
+      "byFrameError": null,
+      "blenderBuilt": "5.3.0",
+      "points": [
+       {
+        "inputs": {
+         "x": 0,
+         "wind": 1.567,
+         "growth": 1.948
+        },
+        "original": 0,
+        "isolated": 0,
+        "absDiff": 0,
+        "ours": 0,
+        "oursDiff": 0
+       },
+       {
+        "inputs": {
+         "x": 1.983,
+         "wind": 1.031,
+         "growth": -0.702
+        },
+        "original": 0,
+        "isolated": 0,
+        "absDiff": 0,
+        "ours": 0,
+        "oursDiff": 0
+       },
+       {
+        "inputs": {
+         "x": -0.511,
+         "wind": -1.832,
+         "growth": -1.767
+        },
+        "original": 0,
+        "isolated": 0,
+        "absDiff": 0,
+        "ours": 0,
+        "oursDiff": 0
+       },
+       {
+        "inputs": {
+         "x": -1.852,
+         "wind": -0.559,
+         "growth": 1.157
+        },
+        "original": 0,
+        "isolated": 0,
+        "absDiff": 0,
+        "ours": 0,
+        "oursDiff": 0
+       },
+       {
+        "inputs": {
+         "x": 0.988,
+         "wind": 1.976,
+         "growth": 1.469
+        },
+        "original": 0,
+        "isolated": 0,
+        "absDiff": 0,
+        "ours": 0,
+        "oursDiff": 0
+       }
+      ],
+      "maxAbsDiff": 0,
+      "allOk": true,
+      "changesValue": "0/5",
+      "oursMaxDiff": 0,
+      "says": "결과 Lift_3: 그룹 노드 146개 중 수학 노드 5개 · 입력 wind만 남김",
+      "frameSays": "원리 \"원리 3 · 물결\": 그룹 노드 146개 중 수학 노드 5개 · 입력 wind만 남김"
+     },
+     {
+      "k": 4,
+      "lift": "Lift_4",
+      "frame": "원리 4 · 계단",
+      "answerNodes": 18,
+      "gotNodes": 18,
+      "sameNodes": true,
+      "missing": [],
+      "extra": [],
+      "sameInputs": true,
+      "sameTime": true,
+      "byFrameSame": true,
+      "byFrameError": null,
+      "blenderBuilt": "5.3.0",
+      "points": [
+       {
+        "inputs": {
+         "x": 0,
+         "wind": 1.567,
+         "growth": 1.948
+        },
+        "original": 0.50712,
+        "isolated": 0.50712,
+        "absDiff": 0,
+        "ours": 0.5071154832839966,
+        "oursDiff": 0.000004516716003433174
+       },
+       {
+        "inputs": {
+         "x": 1.983,
+         "wind": 1.031,
+         "growth": -0.702
+        },
+        "original": 0.42568,
+        "isolated": 0.42568,
+        "absDiff": 0,
+        "ours": 0.4256841540336609,
+        "oursDiff": 0.0000041540336608858475
+       },
+       {
+        "inputs": {
+         "x": -0.511,
+         "wind": -1.832,
+         "growth": -1.767
+        },
+        "original": 0.50712,
+        "isolated": 0.50712,
+        "absDiff": 0,
+        "ours": 0.5071154832839966,
+        "oursDiff": 0.000004516716003433174
+       },
+       {
+        "inputs": {
+         "x": -1.852,
+         "wind": -0.559,
+         "growth": 1.157
+        },
+        "original": 0.50712,
+        "isolated": 0.50712,
+        "absDiff": 0,
+        "ours": 0.5071154832839966,
+        "oursDiff": 0.000004516716003433174
+       },
+       {
+        "inputs": {
+         "x": 0.988,
+         "wind": 1.976,
+         "growth": 1.469
+        },
+        "original": 0.50712,
+        "isolated": 0.50712,
+        "absDiff": 0,
+        "ours": 0.5071154832839966,
+        "oursDiff": 0.000004516716003433174
+       }
+      ],
+      "maxAbsDiff": 0,
+      "allOk": true,
+      "changesValue": "8/18",
+      "oursMaxDiff": 0.000004516716003433174,
+      "says": "결과 Lift_4: 그룹 노드 146개 중 수학 노드 18개 · 입력 x · Scene Time만 남김",
+      "frameSays": "원리 \"원리 4 · 계단\": 그룹 노드 146개 중 수학 노드 18개 · 입력 x · Scene Time만 남김"
+     },
+     {
+      "k": 5,
+      "lift": "Lift_5",
+      "frame": "원리 5 · 되튐",
+      "answerNodes": 5,
+      "gotNodes": 5,
+      "sameNodes": true,
+      "missing": [],
+      "extra": [],
+      "sameInputs": true,
+      "sameTime": true,
+      "byFrameSame": true,
+      "byFrameError": null,
+      "blenderBuilt": "5.3.0",
+      "points": [
+       {
+        "inputs": {
+         "x": 0,
+         "wind": 1.567,
+         "growth": 1.948
+        },
+        "original": -1.292,
+        "isolated": -1.292,
+        "absDiff": 0,
+        "ours": -1.2920000553131104,
+        "oursDiff": 5.5313110314259006e-8
+       },
+       {
+        "inputs": {
+         "x": 1.983,
+         "wind": 1.031,
+         "growth": -0.702
+        },
+        "original": -1.292,
+        "isolated": -1.292,
+        "absDiff": 0,
+        "ours": -1.2920000553131104,
+        "oursDiff": 5.5313110314259006e-8
+       },
+       {
+        "inputs": {
+         "x": -0.511,
+         "wind": -1.832,
+         "growth": -1.767
+        },
+        "original": -1.292,
+        "isolated": -1.292,
+        "absDiff": 0,
+        "ours": -1.2920000553131104,
+        "oursDiff": 5.5313110314259006e-8
+       },
+       {
+        "inputs": {
+         "x": -1.852,
+         "wind": -0.559,
+         "growth": 1.157
+        },
+        "original": -1.292,
+        "isolated": -1.292,
+        "absDiff": 0,
+        "ours": -1.2920000553131104,
+        "oursDiff": 5.5313110314259006e-8
+       },
+       {
+        "inputs": {
+         "x": 0.988,
+         "wind": 1.976,
+         "growth": 1.469
+        },
+        "original": -1.292,
+        "isolated": -1.292,
+        "absDiff": 0,
+        "ours": -1.2920000553131104,
+        "oursDiff": 5.5313110314259006e-8
+       }
+      ],
+      "maxAbsDiff": 0,
+      "allOk": true,
+      "changesValue": "1/5",
+      "oursMaxDiff": 5.5313110314259006e-8,
+      "says": "결과 Lift_5: 그룹 노드 146개 중 수학 노드 5개 · 입력 growth만 남김",
+      "frameSays": "원리 \"원리 5 · 되튐\": 그룹 노드 146개 중 수학 노드 5개 · 입력 growth만 남김"
+     },
+     {
+      "k": 6,
+      "lift": "Lift_6",
+      "frame": "원리 6 · 당김",
+      "answerNodes": 23,
+      "gotNodes": 23,
+      "sameNodes": true,
+      "missing": [],
+      "extra": [],
+      "sameInputs": true,
+      "sameTime": true,
+      "byFrameSame": true,
+      "byFrameError": null,
+      "blenderBuilt": "5.3.0",
+      "points": [
+       {
+        "inputs": {
+         "x": 0,
+         "wind": 1.567,
+         "growth": 1.948
+        },
+        "original": 1.39717,
+        "isolated": 1.39717,
+        "absDiff": 0,
+        "ours": 1.3971693515777588,
+        "oursDiff": 6.484222412339591e-7
+       },
+       {
+        "inputs": {
+         "x": 1.983,
+         "wind": 1.031,
+         "growth": -0.702
+        },
+        "original": -0.702,
+        "isolated": -0.702,
+        "absDiff": 0,
+        "ours": -0.7020000219345093,
+        "oursDiff": 2.1934509319976314e-8
+       },
+       {
+        "inputs": {
+         "x": -0.511,
+         "wind": -1.832,
+         "growth": -1.767
+        },
+        "original": -1.767,
+        "isolated": -1.767,
+        "absDiff": 0,
+        "ours": -1.7669999599456787,
+        "oursDiff": 4.005432119313923e-8
+       },
+       {
+        "inputs": {
+         "x": -1.852,
+         "wind": -0.559,
+         "growth": 1.157
+        },
+        "original": 1.157,
+        "isolated": 1.157,
+        "absDiff": 0,
+        "ours": 1.156999945640564,
+        "oursDiff": 5.435943606357796e-8
+       },
+       {
+        "inputs": {
+         "x": 0.988,
+         "wind": 1.976,
+         "growth": 1.469
+        },
+        "original": 1.39717,
+        "isolated": 1.39717,
+        "absDiff": 0,
+        "ours": 1.3971693515777588,
+        "oursDiff": 6.484222412339591e-7
+       }
+      ],
+      "maxAbsDiff": 0,
+      "allOk": true,
+      "changesValue": "10/23",
+      "oursMaxDiff": 6.484222412339591e-7,
+      "says": "결과 Lift_6: 그룹 노드 146개 중 수학 노드 23개 · 입력 x, wind, growth만 남김",
+      "frameSays": "원리 \"원리 6 · 당김\": 그룹 노드 146개 중 수학 노드 23개 · 입력 x, wind, growth만 남김"
+     },
+     {
+      "k": 7,
+      "lift": "Lift_7",
+      "frame": "원리 7 · 엇박",
+      "answerNodes": 7,
+      "gotNodes": 7,
+      "sameNodes": true,
+      "missing": [],
+      "extra": [],
+      "sameInputs": true,
+      "sameTime": true,
+      "byFrameSame": true,
+      "byFrameError": null,
+      "blenderBuilt": "5.3.0",
+      "points": [
+       {
+        "inputs": {
+         "x": 0,
+         "wind": 1.567,
+         "growth": 1.948
+        },
+        "original": 0.68571,
+        "isolated": 0.68571,
+        "absDiff": 0,
+        "ours": 0.6857075691223145,
+        "oursDiff": 0.000002430877685588584
+       },
+       {
+        "inputs": {
+         "x": 1.983,
+         "wind": 1.031,
+         "growth": -0.702
+        },
+        "original": 0.68571,
+        "isolated": 0.68571,
+        "absDiff": 0,
+        "ours": 0.6857075691223145,
+        "oursDiff": 0.000002430877685588584
+       },
+       {
+        "inputs": {
+         "x": -0.511,
+         "wind": -1.832,
+         "growth": -1.767
+        },
+        "original": 0.68571,
+        "isolated": 0.68571,
+        "absDiff": 0,
+        "ours": 0.6857075691223145,
+        "oursDiff": 0.000002430877685588584
+       },
+       {
+        "inputs": {
+         "x": -1.852,
+         "wind": -0.559,
+         "growth": 1.157
+        },
+        "original": 0.68571,
+        "isolated": 0.68571,
+        "absDiff": 0,
+        "ours": 0.6857075691223145,
+        "oursDiff": 0.000002430877685588584
+       },
+       {
+        "inputs": {
+         "x": 0.988,
+         "wind": 1.976,
+         "growth": 1.469
+        },
+        "original": 0.68571,
+        "isolated": 0.68571,
+        "absDiff": 0,
+        "ours": 0.6857075691223145,
+        "oursDiff": 0.000002430877685588584
+       }
+      ],
+      "maxAbsDiff": 0,
+      "allOk": true,
+      "changesValue": "6/7",
+      "oursMaxDiff": 0.000002430877685588584,
+      "says": "결과 Lift_7: 그룹 노드 146개 중 수학 노드 7개 · 입력 growth만 남김",
+      "frameSays": "원리 \"원리 7 · 엇박\": 그룹 노드 146개 중 수학 노드 7개 · 입력 growth만 남김"
+     }
+    ]
+   }
+  ],
+  "max": [
+   {
+    "name": "MaxWeave",
+    "boxes": 101,
+    "outputs": [
+     {
+      "k": 0,
+      "answer": 14,
+      "subpatch": "굽이-0",
+      "viaBus": false,
+      "shared": false,
+      "byOutput": {
+       "boxes": 14,
+       "of": 101,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "13/13"
+      },
+      "bySubpatch": {
+       "boxes": 11,
+       "of": 101,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "11/11"
+      }
+     },
+     {
+      "k": 1,
+      "answer": 16,
+      "subpatch": "떨림-1",
+      "viaBus": false,
+      "shared": true,
+      "byOutput": {
+       "boxes": 16,
+       "of": 101,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "15/15"
+      },
+      "bySubpatch": {
+       "boxes": 15,
+       "of": 101,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "15/15"
+      }
+     },
+     {
+      "k": 2,
+      "answer": 20,
+      "subpatch": "접힘-2",
+      "viaBus": false,
+      "shared": true,
+      "byOutput": {
+       "boxes": 20,
+       "of": 101,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "19/19"
+      },
+      "bySubpatch": {
+       "boxes": 18,
+       "of": 101,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "18/18"
+      }
+     },
+     {
+      "k": 3,
+      "answer": 13,
+      "subpatch": null,
+      "viaBus": false,
+      "shared": true,
+      "byOutput": {
+       "boxes": 13,
+       "of": 101,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "12/12"
+      },
+      "bySubpatch": null
+     },
+     {
+      "k": 4,
+      "answer": 10,
+      "subpatch": null,
+      "viaBus": false,
+      "shared": false,
+      "byOutput": {
+       "boxes": 10,
+       "of": 101,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "9/9"
+      },
+      "bySubpatch": null
+     },
+     {
+      "k": 5,
+      "answer": 16,
+      "subpatch": "숨결-5",
+      "viaBus": true,
+      "shared": false,
+      "byOutput": {
+       "boxes": 16,
+       "of": 101,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "15/15"
+      },
+      "bySubpatch": {
+       "boxes": 8,
+       "of": 101,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "8/8"
+      }
+     },
+     {
+      "k": 6,
+      "answer": 6,
+      "subpatch": null,
+      "viaBus": false,
+      "shared": false,
+      "byOutput": {
+       "boxes": 6,
+       "of": 101,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "5/5"
+      },
+      "bySubpatch": null
+     }
+    ],
+    "deadBoxes": 27,
+    "deadKept": []
+   },
+   {
+    "name": "MaxBraid",
+    "boxes": 128,
+    "outputs": [
+     {
+      "k": 0,
+      "answer": 12,
+      "subpatch": "굽이-0",
+      "viaBus": false,
+      "shared": false,
+      "byOutput": {
+       "boxes": 12,
+       "of": 128,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "11/11"
+      },
+      "bySubpatch": {
+       "boxes": 11,
+       "of": 128,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "11/11"
+      }
+     },
+     {
+      "k": 1,
+      "answer": 13,
+      "subpatch": "떨림-1",
+      "viaBus": false,
+      "shared": false,
+      "byOutput": {
+       "boxes": 13,
+       "of": 128,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "12/12"
+      },
+      "bySubpatch": {
+       "boxes": 7,
+       "of": 128,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "7/7"
+      }
+     },
+     {
+      "k": 2,
+      "answer": 10,
+      "subpatch": null,
+      "viaBus": false,
+      "shared": false,
+      "byOutput": {
+       "boxes": 10,
+       "of": 128,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "9/9"
+      },
+      "bySubpatch": null
+     },
+     {
+      "k": 3,
+      "answer": 18,
+      "subpatch": null,
+      "viaBus": true,
+      "shared": true,
+      "byOutput": {
+       "boxes": 18,
+       "of": 128,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "17/17"
+      },
+      "bySubpatch": null
+     },
+     {
+      "k": 4,
+      "answer": 11,
+      "subpatch": "튐-4",
+      "viaBus": false,
+      "shared": false,
+      "byOutput": {
+       "boxes": 11,
+       "of": 128,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "10/10"
+      },
+      "bySubpatch": {
+       "boxes": 10,
+       "of": 128,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "10/10"
+      }
+     },
+     {
+      "k": 5,
+      "answer": 12,
+      "subpatch": "숨결-5",
+      "viaBus": true,
+      "shared": false,
+      "byOutput": {
+       "boxes": 12,
+       "of": 128,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "11/11"
+      },
+      "bySubpatch": {
+       "boxes": 11,
+       "of": 128,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "11/11"
+      }
+     },
+     {
+      "k": 6,
+      "answer": 11,
+      "subpatch": "되울림-6",
+      "viaBus": false,
+      "shared": false,
+      "byOutput": {
+       "boxes": 11,
+       "of": 128,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "10/10"
+      },
+      "bySubpatch": {
+       "boxes": 9,
+       "of": 128,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "9/9"
+      }
+     },
+     {
+      "k": 7,
+      "answer": 15,
+      "subpatch": "갈림-7",
+      "viaBus": false,
+      "shared": false,
+      "byOutput": {
+       "boxes": 15,
+       "of": 128,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "14/14"
+      },
+      "bySubpatch": {
+       "boxes": 13,
+       "of": 128,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "13/13"
+      }
+     },
+     {
+      "k": 8,
+      "answer": 10,
+      "subpatch": null,
+      "viaBus": false,
+      "shared": false,
+      "byOutput": {
+       "boxes": 10,
+       "of": 128,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "9/9"
+      },
+      "bySubpatch": null
+     }
+    ],
+    "deadBoxes": 29,
+    "deadKept": []
+   },
+   {
+    "name": "MaxDelta",
+    "boxes": 164,
+    "outputs": [
+     {
+      "k": 0,
+      "answer": 9,
+      "subpatch": null,
+      "viaBus": false,
+      "shared": false,
+      "byOutput": {
+       "boxes": 9,
+       "of": 164,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "8/8"
+      },
+      "bySubpatch": null
+     },
+     {
+      "k": 1,
+      "answer": 12,
+      "subpatch": "떨림-1",
+      "viaBus": false,
+      "shared": true,
+      "byOutput": {
+       "boxes": 12,
+       "of": 164,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "11/11"
+      },
+      "bySubpatch": {
+       "boxes": 9,
+       "of": 164,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "9/9"
+      }
+     },
+     {
+      "k": 2,
+      "answer": 17,
+      "subpatch": "접힘-2",
+      "viaBus": true,
+      "shared": false,
+      "byOutput": {
+       "boxes": 17,
+       "of": 164,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "16/16"
+      },
+      "bySubpatch": {
+       "boxes": 16,
+       "of": 164,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "16/16"
+      }
+     },
+     {
+      "k": 3,
+      "answer": 20,
+      "subpatch": "기울기-3",
+      "viaBus": false,
+      "shared": true,
+      "byOutput": {
+       "boxes": 20,
+       "of": 164,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "19/19"
+      },
+      "bySubpatch": {
+       "boxes": 19,
+       "of": 164,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "19/19"
+      }
+     },
+     {
+      "k": 4,
+      "answer": 24,
+      "subpatch": "튐-4",
+      "viaBus": false,
+      "shared": true,
+      "byOutput": {
+       "boxes": 24,
+       "of": 164,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "23/23"
+      },
+      "bySubpatch": {
+       "boxes": 22,
+       "of": 164,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "22/22"
+      }
+     },
+     {
+      "k": 5,
+      "answer": 30,
+      "subpatch": "숨결-5",
+      "viaBus": true,
+      "shared": true,
+      "byOutput": {
+       "boxes": 30,
+       "of": 164,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "29/29"
+      },
+      "bySubpatch": {
+       "boxes": 27,
+       "of": 164,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "27/27"
+      }
+     },
+     {
+      "k": 6,
+      "answer": 13,
+      "subpatch": "되울림-6",
+      "viaBus": true,
+      "shared": false,
+      "byOutput": {
+       "boxes": 13,
+       "of": 164,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "12/12"
+      },
+      "bySubpatch": {
+       "boxes": 9,
+       "of": 164,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "9/9"
+      }
+     },
+     {
+      "k": 7,
+      "answer": 16,
+      "subpatch": "갈림-7",
+      "viaBus": false,
+      "shared": false,
+      "byOutput": {
+       "boxes": 16,
+       "of": 164,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "15/15"
+      },
+      "bySubpatch": {
+       "boxes": 12,
+       "of": 164,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "12/12"
+      }
+     },
+     {
+      "k": 8,
+      "answer": 12,
+      "subpatch": "굽이-8",
+      "viaBus": false,
+      "shared": false,
+      "byOutput": {
+       "boxes": 12,
+       "of": 164,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "11/11"
+      },
+      "bySubpatch": {
+       "boxes": 9,
+       "of": 164,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "9/9"
+      }
+     },
+     {
+      "k": 9,
+      "answer": 21,
+      "subpatch": null,
+      "viaBus": true,
+      "shared": true,
+      "byOutput": {
+       "boxes": 21,
+       "of": 164,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "20/20"
+      },
+      "bySubpatch": null
+     },
+     {
+      "k": 10,
+      "answer": 11,
+      "subpatch": "접힘-10",
+      "viaBus": false,
+      "shared": false,
+      "byOutput": {
+       "boxes": 11,
+       "of": 164,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "10/10"
+      },
+      "bySubpatch": {
+       "boxes": 10,
+       "of": 164,
+       "same": true,
+       "structural": 0,
+       "maxAbsDiff": 0,
+       "standalone": "standalone",
+       "eachNeeded": "10/10"
+      }
+     }
+    ],
+    "deadBoxes": 34,
+    "deadKept": []
+   }
+  ]
+ },
+ "combine": {
+  "pieces": [
+   {
+    "origin": "max",
+    "name": "MaxWeave 출력 3",
+    "from": "MaxWeave.maxpat in-2 → abs → clip -3. 3. → abs → * 1.39 → expr sin($f1) * 2. → * 1.08 → scale -4. 4. 0. 1. → / 2.15 → scale -4. 4. 0. 1. → * -0.31 → scale -4. 4. 0. 1.",
+    "source": "(0 + ((((0 + ((((0 + ((((sin(((abs((clamp((abs((x))), -3, 3))) * 1.39))) * 2) * 1.08)) - -4) * (1 - 0) / (4 - -4)) / 2.15)) - -4) * (1 - 0) / (4 - -4)) * -0.31)) - -4) * (1 - 0) / (4 - -4))",
+    "grade": "RECONSTRUCTED",
+    "units": {
+     "in": "mm",
+     "out": "mm"
+    }
+   },
+   {
+    "origin": "blender",
+    "name": "GnTangle.blend 원리 0",
+    "from": "G_GnTangle 입력 x → 노드 8개 → M0_7",
+    "source": "cos(((min(0.28600001335144043, abs(min(max(min(x, 1.0709999799728394), -0.9300000071525574), -0.9409999847412109))) - 0.34700000286102295) + -1.3109999895095825))",
+    "grade": "RECONSTRUCTED",
+    "units": {
+     "in": "cm",
+     "out": "rad"
+    }
+   },
+   {
+    "origin": "renat",
+    "name": "르네트 굽힘",
+    "from": "르네트 식",
+    "source": "sin(x / 30) * 2 + x * 0.01",
+    "grade": "SOURCE_VERIFIED",
+    "units": {
+     "in": "deg",
+     "out": "ratio"
+    }
+   }
+  ],
+  "combos": [
+   {
+    "name": "Max → Blender → 르네트",
+    "order": [
+     "max",
+     "blender",
+     "renat"
+    ],
+    "nodes": [
+     {
+      "id": "node-cb-maxgnrn-0",
+      "label": "Max: MaxWeave 출력 3",
+      "source": "(0 + ((((0 + ((((0 + ((((sin(((abs((clamp((abs((x))), -3, 3))) * 1.39))) * 2) * 1.08)) - -4) * (1 - 0) / (4 - -4)) / 2.15)) - -4) * (1 - 0) / (4 - -4)) * -0.31)) - -4) * (1 - 0) / (4 - -4))"
+     },
+     {
+      "id": "node-cb-maxgnrn-1u",
+      "label": "단위 mm → cm",
+      "source": "x * 0.1"
+     },
+     {
+      "id": "node-cb-maxgnrn-1",
+      "label": "Blender: GnTangle.blend 원리 0",
+      "source": "cos(((min(0.28600001335144043, abs(min(max(min(x, 1.0709999799728394), -0.9300000071525574), -0.9409999847412109))) - 0.34700000286102295) + -1.3109999895095825))"
+     },
+     {
+      "id": "node-cb-maxgnrn-2u",
+      "label": "단위 rad → deg",
+      "source": "x * 57.2957795131"
+     },
+     {
+      "id": "node-cb-maxgnrn-2",
+      "label": "르네트: 르네트 굽힘",
+      "source": "sin(x / 30) * 2 + x * 0.01"
+     }
+    ],
+    "joins": [
+     {
+      "after": 0,
+      "from": "mm",
+      "to": "cm",
+      "relation": "convert",
+      "factor": 0.1,
+      "says": "mm → cm: 사이에 x * 0.1 식 노드를 넣음(보이고 고칠 수 있음)"
+     },
+     {
+      "after": 1,
+      "from": "rad",
+      "to": "deg",
+      "relation": "convert",
+      "factor": 57.2957795131,
+      "says": "rad → deg: 사이에 x * 57.2957795131 식 노드를 넣음(보이고 고칠 수 있음)"
+     }
+    ],
+    "points": [
+     {
+      "x": -2,
+      "reference": 0.8497502603350034,
+      "inside": 0.8497483131018856,
+      "quick": 0.8497483131018856,
+      "relDiff": 0.000001947233117860492
+     },
+     {
+      "x": -1.1,
+      "reference": 0.8497502603350034,
+      "inside": 0.8497483131018856,
+      "quick": 0.8497483131018856,
+      "relDiff": 0.000001947233117860492
+     },
+     {
+      "x": -0.3,
+      "reference": 0.8497502603350034,
+      "inside": 0.8497483131018856,
+      "quick": 0.8497483131018856,
+      "relDiff": 0.000001947233117860492
+     },
+     {
+      "x": 0,
+      "reference": 0.8497502603350034,
+      "inside": 0.8497483131018856,
+      "quick": 0.8497483131018856,
+      "relDiff": 0.000001947233117860492
+     },
+     {
+      "x": 0.45,
+      "reference": 0.8497502603350034,
+      "inside": 0.8497483131018856,
+      "quick": 0.8497483131018856,
+      "relDiff": 0.000001947233117860492
+     },
+     {
+      "x": 1.2,
+      "reference": 0.8497502603350034,
+      "inside": 0.8497483131018856,
+      "quick": 0.8497483131018856,
+      "relDiff": 0.000001947233117860492
+     },
+     {
+      "x": 2.5,
+      "reference": 0.8497502603350034,
+      "inside": 0.8497483131018856,
+      "quick": 0.8497483131018856,
+      "relDiff": 0.000001947233117860492
+     }
+    ],
+    "maxRelDiff": 0.000001947233117860492,
+    "allOk": true,
+    "says": "Max MaxWeave 출력 3 → Blender GnTangle.blend 원리 0 → 르네트 르네트 굽힘 · 식 노드 5개(단위 노드 2개)"
+   },
+   {
+    "name": "르네트 → Blender → Max",
+    "order": [
+     "renat",
+     "blender",
+     "max"
+    ],
+    "nodes": [
+     {
+      "id": "node-cb-rngnmax-0",
+      "label": "르네트: 르네트 굽힘",
+      "source": "sin(x / 30) * 2 + x * 0.01"
+     },
+     {
+      "id": "node-cb-rngnmax-1u",
+      "label": "단위 mm → cm",
+      "source": "x * 0.1"
+     },
+     {
+      "id": "node-cb-rngnmax-1",
+      "label": "Blender: GnTangle.blend 원리 0",
+      "source": "cos(((min(0.28600001335144043, abs(min(max(min(x, 1.0709999799728394), -0.9300000071525574), -0.9409999847412109))) - 0.34700000286102295) + -1.3109999895095825))"
+     },
+     {
+      "id": "node-cb-rngnmax-2u",
+      "label": "단위 deg → rad",
+      "source": "x * 0.0174532925199"
+     },
+     {
+      "id": "node-cb-rngnmax-2",
+      "label": "Max: MaxWeave 출력 3",
+      "source": "(0 + ((((0 + ((((0 + ((((sin(((abs((clamp((abs((x))), -3, 3))) * 1.39))) * 2) * 1.08)) - -4) * (1 - 0) / (4 - -4)) / 2.15)) - -4) * (1 - 0) / (4 - -4)) * -0.31)) - -4) * (1 - 0) / (4 - -4))"
+     }
+    ],
+    "joins": [
+     {
+      "after": 0,
+      "from": "mm",
+      "to": "cm",
+      "relation": "convert",
+      "factor": 0.1,
+      "says": "mm → cm: 사이에 x * 0.1 식 노드를 넣음(보이고 고칠 수 있음)"
+     },
+     {
+      "after": 1,
+      "from": "deg",
+      "to": "rad",
+      "relation": "convert",
+      "factor": 0.0174532925199,
+      "says": "deg → rad: 사이에 x * 0.0174532925199 식 노드를 넣음(보이고 고칠 수 있음)"
+     }
+    ],
+    "points": [
+     {
+      "x": -2,
+      "reference": 0.4794956321553677,
+      "inside": 0.47949563216233515,
+      "quick": 0.47949563216233515,
+      "relDiff": 6.967426635640095e-12
+     },
+     {
+      "x": -1.1,
+      "reference": 0.4794956321553677,
+      "inside": 0.47949563216233515,
+      "quick": 0.47949563216233515,
+      "relDiff": 6.967426635640095e-12
+     },
+     {
+      "x": -0.3,
+      "reference": 0.4794956321553677,
+      "inside": 0.47949563216233515,
+      "quick": 0.47949563216233515,
+      "relDiff": 6.967426635640095e-12
+     },
+     {
+      "x": 0,
+      "reference": 0.4794956321553677,
+      "inside": 0.47949563216233515,
+      "quick": 0.47949563216233515,
+      "relDiff": 6.967426635640095e-12
+     },
+     {
+      "x": 0.45,
+      "reference": 0.4794956321553677,
+      "inside": 0.47949563216233515,
+      "quick": 0.47949563216233515,
+      "relDiff": 6.967426635640095e-12
+     },
+     {
+      "x": 1.2,
+      "reference": 0.4794956321553677,
+      "inside": 0.47949563216233515,
+      "quick": 0.47949563216233515,
+      "relDiff": 6.967426635640095e-12
+     },
+     {
+      "x": 2.5,
+      "reference": 0.4794956321553677,
+      "inside": 0.47949563216233515,
+      "quick": 0.47949563216233515,
+      "relDiff": 6.967426635640095e-12
+     }
+    ],
+    "maxRelDiff": 6.967426635640095e-12,
+    "allOk": true,
+    "says": "르네트 르네트 굽힘 → Blender GnTangle.blend 원리 0 → Max MaxWeave 출력 3 · 식 노드 5개(단위 노드 2개)"
+   }
+  ],
+  "refusedMismatch": [
+   "Max MaxWeave 출력 3(Hz) → Blender GnTangle.blend 원리 0(s): 단위의 차원이 달라 잇지 않아요(frequency → time) — 사이에 Mapping으로 뜻을 정해 주세요",
+   "르네트 르네트 굽힘(ratio) → Blender GnTangle.blend 원리 0(cm): 단위의 차원이 달라 잇지 않아요(none → length) — 사이에 Mapping으로 뜻을 정해 주세요"
+  ],
+  "tool": {
+   "state": "registered",
+   "roles": [
+    "$1",
+    "$2"
+   ],
+   "candidates": {
+    "$1": [
+     "node-other-swarm"
+    ],
+    "$2": [
+     "node-other-voice"
+    ]
+   },
+   "madeNodes": 5,
+   "sourcesSame": true,
+   "headInSame": true,
+   "editedSource": "x * 3",
+   "undoEdit": true,
+   "undoTool": true
+  }
+ }
+}

@@ -3,6 +3,11 @@
  * 그리드: 클릭/Space 켬↔끔 · Alt+클릭 또는 A 강세 · 드래그 칠하기(실행 취소 한 칸) · Shift+클릭/Shift+방향키 범위 · 방향키 이동 · Delete 지우기 · [ ] 밀기 · Ctrl+C/V 고른 속성만.
  * 입력 칸에 포커스가 있으면 전역 단축키가 가로채지 않는다(입력이 먼저). Ctrl+Z는 앱의 실행 취소(같은 저장소)로 간다.
  */
+import { CARDINAL_DEFAULT_PATCH } from '../model/music-cardinal.ts'
+import { loadCardinal } from './cardinal-wasm-load.ts'
+import { PD_DEFAULT_PATCH } from '../model/music-pd.ts'
+import { loadPd } from './pd-wasm-load.ts'
+import { PdPanel } from './pd-panel.tsx'
 import { AskAIButton } from './ai-collab-host.tsx'
 import { aiCollabBus } from './ai-collab-bus.ts'
 import { musicStepsContext } from '../loop/ai-collab.ts'
@@ -22,13 +27,18 @@ import { transaction } from './editing.ts'
 import { sessionSamples } from './music-transport.ts'
 import { fmtDb, measureLoudness } from '../loop/loudness.ts'
 import { musicTransport, newMusicId, type MusicApi } from './music-shared.ts'
+import { blendLinkRun } from './blend-link-run.ts' // #112: 3D 계산 값이 움직이는 연주 값(작품은 그대로)을 엔진에 보낼 사본에 입힘
 import { StepDetail } from './music-detail.tsx'
 import { ChainPanel } from './music-chain.tsx'
 import { RackView } from './music-rack.tsx'
 import { SeqRow } from './music-seq.tsx'
+import { ClipRow, SeqKindPick } from './music-piano-roll.tsx' // SEQ-TYPES-01
+import { SeqExtras } from './music-seq-extras.tsx'
+import { seqOutRun } from './seq-out-run.ts'
 import { paintPlayheads } from './music-seq-view.ts'
 import { defaultRack } from '../model/music-rack.ts'
 import './music.css'
+import './ui-v3.css'
 
 export interface Sel { track: string; idx: number[]; anchor: number }
 
@@ -65,7 +75,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
   const api: MusicApi = { music, apply, notify, busy }
 
   // 작품이 바뀌면(편집·실행 취소·파일 열기) 재생 계획을 경계 뒤에서 다시
-  useEffect(() => { musicTransport.update(playMusic) }, [playMusic]) // 없는 샘플은 트랙 머리에 표시(trackProblems)
+  useEffect(() => { musicTransport.update(blendLinkRun.perform(playMusic)); seqOutRun.setMusic(playMusic) }, [playMusic]) // 없는 샘플은 트랙 머리에 표시(trackProblems)
 
   // 재생 위치 표시: 다시 그리지 않고 속성만(화면이 느려도 소리는 오디오 시계) — 트랙마다 들리는 스텝(music-seq.tsx)
   const gridRef = useRef<HTMLDivElement>(null)
@@ -140,7 +150,9 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
     if (ok) notify(`붙여넣음 ${info.applied}칸${info.dropped ? ` · 길이 밖 ${info.dropped}칸 버림` : ''}${info.locksDropped ? ` · 같은 모듈이 없어 락 ${info.locksDropped}개 빠짐` : ''}`)
   }
 
-  const exportWav = () => {
+  const exportWav = async () => {
+    if (playMusic.tracks.some((t) => t.cardinal)) await loadCardinal() // CARDINAL-WASM-01: 카디널 트랙은 같은 wasm으로 그림
+    if (playMusic.tracks.some((t) => t.pd)) await loadPd() // PD-LITE-01: Pd 트랙도 같은 wasm으로 그림
     const r = renderMusic(playMusic, { sampleRate: 48000, tail: 0, fromBar: fromBar - 1 })
     const fmt = WAV_FORMATS.find((f) => f.id === wavFormat) ?? WAV_FORMATS[0]!
     const w = stereoWav(r.L, r.R, r.sampleRate, fmt.format)
@@ -149,7 +161,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
     const lu = measureLoudness([r.L, r.R], r.sampleRate)
     notify(`WAV 내보냄 · ${fmt.label} · ${fromBar}마디부터 ${music.bars}마디 ${(r.frames / r.sampleRate).toFixed(2)}초 · 음 ${r.applied.length}개 · 통합 ${fmtDb(lu.integrated)} LUFS · 트루피크 ${fmtDb(lu.truePeakDb)} dBTP(근사)${r.stats.clipped ? ` · 클립 ${r.stats.clipped}` : ''}${w.clipped ? ` · 넘친 샘플 ${w.clipped}` : ''}${r.missingSamples.length ? ` · 없는 샘플 ${r.missingSamples.length}개(소리 없음)` : ''}`)
   }
-  const play = async () => { if (!music.tracks.length) { notify('트랙을 먼저 더하세요'); return } await musicTransport.play(playMusic, (fromBar - 1) * TICKS_PER_BAR); if (musicTransport.state === 'failed') notify(musicTransport.error) }
+  const play = async () => { if (!music.tracks.length) { notify('트랙을 먼저 더하세요'); return } await musicTransport.play(blendLinkRun.perform(playMusic), (fromBar - 1) * TICKS_PER_BAR); if (musicTransport.state === 'failed') notify(musicTransport.error) }
 
   const trackProblems = (t: MusicTrack): string[] => {
     const out: string[] = []
@@ -175,32 +187,42 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
   return (
     <div className="music-shell" role="region" aria-label="음악 편집" onKeyDown={(e) => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement && (e.target.type === 'number' || e.target.type === 'text')) { e.target.blur(); return } if (e.key === 'Escape' && !(e.target instanceof HTMLElement && e.target.matches('input,select,textarea'))) { e.stopPropagation(); onClose() } }}>
       <div className="music-bar" role="toolbar" aria-label="음악 재생">
+        <div className="mb-group" role="group" aria-label="재생 묶음">
         {transport === 'playing' ? <button onClick={() => musicTransport.stop()} aria-label="정지">■ 정지</button> : <button onClick={() => void play()} aria-label="재생" disabled={transport === 'starting'}>▶ 재생</button>}
         <label>BPM <input type="number" aria-label="BPM" min={20} max={400} step={1} value={music.bpm} onChange={(e) => { const v = Number(e.target.value); if (v >= 20 && v <= 400) apply((m) => ({ ...m, bpm: v }), `BPM ${v}`) }} /></label>
-        <label>루프·내보내기 <input type="number" aria-label="마디 수" min={1} max={64} value={music.bars} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= 64) apply((m) => ({ ...m, bars: v }), `마디 ${v}`) }} />마디</label>
-        <label title="재생·내보내기를 시작할 마디(그 앞에서 시작해 이어지는 음·락은 이 위치에서 다시 — 딜레이·리버브 꼬리는 없음)">시작 <input type="number" aria-label="시작 마디" min={1} max={999} value={fromBar} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= 999) setFromBar(v) }} />마디</label>
+        <label title="루프·내보내기 길이(마디)">Bars <input type="number" aria-label="마디 수" min={1} max={64} value={music.bars} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= 64) apply((m) => ({ ...m, bars: v }), `마디 ${v}`) }} /></label>
+        <label title="재생·내보내기를 시작할 마디(그 앞에서 시작해 이어지는 음·락은 이 위치에서 다시 — 딜레이·리버브 꼬리는 없음)">From <input type="number" aria-label="시작 마디" min={1} max={999} value={fromBar} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= 999) setFromBar(v) }} /></label>
         <label title="조건이 Fill인 스텝을 켬(연주 상태 — 작품에 저장 안 됨). 다음 회차부터 적용"><input type="checkbox" aria-label="Fill" checked={musicTransport.fill} onChange={(e) => musicTransport.setFill(e.target.checked)} />Fill</label>
+        </div>
+        <div className="mb-group" role="group" aria-label="편집 묶음">
         <button onClick={() => store.undo()} disabled={!snap.canUndo || busy} aria-label="음악 실행 취소" title={snap.undoLabels[0] ?? ''}>실행 취소</button>
         <button onClick={() => store.redo()} disabled={!snap.canRedo || busy} aria-label="음악 다시 실행">다시</button>
-        <span className="music-sep" />
+        </div>
+        <div className="mb-group" role="group" aria-label="트랙 묶음">
         <select aria-label="새 트랙 종류" value={preset} onChange={(e) => setPreset(e.target.value as TrackPreset)}>{TRACK_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
         <button onClick={() => { let id = ''; if (apply((m) => { const r = addTrack(m, preset, newMusicId); id = r.trackId; return r.music }, `트랙 더하기 · ${preset}`)) { setFocusTrack(id); setSel(null) } }} aria-label="트랙 추가">+ 트랙</button>
+        </div>
+        <div className="mb-group" role="group" aria-label="예시 묶음">
         <select aria-label="예시" value={example} onChange={(e) => setExample(e.target.value as MusicExampleId)}>{MUSIC_EXAMPLES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
         <button onClick={() => apply(() => musicExample(example, newMusicId), `예시 ${music.tracks.length ? '로 바꾸기' : '넣기'} · ${MUSIC_EXAMPLES.find((x) => x.id === example)!.label}`)} title="지금 음악을 이 예시로 바꿈(실행 취소로 되돌림)">{music.tracks.length ? '예시로 바꾸기' : '예시 넣기'}</button>
-        <span className="music-sep" />
-        <button onClick={exportWav} disabled={!music.tracks.length} aria-label="WAV 내보내기">WAV 내보내기</button>
+        </div>
+        <div className="mb-group" role="group" aria-label="내보내기 묶음">
+        <button onClick={exportWav} disabled={!music.tracks.length} aria-label="WAV 내보내기">WAV</button>
         <select aria-label="WAV 형식" title="내보내기 형식(작품에 저장 안 됨). 정수로 줄일 때만 마지막에 한 번 TPDF 디더(시드 고정 — 같은 작품은 같은 파일)" value={wavFormat} onChange={(e) => setWavFormat(e.target.value)}>{WAV_FORMATS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</select>
-        <label title="듣기 볼륨(작품에 저장 안 됨)">볼륨 <input type="range" aria-label="음악 볼륨" min={0} max={0.5} step={0.01} value={musicTransport.vol} onChange={(e) => musicTransport.setVolume(Number(e.target.value))} /></label>
+        </div>
+        <div className="mb-group mb-monitor" role="group" aria-label="모니터 묶음">
+        <label title="듣기 볼륨(작품에 저장 안 됨)">Vol <input type="range" aria-label="음악 볼륨" min={0} max={0.5} step={0.01} value={musicTransport.vol} onChange={(e) => musicTransport.setVolume(Number(e.target.value))} /></label>
         <span className="music-status" aria-live="polite">{transport === 'playing' ? '재생 중' : transport === 'failed' ? '소리를 못 켬' : '멈춤'}{report ? ` · 보이스 ${report.voices} · 놓침 ${report.missed}${report.clipped ? ` · 클립 ${report.clipped}` : ''}` : ''}</span>
         {report?.master && <span className="music-meter" aria-label="마스터 계량" title="단기 LUFS(3초) · 최근 트루피크(4배 보간) · 리미터 이득 — BS.1770 원문 대조 전 근사">LUFS {fmtDb(report.master.lufsS)} · TP {fmtDb(report.master.tpDb)}{report.master.grDb < -0.05 ? ` · GR ${fmtDb(report.master.grDb)}` : ''}</span>}
+        </div>
         <button className="music-close" onClick={onClose} aria-label="음악 편집 닫기">닫기</button>
       </div>
       {note && <div className="music-note" role="status">{note}</div>}
       {rackOf && music.tracks.find((t) => t.id === rackOf)?.rack ? <RackView api={api} store={store} track={music.tracks.find((t) => t.id === rackOf)!} onClose={() => setRackOf(null)} /> :
       <div className="music-body">
         <div className="music-grid" ref={gridRef} aria-label="스텝 그리드">
-          {music.tracks.length > 0 && <p className="seq-legend" aria-label="스텝 기호 설명"><span><b className="lg-on" />켬</span><span><b className="lg-acc" />강세</span><span>◆ 락 · ◇ 락만</span><span>1st·F·2:4 조건</span><span><b className="lg-prob" />확률</span><span>┃┃ 연타</span><span>▴ 미세 타이밍</span><span><b className="lg-now" />재생 중</span><span><b className="lg-sel" />선택</span></p>}
-          {!music.tracks.length && <p className="music-empty">빈 음악이에요. 위에서 트랙 종류를 고르고 "+ 트랙"을 누르세요(또는 예시를 고르고 예시 넣기).</p>}
+          {music.tracks.length > 0 && <p className="seq-legend" aria-label="스텝 기호 설명"><span><b className="lg-on" />On</span><span><b className="lg-acc" />Accent</span><span title="락 · 락만">◆ ◇ Lock</span><span title="조건(1st·Fill·2:4)">Cond</span><span><b className="lg-prob" />Prob</span><span title="연타">┃┃ Ratchet</span><span title="미세 타이밍">▴ Nudge</span><span><b className="lg-now" />Now</span><span><b className="lg-sel" />Sel</span></p>}
+          {!music.tracks.length && <p className="music-empty">빈 음악이에요 — <b>+ 트랙</b> 또는 <b>예시 넣기</b></p>}
           {music.tracks.map((t, ti) => {
             const probs = trackProblems(t)
             const instLabel = t.rack ? '랙 패치' : moduleDef(t.chain.find((m) => moduleDef(m.type)?.role === 'inst')?.type ?? '')?.label ?? '음원 없음'
@@ -212,6 +234,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
                 <button className="seq-ms" data-kind="solo" aria-pressed={t.solo} aria-label={`${t.name} 솔로`} onClick={() => apply((m) => updateTrack(m, t.id, { solo: !t.solo }), `솔로 · ${t.name}`)}>S</button>
               </div>
               <div className="seq-head-meta">
+                <SeqKindPick api={api} track={t} />
                 <span className="music-inst" title="음원(체인의 첫 음원 모듈 또는 랙)">{instLabel}</span>
                 <label title="스텝 수(트랙마다 달라도 됨 — 폴리미터)">길이<input type="number" aria-label={`${t.name} 길이`} min={1} max={64} value={t.length} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= 64) apply((m) => setLength(m, t.id, v, newMusicId), `길이 ${v} · ${t.name}`) }} /></label>
                 <select aria-label={`${t.name} 분할`} value={t.div} onChange={(e) => apply((m) => setDiv(m, t.id, e.target.value as TrackDiv), `분할 ${e.target.value} · ${t.name}`)}>{TRACK_DIVS.map((d) => <option key={d} value={d}>{d}</option>)}</select>
@@ -223,18 +246,25 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
                 <button aria-label={`${t.name} 반전`} onClick={() => apply((m) => invertSteps(m, t.id), `반전 · ${t.name}`)}>반전</button>
                 <button aria-label={t.rack ? `${t.name} 랙` : `${t.name} 랙 만들기`} title={t.rack ? '이 트랙의 랙 열기(소리는 랙 패치가 냄)' : '기본 소리 패치로 랙을 만들어 열기(체인은 그대로 남음)'}
                   onClick={() => { if (t.rack || apply((m) => ({ ...m, tracks: m.tracks.map((x) => (x.id === t.id ? { ...x, rack: defaultRack(newMusicId) } : x)) }), `랙 만들기 · ${t.name}`)) setRackOf(t.id) }}>{t.rack ? '랙' : '랙 만들기'}</button>
+                <button aria-label={`${t.name} 카디널 엔진`} aria-pressed={!!t.cardinal} title={t.cardinal ? '이 트랙 소리를 카디널 엔진(Rack·Fundamental wasm)이 냄 — 누르면 원래 소리로(패치는 실행 취소로 되돌림)' : '이 트랙 소리를 카디널 엔진으로(기본 패치: VCO → VCF ← LFO → VCA ← ADSR · 체인·랙은 그대로 남음)'}
+                  onClick={() => apply((m) => ({ ...m, tracks: m.tracks.map((x) => { if (x.id !== t.id) return x; if (x.cardinal) { const { cardinal: _c, ...rest } = x; return rest } return { ...x, cardinal: { patch: CARDINAL_DEFAULT_PATCH } } }) }), t.cardinal ? `카디널 끔 · ${t.name}` : `카디널 엔진 · ${t.name}`)}>카디널</button>
+                <button aria-label={`${t.name} Pure Data`} aria-pressed={!!t.pd} title={t.pd ? '이 트랙 소리를 앱 안 Pure Data(libpd wasm)가 냄 — AI·Pd MCP가 이 패치를 짓고 고침 · 누르면 원래 소리로(패치는 실행 취소로 되돌림)' : '이 트랙 소리를 앱 안 Pure Data로(기본 패치: cw_pitch → mtof → osc~ 두 개 → 게이트 엔벨로프 → dac~)'}
+                  onClick={() => apply((m) => ({ ...m, tracks: m.tracks.map((x) => { if (x.id !== t.id) return x; if (x.pd) { const { pd: _p, ...rest } = x; return rest } return { ...x, pd: { patch: PD_DEFAULT_PATCH } } }) }), t.pd ? `Pd 끔 · ${t.name}` : `Pure Data · ${t.name}`)}>Pd</button>
                 <button aria-label={`${t.name} 트랙 삭제`} onClick={() => { if (apply((m) => removeTrack(m, t.id), `트랙 삭제 · ${t.name}`)) { if (sel?.track === t.id) setSel(null); notify(`트랙 삭제 · ${t.name} — 실행 취소로 되돌릴 수 있어요`) } }}>삭제</button>
               </div>
               {probs.length > 0 && <span className="music-warn" role="note">{probs.join(' · ')}</span>}
             </div>
+            if (t.seq === 'clip' && t.clip) return <ClipRow key={t.id} api={api} track={t} head={head} />
             return <SeqRow key={t.id} track={t} index={ti} selIdx={sel?.track === t.id ? sel.idx : null} chainHere={chainTrack?.id === t.id} head={head}
               focusable={(i) => (sel?.track === t.id && sel.idx.includes(i)) || (!sel && i === 0 && ti === 0)}
               onDown={(e, i) => onCellDown(e, t, i)} onEnter={(i) => onCellEnter(t, i)} onKey={(e, i) => onCellKey(e, t, i)} />
           })}
+          <SeqExtras api={api} focusTrack={focusTrack ?? sel?.track ?? null} />
         </div>
         <aside className="music-side">
           {selTrack && sel && <AskAIButton where={`음악 ${selTrack.name} 스텝 ${sel.idx.length}칸`} make={(doc) => musicStepsContext(doc, selTrack.id, sel.idx)} label={`AI와 함께 · 스텝 ${sel.idx.length}칸(패턴 변주)`} />}
           {selTrack && sel && <StepDetail api={api} track={selTrack} idx={sel.idx} attrs={attrs} setAttrs={setAttrs} clip={clip} onCopy={() => doCopy(selTrack.id, sel.idx)} onPaste={() => doPaste(selTrack.id, Math.min(...sel.idx))} />}
+          {chainTrack?.pd && <PdPanel api={api} track={chainTrack as typeof chainTrack & { pd: { patch: string } }} />}
           {chainTrack && <ChainPanel api={api} track={chainTrack} />}
         </aside>
       </div>}

@@ -18,8 +18,9 @@ test('PICK-AMBIG-01: 3D 물체 위 입자 점을 누르면 겹친 것 목록 →
   await page.keyboard.press('Escape')
   const list = page.getByRole('listbox', { name: '겹친 것 고르기' })
   const box = (await canvas.boundingBox())!
-  // 겹치지 않은 곳: 물체 원판 밖(왼쪽 위 구석) — 입자만 있거나 아무것도 없음 → 목록 없음(평소 클릭)
-  for (const [x, y] of [[0.04, 0.06], [0.06, 0.94], [0.97, 0.08]] as const) {
+  // 겹치지 않은 곳: 물체 원판 밖(구석·오른쪽 가장자리) — 입자만 있거나 아무것도 없음 → 목록 없음(평소 클릭)
+  // (오른쪽 위 구석은 TD 상태 칩 단추 자리라 그림이 아님 — PC 8판부터. 같은 오른쪽 가장자리의 아래쪽에서 잼)
+  for (const [x, y] of [[0.04, 0.06], [0.06, 0.94], [0.97, 0.3]] as const) {
     await canvas.click({ position: { x: box.width * x, y: box.height * y } })
     await expect(list).toHaveCount(0)
   }

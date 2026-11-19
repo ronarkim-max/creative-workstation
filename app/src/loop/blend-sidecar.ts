@@ -6,6 +6,8 @@
  * - 메시지는 JSON 한 줄씩(줄바꿈 구분) stdin/stdout 또는 127.0.0.1 TCP — 사이드카 갈래가 정하고 이 형식을 지킴.
  */
 
+import type { StructEdit } from '../model/blend-struct.ts'
+
 /** 모든 요청에 붙는 세대 — 늦게 온 답이 최신 장면을 덮지 않게(작품 id + 요청 번호) */
 export interface Gen { work: string; seq: number }
 
@@ -14,12 +16,14 @@ export interface GnRef { object: string; modifier: string; group: string }
 export interface GnSocketRef { node: string; socket: string; dir: 'in' | 'out'; index: number }
 
 export interface GnSocket { name: string; index: number; dir: 'in' | 'out'; type: string; value?: number | number[] | boolean | string | null; linked: boolean; editable: boolean }
-export interface GnNode { name: string; type: string; label: string; location: [number, number]; inputs: GnSocket[]; outputs: GnSocket[]; group?: string }
+export interface GnNode { /** BLEND-ALL-01(더하기만): 노드 설정과 고를 수 있는 값 · 꺼짐 */ settings?: Partial<Record<'operation' | 'data_type' | 'domain', { value: string; choices: string[] }>>; mute?: boolean; operation?: string; clamped?: boolean; name: string; type: string; label: string; location: [number, number]; inputs: GnSocket[]; outputs: GnSocket[]; group?: string; /** ISOLATE-01: 사람이 넣어 둔 Frame의 이름(라벨) — 원리 이름으로 고를 때 씀 */ frame?: string }
 export interface GnLink { from: GnSocketRef; to: GnSocketRef }
 export interface GnGroupInterface { name: string; index: number; type: string; dir: 'in' | 'out'; value?: number | number[] | boolean | null; min?: number; max?: number }
 export interface GnGroup { name: string; nodes: GnNode[]; links: GnLink[]; interface: GnGroupInterface[] }
 
-export interface BlendObject { name: string; type: string; modifiers: { name: string; type: string; group?: string }[]; location: [number, number, number] }
+export interface BlendObject { name: string; type: string; modifiers: { name: string; type: string; group?: string; /** BLEND-ALL-01(더하기만) */ on?: boolean; render?: boolean }[]; location: [number, number, number]
+  /** BLEND-ALL-01(더하기만 — 옛 답에는 없음): 부모·숨김·재질 칸 · 앱이 더한 기본 도형이면 그 종류 */
+  parent?: string | null; hidden?: boolean; hiddenRender?: boolean; materials?: (string | null)[]; added?: string }
 
 /** 읽은 장면(가져오기·#111 근거·구조 보기) */
 export interface BlendScene {
@@ -29,36 +33,88 @@ export interface BlendScene {
   /** 실제로 확인한 범위 밖: 없는 이미지·외부 라이브러리·지원 안 하는 소켓 등 — 사람에게 보임 */
   missing: string[]
   unsupported: string[]
+  /** PRINCIPLE-MAP-01: 파일이 가리키는 바깥 파일(이름만 — 경로 없음): 이미지·라이브러리·폰트·소리·영상·캐시. 옛 사이드카 답에는 없음 */
+  externals?: { kind: 'image' | 'library' | 'font' | 'sample' | 'file'; name: string; found: boolean; packed: boolean }[]
+  /** BLEND-ALL-01(더하기만): 장면에 있는 재질·GN 그룹 이름(고르기 칸) */
+  materials?: string[]; nodeGroups?: string[]
 }
 
 /** 평가된 메시(앱 뷰포트용) — 세계 좌표, 삼각형 */
-export interface EvaluatedMesh { object: string; positions: Float32Array | number[]; indices: Uint32Array | number[]; normals?: Float32Array | number[] }
+export interface EvaluatedMesh { object: string; positions: Float32Array | number[]; indices: Uint32Array | number[]; normals?: Float32Array | number[]
+  /** TRACE-01: 인스턴스로 찍힌 부분이 어느 원본 물체에서 왔는가(삼각형 범위 [from, to)) — 평가가 알려 줄 때만(측정) */
+  sources?: { source: string; from: number; to: number }[] }
+
+/** TRACE-01(더하기만 — 옛 요청·답은 그대로): 장면 카메라(세계 행렬 16 · 카메라 공간 그림 틀 네 귀: 오른쪽 위·오른쪽 아래·왼쪽 아래·왼쪽 위) */
+export interface BlendCamera { name: string; active: boolean; type: 'PERSP' | 'ORTHO' | string; matrix: number[]; frame: number[][] }
+/** 근거 등급 — #111 ref-evidence와 같은 낱말: structure = 구조에서 직접 읽음(확정) · measured = 실제로 평가·꺼 보기로 잼 · estimated = 이름·상관만(추정) */
+export type TraceGrade = 'structure' | 'measured' | 'estimated'
+export interface ObjectTraceRow { kind: 'data' | 'parent' | 'instance-collection' | 'modifier' | 'modifier-ref' | 'material' | 'animation' | 'driver' | 'instance-source' | 'instanced-by' | 'instance-geometry'
+  name: string; grade: TraceGrade; why: string; index?: number; modType?: string; on?: boolean; group?: string; groups?: string[]; nodes?: number; modifier?: string; idType?: string
+  objects?: string[]; sharedWith?: string[]; nodeTypes?: string[]; users?: number; count?: number }
+export interface ObjectTrace { object: string; type: string; visible: boolean; rows: ObjectTraceRow[]; cameras: BlendCamera[] }
+export interface PickReply { hit: boolean; camera: string; object?: string; source?: string; location?: number[]; distance?: number }
+export interface AblationEffect { object: string; gone?: boolean; appeared?: boolean; vertsFrom?: number; vertsTo?: number; rms?: number; max?: number; rmsRel?: number }
+export interface AblationResult { id: string; kind: 'input-default' | 'node-mute' | 'link-mute'; label: string; nodeType?: string; onPath?: boolean; from?: unknown; to?: unknown
+  skipped?: string; changed?: boolean; effects?: AblationEffect[]; measures?: Measure[]; meshes?: EvaluatedMesh[] }
+export interface Ablation { ref: GnRef; base: { measures: Measure[]; hash: string }; results: AblationResult[]; restored: boolean; truncated?: boolean }
+export type TraceBody =
+  | { type: 'trace'; what: 'object'; object: string }
+  | { type: 'trace'; what: 'pick'; camera?: string; x: number; y: number }
+  | { type: 'trace'; what: 'ablate'; ref: GnRef; measures?: Measure['name'][]; only?: string[]; limit?: number; budgetMs?: number; withMeshes?: boolean }
+export type TraceRequest = TraceBody & { id: number; gen: Gen }
+export type TraceReply =
+  | { id: number; gen: Gen; ok: true; type: 'traced'; what: 'object'; trace: ObjectTrace }
+  | { id: number; gen: Gen; ok: true; type: 'traced'; what: 'pick'; pick: PickReply }
+  | { id: number; gen: Gen; ok: true; type: 'traced'; what: 'ablate'; ablation: Ablation }
 
 /** 3D에서 실제로 계산한 대표 값 — 음악 파라미터로 보낼 것(예: 평가 메시 면적·물체 위치 y·정점 수) */
 export interface Measure { name: 'area' | 'volume' | 'vertex-count' | 'bbox-height' | 'location-x' | 'location-y' | 'location-z'; object: string; value: number }
 
 /** 앱 → 사이드카 편집 명령(Undo는 앱 쪽 명령 기록; 사이드카는 역명령을 받아 적용) */
 export type SidecarEdit =
-  | { op: 'set-input'; ref: GnRef; node: string; socket: number; value: number | number[] | boolean }
-  | { op: 'set-interface'; ref: GnRef; input: string; value: number | number[] | boolean }
+  | { op: 'set-input'; ref: GnRef; node: string; socket: number; value: number | number[] | boolean; /** TXN-GROUP-01: 그 값이 지금 이것일 때만(아니면 code 'conflict') */ expect?: number | number[] | boolean }
+  | { op: 'set-interface'; ref: GnRef; input: string; value: number | number[] | boolean; /** TXN-GROUP-01 CAS */ expect?: number | number[] | boolean }
   | { op: 'link'; ref: GnRef; from: GnSocketRef; to: GnSocketRef }
   | { op: 'unlink'; ref: GnRef; from: GnSocketRef; to: GnSocketRef }
+  /** MOMENT-01(더하기만): 물체 위치·회전(오일러, 라디안)·크기 — GN 참조 없이 물체 이름으로 */
+  | { op: 'set-transform'; object: string; what: 'location' | 'rotation' | 'scale'; value: [number, number, number] }
+  /** BLEND-ALL-01(더하기만): 구조 편집 — 정본 integrations/blender_struct_edit.py · 형식 model/blend-struct.ts. 보내기 전에 `invert`로 되돌리기를 받음 */
+  | StructEdit
+
+/**
+ * MOMENT-01(더하기만): 사람이 고칠 수 있는 장면 상태 전체(평문 · 이름순 · 1e-6 반올림) — 사이드카 `state` 답.
+ * 물체(위치·회전·크기·부모·숨김·재질·모디파이어 차례와 GN 입력 값)와 GN 모디파이어에서 닿는 노드 트리(노드·꺼짐·연산·입력 값(연결이 들어온 것은 linked)·연결·그룹 입력).
+ * 들어가지 않는 것은 notIncluded에 적혀 옴(애니메이션 곡선·드라이버·셰이더 노드·메시 정점 자료 — 메시 결과는 평가 해시가 덮음).
+ */
+export type StateValue = number | boolean | number[]
+export interface StateModifier { name: string; type: string; on: boolean; group?: string; inputs?: Record<string, StateValue> }
+export interface StateObject { name: string; type: string; parent: string | null; location: number[]; rotation: number[]; scale: number[]; hidden: boolean; hiddenRender: boolean; materials: (string | null)[]; modifiers: StateModifier[] }
+export interface StateNode { name: string; type: string; mute: boolean; inputs: { index: number; name: string; value: StateValue; linked: boolean }[]; operation?: string; data_type?: string; domain?: string; group?: string }
+export interface StateGroup { name: string; nodes: StateNode[]; links: { from: GnSocketRef; to: GnSocketRef; muted: boolean }[]; interface: { name: string; dir: 'in' | 'out'; type: string }[] }
+export interface SceneState { frame: number; objects: StateObject[]; groups: StateGroup[]; notIncluded: string[] }
 
 export type SidecarRequest =
   | { id: number; gen: Gen; type: 'open'; path: string /* 사본 경로 */ }
+  | { id: number; gen: Gen; type: 'close' } /* AI-FIRST-SCENE-01: 연 사본을 닫음(빈 장면 · 디스크 파일 그대로) — 답은 done */
   | { id: number; gen: Gen; type: 'read' }
   | { id: number; gen: Gen; type: 'edit'; edits: SidecarEdit[] }
   | { id: number; gen: Gen; type: 'evaluate'; objects?: string[]; measures?: Measure['name'][] }
   | { id: number; gen: Gen; type: 'render'; out: string; width: number; height: number; samples?: number }
   | { id: number; gen: Gen; type: 'save'; path: string }
   | { id: number; gen: Gen; type: 'ping' }
+  /** MOMENT-01: 장면 상태 전체(path 없음 = 지금 연 장면 · path = 사람이 Blender 창에서 고친 넘김 사본 등 — 읽기만, 연 장면은 그대로) */
+  | { id: number; gen: Gen; type: 'state'; path?: string }
+  /** BLEND-ALL-01: 구조 편집의 정확한 되돌리기를 지금 장면에서(장면은 안 바뀜) */
+  | { id: number; gen: Gen; type: 'invert'; edits: StructEdit[] }
 
 export type SidecarReply =
   | { id: number; gen: Gen; ok: true; type: 'scene'; scene: BlendScene }
-  | { id: number; gen: Gen; ok: true; type: 'evaluated'; meshes: EvaluatedMesh[]; measures: Measure[]; ms: number }
+  | { id: number; gen: Gen; ok: true; type: 'evaluated'; meshes: EvaluatedMesh[]; measures: Measure[]; ms: number; cameras?: BlendCamera[] }
   | { id: number; gen: Gen; ok: true; type: 'done'; note?: string }
   | { id: number; gen: Gen; ok: true; type: 'rendered'; out: string; ms: number }
-  | { id: number; gen: Gen; ok: false; error: string; code: 'not-found' | 'unsupported' | 'bad-request' | 'blender-error' | 'stale' }
+  | { id: number; gen: Gen; ok: true; type: 'state'; state: SceneState; hash: string }
+  | { id: number; gen: Gen; ok: true; type: 'inverted'; inverses: StructEdit[] }
+  | { id: number; gen: Gen; ok: false; error: string; code: 'not-found' | 'unsupported' | 'bad-request' | 'blender-error' | 'stale' | 'conflict' }
 
 /** 답이 지금 장면의 것인가(늦은 답 버리기) */
 export function isCurrent(reply: { gen: Gen }, now: Gen): boolean {

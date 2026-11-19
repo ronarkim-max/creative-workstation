@@ -1,0 +1,1071 @@
+{
+ "what": "MAX-FEEDBACK-01 — Max 되먹임 고리 → 식 노드+식 그림(실제 결과 바퀴) · Blender Simulation Zone(진짜 Blender)",
+ "reference": "Max 뜻 모형(상자를 선 따라 도는 계산 · RECONSTRUCTED) — 실제 Max 실행에서 잰 것이 아님",
+ "framesPerRun": 60,
+ "summary": {
+  "patches": 15,
+  "moved": 9,
+  "refused": 6,
+  "refusedAsExpected": 6,
+  "picture": {
+   "runs": 21,
+   "maxAbsDiff": 0,
+   "pixelsFollow": 21
+  },
+  "blender": {
+   "runs": 27,
+   "maxAbsDiff": 9.285110895707049e-7,
+   "maxRelDiff": 7.464329330741926e-7,
+   "allSimulationZone": true,
+   "version": "5.3.0"
+  }
+ },
+ "cases": [
+  {
+   "name": "comb-100ms-0.9",
+   "moved": true,
+   "loops": 1,
+   "domain": "signal",
+   "equation": "y[n] = x[n] + 0.9·y[n−D]  (D = 100 ms)",
+   "delayMs": 100,
+   "stepsAt30fps": 3,
+   "expr": "y = (x + delay(y, 2 * dt) * 0.9); y",
+   "kept": [
+    "고리 모양(×0.9 → 바깥 입력과 합침 → 되돌아옴)",
+    "계수·범위의 숫자",
+    "지연이 걸음 3칸이라는 관계"
+   ],
+   "lost": [
+    "지연의 단위: 100 ms(소리 샘플 단위) → 3프레임(30장/초에서 100 ms) — 한 프레임보다 짧은 차이는 사라짐",
+    "소리 자체(샘플마다의 값) — 값의 움직임만 옮김",
+    "바깥 입력의 내용(옮긴 쪽 입력 x에 사람이 새로 이음)"
+   ],
+   "picture": [
+    {
+     "input": "impulse",
+     "steps": 60,
+     "maxAbsDiff": 0,
+     "pictureXMaxAbsDiff": 0,
+     "pixelsFollow": true,
+     "head": [
+      1,
+      0,
+      0,
+      0.9,
+      0,
+      0,
+      0.81,
+      0
+     ]
+    },
+    {
+     "input": "step",
+     "steps": 60,
+     "maxAbsDiff": 0,
+     "pictureXMaxAbsDiff": 0,
+     "pixelsFollow": true,
+     "head": [
+      0.25,
+      0.25,
+      0.25,
+      0.475,
+      0.475,
+      0.475,
+      0.6775,
+      0.6775
+     ]
+    },
+    {
+     "input": "sine",
+     "steps": 60,
+     "maxAbsDiff": 0,
+     "pictureXMaxAbsDiff": 0,
+     "pixelsFollow": true,
+     "head": [
+      0.253131,
+      0.472002,
+      0.626989,
+      0.924934,
+      1.097694,
+      1.121886,
+      1.199272,
+      1.114342
+     ]
+    }
+   ],
+   "blender": [
+    {
+     "input": "impulse",
+     "steps": 60,
+     "maxAbsDiff": 1.0957250712317901e-7,
+     "maxAbs": 1,
+     "states": [
+      "Geometry",
+      "s1",
+      "s2",
+      "s3"
+     ],
+     "simulationZone": true,
+     "blender": "5.3.0"
+    },
+    {
+     "input": "step",
+     "steps": 60,
+     "maxAbsDiff": 4.1775919079611867e-7,
+     "maxAbs": 2.196058363523577,
+     "states": [
+      "Geometry",
+      "s1",
+      "s2",
+      "s3"
+     ],
+     "simulationZone": true,
+     "blender": "5.3.0"
+    },
+    {
+     "input": "sine",
+     "steps": 60,
+     "maxAbsDiff": 7.899912218833904e-7,
+     "maxAbs": 1.1992719211639398,
+     "states": [
+      "Geometry",
+      "s1",
+      "s2",
+      "s3"
+     ],
+     "simulationZone": true,
+     "blender": "5.3.0"
+    },
+    {
+     "input": "socket x=0.25(그룹 입력 — 사람이 주는 값)",
+     "steps": 60,
+     "maxAbsDiff": 4.1775919079611867e-7,
+     "maxAbs": 2.196058363523577,
+     "states": [
+      "Geometry",
+      "s1",
+      "s2",
+      "s3"
+     ],
+     "simulationZone": true,
+     "blender": "5.3.0"
+    }
+   ]
+  },
+  {
+   "name": "comb-33ms-0.5",
+   "moved": true,
+   "loops": 1,
+   "domain": "signal",
+   "equation": "y[n] = x[n] + 0.5·y[n−D]  (D = 33.3 ms)",
+   "delayMs": 33.3,
+   "stepsAt30fps": 1,
+   "expr": "y = (x + y * 0.5); y",
+   "kept": [
+    "고리 모양(×0.5 → 바깥 입력과 합침 → 되돌아옴)",
+    "계수·범위의 숫자",
+    "지연이 걸음 1칸이라는 관계"
+   ],
+   "lost": [
+    "지연의 단위: 33.3 ms(소리 샘플 단위) → 1프레임(30장/초에서 33.333333333 ms) — 한 프레임보다 짧은 차이는 사라짐",
+    "소리 자체(샘플마다의 값) — 값의 움직임만 옮김",
+    "바깥 입력의 내용(옮긴 쪽 입력 x에 사람이 새로 이음)"
+   ],
+   "picture": [
+    {
+     "input": "impulse",
+     "steps": 60,
+     "maxAbsDiff": 0,
+     "pictureXMaxAbsDiff": 0,
+     "pixelsFollow": true,
+     "head": [
+      1,
+      0.5,
+      0.25,
+      0.125,
+      0.0625,
+      0.03125,
+      0.015625,
+      0.007813
+     ]
+    },
+    {
+     "input": "step",
+     "steps": 60,
+     "maxAbsDiff": 0,
+     "pictureXMaxAbsDiff": 0,
+     "pixelsFollow": true,
+     "head": [
+      0.25,
+      0.375,
+      0.4375,
+      0.46875,
+      0.484375,
+      0.492188,
+      0.496094,
+      0.498047
+     ]
+    },
+    {
+     "input": "sine",
+     "steps": 60,
+     "maxAbsDiff": 0,
+     "pictureXMaxAbsDiff": 0,
+     "pixelsFollow": true,
+     "head": [
+      0.253131,
+      0.598567,
+      0.926273,
+      1.160253,
+      1.253019,
+      1.184105,
+      0.958884,
+      0.605859
+     ]
+    }
+   ],
+   "blender": [
+    {
+     "input": "impulse",
+     "steps": 60,
+     "maxAbsDiff": 0,
+     "maxAbs": 1,
+     "states": [
+      "Geometry",
+      "s1"
+     ],
+     "simulationZone": true,
+     "blender": "5.3.0"
+    },
+    {
+     "input": "step",
+     "steps": 60,
+     "maxAbsDiff": 1.4901161193847656e-8,
+     "maxAbs": 0.5,
+     "states": [
+      "Geometry",
+      "s1"
+     ],
+     "simulationZone": true,
+     "blender": "5.3.0"
+    },
+    {
+     "input": "sine",
+     "steps": 60,
+     "maxAbsDiff": 7.481812401843868e-7,
+     "maxAbs": 1.253019075080822,
+     "states": [
+      "Geometry",
+      "s1"
+     ],
+     "simulationZone": true,
+     "blender": "5.3.0"
+    },
+    {
+     "input": "socket x=0.25(그룹 입력 — 사람이 주는 값)",
+     "steps": 60,
+     "maxAbsDiff": 1.4901161193847656e-8,
+     "maxAbs": 0.5,
+     "states": [
+      "Geometry",
+      "s1"
+     ],
+     "simulationZone": true,
+     "blender": "5.3.0"
+    }
+   ]
+  },
+  {
+   "name": "comb-400ms-neg0.7",
+   "moved": true,
+   "loops": 1,
+   "domain": "signal",
+   "equation": "y[n] = x[n] + -0.7·y[n−D]  (D = 400 ms)",
+   "delayMs": 400,
+   "stepsAt30fps": 12,
+   "expr": "y = (x + delay(y, 11 * dt) * (0 - 0.7)); y",
+   "kept": [
+    "고리 모양(×-0.7 → 바깥 입력과 합침 → 되돌아옴)",
+    "계수·범위의 숫자",
+    "지연이 걸음 12칸이라는 관계"
+   ],
+   "lost": [
+    "지연의 단위: 400 ms(소리 샘플 단위) → 12프레임(30장/초에서 400 ms) — 한 프레임보다 짧은 차이는 사라짐",
+    "소리 자체(샘플마다의 값) — 값의 움직임만 옮김",
+    "바깥 입력의 내용(옮긴 쪽 입력 x에 사람이 새로 이음)"
+   ],
+   "picture": [
+    {
+     "input": "impulse",
+     "steps": 60,
+     "maxAbsDiff": 0,
+     "pictureXMaxAbsDiff": 0,
+     "pixelsFollow": true,
+     "head": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "input": "step",
+     "steps": 60,
+     "maxAbsDiff": 0,
+     "pictureXMaxAbsDiff": 0,
+     "pixelsFollow": true,
+     "head": [
+      0.25,
+      0.25,
+      0.25,
+      0.25,
+      0.25,
+      0.25,
+      0.25,
+      0.25
+     ]
+    },
+    {
+     "input": "sine",
+     "steps": 60,
+     "maxAbsDiff": 0,
+     "pictureXMaxAbsDiff": 0,
+     "pixelsFollow": true,
+     "head": [
+      0.253131,
+      0.472002,
+      0.626989,
+      0.697117,
+      0.672893,
+      0.557596,
+      0.366831,
+      0.126417
+     ]
+    }
+   ],
+   "blender": [
+    {
+     "input": "impulse",
+     "steps": 60,
+     "maxAbsDiff": 2.0265579159239877e-8,
+     "maxAbs": 1,
+     "states": [
+      "Geometry",
+      "s1",
+      "s2",
+      "s3",
+      "s4",
+      "s5",
+      "s6",
+      "s7",
+      "s8",
+      "s9",
+      "s10",
+      "s11",
+      "s12"
+     ],
+     "simulationZone": true,
+     "blender": "5.3.0"
+    },
+    {
+     "input": "step",
+     "steps": 60,
+     "maxAbsDiff": 9.536743172944284e-9,
+     "maxAbs": 0.25,
+     "states": [
+      "Geometry",
+      "s1",
+      "s2",
+      "s3",
+      "s4",
+      "s5",
+      "s6",
+      "s7",
+      "s8",
+      "s9",
+      "s10",
+      "s11",
+      "s12"
+     ],
+     "simulationZone": true,
+     "blender": "5.3.0"
+    },
+    {
+     "input": "sine",
+     "steps": 60,
+     "maxAbsDiff": 6.088838001572228e-7,
+     "maxAbs": 0.9552544522975552,
+     "states": [
+      "Geometry",
+      "s1",
+      "s2",
+      "s3",
+      "s4",
+      "s5",
+      "s6",
+      "s7",
+      "s8",
+      "s9",
+      "s10",
+      "s11",
+      "s12"
+     ],
+     "simulationZone": true,
+     "blender": "5.3.0"
+    },
+    {
+     "input": "socket x=0.25(그룹 입력 — 사람이 주는 값)",
+     "steps": 60,
+     "maxAbsDiff": 9.536743172944284e-9,
+     "maxAbs": 0.25,
+     "states": [
+      "Geometry",
+      "s1",
+      "s2",
+      "s3",
+      "s4",
+      "s5",
+      "s6",
+      "s7",
+      "s8",
+      "s9",
+      "s10",
+      "s11",
+      "s12"
+     ],
+     "simulationZone": true,
+     "blender": "5.3.0"
+    }
+   ]
+  },
+  {
+   "name": "comb-clip-200ms",
+   "moved": true,
+   "loops": 1,
+   "domain": "signal",
+   "equation": "y[n] = x[n] + clip(1.6·y[n−D], -1, 1)  (D = 200 ms)",
+   "delayMs": 200,
+   "stepsAt30fps": 6,
+   "expr": "y = (x + clamp(delay(y, 5 * dt) * 1.6, (0 - 1), 1)); y",
+   "kept": [
+    "고리 모양(×1.6 → 가두기 -1~1 → 바깥 입력과 합침 → 되돌아옴)",
+    "계수·범위의 숫자",
+    "지연이 걸음 6칸이라는 관계"
+   ],
+   "lost": [
+    "지연의 단위: 200 ms(소리 샘플 단위) → 6프레임(30장/초에서 200 ms) — 한 프레임보다 짧은 차이는 사라짐",
+    "소리 자체(샘플마다의 값) — 값의 움직임만 옮김",
+    "바깥 입력의 내용(옮긴 쪽 입력 x에 사람이 새로 이음)"
+   ],
+   "picture": [
+    {
+     "input": "impulse",
+     "steps": 60,
+     "maxAbsDiff": 0,
+     "pictureXMaxAbsDiff": 0,
+     "pixelsFollow": true,
+     "head": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0
+     ]
+    },
+    {
+     "input": "step",
+     "steps": 60,
+     "maxAbsDiff": 0,
+     "pictureXMaxAbsDiff": 0,
+     "pixelsFollow": true,
+     "head": [
+      0.25,
+      0.25,
+      0.25,
+      0.25,
+      0.25,
+      0.25,
+      0.65,
+      0.65
+     ]
+    },
+    {
+     "input": "sine",
+     "steps": 60,
+     "maxAbsDiff": 0,
+     "pictureXMaxAbsDiff": 0,
+     "pixelsFollow": true,
+     "head": [
+      0.253131,
+      0.472002,
+      0.626989,
+      0.697117,
+      0.672893,
+      0.557596,
+      0.77184,
+      0.88162
+     ]
+    }
+   ],
+   "blender": [
+    {
+     "input": "impulse",
+     "steps": 60,
+     "maxAbsDiff": 0,
+     "maxAbs": 1,
+     "states": [
+      "Geometry",
+      "s1",
+      "s2",
+      "s3",
+      "s4",
+      "s5",
+      "s6"
+     ],
+     "simulationZone": true,
+     "blender": "5.3.0"
+    },
+    {
+     "input": "step",
+     "steps": 60,
+     "maxAbsDiff": 2.384185793236071e-8,
+     "maxAbs": 1.25,
+     "states": [
+      "Geometry",
+      "s1",
+      "s2",
+      "s3",
+      "s4",
+      "s5",
+      "s6"
+     ],
+     "simulationZone": true,
+     "blender": "5.3.0"
+    },
+    {
+     "input": "sine",
+     "steps": 60,
+     "maxAbsDiff": 9.285110895707049e-7,
+     "maxAbs": 1.6715623837250049,
+     "states": [
+      "Geometry",
+      "s1",
+      "s2",
+      "s3",
+      "s4",
+      "s5",
+      "s6"
+     ],
+     "simulationZone": true,
+     "blender": "5.3.0"
+    },
+    {
+     "input": "socket x=0.25(그룹 입력 — 사람이 주는 값)",
+     "steps": 60,
+     "maxAbsDiff": 2.384185793236071e-8,
+     "maxAbs": 1.25,
+     "states": [
+      "Geometry",
+      "s1",
+      "s2",
+      "s3",
+      "s4",
+      "s5",
+      "s6"
+     ],
+     "simulationZone": true,
+     "blender": "5.3.0"
+    }
+   ]
+  },
+  {
+   "name": "comb-minus-66ms",
+   "moved": true,
+   "loops": 1,
+   "domain": "signal",
+   "equation": "y[n] = x[n] − (0.8·y[n−D])  (D = 66.7 ms)",
+   "delayMs": 66.7,
+   "stepsAt30fps": 2,
+   "expr": "y = (x - delay(y, 1 * dt) * 0.8); y",
+   "kept": [
+    "고리 모양(×0.8 → 바깥 입력과 합침 → 되돌아옴)",
+    "계수·범위의 숫자",
+    "지연이 걸음 2칸이라는 관계"
+   ],
+   "lost": [
+    "지연의 단위: 66.7 ms(소리 샘플 단위) → 2프레임(30장/초에서 66.666666667 ms) — 한 프레임보다 짧은 차이는 사라짐",
+    "소리 자체(샘플마다의 값) — 값의 움직임만 옮김",
+    "바깥 입력의 내용(옮긴 쪽 입력 x에 사람이 새로 이음)"
+   ],
+   "picture": [
+    {
+     "input": "impulse",
+     "steps": 60,
+     "maxAbsDiff": 0,
+     "pictureXMaxAbsDiff": 0,
+     "pixelsFollow": true,
+     "head": [
+      1,
+      0,
+      -0.8,
+      0,
+      0.64,
+      0,
+      -0.512,
+      0
+     ]
+    },
+    {
+     "input": "step",
+     "steps": 60,
+     "maxAbsDiff": 0,
+     "pictureXMaxAbsDiff": 0,
+     "pixelsFollow": true,
+     "head": [
+      0.25,
+      0.25,
+      0.05,
+      0.05,
+      0.21,
+      0.21,
+      0.082,
+      0.082
+     ]
+    },
+    {
+     "input": "sine",
+     "steps": 60,
+     "maxAbsDiff": 0,
+     "pictureXMaxAbsDiff": 0,
+     "pixelsFollow": true,
+     "head": [
+      0.253131,
+      0.472002,
+      0.424484,
+      0.319515,
+      0.333305,
+      0.301984,
+      0.100187,
+      -0.115169
+     ]
+    }
+   ],
+   "blender": [
+    {
+     "input": "impulse",
+     "steps": 60,
+     "maxAbsDiff": 4.5299529904951896e-8,
+     "maxAbs": 1,
+     "states": [
+      "Geometry",
+      "s1",
+      "s2"
+     ],
+     "simulationZone": true,
+     "blender": "5.3.0"
+    },
+    {
+     "input": "step",
+     "steps": 60,
+     "maxAbsDiff": 1.6582863415770532e-8,
+     "maxAbs": 0.25,
+     "states": [
+      "Geometry",
+      "s1",
+      "s2"
+     ],
+     "simulationZone": true,
+     "blender": "5.3.0"
+    },
+    {
+     "input": "sine",
+     "steps": 60,
+     "maxAbsDiff": 7.464329330741926e-7,
+     "maxAbs": 0.4720015381397015,
+     "states": [
+      "Geometry",
+      "s1",
+      "s2"
+     ],
+     "simulationZone": true,
+     "blender": "5.3.0"
+    },
+    {
+     "input": "socket x=0.25(그룹 입력 — 사람이 주는 값)",
+     "steps": 60,
+     "maxAbsDiff": 1.6582863415770532e-8,
+     "maxAbs": 0.25,
+     "states": [
+      "Geometry",
+      "s1",
+      "s2"
+     ],
+     "simulationZone": true,
+     "blender": "5.3.0"
+    }
+   ]
+  },
+  {
+   "name": "gain-after-sum-166ms",
+   "moved": true,
+   "loops": 1,
+   "domain": "signal",
+   "equation": "y[n] = 0.6·(x[n] + y[n−D])  (D = 166.7 ms)",
+   "delayMs": 166.7,
+   "stepsAt30fps": 5,
+   "expr": "y = (x + delay(y, 4 * dt)) * 0.6; y",
+   "kept": [
+    "고리 모양(바깥 입력과 합침 → ×0.6 → 되돌아옴)",
+    "계수·범위의 숫자",
+    "지연이 걸음 5칸이라는 관계"
+   ],
+   "lost": [
+    "지연의 단위: 166.7 ms(소리 샘플 단위) → 5프레임(30장/초에서 166.666666667 ms) — 한 프레임보다 짧은 차이는 사라짐",
+    "소리 자체(샘플마다의 값) — 값의 움직임만 옮김",
+    "바깥 입력의 내용(옮긴 쪽 입력 x에 사람이 새로 이음)"
+   ],
+   "picture": [
+    {
+     "input": "impulse",
+     "steps": 60,
+     "maxAbsDiff": 0,
+     "pictureXMaxAbsDiff": 0,
+     "pixelsFollow": true,
+     "head": [
+      0.6,
+      0,
+      0,
+      0,
+      0,
+      0.36,
+      0,
+      0
+     ]
+    },
+    {
+     "input": "step",
+     "steps": 60,
+     "maxAbsDiff": 0,
+     "pictureXMaxAbsDiff": 0,
+     "pixelsFollow": true,
+     "head": [
+      0.15,
+      0.15,
+      0.15,
+      0.15,
+      0.15,
+      0.24,
+      0.24,
+      0.24
+     ]
+    },
+    {
+     "input": "sine",
+     "steps": 60,
+     "maxAbsDiff": 0,
+     "pictureXMaxAbsDiff": 0,
+     "pixelsFollow": true,
+     "head": [
+      0.151878,
+      0.283201,
+      0.376193,
+      0.41827,
+      0.403736,
+      0.425685,
+      0.390019,
+      0.301567
+     ]
+    }
+   ],
+   "blender": [
+    {
+     "input": "impulse",
+     "steps": 60,
+     "maxAbsDiff": 2.384185793236071e-8,
+     "maxAbs": 0.6,
+     "states": [
+      "Geometry",
+      "s1",
+      "s2",
+      "s3",
+      "s4",
+      "s5"
+     ],
+     "simulationZone": true,
+     "blender": "5.3.0"
+    },
+    {
+     "input": "step",
+     "steps": 60,
+     "maxAbsDiff": 4.158020017186459e-8,
+     "maxAbs": 0.37418370662399997,
+     "states": [
+      "Geometry",
+      "s1",
+      "s2",
+      "s3",
+      "s4",
+      "s5"
+     ],
+     "simulationZone": true,
+     "blender": "5.3.0"
+    },
+    {
+     "input": "sine",
+     "steps": 60,
+     "maxAbsDiff": 2.9912638319085083e-7,
+     "maxAbs": 0.42568458719432684,
+     "states": [
+      "Geometry",
+      "s1",
+      "s2",
+      "s3",
+      "s4",
+      "s5"
+     ],
+     "simulationZone": true,
+     "blender": "5.3.0"
+    },
+    {
+     "input": "socket x=0.25(그룹 입력 — 사람이 주는 값)",
+     "steps": 60,
+     "maxAbsDiff": 4.158020017186459e-8,
+     "maxAbs": 0.37418370662399997,
+     "states": [
+      "Geometry",
+      "s1",
+      "s2",
+      "s3",
+      "s4",
+      "s5"
+     ],
+     "simulationZone": true,
+     "blender": "5.3.0"
+    }
+   ]
+  },
+  {
+   "name": "counter-int",
+   "moved": true,
+   "loops": 1,
+   "domain": "control",
+   "equation": "y[n] = y[n−1] + 1  (y[−1] = 0 · 걸음 = 한 번 두드림)",
+   "delayMs": null,
+   "stepsAt30fps": 1,
+   "expr": "y = (y + 1); y",
+   "kept": [
+    "고리 모양(+1 → 되돌아옴)",
+    "계수·범위의 숫자",
+    "지연이 걸음 1칸이라는 관계"
+   ],
+   "lost": [
+    "걸음의 때: Max에서는 두드릴(bang) 때마다 한 걸음 → 옮긴 쪽은 프레임마다 한 걸음",
+    "정수 계산이라는 표시(값은 같음 — 정수에 정수를 더하고 곱하므로)"
+   ],
+   "picture": [
+    {
+     "input": "(입력 없음)",
+     "steps": 60,
+     "maxAbsDiff": 0,
+     "pictureXMaxAbsDiff": 0,
+     "pixelsFollow": true,
+     "head": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ]
+    }
+   ],
+   "blender": [
+    {
+     "input": "(입력 없음)",
+     "steps": 60,
+     "maxAbsDiff": 0,
+     "maxAbs": 60,
+     "states": [
+      "Geometry",
+      "s1"
+     ],
+     "simulationZone": true,
+     "blender": "5.3.0"
+    }
+   ]
+  },
+  {
+   "name": "decay-float",
+   "moved": true,
+   "loops": 1,
+   "domain": "control",
+   "equation": "y[n] = 0.85·y[n−1]  (y[−1] = 1 · 걸음 = 한 번 두드림)",
+   "delayMs": null,
+   "stepsAt30fps": 1,
+   "expr": "y = (y == 0 ? 1 : y) * 0.85; y",
+   "kept": [
+    "고리 모양(×0.85 → 되돌아옴)",
+    "계수·범위의 숫자",
+    "지연이 걸음 1칸이라는 관계"
+   ],
+   "lost": [
+    "걸음의 때: Max에서는 두드릴(bang) 때마다 한 걸음 → 옮긴 쪽은 프레임마다 한 걸음",
+    "처음 값: 식 쪽은 값이 정확히 0이 되면 처음 값에서 다시 시작함(Blender 쪽은 Simulation Zone의 처음 상태라 그렇지 않음)"
+   ],
+   "picture": [
+    {
+     "input": "(입력 없음)",
+     "steps": 60,
+     "maxAbsDiff": 0,
+     "pictureXMaxAbsDiff": 0,
+     "pixelsFollow": true,
+     "head": [
+      0.85,
+      0.7225,
+      0.614125,
+      0.522006,
+      0.443705,
+      0.37715,
+      0.320577,
+      0.272491
+     ]
+    }
+   ],
+   "blender": [
+    {
+     "input": "(입력 없음)",
+     "steps": 60,
+     "maxAbsDiff": 4.2494911284274295e-8,
+     "maxAbs": 0.85,
+     "states": [
+      "Geometry",
+      "s1"
+     ],
+     "simulationZone": true,
+     "blender": "5.3.0"
+    }
+   ]
+  },
+  {
+   "name": "counter-from-5",
+   "moved": true,
+   "loops": 1,
+   "domain": "control",
+   "equation": "y[n] = y[n−1] + 3  (y[−1] = 5 · 걸음 = 한 번 두드림)",
+   "delayMs": null,
+   "stepsAt30fps": 1,
+   "expr": "z = (z + 3); z + 5",
+   "kept": [
+    "고리 모양(+3 → 되돌아옴)",
+    "계수·범위의 숫자",
+    "지연이 걸음 1칸이라는 관계"
+   ],
+   "lost": [
+    "걸음의 때: Max에서는 두드릴(bang) 때마다 한 걸음 → 옮긴 쪽은 프레임마다 한 걸음",
+    "정수 계산이라는 표시(값은 같음 — 정수에 정수를 더하고 곱하므로)"
+   ],
+   "picture": [
+    {
+     "input": "(입력 없음)",
+     "steps": 60,
+     "maxAbsDiff": 0,
+     "pictureXMaxAbsDiff": 0,
+     "pixelsFollow": true,
+     "head": [
+      8,
+      11,
+      14,
+      17,
+      20,
+      23,
+      26,
+      29
+     ]
+    }
+   ],
+   "blender": [
+    {
+     "input": "(입력 없음)",
+     "steps": 60,
+     "maxAbsDiff": 0,
+     "maxAbs": 185,
+     "states": [
+      "Geometry",
+      "s1"
+     ],
+     "simulationZone": true,
+     "blender": "5.3.0"
+    }
+   ]
+  },
+  {
+   "name": "no-delay-signal",
+   "moved": false,
+   "loops": 1,
+   "refused": [
+    "지연 없는 신호 고리 — Max가 돌리지 않는 사슬이라 옮길 움직임이 없어요"
+   ],
+   "expectedWhy": "지연 없는 신호 고리",
+   "refusedAsExpected": true
+  },
+  {
+   "name": "unknown-box-in-loop",
+   "moved": false,
+   "loops": 1,
+   "refused": [
+    "onepole~ 800 — 고리 안의 이 상자는 옮기지 않아요(받는 것: *~ 수 · +~ · -~ · clip~ lo hi · tapin~/tapout~)"
+   ],
+   "expectedWhy": "onepole~",
+   "refusedAsExpected": true
+  },
+  {
+   "name": "gain-from-outside",
+   "moved": false,
+   "loops": 1,
+   "refused": [
+    "*~ 0.5 — 곱하는 수가 바깥에서 바뀌는 고리는 옮기지 않아요"
+   ],
+   "expectedWhy": "바깥에서 바뀌는",
+   "refusedAsExpected": true
+  },
+  {
+   "name": "two-taps",
+   "moved": false,
+   "loops": 1,
+   "refused": [
+    "tapout~ 100 250 — 탭이 하나(지연 시간 인자 하나)인 것만 옮겨요"
+   ],
+   "expectedWhy": "탭이 하나",
+   "refusedAsExpected": true
+  },
+  {
+   "name": "int-float-mixed",
+   "moved": false,
+   "loops": 1,
+   "refused": [
+    "i 8 · * 0.5 — 정수와 실수가 섞여 Max가 중간에 소수를 버려요(그 뜻까지 같다고 확인 못 해 옮기지 않아요)"
+   ],
+   "expectedWhy": "정수와 실수가 섞여",
+   "refusedAsExpected": true
+  },
+  {
+   "name": "send-receive-loop",
+   "moved": false,
+   "loops": 1,
+   "refused": [
+    "send~/receive~로 도는 고리는 옮기지 않아요(지연이 신호 벡터 크기에 달려 파일만으로 모름)"
+   ],
+   "expectedWhy": "send~/receive~",
+   "refusedAsExpected": true
+  }
+ ]
+}

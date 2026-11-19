@@ -1,3 +1,6 @@
+import { OLD_TD_TEXT, TD_PASTE_LINE } from './td-paste-line.ts'
+import { pictureChip } from './picture-chip.ts'
+import { externalBlender } from '../loop/external-blender.ts'
 import { appNotice } from './app-notice.ts'
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import type { LayerStyle } from '../loop/picture-mix.ts'
@@ -27,8 +30,8 @@ export function refusedText(name: string, state: string): string | null {
   const why = state.slice(8)
   if (why.startsWith('malformed')) return `${name}에서 온 메시지 모양이 틀려 그 연결을 끊었어요(${why}) — 다시 붙으면 이어져요`
   return why === 'old-script' || why === 'no-hello'
-    ? `${name}이(가) 붙으려 했지만 연결 비밀 값을 보내지 않아 받지 않았어요 — ${name} 쪽 시작 스크립트가 옛것이에요. 새 실행본의 integrations로 시작 파일을 다시 설치해 주세요`
-    : `${name} 포트로 비밀 값이 틀린 연결이 와서 받지 않았어요(지금 연결은 그대로) — 다른 프로그램일 수 있어요`
+    ? (name === 'TouchDesigner' ? OLD_TD_TEXT : `${name} 다리 옛것 — Renat Table.exe 옆 BUILD-INFO.txt의 ${name} 줄을 Python 콘솔에 한 번 붙여 넣기`)
+    : `${name} 포트로 비밀 값이 틀린 연결이 와서 받지 않았어요(지금 연결은 그대로) — Renat Table이 두 개(다른 폴더·다른 실행본) 켜져 있으면 값이 엇갈려요. 하나만 남기고 ${name}을(를) 다시 켜면 이어져요. 그래도 안 되면 다른 프로그램이 붙으려는 것일 수 있어요`
 }
 const noticeRefused = (name: string, state: string) => {
   const text = refusedText(name, state), now = Date.now()
@@ -189,7 +192,7 @@ export function ExternalPictureLayer({ which, layer, onShowing, own = '임시 MO
   const [source] = useState(() => sourceFor(which))
   const name = PICTURE_NAMES[which]
   const canvas = useRef<HTMLCanvasElement>(null)
-  const [status, setStatus] = useState<Status>(source.start && source.listen ? 'starting' : 'unavailable')
+  const [rawStatus, setStatus] = useState<Status>(source.start && source.listen ? 'starting' : 'unavailable')
   const [fps, setFps] = useState(0)
   // Q-23: 버린 장(초당)·깨진 장(누적)·앱 안 지연 p95(ms)
   const [load, setLoad] = useState<{ dropped: number; bad: number; p95: number | null }>({ dropped: 0, bad: 0, p95: null })
@@ -201,7 +204,12 @@ export function ExternalPictureLayer({ which, layer, onShowing, own = '임시 MO
   const report = useRef(onShowing)
   useEffect(() => { report.current = onShowing }, [onShowing])
 
+  // BLEND-ALL-01(사용자 11-18 22:07): 따로 설치한 Blender의 그림 다리는 기본 꺼짐 — 켰을 때만 듣는다(이미 켜진 Blender에 붙는 것 포함)
+  const outsideOn = useSyncExternalStore(externalBlender.subscribe, externalBlender.get)
+  const listening = which !== 'blender' || outsideOn
+  const status: Status = listening ? rawStatus : 'unavailable'
   useEffect(() => {
+    if (!listening) return
     if (!source.start || !source.listen || !source.stop) return
     let alive = true, decoding = false
     const monitor = new PictureMonitor()
@@ -269,13 +277,14 @@ export function ExternalPictureLayer({ which, layer, onShowing, own = '임시 MO
       if (wasShowing) report.current?.(which, false)
       void source.stop?.()
     }
-  }, [source, which, name])
+  }, [source, which, name, listening])
 
   const viewing = useSyncExternalStore(tdViewStore.subscribe, tdViewStore.get)
   const version = useSyncExternalStore(tdVersionsStore.subscribe, tdVersionsStore.get).find((v) => v.root === viewing)
   const stage = which === 'td' && viewing ? (version ? ` · ${new Date(version.momentAt).toLocaleTimeString()} 복사본 보는 중` : ` · ${viewing.split('/').pop()} 단계 보는 중`) : ''
   const note = useSyncExternalStore(subscribeNotes, () => pictureNotes.get(which) ?? null)
   const showing = status === 'showing'
+  const [open, setOpen] = useState(false)
   // Blender는 기다리는 중·없음일 때 조용히(TD 상태 한 줄만 보이도록), 보이거나 실패할 때만 알린다.
   // PK-02: 짓기 중·그림이 안 올 때의 이유는 조용히 두지 않는다
   // PK-02 §16.1-4: 이어져 있는데 안 보이면(연결만 됐고 장이 없거나 멈춤) 조용히 두지 않는다 — 네 상태를 따로 보인다
@@ -289,7 +298,11 @@ export function ExternalPictureLayer({ which, layer, onShowing, own = '임시 MO
     <span className="sr-only" role="status">{status === 'showing' ? `${name} 실제 화면 보이는 중` : status === 'failed' ? `${name} 화면을 받을 수 없어요` : ''}</span>
     {!quiet && <small className={`td-picture-status ext-${which}`} role="status" aria-live="off" aria-label={`${name} 화면 상태`} data-status={status}>
       {status === 'showing' && `${name} 실제 화면${stage} · 초당 ${fps}장${load.dropped ? ` · 풀기가 늦어 버림 초당 ${load.dropped}장` : ''}${load.bad ? ` · 깨진 장 ${load.bad}` : ''}${load.p95 !== null && load.p95 > 50 ? ` · 앱 안 지연 ${Math.round(load.p95)}ms` : ''}${front ? '' : ' · 뒤에 있음'}`}
-      {note && status !== 'showing' && <span className="picture-note" data-testid={`${which}-picture-note`}>{note} · </span>}
+      {/* 11-19 PC: 안 보일 때는 짧은 칩 한 개 — 누르면 자세한 이유(지우지 않음) */}
+      {!showing && <><button type="button" className="mini picture-chip" data-testid={`${which}-picture-chip`} aria-expanded={open} title="자세히" onClick={() => setOpen((o) => !o)}>{pictureChip(which === 'td' ? 'TD' : name, status, note)}</button>
+        {note === OLD_TD_TEXT && <> <button type="button" className="mini" data-testid="td-paste-copy" title={TD_PASTE_LINE} onClick={() => { void navigator.clipboard?.writeText(TD_PASTE_LINE).then(() => appNotice('줄 복사됨 — TD Textport에 붙여 넣기'), () => appNotice('복사 못 함 — BUILD-INFO.txt의 TD 줄을 쓰세요')) }}>줄 복사</button></>}
+        <span className="picture-detail" data-testid={`${which}-picture-detail`} hidden={!open}>
+      {note && <span className="picture-note" data-testid={`${which}-picture-note`}>{note} · </span>}
       {showStages && <span className="picture-stages" data-testid={`${which}-picture-stages`}>
         {stages.map((x) => <span key={x.key} data-stage={x.key} data-state={x.state} title={x.detail}>{x.label} {STAGE_MARK[x.state]}{x.state !== 'yes' ? `(${x.detail})` : ''} · </span>)}
       </span>}
@@ -297,6 +310,7 @@ export function ExternalPictureLayer({ which, layer, onShowing, own = '임시 MO
       {status === 'starting' && `${name} 화면 받기 준비 중…`}
       {status === 'failed' && `${name} 화면을 받을 수 없어요 · ${error}`}
       {status === 'unavailable' && `${own} 화면 · ${name} 실제 화면은 독립 실행 프로그램에서 보여요`}
+        </span></>}
     </small>}
   </>
 }

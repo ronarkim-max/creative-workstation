@@ -1,0 +1,14 @@
+import { defineConfig } from '@playwright/test'
+
+// BLEND-EMBED-01(#112) 진짜 종단: 묶인 앱(Electron · preload · file:// · 배포본 CSP) + **진짜 Blender**(bpy가 깔린 Python — CW_BLENDER_SIDECAR) + 진짜 음악 엔진.
+// 평소 `npm run check`에는 안 들어간다(Electron 런타임과 bpy가 있어야 함). 시험이 스스로 UI를 빌드해 임시 폴더에 앱을 차린다(웹 서버 없음).
+// 쓰기: CW_ELECTRON_LINUX_DIR=<electron 푼 폴더> CW_BLENDER_SIDECAR=<bpy 깔린 python> xvfb-run -a npx playwright test -c playwright.blend-real.config.ts
+export default defineConfig({
+  testDir: './e2e',
+  testMatch: ['blend-embed-real.spec.ts', 'blend-all-real.spec.ts'],
+  workers: 1,
+  retries: 0,
+  timeout: 420_000,
+  reporter: [['list'], ['json', { outputFile: '.check/e2e-blend-real.json' }]],
+  use: { trace: 'retain-on-failure' },
+})

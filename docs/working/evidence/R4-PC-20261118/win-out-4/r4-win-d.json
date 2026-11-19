@@ -1,0 +1,687 @@
+{
+ "kind": "r4-win-d",
+ "exe": "C:\\Users\\<user>\\orca\\workspaces\\r4-kit\\blend-20261118b\\Renat-Table-BLEND-3718464-Windows\\Renat Table.exe",
+ "note": "단계마다 따로 돈 결과를 합침(d1: port·aria·render / d2: save·perf·kill / d3: long / d4: port2·max·pick). d1의 save는 스크립트 결함(결과 보기에서 저장 단추를 못 누름)으로 멈춘 기록이라 뺌",
+ "stages": {
+  "port": {
+   "port": 7421,
+   "held": true,
+   "logWhileHeld": [],
+   "noticeWhileHeld": [
+    "TouchDesigner 화면을 받을 수 없어요",
+    "TouchDesigner 화면을 받을 수 없어요 · 포트 7421을 다른 프로그램이 쓰고 있어요. 자리가 나면 자동으로 다시 연결해요."
+   ],
+   "rawErrorInNotice": false,
+   "overlapStructure": {
+    "covers": [
+     "button.music-open in-bar"
+    ],
+    "alertVisible": false,
+    "controls": 179,
+    "hits": []
+   },
+   "screenProbeWhileHeld": null,
+   "overlapMaximized": {
+    "covers": [
+     "button.music-open in-bar"
+    ],
+    "alertVisible": false,
+    "controls": 187,
+    "hits": []
+   },
+   "heldMs": 52251,
+   "recoveredWithoutRestart": false,
+   "recoverMs": null,
+   "attemptsLogged": 0,
+   "noticeAfterRelease": [],
+   "listenAfter": {
+    "connected": true,
+    "closedByAppMs": 3
+   },
+   "refusedLogged": [],
+   "pageErrors": [],
+   "started": "2026-11-18T03:16:43.032Z",
+   "tookSec": 84
+  },
+  "aria": {
+   "own": {
+    "nodes": 7,
+    "distinct": 7,
+    "sample": [
+     "Result · node-result",
+     "결합 발진기(정렬 법칙 이식) · node-x401067-osc-1",
+     "결합 발진기(정렬 법칙 이식) · node-x401067-osc-2"
+    ]
+   },
+   "tabs": [
+    "우리 구조",
+    "Blender 실제 구조 · 세부 수정",
+    "Max 실제 구조 · 세부 수정",
+    "Max 파일"
+   ],
+   "views": [
+    {
+     "tab": "Blender 실제 구조 · 세부 수정",
+     "nodes": 26,
+     "distinct": 26,
+     "unnamed": 0,
+     "sample": [
+      "Result · node-result",
+      "결합 발진기(정렬 법칙 이식) · node-x401067-osc-1",
+      "결합 발진기(정렬 법칙 이식) · node-x401067-osc-2"
+     ],
+     "emptyText": []
+    },
+    {
+     "tab": "Max 실제 구조 · 세부 수정",
+     "nodes": 101,
+     "distinct": 101,
+     "unnamed": 0,
+     "sample": [
+      "Result · node-result",
+      "결합 발진기(정렬 법칙 이식) · node-x401067-osc-1",
+      "결합 발진기(정렬 법칙 이식) · node-x401067-osc-2"
+     ],
+     "emptyText": []
+    },
+    {
+     "tab": "Max 파일",
+     "nodes": 7,
+     "distinct": 7,
+     "unnamed": 0,
+     "sample": [
+      "Result · node-result",
+      "결합 발진기(정렬 법칙 이식) · node-x401067-osc-1",
+      "결합 발진기(정렬 법칙 이식) · node-x401067-osc-2"
+     ],
+     "emptyText": []
+    }
+   ],
+   "pictureStates": [],
+   "started": "2026-11-18T03:18:07.104Z",
+   "tookSec": 22
+  },
+  "render": {
+   "whilePlaying": {
+    "tries": [
+     {
+      "clicked": "ok",
+      "fileWritten": true,
+      "pictureArrived": true,
+      "alert": "",
+      "wallMs": 3853,
+      "appliedDuring": 24,
+      "missedDuring": 0,
+      "stillPlaying": true
+     },
+     {
+      "clicked": "ok",
+      "fileWritten": true,
+      "pictureArrived": true,
+      "alert": "",
+      "wallMs": 3959,
+      "appliedDuring": 26,
+      "missedDuring": 0,
+      "stillPlaying": true
+     },
+     {
+      "clicked": "ok",
+      "fileWritten": true,
+      "pictureArrived": true,
+      "alert": "",
+      "wallMs": 3788,
+      "appliedDuring": 25,
+      "missedDuring": 0,
+      "stillPlaying": true
+     },
+     {
+      "clicked": "ok",
+      "fileWritten": true,
+      "pictureArrived": true,
+      "alert": "",
+      "wallMs": 3058,
+      "appliedDuring": 20,
+      "missedDuring": 0,
+      "stillPlaying": true
+     },
+     {
+      "clicked": "ok",
+      "fileWritten": true,
+      "pictureArrived": true,
+      "alert": "",
+      "wallMs": 3810,
+      "appliedDuring": 24,
+      "missedDuring": 0,
+      "stillPlaying": true
+     },
+     {
+      "clicked": "ok",
+      "fileWritten": true,
+      "pictureArrived": true,
+      "alert": "",
+      "wallMs": 3252,
+      "appliedDuring": 21,
+      "missedDuring": 0,
+      "stillPlaying": true
+     },
+     {
+      "clicked": "ok",
+      "fileWritten": true,
+      "pictureArrived": true,
+      "alert": "",
+      "wallMs": 3150,
+      "appliedDuring": 19,
+      "missedDuring": 0,
+      "stillPlaying": true
+     },
+     {
+      "clicked": "ok",
+      "fileWritten": true,
+      "pictureArrived": true,
+      "alert": "",
+      "wallMs": 3160,
+      "appliedDuring": 21,
+      "missedDuring": 0,
+      "stillPlaying": true
+     }
+    ],
+    "arrived": 8,
+    "files": 8,
+    "audio": {
+     "state": "playing",
+     "applied": 219,
+     "missed": 0,
+     "rMissed": 0,
+     "rLate": 0,
+     "rOverflow": 0
+    },
+    "link": {
+     "replies": 277,
+     "staleDropped": 0,
+     "lateTimedOut": 0,
+     "errors": 0
+    }
+   },
+   "staleAfterEdit": {
+    "fileWritten": true,
+    "pictureChanged": false,
+    "alert": "렌더를 못 받았어요"
+   },
+   "pageErrors": [],
+   "started": "2026-11-18T03:18:28.690Z",
+   "tookSec": 43
+  },
+  "save": {
+   "cases": [
+    {
+     "name": "new-before",
+     "nodes": 8,
+     "dlStateAtClose": {
+      "state": "progressing",
+      "t0": 1794972274788,
+      "ms": null,
+      "name": "creative-workstation-a.json"
+     },
+     "closeAfterClickMs": 67,
+     "processGone": true,
+     "closeToExitMs": 1412,
+     "exists": true,
+     "bytes": 10158,
+     "validJson": true,
+     "nodeCountInFile": 8,
+     "sha": "17cdd20b9fd6dd3ab65bc1525ec0c2bc36769a8d3b9973db0ec4c48dd5c6ada0",
+     "leftovers": [],
+     "reopenNodes": 8,
+     "reopenAlert": ""
+    },
+    {
+     "name": "new-after",
+     "nodes": 17,
+     "download": {
+      "state": "completed",
+      "t0": 1794972289976,
+      "ms": 251,
+      "name": "creative-workstation-a.json"
+     },
+     "closeAfterClickMs": 362,
+     "processGone": true,
+     "closeToExitMs": 1402,
+     "exists": true,
+     "bytes": 22153,
+     "validJson": true,
+     "nodeCountInFile": 17,
+     "sha": "b773368f6ac394d06064b9be8e77de9ff701c534bc0956bca1f5a535ce1c81a2",
+     "leftovers": [],
+     "reopenNodes": 17,
+     "reopenAlert": ""
+    },
+    {
+     "name": "existing-before",
+     "prevBytes": 22153,
+     "nodes": 9,
+     "dlStateAtClose": {
+      "state": "progressing",
+      "t0": 1794972305111,
+      "ms": null,
+      "name": "creative-workstation-a.json"
+     },
+     "closeAfterClickMs": 88,
+     "processGone": true,
+     "closeToExitMs": 1619,
+     "exists": true,
+     "bytes": 11513,
+     "validJson": true,
+     "nodeCountInFile": 9,
+     "sha": "b9a10bbc1502e42973b7c11c408d912ffd80ef8101c9f613dc48a0743a31410c",
+     "sameAsPrev": false,
+     "leftovers": [],
+     "reopenNodes": 9,
+     "reopenAlert": ""
+    },
+    {
+     "name": "existing-after",
+     "prevBytes": 22153,
+     "nodes": 7,
+     "download": {
+      "state": "completed",
+      "t0": 1794972320174,
+      "ms": 264,
+      "name": "creative-workstation-a.json"
+     },
+     "closeAfterClickMs": 328,
+     "processGone": true,
+     "closeToExitMs": 1352,
+     "exists": true,
+     "bytes": 11250,
+     "validJson": true,
+     "nodeCountInFile": 7,
+     "sha": "d00e887fc7bba8c91beb7f98fd4fd1133a716a784a6e63ea34b4feb9301c0b7c",
+     "sameAsPrev": false,
+     "leftovers": [],
+     "reopenNodes": 7,
+     "reopenAlert": ""
+    }
+   ],
+   "started": "2026-11-18T03:24:28.672Z",
+   "tookSec": 61
+  },
+  "perf": {
+   "rows0": 2,
+   "inputChoices": [
+    "Branches · Spread"
+   ],
+   "rowsAfterAddIn": 3,
+   "rowsAfterAddOut": 4,
+   "rowsAfterUndo2": 2,
+   "echoFields": {
+    "delay": "0.5",
+    "repeats": "3",
+    "feedback": "0.5",
+    "areaMix": "0.2"
+   },
+   "switching": {
+    "manual": {
+     "samples": 49,
+     "distinct": 9,
+     "min": 0.63939001140467,
+     "max": 0.755349991558332
+    },
+    "rule": {
+     "samples": 47,
+     "distinct": 47,
+     "min": 0.2686587839784889,
+     "max": 0.6871298489983996
+    },
+    "auto": {
+     "samples": 48,
+     "distinct": 39,
+     "min": 0.3345563847546103,
+     "max": 0.7502082995928631
+    },
+    "audio": {
+     "state": "playing",
+     "applied": 101,
+     "missed": 0,
+     "rMissed": 0,
+     "rLate": 0,
+     "rOverflow": 0
+    },
+    "replies": 317,
+    "maxRttMs": 37.90000003576279,
+    "replyGapMaxMs": 181,
+    "replyGapNote": "100ms 표본 간격으로 본 값(그보다 가늘게는 못 봄)",
+    "errors": 0
+   },
+   "cueCountText": 4,
+   "stateAfter": "ready",
+   "pageErrors": [],
+   "started": "2026-11-18T03:25:29.350Z",
+   "tookSec": 24
+  },
+  "kill": {
+   "ours": [
+    {
+     "pid": 53580,
+     "parentIsApp": true,
+     "bundled": true
+    }
+   ],
+   "taskkill": "sent",
+   "statesAfterKill": [
+    {
+     "ms": 866,
+     "text": "ready||"
+    }
+   ],
+   "recovered": {
+    "state": "ready",
+    "meshChanged": true,
+    "newProc": [
+     {
+      "pid": 54460,
+      "bundled": true,
+      "samePid": false
+     }
+    ],
+    "leafDepth": "3"
+   },
+   "undoAfterRecover": "ready",
+   "pageErrors": [],
+   "leftAfterClose": 0,
+   "started": "2026-11-18T03:25:53.075Z",
+   "tookSec": 30
+  },
+  "long": {
+   "seconds": 1200,
+   "minute": [
+    {
+     "min": 1,
+     "applied": 390,
+     "missed": 0,
+     "rLate": 0,
+     "rOverflow": 0,
+     "replies": 1247,
+     "state": "playing"
+    },
+    {
+     "min": 2,
+     "applied": 780,
+     "missed": 0,
+     "rLate": 0,
+     "rOverflow": 0,
+     "replies": 2491,
+     "state": "playing"
+    },
+    {
+     "min": 3,
+     "applied": 1170,
+     "missed": 0,
+     "rLate": 0,
+     "rOverflow": 0,
+     "replies": 3734,
+     "state": "playing"
+    },
+    {
+     "min": 4,
+     "applied": 1560,
+     "missed": 0,
+     "rLate": 0,
+     "rOverflow": 0,
+     "replies": 4981,
+     "state": "playing"
+    },
+    {
+     "min": 5,
+     "applied": 1950,
+     "missed": 0,
+     "rLate": 0,
+     "rOverflow": 0,
+     "replies": 6226,
+     "state": "playing"
+    },
+    {
+     "min": 6,
+     "applied": 1998,
+     "missed": 0,
+     "rLate": 0,
+     "rOverflow": 0,
+     "replies": 7486,
+     "state": "playing"
+    },
+    {
+     "min": 7,
+     "applied": 1998,
+     "missed": 0,
+     "rLate": 0,
+     "rOverflow": 0,
+     "replies": 8730,
+     "state": "playing"
+    },
+    {
+     "min": 8,
+     "applied": 1998,
+     "missed": 0,
+     "rLate": 0,
+     "rOverflow": 0,
+     "replies": 9996,
+     "state": "playing"
+    },
+    {
+     "min": 9,
+     "applied": 1998,
+     "missed": 0,
+     "rLate": 0,
+     "rOverflow": 0,
+     "replies": 11236,
+     "state": "playing"
+    },
+    {
+     "min": 10,
+     "applied": 1998,
+     "missed": 0,
+     "rLate": 0,
+     "rOverflow": 0,
+     "replies": 12493,
+     "state": "playing"
+    },
+    {
+     "min": 11,
+     "applied": 1998,
+     "missed": 0,
+     "rLate": 0,
+     "rOverflow": 0,
+     "replies": 13755,
+     "state": "playing"
+    },
+    {
+     "min": 12,
+     "applied": 1998,
+     "missed": 0,
+     "rLate": 0,
+     "rOverflow": 0,
+     "replies": 15011,
+     "state": "playing"
+    },
+    {
+     "min": 13,
+     "applied": 1998,
+     "missed": 0,
+     "rLate": 0,
+     "rOverflow": 0,
+     "replies": 16260,
+     "state": "playing"
+    },
+    {
+     "min": 14,
+     "applied": 1998,
+     "missed": 0,
+     "rLate": 0,
+     "rOverflow": 0,
+     "replies": 17511,
+     "state": "playing"
+    },
+    {
+     "min": 15,
+     "applied": 1998,
+     "missed": 0,
+     "rLate": 0,
+     "rOverflow": 0,
+     "replies": 18770,
+     "state": "playing"
+    },
+    {
+     "min": 16,
+     "applied": 1998,
+     "missed": 0,
+     "rLate": 0,
+     "rOverflow": 0,
+     "replies": 20009,
+     "state": "playing"
+    },
+    {
+     "min": 17,
+     "applied": 1998,
+     "missed": 0,
+     "rLate": 0,
+     "rOverflow": 0,
+     "replies": 21251,
+     "state": "playing"
+    },
+    {
+     "min": 18,
+     "applied": 1998,
+     "missed": 0,
+     "rLate": 0,
+     "rOverflow": 0,
+     "replies": 22503,
+     "state": "playing"
+    },
+    {
+     "min": 19,
+     "applied": 1998,
+     "missed": 0,
+     "rLate": 0,
+     "rOverflow": 0,
+     "replies": 23760,
+     "state": "playing"
+    }
+   ],
+   "wallSec": 1200.1,
+   "audio": {
+    "stateAfter": "playing",
+    "applied": 1998,
+    "missed": 0,
+    "rMissed": 0,
+    "rLate": 0,
+    "rOverflow": 0
+   },
+   "link": {
+    "replies": 25000,
+    "coalesced": 161,
+    "staleDropped": 0,
+    "lateTimedOut": 0,
+    "errors": 0,
+    "seqMonotonic": true,
+    "rttP50": 15,
+    "rttP95": 25.9,
+    "rttMax": 54.8,
+    "replyGapP50": 103,
+    "replyGapP95": 110.7,
+    "replyGapMax": 143.5,
+    "replyGapNote": "100ms 표본 간격으로 본 값"
+   },
+   "heap": 81.4,
+   "pageErrors": [],
+   "started": "2026-11-18T03:30:35.413Z",
+   "tookSec": 1204
+  },
+  "port2": {
+   "noticeWhileHeld": [
+    "TouchDesigner 화면을 받을 수 없어요",
+    "TouchDesigner 화면을 받을 수 없어요 · 포트 7421을 다른 프로그램이 쓰고 있어요. 자리가 나면 자동으로 다시 연결해요."
+   ],
+   "holdExit": 0,
+   "recoveredWithoutRestart": true,
+   "recoverMsAfterHoldExit": 609,
+   "failedAttempts": 19,
+   "noticeAfterRelease": [],
+   "impostor": "{ \"kind\": \"port-impostor\", \"port\": 7421, \"connected\": true, \"closedByApp\": true, \"closedAfterMs\": 9 } ",
+   "states": [
+    "refused:bad-token"
+   ],
+   "started": "2026-11-18T03:52:23.930Z",
+   "tookSec": 46
+  },
+  "max": {
+   "maxNodes": 94,
+   "triedWithoutNumber": [
+    "Max · /max/o0: 고칠 숫자 없음",
+    "Max · /max/o1: 고칠 숫자 없음",
+    "Max · /max/o2: 고칠 숫자 없음",
+    "Max · /max/o3: 고칠 숫자 없음",
+    "Max · /max/o4: 고칠 숫자 없음"
+   ],
+   "pageErrors": [],
+   "started": "2026-11-18T03:53:09.713Z",
+   "tookSec": 34
+  },
+  "pick": {
+   "picture": {
+    "w": 1407,
+    "h": 878
+   },
+   "calls": [
+    {
+     "channel": "cw:blender-pick",
+     "ok": true,
+     "status": "applied",
+     "ms": 20,
+     "reply": "{\"status\":\"applied\",\"data\":{\"keys\":8}}"
+    },
+    {
+     "channel": "cw:blender-pick",
+     "ok": true,
+     "status": "applied",
+     "ms": 46,
+     "reply": "{\"status\":\"applied\",\"data\":{\"keys\":8}}"
+    },
+    {
+     "channel": "cw:blender-pick",
+     "ok": true,
+     "status": "applied",
+     "ms": 4,
+     "reply": "{\"status\":\"applied\",\"data\":{\"keys\":8}}"
+    },
+    {
+     "channel": "cw:blender-pick",
+     "ok": true,
+     "status": "applied",
+     "ms": 47,
+     "reply": "{\"status\":\"applied\",\"data\":{\"keys\":8}}"
+    },
+    {
+     "channel": "cw:blender-pick",
+     "ok": true,
+     "status": "applied",
+     "ms": 8,
+     "reply": "{\"status\":\"applied\",\"data\":{\"keys\":8}}"
+    },
+    {
+     "channel": "cw:blender-pick",
+     "ok": true,
+     "status": "applied",
+     "ms": 19,
+     "reply": "{\"status\":\"applied\",\"data\":{\"keys\":8}}"
+    }
+   ],
+   "pickPanel": [
+    "고른 것 · Blender CW_Tree_Ground",
+    "읽기만 · 고르기는 Blender를 바꾸지 않았어요",
+    "소리 고르기"
+   ],
+   "pageErrors": [],
+   "started": "2026-11-18T03:53:44.122Z",
+   "tookSec": 20
+  }
+ }
+}

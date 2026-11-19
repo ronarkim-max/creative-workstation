@@ -16,6 +16,8 @@ import { demoFrom, generalizeOf, linkPrinciples, mergeDemos, RULE_TEXT, skillCar
 import { pinStatus, previewSkill, skillTransaction, trialOf, withEvidence, type ApplyChoices, type Program, type SkillPreview } from '../loop/skill-apply.ts'
 import { rangeText } from '../loop/port-map.ts'
 import { PrincipleArchive } from './principle-archive.tsx'
+import { PrincipleMapPanel } from './principle-map-panel.tsx'
+import { mapOfProject } from '../loop/principle-map.ts'
 
 /** 외부 프로그램 상태: 데스크톱 연결이 없으면 붙어 있지 않음, 있으면 모름(미리 보기가 막고 사람이 "없이 더하기"를 고름) */
 const externalStatus = (): Partial<Record<Program, 'not-connected' | 'unknown'>> => {
@@ -122,6 +124,7 @@ export function SkillTools({ store, library, selectedId, onError, onNotice, onPe
     {trash.length > 0 && <><button aria-expanded={showTrash} onClick={() => setShowTrash((x) => !x)}>휴지통 {trash.length}</button>
       {showTrash && <ul aria-label="도구 휴지통">{trash.map((s) => <li key={s.id}>{s.name} <button onClick={() => setOne(s.id, restoreSkill)}>되살리기</button><button onClick={() => { library.commit(unlinkSkill({ ...library.state, skills: all.filter((x) => x.id !== s.id) }, s.id)); onNotice(`완전히 지웠어요 · ${s.name}`) }}>완전히 지우기</button></li>)}</ul>}</>}
     <PrincipleArchive library={library} onNotice={onNotice} onError={onError} />
+    <PrincipleMapPanel map={mapOfProject(snap.document)} project={snap.document} />
   </section>
 }
 

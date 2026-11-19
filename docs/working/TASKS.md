@@ -5,6 +5,13 @@
 끝나면 이 목록에서 지우고 `STATUS_REGISTRY.md`를 고친다(이야기는 `CURRENT_STATE.md`).
 
 ## 사용자가 할 것
+- [ ] PHYS-TO-MAX-01 뒤: 실제 Max 9에서 `evidence/PHYS2MAX-20261118/maxpat/*.maxpat`을 열어 gen~ 값이 Max 뜻 모형과 같은지(PC) · 앱 안 내장 Blender 장면에서 바로 "Max로 다시 짓기" 길(화면 — FIX-OR-FEATURE-01로 물을 것) · 사람이 만든 실제 .blend로 재기
+- [ ] ISOLATE-01·COMBINE-01 뒤: 사람이 만든 실제 복잡한 Max·Blender 작품으로 원리 분리 재기 · 잘라 낸 .maxpat을 실제 Max에서 열기(PC) · 형상·필드 노드까지 · "원리 하나만 잘라 내기" 칸 낱말·자리 사용자 확인(ASSUMPTION) · 결합 전용 화면이 필요한지(FIX-OR-FEATURE-01)
+- [ ] MAX-FEEDBACK-01 뒤: 실제 Max에서 같은 패치의 수열을 재서 Max 뜻 모형과 대조(PC) · "되먹임 고리 옮기기" 칸의 자리·낱말·기본 입력/그림 식 사용자 확인(ASSUMPTION) · 내장 Blender 장면으로 바로 들여오기 · Windows 묶인 Blender에서 `gn_feedback_from_spec.py` 한 번 — 근거 `evidence/MAXFB-20261118/`
+- [ ] **PRINCIPLE-MAP-01 확인(11-18)**: 구조 → 도구 → "원리 지도"의 역할 낱말(입력·처리·출력·상태·시간·모름)과 그 자리가 괜찮은지 · 실제 Max에서 내보낸 `.maxpat`을 열어 값이 맞는지(에이전트는 Max 뜻 모형으로만 견줌) · 자기 프로젝트(.maxpat·.blend)로 역할·빠진 것 목록이 맞는지 — 기록 `evidence/EXTRACT-20261118/README.md`.
+- [x] **#112 BLEND-EMBED-01 Windows 실기기(11-18 실측 · 판정 대기)**: 사용자 PC에서 배포 exe + 묶인 `blender.exe`(5.3.0)로 예제 → 물체 클릭 → GN 값·연결 편집 → Undo/Redo → 박 → Spread → 면적 → FM → 저장·앱 다시 켜 열기 → 최종 렌더 → 사람 .blend 가져오기 → #111 첨부 읽기 — 확인 47 통과 · 1 실패(재생 중 최종 렌더 · 요청표 58). 기록 `evidence/BLEND-EMBED-WIN-20261118/` · 도구 `app/tools/blend-win-run.mjs`·`blend-win-slow.mjs`·`integrations/blender-embed/embed-local.ps1`.
+- [ ] #112 남은 것: Blender가 설치된 적 없는 PC · `--blender` 한 ZIP 그대로 · GPL 고지 사람 확인(요청표 57) · 재생 중 최종 렌더(요청표 58 결정 뒤).
+- [ ] TRACE-01(원인 추적 · 11-18) 남은 것: Windows 배포본 `blender.exe`로 같은 길(시점 고르기·꺼 보기) · 사람이 만든 실제 .blend로 고르기·구조 줄 확인 · 꺼 본 소리 차이를 귀로 · 새 칸 자리·낱말(확정/측정/추정) 사용자 확인. 기록 `evidence/TRACE-20261118/`.
 - [ ] 실제 프로그램 확인(Windows · TD · Blender · Max) — `REAL_APP_CHECKLIST.md`. 특히 아직 한 번도 실제로 안 본 것: (TD `send_from_td` Value Change 콜백(TD → 앱)은 2026-11-07 04:41 확인 · Blender "실시간으로 잇기" 양방향(앱 0.6 → Blender "받은 걸 확인했어요", Blender cw_amount 0.27 → 앱이 따라옴)은 04:44 확인), 여러 신호·`/cw/sound`, Blender 화면·잇기, Max 양방향, COMBINE-01 결합, 장시간 사용(GPU·메모리)
 - [ ] 직접 써 본 느낌 → 다음 우선순위 다시 정하기
 - [ ] WIN-BUILD-Q 답(Windows 묶기·켜 보기 작업을 둘까, `DECISION_REQUESTS.md`)
@@ -20,6 +27,7 @@
 - [ ] 확인에서 안 된 칸 고치기
 
 ## Claude — 지금 (승인 범위)
+- [ ] AI-R4-01 뒤 남은 것(11-18): CW-706 원문 TEST 01~04를 실제 TD·Max·Blender에서(요청표 55 뒤) · PK-12를 실제 앱 화면에서 고른 소리·그림으로 · 군당 3~5회 반복 · #114 고친 판(3f26d57)을 실제 모델로 다시 · 결정 대기: 식 그림의 상태 줄 거절을 AI 설명에 밝힐지 / 60,000자 넘는 작품의 AI 읽기(`evidence/AI-R4-20261118/README.md`)
 - [ ] R0-NOTICE-SWALLOW-01 뒤 전체 `npm run check` 한 번(고친 뒤에는 focused만 돌림) · Codex가 R0-STATE-FEEDBACK-01 판정을 재현 근거로 다시 볼지 결정
 - [ ] **R0-PICK-TRACE-01 PT05**(PC에서 도는 세션): 이 커밋으로 네이티브 묶음 다시 만들기 → 공장 Blender에서 Cube 고르기 → "구조에서 보기" → /Cube가 골라져 값이 바로 보이는지 전후 사진 → 손 고르기 → 다시 요청. 순서 `pk-reports/R0-PICK-TRACE-01.md` "PT05 재개 순서". 코드·unit·브라우저는 제출됨(Codex 검토 대기)
 - [ ] R0 다음 후보(클라우드에서 가능): TD 고르기 패널의 "구조에서 보기"도 고른 단계로(같은 `open(source, path)` 길 — 새 계약 필요) · 도구 줄의 내부 이름(`node-…tension`)을 노드·값 이름으로 · 외부 그림에서 고른 것을 외부 조각 뜯기(A2)로 잇는 길이 어디서 끊기는지 가짜 데스크톱으로 재현(TEAR-SEPARATE-01 준비)

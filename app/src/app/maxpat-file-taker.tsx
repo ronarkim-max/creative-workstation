@@ -7,6 +7,10 @@ import { factsByGrade } from '../loop/maxpat-capability.ts'
 import type { MaxpatAnalysis } from '../loop/maxpat-analyze.ts'
 import { chainRecord, genOps, genRecord, maxpatCandidates, type ChainMode, type MaxpatCandidate, type MaxpatCandidates } from '../loop/maxpat-candidates.ts'
 import { MAXPAT_MAX_CHARS } from '../loop/maxpat-source.ts'
+import { PrincipleMapPanel } from './principle-map-panel.tsx'
+import { MaxFeedbackMoves } from './max-feedback-moves.tsx'
+import { MaxIsolatePicker } from './principle-isolate-picker.tsx'
+import { mapOfMaxpat } from '../loop/principle-map.ts'
 
 const GRADE_TEXT: Record<Evidence, string> = { SOURCE_VERIFIED: '파일에 적힘', RUNTIME_OBSERVED: '실행 중 관찰', EXPERIMENT_SUPPORTED: '실험으로 뒷받침', RECONSTRUCTED: '우리가 짜 맞춤', HYPOTHESIS: '가설', UNAVAILABLE: '모름' }
 const PICK_TEXT: Record<string, string> = { cancelled: '고르기를 취소했어요', rejected: '그 파일로는 사본을 만들지 않아요', missing: '파일을 못 찾아요', failed: '사본을 못 만들었어요', 'copy-mismatch': '사본 지문이 원본과 달라요', 'original-changed': '복사하는 사이 원본이 바뀌었어요', 'copy-changed': '사본이 기록 뒤 바뀌었어요 — 새 사본을 만들어 주세요', 'unknown-id': '그 사본 기록이 없어요', error: '데스크톱 오류' }
@@ -30,6 +34,8 @@ interface Read {
   analysis: MaxpatAnalysis; found: MaxpatCandidates
   /** 어디서 읽었나: 'copy' = 데스크톱이 원본 옆에 만든 분석 사본(디스크 바이트 지문 있음) · 'picked' = 이 창에서 고른 파일의 글(읽기만 — 디스크 지문 없음) */
   via: 'copy' | 'picked'; where: string; diskSha: string | null; neighbors: string[]
+  /** 읽은 글(ISOLATE-01 원리 하나만 잘라 낸 새 파일을 지을 때 씀 — 원본 파일은 건드리지 않음) */
+  text: string
 }
 
 /**
@@ -50,7 +56,7 @@ export function MaxpatFileTaker({ store, onPrinciple }: { store: DocumentStore; 
   const show = (text: string, name: string, bundle: Record<string, string>, via: Read['via'], where: string, diskSha: string | null): MaxpatAnalysis | null => {
     const r = intakeMaxpat(text, name, bundle)
     if (!r.ok) { setRead(null); setNote(`못 읽었어요: ${r.error}`); return null }
-    setRead({ analysis: r.analysis, found: maxpatCandidates(r.analysis), via, where, diskSha, neighbors: Object.keys(bundle) }); setNote('')
+    setRead({ analysis: r.analysis, found: maxpatCandidates(r.analysis), via, where, diskSha, neighbors: Object.keys(bundle), text }); setNote('')
     return r.analysis
   }
   /** 실행본: 원본 고르기 → 원본 옆 사본 → 그 사본 읽기 → 없다는 이웃 파일(추상화·poly~ 목소리·gen)을 이름으로 한 번 더 */
@@ -110,6 +116,9 @@ export function MaxpatFileTaker({ store, onPrinciple }: { store: DocumentStore; 
     <small className="muted">파일에서 읽어요 — Max가 켜져 있을 필요 없고 Max에 아무것도 보내지 않아요 · {desktop ? '원본 옆에 사본을 만들어 그 사본을 읽어요' : '이 실행본에는 분석 사본 만들기가 없어 고른 파일의 글을 읽기만 해요(디스크 지문 없음)'}</small>
     {note && <p role="status" data-testid="maxpat-note">{note}</p>}
     {read && a && facts && <>
+      <PrincipleMapPanel map={mapOfMaxpat(a)} />
+      <MaxIsolatePicker analysis={a} text={read.text} />
+      <MaxFeedbackMoves analysis={a} store={store} />
       <p className="muted" data-testid="maxpat-where">읽은 곳: {read.where} · {a.source.appversion ? `Max ${a.source.appversion.major}.${a.source.appversion.minor}.${a.source.appversion.revision}로 저장` : 'Max 판 모름'} · 상자 {read.found.total}개 · {read.diskSha ? `원본 지문 ${short(read.diskSha)}(디스크)` : `읽은 글의 지문 ${short(a.source.sha256)}`}{read.neighbors.length ? ` · 같이 읽은 이웃 파일 ${read.neighbors.join(', ')}` : ''}</p>
       {read.found.scanned < read.found.total && <p role="status">상자가 많아 앞 {read.found.scanned}개만 살폈어요({read.found.total}개 중).</p>}
       {a.source.issues.length > 0 && <p role="status" data-testid="maxpat-issues">읽으면서 이상했던 곳 {a.source.issues.length}곳: {a.source.issues.slice(0, 3).join(' / ')}</p>}

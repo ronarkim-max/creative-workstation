@@ -113,6 +113,8 @@ html,body,#root { height:100%; overflow:hidden; }
 .workspace-footer button { min-height:24px; padding:1px 6px; font-size:11px; }
 .workspace-body { flex:var(--fit-top,66) 1 0; min-height:0; min-width:0; overflow:hidden; grid-template-columns:var(--fit-root); gap:4px; padding:3px 6px; }
 .workspace-bottom { display:grid; grid-template-columns:var(--fit-bottom-outer); gap:4px; flex:var(--fit-bottom-height,34) 1 0; min-height:0; overflow:hidden; padding:3px 6px; }
+/* WIN-MIN-01(요청표 59, 사용자 11-18 "코드로"): 기본 나눔 86:14(E4-LAYOUT-Q 2안)는 그대로. 키가 작은 창(Windows 최소 960×700 → 안쪽 947×640)에서만 아래 칸이 64px까지 줄어 패널 안쪽이 26px — 펼침 줄 하나도 다 못 들어감(11-18 4차 실측). 높이 800px 이하에서만 아래 칸 바닥을 112px로(안쪽 ≈ 세 줄). ASSUMPTION: 그 창에서는 끌어서 112px 아래로 줄이지 못함 */
+@media (max-height: 800px) { .workspace-bottom { min-height:112px; } }
 .workspace-bottom .work-panels { display:grid; grid-template-columns:var(--fit-bottom-inner); gap:4px; padding:0; margin:0; min-height:0; max-height:none; overflow:hidden; border:0; }
 .workspace-canvas,.workspace-canvas.split { min-height:0; min-width:0; overflow:hidden; gap:4px; }
 .workspace-canvas.split { grid-template-columns:var(--fit-center); }
@@ -373,6 +375,11 @@ html,body,#root { height:100%; overflow:hidden; }
 .stage-picture > canvas[data-external="true"][data-external-pick="true"] { visibility:visible; opacity:0; } /* PK-06·07: 외부 그림만 앞일 때도 누르기는 받아 그 프로그램에 묻기(읽기만) */
 .stage-picture > canvas.td-picture { background:#000; pointer-events:none; } /* 보여 주기만 — 누름은 아래 앱 canvas가 받아 그 프로그램에 묻거나(PK-06·07) 앱 그림 자리로(FOUR-01). 예전엔 이 canvas가 누름을 가로챘음(총괄 2026-11-09) */ /* DOM 순서로 MOCK 위, 다른 패널 아래 */
 .stage-picture > .td-picture-status { top:8px; right:10px; left:auto; max-width:60%; text-align:right; opacity:.8; z-index:1; } /* 그림 위, 패널(3~4) 아래 */
+/* PC 8판 칩(TD ✗ … · 줄 복사)은 누를 수 있는 단추 — 고른 물체 패널이 열리면 그 왼쪽으로 비켜 가려지지 않게(PK-19) */
+.stage-picture:has(> .object-panel) > .td-picture-status { right:calc(18px + min(300px, 60%)); max-width:calc(100% - 28px - min(300px, 60%)); }
+.stage-picture:has(> .object-panel.td-pick ~ .object-panel.blender-pick) > .td-picture-status { right:calc(26px + 2 * min(300px, 60%)); }
+/* 라이브러리·조각 작업대가 열려 있는 동안은 칩을 접어 둠(그 자리를 덮음) — 닫으면 그대로 다시 보임 */
+.workstation:has(.library-drawer, .fragment-bench) .stage-picture > .td-picture-status { visibility:hidden; }
 .stage-picture > .td-picture-status[data-status="showing"] { color:#9fe6b4; }
 
 /* TouchDesigner 실제 구조(읽기 전용) */
@@ -506,6 +513,8 @@ html,body,#root { height:100%; overflow:hidden; }
 
 /* PANEL-FILL: 패널 안에서는 패널 칸이 이미 스크롤하므로 안쪽 고정 높이(180px)를 풀어 칸을 채운다(사용자 2026-11-06 22:31) */
 .free-panel-content > .external-panel{max-height:none;overflow:visible}
+/* PK-19 940×640(창 최소 안쪽): 아래 칸이 26px까지 줄면 두 줄로 접힌 제목(52px)이 아래 크기 조절 띠 밑으로 들어감 → 한 줄로 두고 넘치면 말줄임(이름은 그대로 · 칸을 키우면 다 보임) */
+.free-panel-content > .external-panel > summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* SPLIT-CROWD(real-app 2026-11-07): "나란히"처럼 결과 칸이 좁으면 아래 단추 줄이 글자마다 줄바꿈되고(라/이/브/러/리),
    안내 글·"실제 구조 보기"가 버전 막대와 단계 띠에 겹쳤다. 좁을 때는 안내 글을 숨기고 단추 줄을 감싸며, 버전 막대·단계 띠를 그 위로 올린다. */
 .result-stage { container-type: inline-size; }
@@ -530,3 +539,19 @@ canvas.control-drag { cursor: move; }
 /* EXPR-PICTURE-01: 식 그림을 못 그리는 이유 줄(다른 안내 줄 아래) */
 .stage-picture-note{color:#9ecbff;border-color:#2d4a6a;top:102px}
 .workstation[data-view=result] .stage-picture-note{top:192px}
+
+/* PRINCIPLE-MAP-01 원리 지도: 도구 줄·Max 파일·GN 탭 안에서 한 줄 전체를 쓰고, 펼치면 안에서 스크롤(아래 구조 화면을 밀어내지 않게) */
+.principle-map { flex: 1 0 100%; min-width: 0; font-size: 12px; }
+.principle-map[open] { max-height: 38vh; overflow: auto; border: 1px solid var(--line, #333); padding: 4px 8px; }
+.principle-map > summary { cursor: pointer; }
+.principle-map table { border-collapse: collapse; }
+.principle-map td, .principle-map th { text-align: left; padding: 1px 8px 1px 0; vertical-align: top; }
+.principle-map h4 { margin: 8px 0 2px; font-size: 12px; }
+.principle-map ul { margin: 0; padding-left: 18px; }
+/* 11-19 PC: 결과 화면 오른쪽 위 상태는 짧은 칩 — 누르면 자세히(펼친 글은 칩 아래 줄바꿈) */
+.td-picture-status .picture-chip { font-size: inherit; }
+.td-picture-status .picture-detail:not([hidden]) { display: block; margin-top: 4px; white-space: normal; overflow-wrap: anywhere; }
+.stage-picture > .td-picture-status button { pointer-events: auto; } /* 상태 글은 누름을 그림에 넘기되, 칩·'줄 복사' 단추는 눌림(예전엔 '줄 복사'도 못 눌렀음) */
+/* 11-19 PC: '저장하지 않은 작업 복구'(위 가운데)가 떠 있으면 시작 칸을 그 아래로 — 좁은·낮은 창에서 둘이 겹쳐 시작 칸 제목·단추가 가려졌음 */
+body:has(.safety-dialog) .start-card { top: 196px; max-height: calc(100% - 206px); overflow: auto; }
+body:has(.safety-dialog) .start-card.blank { transform: translateX(-50%); }

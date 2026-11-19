@@ -47,7 +47,7 @@ class Setup(unittest.TestCase):
 
     def test_every_text_the_setup_writes_is_valid_python(self):
         texts = {o.path: o.text for o in build().created if o.text}
-        self.assertEqual(set(texts), {'/cw_probe/receive_callbacks', '/cw_probe/send_from_td', '/cw_probe/from_blender_callbacks', '/cw_probe/send_picture', '/cw_probe/pick_code'})
+        self.assertEqual(set(texts), {'/cw_probe/receive_callbacks', '/cw_probe/send_from_td', '/cw_probe/from_blender_callbacks', '/cw_probe/send_picture', '/cw_probe/pick_code', '/cw_probe/bridge_refresh'})  # CW-BRIDGE-HOME: 시작 파일의 다리 새로 고침
         self.assertEqual(texts['/cw_probe/pick_code'], (SETUP.parent / 'td_pick.py').read_text(encoding='utf-8'), 'PK-07 고르기 코드는 td_pick.py 그대로')
         for path, text in texts.items():
             compile(text, path, 'exec')  # 문법만(from_blender_callbacks는 TD 안의 numpy가 필요해 실행하지 않음)
@@ -837,6 +837,53 @@ class Refresh(unittest.TestCase):
         self.assertEqual(set(td.ops) - before, {'/cw_probe/pick_code'})
         self.assertEqual(td.find('/cw_probe/pick_code').text, (SETUP.parent / 'td_pick.py').read_text(encoding='utf-8'))
         self.assertTrue(hasattr(td.find('/cw_probe/pick_code').module, 'trace'))
+
+
+class BridgeHome(unittest.TestCase):
+    """CW-BRIDGE-HOME(11-19, PC 실측 22:23): 시작 파일 안의 bridge_refresh가 TD를 열 때 고정 자리의 새 다리로 바꾼다(fake-sdk).
+    확인 못 함(real-app): 진짜 TD가 시작 파일을 열 때 Execute DAT onStart가 도는지."""
+
+    def test_setup_makes_bridge_refresh_and_its_text_is_valid_python(self):
+        td = build()
+        dat = td.find('/cw_probe/bridge_refresh')
+        self.assertIsNotNone(dat)
+        compile(dat.text, 'bridge_refresh', 'exec')
+        self.assertTrue(dat.par.start.val)
+
+    def test_on_start_refreshes_from_the_fixed_folder_and_does_nothing_without_it(self):
+        import os
+        import shutil
+        import tempfile
+        td = build()
+        td.find('/cw_probe/send_picture').text = 'OLD = 1  # an old bridge without the token'
+        with tempfile.TemporaryDirectory() as home:
+            old = os.environ.get('HOME'), os.environ.get('USERPROFILE')
+            os.environ['HOME'] = os.environ['USERPROFILE'] = home
+            try:
+                g = td.run_dat('/cw_probe/bridge_refresh')
+                g['onStart']()  # 고정 자리에 파일 없음 → 그대로
+                self.assertEqual(td.find('/cw_probe/send_picture').text, 'OLD = 1  # an old bridge without the token')
+                dest = os.path.join(home, 'Documents', 'Creative-Workstation', 'bridge')
+                os.makedirs(dest)
+                for name in ('touchdesigner_setup.py', 'touchdesigner_refresh_bridge.py', 'td_pick.py'):
+                    shutil.copy(SETUP.parent / name, os.path.join(dest, name))
+                g['onStart']()
+            finally:
+                for key, value in zip(('HOME', 'USERPROFILE'), old):
+                    if value is None:
+                        os.environ.pop(key, None)
+                    else:
+                        os.environ[key] = value
+        self.assertIn('PORT-TOKEN-Q', td.find('/cw_probe/send_picture').text, '새 다리(비밀 값 인사)가 들어감')
+
+    def test_refresh_adds_bridge_refresh_to_an_old_probe(self):
+        td = build()
+        td.find('/cw_probe/bridge_refresh').destroy()
+        path = SETUP.parent / 'touchdesigner_refresh_bridge.py'
+        td.run_text(path.read_text(encoding='utf-8'), td.root, str(path))
+        dat = td.find('/cw_probe/bridge_refresh')
+        self.assertIsNotNone(dat, '옛 시작 파일 → 다음부터 TD를 열 때 저절로 새 다리')
+        self.assertIn("'bridge', 'touchdesigner_refresh_bridge.py'", dat.text)
 
 
 class PickLoopback(unittest.TestCase):

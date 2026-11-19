@@ -1,0 +1,7 @@
+08:01:30 START
+08:01:37 APP expanded
+08:02:15 FETCH exit 0
+EMBED ok files=6629 bytes=992917982 seconds=101 sha256=3ac567a63d59d9934f7b9213bfb27ba05760e1fb366f8f55c381573ec3eabfa8
+08:03:57 EMBED exit 0
+08:03:57 PATH blender: none
+08:03:57 DONE
