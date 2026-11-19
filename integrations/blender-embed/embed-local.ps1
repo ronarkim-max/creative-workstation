@@ -1,4 +1,4 @@
-# BLEND-EMBED-01(#112) — Windows PC에서 직접 묶기: 이미 푼 Renat Table 배포 폴더에 내장 Blender(고정 판 · 지문 확인)를 resources\blender로 넣는다.
+﻿# BLEND-EMBED-01(#112) — Windows PC에서 직접 묶기: 이미 푼 Renat Table 배포 폴더에 내장 Blender(고정 판 · 지문 확인)를 resources\blender로 넣는다.
 # tools/package-windows.sh --blender 와 같은 일(맨 위 폴더 하나 → resources\blender · 소스 안내 글 복사)을 PC에서 한다. 설치·레지스트리·관리자 권한 없음.
 # 쓰기: powershell -ExecutionPolicy Bypass -File embed-local.ps1 -AppDir <Renat-Table-…-Windows 폴더> -BlenderZip <fetch.ps1이 받은 ZIP> [-License <docs\working\BLENDER_EMBED_LICENSE_20261117.md>] [-Log <기록 파일>]
 param([Parameter(Mandatory=$true)][string]$AppDir, [Parameter(Mandatory=$true)][string]$BlenderZip, [string]$License = '', [string]$Log = '')
