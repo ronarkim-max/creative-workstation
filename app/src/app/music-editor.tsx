@@ -7,6 +7,7 @@ import { CARDINAL_DEFAULT_PATCH } from '../model/music-cardinal.ts'
 import { loadCardinal } from './cardinal-wasm-load.ts'
 import { PD_DEFAULT_PATCH } from '../model/music-pd.ts'
 import { loadPd } from './pd-wasm-load.ts'
+import { PdPanel } from './pd-panel.tsx'
 import { AskAIButton } from './ai-collab-host.tsx'
 import { aiCollabBus } from './ai-collab-bus.ts'
 import { musicStepsContext } from '../loop/ai-collab.ts'
@@ -246,6 +247,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
         <aside className="music-side">
           {selTrack && sel && <AskAIButton where={`음악 ${selTrack.name} 스텝 ${sel.idx.length}칸`} make={(doc) => musicStepsContext(doc, selTrack.id, sel.idx)} label={`AI와 함께 · 스텝 ${sel.idx.length}칸(패턴 변주)`} />}
           {selTrack && sel && <StepDetail api={api} track={selTrack} idx={sel.idx} attrs={attrs} setAttrs={setAttrs} clip={clip} onCopy={() => doCopy(selTrack.id, sel.idx)} onPaste={() => doPaste(selTrack.id, Math.min(...sel.idx))} />}
+          {chainTrack?.pd && <PdPanel api={api} track={chainTrack as typeof chainTrack & { pd: { patch: string } }} />}
           {chainTrack && <ChainPanel api={api} track={chainTrack} />}
         </aside>
       </div>}
