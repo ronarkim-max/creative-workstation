@@ -32,6 +32,7 @@ import { SeqRow } from './music-seq.tsx'
 import { paintPlayheads } from './music-seq-view.ts'
 import { defaultRack } from '../model/music-rack.ts'
 import './music.css'
+import './ui-v3.css'
 
 export interface Sel { track: string; idx: number[]; anchor: number }
 
@@ -179,32 +180,42 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
   return (
     <div className="music-shell" role="region" aria-label="음악 편집" onKeyDown={(e) => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement && (e.target.type === 'number' || e.target.type === 'text')) { e.target.blur(); return } if (e.key === 'Escape' && !(e.target instanceof HTMLElement && e.target.matches('input,select,textarea'))) { e.stopPropagation(); onClose() } }}>
       <div className="music-bar" role="toolbar" aria-label="음악 재생">
+        <div className="mb-group" role="group" aria-label="재생 묶음">
         {transport === 'playing' ? <button onClick={() => musicTransport.stop()} aria-label="정지">■ 정지</button> : <button onClick={() => void play()} aria-label="재생" disabled={transport === 'starting'}>▶ 재생</button>}
         <label>BPM <input type="number" aria-label="BPM" min={20} max={400} step={1} value={music.bpm} onChange={(e) => { const v = Number(e.target.value); if (v >= 20 && v <= 400) apply((m) => ({ ...m, bpm: v }), `BPM ${v}`) }} /></label>
-        <label>루프·내보내기 <input type="number" aria-label="마디 수" min={1} max={64} value={music.bars} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= 64) apply((m) => ({ ...m, bars: v }), `마디 ${v}`) }} />마디</label>
-        <label title="재생·내보내기를 시작할 마디(그 앞에서 시작해 이어지는 음·락은 이 위치에서 다시 — 딜레이·리버브 꼬리는 없음)">시작 <input type="number" aria-label="시작 마디" min={1} max={999} value={fromBar} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= 999) setFromBar(v) }} />마디</label>
+        <label title="루프·내보내기 길이(마디)">Bars <input type="number" aria-label="마디 수" min={1} max={64} value={music.bars} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= 64) apply((m) => ({ ...m, bars: v }), `마디 ${v}`) }} /></label>
+        <label title="재생·내보내기를 시작할 마디(그 앞에서 시작해 이어지는 음·락은 이 위치에서 다시 — 딜레이·리버브 꼬리는 없음)">From <input type="number" aria-label="시작 마디" min={1} max={999} value={fromBar} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= 999) setFromBar(v) }} /></label>
         <label title="조건이 Fill인 스텝을 켬(연주 상태 — 작품에 저장 안 됨). 다음 회차부터 적용"><input type="checkbox" aria-label="Fill" checked={musicTransport.fill} onChange={(e) => musicTransport.setFill(e.target.checked)} />Fill</label>
+        </div>
+        <div className="mb-group" role="group" aria-label="편집 묶음">
         <button onClick={() => store.undo()} disabled={!snap.canUndo || busy} aria-label="음악 실행 취소" title={snap.undoLabels[0] ?? ''}>실행 취소</button>
         <button onClick={() => store.redo()} disabled={!snap.canRedo || busy} aria-label="음악 다시 실행">다시</button>
-        <span className="music-sep" />
+        </div>
+        <div className="mb-group" role="group" aria-label="트랙 묶음">
         <select aria-label="새 트랙 종류" value={preset} onChange={(e) => setPreset(e.target.value as TrackPreset)}>{TRACK_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
         <button onClick={() => { let id = ''; if (apply((m) => { const r = addTrack(m, preset, newMusicId); id = r.trackId; return r.music }, `트랙 더하기 · ${preset}`)) { setFocusTrack(id); setSel(null) } }} aria-label="트랙 추가">+ 트랙</button>
+        </div>
+        <div className="mb-group" role="group" aria-label="예시 묶음">
         <select aria-label="예시" value={example} onChange={(e) => setExample(e.target.value as MusicExampleId)}>{MUSIC_EXAMPLES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
         <button onClick={() => apply(() => musicExample(example, newMusicId), `예시 ${music.tracks.length ? '로 바꾸기' : '넣기'} · ${MUSIC_EXAMPLES.find((x) => x.id === example)!.label}`)} title="지금 음악을 이 예시로 바꿈(실행 취소로 되돌림)">{music.tracks.length ? '예시로 바꾸기' : '예시 넣기'}</button>
-        <span className="music-sep" />
-        <button onClick={exportWav} disabled={!music.tracks.length} aria-label="WAV 내보내기">WAV 내보내기</button>
+        </div>
+        <div className="mb-group" role="group" aria-label="내보내기 묶음">
+        <button onClick={exportWav} disabled={!music.tracks.length} aria-label="WAV 내보내기">WAV</button>
         <select aria-label="WAV 형식" title="내보내기 형식(작품에 저장 안 됨). 정수로 줄일 때만 마지막에 한 번 TPDF 디더(시드 고정 — 같은 작품은 같은 파일)" value={wavFormat} onChange={(e) => setWavFormat(e.target.value)}>{WAV_FORMATS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</select>
-        <label title="듣기 볼륨(작품에 저장 안 됨)">볼륨 <input type="range" aria-label="음악 볼륨" min={0} max={0.5} step={0.01} value={musicTransport.vol} onChange={(e) => musicTransport.setVolume(Number(e.target.value))} /></label>
+        </div>
+        <div className="mb-group mb-monitor" role="group" aria-label="모니터 묶음">
+        <label title="듣기 볼륨(작품에 저장 안 됨)">Vol <input type="range" aria-label="음악 볼륨" min={0} max={0.5} step={0.01} value={musicTransport.vol} onChange={(e) => musicTransport.setVolume(Number(e.target.value))} /></label>
         <span className="music-status" aria-live="polite">{transport === 'playing' ? '재생 중' : transport === 'failed' ? '소리를 못 켬' : '멈춤'}{report ? ` · 보이스 ${report.voices} · 놓침 ${report.missed}${report.clipped ? ` · 클립 ${report.clipped}` : ''}` : ''}</span>
         {report?.master && <span className="music-meter" aria-label="마스터 계량" title="단기 LUFS(3초) · 최근 트루피크(4배 보간) · 리미터 이득 — BS.1770 원문 대조 전 근사">LUFS {fmtDb(report.master.lufsS)} · TP {fmtDb(report.master.tpDb)}{report.master.grDb < -0.05 ? ` · GR ${fmtDb(report.master.grDb)}` : ''}</span>}
+        </div>
         <button className="music-close" onClick={onClose} aria-label="음악 편집 닫기">닫기</button>
       </div>
       {note && <div className="music-note" role="status">{note}</div>}
       {rackOf && music.tracks.find((t) => t.id === rackOf)?.rack ? <RackView api={api} store={store} track={music.tracks.find((t) => t.id === rackOf)!} onClose={() => setRackOf(null)} /> :
       <div className="music-body">
         <div className="music-grid" ref={gridRef} aria-label="스텝 그리드">
-          {music.tracks.length > 0 && <p className="seq-legend" aria-label="스텝 기호 설명"><span><b className="lg-on" />켬</span><span><b className="lg-acc" />강세</span><span>◆ 락 · ◇ 락만</span><span>1st·F·2:4 조건</span><span><b className="lg-prob" />확률</span><span>┃┃ 연타</span><span>▴ 미세 타이밍</span><span><b className="lg-now" />재생 중</span><span><b className="lg-sel" />선택</span></p>}
-          {!music.tracks.length && <p className="music-empty">빈 음악이에요. 위에서 트랙 종류를 고르고 "+ 트랙"을 누르세요(또는 예시를 고르고 예시 넣기).</p>}
+          {music.tracks.length > 0 && <p className="seq-legend" aria-label="스텝 기호 설명"><span><b className="lg-on" />On</span><span><b className="lg-acc" />Accent</span><span title="락 · 락만">◆ ◇ Lock</span><span title="조건(1st·Fill·2:4)">Cond</span><span><b className="lg-prob" />Prob</span><span title="연타">┃┃ Ratchet</span><span title="미세 타이밍">▴ Nudge</span><span><b className="lg-now" />Now</span><span><b className="lg-sel" />Sel</span></p>}
+          {!music.tracks.length && <p className="music-empty">빈 음악이에요 — <b>+ 트랙</b> 또는 <b>예시 넣기</b></p>}
           {music.tracks.map((t, ti) => {
             const probs = trackProblems(t)
             const instLabel = t.rack ? '랙 패치' : moduleDef(t.chain.find((m) => moduleDef(m.type)?.role === 'inst')?.type ?? '')?.label ?? '음원 없음'

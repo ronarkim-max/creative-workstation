@@ -63,6 +63,6 @@ export function NodeTools({ store, selectedId, onSelect, onError }: {
     <button disabled={!!snapshot.gesture} onClick={() => run('add')}>노드 추가</button>
     <button disabled={!!snapshot.gesture || !selected} onClick={() => run('clone')}>선택 노드 복제</button>
     <button disabled={!!snapshot.gesture || !selected} onClick={() => run('remove')}>선택 노드 삭제</button>
-    <small className="muted">복제는 값과 포트를 포함하며 연결은 복사하지 않습니다. 추가한 노드는 구조 편집용입니다. 미리보기는 기존 예제만 지원합니다.</small>
+    <small className="muted info-dot" title="복제는 값과 포트를 포함하며 연결은 복사하지 않습니다. 추가한 노드는 구조 편집용입니다. 미리보기는 기존 예제만 지원합니다." aria-label="노드 도구 설명">ⓘ</small>
   </section>
 }

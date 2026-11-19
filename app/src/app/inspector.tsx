@@ -123,7 +123,7 @@ export function Inspector({ project, store, selectedId, onError }: Props) {
     const r = store.dispatch(transaction([{ type: 'node.move', args: { nodeId: node.id, ...position, [axis]: Number(value) } }], '노드 좌표 변경')); if (!r.ok) onError(r.error.message)
   }
   return <aside className="inspector" aria-label="Inspector" data-medium={node ? mediumOf(node) : undefined}><div className="panel-heading"><h2>Inspector</h2><button aria-pressed={pinned !== null} disabled={!id} onClick={() => setPinned(pinned ? null : selectedId)}>{pinned ? 'Pinned · 해제' : 'Follow · 고정'}</button></div>
-    {!node ? <p className="inspector-empty">{pinned ? '고정한 노드가 삭제됐습니다. 고정을 해제하세요.' : '결과 또는 구조에서 대상을 선택하세요.'}</p> : <><h3><span className="kind-dot" aria-hidden="true" />{node.label}</h3><p className="muted inspector-kind">{node.kind}{node.mock ? ' · Mock 노드' : ''}</p>
+    {!node ? <p className="inspector-empty">{pinned ? '고정한 노드가 삭제됐습니다. 고정을 해제하세요.' : '대상을 고르세요'}</p> : <><h3><span className="kind-dot" aria-hidden="true" />{node.label}</h3><p className="muted inspector-kind">{node.kind}{node.mock ? ' · Mock 노드' : ''}</p>
       <Reach project={project} nodeId={node.id} />
       <Cause project={project} nodeId={node.id} />
       <label>이름<input key={`${node.id}/${node.label}`} aria-label="노드 이름" defaultValue={node.label} onBlur={e => { if (e.target.value === node.label) return; const r = store.dispatch(transaction([{ type: 'node.rename', args: { nodeId: node.id, label: e.target.value } }], '노드 이름 변경')); if (!r.ok) onError(r.error.message) }} /></label>

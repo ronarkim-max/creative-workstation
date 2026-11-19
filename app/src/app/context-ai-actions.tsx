@@ -19,6 +19,6 @@ export function ContextAIActions({ project, selectedId, onRequest }: { project: 
   return <div className="context-ai-actions">
     {groups.map((g) => <button key={g.id} onClick={() => onRequest(g.id)} title="이 값들만 AI에게 맡겨요 — 제안은 검토하거나 실행 취소로 되돌려요">{g.button}</button>)}
     {node && node.params.length > 0 && <AskAIButton where={`구조 노드 ${node.label}`} make={(doc) => nodeContext(doc, node.id)} label="AI와 함께" />}
-    {!groups.length && <small className="muted" data-testid="context-ai-empty">노드를 고르면 그 노드의 값을 AI에게 맡길 수 있어요</small>}
+    {!groups.length && <small className="muted" data-testid="context-ai-empty">노드를 고르면 AI에게 맡길 수 있어요</small>}
   </div>
 }
