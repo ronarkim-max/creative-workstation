@@ -6,12 +6,17 @@
  *  2) TouchDesigner: MCP 허브(TDMCP)로 — 선언형 목록을 데스크톱이 다시 검사해 고정 틀로 보냄(AI 코드를 실행하지 않음). MCP가 안 되면 기존 TD 다리 꽂기(/cw_plugged).
  *  3) Max: MCP 허브(maxmsp-mcp)로 ai_<표시>_ 물체만. 앱 신호를 Max 포트로도 보냄.
  *  4) 앱 → TD·Max 신호 보내기를 켬(listen).
+ *  5) PD-LITE-01: 앱 안 Pure Data — 새 'Pd · AI' 트랙(패치 = AI 문장)을 작품 명령에 더함(1과 같은 한 칸). Blender 단계가 있으면 평가 면적 → 그 Pd [r 이름] 잇기 줄도.
  * 앱마다 무엇을 지었는지(못 지은 이유 포함) 진행 카드에. 카드의 '실행 취소'는 작품 한 칸 + 바깥 앱에 지은 것 지우기.
  * 한계(정직하게): 바깥 앱 지우기는 작품 실행 취소(Ctrl+Z) 한 칸에 묶이지 않는다 — 카드 단추로 함께 지움(ASSUMPTION AIX-UNDO).
  */
 import type { DocumentStore } from '../model/history.ts'
 import type { Op } from '../model/commands.ts'
-import type { XBuild, XBlender, XTd, XMax } from '../loop/ai-xbuild.ts'
+import type { XBuild, XBlender, XTd, XMax, XPd, XReady } from '../loop/ai-xbuild.ts'
+import type { MusicSection } from '../model/music.ts'
+import type { BlendLinkSpec } from '../model/blend.ts'
+import { addTrack } from '../model/music-edit.ts'
+import { PD_LINK_MODULE } from '../model/music-pd.ts'
 import { tdPlugOps, XAPP_NAMES } from '../loop/ai-xbuild.ts'
 import { solarpunkExample, SOLARPUNK_INPUT, SOLARPUNK_REF } from '../loop/solarpunk-example.ts'
 import { adoptOpened, blendBridge, invertOnOpened, openBlendNode } from './blend-client.ts'
@@ -26,9 +31,9 @@ import { worldNow } from '../loop/ai-build.ts'
 import type { SignalChannel } from '../loop/stream.ts'
 
 /** 지금 지을 수 있는 앱(AI에게 정직하게 알릴 것) — Blender는 앱 안 실행기, TD·Max는 다리가 구조를 보내오는지 */
-export function xReadyNow(): { blender: boolean; td: boolean; max: boolean } {
+export function xReadyNow(): XReady {
   const w = worldNow(), x = window.creativeConnections
-  return { blender: !!blendBridge()?.blendImport, td: !!w.td && !!(x?.mcpBuildAI || x?.tdPlug), max: !!w.max && !!x?.mcpBuildAI }
+  return { blender: !!blendBridge()?.blendImport, td: !!w.td && !!(x?.mcpBuildAI || x?.tdPlug), max: !!w.max && !!x?.mcpBuildAI, pd: true }
 }
 
 const tagNow = () => `${Date.now().toString(36).slice(-6)}${Math.random().toString(36).slice(2, 6)}`.replace(/[^a-z0-9]/g, '').slice(0, 12)
@@ -67,6 +72,35 @@ export async function blenderOps(spec: XBlender): Promise<{ ok: true; ops: Op[];
 export function firstSceneOps(): { ops: Op[]; text: string; adopt: () => void } | null {
   const o = takeFirstScene(); if (!o) return null
   return { ops: [{ type: 'node.add', args: { node: o.node, position: { x: 80, y: 1200 } } }], text: `장면 ${o.scene.file.name}`, adopt: () => adoptOpened(o.node.id, o.node.blend.asset.copy) }
+}
+
+/**
+ * 앱 안 Pd: 작품 명령에 'Pd · AI' 트랙을 더한다. inApp(Blender 명령 등)에 music.set이 있으면 그 음악에 더하고, 없으면 지금 음악에 더해 music.set을 붙임.
+ * blend.links가 있고 area가 있으면 첫 면적 출력과 같은 물체의 면적 → Pd [r 이름] 줄을 더함. 돌려줌: 새 명령 목록 + 카드 글
+ */
+export function withPdOps(inApp: Op[], spec: XPd, current: MusicSection): { ok: true; ops: Op[]; text: string } | { ok: false; why: string } {
+  const ops = inApp.map((o) => o)
+  const at = ops.findIndex((o) => o.type === 'music.set')
+  const base = at >= 0 ? (ops[at]!.args as { music: MusicSection }).music : current
+  let made: { music: MusicSection; trackId: string }
+  try { made = addTrack(base, 'bass', newMusicId, 'Pd · AI') } catch (e) { return { ok: false, why: e instanceof Error ? e.message : String(e) } }
+  const patch = `${spec.statements.map((x) => `${x};`).join('\n')}\n`
+  const music: MusicSection = { ...made.music, tracks: made.music.tracks.map((t) => (t.id === made.trackId ? { ...t, pd: { patch } } : t)) }
+  if (at >= 0) ops[at] = { type: 'music.set', args: { music } }; else ops.push({ type: 'music.set', args: { music } })
+  let linked = ''
+  const li = ops.findIndex((o) => o.type === 'blend.links')
+  if (spec.area && li >= 0) {
+    const a = ops[li]!.args as { nodeId: string; links: BlendLinkSpec | null }
+    const first = a.links?.outputs.find((o) => o.measure === 'area')
+    if (a.links && first) {
+      const out = { id: `pd-${spec.area.name}`, measure: 'area' as const, object: first.object, target: { trackId: made.trackId, moduleId: PD_LINK_MODULE, param: spec.area.name }, map: { ...first.map, outMin: spec.area.min, outMax: spec.area.max } }
+      ops[li] = { type: 'blend.links', args: { ...a, links: { ...a.links, outputs: [...a.links.outputs.filter((o) => o.id !== out.id), out] } } } as Op
+      linked = ` · ${first.object} 면적 → Pd [r ${spec.area.name}] ${spec.area.min}..${spec.area.max}`
+    }
+  }
+  const objs = spec.statements.filter((x) => /^(obj|msg|floatatom|symbolatom|listbox|text)\b/.test(x)).length
+  const wires = spec.statements.filter((x) => /^connect\b/.test(x)).length
+  return { ok: true, ops, text: `새 트랙 'Pd · AI'에 상자 ${objs}개·선 ${wires}개(앱 안 Pd) · 소리는 앱 믹스로${linked}${spec.area && !linked ? ` · [r ${spec.area.name}]는 Blender 면적이 없어 비어 있어요` : ''}` }
 }
 
 async function buildTd(t: XTd, tag: string): Promise<{ r: AppBuilt; undo?: () => Promise<string> }> {

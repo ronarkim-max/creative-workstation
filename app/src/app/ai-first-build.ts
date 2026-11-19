@@ -12,9 +12,10 @@ import { aiRuns } from '../loop/ai-run-log.ts'
 import { aiBuild } from './ai-build-progress.ts'
 import { appNotice } from './app-notice.ts'
 import type { XPlanOutcome } from '../loop/ai-xbuild-plan.ts'
-import { blenderOps, buildOutside, dispatchWithBlender, firstSceneOps, mcpLine } from './ai-xbuild-run.ts'
+import { blenderOps, buildOutside, dispatchWithBlender, firstSceneOps, mcpLine, withPdOps } from './ai-xbuild-run.ts'
 import { dropFirstScene } from './ai-first-scene.ts'
 import { closeOpenedScene } from './blend-client.ts'
+import { musicOrEmpty } from '../model/timeline.ts'
 import { XAPP_NAMES } from '../loop/ai-xbuild.ts'
 import type { AppBuilt } from './ai-build-progress.ts'
 
@@ -83,9 +84,15 @@ async function applyCross(pick: XPlanOutcome & Ok, a: FirstArgs & { ai: string }
   const sc = blend?.ok ? null : firstSceneOps()
   const withScene = blend?.ok ? blend : sc
   if (withScene) withScene.adopt()
-  let res = withScene ? dispatchWithBlender(store, withScene.ops, pick.ops, `${ai}가 지은 작품(앱 안 Blender 포함)`) : null
+  // PD-LITE-01: 앱 안 Pd 트랙은 Blender 명령(있으면)·장면 노드·앱 안 노드와 같은 한 칸에
+  const pdSpec = pick.xbuild?.pd ?? null
+  const pd = pdSpec ? withPdOps(withScene ? withScene.ops : [], pdSpec, musicOrEmpty(store.getSnapshot().document)) : null
+  const inApp = pd?.ok ? pd.ops : withScene ? withScene.ops : null
+  const label = `${ai}가 지은 작품(앱 안 ${[blend?.ok ? 'Blender' : sc ? 'Blender 장면' : '', pd?.ok ? 'Pd' : ''].filter(Boolean).join('·')} 포함)`
+  let res = inApp ? dispatchWithBlender(store, inApp, pick.ops, label) : null
   if (blend?.ok && res?.ok) apps.unshift({ app: XAPP_NAMES.blender, status: 'built', text: blend.text })
   else if (pick.xbuild?.blender) apps.unshift({ app: XAPP_NAMES.blender, status: 'failed', text: blend && !blend.ok ? blend.why : res && !res.ok ? res.error.message : '못 지었어요' })
+  if (pdSpec) apps.push(pd?.ok && res?.ok ? { app: XAPP_NAMES.pd, status: 'built', text: pd.text } : { app: XAPP_NAMES.pd, status: 'failed', text: pd && !pd.ok ? pd.why : res && !res.ok ? res.error.message : '못 지었어요' })
   if ((withScene && !res?.ok) || (blend && !blend.ok && !sc)) void closeOpenedScene() // 연 장면을 작품에 못 넣었으면 닫음
   if (!res?.ok) {
     const plain = applyProposal(store, pick.proposal)

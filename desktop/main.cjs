@@ -374,7 +374,8 @@ ipcMain.handle('cw:blend-status', (event) => { assertTrustedFrame(event); return
     } catch { /* 아래 */ }
     return process.versions.electron ? { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } } : { command: process.execPath };
   };
-  connections.setAiMcp(createAiMcp({ hub: connections.hubRequest, ensure: connections.mcpEnsure, car: { internal: (r) => getBlendCar().internal(r), status: () => getBlendCar().status() }, node: findNode }));
+  const pdLink = require('./pd-main.cjs').setupPd({ ipcMain, window: () => mainWindow, assertTrustedFrame, channels: { fudi: 'cw:pd-fudi', ask: 'cw:pd-ask' } }); // PD-LITE-01: 앱 안 Pd FUDI 다리
+  connections.setAiMcp(createAiMcp({ hub: connections.hubRequest, ensure: connections.mcpEnsure, car: { internal: (r) => getBlendCar().internal(r), status: () => getBlendCar().status() }, pd: pdLink, node: findNode }));
 }
 // 합침: 화면은 앱 관리 폴더(userData/blend-scenes) 안 **이름**만 보냄 — 절대 경로는 여기서만 정함(blend-store.cjs). 가져오기는 원본을 읽기만 해 사본으로.
 const { createBlendStore } = require('./blend-store.cjs');

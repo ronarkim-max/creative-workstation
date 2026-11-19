@@ -131,7 +131,7 @@ test('Claude 부름: MCP 설정·허락 도구·막은 도구 · 프록시로 �
     assert.equal(car.listening, false);
     const last = c.aiMcpLast();
     assert.equal(last.used, true); assert.equal(last.servers.blender.route, 'installed-mcp');
-    assert.deepEqual(last.writes, { blender: 1, max: 1, td: 1 });
+    assert.deepEqual(last.writes, { blender: 1, max: 1, td: 1, pd: 0 }); // PD-LITE-01: pd 칸이 생김(이 시험엔 앱 안 Pd를 안 줌)
     // 되돌리기: TD → Max → Blender
     const u = await c.aiMcpUndo();
     assert.ok(u.ok, u.detail);

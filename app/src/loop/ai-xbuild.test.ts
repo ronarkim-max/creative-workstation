@@ -37,14 +37,15 @@ describe('AI-XBUILD-01 짓기 단계', () => {
   it('describeXBuild: 이어지지 않은 앱은 ready:false와 이유(지어내지 않음)', () => {
     const d = describeXBuild({ blender: true, td: false, max: false })
     expect(d.apps.find((a) => a.app === 'td')).toMatchObject({ ready: false }); expect(d.apps.find((a) => a.app === 'blender')!.ready).toBe(true)
-    expect(Object.keys(d.steps)).toEqual(['blender', 'td', 'max'])
+    expect(Object.keys(d.steps)).toEqual(['blender', 'td', 'pd', 'max']) // PD-LITE-01: 앱 안 Pd 단계 더함
+    expect(d.apps.find((a) => a.app === 'pd')!.ready).toBe(true)
   })
   it('withXBuild parse: 앱 안 단계는 planWorld 검사 · 이어지지 않은 앱은 짓지 않고 xskipped · 앱 안 단계가 없으면 고쳐 묻기', () => {
     const base = createDocumentStore(aiCanvasProject()).getCommittedState()
     const world = { td: null, blender: null, max: null, ableton: null }
     const parse = (raw: string, b: typeof base) => planWorld(raw, b, world)
     const x = withXBuild({}, parse, { blender: true, td: true, max: false })
-    expect(x.graph.build.apps).toHaveLength(3)
+    expect(x.graph.build.apps.map((a) => a.app)).toEqual(['blender', 'td', 'max', 'pd']) // PD-LITE-01: 앱 안 Pd 더함
     const result = 'node-result'
     const ok = x.parse(JSON.stringify({ summary: 's', steps: [{ add: 'expr-voice', as: 'v', code: 'sin(2*pi*110*t)' }, { connect: { from: '$v.out', to: `${result}.audio` } }, { blender }, { td }, { max }] }), base)
     if (!ok.ok) throw new Error(ok.problems.join(' / '))
