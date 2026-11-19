@@ -3,7 +3,9 @@
 # 쓰기(Windows PowerShell): powershell -ExecutionPolicy Bypass -File integrations\pd-mcp\fetch-pd-mcp.ps1 [-OutDir <폴더>] [-NoSync]
 # 지문: GitHub ZIP은 바이트가 늘 같지 않아서, 풀어 놓은 파일마다 sha256을 재어 "경로 지문" 줄(경로 바이트 순)을 모은 글의 sha256을
 #       저장소의 manifest-a4e9143.txt(같은 커밋 git 파일 41개)와 맞춘다. 하나라도 다르면 지우고 멈춘다.
-# uv가 있으면 그 폴더 안에 .venv를 만든다(uv sync — PyPI의 mcp 패키지, ASSUMPTION PD-MCP-DEPS: 판 고정 없음). uv가 없으면 안내만.
+# uv가 있으면 그 폴더 안에 .venv를 만든다(uv sync — PyPI의 mcp 패키지). uv가 없으면 안내만.
+# PD-MCP-DEPS(PC 11-20 확인): 고정 커밋은 mcp>=1.2.0만 적어서 새로 풀면 mcp 2.x가 와 FastMCP가 없어 바로 꺼짐 → sync 뒤 .venv에 mcp<2를 넣는다.
+#   (저장소 파일은 지문 때문에 안 고침 · 허브는 uv run이 아니라 .venv의 python으로 띄워 다시 풀지 않게 함)
 param(
   [string]$OutDir = (Join-Path $env:USERPROFILE 'Documents\Creative-Workstation\mcp\pd-mcp-server'),
   [switch]$NoSync
@@ -70,4 +72,7 @@ $uvPath = if ($uv.Source) { $uv.Source } else { $uv.FullName }
 Write-Host "uv sync(폴더 안 .venv): $uvPath"
 & $uvPath sync --directory $OutDir
 if ($LASTEXITCODE -ne 0) { throw "uv sync 실패($LASTEXITCODE)" }
+$py = Join-Path $OutDir '.venv\Scripts\python.exe'
+& $uvPath pip install --python $py 'mcp>=1.2.0,<2'
+if ($LASTEXITCODE -ne 0) { throw "mcp<2 넣기 실패($LASTEXITCODE)" }
 Write-Host '준비 끝. 앱을 다시 켜면 AI 부름 때 Pd MCP를 씁니다(없으면 앱이 직접 FUDI로).'

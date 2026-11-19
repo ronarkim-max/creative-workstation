@@ -116,7 +116,7 @@ export function correlation(a: readonly number[], b: readonly number[]): number 
 export const FOLLOWS_MIN = 0.5
 
 /** 노드마다 0.25초 간격 값: 결과 쪽 출력(소리 변조·식 소리 세기·3D 출렁임 …)이 있으면 그것, 없으면 노드가 내보낸 값 */
-export function nodeSeries(p: Project, seconds = 12): Map<NodeId, number[]> {
+export function nodeSeries(p: Project, seconds = 12, alt?: Map<NodeId, number[][]>): Map<NodeId, number[]> {
   const out = new Map<NodeId, number[]>()
   const dt = 1 / 30, every = Math.round(0.25 / dt)
   const c = p.composition, edges = c.edgeOrder.map((id) => c.edges[id]).filter((e): e is NonNullable<typeof e> => !!e)
@@ -149,14 +149,17 @@ export function nodeSeries(p: Project, seconds = 12): Map<NodeId, number[]> {
   const { outputs } = runOutputs(p, seconds, dt, (book) => { const step = book.step.bind(book); book.step = (pp, t, d, off) => { const live = step(pp, t, d, off); sample(t, live); return live } })
   // 소리·그림 쪽 실제 출력이 있는 노드는 그 값으로. 식 소리는 세기(RMS)
   const prefer = new Map<NodeId, number[]>()
-  for (const s of outputs) if (!prefer.has(s.id) || s.what === '식 소리 세기(RMS)') prefer.set(s.id, s.values)
+  for (const s of outputs) if (s.what !== '식 소리 높이(Hz)' && (!prefer.has(s.id) || s.what === '식 소리 세기(RMS)')) prefer.set(s.id, s.values)
   for (const [id, v] of prefer) out.set(id, v)
+  // 같은 노드의 다른 관찰(식 소리 높이) — '변함'·'따라 움직임'은 세기나 높이 어느 쪽으로든 보이면 됨
+  if (alt) for (const s of outputs) if (s.what === '식 소리 높이(Hz)') { const a = alt.get(s.id) ?? []; a.push(s.values); alt.set(s.id, a) }
   return out
 }
 
 /** 대응표 확인: intent의 각 부분을 맡은 노드가 실제로 그렇게 움직이는가 */
 export function checkIntent(p: Project, intent: { parts: IntentPart[]; alias: Record<string, NodeId> }, seconds = 12): IntentRow[] {
-  const series = nodeSeries(p, seconds), nodes = p.composition.nodes
+  const alt = new Map<NodeId, number[][]>(), series = nodeSeries(p, seconds, alt), nodes = p.composition.nodes
+  const views = (id: NodeId): number[][] => [series.get(id)!, ...(alt.get(id) ?? [])]
   const ref = (r: string): NodeId | null => (r.startsWith('$') ? intent.alias[r] ?? null : Object.hasOwn(nodes, r) ? r : intent.alias[`$${r}`] ?? null)
   return intent.parts.map((part) => {
     const ids = part.by.map(ref).filter((x): x is NodeId => !!x && Object.hasOwn(nodes, x))
@@ -167,11 +170,11 @@ export function checkIntent(p: Project, intent: { parts: IntentPart[]; alias: Re
     if (!have.length) return row(false, '돌려 봤지만 이 노드에서 나온 값이 없어요(결과에 안 닿거나 값을 안 냄)')
     // 맡았다고 적은 노드가 **모두** 그렇게 움직여야(하나만 저절로 흔들려도 통과시키지 않음 — 3D 표면은 입력이 멈춰도 스스로 출렁일 수 있음)
     const name = (id: NodeId) => nodes[id]!.label
-    if (part.behaves === 'changes') { const bad = have.filter((id) => !varies(series.get(id)!)); return !bad.length ? row(true, `${have.map(name).join(', ')}이(가) 시간에 따라 변해요`) : row(false, `돌려 봤지만 ${bad.map(name).join(', ')} 값이 거의 안 변해요`) }
+    if (part.behaves === 'changes') { const bad = have.filter((id) => !views(id).some(varies)); return !bad.length ? row(true, `${have.map(name).join(', ')}이(가) 시간에 따라 변해요`) : row(false, `돌려 봤지만 ${bad.map(name).join(', ')} 값이 거의 안 변해요`) }
     if (part.behaves === 'periodic') { const bad = have.filter((id) => !periodic(series.get(id)!)); return !bad.length ? row(true, `${have.map(name).join(', ')}이(가) 주기적으로 오르내려요`) : row(false, `돌려 봤지만 ${bad.map(name).join(', ')}이(가) 주기적으로 오르내리지 않아요`) }
     const w = part.with ? ref(part.with) : null
     if (!w || !series.get(w)?.length) return row(false, `함께 오를 값(with: ${part.with ?? '없음'})을 못 찾았어요`)
-    const best = Math.min(...have.map((id) => correlation(series.get(id)!, series.get(w)!)))
+    const best = Math.min(...have.map((id) => { const c = views(id).map((v) => correlation(v, series.get(w)!)); const top = Math.max(...c); return top >= FOLLOWS_MIN ? top : Math.min(...c) <= -FOLLOWS_MIN ? Math.min(...c) : top }))
     return best >= FOLLOWS_MIN ? row(true, `${nodes[w]!.label}이(가) 오를 때 같이 올라요(상관 ${best.toFixed(2)})`, w) : row(false, `${nodes[w]!.label}과(와) 같이 오르내리지 않아요(상관 ${best.toFixed(2)} < ${FOLLOWS_MIN})${best <= -FOLLOWS_MIN ? ' — 반대 방향으로 따라가요(부호·범위를 뒤집으면 같이 올라요)' : ''}`, w)
   })
 }

@@ -45,6 +45,15 @@ describe('AI-INTENT-01 관찰 도구', () => {
     const row = checkIntent(store.getSnapshot().document, readIntent(inv, o)!, 6)[1]!
     expect(row.ok).toBe(false); expect(row.why).toMatch(/반대 방향으로 따라가요/)
   })
+  it('소리 높이만 따라 움직이는 사인파(세기는 그대로)도 따라 움직임으로 확인됨 — 세기만 보면 상관 0(PC 11판)', () => {
+    const pitchy = good().replace("'x * sin(2 * pi * 70 * t)'".slice(1, -1), 'ph = (ph + (60 + 80 * x) * dt) % 1; sin(2 * pi * ph)')
+    expect(pitchy).toContain('60 + 80 * x')
+    const store = createDocumentStore(aiCanvasProject()); let n = 0
+    const o = planFromAI(pitchy, store.getCommittedState(), () => `ai-${++n}`); if (!o.ok) throw new Error(o.problems.join(' / '))
+    store.dispatch(o.proposal.transaction as never)
+    const row = checkIntent(store.getSnapshot().document, readIntent(pitchy, o)!, 6)[1]!
+    expect(row.ok).toBe(true); expect(row.why).toMatch(/상관/)
+  })
   it('요청이 부르지 않으면 시연용 종류는 AI 목록에서 빠지고, 부르면 MOCK라고 적힘', () => {
     const g = describeGraph(aiCanvasProject())
     const kinds = (req: string) => firstBuildGraph(g, req).kinds as { kind: string; mock?: string }[]

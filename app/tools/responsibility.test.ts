@@ -43,6 +43,7 @@ const SIMLIVE_USERS: Record<string, string> = {
 }
 /** 데스크톱 껍데기가 디스크에 쓰는 곳(책임 지도 3절) — 새로 생기면 지도에 적고 더한다 */
 const DESKTOP_WRITES: Record<string, string> = {
+  'ai-last-log.cjs': 'AI 계획 부름 디버그 기록(~/Documents/Creative-Workstation/logs/ai-last.json · 최근 5번 · 비밀 가림 · 그래프 전문 없음 — AI-XBUILD-MUST-01)',
   'bridge-home.cjs': 'TD 다리 스크립트의 고정 사본(~/Documents/Creative-Workstation/bridge · 지금 판 파일을 지문 확인해 채움 · 사람이 고친 파일은 덮지 않고 .new — CW-BRIDGE-HOME · 다리 코드뿐)',
   'blend-store.cjs': '내장 Blender 장면의 앱 관리 사본(userData/blend-scenes/<sha256>.blend — 사람이 고른 원본을 읽기만 해 복사 · 편집은 작품 기록에 있고 사본에는 저장하지 않음 · BLEND-EMBED-01)',
   'ai-mcp.cjs': 'AI 부름 하나의 MCP 설정 파일(운영체제 임시 폴더 cw-ai-mcp-*/mcp.json · 다리 포트·일회용 비밀 · 부름이 끝나면 지움 — AI-MCP-01)',

@@ -59,6 +59,8 @@ export function runOutputs(p: Project, seconds = 6, dt = 1 / 30, prime?: (book: 
     pcm.set(id, r)
     const win = PCM_RATE / 4
     for (let i = 0; i + win <= r.pcm.length; i += win) { let q = 0; for (let j = i; j < i + win; j++) q += r.pcm[j]! ** 2; push(id, p.composition.nodes[id]?.label ?? id, '식 소리 세기(RMS)', Math.sqrt(q / win)) }
+    // 같은 칸의 소리 높이(영점 교차 ÷ 2 ÷ 칸 길이 = Hz) — 사인파는 높이가 바뀌어도 세기가 그대로라, "소리 높이를 움직임"은 세기만으로는 못 봄(PC 11판)
+    for (let i = 0; i + win <= r.pcm.length; i += win) { let z = 0; for (let j = i + 1; j < i + win; j++) if ((r.pcm[j - 1]! < 0) !== (r.pcm[j]! < 0)) z++; push(id, p.composition.nodes[id]?.label ?? id, '식 소리 높이(Hz)', z / 2 / (win / PCM_RATE)) }
   }
   return { outputs: [...outs.values()], broken, pcm, xs, rel }
 }

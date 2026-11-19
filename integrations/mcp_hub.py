@@ -138,9 +138,10 @@ class Hub:
                 params = StdioServerParameters(command=py, args=[os.path.join(MAX_DIR, 'server.py')], cwd=MAX_DIR)
                 r, w = await stack.enter_async_context(stdio_client(params))
             elif name == 'pd':
-                uv = shutil.which('uv') or 'uv'
                 env = dict(os.environ, PD_HOST='127.0.0.1', PD_PORT=os.environ.get('CW_PD_BRIDGE_PORT', '3000'))
-                params = StdioServerParameters(command=uv, args=['run', '--directory', SERVER_DIRS['pd'], 'puredata-mcp'], env=env)
+                # PD-MCP-DEPS: uv run은 다시 풀어 mcp 2.x를 데려올 수 있어(FastMCP 없음 → 바로 꺼짐) 받기 도구가 맞춰 둔 .venv의 python으로 띄운다
+                py = os.path.join(SERVER_DIRS['pd'], '.venv', 'Scripts' if os.name == 'nt' else 'bin', 'python.exe' if os.name == 'nt' else 'python')
+                params = StdioServerParameters(command=py, args=['-m', 'puredata_mcp.server'], env=env, cwd=SERVER_DIRS['pd'])
                 r, w = await stack.enter_async_context(stdio_client(params))
             else:
                 uv = shutil.which('uv') or 'uv'
