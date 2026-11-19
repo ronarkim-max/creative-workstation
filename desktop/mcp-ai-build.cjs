@@ -20,6 +20,13 @@ const MAX_OBJ_TYPES = Object.freeze(['flonum', 'number', 'expr', 'scale', '*', '
 const MAX_ARG = /^[\w.$*+\-/<>=!&|()%~]{1,40}$/;
 const isObj = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 const fin = (v) => typeof v === 'number' && Number.isFinite(v);
+// Max MCP는 숫자 인수를 정수로 받아 실수를 잘라요(PC 10판: scale 'FLOAT REQUIRED … Use STRING args with "." to preserve float').
+// 그래서 실수(소수 있는 수)는 늘 '.'이 든 글자로, 실수 계산 물체(scale·산술·slide)의 정수도 'N.'으로 넘겨 실수 모드로 만들어요.
+const MAX_FLOAT_TYPES = new Set(['scale', '*', '+', '-', '/', '%', 'slide']);
+function floatText(n) { const t = String(n); return /[.e]/i.test(t) ? (/e/i.test(t) ? n.toFixed(12).replace(/0+$/, '') : t) : `${t}.`; }
+function maxArgs(type, args) {
+  return args.map((a) => (fin(a) && (!Number.isInteger(a) || MAX_FLOAT_TYPES.has(type)) ? floatText(a) : a));
+}
 
 /** TD 식: 앱 신호 읽기 op('/cw_probe/<신호>')['<신호>'] · absTime.seconds|frame · 숫자 · + - * / ( ) , · math.sin|cos|tan|sqrt|fabs|exp|log|pow · min|max|abs — 그 밖은 거절 */
 function tdExprOk(expr) {
@@ -131,7 +138,7 @@ function maxBuildPlan(tag, input) {
     const args = Array.isArray(o.args) ? o.args : [];
     if (args.length > 12 || !args.every((a) => fin(a) || (typeof a === 'string' && MAX_ARG.test(a)))) throw new TypeError(`Max build: ${o.name} args`);
     names.add(o.name); varnames.push(v(o.name));
-    steps.push({ tool: 'add_max_object', args: { position: [48 + 150 * (i % 6), 260 + 60 * Math.floor(i / 6)], obj_type: o.type, varname: v(o.name), args: [...args] } });
+    steps.push({ tool: 'add_max_object', args: { position: [48 + 150 * (i % 6), 260 + 60 * Math.floor(i / 6)], obj_type: o.type, varname: v(o.name), args: maxArgs(o.type, args) } });
   });
   const input0 = typeof input.input === 'string' && names.has(input.input) ? input.input : input.objects[0].name;
   // 앱 → Max 신호 받기(우리가 붙임): [udpreceive 7405] → [route /cw/<신호>] → input 물체
@@ -151,4 +158,4 @@ function maxBuildPlan(tag, input) {
   return { steps, varnames };
 }
 
-module.exports = { tdExprOk, validTdBuild, tdBuildCode, tdUndoCode, maxBuildPlan, MAX_SIGNAL_PORT, MAX_OBJ_TYPES, SIGNALS, TAG };
+module.exports = { maxArgs, tdExprOk, validTdBuild, tdBuildCode, tdUndoCode, maxBuildPlan, MAX_SIGNAL_PORT, MAX_OBJ_TYPES, SIGNALS, TAG };

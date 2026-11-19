@@ -24,6 +24,7 @@
 const net = require('node:net');
 const crypto = require('node:crypto');
 const path = require('node:path');
+const { maxArgs } = require('./mcp-ai-build.cjs');
 
 const PROXY = path.join(__dirname, 'ai-mcp-proxy.cjs');
 const BLENDER_MCP_PORT = 9876;
@@ -315,6 +316,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, node, f
       if (tool === 'add_max_object') {
         if (typeof args.varname !== 'string' || !/^cwai_[A-Za-z0-9_]{1,40}$/.test(args.varname)) return done('varname은 cwai_로 시작해야 해요(이번에 AI가 더한 것만 되돌리려고)', true);
         if (mine.has(args.varname)) return done('이미 더한 varname이에요', true);
+        if (Array.isArray(args.args) && typeof args.obj_type === 'string') args = { ...args, args: maxArgs(args.obj_type, args.args) };
       } else if (tool === 'connect_max_objects') {
         const ends = [args.src_varname, args.dst_varname, args.src, args.dst].filter((v) => typeof v === 'string');
         if (!ends.some((v) => mine.has(v))) return done('잇기는 한쪽이라도 이번에 AI가 더한 물체여야 해요(사람이 만든 것끼리는 안 건드림)', true);

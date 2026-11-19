@@ -36,6 +36,10 @@ test('Max 짓기: 물체 이름은 모두 ai_<표시>_ · 받기(udpreceive 7405
   const rx = plan.steps.find((s) => s.args.varname === 'ai_ab12cd_rx'), route = plan.steps.find((s) => s.args.varname === 'ai_ab12cd_route');
   assert.equal(rx.args.obj_type, 'udpreceive'); assert.deepEqual(rx.args.args, [b.MAX_SIGNAL_PORT]); assert.deepEqual(route.args.args, ['/cw/sound']);
   assert.ok(plan.steps.some((s) => s.tool === 'connect_max_objects' && s.args.src_varname === 'ai_ab12cd_route' && s.args.dst_varname === 'ai_ab12cd_sc'));
+  // PC 10판: Max MCP가 scale 정수 인수를 거절('FLOAT REQUIRED') — 실수 계산 물체는 'N.' 글자로, 소수는 늘 글자로
+  assert.deepEqual(plan.steps.find((s) => s.args.varname === 'ai_ab12cd_sc').args.args, ['0.', '20.', '110.', '440.']);
+  assert.deepEqual(plan.steps.find((s) => s.args.varname === 'ai_ab12cd_amp').args.args, ['0.1']);
+  assert.deepEqual(b.maxArgs('cycle~', [110]), [110]); assert.deepEqual(b.maxArgs('*', [1e-7]), ['0.0000001']); assert.deepEqual(b.maxArgs('scale', ['x']), ['x']);
   assert.equal(plan.steps[plan.steps.length - 1].tool, 'check_signal_safety');
   assert.ok(plan.steps.every((s) => ['get_avoid_rect_position', 'add_max_object', 'connect_max_objects', 'check_signal_safety'].includes(s.tool)));
   assert.throws(() => b.maxBuildPlan('ab12cd', { listen: 'sound', objects: [{ name: 'js', type: 'js', args: ['evil.js'] }] }), /type not allowed/);

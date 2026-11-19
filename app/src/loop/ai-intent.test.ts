@@ -36,6 +36,15 @@ describe('AI-INTENT-01 관찰 도구', () => {
     expect(correlation(sine, sine.map((v) => 2 * v + 1))).toBeCloseTo(1, 5)
     expect(correlation(sine, sine.map((v) => -v))).toBeCloseTo(-1, 5)
   })
+  it('반대로 따라가면 통과시키지 않고, 고쳐 물을 때 쓸 수 있게 "반대 방향"이라고 적음(PC 10판)', () => {
+    const inv = good().replace("'x * sin(2 * pi * 70 * t)'".slice(1, -1), '(1 - x) * sin(2 * pi * 70 * t)')
+    expect(inv).toContain('(1 - x)')
+    const store = createDocumentStore(aiCanvasProject()); let n = 0
+    const o = planFromAI(inv, store.getCommittedState(), () => `ai-${++n}`); if (!o.ok) throw new Error(o.problems.join(' / '))
+    store.dispatch(o.proposal.transaction as never)
+    const row = checkIntent(store.getSnapshot().document, readIntent(inv, o)!, 6)[1]!
+    expect(row.ok).toBe(false); expect(row.why).toMatch(/반대 방향으로 따라가요/)
+  })
   it('요청이 부르지 않으면 시연용 종류는 AI 목록에서 빠지고, 부르면 MOCK라고 적힘', () => {
     const g = describeGraph(aiCanvasProject())
     const kinds = (req: string) => firstBuildGraph(g, req).kinds as { kind: string; mock?: string }[]

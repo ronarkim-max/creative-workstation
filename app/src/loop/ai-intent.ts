@@ -172,7 +172,7 @@ export function checkIntent(p: Project, intent: { parts: IntentPart[]; alias: Re
     const w = part.with ? ref(part.with) : null
     if (!w || !series.get(w)?.length) return row(false, `함께 오를 값(with: ${part.with ?? '없음'})을 못 찾았어요`)
     const best = Math.min(...have.map((id) => correlation(series.get(id)!, series.get(w)!)))
-    return best >= FOLLOWS_MIN ? row(true, `${nodes[w]!.label}이(가) 오를 때 같이 올라요(상관 ${best.toFixed(2)})`, w) : row(false, `${nodes[w]!.label}과(와) 같이 오르내리지 않아요(상관 ${best.toFixed(2)} < ${FOLLOWS_MIN})`, w)
+    return best >= FOLLOWS_MIN ? row(true, `${nodes[w]!.label}이(가) 오를 때 같이 올라요(상관 ${best.toFixed(2)})`, w) : row(false, `${nodes[w]!.label}과(와) 같이 오르내리지 않아요(상관 ${best.toFixed(2)} < ${FOLLOWS_MIN})${best <= -FOLLOWS_MIN ? ' — 반대 방향으로 따라가요(부호·범위를 뒤집으면 같이 올라요)' : ''}`, w)
   })
 }
 
