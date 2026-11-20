@@ -14,7 +14,7 @@
   "e2e ai-first-build.spec.ts › AI-INTENT-01 시연용(MOCK) 노드로 답하면 넣지 않고 고쳐 묻고, 고친 답은 요청 대응표(확인됨)와 함께 띄움 · AI 목록에 시연용 종류가 없음",
   "e2e ai-first-scene.spec.ts › AI-FIRST-SCENE-01 장면 없이 만들게 하기 → 예제 사본이 AI 부르기 전에 열림 · MCP 줄에 Blender · 카드 실행 취소 → 빈 작품·사본 닫힘·시작 카드 다시",
   "e2e ai-first-scene.spec.ts › AI-FIRST-SCENE-01 짓기 카드가 떠 있는 동안 '저장하지 않은 작업' 복구 질문은 접힘 · 닫으면 다시",
-  "e2e ai-first-scene.spec.ts › AI-SHOW-BLEND-01 Blender 단계가 실패해도 미리 연 장면은 작품에 · 결과 화면 전체가 내장 Blender(MOCK 아님) · 조용하면 실제 렌더 · 작게",
+  "e2e ai-first-scene.spec.ts › AI-SHOW-BLEND-01 Blender 단계가 실패해도 미리 연 장면은 작품에 · 결과 화면 전체가 내장 Blender(MOCK 아님) · 누르면 실제 렌더 · 작게",
   "e2e ai-first-undo.spec.ts › 11-19 PC: 카드 실행 취소 = 정말 빈 작품(Pd MCP가 넣은 트랙까지) · 다시 만들게 하기에 저장 물음 없음 · 두 번째 짓기에 빈 Pd 트랙 안 생김",
   "e2e ai-loop.spec.ts › PK-12 AI가 꺼져 있으면 한 번만 부르고 멈춘 이유를 구조로 보임(자동 재시도 없음) · AI가 \"못 함\"으로 답하면 다시 묻지 않고 이유·능력 제안을 보임(가짜 모델)",
   "e2e ai-loop.spec.ts › PK-12 지어낸 포트 → 고칠 힌트(실제 입력 포트)가 다음 요청에 실리고, 결과에 안 닿는 법칙 → 이을 곳 힌트, 고친 답만 검토로(가짜 모델)",

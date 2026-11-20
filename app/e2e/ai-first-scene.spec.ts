@@ -80,7 +80,7 @@ test('AI-FIRST-SCENE-01 짓기 카드가 떠 있는 동안 \'저장하지 않은
   await expect.poll(async () => (await recovery.isVisible()) || (await page.getByRole('button', { name: '직전 작업', exact: true }).isVisible())).toBe(true)
 })
 
-test('AI-SHOW-BLEND-01 Blender 단계가 실패해도 미리 연 장면은 작품에 · 결과 화면 전체가 내장 Blender(MOCK 아님) · 조용하면 실제 렌더 · 작게', async ({ page }) => {
+test('AI-SHOW-BLEND-01 Blender 단계가 실패해도 미리 연 장면은 작품에 · 결과 화면 전체가 내장 Blender(MOCK 아님) · 누르면 실제 렌더 · 작게', async ({ page }) => {
   // 사용자 11-20 23:03 "클로드가 블렌더로 만든 거 안 떠 … 결과창에 그냥 그 MOCK만 떠": 전에는 Blender 단계가 장면을 가져간 뒤 실패하면 장면을 잃었고, 장면은 오른쪽 아래 작은 칸이었음
   const bad = { ...ANSWER, steps: [...ANSWER.steps, { blender: { edits: [{ op: 'mod-add', object: 'Tree', type: 'WAVE', name: 'GeometryNodes' }] } }] }
   await fake(page, bad)
@@ -98,7 +98,9 @@ test('AI-SHOW-BLEND-01 Blender 단계가 실패해도 미리 연 장면은 작�
   await expect(page.locator('.mock-badge')).toContainText('내장 Blender 실제 장면')
   await expect(page.locator('.mock-badge')).not.toContainText('MOCK')
   await card.getByRole('button', { name: '닫기' }).click()
-  await expect(stage).toHaveAttribute('data-blend-picture', 'render', { timeout: 15_000 }) // 메시가 4초 그대로면 실제 렌더 한 장
+  await expect(stage).toHaveAttribute('data-blend-picture', 'mesh') // 저절로 렌더하지 않음(실행기를 붙잡지 않게)
+  await stage.getByRole('button', { name: '렌더', exact: true }).click()
+  await expect(stage).toHaveAttribute('data-blend-picture', 'render', { timeout: 15_000 }) // 누르면 실제 렌더 한 장
   await expect(page.getByTestId('blend-picture-kind')).toContainText('실제 렌더')
   await page.screenshot({ path: 'test-results/ai-show-blend-big.png' })
   await stage.getByRole('button', { name: '메시 보기' }).click()
