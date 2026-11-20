@@ -109,3 +109,10 @@
 :root .object-rules li > button.link { justify-content: flex-start; text-align: left; }
 :root .workstation button.ask-ai { width: auto; min-width: 0; height: 20px; min-height: 20px; padding: 0 6px; font-family: var(--mono); font-size: 10px; color: var(--sig-cv); box-shadow: inset 0 0 0 1px var(--line-strong); background: transparent; }
 :root .workstation button.ask-ai:hover { background: var(--accent-soft); }
+
+/* PC 15판 실측(11-20 12:15): 노드 도구 줄의 ⓘ가 혼자 다음 줄로 · 위 도구가 두 줄 170px · 떠 있는 '음악'이 알림·TD 필름 띠에 가려짐 · 음악 위 막대 스크롤 막대가 굵음 */
+:root .editor-toolbar > .node-tools { flex-wrap: nowrap; }
+:root .editor-toolbar > .node-tools > * { flex: none; }
+:root .editor-toolbar > .skill-tools { flex-wrap: wrap; row-gap: 4px; }
+.music-open:not(.in-bar) { right: auto; left: 16px; bottom: 16px; }
+.music-bar { scrollbar-width: thin; }
