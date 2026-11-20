@@ -1,0 +1,103 @@
+﻿# UX-R5-02 원터치 설치(사용자 2026-11-20 15:29 "간단하게 원터치로 설치할 수 있는 설치 프로그램"):
+# 설치 프로그램(.exe, IExpress 자체 압축)을 두 번 누르면 이 스크립트가 돈다 — 관리자 권한·레지스트리 없음, 사용자 폴더에만 씀.
+#   1) %LOCALAPPDATA%\Programs\Renat Table 에 앱을 풂(예전 판이 있으면 바꿔 넣음 — 작업 파일·설정은 앱 폴더 밖에 있어 그대로)
+#   2) 앱 안 Blender: 예전 판에 있던 것을 옮기거나, 이 PC의 Blender ZIP을 찾거나, 공식 사이트에서 받아(약 425MB, 지문 확인) 넣음
+#   3) 바탕화면·시작 메뉴 바로가기(Renat Table · Renat Table 지우기) → 앱을 켬
+$ErrorActionPreference = 'Stop'
+$Src = $PSScriptRoot
+$Dest = Join-Path $env:LOCALAPPDATA 'Programs\Renat Table'
+$Cache = Join-Path $env:LOCALAPPDATA 'Renat Table\installer'
+New-Item -ItemType Directory -Force -Path $Cache | Out-Null
+$Log = Join-Path $Cache 'install.log'
+$Zip = Get-ChildItem -Path $Src -Filter 'Renat-Table-*-Windows.zip' | Select-Object -First 1
+
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+[System.Windows.Forms.Application]::EnableVisualStyles()
+$form = New-Object System.Windows.Forms.Form
+$form.Text = 'Renat Table 설치'; $form.Width = 460; $form.Height = 170; $form.StartPosition = 'CenterScreen'; $form.FormBorderStyle = 'FixedDialog'; $form.MaximizeBox = $false; $form.MinimizeBox = $false
+$form.Font = New-Object System.Drawing.Font('Segoe UI', 10)
+$label = New-Object System.Windows.Forms.Label; $label.Left = 18; $label.Top = 18; $label.Width = 410; $label.Height = 44; $label.Text = '준비 중…'
+$bar = New-Object System.Windows.Forms.ProgressBar; $bar.Left = 18; $bar.Top = 70; $bar.Width = 410; $bar.Height = 14; $bar.Style = 'Marquee'; $bar.MarqueeAnimationSpeed = 25
+$form.Controls.Add($label); $form.Controls.Add($bar); $form.Show(); [System.Windows.Forms.Application]::DoEvents()
+
+function Note($m) { $label.Text = $m; Add-Content -Path $Log -Value ("{0} {1}" -f (Get-Date -Format 'HH:mm:ss'), $m) -Encoding UTF8; [System.Windows.Forms.Application]::DoEvents() }
+function Wait-Proc($p) { while (-not $p.HasExited) { Start-Sleep -Milliseconds 150; [System.Windows.Forms.Application]::DoEvents() }; return $p.ExitCode }
+function Run-Ps($file, $argList) { Wait-Proc (Start-Process -FilePath 'powershell.exe' -ArgumentList (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$file`"") + $argList) -WindowStyle Hidden -PassThru) }
+
+try {
+  Note "설치 시작 · $($Zip.Name)"
+  if (-not $Zip) { throw '설치 파일 안에 앱 ZIP이 없어요' }
+  if (Get-Process -Name 'Renat Table' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($Dest) }) {
+    [System.Windows.Forms.MessageBox]::Show('설치된 Renat Table이 켜져 있어요. 저장하고 닫은 뒤 설치 프로그램을 다시 눌러 주세요.', 'Renat Table 설치') | Out-Null
+    Note '켜져 있는 앱 때문에 멈춤'; $form.Close(); exit 2
+  }
+
+  # 1) 풀기 — 임시 자리에 풀고 바꿔 넣음(중간에 끊겨도 예전 판이 반쯤 지워지지 않게)
+  Note '앱 푸는 중…'
+  $tmp = Join-Path $Cache 'unpack'
+  if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
+  $job = Start-Job -ScriptBlock { param($z, $t) Expand-Archive -Path $z -DestinationPath $t -Force } -ArgumentList $Zip.FullName, $tmp
+  while ($job.State -eq 'Running') { Start-Sleep -Milliseconds 150; [System.Windows.Forms.Application]::DoEvents() }
+  Receive-Job $job -ErrorAction Stop | Out-Null; Remove-Job $job
+  $newApp = Get-ChildItem -Path $tmp -Directory | Select-Object -First 1
+  if (-not (Test-Path (Join-Path $newApp.FullName 'Renat Table.exe'))) { throw '풀린 앱에 Renat Table.exe가 없어요' }
+
+  $oldBlender = Join-Path $Dest 'resources\blender'
+  $keptBlender = Join-Path $Cache 'blender-kept'
+  if ((Test-Path (Join-Path $oldBlender 'blender.exe')) -and -not (Test-Path $keptBlender)) { Note '예전 판의 앱 안 Blender를 옮겨 두는 중…'; Move-Item -Path $oldBlender -Destination $keptBlender }
+  if (Test-Path $Dest) { Remove-Item -Recurse -Force $Dest }
+  New-Item -ItemType Directory -Force -Path (Split-Path $Dest) | Out-Null
+  Move-Item -Path $newApp.FullName -Destination $Dest
+  Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+
+  # 2) 앱 안 Blender
+  $blenderDir = Join-Path $Dest 'resources\blender'
+  if (Test-Path (Join-Path $keptBlender 'blender.exe')) {
+    Note '앱 안 Blender 다시 넣는 중(예전 판 것)…'
+    Move-Item -Path $keptBlender -Destination $blenderDir
+  } else {
+    $name = 'blender-5.3.0-windows-x64.zip'
+    $cands = @((Join-Path $Src $name), (Join-Path $Cache $name), (Join-Path $env:USERPROFILE "Downloads\renat-blender\$name"), 'C:\Users\User\orca\workspaces\r4-kit\blend-20261118\blender-dl\blender-5.3.0-windows-x64.zip')
+    $bz = $cands | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $bz) {
+      Note 'Blender 받는 중(공식 사이트 · 약 425MB · 몇 분)…'
+      $code = Run-Ps (Join-Path $Dest 'integrations\blender-embed\fetch.ps1') @('-OutDir', "`"$Cache`"")
+      $bz = Join-Path $Cache $name
+      if ($code -ne 0 -or -not (Test-Path $bz)) { throw 'Blender를 받지 못했어요 — 인터넷 연결을 확인하고 설치 프로그램을 다시 눌러 주세요(앱은 Blender 없이도 켜져요)' }
+    }
+    Note '앱 안 Blender 넣는 중(1~2분)…'
+    $code = Run-Ps (Join-Path $Dest 'integrations\blender-embed\embed-local.ps1') @('-AppDir', "`"$Dest`"", '-BlenderZip', "`"$bz`"", '-License', "`"$(Join-Path $Src 'BLENDER_EMBED_LICENSE.md')`"", '-Log', "`"$Log`"")
+    if ($code -ne 0) { throw "Blender 넣기 실패(exit $code) — $Log" }
+  }
+
+  # 3) 바로가기 + 지우기
+  Note '바로가기 만드는 중…'
+  $un = Join-Path $Dest 'uninstall.ps1'
+  Set-Content -Path $un -Encoding UTF8 -Value @"
+# Renat Table 지우기 — 앱 폴더와 바로가기만 지움(작업 파일·설정은 그대로)
+Get-Process -Name 'Renat Table' -ErrorAction SilentlyContinue | Where-Object { `$_.Path -and `$_.Path.StartsWith('$Dest') } | Stop-Process
+Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Renat Table.lnk')
+Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path ([Environment]::GetFolderPath('Programs')) 'Renat Table')
+Set-Location `$env:TEMP; Remove-Item -Recurse -Force '$Dest'
+"@
+  $sh = New-Object -ComObject WScript.Shell
+  $exe = Join-Path $Dest 'Renat Table.exe'
+  $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Renat Table'
+  New-Item -ItemType Directory -Force -Path $menu | Out-Null
+  foreach ($p in @((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Renat Table.lnk'), (Join-Path $menu 'Renat Table.lnk'))) {
+    $l = $sh.CreateShortcut($p); $l.TargetPath = $exe; $l.WorkingDirectory = $Dest; $l.IconLocation = "$exe,0"; $l.Save()
+  }
+  $l = $sh.CreateShortcut((Join-Path $menu 'Renat Table 지우기.lnk')); $l.TargetPath = 'powershell.exe'; $l.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$un`""; $l.Save()
+
+  Note '설치 끝 — 앱을 켜요'
+  Start-Process -FilePath $exe -WorkingDirectory $Dest
+  Start-Sleep -Seconds 2
+  $form.Close()
+  exit 0
+} catch {
+  Note "설치 실패: $($_.Exception.Message)"
+  $bar.Style = 'Continuous'; $bar.Value = 0
+  [System.Windows.Forms.MessageBox]::Show("설치하지 못했어요.`n`n$($_.Exception.Message)`n`n기록: $Log", 'Renat Table 설치') | Out-Null
+  $form.Close()
+  exit 1
+}

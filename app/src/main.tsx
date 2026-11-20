@@ -10,6 +10,7 @@ import { MusicHost } from './app/music-host.tsx'
 import './app/theme.ts'
 import './app/theme-r5.css' // UX-R5-01: 맨 마지막(다른 모든 CSS 위)
 import './app/ux-r5.css'
+import './app/ux-r5b.css' // UX-R5-02 타일·작은 단추·⋯ 칸
 
 const rootElement = document.getElementById('root')
 if (!rootElement) {

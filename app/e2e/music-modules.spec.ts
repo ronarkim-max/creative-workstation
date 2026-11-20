@@ -6,6 +6,7 @@
 import { expect, test } from './fixtures.ts'
 import { savedProjectBytes } from './save.ts'
 import type { Page } from '@playwright/test'
+import { openMore } from './ui-helpers.ts'
 
 /** 지금 작품 음악을 앱 안 같은 엔진으로 1마디 그린 요약(소리 지문 · 음표 수) */
 const sig = (page: Page) => page.evaluate(() => {
@@ -109,6 +110,7 @@ test('센드·리턴(화면): 리턴에 딜레이 → 트랙 센드를 올리면
 test('예시 네 조합을 화면에서 넣고 재생할 수 있음(소리 남 · 놓침 0) · 실행 취소로 원래대로', async ({ page }) => {
   await start(page)
   for (const label of ['원샷 드럼 + FM 베이스', '폴리 화음 + 필터/LFO', '슬라이스 + 스텝 락', 'FM 퍼커션 + 딜레이/리버브 센드']) {
+    await openMore(page)
     await page.getByLabel('예시', { exact: true }).selectOption({ label })
     await page.getByRole('button', { name: /^예시(로 바꾸기| 넣기)$/ }).click()
     const s = await sig(page)

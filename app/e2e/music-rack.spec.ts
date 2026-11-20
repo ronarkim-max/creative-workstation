@@ -7,6 +7,7 @@
 import { expect, test } from './fixtures.ts'
 import { savedProjectBytes } from './save.ts'
 import type { Page } from '@playwright/test'
+import { openMore } from './ui-helpers.ts'
 
 type Cable = { id: string; from: { m: string; p: string }; to: { m: string; p: string }; atten?: number }
 type Rack = { modules: { id: string; type: string }[]; cables: Cable[] }
@@ -82,6 +83,7 @@ test('@realtime 랙 첫 경로: 스텝 → 랙 → 재생 → 케이블 옮기�
   // WAV
   await page.evaluate(`(() => { globalThis.__cwBlobs = []; const make = URL.createObjectURL.bind(URL); URL.createObjectURL = (b) => { globalThis.__cwBlobs.push(b); return make(b) }
     const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) return; return click.call(this) } })()`)
+  await openMore(page)
   await page.getByRole('button', { name: 'WAV 내보내기' }).click()
   await page.waitForFunction('globalThis.__cwBlobs.length >= 2')
   const wav = Buffer.from(await page.evaluate(`(async () => Array.from(new Uint8Array(await globalThis.__cwBlobs[0].arrayBuffer())))()`) as number[])
