@@ -401,9 +401,9 @@ ipcMain.handle('cw:blend-reset', (event) => { assertTrustedFrame(event); return 
 const attachStore = require('./ai-attach.cjs').createAttachStore({ dir: path.join(app.getPath('userData'), 'ai-attach'), fs, path, crypto: require('node:crypto'),
   pickFiles: async () => { const r = await dialog.showOpenDialog(mainWindow, { title: 'AI에게 보여 줄 파일 고르기(사본을 만들어요 — 원본은 그대로)', properties: ['openFile', 'multiSelections'] }); return r.canceled ? [] : r.filePaths; } });
 connections.setAttachStore(attachStore);
-ipcMain.handle('cw:attach-pick', (event) => { assertTrustedFrame(event); return attachStore.pick(); });
-ipcMain.handle('cw:attach-read', (event, payload) => { assertTrustedFrame(event); return attachStore.read(payload); });
-ipcMain.handle('cw:attach-derived', (event, payload) => { assertTrustedFrame(event); return attachStore.putDerived(payload); });
+ipcMain.handle('cw:attach-pick', (event) => { assertTrustedFrame(event); return Promise.resolve().then(() => attachStore.pick()); }); // 틀린 입력은 거절된 약속으로(던지지 않음)
+ipcMain.handle('cw:attach-read', (event, payload) => { assertTrustedFrame(event); return Promise.resolve().then(() => attachStore.read(payload)); }); // 틀린 입력은 거절된 약속으로(던지지 않음)
+ipcMain.handle('cw:attach-derived', (event, payload) => { assertTrustedFrame(event); return Promise.resolve().then(() => attachStore.putDerived(payload)); }); // 틀린 입력은 거절된 약속으로(던지지 않음)
 
 function createWindow() {
   mainWindow = new BrowserWindow({
