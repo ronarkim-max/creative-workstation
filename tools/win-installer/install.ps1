@@ -3,10 +3,10 @@
 #   1) %LOCALAPPDATA%\Programs\Renat Table 에 앱을 풂(예전 판이 있으면 바꿔 넣음 — 작업 파일·설정은 앱 폴더 밖에 있어 그대로)
 #   2) 앱 안 Blender: 예전 판에 있던 것을 옮기거나, 이 PC의 Blender ZIP을 찾거나, 공식 사이트에서 받아(약 425MB, 지문 확인) 넣음
 #   3) 바탕화면·시작 메뉴 바로가기(Renat Table · Renat Table 지우기) → 앱을 켬
+# 시험용 손잡이: -Dest <폴더> -Cache <폴더> -NoShortcuts -NoLaunch (설치 프로그램은 아무것도 넘기지 않음 = 보통 설치)
+param([string]$Dest = (Join-Path $env:LOCALAPPDATA 'Programs\Renat Table'), [string]$Cache = (Join-Path $env:LOCALAPPDATA 'Renat Table\installer'), [switch]$NoShortcuts, [switch]$NoLaunch)
 $ErrorActionPreference = 'Stop'
 $Src = $PSScriptRoot
-$Dest = Join-Path $env:LOCALAPPDATA 'Programs\Renat Table'
-$Cache = Join-Path $env:LOCALAPPDATA 'Renat Table\installer'
 New-Item -ItemType Directory -Force -Path $Cache | Out-Null
 $Log = Join-Path $Cache 'install.log'
 $Zip = Get-ChildItem -Path $Src -Filter 'Renat-Table-*-Windows.zip' | Select-Object -First 1
@@ -71,6 +71,7 @@ try {
   }
 
   # 3) 바로가기 + 지우기
+  if ($NoShortcuts) { Note '시험 설치 — 바로가기 건너뜀'; $form.Close(); exit 0 }
   Note '바로가기 만드는 중…'
   $un = Join-Path $Dest 'uninstall.ps1'
   Set-Content -Path $un -Encoding UTF8 -Value @"
@@ -90,7 +91,7 @@ Set-Location `$env:TEMP; Remove-Item -Recurse -Force '$Dest'
   $l = $sh.CreateShortcut((Join-Path $menu 'Renat Table 지우기.lnk')); $l.TargetPath = 'powershell.exe'; $l.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$un`""; $l.Save()
 
   Note '설치 끝 — 앱을 켜요'
-  Start-Process -FilePath $exe -WorkingDirectory $Dest
+  if (-not $NoLaunch) { Start-Process -FilePath $exe -WorkingDirectory $Dest }
   Start-Sleep -Seconds 2
   $form.Close()
   exit 0
