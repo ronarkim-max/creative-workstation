@@ -115,3 +115,8 @@
 :root .music-shell .music-bar button.mb-play svg { color: var(--bg); }
 /* 마스터 계량 글: 고정폭 글꼴엔 '−'(U+2212)가 없어 네모로 보였음 → 본문 글꼴 숫자 */
 .music-shell .music-meter { font-family: var(--ui); font-variant-numeric: tabular-nums; font-size: 11px; color: var(--muted); white-space: nowrap; }
+
+/* PC 17판 실측(11-20 18:31): 글이 두 줄인 단추(작품 목록 'Blender 장면 · …blend')가 24px 높이에 갇혀 아래 줄과 겹침 · 트랙 머리 '+ rack'이 두 줄로 꺾임 */
+:root .workstation button:where(:not(.resize-edge, .dock-size, .free-panel-resize, .react-flow__controls-button, .icon-button, .seq-step, .step-cell)) { height: auto; }
+:root .workstation .node-outline button { white-space: normal; text-align: left; padding: 4px 10px; line-height: 1.35; }
+.music-shell .seq-head-tools > button.seq-engine { white-space: nowrap; }
