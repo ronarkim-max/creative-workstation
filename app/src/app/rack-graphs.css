@@ -1,0 +1,74 @@
+/* UX-R5-01 랙 5차 판(사용자 승인 11-20 09:06): Chassis식 — 얇은 회색 테두리 판, 소문자 이름, 모듈마다 그래프 화면, 신호 색 단자·케이블 */
+
+/* ---------- 랙 판 ---------- */
+.rack-shell { background: var(--bg); }
+.rack-bar { background: var(--surface); border-bottom: 1px solid var(--edge); }
+.rack-row { background: var(--bg); border: 0; border-top: 1px solid var(--edge); border-radius: 0; gap: 4px; padding: 24px 4px 6px; }
+.rack-row::before { font-family: var(--mono); font-size: 10.5px; color: var(--faint); text-transform: lowercase; }
+.rack-panel { background: var(--surface); border: 1px solid var(--edge); border-radius: 2px; box-shadow: none; }
+.rack-panel-head { flex-direction: row; align-items: baseline; gap: 6px; padding: 6px 8px 4px; border-bottom: 0; }
+.rack-panel-head strong { font-size: 13px; font-weight: 650; letter-spacing: -.005em; text-transform: lowercase; }
+.rack-panel-head small { font-family: var(--mono); font-size: 9.5px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rack-panel-tools { padding: 0 6px 4px; gap: 3px; opacity: .55; transition: opacity 90ms linear; }
+.rack-panel:hover .rack-panel-tools, .rack-panel:focus-within .rack-panel-tools { opacity: 1; }
+.rack-panel-tools button, .rack-panel-tools label { font-family: var(--mono); font-size: 9.5px !important; min-height: 18px !important; height: 18px; }
+.rack-cell { background: var(--raised); border-color: var(--grid); border-radius: 2px; }
+.rack-jacks { background: var(--surface); border-top: 1px solid var(--grid); padding: 5px 4px 4px; }
+.rack-jack-row[data-side=out] { border-top: 1px dashed var(--grid); }
+.rack-jack { width: 18px; height: 18px; border-width: 2.5px; background: var(--surface); color: var(--muted); font-size: 9px; }
+.rack-jack[data-side=out] { background: var(--raised-2); }
+.rack-jack[data-want] { box-shadow: 0 0 0 3px var(--accent-soft); }
+.rack-jack-label { font-family: var(--mono); font-size: 9px; color: var(--muted); background: var(--surface); }
+.rack-foot { background: var(--surface); border-top: 1px solid var(--edge); align-items: flex-start; }
+.rack-menu { background: var(--material); border: 0; box-shadow: var(--shadow-float); }
+.rack-menu li[aria-selected=true] { background: var(--accent-soft); }
+.rack-coupe canvas, .rack-tresse { background: var(--screen); }
+
+/* ---------- 그래프 화면 ---------- */
+.rack-screen { margin: 2px 6px 4px; border-radius: 3px; background: var(--screen); box-shadow: inset 0 0 0 1px var(--grid); overflow: hidden; }
+.rack-screen > .rg { display: block; width: 100%; height: auto; }
+.rg-filter { cursor: crosshair; touch-action: none; aspect-ratio: 220 / 96; }
+.rg-adsr { aspect-ratio: 220 / 90; }
+.rg-ton { aspect-ratio: 220 / 44; }
+.rg-fracas { aspect-ratio: 260 / 70; }
+.rg-out { display: flex; align-items: flex-end; gap: 4px; padding: 6px 8px; }
+.rg-out small { font-family: var(--mono); font-size: 9px; color: var(--faint); }
+
+.rg { overflow: visible; }
+.rg-grid path { stroke: var(--grid); stroke-width: .6; vector-effect: non-scaling-stroke; }
+.rg-major { stroke: var(--edge); stroke-width: .8; vector-effect: non-scaling-stroke; }
+.rg-zero, .rg-guide { stroke: var(--edge); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.rg-guide { stroke-dasharray: 2 2; }
+.rg-target { stroke: var(--sig-gate); stroke-width: .8; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; }
+.rg-line { fill: none; stroke-width: 1.6; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.rg-ghost { fill: none; stroke: var(--faint); stroke-width: 1; stroke-dasharray: 3 2; opacity: .6; vector-effect: non-scaling-stroke; }
+.rg-fill { stroke: none; opacity: .16; }
+.rg-band { fill: var(--sig-cv); opacity: .07; }
+.rg-seg { fill: var(--sig-pitch); opacity: .05; }
+.rg-seg[data-i="0"], .rg-seg[data-i="3"] { opacity: .09; }
+.rg-handle { fill: var(--surface); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.rg-halo { opacity: .14; }
+.rg-tick { font-family: var(--mono); font-size: 7px; fill: var(--faint); }
+.rg-tick.rg-strong { fill: var(--text); font-size: 7.5px; }
+[data-sig=audio].rg-line, [data-sig=audio].rg-handle { stroke: var(--sig-audio); } [data-sig=audio].rg-fill, [data-sig=audio].rg-halo { fill: var(--sig-audio); }
+[data-sig=cv].rg-line, [data-sig=cv].rg-handle { stroke: var(--sig-cv); } [data-sig=cv].rg-fill, [data-sig=cv].rg-halo { fill: var(--sig-cv); }
+[data-sig=pitch].rg-line, [data-sig=pitch].rg-handle { stroke: var(--sig-pitch); } [data-sig=pitch].rg-fill, [data-sig=pitch].rg-halo { fill: var(--sig-pitch); }
+.rg-line[data-age="1"] { opacity: .32; stroke-width: 1; } .rg-line[data-age="2"] { opacity: .18; stroke-width: 1; } .rg-line[data-age="3"] { opacity: .1; stroke-width: 1; }
+
+/* 미터 */
+.rg-meter .rg-seg-m { fill: var(--sig-audio); opacity: .12; }
+.rg-meter .rg-seg-m[data-zone=warm] { fill: var(--sig-gate); }
+.rg-meter .rg-seg-m[data-zone=hot] { fill: var(--sig-hot); }
+.rg-meter .rg-seg-m[data-on] { opacity: 1; }
+.rg-meter .rg-hold { fill: var(--text); }
+.rg-meter .rg-clip { fill: var(--sig-hot); opacity: .18; }
+.rg-meter .rg-clip[data-on] { opacity: 1; }
+
+/* 스코프(랙 아래) */
+.rg-scope { flex-direction: column; align-items: flex-start !important; gap: 4px !important; padding: 8px 10px !important; background: var(--screen) !important; box-shadow: inset 0 0 0 1px var(--grid); border-radius: 3px; }
+.rg-scope small { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+
+/* 음악 보기의 마스터·트랙 미터 */
+.music-meter-row { display: inline-flex; align-items: center; gap: 6px; }
+.rg-lufs { display: block; background: var(--screen); box-shadow: inset 0 0 0 1px var(--grid); border-radius: 2px; }
+.seq-meter { display: inline-flex; margin-left: 2px; }

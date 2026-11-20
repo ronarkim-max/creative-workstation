@@ -40,6 +40,7 @@ import { defaultRack } from '../model/music-rack.ts'
 import './music.css'
 import './ui-v3.css'
 import { ArrowDown, ArrowUp, Copy, FlipHorizontal2, Trash2 } from 'lucide-react'
+import { MasterGraph, TrackMeter } from './rack-graphs.tsx'
 
 export interface Sel { track: string; idx: number[]; anchor: number }
 
@@ -214,7 +215,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
         <div className="mb-group mb-monitor" role="group" aria-label="모니터 묶음">
         <label title="듣기 볼륨(작품에 저장 안 됨)">Vol <input type="range" aria-label="음악 볼륨" min={0} max={0.5} step={0.01} value={musicTransport.vol} onChange={(e) => musicTransport.setVolume(Number(e.target.value))} /></label>
         <span className="music-status" aria-live="polite">{transport === 'playing' ? '재생 중' : transport === 'failed' ? '소리를 못 켬' : '멈춤'}{report ? ` · 보이스 ${report.voices} · 놓침 ${report.missed}${report.clipped ? ` · 클립 ${report.clipped}` : ''}` : ''}</span>
-        {report?.master && <span className="music-meter" aria-label="마스터 계량" title="단기 LUFS(3초) · 최근 트루피크(4배 보간) · 리미터 이득 — BS.1770 원문 대조 전 근사">LUFS {fmtDb(report.master.lufsS)} · TP {fmtDb(report.master.tpDb)}{report.master.grDb < -0.05 ? ` · GR ${fmtDb(report.master.grDb)}` : ''}</span>}
+        <MasterGraph />{report?.master && <span className="music-meter" aria-label="마스터 계량" title="단기 LUFS(3초) · 최근 트루피크(4배 보간) · 리미터 이득 — BS.1770 원문 대조 전 근사">LUFS {fmtDb(report.master.lufsS)} · TP {fmtDb(report.master.tpDb)}{report.master.grDb < -0.05 ? ` · GR ${fmtDb(report.master.grDb)}` : ''}</span>}
         </div>
         <button className="music-close" onClick={onClose} aria-label="음악 편집 닫기">닫기</button>
       </div>
@@ -233,6 +234,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
                 <input className="music-name" aria-label={`트랙 ${ti + 1} 이름`} value={t.name} maxLength={80} onChange={(e) => apply((m) => updateTrack(m, t.id, { name: e.target.value }), '트랙 이름')} />
                 <button className="seq-ms" aria-pressed={t.mute} aria-label={`${t.name} 뮤트`} onClick={() => apply((m) => updateTrack(m, t.id, { mute: !t.mute }), `뮤트 · ${t.name}`)}>M</button>
                 <button className="seq-ms" data-kind="solo" aria-pressed={t.solo} aria-label={`${t.name} 솔로`} onClick={() => apply((m) => updateTrack(m, t.id, { solo: !t.solo }), `솔로 · ${t.name}`)}>S</button>
+                <span className="seq-meter"><TrackMeter trackId={t.id} h={24} label={t.name} /></span>
               </div>
               <div className="seq-head-meta">
                 <SeqKindPick api={api} track={t} />
