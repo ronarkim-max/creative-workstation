@@ -34,7 +34,7 @@ export function delayFixOps(project: Project, edgeId: EdgeId, newId: string): Op
   if (!from || !to || from.domain !== to.domain || Object.hasOwn(c.nodes, newId)) return null
   const domain = from.domain
   const node: GraphNode = {
-    id: newId, kind: 'delay', label: 'Delay (고리 풀기)', mock: true,
+    id: newId, kind: 'delay', label: 'Delay (고리 풀기)', mock: false,
     ports: [{ id: 'in', label: 'In', direction: 'in', domain, accepts: 'single' }, { id: 'out', label: 'Out', direction: 'out', domain }],
     params: [], feedthrough: [], delay: { amount: 1, unit: DELAY_UNIT_BY_DOMAIN[domain] },
   }

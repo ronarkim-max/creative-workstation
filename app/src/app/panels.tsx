@@ -31,7 +31,7 @@ import { aiName, ga, setAIModel, useAIName } from './ai-name.ts'
 import { aiBuild } from './ai-build-progress.ts' // AI-BUILD-SHOW-01: 첫 짓기 진행·멈추기·바로 띄우기
 import { AIBuildOverlay } from './ai-build-overlay.tsx'
 import { buildAILabel, firstBuildApply } from './ai-first-build.ts'
-import { firstBuildGraph, intentInstruction, intentObserver, intentParse, requestAllowsMock } from '../loop/ai-intent.ts'
+import { firstBuildGraph, intentInstruction, intentObserver, intentParse } from '../loop/ai-intent.ts'
 import { xReadyNow } from './ai-xbuild-run.ts'
 import { dropFirstScene, ensureFirstScene } from './ai-first-scene.ts'
 import { attachments } from './ai-attach.ts'
@@ -158,9 +158,9 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
       if (first && att.length) { aiBuild.step({ phase: 'attach' }); await attachments.settle() }
       if (first) { const fs = await ensureFirstScene(); aiBuild.setScene(fs.text); aiBuild.step({ phase: 'asking' }) }
       const req = buildRequest(base, evidence, worldNow(), webglCompiler(), focus, first ? xReadyNow() : undefined, first?.request), fitNote = fitLine(req.fit)
-      // AI-INTENT-01(사용자 11-18 22:57 "그냥 MOCK를 띄우잖아"): 첫 짓기 — 시연용 노드 빼고, 요청 부분 → 노드 대응표를 받아 돌려 보고 확인
-      const graph = first ? firstBuildGraph(req.graph, first.request) : req.graph, ask = first ? `${text}\n${intentInstruction(requestAllowsMock(first.request))}${req.must ? `\n${req.must}` : ''}${att.length ? `\n${attachments.line()}` : ''}` : text
-      const parse = first ? intentParse(req.parse, first.request) : req.parse, observe = first ? intentObserver(base, req.observe, (rows) => aiBuild.setRows(rows)) : req.observe
+      // AI-INTENT-01(사용자 11-18 22:57): 첫 짓기 — 요청 부분 → 노드 대응표를 받아 돌려 보고 확인(MOCK-REMOVE-01: 시연용 종류는 목록에서 없어짐)
+      const graph = first ? firstBuildGraph(req.graph) : req.graph, ask = first ? `${text}\n${intentInstruction()}${req.must ? `\n${req.must}` : ''}${att.length ? `\n${attachments.line()}` : ''}` : text
+      const parse = first ? intentParse(req.parse) : req.parse, observe = first ? intentObserver(base, req.observe, (rows) => aiBuild.setRows(rows)) : req.observe
       if (fitNote) evidenceNote += `\n(${fitNote})`
       let model: string | null = null, boundary: AIBoundary | null = null
       const t0 = Date.now()

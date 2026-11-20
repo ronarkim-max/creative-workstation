@@ -146,7 +146,7 @@ test('R2 원리 재사용: Blender 드라이버 원리를 작품에 넣고 도�
   await editor.getByLabel('입력 포트').selectOption('node-audio-fm/mod')
   await editor.getByRole('checkbox', { name: '기존 연결 교체' }).check()
   await editor.getByRole('button', { name: '연결', exact: true }).click()
-  await expect(page.locator('.edge-list')).toContainText(/Blender 원리.*→ Audio FM \(Mock\)/) // 소리의 변조 입력이 이제 그 원리에서 옴(전의 연결은 교체)
+  await expect(page.locator('.edge-list')).toContainText(/Blender 원리.*→ Audio FM/) // 소리의 변조 입력이 이제 그 원리에서 옴(전의 연결은 교체)
   await page.getByRole('button', { name: '결과', exact: true }).click()
   await page.getByRole('region', { name: '결과 전용 화면' }).hover(); await page.getByRole('button', { name: '소리 켜기' }).click()
   const meter = page.getByTestId('audio-plug-meter')

@@ -47,9 +47,9 @@ export function captureFidelity(rec: Pick<CaptureRecord, 't' | 'gaps' | 'truncat
   if (sn.record.length) lines.push(`바깥 입력: ${sn.record.join(', ')}의 들어온 값은 이 기록에 없음 — 다시 돌리면 다른 값`)
   if (sn.undeclared) lines.push(`effect 선언이 없는 노드 ${sn.undeclared}개 — 비결정일 수 있음`)
   const deterministic = structureSame === true && rec.gaps.length === 0 && !sn.state.length && !sn.record.length && !sn.undeclared
-  lines.push(deterministic ? '다시 돌리기: 우리 MOCK 결과는 같은 seed·시각이면 같게 움직여요(결정적 재생)' : '다시 돌리기: 근사 — 잡은 모습과 다를 수 있어요')
+  lines.push(deterministic ? '다시 돌리기: 앱 그림은 같은 seed·시각이면 같게 움직여요(결정적 재생)' : '다시 돌리기: 근사 — 잡은 모습과 다를 수 있어요')
   lines.push(NOT_RESTORED)
-  return { level: deterministic ? 'deterministic-mock' : 'approximate', short: deterministic ? '결정적 재생(MOCK)' : '근사 재생', lines }
+  return { level: deterministic ? 'deterministic-mock' : 'approximate', short: deterministic ? '결정적 재생' : '근사 재생', lines }
 }
 
 /** 외부 프로그램 순간(TD·Blender 구조 기록)에서 다시: 값만 옮긴다. */

@@ -119,18 +119,18 @@ test('AI-BUILD-SHOW-01 멈추기(검사 통과한 답이 있음): 한 색 그림
 })
 
 test('AI-INTENT-01 시연용(MOCK) 노드로 답하면 넣지 않고 고쳐 묻고, 고친 답은 요청 대응표(확인됨)와 함께 띄움 · AI 목록에 시연용 종류가 없음', async ({ page }) => {
-  const MOCKY = { summary: 'mock', steps: [{ add: 'source', as: 'noise' }, { add: 'expr-picture', as: 'pic', label: 'e2e mock 그림', code: 'x * v' }, { connect: { from: '$noise.out', to: '$pic.in' } }, { connect: { from: '$pic.out', to: 'node-result.image', replace: true } }],
+  const MOCKY = { summary: 'mock', steps: [{ add: 'visual', as: 'noise' }, { add: 'expr-picture', as: 'pic', label: 'e2e mock 그림', code: 'x * v' }, { connect: { from: '$noise.out', to: '$pic.in' } }, { connect: { from: '$pic.out', to: 'node-result.image', replace: true } }],
     intent: [{ part: '숨 쉬는 빛', by: ['$pic'], behaves: 'changes' }] }
   await fakeBridge(page, [MOCKY, GOOD])
   await ask(page, '숨 쉬는 빛과 낮은 소리')
   const card = page.getByRole('region', { name: 'AI 짓기' })
   const sent = await page.evaluate(() => (globalThis as unknown as { __asks: { instruction: string; graph: { kinds: { kind: string }[] } }[] }).__asks[0]!)
-  expect(sent.graph.kinds.map((k) => k.kind)).not.toEqual(expect.arrayContaining(['source']))
+  expect(sent.graph.kinds.map((k) => k.kind)).not.toEqual(expect.arrayContaining(['visual'])) // MOCK-REMOVE-01: 예전 시연용 궤도 입자 종류는 목록에서 없어짐
   expect(sent.instruction).toMatch(/"intent"/)
   await release(page)
   await expect(card.getByTestId('ai-build-step')).toContainText('2번째 시도 · 문제를 알려 주고 다시 묻는 중')
   const second = await page.evaluate(() => (globalThis as unknown as { __asks: { feedback: string | null }[] }).__asks[1]!.feedback)
-  expect(second).toMatch(/mock-node/)
+  expect(second).toMatch(/unknown-kind/)
   await release(page)
   await expect(card).toContainText('Claude가 지은 작품을 화면에 띄웠어요')
   const table = card.getByTestId('ai-build-intent')

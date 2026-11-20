@@ -167,6 +167,7 @@ describe('PK-04 공통 실행 계약', () => {
     c.nodes['odd-audio'] = odd; c.nodeOrder.push('odd-audio')
     // 결과에 안 닿는 식 노드
     const lone = exprNode('lone', 'x * 2'); c.nodes.lone = lone; c.nodeOrder.push('lone')
+    c.nodes['node-mapper']!.mock = true // 예전 파일의 MOCK 표시(MOCK-REMOVE-01 뒤 새 작품에는 없음 — 읽은 옛 파일의 규칙은 그대로 시험)
     const k = executionContract(p), at = (id: string) => k.nodes.find((n) => n.nodeId === id)!
     expect(at('odd-audio')).toMatchObject({ canRun: false, runs: false, evidence: 'UNAVAILABLE' })
     expect(k.issues.some((i) => i.code === 'app-cannot-run' && i.nodeIds.includes('odd-audio'))).toBe(true)

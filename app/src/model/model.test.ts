@@ -41,8 +41,8 @@ describe('seed 작품 (UI-001-T02, T03-1)', () => {
     expect(p.composition.nodeOrder.map((id) => node(p, id).label)).toEqual([
       'Sensor/Noise',
       'Mapper',
-      'Audio FM (Mock)',
-      'Particle Motion (Mock)',
+      'Audio FM',
+      'Particle Motion',
       'Result',
     ])
     expect(p.composition.edgeOrder).toHaveLength(5)
@@ -58,8 +58,8 @@ describe('seed 작품 (UI-001-T02, T03-1)', () => {
     expect(validateProject(p)).toEqual([])
   })
 
-  it('모든 노드가 mock으로 표시된다(실제 센서·DSP 없음)', () => {
-    expect(Object.values(createSeedProject().composition.nodes).every((n) => n.mock)).toBe(true)
+  it('MOCK-REMOVE-01: 어떤 노드도 mock으로 표시되지 않는다(모두 연결대로 실제 계산)', () => {
+    expect(Object.values(createSeedProject().composition.nodes).some((n) => n.mock)).toBe(false)
   })
 
   it('ID가 안정적이다: 재생성·JSON 왕복 후에도 동일', () => {

@@ -250,7 +250,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
       <Sparkline values={hover.item.preview} width={240} height={64} label="잡은 구간의 움직임 속도" />
       <dl><dt>길이</dt><dd>{hover.item.seconds.toFixed(1)}초{hover.item.record.truncated ? ' (기록이 짧아 일부만)' : ''}{gapText(hover.item.record.gaps)}</dd><dt>멈칫</dt><dd>{hover.item.traits.hesitations}회</dd><dt>불규칙성</dt><dd>{hover.item.traits.irregularity.toFixed(2)}</dd><dt>매체</dt><dd>{hover.item.media.join(', ')}</dd>{hover.item.record.gaps.length > 0 && <><dt>기록 손실</dt><dd>{hover.item.record.gaps.length}곳</dd></>}</dl>
       <ul className="fidelity-lines" aria-label="이 기록이 얼마나 정확한지">{captureFidelity(hover.item.record).lines.map((l) => <li key={l}>{l}</li>)}</ul>
-      <small className="muted">그때 구조 포함 · MOCK 기록</small>
+      <small className="muted">그때 구조 포함 · 앱 그림 기록</small>
     </div>}
     {bench && bench.object && <FragmentBench key={bench.id} item={bench} onClose={() => setBench(null)} {...(onPasteFragment ? { onPaste: (e: FragmentEdits) => onPasteFragment(bench, e) } : {})} {...(project ? { project } : {})} recorder={recorder ?? null} {...(onAssembleFragment ? { onAssemble: (e: FragmentEdits, c: AssemblyChoice) => onAssembleFragment(bench, e, c) } : {})} />}
     {invent && <section className="library-invent" aria-label="다른 원리 후보" data-testid="invent-panel">

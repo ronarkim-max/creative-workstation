@@ -1,6 +1,12 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## MOCK-REMOVE-01 — 화면에서 MOCK 전부 지우기 (11-20 밤 · `claude/mock-rm` → `claude/ui-r5`)
+- 사용자 23:26 "아예 우리 프로그램에서 MOCK를 삭제시켜" · 범위 답 "화면에서 전부 지우기 (권장)". 결정 절: DECISIONS_CURRENT 같은 이름.
+- 한 것: 궤도 입자를 연결대로(`loop/orbit.ts` — force 입력 = controlAt) · plan 실행자 orbit · mock 표시·'(Mock)' 이름·MOCK 글자 제거(배지·결과 글·Inspector·구조 판정·신호·기록·매뉴얼) · 노드 목록에서 시연용 궤도 입자 종류 뺌 · AI 첫 짓기의 시연용 거르기 규칙 정리(이제 목록에 없음 → 쓰면 모르는 종류로 고쳐 물음).
+- 시험: 뜻이 바뀐 시험을 새 뜻으로(끊으면 안 읽음 · Mock 글자 없음 · 빠르기 = 0.25 + 1.5×force) · 고정 fixture W1은 mock 칸 3줄만 바뀌어 다시 만듦.
+- Philosophy fit: 정직한 추출(이름으로 읽던 가짜 길 제거 — 그림도 연결대로) · 줄인 것: 새 작품에 궤도 입자 더하기(실제 입자로 대신).
+
 ## AI-SHOW-BLEND-01 · AI-DEEP-01 · AI-ATTACH-01 — 첫 짓기: Blender가 결과 화면에 · 깊고 길게 · 파일 붙이기 (11-20 밤 · `claude/ui-r5`)
 - 사용자 23:03 "클로드가 블렌더로 만든 거 안 떠 … MOCK만 떠" · "깊게 생각해가지고" · "사진이나 영상 같은 거를 따로 첨부해가지고". 결정 절: DECISIONS_CURRENT 같은 이름.
 - 고친 것: 결과 화면 전체 = 내장 Blender(실제 평가 메시 → 조용하면 실제 렌더) · 배지 '내장 Blender 실제 장면' · Blender 단계 실패 때 장면을 잃던 결함(`giveBackFirstScene`).

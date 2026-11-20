@@ -2,8 +2,8 @@ import { useSyncExternalStore } from 'react'
 import { SIGNAL_CHANNELS, SIGNAL_ORDER, type MotionStreamer, type StreamStatus } from '../loop/stream.ts'
 
 /** UI-REDESIGN-01: 보이는 이름은 짧게(전체 이름은 접근 이름·툴팁). MOCK는 배지로 남김(정직한 표시) */
-const SHORT: Record<string, { name: string; mock?: boolean }> = {
-  motion: { name: 'Motion' }, wind: { name: 'Wind', mock: true }, particles: { name: 'Particles' }, fm: { name: 'FM' },
+const SHORT: Record<string, { name: string }> = {
+  motion: { name: 'Motion' }, wind: { name: 'Wind' }, particles: { name: 'Particles' }, fm: { name: 'FM' },
   hesitate: { name: 'Hesitate' }, sound: { name: 'Sound' }, swarm: { name: 'Swarm' }, surface: { name: 'Surface' },
 }
 
@@ -39,7 +39,7 @@ function ChannelPicker({ streamer }: { streamer: MotionStreamer }) {
     {SIGNAL_ORDER.map((c) => <label key={c} className="stream-chip" title={`${SIGNAL_CHANNELS[c].label} · ${SIGNAL_CHANNELS[c].address}`}>
       <input type="checkbox" aria-label={`${SIGNAL_CHANNELS[c].label} ${SIGNAL_CHANNELS[c].address}`} checked={channels.includes(c)} disabled={channels.length === 1 && channels[0] === c}
         onChange={(e) => streamer.setChannels(e.target.checked ? [...channels, c] : channels.filter((x) => x !== c))} />
-      {SHORT[c]?.name ?? SIGNAL_CHANNELS[c].label}{SHORT[c]?.mock && <span className="badge-mock">MOCK</span>}
+      {SHORT[c]?.name ?? SIGNAL_CHANNELS[c].label}
     </label>)}
   </fieldset>
 }

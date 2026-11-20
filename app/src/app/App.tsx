@@ -124,7 +124,7 @@ import { MAX_CONTROLS, controlValue, rebind, type GestureControl } from '../loop
 import { ControlBar } from './control-bar.tsx'
 import { SkillTools } from './skill-tools.tsx'
 import { describeSelection, emptySelection, mergeSelection, parseSpokenSelection, selectionSize, type ObjectSelection } from '../loop/object.ts'
-import { deriveMock } from './view.ts'
+import { deriveOrbit } from './view.ts'
 import { BlenderPickPanel, ObjectPanel, SpeakPick, TdPickPanel } from './object-ui.tsx'
 import { blenderPickAt, blenderPickResult, blenderPickUnknown, type BlenderPickResult } from '../loop/blender-pick.ts'
 import { replyFromTdPick, tdPickCommand, type TdSelection } from '../loop/td-pick.ts'
@@ -312,7 +312,7 @@ function WorkspaceApp() {
   // TD 구조에 from_blender가 있고 Blender 그림이 오며 "Blender 화면을 TD 안으로"가 켜져 있으면 그렇다고 말한다.
   const tdHasBlender = frontPicture === 'td' && !mixing && links.blenderToTd && livePictures.blender && !!tdStructure?.structure.ops.some((o) => o.name === 'from_blender')
   const speak = (text: string) => {
-    const doc = store.getSnapshot().document, sel = parseSpokenSelection(text, deriveMock(doc).count, doc)
+    const doc = store.getSnapshot().document, sel = parseSpokenSelection(text, deriveOrbit(doc).count, doc)
     if (!sel || !selectionSize(sel)) return false
     setObjSel(sel); notify(`골랐어요 · ${describeSelection(sel)} (규칙 기반 · 실제 AI 아님)`); return true
   }
@@ -703,7 +703,7 @@ function WorkspaceApp() {
     ...(['ring', 'bar'] as const).map((k) => ({ id: `knob-${k}`, group: '설정', label: `숫자 조절 모양 · ${KNOB_STYLE_LABEL[k]}${knobNow === k ? ' (지금)' : ''}`, icon: icon(SlidersHorizontal), keywords: ['노브', 'knob', '슬라이더', '막대'], run: () => knobStyle.set(k) })),
   ]
   const viewHint = 'Alt+1/2/3 보기 · 보기 영역에서 Tab 전환 · Undo는 작품만 복원'
-  const truthBadge = `${mixing ? `${PICTURE_NAMES[mix.top === 'td' ? 'blender' : 'td']} + ${PICTURE_NAMES[mix.top]} 겹친 실제 화면` : frontPicture ? `${PICTURE_NAMES[frontPicture]} 실제 화면${tdHasBlender ? '(Blender 화면이 TD 안에서 합쳐짐)' : ''}` : ownPicture === '임시 MOCK' ? 'MOCK 미리보기' : ownPicture} · ${window.creativeConnections ? '로컬 AI·외부 연결 사용 가능' : '브라우저 조작 시험'}`
+  const truthBadge = `${mixing ? `${PICTURE_NAMES[mix.top === 'td' ? 'blender' : 'td']} + ${PICTURE_NAMES[mix.top]} 겹친 실제 화면` : frontPicture ? `${PICTURE_NAMES[frontPicture]} 실제 화면${tdHasBlender ? '(Blender 화면이 TD 안에서 합쳐짐)' : ''}` : ownPicture} · ${window.creativeConnections ? '로컬 AI·외부 연결 사용 가능' : '브라우저 조작 시험'}`
   return <MotionConfig reducedMotion="user"><main className="workstation" data-view={shownView} data-started={started ? 'true' : 'false'} data-chrome={chromeShown ? 'on' : 'off'}><MicBadge /><header className="workspace-toolbar">
     <div className="toolbar-left"><div className="brand"><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span><div className="brand-text"><h1>Renat Table</h1><span className="muted">르네트 테이블 · 다매체 창작 프로토타입</span></div></div>
     <div className="toolbar-status">{shownView === 'result' && started && <button className="keep-tools" aria-pressed={keepChrome} onClick={() => setKeepChrome(!keepChrome)} title="결과 화면에서 가만히 있으면 도구가 사라져요. 켜면 계속 보여요.">도구 계속 보이기</button>}

@@ -46,5 +46,5 @@ export function generationText(g: ReturnType<typeof generationProof>): string {
   const yn = (b: boolean | null) => (b === null ? '—' : b ? '예' : '아니오')
   return [`노드 ${g.rows.length}개 · 규칙 ${g.counts.rule} · 기록 재생 ${g.counts.replay} · 바깥 값 ${g.counts.external} · 결과 ${g.counts.sink}`,
     `다른 작품에서 옮겨 온 노드 ${g.transplanted}개(그중 기록 재생 ${g.transplantedReplay}개)`,
-    ...g.rows.map((r) => `  ${r.nodeId} "${r.label}" — ${r.detail}${r.mock ? ' · MOCK 표시' : ''} · 바퀴마다 계산 ${yn(r.runs)} · 결과에 닿음 ${yn(r.used)}${r.lineage ? ` · 옮겨 옴 ${r.lineage}` : ''}`)].join('\n')
+    ...g.rows.map((r) => `  ${r.nodeId} "${r.label}" — ${r.detail} · 바퀴마다 계산 ${yn(r.runs)} · 결과에 닿음 ${yn(r.used)}${r.lineage ? ` · 옮겨 옴 ${r.lineage}` : ''}`)].join('\n')
 }

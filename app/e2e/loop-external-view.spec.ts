@@ -25,7 +25,7 @@ test('TouchDesigner 실제 화면: 프레임이 오는 동안 MOCK을 덮고, MO
   await page.reload(); await recordedAtLeast(page, 0.8)
   const mock = page.getByTestId('clean-result-canvas'), picture = page.getByTestId('td-picture')
   await expect(status).toHaveAttribute('data-status', 'waiting')
-  await expect(status).toContainText('지금 보이는 건 임시 MOCK')
+  await expect(status).toContainText('지금 보이는 건 앱 그림(궤도 입자 · 연결대로)')
   // 11-19 PC: 오른쪽 위는 짧은 칩 하나 — 긴 이유는 칩을 눌러야 펼침(글은 남아 있음)
   const chip = status.getByTestId('td-picture-chip')
   await expect(chip).toHaveText('TD … 기다림')
@@ -55,7 +55,7 @@ test('TouchDesigner 실제 화면: 프레임이 오는 동안 MOCK을 덮고, MO
   await expect(picture).toBeVisible()
   await expect(picture).toHaveAttribute('data-frame-size', '640x360')
   await expect(mock).toHaveAttribute('data-external', 'true')
-  await expect(stage.getByText('MOCK 시각 미리보기')).toHaveCount(0)
+  await expect(stage.getByText('앱 그림: 궤도 입자')).toHaveCount(0)
   // PK-07(총괄 통합 2026-11-09): TD 화면 위 누름은 이제 TD에 묻는다(읽기만) — 옛 "고를 수 없어요" 문장은 사실이 아니게 됨
   await expect(page.getByText('TD 화면을 눌러 그 점을 만든 실제 TD 단계 보기(읽기만)', { exact: false })).toBeVisible()
   const red = await picture.evaluate((node) => {

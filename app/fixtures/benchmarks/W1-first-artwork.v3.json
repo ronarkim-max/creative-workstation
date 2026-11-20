@@ -8,7 +8,7 @@
         "id": "node-sensor-noise",
         "kind": "source",
         "label": "Sensor/Noise",
-        "mock": true,
+        "mock": false,
         "effects": [
           "reads-time"
         ],
@@ -42,7 +42,7 @@
         "id": "node-mapper",
         "kind": "mapper",
         "label": "Mapper",
-        "mock": true,
+        "mock": false,
         "effects": [
           "pure"
         ],
@@ -154,7 +154,7 @@
         "id": "node-result",
         "kind": "output",
         "label": "Result",
-        "mock": true,
+        "mock": false,
         "effects": [
           "device-output"
         ],

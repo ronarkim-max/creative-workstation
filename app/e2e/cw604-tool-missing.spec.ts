@@ -25,9 +25,9 @@ test('CW-604: 도구는 다른 작품에서 역할로 대상을 찾고 · 대상
   const preview = page.getByRole('button', { name: '미리 보기', exact: true }), write = page.getByRole('button', { name: '이 작품에 쓰기' }), pv = page.getByTestId('skill-preview')
   await preview.click()
   await expect(pv).toHaveAttribute('data-ok', 'true')
-  await expect(pv).toContainText('Particle Motion (Mock).Count = 250') // A의 "Particles (실제 시뮬레이션)"가 아니라 B에서 같은 역할의 노드
+  await expect(pv).toContainText('Particle Motion.Count = 250') // A의 "Particles (실제 시뮬레이션)"가 아니라 B에서 같은 역할의 노드
   // 그 대상 노드를 지움(원본이 없어짐)
-  await list.getByRole('button', { name: 'Particle Motion (Mock)', exact: true }).click()
+  await list.getByRole('button', { name: 'Particle Motion', exact: true }).click()
   await page.getByRole('button', { name: '선택 노드 삭제', exact: true }).click()
   await preview.click()
   await expect(pv).toHaveAttribute('data-ok', 'false')
@@ -47,6 +47,6 @@ test('CW-604: 도구는 다른 작품에서 역할로 대상을 찾고 · 대상
   await expect(pv).toHaveAttribute('data-ok', 'true')
   await write.click()
   await expect(page.getByRole('status').filter({ hasText: '도구를 썼어요' })).toBeVisible()
-  await list.getByRole('button', { name: 'Particle Motion (Mock)', exact: true }).click()
+  await list.getByRole('button', { name: 'Particle Motion', exact: true }).click()
   await expect(page.getByRole('spinbutton', { name: 'Count 값' })).toHaveValue('250')
 })
