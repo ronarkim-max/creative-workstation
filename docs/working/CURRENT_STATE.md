@@ -1,6 +1,13 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## UX-R5-01 — 디자인 5차 + 밝은·어두운 판 + UX 전체 개편 (11-20 오전 · `claude/ui-r5`)
+- 사용자: 09:06 "ㅇㅋ 이정도면 좋아 다크모드 라이트모드 둘다 만들자" · 09:08 "ux도 대개편 … 보기쉽게 조작하기쉽게" · 09:09 "렉만 바꾸는게 아니라 전체를 다 바꿔야돼". 명세·구현 기록: `UX_REDESIGN_R5_20261120.md`.
+- 한 것: 테마 두 벌(앱 전체 · 위 막대 해·달 단추 · 이 컴퓨터에 기억) · 위 막대 40px 한 줄 · 음악을 보기 전환의 넷째로(위 막대 아래에 열림) · 구조 위 도구 한 줄 · 패널 번호 숨김 · 트랙 머리 아이콘·엔진 칩·트랙 미터 · 마스터 LUFS 기록 · 랙 5차 판(신호색 단자=케이블, 모듈 그래프: 필터 응답(끌기·방향키) · ADSR · 네 파형 · FM 북 · 출력 피크 미터 · 스코프 잔상 + 스펙트럼) · 결과에서 고른 것 판 한 줄 규칙.
+- 정직: 그래프 값은 진짜(모듈 값·처리기 보고). 필터 곡선은 2극 SVF 근사 공식. RMS·상관·고니오미터는 엔진 보고에 없어 안 그림.
+- 읽은 원문: UI_REDESIGN_20261119 · DESIGN_SYSTEM_V2_PD11(0절·8절) · MUSIC_CHASSIS_RACK_DESIGN_20261115 전문.
+- Philosophy fit: 보기·조작 비용을 줄이고(음악이 다른 매체와 같은 보기 줄 — 매체 동등), 랙에서 소리를 그래프로 보고 직접 끌어 고치는 길을 더함. 노드·코드·숫자 직접 편집·키보드 길·배지는 그대로. 줄인 것 없음.
+
 ## R5-FINISH PC 10~12판 — AI 첫 짓기가 Max 안에 실제로 지음 (11-20 새벽 · 사용자 수면 중 Ralph 순환 · `claude/r5-int`)
 - 포크 Z(AI-XBUILD-MUST-01, 72915f1) 합침: 요청이 부른 이어진 앱은 짓기 단계를 꼭 · 빠지면 `app-step-missing:<앱>`으로 고쳐 묻기 · 첫 짓기의 Max 보내기는 바로 실행 · `문서\Creative-Workstation\logs\ai-last.json` 디버그 기록(비밀 가림).
 - PC 10판(72915f1, 진짜 Claude Code·진짜 Max): Claude가 Max 단계를 냈지만 Max MCP가 `scale 0 4 55 110`을 "FLOAT REQUIRED"로 거절 → 고침 830e05d: 실수 계산 물체(scale·산술·slide)의 정수는 `N.`, 소수는 늘 글자로(`desktop/mcp-ai-build.cjs maxArgs` · AI가 MCP를 직접 부를 때도).
