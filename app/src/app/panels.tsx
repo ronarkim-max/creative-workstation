@@ -34,6 +34,7 @@ import { buildAILabel, firstBuildApply } from './ai-first-build.ts'
 import { firstBuildGraph, intentInstruction, intentObserver, intentParse, requestAllowsMock } from '../loop/ai-intent.ts'
 import { xReadyNow } from './ai-xbuild-run.ts'
 import { dropFirstScene, ensureFirstScene } from './ai-first-scene.ts'
+import { attachments } from './ai-attach.ts'
 import { AIRouterPanel } from './ai-router-panel.tsx'
 import { AIModelsPanel } from './ai-models-panel.tsx'
 import { AICollabHost } from './ai-collab-host.tsx' // AI-COLLAB-01: 어디서든 같은 "AI와 함께" 창(문맥만 다름)
@@ -152,10 +153,13 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
       if (sendEvidence) { try { evidence = aiEvidence.bundle(base.document, base.revision) } catch (e) { evidenceNote = `\n(증거 묶음을 못 만들어 빼고 보냄: ${e instanceof Error ? e.message : String(e)})` } }
       const focus = [...new Set([...(selectedId ? [selectedId] : []), ...(context ? context.targets.map((x) => x.nodeId) : [])])]
       // AI-FIRST-SCENE-01: 앱 안 Blender에 열린 장면이 없으면 AI를 부르기 전에 예제 사본을 연다(Blender MCP·Blender 단계가 그 장면을 씀)
+      // AI-ATTACH-01: 붙인 파일의 준비(영상 장면 뽑기·소리 측정)가 끝난 뒤 부름 · .blend 첨부는 첫 장면으로 열림
+      const att = first ? attachments.forBuild() : []
+      if (first && att.length) { aiBuild.step({ phase: 'attach' }); await attachments.settle() }
       if (first) { const fs = await ensureFirstScene(); aiBuild.setScene(fs.text); aiBuild.step({ phase: 'asking' }) }
       const req = buildRequest(base, evidence, worldNow(), webglCompiler(), focus, first ? xReadyNow() : undefined, first?.request), fitNote = fitLine(req.fit)
       // AI-INTENT-01(사용자 11-18 22:57 "그냥 MOCK를 띄우잖아"): 첫 짓기 — 시연용 노드 빼고, 요청 부분 → 노드 대응표를 받아 돌려 보고 확인
-      const graph = first ? firstBuildGraph(req.graph, first.request) : req.graph, ask = first ? `${text}\n${intentInstruction(requestAllowsMock(first.request))}${req.must ? `\n${req.must}` : ''}` : text
+      const graph = first ? firstBuildGraph(req.graph, first.request) : req.graph, ask = first ? `${text}\n${intentInstruction(requestAllowsMock(first.request))}${req.must ? `\n${req.must}` : ''}${att.length ? `\n${attachments.line()}` : ''}` : text
       const parse = first ? intentParse(req.parse, first.request) : req.parse, observe = first ? intentObserver(base, req.observe, (rows) => aiBuild.setRows(rows)) : req.observe
       if (fitNote) evidenceNote += `\n(${fitNote})`
       let model: string | null = null, boundary: AIBoundary | null = null
@@ -163,7 +167,8 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
       const r = await planWithRepair(async (feedback) => {
         if (stopped) throw new Error('AI 부르기를 사람이 멈췄어요')
         tries++; if (first) aiBuild.step({ attempt: tries, phase: feedback ? 'repairing' : 'asking' })
-        const a = await bridge.askLocalAIPlan!({ instruction: ask, graph, feedback, ...(retryWith ? { retryWith } : {}) }); model = a.model; boundary = a.boundary ?? null
+        // AI-DEEP-01(사용자 11-20 23:03 "깊게 생각해가지고"): 첫 짓기는 가장 깊은 생각·긴 시간(데스크톱 cli-run.cjs)
+        const a = await bridge.askLocalAIPlan!({ instruction: ask, graph, feedback, ...(retryWith ? { retryWith } : {}), ...(first ? { deep: true as const } : {}), ...(att.length ? { attachments: att } : {}) }); model = a.model; boundary = a.boundary ?? null
         if (first) req.noteMcp((await bridge.aiMcpLast?.().catch(() => null))?.writes) // AI-XBUILD-MUST-01: MCP로 실제로 지은 앱은 짓기 단계 없이도 됨
         if (first) aiBuild.step({ ai: buildAILabel(a.model), phase: 'checking' })
         if (stopped) throw new Error('AI 부르기를 사람이 멈췄어요')

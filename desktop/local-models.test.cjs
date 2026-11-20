@@ -6,7 +6,7 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
 // 가짜 구독 CLI: 표준 입력을 읽고, 받은 인자·프롬프트 일부를 남기고, 설명 글 + JSON을 답한다(실제 CLI처럼 앞뒤에 말이 붙을 수 있음)
 const fake = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-fakecli-'));
 const LOG = path.join(fake, 'log.json');
-const script = (out) => `#!/usr/bin/env node\nlet s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const a=process.argv.slice(2);require('fs').writeFileSync(${JSON.stringify(LOG)},JSON.stringify({args:a,cwd:process.cwd(),prompt:s.slice(0,4000),paid:['ANTHROPIC_API_KEY','ANTHROPIC_BASE_URL','OPENAI_API_KEY','CODEX_API_KEY'].filter(k=>process.env[k]),sub:!!process.env.CW_SUB_MARK}));${out}});\n`;
+const script = (out) => `#!/usr/bin/env node\nlet s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const a=process.argv.slice(2);require('fs').writeFileSync(${JSON.stringify(LOG)},JSON.stringify({args:a,cwd:process.cwd(),files:require('fs').existsSync('attach')?require('fs').readdirSync('attach').sort():[],prompt:s.slice(0,60000),paid:['ANTHROPIC_API_KEY','ANTHROPIC_BASE_URL','OPENAI_API_KEY','CODEX_API_KEY'].filter(k=>process.env[k]),sub:!!process.env.CW_SUB_MARK}));${out}});\n`;
 fs.writeFileSync(path.join(fake, 'claude'), script(`process.stdout.write('Here is the plan:\\n'+JSON.stringify({summary:'from claude',steps:[]}))`), { mode: 0o755 });
 fs.writeFileSync(path.join(fake, 'codex'), script(`const i=a.indexOf('--output-last-message');require('fs').writeFileSync(a[i+1],JSON.stringify({summary:'from codex',steps:[]}));process.stdout.write('codex log noise')`), { mode: 0o755 });
 // PK-01(Windows 러너에서 찾음): Windows는 확장자 없는 스크립트를 못 실행 — 진짜 claude·codex처럼 .cmd 껍데기(npm이 까는 모양)
@@ -90,4 +90,32 @@ test('AI-BUILD-STOP-01: 도는 부름을 사람이 멈춤 → 그 부름은 "멈
     const r = await c.askLocalAIPlan({ instruction: '다음', graph: { nodes: [] }, feedback: null }); // 멈춘 뒤 바쁨 표시가 풀림
     assert.match(r.content, /뒤/);
   } finally { srv.close(); }
+});
+
+test('AI-DEEP-01 · AI-ATTACH-01: 첫 짓기(deep)는 --effort max · 긴 지시 · 첨부는 작업 폴더 attach/에 사본 + 읽기 도구만 · 보통 부름은 그대로', async () => {
+  const srv = http.createServer((req, res) => { res.end(JSON.stringify({ models: [] })) });
+  await new Promise((r) => srv.listen(11434, '127.0.0.1', r));
+  const crypto = require('node:crypto'), root = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-att-')), photo = path.join(root, '숲.png');
+  fs.writeFileSync(photo, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2]));
+  const store = require('./ai-attach.cjs').createAttachStore({ dir: path.join(root, 'm'), fs, path, crypto, pickFiles: async () => [photo] });
+  try {
+    await c.setLocalModel({ model: 'cli:claude' });
+    await assert.rejects(c.askLocalAIPlan({ instruction: 'x', graph: {}, feedback: null, attachments: [{ id: `${'a'.repeat(32)}.png` }] }), /첨부를 못 받아요/);
+    c.setAttachStore(store);
+    const [it] = (await store.pick()).items;
+    const long = '깊게 '.repeat(1500); // 2000자 넘음 — deep만 받음
+    await assert.rejects(c.askLocalAIPlan({ instruction: long, graph: {}, feedback: null }), /at most 2000/);
+    await assert.rejects(c.askLocalAIPlan({ instruction: 'x', graph: {}, feedback: null, deep: 1 }), /deep must be true/);
+    const r = await c.askLocalAIPlan({ instruction: long, graph: { nodes: [] }, feedback: null, deep: true, attachments: [{ id: it.id }] });
+    assert.equal(JSON.parse(r.content).summary, 'from claude');
+    const log = JSON.parse(fs.readFileSync(LOG, 'utf8'));
+    assert.equal(log.args[log.args.indexOf('--effort') + 1], 'max');
+    assert.ok(log.args.includes('--restricted')); assert.equal(log.args[log.args.indexOf('--tools') + 1], 'Read,Glob,Grep');
+    assert.deepEqual(log.files, ['01-숲.png']);
+    assert.match(log.prompt, /DEEP BUILD/); assert.match(log.prompt, /ATTACHMENTS/); assert.match(log.prompt, /attach\/01-숲\.png/);
+    assert.equal(fs.existsSync(log.cwd), false); // 임시 폴더(첨부 사본 포함)는 지워짐 · 앱 관리 사본은 남음
+    assert.ok(fs.existsSync(path.join(root, 'm', it.id))); assert.ok(fs.existsSync(photo));
+    await c.askLocalAIPlan({ instruction: '보통', graph: { nodes: [] }, feedback: null });
+    assert.deepEqual(JSON.parse(fs.readFileSync(LOG, 'utf8')).args, ['-p', '--output-format', 'text', '--permission-mode', 'plan']);
+  } finally { c.setAttachStore(null); srv.close(); await c.setLocalModel({ model: 'qwen3:4b-instruct' }).catch(() => undefined); }
 });

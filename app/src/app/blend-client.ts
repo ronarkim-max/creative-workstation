@@ -41,7 +41,7 @@ export interface BlendBridge {
   /** 관리자가 미는 상태 — 'restarted': 멈췄다 다시 켜 사본만 다시 엶(저장 안 한 편집은 사라짐) → 편집 기록을 다시 보냄 */
   onBlendState?: (callback: (state: RawBlendStatus) => void) => () => void
   /** 인자 없음 = 사람이 운영체제 열기 창에서 고름 · { example } = 배포본에 든 예제 장면(이름만 — 경로는 데스크톱이 정함) */
-  blendImport?: (arg?: { example: string }) => Promise<BlendImportReply>
+  blendImport?: (arg?: { example: string } | { attachment: string }) => Promise<BlendImportReply>
   blendRequest?: (req: SidecarRequest) => Promise<SidecarReply>
   blendRenderImage?: (out: string) => Promise<string>
   /** #111 첨부 .blend 읽기: 바이트 → 따로 켠 분석용 실행기가 읽은 장면(읽기만 · 편집 중인 장면과 섞이지 않음) */
@@ -336,10 +336,10 @@ export async function blendReadAttachment(file: Blob, _a?: unknown, signal?: Abo
 }
 
 /** 사본 만들기 → 사이드카로 열고 읽기 → '내장 Blender 장면' 노드(작품에는 아직 안 넣음) — 가져오기와 AI 짓기(AI-XBUILD-01)가 같이 씀 */
-export async function openBlendNode(opt: { example?: string } = {}): Promise<{ ok: true; node: GraphNode & { blend: BlendSpec }; scene: BlendScene; gen: Gen } | { ok: false; why: string } | { ok: 'cancel' }> {
+export async function openBlendNode(opt: { example?: string; attachment?: string } = {}): Promise<{ ok: true; node: GraphNode & { blend: BlendSpec }; scene: BlendScene; gen: Gen } | { ok: false; why: string } | { ok: 'cancel' }> {
   const b = blendBridge()
   if (!b?.blendImport) return { ok: false, why: '이 실행본에는 내장 Blender가 없어요(데스크톱 앱에서만)' }
-  const imp = await b.blendImport(opt.example ? { example: opt.example } : undefined)
+  const imp = await b.blendImport(opt.example ? { example: opt.example } : opt.attachment ? { attachment: opt.attachment } : undefined)
   if (imp.status === 'cancel') return { ok: 'cancel' }
   if (imp.status === 'error') return { ok: false, why: imp.why }
   const asset: BlendAsset = { copy: imp.copy, source: imp.source, blenderVersion: imp.blenderVersion }

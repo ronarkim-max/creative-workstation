@@ -11,6 +11,7 @@ import type { GraphNode } from '../model/types.ts'
 import type { BlendSpec } from '../model/blend.ts'
 import type { BlendScene, Gen } from '../loop/blend-sidecar.ts'
 import { blendBridge, blendOpenedNow, closeOpenedScene, openBlendNode } from './blend-client.ts'
+import { attachedBlend } from './ai-attach.ts'
 
 export const FIRST_SCENE_EXAMPLE = 'solarpunk'
 /** 카드에 쓰는 짧은 장면 이름(11-19 PC: 앱이 관리하는 사본은 지문 이름 c6b0a4e7….blend라 카드가 길고 가로로 넘쳤음) */
@@ -30,16 +31,22 @@ export type FirstScene = { text: string | null }
 export async function ensureFirstScene(): Promise<FirstScene> {
   pre = null
   if (!blendBridge()?.blendImport) return { text: null }
-  const now = await blendOpenedNow()
-  if (now) return { text: null } // 이미 열린 장면을 AI가 씀
-  const o = await openBlendNode({ example: FIRST_SCENE_EXAMPLE }).catch((e: unknown) => ({ ok: false as const, why: e instanceof Error ? e.message : String(e) }))
+  // AI-ATTACH-01: 사람이 .blend를 붙였으면 그 장면(첨부 사본의 사본)을 연다 — 예제 대신 · 이미 열린 장면보다 먼저
+  const attached = attachedBlend()
+  if (!attached && await blendOpenedNow()) return { text: null } // 이미 열린 장면을 AI가 씀
+  const o = await openBlendNode(attached ? { attachment: attached.id } : { example: FIRST_SCENE_EXAMPLE }).catch((e: unknown) => ({ ok: false as const, why: e instanceof Error ? e.message : String(e) }))
   if (o.ok !== true) return { text: `3D 못 엶 · ${o.ok === 'cancel' ? '취소' : o.why.slice(0, 60)}` }
   pre = { node: o.node, scene: o.scene, gen: o.gen }
-  return { text: `3D: ${shortSceneName(o.scene.file.name, FIRST_SCENE_EXAMPLE)} 열음` }
+  return { text: `3D: ${attached ? `붙인 장면 ${shortSceneName(attached.name)}` : shortSceneName(o.scene.file.name, FIRST_SCENE_EXAMPLE)} 열음` }
 }
 
 /** 짓기가 미리 연 장면을 가져감(한 번만) */
 export function takeFirstScene(): Opened | null { const p = pre; pre = null; return p }
+/**
+ * AI-SHOW-BLEND-01(사용자 11-20 23:03 "클로드가 블렌더로 만든 거 안 떠 … 결과창에 그냥 그 MOCK만 떠"): Blender 단계가 장면을 가져간 뒤 실패하면(AI 구조 편집을 못 지음 등)
+ * 그 장면을 돌려놓는다 — 전에는 여기서 장면을 잃어 작품에 장면 노드가 안 들어갔고(그사이 MCP로 고친 장면까지), 결과 화면에는 MOCK만 남았다.
+ */
+export function giveBackFirstScene(o: Opened): void { if (!pre) pre = o }
 /** 아직 아무도 안 가져갔는가 */
 export const hasFirstScene = () => pre !== null
 

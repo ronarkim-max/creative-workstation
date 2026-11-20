@@ -1,6 +1,14 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## AI-SHOW-BLEND-01 · AI-DEEP-01 · AI-ATTACH-01 — 첫 짓기: Blender가 결과 화면에 · 깊고 길게 · 파일 붙이기 (11-20 밤 · `claude/ui-r5`)
+- 사용자 23:03 "클로드가 블렌더로 만든 거 안 떠 … MOCK만 떠" · "깊게 생각해가지고" · "사진이나 영상 같은 거를 따로 첨부해가지고". 결정 절: DECISIONS_CURRENT 같은 이름.
+- 고친 것: 결과 화면 전체 = 내장 Blender(실제 평가 메시 → 조용하면 실제 렌더) · 배지 '내장 Blender 실제 장면' · Blender 단계 실패 때 장면을 잃던 결함(`giveBackFirstScene`).
+- 더한 것: 첫 짓기 Claude `--effort max`·45분·작업 순서 · 단계 상한 64 · 시작 카드 '파일 붙이기'(`desktop/ai-attach.cjs` · `app/src/app/ai-attach.ts`) · CLI 부르기를 `desktop/cli-run.cjs`로 옮김(connections.cjs 크기 상한).
+- 확인한 사실: 사용자 PC의 Claude Code 2.1.292 `claude --help`에 `--effort <low…max>`·`--tools`·`--restricted`(파일 도구를 작업 폴더에 가둠) 있음.
+- 시험: 단위(ai-attach 3) · 데스크톱(ai-attach 4 · cli-run 3 · local-models 가짜 CLI로 deep+첨부 인자·attach/ 사본·프롬프트) · 화면(첨부 → PNG로 바꿔 돌려줌 → 부름에 첨부·deep · Blender 단계 실패에도 장면이 결과 화면 전체 · 렌더 · 작게/크게). 등급: e2e-fake(가짜 다리·가짜 사이드카) — 진짜 Claude·진짜 Blender는 PC에서.
+- Philosophy fit: 새 창작 길(이미 있는 작품·사진·영상·소리에서 출발해 짓기) · AI가 깊게 생각할 시간 · 결과에 진짜 3D가 보임(MOCK 아님). 줄인 것: 없음(오래 걸림은 사용자 요청 · 멈추기 그대로).
+
 ## UX-R5-02 — 틈 없는 타일 · 작은 단추 · ⋯/우클릭 칸 · 원터치 설치 (11-20 오후 · `claude/ui-r5`)
 - 사용자 15:29 "배경 자체를 없애고 … 딱 맞춰지게" · "버튼 … 줄이고 … 미니멀하게" · "우클릭에다가 기능을 넣던가" · "원터치로 설치할 수 있는 설치 프로그램". 명세 `UX_REDESIGN_R5_20261120.md` 6절.
 - 한 것: 칸 사이 = 1px 선 · 단추 테두리·바탕 없음(고른 것만 채움) · 음악·랙 위 막대는 늘 쓰는 것만, 나머지 ⋯(우클릭) · 원터치 설치 exe(`tools/win-installer`: Windows 기본 csc로 컴파일, 관리자 권한 없음).

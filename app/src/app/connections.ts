@@ -17,7 +17,13 @@ export interface CreativeConnections {
   askLocalAIRoutes?(input: { instruction: string; channels: AIRouteChannel[]; targets: AIRouteTarget[] }): Promise<AIRouteAnswer>
   /** CW-702: 구조 제안 — 답 글(JSON)을 그대로. 검사는 앱(loop/ai-plan.ts)이 한다 */
   /** boundary(CW-701): 이 답을 만든 길의 비용·권한 경계 — 예전 실행본엔 없음 */
-  askLocalAIPlan?(input: { instruction: string; graph: unknown; feedback: string | null; /** CW-707: 사람이 누른 한 번만 구독 CLI로 */ retryWith?: 'cli:claude' | 'cli:codex' }): Promise<{ model: string; content: string; boundary?: import('../loop/ai-run-log.ts').AIBoundary }>
+  askLocalAIPlan?(input: { instruction: string; graph: unknown; feedback: string | null; /** CW-707: 사람이 누른 한 번만 구독 CLI로 */ retryWith?: 'cli:claude' | 'cli:codex'; /** AI-DEEP-01: 첫 짓기 — 가장 깊은 생각·긴 시간 */ deep?: true; /** AI-ATTACH-01: 첨부(앱 관리 폴더의 이름) */ attachments?: { id: string; note?: string }[] }): Promise<{ model: string; content: string; boundary?: import('../loop/ai-run-log.ts').AIBoundary }>
+  /** AI-ATTACH-01: 열기 창 → 사본(원본은 읽기만) */
+  attachPick?(): Promise<{ status: 'ok' | 'cancel' | 'error'; items: { id: string; name: string; kind: 'image' | 'video' | 'audio' | 'blend' | 'text' | 'project' | 'other'; bytes: number; frames: number; note: string }[]; skipped?: string[] }>
+  /** AI-ATTACH-01: 장면 뽑기용으로 사본 읽기(그림·영상·소리만) */
+  attachRead?(arg: { id: string }): Promise<Uint8Array>
+  /** AI-ATTACH-01: 뽑은 장면(PNG)·측정 글을 사본 옆에 */
+  attachDerived?(arg: { id: string; frames: Uint8Array[]; note?: string }): Promise<{ status: 'ok'; frames: number }>
   /** AI-BUILD-STOP-01: 지금 도는 AI 부름 하나를 끊음(CLI 자식 프로세스 끝냄 · Ollama 요청 끊음) — 예전 실행본엔 없음 */
   cancelLocalAI?(): Promise<{ status?: string; stopped: boolean }>
   /** AI-MCP-01: 마지막 AI 부름이 MCP로 한 일(쓸 수 있던 프로그램·이유·도구 호출·바깥에 쓴 것) */

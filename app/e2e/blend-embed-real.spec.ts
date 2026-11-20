@@ -341,7 +341,8 @@ test('TRACE-01 진짜 종단: 물체 → 원인 사슬·등급 → 꺼 보기(3D
       await expect(stage(page)).toHaveAttribute('data-blend-view', p.camera)
       const [fx, fy, fw, fh] = (await stage(page).getAttribute('data-blend-frame'))!.split(',').map(Number) as [number, number, number, number]
       const box = (await vp.boundingBox())!
-      await page.mouse.click(box.x + (fx + p.x * fw) / 360 * box.width, box.y + (fy + p.y * fh) / 240 * box.height)
+      const [vw, vh] = (await stage(page).getAttribute('data-blend-size'))!.split('x').map(Number) as [number, number] // AI-SHOW-BLEND-01: 큰 화면이면 칸 크기가 그림 크기
+      await page.mouse.click(box.x + (fx + p.x * fw) / vw * box.width, box.y + (fy + p.y * fh) / vh * box.height)
       const got = (await stage(page).getAttribute('data-blend-chosen')) ?? '', source = (await stage(page).getAttribute('data-blend-source')) ?? ''
       picks.push({ scene: name, camera: p.camera, why: p.why, expect: p.expect, got, source, ok: got === (p.expect ?? '') && source === (p.source ?? '') })
     }

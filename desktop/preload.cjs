@@ -41,6 +41,10 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   blendImport: payload => ipcRenderer.invoke('cw:blend-import', payload),
   blendAnalyze: payload => ipcRenderer.invoke('cw:blend-analyze', payload),
   blendRenderImage: payload => ipcRenderer.invoke('cw:blend-render-image', payload),
+  // AI-ATTACH-01: 첫 짓기 첨부(열기 창 · 사본만 · 화면은 이름만) — 장면 뽑기용 읽기 · 뽑은 장면·측정 글 돌려주기
+  attachPick: () => ipcRenderer.invoke('cw:attach-pick'),
+  attachRead: payload => ipcRenderer.invoke('cw:attach-read', payload),
+  attachDerived: payload => ipcRenderer.invoke('cw:attach-derived', payload),
   // PD-LITE-01: 앱 안 Pd — FUDI 다리가 받은 문장 · AI MCP가 묻는 것(mark·graph·revert)과 그 답
   onPdFudi: callback => { const handler = (_event, batch) => callback(batch); ipcRenderer.on('cw:pd-fudi', handler); return () => ipcRenderer.removeListener('cw:pd-fudi', handler); },
   onPdAsk: callback => { const handler = (_event, q) => callback(q); ipcRenderer.on('cw:pd-ask', handler); return () => ipcRenderer.removeListener('cw:pd-ask', handler); },

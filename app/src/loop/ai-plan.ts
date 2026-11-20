@@ -69,6 +69,9 @@ function nearest(want: string, have: readonly string[], k = 3): string[] {
   return have.map((h) => ({ h, s: h.toLowerCase().includes(w) || w.includes(h.toLowerCase()) ? 0 : d(w, h.toLowerCase()) })).filter((x) => x.s <= 3).sort((a, b) => a.s - b.s).slice(0, k).map((x) => x.h)
 }
 
+/** AI-DEEP-01(사용자 11-20 23:03 "존나 높은 퀄리티"): 한 답의 단계 상한 24 → 64 — 깊게 지은 작품이 24단계에 잘리지 않게(데스크톱 PLAN_SCHEMA와 같은 수) */
+export const MAX_STEPS = 64
+
 const NODE_REF = /^(\$[A-Za-z0-9_-]{1,32}|[A-Za-z0-9_-]{1,128})$/
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
@@ -77,7 +80,7 @@ export function planFromAI(raw: string, base: CommandState, makeId: () => string
   try { answer = JSON.parse(raw) } catch { return failed([{ code: 'not-json', text: '답이 JSON이 아니에요' }]) }
   if (!isObj(answer) || !Array.isArray(answer.steps)) return failed([{ code: 'bad-shape', text: '{"steps": [...]} 모양이 아니에요' }])
   if (answer.steps.length === 0) return failed([{ code: 'bad-shape', text: '단계가 없어요' }])
-  if (answer.steps.length > 24) return failed([{ code: 'too-many-steps', text: '단계가 24개보다 많아요(한 번에 작게)' }])
+  if (answer.steps.length > MAX_STEPS) return failed([{ code: 'too-many-steps', text: `단계가 ${MAX_STEPS}개보다 많아요(한 번에 작게)` }])
   const doc = base.document, alias = new Map<string, string>(), failures: Failure[] = [], ops: Op[] = []
   const fail = (code: FailureCode, text: string, at?: Failure['at'], fix?: string) => { failures.push({ code, text, ...(at ? { at } : {}), ...(fix ? { fix } : {}) }) }
   const offered = doc.composition.nodeOrder.filter((id) => !isHidden(doc.composition.nodes[id]))

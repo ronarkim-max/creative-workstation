@@ -120,3 +120,8 @@
 :root .workstation button:where(:not(.resize-edge, .dock-size, .free-panel-resize, .react-flow__controls-button, .icon-button, .seq-step, .step-cell)) { height: auto; }
 :root .workstation .node-outline button { white-space: normal; text-align: left; padding: 4px 10px; line-height: 1.35; }
 .music-shell .seq-head-tools > button.seq-engine { white-space: nowrap; }
+/* AI-ATTACH-01: 시작 카드의 붙인 파일 */
+.start-attach { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.start-attach-chip { display: inline-flex; align-items: center; gap: 2px; font-size: 11px; padding: 1px 2px 1px 6px; border: 1px solid var(--edge); border-radius: 10px; background: var(--raised); max-width: 100%; }
+.start-attach-chip[data-prep=failed] { border-color: var(--sig-hot, #f77); }
+.start-attach-chip button { min-height: 18px; padding: 0 4px; border: 0; background: transparent; }

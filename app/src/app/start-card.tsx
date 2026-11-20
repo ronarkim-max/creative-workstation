@@ -4,6 +4,19 @@
  */
 import { useState } from 'react'
 import { testScenesOn } from './test-scenes.ts'
+import { attachments, KIND_LABEL, useAttachments } from './ai-attach.ts'
+
+/** AI-ATTACH-01: '만들게 하기'에 붙이는 파일(사진·영상·소리·.blend·패치·프로젝트) — 사본만 · AI가 보고 지음 */
+function AttachRow() {
+  const list = useAttachments()
+  const [note, setNote] = useState('')
+  if (!attachments.available()) return null
+  return <div className="start-attach" role="group" aria-label="AI에게 보여 줄 파일">
+    <button type="button" onClick={() => { setNote(''); void attachments.pick().then((t) => setNote(t ?? ''), (e: unknown) => setNote(e instanceof Error ? e.message : String(e))) }} title="이미 있는 프로젝트(.blend·.maxpat·.pd 등)·사진·영상·소리를 붙이면 AI가 보고 그것에서 출발해 지어요 — 원본은 그대로(사본만)">파일 붙이기</button>
+    {list.map((x) => <span key={x.id} className="start-attach-chip" data-prep={x.prep} title={x.why ?? x.note ?? x.name}>{KIND_LABEL[x.kind]} · {x.name.length > 22 ? `${x.name.slice(0, 21)}…` : x.name}{x.prep === 'working' ? ' · 준비 중' : x.prep === 'failed' ? ' · 못 풂' : ''}<button type="button" aria-label={`${x.name} 빼기`} onClick={() => attachments.remove(x.id)}>×</button></span>)}
+    {note && <p className="muted start-hint" role="status">{note}</p>}
+  </div>
+}
 
 /** 처음 켜면 보이는 시작 카드: 구조부터 랜덤 생성 / 추천(규칙 기반, 실제 AI 아님) / 다시 굴리기 / 일부만 다시. */
 export function StartCard({ blank = false, candidate, workName, parts, onRandom, onRecommend, onReroll, onExample, onSimExample, onFirstArtwork, onAINew, aiName, onFour, onTree, onBlendExample, blendWhy, onClose }: {
@@ -36,6 +49,7 @@ export function StartCard({ blank = false, candidate, workName, parts, onRandom,
   const [ask, setAsk] = useState('')
   const aiNew = onAINew && <form className="start-ai" onSubmit={(e) => { e.preventDefault(); if (ask.trim()) onAINew(ask.trim()) }}>
     <label>{aiName ?? 'AI'}에게 맡기기<textarea aria-label="AI에게 만들게 할 작품" rows={2} value={ask} placeholder="예: 바람에 흩날리는 입자들이 모일수록 3D 표면이 떨리고 소리가 낮아지는 작품" onChange={(e) => setAsk(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (ask.trim()) onAINew(ask.trim()) } }} /></label>
+    <AttachRow />
     <button type="submit" className="primary" disabled={!ask.trim()}>만들게 하기</button>
     <p className="muted start-hint" title="빈 작품에서 노드·연결·식을 직접 지어요 — 앱이 먼저 돌려 보고 화면에 띄워요(실행 취소 가능). 모든 결과는 그 구조에서 나와요.">노드·연결·식을 직접 지어요 · Undo 가능</p>
   </form>

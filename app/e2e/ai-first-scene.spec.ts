@@ -12,7 +12,7 @@ const ANSWER = { summary: '숨 쉬는 소리', steps: [
   { add: 'audio', as: 'hum', label: 'e2e 낮은 숨' }, { connect: { from: '$hum.out', to: 'node-result.audio' } },
 ], intent: [{ part: '낮은 숨', by: ['$hum'], behaves: 'changes' }] }
 
-async function fake(page: Page) {
+async function fake(page: Page, answer: unknown = ANSWER) {
   await page.addInitScript(installFakeBlend, {})
   await page.addInitScript((answer) => {
     const w = globalThis as unknown as Record<string, unknown> & { creativeConnections: Record<string, unknown>; __fakeBlend: { log: { type: string }[] }; __order: string[] }
@@ -28,7 +28,7 @@ async function fake(page: Page) {
       askLocalAIPlan: () => { sceneAtAsk = opened(); w.__order.push(`ask:${sceneAtAsk ? 'scene' : 'none'}`); return Promise.resolve({ model: 'cli:claude', boundary, content: JSON.stringify(answer) }) },
       aiMcpLast: () => Promise.resolve(sceneAtAsk ? { used: true, servers: { blender: { ok: true, route: 'installed-mcp' } }, calls: 2, writes: { blender: 0, td: 0, max: 0 }, undone: false } : { used: false, why: '앱 안 Blender에 열린 3D 장면이 없어요' }),
     })
-  }, ANSWER)
+  }, answer)
 }
 const blendLog = (page: Page) => page.evaluate(() => (globalThis as unknown as { __fakeBlend: { log: { type: string }[] } }).__fakeBlend.log.map((r) => r.type))
 
@@ -78,4 +78,34 @@ test('AI-FIRST-SCENE-01 짓기 카드가 떠 있는 동안 \'저장하지 않은
   await card.getByRole('button', { name: '닫기' }).click()
   // 카드를 닫으면 다시 — 단, 그사이 새 작품이 자동 저장되면 기존 규칙(PROJECT-RECOVERY-01)대로 복구 작업은 '직전 작업'으로 옮겨져 거기서 되찾음(어느 쪽이든 잃지 않음)
   await expect.poll(async () => (await recovery.isVisible()) || (await page.getByRole('button', { name: '직전 작업', exact: true }).isVisible())).toBe(true)
+})
+
+test('AI-SHOW-BLEND-01 Blender 단계가 실패해도 미리 연 장면은 작품에 · 결과 화면 전체가 내장 Blender(MOCK 아님) · 조용하면 실제 렌더 · 작게', async ({ page }) => {
+  // 사용자 11-20 23:03 "클로드가 블렌더로 만든 거 안 떠 … 결과창에 그냥 그 MOCK만 떠": 전에는 Blender 단계가 장면을 가져간 뒤 실패하면 장면을 잃었고, 장면은 오른쪽 아래 작은 칸이었음
+  const bad = { ...ANSWER, steps: [...ANSWER.steps, { blender: { edits: [{ op: 'mod-add', object: 'Tree', type: 'WAVE', name: 'GeometryNodes' }] } }] }
+  await fake(page, bad)
+  await page.goto('/')
+  await page.getByLabel('AI에게 만들게 할 작품').fill('나무가 숨 쉬는 소리')
+  await page.getByRole('button', { name: '만들게 하기' }).click()
+  const card = page.getByRole('region', { name: 'AI 짓기' })
+  await expect(card).toContainText('Claude가 지은 작품을 화면에 띄웠어요')
+  await expect(card.locator('li[data-status="failed"]')).toContainText('구조 편집을 못 지어요') // 실패 이유는 그대로
+  const stage = page.locator('section.blend-stage')
+  await expect(stage).toHaveClass(/\bbig\b/)
+  await expect(stage).toHaveAttribute('data-blend-state', 'ready')
+  const [s, p] = [(await stage.boundingBox())!, (await page.locator('.stage-picture').first().boundingBox())!]
+  expect(s.width).toBeGreaterThan(p.width - 2); expect(s.height).toBeGreaterThan(p.height - 2) // 결과 화면 전체
+  await expect(page.locator('.mock-badge')).toContainText('내장 Blender 실제 장면')
+  await expect(page.locator('.mock-badge')).not.toContainText('MOCK')
+  await card.getByRole('button', { name: '닫기' }).click()
+  await expect(stage).toHaveAttribute('data-blend-picture', 'render', { timeout: 15_000 }) // 메시가 4초 그대로면 실제 렌더 한 장
+  await expect(page.getByTestId('blend-picture-kind')).toContainText('실제 렌더')
+  await page.screenshot({ path: 'test-results/ai-show-blend-big.png' })
+  await stage.getByRole('button', { name: '메시 보기' }).click()
+  await expect(stage).toHaveAttribute('data-blend-picture', 'mesh')
+  await stage.getByRole('button', { name: '작게' }).click()
+  await expect(stage).not.toHaveClass(/\bbig\b/)
+  expect((await stage.boundingBox())!.width).toBeLessThan(400)
+  await stage.getByRole('button', { name: '크게' }).click()
+  await expect(stage).toHaveClass(/\bbig\b/)
 })

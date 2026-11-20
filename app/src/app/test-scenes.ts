@@ -10,6 +10,7 @@
 import type { Project } from '../model/types.ts'
 import { resultFormIds } from '../loop/form3d.ts'
 import { resultSimIds } from '../loop/particles.ts'
+import { isBlendNode } from '../model/blend.ts'
 
 export const TEST_SCENES_KEY = 'cw.testScenes.v1'
 export function testScenesOn(): boolean {
@@ -18,6 +19,8 @@ export function testScenesOn(): boolean {
 
 /** 결과 화면의 앱 자신의 그림이 무엇인지(진실 표시) — 외부 앱 잇기만 있는 작품은 MOCK이 아니라 '외부 앱 대기'. */
 export function ownPictureOf(doc: Project): string {
+  // AI-SHOW-BLEND-01(사용자 11-20 23:03): 내장 Blender 장면이 있으면 그 장면이 결과 화면 앞(blend-stage.tsx) — MOCK이라고 하지 않음
+  if (doc.composition.nodeOrder.some((id) => isBlendNode(doc.composition.nodes[id]))) return '내장 Blender 실제 장면'
   if (resultFormIds(doc).length) return '앱 안 실제 3D·입자 계산 그림'
   if (resultSimIds(doc).length) return '앱 안 실제 입자 계산 그림'
   const c = doc.composition

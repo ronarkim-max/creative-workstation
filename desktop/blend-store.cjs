@@ -26,7 +26,7 @@ const fail = (req, code, error) => ({ id: req && Number.isInteger(req.id) ? req.
  * @param {{ status: () => any, request: (req: any) => Promise<any> }} o.car 사이드카 관리자
  * @param {Record<string, string>} [o.examples] 예제 이름 → 배포본 안 .blend 절대 경로
  */
-function createBlendStore({ dir, fs, pickFile, car, examples = {}, makeAnalysisCar = null }) {
+function createBlendStore({ dir, fs, pickFile, car, examples = {}, makeAnalysisCar = null, attachedBlend = null }) {
   const renders = path.join(dir, 'renders');
   const inside = (base, name, ext) => (typeof name === 'string' && NAME.test(name) && !name.includes('..') && name.toLowerCase().endsWith(ext) ? path.join(base, name) : null);
   const sha256 = (file) => new Promise((resolve, reject) => {
@@ -41,7 +41,11 @@ function createBlendStore({ dir, fs, pickFile, car, examples = {}, makeAnalysisC
       const wantExample = arg && typeof arg === 'object' && arg.example !== undefined;
       if (wantExample && !(typeof arg.example === 'string' && Object.prototype.hasOwnProperty.call(examples, arg.example))) return { status: 'error', why: '모르는 예제 장면' };
       if (wantExample && !fs.existsSync(examples[arg.example])) return { status: 'error', why: '예제 장면 파일이 배포본에 없어요' };
-      const src = wantExample ? examples[arg.example] : await pickFile();
+      // AI-ATTACH-01: 첫 짓기에 붙인 .blend(첨부 사본의 이름) — 경로는 첨부 저장소가 앱 관리 폴더 안에서만 정함
+      const wantAttach = arg && typeof arg === 'object' && arg.attachment !== undefined;
+      const attached = wantAttach ? (typeof arg.attachment === 'string' && attachedBlend ? attachedBlend(arg.attachment) : null) : null;
+      if (wantAttach && !attached) return { status: 'error', why: '모르는 첨부 장면' };
+      const src = wantExample ? examples[arg.example] : wantAttach ? attached : await pickFile();
       if (!src) return { status: 'cancel' };
       if (!path.isAbsolute(src) || !src.toLowerCase().endsWith('.blend')) return { status: 'error', why: '.blend 파일이 아니에요' };
       const st = fs.statSync(src);

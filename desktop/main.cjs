@@ -386,6 +386,7 @@ let blendStore = null;
 const getBlendStore = () => (blendStore ??= createBlendStore({
   dir: path.join(app.getPath('userData'), 'blend-scenes'), fs, car: getBlendCar(), makeAnalysisCar: makeBlendCar, // #111 첨부 읽기는 따로 켠 실행기로(편집 중인 장면과 섞이지 않음)
   examples: { solarpunk: path.join([path.join(__dirname, '..', '..', 'integrations'), path.join(__dirname, '..', 'integrations')].find((d) => fs.existsSync(d)) || '', 'blender-embed', 'examples', 'solarpunk-branches.blend') },
+  attachedBlend: (id) => attachStore.blendPath(id), // AI-ATTACH-01: 첨부한 .blend를 첫 장면으로(그 사본에서 다시 사본)
   pickFile: async () => {
     const r = await dialog.showOpenDialog(mainWindow, { title: 'Blender 장면 가져오기(앱 안에 사본을 만들어요 — 원본은 그대로)', properties: ['openFile'], filters: [{ name: 'Blender', extensions: ['blend'] }] });
     return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
@@ -396,6 +397,13 @@ ipcMain.handle('cw:blend-import', (event, payload) => { assertTrustedFrame(event
 ipcMain.handle('cw:blend-analyze', (event, payload) => { assertTrustedFrame(event); return getBlendStore().analyze(payload); });
 ipcMain.handle('cw:blend-render-image', (event, payload) => { assertTrustedFrame(event); return getBlendStore().renderImage(payload); });
 ipcMain.handle('cw:blend-reset', (event) => { assertTrustedFrame(event); return getBlendCar().reset(); });
+// AI-ATTACH-01(사용자 11-20 23:03): 첫 짓기 첨부 — 열기 창에서 고른 파일의 사본만 userData/ai-attach에(원본은 읽기만 · 화면은 이름만 앎)
+const attachStore = require('./ai-attach.cjs').createAttachStore({ dir: path.join(app.getPath('userData'), 'ai-attach'), fs, path, crypto: require('node:crypto'),
+  pickFiles: async () => { const r = await dialog.showOpenDialog(mainWindow, { title: 'AI에게 보여 줄 파일 고르기(사본을 만들어요 — 원본은 그대로)', properties: ['openFile', 'multiSelections'] }); return r.canceled ? [] : r.filePaths; } });
+connections.setAttachStore(attachStore);
+ipcMain.handle('cw:attach-pick', (event) => { assertTrustedFrame(event); return attachStore.pick(); });
+ipcMain.handle('cw:attach-read', (event, payload) => { assertTrustedFrame(event); return attachStore.read(payload); });
+ipcMain.handle('cw:attach-derived', (event, payload) => { assertTrustedFrame(event); return attachStore.putDerived(payload); });
 
 function createWindow() {
   mainWindow = new BrowserWindow({
