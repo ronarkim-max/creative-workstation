@@ -67,7 +67,7 @@ const ENTRIES: Readonly<Record<ManualId, Readonly<ManualEntry>>> = Object.freeze
   nodes: Object.freeze({
     id: 'nodes',
     title: '노드 편집',
-    body: '노드 추가, 복제, 삭제, 연결 편집으로 문서의 노드 구조를 바꿉니다(복제는 연결을 복사하지 않음). 결과에 닿는 길 위에 있으면 실제로 계산되는 것: FM 소리와 그 조절 연결(Mapper·Delay), 실제 입자 시뮬레이션, 3D 형태, 결합 발진기, 식(글로 쓴 규칙)·식 소리·식 그림, 자유 코드. 잡음(Sensor/Noise)은 seed·rate로 정해진 식이에요(장치 입력 아님). FM 소리 노드는 실제 소리(Web Audio)를 냅니다. 어느 노드가 실제로 쓰이는지는 구조 화면의 "결과에 반영 안 됨" 표시와 Inspector에서 봅니다.',
+    body: '노드 추가, 복제, 삭제, 연결 편집으로 문서의 노드 구조를 바꿉니다(복제는 연결을 복사하지 않음). 결과에 닿는 길 위에 있으면 실제로 계산되는 것: FM 소리와 그 조절 연결(Mapper·Delay), 실제 입자 시뮬레이션, 3D 형태, 결합 발진기, 식(글로 쓴 규칙)·식 소리·식 그림, 자유 코드. 잡음(Sensor/Noise)은 seed·rate로 정해진 식(장치 입력 아님)이고, FM 소리 노드는 실제 소리(Web Audio)를 냅니다. 어느 노드가 실제로 쓰이는지는 구조 화면의 "결과에 반영 안 됨" 표시와 Inspector에서 봅니다.',
   }),
   ai: Object.freeze({
     id: 'ai',
