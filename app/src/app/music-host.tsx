@@ -13,16 +13,21 @@ export function MusicHost() {
   const store = useSyncExternalStore(subscribeMusicStore, musicStoreNow)
   const [open, setOpen] = useState(() => { try { return new URLSearchParams(window.location.search).get('music') === '1' } catch { return false } })
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === '4') { e.preventDefault(); setOpen((o) => !o) } }
-    window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
+    const k = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey) return
+      if (e.key === '4') { e.preventDefault(); setOpen((o) => !o) } else if (e.key === '1' || e.key === '2' || e.key === '3') setOpen(false) // UX-R5-01: 다른 보기로 가면 음악 보기를 닫음
+    }
+    // UX-R5-01: 음악은 보기 전환(결과·구조·나란히·음악)의 하나 — 위 막대의 다른 보기를 누르면 음악 보기를 닫음
+    const c = (e: MouseEvent) => { if (e.target instanceof Element && e.target.closest('nav[aria-label="보기 방식"] button')) setOpen(false) }
+    window.addEventListener('keydown', k); document.addEventListener('click', c, true)
+    return () => { window.removeEventListener('keydown', k); document.removeEventListener('click', c, true) }
   }, [])
   useEffect(() => attachPdBridge(), []) // PD-LITE-01: 설치한 Pd MCP·AI가 앱 안 Pd 트랙을 짓는 길(데스크톱에서만)
   const slot = useMusicSlot()
   if (!store) return null
-  const button = <button className={`music-open${slot ? ' in-bar' : ''}`} onClick={() => setOpen(true)} title="음악 편집 열기 · Alt+4" aria-keyshortcuts="Alt+4">음악</button>
+  const button = <button className={`music-open${slot ? ' in-bar' : ''}`} aria-pressed={slot ? open : undefined} onClick={() => setOpen(true)} title="음악 편집 열기 · Alt+4" aria-keyshortcuts="Alt+4">음악</button>
   return <>
-    {!open && (slot ? createPortal(button, slot) : button)}
+    {slot ? createPortal(button, slot) : !open && button /* UX-R5-01: 위 막대 안에서는 열려 있어도 보임(고른 보기 표시) */}
     {open && <MusicEditor store={store} onClose={() => setOpen(false)} />}
   </>
 }

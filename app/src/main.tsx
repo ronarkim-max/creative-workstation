@@ -7,6 +7,9 @@ import '@fontsource/jetbrains-mono/500.css'
 import './index.css'
 import { App } from './app/App.tsx'
 import { MusicHost } from './app/music-host.tsx'
+import './app/theme.ts'
+import './app/theme-r5.css' // UX-R5-01: 맨 마지막(다른 모든 CSS 위)
+import './app/ux-r5.css'
 
 const rootElement = document.getElementById('root')
 if (!rootElement) {

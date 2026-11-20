@@ -169,8 +169,8 @@ for (const scale of [2, 1] as const) test.describe(`PK-19 랜덤 구조(실측�
         await expect(page.getByRole('button', { name: v, exact: true })).toHaveAttribute('aria-pressed', 'true')
         if (v !== '결과') await expect(page.locator('.react-flow__edge').first()).toBeVisible()
         expect(await reachProblems(page), `${w}×${h} @${scale} ${v}`).toEqual([])
-        // 떠 있던 "음악" 단추: 아래 설명 줄이 보이면 그 줄 안(칸을 덮지 않음 — MUSIC-OPEN-INBAR)
-        if (v !== '결과') await expect(page.locator('.manual-heading .music-open')).toBeVisible()
+        // 떠 있던 "음악" 단추: 칸을 덮지 않는 자리 — UX-R5-01부터 위 막대의 보기 전환 옆(MUSIC-OPEN-INBAR의 뜻 그대로)
+        if (v !== '결과') await expect(page.locator('.workspace-viewbar .music-open')).toBeVisible()
         // WIN-MIN-01: 아래 칸마다 펼침 줄 하나가 통째로(아래 크기 조절 띠 위로) 들어갈 높이 — Windows 글꼴에선 줄이 더 접혀 점 판정만으로는 놓침(11-18 4차 실측)
         expect(await bottomFits(page), `${w}×${h} @${scale} ${v} 아래 칸 높이`).toEqual([])
       }

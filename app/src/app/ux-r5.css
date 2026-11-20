@@ -1,0 +1,99 @@
+/* =====================================================================================
+   UX-R5-01 배치·조작 다듬기(사용자 2026-11-20 "ux도 대개편 … 보기쉽게 조작하기쉽게" · "전체를 다 바꿔야돼")
+   docs/working/UX_REDESIGN_R5_20261120.md 3절. 접근성 이름·작동은 그대로, 겉 배치·밀도·글 크기만.
+   ===================================================================================== */
+
+:root { --bar-h: 40px; }
+
+/* ---------- 위 막대: 한 줄 · 40px · 이름 짧게 ---------- */
+:root .workspace-toolbar { min-height: var(--bar-h); height: var(--bar-h); padding: 0 8px 0 12px; gap: 12px; box-sizing: border-box; }
+:root .workstation[data-view=result] > .workspace-toolbar { padding-bottom: 0; background: rgb(var(--base-rgb) / .9); border-bottom: 1px solid var(--line-strong); }
+.workspace-toolbar .brand-text .muted { display: none; }
+.workspace-toolbar .brand-text h1 { text-transform: lowercase; font-weight: 650; letter-spacing: -.01em; font-size: 13px; }
+.workspace-toolbar .brand-mark i { background: var(--text) !important; }
+.workspace-toolbar .brand-mark i:nth-child(2) { background: var(--sig-audio) !important; }
+.workspace-toolbar .brand-mark i:nth-child(3) { background: var(--sig-cv) !important; }
+
+/* 상태 배지: 점 + 짧게(전체 글은 올려 보기 title) */
+:root .workspace-toolbar .mock-badge { max-width: 240px; height: 22px; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; background: var(--raised); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); font-size: 11px; }
+:root .workspace-toolbar .mock-badge::before { background: var(--sig-gate); }
+:root .workspace-toolbar .mock-badge[data-external=true]::before { background: var(--ok); }
+.mock-badge-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* "도구 계속 보이기": 글 대신 핀 모양(이름은 그대로 — 읽기 도구·시험) */
+:root .workspace-toolbar .keep-tools { font-size: 0; width: 26px; min-width: 26px; padding: 0; position: relative; }
+:root .workspace-toolbar .keep-tools::before { content: ''; position: absolute; inset: 0; margin: auto; width: 14px; height: 14px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 17v5'/%3E%3Cpath d='M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 17v5'/%3E%3Cpath d='M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z'/%3E%3C/svg%3E") center / contain no-repeat; }
+
+/* 보기 전환: 결과 · 구조 · 나란히 + 음악(같은 줄, 같은 모양) */
+.workspace-viewbar { display: flex; align-items: center; gap: 0; }
+:root .workstation .segmented { height: 28px; padding: 2px; gap: 0; }
+:root .workstation .segmented button { min-width: 64px; height: 24px; font-size: 12.5px; font-weight: 550; }
+.workspace-viewbar > .music-slot { display: inline-flex; }
+:root .workspace-viewbar .music-open.in-bar { height: 28px; min-height: 28px; min-width: 64px; margin-left: 4px; padding: 0 12px; font-size: 12.5px; font-weight: 550; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-strong); }
+:root .workspace-viewbar .music-open.in-bar[aria-pressed=true] { background: var(--text); color: var(--bg); box-shadow: inset 0 0 0 1px var(--text); }
+/* 음악 보기가 열려 있으면 다른 보기는 "고름" 표시를 내림 */
+:root:has(.music-shell) .workstation .segmented .segmented-thumb { visibility: hidden !important; }
+:root:has(.music-shell) .workstation .segmented button[aria-pressed=true] { color: var(--text); }
+
+/* 오른쪽 묶음 */
+:root .workspace-toolbar .toolbar-actions { gap: 4px; }
+:root .workspace-toolbar .command-button { height: 28px; min-height: 28px; }
+:root .workspace-toolbar .icon-button { width: 28px; min-width: 28px; height: 28px; min-height: 28px; }
+
+/* ---------- 음악 보기: 앱 위 막대 아래에(덮지 않음) ---------- */
+.music-shell { top: var(--bar-h); }
+.music-bar { min-height: 44px; gap: 6px; padding: 6px 12px; }
+.music-bar > * { flex: none; }
+.seq-head-tools { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
+.seq-head-tools > button { min-width: 24px; height: 24px; padding: 0 5px !important; display: inline-flex; align-items: center; justify-content: center; color: var(--muted) !important; }
+.seq-head-tools > button:hover:not(:disabled) { color: var(--text) !important; }
+.seq-head-tools > button.seq-engine { font-family: var(--mono); font-size: 10.5px; padding: 0 7px !important; color: var(--muted) !important; }
+.seq-head-tools > button.seq-engine[aria-pressed=true], .seq-head-tools > button.seq-engine[data-on] { color: var(--text) !important; box-shadow: inset 0 0 0 1px var(--sig-audio) !important; }
+.seq-head-tools > button.seq-del:hover { color: var(--danger) !important; }
+
+/* ---------- 패널(구조·나란히): 번호 숨김 · 머리 아이콘은 올렸을 때만 진하게 ---------- */
+.free-panel-bar .panel-index { display: none; }
+.free-panel-bar > button:not(.free-panel-move) { opacity: .35; transition: opacity 90ms linear; }
+.free-panel:hover .free-panel-bar > button:not(.free-panel-move), .free-panel:focus-within .free-panel-bar > button:not(.free-panel-move) { opacity: 1; }
+:root .free-panel-bar { background: var(--surface); border-bottom: 1px solid var(--line-strong); }
+:root .free-panel-bar .free-panel-move { font-size: 12px; font-weight: 600; text-transform: none; color: var(--text); }
+:root .free-panel { background: var(--surface); box-shadow: 0 0 0 1px var(--edge); }
+
+/* ---------- 결과 화면 아래 도구 ---------- */
+:root .stage-actions { gap: 6px; }
+:root .stage-actions > * { height: 28px; }
+
+/* ---------- 시작 카드: 크게 · 예시 선명 ---------- */
+:root .start-card { width: min(560px, calc(100vw - 32px)); background: var(--surface); box-shadow: var(--shadow-float); }
+:root .start-card h2, :root .start-card header strong { font-size: 16px; }
+:root .workstation[data-started=false] .result-stage { background: var(--bg); }
+
+/* ---------- 아래 설명 줄 ---------- */
+:root .manual-heading { background: var(--surface); border-top: 1px solid var(--line-strong); }
+
+/* ---------- 구조 보기 위 도구: 한 줄(노드 · 방금 한 것 · 원리 지도 · A/B) ---------- */
+:root .editor-toolbar { display: flex !important; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 40px; padding: 4px 10px; background: var(--surface); border-bottom: 1px solid var(--line-strong); }
+:root .editor-toolbar > .node-tools { order: 1; padding: 0; border: 0; flex: 0 1 auto; }
+:root .editor-toolbar > .skill-tools { order: 2; padding: 0; border: 0; flex: 1 1 auto; flex-wrap: nowrap; position: relative; }
+:root .editor-toolbar > .branch-tabs { order: 3; margin: 0 0 0 auto; }
+:root .skill-tools [data-testid="skill-pin"] { flex: 0 1 auto; }
+:root .skill-tools details.principle-map > summary { white-space: nowrap; color: var(--muted); font-size: 12px; cursor: pointer; }
+:root .skill-tools details.principle-map[open] { position: relative; }
+:root .skill-tools details.principle-map[open] > :not(summary) { position: absolute; z-index: 60; top: calc(100% + 4px); left: 0; width: min(560px, 70vw); padding: 10px 12px; background: var(--material); box-shadow: var(--shadow-float); }
+:root .context-ai-actions { padding: 4px 10px; gap: 6px; }
+
+/* 경고·안내 칩(결과 위): 테마에 맞는 엷은 바탕 */
+:root .stage-perf.stage-error, :root .stage-perf { background: rgb(var(--base-rgb) / .9); color: var(--warn); box-shadow: inset 0 0 0 1px var(--line-strong); }
+:root .editor-toolbar button, :root .editor-toolbar label { white-space: nowrap; flex: none; }
+:root .skill-tools > label { display: inline-flex; align-items: center; gap: 6px; }
+:root:has(.music-shell) .workstation .segmented button[aria-pressed=true] { background: transparent !important; box-shadow: none !important; }
+
+/* 음악 위 막대: 한 줄에(좁으면 가로로 밀림) */
+.music-bar { flex-wrap: nowrap !important; overflow-x: auto; }
+.music-bar select { max-width: 170px; }
+.music-bar .music-status { margin-left: auto; white-space: nowrap; }
+:root .editor-toolbar > .skill-tools { min-width: 0; }
+:root .skill-tools details.principle-map { min-width: 0; flex: 1 1 auto; }
+:root .skill-tools details.principle-map > summary { overflow: hidden; text-overflow: ellipsis; }

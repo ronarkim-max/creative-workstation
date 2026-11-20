@@ -1,6 +1,6 @@
 /* AI-COLLAB-01 "AI와 함께" — 떠 있는 한 창(모달 아님: 뒤의 작품을 계속 고칠 수 있음). 임시 외관(디자인 과정에서 다시) */
 .ai-collab { position: fixed; right: 16px; bottom: 16px; z-index: 900; width: min(520px, calc(100vw - 32px)); max-height: 70vh; overflow: auto;
-  background: var(--panel, #1c1d22); color: inherit; border: 1px solid var(--line, #3a3c44); border-radius: 10px; padding: 10px 12px; box-shadow: 0 8px 28px #0008; display: grid; gap: 6px; }
+  background: var(--panel, var(--raised)); color: inherit; border: 1px solid var(--line, var(--edge)); border-radius: 10px; padding: 10px 12px; box-shadow: 0 8px 28px #0008; display: grid; gap: 6px; }
 .ai-collab header { display: flex; gap: 8px; align-items: baseline; }
 .ai-collab header button { margin-left: auto; }
 .ai-collab table { width: 100%; border-collapse: collapse; font-size: 12px; }
@@ -12,5 +12,5 @@
 .ai-collab-log { font-size: 11px; margin: 0; padding-left: 18px; opacity: .85; max-height: 140px; overflow: auto; }
 .ai-collab-log li[data-who=ai] b { color: #8fc7ff; }
 .ai-collab-log li[data-who=human] b { color: #b9f0a0; }
-.ai-collab-note { position: fixed; right: 16px; bottom: 16px; z-index: 900; background: #2b2d34; padding: 6px 10px; border-radius: 8px; display: flex; gap: 8px; }
+.ai-collab-note { position: fixed; right: 16px; bottom: 16px; z-index: 900; background: var(--raised-2); padding: 6px 10px; border-radius: 8px; display: flex; gap: 8px; }
 .ask-ai { font-size: 11px; padding: 1px 6px; }

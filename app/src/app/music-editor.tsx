@@ -39,6 +39,7 @@ import { paintPlayheads } from './music-seq-view.ts'
 import { defaultRack } from '../model/music-rack.ts'
 import './music.css'
 import './ui-v3.css'
+import { ArrowDown, ArrowUp, Copy, FlipHorizontal2, Trash2 } from 'lucide-react'
 
 export interface Sel { track: string; idx: number[]; anchor: number }
 
@@ -240,17 +241,17 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
                 <select aria-label={`${t.name} 분할`} value={t.div} onChange={(e) => apply((m) => setDiv(m, t.id, e.target.value as TrackDiv), `분할 ${e.target.value} · ${t.name}`)}>{TRACK_DIVS.map((d) => <option key={d} value={d}>{d}</option>)}</select>
               </div>
               <div className="seq-head-tools">
-                <button aria-label={`${t.name} 위로`} disabled={ti === 0} onClick={() => apply((m) => moveTrack(m, t.id, -1), `순서 · ${t.name}`)}>↑</button>
-                <button aria-label={`${t.name} 아래로`} disabled={ti === music.tracks.length - 1} onClick={() => apply((m) => moveTrack(m, t.id, 1), `순서 · ${t.name}`)}>↓</button>
-                <button aria-label={`${t.name} 복제`} onClick={() => apply((m) => duplicateTrack(m, t.id, newMusicId).music, `복제 · ${t.name}`)}>복제</button>
-                <button aria-label={`${t.name} 반전`} onClick={() => apply((m) => invertSteps(m, t.id), `반전 · ${t.name}`)}>반전</button>
+                <button aria-label={`${t.name} 위로`} disabled={ti === 0} onClick={() => apply((m) => moveTrack(m, t.id, -1), `순서 · ${t.name}`)} title="위로"><ArrowUp aria-hidden="true" size={13} strokeWidth={1.7} /></button>
+                <button aria-label={`${t.name} 아래로`} disabled={ti === music.tracks.length - 1} onClick={() => apply((m) => moveTrack(m, t.id, 1), `순서 · ${t.name}`)} title="아래로"><ArrowDown aria-hidden="true" size={13} strokeWidth={1.7} /></button>
+                <button aria-label={`${t.name} 복제`} onClick={() => apply((m) => duplicateTrack(m, t.id, newMusicId).music, `복제 · ${t.name}`)} title="복제"><Copy aria-hidden="true" size={13} strokeWidth={1.7} /></button>
+                <button aria-label={`${t.name} 반전`} onClick={() => apply((m) => invertSteps(m, t.id), `반전 · ${t.name}`)} title="반전(켬 ↔ 끔)"><FlipHorizontal2 aria-hidden="true" size={13} strokeWidth={1.7} /></button>
                 <button aria-label={t.rack ? `${t.name} 랙` : `${t.name} 랙 만들기`} title={t.rack ? '이 트랙의 랙 열기(소리는 랙 패치가 냄)' : '기본 소리 패치로 랙을 만들어 열기(체인은 그대로 남음)'}
-                  onClick={() => { if (t.rack || apply((m) => ({ ...m, tracks: m.tracks.map((x) => (x.id === t.id ? { ...x, rack: defaultRack(newMusicId) } : x)) }), `랙 만들기 · ${t.name}`)) setRackOf(t.id) }}>{t.rack ? '랙' : '랙 만들기'}</button>
+                  onClick={() => { if (t.rack || apply((m) => ({ ...m, tracks: m.tracks.map((x) => (x.id === t.id ? { ...x, rack: defaultRack(newMusicId) } : x)) }), `랙 만들기 · ${t.name}`)) setRackOf(t.id) }} className="seq-engine" data-on={t.rack ? '' : undefined}>{t.rack ? 'rack ›' : '+ rack'}</button>
                 <button aria-label={`${t.name} 카디널 엔진`} aria-pressed={!!t.cardinal} title={t.cardinal ? '이 트랙 소리를 카디널 엔진(Rack·Fundamental wasm)이 냄 — 누르면 원래 소리로(패치는 실행 취소로 되돌림)' : '이 트랙 소리를 카디널 엔진으로(기본 패치: VCO → VCF ← LFO → VCA ← ADSR · 체인·랙은 그대로 남음)'}
-                  onClick={() => apply((m) => ({ ...m, tracks: m.tracks.map((x) => { if (x.id !== t.id) return x; if (x.cardinal) { const { cardinal: _c, ...rest } = x; return rest } return { ...x, cardinal: { patch: CARDINAL_DEFAULT_PATCH } } }) }), t.cardinal ? `카디널 끔 · ${t.name}` : `카디널 엔진 · ${t.name}`)}>카디널</button>
+                  onClick={() => apply((m) => ({ ...m, tracks: m.tracks.map((x) => { if (x.id !== t.id) return x; if (x.cardinal) { const { cardinal: _c, ...rest } = x; return rest } return { ...x, cardinal: { patch: CARDINAL_DEFAULT_PATCH } } }) }), t.cardinal ? `카디널 끔 · ${t.name}` : `카디널 엔진 · ${t.name}`)} className="seq-engine">cardinal</button>
                 <button aria-label={`${t.name} Pure Data`} aria-pressed={!!t.pd} title={t.pd ? '이 트랙 소리를 앱 안 Pure Data(libpd wasm)가 냄 — AI·Pd MCP가 이 패치를 짓고 고침 · 누르면 원래 소리로(패치는 실행 취소로 되돌림)' : '이 트랙 소리를 앱 안 Pure Data로(기본 패치: cw_pitch → mtof → osc~ 두 개 → 게이트 엔벨로프 → dac~)'}
-                  onClick={() => apply((m) => ({ ...m, tracks: m.tracks.map((x) => { if (x.id !== t.id) return x; if (x.pd) { const { pd: _p, ...rest } = x; return rest } return { ...x, pd: { patch: PD_DEFAULT_PATCH } } }) }), t.pd ? `Pd 끔 · ${t.name}` : `Pure Data · ${t.name}`)}>Pd</button>
-                <button aria-label={`${t.name} 트랙 삭제`} onClick={() => { if (apply((m) => removeTrack(m, t.id), `트랙 삭제 · ${t.name}`)) { if (sel?.track === t.id) setSel(null); notify(`트랙 삭제 · ${t.name} — 실행 취소로 되돌릴 수 있어요`) } }}>삭제</button>
+                  onClick={() => apply((m) => ({ ...m, tracks: m.tracks.map((x) => { if (x.id !== t.id) return x; if (x.pd) { const { pd: _p, ...rest } = x; return rest } return { ...x, pd: { patch: PD_DEFAULT_PATCH } } }) }), t.pd ? `Pd 끔 · ${t.name}` : `Pure Data · ${t.name}`)} className="seq-engine">pd</button>
+                <button aria-label={`${t.name} 트랙 삭제`} onClick={() => { if (apply((m) => removeTrack(m, t.id), `트랙 삭제 · ${t.name}`)) { if (sel?.track === t.id) setSel(null); notify(`트랙 삭제 · ${t.name} — 실행 취소로 되돌릴 수 있어요`) } }} title="트랙 삭제" className="seq-del"><Trash2 aria-hidden="true" size={13} strokeWidth={1.7} /></button>
               </div>
               {probs.length > 0 && <span className="music-warn" role="note">{probs.join(' · ')}</span>}
             </div>
