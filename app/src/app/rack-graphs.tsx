@@ -42,7 +42,13 @@ export function FilterGraph({ cut, res, set }: { cut: number; res: number; set: 
     const q = Math.pow(10, Math.max(-1, (y0 - y) / k) / 20), nr = Math.min(0.98, Math.max(0, 1 - 1 / (2 * Math.max(0.5, q))))
     set({ cut: Math.round(Math.min(18000, Math.max(20, xf(x, W)))), res: Math.round(nr * 1000) / 1000 }, true)
   }
-  return <svg ref={box} className="rg rg-filter" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`필터 응답 · 컷오프 ${Math.round(cut)}Hz · 공진 ${res.toFixed(2)} — 끌어서 바꿈`}
+  return <svg ref={box} className="rg rg-filter" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`필터 응답 · 컷오프 ${Math.round(cut)}Hz · 공진 ${res.toFixed(2)} — 끌거나 방향키로 바꿈(←→ 컷오프 · ↑↓ 공진)`}
+    tabIndex={0} onKeyDown={(e) => {
+      // 키보드: ←→ = 컷오프 반음(Shift = 옥타브) · ↑↓ = 공진 0.02(Shift = 0.1) — 누를 때마다 실행 취소 한 칸
+      const big = e.shiftKey, k = e.key
+      if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); const f = Math.pow(2, (big ? 12 : 1) / 12); set({ cut: Math.round(Math.min(18000, Math.max(20, k === 'ArrowRight' ? cut * f : cut / f))) }, false) }
+      else if (k === 'ArrowUp' || k === 'ArrowDown') { e.preventDefault(); const st = big ? 0.1 : 0.02; set({ res: Math.round(Math.min(0.98, Math.max(0, res + (k === 'ArrowUp' ? st : -st))) * 1000) / 1000 }, false) }
+    }}
     onPointerDown={(e) => { drag.current = true; (e.currentTarget as Element).setPointerCapture?.(e.pointerId); at(e) }} onPointerMove={(e) => { if (drag.current) at(e) }} onPointerUp={() => { drag.current = false }}>
     <Grid w={W} h={H} nx={6} ny={4} />
     {[100, 1000, 10000].map((f) => <path key={f} className="rg-major" d={`M${fx(f, W)} 0V${H}`} />)}
