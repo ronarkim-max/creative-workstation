@@ -128,7 +128,9 @@ function prepare(it: AttachItem): Promise<void> {
   patch(it.id, { prep: 'working' })
   const job = (async () => {
     try {
-      const bytes = await b.attachRead!({ id: it.id })
+      const got: unknown = await b.attachRead!({ id: it.id })
+      if (!(got instanceof Uint8Array)) throw new Error((got as { why?: string } | null)?.why ?? '첨부를 읽지 못했어요')
+      const bytes = got
       const out = it.kind === 'image' ? await prepImage(it, bytes) : it.kind === 'video' ? await prepVideo(it, bytes) : await prepAudio(it, bytes)
       await b.attachDerived!({ id: it.id, frames: out.frames, note: out.note })
       patch(it.id, { prep: 'ready', frames: out.frames.length, note: out.note })
@@ -151,6 +153,7 @@ export const attachments = {
   async pick(): Promise<string | null> {
     const b = bridge(); if (!b?.attachPick) return '이 실행본은 파일을 붙일 수 없어요(데스크톱 앱에서만)'
     const r = await b.attachPick()
+    if (r.status === 'error' && !r.items?.length) return (r as { why?: string }).why ?? '파일을 붙이지 못했어요'
     for (const it of r.items) if (!items.some((x) => x.id === it.id) && items.length < 12) { items = [...items, { ...it, prep: 'ready' }]; emit(); void prepare(it) }
     return r.skipped?.length ? `못 붙인 것: ${r.skipped.join(' · ')}` : null
   },
