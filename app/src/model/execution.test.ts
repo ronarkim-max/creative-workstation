@@ -152,10 +152,10 @@ function seedWithMapperFeedback(): Composition {
 }
 
 describe('analyzeExecution: 0-지연 순환 (포트 단위 즉시 의존 그래프)', () => {
-  it('seed 작품은 모든 엣지가 executable이고 구조 판정(Mock) 라벨을 붙인다', () => {
+  it('seed 작품은 모든 엣지가 executable이고 구조 판정 라벨을 붙인다(MOCK-REMOVE-01: Mock 글자 없음)', () => {
     const c = createSeedProject().composition
     const r = report(c)
-    expect(EXECUTION_LABEL).toBe('구조 판정(Mock)')
+    expect(EXECUTION_LABEL).toBe('구조 판정')
     expect(r.label).toBe(EXECUTION_LABEL)
     expect(r.executable).toBe(true)
     expect(r.edges).toEqual(c.edgeOrder.map((edgeId) => ({ edgeId, status: 'executable', reasons: [] })))

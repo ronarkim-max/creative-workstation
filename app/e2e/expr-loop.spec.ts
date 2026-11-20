@@ -71,7 +71,7 @@ test('EXPR-LOOP-01 그림: 반복으로 쓴 그림 식이 앱이 만든 셰이�
   await page.getByLabel('입력 포트').selectOption({ label: 'Result · Image' })
   await page.getByLabel('기존 연결 교체').check()
   await page.getByRole('button', { name: '연결', exact: true }).click()
-  await page.getByRole('complementary', { name: '작품 구성' }).getByRole('button', { name: 'Particle Motion (Mock)', exact: true }).click()
+  await page.getByRole('complementary', { name: '작품 구성' }).getByRole('button', { name: 'Particle Motion', exact: true }).click()
   await page.getByRole('button', { name: '선택 노드 삭제', exact: true }).click()
   await page.getByRole('complementary', { name: '작품 구성' }).getByRole('button', { name: '식 그림(픽셀마다 계산)', exact: true }).click()
   await page.getByLabel('Inspector').getByRole('textbox', { name: '식' }).fill(LAW)

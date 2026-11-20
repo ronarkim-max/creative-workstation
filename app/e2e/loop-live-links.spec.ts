@@ -347,7 +347,7 @@ test('EXT-LINK-ANY(R3): 외부와 주고받을 값을 Mapper가 아닌 아무 �
   await expect(pick).toBeDisabled() // 잇는 중에는 대상을 못 바꿈
   const sent = (await osc()).length
   await page.evaluate(() => (globalThis as unknown as { __tdValue: (v: number) => void }).__tdValue(0.7))
-  await page.getByRole('button', { name: 'Audio FM (Mock)', exact: true }).click()
+  await page.getByRole('button', { name: 'Audio FM', exact: true }).click()
   await page.getByText('상세 매개변수').click()
   await expect(page.getByRole('spinbutton', { name: 'FM Index 값' })).toHaveValue('7') // 0.7 → 0~10 범위의 7
   await expect(page.getByText(/TouchDesigner에서 받음 · 0\.70/)).toBeVisible()

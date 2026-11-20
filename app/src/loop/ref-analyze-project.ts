@@ -59,8 +59,8 @@ export function renatEvidence(text: string, a: RefAttachment): AnalysisStatus {
       summary: ch.length ? `생성 사슬 ${ch.length}개: ${ch.slice(0, 3).map((x) => x.join(' → ')).join(' | ')}` : '이어진 사슬 없음', data: { chains: ch } },
   ]
   if (exprs.length) ev.push({ id: `${a.id}:expr`, attachmentId: a.id, feature: 'expr', grade: 'structure', method: '노드에 글로 쓴 식', summary: `식 ${exprs.length}개: ${exprs.slice(0, 2).join(' · ')}`, data: { exprs } })
-  const mocks = nodes.filter((n) => n.mock).map((n) => n.label)
-  return { state: 'ok', evidence: ev, notRead: mocks.length ? [`MOCK 노드(실제 계산 아님 — 구조만 참고): ${mocks.join(', ')}`] : [] }
+  // MOCK-REMOVE-01: 예전 파일의 mock 표시는 더 이상 '계산 안 함'을 뜻하지 않음(그 노드들도 연결대로 계산) — 따로 빼지 않음
+  return { state: 'ok', evidence: ev, notRead: [] }
 }
 
 /** Max에서 소리를 만드는 물체(발진기·잡음) — 생성 사슬의 시작점. ASSUMPTION: 이 목록 밖 발진기는 시작점으로 안 봄(사슬은 그대로 다른 길로 나올 수 있음) */

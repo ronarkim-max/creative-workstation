@@ -113,10 +113,10 @@ test.describe('PK-19 화면 크기', () => {
         for (const c of core) { await expect(c).toBeInViewport(); if (await c.isEnabled()) await c.click({ trial: true }) } // trial = 실제로 누를 자리가 그 조작인지(가림 검사)
         await page.screenshot({ path: `test-results/pk19-${w}x${h}-${v}.png` })
       }
-      // 진실 표시(실제 화면/MOCK·연결)는 좁아도 글 가운데가 잘리지 않고 …로 줄며 전체 글은 올려 보기(title)
+      // 진실 표시(실제 화면/앱 그림·연결)는 좁아도 글 가운데가 잘리지 않고 …로 줄며 전체 글은 올려 보기(title) — MOCK-REMOVE-01: MOCK 글자 없음
       const badge = page.locator('.workspace-toolbar .mock-badge')
-      await expect(badge).toContainText('MOCK')
-      expect(await badge.getAttribute('title')).toContain('MOCK')
+      await expect(badge).toContainText('앱 그림')
+      expect(await badge.getAttribute('title')).toContain('앱 그림(궤도 입자 · 연결대로)')
       expect(await badge.locator('.mock-badge-text').evaluate((el) => getComputedStyle(el).textOverflow)).toBe('ellipsis')
 
       // 고른 물체 패널·라이브러리·조각 작업대를 연 상태에서도(가장 많이 덮이는 때)

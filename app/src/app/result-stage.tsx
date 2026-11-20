@@ -6,7 +6,7 @@ import { causeProbe } from './cause-probe.ts'
 import { liveClockTarget, nextClock } from './transport-follow.ts'
 import React, { useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import type { Project } from '../model/types.ts'
-import { deriveMock } from './view.ts'
+import { deriveOrbit, orbitSpeedAt } from './view.ts'
 import { windAt, windShape } from '../loop/signal.ts'
 import type { TraceRecorder } from '../loop/trace.ts'
 import { isShape, listPlugs, plugFactor } from '../loop/fragment.ts'
@@ -27,7 +27,7 @@ import { usePickAmbig } from './pick-ambig-list.tsx'
 import { candidates2D, candidates3D } from '../loop/pick-ambig.ts'
 import { emptySelection, simCount, particlePos, particlesInRect, pickParticle, pickShape, shapeLayout, type ObjectSelection } from '../loop/object.ts'
 
-/** Sensor/Noise 노드의 seed·rate (없으면 기본값). MOCK 바람 신호의 입력이다. */
+/** Sensor/Noise 노드의 seed·rate (없으면 기본값). 바람 신호(정해진 잡음 식)의 입력 — 신호 보내기·기록용. */
 function sensorParams(project: Project): { seed: number; rate: number } {
   const p = project.composition.nodes['node-sensor-noise']?.params
   const seed = p?.find((x) => x.id === 'seed')?.base
@@ -36,7 +36,7 @@ function sensorParams(project: Project): { seed: number; rate: number } {
 }
 
 /**
- * 계속 흐르는 MOCK 결과. 바람(MOCK 신호)에 따라 입자 속도가 변하고 가끔 멈칫한다.
+ * 계속 흐르는 앱 결과 그림(식 그림·실제 입자·3D 형태·궤도 입자·상자) — 모두 작품의 연결대로 계산.
  * 보이는 동안 최근 기록을 recorder에 남겨, 이미 지나간 순간도 잡을 수 있게 한다.
  * 실제 소스 미디어 재생이나 최종 실행 엔진이 아니다.
  */
@@ -52,7 +52,7 @@ export function ResultStage({ morph, publishClock = true, project, active, revis
   controlDrag?: { begin(): void; move(dx: number, dy: number): void; end(): void }
   /** 아직 아무것도 시작하지 않음: 아무것도 그리거나 기록하지 않는다. */
   blank?: boolean
-  /** 외부 프로그램(TouchDesigner)의 실제 화면이 보이는 중(VISUAL-01): MOCK 그림을 숨기고 MOCK 위 고르기를 막는다. */
+  /** 외부 프로그램(TouchDesigner)의 실제 화면이 보이는 중(VISUAL-01): 앱 그림을 숨기고 앱 그림 위 고르기를 막는다. */
   external?: boolean
   /** FOUR-01: TD 화면이 앞이어도 그 안에 앱 그림이 합쳐져 있음 → 누른 자리를 앱 그림 자리로 되돌려 고른다 */
   pickThrough?: boolean
@@ -91,15 +91,15 @@ export function ResultStage({ morph, publishClock = true, project, active, revis
   const [ownSims] = useState(() => new SimLive())
   const ambig = usePickAmbig(onPick) // PICK-AMBIG-01: 겹친 후보가 애매할 때만 작은 목록
   const simBook = simLive ?? ownSims
-  const mock = useMemo(() => deriveMock(project), [project])
+  const orbit = useMemo(() => deriveOrbit(project), [project]) // MOCK-REMOVE-01: 궤도 입자 — 연결대로(force 입력)
   const sensor = useMemo(() => sensorParams(project), [project])
   const sel = selection ?? emptySelection()
   const morphRef = useRef(morph)
   const publishRef = useRef(publishClock)
   useEffect(() => { publishRef.current = publishClock && active; if (publishClock && !active) resultClock.stop(); return () => { if (publishClock) resultClock.stop() } }, [publishClock, active])
   useEffect(() => { morphRef.current = morph }, [morph])
-  const live = useRef({ mock, sensor, shape: windShape(sensor.seed), revision, recorder, project, blank, sel, onShapeFactor, onSignals, voice, active, simBook, relay })
-  useEffect(() => { live.current = { mock, sensor, shape: windShape(sensor.seed), revision, recorder, project, blank, sel, onShapeFactor, onSignals, voice, active, simBook, relay } }, [mock, sensor, revision, recorder, project, blank, sel, onShapeFactor, onSignals, voice, active, simBook, relay])
+  const live = useRef({ orbit, sensor, shape: windShape(sensor.seed), revision, recorder, project, blank, sel, onShapeFactor, onSignals, voice, active, simBook, relay })
+  useEffect(() => { live.current = { orbit, sensor, shape: windShape(sensor.seed), revision, recorder, project, blank, sel, onShapeFactor, onSignals, voice, active, simBook, relay } }, [orbit, sensor, revision, recorder, project, blank, sel, onShapeFactor, onSignals, voice, active, simBook, relay])
   const canPick = !external || pickThrough
   const drag = useRef<{ x0: number; y0: number; x1: number; y1: number; moved: boolean } | null>(null)
   const size = useRef({ width: 1, height: 1 })
@@ -165,8 +165,8 @@ export function ResultStage({ morph, publishClock = true, project, active, revis
     const sp = spinDrag.current; spinDrag.current = null
     if (sp) { if (Math.abs(sp.total) > 1e-4) simBook.pokeForm(sp.sel, 'spin', sp.total, simBook.lastT, simBook.lastRevision, 'user', true); if (d?.moved) { redraw.current(); return } }
     if (!d || !onPick) return
-    const { width, height } = size.current, m = live.current.mock, p = phase.current, proj = live.current.project
-    const hasParticles = !!proj.composition.nodes['node-particle-motion']
+    const { width, height } = size.current, m = live.current.orbit, p = phase.current, proj = live.current.project
+    const hasParticles = m.on
     let next: ObjectSelection
     // PD-03: 3D 형태가 있으면 그 껍질 위 입자·표면은 **그리기와 같은 투영**으로 고른다(전에는 2D 자리로 골라 엉뚱한 입자가 잡혔음)
     const scenes = simBook.formScenes(proj), direct = new Set(directResultSimIds(proj))
@@ -214,12 +214,12 @@ export function ResultStage({ morph, publishClock = true, project, active, revis
     const pic = stagePicture.current
     let raf = 0, last = 0, width = 1, height = 1
     const render = () => {
-      const m = live.current.mock, p = phase.current
+      const m = live.current.orbit, p = phase.current
       ctx.fillStyle = '#08090c'; ctx.fillRect(0, 0, width, height)
       if (live.current.blank) return
       // EXPR-PICTURE-01 식 그림: 입자·형태보다 아래(바탕 위)에 먼저 — 픽셀마다 계산한 그림 위에 나머지가 얹힘
       { setPictureBackend(stagePicture.current.paint(ctx, el, pictureNote.current, width, height, window.devicePixelRatio || 1)) }
-      const hasParticles = !!live.current.project.composition.nodes['node-particle-motion']
+      const hasParticles = m.on
       ctx.fillStyle = `rgba(108,182,255,${.4 + m.amount * .55})`
       if (hasParticles) for (let i = 0; i < m.count; i++) {
         const [x, y] = particlePos(i, p)
@@ -261,7 +261,7 @@ export function ResultStage({ morph, publishClock = true, project, active, revis
     const observer = new ResizeObserver(resize); observer.observe(el); resize()
     const tick = (now: number) => {
       if (last && !live.current.blank) {
-        const dt = Math.min(.1, (now - last) / 1000), { mock: m, sensor: s, shape, revision: rev, recorder: rec } = live.current
+        const dt = Math.min(.1, (now - last) / 1000), { orbit: m, sensor: s, shape, revision: rev, recorder: rec } = live.current
         { const n = nextClock(clock.current, dt, liveClockTarget()); clock.current = n.clock; if (n.jumped) el.dataset.clockJumps = String(Number(el.dataset.clockJumps ?? 0) + 1) } // PD-08A A5: Live 재생에 따라가기(켰을 때만)
         // CW-400: 같은 순간의 시계들(앱 실제 시간 · 결과 시계 · 소리 장치 · 바퀴 번호)을 짝으로 적는다 — 느린 바퀴(0.1초 넘게 건너뜀)·멈춤은 끊김으로 잡힘
         const cm = clocks.current, dev = live.current.voice?.deviceTime() ?? null
@@ -271,7 +271,7 @@ export function ResultStage({ morph, publishClock = true, project, active, revis
         const proj = morphRef.current ? morphRef.current(live.current.project, clock.current) : live.current.project
         // 입자에 꽂은 움직임: 입자 속도 배율(꽂은 것이 없으면 1)
         const particleFactor = proj.composition.nodes['node-particle-motion'] ? plugFactor(proj, 'node-particle-motion', clock.current) : 1
-        const wind = windAt(clock.current, s.seed, s.rate, shape), speed = m.speed * wind * particleFactor
+        const wind = windAt(clock.current, s.seed, s.rate, shape), speed = m.on ? orbitSpeedAt(proj, clock.current, m.baseSpeed) * particleFactor : 0 // MOCK-REMOVE-01: 빠르기 = force 입력(연결대로) · 바람 값은 신호 보내기용
         phase.current += speed * dt
         el.dataset.wind = wind.toFixed(3)
         el.dataset.particleFactor = particleFactor.toFixed(3)
@@ -394,7 +394,7 @@ export function ResultStage({ morph, publishClock = true, project, active, revis
     return () => { cancelAnimationFrame(raf); observer.disconnect(); pic.dispose() }
   }, [active, outputs])
   return <section className="result-stage" aria-label={label} tabIndex={0} data-view-canvas="true" aria-description={VIEW_CANVAS_KEYS} data-manual-topic="결과" onContextMenu={onContextMenu} onDragOver={onDragOver} onDrop={onDrop ? (e) => onDrop(e, dropTarget(e)) : undefined} onDragLeave={onDragLeave}>
-    <div className="stage-picture"><canvas ref={canvas} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { if (drag.current && controlDrag) controlDrag.end(); drag.current = null }} data-blank={blank ? 'true' : undefined} data-selected={selection ? `${sel.particles.length}/${sel.shapes.length}${sel.sim?.length ? `/${simCount(sel)}` : ''}` : undefined} className={controlDrag && !blank && !external ? 'pickable control-drag' : (onPick && !blank && canPick) || (external && !pickThrough && !blank && (onBlenderPick || onThrough)) ? 'pickable' : undefined} data-control-drag={controlDrag ? 'on' : undefined} data-external={external ? 'true' : undefined} data-pick-through={external && pickThrough ? 'true' : undefined} data-external-pick={external && !pickThrough && (onBlenderPick || onThrough) ? 'true' : undefined} data-testid="clean-result-canvas" data-speed={mock.speed.toFixed(3)} data-count={mock.count} aria-label="시각 결과 미리보기" role="img" />{ambig.view}<div ref={audioMeter as React.RefObject<HTMLDivElement>} className="audio-plug-meter" data-testid="audio-plug-meter" role="status" aria-live="off" hidden /><div ref={perfNote} className="stage-perf" data-testid="stage-perf" role="status" hidden /><div ref={errorNote} className="stage-perf stage-error" data-testid="stage-error" role="alert" hidden /><div ref={pictureNote} className="stage-perf stage-picture-note" data-testid="stage-picture-note" role="status" hidden />{!blank && !external && <small>{resultPictureIds(project).length ? `식 그림 ${resultPictureIds(project).length}장(픽셀마다 계산 · ${pictureBackend === 'gpu' ? 'GPU WebGL2' : pictureBackend === 'cpu' ? 'CPU 낮은 해상도' : '준비 중'}) · ` : ''}{resultFormIds(project).length ? `실제 3D 형태(표면 계산 CPU · 그리기 ${formBackend === 'canvas2d' ? 'Canvas 2D' : formBackend === 'webgl2' ? 'WebGL2' : '준비 중'})${resultSimIds(project).length ? ' · 실제 입자' : ''} · 바람 신호 MOCK` : resultSimIds(project).length ? `실제 입자 시뮬레이션(CPU)${simLive ? '' : ' · 이 화면에서 처음부터 돈 상태(다른 화면과 같은 상태 아님)'} · 바람 신호 MOCK` : 'MOCK 시각 미리보기 · 바람 신호 MOCK'} · 소리는 "소리 켜기"로 실제 출력(Web Audio FM)</small>}{children}</div>
+    <div className="stage-picture"><canvas ref={canvas} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={() => { if (drag.current && controlDrag) controlDrag.end(); drag.current = null }} data-blank={blank ? 'true' : undefined} data-selected={selection ? `${sel.particles.length}/${sel.shapes.length}${sel.sim?.length ? `/${simCount(sel)}` : ''}` : undefined} className={controlDrag && !blank && !external ? 'pickable control-drag' : (onPick && !blank && canPick) || (external && !pickThrough && !blank && (onBlenderPick || onThrough)) ? 'pickable' : undefined} data-control-drag={controlDrag ? 'on' : undefined} data-external={external ? 'true' : undefined} data-pick-through={external && pickThrough ? 'true' : undefined} data-external-pick={external && !pickThrough && (onBlenderPick || onThrough) ? 'true' : undefined} data-testid="clean-result-canvas" data-speed={orbit.speed.toFixed(3)} data-count={orbit.on ? orbit.count : 0} aria-label="시각 결과 미리보기" role="img" />{ambig.view}<div ref={audioMeter as React.RefObject<HTMLDivElement>} className="audio-plug-meter" data-testid="audio-plug-meter" role="status" aria-live="off" hidden /><div ref={perfNote} className="stage-perf" data-testid="stage-perf" role="status" hidden /><div ref={errorNote} className="stage-perf stage-error" data-testid="stage-error" role="alert" hidden /><div ref={pictureNote} className="stage-perf stage-picture-note" data-testid="stage-picture-note" role="status" hidden />{!blank && !external && <small>{resultPictureIds(project).length ? `식 그림 ${resultPictureIds(project).length}장(픽셀마다 계산 · ${pictureBackend === 'gpu' ? 'GPU WebGL2' : pictureBackend === 'cpu' ? 'CPU 낮은 해상도' : '준비 중'}) · ` : ''}{resultFormIds(project).length ? `실제 3D 형태(표면 계산 CPU · 그리기 ${formBackend === 'canvas2d' ? 'Canvas 2D' : formBackend === 'webgl2' ? 'WebGL2' : '준비 중'})${resultSimIds(project).length ? ' · 실제 입자' : ''}` : resultSimIds(project).length ? `실제 입자 시뮬레이션(CPU)${simLive ? '' : ' · 이 화면에서 처음부터 돈 상태(다른 화면과 같은 상태 아님)'}` : orbit.on ? '앱 그림: 궤도 입자(빠르기 = 이어진 force 입력)' : '앱 그림 없음 — 결과의 그림 입력에 이은 것이 없어요'} · 소리는 "소리 켜기"로 실제 출력(Web Audio FM)</small>}{children}</div>
   </section>
 }
 
@@ -422,7 +422,7 @@ function drawSelection(ctx: CanvasRenderingContext2D, project: Project, sel: Obj
   ctx.setLineDash([])
 }
 
-/** 3D 물체(MOCK): 회전하는 와이어 정육면체. 꽂힌 움직임에 따라 회전 속도가 변한다. */
+/** 3D 상자(앱 그림): 회전하는 와이어 정육면체. 꽂힌 움직임에 따라 회전 속도가 변한다. */
 function drawShapes(ctx: CanvasRenderingContext2D, project: Project, spins: Map<string, number>, width: number, height: number) {
   const ids = project.composition.nodeOrder.filter((id) => isShape(project.composition.nodes[id]))
   ids.forEach((id, i) => {

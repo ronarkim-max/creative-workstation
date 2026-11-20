@@ -21,7 +21,7 @@ import { validateStructure, type ValidationIssue } from './validate.ts'
 import { unitRelation } from './units.ts'
 
 /** 모든 판정 결과에 붙는 라벨: 실제 엔진 실행이 아니라 선언 기반 구조 판정임을 밝힌다. */
-export const EXECUTION_LABEL = '구조 판정(Mock)'
+export const EXECUTION_LABEL = '구조 판정'
 
 /** 엣지를 blocked로 만드는 이유 코드 */
 export type BlockReason =

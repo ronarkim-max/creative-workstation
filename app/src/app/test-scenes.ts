@@ -11,6 +11,8 @@ import type { Project } from '../model/types.ts'
 import { resultFormIds } from '../loop/form3d.ts'
 import { resultSimIds } from '../loop/particles.ts'
 import { isBlendNode } from '../model/blend.ts'
+import { resultPictureIds } from '../loop/expr-picture.ts'
+import { orbitOnResult } from '../loop/orbit.ts'
 
 export const TEST_SCENES_KEY = 'cw.testScenes.v1'
 export function testScenesOn(): boolean {
@@ -25,6 +27,9 @@ export function ownPictureOf(doc: Project): string {
   if (resultSimIds(doc).length) return '앱 안 실제 입자 계산 그림'
   const c = doc.composition
   if (c.nodeOrder.some((id) => c.nodes[id]?.kind === 'external')) return '외부 앱 대기'
-  if (c.nodeOrder.every((id) => c.nodes[id]?.kind === 'output')) return '빈 작품(그림 없음)' // 세계수·그물을 이을 앱이 없을 때·AI 새 작품 전 — MOCK 아님
-  return '임시 MOCK'
+  if (c.nodeOrder.every((id) => c.nodes[id]?.kind === 'output')) return '빈 작품(그림 없음)' // 세계수·그물을 이을 앱이 없을 때·AI 새 작품 전
+  // MOCK-REMOVE-01(사용자 11-20 23:26): MOCK 그림은 없어짐 — 앱이 그리는 것을 이름대로
+  if (resultPictureIds(doc).length) return '앱 안 실제 식 그림'
+  if (orbitOnResult(doc)) return '앱 그림(궤도 입자 · 연결대로)'
+  return '앱 그림 없음'
 }

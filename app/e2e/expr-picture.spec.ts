@@ -40,7 +40,7 @@ async function buildPicture(page: Page) {
   await page.getByLabel('기존 연결 교체').check() // 그림 입력은 하나만 받는다 — 입자 연결을 교체(기존 규칙)
   await page.getByRole('button', { name: '연결', exact: true }).click()
   // 실제 입자 점이 샘플을 덮지 않게 MOCK 입자 노드를 지운다(작품에서 지우는 것 — 시험 속임 아님: 식 그림만 보려는 작품)
-  await page.getByRole('complementary', { name: '작품 구성' }).getByRole('button', { name: 'Particle Motion (Mock)', exact: true }).click()
+  await page.getByRole('complementary', { name: '작품 구성' }).getByRole('button', { name: 'Particle Motion', exact: true }).click()
   await page.getByRole('button', { name: '선택 노드 삭제', exact: true }).click()
   await page.getByRole('complementary', { name: '작품 구성' }).getByRole('button', { name: '식 그림(픽셀마다 계산)', exact: true }).click()
 }

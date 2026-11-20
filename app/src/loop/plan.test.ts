@@ -22,8 +22,8 @@ describe('UCR-DESIGN-01 plan: 그래프와 외부 잇기를 하나의 인과 그
     const ex = Object.fromEntries(p.nodes.map((n) => [n.id, n.executors]))
     expect(ex['node-result']).toEqual(['result'])
     expect(ex['node-audio-fm']).toEqual(['web-audio'])
-    expect(ex['node-mapper']).toEqual(['web-audio', 'mock-visual'])
-    expect(ex['node-particle-motion']).toEqual(['mock-visual'])
+    expect(ex['node-mapper']).toEqual(['web-audio', 'orbit'])
+    expect(ex['node-particle-motion']).toEqual(['orbit'])
     expect(p.edges.filter((e) => e.kind === 'graph')).toHaveLength(5)
     // 새 작품의 기본: Blender 화면 → TD 안 우리 단계(결과 = 이어진 작업물), 겹쳐 보기는 인과가 아님
     expect(p.edges.filter((e) => e.kind !== 'graph')).toEqual([{ from: BLENDER_PICTURE, to: TD_FROM_BLENDER, kind: 'td-input', on: true, ref: 'blenderToTd' }])
@@ -63,12 +63,12 @@ describe('Q-20 한 노드가 무엇을 바꾸나', () => {
     const { influence } = await import('./plan.ts')
     const doc = createSeedProject()
     const r = influence(plan(doc), 'node-sensor-noise')
-    expect(r.executors).toEqual(['web-audio', 'mock-visual'])
+    expect(r.executors).toEqual(['web-audio', 'orbit'])
     expect(r.path).toEqual(['node-sensor-noise', 'node-mapper', 'node-audio-fm', 'node-result'])
     delete doc.composition.edges['edge-sensor-mapper']; doc.composition.edgeOrder = doc.composition.edgeOrder.filter((x) => x !== 'edge-sensor-mapper')
     const cut = influence(plan(doc), 'node-sensor-noise')
     expect(cut.path).toBeNull()
-    expect(cut.executors).toEqual(['mock-visual']) // MOCK 그림은 여전히 이름으로 읽음(정직하게 보임)
+    expect(cut.executors).toEqual([]) // MOCK-REMOVE-01: 끊긴 센서는 아무도 안 읽음(전에는 MOCK 그림이 이름으로 읽었음)
     expect(influence(plan(doc), 'nope')).toEqual({ executors: [], why: [], path: null, outside: null })
   })
 })
@@ -122,7 +122,7 @@ describe('R0-SIMREACH-01 소리로만 결과에 닿는 입자 시뮬레이션 �
     expect(p.nodes.map((n) => n.why.join()).join()).not.toMatch(/아직 반영 안 됨/)
     expect(line(B, SIM)).toBe('visual · 실제 입자 시뮬레이션 · 정렬도가 실제 소리 조절')
     expect(line(B, 'node-mapper')).toBe('mapper · 실제 입자 시뮬레이션 조절에 쓰임')
-    expect(line(B, 'node-sensor-noise')).toBe('source · Mock 신호 → 실제 입자 시뮬레이션')
+    expect(line(B, 'node-sensor-noise')).toBe('source · 실제 입자 시뮬레이션 조절에 쓰임') // MOCK-REMOVE-01: 잡음은 정해진 식(Mock 신호 아님)
   })
 
   it('AC-01 plan의 입자 실행자 = liveSimIds = SimLive.sync가 실제로 돌리는 입자(여섯 작품 상태 모두)', () => {
@@ -137,7 +137,7 @@ describe('R0-SIMREACH-01 소리로만 결과에 닿는 입자 시뮬레이션 �
     const C = without('edge-sim-result', 'edge-sim-fm')
     expect(new SimLive().sync(C)).toEqual([])
     expect(rows(C)).toEqual([['node-sensor-noise', [], [OFF]], ['node-mapper', [], [OFF]], [SIM, [], [OFF]], ...FIXED])
-    expect(line(C, 'node-mapper')).toBe('mapper · Mock')
+    expect(line(C, 'node-mapper')).toBe('mapper · 실제') // MOCK-REMOVE-01: 'Mock' 대신 — 결과에 반영 안 됨은 rows의 OFF가 말함
   })
 
   it('AC-02 원래 예제(그림 + 소리)와 그림만 남긴 예제의 plan은 고치기 전 그대로', () => {

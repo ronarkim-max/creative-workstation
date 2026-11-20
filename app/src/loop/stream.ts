@@ -20,7 +20,7 @@ import { HESITATION_MIN_SECONDS, HESITATION_WIND } from './capture.ts'
 export type SignalChannel = 'motion' | 'wind' | 'particles' | 'fm' | 'hesitate' | 'sound' | 'swarm' | 'surface'
 export const SIGNAL_CHANNELS: Record<SignalChannel, { address: string; max: number; label: string }> = {
   motion: { address: '/cw/motion', max: 16, label: '3D 물체 움직임(속도 배율)' },
-  wind: { address: '/cw/wind', max: 2, label: '바람(MOCK 센서, 1 = 보통)' },
+  wind: { address: '/cw/wind', max: 2, label: '바람(잡음 식, 1 = 보통)' },
   particles: { address: '/cw/particles', max: 16, label: '입자 빠르기(꽂은 움직임 배율)' },
   fm: { address: '/cw/fm', max: 16, label: '소리 FM 세기(꽂은 움직임 배율)' },
   hesitate: { address: '/cw/hesitate', max: 1, label: '멈칫(그동안 1)' },

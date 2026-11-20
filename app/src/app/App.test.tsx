@@ -9,10 +9,11 @@ import { act } from '@testing-library/react'
 // 처음 켜면 빈 시작 화면이다. 이 시험들은 예제로 바로 시작한 상태를 다룬다.
 beforeEach(() => { window.history.replaceState(null, '', '/?start=example') })
 describe('integrated editing shell', () => {
-  it('labels the mock boundary and starts in Result view', () => {
+  it('labels what the picture is (no MOCK — MOCK-REMOVE-01) and starts in Result view', () => {
     render(<App />)
     expect(screen.getByRole('heading', { name: 'Renat Table' })).toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('MOCK')
+    expect(screen.getByRole('status')).toHaveTextContent('앱 그림(궤도 입자 · 연결대로)')
+    expect(screen.getByRole('status')).not.toHaveTextContent(/MOCK/i)
     expect(screen.getByRole('button', { name: '결과' })).toHaveAttribute('aria-pressed', 'true')
   })
   it('edits one actual parameter and restores it with undo and redo', () => {

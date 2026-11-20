@@ -32,12 +32,12 @@ const ENTRIES: Readonly<Record<ManualId, Readonly<ManualEntry>>> = Object.freeze
   overview: Object.freeze({
     id: 'overview',
     title: '개요',
-    body: '이 편집기는 노드 구조, 매개변수, 글로 쓴 규칙(식·자유 코드), AI 제안, 실험, 레이아웃을 한 화면에서 다루고, TouchDesigner·Blender·Max·Ableton Live의 실제 생성 구조를 읽고 고치는 창작 도구입니다. 결과 화면은 TouchDesigner·Blender가 실제로 그린 화면이 들어오면 그것을 보여 주고(둘 다 오면 앞에 둘 것을 고름), 없으면 앱 안에서 계산한 그림(실제 입자·3D 형태·식 그림)이나, 그것도 없을 때 Mock 미리보기를 보여 줍니다. 조정할 매개변수는 사람이 먼저 고르고, AI 제안은 검토한 뒤에만 문서에 적용됩니다.',
+    body: '이 편집기는 노드 구조, 매개변수, 글로 쓴 규칙(식·자유 코드), AI 제안, 실험, 레이아웃을 한 화면에서 다루고, TouchDesigner·Blender·Max·Ableton Live의 실제 생성 구조를 읽고 고치는 창작 도구입니다. 결과 화면은 TouchDesigner·Blender가 실제로 그린 화면이 들어오면 그것을 보여 주고(둘 다 오면 앞에 둘 것을 고름), 없으면 앱 안에서 계산한 그림(내장 Blender 장면·실제 입자·3D 형태·식 그림)을 보여 주고, 그것도 없으면 비워 둡니다(가짜 그림 없음). 조정할 매개변수는 사람이 먼저 고르고, AI 제안은 검토한 뒤에만 문서에 적용됩니다.',
   }),
   result: Object.freeze({
     id: 'result',
     title: '결과 보기',
-    body: '결과 보기는 TouchDesigner·Blender의 실제 화면을, 없으면 앱 안에서 계산한 그림(실제 입자 시뮬레이션·3D 형태·식 그림)을, 그런 노드도 없으면 현재 문서 상태의 Mock 미리보기를 보여 줍니다(어느 것인지 그림 아래 글로 표시). "소리 켜기"를 누르면 결과에 이어진 소리 노드(FM·식 소리)가 실제 소리(Web Audio)로 나고, 처음에는 꺼져 있습니다. 옆 도구 아이콘으로 편집 패널을 켜고 끄거나, 구조에서 분리한 패널을 결과 위에 띄워 사용할 수 있습니다.',
+    body: '결과 보기는 TouchDesigner·Blender의 실제 화면을, 없으면 앱 안에서 계산한 그림(실제 입자 시뮬레이션·3D 형태·식 그림)을, 그런 노드도 없으면 비워 둡니다(가짜 그림 없음 · 어느 것인지 그림 아래 글로 표시). "소리 켜기"를 누르면 결과에 이어진 소리 노드(FM·식 소리)가 실제 소리(Web Audio)로 나고, 처음에는 꺼져 있습니다. 옆 도구 아이콘으로 편집 패널을 켜고 끄거나, 구조에서 분리한 패널을 결과 위에 띄워 사용할 수 있습니다.',
   }),
   structure: Object.freeze({
     id: 'structure',
@@ -67,7 +67,7 @@ const ENTRIES: Readonly<Record<ManualId, Readonly<ManualEntry>>> = Object.freeze
   nodes: Object.freeze({
     id: 'nodes',
     title: '노드 편집',
-    body: '노드 추가, 복제, 삭제, 연결 편집으로 문서의 노드 구조를 바꿉니다(복제는 연결을 복사하지 않음). 결과에 닿는 길 위에 있으면 실제로 계산되는 것: FM 소리와 그 조절 연결(Mapper·Delay), 실제 입자 시뮬레이션, 3D 형태, 결합 발진기, 식(글로 쓴 규칙)·식 소리·식 그림, 자유 코드. 이름에 Mock이 붙은 것(바람 신호 Sensor/Noise, Particle Motion (Mock))은 흉내입니다 — FM 소리 노드는 이름에 Mock이 남아 있어도 실제 소리를 냅니다. 어느 노드가 실제로 쓰이는지는 구조 화면의 "결과에 반영 안 됨" 표시와 Inspector에서 봅니다.',
+    body: '노드 추가, 복제, 삭제, 연결 편집으로 문서의 노드 구조를 바꿉니다(복제는 연결을 복사하지 않음). 결과에 닿는 길 위에 있으면 실제로 계산되는 것: FM 소리와 그 조절 연결(Mapper·Delay), 실제 입자 시뮬레이션, 3D 형태, 결합 발진기, 식(글로 쓴 규칙)·식 소리·식 그림, 자유 코드. 잡음(Sensor/Noise)은 seed·rate로 정해진 식이에요(장치 입력 아님). FM 소리 노드는 실제 소리(Web Audio)를 냅니다. 어느 노드가 실제로 쓰이는지는 구조 화면의 "결과에 반영 안 됨" 표시와 Inspector에서 봅니다.',
   }),
   ai: Object.freeze({
     id: 'ai',

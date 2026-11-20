@@ -66,7 +66,7 @@ describe('CW-007 기준 작품 A — 바람 → Mapper → 실제 FM 소리', ()
     const ex = (id: string) => pl.nodes.find((n) => n.id === id)!.executors
     expect(ex(FM)).toContain('web-audio')
     expect(ex('node-mapper')).toContain('web-audio') // 소리 조절 입력 위쪽 — 연결대로 계산
-    expect(ex('node-particle-motion')).toEqual(['mock-visual']) // 입자는 실제 그림이 아니다
+    expect(ex('node-particle-motion')).toEqual(['orbit']) // 입자는 실제 그림이 아니다
     expect(ex('node-particle-motion')).not.toContain('web-audio')
   })
 

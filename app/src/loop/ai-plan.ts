@@ -36,7 +36,7 @@ export type FailureCode =
   // 돌려 본 관찰(ai-observe·evidence-observer)
   | 'disconnected-output' | 'all-zero' | 'numbers-broke' | 'contract' | 'observation'
   // AI-INTENT-01 첫 짓기: 시연용 노드 · 요청 대응표 없음·안 맞음(ai-intent)
-  | 'mock-node' | 'intent-missing' | 'intent-unmet'
+  | 'intent-missing' | 'intent-unmet'
   // AI-XBUILD-MUST-01 첫 짓기: 요청이 부른 이어진 앱의 짓기 단계가 없음(ai-xbuild-must)
   | 'app-step-missing'
   // CW-704: AI가 쓴 식 그림·식 소리를 앱이 만들어 본 결과(ai-code-observe)

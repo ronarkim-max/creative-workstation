@@ -16,25 +16,15 @@ import { runOutputs } from './ai-observe.ts'
 import { controlAt } from './control-graph.ts'
 import { EXPR_PICTURE_PORT, pictureRaster } from './expr-picture.ts'
 
-/**
- * 첫 짓기에서 쓰지 않는 시연용 노드 종류(요청이 직접 부르지 않으면).
- * 'audio'(FM)는 실제 Web Audio로 소리가 나므로(PK-04) 시연용이 아니다 — 합칠 때(11-18 23:30) 목록에서 뺌: AI-XBUILD-01의 'sound' 신호(→ TD·Max)가
- * FM 노드에서 나오고, AI가 더한 FM 노드는 AI가 붙인 이름으로 보임(시드 작품의 "Audio FM (Mock)" 이름표는 시드에만). 'mapper'도 실제 계산이라 허용.
- */
-export const MOCK_DEMO_KINDS = ['source', 'visual'] as const
-const MOCK_WORDS = /mock|모의|가짜|시연|센서|sensor|노이즈|noise|\bfm\b|파티클 모션|particle motion/i
-export const requestAllowsMock = (request: string) => MOCK_WORDS.test(request)
-
 export type Behaves = 'changes' | 'periodic' | 'follows'
 export interface IntentPart { part: string; by: string[]; behaves: Behaves; with?: string }
 export interface IntentRow { part: string; nodes: NodeId[]; labels: string[]; behaves: Behaves; with?: NodeId; ok: boolean; why: string }
 export type IntentOutcome = Extract<PlanOutcome, { ok: true }> & { intent?: { parts: IntentPart[]; alias: Record<string, NodeId> } }
 
 /** 첫 짓기 요청 글 끝에 붙이는 설명(AI가 대응표를 함께 답하게) */
-export function intentInstruction(allowMock: boolean): string {
+export function intentInstruction(): string {
   return [
     '꼭 지킬 것(첫 짓기):',
-    allowMock ? '' : `- 시연용 노드 종류(${MOCK_DEMO_KINDS.join(', ')})는 쓰지 마세요 — 실제 입력·계산이 아니라 시연용이에요. 시간 변화는 expr(t 사용), 소리는 expr-voice, 그림은 expr-picture·form3d·sim으로 지으세요.`,
     '- 답 JSON에 "intent" 배열을 함께 넣으세요: 요청 글을 부분으로 나눠 각 부분을 어떤 노드가 맡는지와 어떻게 움직이는지.',
     '  모양: "intent": [{"part": "<요청의 한 부분 그대로>", "by": ["$별명" 또는 노드 id], "behaves": "changes"|"periodic"|"follows", "with"?: "$다른 별명"}]',
     '  changes = 시간에 따라 변함 · periodic = 주기적으로 오르내림(숨 쉬기·맥박) · follows = with의 값이 오를 때 같이 오름.',
@@ -42,12 +32,11 @@ export function intentInstruction(allowMock: boolean): string {
   ].filter(Boolean).join('\n')
 }
 
-/** 첫 짓기에서 AI에게 보이는 노드 목록: 시연용은 빼고(요청이 부르면 MOCK라고 적어 둠) */
-export function firstBuildGraph<G extends { kinds: { kind: string; label: string }[] }>(graph: G, request: string): G {
-  const allow = requestAllowsMock(request)
-  const kinds = graph.kinds.flatMap((k) => (MOCK_DEMO_KINDS as readonly string[]).includes(k.kind) ? (allow ? [{ ...k, mock: 'MOCK — 시연용(실제 입력·계산 아님)' }] : []) : [k])
-  return { ...graph, kinds }
-}
+/**
+ * 첫 짓기에서 AI에게 보이는 노드 목록 — MOCK-REMOVE-01(사용자 11-20 23:26 "아예 우리 프로그램에서 MOCK를 삭제시켜"): 이제 그대로.
+ * 전에는 시연용(MOCK) 종류를 빼거나 'MOCK'이라고 적었다 — 시연용 종류(Particle Motion)는 노드 목록에서 없어졌고, Sensor/Noise는 정해진 잡음 식(실제 계산)이다.
+ */
+export function firstBuildGraph<G extends { kinds: { kind: string; label: string }[] }>(graph: G): G { return graph }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
@@ -70,20 +59,11 @@ export function readIntent(raw: string, outcome: Extract<PlanOutcome, { ok: true
   return { parts, alias }
 }
 
-/** 첫 짓기용 parse: 원래 parse 결과에 intent를 붙이고, 시연용 노드를 쓰면 거절(고치기 재료) */
-export function intentParse(parse: (raw: string, base: CommandState, makeId?: () => string) => PlanOutcome, request: string) {
-  const allow = requestAllowsMock(request)
+/** 첫 짓기용 parse: 원래 parse 결과에 intent를 붙임 */
+export function intentParse(parse: (raw: string, base: CommandState, makeId?: () => string) => PlanOutcome) {
   return (raw: string, base: CommandState, makeId?: () => string): PlanOutcome => {
     const o = parse(raw, base, makeId)
     if (!o.ok) return o
-    if (!allow) {
-      // 식 소리(expr-voice)도 종류가 'audio'라 종류만으로 보지 않음 — 시연용 표시(mock)가 붙은 시연 노드만
-      const bad = o.ops.filter((op) => { if (op.type !== 'node.add') return false; const n = (op as { args: { node: { kind: string; mock?: boolean } } }).args.node; return !!n.mock && (MOCK_DEMO_KINDS as readonly string[]).includes(n.kind) })
-      if (bad.length) {
-        const failures: Failure[] = bad.map((op) => { const n = (op as { args: { node: { kind: string; label: string } } }).args.node; return { code: 'mock-node' as const, text: `시연용 노드 ${n.label}(${n.kind})를 썼어요 — 요청에 없으면 쓰지 않아요`, fix: '시간 변화는 expr(t), 소리는 expr-voice, 그림은 expr-picture·form3d·sim' } })
-        return { ok: false, problems: failures.map((f) => f.text), failures }
-      }
-    }
     const intent = readIntent(raw, o)
     return intent ? { ...o, intent } as IntentOutcome : o
   }

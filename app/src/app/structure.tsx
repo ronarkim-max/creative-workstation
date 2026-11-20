@@ -36,7 +36,7 @@ function Module({ id, data, selected }: NodeProps<ModuleNode>) {
   return <div className={`module-node ${selected ? 'selected' : ''}`} data-medium={mediumOf(data.module)} data-coverage={data.coverage ?? 'none'} data-connecting={from ? 'true' : undefined}>
     <div className="module-head"><span className="kind-dot" aria-hidden="true" /><strong>{data.module.label}</strong></div>
     <small className="module-support" title={supportLine(data.module, data.executors)}>{supportLine(data.module, data.executors)}</small>
-    {off && <small className="coverage-badge" title="지금 결과 화면(MOCK)과 실제 소리는 이 노드를 읽지 않아요. 구조에는 그대로 남아 편집·저장할 수 있어요.">결과에 아직 반영 안 됨</small>}
+    {off && <small className="coverage-badge" title="지금 결과 화면과 실제 소리는 이 노드를 읽지 않아요. 구조에는 그대로 남아 편집·저장할 수 있어요.">결과에 아직 반영 안 됨</small>}
     <div className="module-ports">{data.module.ports.map((p) => {
       const fit = fromPort && !(from!.nodeId === id && from!.id === p.id) ? (fromPort.direction !== p.direction && fromPort.domain === p.domain ? 'yes' : 'no') : undefined
       return <div key={p.id} className="port-row" data-domain={p.domain} data-dir={p.direction} data-fit={fit} onContextMenu={p.direction === 'in' && p.domain === 'control' && data.onPortMenu ? (e) => { e.preventDefault(); e.stopPropagation(); data.onPortMenu!(id, p.id, e.clientX, e.clientY) } : undefined} title={fit === 'no' ? (fromPort!.direction === p.direction ? '같은 방향 단자끼리는 이을 수 없어요' : `종류가 달라요(${fromPort!.domain} → ${p.domain}) — 이으면 구조 판정에서 막혀요`) : undefined}>
@@ -256,7 +256,7 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
       <label className="check"><input type="checkbox" checked={replace} onChange={e => setReplace(e.target.checked)} />기존 연결 교체</label>
       <button disabled={!from || !to} onClick={() => { const [source, sourceHandle] = from.split('/'), [target, targetHandle] = to.split('/'); if (source && sourceHandle && target && targetHandle) connect({ source, sourceHandle, target, targetHandle }) }}>연결</button>
     </div><ul className="edge-list">{project.composition.edgeOrder.map(id => { const t = edgeText(project, id), e = project.composition.edges[id], u = e ? edgeUnitNote(project.composition.nodes[e.source.nodeId]?.ports.find((p) => p.id === e.source.portId)?.unit, project.composition.nodes[e.target.nodeId]?.ports.find((p) => p.id === e.target.portId)?.unit) : null; return <li key={id} data-edge-id={id} data-unit={u?.kind}><span title={id}>{t}</span>{u && <small className="muted" data-testid="edge-unit-note"> {u.text}</small>}<button aria-label={`${t} — ${id} 연결 해제`} onClick={() => dispatch([{ type: 'edge.disconnect', args: { edgeId: id } }], '연결 해제')}>해제</button></li> })}</ul></details>
-    <div className="structure-report" data-testid="structure-report"><p>구조 판정(Mock): {report.ok ? report.executable ? '실행 가능한 구조' : '실행 차단 있음 — 막힌 연결은 그대로 두고(지우지 않음) 그 연결만 계산하지 않아요' : '문서 구조 오류'}</p>
+    <div className="structure-report" data-testid="structure-report"><p>구조 판정: {report.ok ? report.executable ? '실행 가능한 구조' : '실행 차단 있음 — 막힌 연결은 그대로 두고(지우지 않음) 그 연결만 계산하지 않아요' : '문서 구조 오류'}</p>
       {report.ok && !report.executable && <ul aria-label="막힌 연결">{report.edges.filter(e => e.status === 'blocked').map(e => {
         const edge = project.composition.edges[e.edgeId], name = (id?: string) => (id && project.composition.nodes[id]?.label) || id || '?'
         const fix = e.reasons.includes('zero-delay-cycle') ? delayFixOps(project, e.edgeId, `node-fix-${e.edgeId.slice(-24).replace(/[^\w-]/g, '')}-${project.composition.nodeOrder.length}`) : null
