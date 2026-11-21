@@ -14,6 +14,7 @@
 import { moduleDef, DIV_BEATS, RATE_DIVS } from '../model/music-modules.ts'
 import { ACCENT_ADD, DIV_TICKS, MUSIC_PPQ, type MusicModule, type MusicSection, type MusicTrack, type Step } from '../model/music.ts'
 import { clipRange, laneRange } from './music-plan-clip.ts'
+import { arrRange } from './music-plan-arr.ts'
 
 export type PlanKind = 'off' | 'unlock' | 'lock' | 'on'
 export const KIND_ORDER: Record<PlanKind, number> = { off: 0, unlock: 1, lock: 2, on: 3 }
@@ -37,6 +38,8 @@ export interface PlanEvent {
   hit: number
   /** 재생 시작점에서 이어 받은 지속음·락(시작점보다 먼저 시작한 것) */
   restored?: boolean
+  /** ARRANGE-01: 이 이벤트를 낸 편곡 클립 ID(편곡 안 한 트랙은 없음) */
+  clip?: string
 }
 export interface PlanOptions {
   /** 회차별 Fill 상태(연주 중 상태 — 작품 데이터 아님). 없으면 끔 */
@@ -232,22 +235,29 @@ export function cellEvents(music: MusicSection, t: MusicTrack, a: number, opts: 
 export const sortEvents = (list: PlanEvent[]): PlanEvent[] =>
   list.sort((x, y) => x.tick - y.tick || KIND_ORDER[x.kind] - KIND_ORDER[y.kind] || (x.track < y.track ? -1 : x.track > y.track ? 1 : 0) || ((x.note ?? x.owner ?? '') < (y.note ?? y.owner ?? '') ? -1 : (x.note ?? x.owner ?? '') > (y.note ?? y.owner ?? '') ? 1 : 0) || ((x.param ?? '') < (y.param ?? '') ? -1 : 1))
 
+/** 트랙 하나의 패턴(스텝 또는 MIDI 클립)이 창 [from, to)에서 내는 이벤트 — 패턴 시간(0틱부터 끝없이 되풀이). 레인은 여기 없음 */
+export function patternRange(music: MusicSection, t: MusicTrack, from: number, to: number, opts: PlanOptions = {}): PlanEvent[] {
+  const out: PlanEvent[] = [], dur = stepTicks(t)
+  if (t.seq === 'clip') return clipRange(music, t, from, to, opts, noteFx, dur) // MIDI 클립 트랙은 스텝 대신 클립의 음
+  // 앞당김(-0.49) · 노트 반복이 셀 밖으로 나가도 셀 소속은 가장 이른 틱 — 가장 이른 틱은 셀 시작 - 0.98 스텝보다 이르지 않음
+  const a0 = Math.floor(from / dur) - 2, a1 = Math.ceil(to / dur) + 2
+  for (let a = Math.max(-2, a0); a <= a1; a++) {
+    if (a < 0) continue
+    const { events, earliest } = cellEvents(music, t, a, opts)
+    if (earliest >= from && earliest < to) out.push(...events)
+  }
+  if (opts.restoreAt !== undefined && from <= opts.restoreAt && opts.restoreAt < to) out.push(...restored(music, t, opts.restoreAt, opts))
+  return out
+}
+
 /** 창 [from, to)의 이벤트: 가장 이른 틱이 창 안에 있는 셀의 모든 이벤트. 들리지 않는 트랙(뮤트·솔로 밖)은 음을 내지 않음(락도) */
 export function planRange(music: MusicSection, from: number, to: number, opts: PlanOptions = {}): PlanEvent[] {
   const out: PlanEvent[] = [], audible = audibleTracks(music)
   for (const t of music.tracks) {
     if (!audible.has(t.id) || t.length < 1) continue
-    const dur = stepTicks(t)
     for (const l of t.lanes ?? []) out.push(...laneRange(t, l, from, to, opts)) // SEQ-TYPES-01: CV 레인 → 앱 안 모듈 값
-    if (t.seq === 'clip') { out.push(...clipRange(music, t, from, to, opts, noteFx, dur)); continue } // MIDI 클립 트랙은 스텝 대신 클립의 음
-    // 앞당김(-0.49) · 노트 반복이 셀 밖으로 나가도 셀 소속은 가장 이른 틱 — 가장 이른 틱은 셀 시작 - 0.98 스텝보다 이르지 않음
-    const a0 = Math.floor(from / dur) - 2, a1 = Math.ceil(to / dur) + 2
-    for (let a = Math.max(-2, a0); a <= a1; a++) {
-      if (a < 0) continue
-      const { events, earliest } = cellEvents(music, t, a, opts)
-      if (earliest >= from && earliest < to) out.push(...events)
-    }
-    if (opts.restoreAt !== undefined && from <= opts.restoreAt && opts.restoreAt < to) out.push(...restored(music, t, opts.restoreAt, opts))
+    if (t.arr !== undefined) out.push(...arrRange(music, t, from, to, opts, patternRange)) // ARRANGE-01: 편곡한 트랙은 클립 안에서만
+    else out.push(...patternRange(music, t, from, to, opts))
   }
   // 재생 시작 전 틱은 없음(시작 오프셋으로 앞당긴 첫 타격은 이번 재생에서 건너뜀 — 반복부터 평소대로)
   return sortEvents(out.filter((e) => e.tick >= 0 || e.kind === 'off' || e.kind === 'unlock'))

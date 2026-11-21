@@ -1,6 +1,20 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## GN-NODES-01 — 내장 Blender 구조 편집을 노드 그래프로 (11-21 15:26 · `claude/gn-nodes`)
+- 파일: `app/src/loop/blend-graph.ts`(모양 계산 · 시험 7) · `app/src/app/blend-node-graph.tsx`·`.css`(GnGraph·SceneGraph) · blend-gn-editor.tsx · blend-struct-panel.tsx · blend-tab.ts · 사이드카 read가 노드 절대 자리(at)·Frame 소속을 줌(python 시험 1).
+- 시험: 단위 7 · python(진짜 bpy) test_read_gives_node_graph_shape · e2e(가짜 사이드카) `blend-gn-graph.spec.ts`(상자·소켓·선 · 노드 안 값/끄기 → 메시 바뀜 · × 끊기 · 끌어 잇기 · Undo · 장면 그래프 → 그룹 열기) · 진짜 Blender `blend-all-real` 통과.
+- 옛 e2e에서 바꾼 것(뜻 같음): blend-all · blend-all-real의 '노드 끄기' 체크·결과 줄을 구조 칸(st)에서 그룹 그래프 칸(gn)으로. cw906 허용 목록에서 옛 SVG 소켓 원(circle) 항목 뺌(없어짐 — 키보드 대안은 그대로).
+- 진짜 Blender 12노드 장면에서 본 것: 끊기 ×가 선 가운데에 있으면 다른 노드 상자에 가려 못 누름 → 들어가는 소켓 바로 앞 + 노드보다 위 층으로 고침.
+- 남은 것(정직): `blend-embed-real` #112는 GN 편집 구간은 지나가지만 끝에서 이 VM의 기존 불안정(화면 스레드 멈춤 13초 · 페이지 오류 — 이 가지의 바탕 커밋에서도 실패하던 시험)으로 실패 · TRACE-01 고르기 실패도 기존. 재질 노드 그래프 없음. PC에서 눈으로 확인 안 함.
+- Philosophy fit: 실제 생성 구조(노드·소켓·연결)를 그 모양대로 보고 그 자리에서 직접 고침(직접 편집 자유·정직한 추출 넓힘) · 줄인 것 없음(목록의 기능은 모두 노드 안으로, 키보드 길 유지).
+## ARRANGE-01 — 편곡(에이블톤식 클립 시간줄 · 길이 제한 없음) (11-21 15:27 · `claude/arrange`)
+- 파일: 모델 `app/src/model/music-arrange.ts`·`music-arr-check.ts` · 계획 `loop/music-plan-arr.ts`(+ music-plan·player·render·transport) · 화면 `app/music-arrange.tsx`·`arrange-view-state.ts`·`music-arrange.css` · 음악 편집기에 렌즈(고른 클립 내용을 아래 그리드가 고침) · `loop/blend-link.ts`(박 봉우리가 클립 안 위치로).
+- 시험: 단위 `loop/music-arrange.test.ts` 12(옛 작품 그대로 · 클립 편집 · 40번째 마디 재생 · 범위 그리기 · 되풀이 구간 · 저장/다시 열기/실행 취소 · 시퀀서 출력·3D 잇기) · 화면 `e2e/music-arrange.spec.ts` 2(편집 전부 · 39번째 마디에서 재생해 40번째 마디 클립이 실제로 울림 · 자르기 · 구간). 기존 음악 화면 시험(music·music-seq·music-seq-design·health·rack·sample·blend-link)은 고치지 않고 통과(실시간 2개는 다른 작업과 같이 돌 때 한 번 떨어졌고 단독으로는 통과).
+- 등급: 가짜 소리 출력의 진짜 Web Audio + 이벤트 기록(귀 아님). 실기기·청취 미확인(요청표 75). 전체 검사 안 돌림.
+- 남은 것: DECISIONS_CURRENT ARRANGE-01 '안 한 것' 줄. 월드 타임라인(`claude/world-time`)과 합칠 때: `arrangePos`(arrange-view-state.ts)가 재생 시작 위치 — worldClock.seek와 이어야 함(지금은 서로 모름).
+- Philosophy fit: 시간축 위에서 자르고·복제하고·다시 놓는 창작 행위가 새로 가능 · 스텝 직접 편집·실행 취소·옛 작품 그대로 · 줄인 것 없음.
+
 ## SPEED-PAR-01 — 첫 짓기를 프로그램마다 동시에 (11-21 14:50 · `claude/speed-par`)
 - 파일: 데스크톱 `ai-parallel.cjs`(+test) · `ai-mcp.cjs` withApp·Pd 닫기 · `ai-mcp-cli.cjs` prepareParts · `cli-run.cjs` part·PARALLEL_LINE · connections.cjs askLocalAIPart·멈추기 · main/preload 채널 하나 · 화면 `ai-parallel-build.ts`(+test) · panels.tsx 네 줄 · ai-first-build.ts(KEEP-BUILT에 프로그램별 결과).
 - 시험: 데스크톱(가짜 CLI 자식 프로세스 셋 — 벽시계 < 합 · 부름마다 다리·폴더 · 멈추기 모두 끊음 · 거절 · withApp) · 단위 3 · e2e-fake 1(넷 동시·카드 줄·결과 줄) + 기존 첫 짓기 e2e 19 통과. **실기기 미확인**(진짜 Claude 여럿이 동시에 — 구독 동시 부름 한도·TD 연결 시간은 PC에서 봐야 함).

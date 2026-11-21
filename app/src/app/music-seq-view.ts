@@ -24,10 +24,11 @@ export function stepAt(t: MusicTrack, tick: number): { step: number; cycle: numb
  * 재생 표시(다시 그리지 않고 속성만 — 화면이 느려도 소리는 오디오 시계). 트랙마다 들리는 스텝에 data-now·aria-current="step",
  * 머리에 "▶ n/길이 · m회". tick은 transport.heardTick()(출력·리미터 지연을 뺀 들리는 위치), 재생 중 아니면 null.
  */
-export function paintPlayheads(grid: HTMLElement, tracks: MusicTrack[], tick: number | null): void {
+export function paintPlayheads(grid: HTMLElement, tracks: MusicTrack[], tick: number | null, local?: (t: MusicTrack, tick: number) => number | null): void {
   for (const row of grid.querySelectorAll<HTMLElement>('[data-track]')) {
     const t = tracks.find((x) => x.id === row.dataset.track)
-    const p = tick !== null && t ? stepAt(t, tick) : { step: -1, cycle: 0 }
+    const lt = tick !== null && t ? (local ? local(t, tick) : tick) : null // ARRANGE-01: 편곡한 트랙은 클립 안 위치(이 줄이 보이는 내용이 지금 안 울리면 null)
+    const p = lt !== null && t ? stepAt(t, lt) : { step: -1, cycle: 0 }
     const key = `${p.step}:${p.cycle}`
     if (row.dataset.at === key) continue
     row.dataset.at = key

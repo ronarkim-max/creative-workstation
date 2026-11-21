@@ -133,7 +133,7 @@ export function toEngineEvents(music: MusicSection, plan: PlanEvent[], sampleRat
     const mi = e.module ? t.chain.findIndex((m) => m.id === e.module) : -1
     const def = mi >= 0 ? moduleDef(t.chain[mi]!.type) : undefined
     const pi = def && e.param ? def.params.findIndex((p) => p.id === e.param) : -1
-    const cell = `${e.track}/${e.step}/${e.cycle}`
+    const cell = `${e.track}/${e.step}/${e.cycle}${e.clip ? `#${e.clip}` : ''}` // ARRANGE-01: 같은 내용을 쓰는 두 클립의 셀 묶음이 섞이지 않게
     out.push({
       f: tickToFrame(e.tick, music.bpm, sampleRate, seg), k: KIND[e.kind], tr: tIdx.get(e.track)!, id: e.note ? ids.note(e.note) : -1, g: ids.group(cell),
       p: e.pitch ?? 60, v: e.vel ?? 1, m: mi, pi, val: e.value ?? 0, own: e.owner ? ids.owner(e.owner) : -1,

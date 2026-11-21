@@ -83,16 +83,16 @@ test('BLEND-ALL-01 ② 내장 Blender 구조 고치기: 노드 끄기·수정자
   let seq = (await stage(page).getAttribute('data-blend-eval'))!
   const h0 = await hash(page)
   // 노드 끄기 → 메시가 바뀜(편집 기록 1) → 실행 취소 → 처음 메시
-  await st.getByRole('checkbox', { name: '노드 끄기 Set Position' }).click() // 체크는 장면 상태를 따라감(되돌리기를 묻고 맞춘 뒤 켜짐)
-  await expect(st.getByRole('checkbox', { name: '노드 끄기 Set Position' })).toBeChecked()
+  await gn.getByRole('checkbox', { name: '노드 끄기 Set Position' }).click() // 체크는 장면 상태를 따라감(되돌리기를 묻고 맞춘 뒤 켜짐)
+  await expect(gn.getByRole('checkbox', { name: '노드 끄기 Set Position' })).toBeChecked()
   seq = await evalAfter(page, seq)
   const h1 = await hash(page); expect(h1).not.toBe(h0)
   await expect(gn).toContainText('편집 기록 1')
-  await expect(st.getByRole('status', { name: '구조 고치기 결과' })).toContainText('실행 취소 한 번')
+  await expect(gn.getByRole('status', { name: '구조 고치기 결과' })).toContainText('실행 취소 한 번') // GN-NODES-01: 노드 끄기는 그룹 그래프의 노드 안 — 결과 줄도 그 칸에
   await page.getByRole('button', { name: /^실행 취소/ }).first().click()
   seq = await evalAfter(page, seq)
   expect(await hash(page)).toBe(h0); await expect(gn).toContainText('편집 기록 0')
-  await expect(st.getByRole('checkbox', { name: '노드 끄기 Set Position' })).not.toBeChecked()
+  await expect(gn.getByRole('checkbox', { name: '노드 끄기 Set Position' })).not.toBeChecked()
   // 수정자 더하기(표면 나누기) → 목록에 생김 · GN 수정자 빼기 → 메시 없음 → 실행 취소×2 → 처음
   await st.getByRole('combobox', { name: '더할 수정자' }).selectOption('SUBSURF')
   await st.getByRole('button', { name: '수정자 더하기' }).click()

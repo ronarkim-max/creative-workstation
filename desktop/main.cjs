@@ -335,7 +335,7 @@ ipcMain.handle('cw:ai-model-role-set', (event, payload) => { assertTrustedFrame(
 
 // APP-RUN-01(사용자 2026-11-16): TD·Blender·Max를 최소화 창으로 켜 두고 연결을 지킴 — 편집 탭을 열고 닫는 것과 상관없음(화면은 결과만).
 // 연결 검사 = 그 앱의 다리가 우리 서버에 붙어 있나(picture/bridge health). 끊기면 화면에 알림(우리 포트는 앱이 켜질 때부터 계속 기다리고, 앱 다리는 스스로 다시 붙음).
-const { createAppRunner, windowsMinimizedLaunch } = require('./app-runner.cjs');
+const { createAppRunner, windowsMinimizedLaunch, windowsRestore } = require('./app-runner.cjs');
 const { processRunning } = require('./app-autoopen.cjs'); // AUTO-OPEN-01
 const APP_HEALTH = { touchdesigner: () => require('./connections-td.cjs').tdPicture.health(), blender: () => require('./connections-blender.cjs').blenderPicture.health(), max: () => require('./connections-live-max.cjs').maxBridge.health() };
 const appRunner = createAppRunner({
@@ -343,7 +343,7 @@ const appRunner = createAppRunner({
   integrations: [path.join(__dirname, '..', '..', 'integrations'), path.join(__dirname, '..', 'integrations')].find((d) => fs.existsSync(d)) || '',
   launch: windowsMinimizedLaunch(require('node:child_process').spawn, process.platform),
   probe: async (a) => APP_HEALTH[a]().state !== 'disconnected',
-  running: processRunning, // AUTO-OPEN-01: 이미 켜진 TD·Max가 있으면 두 번째 창을 켜지 않음
+  running: processRunning, restore: windowsRestore(require('node:child_process').spawn, process.platform),
   reconnect: (a) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('cw:app-run-reconnect', a); }, // 우리 포트는 켜질 때부터 계속 기다림 → 화면에 알리기만(앱 다리가 스스로 다시 붙음)
 });
 appRunner.onStatus((list) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('cw:app-run-state', list); });
@@ -369,7 +369,7 @@ const getBlendCar = () => (blendCar ??= (() => {
   return car;
 })());
 ipcMain.handle('cw:blend-status', (event) => { assertTrustedFrame(event); return getBlendCar().status(); });
-// AI-MCP-01(11-18 "항상 MCP"): Claude 부름마다 MCP 다리(앱 안 Blender·TD·Max·Pd)
+// AI-MCP-01(11-18 "항상 MCP"): Claude 부름마다 MCP 다리
 // 프록시는 PATH의 node로(없으면 이 실행 파일을 node로 — 시험용 묶음만)
 {
   const { createAiMcp } = require('./ai-mcp.cjs');
