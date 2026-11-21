@@ -33,6 +33,14 @@ export function ArrangeView({ api, onSeek }: { api: MusicApi; onSeek: (tick: num
   const tickAtX = (clientX: number): number => { const el = scroller.current!; const r = el.getBoundingClientRect(); return Math.max(0, (clientX - r.left - HEAD_W + el.scrollLeft) / ppt) }
   const sel = view.sel, selTrack = sel ? music.tracks.find((t) => t.id === sel.track) : undefined, selClip = selTrack?.arr?.find((c) => c.id === sel!.clip)
   useEffect(() => { if (sel && !selClip) arrangeView.select(null) }, [sel, selClip])
+  // 글쇠로 복제·자르기 한 뒤: 초점이 클립에 있었으면 새로 고른 클립으로 옮김(다음 글쇠가 방금 만든 클립에 가게 — 옛 클립을 고치지 않게)
+  useEffect(() => {
+    const a = document.activeElement
+    if (!sel || !(a instanceof HTMLElement) || !a.dataset.arrClip || a.dataset.arrClip === sel.clip) return
+    scroller.current?.querySelector<HTMLElement>(`[data-arr-clip="${CSS.escape(sel.clip)}"]`)?.focus()
+  }, [sel])
+  // 고른 클립이 글쇠로 화면 밖으로 옮겨지면 따라감
+  useEffect(() => { if (sel && selClip) scroller.current?.querySelector<HTMLElement>(`[data-arr-clip="${CSS.escape(sel.clip)}"]`)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }) }, [sel, selClip?.start, selClip?.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // 재생 위치 선(다시 그리지 않음) + 따라가기
   useEffect(() => {
@@ -115,7 +123,7 @@ export function ArrangeView({ api, onSeek }: { api: MusicApi; onSeek: (tick: num
   const loopDrag = drag?.kind === 'loop' ? { a: snapTo(tickAtX(Math.min(drag.x0, drag.x1)), view.snap), b: snapTo(tickAtX(Math.max(drag.x0, drag.x1)), view.snap) } : null
   const loop = loopDrag ? { from: loopDrag.a, to: loopDrag.b } : music.loop
 
-  return <section className="arr" aria-label="편곡" data-open={view.open || undefined} data-end-tick={end ?? ''} data-bars={bars}>
+  return <section className="arr" aria-label="편곡" data-open={view.open || undefined} data-end-tick={end ?? ''} data-bars={bars} data-bar-px={barPx}>
     <div className="arr-bar" role="toolbar" aria-label="편곡 도구">
       <button className="arr-fold" aria-expanded={view.open} onClick={() => arrangeView.setOpen(!view.open)} title="편곡 보기 접기/펴기">편곡</button>
       <span className="arr-pos" aria-label="재생 위치" title="재생을 시작할 위치(마디.박) — 눈금자를 눌러 옮김">{barBeat(view.pos)}</span>

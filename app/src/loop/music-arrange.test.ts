@@ -7,6 +7,9 @@ import { planRange } from './music-plan.ts'
 import { renderMusic } from './music-render.ts'
 import { MusicPlayer } from './music-player.ts'
 import { musicDsp } from '../worklets/music-dsp.ts'
+import { parseProject, serializeProject } from '../model/format.ts'
+import { createDocumentStore } from '../model/history.ts'
+import { createSeedProject } from '../model/seed.ts'
 
 let n = 0
 const id = (p: string) => `${p}${++n}`
@@ -144,5 +147,56 @@ describe('ARRANGE-01 엔진: 아무 위치에서 · 범위 그리기 · 되풀�
     const ev = planRange(m, at, at + 4000, { restoreAt: at })
     expect(ev.filter((e) => e.kind === 'on').map((e) => [e.tick, e.restored])).toEqual([[at, true]])
     expect(ev.filter((e) => e.kind === 'off').map((e) => e.tick)).toEqual([20 * BAR + 3840])
+  })
+})
+
+describe('ARRANGE-01 클립에서 나가는 신호(시퀀서 출력 · 3D 잇기)', () => {
+  it('시퀀서 출력(TD·Max·Pd·Blender로 가는 gate): 클립 안에서만 1 · 클립 밖은 0 — 소리와 같은 계획기', async () => {
+    const { SeqOutPlayer } = await import('./seq-out.ts')
+    let m = kick()
+    const t = m.tracks[0]!.id
+    m = startArrange(m, t, BAR, id); m = moveClip(m, t, m.tracks[0]!.arr![0]!.id, 20 * BAR, id)
+    m = { ...m, outs: [{ id: 'o1', on: true, track: t, what: 'gate', app: 'touchdesigner', name: 'gate1', min: 0, max: 1 }] }
+    const p = new SeqOutPlayer(); p.reset(19 * BAR)
+    const msgs: { tick: number; args: number[] }[] = []
+    for (let k = 19 * BAR; k < 22 * BAR; k += 240) msgs.push(...p.advance(m, k))
+    const ones = msgs.filter((x) => x.args[0] === 1)
+    expect(ones.length).toBeGreaterThan(0)
+    expect(ones.every((x) => x.tick >= 20 * BAR && x.tick < 21 * BAR)).toBe(true)
+  })
+  it('3D 잇기 박 봉우리(stepEnvelope): 편곡한 트랙은 클립 안의 내용·위치로 · 클립 밖은 0 · 편곡 안 한 트랙은 예전 그대로', async () => {
+    const { stepEnvelope } = await import('./blend-link.ts')
+    const base = kick(), t = base.tracks[0]!.id
+    const before = [0, 960, 3840, 5 * BAR + 480].map((k) => stepEnvelope(base, t, k))
+    let m = startArrange(base, t, BAR, id); m = moveClip(m, t, m.tracks[0]!.arr![0]!.id, 20 * BAR, id)
+    expect(stepEnvelope(m, t, 0)).toBe(0); expect(stepEnvelope(m, t, 19 * BAR + 960)).toBe(0); expect(stepEnvelope(m, t, 21 * BAR)).toBe(0)
+    expect([0, 960, 3840].map((k) => stepEnvelope(m, t, 20 * BAR + k))).toEqual(before.slice(0, 3))
+    expect([0, 960, 3840, 5 * BAR + 480].map((k) => stepEnvelope(base, t, k))).toEqual(before)
+  })
+})
+
+describe('ARRANGE-01 저장 · 다시 열기 · 실행 취소', () => {
+  it('편곡(클립·자른 조각·되풀이 구간)이 작품 파일에 그대로 저장되고 다시 열면 같은 소리 · 옛 작품(arr 없음)은 파일 글자도 그대로 · 편집 한 번 = 실행 취소 한 칸', () => {
+    const store = createDocumentStore(createSeedProject())
+    const set = (m: MusicSection, label: string) => store.dispatch({ id: id('tx'), label, origin: 'user', ops: [{ type: 'music.set', args: { music: m } }] })
+    const old = kick()
+    expect(set(old, '옛 음악').ok).toBe(true)
+    const oldText = serializeProject(store.getSnapshot().document)
+    expect(oldText).not.toContain('"arr"'); expect(oldText).not.toContain('"loop"')
+    const back0 = parseProject(oldText); expect(back0.ok && serializeProject(back0.document) === oldText).toBe(true)
+    const t = old.tracks[0]!.id
+    let m = startArrange(old, t, 2 * BAR, id); m = unlinkClip(m, t, m.tracks[0]!.arr![0]!.id, id)
+    m = splitClip(m, t, m.tracks[0]!.arr![0]!.id, BAR + 1920, id).music
+    m = duplicateClip(m, t, m.tracks[0]!.arr![1]!.id, id, 39 * BAR).music
+    m = setLoopRegion(m, { from: 39 * BAR, to: 40 * BAR })
+    expect(set(m, '편곡').ok).toBe(true)
+    const text = serializeProject(store.getSnapshot().document), back = parseProject(text)
+    expect(back.ok).toBe(true)
+    if (!back.ok) return
+    expect(back.document.music).toEqual(m)
+    const a = renderMusic(m, { sampleRate: 24000, range: { from: 38 * BAR, to: 40 * BAR } }), b = renderMusic(back.document.music!, { sampleRate: 24000, range: { from: 38 * BAR, to: 40 * BAR } })
+    expect(same(a.L, b.L)).toBe(-1); expect(a.applied.length).toBeGreaterThan(0)
+    store.undo(); expect(store.getSnapshot().document.music).toEqual(old); expect(serializeProject(store.getSnapshot().document)).toBe(oldText)
+    store.redo(); expect(store.getSnapshot().document.music).toEqual(m)
   })
 })
