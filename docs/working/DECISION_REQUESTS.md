@@ -432,3 +432,6 @@
 
 ## FIX-MULTI-LANE — R4 남은 일 7번 해결 방식 (2026-11-22 무인)
 - FIX-OR-FEATURE-01: **코드로**(사용자 사전 구두 승인 11-22 00:55 근거 · 둘 다 있는 기능의 결함 — 새 기능·UX 없음). ① VIEW3D-04 부모·자식 함께 고름 → 자식 두 번 움직임: Blender 규칙(고른 조상이 있는 자식은 변형에서 건너뜀)대로 ② WORLD-LANE-TOUCH: 장면 막대 남기기·XY 끌기·AI 값 바꾸기에도 같은 규칙(그 자리에 점 · 한 칸) — WORLD-LANE-TOUCH 자체는 여전히 위 WORLD-TIME-4 절의 사용자 확인 대기(ASSUMPTION). 내용: CURRENT_STATE 같은 이름 절.
+
+## AI-BLEND-KEEP-01 — R4 남은 일 5번 해결 방식 (2026-11-22 무인)
+- FIX-OR-FEATURE-01: **코드로**(사용자 사전 구두 승인 11-22 00:55 "승인이 필요한건 지금 미리 구두로 승인하겠다" 근거 · 있는 기능(AI 첫 짓기·작품 저장)의 결함 — 새 단추·새 UX 없음). AI가 Blender MCP로 고친 앱 안 장면을 부름 끝에 **새** 앱 관리 사본으로 떠 둬 작품 명령 한 칸(`blend.keep`)으로 기록 — 원본·예전 사본은 그대로, 실행 취소 = MCP 고침 전 장면. 구현 선택(ASSUMPTION AI-BLEND-KEEP-WHEN·-EDITS)은 CURRENT_STATE 같은 이름 절.

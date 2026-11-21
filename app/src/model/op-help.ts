@@ -14,6 +14,7 @@ export const OP_HELP: Record<OpType, { args: string; does: string }> = {
   'blend.edit': { args: '{ nodeId, edit, inverse }', does: '내장 Blender 장면의 Geometry Nodes 편집 하나(값·연결) — 되돌리는 짝과 함께 기록' },
   'blend.moments': { args: '{ nodeId, moments: [{ id, label, tick, beat, inputs: [{param, value}], music: [{trackId, moduleId, param, value}], measures: [{object, name, value}], sceneHash, edits, note? }] | null }', does: '내장 Blender 장면에서 재생 중 잡은 순간(그 순간 실제 3D 입력·음악 연주 값·잰 3D 값·장면 상태 지문)을 작품에 남김 — null이면 기록 없앰' },
   'blend.traces': { args: '{ nodeId, traces: [{ id, object, rows: [{id, from, to, medium, grade: structure|measured|estimated, why}], counts, note? }] | null }', does: '내장 Blender 장면의 원인 추적 기록(줄마다 근거 등급: 확정·측정·추정)을 작품에 남김 — null이면 기록 없앰' },
+  'blend.keep': { args: '{ nodeId, copy, sha256 }', does: '앱이 떠 둔 내장 Blender 장면 사본(AI가 MCP로 고친 장면)을 이 장면 노드의 사본으로 — 편집 기록은 그 사본에 들어 있어 비움(앱만 씀)' },
   'blend.links': { args: '{ nodeId, links: { inputs: [{id, source, ref, input, map}], outputs: [{id, measure, object, target, map}] } | null }', does: '내장 Blender 장면과 음악 사이 잇기 전체를 바꿈(박 → GN 입력 · 3D 계산 값 → 음악 모듈 값) — null이면 잇기 없앰' },
   'node.wek.set': { args: '{ nodeId, wek }', does: '배운 대응 노드의 예·방식·학습 결과(가중치) 바꾸기' },
   'edge.connect': { args: '{ edge: {id, source:{nodeId,portId}, target:{nodeId,portId}}, replace?: boolean, layer?: boolean }', does: 'layer: true = 결과 그림 입력에 레이어로 더함(바꿔 끼우지 않음 · IMAGE-LAYERS-01) · 연결(single 입력에 두 번째는 replace일 때만 교체)' },

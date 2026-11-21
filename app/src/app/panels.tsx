@@ -33,6 +33,7 @@ import { aiBuild } from './ai-build-progress.ts'
 import { appsField, precheckApps, type AppKey } from './ai-apps.tsx' // AI-BUILD-SHOW-01: 첫 짓기 진행·멈추기·바로 띄우기
 import { AIBuildOverlay } from './ai-build-overlay.tsx'
 import { buildAILabel, firstBuildApply, firstBuildEnd } from './ai-first-build.ts'
+import { keepAiScene } from './ai-blend-keep.ts'
 import { firstBuildGraph, intentInstruction } from '../loop/ai-intent.ts'
 import { xReadyNow } from './ai-xbuild-run.ts'
 import { ensureFirstScene, placeFirstScene } from './ai-first-scene.ts'
@@ -203,7 +204,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
       if (first) { await partsDone(); aiBuild.onStop(null); await firstBuildEnd({ store, message, model: null, calls: tries, ms: Date.now() - t1, stopped }); partsFinish() } // KEEP-BUILT-01
       if (mounted.current) { setNotice(message); onError(message) }
     }
-    finally { endLive?.(); busyRef.current = false; if (mounted.current) setAiBusy(false) }
+    finally { endLive?.(); busyRef.current = false; if (mounted.current) setAiBusy(false); if (!first) void keepAiScene(store) } // AI-BLEND-KEEP-01
   }
   // AI-CHAT-01(11-21 08:53): 대화 한 번 = 답 글 + 바꿀 것(구조 제안과 같은 검사·적용·실행 취소) — ai-chat.tsx
   const chatTurn = async (text: string) => {
@@ -233,7 +234,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
       const d = decide(r.outcome.proposal, `AI 대화 · ${r.outcome.summary}`, runId)
       aiChat.push('note', d.applied ? `바꿨어요 — ${r.outcome.summary} · 실행 취소 한 번으로 되돌려요` : `바꿀 것이 커서 먼저 보여 드려요(${d.why}) — 아래 적용·거부`)
     } catch (error) { aiChat.patch(wait, { role: 'note', text: localAIError(error), pending: false }) }
-    finally { busyRef.current = false; if (mounted.current) setAiBusy(false) }
+    finally { busyRef.current = false; if (mounted.current) setAiBusy(false); void keepAiScene(store) }
   }
   useEffect(() => { aiChat.setHandler(chatTurn); return () => aiChat.setHandler(null) })
   useEffect(() => { aiChat.setReview(pending?.description.startsWith('AI 대화 ·') ? { apply: () => apply(), reject: () => { aiRuns.mark(pending.runId, 'discarded', '거부(대화)'); setPending(null); setNotice('제안을 거부했습니다. 문서는 바뀌지 않았습니다.'); aiChat.push('note', '거부했어요 — 작품은 그대로예요') } } : null); return () => aiChat.setReview(null) })

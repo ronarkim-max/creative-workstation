@@ -173,7 +173,7 @@ class NodeSync {
     const ev = await this.ask(b, { type: 'evaluate', measures: MEASURE_SET })
     if (!ev || ev.type !== 'evaluated') return
     this.retries = 0
-    this.set({ state: 'ready', scene: sc.scene, shaMatches: sc.scene.file.sha256 === spec.asset.source.sha256, meshes: ev.meshes, measures: ev.measures, cameras: ev.cameras ?? [], evalMs: ev.ms, evalSeq: this.live.evalSeq + 1 })
+    this.set({ state: 'ready', scene: sc.scene, shaMatches: sc.scene.file.sha256 === (spec.asset.kept?.sha256 ?? spec.asset.source.sha256), meshes: ev.meshes, measures: ev.measures, cameras: ev.cameras ?? [], evalMs: ev.ms, evalSeq: this.live.evalSeq + 1 })
   }
 }
 
@@ -362,6 +362,29 @@ export const blendSync = {
   async idle(nodeId: NodeId): Promise<void> { for (let i = 0; i < 50; i++) { const r = nodes.get(nodeId)?.running; if (!r) return; await r.catch(() => undefined) } },
   /** 이 노드의 다음 세대(사이드카가 '늦음'으로 거절하지 않는 번호) — 쉴 때만 부름 */
   nextGen(nodeId: NodeId): Gen | null { const s = nodes.get(nodeId); if (!s) return null; s.seq++; return s.gen() },
+  /** 지금 사이드카에 열린 장면의 주인 노드(없으면 null) */
+  owner: (): NodeId | null => openOwner,
+  /**
+   * AI-BLEND-KEEP-01(R4 남은 일 5번): AI가 Blender MCP로 고친 것이 작품 기록에 없이 메모리 장면에만 있으면, 지금 장면을 새 앱 관리 사본으로 떠 둠.
+   * 이 노드의 장면이 열려 있고 작품 기록이 다 들어간(맞춤이 쉼) 때만 — 그래야 그 사본 = 작품 기록 전부 + MCP 고침. 돌려줌: 떠 둔 사본 · 고칠 것 없음(null) · 이유.
+   * at = 확인한 때의 사본·기록(작품에 넣기 전에 그사이 기록이 바뀌었는지 맞대 봄).
+   */
+  async snapshot(nodeId: NodeId): Promise<{ ok: true; copy: string; sha256: string; at: string } | { ok: false; why: string } | null> {
+    const b = blendBridge(), s = nodes.get(nodeId); if (!b || !s) return { ok: false, why: '내장 Blender 장면이 없어요' }
+    await blendSync.idle(nodeId)
+    const want = s.want?.node
+    if (openOwner !== nodeId || !want || s.running || s.sentCopy !== want.blend.asset.copy || syncPlan(s.sent, want.blend.edits).kind !== 'none') return { ok: false, why: '장면을 맞추는 중이었어요' }
+    const at = JSON.stringify([want.blend.asset.copy, want.blend.edits]), gen = s.gen()
+    try {
+      const log = await b.blendRequest!({ id: ++reqId, gen, type: 'mcp', action: 'log' })
+      if (!log.ok) return { ok: false, why: log.error }
+      if (log.type !== 'mcp' || !log.dirty) return null
+      const r = await b.blendRequest!({ id: ++reqId, gen, type: 'save', snapshot: true })
+      if (!r.ok) return { ok: false, why: r.error }
+      if (r.type !== 'kept') return { ok: false, why: '떠 두기 답이 아니에요' }
+      return { ok: true, copy: r.copy, sha256: r.sha256, at }
+    } catch (e) { return { ok: false, why: e instanceof Error ? e.message : String(e) } }
+  },
   reset() { nodes.clear(); openOwner = null; emit() },
 }
 

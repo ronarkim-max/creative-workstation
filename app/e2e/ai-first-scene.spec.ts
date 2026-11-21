@@ -12,10 +12,10 @@ const ANSWER = { summary: '숨 쉬는 소리', steps: [
   { add: 'audio', as: 'hum', label: 'e2e 낮은 숨' }, { connect: { from: '$hum.out', to: 'node-result.audio' } },
 ], intent: [{ part: '낮은 숨', by: ['$hum'], behaves: 'changes' }] }
 
-async function fake(page: Page, answer: unknown = ANSWER, blend: { gpu?: string } = {}) {
+async function fake(page: Page, answer: unknown = ANSWER, blend: { gpu?: string } = {}, mcp = false) {
   await page.addInitScript(installFakeBlend, blend)
-  await page.addInitScript((answer) => {
-    const w = globalThis as unknown as Record<string, unknown> & { creativeConnections: Record<string, unknown>; __fakeBlend: { log: { type: string }[] }; __order: string[] }
+  await page.addInitScript(([answer, mcp]) => {
+    const w = globalThis as unknown as Record<string, unknown> & { creativeConnections: Record<string, unknown>; __fakeBlend: { log: { type: string }[]; mcpAdd(n: string): void }; __order: string[] }
     w.__order = []
     const boundary = { route: 'subscription-cli', paidApi: 'blocked', network: 'cli-own-service', tools: 'mcp-own-only', writes: 'own-places' }
     // 데스크톱 ai-mcp.cjs처럼: 부를 때 사이드카에 열린 장면이 있었으면 blender를 씀 — 그 순간을 기록
@@ -25,10 +25,11 @@ async function fake(page: Page, answer: unknown = ANSWER, blend: { gpu?: string 
       askLocalAI: () => Promise.reject(new Error('not in this test')),
       aiModels: () => Promise.resolve({ status: 'ok', at: 0, models: [], ollama: { status: 'off', note: '' }, laya: { status: 'off', note: '' }, roles: { plan: { pick: 'auto', model: 'cli:claude', by: 'auto', why: '시험' } } }),
       cancelLocalAI: () => Promise.resolve({ stopped: false }),
-      askLocalAIPlan: () => { sceneAtAsk = opened(); w.__order.push(`ask:${sceneAtAsk ? 'scene' : 'none'}`); return Promise.resolve({ model: 'cli:claude', boundary, content: JSON.stringify(answer) }) },
-      aiMcpLast: () => Promise.resolve(sceneAtAsk ? { used: true, servers: { blender: { ok: true, route: 'installed-mcp' } }, calls: 2, writes: { blender: 0, td: 0, max: 0 }, undone: false } : { used: false, why: '앱 안 Blender에 열린 3D 장면이 없어요' }),
+      askLocalAIPlan: () => { sceneAtAsk = opened(); if (mcp && sceneAtAsk) w.__fakeBlend.mcpAdd('AI_Tower') // AI-BLEND-KEEP-01: AI가 MCP로 장면을 고친 것처럼(메모리 장면만)
+ w.__order.push(`ask:${sceneAtAsk ? 'scene' : 'none'}`); return Promise.resolve({ model: 'cli:claude', boundary, content: JSON.stringify(answer) }) },
+      aiMcpLast: () => Promise.resolve(sceneAtAsk ? { used: true, servers: { blender: { ok: true, route: 'installed-mcp' } }, calls: 2, writes: { blender: mcp ? 1 : 0, td: 0, max: 0 }, undone: false } : { used: false, why: '앱 안 Blender에 열린 3D 장면이 없어요' }),
     })
-  }, answer)
+  }, [answer, mcp] as const)
 }
 const blendLog = (page: Page) => page.evaluate(() => (globalThis as unknown as { __fakeBlend: { log: { type: string }[] } }).__fakeBlend.log.map((r) => r.type))
 
@@ -146,4 +147,25 @@ test('BLEND-QUALITY-01 GPU로 그리는 PC: Solid 다음 저절로 재질 보기
   await page.setViewportSize({ width: vp.width - 160, height: vp.height - 60 })
   await expect(stage).not.toHaveAttribute('data-blend-size', before!)
   await expect.poll(engines, { timeout: 15_000 }).toEqual(['WORKBENCH', 'EEVEE', 'WORKBENCH', 'EEVEE'])
+})
+
+test('AI-BLEND-KEEP-01 AI가 MCP로 고친 장면 → 짓기 끝에 새 사본으로 떠 둬 작품에(다시 켜져도 남음) · 카드 실행 취소 → 빈 작품·사본 닫힘', async ({ page }) => {
+  await fake(page, ANSWER, {}, true)
+  await page.goto('/')
+  await page.getByLabel('AI에게 만들게 할 작품').fill('어둠 속 탑')
+  await page.getByRole('button', { name: '만들게 하기' }).click()
+  const card = page.getByRole('region', { name: 'AI 짓기' })
+  await expect(card).toContainText('작품에 남김')
+  type F = { log: { type: string; snapshot?: boolean; path?: string }[]; state(): { added: { name: string }[] }; restart(): void; files: Map<string, unknown> }
+  const saves = await page.evaluate(() => (globalThis as unknown as { __fakeBlend: F }).__fakeBlend.log.filter((r) => r.type === 'save').map((r) => r.snapshot ?? false))
+  expect(saves).toEqual([true]) // 떠 두기 한 번(열린 사본에 저장하지 않음)
+  // 작품이 떠 둔 사본을 엶 → 다시 켜져도(마지막으로 연 사본 다시 열기) AI_Tower가 남음
+  await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __fakeBlend: F }).__fakeBlend.log.filter((r) => r.type === 'open').at(-1)?.path ?? '')).toMatch(/^[0-9a-f]{64}\.blend$/)
+  await page.evaluate(() => (globalThis as unknown as { __fakeBlend: F }).__fakeBlend.restart())
+  await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __fakeBlend: F }).__fakeBlend.state().added.map((a) => a.name))).toContain('AI_Tower')
+  await expect(card.getByRole('button', { name: /실행 취소/ })).toBeVisible() // 카드 판 번호가 떠 두기 뒤로 맞춰져 단추가 그대로
+  await card.getByRole('button', { name: /실행 취소/ }).click()
+  await expect(card).toHaveCount(0)
+  await expect.poll(async () => (await blendLog(page)).at(-1)).toBe('close') // 빈 작품 = 빈 Blender(떠 두기까지 함께 되돌림)
+  await expect(page.getByRole('region', { name: '시작' })).toBeVisible()
 })

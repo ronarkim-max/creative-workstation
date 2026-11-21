@@ -122,3 +122,19 @@ test('#111 첨부 읽기: 따로 켠 실행기로 열고 읽은 뒤 끔 — 편�
   assert.equal(made.length, 1); // 거절된 것은 실행기를 켜지도 않음
   assert.deepEqual(await createBlendStore({ dir: t.dir, fs, car: {}, pickFile: async () => null }).analyze(bytes), { ok: false, why: '내장 Blender 없음' });
 });
+
+test('AI-BLEND-KEEP-01 떠 두기: 사이드카가 새 임시 파일에 copy로 씀 → 지문 이름 사본으로 옮김 · 열린 사본·원본은 그대로 · 같은 지문이면 있는 것을 씀 · 실패하면 임시 파일 안 남김', async () => {
+  const t = setup(); const imp = await t.store.importScene(); const copyBytes = fs.readFileSync(path.join(t.dir, imp.copy));
+  let body = 'BLENDER-kept-scene-with-AI-tower';
+  const car = { status: () => ({ kind: 'embedded', blenderVersion: '5.3.0' }), request: async (req) => { t.seen.push(req); if (req.type === 'save') { if (body === null) return { id: req.id, gen: req.gen, ok: false, code: 'bad-request', error: '먼저 open' }; fs.writeFileSync(req.path, body); } return { id: req.id, gen: req.gen, ok: true, type: 'done', note: 'kept' }; } };
+  const store = createBlendStore({ dir: t.dir, fs, car, pickFile: async () => null });
+  const r = await store.request({ id: 5, gen, type: 'save', snapshot: true });
+  const sha = crypto.createHash('sha256').update(body).digest('hex');
+  assert.deepEqual(r, { id: 5, gen, ok: true, type: 'kept', copy: `${sha}.blend`, sha256: sha });
+  const sent = t.seen.at(-1); assert.equal(sent.type, 'save'); assert.equal(sent.copy, true); assert.ok(path.isAbsolute(sent.path) && path.dirname(sent.path) === t.dir && /^keep-.+\.blend$/.test(path.basename(sent.path)));
+  assert.equal(fs.readFileSync(path.join(t.dir, r.copy), 'utf8'), body);
+  assert.deepEqual(fs.readFileSync(path.join(t.dir, imp.copy)), copyBytes); assert.equal(fs.readFileSync(t.src, 'utf8'), 'BLENDER-fake-bytes');
+  assert.deepEqual(fs.readdirSync(t.dir).sort(), [imp.copy, r.copy].sort()); // 임시 이름은 안 남음
+  const again = await store.request({ id: 6, gen, type: 'save', snapshot: true }); assert.equal(again.copy, r.copy); assert.equal(fs.readdirSync(t.dir).length, 2);
+  body = null; const bad = await store.request({ id: 7, gen, type: 'save', snapshot: true }); assert.equal(bad.ok, false); assert.equal(fs.readdirSync(t.dir).length, 2);
+});

@@ -76,6 +76,7 @@ function createBlendStore({ dir, fs, pickFile, car, examples = {}, makeAnalysisC
   async function request(req) {
     if (!req || typeof req !== 'object') return fail(req, 'bad-request', '요청이 객체가 아님');
     let out = req, renderName = null;
+    if (req.type === 'save' && req.snapshot === true) return keepScene(req);
     if (req.type === 'open' || req.type === 'save') {
       const abs = inside(dir, req.path, '.blend');
       if (!abs) return fail(req, 'bad-request', `${req.type}: 앱 관리 폴더 안 .blend 이름만 받아요`);
@@ -89,6 +90,23 @@ function createBlendStore({ dir, fs, pickFile, car, examples = {}, makeAnalysisC
     const reply = await car.request(out);
     if (renderName && reply && reply.ok && reply.type === 'rendered') { if (baseOf(renderName) === views) pruneViews(renderName); return { ...reply, out: renderName }; }
     return reply;
+  }
+
+  /**
+   * AI-BLEND-KEEP-01(R4 남은 일 5번): AI가 Blender MCP로 고친 장면은 사이드카 메모리에만 있다 — 작품이 기억하는 사본 + 편집 기록에는 없어 다시 열면 사라짐.
+   * 지금 장면을 **새** 앱 관리 사본(<sha256>.blend)에 떠 둔다: 사이드카가 임시 이름의 새 파일에 쓰고(copy — 열린 파일 그대로) 여기서 지문 이름으로 옮김.
+   * 원본·이미 있는 사본은 덮어쓰지 않음(같은 지문의 사본이 이미 있으면 그것을 씀). 답: { ok, type: 'kept', copy, sha256 }
+   */
+  async function keepScene(req) {
+    const tmpName = `keep-${process.pid}-${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}.blend`, tmp = path.join(dir, tmpName);
+    try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { return fail(req, 'bad-request', String(e && e.message || e)); }
+    const reply = await car.request({ type: 'save', id: req.id, gen: req.gen, path: tmp, copy: true });
+    if (!reply || !reply.ok) { try { fs.rmSync(tmp, { force: true }); } catch { /* 없음 */ } return reply || fail(req, 'blender-error', '답 없음'); }
+    try {
+      const sha = await sha256(tmp), copy = `${sha}.blend`, dest = path.join(dir, copy);
+      if (fs.existsSync(dest)) fs.rmSync(tmp, { force: true }); else fs.renameSync(tmp, dest);
+      return { id: reply.id, gen: reply.gen, ok: true, type: 'kept', copy, sha256: sha };
+    } catch (e) { try { fs.rmSync(tmp, { force: true }); } catch { /* 없음 */ } return fail(req, 'blender-error', `떠 둔 사본을 못 옮겼어요: ${String(e && e.message || e)}`); }
   }
 
   function renderImage(name) {

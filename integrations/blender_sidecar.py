@@ -104,6 +104,7 @@ class Sidecar:
         self.work = None            # AI-MCP-01: main-thread queue (set by main) — the MCP socket hands commands through it
         self.mcp_sock = None
         self.journal = None
+        self.mcp_dirty = False      # AI-BLEND-KEEP-01: 작품 기록에 없는 MCP 고침이 메모리 장면에 있음(open·close·떠 두기 save에서 지움)
         self._autoexec_off()
 
     # ---------- safety
@@ -146,6 +147,7 @@ class Sidecar:
         except Exception as e:  # noqa: BLE001
             raise Fail('blender-error', '열 수 없음: %s' % e)
         self.opened = os.path.abspath(path)
+        self.mcp_dirty = False
         return {'type': 'done', 'note': 'opened %s · autoexec %s' % (os.path.basename(path), json.dumps(self.autoexec_state()))}
 
     def close(self, req):
@@ -164,6 +166,7 @@ class Sidecar:
             raise Fail('blender-error', '닫을 수 없음: %s' % e)
         self._autoexec_off()
         self.opened = None
+        self.mcp_dirty = False
         return {'type': 'done', 'note': 'closed %s' % (os.path.basename(was) if was else '-')}
 
     def save(self, req):
@@ -172,10 +175,18 @@ class Sidecar:
             raise Fail('bad-request', 'path(.blend) 없음')
         if self.opened is None:
             raise Fail('bad-request', '열린 파일 없음')
+        # AI-BLEND-KEEP-01: copy=True = 지금 장면(작품 기록 + AI가 MCP로 고친 것)을 **새 파일**에 떠 둠 — 열린 파일(앱 사본)은 그대로, 원본은 늘 그대로.
+        # 앱은 그 새 사본을 작품에 기록한다(다시 열면 거기서). 덮어쓰기 막음은 관리자(desktop/blender-sidecar.cjs)가 앞에서 함.
+        snap = req.get('copy') is True
+        if snap and os.path.exists(path):
+            raise Fail('bad-request', '떠 두기는 새 파일에만(이미 있는 파일은 덮어쓰지 않아요)')
         try:
-            bpy.ops.wm.save_as_mainfile(filepath=path, check_existing=False, compress=False, relative_remap=True)
+            bpy.ops.wm.save_as_mainfile(filepath=path, check_existing=False, compress=False, relative_remap=True, copy=snap)
         except Exception as e:  # noqa: BLE001
             raise Fail('blender-error', '저장 실패: %s' % e)
+        if snap:
+            self.mcp_dirty = False
+            return {'type': 'done', 'note': 'kept %s' % os.path.basename(path)}
         self.opened = os.path.abspath(path)
         return {'type': 'done', 'note': 'saved %s' % os.path.basename(path)}
 
@@ -1125,7 +1136,7 @@ class Sidecar:
         if action == 'status':
             return {'type': 'mcp', **(self.mcp_sock.status() if self.mcp_sock else {'listening': False}), 'entries': self.journal.public()}
         if action == 'log':
-            return {'type': 'mcp', 'entries': self.journal.public(), 'hash': self.journal.scene_hash()}
+            return {'type': 'mcp', 'entries': self.journal.public(), 'hash': self.journal.scene_hash(), 'dirty': self.mcp_dirty}
         if action == 'revert':
             eid = req.get('entry')
             if not isinstance(eid, int) or isinstance(eid, bool):
@@ -1133,12 +1144,13 @@ class Sidecar:
             r = self.journal.revert(eid)
             if r is None:
                 raise Fail('not-found', '그 기록이 없어요(이미 되돌렸거나 오래돼 지워짐): %s' % eid)
+            self.mcp_dirty = True  # 되돌린 장면도 작품 기록·떠 둔 사본과 다를 수 있음
             return {'type': 'mcp', **r}
         if action == 'command':  # the same commands the socket serves, straight from the host (the app's own MCP proxy, no port)
             cmd = req.get('command')
             if not isinstance(cmd, dict):
                 raise Fail('bad-request', 'command {type, params}가 필요해요')
-            return {'type': 'mcp', 'answer': ms.run_command(bpy, self.journal, cmd)}
+            return {'type': 'mcp', 'answer': self._mcp_run(cmd)}
         raise Fail('bad-request', 'mcp action은 start·stop·status·log·revert·command')
 
     def mcp_from_socket(self, cmd):
@@ -1146,7 +1158,15 @@ class Sidecar:
             return {'status': 'error', 'message': '앱 안 Blender에 아직 열린 장면이 없어요(앱에서 3D 장면을 먼저 여세요)'}
         if self.journal is None:
             self.journal = ms.McpJournal(bpy, _describe, _state_hash)
-        return ms.run_command(bpy, self.journal, cmd)
+        return self._mcp_run(cmd)
+
+    def _mcp_run(self, cmd):
+        answer = ms.run_command(bpy, self.journal, cmd)
+        # 고친 코드가 중간에 실패해도 장면이 바뀌었을 수 있음 → 기록의 지문 전/후로 판단
+        last = self.journal.entries[-1] if self.journal.entries else None
+        if cmd.get('type') == 'execute_code' and last is not None and isinstance(answer, dict) and answer.get('entry', (answer.get('result') or {}).get('entry')) == last['id'] and last['before'] != last['after']:
+            self.mcp_dirty = True
+        return answer
 
     # ---------- loop
     def handle(self, req):

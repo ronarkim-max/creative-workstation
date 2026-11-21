@@ -132,7 +132,13 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
   const g = globalThis as unknown as { creativeConnections?: Record<string, unknown>; __fakeBlend?: unknown }
   const heard = new Set<(s: { state: string; reopened?: string }) => void>()
   /** restart(): 진짜 관리자처럼 — 멈췄다 다시 켜 사본만 다시 엶(편집은 사라짐) → 'restarted'를 밂 */
-  g.__fakeBlend = { log, state: () => st, restart: () => { st = pristine(); relink(); matLinked(); for (const f of heard) f({ state: 'restarted', reopened: 'tree.blend' }) } }
+  // AI-BLEND-KEEP-01: 사본 파일(이름 → 그 때의 장면) · MCP가 메모리 장면만 고침(dirty) · 떠 두기(save snapshot) = 새 이름의 사본 — 진짜는 integrations/tests/test_blender_keep.py
+  const files = new Map<string, ReturnType<typeof pristine>>(); let dirty = false, lastOpen = '', kept = 0, fileSha = sha
+  const openFile = (path: string) => { const f = files.get(path); st = f ? structuredClone(f) : pristine(); relink(); matLinked(); dirty = false; lastOpen = path; fileSha = f ? (/^([0-9a-f]{64})\.blend$/.exec(path)?.[1] ?? sha) : sha }
+  /** restart(): 진짜 관리자처럼 — 멈췄다 다시 켜 마지막으로 연 사본만 다시 엶(편집·MCP 고침은 사라짐) → 'restarted'를 밂 */
+  g.__fakeBlend = { log, state: () => st, files, restart: () => { openFile(lastOpen); for (const f of heard) f({ state: 'restarted', reopened: 'tree.blend' }) },
+    /** AI가 Blender MCP execute_code로 물체 하나를 더한 것처럼(메모리 장면만) */
+    mcpAdd: (name: string) => { st.added.push({ name, kind: 'cube' }); dirty = true } }
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
   g.creativeConnections = {
     ...(g.creativeConnections ?? {}),
@@ -143,10 +149,12 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
     blendRequest: async (req: { id: number; gen: { work: string; seq: number }; type: string; edits?: unknown[]; out?: string }) => {
       log.push(structuredClone(req))
       const base = { id: req.id, gen: req.gen }
-      if (req.type === 'open') { st = pristine(); relink(); matLinked(); opened = true; return { ...base, ok: true, type: 'done' } }
+      if (req.type === 'open') { openFile(String((req as unknown as { path: string }).path)); opened = true; return { ...base, ok: true, type: 'done' } }
       if (req.type === 'close') { opened = false; return { ...base, ok: true, type: 'done', note: 'closed' } } // AI-FIRST-SCENE-01
       if (!opened) return { ...base, ok: false, error: 'nothing open', code: 'bad-request' }
-      if (req.type === 'read') return { ...base, ok: true, type: 'scene', scene: scene() }
+      if (req.type === 'read') return { ...base, ok: true, type: 'scene', scene: { ...scene(), file: { ...scene().file, sha256: fileSha } } }
+      if (req.type === 'mcp') return { ...base, ok: true, type: 'mcp', entries: [], hash: hash(st), dirty }
+      if (req.type === 'save' && (req as unknown as { snapshot?: boolean }).snapshot) { const k = (++kept).toString(16).padStart(64, 'c'), copy = `${k}.blend`; files.set(copy, structuredClone(st)); dirty = false; return { ...base, ok: true, type: 'kept', copy, sha256: k } }
       if (req.type === 'edit') { for (const e of req.edits ?? []) { const bad = apply(e as never); if (bad) return { ...base, ok: false, error: bad, code: 'bad-request' } } return { ...base, ok: true, type: 'done' } }
       if (req.type === 'evaluate') {
         if (opts.evalDelayMs) await wait(opts.evalDelayMs)
