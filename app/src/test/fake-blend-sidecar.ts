@@ -8,7 +8,7 @@
  * 메시: Set Position이 Grid에 이어져 있으면 바닥 사각형 크기 = Grid.Size, 꼭대기 높이 = Offset Z + Spread(사각뿔).
  *       Grid가 끊기면 작은 점 삼각형 하나만(결과가 눈에 띄게 달라짐).
  */
-export interface FakeBlendOptions { evalDelayMs?: number; staleOnce?: boolean; withMissing?: boolean; /** BLEND-QUALITY-01: 그린 장치 종류(기본 SOFTWARE) */ gpu?: string; /** VIEW3D-04: 둘째 물체 Rock(상자, x=3) — 여러 물체 함께 고치기 시험 */ two?: boolean }
+export interface FakeBlendOptions { evalDelayMs?: number; staleOnce?: boolean; withMissing?: boolean; /** BLEND-QUALITY-01: 그린 장치 종류(기본 SOFTWARE) */ gpu?: string; /** VIEW3D-04: 둘째 물체 Rock(상자, x=3) — 여러 물체 함께 고치기 시험 */ two?: boolean; /** MAT-NODES-01: Tree가 재질 'Bark'(셰이더 노드 3개)를 씀 — 모양만(진짜는 integrations/tests/test_blender_mat_nodes.py) */ withMaterial?: boolean }
 
 export function installFakeBlend(opts: FakeBlendOptions = {}) {
   type V = number | number[] | boolean | null
@@ -30,18 +30,26 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
     ]
     // BLEND-ALL-01: 구조 편집(모양만 — 진짜는 integrations/tests/test_blender_struct_edit.py): 수정자 목록 · 꺼진 노드 · 숨김 · 앱이 더한 물체
     const mods = [{ name: 'GeometryNodes', type: 'NODES', group: 'Branch', on: true, render: true }] as { name: string; type: string; group?: string; on: boolean; render: boolean }[]
-    return { nodes, links, iface: { Spread: 0.5 } as Record<string, number>, loc: [0, 0, 0] as number[], rot: [0, 0, 0] as number[], scl: [1, 1, 1] as number[], mods, mute: [] as string[], hidden: false, added: [] as { name: string; kind: string }[], rock: { loc: [3, 0, 0] as number[], rot: [0, 0, 0] as number[], scl: [1, 1, 1] as number[] } }
+    // MAT-NODES-01: 재질 'Bark'의 셰이더 노드 트리(모양만): Tint(RGB) · BSDF(Base Color·Roughness) → Out
+    const mat = { nodes: [
+      { name: 'Tint', type: 'ShaderNodeRGB', label: '', location: [-300, 100], inputs: [], outputs: [{ name: 'Color', index: 0, dir: 'out', type: 'RGBA', value: [0.9, 0.1, 0.1, 1], linked: false, editable: true }] },
+      { name: 'BSDF', type: 'ShaderNodeBsdfPrincipled', label: '', location: [0, 0], inputs: [{ name: 'Base Color', index: 0, dir: 'in', type: 'RGBA', value: [0.55, 0.38, 0.2, 1], linked: false, editable: true }, { name: 'Roughness', index: 1, dir: 'in', type: 'VALUE', value: 0.6, linked: false, editable: true }, { name: 'Hidden', index: 2, dir: 'in', type: 'VALUE', value: 0, linked: false, editable: true, off: true }], outputs: [s('BSDF', 0, 'out', 'SHADER')] },
+      { name: 'Out', type: 'ShaderNodeOutputMaterial', label: '', location: [300, 0], inputs: [s('Surface', 0, 'in', 'SHADER')], outputs: [] },
+    ] as (Node & { inputs: (Sock & { off?: boolean })[] })[], links: [{ from: { node: 'BSDF', socket: 'BSDF', dir: 'out', index: 0 }, to: { node: 'Out', socket: 'Surface', dir: 'in', index: 0 } }] as { from: Ref; to: Ref }[] }
+    return { mat, nodes, links, iface: { Spread: 0.5 } as Record<string, number>, loc: [0, 0, 0] as number[], rot: [0, 0, 0] as number[], scl: [1, 1, 1] as number[], mods, mute: [] as string[], hidden: false, added: [] as { name: string; kind: string }[], rock: { loc: [3, 0, 0] as number[], rot: [0, 0, 0] as number[], scl: [1, 1, 1] as number[] } }
   }
   let st = pristine(), opened = false, staleLeft = !!opts.staleOnce
   const sha = 'b'.repeat(64)
   const same = (a: Ref, b: Ref) => a.node === b.node && a.dir === b.dir && a.index === b.index
   const relink = () => { for (const n of st.nodes) for (const x of [...n.inputs, ...n.outputs]) x.linked = st.links.some((l) => same(x.dir === 'in' ? l.to : l.from, { node: n.name, socket: x.name, dir: x.dir, index: x.index })) }
   relink()
+  const matLinked = () => { for (const n of st.mat.nodes) for (const x of [...n.inputs, ...n.outputs]) { x.linked = st.mat.links.some((l) => same(x.dir === 'in' ? l.to : l.from, { node: n.name, socket: x.name, dir: x.dir, index: x.index })); if (x.dir === 'in') x.editable = !x.linked && x.type !== 'SHADER' } }
+  matLinked()
   const val = (node: string, i: number) => Number(st.nodes.find((n) => n.name === node)!.inputs[i]!.value)
   const scene = () => ({ file: { name: 'tree.blend', sha256: sha, blenderVersion: '4.2.3' },
-    objects: [{ name: 'Tree', type: 'MESH', modifiers: structuredClone(st.mods), location: [0, 0, 0], parent: null, hidden: st.hidden, hiddenRender: false, materials: [] }, { name: 'Camera', type: 'CAMERA', modifiers: [], location: [0, -6, 2], parent: null, hidden: false, hiddenRender: false, materials: [] },
+    objects: [{ name: 'Tree', type: 'MESH', modifiers: structuredClone(st.mods), location: [0, 0, 0], parent: null, hidden: st.hidden, hiddenRender: false, materials: opts.withMaterial ? ['Bark'] : [] }, { name: 'Camera', type: 'CAMERA', modifiers: [], location: [0, -6, 2], parent: null, hidden: false, hiddenRender: false, materials: [] },
       ...st.added.map((a) => ({ name: a.name, type: 'MESH', modifiers: [], location: [0, 0, 0], parent: null, hidden: false, hiddenRender: false, materials: [], added: a.kind }))],
-    materials: [], nodeGroups: ['Branch'],
+    materials: opts.withMaterial ? ['Bark'] : [], nodeGroups: ['Branch'], ...(opts.withMaterial ? { matTrees: [{ name: 'Bark', material: 'Bark', users: ['Tree'], nodes: structuredClone(st.mat.nodes), links: structuredClone(st.mat.links), interface: [] }], matGroups: [] } : {}),
     groups: [{ name: 'Branch', nodes: structuredClone(st.nodes).map((n) => ({ ...n, ...(st.mute.includes(n.name) ? { mute: true } : {}) })), links: structuredClone(st.links), interface: [{ name: 'Geometry', index: 0, type: 'GEOMETRY', dir: 'in' }, { name: 'Spread', index: 1, type: 'FLOAT', dir: 'in', value: st.iface.Spread, min: 0, max: 2 }, { name: 'Geometry', index: 0, type: 'GEOMETRY', dir: 'out' }] }],
     missing: opts.withMissing ? ['textures/bark.png'] : [], unsupported: [] })
   const mesh = () => {
@@ -53,7 +61,7 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
     const cz = Math.cos(st.rot[2]!), sz = Math.sin(st.rot[2]!)
     const at = (x: number, y: number, z: number) => { const a = x * st.scl[0]!, b = y * st.scl[1]!, c = z * st.scl[2]!; return [a * cz - b * sz + st.loc[0]!, a * sz + b * cz + st.loc[1]!, c + st.loc[2]!] }
     return { object: 'Tree', positions: [at(-h, -h, 0), at(h, -h, 0), at(h, h, 0), at(-h, h, 0), at(0, 0, top)].flat(), indices: [0, 2, 1, 0, 3, 2, 0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4], smooth: false,
-      material: { name: 'Bark', color: [0.55, 0.38, 0.2], metallic: 0, roughness: 0.6, alpha: 1 },
+      material: { name: 'Bark', color: opts.withMaterial ? (st.mat.nodes[1]!.inputs[0]!.value as number[]).slice(0, 3) : [0.55, 0.38, 0.2], metallic: 0, roughness: 0.6, alpha: 1 },
       xform: { location: [...st.loc], rotation: [...st.rot], scale: [...st.scl], mode: 'XYZ', matrix: [cz * st.scl[0]!, -sz * st.scl[1]!, 0, st.loc[0]!, sz * st.scl[0]!, cz * st.scl[1]!, 0, st.loc[1]!, 0, 0, st.scl[2]!, st.loc[2]!, 0, 0, 0, 1], basis: [1, 0, 0, 0, 1, 0, 0, 0, 1] } }
   }
   /** VIEW3D-04: 둘째 물체(반 변 0.5 상자) — 위치 · z 회전 · 크기가 메시에 반영 */
@@ -65,7 +73,15 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
       material: { name: 'Stone', color: [0.5, 0.5, 0.55], metallic: 0, roughness: 0.8, alpha: 1 },
       xform: { location: [...r.loc], rotation: [...r.rot], scale: [...r.scl], mode: 'XYZ', matrix: [cz * r.scl[0]!, -sz * r.scl[1]!, 0, r.loc[0]!, sz * r.scl[0]!, cz * r.scl[1]!, 0, r.loc[1]!, 0, 0, r.scl[2]!, r.loc[2]!, 0, 0, 0, 1], basis: [1, 0, 0, 0, 1, 0, 0, 0, 1] } }
   }
-  const apply = (e: { op: string; node?: string; socket?: number; value?: V; input?: string; from?: Ref; to?: Ref }): string | null => {
+  const apply = (e: { op: string; node?: string; socket?: number; value?: V; input?: string; from?: Ref; to?: Ref; out?: boolean; ref?: { material?: string } }): string | null => {
+    if (e.ref?.material !== undefined) { // MAT-NODES-01: 재질 트리의 값·잇기·끊기(모양만)
+      if (!opts.withMaterial || e.ref.material !== 'Bark') return 'no material'
+      const m = st.mat
+      if (e.op === 'set-input') { const n = m.nodes.find((q) => q.name === e.node), sk = (e.out ? n?.outputs : n?.inputs)?.find((q) => q.index === e.socket); if (!sk) return 'no socket'; sk.value = e.value as V; return null }
+      if (e.op === 'unlink') { const i = m.links.findIndex((l) => same(l.from, e.from!) && same(l.to, e.to!)); if (i < 0) return 'no link'; m.links.splice(i, 1); matLinked(); return null }
+      if (e.op === 'link') { if (m.links.some((l) => same(l.to, e.to!))) return 'input occupied'; m.links.push({ from: e.from!, to: e.to! }); matLinked(); return null }
+      return 'fake: unsupported material edit'
+    }
     if (e.op === 'set-input') { const n = st.nodes.find((q) => q.name === e.node), s = n?.inputs.find((q) => q.index === e.socket); if (!s) return 'no socket'; s.value = e.value as V; return null }
     if (e.op === 'set-interface') { st.iface[e.input!] = Number(e.value); return null }
     if (e.op === 'unlink') { const i = st.links.findIndex((l) => same(l.from, e.from!) && same(l.to, e.to!)); if (i < 0) return 'no link'; st.links.splice(i, 1); relink(); return null }
@@ -114,7 +130,7 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
   const g = globalThis as unknown as { creativeConnections?: Record<string, unknown>; __fakeBlend?: unknown }
   const heard = new Set<(s: { state: string; reopened?: string }) => void>()
   /** restart(): 진짜 관리자처럼 — 멈췄다 다시 켜 사본만 다시 엶(편집은 사라짐) → 'restarted'를 밂 */
-  g.__fakeBlend = { log, state: () => st, restart: () => { st = pristine(); relink(); for (const f of heard) f({ state: 'restarted', reopened: 'tree.blend' }) } }
+  g.__fakeBlend = { log, state: () => st, restart: () => { st = pristine(); relink(); matLinked(); for (const f of heard) f({ state: 'restarted', reopened: 'tree.blend' }) } }
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
   g.creativeConnections = {
     ...(g.creativeConnections ?? {}),
@@ -125,7 +141,7 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
     blendRequest: async (req: { id: number; gen: { work: string; seq: number }; type: string; edits?: unknown[]; out?: string }) => {
       log.push(structuredClone(req))
       const base = { id: req.id, gen: req.gen }
-      if (req.type === 'open') { st = pristine(); relink(); opened = true; return { ...base, ok: true, type: 'done' } }
+      if (req.type === 'open') { st = pristine(); relink(); matLinked(); opened = true; return { ...base, ok: true, type: 'done' } }
       if (req.type === 'close') { opened = false; return { ...base, ok: true, type: 'done', note: 'closed' } } // AI-FIRST-SCENE-01
       if (!opened) return { ...base, ok: false, error: 'nothing open', code: 'bad-request' }
       if (req.type === 'read') return { ...base, ok: true, type: 'scene', scene: scene() }

@@ -24,7 +24,7 @@ export function BlendStructPanel({ project, store }: { project: Project; store: 
   const [modType, setModType] = useState(MOD_KINDS[0]!.type), [modGroup, setModGroup] = useState('')
   const [objKind, setObjKind] = useState<ObjKind>('cube')
   const actRef = useRef<SceneActions | null>(null)
-  const act = useMemo<SceneActions>(() => ({ select: (...a) => actRef.current?.select(...a), hidden: (...a) => actRef.current?.hidden(...a), parent: (...a) => actRef.current?.parent(...a), material: (...a) => actRef.current?.material(...a), removeObject: (...a) => actRef.current?.removeObject(...a), modOn: (...a) => actRef.current?.modOn(...a), modMove: (...a) => actRef.current?.modMove(...a), modRemove: (...a) => actRef.current?.modRemove(...a), openGroup: (...a) => actRef.current?.openGroup(...a) }), [])
+  const act = useMemo<SceneActions>(() => ({ select: (...a) => actRef.current?.select(...a), hidden: (...a) => actRef.current?.hidden(...a), parent: (...a) => actRef.current?.parent(...a), material: (...a) => actRef.current?.material(...a), removeObject: (...a) => actRef.current?.removeObject(...a), modOn: (...a) => actRef.current?.modOn(...a), modMove: (...a) => actRef.current?.modMove(...a), modRemove: (...a) => actRef.current?.modRemove(...a), openGroup: (...a) => actRef.current?.openGroup(...a), openMaterial: (...a) => actRef.current?.openMaterial?.(...a) }), [])
   const ids = project.composition.nodeOrder.filter((id) => isBlendNode(project.composition.nodes[id]))
   const nodeId: NodeId | undefined = target && ids.includes(target.nodeId) ? target.nodeId : ids[ids.length - 1]
   const live = nodeId ? blendSync.live(nodeId) : null, scene = live?.scene
@@ -50,6 +50,7 @@ export function BlendStructPanel({ project, store }: { project: Project; store: 
     modMove: (object, modifier, index) => run({ op: 'mod-move', object, modifier, index }, `수정자 차례: ${modifier} → ${index + 1}번째`),
     modRemove: (object, modifier) => run({ op: 'mod-remove', object, modifier }, `수정자 빼기: ${modifier}`),
     openGroup: (object, modifier) => { blendTab.open(nodeId, object, modifier); document.querySelector('[data-testid="gn-graph"]')?.scrollIntoView({ block: 'center' }) },
+    openMaterial: (object, material) => { blendTab.openMaterial(nodeId, object, material); setTimeout(() => document.querySelector('[data-testid="mat-graph"]')?.scrollIntoView({ block: 'center' }), 0) },
   }
   return <section className="blend-struct" aria-label="내장 Blender 구조 고치기" data-blend-struct={obj?.name ?? ''}>
     <h4>장면 그래프 · 물체 → 수정자(계산 차례) → 평가된 결과 <small className="muted">내장 Blender의 실제 구조(Blender 창 없이)</small></h4>

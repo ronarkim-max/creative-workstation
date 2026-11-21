@@ -44,3 +44,9 @@
 /* 끊기 ×가 노드 상자에 가려지지 않게: 선 라벨 층을 노드 층 위로(라벨 층 자체는 눌림을 안 받고 × 단추만 받음) */
 .gn-canvas .react-flow__edgelabel-renderer { z-index: 6; }
 .gn-canvas .gn-wire-cut { pointer-events: all; }
+/* MAT-NODES-01: 재질 노드 — 색 칸(색 고르기 + R·G·B·A 숫자) · Geometry Nodes | 재질 노드 전환 */
+.gn-color input.gn-swatch { width: 26px; min-width: 26px; height: 20px; min-height: 20px !important; padding: 0 !important; border: 1px solid var(--faint); background: none; }
+.gn-color input.gn-num { width: 22%; }
+.gn-row.gn-out.gn-vec { justify-content: flex-start; }
+.gn-kind-tabs { display: flex; gap: 4px; margin: 4px 0; }
+.gn-kind-tabs button[aria-selected=true] { border-color: var(--accent, #7ab); font-weight: 700; }

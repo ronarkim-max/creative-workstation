@@ -77,3 +77,21 @@ describe('GN-NODES-01 sceneLayout', () => {
     expect(l.boxes[0]!.id).toBe(objId(`o${SC_MAX_OBJECTS + 10}`))
   })
 })
+
+describe('MAT-NODES-01 Blender가 안 보이는 소켓(off)', () => {
+  it('줄 높이에 안 들고, 그 소켓에 닿는 선은 그리지 않음(손잡이가 없으므로) — 나머지는 그대로', () => {
+    const off = (x: GnSocket): GnSocket => ({ ...x, off: true })
+    const g: GnGroup = { name: 'M', material: 'M', interface: [], nodes: [
+      node('Tint', 'ShaderNodeRGB', [-300, 0], [], [s('Color', 0, 'out')]),
+      node('Mix', 'ShaderNodeMix', [0, 0], [s('Factor', 0, 'in', 0.5), off(s('A', 1, 'in', 0)), off(s('B', 2, 'in', 0)), s('A', 3, 'in'), s('B', 4, 'in')], [off(s('Result', 0, 'out')), s('Result', 1, 'out')]),
+    ], links: [
+      { from: { node: 'Tint', socket: 'Color', dir: 'out', index: 0 }, to: { node: 'Mix', socket: 'A', dir: 'in', index: 3 } },
+      { from: { node: 'Tint', socket: 'Color', dir: 'out', index: 0 }, to: { node: 'Mix', socket: 'A', dir: 'in', index: 1 } },
+    ] }
+    const l = gnLayout(g)
+    expect(l.wires.map((w) => w.targetHandle)).toEqual([handleId('in', 3)])
+    const all = gnLayout({ ...g, nodes: g.nodes.map((n) => ({ ...n, inputs: n.inputs.map((x) => ({ ...x, off: false })), outputs: n.outputs.map((x) => ({ ...x, off: false })) })) })
+    expect(l.boxes.find((b) => b.id === 'Mix')!.h).toBeLessThan(all.boxes.find((b) => b.id === 'Mix')!.h); expect(all.wires).toHaveLength(2)
+  })
+})
+

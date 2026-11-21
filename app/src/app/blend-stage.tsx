@@ -17,7 +17,7 @@ import { isBlendNode } from '../model/blend.ts'
 import type { NodeId, Project } from '../model/types.ts'
 import { blendSync, type BlendLive } from './blend-client.ts'
 import { blendTab } from './blend-tab.ts'
-import { cameraFrameRect, fitOf, meshHash } from './blend-view.ts'
+import { cameraFrameRect, fitOf, materialKey, meshHash } from './blend-view.ts'
 import { BlendViewport3D } from './blend-viewport.tsx'
 import { FOV, cameraWorld, clipRange, defaultView, viewKey, type OrbitView } from './blend-orbit.ts'
 import type { DocumentStore } from '../model/history.ts'
@@ -77,7 +77,8 @@ function Viewport({ nodeId, live, name, store }: { nodeId: NodeId; live: BlendLi
   const dpr = big ? Math.min(3, window.devicePixelRatio || 1) : 1
   const auto = renderSize(W, H, dpr, AUTO_LONG)
   /** 그림의 지문: 장면(메시·재질) + 시점 — 둘 중 하나가 바뀌면 그 그림은 옛 것 */
-  const shotKey = `${hash}|${viewKey(orbitView)}`
+  const matKey = useMemo(() => materialKey(live.meshes, live.scene?.matTrees), [live.meshes, live.scene?.matTrees]) // MAT-NODES-01: 재질만 바뀌어도 옛 그림은 옛 것
+  const shotKey = `${hash}|${matKey}|${viewKey(orbitView)}`
   const take = (kind: ShotKind, size: { width: number; height: number }) => {
     const at = shotKey, v = orbitView
     setRendering(kind)
@@ -106,7 +107,7 @@ function Viewport({ nodeId, live, name, store }: { nodeId: NodeId; live: BlendLi
   const file = name // 사람이 고른 파일 이름(사이드카가 연 것은 지문 이름의 앱 관리 사본)
   const status = live.state === 'ready' ? `실제 평가 ${live.evalMs ?? '?'}ms` : live.state === 'error' ? '오류' : '계산 중…'
   const compact = !big || W < 420 // 바깥 앱 그림이 앞에 있으면 큰 화면도 작은 칸 자리(CSS) — 그때도 '작게'로 알림
-  return <section className={`blend-stage${big ? ' big' : ''}`} aria-label={`내장 Blender 장면 · ${file}`} data-blend-node={nodeId} data-blend-state={live.state} data-blend-eval={live.evalSeq} data-blend-mesh-hash={hash} data-blend-stale={live.stale} data-blend-view={cam ? cam.name : 'free'} data-blend-frame={frame ? `${frame.x},${frame.y},${frame.w},${frame.h}` : ''} data-blend-size={`${W}x${H}`} data-blend-chosen={chosen ?? ''} data-blend-picked={chosen ? [chosen, ...also].join(',') : ''} data-blend-source={source ?? ''} data-blend-picture={renderShown ? 'render' : 'mesh'}
+  return <section className={`blend-stage${big ? ' big' : ''}`} aria-label={`내장 Blender 장면 · ${file}`} data-blend-node={nodeId} data-blend-state={live.state} data-blend-eval={live.evalSeq} data-blend-mesh-hash={hash} data-blend-material-key={matKey} data-blend-stale={live.stale} data-blend-view={cam ? cam.name : 'free'} data-blend-frame={frame ? `${frame.x},${frame.y},${frame.w},${frame.h}` : ''} data-blend-size={`${W}x${H}`} data-blend-chosen={chosen ?? ''} data-blend-picked={chosen ? [chosen, ...also].join(',') : ''} data-blend-source={source ?? ''} data-blend-picture={renderShown ? 'render' : 'mesh'}
     onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()}>
     <header className="blend-stage-head"><strong title="작품 안 Blender 장면(앱에 든 Blender가 실제로 계산) — 끌어서 둘러보고, 물체를 눌러 고르고, G·R·S나 화살로 고쳐요">{compact ? '내장 Blender 장면(작게)' : '내장 Blender'} · {file}</strong><span role="status">{status}</span>
       {big && <span className="blend-stage-what" data-testid="blend-picture-kind" data-blend-engine={renderShown ? shot!.engine : ''} data-blend-shot={renderShown ? `${shot!.kind}:${shot!.width}x${shot!.height}` : ''} data-blend-studio={renderShown && shot!.studio ? 'true' : ''} title={renderShown ? `내장 Blender가 실제로 그린 그림 · ${engineLabel(shot!.engine, shot!.kind)} · ${shot!.width}×${shot!.height} · ${Math.round(shot!.ms)}ms${shot!.studio ? ' · 미리보기 조명(장면 세계가 어두워 임시 스튜디오 빛 — 장면은 그대로)' : ''}${shot!.fallback ? ` · ${shot!.fallback}` : ''}` : rendering ? '내장 Blender가 그리는 동안은 실시간 화면(실제 평가 메시)' : '실시간 화면: 내장 Blender가 실제로 계산한 메시 · 실제 재질 값 · 앱 스튜디오 빛'}>{renderShown ? `${engineLabel(shot!.engine, shot!.kind)} ${shot!.width}×${shot!.height}${shot!.studio ? ' · 미리보기 조명' : ''}${shot!.fallback ? ' · CPU' : ''}` : rendering ? '실시간(실제 메시)…' : '실시간(실제 메시)'}</span>}

@@ -12,14 +12,14 @@ import type { StructEdit } from '../model/blend-struct.ts'
 export interface Gen { work: string; seq: number }
 
 /** GN 소켓·노드 참조 — 저장·재열기 뒤에도 같은 것을 가리켜야 함(이름 + 그룹 + 안정 id) */
-export interface GnRef { object: string; modifier: string; group: string }
+export interface GnRef { object: string; modifier: string; group: string; /** MAT-NODES-01(더하기만): 있으면 그 재질의 셰이더 노드 트리(물체의 수정자가 아님 — modifier는 '') · group = 재질 이름(안쪽 그룹이면 그 이름) */ material?: string }
 export interface GnSocketRef { node: string; socket: string; dir: 'in' | 'out'; index: number }
 
-export interface GnSocket { name: string; index: number; dir: 'in' | 'out'; type: string; value?: number | number[] | boolean | string | null; linked: boolean; editable: boolean }
-export interface GnNode { /** BLEND-ALL-01(더하기만): 노드 설정과 고를 수 있는 값 · 꺼짐 */ settings?: Partial<Record<'operation' | 'data_type' | 'domain', { value: string; choices: string[] }>>; mute?: boolean; operation?: string; clamped?: boolean; name: string; type: string; label: string; location: [number, number]; /** GN-NODES-01(더하기만 — 옛 답에는 없음): 캔버스 절대 자리(Frame 안이어도) — 노드 그래프 배치가 씀 */ at?: [number, number]; inputs: GnSocket[]; outputs: GnSocket[]; group?: string; /** ISOLATE-01: 사람이 넣어 둔 Frame의 이름(라벨) — 원리 이름으로 고를 때 씀 */ frame?: string }
+export interface GnSocket { name: string; index: number; dir: 'in' | 'out'; type: string; value?: number | number[] | boolean | string | null; linked: boolean; editable: boolean; /** MAT-NODES-01(더하기만): Blender가 이 노드 설정에서는 쓰지 않아 안 보이는 소켓 */ off?: boolean }
+export interface GnNode { /** BLEND-ALL-01(더하기만): 노드 설정과 고를 수 있는 값 · 꺼짐 */ settings?: Partial<Record<string, { value: string; choices: string[] }>>; mute?: boolean; operation?: string; clamped?: boolean; name: string; type: string; label: string; location: [number, number]; /** GN-NODES-01(더하기만 — 옛 답에는 없음): 캔버스 절대 자리(Frame 안이어도) — 노드 그래프 배치가 씀 */ at?: [number, number]; inputs: GnSocket[]; outputs: GnSocket[]; group?: string; /** ISOLATE-01: 사람이 넣어 둔 Frame의 이름(라벨) — 원리 이름으로 고를 때 씀 */ frame?: string }
 export interface GnLink { from: GnSocketRef; to: GnSocketRef }
 export interface GnGroupInterface { name: string; index: number; type: string; dir: 'in' | 'out'; value?: number | number[] | boolean | null; min?: number; max?: number }
-export interface GnGroup { name: string; nodes: GnNode[]; links: GnLink[]; interface: GnGroupInterface[] }
+export interface GnGroup { name: string; nodes: GnNode[]; links: GnLink[]; interface: GnGroupInterface[]; /** MAT-NODES-01: 재질의 셰이더 노드 트리면 그 재질 이름 · 그 재질을 쓰는 물체들 */ material?: string; users?: string[] }
 
 export type RenderEngine = 'WORKBENCH' | 'EEVEE' | 'CYCLES'
 export interface BlendObject { name: string; type: string; modifiers: { name: string; type: string; group?: string; /** BLEND-ALL-01(더하기만) */ on?: boolean; render?: boolean }[]; location: [number, number, number]
@@ -31,6 +31,8 @@ export interface BlendScene {
   file: { name: string; sha256: string; blenderVersion: string }
   objects: BlendObject[]
   groups: GnGroup[]
+  /** MAT-NODES-01(더하기만 — 옛 답에는 없음): 장면 물체가 쓰는 재질마다 실제 셰이더 노드 트리(name = 재질 이름) · 그 안의 노드 그룹(읽기만) · 너무 많아 안 읽은 재질 수 */
+  matTrees?: GnGroup[]; matGroups?: GnGroup[]; matSkipped?: number
   /** 실제로 확인한 범위 밖: 없는 이미지·외부 라이브러리·지원 안 하는 소켓 등 — 사람에게 보임 */
   missing: string[]
   unsupported: string[]
@@ -77,7 +79,7 @@ export interface Measure { name: 'area' | 'volume' | 'vertex-count' | 'bbox-heig
 
 /** 앱 → 사이드카 편집 명령(Undo는 앱 쪽 명령 기록; 사이드카는 역명령을 받아 적용) */
 export type SidecarEdit =
-  | { op: 'set-input'; ref: GnRef; node: string; socket: number; value: number | number[] | boolean; /** TXN-GROUP-01: 그 값이 지금 이것일 때만(아니면 code 'conflict') */ expect?: number | number[] | boolean }
+  | { op: 'set-input'; ref: GnRef; node: string; socket: number; value: number | number[] | boolean; /** TXN-GROUP-01: 그 값이 지금 이것일 때만(아니면 code 'conflict') */ expect?: number | number[] | boolean; /** MAT-NODES-01: 출력 소켓의 값(Value·RGB 노드는 값이 출력에 있음) */ out?: true }
   | { op: 'set-interface'; ref: GnRef; input: string; value: number | number[] | boolean; /** TXN-GROUP-01 CAS */ expect?: number | number[] | boolean }
   | { op: 'link'; ref: GnRef; from: GnSocketRef; to: GnSocketRef }
   | { op: 'unlink'; ref: GnRef; from: GnSocketRef; to: GnSocketRef }

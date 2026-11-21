@@ -5,6 +5,7 @@
 끝나면 이 목록에서 지우고 `STATUS_REGISTRY.md`를 고친다(이야기는 `CURRENT_STATE.md`).
 
 ## 사용자가 할 것
+- [ ] MAT-NODES-01(11-21 19:09): 재질 노드 그래프 구현·시험 끝(`claude/mat-nodes`) → ui-r5에 합침 · 전체 검사 · PC에서 눈으로 · 숫자 설정·색 램프·이미지·안쪽 그룹 편집은 안 함
 - [ ] GN-NODES-01(11-21 15:26): 구현·시험 끝(`claude/gn-nodes`) → ui-r5에 합침 · 전체 검사 · PC에서 눈으로 · 재질 노드 그래프는 안 함
 - [ ] WORLD-TIME-4(11-21 19:09 "아직 안된것 일단 구현하고"): 타임라인이 잡은 값 표시(노브·노드 카드 ⏱·그 레인으로) · 손 고침 = 그 자리에 점(ASSUMPTION WORLD-LANE-TOUCH — 사용자 확인 대기) · 쉬기 · 여러 점 편집·곡선·복사/붙이기·눈금 · 진짜 libpd/진짜 UDP 검증 구현·시험 끝(`claude/world-time-4`). 남음: ui-r5 합치기 · 전체 검사 · PC 확인 목록(CURRENT_STATE) · 장면 막대·XY·AI 값 바꾸기의 점 넣기.
 - [ ] WORLD-TIME-01(11-21 15:27): 시계·따라가기·타임라인 칸·값 레인·편곡 잇기 구현·시험 끝(`claude/world-time`) → ui-r5에 합치기 · 전체 검사 · PC에서 TD·Max·Blender가 따라가는지(요청표 76)

@@ -34,6 +34,11 @@ NODE_REFUSED = ('GeometryNodeGroup', 'GeometryNodeSimulationInput', 'GeometryNod
                 'GeometryNodeRepeatOutput', 'GeometryNodeForeachGeometryElementInput', 'GeometryNodeForeachGeometryElementOutput',
                 'GeometryNodeBake', 'GeometryNodeMenuSwitch', 'GeometryNodeCaptureAttribute')
 NODE_PROPS = ('operation', 'data_type', 'domain')
+# MAT-NODES-01: shader (material) node trees — any ShaderNode* except the ones whose state is more than plain values
+# (an image, a colour ramp, curves, a script, an inner group): those cannot be put back exactly, so they are neither added nor removed here.
+SHADER_REFUSED = ('ShaderNodeGroup', 'ShaderNodeCustomGroup', 'ShaderNodeTexImage', 'ShaderNodeTexEnvironment', 'ShaderNodeValToRGB',
+                  'ShaderNodeRGBCurve', 'ShaderNodeVectorCurve', 'ShaderNodeFloatCurve', 'ShaderNodeScript', 'ShaderNodeTexIES',
+                  'ShaderNodeTexPointDensity', 'ShaderNodeOutputAOV', 'ShaderNodeAttribute')
 MOD_TYPES = ('SUBSURF', 'BEVEL', 'ARRAY', 'SOLIDIFY', 'DISPLACE', 'SMOOTH', 'MIRROR', 'DECIMATE', 'WIREFRAME', 'TRIANGULATE',
              'SIMPLE_DEFORM', 'CAST', 'WAVE', 'REMESH', 'NODES')
 ID_POINTERS = {'Object': 'objects', 'Texture': 'textures', 'Collection': 'collections', 'NodeTree': 'node_groups'}
@@ -48,6 +53,7 @@ class _Ctx:
     resolve = None
     coerce = None
     plain = None
+    base = None
 
 
 def setup(fail, resolve, coerce, plain):
@@ -95,8 +101,92 @@ def _gnode(tree, name):
     return n
 
 
-def _addable(bl_idname):
-    return isinstance(bl_idname, str) and bl_idname.startswith(NODE_PREFIXES) and bl_idname not in NODE_REFUSED
+def is_shader(tree):
+    return getattr(tree, 'bl_idname', '') == 'ShaderNodeTree'
+
+
+def _addable(bl_idname, tree=None):
+    if not isinstance(bl_idname, str):
+        return False
+    if tree is not None and is_shader(tree):
+        return (bl_idname.startswith('ShaderNode') or bl_idname == 'NodeReroute') and bl_idname not in SHADER_REFUSED
+    return bl_idname.startswith(NODE_PREFIXES) and bl_idname not in NODE_REFUSED
+
+
+def _base_props():
+    if _Ctx.base is None:
+        _Ctx.base = set(p.identifier for p in bpy.types.Node.bl_rna.properties)
+    return _Ctx.base
+
+
+def _own_props(n, kinds):
+    '''A node's own plain settings (not the ones every node has): writable, not arrays, not flags.'''
+    base = _base_props()
+    out = []
+    for p in n.bl_rna.properties:
+        if p.identifier in base or p.is_readonly or p.type not in kinds or getattr(p, 'is_hidden', False):
+            continue
+        if getattr(p, 'is_enum_flag', False) or getattr(p, 'array_length', 0) > 0:
+            continue
+        out.append(p)
+    return out
+
+
+def node_enum_props(n, tree):
+    '''The choice settings node-setting may change: Geometry Nodes — operation · data_type · domain; shader nodes — every choice setting of the node.'''
+    if is_shader(tree):
+        return [p.identifier for p in _own_props(n, ('ENUM',))][:8]
+    out = []
+    for prop in NODE_PROPS:
+        rp = n.bl_rna.properties.get(prop)
+        if rp is not None and rp.type == 'ENUM' and not rp.is_readonly:
+            out.append(prop)
+    return out
+
+
+def _shader_exact(n):
+    '''Refuse (Fail) when a shader node holds state that plain values cannot put back: a pointer (image, object, inner tree, ramp, curves) or an array setting.'''
+    base = _base_props()
+    for p in n.bl_rna.properties:
+        if p.identifier in base or p.identifier == 'rna_type':
+            continue
+        if p.type == 'POINTER' and getattr(n, p.identifier, None) is not None:
+            _fail('unsupported', '이 노드는 값만으로 되살릴 수 없어 빼지 않음(%s.%s)' % (n.name, p.identifier))
+        if p.type == 'COLLECTION' and len(getattr(n, p.identifier, []) or []):
+            _fail('unsupported', '이 노드는 값만으로 되살릴 수 없어 빼지 않음(%s.%s)' % (n.name, p.identifier))
+        if p.type in ('INT', 'FLOAT', 'BOOLEAN') and getattr(p, 'array_length', 0) > 0 and not p.is_readonly:
+            _fail('unsupported', '이 노드는 값만으로 되살릴 수 없어 빼지 않음(%s.%s)' % (n.name, p.identifier))
+
+
+def _shader_settings(n):
+    '''Every plain setting of a shader node that differs from its default, as text (node-add parses it back by the setting's kind).'''
+    out = {}
+    for p in _own_props(n, ('ENUM', 'BOOLEAN', 'INT', 'FLOAT', 'STRING')):
+        v = getattr(n, p.identifier)
+        if p.type == 'STRING':
+            if v == '':
+                continue
+            if len(v) > 64:
+                _fail('unsupported', '이 노드는 값만으로 되살릴 수 없어 빼지 않음(%s.%s 글이 김)' % (n.name, p.identifier))
+        out[p.identifier] = repr(float(v)) if p.type == 'FLOAT' else str(v)
+    return out
+
+
+def _set_setting(n, k, v):
+    p = n.bl_rna.properties.get(k)
+    if p is None or p.is_readonly:
+        _fail('bad-request', '모르는 노드 설정: %s' % k)
+    try:
+        if p.type == 'BOOLEAN':
+            setattr(n, k, v == 'True')
+        elif p.type == 'INT':
+            setattr(n, k, int(v))
+        elif p.type == 'FLOAT':
+            setattr(n, k, float(v))
+        else:
+            setattr(n, k, v)
+    except (TypeError, ValueError) as err:
+        _fail('bad-request', '%s.%s에 쓸 수 없는 값: %s (%s)' % (n.name, k, v, err))
 
 
 def _sock_index(socks, s):
@@ -116,7 +206,10 @@ def _node_links(tree, node):
 
 
 def _snapshot_node(tree, n):
-    settings = {p: str(getattr(n, p)) for p in NODE_PROPS if hasattr(n, p)}
+    shader = is_shader(tree)
+    if shader:
+        _shader_exact(n)
+    settings = _shader_settings(n) if shader else {p: str(getattr(n, p)) for p in NODE_PROPS if hasattr(n, p)}
     ins = []
     for i, s in enumerate(n.inputs):
         if hasattr(s, 'default_value') and str(getattr(s, 'type', '')) in VALUE_TYPES:
@@ -125,6 +218,15 @@ def _snapshot_node(tree, n):
                 ins.append({'index': i, 'value': pv})
     out = {'type': n.bl_idname, 'name': n.name, 'location': [round(float(n.location[0]), 3), round(float(n.location[1]), 3)],
            'settings': settings, 'inputs': ins, 'links': _node_links(tree, n)}
+    if shader:  # a Value / RGB node keeps its value on the output socket
+        outs = []
+        for i, sk in enumerate(n.outputs):
+            if len(n.inputs) == 0 and hasattr(sk, 'default_value') and str(getattr(sk, 'type', '')) in VALUE_TYPES:
+                pv = _Ctx.plain(sk.default_value)
+                if pv is not None:
+                    outs.append({'index': i, 'value': pv})
+        if outs:
+            out['outputs'] = outs
     if n.mute:
         out['mute'] = True
     return out
@@ -246,13 +348,13 @@ def _check(e):
     if op in ('node-add', 'node-remove', 'node-mute', 'node-setting'):
         if not isinstance(e.get('ref'), dict):
             _fail('bad-request', '%s: ref 없음' % op)
-    if op == 'node-add' and not (_addable(e.get('type')) and _text(e.get('name'))):
+    if op == 'node-add' and not ((_addable(e.get('type')) or _addable(e.get('type'), _tree(e))) and _text(e.get('name'))):
         _fail('unsupported' if _text(e.get('type')) else 'bad-request', 'node-add: 더할 수 있는 노드 종류·이름(%s)' % e.get('type'))
     if op in ('node-remove', 'node-mute', 'node-setting') and not _text(e.get('node')):
         _fail('bad-request', '%s: node' % op)
     if op == 'node-mute' and not isinstance(e.get('mute'), bool):
         _fail('bad-request', 'node-mute: mute(참/거짓)')
-    if op == 'node-setting' and (e.get('prop') not in NODE_PROPS or not _text(e.get('value'), 64)):
+    if op == 'node-setting' and not (_text(e.get('prop'), 64) and _text(e.get('value'), 64)):
         _fail('bad-request', 'node-setting: prop(operation·data_type·domain)·value')
     if op == 'mod-add' and not (e.get('type') in MOD_TYPES and _text(e.get('name')) and _text(e.get('object'))):
         _fail('unsupported' if _text(e.get('type')) else 'bad-request', 'mod-add: 더할 수 있는 수정자 종류(%s)·이름·물체' % e.get('type'))
@@ -280,17 +382,21 @@ def inverse(e):
     op = e['op']
     if op == 'node-add':
         t = _tree(e)
+        if not _addable(e['type'], t):
+            _fail('unsupported', 'node-add: 이 노드 트리에 더할 수 없는 종류(%s)' % e['type'])
         if t.nodes.get(e['name']) is not None:
             _fail('bad-request', '같은 이름 노드가 이미 있음: %s' % e['name'])
         return {'op': 'node-remove', 'ref': e['ref'], 'node': e['name']}
     if op == 'node-remove':
         t = _tree(e)
         n = _gnode(t, e['node'])
-        if not _addable(n.bl_idname):
-            _fail('unsupported', '이 노드는 빼지 않음(그룹 입출력·그룹·영역 노드): %s(%s)' % (n.name, n.bl_idname))
+        if not _addable(n.bl_idname, t):
+            _fail('unsupported', '이 노드는 빼지 않음(그룹 입출력·그룹·영역 노드 · 재질에서는 이미지·램프·곡선 노드): %s(%s)' % (n.name, n.bl_idname))
         snap = _snapshot_node(t, n)
         back = {'op': 'node-add', 'ref': e['ref'], 'type': snap['type'], 'name': snap['name'], 'location': snap['location'],
                 'settings': snap['settings'], 'inputs': snap['inputs'], 'links': snap['links']}
+        if snap.get('outputs'):
+            back['outputs'] = snap['outputs']
         if snap.get('mute'):
             back['mute'] = True
         return back
@@ -298,9 +404,10 @@ def inverse(e):
         n = _gnode(_tree(e), e['node'])
         return {'op': 'node-mute', 'ref': e['ref'], 'node': n.name, 'mute': bool(n.mute)}
     if op == 'node-setting':
-        n = _gnode(_tree(e), e['node'])
-        if not hasattr(n, e['prop']):
-            _fail('unsupported', '%s에는 %s가 없음' % (n.name, e['prop']))
+        t = _tree(e)
+        n = _gnode(t, e['node'])
+        if e['prop'] not in node_enum_props(n, t):
+            _fail('unsupported' if e['prop'] in NODE_PROPS else 'bad-request', '%s에는 고를 수 있는 설정 %s가 없음' % (n.name, e['prop']))
         return {'op': 'node-setting', 'ref': e['ref'], 'node': n.name, 'prop': e['prop'], 'value': str(getattr(n, e['prop']))}
     if op == 'mod-add':
         ob = _obj(e['object'])
@@ -389,13 +496,23 @@ def apply(e):
         loc = e.get('location')
         if _vec(loc, 2):
             n.location = (float(loc[0]), float(loc[1]))
+        shader = is_shader(t)
         for k, v in (e.get('settings') or {}).items():
-            if k in NODE_PROPS and hasattr(n, k):
+            if shader:
+                if k not in [p.identifier for p in _own_props(n, ('ENUM', 'BOOLEAN', 'INT', 'FLOAT', 'STRING'))]:
+                    t.nodes.remove(n)
+                    _fail('bad-request', '모르는 노드 설정: %s' % k)
+                _set_setting(n, k, v)
+            elif k in NODE_PROPS and hasattr(n, k):
                 setattr(n, k, v)
         for it in e.get('inputs') or []:
             i = it.get('index') if isinstance(it, dict) else None
             if isinstance(i, int) and 0 <= i < len(n.inputs) and hasattr(n.inputs[i], 'default_value'):
                 n.inputs[i].default_value = _Ctx.coerce(n.inputs[i].default_value, it.get('value'))
+        for it in (e.get('outputs') or []) if shader else []:
+            i = it.get('index') if isinstance(it, dict) else None
+            if isinstance(i, int) and 0 <= i < len(n.outputs) and hasattr(n.outputs[i], 'default_value'):
+                n.outputs[i].default_value = _Ctx.coerce(n.outputs[i].default_value, it.get('value'))
         for l in e.get('links') or []:
             fn, tn = t.nodes.get(l['from']['node']), t.nodes.get(l['to']['node'])
             if fn is None or tn is None:

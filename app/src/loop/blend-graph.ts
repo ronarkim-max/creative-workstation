@@ -25,8 +25,9 @@ export const isIo = (type: string) => type === 'NodeGroupInput' || type === 'Nod
 /** 상자 높이(어림 — 화면이 실제 높이를 다시 잼): 머리 + 도구 줄 + 소켓 줄 */
 export function gnBoxHeight(n: GnNode): number {
   if (n.type === 'NodeReroute') return 30
-  const vec = n.inputs.filter((s) => Array.isArray(s.value) && s.editable && !s.linked).length
-  return GN_HEAD + (isIo(n.type) ? 0 : GN_TOOLS) + (n.inputs.length + n.outputs.length + vec) * GN_ROW + GN_PAD
+  const ins = n.inputs.filter((s) => !s.off), outs = n.outputs.filter((s) => !s.off) // MAT-NODES-01: Blender가 안 보이는 소켓은 줄이 없음
+  const vec = ins.filter((s) => Array.isArray(s.value) && s.editable && !s.linked).length
+  return GN_HEAD + (isIo(n.type) ? 0 : GN_TOOLS) + (ins.length + outs.length + vec) * GN_ROW + GN_PAD
 }
 
 /** 그룹 → 그래프 모양. Frame 노드는 상자가 아니라 그 안 노드를 감싸는 바탕(라벨) */
@@ -51,7 +52,8 @@ export function gnLayout(group: GnGroup): GnLayout {
     const x = Math.min(...bs.map((b) => b.x)) - 16, y = Math.min(...bs.map((b) => b.y)) - 34
     return { id: `frame:${label}`, label, x, y, w: Math.max(...bs.map((b) => b.x + b.w)) + 16 - x, h: Math.max(...bs.map((b) => b.y + b.h)) + 16 - y }
   })
-  const wires: GnWire[] = group.links.filter((l) => by.has(l.from.node) && by.has(l.to.node)).map((l) => ({ id: wireId(l), link: l, source: l.from.node, target: l.to.node, sourceHandle: handleId('out', l.from.index), targetHandle: handleId('in', l.to.index), label: `${sockLabel(l.from)} → ${sockLabel(l.to)}` }))
+  const shown = (r: GnSocketRef) => { const n = by.get(r.node)?.node; return !!n && !(r.dir === 'out' ? n.outputs : n.inputs)[r.index]?.off }
+  const wires: GnWire[] = group.links.filter((l) => shown(l.from) && shown(l.to)).map((l) => ({ id: wireId(l), link: l, source: l.from.node, target: l.to.node, sourceHandle: handleId('out', l.from.index), targetHandle: handleId('in', l.to.index), label: `${sockLabel(l.from)} → ${sockLabel(l.to)}` }))
   return { boxes, frames, wires }
 }
 
