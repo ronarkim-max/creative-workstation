@@ -1,0 +1,76 @@
+{
+ "v": 1,
+ "name": "probe-test-max",
+ "base_patch": "creative_workstation_max_mcp.maxpat",
+ "varnames": [
+  "probe_in",
+  "probe_mul",
+  "probe_out"
+ ],
+ "steps": [
+  {
+   "tool": "get_avoid_rect_position",
+   "args": {}
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     150
+    ],
+    "obj_type": "flonum",
+    "varname": "probe_in",
+    "args": []
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     200
+    ],
+    "obj_type": "*",
+    "varname": "probe_mul",
+    "args": [
+     2.0
+    ]
+   }
+  },
+  {
+   "tool": "add_max_object",
+   "args": {
+    "position": [
+     48,
+     250
+    ],
+    "obj_type": "flonum",
+    "varname": "probe_out",
+    "args": []
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "probe_in",
+    "outlet_idx": 0,
+    "dst_varname": "probe_mul",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "connect_max_objects",
+   "args": {
+    "src_varname": "probe_mul",
+    "outlet_idx": 0,
+    "dst_varname": "probe_out",
+    "inlet_idx": 0
+   }
+  },
+  {
+   "tool": "check_signal_safety",
+   "args": {}
+  }
+ ]
+}

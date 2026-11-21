@@ -10,14 +10,14 @@ const os = require('node:os');
 /**
  * 앱에 들어 있는 짓기 파일(이름 → integrations 안 경로). 새 짓기는 여기에 더한다(사람이 검토한 코드만).
  * undo = 그 짓기가 만든 것만 지우는 파일(MCP-UNDO-01 — 앱 실행 취소 한 번). Max는 짓기 파일의 varnames를 지움.
- * into = 어디에 짓나(MCP-COPY-01, 사용자 2026-11-08): 'own' = 앱이 새로 만든 시험 장면(새 Blender 장면·/cw_probe 안 tree_*·우리 기본 패치) → 바로 짓는다.
+ * into = 어디에 짓나(MCP-COPY-01, 사용자 2026-11-08): 'own' = 앱이 새로 만든 시험 장면(새 Blender 장면·/cw_probe 안 probe_*·우리 기본 패치) → 바로 짓는다.
  *   사용자 작품 파일에 짓는 짓기는 복사본에 짓고 결과만 여는 길이 생기기 전까지 넣지 않는다(mcpBuild가 'own'만 받음).
  */
 const BUILDS = Object.freeze({
-  'tree-test': { target: 'blender', file: path.join('tree', 'tree_blender.py'), undo: path.join('tree', 'tree_blender_off.py'), into: 'own', label: '세계수(시험) Blender 장면' },
-  'tree-test-td': { target: 'td', file: path.join('tree', 'tree_td.py'), undo: path.join('tree', 'tree_td_off.py'), into: 'own', label: '세계수(시험) TD 움직임·이펙트' },
-  // Max MCP에는 코드 실행 도구가 없다 → 구조 도구 순서(make_tree_maxpat.py가 씀). creative_workstation_max_mcp.maxpat 안에서 짓는다.
-  'tree-test-max': { target: 'max', file: path.join('tree', 'tree_max_build.json'), into: 'own', label: '세계수(시험) Max 소리' },
+  'probe-test': { target: 'blender', file: path.join('probe-build', 'probe_blender.py'), undo: path.join('probe-build', 'probe_blender_off.py'), into: 'own', label: '시험 짓기 · Blender 장면' },
+  'probe-test-td': { target: 'td', file: path.join('probe-build', 'probe_td.py'), undo: path.join('probe-build', 'probe_td_off.py'), into: 'own', label: '시험 짓기 · TD 그림' },
+  // Max MCP에는 코드 실행 도구가 없다 → 구조 도구 순서(JSON). creative_workstation_max_mcp.maxpat 안에서 짓는다.
+  'probe-test-max': { target: 'max', file: path.join('probe-build', 'probe_max_build.json'), into: 'own', label: '시험 짓기 · Max 값 상자' },
 });
 
 /** TDMCP의 코드 실행 도구(1.1.56 도구 목록에서 확인 — 허브의 schema 목록으로 다시 확인할 수 있음). */

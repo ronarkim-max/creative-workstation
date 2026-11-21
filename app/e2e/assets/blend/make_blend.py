@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-'''BLEND-EMBED-01 시험 장면 만들기(bpy). 〈Solarpunk〉식 최소 관계: 가지(Grid 점 위 원뿔 인스턴스)가 'Spread'로 벌어짐.
-  python3 make_blend.py <out.blend> [--variant a|b|example]
+'''BLEND-EMBED-01 시험 장면 만들기(bpy). 최소 관계: 가지(Grid 점 위 원뿔 인스턴스)가 'Spread'로 벌어짐.
+  python3 make_blend.py <out.blend> [--variant a|b|link]
 - a: Grid 4×4 점 · 원뿔 인스턴스 · Spread가 점을 위로 퍼뜨림(Set Position offset z = Spread × 점 x) · Realize Instances
 - b: 같은 이름, Grid 6×6 · 원기둥 인스턴스(#111·#112 "다른 실제 .blend" 비교용)
-- example: 배포본에 드는 예제 '솔라펑크 가지'(integrations/blender-embed/examples/solarpunk-branches.blend). a와 같은 이름·관계에 더해
+- link: 박 ↔ 면적 잇기 시험 장면(app/e2e/assets/blend/test-gn-scene.blend — 시험 전용, 배포본에 없음). a와 같은 이름·관계에 더해
   Spread가 잎 크기도 키움('LeafGrow' = Spread × 0.1 + 0.05 → Instance on Points의 Scale) → **평가된 면적이 Spread를 따라 실제로 달라짐**
   (a·b는 면적이 Spread와 무관 — 높이만 달라짐). 시험용 자동 실행 글 블록은 넣지 않음.
 - 'cw_autoexec_probe' 글 블록(a·b만)(use_module=True): 자동 실행되면 장면에 'AUTOEXEC_RAN' 물체를 만듦 — 꺼져 있으면 생기지 않아야 함
@@ -14,8 +14,8 @@ import bpy
 
 out = sys.argv[sys.argv.index('--') + 1] if '--' in sys.argv else sys.argv[1]
 variant = sys.argv[sys.argv.index('--variant') + 1] if '--variant' in sys.argv else 'a'
-if variant not in ('a', 'b', 'example'):
-    sys.exit('variant: a | b | example')
+if variant not in ('a', 'b', 'link'):
+    sys.exit('variant: a | b | link')
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 
@@ -56,7 +56,7 @@ L.new(comb.outputs['Vector'], setp.inputs['Offset'])
 L.new(setp.outputs['Geometry'], inst.inputs['Points'])
 L.new(shape.outputs['Mesh'], inst.inputs['Instance'])
 inst.inputs['Scale'].default_value = (0.2, 0.2, 0.2)
-if variant == 'example':
+if variant == 'link':
     grow = n.new('ShaderNodeMath'); grow.name = 'LeafGrow'; grow.operation = 'MULTIPLY_ADD'; grow.location = (-200, -420)
     grow.inputs[1].default_value = 0.1; grow.inputs[2].default_value = 0.05
     L.new(gin.outputs['Spread'], grow.inputs[0])
@@ -71,7 +71,7 @@ scene.collection.objects.link(cam); cam.location = (6, -6, 5); cam.rotation_eule
 scene.camera = cam
 sun = bpy.data.objects.new('Sun', bpy.data.lights.new('Sun', 'SUN')); scene.collection.objects.link(sun); sun.location = (0, 0, 8)
 
-if variant != 'example':
+if variant != 'link':
     txt = bpy.data.texts.new('cw_autoexec_probe.py')
     txt.write("import bpy\nif 'AUTOEXEC_RAN' not in bpy.data.objects:\n    bpy.context.scene.collection.objects.link(bpy.data.objects.new('AUTOEXEC_RAN', None))\n")
     txt.use_module = True

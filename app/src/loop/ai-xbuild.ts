@@ -4,7 +4,7 @@
  * 세 프로그램을 **짓는** 단계를 담는다. 이 파일은 순수(화면·다리 없음) — 모양 검사·AI 설명·잘라 내기만. 실행은 app/ai-xbuild-run.ts.
  *
  *   {"blender": {"edits": [<구조 편집>…], "beat": {"track": "kick|hat|bass", "min": 0.05, "max": 0.95}, "toSound": {"param": "index", "min": 1, "max": 12}}}
- *       → 앱 안 Blender(내장 실행기)에 기본 장면(솔라펑크: 물체 Branches · GN CW_Branches · 입력 Spread · 면적 출력)을 열고 그 위에 구조 편집(BLEND-ALL-01 13종)을 짓는다.
+ *       → 앱 안 Blender(내장 실행기)에 빈 장면(또는 붙인 장면)을 열고 그 위에 구조 편집(BLEND-ALL-01 13종)을 짓는다.
  *         음악 박 → Spread, 평가된 면적 → 음악 FM 값(앱 소리). 편집은 모양 검사만 여기서(장면에 정말 있는지는 사이드카가 답함).
  *   {"td": {"ops": [{"name", "type", "inputs"?: [이 조각 안 이름], "pars"?: [{"name", "value"} | {"name", "expr"}]}…], "root": "<TOP 이름>", "listen": ["sound", …]}}
  *       → TouchDesigner의 우리 /cw_plugged 안에만 새 조각을 만들어 결과 앞에 꽂는다(기존 꽂기 — 사람이 만든 노드는 건드리지 않음 · 빼기 = 실행 취소).

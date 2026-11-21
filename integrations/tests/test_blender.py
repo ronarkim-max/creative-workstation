@@ -361,7 +361,7 @@ class Picture(Base):
         self.assertIsNotNone(first)
         sender.next_structure, sender.last_structure = 99.0, b'old'
         import types
-        self.scene.bpy.context.scene = types.SimpleNamespace(name='CW_Tree', objects=self.scene.objects)
+        self.scene.bpy.context.scene = types.SimpleNamespace(name='CW_Probe', objects=self.scene.objects)
         sender.pending, sender.last = b'', 0.0
         sender.draw()
         self.assertEqual(sender.scene_changes, 1)
