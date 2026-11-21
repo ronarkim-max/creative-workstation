@@ -4,7 +4,7 @@
  * 엔진이 보내지 않는 것(RMS·스테레오 상관·고니오미터)은 그리지 않는다(가짜 값 금지 — UX_REDESIGN_R5_20261120.md 4절).
  * 필터 그래프는 끌어서 바꿈(가로 = 컷오프 · 세로 = 공진) — 끌기 하나 = 실행 취소 한 칸(랙 손잡이와 같은 길). 숫자는 아래 노브 칸에서 정확히.
  */
-import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react'
+import { useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react'
 import { musicTransport } from './music-shared.ts'
 import './rack-graphs.css'
 
@@ -15,6 +15,20 @@ const xf = (x: number, w: number) => Math.pow(10, LOG_LO + (x / w) * (LOG_HI - L
 const pts = (a: [number, number][]) => a.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
 
 export function useMusicReport() { return useSyncExternalStore((f) => musicTransport.subscribe(f), () => musicTransport.report) }
+
+/**
+ * STAB-MUSIC-185: 들어온 값이 바뀔 때마다 쌓는 화면 상태(미터 홀드·LUFS 기록·스코프 잔상)를 **그리는 중에** 바로 갱신(React의 '이전 값과 비교해 상태 맞추기' 방식).
+ * 예전에는 useEffect 안 setState였다 — 처리기 보고(useSyncExternalStore = 동기 다시 그리기)마다 커밋이 끝난 뒤 새 갱신을 하나 더 남겨,
+ * 부하로 보고가 밀려 연달아 오면 React가 이를 '중첩 갱신 50번 넘음'(#185 Maximum update depth exceeded)으로 보고 화면을 멈췄다(음악 '정지'를 못 누름).
+ * 그리는 중 갱신은 같은 그리기 안에서 끝나 커밋 뒤에 남는 일이 없다. 값이 그대로면 아무것도 안 함.
+ */
+export function useAccumulate<I, S>(input: I, init: () => S, step: (prev: S, input: I) => S): S {
+  const [st, setSt] = useState(() => ({ input, value: step(init(), input) }))
+  if (Object.is(st.input, input)) return st.value
+  const next = { input, value: step(st.value, input) }
+  setSt(next)
+  return next.value
+}
 
 function Grid({ w, h, nx, ny }: { w: number; h: number; nx: number; ny: number }) {
   const v = Array.from({ length: nx - 1 }, (_, i) => <path key={`v${i}`} d={`M${((i + 1) * w) / nx} 0V${h}`} />)
@@ -116,12 +130,8 @@ export function FracasGraph({ params }: { params: Record<string, number> }) {
 // ------------------------------------------------------------ 레벨 미터: 피크(보고마다) + 홀드 선(1.5초 머문 뒤 내려감) + dB 눈금 + 클립 불
 const DBS = [0, -6, -12, -24, -48]
 export function LevelMeter({ peak, h = 120, label, scale = true }: { peak: number; h?: number; label: string; scale?: boolean }) {
-  const [hold, setHold] = useState({ v: -Infinity, at: 0 })
   const d = db(peak)
-  useEffect(() => {
-    const now = performance.now()
-    setHold((o) => (d >= o.v || now - o.at > 1500 ? { v: d, at: now } : o))
-  }, [d])
+  const hold = useAccumulate(d, () => ({ v: -Infinity, at: 0 }), (o, v) => { const now = performance.now(); return v >= o.v || now - o.at > 1500 ? { v, at: now } : o })
   const W = scale ? 26 : 8, top = 8, H = h - top, y = (v: number) => top + (H * Math.min(60, Math.max(0, -v))) / 60
   const segs = Math.floor(H / 3), yp = y(Number.isFinite(d) ? d : -60), yh = y(Number.isFinite(hold.v) ? hold.v : -60)
   return <svg className="rg rg-meter" width={W} height={h} viewBox={`0 0 ${W} ${h}`} role="img" aria-label={`${label} 레벨 ${Number.isFinite(d) ? d.toFixed(1) : '−∞'} dB`}>
@@ -142,9 +152,8 @@ export function TrackMeter({ trackId, h = 34, label }: { trackId: string; h?: nu
 /** 마스터: 단기 LUFS 기록(최근 30번 보고) + 지금 값 — 보고의 master */
 export function MasterGraph() {
   const rep = useMusicReport()
-  const [h, setHist] = useState<number[]>([])
   const m = rep?.master
-  useEffect(() => { if (m && Number.isFinite(m.lufsS)) setHist((o) => [...o.slice(-59), m.lufsS]) }, [m]) // 보고 하나에 한 번(다시 그리기마다가 아님)
+  const h = useAccumulate(m, (): number[] => [], (o, x) => (x && Number.isFinite(x.lufsS) ? [...o.slice(-59), x.lufsS] : o)) // 보고 하나에 한 번(다시 그리기마다가 아님)
   const W = 120, H = 22, y = (v: number) => H - ((Math.max(-36, Math.min(0, v)) + 36) / 36) * H
   return <svg className="rg rg-lufs" width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={m ? `단기 LUFS 기록 · 지금 ${m.lufsS.toFixed(1)}` : '단기 LUFS 기록 — 재생하면 보여요'}>
     <path className="rg-target" d={`M0 ${y(-14)}H${W}`} />
@@ -169,8 +178,7 @@ function fftMag(x: number[]): number[] {
 }
 
 export function ScopeView({ data, playing, label, fmt }: { data: number[]; playing: boolean; label: string | null; fmt: (v: number) => number }) {
-  const [trail, setTrail] = useState<number[][]>([])
-  useEffect(() => { if (data.length) setTrail((o) => (o[o.length - 1] === data ? o : [...o.slice(-3), data])) }, [data])
+  const trail = useAccumulate(data, (): number[][] => [], (o, x) => (x.length && o[o.length - 1] !== x ? [...o.slice(-3), x] : o))
   if (!label) return <span className="rack-scope-note">단자에 마우스를 올리거나 초점을 두면 그 신호가 보여요</span>
   if (!playing || !data.length) return <span className="rack-scope-note">{label} — 재생하면 보여요</span>
   let lo = Infinity, hi = -Infinity; for (const v of data) { if (v < lo) lo = v; if (v > hi) hi = v }
