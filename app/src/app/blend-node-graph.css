@@ -40,3 +40,7 @@
 .gn-crumbs { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; font-size: 12px; margin: 6px 0; }
 .gn-crumbs button { min-height: 26px !important; padding: 2px 8px !important; }
 .gn-toolbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+
+/* 끊기 ×가 노드 상자에 가려지지 않게: 선 라벨 층을 노드 층 위로(라벨 층 자체는 눌림을 안 받고 × 단추만 받음) */
+.gn-canvas .react-flow__edgelabel-renderer { z-index: 6; }
+.gn-canvas .gn-wire-cut { pointer-events: all; }

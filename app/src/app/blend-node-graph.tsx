@@ -72,7 +72,9 @@ function GnFrameBox({ data }: NodeProps<Node<{ label: string; w: number; h: numb
   return <div className="gn-frame" style={{ width: data.w, height: data.h }} data-gn-frame={data.label}><span>{data.label}</span></div>
 }
 function GnWireEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, selected }: EdgeProps<Edge<WireData, 'gnwire'>>) {
-  const [path, lx, ly] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition })
+  const [path] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition })
+  // 끊기 ×는 선의 가운데가 아니라 **들어가는 소켓 바로 앞**에(가운데는 다른 노드 상자에 가려질 수 있음 — 진짜 장면 12노드에서 가려졌음) · 노드보다 위 층
+  const lx = targetX - 16, ly = targetY
   return <>
     <BaseEdge id={id} path={path} className={selected ? 'gn-wire selected' : 'gn-wire'} />
     {data && !data.ro && <EdgeLabelRenderer><button className="nodrag nopan gn-wire-cut" style={{ transform: `translate(-50%,-50%) translate(${lx}px,${ly}px)` }} disabled={data.busy} aria-label={`끊기 ${data.label}`} title={`끊기 — ${data.label}`} onClick={data.cut}>×</button></EdgeLabelRenderer>}
