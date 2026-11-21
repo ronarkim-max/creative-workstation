@@ -30,7 +30,7 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
     ]
     // BLEND-ALL-01: 구조 편집(모양만 — 진짜는 integrations/tests/test_blender_struct_edit.py): 수정자 목록 · 꺼진 노드 · 숨김 · 앱이 더한 물체
     const mods = [{ name: 'GeometryNodes', type: 'NODES', group: 'Branch', on: true, render: true }] as { name: string; type: string; group?: string; on: boolean; render: boolean }[]
-    return { nodes, links, iface: { Spread: 0.5 } as Record<string, number>, loc: [0, 0, 0] as number[], mods, mute: [] as string[], hidden: false, added: [] as { name: string; kind: string }[] }
+    return { nodes, links, iface: { Spread: 0.5 } as Record<string, number>, loc: [0, 0, 0] as number[], rot: [0, 0, 0] as number[], scl: [1, 1, 1] as number[], mods, mute: [] as string[], hidden: false, added: [] as { name: string; kind: string }[] }
   }
   let st = pristine(), opened = false, staleLeft = !!opts.staleOnce
   const sha = 'b'.repeat(64)
@@ -49,14 +49,19 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
     if (!out || st.hidden || !st.mods.some((m) => m.type === 'NODES' && m.on)) return { object: 'Tree', positions: [], indices: [] }
     if (!grid) return { object: 'Tree', positions: [0, 0, 0, 0.1, 0, 0, 0, 0, 0.1], indices: [0, 1, 2] }
     const h = val('Grid', 0) / 2, top = st.mute.includes('Set Position') ? 0.01 : val('Set Position', 1) + (st.iface.Spread ?? 0)
-    return { object: 'Tree', positions: [-h, -h, 0, h, -h, 0, h, h, 0, -h, h, 0, 0, 0, top], indices: [0, 2, 1, 0, 3, 2, 0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4] }
+    // VIEW3D-01: 물체 변환(위치 · z 회전 · 크기)이 메시에 실제로 반영됨(모양만 — 진짜는 integrations/tests/test_blender_view3d.py)
+    const cz = Math.cos(st.rot[2]!), sz = Math.sin(st.rot[2]!)
+    const at = (x: number, y: number, z: number) => { const a = x * st.scl[0]!, b = y * st.scl[1]!, c = z * st.scl[2]!; return [a * cz - b * sz + st.loc[0]!, a * sz + b * cz + st.loc[1]!, c + st.loc[2]!] }
+    return { object: 'Tree', positions: [at(-h, -h, 0), at(h, -h, 0), at(h, h, 0), at(-h, h, 0), at(0, 0, top)].flat(), indices: [0, 2, 1, 0, 3, 2, 0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4], smooth: false,
+      material: { name: 'Bark', color: [0.55, 0.38, 0.2], metallic: 0, roughness: 0.6, alpha: 1 },
+      xform: { location: [...st.loc], rotation: [...st.rot], scale: [...st.scl], mode: 'XYZ', matrix: [cz * st.scl[0]!, -sz * st.scl[1]!, 0, st.loc[0]!, sz * st.scl[0]!, cz * st.scl[1]!, 0, st.loc[1]!, 0, 0, st.scl[2]!, st.loc[2]!, 0, 0, 0, 1], basis: [1, 0, 0, 0, 1, 0, 0, 0, 1] } }
   }
   const apply = (e: { op: string; node?: string; socket?: number; value?: V; input?: string; from?: Ref; to?: Ref }): string | null => {
     if (e.op === 'set-input') { const n = st.nodes.find((q) => q.name === e.node), s = n?.inputs.find((q) => q.index === e.socket); if (!s) return 'no socket'; s.value = e.value as V; return null }
     if (e.op === 'set-interface') { st.iface[e.input!] = Number(e.value); return null }
     if (e.op === 'unlink') { const i = st.links.findIndex((l) => same(l.from, e.from!) && same(l.to, e.to!)); if (i < 0) return 'no link'; st.links.splice(i, 1); relink(); return null }
     if (e.op === 'link') { if (st.links.some((l) => same(l.to, e.to!))) return 'input occupied'; st.links.push({ from: e.from!, to: e.to! }); relink(); return null }
-    if (e.op === 'set-transform') { const x = e as unknown as { object: string; what: string; value: number[] }; if (x.object !== 'Tree' || x.what !== 'location') return 'fake: Tree location only'; st.loc = [...x.value]; return null }
+    if (e.op === 'set-transform') { const x = e as unknown as { object: string; what: string; value: number[] }; if (x.object !== 'Tree') return 'fake: Tree only'; if (x.what === 'location') st.loc = [...x.value]; else if (x.what === 'rotation') st.rot = [...x.value]; else st.scl = [...x.value]; return null }
     const x = e as unknown as Record<string, unknown>
     if (e.op === 'node-mute') { if (!st.nodes.some((n) => n.name === x.node)) return 'no node'; st.mute = st.mute.filter((m) => m !== x.node); if (x.mute) st.mute.push(String(x.node)); return null }
     if (e.op === 'node-add') { if (st.nodes.some((n) => n.name === x.name)) return 'name taken'; st.nodes.push({ name: String(x.name), type: String(x.type), label: '', location: (x.location as [number, number]) ?? [0, -300], inputs: [], outputs: [] }); return null }
@@ -124,7 +129,8 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
       if (req.type === 'invert') { const out = []; for (const e of req.edits ?? []) { const r = inverseOf(e as Record<string, unknown>); if (typeof r === 'string') return { ...base, ok: false, error: r, code: 'unsupported' }; out.push(r) } return { ...base, ok: true, type: 'inverted', inverses: out } }
       if (req.type === 'render') { // BLEND-QUALITY-01: 실제로 그린 엔진 · 시점 · 그린 장치(가짜 = 소프트웨어 그리기)
         const e = (req as unknown as { engine?: string }).engine, engine = e === 'WORKBENCH' ? 'BLENDER_WORKBENCH' : e === 'EEVEE' ? 'BLENDER_EEVEE' : 'CYCLES'
-        return { ...base, ok: true, type: 'rendered', out: req.out!, ms: 42, engine, view: 'Camera', ...(engine !== 'CYCLES' ? { gpu: { backend: 'OPENGL', device: opts.gpu ?? 'SOFTWARE', renderer: 'fake' } } : {}) }
+        const q = req as unknown as { view?: unknown; studio?: boolean }
+        return { ...base, ok: true, type: 'rendered', out: req.out!, ms: 42, engine, view: q.view ? 'free' : 'Camera', ...(q.studio && engine === 'BLENDER_EEVEE' ? { studio: true } : {}), ...(engine !== 'CYCLES' ? { gpu: { backend: 'OPENGL', device: opts.gpu ?? 'SOFTWARE', renderer: 'fake' } } : {}) }
       }
       if (req.type === 'state') {
         const path = (req as unknown as { path?: string }).path

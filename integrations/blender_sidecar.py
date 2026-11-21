@@ -466,12 +466,21 @@ class Sidecar:
             try:
                 me.calc_loop_triangles()
                 mw = inst.matrix_world.copy()
-                m = meshes.setdefault(host, {'object': host, 'positions': [], 'indices': []})
+                m = meshes.setdefault(host, {'object': host, 'positions': [], 'indices': [], 'normals': []})
                 base = len(m['positions']) // 3
                 tri0 = len(m['indices']) // 3
+                nm = mw.to_3x3().inverted_safe().transposed()  # VIEW3D-01: world-space vertex normals for the app's real-time viewport
                 for v in me.vertices:
                     w = mw @ v.co
                     m['positions'].extend((round(w.x, 5), round(w.y, 5), round(w.z, 5)))
+                    n = nm @ v.normal
+                    n.normalize()
+                    m['normals'].extend((round(n.x, 4), round(n.y, 4), round(n.z, 4)))
+                if 'material' not in m:  # first drawn part decides (ASSUMPTION VIEW3D-MAT-ONE: one material per object in the app viewport)
+                    mat = _viewport_material(me, ob)
+                    if mat is not None:
+                        m['material'] = mat
+                    m['smooth'] = bool(len(me.polygons) and sum(1 for pl in me.polygons if pl.use_smooth) * 2 >= len(me.polygons))
                 for t in me.loop_triangles:
                     if tris_total >= MAX_TRIS:
                         truncated = True
@@ -483,6 +492,10 @@ class Sidecar:
                     m.setdefault('sources', []).append({'source': ob.original.name, 'from': tri0, 'to': len(m['indices']) // 3})
             finally:
                 ob.to_mesh_clear()
+        for host, m in meshes.items():  # VIEW3D-01: the object's own transform (for moving / rotating / scaling it in the app's 3D view)
+            xf = _xform(bpy.data.objects.get(host), dg)
+            if xf is not None:
+                m['xform'] = xf
         measures = []
         names = req.get('measures')
         names = [n for n in names if isinstance(n, str)] if isinstance(names, list) else []
@@ -788,6 +801,98 @@ class Sidecar:
         return self._ortho_view(scene, c, r)
 
     @staticmethod
+    def _free_camera(scene, v):
+        """VIEW3D-01: a temporary perspective camera at the app's free-view pose. v = {matrix: 16 row-major world, fov: vertical radians, near?, far?}."""
+        import mathutils
+        ok = isinstance(v, dict) and isinstance(v.get('matrix'), list) and len(v['matrix']) == 16 and all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in v['matrix']) \
+            and isinstance(v.get('fov'), (int, float)) and 0.01 <= v['fov'] <= 3.0
+        if not ok:
+            raise Fail('bad-request', 'view: matrix[16]·fov(0.01..3 rad) 필요')
+        mm = v['matrix']
+        data = bpy.data.cameras.new('CW_TempView')
+        data.type = 'PERSP'
+        data.sensor_fit = 'VERTICAL'
+        data.angle = float(v['fov'])
+        near, far = v.get('near'), v.get('far')
+        if isinstance(near, (int, float)) and isinstance(far, (int, float)) and 0 < near < far and math.isfinite(far):
+            data.clip_start, data.clip_end = float(near), float(far)
+        obj = bpy.data.objects.new('CW_TempView', data)
+        obj.matrix_world = mathutils.Matrix([mm[0:4], mm[4:8], mm[8:12], mm[12:16]])
+        scene.collection.objects.link(obj)
+        return obj
+
+    @staticmethod
+    def _world_dark(world):
+        if world is None:
+            return True
+        tree = world.node_tree if getattr(world, 'use_nodes', False) else None
+        if tree is None:
+            return max(world.color[:3]) < 0.02
+        out = next((n for n in tree.nodes if n.type == 'OUTPUT_WORLD' and n.is_active_output), None)
+        link = out.inputs['Surface'].links[0] if out is not None and out.inputs['Surface'].links else None
+        if link is None:
+            return True
+        bg = link.from_node
+        if bg.type != 'BACKGROUND':
+            return False  # something else lights the world — leave it
+        if bg.inputs['Color'].is_linked or bg.inputs['Strength'].is_linked:
+            return False
+        return max(bg.inputs['Color'].default_value[:3]) * bg.inputs['Strength'].default_value < 0.02
+
+    def _preview_look(self, scene, engine, studio):
+        undo, made = [], {'studio': False}
+        if engine == 'BLENDER_WORKBENCH':
+            sh = scene.display.shading
+            keep = (sh.light, sh.color_type)
+            undo.append(lambda: (setattr(sh, 'light', keep[0]), setattr(sh, 'color_type', keep[1])))
+            sh.light, sh.color_type = 'STUDIO', 'MATERIAL'
+            for mat in bpy.data.materials:
+                tree = mat.node_tree if getattr(mat, 'use_nodes', False) else None
+                node = next((n for n in tree.nodes if n.type in ('BSDF_PRINCIPLED', 'BSDF_GLASS')), None) if tree is not None else None
+                s = node.inputs.get('Base Color') or node.inputs.get('Color') if node is not None else None
+                if s is None or not hasattr(s, 'default_value'):
+                    continue
+                old = tuple(mat.diffuse_color)
+                undo.append(lambda m=mat, o=old: setattr(m, 'diffuse_color', o))
+                mat.diffuse_color = (s.default_value[0], s.default_value[1], s.default_value[2], old[3])
+        if studio and engine == 'EEVEE' and self._world_dark(scene.world):
+            keep_world = scene.world
+            w = bpy.data.worlds.new('CW_TempStudio')
+            try:
+                w.use_nodes = True
+                nt = w.node_tree
+                bg = next(n for n in nt.nodes if n.type == 'BACKGROUND')
+                bg.inputs['Strength'].default_value = 1.0
+                bg.inputs['Color'].default_value = (0.62, 0.66, 0.72, 1.0)
+                try:  # soft sky-over-ground gradient (HDRI-like): generated Z → colour ramp
+                    tc, sep, ramp = nt.nodes.new('ShaderNodeTexCoord'), nt.nodes.new('ShaderNodeSeparateXYZ'), nt.nodes.new('ShaderNodeValToRGB')
+                    mp = nt.nodes.new('ShaderNodeMapRange')
+                    mp.inputs['From Min'].default_value, mp.inputs['From Max'].default_value = -1.0, 1.0
+                    ramp.color_ramp.elements[0].color = (0.10, 0.10, 0.11, 1.0)
+                    ramp.color_ramp.elements[1].color = (1.0, 1.02, 1.08, 1.0)
+                    mid = ramp.color_ramp.elements.new(0.5)
+                    mid.color = (0.45, 0.47, 0.5, 1.0)
+                    nt.links.new(tc.outputs['Generated'], sep.inputs[0])
+                    nt.links.new(sep.outputs['Z'], mp.inputs['Value'])
+                    nt.links.new(mp.outputs[0], ramp.inputs[0])
+                    nt.links.new(ramp.outputs['Color'], bg.inputs['Color'])
+                except Exception:  # noqa: BLE001 — the flat colour above stays
+                    pass
+            except Exception:  # noqa: BLE001
+                w.color = (0.62, 0.66, 0.72)
+            scene.world = w
+            made['studio'] = True
+            undo.append(lambda: (setattr(scene, 'world', keep_world), bpy.data.worlds.remove(w)))
+
+        def restore():
+            for f in reversed(undo):
+                try:
+                    f()
+                except Exception:  # noqa: BLE001
+                    pass
+        return {'restore': restore, 'studio': made['studio']}
+
+    @staticmethod
     def _ortho_view(scene, c, r):
         import mathutils
         yaw, pitch = math.radians(35), math.radians(25)
@@ -819,8 +924,11 @@ class Sidecar:
         r.resolution_x, r.resolution_y, r.resolution_percentage = w, h, 100
         r.image_settings.file_format = 'PNG'
         r.filepath = out
-        temp, view = None, scene.camera.name if scene.camera is not None else None
-        if scene.camera is None:
+        temp, view, keep_cam = None, scene.camera.name if scene.camera is not None else None, scene.camera
+        if req.get('view') is not None:  # VIEW3D-01: the app's own free view — a temporary camera at that pose (the scene's camera is put back)
+            temp = self._free_camera(scene, req.get('view'))
+            scene.camera, view = temp, 'free'
+        elif scene.camera is None:
             temp = self._temp_camera(scene, req.get('fit'))
             scene.camera, view = temp, 'temp'
 
@@ -850,6 +958,9 @@ class Sidecar:
         film = r.film_transparent
         if asked != 'CYCLES':
             r.film_transparent = True
+        # VIEW3D-01: preview look only — Solid shows the materials' real base colours, and a scene whose world is black gets a
+        # temporary studio world for the EEVEE preview (asked with studio: true). Both are put back; the reply says 'studio'.
+        undo_look = self._preview_look(scene, asked, bool(req.get('studio'))) if asked != 'CYCLES' else {'restore': (lambda: None), 'studio': False}
         try:
             engine = use(asked)
             try:
@@ -867,8 +978,9 @@ class Sidecar:
             raise Fail('blender-error', '렌더 실패: %s' % e)
         finally:
             r.film_transparent = film
+            undo_look['restore']()
             if temp is not None:
-                scene.camera = None
+                scene.camera = keep_cam
                 data = temp.data
                 bpy.data.objects.remove(temp, do_unlink=True)
                 bpy.data.cameras.remove(data)
@@ -876,7 +988,7 @@ class Sidecar:
             raise Fail('blender-error', '렌더 파일이 안 생김')
         gi = self._gpu_info() if engine != 'CYCLES' else None
         return {'type': 'rendered', 'out': out, 'ms': round((time.perf_counter() - t0) * 1000, 1), 'engine': engine, 'view': view,
-                'width': w, 'height': h, **({'gpu': gi} if gi else {}), **({'fallback': fell} if fell else {})}
+                'width': w, 'height': h, **({'gpu': gi} if gi else {}), **({'fallback': fell} if fell else {}), **({'studio': True} if undo_look['studio'] else {})}
 
     # ---------- state (MOMENT-01): the whole editable scene state, as plain data + a hash
     def state(self, req):
@@ -1067,6 +1179,64 @@ def _coerce(cur, v):
     if not isinstance(v, list) or len(v) != n or not all(_num(x) for x in v):
         raise Fail('bad-request', '숫자 %d개 목록이어야 함' % n)
     return [float(x) for x in v]
+
+
+def _viewport_material(me, ob):
+    """VIEW3D-01: the values the app's real-time viewport shades with — read from the object's first material
+    (Principled / Glass BSDF defaults; a linked input still reports its default → 'approx'). None = no material (the app draws grey)."""
+    mat = next((x for x in getattr(me, 'materials', []) if x is not None), None)
+    if mat is None:
+        mat = next((sl.material for sl in getattr(ob, 'material_slots', []) if sl.material is not None), None)
+    if mat is None:
+        return None
+    out = {'name': mat.name, 'color': [_r(c) for c in mat.diffuse_color[:3]], 'metallic': _r(mat.metallic), 'roughness': _r(mat.roughness), 'alpha': _r(mat.diffuse_color[3])}
+    tree = mat.node_tree if getattr(mat, 'use_nodes', False) else None
+    if tree is None:
+        return out
+    node = next((n for n in tree.nodes if n.type == 'BSDF_PRINCIPLED'), None) or next((n for n in tree.nodes if n.type == 'BSDF_GLASS'), None)
+    if node is None:
+        return out
+    approx = False
+
+    def val(*names):
+        nonlocal approx
+        for nme in names:
+            s = node.inputs.get(nme)
+            if s is not None and hasattr(s, 'default_value'):
+                approx = approx or s.is_linked
+                return s.default_value
+        return None
+    col = val('Base Color', 'Color')
+    if col is not None:
+        out['color'] = [_r(c) for c in col[:3]]
+    for key, names in (('metallic', ('Metallic',)), ('roughness', ('Roughness',)), ('alpha', ('Alpha',)), ('transmission', ('Transmission Weight', 'Transmission'))):
+        v = val(*names)
+        if isinstance(v, (int, float)):
+            out[key] = _r(v)
+    if node.type == 'BSDF_GLASS':
+        out['transmission'] = 1.0
+    em, es = val('Emission Color', 'Emission'), val('Emission Strength')
+    if em is not None and isinstance(es, (int, float)) and es > 0 and max(em[:3]) > 0:
+        out['emission'] = [_r(min(4.0, c * es)) for c in em[:3]]
+    if approx:
+        out['approx'] = True
+    return out
+
+
+def _xform(ob, dg):
+    """VIEW3D-01: location / rotation (euler) / scale in the parent's space, the world matrix (16, row-major) and the 3×3 that
+    turns a world-space change into the parent's space (identity without a parent) — so the app can move the object in world space."""
+    if ob is None:
+        return None
+    import mathutils
+    try:
+        world = ob.evaluated_get(dg).matrix_world
+    except Exception:  # noqa: BLE001
+        world = ob.matrix_world
+    basis = (ob.parent.matrix_world @ ob.matrix_parent_inverse).to_3x3().inverted_safe() if ob.parent is not None else mathutils.Matrix.Identity(3)
+    return {'location': [_r(v) for v in ob.location], 'rotation': [_r(v) for v in ob.rotation_euler], 'scale': [_r(v) for v in ob.scale],
+            'mode': ob.rotation_mode, 'matrix': [_r(v) for row in world for v in row], 'basis': [_r(v) for row in basis for v in row],
+            **({'animated': True} if ob.animation_data is not None and ob.animation_data.action is not None else {})}
 
 
 def _measure(name, m, obj):
