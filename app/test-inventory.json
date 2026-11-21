@@ -61,6 +61,8 @@
     "e2e blend-embed.spec.ts › BLEND-EMBED-01: .blend 가져오기 → 물체 클릭 → GN 그룹 안 값·연결 편집 → 결과가 달라짐 → Undo → 저장·다시 열기 → 렌더",
     "e2e blend-gn-graph.spec.ts › GN-NODES-01 내장 Blender 구조가 노드 그래프: 노드 상자·소켓·선이 보이고, 노드 안에서 값·끄기 → 메시가 바뀜 · 선 끊기 · 소켓 끌어 잇기 · 실행 취소로 처음 메시",
     "e2e blend-link.spec.ts › @realtime #112 C: 음악 재생 중 3D 평가가 2초씩 늦어도 오디오 놓침 0 · 소리 계속 · 늦은 답이 최신 값을 덮지 않음",
+    "e2e blend-mat-graph.spec.ts › MAT-NODES-01 재질 노드 그래프: 전환 · 실제 노드·선 · 색 값(숫자 칸·색 고르기) → 3D 재질 지문이 바뀜 · 출력 값 · 키보드로 잇기 · × 끊기 · 실행 취소로 처음",
+    "e2e blend-mat-graph.spec.ts › MAT-NODES-01 재질 노드 트리를 못 읽은 장면(옛 사이드카 답)에는 전환 줄이 없음 — Geometry Nodes 화면 그대로",
     "e2e blend-mat-real.spec.ts › MAT-NODES-01 진짜 종단: 재질의 실제 셰이더 노드 그래프 — 색 값 → Blender가 그린 그림의 색이 바뀜 · 잇기·끊기·출력 값·노드 더하기/빼기·설정 → 실행 취소로 처음",
     "e2e blend-moment.spec.ts › MOMENT-01: 순간 잡기 → Blender에서 고친 것 받아들이기(값·위치) · 새 노드는 이유와 함께 못 옮김 → 실행 취소 → 저장",
     "e2e blend-trace.spec.ts › TRACE-01: 물체 → 원인 추적 줄·등급 → 꺼 보기(작품 그대로) → 기록 남기기 → 실행 취소·다시 실행 → 저장·다시 열기",

@@ -64,7 +64,10 @@ async function renderColour(page: Page, notKey: string | null): Promise<{ key: s
     expect(await stage(page).getAttribute('data-blend-picture')).toBe('render')
   }).toPass({ timeout: 180_000 })
   const key = (await stage(page).getAttribute('data-blend-material-key'))!, engine = (await page.getByTestId('blend-picture-kind').getAttribute('data-blend-engine'))!
-  const rgb = await img.evaluate(async (el) => { const im = el as HTMLImageElement; await im.decode(); const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d')!; g.drawImage(im, 0, 0)
+  // 이 시험 묶음은 DOM 형식 없이 컴파일됨 → 쓰는 것만 좁게 적음
+  type Ctx = { drawImage(i: unknown, x: number, y: number): void; getImageData(x: number, y: number, w: number, h: number): { data: ArrayLike<number> } }
+  type Im = { decode(): Promise<void>; naturalWidth: number; naturalHeight: number; ownerDocument: { createElement(t: string): { width: number; height: number; getContext(k: string): Ctx } } }
+  const rgb = await img.evaluate(async (el) => { const im = el as unknown as Im; await im.decode(); const c = im.ownerDocument.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.drawImage(im, 0, 0)
     const w = Math.max(2, Math.floor(c.width * 0.06)), d = g.getImageData(Math.floor(c.width / 2 - w / 2), Math.floor(c.height / 2 - w / 2), w, w).data; const s = [0, 0, 0]
     for (let i = 0; i < d.length; i += 4) { s[0]! += d[i]!; s[1]! += d[i + 1]!; s[2]! += d[i + 2]! } return s.map((v) => v / (d.length / 4)) as [number, number, number] })
   return { key, engine, rgb }
