@@ -169,4 +169,19 @@ describe('ARRANGE-2 AI의 시퀀서 말(app_music)', () => {
     expect(bad([])).toMatch(/1~64/)
     expect(JSON.stringify(base)).toBe(frozen)
   })
+  it('ART-TIDEWELL-01: 스텝 말에 확률·미세 타이밍·세기·게이트(사람 스텝 칸과 같은 칸) · 계획기가 확률대로 거르고 미세 타이밍만큼 옮김 · 틀린 값·없는 스텝은 던짐', () => {
+    const r = applyMusicOps(undefined, [{ op: 'track', preset: 'perc', as: 'p' }, { op: 'clip', track: '$p', start: 0, length: 64, steps: { length: 16, hits: [0, 4, 8, 12], prob: { 4: 0.5 }, offset: { 8: 0.25 }, vel: { 0: 30 }, gate: { 12: 0.2 } } }], id)
+    expect(musicProblems(r.music)).toEqual([])
+    const st = r.music.tracks[0]!.arr![0]!.steps!.steps
+    expect(st[4]!.prob).toBe(0.5); expect(st[8]!.offset).toBe(0.25); expect(st[0]!.velocity).toBe(30); expect(st[12]!.gate).toBe(0.2)
+    expect(st[0]!.prob).toBeUndefined()
+    const on = planRange(r.music, 0, 16 * BAR, {}).filter((e) => e.kind === 'on')
+    const at = (k: number) => on.filter((e) => e.tick % BAR === k).length
+    expect(at(0)).toBe(16); expect(at(8 * 960 + 240)).toBe(16) // 미세 타이밍 0.25 × 1/16(960틱) = 240틱 늦게 · 16회 모두
+    expect(at(4 * 960)).toBeGreaterThan(2); expect(at(4 * 960)).toBeLessThan(14) // 확률 0.5 — 16회 중 일부(시드 고정이라 늘 같은 수)
+    const bad = (steps: unknown) => { try { applyMusicOps(r.music, [{ op: 'pattern', track: r.music.tracks[0]!.id, steps }], id); return '' } catch (e) { return (e as Error).message } }
+    expect(bad({ hits: [0], prob: { 0: 2 } })).toMatch(/prob\.0: 0\.\.1/)
+    expect(bad({ hits: [0], offset: { 0: 0.6 } })).toMatch(/offset/)
+    expect(bad({ hits: [0], vel: { 40: 90 } })).toMatch(/vel: 없는 스텝 40/)
+  })
 })
