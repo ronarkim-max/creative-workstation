@@ -63,6 +63,7 @@ function vetRequest(req, { lastOpen, written }, exists, { internal = false } = {
     if (!abs(req.out, '.png')) return { error: 'render: 절대 경로 .png가 필요해요' };
     if (exists(req.out) && !written.has(path.resolve(req.out))) return { error: 'render: 이미 있는 다른 파일은 덮어쓰지 않아요' };
     if (!Number.isInteger(req.width) || !Number.isInteger(req.height)) return { error: 'render: width·height(정수)' };
+    if (req.engine !== undefined && !['WORKBENCH', 'EEVEE', 'CYCLES'].includes(req.engine)) return { error: 'render: engine은 WORKBENCH·EEVEE·CYCLES' }; // BLEND-QUALITY-01
   }
   if ((req.type === 'edit' || req.type === 'invert') && !Array.isArray(req.edits)) return { error: `${req.type}: edits 목록이 필요해요` };
   if (req.type === 'trace' && !['object', 'pick', 'ablate'].includes(req.what)) return { error: 'trace: what은 object·pick·ablate' };

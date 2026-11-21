@@ -55,6 +55,22 @@ test('요청: 화면은 이름만 — open/save/render를 관리 폴더 절대 �
   const pass = { id: 5, gen, type: 'evaluate', measures: [] }; await store.request(pass); assert.deepEqual(seen.at(-1), pass);
 });
 
+test('BLEND-QUALITY-01 보기 그림: view-*.png는 views/에 — 사람이 누른 렌더(renders/)와 섞이지 않고 최근 4장만 남음', async () => {
+  const { dir, seen, store } = setup();
+  await store.request({ id: 3, gen, type: 'open', path: 'abc.blend' });
+  for (let i = 1; i <= 6; i++) {
+    const r = await store.request({ id: 10 + i, gen, type: 'render', out: `view-n-${i}.png`, width: 8, height: 8, engine: 'WORKBENCH' });
+    assert.equal(r.ok, true); assert.equal(r.out, `view-n-${i}.png`)
+    assert.equal(seen.at(-1).out, path.join(dir, 'views', `view-n-${i}.png`))
+    const t = Date.now() / 1000 + i; fs.utimesSync(path.join(dir, 'views', `view-n-${i}.png`), t, t)
+  }
+  await store.request({ id: 30, gen, type: 'render', out: 'view-n-7.png', width: 8, height: 8 })
+  assert.equal(fs.readdirSync(path.join(dir, 'views')).length, 4)
+  assert.ok(!fs.existsSync(path.join(dir, 'renders')) || fs.readdirSync(path.join(dir, 'renders')).length === 0)
+  assert.match(store.renderImage('view-n-7.png'), /^data:image\/png;base64,iVBOR/)
+  assert.equal(store.renderImage('view-n-1.png'), null) // 오래된 보기 그림은 지워짐
+});
+
 test('신뢰 경계: 절대 경로 · .. · 폴더 구분 · 다른 확장자는 사이드카까지 가지 않는다', async () => {
   const { root, seen, store } = setup();
   const outside = path.join(root, 'orig', '나무 scene.blend');

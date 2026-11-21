@@ -746,6 +746,65 @@ class Sidecar:
                 'results': results, 'restored': after_hash == base_hash, **({'truncated': True} if truncated else {})}
 
     # ---------- render
+    # BLEND-QUALITY-01 (user 2026-11-21 09:22 "화질을 그냥 일반 블렌더에서 보는 것처럼"): engines the host may ask for —
+    # WORKBENCH (Blender's Solid viewport look, fast everywhere) · EEVEE (Material preview look; GPU) · CYCLES (final, denoised).
+    # EEVEE that fails (no GPU context) falls back to Cycles + denoise, and the reply says which engine really drew it.
+    # A scene without a camera is drawn from a temporary orthographic camera that matches the app's fixed view
+    # (yaw 35°, pitch 25°, framed on the evaluated bounds) — created, rendered, removed: the scene is unchanged.
+    ENGINE_ALIAS = {'EEVEE': 'EEVEE', 'BLENDER_EEVEE': 'EEVEE', 'BLENDER_EEVEE_NEXT': 'EEVEE', 'WORKBENCH': 'BLENDER_WORKBENCH',
+                    'BLENDER_WORKBENCH': 'BLENDER_WORKBENCH', 'CYCLES': 'CYCLES'}
+
+    @staticmethod
+    def _eevee_id():
+        ids = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items]
+        return next((i for i in ('BLENDER_EEVEE_NEXT', 'BLENDER_EEVEE') if i in ids), None)
+
+    @staticmethod
+    def _gpu_info():
+        try:
+            import gpu  # initialised once any GPU engine has drawn
+            return {'backend': gpu.platform.backend_type_get(), 'device': gpu.platform.device_type_get(), 'renderer': gpu.platform.renderer_get()[:80]}
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _temp_camera(self, scene, fit=None):
+        import mathutils
+        if isinstance(fit, dict) and isinstance(fit.get('c'), list) and len(fit['c']) == 3 and all(isinstance(v, (int, float)) and math.isfinite(v) for v in fit['c']) \
+                and isinstance(fit.get('r'), (int, float)) and math.isfinite(fit['r']) and fit['r'] > 0:
+            c, r = mathutils.Vector(fit['c']), float(fit['r'])  # the host's own view fit (same centre·radius as its fixed view)
+            return self._ortho_view(scene, c, r)
+        pts = []
+        dg = bpy.context.evaluated_depsgraph_get()
+        for ob in scene.objects:
+            if ob.type in ('MESH', 'CURVE', 'FONT', 'SURFACE', 'META') and not ob.hide_render:
+                ev = ob.evaluated_get(dg)
+                pts += [ev.matrix_world @ mathutils.Vector(c) for c in ev.bound_box]
+        if not pts:
+            raise Fail('unsupported', '카메라도 그릴 물체도 없는 장면')
+        lo = [min(p[i] for p in pts) for i in range(3)]
+        hi = [max(p[i] for p in pts) for i in range(3)]
+        c = mathutils.Vector([(lo[i] + hi[i]) / 2 for i in range(3)])
+        r = max(1e-4, max(hi[i] - lo[i] for i in range(3)) / 2)
+        return self._ortho_view(scene, c, r)
+
+    @staticmethod
+    def _ortho_view(scene, c, r):
+        import mathutils
+        yaw, pitch = math.radians(35), math.radians(25)
+        R = mathutils.Vector((math.cos(yaw), -math.sin(yaw), 0.0))
+        U = mathutils.Vector((math.sin(yaw) * math.sin(pitch), math.cos(yaw) * math.sin(pitch), math.cos(pitch)))
+        D = mathutils.Vector((math.sin(yaw) * math.cos(pitch), math.cos(yaw) * math.cos(pitch), -math.sin(pitch)))  # looking 25° down (app blend-view.ts)
+        rot = mathutils.Matrix((R, U, -D)).transposed()
+        data = bpy.data.cameras.new('CW_TempView')
+        data.type = 'ORTHO'
+        w, h = scene.render.resolution_x, scene.render.resolution_y
+        data.ortho_scale = max(w, h) / (min(w, h) * 0.36) * r
+        data.clip_start, data.clip_end = 0.001, r * 40
+        obj = bpy.data.objects.new('CW_TempView', data)
+        obj.matrix_world = mathutils.Matrix.Translation(c - D * (r * 20)) @ rot.to_4x4()
+        scene.collection.objects.link(obj)
+        return obj
+
     def render(self, req):
         out = req.get('out')
         w, h = req.get('width'), req.get('height')
@@ -754,24 +813,70 @@ class Sidecar:
         scene = self.scene_obj()
         t0 = time.perf_counter()
         r = scene.render
-        engine = req.get('engine') if req.get('engine') in ('CYCLES', 'BLENDER_EEVEE_NEXT', 'BLENDER_EEVEE', 'BLENDER_WORKBENCH') else 'CYCLES'
-        r.engine = engine
-        if engine == 'CYCLES':
-            scene.cycles.device = 'CPU'
-            s = req.get('samples')
-            scene.cycles.samples = s if isinstance(s, int) and 1 <= s <= 4096 else 16
+        asked = self.ENGINE_ALIAS.get(req.get('engine'), 'CYCLES')
+        s = req.get('samples')
+        samples = s if isinstance(s, int) and 1 <= s <= 4096 else 16
         r.resolution_x, r.resolution_y, r.resolution_percentage = w, h, 100
         r.image_settings.file_format = 'PNG'
         r.filepath = out
+        temp, view = None, scene.camera.name if scene.camera is not None else None
         if scene.camera is None:
-            raise Fail('unsupported', '카메라 없는 장면은 렌더할 수 없음')
+            temp = self._temp_camera(scene, req.get('fit'))
+            scene.camera, view = temp, 'temp'
+
+        def use(engine):
+            if engine == 'EEVEE':
+                ee = self._eevee_id()
+                if ee is None:
+                    raise Fail('unsupported', 'EEVEE 없음')
+                r.engine = ee
+                if hasattr(scene.eevee, 'taa_render_samples'):
+                    scene.eevee.taa_render_samples = samples
+                return ee
+            r.engine = engine
+            if engine == 'CYCLES':
+                scene.cycles.device = 'CPU'
+                scene.cycles.samples = samples
+                scene.cycles.use_denoising = True
+                try:
+                    scene.cycles.denoiser = 'OPENIMAGEDENOISE'
+                except Exception:  # noqa: BLE001
+                    pass
+            return engine
+
+        fell = None
+        # previews (WORKBENCH·EEVEE) draw on a transparent film so the app's dark stage shows behind, like Blender's viewport;
+        # the final Cycles render keeps the scene's own film setting. Restored after (the scene is unchanged).
+        film = r.film_transparent
+        if asked != 'CYCLES':
+            r.film_transparent = True
         try:
-            bpy.ops.render.render(write_still=True)
+            engine = use(asked)
+            try:
+                bpy.ops.render.render(write_still=True)
+            except Exception as e:  # noqa: BLE001
+                if asked != 'EEVEE':
+                    raise Fail('blender-error', '렌더 실패: %s' % e)
+                fell = 'EEVEE 실패 → Cycles: %s' % str(e)[:160]
+                engine = use('CYCLES')
+                scene.cycles.samples = min(samples, 16)
+                bpy.ops.render.render(write_still=True)
+        except Fail:
+            raise
         except Exception as e:  # noqa: BLE001
             raise Fail('blender-error', '렌더 실패: %s' % e)
+        finally:
+            r.film_transparent = film
+            if temp is not None:
+                scene.camera = None
+                data = temp.data
+                bpy.data.objects.remove(temp, do_unlink=True)
+                bpy.data.cameras.remove(data)
         if not os.path.isfile(out):
             raise Fail('blender-error', '렌더 파일이 안 생김')
-        return {'type': 'rendered', 'out': out, 'ms': round((time.perf_counter() - t0) * 1000, 1), 'engine': engine}
+        gi = self._gpu_info() if engine != 'CYCLES' else None
+        return {'type': 'rendered', 'out': out, 'ms': round((time.perf_counter() - t0) * 1000, 1), 'engine': engine, 'view': view,
+                'width': w, 'height': h, **({'gpu': gi} if gi else {}), **({'fallback': fell} if fell else {})}
 
     # ---------- state (MOMENT-01): the whole editable scene state, as plain data + a hash
     def state(self, req):

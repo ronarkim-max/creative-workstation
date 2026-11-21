@@ -17,6 +17,10 @@
 - '뒤에서 실행·연결 유지' 칸에 상태 한 줄 + 'TD 허가 지우기'. 값은 화면·기록·오류 글 어디에도 없음.
 - ASSUMPTION TD-TOKEN-REJECT: "거절됨" 판단 = 오류 이름에 OAuth 또는 글에 invalid_client·invalid_grant·unauthorized·401·invalid_token(시간 초과·연결 오류 제외). PC에서 TD를 다시 켠 뒤에도 기억한 등록이 통하는지는 아직 모름(USER_ACTION_QUEUE 72).
 - 줄인 창작 행위: 없음. 안전: 허가 절차는 그대로 켜 둠(②안 아님) — 다른 프로그램은 여전히 허가 없이 TD를 못 조작.
+## 2026-11-21 09:22 — BLEND-QUALITY-01 결과 화면의 내장 Blender를 일반 Blender처럼 (USER_STATED 지시 · 구현 선택은 ASSUMPTION) · 원문: DECISION_REQUESTS 같은 이름 절
+- 뜻(구현): 큰 결과 화면은 장면이 멈추면 저절로 **내장 Blender가 실제로 그린 그림**(Solid → GPU면 EEVEE)을 칸의 실제 픽셀 크기로 · '최종 렌더'(Cycles · 노이즈 제거 · 4K까지) · 띠에 실제로 그린 엔진과 크기 · '메시 보기'로 평가 메시와 비교 · 물체 고르기는 그림 위에서도(같은 시점의 면으로).
+- ASSUMPTION BLEND-QUALITY-AUTO: 편집·평가·다른 렌더·AI 짓기 중에는 저절로 그리지 않음(실행기는 하나) · GPU 없음이면 EEVEE를 저절로 하지 않음 · 저절로 그림은 앱 관리 폴더 views/에 최근 4장만(사람이 누른 렌더는 renders/ 그대로) · 장면 카메라를 고른 보기에서는 평가 메시(그 카메라 렌더는 아직).
+- 줄인 창작 행위: 없음(메시 보기·시점 고르기·세부 수정 그대로).
 
 ## 2026-11-21 08:53 — AI-CHAT-01 Claude와 대화하며 작품 만들기 (USER_APPROVED · 구현 선택은 ASSUMPTION) · 원문: DECISION_REQUESTS 같은 이름 절
 - 뜻(구현): 'AI 요청' 칸의 맨 위 기본 = Claude 대화(예전 요청 방식은 그 아래 '다른 요청 방식'에 그대로) · 결과 화면 오른쪽 아래 '대화'로 같은 대화를 떠 있는 창으로.

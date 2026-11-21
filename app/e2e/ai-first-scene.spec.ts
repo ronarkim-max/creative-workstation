@@ -12,8 +12,8 @@ const ANSWER = { summary: '숨 쉬는 소리', steps: [
   { add: 'audio', as: 'hum', label: 'e2e 낮은 숨' }, { connect: { from: '$hum.out', to: 'node-result.audio' } },
 ], intent: [{ part: '낮은 숨', by: ['$hum'], behaves: 'changes' }] }
 
-async function fake(page: Page, answer: unknown = ANSWER) {
-  await page.addInitScript(installFakeBlend, {})
+async function fake(page: Page, answer: unknown = ANSWER, blend: { gpu?: string } = {}) {
+  await page.addInitScript(installFakeBlend, blend)
   await page.addInitScript((answer) => {
     const w = globalThis as unknown as Record<string, unknown> & { creativeConnections: Record<string, unknown>; __fakeBlend: { log: { type: string }[] }; __order: string[] }
     w.__order = []
@@ -83,7 +83,7 @@ test('AI-FIRST-SCENE-01 짓기 카드가 떠 있는 동안 \'저장하지 않은
   if (!(await recovery.isVisible())) { await page.getByRole('navigation', { name: '보기 방식' }).getByRole('button', { name: '구조', exact: true }).click(); await expect(prev).toBeVisible() }
 })
 
-test('AI-SHOW-BLEND-01 Blender 단계가 실패해도 미리 연 장면은 작품에 · 결과 화면 전체가 내장 Blender(MOCK 아님) · 누르면 실제 렌더 · 작게', async ({ page }) => {
+test('AI-SHOW-BLEND-01 Blender 단계가 실패해도 미리 연 장면은 작품에 · 결과 화면 전체가 내장 Blender(MOCK 아님) · 저절로 실제 그림(Solid · 칸 픽셀 크기) · 최종 렌더(Cycles) · 작게', async ({ page }) => {
   // 사용자 11-20 23:03 "클로드가 블렌더로 만든 거 안 떠 … 결과창에 그냥 그 MOCK만 떠": 전에는 Blender 단계가 장면을 가져간 뒤 실패하면 장면을 잃었고, 장면은 오른쪽 아래 작은 칸이었음
   const bad = { ...ANSWER, steps: [...ANSWER.steps, { blender: { edits: [{ op: 'mod-add', object: 'Tree', type: 'WAVE', name: 'GeometryNodes' }] } }] }
   await fake(page, bad)
@@ -101,10 +101,21 @@ test('AI-SHOW-BLEND-01 Blender 단계가 실패해도 미리 연 장면은 작�
   await expect(page.locator('.mock-badge')).toContainText('내장 Blender 실제 장면')
   await expect(page.locator('.mock-badge')).not.toContainText('MOCK')
   await card.getByRole('button', { name: '닫기' }).click()
-  await expect(stage).toHaveAttribute('data-blend-picture', 'mesh') // 저절로 렌더하지 않음(실행기를 붙잡지 않게)
-  await stage.getByRole('button', { name: '렌더', exact: true }).click()
-  await expect(stage).toHaveAttribute('data-blend-picture', 'render', { timeout: 15_000 }) // 누르면 실제 렌더 한 장
-  await expect(page.getByTestId('blend-picture-kind')).toContainText('실제 렌더')
+  // BLEND-QUALITY-01(사용자 11-21 09:22 "일반 블렌더에서 보는 것처럼"): 장면이 멈추면 저절로 내장 Blender 실제 그림(Solid) — 칸의 실제 픽셀 크기로
+  await expect(stage).toHaveAttribute('data-blend-picture', 'render', { timeout: 15_000 })
+  const kind = page.getByTestId('blend-picture-kind')
+  const [cw, ch] = (await stage.getAttribute('data-blend-size'))!.split('x').map(Number), dpr = await page.evaluate(() => Math.min(3, (globalThis as unknown as { devicePixelRatio?: number }).devicePixelRatio || 1))
+  await expect(kind).toHaveAttribute('data-blend-engine', 'BLENDER_WORKBENCH')
+  await expect(kind).toHaveAttribute('data-blend-shot', `solid:${Math.round(cw! * dpr)}x${Math.round(ch! * dpr)}`)
+  await expect(kind).toContainText(`Solid ${Math.round(cw! * dpr)}×${Math.round(ch! * dpr)}`)
+  await page.waitForTimeout(1500)
+  await expect(kind).toHaveAttribute('data-blend-engine', 'BLENDER_WORKBENCH') // 소프트웨어 그리기(가짜 = SOFTWARE)면 EEVEE를 저절로 이어 하지 않음
+  const renders = await page.evaluate(() => (globalThis as unknown as { __fakeBlend: { log: { type: string; out?: string; engine?: string }[] } }).__fakeBlend.log.filter((r) => r.type === 'render').map((r) => `${r.engine}:${r.out!.split('-')[0]}`))
+  expect(renders).toEqual(['WORKBENCH:view']) // 한 번만(같은 장면을 되풀이해 그리지 않음)
+  await stage.getByRole('button', { name: '최종 렌더', exact: true }).click()
+  await expect(kind).toHaveAttribute('data-blend-engine', 'CYCLES', { timeout: 15_000 })
+  await expect(kind).toContainText('최종 Cycles')
+  expect(await page.evaluate(() => (globalThis as unknown as { __fakeBlend: { log: { type: string; engine?: string; samples?: number }[] } }).__fakeBlend.log.filter((r) => r.type === 'render').at(-1))).toMatchObject({ engine: 'CYCLES', samples: 128 })
   await page.screenshot({ path: 'test-results/ai-show-blend-big.png' })
   await stage.getByRole('button', { name: '메시 보기' }).click()
   await expect(stage).toHaveAttribute('data-blend-picture', 'mesh')
@@ -113,4 +124,24 @@ test('AI-SHOW-BLEND-01 Blender 단계가 실패해도 미리 연 장면은 작�
   expect((await stage.boundingBox())!.width).toBeLessThan(400)
   await stage.getByRole('button', { name: '크게' }).click()
   await expect(stage).toHaveClass(/\bbig\b/)
+})
+
+test('BLEND-QUALITY-01 GPU로 그리는 PC: Solid 다음 저절로 재질 보기(EEVEE) · 칸 크기가 바뀌면 그 크기로 Solid부터 다시', async ({ page }) => {
+  await fake(page, ANSWER, { gpu: 'NVIDIA' })
+  await page.goto('/')
+  await page.getByLabel('AI에게 만들게 할 작품').fill('나무가 숨 쉬는 소리')
+  await page.getByRole('button', { name: '만들게 하기' }).click()
+  const card = page.getByRole('region', { name: 'AI 짓기' })
+  await expect(card).toContainText('Claude가 지은 작품을 화면에 띄웠어요')
+  await card.getByRole('button', { name: '닫기' }).click()
+  const stage = page.locator('section.blend-stage'), kind = page.getByTestId('blend-picture-kind')
+  await expect(kind).toHaveAttribute('data-blend-engine', 'BLENDER_EEVEE', { timeout: 15_000 })
+  await expect(kind).toContainText('EEVEE')
+  const engines = () => page.evaluate(() => (globalThis as unknown as { __fakeBlend: { log: { type: string; engine?: string }[] } }).__fakeBlend.log.filter((r) => r.type === 'render').map((r) => r.engine))
+  expect(await engines()).toEqual(['WORKBENCH', 'EEVEE'])
+  // 창 크기가 바뀌면 새 크기로 다시(옛 그림을 늘려 보이지 않음) · 같은 장면·같은 크기는 다시 그리지 않음
+  const before = await stage.getAttribute('data-blend-size'), vp = page.viewportSize()!
+  await page.setViewportSize({ width: vp.width - 160, height: vp.height - 60 })
+  await expect(stage).not.toHaveAttribute('data-blend-size', before!)
+  await expect.poll(engines, { timeout: 15_000 }).toEqual(['WORKBENCH', 'EEVEE', 'WORKBENCH', 'EEVEE'])
 })
