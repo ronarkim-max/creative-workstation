@@ -105,7 +105,7 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
     ...(g.creativeConnections ?? {}),
     blendStatus: async () => ({ state: 'ready', version: '4.2.3', opened: opened ? 'tree-bbbbbbbb.blend' : null }),
     onBlendState: (f: (s: { state: string; reopened?: string }) => void) => { heard.add(f); return () => { heard.delete(f) } },
-    blendImport: async () => ({ status: 'ok', copy: 'blend/tree-bbbbbbbb.blend', source: { name: 'tree.blend', sha256: sha }, blenderVersion: '4.2.3' }),
+    blendImport: async (arg?: unknown) => ((((globalThis as unknown as { __blendImports?: unknown[] }).__blendImports ??= []).push(arg ?? null)), { status: 'ok', copy: 'blend/tree-bbbbbbbb.blend', source: { name: 'tree.blend', sha256: sha }, blenderVersion: '4.2.3' }),
     blendRenderImage: async () => 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
     blendRequest: async (req: { id: number; gen: { work: string; seq: number }; type: string; edits?: unknown[]; out?: string }) => {
       log.push(structuredClone(req))

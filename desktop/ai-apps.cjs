@@ -41,7 +41,7 @@ async function checkApps({ car = null, pd = null, ensure = null, wake = null } =
 function appsNote(apps) {
   if (apps === undefined) return null;
   const on = apps.map((a) => NAMES[a]), off = APPS.filter((a) => !apps.includes(a)).map((a) => NAMES[a]);
-  return `The person chose which programs to use this time: ${on.length ? on.join(', ') : 'none outside Renat Table (build only in the app itself)'}.${off.length ? ` The person chose NOT to use: ${off.join(', ')} — do not build there and do not add build steps for them.` : ''}`;
+  return `The person chose which programs to use this time: ${on.length ? on.join(', ') : 'none outside Renat Table (build only in the app itself)'}.${off.length ? ` The person chose NOT to use: ${off.join(', ')} — do not build there, do not add build steps for them, and do not mention them in the summary.` : ''}`;
 }
 
 module.exports = { APPS, NAMES, OFF_WHY, normalizeApps, chosen, checkApps, appsNote };

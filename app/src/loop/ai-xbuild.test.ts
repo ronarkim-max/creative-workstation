@@ -57,3 +57,14 @@ describe('AI-XBUILD-01 짓기 단계', () => {
     expect(bad.ok).toBe(false); if (!bad.ok) expect(bad.problems[0]).toMatch(/TouchDesigner 짓기/)
   })
 })
+
+describe('PICK-APPS-01 사람이 뺀 앱(사용자 11-21 14:31 "맥스를 쓰라고 선택 안 했는데 … 연결이 안 됐네")', () => {
+  it('뺀 앱은 AI에게 보이는 앱 목록·꼭 넣을 앱에서 빠지고, 말도 꺼내지 말라는 규칙만', () => {
+    const d = describeXBuild({ blender: true, td: true, max: false, pd: true, off: ['max'] }, ['max', 'pd'])
+    expect(d.apps.map((a) => a.app)).toEqual(['blender', 'td', 'pd'])
+    expect(d.required).toEqual(['pd'])
+    expect(d.rules.join('\n')).toMatch(/쓰지 않기로 고른 앱: Max/)
+    expect(JSON.stringify(d.apps)).not.toMatch(/Max가 이어지지 않음/)
+    expect(describeXBuild({ blender: true, td: false, max: false, pd: true }).apps).toHaveLength(4) // 알아서(빼지 않음)는 예전 그대로
+  })
+})

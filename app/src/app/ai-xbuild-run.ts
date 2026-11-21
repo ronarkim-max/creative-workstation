@@ -28,12 +28,14 @@ import { newMusicId } from './music-shared.ts'
 import { streamHub } from './stream-hub.ts'
 import type { AppBuilt } from './ai-build-progress.ts'
 import { worldNow } from '../loop/ai-build.ts'
+import { aiApps } from './ai-apps.tsx'
 import type { SignalChannel } from '../loop/stream.ts'
 
 /** 지금 지을 수 있는 앱(AI에게 정직하게 알릴 것) — Blender는 앱 안 실행기, TD·Max는 다리가 구조를 보내오는지 */
 export function xReadyNow(): XReady {
   const w = worldNow(), x = window.creativeConnections
-  return { blender: !!blendBridge()?.blendImport, td: !!w.td && !!(x?.mcpBuildAI || x?.tdPlug), max: !!w.max && !!x?.mcpBuildAI, pd: true }
+  const picked = aiApps.picked(), off = picked ? (['blender', 'td', 'max', 'pd'] as const).filter((a) => !picked.includes(a)) : []
+  return { blender: !!blendBridge()?.blendImport, td: !!w.td && !!(x?.mcpBuildAI || x?.tdPlug), max: !!w.max && !!x?.mcpBuildAI, pd: true, ...(off.length ? { off } : {}) }
 }
 
 const tagNow = () => `${Date.now().toString(36).slice(-6)}${Math.random().toString(36).slice(2, 6)}`.replace(/[^a-z0-9]/g, '').slice(0, 12)
@@ -161,8 +163,8 @@ export async function mcpLine(): Promise<string> {
   if (!x?.mcpReady) return '이 실행본에는 MCP 허브가 없어요'
   try {
     const s = await x.mcpReady()
-    const yes = (b: boolean | null) => (b === null ? '모름' : b ? '이어짐' : '안 이어짐')
-    return [`허브 ${s.hub.running ? '켜짐' : '꺼짐'}${!s.hub.running && s.hub.lastError ? `(${shortError(s.hub.lastError)})` : ''}`, `uv ${s.uv ? '있음' : '없음'}`, `Blender MCP 서버 폴더 ${s.servers.blender ? '있음' : '없음'}(AI 짓기는 앱 안 Blender를 씀 — 바깥 Blender MCP는 '따로 설치한 Blender도 쓰기'를 켰을 때만)`, `Max MCP 폴더 ${s.servers.max ? '있음' : '없음'}`, `TD ${yes(s.apps.td)}`, `Max ${yes(s.apps.max)}`].join(' · ')
+    const yes = (b: boolean | null) => (b === null ? '모름' : b ? '이어짐' : '안 이어짐'), picked = aiApps.picked(), wants = (a: 'td' | 'max') => !picked || picked.includes(a) // PICK-APPS-01: 뺀 앱은 안 씀
+    return [`허브 ${s.hub.running ? '켜짐' : '꺼짐'}${!s.hub.running && s.hub.lastError ? `(${shortError(s.hub.lastError)})` : ''}`, `uv ${s.uv ? '있음' : '없음'}`, `Blender MCP 서버 폴더 ${s.servers.blender ? '있음' : '없음'}(AI 짓기는 앱 안 Blender를 씀 — 바깥 Blender MCP는 '따로 설치한 Blender도 쓰기'를 켰을 때만)`, ...(wants('max') ? [`Max MCP 폴더 ${s.servers.max ? '있음' : '없음'}`] : []), ...(wants('td') ? [`TD ${yes(s.apps.td)}`] : []), ...(wants('max') ? [`Max ${yes(s.apps.max)}`] : [])].join(' · ')
   } catch (e) { return `MCP 상태를 못 읽었어요: ${e instanceof Error ? e.message : String(e)}` }
 }
 

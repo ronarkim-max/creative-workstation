@@ -31,10 +31,10 @@ import { aiName, ga, setAIModel, useAIName } from './ai-name.ts'
 import { aiBuild } from './ai-build-progress.ts'
 import { appsField, precheckApps, type AppKey } from './ai-apps.tsx' // AI-BUILD-SHOW-01: 첫 짓기 진행·멈추기·바로 띄우기
 import { AIBuildOverlay } from './ai-build-overlay.tsx'
-import { buildAILabel, firstBuildApply } from './ai-first-build.ts'
+import { buildAILabel, firstBuildApply, firstBuildEnd } from './ai-first-build.ts'
 import { firstBuildGraph, intentInstruction } from '../loop/ai-intent.ts'
 import { xReadyNow } from './ai-xbuild-run.ts'
-import { dropFirstScene, ensureFirstScene, placeFirstScene } from './ai-first-scene.ts'
+import { ensureFirstScene, placeFirstScene } from './ai-first-scene.ts'
 import { beginLiveWork, liveFirstRequest } from './ai-live-work.ts'
 import { attachments } from './ai-attach.ts'
 import { aiChat, ChatBox, chatInstruction, readChatAnswer, ResultChat } from './ai-chat.tsx'
@@ -198,7 +198,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
       decide(r.outcome.proposal, `AI 구조 제안 · ${r.outcome.summary}${r.calls > 1 ? ` (고쳐서 ${r.calls}번째에 됨)` : ''}${seen}${left}${extra.length ? `\n${extra.join('\n')}` : ''}${sent}${evidenceNote}`, runId, { base, outcome: r.outcome, groups: planGroups(r.outcome, base, r.calls > 1 ? firstPassingSignatures(r.attempts, base) : null), sends: 'sends' in r.outcome ? (r.outcome.sends as PlanParts['sends']) : [] })
     } catch (error) {
       const message = localAIError(error)
-      if (first) { aiBuild.onStop(null); void dropFirstScene(); aiBuild.set({ status: 'failed', ai: buildAILabel(null), calls: tries, ms: Date.now() - t1, reason: message, stopped }) }
+      if (first) { aiBuild.onStop(null); await firstBuildEnd({ store, message, model: null, calls: tries, ms: Date.now() - t1, stopped }) } // KEEP-BUILT-01
       if (mounted.current) { setNotice(message); onError(message) }
     }
     finally { endLive?.(); busyRef.current = false; if (mounted.current) setAiBusy(false) }

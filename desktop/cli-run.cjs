@@ -30,11 +30,12 @@ function deepNote(ms) {
     '1. Study: read the request word by word, every attached file in ./attach (open each image/frame with Read and look closely), and what is already in the programs (MCP read tools)' + (short ? ' — briefly.' : '.'),
     '2. Concept: decide what the piece should feel and do — its materials, motion, sound, how the media drive each other — concretely, for this request only (no generic demo).',
     '3. Build: make it specific to the request. Build IN PLACE as you go (LIVE-BUILD-01): app nodes with app_apply_steps a few steps at a time, the 3D scene with blender_execute_code in small pieces — the person watches each part appear in the app while you work. If a tool call fails, read its error and change the code; do not repeat the same failing call.',
+    short ? 'FIRST MINUTE (required): call app_apply_steps once with a small complete chain that already reaches node-result.audio and node-result.image (e.g. an expression voice + a 3D form or particles), so a real result exists even if time runs out. Then improve it.' : '',
     short ? '4. Check once: read back what you built (scene info, errors) and fix only what is broken.' : '4. Check: read back what you built through the MCP tools (scene info, errors, objects) and compare with the request part by part.',
     short ? '5. No refine rounds.' : '5. Refine: fix what is weak, generic, broken or missing, then check again.',
     `Time budget: you MUST answer within about ${answerBy} minute${answerBy > 1 ? 's' : ''}${short ? '' : ' — at most two Check→Refine rounds'}. The app stops you at ${m} minutes; what you built in place stays, but only your JSON answer tells the person what you made, so always leave time for it.`,
     'Only then answer with the JSON (its steps hold only what is not already in the work; empty is fine if everything went in through app_apply_steps). Every claim in the summary must be true of what you built.',
-  ].join('\n')
+  ].filter(Boolean).join('\n')
 }
 const DEEP_NOTE = deepNote(DEEP_TIMEOUT_MS)
 

@@ -369,7 +369,7 @@ const getBlendCar = () => (blendCar ??= (() => {
   return car;
 })());
 ipcMain.handle('cw:blend-status', (event) => { assertTrustedFrame(event); return getBlendCar().status(); });
-// AI-MCP-01(사용자 11-18 23:06 "항상 MCP를 사용하게 해"): Claude 부름마다 MCP 다리를 붙인다 — 앱 안 Blender(설치한 Blender MCP → 9876 → 사이드카)·TD·Max(앱의 MCP 허브).
+// AI-MCP-01(11-18 "항상 MCP"): Claude 부름마다 MCP 다리(앱 안 Blender·TD·Max·Pd)
 // 프록시는 PATH의 node로(없으면 이 실행 파일을 node로 — 시험용 묶음만)
 {
   const { createAiMcp } = require('./ai-mcp.cjs');
@@ -391,7 +391,7 @@ const { createBlendStore } = require('./blend-store.cjs');
 let blendStore = null;
 const getBlendStore = () => (blendStore ??= createBlendStore({
   dir: path.join(app.getPath('userData'), 'blend-scenes'), fs, car: getBlendCar(), makeAnalysisCar: makeBlendCar, // #111 첨부 읽기는 따로 켠 실행기로(편집 중인 장면과 섞이지 않음)
-  examples: { solarpunk: path.join([path.join(__dirname, '..', '..', 'integrations'), path.join(__dirname, '..', 'integrations')].find((d) => fs.existsSync(d)) || '', 'blender-embed', 'examples', 'solarpunk-branches.blend') },
+  examples: ((d) => ({ solarpunk: path.join(d, 'solarpunk-branches.blend'), empty: path.join(d, 'empty.blend') }))(path.join([path.join(__dirname, '..', '..', 'integrations'), path.join(__dirname, '..', 'integrations')].find((d) => fs.existsSync(d)) || '', 'blender-embed', 'examples')), // empty: 첫 짓기 빈 장면
   attachedBlend: (id) => attachStore.blendPath(id), // AI-ATTACH-01: 첨부한 .blend를 첫 장면으로(그 사본에서 다시 사본)
   pickFile: async () => {
     const r = await dialog.showOpenDialog(mainWindow, { title: 'Blender 장면 가져오기(앱 안에 사본을 만들어요 — 원본은 그대로)', properties: ['openFile'], filters: [{ name: 'Blender', extensions: ['blend'] }] });

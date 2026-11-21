@@ -26,7 +26,7 @@ import { SIGNAL_ORDER, type SignalChannel } from './stream.ts'
 export type XApp = 'blender' | 'td' | 'max' | 'pd'
 export const XAPP_NAMES: Record<XApp, string> = { blender: 'Blender(앱 안)', td: 'TouchDesigner', max: 'Max', pd: 'Pure Data(앱 안)' }
 /** 이어졌는지 — Pd는 앱 안(늘 있음)이라 빠지면 true */
-export type XReady = Record<Exclude<XApp, 'pd'>, boolean> & { pd?: boolean }
+export type XReady = Record<Exclude<XApp, 'pd'>, boolean> & { pd?: boolean; /** PICK-APPS-01(사용자 11-21 14:31 "맥스를 쓰라고 선택 안 했는데 맥스가 연결이 안 됐네 … 왜 하는 거야"): 사람이 빼기로 고른 앱 — AI에게 아예 안 보이고 카드에도 안 나옴 */ off?: readonly XApp[] }
 export interface XBlender { edits: StructEdit[]; beat: { track: 'kick' | 'hat' | 'bass'; min: number; max: number } | null; toSound: { param: 'index' | 'ratio'; min: number; max: number } | null }
 export interface XTdOp { name: string; type: string; family: 'TOP' | 'CHOP' | 'SOP'; inputs: string[]; pars: ({ name: string; value: number | string | boolean } | { name: string; expr: string })[] }
 export interface XTd { ops: XTdOp[]; root: string; listen: SignalChannel[] }
@@ -178,14 +178,15 @@ export function tdPlugOps(t: XTd): { root: string; ops: { path: string; name: st
 
 /** AI에게 주는 짓기 문법 + 지금 이어진 앱(실제 능력대로 — 이어지지 않은 앱은 '짓지 못함'으로) */
 export function describeXBuild(on: XReady, required: readonly XApp[] = []): { apps: { app: XApp; ready: boolean; note: string }[]; required: XApp[]; steps: Record<string, string>; rules: string[] } {
+  const off = new Set(on.off ?? [])
   return {
-    required: [...required],
-    apps: [
-      { app: 'blender', ready: on.blender, note: on.blender ? '앱 안 Blender 실행기 있음 — 기본 장면(물체 Branches · GN 그룹 CW_Branches · 숫자 입력 Spread 0..1 · 평가 면적 출력)에 구조 편집을 더해 지음' : '앱 안 Blender 실행기가 없음(이 실행본·화면) — blender 단계는 짓지 못함' },
+    required: required.filter((a) => !off.has(a)),
+    apps: ([
+      { app: 'blender', ready: on.blender, note: on.blender ? '앱 안 Blender 실행기 있음 — 첫 짓기는 빈 장면(카메라·빛만)에서 시작: 물체·재질·Geometry Nodes를 직접 지음(blender_execute_code 또는 blender 단계)' : '앱 안 Blender 실행기가 없음(이 실행본·화면) — blender 단계는 짓지 못함' },
       { app: 'td', ready: on.td, note: on.td ? 'TouchDesigner 이어짐 — 우리 전용 /cw_ai_<표시> 안에만 새 단계를 지어 결과(out_picture) 앞에 이음' : 'TouchDesigner가 이어지지 않음 — td 단계는 짓지 못함(나머지는 지음)' },
       { app: 'max', ready: on.max, note: on.max ? 'Max가 이어짐 — Max MCP로 지금 열린 MCP 패치에 ai_ 이름 물체를 지음' : 'Max가 이어지지 않음(또는 MCP를 못 씀) — max 단계는 짓지 못함' },
       { app: 'pd', ready: on.pd ?? true, note: '앱 안 Pure Data(Pd 0.56 vanilla, libpd) — 새 트랙의 Pd 패치로 지음 · 소리는 앱 믹스로 · 파일·네트워크 물체(netsend·netreceive·pd~ 등)는 없음' },
-    ],
+    ] as { app: XApp; ready: boolean; note: string }[]).filter((a) => !off.has(a.app)),
     steps: {
       blender: '{"blender": {"edits": [{"op": "obj-add", "kind": "uv-sphere|cube|ico-sphere|plane|cylinder|cone|empty", "name": "<이름>", "location": [x,y,z], "scale": [x,y,z]}, {"op": "mod-add", "object": "<물체>", "type": "WAVE|DISPLACE|SUBSURF|ARRAY|SIMPLE_DEFORM|CAST|SOLIDIFY|SMOOTH|TWIST…", "name": "<이름>", "props": {…}}, {"op": "set-hidden", "object": "Branches", "viewport": true, "render": true} …], "beat": {"track": "kick|hat|bass", "min": 0.05, "max": 0.95}, "toSound": {"param": "index", "min": 1, "max": 12}}} — 앱 안 Blender. beat = 음악 그 트랙의 박 → Spread · toSound = 평가 면적 → 음악 FM 베이스 값',
       td: '{"td": {"ops": [{"name": "n1", "type": "noiseTOP", "pars": [{"name": "amp", "expr": "op(\'/cw_probe/sound\')[\'sound\'] / 10"}]}, {"name": "lv", "type": "levelTOP", "inputs": ["n1"], "pars": [{"name": "brightness1", "value": 1.2}]}], "root": "lv", "listen": ["sound"]}} — TouchDesigner 새 조각(TOP으로 끝남). 앱 신호는 op(\'/cw_probe/<신호>\')[\'<신호>\']로 읽음',
@@ -196,6 +197,7 @@ export function describeXBuild(on: XReady, required: readonly XApp[] = []): { ap
       `앱이 TD·Max로 보낼 수 있는 신호: ${SIGNAL_ORDER.join(', ')} (sound = 결과에 이어진 첫 FM 소리의 변조 지수 0..20 · surface = 첫 3D 형태 출렁임 0..4 · swarm = 입자 정렬도 0..1) — 그 신호를 내는 앱 안 노드를 같이 지어야 값이 흐름`,
       '여러 프로그램을 쓰라는 요청이면 blender·td·max·pd 단계를 한 답에 함께 넣고, 서로 이어지게(앱 소리 → TD·Max 신호, 음악 박 → Blender, Blender 면적 → 앱 소리·Pd [r 이름], Pd 소리 → 앱 믹스) 짓기',
       '이어지지 않은 앱(ready: false)의 단계는 넣어도 짓지 못함 — 그 부분은 앱 안 계산으로 대신하거나 {"unable": 이유}',
+      ...(off.size ? [`사람이 이번에 쓰지 않기로 고른 앱: ${[...off].map((a) => XAPP_NAMES[a]).join('·')} — 그 앱 단계는 넣지 말고, 말도 꺼내지 말 것(연결 안 됨이라고 하지 않음)`] : []),
       ...(required.length ? [`required에 있는 앱(${required.map((a) => XAPP_NAMES[a]).join('·')})은 요청이 부른 이어진 앱 — 그 앱의 짓기 단계({"${required.join('": …}·{"')}": …})를 꼭 넣기. {"send"}는 그 앱 안에 아무것도 짓지 않음(값 하나를 보낼 뿐)`] : []),
     ],
   }

@@ -23,24 +23,26 @@ export const isLiveOutcome = (o: unknown): o is LiveOutcome => !!o && (o as { li
 
 interface Session { store: DocumentStore; start: CommandState; ops: Op[]; calls: number; scene: NodeId | null; poll: ReturnType<typeof setInterval> | null }
 let session: Session | null = null
+/** 끝난 첫 짓기가 바로 넣은 것(KEEP-BUILT-01 — 끝난 뒤에도 '지은 것이 있나'를 읽게 · 다음 첫 짓기 시작 때 지움) */
+let ended: { calls: number; ops: Op[] } = { calls: 0, ops: [] }
 
 export const liveWork = {
   active: () => session !== null,
   /** 바로 넣은 단계 묶음 수(통과한 부름) */
-  applied: () => session?.calls ?? 0,
-  ops: (): readonly Op[] => session?.ops ?? [],
+  applied: () => session?.calls ?? ended.calls,
+  ops: (): readonly Op[] => session?.ops ?? ended.ops,
 }
 
 /** 첫 짓기 시작(장면을 작품에 넣은 뒤) — 끝낼 함수를 돌려줌. scene: 결과 화면이 따라올 장면 노드 */
 export function beginLiveWork(store: DocumentStore, scene: NodeId | null, pollMs = 4000): () => void {
-  endLiveWork()
+  endLiveWork(); ended = { calls: 0, ops: [] }
   const s: Session = { store, start: store.getCommittedState(), ops: [], calls: 0, scene, poll: null }
   // 짓는 동안 Claude가 Blender MCP로 장면을 고침 — 앱은 그 사본을 다시 읽고 평가해 결과 화면을 따라오게(돌고 있으면 건너뜀: 줄을 세우지 않음)
   if (scene) s.poll = setInterval(() => { blendSync.refresh(scene) }, pollMs)
   session = s
   return () => { if (session === s) endLiveWork() }
 }
-export function endLiveWork(): void { if (session?.poll) clearInterval(session.poll); session = null }
+export function endLiveWork(): void { if (session?.poll) clearInterval(session.poll); if (session) ended = { calls: session.calls, ops: session.ops }; session = null }
 
 const MAX_READ = 150_000
 const failureText = (o: Extract<PlanOutcome, { ok: false }>) => (o.failures ?? o.problems.map((text) => ({ text, fix: undefined as string | undefined })))

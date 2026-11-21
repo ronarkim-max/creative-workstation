@@ -5,16 +5,17 @@
  * - 사본은 데스크톱이 앱 관리 폴더에 만든다(blendImport { example }) — 원본·사용자 파일은 건드리지 않음.
  * - 연 장면은 작품의 첫 짓기 명령에 '장면 노드'로 함께 들어간다 → 실행 취소 한 칸에 빠지고, 빠지면 blend-client가 사이드카의 사본을 닫는다(빈 작품 = 빈 Blender).
  * - 짓기가 실패·멈춤으로 작품에 아무것도 넣지 않으면 연 사본을 닫는다 — 단 LIVE-BUILD-01부터는 시작 때 작품에 넣으므로(placeFirstScene) 장면은 남는다.
- * ASSUMPTION(AI-FIRST-SCENE-01): 기본 장면은 배포본 예제 'solarpunk'(AI-XBUILD-01의 AIX-BASE와 같은 장면).
+ * 사용자 11-21 14:30 "화면에 솔라펑크 모시기가 왜 뜨는 거야? 그거 없애버려 … 클로드가 만든 결과물을 화면에 띄워야지": 첫 짓기는 늘 **빈 장면**(카메라·빛만 · 배포본 empty.blend의 사본)에서
+ *   시작한다 — 예제 장면(solarpunk)도, 전에 열려 있던 장면도 다시 쓰지 않음(사람이 붙인 .blend만 예외). 결과 화면에는 Claude가 지은 것만 보인다.
  */
 import type { GraphNode } from '../model/types.ts'
 import type { BlendSpec } from '../model/blend.ts'
 import type { BlendScene, Gen } from '../loop/blend-sidecar.ts'
 import type { DocumentStore } from '../model/history.ts'
-import { adoptOpened, blendBridge, blendOpenedNow, closeOpenedScene, openBlendNode } from './blend-client.ts'
+import { adoptOpened, blendBridge, closeOpenedScene, openBlendNode } from './blend-client.ts'
 import { attachedBlend } from './ai-attach.ts'
 
-export const FIRST_SCENE_EXAMPLE = 'solarpunk'
+export const FIRST_SCENE_EXAMPLE = 'empty'
 /** 카드에 쓰는 짧은 장면 이름(11-19 PC: 앱이 관리하는 사본은 지문 이름 c6b0a4e7….blend라 카드가 길고 가로로 넘쳤음) */
 export function shortSceneName(file: string, copyOf = '3D 장면'): string {
   const base = file.replace(/^.*[\\/]/, '').replace(/\.blend$/i, '')
@@ -39,11 +40,10 @@ export async function ensureFirstScene(): Promise<FirstScene> {
   if (!blendBridge()?.blendImport) return { text: null }
   // AI-ATTACH-01: 사람이 .blend를 붙였으면 그 장면(첨부 사본의 사본)을 연다 — 예제 대신 · 이미 열린 장면보다 먼저
   const attached = attachedBlend()
-  if (!attached && await blendOpenedNow()) return { text: null } // 이미 열린 장면을 AI가 씀
   const o = await openBlendNode(attached ? { attachment: attached.id } : { example: FIRST_SCENE_EXAMPLE }).catch((e: unknown) => ({ ok: false as const, why: e instanceof Error ? e.message : String(e) }))
   if (o.ok !== true) return { text: `3D 못 엶 · ${o.ok === 'cancel' ? '취소' : o.why.slice(0, 60)}` }
   pre = { node: o.node, scene: o.scene, gen: o.gen }
-  return { text: `3D: ${attached ? `붙인 장면 ${shortSceneName(attached.name)}` : shortSceneName(o.scene.file.name, FIRST_SCENE_EXAMPLE)} 열음` }
+  return { text: `3D: ${attached ? `붙인 장면 ${shortSceneName(attached.name)}` : '빈 장면'} 열음` }
 }
 
 /**

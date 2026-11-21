@@ -15,10 +15,11 @@ import { appNotice } from './app-notice.ts'
 import type { XPlanOutcome } from '../loop/ai-xbuild-plan.ts'
 import { blenderOps, buildOutside, dispatchWithBlender, firstSceneOps, mcpLine, withPdOps } from './ai-xbuild-run.ts'
 import { dropFirstScene, scenePlaced } from './ai-first-scene.ts'
-import { isLiveOutcome } from './ai-live-work.ts'
+import { isLiveOutcome, liveWork } from './ai-live-work.ts'
 import { closeOpenedScene } from './blend-client.ts'
 import { musicOrEmpty } from '../model/timeline.ts'
 import { XAPP_NAMES } from '../loop/ai-xbuild.ts'
+import { aiApps } from './ai-apps.tsx'
 import type { AppBuilt } from './ai-build-progress.ts'
 
 /** 시작 화면 '만들게 하기'가 AI에게 보내는 글(App.tsx에서 옮김 — 크기 상한) */
@@ -56,10 +57,9 @@ export function firstBuildApply(args: FirstArgs): void {
   const x0 = args, { store, r, stopped } = args, ai = buildAILabel(args.model)
   const pick: Ok | null = r.outcome.ok ? r.outcome : stopped ? x0.lastOk : null
   if (!pick) {
-    void dropFirstScene() // AI-FIRST-SCENE-01: 작품에 아무것도 안 넣음 → 미리 연 사본도 닫음
+    // KEEP-BUILT-01: 답이 없어도(시간 초과 등) 짓는 동안 지은 것이 있으면 그것을 결과로 — 없을 때만 실패(그때 미리 연 사본도 닫음)
     const reason = r.outcome.ok ? '' : r.outcome.problems.slice(0, 4).join(' · ') || '답을 받지 못했어요'
-    aiBuild.set({ status: 'failed', ai, calls: r.calls, ms: x0.ms, reason, stopped })
-    x0.setNotice(`${ai}의 답을 화면에 띄우지 못했어요(${r.calls}번 시도): ${reason}`)
+    void firstBuildEnd({ store, message: reason, model: args.model, calls: r.calls, ms: x0.ms, stopped }).then(() => { if (aiBuild.get().status === 'failed') x0.setNotice(`${ai}의 답을 화면에 띄우지 못했어요(${r.calls}번 시도): ${reason}`) })
     return
   }
   const x = pick as XPlanOutcome & Ok
@@ -95,10 +95,11 @@ export function firstBuildApply(args: FirstArgs): void {
 async function applyCross(pick: XPlanOutcome & Ok, a: FirstArgs & { ai: string }, aiOps: readonly Op[], keep: () => void): Promise<void> {
   const { store, r, stopped, ai } = a, apps: AppBuilt[] = []
   aiBuild.set({ status: 'running', ai, attempt: r.calls, phase: 'building', startedAt: Date.now() - a.ms, request: '', stopping: false })
-  for (const sk of pick.xskipped ?? []) apps.push({ app: XAPP_NAMES[sk.app], status: 'skipped', text: sk.text })
+  const picked = aiApps.picked(), shown = (a: string) => !picked || picked.includes(a as never) // PICK-APPS-01(11-21 14:31): 사람이 뺀 앱은 카드에 안 씀
+  for (const sk of (pick.xskipped ?? []).filter((k) => shown(k.app))) apps.push({ app: XAPP_NAMES[sk.app], status: 'skipped', text: sk.text })
   // AI-XBUILD-MUST-01: Max로 보내기 — 승인 대기 없이 그물 보내기 노드로 작품 한 칸에 들어감('Max'와 다른 이름: Max 안에 지은 것이 아님 — 대응표가 짓기로 세지 않음)
   if (pick.sentMax?.length) apps.push({ app: 'Max 보내기', status: 'built', text: `${pick.sentMax.map((m) => `${m.from} → ${m.path}`).join(' · ')} — 그물로 계속 보냄(값이 계산될 때) · 실행 취소 한 칸에 함께 빠짐` })
-  for (const n of pick.sendNotes ?? []) apps.push({ app: 'Max 보내기', status: 'skipped', text: n })
+  for (const n of shown('max') ? pick.sendNotes ?? [] : []) apps.push({ app: 'Max 보내기', status: 'skipped', text: n })
   let blend: Awaited<ReturnType<typeof blenderOps>> | null = null
   if (pick.xbuild?.blender) blend = await blenderOps(pick.xbuild.blender).catch((e: unknown) => ({ ok: false as const, why: e instanceof Error ? e.message : String(e) }))
   // AI-FIRST-SCENE-01: Blender 단계가 없거나 못 지었어도 미리 연 장면은 작품에 함께(그 장면을 AI가 MCP로 고쳤을 수 있음)
@@ -128,4 +129,26 @@ async function applyCross(pick: XPlanOutcome & Ok, a: FirstArgs & { ai: string }
   aiBuild.set({ status: 'applied', ai, calls: r.calls, ms: a.ms, summary: pick.summary, revision, problems: r.outcome.ok ? last?.problems ?? [] : ['멈춘 때까지의 답'], stopped, apps, mcp, ...(out.undo ? { undoOutside: out.undo } : {}) })
   a.setNotice(`${ai}가 지은 작품을 화면에 띄웠어요 — ${apps.map((x) => `${x.app}: ${x.text}`).join(' / ')}`)
   appNotice(`${ai}가 지은 작품을 띄웠어요 — ${apps.filter((x) => x.status === 'built').map((x) => x.app).join('·') || '앱 안'}`)
+}
+
+/**
+ * KEEP-BUILT-01(사용자 11-21 14:30 "또 실패했대잖아 … 결과물이 나와야 된다고"): 첫 짓기가 시간 초과·오류로 끝나도, 그동안 **실제로 지은 것**이 있으면
+ * 실패로 버리지 않고 결과로 띄운다 — 앱 안 노드(app_apply_steps로 바로 넣은 것) · Blender MCP로 고친 장면(이미 작품의 장면 노드).
+ * 지은 것이 하나도 없을 때만 '실패'. 실행 취소 한 번 = 빈 작품(카드 단추 그대로).
+ */
+export async function firstBuildEnd(o: { store: DocumentStore; message: string; model: string | null; calls: number; ms: number; stopped: boolean }): Promise<void> {
+  const ai = buildAILabel(o.model), live = liveWork.applied(), ops = liveWork.ops()
+  const mcp = await window.creativeConnections?.aiMcpLast?.().catch(() => null)
+  const w = (mcp?.writes ?? {}) as Record<string, number>
+  const outside = Object.entries(w).filter(([k, n]) => k !== 'app' && n > 0)
+  const sceneBuilt = scenePlaced() && (w.blender ?? 0) > 0
+  if (!live && !sceneBuilt && !outside.length) {
+    void dropFirstScene()
+    aiBuild.set({ status: 'failed', ai, calls: o.calls, ms: o.ms, reason: o.message, stopped: o.stopped })
+    return
+  }
+  const n = (t: Op['type']) => ops.filter((x) => x.type === t).length
+  const parts = [live ? `앱 안 노드 ${n('node.add')}개 · 연결 ${n('edge.connect')}개` : '', ...outside.map(([k, v]) => `${k === 'blender' ? 'Blender' : k === 'td' ? 'TouchDesigner' : k === 'pd' ? 'Pure Data' : k === 'max' ? 'Max' : k} ${v}번 고침`)].filter(Boolean)
+  const summary = `${o.stopped ? '멈춘 때' : '시간이 다 된 때'}까지 지은 것: ${parts.join(' · ')}`
+  aiBuild.set({ status: 'applied', ai, calls: o.calls, ms: o.ms, summary, revision: o.store.getSnapshot().committedRevision, problems: [`${ai}가 마지막 정리 답을 못 보냈어요 — 지은 것은 그대로 띄움(${o.message.slice(0, 120)})`], stopped: o.stopped, ...(mcp ? { mcp: '' } : {}) })
 }
