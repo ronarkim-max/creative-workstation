@@ -336,18 +336,22 @@ ipcMain.handle('cw:ai-model-role-set', (event, payload) => { assertTrustedFrame(
 // APP-RUN-01(사용자 2026-11-16): TD·Blender·Max를 최소화 창으로 켜 두고 연결을 지킴 — 편집 탭을 열고 닫는 것과 상관없음(화면은 결과만).
 // 연결 검사 = 그 앱의 다리가 우리 서버에 붙어 있나(picture/bridge health). 끊기면 화면에 알림(우리 포트는 앱이 켜질 때부터 계속 기다리고, 앱 다리는 스스로 다시 붙음).
 const { createAppRunner, windowsMinimizedLaunch } = require('./app-runner.cjs');
+const { processRunning } = require('./app-autoopen.cjs'); // AUTO-OPEN-01
 const APP_HEALTH = { touchdesigner: () => require('./connections-td.cjs').tdPicture.health(), blender: () => require('./connections-blender.cjs').blenderPicture.health(), max: () => require('./connections-live-max.cjs').maxBridge.health() };
 const appRunner = createAppRunner({
   env: process.env, exists: (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } },
   integrations: [path.join(__dirname, '..', '..', 'integrations'), path.join(__dirname, '..', 'integrations')].find((d) => fs.existsSync(d)) || '',
   launch: windowsMinimizedLaunch(require('node:child_process').spawn, process.platform),
   probe: async (a) => APP_HEALTH[a]().state !== 'disconnected',
+  running: processRunning, // AUTO-OPEN-01: 이미 켜진 TD·Max가 있으면 두 번째 창을 켜지 않음
   reconnect: (a) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('cw:app-run-reconnect', a); }, // 우리 포트는 켜질 때부터 계속 기다림 → 화면에 알리기만(앱 다리가 스스로 다시 붙음)
 });
 appRunner.onStatus((list) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('cw:app-run-state', list); });
 ipcMain.handle('cw:app-run-start', (event, payload) => { assertTrustedFrame(event); appRunner.run(); return appRunner.start(payload); });
 ipcMain.handle('cw:app-run-stop', (event, payload) => { assertTrustedFrame(event); return appRunner.stop(payload); });
 ipcMain.handle('cw:app-run-status', (event) => { assertTrustedFrame(event); return appRunner.status(); });
+// AUTO-OPEN-01(사용자 11-21 09:26 "우리 앱을 키면은 터치 디자이너랑 맥스가 자동으로 열리게"): 설정(기본 켬)이면 앱 시작 때 설치된 TD·Max를 뒤에서 켬 + Claude 부르기 전에 깨움
+const autoOpen = require('./app-autoopen.cjs').wireAutoOpen({ ipcMain, assertTrustedFrame, runner: appRunner, ensure: (t) => connections.mcpEnsure(t), file: () => path.join(app.getPath('userData'), 'app-autoopen.json') });
 
 // BLEND-EMBED-01(#112): 배포본 안 Blender(창 없음·공장 설정·자동 실행 끔)를 다른 프로세스로 — 화면은 줄 JSON 요청만(GPL 경계: 앱은 bpy를 불러들이지 않음).
 // 3D 계산은 그 프로세스에서 돌아 이 프로세스·오디오를 막지 않는다. 켜기는 첫 요청 때(앱 시작 때 켜지 않음).
@@ -378,7 +382,7 @@ ipcMain.handle('cw:blend-status', (event) => { assertTrustedFrame(event); return
     return process.versions.electron ? { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } } : { command: process.execPath };
   };
   const pdLink = require('./pd-main.cjs').setupPd({ ipcMain, window: () => mainWindow, assertTrustedFrame, channels: { fudi: 'cw:pd-fudi', ask: 'cw:pd-ask' } }); // PD-LITE-01: 앱 안 Pd FUDI 다리
-  connections.setAiMcp(createAiMcp({ hub: connections.hubRequest, ensure: connections.mcpEnsure, car: { internal: (r) => getBlendCar().internal(r), status: () => getBlendCar().status() }, pd: pdLink, node: findNode }));
+  connections.setAiMcp(createAiMcp({ hub: connections.hubRequest, ensure: connections.mcpEnsure, car: { internal: (r) => getBlendCar().internal(r), status: () => getBlendCar().status() }, pd: pdLink, wake: (t) => autoOpen.wake(t), node: findNode }));
 }
 // 합침: 화면은 앱 관리 폴더(userData/blend-scenes) 안 **이름**만 보냄 — 절대 경로는 여기서만 정함(blend-store.cjs). 가져오기는 원본을 읽기만 해 사본으로.
 const { createBlendStore } = require('./blend-store.cjs');
@@ -495,6 +499,8 @@ if (!gotLock) {
     app.on('before-quit', flushStorage);
     bootLog.phase('session-hardened');
     createWindow();
+    // AUTO-OPEN-01: 창이 뜬 뒤 잠깐 쉬고(부팅을 늦추지 않게) 설치된 TD·Max를 뒤에서 켬 — 설정에서 끌 수 있음
+    setTimeout(() => { autoOpen.atStartup().then((r) => bootLog.phase('auto-open', { result: JSON.stringify(r).slice(0, 200) })).catch(() => null); }, 3000).unref();
     bootLog.phase('window-created');
     // PK-03 3A-PK03 실기기 시험용(CW_LIVE_SOAK가 있을 때만 — 없으면 아무 일도 안 함): live-soak.cjs 머리말
     const soak = liveSoak.startFromEnv(connections);

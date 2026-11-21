@@ -28,6 +28,7 @@
 
 ## Claude — 지금 (승인 범위)
 - [ ] AI-SHOW-BLEND-01·AI-DEEP-01·AI-ATTACH-01(11-20 23:03): 구현·시험(e2e-fake) 끝 → 전체 검사 · P19 설치본 · PC에서 진짜 Claude로 첨부+깊게 짓기 한 번 확인(결과 화면 전체에 Blender) · 남은 한계: AI가 MCP로 장면을 직접 고친 것(blender_execute_code)은 작품 편집 기록에 안 남음(사본에만 — 다시 열면 사라짐)
+- [ ] AUTO-OPEN-01(11-21 09:26): 앱 켤 때 TD·Max도 켜기(기본 켬·끌 수 있음 · 이미 켜져 있으면 두 번째 창 없음) + Claude 부르기 전 깨우기(최대 45초) + 고르기 안내 글 — 단위·e2e 통과 · 남은 것: 전체 검사 · 업데이트 묶음 · PC 확인(요청표 71)
 - [ ] AI-R4-01 뒤 남은 것(11-18): CW-706 원문 TEST 01~04를 실제 TD·Max·Blender에서(요청표 55 뒤) · PK-12를 실제 앱 화면에서 고른 소리·그림으로 · 군당 3~5회 반복 · #114 고친 판(3f26d57)을 실제 모델로 다시 · 결정 대기: 식 그림의 상태 줄 거절을 AI 설명에 밝힐지 / 60,000자 넘는 작품의 AI 읽기(`evidence/AI-R4-20261118/README.md`)
 - [ ] R0-NOTICE-SWALLOW-01 뒤 전체 `npm run check` 한 번(고친 뒤에는 focused만 돌림) · Codex가 R0-STATE-FEEDBACK-01 판정을 재현 근거로 다시 볼지 결정
 - [ ] **R0-PICK-TRACE-01 PT05**(PC에서 도는 세션): 이 커밋으로 네이티브 묶음 다시 만들기 → 공장 Blender에서 Cube 고르기 → "구조에서 보기" → /Cube가 골라져 값이 바로 보이는지 전후 사진 → 손 고르기 → 다시 요청. 순서 `pk-reports/R0-PICK-TRACE-01.md` "PT05 재개 순서". 코드·unit·브라우저는 제출됨(Codex 검토 대기)
