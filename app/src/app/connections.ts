@@ -150,6 +150,10 @@ export interface CreativeConnections {
   tdWatch?(input: { channels: { path: string; chan: string }[] }): Promise<{ status: 'sent' | 'not-connected'; count: number }>
   /** 지켜보는 채널 값(요청 순서, 없으면 null), 초당 최대 30번 */
   onTdValues?(callback: (values: (number | null)[]) => void): () => void
+  /** TD-BACK-01: TD가 계산한 이름 붙은 값(/cw/td/<이름>, 데스크톱 127.0.0.1:7414) 받기를 켜고 끔. 켜야만 소켓이 열림 */
+  tdBackListen?(input: { on: boolean }): Promise<{ status: string; port: number; listening: boolean; names: string[]; received: number; dropped: number }>
+  /** TD-BACK-01: 받은 값 묶음 {이름: 값}(최대 30번/초, 같은 이름은 마지막 값) */
+  onTdBack?(callback: (batch: Record<string, number>) => void): () => void
   /** TD 값 하나 바꾸기(TD-WRITE): 스냅숏에 있는 OP의 일반 값만, 숫자·켜기/끄기만. 식은 TD가 거절. */
   /** confirm: true = 사람이 한 번 바꾸기(TD 답을 기다림, EXT-ACK-01). 없으면 잇기의 흐르는 값(보내고 끝). */
   tdSet?(input: { path: string; par: string; value: number | boolean; confirm?: true; expect?: number | boolean }): Promise<ExternalResult>

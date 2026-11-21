@@ -11,12 +11,16 @@
  * - 메인 쪽으로는 보고(report)에 실어 보냄: 새로 계획한 이벤트(일련번호 n·엔진 음 번호 id·목표 프레임), 편집 기록(cutTick·sentFrom), 구간.
  * - 템포 지도(CW-302 S2): music.tempoMap이 있으면(작품 시간축 — model/timeline.ts musicTempoMap) 계획을 템포가 바뀌는 틱에서 끊고 그 틱에서 새 구간(tick, frame, bpm).
  *   없으면 music.bpm 하나(지금처럼). 템포 지도가 편집으로 바뀌면 setMusic 경계부터 새 템포.
+ * - 월드 시계 → 앱 안 Pd(ART-TIDEWELL-01에서 찾은 결함 고침): 재생 중 블록마다 Pd 트랙에 [r cw_time] [r cw_beat] [r cw_bpm] [r cw_play]를 이 블록 첫 프레임의 위치로 보낸다.
+ *   예전에는 메인 스레드(world-clock-run)가 약 20번/초 보냈다 → WAV 내보내기(같은 재생기)에는 시계가 아예 안 가서 장(場)·시간에 따라 바뀌는 Pd 패치가
+ *   실시간과 다른 소리를 냈고, 실시간도 화면이 멈추면 Pd 시계가 멈췄다. 이제 소리 스레드가 보내므로 둘이 같고 블록 정확도. 정지하면 cw_play 0.
  * ASSUMPTION(Claude 2026-11-15 MUSIC-PRO 3): 계획(planRange)은 배열·객체를 만든다 — 소리 스레드에서 약 1024프레임마다 한 번(작은 창). 할당 없는 계획기는 후속(항목 2 감사 범위 밖).
  */
 import type { MusicSection } from '../model/music.ts'
 import type { MusicDsp } from '../worklets/music-dsp.ts'
 import { EventIds, engineGraph, toEngineEvents } from './music-graph.ts'
 import { frameToTick, planRange, tickToFrame, type PlanEvent } from './music-plan.ts'
+import { worldLaneParamAt, type PdLane } from '../model/world-lanes.ts'
 
 /** 계획을 지금부터 이만큼(프레임) 앞까지 채움 · 남은 계획이 이보다 적으면 다시 채움 */
 export const PLAN_AHEAD = 2048
@@ -25,7 +29,9 @@ export const PLAN_REFILL = 1024
 export const MAX_CATCHUP_S = 2
 
 /** 재생기가 받는 음악 — 작품 음악 + (시간축이 있으면) 템포 지도(틱 = 박 × 3840, 첫 점 0틱). 저장 형식이 아님(재생 때 만든 것) */
-export type PlayMusic = MusicSection & { tempoMap?: readonly { tick: number; bpm: number }[] }
+export type PlayMusic = MusicSection & { tempoMap?: readonly { tick: number; bpm: number }[]
+  /** ART-TIDEWELL-01 고리 5: 월드 타임라인 값 레인 가운데 Pd [r 이름]을 겨눈 것(model/world-lanes.ts pdLanesOf) — 블록마다 그 박의 값을 보냄 */
+  pdLanes?: readonly PdLane[] }
 /** 그 틱의 템포(지도가 없으면 music.bpm) */
 export function tempoAtTick(m: PlayMusic, tick: number): number {
   let bpm = m.tempoMap?.[0]?.bpm ?? m.bpm
@@ -39,6 +45,8 @@ export function framesBetween(m: PlayMusic, fromTick: number, toTick: number, sa
   while (t < toTick) { const nc = nextChange(m, t), end = Math.min(toTick, nc?.tick ?? Infinity); f += Math.round(((end - t) * sampleRate * 60) / (3840 * tempoAtTick(m, t))); t = end } // 구간마다 반올림 — 재생기의 구간 경계(seg.frame)와 같은 수
   return f
 }
+
+const pdTrackIds = (m: PlayMusic): string[] => m.tracks.filter((t) => t.pd).map((t) => t.id)
 
 export interface SentEvent extends PlanEvent { frame: number; n: number; id: number }
 export interface PlayerEdit { cutTick: number; sentFrom: number; frame: number }
@@ -77,6 +85,8 @@ export class MusicPlayer {
   private outEdits: PlayerEdit[] = []
   jumps = 0
   private o: PlayerOptions
+  /** Pd 트랙 ID들(월드 시계를 블록마다 보냄) — 작품이 바뀔 때 다시 셈 */
+  private pdIds: string[] = []
 
   /** makeDsp: 엔진을 만드는 함수(실시간 처리기·WAV가 같은 인자로 musicDsp를 부름 — 엔진 인자가 늘어도 재생기는 그대로) */
   constructor(sampleRate: number, makeDsp: () => MusicDsp, o: PlayerOptions = {}) {
@@ -98,7 +108,7 @@ export class MusicPlayer {
   /** 재생 시작: fromTick을 startFrame(없거나 이미 지났으면 다음에 그릴 프레임)에. 시작점을 덮는 지속음·락은 시작점에서 다시(계획기 restoreAt) */
   play(music: PlayMusic, fromTick = 0, startFrame?: number): void {
     this.dsp.stop()
-    this.music = music; this.ids.fresh(); this.groups.clear(); this.fillLog.clear()
+    this.music = music; this.pdIds = pdTrackIds(music); this.ids.fresh(); this.groups.clear(); this.fillLog.clear()
     const now = this.dsp.frame
     this.seg = { tick: fromTick, frame: startFrame !== undefined && startFrame > now ? startFrame : now }
     this.bpm = tempoAtTick(music, fromTick)
@@ -111,7 +121,7 @@ export class MusicPlayer {
   }
   private loopOf(m: PlayMusic, tick: number): boolean { return !this.o.noLoop && !!m.loop && m.loop.to > m.loop.from && tick < m.loop.to }
   /** 정지: 큐 비움 · 모든 음 놓음 · 락 풂(엔진이 10ms 안에) */
-  stop(): void { this.playing = false; this.dsp.stop(); this.groups.clear() }
+  stop(): void { this.playing = false; this.dsp.stop(); this.groups.clear(); for (const id of this.pdIds) this.dsp.rackMessage(id, { send: 'cw_play', v: 0 }) }
   setFill(on: boolean): void { this.fill = on }
 
   /** CARDINAL-WASM-01: 엔진 쪽 준비물(카디널 wasm 모듈)이 늦게 와서 같은 작품의 그래프를 다시 짓기만(계획·음 번호는 그대로) */
@@ -119,7 +129,7 @@ export class MusicPlayer {
   /** 작품이 바뀜(편집·실행 취소). 재생 중이면 다음에 그릴 프레임을 경계로 다시 계획 */
   setMusic(music: PlayMusic): void {
     const prev = this.music
-    this.music = music
+    this.music = music; this.pdIds = pdTrackIds(music)
     if (!prev) return
     const prevIds = prev.tracks.map((t) => t.id)
     if (!this.playing) { this.bpm = tempoAtTick(music, this.seg.tick); this.dsp.graph(engineGraph(this.withBpm(music), this.seg, prevIds)); return }
@@ -194,7 +204,24 @@ export class MusicPlayer {
   /** 한 블록: 필요하면 먼저 계획을 채우고 엔진이 그림 */
   process(L: Float32Array, R: Float32Array, n: number, now: number): void {
     if (this.playing && this.music && tickToFrame(this.scheduledTo, this.bpm, this.sampleRate, this.seg) < now + n + PLAN_REFILL) this.plan(now)
+    if (this.playing && this.music && this.pdIds.length) this.pdClock(now)
     this.dsp.process(L, R, n, now)
+  }
+  /** 이 블록 첫 프레임의 월드 위치 → Pd 트랙마다(월드 시계 이름과 같음 — world-clock-run의 OSC /cw/world/…와 같은 뜻) */
+  private pdClock(now: number): void {
+    const m = this.music!, tick = Math.max(0, frameToTick(now, this.bpm, this.sampleRate, this.seg)), whole = Math.floor(tick)
+    const sec = (framesBetween(m, 0, whole, this.sampleRate) + ((tick - whole) * this.sampleRate * 60) / (3840 * this.bpm)) / this.sampleRate
+    for (const id of this.pdIds) {
+      this.dsp.rackMessage(id, { send: 'cw_time', v: sec }); this.dsp.rackMessage(id, { send: 'cw_beat', v: tick / 3840 })
+      this.dsp.rackMessage(id, { send: 'cw_bpm', v: this.bpm }); this.dsp.rackMessage(id, { send: 'cw_play', v: 1 })
+    }
+    // 월드 타임라인 레인 → Pd [r 이름](ART-TIDEWELL-01 고리 5): 시계와 같은 블록·같은 박 — 실시간과 WAV가 같은 값
+    const lanes = m.pdLanes
+    if (lanes) for (const l of lanes) {
+      if (!this.pdIds.includes(l.track)) continue
+      const v = worldLaneParamAt(l, tick / 3840)
+      if (v !== null) this.dsp.rackMessage(l.track, { send: l.name, v })
+    }
   }
 
   /** 보고: 엔진 보고 + 새로 계획한 것·편집·구간(메인 화면·시험). 모아 둔 것은 비움 */

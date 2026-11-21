@@ -9,6 +9,7 @@
  */
 import type { LaneCurve } from './music-seqtypes.ts'
 import type { CompTimeline, Project } from './types.ts'
+import { PD_RECEIVE_NAME } from './music-pd.ts'
 
 export interface WorldLanePoint { beat: number; value: number; curve: LaneCurve }
 /** off(WORLD-TIME-4): 쉬는 레인 — 점은 남고 값은 건드리지 않음(다시 켜면 그대로). 없으면 켜짐 */
@@ -35,6 +36,7 @@ export function worldLanesProblem(v: unknown): string | null {
     if (targets.has(key)) return `${at}: one lane per node value`
     targets.add(key)
     if (!num(l.min) || !num(l.max) || !(l.max > l.min)) return `${at}.min/max must be numbers with max > min`
+    if (l.node.startsWith(PD_LANE_PREFIX) && !pdLaneTarget(l as { node: string; param: string })) return `${at}: a Pd lane needs node 'pd:<track id>' and param = a Pd receive name (not ${PD_CLOCK_NAMES.join('/')})`
     if (!Array.isArray(l.points) || l.points.length > WORLD_LANE_MAX_POINTS) return `${at}.points: up to ${WORLD_LANE_MAX_POINTS}`
     let prev = -1
     for (const [k, p] of l.points.entries()) {
@@ -62,7 +64,41 @@ export function worldLaneValueAt(l: Pick<WorldLane, 'points'>, beat: number): nu
   return a.value + (b.value - a.value) * (a.curve === 'smooth' ? smooth(x) : x)
 }
 /** 레인 값 → 노드 값(min..max) */
-export const worldLaneParamAt = (l: WorldLane, beat: number): number | null => { const v = worldLaneValueAt(l, beat); return v === null ? null : l.min + (l.max - l.min) * v }
+export const worldLaneParamAt = (l: Pick<WorldLane, 'min' | 'max' | 'points'>, beat: number): number | null => { const v = worldLaneValueAt(l, beat); return v === null ? null : l.min + (l.max - l.min) * v }
+
+/*
+ * ART-TIDEWELL-01 고리 5(작품 제작 중 찾은 구조적 한계 → 코드로 고침 · FIX-OR-FEATURE-01 '코드로' — 사용자 11-22 00:55 사전 구두 승인):
+ * 예전 레인은 그래프 노드 값만 겨눠 앱 안 Pd 트랙의 [r 이름]을 시간에 따라 움직일 수 없었다(Pd 패치가 [r cw_beat]로 스스로 곡선을 읽어야 했음).
+ * 같은 레인 모델 안에서 겨누는 곳 하나를 더함: node = 'pd:<음악 트랙 id>' · param = 그 Pd 패치의 받는 이름. 점·곡선·쉬기·편집 함수는 그대로.
+ * 값은 소리 엔진의 재생기(loop/music-player.ts pdClock)가 **블록마다** 그 박의 레인 값으로 보낸다 — 실시간과 WAV 내보내기가 같은 길(월드 시계와 같음).
+ * 작품 검사: 받는 이름 규칙 · 재생기가 쓰는 시계 이름(cw_time·cw_beat·cw_bpm·cw_play)은 겨눌 수 없음(늘 덮임). 그 트랙이 없거나 Pd가 없으면 쉬는 레인(그래프 노드와 같음).
+ */
+export const PD_LANE_PREFIX = 'pd:'
+export const PD_CLOCK_NAMES = ['cw_time', 'cw_beat', 'cw_bpm', 'cw_play'] as const
+export const pdLaneNode = (trackId: string) => `${PD_LANE_PREFIX}${trackId}`
+/** 레인이 Pd 받는 이름을 겨누면 { 트랙, 이름 } · 아니면 null */
+export function pdLaneTarget(l: { node: string; param: string }): { trackId: string; name: string } | null {
+  if (!l.node.startsWith(PD_LANE_PREFIX)) return null
+  const trackId = l.node.slice(PD_LANE_PREFIX.length)
+  if (!trackId || !PD_RECEIVE_NAME.test(l.param) || (PD_CLOCK_NAMES as readonly string[]).includes(l.param)) return null
+  return { trackId, name: l.param }
+}
+/** 재생기에 실어 보내는 Pd 레인(작품 저장 형식이 아님 — 재생 때 만듦) */
+export interface PdLane { track: string; name: string; min: number; max: number; points: WorldLanePoint[] }
+/** 켜져 있고 점이 있는 Pd 레인만 */
+export function pdLanesOf(tl: CompTimeline | undefined): PdLane[] {
+  const out: PdLane[] = []
+  for (const l of lanesOf(tl)) { const t = pdLaneTarget(l); if (t && !l.off && l.points.length) out.push({ track: t.trackId, name: t.name, min: l.min, max: l.max, points: l.points }) }
+  return out
+}
+/** Pd 패치 글에서 레인이 겨눌 수 있는 받는 이름([r 이름] · [receive 이름] — 시계 이름 빼고, 나온 차례) */
+export function pdLaneNames(patch: string): string[] {
+  const out: string[] = []
+  for (const m of patch.matchAll(/(?:^|[;\n]|\s)obj\s+-?\d+\s+-?\d+\s+(?:r|receive)\s+([A-Za-z_][A-Za-z0-9_-]{0,31})\s*;/g)) {
+    const n = m[1]!; if (!(PD_CLOCK_NAMES as readonly string[]).includes(n) && !out.includes(n)) out.push(n)
+  }
+  return out
+}
 
 /** 그 박의 레인 값을 넣은 작품 사본(결과 계산용). 레인이 없거나 바꿀 것이 없으면 같은 작품(같은 객체) */
 export function applyWorldLanes(p: Project, beat: number): Project {

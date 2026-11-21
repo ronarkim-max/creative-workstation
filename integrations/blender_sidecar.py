@@ -340,6 +340,7 @@ class Sidecar:
                           'to': {'node': l.to_node.name, 'socket': l.to_socket.name, 'dir': 'in', 'index': _index(l.to_node.inputs, l.to_socket)}})
         iface = []
         idx = {'INPUT': 0, 'OUTPUT': 0}
+        keyed = _keyed_inputs(obj, mod)  # ART-TIDEWELL-01: 키프레임이 쥔 수정자 입력 — 앱이 값을 고쳐도 프레임이 바뀌면 키 값으로 돌아감
         for it in tree.interface.items_tree:
             if getattr(it, 'item_type', '') != 'SOCKET':
                 continue
@@ -354,6 +355,8 @@ class Sidecar:
                     val = _value(it.default_value)
                 if val is not None:
                     entry['value'] = val
+                if it.identifier in keyed:
+                    entry['animated'] = True
                 for k, key in (('min_value', 'min'), ('max_value', 'max')):
                     x = getattr(it, k, None)
                     if _num(x) and abs(x) < 1e30:
@@ -455,7 +458,8 @@ class Sidecar:
                 if 'expect' in e:
                     _cas(_plain_value(cur), e['expect'], 'input %s' % name)
                 _mod_set(mod, item.identifier, _coerce(cur, e.get('value')))
-                done.append('input %s' % name)
+                # ART-TIDEWELL-01: 키프레임이 있는 입력은 다음 프레임 이동 때 키 값으로 덮인다 — 조용히 사라지지 않게 답에 적음
+                done.append('input %s%s' % (name, ' (키프레임 있음 — 프레임이 바뀌면 키 값으로 돌아감)' if item.identifier in _keyed_inputs(obj, mod) else ''))
             else:
                 fn = self._node(tree, (e.get('from') or {}).get('node'))
                 tn = self._node(tree, (e.get('to') or {}).get('node'))
@@ -1214,6 +1218,26 @@ def _cas(cur, expect, what):
         ok = cur == expect
     if not ok:
         raise Fail('conflict', '%s changed since the app saw it (now %s, expected %s)' % (what, json.dumps(cur), json.dumps(expect)))
+
+
+def _keyed_inputs(obj, mod):
+    '''ART-TIDEWELL-01: identifiers of this GN modifier's group inputs that an F-curve on the object drives
+    (Blender 5.x path modifiers["M"].properties.inputs.Socket_N.value · 4.x modifiers["M"]["Socket_N"]).'''
+    if obj is None or mod is None or obj.animation_data is None:
+        return set()
+    out = set()
+    head5 = 'modifiers["%s"].properties.inputs.' % mod.name
+    head4 = 'modifiers["%s"]["' % mod.name
+    try:
+        paths = bb._fcurves_of(obj.animation_data) or []
+    except Exception:  # noqa: BLE001 - unreadable action: say nothing rather than guess
+        return set()
+    for p in paths:
+        if p.startswith(head5) and p.endswith('.value'):
+            out.add(p[len(head5):-len('.value')])
+        elif p.startswith(head4) and p.endswith('"]'):
+            out.add(p[len(head4):-2])
+    return out
 
 
 def _mod_get(mod, ident):

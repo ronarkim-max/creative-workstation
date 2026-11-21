@@ -11,12 +11,12 @@
  * 잇기 줄이 가리키는 것(노출 입력·출력 포트·트랙·모듈)이 작품에 없으면 그 줄만 쉬고 이유를 보인다(지어내지 않음).
  */
 import { PD_LINK_MODULE, PD_RECEIVE_NAME } from '../model/music-pd.ts'
+import { playMusicOf } from '../loop/play-music.ts'
 import { BlendLink, mapRange, musicPerformCopy, type BlendLinks, type BlendLinkStats, type BlendOutputLink } from '../loop/blend-link.ts'
 import { seqOutRun } from './seq-out-run.ts'
 import type { SidecarReply, SidecarRequest } from '../loop/blend-sidecar.ts'
 import { isBlendNode, measurePort, type BlendSpec } from '../model/blend.ts'
 import type { MusicSection } from '../model/music.ts'
-import { musicOrEmpty, musicTempoMap } from '../model/timeline.ts'
 import type { GraphNode, NodeId, Project } from '../model/types.ts'
 import { blendSync } from './blend-client.ts'
 import { musicTransport } from './music-shared.ts'
@@ -36,13 +36,8 @@ export interface BlendLinkView {
 }
 const EMPTY: BlendLinkView = { nodeId: null, running: false, inputs: {}, outputs: {}, idle: {}, stats: null, estimatedErrorMs: null }
 
-/** 작품의 재생용 음악(음악 편집 화면과 같은 식 — 시간축이 있으면 그 템포 지도) */
-export function playMusicOf(p: Pick<Project, 'music' | 'timeline'>): MusicSection {
-  const m = musicOrEmpty({ music: p.music, timeline: p.timeline })
-  if (!p.timeline) return m
-  const withTempo = { ...m, tempoMap: musicTempoMap({ timeline: p.timeline }) }
-  return withTempo
-}
+/** 작품의 재생용 음악 — 정본은 loop/play-music.ts(음악 편집 화면·WAV와 같은 식) */
+export { playMusicOf }
 
 /** 잇기 줄 가운데 지금 작품에서 실제로 돌릴 수 있는 것만 + 못 돌리는 이유 */
 export function usableLinks(node: GraphNode & { blend: BlendSpec }, music: MusicSection): { links: BlendLinks; idle: Record<string, string>; paramOf: Map<string, string> } {

@@ -12,7 +12,9 @@
  *  { op:'move', track, clip, start?, to? }                  클립 옮기기(to = 다른 트랙)
  *  { op:'resize', track, clip, length }  { op:'remove', track, clip }
  *  { op:'loop', from, to } | { op:'loop', off:true }        되풀이 구간
- * steps: "x...X...x...x..." (x 켬 · X 강세 · 그 밖 끔) 또는 { hits:[0,4,…], accents?:[…], length?, div?, pitch?:{ "0":36, "4":[60,64] } }
+ * steps: "x...X...x...x..." (x 켬 · X 강세 · 그 밖 끔) 또는 { hits:[0,4,…], accents?:[…], length?, div?, pitch?:{ "0":36, "4":[60,64] },
+ *        prob?:{ "3":0.5 } (발음 확률 0..1) · offset?:{ "3":0.2 } (미세 타이밍, 스텝 길이 대비 -0.49..0.49) · vel?:{ "3":90 } (1..127) · gate?:{ "3":0.3 } (0.01..1) }
+ *        — ART-TIDEWELL-01: 사람 편집기(스텝 칸)에는 있던 확률·미세 타이밍·세기·게이트를 AI 편곡 말에도(전에는 켬/강세·음정만 낼 수 있었음)
  * notes: [{ at, dur, pitch, vel? }] — at·dur는 클립 시작부터의 박. content = 내용 한 바퀴의 박(없으면 클립 길이).
  */
 import { MUSIC_MAX_STEPS, MUSIC_PPQ, TRACK_DIVS, TICKS_PER_BAR, emptyMusic, newStep, type ArrClip, type ArrSteps, type MusicSection, type MusicTrack, type Step, type TrackDiv } from '../model/music.ts'
@@ -32,6 +34,7 @@ function stepsOf(v: unknown, at: string, base: { length: number; div: TrackDiv }
   let length = base.length, div = base.div
   const state: ('off' | 'on' | 'accent')[] = []
   let pitch: Rec = {}
+  const per: Partial<Record<'prob' | 'offset' | 'vel' | 'gate', Rec>> = {}
   if (typeof v === 'string') {
     const s = v.replace(/[\s|]/g, '')
     if (!s.length || s.length > MUSIC_MAX_STEPS) throw new Error(`${at}: 글자 1~${MUSIC_MAX_STEPS}개("x...X...")`)
@@ -45,13 +48,17 @@ function stepsOf(v: unknown, at: string, base: { length: number; div: TrackDiv }
     for (const i of idx(v.hits, 'hits')) state[i] = 'on'
     for (const i of idx(v.accents, 'accents')) state[i] = 'accent'
     if (v.pitch !== undefined) { if (!isRec(v.pitch)) throw new Error(`${at}.pitch: { "스텝 번호": 음정 | [음정…] }`); pitch = v.pitch }
+    for (const k of ['prob', 'offset', 'vel', 'gate'] as const) if (v[k] !== undefined) { if (!isRec(v[k])) throw new Error(`${at}.${k}: { "스텝 번호": 수 }`); per[k] = v[k] as Rec }
   } else throw new Error(`${at}: "x...x..." 글 또는 { hits:[…] }`)
   const steps: Step[] = state.map((st, i) => {
-    const s: Step = { ...newStep(newId('s')), state: st }
+    let s: Step = { ...newStep(newId('s')), state: st }
     const p = pitch[String(i)]
-    return p === undefined ? s : { ...s, pitches: pitchList(p, `${at}.pitch.${i}`) }
+    if (p !== undefined) s = { ...s, pitches: pitchList(p, `${at}.pitch.${i}`) }
+    const f = (k: 'prob' | 'offset' | 'vel' | 'gate', lo: number, hi: number) => { const x = per[k]?.[String(i)]; return x === undefined ? undefined : num(x, `${at}.${k}.${i}`, lo, hi) }
+    const pr = f('prob', 0, 1), of = f('offset', -0.49, 0.49), ve = f('vel', 1, 127), ga = f('gate', 0.01, 1)
+    return { ...s, ...(pr !== undefined ? { prob: pr } : {}), ...(of !== undefined ? { offset: of } : {}), ...(ve !== undefined ? { velocity: Math.round(ve) } : {}), ...(ga !== undefined ? { gate: ga } : {}) }
   })
-  for (const k of Object.keys(pitch)) if (!(Number.isInteger(Number(k)) && Number(k) >= 0 && Number(k) < length)) throw new Error(`${at}.pitch: 없는 스텝 ${k}`)
+  for (const [name, o] of [['pitch', pitch], ...Object.entries(per)] as [string, Rec][]) for (const k of Object.keys(o)) if (!(Number.isInteger(Number(k)) && Number(k) >= 0 && Number(k) < length)) throw new Error(`${at}.${name}: 없는 스텝 ${k}`)
   return { length, div, steps }
 }
 function midiOf(v: unknown, at: string, contentTicks: number, newId: NewId): MidiClip {

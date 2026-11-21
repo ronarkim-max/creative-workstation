@@ -20,7 +20,8 @@ import {
 } from '../model/music-edit.ts'
 import { moduleDef } from '../model/music-modules.ts'
 import { MUSIC_EXAMPLES, musicExample, type MusicExampleId } from '../model/music-examples.ts'
-import { musicOrEmpty, musicTempoMap } from '../model/timeline.ts'
+import { musicOrEmpty } from '../model/timeline.ts'
+import { playMusicOf } from '../loop/play-music.ts'
 import { renderMusic } from '../loop/music-render.ts'
 import { stereoWav, WAV_DITHER_SEED, WAV_FORMATS } from '../loop/music-wav.ts'
 import { transaction } from './editing.ts'
@@ -54,7 +55,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
   // 재생은 작품 시간축의 템포 지도로(CW-302 S2 — 템포 하나). 시간축이 없으면 music 그대로(옛 작품). 빈 음악도 작품 템포로 시작
   const timeline = snap.document.timeline
   const raw = useMemo(() => musicOrEmpty({ music: stored, timeline }), [stored, timeline])
-  const playMusic = useMemo(() => (timeline ? { ...raw, tempoMap: musicTempoMap({ timeline }) } : raw), [raw, timeline])
+  const playMusic = useMemo(() => playMusicOf({ music: stored, timeline }), [stored, timeline]) // 템포 지도 + ART-TIDEWELL-01 고리 5 Pd 레인(loop/play-music.ts — 월드 시계와 같은 식)
   // ARRANGE-01: 편곡에서 고른 클립이 자기 내용을 가지면, 아래 편집 칸은 그 내용을 트랙 패턴 자리에 끼운 '보는 음악'을 고친다(렌즈 — model/music-arrange.ts). 재생·내보내기는 늘 진짜 음악(raw)
   const arr = useSyncExternalStore(arrangeView.subscribe, arrangeView.get), lens = arr.sel
   const music = useMemo(() => lensIn(raw, lens), [raw, lens])

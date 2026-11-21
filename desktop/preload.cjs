@@ -94,6 +94,13 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
     ipcRenderer.on('cw:td-values', handler);
     return () => ipcRenderer.removeListener('cw:td-values', handler);
   },
+  // TD-BACK-01: TD가 계산해 /cw/td/<이름>으로 보내는 값(127.0.0.1:7414) — 화면이 켤 때만 받음, 묶음 {이름: 값}
+  tdBackListen: payload => ipcRenderer.invoke('cw:td-back-listen', payload),
+  onTdBack: callback => {
+    const handler = (_event, batch) => callback(batch);
+    ipcRenderer.on('cw:td-back', handler);
+    return () => ipcRenderer.removeListener('cw:td-back', handler);
+  },
   tdQuality: payload => ipcRenderer.invoke('cw:td-quality', payload),
   tdSet: payload => ipcRenderer.invoke('cw:td-set', payload),
   tdPlug: payload => ipcRenderer.invoke('cw:td-plug', payload),

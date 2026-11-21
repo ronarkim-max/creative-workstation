@@ -16,7 +16,7 @@ import { musicDsp } from '../worklets/music-dsp.ts'
 import { driveDsp } from '../worklets/drive-dsp.ts'
 import { samplesFor } from './music-graph.ts'
 import { MusicPlayer, framesBetween, type PlayMusic, type SentEvent } from './music-player.ts'
-import { sortEvents, type PlanEvent } from './music-plan.ts'
+import { frameToTick, sortEvents, type PlanEvent } from './music-plan.ts'
 import type { Pcm } from './music-samples.ts'
 
 export interface MusicRenderOptions {
@@ -32,6 +32,11 @@ export interface MusicRenderOptions {
   block?: number
   /** ARRANGE-01: 그릴 범위(틱). 주면 bars·fromBar 대신 이 범위 */
   range?: { from: number; to: number }
+  /**
+   * ART-TIDEWELL-01: 바깥에서 Pd 트랙 [r 이름]에 오는 값(실시간에는 Blender 면적 잇기·Pd 패널이 pdSend로 보냄)을 WAV에서도 — 그 블록 첫 틱 → { 이름: 값 }.
+   * 블록마다 모든 Pd 트랙에(실시간 pd-send와 같은 길: dsp.rackMessage). 없으면 아무것도 안 보냄(시계는 재생기가 늘 보냄)
+   */
+  pdSends?: (tick: number) => Record<string, number>
 }
 export interface MusicRender {
   L: Float32Array; R: Float32Array; sampleRate: number; frames: number
@@ -71,6 +76,7 @@ export function renderMusic(music: PlayMusic, o: MusicRenderOptions = {}): Music
   for (let f = 0; f < total; f += block) {
     const n = Math.min(block, total - f)
     const sl = n === block ? bl : bl.subarray(0, n), sr2 = n === block ? br : br.subarray(0, n)
+    if (o.pdSends) { const v = o.pdSends(Math.max(0, frameToTick(f, player.bpm, sr, player.seg))); for (const t of music.tracks) if (t.pd) for (const [k, x] of Object.entries(v)) dsp.rackMessage(t.id, { send: k, v: x }) }
     player.process(sl, sr2, n, f)
     FL.set(sl, f); FR.set(sr2, f)
     if (((f / block) | 0) % 64 === 63 || f + n >= total) {

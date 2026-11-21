@@ -5,6 +5,23 @@
 - 고친 것: TRACE-RACE-01 — 누른 뒤 React가 다음 그리기에서 `data-blend-chosen`을 바꾸는데 시험이 바로 읽어 빈 값을 읽었음(부하 때) → 정답 값까지 기다린 뒤 읽음(판정 기준 그대로).
 - 남은 것(**부하 민감 — 회귀 아님 확인**): 부하 평균 약 5일 때 고르기 칸 하나(Scatter·Floor 등)가 5초 기다려도 빈 값 · 같은 실패가 앞서 통과한 2dcc65e에서도 지금 부하로 재현됨(제품 변경과 무관). 누른 곳은 모두 3D 캔버스(`elementFromPoint`로 확인 — 덮는 칸 없음). 짐작: 새 장면의 평가 메시가 부하 때 늦게 다 와서 그 순간 광선이 맞을 물체가 없음 → **미해결·조사 필요**(R4_REMAINING 2번). 조용한 기계에서 다시.
 
+## ART-TIDEWELL-01 통합 — 작품 파일 · 진짜 종단 · 월드 레인 → Pd (11-22 · `claude/art-int` · 무인 작업)
+- 파일: `integrations/artworks/tidewell/project/build_project.ts`(앱 명령만으로 → `tidewell.cw.json`) · `tidewell-scene-read.json` · `tools/area_track.ts` · `app/src/loop/play-music.ts`(재생용 음악 식 하나로) · `model/world-lanes.ts`(Pd 레인) · `loop/music-player.ts`(블록마다 Pd 레인) · `world-timeline.tsx`·`world-lane-row.tsx` · 시험 `e2e/artwork-tidewell-real.spec.ts`(진짜 Electron + bpy) · `tools/artwork-tidewell-project.test.ts` · `integrations/tests/test_tidewell_project.py`.
+- 결과(진짜 종단 통과 9.1분): 작품 파일 열기 → 고리 5(장 I→III 면적 24.43 → 1.82 · 레인 0.16 → 0.40) · 고리 1·2(재생 중 Growth 4값 → 진짜 면적 5값 → Pd `[r cw_area]`·FM 지수 5값 · 오디오 놓침 0) · E5 다섯 편집(GN·재질·클립·Pd 글·레인 점) → 실행 취소 8칸 → 저장 바이트 = 처음 작품 파일 · E7 저장 → 종료 → 다시 열기 같음(바이트) · 화면 오류 0. 앱 엔진 WAV(진짜 평가 면적을 Pd에): −2.56 dBTP · −18.15 LUFS. E8: 새 폴더에서 다시 지음 — Pd·Max·편곡 바이트 같음, .blend는 바이트 다르나 장면 상태 해시 같음.
+- 검사: typecheck·lint·arch 통과 · 단위 2538/2538 · node+python 245 · 화면 e2e 343 통과(실패 2: js-box-dispose 단독 통과 · trajectory-mount 바탕 커밋에서도 실패) · 진짜 종단 6 중 4 통과 + MAT 단독 통과 · **TRACE-01은 바탕 커밋 4f3f580에서도 같은 자리 실패**(합친 가지 회귀 — 미조사) · 시험 목록 갱신(새 9).
+- 고침: WORLD-LANE-PD-01(레인이 Pd `[r 이름]`을 겨눔 — 고치기 전 코드로 시험 실패 확인) · 멈춘 채 옮겨도 타임라인이 막대를 따라감 · world-timeline-4 ⑦ 옛 상태 글 기대(7f24571 뒤 회귀).
+- 남은 것(정직): **성능 병목** — 재생 중 잇기 한 바퀴 3~9초 · 화면 멈춤 최대 7.6초(잇기·월드 프레임마다 read 390 KB + 장면 전체 메시 9.9 MB JSON — ARTWORK 6-I 결함 2, 미수정) · 메모리 10분 시험 안 함 · 빈칸 5(sound → TD 저장 안 됨 · .blend가 작품 파일에 없음 · 레인 → Blender 노출 입력 안 감 · Max 숫자 상자 · Pd → 앱) · TD·Max·AI는 PC(요청표 81).
+- 읽은 원문: 첨부 지시 전문 · ARTWORK 문서 전체 · AGENTS.md · tidewell 폴더 전부 · blend-embed-real/blend-mat-real e2e · 레인·잇기·재생기·Pd 판 코드.
+- Philosophy fit: 시간 → 소리 길을 기존 레인 모델 안에서 엶(새 엔진·패널 없음 · 실시간 = WAV) · 다섯 매체 편집을 한 실행 취소 줄로 되돌림을 바이트로 확인 · 진짜 평가값/표본/시간 곡선을 구분해 적음 · 줄인 것 없음.
+
+## ART-TIDEWELL-01 TD 부분 + TD-BACK-01 TD → 앱 되돌림 (11-22 · `claude/art-td` · 무인 작업)
+- 파일: `integrations/artworks/tidewell/td/build_tidewell_td.py`(TD 네트워크 · GLSL 정본 TIDEWELL_GLSL) · `verify_glsl.cjs`(WebGL2 렌더 검증) · `desktop/td-back.cjs` · preload `tdBackListen`/`onTdBack` · `app/src/loop/td-back.ts` · `app/src/app/td-back-run.ts`·`td-back-section.tsx`('외부 연결' 판 안) · route-runner(/cw/td는 watch에서 뺌) · main.cjs 배선 한 줄.
+- 시험: python 7(test_tidewell_td — 가짜 TD + 진짜 UDP) · desktop 4(td-back.test.cjs — 파이썬이 TD 글 그대로 보냄 → 데스크톱 받기) · 단위 7 · e2e 1(td-back.spec.ts · 화면 봄) · GLSL: WebGL2 컴파일 + 피드백 48장 × 7판 렌더(PNG는 저장소 밖, 해시는 ARTWORK 문서 6절).
+- 찾은 한계·고침: TD → 앱 값 길이 `/cw/amount` 하나 + out_picture 위쪽 CHOP watch뿐 → 고리 4(TD 밝기 → Max 잔향) 불가 → TD-BACK-01(기존 TD 받기 노드 · Pd `[r cw_td_<이름>]`). FIX-OR-FEATURE-01은 무인이라 "코드로"로 분류 — 사용자 확인 요청(DECISION_REQUESTS TD-BACK-01 · 요청표 80).
+- 전체 검사(이 가지, VM 부하 4~10 — 다른 작업자 Blender 렌더·e2e와 함께): typecheck·lint 통과 · 단위 2516/2520(실패 4 = 5초 시간 초과 cw.test 2·music-examples·music-rt-safety — **바탕 커밋 9944bb3에서도 같은 4개 실패**, 내 변경과 무관) · 데스크톱 node + python 231 모두 통과(shell.test가 새 IPC를 잡아 고침) · e2e 337/346 통과 · 2 건너뜀 · 실패 7은 따로 다시 돌려 모두 통과(js-box-wav는 두 번째에) · test-inventory 이름 맞음(빠짐 0 · 새로 0).
+- 남은 것(정직): **진짜 TouchDesigner에서 한 번도 안 돌림**(GLSL TOP 컴파일·파라미터 이름·Audio Spectrum 모양·frame DAT 매 프레임) · GLSL 입력은 대역 그림(진짜 Blender 렌더 위에서 다시 봐야 함) · II장 뿌연 막 · 반짝임 2px 점.
+- Philosophy fit: TD가 계산한 값을 이름 그대로 작품 구조의 받기 노드로 가져와 Max·Pd·Blender 쪽 법칙을 사람이 식으로 고칠 수 있게 함(매체 사이 양방향 — 빛 → 소리 길을 엶, 새 엔진·패널 없음) · 값이 안 오면 지어내지 않음 · 줄인 것 없음.
+
 ## 지금(11-22 01:40 · NIGHT-ART-R4 무인 — 사용자 첨부 지시 11-22 00:55 · Ralph Loop)
 - 합친 가지 `claude/ui-r5`: VIEW3D-04 · WORLD-TIME-4 · MAT-NODES-01 · ARRANGE-2 · NO-SOLARPUNK-01 + AI-MUSIC-KEEP-01(AI가 지은 시퀀서를 Blender 단계가 덮지 않음·바로 넣은 것이 있으면 앱 안 단계 없는 최종 답도 받음) + 업데이트가 PC의 뺀 예제도 지움 + STREAM-FOLD-01·GIZMO-CAM-01.
 - 전체 `npm run check`(273ed16): 단위 2513 · 화면 343 통과(진짜 종단 2·실제 exe 4는 이 검사에서 건너뜀 — 아래 따로) · 시험 목록 일치. **완료**.
