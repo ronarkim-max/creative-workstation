@@ -20,7 +20,6 @@ const ALLOWED: Record<string, string> = {
   'app/music-rack.tsx:path:onPointerDown': '랙 케이블 눌러 고르기(Delete로 빼기) — 단자에 초점을 두고 m = 그 단자의 케이블 메뉴(감쇠·오프셋·slew·모양·빼기), q = 단자 검색으로 잇기',
   'app/music-rack.tsx:svg:onPointerDown': '방 믹서 마당에서 점·듣는 사람 끌기 — 같은 패널의 x·y·listener 숫자 칸(값 막대 + 숫자)',
   'app/music-rack.tsx:li:onClick': '단자 검색 후보 누르기 — 검색 칸에서 ↑↓로 고르고 Enter(Ctrl/⌘+Enter 잇고 닫기)',
-  'app/blend-gn-editor.tsx:circle:onPointerDown': '#112 GN 소켓에서 소켓으로 끌어 잇기 — 같은 탭의 "키보드로 잇기"(이을 출력·이을 입력 고르기 두 개 + 잇기 단추), 끊기는 연결 목록의 단추',
   'app/blend-stage.tsx:canvas:onClick': '#112 내장 Blender 뷰포트에서 물체 눌러 고르기 — 바로 아래 "물체 고르기(키보드)" 단추 줄',
   'app/blend-stage.tsx:img:onClick': 'AI-SHOW-BLEND-01 실제 렌더 위에서 물체 눌러 고르기 — 같은 칸 "물체 고르기(키보드)" 단추 줄',
   'app/blend-stage.tsx:section:onPointerDown': '#112 뷰포트 칸의 누름이 결과 화면 고르기로 새지 않게 막는 것뿐(조작 아님) — 칸 안 조작은 모두 단추·위 두 줄',

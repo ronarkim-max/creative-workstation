@@ -110,6 +110,23 @@ class SidecarRealBlender(unittest.TestCase):
         self.assertTrue(grid['inputs'][2]['editable'])
         self.assertEqual(s['missing'], [])
 
+    def test_read_gives_node_graph_shape(self):
+        '''GN-NODES-01: the app draws the group as a node graph — every node carries an absolute canvas position, its sockets, and every link names real sockets.'''
+        g = next(x for x in self.r[2]['scene']['groups'] if x['name'] == 'CW_Branches')
+        by = {n['name']: n for n in g['nodes']}
+        for n in g['nodes']:
+            self.assertEqual(len(n['at']), 2, n['name'])
+            self.assertTrue(all(isinstance(v, float) for v in n['at']), n)
+            self.assertEqual(len(n['location']), 2)
+            self.assertTrue(all(sk['dir'] == 'in' and sk['index'] == i for i, sk in enumerate(n['inputs'])), n['name'])
+            self.assertTrue(all(sk['dir'] == 'out' and sk['index'] == i for i, sk in enumerate(n['outputs'])), n['name'])
+        self.assertGreater(len({tuple(n['at']) for n in g['nodes']}), 1)  # not all on one spot
+        self.assertGreater(len(g['links']), 5)
+        for l in g['links']:
+            self.assertEqual(by[l['from']['node']]['outputs'][l['from']['index']]['name'], l['from']['socket'])
+            self.assertEqual(by[l['to']['node']]['inputs'][l['to']['index']]['name'], l['to']['socket'])
+            self.assertTrue(by[l['to']['node']]['inputs'][l['to']['index']]['linked'])
+
     def test_edits_change_evaluated_mesh_and_inverse_restores(self):
         base, spread, grid6, cut, relink, back = (heights(self.r[i]) for i in (3, 5, 7, 9, 11, 13))
         self.assertTrue(all(self.r[i]['ok'] for i in (4, 6, 8, 10, 12)), [self.r[i] for i in (4, 6, 8, 10, 12)])

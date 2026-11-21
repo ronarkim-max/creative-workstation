@@ -1,0 +1,90 @@
+/**
+ * GN-NODES-01(사용자 2026-11-21 15:26): "구조에서 봤을 때 그 내장 블렌더 구조 편집이 있잖아. 여기에 보면은 노드 형식으로 안 돼 있는데 노드 형식으로 돼 있게 만들어줘.
+ * 왜 여기만 노드 형식이 아닌지 모르겠는데 노드 형식으로 바꿔야 돼."
+ * 내장 Blender 탭이 노드 그래프: 그룹 = 노드 상자·소켓·선(값·끄기는 노드 안, 끌어 잇기, 선 위 ×로 끊기) · 장면 = 물체 → 수정자 → 평가된 결과.
+ * 등급: e2e(진짜 Chromium · 진짜 앱 화면·명령·Undo) + **가짜 사이드카**(src/test/fake-blend-sidecar.ts — 진짜 Blender 아님). 진짜 Blender는 blend-embed-real · blend-all-real이 같은 그래프를 몬다.
+ */
+import { expect, type Page } from '@playwright/test'
+import { test } from './fixtures.ts'
+import { installFakeBlend } from '../src/test/fake-blend-sidecar.ts'
+
+const stage = (page: Page) => page.locator('section.blend-stage')
+const hash = async (page: Page) => (await stage(page).getAttribute('data-blend-mesh-hash'))!
+async function evalAfter(page: Page, seq: string) {
+  await expect(stage(page)).not.toHaveAttribute('data-blend-eval', seq)
+  await expect(stage(page)).toHaveAttribute('data-blend-state', 'ready')
+  return (await stage(page).getAttribute('data-blend-eval'))!
+}
+const center = async (page: Page, sel: string) => { const b = (await page.locator(sel).boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2 } }
+
+test('GN-NODES-01 내장 Blender 구조가 노드 그래프: 노드 상자·소켓·선이 보이고, 노드 안에서 값·끄기 → 메시가 바뀜 · 선 끊기 · 소켓 끌어 잇기 · 실행 취소로 처음 메시', async ({ page }) => {
+  test.setTimeout(120_000)
+  const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message))
+  await page.addInitScript(installFakeBlend, {})
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  const imp = page.getByRole('button', { name: 'Blender 장면 가져오기(.blend)' })
+  if (!(await imp.isVisible())) await page.getByText('외부 프로그램 연결 · Max / TouchDesigner / Blender').click()
+  await imp.click()
+  await expect(page.getByText(/가져왔어요/)).toBeVisible()
+  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: '내장 Blender · Geometry Nodes' }).click()
+  const gn = page.getByRole('region', { name: '내장 Blender Geometry Nodes 편집' }), st = page.getByRole('region', { name: '내장 Blender 구조 고치기' })
+  const graph = gn.getByTestId('gn-graph')
+  await expect(stage(page)).toHaveAttribute('data-blend-state', 'ready')
+  let seq = (await stage(page).getAttribute('data-blend-eval'))!
+  const h0 = await hash(page)
+
+  // 1) 그래프 모양: 읽은 노드 5개가 상자 · 연결 2개가 선(캔버스 위 실제 SVG 길) · 소켓이 손잡이 · 옛 목록(값 목록·연결 목록)은 없음
+  await expect(graph).toHaveAttribute('data-gn-nodes', '5'); await expect(graph).toHaveAttribute('data-gn-wires', '2')
+  await expect(graph.locator('.react-flow__node [data-gn-node]')).toHaveCount(5)
+  await expect(graph.locator('.react-flow__edge path.react-flow__edge-path')).toHaveCount(2)
+  await expect(graph.locator('[data-gn-socket="Grid:out:0"]')).toBeVisible(); await expect(graph.locator('[data-gn-socket="Set Position:in:0"]')).toBeVisible()
+  await expect(gn.getByText('노드 값(이어지지 않은 입력')).toHaveCount(0); await expect(gn.locator('svg[role=img]')).toHaveCount(0)
+  // 상자가 Blender의 왼→오른 흐름대로: Grid가 Set Position 왼쪽, Group Output이 가장 오른쪽
+  const bx = async (n: string) => (await graph.locator(`[data-gn-node="${n}"]`).boundingBox())!.x
+  expect(await bx('Grid')).toBeLessThan(await bx('Set Position')); expect(await bx('Set Position')).toBeLessThan(await bx('Group Output'))
+  // 값 칸은 그 노드 상자 안에 있음
+  await expect(graph.locator('[data-gn-node="Grid"]').getByRole('spinbutton', { name: 'Grid Size' })).toHaveValue('2')
+  await graph.scrollIntoViewIfNeeded(); await page.screenshot({ path: 'test-results/gn-graph-group.png' })
+
+  // 2) 노드 안에서 값 고치기 → 메시가 달라짐
+  const size = graph.locator('[data-gn-node="Grid"]').getByRole('spinbutton', { name: 'Grid Size' })
+  await size.fill('4'); await size.press('Enter')
+  seq = await evalAfter(page, seq)
+  const h1 = await hash(page); expect(h1).not.toBe(h0)
+  // 3) 노드 안에서 끄기 → 또 달라짐 · 상자가 꺼진 모양
+  await graph.locator('[data-gn-node="Set Position"]').getByRole('checkbox', { name: '노드 끄기 Set Position' }).click()
+  await expect(graph.locator('[data-gn-node="Set Position"]')).toHaveAttribute('data-gn-mute', 'true')
+  seq = await evalAfter(page, seq)
+  const h2 = await hash(page); expect(h2).not.toBe(h1)
+  await page.getByRole('button', { name: /^실행 취소/ }).first().click(); seq = await evalAfter(page, seq)
+  expect(await hash(page)).toBe(h1); await expect(graph.locator('[data-gn-node="Set Position"]')).toHaveAttribute('data-gn-mute', 'false')
+  // 4) 선 위 ×로 끊기 → 선이 하나 줄고 메시가 달라짐
+  await graph.getByRole('button', { name: '끊기 Grid · Mesh → Set Position · Geometry' }).click()
+  seq = await evalAfter(page, seq)
+  await expect(graph).toHaveAttribute('data-gn-wires', '1')
+  const h3 = await hash(page); expect(h3).not.toBe(h1)
+  // 5) 출력 소켓에서 입력 소켓으로 끌어 잇기 → 선이 돌아오고 메시가 h1로
+  const a = await center(page, '[data-gn-socket="Grid:out:0"]'), b = await center(page, '[data-gn-socket="Set Position:in:0"]')
+  await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 5 }); await page.mouse.move(b.x, b.y, { steps: 5 }); await page.mouse.up()
+  seq = await evalAfter(page, seq)
+  await expect(graph).toHaveAttribute('data-gn-wires', '2'); expect(await hash(page)).toBe(h1)
+  await expect(gn).toContainText('편집 기록 3')
+  // 6) 실행 취소 ×3 → 처음 메시 · 처음 그래프
+  for (let i = 0; i < 3; i++) { await page.getByRole('button', { name: /^실행 취소/ }).first().click(); seq = await evalAfter(page, seq) }
+  expect(await hash(page)).toBe(h0); await expect(graph).toHaveAttribute('data-gn-wires', '2')
+  await expect(graph.locator('[data-gn-node="Grid"]').getByRole('spinbutton', { name: 'Grid Size' })).toHaveValue('2')
+
+  // 7) 장면 그래프: 물체 → GN 수정자 → 평가된 결과가 선으로 이어진 노드 · 수정자 노드의 '노드 그래프 열기' → 빵부스러기에 그 그룹
+  const sg = st.getByTestId('blend-scene-graph')
+  await sg.scrollIntoViewIfNeeded()
+  await expect(sg.locator('[data-blend-obj="Tree"]')).toBeVisible(); await expect(sg.locator('[data-blend-mod="GeometryNodes"]')).toBeVisible(); await expect(sg.locator('[data-blend-out="Tree"]')).toBeVisible()
+  await expect(sg.locator('.react-flow__edge path.react-flow__edge-path')).not.toHaveCount(0)
+  const ox = (await sg.locator('[data-blend-obj="Tree"]').boundingBox())!.x, mx = (await sg.locator('[data-blend-mod="GeometryNodes"]').boundingBox())!.x, rx = (await sg.locator('[data-blend-out="Tree"]').boundingBox())!.x
+  expect(ox).toBeLessThan(mx); expect(mx).toBeLessThan(rx)
+  await page.screenshot({ path: 'test-results/gn-graph-scene.png' })
+  await sg.getByRole('button', { name: '그룹 열기 GeometryNodes' }).click()
+  await expect(gn.getByRole('navigation', { name: /지금 보는 곳/ })).toContainText('Tree'); await expect(gn.getByRole('navigation', { name: /지금 보는 곳/ }).getByRole('button', { name: 'Branch' })).toHaveAttribute('aria-current', 'location')
+  await expect(graph).toHaveAttribute('data-gn-readonly', 'false')
+  expect(errors).toEqual([])
+})

@@ -55,6 +55,17 @@ def _out(obj):
     sys.stdout.flush()
 
 
+def _node_at(n):
+    """Absolute canvas position of a node tree node: location_absolute when Blender has it, else location plus its parent Frames'."""
+    la = getattr(n, 'location_absolute', None)
+    if la is not None:
+        return [float(la[0]), float(la[1])]
+    x, y, p, guard = float(n.location[0]), float(n.location[1]), getattr(n, 'parent', None), 0
+    while p is not None and guard < 64:
+        x += float(p.location[0]); y += float(p.location[1]); p = getattr(p, 'parent', None); guard += 1
+    return [x, y]
+
+
 class Fail(Exception):
     def __init__(self, code, msg):
         super().__init__(msg)
@@ -274,6 +285,8 @@ class Sidecar:
                 entry['settings'] = sets
             if n.mute:
                 entry['mute'] = True
+            # GN-NODES-01: where the node sits on the canvas in absolute terms (location is relative to its Frame in older Blender) — the app's node graph lays out from this
+            entry['at'] = _node_at(n)
             fr = getattr(n, 'parent', None)
             if fr is not None:  # ISOLATE-01: the Frame a person put this node in (its label is how they named the principle)
                 entry['frame'] = (fr.label or fr.name)[:120]
