@@ -1,6 +1,11 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## PICK-APPS-01 — 쓸 프로그램 고르기 · 긴 부름 전 연결 확인 (11-21 낮 · `claude/pick-apps`)
+- 사용자 12:07(원문: DECISION_REQUESTS 같은 이름 절). 파일: `desktop/ai-apps.cjs`(고르기 검사·빠른 확인·Claude 글) · ai-mcp.cjs servers/prepare/noteFor/check · ai-mcp-cli.cjs aiAppsCheck · connections.cjs `apps` · main IPC `cw:ai-apps-check` · 화면 `app/src/app/ai-apps.tsx`(AppsPick·AppsAsk·precheckApps) · 시작 카드·대화 칸·짓기 카드·panels 한 줄.
+- 시험: 데스크톱 6(고른 것만 붙음·안 고른 앱 안 깨움·확인·검사·부름까지 전달) · 단위 4 · 화면 2(Max 안 붙음 → 묻기 → 빼고 계속 / 멈추기 · 알아서면 apps 없음). **실기기 미확인**.
+- 범위 밖: 이번 45분 실패에서 'Max가 정말 안 붙었는지' 원인은 조사하지 않음(PC 기록 ai-last.json 확인 필요).
+- Philosophy fit: 사람이 쓸 매체를 직접 정할 수 있게 넓힘(기본은 Claude가 고름 그대로) · 못 쓰는 앱을 숨기지 않고 긴 기다림 전에 정직하게 알림. 줄인 것 없음.
 ## LIVE-BUILD-01 — 짓는 과정이 앱 위에 바로 뜨기 (11-21 아침 · `claude/live-build`, ui-r5 위)
 - 사용자 09:17 "만드는 도중에 계속 뭔가 조작을 하면은 내 프로그램 위에서 뭔가 생기고" · 09:20 "둘 다 하는 걸로 하자". 결정 절: DECISIONS_CURRENT 같은 이름.
 - 파일: `app/src/app/ai-live-work.ts`(바로 넣기 답·최종 답 확인·지금 판 검사) · `ai-first-scene.ts` placeFirstScene · `blend-client.ts` refresh·idle·nextGen · 데스크톱 `app-work-main.cjs`(cw:app-work-ask/answer) · `ai-mcp.cjs` app_ 도구 · `cli-run.cjs` DEEP_NOTE(조금씩 바로 · 시간 예산) · `connections.cjs` DEEP_SCHEMA(빈 단계 허용).

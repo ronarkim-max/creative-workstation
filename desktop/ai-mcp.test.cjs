@@ -221,3 +221,33 @@ test('AUTO-OPEN-01: 이미 붙어 있으면 깨우지 않음', async () => {
   const p = await m.prepare();
   try { assert.deepEqual(woke, []); assert.doesNotMatch(p.note, /Not available right now[^\n]*(TouchDesigner|Max )/); assert.match(p.note, /Not available right now[^\n]*Pure Data/, '이 시험엔 Pd가 없음 — 그것만 알림'); } finally { await p.finish(); }
 });
+
+test('PICK-APPS-01: 사람이 고른 앱만 붙임 — 안 고른 TD·Max는 묻지도 깨우지도 않고, Claude에게 뺐다고 알림', async () => {
+  car = fakeCar(); const hub = fakeHub();
+  const asked = [], woke = [];
+  const m = createAiMcp({ hub, ensure: async (t) => { asked.push(t); return { ok: false, detail: '안 붙음' }; }, wake: async (t) => { woke.push(t); return { ok: false, detail: 'x' }; }, car, node: () => ({ command: process.execPath }) });
+  const p = await m.prepare({ apps: ['blender'] });
+  try {
+    assert.deepEqual(asked, [], 'TD·Max 연결을 묻지 않음');
+    assert.deepEqual(woke, [], 'TD·Max를 켜지 않음');
+    assert.ok(p.tools.some((t) => t.startsWith('blender_')), 'Blender 도구는 붙음');
+    assert.ok(!p.tools.some((t) => /^(td_|max_)/.test(t)));
+    assert.match(p.note, /The person chose which programs to use this time: Blender\./);
+    assert.match(p.note, /chose NOT to use: TouchDesigner, Pure Data, Max/);
+    assert.doesNotMatch(p.note, /Choose the programs yourself/);
+    assert.doesNotMatch(p.note, /Not available right now[^\n]*(TouchDesigner|Max )/, '뺀 앱을 "못 씀"으로 섞지 않음');
+  } finally { await p.finish(); }
+  await assert.rejects(() => m.prepare({ apps: ['blender', 'blender'] }), /apps must be/);
+  await assert.rejects(() => m.prepare({ apps: ['ableton'] }), /apps must be/);
+});
+
+test('PICK-APPS-01: 긴 부름 전 확인(check) — 고른 앱만 · 안 붙은 Max는 그 앱만 깨워 보고 이유를 돌려줌', async () => {
+  car = fakeCar(); const hub = fakeHub();
+  const woke = [];
+  const m = createAiMcp({ hub, ensure: async (t) => (t === 'td' ? { ok: true } : { ok: false, detail: 'Max 안 붙음' }), wake: async (t) => { woke.push(t); return { ok: false, detail: 'Max 다리 패치가 안 열렸어요' }; }, car, node: () => ({ command: process.execPath }) });
+  const r = await m.check(['td', 'max']);
+  assert.deepEqual(Object.keys(r).sort(), ['max', 'td']);
+  assert.equal(r.td.ok, true);
+  assert.deepEqual(r.max, { ok: false, why: 'Max 다리 패치가 안 열렸어요' });
+  assert.deepEqual(woke, ['max']);
+});

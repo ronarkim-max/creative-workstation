@@ -5,6 +5,7 @@
 import { useState } from 'react'
 import { testScenesOn } from './test-scenes.ts'
 import { attachments, KIND_LABEL, useAttachments } from './ai-attach.ts'
+import { AppsPick } from './ai-apps.tsx'
 
 /** AI-ATTACH-01: '만들게 하기'에 붙이는 파일(사진·영상·소리·.blend·패치·프로젝트) — 사본만 · AI가 보고 지음 */
 function AttachRow() {
@@ -50,6 +51,7 @@ export function StartCard({ blank = false, candidate, workName, parts, onRandom,
   const aiNew = onAINew && <form className="start-ai" onSubmit={(e) => { e.preventDefault(); if (ask.trim()) onAINew(ask.trim()) }}>
     <label>{aiName ?? 'AI'}에게 맡기기<textarea aria-label="AI에게 만들게 할 작품" rows={2} value={ask} placeholder="예: 바람에 흩날리는 입자들이 모일수록 3D 표면이 떨리고 소리가 낮아지는 작품" onChange={(e) => setAsk(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (ask.trim()) onAINew(ask.trim()) } }} /></label>
     <AttachRow />
+    <AppsPick />
     <button type="submit" className="primary" disabled={!ask.trim()}>만들게 하기</button>
     <p className="muted start-hint" title="빈 작품에서 노드·연결·식을 직접 지어요 — 앱이 먼저 돌려 보고 화면에 띄워요(실행 취소 가능). 모든 결과는 그 구조에서 나와요.">노드·연결·식을 직접 지어요 · Undo 가능</p>
   </form>

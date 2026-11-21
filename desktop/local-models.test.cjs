@@ -133,3 +133,19 @@ test('AI-CHAT-01: 대화(chat)는 답 글(reply) 칸이 있고 바꿀 것이 없
     assert.deepEqual(log.args, ['-p', '--output-format', 'text', '--permission-mode', 'plan']); // 대화는 보통 부름과 같은 권한(깊게·첨부 아님)
   } finally { srv.close(); await c.setLocalModel({ model: 'qwen3:4b-instruct' }).catch(() => undefined); }
 });
+
+test('PICK-APPS-01: 사람이 고른 앱(apps)이 MCP 준비까지 그대로 감 · 안 고르면 예전처럼(알아서) · 틀린 값 거절 · 빠른 확인 다리', async () => {
+  const srv = http.createServer((req, res) => { res.end(JSON.stringify({ models: [] })) });
+  await new Promise((r) => srv.listen(11434, '127.0.0.1', r));
+  const seen = [];
+  c.setAiMcp({ prepare: async (o) => { seen.push(o); return { used: false, why: 'x', finish: async () => null }; }, last: () => null, check: async (apps) => ({ td: { ok: apps.includes('td'), why: '' } }), undoLast: async () => ({ ok: false }) });
+  try {
+    await c.setLocalModel({ model: 'cli:claude' });
+    await assert.rejects(c.askLocalAIPlan({ instruction: 'x', graph: {}, feedback: null, apps: ['ableton'] }), /apps must be/);
+    await c.askLocalAIPlan({ instruction: 'x', graph: { nodes: [] }, feedback: null, apps: ['max', 'td'] });
+    await c.askLocalAIPlan({ instruction: 'y', graph: { nodes: [] }, feedback: null });
+    assert.deepEqual(seen, [{ apps: ['td', 'max'] }, {}]);
+    assert.deepEqual(await c.aiAppsCheck(['td']), { status: 'checked', apps: { td: { ok: true, why: '' } } });
+    await assert.rejects(c.aiAppsCheck(['x']), /apps must be/);
+  } finally { c.setAiMcp(null); srv.close(); await c.setLocalModel({ model: 'qwen3:4b-instruct' }).catch(() => undefined); }
+});

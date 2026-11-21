@@ -28,7 +28,8 @@ import { aiRuns, attemptRows, type AIBoundary } from '../loop/ai-run-log.ts'
 import { AIPlanCard, AIRunLog } from './ai-plan-card.tsx'
 import { appNotice } from './app-notice.ts'
 import { aiName, ga, setAIModel, useAIName } from './ai-name.ts'
-import { aiBuild } from './ai-build-progress.ts' // AI-BUILD-SHOW-01: 첫 짓기 진행·멈추기·바로 띄우기
+import { aiBuild } from './ai-build-progress.ts'
+import { appsField, precheckApps, type AppKey } from './ai-apps.tsx' // AI-BUILD-SHOW-01: 첫 짓기 진행·멈추기·바로 띄우기
 import { AIBuildOverlay } from './ai-build-overlay.tsx'
 import { buildAILabel, firstBuildApply } from './ai-first-build.ts'
 import { firstBuildGraph, intentInstruction } from '../loop/ai-intent.ts'
@@ -88,7 +89,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     setContext(null); onCloseAI?.()
   }
   const currentInstruction = context ? contextInstruction : instruction
-  // PK-12: AI가 볼 증거(고른 소리·그림·최근 소리) — 사람에게 같은 것을 보이고, 보내지 않게 끌 수 있음(이 컴퓨터 안에서만 기억 안 함)
+  // PK-12: AI가 볼 증거(고른 소리·그림·최근 소리) — 사람에게도 보이고, 끌 수 있음
   useSyncExternalStore(aiEvidence.subscribe, aiEvidence.getVersion)
   const [sendEvidence, setSendEvidence] = useState(true)
   const who = useAIName()
@@ -139,7 +140,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     const bridge = window.creativeConnections, text = override ?? (context ? contextInstruction : instruction)
     if (!bridge?.askLocalAIPlan || aiBusy || busyRef.current || pending || !text.trim()) return
     busyRef.current = true
-    // AI-BUILD-SHOW-01(사용자 11-18 21:58): 시작 화면 첫 짓기 — 보는 화면 한가운데 진행 · 멈추기 · 검사 통과한 답은 바로 띄움(그 밖의 제안은 지금처럼 검토)
+    // AI-BUILD-SHOW-01(사용자 11-18 21:58): 첫 짓기 — 화면 한가운데 진행 · 멈추기 · 검사 통과한 답은 바로 띄움
     let stopped = false, lastOk: Extract<PlanOutcome, { ok: true }> | null = null, tries = 0
     const t1 = Date.now()
     if (first) {
@@ -161,10 +162,11 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
       const att = first ? attachments.forBuild() : []
       if (first && att.length) { aiBuild.step({ phase: 'attach' }); await attachments.settle() }
       // LIVE-BUILD-01(사용자 11-21 09:20 "둘 다"): 장면을 먼저 작품에 넣고(결과 화면에 · 끊겨도 남음) 짓는 동안 AI가 앱 노드를 바로 넣게(app_apply_steps) — 검사는 늘 지금 판에
-      if (first) { const fs = await ensureFirstScene(); aiBuild.setScene(fs.text); endLive = beginLiveWork(store, placeFirstScene(store)); aiBuild.step({ phase: 'asking' }) }
+      let ap: { apps?: AppKey[] } | null = {} // PICK-APPS-01(ai-apps.tsx)
+      if (first) { const fs = await ensureFirstScene(); aiBuild.setScene(fs.text); ap = await precheckApps(bridge); if (!ap) { stopped = true; throw new Error('AI 부르기를 사람이 멈췄어요') } endLive = beginLiveWork(store, placeFirstScene(store)); aiBuild.step({ phase: 'asking' }) }
       const mk = (b: typeof base) => buildRequest(b, evidence, worldNow(), webglCompiler(), focus, first ? xReadyNow() : undefined, first?.request)
       const lv = first ? liveFirstRequest(store, mk, (rows) => aiBuild.setRows(rows)) : null, req = lv ? lv.first : mk(base), fitNote = fitLine(req.fit)
-      // AI-INTENT-01(사용자 11-18 22:57): 첫 짓기 — 요청 부분 → 노드 대응표를 받아 돌려 보고 확인(MOCK-REMOVE-01: 시연용 종류는 목록에서 없어짐)
+      // AI-INTENT-01(사용자 11-18 22:57): 첫 짓기 — 요청 부분 → 노드 대응표를 돌려 보고 확인
       const graph = first ? firstBuildGraph(req.graph) : req.graph, ask = first ? `${text}\n${intentInstruction()}${req.must ? `\n${req.must}` : ''}${att.length ? `\n${attachments.line()}` : ''}` : text
       const parse = lv ? lv.parse : req.parse, observe = lv ? lv.observe : req.observe
       if (fitNote) evidenceNote += `\n(${fitNote})`
@@ -174,8 +176,8 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
         if (stopped) throw new Error('AI 부르기를 사람이 멈췄어요')
         tries++; if (first) aiBuild.step({ attempt: tries, phase: feedback ? 'repairing' : 'asking' })
         // AI-DEEP-01(사용자 11-20 23:03 "깊게 생각해가지고"): 첫 짓기는 가장 깊은 생각·긴 시간(데스크톱 cli-run.cjs)
-        const a = await bridge.askLocalAIPlan!({ instruction: ask, graph: lv ? firstBuildGraph(lv.graph()) : graph, feedback, ...(retryWith ? { retryWith } : {}), ...(first ? { deep: true as const } : {}), ...(att.length ? { attachments: att } : {}) }); model = a.model; boundary = a.boundary ?? null
-        if (lv) lv.noteMcp((await bridge.aiMcpLast?.().catch(() => null))?.writes) // AI-XBUILD-MUST-01: MCP로 실제로 지은 앱은 짓기 단계 없이도 됨
+        const a = await bridge.askLocalAIPlan!({ instruction: ask, graph: lv ? firstBuildGraph(lv.graph()) : graph, feedback, ...(retryWith ? { retryWith } : {}), ...(first ? { deep: true as const } : {}), ...(att.length ? { attachments: att } : {}), ...ap }); model = a.model; boundary = a.boundary ?? null
+        if (lv) lv.noteMcp((await bridge.aiMcpLast?.().catch(() => null))?.writes) // AI-XBUILD-MUST-01
         if (first) aiBuild.step({ ai: buildAILabel(a.model), phase: 'checking' })
         if (stopped) throw new Error('AI 부르기를 사람이 멈췄어요')
         return a.content
@@ -212,7 +214,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
       const req = buildRequest(base, null, worldNow(), webglCompiler(), selectedId ? [selectedId] : [])
       const ask = chatInstruction(history, text)
       let model: string | null = null, boundary: AIBoundary | null = null
-      const call = async (feedback: string | null) => { const a = await bridge.askLocalAIPlan!({ instruction: ask, graph: req.graph, feedback, chat: true }); model = a.model; boundary = a.boundary ?? null; return a.content }
+      const call = async (feedback: string | null) => { const a = await bridge.askLocalAIPlan!({ instruction: ask, graph: req.graph, feedback, chat: true, ...appsField() }); model = a.model; boundary = a.boundary ?? null; return a.content }
       const firstRaw = await call(null)
       const said = readChatAnswer(firstRaw)
       if (!said) { aiChat.patch(wait, { role: 'note', text: '답 모양이 틀려서 못 읽었어요 — 한 번 더 말해 주세요', pending: false }); return }

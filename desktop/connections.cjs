@@ -133,9 +133,9 @@ function subscriptionOnlyEnv(env) {
 }
 // AI-MCP-01(사용자 11-18 23:06 "항상 MCP를 사용하게 해"): Claude 부름마다 MCP를 붙인다 — 준비·기록·되돌리기는 ai-mcp-cli.cjs
 const aiMcpCli = require('./ai-mcp-cli.cjs');
-const { setAiMcp, aiMcpLast, aiMcpUndo, noArgs } = aiMcpCli;
+const { setAiMcp, aiMcpLast, aiMcpUndo, aiAppsCheck, noArgs } = aiMcpCli;
 async function runCli(id, body, opts) {
-  const mcp = await aiMcpCli.prepareFor(id);
+  const mcp = await aiMcpCli.prepareFor(id, opts);
   try { return await runCliOnce(id, body, mcp && mcp.used ? mcp : null, opts); }
   finally { if (mcp) { try { await mcp.finish(); } catch { /* 기록만 못 남김 */ } } }
 }
@@ -286,7 +286,7 @@ const setAttachStore = (a) => { attachStore = a; };
 async function askLocalAIPlan(input) {
   if (planBusy || aiBusy) throw new Error('A local AI request is already running');
   // CW-707: 사람이 한 번 고른 구독 CLI로만 다시 시도(자동 아님 · 고른 모델은 그대로)
-  const { retryWith, deep, attachments, chat, ...rest } = isPlainObject(input) ? input : {};
+  const { retryWith, deep, attachments, chat, apps: picked, ...rest } = isPlainObject(input) ? input : {};
   if (chat !== undefined && chat !== true) throw new TypeError('chat must be true or absent');
   if (retryWith !== undefined && retryWith !== 'cli:claude' && retryWith !== 'cli:codex') throw new RangeError('retryWith must be cli:claude or cli:codex');
   if (deep !== undefined && deep !== true) throw new TypeError('deep must be true or absent');
@@ -296,6 +296,7 @@ async function askLocalAIPlan(input) {
   const feedback = input.feedback === null ? null : boundedString(input.feedback, deep ? 40000 : 4000, 'feedback');
   if (attachments !== undefined && !attachStore) throw new Error('이 실행본은 첨부를 못 받아요');
   const attach = attachments === undefined ? null : attachStore.forCall(attachments);
+  const apps = require('./ai-apps.cjs').normalizeApps(picked); // PICK-APPS-01
   const graph = JSON.stringify(input.graph);
   if (graph.length > 60000) throw new RangeError('graph description is too large');
   planBusy = true;
@@ -308,7 +309,7 @@ async function askLocalAIPlan(input) {
         { role: 'system', content: PLAN_SYSTEM_PROMPT },
         { role: 'user', content: JSON.stringify({ instruction, graph: input.graph, ...(feedback ? { problemsWithYourLastAnswer: feedback } : {}) }) },
       ],
-    }, deep || attach ? { deep: !!deep, attach } : undefined);
+    }, deep || attach || apps ? { deep: !!deep, attach, ...(apps ? { apps } : {}) } : undefined);
     const content = isPlainObject(reply) && isPlainObject(reply.message) ? reply.message.content : undefined;
     if (typeof content !== 'string') throw new Error('Local AI reply has no message content');
     return { model, content, boundary: aiBoundary(model) };
@@ -426,7 +427,7 @@ module.exports = {
   hubRequest, mcpEnsure, mcpBuild, mcpUndo, mcpBuildAI, mcpUndoAI, mcpReady, mcpStatus, tdAuth, setTdAuthStore, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze, maxBridgeWrites,
   localModels, cliModels, setLocalModel, extractJson, CLI_MODELS,
   startAbleton, stopAbleton, abletonSet, abletonLiveWrites, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, maxNewPatch, setMaxOpener, maxRulePatch, ABLETON_PORT, MAX_BRIDGE_PORT,
-  askLocalAI, askLocalAIRoutes, askLocalAIPlan, setAttachStore, cancelLocalAI, STOPPED_TEXT, setAiMcp, aiMcpLast, aiMcpUndo, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
+  askLocalAI, askLocalAIRoutes, askLocalAIPlan, setAttachStore, cancelLocalAI, STOPPED_TEXT, setAiMcp, aiMcpLast, aiMcpUndo, aiAppsCheck, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
   startTdPicture, stopTdPicture, tdWatch, tdView, tdPick, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, appToTd, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd, FrameParser, PICTURE, validateTdStructure,
   setLinkToken, checkHello, makePictureServer,

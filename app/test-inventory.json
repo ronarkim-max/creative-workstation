@@ -3235,6 +3235,18 @@
   "unit tools/win-verdict.test.ts › WIN-KIT-01 win-verdict PK-05·CW-906·PK-19: 닿을 수 없는 조작·배율 어긋남은 FAIL · 화면이 하나면 듀얼은 남음",
   "unit tools/win-verdict.test.ts › WIN-KIT-01 win-verdict readWinOut: 시험 기록 jsonl의 note와 키트 json(BOM 포함)을 읽음",
   "unit tools/win-verdict.test.ts › WIN-KIT-01 win-verdict 기록이 다 있고 사람 확인도 통과면 PASS · 사람 칸이 비면 NEEDS-MANUAL",
-  "unit tools/win-verdict.test.ts › WIN-KIT-01 win-verdict 기록이 없으면 모두 NO-DATA — PASS라 하지 않음"
+  "unit tools/win-verdict.test.ts › WIN-KIT-01 win-verdict 기록이 없으면 모두 NO-DATA — PASS라 하지 않음",
+  "node normalizeApps: undefined = 알아서 · 정해진 순서로 · 겹침·모르는 이름·배열 아님은 거절 · 빈 목록 = 앱 안만",
+  "node checkApps: Blender 장면 없음 · Pd 없음 · 고르지 않은 앱은 묻지 않음",
+  "node appsNote: 고른 것 · 뺀 것을 그대로 · 바깥 앱 없음도 말함",
+  "node PICK-APPS-01: 사람이 고른 앱만 붙임 — 안 고른 TD·Max는 묻지도 깨우지도 않고, Claude에게 뺐다고 알림",
+  "node PICK-APPS-01: 긴 부름 전 확인(check) — 고른 앱만 · 안 붙은 Max는 그 앱만 깨워 보고 이유를 돌려줌",
+  "node PICK-APPS-01: 사람이 고른 앱(apps)이 MCP 준비까지 그대로 감 · 안 고르면 예전처럼(알아서) · 틀린 값 거절 · 빠른 확인 다리",
+  "unit src/app/ai-apps.test.tsx › PICK-APPS-01 쓸 프로그램 고르기 기본은 \"Claude가 알아서\"(요청에 apps를 싣지 않음) · 끄면 고른 것만 · 이 창에 기억",
+  "unit src/app/ai-apps.test.tsx › PICK-APPS-01 쓸 프로그램 고르기 알아서면 확인하지 않음 · 고른 앱이 다 붙으면 묻지 않고 그대로",
+  "unit src/app/ai-apps.test.tsx › PICK-APPS-01 쓸 프로그램 고르기 고른 Max가 안 붙으면 긴 부름 전에 카드에서 이유와 함께 묻고 → \"빼고 계속\"이면 Max만 빼고 · \"멈추기\"면 null",
+  "unit src/app/ai-apps.test.tsx › PICK-APPS-01 쓸 프로그램 고르기 묻는 동안 짓기 카드의 멈추기를 눌러도 null(기다리지 않음)",
+  "e2e ai-pick-apps.spec.ts › PICK-APPS-01 고른 Max가 안 붙으면 긴 부름 전에 카드에서 묻고 → 빼고 계속 = Max 뺀 목록으로 부름 · 기본(알아서)은 apps 없이",
+  "e2e ai-pick-apps.spec.ts › PICK-APPS-01 묻는 카드에서 멈추기 → 부르지 않음 · 알아서로 되돌리면 apps 없이 부름(Claude가 고름)"
  ]
 }

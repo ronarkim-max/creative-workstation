@@ -25,6 +25,7 @@ const net = require('node:net');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const { maxArgs } = require('./mcp-ai-build.cjs');
+const { OFF_WHY, normalizeApps, chosen, checkApps, appsNote } = require('./ai-apps.cjs');
 
 const PROXY = path.join(__dirname, 'ai-mcp-proxy.cjs');
 const BLENDER_MCP_PORT = 9876;
@@ -161,10 +162,11 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
   let last = null; // 마지막 부름의 기록(화면·되돌리기)
   let current = null; // 지금(또는 마지막) 부름 — 시험이 도구를 바로 부를 때(_run)
 
-  async function servers() {
+  async function servers(apps) {
     const out = {};
-    // blender — 앱 안 Blender: 열린 장면이 있어야
-    if (car) {
+    // blender — 앱 안 Blender: 열린 장면이 있어야 · PICK-APPS-01: 사람이 뺀 앱은 묻지도 켜지도 않음
+    if (!chosen(apps, 'blender')) out.blender = { ok: false, why: OFF_WHY, off: true };
+    else if (car) {
       const st = car.status();
       if (st.kind === 'none' || st.state === 'missing') out.blender = { ok: false, why: '앱 안 Blender가 없어요' };
       else if (!st.opened) out.blender = { ok: false, why: '앱 안 Blender에 열린 3D 장면이 없어요(3D 장면을 먼저 열면 AI가 그 장면을 읽고 고쳐요)' };
@@ -180,7 +182,8 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
       }
     } else out.blender = { ok: false, why: '앱 안 Blender 관리자가 없어요' };
     // pd — 앱 안 Pure Data: 화면이 Pd 트랙을 정함(없으면 AI용 Pd 트랙을 하나 만듦 — 실행 취소 한 칸)
-    if (pd) {
+    if (!chosen(apps, 'pd')) out.pd = { ok: false, why: OFF_WHY, off: true };
+    else if (pd) {
       const m = await pd.ask({ op: 'mark' }).catch((e) => ({ ok: false, error: e.message }));
       if (!m || !m.ok) out.pd = { ok: false, why: `앱 안 Pd를 못 정했어요(${String((m && m.error) || '화면 답 없음').slice(0, 120)})` };
       else {
@@ -206,6 +209,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
       out.app = r && r.ok ? { ok: true, text: r.text } : { ok: false, why: String((r && r.error) || '앱이 지금 짓는 중이 아니에요').slice(0, 200) };
     } else out.app = { ok: false, why: '앱 작품 다리가 없어요' };
     for (const t of ['td', 'max']) {
+      if (!chosen(apps, t)) { out[t] = { ok: false, why: OFF_WHY, off: true }; continue; }
       if (!hub || !ensure) { out[t] = { ok: false, why: 'MCP 허브가 없어요' }; continue; }
       let e = await ensure(t).catch((x) => ({ ok: false, detail: x.message }));
       // AUTO-OPEN-01: 안 붙어 있으면 그 앱을 켜고 잠깐 기다린 뒤 다시(설치 안 됨·설정 꺼짐이면 이유만)
@@ -245,9 +249,10 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
   }
 
   /** 한 부름 시작: 다리 서버 + MCP 설정 파일. 쓸 MCP가 없으면 { used: false, why } */
-  async function prepare() {
+  async function prepare({ apps } = {}) {
     const started = now();
-    const av = await servers();
+    apps = normalizeApps(apps);
+    const av = await servers(apps);
     const tools = toolList(av);
     const run = { started, servers: av, calls: [], writes: { blender: [], max: [], td: [], pd: [], app: [] }, done: false };
     current = run;
@@ -269,12 +274,12 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     const names = tools.map((t) => `mcp__cw__${t.name}`);
     return {
       used: true, config: cfg, allowed: names, tools: tools.map((t) => t.name),
-      note: noteFor(av),
+      note: noteFor(av, apps),
       finish: () => finish(run),
     };
   }
 
-  function noteFor(av) {
+  function noteFor(av, picked) {
     const l = [];
     if (av.app?.ok) l.push('- Renat Table itself (the work in the app): app_read_work, app_apply_steps({steps}) — same step language as the final JSON. Build the app nodes PIECE BY PIECE with app_apply_steps (a few steps per call) so the person sees each part appear while you work; a rejected call changes nothing and tells you why — fix and call again. Nodes you put in this way are already in the work: the final JSON then holds only what is left (it may have "steps": []), and its "intent" may name those nodes by their real ids (from the tool answers or app_read_work).');
     if (av.blender?.ok) l.push(`- Blender (the app's own Blender, scene ${av.blender.scene}): blender_get_scene_info, blender_get_object_info, blender_execute_code`);
@@ -282,8 +287,8 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     if (av.max?.ok) l.push('- Max: max_* tools (our own patch; new objects need varname starting cwai_)');
     if (av.pd?.ok) l.push(`- Pure Data (inside the app, a Pd track's canvas with ${av.pd.objects} object(s) now — new objects get ids from ${av.pd.objects}): call pd_init first, pd_read_canvas to see it, pd_create_object/pd_connect/pd_send_message … to build. Sound goes out through [dac~]; the sequencer sends [r cw_pitch] [r cw_vel] [r cw_gate]; values for other programs go out through [s cw_out_<name>]`);
     // AUTO-OPEN-01(사용자 11-21 09:24 "명령하지 않아도 … 알아서 블렌더, 터치 디자이너, 맥스, 퓨어 데이터 등등을 알아서 사용해서"): 고르기는 Claude 몫 · 지금 못 쓰는 앱은 이유와 함께 정직하게
-    const off = [['blender', 'Blender'], ['td', 'TouchDesigner'], ['max', 'Max'], ['pd', 'Pure Data']].filter(([k]) => av[k] && !av[k].ok).map(([k, n]) => `${n} (${String(av[k].why || '').slice(0, 100)})`);
-    l.push('Choose the programs yourself from what the request needs — the person does not have to name them: 3D scenes/objects/geometry → Blender; realtime or generative visuals → TouchDesigner; sound, synthesis, patching → Max or Pure Data; use several together when the piece spans media.');
+    const off = [['blender', 'Blender'], ['td', 'TouchDesigner'], ['max', 'Max'], ['pd', 'Pure Data']].filter(([k]) => av[k] && !av[k].ok && !av[k].off).map(([k, n]) => `${n} (${String(av[k].why || '').slice(0, 100)})`);
+    if (picked) l.push(appsNote(picked)); else l.push('Choose the programs yourself from what the request needs — the person does not have to name them: 3D scenes/objects/geometry → Blender; realtime or generative visuals → TouchDesigner; sound, synthesis, patching → Max or Pure Data; use several together when the piece spans media.');
     if (off.length) l.push(`Not available right now (do not pretend to build there; say so in summary if the request needed it): ${off.join(' · ')}`);
     return `You have MCP tools (server "cw") that reach the user's real programs. ALWAYS use them: first read what is there, then build what the request asks in those programs, then answer with the JSON. A program the request names must get something built in it (MCP tools or its build step in graph.build) — a send step alone builds nothing.\n${l.join('\n')}\nThe person can undo everything you build there in one step.`;
   }
@@ -458,7 +463,9 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     return { ok: true, detail: out.join(' · ') || '되돌릴 것이 없었어요' };
   }
 
-  return { prepare, undoLast, last: () => last, _call: call, _servers: servers, _run: () => current };
+  /** PICK-APPS-01: 긴 부름 전 빠른 확인(고른 앱만 · 안 붙은 TD·Max는 그 앱만 깨움) */
+  const check = (apps) => checkApps({ car, pd, ensure: hub ? ensure : null, wake }, apps);
+  return { prepare, check, undoLast, last: () => last, _call: call, _servers: servers, _run: () => current };
 }
 
 module.exports = { createAiMcp, tdBuildCode, tdUndoCode, pdDirectFudi, pdMcpArgs, PD_TOOLS, BLENDER_MCP_PORT, PROXY };
