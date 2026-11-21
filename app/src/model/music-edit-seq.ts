@@ -3,7 +3,7 @@
  * 범위 밖 값은 자르고, 없는 트랙·음은 RangeError(화면이 알림으로 보임).
  */
 import { TICKS_PER_BAR, type MusicSection, type MusicTrack } from './music.ts'
-import { CLIP_MAX_LEN, CLIP_MAX_NOTES, CLIP_MIN_LEN, LANE_MAX, LANE_MAX_POINTS, OUTS_MAX, quantizeNotes, type ClipNote, type CvLane, type LaneCurve, type LaneParam, type MidiClip, type SeqKind, type SeqOut } from './music-seqtypes.ts'
+import { CLIP_MAX_LEN, CLIP_MAX_NOTES, CLIP_MIN_LEN, LANE_ARR_MAX_LEN, LANE_MAX, LANE_MAX_POINTS, OUTS_MAX, quantizeNotes, type ClipNote, type CvLane, type LaneCurve, type LaneParam, type MidiClip, type SeqKind, type SeqOut } from './music-seqtypes.ts'
 
 type NewId = (p: string) => string
 const clampI = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(v)))
@@ -94,10 +94,26 @@ export function updateLane(m: MusicSection, trackId: string, laneId: string, pat
     if (l.id !== laneId) return l
     const { param, ...rest } = patch
     let next: CvLane = { ...l, ...rest }
-    if (patch.length !== undefined) { const L = clampI(patch.length, CLIP_MIN_LEN, CLIP_MAX_LEN); next = { ...next, length: L, points: next.points.filter((p) => p.tick < L) } }
+    if (patch.length !== undefined) { const L = clampI(patch.length, CLIP_MIN_LEN, next.span === 'arr' ? LANE_ARR_MAX_LEN : CLIP_MAX_LEN); next = { ...next, length: L, points: next.points.filter((p) => p.tick < L) } }
     if (param === null) { const { param: _p, ...np } = next; next = np } else if (param) next = { ...next, param }
     return next
   }) }))
+}
+/**
+ * ARRANGE-2 레인을 편곡 길이로/되풀이로: 편곡 길이(span 'arr')면 점이 시간줄 틱에 놓이고 되풀이하지 않음 — length = 보이는 길이(편곡 끝 이상으로).
+ * 되풀이로 되돌릴 때 64마디를 넘는 점은 빠짐(돌려준 dropped).
+ */
+export function setLaneSpan(m: MusicSection, trackId: string, laneId: string, arr: boolean, length: number): { music: MusicSection; dropped: number } {
+  let dropped = 0
+  const music = mapTrack(m, trackId, (t) => ({ ...t, lanes: (t.lanes ?? []).map((l) => {
+    if (l.id !== laneId) return l
+    const { span: _s, ...bare } = l
+    if (arr) return { ...bare, span: 'arr' as const, length: clampI(Math.max(length, l.length), CLIP_MIN_LEN, LANE_ARR_MAX_LEN) }
+    const L = clampI(Math.min(l.length, CLIP_MAX_LEN), CLIP_MIN_LEN, CLIP_MAX_LEN), points = l.points.filter((p) => p.tick < L)
+    dropped = l.points.length - points.length
+    return { ...bare, length: L, points }
+  }) }))
+  return { music, dropped }
 }
 /** 점 넣기(같은 틱이면 바꿈) */
 export function setLanePoint(m: MusicSection, trackId: string, laneId: string, tick: number, value: number, curve: LaneCurve = 'linear'): MusicSection {

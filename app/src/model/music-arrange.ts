@@ -122,6 +122,64 @@ const withClip = (music: MusicSection, trackId: string, clipId: string, f: (c: A
 export const moveClip = (music: MusicSection, trackId: string, clipId: string, start: number, newId: NewId): MusicSection => withClip(music, trackId, clipId, (c) => ({ ...c, start: snapInt(start) }), newId)
 /** 길이(오른쪽 끝) */
 export const resizeClip = (music: MusicSection, trackId: string, clipId: string, length: number, newId: NewId): MusicSection => withClip(music, trackId, clipId, (c) => ({ ...c, length: Math.max(ARR_MIN_LEN, snapInt(length)) }), newId)
+/**
+ * ARRANGE-2 왼쪽 끝 자르기/늘이기: 끝은 그대로 두고 시작만 옮김 — 내용은 시간줄에 붙어 있음(from이 같이 움직여 남은 부분의 소리가 그대로).
+ * 왼쪽으로 늘이면: 되풀이 클립은 내용을 거꾸로 감아 채우고(from을 내용 길이로 접음), 한 번짜리는 내용의 처음(from 0)까지만.
+ */
+export const trimClipLeft = (music: MusicSection, trackId: string, clipId: string, start: number, newId: NewId): MusicSection => withClip(music, trackId, clipId, (c, t) => {
+  const end = clipEnd(c), from0 = c.from ?? 0, L = contentTicks(t, c)
+  let s = Math.min(snapInt(start), end - ARR_MIN_LEN)
+  if (!c.loop) s = Math.max(s, c.start - from0)
+  s = Math.max(0, s)
+  let from = from0 + (s - c.start)
+  if (from < 0) from = L > 0 ? ((from % L) + L) % L : 0
+  const { from: _f, ...bare } = c
+  return { ...bare, start: s, length: end - s, ...(from > 0 ? { from } : {}) }
+}, newId)
+/** 스텝 락은 그 트랙의 모듈을 가리킴 — 다른 트랙으로 가면 뜻이 없어 뺌(뺀 수를 돌려줌) */
+const dropLocks = (s: ArrSteps): { steps: ArrSteps; dropped: number } => { let dropped = 0; return { steps: { ...s, steps: s.steps.map((x) => { if (!x.locks?.length && !x.lockOnly) return x; dropped += x.locks?.length ?? 0; const { locks: _l, lockOnly: _o, ...rest } = x; return rest }) }, dropped } }
+/**
+ * ARRANGE-2 트랙 사이 옮기기: 클립이 내용을 갖고 다른 트랙으로(연결 클립은 원래 트랙 기본 패턴의 사본을 갖고 감 — 소리 나는 음이 바뀌지 않게).
+ * 받는 트랙이 편곡 전이면 그 트랙의 편곡을 시작(끝없는 되풀이 → 편곡 끝까지의 연결 클립)한 뒤 놓는다.
+ */
+export function moveClipToTrackReport(music: MusicSection, fromTrack: string, clipId: string, toTrack: string, start: number, newId: NewId): { music: MusicSection; locksDropped: number; startedArrange: boolean } {
+  if (fromTrack === toTrack) return { music: moveClip(music, fromTrack, clipId, start, newId), locksDropped: 0, startedArrange: false }
+  const src = music.tracks.find((t) => t.id === fromTrack), dst = music.tracks.find((t) => t.id === toTrack)
+  if (!src) throw new Error(`없는 트랙: ${fromTrack}`)
+  if (!dst) throw new Error(`없는 트랙: ${toTrack}`)
+  const c0 = src.arr?.find((x) => x.id === clipId)
+  if (!c0) throw new Error(`없는 클립: ${clipId}`)
+  const own = unlinkClip(music, fromTrack, clipId, newId).tracks.find((t) => t.id === fromTrack)!.arr!.find((x) => x.id === clipId)!
+  let locksDropped = 0
+  let c: ArrClip = { ...own, start: snapInt(start) }
+  if (c.steps) { const r = dropLocks(c.steps); c = { ...c, steps: r.steps }; locksDropped = r.dropped }
+  const startedArrange = dst.arr === undefined
+  // 받는 트랙이 편곡 전이면: 그 트랙의 끝없는 되풀이를 편곡 끝까지의 연결 클립으로 남긴 뒤 놓음(받는 트랙이 갑자기 조용해지지 않게)
+  const span = Math.max(arrangementEnd(music) ?? 0, clipEnd(c))
+  const m = { ...music, tracks: music.tracks.map((t) => (t.id === fromTrack ? { ...t, arr: t.arr!.filter((x) => x.id !== clipId) } : t.id === toTrack ? place(t.arr === undefined ? { ...t, arr: [{ id: newId('c'), start: 0, length: span, loop: true }] } : t, c, newId) : t)) }
+  return { music: m, locksDropped, startedArrange }
+}
+export const moveClipToTrack = (music: MusicSection, fromTrack: string, clipId: string, toTrack: string, start: number, newId: NewId): MusicSection => moveClipToTrackReport(music, fromTrack, clipId, toTrack, start, newId).music
+/** ARRANGE-2 여러 클립을 같은 만큼 옮김(0 아래로는 안 감 — 가장 앞 클립이 0에 닿는 만큼만) · 자기들끼리는 자리를 지킴 */
+export function moveClips(music: MusicSection, items: readonly ClipRef[], delta: number, newId: NewId): MusicSection {
+  const found = items.map((i) => music.tracks.find((t) => t.id === i.track)?.arr?.find((c) => c.id === i.clip)).filter((c): c is ArrClip => !!c)
+  if (!found.length) return music
+  const d = Math.max(Math.round(delta), -Math.min(...found.map((c) => c.start)))
+  if (d === 0) return music
+  const ids = new Set(found.map((c) => c.id))
+  return { ...music, tracks: music.tracks.map((t) => {
+    if (!t.arr?.some((c) => ids.has(c.id))) return t
+    const moving = t.arr.filter((c) => ids.has(c.id)).map((c) => ({ ...c, start: c.start + d }))
+    let rest = t.arr.filter((c) => !ids.has(c.id))
+    for (const c of moving) rest = carve(rest, c.start, clipEnd(c), newId)
+    return { ...t, arr: sorted([...rest, ...moving]) }
+  }) }
+}
+export function removeClips(music: MusicSection, items: readonly ClipRef[]): MusicSection {
+  const ids = new Set(items.map((i) => i.clip))
+  return { ...music, tracks: music.tracks.map((t) => (t.arr?.some((c) => ids.has(c.id)) ? { ...t, arr: t.arr.filter((c) => !ids.has(c.id)) } : t)) }
+}
+export interface ClipRef { track: string; clip: string }
 export const setClipLoop = (music: MusicSection, trackId: string, clipId: string, loop: boolean, newId: NewId): MusicSection => withClip(music, trackId, clipId, (c) => ({ ...c, loop }), newId)
 export const removeClip = (music: MusicSection, trackId: string, clipId: string, newId: NewId): MusicSection => withClip(music, trackId, clipId, () => null, newId)
 /** 복제: at(없으면 바로 뒤)에 내용 사본(새 ID — 따로 고칠 수 있음. 연결 클립의 복제는 연결 클립) */

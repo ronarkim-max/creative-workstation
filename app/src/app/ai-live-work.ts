@@ -17,6 +17,8 @@ import type { NodeId } from '../model/types.ts'
 import { aiBuild } from './ai-build-progress.ts'
 import { blendSync } from './blend-client.ts'
 import { recipeSteps, type RecipeParams } from '../loop/ai-recipes.ts'
+import { applyMusicOps, describeMusic } from '../loop/ai-music-ops.ts'
+import { newMusicId } from './music-shared.ts'
 
 type Ok = Extract<PlanOutcome, { ok: true }>
 export type LiveOutcome = Ok & { live: true }
@@ -50,12 +52,23 @@ const failureText = (o: Extract<PlanOutcome, { ok: false }>) => (o.failures ?? o
   .slice(0, 12).map((f) => `${f.text}${f.fix ? ` (고칠 길: ${f.fix})` : ''}`).join('\n')
 
 /** 데스크톱의 질문 하나에 답함(시험이 바로 부름) */
-export function answerWork(q: { op: 'ready' | 'read' | 'apply' | 'recipe'; steps?: unknown[]; name?: string; params?: RecipeParams }): { ok: boolean; text?: string; error?: string } {
+export function answerWork(q: { op: 'ready' | 'read' | 'apply' | 'recipe' | 'music'; steps?: unknown[]; ops?: unknown[]; name?: string; params?: RecipeParams }): { ok: boolean; text?: string; error?: string } {
   const s = session
   if (!s) return { ok: false, error: '앱이 지금 첫 짓기 중이 아니에요' }
   if (q.op === 'ready') return { ok: true, text: '첫 짓기 중' }
   const now = s.store.getCommittedState()
-  if (q.op === 'read') return { ok: true, text: JSON.stringify(describeGraph(now.document)).slice(0, MAX_READ) }
+  if (q.op === 'read') return { ok: true, text: JSON.stringify({ ...describeGraph(now.document), sequencer: describeMusic(now.document.music) }).slice(0, MAX_READ) }
+  // ARRANGE-2: 시퀀서(편곡)를 바로 지음 — 사람의 편집과 같은 함수 · music.set 한 번 = 실행 취소 한 칸 · 틀리면 아무것도 안 바뀜
+  if (q.op === 'music') {
+    let made: ReturnType<typeof applyMusicOps>
+    try { made = applyMusicOps(now.document.music, q.ops ?? [], newMusicId) } catch (e) { return { ok: false, error: `안 넣었어요(시퀀서 그대로): ${e instanceof Error ? e.message : String(e)}` } }
+    const op: Op = { type: 'music.set', args: { music: made.music } }
+    const r = s.store.dispatch({ id: `ai-music-${Date.now().toString(36)}-${s.calls}`, label: `AI가 짓는 중(시퀀서) · ${made.summary}`, origin: 'ai', ops: [op] })
+    if (!r.ok) return { ok: false, error: `안 넣었어요(시퀀서 그대로): ${r.error.message}` }
+    s.ops.push(op); s.calls++
+    aiBuild.addLive(`시퀀서: ${made.summary}`)
+    return { ok: true, text: `넣었어요(실행 취소 한 칸) · ${made.summary}${Object.keys(made.alias).length ? `\n새 id: ${JSON.stringify(made.alias)}` : ''}\n지금 시퀀서: ${JSON.stringify(describeMusic(made.music)).slice(0, 20000)}` }
+  }
   // SPEED-SLIM-01: 시작 조각 = 이름 → 같은 단계 말(아래 apply와 같은 검사·실행 취소 한 칸)
   if (q.op === 'recipe') { const st = recipeSteps(q.name ?? '', q.params ?? {}); if (!st) return { ok: false, error: `모르는 시작 조각: ${q.name}` }; return answerWork({ op: 'apply', steps: st }) }
   if (!Array.isArray(q.steps) || !q.steps.length) return { ok: false, error: 'steps: 1~64개 배열이 필요해요' }
@@ -95,7 +108,7 @@ export function liveOutcome(raw: string): LiveOutcome | Extract<PlanOutcome, { o
   const made = createProposal(s.start, tx, { readKeys: dry.entry.readKeys, scope: dry.entry.writeKeys })
   if (!made.ok) return { ok: false, problems: [made.error.message], failures: [{ code: 'command-rejected', text: made.error.message }] }
   const n = (t: Op['type']) => s.ops.filter((o) => o.type === t).length
-  return { ok: true, live: true, proposal: made.proposal, ops: s.ops.slice(), blockedEdges: 0, summary: `짓는 동안 바로 넣음(${s.calls}번): 노드 ${n('node.add')}개 · 연결 ${n('edge.connect')}개 · 값 ${n('param.set')}개` }
+  return { ok: true, live: true, proposal: made.proposal, ops: s.ops.slice(), blockedEdges: 0, summary: `짓는 동안 바로 넣음(${s.calls}번): 노드 ${n('node.add')}개 · 연결 ${n('edge.connect')}개 · 값 ${n('param.set')}개${n('music.set') ? ` · 시퀀서 ${n('music.set')}번` : ''}` }
 }
 
 /**

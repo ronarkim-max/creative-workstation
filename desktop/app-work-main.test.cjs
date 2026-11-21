@@ -28,7 +28,7 @@ test('묻기: 화면으로 보내고 같은 번호의 답만 받음 · 늦은·�
 
 test('ai-mcp: 화면이 짓는 중일 때만 app_ 도구가 붙고, 넣기·읽기는 화면으로 · 막히면 이유가 Claude에게 · 기록에 남음', async () => {
   let ready = false; const asked = [];
-  const work = { ask: async (q) => { asked.push(q); if (q.op === 'ready') return ready ? { ok: true, text: '짓는 중' } : { ok: false, error: '앱이 지금 짓는 중이 아니에요' }; if (q.op === 'read') return { ok: true, text: '{"nodes":[]}' }; return q.steps[0].add === 'nope' ? { ok: false, error: '1번째: 모르는 종류 nope' } : { ok: true, text: '넣었어요 · {"$a":"node-1"}' }; } };
+  const work = { ask: async (q) => { asked.push(q); if (q.op === 'ready') return ready ? { ok: true, text: '짓는 중' } : { ok: false, error: '앱이 지금 짓는 중이 아니에요' }; if (q.op === 'read') return { ok: true, text: '{"nodes":[]}' }; if (q.op === 'music') return { ok: true, text: '넣었어요(시퀀서)' }; return q.steps[0].add === 'nope' ? { ok: false, error: '1번째: 모르는 종류 nope' } : { ok: true, text: '넣었어요 · {"$a":"node-1"}' }; } };
   const m = createAiMcp({ work, node: () => ({ command: process.execPath }) });
   let av = await m._servers();
   assert.equal(av.app.ok, false); assert.match(av.app.why, /짓는 중이 아니/);
@@ -43,6 +43,13 @@ test('ai-mcp: 화면이 짓는 중일 때만 app_ 도구가 붙고, 넣기·읽�
   assert.equal((await m._call(run, av, 'app_delete_all', {})).isError, true);
   assert.equal(run.writes.app.length, 1);
   assert.deepEqual(asked.filter((q) => q.op === 'apply').map((q) => q.steps.length), [1, 1]);
+  // ARRANGE-2 app_music: 시퀀서 ops가 화면으로 · 빈 부름은 화면에 묻지 않고 거절 · 기록에 남음
+  const mu = await m._call(run, av, 'app_music', { ops: [{ op: 'track', preset: 'kick', as: 'k' }, { op: 'clip', track: '$k', start: 0, length: 8 }] });
+  assert.equal(mu.isError, false);
+  assert.equal((await m._call(run, av, 'app_music', { ops: [] })).isError, true);
+  assert.equal((await m._call(run, av, 'app_music', {})).isError, true);
+  assert.deepEqual(asked.filter((q) => q.op === 'music').map((q) => q.ops.length), [2]);
+  assert.deepEqual(run.writes.app.at(-1).music, 2); assert.equal(run.writes.app.length, 2);
   const off = { ...av, app: { ok: false, why: 'x' } };
   assert.equal((await m._call(run, off, 'app_apply_steps', { steps: [{ add: 'osc' }] })).isError, true);
 });
@@ -56,7 +63,7 @@ test('Claude에게 주는 안내: app_ 도구가 있으면 조금씩 바로 넣�
     assert.ok(p.tools.includes('app_apply_steps') && p.tools.includes('app_read_work'));
     // SPEED-SLIM-01: 지시문 글이 바뀜("PIECE BY PIECE" → "a few steps per call") — 조금씩 넣으라는 뜻은 그대로 · 시작 조각(app_recipe)을 먼저
     assert.match(p.note, /a few steps per call/); assert.match(p.note, /"steps": \[\]/);
-    assert.ok(p.tools.includes('app_recipe')); assert.match(p.note, /app_recipe\(\{name, law\?, voice\?, picture\?\}\)[^\n]*FIRST/);
+    assert.ok(p.tools.includes('app_recipe')); assert.ok(p.tools.includes('app_music')); assert.match(p.note, /app_music\(\{ops\}\)/); assert.match(p.note, /app_recipe\(\{name, law\?, voice\?, picture\?\}\)[^\n]*FIRST/);
   } finally { await p.finish(); }
 });
 

@@ -39,7 +39,7 @@ function deepNote(ms) {
 }
 const DEEP_NOTE = deepNote(DEEP_TIMEOUT_MS)
 /** SPEED-PAR-01: 다른 부름들이 바깥 프로그램을 동시에 짓는 동안 이 부름은 앱 안만 */
-const PARALLEL_LINE = 'PARALLEL BUILD — other agents are building Blender, TouchDesigner, Pure Data and Max for this same request right now. You build ONLY inside Renat Table (app nodes via app_apply_steps and your JSON steps); do not add blender/td/pd/max steps. Make the app nodes that produce the shared signals (sound = an FM voice on node-result.audio, surface = a 3D form, swarm = particles on node-result.image) so the other programs can follow them. COMMON PULSE: unless the request names a speed, the shared speed is ONE cycle every 2 seconds (0.5 Hz) — drive your law expression with sin(2*pi*0.5*t) or the like so the app moves at the same speed as the other programs.'
+const PARALLEL_LINE = 'PARALLEL BUILD — other agents are building Blender, TouchDesigner, Pure Data and Max for this same request right now. You build ONLY inside Renat Table (app nodes via app_apply_steps and your JSON steps; rhythm/melody/song form via app_music — at 120 bpm one bar = the 2-second common pulse); do not add blender/td/pd/max steps. Make the app nodes that produce the shared signals (sound = an FM voice on node-result.audio, surface = a 3D form, swarm = particles on node-result.image) so the other programs can follow them. COMMON PULSE: unless the request names a speed, the shared speed is ONE cycle every 2 seconds (0.5 Hz) — drive your law expression with sin(2*pi*0.5*t) or the like so the app moves at the same speed as the other programs.'
 
 /** Claude 인자: 지금 인자(ai-mcp-cli.claudeArgs) + deep이면 가장 깊은 생각 + 첨부가 있으면 작업 폴더에 갇힌 읽기 도구 */
 function claudeArgsFor(base, mcp, opts) {
