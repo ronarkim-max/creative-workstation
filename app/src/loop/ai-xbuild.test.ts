@@ -37,7 +37,9 @@ describe('AI-XBUILD-01 짓기 단계', () => {
   it('describeXBuild: 이어지지 않은 앱은 ready:false와 이유(지어내지 않음)', () => {
     const d = describeXBuild({ blender: true, td: false, max: false })
     expect(d.apps.find((a) => a.app === 'td')).toMatchObject({ ready: false }); expect(d.apps.find((a) => a.app === 'blender')!.ready).toBe(true)
-    expect(Object.keys(d.steps)).toEqual(['blender', 'td', 'pd', 'max']) // PD-LITE-01: 앱 안 Pd 단계 더함
+    // SPEED-SLIM-01: 단계 문법은 지을 수 있는 앱 것만(이어지지 않은 TD·Max 예시는 뺌 — 부름을 짧게) · PD-LITE-01: 앱 안 Pd 단계
+    expect(Object.keys(d.steps)).toEqual(['blender', 'pd'])
+    expect(Object.keys(describeXBuild({ blender: true, td: true, max: true }).steps)).toEqual(['blender', 'td', 'pd', 'max'])
     expect(d.apps.find((a) => a.app === 'pd')!.ready).toBe(true)
   })
   it('withXBuild parse: 앱 안 단계는 planWorld 검사 · 이어지지 않은 앱은 짓지 않고 xskipped · 앱 안 단계가 없으면 고쳐 묻기', () => {

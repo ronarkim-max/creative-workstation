@@ -65,7 +65,7 @@ export interface CreativeConnections {
   /** PD-LITE-01: 앱 안 Pd — FUDI 다리(127.0.0.1:3000, AI 부름 동안만)가 받은 문장 · AI MCP가 묻는 것과 그 답(pd-bridge.ts가 처리) */
   onPdFudi?(callback: (batch: { statements: string[]; source: string }) => void): () => void
   /** LIVE-BUILD-01: AI의 MCP 도구(app_read_work·app_apply_steps)가 앱 안 작품에 묻는 것 — 화면이 같은 검사로 넣고 답함 */
-  onAppWorkAsk?(callback: (q: { id: number; op: 'ready' | 'read' | 'apply'; steps?: unknown[] }) => void): () => void
+  onAppWorkAsk?(callback: (q: { id: number; op: 'ready' | 'read' | 'apply' | 'recipe'; steps?: unknown[]; name?: string; params?: { law?: string; voice?: string; picture?: string } }) => void): () => void
   appWorkAnswer?(answer: { id: number; ok: boolean; text?: string; error?: string }): Promise<{ status: 'ok' | 'ignored' }>
   onPdAsk?(callback: (q: { id: number; op: 'mark' | 'graph' | 'revert'; mark?: number }) => void): () => void
   pdAnswer?(answer: { id: number; ok: boolean; error?: string; [k: string]: unknown }): Promise<{ status: 'ok' }>

@@ -5,6 +5,7 @@
 끝나면 이 목록에서 지우고 `STATUS_REGISTRY.md`를 고친다(이야기는 `CURRENT_STATE.md`).
 
 ## 사용자가 할 것
+- [ ] SPEED-SLIM-01(11-21 14:50): app_recipe·요청 줄이기 구현·시험(fake) 끝(`claude/speed-slim`) → 합치기 · PC에서 첫 결과까지 걸린 시간 재기
 - [ ] PHYS-TO-MAX-01 뒤: 실제 Max 9에서 `evidence/PHYS2MAX-20261118/maxpat/*.maxpat`을 열어 gen~ 값이 Max 뜻 모형과 같은지(PC) · 앱 안 내장 Blender 장면에서 바로 "Max로 다시 짓기" 길(화면 — FIX-OR-FEATURE-01로 물을 것) · 사람이 만든 실제 .blend로 재기
 - [ ] ISOLATE-01·COMBINE-01 뒤: 사람이 만든 실제 복잡한 Max·Blender 작품으로 원리 분리 재기 · 잘라 낸 .maxpat을 실제 Max에서 열기(PC) · 형상·필드 노드까지 · "원리 하나만 잘라 내기" 칸 낱말·자리 사용자 확인(ASSUMPTION) · 결합 전용 화면이 필요한지(FIX-OR-FEATURE-01)
 - [ ] MAX-FEEDBACK-01 뒤: 실제 Max에서 같은 패치의 수열을 재서 Max 뜻 모형과 대조(PC) · "되먹임 고리 옮기기" 칸의 자리·낱말·기본 입력/그림 식 사용자 확인(ASSUMPTION) · 내장 Blender 장면으로 바로 들여오기 · Windows 묶인 Blender에서 `gn_feedback_from_spec.py` 한 번 — 근거 `evidence/MAXFB-20261118/`

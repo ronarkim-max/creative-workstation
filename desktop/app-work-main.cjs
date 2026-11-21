@@ -6,8 +6,8 @@
  * 화면은 계획과 같은 단계 말(add·connect·set·disconnect·code)을 같은 검사(planFromAI)로 보고, 통과한 한 번 = 실행 취소 한 칸으로 넣는다.
  * 화면이 지금 짓는 중이 아니면(첫 짓기·대화가 아닐 때) 'ready'에 아니라고 답해 도구가 붙지 않는다.
  */
-const OPS = new Set(['ready', 'read', 'apply']);
-const ASK_MS = Object.freeze({ ready: 5000, read: 15000, apply: 30000 });
+const OPS = new Set(['ready', 'read', 'apply', 'recipe']); // recipe = SPEED-SLIM-01 시작 조각(ai-mcp-app.cjs)
+const ASK_MS = Object.freeze({ ready: 5000, read: 15000, apply: 30000, recipe: 30000 });
 
 function setupAppWork({ ipcMain, window, assertTrustedFrame, channel = 'cw:app-work-ask' }) {
   const send = (x) => { const w = window(); if (w && !w.isDestroyed()) { w.webContents.send(channel, x); return true; } return false; };
@@ -24,11 +24,12 @@ function setupAppWork({ ipcMain, window, assertTrustedFrame, channel = 'cw:app-w
   function ask(q) {
     if (!q || !OPS.has(q.op)) return Promise.reject(new TypeError(`app-work op: ${q && q.op}`));
     if (q.op === 'apply' && (!Array.isArray(q.steps) || !q.steps.length || q.steps.length > 64)) return Promise.reject(new TypeError('steps: 1~64개 배열'));
+    if (q.op === 'recipe' && typeof q.name !== 'string') return Promise.reject(new TypeError('recipe: name'));
     const id = ++seq;
     return new Promise((res, rej) => {
       const t = setTimeout(() => { waiting.delete(id); rej(new Error('화면이 작품 질문에 답하지 않았어요')); }, ASK_MS[q.op]);
       waiting.set(id, { res, t });
-      if (!send({ id, op: q.op, ...(q.op === 'apply' ? { steps: q.steps } : {}) })) { clearTimeout(t); waiting.delete(id); rej(new Error('화면이 없어요')); }
+      if (!send({ id, op: q.op, ...(q.op === 'apply' ? { steps: q.steps } : {}), ...(q.op === 'recipe' ? { name: q.name, params: q.params || {} } : {}) })) { clearTimeout(t); waiting.delete(id); rej(new Error('화면이 없어요')); }
     });
   }
   return { ask };

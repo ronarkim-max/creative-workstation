@@ -176,6 +176,11 @@ export function tdPlugOps(t: XTd): { root: string; ops: { path: string; name: st
   }
 }
 
+/** SPEED-SLIM-01: 지을 수 있는 앱의 단계 문법만 싣는다(이어지지 않았거나 사람이 뺀 앱의 긴 예시는 빼서 부름을 짧게 — 검사는 그대로) */
+function pickSteps(all: Record<string, string>, keep: (app: string) => boolean): Record<string, string> {
+  return Object.fromEntries(Object.entries(all).filter(([k]) => keep(k)))
+}
+
 /** AI에게 주는 짓기 문법 + 지금 이어진 앱(실제 능력대로 — 이어지지 않은 앱은 '짓지 못함'으로) */
 export function describeXBuild(on: XReady, required: readonly XApp[] = []): { apps: { app: XApp; ready: boolean; note: string }[]; required: XApp[]; steps: Record<string, string>; rules: string[] } {
   const off = new Set(on.off ?? [])
@@ -187,12 +192,12 @@ export function describeXBuild(on: XReady, required: readonly XApp[] = []): { ap
       { app: 'max', ready: on.max, note: on.max ? 'Max가 이어짐 — Max MCP로 지금 열린 MCP 패치에 ai_ 이름 물체를 지음' : 'Max가 이어지지 않음(또는 MCP를 못 씀) — max 단계는 짓지 못함' },
       { app: 'pd', ready: on.pd ?? true, note: '앱 안 Pure Data(Pd 0.56 vanilla, libpd) — 새 트랙의 Pd 패치로 지음 · 소리는 앱 믹스로 · 파일·네트워크 물체(netsend·netreceive·pd~ 등)는 없음' },
     ] as { app: XApp; ready: boolean; note: string }[]).filter((a) => !off.has(a.app)),
-    steps: {
+    steps: pickSteps({
       blender: '{"blender": {"edits": [{"op": "obj-add", "kind": "uv-sphere|cube|ico-sphere|plane|cylinder|cone|empty", "name": "<이름>", "location": [x,y,z], "scale": [x,y,z]}, {"op": "mod-add", "object": "<물체>", "type": "WAVE|DISPLACE|SUBSURF|ARRAY|SIMPLE_DEFORM|CAST|SOLIDIFY|SMOOTH|TWIST…", "name": "<이름>", "props": {…}}, {"op": "set-hidden", "object": "Branches", "viewport": true, "render": true} …], "beat": {"track": "kick|hat|bass", "min": 0.05, "max": 0.95}, "toSound": {"param": "index", "min": 1, "max": 12}}} — 앱 안 Blender. beat = 음악 그 트랙의 박 → Spread · toSound = 평가 면적 → 음악 FM 베이스 값',
       td: '{"td": {"ops": [{"name": "n1", "type": "noiseTOP", "pars": [{"name": "amp", "expr": "op(\'/cw_probe/sound\')[\'sound\'] / 10"}]}, {"name": "lv", "type": "levelTOP", "inputs": ["n1"], "pars": [{"name": "brightness1", "value": 1.2}]}], "root": "lv", "listen": ["sound"]}} — TouchDesigner 새 조각(TOP으로 끝남). 앱 신호는 op(\'/cw_probe/<신호>\')[\'<신호>\']로 읽음',
       pd: '{"pd": {"statements": ["obj 20 20 r cw_area", "obj 20 50 osc~", "obj 20 80 *~ 0.1", "obj 20 110 dac~", "connect 0 0 1 0", "connect 1 0 2 0", "connect 2 0 3 0", "connect 2 0 3 1"], "area": {"name": "cw_area", "min": 110, "max": 880}}} — 앱 안 Pd 패치(FUDI: obj·msg·floatatom·connect <보내는 번호> <outlet> <받는 번호> <inlet>, 번호는 만든 순서 0부터). 트랙 음표는 [r cw_pitch]·[r cw_vel]·[r cw_gate]로 들어오고, area = Blender 평가 면적 → 그 [r 이름](min..max로)',
       max: '{"max": {"name": "<이름>", "listen": "sound", "input": "sc", "objects": [{"name": "sc", "type": "scale", "args": [0, 20, 110, 440]}, {"name": "osc", "type": "cycle~"}, {"name": "amp", "type": "*~", "args": [0.1]}, {"name": "out", "type": "dac~"}], "links": [{"from": "sc", "to": "osc"}, {"from": "osc", "to": "amp"}, {"from": "amp", "to": "out"}, {"from": "amp", "to": "out", "inlet": 1}]}} — Max 물체·선(앱이 받은 신호를 input 물체에 넣어 줌 · 물체 종류는 정해진 목록)',
-    },
+    }, (a) => !off.has(a as XApp) && (a === 'pd' ? on.pd ?? true : !!on[a as Exclude<XApp, 'pd'>])),
     rules: [
       `앱이 TD·Max로 보낼 수 있는 신호: ${SIGNAL_ORDER.join(', ')} (sound = 결과에 이어진 첫 FM 소리의 변조 지수 0..20 · surface = 첫 3D 형태 출렁임 0..4 · swarm = 입자 정렬도 0..1) — 그 신호를 내는 앱 안 노드를 같이 지어야 값이 흐름`,
       '여러 프로그램을 쓰라는 요청이면 blender·td·max·pd 단계를 한 답에 함께 넣고, 서로 이어지게(앱 소리 → TD·Max 신호, 음악 박 → Blender, Blender 면적 → 앱 소리·Pd [r 이름], Pd 소리 → 앱 믹스) 짓기',

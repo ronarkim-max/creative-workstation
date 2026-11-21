@@ -1,6 +1,12 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## SPEED-SLIM-01 — 첫 짓기 빨리: app_recipe 시작 조각 + 요청 줄이기 (11-21 · `claude/speed-slim`)
+- 측정(빈 작품 · Blender+TD 준비 · Max 뺌): 지시문 3,632 + 그래프 9,486(종류 3,008 · 식 말 1,704 · 짓기 3,002 · 바깥 앱 1,180) + 요청 528 + 깊게 짓기 1,677 + MCP 안내 약 2,000자. 줄인 뒤 그래프 7,043(같은 조건) · Blender+Pd만이면 7,500 아래(시험).
+- 새 도구 app_recipe(한 번에 결과까지 닿는 조각) · 5분 지시문의 첫 1분 = app_recipe. 파일: ai-recipes.ts · ai-mcp-app.cjs(app 도구를 ai-mcp.cjs에서 옮김 — 상한) · ai-live-work.ts recipe · app-work-main.cjs recipe · ai-build.ts compactKinds·compactWorld · ai-xbuild.ts pickSteps.
+- 시험: 단위 9(조각 4개 검사 통과·결과 닿음·식 바꾸기·이름 일치·한 칸 넣기/되돌리기·요청 크기·줄인 모양) · 데스크톱 1(+ 안내 글 시험 갱신: "PIECE BY PIECE" → "a few steps per call", 뜻 같음) · 단위 기대 갱신 1(ai-xbuild: 이어지지 않은 앱의 단계 예시를 뺌 — 의도한 변경) · e2e 13 통과. PC 미확인(진짜 Claude가 조각을 먼저 쓰는지·얼마나 빨라지는지).
+- Philosophy fit: 첫 결과까지의 시간을 줄임(사용자 지시) · 조각은 보통 노드라 직접 편집 그대로 · 출발점일 뿐 강제 아님 · 줄인 것 없음(검사 규칙 그대로).
+
 ## KEEP-BUILT-01 · FIRST-SCENE-EMPTY-01 · PICK-APPS-OFF-01 (11-21 14:3x · `claude/ui-r5`) — P22 업데이트 대상
 - 원인(PC P21 기록): 5분 부름이 298초에 끊김 · 그 전에 app_apply_steps 2번 성공했는데 최종 답이 없다고 카드가 '실패' · 첫 장면이 solarpunk 예제 · 뺀 Max가 '못 씀'으로 보임.
 - 고침: 지은 것이 있으면 결과로 띄움(firstBuildEnd) · 첫 장면 = 빈 장면(empty.blend) · 뺀 앱은 어디에도 안 보임(describeXBuild off · mcpLine · 카드 줄) · 5분 지시문 "첫 1분 안에 Result까지 닿는 사슬".
