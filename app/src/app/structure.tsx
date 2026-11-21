@@ -4,6 +4,7 @@ import { edgeUnitNote } from '../model/units.ts'
 import { loadViewports, saveViewports } from './viewport-memory.ts'
 import { ReactFlow, Handle, Position, Controls, useConnection, type Node, type NodeProps, type NodeChange, type Connection, type ReactFlowInstance } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
+import { heldCount, laneFocus } from './world-lane-touch.ts'
 import type { GraphNode, Project } from '../model/types.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { analyzeExecution } from '../model/execution.ts'
@@ -19,7 +20,7 @@ import { midiDevice } from './midi-device.ts'
 import { micConnectOps, micInputs, MIC_PARS, type MicPar } from '../loop/mic-input.ts'
 import { micDevice } from './mic-device.ts'
 type PortLookup = (nodeId: string, portId: string) => GraphNode['ports'][number] | undefined
-type ModuleNode = Node<{ module: GraphNode; coverage?: 'fixed' | 'wired'; executors: readonly Executor[]; connected: ReadonlySet<string>; lookup: PortLookup; onPortMenu?: (nodeId: string, portId: string, x: number, y: number) => void }, 'module'>
+type ModuleNode = Node<{ module: GraphNode; coverage?: 'fixed' | 'wired'; executors: readonly Executor[]; connected: ReadonlySet<string>; lookup: PortLookup; onPortMenu?: (nodeId: string, portId: string, x: number, y: number) => void; /** WORLD-TIME-4: 타임라인이 잡은 값 수 */ timed: number }, 'module'>
 /** 디자인 시스템의 매체 색: 노드 종류 → 매체. */
 /** 노드 머리 글: 무엇이 실제로 이 노드를 실행하는가(MOCK을 실제처럼, 실제를 MOCK처럼 보이지 않게) */
 // CW-208: 한 줄은 plan(GUI·CLI 공통)에서 — loop/plan.ts supportLine
@@ -34,7 +35,7 @@ function Module({ id, data, selected }: NodeProps<ModuleNode>) {
   const from = connection.inProgress ? connection.fromHandle : null
   const fromPort = from ? data.lookup(from.nodeId, from.id ?? '') : undefined
   return <div className={`module-node ${selected ? 'selected' : ''}`} data-medium={mediumOf(data.module)} data-coverage={data.coverage ?? 'none'} data-connecting={from ? 'true' : undefined}>
-    <div className="module-head"><span className="kind-dot" aria-hidden="true" /><strong>{data.module.label}</strong></div>
+    <div className="module-head"><span className="kind-dot" aria-hidden="true" /><strong>{data.module.label}</strong>{!!data.timed && <button type="button" className="lane-mark nodrag" data-testid="lane-mark" aria-label={`${data.module.label}: 타임라인이 값 ${data.timed}개를 움직임 — 그 레인으로 가기`} title="월드 타임라인의 값 레인이 이 노드의 값을 시간에 따라 움직여요 — 누르면 그 레인으로" onClick={(e) => { e.stopPropagation(); laneFocus.go(id) }}>⏱{data.timed > 1 ? ` ${data.timed}` : ''}</button>}</div>
     <small className="module-support" title={supportLine(data.module, data.executors)}>{supportLine(data.module, data.executors)}</small>
     {off && <small className="coverage-badge" title="지금 결과 화면과 실제 소리는 이 노드를 읽지 않아요. 구조에는 그대로 남아 편집·저장할 수 있어요.">결과에 아직 반영 안 됨</small>}
     <div className="module-ports">{data.module.ports.map((p) => {
@@ -176,7 +177,7 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
   const none = useMemo(() => new Set<string>(), [])
   const nodes: ModuleNode[] = project.composition.nodeOrder.flatMap(id => {
     const module = project.composition.nodes[id], position = project.layout.nodes[id]
-    return module && position ? [{ id, ariaLabel: `${module.label} · ${id}`, type: 'module' as const, position, data: { module, coverage: coverage.get(id), executors: executorsOf.get(id) ?? [], connected: connectedPorts.get(id) ?? none, lookup, onPortMenu }, selected: id === selectedId || !!selectedIds?.includes(id), className: related.nodeIds.includes(id) ? 'dependency-node' : '', width: 210, ...(measured[id] ? { measured: measured[id] } : {}) }] : []
+    return module && position ? [{ id, ariaLabel: `${module.label} · ${id}`, type: 'module' as const, position, data: { module, coverage: coverage.get(id), executors: executorsOf.get(id) ?? [], connected: connectedPorts.get(id) ?? none, lookup, onPortMenu, timed: heldCount(project, id) }, selected: id === selectedId || !!selectedIds?.includes(id), className: related.nodeIds.includes(id) ? 'dependency-node' : '', width: 210, ...(measured[id] ? { measured: measured[id] } : {}) }] : []
   })
   const edges = project.composition.edgeOrder.flatMap(id => {
     const e = project.composition.edges[id]

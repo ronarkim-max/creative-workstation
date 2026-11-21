@@ -13,6 +13,14 @@
 - 진짜 Blender 12노드 장면에서 본 것: 끊기 ×가 선 가운데에 있으면 다른 노드 상자에 가려 못 누름 → 들어가는 소켓 바로 앞 + 노드보다 위 층으로 고침.
 - 남은 것(정직): `blend-embed-real` #112는 GN 편집 구간은 지나가지만 끝에서 이 VM의 기존 불안정(화면 스레드 멈춤 13초 · 페이지 오류 — 이 가지의 바탕 커밋에서도 실패하던 시험)으로 실패 · TRACE-01 고르기 실패도 기존. 재질 노드 그래프 없음. PC에서 눈으로 확인 안 함.
 - Philosophy fit: 실제 생성 구조(노드·소켓·연결)를 그 모양대로 보고 그 자리에서 직접 고침(직접 편집 자유·정직한 추출 넓힘) · 줄인 것 없음(목록의 기능은 모두 노드 안으로, 키보드 길 유지).
+## WORLD-TIME-4 — 타임라인이 잡은 값 표시 · 레인 편집 · 진짜에 가까운 검증 (11-21 19:09 · `claude/world-time-4`)
+- 파일: `app/src/app/world-lane-touch.ts`(지금 값 · 손 고침 명령 묶음 · 그 레인으로 가기 · 복사한 점) · `world-lane-row.tsx`(레인 한 줄 — world-timeline.tsx에서 나옴) · `model/world-lanes.ts`(쉬기 · 여러 점 옮기기/빼기/곡선/붙이기 · 눈금 · 덮어쓰기) · `inspector.tsx`(노브가 타임라인 값) · `structure.tsx`(노드 카드 ⏱) · `loop-ui.tsx`(꽂힌 움직임 칸도 같은 길).
+- 시험: 단위 `world-lane-touch.test.ts` 5(진짜 저장소·제스처·실행 취소) · 화면 `e2e/world-timeline-4.spec.ts` 3(⑤ 표시·그 레인으로·손 고침 한 칸·쉬기 / ⑥ 여러 점 / ⑦ **진짜 libpd wasm**이 [r cw_beat]·[r cw_time]·[r cw_bpm]·[r cw_play]를 받아야만 소리 — 이름 하나만 틀려도 조용함) · python `integrations/tests/test_world_udp.py` 3(데스크톱 보내기 코드 → **진짜 UDP** 7401·7405 → 따로 쓴 OSC 읽기 → 진짜 touchdesigner_setup.py 받기 콜백 → world_* 값). 기존 world-timeline 화면 4·단위 그대로 통과. 스크린샷 직접 봄(노드 카드 ⏱ · 노브 '타임라인 값' · 고른 점 3개 계단).
+- **PC 확인 목록(이 기계에서 못 하는 것 — 진짜 프로그램이 받는지):** ① 진짜 TouchDesigner: 타임라인 재생 중 `op('/cw_probe/world_beat')['world_beat']`가 오르는지 · ② 진짜 Max: `[udpreceive 7405] → [route /cw/world/beat]`에 수가 오는지(기본 다리 패치에는 받는 상자가 없음 — Claude가 지을 때 넣거나 손으로) · ③ 설치본의 앱 안 Pd 트랙에서 [r cw_beat]가 움직이는지(여기서는 브라우저의 같은 wasm으로 확인) · ④ 실제 GPU에서 재생 중 노브가 타임라인 값을 따라 그려질 때 끊김이 없는지.
+- 안 된 것: 장면 막대·XY 조작·AI 값 바꾸기가 잡힌 값을 고칠 때의 점 넣기(값만 바뀜) · 음악 랙/체인 노브(음악 값은 월드 레인 대상이 아님 — 시퀀서 오토메이션 레인이 따로) · 여러 레인에 걸친 고르기 · 점마다 곡선 손잡이(베지어) · 레인 접기/높이 조절 · 편곡 구간과 타임라인 구간 합치기·샘플 단위 이음매·결과 계산 시계 묶기(WORLD-TIME-01의 ASSUMPTION 그대로).
+- 전체 검사(`npm run check`)는 이 가지에서 안 돌림(합친 뒤 한 번) — 돌린 것: typecheck · lint · 전체 단위 · 위 화면/python · arch.
+- Philosophy fit: 타임라인이 잡은 값이 '어디서 왜 움직이는지' 구조·노브에서 보이고 바로 그 레인으로 감(정직한 구조) · 손으로 고친 것이 사라지지 않고 시간축에 남음 + 재생 중 끌어 움직임을 적는 새 창작 행위 · 편집마다 실행 취소 한 칸 · 원본 작품 값은 레인을 쉬게 하면 그대로. 줄인 것 없음(선택 하나는 사용자 확인 대기 — DECISION_REQUESTS WORLD-LANE-TOUCH).
+
 ## WORLD-TIME-01 — 월드 타임라인 (11-21 15:27 · `claude/world-time` · ui-r5 합침 포함)
 - 파일: `app/src/loop/world-clock.ts`(시계) · `app/src/app/world-clock-run.ts`(운전대 = 음악 재생기 · 따라가기 · 편곡 잇기) · `world-timeline.tsx/.css`(칸) · `model/world-lanes.ts`(값 레인) · 데스크톱 `blender-sidecar.cjs`(frame) · `connections-seq.cjs`(/cw/world/… 허용) · `integrations/blender_sidecar.py`(frame) · `touchdesigner_setup.py`(world_* 채널).
 - 시험: 단위(world-clock · world-clock-run 7 · world-lanes) · 데스크톱 2 · Python(진짜 bpy frame_set 5 · TD 받기 1) · 화면 e2e 4(재생 막대 · 값 레인·실행 취소·저장 · 가짜 사이드카 프레임 · 편곡과 같은 시계) — 스크린샷 직접 봄. typecheck·lint 통과. 전체 단위 2472 중 2개(music-examples · music-rt-safety)는 5초 시간 초과(기계 부하 — 이 변경과 무관한 파일).

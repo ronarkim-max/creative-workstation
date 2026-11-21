@@ -18,13 +18,21 @@ import type { GraphNode, Param, Project } from '../model/types.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { transaction } from './editing.ts'
 import { stepParameterDraft } from './parameter-step.ts'
+import { laneFocus, paramSetOps, useLaneHold, type LaneHold } from './world-lane-touch.ts'
 interface ParamProps { node: GraphNode; param: Param; store: DocumentStore; onError: (message: string) => void }
-function Parameter({ node, param, store, onError }: ParamProps) {
+/** WORLD-TIME-4: 타임라인이 잡은 값이면 노브·숫자가 '지금 자리의 타임라인 값'을 보임(손으로 고치면 그 자리에 점 — world-lane-touch.ts) */
+function Parameter(props: ParamProps) {
+  const doc = useSyncExternalStore(props.store.subscribe, () => props.store.getSnapshot().document)
+  const hold = useLaneHold(doc, props.node.id, props.param.id)
+  const live = hold?.holding && hold.value !== null ? { ...props.param, base: Math.min(props.param.max, Math.max(props.param.min, hold.value)) } : props.param
+  return <ParameterBody {...props} param={live} hold={hold} />
+}
+function ParameterBody({ node, param, store, onError, hold }: ParamProps & { hold: LaneHold | null }) {
   const [draft, setDraft] = useState(String(param.base))
   // 바깥에서 값이 바뀌면(실행 취소·AI·다른 화면) 입력 칸도 따라감 — 효과 대신 렌더 중에 맞춰 한 번 더 그리는 일을 없앰
   const [seen, setSeen] = useState(param.base)
   if (!Object.is(seen, param.base)) { setSeen(param.base); setDraft(String(param.base)) }
-  const tx = (base: number) => transaction([{ type: 'param.set', args: { nodeId: node.id, paramId: param.id, base } }], `${param.label} 변경`)
+  const tx = (base: number) => transaction(paramSetOps(store, node.id, param.id, base), `${param.label} 변경`)
   const numeric = () => {
     if (!draft.trim() || !Number.isFinite(Number(draft))) { onError('유효한 숫자를 입력해 주세요.'); setDraft(String(param.base)); return }
     if (Number(draft) === param.base) return
@@ -38,7 +46,7 @@ function Parameter({ node, param, store, onError }: ParamProps) {
   const numberRef = useRef<HTMLInputElement>(null)
   const ratio = param.max > param.min ? (param.base - param.min) / (param.max - param.min) : 0
   const typing = () => { const el = numberRef.current; if (!el) return; el.focus(); el.select() }
-  return <div className="parameter" data-knob={style}><label htmlFor={`number-${node.id}-${param.id}`}>{param.label}<span>{param.unit ?? '기본값'}</span>{store.getSnapshot().document.timeline?.lanes?.some((l) => l.node === node.id && l.param === param.id) && <small className="lane-badge" data-testid="lane-badge" title="월드 타임라인의 값 레인이 이 값을 시간에 따라 움직여요(여기 값은 레인에 점이 없을 때의 값)"> · 타임라인이 움직임</small>}</label>
+  return <div className="parameter" data-knob={style}><label htmlFor={`number-${node.id}-${param.id}`}>{param.label}<span>{param.unit ?? '기본값'}</span></label>{hold && <button type="button" className="lane-badge" data-testid="lane-badge" data-holding={hold.holding} onClick={() => laneFocus.go(node.id, param.id)} title={hold.holding ? '월드 타임라인의 값 레인이 이 값을 시간에 따라 움직여요 — 여기 보이는 값은 지금 자리의 타임라인 값. 손으로 고치면 재생 막대 자리에 점이 들어가요(레인을 쉬게 하면 손 값 그대로). 누르면 그 레인으로 가요.' : hold.lane.off ? '이 값의 레인이 쉬는 중 — 손으로 정한 값 그대로예요. 누르면 그 레인으로 가요.' : '이 값의 레인에 점이 없어요 — 손으로 정한 값 그대로예요. 누르면 그 레인으로 가요.'}>⏱ {hold.holding ? '타임라인 값' : hold.lane.off ? '쉬는 레인' : '레인(점 없음)'}</button>}
     <div className="param-controls"><span className={`knob knob-${style}`} data-active={knob.active || undefined} title="위아래·좌우로 끌기 · Shift 미세 · Alt 크게 · Esc 취소 · 키보드 ↑↓←→"
       onPointerDown={(e) => { knob.onPointerDown(e); (e.currentTarget.querySelector('input') as HTMLInputElement | null)?.focus({ preventScroll: true }) }} {...knob.handlers}>
       {style === 'ring' ? <RingKnob ratio={ratio} active={knob.active} /> : <BarKnob ratio={ratio} active={knob.active} />}

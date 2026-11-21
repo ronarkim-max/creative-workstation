@@ -1,3 +1,4 @@
+import { paramSetOps } from './world-lane-touch.ts'
 import type { Project } from '../model/types.ts'
 import { Sparkline } from './sparkline.tsx'
 import { FragmentBench } from './fragment-bench.tsx'
@@ -272,7 +273,7 @@ export function PlugPanel({ store, onError, children }: { store: DocumentStore; 
   const set = (nodeId: string, paramId: string, label: string) => ({
     begin: () => { const r = store.beginGesture(`plug-${nodeId}-${paramId}`, label); if (!r.ok) onError(r.error.message) },
     change: (v: number) => {
-      const tx = transaction([{ type: 'param.set', args: { nodeId, paramId, base: v } }], label)
+      const tx = transaction(paramSetOps(store, nodeId, paramId, v), label) // WORLD-TIME-4: 타임라인이 잡은 값이면 그 자리에 점도
       const r = store.getSnapshot().gesture ? store.updateGesture(tx) : store.dispatch(tx, { coalesceKey: `${nodeId}/${paramId}` })
       if (!r.ok) onError(r.error.message)
     },
