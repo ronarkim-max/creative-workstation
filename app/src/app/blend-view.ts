@@ -118,6 +118,18 @@ export function meshHash(meshes: readonly EvaluatedMesh[]): string {
   return h.toString(16)
 }
 
+/**
+ * MAT-NODES-01: 재질의 지문 — 3D 화면이 쓰는 재질 값(메시마다) + 읽은 셰이더 노드 트리 전체(값·연결·설정·꺼짐).
+ * 메시 지문(meshHash)은 점 자리만 보므로, 재질만 바뀌었을 때 옛 Blender 그림을 계속 덮어 두지 않으려면 이것도 봐야 한다.
+ */
+export function materialKey(meshes: readonly EvaluatedMesh[], matTrees?: readonly unknown[]): string {
+  let h = 2166136261
+  const eat = (s: string) => { for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0 } }
+  for (const m of meshes) eat(JSON.stringify((m as { material?: unknown }).material ?? null))
+  if (matTrees?.length) eat(JSON.stringify(matTrees))
+  return h.toString(16)
+}
+
 
 /**
  * TRACE-01 그림 차이: 두 평가 메시를 **같은 시점·같은 맞춤**으로 그렸을 때 화면 격자 칸 중 달라진 칸(맨 앞 물체가 다르거나 깊이가 다름)의 비율.

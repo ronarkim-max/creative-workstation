@@ -12,10 +12,10 @@ import type { GnRef, GnSocketRef } from './blend.ts'
 
 export type StructValue = number | number[] | boolean
 export type StructEdit =
-  | { op: 'node-add'; ref: GnRef; type: string; name: string; location?: [number, number]; settings?: Record<string, string>; inputs?: { index: number; value: StructValue }[]; links?: { from: GnSocketRef; to: GnSocketRef }[]; mute?: boolean }
+  | { op: 'node-add'; ref: GnRef; type: string; name: string; location?: [number, number]; settings?: Record<string, string>; inputs?: { index: number; value: StructValue }[]; /** MAT-NODES-01: 출력 소켓에 든 값(Value·RGB 노드) */ outputs?: { index: number; value: StructValue }[]; links?: { from: GnSocketRef; to: GnSocketRef }[]; mute?: boolean }
   | { op: 'node-remove'; ref: GnRef; node: string }
   | { op: 'node-mute'; ref: GnRef; node: string; mute: boolean }
-  | { op: 'node-setting'; ref: GnRef; node: string; prop: 'operation' | 'data_type' | 'domain'; value: string }
+  | { op: 'node-setting'; ref: GnRef; node: string; /** GN: operation·data_type·domain · 재질 노드: 그 노드의 고르는 설정 이름(사이드카가 읽어 준 것) */ prop: string; value: string }
   | { op: 'mod-add'; object: string; type: string; name: string; index?: number; props?: Record<string, unknown>; group?: string; inputs?: Record<string, StructValue>; viewport?: boolean; render?: boolean }
   | { op: 'mod-remove'; object: string; modifier: string }
   | { op: 'mod-on'; object: string; modifier: string; viewport: boolean; render: boolean }
@@ -51,12 +51,27 @@ export const NODE_KINDS: { type: string; label: string }[] = [
 const NODE_PREFIXES = ['GeometryNode', 'FunctionNode', 'ShaderNodeMath', 'ShaderNodeVectorMath', 'ShaderNodeMapRange', 'ShaderNodeClamp', 'ShaderNodeValue', 'ShaderNodeCombineXYZ', 'ShaderNodeSeparateXYZ', 'ShaderNodeMix', 'ShaderNodeFloatCurve', 'NodeReroute']
 const NODE_REFUSED = ['GeometryNodeGroup', 'GeometryNodeSimulationInput', 'GeometryNodeSimulationOutput', 'GeometryNodeRepeatInput', 'GeometryNodeRepeatOutput', 'GeometryNodeForeachGeometryElementInput', 'GeometryNodeForeachGeometryElementOutput', 'GeometryNodeBake', 'GeometryNodeMenuSwitch', 'GeometryNodeCaptureAttribute']
 /** 이 노드 종류를 더하거나 뺄 수 있나(사이드카와 같은 규칙 — 화면이 미리 막음) */
-export const nodeAddable = (type: string) => NODE_PREFIXES.some((p) => type.startsWith(p)) && !NODE_REFUSED.includes(type)
+/** MAT-NODES-01: 재질(셰이더) 노드 트리 — ShaderNode 전부에서, 값만으로 되살릴 수 없는 것(이미지·색 램프·곡선·스크립트·안쪽 그룹)을 뺀 것(사이드카 SHADER_REFUSED와 같은 목록) */
+const SHADER_REFUSED = ['ShaderNodeGroup', 'ShaderNodeCustomGroup', 'ShaderNodeTexImage', 'ShaderNodeTexEnvironment', 'ShaderNodeValToRGB', 'ShaderNodeRGBCurve', 'ShaderNodeVectorCurve', 'ShaderNodeFloatCurve', 'ShaderNodeScript', 'ShaderNodeTexIES', 'ShaderNodeTexPointDensity', 'ShaderNodeOutputAOV', 'ShaderNodeAttribute']
+/** 재질 그래프의 '노드 더하기' 고르기 칸(자주 쓰는 것 — 사이드카는 위 규칙으로 더 넓게 받음) */
+export const SHADER_KINDS: { type: string; label: string }[] = [
+  { type: 'ShaderNodeBsdfPrincipled', label: 'Principled BSDF' }, { type: 'ShaderNodeEmission', label: '빛 내기(Emission)' }, { type: 'ShaderNodeBsdfDiffuse', label: 'Diffuse BSDF' },
+  { type: 'ShaderNodeBsdfGlossy', label: 'Glossy BSDF' }, { type: 'ShaderNodeBsdfGlass', label: '유리(Glass BSDF)' }, { type: 'ShaderNodeBsdfTransparent', label: '투명(Transparent)' },
+  { type: 'ShaderNodeMixShader', label: '셰이더 섞기(Mix Shader)' }, { type: 'ShaderNodeAddShader', label: '셰이더 더하기(Add Shader)' }, { type: 'ShaderNodeRGB', label: '색(RGB)' },
+  { type: 'ShaderNodeValue', label: '값(Value)' }, { type: 'ShaderNodeMix', label: '섞기(Mix)' }, { type: 'ShaderNodeMath', label: '수학(Math)' }, { type: 'ShaderNodeInvert', label: '뒤집기(Invert)' },
+  { type: 'ShaderNodeHueSaturation', label: '색조·채도(Hue/Saturation)' }, { type: 'ShaderNodeBrightContrast', label: '밝기·대비' }, { type: 'ShaderNodeTexNoise', label: '노이즈 무늬(Noise)' },
+  { type: 'ShaderNodeTexVoronoi', label: '보로노이 무늬(Voronoi)' }, { type: 'ShaderNodeTexChecker', label: '체크 무늬(Checker)' }, { type: 'ShaderNodeTexGradient', label: '그라디언트 무늬' },
+  { type: 'ShaderNodeTexCoord', label: '무늬 좌표(Texture Coordinate)' }, { type: 'ShaderNodeMapping', label: '매핑(Mapping)' }, { type: 'ShaderNodeFresnel', label: '프레넬(Fresnel)' },
+  { type: 'ShaderNodeLayerWeight', label: 'Layer Weight' }, { type: 'ShaderNodeBump', label: '요철(Bump)' }, { type: 'ShaderNodeSeparateXYZ', label: 'XYZ 나누기' }, { type: 'ShaderNodeCombineXYZ', label: 'XYZ 합치기' },
+]
+/** 이 노드 종류를 더하거나 뺄 수 있나(사이드카와 같은 규칙 — 화면이 미리 막음). material = 재질 노드 트리 */
+export const nodeAddable = (type: string, material = false) => material ? (type.startsWith('ShaderNode') || type === 'NodeReroute') && !SHADER_REFUSED.includes(type) : NODE_PREFIXES.some((p) => type.startsWith(p)) && !NODE_REFUSED.includes(type)
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const isText = (v: unknown, max = 128): v is string => typeof v === 'string' && v.length > 0 && v.length <= max
 const vec = (v: unknown, n: number) => Array.isArray(v) && v.length === n && v.every(isNum)
-const refOk = (r: unknown) => !!r && typeof r === 'object' && isText((r as GnRef).object) && isText((r as GnRef).modifier) && isText((r as GnRef).group)
+const isMat = (r: GnRef) => r.material !== undefined
+const refOk = (r: unknown) => !!r && typeof r === 'object' && isText((r as GnRef).object) && isText((r as GnRef).group) && (isMat(r as GnRef) ? isText((r as GnRef).material) && (r as GnRef).modifier === '' : isText((r as GnRef).modifier))
 const valueOk = (v: unknown) => typeof v === 'boolean' || isNum(v) || (Array.isArray(v) && v.length >= 1 && v.length <= 4 && v.every(isNum))
 const sockOk = (s: unknown) => !!s && typeof s === 'object' && isText((s as GnSocketRef).node) && typeof (s as GnSocketRef).socket === 'string' && Number.isInteger((s as GnSocketRef).index)
 const isStruct = (op: unknown): op is StructEdit['op'] => (STRUCT_OPS as readonly unknown[]).includes(op)
@@ -65,10 +80,10 @@ export const isStructEdit = (e: unknown): e is StructEdit => !!e && typeof e ===
 /** 모양 검사(그 노드·수정자·물체가 장면에 정말 있는지는 사이드카가 답함) */
 export function structProblem(e: StructEdit): string | null {
   switch (e.op) {
-    case 'node-add': return refOk(e.ref) && nodeAddable(e.type) && isText(e.name) && (e.location === undefined || vec(e.location, 2)) && (e.inputs ?? []).every((i) => Number.isInteger(i?.index) && valueOk(i.value)) && (e.links ?? []).every((l) => sockOk(l?.from) && sockOk(l?.to)) && (e.settings === undefined || Object.values(e.settings).every((v) => isText(v, 64))) ? null : 'node-add: ref·더할 수 있는 종류·이름'
+    case 'node-add': return refOk(e.ref) && nodeAddable(e.type, isMat(e.ref)) && isText(e.name) && (e.location === undefined || vec(e.location, 2)) && [...(e.inputs ?? []), ...(e.outputs ?? [])].every((i) => Number.isInteger(i?.index) && valueOk(i.value)) && (e.outputs === undefined || isMat(e.ref)) && (e.links ?? []).every((l) => sockOk(l?.from) && sockOk(l?.to)) && (e.settings === undefined || Object.values(e.settings).every((v) => isText(v, 64))) ? null : 'node-add: ref·더할 수 있는 종류·이름'
     case 'node-remove': return refOk(e.ref) && isText(e.node) ? null : 'node-remove: ref·node'
     case 'node-mute': return refOk(e.ref) && isText(e.node) && typeof e.mute === 'boolean' ? null : 'node-mute: ref·node·mute'
-    case 'node-setting': return refOk(e.ref) && isText(e.node) && ['operation', 'data_type', 'domain'].includes(e.prop) && isText(e.value, 64) ? null : 'node-setting: ref·node·prop·value'
+    case 'node-setting': return refOk(e.ref) && isText(e.node) && (isMat(e.ref) ? isText(e.prop, 64) && /^[a-z][a-z0-9_]*$/.test(e.prop) : ['operation', 'data_type', 'domain'].includes(e.prop)) && isText(e.value, 64) ? null : 'node-setting: ref·node·prop·value'
     case 'mod-add': return isText(e.object) && MOD_KINDS.some((m) => m.type === e.type) && isText(e.name) && (e.type !== 'NODES' || isText(e.group)) ? null : 'mod-add: object·더할 수 있는 종류·이름(GN이면 그룹)'
     case 'mod-remove': return isText(e.object) && isText(e.modifier) ? null : 'mod-remove: object·modifier'
     case 'mod-on': return isText(e.object) && isText(e.modifier) && typeof e.viewport === 'boolean' && typeof e.render === 'boolean' ? null : 'mod-on: object·modifier·viewport·render'
@@ -85,9 +100,9 @@ export function structProblem(e: StructEdit): string | null {
 const PAIR: Record<StructEdit['op'], StructEdit['op']> = { 'node-add': 'node-remove', 'node-remove': 'node-add', 'node-mute': 'node-mute', 'node-setting': 'node-setting', 'mod-add': 'mod-remove', 'mod-remove': 'mod-add', 'mod-on': 'mod-on', 'mod-move': 'mod-move', 'set-material': 'set-material', 'obj-add': 'obj-remove', 'obj-remove': 'obj-add', 'set-hidden': 'set-hidden', 'set-parent': 'set-parent' }
 const target = (e: StructEdit): string => {
   switch (e.op) {
-    case 'node-add': return `${e.ref.object}/${e.ref.group}/${e.name}`
-    case 'node-remove': case 'node-mute': return `${e.ref.object}/${e.ref.group}/${e.node}`
-    case 'node-setting': return `${e.ref.object}/${e.ref.group}/${e.node}/${e.prop}`
+    case 'node-add': return `${e.ref.material !== undefined ? `재질 ${e.ref.material}` : e.ref.object}/${e.ref.group}/${e.name}`
+    case 'node-remove': case 'node-mute': return `${e.ref.material !== undefined ? `재질 ${e.ref.material}` : e.ref.object}/${e.ref.group}/${e.node}`
+    case 'node-setting': return `${e.ref.material !== undefined ? `재질 ${e.ref.material}` : e.ref.object}/${e.ref.group}/${e.node}/${e.prop}`
     case 'mod-add': return `${e.object}/${e.name}`
     case 'mod-remove': case 'mod-on': case 'mod-move': return `${e.object}/${e.modifier}`
     case 'set-material': return `${e.object}/${e.slot}`

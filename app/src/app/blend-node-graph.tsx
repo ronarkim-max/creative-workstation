@@ -12,6 +12,7 @@ import '@xyflow/react/dist/style.css'
 import type { BlendObject, BlendScene, GnGroup, GnLink, GnNode, GnSocket, GnSocketRef, Measure } from '../loop/blend-sidecar.ts'
 import { gnLayout, handleId, isIo, sceneLayout, type SceneBox } from '../loop/blend-graph.ts'
 import { MOD_KINDS, OBJ_KIND_LABEL, nodeAddable, type ObjKind } from '../model/blend-struct.ts'
+import { ColorField, OUT_VALUE_NODES } from './blend-mat-fields.tsx'
 import { MEASURE_LABEL } from '../model/blend.ts'
 import './blend-node-graph.css'
 
@@ -27,14 +28,16 @@ export interface GnActions {
   /** 값(이어지지 않은 입력) */
   setInput(node: GnNode, s: GnSocket, value: number | number[] | boolean): void
   mute(node: GnNode, mute: boolean): void
-  setting(node: GnNode, prop: 'operation' | 'data_type' | 'domain', value: string): void
+  setting(node: GnNode, prop: string, value: string): void
+  /** MAT-NODES-01: 출력 소켓에 든 값(Value·RGB 노드) — 재질 그래프만 */
+  setOutput?(node: GnNode, s: GnSocket, value: number | number[]): void
   remove(node: GnNode): void
   link(from: GnSocketRef, to: GnSocketRef): void
   unlink(l: GnLink): void
   /** 그룹 노드 안 보기(읽은 장면에 그 그룹이 있을 때만 단추가 보임) */
   open?(group: string): void
 }
-type GnData = { n: GnNode; ro: boolean; busy: boolean; act: GnActions; canOpen: boolean }
+type GnData = { n: GnNode; ro: boolean; busy: boolean; act: GnActions; canOpen: boolean; /** MAT-NODES-01: 재질(셰이더) 노드 트리 */ mat: boolean }
 type GnFlowNode = Node<GnData, 'gn'> | Node<{ label: string; w: number; h: number }, 'gnframe'>
 type WireData = { label: string; ro: boolean; busy: boolean; cut: () => void }
 
@@ -45,24 +48,27 @@ function NumberField({ label, value, disabled, onCommit, int }: { label: string;
 }
 
 function GnNodeBox({ data }: NodeProps<Node<GnData, 'gn'>>) {
-  const { n, ro, busy, act, canOpen } = data, io = isIo(n.type), reroute = n.type === 'NodeReroute'
+  const { n, ro, busy, act, canOpen, mat } = data, io = isIo(n.type), reroute = n.type === 'NodeReroute', addable = nodeAddable(n.type, mat)
   return <div className={`module-node gn-node${n.mute ? ' gn-muted' : ''}${io ? ' gn-io' : ''}${reroute ? ' gn-reroute' : ''}`} data-gn-node={n.name} data-gn-type={n.type} data-gn-mute={n.mute ? 'true' : 'false'}>
     <header className="gn-node-head"><strong title={n.name}>{n.label || n.name}</strong><small>{io ? (n.type === 'NodeGroupInput' ? '그룹 입력' : '그룹 출력') : shortType(n.type)}{n.frame ? ` · ${n.frame}` : ''}</small></header>
     {!io && !reroute && <div className="gn-node-tools nodrag nopan">
       <label title="끄면 이 노드를 건너뛰고 계산해요(Blender의 Mute)"><input type="checkbox" aria-label={`노드 끄기 ${n.name}`} checked={!!n.mute} disabled={ro || busy} onChange={(e) => act.mute(n, e.target.checked)} />끔</label>
-      {Object.entries(n.settings ?? {}).map(([prop, s]) => s && <select key={prop} aria-label={`${n.name} ${prop}`} value={s.value} disabled={ro || busy} onChange={(e) => act.setting(n, prop as 'operation', e.target.value)}>{s.choices.map((c) => <option key={c} value={c}>{c}</option>)}</select>)}
+      {Object.entries(n.settings ?? {}).map(([prop, s]) => s && <select key={prop} aria-label={`${n.name} ${prop}`} value={s.value} disabled={ro || busy} onChange={(e) => act.setting(n, prop, e.target.value)}>{s.choices.map((c) => <option key={c} value={c}>{c}</option>)}</select>)}
       {n.group && canOpen && act.open && <button aria-label={`그룹 안 보기 ${n.group}`} title="이 그룹 노드 안의 노드 그래프 보기" onClick={() => act.open!(n.group!)}>안 보기</button>}
-      {!ro && <button disabled={busy || !nodeAddable(n.type)} title={nodeAddable(n.type) ? '빼기 — 실행 취소로 값·연결까지 되살림' : '그룹·영역 노드는 빼지 않아요'} aria-label={`노드 빼기 ${n.name}`} onClick={() => act.remove(n)}>빼기</button>}
+      {!ro && <button disabled={busy || !addable} title={addable ? '빼기 — 실행 취소로 값·연결까지 되살림' : mat ? '이미지·색 램프·곡선·그룹 노드는 값만으로 되살릴 수 없어 빼지 않아요' : '그룹·영역 노드는 빼지 않아요'} aria-label={`노드 빼기 ${n.name}`} onClick={() => act.remove(n)}>빼기</button>}
     </div>}
-    {n.outputs.map((s) => <div key={`o${s.index}`} className="gn-row gn-out"><span>{s.name}</span>
+    {n.outputs.filter((s) => !s.off).map((s) => <div key={`o${s.index}`} className={`gn-row gn-out${mat && OUT_VALUE_NODES.includes(n.type) && Array.isArray(s.value) && !ro ? ' gn-vec' : ''}`}><span>{s.name}</span>
+      {mat && !ro && act.setOutput && OUT_VALUE_NODES.includes(n.type) && (typeof s.value === 'number' ? <NumberField label={`${n.name} ${s.name} 값`} value={s.value} disabled={busy} onCommit={(v) => act.setOutput!(n, s, v)} />
+        : s.type === 'RGBA' && Array.isArray(s.value) && s.value.length === 4 ? <ColorField label={`${n.name} ${s.name} 값`} value={s.value as number[]} disabled={busy} onCommit={(v) => act.setOutput!(n, s, v)} /> : null)}
       <Handle type="source" position={Position.Right} id={handleId('out', s.index)} isConnectable={!ro && !busy} data-gn-socket={`${n.name}:out:${s.index}`} title={`${n.name} · ${s.name}`} /></div>)}
-    {n.inputs.map((s) => { const free = s.editable && !s.linked && !ro, lab = `${n.name} ${s.name}`
+    {n.inputs.filter((s) => !s.off).map((s) => { const free = s.editable && !s.linked && !ro, lab = `${n.name} ${s.name}`
       return <div key={`i${s.index}`} className={`gn-row gn-in${Array.isArray(s.value) && free ? ' gn-vec' : ''}`}>
         <Handle type="target" position={Position.Left} id={handleId('in', s.index)} isConnectable={!ro && !busy} data-gn-socket={`${n.name}:in:${s.index}`} title={`${n.name} · ${s.name}`} />
         <span>{s.name}</span>
         {s.linked ? <small className="muted">이어짐</small>
           : free && typeof s.value === 'number' ? <NumberField label={lab} value={s.value} disabled={busy} int={s.type === 'INT'} onCommit={(v) => act.setInput(n, s, v)} />
           : free && typeof s.value === 'boolean' ? <input className="nodrag nopan" type="checkbox" aria-label={lab} checked={s.value} disabled={busy} onChange={(e) => act.setInput(n, s, e.target.checked)} />
+          : free && s.type === 'RGBA' && Array.isArray(s.value) && s.value.length === 4 && s.value.every((x) => typeof x === 'number') ? <ColorField label={lab} value={s.value as number[]} disabled={busy} onCommit={(v) => act.setInput(n, s, v)} />
           : free && Array.isArray(s.value) && s.value.length <= 4 && s.value.every((x) => typeof x === 'number') ? <span className="gn-vec-fields">{s.value.map((x, i) => <NumberField key={i} label={`${lab} ${'XYZW'[i]}`} value={x} disabled={busy} onCommit={(v) => act.setInput(n, s, (s.value as number[]).map((q, k) => (k === i ? v : q)))} />)}</span>
           : s.value !== undefined && s.value !== null ? <small className="muted">{fmt(s.value)}</small> : null}
       </div> })}
@@ -83,7 +89,7 @@ function GnWireEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, ta
 const gnNodeTypes = { gn: GnNodeBox, gnframe: GnFrameBox }, gnEdgeTypes = { gnwire: GnWireEdge }
 
 /** 실제 Geometry Nodes 그룹의 노드 그래프. ro = 읽기만(안쪽 그룹) */
-export function GnGraph({ group, ro, busy, act, known }: { group: GnGroup; ro: boolean; busy: boolean; act: GnActions; /** 읽은 장면에 있는 그룹 이름들(안 보기) */ known: readonly string[] }) {
+export function GnGraph({ group, ro, busy, act, known, mat = false }: { group: GnGroup; ro: boolean; busy: boolean; act: GnActions; /** 읽은 장면에 있는 그룹 이름들(안 보기) */ known: readonly string[]; /** MAT-NODES-01: 재질(셰이더) 노드 트리 — 같은 캔버스, 색 칸·셰이더 노드 규칙 */ mat?: boolean }) {
   const ready = useReady()
   const lay = useMemo(() => gnLayout(group), [group])
   // 이 화면에서만 옮긴 자리(Blender 파일의 자리는 그대로) — 그룹이 바뀌면 처음부터
@@ -92,8 +98,8 @@ export function GnGraph({ group, ro, busy, act, known }: { group: GnGroup; ro: b
   if (seen.current !== group.name) { seen.current = group.name; setMoved({}) }
   const nodes: GnFlowNode[] = useMemo(() => [
     ...lay.frames.map((f): GnFlowNode => ({ id: f.id, type: 'gnframe', position: { x: f.x, y: f.y }, data: { label: f.label, w: f.w, h: f.h }, draggable: false, selectable: false, zIndex: -1 })),
-    ...lay.boxes.map((b): GnFlowNode => ({ id: b.id, type: 'gn', position: moved[b.id] ?? { x: b.x, y: b.y }, data: { n: b.node, ro, busy, act, canOpen: !!b.node.group && known.includes(b.node.group) } })),
-  ], [lay, moved, ro, busy, act, known])
+    ...lay.boxes.map((b): GnFlowNode => ({ id: b.id, type: 'gn', position: moved[b.id] ?? { x: b.x, y: b.y }, data: { n: b.node, ro, busy, act, canOpen: !!b.node.group && known.includes(b.node.group), mat } })),
+  ], [lay, moved, ro, busy, act, known, mat])
   const edges: Edge<WireData, 'gnwire'>[] = useMemo(() => lay.wires.map((w) => ({ id: w.id, type: 'gnwire' as const, source: w.source, target: w.target, sourceHandle: w.sourceHandle, targetHandle: w.targetHandle, data: { label: w.label, ro, busy, cut: () => act.unlink(w.link) } })), [lay, ro, busy, act])
   const onNodesChange = (ch: NodeChange<GnFlowNode>[]) => {
     const pos = ch.filter((c) => c.type === 'position' && c.position)
@@ -106,7 +112,7 @@ export function GnGraph({ group, ro, busy, act, known }: { group: GnGroup; ro: b
     const s = (m[1] === 'out' ? n.outputs : n.inputs).find((q) => q.index === Number(m[2])); return s ? { node: n.name, socket: s.name, dir: s.dir, index: s.index } : null
   }
   const onConnect = (c: Connection) => { const a = sock(c.source, c.sourceHandle), b = sock(c.target, c.targetHandle); if (a && b) act.link(a, b) }
-  return <div className="structure-canvas gn-canvas" data-testid="gn-graph" data-gn-nodes={lay.boxes.length} data-gn-wires={lay.wires.length} data-gn-frames={lay.frames.length} data-gn-readonly={ro ? 'true' : 'false'}
+  return <div className="structure-canvas gn-canvas" data-testid={mat ? 'mat-graph' : 'gn-graph'} data-gn-nodes={lay.boxes.length} data-gn-wires={lay.wires.length} data-gn-frames={lay.frames.length} data-gn-readonly={ro ? 'true' : 'false'}
     aria-label={`${group.name} 노드 그래프 — 출력 소켓(오른쪽)에서 입력 소켓(왼쪽)으로 끌어 잇기 · 선 위 ×로 끊기${ro ? ' · 읽기만' : ''}`}>
     {ready && <ReactFlow<GnFlowNode, Edge<WireData, 'gnwire'>> key={`${group.name}/${lay.boxes.length}`} nodes={nodes} edges={edges} nodeTypes={gnNodeTypes} edgeTypes={gnEdgeTypes} fitView fitViewOptions={{ padding: 0.12 }} minZoom={0.1} maxZoom={2.5} colorMode="dark"
       nodesDraggable nodesConnectable={!ro && !busy} deleteKeyCode={ro || busy ? null : ['Delete', 'Backspace']} onNodesChange={onNodesChange} onConnect={onConnect}
@@ -127,12 +133,14 @@ export interface SceneActions {
   modMove(object: string, modifier: string, index: number): void
   modRemove(object: string, modifier: string): void
   openGroup(object: string, modifier: string): void
+  /** MAT-NODES-01: 그 재질의 셰이더 노드 그래프 열기 */
+  openMaterial?(object: string, material: string): void
 }
-type SceneData = { box: SceneBox; busy: boolean; act: SceneActions; objects: BlendObject[]; materials: string[]; measures: Measure[]; opened?: string }
+type SceneData = { box: SceneBox; busy: boolean; act: SceneActions; objects: BlendObject[]; materials: string[]; measures: Measure[]; opened?: string; /** 노드 트리를 읽은 재질 이름들 */ matTrees: readonly string[] }
 type SceneFlowNode = Node<SceneData, 'bl'>
 
 function SceneNodeBox({ data }: NodeProps<SceneFlowNode>) {
-  const { box, busy, act, objects, materials, measures, opened } = data
+  const { box, busy, act, objects, materials, measures, opened, matTrees } = data
   if (box.kind === 'obj') { const o = box.object
     return <div className={`module-node bl-node bl-obj${box.selected ? ' selected' : ''}`} data-blend-obj={o.name}>
       <Handle type="target" position={Position.Top} id="parent-in" isConnectable={false} />
@@ -141,7 +149,8 @@ function SceneNodeBox({ data }: NodeProps<SceneFlowNode>) {
         <label><input type="checkbox" checked={!!o.hidden} disabled={busy} onChange={(e) => act.hidden(o, e.target.checked, !!o.hiddenRender)} />화면에서 숨김</label>
         <label><input type="checkbox" checked={!!o.hiddenRender} disabled={busy} onChange={(e) => act.hidden(o, !!o.hidden, e.target.checked)} />렌더에서 숨김</label>
         <label>부모 <select aria-label={`${o.name} 부모`} value={o.parent ?? ''} disabled={busy} onChange={(e) => act.parent(o, e.target.value || null)}><option value="">없음</option>{objects.filter((q) => q.name !== o.name).map((q) => <option key={q.name} value={q.name}>{q.name}</option>)}</select></label>
-        {(o.materials ?? []).map((m, i) => <label key={i}>재질 칸 {i + 1} <select aria-label={`${o.name} 재질 칸 ${i + 1}`} value={m ?? ''} disabled={busy} onChange={(e) => act.material(o, i, e.target.value || null)}><option value="">비움</option>{materials.map((x) => <option key={x} value={x}>{x}</option>)}</select></label>)}
+        {(o.materials ?? []).map((m, i) => <label key={i}>재질 칸 {i + 1} <select aria-label={`${o.name} 재질 칸 ${i + 1}`} value={m ?? ''} disabled={busy} onChange={(e) => act.material(o, i, e.target.value || null)}><option value="">비움</option>{materials.map((x) => <option key={x} value={x}>{x}</option>)}</select>
+          {m && matTrees.includes(m) && act.openMaterial && <button aria-label={`재질 노드 열기 ${m}`} title="이 재질의 셰이더 노드 그래프 열기" onClick={() => act.openMaterial!(o.name, m)}>노드</button>}</label>)}
         {o.added && <button disabled={busy} onClick={() => act.removeObject(o)}>물체 빼기</button>}
       </div>}
       <Handle type="source" position={Position.Right} id="flow" isConnectable={false} /><Handle type="source" position={Position.Bottom} id="parent-out" isConnectable={false} />
@@ -174,7 +183,8 @@ export function SceneGraph({ scene, selected, busy, act, measures, opened }: { s
   const sel = scene.objects.find((o) => o.name === selected)
   const lay = useMemo(() => sceneLayout(scene, selected, 150 + ((sel?.materials?.length ?? 0) + (sel?.added ? 1 : 0)) * 40 + 110), [scene, selected, sel])
   const mats = scene.materials ?? []
-  const nodes: SceneFlowNode[] = useMemo(() => lay.boxes.map((b) => ({ id: b.id, type: 'bl' as const, position: { x: b.x, y: b.y }, draggable: false, data: { box: b, busy, act, objects: scene.objects, materials: mats, measures, opened } })), [lay, busy, act, scene.objects, mats, measures, opened])
+  const matTrees = useMemo(() => (scene.matTrees ?? []).map((g) => g.name), [scene.matTrees])
+  const nodes: SceneFlowNode[] = useMemo(() => lay.boxes.map((b) => ({ id: b.id, type: 'bl' as const, position: { x: b.x, y: b.y }, draggable: false, data: { box: b, busy, act, objects: scene.objects, materials: mats, measures, opened, matTrees } })), [lay, busy, act, scene.objects, mats, measures, opened, matTrees])
   const edges: Edge[] = useMemo(() => lay.wires.map((w) => (w.kind === 'parent'
     ? { id: w.id, source: w.source, target: w.target, sourceHandle: 'parent-out', targetHandle: 'parent-in', type: 'smoothstep', label: '부모', className: 'bl-parent-wire', selectable: false }
     : { id: w.id, source: w.source, target: w.target, sourceHandle: 'flow', targetHandle: 'flow', className: 'gn-wire', selectable: false })), [lay])

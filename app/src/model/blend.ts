@@ -18,11 +18,11 @@ import { isStructEdit, structInverseProblem, structProblem, type StructEdit } fr
  * 사이드카 계약(loop/blend-sidecar.ts — 정본, 바꾸지 않음)과 **같은 모양**의 작품 쪽 형식. 층 규칙(model은 아래층 — loop를 보지 않음) 때문에 여기 다시 적고,
  * 두 쪽이 서로 들어맞는지는 app/blend-client.ts의 형식 검사(BlendContractCheck)가 컴파일 때 확인한다 — 계약이 바뀌면 거기서 빌드가 깨짐.
  */
-export interface GnRef { object: string; modifier: string; group: string }
+export interface GnRef { object: string; modifier: string; group: string; /** MAT-NODES-01: 재질의 셰이더 노드 트리(modifier는 '') */ material?: string }
 export interface GnSocketRef { node: string; socket: string; dir: 'in' | 'out'; index: number }
 export interface GnGroupInterface { name: string; index: number; type: string; dir: 'in' | 'out'; value?: number | number[] | boolean | null; min?: number; max?: number }
 export type SidecarEdit =
-  | { op: 'set-input'; ref: GnRef; node: string; socket: number; value: number | number[] | boolean }
+  | { op: 'set-input'; ref: GnRef; node: string; socket: number; value: number | number[] | boolean; /** MAT-NODES-01: 출력 소켓의 값(Value·RGB 노드는 값이 출력에 있음) */ out?: true }
   | { op: 'set-interface'; ref: GnRef; input: string; value: number | number[] | boolean }
   | { op: 'link'; ref: GnRef; from: GnSocketRef; to: GnSocketRef }
   | { op: 'unlink'; ref: GnRef; from: GnSocketRef; to: GnSocketRef }
@@ -81,7 +81,7 @@ export const isBlendNode = (n: GraphNode | undefined): n is GraphNode & { blend:
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const isText = (v: unknown, max = 200): v is string => typeof v === 'string' && v.length > 0 && v.length <= max
-const refOk = (r: unknown): r is GnRef => !!r && typeof r === 'object' && isText((r as GnRef).object) && isText((r as GnRef).modifier) && isText((r as GnRef).group)
+const refOk = (r: unknown): r is GnRef => !!r && typeof r === 'object' && isText((r as GnRef).object) && isText((r as GnRef).group) && ((r as GnRef).material === undefined ? isText((r as GnRef).modifier) : isText((r as GnRef).material) && (r as GnRef).modifier === '')
 const sockOk = (s: unknown): s is GnSocketRef => !!s && typeof s === 'object' && isText((s as GnSocketRef).node) && isText((s as GnSocketRef).socket) && ((s as GnSocketRef).dir === 'in' || (s as GnSocketRef).dir === 'out') && Number.isInteger((s as GnSocketRef).index) && (s as GnSocketRef).index >= 0
 const valueOk = (v: unknown) => typeof v === 'boolean' || isNum(v) || (Array.isArray(v) && v.length >= 1 && v.length <= 4 && v.every(isNum))
 
@@ -93,7 +93,7 @@ export function editProblem(e: unknown): string | null {
   if (x.op === 'set-transform') return isText(x.object) && (x.what === 'location' || x.what === 'rotation' || x.what === 'scale') && Array.isArray(x.value) && x.value.length === 3 && x.value.every(isNum) ? null : 'set-transform: object·what(location·rotation·scale)·value[3]'
   if (!refOk((x as { ref?: unknown }).ref)) return '그룹 참조(object·modifier·group)가 없음'
   switch (x.op) {
-    case 'set-input': return isText(x.node) && Number.isInteger(x.socket) && x.socket >= 0 && valueOk(x.value) ? null : 'set-input: node·socket·value'
+    case 'set-input': return isText(x.node) && Number.isInteger(x.socket) && x.socket >= 0 && valueOk(x.value) && (x.out === undefined || x.out === true) ? null : 'set-input: node·socket·value'
     case 'set-interface': return isText(x.input) && valueOk(x.value) ? null : 'set-interface: input·value'
     case 'link': case 'unlink': return sockOk(x.from) && sockOk(x.to) && x.from.dir === 'out' && x.to.dir === 'in' ? null : `${x.op}: 나가는 소켓 → 들어오는 소켓`
     default: return `모르는 편집 ${(x as { op?: unknown }).op}`
@@ -105,10 +105,10 @@ export function inverseProblem(edit: SidecarEdit, inverse: SidecarEdit): string 
   if (isStructEdit(edit) || isStructEdit(inverse)) return isStructEdit(edit) ? structInverseProblem(edit, inverse) : '되돌리기가 같은 종류가 아님'
   const bad = editProblem(inverse); if (bad) return `되돌리기: ${bad}`
   if (edit.op === 'set-transform' || inverse.op === 'set-transform') return edit.op === 'set-transform' && inverse.op === 'set-transform' && inverse.object === edit.object && inverse.what === edit.what ? null : '되돌리기가 같은 물체의 같은 변환이 아님'
-  const same = (a: GnRef, b: GnRef) => a.object === b.object && a.modifier === b.modifier && a.group === b.group
+  const same = (a: GnRef, b: GnRef) => a.object === b.object && a.modifier === b.modifier && a.group === b.group && a.material === b.material
   if (!same(edit.ref, inverse.ref)) return '되돌리기가 다른 그룹을 가리킴'
   const s = (a: GnSocketRef, b: GnSocketRef) => a.node === b.node && a.socket === b.socket && a.index === b.index && a.dir === b.dir
-  if (edit.op === 'set-input') return inverse.op === 'set-input' && inverse.node === edit.node && inverse.socket === edit.socket ? null : '되돌리기가 같은 소켓 값이 아님'
+  if (edit.op === 'set-input') return inverse.op === 'set-input' && inverse.node === edit.node && inverse.socket === edit.socket && inverse.out === edit.out ? null : '되돌리기가 같은 소켓 값이 아님'
   if (edit.op === 'set-interface') return inverse.op === 'set-interface' && inverse.input === edit.input ? null : '되돌리기가 같은 입력 값이 아님'
   const want = edit.op === 'link' ? 'unlink' : 'link'
   return inverse.op === want && s(inverse.from, edit.from) && s(inverse.to, edit.to) ? null : `되돌리기는 같은 소켓의 ${want}`

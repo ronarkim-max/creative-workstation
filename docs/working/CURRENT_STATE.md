@@ -1,6 +1,12 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## MAT-NODES-01 — 내장 Blender 재질 노드 그래프 (11-21 19:09 · `claude/mat-nodes` · ui-r5에 아직 안 합침)
+- 파일: `integrations/blender_sidecar.py`(read matTrees·matGroups · 재질 참조 · 출력 값 · 소켓 off) · `blender_struct_edit.py`(셰이더 노드 더하기/빼기/설정 — 정확히 되살릴 수 있는 것만) · `app/src/app/blend-mat-editor.tsx`(BlendGraphs 전환 · BlendMatEditor) · `blend-mat-fields.tsx`(색 칸) · blend-node-graph.tsx(mat 모드) · blend-tab.ts(kind·material) · blend-view.ts(materialKey) · blend-stage.tsx(그림 지문) · model/blend.ts · blend-struct.ts(참조·SHADER_KINDS).
+- 시험: 단위 10(blend-mat 4 · 색 칸 3 · 재질 지문 2 · off 소켓 1) · python(진짜 bpy) `test_blender_mat_nodes` 6(읽기 · 색 값 → 3D 재질·EEVEE 그림 · 숫자·잇기·출력 값·끊기 · 더하기/설정/빼기와 되돌리기 · 왕복 · 이어진 색이 EEVEE 그림에) · 진짜 Blender + Electron e2e `blend-mat-real.spec.ts`(장면을 시험이 직접 만듦 — 솔라펑크 파일 안 씀).
+- 이 VM에서 본 것: 결과 화면 자동 그림은 Solid(GPU 없음) — 기본 색을 고치면 그림 색이 바뀜(파랑 → 초록 → 실행 취소 뒤 파랑, 픽셀로 확인). 이어진 색은 Solid에 안 보임(Blender의 Solid도 같음) → e2e는 그 단계의 그림 색을 EEVEE/Cycles일 때만 단언하고, 이어진 색이 Blender 그림에 닿는 것은 python 시험이 EEVEE로 확인.
+- 남은 것(정직): DECISIONS_CURRENT MAT-NODES-01 '하지 않은 것' 전부 · Principled BSDF 상자가 매우 김(소켓 30개 — 접기 없음) · PC(Windows 배포본)에서 눈으로 확인 안 함 · 전체 `npm run check` 안 돌림(합친 뒤 한 번에).
+- Philosophy fit: 결과(그림)에서 실제 생성 구조(셰이더 노드·소켓·연결)까지 그 모양대로 보고 직접·정밀하게 고침(직접 편집 자유·정직한 추출 넓힘) · 되살릴 수 없는 노드는 빼기를 막고 이유를 말함(원본·되돌리기) · 줄인 것 없음(GN 화면은 그대로, 전환 줄만 더함).
 ## GN-NODES-01 — 내장 Blender 구조 편집을 노드 그래프로 (11-21 15:26 · `claude/gn-nodes`)
 - 파일: `app/src/loop/blend-graph.ts`(모양 계산 · 시험 7) · `app/src/app/blend-node-graph.tsx`·`.css`(GnGraph·SceneGraph) · blend-gn-editor.tsx · blend-struct-panel.tsx · blend-tab.ts · 사이드카 read가 노드 절대 자리(at)·Frame 소속을 줌(python 시험 1).
 - 시험: 단위 7 · python(진짜 bpy) test_read_gives_node_graph_shape · e2e(가짜 사이드카) `blend-gn-graph.spec.ts`(상자·소켓·선 · 노드 안 값/끄기 → 메시 바뀜 · × 끊기 · 끌어 잇기 · Undo · 장면 그래프 → 그룹 열기) · 진짜 Blender `blend-all-real` 통과.

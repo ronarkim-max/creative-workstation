@@ -48,6 +48,7 @@ VERSION = 'blend-embed-1'
 MAX_TRIS = 400_000          # evaluated triangles per reply (whole scene) — beyond this the reply says truncated
 MAX_LINE = 64 * 1024 * 1024
 SOCKET_VALUE_TYPES = ('VALUE', 'INT', 'BOOLEAN', 'VECTOR', 'RGBA', 'ROTATION')
+MAX_MAT_TREES = 60          # material node trees per read (beyond this the reply says how many were skipped)
 
 
 def _out(obj):
@@ -222,6 +223,32 @@ class Sidecar:
                     ng = self._group(bpy.data.node_groups[inner], None, None)
                     groups.append(ng)
                     queue.append(ng)
+        # MAT-NODES-01: the shader node tree of every material a scene object uses (real nodes · sockets · links), and the node groups inside them
+        mat_trees, mat_groups, mat_skipped, used = [], [], 0, {}
+        for obj in scene.objects:
+            for sl in getattr(obj, 'material_slots', []):
+                if sl.material is not None and obj.name not in used.setdefault(sl.material.name, []):
+                    used[sl.material.name].append(obj.name)
+        for name in sorted(used):
+            mat = bpy.data.materials.get(name)
+            if mat is None or mat.node_tree is None:
+                continue
+            if len(mat_trees) >= MAX_MAT_TREES:
+                mat_skipped += 1
+                continue
+            g = self._group(mat.node_tree, None, None)
+            g['name'], g['material'], g['users'] = mat.name, mat.name, used[name][:50]
+            mat_trees.append(g)
+        queue, mseen = list(mat_trees), set()
+        while queue:
+            g = queue.pop(0)
+            for n in g['nodes']:
+                inner = n.get('group')
+                if inner and inner not in mseen and inner in bpy.data.node_groups and len(mat_groups) < MAX_MAT_TREES:
+                    mseen.add(inner)
+                    ng = self._group(bpy.data.node_groups[inner], None, None)
+                    mat_groups.append(ng)
+                    queue.append(ng)
         missing = []
         for img in an.get('images', []):
             if img.get('missing') or img.get('found') is False:
@@ -247,7 +274,8 @@ class Sidecar:
         filepath = bpy.data.filepath or (self.opened or '')
         scene_out = {'file': {'name': os.path.basename(filepath), 'sha256': _sha256(filepath) if filepath else '', 'blenderVersion': bpy.app.version_string},
                      'objects': objects, 'groups': groups, 'missing': missing, 'unsupported': unsupported, 'externals': externals[:200],
-                     'materials': sorted(m.name for m in bpy.data.materials)[:200], 'nodeGroups': sorted(g.name for g in bpy.data.node_groups if g.bl_idname == 'GeometryNodeTree')[:200]}
+                     'materials': sorted(m.name for m in bpy.data.materials)[:200], 'nodeGroups': sorted(g.name for g in bpy.data.node_groups if g.bl_idname == 'GeometryNodeTree')[:200],
+                     'matTrees': mat_trees, 'matGroups': mat_groups, **({'matSkipped': mat_skipped} if mat_skipped else {})}
         return {'type': 'scene', 'scene': scene_out}
 
     @staticmethod
@@ -261,7 +289,9 @@ class Sidecar:
                 v = None
         editable = has and v is not None and str(getattr(s, 'type', '')) in SOCKET_VALUE_TYPES and not getattr(s, 'is_linked', False)
         return {'name': s.name, 'index': i, 'dir': d, 'type': str(getattr(s, 'type', '') or getattr(s, 'bl_idname', '')),
-                **({'value': v} if has else {}), 'linked': bool(getattr(s, 'is_linked', False)), 'editable': bool(editable)}
+                **({'value': v} if has else {}), 'linked': bool(getattr(s, 'is_linked', False)), 'editable': bool(editable),
+                # MAT-NODES-01 (더하기만): a socket Blender itself does not show for this node's settings (e.g. the unused inputs of Mix)
+                **({} if getattr(s, 'enabled', True) else {'off': True})}
 
     def _group(self, tree, obj, mod):
         nodes = []
@@ -277,10 +307,12 @@ class Sidecar:
             if inner is not None:
                 entry['group'] = inner.name
             sets = {}
-            for prop in ('operation', 'data_type', 'domain'):  # BLEND-ALL-01: the node's settings and their choices (for node-setting)
+            for prop in se.node_enum_props(n, tree):  # BLEND-ALL-01: the node's settings and their choices (for node-setting) · MAT-NODES-01: shader nodes — every choice setting
                 rp = n.bl_rna.properties.get(prop)
-                if rp is not None and rp.type == 'ENUM' and not rp.is_readonly:
+                try:
                     sets[prop] = {'value': str(getattr(n, prop)), 'choices': [it.identifier for it in rp.enum_items][:80]}
+                except Exception:  # noqa: BLE001
+                    pass
             if sets:
                 entry['settings'] = sets
             if n.mute:
@@ -323,6 +355,18 @@ class Sidecar:
     def _resolve(ref):
         if not isinstance(ref, dict):
             raise Fail('bad-request', 'ref 없음')
+        mname = ref.get('material')
+        if isinstance(mname, str) and mname:  # MAT-NODES-01: a material's shader node tree (no object / modifier involved)
+            mat = bpy.data.materials.get(mname)
+            if mat is None or mat.node_tree is None:
+                raise Fail('not-found', '재질 노드 트리 없음: %s' % mname)
+            want = ref.get('group')
+            tree = mat.node_tree
+            if want and want != mat.name:
+                tree = _reachable(mat.node_tree).get(want)
+                if tree is None:
+                    raise Fail('not-found', '이 재질에서 닿는 그룹이 아님: %s' % want)
+            return None, None, tree
         obj = bpy.data.objects.get(ref.get('object') or '')
         if obj is None:
             raise Fail('not-found', '물체 없음: %s' % ref.get('object'))
@@ -381,12 +425,15 @@ class Sidecar:
             op = e['op']
             if op == 'set-input':
                 node = self._node(tree, e.get('node'))
-                s = self._sock(node, e.get('socket'), 'in')
+                out_side = e.get('out') is True  # MAT-NODES-01: the value a Value / RGB node gives lives on its output socket
+                s = self._sock(node, e.get('socket'), 'out' if out_side else 'in')
                 if 'expect' in e and hasattr(s, 'default_value'):
                     _cas(_plain_value(s.default_value), e['expect'], '%s.%s' % (node.name, s.name))
-                self._set_socket(s, e.get('value'))
+                self._set_socket(s, e.get('value'), out_side)
                 done.append('%s.%s' % (node.name, s.name))
             elif op == 'set-interface':
+                if mod is None:
+                    raise Fail('unsupported', '재질 노드 트리에는 수정자 입력이 없음')
                 name = e.get('input')
                 item = next((it for it in mod.node_group.interface.items_tree if getattr(it, 'item_type', '') == 'SOCKET' and it.in_out == 'INPUT' and it.name == name), None)
                 if item is None:
@@ -416,15 +463,18 @@ class Sidecar:
                         raise Fail('not-found', '그 연결 없음: %s.%s→%s.%s' % (fn.name, fs.name, tn.name, ts.name))
                     tree.links.remove(link)
                     done.append('unlink %s.%s→%s.%s' % (fn.name, fs.name, tn.name, ts.name))
-            obj.update_tag()
+            if obj is not None:
+                obj.update_tag()
+            else:
+                tree.update_tag()
         bpy.context.view_layer.update()
         return {'type': 'done', 'note': ' · '.join(done)}
 
     @staticmethod
-    def _set_socket(s, v):
+    def _set_socket(s, v, out_side=False):
         if not hasattr(s, 'default_value') or str(getattr(s, 'type', '')) not in SOCKET_VALUE_TYPES:
             raise Fail('unsupported', '값을 바꿀 수 없는 소켓: %s(%s)' % (s.name, getattr(s, 'type', '')))
-        if getattr(s, 'is_linked', False):
+        if not out_side and getattr(s, 'is_linked', False):
             raise Fail('unsupported', '연결이 들어온 소켓은 값이 쓰이지 않음: %s' % s.name)
         s.default_value = _coerce(s.default_value, v)
 
