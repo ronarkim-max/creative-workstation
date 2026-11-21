@@ -113,3 +113,54 @@ test('@realtime ARRANGE-01 재생: 눈금자로 39번째 마디로 가서 재생
   await page.keyboard.press('Control+z')
   expect((await probe(page)).music!.loop).toBeUndefined()
 })
+
+// ARRANGE-2(사용자 2026-11-21 19:09 "아직 안된것 일단 구현하고"): 앞 자르기 · 트랙 사이 끌기 · 여러 클립 · 편곡 길이 오토메이션 — 진짜 앱 화면에서 끌기·글쇠로.
+test('ARRANGE-2 왼쪽 끝 끌기 = 앞 자르기(끝은 그대로 · from이 따라감) · 다른 트랙 줄로 끌기 = 트랙 사이 옮기기 · Ctrl+누르기로 여러 개 골라 같이 옮기고 지움 · 실행 취소', async ({ page }, info) => {
+  await start(page)
+  await addTrack(page, '킥(원샷)'); await addTrack(page, '햇(원샷)')
+  await cell(page, '킥', 1).click()
+  await page.getByTestId('arr-forever').first().dblclick() // 킥: 0에 4마디 연결 클립
+  await expect(clips(page)).toHaveCount(1)
+  // 앞 자르기: 왼쪽 끝을 한 마디 오른쪽으로
+  const b0 = (await clips(page).first().boundingBox())!, px = Number(await page.locator('.arr').getAttribute('data-bar-px'))
+  await page.mouse.move(b0.x + 2, b0.y + b0.height / 2); await page.mouse.down(); await page.mouse.move(b0.x + 2 + px, b0.y + b0.height / 2, { steps: 5 }); await page.mouse.up()
+  await expect.poll(async () => { const c = (await arr(page))![0]!; return [c.start / BAR, c.length / BAR, (c.from ?? 0) / BAR] }).toEqual([1, 3, 1])
+  // Alt+← = 글쇠로 다시 앞으로(원래대로 — from 칸이 사라짐)
+  await clips(page).first().focus(); await page.keyboard.press('Alt+ArrowLeft')
+  await expect.poll(async () => { const c = (await arr(page))![0]!; return [c.start / BAR, c.length / BAR, c.from ?? null] }).toEqual([0, 4, null])
+  // 새 클립 둘(6·8번째 마디) — 그중 하나를 햇 줄로 끌어 옮김(햇은 편곡 전 → 편곡이 시작되고 그 되풀이는 연결 클립으로 남음)
+  const p6 = await barX(page, '킥', 5); await page.mouse.dblclick(p6.x, p6.y)
+  const p8 = await barX(page, '킥', 7); await page.mouse.dblclick(p8.x, p8.y)
+  await expect(clips(page)).toHaveCount(3)
+  const hat = await barX(page, '햇', 7)
+  await page.mouse.move(p8.x, p8.y); await page.mouse.down(); await page.mouse.move(p8.x, (p8.y + hat.y) / 2, { steps: 3 }); await page.mouse.move(hat.x + px, hat.y, { steps: 4 })
+  await expect(page.getByTestId('arr-drop')).toBeVisible() // 놓일 자리 미리 보기
+  await page.screenshot({ path: info.outputPath('arrange2-drag.png') })
+  await page.mouse.up()
+  await expect.poll(async () => (await arr(page, 0))!.map((c) => c.start / BAR)).toEqual([0, 5])
+  expect((await arr(page, 1))!.map((c) => [c.start / BAR, c.length / BAR, !!c.steps])).toEqual([[0, 8, false], [8, 1, true]])
+  // Alt+↑ = 글쇠로 다시 킥 줄로
+  await page.keyboard.press('Alt+ArrowUp')
+  await expect.poll(async () => (await arr(page, 0))!.map((c) => c.start / BAR)).toEqual([0, 5, 8])
+  // 여러 클립: 6번째 마디 클립을 누르고 Ctrl+누르기로 9번째 마디 클립을 더함 → → 한 번에 같이 옮김 → Delete로 같이 지움
+  await clips(page).nth(1).click(); await clips(page).nth(2).click({ modifiers: ['Control'] })
+  await expect(page.locator('[data-arr-clip][aria-pressed=true]')).toHaveCount(2)
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(async () => (await arr(page, 0))!.map((c) => c.start / BAR)).toEqual([0, 6, 9])
+  await page.screenshot({ path: info.outputPath('arrange2-multi.png') })
+  await page.keyboard.press('Delete')
+  await expect.poll(async () => (await arr(page, 0))!.map((c) => c.start / BAR)).toEqual([0])
+  await page.keyboard.press('Control+z')
+  await expect.poll(async () => (await arr(page, 0))!.map((c) => c.start / BAR)).toEqual([0, 6, 9])
+  // 편곡 길이 오토메이션: CV 레인을 '편곡 길이'로 → 편곡 끝(10마디)까지 한 번에 놓임(되풀이 없음) · 끄면 되풀이로
+  await page.getByRole('button', { name: '킥 CV 레인 추가' }).click()
+  const lanes = async () => (await probe(page)).music!.tracks[0] as unknown as { lanes: { length: number; span?: string }[] }
+  expect((await lanes()).lanes[0]!.span).toBeUndefined()
+  await page.getByLabel('CV 1 편곡 길이').check()
+  await expect(page.locator('[data-lane]').first()).toHaveAttribute('data-span', 'arr')
+  expect((await lanes()).lanes.map((l) => [l.span, l.length / BAR])).toEqual([['arr', 10]])
+  await page.getByLabel('CV 1 레인 마디').fill('200') // 64마디 한계를 넘어도 됨
+  await expect.poll(async () => (await lanes()).lanes[0]!.length / BAR).toBe(200)
+  await page.getByLabel('CV 1 편곡 길이').uncheck()
+  await expect.poll(async () => { const l = (await lanes()).lanes[0]!; return [l.span ?? null, l.length / BAR] }).toEqual([null, 64])
+})

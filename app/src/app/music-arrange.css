@@ -29,3 +29,7 @@
 .music-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .music-main > .music-grid { flex: 1 1 auto; min-height: 0; }
 .arr-detail { margin: 0 0 6px; padding: 3px 8px; font-size: 12px; border-left: 3px solid var(--accent, #4b8fd6); background: var(--raised, var(--raised-2)); }
+/* ARRANGE-2: 왼쪽 끝(앞 자르기) · 같이 고른 클립 · 다른 트랙으로 끄는 중 */
+.arr-edge.arr-edge-l { right: auto; left: 0; }
+.music-shell .arr-clip[data-also] { outline-style: dashed; }
+.arr-clip[data-away] { opacity: .35; }

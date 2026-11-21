@@ -7,7 +7,8 @@ import { useRef, useState, useSyncExternalStore, type PointerEvent as ReactPoint
 import { TICKS_PER_BAR, type MusicSection, type MusicTrack } from '../model/music.ts'
 import { moduleDef } from '../model/music-modules.ts'
 import { OUT_APPS, laneValueAt, outAddress, type CvLane, type LaneCurve, type OutApp, type OutWhat } from '../model/music-seqtypes.ts'
-import { addLane, addOut, removeLane, removeLanePoint, removeOut, setLanePoint, updateLane, updateOut } from '../model/music-edit-seq.ts'
+import { addLane, addOut, removeLane, removeLanePoint, removeOut, setLanePoint, setLaneSpan, updateLane, updateOut } from '../model/music-edit-seq.ts'
+import { arrangementEnd } from '../model/music-arrange.ts'
 import { newMusicId, type MusicApi } from './music-shared.ts'
 import { seqOutRun } from './seq-out-run.ts'
 
@@ -25,18 +26,19 @@ function LaneRow({ api, track: t, lane: l }: { api: MusicApi; track: MusicTrack;
   const [dragTick, setDragTick] = useState<number | null>(null)
   const [cur, setCur] = useState(0) // CW-906: 키보드 커서(틱) — ←→로 옮기고 Insert/Enter = 점, ↑↓ = 그 점 값, Delete = 그 점 빼기
   const params = paramsOf(t)
-  const w = Math.round(l.length * (34 / 960))
+  const arrSpan = l.span === 'arr', w = Math.min(34816, Math.round(l.length * (34 / 960))) // 편곡 길이 레인은 64마디 폭까지만 그림(그 뒤는 줄여 보임)
   const at = (e: ReactPointerEvent) => { const r = ref.current!.getBoundingClientRect(); return { tick: Math.max(0, Math.min(l.length - 1, Math.round(((e.clientX - r.left) / r.width) * l.length / LANE_SNAP) * LANE_SNAP)), value: Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height)) } }
   const apply = (f: Parameters<MusicApi['apply']>[0], label: string) => api.apply(f, `${label} · ${l.name}`)
   const pts = Array.from({ length: 129 }, (_, i) => { const tk = (i / 128) * l.length; return `${(i / 128) * 100},${(1 - laneValueAt(l, Math.min(l.length - 1, tk))) * 100}` }).join(' ')
   const pIdx = l.param ? params.findIndex((p) => p.module === l.param!.module && p.param === l.param!.param) : -1
-  return <div className="lane-row" data-lane={l.id}>
+  return <div className="lane-row" data-lane={l.id} data-span={l.span}>
     <div className="lane-head">
       <input type="text" aria-label={`${l.name} 레인 이름`} value={l.name} maxLength={40} onChange={(e) => apply((m) => updateLane(m, t.id, l.id, { name: e.target.value }), 'Lane name')} />
       <select aria-label={`${l.name} Target`} title="앱 안 모듈 값(없으면 출력 전용)" value={pIdx} onChange={(e) => { const p = params[Number(e.target.value)]; apply((m) => updateLane(m, t.id, l.id, { param: p ? { module: p.module, param: p.param, min: p.min, max: p.max } : null }), 'Lane target') }}>
         <option value={-1}>Out only</option>{params.map((p, i) => <option key={`${p.module}.${p.param}`} value={i}>{p.label}</option>)}
       </select>
-      <label>Bars <input type="number" aria-label={`${l.name} 레인 마디`} min={1} max={64} value={Math.round(l.length / TICKS_PER_BAR) || 1} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= 64) apply((m) => updateLane(m, t.id, l.id, { length: v * TICKS_PER_BAR }), `Lane bars ${v}`) }} /></label>
+      <label>Bars <input type="number" aria-label={`${l.name} 레인 마디`} min={1} max={arrSpan ? 260000 : 64} value={Math.round(l.length / TICKS_PER_BAR) || 1} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= (arrSpan ? 260000 : 64)) apply((m) => updateLane(m, t.id, l.id, { length: v * TICKS_PER_BAR }), `Lane bars ${v}`) }} /></label>
+      <label title="켜면 이 곡선이 편곡 시간줄 전체에 한 번 놓여요(되풀이 없음 · 마지막 점 뒤는 그 값 유지). 끄면 레인 길이로 되풀이"><input type="checkbox" aria-label={`${l.name} 편곡 길이`} checked={arrSpan} onChange={(e) => { const on = e.target.checked; api.apply((m) => { const r = setLaneSpan(m, t.id, l.id, on, Math.max(arrangementEnd(m) ?? 0, l.length)); if (r.dropped) api.notify(`64마디 뒤의 점 ${r.dropped}개가 빠졌어요(실행 취소로 되돌림)`); return r.music }, `Lane ${on ? '편곡 길이' : '되풀이'} · ${l.name}`) }} /> 편곡 길이</label>
       <select aria-label={`${l.name} Curve`} value={curve} onChange={(e) => setCurve(e.target.value as LaneCurve)}><option value="linear">Linear</option><option value="smooth">Smooth</option><option value="hold">Hold</option></select>
       <button aria-label={`${l.name} 레인 삭제`} onClick={() => apply((m) => removeLane(m, t.id, l.id), 'Lane delete')}>×</button>
     </div>

@@ -19,6 +19,12 @@
 - 사용자 19:09: "솔라펑크 세계수 다 없애ㅜ데이터에서 지워. 그리고 아직 안된것 일단 구현하고." — 바로 앞 보고의 '아직 안 된 것' 가운데 "재질 노드는 그래프로 안 보여요"가 이 항목.
 - 사용자가 직접 지시(코드/기능 묻기 없이 구현). 반영: 내장 Blender 탭에서 재질의 실제 셰이더 노드 트리를 Geometry Nodes와 같은 노드 그래프로 보고 고침(아래 DECISIONS_CURRENT MAT-NODES-01).
 - 읽은 원문: 위 사용자 말 · GN-NODES-01 절(이 문서·DECISIONS_CURRENT·CURRENT_STATE) · VIEW3D-01 절 · 기존 코드(blend-graph.ts · blend-node-graph.tsx · blend-gn-editor.tsx · blender_sidecar.py · blender_struct_edit.py).
+
+## 2026-11-21 19:09 — ARRANGE-2 편곡의 남은 것 (USER_STATED) — 구현 `claude/arrange-2`
+- 사용자 원문 19:09: "솔라펑크 세계수 다 없애ㅜ데이터에서 지워. 그리고 아직 안된것 일단 구현하고." (이 절은 뒤 문장 가운데 편곡 몫: 바로 앞 보고의 '아직 안 된 것 — Claude가 시퀀서 클립을 직접 놓지는 못해요'와 DECISIONS_CURRENT ARRANGE-01 '안 한 것' 줄.)
+- 사용자가 직접 지시 → 구현(코드/기능 묻기 없음). 반영: DECISIONS_CURRENT ARRANGE-2.
+- 읽은 원문: 위 말 · DECISION_REQUESTS WORLD-TIME-01/ARRANGE-01 절 · DECISIONS_CURRENT ARRANGE-01 전문 · model/music-arrange.ts · app/music-arrange.tsx · arrange-view-state.ts · ai-live-work.ts · ai-intent.ts.
+
 ## 2026-11-21 15:26 — GN-NODES-01 내장 Blender 구조 편집을 노드 형식으로 (USER_STATED) — 구현 `claude/gn-nodes`
 - 사용자 15:26: "구조에서 봤을 때 그 내장 블렌더 구조 편집이 있잖아. 여기에 보면은 노드 형식으로 안 돼 있는데 노드 형식으로 돼 있게 만들어줘. 왜 여기만 노드 형식이 아닌지 모르겠는데 노드 형식으로 바꿔야 돼."
 - 사용자가 직접 지시(코드/기능 묻기 없이 구현). 반영: 내장 Blender 탭의 목록·양식을 노드 그래프로(아래 DECISIONS_CURRENT GN-NODES-01).

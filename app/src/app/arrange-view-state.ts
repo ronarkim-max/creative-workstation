@@ -6,23 +6,33 @@ import type { ClipLens } from '../model/music-arrange.ts'
 
 export const SNAPS = [{ id: 'bar', label: '마디', ticks: 15360 }, { id: 'beat', label: '박', ticks: 3840 }, { id: '16', label: '1/16', ticks: 960 }, { id: 'off', label: '끔', ticks: 1 }] as const
 export type SnapId = (typeof SNAPS)[number]['id']
-export interface ArrangeView { sel: ClipLens | null; pos: number; pxPerBeat: number; snap: SnapId; open: boolean }
+/** multi(ARRANGE-2): 같이 고른 다른 클립들(sel은 아래 편집 칸이 고치는 '주' 클립 — multi에는 안 들어감) */
+export interface ArrangeView { sel: ClipLens | null; multi: readonly ClipLens[]; pos: number; pxPerBeat: number; snap: SnapId; open: boolean }
 
-let state: ArrangeView = { sel: null, pos: 0, pxPerBeat: 24, snap: 'bar', open: true }
+let state: ArrangeView = { sel: null, multi: [], pos: 0, pxPerBeat: 24, snap: 'bar', open: true }
 const subs = new Set<() => void>()
 const set = (p: Partial<ArrangeView>) => { state = { ...state, ...p }; subs.forEach((f) => f()) }
 export const arrangeView = {
   get: (): ArrangeView => state,
   subscribe: (f: () => void) => { subs.add(f); return () => { subs.delete(f) } },
-  select: (sel: ClipLens | null) => { if (sel?.track !== state.sel?.track || sel?.clip !== state.sel?.clip) set({ sel }) },
+  select: (sel: ClipLens | null) => { if (sel?.track !== state.sel?.track || sel?.clip !== state.sel?.clip || state.multi.length) set({ sel, multi: [] }) },
+  /** Ctrl/Shift+누르기: 고른 것에 더하거나 뺌(주 클립을 빼면 남은 것 중 하나가 주) */
+  toggle: (c: ClipLens) => {
+    const all = [...(state.sel ? [state.sel] : []), ...state.multi], had = all.some((x) => x.clip === c.clip)
+    const next = had ? all.filter((x) => x.clip !== c.clip) : [c, ...all]
+    set({ sel: next[0] ?? null, multi: next.slice(1) })
+  },
+  setMany: (list: readonly ClipLens[]) => set({ sel: list[0] ?? null, multi: list.slice(1) }),
   setPos: (tick: number) => set({ pos: Math.max(0, Math.round(tick)) }),
   zoom: (pxPerBeat: number) => set({ pxPerBeat: Math.max(2, Math.min(160, pxPerBeat)) }),
   setSnap: (snap: SnapId) => set({ snap }),
   setOpen: (open: boolean) => set({ open }),
   /** 시험·새 작품 */
-  reset: () => set({ sel: null, pos: 0, pxPerBeat: 24, snap: 'bar', open: true }),
+  reset: () => set({ sel: null, multi: [], pos: 0, pxPerBeat: 24, snap: 'bar', open: true }),
 }
 /** 재생을 시작할 위치(틱) — 월드 타임라인·편곡 눈금자가 같이 씀 */
 export const arrangePos = { get: () => state.pos, set: arrangeView.setPos, subscribe: arrangeView.subscribe }
 export const snapTicks = (id: SnapId): number => SNAPS.find((s) => s.id === id)!.ticks
 export const snapTo = (tick: number, id: SnapId): number => { const g = snapTicks(id); return Math.max(0, Math.round(tick / g) * g) }
+/** 고른 클립 모두(주 + 같이 고른 것) */
+export const selectedClips = (v: ArrangeView): ClipLens[] => [...(v.sel ? [v.sel] : []), ...v.multi]

@@ -6,7 +6,7 @@
  *  - 옛 작품(시간축 없음)은 지금처럼: timing·music 각자, 이 파일의 규칙이 끼어들지 않음.
  * 화면·장치에 기대지 않음(시험됨).
  */
-import { current } from 'immer'
+import { current, isDraft } from 'immer'
 import { emptyMusic, musicChangedKeys, musicProblems, type MusicSection } from './music.ts'
 import type { CompTimeline, LeaderKind, Project, TempoPoint, Timing } from './types.ts'
 import { worldLanesProblem } from './world-lanes.ts'
@@ -146,7 +146,7 @@ export function applyTempoOp(draft: Project, op: TempoOp): TempoApplied {
     if (m !== null) { const problems = musicProblems(m); if (problems.length) return { problem: `music: ${problems.slice(0, 3).join(' · ')}` } }
     const before = draft.music
     reads.push(['music', 'section'])
-    for (const k of musicChangedKeys(before ? current(before) : undefined, m ?? undefined)) writes.push(['music', k])
+    for (const k of musicChangedKeys(before ? (isDraft(before) ? current(before) : before) : undefined, m ?? undefined)) writes.push(['music', k])
     writes.push(['music', 'section'])
     if (m === null) delete draft.music
     else draft.music = clone(m)

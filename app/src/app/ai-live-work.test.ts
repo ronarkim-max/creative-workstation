@@ -49,6 +49,51 @@ describe('LIVE-BUILD-01 answerWork', () => {
   })
 })
 
+describe('ARRANGE-2 answerWork music(app_music)', () => {
+  it('시퀀서를 바로 지음: 한 부름 = 실행 취소 한 칸 · 읽기에 지금 편곡이 보임 · 틀리면 작품 그대로 · 끝난 뒤에도 지은 것으로 셈', () => {
+    const store = createDocumentStore(aiCanvasProject())
+    beginLiveWork(store, null)
+    const a = answerWork({ op: 'music', ops: [{ op: 'bpm', bpm: 120 }, { op: 'track', preset: 'kick', as: 'k' }, { op: 'clip', track: '$k', start: 0, length: 8, steps: 'x...x...x...x...', as: 'c' }] })
+    expect(a.ok).toBe(true)
+    const music = store.getSnapshot().document.music!
+    expect(music.tracks[0]!.arr!.map((c) => [c.start, c.length])).toEqual([[0, 8 * 3840]])
+    expect(a.text).toContain(`"$k":"${music.tracks[0]!.id}"`); expect(a.text).toContain(music.tracks[0]!.arr![0]!.id)
+    const read = JSON.parse(answerWork({ op: 'read' }).text!) as { sequencer: { bpm: number; tracks: { id: string; clips: { start: number; length: number; content: string }[] }[] } }
+    expect(read.sequencer.tracks[0]!.clips).toMatchObject([{ start: 0, length: 8, content: 'x...x...x...x...' }])
+    const bad = answerWork({ op: 'music', ops: [{ op: 'clip', track: 'nope', start: 0, length: 4 }] })
+    expect(bad.ok).toBe(false); expect(bad.error).toContain('없는 트랙'); expect(store.getSnapshot().document.music).toBe(music)
+    expect(liveWork.applied()).toBe(1)
+    // 두 번째 부름은 진짜 id로 — 실행 취소는 한 칸씩
+    expect(answerWork({ op: 'music', ops: [{ op: 'clip', track: music.tracks[0]!.id, start: 400, length: 4 }] }).ok).toBe(true)
+    expect(store.getSnapshot().document.music!.tracks[0]!.arr!.length).toBe(2)
+    store.undo(); expect(store.getSnapshot().document.music!.tracks[0]!.arr!.length).toBe(1)
+    store.undo(); expect(store.getSnapshot().document.music).toBeUndefined()
+    store.redo(); endLiveWork()
+    expect(liveWork.applied()).toBe(2); expect(liveWork.ops().some((o) => o.type === 'music.set')).toBe(true) // KEEP-BUILT-01: 끝난 뒤에도 '지은 것이 있다'
+  })
+  it('최종 답이 빈 단계여도 시퀀서만 지은 것이 다시 확인됨(시작 판에서 같은 명령)', () => {
+    const store = createDocumentStore(aiCanvasProject())
+    beginLiveWork(store, null)
+    expect(answerWork({ op: 'music', ops: [{ op: 'track', preset: 'bass', as: 'b' }, { op: 'clip', track: '$b', start: 0, length: 4, notes: [{ at: 0, dur: 1, pitch: 40 }] }] }).ok).toBe(true)
+    const lf = liveFirstRequest(store, (b) => buildRequest(b, null, undefined, undefined, [], undefined, '베이스'), () => undefined)
+    const o = lf.parse(JSON.stringify({ steps: [], summary: '베이스 한 마디' }), store.getCommittedState())
+    expect(o.ok).toBe(true); expect(isLiveOutcome(o)).toBe(true)
+    if (!o.ok) return
+    expect(o.summary).toContain('시퀀서 1번')
+    // 대응표 없이는 고쳐 묻기 · 트랙 id로 적으면 그 트랙이 실제로 낼 음으로 확인(노드 없이도 통과) · 음이 없는 트랙·없는 id는 안 됨
+    expect(lf.observe(o).failures?.map((f) => f.code)).toContain('intent-missing')
+    const tid = store.getSnapshot().document.music!.tracks[0]!.id
+    const withIntent = (by: string, behaves = 'changes') => lf.parse(JSON.stringify({ steps: [], summary: '베이스', intent: [{ part: '베이스', by: [by], behaves }] }), store.getCommittedState())
+    const good = withIntent(tid); expect(good.ok && (lf.observe(good).failures ?? []).filter((f) => f.code.startsWith('intent'))).toEqual([])
+    const once = withIntent(tid, 'periodic'); expect(once.ok && lf.observe(once).failures?.some((f) => f.code === 'intent-unmet')).toBe(true) // 12초 안에 음이 하나뿐(4박 클립 하나) → 되풀이 아님
+    const ghost = withIntent('t-ghost'); expect(ghost.ok && lf.observe(ghost).failures?.some((f) => f.code === 'intent-unmet')).toBe(true)
+    expect(answerWork({ op: 'music', ops: [{ op: 'track', preset: 'kick', as: 'quiet' }] }).ok).toBe(true)
+    expect(answerWork({ op: 'music', ops: [{ op: 'track', preset: 'kick', as: 'k' }, { op: 'clip', track: '$k', start: 0, length: 64, steps: 'x..x..x...x.X...' }] }).ok).toBe(true)
+    const beat = withIntent(`track:${store.getSnapshot().document.music!.tracks[2]!.id}`, 'periodic'); expect(beat.ok && (lf.observe(beat).failures ?? []).filter((f) => f.code.startsWith('intent'))).toEqual([]) // 고르지 않은 리듬도 마디마다 되풀이되면 됨
+    const quiet = withIntent(store.getSnapshot().document.music!.tracks[1]!.id); expect(quiet.ok && lf.observe(quiet).failures?.map((f) => f.text).join()).toContain('음을 하나도 안 내요')
+  })
+})
+
 describe('LIVE-BUILD-01 최종 답과 첫 짓기 적용', () => {
   const make = (store: ReturnType<typeof createDocumentStore>) => liveFirstRequest(store, (b) => buildRequest(b, null, undefined, undefined, [], undefined, '숨'), () => undefined)
   it('모두 바로 넣고 최종 답이 빈 단계 → 바로 넣은 것 전체를 다시 확인한 제안 · 첫 짓기 적용은 다시 넣지 않음(같은 작품)', () => {
