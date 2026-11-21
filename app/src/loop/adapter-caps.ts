@@ -72,7 +72,7 @@ const parOf = (b: ExternalBinding) => ('par' in b ? b.par : null)
 export const ADAPTER_CAPS: Record<BindingProgram, AdapterCap> = {
   // TD CHOP 채널: tdWatch로 채널 값을 받기만. tdSet은 연산자의 값 이름(par)을 받지 채널은 받지 않음 — 채널에 쓰는 길 없음
   td: {
-    read: 'TD 채널 값(tdWatch → onTdValues)', write: null,
+    read: 'TD 채널 값(tdWatch → onTdValues) · TD-BACK-01: 경로 /cw/td는 TD가 보낸 이름 붙은 값(tdBackListen → onTdBack, 7414)', write: null,
     shape: () => 'TD CHOP 채널은 TD가 계산한 출력이라 받기만 해요(쓰는 길은 연산자 값 — td-par)',
     inStructure: () => 'TD CHOP 채널은 받기만 해요',
   },

@@ -333,8 +333,8 @@ connections.setRoleResolver((role, def) => getAiModels().resolve(role, def));
 ipcMain.handle('cw:ai-models-status', (event, payload) => { assertTrustedFrame(event); return Promise.resolve().then(() => getAiModels().status(payload, connections.defaultModel())).catch((e) => ({ status: 'error', detail: String(e && e.message || e) })); });
 ipcMain.handle('cw:ai-model-role-set', (event, payload) => { assertTrustedFrame(event); return Promise.resolve().then(() => getAiModels().setRole(payload, connections.defaultModel())).catch((e) => ({ status: 'error', detail: String(e && e.message || e) })); });
 
-// APP-RUN-01(사용자 2026-11-16): TD·Blender·Max를 최소화 창으로 켜 두고 연결을 지킴 — 편집 탭을 열고 닫는 것과 상관없음(화면은 결과만).
-// 연결 검사 = 그 앱의 다리가 우리 서버에 붙어 있나(picture/bridge health). 끊기면 화면에 알림(우리 포트는 앱이 켜질 때부터 계속 기다리고, 앱 다리는 스스로 다시 붙음).
+// APP-RUN-01(사용자 2026-11-16): TD·Blender·Max를 최소화 창으로 켜 두고 연결을 지킴 — 편집 탭 열고 닫기와 무관.
+// 연결 검사 = 그 앱의 다리가 우리 서버에 붙어 있나(picture/bridge health). 끊기면 알림(아래 reconnect).
 const { createAppRunner, windowsMinimizedLaunch, windowsRestore } = require('./app-runner.cjs');
 const { processRunning } = require('./app-autoopen.cjs'); // AUTO-OPEN-01
 const APP_HEALTH = { touchdesigner: () => require('./connections-td.cjs').tdPicture.health(), blender: () => require('./connections-blender.cjs').blenderPicture.health(), max: () => require('./connections-live-max.cjs').maxBridge.health() };
@@ -383,6 +383,7 @@ ipcMain.handle('cw:blend-status', (event) => { assertTrustedFrame(event); return
   };
   const pdLink = require('./pd-main.cjs').setupPd({ ipcMain, window: () => mainWindow, assertTrustedFrame, channels: { fudi: 'cw:pd-fudi', ask: 'cw:pd-ask' } }); // PD-LITE-01: 앱 안 Pd FUDI 다리
   connections.setTdAuthStore(require('./td-auth.cjs').createTdAuthStore({ file: path.join(app.getPath('userData'), 'td-mcp-auth.bin'), fs, safe: require('electron').safeStorage })); // TD-TOKEN-01: TD 허가 암호화 기억
+  require('./td-back.cjs').setupTdBack({ ipcMain, window: () => mainWindow, assertTrustedFrame, channels: { listen: 'cw:td-back-listen', push: 'cw:td-back' } });
   const workLink = require('./app-work-main.cjs').setupAppWork({ ipcMain, window: () => mainWindow, assertTrustedFrame, channel: 'cw:app-work-ask' }); // LIVE-BUILD-01: AI가 앱 안 작품에 바로 짓기
   connections.setAiMcp(createAiMcp({ hub: connections.hubRequest, ensure: connections.mcpEnsure, car: { internal: (r) => getBlendCar().internal(r), status: () => getBlendCar().status() }, pd: pdLink, work: workLink, wake: (t) => autoOpen.wake(t), node: findNode }));
 }

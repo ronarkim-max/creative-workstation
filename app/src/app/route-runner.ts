@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { NoveltyEcho, ObservedRange, mapValue, smoothStep, watchList } from '../loop/routes.ts'
 import { activeDocument, currentLinks, subscribeLinks } from './links-doc.ts'
 import { isMeshRead } from '../loop/mesh.ts'
+import { TD_BACK_PATH } from '../loop/td-back.ts'
 import { drivenKey, setDrivenPars, structureStores } from '../loop/td-structure.ts'
 import './connections.ts'
 import { externalHistory } from './external-edits.ts'
@@ -40,7 +41,7 @@ export const setPreviewChannels = (list: { path: string; chan: string }[]) => se
 export const observedRangeOf = (path: string, chan: string) => tdChannelObserved.get(`${path}\u0000${chan}`)?.get() ?? null
 const meshTdChannels = (): { path: string; chan: string }[] => {
   const doc = activeDocument.get()?.getSnapshot().document; if (!doc) return []
-  return doc.composition.nodeOrder.flatMap((id) => { const n = doc.composition.nodes[id]; return isMeshRead(n) && n.external.program === 'td' ? [{ path: n.external.path, chan: n.external.chan }] : [] })
+  return doc.composition.nodeOrder.flatMap((id) => { const n = doc.composition.nodes[id]; return isMeshRead(n) && n.external.program === 'td' && n.external.path !== TD_BACK_PATH ? [{ path: n.external.path, chan: n.external.chan }] : [] }) // TD-BACK-01: /cw/td 값은 그림 다리 watch가 아니라 7414로 옴
 }
 const publish = (next: Map<string, RouteLive>) => { live = next; version++; listeners.forEach((f) => f()) }
 
