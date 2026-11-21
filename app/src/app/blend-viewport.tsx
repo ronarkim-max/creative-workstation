@@ -64,7 +64,8 @@ export function BlendViewport3D(p: ViewportProps) {
     if (tnow && xf && chosen) preview.set(chosen, previewMatrix(xf, tnow))
     r.draw(camM ? { ...camM, selected: chosen, preview, grid: true } : { view: viewMatrix(view), proj: projMatrix(view, W / Math.max(1, H), p.fit?.r ?? 0), selected: chosen, preview, grid: true })
   })
-  useEffect(() => { p.onStatus(tnow ? `${transformText(tnow)} · Enter 확정 · Esc 취소 · X/Y/Z 축` : null) }, [tnow ? transformText(tnow) : '']) // eslint-disable-line react-hooks/exhaustive-deps
+  // 고치는 중에만 숫자 줄을 씀(끝난 뒤에는 건드리지 않음 — 확정이 남긴 알림 '못 고쳤어요…'를 지우지 않게)
+  useEffect(() => { if (tnow) p.onStatus(`${transformText(tnow)} · Enter 확정 · Esc 취소 · X/Y/Z 축`) }, [tnow ? transformText(tnow) : '']) // eslint-disable-line react-hooks/exhaustive-deps
 
   const at = (e: { clientX: number; clientY: number }) => { const r = canvas.current!.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / Math.max(1, r.width), y: (e.clientY - r.top) * H / Math.max(1, r.height) } }
   const pickAt = (x: number, y: number) => {
@@ -73,7 +74,7 @@ export function BlendViewport3D(p: ViewportProps) {
     p.onPick(hit?.object ?? null, hit?.source ?? null)
   }
   const confirm = (m: Modal) => {
-    setModal(null)
+    setModal(null); p.onStatus(null)
     if (!xf || !chosen) return
     const t = transformFromMouse(m.kind, m.axis, view, xf, m.start, m.now, W, H), c = commitValue(xf, t)
     if ('why' in c) { p.onStatus(c.why); return }
@@ -107,7 +108,9 @@ export function BlendViewport3D(p: ViewportProps) {
   const move = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const q = at(e); mouse.current = q
     // Blender처럼 마우스가 올라와 있으면 글쇠가 이 화면으로(다른 칸에 글을 쓰는 중이 아닐 때만)
-    if (typeof document !== 'undefined' && (document.activeElement === document.body || !document.activeElement)) e.currentTarget.focus({ preventScroll: true })
+    // (글 칸·고르기 칸·대화상자 안에 초점이 있으면 뺏지 않음 — 단추에 남은 초점은 가져옴: Esc 뒤 앱이 초점을 다른 단추로 옮겨도 R·S가 다시 먹게)
+    const act = typeof document !== 'undefined' ? document.activeElement as HTMLElement | null : null
+    if (act !== e.currentTarget && !(act && (/^(INPUT|TEXTAREA|SELECT)$/.test(act.tagName) || act.isContentEditable || act.closest('[role=dialog],[aria-modal=true]')))) e.currentTarget.focus({ preventScroll: true })
     if (modal && !modal.gizmo) { setModal({ ...modal, now: q }); return }
     const d = drag.current; if (!d) return
     const dx = q.x - d.x, dy = q.y - d.y

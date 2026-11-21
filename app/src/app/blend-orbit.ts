@@ -175,7 +175,8 @@ export function previewMatrix(x: ObjXform, t: TransformNow): Float32Array {
   const ro = m3vec(r, o), p = add(sub(o, ro), tr)
   return new Float32Array([r[0]!, r[3]!, r[6]!, 0, r[1]!, r[4]!, r[7]!, 0, r[2]!, r[5]!, r[8]!, 0, p[0], p[1], p[2], 1])
 }
-const round6 = (v: number) => Math.round(v * 1e6) / 1e6
+/** 여섯 자리로 · -0은 0으로(작품 명령은 JSON이라 -0을 못 담음 — 실측: 돌리기 확정이 거절됐음) */
+const round6 = (v: number): number => { const r = Math.round(v * 1e6) / 1e6; return r === 0 ? 0 : r }
 /** 확정: 사이드카에 보낼 값(set-transform)과 되돌릴 값. 못 하면 이유 */
 export function commitValue(x: ObjXform, t: TransformNow): { what: 'location' | 'rotation' | 'scale'; value: V3; before: V3 } | { why: string } {
   const three = (a: number[]) => [a[0] ?? 0, a[1] ?? 0, a[2] ?? 0] as V3
