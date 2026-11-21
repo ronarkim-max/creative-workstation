@@ -51,3 +51,14 @@
 
 ## 6. 검증 기록
 (아래에 날짜·상태·근거로 쌓음)
+
+### 2026-11-22 TD 부분 · 고리 4(TD → 앱 되돌림) — `claude/art-td`
+| 항목 | 상태 | 근거 |
+|---|---|---|
+| TD 빌드 글 `integrations/artworks/tidewell/td/build_tidewell_td.py` | **부분 — TD 미검증(PC)** | 가짜 TD(fake_td.py) 위에서 바꾸지 않고 돌림: /tidewell 연결(picture_in ← /cw_probe/from_blender → GLSL ← trail_fb 피드백 → out → /cw_probe/out_picture, 바꾸기 전 입력 기록·`unwire` DAT), 셰이더 값이 월드 시계·앱 sound·대역·손잡이 식으로, /cw_probe 없음·이미 있음 처리(`integrations/tests/test_tidewell_td.py` 7). 진짜 TD의 GLSL TOP 컴파일·파라미터 이름·Audio Spectrum 모양은 **확인 안 됨**(파일 끝 ASSUMPTIONS). |
+| GLSL 수면 커스틱 | **GLSL VM 검증** | 같은 본문(TIDEWELL_GLSL)을 WebGL2(GLSL ES 3.00, 헤드리스 Chromium·SwiftShader)로 컴파일하고 피드백 고리를 48장(2초) 실제로 돌려 장마다 PNG(`verify_glsl.cjs`). 입력 0은 **대역 그림**(틀이 그린 동굴·결정 쐐기 — 진짜 Blender 렌더 아님). 결과(640×360)는 저장소 밖 `/home/claude/wt/art-td-out/glsl/`, sha256은 report.json. |
+| 직접 본 평가(Claude가 PNG를 봄) | — | I(마디 7): 거의 어둠 · 희미한 청록 물결 · 물방울 파문 하나 — 의도대로 · II(22): 얼음빛 커스틱 그물 + 분산 무지개 가장자리, **조금 밝고 뿌옇다**(평균 밝기 0.41 — 잔상이 쌓여 우윳빛 막) · III(40): 가장 좋음 — 진짜 수영장 바닥 같은 날카로운 빛 그물·색 갈라짐·조밀함 · IV(56): 회보라로 가라앉고 어두워짐. 장마다 확실히 다름. 첫 판(분산·잔상 과다로 하얗게 날아감 · 큰 동심원 과녁)은 버리고 세 번 고침(빛을 표면 밝기에 곱함 · 잔상 증가 막음(곱이 1을 넘던 것) · 공간 주파수 2배 · 반짝임 문턱). 남은 약점: II의 뿌연 막 · 결정 자체는 대역 그림이라 진짜 Blender 그림 위에서 다시 봐야 함 · 반짝임이 2px 점(거칠다). |
+| 고리 3 소리 → 빛 (GLSL 수준) | **GLSL VM 검증** | 같은 장면(II)에서 소리만 0 → 1: 화소 평균 차 0.229, 평균 밝기 0.232 → 0.304 · 부드러운 얼룩 → 날카로운 빛 줄기로 바뀜(그림으로 봄). 손잡이(uLook)만 바꿔도 0.052 차(직접 편집). **TD 안에서 앱 sound가 이 값에 닿는지는 PC.** |
+| 고리 4 빛·형태 → 소리 — **찾은 구조적 한계** | **결함 확인 → 고침(코드)** | 전: TD → 앱 값 길은 ① 7411 `/cw/amount` 0..1 한 값(→ Mapper Amount) ② 그림 다리 watch(앱이 고른 CHOP 8개까지, **out_picture 위쪽 스냅숏 안의 것만**). 최종 그림에서 잰 밝기·움직임처럼 out_picture **아래쪽**에서 계산하는 값, 이름 붙은 여러 값은 앱으로 올 수 없었음. |
+| TD-BACK-01 되돌림 길 | **완료(VM) · 진짜 TD 미검증** | TD frame DAT → OSC `/cw/td/<이름>` → 127.0.0.1:7414 → `desktop/td-back.cjs`(화면이 켤 때만 열림 · 이름 규칙 · 32개 · 30번/초 묶음) → 화면 `td-back-run.ts` → 기존 TD 받기 노드(MESH-01, external `{program:'td', path:'/cw/td', chan}`) → 법칙 → Max/Blender/Live 보내기 · 앱 안 Pd `[r cw_td_<이름>]`. 시험: 진짜 UDP(파이썬이 TD 글 그대로 보내고 데스크톱 받기 코드가 받음, desktop 4) · 단위 7(그물 계산: 밝기 0.25 → 법칙 → Max FDN 크기 0.6 · 저장·열기·실행 취소) · e2e 1(가짜 다리: 목록·받기 노드로·작품이 쓰면 받기 유지·실행 취소로 닫힘 · 화면 봄). |
+| E3 고리 4 실제 흐름 | **미검증(PC)** | 진짜 TD에서 frame DAT가 매 프레임 돌고 Max 잔향 크기가 TD 밝기를 따라가는지 — USER_ACTION_QUEUE 79. |
