@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { applyAI } from '../loop/lane-touch.ts'
 import { evidenceLines, type EvidenceBundle } from '../loop/evidence-observer.ts' // PK-12: 고치기 반복에 실행 계약 근거 + 실제 증거 묶음
 import { aiEvidence } from './ai-evidence.ts'
 import { localAIError } from './local-ai-error.ts'
@@ -7,7 +8,7 @@ import { FreePanel } from './free-panel.tsx'
 import { validateAIAnswer } from './connections.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { resourceKey } from '../model/commands.ts'
-import { createProposal, dryRun, applyProposal, forkExperiment, proposalFromExperiment, type Experiment, type Proposal } from '../model/session.ts'
+import { createProposal, dryRun, forkExperiment, proposalFromExperiment, type Experiment, type Proposal } from '../model/session.ts'
 import { LATE_LABEL, scheduleAt, type ApplyWhen } from './shadow-apply.ts'
 import { readSampleSched, scheduleOnAudio, schedEngine, writeSampleSched } from './sched-audio.ts'
 import type { LatePolicy } from '../loop/shadow.ts'
@@ -131,7 +132,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
   const decide = (proposal: Proposal, description: string, runId?: string | null, parts?: PlanParts): { applied: boolean; why: string } => {
     const m = aiApplyMode(proposal.transaction.ops, { inExperiment: store !== original, setting: applySetting })
     if (m.mode === 'review') { setPending({ proposal, target: store, description: `${description}\n(${m.why})`, runId, parts }); setNotice(''); aiRuns.mark(runId, 'in-review', `검토로(${m.why})`); return { applied: false, why: m.why } }
-    const r = applyProposal(store, proposal)
+    const r = applyAI(store, proposal)
     if (r.status === 'applied') { aiRuns.mark(runId, 'applied-direct', `바로 적용(${m.why})`);  setNotice(`바로 적용했어요 — ${m.why}. 실행 취소 한 번으로 되돌려요.\n${description}`); appNotice(`AI 제안을 바로 적용했어요(${m.why}) — 실행 취소로 되돌려요`); return { applied: true, why: m.why } }
     const why = r.status === 'failed' ? r.error.message : r.message
     setPending({ proposal, target: store, description: `${description}\n(바로 적용하려 했지만 ${why} — 검토해 주세요)`, runId }); aiRuns.mark(runId, 'in-review', '바로 적용이 막혀 검토로'); return { applied: false, why }
@@ -281,7 +282,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
   }
   const apply = (confirmRevision?: number) => {
     if (!pending) return
-    const r = applyProposal(pending.target, pending.proposal, confirmRevision === undefined ? {} : { confirmRevision })
+    const r = applyAI(pending.target, pending.proposal, confirmRevision === undefined ? {} : { confirmRevision })
     if (r.status === 'applied') { aiRuns.mark(pending.runId, 'applied', confirmRevision === undefined ? '검토 후 적용' : '충돌 확인 후 적용'); setPending(null); setNotice('적용했습니다. 대상 문서에서 실행 취소할 수 있습니다.') }
     else if (r.status === 'failed') onError(r.error.message)
     else onError(r.message)

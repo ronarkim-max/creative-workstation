@@ -1317,7 +1317,16 @@ def _xform(ob, dg):
     basis = (ob.parent.matrix_world @ ob.matrix_parent_inverse).to_3x3().inverted_safe() if ob.parent is not None else mathutils.Matrix.Identity(3)
     return {'location': [_r(v) for v in ob.location], 'rotation': [_r(v) for v in ob.rotation_euler], 'scale': [_r(v) for v in ob.scale],
             'mode': ob.rotation_mode, 'matrix': [_r(v) for row in world for v in row], 'basis': [_r(v) for row in basis for v in row],
-            **({'animated': True} if ob.animation_data is not None and ob.animation_data.action is not None else {})}
+            **({'animated': True} if ob.animation_data is not None and ob.animation_data.action is not None else {}),
+            # VIEW3D-04: ancestors (nearest first) — with a parent and its child both picked, the app moves only the parent (Blender skips the child)
+            **({'parents': _ancestors(ob)} if ob.parent is not None else {})}
+
+
+def _ancestors(ob):
+    out, p, guard = [], ob.parent, 0
+    while p is not None and guard < 64:
+        out.append(p.name); p = p.parent; guard += 1
+    return out
 
 
 def _measure(name, m, obj):

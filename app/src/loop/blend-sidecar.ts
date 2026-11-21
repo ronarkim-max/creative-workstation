@@ -49,7 +49,7 @@ export interface EvaluatedMesh { object: string; positions: Float32Array | numbe
   /** VIEW3D-01(더하기만 — 옛 답에는 없음): 면이 부드러운가 · 첫 재질의 실제 값(approx = 이어진 입력의 기본값) · 물체 변환(blend-orbit.ts ObjXform) */
   smooth?: boolean
   material?: { name: string; color: number[]; metallic: number; roughness: number; alpha: number; transmission?: number; emission?: number[]; approx?: boolean }
-  xform?: { location: number[]; rotation: number[]; scale: number[]; mode: string; matrix: number[]; basis: number[]; animated?: boolean } }
+  xform?: { location: number[]; rotation: number[]; scale: number[]; mode: string; matrix: number[]; basis: number[]; animated?: boolean; parents?: string[] } }
 
 /** TRACE-01(더하기만 — 옛 요청·답은 그대로): 장면 카메라(세계 행렬 16 · 카메라 공간 그림 틀 네 귀: 오른쪽 위·오른쪽 아래·왼쪽 아래·왼쪽 위) */
 export interface BlendCamera { name: string; active: boolean; type: 'PERSP' | 'ORTHO' | string; matrix: number[]; frame: number[][] }
