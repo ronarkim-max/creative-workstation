@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react'
 import type { AiMcpReport } from './connections.ts'
 import { mcpLineText } from './ai-mcp-report.ts'
+import { aiApps } from './ai-apps.tsx'
 
 export function AIMcpLine({ when }: { when: number }) {
   const [r, setR] = useState<AiMcpReport | null>(null)
@@ -17,7 +18,7 @@ export function AIMcpLine({ when }: { when: number }) {
   if (!r) return null
   const w = r.writes, can = r.used && !r.undone && !!w && !!(w.blender || w.td || w.max)
   // 11-19 PC: Max가 켜져 있어도 구조 다리 패치가 안 열려 있으면 못 씀 — 한 번 눌러 다리 패치 열기(이미 켜진 Max면 그 안에서 엶 · 사람 작품 패치는 안 엶)
-  const maxOff = r.servers?.max && !r.servers.max.ok && !!window.creativeConnections?.appRunStart
+  const picked = aiApps.picked(), maxOff = r.servers?.max && !r.servers.max.ok && !(r.servers.max as { off?: boolean }).off && (!picked || picked.includes('max')) && !!window.creativeConnections?.appRunStart // PICK-APPS-01: 안 고른 Max는 단추도 없음
   return <p className="muted" data-testid="ai-mcp-line">{mcpLineText(r)}
     {can && <> <button onClick={() => { void window.creativeConnections?.aiMcpUndo?.().then(() => window.creativeConnections?.aiMcpLast?.()).then((x) => { if (x) setR(x) }) }}>바깥에 지은 것 되돌리기</button></>}
     {maxOff && <> <button onClick={() => { void window.creativeConnections!.appRunStart!({ app: 'max' }).then((x) => setMaxNote(`Max: ${x.status === 'launching' ? '다리 패치 여는 중 — 붙으면 다시 만들게 하기' : x.status === 'not-installed' ? 'Max 못 찾음' : x.status}`)).catch((e: unknown) => setMaxNote(`Max: ${String(e instanceof Error ? e.message : e).slice(0, 60)}`)) }}>Max 다리 열기</button>{maxNote && <> {maxNote}</>}</>}
