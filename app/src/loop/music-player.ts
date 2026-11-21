@@ -49,6 +49,8 @@ export interface PlayerOptions {
   onSent?: (e: SentEvent) => void
   /** 이 틱에서 계획을 끝냄(WAV 길이) */
   endTick?: number
+  /** music.loop를 따르지 않음(WAV 내보내기 — 범위를 곧게 그림) */
+  noLoop?: boolean
 }
 
 export class MusicPlayer {
@@ -61,6 +63,10 @@ export class MusicPlayer {
   seg = { tick: 0, frame: 0 }
   private scheduledTo = 0
   private restoreAt: number | undefined
+  /** ARRANGE-01 되풀이 구간: 이번 재생 위치가 구간 끝보다 앞에서 출발했으면 켜짐(끝 뒤에서 시작하면 그냥 앞으로 — 에이블톤과 같음) */
+  private loopOn = false
+  /** 되풀이로 넘어간 횟수(보고) */
+  loops = 0
   private ids = new EventIds()
   /** 계획한 셀 묶음 번호 → 가장 이른 틱(편집 취소 판단) */
   private groups = new Map<number, number>()
@@ -99,9 +105,11 @@ export class MusicPlayer {
     this.dsp.graph(engineGraph(this.withBpm(music), this.seg))
     this.scheduledTo = fromTick
     this.restoreAt = fromTick > 0 ? fromTick : undefined
+    this.loopOn = this.loopOf(music, fromTick); this.loops = 0
     this.playing = true
     this.plan(now)
   }
+  private loopOf(m: PlayMusic, tick: number): boolean { return !this.o.noLoop && !!m.loop && m.loop.to > m.loop.from && tick < m.loop.to }
   /** 정지: 큐 비움 · 모든 음 놓음 · 락 풂(엔진이 10ms 안에) */
   stop(): void { this.playing = false; this.dsp.stop(); this.groups.clear() }
   setFill(on: boolean): void { this.fill = on }
@@ -126,13 +134,14 @@ export class MusicPlayer {
     this.dsp.graph(engineGraph(this.withBpm(music), this.seg, prevIds))
     this.ids.fresh(); this.groups.clear()
     this.scheduledTo = Math.min(this.scheduledTo, cutTick)
+    this.loopOn = this.loopOf(music, cutTick)
     if (this.restoreAt !== undefined && this.restoreAt >= cutTick) this.restoreAt = undefined
     this.plan(cutFrame)
   }
 
   /** 지금(now = 다음에 그릴 프레임)부터 PLAN_AHEAD 앞까지 계획 */
   private plan(now: number): void {
-    for (let guard = 0; guard < 8; guard++) if (!this.planSegment(now)) return // 템포 경계를 넘으면 새 구간에서 이어 계획
+    for (let guard = 0; guard < 16; guard++) if (!this.planSegment(now)) return // 템포 경계·되풀이 끝을 넘으면 새 구간에서 이어 계획
   }
 
   /** 지금 구간 안에서만 계획 — 템포 경계에 닿으면 구간을 넘기고 true(한 번 더) */
@@ -147,9 +156,13 @@ export class MusicPlayer {
     if (this.o.endTick !== undefined) to = Math.min(to, this.o.endTick)
     const nc = nextChange(music, this.seg.tick), cross = !!nc && to >= nc.tick
     if (nc && cross) to = nc.tick
+    // ARRANGE-01 되풀이: 구간 끝에서 계획을 끊고(끝을 넘는 음·락은 끝에서 끊음) 구간 시작으로 새 구간 — 표본 정확(끝 틱의 프레임 = 시작 틱의 프레임)
+    const lp = this.loopOn ? music.loop! : null, wrap = !!lp && to >= lp.to
+    if (lp && wrap) to = lp.to
     if (to > from) {
       const m = this.withBpm(music)
-      const plan = planRange(m, from, to, { fill: this.fillOf, ...(this.restoreAt !== undefined ? { restoreAt: this.restoreAt } : {}) })
+      let plan = planRange(m, from, to, { fill: this.fillOf, ...(this.restoreAt !== undefined ? { restoreAt: this.restoreAt } : {}) })
+      if (lp) { const gone = new Set<string>(); for (const e of plan) if (e.kind === 'on' && e.tick >= lp.to && e.note) gone.add(e.note); plan = plan.filter((e) => !(e.note && gone.has(e.note)) && !(e.kind === 'lock' && e.tick >= lp.to)).map((e) => ((e.kind === 'off' || e.kind === 'unlock') && e.tick > lp.to ? { ...e, tick: lp.to } : e)) }
       if (this.restoreAt !== undefined && from <= this.restoreAt && this.restoreAt < to) this.restoreAt = undefined
       this.scheduledTo = to
       if (plan.length) {
@@ -165,6 +178,13 @@ export class MusicPlayer {
         this.dsp.events(ev)
       }
     } else this.scheduledTo = Math.max(this.scheduledTo, from)
+    if (lp && wrap && this.scheduledTo >= lp.to && !(nc && cross && nc.tick < lp.to)) {
+      this.seg = { tick: lp.from, frame: tickToFrame(lp.to, bpm, sr, this.seg) }; this.bpm = tempoAtTick(music, lp.from)
+      this.scheduledTo = lp.from; this.restoreAt = lp.from > 0 ? lp.from : undefined; this.loops++
+      this.ids.fresh() // 같은 음 글이 다음 바퀴에 다시 나옴 — 새 번호로(앞 바퀴의 끄기와 섞이지 않게)
+      this.dsp.graph(engineGraph(this.withBpm(music), this.seg))
+      return true
+    }
     if (!nc || !cross || this.scheduledTo < nc.tick) return false
     this.seg = { tick: nc.tick, frame: tickToFrame(nc.tick, bpm, sr, this.seg) }; this.bpm = nc.bpm
     this.dsp.graph(engineGraph(this.withBpm(music), this.seg))
@@ -180,7 +200,7 @@ export class MusicPlayer {
   /** 보고: 엔진 보고 + 새로 계획한 것·편집·구간(메인 화면·시험). 모아 둔 것은 비움 */
   report(): Record<string, unknown> {
     const r = this.dsp.report() as Record<string, unknown>
-    r.sent = this.outSent; r.edits = this.outEdits; r.seg = this.seg; r.bpm = this.music ? this.bpm : 120; r.playing = this.playing; r.jumps = this.jumps
+    r.sent = this.outSent; r.edits = this.outEdits; r.seg = this.seg; r.bpm = this.music ? this.bpm : 120; r.playing = this.playing; r.jumps = this.jumps; r.loops = this.loops
     this.outSent = []; this.outEdits = []
     return r
   }

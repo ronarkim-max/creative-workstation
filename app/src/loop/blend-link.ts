@@ -1,3 +1,4 @@
+import { playingAt } from '../model/music-arrange.ts'
 import { cueAt, type LinkScore } from '../model/link-performance.ts'
 /**
  * BLEND-EMBED-01(GitHub #112) 갈래 C — 내장 Blender 장면과 다른 매체를 **양방향으로 잇는 계층**(앱 쪽, 사이드카와는 blend-sidecar.ts 계약으로만 이야기함).
@@ -35,8 +36,12 @@ export function mapRange(v: number, m: RangeMap): number {
  * 틱은 들리는 위치(MusicTransport.heardTick) 기준 · 트랙 길이로 돌아감 · 꺼진(off) 스텝·뮤트는 무시 · accent는 1, on은 track velocity 비율.
  */
 export function stepEnvelope(music: MusicSection, trackId: string, tick: number, decayTicks = MUSIC_PPQ / 2): number {
-  const t = music.tracks.find((x) => x.id === trackId)
-  if (!t || t.mute || t.length <= 0) return 0
+  const t0 = music.tracks.find((x) => x.id === trackId)
+  if (!t0 || t0.mute) return 0
+  // ARRANGE-01: 편곡한 트랙은 그 틱에 울리는 클립의 내용·클립 안 위치(클립 밖이면 0 — 소리와 같은 규칙)
+  const now = playingAt(t0, tick)
+  if (!now || now.track.length <= 0) return 0
+  const t = now.track; tick = now.local
   const st = DIV_TICKS[t.div], loop = st * t.length
   const at = ((tick % loop) + loop) % loop
   let best = 0
@@ -67,8 +72,11 @@ export function gateAtBeat(seed: number, linkId: string, src: Extract<ControlSou
 /** Step-grid relationships before probability and fade. Units are expressed in local beats. */
 export function beatMaterial(music: MusicSection, source: Extract<ControlSource, { kind: 'step-envelope' }>, tick: number) {
   if (!source.material || source.material === 'envelope') return stepEnvelope(music, source.trackId, tick, source.decayTicks)
-  const track = music.tracks.find(t => t.id === source.trackId)
-  if (!track || track.mute || !track.length) return 0
+  const track0 = music.tracks.find(t => t.id === source.trackId)
+  if (!track0 || track0.mute) return 0
+  const now = playingAt(track0, tick) // ARRANGE-01
+  if (!now || !now.track.length) return 0
+  const track = now.track; tick = now.local
   const stepTicks = DIV_TICKS[track.div], pos = Math.floor(tick / stepTicks) % track.length
   const velocity = (i: number) => {
     const s = track.steps[(i + track.length) % track.length]

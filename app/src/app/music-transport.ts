@@ -119,12 +119,12 @@ export class MusicTransport {
   }
   private onMessage(d: Record<string, unknown>, epoch: number) {
     if (epoch !== this.epoch) return
-    if (d.kind === 'seg') { this.seg = d.seg as { tick: number; frame: number }; this.segBpm = typeof d.bpm === 'number' ? d.bpm : null; this.emit(); return }
+    if (d.kind === 'seg') { this.setSeg(d.seg as { tick: number; frame: number }, typeof d.bpm === 'number' ? d.bpm : null); this.emit(); return }
     if (d.kind === 'report') {
       const r = d as unknown as MusicReport & { applied: number[]; missedLog: number[]; sent?: SentEvent[]; edits?: { cutTick: number; sentFrom: number; frame: number }[]; seg?: { tick: number; frame: number }; bpm?: number; probe?: number[] }
       this.report = r
       if (r.probe) this.probeData = r.probe
-      if (r.seg && this.state === 'playing') { this.seg = r.seg; if (typeof r.bpm === 'number') this.segBpm = r.bpm }
+      if (r.seg && this.state === 'playing') this.setSeg(r.seg, typeof r.bpm === 'number' ? r.bpm : this.segBpm)
       for (const s of r.sent ?? []) {
         if (s.note && s.id >= 0) this.noteText.set(s.id, s.note)
         const { id: _id, ...rest } = s
@@ -162,9 +162,23 @@ export class MusicTransport {
     if (this.state !== 'playing' || !this.music || !this.ctx) return 0
     const c = this.ctx as AudioContext & { outputLatency?: number }
     const lat = Math.round(((c.outputLatency || c.baseLatency || 0) as number) * this.sampleRate) + (this.report?.master?.latency ?? 0)
-    return Math.max(0, frameToTick(this.nowFrame() - lat, this.bpmNow(), this.sampleRate, this.seg))
+    return Math.max(0, this.tickAt(this.nowFrame() - lat))
   }
   private bpmNow(): number { return this.segBpm ?? this.music?.bpm ?? 120 }
+  /**
+   * ARRANGE-01: 처리기는 구간(템포 경계·되풀이)을 **계획할 때** 미리 넘긴다(소리보다 수십 ms 앞) — 새 구간의 시작 프레임이 아직 안 왔으면 앞 구간으로 위치를 계산
+   * (되풀이 직전에 위치가 구간 시작 앞으로 튀지 않게).
+   */
+  private prevSeg: { seg: { tick: number; frame: number }; bpm: number } | null = null
+  private setSeg(seg: { tick: number; frame: number }, bpm: number | null) {
+    if (seg.tick !== this.seg.tick || seg.frame !== this.seg.frame) this.prevSeg = seg.frame > this.seg.frame ? { seg: this.seg, bpm: this.bpmNow() } : null
+    this.seg = seg; this.segBpm = bpm
+  }
+  private tickAt(frame: number): number {
+    const p = this.prevSeg
+    if (p && frame < this.seg.frame) return frameToTick(frame, p.bpm, this.sampleRate, p.seg)
+    return frameToTick(frame, this.bpmNow(), this.sampleRate, this.seg)
+  }
   /**
    * SEQ-OUT-01: heardTick을 화면 시계로 매끄럽게 — currentTime은 처리 묶음(128프레임 이상)마다 뛰므로, 출력 시각표(getOutputTimestamp: 소리 시각 ↔ performance.now)로
    * '지금 이 순간'을 메움. 출력 장치 시각이 없으면(가짜 장치 등) heardTick 그대로.
@@ -176,9 +190,9 @@ export class MusicTransport {
     if (!ts || !(ts.contextTime! > 0) || !(ts.performanceTime! > 0)) return this.heardTick()
     const t = ts.contextTime! + (perfNow - ts.performanceTime!) / 1000 // 그 순간 스피커에서 나오는 소리 시각
     const frame = Math.round(t * this.sampleRate) - (this.report?.master?.latency ?? 0)
-    return Math.max(0, frameToTick(frame, this.bpmNow(), this.sampleRate, this.seg))
+    return Math.max(0, this.tickAt(frame))
   }
-  positionTick(): number { return this.state === 'playing' && this.music ? Math.max(0, frameToTick(this.nowFrame(), this.bpmNow(), this.sampleRate, this.seg)) : 0 }
+  positionTick(): number { return this.state === 'playing' && this.music ? Math.max(0, this.tickAt(this.nowFrame())) : 0 }
 
   private sendSamples(music: MusicSection): string[] {
     const { pcm, missing } = samplesFor(music, (h) => sessionSamples.get(h) ?? null)
@@ -196,7 +210,7 @@ export class MusicTransport {
     if (!(await this.ensure())) return
     this.music = music
     const start = this.nowFrame() + Math.round(START_LEAD_S * this.sampleRate)
-    this.segBpm = null; this.seg = { tick: fromTick, frame: start } // 처리기가 실제 구간을 곧 알려 줌(seg)
+    this.prevSeg = null; this.segBpm = null; this.seg = { tick: fromTick, frame: start } // 처리기가 실제 구간을 곧 알려 줌(seg)
     this.sendSamples(music)
     this.post({ kind: 'fill', on: this.fill })
     this.post({ kind: 'play', music, fromTick, startFrame: start })

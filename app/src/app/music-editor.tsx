@@ -32,6 +32,9 @@ import { StepDetail } from './music-detail.tsx'
 import { ChainPanel } from './music-chain.tsx'
 import { RackView } from './music-rack.tsx'
 import { SeqRow } from './music-seq.tsx'
+import { ArrangeView } from './music-arrange.tsx' // ARRANGE-01
+import { arrangeView } from './arrange-view-state.ts'
+import { arrangementEnd, barBeat, lensIn, lensOut, playingAt } from '../model/music-arrange.ts'
 import { ClipRow, SeqKindPick } from './music-piano-roll.tsx' // SEQ-TYPES-01
 import { SeqExtras } from './music-seq-extras.tsx'
 import { seqOutRun } from './seq-out-run.ts'
@@ -50,8 +53,11 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
   const stored = snap.document.music
   // 재생은 작품 시간축의 템포 지도로(CW-302 S2 — 템포 하나). 시간축이 없으면 music 그대로(옛 작품). 빈 음악도 작품 템포로 시작
   const timeline = snap.document.timeline
-  const music = useMemo(() => musicOrEmpty({ music: stored, timeline }), [stored, timeline])
-  const playMusic = useMemo(() => (timeline ? { ...music, tempoMap: musicTempoMap({ timeline }) } : music), [music, timeline])
+  const raw = useMemo(() => musicOrEmpty({ music: stored, timeline }), [stored, timeline])
+  const playMusic = useMemo(() => (timeline ? { ...raw, tempoMap: musicTempoMap({ timeline }) } : raw), [raw, timeline])
+  // ARRANGE-01: 편곡에서 고른 클립이 자기 내용을 가지면, 아래 편집 칸은 그 내용을 트랙 패턴 자리에 끼운 '보는 음악'을 고친다(렌즈 — model/music-arrange.ts). 재생·내보내기는 늘 진짜 음악(raw)
+  const arr = useSyncExternalStore(arrangeView.subscribe, arrangeView.get), lens = arr.sel
+  const music = useMemo(() => lensIn(raw, lens), [raw, lens])
   const busy = !!snap.gesture
   const [note, setNote] = useState('')
   const [sel, setSel] = useState<Sel | null>(null)
@@ -59,7 +65,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
   const [preset, setPreset] = useState<TrackPreset>('kick')
   const [more, setMore] = useState(false) // UX-R5-02 ⋯ 칸
   const [example, setExample] = useState<MusicExampleId>('basic')
-  const [fromBar, setFromBar] = useState(1) // 재생·내보내기 시작 마디(보기 상태 — 작품에 저장 안 함)
+  const fromBar = Math.floor(arr.pos / TICKS_PER_BAR) + 1, setFromBar = (v: number) => arrangeView.setPos((v - 1) * TICKS_PER_BAR) // 재생·내보내기 시작 마디 = 편곡의 재생 위치(보기 상태 — 작품에 저장 안 함)
   const [wavFormat, setWavFormat] = useState(WAV_FORMATS[0]!.id) // WAV 내보내기 형식(내보내기 설정 — 작품에 저장 안 함)
   const [clip, setClip] = useState<StepClip | null>(null)
   const [rackOf, setRackOf] = useState<string | null>(null) // 랙을 연 트랙(보기 상태)
@@ -68,15 +74,16 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
   const report = useSyncExternalStore((f) => musicTransport.subscribe(f), () => musicTransport.report)
   const notify = (t: string) => setNote(t)
 
-  const apply = (f: (m: MusicSection) => MusicSection, label: string): boolean => {
+  const apply = (f: (m: MusicSection) => MusicSection, label: string, whole = false): boolean => {
     if (store.getSnapshot().gesture) return false
     let next: MusicSection
-    try { next = f(musicOrEmpty(store.getSnapshot().document)) } catch (e) { notify(e instanceof Error ? e.message : String(e)); return false }
+    try { const r0 = musicOrEmpty(store.getSnapshot().document); next = whole ? f(r0) : lensOut(f(lensIn(r0, lens)), r0, lens) } catch (e) { notify(e instanceof Error ? e.message : String(e)); return false }
     const r = store.dispatch(transaction([{ type: 'music.set', args: { music: next } }], label))
     if (!r.ok) { notify(r.error.message); return false }
     return true
   }
   const api: MusicApi = { music, apply, notify, busy }
+  const arrApi: MusicApi = { music: raw, apply: (f, label) => apply(f, label, true), notify, busy } // 편곡(클립 놓기)은 진짜 음악을 바로
 
   // 작품이 바뀌면(편집·실행 취소·파일 열기) 재생 계획을 경계 뒤에서 다시
   useEffect(() => { musicTransport.update(blendLinkRun.perform(playMusic)); seqOutRun.setMusic(playMusic) }, [playMusic]) // 없는 샘플은 트랙 머리에 표시(trackProblems)
@@ -87,32 +94,32 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
     let raf = 0
     const tick = () => {
       const g = gridRef.current
-      if (g) paintPlayheads(g, music.tracks, musicTransport.state === 'playing' ? musicTransport.heardTick() : null)
+      if (g) paintPlayheads(g, music.tracks, musicTransport.state === 'playing' ? musicTransport.heardTick() : null, (t, tick) => { const rt = raw.tracks.find((x) => x.id === t.id); if (!rt || rt.arr === undefined) return tick; const p = playingAt(rt, tick), mine = lens?.track === t.id ? lens.clip : null; return p && (mine ? p.clip?.id === mine : !(p.clip?.steps || p.clip?.midi)) ? p.local : null })
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [music])
+  }, [music, raw, lens])
 
   // ---------------------------------------------------- 칠하기(몸짓 하나 = 실행 취소 한 칸)
-  const paint = useRef<{ track: string; state: StepState; cells: Set<number>; base: MusicSection } | null>(null)
+  const paint = useRef<{ track: string; state: StepState; cells: Set<number>; base: MusicSection; rawBase: MusicSection } | null>(null)
   const onCellDown = (e: ReactPointerEvent, t: MusicTrack, i: number) => {
     if (busy || e.button !== 0) return
     if (e.shiftKey && sel?.track === t.id) { const a = sel.anchor, lo = Math.min(a, i), hi = Math.max(a, i); setSel({ track: t.id, idx: range(lo, hi), anchor: a }); return }
     setSel({ track: t.id, idx: [i], anchor: i }); setFocusTrack(t.id)
     const s = t.steps[i]!
     const state: StepState = e.altKey ? (s.state === 'accent' ? 'on' : 'accent') : s.state === 'off' ? 'on' : 'off'
-    const base = musicOrEmpty(store.getSnapshot().document)
+    const rawBase = musicOrEmpty(store.getSnapshot().document), base = lensIn(rawBase, lens)
     if (!store.beginGesture('music-paint', `스텝 칠하기 · ${t.name}`).ok) return
-    paint.current = { track: t.id, state, cells: new Set([i]), base }
-    store.updateGesture(transaction([{ type: 'music.set', args: { music: paintSteps(base, t.id, [i], state) } }], `스텝 칠하기 · ${t.name}`))
+    paint.current = { track: t.id, state, cells: new Set([i]), base, rawBase }
+    store.updateGesture(transaction([{ type: 'music.set', args: { music: lensOut(paintSteps(base, t.id, [i], state), rawBase, lens) } }], `스텝 칠하기 · ${t.name}`))
     ;(e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId)
   }
   const onCellEnter = (t: MusicTrack, i: number) => {
     const p = paint.current
     if (!p || p.track !== t.id || p.cells.has(i)) return
     p.cells.add(i)
-    store.updateGesture(transaction([{ type: 'music.set', args: { music: paintSteps(p.base, p.track, [...p.cells], p.state) } }], '스텝 칠하기'))
+    store.updateGesture(transaction([{ type: 'music.set', args: { music: lensOut(paintSteps(p.base, p.track, [...p.cells], p.state), p.rawBase, lens) } }], '스텝 칠하기'))
     setSel({ track: t.id, idx: [...p.cells].sort((a, b) => a - b), anchor: [...p.cells][0]! })
   }
   useEffect(() => {
@@ -157,15 +164,18 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
   const exportWav = async () => {
     if (playMusic.tracks.some((t) => t.cardinal)) await loadCardinal() // CARDINAL-WASM-01: 카디널 트랙은 같은 wasm으로 그림
     if (playMusic.tracks.some((t) => t.pd)) await loadPd() // PD-LITE-01: Pd 트랙도 같은 wasm으로 그림
-    const r = renderMusic(playMusic, { sampleRate: 48000, tail: 0, fromBar: fromBar - 1 })
+    // ARRANGE-01: 편곡한 작품은 시작 마디부터 편곡 끝(마디로 올림)까지 통째로 · 되풀이 구간은 따르지 않음(곧게 그림). 편곡 전 작품은 지금처럼 Bars 마디
+    const endTick = arrangementEnd(raw), fromTick = (fromBar - 1) * TICKS_PER_BAR
+    const range = endTick !== null && endTick > fromTick ? { from: fromTick, to: Math.ceil(endTick / TICKS_PER_BAR) * TICKS_PER_BAR } : null
+    const r = renderMusic(playMusic, { sampleRate: 48000, tail: 0, ...(range ? { range } : { fromBar: fromBar - 1 }) })
     const fmt = WAV_FORMATS.find((f) => f.id === wavFormat) ?? WAV_FORMATS[0]!
     const w = stereoWav(r.L, r.R, r.sampleRate, fmt.format)
     download(new Blob([w.bytes as unknown as BlobPart], { type: 'audio/wav' }), `${snap.document.name || '음악'}.wav`)
     download(new Blob([JSON.stringify({ bpm: music.bpm, sampleRate: r.sampleRate, frames: r.frames, wav: { ...fmt.format, seed: fmt.format.dither ? (fmt.format.seed ?? WAV_DITHER_SEED) : undefined }, plan: r.plan, applied: r.applied, stats: r.stats }, null, 1)], { type: 'application/json' }), `${snap.document.name || '음악'}.events.json`)
     const lu = measureLoudness([r.L, r.R], r.sampleRate)
-    notify(`WAV 내보냄 · ${fmt.label} · ${fromBar}마디부터 ${music.bars}마디 ${(r.frames / r.sampleRate).toFixed(2)}초 · 음 ${r.applied.length}개 · 통합 ${fmtDb(lu.integrated)} LUFS · 트루피크 ${fmtDb(lu.truePeakDb)} dBTP(근사)${r.stats.clipped ? ` · 클립 ${r.stats.clipped}` : ''}${w.clipped ? ` · 넘친 샘플 ${w.clipped}` : ''}${r.missingSamples.length ? ` · 없는 샘플 ${r.missingSamples.length}개(소리 없음)` : ''}`)
+    notify(`WAV 내보냄 · ${fmt.label} · ${fromBar}마디부터 ${range ? (range.to - range.from) / TICKS_PER_BAR : music.bars}마디${range ? '(편곡 끝까지)' : ''} ${(r.frames / r.sampleRate).toFixed(2)}초 · 음 ${r.applied.length}개 · 통합 ${fmtDb(lu.integrated)} LUFS · 트루피크 ${fmtDb(lu.truePeakDb)} dBTP(근사)${r.stats.clipped ? ` · 클립 ${r.stats.clipped}` : ''}${w.clipped ? ` · 넘친 샘플 ${w.clipped}` : ''}${r.missingSamples.length ? ` · 없는 샘플 ${r.missingSamples.length}개(소리 없음)` : ''}`)
   }
-  const play = async () => { if (!music.tracks.length) { notify('트랙을 먼저 더하세요'); return } await musicTransport.play(blendLinkRun.perform(playMusic), (fromBar - 1) * TICKS_PER_BAR); if (musicTransport.state === 'failed') notify(musicTransport.error) }
+  const play = async () => { if (!music.tracks.length) { notify('트랙을 먼저 더하세요'); return } await musicTransport.play(blendLinkRun.perform(playMusic), arrangeView.get().pos); if (musicTransport.state === 'failed') notify(musicTransport.error) }
 
   const trackProblems = (t: MusicTrack): string[] => {
     const out: string[] = []
@@ -183,6 +193,8 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
     return out
   }
 
+  const lensTrack = lens ? raw.tracks.find((t) => t.id === lens.track) : undefined, lensC = lensTrack?.arr?.find((c) => c.id === lens!.clip)
+  const lensInfo = lensTrack && lensC && (lensC.steps || lensC.midi) ? { name: lensTrack.name, span: `${barBeat(lensC.start)}–${barBeat(lensC.start + lensC.length)}` } : null
   const selTrack = sel ? music.tracks.find((t) => t.id === sel.track) ?? null : null
   // AI-COLLAB-01: 고른 스텝이 Ctrl+I의 대상(지금 초점)
   useEffect(() => { aiCollabBus.setFocus('music-steps', sel ? (doc) => musicStepsContext(doc, sel.track, sel.idx) : null) }, [sel])
@@ -231,7 +243,10 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
       {note && <div className="music-note" role="status">{note}</div>}
       {rackOf && music.tracks.find((t) => t.id === rackOf)?.rack ? <RackView api={api} store={store} track={music.tracks.find((t) => t.id === rackOf)!} onClose={() => setRackOf(null)} /> :
       <div className="music-body">
+        <div className="music-main">
+        <ArrangeView api={arrApi} onSeek={(tick) => { if (musicTransport.state === 'playing') void musicTransport.play(blendLinkRun.perform(playMusic), tick) }} />
         <div className="music-grid" ref={gridRef} aria-label="스텝 그리드">
+          {lensInfo && <p className="arr-detail" role="status" data-testid="arr-detail">클립 내용 편집 · <b>{lensInfo.name}</b> {lensInfo.span} — 아래 {lensInfo.name} 줄은 이 클립의 내용이에요(다른 클립·기본 패턴은 그대로) <button className="link" onClick={() => arrangeView.select(null)}>기본 패턴 보기</button></p>}
           {music.tracks.length > 0 && <p className="seq-legend" aria-label="스텝 기호 설명"><span><b className="lg-on" />On</span><span><b className="lg-acc" />Accent</span><span title="락 · 락만">◆ ◇ Lock</span><span title="조건(1st·Fill·2:4)">Cond</span><span><b className="lg-prob" />Prob</span><span title="연타">┃┃ Ratchet</span><span title="미세 타이밍">▴ Nudge</span><span><b className="lg-now" />Now</span><span><b className="lg-sel" />Sel</span></p>}
           {!music.tracks.length && <p className="music-empty">빈 음악이에요 — 위의 <b>+</b>로 트랙을 더하거나 <button className="link" onClick={() => apply(() => musicExample(example, newMusicId), `예시 넣기 · ${MUSIC_EXAMPLES.find((x) => x.id === example)!.label}`)}>예시로 시작</button></p>}
           {music.tracks.map((t, ti) => {
@@ -272,6 +287,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
               onDown={(e, i) => onCellDown(e, t, i)} onEnter={(i) => onCellEnter(t, i)} onKey={(e, i) => onCellKey(e, t, i)} />
           })}
           <SeqExtras api={api} focusTrack={focusTrack ?? sel?.track ?? null} />
+        </div>
         </div>
         <aside className="music-side">
           {selTrack && sel && <AskAIButton where={`음악 ${selTrack.name} 스텝 ${sel.idx.length}칸`} make={(doc) => musicStepsContext(doc, selTrack.id, sel.idx)} label={`AI와 함께 · 스텝 ${sel.idx.length}칸(패턴 변주)`} />}

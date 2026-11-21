@@ -10,6 +10,7 @@ import { rackProblems, type MusicRack } from './music-rack.ts'
 import { cardinalProblems, type MusicCardinal } from './music-cardinal.ts'
 import { outsProblems, trackSeqProblems, type CvLane, type MidiClip, type SeqKind, type SeqOut } from './music-seqtypes.ts'
 import { pdProblems, type MusicPd } from './music-pd.ts'
+import { arrProblems, loopProblems } from './music-arr-check.ts'
 
 export const MUSIC_PPQ = 3840
 export const MUSIC_MAX_TRACKS = 64
@@ -93,7 +94,26 @@ export interface MusicTrack {
   lanes?: CvLane[]
   /** PD-LITE-01: 이 트랙 소리를 앱 안 Pure Data(libpd wasm)가 냄 — 카디널과 둘 다 있으면 Pd가 먼저(ASSUMPTION PD-TRACK) */
   pd?: MusicPd
+  /** ARRANGE-01: 시간줄 위 클립들. 없음 = 옛 방식(기본 패턴이 0틱부터 끝없이 되풀이) · 있으면 클립 안에서만 소리 */
+  arr?: ArrClip[]
 }
+// ARRANGE-01 편곡(뜻·편집 함수: model/music-arrange.ts)
+export interface ArrSteps { length: number; div: TrackDiv; steps: Step[] }
+export interface ArrClip {
+  id: string
+  /** 시간줄 위 시작 틱(≥ 0) · 길이 틱 */
+  start: number
+  length: number
+  /** 클립 안에서 내용을 되풀이(끄면 내용 길이 뒤는 조용함) */
+  loop: boolean
+  /** 내용의 이 틱부터 시작(자른 뒤쪽 조각). 없음 = 0 */
+  from?: number
+  name?: string
+  /** 내용 — 둘 다 없으면 트랙의 기본 패턴을 같이 씀(연결 클립) */
+  steps?: ArrSteps
+  midi?: MidiClip
+}
+export interface ArrLoop { from: number; to: number }
 export interface MusicAsset {
   id: string
   name: string
@@ -120,6 +140,8 @@ export interface MusicSection {
   assets: MusicAsset[]
   /** SEQ-OUT-01: 시퀀서 출력(앱 안 Blender·TD·Max·Pd). 없음 = 출력 없음 */
   outs?: SeqOut[]
+  /** ARRANGE-01: 되풀이 구간(틱). 없음 = 끝없이 앞으로 */
+  loop?: ArrLoop
 }
 
 export interface MusicMaster { gain: number; clip?: { on: boolean; at: number }; limiter?: { on: boolean; ceiling: number; release: number } }
@@ -153,8 +175,8 @@ const ID_RE = /^[A-Za-z0-9_.:-]{1,80}$/
 const isId = (v: unknown): v is string => typeof v === 'string' && ID_RE.test(v)
 const between = (v: unknown, lo: number, hi: number): boolean => isNum(v) && v >= lo && v <= hi
 const KEYS = {
-  root: ['v', 'bpm', 'seed', 'bars', 'tracks', 'ret', 'master', 'assets', 'outs'],
-  track: ['id', 'name', 'color', 'length', 'div', 'offset', 'pitch', 'velocity', 'gate', 'mode', 'mute', 'solo', 'steps', 'chain', 'mix', 'rack', 'cardinal', 'seq', 'clip', 'lanes', 'pd'],
+  root: ['v', 'bpm', 'seed', 'bars', 'tracks', 'ret', 'master', 'assets', 'outs', 'loop'],
+  track: ['id', 'name', 'color', 'length', 'div', 'offset', 'pitch', 'velocity', 'gate', 'mode', 'mute', 'solo', 'steps', 'chain', 'mix', 'rack', 'cardinal', 'seq', 'clip', 'lanes', 'pd', 'arr'],
   step: ['id', 'state', 'pitches', 'velocity', 'gate', 'tie', 'offset', 'prob', 'ratchet', 'cond', 'locks', 'lockOnly'],
   module: ['id', 'type', 'bypass', 'params', 'sample', 'targets', 'source'],
   asset: ['id', 'name', 'kind', 'builtin', 'file'],
@@ -231,26 +253,7 @@ export function musicProblems(value: unknown): string[] {
       if (m.source !== undefined) { if (!def.source || !isId(m.source)) out.push(`${mat}.source: 트랙 ID`); else sourceChecks.push([`${mat}.source`, m.source]) }
     })
   }
-  tracks.forEach((t, i) => {
-    const at = `music.tracks[${i}]`
-    if (!isRec(t)) { out.push(`${at}: 객체가 아님`); return }
-    unknownKeys(t, KEYS.track, at, out); claim(t.id, at); if (isId(t.id)) trackIds.add(t.id)
-    if (typeof t.name !== 'string' || t.name.length > 80) out.push(`${at}.name: 80자까지`)
-    if (!isInt(t.color) || !between(t.color, 0, 15)) out.push(`${at}.color: 0..15`)
-    if (!isInt(t.length) || !between(t.length, 1, MUSIC_MAX_STEPS)) out.push(`${at}.length: 1..${MUSIC_MAX_STEPS}`)
-    if (!(TRACK_DIVS as readonly unknown[]).includes(t.div)) out.push(`${at}.div: ${TRACK_DIVS.join(' ')}`)
-    if (!between(t.offset, -0.49, 0.49)) out.push(`${at}.offset: -0.49..0.49`)
-    if (!isInt(t.pitch) || !between(t.pitch, 0, 127)) out.push(`${at}.pitch: 0..127`)
-    if (!isInt(t.velocity) || !between(t.velocity, 1, 127)) out.push(`${at}.velocity: 1..127`)
-    if (!between(t.gate, 0.01, 1)) out.push(`${at}.gate: 0.01..1`)
-    if (t.mode !== 'pulse' && t.mode !== 'gate') out.push(`${at}.mode: pulse | gate`)
-    if (typeof t.mute !== 'boolean' || typeof t.solo !== 'boolean') out.push(`${at}: mute·solo true/false`)
-    if (!isRec(t.mix) || !between(t.mix.gain, -60, 12) || !between(t.mix.pan, -1, 1) || !between(t.mix.send, 0, 1)) out.push(`${at}.mix: gain -60..12 · pan -1..1 · send 0..1`)
-    const steps = Array.isArray(t.steps) ? t.steps : (out.push(`${at}.steps: 목록이 아님`), [])
-    if (steps.length > MUSIC_MAX_STEPS) out.push(`${at}.steps: 최대 ${MUSIC_MAX_STEPS}칸`)
-    if (isInt(t.length) && steps.length < (t.length as number)) out.push(`${at}.steps: 길이(${t.length as number})보다 짧음`)
-    steps.forEach((s, j) => {
-      const sat = `${at}.steps[${j}]`
+  const checkStep = (s: unknown, sat: string) => {
       if (!isRec(s)) { out.push(`${sat}: 객체가 아님`); return }
       unknownKeys(s, KEYS.step, sat, out); claim(s.id, sat)
       if (s.state !== 'off' && s.state !== 'on' && s.state !== 'accent') out.push(`${sat}.state: off | on | accent`)
@@ -275,12 +278,32 @@ export function musicProblems(value: unknown): string[] {
         if (!Array.isArray(s.locks) || s.locks.length > 16) out.push(`${sat}.locks: 16개까지`)
         else s.locks.forEach((l, k) => { if (!isRec(l) || !isId(l.module) || typeof l.param !== 'string' || !isNum(l.value)) out.push(`${sat}.locks[${k}]: module·param·value`); else lockChecks.push([`${sat}.locks[${k}]`, l as unknown as StepLock]) })
       }
-    })
+    }
+  tracks.forEach((t, i) => {
+    const at = `music.tracks[${i}]`
+    if (!isRec(t)) { out.push(`${at}: 객체가 아님`); return }
+    unknownKeys(t, KEYS.track, at, out); claim(t.id, at); if (isId(t.id)) trackIds.add(t.id)
+    if (typeof t.name !== 'string' || t.name.length > 80) out.push(`${at}.name: 80자까지`)
+    if (!isInt(t.color) || !between(t.color, 0, 15)) out.push(`${at}.color: 0..15`)
+    if (!isInt(t.length) || !between(t.length, 1, MUSIC_MAX_STEPS)) out.push(`${at}.length: 1..${MUSIC_MAX_STEPS}`)
+    if (!(TRACK_DIVS as readonly unknown[]).includes(t.div)) out.push(`${at}.div: ${TRACK_DIVS.join(' ')}`)
+    if (!between(t.offset, -0.49, 0.49)) out.push(`${at}.offset: -0.49..0.49`)
+    if (!isInt(t.pitch) || !between(t.pitch, 0, 127)) out.push(`${at}.pitch: 0..127`)
+    if (!isInt(t.velocity) || !between(t.velocity, 1, 127)) out.push(`${at}.velocity: 1..127`)
+    if (!between(t.gate, 0.01, 1)) out.push(`${at}.gate: 0.01..1`)
+    if (t.mode !== 'pulse' && t.mode !== 'gate') out.push(`${at}.mode: pulse | gate`)
+    if (typeof t.mute !== 'boolean' || typeof t.solo !== 'boolean') out.push(`${at}: mute·solo true/false`)
+    if (!isRec(t.mix) || !between(t.mix.gain, -60, 12) || !between(t.mix.pan, -1, 1) || !between(t.mix.send, 0, 1)) out.push(`${at}.mix: gain -60..12 · pan -1..1 · send 0..1`)
+    const steps = Array.isArray(t.steps) ? t.steps : (out.push(`${at}.steps: 목록이 아님`), [])
+    if (steps.length > MUSIC_MAX_STEPS) out.push(`${at}.steps: 최대 ${MUSIC_MAX_STEPS}칸`)
+    if (isInt(t.length) && steps.length < (t.length as number)) out.push(`${at}.steps: 길이(${t.length as number})보다 짧음`)
+    steps.forEach((s, j) => checkStep(s, `${at}.steps[${j}]`))
     checkModules(t.chain, `${at}.chain`, false)
     if (t.rack !== undefined) out.push(...rackProblems(t.rack, `${at}.rack`, assetIds))
     if (t.cardinal !== undefined) out.push(...cardinalProblems(t.cardinal, `${at}.cardinal`))
     out.push(...trackSeqProblems(t, at, claim))
     if (t.pd !== undefined) out.push(...pdProblems(t.pd, `${at}.pd`))
+    out.push(...arrProblems({ maxSteps: MUSIC_MAX_STEPS, divs: TRACK_DIVS }, t, at, claim, checkStep, (c, cat) => trackSeqProblems({ clip: c }, cat.replace(/\.midi$/, '.midi!'), claim).map((x) => x.replace('.midi!.clip', '.midi'))))
   })
   if (!isRec(value.ret) || !between(value.ret.level, 0, 2)) out.push('music.ret.level: 0..2')
   else checkModules(value.ret.chain, 'music.ret.chain', true)
@@ -295,6 +318,7 @@ export function musicProblems(value: unknown): string[] {
     else if (p.choices) out.push(`${at}: 고르는 값(${p.id})에는 조절을 더하지 않음`)
   }
   for (const [at, s] of sourceChecks) if (!trackIds.has(s)) out.push(`${at}: 없는 트랙 ${s}`)
+  out.push(...loopProblems(value.loop))
   if (value.outs !== undefined) out.push(...outsProblems(value.outs, tracks.filter(isRec).map((t) => ({ id: String(t.id), lanes: Array.isArray(t.lanes) ? t.lanes.filter(isRec).map((l) => ({ id: String(l.id) })) : undefined })), claim))
   // 레인이 움직이는 앱 안 모듈 값: 있는 모듈·값인지
   tracks.forEach((t, i) => { if (!isRec(t) || !Array.isArray(t.lanes)) return; t.lanes.forEach((l, k) => { if (!isRec(l) || !isRec(l.param)) return; const def = moduleParams.get(String(l.param.module)); if (!def || !def.params.some((p) => p.id === (l.param as Record<string, unknown>).param)) out.push(`music.tracks[${i}].lanes[${k}].param: 없는 모듈·값`) }) })

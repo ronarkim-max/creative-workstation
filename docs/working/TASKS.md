@@ -6,6 +6,7 @@
 
 ## 사용자가 할 것
 - [ ] GN-NODES-01(11-21 15:26): 구현·시험 끝(`claude/gn-nodes`) → ui-r5에 합침 · 전체 검사 · PC에서 눈으로 · 재질 노드 그래프는 안 함
+- [ ] ARRANGE-01(11-21 15:27): 모델·엔진·편곡 화면 구현·시험 끝(`claude/arrange`) → 합치기(월드 타임라인 seek 잇기) · 전체 검사 · 남은 것(AI 단계 말 · 레인 늘리기 · 왼쪽 끝 · 트랙 사이) · 사용자 청취(요청표 75)
 - [ ] SPEED-PAR-01(11-21 14:50): 구현·시험(fake) 끝(`claude/speed-par`) → 합치기 · PC에서 진짜 Claude 여럿이 동시에 짓는지·시간
 - [ ] SPEED-SLIM-01(11-21 14:50): app_recipe·요청 줄이기 구현·시험(fake) 끝(`claude/speed-slim`) → 합치기 · PC에서 첫 결과까지 걸린 시간 재기
 - [ ] PHYS-TO-MAX-01 뒤: 실제 Max 9에서 `evidence/PHYS2MAX-20261118/maxpat/*.maxpat`을 열어 gen~ 값이 Max 뜻 모형과 같은지(PC) · 앱 안 내장 Blender 장면에서 바로 "Max로 다시 짓기" 길(화면 — FIX-OR-FEATURE-01로 물을 것) · 사람이 만든 실제 .blend로 재기
