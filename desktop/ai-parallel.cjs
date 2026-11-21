@@ -19,10 +19,14 @@ const CONTRACT = [
   'Shared signals (already wired by the app): the app sends sound (FM index 0..20), surface (3D form motion 0..4) and swarm (particle order 0..1) to TouchDesigner and Max;',
   'the app sends cw_pitch / cw_gate (track notes) and cw_area (Blender area) to Pure Data receivers [r cw_pitch] [r cw_gate] [r cw_area]; Pd sound goes out through [dac~] into the app mix;',
   'Blender objects you make in the open scene are measured by the app (area, motion) and drive the app sound.',
+  // PAR-LINK-01(PC 11-21 18:10: 네 프로그램이 다 지었지만 TD 번쩍임이 안 움직였고 회전 속도와도 안 이어졌음) — 모두가 같은 속도·같은 시작을 쓰게
+  'COMMON PULSE (so the parts move together without seeing each other): unless the request names a speed, everything that must share "the same speed" uses ONE cycle every 2 seconds (0.5 Hz, 120 BPM half notes), phase 0 at time 0.',
+  'Blender: 24 fps, one cycle = 48 frames, looping (cyclic F-curve modifier). TouchDesigner: absTime.seconds * 0.5 (fraction = phase). Pure Data: [metro 2000] or [phasor~ 0.5]. Max: [phasor~ 0.5] or [metro 2000]. If the request gives a speed, every program uses that same number instead.',
+  'Anything the request says moves, flashes, pulses or sounds MUST really change over time when you finish — a static picture or a silent patch is a failure; check it by reading a value twice at different times when the tools allow.',
 ].join(' ');
 const PER_APP = Object.freeze({
   blender: 'Blender: build in the open scene with blender_execute_code in small pieces (objects, materials, modifiers or Geometry Nodes); name new objects CW_*; keep it light enough to evaluate fast.',
-  td: "TouchDesigner: build inside /cw_ai with td_build; read app signals with op('/cw_probe/<signal>')['<signal>']; end the chain in a TOP.",
+  td: "TouchDesigner: build inside /cw_ai with td_build; read app signals with op('/cw_probe/<signal>')['<signal>']; end the chain in a TOP; drive the motion with an expression (absTime.seconds or a /cw_probe signal), not a fixed value.",
   pd: 'Pure Data: call pd_init first, then build a patch that listens to [r cw_area] / [r cw_pitch] / [r cw_gate] and makes sound through [dac~].',
   max: 'Max: build with the max_* tools in our patch (varname starting cwai_), listening to the signal sound.',
 });
@@ -32,7 +36,7 @@ function partSystem(app) {
     CONTRACT,
     PER_APP[app],
     `If the request does not need ${NAMES[app]}, build nothing and answer at once with needed:false. Otherwise build something specific to the request, check it once (read back, fix errors — never repeat the same failing call), then answer.`,
-    'built: short lines of what really exists now in the program. summary: one or two sentences. Every line must be true.',
+    'built: short lines of what really exists now in the program. summary: one or two sentences. Every line must be true. Write built and summary in Korean (the person reads Korean); keep object/operator names as they are.',
   ].join('\n');
 }
 function partNote(ms) {

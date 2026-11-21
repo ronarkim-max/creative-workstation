@@ -150,6 +150,6 @@ export async function firstBuildEnd(o: { store: DocumentStore; message: string; 
   }
   const n = (t: Op['type']) => ops.filter((x) => x.type === t).length
   const parts = [partsSummary(), live ? `앱 안 노드 ${n('node.add')}개 · 연결 ${n('edge.connect')}개` : '', ...outside.map(([k, v]) => `${k === 'blender' ? 'Blender' : k === 'td' ? 'TouchDesigner' : k === 'pd' ? 'Pure Data' : k === 'max' ? 'Max' : k} ${v}번 고침`)].filter(Boolean)
-  const summary = `${o.stopped ? '멈춘 때' : '시간이 다 된 때'}까지 지은 것: ${parts.join(' · ')}`
+  const summary = `${o.stopped ? '멈춘 때까지 ' : /안에 답하지/.test(o.message) ? '시간이 다 된 때까지 ' : ''}지은 것: ${parts.join(' · ')}` // 시간 초과가 아니면 '시간이 다 된'이라 하지 않음(PC 11-21 18:10)
   aiBuild.set({ status: 'applied', ai, calls: o.calls, ms: o.ms, summary, revision: o.store.getSnapshot().committedRevision, problems: [`${ai}가 마지막 정리 답을 못 보냈어요 — 지은 것은 그대로 띄움(${o.message.slice(0, 120)})`], stopped: o.stopped, ...(mcp ? { mcp: '' } : {}) })
 }

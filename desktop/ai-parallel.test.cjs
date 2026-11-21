@@ -67,4 +67,7 @@ test('틀린 값 거절 · 다리를 못 붙이면 부르지 않고 이유', asy
   const off = createParts({ runner: () => async () => { throw new Error('부르면 안 됨'); }, prepare: async () => ({ used: false, why: 'TouchDesigner 다리 안 붙음' }) });
   assert.deepEqual(await off.ask({ app: 'td', request: 'x', deepMs: 300000 }), { status: 'off', app: 'td', why: 'TouchDesigner 다리 안 붙음' });
   assert.match(partSystem('pd'), /\[r cw_area\]/); assert.match(partSystem('td'), /needed:false/);
+  // PAR-LINK-01: 모두 같은 속도(2초에 한 바퀴) · 실제로 움직여야 함 · 한국어로 답
+  for (const a of ['blender', 'td', 'pd', 'max']) { assert.match(partSystem(a), /COMMON PULSE .* ONE cycle every 2 seconds/); assert.match(partSystem(a), /MUST really change over time/); assert.match(partSystem(a), /in Korean/); }
+  assert.match(partSystem('td'), /absTime\.seconds \* 0\.5/);
 });
