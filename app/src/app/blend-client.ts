@@ -97,6 +97,8 @@ class NodeSync {
   dirty = false
   /** 늦은 답 뒤 다시 맞추기(연달아 최대 2번 — 끝없이 돌지 않음) */
   renderTicket = 0
+  /** WORLD-TIME-01: 마지막으로 맞춘 장면 프레임 */
+  lastFrame: number | null = null
   /** 사이드카에 가 있는 렌더 수(BLEND-QUALITY-01: 저절로 보기는 다른 렌더가 있을 때 쉼 — 사람이 누른 렌더를 끊지 않게) */
   rendersOut = 0
   retries = 0
@@ -266,6 +268,21 @@ export const blendSync = {
       if (opt.keep !== false) s.set({ render: shot })
       return shot
     } catch { return null } finally { s.rendersOut-- }
+  },
+  /**
+   * WORLD-TIME-01: 월드 타임라인의 초 → 이 노드가 연 장면의 프레임. 맞춤이 쉬고 있을 때만(편집이 줄 서지 않게) — 프레임이 바뀌면 다시 읽고 평가해 결과 화면이 따라옴.
+   * 돌려줌: 사이드카의 답(프레임·fps) 또는 null(지금은 못 함 — 주인이 아님·바쁨·실패)
+   */
+  async frame(nodeId: NodeId, seconds: number): Promise<{ frame: number; fps: number } | null> {
+    const b = blendBridge(), s = nodes.get(nodeId)
+    if (!b || !s || openOwner !== nodeId || !s.sentCopy || s.running || s.dirty) return null
+    const id = ++reqId, gen = s.gen()
+    try {
+      const r = await b.blendRequest!({ id, gen, type: 'frame', seconds: Math.max(0, seconds) })
+      if (r.id !== id || !r.ok || r.type !== 'framed') return null
+      if (s.lastFrame !== r.frame) { s.lastFrame = r.frame; this.refresh(nodeId) }
+      return { frame: r.frame, fps: r.fps }
+    } catch { return null }
   },
   /** 사이드카가 이 노드의 맞춤(편집·평가)을 하는 중이거나 기다리는 일이 있나 · 매체가 계속 몰고 있나 — 저절로 렌더는 이때 쉰다(편집이 렌더 뒤에 줄 서지 않게) */
   busy(nodeId: NodeId): boolean { const s = nodes.get(nodeId); return !!s && (!!s.running || s.dirty || s.driven.size > 0 || s.rendersOut > 0) },

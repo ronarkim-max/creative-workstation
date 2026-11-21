@@ -7,6 +7,7 @@ import '@fontsource/jetbrains-mono/500.css'
 import './index.css'
 import { App } from './app/App.tsx'
 import { MusicHost } from './app/music-host.tsx'
+import { WorldTimelineHost } from './app/world-timeline.tsx' // WORLD-TIME-01: 월드 타임라인(어느 보기에서나)
 import './app/theme.ts'
 import './app/theme-r5.css' // UX-R5-01: 맨 마지막(다른 모든 CSS 위)
 import './app/ux-r5.css'
@@ -21,5 +22,6 @@ createRoot(rootElement).render(
   <StrictMode>
     <App />
     <MusicHost />
+    <WorldTimelineHost />
   </StrictMode>,
 )

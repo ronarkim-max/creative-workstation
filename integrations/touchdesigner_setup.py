@@ -71,6 +71,13 @@ for _name, _start in (('wind', 1.0), ('particles', 1.0), ('fm', 1.0), ('hesitate
     _op.par.name0 = _name
     _op.par.value0 = _start
     signal_ops.append(_op)
+# WORLD-TIME-01 (2026-11-21): the app's world timeline, one Constant CHOP each — read with op('/cw_probe/world_seconds')['world_seconds'] etc.
+# /cw/world/seconds (work time, s) · /cw/world/beat (beats from 0) · /cw/world/bpm · /cw/world/playing (0/1). Sent only while the app's timeline moves.
+for _name, _start in (('world_seconds', 0.0), ('world_beat', 0.0), ('world_bpm', 120.0), ('world_playing', 0.0)):
+    _op = base.create(constantCHOP, _name)
+    _op.par.name0 = _name
+    _op.par.value0 = _start
+    signal_ops.append(_op)
 # 'spin' adds the speed factor up over time (a running rotation amount, unbounded).
 speed = base.create(speedCHOP, 'spin')
 speed.inputConnectors[0].connect(motion)
@@ -80,7 +87,7 @@ color.par.colorg.expr = "min(1, op('motion')[0].eval() / 2)"
 color.par.colorb = 0.5
 callbacks = base.create(textDAT, 'receive_callbacks')
 callbacks.text = '''import math
-LIMITS = {'/cw/amount': ('amount', 1.0), '/cw/motion': ('motion', 16.0), '/cw/wind': ('wind', 2.0), '/cw/particles': ('particles', 16.0), '/cw/fm': ('fm', 16.0), '/cw/hesitate': ('hesitate', 1.0), '/cw/sound': ('sound', 20.0), '/cw/swarm': ('swarm', 1.0), '/cw/surface': ('surface', 4.0)}
+LIMITS = {'/cw/amount': ('amount', 1.0), '/cw/motion': ('motion', 16.0), '/cw/wind': ('wind', 2.0), '/cw/particles': ('particles', 16.0), '/cw/fm': ('fm', 16.0), '/cw/hesitate': ('hesitate', 1.0), '/cw/sound': ('sound', 20.0), '/cw/swarm': ('swarm', 1.0), '/cw/surface': ('surface', 4.0), '/cw/world/seconds': ('world_seconds', 1000000.0), '/cw/world/beat': ('world_beat', 1000000.0), '/cw/world/bpm': ('world_bpm', 400.0), '/cw/world/playing': ('world_playing', 1.0)}
 def onReceiveOSC(dat, rowIndex, message, byteData, timeStamp, address, args, peer):
     target = LIMITS.get(address)
     if target is None or len(args) != 1:

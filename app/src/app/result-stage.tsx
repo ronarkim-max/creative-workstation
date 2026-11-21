@@ -4,6 +4,7 @@ import { throughFrameFrom, type ThroughFrame } from '../loop/result-selection.ts
 import { blenderPickAt } from '../loop/blender-pick.ts'
 import { causeProbe } from './cause-probe.ts'
 import { liveClockTarget, nextClock } from './transport-follow.ts'
+import { lanesNow } from '../loop/world-clock.ts'
 import React, { useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import type { Project } from '../model/types.ts'
 import { deriveOrbit, orbitSpeedAt } from './view.ts'
@@ -268,7 +269,7 @@ export function ResultStage({ morph, publishClock = true, project, active, revis
         cm.observe('monotonic', now, 'result', clock.current); cm.observe('monotonic', now, 'frame', ++frameNo.current)
         if (dev !== null) cm.observe('monotonic', now, 'audio', dev)
         if (publishRef.current) resultClock.tick(clock.current)
-        const proj = morphRef.current ? morphRef.current(live.current.project, clock.current) : live.current.project
+        const proj = lanesNow(morphRef.current ? morphRef.current(live.current.project, clock.current) : live.current.project)
         // 입자에 꽂은 움직임: 입자 속도 배율(꽂은 것이 없으면 1)
         const particleFactor = proj.composition.nodes['node-particle-motion'] ? plugFactor(proj, 'node-particle-motion', clock.current) : 1
         const wind = windAt(clock.current, s.seed, s.rate, shape), speed = m.on ? orbitSpeedAt(proj, clock.current, m.baseSpeed) * particleFactor : 0 // MOCK-REMOVE-01: 빠르기 = force 입력(연결대로) · 바람 값은 신호 보내기용

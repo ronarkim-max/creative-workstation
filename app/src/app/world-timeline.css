@@ -1,0 +1,31 @@
+/* WORLD-TIME-01 월드 타임라인(아래에 붙는 칸) */
+.world-open { height: 26px; min-height: 26px; margin-left: 4px; padding: 0 12px; border-radius: var(--r-ctl, 8px); border: 0; background: var(--fill-1, var(--raised)); color: var(--muted); font-size: 12px; cursor: pointer; }
+.world-open[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.world-timeline { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; max-height: 46vh; display: flex; flex-direction: column; background: var(--raised, #1b1d22); color: var(--text); border-top: 1px solid var(--line-strong, #3a3d45); box-shadow: 0 -8px 24px rgba(0, 0, 0, .35); font-size: 12.5px; }
+.wt-bar { display: flex; align-items: center; gap: 10px; padding: 6px 12px; flex-wrap: wrap; }
+.wt-bar input[type="number"] { width: 56px; }
+.wt-pos { font-family: var(--mono); min-width: 220px; }
+.wt-zoom { margin-left: auto; display: inline-flex; gap: 4px; }
+.wt-follow { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0 12px 6px; list-style: none; color: var(--muted); font-size: 11.5px; }
+.wt-follow li { max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wt-follow li[data-state="following"] b { color: var(--ok, #6fcf97); }
+.wt-scroll { overflow: auto; flex: 1; min-height: 60px; border-top: 1px solid var(--line, #2c2f36); }
+.wt-row { display: flex; align-items: stretch; width: max-content; min-width: 100%; border-bottom: 1px solid var(--line, #2c2f36); }
+.wt-head { position: sticky; left: 0; z-index: 3; flex: 0 0 220px; width: 220px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 4px 8px; background: var(--raised, #1b1d22); border-right: 1px solid var(--line, #2c2f36); }
+.wt-head small { color: var(--muted); }
+.wt-lane .wt-head { flex-wrap: wrap; }
+.wt-lane-name { flex: 1 1 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
+.wt-ruler { position: relative; height: 34px; cursor: pointer; touch-action: none; background: var(--bg, #121317); }
+.wt-bar-mark { position: absolute; top: 0; bottom: 0; padding-left: 4px; border-left: 1px solid var(--line-strong, #3a3d45); font-family: var(--mono); font-size: 11px; line-height: 16px; pointer-events: none; white-space: nowrap; }
+.wt-bar-mark small { display: block; color: var(--muted); font-size: 10px; }
+.wt-loop-region { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--accent, #ffd84a) 22%, transparent); border-inline: 1px solid var(--accent, #ffd84a); pointer-events: none; }
+.wt-playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--danger, #ff5a5a); pointer-events: none; z-index: 2; }
+.wt-canvas { position: relative; cursor: crosshair; touch-action: none; background: var(--bg, #121317); }
+.wt-canvas svg { position: absolute; inset: 0; pointer-events: none; }
+.wt-point { position: absolute; width: 12px; height: 12px; min-width: 0; min-height: 0; margin: -6px 0 0 -6px; padding: 0; border-radius: 50%; border: 2px solid var(--bg, #121317); background: var(--accent, #ffd84a); cursor: grab; z-index: 1; touch-action: none; }
+.wt-point:focus-visible { outline: 2px solid var(--text); }
+.wt-empty { margin: 0; padding: 10px 12px; }
+.wt-add { display: flex; align-items: center; gap: 10px; padding: 6px 12px; flex-wrap: wrap; border-top: 1px solid var(--line, #2c2f36); }
+.wt-add select { max-width: 320px; }
+.wt-note { color: var(--warn, #e0a050); }
+.lane-badge { color: var(--accent, #ffd84a); }

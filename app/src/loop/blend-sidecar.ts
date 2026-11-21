@@ -107,6 +107,8 @@ export type SidecarRequest =
   | { id: number; gen: Gen; type: 'state'; path?: string }
   /** BLEND-ALL-01: 구조 편집의 정확한 되돌리기를 지금 장면에서(장면은 안 바뀜) */
   | { id: number; gen: Gen; type: 'invert'; edits: StructEdit[] }
+  /** WORLD-TIME-01: 월드 타임라인 → 장면 프레임(frame_start + 초 × fps) — 보는 자리(편집 아님) */
+  | { id: number; gen: Gen; type: 'frame'; seconds: number }
 
 export type SidecarReply =
   | { id: number; gen: Gen; ok: true; type: 'scene'; scene: BlendScene }
@@ -115,6 +117,7 @@ export type SidecarReply =
   | { id: number; gen: Gen; ok: true; type: 'rendered'; out: string; ms: number; /** 실제로 그린 엔진(EEVEE가 안 되면 CYCLES) */ engine?: string; /** 카메라 이름 · 'temp' = 카메라 없는 장면을 앱 고정 시점 임시 카메라로 */ view?: string | null; gpu?: { backend: string; device: string; renderer: string }; fallback?: string }
   | { id: number; gen: Gen; ok: true; type: 'state'; state: SceneState; hash: string }
   | { id: number; gen: Gen; ok: true; type: 'inverted'; inverses: StructEdit[] }
+  | { id: number; gen: Gen; ok: true; type: 'framed'; frame: number; fps: number; start: number; end: number }
   | { id: number; gen: Gen; ok: false; error: string; code: 'not-found' | 'unsupported' | 'bad-request' | 'blender-error' | 'stale' | 'conflict' }
 
 /** 답이 지금 장면의 것인가(늦은 답 버리기) */

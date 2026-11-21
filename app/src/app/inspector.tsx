@@ -38,7 +38,7 @@ function Parameter({ node, param, store, onError }: ParamProps) {
   const numberRef = useRef<HTMLInputElement>(null)
   const ratio = param.max > param.min ? (param.base - param.min) / (param.max - param.min) : 0
   const typing = () => { const el = numberRef.current; if (!el) return; el.focus(); el.select() }
-  return <div className="parameter" data-knob={style}><label htmlFor={`number-${node.id}-${param.id}`}>{param.label}<span>{param.unit ?? '기본값'}</span></label>
+  return <div className="parameter" data-knob={style}><label htmlFor={`number-${node.id}-${param.id}`}>{param.label}<span>{param.unit ?? '기본값'}</span>{store.getSnapshot().document.timeline?.lanes?.some((l) => l.node === node.id && l.param === param.id) && <small className="lane-badge" data-testid="lane-badge" title="월드 타임라인의 값 레인이 이 값을 시간에 따라 움직여요(여기 값은 레인에 점이 없을 때의 값)"> · 타임라인이 움직임</small>}</label>
     <div className="param-controls"><span className={`knob knob-${style}`} data-active={knob.active || undefined} title="위아래·좌우로 끌기 · Shift 미세 · Alt 크게 · Esc 취소 · 키보드 ↑↓←→"
       onPointerDown={(e) => { knob.onPointerDown(e); (e.currentTarget.querySelector('input') as HTMLInputElement | null)?.focus({ preventScroll: true }) }} {...knob.handlers}>
       {style === 'ring' ? <RingKnob ratio={ratio} active={knob.active} /> : <BarKnob ratio={ratio} active={knob.active} />}

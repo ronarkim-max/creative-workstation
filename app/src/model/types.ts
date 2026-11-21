@@ -312,6 +312,8 @@ export interface CompTimeline {
   loop: { startBeat: number; lengthBeats: number } | null
   leader: LeaderKind
   tempoOwner: 'app' | 'live'
+  /** WORLD-TIME-01: 월드 타임라인 값 레인(선택) — 노드 값 하나를 박에 따라 움직임(model/world-lanes.ts) */
+  lanes?: import('./world-lanes.ts').WorldLane[]
 }
 
 /** ASSUMPTION: v0 선택은 노드 ID 집합. 결과 요소 선택은 T06/T08에서 확장한다. */

@@ -8,13 +8,14 @@ const dgram = require('node:dgram');
 const { LOOPBACK, isPlainObject, exactKeys } = require('./connections-shared.cjs');
 
 const SEQ_PORTS = Object.freeze({ touchdesigner: 7401, max: 7405 });
-const SEQ_ADDRESS = /^\/cw\/seq\/[a-z0-9_]{1,32}$/;
+// WORLD-TIME-01: 월드 타임라인(/cw/world/seconds·beat·bpm·playing)도 같은 길 — TD /cw_probe의 world_* CHOP · Max [udpreceive 7405] → [route /cw/world/…]
+const SEQ_ADDRESS = /^\/cw\/(seq\/[a-z0-9_]{1,32}|world\/(seconds|beat|bpm|playing))$/;
 const SEQ_MAX_MESSAGES = 64;
 
 function checkMessage(m, i) {
   if (!isPlainObject(m)) throw new TypeError(`messages[${i}] must be an object`);
   exactKeys(m, ['address', 'args'], `messages[${i}]`);
-  if (typeof m.address !== 'string' || !SEQ_ADDRESS.test(m.address)) throw new TypeError(`messages[${i}].address must be /cw/seq/<name>`);
+  if (typeof m.address !== 'string' || !SEQ_ADDRESS.test(m.address)) throw new TypeError(`messages[${i}].address must be /cw/seq/<name> or /cw/world/<seconds|beat|bpm|playing>`);
   if (!Array.isArray(m.args) || m.args.length < 1 || m.args.length > 4 || !m.args.every((a) => typeof a === 'number' && Number.isFinite(a) && Math.abs(a) <= 1e6)) throw new RangeError(`messages[${i}].args: 1..4 finite numbers`);
 }
 function oscString(text) {
