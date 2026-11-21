@@ -8,7 +8,7 @@
  * 메시: Set Position이 Grid에 이어져 있으면 바닥 사각형 크기 = Grid.Size, 꼭대기 높이 = Offset Z + Spread(사각뿔).
  *       Grid가 끊기면 작은 점 삼각형 하나만(결과가 눈에 띄게 달라짐).
  */
-export interface FakeBlendOptions { evalDelayMs?: number; staleOnce?: boolean; withMissing?: boolean; /** BLEND-QUALITY-01: 그린 장치 종류(기본 SOFTWARE) */ gpu?: string }
+export interface FakeBlendOptions { evalDelayMs?: number; staleOnce?: boolean; withMissing?: boolean; /** BLEND-QUALITY-01: 그린 장치 종류(기본 SOFTWARE) */ gpu?: string; /** VIEW3D-04: 둘째 물체 Rock(상자, x=3) — 여러 물체 함께 고치기 시험 */ two?: boolean }
 
 export function installFakeBlend(opts: FakeBlendOptions = {}) {
   type V = number | number[] | boolean | null
@@ -30,7 +30,7 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
     ]
     // BLEND-ALL-01: 구조 편집(모양만 — 진짜는 integrations/tests/test_blender_struct_edit.py): 수정자 목록 · 꺼진 노드 · 숨김 · 앱이 더한 물체
     const mods = [{ name: 'GeometryNodes', type: 'NODES', group: 'Branch', on: true, render: true }] as { name: string; type: string; group?: string; on: boolean; render: boolean }[]
-    return { nodes, links, iface: { Spread: 0.5 } as Record<string, number>, loc: [0, 0, 0] as number[], rot: [0, 0, 0] as number[], scl: [1, 1, 1] as number[], mods, mute: [] as string[], hidden: false, added: [] as { name: string; kind: string }[] }
+    return { nodes, links, iface: { Spread: 0.5 } as Record<string, number>, loc: [0, 0, 0] as number[], rot: [0, 0, 0] as number[], scl: [1, 1, 1] as number[], mods, mute: [] as string[], hidden: false, added: [] as { name: string; kind: string }[], rock: { loc: [3, 0, 0] as number[], rot: [0, 0, 0] as number[], scl: [1, 1, 1] as number[] } }
   }
   let st = pristine(), opened = false, staleLeft = !!opts.staleOnce
   const sha = 'b'.repeat(64)
@@ -56,12 +56,22 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
       material: { name: 'Bark', color: [0.55, 0.38, 0.2], metallic: 0, roughness: 0.6, alpha: 1 },
       xform: { location: [...st.loc], rotation: [...st.rot], scale: [...st.scl], mode: 'XYZ', matrix: [cz * st.scl[0]!, -sz * st.scl[1]!, 0, st.loc[0]!, sz * st.scl[0]!, cz * st.scl[1]!, 0, st.loc[1]!, 0, 0, st.scl[2]!, st.loc[2]!, 0, 0, 0, 1], basis: [1, 0, 0, 0, 1, 0, 0, 0, 1] } }
   }
+  /** VIEW3D-04: 둘째 물체(반 변 0.5 상자) — 위치 · z 회전 · 크기가 메시에 반영 */
+  const rock = () => {
+    const r = st.rock, cz = Math.cos(r.rot[2]!), sz = Math.sin(r.rot[2]!)
+    const at = (x: number, y: number, z: number) => { const a = x * r.scl[0]!, b = y * r.scl[1]!, c = z * r.scl[2]!; return [a * cz - b * sz + r.loc[0]!, a * sz + b * cz + r.loc[1]!, c + r.loc[2]!] }
+    const P: number[][] = []; for (const z of [0, 1]) for (const [x, y] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]) P.push(at(x!, y!, z))
+    return { object: 'Rock', positions: P.flat(), indices: [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7], smooth: false,
+      material: { name: 'Stone', color: [0.5, 0.5, 0.55], metallic: 0, roughness: 0.8, alpha: 1 },
+      xform: { location: [...r.loc], rotation: [...r.rot], scale: [...r.scl], mode: 'XYZ', matrix: [cz * r.scl[0]!, -sz * r.scl[1]!, 0, r.loc[0]!, sz * r.scl[0]!, cz * r.scl[1]!, 0, r.loc[1]!, 0, 0, r.scl[2]!, r.loc[2]!, 0, 0, 0, 1], basis: [1, 0, 0, 0, 1, 0, 0, 0, 1] } }
+  }
   const apply = (e: { op: string; node?: string; socket?: number; value?: V; input?: string; from?: Ref; to?: Ref }): string | null => {
     if (e.op === 'set-input') { const n = st.nodes.find((q) => q.name === e.node), s = n?.inputs.find((q) => q.index === e.socket); if (!s) return 'no socket'; s.value = e.value as V; return null }
     if (e.op === 'set-interface') { st.iface[e.input!] = Number(e.value); return null }
     if (e.op === 'unlink') { const i = st.links.findIndex((l) => same(l.from, e.from!) && same(l.to, e.to!)); if (i < 0) return 'no link'; st.links.splice(i, 1); relink(); return null }
     if (e.op === 'link') { if (st.links.some((l) => same(l.to, e.to!))) return 'input occupied'; st.links.push({ from: e.from!, to: e.to! }); relink(); return null }
-    if (e.op === 'set-transform') { const x = e as unknown as { object: string; what: string; value: number[] }; if (x.object !== 'Tree') return 'fake: Tree only'; if (x.what === 'location') st.loc = [...x.value]; else if (x.what === 'rotation') st.rot = [...x.value]; else st.scl = [...x.value]; return null }
+    if (e.op === 'set-transform') { const x = e as unknown as { object: string; what: string; value: number[] }; if (x.object === 'Rock' && opts.two) { if (x.what === 'location') st.rock.loc = [...x.value]; else if (x.what === 'rotation') st.rock.rot = [...x.value]; else st.rock.scl = [...x.value]; return null }
+      if (x.object !== 'Tree') return 'fake: Tree only'; if (x.what === 'location') st.loc = [...x.value]; else if (x.what === 'rotation') st.rot = [...x.value]; else st.scl = [...x.value]; return null }
     const x = e as unknown as Record<string, unknown>
     if (e.op === 'node-mute') { if (!st.nodes.some((n) => n.name === x.node)) return 'no node'; st.mute = st.mute.filter((m) => m !== x.node); if (x.mute) st.mute.push(String(x.node)); return null }
     if (e.op === 'node-add') { if (st.nodes.some((n) => n.name === x.name)) return 'name taken'; st.nodes.push({ name: String(x.name), type: String(x.type), label: '', location: (x.location as [number, number]) ?? [0, -300], inputs: [], outputs: [] }); return null }
@@ -124,7 +134,7 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
         if (opts.evalDelayMs) await wait(opts.evalDelayMs)
         if (staleLeft) { staleLeft = false; return { ...base, gen: { ...req.gen, seq: req.gen.seq - 1 }, ok: true, type: 'evaluated', meshes: [mesh()], measures: [], ms: 1 } }
         const m = mesh(), zs = m.positions.filter((_, i) => i % 3 === 2)
-        return { ...base, ok: true, type: 'evaluated', meshes: [m], measures: [{ name: 'vertex-count', object: 'Tree', value: m.positions.length / 3 }, { name: 'bbox-height', object: 'Tree', value: zs.length ? Math.max(...zs) - Math.min(...zs) : 0 }], ms: opts.evalDelayMs ?? 3 }
+        return { ...base, ok: true, type: 'evaluated', meshes: opts.two ? [m, rock()] : [m], measures: [{ name: 'vertex-count', object: 'Tree', value: m.positions.length / 3 }, { name: 'bbox-height', object: 'Tree', value: zs.length ? Math.max(...zs) - Math.min(...zs) : 0 }], ms: opts.evalDelayMs ?? 3 }
       }
       if (req.type === 'frame') { const sec = (req as unknown as { seconds: number }).seconds; return { ...base, ok: true, type: 'framed', frame: 1 + Math.round(sec * 24), fps: 24, start: 1, end: 250 } } // WORLD-TIME-01
       if (req.type === 'invert') { const out = []; for (const e of req.edits ?? []) { const r = inverseOf(e as Record<string, unknown>); if (typeof r === 'string') return { ...base, ok: false, error: r, code: 'unsupported' }; out.push(r) } return { ...base, ok: true, type: 'inverted', inverses: out } }

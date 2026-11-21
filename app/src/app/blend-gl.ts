@@ -13,6 +13,8 @@ export interface GlFrame {
   /** 물체 이름 → 미리보기 행렬(열 우선) */
   preview?: Map<string, Float32Array>
   selected?: string | null
+  /** VIEW3D-04: 함께 고른 다른 물체(조금 어두운 주황 테두리) */
+  also?: readonly string[]
   grid?: boolean
 }
 export interface GlRenderer { setMeshes(meshes: readonly EvaluatedMesh[]): void; draw(f: GlFrame): void; dispose(): void; readonly triangles: number }
@@ -149,9 +151,9 @@ export function createRenderer(canvas: HTMLCanvasElement): GlRenderer | null {
       g.disable(g.CULL_FACE); g.depthMask(true)
       for (const p of parts) if (!clear(p)) drawPart(p)
       // 고른 물체 테두리: 뒷면을 법선 쪽으로 조금 밀어 주황으로(깊이는 그대로 — 물체 뒤에 가려진 부분은 안 보임)
-      if (f.selected) {
+      if (f.selected || f.also?.length) {
         g.enable(g.CULL_FACE); g.cullFace(g.FRONT)
-        for (const p of parts) if (p.object === f.selected) { g.uniformMatrix4fv(u.model, false, model(p)); g.uniform1f(u.push, 6 / Math.max(1, canvas.height)); g.uniform4f(u.solid, 1.0, 0.55, 0.1, 1); g.bindVertexArray(p.vao); g.drawElements(g.TRIANGLES, p.count, g.UNSIGNED_INT, 0) }
+        for (const p of parts) if (p.object === f.selected || f.also?.includes(p.object)) { g.uniformMatrix4fv(u.model, false, model(p)); g.uniform1f(u.push, 6 / Math.max(1, canvas.height)); if (p.object === f.selected) g.uniform4f(u.solid, 1.0, 0.55, 0.1, 1); else g.uniform4f(u.solid, 0.9, 0.3, 0.05, 1); g.bindVertexArray(p.vao); g.drawElements(g.TRIANGLES, p.count, g.UNSIGNED_INT, 0) }
         g.disable(g.CULL_FACE)
       }
       if (f.grid !== false && grid) {
