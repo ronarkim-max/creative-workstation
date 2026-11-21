@@ -1,4 +1,12 @@
 # 최신 결정 요약 (옛 연구 가설과 구별)
+## 2026-11-22 — TD-BACK-01 TD가 계산한 값을 앱으로 되돌림 (ASSUMPTION · 사용자 확인 전 · 무인 작업) · 원문: DECISION_REQUESTS 같은 이름 절
+- 왜: 실전 작품 ART-TIDEWELL-01의 고리 4(빛·형태 → 소리)를 지으려다 찾은 구조적 한계 — TD → 앱 값은 `/cw/amount` 하나와 out_picture **위쪽** CHOP watch(8개)뿐이라, 최종 그림에서 잰 밝기·움직임 같은 값을 Max·Pd로 넘길 수 없었음.
+- 길: TD가 OSC 한 수 `/cw/td/<이름>`(,f)을 127.0.0.1:**7414**로 → 데스크톱 `desktop/td-back.cjs`(화면이 켤 때만 소켓을 엶 · 같은 PC만 · 이름 `^[a-z][a-z0-9_]{0,31}$` · 32개 · |값| ≤ 1e6 · 30번/초 묶음) → 화면.
+- 쓰는 곳(새 엔진·새 패널·새 저장 형식 없음): 기존 TD 받기 노드(MESH-01 readNode) — external `{program:'td', path:'/cw/td', chan:<이름>}` → 법칙 식 → Max/Blender/Live 보내기. 앱 안 Pd 트랙은 `[r cw_td_<이름>]`으로 바로(월드 시계 `[r cw_time]`과 같은 꼴). '외부 연결' 판 안 한 묶음: 받은 이름·지금 값·지켜본 범위 · '받기 노드로'(실행 취소 한 칸 · 범위 = 지켜본 범위).
+- ASSUMPTION TD-BACK-LISTEN: 받기는 작품이 쓰는 동안(받기 노드 · Pd `[r cw_td_…]`) 또는 사람이 켰을 때만. 작품이 쓰면 사람이 꺼도 계속(작품이 끊기지 않게).
+- ASSUMPTION TD-BACK-PORT: 7414(7411 TD 잇기 · 7413 Max 잇기 다음 빈 자리).
+- FIX-OR-FEATURE-01: 사용자가 자는 무인 작업이라 묻지 못함 → 기존 받기 노드 안에서 고치는 **"코드로 해결"**로 분류해 진행(새 UX는 기존 판 안 한 묶음뿐). 사용자가 "기능으로"를 고르면 이 길을 되돌리거나 바꿈 — 요청표 79.
+- 하지 않은 것: 그림 다리(CWV1) watch 쪽 8개 상한·out_picture 위쪽 제한은 그대로 · TD 쪽 보내기를 앱에서 고르는 화면(TD 안 frame DAT 글이 정함 — 그 글은 TD에서 바로 고침) · Ableton으로 보내기(LIVE-HANG 그대로).
 ## 2026-11-21 19:09 — MAT-NODES-01 내장 Blender 재질(셰이더) 노드 그래프 (USER_STATED · 구현 선택은 ASSUMPTION) · 원문: DECISION_REQUESTS 같은 이름 절
 - 사이드카 read가 **장면 물체가 쓰는 재질**마다 실제 셰이더 노드 트리(노드·소켓·값·연결·설정·Frame·안쪽 그룹)를 줌(`matTrees` · 안쪽 그룹 `matGroups` · 60개 넘으면 `matSkipped`). 안 쓰는 재질은 안 읽음.
 - 화면: 구조 › 내장 Blender 탭 위 'Geometry Nodes | 재질 노드' 전환(재질 트리를 못 읽은 장면은 전환 줄 없이 옛 화면 그대로). 그래프는 GN과 **같은 캔버스·같은 컴포넌트**(GnGraph) — 새 엔진 없음. 장면 그래프의 재질 칸 옆 '노드' 단추로도 열림. 빵부스러기: 장면 › 물체 › 재질 › (안쪽 그룹 = 읽기만).

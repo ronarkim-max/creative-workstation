@@ -1,6 +1,14 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## ART-TIDEWELL-01 TD 부분 + TD-BACK-01 TD → 앱 되돌림 (11-22 · `claude/art-td` · 무인 작업)
+- 파일: `integrations/artworks/tidewell/td/build_tidewell_td.py`(TD 네트워크 · GLSL 정본 TIDEWELL_GLSL) · `verify_glsl.cjs`(WebGL2 렌더 검증) · `desktop/td-back.cjs` · preload `tdBackListen`/`onTdBack` · `app/src/loop/td-back.ts` · `app/src/app/td-back-run.ts`·`td-back-section.tsx`('외부 연결' 판 안) · route-runner(/cw/td는 watch에서 뺌) · main.cjs 배선 한 줄.
+- 시험: python 7(test_tidewell_td — 가짜 TD + 진짜 UDP) · desktop 4(td-back.test.cjs — 파이썬이 TD 글 그대로 보냄 → 데스크톱 받기) · 단위 7 · e2e 1(td-back.spec.ts · 화면 봄) · GLSL: WebGL2 컴파일 + 피드백 48장 × 7판 렌더(PNG는 저장소 밖, 해시는 ARTWORK 문서 6절).
+- 찾은 한계·고침: TD → 앱 값 길이 `/cw/amount` 하나 + out_picture 위쪽 CHOP watch뿐 → 고리 4(TD 밝기 → Max 잔향) 불가 → TD-BACK-01(기존 TD 받기 노드 · Pd `[r cw_td_<이름>]`). FIX-OR-FEATURE-01은 무인이라 "코드로"로 분류 — 사용자 확인 요청(DECISION_REQUESTS TD-BACK-01 · 요청표 79).
+- 전체 검사(이 가지, VM 부하 4~10 — 다른 작업자 Blender 렌더·e2e와 함께): typecheck·lint 통과 · 단위 2516/2520(실패 4 = 5초 시간 초과 cw.test 2·music-examples·music-rt-safety — **바탕 커밋 9944bb3에서도 같은 4개 실패**, 내 변경과 무관) · 데스크톱 node + python 231 모두 통과(shell.test가 새 IPC를 잡아 고침) · e2e 337/346 통과 · 2 건너뜀 · 실패 7은 따로 다시 돌려 모두 통과(js-box-wav는 두 번째에) · test-inventory 이름 맞음(빠짐 0 · 새로 0).
+- 남은 것(정직): **진짜 TouchDesigner에서 한 번도 안 돌림**(GLSL TOP 컴파일·파라미터 이름·Audio Spectrum 모양·frame DAT 매 프레임) · GLSL 입력은 대역 그림(진짜 Blender 렌더 위에서 다시 봐야 함) · II장 뿌연 막 · 반짝임 2px 점.
+- Philosophy fit: TD가 계산한 값을 이름 그대로 작품 구조의 받기 노드로 가져와 Max·Pd·Blender 쪽 법칙을 사람이 식으로 고칠 수 있게 함(매체 사이 양방향 — 빛 → 소리 길을 엶, 새 엔진·패널 없음) · 값이 안 오면 지어내지 않음 · 줄인 것 없음.
+
 ## VIEW3D-04 — 3D 화면 손잡이(돌리기·크기) · 여러 물체 함께 고치기 · 머리글 잘림 (11-21 19:09 · `claude/view3d-4`)
 - 파일: `app/src/app/blend-multi.ts`(계산 · 단위 9) · `blend-gizmo.tsx`(손잡이 그림 · 도구 단추) · blend-viewport.tsx(고르기·확정) · blend-stage.tsx/.css(함께 고른 것 · 숫자 띠를 머리글 밖으로) · blend-gl.ts(함께 고른 것 테두리) · blend-client.ts `dispatchBlendEdits`(편집 여럿 = 명령 하나) · 가짜 사이드카 `two`(둘째 물체 Rock).
 - 시험: 단위 9(blend-multi.test.ts) · e2e 2(blend-view3d.spec.ts — 가짜 사이드카: 고리·상자·흰 고리 끌기 → 요청 값 · Esc 취소 · 제목 안 잘림 / Shift+누르기·A·Alt+A · G와 고리가 둘 다에 = 요청 하나 · Undo 한 번) · **진짜 Blender(bpy 5.3) 2**(`integrations/tests/test_blender_view3d_multi.py`: 진짜 사이드카가 준 변환 → 앱의 commitAbout(node) → 그 목록을 요청 하나로 → 다시 평가한 세계 원점·축·메시가 중심 둘레 90°/2배 · 부모가 돌아간 Kid 포함 · 되돌리는 요청으로 처음 메시). 스크린샷 직접 확인(고리·모두·둘 고름).
