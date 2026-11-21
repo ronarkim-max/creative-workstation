@@ -74,7 +74,7 @@ export interface BlendLive {
 }
 
 /** BLEND-QUALITY-01: 내장 Blender가 실제로 그린 그림 한 장 */
-export interface RenderShot { url: string; ms: number; engine: string; view: string | null; width: number; height: number; gpu: string | null; fallback: string | null }
+export interface RenderShot { url: string; ms: number; engine: string; view: string | null; width: number; height: number; gpu: string | null; fallback: string | null; /** VIEW3D-01: 미리보기 조명(임시 스튜디오 세계)으로 그렸음 */ studio?: boolean }
 
 /** 요청 몸(번호·세대는 여기서 붙임) */
 type ReqBody = SidecarRequest extends infer R ? R extends unknown ? Omit<R, 'id' | 'gen'> : never : never
@@ -250,7 +250,7 @@ export const blendSync = {
    * 렌더 한 장 — 지금 작품 상태 그대로(사이드카가 앱 관리 폴더에 씀). BLEND-QUALITY-01: engine = WORKBENCH(Blender Solid 보기)·EEVEE(재질 보기)·CYCLES(최종 · 노이즈 제거).
    * 그사이 장면이 바뀌면(편집·다시 켜짐) 답을 버린다.
    */
-  async render(nodeId: NodeId, width = 960, height = 540, opt: { engine?: RenderEngine; samples?: number; fit?: { c: number[]; r: number } | null; /** false = 결과 화면의 저절로 보기(구조 보기의 '최종 렌더' 칸에 싣지 않음) */ keep?: boolean } = {}): Promise<RenderShot | null> {
+  async render(nodeId: NodeId, width = 960, height = 540, opt: { engine?: RenderEngine; samples?: number; fit?: { c: number[]; r: number } | null; /** VIEW3D-01: 앱 자유 시점 · 미리보기 조명 */ view?: { matrix: number[]; fov: number; near?: number; far?: number } | null; studio?: boolean; /** false = 결과 화면의 저절로 보기(구조 보기의 '최종 렌더' 칸에 싣지 않음) */ keep?: boolean } = {}): Promise<RenderShot | null> {
     const b = blendBridge(), s = nodes.get(nodeId); if (!b || !s) return null
     if (openOwner !== nodeId || !s.sentCopy || !s.live.scene) return null
     const ticket = ++s.renderTicket, epoch = restarts, copy = s.sentCopy
@@ -258,11 +258,11 @@ export const blendSync = {
     const id = ++reqId, gen = s.gen()
     s.rendersOut++
     try {
-      const r = await b.blendRequest!({ id, gen, type: 'render', out: `${opt.keep === false ? 'view' : 'render'}-${nodeId}-${id}-${Date.now()}.png`, width, height, samples: opt.samples ?? 16, ...(opt.engine ? { engine: opt.engine } : {}), ...(opt.fit ? { fit: opt.fit } : {}) })
+      const r = await b.blendRequest!({ id, gen, type: 'render', out: `${opt.keep === false ? 'view' : 'render'}-${nodeId}-${id}-${Date.now()}.png`, width, height, samples: opt.samples ?? 16, ...(opt.engine ? { engine: opt.engine } : {}), ...(opt.fit ? { fit: opt.fit } : {}), ...(opt.view ? { view: opt.view } : {}), ...(opt.studio ? { studio: true } : {}) })
       if (!current() || r.id !== id || r.gen.work !== gen.work || r.gen.seq !== gen.seq || !r.ok || r.type !== 'rendered') return null
       const url = await b.blendRenderImage?.(r.out)
       if (!current() || !url) return null
-      const shot: RenderShot = { url, ms: r.ms, engine: r.engine ?? opt.engine ?? 'CYCLES', view: r.view ?? null, width, height, gpu: r.gpu?.device ?? null, fallback: r.fallback ?? null }
+      const shot: RenderShot = { url, ms: r.ms, engine: r.engine ?? opt.engine ?? 'CYCLES', view: r.view ?? null, width, height, gpu: r.gpu?.device ?? null, fallback: r.fallback ?? null, studio: !!r.studio }
       if (opt.keep !== false) s.set({ render: shot })
       return shot
     } catch { return null } finally { s.rendersOut-- }

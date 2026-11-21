@@ -14,6 +14,12 @@
 - 화면(음악 탭 위쪽 '편곡'): 눈금자(마디) · 트랙 줄 · 클립 블록 — 두 번 누르기/‘+ 클립’ = 새 클립 · 끌기/방향키 = 옮기기 · 오른쪽 끝/Shift+방향키 = 길이 · Alt+끌기/Ctrl+D = 복제 · Ctrl+E = 재생 위치에서 자르기 · Delete · L = 클립 안 되풀이 · 눈금자 Shift+끌기/‘구간’ = 되풀이 구간 · 맞춤(마디·박·1/16·끔) · 확대/축소 · 재생 위치 선이 따라감. 고른 클립의 내용은 아래 스텝 그리드·피아노롤이 그대로 고침(스텝 시퀀서 느낌 유지).
 - ASSUMPTION ARR-LATER-WINS: 겹치게 놓으면 나중에 놓는 클립이 이김(에이블톤과 같음 — 덮인 부분은 잘림). ASSUMPTION ARR-SAME-TRACK: 클립은 같은 트랙 안에서만 옮김(트랙 사이 옮기기는 아직 없음). ASSUMPTION ARR-4-4: 눈금자는 4/4 마디.
 - 안 한 것(정직): AI가 클립을 놓는 단계 말(AI 계획 말에 음악 단계 자체가 아직 없음) · 오토메이션(CV 레인)을 클립/편곡 길이로 늘리기 · 클립 왼쪽 끝 줄이기 · 트랙 사이 옮기기 · 클립 이름 바꾸기 화면.
+## 2026-11-21 15:26 — VIEW3D-01 내장 Blender 3D 화면 (USER_STATED · 구현 선택은 ASSUMPTION) · 원문: DECISION_REQUESTS 같은 이름 절
+- 결과 화면의 내장 Blender 칸(큰 화면·작은 칸 공용 `blend-viewport.tsx`)은 실시간 WebGL2 화면이 기본이고 자유 시점이 기본 시점. 장면 카메라는 '시점'에서 고름(끌면 자유 시점으로 나옴).
+- 고친 것은 작품 명령 blend.edit(set-transform: location/rotation/scale · 되돌리는 값 = 지금 값) 한 칸 → 사이드카가 실제 장면을 고침.
+- ASSUMPTION VIEW3D-GL: three.js를 들이지 않고 작은 자체 WebGL2 그리기(blend-gl.ts) — 재질은 기본색·금속·거칠기·투명만(실제 Blender 재질 노드의 모습은 '그림'(EEVEE)·'최종 렌더'(Cycles)가 보여 줌).
+- ASSUMPTION VIEW3D-STUDIO: 세계가 검은 장면의 EEVEE 미리보기에만 임시 스튜디오 조명(요청 안에서 넣고 되돌림 · 응답에 studio 표시 · 화면에 '미리보기 조명'). 최종 렌더에는 안 넣음.
+- ASSUMPTION VIEW3D-KEYS: 마우스가 화면 위에 있으면 글쇠가 그 화면으로(글 칸·대화상자에 초점이 있으면 뺏지 않음). 키프레임이 있는 물체를 고치면 재생 때 덮일 수 있다고 알림.
 
 ## 2026-11-21 14:50 — SPEED-PAR-01 첫 짓기를 프로그램마다 동시에 (USER_STATED 위임 · 구현 선택은 ASSUMPTION) · 원문: DECISION_REQUESTS 같은 이름 절
 - 화면 `app/src/app/ai-parallel-build.ts`: 장면을 연 뒤 프로그램별 부름(cw:local-ai-part)을 한꺼번에 띄움 · 본래 부름은 `parallel: true, apps: []`(앱 안 노드만 · 바깥 앱 짓기 단계·꼭 넣을 앱 없음) · 본래 부름이 끝나면 프로그램별 부름을 기다린 뒤 결과 · 카드에 프로그램마다 줄.

@@ -15,6 +15,11 @@
 - 남은 것: DECISIONS_CURRENT ARRANGE-01 '안 한 것' 줄. 월드 타임라인(`claude/world-time`)과 합칠 때: `arrangePos`(arrange-view-state.ts)가 재생 시작 위치 — worldClock.seek와 이어야 함(지금은 서로 모름).
 - Philosophy fit: 시간축 위에서 자르고·복제하고·다시 놓는 창작 행위가 새로 가능 · 스텝 직접 편집·실행 취소·옛 작품 그대로 · 줄인 것 없음.
 
+## VIEW3D-01 — 내장 Blender 3D 화면 (11-21 15:26 · `claude/view3d`)
+- 파일: `app/src/app/blend-viewport.tsx`(화면·조작) · `blend-gl.ts`(WebGL2) · `blend-orbit.ts`(시점·광선·변환 계산) · `blend-stage.tsx`(띠·그림 덮기) · 사이드카 `blender_sidecar.py`(법선·재질·변환 값 · set-transform · 자유 시점 렌더 · 미리보기 조명).
+- 시험: 단위 blend-orbit 10 · python(실제 bpy) test_blender_view3d 5 · 화면 blend-view3d 2(큰 화면: 돌기·밀기·휠·고르기·G+축·실행 취소·화살 / 작은 칸) · blend-all-real(실제 Blender) 통과 · 기존 blend-*·ai-first-scene·ai-live-build 통과. 화면 그림 직접 봄(가짜 사이드카의 평면 장면).
+- 안 된 것: 실제 PC(GPU EEVEE)에서 그림 화질·속도 미확인 · 실제 복잡한 장면의 WebGL 모습은 화면 시험으로 안 봄 · 회전/크기 화살(옮기기 화살만) · 여러 물체 한꺼번에 · 재질 노드 모습은 실시간 화면에 없음(그림에서만).
+- Philosophy fit: 결과 화면이 '영상'이 아니라 들어가 고칠 수 있는 공간이 됨(직접 편집 자유 ↑ · 실행 취소 유지 · 원본 장면은 사본에서만). 줄인 것 없음.
 ## SPEED-PAR-01 — 첫 짓기를 프로그램마다 동시에 (11-21 14:50 · `claude/speed-par`)
 - 파일: 데스크톱 `ai-parallel.cjs`(+test) · `ai-mcp.cjs` withApp·Pd 닫기 · `ai-mcp-cli.cjs` prepareParts · `cli-run.cjs` part·PARALLEL_LINE · connections.cjs askLocalAIPart·멈추기 · main/preload 채널 하나 · 화면 `ai-parallel-build.ts`(+test) · panels.tsx 네 줄 · ai-first-build.ts(KEEP-BUILT에 프로그램별 결과).
 - 시험: 데스크톱(가짜 CLI 자식 프로세스 셋 — 벽시계 < 합 · 부름마다 다리·폴더 · 멈추기 모두 끊음 · 거절 · withApp) · 단위 3 · e2e-fake 1(넷 동시·카드 줄·결과 줄) + 기존 첫 짓기 e2e 19 통과. **실기기 미확인**(진짜 Claude 여럿이 동시에 — 구독 동시 부름 한도·TD 연결 시간은 PC에서 봐야 함).
