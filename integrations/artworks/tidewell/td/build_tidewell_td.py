@@ -126,7 +126,8 @@ vec4 tidewell(vec2 uv) {
   vec3 tint = ch.x * vec3(0.10, 0.36, 0.42) + ch.y * vec3(0.62, 0.88, 1.00) + ch.z * vec3(0.30, 0.80, 0.62) + ch.w * vec3(0.46, 0.42, 0.58);
   float gain = uLook.x * dot(ch, vec4(0.5, 0.85, 1.15, 0.55)) * tail;
   // 빛은 표면을 비춤(그림의 밝기에 곱함) + 물속에 아주 조금 떠 있음
-  vec3 light = caus * tint * gain * (scene * 2.2 + 0.035);
+  vec3 cc = caus / (1.0 + 0.3 * caus);                              // 빛 모임 압축: 줄기는 남기고 그림을 덮지 않게
+  vec3 light = cc * tint * gain * (scene * 2.0 + 0.03);
 
   // 반짝임: 빛이 가장 세게 모인 곳에서 높은 대역이 셀 때만 틱틱 — 화소 무작위 문턱(박마다 바뀜)
   float peak = max(caus.r, max(caus.g, caus.b));
@@ -139,7 +140,7 @@ vec4 tidewell(vec2 uv) {
   float ly = tw_luma(TW_IN0(uv + vec2(0.0, px.y)).rgb) - tw_luma(TW_IN0(uv - vec2(0.0, px.y)).rgb);
   float edge = smoothstep(0.04, 0.35, length(vec2(lx, ly)));
 
-  vec3 now = scene * (0.35 + 0.35 * tail) * mix(vec3(1.0), tint * 1.4 + 0.2, 0.45) + light + edge * tint * 0.18 * (0.3 + sound);
+  vec3 now = scene * (0.5 + 0.35 * tail) * mix(vec3(1.0), tint * 1.4 + 0.2, 0.45) + light + edge * tint * 0.18 * (0.3 + sound);
   // III 물 아래: 깊이 안개
   now = mix(now, vec3(0.02, 0.07, 0.07), ch.z * 0.25 * (1.0 - uv.y));
 

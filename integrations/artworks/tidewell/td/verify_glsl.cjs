@@ -5,7 +5,7 @@
  * 진짜 TouchDesigner가 아니다: TD 겉(sTD2DInputs·vUV·TDOutputSwizzle)은 같은 뜻의 WebGL 겉으로 바꿔 끼운다. 입력 0(Blender 그림)은
  * 이 틀이 그리는 대역 그림(동굴·결정 모양 — 진짜 Blender 렌더 아님), 소리 값은 장마다 정한 시험 값.
  *
- *   node integrations/artworks/tidewell/td/verify_glsl.cjs <출력 폴더>
+ *   node integrations/artworks/tidewell/td/verify_glsl.cjs <출력 폴더> [입력 그림.png — 없으면 대역 그림]
  *   환경: CW_PW_CHROMIUM(헤드리스 셸 경로) · CW_PLAYWRIGHT(playwright-core 위치, 없으면 app/node_modules)
  * 출력: <폴더>/tidewell_ch{1..4}.png · report.json(장별 평균 밝기·소리 바꾸기·손잡이 바꾸기 비교 · 프레임 시간)
  */
@@ -60,7 +60,7 @@ const VERT = `#version 300 es
 in vec2 aPos; out vec2 vUV; void main(){ vUV = aPos*0.5+0.5; gl_Position = vec4(aPos,0.0,1.0); }`;
 
 /** 브라우저 안에서 도는 부분: 컴파일·피드백 돌리기·장면 읽기 */
-function pageMain({ VERT, FRAG_STANDIN, FRAG, W, H, runs }) {
+async function pageMain({ VERT, FRAG_STANDIN, FRAG, W, H, runs, inputUrl }) {
   const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
   const gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true });
   if (!gl) return { error: 'no webgl2' };
@@ -77,6 +77,15 @@ function pageMain({ VERT, FRAG_STANDIN, FRAG, W, H, runs }) {
   const scene = target(), ping = [target(), target()];
   gl.viewport(0, 0, W, H);
   gl.bindFramebuffer(gl.FRAMEBUFFER, scene.f); gl.useProgram(pStand); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  if (inputUrl) { // 대역 그림 대신 주어진 그림(예: Blender 렌더)을 입력 0으로 — 그림 크기는 W×H로 늘림
+    const img = new Image(); img.src = inputUrl; await img.decode();
+    const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').drawImage(img, 0, 0, W, H);
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    scene.t = t; scene.f = f;
+  }
   const U = (n) => gl.getUniformLocation(pTw, n);
   const read = (fb) => { gl.bindFramebuffer(gl.FRAMEBUFFER, fb); const px = new Float32Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.FLOAT, px); return px; };
   const mean = (px) => { let s = 0; for (let i = 0; i < px.length; i += 4) s += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]; return s / (px.length / 4); };
@@ -133,14 +142,16 @@ async function main() {
       { name: 'ch2_look', seconds: sec(22), sound: [0.0, 0.0, 0.0, 0.0], look: [1.8, 0.6, 2.0, 0.0], keep: true },
     ].map((r) => ({ frames: 48, bpm: BPM, look: [1, 1, 1, 1], ...r }));
     const FRAG = fragTidewell(shaderCore());
+    const input = process.argv[3] ? path.resolve(process.argv[3]) : null;
+    const inputUrl = input ? `data:image/png;base64,${fs.readFileSync(input).toString('base64')}` : null;
     // sound는 함수로 넘길 수 없어 배열로 → 페이지 안에서 프레임마다 살짝 흔듦(소리처럼)
     const result = await page.evaluate(({ src, args }) => {
       const fn = new Function(`return (${src})`)();
       args.runs = args.runs.map((r) => ({ ...r, sound: (f) => r.sound.map((v, i) => Math.max(0, Math.min(1, v * (0.85 + 0.15 * Math.sin(f * (0.7 + i * 0.37)))))) }));
       return fn(args);
-    }, { src: pageMain.toString(), args: { VERT, FRAG_STANDIN, FRAG, W, H, runs } });
+    }, { src: pageMain.toString(), args: { VERT, FRAG_STANDIN, FRAG, W, H, runs, inputUrl } });
     if (result.error) { console.error('GLSL 실패:', result.error); process.exitCode = 1; return; }
-    const report = { at: new Date().toISOString(), size: [W, H], frames: 48, compare: result.compare, runs: [] };
+    const report = { at: new Date().toISOString(), size: [W, H], frames: 48, input: input ?? 'stand-in (verify_glsl.cjs STANDIN — not a Blender render)', compare: result.compare, runs: [] };
     for (const o of result.out) {
       const file = path.join(dir, `tidewell_${o.name}.png`);
       fs.writeFileSync(file, Buffer.from(o.png.split(',')[1], 'base64'));
