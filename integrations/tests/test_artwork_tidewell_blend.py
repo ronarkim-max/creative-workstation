@@ -63,6 +63,14 @@ out = {'fps': s.render.fps / s.render.fps_base, 'start': s.frame_start, 'end': s
        'lights': {l.name: curves(l) for l in bpy.data.lights}, 'engine': s.render.engine,
        'mats': {m.name: sorted(n.bl_idname for n in m.node_tree.nodes) for m in bpy.data.materials},
        'objects': sorted(o.name for o in s.objects)}
+dg = bpy.context.evaluated_depsgraph_get()
+cv = bpy.data.objects['Cavern'].evaluated_get(dg).data
+used = {}
+for p in cv.polygons:
+    m = cv.materials[p.material_index]
+    used[m.name if m else None] = used.get(m.name if m else None, 0) + 1
+out['cavernFaces'] = used
+out['lightsHidden'] = all(not o.visible_camera for o in s.objects if o.type == 'LIGHT')
 print('TWK ' + json.dumps(out))
 '''
 
@@ -174,6 +182,12 @@ class TidewellBlend(unittest.TestCase):
         self.assertIn('ShaderNodeAttribute', mats['TW_CrystalMat'])  # GN 속성(tw_age·tw_melt)이 재질로
         self.assertIn('ShaderNodeTexVoronoi', mats['TW_CavernMat'])  # 결정 반짝임 칸
         self.assertIn('ShaderNodeVolumePrincipled', mats['TW_MistMat'])
+        # 동굴 벽과 소금 둔덕이 각자 재질(합친 뒤 한 재질로 덮이던 첫 판 실수의 회귀 시험)
+        faces = self.k['cavernFaces']
+        self.assertGreater(faces.get('TW_CavernMat', 0), 0, faces)
+        self.assertGreater(faces.get('TW_SaltCrustMat', 0), 0, faces)
+        self.assertNotIn(None, faces)
+        self.assertEqual(self.k['lightsHidden'], True)  # 빛 판이 카메라에 비치지 않음
 
 
 if __name__ == '__main__':

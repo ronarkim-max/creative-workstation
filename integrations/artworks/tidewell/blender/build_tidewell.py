@@ -392,11 +392,11 @@ def build_cavern_group():
     mound = displaced('Mound 소금 둔덕', 6, (1.3, 1.05, 1.7), (0.0, 0.0, -1.55), 0.32, 0.25)
     msm = B.node('GeometryNodeSetMaterial', 'TW_MoundMaterial', label='소금 껍질 재질')
     B.put(msm.inputs['Geometry'], mound)
-    j = B.node('GeometryNodeJoinGeometry')
-    B.put(j.inputs[0], msm.outputs[0]); B.put(j.inputs[0], flip.outputs[0])
-    sm = B.node('GeometryNodeSetMaterial', 'TW_CavernMaterial')
-    B.put(sm.inputs['Geometry'], j.outputs[0])
-    t.links.new(sm.outputs[0], gout.inputs['Geometry'])
+    sm = B.node('GeometryNodeSetMaterial', 'TW_CavernMaterial', label='암염 벽 재질')
+    B.put(sm.inputs['Geometry'], flip.outputs[0])  # 벽에만 — 합친 뒤에 걸면 둔덕 재질을 덮음(처음 판의 실수, 렌더에서 발견)
+    j = B.node('GeometryNodeJoinGeometry', 'TW_CavernJoin')
+    B.put(j.inputs[0], msm.outputs[0]); B.put(j.inputs[0], sm.outputs[0])
+    t.links.new(j.outputs[0], gout.inputs['Geometry'])
     return t, sm, msm
 
 
@@ -620,6 +620,7 @@ def light(name, kind, loc, rot, color, energy, **props):
         setattr(ld, k, v)
     ob = bpy.data.objects.new(name, ld)
     ob.location, ob.rotation_euler = loc, rot
+    ob.visible_camera = False  # 빛 판 자체가 화면에 비치지 않게(장 IV 첫 렌더에서 PoolGlow 원판이 보였음)
     scene.collection.objects.link(ob)
     return ob, ld
 
