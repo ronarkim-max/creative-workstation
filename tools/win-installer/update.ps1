@@ -44,9 +44,19 @@ try {
   $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
   $keep = Join-Path $Cache "before-update-$stamp"
   New-Item -ItemType Directory -Force -Path $keep | Out-Null
-  $parts = @('resources\app', 'integrations', 'BUILD-INFO.txt')
+  $parts = @('resources\app', 'BUILD-INFO.txt')
   $moved = @()
   Note '앱 부분 바꾸는 중…'
+  # UPDATE-LOCK-01(PC 11-21 14:55): integrations 안 파일은 켜 둔 Max·TD가 쥐고 있을 수 있음(폴더 옮기기가 막힘 → 반쯤 옮겨진 채로 남았음).
+  # 그래서 integrations는 옮기지 않고 **덮어 복사**(robocopy /E) — 예전 것은 먼저 사본으로 남김. 쥔 파일 하나는 건너뛰고 기록.
+  $oldI = Join-Path $Dest 'integrations'; $newI = Join-Path $new.FullName 'integrations'
+  if (Test-Path $oldI) { & robocopy $oldI (Join-Path $keep 'integrations') /E /R:0 /W:0 /NFL /NDL /NJH /NJS /NP | Out-Null }
+  if (Test-Path $newI) {
+    & robocopy $newI $oldI /E /R:2 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+    $rc = $LASTEXITCODE
+    if ($rc -ge 8) { throw "integrations 복사 실패(robocopy $rc) — 켜 둔 Max·TouchDesigner를 닫고 다시 해 주세요" }
+    Note "integrations 덮어 씀(robocopy $rc)"
+  }
   try {
     foreach ($p in $parts) {
       $old = Join-Path $Dest $p
