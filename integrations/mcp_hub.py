@@ -21,8 +21,11 @@ PK-18 거래(작업자 C2, 2026-11-09): 짓기 하나 = 거래 하나.
 지금 이어 주는 것:
   blender — Blender Lab MCP(Blender 안의 추가 기능이 127.0.0.1:9876에서 받음).
   td      — TDMCP(TD 안 /TDMCP가 127.0.0.1:13316에서 받음, 인증 켠 채). 처음 연결할 때 표준 OAuth: 브라우저가 열리고
-            **사람이 TD 안의 동의 창("Allow full control")을 누른다** — 허브는 그 창을 대신 누르지 않는다. 토큰은 메모리에만
-            두므로 허브(앱)를 다시 켜면 다시 묻는다.
+            **사람이 TD 안의 동의 창("Allow full control")을 누른다** — 허브는 그 창을 대신 누르지 않는다.
+            TD-TOKEN-01(사용자 2026-11-21 09:51 "권장하는 대로 하자"): 받은 출입증·등록 정보는 앱(데스크톱 본체)이 이 Windows 사용자만
+            풀 수 있게 암호화해 기억한다 — 허브는 파일을 쓰지 않고, 첫 줄 {"auth": ..., "persist": bool}로 받고 바뀌면
+            {"store": "td-auth", "data": ...}로 돌려준다. 앱이 암호화를 못 쓰면(persist false) 예전처럼 메모리에만.
+            기억한 것이 TD에서 거절되면(등록이 사라짐 등) 한 번 지우고 다시 묻는다. 값은 어디에도 적지 않는다.
 """
 import asyncio
 import json
@@ -67,11 +70,68 @@ def describe(error):
     return '%s: %s' % (type(error).__name__, error)
 
 
+def auth_rejected(error):
+    """True when the failure says TD refused our credentials (not: TD is off, or the person did not answer in time)."""
+    seen, stack = 0, [error]
+    while stack and seen < 32:
+        e = stack.pop()
+        seen += 1
+        if isinstance(e, (asyncio.TimeoutError, TimeoutError, ConnectionError, OSError)):
+            continue
+        name, text = type(e).__name__, str(e).lower()
+        if 'oauth' in name.lower() or any(k in text for k in ('invalid_client', 'invalid_grant', 'unauthorized', '401', 'invalid_token')):
+            return True
+        if isinstance(e, BaseExceptionGroup):
+            stack.extend(e.exceptions)
+        for nxt in (e.__cause__, e.__context__):
+            if nxt is not None:
+                stack.append(nxt)
+    return False
+
+
 class Hub:
     def __init__(self):
         self.stacks, self.sessions = {}, {}
-        self.td_tokens, self.td_client = None, None  # memory only (never written to disk)
+        self.td_tokens, self.td_client = None, None  # TD-TOKEN-01: the desktop keeps an encrypted copy (this process never writes a file)
+        self.td_persist, self.td_from_store = False, False
         self.answers = {}  # PK-18 opId -> answer (idempotent replay, newest REPLAY_KEEP)
+
+    def set_auth(self, data, persist):
+        """TD-TOKEN-01: the desktop's remembered TD consent ({'tokens': {...}, 'client': {...}} or None). Bad shapes are ignored."""
+        self.td_persist = bool(persist)
+        self.td_tokens, self.td_client, self.td_from_store = None, None, False
+        if not isinstance(data, dict):
+            return
+        try:
+            from mcp.shared.auth import OAuthToken, OAuthClientInformationFull
+        except ImportError:
+            return
+        try:
+            if isinstance(data.get('tokens'), dict):
+                self.td_tokens = OAuthToken.model_validate(data['tokens'])
+            if isinstance(data.get('client'), dict):
+                self.td_client = OAuthClientInformationFull.model_validate(data['client'])
+        except Exception:  # noqa: BLE001 - an unreadable record = nothing remembered (ask once)
+            self.td_tokens, self.td_client = None, None
+        self.td_from_store = self.td_tokens is not None or self.td_client is not None
+
+    def auth_dump(self):
+        d = {}
+        if self.td_tokens is not None:
+            d['tokens'] = self.td_tokens.model_dump(mode='json', exclude_none=True)
+        if self.td_client is not None:
+            d['client'] = self.td_client.model_dump(mode='json', exclude_none=True)
+        return d or None
+
+    def remember(self):
+        """Hand the new consent to the desktop to encrypt (only when it can — never plaintext)."""
+        if self.td_persist:
+            out({'store': 'td-auth', 'data': self.auth_dump()})
+
+    def drop_remembered(self):
+        self.td_tokens, self.td_client, self.td_from_store = None, None, False
+        if self.td_persist:
+            out({'store': 'td-auth', 'data': None})
 
     async def _td_streams(self, stack):
         from urllib.parse import urlparse, parse_qs
@@ -82,9 +142,16 @@ class Hub:
 
         class Mem(TokenStorage):
             async def get_tokens(self): return hub.td_tokens
-            async def set_tokens(self, t): hub.td_tokens = t
+
+            async def set_tokens(self, t):
+                hub.td_tokens = t
+                hub.remember()
+
             async def get_client_info(self): return hub.td_client
-            async def set_client_info(self, c): hub.td_client = c
+
+            async def set_client_info(self, c):
+                hub.td_client = c
+                hub.remember()
 
         state = {}
 
@@ -127,12 +194,27 @@ class Hub:
     async def session(self, name):
         if name in self.sessions:
             return self.sessions[name]
+        try:
+            return await self._open(name)
+        except BaseException as error:
+            # TD-TOKEN-01: remembered consent that TD no longer accepts (registration gone, refresh refused) -> forget it and ask once
+            if name == 'td' and self.td_from_store and auth_rejected(error):
+                self.drop_remembered()
+                return await self._open(name)
+            raise
+
+    async def _open(self, name):
         if name not in ('blender', 'td', 'max', 'pd'):
             raise RuntimeError('unknown MCP server: %s' % name)
         stack = AsyncExitStack()
         try:
             if name == 'td':
                 r, w = await self._td_streams(stack)
+                s = await stack.enter_async_context(ClientSession(r, w))
+                await s.initialize()
+                self.td_from_store = False  # it worked: what is remembered now is current
+                self.stacks[name], self.sessions[name] = stack, s
+                return s
             elif name == 'max':
                 py = os.path.join(MAX_DIR, '.venv', 'Scripts' if os.name == 'nt' else 'bin', 'python.exe' if os.name == 'nt' else 'python')
                 params = StdioServerParameters(command=py, args=[os.path.join(MAX_DIR, 'server.py')], cwd=MAX_DIR)
@@ -274,6 +356,11 @@ async def main():
         try:
             req = json.loads(line)
         except ValueError:
+            continue
+        if isinstance(req, dict) and 'auth' in req and 'server' not in req:  # TD-TOKEN-01: from the desktop, no answer
+            hub.set_auth(req.get('auth'), req.get('persist'))
+            if req.get('drop') == 'td':
+                await hub.forget('td')
             continue
         if isinstance(req, dict):
             out(await hub.handle(req))  # one at a time: builds must not interleave in one program

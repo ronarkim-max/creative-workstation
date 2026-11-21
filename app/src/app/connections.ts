@@ -49,6 +49,8 @@ export interface CreativeConnections {
   /** APP-RUN-01: 외부 앱을 최소화 창으로 켜 두고 연결을 지킴(편집 탭과 무관) — desktop/app-runner.cjs */
   appRunStart?(input: { app: RunApp }): Promise<{ status: 'launching' | 'attached' | 'already' | 'not-installed' | 'failed'; state: RunState }>
   appRunStop?(input: { app: RunApp }): Promise<{ status: 'stopped-watching' | 'off'; detail?: string }>
+  /** TD-TOKEN-01: TD 허가 기억 상태·지우기(값은 오지 않음) */
+  tdAuth?(input: { action: 'status' | 'forget' }): Promise<{ status: string; mode: string; text: string; detail?: string }>
   appRunStatus?(): Promise<AppRunStatus[]>
   /** BLEND-EMBED-01(#112): 내장 Blender 실행기 — 요청·답 형식은 ../loop/blend-sidecar.ts. 없으면 status.state = 'missing' */
   blendStatus?(): Promise<BlendSidecarStatus>

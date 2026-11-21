@@ -132,5 +132,126 @@ class McpHubTransactionTest(unittest.TestCase):
         self.assertEqual(sum(1 for t, _ in s.calls if t == 'execute_blender_code'), 1)
 
 
+if 'mcp.shared.auth' not in sys.modules:  # fake-sdk: the hub only needs model_validate / model_dump from the SDK's auth models
+    class _Model:
+        REQUIRED = ()
+
+        def __init__(self, d):
+            self.__dict__.update(d)
+            self._d = dict(d)
+
+        @classmethod
+        def model_validate(cls, d):
+            if not isinstance(d, dict) or any(not isinstance(d.get(k), str) for k in cls.REQUIRED):
+                raise ValueError('invalid')
+            return cls(d)
+
+        def model_dump(self, mode=None, exclude_none=False):
+            return {k: v for k, v in self._d.items() if not (exclude_none and v is None)}
+
+    class _Token(_Model):
+        REQUIRED = ('access_token', 'token_type')
+
+    class _Client(_Model):
+        REQUIRED = ('client_id',)
+
+    shared = types.ModuleType('mcp.shared')
+    auth_mod = types.ModuleType('mcp.shared.auth')
+    auth_mod.OAuthToken, auth_mod.OAuthClientInformationFull = _Token, _Client
+    sys.modules.update({'mcp.shared': shared, 'mcp.shared.auth': auth_mod})
+
+FAKE_TOKENS = {'access_token': 'fake-access', 'token_type': 'Bearer', 'refresh_token': 'fake-refresh', 'expires_in': 3600}
+FAKE_CLIENT = {'client_id': 'fake-client', 'redirect_uris': ['http://127.0.0.1:13399/callback']}
+
+
+class TdTokenRememberTest(unittest.TestCase):
+    """TD-TOKEN-01: 허브는 파일을 쓰지 않고, 기억할 것을 앱에 돌려준다(앱이 암호화). 앱이 암호화를 못 쓰면 돌려주지도 않는다.
+    등급: fake-sdk(진짜 TD·OAuth 서버 아님 — 가짜 값). 진짜 TD 동의·재시작 확인은 PC에서(USER_ACTION_QUEUE)."""
+
+    def setUp(self):
+        self.lines = []
+        self._out = mcp_hub.out
+        mcp_hub.out = self.lines.append
+
+    def tearDown(self):
+        mcp_hub.out = self._out
+
+    def test_remembered_consent_loads_and_new_consent_goes_back_only_when_desktop_can_encrypt(self):
+        hub = mcp_hub.Hub()
+        hub.set_auth({'tokens': FAKE_TOKENS, 'client': FAKE_CLIENT}, True)
+        self.assertTrue(hub.td_from_store)
+        self.assertEqual(hub.td_tokens.access_token, 'fake-access')
+        self.assertEqual(hub.td_client.client_id, 'fake-client')
+        hub.remember()
+        self.assertEqual(self.lines[-1]['store'], 'td-auth')
+        self.assertEqual(self.lines[-1]['data']['tokens']['refresh_token'], 'fake-refresh')
+        self.assertEqual(self.lines[-1]['data']['client']['client_id'], 'fake-client')
+        plain = mcp_hub.Hub()
+        plain.set_auth(None, False)  # 앱이 암호화를 못 씀 → 메모리만, 돌려주지 않음
+        plain.td_tokens = hub.td_tokens
+        plain.remember()
+        self.assertEqual(len(self.lines), 1)
+
+    def test_bad_record_is_ignored(self):
+        hub = mcp_hub.Hub()
+        for bad in ('x', ['a'], {'tokens': {'nope': 1}}, {'client': 5}):
+            hub.set_auth(bad, True)
+            self.assertIsNone(hub.td_tokens)
+            self.assertFalse(hub.td_from_store)
+
+    def test_rejected_remembered_consent_is_dropped_once_and_asked_again(self):
+        hub = mcp_hub.Hub()
+        hub.td_persist, hub.td_from_store, hub.td_tokens = True, True, object()
+        calls = []
+
+        async def open_(name):
+            calls.append(name)
+            if len(calls) == 1:
+                raise RuntimeError('OAuth token request failed: invalid_client')
+            return 'session'
+        hub._open = open_
+        self.assertEqual(asyncio.run(hub.session('td')), 'session')
+        self.assertEqual(calls, ['td', 'td'])
+        self.assertIsNone(hub.td_tokens)
+        self.assertEqual(self.lines, [{'store': 'td-auth', 'data': None}])
+
+    def test_td_off_or_no_answer_keeps_the_remembered_consent(self):
+        for error in (asyncio.TimeoutError(), ConnectionRefusedError('refused'), RuntimeError('All connection attempts failed')):
+            hub = mcp_hub.Hub()
+            keep = object()
+            hub.td_persist, hub.td_from_store, hub.td_tokens = True, True, keep
+
+            async def open_(name, e=error):
+                raise e
+            hub._open = open_
+            with self.assertRaises(BaseException):
+                asyncio.run(hub.session('td'))
+            self.assertIs(hub.td_tokens, keep)
+            self.assertEqual(self.lines, [])
+
+    def test_record_shape_round_trips_through_the_real_sdk_models(self):
+        """진짜 SDK(있을 때)로: 앱이 기억한 모양 → 모델 → 다시 같은 값(허브가 쓰는 두 메서드만) — 따로 띄운 python에서(가짜 mcp와 안 섞임)"""
+        import json as _json
+        import subprocess
+        code = ("import json,sys\nfrom mcp.shared.auth import OAuthToken as T, OAuthClientInformationFull as C\n"
+                "d=json.loads(sys.argv[1]);t=T.model_validate(d['tokens']);c=C.model_validate(d['client'])\n"
+                "print(json.dumps({'tokens':t.model_dump(mode='json',exclude_none=True),'client':c.model_dump(mode='json',exclude_none=True)}))")
+        r = subprocess.run([sys.executable, '-c', code, _json.dumps({'tokens': FAKE_TOKENS, 'client': FAKE_CLIENT})], capture_output=True, text=True, timeout=60)
+        if r.returncode != 0 and 'No module named' in r.stderr:
+            self.skipTest('real MCP SDK not installed here')
+        self.assertEqual(r.returncode, 0, r.stderr[-400:])
+        back = _json.loads(r.stdout)
+        self.assertEqual(back['tokens']['refresh_token'], 'fake-refresh')
+        self.assertEqual(back['client']['client_id'], 'fake-client')
+        self.assertEqual(back['client']['redirect_uris'], ['http://127.0.0.1:13399/callback'])
+
+    def test_auth_rejected_reads_exception_groups_and_causes(self):
+        inner = RuntimeError('401 Unauthorized')
+        outer = RuntimeError('connect failed')
+        outer.__cause__ = inner
+        self.assertTrue(mcp_hub.auth_rejected(BaseExceptionGroup('g', [outer])))
+        self.assertFalse(mcp_hub.auth_rejected(BaseExceptionGroup('g', [asyncio.TimeoutError()])))
+
+
 if __name__ == '__main__':
     unittest.main()

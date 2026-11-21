@@ -1,6 +1,12 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## TD-TOKEN-01 — TD MCP 허가를 암호화해 기억 (11-21 아침 · `claude/td-token`)
+- 사용자 09:50 "자꾸 … MCP 사용 허가라는 크롬 창을 … 자동으로 되게 못하나?" → 권장안 09:51 "권장하는 대로 하자". 결정 절: DECISIONS_CURRENT 같은 이름(메모리만 규칙을 바꿈).
+- 파일: `desktop/td-auth.cjs`(암호화 저장소) · `mcp-hub.cjs`(첫 줄로 넘김·store 줄 받음·forgetTd) · `connections-mcp.cjs` `tdAuth`·`setTdAuthStore` · main.cjs 한 줄 + IPC `cw:td-auth` · `integrations/mcp_hub.py`(set_auth·remember·거절 시 한 번 지우고 다시) · 화면 `app/src/app/td-auth-row.tsx`(앱 실행 칸 안).
+- 시험: python 6(fake-sdk + 진짜 SDK 모델 왕복 1) · 데스크톱 6(가짜 safeStorage — 평문 없음·못 쓰면 파일 없음·깨진 파일·지우기·허브 첫 줄·store 줄) · 단위 2. 진짜 DPAPI·진짜 TD 동의·재시작 확인은 PC에서(USER_ACTION_QUEUE 72).
+- Philosophy fit: 사람이 매번 허가 창을 누르는 수고를 줄임(편의) · 안전 절차는 켠 채 · 지우기 단추로 사람이 되돌림. 줄인 것 없음.
+
 ## AI-CHAT-01 — Claude와 대화하며 작품 만들기 (11-21 아침 · `claude/ui-r5`)
 - 사용자 08:53 "클로드랑 채팅하고 대화하면서 작품 만드는 거" · 답 "그 칸의 기본 메인 설정 자체를 AI랑 채팅 … 결과창에서 띄워가지고". 결정 절: DECISIONS_CURRENT 같은 이름.
 - 파일: `app/src/app/ai-chat.tsx`(대화 상태·지시문·대화 칸·결과 화면 창) · panels.tsx `chatTurn`(구조 제안과 같은 검사·적용 길) · 데스크톱 `chat: true`(CHAT_SCHEMA: reply + steps 0개 허용 · 지시 8000자).
