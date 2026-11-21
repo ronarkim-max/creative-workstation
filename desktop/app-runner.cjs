@@ -165,8 +165,12 @@ function createAppRunner(io) {
 function windowsMinimizedLaunch(spawn, platform) {
   return (app, exe, args) => {
     if (platform !== 'win32') throw new Error('이 운영체제에서는 외부 앱을 켜지 않아요(Windows에서만)');
-    const child = spawn('cmd.exe', ['/d', '/c', 'start', '""', '/min', exe, ...args], { windowsHide: true, detached: true, stdio: 'ignore', shell: false });
-    child.unref();
+    // PC 11-21 14:58: 'spawn cmd.exe ENOENT'가 잡히지 않은 오류로 앱 오류 창을 띄웠음 — cmd.exe는 전체 경로로(ComSpec → SystemRoot), 실패는 오류 창 대신 조용히(다음 지키기 때 다시)
+    const env = (typeof process !== 'undefined' && process.env) || {};
+    const cmd = env.ComSpec || `${env.SystemRoot || env.windir || 'C:\\Windows'}\\System32\\cmd.exe`;
+    const child = spawn(cmd, ['/d', '/c', 'start', '""', '/min', exe, ...args], { windowsHide: true, detached: true, stdio: 'ignore', shell: false });
+    if (child && typeof child.on === 'function') child.on('error', () => { /* 못 켬 — 상태 칸이 '안 이어짐'으로 보임 */ });
+    if (child && typeof child.unref === 'function') child.unref();
   };
 }
 

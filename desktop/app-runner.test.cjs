@@ -137,11 +137,13 @@ test('상태 알림(onStatus)이 바뀔 때마다 옴', async () => {
   assert.deepEqual(seen.slice(-2), ['launching', 'connected']);
 });
 
-test('Windows 최소화 켜기: cmd start /min · 창 숨김 · 떼어 냄 · 다른 운영체제는 켜지 않음', () => {
+test('Windows 최소화 켜기: cmd(전체 경로) start /min · 창 숨김 · 떼어 냄 · 실행 실패는 조용히 · 다른 운영체제는 켜지 않음', () => {
   const calls = [];
-  const fakeSpawn = (cmd, args, opts) => { calls.push({ cmd, args, opts }); return { unref() { calls.at(-1).unref = true; } }; };
+  const fakeSpawn = (cmd, args, opts) => { calls.push({ cmd, args, opts }); return { on(ev, f) { calls.at(-1)[ev] = f; }, unref() { calls.at(-1).unref = true; } }; };
   windowsMinimizedLaunch(fakeSpawn, 'win32')('blender', 'C:\\B\\blender.exe', []);
-  assert.equal(calls[0].cmd, 'cmd.exe');
+  // PC 11-21 14:58 'spawn cmd.exe ENOENT'(잡히지 않은 오류 창): cmd.exe는 전체 경로(ComSpec/SystemRoot) · 실패는 오류 창 대신 조용히
+  assert.match(calls[0].cmd, /^[A-Za-z]:\\.*\\cmd\.exe$/i);
+  assert.equal(typeof calls[0].error, 'function'); assert.doesNotThrow(() => calls[0].error(new Error('spawn cmd.exe ENOENT')));
   assert.deepEqual(calls[0].args.slice(0, 5), ['/d', '/c', 'start', '""', '/min']);
   assert.equal(calls[0].args[5], 'C:\\B\\blender.exe');
   assert.equal(calls[0].opts.detached, true);
