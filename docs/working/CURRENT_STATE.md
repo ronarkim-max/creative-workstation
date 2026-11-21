@@ -5,6 +5,7 @@
 - 파일: `integrations/artworks/tidewell/td/build_tidewell_td.py`(TD 네트워크 · GLSL 정본 TIDEWELL_GLSL) · `verify_glsl.cjs`(WebGL2 렌더 검증) · `desktop/td-back.cjs` · preload `tdBackListen`/`onTdBack` · `app/src/loop/td-back.ts` · `app/src/app/td-back-run.ts`·`td-back-section.tsx`('외부 연결' 판 안) · route-runner(/cw/td는 watch에서 뺌) · main.cjs 배선 한 줄.
 - 시험: python 7(test_tidewell_td — 가짜 TD + 진짜 UDP) · desktop 4(td-back.test.cjs — 파이썬이 TD 글 그대로 보냄 → 데스크톱 받기) · 단위 7 · e2e 1(td-back.spec.ts · 화면 봄) · GLSL: WebGL2 컴파일 + 피드백 48장 × 7판 렌더(PNG는 저장소 밖, 해시는 ARTWORK 문서 6절).
 - 찾은 한계·고침: TD → 앱 값 길이 `/cw/amount` 하나 + out_picture 위쪽 CHOP watch뿐 → 고리 4(TD 밝기 → Max 잔향) 불가 → TD-BACK-01(기존 TD 받기 노드 · Pd `[r cw_td_<이름>]`). FIX-OR-FEATURE-01은 무인이라 "코드로"로 분류 — 사용자 확인 요청(DECISION_REQUESTS TD-BACK-01 · 요청표 79).
+- 전체 검사(이 가지, VM 부하 4~10 — 다른 작업자 Blender 렌더·e2e와 함께): typecheck·lint 통과 · 단위 2516/2520(실패 4 = 5초 시간 초과 cw.test 2·music-examples·music-rt-safety — **바탕 커밋 9944bb3에서도 같은 4개 실패**, 내 변경과 무관) · 데스크톱 node + python 231 모두 통과(shell.test가 새 IPC를 잡아 고침) · e2e 337/346 통과 · 2 건너뜀 · 실패 7은 따로 다시 돌려 모두 통과(js-box-wav는 두 번째에) · test-inventory 이름 맞음(빠짐 0 · 새로 0).
 - 남은 것(정직): **진짜 TouchDesigner에서 한 번도 안 돌림**(GLSL TOP 컴파일·파라미터 이름·Audio Spectrum 모양·frame DAT 매 프레임) · GLSL 입력은 대역 그림(진짜 Blender 렌더 위에서 다시 봐야 함) · II장 뿌연 막 · 반짝임 2px 점.
 - Philosophy fit: TD가 계산한 값을 이름 그대로 작품 구조의 받기 노드로 가져와 Max·Pd·Blender 쪽 법칙을 사람이 식으로 고칠 수 있게 함(매체 사이 양방향 — 빛 → 소리 길을 엶, 새 엔진·패널 없음) · 값이 안 오면 지어내지 않음 · 줄인 것 없음.
 
