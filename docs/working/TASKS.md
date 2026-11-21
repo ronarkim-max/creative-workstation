@@ -38,6 +38,7 @@
 - [ ] 확인에서 안 된 칸 고치기
 
 ## Claude — 지금 (승인 범위)
+- [ ] AI-BLEND-KEEP-01(11-22 무인 · R4 남은 일 5번 · `claude/fix-ai-blend-keep`): AI가 MCP로 고친 Blender 장면을 부름 끝에 새 사본으로 떠 둬 작품에(`blend.keep` 한 칸) — 재현·고침·단위·e2e·진짜 bpy·진짜 Electron 종단 끝 → ui-r5에 합침 · 전체 `npm run check` · 다음 업데이트 파일 · PC에서 진짜 Claude로 첫 짓기 → 저장 → 다시 열기 · 남은 것: 부름 도중 사이드카가 죽으면 그때까지의 MCP 고침 잃음 · 떠 둔 사본 정리
 - [ ] FIX-MULTI-LANE(11-22 무인 · R4 남은 일 7번 · `claude/fix-multi-lane`): 부모·자식 이중 적용 · 장면 막대/XY/AI가 레인 값을 고칠 때 점 — 고침·단위·e2e·진짜 bpy 끝 → ui-r5에 합침 · 전체 `npm run check` · 다음 업데이트 파일 · 남은 길(버전 가져오기·실험 채택·박자 적용)은 같은 alsoOps로
 - [ ] STAB-MUSIC-185(11-22 무인 · `claude/stab-185`): 원인 확정·고침·단위 회귀 시험 끝 → ui-r5에 합침 · 전체 `npm run check` · 진짜 종단 #112를 부하 때 여러 번 · 다음 업데이트 파일에 넣음
 - [ ] KEEP-BUILT-01 · FIRST-SCENE-EMPTY-01 · PICK-APPS-OFF-01(11-21 14:36): 구현·시험(단위·e2e) 끝 → P22 업데이트 · PC에서 5분 짓기 결과가 뜨는지(빈 장면에서 · 뺀 Max 안 보임)
@@ -46,7 +47,7 @@
 - [ ] LIVE-BUILD-01(11-21 09:20 "둘 다"): 구현·시험(e2e-fake) 끝(`claude/live-build`) → ui-r5에 합침 · 전체 검사 · 다음 업데이트 파일에 넣음 · PC에서 진짜 Claude로 첫 짓기를 하며 장면·노드가 짓는 동안 생기는지, 끊겨도 남는지 확인
 - [ ] TD-TOKEN-01(11-21 09:51): 구현·시험(fake) 끝 → 합치기·전체 검사 · 업데이트에 넣기 · PC 확인(한 번 허가 → 앱 다시 켬 → 창 없이 연결 · USER_ACTION_QUEUE 72)
 - [ ] BLEND-QUALITY-01(11-21 09:22 "일반 블렌더에서 보는 것처럼"): 구현·시험 끝(`claude/blend-quality`) → 합치기·전체 검사 · PC에서 GTX 1660으로 Solid→EEVEE 화질·시간 눈으로 확인
-- [ ] AI-SHOW-BLEND-01·AI-DEEP-01·AI-ATTACH-01(11-20 23:03): 구현·시험(e2e-fake) 끝 → 전체 검사 · P19 설치본 · PC에서 진짜 Claude로 첨부+깊게 짓기 한 번 확인(결과 화면 전체에 Blender) · 남은 한계: AI가 MCP로 장면을 직접 고친 것(blender_execute_code)은 작품 편집 기록에 안 남음(사본에만 — 다시 열면 사라짐)
+- [ ] AI-SHOW-BLEND-01·AI-DEEP-01·AI-ATTACH-01(11-20 23:03): 구현·시험(e2e-fake) 끝 → 전체 검사 · P19 설치본 · PC에서 진짜 Claude로 첨부+깊게 짓기 한 번 확인(결과 화면 전체에 Blender) · 남은 한계였던 'AI가 MCP로 장면을 직접 고친 것이 다시 열면 사라짐'은 AI-BLEND-KEEP-01에서 고침(위 줄)
 - [ ] AUTO-OPEN-01(11-21 09:26): 앱 켤 때 TD·Max도 켜기(기본 켬·끌 수 있음 · 이미 켜져 있으면 두 번째 창 없음) + Claude 부르기 전 깨우기(최대 45초) + 고르기 안내 글 — 단위·e2e 통과 · 남은 것: 전체 검사 · 업데이트 묶음 · PC 확인(요청표 71)
 - [ ] AI-R4-01 뒤 남은 것(11-18): CW-706 원문 TEST 01~04를 실제 TD·Max·Blender에서(요청표 55 뒤) · PK-12를 실제 앱 화면에서 고른 소리·그림으로 · 군당 3~5회 반복 · #114 고친 판(3f26d57)을 실제 모델로 다시 · 결정 대기: 식 그림의 상태 줄 거절을 AI 설명에 밝힐지 / 60,000자 넘는 작품의 AI 읽기(`evidence/AI-R4-20261118/README.md`)
 - [ ] R0-NOTICE-SWALLOW-01 뒤 전체 `npm run check` 한 번(고친 뒤에는 focused만 돌림) · Codex가 R0-STATE-FEEDBACK-01 판정을 재현 근거로 다시 볼지 결정

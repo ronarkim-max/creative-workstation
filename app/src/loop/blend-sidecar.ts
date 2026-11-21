@@ -107,7 +107,11 @@ export type SidecarRequest =
   | { id: number; gen: Gen; type: 'edit'; edits: SidecarEdit[] }
   | { id: number; gen: Gen; type: 'evaluate'; objects?: string[]; measures?: Measure['name'][] }
   | { id: number; gen: Gen; type: 'render'; out: string; width: number; height: number; samples?: number; /** BLEND-QUALITY-01: WORKBENCH(Solid 보기)·EEVEE(재질 보기)·CYCLES(최종) */ engine?: RenderEngine; /** 카메라 없는 장면: 앱 고정 시점(중심·반지름) — 사이드카가 같은 시점의 임시 카메라로 그림 */ fit?: { c: number[]; r: number }; /** VIEW3D-01: 앱 자유 시점 — 그 자리의 임시 원근 카메라로(세계 행렬 행 우선 16 · 세로 화각 라디안) */ view?: { matrix: number[]; fov: number; near?: number; far?: number }; /** VIEW3D-01: 세계가 검은 장면의 미리보기에 임시 스튜디오 세계(장면은 그대로) */ studio?: boolean }
-  | { id: number; gen: Gen; type: 'save'; path: string }
+  | { id: number; gen: Gen; type: 'save'; path: string; /** AI-BLEND-KEEP-01: 새 파일에 떠 둠(열린 파일 그대로) */ copy?: true }
+  /** AI-BLEND-KEEP-01: 지금 장면을 새 앱 관리 사본(<sha256>.blend)으로 떠 둠 — 데스크톱(blend-store)이 이름을 정함 · 답은 kept */
+  | { id: number; gen: Gen; type: 'save'; snapshot: true }
+  /** AI-MCP-01 기록 읽기(화면이 보낼 수 있는 것: status·log·revert) — AI-BLEND-KEEP-01: dirty = 작품 기록에 없는 MCP 고침이 장면에 있음 */
+  | { id: number; gen: Gen; type: 'mcp'; action: 'log' }
   | { id: number; gen: Gen; type: 'ping' }
   /** MOMENT-01: 장면 상태 전체(path 없음 = 지금 연 장면 · path = 사람이 Blender 창에서 고친 넘김 사본 등 — 읽기만, 연 장면은 그대로) */
   | { id: number; gen: Gen; type: 'state'; path?: string }
@@ -122,6 +126,8 @@ export type SidecarReply =
   | { id: number; gen: Gen; ok: true; type: 'done'; note?: string }
   | { id: number; gen: Gen; ok: true; type: 'rendered'; out: string; ms: number; /** 실제로 그린 엔진(EEVEE가 안 되면 CYCLES) */ engine?: string; /** 카메라 이름 · 'temp' = 카메라 없는 장면을 앱 고정 시점 임시 카메라로 */ view?: string | null; gpu?: { backend: string; device: string; renderer: string }; fallback?: string; /** VIEW3D-01: 미리보기 조명(임시 스튜디오 세계)을 썼음 */ studio?: boolean }
   | { id: number; gen: Gen; ok: true; type: 'state'; state: SceneState; hash: string }
+  | { id: number; gen: Gen; ok: true; type: 'kept'; copy: string; sha256: string }
+  | { id: number; gen: Gen; ok: true; type: 'mcp'; entries?: unknown[]; hash?: string; dirty?: boolean }
   | { id: number; gen: Gen; ok: true; type: 'inverted'; inverses: StructEdit[] }
   | { id: number; gen: Gen; ok: true; type: 'framed'; frame: number; fps: number; start: number; end: number }
   | { id: number; gen: Gen; ok: false; error: string; code: 'not-found' | 'unsupported' | 'bad-request' | 'blender-error' | 'stale' | 'conflict' }
@@ -138,4 +144,6 @@ export interface BlendAsset {
   /** 원본 이름·지문(경로는 저장하지 않음 — 개인 정보) */
   source: { name: string; sha256: string }
   blenderVersion: string
+  /** AI-BLEND-KEEP-01: 이 사본은 AI가 Blender MCP로 고친 장면을 앱이 새로 떠 둔 것 — sha256 = 이 사본의 지문 · from = 그 전 사본 이름(원본 지문은 source 그대로) */
+  kept?: { sha256: string; from: string }
 }

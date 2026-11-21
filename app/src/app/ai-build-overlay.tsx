@@ -14,6 +14,7 @@ import type { IntentRow } from '../loop/ai-intent.ts'
 import { intentStatus } from './ai-intent-outside.ts'
 import { AIMcpLine } from './ai-mcp-line.tsx'
 import { undoMcpToo } from './ai-mcp-report.ts'
+import { keepAfterFirstBuild } from './ai-blend-keep.ts'
 import { showStartAgain, undoFirstBuild } from './ai-first-build.ts'
 import './ai-build-overlay.css'
 
@@ -59,7 +60,7 @@ export function AIBuildOverlay({ store }: { store: DocumentStore }) {
       {scene && <p className="muted" data-testid="ai-build-scene">{scene}</p>}
       <p className="muted">{s.calls}번 물음 · {secs(s.ms)}{s.problems.length ? ` · 남은 문제: ${s.problems.slice(0, 3).join(' · ')}` : ''}</p>
       <IntentTable rows={rows} ctx={{ ...(s.apps ? { apps: s.apps } : {}), scene: !!scene }} />
-      <AIMcpLine when={s.revision} />
+      <AIMcpLine when={s.revision} onUndone={() => keepAfterFirstBuild(store, '3D: MCP로 지은 것을 되돌린 장면을 작품에 남김', 'AI가 Blender MCP로 지은 것을 되돌린 3D 장면을 작품에 남김')} />
       {s.mcp && <details className="ai-build-mcp muted"><summary>MCP 상태</summary>MCP: {s.mcp}</details>}
       <div className="ai-build-actions">
         <button className="primary" onClick={() => { toStructure(); aiBuild.close() }}>구조에서 고치기</button>

@@ -31,7 +31,7 @@ export type SidecarEdit =
   | StructEdit
 export type MeasureName = 'area' | 'volume' | 'vertex-count' | 'bbox-height' | 'location-x' | 'location-y' | 'location-z'
 type Measure = { name: MeasureName }
-export interface BlendAsset { copy: string; source: { name: string; sha256: string }; blenderVersion: string }
+export interface BlendAsset { copy: string; source: { name: string; sha256: string }; blenderVersion: string; /** AI-BLEND-KEEP-01(loop/blend-sidecar.ts 정본 설명) */ kept?: { sha256: string; from: string } }
 
 export interface BlendJournalEntry { edit: SidecarEdit; inverse: SidecarEdit }
 export interface BlendSpec {
@@ -143,6 +143,7 @@ export function blendProblem(b: unknown): string | null {
   const s = b as BlendSpec
   if (!s.asset || !isText(s.asset.copy, 400) || !s.asset.source || !isText(s.asset.source.name) || !/^[0-9a-f]{64}$/.test(s.asset.source.sha256 ?? '') || typeof s.asset.blenderVersion !== 'string') return 'asset(copy·source.name·source.sha256·blenderVersion)'
   if (/^([a-zA-Z]:[\\/]|[\\/])/.test(s.asset.copy)) return 'asset.copy는 앱 관리 폴더 기준 상대 경로(원본 경로를 저장하지 않음)'
+  if (s.asset.kept !== undefined && !(s.asset.kept && /^[0-9a-f]{64}$/.test(s.asset.kept.sha256 ?? '') && isText(s.asset.kept.from, 400) && !/^([a-zA-Z]:[\\/]|[\\/])/.test(s.asset.kept.from))) return 'asset.kept(sha256·from — 앱 관리 폴더 안 이름)'
   if (!Array.isArray(s.edits) || s.edits.length > BLEND_LIMITS.edits) return `edits(배열, ${BLEND_LIMITS.edits}개까지)`
   for (const [i, e] of s.edits.entries()) { const bad = editProblem(e?.edit) ?? (e ? inverseProblem(e.edit, e.inverse) : '빈 기록'); if (bad) return `edits[${i}]: ${bad}` }
   if (!Array.isArray(s.exposed) || s.exposed.length > BLEND_LIMITS.exposed) return `exposed(배열, ${BLEND_LIMITS.exposed}개까지)`
@@ -173,7 +174,8 @@ export function blendMomentsOpProblem(n: GraphNode, a: BlendMomentsArgs): string
   return a.moments === null ? null : momentsProblem(a.moments)
 }
 /** 명령 `blend.traces`·`blend.moments` 실행(commands.ts가 부름): 검사 후 그 기록 전체를 바꿈 — 문제가 있으면 바꾸지 않고 이유 */
-export function putBlendRecords(n: GraphNode, type: 'blend.traces' | 'blend.moments', a: BlendTracesArgs | BlendMomentsArgs): string | null {
+export function putBlendRecords(n: GraphNode, type: 'blend.traces' | 'blend.moments' | 'blend.keep', a: BlendTracesArgs | BlendMomentsArgs | BlendKeepArgs): string | null {
+  if (type === 'blend.keep') { const bad = blendKeepProblem(n, a as BlendKeepArgs); if (!bad) applyBlendKeep(n, a as BlendKeepArgs); return bad } // AI-BLEND-KEEP-01
   if (type === 'blend.traces') {
     const t = a as BlendTracesArgs, bad = blendTracesOpProblem(n, t); if (bad) return `추적 기록: ${bad}`
     if (t.traces === null) delete n.blend!.traces; else n.blend!.traces = structuredClone(t.traces)
@@ -253,6 +255,25 @@ export function blendOpProblem(n: GraphNode, a: BlendEditArgs): string | null {
   if (!n.blend) return '내장 Blender 장면 노드가 아님'
   if (n.blend.edits.length >= BLEND_LIMITS.edits) return `편집 기록이 가득(${BLEND_LIMITS.edits})`
   return editProblem(a.edit) ?? inverseProblem(a.edit, a.inverse)
+}
+
+/**
+ * AI-BLEND-KEEP-01(R4 남은 일 5번): 명령 `blend.keep`의 인자 — AI가 Blender MCP로 고친 장면을 앱이 떠 둔 **새 사본**을 이 장면 노드의 사본으로.
+ * 그 사본에는 지금까지의 편집 기록도 이미 들어 있으므로 기록은 비운다(다시 열 때 두 번 적용하지 않게). 원본 지문(source)은 그대로.
+ * 실행 취소 한 칸 = 예전 사본 + 예전 기록(사이드카가 예전 사본을 다시 열고 기록을 다시 적용 — MCP 고침 전으로).
+ */
+export interface BlendKeepArgs { nodeId: string; copy: string; sha256: string }
+export function blendKeepProblem(n: GraphNode, a: BlendKeepArgs): string | null {
+  if (!n.blend) return '내장 Blender 장면 노드가 아님'
+  if (!isText(a.copy, 400) || !/^[A-Za-z0-9][A-Za-z0-9._-]*\.blend$/.test(a.copy)) return 'copy는 앱 관리 폴더 안 .blend 이름'
+  if (typeof a.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(a.sha256)) return 'sha256(64자 16진)'
+  if (a.copy === n.blend.asset.copy) return '이미 그 사본이에요'
+  return null
+}
+export function applyBlendKeep(n: GraphNode, a: BlendKeepArgs): void {
+  const b = n.blend!
+  b.asset = { ...b.asset, copy: a.copy, kept: { sha256: a.sha256, from: b.asset.copy } }
+  b.edits = []
 }
 
 /** 명령 `blend.links`의 인자 — 잇기 전체를 바꿈(null = 잇기 없앰). 실행 취소 한 칸 */
