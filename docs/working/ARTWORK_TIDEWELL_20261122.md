@@ -89,3 +89,55 @@
 **재현**: `python3 integrations/artworks/tidewell/pd/build_tidewell_pd.py` · `python3 …/max/build_tidewell_maxpat.py` · `node …/project/build_music.ts` → 결과 파일이 같음(시험). WAV: `cd app && CW_TIDEWELL_OUT=<폴더> npx vitest run tools/artwork-tidewell.test.ts -t "전체 렌더"`(앱 엔진 믹스) · `node integrations/artworks/tidewell/tools/pd_render.ts <설정.json> <wav>`(Pd 단독) · 측정 `python3 …/tools/analyze.py <wav> --sections 0,12,32,48,64 --png <그림>`. WAV(약 85 MB)는 저장소 밖 `/home/claude/art-out/`(이 VM)에만 — 해시로 확인.
 
 **Philosophy fit**: 넓힌 것 — Pd 패치·Max 패치·편곡이 모두 짓기 글과 사람이 고칠 수 있는 구조(FUDI/maxpat/시퀀서 클립·스텝 칸)로 남음(직접 편집), 형태 → 소리 값이 실제 공명 주파수를 바꿈(측정), WAV = 실시간 구조 동일(시계를 소리 스레드로), AI 말로 확률·미세 타이밍까지. 줄인 것 없음. 정직한 추출: Max는 미검증(PC), Blender 값 대신 시간 곡선을 쓴 렌더임을 표시.
+
+### 2026-11-22 Blender 부분 (VM · 진짜 Blender 5.3 = PyPI bpy · 브랜치 `claude/art-blend`)
+읽은 원문: 사용자 지시 첨부 전문(`d2277884-attachment.txt`) · 이 문서 1~5절 · `AGENTS.md` · `PROJECT_VISION.md` · `integrations/blender_sidecar.py`(open/read/edit/evaluate/frame/render) · `blender_struct_edit.py` 머리말 · `app/e2e/assets/blend/make_blend.py` · `app/src/loop/beat-area-example.ts`.
+
+**원본(재현 가능)** — `integrations/artworks/tidewell/blender/`
+- `build_tidewell.py`: 빈 장면에서 bpy만으로 `tidewell.blend`를 지음(1.5초, 손으로 고친 곳 없음). `python3.13 build_tidewell.py [out.blend]`.
+- `render_tidewell.py`: 장 대표 프레임 렌더(.blend는 저장하지 않음). Growth는 앱이 박으로 모는 입력이라 키가 없으므로 렌더 때만 장별 대표값을 넣음(I 0.16 · II 0.68 · III 0.92 · IV 0.86) — **렌더 속 Growth는 앱 박이 아니라 이 표의 값**(실제 박 → Growth 흐름은 E3 고리 1로 따로 확인해야 함).
+- `tidewell.blend`(160 KB, 위 글로 지은 것).
+
+**장면 구조(실제 노드 — 사이드카 read로 확인)**
+- `Crystal` · 수정자 `GeometryNodes` · 그룹 `TW_Crystal`(노드 211 · 연결 250 · Frame 8개: 1세대 핵 결정 / 2·3세대 가지 / 크기 = 성장 × (1 − 녹음) / 결정 기둥 / 침식). 노출 입력 `Growth`·`Branching`·`Dissolve`(0..1) · `Seed`(정수).
+  원리: 1세대 72점(노드 `TW_PrimaryCount`)마다 방향(위 + 무작위, Branching이 벌림)·태어나는 때(tw_birth)·멱분포 크기(tw_sz)·녹는 정도(tw_k)를 점 속성으로 → Duplicate Elements로 2세대(어버이마다 3)·3세대(2) 가지가 어버이 기둥 위 어딘가에서 다른 각도로 돋음(Branching 확률·각도) → 크기 = sz × clamp((Growth − birth)/0.2)^0.7 × (1 − 0.88·clamp(Dissolve·k)) → 육각 기둥(6각 · 옆 3분할) + 피라미드 끝면 인스턴스 → Realize → 침식(Subdivide 1 · Blur Attribute로 가장자리 둥글게 · 노이즈 구멍을 법선 안쪽으로). 셰이더가 읽는 속성 tw_age(어린 결정의 약한 방출)·tw_melt(녹은 결정의 서리 거칠기).
+- `Brine` · `TW_Brine`(190×165 격자 · 결정 둘레 동심원 잔물결 + 4D 노이즈 너울 · 장면 시간으로 움직임 · 입력 Ripple 키프레임) + Solidify 2.6 m(닫힌 부피 → 물속 흡수).
+- `Cavern` · `TW_Cavern`(이코스피어 벽: 큰 굴곡 노이즈 + Voronoi 결정면 + Wave 퇴적 줄무늬 변위 · 안쪽을 보게 뒤집음 + 바닥까지 닿는 소금 둔덕 기둥).
+- 재질 5: `TW_CrystalMat`(투과 1 · IOR 1.544(암염) · 분산 Abbe 18(실제 42 — 보이게 과장, ASSUMPTION 미학) · 내부 Volume Absorption + Scatter · 결정 나이 → 방출 색) · `TW_BrineMat`(투과 · IOR 1.38 · 잔 범프 · 청록 흡수 + 실트 산란) · `TW_CavernMat`/`TW_SaltCrustMat`(Wave 줄무늬 + 노이즈 → 색 띠 · Voronoi 칸 4.5%/10%만 거울 같은 코트 = 결정 반짝임 · 범프 · 약한 SSS) · `TW_MistMat`(Principled Volume 0.011 · 이방성 0.6).
+- 빛: `CausticSpot`(수면 아래 → 위 · 빛 노드 4D Voronoi 가장자리 두 겹 = 커스틱 무늬, W 선형 키로 흐름) · `CausticDown`(수면 바로 아래 → 둔덕 기둥·바닥) · `PoolGlow`(물속 옆) · `RimLight`(차가운 림) · `CoreGlow`(결정 안 따뜻한 빛). 월드는 거의 검정. 굴절 커스틱을 진짜로 추적하지 않고 Brine 그림자를 끈 뒤 빛 노드 무늬로 대신함(ASSUMPTION — Cycles MNEE를 쓰지 않은 이유: 2코어 CPU 렌더 시간).
+- 시간: 24 fps · 1마디 80프레임 · 1..5120. 장 경계 1/961/2561/3841과 끝 5120에 카메라(`Cam` 위치·렌즈, `CamAim` 위치 — Track To) · Dissolve(0 → 0 → 0.04 → 0.72(3040) → 0.30(3480) → 0.42 → 0.22) · 빛 5개 세기 · Ripple 키. 장 I은 960 직전까지 어둠을 붙잡는 키를 따로 둠.
+
+**측정(사이드카 evaluate, Crystal만, 장 II 시작 프레임 961)** — 상태: **완료**(VM 진짜 Blender)
+| 바꾼 것 | 면적 | 부피 | 꼭짓점 |
+|---|---|---|---|
+| Growth 0.1 | 0.36 | 0.0087 | 220 |
+| Growth 0.5 | 19.06 | 0.835 | 7 920 |
+| Growth 0.9 | **51.04**(0.1의 142배) | 2.099 | 26 070 |
+| Growth 0.9 · Dissolve 0.4 | 14.97 | 0.321 | 25 850 |
+| Growth 0.9 · Dissolve 0.8 | 2.81 | 0.031 | 22 990 |
+| Branching 0 / 1 (Growth 0.9) | 40.54 / 60.28 | 1.866 / 2.278 | 7 370 / 47 740 |
+- 월드 프레임만 옮겼을 때(Growth 0.6): 1 → 24.43 · 2561 → 21.96 · 3040 → **1.82**(녹음 꼭대기) · 3480 → 10.10(다시 맺힘) · 3841 → 6.59 · 4400·5120 → 13.05(굳음).
+- 구조 편집: 노드 `TW_PrimaryCount`.Count 72 → 24로 면적·꼭짓점이 줄고 72로 되돌리면 같은 값(역명령) · Seed 7 → 11로 배치가 바뀜.
+- 장면 전체 평가 247 392 삼각형(사이드카 상한 400 000 안) · 2.4 s(공유 2코어 VM, 다른 작업이 함께 돎). Crystal만: Growth 0.5 0.24 s · 0.9 0.56~0.82 s.
+  → **성능 주의(부분)**: 72 BPM 한 박 = 0.83 s. Growth 0.9 이상에서 박마다 평가하면 박 간격에 겨우 맞음(이 VM 기준). 줄일 손잡이: `TW_ErodeDetail` Level 0 · `TW_PrimaryCount`. PC(설치본)에서 다시 재야 함 — **미검증**.
+- 앱 잇기 범위: 기존 예제(beat-area-example)의 면적 범위 0.5..3.5는 이 장면에 맞지 않음 — Tidewell에서는 Growth 0.05..0.95 → 면적 약 0.3..55. Pd `[r cw_area]`·FM 지수 잇기를 만들 때 이 범위를 써야 함(Pd/앱 담당에게 넘김).
+
+**시험** — `integrations/tests/test_artwork_tidewell_blend.py`(7개, 진짜 bpy): 빌드 글이 돎 · 입력 4개가 사이드카 read에 보임(범위·Seed 정수) · Growth가 면적·부피를 10배 넘게 키움 · Dissolve 0.8이 면적 < 60%·부피 < 50%로 줄이고 0으로 되돌리면 같음 · 노드 값 편집·역명령 · 월드 프레임 3040이 Dissolve 키로 면적을 줄임 + Dissolve는 `animated` · 장 경계 키(카메라·Dissolve·빛 5) · 재질이 기본값이 아님. 기존 사이드카 시험(sidecar·world_frame·state·struct_edit) 25개와 함께 통과.
+
+**렌더(Cycles CPU · 30% = 576×324 · 28샘플 + OIDN, 장 하나 5~9분 · 공유 2코어)** — `integrations/artworks/tidewell/renders/`(각 170~290 KB) · 상태: **부분**(저해상도 확인용 — 최종 해상도·애니메이션 렌더는 안 함)
+| 파일 | 장 · 프레임 · Growth(렌더 때 지정) | 직접 보고 한 평가 |
+|---|---|---|
+| `tidewell_ch1_f0480.png` | I 핵 · 480 · 0.16 | 거의 어둠 속 씨앗 결정 몇 개가 차갑게 빛남(어린 결정 방출). 의도에 맞음. 둔덕은 CoreGlow 따뜻한 빛 때문에 갈색 바위처럼 읽힘 — 소금 껍질로는 약함. |
+| `tidewell_ch2_f1760.png` | II 부착 · 1760 · 0.68 | 가지 친 육각 결정 다발 · 분산 무지개 · 흰 소금 껍질 둔덕 · 결정 사이 산란. 가장 완성도 높음. 28샘플이라 배경에 노이즈 제거 번짐. |
+| `tidewell_ch3_f2760.png` | III 범람 · 2760 · 0.92(Dissolve 키 ≈ 0.3) | 수면 높이 낮은 카메라, 잔물결 · 녹아 거칠어진 결정 · 암염 벽 줄무늬. 좋음. 일부 3세대 결정이 어버이에서 떨어져 떠 보임(아래 남은 것). |
+| `tidewell_ch5_f3200.png` | III 안 수면 아래 순간 · 3200 | 물속에서 둔덕 기둥 위 커스틱 무늬 · 수면 밑면 전반사 · 청록 흡수. 물속 느낌은 남, **결정은 안 보임**(Snell 창 밖) — 장 III의 '결정이 녹고 다시 맺힘'은 2760이 맡음. |
+| `tidewell_ch4_f4600.png` | IV 침전 · 4600 · 0.86(Dissolve 0.22) | 빛이 줄며 굳은 결정 · 젖은 소금 껍질 둔덕 · 어두운 동굴 · 물속 청록 빛. (첫 판: PoolGlow 원판이 보임 — visible_camera만 꺼서는 그대로, **수면을 굴절해 지나는 눈길**에 비친 것이라 물속 빛의 visible_transmission을 끄고 다시 렌더 → 사라짐 확인) |
+- 반복 기록(직접 본 뒤 고친 것): ① 장 I이 너무 밝음 — 빛 키가 장 II 값으로 보간되던 것 → 장 I 끝(880)에 붙잡는 키 · 벽 색 낮춤 · 어린 결정 방출 0.9 → 0.35. ② 물속 장면이 둔덕 그림자뿐 — 둔덕을 바닥까지 닿는 기둥으로 · 수면 아래 비스듬한 CausticDown 추가(처음엔 기둥 속에 있었고, 그다음엔 반대쪽을 봄 — 두 번 고침) · 염수 흡수 0.55 → 0.28. ③ 벽 줄무늬가 구름처럼 규칙적 — Wave 왜곡 14~16. ④ **둔덕 소금 껍질 재질이 아예 안 들어감**: 합친 뒤 벽 재질 노드가 전부 덮음(evaluate한 면 재질 수로 확인: 둔덕 0면) → 벽에만 걸게 고침 + 회귀 시험. ⑤ 장 IV에서 빛 원판이 비침 → 빛 visible_camera 끔 + 물속 빛 visible_transmission 끔. ch1·2·3·5는 ⑤ 전 빌드로 렌더(그 장면들엔 빛 판이 화면에 없음 — 다시 렌더하지 않음).
+- Cycles 경고(관찰): 'Maximum number of closures exceeded: 76 > 64' — 동굴·둔덕 재질(코트·SSS·범프)과 결정 볼륨이 겹치는 경로에서 일부 BSDF 층이 빠질 수 있음. 화면에서 눈에 띄는 깨짐은 못 봄 — **미검증**(재질 층을 줄여 비교하지 않음).
+- 남은 것(정직하게): 3세대 일부가 녹을 때 어버이에서 떨어져 떠 보임(Blur가 어버이를 제 중심 쪽으로 줄이는데 가지 뿌리는 따라가지 않음 — 다음 판: 가지 뿌리를 어버이 침식 뒤 위치에서 다시 계산하거나 침식을 결정별 축 방향으로) · 물속 프레임에서 결정이 안 보임 · 결정 IOR·분산은 과장값 · 진짜 굴절 커스틱이 아니라 빛 노드 무늬 · Growth는 렌더에서 손으로 넣은 값.
+
+**찾은 결함(Renat Table 쪽)**
+- BLEND-KEYED-INPUT-01 — **고침(작은 근본 수정)**: 키프레임이 쥔 GN 수정자 입력(여기서는 Dissolve)을 사이드카 `set-interface`로 고치면 그 자리 평가에는 들어가지만, 다음 `frame`(월드 타임라인 이동) 때 아무 말 없이 키 값으로 덮였다. read도 그 입력이 키에 묶였다는 것을 알리지 않아 앱이 사람에게 말할 수 없었다.
+  최소 재현: Dissolve에 키 두 개 → open → set-interface Dissolve 0 → evaluate(면적 큼) → frame 3041 → evaluate(면적 작음, 고친 값 사라짐). 원인: Renat Table(사이드카가 애니메이션 상태를 읽지 않음) — Blender의 정상 동작(F-curve가 프레임마다 값을 씀) 자체는 결함이 아님.
+  수정: `blender_sidecar.py` read의 그룹 인터페이스 입력에 `animated: true`(Blender 5 `properties.inputs.Socket_N.value`·4.x `["Socket_N"]` 경로의 F-curve), set-interface 답 note에 "키프레임 있음 — 프레임이 바뀌면 키 값으로 돌아감". TS 계약 `GnGroupInterface.animated?`(더하기만). **남은 것(미구현)**: 앱 화면이 이 표시를 써서 "키를 고칠까 / 이번만 바꿀까"를 사람에게 보이는 것 — 새 UX라 FIX-OR-FEATURE-01에 따라 사용자 결정 대상으로 남김.
+- 관찰(결함 아님, 기록): bpy 모듈의 EEVEE는 이 VM에서 소프트웨어 GL이라 기본 큐브 320×180 한 장에 64 s — 렌더 확인은 Cycles CPU로 함.
