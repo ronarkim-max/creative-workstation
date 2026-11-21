@@ -6,6 +6,11 @@
 - ASSUMPTION SPEED-PAR-CONTRACT: 서로 잇는 길은 앱이 이미 주고받는 신호 이름(sound·surface·swarm → TD·Max · cw_pitch·cw_gate·cw_area → Pd · Blender 물체 측정 → 앱 소리)을 모든 부름에 같은 규칙으로 줌(먼저 계획을 받는 순서 부름은 두지 않음 — 그만큼 빨라짐, 대신 각 프로그램 설계는 서로를 보지 않음).
 - ASSUMPTION SPEED-PAR-UNDO: 카드의 '실행 취소'가 되돌리는 바깥 앱 기록은 마지막에 끝난 부름의 것만(앱 안 노드·장면은 그대로 전부 되돌림) — 남은 위험.
 - 데스크톱 ai-mcp: 부름이 끝날 때 Pd 다리는 Pd를 쓴 부름만 닫음(동시에 도는 Pd 부름을 끊지 않게).
+## 2026-11-21 14:50 — SPEED-SLIM-01 첫 짓기를 빨리: 시작 조각(app_recipe) + 요청 줄이기 (USER_STATED "작품 만드는 시간이 너무 느리니까 … 빨리빨리 할 수 있는 방법 생각해봐. 그렇게 수정해봐" · 14:48 "알아서 작업해" · 구현 선택은 ASSUMPTION) · 원문 위치: DECISION_REQUESTS 같은 시각 절(SPEED-PAR와 함께)
+- **app_recipe**(새 MCP 도구, `desktop/ai-mcp-app.cjs` · 조각 `app/src/loop/ai-recipes.ts`): 결과의 소리·그림까지 이미 닿는 검사된 시작 조각 4개(form-breath · swarm-voice · picture-voice · fm-form)를 **한 번 부름**으로 넣음. law·voice·picture 식은 Claude가 요청에 맞게 줌. 화면이 app_apply_steps와 같은 검사(planFromAI)·실행 취소 한 칸으로 넣음 — 보통 노드라 사람이 바로 고침.
+- ASSUMPTION SPEED-RECIPES: 조각은 출발점(지시문: "only a starting point, change or replace it freely") — 기성 창작법을 강제하지 않음. 앱 안 노드만(Blender·Pd·TD는 각 MCP).
+- 첫 짓기 요청 줄이기(검사 규칙은 그대로): 노드 종류의 포트를 짧은 글로(`in mod:control`) · 이어지지 않은 바깥 앱은 이름·connected만, 이어진 앱이 없으면 read·send 설명 뺌 · 짓기 문법 예시는 지을 수 있는 앱 것만. 그래프 글 9,486 → 6,6xx자(빈 작품·Blender+Pd 기준).
+- ASSUMPTION SPEED-SLIM-HONEST: 요청 글 크기는 느림의 주원인이 아님(전체 약 18~20K자 ≈ 7K 토큰) — 시간은 Claude의 생각·도구 왕복이 씀. 그래서 큰 효과는 app_recipe(첫 결과까지 도구 한 번)에서 기대 · PC 실측 전.
 
 ## 2026-11-21 14:36 — KEEP-BUILT-01 · FIRST-SCENE-EMPTY-01 · PICK-APPS-OFF-01 (USER_STATED · 구현 선택은 ASSUMPTION) · 원문: DECISION_REQUESTS 같은 이름 절
 - KEEP-BUILT-01: 첫 짓기가 시간 초과·오류로 최종 답 없이 끝나도, 짓는 동안 실제로 지은 것(앱 안 노드 = app_apply_steps · Blender MCP로 고친 장면 · 바깥 앱 쓰기)이 있으면 '실패'가 아니라 결과로 띄움(카드: "시간이 다 된 때까지 지은 것: …" + 문제 줄에 이유). 아무것도 못 지었을 때만 실패. 실행 취소 한 번 = 빈 작품 그대로. (`ai-first-build.ts` firstBuildEnd · `ai-live-work.ts` 끝난 뒤에도 지은 수를 기억)

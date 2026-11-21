@@ -54,6 +54,21 @@ test('Claude에게 주는 안내: app_ 도구가 있으면 조금씩 바로 넣�
   try {
     assert.equal(p.used, true);
     assert.ok(p.tools.includes('app_apply_steps') && p.tools.includes('app_read_work'));
-    assert.match(p.note, /PIECE BY PIECE/); assert.match(p.note, /"steps": \[\]/);
+    // SPEED-SLIM-01: 지시문 글이 바뀜("PIECE BY PIECE" → "a few steps per call") — 조금씩 넣으라는 뜻은 그대로 · 시작 조각(app_recipe)을 먼저
+    assert.match(p.note, /a few steps per call/); assert.match(p.note, /"steps": \[\]/);
+    assert.ok(p.tools.includes('app_recipe')); assert.match(p.note, /app_recipe\(\{name, law\?, voice\?, picture\?\}\)[^\n]*FIRST/);
   } finally { await p.finish(); }
+});
+
+test('SPEED-SLIM-01 app_recipe: 이름만 화면에 묻고(같은 검사·실행 취소 한 칸은 화면 몫) · 모르는 이름·빈 식은 거름 · 기록에 남음', async () => {
+  const asked = [];
+  const work = { ask: async (q) => { asked.push(q); return q.op === 'ready' ? { ok: true, text: '짓는 중' } : { ok: true, text: '넣었어요' }; } };
+  const m = createAiMcp({ work, node: () => ({ command: process.execPath }) });
+  const av = await m._servers();
+  const run = { started: Date.now(), servers: av, calls: [], writes: { blender: [], max: [], td: [], pd: [], app: [] }, done: false };
+  assert.deepEqual(await m._call(run, av, 'app_recipe', { name: 'swarm-voice', voice: 'sin(2 * pi * 220 * t)', law: '  ', extra: 1 }), { text: '넣었어요', isError: false });
+  assert.deepEqual(asked.filter((q) => q.op === 'recipe'), [{ op: 'recipe', name: 'swarm-voice', params: { voice: 'sin(2 * pi * 220 * t)' } }]);
+  const bad = await m._call(run, av, 'app_recipe', { name: 'nope' });
+  assert.equal(bad.isError, true); assert.equal(asked.filter((q) => q.op === 'recipe').length, 1);
+  assert.equal(run.writes.app.length, 1); assert.equal(run.writes.app[0].recipe, 'swarm-voice');
 });

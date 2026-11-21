@@ -26,6 +26,7 @@ const crypto = require('node:crypto');
 const path = require('node:path');
 const { maxArgs } = require('./mcp-ai-build.cjs');
 const { OFF_WHY, normalizeApps, chosen, checkApps, appsNote } = require('./ai-apps.cjs');
+const { APP_TOOLS, callApp, appNote } = require('./ai-mcp-app.cjs');
 
 const PROXY = path.join(__dirname, 'ai-mcp-proxy.cjs');
 const BLENDER_MCP_PORT = 9876;
@@ -229,10 +230,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
       tools.push({ name: 'blender_get_object_info', description: '앱 안 Blender 물체 하나의 자세한 정보', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] } });
       tools.push({ name: 'blender_execute_code', description: '앱 안 Blender에서 Python(bpy) 실행 — 장면을 짓고 고침. 쓸 수 있는 모듈: bpy·mathutils·bmesh·math·random. 파일·프로그램·추가 기능·설정은 막힘. 실행 전 장면이 남아 사람이 한 번에 되돌릴 수 있음. print()한 것이 답으로 옴', inputSchema: { type: 'object', properties: { code: { type: 'string' } }, required: ['code'] } });
     }
-    if (av.app?.ok) {
-      tools.push({ name: 'app_read_work', description: 'Renat Table 앱 안 작품(노드·포트·연결·값)을 지금 그대로 읽음 — 앞서 app_apply_steps로 넣은 노드의 진짜 id도 여기서', inputSchema: { type: 'object', properties: {} } });
-      tools.push({ name: 'app_apply_steps', description: 'Renat Table 앱 안 작품에 단계 몇 개를 **바로** 넣음(최종 JSON의 steps와 같은 말: add·connect·set·disconnect·code). 같은 검사를 거치고, 통과하면 실행 취소 한 칸으로 구조 화면·결과 화면에 바로 생김. 막히면 이유를 돌려줌(작품은 그대로). 새 노드의 "$별명"은 이 부름 안에서만 — 답에 진짜 id가 옴', inputSchema: { type: 'object', properties: { steps: { type: 'array', minItems: 1, maxItems: 64, items: { type: 'object' } } }, required: ['steps'] } });
-    }
+    if (av.app?.ok) tools.push(...APP_TOOLS); // ai-mcp-app.cjs
     if (av.max?.ok) for (const t of av.max.tools) {
       if (!READ_PREFIX.test(t) && !MAX_WRITE.has(t) && t !== 'check_signal_safety') continue;
       tools.push({ name: `max_${t}`, description: `Max(우리 패치 안) ${t}${t === 'add_max_object' ? ' — varname은 cwai_로 시작' : ''}${MAX_WRITE.has(t) && t !== 'add_max_object' ? ' — 이번에 AI가 더한 물체에만' : ''}`, inputSchema: av.max.schemas[t] || { type: 'object' } });
@@ -281,7 +279,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
 
   function noteFor(av, picked) {
     const l = [];
-    if (av.app?.ok) l.push('- Renat Table itself (the work in the app): app_read_work, app_apply_steps({steps}) — same step language as the final JSON. Build the app nodes PIECE BY PIECE with app_apply_steps (a few steps per call) so the person sees each part appear while you work; a rejected call changes nothing and tells you why — fix and call again. Nodes you put in this way are already in the work: the final JSON then holds only what is left (it may have "steps": []), and its "intent" may name those nodes by their real ids (from the tool answers or app_read_work).');
+    if (av.app?.ok) l.push(appNote()); // ai-mcp-app.cjs (SPEED-SLIM-01: app_recipe 먼저)
     if (av.blender?.ok) l.push(`- Blender (the app's own Blender, scene ${av.blender.scene}): blender_get_scene_info, blender_get_object_info, blender_execute_code`);
     if (av.td?.ok) l.push('- TouchDesigner: td_* read tools, td_build (inside /cw_ai only)');
     if (av.max?.ok) l.push('- Max: max_* tools (our own patch; new objects need varname starting cwai_)');
@@ -343,16 +341,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
       if (kind === 'execute_code' && Number.isInteger(a.entry)) run.writes.blender.push({ entry: a.entry, at: rec.at, failed: true });
       return a.status === 'success' ? done(JSON.stringify(a.result)) : done(a.message, true);
     }
-    if (name.startsWith('app_') && av.app?.ok) {
-      rec.target = 'app';
-      if (name === 'app_read_work') { const r = await work.ask({ op: 'read' }).catch((e) => ({ ok: false, error: e.message })); return r.ok ? done(r.text) : done(r.error, true); }
-      if (name !== 'app_apply_steps') return done(`모르는 도구: ${name}`, true);
-      const steps = Array.isArray(args.steps) ? args.steps : null;
-      if (!steps || !steps.length || steps.length > 64) return done('steps: 1~64개 배열이 필요해요', true);
-      const r = await work.ask({ op: 'apply', steps }).catch((e) => ({ ok: false, error: e.message }));
-      if (r.ok) run.writes.app.push({ at: rec.at, steps: steps.length });
-      return r.ok ? done(r.text) : done(r.error, true);
-    }
+    if (name.startsWith('app_') && av.app?.ok) { rec.target = 'app'; return callApp(name, args, work, run, rec, done); } // ai-mcp-app.cjs
     if (name.startsWith('max_') && av.max?.ok) {
       const tool = name.slice(4);
       rec.target = 'max';

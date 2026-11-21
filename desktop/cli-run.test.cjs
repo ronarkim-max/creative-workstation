@@ -32,6 +32,6 @@ test('AI-TIME-5MIN-01: 5분이면 생각은 medium · 지시문은 짧게 짓기
   assert.equal(a[a.indexOf('--effort') + 1], 'medium');
   assert.equal(effortFor(15 * 60000), 'high'); assert.equal(effortFor(45 * 60000), 'max'); assert.equal(effortFor(undefined), 'max');
   const n = deepNote(5 * 60000);
-  assert.match(n, /QUICK BUILD — you have only 5 minutes/); assert.match(n, /answer within about 4 minutes/); assert.match(n, /No refine rounds/); assert.match(n, /FIRST MINUTE \(required\): call app_apply_steps/);
+  assert.match(n, /QUICK BUILD — you have only 5 minutes/); assert.match(n, /answer within about 4 minutes/); assert.match(n, /No refine rounds/); assert.match(n, /FIRST MINUTE \(required\): call app_recipe once/);
   assert.match(deepNote(45 * 60000), /DEEP BUILD .* 45 minutes/); assert.equal(deepNote(undefined), DEEP_NOTE);
 });

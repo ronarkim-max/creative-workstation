@@ -16,6 +16,7 @@ import { intentObserver, intentParse, readIntent, type IntentRow } from '../loop
 import type { NodeId } from '../model/types.ts'
 import { aiBuild } from './ai-build-progress.ts'
 import { blendSync } from './blend-client.ts'
+import { recipeSteps, type RecipeParams } from '../loop/ai-recipes.ts'
 
 type Ok = Extract<PlanOutcome, { ok: true }>
 export type LiveOutcome = Ok & { live: true }
@@ -49,12 +50,14 @@ const failureText = (o: Extract<PlanOutcome, { ok: false }>) => (o.failures ?? o
   .slice(0, 12).map((f) => `${f.text}${f.fix ? ` (고칠 길: ${f.fix})` : ''}`).join('\n')
 
 /** 데스크톱의 질문 하나에 답함(시험이 바로 부름) */
-export function answerWork(q: { op: 'ready' | 'read' | 'apply'; steps?: unknown[] }): { ok: boolean; text?: string; error?: string } {
+export function answerWork(q: { op: 'ready' | 'read' | 'apply' | 'recipe'; steps?: unknown[]; name?: string; params?: RecipeParams }): { ok: boolean; text?: string; error?: string } {
   const s = session
   if (!s) return { ok: false, error: '앱이 지금 첫 짓기 중이 아니에요' }
   if (q.op === 'ready') return { ok: true, text: '첫 짓기 중' }
   const now = s.store.getCommittedState()
   if (q.op === 'read') return { ok: true, text: JSON.stringify(describeGraph(now.document)).slice(0, MAX_READ) }
+  // SPEED-SLIM-01: 시작 조각 = 이름 → 같은 단계 말(아래 apply와 같은 검사·실행 취소 한 칸)
+  if (q.op === 'recipe') { const st = recipeSteps(q.name ?? '', q.params ?? {}); if (!st) return { ok: false, error: `모르는 시작 조각: ${q.name}` }; return answerWork({ op: 'apply', steps: st }) }
   if (!Array.isArray(q.steps) || !q.steps.length) return { ok: false, error: 'steps: 1~64개 배열이 필요해요' }
   const o = planFromAI(JSON.stringify({ steps: q.steps }), now)
   if (!o.ok) return { ok: false, error: `안 넣었어요(작품 그대로):\n${failureText(o)}` }

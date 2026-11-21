@@ -5,6 +5,11 @@
 - 파일: 데스크톱 `ai-parallel.cjs`(+test) · `ai-mcp.cjs` withApp·Pd 닫기 · `ai-mcp-cli.cjs` prepareParts · `cli-run.cjs` part·PARALLEL_LINE · connections.cjs askLocalAIPart·멈추기 · main/preload 채널 하나 · 화면 `ai-parallel-build.ts`(+test) · panels.tsx 네 줄 · ai-first-build.ts(KEEP-BUILT에 프로그램별 결과).
 - 시험: 데스크톱(가짜 CLI 자식 프로세스 셋 — 벽시계 < 합 · 부름마다 다리·폴더 · 멈추기 모두 끊음 · 거절 · withApp) · 단위 3 · e2e-fake 1(넷 동시·카드 줄·결과 줄) + 기존 첫 짓기 e2e 19 통과. **실기기 미확인**(진짜 Claude 여럿이 동시에 — 구독 동시 부름 한도·TD 연결 시간은 PC에서 봐야 함).
 - Philosophy fit: 매체 동등(프로그램마다 같은 몫·같은 시간) · 원본·되돌리기(앱 안 것은 실행 취소 한 번 · 바깥 앱 되돌리기는 마지막 부름 것만 — 남은 위험) · 줄인 것: 프로그램끼리 서로의 설계를 보지 않음(같은 신호 규칙으로만 이음).
+## SPEED-SLIM-01 — 첫 짓기 빨리: app_recipe 시작 조각 + 요청 줄이기 (11-21 · `claude/speed-slim`)
+- 측정(빈 작품 · Blender+TD 준비 · Max 뺌): 지시문 3,632 + 그래프 9,486(종류 3,008 · 식 말 1,704 · 짓기 3,002 · 바깥 앱 1,180) + 요청 528 + 깊게 짓기 1,677 + MCP 안내 약 2,000자. 줄인 뒤 그래프 7,043(같은 조건) · Blender+Pd만이면 7,500 아래(시험).
+- 새 도구 app_recipe(한 번에 결과까지 닿는 조각) · 5분 지시문의 첫 1분 = app_recipe. 파일: ai-recipes.ts · ai-mcp-app.cjs(app 도구를 ai-mcp.cjs에서 옮김 — 상한) · ai-live-work.ts recipe · app-work-main.cjs recipe · ai-build.ts compactKinds·compactWorld · ai-xbuild.ts pickSteps.
+- 시험: 단위 9(조각 4개 검사 통과·결과 닿음·식 바꾸기·이름 일치·한 칸 넣기/되돌리기·요청 크기·줄인 모양) · 데스크톱 1(+ 안내 글 시험 갱신: "PIECE BY PIECE" → "a few steps per call", 뜻 같음) · 단위 기대 갱신 1(ai-xbuild: 이어지지 않은 앱의 단계 예시를 뺌 — 의도한 변경) · e2e 13 통과. PC 미확인(진짜 Claude가 조각을 먼저 쓰는지·얼마나 빨라지는지).
+- Philosophy fit: 첫 결과까지의 시간을 줄임(사용자 지시) · 조각은 보통 노드라 직접 편집 그대로 · 출발점일 뿐 강제 아님 · 줄인 것 없음(검사 규칙 그대로).
 
 ## KEEP-BUILT-01 · FIRST-SCENE-EMPTY-01 · PICK-APPS-OFF-01 (11-21 14:3x · `claude/ui-r5`) — P22 업데이트 대상
 - 원인(PC P21 기록): 5분 부름이 298초에 끊김 · 그 전에 app_apply_steps 2번 성공했는데 최종 답이 없다고 카드가 '실패' · 첫 장면이 solarpunk 예제 · 뺀 Max가 '못 씀'으로 보임.
