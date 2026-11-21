@@ -30,6 +30,8 @@ export interface MusicRenderOptions {
   /** 가져온 파일 샘플(sha256 → PCM) */
   files?: (sha256: string) => Pcm | null
   block?: number
+  /** ARRANGE-01: 그릴 범위(틱). 주면 bars·fromBar 대신 이 범위 */
+  range?: { from: number; to: number }
 }
 export interface MusicRender {
   L: Float32Array; R: Float32Array; sampleRate: number; frames: number
@@ -50,11 +52,11 @@ function ensureCardinal() {
 export function renderMusic(music: PlayMusic, o: MusicRenderOptions = {}): MusicRender {
   ensureCardinal()
   const sr = o.sampleRate ?? 48000, bars = o.bars ?? music.bars, block = o.block ?? 128
-  const startTick = Math.max(0, Math.round(o.fromBar ?? 0)) * TICKS_PER_BAR, endTick = startTick + bars * TICKS_PER_BAR, seg = { tick: startTick, frame: 0 }
+  const startTick = o.range ? Math.max(0, Math.round(o.range.from)) : Math.max(0, Math.round(o.fromBar ?? 0)) * TICKS_PER_BAR, endTick = o.range ? Math.max(startTick + 1, Math.round(o.range.to)) : startTick + bars * TICKS_PER_BAR, seg = { tick: startTick, frame: 0 }
   const frames = framesBetween(music, startTick, endTick, sr) + Math.round((o.tail ?? 0) * sr) // 템포 지도가 있으면 구간마다(CW-302 S2)
   const fill = o.fillCycles ? (t: string, c: number) => !!o.fillCycles![t]?.includes(c) : undefined
   const sent: SentEvent[] = []
-  const player = new MusicPlayer(sr, () => musicDsp(sr, 0, (r: number) => withPd(withCardinal(cardinalRackKernel(r, cardinalModule), cardinalKernel(r, cardinalModule)), pdKernel(r, pdModule)), masterDsp, driveDsp), { ...(fill ? { fill } : {}), onSent: (e) => sent.push(e), endTick })
+  const player = new MusicPlayer(sr, () => musicDsp(sr, 0, (r: number) => withPd(withCardinal(cardinalRackKernel(r, cardinalModule), cardinalKernel(r, cardinalModule)), pdKernel(r, pdModule)), masterDsp, driveDsp), { ...(fill ? { fill } : {}), noLoop: true, onSent: (e) => sent.push(e), endTick })
   const dsp = player.dsp
   const { pcm, missing } = samplesFor(music, o.files ?? (() => null))
   for (const [id, p] of pcm) dsp.setSample(id, p.rate, p.ch)
