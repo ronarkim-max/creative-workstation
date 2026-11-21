@@ -16,6 +16,7 @@ import type { XPlanOutcome } from '../loop/ai-xbuild-plan.ts'
 import { blenderOps, buildOutside, dispatchWithBlender, firstSceneOps, mcpLine, withPdOps } from './ai-xbuild-run.ts'
 import { dropFirstScene, scenePlaced } from './ai-first-scene.ts'
 import { isLiveOutcome, liveWork } from './ai-live-work.ts'
+import { partsBuilt, partsSummary } from './ai-parallel-build.ts'
 import { closeOpenedScene } from './blend-client.ts'
 import { musicOrEmpty } from '../model/timeline.ts'
 import { XAPP_NAMES } from '../loop/ai-xbuild.ts'
@@ -142,13 +143,13 @@ export async function firstBuildEnd(o: { store: DocumentStore; message: string; 
   const w = (mcp?.writes ?? {}) as Record<string, number>
   const outside = Object.entries(w).filter(([k, n]) => k !== 'app' && n > 0)
   const sceneBuilt = scenePlaced() && (w.blender ?? 0) > 0
-  if (!live && !sceneBuilt && !outside.length) {
+  if (!live && !sceneBuilt && !outside.length && !partsBuilt()) { // SPEED-PAR-01: 프로그램별 부름이 지은 것도 '지은 것'
     void dropFirstScene()
     aiBuild.set({ status: 'failed', ai, calls: o.calls, ms: o.ms, reason: o.message, stopped: o.stopped })
     return
   }
   const n = (t: Op['type']) => ops.filter((x) => x.type === t).length
-  const parts = [live ? `앱 안 노드 ${n('node.add')}개 · 연결 ${n('edge.connect')}개` : '', ...outside.map(([k, v]) => `${k === 'blender' ? 'Blender' : k === 'td' ? 'TouchDesigner' : k === 'pd' ? 'Pure Data' : k === 'max' ? 'Max' : k} ${v}번 고침`)].filter(Boolean)
+  const parts = [partsSummary(), live ? `앱 안 노드 ${n('node.add')}개 · 연결 ${n('edge.connect')}개` : '', ...outside.map(([k, v]) => `${k === 'blender' ? 'Blender' : k === 'td' ? 'TouchDesigner' : k === 'pd' ? 'Pure Data' : k === 'max' ? 'Max' : k} ${v}번 고침`)].filter(Boolean)
   const summary = `${o.stopped ? '멈춘 때' : '시간이 다 된 때'}까지 지은 것: ${parts.join(' · ')}`
   aiBuild.set({ status: 'applied', ai, calls: o.calls, ms: o.ms, summary, revision: o.store.getSnapshot().committedRevision, problems: [`${ai}가 마지막 정리 답을 못 보냈어요 — 지은 것은 그대로 띄움(${o.message.slice(0, 120)})`], stopped: o.stopped, ...(mcp ? { mcp: '' } : {}) })
 }

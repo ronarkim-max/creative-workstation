@@ -1,6 +1,11 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## SPEED-PAR-01 — 첫 짓기를 프로그램마다 동시에 (11-21 14:50 · `claude/speed-par`)
+- 파일: 데스크톱 `ai-parallel.cjs`(+test) · `ai-mcp.cjs` withApp·Pd 닫기 · `ai-mcp-cli.cjs` prepareParts · `cli-run.cjs` part·PARALLEL_LINE · connections.cjs askLocalAIPart·멈추기 · main/preload 채널 하나 · 화면 `ai-parallel-build.ts`(+test) · panels.tsx 네 줄 · ai-first-build.ts(KEEP-BUILT에 프로그램별 결과).
+- 시험: 데스크톱(가짜 CLI 자식 프로세스 셋 — 벽시계 < 합 · 부름마다 다리·폴더 · 멈추기 모두 끊음 · 거절 · withApp) · 단위 3 · e2e-fake 1(넷 동시·카드 줄·결과 줄) + 기존 첫 짓기 e2e 19 통과. **실기기 미확인**(진짜 Claude 여럿이 동시에 — 구독 동시 부름 한도·TD 연결 시간은 PC에서 봐야 함).
+- Philosophy fit: 매체 동등(프로그램마다 같은 몫·같은 시간) · 원본·되돌리기(앱 안 것은 실행 취소 한 번 · 바깥 앱 되돌리기는 마지막 부름 것만 — 남은 위험) · 줄인 것: 프로그램끼리 서로의 설계를 보지 않음(같은 신호 규칙으로만 이음).
+
 ## KEEP-BUILT-01 · FIRST-SCENE-EMPTY-01 · PICK-APPS-OFF-01 (11-21 14:3x · `claude/ui-r5`) — P22 업데이트 대상
 - 원인(PC P21 기록): 5분 부름이 298초에 끊김 · 그 전에 app_apply_steps 2번 성공했는데 최종 답이 없다고 카드가 '실패' · 첫 장면이 solarpunk 예제 · 뺀 Max가 '못 씀'으로 보임.
 - 고침: 지은 것이 있으면 결과로 띄움(firstBuildEnd) · 첫 장면 = 빈 장면(empty.blend) · 뺀 앱은 어디에도 안 보임(describeXBuild off · mcpLine · 카드 줄) · 5분 지시문 "첫 1분 안에 Result까지 닿는 사슬".

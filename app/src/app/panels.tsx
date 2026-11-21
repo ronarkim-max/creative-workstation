@@ -40,6 +40,7 @@ import { attachments } from './ai-attach.ts'
 import { aiChat, ChatBox, chatInstruction, readChatAnswer, ResultChat } from './ai-chat.tsx'
 import { AIRouterPanel } from './ai-router-panel.tsx'
 import { buildBudget } from './ai-time-budget.ts'
+import { partsAp, partsDone, partsFinish, partsReady, partsStart } from './ai-parallel-build.ts'
 import { AIModelsPanel } from './ai-models-panel.tsx'
 import { AICollabHost } from './ai-collab-host.tsx' // AI-COLLAB-01: 어디서든 같은 "AI와 함께" 창(문맥만 다름)
 
@@ -158,14 +159,14 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
       let evidence: EvidenceBundle | null = null, evidenceNote = ''
       if (sendEvidence) { try { evidence = aiEvidence.bundle(base.document, base.revision) } catch (e) { evidenceNote = `\n(증거 묶음을 못 만들어 빼고 보냄: ${e instanceof Error ? e.message : String(e)})` } }
       const focus = [...new Set([...(selectedId ? [selectedId] : []), ...(context ? context.targets.map((x) => x.nodeId) : [])])]
-      // AI-FIRST-SCENE-01: 앱 안 Blender에 열린 장면이 없으면 AI를 부르기 전에 예제 사본을 연다(Blender MCP·Blender 단계가 그 장면을 씀)
-      // AI-ATTACH-01: 붙인 파일의 준비(영상 장면 뽑기·소리 측정)가 끝난 뒤 부름 · .blend 첨부는 첫 장면으로 열림
+      // AI-FIRST-SCENE-01: 부르기 전에 빈 장면을 엶 · SPEED-PAR-01: 프로그램별 부름을 함께(ai-parallel-build.ts)
+      // AI-ATTACH-01: 붙인 파일 준비가 끝난 뒤 부름
       const att = first ? attachments.forBuild() : []
       if (first && att.length) { aiBuild.step({ phase: 'attach' }); await attachments.settle() }
       // LIVE-BUILD-01(11-21 09:20): 장면을 먼저 작품에 넣고(끊겨도 남음) 짓는 동안 AI가 앱 노드를 바로 넣음 — 검사는 지금 판에
       let ap: { apps?: AppKey[] } | null = {} // PICK-APPS-01(ai-apps.tsx)
-      if (first) { const fs = await ensureFirstScene(); aiBuild.setScene(fs.text); ap = await precheckApps(bridge); if (!ap) { stopped = true; throw new Error('AI 부르기를 사람이 멈췄어요') } endLive = beginLiveWork(store, placeFirstScene(store)); aiBuild.step({ phase: 'asking' }) }
-      const mk = (b: typeof base) => buildRequest(b, evidence, worldNow(), webglCompiler(), focus, first ? xReadyNow() : undefined, first?.request)
+      if (first) { const fs = await ensureFirstScene(); aiBuild.setScene(fs.text); ap = await precheckApps(bridge); if (!ap) { stopped = true; throw new Error('AI 부르기를 사람이 멈췄어요') } endLive = beginLiveWork(store, placeFirstScene(store)); partsStart(text, ap, t1); aiBuild.step({ phase: 'asking' }) }
+      const mk = (b: typeof base) => buildRequest(b, evidence, worldNow(), webglCompiler(), focus, first ? partsReady(xReadyNow()) : undefined, first?.request)
       const lv = first ? liveFirstRequest(store, mk, (rows) => aiBuild.setRows(rows)) : null, req = lv ? lv.first : mk(base), fitNote = fitLine(req.fit)
       // AI-INTENT-01(사용자 11-18 22:57): 첫 짓기 — 요청 부분 → 노드 대응표를 돌려 보고 확인
       const graph = first ? firstBuildGraph(req.graph) : req.graph, ask = first ? `${text}\n${intentInstruction()}${req.must ? `\n${req.must}` : ''}${att.length ? `\n${attachments.line()}` : ''}` : text
@@ -179,17 +180,17 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
         const late = bud?.early(feedback); if (late) return late // AI-TIME-5MIN-01
         tries++; if (first) aiBuild.step({ attempt: tries, phase: feedback ? 'repairing' : 'asking' })
         // AI-DEEP-01 · AI-TIME-5MIN-01: 첫 짓기 생각 깊이·시간(cli-run.cjs)
-        const a = await bridge.askLocalAIPlan!({ instruction: ask, graph: lv ? firstBuildGraph(lv.graph()) : graph, feedback, ...(retryWith ? { retryWith } : {}), ...(first && bud ? { deep: true as const, deepMs: bud.ms() } : {}), ...(att.length ? { attachments: att } : {}), ...ap }); model = a.model; boundary = a.boundary ?? null
+        const a = await bridge.askLocalAIPlan!({ instruction: ask, graph: lv ? firstBuildGraph(lv.graph()) : graph, feedback, ...(retryWith ? { retryWith } : {}), ...(first && bud ? { deep: true as const, deepMs: bud.ms() } : {}), ...(att.length ? { attachments: att } : {}), ...partsAp(ap) }); model = a.model; boundary = a.boundary ?? null
         if (lv) lv.noteMcp((await bridge.aiMcpLast?.().catch(() => null))?.writes) // AI-XBUILD-MUST-01
         if (first) aiBuild.step({ ai: buildAILabel(a.model), phase: 'checking' })
         if (stopped) throw new Error('AI 부르기를 사람이 멈췄어요')
         return bud ? bud.keep(a.content) : a.content
       }, base, 3, undefined, first ? (o) => { lastOk = o; aiBuild.step({ phase: 'observing' }); return observe(o) } : observe, localAIError, parse)
       endLive?.(); endLive = null // 짓기 단계가 장면 세대를 앞지르지 않게 끝냄
-      // CW-706 run manifest: 한 요청 = 한 줄(모델·경계·부름·시도·멈춘 이유·시간). 토큰은 다리가 모름
+      // CW-706 run manifest: 한 요청 = 한 줄
       const runId = aiRuns.add({ at: t0, kind: 'plan', instruction: text, model, boundary, calls: r.calls, attempts: attemptRows(r.attempts), stop: r.stop, ms: Date.now() - t0, baseRevision: base.revision, writeKeys: r.outcome.ok ? r.outcome.proposal.writeKeys.length : 0, fate: r.outcome.ok ? 'in-review' : 'no-proposal', ...(retryOf ? { retryOf } : {}) })
       if (!mounted.current) return
-      if (first) { aiBuild.onStop(null); firstBuildApply({ store, r, lastOk, stopped, model, ms: Date.now() - t1, runId, setNotice }); return }
+      if (first) { await partsDone(); aiBuild.onStop(null); firstBuildApply({ store, r, lastOk, stopped, model, ms: Date.now() - t1, runId, setNotice }); partsFinish(); return }
       setRetry(r.outcome.ok ? null : retryOfferFor(r.stop, model, text, runId))
       const report = repairSummary(r)
       if (!r.outcome.ok) { const m = `AI 구조 제안을 쓸 수 없어요(${r.calls}번 시도): ${r.outcome.problems.slice(0, 4).join(' · ')}\n${report.join('\n')}${evidenceNote}`; setNotice(m); onError(m.split('\n')[0]!); return }
@@ -198,7 +199,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
       decide(r.outcome.proposal, `AI 구조 제안 · ${r.outcome.summary}${r.calls > 1 ? ` (고쳐서 ${r.calls}번째에 됨)` : ''}${seen}${left}${extra.length ? `\n${extra.join('\n')}` : ''}${sent}${evidenceNote}`, runId, { base, outcome: r.outcome, groups: planGroups(r.outcome, base, r.calls > 1 ? firstPassingSignatures(r.attempts, base) : null), sends: 'sends' in r.outcome ? (r.outcome.sends as PlanParts['sends']) : [] })
     } catch (error) {
       const message = localAIError(error)
-      if (first) { aiBuild.onStop(null); await firstBuildEnd({ store, message, model: null, calls: tries, ms: Date.now() - t1, stopped }) } // KEEP-BUILT-01
+      if (first) { await partsDone(); aiBuild.onStop(null); await firstBuildEnd({ store, message, model: null, calls: tries, ms: Date.now() - t1, stopped }); partsFinish() } // KEEP-BUILT-01
       if (mounted.current) { setNotice(message); onError(message) }
     }
     finally { endLive?.(); busyRef.current = false; if (mounted.current) setAiBusy(false) }

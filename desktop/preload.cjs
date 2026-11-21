@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   libraryWrite: json => ipcRenderer.invoke('cw:library-write', json),
   askLocalAIRoutes: payload => ipcRenderer.invoke('cw:local-ai-routes', payload),
   askLocalAIPlan: payload => ipcRenderer.invoke('cw:local-ai-plan', payload),
+  askLocalAIPart: payload => ipcRenderer.invoke('cw:local-ai-part', payload), // SPEED-PAR-01
   cancelLocalAI: () => ipcRenderer.invoke('cw:local-ai-cancel'), // AI-BUILD-STOP-01
   aiAppsCheck: (apps) => ipcRenderer.invoke('cw:ai-apps-check', apps), // PICK-APPS-01: 고른 앱이 붙는지 긴 부름 전에
   aiMcpLast: () => ipcRenderer.invoke('cw:ai-mcp-last'), // AI-MCP-01: 마지막 AI 부름이 MCP로 무엇을 했나
