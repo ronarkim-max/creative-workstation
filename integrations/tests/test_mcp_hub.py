@@ -121,7 +121,7 @@ class McpHubTransactionTest(unittest.TestCase):
     def test_same_op_id_is_not_built_twice(self):
         s = FakeSession()
         hub = hub_with('blender', s)
-        req = {'server': 'blender', 'tool': 'execute_blender_code', 'args': {'code': 'x'}, 'opId': 'do|build|tree-test#r1#0'}
+        req = {'server': 'blender', 'tool': 'execute_blender_code', 'args': {'code': 'x'}, 'opId': 'do|build|probe-test#r1#0'}
 
         async def twice():
             return await hub.handle({'id': 5, **req}), await hub.handle({'id': 6, **req})

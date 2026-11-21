@@ -102,7 +102,7 @@ async function applyCross(pick: XPlanOutcome & Ok, a: FirstArgs & { ai: string }
   if (pick.sentMax?.length) apps.push({ app: 'Max 보내기', status: 'built', text: `${pick.sentMax.map((m) => `${m.from} → ${m.path}`).join(' · ')} — 그물로 계속 보냄(값이 계산될 때) · 실행 취소 한 칸에 함께 빠짐` })
   for (const n of shown('max') ? pick.sendNotes ?? [] : []) apps.push({ app: 'Max 보내기', status: 'skipped', text: n })
   let blend: Awaited<ReturnType<typeof blenderOps>> | null = null
-  if (pick.xbuild?.blender) blend = await blenderOps(pick.xbuild.blender).catch((e: unknown) => ({ ok: false as const, why: e instanceof Error ? e.message : String(e) }))
+  if (pick.xbuild?.blender) blend = await blenderOps(pick.xbuild.blender, liveWork.ops().some((o) => o.type === 'music.set') ? musicOrEmpty(store.getSnapshot().document) : undefined).catch((e: unknown) => ({ ok: false as const, why: e instanceof Error ? e.message : String(e) }))
   // AI-FIRST-SCENE-01: Blender 단계가 없거나 못 지었어도 미리 연 장면은 작품에 함께(그 장면을 AI가 MCP로 고쳤을 수 있음)
   const sc = blend?.ok ? null : firstSceneOps()
   const withScene = blend?.ok ? blend : sc

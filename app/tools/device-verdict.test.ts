@@ -9,8 +9,8 @@ const grade = (v: ReturnType<typeof judge>, id: string) => v.find((x) => x.id ==
 function goodLog(): Line[] {
   t = 0
   const l: Line[] = []
-  for (let i = 0; i < 30; i++) { l.push(call('cw:mcp-build', true, { target: { build: 'tree-test' } })); l.push(call('cw:mcp-undo', true, { target: { build: 'tree-test' } })) }
-  l.push(call('cw:mcp-build', false, { status: 'unknown', target: { build: 'tree-test' } }), call('cw:mcp-build', true, { target: { build: 'tree-test' } }))
+  for (let i = 0; i < 30; i++) { l.push(call('cw:mcp-build', true, { target: { build: 'probe-test' } })); l.push(call('cw:mcp-undo', true, { target: { build: 'probe-test' } })) }
+  l.push(call('cw:mcp-build', false, { status: 'unknown', target: { build: 'probe-test' } }), call('cw:mcp-build', true, { target: { build: 'probe-test' } }))
   l.push({ t: (t += 31000), kind: 'frame-rate', stream: 'blender', frames: 400, seconds: 30 })
   for (let i = 0; i < 40; i++) l.push(call(i % 2 ? 'cw:td-set' : 'cw:osc', true, { status: 'sent', target: { target: 'touchdesigner' } }))
   l.push(call('cw:blender-pick', true), call('cw:blender-analyze', true))

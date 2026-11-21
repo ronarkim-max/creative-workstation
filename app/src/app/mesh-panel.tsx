@@ -32,9 +32,9 @@ export function MeshPanel({ title = '네 프로그램 그물 · 서로 움직임
   })
   const loops = meshLoops(project)
   const reads = c.nodeOrder.filter((id) => isMeshRead(c.nodes[id]))
-  return <aside className="four-panel mesh-panel" aria-label={title.startsWith('세계수') ? '세계수' : '네 프로그램 그물'} onContextMenu={(e) => e.stopPropagation()}>
+  return <aside className="four-panel mesh-panel" aria-label="네 프로그램 그물" onContextMenu={(e) => e.stopPropagation()}>
     <header><strong>{title}</strong><button aria-label="그물 판 닫기" onClick={onClose}>×</button></header>
-    <p className="muted">앱은 그리지도 소리 내지도 않아요 — {title.startsWith('세계수') ? 'Blender가 세계수를 짓고, TD가 움직임·이펙트를, Max가 그 움직임으로 소리를 만들어요.' : '네 프로그램이 서로의 값을 바꿔요. 그림은 TD(+ Blender), 소리는 Live·Max.'}</p>
+    <p className="muted">앱은 그리지도 소리 내지도 않아요 — 네 프로그램이 서로의 값을 바꿔요. 그림은 TD(+ Blender), 소리는 Live·Max.</p>
     <ul aria-label="잇기">{rows.map((r) => {
       const rl = meshLive.get(r.read), wl = meshLive.get(r.write)
       return <li key={r.key} data-link={`${r.from}>${r.to}`}><b>{MESH_NAMES[r.from]} → {MESH_NAMES[r.to]}</b>

@@ -1,23 +1,22 @@
 /**
- * BLEND-EMBED-01(#112) 갈래 C — 예제 '솔라펑크 가지'(이슈의 〈Solarpunk〉 창작 행위를 같은 관계의 간단한 실제 .blend로).
- * 관계: 시퀀서 킥 박 → GN 그룹 'CW_Branches'의 인터페이스 입력 'Spread'(가지가 벌어짐) → 내장 Blender가 실제로 평가한 메시 면적 → 베이스 신스 FM '변조 지수'.
- * EXTERNAL-BASE-01: MOCK 노드 없음 — 3D는 내장 Blender 실행기가, 소리는 앱 음악 엔진이 실제로 계산. 실행기가 없으면 예제 단추가 이유와 함께 꺼짐(start-card).
- * 시험 .blend(사이드카 갈래 A가 `app/e2e/assets/blend/`에 만듦)와 맞출 이름: 물체 'Branches' · 모디파이어 'GeometryNodes' · 그룹 'CW_Branches' · 입력 'Spread'(0..1).
- * 배포본에 드는 진짜 예제 파일: integrations/blender-embed/examples/solarpunk-branches.blend(make_blend.py --variant example) — 같은 이름에
- * Spread가 잎 크기도 키워 **평가된 면적이 0.49(Spread 0.05)..3.41(0.95)로 실제로 달라짐**(진짜 Blender 5.3 실측 · integrations/tests ExampleScene이 지킴) → 아래 범위 0.5..3.5.
- * 아래 SOLARPUNK_SCENE_SHAPE는 **시험의 가짜 사이드카만** 쓰는 간단한 모양(진짜 파일의 노드 구성과 같지 않음 — 이름 Branches·GeometryNodes·CW_Branches·Spread만 같음).
- * 진짜 읽기 결과와의 대조는 앱이 예제를 열 때 한다(app/blend-example.ts solarpunkOps — 이름·입력·면적 출력이 없으면 이유와 함께 멈춤).
+ * BLEND-EMBED-01(#112) 갈래 C — 박 ↔ 3D ↔ 소리 잇기의 기본 모양(음악 + 잇기 한 벌).
+ * 관계: 시퀀서 킥 박 → GN 그룹의 인터페이스 숫자 입력(기본 이름 'Spread') → 내장 Blender가 실제로 평가한 메시 면적 → 베이스 신스 FM '변조 지수'.
+ * AI 짓기(ai-xbuild-run.ts)가 열린 장면의 진짜로 읽힌 입력에 맞춰 이 모양을 고쳐 쓰고, 시험 장면 입구(app/blend-example.ts)가 그대로 쓴다.
+ * 시험 .blend(`app/e2e/assets/blend/` — make_blend.py)와 맞춘 이름: 물체 'Branches' · 모디파이어 'GeometryNodes' · 그룹 'CW_Branches' · 입력 'Spread'(0..1).
+ * 시험 자산 test-gn-scene.blend(make_blend.py --variant link)는 Spread가 잎 크기도 키워 **평가된 면적이 0.49(Spread 0.05)..3.41(0.95)로 실제로 달라짐**
+ * (진짜 Blender 5.3 실측 · integrations/tests LinkScene이 지킴) → 아래 범위 0.5..3.5. 배포본에는 예제 장면이 없다(빈 장면 empty.blend만).
+ * 아래 GN_SCENE_SHAPE는 **시험의 가짜 사이드카만** 쓰는 간단한 모양(진짜 파일의 노드 구성과 같지 않음 — 이름만 같음).
  */
 import type { MusicSection } from '../model/music.ts'
 import { templateMusic, type NewId } from '../model/music-edit.ts'
 import type { BlendScene, GnRef } from './blend-sidecar.ts'
 import type { BlendLinks } from './blend-link.ts'
 
-export const SOLARPUNK_REF: GnRef = { object: 'Branches', modifier: 'GeometryNodes', group: 'CW_Branches' }
-export const SOLARPUNK_INPUT = 'Spread'
+export const GN_LINK_REF: GnRef = { object: 'Branches', modifier: 'GeometryNodes', group: 'CW_Branches' }
+export const GN_LINK_INPUT = 'Spread'
 
-export const SOLARPUNK_SCENE_SHAPE: BlendScene = {
-  file: { name: 'solarpunk-branches.blend', sha256: '(시험 모양 — 진짜 지문은 사이드카가 잼)', blenderVersion: '(사이드카가 알림)' },
+export const GN_SCENE_SHAPE: BlendScene = {
+  file: { name: 'test-gn-scene.blend', sha256: '(시험 모양 — 진짜 지문은 사이드카가 잼)', blenderVersion: '(사이드카가 알림)' },
   objects: [{ name: 'Branches', type: 'MESH', modifiers: [{ name: 'GeometryNodes', type: 'NODES', group: 'CW_Branches' }], location: [0, 0, 0] }],
   groups: [{
     name: 'CW_Branches',
@@ -40,8 +39,8 @@ export const SOLARPUNK_SCENE_SHAPE: BlendScene = {
   unsupported: [],
 }
 
-/** 예제 음악(킥·하이햇·FM 베이스 — 기존 templateMusic)과 잇기. 킥 박 → Spread 0.05..0.95 · 가지 면적 0.5..3.5 → 베이스 FM 변조 지수 1..12 */
-export function solarpunkExample(newId: NewId): { music: MusicSection; links: BlendLinks } {
+/** 기본 음악(킥·하이햇·FM 베이스 — 기존 templateMusic)과 잇기. 킥 박 → Spread 0.05..0.95 · 가지 면적 0.5..3.5 → 베이스 FM 변조 지수 1..12 */
+export function beatAreaExample(newId: NewId): { music: MusicSection; links: BlendLinks } {
   const music = templateMusic(newId)
   const kick = music.tracks.find((t) => t.name.includes('킥') || /kick/i.test(t.name)) ?? music.tracks[0]!
   const bass = music.tracks.find((t) => t.chain.some((m) => m.type === 'fm'))!
@@ -49,7 +48,7 @@ export function solarpunkExample(newId: NewId): { music: MusicSection; links: Bl
   return {
     music,
     links: {
-      inputs: [{ id: 'kick-spread', source: { kind: 'step-envelope', trackId: kick.id, decayTicks: 1920 }, ref: SOLARPUNK_REF, input: SOLARPUNK_INPUT, map: { inMin: 0, inMax: 1, outMin: 0.05, outMax: 0.95 } }],
+      inputs: [{ id: 'kick-spread', source: { kind: 'step-envelope', trackId: kick.id, decayTicks: 1920 }, ref: GN_LINK_REF, input: GN_LINK_INPUT, map: { inMin: 0, inMax: 1, outMin: 0.05, outMax: 0.95 } }],
       outputs: [{ id: 'area-index', measure: 'area', object: 'Branches', target: { trackId: bass.id, moduleId: fm.id, param: 'index' }, map: { inMin: 0.5, inMax: 3.5, outMin: 1, outMax: 12 } }],
     },
   }

@@ -4,7 +4,7 @@
 // 등급: 실제 Windows · 실제 배포 exe · 실제 묶인 Blender · 실제 GPU · 실제 음악 엔진. 조작은 playwright-core(_electron)로 화면 단추를 누름.
 // 시험이 대신하는 것은 운영체제 저장·열기 창의 답뿐(e2e와 같음). Linux e2e의 "평가마다 +1500ms" 껍데기는 묶인 exe 길에는 못 끼움 —
 // 여기서는 **재생 중에 진짜 최종 렌더**를 돌려(같은 실행기가 렌더에 묶여 평가가 밀림) 그동안의 오디오 놓침을 잰다.
-// 쓰기(Windows): node blend-win-run.mjs --pw <playwright-core 폴더> --exe <Renat Table.exe> --work <새 시험 폴더> --assets <solar-a/b.blend · blend-ref-iife.js 폴더>
+// 쓰기(Windows): node blend-win-run.mjs --pw <playwright-core 폴더> --exe <Renat Table.exe> --work <새 시험 폴더> --assets <gn-a/b.blend · test-gn-scene.blend · blend-ref-iife.js 폴더>
 // 설치·관리자 권한·레지스트리 없음. 별도 프로필(--user-data-dir)·시험 라이브러리. 결과: <work>\blend-win-result.json(경로의 사용자 이름은 가림).
 import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
@@ -28,7 +28,7 @@ const ps = (cmd) => { try { return execFileSync('powershell', ['-NoProfile', '-C
 mkdirSync(WORK, { recursive: true })
 for (const d of ['profile', 'library', 'out', 'my-files']) mkdirSync(join(WORK, d), { recursive: true })
 const ROOT = dirname(EXE), bundled = join(ROOT, 'resources', 'blender', 'blender.exe')
-const exampleFile = join(ROOT, 'integrations', 'blender-embed', 'examples', 'solarpunk-branches.blend')
+const exampleFile = join(ASSETS, 'test-gn-scene.blend') // 시험 자산(배포본에는 예제 장면이 없음) — 데스크톱에 CW_TEST_BLEND로 알림
 const userBlenderCfg = join(process.env.APPDATA ?? '', 'Blender Foundation', 'Blender', '5.3')
 out.bundledBlenderExists = existsSync(bundled)
 out.userBlender53ConfigBefore = existsSync(userBlenderCfg)
@@ -36,8 +36,9 @@ out.userBlender53ConfigBefore = existsSync(userBlenderCfg)
 let app, page
 async function launch() {
   app = await _electron.launch({ executablePath: EXE, args: [`--user-data-dir=${join(WORK, 'profile')}`, '--autoplay-policy=no-user-gesture-required'],
-    env: { ...process.env, CW_DEVICE_LOG: join(WORK, 'out'), CW_WIN_KIT_LIBRARY: join(WORK, 'library') }, timeout: 90_000 })
+    env: { ...process.env, CW_DEVICE_LOG: join(WORK, 'out'), CW_WIN_KIT_LIBRARY: join(WORK, 'library'), CW_TEST_BLEND: exampleFile }, timeout: 90_000 })
   page = await app.firstWindow()
+  if (await page.evaluate(() => localStorage.getItem('cw.testScenes.v1')) !== '1') { await page.evaluate(() => localStorage.setItem('cw.testScenes.v1', '1')); await page.reload() } // 시험 장면 입구(사용자 목록에 없음)
   await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w?.setContentSize(1440, 900); w?.show(); w?.focus() })
   page.on('pageerror', (e) => { (out.pageErrors ??= []).push(mask(e.message)) })
 }
@@ -69,9 +70,9 @@ try {
   await launch()
   const mainPid = await app.evaluate(() => process.pid)
 
-  // 1) 시작 카드 예제 → 첫 메시
-  const exampleBtn = page.getByRole('button', { name: '내장 Blender 예제 · 솔라펑크 가지' })
-  must('시작 카드 예제 단추가 켜짐(내장 Blender를 찾음)', await poll(() => exampleBtn.isEnabled(), (v) => v === true, 60_000))
+  // 1) 시작 카드 시험 장면 → 첫 메시
+  const exampleBtn = page.getByRole('button', { name: '내장 Blender 시험 장면' })
+  must('시작 카드 시험 장면 단추가 켜짐(내장 Blender를 찾음)', await poll(() => exampleBtn.isEnabled(), (v) => v === true, 60_000))
   const t0 = Date.now()
   await exampleBtn.click()
   must('예제 → 첫 메시(ready)', (await poll(() => stage().getAttribute('data-blend-state'), (v) => v === 'ready', 180_000)) === 'ready')
@@ -160,7 +161,7 @@ try {
   await music.getByRole('button', { name: '음악 편집 닫기' }).click()
 
   // 8) 저장 → 앱 끄고 다시 켜 열기
-  const saved = join(WORK, 'solarpunk-work.json')
+  const saved = join(WORK, 'gn-work.json')
   await app.evaluate(({ session }, p) => { globalThis.__dl = { state: 'none', t0: 0, ms: null }; session.defaultSession.on('will-download', (_e, item) => { item.setSavePath(p); globalThis.__dl = { state: 'progressing', t0: Date.now(), ms: null }; item.once('done', (_e2, state) => { globalThis.__dl = { state, t0: globalThis.__dl.t0, ms: Date.now() - globalThis.__dl.t0 } }) }) }, saved)
   await poll(() => gn.locator('header[role="status"]').getAttribute('data-blend-state'), (v) => v === 'ready', 30_000)
   await poll(() => area(), (v) => Math.abs(v - a1) < 1e-4, 30_000)
@@ -230,8 +231,8 @@ try {
     await m2.getByRole('button', { name: '음악 편집 닫기' }).click()
   } catch (e) { check('재생 중 최종 렌더 측정', false, mask(e.message).slice(0, 300)) }
 
-  // 10) 사람 .blend 가져오기(시험 자산 solar-a 복사본) — 원본은 읽기만
-  const orig = join(WORK, 'my-files', 'solar-a.blend'); cpSync(join(ASSETS, 'solar-a.blend'), orig)
+  // 10) 사람 .blend 가져오기(시험 자산 gn-a 복사본) — 원본은 읽기만
+  const orig = join(WORK, 'my-files', 'gn-a.blend'); cpSync(join(ASSETS, 'gn-a.blend'), orig)
   const origSha = sha(orig), origM = statSync(orig).mtimeMs; out.userFileSha = origSha
   await app.evaluate(({ dialog }, p) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [p] }) }, orig)
   const row = page.getByRole('button', { name: 'Blender 장면 가져오기(.blend)' })
@@ -240,19 +241,19 @@ try {
   await row.click()
   must('사람 파일 가져오기 → "가져왔어요"', await poll(() => page.getByText(/가져왔어요/).first().isVisible(), (v) => v === true, 120_000))
   out.stages.importMs = Date.now() - tImp
-  check('원본 그대로(sha · 수정 시각 · 폴더에 다른 파일 없음)', sha(orig) === origSha && statSync(orig).mtimeMs === origM && JSON.stringify(readdirSync(join(WORK, 'my-files'))) === JSON.stringify(['solar-a.blend']))
+  check('원본 그대로(sha · 수정 시각 · 폴더에 다른 파일 없음)', sha(orig) === origSha && statSync(orig).mtimeMs === origM && JSON.stringify(readdirSync(join(WORK, 'my-files'))) === JSON.stringify(['gn-a.blend']))
   check('앱 관리 사본 둘(예제 · 가져온 것)', JSON.stringify(readdirSync(managed).filter((f) => f.endsWith('.blend')).sort()) === JSON.stringify([`${exampleSha}.blend`, `${origSha}.blend`].sort()))
   await page.getByRole('button', { name: '결과', exact: true }).click()
-  await poll(() => stage().innerText(), (v) => v?.includes('solar-a.blend'), 30_000)
+  await poll(() => stage().innerText(), (v) => v?.includes('gn-a.blend'), 30_000)
   await poll(() => stage().getAttribute('data-blend-state'), (v) => v === 'ready', 60_000)
   const hA = await hash()
-  check('가져온 장면이 결과 화면에(다른 메시)', (await stage().innerText()).includes('solar-a.blend') && !!hA && hA !== h1)
+  check('가져온 장면이 결과 화면에(다른 메시)', (await stage().innerText()).includes('gn-a.blend') && !!hA && hA !== h1)
   check('파일 안 Python이 돌지 않음(AUTOEXEC_RAN 물체 없음)', (await stage().getByRole('button', { name: 'AUTOEXEC_RAN' }).count()) === 0)
 
-  // 11) #111 첨부 읽기: solar-a / solar-b → 근거가 다름 · 편집 중인 장면은 그대로
+  // 11) #111 첨부 읽기: gn-a / gn-b → 근거가 다름 · 편집 중인 장면은 그대로
   try {
     const code = readFileSync(join(ASSETS, 'blend-ref-iife.js'), 'utf8')
-    const files = { a: [...readFileSync(join(ASSETS, 'solar-a.blend'))], b: [...readFileSync(join(ASSETS, 'solar-b.blend'))] }
+    const files = { a: [...readFileSync(join(ASSETS, 'gn-a.blend'))], b: [...readFileSync(join(ASSETS, 'gn-b.blend'))] }
     const R = await page.evaluate(async ({ code, files }) => {
       new Function(code)()
       const api = globalThis.__blendRef
@@ -262,7 +263,7 @@ try {
         const r = await api.analyzeRef(new Blob([new Uint8Array(bytes)]), a, new AbortController().signal, { blend: api.blendReadAttachment })
         return { state: r.state, why: r.why ?? null, ms: performance.now() - t, evidence: (r.evidence ?? []).map((e) => ({ feature: e.feature, grade: e.grade, value: { summary: e.summary, data: e.data } })) }
       }
-      return { a: await one('solar-a.blend', files.a), b: await one('solar-b.blend', files.b) }
+      return { a: await one('gn-a.blend', files.a), b: await one('gn-b.blend', files.b) }
     }, { code, files })
     const graph = (x) => JSON.stringify(x.evidence.filter((e) => e.feature === 'graph').map((e) => e.value))
     out.stages.refAnalyze = { ms: [Math.round(R.a.ms), Math.round(R.b.ms)], states: [R.a.state, R.b.state], why: [R.a.why, R.b.why].map((w) => w && mask(w)), evidenceCounts: [R.a.evidence.length, R.b.evidence.length] }

@@ -7,7 +7,7 @@ import { createDocumentStore } from '../model/history.ts'
 import { createSeedProject } from '../model/seed.ts'
 import { installFakeBlend } from '../test/fake-blend-sidecar.ts'
 import { importBlendScene } from './blend-client.ts'
-import { solarpunkExample } from '../loop/solarpunk-example.ts'
+import { beatAreaExample } from '../loop/beat-area-example.ts'
 import { usableLinks, playMusicOf } from './blend-link-run.ts'
 import { musicTransport } from './music-shared.ts'
 import { beatAnimation } from '../loop/beat-animation.ts'
@@ -38,7 +38,7 @@ it('authors both directions starting from an unlinked imported scene and undoes 
   installFakeBlend()
   const store = createDocumentStore(createSeedProject())
   let id = 0
-  const example = solarpunkExample((p) => p + ++id)
+  const example = beatAreaExample((p) => p + ++id)
   const r = await importBlendScene(store, undefined, { prepare: () => [{ type: 'music.set', args: { music: example.music } }] })
   if (r.ok !== true) throw Error('import failed')
   const view = () => <BlendLinksPanel project={store.getSnapshot().document} store={store} />

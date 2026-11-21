@@ -7,7 +7,7 @@ python3 make_max_mcp_patch.py → creative_workstation_max_mcp.maxpat
   앱이 다리를 통해 {"mcp":"start"}를 보낼 때만 켜지고, 앱이 떠나면 꺼진다(사용자 2026-11-08 "평소 설정에 넣되 앱이 켤 때만").
 - 같은 폴더에 있어야 하는 것: cw_max_net.js · cw_max_patch.js · cw_max_mcp_node.js · max_mcp.js · max_mcp_v8_add_on.js ·
   node_modules(socket.io) — 뒤 셋은 저장소에 넣지 않고 PC에서 maxmsp-mcp 폴더에서 복사(setup_max_mcp.cmd).
-- 소리 물체는 없다: 앱이 MCP로 뒤에서 짓는다(예: ../tree/tree_max_build.json).
+- 소리 물체는 없다: 앱이 MCP로 뒤에서 짓는다(예: ../probe-build/probe_max_build.json).
 """
 import json
 import os

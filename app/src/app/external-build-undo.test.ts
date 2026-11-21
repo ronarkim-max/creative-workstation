@@ -21,17 +21,17 @@ describe('MCP-UNDO-01 뒤에서 짓기 되돌리기', () => {
     const store = createDocumentStore(createSeedProject()), errors: string[] = []
     const u = makeUnifiedUndo((m) => errors.push(m))
     const before = externalHistory.entries().length
-    expect((await buildExternal('tree-test', 'blender', '세계수 Blender')).status).toBe('applied')
+    expect((await buildExternal('probe-test', 'blender', '시험 짓기 Blender')).status).toBe('applied')
     expect(built).toBe(true)
     expect(externalHistory.entries().length).toBe(before + 1)
-    expect(u.undoLabel(store)).toContain('뒤에서 짓기: 세계수 Blender')
+    expect(u.undoLabel(store)).toContain('뒤에서 짓기: 시험 짓기 Blender')
     u.undo(store); await flush(); await flush()
-    expect(calls).toEqual(['build:tree-test', 'undo:tree-test']); expect(built).toBe(false)
+    expect(calls).toEqual(['build:probe-test', 'undo:probe-test']); expect(built).toBe(false)
     u.redo(store); await flush(); await flush()
-    expect(calls.at(-1)).toBe('build:tree-test'); expect(built).toBe(true)
+    expect(calls.at(-1)).toBe('build:probe-test'); expect(built).toBe(true)
     buildAnswer = 'rejected'
     const n = externalHistory.entries().length
-    expect((await buildExternal('tree-test-td', 'td', '세계수 TD')).status).toBe('rejected')
+    expect((await buildExternal('probe-test-td', 'td', '시험 짓기 TD')).status).toBe('rejected')
     expect(externalHistory.entries().length).toBe(n)
     expect(errors).toEqual([])
   })

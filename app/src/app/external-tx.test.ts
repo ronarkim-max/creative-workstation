@@ -100,7 +100,7 @@ describe('PK-18 외부 쓰기 거래', () => {
       { kind: 'plug' as const, source: 'td' as const, id: 'p', root: '/x', ops: [], label: '', at: 0 },
       { kind: 'branch' as const, source: 'blender' as const, id: 'v', root: '/x', ops: [], momentAt: 0, label: '', at: 0 },
       { kind: 'remove-copy' as const, source: 'td' as const, id: 'v', root: '/x', ops: [], momentAt: 0, label: '', at: 0 },
-      { kind: 'build' as const, source: 'max' as const, build: 'tree-test-max', label: '', at: 0 },
+      { kind: 'build' as const, source: 'max' as const, build: 'probe-test-max', label: '', at: 0 },
     ]) for (const f of [true, false]) expect(planOf(c, f).target.kind).not.toBe('user-file')
     const td = fakeProgram(); W.creativeConnections = { tdSet: td.set }
     td.st.answer = 'readonly'
@@ -118,15 +118,15 @@ describe('PK-18 외부 쓰기 거래', () => {
     }
     const store = createDocumentStore(createSeedProject()), errors: string[] = [], notes: string[] = []
     const u = makeUnifiedUndo((m) => errors.push(m), (m) => notes.push(m))
-    const r = await buildExternal('tree-test-max', 'max', '세계수 Max')
+    const r = await buildExternal('probe-test-max', 'max', '시험 짓기 Max')
     expect(r.status).toBe('unknown'); expect(r.detail).toContain('어디까지 지었는지 몰라요')
     expect(r.tx?.phase).toBe('unconfirmed')
     expect(externalHistory.peekUndo()).toMatchObject({ kind: 'build', unconfirmed: true })
     expect(u.undoLabel(store)).toContain('어디까지 지었는지 몰라요')
     expect(externalTx.info(r.tx!.id)!.undoBy).toContain('이름이 적힌 물체만')
     u.undo(store); await flush(); await flush()
-    expect(calls).toEqual(['build:tree-test-max', 'undo:tree-test-max'])
-    expect(notes.at(-1)).toContain('실행 취소: 뒤에서 짓기: 세계수 Max')
+    expect(calls).toEqual(['build:probe-test-max', 'undo:probe-test-max'])
+    expect(notes.at(-1)).toContain('실행 취소: 뒤에서 짓기: 시험 짓기 Max')
   })
 
   it('두 번 누르기: 답을 기다리는 동안 같은 행동이 또 와도 한 번만 보냄(값 바꾸기·짓기) · 끝난 뒤 같은 값을 또 바꾸면 CAS가 막음', async () => {
@@ -142,7 +142,7 @@ describe('PK-18 외부 쓰기 거래', () => {
     expect([a.status, b.status]).toEqual(['applied', 'applied'])
     expect((b as { tx?: { duplicate?: true } }).tx?.duplicate).toBe(true)
     expect(externalHistory.entries().length).toBe(n0 + 1)
-    const [x, y] = await Promise.all([buildExternal('tree-test', 'blender', 'B'), buildExternal('tree-test', 'blender', 'B')])
+    const [x, y] = await Promise.all([buildExternal('probe-test', 'blender', 'B'), buildExternal('probe-test', 'blender', 'B')])
     expect(builds).toBe(1); expect(x.status).toBe('applied'); expect(y.tx?.duplicate).toBe(true)
     expect(externalHistory.entries().length).toBe(n0 + 2)
     // 끝난 뒤 한 번 더(사람이 진짜로 다시 누름) — 새 거래지만 값이 이미 6이라 before=1 기대가 틀려 그 프로그램이 덮지 않음

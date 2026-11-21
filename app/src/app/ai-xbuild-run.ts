@@ -1,6 +1,6 @@
 /**
  * AI-XBUILD-01 실행(사용자 2026-11-18 22:57 · 23:02): 시작 화면 첫 짓기의 답에 blender·td·max 단계가 있으면 —
- *  1) 앱 안 Blender(내장 실행기 — 사용자 결정 22:07 "우리 앱 안에 있는 블렌더로 전부"): 기본 장면(솔라펑크)을 열고 음악·잇기(박 → Spread · 면적 → 음악 FM)와
+ *  1) 앱 안 Blender(내장 실행기 — 사용자 결정 22:07 "우리 앱 안에 있는 블렌더로 전부"): 빈 장면(또는 붙인 장면)을 열고, 이을 Geometry Nodes 숫자 입력이 있으면 음악·잇기(박 → 그 입력 · 면적 → 음악 FM)와
  *     AI 구조 편집(되돌리기를 사이드카가 먼저 만듦)을 **앱 안 노드와 함께 한 명령**으로 넣는다 = 실행 취소 한 칸.
  *     바깥 Blender(Blender MCP)는 쓰지 않는다 — '따로 설치한 Blender도 쓰기'를 켰을 때만의 길(BLEND-ALL-01)이고 AI 짓기는 그 길을 부르지 않음.
  *  2) TouchDesigner: MCP 허브(TDMCP)로 — 선언형 목록을 데스크톱이 다시 검사해 고정 틀로 보냄(AI 코드를 실행하지 않음). MCP가 안 되면 기존 TD 다리 꽂기(/cw_plugged).
@@ -18,9 +18,9 @@ import type { BlendLinkSpec } from '../model/blend.ts'
 import { addTrack } from '../model/music-edit.ts'
 import { PD_LINK_MODULE } from '../model/music-pd.ts'
 import { tdPlugOps, XAPP_NAMES } from '../loop/ai-xbuild.ts'
-import { solarpunkExample, SOLARPUNK_INPUT, SOLARPUNK_REF } from '../loop/solarpunk-example.ts'
+import { beatAreaExample, GN_LINK_INPUT, GN_LINK_REF } from '../loop/beat-area-example.ts'
 import { adoptOpened, blendBridge, blendSync, invertOnOpened, openBlendNode } from './blend-client.ts'
-import { giveBackFirstScene, shortSceneName, takeFirstScene } from './ai-first-scene.ts'
+import { FIRST_SCENE_EXAMPLE, giveBackFirstScene, shortSceneName, takeFirstScene } from './ai-first-scene.ts'
 import type { GraphNode } from '../model/types.ts'
 import type { BlendSpec } from '../model/blend.ts'
 import type { BlendScene, Gen } from '../loop/blend-sidecar.ts'
@@ -41,13 +41,13 @@ export function xReadyNow(): XReady {
 const tagNow = () => `${Date.now().toString(36).slice(-6)}${Math.random().toString(36).slice(2, 6)}`.replace(/[^a-z0-9]/g, '').slice(0, 12)
 
 /** 앱 안 Blender: 작품에 넣을 명령(한 칸에 함께) — 실패하면 이유 */
-export async function blenderOps(spec: XBlender): Promise<{ ok: true; ops: Op[]; text: string; adopt: () => void } | { ok: false; why: string }> {
+export async function blenderOps(spec: XBlender, aiMusic?: MusicSection): Promise<{ ok: true; ops: Op[]; text: string; adopt: () => void } | { ok: false; why: string }> {
   // AI-FIRST-SCENE-01: 첫 짓기가 AI를 부르기 전에 연 장면이 있으면 그것(그사이 MCP로 고친 장면) — 없으면 지금 연다
   let o: { node: GraphNode & { blend: BlendSpec }; scene: BlendScene; gen: Gen; placed?: boolean } | null = takeFirstScene()
   const pre = o // AI-SHOW-BLEND-01: 미리 연 장면 — 아래가 실패하면 돌려놓아 장면 노드로라도 작품에 들어가게
   const fail = (why: string) => { if (pre) giveBackFirstScene(pre); return { ok: false as const, why } }
   if (!o) {
-    const f = await openBlendNode({ example: 'solarpunk' })
+    const f = await openBlendNode({ example: FIRST_SCENE_EXAMPLE })
     if (f.ok !== true) return { ok: false, why: f.ok === 'cancel' ? '장면 열기를 그만뒀어요' : f.why }
     o = f
   }
@@ -57,29 +57,36 @@ export async function blenderOps(spec: XBlender): Promise<{ ok: true; ops: Op[];
   if (placed) await blendSync.idle(node.id)
   const gen = (placed ? blendSync.nextGen(node.id) : null) ?? o.gen
   const add: Op[] = placed ? [] : [{ type: 'node.add', args: { node, position: { x: 80, y: 1200 } } }]
-  // 기본 장면(배포본은 솔라펑크: Branches · CW_Branches · Spread)의 **진짜로 읽힌** 첫 노출 숫자 입력과 그 물체 면적으로 잇는다(이름을 지어내지 않음)
-  const ex0 = node.blend.exposed.find((x) => x.input === SOLARPUNK_INPUT && x.ref.object === SOLARPUNK_REF.object) ?? node.blend.exposed[0]
+  // 열린 장면의 **진짜로 읽힌** 첫 노출 숫자 입력과 그 물체 면적으로 잇는다(이름을 지어내지 않음)
+  const ex0 = node.blend.exposed.find((x) => x.input === GN_LINK_INPUT && x.ref.object === GN_LINK_REF.object) ?? node.blend.exposed[0]
   const ex = ex0 && scene.objects.some((x) => x.name === ex0.ref.object) ? ex0 : null
   // AI-ATTACH-01: 붙인 장면처럼 이을 Geometry Nodes 숫자 입력이 없으면 박·면적 잇기 없이 장면과 구조 편집만(지어낸 이름으로 잇지 않음)
   if (!ex) {
     const inv0 = await invertOnOpened(gen, spec.edits)
     if (!inv0.ok) return fail(`구조 편집을 못 지어요: ${inv0.why}`)
     const ed: Op[] = spec.edits.map((edit, i) => ({ type: 'blend.edit', args: { nodeId: node.id, edit, inverse: inv0.inverses[i]! } }))
-    return { ok: true, ops: [...add, ...ed], text: `${shortSceneName(scene.file.name, 'solarpunk')} · 편집 ${spec.edits.length} · 이을 Geometry Nodes 숫자 입력이 없어 박·면적 잇기는 안 함`, adopt: () => { if (!placed) adoptOpened(node.id, node.blend.asset.copy) } }
+    return { ok: true, ops: [...add, ...ed], text: `${shortSceneName(scene.file.name)} · 편집 ${spec.edits.length} · 이을 Geometry Nodes 숫자 입력이 없어 박·면적 잇기는 안 함`, adopt: () => { if (!placed) adoptOpened(node.id, node.blend.asset.copy) } }
   }
-  const { music, links } = solarpunkExample(newMusicId)
+  // AI-MUSIC-KEEP-01: 이번 짓기에서 AI가 시퀀서를 이미 지었으면(app_music) 그 음악을 덮지 않고 거기에 잇는다(FM이 없으면 면적 → 소리 줄은 안 만듦)
+  const ex1 = beatAreaExample(newMusicId), kept = aiMusic?.tracks.length ? aiMusic : null
+  const music = kept ?? ex1.music, links = ex1.links
+  if (kept) {
+    links.inputs[0]!.source = { kind: 'step-envelope', trackId: kept.tracks[0]!.id, decayTicks: 1920 }
+    const fmT = kept.tracks.find((t) => t.chain.some((m) => m.type === 'fm'))
+    if (fmT) links.outputs[0]!.target = { trackId: fmT.id, moduleId: fmT.chain.find((m) => m.type === 'fm')!.id, param: 'index' }; else links.outputs = []
+  }
   const want = spec.beat ? music.tracks.find((t) => spec.beat!.track === 'kick' ? /킥|kick/i.test(t.name) : spec.beat!.track === 'hat' ? /햇|hat/i.test(t.name) : t.chain.some((m) => m.type === 'fm')) : null
-  const input = links.inputs[0]!, output = links.outputs[0]!
-  input.ref = ex.ref; input.input = ex.input; output.object = ex.ref.object
+  const input = links.inputs[0]!, output = links.outputs[0]
+  input.ref = ex.ref; input.input = ex.input; if (output) output.object = ex.ref.object
   if (spec.beat) { if (want && input.source.kind === 'step-envelope') input.source = { ...input.source, trackId: want.id }; input.map = { ...input.map, outMin: spec.beat.min, outMax: spec.beat.max } }
-  if (spec.toSound) { output.target = { ...output.target, param: spec.toSound.param }; output.map = { ...output.map, outMin: spec.toSound.min, outMax: spec.toSound.max } }
+  if (spec.toSound && output) { output.target = { ...output.target, param: spec.toSound.param }; output.map = { ...output.map, outMin: spec.toSound.min, outMax: spec.toSound.max } }
   const inv = await invertOnOpened(gen, spec.edits)
   if (!inv.ok) return fail(`구조 편집을 못 지어요: ${inv.why}`)
   const edits: Op[] = spec.edits.map((edit, i) => ({ type: 'blend.edit', args: { nodeId: node.id, edit, inverse: inv.inverses[i]! } }))
   return {
     ok: true,
-    ops: [...add, { type: 'music.set', args: { music } }, { type: 'blend.links', args: { nodeId: node.id, links } }, ...edits],
-    text: `${shortSceneName(scene.file.name, 'solarpunk')} · 편집 ${spec.edits.length} · 박 → ${ex.input} · ${ex.ref.object} 면적 → FM ${output.target.param}`,
+    ops: [...add, ...(kept ? [] : [{ type: 'music.set', args: { music } } as Op]), { type: 'blend.links', args: { nodeId: node.id, links } }, ...edits],
+    text: `${shortSceneName(scene.file.name)} · 편집 ${spec.edits.length} · 박 → ${ex.input}${output ? ` · ${ex.ref.object} 면적 → FM ${output.target.param}` : ''}`,
     adopt: () => { if (!placed) adoptOpened(node.id, node.blend.asset.copy) },
   }
 }
@@ -88,8 +95,8 @@ export async function blenderOps(spec: XBlender): Promise<{ ok: true; ops: Op[];
 export function firstSceneOps(): { ops: Op[]; text: string; adopt: () => void } | null {
   const o = takeFirstScene(); if (!o) return null
   // LIVE-BUILD-01: 이미 작품에 넣었으면 더 넣을 것 없음(이미 맡음)
-  if (o.placed) return { ops: [], text: shortSceneName(o.scene.file.name, 'solarpunk'), adopt: () => undefined }
-  return { ops: [{ type: 'node.add', args: { node: o.node, position: { x: 80, y: 1200 } } }], text: shortSceneName(o.scene.file.name, 'solarpunk'), adopt: () => adoptOpened(o.node.id, o.node.blend.asset.copy) }
+  if (o.placed) return { ops: [], text: shortSceneName(o.scene.file.name), adopt: () => undefined }
+  return { ops: [{ type: 'node.add', args: { node: o.node, position: { x: 80, y: 1200 } } }], text: shortSceneName(o.scene.file.name), adopt: () => adoptOpened(o.node.id, o.node.blend.asset.copy) }
 }
 
 /**

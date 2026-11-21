@@ -198,7 +198,7 @@ class MemStorage { private m = new Map<string, string>(); getItem(k: string) { r
 
 export async function measure(opts: { py: string; quick?: boolean; only?: string }) {
   const dir = mkdtempSync(join(tmpdir(), 'cw-txn-')), copy = join(dir, 'copy.blend')
-  copyFileSync(join(ROOT, 'app', 'e2e', 'assets', 'blend', 'solar-a.blend'), copy)
+  copyFileSync(join(ROOT, 'app', 'e2e', 'assets', 'blend', 'gn-a.blend'), copy)
   const wire = await wireMod.start((k, s) => structureStores[k as StructureSource].set(s as never))
   const side = new Sidecar(opts.py)
   const opened = await side.ask({ type: 'open', path: copy }) as { ok: boolean; error?: string; autoexec?: unknown }
