@@ -4,6 +4,12 @@
 - ASSUMPTION AI-TIME-EFFORT: 7분 이하 --effort medium · 20분 이하 high · 그 위 max(전에는 늘 max). 지시문: 5분이면 QUICK BUILD(다듬기 없음 · 4분 안에 답).
 - ASSUMPTION AI-TIME-LATE: 고쳐 묻기 차례에 1분도 안 남으면 다시 부르지 않고 앞 답을 다시 씀(같은 답 → 반복 멈춤 → 검사 통과한 앞 답이 화면에). 사용자 "퀄리티가 낮더라도".
 
+## 2026-11-21 12:07 — PICK-APPS-01 쓸 프로그램 고르기 · 긴 부름 전 연결 확인 (USER_STATED · 구현 선택은 ASSUMPTION) · 원문: DECISION_REQUESTS 같은 이름 절
+- 시작 카드 '만들게 하기'와 AI 대화 칸에 '쓸 프로그램' 줄: 'Claude가 알아서'(기본 — AUTO-OPEN-01처럼 요청을 보고 Claude가 고름, 부름에 apps를 싣지 않음) · 끄면 Blender·TouchDesigner·Pure Data·Max를 체크. 고른 것은 이 창 동안만 기억(sessionStorage `cw.ai-apps` · 작품 데이터 아님).
+- 고르면: 고른 앱의 MCP 도구만 붙임 · 안 고른 앱은 연결을 묻지도 켜지도(AUTO-OPEN wake) 않음 · Claude에게 '사람이 고른 것 / 뺀 것 — 뺀 곳에는 짓지 말 것'을 알림(desktop/ai-apps.cjs). 바깥 앱을 모두 빼면 앱 안 작품만.
+- 첫 짓기: 장면을 연 뒤, 긴 부름 **전에** 고른 앱이 붙는지 확인(cw:ai-apps-check — Blender 장면 열림·앱 안 Pd·TD/Max 연결, 안 붙은 TD·Max는 그 앱만 깨워 보고 최대 45초) → 안 붙은 게 있으면 짓기 카드에 이름·이유 + '빼고 계속'(붙은 것만으로) / '멈추기'(부르지 않음). 카드의 멈추기도 그대로 통함.
+- ASSUMPTION PICK-APPS-AUTO-NOCHECK: '알아서'일 때는 미리 확인하지 않음(예전 흐름 그대로 — 못 붙은 앱은 Claude에게 '못 씀'으로 알림). ASSUMPTION PICK-APPS-CHAT: 대화는 고르기만 적용하고 미리 확인 질문은 없음(대화 부름은 10분 상한).
+- 줄인 창작 행위: 없음(기본은 그대로 알아서 · 사람이 좁힐 때만 좁아짐).
 ## 2026-11-21 09:20 — LIVE-BUILD-01 짓는 과정이 앱 위에 바로 뜨기 (USER_APPROVED "둘 다" · 구현 선택은 ASSUMPTION) · 원문: DECISION_REQUESTS 같은 이름 절
 - 뜻(구현) ① 3D: 첫 짓기가 연 장면을 AI를 부르기 **전에** 작품에 '장면 노드'로 넣음(실행 취소 한 칸) → 결과 화면 전체에 내장 Blender 장면이 짓는 동안 떠 있고, 4초마다 사이드카에서 다시 읽고 평가해(쉴 때만 · 사본을 다시 열지 않음 — MCP로 고친 장면 보존) 따라 보임. 부름이 실패·멈춤·시간 초과여도 장면은 작품에 남음(예전: 닫음).
 - 뜻(구현) ② 앱 노드: Claude에게 MCP 도구 `app_read_work`·`app_apply_steps({steps})`를 엶(첫 짓기 중에만) — 최종 답과 같은 단계 말·같은 검사(지어낸 id·없는 포트·식 오류 거절 → 이유·고칠 길이 Claude에게), 통과한 한 번 = 실행 취소 한 칸으로 구조 화면·결과 화면에 바로. 카드에 '앱 안: …' 줄이 하나씩.

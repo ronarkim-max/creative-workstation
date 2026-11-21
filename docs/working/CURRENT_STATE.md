@@ -5,6 +5,11 @@
 - 파일: `app/src/app/ai-time-budget.ts`(시간 계획) · `ai-time-pick.tsx`(시작 카드 '짓는 시간') · panels.tsx(부름마다 deepMs) · 데스크톱 `cli-run.cjs` deepNote/effortFor · connections.cjs deepMs 검사.
 - 시험: 단위 3 · 데스크톱 2 · 화면(e2e-fake) 1 + 기존 첫 짓기 시험이 '(최대 5분)'·deepMs 확인. 실기기 미확인(5분 안에 진짜 Claude가 답하는지).
 - Philosophy fit: 결과를 빨리 보는 시험 흐름(사용자 지시) · 깊게 짓기는 45분으로 그대로 고를 수 있음 · 줄인 것: 기본 생각 깊이(5분에 맞춤 — 사용자 "퀄리티가 낮더라도").
+## PICK-APPS-01 — 쓸 프로그램 고르기 · 긴 부름 전 연결 확인 (11-21 낮 · `claude/pick-apps`)
+- 사용자 12:07(원문: DECISION_REQUESTS 같은 이름 절). 파일: `desktop/ai-apps.cjs`(고르기 검사·빠른 확인·Claude 글) · ai-mcp.cjs servers/prepare/noteFor/check · ai-mcp-cli.cjs aiAppsCheck · connections.cjs `apps` · main IPC `cw:ai-apps-check` · 화면 `app/src/app/ai-apps.tsx`(AppsPick·AppsAsk·precheckApps) · 시작 카드·대화 칸·짓기 카드·panels 한 줄.
+- 시험: 데스크톱 6(고른 것만 붙음·안 고른 앱 안 깨움·확인·검사·부름까지 전달) · 단위 4 · 화면 2(Max 안 붙음 → 묻기 → 빼고 계속 / 멈추기 · 알아서면 apps 없음). **실기기 미확인**.
+- 범위 밖: 이번 45분 실패에서 'Max가 정말 안 붙었는지' 원인은 조사하지 않음(PC 기록 ai-last.json 확인 필요).
+- Philosophy fit: 사람이 쓸 매체를 직접 정할 수 있게 넓힘(기본은 Claude가 고름 그대로) · 못 쓰는 앱을 숨기지 않고 긴 기다림 전에 정직하게 알림. 줄인 것 없음.
 ## LIVE-BUILD-01 — 짓는 과정이 앱 위에 바로 뜨기 (11-21 아침 · `claude/live-build`, ui-r5 위)
 - 사용자 09:17 "만드는 도중에 계속 뭔가 조작을 하면은 내 프로그램 위에서 뭔가 생기고" · 09:20 "둘 다 하는 걸로 하자". 결정 절: DECISIONS_CURRENT 같은 이름.
 - 파일: `app/src/app/ai-live-work.ts`(바로 넣기 답·최종 답 확인·지금 판 검사) · `ai-first-scene.ts` placeFirstScene · `blend-client.ts` refresh·idle·nextGen · 데스크톱 `app-work-main.cjs`(cw:app-work-ask/answer) · `ai-mcp.cjs` app_ 도구 · `cli-run.cjs` DEEP_NOTE(조금씩 바로 · 시간 예산) · `connections.cjs` DEEP_SCHEMA(빈 단계 허용).

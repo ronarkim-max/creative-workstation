@@ -12,6 +12,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import './ai-chat.css'
+import { AppsPick } from './ai-apps.tsx'
 
 export type ChatRole = 'me' | 'ai' | 'note'
 export interface ChatMsg { id: number; role: ChatRole; text: string; at: number; pending?: boolean }
@@ -95,6 +96,7 @@ export function ChatBox({ who, compact = false }: { who: string; compact?: boole
     </div>
     {canReview && <div className="ai-chat-review" role="group" aria-label="먼저 보여 드린 변경"><span>바꿀 것이 커서 먼저 보여 드렸어요(변경 검토 칸에 자세히)</span>
       <button onClick={() => aiChat.review()?.apply()}>적용</button><button onClick={() => aiChat.review()?.reject()}>거부</button></div>}
+    {!compact && <AppsPick />}
     <form className="ai-chat-input" onSubmit={(e) => { e.preventDefault(); send() }}>
       <textarea aria-label={`${who}에게 말하기`} rows={compact ? 2 : 3} maxLength={4000} value={text} placeholder={b ? `${who}가 생각하는 중…` : '말하기 — Enter 보내기 · Shift+Enter 줄 바꿈'}
         onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send() } }} />

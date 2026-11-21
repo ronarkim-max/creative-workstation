@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom'
 import type { DocumentStore } from '../model/history.ts'
 import { aiBuild, PHASE_TEXT } from './ai-build-progress.ts'
 import { limitText } from './ai-time-budget.ts'
+import { AppsAsk } from './ai-apps.tsx'
 import type { IntentRow } from '../loop/ai-intent.ts'
 import { intentStatus } from './ai-intent-outside.ts'
 import { AIMcpLine } from './ai-mcp-line.tsx'
@@ -44,6 +45,7 @@ export function AIBuildOverlay({ store }: { store: DocumentStore }) {
       <h2><span className="ai-build-spin" aria-hidden="true" />{s.ai}가 작품을 짓고 있어요</h2>
       <p className="ai-build-step" data-testid="ai-build-step">{s.attempt}번째 시도 · {s.stopping ? '멈추는 중…' : PHASE_TEXT[s.phase]}{s.phase === 'asking' ? `(${limitText()})` : ''} · {secs(now - s.startedAt)}</p>
       <p className="muted">“{s.request.length > 80 ? `${s.request.slice(0, 80)}…` : s.request}”</p>
+      <AppsAsk />
       {scene && <p className="muted" data-testid="ai-build-scene">{scene}</p>}
       {live.length > 0 && <ul className="ai-build-live muted" data-testid="ai-build-live" aria-label="짓는 동안 바로 생긴 것">{live.map((l, i) => <li key={i}>{l}</li>)}</ul>}
       <p className="muted">다 되면 바로 화면에 띄워요. 짓는 동안 생기는 것(3D 장면·앱 노드)은 바로 보이고, 멈추거나 끊겨도 그때까지 들어간 것은 남아요(실행 취소로 되돌림).</p>

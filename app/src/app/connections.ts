@@ -17,7 +17,9 @@ export interface CreativeConnections {
   askLocalAIRoutes?(input: { instruction: string; channels: AIRouteChannel[]; targets: AIRouteTarget[] }): Promise<AIRouteAnswer>
   /** CW-702: 구조 제안 — 답 글(JSON)을 그대로. 검사는 앱(loop/ai-plan.ts)이 한다 */
   /** boundary(CW-701): 이 답을 만든 길의 비용·권한 경계 — 예전 실행본엔 없음 */
-  askLocalAIPlan?(input: { instruction: string; graph: unknown; feedback: string | null; /** CW-707: 사람이 누른 한 번만 구독 CLI로 */ retryWith?: 'cli:claude' | 'cli:codex'; /** AI-DEEP-01: 첫 짓기 — 가장 깊은 생각·긴 시간 */ deep?: true; /** AI-TIME-5MIN-01: 첫 짓기에 줄 시간(ms · 60초~45분) */ deepMs?: number; /** AI-CHAT-01: 대화 — 답 글(reply) + 바꿀 것(없어도 됨) */ chat?: true; /** AI-ATTACH-01: 첨부(앱 관리 폴더의 이름) */ attachments?: { id: string; note?: string }[] }): Promise<{ model: string; content: string; boundary?: import('../loop/ai-run-log.ts').AIBoundary }>
+  /** PICK-APPS-01: 고른 앱이 지금 붙는지(긴 부름 전 빠른 확인 · 안 붙은 TD·Max는 그 앱만 깨움) */
+  aiAppsCheck?(apps?: ('blender' | 'td' | 'pd' | 'max')[]): Promise<{ status: string; apps: Partial<Record<'blender' | 'td' | 'pd' | 'max', { ok: boolean; why: string }>> }>
+  askLocalAIPlan?(input: { instruction: string; graph: unknown; feedback: string | null; /** CW-707: 사람이 누른 한 번만 구독 CLI로 */ retryWith?: 'cli:claude' | 'cli:codex'; /** AI-DEEP-01: 첫 짓기 — 가장 깊은 생각·긴 시간 */ deep?: true; /** AI-TIME-5MIN-01: 첫 짓기에 줄 시간(ms · 60초~45분) */ deepMs?: number; /** AI-CHAT-01: 대화 — 답 글(reply) + 바꿀 것(없어도 됨) */ chat?: true; /** AI-ATTACH-01: 첨부(앱 관리 폴더의 이름) */ attachments?: { id: string; note?: string }[]; /** PICK-APPS-01: 사람이 고른 바깥 앱(없으면 Claude가 알아서) */ apps?: ('blender' | 'td' | 'pd' | 'max')[] }): Promise<{ model: string; content: string; boundary?: import('../loop/ai-run-log.ts').AIBoundary }>
   /** AI-ATTACH-01: 열기 창 → 사본(원본은 읽기만) */
   attachPick?(): Promise<{ status: 'ok' | 'cancel' | 'error'; items: { id: string; name: string; kind: 'image' | 'video' | 'audio' | 'blend' | 'text' | 'project' | 'other'; bytes: number; frames: number; note: string }[]; skipped?: string[] }>
   /** AI-ATTACH-01: 장면 뽑기용으로 사본 읽기(그림·영상·소리만) */
