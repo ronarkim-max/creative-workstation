@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { LaneCurve } from '../model/music-seqtypes.ts'
 import type { CompTimeline, Project } from '../model/types.ts'
-import { lanesOf, movedBeats, moveWorldLanePoints, pasteWorldLanePoints, removeWorldLane, removeWorldLanePoints, setWorldLaneOff, setWorldLanePoint, snapWorldBeat, worldLaneParamAt, worldLaneValueAt, type WorldLane } from '../model/world-lanes.ts'
+import { lanesOf, pdLaneTarget, movedBeats, moveWorldLanePoints, pasteWorldLanePoints, removeWorldLane, removeWorldLanePoints, setWorldLaneOff, setWorldLanePoint, snapWorldBeat, worldLaneParamAt, worldLaneValueAt, type WorldLane } from '../model/world-lanes.ts'
 import { laneClip } from './world-lane-touch.ts'
 
 const LANE_H = 64
@@ -18,7 +18,8 @@ interface Props { lane: WorldLane; project: Project; beat: number; ppb: number; 
 
 export function LaneRow({ lane: l, project, beat, ppb, width, curve, grid, setTimeline, sel, onSel, focused, onNote }: Props) {
   const node = project.composition.nodes[l.node], param = node?.params.find((q) => q.id === l.param)
-  const name = node && param ? `${node.label} · ${param.label}` : `${l.node} · ${l.param}(없는 노드 값 — 쉬는 레인)`
+  const pdT = pdLaneTarget(l), pdTrack = pdT ? project.music?.tracks.find((t) => t.id === pdT.trackId) : undefined
+  const name = node && param ? `${node.label} · ${param.label}` : pdT ? (pdTrack?.pd ? `${/^pd\b/i.test(pdTrack.name) ? '' : 'Pd '}${pdTrack.name} · [r ${pdT.name}]` : `Pd ${pdT.trackId} · [r ${pdT.name}](없는 Pd 트랙 — 쉬는 레인)`) : `${l.node} · ${l.param}(없는 노드 값 — 쉬는 레인)`
   const now = l.off ? null : worldLaneParamAt(l, beat)
   const drag = useRef<{ from: number; x: number; y: number; dBeat: number; dValue: number; moved: boolean } | null>(null)
   const [ghost, setGhost] = useState<{ dBeat: number; dValue: number } | null>(null)

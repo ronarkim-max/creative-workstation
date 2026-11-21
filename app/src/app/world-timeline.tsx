@@ -13,7 +13,7 @@ import type { DocumentStore } from '../model/history.ts'
 import type { LaneCurve } from '../model/music-seqtypes.ts'
 import { defaultTimeline } from '../model/timeline.ts'
 import type { CompTimeline, Project } from '../model/types.ts'
-import { addWorldLane, lanesOf, setWorldLaneCurve, setWorldLanePoint, WORLD_LANE_MAX } from '../model/world-lanes.ts'
+import { addWorldLane, lanesOf, pdLaneNames, pdLaneNode, setWorldLaneCurve, setWorldLanePoint, WORLD_LANE_MAX } from '../model/world-lanes.ts'
 import { LaneRow } from './world-lane-row.tsx'
 import { laneFocus } from './world-lane-touch.ts'
 import { barBeatText, beatsToSeconds, worldClock } from '../loop/world-clock.ts'
@@ -87,9 +87,10 @@ function WorldTimeline({ store, onClose, focus }: { store: DocumentStore; onClos
     if (!r.ok) { setNote(r.error.message); return false }
     setNote(''); return true
   }
-  // 재생 막대가 보이는 곳 밖으로 나가면 따라감(재생 중)
+  // 재생 막대가 보이는 곳 밖으로 나가면 따라감 — 재생 중 + 멈춘 채 자리를 옮겼을 때도(ART-TIDEWELL-01: 키보드로 박 220까지 옮겨도 화면은 1~13마디에 머물러 막대가 안 보였음).
+  //   자리가 바뀔 때만 도므로 사람이 멈춘 채 손으로 스크롤한 것은 덮지 않음
   useEffect(() => {
-    const el = scroll.current; if (!el || !w.playing) return
+    const el = scroll.current; if (!el) return
     const x = w.positionBeats * ppb
     if (x < el.scrollLeft || x > el.scrollLeft + el.clientWidth - HEAD_W - 40) el.scrollLeft = Math.max(0, x - 80)
   }, [w.positionBeats, w.playing, ppb])
@@ -97,13 +98,17 @@ function WorldTimeline({ store, onClose, focus }: { store: DocumentStore; onClos
   const beatAt = (e: ReactPointerEvent<HTMLElement>, snap = 0.25) => { const r = e.currentTarget.getBoundingClientRect(), b = Math.max(0, (e.clientX - r.left) / ppb); return e.shiftKey ? b : Math.round(b / snap) * snap }
   const seeking = useRef(false)
   const params = Object.values(p.composition.nodes).flatMap((n) => n.params.map((q) => ({ key: `${n.id}\u0000${q.id}`, node: n.id, param: q.id, min: q.min, max: q.max, label: `${n.label} · ${q.label}` }))).filter((x) => x.max > x.min)
-  const free = params.filter((x) => !lanes.some((l) => l.node === x.node && l.param === x.param))
+  // ART-TIDEWELL-01 고리 5: 앱 안 Pd 트랙의 [r 이름]도 같은 레인으로(범위 0..1 — 점을 찍기 전에는 Pd 값을 건드리지 않음)
+  const pdParams = (p.music?.tracks ?? []).flatMap((t) => (t.pd ? pdLaneNames(t.pd.patch).map((name) => ({ key: `${pdLaneNode(t.id)}\u0000${name}`, node: pdLaneNode(t.id), param: name, min: 0, max: 1, label: `${/^pd\b/i.test(t.name) ? '' : 'Pd '}${t.name} · [r ${name}]`, pd: true as const })) : []))
+  const free = [...params, ...pdParams].filter((x) => !lanes.some((l) => l.node === x.node && l.param === x.param))
   const addLane = () => {
     const x = free.find((q) => q.key === pick) ?? free[0]; if (!x) return
     if (lanes.length >= WORLD_LANE_MAX) { setNote(`레인은 ${WORLD_LANE_MAX}개까지`); return }
+    const id = `wl-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`
+    // Pd 받는 이름: 지금 값을 앱이 모름 → 점 없이(점을 찍기 전에는 Pd 값을 건드리지 않음)
+    if ('pd' in x) { setTimeline((t) => addWorldLane(t, { id, node: x.node, param: x.param, min: x.min, max: x.max, points: [] }), `타임라인 레인 더하기 · ${x.label}`); setPick(''); return }
     const cur = p.composition.nodes[x.node]!.params.find((q) => q.id === x.param)!.base, v = Math.round(((cur - x.min) / (x.max - x.min)) * 1000) / 1000
     // 처음 점 하나 = 지금 값(레인을 더해도 결과가 갑자기 바뀌지 않게)
-    const id = `wl-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`
     setTimeline((t) => setWorldLanePoint(addWorldLane(t, { id, node: x.node, param: x.param, min: x.min, max: x.max, points: [] }), id, 0, v, 'linear'), `타임라인 레인 더하기 · ${x.label}`)
     setPick('')
   }
