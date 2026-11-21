@@ -65,7 +65,7 @@ export function projectMeshes(meshes: readonly EvaluatedMesh[], w: number, h: nu
   const view = (x: number, y: number, z: number) => { // Blender: z가 위
     const dx = (x - c[0]!) / r, dy = (y - c[1]!) / r, dz = (z - c[2]!) / r
     const rx = dx * Math.cos(yaw) - dy * Math.sin(yaw), ry = dx * Math.sin(yaw) + dy * Math.cos(yaw)
-    const up = dz * Math.cos(pitch) - ry * Math.sin(pitch), depth = dz * Math.sin(pitch) + ry * Math.cos(pitch)
+    const up = dz * Math.cos(pitch) + ry * Math.sin(pitch), depth = -dz * Math.sin(pitch) + ry * Math.cos(pitch) // BLEND-QUALITY-01: 위에서 25° 내려다봄(예전엔 아래에서 올려다봐 밑면이 보였음 — 일반 Blender 보기처럼)
     return [rx, up, depth] as const
   }
   const s = Math.min(w, h) * 0.36, out: ScreenTri[] = []

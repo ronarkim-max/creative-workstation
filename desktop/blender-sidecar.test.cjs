@@ -143,6 +143,12 @@ test('state(MOMENT-01): path 없이 · 절대 경로 .blend만(읽기만) — �
   assert.match(vetRequest({ type: 'invert', gen: g(1) }, ctx, () => true).error, /edits/);
 });
 
+test('BLEND-QUALITY-01 render engine: WORKBENCH·EEVEE·CYCLES(또는 없음)만 — 모르는 엔진은 Blender에 닿지 않음', () => {
+  const ctx = { lastOpen: COPY, written: new Set() }, out = path.resolve('/managed/renders/view-n-1.png');
+  for (const engine of [undefined, 'WORKBENCH', 'EEVEE', 'CYCLES']) assert.equal(vetRequest({ type: 'render', gen: g(1), out, width: 64, height: 64, ...(engine ? { engine } : {}) }, ctx, () => false).error, undefined, String(engine));
+  assert.match(vetRequest({ type: 'render', gen: g(1), out, width: 64, height: 64, engine: 'OCTANE' }, ctx, () => false).error, /engine/);
+});
+
 test('dispose: 기다리던 요청에 답하고 quit 보냄', async () => {
   const w = fakeWorld({ answer: (r) => (r.type === 'ping' ? null : { ok: true, type: 'done' }) });
   const r = w.car.request({ id: 1, gen: g(1), type: 'ping' });

@@ -15,7 +15,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,150}$/;
-const MAX_BLEND_BYTES = 2 * 1024 * 1024 * 1024, MAX_PNG_BYTES = 64 * 1024 * 1024, MAX_ANALYZE_BYTES = 256 * 1024 * 1024;
+const MAX_BLEND_BYTES = 2 * 1024 * 1024 * 1024, MAX_PNG_BYTES = 64 * 1024 * 1024, MAX_ANALYZE_BYTES = 256 * 1024 * 1024, VIEW_KEEP = 4;
 const fail = (req, code, error) => ({ id: req && Number.isInteger(req.id) ? req.id : 0, gen: (req && req.gen) ?? null, ok: false, code, error });
 
 /**
@@ -28,6 +28,15 @@ const fail = (req, code, error) => ({ id: req && Number.isInteger(req.id) ? req.
  */
 function createBlendStore({ dir, fs, pickFile, car, examples = {}, makeAnalysisCar = null, attachedBlend = null }) {
   const renders = path.join(dir, 'renders');
+  // BLEND-QUALITY-01: 결과 화면이 저절로 받는 보기 그림(view-*.png)은 views/에 — 사람이 누른 렌더(renders/)와 섞지 않고, 앱이 만든 보기 그림만 최근 VIEW_KEEP장 남김
+  const views = path.join(dir, 'views');
+  const baseOf = (name) => (typeof name === 'string' && name.startsWith('view-') ? views : renders);
+  const pruneViews = (fresh) => { // 방금 그린 것(fresh)은 늘 남김
+    try {
+      const all = fs.readdirSync(views).filter((n) => n !== fresh && /^view-.+\.png$/.test(n)).map((n) => ({ n, t: fs.statSync(path.join(views, n)).mtimeMs })).sort((a, b) => b.t - a.t);
+      for (const { n } of all.slice(VIEW_KEEP - 1)) fs.unlinkSync(path.join(views, n));
+    } catch { /* 지우기 실패는 다음 차례에 */ }
+  };
   const inside = (base, name, ext) => (typeof name === 'string' && NAME.test(name) && !name.includes('..') && name.toLowerCase().endsWith(ext) ? path.join(base, name) : null);
   const sha256 = (file) => new Promise((resolve, reject) => {
     const h = crypto.createHash('sha256'), s = fs.createReadStream(file);
@@ -72,18 +81,18 @@ function createBlendStore({ dir, fs, pickFile, car, examples = {}, makeAnalysisC
       if (!abs) return fail(req, 'bad-request', `${req.type}: 앱 관리 폴더 안 .blend 이름만 받아요`);
       out = { ...req, path: abs };
     } else if (req.type === 'render') {
-      const abs = inside(renders, req.out, '.png');
+      const base = baseOf(req.out), abs = inside(base, req.out, '.png');
       if (!abs) return fail(req, 'bad-request', 'render: 앱 관리 폴더 안 .png 이름만 받아요');
-      try { fs.mkdirSync(renders, { recursive: true }); } catch (e) { return fail(req, 'bad-request', String(e && e.message || e)); }
+      try { fs.mkdirSync(base, { recursive: true }); } catch (e) { return fail(req, 'bad-request', String(e && e.message || e)); }
       renderName = req.out; out = { ...req, out: abs };
     }
     const reply = await car.request(out);
-    if (renderName && reply && reply.ok && reply.type === 'rendered') return { ...reply, out: renderName };
+    if (renderName && reply && reply.ok && reply.type === 'rendered') { if (baseOf(renderName) === views) pruneViews(renderName); return { ...reply, out: renderName }; }
     return reply;
   }
 
   function renderImage(name) {
-    const abs = inside(renders, name, '.png');
+    const abs = inside(baseOf(name), name, '.png');
     if (!abs) return null;
     try {
       const st = fs.statSync(abs);

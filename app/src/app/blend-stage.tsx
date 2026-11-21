@@ -7,14 +7,17 @@
  *
  * AI-SHOW-BLEND-01(사용자 2026-11-20 23:03 "클로드가 블렌더로 만든 거 안 떠. 결과창에 그냥 그 MOCK만 떠"): 작품에 내장 장면이 있으면
  * 그 장면이 **결과 화면 전체**를 차지한다(전에는 오른쪽 아래 360×240 칸 — 짓기 카드에 가려 MOCK 그림만 보였음). '작게'로 예전 칸으로.
- * 큰 화면 위 띠의 '렌더'로 내장 Blender **실제 렌더**를 한 장 받아 보인다 — 메시 미리보기와 구별해 표시 · 장면이 바뀌면 다시 실제 메시로(늦은 렌더를 보이지 않게).
+ * BLEND-QUALITY-01(11-21): 큰 화면은 장면이 멈추면 저절로 내장 Blender 실제 그림(Solid → GPU면 EEVEE, blend-quality.ts)을 칸의 실제 픽셀 크기로 · '최종 렌더' = Cycles.
+ * 메시 미리보기와 구별해 표시(실제로 그린 엔진 이름) · 장면이 바뀌면 다시 실제 메시로(늦은 그림을 보이지 않게).
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { isBlendNode } from '../model/blend.ts'
 import type { NodeId, Project } from '../model/types.ts'
 import { blendSync, type BlendLive } from './blend-client.ts'
 import { blendTab } from './blend-tab.ts'
-import { cameraFrameRect, meshHash, pickTri, projectCamera, projectMeshes } from './blend-view.ts'
+import { cameraFrameRect, fitOf, meshHash, pickTri, projectCamera, projectMeshes } from './blend-view.ts'
+import { AUTO_LONG, FINAL_LONG, engineLabel, nextAuto, renderSize, type ShotKind, type ShotNow } from './blend-quality.ts'
+import { aiBuild } from './ai-build-progress.ts'
 import './blend-stage.css'
 
 const HUE = [200, 30, 140, 90, 260, 0, 170, 50]
@@ -67,20 +70,42 @@ function Viewport({ nodeId, live, name }: { nodeId: NodeId; live: BlendLive; nam
       g.beginPath(); g.moveTo(...t.pts[0]!); g.lineTo(...t.pts[1]!); g.lineTo(...t.pts[2]!); g.closePath(); g.fill(); g.stroke()
     }
   }, [tris, names, chosen, W, H, big])
-  // 실제 렌더: 사람이 누를 때 한 장(내장 Blender 실행기는 하나 — 저절로 렌더하면 그동안 편집 평가가 줄을 서서 늦어짐 · 전체 검사에서 잡힘)
-  const [shot, setShot] = useState<{ url: string; hash: string; ms: number } | null>(null)
-  const [rendering, setRendering] = useState(false)
-  const renderNow = () => {
-    if (rendering || live.state !== 'ready' || !live.meshes.length) return
-    setRendering(true)
-    const dpr = Math.min(2, window.devicePixelRatio || 1), rw = Math.min(1280, Math.round(W * dpr)), rh = Math.min(720, Math.round(H * dpr)), at = hash
-    void blendSync.render(nodeId, Math.max(64, rw), Math.max(64, rh)).then((url) => { setRendering(false); if (url) { setShot({ url, hash: at, ms: blendSync.live(nodeId)?.render?.ms ?? 0 }); setShowMesh(false) } })
-  }
+  // BLEND-QUALITY-01: 큰 화면은 장면이 멈추면 저절로 내장 Blender 실제 그림(① Solid → ② GPU면 재질 보기)을 칸의 실제 픽셀 크기로.
+  // 실행기는 하나라 편집·평가·다른 렌더가 있을 때·AI 짓기 중에는 쉼(편집이 렌더 뒤에 줄 서지 않게). '최종 렌더' = Cycles(노이즈 제거)·긴 변 3840까지.
+  const [shot, setShot] = useState<(ShotNow & { url: string; ms: number; view: string | null; fallback: string | null }) | null>(null)
+  const [rendering, setRendering] = useState<ShotKind | null>(null)
   const [showMesh, setShowMesh] = useState(false)
+  const gpu = useRef<string | null>(null)
+  const building = useSyncExternalStore(aiBuild.subscribe, () => aiBuild.get().status === 'running', () => false)
+  const dpr = big ? Math.min(3, window.devicePixelRatio || 1) : 1
+  const auto = renderSize(W, H, dpr, AUTO_LONG)
+  const fit = useMemo(() => fitOf(live.meshes), [live.meshes])
+  const take = (kind: ShotKind, size: { width: number; height: number }) => {
+    const at = hash
+    setRendering(kind)
+    const opt = kind === 'final' ? { engine: 'CYCLES' as const, samples: 128 } : kind === 'material' ? { engine: 'EEVEE' as const, samples: 32, keep: false } : { engine: 'WORKBENCH' as const, samples: 8, keep: false }
+    void blendSync.render(nodeId, size.width, size.height, { ...opt, fit }).then(async (r) => {
+      // 큰 그림은 화면에 넣기 전에 풀어 둠(그림을 바꾸는 순간 화면 스레드가 멈추지 않게 — 음악 화면이 같이 돌 때)
+      if (r && typeof Image !== 'undefined') { const im = new Image(); im.src = r.url; try { await im.decode() } catch { /* 못 풀면 그냥 넣음 */ } }
+      setRendering(null)
+      if (!r) return
+      if (kind !== 'final' || r.gpu) gpu.current = r.gpu ?? gpu.current
+      setShot({ url: r.url, ms: r.ms, hash: at, kind, width: size.width, height: size.height, gpu: r.gpu, engine: r.engine, view: r.view, fallback: r.fallback }); setShowMesh(false)
+    })
+  }
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    if (!big || rendering) return
+    const want = nextAuto({ hash, ...auto, shot, gpu: gpu.current, ready: live.state === 'ready' && live.meshes.length > 0, busy: false, building, cameraView: !!cam })
+    if (!want || (shot?.kind === 'final' && shot.hash === hash)) return
+    const t = setTimeout(() => { if (blendSync.busy(nodeId)) setTick((n) => n + 1); else take(want, auto) }, 700)
+    return () => clearTimeout(t)
+  }, [big, rendering, hash, auto.width, auto.height, shot, building, cam, live.state, live.meshes.length, tick]) // eslint-disable-line react-hooks/exhaustive-deps
+  const finalNow = () => { if (!rendering && live.state === 'ready' && live.meshes.length) take('final', renderSize(W, H, dpr, FINAL_LONG)) }
   const renderShown = big && !showMesh && !!shot && shot.hash === hash && !cam
-  // 렌더는 장면의 활성 카메라로 찍힘 → 렌더 위 고르기는 그 카메라 시점의 면으로(ASSUMPTION BLEND-RENDER-PICK: 렌더 해상도 = 칸 크기라 틀이 칸에 맞음 · 활성 카메라가 없으면 고르지 않음)
+  // 렌더는 장면의 활성 카메라로 찍힘(카메라 없는 장면은 앱 고정 시점의 임시 카메라) → 렌더 위 고르기는 그 시점의 면으로(ASSUMPTION BLEND-RENDER-PICK: 렌더 비율 = 칸 비율)
   const active = live.cameras.find((c) => c.active)
-  const renderTris = useMemo(() => (renderShown && active ? projectCamera(live.meshes, active, W, H) : null), [renderShown, active, live.meshes, W, H])
+  const renderTris = useMemo(() => (!renderShown ? null : shot!.view === 'temp' ? tris : active ? projectCamera(live.meshes, active, W, H) : null), [renderShown, shot, active, live.meshes, W, H, tris])
   const click = (e: React.MouseEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect()
     const t = renderShown ? (renderTris ? pickTri(renderTris, (e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height) : null) : pickTri(tris, (e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height)
@@ -92,13 +117,13 @@ function Viewport({ nodeId, live, name }: { nodeId: NodeId; live: BlendLive; nam
   return <section className={`blend-stage${big ? ' big' : ''}`} aria-label={`내장 Blender 장면 · ${file}`} data-blend-node={nodeId} data-blend-state={live.state} data-blend-eval={live.evalSeq} data-blend-mesh-hash={hash} data-blend-stale={live.stale} data-blend-view={cam ? cam.name : 'fixed'} data-blend-frame={frame ? `${frame.x},${frame.y},${frame.w},${frame.h}` : ''} data-blend-size={`${W}x${H}`} data-blend-chosen={chosen ?? ''} data-blend-source={source ?? ''} data-blend-picture={renderShown ? 'render' : 'mesh'}
     onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()}>
     <header className="blend-stage-head"><strong>내장 Blender · {file}</strong><span role="status">{status}</span>
-      {big && <span className="blend-stage-what" data-testid="blend-picture-kind">{renderShown ? `실제 렌더 ${shot!.ms}ms` : rendering ? '실제 메시 · 렌더 중…' : shot && shot.hash !== hash ? '실제 메시(평가) · 렌더는 바뀌기 전 것' : '실제 메시(평가)'}</span>}
-      {big && <button onClick={renderNow} disabled={rendering || live.state !== 'ready'} title="지금 장면을 내장 Blender로 렌더 한 장(활성 카메라)">{rendering ? '렌더 중…' : '렌더'}</button>}
-      {big && shot && shot.hash === hash && !cam && <button aria-pressed={!showMesh} onClick={() => setShowMesh((v) => !v)} title="내장 Blender 렌더 ↔ 실제 평가 메시">{showMesh ? '렌더 보기' : '메시 보기'}</button>}
+      {big && <span className="blend-stage-what" data-testid="blend-picture-kind" data-blend-engine={renderShown ? shot!.engine : ''} data-blend-shot={renderShown ? `${shot!.kind}:${shot!.width}x${shot!.height}` : ''} title={renderShown ? `내장 Blender가 실제로 그린 그림 · ${engineLabel(shot!.engine, shot!.kind)} · ${shot!.width}×${shot!.height} · ${Math.round(shot!.ms)}ms${shot!.fallback ? ` · ${shot!.fallback}` : ''}` : rendering ? '내장 Blender가 그리는 동안은 실제 평가 메시' : shot && shot.hash !== hash ? '장면이 바뀌어 그림을 다시 기다림' : '내장 Blender가 실제로 계산한 메시'}>{renderShown ? `${engineLabel(shot!.engine, shot!.kind)} ${shot!.width}×${shot!.height}${shot!.fallback ? ' · CPU' : ''}` : rendering ? '실제 메시(평가)…' : '실제 메시(평가)'}</span>}
+      {big && <button onClick={finalNow} disabled={!!rendering || live.state !== 'ready'} title="지금 장면을 내장 Blender Cycles로 고화질 한 장(노이즈 제거 · 긴 변 3840까지)">{rendering === 'final' ? '최종 렌더 중…' : '최종 렌더'}</button>}
+      {big && shot && shot.hash === hash && !cam && <button aria-pressed={!showMesh} onClick={() => setShowMesh((v) => !v)} title="내장 Blender 그림 ↔ 실제 평가 메시">{showMesh ? '그림 보기' : '메시 보기'}</button>}
       <button onClick={() => blendStageSize.set(!big)} title={big ? '오른쪽 아래 작은 칸으로(앱 안 그림이 보여요)' : '결과 화면 전체로'}>{big ? '작게' : '크게'}</button></header>
     <div ref={host} className="blend-stage-view">
       <canvas ref={ref} width={W} height={H} onClick={click} role="img" aria-label="내장 Blender가 실제로 계산한 메시 — 물체를 눌러 고르기" data-testid="blend-viewport" style={{ width: big ? '100%' : W, height: big ? '100%' : H }} />
-      {renderShown && <img className="blend-stage-render" src={shot!.url} alt="내장 Blender 실제 렌더 — 물체를 눌러 고르기" data-testid="blend-render" onClick={click} />}
+      {renderShown && <img className="blend-stage-render" decoding="async" src={shot!.url} alt={`내장 Blender 실제 그림(${engineLabel(shot!.engine, shot!.kind)}) — 물체를 눌러 고르기`} data-testid="blend-render" onClick={click} />}
     </div>
     {live.error && <p role="alert" className="blend-stage-error">{live.error}</p>}
     <div className="blend-stage-tools">

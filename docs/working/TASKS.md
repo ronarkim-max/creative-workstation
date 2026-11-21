@@ -27,6 +27,7 @@
 - [ ] 확인에서 안 된 칸 고치기
 
 ## Claude — 지금 (승인 범위)
+- [ ] BLEND-QUALITY-01(11-21 09:22 "일반 블렌더에서 보는 것처럼"): 구현·시험 끝(`claude/blend-quality`) → 합치기·전체 검사 · PC에서 GTX 1660으로 Solid→EEVEE 화질·시간 눈으로 확인
 - [ ] AI-SHOW-BLEND-01·AI-DEEP-01·AI-ATTACH-01(11-20 23:03): 구현·시험(e2e-fake) 끝 → 전체 검사 · P19 설치본 · PC에서 진짜 Claude로 첨부+깊게 짓기 한 번 확인(결과 화면 전체에 Blender) · 남은 한계: AI가 MCP로 장면을 직접 고친 것(blender_execute_code)은 작품 편집 기록에 안 남음(사본에만 — 다시 열면 사라짐)
 - [ ] AI-R4-01 뒤 남은 것(11-18): CW-706 원문 TEST 01~04를 실제 TD·Max·Blender에서(요청표 55 뒤) · PK-12를 실제 앱 화면에서 고른 소리·그림으로 · 군당 3~5회 반복 · #114 고친 판(3f26d57)을 실제 모델로 다시 · 결정 대기: 식 그림의 상태 줄 거절을 AI 설명에 밝힐지 / 60,000자 넘는 작품의 AI 읽기(`evidence/AI-R4-20261118/README.md`)
 - [ ] R0-NOTICE-SWALLOW-01 뒤 전체 `npm run check` 한 번(고친 뒤에는 focused만 돌림) · Codex가 R0-STATE-FEEDBACK-01 판정을 재현 근거로 다시 볼지 결정

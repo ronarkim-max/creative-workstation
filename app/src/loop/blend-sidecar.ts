@@ -21,6 +21,7 @@ export interface GnLink { from: GnSocketRef; to: GnSocketRef }
 export interface GnGroupInterface { name: string; index: number; type: string; dir: 'in' | 'out'; value?: number | number[] | boolean | null; min?: number; max?: number }
 export interface GnGroup { name: string; nodes: GnNode[]; links: GnLink[]; interface: GnGroupInterface[] }
 
+export type RenderEngine = 'WORKBENCH' | 'EEVEE' | 'CYCLES'
 export interface BlendObject { name: string; type: string; modifiers: { name: string; type: string; group?: string; /** BLEND-ALL-01(더하기만) */ on?: boolean; render?: boolean }[]; location: [number, number, number]
   /** BLEND-ALL-01(더하기만 — 옛 답에는 없음): 부모·숨김·재질 칸 · 앱이 더한 기본 도형이면 그 종류 */
   parent?: string | null; hidden?: boolean; hiddenRender?: boolean; materials?: (string | null)[]; added?: string }
@@ -99,7 +100,7 @@ export type SidecarRequest =
   | { id: number; gen: Gen; type: 'read' }
   | { id: number; gen: Gen; type: 'edit'; edits: SidecarEdit[] }
   | { id: number; gen: Gen; type: 'evaluate'; objects?: string[]; measures?: Measure['name'][] }
-  | { id: number; gen: Gen; type: 'render'; out: string; width: number; height: number; samples?: number }
+  | { id: number; gen: Gen; type: 'render'; out: string; width: number; height: number; samples?: number; /** BLEND-QUALITY-01: WORKBENCH(Solid 보기)·EEVEE(재질 보기)·CYCLES(최종) */ engine?: RenderEngine; /** 카메라 없는 장면: 앱 고정 시점(중심·반지름) — 사이드카가 같은 시점의 임시 카메라로 그림 */ fit?: { c: number[]; r: number } }
   | { id: number; gen: Gen; type: 'save'; path: string }
   | { id: number; gen: Gen; type: 'ping' }
   /** MOMENT-01: 장면 상태 전체(path 없음 = 지금 연 장면 · path = 사람이 Blender 창에서 고친 넘김 사본 등 — 읽기만, 연 장면은 그대로) */
@@ -111,7 +112,7 @@ export type SidecarReply =
   | { id: number; gen: Gen; ok: true; type: 'scene'; scene: BlendScene }
   | { id: number; gen: Gen; ok: true; type: 'evaluated'; meshes: EvaluatedMesh[]; measures: Measure[]; ms: number; cameras?: BlendCamera[] }
   | { id: number; gen: Gen; ok: true; type: 'done'; note?: string }
-  | { id: number; gen: Gen; ok: true; type: 'rendered'; out: string; ms: number }
+  | { id: number; gen: Gen; ok: true; type: 'rendered'; out: string; ms: number; /** 실제로 그린 엔진(EEVEE가 안 되면 CYCLES) */ engine?: string; /** 카메라 이름 · 'temp' = 카메라 없는 장면을 앱 고정 시점 임시 카메라로 */ view?: string | null; gpu?: { backend: string; device: string; renderer: string }; fallback?: string }
   | { id: number; gen: Gen; ok: true; type: 'state'; state: SceneState; hash: string }
   | { id: number; gen: Gen; ok: true; type: 'inverted'; inverses: StructEdit[] }
   | { id: number; gen: Gen; ok: false; error: string; code: 'not-found' | 'unsupported' | 'bad-request' | 'blender-error' | 'stale' | 'conflict' }

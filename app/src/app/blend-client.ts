@@ -14,7 +14,7 @@
  * 모든 답에 세대(gen)를 실어 보내고, 지금 세대보다 오래된 답(늦은 평가)은 버린다 — 최신 장면을 덮지 않음.
  * 소리 처리와 무관: 이 모든 일은 메인 스레드의 비동기 약속(await)일 뿐, 소리 처리기(AudioWorklet)는 기다리지 않는다.
  */
-import type { BlendAsset, BlendCamera, BlendScene, EvaluatedMesh, Gen, GnGroupInterface, GnRef, Measure, SceneState, SidecarEdit, SidecarReply, SidecarRequest, TraceBody, TraceReply, TraceRequest } from '../loop/blend-sidecar.ts'
+import type { BlendAsset, BlendCamera, BlendScene, EvaluatedMesh, Gen, GnGroupInterface, GnRef, Measure, RenderEngine, SceneState, SidecarEdit, SidecarReply, SidecarRequest, TraceBody, TraceReply, TraceRequest } from '../loop/blend-sidecar.ts'
 import { isCurrent } from '../loop/blend-sidecar.ts'
 import { BLEND_MEASURES, blendSceneNode, interfaceEdits, isBlendNode, syncPlan, type BlendJournalEntry, type BlendSpec } from '../model/blend.ts'
 import type { GraphNode, NodeId, Project } from '../model/types.ts'
@@ -70,8 +70,11 @@ export interface BlendLive {
   stale: number
   /** 화면이 그린 메시 세대(평가 몇 번째인가) */
   evalSeq: number
-  render: { url: string; ms: number } | null
+  render: RenderShot | null
 }
+
+/** BLEND-QUALITY-01: 내장 Blender가 실제로 그린 그림 한 장 */
+export interface RenderShot { url: string; ms: number; engine: string; view: string | null; width: number; height: number; gpu: string | null; fallback: string | null }
 
 /** 요청 몸(번호·세대는 여기서 붙임) */
 type ReqBody = SidecarRequest extends infer R ? R extends unknown ? Omit<R, 'id' | 'gen'> : never : never
@@ -94,6 +97,8 @@ class NodeSync {
   dirty = false
   /** 늦은 답 뒤 다시 맞추기(연달아 최대 2번 — 끝없이 돌지 않음) */
   renderTicket = 0
+  /** 사이드카에 가 있는 렌더 수(BLEND-QUALITY-01: 저절로 보기는 다른 렌더가 있을 때 쉼 — 사람이 누른 렌더를 끊지 않게) */
+  rendersOut = 0
   retries = 0
   want: { node: GraphNode & { blend: BlendSpec } } | null = null
   emit: () => void
@@ -241,22 +246,29 @@ export const blendSync = {
     const n = p.composition.nodes[nodeId], b = blendBridge(), s = nodes.get(nodeId); if (!b || !s || !isBlendNode(n) || !s.driven.size) return
     s.driven.clear(); s.schedule(n, b)
   },
-  /** 최종 렌더 한 장 — 지금 작품 상태 그대로(사이드카가 앱 관리 폴더에 씀) */
-  async render(nodeId: NodeId, width = 960, height = 540): Promise<string | null> {
+  /**
+   * 렌더 한 장 — 지금 작품 상태 그대로(사이드카가 앱 관리 폴더에 씀). BLEND-QUALITY-01: engine = WORKBENCH(Blender Solid 보기)·EEVEE(재질 보기)·CYCLES(최종 · 노이즈 제거).
+   * 그사이 장면이 바뀌면(편집·다시 켜짐) 답을 버린다.
+   */
+  async render(nodeId: NodeId, width = 960, height = 540, opt: { engine?: RenderEngine; samples?: number; fit?: { c: number[]; r: number } | null; /** false = 결과 화면의 저절로 보기(구조 보기의 '최종 렌더' 칸에 싣지 않음) */ keep?: boolean } = {}): Promise<RenderShot | null> {
     const b = blendBridge(), s = nodes.get(nodeId); if (!b || !s) return null
     if (openOwner !== nodeId || !s.sentCopy || !s.live.scene) return null
     const ticket = ++s.renderTicket, epoch = restarts, copy = s.sentCopy
     const current = () => nodes.get(nodeId) === s && ticket === s.renderTicket && restarts === epoch && copy === s.sentCopy && openOwner === nodeId
     const id = ++reqId, gen = s.gen()
+    s.rendersOut++
     try {
-      const r = await b.blendRequest!({ id, gen, type: 'render', out: `render-${nodeId}-${id}-${Date.now()}.png`, width, height, samples: 16 })
+      const r = await b.blendRequest!({ id, gen, type: 'render', out: `${opt.keep === false ? 'view' : 'render'}-${nodeId}-${id}-${Date.now()}.png`, width, height, samples: opt.samples ?? 16, ...(opt.engine ? { engine: opt.engine } : {}), ...(opt.fit ? { fit: opt.fit } : {}) })
       if (!current() || r.id !== id || r.gen.work !== gen.work || r.gen.seq !== gen.seq || !r.ok || r.type !== 'rendered') return null
       const url = await b.blendRenderImage?.(r.out)
       if (!current() || !url) return null
-      s.set({ render: { url, ms: r.ms } })
-      return url
-    } catch { return null }
+      const shot: RenderShot = { url, ms: r.ms, engine: r.engine ?? opt.engine ?? 'CYCLES', view: r.view ?? null, width, height, gpu: r.gpu?.device ?? null, fallback: r.fallback ?? null }
+      if (opt.keep !== false) s.set({ render: shot })
+      return shot
+    } catch { return null } finally { s.rendersOut-- }
   },
+  /** 사이드카가 이 노드의 맞춤(편집·평가)을 하는 중이거나 기다리는 일이 있나 · 매체가 계속 몰고 있나 — 저절로 렌더는 이때 쉰다(편집이 렌더 뒤에 줄 서지 않게) */
+  busy(nodeId: NodeId): boolean { const s = nodes.get(nodeId); return !!s && (!!s.running || s.dirty || s.driven.size > 0 || s.rendersOut > 0) },
   /**
    * TRACE-01: 원인 추적 요청(물체 구조 · 카메라 고르기 · 꺼 보기). 지금 이 노드의 장면이 사이드카에 열려 있고 맞춤이 끝났을 때만 —
    * 아니면 null(지어내지 않음). 꺼 보기는 사이드카가 **한 요청 안에서** 끄고 재고 되돌린다(작품·편집 기록·Undo 그대로). 장면이 그사이 바뀌면 답을 버린다.

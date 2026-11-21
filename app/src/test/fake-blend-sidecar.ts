@@ -8,7 +8,7 @@
  * 메시: Set Position이 Grid에 이어져 있으면 바닥 사각형 크기 = Grid.Size, 꼭대기 높이 = Offset Z + Spread(사각뿔).
  *       Grid가 끊기면 작은 점 삼각형 하나만(결과가 눈에 띄게 달라짐).
  */
-export interface FakeBlendOptions { evalDelayMs?: number; staleOnce?: boolean; withMissing?: boolean }
+export interface FakeBlendOptions { evalDelayMs?: number; staleOnce?: boolean; withMissing?: boolean; /** BLEND-QUALITY-01: 그린 장치 종류(기본 SOFTWARE) */ gpu?: string }
 
 export function installFakeBlend(opts: FakeBlendOptions = {}) {
   type V = number | number[] | boolean | null
@@ -122,7 +122,10 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
         return { ...base, ok: true, type: 'evaluated', meshes: [m], measures: [{ name: 'vertex-count', object: 'Tree', value: m.positions.length / 3 }, { name: 'bbox-height', object: 'Tree', value: zs.length ? Math.max(...zs) - Math.min(...zs) : 0 }], ms: opts.evalDelayMs ?? 3 }
       }
       if (req.type === 'invert') { const out = []; for (const e of req.edits ?? []) { const r = inverseOf(e as Record<string, unknown>); if (typeof r === 'string') return { ...base, ok: false, error: r, code: 'unsupported' }; out.push(r) } return { ...base, ok: true, type: 'inverted', inverses: out } }
-      if (req.type === 'render') return { ...base, ok: true, type: 'rendered', out: req.out!, ms: 42 }
+      if (req.type === 'render') { // BLEND-QUALITY-01: 실제로 그린 엔진 · 시점 · 그린 장치(가짜 = 소프트웨어 그리기)
+        const e = (req as unknown as { engine?: string }).engine, engine = e === 'WORKBENCH' ? 'BLENDER_WORKBENCH' : e === 'EEVEE' ? 'BLENDER_EEVEE' : 'CYCLES'
+        return { ...base, ok: true, type: 'rendered', out: req.out!, ms: 42, engine, view: 'Camera', ...(engine !== 'CYCLES' ? { gpu: { backend: 'OPENGL', device: opts.gpu ?? 'SOFTWARE', renderer: 'fake' } } : {}) }
+      }
       if (req.type === 'state') {
         const path = (req as unknown as { path?: string }).path
         if (!path) { const x = stateOf(st); return { ...base, ok: true, type: 'state', state: x, hash: hash(x) } }

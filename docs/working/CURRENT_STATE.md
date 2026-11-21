@@ -1,6 +1,14 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## BLEND-QUALITY-01 — 결과 화면의 내장 Blender 화질 (11-21 아침 · `claude/blend-quality`)
+- 사용자 09:22 "그리고 우리 앱에서 뜨는 블렌더가 화질이 너무 낮거든? 화질을 그냥 일반 블렌더에서 보는 것처럼 높이는 것도 빨리 그걸 해봐." 결정 절: DECISIONS_CURRENT 같은 이름.
+- 파일: `app/src/app/blend-quality.ts`(크기·차례 규칙) · blend-stage.tsx(저절로 그림·최종 렌더·엔진 표시) · blend-client.ts(render 엔진·시점·busy) · `integrations/blender_sidecar.py` render(WORKBENCH·EEVEE·CYCLES 노이즈 제거 · EEVEE 실패 → Cycles · 카메라 없으면 임시 카메라) · desktop blend-store(views/ 최근 4장) · blender-sidecar.cjs(엔진 검사).
+- 시험: python 5(진짜 bpy — Solid·EEVEE 또는 정직한 Cycles 대체·Cycles·임시 카메라 후 장면 그대로·앱 시점 맞춤) · node 2 · 단위 6 · 화면 2(e2e-fake: 저절로 Solid 한 번·칸 픽셀 크기 · 최종 Cycles 128 · GPU면 EEVEE 이어 · 창 크기 바뀌면 다시) · 진짜 종단 blend-all-real 통과. 이 클라우드(소프트웨어 GL)에서 EEVEE 320×180 = 16초, Solid 0.85초, Cycles 4샘플 3초.
+- 함께 고침: 앱 고정 시점(메시 미리보기·임시 카메라)이 아래에서 올려다봐 밑면이 보이던 것을 위에서 25° 내려다보게 · 미리보기 그림은 투명 바탕(Blender 뷰포트처럼 어두운 무대 위)·최종 Cycles는 장면 설정 그대로.
+- 남은 것: PC에서 눈으로 화질·EEVEE 시간 확인. 기존 흔들림(이 변경 전 024d763에서도 재현): blend-embed-real #112(음악 '정지' 못 누름 · React #185 — MusicTransport 갱신 폭주, 부하 때)·CHAIN-01 실패, TRACE-01 가끔 고르기 빗나감, ai-first-scene 복구 질문 시험 부하 때 실패.
+- Philosophy fit: 정직한 추출(앱이 꾸민 그림 대신 Blender가 그린 그림 · 엔진 이름 그대로) · 직접 편집 그대로. 줄인 것 없음.
+
 ## AI-CHAT-01 — Claude와 대화하며 작품 만들기 (11-21 아침 · `claude/ui-r5`)
 - 사용자 08:53 "클로드랑 채팅하고 대화하면서 작품 만드는 거" · 답 "그 칸의 기본 메인 설정 자체를 AI랑 채팅 … 결과창에서 띄워가지고". 결정 절: DECISIONS_CURRENT 같은 이름.
 - 파일: `app/src/app/ai-chat.tsx`(대화 상태·지시문·대화 칸·결과 화면 창) · panels.tsx `chatTurn`(구조 제안과 같은 검사·적용 길) · 데스크톱 `chat: true`(CHAT_SCHEMA: reply + steps 0개 허용 · 지시 8000자).
