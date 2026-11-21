@@ -56,6 +56,11 @@ try {
     $rc = $LASTEXITCODE
     if ($rc -ge 8) { throw "integrations 복사 실패(robocopy $rc) — 켜 둔 Max·TouchDesigner를 닫고 다시 해 주세요" }
     Note "integrations 덮어 씀(robocopy $rc)"
+    # NO-SOLARPUNK-01(사용자 11-21 19:09 "데이터에서 지워"): 덮어 복사는 없어진 파일을 남기므로, 뺀 예제는 이름으로 지움(예전 사본 $keep에는 남음 — 되돌리기용)
+    foreach ($gone in @('tree', 'blender-embed\examples\solarpunk-branches.blend')) {
+      $g = Join-Path $oldI $gone
+      if (Test-Path $g) { Remove-Item -Recurse -Force $g -ErrorAction SilentlyContinue; Note "뺀 예제 지움: $gone" }
+    }
   }
   try {
     foreach ($p in $parts) {
