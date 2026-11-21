@@ -78,7 +78,19 @@ describe('ARRANGE-2 answerWork music(app_music)', () => {
     const lf = liveFirstRequest(store, (b) => buildRequest(b, null, undefined, undefined, [], undefined, '베이스'), () => undefined)
     const o = lf.parse(JSON.stringify({ steps: [], summary: '베이스 한 마디' }), store.getCommittedState())
     expect(o.ok).toBe(true); expect(isLiveOutcome(o)).toBe(true)
-    if (o.ok) expect(o.summary).toContain('시퀀서 1번')
+    if (!o.ok) return
+    expect(o.summary).toContain('시퀀서 1번')
+    // 대응표 없이는 고쳐 묻기 · 트랙 id로 적으면 그 트랙이 실제로 낼 음으로 확인(노드 없이도 통과) · 음이 없는 트랙·없는 id는 안 됨
+    expect(lf.observe(o).failures?.map((f) => f.code)).toContain('intent-missing')
+    const tid = store.getSnapshot().document.music!.tracks[0]!.id
+    const withIntent = (by: string, behaves = 'changes') => lf.parse(JSON.stringify({ steps: [], summary: '베이스', intent: [{ part: '베이스', by: [by], behaves }] }), store.getCommittedState())
+    const good = withIntent(tid); expect(good.ok && (lf.observe(good).failures ?? []).filter((f) => f.code.startsWith('intent'))).toEqual([])
+    const once = withIntent(tid, 'periodic'); expect(once.ok && lf.observe(once).failures?.some((f) => f.code === 'intent-unmet')).toBe(true) // 12초 안에 음이 하나뿐(4박 클립 하나) → 되풀이 아님
+    const ghost = withIntent('t-ghost'); expect(ghost.ok && lf.observe(ghost).failures?.some((f) => f.code === 'intent-unmet')).toBe(true)
+    expect(answerWork({ op: 'music', ops: [{ op: 'track', preset: 'kick', as: 'quiet' }] }).ok).toBe(true)
+    expect(answerWork({ op: 'music', ops: [{ op: 'track', preset: 'kick', as: 'k' }, { op: 'clip', track: '$k', start: 0, length: 64, steps: 'x..x..x...x.X...' }] }).ok).toBe(true)
+    const beat = withIntent(`track:${store.getSnapshot().document.music!.tracks[2]!.id}`, 'periodic'); expect(beat.ok && (lf.observe(beat).failures ?? []).filter((f) => f.code.startsWith('intent'))).toEqual([]) // 고르지 않은 리듬도 마디마다 되풀이되면 됨
+    const quiet = withIntent(store.getSnapshot().document.music!.tracks[1]!.id); expect(quiet.ok && lf.observe(quiet).failures?.map((f) => f.text).join()).toContain('음을 하나도 안 내요')
   })
 })
 

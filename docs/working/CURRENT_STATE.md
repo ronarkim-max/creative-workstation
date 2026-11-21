@@ -1,6 +1,15 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## ARRANGE-2 — 편곡의 남은 것(11-21 19:09 사용자 "아직 안된것 일단 구현하고" · `claude/arrange-2`)
+- Claude가 시퀀서를 직접 지음: MCP 도구 `app_music({ops})`(desktop/ai-mcp-app.cjs → app-work-main 'music' → 화면 `ai-live-work.ts` → `loop/ai-music-ops.ts`). ops = bpm · track · pattern · clip(스텝 글/음표) · move(다른 트랙으로도) · resize · remove · loop. 단위 = 박(120 BPM 한 마디 = 2초 = 공통 박자). 한 부름 = music.set 한 번 = 실행 취소 한 칸 · 틀리면 아무것도 안 바뀜. `app_read_work`에 `sequencer`(트랙·클립·진짜 id). 요청 대응표(intent)의 by에 트랙 id를 적으면 그 트랙이 **실제로 낼 음**(같은 계획기)으로 확인(`ai-intent.ts trackSeries`).
+- 사람 쪽: 왼쪽 끝 끌기·Alt+←→ = 앞 자르기(내용은 시간줄에 붙음) · 다른 트랙 줄로 끌기·Alt+↑↓ = 트랙 사이 옮기기(연결 클립은 원래 패턴 사본을 갖고 감 · 락은 빠지고 알림 · 받는 트랙이 편곡 전이면 그 되풀이를 연결 클립으로 남김) · Ctrl/Shift+누르기·Ctrl+A = 여러 클립(같이 옮기기·지우기).
+- 오토메이션: CV 레인 '편곡 길이'(lane.span 'arr') = 시간줄에 한 번 놓임(되풀이 없음 · 마지막 값 유지 · 64마디 한계 없음). 옛 레인은 값 그대로.
+- 고친 것: 한 묶음에 music.set이 두 번이면 `timeline.ts`가 immer current()에서 던지던 것(isDraft 확인).
+- 시험: 단위 `music-arrange2.test.ts` 8(앞 자르기 실시간 = WAV 표본 차 0 포함) · `ai-live-work.test.ts` +2 · desktop `app-work-main.test.cjs`(app_music 다리) · e2e `music-arrange.spec.ts` ARRANGE-2(끌기·글쇠·레인) · `ai-live-build.spec.ts` ARRANGE-2(e2e-fake: 화면의 진짜 듣기·편집 함수·명령, 모델 답과 데스크톱 다리는 가짜).
+- 안 한 것(정직): 진짜 Claude가 app_music을 쓰는 PC 확인 · 여러 클립을 다른 트랙으로 같이 옮기기 · 여러 클립 복제 · 클립 이름 바꾸기 화면 · 편곡 길이 레인의 확대 보기(64마디 폭으로 줄여 그림) · JSON `blender` 단계가 있는 첫 짓기는 예제 음악으로 music.set을 해 app_music으로 지은 것을 덮음(ai-xbuild-run.ts — 병렬 짓기의 앱 부름에는 blender 단계가 없어 해당 없음 · 솔라펑크 제거 가지가 다루는 자리).
+- Philosophy fit: AI와 사람이 같은 편곡 상태·같은 편집 함수·같은 Undo(공통 상태) · 사람이 AI가 놓은 클립을 그대로 직접 고침 · 줄인 것 없음.
+
 ## GN-NODES-01 — 내장 Blender 구조 편집을 노드 그래프로 (11-21 15:26 · `claude/gn-nodes`)
 - 파일: `app/src/loop/blend-graph.ts`(모양 계산 · 시험 7) · `app/src/app/blend-node-graph.tsx`·`.css`(GnGraph·SceneGraph) · blend-gn-editor.tsx · blend-struct-panel.tsx · blend-tab.ts · 사이드카 read가 노드 절대 자리(at)·Frame 소속을 줌(python 시험 1).
 - 시험: 단위 7 · python(진짜 bpy) test_read_gives_node_graph_shape · e2e(가짜 사이드카) `blend-gn-graph.spec.ts`(상자·소켓·선 · 노드 안 값/끄기 → 메시 바뀜 · × 끊기 · 끌어 잇기 · Undo · 장면 그래프 → 그룹 열기) · 진짜 Blender `blend-all-real` 통과.

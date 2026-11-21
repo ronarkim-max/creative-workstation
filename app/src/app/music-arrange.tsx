@@ -71,7 +71,7 @@ export function ArrangeView({ api, onSeek }: { api: MusicApi; onSeek: (tick: num
     trim: (t: MusicTrack, c: ArrClip, start: number) => { if (start !== c.start) apply((m) => trimClipLeft(m, t.id, c.id, start, newMusicId), `클립 앞 자르기 · ${t.name} → ${barBeat(start)}`) },
     toTrack: (t: MusicTrack, c: ArrClip, to: MusicTrack, start: number) => {
       let note = ''
-      if (apply((m) => { const r = moveClipToTrackReport(m, t.id, c.id, to.id, start, newMusicId); note = [r.locksDropped ? `락 ${r.locksDropped}개는 뺐어요(그 트랙의 모듈 값이라)` : '', r.startedArrange ? `${to.name}의 편곡을 시작했어요` : ''].filter(Boolean).join(' · '); return r.music }, `클립 옮기기 · ${t.name} → ${to.name} ${barBeat(start)}`)) { arrangeView.select({ track: to.id, clip: c.id }); if (note) api.notify(note) }
+      if (apply((m) => { const r = moveClipToTrackReport(m, t.id, c.id, to.id, start, newMusicId); note = [r.locksDropped ? `락 ${r.locksDropped}개는 뺐어요(그 트랙의 모듈 값이라)` : '', r.startedArrange ? `${to.name}의 편곡을 시작했어요` : ''].filter(Boolean).join(' · '); return r.music }, `클립 옮기기 · ${t.name} → ${to.name} ${barBeat(start)}`)) { arrangeView.select({ track: to.id, clip: c.id }); if (note) api.notify(note); requestAnimationFrame(() => scroller.current?.querySelector<HTMLElement>(`[data-arr-clip="${CSS.escape(c.id)}"]`)?.focus()) } // 줄이 바뀌면 단추가 새로 생김 — 초점을 따라 옮김(다음 글쇠가 이 클립에)
     },
     moveMany: (delta: number) => { const list = selectedClips(view); apply((m) => moveClips(m, list, delta, newMusicId), `클립 ${list.length}개 옮기기`) },
     removeMany: () => { const list = selectedClips(view); if (apply((m) => removeClips(m, list), `클립 ${list.length}개 지우기`)) arrangeView.select(null) },

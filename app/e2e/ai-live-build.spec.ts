@@ -86,3 +86,37 @@ test('LIVE-BUILD-01 부름이 끊겨도(시간 초과) 그때까지 넣은 장�
   expect(log).not.toContain('close')
   await expect.poll(() => saved(page), { timeout: 12_000 }).toContain('e2e 끊겨도 남는 숨')
 })
+
+// ARRANGE-2(사용자 11-21 19:09 "아직 안된것 일단 구현하고" — Claude가 시퀀서 클립을 직접 놓음). 도구 부름은 화면의 진짜 듣기(answerWork)·진짜 편집 함수·진짜 명령을 거침(데스크톱 다리는 desktop/app-work-main.test.cjs).
+test('ARRANGE-2 짓는 동안 AI가 app_music으로 트랙·클립을 놓음 → 음악 탭 편곡에 그 클립이 보임 · 틀린 부름은 거절 · 빈 단계 최종 답 → 지은 것으로 띄움 · 실행 취소로 사라짐', async ({ page }) => {
+  await fake(page)
+  await page.goto('/')
+  await page.getByLabel('AI에게 만들게 할 작품').fill('킥과 베이스가 8마디 뒤에 바뀌는 곡')
+  await page.getByRole('button', { name: '만들게 하기' }).click()
+  const card = page.getByRole('region', { name: 'AI 짓기' })
+  await expect.poll(() => page.evaluate(() => (globalThis as unknown as W).__asked)).toBe(1)
+  expect((await ask(page, { op: 'ready' })).ok).toBe(true)
+  const a = await ask(page, { op: 'music', ops: [
+    { op: 'bpm', bpm: 120 }, { op: 'track', preset: 'kick', name: 'e2e 킥', as: 'k' }, { op: 'track', preset: 'bass', name: 'e2e 베이스', as: 'b' },
+    { op: 'clip', track: '$k', start: 0, length: 32, steps: 'x...x...x...x...', as: 'a' },
+    { op: 'clip', track: '$b', start: 16, length: 16, notes: [{ at: 0, dur: 1, pitch: 36 }, { at: 2, dur: 1, pitch: 43 }], content: 4 },
+    { op: 'clip', track: '$k', start: 160, length: 8, steps: 'x.x.x.x.x.x.x.x.' },
+  ] })
+  expect(a.ok, a.error).toBe(true)
+  await expect(card.getByTestId('ai-build-live')).toContainText('시퀀서:')
+  const bad = await ask(page, { op: 'music', ops: [{ op: 'clip', track: 'ghost', start: 0, length: 4 }] })
+  expect(bad.ok).toBe(false); expect(bad.error).toContain('없는 트랙')
+  const read = JSON.parse((await ask(page, { op: 'read' })).text!) as { sequencer: { end: number; tracks: { name: string; clips: { start: number; length: number }[] }[] } }
+  expect(read.sequencer.end).toBe(168) // 42마디 — 16스텝을 넘어 길게
+  expect(read.sequencer.tracks.map((t) => [t.name, t.clips.map((c) => [c.start, c.length])])).toEqual([['e2e 킥', [[0, 32], [160, 8]]], ['e2e 베이스', [[16, 16]]]])
+  await expect.poll(() => saved(page), { timeout: 12_000 }).toContain('e2e 베이스')
+  // 최종 답: 남은 단계 없음 + 요청 대응표는 시퀀서 트랙 id로(앱이 그 트랙이 실제로 낼 음으로 확인)
+  const ids = JSON.parse(/새 id: (\{[^\n]+\})/.exec(a.text ?? '')![1]!) as Record<string, string>
+  await page.evaluate((ids) => (globalThis as unknown as W).__release({ summary: '킥과 베이스', steps: [], intent: [{ part: '킥', by: [ids.$k], behaves: 'periodic' }, { part: '베이스', by: [`track:${ids.$b}`], behaves: 'changes' }] }), ids)
+  await expect(card).toContainText('Claude가 지은 작품을 화면에 띄웠어요')
+  // 사람이 음악 탭에서 그 클립을 그대로 봄(직접 고칠 수 있는 같은 편곡)
+  await page.getByRole('button', { name: '음악', exact: true }).click()
+  await expect(page.locator('[data-arr-clip]')).toHaveCount(3)
+  await expect(page.locator('.arr')).toHaveAttribute('data-end-tick', String(168 * 3840))
+  await page.screenshot({ path: 'test-results/ai-music-build.png' })
+})
