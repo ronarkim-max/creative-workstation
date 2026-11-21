@@ -8,6 +8,13 @@
 - 진짜 Blender 12노드 장면에서 본 것: 끊기 ×가 선 가운데에 있으면 다른 노드 상자에 가려 못 누름 → 들어가는 소켓 바로 앞 + 노드보다 위 층으로 고침.
 - 남은 것(정직): `blend-embed-real` #112는 GN 편집 구간은 지나가지만 끝에서 이 VM의 기존 불안정(화면 스레드 멈춤 13초 · 페이지 오류 — 이 가지의 바탕 커밋에서도 실패하던 시험)으로 실패 · TRACE-01 고르기 실패도 기존. 재질 노드 그래프 없음. PC에서 눈으로 확인 안 함.
 - Philosophy fit: 실제 생성 구조(노드·소켓·연결)를 그 모양대로 보고 그 자리에서 직접 고침(직접 편집 자유·정직한 추출 넓힘) · 줄인 것 없음(목록의 기능은 모두 노드 안으로, 키보드 길 유지).
+## WORLD-TIME-01 — 월드 타임라인 (11-21 15:27 · `claude/world-time` · ui-r5 합침 포함)
+- 파일: `app/src/loop/world-clock.ts`(시계) · `app/src/app/world-clock-run.ts`(운전대 = 음악 재생기 · 따라가기 · 편곡 잇기) · `world-timeline.tsx/.css`(칸) · `model/world-lanes.ts`(값 레인) · 데스크톱 `blender-sidecar.cjs`(frame) · `connections-seq.cjs`(/cw/world/… 허용) · `integrations/blender_sidecar.py`(frame) · `touchdesigner_setup.py`(world_* 채널).
+- 시험: 단위(world-clock · world-clock-run 7 · world-lanes) · 데스크톱 2 · Python(진짜 bpy frame_set 5 · TD 받기 1) · 화면 e2e 4(재생 막대 · 값 레인·실행 취소·저장 · 가짜 사이드카 프레임 · 편곡과 같은 시계) — 스크린샷 직접 봄. typecheck·lint 통과. 전체 단위 2472 중 2개(music-examples · music-rt-safety)는 5초 시간 초과(기계 부하 — 이 변경과 무관한 파일).
+- 화면 시험으로 안 한 것(단위·가짜 다리로만): TouchDesigner·Max·Pd로 가는 값. 실기기 미확인(USER_ACTION_QUEUE 76).
+- 안 된 것: 값 레인을 노드 위에 "타임라인이 움직임"으로 표시(인스펙터 한 줄만) · 편곡 구간과 타임라인 구간을 한 저장 자리로 합치기(위 ASSUMPTION) · 반복 넘김의 샘플 단위 이음매(타임라인 구간일 때) · 결과 화면 계산 시계를 월드 시간에 묶기.
+- Philosophy fit: 시간축에서 값을 직접 그려 고치는 행위가 새로 생김(점마다 실행 취소) · 모든 프로그램이 한 시간을 따름(매체 동등) · 보냄/받음을 구분해 정직하게 · 줄인 것 없음.
+
 ## ARRANGE-01 — 편곡(에이블톤식 클립 시간줄 · 길이 제한 없음) (11-21 15:27 · `claude/arrange`)
 - 파일: 모델 `app/src/model/music-arrange.ts`·`music-arr-check.ts` · 계획 `loop/music-plan-arr.ts`(+ music-plan·player·render·transport) · 화면 `app/music-arrange.tsx`·`arrange-view-state.ts`·`music-arrange.css` · 음악 편집기에 렌즈(고른 클립 내용을 아래 그리드가 고침) · `loop/blend-link.ts`(박 봉우리가 클립 안 위치로).
 - 시험: 단위 `loop/music-arrange.test.ts` 12(옛 작품 그대로 · 클립 편집 · 40번째 마디 재생 · 범위 그리기 · 되풀이 구간 · 저장/다시 열기/실행 취소 · 시퀀서 출력·3D 잇기) · 화면 `e2e/music-arrange.spec.ts` 2(편집 전부 · 39번째 마디에서 재생해 40번째 마디 클립이 실제로 울림 · 자르기 · 구간). 기존 음악 화면 시험(music·music-seq·music-seq-design·health·rack·sample·blend-link)은 고치지 않고 통과(실시간 2개는 다른 작업과 같이 돌 때 한 번 떨어졌고 단독으로는 통과).

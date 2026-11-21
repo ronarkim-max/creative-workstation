@@ -113,6 +113,10 @@ describe('WORLD-TIME-01 월드 시계 실행기', () => {
     expect(worldClock.get()).toMatchObject({ playing: true, positionBeats: 20 }); expect(arrangePos.get()).toBe(12 * 3840) // 재생 중에는 시작 자리를 건드리지 않음
     musicTransport.stop() // 시퀀서 화면의 정지 단추와 같은 길
     expect(worldClock.get()).toMatchObject({ playing: false, positionBeats: 12 }); expect(arrangePos.get()).toBe(12 * 3840)
+    // 타임라인의 멈추기(월드 시계)는 그 자리에 머묾 → 시작 자리도 그 자리(이어서 재생)
+    worldClock.play(); await Promise.resolve(); vi.advanceTimersByTime(40)
+    worldClock.stop()
+    expect(worldClock.get()).toMatchObject({ playing: false, positionBeats: 20 }); expect(arrangePos.get()).toBe(20 * 3840)
     arrangePos.set(0)
   })
   it('편곡의 되풀이 구간(music.loop · 틱)이 월드 타임라인에 그대로 보이고, 넘기기는 재생기가 함(월드 시계가 다시 켜지 않음) · timeline.loop가 있으면 그것이 먼저', async () => {

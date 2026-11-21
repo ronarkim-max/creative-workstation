@@ -108,13 +108,14 @@ function WorldTimeline({ store, onClose }: { store: DocumentStore; onClose: () =
 
   const bars = Array.from({ length: Math.ceil(totalBeats / bpb) }, (_, i) => i)
   const barEvery = ppb * bpb < 36 ? Math.ceil(36 / (ppb * bpb)) : 1
-  return <section className="world-timeline" role="region" aria-label="월드 타임라인" data-playing={w.playing} data-beat={w.positionBeats.toFixed(3)} data-seconds={w.positionSeconds.toFixed(3)} data-lanes={lanes.length}>
+  return <section className="world-timeline" role="region" aria-label="월드 타임라인" data-playing={w.playing} data-beat={w.positionBeats.toFixed(3)} data-seconds={w.positionSeconds.toFixed(3)} data-lanes={lanes.length} data-loop={w.loop ? `${w.loop.startBeat}:${w.loop.lengthBeats}` : ''}>
     <header className="wt-bar">
       <strong>월드 타임라인</strong>
       <button className="primary" onClick={() => { if (!w.playing) setNote(''); worldClock.toggle() }} aria-label={w.playing ? '타임라인 멈추기' : '타임라인 재생'} title="시퀀서·값 레인·다른 프로그램이 같이 가요(소리 시계가 주인)">{w.playing ? '■ 멈추기' : '▶ 재생'}</button>
       <button onClick={() => worldClock.seek(0)} title="처음(1.1)으로">⏮ 처음</button>
       <output className="wt-pos" aria-live="off" data-testid="world-pos">{barBeatText(w.positionBeats, bpb)} · {fmtSec(w.positionSeconds)} · {Math.round(w.bpm * 100) / 100} BPM</output>
       <label className="wt-loop"><input type="checkbox" checked={loopOn} onChange={(e) => setLoop(e.target.checked)} /> 반복</label>
+      {!tl?.loop && w.loop && <span className="muted" data-testid="world-arr-loop" title="음악 탭 편곡의 되풀이 구간 — 재생기가 그 구간을 돌아요(여기서 '반복'을 켜면 타임라인 구간이 먼저)">편곡 구간 {barBeatText(w.loop.startBeat, bpb)}–{barBeatText(w.loop.startBeat + w.loop.lengthBeats, bpb)}</span>}
       {tl?.loop && <>
         <label>마디 <input type="number" aria-label="반복 시작 마디" min={1} max={9999} value={Math.round(tl.loop.startBeat / tl.beatsPerBar) + 1} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1) setLoop(true, v) }} /></label>
         <label>길이 <input type="number" aria-label="반복 길이(마디)" min={1} max={999} value={Math.max(1, Math.round(tl.loop.lengthBeats / tl.beatsPerBar))} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1) setLoop(true, undefined, v) }} /></label>

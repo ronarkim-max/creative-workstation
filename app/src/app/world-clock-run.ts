@@ -35,6 +35,7 @@ class WorldRun {
   private timer: ReturnType<typeof setInterval> | null = null
   private startBeat = 0
   private playerLoops = false
+  private worldStop = false
   private view: FollowView = INITIAL
   private subs = new Set<() => void>()
   private lastOsc = 0; private lastBlender = 0; private lastSent = ''; private blenderBusy = false; private lastBlenderSec = -1
@@ -64,7 +65,7 @@ class WorldRun {
         this.startBeat = from
         await musicTransport.play(blendLinkRun.perform(playMusicOf(p)), Math.round(from * TICKS_PER_BEAT))
       },
-      stop: () => musicTransport.stop(),
+      stop: () => { this.worldStop = true; try { musicTransport.stop() } finally { this.worldStop = false } },
     })
     // 시퀀서 화면에서 직접 재생을 시작하면 그 시작 자리를 모름 → 재생기가 켜지는 순간의 자리(0 이상)를 그대로 읽음
     let rolling = false
@@ -72,8 +73,12 @@ class WorldRun {
       const on = musicTransport.state === 'playing' || musicTransport.state === 'starting'
       if (!on) this.startBeat = 0
       worldClock.pulse()
-      // ASSUMPTION WORLD-STOP-MARKER(에이블톤식): 멈추면 재생 선은 편곡의 시작 자리(arrangePos)로 돌아감 — 다시 재생하면 같은 자리부터(시퀀서의 예전 동작 그대로)
-      if (rolling && !on) { const b = arrangePos.get() / TICKS_PER_BEAT; if (Math.abs(worldClock.get().positionBeats - b) > 1e-6) worldClock.seek(b) }
+      // ASSUMPTION WORLD-STOP-MARKER: 시퀀서 화면의 정지 = 재생 선이 편곡의 시작 자리(arrangePos)로 돌아감(다시 재생하면 같은 자리부터 — 시퀀서의 예전 동작 그대로).
+      //   타임라인의 멈추기(월드 시계) = 그 자리에 머묾 → 시작 자리도 그 자리로(이어서 재생).
+      if (rolling && !on) {
+        if (this.worldStop) arrangePos.set(Math.round(worldClock.get().positionBeats * TICKS_PER_BEAT))
+        else { const b = arrangePos.get() / TICKS_PER_BEAT; if (Math.abs(worldClock.get().positionBeats - b) > 1e-6) worldClock.seek(b) }
+      }
       rolling = on
     })
     // ARRANGE-01 ↔ 월드 시계(계약 1·2): 편곡의 재생 시작 자리(arrangePos · 틱)와 월드 시계의 잡아 둔 자리는 같은 수 — 멈춰 있을 때 어느 쪽에서 옮겨도 같이 감

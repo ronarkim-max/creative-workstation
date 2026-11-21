@@ -6,6 +6,15 @@
 - ASSUMPTION GN-LAYOUT: 자리는 Blender 노드 자리에서(우리 상자가 더 커서 1.3배로 벌리고 겹치면 아래로만 밂). 이 화면에서 끌어 옮긴 자리는 파일에 쓰지 않음('Blender 자리로' 단추 — 정직하게 표시).
 - ASSUMPTION GN-KEYS: 끌기의 키보드 대안('키보드로 잇기' 고르기 두 개 + 잇기)은 남김. 물체가 60개를 넘으면 장면 그래프는 고른 것 + 앞에서부터만(안 그린 수를 적음).
 - 하지 않은 것: 재질 노드 트리 그래프(읽기 전용도 아직 없음) · 노드 자리를 Blender 파일에 저장.
+## 2026-11-21 15:27 — WORLD-TIME-01 월드 타임라인 (USER_STATED · 구현 선택은 ASSUMPTION) · 원문: DECISION_REQUESTS 같은 이름 절
+- 시계는 하나: 음악 재생기의 소리 시계(ASSUMPTION WORLD-AUDIO-MASTER) — `loop/world-clock.ts`가 읽기만 함(박·초·템포·재생 중·반복). 편곡(ARRANGE-01)의 시작 자리(arrangePos)와 같은 수(틱 = 박 × 3840).
+- 따라가는 프로그램: 앱 안 Blender 장면 프레임 = 시작 프레임 + 초 × fps(사이드카 `frame`) · TouchDesigner /cw_probe world_seconds·world_beat·world_bpm·world_playing(OSC /cw/world/…) · Max `/cw/world/…` · Pure Data(앱 안) `[r cw_time] [r cw_beat] [r cw_bpm] [r cw_play]`. TD·Max는 UDP라 '보냄'까지만 말함(받았는지 모름).
+- 타임라인 칸(Alt+5 · 위 막대 '타임라인'): 눈금자(마디.박 + 초) · 재생/멈추기/옮기기/처음 · 반복 · 값 레인(노드 값마다 점 — hold/linear/smooth · `project.timeline.lanes` · 편집마다 실행 취소 한 칸 · 결과 계산이 그 박의 값을 씀).
+- ASSUMPTION WORLD-STOP-MARKER: 타임라인의 멈추기 = 그 자리에 머묾(이어서 재생) · 시퀀서 화면의 정지 = 편곡 시작 자리로 돌아감(시퀀서의 예전 동작 그대로).
+- ASSUMPTION WORLD-LOOP-ARR: 반복 구간은 `timeline.loop`가 먼저, 없으면 편곡의 `music.loop`를 그대로 보임(그때는 재생기가 샘플 단위로 넘김). 계약의 "편곡 구간을 timeline.loop에"는 하지 않음 — 편곡 구간(틱 · 재생기가 넘김)과 타임라인 구간(박 · 다시 켜서 넘김 = ASSUMPTION WORLD-LOOP-GAP, 아주 짧게 끊길 수 있음)이 다른 방식이라 하나로 합치면 편곡의 이음매 없는 되풀이를 잃음.
+- ASSUMPTION WORLD-RESULT-CLOCK: 결과 화면의 계산 시계(쉬지 않고 흐르는 초)는 그대로 — 월드 타임라인이 움직이는 것은 시퀀서·값 레인·다른 프로그램.
+- AI에게: 짓기 규칙 한 줄(loop/ai-xbuild.ts)로 위 이름들을 알림 — 지은 작품이 월드 시간에 맞추게.
+
 ## 2026-11-21 15:27 — ARRANGE-01 시퀀서를 편곡(클립 · 길이 제한 없음)으로 (USER_STATED · 구현 선택은 ASSUMPTION) · 원문: DECISION_REQUESTS WORLD-TIME-01 절(같은 말)
 - 사용자: "시퀀서는 16비트 시퀀서가 아니라 진짜 에이블톤 같은 시퀀서로 무한히 길게 할 수 있는 그런 식으로 만들자" · 월드 타임라인과 연동(계약: 편곡 위치 = 재생기 틱 = 박 × 3840 — 시계는 하나).
 - 모델: 트랙이 클립(start·length 틱 · 클립 안 되풀이 · from)을 끝없는 시간줄에 놓음(track.arr). 클립 내용 = 스텝 패턴 | MIDI 음표 | 없음(트랙 기본 패턴을 같이 쓰는 '연결 클립'). 곡 길이 없음 — 끝 = 마지막 클립의 끝. music.loop = 되풀이 구간.
