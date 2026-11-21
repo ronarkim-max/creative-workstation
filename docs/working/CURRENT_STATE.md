@@ -1,6 +1,13 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## KEEP-BUILT-01 · FIRST-SCENE-EMPTY-01 · PICK-APPS-OFF-01 (11-21 14:3x · `claude/ui-r5`) — P22 업데이트 대상
+- 원인(PC P21 기록): 5분 부름이 298초에 끊김 · 그 전에 app_apply_steps 2번 성공했는데 최종 답이 없다고 카드가 '실패' · 첫 장면이 solarpunk 예제 · 뺀 Max가 '못 씀'으로 보임.
+- 고침: 지은 것이 있으면 결과로 띄움(firstBuildEnd) · 첫 장면 = 빈 장면(empty.blend) · 뺀 앱은 어디에도 안 보임(describeXBuild off · mcpLine · 카드 줄) · 5분 지시문 "첫 1분 안에 Result까지 닿는 사슬".
+- 시험: 단위 2424/2424(새 3: 시간 초과에도 지은 것 → 결과·실행 취소 / 못 지었으면 실패 / 뺀 앱 안 보임) · 데스크톱 cli-run·local-models·ai-apps·ai-mcp 통과 · 관련 e2e 19/19(ai-first-scene는 빈 장면 {example:'empty'}를 확인). 전체 검사는 아직(업데이트 직전 한 번).
+- **PC 미확인** — P22를 설치하고 진짜 Claude로 5분 짓기를 해 봐야 함(USER_ACTION_QUEUE 74).
+- Philosophy fit: 지은 것을 잃지 않음(원본·되돌리기) · 결과 화면에 Claude가 지은 것만(정직) · 사람이 고른 매체만 씀(직접 결정) · 줄인 것: 5분에 맞춘 품질(사용자 "퀄리티가 낮더라도").
+
 ## P21 전체 검사 (11-21 13:xx · 0068176 이후 합침 끝)
 - 단위 2421/2421 통과 · e2e 318 통과 / 6 실패. 실패 6개(artwork PD-06·PD-09 · js-box-dispose · js-box-wav · loop-quality Q-23 · trajectory-mount)는 **오늘 다시 켜진 이 클라우드 VM(CPU 2개)에서 이전에 전체 검사를 통과한 d6d0849에서도 똑같이 실패** — 이번 변경 때문이 아님(같은 시험을 옛 커밋에서 단독으로 돌려 확인 · Q-23은 시작 직후 60바퀴 중 6바퀴가 50ms 넘음).
 - 기준은 낮추지 않음 — 이 VM에서 못 통과한 사실을 그대로 적음. 다른(빠른) 기계에서 다시 돌려야 함.

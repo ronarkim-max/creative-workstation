@@ -1,4 +1,11 @@
 # 최신 결정 요약 (옛 연구 가설과 구별)
+## 2026-11-21 14:36 — KEEP-BUILT-01 · FIRST-SCENE-EMPTY-01 · PICK-APPS-OFF-01 (USER_STATED · 구현 선택은 ASSUMPTION) · 원문: DECISION_REQUESTS 같은 이름 절
+- KEEP-BUILT-01: 첫 짓기가 시간 초과·오류로 최종 답 없이 끝나도, 짓는 동안 실제로 지은 것(앱 안 노드 = app_apply_steps · Blender MCP로 고친 장면 · 바깥 앱 쓰기)이 있으면 '실패'가 아니라 결과로 띄움(카드: "시간이 다 된 때까지 지은 것: …" + 문제 줄에 이유). 아무것도 못 지었을 때만 실패. 실행 취소 한 번 = 빈 작품 그대로. (`ai-first-build.ts` firstBuildEnd · `ai-live-work.ts` 끝난 뒤에도 지은 수를 기억)
+- FIRST-SCENE-EMPTY-01: 첫 짓기의 3D는 늘 빈 장면(카메라·빛만, 배포본 `integrations/blender-embed/examples/empty.blend`의 사본)에서 시작 — solarpunk 예제도, 전에 열려 있던 장면도 다시 쓰지 않음(사람이 붙인 .blend만 예외). AI에게 주는 Blender 설명도 '빈 장면에서 직접 지음'으로.
+- PICK-APPS-OFF-01: 사람이 뺀 앱은 AI에게 주는 앱 목록·꼭 넣을 앱·카드의 앱 줄·MCP 줄 어디에도 안 나옴('연결 안 됨'으로 보이지 않음) · AI에게는 "그 앱은 짓지도 말하지도 말 것"만.
+- ASSUMPTION QUICK-FIRST-MINUTE: 5분(7분 이하) 짓기 지시문에 "첫 1분 안에 app_apply_steps로 Result의 소리·그림까지 닿는 작은 사슬을 먼저 넣고 그다음 다듬기"를 넣음 — 시간이 끊겨도 결과가 남게.
+- ASSUMPTION KEEP-BUILT-SCENE: 장면은 작품에 넣은 뒤 Blender MCP 쓰기가 1번 이상일 때만 '지은 것'으로 침(빈 장면만 연 것은 결과가 아님).
+
 ## 2026-11-21 12:09 — AI-TIME-5MIN-01 시험 중 첫 짓기 5분 상한 (USER_STATED · 구현 선택은 ASSUMPTION) · 원문: DECISION_REQUESTS 같은 이름 절
 - 첫 짓기(시작 카드) 전체 시간 = 사람이 고른 상한(기본 5분 · 15 · 45 — 이 창 동안, 작품 데이터 아님). 부를 때마다 남은 시간을 데스크톱에(deepMs 60초~45분) → CLI를 그 시간에 끊음.
 - ASSUMPTION AI-TIME-EFFORT: 7분 이하 --effort medium · 20분 이하 high · 그 위 max(전에는 늘 max). 지시문: 5분이면 QUICK BUILD(다듬기 없음 · 4분 안에 답).
