@@ -5,6 +5,7 @@
 끝나면 이 목록에서 지우고 `STATUS_REGISTRY.md`를 고친다(이야기는 `CURRENT_STATE.md`).
 
 ## 사용자가 할 것
+- [ ] VIEW3D-01(11-21 15:26): 구현·시험 끝(`claude/view3d`) → 합침 · 전체 검사 · PC에서 화질·둘러보기·G/R/S 확인
 - [ ] SPEED-PAR-01(11-21 14:50): 구현·시험(fake) 끝(`claude/speed-par`) → 합치기 · PC에서 진짜 Claude 여럿이 동시에 짓는지·시간
 - [ ] SPEED-SLIM-01(11-21 14:50): app_recipe·요청 줄이기 구현·시험(fake) 끝(`claude/speed-slim`) → 합치기 · PC에서 첫 결과까지 걸린 시간 재기
 - [ ] PHYS-TO-MAX-01 뒤: 실제 Max 9에서 `evidence/PHYS2MAX-20261118/maxpat/*.maxpat`을 열어 gen~ 값이 Max 뜻 모형과 같은지(PC) · 앱 안 내장 Blender 장면에서 바로 "Max로 다시 짓기" 길(화면 — FIX-OR-FEATURE-01로 물을 것) · 사람이 만든 실제 .blend로 재기
