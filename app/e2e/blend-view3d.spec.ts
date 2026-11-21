@@ -12,8 +12,8 @@ const stage = (page: Page) => page.locator('section.blend-stage')
 const hash = async (page: Page) => (await stage(page).getAttribute('data-blend-mesh-hash'))!
 const edits = (page: Page) => page.evaluate(() => (globalThis as unknown as { __fakeBlend: { log: { type: string; edits?: { op: string; object?: string; what?: string; value?: number[] }[] }[] } }).__fakeBlend.log.filter((r) => r.type === 'edit').flatMap((r) => r.edits ?? []).filter((e) => e.op === 'set-transform'))
 
-async function open(page: Page) {
-  await page.addInitScript(installFakeBlend, {})
+async function open(page: Page, opts: { two?: boolean } = {}) {
+  await page.addInitScript(installFakeBlend, opts)
   await page.goto('/?start=example')
   await page.getByRole('button', { name: '구조', exact: true }).click()
   const row = page.getByRole('button', { name: 'Blender 장면 가져오기(.blend)' })
@@ -138,4 +138,137 @@ test('VIEW3D-01 작은 칸: 무엇인지 이름이 있고, 같은 3D 화면에�
   await page.screenshot({ path: 'test-results/view3d-small.png' })
   await page.keyboard.press('Control+z')
   await expect(stage(page)).toHaveAttribute('data-blend-mesh-hash', h0)
+})
+
+/** 한 번의 사이드카 편집 요청마다 보낸 set-transform들(작품 명령 하나 = 요청 하나) */
+const requests = (page: Page) => page.evaluate(() => (globalThis as unknown as { __fakeBlend: { log: { type: string; edits?: { op: string; object?: string; what?: string; value?: number[] }[] }[] } }).__fakeBlend.log.filter((r) => r.type === 'edit').map((r) => (r.edits ?? []).filter((e) => e.op === 'set-transform')).filter((r) => r.length))
+const pt = async (page: Page, id: string, attr: string) => { const box = (await page.getByTestId('blend-viewport').boundingBox())!, v = (await page.getByTestId(id).getAttribute(attr))!.split(',').map(Number); return { x: box.x + v[0]!, y: box.y + v[1]! } }
+
+test('VIEW3D-04 손잡이: 돌리기 고리 · 크기 상자 · 전체 크기 고리를 끌면 미리보기 → 놓으면 확정(실행 취소 한 번) · 끄는 중 Esc = 취소 · 고치는 중에도 머리글 제목이 안 잘림', async ({ page }) => {
+  test.setTimeout(120_000)
+  const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message))
+  await open(page)
+  const vp = page.getByTestId('blend-viewport'), box = (await vp.boundingBox())!, cx = box.x + box.width / 2, cy = box.y + box.height / 2
+  await page.mouse.click(cx, cy)
+  await expect(stage(page)).toHaveAttribute('data-blend-chosen', 'Tree')
+  const h0 = await hash(page)
+  // 처음 = 옮기기 화살만(예전 그대로) → '돌리기' = 고리 셋
+  await expect(page.getByTestId('blend-gizmo-x')).toBeVisible(); await expect(page.getByTestId('blend-ring-z')).toHaveCount(0)
+  await page.getByTestId('blend-tool-rotate').click()
+  await expect(vp).toHaveAttribute('data-blend-tool', 'rotate')
+  await expect(page.getByTestId('blend-ring-x')).toBeVisible(); await expect(page.getByTestId('blend-ring-z')).toBeVisible(); await expect(page.getByTestId('blend-gizmo-x')).toHaveCount(0)
+  // Z 고리를 잡아 끎 → 끄는 동안 숫자(R Z · 각) · 제목은 안 잘림 → 놓으면 회전 z만
+  const rz = await pt(page, 'blend-ring-z', 'data-at')
+  await page.mouse.move(rz.x, rz.y); await page.mouse.down(); await page.mouse.move(rz.x + 50, rz.y + 6, { steps: 5 })
+  await expect(vp).toHaveAttribute('data-blend-transform', /^R Z · -?\d/)
+  await expect(page.getByTestId('blend-note')).toContainText('R Z')
+  const title = stage(page).locator('header strong')
+  expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true) // 제목이 다 보임(말줄임 없음)
+  await expect(title).toContainText('tree.blend')
+  await page.screenshot({ path: 'test-results/view3d4-rotate-ring.png' })
+  await page.mouse.up()
+  await expect.poll(async () => (await requests(page)).length).toBe(1)
+  let last = (await requests(page)).at(-1)!
+  expect(last).toHaveLength(1); expect(last[0]).toMatchObject({ object: 'Tree', what: 'rotation' })
+  expect(last[0]!.value![0]).toBe(0); expect(last[0]!.value![1]).toBe(0); expect(Math.abs(last[0]!.value![2]!)).toBeGreaterThan(0.1)
+  await expect(stage(page)).not.toHaveAttribute('data-blend-mesh-hash', h0)
+  await page.keyboard.press('Control+z')
+  await expect(stage(page)).toHaveAttribute('data-blend-mesh-hash', h0)
+  // 끄는 중 Esc = 취소(아무것도 안 보냄)
+  const n1 = (await requests(page)).length
+  const rz2 = await pt(page, 'blend-ring-z', 'data-at')
+  await page.mouse.move(rz2.x, rz2.y); await page.mouse.down(); await page.mouse.move(rz2.x + 40, rz2.y, { steps: 3 }); await page.keyboard.press('Escape'); await page.mouse.up()
+  await expect(vp).toHaveAttribute('data-blend-transform', '')
+  expect((await requests(page)).length).toBe(n1)
+  // '크기' = 축 상자 셋 + 흰 고리: X 상자를 바깥으로 → 크기 x만 커짐
+  await page.getByTestId('blend-tool-scale').click()
+  const sx = await pt(page, 'blend-scale-x', 'data-tip'), o = await page.locator('svg.blend-gizmo > circle').last().evaluate((c) => ({ x: Number(c.getAttribute('cx')), y: Number(c.getAttribute('cy')) }))
+  const ux = sx.x - (box.x + o.x), uy = sx.y - (box.y + o.y)
+  await page.mouse.move(sx.x, sx.y); await page.mouse.down(); await page.mouse.move(sx.x + ux * 0.5, sx.y + uy * 0.5, { steps: 5 })
+  await expect(vp).toHaveAttribute('data-blend-transform', /^S X · ×1\.[45]/)
+  await page.screenshot({ path: 'test-results/view3d4-scale-box.png' })
+  await page.mouse.up()
+  await expect.poll(async () => (await requests(page)).length).toBe(n1 + 1)
+  last = (await requests(page)).at(-1)!
+  expect(last[0]).toMatchObject({ object: 'Tree', what: 'scale' }); expect(last[0]!.value![0]).toBeGreaterThan(1.4); expect(last[0]!.value![1]).toBe(1); expect(last[0]!.value![2]).toBe(1)
+  await page.keyboard.press('Control+z')
+  await expect(stage(page)).toHaveAttribute('data-blend-mesh-hash', h0)
+  // 흰 고리 = 전체 크기(안쪽으로 끌면 작아짐)
+  const sa = await pt(page, 'blend-scale-all', 'data-at')
+  await page.mouse.move(sa.x, sa.y); await page.mouse.down(); await page.mouse.move(sa.x - 45, sa.y, { steps: 4 }); await page.mouse.up()
+  await expect.poll(async () => (await requests(page)).length).toBe(n1 + 3) // 실행 취소(되돌리는 값) 1 + 새 크기 1
+  last = (await requests(page)).at(-1)!
+  expect(last[0]!.what).toBe('scale'); expect(last[0]!.value![0]).toBeLessThan(0.9); expect(last[0]!.value![0]).toBe(last[0]!.value![1]); expect(last[0]!.value![1]).toBe(last[0]!.value![2])
+  await page.keyboard.press('Control+z')
+  await expect(stage(page)).toHaveAttribute('data-blend-mesh-hash', h0)
+  // '모두' = 화살 + 고리 + 상자 한꺼번에
+  await page.getByTestId('blend-tool-all').click()
+  await expect(page.getByTestId('blend-gizmo-z')).toBeVisible(); await expect(page.getByTestId('blend-ring-y')).toBeVisible(); await expect(page.getByTestId('blend-scale-z')).toBeVisible()
+  await page.screenshot({ path: 'test-results/view3d4-all.png' })
+  expect(errors).toEqual([])
+})
+
+test('VIEW3D-04 여러 물체: Shift+누르기로 더 고르고 · A 모두 · Alt+A 없음 → G·돌리기 고리가 고른 것 모두에(중심 둘레) = 사이드카 요청 하나 · 실행 취소 한 번에 모두 돌아옴', async ({ page }) => {
+  test.setTimeout(120_000)
+  const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message))
+  await open(page, { two: true })
+  const vp = page.getByTestId('blend-viewport'), box = (await vp.boundingBox())!
+  const h0 = await hash(page)
+  // Rock의 화면 자리: 단추로 골라 손잡이 중심(= 원점)을 읽음 → 그 조금 위가 몸통
+  await stage(page).getByRole('button', { name: 'Rock', exact: true }).click()
+  await expect(stage(page)).toHaveAttribute('data-blend-picked', 'Rock')
+  const ro = await page.locator('svg.blend-gizmo > circle').last().evaluate((c) => ({ x: Number(c.getAttribute('cx')), y: Number(c.getAttribute('cy')) }))
+  await stage(page).getByRole('button', { name: 'Tree', exact: true }).click()
+  const to = await page.locator('svg.blend-gizmo > circle').last().evaluate((c) => ({ x: Number(c.getAttribute('cx')), y: Number(c.getAttribute('cy')) }))
+  await expect(stage(page)).toHaveAttribute('data-blend-picked', 'Tree')
+  // 화면에서 Shift+누르기 = 더 고르기(새로 고른 것이 앞) · 다시 Shift+누르기 = 빼기
+  await page.keyboard.down('Shift'); await page.mouse.click(box.x + ro.x, box.y + ro.y - 12); await page.keyboard.up('Shift')
+  await expect(stage(page)).toHaveAttribute('data-blend-picked', 'Rock,Tree')
+  await expect(stage(page).locator('.blend-stage-chosen')).toContainText('외 1개')
+  await page.keyboard.down('Shift'); await page.mouse.click(box.x + ro.x, box.y + ro.y - 12); await page.keyboard.up('Shift')
+  await expect(stage(page)).toHaveAttribute('data-blend-picked', 'Tree')
+  // A = 모두 · Alt+A = 없음
+  const gx = box.x + box.width / 2 - 300, gy = box.y + box.height / 2 + 120 // 그림 위 빈 곳(겹친 띠 없음)
+  await vp.focus(); await page.mouse.move(gx, gy, { steps: 2 })
+  await page.keyboard.press('a')
+  await expect(stage(page)).toHaveAttribute('data-blend-picked', 'Tree,Rock')
+  await page.keyboard.press('Alt+a')
+  await expect(stage(page)).toHaveAttribute('data-blend-picked', '')
+  await page.keyboard.press('a')
+  await expect(stage(page)).toHaveAttribute('data-blend-picked', 'Tree,Rock')
+  // 손잡이는 두 원점의 가운데
+  const mid = await page.locator('svg.blend-gizmo > circle').last().evaluate((c) => ({ x: Number(c.getAttribute('cx')), y: Number(c.getAttribute('cy')) }))
+  expect(Math.abs(mid.x - (ro.x + to.x) / 2)).toBeLessThan(12); expect(Math.abs(mid.y - (ro.y + to.y) / 2)).toBeLessThan(12)
+  await page.screenshot({ path: 'test-results/view3d4-multi.png' })
+  // G Z: 둘 다 같은 만큼 위로 — 사이드카 요청 하나에 둘
+  await page.keyboard.press('g'); await page.keyboard.press('z'); await page.mouse.move(gx, gy - 120, { steps: 5 })
+  await expect(page.getByTestId('blend-note')).toContainText('2개 함께')
+  await page.keyboard.press('Enter')
+  await expect.poll(async () => (await requests(page)).length).toBe(1)
+  const mv = (await requests(page))[0]!
+  expect(mv.map((e) => `${e.object}:${e.what}`).sort()).toEqual(['Rock:location', 'Tree:location'])
+  const dz = mv.find((e) => e.object === 'Tree')!.value![2]!
+  expect(dz).toBeGreaterThan(0.1); expect(mv.find((e) => e.object === 'Rock')!.value).toEqual([3, 0, dz])
+  await expect(stage(page)).not.toHaveAttribute('data-blend-mesh-hash', h0)
+  // 실행 취소 한 번 = 둘 다 처음 자리
+  await page.keyboard.press('Control+z')
+  await expect(stage(page)).toHaveAttribute('data-blend-mesh-hash', h0)
+  const back = (await requests(page)).at(-1)!
+  expect(back.map((e) => `${e.object}:${e.value!.join(',')}`).sort()).toEqual(['Rock:3,0,0', 'Tree:0,0,0'])
+  // 돌리기 고리 Z: 둘이 중심 둘레로 — 물체마다 회전 + 위치(요청 하나에 넷)
+  await page.getByTestId('blend-tool-rotate').click()
+  const rz = await pt(page, 'blend-ring-z', 'data-at'), n = (await requests(page)).length
+  await page.mouse.move(rz.x, rz.y); await page.mouse.down(); await page.mouse.move(rz.x + 60, rz.y + 8, { steps: 5 }); await page.mouse.up()
+  await expect.poll(async () => (await requests(page)).length).toBe(n + 1)
+  const rot = (await requests(page)).at(-1)!
+  expect(rot.map((e) => `${e.object}:${e.what}`).sort()).toEqual(['Rock:location', 'Rock:rotation', 'Tree:location', 'Tree:rotation'])
+  const a = rot.find((e) => e.object === 'Tree' && e.what === 'rotation')!.value![2]!, tl = rot.find((e) => e.object === 'Tree' && e.what === 'location')!.value!, rl = rot.find((e) => e.object === 'Rock' && e.what === 'location')!.value!
+  expect(rot.find((e) => e.object === 'Rock' && e.what === 'rotation')!.value![2]).toBeCloseTo(a, 5)
+  // 중심(1.5,0,0)에서 거리 1.5 그대로 · 서로 맞은편
+  expect(Math.hypot(tl[0]! - 1.5, tl[1]!)).toBeCloseTo(1.5, 4); expect(Math.hypot(rl[0]! - 1.5, rl[1]!)).toBeCloseTo(1.5, 4)
+  expect(tl[0]! + rl[0]!).toBeCloseTo(3, 4); expect(tl[1]! + rl[1]!).toBeCloseTo(0, 4)
+  await page.screenshot({ path: 'test-results/view3d4-multi-rotated.png' })
+  await page.keyboard.press('Control+z')
+  await expect(stage(page)).toHaveAttribute('data-blend-mesh-hash', h0)
+  expect(errors).toEqual([])
 })

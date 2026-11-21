@@ -53,6 +53,8 @@ function Viewport({ nodeId, live, name, store }: { nodeId: NodeId; live: BlendLi
   const host = useRef<HTMLDivElement>(null)
   const { w: W, h: H } = useBox(host)
   const [chosen, setChosen] = useState<string | null>(null)
+  /** VIEW3D-04: 함께 고른 다른 물체들(Shift+누르기 · A) */
+  const [also, setAlso] = useState<string[]>([])
   // TRACE-01(PK-06 여러 카메라): 시점 = 자유(기본 · VIEW3D-01) 또는 장면 카메라. 고른 면이 인스턴스면 원본 물체도 보임(평가가 알려 줄 때만)
   const [view, setView] = useState('')
   const [source, setSource] = useState<string | null>(null)
@@ -104,10 +106,9 @@ function Viewport({ nodeId, live, name, store }: { nodeId: NodeId; live: BlendLi
   const file = name // 사람이 고른 파일 이름(사이드카가 연 것은 지문 이름의 앱 관리 사본)
   const status = live.state === 'ready' ? `실제 평가 ${live.evalMs ?? '?'}ms` : live.state === 'error' ? '오류' : '계산 중…'
   const compact = !big || W < 420 // 바깥 앱 그림이 앞에 있으면 큰 화면도 작은 칸 자리(CSS) — 그때도 '작게'로 알림
-  return <section className={`blend-stage${big ? ' big' : ''}`} aria-label={`내장 Blender 장면 · ${file}`} data-blend-node={nodeId} data-blend-state={live.state} data-blend-eval={live.evalSeq} data-blend-mesh-hash={hash} data-blend-stale={live.stale} data-blend-view={cam ? cam.name : 'free'} data-blend-frame={frame ? `${frame.x},${frame.y},${frame.w},${frame.h}` : ''} data-blend-size={`${W}x${H}`} data-blend-chosen={chosen ?? ''} data-blend-source={source ?? ''} data-blend-picture={renderShown ? 'render' : 'mesh'}
+  return <section className={`blend-stage${big ? ' big' : ''}`} aria-label={`내장 Blender 장면 · ${file}`} data-blend-node={nodeId} data-blend-state={live.state} data-blend-eval={live.evalSeq} data-blend-mesh-hash={hash} data-blend-stale={live.stale} data-blend-view={cam ? cam.name : 'free'} data-blend-frame={frame ? `${frame.x},${frame.y},${frame.w},${frame.h}` : ''} data-blend-size={`${W}x${H}`} data-blend-chosen={chosen ?? ''} data-blend-picked={chosen ? [chosen, ...also].join(',') : ''} data-blend-source={source ?? ''} data-blend-picture={renderShown ? 'render' : 'mesh'}
     onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()}>
     <header className="blend-stage-head"><strong title="작품 안 Blender 장면(앱에 든 Blender가 실제로 계산) — 끌어서 둘러보고, 물체를 눌러 고르고, G·R·S나 화살로 고쳐요">{compact ? '내장 Blender 장면(작게)' : '내장 Blender'} · {file}</strong><span role="status">{status}</span>
-      {note && <span className="blend-stage-note" data-testid="blend-note">{note}</span>}
       {big && <span className="blend-stage-what" data-testid="blend-picture-kind" data-blend-engine={renderShown ? shot!.engine : ''} data-blend-shot={renderShown ? `${shot!.kind}:${shot!.width}x${shot!.height}` : ''} data-blend-studio={renderShown && shot!.studio ? 'true' : ''} title={renderShown ? `내장 Blender가 실제로 그린 그림 · ${engineLabel(shot!.engine, shot!.kind)} · ${shot!.width}×${shot!.height} · ${Math.round(shot!.ms)}ms${shot!.studio ? ' · 미리보기 조명(장면 세계가 어두워 임시 스튜디오 빛 — 장면은 그대로)' : ''}${shot!.fallback ? ` · ${shot!.fallback}` : ''}` : rendering ? '내장 Blender가 그리는 동안은 실시간 화면(실제 평가 메시)' : '실시간 화면: 내장 Blender가 실제로 계산한 메시 · 실제 재질 값 · 앱 스튜디오 빛'}>{renderShown ? `${engineLabel(shot!.engine, shot!.kind)} ${shot!.width}×${shot!.height}${shot!.studio ? ' · 미리보기 조명' : ''}${shot!.fallback ? ' · CPU' : ''}` : rendering ? '실시간(실제 메시)…' : '실시간(실제 메시)'}</span>}
       {big && <button onClick={finalNow} disabled={!!rendering || live.state !== 'ready'} title="지금 보는 시점 그대로 내장 Blender Cycles로 고화질 한 장(노이즈 제거 · 긴 변 3840까지)">{rendering === 'final' ? '최종 렌더 중…' : '최종 렌더'}</button>}
       {big && shot && shot.hash === shotKey && shot.view === 'free' && !cam && <button aria-pressed={!showMesh} onClick={() => setShowMesh((v) => !v)} title="내장 Blender 그림 ↔ 실시간 화면(실제 평가 메시)">{showMesh ? '그림 보기' : '메시 보기'}</button>}
@@ -115,24 +116,29 @@ function Viewport({ nodeId, live, name, store }: { nodeId: NodeId; live: BlendLi
     <div ref={host} className="blend-stage-view">
       <BlendViewport3D nodeId={nodeId} store={store ?? null} meshes={live.meshes} evalSeq={live.evalSeq} fit={fit} W={W} H={H} big={big} view={orbitView} onView={setMine} cam={cam}
         onLeaveCamera={(v) => { setView(''); setMine(v) }} onCameraKey={() => { const a = live.cameras.find((c) => c.active) ?? live.cameras[0]; if (a) setView(a.name) }}
-        chosen={chosen} onPick={(o, src) => { setChosen(o); setSource(src) }} onStatus={setNote} onMoving={setMoving} />
+        chosen={chosen} onPick={(o, src) => { setChosen(o); setSource(src) }} also={also} onAlso={setAlso} onStatus={setNote} onMoving={setMoving} />
+      {/* 고치는 중 숫자·알림은 그림 아래 띠로(머리글에 넣으면 제목이 잘렸음 — VIEW3D-04) */}
+      {note && <span className="blend-stage-note" role="status" data-testid="blend-note">{note}</span>}
       {shot && shot.view === 'free' && <img className={`blend-stage-render${renderShown ? ' on' : ''}`} decoding="async" src={shot.url} alt="" aria-hidden={!renderShown} data-testid={renderShown ? 'blend-render' : undefined} />}
     </div>
     {live.error && <p role="alert" className="blend-stage-error">{live.error}</p>}
     <div className="blend-stage-tools">
       <label>시점
-        <select aria-label="뷰포트 시점" value={cam ? cam.name : ''} onChange={(e) => { setView(e.target.value); setChosen(null); setSource(null) }}>
+        <select aria-label="뷰포트 시점" value={cam ? cam.name : ''} onChange={(e) => { setView(e.target.value); setChosen(null); setSource(null); setAlso([]) }}>
           <option value="">자유 시점(끌어서 둘러보기)</option>
           {live.cameras.map((c) => <option key={c.name} value={c.name}>{c.name}{c.active ? ' · 장면 카메라' : ''}{c.type === 'ORTHO' ? ' · 직교' : ''}</option>)}
         </select></label>
       {mine && !cam && <button onClick={() => setMine(null)} title="전체가 보이는 처음 시점으로(Home)">전체 보기</button>}
       <div role="group" aria-label="물체 고르기(키보드)" className="blend-stage-objects">
-        {names.map((o) => <button key={o} aria-pressed={chosen === o} onClick={() => { setChosen(o); setSource(null) }}>{o}</button>)}
+        {names.map((o) => <button key={o} aria-pressed={chosen === o || also.includes(o)} title="Shift+누르기 = 함께 고르기/빼기" onClick={(e) => { setSource(null)
+          if (!e.shiftKey) { setChosen(o); setAlso([]); return }
+          const now = chosen ? [chosen, ...also] : []
+          if (now.includes(o)) { const rest = now.filter((n) => n !== o); setChosen(rest[0] ?? null); setAlso(rest.slice(1)) } else { setChosen(o); setAlso(now) } }}>{o}</button>)}
       </div>
       {chosen && <div className="blend-stage-chosen">
-        <span>고른 물체: <b>{chosen}</b>{source && <> · 인스턴스 원본 <b>{source}</b><small>(측정)</small></>}</span>
+        <span>고른 물체: <b>{chosen}</b>{also.length > 0 && <> 외 <b>{also.length}</b>개(함께 고침)</>}{source && <> · 인스턴스 원본 <b>{source}</b><small>(측정)</small></>}</span>
         <button onClick={() => blendTab.open(nodeId, chosen)} title="이 물체의 Geometry Nodes 그룹 안을 구조 보기에서 열어요(노드 값·소켓 연결을 직접 바꿈)">세부 수정</button>
-        {!cam && <small className="blend-stage-keys">G 옮기기 · R 돌리기 · S 크기 · 화살 끌기</small>}
+        {!cam && <small className="blend-stage-keys">G 옮기기 · R 돌리기 · S 크기 · 손잡이 끌기 · Shift+누르기 더 고르기 · A 모두</small>}
       </div>}
     </div>
   </section>

@@ -446,6 +446,11 @@ export function dispatchBlendEdit(store: DocumentStore, nodeId: NodeId, edit: Si
   return store.dispatch({ id: `blend-edit-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, label, origin: 'user', ops: [{ type: 'blend.edit', args: { nodeId, edit, inverse } }] })
 }
 
+/** VIEW3D-04: 편집 여럿 = 작품 명령 하나(실행 취소 한 번) — 여러 물체를 함께 옮기기·돌리기·크기 */
+export function dispatchBlendEdits(store: DocumentStore, nodeId: NodeId, pairs: readonly { edit: SidecarEdit; inverse: SidecarEdit }[], label: string) {
+  return store.dispatch({ id: `blend-edit-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, label, origin: 'user', ops: pairs.map((x) => ({ type: 'blend.edit' as const, args: { nodeId, edit: x.edit, inverse: x.inverse } })) })
+}
+
 /** BLEND-ALL-01: 구조 편집 하나 = 되돌리기를 먼저 물어 작품 명령 한 칸(실행 취소 한 번) */
 export async function dispatchStructEdit(store: DocumentStore, nodeId: NodeId, edit: StructEdit, label: string): Promise<{ ok: true } | { ok: false; why: string }> {
   const inv = await blendSync.invert(nodeId, edit)
