@@ -46,7 +46,7 @@
 ## 2B. PK-02 Blender MCP 짓기 뒤 그림 복귀 (2026-11-09 추가 — 실행본 367fc09 이후 + 같은 커밋의 `integrations/blender_bridge.py`를 Blender에 다시 설치)
 | # | 할 것 | 통과 기준 |
 |---|---|---|
-| B2-1 | Blender 켜고 앱 결과에 Blender 화면이 보이게 → 외부 연결 "뒤에서 짓기" → 세계수(시험) Blender | 짓기 줄에 "새 그림 들어옴(장 N→M)" · 결과 화면에 새 장면 |
+| B2-1 | Blender 켜고 앱 결과에 Blender 화면이 보이게 → 외부 연결 "뒤에서 짓기" → 시험 짓기 · Blender 장면(11-21부터 — 전에는 세계수 시험) | 짓기 줄에 "새 그림 들어옴(장 N→M)" · 결과 화면에 새 장면 |
 | B2-2 | 짓기 동안 Blender 콘솔 | "picture paused … trying again" 이 나와도 뒤에 "works again" · 연결 끊김 없음 |
 | B2-3 | 짓기 → 실행 취소 → 짓기 30번(MCP world tree 30회) | 매번 새 장 · 포트 사용 중/메모리 증가 없음(Blender 메모리 처음·끝 적기) |
 | B2-4 | 장면 직접 바꾸기(Blender 위 장면 목록) | 새 장면 그림으로 바뀜 · 구조도 새 장면 |

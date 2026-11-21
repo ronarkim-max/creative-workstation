@@ -1,7 +1,7 @@
 // BLEND-EMBED-01(#112) 갈래 C — 잇기 계층 · 오디오 독립 · 늦은 답 버리기 · #111 .blend 근거. 등급: unit(가짜 사이드카 — 실제 Blender 아님).
 import { describe, it, expect } from 'vitest'
 import { BlendLink, branchArea, fakeSlowSidecar, mapRange, musicPerformCopy, stepEnvelope, type BlendLinks } from './blend-link.ts'
-import { solarpunkExample, SOLARPUNK_SCENE_SHAPE } from './solarpunk-example.ts'
+import { beatAreaExample, GN_SCENE_SHAPE } from './beat-area-example.ts'
 import { blendEvidence, gnChains } from './ref-analyze-blend.ts'
 import { analyzeProject } from './ref-analyze-project.ts'
 import { MUSIC_PPQ } from '../model/music.ts'
@@ -31,7 +31,7 @@ describe('범위 맵퍼·박 봉우리', () => {
     expect(mapRange(0.5, { inMin: 0, inMax: 1, outMin: 0, outMax: 1, curve: 2 })).toBeCloseTo(0.25)
   })
   it('킥 스텝(0·4·8·12)마다 1로 솟고 감쇠 · 스텝 사이는 작아짐 · 뮤트면 0', () => {
-    const { music, links } = solarpunkExample(ids())
+    const { music, links } = beatAreaExample(ids())
     const src = links.inputs[0]!.source as { trackId: string }
     const at = (stepIdx: number, frac = 0) => stepEnvelope(music, src.trackId, (stepIdx + frac) * MUSIC_PPQ / 4, MUSIC_PPQ / 2)
     expect(at(0)).toBeGreaterThan(0.6); expect(at(4)).toBeCloseTo(at(0)); expect(at(3)).toBeLessThan(at(0) * 0.3)
@@ -44,7 +44,7 @@ describe('범위 맵퍼·박 봉우리', () => {
 describe('앱 → 3D(박 → GN 입력) · 3D → 음악(면적 → FM 지수)', () => {
   it('박 봉우리가 Spread로 가고 계산된 면적이 FM 지수로 돌아옴 — 문서는 그대로(연주 값)', async () => {
     const c = clock(), side = fakeSlowSidecar({ delayMs: 40, setTimer: c.setTimer })
-    const { music, links } = solarpunkExample(ids())
+    const { music, links } = beatAreaExample(ids())
     const got: { value: number; measure: Measure }[] = []
     const link = new BlendLink(links, { send: side.send, nowMs: c.now, gen: () => ({ work: 'w', seq: 0 }), onMusicParam: (_t, value, measure) => got.push({ value, measure }) }, { minIntervalMs: 0, musicMinIntervalMs: 0 })
     link.feedMusic(music, 0) // 킥 바로 위
@@ -81,7 +81,7 @@ describe('앱 → 3D(박 → GN 입력) · 3D → 음악(면적 → FM 지수)',
 
   it('3D 답이 2초 늦어도 막히지 않음: 그사이 값은 마지막 것만 남고(coalesce) 한 번에 하나만 날아감', async () => {
     const c = clock(), side = fakeSlowSidecar({ delayMs: 2000, setTimer: c.setTimer })
-    const { music, links } = solarpunkExample(ids())
+    const { music, links } = beatAreaExample(ids())
     const link = new BlendLink(links, { send: side.send, nowMs: c.now, gen: () => ({ work: 'w', seq: 0 }), onMusicParam: () => undefined }, { minIntervalMs: 0, staleMs: 5000 })
     let ticks = 0
     for (let ms = 0; ms < 1900; ms += 20) { link.feedMusic(music, ms * 4); link.tick(); ticks++; await c.advance(20) } // 화면 바퀴는 계속 돎(기다리지 않음)
@@ -97,7 +97,7 @@ describe('앱 → 3D(박 → GN 입력) · 3D → 음악(면적 → FM 지수)',
     const c = clock()
     // 첫 요청(Spread 높음)은 3초 늦게, 둘째(낮음)는 바로 — 둘째 답 뒤에 첫째 답이 옴
     const side = fakeSlowSidecar({ setTimer: c.setTimer, delayMs: (r) => (r.gen.seq === 1 ? 3000 : 10) })
-    const { links } = solarpunkExample(ids())
+    const { links } = beatAreaExample(ids())
     const vlinks: BlendLinks = { ...links, inputs: [{ ...links.inputs[0]!, source: { kind: 'value', label: 'lv' } }] }
     let work = 'w'
     const got: number[] = []
@@ -119,21 +119,21 @@ describe('앱 → 3D(박 → GN 입력) · 3D → 음악(면적 → FM 지수)',
 describe('#111 연결: 첨부 .blend → 내장 Blender가 읽은 장면 → 근거', () => {
   const att: RefAttachment = { id: 'p1', kind: 'project', name: 'scene.blend', bytes: 10, mime: 'application/octet-stream', ordinal: 1, format: 'blender' }
   it('GN 그룹의 노드·링크·값 사슬이 구조 근거가 됨', () => {
-    const s = blendEvidence(SOLARPUNK_SCENE_SHAPE, att)
+    const s = blendEvidence(GN_SCENE_SHAPE, att)
     expect(s.state).toBe('ok')
     const ev = (s as { evidence: { feature: string; grade: string; data: Record<string, unknown> }[] }).evidence
     expect(ev.map((e) => e.feature)).toEqual(['graph', 'modulation'])
     expect(ev.every((e) => e.grade === 'structure')).toBe(true)
-    expect(gnChains(SOLARPUNK_SCENE_SHAPE.groups[0]!)).toContainEqual(['Group Input', 'Math', 'Instance on Points', 'Group Output'])
+    expect(gnChains(GN_SCENE_SHAPE.groups[0]!)).toContainEqual(['Group Input', 'Math', 'Instance on Points', 'Group Output'])
   })
   it('같은 요청에 다른 실제 .blend 두 개 → 근거가 달라짐(노드·링크·사슬)', async () => {
-    const other: BlendScene = structuredClone(SOLARPUNK_SCENE_SHAPE)
+    const other: BlendScene = structuredClone(GN_SCENE_SHAPE)
     const g = other.groups[0]!
     g.nodes = g.nodes.filter((n) => n.name !== 'Math')
     g.links = g.links.filter((l) => l.from.node !== 'Math' && l.to.node !== 'Math')
     g.links.push({ from: { node: 'Group Input', socket: 'Spread', dir: 'out', index: 1 }, to: { node: 'Instance on Points', socket: 'Scale', dir: 'in', index: 6 } })
     const read = (sc: BlendScene) => analyzeProject(new Blob(['x']), att, new AbortController().signal, { blend: async () => sc })
-    const [a, b] = [await read(SOLARPUNK_SCENE_SHAPE), await read(other)]
+    const [a, b] = [await read(GN_SCENE_SHAPE), await read(other)]
     const chains = (s: typeof a) => JSON.stringify((s as { evidence: { feature: string; data: { chains?: unknown } }[] }).evidence.find((e) => e.feature === 'modulation')!.data.chains)
     expect(chains(a)).not.toBe(chains(b))
     expect(chains(b)).toContain('"Group Input","Instance on Points"')
@@ -142,7 +142,7 @@ describe('#111 연결: 첨부 .blend → 내장 Blender가 읽은 장면 → 근
     const none = await analyzeProject(new Blob(['x']), att, new AbortController().signal, { blend: async () => null })
     expect(none.state).toBe('unsupported')
     expect((none as { why: string }).why).toContain('Blender 실행기')
-    const part = blendEvidence({ ...SOLARPUNK_SCENE_SHAPE, missing: ['//textures/bark.png'], unsupported: ['소켓 종류 NodeSocketMenu'] }, att)
+    const part = blendEvidence({ ...GN_SCENE_SHAPE, missing: ['//textures/bark.png'], unsupported: ['소켓 종류 NodeSocketMenu'] }, att)
     expect(part.state).toBe('partial')
     expect((part as { notRead: string[] }).notRead).toEqual(['없음: //textures/bark.png', '지원 안 함: 소켓 종류 NodeSocketMenu'])
   })

@@ -1,18 +1,18 @@
 /**
- * PK-04 공통 실행 계약: 앱 안 작품(W1)과 외부 프로그램 작품(세계수)이 **같은 계약 모양**으로 설명되고, 계산 주인은 실제로 다르게 보인다.
+ * PK-04 공통 실행 계약: 앱 안 작품(W1)과 외부 프로그램 작품이 **같은 계약 모양**으로 설명되고, 계산 주인은 실제로 다르게 보인다.
  * 확인하는 뜻: 외부 값이 없으면 0이 아니라 null + 이유 · 같은 계산 두 번 · 주인 없는 보내기 · 앱 안 0-지연 고리는 막힘 · 외부 고리는 알림 ·
  * 저장·열기(v3) 뒤에도 같은 설명. 등급: unit(가짜 구조).
  */
 import { describe, expect, it } from 'vitest'
 import { executionContract, ownerSummary, type EngineId } from './executor-contract.ts'
 import { firstArtworkProject } from './artwork.ts'
-import { treeChoice, treeOps } from './tree-work.ts'
-import { isMeshRead, isMeshWrite, readNode, writeNode } from './mesh.ts'
+import { MESH_TAG, VALUE_PORT, isMeshRead, isMeshWrite, readNode, writeNode } from './mesh.ts'
 import { aiCanvasProject, exprNode } from './templates.ts'
 import { createDocumentStore } from '../model/history.ts'
 import { parseProject, serializeProject } from '../model/format.ts'
 import type { TdOp, TdStructure } from './td-structure.ts'
-import type { Project } from '../model/types.ts'
+import type { GraphNode, NodeId, Project } from '../model/types.ts'
+import type { Op } from '../model/commands.ts'
 import { SimLive } from './sim-live.ts'
 import { isOscNode, oscNode } from './oscillators.ts'
 import { isSimNode } from './particles.ts'
@@ -22,23 +22,38 @@ import { isStatefulExpr } from './control-graph.ts'
 const op = (o: Partial<TdOp> & Pick<TdOp, 'path' | 'name' | 'family'>): TdOp => ({ type: 'x', x: 0, y: 0, inputs: [], refs: [], pars: [], ...o })
 const par = (name: string, value: number) => ({ name, label: name, value, mode: 'constant' as const })
 const td: TdStructure = { v: 1, root: '/cw_probe/out_picture', ops: [
-  op({ path: '/cw_probe/tree_out', name: 'tree_out', family: 'CHOP', chans: ['growth', 'sway', 'flutter', 'orbit', 'glow', 'wind'] }),
-  op({ path: '/cw_probe/tree_ctrl', name: 'tree_ctrl', family: 'CHOP', pars: [par('const0value', 80), par('const1value', 1), { name: 'const2name', label: 'Name', value: 'boost' as unknown as number, mode: 'constant' }] }),
+  op({ path: '/cw_probe/probe_out', name: 'probe_out', family: 'CHOP', chans: ['growth', 'sway', 'flutter', 'orbit', 'glow', 'wind'] }),
+  op({ path: '/cw_probe/probe_ctrl', name: 'probe_ctrl', family: 'CHOP', pars: [par('const0value', 80), par('const1value', 1), { name: 'const2name', label: 'Name', value: 'boost' as unknown as number, mode: 'constant' }] }),
 ] }
-const blender: TdStructure = { v: 1, root: '/CW_Tree', ops: [op({ path: '/CW_Tree', name: 'CW_Tree', family: 'OBJ', pars: ['growth', 'sway', 'flutter', 'orbit', 'glow'].map((k) => par(k, 0)) })] }
+const blender: TdStructure = { v: 1, root: '/CW_Probe', ops: [op({ path: '/CW_Probe', name: 'CW_Probe', family: 'OBJ', pars: ['growth', 'sway', 'flutter', 'orbit', 'glow'].map((k) => par(k, 0)) })] }
 const max: TdStructure = { v: 1, root: '/max', ops: ['growth', 'sway', 'flutter', 'wind', 'glow'].map((k) => op({ path: `/max/${k}_in`, name: 'flonum', family: 'BOX', pars: [par('value', 0)] }))
   .concat([op({ path: '/max/level_out', name: 'flonum', family: 'BOX', pars: [par('value', 0)] })]) }
 
+/**
+ * 외부 프로그램 작품(시험용 가짜 구조로 지음): TD 채널 받기 → 같은 이름의 Blender 값·Max 숫자 상자 보내기 · Max 소리 크기 → 법칙 → TD 값(고리 TD → Max → TD).
+ * 앱은 받은 값을 옮기기만 한다(앱 그림·소리 없음).
+ */
 function tree(): Project {
-  const p = aiCanvasProject('세계수'), store = createDocumentStore(p)
-  const r = store.dispatch({ id: 'tree', label: '세계수', origin: 'user', ops: treeOps(p, treeChoice({ td, blender, max }), 't1').ops })
+  const p = aiCanvasProject('외부 작품'), store = createDocumentStore(p), ops: Op[] = []
+  const id = (x: string) => `node-x-${x}` as NodeId
+  const add = (node: GraphNode, i: number, x: number) => ops.push({ type: 'node.add', args: { node, position: { x, y: 40 + i * 110 } } })
+  let e = 0
+  const edge = (from: NodeId, fromPort: string, to: NodeId, toPort: string) => ops.push({ type: 'edge.connect', args: { edge: { id: `edge-x-${++e}`, source: { nodeId: from, portId: fromPort }, target: { nodeId: to, portId: toPort } } } })
+  ;['growth', 'sway', 'flutter', 'orbit', 'glow', 'wind'].forEach((chan, i) => add(readNode(id(`td-${chan}`), { program: 'td', path: '/cw_probe/probe_out', chan }, `probe_out · ${chan}`, 0, 1), i, 40))
+  ;['growth', 'sway', 'flutter', 'orbit', 'glow'].forEach((key, i) => { add(writeNode(id(`blender-${key}`), { program: 'blender', path: '/CW_Probe', par: key, label: `CW_Probe · ${key}` }, `CW_Probe · ${key}`), i, 700); edge(id(`td-${key}`), VALUE_PORT, id(`blender-${key}`), 'in') })
+  ;['growth', 'sway', 'flutter', 'wind', 'glow'].forEach((key, i) => { add(writeNode(id(`max-${key}`), { program: 'max', path: `/max/${key}_in`, par: 'value', label: `${key}_in` }, `${key}_in`), i, 1000); edge(id(`td-${key}`), VALUE_PORT, id(`max-${key}`), 'in') })
+  add(readNode(id('max-level'), { program: 'max', path: '/max/level_out', par: 'value', label: 'level_out' }, 'level_out · 소리 크기', 0, 1), 6, 1000)
+  const law = exprNode(id('law-level'), 'min(1, 4 * x)'); law.label = 'Max 소리 크기 → TD 빛 법칙'; law.tags = [MESH_TAG, 'law']; add(law, 6, 1250)
+  add(writeNode(id('td-boost'), { program: 'td-par', path: '/cw_probe/probe_ctrl', par: 'const2value', label: 'probe_ctrl · boost(빛)' }, 'probe_ctrl · boost(빛)'), 6, 1500)
+  edge(id('max-level'), VALUE_PORT, id('law-level'), 'in'); edge(id('law-level'), 'out', id('td-boost'), 'in')
+  const r = store.dispatch({ id: 'x', label: '외부 작품 짓기', origin: 'user', ops })
   if (!r.ok) throw new Error(r.error.message)
   return store.getSnapshot().document
 }
 const engines = (p: Project, o = {}) => Object.keys(executionContract(p, o).owners).sort() as EngineId[]
 
 describe('PK-04 공통 실행 계약', () => {
-  it('W1(앱 안 작품)과 세계수(외부 작품)는 같은 계약 모양 — 계산 주인은 실제로 다르다', () => {
+  it('W1(앱 안 작품)과 외부 작품은 같은 계약 모양 — 계산 주인은 실제로 다르다', () => {
     const w1 = executionContract(firstArtworkProject()), t = executionContract(tree(), { structures: { td, blender, max } })
     for (const k of [w1, t]) for (const n of k.nodes) expect(Object.keys(n).sort()).toEqual(expect.arrayContaining(['effects', 'evidence', 'label', 'nodeId', 'owner', 'role', 'time']))
     const w1Engines = Object.keys(w1.owners)
@@ -47,7 +62,7 @@ describe('PK-04 공통 실행 계약', () => {
     // PK-04에서 찾아 고침: W1의 FM 소리 노드는 실제 Web Audio인데 mock:true로 남아 '가짜'로 보고됐음
     expect(w1.nodes.find((n) => n.nodeId === 'node-audio-fm')?.owner.engineId).toBe('app-audio')
     expect(engines(tree()).filter((e) => !e.startsWith('app-') && e !== 'mock')).toEqual(['blender', 'max', 'td'])
-    // 세계수의 계산은 TD·Blender·Max가 함 — 앱은 받은 값을 옮기는 길(법칙 한 개)뿐, 앱 그림·소리 없음
+    // 외부 작품의 계산은 TD·Blender·Max가 함 — 앱은 받은 값을 옮기는 길(법칙 한 개)뿐, 앱 그림·소리 없음
     expect(t.owners['app-audio']).toBeUndefined(); expect(t.owners['app-gpu']).toBeUndefined()
     expect(ownerSummary(t)).toMatch(/TouchDesigner \d+ · /)
   })
@@ -61,7 +76,7 @@ describe('PK-04 공통 실행 계약', () => {
     expect(b.length).toBeGreaterThan(0)
     expect(b.every((n) => n.evidence === 'UNAVAILABLE' && /이어져 있지 않아요/.test(n.missing ?? ''))).toBe(true)
     const gone = executionContract(p, { structures: { td, blender: { v: 1, root: '/x', ops: [] }, max } })
-    expect(gone.nodes.find((n) => n.owner.engineId === 'blender')!.missing).toMatch(/\/CW_Tree가 없어요/)
+    expect(gone.nodes.find((n) => n.owner.engineId === 'blender')!.missing).toMatch(/\/CW_Probe가 없어요/)
   })
 
   it('PK-04 6차(EXTERNAL-BASE-01): 외부에 잇힌 노드에 MOCK 표시가 붙어도 주인은 그 프로그램 · 근거는 받은 구조·값으로(표시와 무관) · 표시가 틀렸다고 알림', () => {
@@ -69,7 +84,7 @@ describe('PK-04 공통 실행 계약', () => {
     const id = c.nodeOrder.find((i) => c.nodes[i]!.external?.program === 'blender')!
     c.nodes[id]!.mock = true
     const k = executionContract(p, { structures: { td, blender, max } }), n = k.nodes.find((x) => x.nodeId === id)!
-    expect(n.owner.engineId).toBe('blender'); expect(n.owner.objectPath).toBe('/CW_Tree')
+    expect(n.owner.engineId).toBe('blender'); expect(n.owner.objectPath).toBe('/CW_Probe')
     expect(n.evidence).toBe('RUNTIME_OBSERVED') // 받은 Blender 구조에 있음 = 관찰(표시가 근거를 바꾸지 않음)
     expect(k.owners.mock ?? []).not.toContain(id)
     expect(k.issues.some((i) => i.code === 'mock-but-runs' && i.nodeIds.includes(id))).toBe(true)
@@ -93,7 +108,7 @@ describe('PK-04 공통 실행 계약', () => {
 
   it('같은 계산 두 번: Max에서 옮긴 식을 앱이 돌리면서 Max에도 보냄 · 같은 식·같은 입력 둘', () => {
     const p = aiCanvasProject('두 번'), c = p.composition
-    const src = readNode('node-r', { program: 'td', path: '/cw_probe/tree_out', chan: 'growth' }, 'g', 0, 1)
+    const src = readNode('node-r', { program: 'td', path: '/cw_probe/probe_out', chan: 'growth' }, 'g', 0, 1)
     const copied = exprNode('node-copied', 'x * 2'); copied.tags = ['from-max', 'structure']
     const w = writeNode('node-w', { program: 'max', path: '/max/growth_in', par: 'value', label: 'growth_in' }, 'growth_in')
     const twin = exprNode('node-twin', 'x*2')
@@ -107,7 +122,7 @@ describe('PK-04 공통 실행 계약', () => {
 
   it('주인 없는 보내기(들어오는 값 없음)는 알림 — 보내지 않음', () => {
     const p = aiCanvasProject('빈 보내기')
-    const w = writeNode('node-lonely', { program: 'blender', path: '/CW_Tree', par: 'growth', label: 'growth' }, 'growth')
+    const w = writeNode('node-lonely', { program: 'blender', path: '/CW_Probe', par: 'growth', label: 'growth' }, 'growth')
     p.composition.nodes[w.id] = w; p.composition.nodeOrder.push(w.id)
     expect(executionContract(p).issues.find((i) => i.code === 'ownerless-write')?.nodeIds).toEqual(['node-lonely'])
   })
@@ -151,7 +166,7 @@ describe('PK-04 공통 실행 계약', () => {
   it('독립 검토 #5: 값 없는 받기·MIDI는 관찰이라 하지 않고, 쓰기 권한은 실제 쓰기 길이 있는 값만', () => {
     const p = aiCanvasProject('권한')
     const midi = readNode('node-midi', { program: 'midi', path: 'dev', par: 'cc:1:7', label: 'cc7' }, 'cc7', 0, 1)
-    const chop = writeNode('node-chop', { program: 'td', path: '/cw_probe/tree_out', chan: 'growth' }, 'growth') // CHOP 채널에는 쓰는 길이 없음
+    const chop = writeNode('node-chop', { program: 'td', path: '/cw_probe/probe_out', chan: 'growth' }, 'growth') // CHOP 채널에는 쓰는 길이 없음
     for (const n of [midi, chop]) { p.composition.nodes[n.id] = n; p.composition.nodeOrder.push(n.id) }
     const k = executionContract(p, { structures: { td } })
     expect(k.nodes.find((n) => n.nodeId === 'node-midi')!.evidence).toBe('UNAVAILABLE')
@@ -201,7 +216,7 @@ describe('PK-04 공통 실행 계약', () => {
     expect(k.issues.find((i) => i.code === 'app-not-running' && i.nodeIds.includes('lone-osc'))!.text).toMatch(/바퀴마다 계산은 돎/)
     expect(k.issues.find((i) => i.code === 'app-not-running' && i.nodeIds.includes('lone-sim'))!.text).toMatch(/지금은 계산되지 않아요/)
   })
-  it('3차 불변식: 예제·세계수에서 한 노드가 받기와 보내기를 함께 하지 않음 · 쓰기 권한은 쓰기 길이 있는 프로그램만', () => {
+  it('3차 불변식: 예제·외부 작품에서 한 노드가 받기와 보내기를 함께 하지 않음 · 쓰기 권한은 쓰기 길이 있는 프로그램만', () => {
     for (const p of [firstArtworkProject(), tree()]) {
       const k = executionContract(p, { structures: { td, blender, max } })
       for (const id of p.composition.nodeOrder) { const n = p.composition.nodes[id]!; expect(isMeshRead(n) && isMeshWrite(n), n.label).toBe(false) }
@@ -211,7 +226,7 @@ describe('PK-04 공통 실행 계약', () => {
   })
   it('5차(Codex 4차 "권한을 프로그램 종류로"): 같은 프로그램이라도 값마다 어댑터 규칙대로 — 계산 주인(owner)과 앱의 묶음 책임(binding)을 따로 적음', () => {
     const p = aiCanvasProject('값마다'), c = p.composition
-    const src = readNode('node-src', { program: 'td', path: '/cw_probe/tree_out', chan: 'growth' }, 'g', 0, 1)
+    const src = readNode('node-src', { program: 'td', path: '/cw_probe/probe_out', chan: 'growth' }, 'g', 0, 1)
     const ui = writeNode('node-ui', { program: 'max', path: '/max/growth_in', par: 'value', label: 'growth_in' }, 'growth_in')
     const notUi = writeNode('node-notui', { program: 'max', path: '/max/expr1', par: 'value', label: 'expr' }, 'expr')
     const clip = writeNode('node-clip', { program: 'ableton', path: '/live/t0/c1', par: 'is_playing', label: 'clip' }, 'clip')
@@ -232,7 +247,7 @@ describe('PK-04 공통 실행 계약', () => {
     // 앱 노드에는 묶음이 없음(앱이 계산) · 외부 노드는 늘 있음
     for (const n of executionContract(firstArtworkProject()).nodes) expect(n.binding).toBeUndefined()
   })
-  it('5차 불변식: 예제·세계수에서 외부 노드의 쓰기 권한 = 어댑터 표의 판정 · 세계수의 보내기는 모두 실제 쓰기 길이 있음', () => {
+  it('5차 불변식: 예제·외부 작품에서 외부 노드의 쓰기 권한 = 어댑터 표의 판정 · 외부 작품의 보내기는 모두 실제 쓰기 길이 있음', () => {
     const t = tree(), k = executionContract(t, { structures: { td, blender, max } })
     for (const n of k.nodes) {
       const g = t.composition.nodes[n.nodeId]!
@@ -242,15 +257,15 @@ describe('PK-04 공통 실행 계약', () => {
     }
     expect(k.issues.filter((i) => i.code === 'write-unsupported')).toEqual([])
   })
-  it('5차 중복 계산 오탐(세계수에 입력 없이 들인 Max 규칙·Blender 원리): 같은 값에서 나온 보내기가 없으면 "두 번"이라 하지 않음 · 이으면 알림', () => {
+  it('5차 중복 계산 오탐(외부 작품에 입력 없이 들인 Max 규칙·Blender 원리): 같은 값에서 나온 보내기가 없으면 "두 번"이라 하지 않음 · 이으면 알림', () => {
     const p = structuredClone(tree()), c = p.composition
     const rule = exprNode('node-max-rule', 'x * 2 + 1'); rule.tags = ['from-max', 'structure']
     const principle = exprNode('node-principle', 'sin(x)'); principle.tags = ['from-blender', 'principle', 'principle:p1']
     for (const n of [rule, principle]) { c.nodes[n.id] = n; c.nodeOrder.push(n.id) }
     const dup = (q: Project) => executionContract(q).issues.filter((i) => i.code === 'duplicate-compute').flatMap((i) => i.nodeIds)
-    // 전에는 세계수가 Max·Blender로 보낸다는 것만으로 둘 다 잡혔음(AI 고치기 반복에서 '문제'로 셈 — evidence-observer)
+    // 전에는 외부 작품이 Max·Blender로 보낸다는 것만으로 둘 다 잡혔음(AI 고치기 반복에서 '문제'로 셈 — evidence-observer)
     expect(dup(p)).toEqual([])
-    // 세계수의 TD 받기 하나를 Max 규칙에 이으면, 같은 받기가 Max 보내기에도 가므로 알림
+    // 외부 작품의 TD 받기 하나를 Max 규칙에 이으면, 같은 받기가 Max 보내기에도 가므로 알림
     const read = c.nodeOrder.find((id) => isMeshRead(c.nodes[id]) && c.nodes[id]!.external!.program === 'td')!
     c.edges['e-rule'] = { id: 'e-rule', source: { nodeId: read, portId: 'value' }, target: { nodeId: 'node-max-rule', portId: 'in' } }; c.edgeOrder.push('e-rule')
     expect(dup(p)).toEqual(['node-max-rule'])

@@ -41,7 +41,7 @@ test('AI-FIRST-SCENE-01 장면 없이 만들게 하기 → 예제 사본이 AI �
   await expect(card).toContainText('Claude가 지은 작품을 화면에 띄웠어요')
   const order = await page.evaluate(() => (globalThis as unknown as { __order: string[] }).__order)
   expect(order.length).toBeGreaterThan(0); expect(order.every((x) => x === 'ask:scene')).toBe(true) // 모든 부름 전에 장면이 열려 있었음
-  // 사용자 11-21 14:30 "솔라펑크 … 없애버려 … 클로드가 만든 결과물을 화면에": 첫 짓기는 빈 장면(예제 empty)에서 — solarpunk가 아님
+  // 사용자 11-21 14:30(예제 장면을 없애고 "클로드가 만든 결과물을 화면에"): 첫 짓기는 빈 장면(예제 empty)에서만
   await expect(card.getByTestId('ai-build-scene')).toContainText('3D: 빈 장면 열음')
   expect(await page.evaluate(() => (globalThis as unknown as { __blendImports?: unknown[] }).__blendImports)).toEqual([{ example: 'empty' }])
   await expect(card.getByTestId('ai-mcp-line')).toContainText('MCP: 앱 안 Blender')

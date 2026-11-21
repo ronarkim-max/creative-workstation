@@ -29,11 +29,11 @@ async function bridge(onCmd) {
 test('짓는 도중 한 장만 오고 그 뒤 멈추면 ready가 아니다(reset → 이유)', { skip: process.platform === 'win32' }, async () => {
   const s = await bridge((j, sock) => {
     if (j.mcp === 'start') { sock.write(ack(j.ack)); setTimeout(() => sock.write(raw()), 100); return } // 짓는 중(허브 300ms 안) 한 장
-    if (j.picture) sock.write(ack(j.ack, j.picture === 'status' ? { picture: { fails: 2, error: 'boom', retry_in: 1 }, timer: { fails: 0 }, framesDrawn: 3, framesSent: 1, scene: 'CW_Tree' } : { picture: { fails: 0 } }));
+    if (j.picture) sock.write(ack(j.ack, j.picture === 'status' ? { picture: { fails: 2, error: 'boom', retry_in: 1 }, timer: { fails: 0 }, framesDrawn: 3, framesSent: 1, scene: 'CW_Probe' } : { picture: { fails: 0 } }));
   });
   try {
     s.write(raw()); await new Promise((r) => setTimeout(r, 50)); // 짓기 전에도 그림이 왔음
-    const r = await c.mcpBuild({ build: 'tree-test' });
+    const r = await c.mcpBuild({ build: 'probe-test' });
     assert.equal(r.status, 'applied');
     assert.notEqual(r.picture.state, 'ready', `짓는 도중 장으로 ready라고 함: ${JSON.stringify(r.picture)}`);
     assert.equal(r.picture.state, 'no-frames'); assert.match(r.picture.reason, /boom/); assert.doesNotMatch(r.picture.reason, /짓기 전에도/);
@@ -44,7 +44,7 @@ test('짓기가 끝난 뒤 새 장이 오면 ready', { skip: process.platform ==
   let done = false;
   const s = await bridge((j, sock) => { if (j.mcp === 'start') { sock.write(ack(j.ack)); setTimeout(() => { done = true; sock.write(raw()) }, 450) } });
   try {
-    const r = await c.mcpBuild({ build: 'tree-test' });
+    const r = await c.mcpBuild({ build: 'probe-test' });
     assert.ok(done); assert.equal(r.picture.state, 'ready');
   } finally { s.destroy(); c.stopBlenderPicture(); c.stopMcp(); }
 });

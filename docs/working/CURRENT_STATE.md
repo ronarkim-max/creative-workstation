@@ -1,6 +1,16 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## NO-SOLARPUNK-01 — 솔라펑크 예제·세계수 제거 (11-21 19:09 · `claude/no-solarpunk`)
+- 지움: 시작 카드 두 단추(세계수 · 내장 Blender 예제)와 App의 세계수 길 · `loop/tree-work.ts`(+시험 3) · `integrations/tree/`(7 파일) · 배포본 예제 .blend · `main.cjs` 예제 이름표의 항목(39971 → 39958바이트) · 실기기 키트 setup.ps1의 세계수 패치 줄.
+- 이름만 중립으로(능력 그대로): `loop/solarpunk-example.ts` → `loop/beat-area-example.ts`(beatAreaExample · GN_LINK_REF · GN_LINK_INPUT · GN_SCENE_SHAPE) · `blend-example.ts`의 Ops → beatAreaOps · AI 짓기의 장면 이름표·기본 열기(빈 장면) · 시험 자산 solar-a/b → gn-a/b.blend · 결과 타임라인 단계 '다 자람'.
+- 시험 옮김(뜻 같음 · 기준 그대로): 진짜 Blender 종단(`blend-embed-real`·`blend-all-real`)·Windows 도구(blend-win-run/slow · r4-win-d)는 시험 열쇠 + `CW_TEST_BLEND`로 `e2e/assets/blend/test-gn-scene.blend`(옛 예제와 같은 바이트)를 '내장 Blender 시험 장면' 단추로 엶 · python `ExampleScene` → `LinkScene` · `executor-contract` 시험의 외부 작품은 시험 안에서 같은 모양(TD 받기 6 → Blender 5 · Max 5 보내기 · Max 소리 크기 → 법칙 → TD)으로 지음 · `external-examples` ②③은 네 프로그램 그물로(외부 앱 대기 표시 · 빠진 이유 · 실행 취소) · 뒤에서 짓기 시험은 `probe-test*` 이름으로.
+- 새로 넣은 것: `integrations/probe-build/`(작은 중립 시험 짓기 5 파일 — **실제 앱에서 미확인**, 요청표 77).
+- 남은 낱말: DECISION_REQUESTS·DECISIONS_CURRENT의 이 결정 절과 과거 기록(이 파일의 옛 절 포함)뿐. 코드·데이터·시험 목록에는 0.
+- 검사(11-21 23:30~24:00 · 다른 가지와 같이 도는 2코어): typecheck 0 · lint 0 · 단위 2479 중 2478(ai-loop-panel 1개 6초 시간 초과 — 단독 3/3 통과) · 데스크톱 node 322 · python 213 · 화면 17 통과/1 건너뜀(ai-first-scene·ai-first-build·blend-link·external-examples·blend-all-real·timeline) · 진짜 Blender 종단(blend-real 설정, xvfb) 4개: 두 번 돌려 매번 3 통과/1 실패(CHAIN-01 한 번 · TRACE-01 "정답표와 다른 고르기" 한 번 — 단독은 통과, 바탕 가지에서도 같은 TRACE-01 실패가 같은 부하에서 남 → 이 변경 탓으로 보이지 않으나 조용한 기계에서 다시 확인 필요) · arch 층 위반 0 · 시험 목록 e2e 334·unit 2479 일치.
+- 안 한 것: 전체 검사(`npm run check`) · 실제 PC 확인. 결과 타임라인이 찾는 TD 이름(tree_ctrl·tree_clock)은 그대로(ASSUMPTION NO-EX-RESULT-TIMELINE).
+- 읽은 원문: 사용자 19:09·14:30·14:36 원문(DECISION_REQUESTS) · AGENTS.md(PHILOSOPHY-OPS-01·작업 안전) · tree-work.ts · work-timeline.ts · solarpunk-example.ts · blend-example.ts · ai-xbuild-run.ts · mcp-hub.cjs · connections-mcp.cjs(짓기) · 고친 시험 파일 전체.
+- Philosophy fit: 사용자가 원치 않는 기성 예제를 치워 결과 화면에 Claude·사람이 지은 것만 남김. **줄어든 창작 행위(정직하게)**: 한 번 눌러 세 프로그램에 세계수 작품(3D 자람 · TD 이펙트 · Max 소리)을 짓던 길과 그 Max 패치·Blender/TD 짓기 글이 없어짐 — 사용자 직접 지시. 잇기·그물·GN 편집·뒤에서 짓기 능력은 그대로.
 ## GN-NODES-01 — 내장 Blender 구조 편집을 노드 그래프로 (11-21 15:26 · `claude/gn-nodes`)
 - 파일: `app/src/loop/blend-graph.ts`(모양 계산 · 시험 7) · `app/src/app/blend-node-graph.tsx`·`.css`(GnGraph·SceneGraph) · blend-gn-editor.tsx · blend-struct-panel.tsx · blend-tab.ts · 사이드카 read가 노드 절대 자리(at)·Frame 소속을 줌(python 시험 1).
 - 시험: 단위 7 · python(진짜 bpy) test_read_gives_node_graph_shape · e2e(가짜 사이드카) `blend-gn-graph.spec.ts`(상자·소켓·선 · 노드 안 값/끄기 → 메시 바뀜 · × 끊기 · 끌어 잇기 · Undo · 장면 그래프 → 그룹 열기) · 진짜 Blender `blend-all-real` 통과.
