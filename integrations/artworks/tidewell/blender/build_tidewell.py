@@ -620,7 +620,9 @@ def light(name, kind, loc, rot, color, energy, **props):
         setattr(ld, k, v)
     ob = bpy.data.objects.new(name, ld)
     ob.location, ob.rotation_euler = loc, rot
-    ob.visible_camera = False  # 빛 판 자체가 화면에 비치지 않게(장 IV 첫 렌더에서 PoolGlow 원판이 보였음)
+    ob.visible_camera = False  # 빛 판 자체가 화면에 비치지 않게
+    if loc[2] < 0.0:  # 물속 빛: 수면을 굴절해 지나는 눈길에 빛 원판이 비침(장 IV 렌더에서 발견) — 투과 눈길에는 안 보이게(물속 표면 조명은 그대로)
+        ob.visible_transmission = False
     scene.collection.objects.link(ob)
     return ob, ld
 

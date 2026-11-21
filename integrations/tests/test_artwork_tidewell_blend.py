@@ -70,7 +70,7 @@ for p in cv.polygons:
     m = cv.materials[p.material_index]
     used[m.name if m else None] = used.get(m.name if m else None, 0) + 1
 out['cavernFaces'] = used
-out['lightsHidden'] = all(not o.visible_camera for o in s.objects if o.type == 'LIGHT')
+out['lightsHidden'] = all(not o.visible_camera and (o.location.z >= 0 or not o.visible_transmission) for o in s.objects if o.type == 'LIGHT')
 print('TWK ' + json.dumps(out))
 '''
 
