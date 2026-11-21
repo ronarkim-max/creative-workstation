@@ -38,13 +38,15 @@ function deepNote(ms) {
   ].filter(Boolean).join('\n')
 }
 const DEEP_NOTE = deepNote(DEEP_TIMEOUT_MS)
+/** SPEED-PAR-01: 다른 부름들이 바깥 프로그램을 동시에 짓는 동안 이 부름은 앱 안만 */
+const PARALLEL_LINE = 'PARALLEL BUILD — other agents are building Blender, TouchDesigner, Pure Data and Max for this same request right now. You build ONLY inside Renat Table (app nodes via app_apply_steps and your JSON steps); do not add blender/td/pd/max steps. Make the app nodes that produce the shared signals (sound = an FM voice on node-result.audio, surface = a 3D form, swarm = particles on node-result.image) so the other programs can follow them.'
 
 /** Claude 인자: 지금 인자(ai-mcp-cli.claudeArgs) + deep이면 가장 깊은 생각 + 첨부가 있으면 작업 폴더에 갇힌 읽기 도구 */
 function claudeArgsFor(base, mcp, opts) {
   const args = base(mcp);
   if (!opts || (!opts.deep && !opts.attach)) return args;
   const out = [...args];
-  if (opts.deep) out.push('--effort', effortFor(opts.deepMs));
+  if (opts.deep) out.push('--effort', opts.part ? 'medium' : effortFor(opts.deepMs)); // SPEED-PAR-01: 프로그램별 부름은 medium
   if (opts.attach) {
     out.push('--restricted', '--tools', READ_TOOLS);
     const i = out.indexOf('--allowedTools');
@@ -62,7 +64,7 @@ function createCliRun(ctx) {
     if (opts.attach) { try { attachNote = opts.attach.stage(pathx.join(dir, 'attach')); } catch (e) { try { fsx.rmSync(dir, { recursive: true, force: true }); } catch { /* 임시 폴더 */ } return Promise.reject(new Error(`첨부를 준비하지 못했어요: ${e.message}`)); } }
     const sys = body.messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
     const user = body.messages.filter((m) => m.role !== 'system').map((m) => m.content).join('\n\n');
-    const prompt = `${sys}${mcp ? `\n\n${mcp.note}` : ''}${opts.deep ? `\n\n${deepNote(opts.deepMs)}` : ''}${attachNote ? `\n\n${attachNote}` : ''}\n\nAnswer with ONLY one JSON object (no prose, no code fence) that matches this JSON Schema:\n${JSON.stringify(body.format)}\n\nRequest:\n${user}\n`;
+    const prompt = `${sys}${mcp ? `\n\n${mcp.note}` : ''}${opts.part ? `\n\n${opts.part}` : opts.deep ? `\n\n${deepNote(opts.deepMs)}${opts.parallel ? `\n${PARALLEL_LINE}` : ''}` : ''}${attachNote ? `\n\n${attachNote}` : ''}\n\nAnswer with ONLY one JSON object (no prose, no code fence) that matches this JSON Schema:\n${JSON.stringify(body.format)}\n\nRequest:\n${user}\n`;
     const out = pathx.join(dir, 'last.txt');
     const args = id === 'cli:claude' ? claudeArgsFor(aiMcpCli.claudeArgs, mcp, opts) : ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--output-last-message', out, '-'];
     return new Promise((resolve, reject) => {
@@ -88,4 +90,4 @@ function createCliRun(ctx) {
   };
 }
 
-module.exports = { createCliRun, claudeArgsFor, deepNote, effortFor, DEEP_NOTE, DEEP_TIMEOUT_MS, READ_TOOLS, PAID };
+module.exports = { createCliRun, claudeArgsFor, deepNote, effortFor, PARALLEL_LINE, DEEP_NOTE, DEEP_TIMEOUT_MS, READ_TOOLS, PAID };

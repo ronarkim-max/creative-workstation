@@ -1,4 +1,12 @@
 # 최신 결정 요약 (옛 연구 가설과 구별)
+## 2026-11-21 14:50 — SPEED-PAR-01 첫 짓기를 프로그램마다 동시에 (USER_STATED 위임 · 구현 선택은 ASSUMPTION) · 원문: DECISION_REQUESTS 같은 이름 절
+- 화면 `app/src/app/ai-parallel-build.ts`: 장면을 연 뒤 프로그램별 부름(cw:local-ai-part)을 한꺼번에 띄움 · 본래 부름은 `parallel: true, apps: []`(앱 안 노드만 · 바깥 앱 짓기 단계·꼭 넣을 앱 없음) · 본래 부름이 끝나면 프로그램별 부름을 기다린 뒤 결과 · 카드에 프로그램마다 줄.
+- 데스크톱 `desktop/ai-parallel.cjs`: 부름마다 자기 임시 폴더·MCP 다리·출입증(ai-mcp prepare `withApp: false` — 앱 안 작품 도구 없음) · 자기 멈춤 모음(멈추기 = 모두 끊음) · 생각 medium · 종량제 막음 그대로.
+- ASSUMPTION SPEED-PAR-AUTO: '알아서'(고르지 않음)면 넷 모두 띄우고, 요청에 필요 없는 프로그램은 그 부름이 needed:false로 바로 끝냄 — 카드에도 안 나옴.
+- ASSUMPTION SPEED-PAR-CONTRACT: 서로 잇는 길은 앱이 이미 주고받는 신호 이름(sound·surface·swarm → TD·Max · cw_pitch·cw_gate·cw_area → Pd · Blender 물체 측정 → 앱 소리)을 모든 부름에 같은 규칙으로 줌(먼저 계획을 받는 순서 부름은 두지 않음 — 그만큼 빨라짐, 대신 각 프로그램 설계는 서로를 보지 않음).
+- ASSUMPTION SPEED-PAR-UNDO: 카드의 '실행 취소'가 되돌리는 바깥 앱 기록은 마지막에 끝난 부름의 것만(앱 안 노드·장면은 그대로 전부 되돌림) — 남은 위험.
+- 데스크톱 ai-mcp: 부름이 끝날 때 Pd 다리는 Pd를 쓴 부름만 닫음(동시에 도는 Pd 부름을 끊지 않게).
+
 ## 2026-11-21 14:36 — KEEP-BUILT-01 · FIRST-SCENE-EMPTY-01 · PICK-APPS-OFF-01 (USER_STATED · 구현 선택은 ASSUMPTION) · 원문: DECISION_REQUESTS 같은 이름 절
 - KEEP-BUILT-01: 첫 짓기가 시간 초과·오류로 최종 답 없이 끝나도, 짓는 동안 실제로 지은 것(앱 안 노드 = app_apply_steps · Blender MCP로 고친 장면 · 바깥 앱 쓰기)이 있으면 '실패'가 아니라 결과로 띄움(카드: "시간이 다 된 때까지 지은 것: …" + 문제 줄에 이유). 아무것도 못 지었을 때만 실패. 실행 취소 한 번 = 빈 작품 그대로. (`ai-first-build.ts` firstBuildEnd · `ai-live-work.ts` 끝난 뒤에도 지은 수를 기억)
 - FIRST-SCENE-EMPTY-01: 첫 짓기의 3D는 늘 빈 장면(카메라·빛만, 배포본 `integrations/blender-embed/examples/empty.blend`의 사본)에서 시작 — solarpunk 예제도, 전에 열려 있던 장면도 다시 쓰지 않음(사람이 붙인 .blend만 예외). AI에게 주는 Blender 설명도 '빈 장면에서 직접 지음'으로.

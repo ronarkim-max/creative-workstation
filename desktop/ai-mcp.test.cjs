@@ -251,3 +251,18 @@ test('PICK-APPS-01: 긴 부름 전 확인(check) — 고른 앱만 · 안 붙은
   assert.deepEqual(r.max, { ok: false, why: 'Max 다리 패치가 안 열렸어요' });
   assert.deepEqual(woke, ['max']);
 });
+
+test('SPEED-PAR-01: 프로그램별 부름(withApp:false)은 앱 안 작품 도구를 안 붙임 · Pd를 안 쓴 부름이 끝나도 Pd 다리를 닫지 않음', async () => {
+  car = fakeCar(); const hub = fakeHub();
+  let closed = 0, readyAsked = 0;
+  const pd = { ask: async () => ({ ok: true, track: 't', objects: 0, mark: 'm' }), bridge: { open: async () => ({ ok: true }), close: async () => { closed++; } } };
+  const work = { ask: async () => { readyAsked++; return { ok: true, text: '첫 짓기 중' }; } };
+  const m = createAiMcp({ hub, car, pd, work, node: () => ({ command: process.execPath }) });
+  const p = await m.prepare({ apps: ['blender'], withApp: false });
+  try {
+    assert.equal(readyAsked, 0); assert.ok(!p.tools.some((t) => t.startsWith('app_'))); assert.ok(p.tools.some((t) => t.startsWith('blender_')));
+  } finally { await p.finish(); }
+  assert.equal(closed, 0, 'Blender만 쓴 부름이 Pd 다리를 닫지 않음');
+  const q = await m.prepare({ apps: ['blender'] });
+  try { assert.equal(readyAsked, 1); assert.ok(q.tools.includes('app_apply_steps')); } finally { await q.finish(); }
+});

@@ -14,7 +14,7 @@ let chosenModel = AI.model, chosenByPerson = false;
 let roleResolver = null;
 const setRoleResolver = (f) => { roleResolver = typeof f === 'function' ? f : null; };
 // AI-DEFAULT-CLAUDE(사용자 11-19 18:01 "클로드가 아니라 올라마가 기본으로 뜨는데 여기 텀에는 올라마가 없어서 안되는데"): 사람이 고르지 않았으면
-// 이 컴퓨터에 Claude Code가 있을 때 기본은 Claude Code(구독 · 종량제 아님), 없을 때만 Ollama 기본 이름. cliAvailable은 아래에서 정의(함수 선언이라 부를 때는 있음).
+// Claude Code가 있으면 기본은 Claude Code(구독), 없을 때만 Ollama 기본 이름(cliAvailable은 아래 함수 선언).
 const effectiveModel = () => (chosenByPerson ? chosenModel : (cliModels().some((m) => m.name === 'cli:claude') ? 'cli:claude' : chosenModel));
 const defaultModel = () => ({ chosen: effectiveModel(), byPerson: chosenByPerson });
 const modelFor = (role) => (roleResolver && roleResolver(role, defaultModel())) || effectiveModel();
@@ -145,7 +145,10 @@ let stopCurrent = null;
 // 부르기 한 번은 cli-run.cjs(크기 상한 — 그대로 옮김 + AI-DEEP-01·AI-ATTACH-01)
 const stops = { set: (f) => { stopCurrent = f; }, clear: (f) => { if (stopCurrent === f) stopCurrent = null; } };
 const runCliOnce = require('./cli-run.cjs').createCliRun({ PROC, CLI_MODELS, maxBytes: AI.maxBytes, extractJson, subscriptionOnlyEnv, STOPPED_TEXT, stops, aiMcpCli, CLI_TIMEOUT_MS });
-function cancelLocalAI(a) { noArgs('cancelLocalAI', a); const f = stopCurrent; if (!f) return { status: 'off', stopped: false }; f(); return { status: 'stopped', stopped: true }; } // status: CW-207 신뢰 경계 시험(모든 IPC 답에 상태)
+// SPEED-PAR-01: 프로그램별 동시 부름(ai-parallel.cjs)
+const parts = require('./ai-parallel.cjs').createParts({ runner: (st) => require('./cli-run.cjs').createCliRun({ PROC, CLI_MODELS, maxBytes: AI.maxBytes, extractJson, subscriptionOnlyEnv, STOPPED_TEXT, stops: st, aiMcpCli, CLI_TIMEOUT_MS }), prepare: (o) => aiMcpCli.prepareParts(o) });
+const askLocalAIPart = (i) => parts.ask(i);
+function cancelLocalAI(a) { noArgs('cancelLocalAI', a); const n = parts.stopAll(), f = stopCurrent; if (f) f(); return f || n ? { status: 'stopped', stopped: true } : { status: 'off', stopped: false }; } // status: CW-207 신뢰 경계 시험(모든 IPC 답에 상태)
 function postLocalAI(body, opts) {
   const asked = typeof body.model === 'string' ? body.model : effectiveModel();
   if (Object.hasOwn(CLI_MODELS, asked)) return runCli(asked, body, opts);
@@ -286,11 +289,12 @@ const setAttachStore = (a) => { attachStore = a; };
 async function askLocalAIPlan(input) {
   if (planBusy || aiBusy) throw new Error('A local AI request is already running');
   // CW-707: 사람이 한 번 고른 구독 CLI로만 다시 시도(자동 아님 · 고른 모델은 그대로)
-  const { retryWith, deep, deepMs, attachments, chat, apps: picked, ...rest } = isPlainObject(input) ? input : {};
+  const { retryWith, deep, deepMs, attachments, chat, apps: picked, parallel, ...rest } = isPlainObject(input) ? input : {};
   if (chat !== undefined && chat !== true) throw new TypeError('chat must be true or absent');
   if (retryWith !== undefined && retryWith !== 'cli:claude' && retryWith !== 'cli:codex') throw new RangeError('retryWith must be cli:claude or cli:codex');
   if (deep !== undefined && deep !== true) throw new TypeError('deep must be true or absent');
   if (deepMs !== undefined && (!deep || !Number.isInteger(deepMs) || deepMs < 60000 || deepMs > 2700000)) throw new RangeError('deepMs: deep와 함께 60000..2700000'); // AI-TIME-5MIN-01
+  if (parallel !== undefined && (parallel !== true || !deep)) throw new TypeError('parallel: deep와 함께 true만'); // SPEED-PAR-01
   exactKeys(rest, ['instruction', 'graph', 'feedback'], 'AI plan request');
   // AI-DEEP-01: 첫 짓기(deep)는 긴 지시·긴 되묻기(이전 답 포함)를 받음 · AI-ATTACH-01: 첨부는 앱 관리 폴더의 이름만
   const instruction = boundedString(input.instruction, deep || chat ? 8000 : 2000, 'instruction');
@@ -310,7 +314,7 @@ async function askLocalAIPlan(input) {
         { role: 'system', content: PLAN_SYSTEM_PROMPT },
         { role: 'user', content: JSON.stringify({ instruction, graph: input.graph, ...(feedback ? { problemsWithYourLastAnswer: feedback } : {}) }) },
       ],
-    }, deep || attach || apps ? { deep: !!deep, attach, ...(deepMs ? { deepMs } : {}), ...(apps ? { apps } : {}) } : undefined);
+    }, deep || attach || apps ? { deep: !!deep, attach, ...(deepMs ? { deepMs } : {}), ...(apps ? { apps } : {}), ...(parallel ? { parallel } : {}) } : undefined);
     const content = isPlainObject(reply) && isPlainObject(reply.message) ? reply.message.content : undefined;
     if (typeof content !== 'string') throw new Error('Local AI reply has no message content');
     return { model, content, boundary: aiBoundary(model) };
@@ -428,7 +432,7 @@ module.exports = {
   hubRequest, mcpEnsure, mcpBuild, mcpUndo, mcpBuildAI, mcpUndoAI, mcpReady, mcpStatus, tdAuth, setTdAuthStore, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze, maxBridgeWrites,
   localModels, cliModels, setLocalModel, extractJson, CLI_MODELS,
   startAbleton, stopAbleton, abletonSet, abletonLiveWrites, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, maxNewPatch, setMaxOpener, maxRulePatch, ABLETON_PORT, MAX_BRIDGE_PORT,
-  askLocalAI, askLocalAIRoutes, askLocalAIPlan, setAttachStore, cancelLocalAI, STOPPED_TEXT, setAiMcp, aiMcpLast, aiMcpUndo, aiAppsCheck, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
+  askLocalAI, askLocalAIRoutes, askLocalAIPlan, askLocalAIPart, setAttachStore, cancelLocalAI, STOPPED_TEXT, setAiMcp, aiMcpLast, aiMcpUndo, aiAppsCheck, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
   startTdPicture, stopTdPicture, tdWatch, tdView, tdPick, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, appToTd, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd, FrameParser, PICTURE, validateTdStructure,
   setLinkToken, checkHello, makePictureServer,

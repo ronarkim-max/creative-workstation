@@ -1,0 +1,45 @@
+/** SPEED-PAR-01 프로그램별 동시 부름(화면 쪽) — 가짜 데스크톱. 등급: unit. */
+import { afterEach, describe, expect, it } from 'vitest'
+import { aiBuild } from './ai-build-progress.ts'
+import { partsAp, partsBuilt, partsDone, partsFinish, partsReady, partsReset, partsStart, readPart } from './ai-parallel-build.ts'
+
+type W = { creativeConnections?: unknown }
+const setBridge = (b: unknown) => { (window as unknown as W).creativeConnections = b }
+afterEach(() => { partsReset(); setBridge(undefined); aiBuild.close() })
+
+describe('SPEED-PAR-01 ai-parallel-build', () => {
+  it('데스크톱에 부름이 없으면 예전 길(한 부름) 그대로', () => {
+    setBridge({})
+    expect(partsStart('x', {}, 0)).toBe(false)
+    expect(partsAp({ apps: ['pd' as const] })).toEqual({ apps: ['pd'] })
+    expect(partsReady({ blender: true, td: true, max: false, pd: true })).toEqual({ blender: true, td: true, max: false, pd: true })
+  })
+  it('고른 프로그램마다 동시에 하나씩(알아서면 넷) · 남은 시간을 줌 · 본래 부름은 앱 안만(parallel) · 바깥 앱 단계는 묻지 않음', async () => {
+    const asked: { app: string; deepMs: number }[] = [], release: (() => void)[] = []
+    setBridge({ askLocalAIPart: (q: { app: string; deepMs: number }) => { asked.push(q); return new Promise((ok) => release.push(() => ok({ status: 'done', app: q.app, content: JSON.stringify({ needed: q.app !== 'max', summary: 's', built: q.app === 'max' ? [] : [`CW_${q.app}`] }), writes: { [q.app]: q.app === 'max' ? 0 : 1 } }))) } })
+    aiBuild.set({ status: 'running', ai: 'Claude', attempt: 1, phase: 'asking', startedAt: 0, request: 'x', stopping: false })
+    expect(partsStart('파란 공', {}, 0, 5, () => 60_000)).toBe(true)
+    expect(asked.map((a) => a.app)).toEqual(['blender', 'td', 'pd', 'max']) // 끝나기 전에 넷이 이미 떠 있음 = 동시
+    expect(asked[0]!.deepMs).toBe(240_000)
+    expect(partsAp({})).toEqual({ apps: [], parallel: true })
+    expect(partsReady({ blender: true, td: true, max: true, pd: true })).toMatchObject({ blender: false, td: false, max: false, pd: false })
+    expect(aiBuild.live().filter((l) => l.includes('짓는 중(동시에)'))).toHaveLength(4)
+    release.forEach((f) => f()); await partsDone()
+    expect(partsBuilt()).toBe(3)
+    expect(aiBuild.live().filter((l) => l.startsWith('Max:') && !l.includes('짓는 중'))).toHaveLength(0) // 필요 없다고 한 Max는 결과 줄을 안 씀
+    // 카드가 결과로 바뀌면 프로그램마다 한 줄
+    partsFinish()
+    aiBuild.set({ status: 'applied', ai: 'Claude', calls: 1, ms: 1, summary: 's', revision: 1, problems: [], stopped: false, apps: [] })
+    const s = aiBuild.get()
+    expect(s.status === 'applied' && s.apps?.map((a) => [a.app, a.status])).toEqual([['Blender', 'built'], ['TouchDesigner', 'built'], ['Pure Data', 'built']])
+  })
+  it('사람이 고른 것만(Pd만) · 못 붙은 프로그램은 이유', async () => {
+    const asked: string[] = []
+    setBridge({ askLocalAIPart: async (q: { app: string }) => { asked.push(q.app); return { status: 'off', app: q.app, why: '다리 안 붙음' } } })
+    expect(partsStart('x', { apps: ['pd'] }, 0)).toBe(true)
+    await partsDone()
+    expect(asked).toEqual(['pd']); expect(partsBuilt()).toBe(0)
+    expect(readPart('td', { status: 'done', content: 'not json' })).toMatchObject({ status: 'done', built: [], needed: true })
+    expect(readPart('td', null)).toMatchObject({ status: 'error' })
+  })
+})

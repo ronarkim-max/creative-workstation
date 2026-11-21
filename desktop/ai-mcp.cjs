@@ -162,7 +162,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
   let last = null; // 마지막 부름의 기록(화면·되돌리기)
   let current = null; // 지금(또는 마지막) 부름 — 시험이 도구를 바로 부를 때(_run)
 
-  async function servers(apps) {
+  async function servers(apps, withApp = true) {
     const out = {};
     // blender — 앱 안 Blender: 열린 장면이 있어야 · PICK-APPS-01: 사람이 뺀 앱은 묻지도 켜지도 않음
     if (!chosen(apps, 'blender')) out.blender = { ok: false, why: OFF_WHY, off: true };
@@ -204,10 +204,10 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
       }
     } else out.pd = { ok: false, why: '앱 안 Pd가 없어요' };
     // LIVE-BUILD-01: 앱 안 작품(노드·연결) — 화면이 지금 짓는 중일 때만(첫 짓기·대화) · 하나 넣을 때마다 구조 화면·결과 화면에 바로
-    if (work) {
+    if (work && withApp) { // SPEED-PAR-01: 프로그램별 부름에는 앱 안 작품 도구를 안 붙임
       const r = await work.ask({ op: 'ready' }).catch((e) => ({ ok: false, error: e.message }));
       out.app = r && r.ok ? { ok: true, text: r.text } : { ok: false, why: String((r && r.error) || '앱이 지금 짓는 중이 아니에요').slice(0, 200) };
-    } else out.app = { ok: false, why: '앱 작품 다리가 없어요' };
+    } else out.app = { ok: false, why: withApp ? '앱 작품 다리가 없어요' : '이 부름은 한 프로그램만' };
     for (const t of ['td', 'max']) {
       if (!chosen(apps, t)) { out[t] = { ok: false, why: OFF_WHY, off: true }; continue; }
       if (!hub || !ensure) { out[t] = { ok: false, why: 'MCP 허브가 없어요' }; continue; }
@@ -249,10 +249,10 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
   }
 
   /** 한 부름 시작: 다리 서버 + MCP 설정 파일. 쓸 MCP가 없으면 { used: false, why } */
-  async function prepare({ apps } = {}) {
+  async function prepare({ apps, withApp = true } = {}) {
     const started = now();
     apps = normalizeApps(apps);
-    const av = await servers(apps);
+    const av = await servers(apps, withApp);
     const tools = toolList(av);
     const run = { started, servers: av, calls: [], writes: { blender: [], max: [], td: [], pd: [], app: [] }, done: false };
     current = run;
@@ -426,7 +426,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     if (run.done) return last;
     run.done = true;
     if (run.server) await new Promise((res) => run.server.close(() => res()));
-    if (pd) await pd.bridge.close(); // 부름이 끝나면 3000을 닫음
+    if (pd && run.servers.pd?.ok) await pd.bridge.close(); // 부름이 끝나면 3000을 닫음(SPEED-PAR-01: Pd를 쓴 부름만 — 동시에 도는 Pd 부름을 끊지 않게)
     if (run.dir) { try { fs.rmSync(run.dir, { recursive: true, force: true }); } catch { /* 임시 */ } }
     // Blender: 설치한 MCP로 쓴 것은 사이드카 기록에서 이 부름 뒤 것을 찾아 되돌릴 번호를 정함
     if (car && run.servers.blender?.ok) {
