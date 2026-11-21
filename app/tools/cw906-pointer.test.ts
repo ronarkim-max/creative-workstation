@@ -22,6 +22,7 @@ const ALLOWED: Record<string, string> = {
   'app/music-rack.tsx:li:onClick': '단자 검색 후보 누르기 — 검색 칸에서 ↑↓로 고르고 Enter(Ctrl/⌘+Enter 잇고 닫기)',
   'app/blend-gn-editor.tsx:circle:onPointerDown': '#112 GN 소켓에서 소켓으로 끌어 잇기 — 같은 탭의 "키보드로 잇기"(이을 출력·이을 입력 고르기 두 개 + 잇기 단추), 끊기는 연결 목록의 단추',
   'app/blend-stage.tsx:canvas:onClick': '#112 내장 Blender 뷰포트에서 물체 눌러 고르기 — 바로 아래 "물체 고르기(키보드)" 단추 줄',
+  'app/music-arrange.tsx:div:onDoubleClick': 'ARRANGE-01 편곡 줄의 빈 곳 두 번 눌러 새 클립 — 편곡 도구의 "+ 클립" 단추(재생 위치에 · 눈금자는 방향키로 옮김), 클립은 단추라 방향키·Ctrl+D·Ctrl+E·Delete',
   'app/blend-stage.tsx:img:onClick': 'AI-SHOW-BLEND-01 실제 렌더 위에서 물체 눌러 고르기 — 같은 칸 "물체 고르기(키보드)" 단추 줄',
   'app/blend-stage.tsx:section:onPointerDown': '#112 뷰포트 칸의 누름이 결과 화면 고르기로 새지 않게 막는 것뿐(조작 아님) — 칸 안 조작은 모두 단추·위 두 줄',
   'app/music-piano-roll.tsx:div:onPointerDown': 'SEQ-TYPES-01 피아노롤 칸 끌어 음 그리기 — 같은 피아노롤 묶음(초점 가능)에서 Insert/N = 음 더하기, 방향키(Shift = 옥타브·마디) = 옮기기, Delete, Q, Ctrl+D, 고른 음의 Vel 숫자 칸',

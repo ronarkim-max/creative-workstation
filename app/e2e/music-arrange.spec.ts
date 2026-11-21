@@ -67,6 +67,10 @@ test('ARRANGE-01 편곡 보기: 옛 방식 줄 → 편곡 시작 · 새 클립 �
   await page.keyboard.press('Control+z')
   await expect(clips(page)).toHaveCount(3)
   expect((await arr(page))![2]!.start / BAR).toBe(39)
+  // 키보드 길: '+ 클립' 단추 = 재생 위치(1.1)에 새 클립 — 그 자리의 클립은 비켜남(나중에 놓는 것이 이김)
+  await page.getByRole('button', { name: '새 클립' }).click()
+  await expect(clips(page)).toHaveCount(4)
+  expect((await arr(page))!.map((c) => [c.start / BAR, c.length / BAR, !!c.steps])).toEqual([[0, 1, true], [1, 3, false], [8, 1, true], [39, 2, true]])
 })
 
 test('@realtime ARRANGE-01 재생: 눈금자로 39번째 마디로 가서 재생 → 40번째 마디의 클립이 실제로 울림(16마디를 넘어서) · 클립 밖은 조용 · 재생 위치에서 자르기 · 되풀이 구간', async ({ page }) => {
